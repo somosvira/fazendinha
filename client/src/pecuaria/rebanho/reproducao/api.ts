@@ -91,6 +91,7 @@ export type CamposParto = {
 export type AnimalReprodutivo = ContextoTemporalAnimal & {
   /** Presença de fatos, papéis, protocolos ou vínculos reprodutivos; não é liberação clínica. */
   temHistoricoReprodutivo?: boolean;
+  propriedadeId?: number | null;
   animalId: string;
   brinco: string;
   nome: string | null;
@@ -104,6 +105,7 @@ export type AnimalReprodutivo = ContextoTemporalAnimal & {
   motivosInclusao?: string[];
   partos: number;
   tentativasCiclo: number;
+  partosAntesDaEntrada?: number;
   resumoAcompanhamento?: {
     dataReferencia: string;
     tentativas: number;
@@ -136,6 +138,8 @@ export type FatoReprodutivo = CamposParto & {
   ciclo?: number;
   ordem?: number;
   gestacaoId?: string | null;
+  tentativaConfirmadaId?: string | null;
+  incluidoSaldoAnterior?: boolean;
   materialId?: string | null;
   propriedadeId?: number | null;
   quantidade?: string | number | null;
@@ -152,7 +156,7 @@ export type FatoReprodutivo = CamposParto & {
     mae?: { id: string; nome: string | null; externo: boolean };
     pai?: { id: string; nome: string | null; externo: boolean };
     receptoraId?: string | null;
-    material?: { id: string; tipo: string; produtoId: string } | null;
+    material?: { id: string; tipo: string; produtoId: string; nomeProduto?: string; partida?: { numero?: string; codigo?: string } | null } | null;
     ultimoPartoId?: string | null;
   };
   crias?: Array<{
@@ -262,6 +266,7 @@ export type AvaliacaoInput = FatoBase & CamposAvaliacaoContextual & {
   motivoVinculoDesconhecido?: string;
 };
 export type CriaInput = {
+  animalExistenteId?: string;
   viva: boolean;
   sexo: "F" | "M";
   aptidao: Aptidao;
@@ -271,6 +276,9 @@ export type CriaInput = {
   pesoKg?: number;
 };
 export type PartoInput = FatoBase & CamposParto & {
+  tentativaConfirmadaId?: string;
+  semTentativa?: true;
+  declaracaoId?: string;
   escoreMatriz?: EscorePartoInput;
   gestacaoId?: string;
   tipo?: "NORMAL" | "DISTOCICO" | "ABORTO" | "NATIMORTO" | "NASCIMENTO";

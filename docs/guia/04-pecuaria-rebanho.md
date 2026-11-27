@@ -77,3 +77,7 @@ Em **Pecuária → Bezerreiro → Animais**, confira quem está presente e consu
 Confira a fase de aleitamento antes de registrar uma oferta em **Alimentação**. Um animal recém-chegado pode aparecer sem programação. Em **Colostragem**, diferencie a retirada de colostro da matriz, a destinação ao banco e o fornecimento efetivo à cria. Registre o Brix do alimento na avaliação correspondente. Um exame de sangue da cria tem material, método e unidade próprios.
 
 Para consultar ou registrar desmama e castração, abra a ficha do animal e procure **Desmama e castração**. As ações de registro dependem da sua permissão.
+
+### Identificar partos no cadastro da matriz
+
+Em **Datas**, informe o saldo em **Partos antes da entrada** e use **Identificar parto anterior** para detalhar o que conhece. Se a matriz teve dois partos e uma cria é conhecida, **Incluir parto** passa a mostrar um de dois identificados. **Salvar animal** grava o cadastro com os vínculos. Na compra, eles ficam no rascunho até confirmar a operação. Para um parto acompanhado a partir da entrada, o cadastro direto também oferece **Registrar parto**.

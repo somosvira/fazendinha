@@ -1,3 +1,5 @@
+import type { PartoEntrada } from "./reproducao/IdentificarParto";
+import type { PartoInput } from "./reproducao/api";
 // Tipos que espelham os DTOs de server/src/services/pecuaria/rebanho/{mappers,schemas,animais,lotes,racas,motivos,painel}.ts.
 // Não inventar campos aqui sem conferir o contrato do backend primeiro.
 
@@ -39,6 +41,7 @@ export type AnimalResumo = {
   /** true quando idade/categoria foram calculadas na data da baixa (animal baixado) em vez de hoje */
   idadeNaBaixa: boolean;
   dataNascimento: string;
+  nascimentoEstimado?: boolean;
   dataEntrada: string;
   origem: Origem;
   propriedade: PropriedadeRef | null;
@@ -140,6 +143,7 @@ export type AnimalFicha = AnimalResumo & {
   filiacao: { mae: FiliacaoLadoDTO | null; pai: FiliacaoLadoDTO | null };
   /** quantos filhos (como mãe ou pai) este animal tem registrados */
   filhosCount: number;
+  maternidadeRegistrada?: { matriz: { id: string; brinco: string; nome: string | null }; declarado: boolean; registroId: string } | null;
   aquisicao?: { operacaoId: string; numero: number; data: string; status: string; parceiroNome: string | null } | null;
   devolucao?: { operacaoId: string; numero: number; data: string } | null;
   baixa: BaixaAnimalResumo | null;
@@ -184,6 +188,10 @@ export type CadastrarAnimalInput = {
   origem: Origem;
   dataEntrada: string;
   partosAntesDaEntrada?: number;
+  partosDeclarados?: Omit<PartoEntrada, "identidades">[];
+  declaracaoOrigemId?: string;
+  criaPartoOrigemId?: string;
+  partoNaEntrada?: Omit<PartoInput, "animalId" | "propriedadeId">;
   observacao?: string | null;
   propriedadeId: number;
   loteId?: string | null;
@@ -221,7 +229,7 @@ export type DefinirFiliacaoResultado = AnimalFicha & {
   avisos: Array<{ campo: string; mensagem: string }>;
   composicaoSugerida: ComposicaoSugerida | null;
 };
-export type FilhoResumo = { id: string; brinco: string; nome: string | null; sexo: Sexo; dataNascimento: string; situacao: Situacao };
+export type FilhoResumo = { id: string; brinco: string; nome: string | null; sexo: Sexo; dataNascimento: string; situacao: Situacao; relacao?: "MATRIZ_QUE_PARIU" };
 
 export type MovimentarInput = {
   animalIds: string[];

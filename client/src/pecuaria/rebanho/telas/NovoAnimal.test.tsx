@@ -321,3 +321,21 @@ describe("payload do cadastro compartilhado", () => {
     }
   });
 });
+
+it("inclui um relato sem cria no mesmo cadastro e conserva o saldo informado", async () => {
+  await montar();
+  await alterarControle(screen.getByLabelText("Sítio"), { target: { value: "1" } });
+  fireEvent.change(document.getElementById("novo-animal-brinco")!, { target: { value: "FM-21" } });
+  fireEvent.change(document.getElementById("novo-animal-partos")!, { target: { value: "2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Identificar parto anterior" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Cria não cadastrada" }));
+  fireEvent.click(screen.getByRole("button", { name: "Incluir parto" }));
+  expect(await screen.findByText("1 de 2 identificados")).toBeTruthy();
+  expect(cadastrarAnimal).not.toHaveBeenCalled();
+  vi.mocked(cadastrarAnimal).mockResolvedValue({ id: "matriz" } as Awaited<ReturnType<typeof cadastrarAnimal>>);
+  fireEvent.click(screen.getByRole("button", { name: "Salvar animal" }));
+  await waitFor(() => expect(cadastrarAnimal).toHaveBeenCalledWith(expect.objectContaining({
+    partosAntesDaEntrada: 2,
+    partosDeclarados: [expect.objectContaining({ crias: [], referencia: null, saldoAnterior: "INCLUIDO" })],
+  })));
+});

@@ -84,6 +84,10 @@ export function FormReproducao({
   onRegistrar,
   dataInicial,
   conteudoExtra,
+  matrizFixa,
+  matrizEmCadastro,
+  partoSemTentativa,
+  criasIniciais,
   tipoExameInicial,
   finalidadeInicial,
   propriedadeId: propriedadeIdInformada,
@@ -106,6 +110,10 @@ export function FormReproducao({
   onPrepararIatf?: (animaisIds: string[]) => void;
   dataInicial?: string;
   conteudoExtra?: ReactNode;
+  matrizFixa?: boolean;
+  matrizEmCadastro?: boolean;
+  partoSemTentativa?: boolean;
+  criasIniciais?: CriaInput[];
   tipoExameInicial?: string;
   finalidadeInicial?: AvaliacaoInput["finalidade"];
   onRegistrar?: (
@@ -269,7 +277,7 @@ export function FormReproducao({
   const [revelarPos, setRevelarPos] = useState(0);
   const [revelarDestino, setRevelarDestino] = useState(0);
   const [destinoCriaPendente, setDestinoCriaPendente] = useState(false);
-  const [crias, setCrias] = useState<CriaInput[]>([
+  const [crias, setCrias] = useState<CriaInput[]>(criasIniciais ?? [
     { viva: true, sexo: "F", aptidao: "LEITE" },
   ]);
   const [lactacao, setLactacao] = useState(false);
@@ -482,7 +490,7 @@ export function FormReproducao({
 
       if (acao === "parto") {
         const complementos = camposPartoPayload(dadosParto, data);
-        if ("ocorrenciaRetencao" in complementos && complementos.ocorrenciaRetencao?.acao === "CRIAR") {
+        if (!matrizEmCadastro && "ocorrenciaRetencao" in complementos && complementos.ocorrenciaRetencao?.acao === "CRIAR") {
           const ocorrencia = complementos.ocorrenciaRetencao;
           const confirmacoes = await impactosParto.conferir([{ origem: "OCORRENCIA", animalId, propriedadeId, data: ocorrencia.inicio, doencaId: ocorrencia.doencaId }], { [animalId]: animal?.brinco ?? "Matriz selecionada" });
           if (!confirmacoes) return;
@@ -491,7 +499,7 @@ export function FormReproducao({
         await (onRegistrar ?? registrarParto)({
           ...base,
           ...complementos,
-          ...(demandaInicial?.gestacaoId?{gestacaoId:demandaInicial.gestacaoId}:gestacaoDoFato ? { gestacaoId: gestacaoDoFato.id } : {}),
+          ...(partoSemTentativa ? { semTentativa: true as const } : demandaInicial?.gestacaoId ? { gestacaoId: demandaInicial.gestacaoId } : gestacaoDoFato ? { gestacaoId: gestacaoDoFato.id } : {}),
           crias: dadosParto.desfecho === "ABORTO" ? [] : crias,
           iniciarLactacao: lactacao,
         });
@@ -654,7 +662,7 @@ export function FormReproducao({
         <ErrorBox erro={erro} />
         <section className={acao === "parto" ? "repro-registro-identidade repro-registro-identidade-parto" : "repro-registro-identidade"} aria-label="Animal e data do fato">
         {pagina && <h2 className="sm:col-span-2 font-semibold text-lg">Atendimento</h2>}
-        {seletor(
+        {matrizFixa ? <div className="text-sm"><span className="block text-ink-3">Matriz</span><strong>{animal?.brinco} {animal?.nome}</strong></div> : seletor(
           "animal",
           "Animal",
           animalId,
@@ -863,7 +871,7 @@ export function FormReproducao({
           </ConfirmacaoCiencia>
           </>
         )}
-        {acao === "parto" && <PartoCampos revelarPos={revelarPos} revelarDestino={revelarDestino} revelarEscore={revelarEscore} revelarExplicacao={revelarExplicacao} lotesCarregando={catalogosCarregando} onDestinoPendente={setDestinoCriaPendente} valor={dadosParto} onChange={setDadosParto} crias={crias} setCrias={setCrias} lotes={lotes} lactacao={lactacao} setLactacao={setLactacao} animalId={animalId} propriedadeId={propriedadeId ?? undefined} />}
+        {acao === "parto" && <PartoCampos revelarPos={revelarPos} revelarDestino={revelarDestino} revelarEscore={revelarEscore} revelarExplicacao={revelarExplicacao} lotesCarregando={catalogosCarregando} onDestinoPendente={setDestinoCriaPendente} valor={dadosParto} onChange={setDadosParto} crias={crias} setCrias={setCrias} lotes={lotes} lactacao={lactacao} setLactacao={setLactacao} animalId={matrizEmCadastro ? "" : animalId} propriedadeId={propriedadeId ?? undefined} />}
         {acao === "situacao" &&
           seletor("situacao", "Situação inicial", situacao, valor => { if (valor === "VAZIA" || valor === "DESCONHECIDA") setSituacao(valor); }, [
             ["VAZIA", "Vazia"],

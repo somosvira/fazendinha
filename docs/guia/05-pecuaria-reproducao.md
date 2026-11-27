@@ -116,3 +116,9 @@ Anular a evidência de origem pode reabrir uma pendência e bloquear sua resolu�
 As consultas de partos e indicadores usam período e sítio explícitos. Taxas precisam de numerador, denominador e cobertura coerentes; contagem de tentativas não é contagem de animais únicos. Base elegível considera o histórico, PEV, políticas e pendências, não apenas o status atual.
 
 A consulta de indicadores conserva estimativas declaradas e diagnósticos abertos separados dos resultados conhecidos. Não presuma que uma vaca sem diagnóstico está vazia para melhorar artificialmente o denominador. Perdas posteriores não apagam concepções comprovadas. Emissões preservadas conservam a metodologia e as fontes usadas.
+
+### Maternidade informada e tentativa vinculada
+
+Em **Gestação e partos**, use **Informar parto anterior** quando conhece a maternidade ou sabe do parto pelo histórico da fazenda. Selecione a cria existente ou informe a precisão disponível quando ela não estiver cadastrada. O nascimento da cria aparece como referência do relato. Confirme a maternidade genética quando também tiver essa informação. Indique se o parto já está no saldo de entrada. A declaração só afeta o histórico e a contagem documental. A gestação, o ciclo operacional e a lactação usam fatos clínicos.
+
+Em **Registrar parto**, selecione a matriz na entrada geral e confira a tentativa antes de abrir **Parto e crias** e **Pós-parto**. Pela ficha, a matriz já vem definida. Use a previsão para orientar a conferência e registre a data efetiva em **Data do fato**. Em TE, a matriz que pariu é a receptora. A genética vem dos genitores do embrião usado. Para parto acompanhado sem tentativa conhecida, confirme essa opção quando estiver disponível. Se houver uma declaração do mesmo evento, selecione-a para conciliar e reaproveitar as crias identificadas.
