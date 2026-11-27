@@ -666,6 +666,7 @@ model AuditoriaFinanceira {
 // Sítio físico da fazenda-cliente (multi-propriedade). Default single-tenant: 1
 // linha (principal). O mesmo seam serve de base p/ multi-tenant (Organizacao) depois.
 model Propriedade {
+  partosDeclarados PartoDeclarado[]
   enviosAplicacoesTablet EnvioAplicacoesTablet[]
   templatesAplicacoesTablet TemplateAplicacoesTablet[]
   catalogosAvaliacaoReprodutiva CatalogoAvaliacaoReprodutiva[]
@@ -946,6 +947,7 @@ enum TipoToken {
 }
 
 model Usuario {
+  partosDeclarados PartoDeclarado[]
   enviosAplicacoesTablet EnvioAplicacoesTablet[] @relation("TabletAutor")
   revisoesAplicacoesTablet EnvioAplicacoesTablet[] @relation("TabletRevisor")
   templatesAplicacoesTablet TemplateAplicacoesTablet[]
@@ -1165,6 +1167,8 @@ enum OrigemComposicao {
 // Quem o animal é: identidade estável. Onde está, para que serve e se teve baixa
 // vivem em tabelas de histórico próprias (Localizacao/Destino/Baixa).
 model Animal {
+  partosDeclarados PartoDeclarado[]
+  maternidadeDeclarada CriaPartoDeclarado?
   registrosGenealogicos RegistroGenealogicoAnimal[]
   controlesHistoricosLeite ControleHistoricoLeite[]
   participacoesBezerreiro ParticipacaoBezerreiro[]
@@ -2572,6 +2576,7 @@ model RegraSanitariaReprodutiva {
 }
 
 model TentativaReprodutiva {
+  partosConfirmados PartoAnimal[]
   participacoesExplicitas VinculoTentativaParticipacao[]
   Animal_TentativaReprodutiva_touroIdToAnimal  Animal?                            @relation("TentativaReprodutiva_touroIdToAnimal", fields: [touroId], references: [id], onDelete: Restrict)
   GenitorExterno                               GenitorExterno?                    @relation(fields: [touroExternoId], references: [id], onDelete: Restrict)
@@ -2686,6 +2691,10 @@ view AvaliacaoReprodutiva {
 }
 
 model PartoAnimal {
+  tentativaConfirmadaId String?
+  tentativaDesconhecida Boolean @default(false)
+  tentativaConfirmada TentativaReprodutiva? @relation(fields: [tentativaConfirmadaId], references: [id], onDelete: Restrict)
+  declaracao PartoDeclarado?
   lotesColostro LoteColostro[]
   Propriedade                 Propriedade?          @relation(fields: [propriedadeId], references: [id], onDelete: Restrict)
   GestacaoAnimal              GestacaoAnimal?       @relation(fields: [gestacaoId], references: [id], onDelete: Restrict)
@@ -2724,6 +2733,7 @@ model PartoAnimal {
   observacao            String?
 
   @@index([animalId])
+  @@index([tentativaConfirmadaId])
   @@schema("pecuaria")
 }
 
@@ -5269,5 +5279,41 @@ model TemplateAplicacoesTablet {
   autor Usuario @relation(fields: [autorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@id([propriedadeId, doencaId])
+  @@schema("pecuaria")
+}
+
+model PartoDeclarado {
+  id String @id @default(uuid())
+  versao Int @default(1)
+  animalId String
+  animal Animal @relation(fields: [animalId], references: [id], onDelete: Restrict)
+  propriedadeId Int
+  propriedade Propriedade @relation(fields: [propriedadeId], references: [id], onDelete: Restrict)
+  referencia String? @db.VarChar(10)
+  fonteData String
+  nascimentoEstimado Boolean @default(false)
+  saldoAnterior String
+  observacao String?
+  criadoEm DateTime @default(now())
+  criadoPorId Int?
+  criadoPor Usuario? @relation(fields: [criadoPorId], references: [id], onDelete: Restrict)
+  partoId String? @unique
+  parto PartoAnimal? @relation(fields: [partoId], references: [id], onDelete: Restrict)
+  crias CriaPartoDeclarado[]
+
+  @@index([animalId, referencia])
+  @@index([propriedadeId])
+  @@index([criadoPorId])
+  @@schema("pecuaria")
+}
+
+model CriaPartoDeclarado {
+  animalId String @id
+  cria Animal @relation(fields: [animalId], references: [id], onDelete: Restrict)
+  declaracaoId String
+  declaracao PartoDeclarado @relation(fields: [declaracaoId], references: [id], onDelete: Restrict)
+  maeGeneticaDeclarada Boolean @default(false)
+
+  @@index([declaracaoId])
   @@schema("pecuaria")
 }

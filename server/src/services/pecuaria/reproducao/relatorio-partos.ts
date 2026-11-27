@@ -56,7 +56,7 @@ export async function emitirRelatorioPartos(input: { propriedadeId: number; inic
 export async function obterPartoOperacional(id: string, propriedadeId: number) {
   z.string().uuid().parse(id);
   return prisma.$transaction(async tx => {
-    const origem = await tx.partoAnimal.findFirst({ where: { id, propriedadeId }, select: { id: true, data: true, status: true } });
+    const origem = await tx.partoAnimal.findFirst({ where: { id, propriedadeId }, select: { id: true, data: true, status: true, tentativaConfirmadaId: true, tentativaDesconhecida: true, GestacaoAnimal: { select: { tentativaId: true } }, declaracao: { select: { referencia: true, fonteData: true, criadoEm: true, observacao: true, criadoPor: { select: { nome: true } } } } } });
     if (!origem) throw new RebanhoError("NAO_ENCONTRADO", "Parto não encontrado neste sítio");
     const data = origem.data.toISOString().slice(0, 10);
     const consulta = await emitirRelatorioPartosTx(tx, { propriedadeId, inicio: data, fim: data, partoId: id });
@@ -69,7 +69,7 @@ export async function obterPartoOperacional(id: string, propriedadeId: number) {
     const externos = idsExternos.length ? await tx.genitorExterno.findMany({ where: { id: { in: idsExternos } }, select: { id: true, nome: true, codigo: true } }) : [];
     const rotulo = (interno?: string | null, externo?: string | null) => interno ? internos.find(a => a.id === interno)?.brinco ?? "Identificação indisponível" : externo ? externos.find(a => a.id === externo)?.nome ?? "Genitor externo não identificado" : null;
     const acompanhamentos = await tx.exameAnimal.findMany({ where: { partoPosPartoId: id, propriedadeId }, select: { id: true, data: true, realizacao: true, status: true, tipoExameId: true, tipoExame: { select: { nome: true } } }, orderBy: [{ data: "desc" }, { id: "asc" }] });
-    return { ...parto, propriedadeId, status: origem.status,
+    return { ...parto, propriedadeId, status: origem.status, tentativaDesconhecida: origem.tentativaDesconhecida, tentativaConfirmadaId: origem.tentativaConfirmadaId ?? origem.GestacaoAnimal?.tentativaId ?? null, declaracaoConciliada: origem.declaracao,
       crias: parto.crias.map((c, index) => { const i = identidades[index]; return { ...c, filiacao: i.success ? { mae: rotulo(i.data.maeId, i.data.maeExternaId), pai: rotulo(i.data.paiId, i.data.paiExternoId), receptora: rotulo(i.data.receptoraId) } : { mae: null, pai: null, receptora: null } }; }),
       acompanhamentos: acompanhamentos.map(e => ({ id: e.id, data: e.data.toISOString().slice(0, 10), tipo: e.tipoExame.nome, tipoExameId: e.tipoExameId, realizacao: e.realizacao, status: e.status })),
     };
