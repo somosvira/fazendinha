@@ -95,7 +95,7 @@ describe("ConfiguracoesFinanceiras — contas", () => {
     for (const [rotulo, value] of [["Nome de exibição", "Conta da fazenda"], ["Instituição", "Sicoob"], ["Agência", "0001"], ["Número da conta", "0012345"], ["Titular", "Fazenda Horizonte"]]) {
       await alterarControle(within(painel).getByLabelText(rotulo), { target: { value } });
     }
-    const submeter = () => fireEvent.click(within(painel).getByRole("button", { name: "Criar conta", exact: true }));
+    const submeter = () => fireEvent.click(within(painel).getByRole("button", { name: /^Criar conta$/ }));
     submeter();
     const aviso = () => screen.findByRole("dialog", { name: "Conta semelhante encontrada" });
     let modal = within(await aviso());
