@@ -35,8 +35,8 @@ describeComBanco("cadastro concorrente de contas semelhantes no PostgreSQL", () 
       expect(await prisma.contaFinanceira.count({ where: { propriedadeId: sitio.id } })).toBe(2);
       expect(await prisma.auditoriaFinanceira.findFirst({
         where: { entidadeId: confirmada.id, acao: "CONFIRMADA_CONTA_SEMELHANTE" },
-        select: { depois: true },
-      })).toEqual({ depois: { propriedadeId: sitio.id, correspondencias: [{ id: concluida.value.id, correspondencia: "MESMA_IDENTIDADE" }] } });
+        select: { estadoPosterior: true },
+      })).toEqual({ estadoPosterior: { propriedadeId: sitio.id, correspondencias: [{ id: concluida.value.id, correspondencia: "MESMA_IDENTIDADE" }] } });
     } finally {
       const contas = await prisma.contaFinanceira.findMany({ where: { propriedadeId: sitio.id }, select: { id: true } });
       await prisma.auditoriaFinanceira.deleteMany({ where: { entidade: "ContaFinanceira", entidadeId: { in: contas.map((conta) => conta.id) } } });
