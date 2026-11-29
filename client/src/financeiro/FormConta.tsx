@@ -1,9 +1,11 @@
+import { SelectBuscavel } from "../components/SelectBuscavel";
+import { buscarInstituicoes, InstituicaoFinanceira, OUTRA_INSTITUICAO } from "./InstituicaoFinanceira";
 import "./FormConta.css";
 import { DatePicker } from "../components/DatePicker";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { FormEvent, useRef, useState } from "react";
+import { FormEvent, useCallback, useRef, useState } from "react";
 import { ApiError, atualizarConta, criarConta, type Conta, type ContaPatch, type TipoConta, type TipoBancario } from "./novo-api";
 import { CamposCadastro } from "./CamposCadastro";
 import { Button, ErrorBox, hoje } from "./financeiro-ui";
@@ -23,6 +25,12 @@ export function FormConta({ conta, aberto, ordemInicial = 0, onSalvo, onFechar }
   const [nome, setNome] = useState(conta?.nome ?? "");
   const [tipo, setTipo] = useState<TipoConta>(conta?.tipo ?? "BANCO");
   const [instituicao, setInstituicao] = useState(conta?.instituicao ?? "");
+  const [instituicaoIspb, setInstituicaoIspb] = useState(conta?.instituicaoIspb ?? "");
+  const [containerPopover, setContainerPopover] = useState<HTMLElement | null>(null);
+  const definirContainer = useCallback((elemento: HTMLDivElement | null) => {
+    setContainerPopover(elemento?.closest<HTMLElement>("[role=dialog]") ?? null);
+  }, []);
+  const [manual, setManual] = useState(!!conta?.instituicao && !conta?.instituicaoIspb);
   const [identificacao, setIdentificacao] = useState(conta?.identificacao ?? "");
   const [saldoAbertura, setSaldoAbertura] = useState(conta?.saldoAbertura != null ? formatarValorMonetario(conta.saldoAbertura) : "");
   const [dataSaldoAbertura, setDataSaldoAbertura] = useState(conta?.dataSaldoAbertura.slice(0, 10) ?? hoje());
@@ -48,13 +56,14 @@ export function FormConta({ conta, aberto, ordemInicial = 0, onSalvo, onFechar }
     const adicionais = { ...Object.fromEntries(Object.entries(extras).map(([k, v]) => [k, texto(v)])), tipoBancario: tipoBancario || null };
     try {
       if (!conta) {
-        await criarConta({ ...adicionais, nome: nome.trim(), tipo, instituicao: texto(instituicao), identificacao: texto(identificacao), saldoAbertura: valorMonetario(saldoInformado), dataSaldoAbertura, incluirNoSaldoGeral, ordem: ordemInicial });
+        await criarConta({ ...adicionais, nome: nome.trim(), tipo, instituicao: tipo === "CAIXA" ? null : texto(instituicao), instituicaoIspb: tipo === "CAIXA" ? null : texto(instituicaoIspb), identificacao: texto(identificacao), saldoAbertura: valorMonetario(saldoInformado), dataSaldoAbertura, incluirNoSaldoGeral, ordem: ordemInicial });
       } else {
         const patch: ContaPatch = {};
         Object.assign(patch, Object.fromEntries(Object.entries(adicionais).filter(([k, v]) => v !== (conta[k as keyof Conta] ?? null))));
         if (nome.trim() !== conta.nome) patch.nome = nome.trim();
         if (tipo !== conta.tipo) patch.tipo = tipo;
-        if (texto(instituicao) !== conta.instituicao) patch.instituicao = texto(instituicao);
+        if ((tipo === "CAIXA" ? null : texto(instituicaoIspb)) !== (conta.instituicaoIspb ?? null)) patch.instituicaoIspb = tipo === "CAIXA" ? null : texto(instituicaoIspb);
+        if (tipo !== "CAIXA" && texto(instituicao) !== conta.instituicao) patch.instituicao = texto(instituicao);
         if (texto(identificacao) !== conta.identificacao) patch.identificacao = texto(identificacao);
         if (incluirNoSaldoGeral !== conta.incluirNoSaldoGeral) patch.incluirNoSaldoGeral = incluirNoSaldoGeral;
         if (aberturaEditavel) {
@@ -79,7 +88,35 @@ export function FormConta({ conta, aberto, ordemInicial = 0, onSalvo, onFechar }
         <h3 className="text-sm font-semibold text-ink">Identificação da conta</h3>
       <CampoFormulario id="conta-nome" rotulo="Nome de exibição" obrigatorio erro={erros.nome}>{(p) => <Input {...p} required maxLength={80} value={nome} onChange={(e) => setNome(e.target.value)} className={classeInput} />}</CampoFormulario>
       <CampoFormulario id="conta-tipo" rotulo="Tipo" obrigatorio>{(p) => <Select value={tipo} onValueChange={(v) => setTipo(v as TipoConta)}><SelectTrigger id={p.id} aria-label={p["aria-label"]} aria-invalid={p["aria-invalid"]} aria-describedby={p["aria-describedby"]} className={`${classeInput} flex`}><SelectValue /></SelectTrigger><SelectContent className="z-[1200]">{(Object.keys(TIPO_CONTA) as TipoConta[]).map((t) => <SelectItem key={t} value={t}>{TIPO_CONTA[t]}</SelectItem>)}</SelectContent></Select>}</CampoFormulario>
-      {tipo !== "CAIXA" && <CampoFormulario id="conta-instituicao" rotulo="Instituição" obrigatorio erro={erros.instituicao}>{(p) => <Input {...p} required maxLength={100} value={instituicao} onChange={(e) => setInstituicao(e.target.value)} placeholder="Ex.: Sicoob, Banco do Brasil" className={classeInput} />}</CampoFormulario>}
+      {tipo !== "CAIXA" && <div ref={definirContainer} className="grid gap-2">
+        {manual ? <>
+          <CampoFormulario id="conta-instituicao" rotulo="Instituição" obrigatorio erro={erros.instituicao}>{(p) => <Input {...p} required maxLength={200} value={instituicao} onChange={e => setInstituicao(e.target.value)} placeholder="Digite o nome da instituição" className={classeInput} />}</CampoFormulario>
+          <Button secondary type="button" className="justify-self-start" onClick={() => setManual(false)}>Buscar no catálogo</Button>
+        </> : <SelectBuscavel
+          rotulo="Instituição"
+          valor={instituicaoIspb}
+          buscar={buscarInstituicoes}
+          erroCampo={erros.instituicao || erros.instituicaoIspb}
+          placeholder="Buscar por nome ou código"
+          contentClassName="z-[1200]"
+          containerPopover={containerPopover}
+          opcaoExterna={instituicaoIspb && instituicao ? { nome: instituicao } : undefined}
+          renderizarOpcao={opcao => opcao.id === OUTRA_INSTITUICAO ? opcao.nome : <span className="grid gap-1">
+            <InstituicaoFinanceira nome={opcao.nome} />
+            <span className="pl-10 text-xs text-ink-3">{opcao.codigo ? `Código ${opcao.codigo} · ` : ""}ISPB {opcao.id}</span>
+          </span>}
+          onChange={(id, opcao) => {
+            const outra = id === OUTRA_INSTITUICAO;
+            setInstituicaoIspb(outra ? "" : id);
+            setInstituicao(outra ? "" : opcao?.nome ?? "");
+            if (outra) setManual(true);
+          }}
+        />}
+        {!manual && !instituicaoIspb && instituicao && <>
+          <p className="text-xs text-ink-3">Nome atual: {instituicao}.</p>
+          <Button secondary type="button" className="justify-self-start" onClick={() => setManual(true)}>Usar nome atual</Button>
+        </>}
+      </div>}
       {tipo === "BANCO" && <>
         <CampoFormulario id="conta-tipo-bancario" rotulo="Tipo bancário">{(p) => <Select value={tipoBancario || "NAO_INFORMADO"} onValueChange={(v) => setTipoBancario(v === "NAO_INFORMADO" ? "" : v as TipoBancario)}><SelectTrigger id={p.id} aria-label={p["aria-label"]} className={`${classeInput} flex`}><SelectValue /></SelectTrigger><SelectContent className="z-[1200]"><SelectItem value="NAO_INFORMADO">Não informado</SelectItem><SelectItem value="CORRENTE">Conta corrente</SelectItem><SelectItem value="POUPANCA">Poupança</SelectItem><SelectItem value="PAGAMENTO">Conta de pagamento</SelectItem></SelectContent></Select>}</CampoFormulario>
         <div className="grid gap-4 sm:grid-cols-2">

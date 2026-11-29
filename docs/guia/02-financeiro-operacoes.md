@@ -95,3 +95,7 @@ Linhas truncadas de um relatório não recompõem seu total; o documento emitido
 Um Serviço pode ser ligado a aplicações, exames, tentativas e procedimentos realizados, respeitando o total contratado e as atribuições explícitas. O vínculo não cria outro procedimento nem outra despesa. Custo de material e Serviço podem coexistir; material já incluído num pacote não deve ser contado de novo.
 
 Uma coleta de leite com preço pendente pode reduzir estoque antes de existir venda financeira. O fechamento comercial cria a venda e a obrigação/recebimento normal, sem reduzir novamente os litros. O capítulo Produção detalha esse percurso.
+
+### Identificar a instituição da conta
+
+No cadastro de uma conta bancária ou aplicação, busque a instituição pelo nome, código ou ISPB e selecione o resultado. Se ela não estiver na lista, escolha **Outra instituição** e informe o nome. Contas anteriores mantêm o nome registrado; ao editar, é possível buscar e selecionar a instituição para associá-la ao catálogo. O caixa físico não exige instituição.

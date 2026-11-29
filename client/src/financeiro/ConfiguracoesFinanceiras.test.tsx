@@ -131,12 +131,16 @@ describe("ConfiguracoesFinanceiras — contas", () => {
     }
     await alterarControle(within(painel).getByLabelText("Nome de exibição"), { target: { value: "Aplicação CDB" } });
     await escolherSelect(painel, "Tipo", "Aplicação financeira");
-    await alterarControle(within(painel).getByLabelText("Instituição"), { target: { value: "Sicredi" } });
+    await new Promise(resolve => setTimeout(resolve, 250));
+    fireEvent.click(within(painel).getByLabelText("Instituição"));
+    await screen.findByText("Outra instituição");
+    fireEvent.change(screen.getByPlaceholderText("Buscar instituição"), { target: { value: "748" } });
+    fireEvent.click(await screen.findByRole("option", { name: /BANCO COOPERATIVO SICREDI S.A./ }));
     await alterarControle(within(painel).getByLabelText("Saldo de abertura"), { target: { value: "500" } });
     await alterarControle(within(painel).getByLabelText("Data do saldo de abertura"), { target: { value: "2026-03-15" } });
     fireEvent.click(within(painel).getByLabelText("Incluir no saldo geral"));
     fireEvent.click(within(painel).getByRole("button", { name: "Criar conta" }));
-    await waitFor(() => expect(criarConta).toHaveBeenCalledWith(expect.objectContaining({ nome: "Aplicação CDB", tipo: "APLICACAO", instituicao: "Sicredi", identificacao: null, saldoAbertura: 500, dataSaldoAbertura: "2026-03-15", incluirNoSaldoGeral: false, ordem: 1 })));
+    await waitFor(() => expect(criarConta).toHaveBeenCalledWith(expect.objectContaining({ nome: "Aplicação CDB", tipo: "APLICACAO", instituicao: "BANCO COOPERATIVO SICREDI S.A.", instituicaoIspb: "01181521", identificacao: null, saldoAbertura: 500, dataSaldoAbertura: "2026-03-15", incluirNoSaldoGeral: false, ordem: 1 })));
     await waitFor(() => expect(obterConfiguracoesFinanceiras).toHaveBeenCalledTimes(2));
   });
 
