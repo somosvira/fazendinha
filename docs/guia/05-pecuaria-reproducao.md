@@ -62,6 +62,10 @@ IA usa material de sêmen; TE usa embrião e conserva doadora e receptora com pa
 
 O material pode vir do estoque, de Serviço ou de origem documentada, conforme a origem registrada. Fato, consumo, custo e vínculos são confirmados de forma coordenada. A tentativa preserva os dados genéticos informados naquele dia; editar o cadastro do material não reescreve o que foi utilizado.
 
+Na ficha, escolha a data e o procedimento em **Registrar tentativa**. A situação sanitária usa o sítio do animal na data do fato, inclusive após uma transferência. O resumo dá prioridade a ocorrências ativas e mostra aplicações registradas naquele sítio. Os prazos de leite e carne consideram também aplicações anteriores à transferência, porque a carência acompanha o animal. Quando o procedimento tem apenas data e um prazo começa ou termina nesse dia, confira o prazo sem presumir a ordem dos fatos. Um recorte vazio significa que a consulta não encontrou registros, e a cobertura do histórico pode estar incompleta.
+
+A regra sanitária vigente na configuração do sítio é aplicada às ocorrências válidas na data informada. Se houver aviso, confirme a ciência após a leitura. Se o sítio ou os avisos mudarem antes da confirmação, confira o resumo atualizado. Uma regra de bloqueio impede o registro. Use os prazos de carência para orientar a operação de leite e carne. A decisão reprodutiva segue as regras sanitárias e clínicas do procedimento.
+
 Uma tentativa anulada não devolve automaticamente uma dose utilizada. A correção distingue devolução por erro de lançamento, material consumido e material descartado. O custo de um Serviço não é duplicado pelo vínculo com a tentativa.
 
 ## Gestação, perda, aborto e parto

@@ -18,6 +18,16 @@ export async function conferirAnimalNoFato(
   data: Date,
   campo = "data",
 ) {
+  return (await conferirLocalizacaoAnimalNoFato(tx, animalId, data, propriedadeId, campo)).animal;
+}
+
+export async function conferirLocalizacaoAnimalNoFato(
+  tx: Prisma.TransactionClient,
+  animalId: string,
+  data: Date,
+  propriedadeId?: number,
+  campo = "data",
+) {
   const animal = await tx.animal.findUnique({ where: { id: animalId } });
   if (!animal)
     throw new RebanhoError("NAO_ENCONTRADO", "Animal não encontrado");
@@ -42,29 +52,33 @@ export async function conferirAnimalNoFato(
       "O fato não pode ocorrer após a baixa do animal",
       campo,
     );
-  const local = await tx.localizacaoAnimal.findFirst({
-    where: {
-      animalId,
-      propriedadeId,
-      desde: { lte: data },
-      OR: [
-        { ate: null },
-        { ate: { gt: data } },
-        ...(baixa &&
-        data.getTime() === baixa.data.getTime() &&
-        baixa.localizacaoFechadaId
-          ? [{ id: baixa.localizacaoFechadaId }]
-          : []),
-      ],
-    },
-  });
+  const onde: Prisma.LocalizacaoAnimalWhereInput = {
+    animalId,
+    ...(propriedadeId === undefined ? {} : { propriedadeId }),
+    desde: { lte: data },
+    OR: [
+      { ate: null },
+      { ate: { gt: data } },
+      ...(baixa &&
+      data.getTime() === baixa.data.getTime() &&
+      baixa.localizacaoFechadaId
+        ? [{ id: baixa.localizacaoFechadaId }]
+        : []),
+    ],
+  };
+  const locais = propriedadeId === undefined
+    ? await tx.localizacaoAnimal.findMany({ where: onde, take: 2 })
+    : null;
+  if (locais && locais.length > 1)
+    throw new RebanhoError("VALIDACAO", "Há mais de uma localização registrada para o animal na data informada", campo);
+  const local = locais ? locais[0] : await tx.localizacaoAnimal.findFirst({ where: onde });
   if (!local)
     throw new RebanhoError(
       "VALIDACAO",
-      "O animal não estava neste sítio na data informada",
+      propriedadeId === undefined ? "A localização do animal não está registrada na data informada" : "O animal não estava neste sítio na data informada",
       campo,
     );
-  return animal;
+  return { animal, local };
 }
 
 export async function conferirFatosNaBaixa(

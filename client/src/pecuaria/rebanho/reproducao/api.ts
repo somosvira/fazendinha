@@ -230,6 +230,7 @@ export type TentativaInput = FatoBase & {
   justificativaSemOrigem?: string;
   cienciaValidadeDesconhecida?: boolean;
   cienciaSanitaria?: boolean;
+  revisaoSanitaria?: string;
   documentacaoExcepcional?: boolean;
   motivoDocumentacaoExcepcional?: string;
 };
@@ -284,9 +285,11 @@ export async function reqV4<T>(
   body?: object,
   method = "POST",
   propriedadeId?: number,
+  signal?: AbortSignal,
 ): Promise<T> {
   const resposta = await fetch(`/api/pecuaria/rebanho${path}`, {
     method: body ? method : "GET",
+    signal,
     headers: { ...comPropriedade(body ? { "content-type": "application/json" } : {}),
       ...(propriedadeId ? { "X-Propriedade-Id": String(propriedadeId) } : {}),
     },

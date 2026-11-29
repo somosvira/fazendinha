@@ -13,7 +13,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
-import { listarAnimais, listarGenitores, listarLotes, listarMaterialGenetico } from "../api";
+import { listarAnimais, listarGenitores, listarLotes, listarMaterialGenetico, RebanhoApiError } from "../api";
 import { listarServicos, reqSanidade } from "../sanidade/api";
 import { executarComGuardaNavegacao } from "../../../navegacaoGuardada";
 import { FormReproducao } from "./FormReproducao";
@@ -21,9 +21,11 @@ import {
   reqV4,
   registrarAvaliacao,
   registrarParto,
+  registrarTentativa,
   type PainelReprodutivo,
 } from "./api";
-vi.mock("../api", () => ({
+vi.mock("../api", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../api")>(),
   listarAnimais: vi.fn().mockResolvedValue({ itens: [] }),
   listarGenitores: vi.fn().mockResolvedValue([]),
   listarLotes: vi.fn().mockResolvedValue([]),
@@ -63,7 +65,7 @@ const painel: PainelReprodutivo = {
   restricoes: [],
 };
 afterEach(cleanup);
-beforeEach(() => { vi.clearAllMocks(); vi.mocked(listarLotes).mockResolvedValue([]); vi.mocked(consultarBezerreiro).mockResolvedValue({perfis:[]}); vi.mocked(getPropriedadeAtiva).mockReturnValue(1); vi.mocked(reqV4).mockResolvedValue([{ id:"tipo", nome:"Exame reprodutivo", padraoReprodutivo:true, tipoResultado:"MULTIPLO", campos:[], ativo:true }]); });
+beforeEach(() => { vi.clearAllMocks(); vi.mocked(listarLotes).mockResolvedValue([]); vi.mocked(consultarBezerreiro).mockResolvedValue({perfis:[]}); vi.mocked(getPropriedadeAtiva).mockReturnValue(1); vi.mocked(reqV4).mockImplementation(async (path) => path.includes("situacao-sanitaria") ? { animalId:"a", data:"2026-10-13", tipo:"IA", propriedadeId:1, propriedadeNome:"Sítio", cobertura:"INCOMPLETA", avaliacao:"SEM_ALERTAS", revisaoSanitaria:"rev", alertas:[], ocorrencias:[], aplicacoes:[], carencias:null } : [{ id:"tipo", nome:"Exame reprodutivo", padraoReprodutivo:true, tipoResultado:"MULTIPLO", campos:[], ativo:true }]); });
 describe("registros reprodutivos", () => {
   it("bloqueia negativo com gestação e preserva os dados/chave no retry de avaliação", async () => {
     vi.mocked(registrarAvaliacao).mockRejectedValueOnce(
@@ -707,4 +709,40 @@ it("mantém o primeiro erro visível quando outro campo inválido está recolhid
   fireEvent.invalid(peso);
   fireEvent.invalid(data);
   expect(screen.getByRole("button", { name: "Parto e crias" }).getAttribute("aria-expanded")).toBe("true");
+});
+
+
+it("revalida aviso e preserva rascunho quando a situação muda antes de salvar", async () => {
+  let revisao = "rev-1";
+  vi.mocked(reqV4).mockImplementation(async () => ({ animalId:"a", data:"2026-10-13", tipo:"IA", propriedadeId:2, propriedadeNome:"Sítio antigo", cobertura:"INCOMPLETA", avaliacao:"AVISO", revisaoSanitaria:revisao, alertas:[{ id:revisao, efeito:"ALERTAR", motivo:"Acompanhamento", origem:"REGRA_ATUAL_SITIO" }], ocorrencias:[], aplicacoes:[], carencias:null }));
+  vi.mocked(registrarTentativa).mockImplementationOnce(async () => { revisao = "rev-2"; throw new RebanhoApiError("Mudou", 409, "REVISAO_SANITARIA_ALTERADA", "cienciaSanitaria"); });
+  render(<FormReproducao acao="tentativa" painel={painel} animalInicial="a" dataInicial="2026-10-13" onFechar={vi.fn()} onSalvo={vi.fn()} />);
+  await screen.findByText("Acompanhamento");
+  await waitFor(() => expect(listarServicos).toHaveBeenCalledWith(2));
+  expect(listarMaterialGenetico).toHaveBeenCalledWith({}, 2);
+  expect(listarAnimais).toHaveBeenCalledWith({ sexo:"M", pageSize:200 }, 2);
+  fireEvent.change(screen.getByLabelText("Motivo / observação"), { target: { value:"Registro histórico" } });
+  fireEvent.click(screen.getByRole("switch", { name: /Estou ciente dos avisos/ }));
+  fireEvent.submit(document.getElementById("form-reproducao")!);
+  await waitFor(() => expect(registrarTentativa).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(registrarTentativa).mock.calls[0][0]).toMatchObject({ propriedadeId: 2, revisaoSanitaria: "rev-1", cienciaSanitaria: true });
+  await screen.findByText(/conferência sanitária mudou/);
+  await waitFor(() => expect((screen.getByRole("switch", { name: /Estou ciente dos avisos/ }) as HTMLInputElement).checked).toBe(false));
+  expect((screen.getByLabelText("Motivo / observação") as HTMLInputElement).value).toBe("Registro histórico");
+  fireEvent.submit(document.getElementById("form-reproducao")!);
+  await screen.findByText("Confirme a ciência dos avisos sanitários.");
+  expect(registrarTentativa).toHaveBeenCalledTimes(1);
+});
+
+it("descarta resposta anterior ao trocar procedimento e exige nova ciência", async () => {
+  let concluirPrimeira!: (value: unknown) => void;
+  const primeira = new Promise(resolve => { concluirPrimeira = resolve; });
+  const aviso = (tipo: string, motivo: string) => ({ animalId:"a", data:"2026-10-13", tipo, propriedadeId:1, propriedadeNome:"Sítio", cobertura:"INCOMPLETA", avaliacao:"AVISO", revisaoSanitaria:tipo, alertas:[{id:tipo, efeito:"ALERTAR", motivo, origem:"REGRA_ATUAL_SITIO"}], ocorrencias:[], aplicacoes:[], carencias:null });
+  vi.mocked(reqV4).mockImplementation(async path => path.includes("tipo=IA") ? primeira : aviso("TE", "Aviso de TE"));
+  render(<FormReproducao acao="tentativa" painel={painel} animalInicial="a" dataInicial="2026-10-13" onFechar={vi.fn()} onSalvo={vi.fn()} />);
+  await alterarControle(screen.getByLabelText("Procedimento"), { target: { value:"TE" } });
+  await screen.findByText("Aviso de TE");
+  await act(async () => { concluirPrimeira(aviso("IA", "Aviso antigo")); });
+  expect(screen.queryByText("Aviso antigo")).toBeNull();
+  expect((screen.getByRole("switch", { name:/Estou ciente dos avisos/ }) as HTMLInputElement).checked).toBe(false);
 });

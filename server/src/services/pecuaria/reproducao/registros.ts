@@ -28,7 +28,11 @@ import {
   travarBrincos,
   travarLoteAtivo,
 } from "../rebanho/regras.js";
-import { conferirAnimalNoFato } from "../fatos.js";
+import { conferirAnimalNoFato, conferirLocalizacaoAnimalNoFato } from "../fatos.js";
+import {
+  ConflitoSanitario, conferirAlertasSanitarios, consultaAlertasSanitariosTx,
+  resolverAlertasSanitariosTx, type RevisaoSanitariaInput,
+} from "./alertas-sanitarios.js";
 import { confirmarFato } from "../idempotencia.js";
 import { transacaoPecuaria } from "../transacao.js";
 import { conferirLactacaoComProducaoTx } from "../leite/guardas.js";
@@ -87,7 +91,27 @@ export async function conferirDisponibilidadeTx(
   acao: string,
   cienciaSanitaria = false,
 ) {
-  const animal = await conferirMatrizTx(tx, animalId, propriedadeId, data);
+  return (await conferirDisponibilidadeComRevisaoTx(tx, animalId, propriedadeId, data, acao, cienciaSanitaria)).animal;
+}
+
+async function conferirDisponibilidadeComRevisaoTx(
+  tx: Prisma.TransactionClient,
+  animalId: string,
+  propriedadeId: number,
+  data: Date,
+  acao: string,
+  cienciaSanitaria = false,
+  conferencia: RevisaoSanitariaInput = {},
+) {
+  const contexto = conferencia.obrigatoria
+    ? await conferirLocalizacaoAnimalNoFato(tx, animalId, data)
+    : null;
+  if (contexto && contexto.local.propriedadeId !== propriedadeId)
+    throw new ConflitoSanitario(
+      "REVISAO_SANITARIA_ALTERADA", "Confira novamente o sítio do animal na data da tentativa", "propriedadeId",
+    );
+  const animal = contexto?.animal ?? await conferirMatrizTx(tx, animalId, propriedadeId, data);
+  if (animal.sexo !== "F") erro("Reprodução exige uma fêmea", "animalId");
   const restricoes = await tx.restricaoReprodutiva.findMany({
     where: {
       animalId,
@@ -145,22 +169,10 @@ export async function conferirDisponibilidadeTx(
       "Há evidência de gestação nesta data; reconcilie o diagnóstico/perda antes de intervir",
       "animalId",
     );
-  const aplicaveis = await consultaAlertasSanitariosTx(tx, animalId, propriedadeId, data, acao);
-  if (aplicaveis.some((r) => r.efeito === "BLOQUEAR"))
-    erro(
-      `Regra sanitária impede esta ação: ${aplicaveis
-        .filter((r) => r.efeito === "BLOQUEAR")
-        .map((r) => r.motivo)
-        .join("; ")}`,
-      "animalId",
-    );
-  if (aplicaveis.length && !cienciaSanitaria)
-    erro(
-      "Confirme ciência dos alertas sanitários configurados para esta ação",
-      "cienciaSanitaria",
-    );
+  const alertas = await resolverAlertasSanitariosTx(tx, animalId, propriedadeId, data, acao);
+  const revisaoSanitaria = conferirAlertasSanitarios(alertas, cienciaSanitaria, conferencia);
   if (["IA", "TE", "IATF", "COBERTURA"].includes(acao)) await conferirAptidaoParaAcaoTx(tx, animalId, propriedadeId, data, acao === "IATF" ? "PROTOCOLO" : acao as "IA" | "TE" | "COBERTURA");
-  return animal;
+  return { animal, revisaoSanitaria };
 }
 /** Projeção clínica acompanha o animal; o chamador autoriza sua localização na data consultada. */
 export async function obterEstadosReprodutivosTx(tx: Prisma.TransactionClient, animalIds: string[], data: Date) {
@@ -198,11 +210,7 @@ export async function obterEstadoReprodutivoTx(tx: Prisma.TransactionClient, ani
   if (!estado) throw new RebanhoError("NAO_ENCONTRADO", "Animal não encontrado");
   return estado;
 }
-export async function consultaAlertasSanitariosTx(tx: Prisma.TransactionClient, animalId: string, propriedadeId: number, data: Date, acao: string) {
-  const regras = await tx.regraSanitariaReprodutiva.findMany({ where: { propriedadeId, acao, ativo: true } });
-  const ocorrencias = await tx.ocorrenciaSanitaria.findMany({ where: { animalId, status: "VALIDO", inicio: { lte: data }, OR: [{ fim: null }, { fim: { gte: data } }], doencaId: { in: regras.map((r) => r.doencaId) } } });
-  return regras.filter((r) => ocorrencias.some((o) => o.doencaId === r.doencaId)).map((r) => ({ motivo: r.motivo, efeito: r.efeito, doencaId: r.doencaId }));
-}
+export { consultaAlertasSanitariosTx };
 export async function genitorTx(
   tx: Prisma.TransactionClient,
   id: string | null | undefined,
@@ -237,16 +245,18 @@ export async function prepararTentativaTx(
   tx: Prisma.TransactionClient,
   input: TentativaInput,
   usuarioId: number | null,
+  exigirRevisaoSanitaria = false,
 ) {
   await travarAnimais(tx, [input.animalId]);
   const data = dia(input.data);
-  const matriz = await conferirDisponibilidadeTx(
+  const { animal: matriz, revisaoSanitaria } = await conferirDisponibilidadeComRevisaoTx(
     tx,
     input.animalId,
     input.propriedadeId,
     data,
     input.tipo,
     input.cienciaSanitaria,
+    { revisao: input.revisaoSanitaria, obrigatoria: exigirRevisaoSanitaria },
   );
   const material = input.materialId
     ? await tx.materialGenetico.findUnique({
@@ -409,10 +419,10 @@ export async function prepararTentativaTx(
       observacao: input.observacao,
       criadoPorId: usuarioId,
   };
-  return { dadosCriacao, material, matriz, quantidade, data };
+  return { dadosCriacao, material, matriz, quantidade, data, revisaoSanitaria };
 }
-export async function criarTentativaTx(tx: Prisma.TransactionClient, input: TentativaInput, usuarioId: number | null, opcoes?: { adiarAcompanhamento?: boolean }) {
-  const { dadosCriacao, material, matriz, quantidade, data } = await prepararTentativaTx(tx, input, usuarioId);
+export async function criarTentativaTx(tx: Prisma.TransactionClient, input: TentativaInput, usuarioId: number | null, opcoes?: { adiarAcompanhamento?: boolean; exigirRevisaoSanitaria?: boolean }) {
+  const { dadosCriacao, material, matriz, quantidade, data, revisaoSanitaria } = await prepararTentativaTx(tx, input, usuarioId, opcoes?.exigirRevisaoSanitaria);
   if (input.origem === "ESTOQUE" && material && quantidade) {
     const consumo = await consumirEstoqueTx(tx, { produto: material.produto, propriedadeId: input.propriedadeId,
       quantidade, campoQuantidade: "quantidade", data, partidaId: input.partidaId,
@@ -433,6 +443,7 @@ export async function criarTentativaTx(tx: Prisma.TransactionClient, input: Tent
     depois: {
       ...criada,
       cienciaSanitaria: input.cienciaSanitaria === true,
+      ...(input.revisaoSanitaria && revisaoSanitaria ? { revisaoSanitaria } : {}),
       quantidadeExcepcional: input.tipo !== "COBERTURA" && criada.quantidade != null && !criada.quantidade.eq(1),
       motivoQuantidadeExcepcional: input.motivoQuantidadeExcepcional ?? null,
       cienciaValidadeDesconhecida: input.cienciaValidadeDesconhecida === true,
@@ -456,7 +467,7 @@ export const criarTentativa = (
     input,
     usuarioId,
     "TENTATIVA_REPRODUTIVA",
-    criarTentativaTx,
+    (tx, tentativa, autor) => criarTentativaTx(tx, tentativa, autor, { exigirRevisaoSanitaria: true }),
     (tx, id) => tx.tentativaReprodutiva.findUniqueOrThrow({ where: { id } }),
   );
 export async function prepararAvaliacaoTx(
