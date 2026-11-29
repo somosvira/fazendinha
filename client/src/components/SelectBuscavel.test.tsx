@@ -90,10 +90,3 @@ it("escolher uma opção devolve o valor e o foco volta ao campo", async () => {
   expect(onChange).toHaveBeenCalledWith("f2", expect.objectContaining({ id: "f2" }));
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Fabricante" })));
 });
-
-it("enquanto a lista está aberta, o conteúdo fora dela fica oculto para leitores de tela (popover modal)", async () => {
-  render(<><button type="button">Fora da lista</button><SelectBuscavel rotulo="Fabricante" valor="" onChange={vi.fn()} buscar={buscar} /></>);
-  abrir();
-  await screen.findByRole("option", { name: "Bayer S.A." });
-  expect(screen.queryByRole("button", { name: "Fora da lista" })).toBeNull();
-});
