@@ -334,6 +334,42 @@ describe("ConfiguracoesFinanceiras — produtos", () => {
   });
 });
 
+describe("ConfiguracoesFinanceiras — produtos da categoria", () => {
+  const comDuas: Config = {
+    ...config,
+    categorias: [config.categorias[0], { id: uid(12), nome: "Serviços", ativo: true, ordem: 1, usoGenetico: false, _count: { operacoes: 0, produtos: 0 } }],
+    produtosCadastro: [config.produtosCadastro![0], { ...config.produtosCadastro![0], id: uid(31), nome: "Outro produto", categoriaId: uid(99), categoriaNome: "Outra", categoria: { id: uid(99), nome: "Outra", usoGenetico: false } }],
+  };
+  it("abre a aba Produtos filtrada pelo ID exato da categoria, com o filtro na URL", async () => {
+    vi.mocked(obterConfiguracoesFinanceiras).mockResolvedValue(comDuas);
+    await montar("categorias");
+    fireEvent.click(primeiro("button", "Ver produtos de Insumos (1)"));
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get("categoriaProduto")).toBe(uid(11)));
+    expect(new URLSearchParams(window.location.search).get("aba")).toBe("produtos");
+    expect((await screen.findAllByText("Ração 22%")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Outro produto")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Remover filtro: Categoria: Insumos/ }));
+    expect((await screen.findAllByText("Outro produto")).length).toBeGreaterThan(0);
+    expect(new URLSearchParams(window.location.search).has("categoriaProduto")).toBe(false);
+  });
+  it("recarregar o destino mantém o filtro, e categoria sem produtos mostra a lista vazia", async () => {
+    vi.mocked(obterConfiguracoesFinanceiras).mockResolvedValue(comDuas);
+    history.replaceState(null, "", `/financeiro/configuracoes?aba=produtos&categoriaProduto=${uid(12)}`);
+    render(<ConfiguracoesFinanceiras />);
+    expect(await screen.findByRole("button", { name: /Remover filtro: Categoria: Serviços/ })).toBeTruthy();
+    expect(screen.queryByText("Ração 22%")).toBeNull();
+    expect(screen.queryByText("Outro produto")).toBeNull();
+  });
+  it("quem só consulta vê a ação Ver produtos, sem editar nem desativar a categoria", async () => {
+    vi.mocked(obterConfiguracoesFinanceiras).mockResolvedValue(comDuas);
+    render(<ConfiguracoesFinanceiras podeEditar={false} />);
+    await screen.findAllByText("Banco principal");
+    fireEvent.click(screen.getByRole("tab", { name: /^Categorias$/ }));
+    expect(primeiro("button", "Ver produtos de Insumos (1)")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Editar Insumos" })).toBeNull();
+  });
+});
+
 describe("ConfiguracoesFinanceiras — parceiros", () => {
   it("mantém o filtro de papel junto à busca", async () => {
     await montar("parceiros");
