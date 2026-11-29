@@ -6,9 +6,10 @@ import { ListaCadastroFinanceiro } from "./ListaCadastroFinanceiro";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Building2, Package, Plus, Tags, Target, Users } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { atualizarGrupoCategoria, type GrupoCategoria, atualizarCategoria, atualizarCentroCusto, atualizarConta, atualizarParceiro, atualizarProduto, obterConfiguracoesFinanceiras, type Categoria, type CentroCusto, type Conta, type ConfiguracoesFinanceiras as Config, type Parceiro, type Produto } from "./novo-api";
+import { ApiError, atualizarGrupoCategoria, type GrupoCategoria, atualizarCategoria, atualizarCentroCusto, atualizarConta, atualizarParceiro, atualizarProduto, obterConfiguracoesFinanceiras, type Categoria, type CentroCusto, type Conta, type ContasSemelhantes, type ConfiguracoesFinanceiras as Config, type Parceiro, type Produto } from "./novo-api";
 import { AcoesLinha, brl, Button, type ColunaTabela, dataBR, ErrorBox, PageHeader, PaginaFinanceira, PaginaSemDados, Pill, SelectFiltro } from "./financeiro-ui";
 import { FormConta, TIPO_CONTA } from "./FormConta";
+import { ContaSemelhanteDialog } from "./ContaSemelhanteDialog";
 import { podeVerValoresFinanceiros } from "./permissoes";
 import { DetalheParceiroConsulta } from "./ContextoOperacao";
 import "./operacoes-consulta.css";
@@ -100,7 +101,7 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
   const [erro, setErro] = useState<string | null>(null);
   const [aba, setAba] = useState<Aba>(() => { const alvo = new URLSearchParams(window.location.search).get("aba"); return alvo === "parceiros" || alvo === "produtos" || alvo === "categorias" || alvo === "grupos" || alvo === "centros" ? alvo : abaInicial; });
   useEffect(() => {
-    const restaurar = () => { const p = new URLSearchParams(window.location.search); const a = p.get("aba"); if (["contas", "parceiros", "produtos", "categorias", "grupos", "centros"].includes(a ?? "")) setAba(a as Aba); setParceiroConsultaId(p.get("parceiro")); setPainel(null); };
+    const restaurar = () => { const p = new URLSearchParams(window.location.search); const a = p.get("aba"); if (["contas", "parceiros", "produtos", "categorias", "grupos", "centros"].includes(a ?? "")) setAba(a as Aba); setParceiroConsultaId(p.get("parceiro")); setPainel(null); setReativacao(null); };
     window.addEventListener("popstate", restaurar);
     return () => window.removeEventListener("popstate", restaurar);
   }, []);
@@ -109,6 +110,7 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
   const [parceiroConsultaId, setParceiroConsultaId] = useState(() => new URLSearchParams(window.location.search).get("parceiro"));
   const fecharConsultaParceiro = () => { setParceiroConsultaId(null); const url = new URL(window.location.href); url.searchParams.delete("parceiro"); window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash); };
   const [confirmando, setConfirmando] = useState<Confirmacao>(null);
+  const [reativacao, setReativacao] = useState<{ id: string; conflito: ContasSemelhantes } | null>(null);
   const [processando, setProcessando] = useState(false);
   const [filtroFornecedor, setFiltroFornecedor] = useState("");
   const [filtroCentro, setFiltroCentro] = useState("");
@@ -130,14 +132,29 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
   const trocarAba = (nova: Aba) => {
     const url = new URL(window.location.href); url.searchParams.set("aba", nova); url.searchParams.delete("busca"); url.searchParams.delete("parceiro");
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-    setAba(nova); setParceiroConsultaId(null); setPainel(null); setConfirmando(null);
+    setAba(nova); setParceiroConsultaId(null); setPainel(null); setConfirmando(null); setReativacao(null);
   };
   const abrirNovo = (entidade: EntidadePainel) => { if (podeEditar && !emCurso.current) setPainel({ entidade, modo: "novo" }); };
   const editar = (entidade: EntidadePainel, item: { id: string }) => { if ((podeEditar || entidade === "produto") && !emCurso.current) setPainel({ entidade, modo: "editar", id: item.id }); };
+  const reativarConta = async (id: string, token?: string) => {
+    await executar(async () => {
+      try {
+        await atualizarConta(id, token ? { ativo: true, confirmacaoContaSemelhante: token } : { ativo: true });
+        setReativacao(null);
+      } catch (e) {
+        if (e instanceof ApiError && e.code === "CONTA_SEMELHANTE" && e.contasSemelhantes) {
+          setReativacao({ id, conflito: e.contasSemelhantes });
+        } else {
+          setReativacao(null);
+          throw e;
+        }
+      }
+    });
+  };
   const alternarConta = async (c: Conta) => {
     if (!podeEditar || emCurso.current) return;
     if (c.ativo) { setConfirmando({ tipo: "conta", item: c }); return; }
-    await executar(() => atualizarConta(c.id, { ativo: true }));
+    await reativarConta(c.id);
   };
   const alternarParceiro = async (p: Parceiro) => {
     if (!podeEditar || emCurso.current) return;
@@ -224,6 +241,14 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
     </Tabs>
 
     {painel?.entidade === "conta" && <FormConta key={chavePainel} aberto conta={contaSelecionada} ordemInicial={config.contas.reduce((maior, conta) => Math.max(maior, conta.ordem ?? 0), -1) + 1} onSalvo={aoSalvar} onFechar={() => setPainel(null)} />}
+    {reativacao && <ContaSemelhanteDialog
+      key={reativacao.conflito.token}
+      conflito={reativacao.conflito}
+      acao="Reativar"
+      salvando={processando}
+      onRevisar={() => setReativacao(null)}
+      onConfirmar={(token) => { void reativarConta(reativacao.id, token); }}
+    />}
     {parceiroEmConsulta && <DetalheParceiroConsulta parceiro={parceiroEmConsulta} onFechar={fecharConsultaParceiro} />}
     {painel?.entidade === "parceiro" && <FormParceiro key={chavePainel} aberto parceiro={parceiroSelecionado} onSalvo={aoSalvar} onFechar={() => setPainel(null)} />}
     {painel?.entidade === "produto" && <FormProduto key={chavePainel} somenteLeitura={!podeEditar} produto={produtoSelecionado} parceiros={config.parceiros} categorias={categorias} centros={config.centrosCusto} onSalvo={aoSalvar} onFechar={() => setPainel(null)} />}

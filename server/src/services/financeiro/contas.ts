@@ -3,6 +3,8 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
 import type { z } from "zod";
 import { auditar, FinanceiroError, traduzirConflitoUnico } from "./regras.js";
+import { identidadeBancaria, identidadeBancariaDaAlteracao } from "./contas-semelhantes.calc.js";
+import { auditarConfirmacaoContaSemelhanteTx, conferirContasSemelhantesTx, travarCadastroContasTx } from "./contas-semelhantes.js";
 import type { contaSchema, patchContaSchema } from "./schemas.js";
 
 const CONFLITOS = { nome: "Já existe uma conta com este nome nesta propriedade" };
@@ -59,11 +61,16 @@ export async function criarConta(input: z.infer<typeof contaSchema> & { propried
   validarDadosBancarios(input);
   try {
     return await prisma.$transaction(async (tx) => {
-      const { usuarioId, ...dados } = input;
+      const { usuarioId, confirmacaoContaSemelhante, ...dados } = input;
+      await travarCadastroContasTx(tx, dados.propriedadeId);
+      const correspondencias = await conferirContasSemelhantesTx(tx, identidadeBancaria(dados), {
+        propriedadeId: dados.propriedadeId, usuarioId, token: confirmacaoContaSemelhante,
+      });
       const conta = await tx.contaFinanceira.create({ data: dados });
       await auditar(tx, { entidade: "ContaFinanceira", entidadeId: conta.id, acao: "CRIADA", usuarioId, depois: conta });
+      await auditarConfirmacaoContaSemelhanteTx(tx, conta, usuarioId, correspondencias);
       return comResumo(conta, []);
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
   } catch (e) { traduzirConflitoUnico(e, CONFLITOS); }
 }
 
@@ -75,6 +82,8 @@ export async function atualizarConta(
 ) {
   try {
     return await prisma.$transaction(async (tx) => {
+      // O cadastro sempre trava o sítio antes da conta. As operações de saldo só travam contas.
+      await travarCadastroContasTx(tx, propriedadeId);
       await travarContasSaldo(tx, [id], propriedadeId);
       const anterior = await tx.contaFinanceira.findFirst({ where: { id, propriedadeId } });
       if (!anterior) throw new FinanceiroError("NAO_ENCONTRADO", "Conta financeira não encontrada");
@@ -88,14 +97,21 @@ export async function atualizarConta(
         const movimentos = await tx.movimentoConta.count({ where: { contaId: id } });
         if (movimentos > 0) throw new FinanceiroError("VALIDACAO", "Saldo e data de abertura não podem ser alterados em conta que já possui movimentos", mexeSaldo ? "saldoAbertura" : "dataSaldoAbertura");
       }
-      const conta = await tx.contaFinanceira.update({ where: { id }, data: input });
+      const { confirmacaoContaSemelhante, ...dados } = input;
+      const alteracoes = Object.fromEntries(Object.entries(dados).filter(([, valor]) => valor !== undefined));
+      const efetiva = { ...anterior, ...alteracoes };
+      const correspondencias = await conferirContasSemelhantesTx(tx, identidadeBancariaDaAlteracao(anterior, efetiva), {
+        propriedadeId, contaId: id, usuarioId, token: confirmacaoContaSemelhante,
+      });
+      const conta = await tx.contaFinanceira.update({ where: { id }, data: dados });
       await auditar(tx, { entidade: "ContaFinanceira", entidadeId: id, acao: "ATUALIZADA", usuarioId, antes: anterior, depois: conta });
+      await auditarConfirmacaoContaSemelhanteTx(tx, conta, usuarioId, correspondencias);
       const movimentos = await tx.movimentoConta.findMany({
         where: { contaId: id },
         select: { direcao: true, valor: true },
       });
       return comResumo(conta, movimentos);
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
   } catch (e) { traduzirConflitoUnico(e, CONFLITOS); }
 }
 

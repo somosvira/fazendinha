@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ConfiguracoesFinanceiras } from "./ConfiguracoesFinanceiras";
 import { uid } from "../lib/uid.fixture";
-import { ApiError, atualizarGrupoCategoria, criarGrupoCategoria, atualizarCategoria, atualizarConta, atualizarParceiro, atualizarProduto, criarCategoria, criarCentroCusto, criarConta, criarParceiro, obterConfiguracoesFinanceiras, type ConfiguracoesFinanceiras as Config } from "./novo-api";
+import { ApiError, atualizarGrupoCategoria, criarGrupoCategoria, atualizarCategoria, atualizarConta, atualizarParceiro, atualizarProduto, criarCategoria, criarCentroCusto, criarConta, criarParceiro, obterConfiguracoesFinanceiras, type ContasSemelhantes, type ConfiguracoesFinanceiras as Config } from "./novo-api";
 import { criarProduto as criarProdutoEstoque, editarProduto as editarProdutoEstoque } from "../estoque/api";
 
 /* Mantém ApiError real (o formulário usa instanceof) e substitui só as chamadas. */
@@ -80,6 +80,51 @@ async function escolherSelect(painel: HTMLElement, rotulo: string, opcao: string
 }
 
 describe("ConfiguracoesFinanceiras — contas", () => {
+  const contaSemelhante = (token: string) => new ApiError("Conta semelhante encontrada", 409, "CONTA_SEMELHANTE", undefined, undefined, undefined, {
+    token,
+    propriedadeNome: "Fazenda Horizonte",
+    contas: [{ id: uid(1), nome: "Banco principal", instituicao: "Sicoob", agencia: "0001", numeroConta: "0012345", digito: "0", ativo: true, correspondencia: "MESMA_IDENTIDADE" }],
+  } satisfies ContasSemelhantes);
+
+  it("preserva o rascunho e exige nova ciência se as contas semelhantes mudarem", async () => {
+    vi.mocked(criarConta).mockRejectedValueOnce(contaSemelhante("primeira")).mockRejectedValueOnce(contaSemelhante("primeira"))
+      .mockRejectedValueOnce(contaSemelhante("atualizada")).mockResolvedValue(config.contas[0]);
+    await montar();
+    fireEvent.click(screen.getByRole("button", { name: /Nova conta/ }));
+    const painel = await screen.findByRole("dialog", { name: "Nova conta" });
+    for (const [rotulo, value] of [["Nome de exibição", "Conta da fazenda"], ["Instituição", "Sicoob"], ["Agência", "0001"], ["Número da conta", "0012345"], ["Titular", "Fazenda Horizonte"]]) {
+      await alterarControle(within(painel).getByLabelText(rotulo), { target: { value } });
+    }
+    const submeter = () => fireEvent.click(within(painel).getByRole("button", { name: "Criar conta", exact: true }));
+    submeter();
+    const aviso = () => screen.findByRole("dialog", { name: "Conta semelhante encontrada" });
+    let modal = within(await aviso());
+    expect(modal.getByText("0012345-0")).toBeTruthy();
+    expect(modal.queryByRole("button", { name: "Ver conta existente" })).toBeNull();
+    fireEvent.click(modal.getByRole("button", { name: "Revisar dados" }));
+    await waitFor(() => expect((within(painel).getByLabelText("Número da conta") as HTMLInputElement).value).toBe("0012345"));
+    submeter();
+    modal = within(await aviso());
+    fireEvent.click(modal.getByRole("switch"));
+    fireEvent.click(modal.getByRole("button", { name: "Criar mesmo assim" }));
+    await waitFor(async () => expect((within(await aviso()).getByRole("switch") as HTMLInputElement).checked).toBe(false));
+    modal = within(await aviso());
+    expect((modal.getByRole("button", { name: "Criar mesmo assim" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(modal.getByRole("switch"));
+    fireEvent.click(modal.getByRole("button", { name: "Criar mesmo assim" }));
+    await waitFor(() => expect(criarConta).toHaveBeenLastCalledWith(expect.objectContaining({ confirmacaoContaSemelhante: "atualizada", numeroConta: "0012345" })));
+  });
+
+  it("permite reativar depois de confirmar as contas semelhantes", async () => {
+    vi.mocked(atualizarConta).mockRejectedValueOnce(contaSemelhante("reativacao"));
+    await montar();
+    fireEvent.click(primeiro("button", "Reativar Gaveta"));
+    const modal = within(await screen.findByRole("dialog", { name: "Conta semelhante encontrada" }));
+    fireEvent.click(modal.getByRole("switch"));
+    fireEvent.click(modal.getByRole("button", { name: "Reativar mesmo assim" }));
+    await waitFor(() => expect(atualizarConta).toHaveBeenLastCalledWith(uid(2), { ativo: true, confirmacaoContaSemelhante: "reativacao" }));
+  });
+
   it("mostra instituição em coluna e deixa o valor de abertura apenas nos detalhes", async () => {
     await montar();
     const tabela = screen.getByRole("table", { name: "Contas financeiras" });

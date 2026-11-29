@@ -38,6 +38,7 @@ export const formaPagamentoSchema = z.enum([
   "PIX", "TRANSFERENCIA_BANCARIA", "BOLETO", "DINHEIRO", "CARTAO", "CHEQUE", "DEBITO_AUTOMATICO", "OUTRO",
 ]);
 const camposConta = {
+  confirmacaoContaSemelhante: z.string().max(128, "Confirmação de conta semelhante inválida").optional(),
   tipoBancario: z.enum(["CORRENTE", "POUPANCA", "PAGAMENTO"]).nullable().optional(),
   agencia: textoOpcional(20), numeroConta: textoOpcional(30), digito: textoOpcional(5),
   titular: textoOpcional(120), local: textoOpcional(120), responsavel: textoOpcional(120),

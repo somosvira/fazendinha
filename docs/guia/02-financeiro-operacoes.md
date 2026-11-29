@@ -68,6 +68,8 @@ O grupo vem da categoria, sem uma escolha independente na operação. Alterar o 
 
 Desconto comercial reduz os itens elegíveis, com distribuição que conserva centavos. Logística do fornecedor é item próprio, sem estoque, e não entra automaticamente no custo da dose. Cobrança de terceiro tem operação própria.
 
+Ao criar, corrigir os dados bancários ou reativar uma conta, confira o aviso **Conta semelhante encontrada** quando aparecer. O modal mostra a instituição, a agência, o número, o dígito informado e a situação de contas semelhantes no mesmo sítio. Use **Revisar dados** para voltar ao formulário preenchido. Se o cadastro for intencional, ligue a confirmação no modal e escolha a ação para continuar. Se as correspondências mudarem durante a revisão, faça uma nova conferência.
+
 ## Onde trabalhar
 
 **Operações** consulta os fatos por tipo e impacto: movimentou estoque, gerou conta a pagar, gerou conta a receber ou movimentou dinheiro. Um registro pode ter vários impactos. O detalhe mostra itens, compromissos, documentos, histórico e movimentos vinculados.

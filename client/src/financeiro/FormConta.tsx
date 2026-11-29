@@ -4,13 +4,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { FormEvent, useRef, useState } from "react";
-import { ApiError, atualizarConta, criarConta, type Conta, type ContaPatch, type TipoConta, type TipoBancario } from "./novo-api";
+import { ApiError, atualizarConta, criarConta, type Conta, type ContaPatch, type ContasSemelhantes, type TipoConta, type TipoBancario } from "./novo-api";
 import { CamposCadastro } from "./CamposCadastro";
 import { Button, ErrorBox, hoje } from "./financeiro-ui";
 import { CampoFormulario, classeInput, PainelCadastro, useErrosCadastro } from "./PainelCadastro";
 import { formatarValorMonetario, validarConta, valorMonetario, type ErrosCampo } from "./lib/validacao";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Building2 } from "lucide-react";
+import { ContaSemelhanteDialog } from "./ContaSemelhanteDialog";
 
 export const TIPO_CONTA: Record<TipoConta, string> = { BANCO: "Conta bancária", CAIXA: "Caixa físico", APLICACAO: "Aplicação financeira" };
 const CAMPOS_CAIXA = [["local", "Local", 120, "Ex.: Cofre do escritório"], ["responsavel", "Responsável", 120, "Ex.: Maria Oliveira"]] as const;
@@ -31,47 +32,61 @@ export function FormConta({ conta, aberto, ordemInicial = 0, onSalvo, onFechar }
   const [erroGeral, setErroGeral] = useState<string | null>(null);
   const { formulario, mensagem } = useErrosCadastro(erros, erroGeral);
   const [salvando, setSalvando] = useState(false);
+  const [confirmacao, setConfirmacao] = useState<{ conflito: ContasSemelhantes; gravar: (token?: string) => Promise<unknown> } | null>(null);
   const emCurso = useRef(false);
   const [tipoBancario, setTipoBancario] = useState<TipoBancario | "">(conta?.tipoBancario ?? "");
   const [extras, setExtras] = useState({ agencia: conta?.agencia ?? "", numeroConta: conta?.numeroConta ?? "", digito: conta?.digito ?? "", titular: conta?.titular ?? "", local: conta?.local ?? "", responsavel: conta?.responsavel ?? "", observacoes: conta?.observacoes ?? "" });
 
   const submeter = async (e: FormEvent) => {
     e.preventDefault();
-    if (emCurso.current) return;
+    if (emCurso.current || confirmacao) return;
     // Campo vazio (só a dica "0,00" à mostra) vale saldo zero.
     const saldoInformado = saldoAbertura.trim() === "" ? "0" : saldoAbertura;
     const validacao = validarConta({ nome, saldoAbertura: saldoInformado, dataSaldoAbertura, tipo, instituicao, agencia: extras.agencia, numeroConta: extras.numeroConta, titular: extras.titular }, { aberturaEditavel });
     setErros(validacao); setErroGeral(null);
     if (Object.keys(validacao).length) return;
     const texto = (v: string) => (v.trim() === "" ? null : v.trim());
-    emCurso.current = true; setSalvando(true);
     const adicionais = { ...Object.fromEntries(Object.entries(extras).map(([k, v]) => [k, texto(v)])), tipoBancario: tipoBancario || null };
+    if (!conta) {
+      const dados = { ...adicionais, nome: nome.trim(), tipo, instituicao: texto(instituicao), identificacao: texto(identificacao), saldoAbertura: valorMonetario(saldoInformado), dataSaldoAbertura, incluirNoSaldoGeral, ordem: ordemInicial };
+      await salvar((token) => criarConta(token ? { ...dados, confirmacaoContaSemelhante: token } : dados));
+      return;
+    }
+    const patch: ContaPatch = {};
+    Object.assign(patch, Object.fromEntries(Object.entries(adicionais).filter(([k, v]) => v !== (conta[k as keyof Conta] ?? null))));
+    if (nome.trim() !== conta.nome) patch.nome = nome.trim();
+    if (tipo !== conta.tipo) patch.tipo = tipo;
+    if (texto(instituicao) !== conta.instituicao) patch.instituicao = texto(instituicao);
+    if (texto(identificacao) !== conta.identificacao) patch.identificacao = texto(identificacao);
+    if (incluirNoSaldoGeral !== conta.incluirNoSaldoGeral) patch.incluirNoSaldoGeral = incluirNoSaldoGeral;
+    if (aberturaEditavel) {
+      if (valorMonetario(saldoInformado) !== Number(conta.saldoAbertura)) patch.saldoAbertura = valorMonetario(saldoInformado);
+      if (dataSaldoAbertura !== conta.dataSaldoAbertura.slice(0, 10)) patch.dataSaldoAbertura = dataSaldoAbertura;
+    }
+    await salvar((token) => Object.keys(patch).length ? atualizarConta(conta.id, token ? { ...patch, confirmacaoContaSemelhante: token } : patch) : Promise.resolve());
+  };
+
+  const salvar = async (gravar: (token?: string) => Promise<unknown>, token?: string) => {
+    if (emCurso.current) return;
+    emCurso.current = true;
+    setSalvando(true);
     try {
-      if (!conta) {
-        await criarConta({ ...adicionais, nome: nome.trim(), tipo, instituicao: texto(instituicao), identificacao: texto(identificacao), saldoAbertura: valorMonetario(saldoInformado), dataSaldoAbertura, incluirNoSaldoGeral, ordem: ordemInicial });
-      } else {
-        const patch: ContaPatch = {};
-        Object.assign(patch, Object.fromEntries(Object.entries(adicionais).filter(([k, v]) => v !== (conta[k as keyof Conta] ?? null))));
-        if (nome.trim() !== conta.nome) patch.nome = nome.trim();
-        if (tipo !== conta.tipo) patch.tipo = tipo;
-        if (texto(instituicao) !== conta.instituicao) patch.instituicao = texto(instituicao);
-        if (texto(identificacao) !== conta.identificacao) patch.identificacao = texto(identificacao);
-        if (incluirNoSaldoGeral !== conta.incluirNoSaldoGeral) patch.incluirNoSaldoGeral = incluirNoSaldoGeral;
-        if (aberturaEditavel) {
-          if (valorMonetario(saldoInformado) !== Number(conta.saldoAbertura)) patch.saldoAbertura = valorMonetario(saldoInformado);
-          if (dataSaldoAbertura !== conta.dataSaldoAbertura.slice(0, 10)) patch.dataSaldoAbertura = dataSaldoAbertura;
-        }
-        if (Object.keys(patch).length) await atualizarConta(conta.id, patch);
-      }
+      await gravar(token);
+      setConfirmacao(null);
       await onSalvo();
     } catch (e) {
-      if (e instanceof ApiError && e.campo) setErros({ [e.campo]: e.message });
-      else setErroGeral(e instanceof Error ? e.message : String(e));
+      if (e instanceof ApiError && e.code === "CONTA_SEMELHANTE" && e.contasSemelhantes) {
+        setConfirmacao({ conflito: e.contasSemelhantes, gravar });
+      } else {
+        setConfirmacao(null);
+        if (e instanceof ApiError && e.campo) setErros({ [e.campo]: e.message });
+        else setErroGeral(e instanceof Error ? e.message : String(e));
+      }
     } finally { emCurso.current = false; setSalvando(false); }
   };
 
   const formId = "form-conta";
-  return <PainelCadastro erroRodape={mensagem} icon={Building2} bloqueado={salvando} aberto={aberto} titulo={conta ? `Editar ${conta.nome}` : "Nova conta"} onFechar={() => { if (!emCurso.current) onFechar(); }}
+  return <><PainelCadastro erroRodape={mensagem} icon={Building2} bloqueado={salvando || !!confirmacao} aberto={aberto} titulo={conta ? `Editar ${conta.nome}` : "Nova conta"} onFechar={() => { if (!emCurso.current) onFechar(); }}
     rodape={<><Button secondary onClick={onFechar} disabled={salvando}>Cancelar</Button><Button type="submit" form={formId} disabled={salvando} carregando={salvando}>{salvando ? "Salvando…" : conta ? "Salvar conta" : "Criar conta"}</Button></>}>
     <form ref={formulario} id={formId} onInvalidCapture={(event) => { const campo = event.target; if (campo instanceof HTMLInputElement && campo.id === "conta-data") setErros({ dataSaldoAbertura: campo.validationMessage }); }} onSubmit={submeter} noValidate className="grid gap-5">
       <ErrorBox erro={erroGeral} />
@@ -106,5 +121,14 @@ export function FormConta({ conta, aberto, ordemInicial = 0, onSalvo, onFechar }
       <CampoFormulario id="conta-observacoes" rotulo="Observação / finalidade" erro={erros.observacoes}>{(p) => <Textarea {...p} maxLength={1000} value={extras.observacoes} onChange={(e) => setExtras((s) => ({ ...s, observacoes: e.target.value }))} className={classeInput} />}</CampoFormulario>
       </section>
     </form>
-  </PainelCadastro>;
+  </PainelCadastro>
+    {confirmacao && <ContaSemelhanteDialog
+      key={confirmacao.conflito.token}
+      conflito={confirmacao.conflito}
+      acao={conta ? "Salvar" : "Criar"}
+      salvando={salvando}
+      onRevisar={() => setConfirmacao(null)}
+      onConfirmar={(token) => { void salvar(confirmacao.gravar, token); }}
+    />}
+  </>;
 }
