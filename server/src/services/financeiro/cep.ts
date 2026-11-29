@@ -13,7 +13,8 @@ export async function sugerirCep(termo: string, consultar: typeof fetch = fetch)
     const resposta = await consultar(`https://viacep.com.br/ws/${termo}/json/`, { signal: controle.signal });
     if (!resposta.ok) throw new Error("Serviço de CEP indisponível");
     const corpo: unknown = await resposta.json();
-    if (typeof corpo === "object" && corpo !== null && "erro" in corpo && corpo.erro === true) return [];
+    if (typeof corpo === "object" && corpo !== null && "erro" in corpo &&
+      (corpo.erro === true || corpo.erro === "true")) return [];
     const resultado = respostaViaCep.safeParse(corpo);
     if (!resultado.success || resultado.data.cep.replace(/\D/g, "") !== termo) throw new Error("Resposta de CEP inválida");
     const { cep, logradouro, bairro, localidade, uf } = resultado.data;

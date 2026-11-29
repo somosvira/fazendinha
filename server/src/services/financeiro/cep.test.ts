@@ -13,6 +13,7 @@ describe("consulta de CEP", () => {
   it("preserva campos ausentes e trata CEP inexistente", async () => {
     expect(await sugerirCep("12345678", resposta({ cep: "12345-678", logradouro: "", localidade: "Cidade", uf: "SP" }))).toEqual([{ cep: "12345678", cidade: "Cidade", uf: "SP" }]);
     expect(await sugerirCep("12345678", resposta({ erro: true }))).toEqual([]);
+    expect(await sugerirCep("12345678", resposta({ erro: "true" }))).toEqual([]);
   });
   it("interrompe a consulta ao atingir o prazo", async () => {
     vi.useFakeTimers();
