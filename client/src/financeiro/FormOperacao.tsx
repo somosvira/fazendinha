@@ -770,6 +770,9 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
       : elemento;
     if (alvo) rolarAteCampo(alvo);
     alvo?.focus({ preventScroll: true });
+    // Campo apontado pela API sem controle correspondente na tela: solta a marcação para
+    // a mensagem de confirmação receber o foco, em vez de o erro ficar fora de vista.
+    if (!alvo) setCampoInvalido(null);
     setFocoPendente(null);
   }, [focoPendente]);
 

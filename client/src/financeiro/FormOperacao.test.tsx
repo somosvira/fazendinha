@@ -822,6 +822,23 @@ describe("FormOperacao — geração de parcelas", () => {
 });
 
 describe("FormOperacao — erro de confirmação por campo", () => {
+  it("campo apontado pela API sem controle na tela leva o foco à mensagem de confirmação", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: unknown, init?: RequestInit) => {
+      const caminho = String(url);
+      if (caminho.endsWith("/financeiro/operacoes/rascunho") && init?.method === "PUT") return { ok: true, json: async () => ({ id: 9, dados: {}, versao: 1, documentos: [], updatedAt: "2026-09-07T12:00:00Z" }) };
+      if (caminho.endsWith("/financeiro/operacoes/rascunho/confirmacao")) return { ok: false, status: 422, json: async () => ({ error: "Campo sem controle na tela", code: "VALIDACAO", campo: "financeiro.algoQueNaoExiste" }) };
+      return { ok: true, json: async () => ({}) };
+    }));
+    render(<FormOperacao config={config} tipoInicial="SERVICO" onSalvo={vi.fn()} />);
+    await alterarControle(screen.getByLabelText("Descrição"), { target: { value: "Manutenção do trator" } });
+    await alterarControle(screen.getByLabelText("Valor total da operação"), { target: { value: "100" } });
+    await alterarControle(screen.getByLabelText("Prestador de serviço"), { target: { value: uid(1) } });
+    await alterarControle(screen.getByLabelText("Conta financeira"), { target: { value: uid(1) } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar operação" }));
+    await waitFor(() => expect(document.activeElement?.id).toBe("erro-confirmacao"));
+    expect(document.activeElement?.textContent).toContain("Campo sem controle na tela");
+  });
+
   it("marca o campo indicado pela API, associa a mensagem por aria-describedby e limpa a marcação ao editar", async () => {
     const fetchMock = vi.fn(async (url: unknown, init?: RequestInit) => {
       const caminho = String(url);
