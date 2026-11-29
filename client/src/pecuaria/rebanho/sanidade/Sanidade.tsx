@@ -928,7 +928,7 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
               <div className="san-tarefas-lista"><TabelaFinanceira iconeDe={t => t.parametros.tipo === "APLICACAO" ? ICONES_TABELA.aplicacao : ICONES_TABELA.exame} compacta filtrosColunas={filtrosColunas} rotulo="Tarefas de protocolos" itens={tarefas.filter(t => noPeriodo(t.previstaPara, t.situacao)).sort((a, b) => Number(b.situacao === "PENDENTE") - Number(a.situacao === "PENDENTE") || a.previstaPara.localeCompare(b.previstaPara) || a.id.localeCompare(b.id))} chaveDe={t => t.id} colunas={colunasTarefas} /></div>
               {!carregandoAba && !erroAba && !tarefas.filter(t => noPeriodo(t.previstaPara, t.situacao)).length && (
                 <Empty icone={ClipboardList}>
-                  {tarefas.length ? "Nenhuma tarefa prevista no período selecionado." : animalId || buscaAnimal || loteId || de || ate || situacao ? "Nenhuma tarefa encontrada para os filtros atuais." : "Nenhuma tarefa planejada."}
+                  {tarefas.length || animalId || buscaAnimal || loteId || de || ate || situacao ? "Nenhuma tarefa encontrada para os filtros atuais." : "Nenhuma tarefa planejada."}
                 </Empty>
               )}
               {totalTarefas > 0 && <Paginacao paginaAtual={pagina} totalPaginas={Math.max(1, Math.ceil(totalTarefas / 50))} totalItens={totalTarefas} itensPorPagina={50} onPaginaChange={setPagina} rotulo="tarefas" idSelect="agenda-pagina-tarefas" />}
