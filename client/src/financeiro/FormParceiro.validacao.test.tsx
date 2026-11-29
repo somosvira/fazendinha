@@ -41,10 +41,27 @@ it("abre endereço recolhido e focaliza o CEP inválido", async () => {
   fireEvent.change(screen.getByRole("textbox", { name: "Nome / razão social" }), { target: { value: "Cliente teste" } });
   fireEvent.click(screen.getByRole("checkbox", { name: "Cliente" }));
   fireEvent.click(screen.getByRole("button", { name: "Endereço" }));
-  fireEvent.change(screen.getByRole("textbox", { name: "CEP" }), { target: { value: "123" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "CEP" }), { target: { value: "123" } });
   fireEvent.click(screen.getByRole("button", { name: "Endereço" }));
   fireEvent.click(screen.getByRole("button", { name: "Criar parceiro" }));
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "CEP" })));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "CEP" })));
   expect(document.querySelector('[data-slot="dialog-footer"] [role="alert"]')?.textContent).toBe("Informe um CEP com 8 dígitos");
   expect(criarParceiro).not.toHaveBeenCalled();
+});
+
+it("aplica sugestão sem apagar campos que não vieram nela", async () => {
+  vi.spyOn(await import("./novo-api"), "buscarCep").mockResolvedValue({ origem: "viacep", sugestoes: [{ cep: "01001000", cidade: "São Paulo", uf: "SP" }] });
+  abrir();
+  fireEvent.click(screen.getByRole("button", { name: "Endereço" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Logradouro" }), { target: { value: "Rua existente" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Número" }), { target: { value: "42" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Complemento" }), { target: { value: "Fundos" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Referência" }), { target: { value: "Igreja" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "CEP" }), { target: { value: "01001000" } });
+  fireEvent.click(await screen.findByRole("option"));
+  expect((screen.getByRole("textbox", { name: "Logradouro" }) as HTMLInputElement).value).toBe("Rua existente");
+  expect((screen.getByRole("textbox", { name: "Número" }) as HTMLInputElement).value).toBe("42");
+  expect((screen.getByRole("textbox", { name: "Complemento" }) as HTMLInputElement).value).toBe("Fundos");
+  expect((screen.getByRole("textbox", { name: "Referência" }) as HTMLInputElement).value).toBe("Igreja");
+  expect((screen.getByRole("textbox", { name: "Cidade" }) as HTMLInputElement).value).toBe("São Paulo");
 });

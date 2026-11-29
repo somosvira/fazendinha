@@ -62,6 +62,8 @@ Se devolver parte da compra, abra a ficha da compra confirmada e escolha **Devol
 
 ## Cadastros e classificação gerencial
 
+No cadastro de parceiro, abra Endereço e digite ao menos cinco números para buscar endereços dos parceiros cadastrados; com os oito números, a consulta usa o ViaCEP. A busca parcial cobre apenas endereços já cadastrados. Ao escolher uma, revise logradouro, bairro, cidade e UF; número, complemento, referência e campos não informados pela consulta são preservados. Se não houver resultado ou a consulta falhar, preencha o endereço manualmente.
+
 A conta identifica onde o dinheiro circula. Parceiros podem ter papéis compatíveis com os negócios. Categoria classifica a operação ou o item; grupo organiza categorias; centro de custo identifica a destinação gerencial. Ao cadastrar uma categoria, escolha seu grupo. Categorias antigas sem grupo podem ser regularizadas no cadastro.
 
 O grupo vem da categoria, sem uma escolha independente na operação. Alterar o agrupamento atual pode mudar a organização de consultas futuras do histórico, mas não os valores dos fatos nem relatórios já emitidos. Campos ausentes não devem ser preenchidos por inferência do nome do fornecedor.

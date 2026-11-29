@@ -6,6 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { FormEvent, useRef, useState } from "react";
 import { ApiError, atualizarParceiro, criarParceiro, type Parceiro, type ParceiroPatch, type PapelParceiro } from "./novo-api";
+import { CampoCep } from "./CampoCep";
 import { CamposCadastro } from "./CamposCadastro";
 import { PAPEIS_PARCEIRO, papeisDoParceiro, FORMAS_PAGAMENTO } from "./lib/parceiros";
 import { Button, ErrorBox } from "./financeiro-ui";
@@ -85,7 +86,7 @@ export function FormParceiro({ parceiro, aberto, onSalvo, onFechar }: { parceiro
       </div>
       <label className="flex items-center gap-2 text-sm"><Checkbox  checked={telefoneWhatsapp} onCheckedChange={(checked) => setTelefoneWhatsapp(checked === true)} />Este telefone possui WhatsApp</label>
       </section>
-      <div><SecaoFinanceira titulo="Endereço" abrir={ENDERECO.some(([campo]) => Boolean(erros[campo]))}><CamposCadastro prefixo="parceiro" campos={ENDERECO} valores={extras} onChange={(k, v) => setExtras((s) => ({ ...s, [k]: v }))} erros={erros} /></SecaoFinanceira></div>
+      <div><SecaoFinanceira titulo="Endereço" abrir={ENDERECO.some(([campo]) => Boolean(erros[campo]))}><div className="grid gap-4 sm:grid-cols-2"><CampoFormulario id="parceiro-cep" rotulo="CEP" erro={erros.cep}>{(p) => <CampoCep {...p} valor={extras.cep} onChange={(cep) => setExtras((s) => ({ ...s, cep }))} onEscolher={(sugestao) => setExtras((s) => ({ ...s, cep: sugestao.cep, ...(sugestao.logradouro && { logradouro: sugestao.logradouro }), ...(sugestao.bairro && { bairro: sugestao.bairro }), ...(sugestao.cidade && { cidade: sugestao.cidade }), ...(sugestao.uf && { uf: sugestao.uf }) }))} />}</CampoFormulario><CamposCadastro className="contents" prefixo="parceiro" campos={ENDERECO.slice(1)} valores={extras} onChange={(k, v) => setExtras((s) => ({ ...s, [k]: v }))} erros={erros} /></div></SecaoFinanceira></div>
       <fieldset className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2"><legend className="font-medium">Preferências de pagamento</legend>
 
         <CampoFormulario id="parceiro-condicao" rotulo="Condição sugerida" erro={erros.condicaoPagamentoPreferida}>{(p) => <SelectCampo {...p} value={condicaoPreferida} onValueChange={(valor) => setCondicaoPreferida(valor as typeof condicaoPreferida)} className={classeInput}><option value="">Sem preferência</option><option value="A_VISTA">À vista</option><option value="A_PRAZO">A prazo</option></SelectCampo>}</CampoFormulario>
