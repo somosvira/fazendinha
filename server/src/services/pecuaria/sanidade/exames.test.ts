@@ -53,6 +53,27 @@ describe("integridade de exames", () => {
     expect(mocks.auditar).toHaveBeenCalledWith(mocks.tx, expect.objectContaining({ entidade: "TipoExame", antes: tipo }));
   });
 
+  describe("avaliação reprodutiva padrão do sistema", () => {
+    const PADRAO = "b0400000-0000-4000-8000-000000000001";
+    const padrao = { id: PADRAO, nome: "Avaliação reprodutiva", tipoResultado: "TEXTO", unidade: null, opcoes: null, ativo: true, contexto: "COMPARTILHADO" };
+    beforeEach(() => { mocks.tx.tipoExame.findUnique.mockResolvedValue(padrao); mocks.tx.exameAnimal.findFirst.mockResolvedValue(null); mocks.tx.etapaProtocolo.findFirst.mockResolvedValue(null); });
+    it.each([
+      [{ ativo: false }, "ativo"], [{ nome: "Outro nome" }, "nome"], [{ unidade: "mm" }, "tipoResultado"], [{ tipoResultado: "NUMERO" as const }, "tipoResultado"],
+    ])("recusa %j mesmo sem nenhum uso registrado", async (input, campo) => {
+      await expect(editarTipoExame(PADRAO, input, 7)).rejects.toMatchObject({ code: "CONFLITO", campo });
+      expect(mocks.tx.tipoExame.update).not.toHaveBeenCalled();
+      expect(mocks.auditar).not.toHaveBeenCalled();
+    });
+    it("reativar um padrão inativo e reenviar o mesmo nome continuam permitidos", async () => {
+      mocks.tx.tipoExame.findUnique.mockResolvedValue({ ...padrao, ativo: false });
+      await expect(editarTipoExame(PADRAO, { ativo: true, nome: "Avaliação reprodutiva" }, 7)).resolves.toMatchObject({ ativo: true });
+    });
+    it("a listagem marca o padrão como formato bloqueado desde o primeiro uso", async () => {
+      mocks.tx.tipoExame.findMany.mockResolvedValue([{ ...padrao, campos: null, formatoQualidadeLeite: null, _count: { catalogosAvaliacaoReprodutiva: 0, exames: 0, etapas: 0 } }]);
+      expect(await listarTiposExame()).toEqual([expect.objectContaining({ id: PADRAO, padraoReprodutivo: true, formatoBloqueado: true })]);
+    });
+  });
+
   it("lista bloqueio sem filtrar resultados ou status e sem devolver contagem interna", async () => {
     mocks.tx.tipoExame.findMany.mockResolvedValue([{ ...tipo, _count: { exames: 1, etapas: 0 } }, { ...tipo, id: "novo", _count: { exames: 0, etapas: 0 } }]);
     expect(await listarTiposExame()).toEqual([{ ...tipo, formatoExameHash: expect.stringMatching(/^[a-f0-9]{64}$/), padraoReprodutivo: false, formatoBloqueado: true }, { ...tipo, id: "novo", formatoExameHash: expect.stringMatching(/^[a-f0-9]{64}$/), padraoReprodutivo: false, formatoBloqueado: false }]);
