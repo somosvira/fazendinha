@@ -210,7 +210,7 @@ describe("erros de distribuição dos lotes", () => {
     const quantidade = screen.getByLabelText("Quantidade do lote 2");
     await waitFor(() => expect(document.activeElement).toBe(quantidade));
     expect(quantidade.getAttribute("aria-invalid")).toBe("true");
-    expect((screen.getByLabelText("Situação da validade 2") as HTMLSelectElement).value).toBe("NAO_INFORMADA");
+    expect((screen.getAllByRole("switch", { name: "Informar validade" }).at(-1) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText("Quantidade do lote 1") as HTMLInputElement).value).toBe("4");
     await alterarControle(quantidade, { target: { value: "5" } });
     expect(quantidade.getAttribute("aria-invalid")).toBeNull();
@@ -235,7 +235,7 @@ it("apresenta produto e quantidade antes dos lotes por validade na compra", asyn
   render(<FormOperacao config={{ ...config, produtos: [{ ...config.produtos[0], rastrearPartidas: true }] }} tipoInicial="COMPRA_ESTOQUE" onSalvo={vi.fn()} />);
   const produto = screen.getByLabelText("Produto do item 1");
   await alterarControle(produto, { target: { value: uid(1) } });
-  const validade = await screen.findByLabelText("Situação da validade 1");
+  const validade = await screen.findByRole("switch", { name: "Informar validade" });
   expect(produto.compareDocumentPosition(validade) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByLabelText("Quantidade do item 1").compareDocumentPosition(validade) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
@@ -931,7 +931,7 @@ describe("FormOperacao — botão sempre ativo; erro rola e foca o campo (não f
       await alterarControle(screen.getByLabelText("Descrição do item 1"), { target: { value: "Ração" } });
       await alterarControle(screen.getByLabelText("Valor unitário do item 1"), { target: { value: "10" } });
       await alterarControle(screen.getByLabelText("Conta financeira"), { target: { value: uid(1) } });
-      fireEvent.click(screen.getByRole("checkbox", { name: "Frete na mesma nota" }));
+      fireEvent.click(screen.getByRole("switch", { name: "Frete na mesma nota" }));
       fireEvent.change(screen.getByLabelText("Logística do mesmo fornecedor"), { target: { value: "10" } });
       const previa = screen.getByTestId("conteudo-resumo-operacao");
       expect(within(previa).getByText("Categoria do frete")).toBeTruthy();
