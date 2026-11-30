@@ -355,7 +355,15 @@ export type FiltrosAuditoriaAnimal = {
   busca?: string;
 };
 export type TransicaoFatoAnimal = { auditoriaId?: string; entidade: string; entidadeId: string; antes: Record<string, string | number | null> | null; depois: Record<string, string | number | null> | null };
+/** Lastro de um fato da ficha: autoria, datas e origem comprovada (cadastro/compra ou registro posterior). */
+export type LastroFatoAnimal = {
+  autorNome: string | null; dataFato: string | null; registradoEm: string | null;
+  origem: "CADASTRO" | "POSTERIOR" | "NAO_COMPROVADA";
+  compra: { operacaoId: string; numero: number; data: string; status: string; autorNome: string | null } | null;
+};
 export type ResultadoAuditoriaAnimal = {
+  /** Presente só na consulta de um fato específico. */
+  fato?: LastroFatoAnimal;
   transicoes?: TransicaoFatoAnimal[];
   itens: EntradaAuditoria[];
   total: number;
