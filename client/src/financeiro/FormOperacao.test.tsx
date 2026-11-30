@@ -210,7 +210,7 @@ describe("erros de distribuição dos lotes", () => {
     const quantidade = screen.getByLabelText("Quantidade do lote 2");
     await waitFor(() => expect(document.activeElement).toBe(quantidade));
     expect(quantidade.getAttribute("aria-invalid")).toBe("true");
-    expect((screen.getByLabelText("Situação da validade 2") as HTMLSelectElement).value).toBe("NAO_INFORMADA");
+    expect((screen.getAllByRole("switch", { name: "Informar validade" }).at(-1) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText("Quantidade do lote 1") as HTMLInputElement).value).toBe("4");
     await alterarControle(quantidade, { target: { value: "5" } });
     expect(quantidade.getAttribute("aria-invalid")).toBeNull();
@@ -235,7 +235,7 @@ it("apresenta produto e quantidade antes dos lotes por validade na compra", asyn
   render(<FormOperacao config={{ ...config, produtos: [{ ...config.produtos[0], rastrearPartidas: true }] }} tipoInicial="COMPRA_ESTOQUE" onSalvo={vi.fn()} />);
   const produto = screen.getByLabelText("Produto do item 1");
   await alterarControle(produto, { target: { value: uid(1) } });
-  const validade = await screen.findByLabelText("Situação da validade 1");
+  const validade = await screen.findByRole("switch", { name: "Informar validade" });
   expect(produto.compareDocumentPosition(validade) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByLabelText("Quantidade do item 1").compareDocumentPosition(validade) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
@@ -289,17 +289,38 @@ describe("FormOperacao", () => {
     await alterarControle(screen.getByLabelText("Valor total da operação"), { target: { value: "100" } });
     expect((screen.getByLabelText("Condição financeira") as HTMLSelectElement).value).toBe("A_VISTA");
     expect((screen.getByLabelText("Forma de liquidação") as HTMLSelectElement).value).toBe("PIX");
-    fireEvent.click(screen.getByRole("button", { name: "Usar sugestão" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Usar sugestão de pagamento" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Usar sugestão de pagamento?" });
+    const sugestao = within(dialogo).getByLabelText("Sugestão de pagamento");
+    expect(sugestao.textContent).toContain("A prazo");
+    expect(sugestao.textContent).toContain("Boleto");
+    const parcelas = within(dialogo).getByRole("list", { name: "Parcelas sugeridas" });
+    expect(within(parcelas).getAllByRole("listitem")).toHaveLength(2);
+    expect(parcelas.textContent).toMatch(/R\$\s50,00/);
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Manter como está" }));
     expect((screen.getByLabelText("Condição financeira") as HTMLSelectElement).value).toBe("A_VISTA");
-    fireEvent.click(screen.getByRole("button", { name: "Usar sugestão" }));
+    expect((screen.getByLabelText("Forma de liquidação") as HTMLSelectElement).value).toBe("PIX");
+    fireEvent.click(screen.getByRole("button", { name: "Usar sugestão de pagamento" }));
     fireEvent.click(screen.getByRole("button", { name: "Aplicar sugestão" }));
     expect((screen.getByLabelText("Condição financeira") as HTMLSelectElement).value).toBe("A_PRAZO");
     expect((screen.getByLabelText("Valor da parcela 1") as HTMLInputElement).value).toBe("50.00");
     expect((screen.getByLabelText("Valor da parcela 2") as HTMLInputElement).value).toBe("50.00");
     await alterarControle(screen.getByLabelText("Condição financeira"), { target: { value: "A_VISTA" } });
+    expect((screen.getByLabelText("Forma de liquidação") as HTMLSelectElement).value).toBe("BOLETO");
     await alterarControle(screen.getByLabelText("Forma de liquidação"), { target: { value: "DINHEIRO" } });
     expect((screen.getByLabelText("Forma de liquidação") as HTMLSelectElement).value).toBe("DINHEIRO");
+  });
+
+  it("parceiro a prazo sem prazos cadastrados libera a sugestão e deixa as parcelas para o usuário", async () => {
+    render(<FormOperacao config={{ ...config, parceiros: [{ ...config.parceiros[0], papeis: ["PRESTADOR_SERVICO"], formaPagamentoPreferida: "BOLETO", condicaoPagamentoPreferida: "A_PRAZO", prazosPagamento: [] }] }} tipoInicial="SERVICO" onSalvo={vi.fn()} />);
+    await alterarControle(screen.getByLabelText("Prestador de serviço"), { target: { value: uid(1) } });
+    const botao = screen.getByRole("button", { name: "Usar sugestão de pagamento" }) as HTMLButtonElement;
+    expect(botao.disabled).toBe(false);
+    fireEvent.click(botao);
+    const dialogo = await screen.findByRole("dialog", { name: "Usar sugestão de pagamento?" });
+    expect(within(dialogo).getByLabelText("Sugestão de pagamento").textContent).toContain("Sem prazos no cadastro do parceiro");
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Aplicar sugestão" }));
+    expect((screen.getByLabelText("Condição financeira") as HTMLSelectElement).value).toBe("A_PRAZO");
   });
 
   it("não bloqueia o botão com parceiro que perdeu o papel necessário — ao clicar, rola e foca o campo em vez de deixar o usuário procurando", () => {
@@ -822,6 +843,23 @@ describe("FormOperacao — geração de parcelas", () => {
 });
 
 describe("FormOperacao — erro de confirmação por campo", () => {
+  it("campo apontado pela API sem controle na tela leva o foco à mensagem de confirmação", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: unknown, init?: RequestInit) => {
+      const caminho = String(url);
+      if (caminho.endsWith("/financeiro/operacoes/rascunho") && init?.method === "PUT") return { ok: true, json: async () => ({ id: 9, dados: {}, versao: 1, documentos: [], updatedAt: "2026-09-07T12:00:00Z" }) };
+      if (caminho.endsWith("/financeiro/operacoes/rascunho/confirmacao")) return { ok: false, status: 422, json: async () => ({ error: "Campo sem controle na tela", code: "VALIDACAO", campo: "financeiro.algoQueNaoExiste" }) };
+      return { ok: true, json: async () => ({}) };
+    }));
+    render(<FormOperacao config={config} tipoInicial="SERVICO" onSalvo={vi.fn()} />);
+    await alterarControle(screen.getByLabelText("Descrição"), { target: { value: "Manutenção do trator" } });
+    await alterarControle(screen.getByLabelText("Valor total da operação"), { target: { value: "100" } });
+    await alterarControle(screen.getByLabelText("Prestador de serviço"), { target: { value: uid(1) } });
+    await alterarControle(screen.getByLabelText("Conta financeira"), { target: { value: uid(1) } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar operação" }));
+    await waitFor(() => expect(document.activeElement?.id).toBe("erro-confirmacao"));
+    expect(document.activeElement?.textContent).toContain("Campo sem controle na tela");
+  });
+
   it("marca o campo indicado pela API, associa a mensagem por aria-describedby e limpa a marcação ao editar", async () => {
     const fetchMock = vi.fn(async (url: unknown, init?: RequestInit) => {
       const caminho = String(url);
@@ -883,7 +921,34 @@ describe("FormOperacao — botão sempre ativo; erro rola e foca o campo (não f
     expect((screen.getByRole("button", { name: "Confirmar operação" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("lista os campos pendentes na prévia e só exibe valores e efeitos depois de completar o formulário", async () => {
+  it("prévia progressiva: valores já determináveis aparecem como estimativa junto das pendências", async () => {
+    montar();
+    const previa = screen.getByTestId("conteudo-resumo-operacao");
+    expect(within(previa).queryByText(/Estimativa/)).toBeNull();
+    await alterarControle(screen.getByLabelText("Produto do item 1"), { target: { value: uid(1) } });
+    await alterarControle(screen.getByLabelText("Descrição do item 1"), { target: { value: "Ração" } });
+    await alterarControle(screen.getByLabelText("Valor unitário do item 1"), { target: { value: "10" } });
+    expect(within(previa).getByText("Campos pendentes")).toBeTruthy();
+    expect(within(previa).getByText("Fornecedor ou parceiro")).toBeTruthy();
+    expect(within(previa).getByText(/Estimativa/)).toBeTruthy();
+    expect(within(previa).getByText("Itens da operação")).toBeTruthy();
+    expect(within(previa).getByRole("heading", { name: "Efeitos previstos" })).toBeTruthy();
+    expect(within(previa).queryByRole("heading", { name: "Efeitos ao confirmar" })).toBeNull();
+    await alterarControle(screen.getByLabelText("Fornecedor ou parceiro"), { target: { value: uid(1) } });
+    await alterarControle(screen.getByLabelText("Descrição"), { target: { value: "Compra de ração" } });
+    await alterarControle(screen.getByLabelText("Conta financeira"), { target: { value: uid(1) } });
+    expect(within(previa).queryByText("Campos pendentes")).toBeNull();
+    expect(within(previa).queryByText(/Estimativa/)).toBeNull();
+    expect(within(previa).getByRole("heading", { name: "Efeitos ao confirmar" })).toBeTruthy();
+  });
+
+  it("com categoria por item, a seção se chama Centro de custo", () => {
+    montar();
+    expect(screen.getByRole("heading", { name: "Centro de custo" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Categoria e centro" })).toBeNull();
+  });
+
+  it("formulário vazio lista os campos pendentes sem mostrar zeros nem efeitos", async () => {
     montar();
     const previa = screen.getByTestId("conteudo-resumo-operacao");
     const motivo = within(previa).getByText("Campos pendentes");
@@ -903,6 +968,30 @@ describe("FormOperacao — botão sempre ativo; erro rola e foca o campo (não f
 
     expect(within(previa).queryByText("Campos pendentes")).toBeNull();
     expect(within(previa).getByText(/Registrar pagamento integral/)).toBeTruthy();
+  });
+
+  it("frete com valor e sem categoria: aparece na prévia e o foco vai para Categoria do frete", async () => {
+    const [, scroll] = await comScrollStub(async () => {
+      render(<FormOperacao config={{ ...config, categorias: [{ id: uid(70), nome: "Logística", tipo: "DESPESA", ativo: true } as never] }} onSalvo={vi.fn()} />);
+      await alterarControle(screen.getByLabelText("Fornecedor ou parceiro"), { target: { value: uid(1) } });
+      await alterarControle(screen.getByLabelText("Descrição"), { target: { value: "Compra de ração" } });
+      await alterarControle(screen.getByLabelText("Produto do item 1"), { target: { value: uid(1) } });
+      await alterarControle(screen.getByLabelText("Descrição do item 1"), { target: { value: "Ração" } });
+      await alterarControle(screen.getByLabelText("Valor unitário do item 1"), { target: { value: "10" } });
+      await alterarControle(screen.getByLabelText("Conta financeira"), { target: { value: uid(1) } });
+      fireEvent.click(screen.getByRole("switch", { name: "Frete na mesma nota" }));
+      fireEvent.change(screen.getByLabelText("Logística do mesmo fornecedor"), { target: { value: "10" } });
+      const previa = screen.getByTestId("conteudo-resumo-operacao");
+      expect(within(previa).getByText("Categoria do frete")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Confirmar operação" }));
+      const campo = screen.getByLabelText("Categoria da logística");
+      expect(campo.getAttribute("aria-invalid")).toBe("true");
+      expect(document.activeElement).toBe(campo);
+      expect(screen.getByText("Selecione a categoria do frete.")).toBeTruthy();
+      await alterarControle(campo, { target: { value: uid(70) } });
+      expect(within(previa).queryByText("Categoria do frete")).toBeNull();
+    });
+    expect(scroll).toHaveBeenCalled();
   });
 
   it("descrição vazia: rola e foca o campo ao tentar confirmar", async () => {
