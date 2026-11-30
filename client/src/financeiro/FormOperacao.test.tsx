@@ -311,6 +311,18 @@ describe("FormOperacao", () => {
     expect((screen.getByLabelText("Forma de liquidação") as HTMLSelectElement).value).toBe("DINHEIRO");
   });
 
+  it("parceiro a prazo sem prazos cadastrados libera a sugestão e deixa as parcelas para o usuário", async () => {
+    render(<FormOperacao config={{ ...config, parceiros: [{ ...config.parceiros[0], papeis: ["PRESTADOR_SERVICO"], formaPagamentoPreferida: "BOLETO", condicaoPagamentoPreferida: "A_PRAZO", prazosPagamento: [] }] }} tipoInicial="SERVICO" onSalvo={vi.fn()} />);
+    await alterarControle(screen.getByLabelText("Prestador de serviço"), { target: { value: uid(1) } });
+    const botao = screen.getByRole("button", { name: "Usar sugestão de pagamento" }) as HTMLButtonElement;
+    expect(botao.disabled).toBe(false);
+    fireEvent.click(botao);
+    const dialogo = await screen.findByRole("dialog", { name: "Usar sugestão de pagamento?" });
+    expect(within(dialogo).getByLabelText("Sugestão de pagamento").textContent).toContain("Sem prazos no cadastro do parceiro");
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Aplicar sugestão" }));
+    expect((screen.getByLabelText("Condição financeira") as HTMLSelectElement).value).toBe("A_PRAZO");
+  });
+
   it("não bloqueia o botão com parceiro que perdeu o papel necessário — ao clicar, rola e foca o campo em vez de deixar o usuário procurando", () => {
     const scroll = vi.fn();
     const originalScroll = HTMLElement.prototype.scrollTo;

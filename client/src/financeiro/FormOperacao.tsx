@@ -378,8 +378,8 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
     if (!parceiroSelecionado) return;
     if (parceiroSelecionado.formaPagamentoPreferida) setFormaPagamento(parceiroSelecionado.formaPagamentoPreferida);
     if (parceiroSelecionado.condicaoPagamentoPreferida === "A_VISTA") setCondicao("A_VISTA");
+    if (parceiroSelecionado.condicaoPagamentoPreferida === "A_PRAZO") setCondicao("A_PRAZO");
     if (parceiroSelecionado.condicaoPagamentoPreferida === "A_PRAZO" && sugestaoParcelas.length) {
-      setCondicao("A_PRAZO");
       setParcelas(sugestaoParcelas.map((parcela) => ({ ...parcela, id: proximoId++ })));
       // Mantém a grade (quantidade/vencimento) em sincronia, caso o usuário
       // abra o popover "Gerar parcelas" depois de aplicar a sugestão.
@@ -983,6 +983,9 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
     <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">{campoDescricao}</div>
     </>}
   </section>;
+  const sugestaoPagamento = permiteFinanceiro && parceiroSelecionado && (parceiroSelecionado.formaPagamentoPreferida || parceiroSelecionado.condicaoPagamentoPreferida)
+    ? <Button type="button" secondary disabled={salvando || (parceiroSelecionado.condicaoPagamentoPreferida === "A_PRAZO" && !!parceiroSelecionado.prazosPagamento?.length && !sugestaoParcelas.length)} onClick={() => setConfirmarSugestao(true)}>Usar sugestão de pagamento</Button>
+    : null;
   return <div ref={paginaRef} className="shell-wide pagina-operacao financeiro-colorido" style={{ height: alturaFormulario == null ? "100dvh" : `${alturaFormulario}px` }}>
     {/* noValidate: a validação é 100% nossa (encontrarPrimeiroCampoInvalido) —
      * sem isso, a validação nativa do navegador bloqueia o evento de submit
@@ -1047,12 +1050,7 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
         </section>
         {comItens && !porItem && produtosDivergentes && <p className="flex flex-wrap items-center gap-3 text-sm text-[var(--warn)]">Os produtos pertencem a centros de custo diferentes.<Button type="button" secondary onClick={() => alterarModoCentro(true)}>Separar por item</Button></p>}
         {parceiroInvalido && <p role="alert" className="text-sm text-destructive">O parceiro deste rascunho está inativo ou não tem um papel compatível. Selecione outro parceiro antes de confirmar.</p>}
-        {permiteFinanceiro && parceiroSelecionado && (parceiroSelecionado.formaPagamentoPreferida || parceiroSelecionado.condicaoPagamentoPreferida) && <div className="rounded-lg border border-border p-4 text-sm">
-          <p>Preferência de {parceiroSelecionado.nome}: {[parceiroSelecionado.formaPagamentoPreferida && FORMAS_PAGAMENTO[parceiroSelecionado.formaPagamentoPreferida], parceiroSelecionado.condicaoPagamentoPreferida === "A_VISTA" ? "à vista" : parceiroSelecionado.condicaoPagamentoPreferida === "A_PRAZO" ? `a prazo (${parceiroSelecionado.prazosPagamento?.join(" / ")} dias)` : null].filter(Boolean).join(" · ")}.</p>
-          {parceiroSelecionado.condicaoPagamentoPreferida === "A_PRAZO" && !sugestaoParcelas.length && <p className="my-2 text-xs text-ink-3">Informe o valor e a data para calcular as parcelas.</p>}
-          <Button type="button" secondary disabled={salvando || (parceiroSelecionado.condicaoPagamentoPreferida === "A_PRAZO" && !sugestaoParcelas.length)} onClick={() => setConfirmarSugestao(true)}>Usar sugestão de pagamento</Button>
-        </div>}
-        {!ehAjuste && <EfeitoFinanceiro saldoConta={mostraSaldo ? Number(saldoConta) : null} saldoProjetado={saldoProjetado} permite={permiteFinanceiro} condicao={condicao} alterarCondicao={alterarCondicao} contaId={contaId} setContaId={setContaId} formaPagamento={formaPagamento} setFormaPagamento={setFormaPagamento} config={config} valorAgora={valorAgora} setValorAgora={setValorAgora} total={totalFinanceiro} parcelas={parcelas} setParcelas={setParcelas} somaParcelasConfere={somaParcelasConfere} saldoFuturo={saldoFuturoFinanceiro} entradaSimulacao={entradaSimulacao} assinaturaSimulacao={assinaturaSimulacao} onSimulacao={(resultado) => setSimulacao({ assinatura: assinaturaSimulacao, resultado })} geradorParcelas={geradorParcelas} setGeradorParcelas={setGeradorParcelas} campoInvalido={campoInvalido} limparCampoInvalido={limparCampoInvalido} />}
+        {!ehAjuste && <EfeitoFinanceiro acaoCabecalho={sugestaoPagamento} saldoConta={mostraSaldo ? Number(saldoConta) : null} saldoProjetado={saldoProjetado} permite={permiteFinanceiro} condicao={condicao} alterarCondicao={alterarCondicao} contaId={contaId} setContaId={setContaId} formaPagamento={formaPagamento} setFormaPagamento={setFormaPagamento} config={config} valorAgora={valorAgora} setValorAgora={setValorAgora} total={totalFinanceiro} parcelas={parcelas} setParcelas={setParcelas} somaParcelasConfere={somaParcelasConfere} saldoFuturo={saldoFuturoFinanceiro} entradaSimulacao={entradaSimulacao} assinaturaSimulacao={assinaturaSimulacao} onSimulacao={(resultado) => setSimulacao({ assinatura: assinaturaSimulacao, resultado })} geradorParcelas={geradorParcelas} setGeradorParcelas={setGeradorParcelas} campoInvalido={campoInvalido} limparCampoInvalido={limparCampoInvalido} />}
         {podeRascunho && !ehAjuste && !atalhoAjuste && <Documentos anexos={anexos} setAnexos={setAnexos} anexosEnviando={anexosEnviando} documentosSalvos={documentosSalvos}atualizarDocumentoSalvo={atualizarDocumentoSalvo} removerDocumentoSalvo={removerDocumentoSalvo} selecionarAnexos={selecionarAnexos} />}
         {!podeRascunho && <p role="status" className="rounded-lg bg-muted p-3 text-sm">Você pode registrar os valores informados nesta operação. Seu perfil não consulta valores anteriores, rascunhos ou documentos financeiros. Este formulário não é salvo ao sair.</p>}
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4"><Button type="button" secondary disabled={salvando} onClick={() => { if (!podeRascunho && temConteudoRascunho) { setConfirmarSaida(true); return; } navegarPara("/financeiro/operacoes"); }}>Voltar para operações</Button>{podeRascunho && !operacaoBase && !ehAjuste && !atalhoAjuste && temConteudoRascunho && <Button type="button" secondary disabled={salvando} onClick={() => setConfirmarLimpeza(true)}>Limpar rascunho</Button>}</footer>
@@ -1070,6 +1068,7 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
       <dl aria-label="Sugestão de pagamento" className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
         <dt className="text-ink-3">Condição</dt><dd>{parceiroSelecionado.condicaoPagamentoPreferida === "A_VISTA" ? "À vista" : parceiroSelecionado.condicaoPagamentoPreferida === "A_PRAZO" ? "A prazo" : "Mantém a condição atual"}</dd>
         <dt className="text-ink-3">Forma</dt><dd>{parceiroSelecionado.formaPagamentoPreferida ? FORMAS_PAGAMENTO[parceiroSelecionado.formaPagamentoPreferida] : "Mantém a forma atual"}</dd>
+        {parceiroSelecionado.condicaoPagamentoPreferida === "A_PRAZO" && !parceiroSelecionado.prazosPagamento?.length && <><dt className="text-ink-3">Parcelas</dt><dd>Sem prazos no cadastro do parceiro. Informe as parcelas depois de aplicar.</dd></>}
       </dl>
       {parceiroSelecionado.condicaoPagamentoPreferida === "A_PRAZO" && sugestaoParcelas.length > 0 && <ul aria-label="Parcelas sugeridas" className="space-y-1 rounded-lg border border-border p-3">{sugestaoParcelas.map((parcela, indice) => <li key={parcela.vencimento + indice} className="flex justify-between gap-3"><span>{indice + 1}/{sugestaoParcelas.length} · vence em {dataBR(parcela.vencimento)}</span><strong>{brl(Number(parcela.valor))}</strong></li>)}</ul>}
     </div>} confirmLabel="Aplicar sugestão" cancelLabel="Manter como está" onConfirm={aplicarSugestao} onCancel={() => setConfirmarSugestao(false)} />
@@ -1125,6 +1124,8 @@ function ItensOperacao({ compraAnimais, deslocamento, dataFato, itens, setItens,
 
 type GeradorParcelas = NonNullable<EstadoFormulario["geradorParcelas"]>;
 type PropsEfeitoFinanceiro = {
+  /** Ação ao lado do título da seção (sugestão de pagamento do parceiro). */
+  acaoCabecalho?: React.ReactNode;
   permite: boolean; condicao: Condicao; alterarCondicao: (condicao: Condicao) => void;
   contaId: string; setContaId: (id: string) => void; formaPagamento: string; setFormaPagamento: (forma: string) => void;
   saldoConta: number | null; saldoProjetado: number | null; config: ConfiguracoesFinanceiras; valorAgora: string; setValorAgora: (valor: string) => void;
@@ -1136,7 +1137,7 @@ type PropsEfeitoFinanceiro = {
   campoInvalido: string | null; limparCampoInvalido: (campo: string) => void;
 };
 
-function EfeitoFinanceiro({ saldoConta, saldoProjetado, permite, condicao, alterarCondicao, contaId, setContaId, formaPagamento, setFormaPagamento, config, valorAgora, setValorAgora, total, parcelas, setParcelas, somaParcelasConfere, saldoFuturo, entradaSimulacao, onSimulacao, geradorParcelas, setGeradorParcelas, campoInvalido, limparCampoInvalido }: PropsEfeitoFinanceiro) {
+function EfeitoFinanceiro({ acaoCabecalho, saldoConta, saldoProjetado, permite, condicao, alterarCondicao, contaId, setContaId, formaPagamento, setFormaPagamento, config, valorAgora, setValorAgora, total, parcelas, setParcelas, somaParcelasConfere, saldoFuturo, entradaSimulacao, onSimulacao, geradorParcelas, setGeradorParcelas, campoInvalido, limparCampoInvalido }: PropsEfeitoFinanceiro) {
   const [gerando, setGerando] = useState(false);
   const [erroGeracao, setErroGeracao] = useState<string | null>(null);
   const [campoInvalidoGeracao, setCampoInvalidoGeracao] = useState<string | null>(null);
@@ -1182,7 +1183,7 @@ function EfeitoFinanceiro({ saldoConta, saldoProjetado, permite, condicao, alter
   const aPrazo = condicao === "A_PRAZO" || condicao === "PARCIAL";
 
   return <section>
-    <h3 className="mb-3 flex items-center gap-3 text-sm font-semibold text-ink"><span className="fin-section-icon fin-form-icon"><ArrowUpDown aria-hidden /></span>Efeito financeiro</h3>
+    <div className="mb-3 flex flex-wrap items-center gap-3"><h3 className="flex items-center gap-3 text-sm font-semibold text-ink"><span className="fin-section-icon fin-form-icon"><ArrowUpDown aria-hidden /></span>Efeito financeiro</h3>{acaoCabecalho && <div className="ml-auto">{acaoCabecalho}</div>}</div>
     {!permite ? <div className="rounded-lg bg-muted p-4 text-sm text-primary"><strong>Sem movimentação financeira</strong></div> : <div className="space-y-4">
       <div className="grid gap-4 xl:grid-cols-3">
         <label className="text-sm font-medium">Condição<SelectCampo aria-label="Condição financeira" className={SELECT} value={condicao} onValueChange={(valor) => alterarCondicao(valor as Condicao)}><option value="A_VISTA">Liquidação integral na operação</option><option value="A_PRAZO">Liquidação integral a prazo</option><option value="PARCIAL">Liquidação parcial com saldo a prazo</option><option value="SEM_EFEITO_FINANCEIRO">Sem movimentação financeira</option></SelectCampo></label>
