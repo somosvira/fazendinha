@@ -367,6 +367,7 @@ describe("ConfiguracoesFinanceiras — produtos da categoria", () => {
     fireEvent.click(screen.getByRole("tab", { name: /^Categorias$/ }));
     expect(primeiro("button", "Ver produtos de Insumos (1)")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Editar Insumos" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Ver produtos de Serviços/ })).toBeNull();
   });
 });
 
