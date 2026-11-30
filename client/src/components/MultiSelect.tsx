@@ -28,6 +28,8 @@ export function MultiSelect<T extends MultiSelectValue>({
   onValueChange,
   disabled = false,
   compacto = false,
+  rotuloFormulario = false,
+  obrigatorio = false,
 }: {
   label: string;
   helpText?: string;
@@ -46,6 +48,10 @@ export function MultiSelect<T extends MultiSelectValue>({
   disabled?: boolean;
   /** Uma linha de seleção para barras de filtros; mantém as opções múltiplas. */
   compacto?: boolean;
+  /** Rótulo e texto no mesmo padrão dos campos de formulário (CampoFormulario), em vez do rótulo de filtro. */
+  rotuloFormulario?: boolean;
+  /** Mostra o asterisco de campo obrigatório depois do rótulo. */
+  obrigatorio?: boolean;
 }) {
   const naColuna = useContext(ContextoFiltroColuna);
   const [open, setOpen] = useState(false);
@@ -70,9 +76,9 @@ export function MultiSelect<T extends MultiSelectValue>({
   if (naColuna) return <ListaOpcoesFiltro rotulo={label} opcoes={options.map(o => ({ valor: String(o.value), texto: o.label, disabled: o.disabled }))} valores={value.map(String)} onChange={v => { const opcao = options.find(o => String(o.value) === v); if (opcao) toggle(opcao.value); }} multipla disabled={disabled} />;
 
   return (
-    <div>
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <div data-slot="multi-select-label" className={compacto ? "flex items-center text-sm font-medium" : "flex items-center text-xs font-semibold uppercase tracking-[.12em] text-ink-3"}>{label}{ajuda && <AjudaCampo texto={ajuda} rotulo={`Ajuda: ${label}`} />}</div>
+    <div className={rotuloFormulario ? "text-sm" : undefined}>
+      <div className={cn("flex items-center justify-between gap-3", rotuloFormulario ? "mb-1.5" : "mb-2")}>
+        <div data-slot="multi-select-label" className={rotuloFormulario ? "campo-formulario-rotulo inline-flex min-h-6 items-center gap-1 font-medium" : compacto ? "flex items-center text-sm font-medium" : "flex items-center text-xs font-semibold uppercase tracking-[.12em] text-ink-3"}>{label}{obrigatorio && <span aria-hidden="true"> *</span>}{ajuda && <AjudaCampo texto={ajuda} rotulo={`Ajuda: ${label}`} />}</div>
         {!compacto && value.length > 0 ? (
           <button type="button" onClick={() => onValueChange([])} className="text-xs font-semibold text-green-800 hover:underline">
             Limpar ({value.length})
