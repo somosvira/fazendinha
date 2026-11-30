@@ -1,0 +1,36 @@
+/* Auditoria do registro: o fato em destaque e, abaixo, a linha do tempo do que mudou nele. */
+.auditoria-registro{display:grid;gap:20px;text-align:left}
+.auditoria-fato{padding:16px;border:1px solid var(--border);border-radius:8px;background:var(--muted)}
+.auditoria-fato-valor{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:0}
+.auditoria-fato-valor strong{font-size:24px;font-weight:700;line-height:1.25;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.auditoria-fato-valor span{font-size:14px;color:var(--muted-foreground)}
+.auditoria-fato-lastro{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;margin:12px 0 0;font-size:14px}
+.auditoria-fato-valor+.auditoria-fato-lastro{margin-top:12px}
+.auditoria-fato-lastro:first-child{margin-top:0}
+.auditoria-fato-lastro dt{color:var(--muted-foreground)}
+.auditoria-fato-lastro dd{margin:0;font-weight:500}
+.auditoria-tag{display:inline-block;padding:1px 8px;border-radius:4px;font-size:13px;font-weight:600;background:var(--filter-bg,#e0efec);color:var(--primary)}
+.auditoria-tag.neutra{background:var(--card);border:1px solid var(--border);color:var(--foreground)}
+.auditoria-historico h3{font-size:15px;font-weight:600;margin:0}
+.auditoria-historico h3 small{margin-left:8px;font-size:14px;font-weight:400;color:var(--muted-foreground)}
+.auditoria-linha-tempo{list-style:none;margin:12px 0 0;padding:0}
+.auditoria-evento{position:relative;padding:0 0 16px 24px}
+.auditoria-evento:last-child{padding-bottom:0}
+.auditoria-evento::before{content:"";position:absolute;left:0;top:6px;width:12px;height:12px;border-radius:50%;background:var(--card);border:2px solid var(--muted-foreground)}
+.auditoria-evento.criacao::before{background:var(--primary);border-color:var(--primary)}
+.auditoria-evento:not(:last-child)::after{content:"";position:absolute;left:5px;top:20px;bottom:-4px;width:2px;background:var(--border)}
+.auditoria-linha-tempo:has(> :only-child) .auditoria-evento{padding-left:0}
+.auditoria-linha-tempo:has(> :only-child) .auditoria-evento::before{display:none}
+.auditoria-evento-topo{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin:0}
+.auditoria-evento-topo b{font-weight:600}
+.auditoria-evento-topo span,.auditoria-evento-topo time{font-size:14px;color:var(--muted-foreground)}
+.auditoria-mudancas{list-style:none;display:grid;grid-template-columns:minmax(96px,max-content) minmax(0,1fr);gap:2px 16px;margin:4px 0 0;padding:0;font-size:14px}
+.auditoria-mudancas li{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:baseline}
+.auditoria-campo{color:var(--muted-foreground)}
+.auditoria-valor{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;min-width:0}
+.auditoria-antes{color:var(--muted-foreground);text-decoration:line-through;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.auditoria-seta{color:var(--muted-foreground)}
+.auditoria-depois{font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.auditoria-sem-detalhe{margin:8px 0 0;font-size:14px;color:var(--muted-foreground)}
+.auditoria-paginacao{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;border-top:1px solid var(--border);font-size:14px;color:var(--muted-foreground)}
+@media(max-width:480px){.auditoria-mudancas{grid-template-columns:minmax(0,1fr)}.auditoria-mudancas li{grid-template-columns:minmax(0,1fr)}.auditoria-fato-lastro{grid-template-columns:1fr;gap:2px}.auditoria-fato-lastro dd+dt{margin-top:6px}}

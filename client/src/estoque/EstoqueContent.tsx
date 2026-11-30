@@ -289,7 +289,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
     { chave: "produto", naBarra: true, ativo: !!buscaMov, limpar: () => edicaoHistorico.editar("busca", ""), conteudo: <label>Produto, operação ou fornecedor<input aria-label="Buscar movimento no filtro" className={CAMPO} value={edicaoHistorico.rascunho.busca} onChange={e => edicaoHistorico.editar("busca", e.target.value)} /></label> },
   ];
   return <PaginaFinanceira>
-    <PageHeader eyebrow="" titulo={<span className="rotina-titulo"><span><Package/></span>{titulo ?? "Estoque"}</span>} acao={acao} />
+    <PageHeader eyebrow="" titulo={titulo ?? "Estoque"} acao={acao} />
     {avisoFiltro && <p className="mt-4 text-sm text-amber-800">{avisoFiltro}</p>}
     {produtoCriado && <p role="status" className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-muted px-4 py-3 text-sm"><span><strong>{produtoCriado}</strong> cadastrado. Ele aparece com saldo depois da primeira entrada.</span><LinkInterno area="financeiro" href="/financeiro/operacoes/nova?tipo=COMPRA_ESTOQUE">Registrar a primeira entrada</LinkInterno><button type="button" className="ml-auto text-ink-3 hover:text-ink" onClick={() => setProdutoCriado(null)}>Fechar</button></p>}
     <ErrorBox erro={erroCentros ? `Erro ao carregar centros de custo: ${erroCentros}` : null} />

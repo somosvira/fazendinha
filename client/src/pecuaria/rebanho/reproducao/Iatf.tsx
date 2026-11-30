@@ -514,7 +514,7 @@ export function Iatf({
       <ConfirmDialog open={confirmarSaida} title="Descartar programação?" message="A preparação ainda não foi salva." confirmLabel="Descartar" cancelLabel="Continuar editando" onConfirm={() => { setConfirmarSaida(false); resolverSaida.current?.(true); }} onCancel={() => { setConfirmarSaida(false); resolverSaida.current?.(false); }} />
       {!paginaProgramacao && <ErrorBox erro={erro} />}
       {modo === "operacao" && !programacaoId && !paginaProgramacao && <Panel>
-        <div className="repro-consulta-titulo"><h2>Protocolos</h2><div className="flex gap-1" role="group" aria-label="Situação dos protocolos">
+        <div className="repro-consulta-titulo"><h2 className="sr-only">Protocolos</h2><div className="flex gap-1" role="group" aria-label="Situação dos protocolos">
           {[["", "Todos"], ["ABERTA", "Ativos"], ["ENCERRADA", "Histórico"]].map(([status, rotulo]) => <Button key={status} secondary={criterios.status !== status} aria-pressed={criterios.status === status} onClick={() => {
             setCriterios(c => ({ ...c, status })); setPaginaProgramacoes(1);
             const url = new URL(window.location.href);

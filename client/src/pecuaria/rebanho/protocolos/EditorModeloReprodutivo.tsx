@@ -99,7 +99,7 @@ export function EditorModeloReprodutivo({ origemCadastro, cargaPersistida, etapa
           buscar={opcoesProtocolo({ opcao: "PRODUTO", origem: "SANITARIO", propriedadeId: sitioEfetivo ?? undefined })}
           rotulo="Produto planejado" valor={plano?.produtoId ?? ""} erroCampo={erroProduto}
           opcaoExterna={plano?.produtoCatalogoId ? { nome: plano.nomeProduto || "Produto do catálogo" } : undefined}
-          limpavel={!compacto || !!plano?.produtoCatalogoId} chevronSimples={compacto}
+          limpavel={!compacto || !!plano?.produtoCatalogoId}
           onChange={(produtoId, produto) => alterarPlano(atual => !produtoId ? undefined : produtoId === atual?.produtoId ? atual : {
             produtoId, nomeProduto: produto?.nome, dose: "", unidadeDose: (produto?.unidade ?? "ML") as UnidadeMedida,
             via: produto?.perfilSanitario?.viaPadrao ?? null, tipoAplicacaoId: produto?.perfilSanitario?.tipoAplicacaoId ?? null,
