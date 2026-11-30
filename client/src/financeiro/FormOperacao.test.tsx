@@ -289,17 +289,38 @@ describe("FormOperacao", () => {
     await alterarControle(screen.getByLabelText("Valor total da operação"), { target: { value: "100" } });
     expect((screen.getByLabelText("Condição financeira") as HTMLSelectElement).value).toBe("A_VISTA");
     expect((screen.getByLabelText("Forma de liquidação") as HTMLSelectElement).value).toBe("PIX");
-    fireEvent.click(screen.getByRole("button", { name: "Usar sugestão" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Usar sugestão de pagamento" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Usar sugestão de pagamento?" });
+    const sugestao = within(dialogo).getByLabelText("Sugestão de pagamento");
+    expect(sugestao.textContent).toContain("A prazo");
+    expect(sugestao.textContent).toContain("Boleto");
+    const parcelas = within(dialogo).getByRole("list", { name: "Parcelas sugeridas" });
+    expect(within(parcelas).getAllByRole("listitem")).toHaveLength(2);
+    expect(parcelas.textContent).toMatch(/R\$\s50,00/);
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Manter como está" }));
     expect((screen.getByLabelText("Condição financeira") as HTMLSelectElement).value).toBe("A_VISTA");
-    fireEvent.click(screen.getByRole("button", { name: "Usar sugestão" }));
+    expect((screen.getByLabelText("Forma de liquidação") as HTMLSelectElement).value).toBe("PIX");
+    fireEvent.click(screen.getByRole("button", { name: "Usar sugestão de pagamento" }));
     fireEvent.click(screen.getByRole("button", { name: "Aplicar sugestão" }));
     expect((screen.getByLabelText("Condição financeira") as HTMLSelectElement).value).toBe("A_PRAZO");
     expect((screen.getByLabelText("Valor da parcela 1") as HTMLInputElement).value).toBe("50.00");
     expect((screen.getByLabelText("Valor da parcela 2") as HTMLInputElement).value).toBe("50.00");
     await alterarControle(screen.getByLabelText("Condição financeira"), { target: { value: "A_VISTA" } });
+    expect((screen.getByLabelText("Forma de liquidação") as HTMLSelectElement).value).toBe("BOLETO");
     await alterarControle(screen.getByLabelText("Forma de liquidação"), { target: { value: "DINHEIRO" } });
     expect((screen.getByLabelText("Forma de liquidação") as HTMLSelectElement).value).toBe("DINHEIRO");
+  });
+
+  it("parceiro a prazo sem prazos cadastrados libera a sugestão e deixa as parcelas para o usuário", async () => {
+    render(<FormOperacao config={{ ...config, parceiros: [{ ...config.parceiros[0], papeis: ["PRESTADOR_SERVICO"], formaPagamentoPreferida: "BOLETO", condicaoPagamentoPreferida: "A_PRAZO", prazosPagamento: [] }] }} tipoInicial="SERVICO" onSalvo={vi.fn()} />);
+    await alterarControle(screen.getByLabelText("Prestador de serviço"), { target: { value: uid(1) } });
+    const botao = screen.getByRole("button", { name: "Usar sugestão de pagamento" }) as HTMLButtonElement;
+    expect(botao.disabled).toBe(false);
+    fireEvent.click(botao);
+    const dialogo = await screen.findByRole("dialog", { name: "Usar sugestão de pagamento?" });
+    expect(within(dialogo).getByLabelText("Sugestão de pagamento").textContent).toContain("Sem prazos no cadastro do parceiro");
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Aplicar sugestão" }));
+    expect((screen.getByLabelText("Condição financeira") as HTMLSelectElement).value).toBe("A_PRAZO");
   });
 
   it("não bloqueia o botão com parceiro que perdeu o papel necessário — ao clicar, rola e foca o campo em vez de deixar o usuário procurando", () => {
