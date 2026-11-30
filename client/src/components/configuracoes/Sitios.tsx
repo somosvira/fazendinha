@@ -12,10 +12,10 @@ import { BarraConsulta } from "@/financeiro/BarraConsulta";
 
 import { useEffect, useRef, useState } from "react";
 import "./sitios.css";
-import { Plus, MapPin } from "lucide-react";
+import { Plus } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { editarPropriedade, usePropriedades, type PropriedadeDTO } from "../../api/propriedades";
-import { AcoesLinha, Button, type ColunaTabela, ErrorBox, PageHeader, PaginaFinanceira, Panel, Pill, TabelaFinanceira } from "../../financeiro/financeiro-ui";
+import { AcoesLinha, Button, type ColunaTabela, ErrorBox, PaginaFinanceira, Panel, Pill, TabelaFinanceira } from "../../financeiro/financeiro-ui";
 import { FormSitio } from "./FormSitio";
 import { BuscaLista } from "../BuscaLista";
 import { PaginacaoLocal, usePaginacaoLocal } from "../PaginacaoLocal";
@@ -78,14 +78,13 @@ export function Sitios() {
   const paginacao = usePaginacaoLocal(visiveis, `${busca}|${mostrarInativos}|${consulta.criterios.map(c=>c.rotulo).join("|")}`);
 
   return <PaginaFinanceira>
-    <PageHeader nivel={2} eyebrow="" titulo={<span className="rotina-titulo"><span><MapPin/></span>Sítios</span>} acao={<Button onClick={abrirNovo}><Plus size={16} /> Novo sítio</Button>} />
     <ErrorBox erro={erro} />
 
     <fieldset disabled={processando} aria-busy={processando} className="min-w-0">
       {carregando
         ? <EsqueletoTabela label="Carregando sítios" colunas={3} linhas={4} className="mt-5" />
         : <Panel className="mt-5 overflow-hidden">
-          <BarraConsulta campos={campos} edicaoFiltros={edicao} criterios={[...consulta.criterios,...(mostrarInativos?[{id:"inativos",rotulo:"Inclui inativos",limpar:()=>setMostrarInativos(false)}]:[])]}>
+          <BarraConsulta acao={<Button onClick={abrirNovo}><Plus size={16} /> Novo sítio</Button>} campos={campos} edicaoFiltros={edicao} criterios={[...consulta.criterios,...(mostrarInativos?[{id:"inativos",rotulo:"Inclui inativos",limpar:()=>setMostrarInativos(false)}]:[])]}>
             <BuscaLista rotulo="Buscar sítio" placeholder="Buscar sítio ou cidade" valor={busca} onChange={setBusca} />
           </BarraConsulta>
           {<TabelaFinanceira icone={ICONES_TABELA.sitio} filtrosColunas={filtrosDasColunas(campos,edicao)} rotulo="Sítios" itens={paginacao.itens} colunas={colunas(editar, alternar)} chaveDe={(s) => s.id} onAbrir={editar} classeLinha={(s) => !s.ativo ? "opacity-55" : ""} />}

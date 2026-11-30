@@ -181,7 +181,7 @@ export function ListaLotes({ podeLancar = true, onAbrirLote }: { podeLancar?: bo
   const propriedadeInicial = getPropriedadeAtiva() ?? sitiosAtivos[0]?.id ?? null;
 
   return <PaginaFinanceira>
-    <PageHeader titulo={<span className="rotina-titulo"><span><Layers aria-hidden/></span>Lotes</span>} acao={podeLancar ? <div className="flex flex-wrap gap-2"><Button secondary onClick={() => setSelecionandoAnimais(true)}><ArrowRightLeft size={16} /> Movimentar animais</Button><Button onClick={abrirNovo}><Plus size={16} /> Novo lote</Button></div> : undefined} />
+    <PageHeader titulo="Rebanho" acao={podeLancar ? <div className="flex flex-wrap gap-2"><Button secondary onClick={() => setSelecionandoAnimais(true)}><ArrowRightLeft size={16} /> Movimentar animais</Button><Button onClick={abrirNovo}><Plus size={16} /> Novo lote</Button></div> : undefined} />
     <NavRebanho ativa="lotes" contagens={{ lotes: lotes?.filter(l => l.ativo !== false).length }} />
     <ErrorBox erro={erro} />
 

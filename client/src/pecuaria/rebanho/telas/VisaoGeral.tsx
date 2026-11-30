@@ -3,7 +3,7 @@
 
 import { ResumoAlertas } from "../alertas/ResumoAlertas";
 import { useEffect, useState } from "react";
-import { Baby, Beef, Gift, HandCoins, HeartCrack, LayoutDashboard, LogOut, SearchX, ShoppingBag, ChartNoAxesCombined, ChevronRight, Heart, MapPin, Plus, RotateCcw } from "lucide-react";
+import { Baby, Beef, Gift, HandCoins, HeartCrack, LogOut, SearchX, ShoppingBag, ChartNoAxesCombined, ChevronRight, Heart, MapPin, Plus, RotateCcw } from "lucide-react";
 import { obterPainelRebanho } from "../api";
 import type { EventoPainel, PainelGeral, TipoBaixa } from "../types";
 import { formatarDataBR, rotuloClasseMotivo, rotuloTipoBaixa } from "../lib/rotulos";
@@ -120,7 +120,7 @@ export function VisaoGeral({ podeLancar = true }: { podeLancar?: boolean }) {
   const hrefTipoBaixa = (tipo: TipoBaixa) => filtrosAnimais({ situacao: "BAIXADO", tipoBaixa: tipo, baixaDe: emDias(-(painel?.periodoDias ?? 30)) });
 
   return <PaginaFinanceira><div className="pec-painel-rebanho">
-    <PageHeader titulo={<span className="rotina-titulo"><span><LayoutDashboard aria-hidden/></span>Rebanho</span>} acao={podeLancar ? <Button onClick={abrirNovoAnimal}><Plus size={16} /> Novo animal</Button> : undefined} />
+    <PageHeader titulo="Rebanho" acao={podeLancar ? <Button onClick={abrirNovoAnimal}><Plus size={16} /> Novo animal</Button> : undefined} />
     <NavRebanho ativa="visao-geral" />
     <ErrorBox erro={erro} />
     {carregando && <EsqueletoPainel label="Carregando rebanho" />}
