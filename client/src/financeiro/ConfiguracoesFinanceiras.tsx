@@ -1,4 +1,5 @@
 import { Dica } from "@/components/Dica";
+import { navegarPara } from "../router";
 import { Button as BotaoUI } from "@/components/ui/button";
 import { useRascunhoConsulta } from "./useRascunhoConsulta";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -61,12 +62,12 @@ const colunasProdutos = (editar: (p: Produto) => void, alternar: (p: Produto) =>
   { chave: "acoes", titulo: "Ações", alinhamento: "direita", larguraMinima: 140, acoes: true, celula: (p) => <div className="acoes-produto"><Dica asChild rotulo="Ver no estoque" conteudo="Ver no estoque"><BotaoUI asChild variant="ghost" className="rounded-lg p-2 text-ink-2 hover:bg-surface-2 hover:text-ink"><a href={`/estoque/produtos/${p.id}`} onClick={(e) => e.stopPropagation()} aria-label="Ver no estoque"><Package size={16} aria-hidden="true" /></a></BotaoUI></Dica>{podeEditar && <AcoesLinha nome={p.nome} ativo={p.ativo !== false} onEditar={() => editar(p)} onAlternar={() => alternar(p)} />}</div> },
 ];
 
-const colunasCategorias = (editar: (c: Categoria) => void, alternar: (c: Categoria) => void): ColunaTabela<Categoria>[] => [
+const colunasCategorias = (editar: (c: Categoria) => void, alternar: (c: Categoria) => void, verProdutos: (c: Categoria) => void, podeEditar: boolean): ColunaTabela<Categoria>[] => [
   { chave: "categoria", titulo: "Categoria", principal: true, larguraMinima: 210, celula: (c) => <strong>{c.nome}</strong> },
   { chave: "grupo", titulo: "Grupo", larguraMinima: 160, celula: (c) => c.grupo ? <span className="inline-flex max-w-full" title={c.grupo.nome}><Pill tone="blue"><span className="block max-w-[16rem] truncate">{c.grupo.nome}</span></Pill></span> : <Pill tone="amber">Sem grupo</Pill> },
-  { chave: "referencias", titulo: "Vínculos", alinhamento: "centro", larguraMinima: 100, celula: (c) => (c._count?.operacoes ?? 0) + (c._count?.produtos ?? 0) + (c._count?.itens ?? 0) },
+  { chave: "referencias", titulo: "Vínculos", alinhamento: "centro", larguraMinima: 100, celula: (c) => { const operacoes = c._count?.operacoes ?? 0, itens = c._count?.itens ?? 0, produtos = c._count?.produtos ?? 0; return <span title={`${operacoes} ${operacoes === 1 ? "operação" : "operações"} · ${itens} ${itens === 1 ? "item" : "itens"} de operação · ${produtos} ${produtos === 1 ? "produto" : "produtos"}`}>{operacoes + itens + produtos}</span>; } },
   { chave: "situacao", titulo: "Situação", alinhamento: "centro", larguraMinima: 100, celula: (c) => <Pill tone={c.ativo ? "green" : "neutral"}>{c.ativo ? "Ativa" : "Inativa"}</Pill> },
-  { chave: "acoes", titulo: "Ações", alinhamento: "direita", larguraMinima: 110, acoes: true, celula: (c) => <AcoesLinha nome={c.nome} ativo={c.ativo} onEditar={() => editar(c)} onAlternar={() => alternar(c)} /> },
+  { chave: "acoes", titulo: "Ações", alinhamento: "direita", larguraMinima: 110, acoes: true, celula: (c) => { const produtos = c._count?.produtos ?? 0, rotulo = `Ver produtos de ${c.nome} (${produtos})`; return <div className="acoes-produto">{produtos > 0 && <Dica asChild rotulo={rotulo} conteudo={`Ver produtos da categoria (${produtos})`}><BotaoUI type="button" variant="ghost" className="rounded-lg p-2 text-ink-2 hover:bg-surface-2 hover:text-ink" aria-label={rotulo} onClick={(e) => { e.stopPropagation(); verProdutos(c); }}><Package size={16} aria-hidden="true" /></BotaoUI></Dica>}{podeEditar && <AcoesLinha nome={c.nome} ativo={c.ativo} onEditar={() => editar(c)} onAlternar={() => alternar(c)} />}</div>; } },
 ];
 
 const colunasCentros = (editar: (c: CentroCusto) => void, alternar: (c: CentroCusto) => void): ColunaTabela<CentroCusto>[] => [
@@ -100,7 +101,7 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
   const [erro, setErro] = useState<string | null>(null);
   const [aba, setAba] = useState<Aba>(() => { const alvo = new URLSearchParams(window.location.search).get("aba"); return alvo === "parceiros" || alvo === "produtos" || alvo === "categorias" || alvo === "grupos" || alvo === "centros" ? alvo : abaInicial; });
   useEffect(() => {
-    const restaurar = () => { const p = new URLSearchParams(window.location.search); const a = p.get("aba"); if (["contas", "parceiros", "produtos", "categorias", "grupos", "centros"].includes(a ?? "")) setAba(a as Aba); setParceiroConsultaId(p.get("parceiro")); setPainel(null); };
+    const restaurar = () => { const p = new URLSearchParams(window.location.search); const a = p.get("aba"); if (["contas", "parceiros", "produtos", "categorias", "grupos", "centros"].includes(a ?? "")) setAba(a as Aba); setParceiroConsultaId(p.get("parceiro")); setFiltroCategoriaProduto(p.get("categoriaProduto") ?? ""); setPainel(null); };
     window.addEventListener("popstate", restaurar);
     return () => window.removeEventListener("popstate", restaurar);
   }, []);
@@ -113,6 +114,9 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
   const [filtroFornecedor, setFiltroFornecedor] = useState("");
   const [filtroCentro, setFiltroCentro] = useState("");
   const [filtroUso, setFiltroUso] = useState("");
+  // Categoria exata vinda de Categorias › Ver produtos: fica na URL para sobreviver à recarga.
+  const [filtroCategoriaProduto, setFiltroCategoriaProduto] = useState(() => new URLSearchParams(window.location.search).get("categoriaProduto") ?? "");
+  const limparCategoriaProduto = () => { setFiltroCategoriaProduto(""); const url = new URL(window.location.href); url.searchParams.delete("categoriaProduto"); window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash); };
   const emCurso = useRef(false);
   const executar = async (acao: () => Promise<unknown>) => {
     if (emCurso.current) return;
@@ -128,9 +132,9 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
   if (!config) return <PaginaSemDados titulo="Configurações financeiras" descricao="" label="Carregando configurações financeiras" erro={erro} onTentarNovamente={() => { void carregar(); }} />;
 
   const trocarAba = (nova: Aba) => {
-    const url = new URL(window.location.href); url.searchParams.set("aba", nova); url.searchParams.delete("busca"); url.searchParams.delete("parceiro");
+    const url = new URL(window.location.href); url.searchParams.set("aba", nova); url.searchParams.delete("busca"); url.searchParams.delete("parceiro"); url.searchParams.delete("categoriaProduto");
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-    setAba(nova); setParceiroConsultaId(null); setPainel(null); setConfirmando(null);
+    setAba(nova); setParceiroConsultaId(null); setFiltroCategoriaProduto(""); setPainel(null); setConfirmando(null);
   };
   const abrirNovo = (entidade: EntidadePainel) => { if (podeEditar && !emCurso.current) setPainel({ entidade, modo: "novo" }); };
   const editar = (entidade: EntidadePainel, item: { id: string }) => { if ((podeEditar || entidade === "produto") && !emCurso.current) setPainel({ entidade, modo: "editar", id: item.id }); };
@@ -196,7 +200,8 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
     const centroOk = filtroCentro === "SEM" ? !produto.centrosCusto?.length : !filtroCentro || produto.centrosCusto?.some((c) => c.id === filtroCentro);
     const usoOk = !filtroUso || (filtroUso === "SEM" ? !produto.usoGenetico && !produto.usoSanitario && !produto.usoNutricional
       : !!produto[filtroUso as "usoGenetico" | "usoSanitario" | "usoNutricional"]);
-    return fornecedorOk && centroOk && usoOk;
+    const categoriaOk = !filtroCategoriaProduto || (produto.categoriaId ?? produto.categoria?.id) === filtroCategoriaProduto;
+    return fornecedorOk && centroOk && usoOk && categoriaOk;
   });
   const acao = aba === "categorias"
     ? <Button disabled={processando} onClick={() => abrirNovo("categoria")}><Plus size={16} /> Nova categoria</Button>
@@ -215,8 +220,8 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
       {aba === "parceiros" && <ListaCadastroFinanceiro parametroBusca="busca" key="parceiros" rotulo="Clientes e fornecedores" icone={ICONES_TABELA.parceiro} itens={config.parceiros} camposLocais={[{chave:"papel",rotulo:"Papel do parceiro",tipo:"opcoes",obter:p=>papeisDoParceiro(p),opcoes:Object.entries(PAPEIS_PARCEIRO).map(([valor,texto])=>({valor,texto}))},{chave:"documento",naBarra:true,rotulo:"Documento",tipo:"texto",obter:p=>p.documento},{chave:"contato",naBarra:true,rotulo:"Contato",tipo:"texto",obter:p=>[p.telefone,p.email].filter(Boolean).join(" ")}]} colunas={colunasParceiros((p) => editar("parceiro", p), alternarParceiro).filter(coluna => podeEditar || !coluna.acoes)} onAbrir={podeEditar ? item => editar("parceiro", item) : undefined} termosDe={p => `${p.nome} ${p.documento ?? ""} ${p.email ?? ""} ${p.telefone ?? ""}`} />}
       {aba === "produtos" && <ListaCadastroFinanceiro parametroBusca="busca" key="produtos" rotulo="Produtos" icone={ICONES_TABELA.produto} rotuloBusca="Buscar produto" itens={produtosFiltrados} colunas={colunasProdutos((p) => editar("produto", p), alternarProduto, podeEditar)} onAbrir={p => editar("produto", p)} edicaoFiltros={edicaoProdutos} filtrosAdicionais={<><label className="fin-filtro-campo text-sm font-medium">Fornecedor<SelectFiltro rotulo="Filtrar por fornecedor" valor={edicaoProdutos.rascunho.fornecedor} onChange={v => edicaoProdutos.editar("fornecedor", v)} opcoes={[{ valor: "", texto: "Todos os fornecedores" }, { valor: "SEM", texto: "Sem fornecedor" }, ...config.parceiros.filter((p) => papeisDoParceiro(p).includes("FORNECEDOR")).map((p) => ({ valor: String(p.id), texto: p.nome }))]} className="fin-filtro-campo mt-1" /></label>
 <label className="fin-filtro-campo text-sm font-medium">Centro de custo<SelectFiltro rotulo="Filtrar por centro de custo" valor={edicaoProdutos.rascunho.centro} onChange={v => edicaoProdutos.editar("centro", v)} opcoes={[{ valor: "", texto: "Todos os centros" }, { valor: "SEM", texto: "Sem centro" }, ...config.centrosCusto.filter((c) => c.ativo).map((c) => ({ valor: String(c.id), texto: c.nome }))]} className="fin-filtro-campo mt-1" /></label>
-<label className="fin-filtro-campo text-sm font-medium">Uso<SelectFiltro rotulo="Filtrar por uso" valor={edicaoProdutos.rascunho.uso} onChange={v => edicaoProdutos.editar("uso", v)} opcoes={[{ valor: "", texto: "Todos os usos" }, { valor: "usoGenetico", texto: "Uso genético" }, { valor: "usoSanitario", texto: "Uso sanitário" }, { valor: "usoNutricional", texto: "Uso nutricional" }, { valor: "SEM", texto: "Sem uso específico" }]} className="fin-filtro-campo mt-1" /></label></>} criteriosAdicionais={[...(filtroFornecedor ? [{id:"fornecedor",rotulo:`Fornecedor: ${config.parceiros.find(p=>String(p.id)===filtroFornecedor)?.nome ?? "Sem fornecedor"}`,limpar:()=>setFiltroFornecedor("")}] : []),...(filtroCentro ? [{id:"centro",rotulo:`Centro: ${config.centrosCusto.find(c=>String(c.id)===filtroCentro)?.nome ?? "Sem centro"}`,limpar:()=>setFiltroCentro("")}] : []),...(filtroUso ? [{id:"uso",rotulo:`Uso: ${{usoGenetico:"Genético",usoSanitario:"Sanitário",usoNutricional:"Nutricional",SEM:"Sem uso específico"}[filtroUso] ?? filtroUso}`,limpar:()=>setFiltroUso("")}] : [])]} onLimparAdicionais={()=>{setFiltroFornecedor("");setFiltroCentro("");setFiltroUso("");}} />}
-      {aba === "categorias" && <ListaCadastroFinanceiro parametroBusca="busca" key="categorias" rotulo="Categorias financeiras" icone={ICONES_TABELA.categoria} itens={categorias} termosDe={c => `${c.nome} ${c.grupo?.nome ?? "Sem grupo"}`} colunas={colunasCategorias((c) => editar("categoria", c), alternarCategoria).filter(coluna => podeEditar || !coluna.acoes)} onAbrir={podeEditar ? item => editar("categoria", item) : undefined} />}
+<label className="fin-filtro-campo text-sm font-medium">Uso<SelectFiltro rotulo="Filtrar por uso" valor={edicaoProdutos.rascunho.uso} onChange={v => edicaoProdutos.editar("uso", v)} opcoes={[{ valor: "", texto: "Todos os usos" }, { valor: "usoGenetico", texto: "Uso genético" }, { valor: "usoSanitario", texto: "Uso sanitário" }, { valor: "usoNutricional", texto: "Uso nutricional" }, { valor: "SEM", texto: "Sem uso específico" }]} className="fin-filtro-campo mt-1" /></label></>} criteriosAdicionais={[...(filtroCategoriaProduto ? [{id:"categoria",rotulo:`Categoria: ${config.categorias.find(c=>c.id===filtroCategoriaProduto)?.nome ?? "não encontrada"}`,limpar:limparCategoriaProduto}] : []),...(filtroFornecedor ? [{id:"fornecedor",rotulo:`Fornecedor: ${config.parceiros.find(p=>String(p.id)===filtroFornecedor)?.nome ?? "Sem fornecedor"}`,limpar:()=>setFiltroFornecedor("")}] : []),...(filtroCentro ? [{id:"centro",rotulo:`Centro: ${config.centrosCusto.find(c=>String(c.id)===filtroCentro)?.nome ?? "Sem centro"}`,limpar:()=>setFiltroCentro("")}] : []),...(filtroUso ? [{id:"uso",rotulo:`Uso: ${{usoGenetico:"Genético",usoSanitario:"Sanitário",usoNutricional:"Nutricional",SEM:"Sem uso específico"}[filtroUso] ?? filtroUso}`,limpar:()=>setFiltroUso("")}] : [])]} onLimparAdicionais={()=>{setFiltroFornecedor("");setFiltroCentro("");setFiltroUso("");limparCategoriaProduto();}} />}
+      {aba === "categorias" && <ListaCadastroFinanceiro parametroBusca="busca" key="categorias" rotulo="Categorias financeiras" icone={ICONES_TABELA.categoria} itens={categorias} termosDe={c => `${c.nome} ${c.grupo?.nome ?? "Sem grupo"}`} colunas={colunasCategorias((c) => editar("categoria", c), alternarCategoria, (c) => navegarPara(`/financeiro/configuracoes?aba=produtos&categoriaProduto=${encodeURIComponent(c.id)}`), podeEditar)} onAbrir={podeEditar ? item => editar("categoria", item) : undefined} />}
       {aba === "grupos" && <ListaCadastroFinanceiro parametroBusca="busca" key="grupos" rotulo="Grupos de categorias" icone={ICONES_TABELA.categoria} itens={grupos} colunas={colunasGrupos(g => editar("grupo", g), alternarGrupo).filter(coluna => podeEditar || !coluna.acoes)} onAbrir={podeEditar ? item => editar("grupo", item) : undefined} />}
       {aba === "centros" && <ListaCadastroFinanceiro parametroBusca="busca" key="centros" rotulo="Centros de custo" icone={ICONES_TABELA.valor} itens={config.centrosCusto} colunas={colunasCentros((c) => editar("centro", c), alternarCentro).filter(coluna => podeEditar || !coluna.acoes)} onAbrir={podeEditar ? item => editar("centro", item) : undefined} />}
     </fieldset>
