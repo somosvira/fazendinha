@@ -1,7 +1,7 @@
 import { ContextoFiltroColuna } from "./ContextoFiltroColuna";
 import { ListaOpcoesFiltro } from "./ListaOpcoesFiltro";
 import { useContext, useId, useMemo, useState } from "react";
-import { Check, ChevronsUpDown, X } from "lucide-react";
+import { Check, ChevronDown, ChevronsUpDown, X } from "lucide-react";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -28,6 +28,9 @@ export function MultiSelect<T extends MultiSelectValue>({
   onValueChange,
   disabled = false,
   compacto = false,
+  rotuloFormulario = false,
+  obrigatorio = false,
+  chevronSimples = false,
 }: {
   label: string;
   helpText?: string;
@@ -46,6 +49,12 @@ export function MultiSelect<T extends MultiSelectValue>({
   disabled?: boolean;
   /** Uma linha de seleção para barras de filtros; mantém as opções múltiplas. */
   compacto?: boolean;
+  /** Rótulo e texto no mesmo padrão dos campos de formulário (CampoFormulario), em vez do rótulo de filtro. */
+  rotuloFormulario?: boolean;
+  /** Mostra o asterisco de campo obrigatório depois do rótulo. */
+  obrigatorio?: boolean;
+  /** Seta simples (▾), como os selects dos formulários, em vez da seta dupla. */
+  chevronSimples?: boolean;
 }) {
   const naColuna = useContext(ContextoFiltroColuna);
   const [open, setOpen] = useState(false);
@@ -70,9 +79,9 @@ export function MultiSelect<T extends MultiSelectValue>({
   if (naColuna) return <ListaOpcoesFiltro rotulo={label} opcoes={options.map(o => ({ valor: String(o.value), texto: o.label, disabled: o.disabled }))} valores={value.map(String)} onChange={v => { const opcao = options.find(o => String(o.value) === v); if (opcao) toggle(opcao.value); }} multipla disabled={disabled} />;
 
   return (
-    <div>
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <div className={compacto ? "flex items-center text-sm font-medium" : "flex items-center text-xs font-semibold uppercase tracking-[.12em] text-ink-3"}>{label}{ajuda && <AjudaCampo texto={ajuda} rotulo={`Ajuda: ${label}`} />}</div>
+    <div className={rotuloFormulario ? "text-sm" : undefined}>
+      <div className={cn("flex items-center justify-between gap-3", rotuloFormulario ? "mb-1.5" : "mb-2")}>
+        <div className={rotuloFormulario ? "campo-formulario-rotulo inline-flex min-h-6 items-center gap-1 font-medium" : compacto ? "flex items-center text-sm font-medium" : "flex items-center text-xs font-semibold uppercase tracking-[.12em] text-ink-3"}>{label}{obrigatorio && <span aria-hidden="true"> *</span>}{ajuda && <AjudaCampo texto={ajuda} rotulo={`Ajuda: ${label}`} />}</div>
         {!compacto && value.length > 0 ? (
           <button type="button" onClick={() => onValueChange([])} className="text-xs font-semibold text-green-800 hover:underline">
             Limpar ({value.length})
@@ -114,7 +123,7 @@ export function MultiSelect<T extends MultiSelectValue>({
               className="absolute inset-0 z-0 flex w-full items-center justify-between gap-3 rounded-md px-3 text-left outline-none disabled:cursor-not-allowed"
             >
               {value.length === 0 ? <span className="truncate text-ink-3">{placeholder}</span> : compacto ? <span className="truncate">{selectedOptions.map(o => o.label).join(", ")}</span> : <span className="sr-only">{value.length} {value.length === 1 ? "selecionado" : "selecionados"}</span>}
-              <ChevronsUpDown className="ml-auto size-4 shrink-0 text-ink-3" aria-hidden="true" />
+              {chevronSimples ? <ChevronDown className="ml-auto size-4 shrink-0 text-ink-3" aria-hidden="true" /> : <ChevronsUpDown className="ml-auto size-4 shrink-0 text-ink-3" aria-hidden="true" />}
             </button>
           </PopoverTrigger>
         </div>
