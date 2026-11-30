@@ -64,7 +64,7 @@ export function FormParceiro({ parceiro, aberto, onSalvo, onFechar }: { parceiro
   };
 
   const formId = "form-parceiro";
-  return <PainelCadastro erroRodape={mensagem} icon={Users} bloqueado={salvando} aberto={aberto} titulo={parceiro ? `Editar ${parceiro.nome}` : "Novo parceiro"} onFechar={() => { if (!emCurso.current) onFechar(); }}
+  return <PainelCadastro alteracoesExternas={ENDERECO.some(([campo]) => extras[campo] !== (parceiro?.[campo] ?? ""))} erroRodape={mensagem} icon={Users} bloqueado={salvando} aberto={aberto} titulo={parceiro ? `Editar ${parceiro.nome}` : "Novo parceiro"} onFechar={() => { if (!emCurso.current) onFechar(); }}
     rodape={<><Button secondary onClick={onFechar} disabled={salvando}>Cancelar</Button><Button type="submit" form={formId} disabled={salvando} carregando={salvando}>{salvando ? "Salvando…" : parceiro ? "Salvar parceiro" : "Criar parceiro"}</Button></>}>
     <form ref={formulario} id={formId} onSubmit={submeter} noValidate className="cadastro-grid grid grid-cols-1 gap-5">
       <ErrorBox erro={erroGeral} />

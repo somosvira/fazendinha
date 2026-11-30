@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { FormParceiro } from "./FormParceiro";
-import { ApiError, criarParceiro } from "./novo-api";
-vi.mock("./novo-api", async (importOriginal) => ({ ...await importOriginal<typeof import("./novo-api")>(), criarParceiro: vi.fn() }));
+import { ApiError, atualizarParceiro, criarParceiro, type Parceiro } from "./novo-api";
+vi.mock("./novo-api", async (importOriginal) => ({ ...await importOriginal<typeof import("./novo-api")>(), criarParceiro: vi.fn(), atualizarParceiro: vi.fn() }));
 const rolar = vi.fn();
 const rolagemOriginal = HTMLElement.prototype.scrollIntoView;
 beforeEach(() => {
@@ -64,4 +64,64 @@ it("aplica sugestão sem apagar campos que não vieram nela", async () => {
   expect((screen.getByRole("textbox", { name: "Complemento" }) as HTMLInputElement).value).toBe("Fundos");
   expect((screen.getByRole("textbox", { name: "Referência" }) as HTMLInputElement).value).toBe("Igreja");
   expect((screen.getByRole("textbox", { name: "Cidade" }) as HTMLInputElement).value).toBe("São Paulo");
+});
+
+it("recolhe as sugestões no primeiro Escape e só depois confirma a saída", async () => {
+  vi.spyOn(await import("./novo-api"), "buscarCep").mockResolvedValue({ origem: "viacep", sugestoes: [{ cep: "01001000", cidade: "São Paulo", uf: "SP" }] });
+  const onFechar = vi.fn();
+  render(<FormParceiro parceiro={null} aberto onSalvo={vi.fn()} onFechar={onFechar} />);
+  fireEvent.change(screen.getByRole("textbox", { name: "Nome / razão social" }), { target: { value: "Cliente teste" } });
+  fireEvent.click(screen.getByRole("button", { name: "Endereço" }));
+  const campo = screen.getByRole("combobox", { name: "CEP" });
+  campo.focus();
+  fireEvent.change(campo, { target: { value: "01001000" } });
+  await screen.findByRole("option");
+  fireEvent.keyDown(campo, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("listbox", { name: "Sugestões de CEP" })).toBeNull());
+  expect(screen.queryByText("Descartar alterações?")).toBeNull();
+  expect(document.activeElement).toBe(campo);
+  expect((campo as HTMLInputElement).value).toBe("01001000");
+  expect((screen.getByRole("textbox", { name: "Nome / razão social" }) as HTMLInputElement).value).toBe("Cliente teste");
+  expect(onFechar).not.toHaveBeenCalled();
+  fireEvent.keyDown(campo, { key: "Escape" });
+  expect(await screen.findByText("Descartar alterações?")).toBeTruthy();
+  expect(onFechar).not.toHaveBeenCalled();
+});
+
+it("protege o endereço preenchido pela sugestão sem digitação e permite salvá-lo", async () => {
+  const parceiro: Parceiro = { id: "p1", nome: "Cliente teste", tipo: "CLIENTE", documento: null, telefone: null, email: null, ativo: true, referencias: 0, cep: "01001000" };
+  vi.spyOn(await import("./novo-api"), "buscarCep").mockResolvedValue({ origem: "viacep", sugestoes: [{ cep: "01001000", logradouro: "Praça da Sé", cidade: "São Paulo", uf: "SP" }] });
+  vi.mocked(atualizarParceiro).mockResolvedValue(parceiro);
+  const onFechar = vi.fn();
+  const onSalvo = vi.fn();
+  render(<FormParceiro parceiro={parceiro} aberto onSalvo={onSalvo} onFechar={onFechar} />);
+  fireEvent.click(screen.getByRole("button", { name: "Endereço" }));
+  const campo = screen.getByRole("combobox", { name: "CEP" });
+  campo.focus();
+  await screen.findByRole("option");
+  fireEvent.keyDown(campo, { key: "Enter" });
+  expect((screen.getByRole("textbox", { name: "Logradouro" }) as HTMLInputElement).value).toBe("Praça da Sé");
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+  expect(await screen.findByText("Descartar alterações?")).toBeTruthy();
+  expect(onFechar).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Continuar editando" }));
+  expect((screen.getByRole("textbox", { name: "Logradouro" }) as HTMLInputElement).value).toBe("Praça da Sé");
+  fireEvent.click(screen.getByRole("button", { name: "Salvar parceiro" }));
+  await waitFor(() => expect(atualizarParceiro).toHaveBeenCalledWith("p1", expect.objectContaining({ logradouro: "Praça da Sé", cidade: "São Paulo", uf: "SP" })));
+  await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
+});
+
+it("não pede descarte quando a sugestão mantém o endereço original", async () => {
+  const parceiro: Parceiro = { id: "p1", nome: "Cliente teste", tipo: "CLIENTE", documento: null, telefone: null, email: null, ativo: true, referencias: 0, cep: "01001000", cidade: "São Paulo", uf: "SP" };
+  vi.spyOn(await import("./novo-api"), "buscarCep").mockResolvedValue({ origem: "viacep", sugestoes: [{ cep: "01001000", cidade: "São Paulo", uf: "SP" }] });
+  const onFechar = vi.fn();
+  render(<FormParceiro parceiro={parceiro} aberto onSalvo={vi.fn()} onFechar={onFechar} />);
+  fireEvent.click(screen.getByRole("button", { name: "Endereço" }));
+  const campo = screen.getByRole("combobox", { name: "CEP" });
+  campo.focus();
+  await screen.findByRole("option");
+  fireEvent.keyDown(campo, { key: "Enter" });
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+  expect(onFechar).toHaveBeenCalledOnce();
+  expect(screen.queryByText("Descartar alterações?")).toBeNull();
 });
