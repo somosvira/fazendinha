@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import { ErrorBox } from "@/financeiro/financeiro-ui";
 import { SecaoDetalhesLeite } from "./SecaoDetalhesLeite";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -454,15 +455,16 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
         </p>
       )}
       {erro && (
-        <div role="alert" className="leite-erro">
-          {erro}
-          <Button className="leite-button"
+        <div className="mb-4 grid justify-items-start gap-3">
+          <ErrorBox erro={erro} />
+          <div className="flex flex-wrap gap-2">
+          <Button variant="outline"
             onClick={() => setRevisao((r) => r + 1)}
             disabled={salvando}>
             Atualizar folha
           </Button>
           {sujo && (
-            <Button className="leite-button"
+            <Button variant="outline"
               disabled={salvando}
               onClick={() => {
                 sessionStorage.removeItem(chaveRascunho(sitio, data));
@@ -472,6 +474,7 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
               Descartar rascunho e atualizar
             </Button>
           )}
+          </div>
         </div>
       )}
       {!podeLancar && (
