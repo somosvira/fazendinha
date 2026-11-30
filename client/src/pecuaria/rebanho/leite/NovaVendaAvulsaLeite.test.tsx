@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { selecionarProduto } from "../../../estoque/seletor-produto.fixture";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { NovaVendaAvulsaLeite } from "./NovaVendaAvulsaLeite";
@@ -16,7 +17,7 @@ it("registra avulsa pelo executor existente com retirada e parcela únicas", asy
   vi.mocked(consultarLeite).mockResolvedValue({comercial:{confiavel:true,quantidadeLitros:"100",motivoNaoAferivel:null}});
   vi.mocked(registrarLeite).mockResolvedValue({});const onSalvar=vi.fn();
   render(<NovaVendaAvulsaLeite sitio={2} config={config} produtos={[{id:"leite",nome:"Leite"}]} onSalvar={onSalvar} onCancelar={vi.fn()} />);
-  await escolher("Produto de leite", "Leite");
+  await selecionarProduto("Produto de leite", "Leite");
   await escolher("Comprador", "Comprador");
   fireEvent.change(screen.getByLabelText("Data da retirada"),{target:{value:"2026-10-01"}});
   fireEvent.change(screen.getByLabelText("Litros retirados"),{target:{value:"10,5"}});
@@ -29,6 +30,6 @@ it("registra avulsa pelo executor existente com retirada e parcela únicas", asy
 it("mantém confirmação indisponível enquanto saldo comercial não é confiável", async () => {
   vi.mocked(consultarLeite).mockResolvedValue({comercial:{confiavel:false,quantidadeLitros:null,motivoNaoAferivel:"Origem pendente"}});
   render(<NovaVendaAvulsaLeite sitio={2} config={config} produtos={[{id:"leite",nome:"Leite"}]} onSalvar={vi.fn()} onCancelar={vi.fn()} />);
-  await escolher("Produto de leite", "Leite");await screen.findByText("Origem pendente");
+  await selecionarProduto("Produto de leite", "Leite");await screen.findByText("Origem pendente");
   expect((screen.getByRole("button",{name:"Confirmar retirada e venda"}) as HTMLButtonElement).disabled).toBe(true);expect(registrarLeite).not.toHaveBeenCalled();
 });

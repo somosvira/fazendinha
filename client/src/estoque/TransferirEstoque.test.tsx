@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { selecionarProduto } from "./seletor-produto.fixture";
 import { alterarControle } from "../lib/controles.fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -16,8 +17,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
 async function preparar() {
   const onSalvo = vi.fn();
   render(<TransferirEstoque perda onSalvo={onSalvo} onFechar={vi.fn()} />);
-  await screen.findByRole("option", { hidden: true,  name: "Vacina" });
-  await alterarControle(screen.getByLabelText("Produto"), { target: { value: uid(1) } });
+  await selecionarProduto("Produto", "Vacina");
   await alterarControle(screen.getByRole("spinbutton", { name: "Quantidade (mL)" }), { target: { value: "2" } });
   return onSalvo;
 }
@@ -96,7 +96,7 @@ describe("perda de estoque", () => {
 it('Cancelar conserva o rascunho até confirmar o descarte', async () => {
   const fechar = vi.fn();
   render(<TransferirEstoque perda onSalvo={vi.fn()} onFechar={fechar}/>);
-  await screen.findByRole('option', {hidden:true, name:'Vacina'});
+  await screen.findByRole('button', {name:'Produto'});
   fireEvent.change(screen.getByLabelText('Motivo da perda'), {target:{value:'Embalagem danificada'}});
   fireEvent.click(screen.getByRole('button', {name:'Cancelar'}));
   expect(fechar).not.toHaveBeenCalled();
