@@ -80,7 +80,7 @@ export function FormConta({ conta, aberto, ordemInicial = 0, onSalvo, onFechar }
   };
 
   const formId = "form-conta";
-  return <PainelCadastro erroRodape={mensagem} icon={Building2} bloqueado={salvando} aberto={aberto} titulo={conta ? `Editar ${conta.nome}` : "Nova conta"} onFechar={() => { if (!emCurso.current) onFechar(); }}
+  return <PainelCadastro alteracoesExternas={instituicao !== (conta?.instituicao ?? "") || instituicaoIspb !== (conta?.instituicaoIspb ?? "")} erroRodape={mensagem} icon={Building2} bloqueado={salvando} aberto={aberto} titulo={conta ? `Editar ${conta.nome}` : "Nova conta"} onFechar={() => { if (!emCurso.current) onFechar(); }}
     rodape={<><Button secondary onClick={onFechar} disabled={salvando}>Cancelar</Button><Button type="submit" form={formId} disabled={salvando} carregando={salvando}>{salvando ? "Salvando…" : conta ? "Salvar conta" : "Criar conta"}</Button></>}>
     <form ref={formulario} id={formId} onInvalidCapture={(event) => { const campo = event.target; if (campo instanceof HTMLInputElement && campo.id === "conta-data") setErros({ dataSaldoAbertura: campo.validationMessage }); }} onSubmit={submeter} noValidate className="grid gap-5">
       <ErrorBox erro={erroGeral} />

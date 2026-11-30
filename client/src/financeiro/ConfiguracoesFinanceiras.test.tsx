@@ -80,6 +80,37 @@ async function escolherSelect(painel: HTMLElement, rotulo: string, opcao: string
 }
 
 describe("ConfiguracoesFinanceiras — contas", () => {
+  it("confirma saída após selecionar ou limpar instituição e preserva o rascunho", async () => {
+    await montar();
+    fireEvent.click(screen.getByRole("button", { name: /Nova conta/ }));
+    const painel = await screen.findByRole("dialog", { name: "Nova conta" });
+    fireEvent.click(within(painel).getByRole("combobox", { name: "Instituição" }));
+    fireEvent.click(await screen.findByRole("option", { name: /Banco do Brasil S.A./ }));
+    fireEvent.click(within(painel).getByRole("button", { name: "Fechar" }));
+    let aviso = within(await screen.findByRole("dialog", { name: "Descartar alterações?" }));
+    fireEvent.click(aviso.getByRole("button", { name: "Continuar editando" }));
+    expect(within(painel).getByRole("combobox", { name: "Instituição" }).textContent).toContain("Banco do Brasil");
+    fireEvent.click(within(painel).getByRole("button", { name: "Limpar Instituição" }));
+    fireEvent.keyDown(painel, { key: "Escape", code: "Escape" });
+    // O rascunho voltou ao valor inicial, sem outra alteração.
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Nova conta" })).toBeNull());
+
+    fireEvent.click(primeiro("button", "Editar Banco principal"));
+    const edicao = await screen.findByRole("dialog", { name: "Editar Banco principal" });
+    fireEvent.click(within(edicao).getByRole("button", { name: "Buscar no catálogo" }));
+    fireEvent.click(within(edicao).getByRole("combobox", { name: "Instituição" }));
+    fireEvent.click(await screen.findByRole("option", { name: /Banco do Brasil S.A./ }));
+    fireEvent.click(within(edicao).getByRole("button", { name: "Limpar Instituição" }));
+    fireEvent.keyDown(edicao, { key: "Escape", code: "Escape" });
+    aviso = within(await screen.findByRole("dialog", { name: "Descartar alterações?" }));
+    fireEvent.click(aviso.getByRole("button", { name: "Continuar editando" }));
+    expect(within(edicao).getByRole("combobox", { name: "Instituição" }).textContent).toContain("Buscar por nome ou código");
+    fireEvent.click(within(edicao).getByRole("combobox", { name: "Instituição" }));
+    fireEvent.click(await screen.findByRole("option", { name: /Banco do Brasil S.A./ }));
+    fireEvent.click(within(edicao).getByRole("button", { name: "Salvar conta" }));
+    await waitFor(() => expect(atualizarConta).toHaveBeenCalledWith(uid(1), expect.objectContaining({ instituicao: "Banco do Brasil S.A.", instituicaoIspb: "00000000" })));
+  });
+
   it("mostra instituição em coluna e deixa o valor de abertura apenas nos detalhes", async () => {
     await montar();
     const tabela = screen.getByRole("table", { name: "Contas financeiras" });
