@@ -18,7 +18,7 @@ it("efeito inicial mostra autor, data do fato e a compra de origem, que abre a o
   const lastro = screen.getByRole("region", { name: "Lastro do registro" });
   expect(lastro.textContent).toContain("Maria");
   expect(lastro.textContent).toContain("01/11/2026");
-  expect(lastro.textContent).toContain("registrada por João");
+  expect(lastro.textContent).toContain("lançada por João");
   fireEvent.click(screen.getByRole("button", { name: "Abrir a operação #2" }));
   expect(window.location.pathname).toContain("op-2");
 });
@@ -34,7 +34,7 @@ it("alteração posterior conserva a própria autoria e não cita a compra", () 
   render(<LastroFato fato={{ ...inicial, autorNome: "Ana", origem: "POSTERIOR", compra: null }} />);
   const lastro = screen.getByRole("region", { name: "Lastro do registro" });
   expect(lastro.textContent).toContain("Ana");
-  expect(lastro.textContent).toContain("depois do cadastro do animal");
+  expect(lastro.textContent).toContain("Registro posterior ao cadastro");
   expect(lastro.textContent).not.toContain("Operação");
 });
 
@@ -49,6 +49,6 @@ it("o modal do fato mostra o lastro mesmo sem eventos de auditoria", async () =>
   vi.mocked(buscarAuditoriaAnimal).mockResolvedValue({ itens: [], total: 0, fato: inicial });
   render(<AuditoriaFatoAnimal animalId="a1" entidade="LocalizacaoAnimal" entidadeId="l1" onClose={vi.fn()} />);
   expect(await screen.findByRole("region", { name: "Lastro do registro" })).toBeTruthy();
-  expect(screen.getByText("Nenhuma alteração posterior registrada para este fato.")).toBeTruthy();
+  expect(screen.getByText("Nenhuma alteração desde o cadastro.")).toBeTruthy();
   expect(screen.queryByText("Nenhum registro de auditoria disponível para este fato.")).toBeNull();
 });
