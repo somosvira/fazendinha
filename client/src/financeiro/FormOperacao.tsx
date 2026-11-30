@@ -1072,7 +1072,6 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
         <dt className="text-ink-3">Forma</dt><dd>{parceiroSelecionado.formaPagamentoPreferida ? FORMAS_PAGAMENTO[parceiroSelecionado.formaPagamentoPreferida] : "Mantém a forma atual"}</dd>
       </dl>
       {parceiroSelecionado.condicaoPagamentoPreferida === "A_PRAZO" && sugestaoParcelas.length > 0 && <ul aria-label="Parcelas sugeridas" className="space-y-1 rounded-lg border border-border p-3">{sugestaoParcelas.map((parcela, indice) => <li key={parcela.vencimento + indice} className="flex justify-between gap-3"><span>{indice + 1}/{sugestaoParcelas.length} · vence em {dataBR(parcela.vencimento)}</span><strong>{brl(Number(parcela.valor))}</strong></li>)}</ul>}
-      <p className="text-xs text-ink-3">Substitui a condição, a forma e as parcelas já preenchidas. Você revisa e pode editar antes de confirmar a operação.</p>
     </div>} confirmLabel="Aplicar sugestão" cancelLabel="Manter como está" onConfirm={aplicarSugestao} onCancel={() => setConfirmarSugestao(false)} />
     <ConfirmDialog
       open={confirmarLimpeza}
