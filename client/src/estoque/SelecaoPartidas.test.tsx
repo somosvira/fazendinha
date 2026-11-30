@@ -77,8 +77,9 @@ describe("lotes do produto", () => {
   });
   it("inicia um lote com a quantidade do item; divisão é explícita", async () => {
     render(<Cenário />);
-    await waitFor(() => expect((screen.getByLabelText("Quantidade do lote 1") as HTMLInputElement).value).toBe("10"));
-    expect((screen.getByLabelText("Quantidade do lote 1") as HTMLInputElement).readOnly).toBe(true);
+    fireEvent.click(screen.getByRole("switch", { name: "Informar validade" }));
+    await waitFor(() => expect(screen.getByTestId("escolhas").textContent).toBe('[{"quantidade":"10","validade":""}]'));
+    expect(screen.queryByLabelText("Quantidade do lote 1")).toBeNull();
     await alterarControle(screen.getByLabelText("Nome do lote 1"), { target: { value: "NOVO" } });
     fireEvent.click(screen.getByRole("button", { name: "Recebimento com validades diferentes" }));
     expect((screen.getByLabelText("Quantidade do lote 1") as HTMLInputElement).readOnly).toBe(false);
@@ -89,7 +90,7 @@ describe("lotes do produto", () => {
   });
   it("prevê o lote existente pela validade sem pedir código de fabricante", async () => {
     render(<Cenário />);
-    await alterarControle(screen.getByLabelText("Situação da validade 1"), { target: { value: "INFORMADA" } });
+    fireEvent.click(screen.getByRole("switch", { name: "Informar validade" }));
     await alterarControle(screen.getByLabelText("Validade do lote 1"), { target: { value: "2026-12-31" } });
     await screen.findByText(/Esta entrada será somada ao lote ABC/);
     expect(screen.getByTestId("escolhas").textContent).toContain('"validade":"2026-12-31"');
@@ -128,15 +129,22 @@ describe("lotes do produto", () => {
     expect(() => conferirDistribuicaoPartidas([{ quantidade: "10" }], 10, false)).toThrow(/validade/);
     expect(() => conferirDistribuicaoPartidas([{ quantidade: "10", validade: null }], 10, false)).not.toThrow();
   });
-  it("exige escolha explícita da ausência de validade na entrada", async () => {
+  it("na entrada, a validade é opcional: desligado, vai para o lote sem validade informada", async () => {
     render(<Cenário />);
-    expect(screen.getByTestId("escolhas").textContent).not.toContain('"validade":null');
-    await alterarControle(screen.getByLabelText("Situação da validade 1"), { target: { value: "NAO_INFORMADA" } });
-    expect(screen.getByTestId("escolhas").textContent).toContain('"validade":null');
+    const toggle = screen.getByRole("switch", { name: "Informar validade" }) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    await waitFor(() => expect(screen.getByTestId("escolhas").textContent).toBe('[{"quantidade":"10","validade":null}]'));
+    expect(screen.queryByLabelText("Validade do lote 1")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Recebimento com validades diferentes" })).toBeNull();
+    await screen.findByText("Sem validade, a entrada criará o lote sem validade informada.");
+    fireEvent.click(toggle);
+    expect(screen.getByLabelText("Validade do lote 1")).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(screen.getByTestId("escolhas").textContent).toBe('[{"quantidade":"10","validade":null}]');
   });
   it("apagar nome opcional permite confirmar e conserva quantidade e validade", async () => {
     render(<Cenário />);
-    await alterarControle(screen.getByLabelText("Situação da validade 1"), { target: { value: "INFORMADA" } });
+    fireEvent.click(screen.getByRole("switch", { name: "Informar validade" }));
     await alterarControle(screen.getByLabelText("Validade do lote 1"), { target: { value: "2027-01-31" } });
     await screen.findByText("Esta entrada criará um lote para esta validade.");
     await alterarControle(screen.getByLabelText("Nome do lote 1"), { target: { value: "Recebimento novo" } });
