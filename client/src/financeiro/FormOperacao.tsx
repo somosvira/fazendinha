@@ -16,6 +16,7 @@ import { SelectCampo } from "./SelectCampo";
 import { Textarea } from "@/components/ui/textarea";
 import { DatePicker } from "@/components/DatePicker";
 import { type ChangeEvent, type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { ConfirmacaoCiencia } from "../components/ConfirmacaoCiencia";
 import { SelecaoPartidas, conferirDistribuicaoPartidas, ErroDistribuicaoPartidas, type DistribuicaoPartida } from "../estoque/SelecaoPartidas";
 import { ArrowUpDown, ChartPie, CircleAlert, FileText, Info, ListChecks, Loader2, Package, Paperclip, Plus, Trash2, Wand2 } from "lucide-react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -721,6 +722,7 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
   const descricaoValida = descricao.trim().length >= (ehAjuste ? 5 : 2);
   const parceiroValido = !exigeParceiro || !!parceiroSelecionado;
   const composicaoValida = !compraComComposicao || composicaoCompra.valido;
+  const freteValido = !logisticaPayload || !!logisticaCategoriaId;
   const totalValido = total > 0 || (!permiteFinanceiro && total >= 0);
   const pendenciasPrevia = ehAjuste ? [
     !saldoProduto && "Produto",
@@ -733,6 +735,7 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
     !itensValidos && "Dados dos itens",
     !centrosValidos && "Centro de custo dos itens",
     !composicaoValida && "Desconto comercial",
+    !freteValido && "Categoria do frete",
     !totalValido && "Valor da operação",
     !contaValida && "Conta financeira",
     !parcelasValidas && "Parcelas",
@@ -768,6 +771,9 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
       : elemento;
     if (alvo) rolarAteCampo(alvo);
     alvo?.focus({ preventScroll: true });
+    // Campo apontado pela API sem controle correspondente na tela: solta a marcação para
+    // a mensagem de confirmação receber o foco, em vez de o erro ficar fora de vista.
+    if (!alvo) setCampoInvalido(null);
     setFocoPendente(null);
   }, [focoPendente]);
 
@@ -802,6 +808,7 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
     } else if (permiteFinanceiro && !(total > 0)) {
       return { campo: "valorOperacao", elementId: "campo-valorOperacao" };
     }
+    if (!freteValido) return { campo: "logistica.categoriaId", elementId: "campo-logistica.categoriaId" };
     if (!contaValida) return { campo: "contaId", elementId: "campo-contaId" };
     if (condicao === "PARCIAL" && !(realizadoAgora > 0)) return { campo: "valorAgora", elementId: "campo-valorAgora" };
     if (parcelaIncompleta) {
@@ -1016,24 +1023,22 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
           onRemover={(id) => { if (contextoCache) removerCacheAnimal(chaveCacheAnimal(contextoCache, rascunhoCacheId, `edicao:${id}`)); setAnimais((atuais) => atuais.filter((animal) => animal.id !== id)); setErrosAnimais({}); limparCampoInvalido(`animal-${id}`); }}
         />}<ItensOperacao compraAnimais={ehCompraAnimais} deslocamento={ehCompraAnimais ? animais.length : 0} dataFato={data} itens={itens} setItens={alterarListaItens} config={config} ultimosPrecos={ultimosPrecos} custosMedios={custosMedios} movimentaEstoque={movimentaEstoque} saidaEstoque={tipo === "VENDA" || tipo === "DEVOLUCAO"} atualizarItem={atualizarItem} alterarProduto={alterarProduto} escolherProdutoItem={escolherProdutoItem} usarProdutoExistente={usarProdutoExistente} conflitosCatalogo={conflitosCatalogo} aceitaCatalogo={TIPOS_COM_CATALOGO.has(tipo)} itemInvalidoId={itemInvalidoId} porItem={porItem} centroCustoOperacao={centroCustoId} campoInvalido={campoInvalido} limparCampoInvalido={limparCampoInvalido} erroPartidas={erroPartidas} /></> :<section><h3 className="mb-3 flex items-center gap-3 text-sm font-semibold text-ink"><span className="fin-section-icon fin-form-icon"><ArrowUpDown aria-hidden /></span>Valor do serviço</h3><label className="block max-w-xs text-sm font-medium">Valor total *<Input id="campo-valorOperacao" aria-label="Valor total da operação" aria-invalid={campoInvalido === "valorOperacao" || undefined} aria-describedby={campoInvalido === "valorOperacao" ? "erro-valorOperacao" : undefined} required min="0.01" step="0.01" type="number" className={CAMPO + classeCampoErro("valorOperacao")} value={valorOperacao} onChange={(e) => { setValorOperacao(e.target.value); limparCampoInvalido("valorOperacao"); }} onBlur={(e) => setValorOperacao(normalizarMoeda(e.target.value))} />{campoInvalido === "valorOperacao" && <CampoErro id="erro-valorOperacao">Informe um valor total maior que zero.</CampoErro>}</label></section>}
         {["INVENTARIO_INICIAL", "BONIFICACAO", "PRODUCAO"].includes(tipo) && <section className="grid gap-3 rounded-lg border border-border p-4"><h3 className="font-semibold">Evidência do valor disponibilizado</h3><p className="text-sm text-ink-3">Informe o valor comprovado nos itens, inclusive zero quando documentado. Este registro não cria uma compra ou pagamento.</p><label className="text-sm">Referência do inventário ou origem<Input aria-label="Referência do inventário ou origem" required minLength={2} maxLength={200} value={referenciaValor} onChange={e=>setReferenciaValor(e.target.value)} /></label><label className="text-sm">Evidência do valor do inventário<Textarea aria-label="Evidência do valor do inventário" required minLength={5} maxLength={2000} value={evidenciaValor} onChange={e=>setEvidenciaValor(e.target.value)} /></label></section>}
-        {compraComComposicao && <section aria-label="Desconto e frete da nota" className="grid items-start gap-4 md:grid-cols-2">
+        {compraComComposicao && <section aria-label="Desconto e frete da nota" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] items-start gap-4">
           <div className="grid gap-3 rounded-lg border border-border p-4">
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="flex min-h-9 items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-4" checked={temDesconto} onChange={(e) => { setTemDesconto(e.target.checked); if (!e.target.checked) setDescontoComercial(""); }} />Desconto na nota</label>
-              <AjudaCampo rotulo="Sobre o desconto na nota" texto={<>{ehCompraAnimais ? "Abatimento que o fornecedor deu sobre os animais e demais itens. Ele reduz o custo de cada item." : "Abatimento que o fornecedor deu sobre os produtos. Ele reduz o custo dos itens no estoque."} Desconto por pagar à vista não entra aqui: ele é registrado no pagamento.</>} />
-              {temDesconto && <label className="ml-auto flex items-center gap-2 text-sm font-medium">R$<Input aria-label="Desconto comercial global" className="w-36" type="number" min="0" step="0.01" value={descontoComercial} onChange={e => setDescontoComercial(e.target.value)} /></label>}
+            <div className="flex items-center gap-3">
+              <ConfirmacaoCiencia id="operacao-desconto-nota" className="min-h-9 min-w-0 flex-1 content-center" checked={temDesconto} onChange={(ligado) => { setTemDesconto(ligado); if (!ligado) setDescontoComercial(""); }}><span className="font-semibold">Desconto na nota <AjudaCampo rotulo="Sobre o desconto na nota" texto={<>{ehCompraAnimais ? "Abatimento que o fornecedor deu sobre os animais e demais itens. Ele reduz o custo de cada item." : "Abatimento que o fornecedor deu sobre os produtos. Ele reduz o custo dos itens no estoque."} Desconto por pagar à vista não entra aqui: ele é registrado no pagamento.</>} /></span></ConfirmacaoCiencia>
+              {temDesconto && <label className="flex shrink-0 items-center gap-2 text-sm font-medium">R$<Input aria-label="Desconto comercial global" className="w-28" type="number" min="0" step="0.01" value={descontoComercial} onChange={e => setDescontoComercial(e.target.value)} /></label>}
             </div>
             {temDesconto && Number(descontoComercial)>0 && <fieldset><legend className="flex items-center gap-1 text-sm">Quais itens recebem o desconto<AjudaCampo rotulo="Sobre a divisão do desconto" texto="O desconto é dividido entre os itens marcados, proporcionalmente ao valor de cada um." /></legend>{linhasCompra.map(linha => <label key={linha.chave} className="mr-3 inline-flex gap-2 text-sm"><input type="checkbox" checked={linha.elegivelDesconto !== false} onChange={e => linha.animalId !== undefined ? setAnimais(atuais => atuais.map(animal => animal.id === linha.animalId ? { ...animal, elegivelDesconto: e.target.checked } : animal)) : atualizarItem(linha.itemId!,{elegivelDesconto:e.target.checked})} />{linha.rotulo || "Item sem descrição"}</label>)}</fieldset>}
             {!composicaoCompra.valido && <p role="alert" className="text-sm text-destructive">O desconto supera o valor dos itens elegíveis. Nenhum item pode ficar negativo.</p>}
             {temDesconto && Number(descontoComercial)>0 && <ul className="text-xs">{linhasCompra.map((linha,i) => <li key={linha.chave}>{linha.rotulo || "Item"}: desconto {brl(composicaoCompra.descontos[i])}; material líquido {brl(composicaoCompra.liquidos[i])}</li>)}</ul>}
           </div>
           <div className="grid gap-3 rounded-lg border border-border p-4">
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="flex min-h-9 items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-4" checked={temFrete} onChange={(e) => { setTemFrete(e.target.checked); if (!e.target.checked) setLogisticaValor(""); }} />Frete na mesma nota</label>
-              <AjudaCampo rotulo="Sobre o frete na mesma nota" texto="Frete ou entrega cobrados por este fornecedor. Vira uma despesa separada e não entra no custo dos produtos. Se outra transportadora cobrou o frete, registre em outra operação." />
-              {temFrete && <label className="ml-auto flex items-center gap-2 text-sm font-medium">R$<Input aria-label="Logística do mesmo fornecedor" className="w-36" type="number" min="0" step="0.01" value={logisticaValor} onChange={e => setLogisticaValor(e.target.value)} /></label>}
+            <div className="flex items-center gap-3">
+              <ConfirmacaoCiencia id="operacao-frete-nota" className="min-h-9 min-w-0 flex-1 content-center" checked={temFrete} onChange={(ligado) => { setTemFrete(ligado); if (!ligado) setLogisticaValor(""); }}><span className="font-semibold">Frete na mesma nota <AjudaCampo rotulo="Sobre o frete na mesma nota" texto="Frete ou entrega cobrados por este fornecedor. Vira uma despesa separada e não entra no custo dos produtos. Se outra transportadora cobrou o frete, registre em outra operação." /></span></ConfirmacaoCiencia>
+              {temFrete && <label className="flex shrink-0 items-center gap-2 text-sm font-medium">R$<Input aria-label="Logística do mesmo fornecedor" className="w-28" type="number" min="0" step="0.01" value={logisticaValor} onChange={e => setLogisticaValor(e.target.value)} /></label>}
             </div>
-            {temFrete && Number(logisticaValor)>0 && <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">Categoria do frete<SelectCampo aria-label="Categoria da logística" value={logisticaCategoriaId} onValueChange={setLogisticaCategoriaId}><option value="">Selecione</option>{categorias.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}</SelectCampo></label><label className="text-sm">Centro de custo do frete<SelectCampo aria-label="Centro de custo da logística" value={logisticaCentroId} onValueChange={setLogisticaCentroId}><option value="">Usar centro da operação</option>{config.centrosCusto.filter(c => c.ativo).map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}</SelectCampo></label></div>}
+            {temFrete && Number(logisticaValor)>0 && <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">Categoria do frete *<SelectCampo id="campo-logistica.categoriaId" aria-label="Categoria da logística" aria-invalid={campoInvalido === "logistica.categoriaId" || undefined} aria-describedby={campoInvalido === "logistica.categoriaId" ? "erro-logistica.categoriaId" : undefined} className={SELECT + classeCampoErro("logistica.categoriaId")} value={logisticaCategoriaId} onValueChange={(valor) => { setLogisticaCategoriaId(valor); limparCampoInvalido("logistica.categoriaId"); }}><option value="">Selecione</option>{categorias.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}</SelectCampo>{campoInvalido === "logistica.categoriaId" && <CampoErro id="erro-logistica.categoriaId">Selecione a categoria do frete.</CampoErro>}</label><label className="text-sm">Centro de custo do frete<SelectCampo aria-label="Centro de custo da logística" value={logisticaCentroId} onValueChange={setLogisticaCentroId}><option value="">Usar centro da operação</option>{config.centrosCusto.filter(c => c.ativo).map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}</SelectCampo></label></div>}
           </div>
         </section>}
         <section><h3 className="mb-3 flex items-center gap-3 text-sm font-semibold text-ink"><span className="fin-section-icon fin-form-icon"><ChartPie aria-hidden /></span>Categoria e centro</h3>
