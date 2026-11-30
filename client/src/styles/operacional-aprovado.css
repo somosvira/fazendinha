@@ -76,3 +76,6 @@
  :root [data-design-operacional] .abas-navegacao .fin-abas[data-variant=pasta]>[role=tab],
  :root [data-design-operacional] .relatorios-pecuaria .rel-tabs>[role=tab]{flex:0 0 auto;white-space:nowrap;min-height:44px}
 }
+/* A busca dentro de listas (cmdk) é parte do menu, não um campo: sem moldura nem anel de foco. */
+:root:has([data-design-operacional]) [cmdk-input-wrapper] input[data-slot=command-input][cmdk-input]{min-height:0;border:0;border-radius:0;background-color:transparent;box-shadow:none}
+:root:has([data-design-operacional]) [cmdk-input-wrapper] input[data-slot=command-input][cmdk-input]:focus-visible{outline:none;box-shadow:none}

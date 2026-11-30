@@ -1,7 +1,7 @@
 import { ContextoFiltroColuna } from "./ContextoFiltroColuna";
 import { ListaOpcoesFiltro } from "./ListaOpcoesFiltro";
 import { useContext, useId, useMemo, useState } from "react";
-import { Check, ChevronsUpDown, X } from "lucide-react";
+import { Check, ChevronDown, X } from "lucide-react";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -114,7 +114,7 @@ export function MultiSelect<T extends MultiSelectValue>({
               className="absolute inset-0 z-0 flex w-full items-center justify-between gap-3 rounded-md px-3 text-left outline-none disabled:cursor-not-allowed"
             >
               {value.length === 0 ? <span className="truncate text-ink-3">{placeholder}</span> : compacto ? <span className="truncate">{selectedOptions.map(o => o.label).join(", ")}</span> : <span className="sr-only">{value.length} {value.length === 1 ? "selecionado" : "selecionados"}</span>}
-              <ChevronsUpDown className="ml-auto size-4 shrink-0 text-ink-3" aria-hidden="true" />
+              <ChevronDown className="ml-auto size-4 shrink-0 text-ink-3" aria-hidden="true" />
             </button>
           </PopoverTrigger>
         </div>
