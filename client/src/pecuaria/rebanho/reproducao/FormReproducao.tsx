@@ -37,7 +37,6 @@ import {
   listarMaterialGenetico,
 } from "../api";
 import type {
-  AnimalResumo,
   GenitorDTO,
   Lote,
   MaterialGeneticoDTO,
@@ -55,7 +54,9 @@ import {
   registrarAvaliacao,
   registrarParto,
   registrarTentativa,
+  listarReprodutoresInternos,
   reqV4,
+  type ReprodutorInterno,
   type TentativaInput,
   type PartoInput,
   type SituacaoInicialInput,
@@ -161,7 +162,11 @@ export function FormReproducao({
   function concluirRegistro() { rascunhoAlterado.current = false; onSalvo(); }
 
   const [materiais, setMateriais] = useState<MaterialGeneticoDTO[]>([]);
-  const [touros, setTouros] = useState<AnimalResumo[]>([]);
+  const [touros, setTouros] = useState<ReprodutorInterno[]>([]);
+  const [catalogoTouros, setCatalogoTouros] = useState<
+    { chave: string; itens: ReprodutorInterno[] } | { chave: string; erro: string } | null
+  >(null);
+  const [repetirTouros, setRepetirTouros] = useState(0);
   const [genitores, setGenitores] = useState<GenitorDTO[]>([]);
   const [lotes, setLotes] = useState<Lote[]>([]);
   const [catalogosCarregando, setCatalogosCarregando] = useState(true);
@@ -187,6 +192,32 @@ export function FormReproducao({
   const previaSanitaria = situacaoSanitaria?.chave === chaveSanitaria ? situacaoSanitaria.dados : null;
   const sitioOperacao = acao === "tentativa" && !onRegistrar ? previaSanitaria?.propriedadeId ?? propriedadeId : propriedadeId;
   const aguardandoSitio = acao === "tentativa" && !executorExterno && !!animalId && (chaveConsultaSanitaria !== chaveSanitaria || consultaSanitaria === "carregando");
+  const usaTourosHistoricos = acao === "tentativa" && !executorExterno;
+  const sitioDosTouros = usaTourosHistoricos && !aguardandoSitio ? previaSanitaria?.propriedadeId : undefined;
+  const chaveDosTouros = sitioDosTouros ? JSON.stringify([animalId, data, sitioDosTouros]) : null;
+  const catalogoAtual = chaveDosTouros === catalogoTouros?.chave ? catalogoTouros : null;
+  const tourosDisponiveis = usaTourosHistoricos
+    ? catalogoAtual && "itens" in catalogoAtual ? catalogoAtual.itens : []
+    : touros;
+  const touroSelecionado = !usaTourosHistoricos || touro.startsWith("externo:") || tourosDisponiveis.some(item => item.id === touro) ? touro : "";
+  const carregandoTouros = aguardandoSitio || (!!chaveDosTouros && !catalogoAtual);
+  const erroTouros = catalogoAtual && "erro" in catalogoAtual ? catalogoAtual.erro : null;
+
+  useEffect(() => {
+    setCatalogoTouros(null);
+    if (!sitioDosTouros || !chaveDosTouros) return;
+    const controle = new AbortController();
+    listarReprodutoresInternos(animalId, data, sitioDosTouros, controle.signal).then(itens => {
+      if (controle.signal.aborted) return;
+      setCatalogoTouros({ chave: chaveDosTouros, itens });
+      setTouro(atual => atual.startsWith("externo:") || itens.some(item => item.id === atual) ? atual : "");
+    }).catch(e => {
+      if (!controle.signal.aborted)
+        setCatalogoTouros({ chave: chaveDosTouros, erro: e instanceof Error ? e.message : String(e) });
+    });
+    return () => controle.abort();
+  }, [animalId, data, sitioDosTouros, chaveDosTouros, repetirTouros]);
+
   useEffect(() => {
     if (acao !== "tentativa" || executorExterno) return;
     setCienciaSanitaria(false); setSituacaoSanitaria(null); setChaveConsultaSanitaria(chaveSanitaria);
@@ -332,18 +363,18 @@ export function FormReproducao({
       listarMaterialGenetico({}, sitioOperacao ?? undefined),
       listarGenitores({ sexo: "M" }, sitioOperacao ?? undefined),
       listarLotes(undefined, sitioOperacao ?? undefined),
-      listarAnimais({ sexo: "M", pageSize: 200 }, sitioOperacao ?? undefined),
+      usaTourosHistoricos ? null : listarAnimais({ sexo: "M", pageSize: 200 }, sitioOperacao ?? undefined),
     ])
       .then(([m, g, l, t]) => {
         if (ativo) {
           escopoCatalogos.current = chave;
-          setTouros(t.itens);
+          setTouros(t?.itens ?? []);
           setMateriais(m);
           setGenitores(g);
           setLotes(l);
           if (acao === "tentativa" && !executorExterno) {
             setMaterialId(atual => atual && !m.some(item => item.id === atual) ? "" : atual);
-            setTouro(atual => atual && !(atual.startsWith("externo:") ? g.some(item => item.id === atual.slice(8)) : t.itens.some(item => item.id === atual)) ? "" : atual);
+            setTouro(atual => atual.startsWith("externo:") && !g.some(item => item.id === atual.slice(8)) ? "" : atual);
           }
         }
       })
@@ -353,7 +384,7 @@ export function FormReproducao({
     return () => {
       ativo = false;
     };
-  }, [sitioOperacao, aguardandoSitio, acao, executorExterno]);
+  }, [sitioOperacao, aguardandoSitio, acao, executorExterno, usaTourosHistoricos]);
   useEffect(() => {
     if (aguardandoSitio) return;
     const chave = String(sitioOperacao ?? "consolidado");
@@ -415,10 +446,11 @@ export function FormReproducao({
     opcoes: [string, string][],
     required = true,
     rotuloVazio = "Selecione",
+    feedback?: ReactNode,
   ) => (
     <CampoFormulario id={`rep-${id}`} rotulo={rotulo} obrigatorio={required} ajuda={id === "servico" ? "A contratação do procedimento independe da origem do material. Estoque e Serviço podem compor a mesma tentativa. Sem parcela atribuída, o custo do Serviço permanece pendente." : id === "classe-reprodutiva" ? "A classificação não registra um parto nem libera o animal para reprodução." : id === "material" ? (tipo === "TE" ? "O animal selecionado é a receptora. A doadora do embrião define a filiação genética da cria. Uso habitual: 1 embrião por receptora; a unidade cadastrada é conferida antes de confirmar." : "Uso habitual: 1 dose por inseminação; a unidade cadastrada é conferida antes de confirmar.") : undefined}>
       {(p) => (
-        <SelectCampo
+        <><SelectCampo
           key={id === "tipo-exame" ? `${id}:${opcoes.length}` : id}
           {...p}
           className={classeInput}
@@ -432,7 +464,7 @@ export function FormReproducao({
               {r}
             </option>
           ))}
-        </SelectCampo>
+        </SelectCampo>{feedback}</>
       )}
     </CampoFormulario>
   );
@@ -445,6 +477,8 @@ export function FormReproducao({
       if (chaveConsultaSanitaria !== chaveSanitaria || consultaSanitaria === "carregando" || (consultaSanitaria === "pronta" && !previaSanitaria)) { setErro("Aguarde a conferência sanitária."); return; }
       if (previaSanitaria?.avaliacao === "BLOQUEIO") { setErro("O registro está impedido por regra sanitária."); return; }
       if (previaSanitaria?.avaliacao === "AVISO" && !cienciaSanitaria) { setErro("Confirme a ciência dos avisos sanitários."); return; }
+      if (touro && !touroSelecionado) { setErro("Confira o touro na data do fato."); return; }
+      if (tipo === "COBERTURA" && !touroSelecionado) { setErro("Selecione o touro da cobertura."); return; }
     }
     if (negativoBloqueado) {
       setErro(
@@ -466,7 +500,7 @@ export function FormReproducao({
     setErro(null);
     const unidadeMaterial = materiais.find(m => m.id === materialId)?.produto.unidade;
     const quantidadeEfetiva = quantidade !== "" ? Number(quantidade) : unidadeMaterial === "DOSE" || unidadeMaterial === "UN" ? 1 : undefined;
-    const payload = JSON.stringify({acao, revisaoSanitaria: previaSanitaria?.revisaoSanitaria, propriedadeId: sitioOperacao, animalId, data, tipo, origem, materialId, touro, partidaId, cienciaValidade, cienciaSanitaria, cienciaVencida, motivoVencida, servicoId, valorServico, quantidade, motivoQuantidadeExcepcional, responsavel, resultado, conduta, decisaoIatf, resultadoAptidao, retornoAptidaoEm, sexoFetal, finalidade, tipoExameId, resultados, tentativaId, motivo, anotacao, retorno, previsao, motivoVinculo, contextuais, dadosParto, crias, lactacao, situacao, classeReprodutiva, restricaoAte, acoesRestritas, restricao});
+    const payload = JSON.stringify({acao, revisaoSanitaria: previaSanitaria?.revisaoSanitaria, propriedadeId: sitioOperacao, animalId, data, tipo, origem, materialId, touro: touroSelecionado, partidaId, cienciaValidade, cienciaSanitaria, cienciaVencida, motivoVencida, servicoId, valorServico, quantidade, motivoQuantidadeExcepcional, responsavel, resultado, conduta, decisaoIatf, resultadoAptidao, retornoAptidaoEm, sexoFetal, finalidade, tipoExameId, resultados, tentativaId, motivo, anotacao, retorno, previsao, motivoVinculo, contextuais, dadosParto, crias, lactacao, situacao, classeReprodutiva, restricaoAte, acoesRestritas, restricao});
     if (envio.current?.payload !== payload) envio.current = { payload, chave: crypto.randomUUID() };
     const base = { chave: envio.current.chave, propriedadeId: sitioOperacao, animalId, data };
     try {
@@ -476,10 +510,10 @@ export function FormReproducao({
           tipo: tipo as "IA" | "TE" | "COBERTURA",
           origem: origem as "ESTOQUE" | "SERVICO" | "DOCUMENTADA",
           ...(materialId && tipo !== "COBERTURA" ? { materialId } : {}),
-          ...(touro
-            ? touro.startsWith("externo:")
-              ? { touroExternoId: touro.slice(8) }
-              : { touroId: touro }
+          ...(touroSelecionado
+            ? touroSelecionado.startsWith("externo:")
+              ? { touroExternoId: touroSelecionado.slice(8) }
+              : { touroId: touroSelecionado }
             : {}),
           ...(tipo !== "COBERTURA" && quantidadeEfetiva != null ? { quantidade: quantidadeEfetiva } : {}),
           ...(tipo !== "COBERTURA" && motivoQuantidadeExcepcional.trim() ? { motivoQuantidadeExcepcional: motivoQuantidadeExcepcional.trim() } : {}),
@@ -763,10 +797,10 @@ export function FormReproducao({
             {seletor(
               "touro",
               "Touro",
-              touro,
+              touroSelecionado,
               setTouro,
               [
-                ...touros.map((a) => [a.id, a.brinco] as [string, string]),
+                ...tourosDisponiveis.map((a) => [a.id, a.brinco] as [string, string]),
                 ...genitores.map(
                   (g) =>
                     [`externo:${g.id}`, `${g.nome} · externo`] as [
@@ -776,6 +810,15 @@ export function FormReproducao({
                 ),
               ],
               tipo === "COBERTURA",
+              "Selecione",
+              carregandoTouros ? <p role="status" className="text-sm text-muted-foreground">Consultando touros internos na data do fato…</p>
+                : erroTouros ? <>
+                  <p role="alert" className="text-sm text-destructive">Não foi possível consultar os touros internos. {erroTouros}</p>
+                  <Button variant="outline" type="button" onClick={() => {
+                    setCatalogoTouros(null);
+                    setRepetirTouros(v => v + 1);
+                  }}>Repetir consulta de touros</Button>
+                </> : null,
             )}
             {tipo !== "COBERTURA" && <><Button variant="outline" type="button" aria-expanded={quantidadeAberta} onClick={() => setQuantidadeAberta(v => !v)}>Quantidade excepcional ou registro histórico</Button>{quantidadeAberta && <div className="grid gap-3">{campo("quantidade", "Quantidade efetivamente utilizada", quantidade, setQuantidade, false, "number")}{campo("motivo-quantidade", "Motivo da quantidade excepcional", motivoQuantidadeExcepcional, setMotivoQuantidadeExcepcional, !!quantidade && Number(quantidade) !== 1)}</div>}</>}
             {origem === "ESTOQUE" && (
@@ -836,6 +879,7 @@ export function FormReproducao({
                   s.id,
                   `#${s.numero} ${s.descricao ?? "Serviço"}`,
                 ]),
+                tipo !== "COBERTURA" && origem === "SERVICO",
               )}
 
             {servicoId && podeValores && <CampoFormulario id="rep-valor-servico" rotulo="Valor atribuído ao Serviço (R$)">

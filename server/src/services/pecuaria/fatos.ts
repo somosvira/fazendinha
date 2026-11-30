@@ -21,6 +21,15 @@ export async function conferirAnimalNoFato(
   return (await conferirLocalizacaoAnimalNoFato(tx, animalId, data, propriedadeId, campo)).animal;
 }
 
+export function ondeLocalizacaoNoFato(
+  data: Date, baixaNoDia?: Prisma.LocalizacaoAnimalWhereInput,
+): Prisma.LocalizacaoAnimalWhereInput {
+  return {
+    desde: { lte: data },
+    OR: [{ ate: null }, { ate: { gt: data } }, ...(baixaNoDia ? [baixaNoDia] : [])],
+  };
+}
+
 export async function conferirLocalizacaoAnimalNoFato(
   tx: Prisma.TransactionClient,
   animalId: string,
@@ -53,18 +62,11 @@ export async function conferirLocalizacaoAnimalNoFato(
       campo,
     );
   const onde: Prisma.LocalizacaoAnimalWhereInput = {
+    ...ondeLocalizacaoNoFato(data,
+      baixa && data.getTime() === baixa.data.getTime() && baixa.localizacaoFechadaId
+        ? { id: baixa.localizacaoFechadaId } : undefined),
     animalId,
     ...(propriedadeId === undefined ? {} : { propriedadeId }),
-    desde: { lte: data },
-    OR: [
-      { ate: null },
-      { ate: { gt: data } },
-      ...(baixa &&
-      data.getTime() === baixa.data.getTime() &&
-      baixa.localizacaoFechadaId
-        ? [{ id: baixa.localizacaoFechadaId }]
-        : []),
-    ],
   };
   const locais = propriedadeId === undefined
     ? await tx.localizacaoAnimal.findMany({ where: onde, take: 2 })

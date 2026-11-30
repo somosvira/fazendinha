@@ -312,6 +312,11 @@ export const obterReproducao = (animalId?: string, propriedadeId?: number) =>
   );
 export const registrarTentativa = (input: TentativaInput) =>
   reqV4<FatoReprodutivo>("/reproducao/tentativas", input);
+export type ReprodutorInterno = { id: string; brinco: string };
+export function listarReprodutoresInternos(animalId: string, data: string, propriedadeId: number, signal: AbortSignal) {
+  const query = new URLSearchParams({ animalId, data, propriedadeId: String(propriedadeId) });
+  return reqV4<ReprodutorInterno[]>(`/reproducao/tentativas/reprodutores-internos?${query}`, undefined, "GET", propriedadeId, signal);
+}
 export const registrarAvaliacao = (input: AvaliacaoInput) =>
   reqV4<FatoReprodutivo>("/reproducao/avaliacoes", input);
 export const registrarParto = (input: PartoInput) =>

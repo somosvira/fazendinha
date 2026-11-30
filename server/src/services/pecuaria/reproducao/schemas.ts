@@ -25,6 +25,9 @@ export const restricaoSchema = z.object({ ...base, tipo: z.enum(["TEMPORARIA", "
 export const regraSanitariaSchema = z.object({ propriedadeId: sitio, doencaId: uuid, impactoProtocolar: regraImpactoProtocolarSchema.refine(v=>v.gatilho==="OCORRENCIA", "Regra por doença admite apenas ocorrência; use a regra própria para procedimento").optional(), acao: z.enum(["IA", "TE", "COBERTURA", "IATF", "TETF", "PROTOCOLO"]), efeito: z.enum(["BLOQUEAR", "ALERTAR"]), motivo, ativo: z.boolean().default(true) }).strict();
 const tipoTentativa = z.enum(["IA", "TE", "COBERTURA"]);
 export const situacaoSanitariaTentativaSchema = z.object({ animalId: uuid, data, tipo: tipoTentativa }).strict();
+export const reprodutoresInternosQuerySchema = z.object({
+  animalId: uuid, data, propriedadeId: z.coerce.number().pipe(sitio),
+}).strict();
 export const tentativaSchema = z.object({
   ...base, tipo: tipoTentativa, materialId: uuid.nullish(), touroId: uuid.nullish(), touroExternoId: uuid.nullish(),
   origem: z.enum(["ESTOQUE", "SERVICO", "DOCUMENTADA"]), quantidade: z.coerce.number().positive().max(99999999).nullish(),

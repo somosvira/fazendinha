@@ -89,7 +89,7 @@ As configurações de Reprodução incluem destinos pesquisáveis para política
 
 A conferência de impactos sanitários, as decisões no detalhe de alerta e o registro de retirada física são ações contextuais dos registros já acessíveis. Não criam páginas autônomas na busca: abrir o alerta exato ou a ficha do animal conserva o sítio e apresenta somente as capacidades autorizadas pelo servidor.
 
-A situação sanitária de **Registrar tentativa** é calculada na ficha a partir do animal, da data e do procedimento. Fica fora das fontes da busca por depender do contexto do formulário e da permissão de lançamento. As ocorrências e aplicações conservam seus destinos exatos existentes.
+A situação sanitária de **Registrar tentativa** é calculada na ficha a partir do animal, da data e do procedimento. O seletor de touros internos usa o sítio da matriz na data da tentativa. Essas consultas ficam fora das fontes da busca por dependerem do contexto do formulário e da permissão de lançamento. As ocorrências, aplicações e fichas dos animais conservam seus destinos existentes.
 
 ### Assistente Terrano
 

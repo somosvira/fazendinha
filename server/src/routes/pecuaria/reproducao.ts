@@ -44,6 +44,7 @@ import * as s from "../../services/pecuaria/reproducao/schemas.js";
 import * as registros from "../../services/pecuaria/reproducao/registros.js";
 import { ConflitoSanitario } from "../../services/pecuaria/reproducao/alertas-sanitarios.js";
 import { consultarSituacaoSanitariaTentativa } from "../../services/pecuaria/reproducao/situacao-sanitaria.js";
+import { listarReprodutoresInternos } from "../../services/pecuaria/reproducao/reprodutores-internos.js";
 import * as correcoes from "../../services/pecuaria/reproducao/correcoes.js";
 import * as iatf from "../../services/pecuaria/reproducao/iatf.js";
 import { lactacaoHistoricaSchema, registrarLactacaoHistorica } from "../../services/pecuaria/reproducao/lactacoes.js";
@@ -328,6 +329,15 @@ export const reproducaoRouter = new Hono()
       const entrada = s.situacaoSanitariaTentativaSchema.parse(c.req.query());
       const resultado = await consultarSituacaoSanitariaTentativa(entrada, usuarioV4(c) !== null);
       return c.json(resultado);
+    } catch (e) {
+      return falhaV4(c, e);
+    }
+  })
+  .get("/tentativas/reprodutores-internos", exigeArea("pecuaria"), exigePermissao("lancar"), async (c) => {
+    c.header("Cache-Control", "no-store");
+    try {
+      const entrada = s.reprodutoresInternosQuerySchema.parse(c.req.query());
+      return c.json(await listarReprodutoresInternos(entrada));
     } catch (e) {
       return falhaV4(c, e);
     }
