@@ -31,7 +31,9 @@ export function PainelCadastro({ aberto, titulo, subtitulo, onFechar, children, 
   const alterado = useRef(false);
   const [confirmarSaida, setConfirmarSaida] = useState(false);
   const fechar = () => { if (bloqueado) return; if (!rascunhoPersistido && (alterado.current || alteracoesExternas)) setConfirmarSaida(true); else onFechar(); };
-  const corpo = <div className="min-h-0 flex-1 overflow-y-auto p-4" onChangeCapture={() => { alterado.current = true; }}>{children}</div>;
+  const corpo = <div className="min-h-0 flex-1 overflow-y-auto p-4" onChangeCapture={(e) => {
+    if (e.target instanceof Element && !e.target.closest("[data-controle-de-exibicao]")) alterado.current = true;
+  }}>{children}</div>;
   const confirmar = <ConfirmDialog camada={camada} open={confirmarSaida} title="Descartar alterações?" message="Os dados preenchidos não serão salvos." confirmLabel="Descartar alterações" cancelLabel="Continuar editando" tone="danger" processando={bloqueado} onConfirm={() => { if (!bloqueado) onFechar(); }} onCancel={() => setConfirmarSaida(false)} />;
   return <><Dialog open={aberto} onOpenChange={v => { if (!v) fechar(); }}>
     <DialogContent showCloseButton={mostrarFechar} onOpenAutoFocus={onOpenAutoFocus} className={`financeiro-colorido fin-cadastro-dialog ${conteudoCamada} flex max-h-[90dvh] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 ${compacto ? "max-w-lg" : largura} ${className ?? ""}`} overlayClassName={overlay} onEscapeKeyDown={e => { if (bloqueado) e.preventDefault(); }}>

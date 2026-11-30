@@ -347,12 +347,15 @@ describe("ConfiguracoesFinanceiras — parceiros", () => {
     await montar("parceiros");
     fireEvent.click(primeiro("button", "Editar Cooperativa"));
     const painel = await screen.findByRole("dialog");
-    fireEvent.click(within(painel).getByRole("checkbox", { name: "Prestador de serviço" }));
+    fireEvent.click(within(painel).getByRole("button", { name: "Papéis do parceiro" }));
+    fireEvent.click(screen.getByRole("option", { name: "Prestador de serviço" }));
+    fireEvent.keyDown(screen.getByPlaceholderText("Buscar papel…"), { key: "Escape" });
+    fireEvent.click(within(painel).getByRole("switch", { name: "Este telefone possui WhatsApp" }));
     await alterarControle(within(painel).getByLabelText("Condição sugerida"), { target: { value: "A_PRAZO" } });
     await alterarControle(within(painel).getByLabelText("Intervalo em dias"), { target: { value: "30" } });
     await alterarControle(within(painel).getByLabelText("Forma de pagamento sugerida"), { target: { value: "BOLETO" } });
     fireEvent.click(within(painel).getByRole("button", { name: "Salvar parceiro" }));
-    await waitFor(() => expect(atualizarParceiro).toHaveBeenCalledWith(uid(7), { papeis: ["FORNECEDOR", "PRESTADOR_SERVICO"], condicaoPagamentoPreferida: "A_PRAZO", intervaloPagamentoDias: 30, formaPagamentoPreferida: "BOLETO" }));
+    await waitFor(() => expect(atualizarParceiro).toHaveBeenCalledWith(uid(7), { papeis: ["FORNECEDOR", "PRESTADOR_SERVICO"], telefoneWhatsapp: true, condicaoPagamentoPreferida: "A_PRAZO", intervaloPagamentoDias: 30, formaPagamentoPreferida: "BOLETO" }));
   });
   it("recusa uma lista de prazos no novo intervalo único", async () => {
     await montar("parceiros");
@@ -370,7 +373,7 @@ describe("ConfiguracoesFinanceiras — parceiros", () => {
     const painel = await screen.findByRole("dialog");
     expect((within(painel).getByLabelText("Nome / razão social") as HTMLInputElement).value).toBe("Cooperativa");
     expect((within(painel).getByLabelText("CPF/CNPJ") as HTMLInputElement).value).toBe("11.222.333/0001-81");
-    expect((within(painel).getByRole("checkbox", { name: "Fornecedor" }) as HTMLInputElement).getAttribute("aria-checked")).toBe("true");
+    expect(within(painel).getByRole("button", { name: "Remover Fornecedor" })).toBeTruthy();
     expect((within(painel).getByLabelText("Telefone") as HTMLInputElement).value).toBe("3499990000");
     expect((within(painel).getByLabelText("E-mail") as HTMLInputElement).value).toBe("coop@x.com");
   });
@@ -415,8 +418,10 @@ describe("ConfiguracoesFinanceiras — parceiros", () => {
     await montar("parceiros");
     fireEvent.click(screen.getByRole("button", { name: /Novo parceiro/ }));
     const painel = await screen.findByRole("dialog");
-    expect(within(painel).getByRole("checkbox", { name: "Fornecedor" }).getAttribute("aria-checked")).toBe("false");
-    fireEvent.click(within(painel).getByRole("checkbox", { name: "Fornecedor" }));
+    expect(within(painel).queryByRole("button", { name: "Remover Fornecedor" })).toBeNull();
+    fireEvent.click(within(painel).getByRole("button", { name: "Papéis do parceiro" }));
+    fireEvent.click(screen.getByRole("option", { name: "Fornecedor" }));
+    fireEvent.keyDown(screen.getByPlaceholderText("Buscar papel…"), { key: "Escape" });
     await alterarControle(within(painel).getByLabelText("Nome / razão social"), { target: { value: "Cooperativa 2" } });
     await alterarControle(within(painel).getByLabelText("CPF/CNPJ"), { target: { value: "11.222.333/0001-81" } });
     fireEvent.click(within(painel).getByRole("button", { name: "Criar parceiro" }));

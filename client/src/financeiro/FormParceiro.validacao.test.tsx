@@ -16,6 +16,11 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); HTMLElement.prototype.scrollIntoView = rolagemOriginal; });
 const abrir = () => render(<FormParceiro parceiro={null} aberto onSalvo={vi.fn()} onFechar={vi.fn()} />);
+function escolherPapel(papel: string) {
+  fireEvent.click(screen.getByRole("button", { name: "Papéis do parceiro" }));
+  fireEvent.click(screen.getByRole("option", { name: papel }));
+  fireEvent.keyDown(screen.getByPlaceholderText("Buscar papel…"), { key: "Escape" });
+}
 it("mostra a validação no rodapé e leva foco ao primeiro campo, sem enviar", async () => {
   abrir();
   fireEvent.click(screen.getByRole("button", { name: "Criar parceiro" }));
@@ -29,7 +34,7 @@ it("preserva dados e aponta CPF/CNPJ quando a API recusa duplicidade", async () 
   abrir();
   fireEvent.change(screen.getByRole("textbox", { name: "Nome / razão social" }), { target: { value: "Cliente teste" } });
   fireEvent.change(screen.getByRole("textbox", { name: "CPF/CNPJ" }), { target: { value: "12345678901" } });
-  fireEvent.click(screen.getByRole("checkbox", { name: "Cliente" }));
+  escolherPapel("Cliente");
   fireEvent.click(screen.getByRole("button", { name: "Criar parceiro" }));
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "CPF/CNPJ" })));
   expect(document.querySelector('[data-slot="dialog-footer"] [role="alert"]')?.textContent).toBe("Já existe um parceiro com este CPF/CNPJ");
@@ -39,10 +44,10 @@ it("preserva dados e aponta CPF/CNPJ quando a API recusa duplicidade", async () 
 it("abre endereço recolhido e focaliza o CEP inválido", async () => {
   abrir();
   fireEvent.change(screen.getByRole("textbox", { name: "Nome / razão social" }), { target: { value: "Cliente teste" } });
-  fireEvent.click(screen.getByRole("checkbox", { name: "Cliente" }));
-  fireEvent.click(screen.getByRole("button", { name: "Endereço" }));
+  escolherPapel("Cliente");
+  fireEvent.click(screen.getByRole("switch", { name: "Exibir endereço" }));
   fireEvent.change(screen.getByRole("combobox", { name: "CEP" }), { target: { value: "123" } });
-  fireEvent.click(screen.getByRole("button", { name: "Endereço" }));
+  fireEvent.click(screen.getByRole("switch", { name: "Exibir endereço" }));
   fireEvent.click(screen.getByRole("button", { name: "Criar parceiro" }));
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "CEP" })));
   expect(document.querySelector('[data-slot="dialog-footer"] [role="alert"]')?.textContent).toBe("Informe um CEP com 8 dígitos");
@@ -52,7 +57,7 @@ it("abre endereço recolhido e focaliza o CEP inválido", async () => {
 it("aplica sugestão sem apagar campos que não vieram nela", async () => {
   vi.spyOn(await import("./novo-api"), "buscarCep").mockResolvedValue({ origem: "viacep", sugestoes: [{ cep: "01001000", cidade: "São Paulo", uf: "SP" }] });
   abrir();
-  fireEvent.click(screen.getByRole("button", { name: "Endereço" }));
+  fireEvent.click(screen.getByRole("switch", { name: "Exibir endereço" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Logradouro" }), { target: { value: "Rua existente" } });
   fireEvent.change(screen.getByRole("textbox", { name: "Número" }), { target: { value: "42" } });
   fireEvent.change(screen.getByRole("textbox", { name: "Complemento" }), { target: { value: "Fundos" } });
@@ -71,7 +76,7 @@ it("recolhe as sugestões no primeiro Escape e só depois confirma a saída", as
   const onFechar = vi.fn();
   render(<FormParceiro parceiro={null} aberto onSalvo={vi.fn()} onFechar={onFechar} />);
   fireEvent.change(screen.getByRole("textbox", { name: "Nome / razão social" }), { target: { value: "Cliente teste" } });
-  fireEvent.click(screen.getByRole("button", { name: "Endereço" }));
+  fireEvent.click(screen.getByRole("switch", { name: "Exibir endereço" }));
   const campo = screen.getByRole("combobox", { name: "CEP" });
   campo.focus();
   fireEvent.change(campo, { target: { value: "01001000" } });
@@ -95,7 +100,6 @@ it("protege o endereço preenchido pela sugestão sem digitação e permite salv
   const onFechar = vi.fn();
   const onSalvo = vi.fn();
   render(<FormParceiro parceiro={parceiro} aberto onSalvo={onSalvo} onFechar={onFechar} />);
-  fireEvent.click(screen.getByRole("button", { name: "Endereço" }));
   const campo = screen.getByRole("combobox", { name: "CEP" });
   campo.focus();
   await screen.findByRole("option");
@@ -116,7 +120,6 @@ it("não pede descarte quando a sugestão mantém o endereço original", async (
   vi.spyOn(await import("./novo-api"), "buscarCep").mockResolvedValue({ origem: "viacep", sugestoes: [{ cep: "01001000", cidade: "São Paulo", uf: "SP" }] });
   const onFechar = vi.fn();
   render(<FormParceiro parceiro={parceiro} aberto onSalvo={vi.fn()} onFechar={onFechar} />);
-  fireEvent.click(screen.getByRole("button", { name: "Endereço" }));
   const campo = screen.getByRole("combobox", { name: "CEP" });
   campo.focus();
   await screen.findByRole("option");
@@ -124,4 +127,26 @@ it("não pede descarte quando a sugestão mantém o endereço original", async (
   fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   expect(onFechar).toHaveBeenCalledOnce();
   expect(screen.queryByText("Descartar alterações?")).toBeNull();
+});
+
+it("recolher o endereço preserva os dados e não marca o formulário como alterado por si só", () => {
+  const parceiro: Parceiro = { id: "p1", nome: "Cliente teste", tipo: "CLIENTE", documento: null, telefone: null, email: null, ativo: true, referencias: 0, logradouro: "Rua existente" };
+  const onFechar = vi.fn();
+  render(<FormParceiro parceiro={parceiro} aberto onSalvo={vi.fn()} onFechar={onFechar} />);
+  const exibirEndereco = screen.getByRole("switch", { name: "Exibir endereço" });
+  fireEvent.click(exibirEndereco);
+  expect(screen.queryByRole("combobox", { name: "CEP" })).toBeNull();
+  fireEvent.click(exibirEndereco);
+  expect((screen.getByRole("textbox", { name: "Logradouro" }) as HTMLInputElement).value).toBe("Rua existente");
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+  expect(onFechar).toHaveBeenCalledOnce();
+});
+
+it("protege alterações feitas apenas pelo multisseletor", async () => {
+  const onFechar = vi.fn();
+  render(<FormParceiro parceiro={null} aberto onSalvo={vi.fn()} onFechar={onFechar} />);
+  escolherPapel("Cliente");
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+  expect(await screen.findByText("Descartar alterações?")).toBeTruthy();
+  expect(onFechar).not.toHaveBeenCalled();
 });

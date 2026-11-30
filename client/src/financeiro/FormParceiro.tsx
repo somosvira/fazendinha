@@ -1,8 +1,7 @@
-import { AjudaCampo } from "@/components/Dica";
-import { SecaoFinanceira } from "./SecaoFinanceira";
+import { ConfirmacaoCiencia } from "@/components/ConfirmacaoCiencia";
+import { MultiSelect } from "@/components/MultiSelect";
 import { Textarea } from "@/components/ui/textarea";
 import { SelectCampo } from "./SelectCampo";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { FormEvent, useRef, useState } from "react";
 import { ApiError, atualizarParceiro, criarParceiro, type Parceiro, type ParceiroPatch, type PapelParceiro } from "./novo-api";
@@ -15,12 +14,14 @@ import { formatarDocumento, somenteDigitos, validarDocumento, validarParceiro, t
 import { Users } from "lucide-react";
 
 const ENDERECO = [["cep", "CEP", 9], ["logradouro", "Logradouro", 160], ["numero", "Número", 20], ["complemento", "Complemento", 100], ["bairro", "Bairro", 100], ["cidade", "Cidade", 100], ["uf", "UF", 2], ["referencia", "Referência", 240]] as const;
+const OPCOES_PAPEIS = (Object.keys(PAPEIS_PARCEIRO) as PapelParceiro[]).map((value) => ({ value, label: PAPEIS_PARCEIRO[value] }));
 
 /* `parceiro === null` é criação. Documento vai ao servidor só em dígitos. */
 export function FormParceiro({ parceiro, aberto, onSalvo, onFechar }: { parceiro: Parceiro | null; aberto: boolean; onSalvo: () => Promise<void> | void; onFechar: () => void }) {
   const [nome, setNome] = useState(parceiro?.nome ?? "");
   const [documento, setDocumento] = useState(formatarDocumento(parceiro?.documento));
-  const [papeis, setPapeis] = useState<PapelParceiro[]>(parceiro ? papeisDoParceiro(parceiro) : []);
+  const papeisIniciais = parceiro ? papeisDoParceiro(parceiro) : [];
+  const [papeis, setPapeis] = useState<PapelParceiro[]>(papeisIniciais);
   const [telefone, setTelefone] = useState(parceiro?.telefone ?? "");
   const [email, setEmail] = useState(parceiro?.email ?? "");
   const [erros, setErros] = useState<ErrosCampo>({});
@@ -29,6 +30,7 @@ export function FormParceiro({ parceiro, aberto, onSalvo, onFechar }: { parceiro
   const [salvando, setSalvando] = useState(false);
   const emCurso = useRef(false);
   const [extras, setExtras] = useState({ nomeFantasia: parceiro?.nomeFantasia ?? "", pessoaContato: parceiro?.pessoaContato ?? "", cep: parceiro?.cep ?? "", logradouro: parceiro?.logradouro ?? "", numero: parceiro?.numero ?? "", complemento: parceiro?.complemento ?? "", bairro: parceiro?.bairro ?? "", cidade: parceiro?.cidade ?? "", uf: parceiro?.uf ?? "", referencia: parceiro?.referencia ?? "", observacoes: parceiro?.observacoes ?? "" });
+  const [exibirEndereco, setExibirEndereco] = useState(() => ENDERECO.some(([campo]) => Boolean(parceiro?.[campo])));
   const [telefoneWhatsapp, setTelefoneWhatsapp] = useState(parceiro?.telefoneWhatsapp ?? false);
   const [formaPreferida, setFormaPreferida] = useState(parceiro?.formaPagamentoPreferida ?? "");
   const [condicaoPreferida, setCondicaoPreferida] = useState<"" | "A_VISTA" | "A_PRAZO">(parceiro?.condicaoPagamentoPreferida ?? "");
@@ -42,7 +44,8 @@ export function FormParceiro({ parceiro, aberto, onSalvo, onFechar }: { parceiro
     const dias = condicaoPreferida === "A_PRAZO" && intervalo.trim() !== "" ? Number(intervalo) : null;
     if (condicaoPreferida === "A_PRAZO" && ((dias == null && !parceiro?.prazosPagamento?.length) || (dias != null && (!/^\d+$/.test(intervalo) || !Number.isInteger(dias) || dias < 1 || dias > 3650)))) validacao.intervaloPagamentoDias = "Informe um intervalo inteiro entre 1 e 3650 dias";
     if (extras.cep && somenteDigitos(extras.cep).length !== 8) validacao.cep = "Informe um CEP com 8 dígitos";
-    setErros(validacao); setErroGeral(null);
+    mostrarErros(validacao);
+    setErroGeral(null);
     if (Object.keys(validacao).length) return;
     const texto = (v: string) => (v.trim() === "" ? null : v.trim());
     const doc = somenteDigitos(documento) || null;
@@ -58,14 +61,21 @@ export function FormParceiro({ parceiro, aberto, onSalvo, onFechar }: { parceiro
       }
       await onSalvo();
     } catch (e) {
-      if (e instanceof ApiError && e.campo) setErros({ [e.campo]: e.message });
+      if (e instanceof ApiError && e.campo) mostrarErros({ [e.campo]: e.message });
       else setErroGeral(e instanceof Error ? e.message : String(e));
     } finally { emCurso.current = false; setSalvando(false); }
   };
 
+  function mostrarErros(errosCampo: ErrosCampo) {
+    if (ENDERECO.some(([campo]) => Boolean(errosCampo[campo]))) setExibirEndereco(true);
+    setErros(errosCampo);
+  }
+
   const formId = "form-parceiro";
-  return <PainelCadastro alteracoesExternas={ENDERECO.some(([campo]) => extras[campo] !== (parceiro?.[campo] ?? ""))} erroRodape={mensagem} icon={Users} bloqueado={salvando} aberto={aberto} titulo={parceiro ? `Editar ${parceiro.nome}` : "Novo parceiro"} onFechar={() => { if (!emCurso.current) onFechar(); }}
-    rodape={<><Button secondary onClick={onFechar} disabled={salvando}>Cancelar</Button><Button type="submit" form={formId} disabled={salvando} carregando={salvando}>{salvando ? "Salvando…" : parceiro ? "Salvar parceiro" : "Criar parceiro"}</Button></>}>
+  const alteracoesExternas = ENDERECO.some(([campo]) => extras[campo] !== (parceiro?.[campo] ?? ""))
+    || papeis.length !== papeisIniciais.length || papeis.some((papel) => !papeisIniciais.includes(papel));
+  return <PainelCadastro alteracoesExternas={alteracoesExternas} erroRodape={mensagem} icon={Users} bloqueado={salvando} aberto={aberto} titulo={parceiro ? `Editar ${parceiro.nome}` : "Novo parceiro"} onFechar={() => { if (!emCurso.current) onFechar(); }}
+    rodape={(fechar) => <><Button secondary onClick={fechar} disabled={salvando}>Cancelar</Button><Button type="submit" form={formId} disabled={salvando} carregando={salvando}>{salvando ? "Salvando…" : parceiro ? "Salvar parceiro" : "Criar parceiro"}</Button></>}>
     <form ref={formulario} id={formId} onSubmit={submeter} noValidate className="cadastro-grid grid grid-cols-1 gap-5">
       <ErrorBox erro={erroGeral} />
       <section className="grid gap-4">
@@ -75,18 +85,42 @@ export function FormParceiro({ parceiro, aberto, onSalvo, onFechar }: { parceiro
         <CampoFormulario id="parceiro-documento" rotulo="CPF/CNPJ" erro={erros.documento}>{(p) => <Input {...p} inputMode="numeric" value={documento} onChange={(e) => setDocumento(e.target.value)} onBlur={() => { if (!validarDocumento(documento)) setDocumento(formatarDocumento(documento)); }} placeholder="Opcional" className={classeInput} />}</CampoFormulario>
         {(somenteDigitos(documento).length === 14 || extras.nomeFantasia) && <CampoFormulario id="parceiro-fantasia" rotulo="Nome fantasia" erro={erros.nomeFantasia}>{(p) => <Input {...p} maxLength={120} value={extras.nomeFantasia} onChange={(e) => setExtras((s) => ({ ...s, nomeFantasia: e.target.value }))} className={classeInput} />}</CampoFormulario>}
       </div>
-      <fieldset aria-invalid={Boolean(erros.papeis)} aria-describedby={erros.papeis ? "papeis-erro" : undefined}><legend className="mb-2 text-sm font-medium">Papéis do parceiro *<AjudaCampo rotulo="Ajuda: papéis do parceiro" texto="Escolha ao menos um papel; nenhum vem marcado automaticamente. Para um cliente, basta o nome e o papel Cliente. Contatos e documento são opcionais." /></legend><div className="grid gap-3 sm:grid-cols-2">{(Object.keys(PAPEIS_PARCEIRO) as PapelParceiro[]).map((papel) => <label key={papel} className="flex items-center gap-2 text-sm"><Checkbox  checked={papeis.includes(papel)} onCheckedChange={(checked) => setPapeis((atual) => checked === true ? [...atual, papel] : atual.filter((p) => p !== papel))} />{PAPEIS_PARCEIRO[papel]}</label>)}</div>{erros.papeis ? <p id="papeis-erro" role="alert" className="mt-2 text-sm text-destructive">{erros.papeis}</p> : null}</fieldset>
+      <MultiSelect
+        label="Papéis do parceiro"
+        placeholder="Selecione pelo menos um papel"
+        searchPlaceholder="Buscar papel…"
+        ajuda="Para cadastrar um cliente, basta informar o nome e selecionar o papel Cliente."
+        error={erros.papeis}
+        contentClassName="z-[1200] min-w-0"
+        options={OPCOES_PAPEIS}
+        value={papeis}
+        onValueChange={setPapeis}
+      />
       </section>
       <section className="grid gap-4 border-t border-border pt-4">
         <h3 className="text-sm font-semibold text-ink">Contato</h3>
-      <CampoFormulario id="parceiro-contato" rotulo="Pessoa de contato" erro={erros.pessoaContato}>{(p) => <Input {...p} maxLength={120} value={extras.pessoaContato} onChange={(e) => setExtras((s) => ({ ...s, pessoaContato: e.target.value }))} className={classeInput} />}</CampoFormulario>
       <div className="grid gap-4 sm:grid-cols-2">
-        <CampoFormulario id="parceiro-telefone" rotulo="Telefone" erro={erros.telefone}>{(p) => <Input {...p} type="tel" value={telefone} onChange={(e) => setTelefone(e.target.value)} placeholder="Opcional" className={classeInput} />}</CampoFormulario>
+        <CampoFormulario id="parceiro-contato" rotulo="Pessoa de contato" erro={erros.pessoaContato}>{(p) => <Input {...p} maxLength={120} value={extras.pessoaContato} onChange={(e) => setExtras((s) => ({ ...s, pessoaContato: e.target.value }))} className={classeInput} />}</CampoFormulario>
         <CampoFormulario id="parceiro-email" rotulo="E-mail" erro={erros.email}>{(p) => <Input {...p} type="text" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Opcional" className={classeInput} />}</CampoFormulario>
       </div>
-      <label className="flex items-center gap-2 text-sm"><Checkbox  checked={telefoneWhatsapp} onCheckedChange={(checked) => setTelefoneWhatsapp(checked === true)} />Este telefone possui WhatsApp</label>
+      <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
+        <CampoFormulario id="parceiro-telefone" rotulo="Telefone" erro={erros.telefone}>{(p) => <Input {...p} type="tel" value={telefone} onChange={(e) => setTelefone(e.target.value)} placeholder="Opcional" className={classeInput} />}</CampoFormulario>
+        <ConfirmacaoCiencia id="parceiro-whatsapp" checked={telefoneWhatsapp} onChange={setTelefoneWhatsapp} className="sm:self-start sm:mt-8">
+          Este telefone possui WhatsApp
+        </ConfirmacaoCiencia>
+      </div>
       </section>
-      <div><SecaoFinanceira titulo="Endereço" abrir={ENDERECO.some(([campo]) => Boolean(erros[campo]))}><div className="grid gap-4 sm:grid-cols-2"><CampoFormulario id="parceiro-cep" rotulo="CEP" erro={erros.cep}>{(p) => <CampoCep {...p} valor={extras.cep} onChange={(cep) => setExtras((s) => ({ ...s, cep }))} onEscolher={(sugestao) => setExtras((s) => ({ ...s, cep: sugestao.cep, ...(sugestao.logradouro && { logradouro: sugestao.logradouro }), ...(sugestao.bairro && { bairro: sugestao.bairro }), ...(sugestao.cidade && { cidade: sugestao.cidade }), ...(sugestao.uf && { uf: sugestao.uf }) }))} />}</CampoFormulario><CamposCadastro className="contents" prefixo="parceiro" campos={ENDERECO.slice(1)} valores={extras} onChange={(k, v) => setExtras((s) => ({ ...s, [k]: v }))} erros={erros} /></div></SecaoFinanceira></div>
+      <section className="grid gap-4 border-t border-border pt-4">
+        <div data-controle-de-exibicao>
+          <ConfirmacaoCiencia id="parceiro-exibir-endereco" checked={exibirEndereco} onChange={setExibirEndereco} className="font-medium">
+            Exibir endereço
+          </ConfirmacaoCiencia>
+        </div>
+        {exibirEndereco && <div className="grid gap-4 sm:grid-cols-2">
+          <CampoFormulario id="parceiro-cep" rotulo="CEP" erro={erros.cep}>{(p) => <CampoCep {...p} valor={extras.cep} onChange={(cep) => setExtras((s) => ({ ...s, cep }))} onEscolher={(sugestao) => setExtras((s) => ({ ...s, cep: sugestao.cep, ...(sugestao.logradouro && { logradouro: sugestao.logradouro }), ...(sugestao.bairro && { bairro: sugestao.bairro }), ...(sugestao.cidade && { cidade: sugestao.cidade }), ...(sugestao.uf && { uf: sugestao.uf }) }))} />}</CampoFormulario>
+          <CamposCadastro className="contents" prefixo="parceiro" campos={ENDERECO.slice(1)} valores={extras} onChange={(k, v) => setExtras((s) => ({ ...s, [k]: v }))} erros={erros} />
+        </div>}
+      </section>
       <fieldset className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2"><legend className="font-medium">Preferências de pagamento</legend>
 
         <CampoFormulario id="parceiro-condicao" rotulo="Condição sugerida" erro={erros.condicaoPagamentoPreferida}>{(p) => <SelectCampo {...p} value={condicaoPreferida} onValueChange={(valor) => setCondicaoPreferida(valor as typeof condicaoPreferida)} className={classeInput}><option value="">Sem preferência</option><option value="A_VISTA">À vista</option><option value="A_PRAZO">A prazo</option></SelectCampo>}</CampoFormulario>
