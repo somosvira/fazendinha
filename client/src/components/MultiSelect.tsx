@@ -72,7 +72,7 @@ export function MultiSelect<T extends MultiSelectValue>({
   return (
     <div>
       <div className="mb-2 flex items-center justify-between gap-3">
-        <div className={compacto ? "flex items-center text-sm font-medium" : "flex items-center text-xs font-semibold uppercase tracking-[.12em] text-ink-3"}>{label}{ajuda && <AjudaCampo texto={ajuda} rotulo={`Ajuda: ${label}`} />}</div>
+        <div data-slot="multi-select-label" className={compacto ? "flex items-center text-sm font-medium" : "flex items-center text-xs font-semibold uppercase tracking-[.12em] text-ink-3"}>{label}{ajuda && <AjudaCampo texto={ajuda} rotulo={`Ajuda: ${label}`} />}</div>
         {!compacto && value.length > 0 ? (
           <button type="button" onClick={() => onValueChange([])} className="text-xs font-semibold text-green-800 hover:underline">
             Limpar ({value.length})

@@ -35,7 +35,7 @@
 :root:has([data-design-operacional]) [data-slot=dialog-content]{max-height:calc(100dvh - 40px);border:1px solid var(--campo-linha);border-radius:10px;color:var(--campo-tinta);background:var(--card);box-shadow:var(--fin-dialog-shadow);font-size:16px;line-height:1.5}
 :root:has([data-design-operacional]) [data-slot=dialog-content]:not(.fin-cadastro-dialog){overflow-y:auto}
 :root:has([data-design-operacional]) [data-slot=dialog-title]{font-family:var(--sans);font-size:23px;line-height:1.35;font-weight:700;letter-spacing:-.005em}
-:root:has([data-design-operacional]) [data-slot=dialog-content] :is(label,input,textarea,select,[data-slot=select-trigger]){font-size:16px;line-height:1.5}
+:root:has([data-design-operacional]) [data-slot=dialog-content] :is(label,input,textarea,select,[data-slot=select-trigger],[data-slot=date-range-trigger],[data-slot=multi-select-label]){font-size:16px;line-height:1.5}
 :root:has([data-design-operacional]) [data-slot=dialog-content] :is(small,.text-xs,.caption,[class~="text-[11px]"],[class~="text-[12px]"]){font-size:14px;line-height:1.5}
 :root:has([data-design-operacional]) [data-slot=dialog-content] :is(input:not([type=checkbox],[type=radio],[type=hidden]),select,[data-slot=select-trigger],button[data-slot=button]){min-height:var(--campo-altura);border-radius:8px}
 :root:has([data-design-operacional]) [data-slot=dialog-content] :is(h2,h3){font-family:var(--sans)}
