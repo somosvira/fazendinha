@@ -1,6 +1,7 @@
 import { criarPartoTx } from "../reproducao/registros.js";
 import { partoAmpliadoSchema } from "../reproducao/partos.schemas.js";
-import { gravarPartoDeclaradoTx, vincularCriaAoRelatoTx, vincularCriaAoPartoTx } from "../reproducao/maternidade.js";
+import { operacaoIdempotenteTx } from "../reproducao/operacoes.js";
+import { travarVinculosDoCadastroTx, contarSaldoIdentificadoTx, gravarPartoDeclaradoTx, vincularCriaAoRelatoTx, vincularCriaAoPartoTx } from "../reproducao/maternidade.js";
 import { registrarEccEntradaTx } from "./ecc-entrada.js";
 import { lerEscoreCorporal, TIPO_EXAME_ESCORE_CORPORAL } from "../reproducao/escore-corporal.calc.js";
 import { sincronizarLocalizacoesBezerreiroTx } from '../bezerreiro/localizacao.js';
@@ -339,10 +340,7 @@ export async function cadastrarTx(
     if (errosComposicao.length) throw new RebanhoError("VALIDACAO", errosComposicao[0].mensagem, errosComposicao[0].campo);
   }
 
-  await travarAnimais(tx, [
-    ...(input.partosDeclarados ?? []).flatMap(p => p.crias.map(c => c.animalId)),
-    ...((input.declaracaoOrigemId || input.criaPartoOrigemId) && input.maeId ? [input.maeId] : []),
-  ]);
+  await travarVinculosDoCadastroTx(tx, input.propriedadeId, [input]);
   const propriedade = await tx.propriedade.findFirst({ where: { id: input.propriedadeId, ativo: true } });
   if (!propriedade) throw new RebanhoError("NAO_ENCONTRADO", "Propriedade não encontrada ou inativa", "propriedadeId");
 
@@ -424,11 +422,11 @@ export async function cadastrarTx(
 
     await auditar(tx, { entidade: "Animal", entidadeId: animal.id, animalId: animal.id, acao: "CADASTRO", usuarioId, depois: { ...animal, propriedadeId: input.propriedadeId, loteId: input.loteId ?? null } });
 
-    if (input.declaracaoOrigemId || input.criaPartoOrigemId) {
+    if (input.declaracaoOrigemId || input.partoOrigemId) {
       if (!animal.maeId) throw new RebanhoError("VALIDACAO", "Informe a mãe do parto selecionado.", "maeId");
-      if (input.declaracaoOrigemId && input.criaPartoOrigemId) throw new RebanhoError("VALIDACAO", "Escolha um único vínculo de nascimento.");
+      if (input.declaracaoOrigemId && input.partoOrigemId) throw new RebanhoError("VALIDACAO", "Escolha um único vínculo de nascimento.");
       if (input.declaracaoOrigemId) await vincularCriaAoRelatoTx(tx, animal.id, animal.maeId, input.propriedadeId, input.declaracaoOrigemId, usuarioId);
-      else if (input.criaPartoOrigemId) await vincularCriaAoPartoTx(tx, animal.id, animal.maeId, input.propriedadeId, input.criaPartoOrigemId, usuarioId);
+      else if (input.partoOrigemId) await vincularCriaAoPartoTx(tx, animal.id, animal.maeId, input.propriedadeId, input.partoOrigemId, usuarioId);
     }
     const declaracoes = input.partosDeclarados ?? [];
     if (declaracoes.length) {
@@ -442,8 +440,8 @@ export async function cadastrarTx(
   return { animal: { id: criado.id, brinco: criado.brinco }, avisos: filiacaoResolvida?.avisos ?? [] };
 }
 
-export async function cadastrar(input: CadastrarAnimalInput, usuarioId: number | null, contextoTecnico?: { nascimentoHistorico: true }): Promise<AnimalResumo & { avisos: Array<{ campo: string; mensagem: string }> }> {
-  const { animal, avisos } = await transacaoPecuaria(async (tx) => {
+export function cadastrarAnimalComEventosTx(tx: Prisma.TransactionClient, input: CadastrarAnimalInput, usuarioId: number | null, contextoTecnico?: { nascimentoHistorico: true }) {
+  async function gravar() {
     const resultado = await cadastrarTx(tx, input, usuarioId, contextoTecnico);
     if (input.partoNaEntrada) {
       const parto = partoAmpliadoSchema.safeParse({ ...input.partoNaEntrada, animalId: resultado.animal.id, propriedadeId: input.propriedadeId, semTentativa: true });
@@ -452,8 +450,15 @@ export async function cadastrar(input: CadastrarAnimalInput, usuarioId: number |
     }
     if (input.eccEntrada != null) await registrarEccEntradaTx(tx, { animalId: resultado.animal.id, propriedadeId: input.propriedadeId, data: input.dataEntrada, valor: input.eccEntrada }, usuarioId);
     return resultado;
-  });
-  return buscarFicha(animal.id, null).then((f) => ({ ...f, avisos }) as AnimalResumo & { avisos: Array<{ campo: string; mensagem: string }> });
+  }
+  return input.chaveCadastro
+    ? operacaoIdempotenteTx(tx, { ...input, chave: input.chaveCadastro }, usuarioId, "CADASTRO_ANIMAL", gravar)
+    : gravar();
+}
+
+export async function cadastrar(input: CadastrarAnimalInput, usuarioId: number | null, contextoTecnico?: { nascimentoHistorico: true }): Promise<AnimalResumo & { avisos: Array<{ campo: string; mensagem: string }> }> {
+  const { animal, avisos } = await transacaoPecuaria(tx => cadastrarAnimalComEventosTx(tx, input, usuarioId, contextoTecnico));
+  return buscarFicha(animal.id, input.propriedadeId).then((f) => ({ ...f, avisos }) as AnimalResumo & { avisos: Array<{ campo: string; mensagem: string }> });
 }
 
 // ---------- editar (só campos fixos) ----------
@@ -524,7 +529,7 @@ export async function editar(id: string, input: EditarAnimalInput, usuarioId: nu
       const entrada = entradaNova.toISOString().slice(0, 10);
       const nascimento = nascimentoNovo.toISOString().slice(0, 10);
       if (relatos.length && input.sexo === "M") throw new RebanhoError("CONFLITO", "A matriz tem partos declarados.", "sexo");
-      if (relatos.filter(r => r.saldoAnterior === "INCLUIDO").length > limite)
+      if (limite < animal.partosAntesDaEntrada && await contarSaldoIdentificadoTx(tx, id) > limite)
         throw new RebanhoError("CONFLITO", "O saldo é menor que os partos anteriores identificados.", "partosAntesDaEntrada");
       if (relatos.some(r => r.referencia && (r.referencia < nascimento.slice(0, r.referencia.length) || r.referencia === nascimento ||
         (r.saldoAnterior === "INCLUIDO" && r.referencia >= entrada))))
@@ -828,7 +833,7 @@ function filhosECriasDe(animalId: string, escopo: number | null): Prisma.AnimalW
   const local = escopo == null ? {} : { propriedadeId: escopo };
   return { OR: [
     { maeId: animalId }, { paiId: animalId },
-    { CriaParto: { PartoAnimal: { ...local, animalId, status: "VALIDO" } } },
+    { CriaParto: { some: { PartoAnimal: { ...local, animalId, status: "VALIDO" } } } },
     { maternidadeDeclarada: { declaracao: { ...local, animalId, OR: [{ partoId: null }, { parto: { status: "ANULADO" } }] } } },
   ] };
 }

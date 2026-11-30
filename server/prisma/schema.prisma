@@ -1184,7 +1184,7 @@ model Animal {
   LactacaoAnimal                                             LactacaoAnimal[]
   GestacaoAnimal                                             GestacaoAnimal[]
   ExposicaoTouro                                             ExposicaoTouro[]
-  CriaParto                                                  CriaParto?
+  CriaParto                                                  CriaParto[]
   parcelasDestinoLeite ParcelaDestinoLeite[]
   participacoesProducaoLeite ParticipanteProducaoLeite[]
   participacoesConsumoDiario ParticipacaoConsumoDiario[]
@@ -2632,7 +2632,7 @@ model TentativaReprodutiva {
 }
 
 model GestacaoAnimal {
-  PartoAnimal              PartoAnimal?
+  partos                   PartoAnimal[]
   InterpretacaoReprodutiva InterpretacaoReprodutiva[]
   HistoricoPrevisaoParto   HistoricoPrevisaoParto[]
   TentativaReprodutiva     TentativaReprodutiva?              @relation(fields: [tentativaId], references: [id], onDelete: Restrict)
@@ -2727,24 +2727,28 @@ model PartoAnimal {
   anuladoEm             DateTime?
   criadoEm              DateTime             @default(now())
   criadoPorId           Int?
-  gestacaoId            String?              @unique
+  gestacaoId            String?
   tipo                  String
   responsavel           String?
   observacao            String?
 
   @@index([animalId])
+  @@unique([id, status])
   @@index([tentativaConfirmadaId])
+  @@index([gestacaoId])
   @@schema("pecuaria")
 }
 
 model CriaParto {
-  PartoAnimal           PartoAnimal            @relation(fields: [partoId], references: [id])
+  fichaPreexistente     Boolean               @default(false)
+  statusParto           StatusFatoPecuariaV3   @default(VALIDO)
+  PartoAnimal           PartoAnimal            @relation(fields: [partoId, statusParto], references: [id, status], onUpdate: Cascade, onDelete: Restrict)
   Animal                Animal?                @relation(fields: [animalId], references: [id], onDelete: Restrict)
   fornecimentosColostro FornecimentoColostro[]
   vinculosPesagem VinculoPesagemParto[]
   id               String         @id @default(uuid())
   partoId          String
-  animalId         String?        @unique
+  animalId         String?
   viva             Boolean
   sexo             SexoBovino
   aptidao          AptidaoAnimal?
@@ -2752,6 +2756,7 @@ model CriaParto {
   filiacaoSnapshot Json
 
   @@unique([partoId, ordem])
+  @@index([animalId])
   @@schema("pecuaria")
 }
 

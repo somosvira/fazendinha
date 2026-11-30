@@ -435,7 +435,7 @@ function ConteudoReproducao({
                 chave: "ciclo",
                 titulo: "Ciclo",
                 celula: (a) =>
-                  `${a.partos} partos · ${a.tentativasCiclo} tentativas`,
+                  `${a.totalPartosHistorico ?? a.partos} partos · ${a.tentativasCiclo} tentativas`,
               },
               {
                 chave: "gestacao",

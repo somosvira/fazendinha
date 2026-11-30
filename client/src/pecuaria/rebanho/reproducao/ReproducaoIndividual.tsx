@@ -82,12 +82,12 @@ function ConteudoReproducao({ animalId, propriedadeId, podeLancar, recarregarTok
   useEffect(() => {
     let atual = true;
     setErroDeclaracoes("");
-    if (sitioPartos && animal) void listarPartosDeclarados(animalId, sitioPartos).then(d => { if (atual) setDeclarados(d); }).catch(e => { if (atual) setErroDeclaracoes(e.message); });
+    if (painel) void listarPartosDeclarados(animalId, propriedadeId ?? undefined).then(d => { if (atual) setDeclarados(d); }).catch(e => { if (atual) setErroDeclaracoes(e.message); });
     return () => { atual = false; };
-  }, [animalId, sitioPartos, animal]);
+  }, [animalId, propriedadeId, painel]);
   const relatosAtivos = declarados.filter(p => p.parto?.status !== "VALIDO");
   const fatosDeclarados: FatoHistorico[] = relatosAtivos.map(p => ({
-    id: p.id, animalId, grupo: "Parto", tipo: p.crias.length ? "Maternidade informada" : "Parto declarado",
+    id: p.id, animalId, propriedadeId: p.propriedadeId, grupo: "Parto", tipo: p.crias.length ? "Maternidade informada" : "Parto declarado",
     declarado: true, data: p.referencia ?? "", dataEstimada: p.nascimentoEstimado,
     resultado: p.saldoAnterior === "A_CONFERIR" ? "Contagem a conferir" : "Declarado",
     crias: p.crias.map(c => ({ animalId: c.animalId, brinco: c.cria.brinco, viva: true, sexo: c.cria.sexo })),
@@ -97,16 +97,14 @@ function ConteudoReproducao({ animalId, propriedadeId, podeLancar, recarregarTok
     function abrirRelato() {
       const id = new URLSearchParams(location.search).get("fatoId");
       const relato = declarados.find(p => p.id === id && p.parto?.status !== "VALIDO");
-      if (relato) setRelatoSelecionado(relato);
+      setRelatoSelecionado(relato);
     }
     abrirRelato();
     window.addEventListener("popstate", abrirRelato);
     return () => window.removeEventListener("popstate", abrirRelato);
   }, [declarados]);
-  const totalPartos = (animal?.partos ?? 0) + relatosAtivos.filter(p => p.saldoAnterior === "ADICIONAL").length;
-  const saldoSemDetalhe = Math.max(0, (animal?.partosAntesDaEntrada ?? 0)
-    - (painel?.partos.filter(p => p.status === "VALIDO" && p.incluidoSaldoAnterior).length ?? 0)
-    - relatosAtivos.filter(p => p.saldoAnterior === "INCLUIDO").length);
+  const totalPartos = animal?.totalPartosHistorico ?? animal?.partos;
+  const saldoSemDetalhe = animal?.saldoSemDetalhe ?? 0;
   const resumo = animal?.resumoAcompanhamento ?? null;
   const referencia = resumo?.referencia;
 
@@ -129,7 +127,7 @@ function ConteudoReproducao({ animalId, propriedadeId, podeLancar, recarregarTok
       </SecaoGeralAnimal>
       <SecaoGeralAnimal id="gestacao-partos-animal" icon={Baby} titulo="Gestação e partos" acao={podeLancar ? <Button onClick={() => {setDemanda(null);setAcao("parto");}}>Registrar parto</Button> : undefined}>
         <AcoesReprodutivas modo="gestacao" painel={painel} animalId={animalId} propriedadeId={propriedadeId ?? undefined} podeLancar={podeLancar} onMudou={atualizar}/>
-        <SecaoReproducaoAnimal id="partos-animal" icon={History} titulo="Histórico de partos" acao={podeLancar && sitioPartos ? <Button variant="outline" onClick={() => setDeclarando(true)}>Informar parto anterior</Button> : undefined}>
+        <SecaoReproducaoAnimal id="partos-animal" icon={History} titulo="Histórico de partos" acao={podeLancar && animal && sitioPartos ? <Button variant="outline" onClick={() => setDeclarando(true)}>Informar parto anterior</Button> : undefined}>
           <ErrorBox erro={erroDeclaracoes}/>
           {!!saldoSemDetalhe && <p className="rounded bg-muted px-3 py-2 text-sm text-ink-3">Saldo anterior · {saldoSemDetalhe} {saldoSemDetalhe === 1 ? "parto sem detalhe" : "partos sem detalhe"}</p>}
           <HistoricoReprodutivo chaveUrl="partos" fatos={[...fatos.filter(f => f.grupo === "Parto"), ...fatosDeclarados]} animalId={animalId} propriedadeId={propriedadeId ?? undefined} onAbrir={f => { if (f.declarado) setRelatoSelecionado(declarados.find(p => p.id === f.id)); else setFato(f); }}/>
@@ -162,7 +160,7 @@ function ConteudoReproducao({ animalId, propriedadeId, podeLancar, recarregarTok
     </>}
     {fato && <DetalheFato fato={fato} podeLancar={podeLancar} onFechar={fecharFato} onMudou={() => { fecharFato(); void atualizar(); }}/>}
     {relatoSelecionado && <DetalhePartoDeclarado detalhe={relatoSelecionado}
-      edicao={podeLancar && sitioPartos ? { animalId, sitio: sitioPartos, aoSalvar: () => { setRelatoSelecionado(undefined); fecharFato(); void atualizar(); } } : undefined}
+      edicao={podeLancar && animal && sitioPartos === relatoSelecionado.propriedadeId ? { animalId, sitio: relatoSelecionado.propriedadeId, aoSalvar: () => { setRelatoSelecionado(undefined); fecharFato(); void atualizar(); } } : undefined}
       fechar={() => { setRelatoSelecionado(undefined); fecharFato(); }} />}
     {declarando && sitioPartos && <DeclararPartoModal sitio={sitioPartos} animalId={animalId} fechar={() => setDeclarando(false)} aoSalvar={() => { setDeclarando(false); void atualizar(); }} />}
     {acao === "parto" && painel && podeLancar && <RegistrarPartoConferido painel={painel} animalInicial={animalId} propriedadeId={sitioPartos} onFechar={fechar} onSalvo={() => { fechar(); void atualizar(); }} />}

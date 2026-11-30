@@ -1,4 +1,4 @@
-import { declararParto, listarPartosDeclarados, revisarPartoDeclarado, listarCriasSemFicha } from "../../services/pecuaria/reproducao/maternidade.js";
+import { declararParto, listarPartosDeclarados, revisarPartoDeclarado, consultarNascimentosDaMaeTx } from "../../services/pecuaria/reproducao/maternidade.js";
 import { partoDeclaradoSchema } from "../../services/pecuaria/reproducao/maternidade.schemas.js";
 import { mascararReferenciasModelo } from "../../services/pecuaria/protocolos/mascarar-referencias.js";
 import { detalheErroProduto } from "../../services/estoque/produtos-catalogo.js";
@@ -170,15 +170,15 @@ export const reproducaoRouter = new Hono()
       return c.json(await registros.consultarVinculoParto(animalId, s.sitio.parse(await resolverEscopoLeitura(c)), data));
     } catch (e) { return falhaV4(c, e); }
   })
-  .get("/maternidade/:animalId/crias-sem-ficha", async c => {
+  .get("/maternidade/:animalId/nascimentos", async c => {
     try {
       const nascimento = z.string().date().parse(c.req.query("nascimento"));
-      return c.json(await listarCriasSemFicha(s.uuid.parse(c.req.param("animalId")), s.sitio.parse(await resolverEscopoLeitura(c)), nascimento));
+      return c.json(await consultarNascimentosDaMaeTx(prisma, s.uuid.parse(c.req.param("animalId")), s.sitio.parse(await resolverEscopoLeitura(c)), nascimento));
     } catch (e) { return falhaV4(c, e); }
   })
   .get("/maternidade/:animalId", async c => {
     try {
-      return c.json(await listarPartosDeclarados(s.uuid.parse(c.req.param("animalId")), s.sitio.parse(await resolverEscopoLeitura(c))));
+      return c.json(await listarPartosDeclarados(s.uuid.parse(c.req.param("animalId")), await resolverEscopoLeitura(c)));
     } catch (e) { return falhaV4(c, e); }
   })
   .post("/maternidade/:animalId", validarV4(partoDeclaradoSchema.extend({ propriedadeId: s.sitio })), async c => {

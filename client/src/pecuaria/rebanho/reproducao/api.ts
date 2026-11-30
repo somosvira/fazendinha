@@ -106,6 +106,8 @@ export type AnimalReprodutivo = ContextoTemporalAnimal & {
   partos: number;
   tentativasCiclo: number;
   partosAntesDaEntrada?: number;
+  totalPartosHistorico?: number;
+  saldoSemDetalhe?: number;
   resumoAcompanhamento?: {
     dataReferencia: string;
     tentativas: number;
@@ -279,6 +281,7 @@ export type PartoInput = FatoBase & CamposParto & {
   tentativaConfirmadaId?: string;
   semTentativa?: true;
   declaracaoId?: string;
+  declaracaoVersao?: number;
   escoreMatriz?: EscorePartoInput;
   gestacaoId?: string;
   tipo?: "NORMAL" | "DISTOCICO" | "ABORTO" | "NATIMORTO" | "NASCIMENTO";

@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
 import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import { DatePicker } from "../../../components/DatePicker";
 import { getHojeISO, formatBRDateISO } from "../../../lib/hoje";
 import { FormReproducao } from "./FormReproducao";
-import { registrarParto, type PainelReprodutivo, type PartoInput } from "./api";
+import { RebanhoApiError } from "../api";
+import { registrarParto, type CriaInput, type PainelReprodutivo, type PartoInput } from "./api";
 import {
   declararParto,
   consultarContextoParto,
@@ -16,6 +17,8 @@ import { IdentificarParto, referenciaParto } from "./IdentificarParto";
 
 type Escolha = {
   tentativaId?: string;
+  tentativa?: ContextoParto["tentativas"][number];
+  previsao?: string | null;
   gestacaoId?: string | null;
   semTentativa?: true;
   declaracao?: PartoDeclarado;
@@ -38,19 +41,22 @@ export function RegistrarPartoConferido({
   const [animalId, setAnimalId] = useState(animalInicial ?? "");
   const [data, setData] = useState(getHojeISO);
   const [contexto, setContexto] = useState<ContextoParto | null>(null);
-  const [declaracoes, setDeclaracoes] = useState<PartoDeclarado[]>([]);
+  const [declaracoes, setDeclaracoes] = useState<PartoDeclarado[] | null>(null);
   const [tentativaId, setTentativaId] = useState("");
   const [declaracaoId, setDeclaracaoId] = useState("");
   const [declarando, setDeclarando] = useState(false);
   const [escolha, setEscolha] = useState<Escolha>();
   const [reconferir, setReconferir] = useState("");
+  const [motivoConferencia, setMotivoConferencia] = useState("");
   const [erro, setErro] = useState("");
+  const [erroRelatos, setErroRelatos] = useState("");
   const [revisao, setRevisao] = useState(0);
   const matriz = painel.animais.find((a) => a.animalId === animalId);
   const sitio = propriedadeId ?? matriz?.propriedadeId ?? undefined;
   const consultaData = reconferir || data;
-  const tentativa = contexto?.tentativas.find((t) => t.id === tentativaId);
-  const candidatas = declaracoes.filter(
+  const selecionada = contexto?.tentativas.find((t) => t.id === tentativaId);
+  const tentativa = escolha && !reconferir ? escolha.tentativa : selecionada;
+  const candidatas = (declaracoes ?? []).filter(
     (p) =>
       p.parto?.status !== "VALIDO" &&
       (!p.referencia || consultaData.startsWith(p.referencia)),
@@ -82,25 +88,27 @@ export function RegistrarPartoConferido({
   }, [animalId, consultaData, sitio, revisao]);
   useEffect(() => {
     let atual = true;
-    setDeclaracoes([]);
-    setDeclaracaoId("");
+    setDeclaracoes(null);
+    setErroRelatos("");
     if (sitio && animalId)
       void listarPartosDeclarados(animalId, sitio)
         .then((r) => {
           if (atual) setDeclaracoes(r);
         })
         .catch((e) => {
-          if (atual) setErro(e.message);
+          if (atual) setErroRelatos(e.message);
         });
     return () => {
       atual = false;
     };
   }, [animalId, sitio, revisao]);
   function avancar(semTentativa = false) {
-    const declaracao =
-      escolha?.declaracao ?? candidatas.find((p) => p.id === declaracaoId);
+    if (!contexto || !declaracoes) return;
+    const declaracao = candidatas.find((p) => p.id === declaracaoId);
     setEscolha({
-      tentativaId: semTentativa ? undefined : tentativa?.id,
+      tentativaId: semTentativa ? undefined : selecionada?.id ?? contexto.gestacao?.tentativaId ?? undefined,
+      tentativa: semTentativa ? undefined : selecionada,
+      previsao: contexto.gestacao?.previsaoParto,
       gestacaoId: contexto?.gestacao?.id,
       semTentativa: semTentativa ? true : undefined,
       declaracao,
@@ -108,9 +116,14 @@ export function RegistrarPartoConferido({
     if (reconferir) setData(reconferir);
     setReconferir("");
   }
-  const previsao = contexto?.gestacao?.previsaoParto;
+  const criasDaDeclaracao = useMemo<CriaInput[] | undefined>(() => escolha?.declaracao?.crias.map(c => ({
+    viva: true, sexo: c.cria.sexo, aptidao: "LEITE", brinco: c.cria.brinco,
+    nome: c.cria.nome ?? undefined, animalExistenteId: c.animalId,
+  })), [escolha?.declaracao]);
+  const previsao = escolha && !reconferir ? escolha.previsao : contexto?.gestacao?.previsaoParto;
   const material = tentativa?.geneticaSnapshot?.material;
-  const resumo = tentativa && (
+  const tentativaEmOutroSitio = escolha && !reconferir ? !!escolha.tentativaId && !tentativa : contexto?.tentativaVinculadaForaDoSitio;
+  const resumo = tentativa ? (
     <dl className="grid gap-2 text-sm sm:grid-cols-2">
       <div>
         <dt className="text-ink-3">Previsão de parto</dt>
@@ -146,31 +159,36 @@ export function RegistrarPartoConferido({
         <dd>{tentativa.geneticaSnapshot?.pai?.nome ?? "Não informado"}</dd>
       </div>
     </dl>
-  );
+  ) : tentativaEmOutroSitio ? (
+    <p className="text-sm text-ink-3">
+      Tentativa vinculada à gestação em outro sítio. Previsão de parto {previsao ? dataBR(previsao) : "não informada"}.
+    </p>
+  ) : null;
   async function salvar(parto: PartoInput) {
     if (!escolha) throw new Error("Confirme o contexto do parto.");
-    const vigente = escolha;
-    const revisto = await consultarContextoParto(
-      parto.animalId,
-      parto.propriedadeId,
-      parto.data,
-    );
-    if (
-      (vigente.tentativaId &&
-        !revisto.tentativas.some((t) => t.id === vigente.tentativaId)) ||
-      (revisto.gestacao?.id ?? null) !== (vigente.gestacaoId ?? null)
-    ) {
-      setReconferir(parto.data);
-      throw new Error("Confira a tentativa para a data efetiva do parto.");
+    try {
+      await registrarParto({
+        ...parto,
+        gestacaoId: escolha.gestacaoId ?? undefined,
+        tentativaConfirmadaId: escolha.tentativaId,
+        semTentativa: escolha.semTentativa,
+        declaracaoId: escolha.declaracao?.id,
+        declaracaoVersao: escolha.declaracao?.versao,
+        crias: parto.crias.map(c => c.animalExistenteId
+          ? { animalExistenteId: c.animalExistenteId, sexo: c.sexo, viva: c.viva, aptidao: c.aptidao, pesoKg: c.pesoKg }
+          : c),
+      });
+    } catch (falha) {
+      if (falha instanceof RebanhoApiError && ["tentativaConfirmadaId", "gestacaoId", "declaracaoId"].includes(falha.campo ?? "")) {
+        setContexto(null);
+        setDeclaracoes(null);
+        setReconferir(parto.data);
+        setMotivoConferencia(falha.message);
+        setDeclaracaoId(escolha.declaracao?.id ?? "");
+        setRevisao(r => r + 1);
+      }
+      throw falha;
     }
-    await registrarParto({
-      ...parto,
-      gestacaoId: vigente.gestacaoId ?? undefined,
-      tentativaConfirmadaId: vigente.tentativaId,
-      semTentativa: vigente.semTentativa,
-      declaracaoId: vigente.declaracao?.id,
-      crias: parto.crias,
-    });
   }
   return (
     <>
@@ -183,18 +201,7 @@ export function RegistrarPartoConferido({
           matrizFixa
           dataInicial={data}
           partoSemTentativa={!!escolha.semTentativa}
-          criasIniciais={
-            escolha.declaracao?.crias.length
-              ? escolha.declaracao.crias.map((c) => ({
-                  viva: true,
-                  sexo: c.cria.sexo,
-                  aptidao: "LEITE",
-                  brinco: c.cria.brinco,
-                  nome: c.cria.nome ?? undefined,
-                  animalExistenteId: c.animalId,
-                }))
-              : undefined
-          }
+          criasIniciais={criasDaDeclaracao}
           conteudoExtra={
             escolha.semTentativa ? (
               <p className="text-sm text-ink-3">
@@ -227,7 +234,7 @@ export function RegistrarPartoConferido({
                 </Button>
                 <Button
                   type="button"
-                  disabled={!tentativa || !contexto}
+                  disabled={!declaracoes || (!selecionada && !contexto?.tentativaVinculadaForaDoSitio)}
                   onClick={() => avancar()}
                 >
                   Confirmar tentativa e continuar
@@ -248,8 +255,8 @@ export function RegistrarPartoConferido({
             />
           ) : (
             <div className="grid gap-4 p-5">
-              <ErrorBox erro={erro} />
-              {erro && (
+              <ErrorBox erro={erro || erroRelatos || (reconferir && motivoConferencia)} />
+              {(erro || erroRelatos) && (
                 <Button
                   type="button"
                   secondary
@@ -258,7 +265,7 @@ export function RegistrarPartoConferido({
                   Tentar novamente
                 </Button>
               )}
-              {animalInicial ? (
+              {animalInicial || escolha ? (
                 <p className="text-sm">
                   <strong>Matriz</strong> · {matriz?.brinco} {matriz?.nome}
                 </p>
@@ -270,6 +277,8 @@ export function RegistrarPartoConferido({
                     value={animalId}
                     onChange={(e) => {
                       setContexto(null);
+                      setDeclaracoes(null);
+                      setDeclaracaoId("");
                       setAnimalId(e.target.value);
                     }}
                   >
@@ -328,13 +337,13 @@ export function RegistrarPartoConferido({
                         ))}
                       </select>
                     </label>
-                  ) : (
+                  ) : contexto.tentativaVinculadaForaDoSitio ? null : (
                     <p className="text-sm">
                       Nenhuma tentativa compatível encontrada para essa data.
                     </p>
                   )}
                   {resumo}
-                  {!escolha && candidatas.length > 0 && (
+                  {candidatas.length > 0 && (
                     <label className="grid gap-1 text-sm">
                       Declaração do mesmo parto
                       <select
@@ -354,19 +363,11 @@ export function RegistrarPartoConferido({
                     </label>
                   )}
                   <div className="flex flex-wrap gap-2 border-t border-border pt-3">
-                    {!escolha && (
-                      <Button
-                        type="button"
-                        secondary
-                        onClick={() => setDeclarando(true)}
-                      >
-                        Informar parto anterior
-                      </Button>
-                    )}
                     {!contexto.gestacao?.tentativaId && (
                       <Button
                         type="button"
                         secondary
+                        disabled={!declaracoes}
                         onClick={() => avancar(true)}
                       >
                         {contexto.gestacao ? "Confirmar gestação sem tentativa" : "Continuar sem tentativa"}
@@ -374,6 +375,11 @@ export function RegistrarPartoConferido({
                     )}
                   </div>
                 </>
+              )}
+              {!escolha && animalId && sitio && (
+                <Button type="button" secondary className="justify-self-start" onClick={() => setDeclarando(true)}>
+                  Informar parto anterior
+                </Button>
               )}
             </div>
           )}

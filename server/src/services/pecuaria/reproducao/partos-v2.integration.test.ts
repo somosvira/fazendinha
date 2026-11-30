@@ -3,11 +3,13 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../../../db.js";
-import { adicionarEscorePartoTx, criarPartoTx, corrigirPartoTx } from "./registros.js";
-import { editarPesagemTx } from "../rebanho/animais.js";
+import { adicionarEscorePartoTx, criarPartoTx, corrigirPartoTx, consultarVinculoPartoTx } from "./registros.js";
+import { cadastrarAnimalComEventosTx, cadastrarTx, editarPesagemTx } from "../rebanho/animais.js";
+import { cadastrarAnimalSchema } from "../rebanho/schemas.js";
 import { lerPartoTx } from "./partos.js";
 import { registrarColostroTx, corrigirColostroTx } from "./colostro.js";
 import { conferirFatosNaBaixa, conferirHistoricoDosFatos } from "../fatos.js";
+import { consultarNascimentosDaMaeTx, contarSaldoIdentificadoTx, gravarPartoDeclaradoTx, vincularCriaAoPartoTx, vincularCriaAoRelatoTx } from "./maternidade.js";
 const suite = process.env.PECUARIA_DB_INTEGRATION === "1" ? describe : describe.skip;
 const rollback = new Error("ROLLBACK_FIXTURES_PARTO");
 async function emRollback(executar: (tx: Prisma.TransactionClient) => Promise<void>) {
@@ -30,6 +32,159 @@ async function fixtures(tx: Prisma.TransactionClient) {
   return { sitio, matriz };
 }
 suite("parto/pós-parto com fixtures inteiramente revertidas", () => {
+  it("completa o relato mensal com a referência estimada da cria e conserva o saldo", async () => {
+    await emRollback(async tx => {
+      const { sitio, matriz } = await fixtures(tx);
+      await tx.animal.update({ where: { id: matriz.id }, data: { partosAntesDaEntrada: 1 } });
+      const relato = await gravarPartoDeclaradoTx(tx, matriz.id, sitio.id, {
+        id: randomUUID(), saldoAnterior: "INCLUIDO", crias: [], referencia: "2023-04",
+      }, null);
+      const cria = await tx.animal.create({ data: {
+        brinco: randomUUID(), sexo: "M", origem: "COMPRADO", maeId: matriz.id,
+        dataNascimento: new Date("2023-04-22"), nascimentoEstimado: true, dataEntrada: new Date("2025-01-01"),
+        localizacoes: { create: { propriedadeId: sitio.id, desde: new Date("2025-01-01") } },
+      } });
+      await vincularCriaAoRelatoTx(tx, cria.id, matriz.id, sitio.id, relato.id, null);
+      expect(await tx.partoDeclarado.findUniqueOrThrow({ where: { id: relato.id } })).toMatchObject({
+        referencia: "2023-04-22", fonteData: "NASCIMENTO_CRIAS", nascimentoEstimado: true, versao: 2,
+      });
+      expect(await contarSaldoIdentificadoTx(tx, matriz.id)).toBe(1);
+      expect(await tx.partoAnimal.count({ where: { animalId: matriz.id } })).toBe(0);
+      const auditoria = await tx.auditoriaPecuaria.findFirstOrThrow({ where: { entidadeId: relato.id, acao: "VINCULO_CRIA" } });
+      expect(auditoria.antes).toMatchObject({ referencia: "2023-04", fonteData: "RELATO" });
+    });
+  });
+
+  it("identifica um dos dois partos anteriores no próprio cadastro da matriz", async () => {
+    await emRollback(async tx => {
+      const { sitio } = await fixtures(tx);
+      const { animal: cria } = await cadastrarTx(tx, cadastrarAnimalSchema.parse({ brinco: randomUUID(), sexo: "F",
+        origem: "COMPRADO", aptidao: "LEITE", propriedadeId: sitio.id, dataNascimento: "2023-04-22", dataEntrada: "2025-01-01" }), null);
+      const id = randomUUID();
+      const cadastro = cadastrarAnimalSchema.parse({ chaveCadastro: randomUUID(), brinco: randomUUID(), sexo: "F",
+        origem: "COMPRADO", aptidao: "LEITE", propriedadeId: sitio.id, dataNascimento: "2019-04-01", dataEntrada: "2025-01-01",
+        partosAntesDaEntrada: 2, partosDeclarados: [{ id, saldoAnterior: "INCLUIDO", crias: [{ animalId: cria.id, maeGeneticaDeclarada: true }] }],
+      });
+      const { animal: mae } = await cadastrarAnimalComEventosTx(tx, cadastro, null);
+      expect((await cadastrarAnimalComEventosTx(tx, cadastro, null)).animal.id).toBe(mae.id);
+      await expect(cadastrarAnimalComEventosTx(tx, { ...cadastro, partosAntesDaEntrada: 3 }, null)).rejects.toThrow(/Chave de reenvio/);
+      expect(await tx.animal.findUniqueOrThrow({ where: { id: cria.id } })).toMatchObject({ maeId: mae.id });
+      expect(await tx.animal.findUniqueOrThrow({ where: { id: mae.id } })).toMatchObject({ partosAntesDaEntrada: 2 });
+      expect(await tx.partoDeclarado.findUniqueOrThrow({ where: { id } })).toMatchObject({ referencia: "2023-04-22", animalId: mae.id });
+      expect(await contarSaldoIdentificadoTx(tx, mae.id)).toBe(1);
+      expect(await tx.partoAnimal.count({ where: { animalId: mae.id } })).toBe(0);
+      expect(await tx.lactacaoAnimal.count({ where: { animalId: mae.id } })).toBe(0);
+    });
+  });
+
+  it("concilia uma cria comprada com finalidade conhecida e preserva as regras de movimentação", async () => {
+    await emRollback(async tx => {
+      const { sitio, matriz } = await fixtures(tx);
+      const data = new Date("2025-01-01");
+      const cria = await tx.animal.create({ data: {
+        brinco: randomUUID(), sexo: "M", origem: "COMPRADO", dataNascimento: data, dataEntrada: data,
+        localizacoes: { create: { propriedadeId: sitio.id, desde: data } },
+        destinos: { create: { desde: data, aptidao: "CORTE" } },
+      } });
+      const relato = await gravarPartoDeclaradoTx(tx, matriz.id, sitio.id, {
+        id: randomUUID(), crias: [{ animalId: cria.id }], saldoAnterior: "ADICIONAL",
+      }, null);
+      const parcial = await gravarPartoDeclaradoTx(tx, matriz.id, sitio.id, {
+        id: randomUUID(), crias: [], referencia: "2025", saldoAnterior: "A_CONFERIR",
+      }, null);
+      const dados = { chave: randomUUID(), animalId: matriz.id, propriedadeId: sitio.id, data: "2025-01-01",
+        semTentativa: true as const, tipo: "NORMAL" as const, iniciarLactacao: false,
+        crias: [{ animalExistenteId: cria.id, viva: true, sexo: "M" as const, aptidao: "LEITE" as const }] };
+      await expect(criarPartoTx(tx, { ...dados, declaracaoId: parcial.id, crias: [], tipo: "NATIMORTO" }, null)).rejects.toMatchObject({ campo: "declaracaoId" });
+      await expect(criarPartoTx(tx, { ...dados, declaracaoId: relato.id, declaracaoVersao: 8 }, null)).rejects.toMatchObject({ campo: "declaracaoId" });
+      const parto = await criarPartoTx(tx, { ...dados, declaracaoId: relato.id, declaracaoVersao: relato.versao }, null);
+      expect(parto.crias[0]).toMatchObject({ animalId: cria.id, fichaPreexistente: true, aptidao: "CORTE", filiacaoSnapshot: { receptoraId: null, maeId: null } });
+      expect(await tx.animal.findUniqueOrThrow({ where: { id: cria.id } })).toMatchObject({ origem: "COMPRADO", dataEntrada: data });
+      await expect(conferirHistoricoDosFatos(tx, [cria.id])).resolves.toBeUndefined();
+      await tx.partoAnimal.update({ where: { id: parto.id }, data: { status: "ANULADO", motivoAnulacao: "Relato revisto", anuladoEm: new Date() } });
+      const versaoAtual = await tx.partoDeclarado.findUniqueOrThrow({ where: { id: relato.id } });
+      await tx.criaPartoDeclarado.update({ where: { animalId: cria.id }, data: { maeGeneticaDeclarada: true } });
+      await expect(criarPartoTx(tx, { ...dados, chave: randomUUID(), declaracaoId: relato.id, declaracaoVersao: versaoAtual.versao }, null))
+        .rejects.toThrow(/mãe genética da ficha mudou/);
+      await tx.criaPartoDeclarado.update({ where: { animalId: cria.id }, data: { maeGeneticaDeclarada: false } });
+      const vigente = await criarPartoTx(tx, { ...dados, chave: randomUUID(), declaracaoId: relato.id, declaracaoVersao: relato.versao + 1 }, null);
+      expect(vigente.crias[0].animalId).toBe(cria.id);
+      const historico = await tx.criaParto.findMany({ where: { animalId: cria.id } });
+      expect(historico).toHaveLength(2);
+      expect(historico).toEqual(expect.arrayContaining([expect.objectContaining({ partoId: parto.id, statusParto: "ANULADO" }),
+        expect.objectContaining({ partoId: vigente.id, statusParto: "VALIDO" })]));
+
+    });
+  });
+
+  it("mantém o vínculo do parto anulado e permite registrar o parto válido da gestação reaberta", async () => {
+    await emRollback(async tx => {
+      const { sitio, matriz } = await fixtures(tx);
+      const tentativa = await tx.tentativaReprodutiva.create({ data: { animalId: matriz.id, propriedadeId: sitio.id,
+        tipo: "COBERTURA", data: new Date("2025-02-01"), ciclo: 1, ordem: 1, origemMaterial: "DOCUMENTADA", geneticaSnapshot: {} } });
+      const gestacao = await tx.gestacaoAnimal.create({ data: { animalId: matriz.id, propriedadeId: sitio.id,
+        tentativaId: tentativa.id, confirmadaEm: new Date("2025-04-01") } });
+      const dados = { chave: randomUUID(), animalId: matriz.id, propriedadeId: sitio.id, data: "2025-10-12", tipo: "NATIMORTO" as const,
+        gestacaoId: gestacao.id, tentativaConfirmadaId: tentativa.id, iniciarLactacao: false, crias: [] };
+      const anterior = await criarPartoTx(tx, dados, null);
+      await tx.partoAnimal.update({ where: { id: anterior.id }, data: { status: "ANULADO", motivoAnulacao: "Registro revisto", anuladoEm: new Date() } });
+      await tx.gestacaoAnimal.update({ where: { id: gestacao.id }, data: { encerradaEm: null, tipoEncerramento: null, motivoEncerramento: null } });
+      const vigente = await criarPartoTx(tx, { ...dados, chave: randomUUID() }, null);
+      expect(vigente.id).not.toBe(anterior.id);
+      expect(await tx.partoAnimal.count({ where: { gestacaoId: gestacao.id } })).toBe(2);
+      expect(await tx.partoAnimal.count({ where: { tentativaConfirmadaId: tentativa.id, status: "VALIDO" } })).toBe(1);
+    });
+  });
+
+  it("confere a tentativa da gestação após transferência e mostra a previsão disponível na data escolhida", async () => {
+    await emRollback(async tx => {
+      const { sitio, matriz } = await fixtures(tx);
+      const destino = await tx.propriedade.create({ data: { nome: randomUUID() } });
+      const transferencia = new Date("2025-06-01");
+      await tx.localizacaoAnimal.updateMany({ where: { animalId: matriz.id }, data: { ate: transferencia } });
+      await tx.localizacaoAnimal.create({ data: { animalId: matriz.id, propriedadeId: destino.id, desde: transferencia } });
+      const tentativa = await tx.tentativaReprodutiva.create({ data: { animalId: matriz.id, propriedadeId: sitio.id,
+        tipo: "IA", data: new Date("2025-02-01"), ciclo: 1, ordem: 1, origemMaterial: "DOCUMENTADA", geneticaSnapshot: {} } });
+      const gestacao = await tx.gestacaoAnimal.create({ data: { animalId: matriz.id, propriedadeId: sitio.id,
+        tentativaId: tentativa.id, confirmadaEm: new Date("2025-04-01"), previsaoParto: new Date("2025-11-20") } });
+      await tx.historicoPrevisaoParto.create({ data: { gestacaoId: gestacao.id, previsaoAnterior: null, previsaoNova: gestacao.previsaoParto,
+        criadoEm: new Date("2025-09-02T01:00:00Z"), motivo: "Previsão informada", origem: "MANUAL" } });
+      expect(await consultarVinculoPartoTx(tx, matriz.id, destino.id, "2025-08-31")).toMatchObject({
+        tentativas: [], tentativaVinculadaForaDoSitio: true, gestacao: { tentativaId: tentativa.id, previsaoParto: null },
+      });
+      expect((await consultarVinculoPartoTx(tx, matriz.id, destino.id, "2025-09-01")).gestacao?.previsaoParto).toEqual(gestacao.previsaoParto);
+    });
+  });
+
+  it("vincula pelo pedigree da doadora de TE e recusa um pai incompatível", async () => {
+    await emRollback(async tx => {
+      const { sitio, matriz } = await fixtures(tx);
+      const local = { propriedadeId: sitio.id, desde: new Date("2024-01-01") };
+      const genitor = (sexo: "M" | "F") => tx.animal.create({ data: { brinco: randomUUID(), sexo, origem: "COMPRADO",
+        dataNascimento: new Date("2020-01-01"), dataEntrada: local.desde, localizacoes: { create: local } } });
+      const doadora = await genitor("F"), pai = await genitor("M"), outro = await genitor("M");
+      const data = new Date("2025-02-01");
+      const tentativa = await tx.tentativaReprodutiva.create({ data: { animalId: matriz.id, propriedadeId: sitio.id,
+        tipo: "TE", data: new Date("2024-05-01"), ciclo: 1, ordem: 1, origemMaterial: "DOCUMENTADA",
+        geneticaSnapshot: { mae: { id: doadora.id, externo: false }, pai: { id: pai.id, externo: false } } } });
+      const parto = await tx.partoAnimal.create({ data: { animalId: matriz.id, propriedadeId: sitio.id, data, tipo: "NORMAL", tentativaConfirmadaId: tentativa.id } });
+      const consultar = (mae: string) => consultarNascimentosDaMaeTx(tx, mae, sitio.id, "2025-02-01");
+      expect((await consultar(doadora.id)).partosSemCria).toMatchObject([{ id: parto.id, matriz: { id: matriz.id } }]);
+      expect((await consultar(matriz.id)).partosSemCria).toEqual([]);
+      const criaComOutroPai = await tx.animal.create({ data: { brinco: randomUUID(), sexo: "F", origem: "COMPRADO",
+        dataNascimento: data, dataEntrada: data, maeId: doadora.id, paiId: outro.id, localizacoes: { create: { propriedadeId: sitio.id, desde: data } } } });
+      await expect(vincularCriaAoPartoTx(tx, criaComOutroPai.id, doadora.id, sitio.id, parto.id, null)).rejects.toThrow(/pai informado diverge/);
+      const { animal: cria } = await cadastrarTx(tx, cadastrarAnimalSchema.parse({
+        brinco: randomUUID(), sexo: "F", origem: "COMPRADO", aptidao: "LEITE", propriedadeId: sitio.id,
+        dataNascimento: "2025-02-01", dataEntrada: "2025-02-04", maeId: doadora.id, partoOrigemId: parto.id,
+      }), null);
+      expect(await tx.animal.findUniqueOrThrow({ where: { id: cria.id } })).toMatchObject({ maeId: doadora.id, paiId: pai.id });
+      expect(await tx.criaParto.findFirstOrThrow({ where: { partoId: parto.id } })).toMatchObject({ animalId: cria.id, fichaPreexistente: true, filiacaoSnapshot: { receptoraId: matriz.id, maeId: doadora.id } });
+      expect(await consultar(doadora.id)).toMatchObject({ partosSemCria: [], criasCadastradas: [{ id: cria.id }] });
+      await expect(vincularCriaAoPartoTx(tx, cria.id, doadora.id, sitio.id, parto.id, null)).rejects.toThrow(/já tem uma cria/);
+      await expect(conferirHistoricoDosFatos(tx, [cria.id])).resolves.toBeUndefined();
+    });
+  });
   it("ECC numérico no parto usa data persistida e inclusão posterior é idempotente e isolada por sítio", async () => {
     await emRollback(async tx => {
       const { sitio, matriz } = await fixtures(tx);

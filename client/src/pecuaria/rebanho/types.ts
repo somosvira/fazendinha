@@ -178,6 +178,7 @@ export type FiliacaoInput = {
 };
 
 export type CadastrarAnimalInput = {
+  chaveCadastro?: string;
   brinco: string;
   nome?: string | null;
   brincoEletronico?: string | null;
@@ -190,7 +191,7 @@ export type CadastrarAnimalInput = {
   partosAntesDaEntrada?: number;
   partosDeclarados?: Omit<PartoEntrada, "identidades">[];
   declaracaoOrigemId?: string;
-  criaPartoOrigemId?: string;
+  partoOrigemId?: string;
   partoNaEntrada?: Omit<PartoInput, "animalId" | "propriedadeId">;
   observacao?: string | null;
   propriedadeId: number;

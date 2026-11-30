@@ -366,10 +366,10 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
   });
   it("lactação histórica não se sobrepõe a lactação posterior encerrada", async () => {
     const a = await animal();
-    const parto = await criarParto({ ...base(a, "2026-09-01"), tipo: "NATIMORTO", iniciarLactacao: true, crias: [] }, null);
+    const parto = await criarParto({ ...base(a, "2026-09-01"), semTentativa: true, tipo: "NATIMORTO", iniciarLactacao: true, crias: [] }, null);
     const lactacao = await prisma.lactacaoAnimal.findFirstOrThrow({ where: { partoId: parto.id } });
     await encerrarLactacao(lactacao.id, propriedadeId, "2026-10-01", "Secagem observada", null);
-    await expect(criarParto({ ...base(a, "2026-08-01"), tipo: "NATIMORTO", iniciarLactacao: true, crias: [] }, null)).rejects.toThrow(/sobrepõe/);
+    await expect(criarParto({ ...base(a, "2026-08-01"), semTentativa: true, tipo: "NATIMORTO", iniciarLactacao: true, crias: [] }, null)).rejects.toThrow(/sobrepõe/);
     expect(await prisma.partoAnimal.count({ where: { animalId: a } })).toBe(1);
     expect(await prisma.lactacaoAnimal.count({ where: { animalId: a } })).toBe(1);
   });
@@ -538,13 +538,14 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
   it("aborto/natimorto contam parto sem criar lactação presumida nem animal ativo", async () => {
     const a = await animal();
     const p = await criarParto(
-      { ...base(a), tipo: "ABORTO", observacao: "Aborto observado no cenário fictício desta validação", iniciarLactacao: false, crias: [] },
+      { ...base(a), semTentativa: true, tipo: "ABORTO", observacao: "Aborto observado no cenário fictício desta validação", iniciarLactacao: false, crias: [] },
       null,
     );
     expect(p.crias).toHaveLength(0);
     const p2 = await criarParto(
       {
         ...base(a, "2026-09-10"),
+        semTentativa: true,
         tipo: "NATIMORTO",
         iniciarLactacao: false,
         crias: [{ viva: false, sexo: "F", aptidao: "LEITE" }],
@@ -562,6 +563,7 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
       criarParto(
         {
           ...base(a, "2026-09-15"),
+          semTentativa: true,
           tipo: "ABORTO", observacao: "Aborto observado no cenário fictício desta validação",
           iniciarLactacao: false,
           crias: [{ viva: true, sexo: "F", aptidao: "LEITE" }],
@@ -1243,7 +1245,7 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
     await prisma.periodoReprodutivoAnimal.deleteMany({ where: { animalId: a } });
     await prisma.periodoReprodutivoAnimal.create({ data: { animalId: a, tipo: "RECEPTORA", inicio: new Date("2026-01-01"), origem: "IDEAGRI" } });
     expect((await buscarFicha(a, propriedadeId)).papelReprodutivo).toBe("RECEPTORA");
-    const parto = await criarParto({ ...base(a, "2026-09-01"), tipo: "NORMAL", iniciarLactacao: false, crias: [{ viva: true, sexo: "F", aptidao: "LEITE" }] }, null);
+    const parto = await criarParto({ ...base(a, "2026-09-01"), semTentativa: true, tipo: "NORMAL", iniciarLactacao: false, crias: [{ viva: true, sexo: "F", aptidao: "LEITE" }] }, null);
     const cria = await prisma.animal.findUniqueOrThrow({ where: { id: parto.crias[0].animalId! } });
     animais.push(cria.id);
     expect(cria.maeId).toBeNull();
@@ -1255,7 +1257,7 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
     expect(await buscarFicha(a, propriedadeId)).toMatchObject({ papelReprodutivo: null, papelReprodutivoEstado: "CONFLITO" });
     const consulta = await listar({ situacao: "ATIVO", papelReprodutivo: "RECEPTORA", page: 1, pageSize: 100 }, propriedadeId);
     expect(consulta.itens.some(item => item.id === a)).toBe(false);
-    await expect(criarParto({ ...base(a, "2026-09-01"), tipo: "NORMAL", iniciarLactacao: false, crias: [{ viva: true, sexo: "F", aptidao: "LEITE" }] }, null)).rejects.toThrow(/conflitante/);
+    await expect(criarParto({ ...base(a, "2026-09-01"), semTentativa: true, tipo: "NORMAL", iniciarLactacao: false, crias: [{ viva: true, sexo: "F", aptidao: "LEITE" }] }, null)).rejects.toThrow(/conflitante/);
     expect(await prisma.partoAnimal.count({ where: { animalId: a } })).toBe(0);
   });
 

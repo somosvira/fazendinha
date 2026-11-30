@@ -6,6 +6,10 @@ const data = z.string().date();
 const motivo = z.string().trim().min(5).max(1000);
 const texto = z.string().trim().max(1000).nullish();
 const peso = z.number().positive().max(99999);
+export const filiacaoCriaPartoSchema = z.object({
+  maeId: z.string().nullish(), maeExternaId: z.string().nullish(),
+  paiId: z.string().nullish(), paiExternoId: z.string().nullish(), receptoraId: z.string().nullish(),
+});
 export const ocorrenciaRetencaoSchema = z.discriminatedUnion("acao", [
   z.object({ acao: z.literal("VINCULAR"), ocorrenciaId: uuid }).strict(),
   z.object({ acao: z.literal("CRIAR"), impacto:confirmacaoImpactoSchema.optional(), doencaId: uuid, inicio: data, observacao: texto }).strict(),
@@ -39,6 +43,7 @@ const camposCriacao = z.object({
   tentativaConfirmadaId: uuid.nullish(),
   semTentativa: z.literal(true).optional(),
   declaracaoId: uuid.optional(),
+  declaracaoVersao: z.number().int().positive().optional(),
   iniciarLactacao: z.boolean().default(false),
   crias: z.array(z.object({ animalExistenteId: uuid.optional(), viva: z.boolean(), sexo: z.enum(["F", "M"]), aptidao: z.enum(["LEITE", "CORTE", "REPRODUCAO"]), brinco: z.string().trim().min(1).max(39).nullish(), nome: z.string().trim().max(120).nullish(), loteId: uuid.nullish(), pesoKg: peso.nullish() }).strict()).max(10).default([]),
 }).strict();
@@ -50,7 +55,7 @@ export const partoAmpliadoSchema = camposCriacao.superRefine((v, ctx) => {
   if (v.escoreMatriz && v.escoreMatriz.acao !== "REGISTRAR") ctx.addIssue({ code: "custom", path: ["escoreMatriz"], message: "Criação do parto admite registro de escore; revisões exigem parto existente" });
   if (v.ocorrenciaRetencao?.acao === "DESVINCULAR" || v.pesoMatriz?.acao === "DESVINCULAR" || v.pesoMatriz?.acao === "CORRIGIR") ctx.addIssue({ code: "custom", message: "Correção ou desvínculo exige parto existente" });
 });
-export const partoEntradaSchema = camposCriacao.omit({ animalId: true, propriedadeId: true, gestacaoId: true, tentativaConfirmadaId: true, declaracaoId: true });
+export const partoEntradaSchema = camposCriacao.omit({ animalId: true, propriedadeId: true, gestacaoId: true, tentativaConfirmadaId: true, declaracaoId: true, declaracaoVersao: true });
 // Conversão para aborto e alteração da observação dependem do fato anterior, conferido pelo serviço.
 export const correcaoPartoAmpliadaSchema = z.object({
   propriedadeId: z.number().int().positive(), chave: uuid.optional(), motivo, versaoEsperada: z.number().int().positive().optional(), ...campos,

@@ -36,6 +36,7 @@ function FormNovoAnimal({ onVoltar }: { onVoltar: () => void }) {
   const [erroGeral, setErroGeral] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
   const envio = useRef(false);
+  const chaveCadastro = useRef<string>();
   useEffect(() => registrarGuardaNavegacao(async () => !envio.current), []);
   useEffect(() => {
     const url = window.location.href;
@@ -60,7 +61,11 @@ function FormNovoAnimal({ onVoltar }: { onVoltar: () => void }) {
     if (Object.keys(validacao).length) { cadastro.irParaPrimeiroErro(validacao); return; }
     envio.current = true; setSalvando(true); setErroGeral(null);
     try {
-      const animal = await cadastrarAnimal({ ...cadastro.montarPayload(), origem, propriedadeId: Number(cadastro.propriedadeId) });
+      const dados = cadastro.montarPayload();
+      const temMaternidade = dados.partosDeclarados?.length || dados.partoNaEntrada || dados.declaracaoOrigemId || dados.partoOrigemId;
+      if (temMaternidade && !chaveCadastro.current) chaveCadastro.current = crypto.randomUUID();
+      const animal = await cadastrarAnimal({ ...dados, origem, propriedadeId: Number(cadastro.propriedadeId),
+        ...(temMaternidade ? { chaveCadastro: chaveCadastro.current } : {}) });
       if (animal.avisos?.length) toast.warn("Animal salvo com aviso", animal.avisos.map((aviso) => aviso.mensagem).join(" · "));
       envio.current = false;
       navegarPara(linkFichaAnimal(animal.id, retornoRebanhoDaUrl()));

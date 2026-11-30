@@ -6,6 +6,7 @@ import {
   revisarPartoDeclarado,
   type PartoDeclarado,
 } from "./maternidade-api";
+import { linkFichaAnimal } from "../lib/navegacao";
 import { IdentificarParto, referenciaParto } from "./IdentificarParto";
 
 export function DeclararPartoModal({
@@ -44,6 +45,10 @@ export function DetalhePartoDeclarado({
   edicao?: { animalId: string; sitio: number; aoSalvar: () => void };
 }) {
   const [editando, setEditando] = useState(false);
+  const referenciaDivergente = detalhe.fonteData === "NASCIMENTO_CRIAS" && detalhe.crias.length > 0 && (
+    detalhe.crias.some(c => c.cria.dataNascimento.slice(0, 10) !== detalhe.referencia) ||
+    detalhe.crias.some(c => c.cria.nascimentoEstimado) !== detalhe.nascimentoEstimado
+  );
   const [motivo, setMotivo] = useState("");
   return (
     <DialogFinanceiro
@@ -58,7 +63,7 @@ export function DetalhePartoDeclarado({
       rodape={
         edicao &&
         !editando &&
-        !detalhe.parto && (
+        detalhe.parto?.status !== "VALIDO" && (
           <Button type="button" secondary onClick={() => setEditando(true)}>
             Rever declaração
           </Button>
@@ -143,6 +148,14 @@ export function DetalhePartoDeclarado({
               {referenciaParto(detalhe.criadoEm.slice(0, 10))}
             </dd>
           </div>
+          {detalhe.crias.length > 0 && <div>
+            <dt className="text-ink-3">Crias vinculadas</dt>
+            {detalhe.crias.map(({ cria }) => <dd key={cria.id}>
+              <a className="text-primary underline" href={linkFichaAnimal(cria.id)}>{[cria.brinco, cria.nome].filter(Boolean).join(" · ")}</a>
+              {" · "}{referenciaParto(cria.dataNascimento.slice(0, 10))}{cria.nascimentoEstimado && " · estimado"}
+            </dd>)}
+            {referenciaDivergente && <dd className="mt-1 text-sm">A data ou a precisão do nascimento na ficha diverge da referência guardada. Confira a declaração.</dd>}
+          </div>}
           {detalhe.observacao && (
             <div>
               <dt className="text-ink-3">Fonte ou observação</dt>

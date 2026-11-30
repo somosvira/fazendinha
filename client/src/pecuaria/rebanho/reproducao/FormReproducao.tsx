@@ -277,9 +277,23 @@ export function FormReproducao({
   const [revelarPos, setRevelarPos] = useState(0);
   const [revelarDestino, setRevelarDestino] = useState(0);
   const [destinoCriaPendente, setDestinoCriaPendente] = useState(false);
-  const [crias, setCrias] = useState<CriaInput[]>(criasIniciais ?? [
+  const [crias, setCrias] = useState<CriaInput[]>(criasIniciais?.length ? criasIniciais : [
     { viva: true, sexo: "F", aptidao: "LEITE" },
   ]);
+  const criaInicialIntacta = useRef(!criasIniciais?.length);
+  const ultimaSelecaoCrias = useRef(criasIniciais);
+  useEffect(() => {
+    if (ultimaSelecaoCrias.current === criasIniciais) return;
+    ultimaSelecaoCrias.current = criasIniciais;
+    const substituirInicial = criaInicialIntacta.current && !!criasIniciais?.length;
+    if (substituirInicial) criaInicialIntacta.current = false;
+    setCrias(atuais => {
+      const vinculadas = (criasIniciais ?? []).map(c => ({
+        ...c, pesoKg: atuais.find(a => a.animalExistenteId === c.animalExistenteId)?.pesoKg,
+      }));
+      return substituirInicial ? vinculadas : [...vinculadas, ...atuais.filter(c => !c.animalExistenteId)];
+    });
+  }, [criasIniciais]);
   const [lactacao, setLactacao] = useState(false);
   const [situacao, setSituacao] = useState<SituacaoInicialInput["situacao"]>("VAZIA");
   const [classeReprodutiva, setClasseReprodutiva] = useState("");
@@ -629,6 +643,7 @@ export function FormReproducao({
     <ConfirmDialog open={confirmarSaida} title="Descartar alterações?" message="A avaliação preenchida não será salva." confirmLabel="Descartar alterações" cancelLabel="Continuar editando" tone="danger" processando={ocupado} onConfirm={() => responderSaida(true)} onCancel={() => responderSaida(false)}/>
     <FormShellReproducao
       inline={inline} pagina={pagina}
+      sobreDetalhe={matrizEmCadastro}
       titulo={TITULOS[acao]}
       onFechar={solicitarSaida}
       bloqueado={ocupado}
@@ -654,6 +669,7 @@ export function FormReproducao({
         className="repro-registro"
         onSubmit={(e) => {
           e.preventDefault();
+          e.stopPropagation();
           void salvar();
         }}
       >
@@ -871,7 +887,7 @@ export function FormReproducao({
           </ConfirmacaoCiencia>
           </>
         )}
-        {acao === "parto" && <PartoCampos revelarPos={revelarPos} revelarDestino={revelarDestino} revelarEscore={revelarEscore} revelarExplicacao={revelarExplicacao} lotesCarregando={catalogosCarregando} onDestinoPendente={setDestinoCriaPendente} valor={dadosParto} onChange={setDadosParto} crias={crias} setCrias={setCrias} lotes={lotes} lactacao={lactacao} setLactacao={setLactacao} animalId={matrizEmCadastro ? "" : animalId} propriedadeId={propriedadeId ?? undefined} />}
+        {acao === "parto" && <PartoCampos revelarPos={revelarPos} revelarDestino={revelarDestino} revelarEscore={revelarEscore} revelarExplicacao={revelarExplicacao} lotesCarregando={catalogosCarregando} onDestinoPendente={setDestinoCriaPendente} valor={dadosParto} onChange={setDadosParto} crias={crias} setCrias={setCrias} onEditarCrias={() => { criaInicialIntacta.current = false; }} lotes={lotes} lactacao={lactacao} setLactacao={setLactacao} animalId={matrizEmCadastro ? "" : animalId} propriedadeId={propriedadeId ?? undefined} />}
         {acao === "situacao" &&
           seletor("situacao", "Situação inicial", situacao, valor => { if (valor === "VAZIA" || valor === "DESCONHECIDA") setSituacao(valor); }, [
             ["VAZIA", "Vazia"],
@@ -930,9 +946,9 @@ export function FormReproducao({
   );
 }
 
-function FormShellReproducao({ inline, pagina, titulo, onFechar, bloqueado, rodape, children }: { inline: boolean; pagina: boolean; titulo: string; onFechar: () => void; bloqueado: boolean; rodape: ReactNode; children: ReactNode }) {
+function FormShellReproducao({ inline, pagina, sobreDetalhe, titulo, onFechar, bloqueado, rodape, children }: { inline: boolean; pagina: boolean; sobreDetalhe?: boolean; titulo: string; onFechar: () => void; bloqueado: boolean; rodape: ReactNode; children: ReactNode }) {
   if (pagina) return <div className="repro-avaliacao-pagina"><PageHeader titulo={titulo} acao={<div className="flex flex-wrap justify-end gap-2">{rodape}</div>} /><section className="repro-avaliacao-corpo">{children}</section></div>;
-  return inline ? <section className="grid gap-4 rounded-lg border border-border p-4"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{titulo}</h3><div className="flex flex-wrap gap-2">{rodape}</div></div>{children}</section> : <PainelCadastro aberto titulo={titulo} onFechar={onFechar} bloqueado={bloqueado} rodape={rodape}>{children}</PainelCadastro>;
+  return inline ? <section className="grid gap-4 rounded-lg border border-border p-4"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{titulo}</h3><div className="flex flex-wrap gap-2">{rodape}</div></div>{children}</section> : <PainelCadastro aberto camada={sobreDetalhe ? "sobreDetalhe" : "padrao"} titulo={titulo} onFechar={onFechar} bloqueado={bloqueado} rodape={rodape}>{children}</PainelCadastro>;
 }
 
 function ConferenciaAvaliacao({ input, animal, tipoExame, expandirVinculos }: { input: AvaliacaoInput; animal: string; tipoExame?: TipoExame; expandirVinculos: boolean }) {

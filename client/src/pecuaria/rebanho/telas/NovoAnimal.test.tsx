@@ -339,3 +339,21 @@ it("inclui um relato sem cria no mesmo cadastro e conserva o saldo informado", a
     partosDeclarados: [expect.objectContaining({ crias: [], referencia: null, saldoAnterior: "INCLUIDO" })],
   })));
 });
+
+it("guarda o parto acompanhado no rascunho até a confirmação da matriz", async () => {
+  vi.mocked(cadastrarAnimal).mockResolvedValue({ id: "matriz", avisos: [] } as never);
+  await montar();
+  await alterarControle(screen.getByLabelText("Sítio"), { target: { value: "1" } });
+  fireEvent.change(screen.getByLabelText("Brinco"), { target: { value: "FM-22" } });
+  fireEvent.click(screen.getByRole("button", { name: "Registrar parto" }));
+  const dialogo = await screen.findByRole("dialog", { name: "Registrar parto" });
+  await waitFor(() => expect(within(dialogo).queryByText("Carregando lotes do sítio…")).toBeNull());
+  fireEvent.submit(dialogo.querySelector("form")!);
+  expect(await screen.findByRole("button", { name: "Remover parto acompanhado" })).toBeTruthy();
+  expect(cadastrarAnimal).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Salvar animal" }));
+  await waitFor(() => expect(cadastrarAnimal).toHaveBeenCalledWith(expect.objectContaining({
+    brinco: "FM-22", partoNaEntrada: expect.objectContaining({ semTentativa: true, crias: [expect.objectContaining({ viva: true })] }),
+  })));
+  expect(cadastrarAnimal).toHaveBeenCalledTimes(1);
+});

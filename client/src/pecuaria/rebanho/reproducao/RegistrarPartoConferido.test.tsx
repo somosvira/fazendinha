@@ -7,6 +7,7 @@ import {
   listarPartosDeclarados,
 } from "./maternidade-api";
 import { registrarParto } from "./api";
+import { RebanhoApiError } from "../api";
 
 vi.mock("./maternidade-api", () => ({
   consultarContextoParto: vi.fn(),
@@ -34,8 +35,9 @@ vi.mock("./FormReproducao", () => ({
             propriedadeId: 1,
             data: "2026-11-27",
             chave: "parto",
+            iniciarLactacao: false,
             crias: [],
-          })
+          }).catch(() => {})
         }
       >
         Salvar teste
@@ -48,8 +50,7 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-it("só abre o parto após confirmação e grava a tentativa selecionada", async () => {
-  const contexto = {
+const contexto = {
     situacao: "GESTANTE",
     gestacao: { id: "g", tentativaId: "t", previsaoParto: "2026-11-26" },
     tentativas: [
@@ -70,6 +71,8 @@ it("só abre o parto após confirmação e grava a tentativa selecionada", async
       },
     ],
   };
+
+function abrir() {
   vi.mocked(consultarContextoParto).mockResolvedValue(contexto);
   vi.mocked(listarPartosDeclarados).mockResolvedValue([]);
   render(
@@ -98,6 +101,10 @@ it("só abre o parto após confirmação e grava a tentativa selecionada", async
       onFechar={vi.fn()}
     />,
   );
+}
+
+it("só abre o parto após confirmação e grava a tentativa selecionada", async () => {
+  abrir();
   expect(screen.queryByText("Parto e pós-parto")).toBeNull();
   expect(await screen.findByText("26/11/2026")).toBeTruthy();
   expect(screen.getByText("Aurora")).toBeTruthy();
@@ -116,4 +123,36 @@ it("só abre o parto após confirmação e grava a tentativa selecionada", async
       }),
     ),
   );
+});
+
+it("repete o mesmo envio após perder a resposta sem descartar a confirmação", async () => {
+  vi.mocked(registrarParto).mockRejectedValueOnce(new TypeError("Conexão interrompida")).mockResolvedValue({ id: "parto", animalId: "receptora", data: "2026-11-27" });
+  abrir();
+  await screen.findByText("Aurora");
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar tentativa e continuar" }));
+  const salvar = await screen.findByRole("button", { name: "Salvar teste" });
+  fireEvent.click(salvar);
+  await vi.waitFor(() => expect(registrarParto).toHaveBeenCalledTimes(1));
+  fireEvent.click(salvar);
+  await vi.waitFor(() => expect(registrarParto).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(registrarParto).mock.calls[1]).toEqual(vi.mocked(registrarParto).mock.calls[0]);
+  expect(consultarContextoParto).toHaveBeenCalledTimes(1);
+});
+
+it("reconfere uma tentativa invalidada no servidor mantendo o rascunho e a matriz", async () => {
+  vi.mocked(registrarParto).mockRejectedValueOnce(new RebanhoApiError("Gestação revista", 409, "CONFLITO", "gestacaoId")).mockResolvedValue({ id: "parto", animalId: "receptora", data: "2026-11-27" });
+  abrir();
+  await screen.findByText("Aurora");
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar tentativa e continuar" }));
+  const salvar = await screen.findByRole("button", { name: "Salvar teste" });
+  vi.mocked(consultarContextoParto).mockResolvedValue({ situacao: "DESCONHECIDA", gestacao: null, tentativas: [] });
+  fireEvent.click(salvar);
+  const continuar = await screen.findByRole("button", { name: "Continuar sem tentativa" });
+  expect(screen.getByText("Gestação revista")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Salvar teste", hidden: true })).toBe(salvar);
+  fireEvent.click(continuar);
+  fireEvent.click(salvar);
+  await vi.waitFor(() => expect(registrarParto).toHaveBeenLastCalledWith(expect.objectContaining({
+    semTentativa: true, animalId: "receptora", chave: "parto", tentativaConfirmadaId: undefined,
+  })));
 });

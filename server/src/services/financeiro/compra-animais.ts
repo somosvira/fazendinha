@@ -5,7 +5,7 @@ import { registrarEccEntradaTx } from "../pecuaria/rebanho/ecc-entrada.js";
 // ao animal por `ItemOperacao.animalId`.
 import { Prisma } from "@prisma/client";
 import { dinheiro, FinanceiroError } from "./regras.js";
-import { travarAnimais } from "../pecuaria/rebanho/regras.js";
+import { travarVinculosDoCadastroTx } from "../pecuaria/reproducao/maternidade.js";
 import { cadastrarTx, estornarBaixaTx, registrarBaixaTx } from "../pecuaria/rebanho/animais.js";
 import { hojeFazenda, RebanhoError } from "../pecuaria/rebanho/regras.js";
 import type { AnimalCompraInput } from "../pecuaria/rebanho/schemas.js";
@@ -79,11 +79,7 @@ async function baixasAtivasDosAnimais(tx: Prisma.TransactionClient, animalIds: s
  */
 export async function prepararAnimaisTx(tx: Prisma.TransactionClient, ctx: ContextoAnimaisOperacao): Promise<(string | null)[]> {
   if (ctx.tipo === "COMPRA_ANIMAIS" && !ctx.corrigeOperacaoId) {
-    const referencias = ctx.itens.flatMap(({ animal }) => [
-      ...(animal?.partosDeclarados ?? []).flatMap(p => p.crias.map(c => c.animalId)),
-      ...((animal?.declaracaoOrigemId || animal?.criaPartoOrigemId) && animal.maeId ? [animal.maeId] : []),
-    ]);
-    if (referencias.length) await travarAnimais(tx, referencias);
+    await travarVinculosDoCadastroTx(tx, ctx.propriedadeId, ctx.itens.flatMap(i => i.animal ? [i.animal] : []));
     const ids: (string | null)[] = [];
     const exames: Array<{ indice: number; animalId: string; data: string; valor: number }> = [];
     for (const [indice, item] of ctx.itens.entries()) {

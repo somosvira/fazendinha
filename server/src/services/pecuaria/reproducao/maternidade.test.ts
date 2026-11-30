@@ -33,7 +33,7 @@ function banco() {
       create: vi.fn().mockImplementation(async ({ data }) => data),
     },
     criaPartoDeclarado: { findUnique: vi.fn().mockResolvedValue(null) },
-    criaParto: { findUnique: vi.fn().mockResolvedValue(null) },
+    criaParto: { findFirst: vi.fn().mockResolvedValue(null) },
     partoAnimal: {
       count: vi.fn().mockResolvedValue(0),
       findFirst: vi.fn().mockResolvedValue(null),
@@ -66,7 +66,7 @@ it("identifica um parto do saldo a partir do nascimento estimado e grava a autor
 
 it("recusa cria já ligada, referência posterior à entrada e saldo preenchido", async () => {
   const { tx, prisma } = banco();
-  tx.criaParto.findUnique.mockResolvedValueOnce({ id: "existente" });
+  tx.criaParto.findFirst.mockResolvedValueOnce({ id: "existente" });
   await expect(
     gravarPartoDeclaradoTx(prisma, "estrela", 1, entrada, 7),
   ).rejects.toThrow(/já tem um parto/i);

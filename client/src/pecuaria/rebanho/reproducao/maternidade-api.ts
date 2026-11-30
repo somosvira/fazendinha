@@ -8,6 +8,7 @@ export type PartoDeclaradoInput = {
   observacao?: string | null;
 };
 export type PartoDeclarado = Omit<PartoDeclaradoInput, "crias"> & {
+  propriedadeId: number;
   versao: number;
   fonteData: string;
   nascimentoEstimado: boolean;
@@ -27,7 +28,7 @@ export type PartoDeclarado = Omit<PartoDeclaradoInput, "crias"> & {
     }
   >;
 };
-export function listarPartosDeclarados(animalId: string, sitio: number) {
+export function listarPartosDeclarados(animalId: string, sitio?: number) {
   return reqV4<PartoDeclarado[]>(
     `/reproducao/maternidade/${animalId}`,
     undefined,
@@ -65,6 +66,7 @@ export function revisarPartoDeclarado(
 
 export type ContextoParto = {
   situacao: string;
+  tentativaVinculadaForaDoSitio?: boolean;
   gestacao: {
     id: string;
     tentativaId: string | null;
@@ -95,21 +97,13 @@ export function consultarContextoParto(
   );
 }
 
-export type CriaSemFicha = {
-  id: string;
-  ordem: number;
-  sexo: "F" | "M";
-  partoId: string;
+export type NascimentosDaMae = {
+  partosSemCria: { id: string; matriz: { id: string; brinco: string } }[];
+  criasCadastradas: { id: string; brinco: string; identificacaoProvisoria: boolean; sexo: "F" | "M" }[];
 };
-export function listarCriasSemFicha(
-  matrizId: string,
-  sitio: number,
-  nascimento: string,
-) {
-  return reqV4<CriaSemFicha[]>(
-    `/reproducao/maternidade/${matrizId}/crias-sem-ficha?${new URLSearchParams({ nascimento })}`,
-    undefined,
-    "GET",
-    sitio,
+export function consultarNascimentosDaMae(maeId: string, sitio: number, nascimento: string) {
+  return reqV4<NascimentosDaMae>(
+    `/reproducao/maternidade/${maeId}/nascimentos?${new URLSearchParams({ nascimento })}`,
+    undefined, "GET", sitio,
   );
 }

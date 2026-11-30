@@ -5,7 +5,7 @@ export async function acompanharColostragemTx(tx:Prisma.TransactionClient,input:
  const antes=await tx.acompanhamentoColostragem.findUnique({where:{animalId_propriedadeId:{animalId:input.animalId,propriedadeId:input.propriedadeId}}});
  if(antes)return antes;
  const config=await tx.configuracaoBezerreiro.findFirst({where:{propriedadeId:input.propriedadeId},orderBy:{versao:'desc'}});
- const cria=input.criaId?await tx.criaParto.findFirst({where:{id:input.criaId,animalId:input.animalId}}):await tx.criaParto.findUnique({where:{animalId:input.animalId}});
+ const cria=await tx.criaParto.findFirst({where:{id:input.criaId,animalId:input.animalId,statusParto:"VALIDO"}});
  const declarado=cria?.filiacaoSnapshot&&typeof cria.filiacaoSnapshot==='object'&&!Array.isArray(cria.filiacaoSnapshot)?cria.filiacaoSnapshot.pesoKg:null;
  let peso:Prisma.Decimal|null=null,fonte:string|null=null;
  if((typeof declarado==='number'||typeof declarado==='string')&&/^\d+(\.\d+)?$/.test(String(declarado))&&new Prisma.Decimal(declarado).isFinite()&&new Prisma.Decimal(declarado).gt(0)){peso=new Prisma.Decimal(declarado);fonte='PESO_DECLARADO_PARTO';}

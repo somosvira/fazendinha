@@ -34,6 +34,7 @@ import { ICONES_TABELA } from "@/components/iconesTabela";
 export type PartoOperacional = Omit<PartoRelatorio, "crias"> & {
   tentativaConfirmadaId?: string | null;
   tentativaDesconhecida?: boolean;
+  tentativaVinculadaForaDoSitio?: boolean;
   declaracaoConciliada?: { referencia: string | null; criadoEm: string; observacao: string | null; criadoPor?: { nome: string } | null } | null;
   propriedadeId: number;
   status: string;
@@ -264,6 +265,7 @@ export function DetalheParto({
         </Button>
       </div>
       {p.tentativaDesconhecida && <p className="text-sm text-ink-3">Parto acompanhado sem tentativa vinculada.</p>}
+      {p.tentativaVinculadaForaDoSitio && <p className="text-sm text-ink-3">Tentativa vinculada em outro sítio.</p>}
       {p.tentativaConfirmadaId && <Button variant="outline" onClick={() =>
         navegarPara(`/pecuaria/rebanho/animais/${p.matriz.id}?sitio=${propriedadeId}&tentativaId=${encodeURIComponent(p.tentativaConfirmadaId!)}#reproducao`)
       }>Abrir tentativa vinculada</Button>}
