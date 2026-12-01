@@ -248,6 +248,8 @@ describe("roteamento de Leilões", () => {
   it("abas e caminhos canônicos", () => {
     expect(tabToPath("lei-arremates")).toBe("/leiloes/arremates");
     expect(tabToPath("lei-condominios")).toBe("/leiloes/condominios");
+    expect(tabToPath("lei-genetica")).toBe("/leiloes/genetica");
+    expect(pathToTab("/leiloes/genetica")).toBe("lei-genetica");
     expect(pathToTab("/leiloes")).toBe("lei-arremates");
     expect(pathToTab("/leiloes/arremates/novo")).toBe("lei-arremates");
     expect(pathToTab("/leiloes/condominios/0b7a2f1e-4c1d-4b6e-9a3f-2d5c8e9f0a1b")).toBe("lei-condominios");

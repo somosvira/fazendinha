@@ -15,6 +15,7 @@ export function EtiquetaLocal({ onde }: { onde: Condominio["onde"] }) {
 }
 
 const dataBR = (iso: string) => iso.split("-").reverse().join("/");
+const ROTULO_TIPO = { PRENHEZ: "Prenhez", ASPIRACAO: "Aspiração", EMBRIOES: "Embriões" } as const;
 
 export function ListaCondominios({ condominios, verValores, onAbrir }: { condominios: Condominio[]; verValores: boolean; onAbrir: (c: Condominio) => void }) {
   const [filtroLocal, setFiltroLocal] = useState<"" | "SITIO" | "FORA">("");
@@ -28,20 +29,20 @@ export function ListaCondominios({ condominios, verValores, onAbrir }: { condomi
   }, [condominios, filtroLocal, busca]);
 
   const colunas: ColunaTabela<Condominio>[] = [
-    { chave: "animal", titulo: "Animal", principal: true, larguraFlexivel: true, larguraMinima: 220, celula: (c) => <span><strong>{c.animal.nome}</strong><small className="block text-ink-3">{c.encerradoEm ? `Encerrado em ${dataBR(c.encerradoEm)}` : `Desde ${dataBR(c.desde)}`}</small></span> },
+    { chave: "animal", titulo: "Animal", principal: true, larguraFlexivel: true, larguraMinima: 220, celula: (c) => <span>{c.alvo.tipo !== "ANIMAL" && <span className="lei-etq-tipo">{ROTULO_TIPO[c.alvo.tipo]}</span>}<strong>{c.animal.nome}</strong><small className="block text-ink-3">{c.encerradoEm ? `Encerrado em ${dataBR(c.encerradoEm)}` : `Desde ${dataBR(c.desde)}`}</small></span> },
     { chave: "parte", titulo: "Nossa parte", larguraMinima: 130, celula: (c) => <span className="grid gap-1"><strong>{c.encerradoEm ? "—" : formatarPct(c.nossaParte)}</strong>{!c.encerradoEm && <BarraComposicao socios={c.socios} mini />}</span> },
     { chave: "socios", titulo: "Sócios", larguraMinima: 220, celula: (c) => { const outros = c.socios.filter((s) => !s.propria).map((s) => s.nome); return <span className="text-sm">{outros.slice(0, 2).join(", ")}{outros.length > 2 && <span className="text-ink-3"> +{outros.length - 2}</span>}</span>; } },
     { chave: "onde", titulo: "Onde fica", larguraMinima: 180, celula: (c) => <EtiquetaLocal onde={c.onde} /> },
     ...(verValores ? [
       { chave: "investido", titulo: "Investido", alinhamento: "direita" as const, larguraMinima: 130, celula: (c: Condominio) => brl(c.investido ?? null) },
-      { chave: "aPagar", titulo: "A pagar", alinhamento: "direita" as const, larguraMinima: 130, celula: (c: Condominio) => Number(c.aPagar ?? 0) > 0 ? brl(c.aPagar ?? null) : <span className="text-sm font-semibold text-primary">Quitado</span> },
+      { chave: "aPagar", titulo: "A pagar", alinhamento: "direita" as const, larguraMinima: 130, celula: (c: Condominio) => !c.origem ? "—" : Number(c.aPagar ?? 0) > 0 ? brl(c.aPagar ?? null) : <span className="text-sm font-semibold text-primary">Quitado</span> },
     ] : []),
   ];
 
   const somar = (campo: "investido" | "aPagar") => ativos.reduce((s, c) => s + Number(c[campo] ?? 0), 0);
   return <>
     <Destaques className="mb-4" itens={[
-      { chave: "todos", valor: ativos.length, rotulo: "animais em condomínio", onClick: () => setFiltroLocal(""), pressionado: filtroLocal === "" },
+      { chave: "todos", valor: ativos.length, rotulo: "em condomínio", onClick: () => setFiltroLocal(""), pressionado: filtroLocal === "" },
       { chave: "sitio", valor: noSitio, rotulo: "no nosso sítio", onClick: () => setFiltroLocal("SITIO"), pressionado: filtroLocal === "SITIO" },
       { chave: "fora", valor: ativos.length - noSitio, rotulo: "com sócios ou terceiros", onClick: () => setFiltroLocal("FORA"), pressionado: filtroLocal === "FORA" },
       ...(verValores ? [{ chave: "inv", valor: brl(somar("investido")), rotulo: "nossa parte investida" }, { chave: "pagar", valor: brl(somar("aPagar")), rotulo: "a pagar das nossas parcelas" }] : []),

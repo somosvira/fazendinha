@@ -11,6 +11,7 @@ import { registrarToqueAptidao, corrigirToqueAptidao } from "../../services/pecu
 import { registrarToqueAptidaoSchema, corrigirToqueAptidaoSchema } from "../../services/pecuaria/reproducao/toque-aptidao.schemas.js";
 import { paginaSubstitutosTarefa } from "../../services/pecuaria/protocolos/substitutos.js";
 import { obterPartoOperacional } from "../../services/pecuaria/reproducao/relatorio-partos.js";
+import { previaHerancaCria } from "../../services/leiloes/heranca.js";
 import {listarBibliotecaReprodutiva,copiarReferenciaSchema,copiarReferenciaReprodutiva} from "../../services/pecuaria/reproducao/biblioteca.js";
 import * as acompanhamento from "../../services/pecuaria/reproducao/acompanhamento.js";
 import * as acompanhamentoSchemas from "../../services/pecuaria/reproducao/acompanhamento.schemas.js";
@@ -163,6 +164,8 @@ export const protegerCustosV4: MiddlewareHandler = async (c, next) => {
 export const reproducaoRouter = new Hono()
   .use("*", protegerCustosV4)
   .get("/partos/:id", async c => { try { return c.json(apresentarV4(c, await obterPartoOperacional(s.uuid.parse(c.req.param("id")), s.sitio.parse(await resolverEscopoLeitura(c))))); } catch(e) { return falhaV4(c,e); } })
+  // Herança de participação: de onde a cria do parto herda os sócios (Leilões → condomínio).
+  .get("/heranca-cria", async c => { try { const q = z.object({ animalId: s.uuid, data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), gestacaoId: s.uuid.optional() }).parse(c.req.query()); return c.json(await previaHerancaCria(q, await resolverEscopoLeitura(c))); } catch(e) { return falhaV4(c,e); } })
   .get("/biblioteca",c=>{try{return c.json(listarBibliotecaReprodutiva(z.string().max(200).parse(c.req.query("busca")??"")));}catch(e){return falhaV4(c,e);}})
   .post("/biblioteca/:id/copiar",validarV4(copiarReferenciaSchema),async c=>{try{const b=c.req.valid("json");return c.json(await copiarReferenciaReprodutiva(c.req.param("id"),{...b,propriedadeId:await resolverEscopoEscrita(c,b.propriedadeId)},usuarioV4(c)),201);}catch(e){return falhaV4(c,e);}})
   .get("/acompanhamento/politicas", async c=>{try{return c.json(await acompanhamento.listarPoliticasAcompanhamento(s.sitio.parse(await resolverEscopoLeitura(c))));}catch(e){return falhaV4(c,e);}})

@@ -290,6 +290,7 @@ model Parceiro {
   arrematesComoLeiloeira     ArremateLeilao[]        @relation("ArremateLeiloeira")
   arrematesComoVendedor      ArremateLeilao[]        @relation("ArremateVendedor")
   condominiosCustodiados     CondominioAnimal[]      @relation("CondominioCustodiante")
+  ativosCustodiados          AtivoGenetico[]         @relation("AtivoCustodiante")
   cotasCondominio            CotaCondominio[]
   ReferenciaGerencialLeite   ReferenciaGerencialLeite[]
   operacoesComerciaisLeite OperacaoComercialLeite[]
@@ -531,6 +532,8 @@ model ItemOperacao {
   // Arremate em condomínio: o item da nossa parte aponta o condomínio (inclusive animal que fica fora do rebanho).
   condominio        CondominioAnimal?       @relation(fields: [condominioId], references: [id], onDelete: Restrict)
   condominioId      String?
+  ativoGenetico     AtivoGenetico?          @relation(fields: [ativoGeneticoId], references: [id], onDelete: Restrict)
+  ativoGeneticoId   String?
 
   @@unique([operacaoId, ordem])
   @@index([operacaoId])
@@ -538,6 +541,7 @@ model ItemOperacao {
   @@index([animalId])
   @@index([centroCustoId])
   @@index([condominioId])
+  @@index([ativoGeneticoId])
   @@schema("public")
 }
 
@@ -677,6 +681,7 @@ model AuditoriaFinanceira {
 // Sítio físico da fazenda-cliente (multi-propriedade). Default single-tenant: 1
 // linha (principal). O mesmo seam serve de base p/ multi-tenant (Organizacao) depois.
 model Propriedade {
+  ativosGeneticos AtivoGenetico[]
   propostasArremate PropostaArremate[]
   documentosArremate DocumentoArremate[]
   arrematesLeilao ArremateLeilao[]
@@ -1180,6 +1185,10 @@ enum OrigemComposicao {
 // Quem o animal é: identidade estável. Onde está, para que serve e se teve baixa
 // vivem em tabelas de histórico próprias (Localizacao/Destino/Baixa).
 model Animal {
+  ativosComoDoadora   AtivoGenetico[] @relation("AtivoDoadora")
+  ativosComoTouro     AtivoGenetico[] @relation("AtivoTouro")
+  ativosComoReceptora AtivoGenetico[] @relation("AtivoReceptora")
+  ativosComoCria      AtivoGenetico[] @relation("AtivoCria")
   condominios CondominioAnimal[]
   registrosGenealogicos RegistroGenealogicoAnimal[]
   controlesHistoricosLeite ControleHistoricoLeite[]
@@ -1303,6 +1312,9 @@ model GenitorExterno {
   filhosComoPai        Animal[]                   @relation("AnimalPaiExterno")
   materiaisComoTouro   MaterialGenetico[]         @relation("MaterialTouroExterno")
   materiaisComoDoadora MaterialGenetico[]         @relation("MaterialDoadoraExterna")
+  ativosComoDoadora    AtivoGenetico[]            @relation("AtivoDoadoraExterna")
+  ativosComoTouro      AtivoGenetico[]            @relation("AtivoTouroExterno")
+  ativosComoCria       AtivoGenetico[]            @relation("AtivoCriaExterna")
 
   @@index([sexo, nome])
   @@index([fornecedorId])
@@ -1326,6 +1338,7 @@ model ComposicaoGenitorExterno {
 // Identidade genética de um produto do estoque (sêmen ou embrião). O produto diz quanto
 // tem, quanto custou e onde está; esta linha diz de quem é. Consumo (IA/TE) entra na v4.
 model MaterialGenetico {
+  ativoGenetico        AtivoGenetico?
   TentativaReprodutiva TentativaReprodutiva[]
   etapasProtocolos EtapaProtocolo[]
   id               String               @id @default(uuid())
@@ -2644,6 +2657,7 @@ model TentativaReprodutiva {
 }
 
 model GestacaoAnimal {
+  ativoGenetico            AtivoGenetico?
   PartoAnimal              PartoAnimal?
   InterpretacaoReprodutiva InterpretacaoReprodutiva[]
   HistoricoPrevisaoParto   HistoricoPrevisaoParto[]
@@ -5299,6 +5313,7 @@ enum OrigemComposicaoCondominio {
   VENDA_COTA
   COMPRA_COTA
   AJUSTE
+  HERANCA
 
   @@schema("pecuaria")
 }
@@ -5323,16 +5338,19 @@ model ArremateLeilao {
   comissaoPct   Decimal            @db.Decimal(5, 2)
   // Lance × parcelas + comissão: o valor da nota inteira, antes da divisão entre sócios.
   notaCheia     Decimal            @db.Decimal(14, 2)
+  // O que foi arrematado: o animal ou um ativo de genética (prenhez, aspiração, embriões).
+  objeto        ObjetoArremate     @default(ANIMAL)
   criadoEm      DateTime           @default(now())
   criadoPorId   Int?
   condominios   CondominioAnimal[]
+  ativos        AtivoGenetico[]
 
   @@index([propriedadeId, data])
   @@schema("pecuaria")
 }
 
-// Um animal com mais de um dono. Exatamente um entre animalId (nosso rebanho) e genitorExternoId
-// (fica com sócio ou terceiro, sem entrar no rebanho) — CHECK na migration.
+// Um animal (ou ativo de genética) com mais de um dono. Exatamente um entre animalId (nosso rebanho),
+// genitorExternoId (fica com sócio ou terceiro) e ativoGeneticoId (prenhez, aspiração, embriões) — CHECK na migration.
 model CondominioAnimal {
   id               String                 @id @default(uuid())
   propriedadeId    Int
@@ -5341,6 +5359,9 @@ model CondominioAnimal {
   animal           Animal?                @relation(fields: [animalId], references: [id], onDelete: Restrict)
   genitorExternoId String?
   genitorExterno   GenitorExterno?        @relation(fields: [genitorExternoId], references: [id], onDelete: Restrict)
+  // Ativo de genética (prenhez, aspiração, embriões) ainda sem animal.
+  ativoGeneticoId  String?
+  ativoGenetico    AtivoGenetico?         @relation(fields: [ativoGeneticoId], references: [id], onDelete: Restrict)
   custodianteId    String?
   custodiante      Parceiro?              @relation("CondominioCustodiante", fields: [custodianteId], references: [id])
   arremateId       String?
@@ -5354,6 +5375,7 @@ model CondominioAnimal {
   @@index([propriedadeId])
   @@index([animalId])
   @@index([genitorExternoId])
+  @@index([ativoGeneticoId])
   @@index([arremateId])
   @@schema("pecuaria")
 }
@@ -5368,6 +5390,10 @@ model ComposicaoCondominio {
   origem       OrigemComposicaoCondominio
   operacaoId   String?
   motivo       String?
+  // HERANCA: a composição de onde a cria (ou o ativo gerado) herdou os sócios.
+  herdadaDeId  String?
+  herdadaDe    ComposicaoCondominio?      @relation("HerancaComposicao", fields: [herdadaDeId], references: [id], onDelete: Restrict)
+  herdeiras    ComposicaoCondominio[]     @relation("HerancaComposicao")
   criadoEm     DateTime                   @default(now())
   criadoPorId  Int?
   cotas        CotaCondominio[]
@@ -5389,6 +5415,97 @@ model CotaCondominio {
 
   @@unique([composicaoId, parceiroId])
   @@index([parceiroId])
+  @@schema("pecuaria")
+}
+
+// ===================== Leilões: ativos de genética =====================
+// Ver docs/pecuaria/planos/ativos-geneticos.md. Prenhez, aspiração e lote de embriões comprados, até virarem
+// animal. Dono e percentuais ficam no condomínio (CondominioAnimal.ativoGeneticoId).
+
+enum TipoAtivoGenetico {
+  PRENHEZ
+  ASPIRACAO
+  EMBRIOES
+
+  @@schema("pecuaria")
+}
+
+enum SituacaoAtivoGenetico {
+  PENDENTE
+  CONCLUIDO
+  PERDIDO
+  CANCELADO
+
+  @@schema("pecuaria")
+}
+
+enum EstadoEmbrioes {
+  VITRIFICADO
+  FRESCO
+
+  @@schema("pecuaria")
+}
+
+enum ObjetoArremate {
+  ANIMAL
+  PRENHEZ
+  ASPIRACAO
+  EMBRIOES
+
+  @@schema("pecuaria")
+}
+
+model AtivoGenetico {
+  id                   String                @id @default(uuid())
+  propriedadeId        Int
+  propriedade          Propriedade           @relation(fields: [propriedadeId], references: [id])
+  tipo                 TipoAtivoGenetico
+  situacao             SituacaoAtivoGenetico @default(PENDENTE)
+  descricao            String
+  doadoraId            String?
+  doadora              Animal?               @relation("AtivoDoadora", fields: [doadoraId], references: [id], onDelete: Restrict)
+  doadoraExternaId     String?
+  doadoraExterna       GenitorExterno?       @relation("AtivoDoadoraExterna", fields: [doadoraExternaId], references: [id], onDelete: Restrict)
+  // Pai genético; nulo = livre acasalamento (aspiração).
+  touroId              String?
+  touro                Animal?               @relation("AtivoTouro", fields: [touroId], references: [id], onDelete: Restrict)
+  touroExternoId       String?
+  touroExterno         GenitorExterno?       @relation("AtivoTouroExterno", fields: [touroExternoId], references: [id], onDelete: Restrict)
+  quantidade           Int                   @default(1)
+  disponivel           Int                   @default(1)
+  estadoEmbrioes       EstadoEmbrioes?
+  local                String?
+  custodianteId        String?
+  custodiante          Parceiro?             @relation("AtivoCustodiante", fields: [custodianteId], references: [id])
+  // ASPIRACAO: data agendada; PRENHEZ: previsão de parto.
+  dataPrevista         DateTime?             @db.Date
+  sexoPrevisto         SexoBovino?
+  receptoraId          String?
+  receptora            Animal?               @relation("AtivoReceptora", fields: [receptoraId], references: [id], onDelete: Restrict)
+  gestacaoId           String?               @unique
+  gestacao             GestacaoAnimal?       @relation(fields: [gestacaoId], references: [id], onDelete: Restrict)
+  materialId           String?               @unique
+  material             MaterialGenetico?     @relation(fields: [materialId], references: [id], onDelete: Restrict)
+  origemAtivoId        String?
+  origemAtivo          AtivoGenetico?        @relation("AtivoOrigem", fields: [origemAtivoId], references: [id], onDelete: Restrict)
+  gerados              AtivoGenetico[]       @relation("AtivoOrigem")
+  criaAnimalId         String?
+  criaAnimal           Animal?               @relation("AtivoCria", fields: [criaAnimalId], references: [id], onDelete: Restrict)
+  criaGenitorExternoId String?
+  criaGenitorExterno   GenitorExterno?       @relation("AtivoCriaExterna", fields: [criaGenitorExternoId], references: [id], onDelete: Restrict)
+  arremateId           String?
+  arremate             ArremateLeilao?       @relation(fields: [arremateId], references: [id])
+  encerradoEm          DateTime?             @db.Date
+  motivoEncerramento   String?
+  criadoEm             DateTime              @default(now())
+  criadoPorId          Int?
+  condominios          CondominioAnimal[]
+  itensOperacao        ItemOperacao[]
+
+  @@index([propriedadeId, tipo, situacao])
+  @@index([arremateId])
+  @@index([receptoraId])
+  @@index([origemAtivoId])
   @@schema("pecuaria")
 }
 

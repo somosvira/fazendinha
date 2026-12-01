@@ -13,7 +13,7 @@
 import "./sidebar-clara.css";
 import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState, type ComponentType, type SVGProps } from "react";
-import { Target, Sparkles, LayoutDashboard, Bell, GitBranch, ClipboardList, HeartPulse, Leaf, Milk, CircleDollarSign, FileText, FilePenLine, Plus, Settings, Wallet, X, Gavel, Users } from "lucide-react";
+import { Target, Sparkles, LayoutDashboard, Bell, GitBranch, ClipboardList, HeartPulse, Leaf, Milk, CircleDollarSign, FileText, FilePenLine, Plus, Settings, Wallet, X, Gavel, Users, Dna } from "lucide-react";
 import type { Tab } from "./Shell";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -47,7 +47,7 @@ type IconeNavegacao = ComponentType<SVGProps<SVGSVGElement>>;
 
 const ICON_FINANCEIRO: Partial<Record<Tab, IconeNavegacao>> = { gerencial: LayoutDashboard, gastos: CircleDollarSign, caixinha: Wallet, cadastros: Settings, plano: Settings, relatorio: FileText };
 
-const ICON_PECUARIA: Partial<Record<Tab, IconeNavegacao>> = { "pec-alertas": Bell, "pec-bezerreiro": BezerroIcon, "pec-rebanho": VacaIcon, "pec-sanidade": HeartPulse, "pec-nutricao": Leaf, "pec-reproducao": GitBranch, "pec-visitas": ClipboardList, "pec-relatorios": FileText, "pec-leite": Milk, "lei-arremates": Gavel, "lei-condominios": Users };
+const ICON_PECUARIA: Partial<Record<Tab, IconeNavegacao>> = { "pec-alertas": Bell, "pec-bezerreiro": BezerroIcon, "pec-rebanho": VacaIcon, "pec-sanidade": HeartPulse, "pec-nutricao": Leaf, "pec-reproducao": GitBranch, "pec-visitas": ClipboardList, "pec-relatorios": FileText, "pec-leite": Milk, "lei-arremates": Gavel, "lei-condominios": Users, "lei-genetica": Dna };
 
 type AreaTrabalhoId = "pecuaria" | "leiloes";
 type NavItem = { id: Tab; label: string };
@@ -86,6 +86,7 @@ const AREAS_TRABALHO: AreaTrabalho[] = [
     permissao: "leiloes",
     principais: [
       { id: "lei-arremates", label: "Arremates e vendas" },
+      { id: "lei-genetica", label: "Genética" },
       { id: "lei-condominios", label: "Condomínios" },
     ],
   },

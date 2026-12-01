@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import "../lib/controles.fixture"; // ResizeObserver e scrollIntoView para o Radix
+import { alterarControle } from "../lib/controles.fixture"; // ResizeObserver e scrollIntoView para o Radix
 import type { OpcoesLeiloes } from "./api";
 import { RegistrarArremate, type EstadoInicialArremate } from "./RegistrarArremate";
 
@@ -131,5 +131,28 @@ describe("RegistrarArremate vindo da caixa de arremates", () => {
     render(<RegistrarArremate opcoes={opcoes} sitioNome="Sítio Boa Vista" inicial={completo} propostaId="prop-1" registrar={registrar} onConcluir={vi.fn()} onCancelar={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Registrar arremate" }));
     await waitFor(() => expect(registrar).toHaveBeenCalledWith(expect.objectContaining({ propostaId: "prop-1" })));
+  });
+});
+
+describe("RegistrarArremate: prenhez", () => {
+  it("troca o animal pelos campos da prenhez e envia o ativo com a receptora com terceiros", async () => {
+    const registrar = vi.fn().mockResolvedValue({ arremateId: "a", operacaoId: "o", condominioId: null });
+    render(<RegistrarArremate opcoes={opcoes} sitioNome="Sítio Boa Vista" inicial={{ ...inicial, socios: undefined, nossaParte: undefined }} registrar={registrar} onConcluir={vi.fn()} onCancelar={vi.fn()} />);
+    fireEvent.click(screen.getByLabelText("Prenhez"));
+    expect(screen.queryByLabelText("Brinco")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Doadora (mãe genética) *"), { target: { value: "Piorra FIV Sausalito" } });
+    fireEvent.change(screen.getByLabelText("Registro da doadora"), { target: { value: "SAUS 410" } });
+    fireEvent.change(screen.getByLabelText("Touro *"), { target: { value: "Havenger FIV Brun" } });
+    fireEvent.change(screen.getByLabelText("Previsão de parto"), { target: { value: "06/08/2027" } });
+    fireEvent.blur(screen.getByLabelText("Previsão de parto"));
+    await alterarControle(screen.getByRole("combobox", { name: "Com quem está a receptora" }), { target: { value: "joao" } });
+    fireEvent.click(screen.getByRole("button", { name: "Registrar arremate" }));
+    await waitFor(() => expect(registrar).toHaveBeenCalled());
+    const envio = registrar.mock.calls[0][0];
+    expect(envio.animal).toBeUndefined();
+    expect(envio.ativo).toEqual({
+      tipo: "PRENHEZ", doadora: { novo: { nome: "Piorra FIV Sausalito", registro: "SAUS 410" } }, touro: { novo: { nome: "Havenger FIV Brun", registro: null } },
+      previsaoParto: "2027-08-06", sexoPrevisto: null, receptora: { onde: "FORA", custodianteId: "joao" },
+    });
   });
 });

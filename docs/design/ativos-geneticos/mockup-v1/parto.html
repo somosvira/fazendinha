@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · Pecuária · Registrar parto com herança</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../condominio/mockup-v1/styles.css">
+<link rel="stylesheet" href="genetica.css">
+<style>
+  .parto { max-width: 760px; }
+  .parto .formulario > section { padding: 18px 0; }
+  .parto .grade-3 input, .parto .grade-3 select { margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<div class="mock-barra" role="region" aria-label="Cenários do mockup">
+  <strong>Mockup</strong>
+  <a href="index.html">Leilões → Genética</a>
+  <a href="arremate.html">Registrar arremate</a>
+  <a href="parto.html" aria-current="page">Parto no rebanho com herança</a>
+  <span>Cenário:</span>
+  <button type="button" data-cenario="mae" aria-pressed="true">Mãe em condomínio</button>
+  <button type="button" data-cenario="lote" aria-pressed="false">Receptora com embrião de lote em condomínio</button>
+  <button type="button" data-cenario="nossa" aria-pressed="false">Mãe 100% nossa</button>
+</div>
+
+<div class="shell">
+  <nav class="lateral" aria-label="Menu principal">
+    <div class="marca">Terrano</div>
+    <div class="sitio"><span class="suave">Sítio</span><strong>Sítio Boa Vista</strong></div>
+    <a class="item" href="#">Painel administrativo</a>
+    <div class="grupo recolhido"><span class="grupo-titulo">Leilões <span class="seta">›</span></span></div>
+    <div class="grupo">
+      <span class="grupo-titulo">Pecuária</span>
+      <a class="item ativo" href="#" aria-current="page">Reprodução</a>
+      <a class="item" href="#">Rebanho</a>
+    </div>
+  </nav>
+
+  <main class="app">
+    <p class="trilha"><a href="#">Reprodução</a> <span aria-hidden="true">/</span> Registrar parto</p>
+    <header class="cabecalho"><h1>Registrar parto</h1></header>
+
+    <form class="parto" onsubmit="return false" novalidate>
+      <div class="formulario">
+        <section>
+          <h3><span class="icone"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg></span><span data-t-mae>Aurora FIV do Cedro · BV 0101</span></h3>
+          <p class="suave" data-mae-meta>Gestação de IA com Kayak TE Mafra · confirmada em 14/02/2026 · previsão 22/11/2026</p>
+          <dl class="origem-gen" data-geneticos hidden><div><dt>Mãe genética</dt><dd>Aurora FIV do Cedro</dd></div><div><dt>Pai</dt><dd>Kayak TE Mafra</dd></div><div><dt>Receptora</dt><dd>R-204 (esta)</dd></div></dl>
+          <div class="grade-3" style="margin-top:12px">
+            <label>Data do parto *<input type="text" value="28/11/2026" data-data-parto></label>
+            <label>Tipo *<select><option>Normal</option><option>Assistido</option><option>Cesárea</option></select></label>
+            <label>Responsável<input type="text" value="Zé Carlos"></label>
+          </div>
+        </section>
+
+        <section>
+          <h3><span class="icone"><svg viewBox="0 0 24 24"><path d="M12 21c-4 0-7-3-7-7 0-5 7-11 7-11s7 6 7 11c0 4-3 7-7 7z"/></svg></span>Cria</h3>
+          <div class="grade-3">
+            <label>Sexo *<select><option>Fêmea</option><option>Macho</option></select></label>
+            <label>Brinco *<input type="text" value="BV 0413"></label>
+            <label>Peso (kg)<input type="text" value="32"></label>
+            <label class="larga">Nome<input type="text" placeholder="Opcional"></label>
+          </div>
+        </section>
+
+        <section>
+          <h3><span class="icone"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg></span>Quem é dono da cria</h3>
+          <div class="dono-cria" data-dono-cria>
+            <div class="topo"><strong data-dono-titulo>Herdado da mãe</strong><p data-dono-sub>Condomínio da Aurora FIV do Cedro, composição vigente em 28/11/2026</p></div>
+            <div class="modos" role="radiogroup" aria-label="Dono da cria" data-modos>
+              <label><input type="radio" name="modo" value="herdar" checked> <span data-rot-herdar>Como a mãe</span></label>
+              <label><input type="radio" name="modo" value="nos"> Só nós</label>
+              <label><input type="radio" name="modo" value="ajustar"> Ajustar</label>
+            </div>
+            <div class="cotas" data-cotas></div>
+            <label class="motivo-ajuste" data-motivo hidden>Motivo do ajuste *<textarea placeholder="Ex.: pelo acordo do condomínio, esta cria é do João"></textarea></label>
+            <p class="sem-financeiro" data-sem-fin>Herdar não gera lançamento no Financeiro. A cria aparece em Condomínios.</p>
+          </div>
+        </section>
+
+        <div class="rodape-previa" style="border-top:0;padding:14px 0 6px">
+          <button type="button" class="botao secundario">Cancelar</button>
+          <button type="button" class="botao primario">Registrar parto</button>
+        </div>
+      </div>
+    </form>
+  </main>
+</div>
+
+<script>
+// Mockup: três cenários de herança no parto. Nada é gravado.
+const cen = {
+  mae: { mae: "Aurora FIV do Cedro · BV 0101", meta: "Gestação de IA com Kayak TE Mafra · confirmada em 14/02/2026 · previsão 22/11/2026", gen: false,
+    titulo: "Herdado da mãe", sub: "Condomínio da Aurora FIV do Cedro, composição vigente em 28/11/2026", rot: "Como a mãe",
+    cotas: [["Nós · Sítio Boa Vista", "33,33%"], ["João Batista Ferreira", "33,33%"], ["Agropecuária Serra Azul", "33,34%"]] },
+  lote: { mae: "Receptora R-204", meta: "TE em 05/09/2026 com embrião da aspiração Aurora FIV do Cedro × Kayak TE Mafra · previsão 12/06/2027", gen: true, data: "12/06/2027",
+    titulo: "Herdado da prenhez", sub: "A receptora é nossa, mas o embrião veio da aspiração em condomínio. Composição vigente em 12/06/2027", rot: "Como a prenhez",
+    cotas: [["Nós · Sítio Boa Vista", "33,33%"], ["João Batista Ferreira", "33,33%"], ["Agropecuária Serra Azul", "33,34%"]] },
+  nossa: { mae: "Bonita BV · BV 0057", meta: "Gestação de IA com Landau da Di Gênio · confirmada em 03/03/2026", gen: false,
+    titulo: "100% nossa, como a mãe", sub: "A mãe não está em condomínio", rot: "Como a mãe",
+    cotas: [["Nós · Sítio Boa Vista", "100%"]] },
+};
+let atual = "mae";
+function render(modo = "herdar") {
+  const c = cen[atual];
+  document.querySelector("[data-t-mae]").textContent = c.mae;
+  document.querySelector("[data-mae-meta]").textContent = c.meta;
+  document.querySelector("[data-geneticos]").hidden = !c.gen;
+  document.querySelector("[data-data-parto]").value = c.data ?? "28/11/2026";
+  document.querySelector("[data-rot-herdar]").textContent = c.rot;
+  document.querySelector("[data-modos]").hidden = atual === "nossa";
+  document.querySelector("[data-sem-fin]").hidden = atual === "nossa";
+  const titulo = modo === "nos" ? "Só nós" : modo === "ajustar" ? "Ajustado no parto" : c.titulo;
+  document.querySelector("[data-dono-titulo]").textContent = titulo;
+  document.querySelector("[data-dono-sub]").textContent = c.sub;
+  const cotas = modo === "nos" ? [["Nós · Sítio Boa Vista", "100%"]] : c.cotas;
+  document.querySelector("[data-cotas]").innerHTML = cotas.map(([n, p], i) =>
+    `<div class="lin ${i === 0 ? "nossa" : ""}"><span>${i === 0 ? `<strong>${n.split(" · ")[0]}</strong> · ${n.split(" · ")[1]}` : n}</span><input type="text" value="${p}" ${modo === "ajustar" ? "" : "readonly"} aria-label="Participação de ${n}"></div>`).join("");
+  document.querySelector("[data-motivo]").hidden = modo !== "ajustar";
+}
+document.querySelectorAll("[data-cenario]").forEach((b) => b.addEventListener("click", () => {
+  atual = b.dataset.cenario;
+  document.querySelectorAll("[data-cenario]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  document.querySelector('input[name="modo"][value="herdar"]').checked = true;
+  render();
+}));
+document.querySelector("[data-modos]").addEventListener("change", (e) => render(e.target.value));
+const q = new URLSearchParams(location.search).get("cenario");
+if (q && cen[q]) document.querySelector(`[data-cenario="${q}"]`).click(); else render();
+</script>
+</body>
+</html>

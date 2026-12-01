@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · Leilões · Genética</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../condominio/mockup-v1/styles.css">
+<link rel="stylesheet" href="genetica.css">
+</head>
+<body>
+
+<div class="mock-barra" role="region" aria-label="Cenários do mockup">
+  <strong>Mockup</strong>
+  <span>Telas:</span>
+  <a href="index.html" aria-current="page">Leilões → Genética</a>
+  <a href="arremate.html">Registrar arremate (prenhez, aspiração, embriões)</a>
+  <a href="parto.html">Parto no rebanho com herança</a>
+  <span class="dica-mock">Dados fictícios. Use os botões dos cartões para abrir os diálogos.</span>
+</div>
+
+<div class="shell">
+  <nav class="lateral" aria-label="Menu principal">
+    <div class="marca">Terrano</div>
+    <div class="sitio"><span class="suave">Sítio</span><strong>Sítio Boa Vista</strong></div>
+    <a class="item" href="#">Painel administrativo</a>
+    <div class="grupo">
+      <span class="grupo-titulo">Leilões</span>
+      <a class="item" href="../../leiloes-caixa/mockup-v1/index.html">Arremates e vendas</a>
+      <a class="item ativo" href="index.html" aria-current="page">Genética</a>
+      <a class="item" href="../../condominio/mockup-v1/condominios.html">Condomínios</a>
+    </div>
+    <div class="grupo recolhido"><span class="grupo-titulo">Financeiro <span class="seta">›</span></span></div>
+    <div class="grupo recolhido"><span class="grupo-titulo">Pecuária <span class="seta">›</span></span></div>
+  </nav>
+
+  <main class="app">
+    <header class="cabecalho">
+      <h1>Genética</h1>
+      <div class="cab-acoes">
+        <a class="botao primario" href="arremate.html">Registrar arremate</a>
+      </div>
+    </header>
+    <p class="intro suave">Prenhezes, aspirações e embriões comprados, até virarem animal. A cria herda os sócios de onde veio.</p>
+
+    <div class="abas" role="tablist" aria-label="Tipos de ativo">
+      <button type="button" class="aba" role="tab" aria-selected="true" aria-controls="painel-prenhezes" id="aba-prenhezes" data-aba="prenhezes">
+        <span class="rot">Prenhezes</span><strong>4</strong><small class="alerta">1 atrasada</small><small>2 nascem em 60 dias</small>
+      </button>
+      <button type="button" class="aba" role="tab" aria-selected="false" aria-controls="painel-aspiracoes" id="aba-aspiracoes" data-aba="aspiracoes">
+        <span class="rot">Aspirações</span><strong>2</strong><small>1 aguardando resultado</small>
+      </button>
+      <button type="button" class="aba" role="tab" aria-selected="false" aria-controls="painel-embrioes" id="aba-embrioes" data-aba="embrioes">
+        <span class="rot">Embriões</span><strong>14</strong><small>em 2 lotes · 1 laboratório</small>
+      </button>
+    </div>
+
+    <!-- ===================== Prenhezes ===================== -->
+    <section id="painel-prenhezes" role="tabpanel" aria-labelledby="aba-prenhezes" data-painel="prenhezes">
+      <div class="filtros-chip" role="group" aria-label="Filtrar prenhezes">
+        <button type="button" class="chip" aria-pressed="true">Pendentes (4)</button>
+        <button type="button" class="chip" aria-pressed="false">Atrasadas (1)</button>
+        <button type="button" class="chip" aria-pressed="false">Receptora conosco (2)</button>
+        <button type="button" class="chip" aria-pressed="false">Com terceiros (2)</button>
+        <button type="button" class="chip" aria-pressed="false">Concluídas</button>
+      </div>
+      <ul class="ativos">
+        <li class="ativo atrasado">
+          <div>
+            <h3>Prenhez Imperatriz TE da Serra <span class="x">×</span> Landau da Di Gênio</h3>
+            <p class="meta">Leilão Nelore Seleção Três Rios · lote 31 · comprada em 26/03/2026</p>
+            <div class="etqs"><span class="etq fora">Receptora com o vendedor · Fazenda Três Rios</span><span class="etq neutra">Sexo previsto: fêmea</span></div>
+            <ol class="ciclo" aria-label="Ciclo do ativo"><li class="feito"><span class="p"></span>Embrião</li><li class="agora"><span class="p"></span>Prenhez</li><li><span class="p"></span>Nascimento</li></ol>
+            <div class="dono-mini"><span class="barra mini" aria-hidden="true"><span class="seg nossa" style="width:50%"></span><span class="seg" style="width:50%"></span></span><span>Nossa parte 50% · com João Batista Ferreira</span></div>
+          </div>
+          <div class="quando"><span class="rot">Previsão de parto</span><strong>14/11/2026</strong><span class="atraso">Atrasada 17 dias</span><span class="valor-ativo">Investido <b>R$ 75.600,00</b></span></div>
+          <div class="acoes-ativo">
+            <button type="button" class="botao primario" data-abrir="nascimento">Registrar nascimento</button>
+            <button type="button" class="botao secundario" data-abrir="perda">Registrar perda</button>
+          </div>
+        </li>
+        <li class="ativo">
+          <div>
+            <h3>Prenhez Aurora FIV do Cedro <span class="x">×</span> Kayak TE Mafra</h3>
+            <p class="meta">Da <a href="#" data-aba-ir="aspiracoes">aspiração de 02/09/2026</a> · transferida em 05/09/2026</p>
+            <div class="etqs"><span class="etq sitio">Receptora conosco · R-204</span><span class="etq heranca">Herdou da aspiração</span></div>
+            <ol class="ciclo" aria-label="Ciclo do ativo"><li class="feito"><span class="p"></span>Aspiração</li><li class="feito"><span class="p"></span>Embrião</li><li class="agora"><span class="p"></span>Prenhez</li><li><span class="p"></span>Nascimento</li></ol>
+            <div class="dono-mini"><span class="barra mini" aria-hidden="true"><span class="seg nossa" style="width:33.33%"></span><span class="seg" style="width:33.33%"></span><span class="seg" style="width:33.34%"></span></span><span>Nossa parte 33,33% · com João Batista e Serra Azul</span></div>
+          </div>
+          <div class="quando"><span class="rot">Previsão de parto</span><strong>12/06/2027</strong><span class="falta">em 193 dias · DG positivo em 20/10</span></div>
+          <div class="acoes-ativo">
+            <a class="botao secundario" href="parto.html?cenario=lote">Ver receptora R-204</a>
+            <small class="suave">O parto é registrado na receptora, em Pecuária.</small>
+          </div>
+        </li>
+        <li class="ativo">
+          <div>
+            <h3>Prenhez Piorra FIV Sausalito <span class="x">×</span> Havenger FIV Brun</h3>
+            <p class="meta">Leilão Raízes · lote 21 · comprada em 30/10/2026</p>
+            <div class="etqs"><span class="etq fora">Receptora com o vendedor · Fazenda Montana</span><span class="etq neutra">Sexo não informado</span></div>
+            <ol class="ciclo" aria-label="Ciclo do ativo"><li class="feito"><span class="p"></span>Embrião</li><li class="agora"><span class="p"></span>Prenhez</li><li><span class="p"></span>Nascimento</li></ol>
+            <div class="dono-mini"><span class="barra mini" aria-hidden="true"><span class="seg nossa" style="width:100%"></span></span><span>Só nós</span></div>
+          </div>
+          <div class="quando"><span class="rot">Previsão de parto</span><strong>06/08/2027</strong><span class="falta">em 248 dias</span><span class="valor-ativo">Investido <b>R$ 150.000,00</b></span></div>
+          <div class="acoes-ativo">
+            <button type="button" class="botao secundario" data-abrir="nascimento">Registrar nascimento</button>
+            <button type="button" class="botao secundario" data-abrir="perda">Registrar perda</button>
+          </div>
+        </li>
+        <li class="ativo">
+          <div>
+            <h3>Prenhez Greta FIV Giber <span class="x">×</span> Landau da Di Gênio</h3>
+            <p class="meta">Do <a href="#" data-aba-ir="embrioes">lote de 20 embriões</a> · transferida em 10/11/2026 em receptora de terceiro</p>
+            <div class="etqs"><span class="etq fora">Receptora com Agropecuária Serra Azul</span><span class="etq heranca">Herdou do lote</span><span class="etq neutra">DG pendente</span></div>
+            <ol class="ciclo" aria-label="Ciclo do ativo"><li class="feito"><span class="p"></span>Embrião</li><li class="agora"><span class="p"></span>Prenhez</li><li><span class="p"></span>Nascimento</li></ol>
+            <div class="dono-mini"><span class="barra mini" aria-hidden="true"><span class="seg nossa" style="width:100%"></span></span><span>Só nós</span></div>
+          </div>
+          <div class="quando"><span class="rot">Previsão de parto</span><strong>19/08/2027</strong><span class="falta">estimada pela transferência</span></div>
+          <div class="acoes-ativo">
+            <button type="button" class="botao secundario" data-abrir="nascimento">Registrar nascimento</button>
+            <button type="button" class="botao secundario" data-abrir="perda">Registrar perda</button>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- ===================== Aspirações ===================== -->
+    <section id="painel-aspiracoes" role="tabpanel" aria-labelledby="aba-aspiracoes" data-painel="aspiracoes" hidden>
+      <ul class="ativos">
+        <li class="ativo">
+          <div>
+            <h3>Aspiração Tiffany FIV GC da SL <span class="x">×</span> livre acasalamento</h3>
+            <p class="meta">Pintado Brasil 2026 · lote 44 · comprada em 10/10/2026</p>
+            <div class="etqs"><span class="etq fora">Laboratório In Vitro Brasil · Uberaba</span><span class="etq neutra">Touro a definir</span></div>
+            <ol class="ciclo" aria-label="Ciclo do ativo"><li class="agora"><span class="p"></span>Aspiração</li><li><span class="p"></span>Embriões</li><li><span class="p"></span>Prenhez</li><li><span class="p"></span>Nascimento</li></ol>
+            <div class="dono-mini"><span class="barra mini" aria-hidden="true"><span class="seg nossa" style="width:25%"></span><span class="seg" style="width:75%"></span></span><span>Nossa parte 25% · com Serra Azul</span></div>
+          </div>
+          <div class="quando"><span class="rot">Aspiração agendada</span><strong>18/12/2026</strong><span class="falta">em 17 dias</span><span class="valor-ativo">Investido <b>R$ 11.250,00</b></span></div>
+          <div class="acoes-ativo">
+            <button type="button" class="botao secundario" data-abrir="resultado">Registrar resultado</button>
+            <button type="button" class="botao secundario" data-abrir="perda">Cancelar aspiração</button>
+          </div>
+        </li>
+        <li class="ativo concluido">
+          <div>
+            <h3>Aspiração Aurora FIV do Cedro <span class="x">×</span> Kayak TE Mafra</h3>
+            <p class="meta">Compra particular · aspirada em 02/09/2026 · 9 embriões viáveis</p>
+            <div class="etqs"><span class="etq neutra">Concluída</span></div>
+            <ol class="ciclo" aria-label="Ciclo do ativo"><li class="feito"><span class="p"></span>Aspiração</li><li class="feito"><span class="p"></span>4 prenhezes</li><li class="feito"><span class="p"></span>5 embriões vitrificados</li></ol>
+          </div>
+          <div class="quando"><span class="rot">Gerou</span><strong>4 + 5</strong><span class="falta">prenhezes + embriões</span></div>
+          <div class="acoes-ativo"><button type="button" class="botao secundario">Ver o que gerou</button></div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- ===================== Embriões ===================== -->
+    <section id="painel-embrioes" role="tabpanel" aria-labelledby="aba-embrioes" data-painel="embrioes" hidden>
+      <ul class="ativos">
+        <li class="ativo">
+          <div>
+            <h3>Embriões Greta FIV Giber <span class="x">×</span> Landau da Di Gênio</h3>
+            <p class="meta">Nelore Paranã Embryo · lote 7 · 20 embriões comprados em 21/04/2026</p>
+            <div class="etqs"><span class="etq fora">Vitrificados · Laboratório Canto Porto</span></div>
+            <ol class="ciclo" aria-label="Ciclo do ativo"><li class="agora"><span class="p"></span>9 disponíveis</li><li class="feito"><span class="p"></span>11 transferidos</li></ol>
+            <div class="dono-mini"><span class="barra mini" aria-hidden="true"><span class="seg nossa" style="width:100%"></span></span><span>Só nós</span></div>
+          </div>
+          <div class="quando"><span class="rot">Disponíveis</span><strong>9 de 20</strong><span class="falta">11 transferidos · 6 prenhezes</span><span class="valor-ativo">Investido <b>R$ 60.000,00</b></span></div>
+          <div class="acoes-ativo">
+            <button type="button" class="botao primario" data-abrir="transferir">Transferir</button>
+            <button type="button" class="botao secundario">Receber no sítio</button>
+          </div>
+        </li>
+        <li class="ativo">
+          <div>
+            <h3>Embriões Aurora FIV do Cedro <span class="x">×</span> Kayak TE Mafra</h3>
+            <p class="meta">Da <a href="#" data-aba-ir="aspiracoes">aspiração de 02/09/2026</a></p>
+            <div class="etqs"><span class="etq sitio">Vitrificados · no estoque do Sítio Boa Vista</span><span class="etq heranca">Herdou da aspiração</span></div>
+            <ol class="ciclo" aria-label="Ciclo do ativo"><li class="agora"><span class="p"></span>5 disponíveis</li></ol>
+            <div class="dono-mini"><span class="barra mini" aria-hidden="true"><span class="seg nossa" style="width:33.33%"></span><span class="seg" style="width:33.33%"></span><span class="seg" style="width:33.34%"></span></span><span>Nossa parte 33,33% · com João Batista e Serra Azul</span></div>
+          </div>
+          <div class="quando"><span class="rot">Disponíveis</span><strong>5 de 5</strong><span class="falta">no botijão do sítio</span></div>
+          <div class="acoes-ativo"><button type="button" class="botao primario" data-abrir="transferir">Transferir</button></div>
+        </li>
+      </ul>
+    </section>
+  </main>
+</div>
+
+<!-- ===================== Diálogo: Registrar nascimento ===================== -->
+<div class="fundo-dialogo" data-dialogo="nascimento" hidden>
+  <div class="dialogo" role="dialog" aria-modal="true" aria-labelledby="t-nasc">
+    <header><div><h2 id="t-nasc">Registrar nascimento</h2><p class="suave">Prenhez Imperatriz TE da Serra × Landau da Di Gênio · receptora com o vendedor</p></div><button type="button" class="remover" data-fechar aria-label="Fechar">×</button></header>
+    <div class="dialogo-corpo">
+      <dl class="origem-gen"><div><dt>Mãe genética</dt><dd>Imperatriz TE da Serra</dd></div><div><dt>Pai</dt><dd>Landau da Di Gênio</dd></div><div><dt>Receptora</dt><dd>De Fazenda Três Rios</dd></div></dl>
+      <h3>Cria</h3>
+      <div class="grade-3">
+        <label>Nascimento *<input type="text" value="28/11/2026"></label>
+        <label>Sexo *<select><option>Fêmea</option><option>Macho</option></select></label>
+        <label>Nome<input type="text" placeholder="Ex.: Imperatriz FIV Boa Vista"></label>
+      </div>
+      <h3>Para onde a cria vai</h3>
+      <div class="escolha" role="radiogroup" aria-label="Para onde a cria vai">
+        <label><input type="radio" name="destino" checked> <span><strong>Para o Sítio Boa Vista</strong><small>Entra no rebanho, com brinco e pais genéticos.</small></span></label>
+        <label><input type="radio" name="destino"> <span><strong>Fica com o vendedor ou um sócio</strong><small>Não entra no rebanho. Aparece em Condomínios.</small></span></label>
+      </div>
+      <div class="grade-2" style="margin-top:12px"><label>Brinco *<input type="text" value="BV 0412"></label><label>Registro (ABCZ)<input type="text" placeholder="Quando sair o RGN"></label></div>
+
+      <h3>Quem é dono da cria</h3>
+      <div class="dono-cria" data-dono-cria>
+        <div class="topo"><strong>Herdado da prenhez</strong><p>Composição vigente em 28/11/2026</p></div>
+        <div class="modos" role="radiogroup" aria-label="Dono da cria">
+          <label><input type="radio" name="modo" value="herdar" checked> Como a prenhez</label>
+          <label><input type="radio" name="modo" value="nos"> Só nós</label>
+          <label><input type="radio" name="modo" value="ajustar"> Ajustar</label>
+        </div>
+        <div class="cotas" data-cotas>
+          <div class="lin nossa"><span><strong>Nós</strong> · Sítio Boa Vista</span><input type="text" value="50%" readonly aria-label="Nossa participação"></div>
+          <div class="lin"><span>João Batista Ferreira</span><input type="text" value="50%" readonly aria-label="Participação de João Batista Ferreira"></div>
+        </div>
+        <label class="motivo-ajuste" data-motivo hidden>Motivo do ajuste *<textarea placeholder="Ex.: acordo da compra: a primeira cria fica com João"></textarea></label>
+        <p class="sem-financeiro">Herdar não gera lançamento no Financeiro.</p>
+      </div>
+    </div>
+    <footer><button type="button" class="botao secundario" data-fechar>Cancelar</button><button type="button" class="botao primario" data-fechar>Registrar nascimento</button></footer>
+  </div>
+</div>
+
+<!-- ===================== Diálogo: Registrar resultado da aspiração ===================== -->
+<div class="fundo-dialogo" data-dialogo="resultado" hidden>
+  <div class="dialogo" role="dialog" aria-modal="true" aria-labelledby="t-res">
+    <header><div><h2 id="t-res">Registrar resultado da aspiração</h2><p class="suave">Tiffany FIV GC da SL · Laboratório In Vitro Brasil · nossa parte 25%</p></div><button type="button" class="remover" data-fechar aria-label="Fechar">×</button></header>
+    <div class="dialogo-corpo">
+      <div class="grade-2">
+        <label>Data da aspiração *<input type="text" value="18/12/2026"></label>
+        <label>Touro usado *<select><option>Landau da Di Gênio</option><option>Kayak TE Mafra</option><option>Outro touro…</option></select></label>
+      </div>
+      <h3>Embriões</h3>
+      <div class="grade-3">
+        <label>Viáveis *<input type="number" value="8" min="0" data-viaveis></label>
+        <label>Transferidos a fresco<input type="number" value="3" min="0" data-frescos></label>
+        <label>Vitrificados<input type="number" value="5" min="0" data-vitri></label>
+      </div>
+      <div class="escolha" style="margin-top:12px" role="radiogroup" aria-label="Onde foram transferidos">
+        <label><input type="radio" name="rec" checked> <span><strong>Em receptoras de terceiros</strong><small>Geram prenhezes pendentes com o laboratório.</small></span></label>
+        <label><input type="radio" name="rec"> <span><strong>Em receptoras nossas</strong><small>Abre a TE em Pecuária para escolher as receptoras.</small></span></label>
+      </div>
+      <div class="gera" aria-live="polite">
+        <h4>Vai gerar</h4>
+        <ul><li><b data-g-prenhez>3 prenhezes</b> pendentes, previsão em 26/09/2027</li><li><b data-g-lote>1 lote de 5 embriões</b> vitrificados no laboratório</li><li>Todos herdam a composição da aspiração: <b>nossa parte 25%</b>, Serra Azul 75%</li></ul>
+      </div>
+    </div>
+    <footer><button type="button" class="botao secundario" data-fechar>Cancelar</button><button type="button" class="botao primario" data-fechar>Registrar resultado</button></footer>
+  </div>
+</div>
+
+<!-- ===================== Diálogo: Transferir embriões ===================== -->
+<div class="fundo-dialogo" data-dialogo="transferir" hidden>
+  <div class="dialogo" role="dialog" aria-modal="true" aria-labelledby="t-tr">
+    <header><div><h2 id="t-tr">Transferir embriões</h2><p class="suave">Greta FIV Giber × Landau da Di Gênio · 9 disponíveis</p></div><button type="button" class="remover" data-fechar aria-label="Fechar">×</button></header>
+    <div class="dialogo-corpo">
+      <div class="escolha" role="radiogroup" aria-label="Receptoras">
+        <label><input type="radio" name="onde-tr" value="nossas"> <span><strong>Em receptoras nossas</strong><small>Recebe o lote no estoque do sítio e abre a TE em Pecuária, com o embrião já escolhido.</small></span></label>
+        <label><input type="radio" name="onde-tr" value="terceiros" checked> <span><strong>Em receptoras de terceiros</strong><small>Gera prenhezes pendentes com quem está com as receptoras.</small></span></label>
+      </div>
+      <div class="grade-3" style="margin-top:12px">
+        <label>Quantidade *<input type="number" value="4" min="1" max="9"></label>
+        <label>Data *<input type="text" value="01/12/2026"></label>
+        <label>Com quem *<select><option>Agropecuária Serra Azul</option><option>Laboratório Canto Porto</option></select></label>
+      </div>
+      <div class="gera"><h4>Vai gerar</h4><ul><li><b>4 prenhezes</b> pendentes, aguardando diagnóstico</li><li>O lote fica com <b>5 disponíveis</b></li><li>Herdam a composição do lote: <b>só nós</b></li></ul></div>
+    </div>
+    <footer><button type="button" class="botao secundario" data-fechar>Cancelar</button><button type="button" class="botao primario" data-fechar>Transferir</button></footer>
+  </div>
+</div>
+
+<!-- ===================== Diálogo: Registrar perda ===================== -->
+<div class="fundo-dialogo" data-dialogo="perda" hidden>
+  <div class="dialogo" role="dialog" aria-modal="true" aria-labelledby="t-perda">
+    <header><div><h2 id="t-perda">Registrar perda</h2><p class="suave">O ativo é encerrado e sai dos pendentes. O histórico e a compra continuam.</p></div><button type="button" class="remover" data-fechar aria-label="Fechar">×</button></header>
+    <div class="dialogo-corpo">
+      <div class="grade-2">
+        <label>Data *<input type="text" value="28/11/2026"></label>
+        <label>Motivo *<select><option>Aborto</option><option>Diagnóstico negativo</option><option>Morte da receptora</option><option>Aspiração cancelada</option><option>Outro</option></select></label>
+      </div>
+      <label style="margin-top:12px">Observação<textarea placeholder="Ex.: vendedor informou por e-mail em 20/11"></textarea></label>
+    </div>
+    <footer><button type="button" class="botao secundario" data-fechar>Cancelar</button><button type="button" class="botao primario" data-fechar>Registrar perda</button></footer>
+  </div>
+</div>
+
+<script src="genetica.js"></script>
+</body>
+</html>

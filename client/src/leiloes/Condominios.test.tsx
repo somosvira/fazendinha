@@ -10,7 +10,7 @@ import { CondominioDetalhe } from "./CondominioDetalhe";
 afterEach(cleanup);
 
 const cond = (id: string, nome: string, onde: "SITIO" | "FORA", extra: Partial<Condominio> = {}): Condominio => ({
-  id, propriedadeId: 1, animal: { animalId: onde === "SITIO" ? `a-${id}` : null, nome, brinco: null, sexo: "F", registro: null },
+  id, propriedadeId: 1, alvo: { tipo: "ANIMAL", nome }, animal: { animalId: onde === "SITIO" ? `a-${id}` : null, nome, brinco: null, sexo: "F", registro: null },
   onde: { tipo: onde, nome: onde === "SITIO" ? "Sítio Boa Vista" : "Haras Três Rios" },
   nossaParte: "50", socios: [{ nome: "Nós", parceiroId: null, percentual: "50", propria: true }, { nome: "Haras Três Rios", parceiroId: "p1", percentual: "50", propria: false }],
   desde: "2026-05-12", vigenteDesde: "2026-05-12", encerradoEm: null, pagas: 9, totalParcelas: 30, origem: null, historico: [],
@@ -26,6 +26,16 @@ describe("ListaCondominios", () => {
     const tabela = screen.getByRole("table", { name: "Condomínios" });
     expect(within(tabela).queryByText("Aurora FIV")).toBeNull();
     expect(within(tabela).getByText("Imperatriz TE")).toBeTruthy();
+  });
+
+  it("ativo de genética aparece com o tipo, para não ser confundido com um animal", () => {
+    render(<ListaCondominios condominios={[cond("p1", "Prenhez Piorra × Havenger", "FORA", { alvo: { tipo: "PRENHEZ", nome: "Prenhez Piorra × Havenger", ativoId: "at-1" } })]} verValores={false} onAbrir={vi.fn()} />);
+    expect(screen.getByText("Prenhez", { selector: ".lei-etq-tipo" })).toBeTruthy();
+  });
+
+  it("cria herdada, sem compra, não aparece como quitada", () => {
+    render(<ListaCondominios condominios={[cond("h1", "Animal SMK-CRIA1", "SITIO", { origem: null, investido: null, aPagar: "0.00" })]} verValores onAbrir={vi.fn()} />);
+    expect(screen.queryByText("Quitado")).toBeNull();
   });
 
   it("sem verValores não mostra colunas nem destaques em R$", () => {
@@ -90,5 +100,13 @@ describe("CondominioDetalhe após o estorno da compra", () => {
     expect(screen.getByText("Compra estornada no Financeiro. Não há parcelas a pagar.")).toBeTruthy();
     expect(screen.getByRole("heading", { name: /Última composição/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Ajustar percentuais" })).toBeNull();
+  });
+});
+
+describe("CondominioDetalhe de cria herdada", () => {
+  it("explica que não há compra em vez de mostrar parcelas", () => {
+    render(<CondominioDetalhe condominio={cond("h1", "Animal SMK-CRIA1", "SITIO", { origem: null, investido: null, aPagar: "0.00", totalParcelas: 0, pagas: 0, historico: [{ id: "k", origem: "HERANCA", vigenteDesde: "2026-12-01", vigenteAte: null, motivo: null, autor: null, criadoEm: "2026-12-01T10:00:00Z", cotas: [] }] })} verValores podeLancar podeVerFinanceiro onAjustar={vi.fn()} />);
+    expect(screen.getByText("Herdou os sócios de onde veio. Não há compra nem parcelas.")).toBeTruthy();
+    expect(screen.queryByText("Quitado")).toBeNull();
   });
 });

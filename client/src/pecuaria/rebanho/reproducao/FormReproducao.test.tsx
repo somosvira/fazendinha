@@ -30,6 +30,8 @@ vi.mock("../api", () => ({
   listarMaterialGenetico: vi.fn().mockResolvedValue([]),
 }));
 vi.mock("../bezerreiro/api",()=>({consultarBezerreiro:vi.fn()}));
+const heranca = vi.hoisted(() => ({ previa: vi.fn(async () => ({ origem: null as unknown })) }));
+vi.mock("../../../leiloes/api", async (orig) => ({ ...(await orig<typeof import("../../../leiloes/api")>()), previaHerancaCria: heranca.previa }));
 vi.mock("../nutricao/api",()=>({listarPartidasNutricionais:vi.fn().mockResolvedValue([])}));
 vi.mock("../sanidade/api", () => ({
   reqSanidade: vi.fn(),
@@ -707,4 +709,22 @@ it("mantém o primeiro erro visível quando outro campo inválido está recolhid
   fireEvent.invalid(peso);
   fireEvent.invalid(data);
   expect(screen.getByRole("button", { name: "Parto e crias" }).getAttribute("aria-expanded")).toBe("true");
+});
+
+describe("parto de mãe em condomínio", () => {
+  it("mostra de quem é a cria, herdado da mãe, e envia a decisão", async () => {
+    heranca.previa.mockResolvedValue({ origem: { tipo: "MAE", descricao: "Condomínio da mãe", cotas: [
+      { propria: true, parceiroId: null, percentual: "50", nome: "Nós" }, { propria: false, parceiroId: "joao", percentual: "50", nome: "João Batista" },
+    ] } });
+    vi.mocked(registrarParto).mockResolvedValue({ id: "p", animalId: "a", data: "2026-10-13" });
+    render(<FormReproducao acao="parto" painel={painel} animalInicial="a" onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    expect(await screen.findByText("Herdado da mãe")).toBeTruthy();
+    expect((screen.getByLabelText("Participação de João Batista") as HTMLInputElement).value).toBe("50");
+    fireEvent.click(screen.getByLabelText("Só nós"));
+    await waitFor(() => expect(screen.queryByText("Consultando sugestão de Bezerreiro…")).toBeNull());
+    fireEvent.submit(document.getElementById("form-reproducao")!);
+    await waitFor(() => expect(registrarParto).toHaveBeenCalled());
+    expect(vi.mocked(registrarParto).mock.lastCall![0]).toMatchObject({ donoCria: { modo: "NOS" } });
+    heranca.previa.mockResolvedValue({ origem: null });
+  });
 });

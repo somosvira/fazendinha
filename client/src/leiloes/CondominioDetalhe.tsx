@@ -35,7 +35,8 @@ export function CondominioDetalhe({ condominio: c, verValores, podeLancar, podeV
 
       <section className="lei-painel" aria-labelledby="lei-parc">
         <h2 id="lei-parc">Nossas parcelas</h2>
-        {c.origem?.operacao.status === "CANCELADA" ? <p className="text-sm text-ink-3">Compra estornada no Financeiro. Não há parcelas a pagar.</p> : <>
+        {!c.origem ? <p className="text-sm text-ink-3">{c.historico.at(-1)?.origem === "HERANCA" ? "Herdou os sócios de onde veio. Não há compra nem parcelas." : "Sem compra registrada em Leilões."}</p>
+          : c.origem.operacao.status === "CANCELADA" ? <p className="text-sm text-ink-3">Compra estornada no Financeiro. Não há parcelas a pagar.</p> : <>
         <div className="mb-2 flex justify-between gap-2 text-sm"><span><strong>{c.pagas} de {c.totalParcelas}</strong> pagas</span>{verValores && (Number(c.aPagar ?? 0) > 0 ? <span><strong>{brl(c.aPagar ?? null)}</strong> a pagar</span> : <span className="font-semibold text-primary">Quitado</span>)}</div>
         <span className="lei-progresso" aria-hidden><span style={{ width: `${c.totalParcelas ? (c.pagas / c.totalParcelas) * 100 : 0}%` }} /></span>
         {!verValores && <p className="mt-2 text-sm text-ink-3">Os valores ficam ocultos pelo seu acesso.</p>}

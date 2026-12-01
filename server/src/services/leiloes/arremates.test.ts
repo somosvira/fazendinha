@@ -17,6 +17,8 @@ const LEILOEIRA = "00000000-0000-4000-8000-0000000000a1";
 const JOAO = "00000000-0000-4000-8000-0000000000b1";
 const SERRA = "00000000-0000-4000-8000-0000000000b2";
 const CENTRO = "00000000-0000-4000-8000-0000000000c1";
+const DOADORA_REBANHO = "00000000-0000-4000-8000-0000000000e1";
+const TOURO_EXTERNO = "00000000-0000-4000-8000-0000000000e2";
 
 const [nos, joao, serra] = dividirIgualmente(3);
 const base = (extra: Partial<RegistrarArremateInput> = {}): RegistrarArremateInput => registrarArremateSchema.parse({
@@ -105,16 +107,20 @@ describe("registrarArremateSchema", () => {
 
 // ---------- gravação na transação ----------
 function txFalso() {
-  const criados: Record<string, unknown[]> = { arremate: [], condominio: [], composicao: [], cotas: [], auditoria: [], itensAtualizados: [] };
+  const criados: Record<string, unknown[]> = { arremate: [], condominio: [], composicao: [], cotas: [], auditoria: [], itensAtualizados: [], gestacao: [], ativo: [] };
   const tx = {
     parceiro: { findMany: vi.fn(async () => [{ id: JOAO }, { id: SERRA }]) },
-    genitorExterno: { findFirst: vi.fn(async () => null) },
     arremateLeilao: { create: vi.fn(async (a: { data: unknown }) => { criados.arremate.push(a.data); return { id: "arr-1" }; }) },
     condominioAnimal: { create: vi.fn(async (a: { data: unknown }) => { criados.condominio.push(a.data); return { id: "cond-1" }; }) },
     composicaoCondominio: { create: vi.fn(async (a: { data: unknown }) => { criados.composicao.push(a.data); return { id: "comp-1" }; }) },
     cotaCondominio: { createMany: vi.fn(async (a: { data: unknown[] }) => { criados.cotas.push(...a.data); return { count: a.data.length }; }) },
     itemOperacao: { updateMany: vi.fn(async (a: unknown) => { criados.itensAtualizados.push(a); return { count: 1 }; }) },
     auditoriaPecuaria: { create: vi.fn(async (a: { data: unknown }) => { criados.auditoria.push(a.data); return {}; }) },
+    animal: { findFirst: vi.fn(async (a: { where: { id: string } }) => (a.where.id === DOADORA_REBANHO ? { id: DOADORA_REBANHO, nome: "Aurora FIV do Cedro", brinco: "BV1", sexo: "F" } : null)) },
+    genitorExterno: { findFirst: vi.fn(async (a: { where: { id?: string } }) => (a.where.id === TOURO_EXTERNO ? { id: TOURO_EXTERNO, nome: "Landau da Di Gênio", sexo: "M" } : null)) },
+    gestacaoAnimal: { create: vi.fn(async (a: { data: unknown }) => { criados.gestacao.push(a.data); return { id: "gest-1" }; }) },
+    localizacaoAnimal: { findFirst: vi.fn(async () => ({ propriedadeId: 1 })) },
+    ativoGenetico: { create: vi.fn(async (a: { data: unknown }) => { criados.ativo.push(a.data); return { id: "ativo-1" }; }) },
   };
   return { tx: tx as never, criados };
 }
@@ -182,5 +188,69 @@ describe("registrarArremateTx", () => {
     (tx as unknown as { parceiro: { findMany: ReturnType<typeof vi.fn> } }).parceiro.findMany.mockResolvedValue([{ id: JOAO }]);
     await expect(registrarArremateTx(tx, { ...base(), propriedadeId: 1 }, 7)).rejects.toMatchObject({ code: "VALIDACAO", campo: "cotas" });
     expect(deps.confirmarRascunhoOperacao).not.toHaveBeenCalled();
+  });
+});
+
+// ---------- prenhez arrematada ----------
+const prenhez = (receptora: unknown, extra: Partial<RegistrarArremateInput> = {}) => registrarArremateSchema.parse({
+  leilao: { nome: "Leilão Raízes", data: "2026-10-30", lote: "21", leiloeiraId: LEILOEIRA },
+  ativo: { tipo: "PRENHEZ", doadora: { animalId: DOADORA_REBANHO }, touro: { genitorExternoId: TOURO_EXTERNO }, previsaoParto: "2027-08-06", sexoPrevisto: "F", receptora },
+  lance: { valorParcela: 10000, parcelas: 30, comissaoPct: 0 },
+  pagamento: { primeiroVencimento: "2026-11-30" },
+  cotas: [{ propria: true, percentual: "50" }, { parceiroId: JOAO, percentual: "50" }],
+  centroCustoId: CENTRO,
+  ...extra,
+});
+
+describe("arremate de prenhez", () => {
+  it("receptora com o vendedor: compra só com a nossa parte, ativo pendente e condomínio do ativo", async () => {
+    const { tx, criados } = txFalso();
+    deps.confirmarRascunhoOperacao.mockResolvedValue({ id: "op-9", numero: 9, itens: [{ ordem: 1, animalId: null }] });
+    const r = await registrarArremateTx(tx, { ...prenhez({ onde: "FORA", custodianteId: JOAO }), propriedadeId: 1 }, 7);
+    expect(r).toMatchObject({ arremateId: "arr-1", ativoId: "ativo-1", condominioId: "cond-1" });
+    const op = deps.confirmarRascunhoOperacao.mock.calls[0][1];
+    expect(op.itens[0]).toMatchObject({ descricao: "Prenhez Aurora FIV do Cedro × Landau da Di Gênio (nossa parte de 50%)", valorTotal: 150000 });
+    expect(op.itens[0].animal).toBeUndefined();
+    expect(criados.arremate[0]).toMatchObject({ objeto: "PRENHEZ" });
+    expect(criados.ativo[0]).toMatchObject({ tipo: "PRENHEZ", doadoraId: DOADORA_REBANHO, touroExternoId: TOURO_EXTERNO, custodianteId: JOAO, receptoraId: null, gestacaoId: null, arremateId: "arr-1", descricao: "Prenhez Aurora FIV do Cedro × Landau da Di Gênio" });
+    expect(criados.condominio[0]).toMatchObject({ ativoGeneticoId: "ativo-1", animalId: null, genitorExternoId: null });
+    expect(criados.itensAtualizados).toContainEqual(expect.objectContaining({ data: { ativoGeneticoId: "ativo-1" } }));
+    expect(criados.gestacao).toHaveLength(0);
+  });
+
+  it("receptora vem para o sítio: entra no rebanho como receptora, prenhe, ligada ao ativo", async () => {
+    const { tx, criados } = txFalso();
+    deps.confirmarRascunhoOperacao.mockResolvedValue({ id: "op-9", numero: 9, itens: [{ ordem: 1, animalId: "rec-1" }] });
+    await registrarArremateTx(tx, { ...prenhez({ onde: "SITIO", dados: { brinco: "R-231", sexo: "F", dataNascimento: "2021-01-10", aptidao: "REPRODUCAO" } }), propriedadeId: 1 }, 7);
+    const op = deps.confirmarRascunhoOperacao.mock.calls[0][1];
+    expect(op.itens[0].animal).toMatchObject({ brinco: "R-231", papelReprodutivo: "RECEPTORA" });
+    expect(op.itens[0].descricao).toBe("Prenhez Aurora FIV do Cedro × Landau da Di Gênio na receptora R-231 (nossa parte de 50%)");
+    expect(criados.gestacao[0]).toMatchObject({ animalId: "rec-1", propriedadeId: 1, previsaoParto: new Date("2027-08-06T00:00:00Z"), sexoFetal: "F", origem: "COMPRA_PRENHEZ" });
+    expect(criados.ativo[0]).toMatchObject({ receptoraId: "rec-1", gestacaoId: "gest-1", custodianteId: null });
+  });
+
+  it("doadora nova vira genitor de fora", async () => {
+    const { tx, criados } = txFalso();
+    deps.confirmarRascunhoOperacao.mockResolvedValue({ id: "op-9", numero: 9, itens: [{ ordem: 1, animalId: null }] });
+    deps.criarGenitorTx.mockResolvedValue({ id: "gen-nova", nome: "Piorra FIV Sausalito" });
+    const input = prenhez({ onde: "FORA", custodianteId: JOAO }, { cotas: null });
+    input.ativo = { ...input.ativo!, doadora: { novo: { nome: "Piorra FIV Sausalito", registro: "SAUS 410" } } };
+    await registrarArremateTx(tx, { ...input, propriedadeId: 1 }, 7);
+    expect(deps.criarGenitorTx).toHaveBeenCalledWith(tx, expect.objectContaining({ sexo: "F", nome: "Piorra FIV Sausalito", codigo: "SAUS 410" }), 7);
+    expect(criados.ativo[0]).toMatchObject({ doadoraExternaId: "gen-nova", doadoraId: null });
+    expect(criados.condominio).toHaveLength(0);
+  });
+
+  it("doadora do rebanho de outro sítio é recusada, sem revelar que existe", async () => {
+    const { tx, criados } = txFalso();
+    await expect(registrarArremateTx(tx, { ...prenhez({ onde: "FORA", custodianteId: JOAO }), propriedadeId: 2 }, 7))
+      .rejects.toMatchObject({ code: "VALIDACAO", message: "Selecione a doadora no rebanho" });
+    expect(deps.confirmarRascunhoOperacao).not.toHaveBeenCalled();
+    expect(criados.ativo).toHaveLength(0);
+  });
+
+  it("animal e ativo no mesmo arremate é recusado", () => {
+    const r = registrarArremateSchema.safeParse({ ...base(), ativo: prenhez({ onde: "FORA", custodianteId: JOAO }).ativo });
+    expect(r.error?.issues.map((i) => i.message)).toContain("Informe o animal ou o ativo de genética arrematado, não os dois");
   });
 });

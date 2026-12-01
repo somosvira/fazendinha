@@ -20,6 +20,11 @@ export async function encerrarCondominiosDaOperacaoTx(tx: Prisma.TransactionClie
     where: { encerradoEm: null, itensOperacao: { some: { operacaoId } } },
     include: { composicoes: { where: { vigenteAte: null }, select: { id: true, vigenteDesde: true } } },
   });
+  // Prenhez (ou outro ativo de genética) da compra estornada: cancelada, com o histórico preservado.
+  await tx.ativoGenetico.updateMany({
+    where: { situacao: "PENDENTE", itensOperacao: { some: { operacaoId } } },
+    data: { situacao: "CANCELADO", encerradoEm: dataUtc(dataIso), motivoEncerramento: "Compra estornada no Financeiro" },
+  });
   for (const condominio of condominios) {
     const vigente = condominio.composicoes[0];
     const data = vigente && iso(vigente.vigenteDesde) > dataIso ? iso(vigente.vigenteDesde) : dataIso;
@@ -44,6 +49,7 @@ export async function exigirCorrecaoForaDeArremateTx(tx: Prisma.TransactionClien
 export const includeCondominio = {
   animal: { select: { id: true, nome: true, brinco: true, sexo: true, observacao: true } },
   genitorExterno: { select: { id: true, nome: true, sexo: true, codigo: true } },
+  ativoGenetico: { select: { id: true, tipo: true, descricao: true, situacao: true, receptora: { select: { brinco: true } }, custodiante: { select: { nome: true } } } },
   custodiante: { select: { id: true, nome: true } },
   propriedade: { select: { id: true, nome: true } },
   arremate: {
@@ -94,13 +100,19 @@ export function montarCondominioDTO(c: CondominioCompleto, verValores: boolean, 
   const compromissos = (c.arremate?.operacao.compromissos ?? []).filter((x) => x.status !== "CANCELADO");
   const total = compromissos.length;
   const proximas = compromissos.filter(emAberto).slice(0, 3);
+  const ativo = c.ativoGenetico;
   const dto = {
     id: c.id,
     propriedadeId: c.propriedadeId,
+    // O que tem dono: animal do rebanho, animal de fora ou ativo de genética (prenhez, aspiração, embriões).
+    alvo: ativo ? { tipo: ativo.tipo, nome: ativo.descricao, ativoId: ativo.id } : { tipo: "ANIMAL" as const, nome: c.animal ? c.animal.nome ?? `Animal ${c.animal.brinco}` : c.genitorExterno?.nome ?? "Animal" },
     animal: c.animal
       ? { animalId: c.animal.id, nome: c.animal.nome ?? `Animal ${c.animal.brinco}`, brinco: c.animal.brinco, sexo: c.animal.sexo, registro: registroDaObservacao(c.animal.observacao) }
-      : { animalId: null, nome: c.genitorExterno?.nome ?? "Animal", brinco: null, sexo: c.genitorExterno?.sexo ?? null, registro: c.genitorExterno?.codigo ?? null },
-    onde: c.animal ? { tipo: "SITIO" as const, nome: c.propriedade.nome } : { tipo: "FORA" as const, nome: c.custodiante?.nome ?? "Fora do rebanho" },
+      : ativo ? { animalId: null, nome: ativo.descricao, brinco: null, sexo: null, registro: null }
+        : { animalId: null, nome: c.genitorExterno?.nome ?? "Animal", brinco: null, sexo: c.genitorExterno?.sexo ?? null, registro: c.genitorExterno?.codigo ?? null },
+    onde: c.animal ? { tipo: "SITIO" as const, nome: c.propriedade.nome }
+      : ativo?.receptora ? { tipo: "SITIO" as const, nome: `Receptora ${ativo.receptora.brinco} · ${c.propriedade.nome}` }
+        : { tipo: "FORA" as const, nome: c.custodiante?.nome ?? ativo?.custodiante?.nome ?? "Fora do rebanho" },
     nossaParte: nossa && !c.encerradoEm ? nossa.percentual.toString() : null,
     socios: (vigente?.cotas ?? []).map((q) => ({ nome: q.propria ? "Nós" : q.parceiro?.nome ?? "Sócio", parceiroId: q.parceiroId, percentual: q.percentual.toString(), propria: q.propria })),
     desde: inicio ? iso(inicio.vigenteDesde) : iso(c.criadoEm),
@@ -209,7 +221,7 @@ export async function listarArremates(propriedadeId: number | null, verValores: 
     orderBy: [{ data: "desc" }, { criadoEm: "desc" }],
     include: {
       leiloeira: { select: { nome: true } },
-      operacao: { select: { id: true, numero: true, status: true, valorTotal: true, itens: { where: { ordem: 1 }, select: { descricao: true, animal: { select: { id: true, nome: true, brinco: true } } } } } },
+      operacao: { select: { id: true, numero: true, status: true, valorTotal: true, itens: { where: { ordem: 1 }, select: { descricao: true, animal: { select: { id: true, nome: true, brinco: true } }, ativoGenetico: { select: { id: true, descricao: true } } } } } },
       condominios: { select: { id: true, encerradoEm: true, genitorExterno: { select: { nome: true } }, composicoes: { where: { vigenteAte: null }, select: { cotas: { where: { propria: true }, select: { percentual: true } } } } } },
     },
   });
@@ -218,7 +230,10 @@ export async function listarArremates(propriedadeId: number | null, verValores: 
     const item = a.operacao.itens[0];
     return {
       id: a.id, leilao: a.leilao, data: iso(a.data), lote: a.lote, leiloeira: a.leiloeira.nome,
-      animal: item?.animal ? { animalId: item.animal.id, nome: item.animal.nome ?? `Animal ${item.animal.brinco}` } : { animalId: null, nome: cond?.genitorExterno?.nome ?? item?.descricao ?? "Animal" },
+      objeto: a.objeto,
+      ativoId: item?.ativoGenetico?.id ?? null,
+      animal: item?.ativoGenetico ? { animalId: null, nome: item.ativoGenetico.descricao }
+        : item?.animal ? { animalId: item.animal.id, nome: item.animal.nome ?? `Animal ${item.animal.brinco}` } : { animalId: null, nome: cond?.genitorExterno?.nome ?? item?.descricao ?? "Animal" },
       condominioId: cond?.id ?? null,
       nossaParte: cond ? cond.composicoes[0]?.cotas[0]?.percentual.toString() ?? null : "100",
       operacao: { id: a.operacao.id, numero: a.operacao.numero, status: a.operacao.status },

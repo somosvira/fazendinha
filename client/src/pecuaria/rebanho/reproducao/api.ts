@@ -278,6 +278,8 @@ export type PartoInput = FatoBase & CamposParto & {
   ocorrenciaRetencao?: OcorrenciaRetencaoInput;
   crias: CriaInput[];
   iniciarLactacao?: boolean;
+  /** Quem é dono da cria (herança de participação, Leilões). Sem o campo, herda de onde veio. */
+  donoCria?: { modo: "HERDAR" | "NOS" | "AJUSTAR"; cotas?: ({ propria: true; percentual: string } | { parceiroId: string; percentual: string })[]; motivo?: string | null };
 };
 export async function reqV4<T>(
   path: string,

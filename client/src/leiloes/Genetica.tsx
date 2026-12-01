@@ -1,0 +1,195 @@
+// Leilões → Genética: prenhezes, aspirações e embriões comprados, até virarem animal
+// (mockup aprovado: docs/design/ativos-geneticos/mockup-v1/index.html).
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { DatePicker } from "@/components/DatePicker";
+import { Input } from "@/components/ui/input";
+import { getHojeISO } from "@/lib/hoje";
+import { CAMPO, SELECT } from "../financeiro/CamposOperacao";
+import { brl, Button, Empty, ErrorBox, Modal, PageHeader, PaginaCarregando, PaginaFinanceira } from "../financeiro/financeiro-ui";
+import { SelectCampo } from "../financeiro/SelectCampo";
+import { navegarPara, URL_NOVO_ARREMATE } from "../router";
+import {
+  formatarPct, LeiloesApiError, listarAtivos, opcoesLeiloes, registrarNascimentoAtivo, registrarPerdaAtivo,
+  type AtivoGenetico, type ContagemAtivos, type DecisaoDono, type NascimentoEnvio, type OpcoesLeiloes, type TipoAtivo,
+} from "./api";
+import { BarraComposicao } from "./Condominios";
+import { DonoCria, donoCriaPendente } from "./DonoCria";
+import "./leiloes.css";
+
+type Api = {
+  listar: typeof listarAtivos;
+  nascimento: typeof registrarNascimentoAtivo;
+  perda: typeof registrarPerdaAtivo;
+  opcoes: typeof opcoesLeiloes;
+};
+const apiPadrao: Api = { listar: listarAtivos, nascimento: registrarNascimentoAtivo, perda: registrarPerdaAtivo, opcoes: opcoesLeiloes };
+
+const dataBR = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "—");
+const mensagem = (e: unknown, padrao: string) => (e instanceof LeiloesApiError ? e.message : padrao);
+const ABAS: { tipo: TipoAtivo; rotulo: string }[] = [{ tipo: "PRENHEZ", rotulo: "Prenhezes" }, { tipo: "ASPIRACAO", rotulo: "Aspirações" }, { tipo: "EMBRIOES", rotulo: "Embriões" }];
+type Filtro = "pendentes" | "atrasadas" | "conosco" | "terceiros" | "concluidas";
+
+function Ciclo({ ativo }: { ativo: AtivoGenetico }) {
+  const passos = [...(ativo.origemAtivo ? ["Aspiração"] : []), "Embrião", "Prenhez", "Nascimento"];
+  // Concluída: todos os passos feitos. Pendente (ou perdida): parada na prenhez.
+  const atual = ativo.situacao === "CONCLUIDO" ? passos.length : passos.indexOf("Prenhez");
+  return <ol className="lei-ciclo" aria-label="Ciclo do ativo">{passos.map((p, i) =>
+    <li key={p} className={i < atual ? "feito" : i === atual ? "agora" : ""}><span className="p" aria-hidden />{p}</li>)}</ol>;
+}
+
+function Prazo({ ativo }: { ativo: AtivoGenetico }) {
+  if (ativo.situacao !== "PENDENTE") return <div className="lei-quando"><span className="rot">{ativo.situacao === "CONCLUIDO" ? "Nasceu em" : "Encerrada em"}</span><strong>{dataBR(ativo.encerradoEm)}</strong>{ativo.cria && <span className="falta">{ativo.cria.nome}</span>}{ativo.motivoEncerramento && <span className="falta">{ativo.motivoEncerramento}</span>}</div>;
+  const p = ativo.prazo;
+  return <div className="lei-quando">
+    <span className="rot">Previsão de parto</span><strong>{dataBR(ativo.previsao)}</strong>
+    {p?.atrasada ? <span className="atraso">Atrasada {p.diasAtraso} dias</span>
+      : p?.diasParaParto != null ? <span className="falta">{p.diasParaParto >= 0 ? `em ${p.diasParaParto} dias` : `${-p.diasParaParto} dias após a previsão`}</span> : null}
+    {ativo.investido != null && <span className="valor">Investido <b>{brl(ativo.investido)}</b></span>}
+  </div>;
+}
+
+function Cartao({ ativo, podeLancar, onNascimento, onPerda }: { ativo: AtivoGenetico; podeLancar: boolean; onNascimento: () => void; onPerda: () => void }) {
+  const outros = ativo.socios.filter((s) => !s.propria).map((s) => s.nome);
+  return <li className={`lei-ativo${ativo.prazo?.atrasada ? " atrasado" : ""}${ativo.situacao !== "PENDENTE" ? " concluido" : ""}`}>
+    <div className="min-w-0">
+      <h3>{ativo.descricao}</h3>
+      <p className="meta">{ativo.origem ? `${ativo.origem.leilao} · lote ${ativo.origem.lote} · comprada em ${dataBR(ativo.origem.data)}` : ativo.origemAtivo ? `Da ${ativo.origemAtivo.descricao}` : "Compra particular"}</p>
+      <div className="lei-etqs">
+        <span className={`lei-etq-local ${ativo.local.tipo === "SITIO" ? "sitio" : "fora"}`}>{ativo.local.tipo === "SITIO" ? `${ativo.local.nome} · conosco` : `Receptora com ${ativo.local.nome}`}</span>
+        {ativo.sexoPrevisto && <span className="lei-etq-neutra">Sexo previsto: {ativo.sexoPrevisto === "F" ? "fêmea" : "macho"}</span>}
+      </div>
+      <Ciclo ativo={ativo} />
+      {ativo.situacao === "PENDENTE" && <div className="lei-dono-mini">{ativo.condominioId ? <><BarraComposicao socios={ativo.socios} mini /><span>Nossa parte {formatarPct(ativo.nossaParte)} · com {outros.join(", ")}</span></> : <span>Só nós</span>}</div>}
+    </div>
+    <Prazo ativo={ativo} />
+    <div className="lei-acoes-ativo">
+      {ativo.situacao === "PENDENTE" && (ativo.local.tipo === "SITIO"
+        ? <><Button secondary onClick={() => navegarPara(`/pecuaria/rebanho/animais/${(ativo.local as { receptoraId: string }).receptoraId}`)}>{`Ver ${ativo.local.nome.replace("Receptora", "receptora")}`}</Button><small className="text-ink-3">O parto é registrado na receptora, em Pecuária.</small></>
+        : podeLancar && <><Button onClick={onNascimento}>Registrar nascimento</Button><Button secondary onClick={onPerda}>Registrar perda</Button></>)}
+    </div>
+  </li>;
+}
+
+function NascimentoDialog({ ativo, opcoes, registrar, onFechar, onSalvo }: { ativo: AtivoGenetico; opcoes: OpcoesLeiloes | null; registrar: Api["nascimento"]; onFechar: () => void; onSalvo: () => void }) {
+  const [data, setData] = useState(getHojeISO());
+  const [sexo, setSexo] = useState<"F" | "M">(ativo.sexoPrevisto ?? "F");
+  const [nome, setNome] = useState("");
+  const [onde, setOnde] = useState<"SITIO" | "FORA">("SITIO");
+  const [brinco, setBrinco] = useState("");
+  const [registro, setRegistro] = useState("");
+  const [custodianteId, setCustodianteId] = useState("");
+  const [dono, setDono] = useState<DecisaoDono>({ modo: "HERDAR" });
+  const [erro, setErro] = useState<string | null>(null);
+  const [salvando, setSalvando] = useState(false);
+  const origem = useMemo(() => ({ titulo: "Herdado da prenhez", descricao: `Composição vigente em ${dataBR(data)}`, cotas: ativo.socios }), [ativo, data]);
+  const pendente = (onde === "SITIO" ? (!brinco.trim() ? "Informe o brinco." : null) : (!custodianteId ? "Escolha com quem a cria fica." : null)) ?? donoCriaPendente(dono);
+  async function salvar() {
+    setErro(null); setSalvando(true);
+    const envio: NascimentoEnvio = { data, sexo, nome: nome.trim() || null, destino: onde === "SITIO" ? { onde, brinco: brinco.trim(), registro: registro.trim() || null } : { onde, custodianteId }, dono };
+    try { await registrar(ativo.id, envio); onSalvo(); } catch (e) { setErro(mensagem(e, "Não foi possível registrar o nascimento.")); } finally { setSalvando(false); }
+  }
+  return <Modal titulo="Registrar nascimento" eyebrow={`${ativo.descricao} · receptora com ${ativo.local.nome}`} onClose={onFechar}>
+    <div className="grid gap-4 p-5">
+      <dl className="lei-origem-gen"><div><dt>Mãe genética</dt><dd>{ativo.doadora ?? "—"}</dd></div><div><dt>Pai</dt><dd>{ativo.touro ?? "—"}</dd></div><div><dt>Receptora</dt><dd>Com {ativo.local.nome}</dd></div></dl>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="text-sm font-medium">Nascimento *<DatePicker aria-label="Data do nascimento" className="mt-1.5" value={data} max={getHojeISO()} onChange={setData} /></label>
+        <label className="text-sm font-medium">Sexo *<SelectCampo aria-label="Sexo" className={SELECT} value={sexo} onValueChange={(v) => setSexo(v as "F" | "M")}><option value="F">Fêmea</option><option value="M">Macho</option></SelectCampo></label>
+        <label className="text-sm font-medium">Nome<Input className={CAMPO} value={nome} onChange={(e) => setNome(e.target.value)} /></label>
+      </div>
+      <fieldset className="grid gap-2"><legend className="mb-1 text-sm font-semibold text-ink">Para onde a cria vai</legend>
+        <label className="flex items-start gap-2 text-sm"><input type="radio" name="destino-cria" checked={onde === "SITIO"} onChange={() => setOnde("SITIO")} /><span><strong className="font-medium">Para o nosso sítio</strong><small className="block text-ink-3">Entra no rebanho, com brinco e pais genéticos.</small></span></label>
+        <label className="flex items-start gap-2 text-sm"><input type="radio" name="destino-cria" checked={onde === "FORA"} onChange={() => setOnde("FORA")} /><span><strong className="font-medium">Fica com o vendedor ou um sócio</strong><small className="block text-ink-3">Não entra no rebanho. Aparece em Condomínios.</small></span></label>
+      </fieldset>
+      {onde === "SITIO"
+        ? <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm font-medium">Brinco *<Input className={CAMPO} value={brinco} onChange={(e) => setBrinco(e.target.value)} /></label><label className="text-sm font-medium">Registro (ABCZ)<Input className={CAMPO} value={registro} placeholder="Quando sair o RGN" onChange={(e) => setRegistro(e.target.value)} /></label></div>
+        : <label className="max-w-sm text-sm font-medium">Com quem *<SelectCampo aria-label="Com quem a cria fica" className={SELECT} value={custodianteId} onValueChange={setCustodianteId}><option value="">Selecione</option>{(opcoes?.parceiros ?? []).map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}</SelectCampo></label>}
+      <div><p className="mb-2 text-sm font-semibold text-ink">Quem é dono da cria</p>
+        {ativo.condominioId ? <DonoCria origem={origem} valor={dono} onChange={setDono} rotuloHerdar="Como a prenhez" /> : <p className="text-sm text-ink-3">A prenhez é só nossa: a cria também.</p>}</div>
+      {pendente && <p role="status" className="text-sm text-ink-3">{pendente}</p>}
+      <ErrorBox erro={erro} />
+      <div className="flex justify-end gap-2"><Button secondary onClick={onFechar}>Cancelar</Button><Button disabled={!!pendente || salvando} onClick={() => void salvar()}>{salvando ? "Registrando…" : "Registrar nascimento"}</Button></div>
+    </div>
+  </Modal>;
+}
+
+function PerdaDialog({ ativo, registrar, onFechar, onSalvo }: { ativo: AtivoGenetico; registrar: Api["perda"]; onFechar: () => void; onSalvo: () => void }) {
+  const [data, setData] = useState(getHojeISO());
+  const [motivo, setMotivo] = useState("Aborto");
+  const [observacao, setObservacao] = useState("");
+  const [erro, setErro] = useState<string | null>(null);
+  const [salvando, setSalvando] = useState(false);
+  async function salvar() {
+    setErro(null); setSalvando(true);
+    try { await registrar(ativo.id, { data, motivo, observacao: observacao.trim() || null }); onSalvo(); } catch (e) { setErro(mensagem(e, "Não foi possível registrar a perda.")); } finally { setSalvando(false); }
+  }
+  return <Modal titulo="Registrar perda" eyebrow="A prenhez sai dos pendentes. O histórico e a compra continuam." onClose={onFechar}>
+    <div className="grid gap-3 p-5">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="text-sm font-medium">Data *<DatePicker aria-label="Data da perda" className="mt-1.5" value={data} max={getHojeISO()} onChange={setData} /></label>
+        <label className="text-sm font-medium">Motivo *<SelectCampo aria-label="Motivo da perda" className={SELECT} value={motivo} onValueChange={setMotivo}>{["Aborto", "Diagnóstico negativo", "Morte da receptora", "Outro"].map((m) => <option key={m} value={m}>{m}</option>)}</SelectCampo></label>
+      </div>
+      <label className="text-sm font-medium">Observação<textarea className="mt-1.5 min-h-16 w-full rounded-lg border border-input bg-card p-2 text-sm" value={observacao} maxLength={500} placeholder="Ex.: vendedor informou por e-mail em 20/11" onChange={(e) => setObservacao(e.target.value)} /></label>
+      <ErrorBox erro={erro} />
+      <div className="flex justify-end gap-2"><Button secondary onClick={onFechar}>Cancelar</Button><Button disabled={salvando} onClick={() => void salvar()}>{salvando ? "Registrando…" : "Registrar perda"}</Button></div>
+    </div>
+  </Modal>;
+}
+
+export function GeneticaModulo({ podeLancar, verValores: _verValores, api = apiPadrao }: { podeLancar: boolean; verValores: boolean; api?: Api }) {
+  const [aba, setAba] = useState<TipoAtivo>("PRENHEZ");
+  const [filtro, setFiltro] = useState<Filtro>("pendentes");
+  const [dados, setDados] = useState<{ itens: AtivoGenetico[]; contagem: ContagemAtivos } | null>(null);
+  const [opcoes, setOpcoes] = useState<OpcoesLeiloes | null>(null);
+  const [nascendo, setNascendo] = useState<AtivoGenetico | null>(null);
+  const [perdendo, setPerdendo] = useState<AtivoGenetico | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const carregar = useCallback(() => { setErro(null); api.listar(aba, "todos").then(setDados).catch((e) => setErro(mensagem(e, "Não foi possível carregar a genética."))); }, [api, aba]);
+  useEffect(() => { carregar(); }, [carregar]);
+  useEffect(() => { if (nascendo && !opcoes) api.opcoes().then(setOpcoes).catch(() => undefined); }, [api, nascendo, opcoes]);
+
+  const itens = dados?.itens ?? [];
+  const pendentes = itens.filter((a) => a.situacao === "PENDENTE");
+  const visiveis = filtro === "concluidas" ? itens.filter((a) => a.situacao !== "PENDENTE")
+    : filtro === "atrasadas" ? pendentes.filter((a) => a.prazo?.atrasada)
+      : filtro === "conosco" ? pendentes.filter((a) => a.local.tipo === "SITIO")
+        : filtro === "terceiros" ? pendentes.filter((a) => a.local.tipo === "FORA") : pendentes;
+  const c = dados?.contagem;
+  const resumo: Record<TipoAtivo, { total: number; alerta?: string; detalhe: string }> = {
+    PRENHEZ: { total: c?.PRENHEZ.total ?? 0, alerta: c?.PRENHEZ.atrasadas ? `${c.PRENHEZ.atrasadas} atrasada${c.PRENHEZ.atrasadas > 1 ? "s" : ""}` : undefined, detalhe: "pendentes" },
+    ASPIRACAO: { total: c?.ASPIRACAO.total ?? 0, detalhe: "pendentes" },
+    EMBRIOES: { total: c?.EMBRIOES.total ?? 0, detalhe: c?.EMBRIOES.lotes ? `em ${c.EMBRIOES.lotes} lote${c.EMBRIOES.lotes > 1 ? "s" : ""}` : "disponíveis" },
+  };
+  const filtros: [Filtro, string, number][] = [
+    ["pendentes", "Pendentes", pendentes.length], ["atrasadas", "Atrasadas", pendentes.filter((a) => a.prazo?.atrasada).length],
+    ["conosco", "Receptora conosco", pendentes.filter((a) => a.local.tipo === "SITIO").length], ["terceiros", "Com terceiros", pendentes.filter((a) => a.local.tipo === "FORA").length],
+    ["concluidas", "Concluídas", itens.length - pendentes.length],
+  ];
+
+  return <PaginaFinanceira>
+    <PageHeader titulo="Genética" descricao="Prenhezes, aspirações e embriões comprados, até virarem animal. A cria herda os sócios de onde veio."
+      acao={podeLancar ? <Button onClick={() => navegarPara(URL_NOVO_ARREMATE)}>Registrar arremate</Button> : undefined} />
+    {aviso && <p role="status" className="mb-3 rounded-lg bg-[var(--fin-positive-bg)] p-3 text-sm">{aviso}</p>}
+    <ErrorBox erro={erro} />
+    <div className="lei-abas" role="tablist" aria-label="Tipos de ativo">
+      {ABAS.map((a) => <button key={a.tipo} type="button" role="tab" aria-selected={aba === a.tipo} className="lei-aba" onClick={() => { setAba(a.tipo); setFiltro("pendentes"); setDados(null); }}>
+        <span className="rot">{a.rotulo}</span><strong>{resumo[a.tipo].total}</strong>
+        {resumo[a.tipo].alerta ? <small className="alerta">{resumo[a.tipo].alerta}</small> : <small>{resumo[a.tipo].detalhe}</small>}
+      </button>)}
+    </div>
+    {!dados && !erro ? <PaginaCarregando label="Carregando" />
+      : <>
+        {aba === "PRENHEZ" && itens.length > 0 && <div className="lei-chips" role="group" aria-label="Filtrar prenhezes">
+          {filtros.map(([f, rotulo, n]) => <button key={f} type="button" className="lei-chip" aria-pressed={filtro === f} onClick={() => setFiltro(f)}>{rotulo} ({n})</button>)}
+        </div>}
+        {visiveis.length
+          ? <ul className="lei-ativos">{visiveis.map((a) => <Cartao key={a.id} ativo={a} podeLancar={podeLancar} onNascimento={() => { setAviso(null); setNascendo(a); }} onPerda={() => { setAviso(null); setPerdendo(a); }} />)}</ul>
+          : <Empty acao={podeLancar ? <Button onClick={() => navegarPara(URL_NOVO_ARREMATE)}>Registrar arremate</Button> : undefined}>
+            {aba === "PRENHEZ" ? (filtro === "pendentes" ? "Nenhuma prenhez pendente. Ao registrar o arremate de uma prenhez, ela aparece aqui até o nascimento." : "Nenhuma prenhez neste filtro.")
+              : aba === "ASPIRACAO" ? "Nenhuma aspiração registrada." : "Nenhum lote de embriões registrado."}
+          </Empty>}
+      </>}
+    {nascendo && <NascimentoDialog ativo={nascendo} opcoes={opcoes} registrar={api.nascimento} onFechar={() => setNascendo(null)} onSalvo={() => { setNascendo(null); setAviso("Nascimento registrado. A cria herdou os sócios da prenhez."); carregar(); }} />}
+    {perdendo && <PerdaDialog ativo={perdendo} registrar={api.perda} onFechar={() => setPerdendo(null)} onSalvo={() => { setPerdendo(null); setAviso("Perda registrada."); carregar(); }} />}
+  </PaginaFinanceira>;
+}

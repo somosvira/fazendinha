@@ -2,7 +2,8 @@ import { reconciliarDemandasAnimalTx } from "./acompanhamento.js";
 import { anularEvidenciaAvaliacaoTx } from "../exames/evidencia-reprodutiva.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../../db.js";
-import { auditar, RebanhoError, travarAnimais } from "../rebanho/regras.js";
+import { auditar, hojeFazenda, RebanhoError, travarAnimais } from "../rebanho/regras.js";
+import { desfazerHerancaPartoTx } from "../../leiloes/heranca.js";
 import { transacaoPecuaria } from "../transacao.js";
 import { estornarMovimentoTx } from "../../estoque/estoque.js";
 import { exigirPeriodoAberto } from "../../financeiro/regras.js";
@@ -298,6 +299,8 @@ export async function anularFato(
           }
         } else if (tipo === "partos") {
           const p = await tx.partoAnimal.update({ where: { id }, data });
+          // Herança de participação: condomínios das crias encerrados e prenhez comprada reaberta.
+          await desfazerHerancaPartoTx(tx, { partoId: p.id, data: hojeFazenda(), propriedadeId: input.propriedadeId, usuarioId });
           if (p.gestacaoId)
             await tx.gestacaoAnimal.update({
               where: { id: p.gestacaoId },

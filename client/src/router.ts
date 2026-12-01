@@ -42,6 +42,7 @@ const PATH_BY_TAB: Record<Tab, string> = {
   estoque: "/estoque",
   "lei-arremates": "/leiloes/arremates",
   "lei-condominios": "/leiloes/condominios",
+  "lei-genetica": "/leiloes/genetica",
 };
 
 const TAB_BY_PATH: Record<string, Tab> = Object.fromEntries(

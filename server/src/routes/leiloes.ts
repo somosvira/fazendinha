@@ -7,6 +7,8 @@ import { z } from "zod";
 import { exigeArea, exigePermissao, getUsuario } from "../middleware/permissao.js";
 import { FinanceiroError } from "../services/financeiro/regras.js";
 import { registrarArremate } from "../services/leiloes/arremates.js";
+import { contagemAtivos, listarAtivos, registrarNascimentoPrenhez, registrarPerdaAtivo } from "../services/leiloes/ativos.js";
+import { hojeFazenda } from "../services/pecuaria/rebanho/regras.js";
 import { descartarProposta, detalheProposta, lerConfiguracao, linkDocumento, listarPropostas, MAX_DOCUMENTO_ARREMATE_BYTES, receberDocumento, salvarConfiguracao } from "../services/leiloes/caixa.js";
 import { ajustarComposicao, detalheCondominio, listarArremates, listarCondominios } from "../services/leiloes/condominios.js";
 import { criarParceiroLeilao, opcoesLeiloes } from "../services/leiloes/opcoes.js";
@@ -40,6 +42,11 @@ const autor = (c: Context) => getUsuario(c)?.id ?? null;
 /** Em Leilões a área já é o portão: basta a flag verValores (não exige a área Financeiro). */
 const veValores = (c: Context) => { const u = getUsuario(c); return !!u && temPermissao(u, "verValores"); };
 const situacaoSchema = z.enum(["ativos", "encerrados", "todos"]).catch("ativos");
+const filtroAtivosSchema = z.object({
+  tipo: z.enum(["PRENHEZ", "ASPIRACAO", "EMBRIOES"]).catch("PRENHEZ"),
+  situacao: z.enum(["pendentes", "concluidos", "todos"]).catch("pendentes"),
+});
+const escopoCorpoSchema = z.object({ propriedadeId: z.number().int().positive().optional() }).passthrough();
 const situacaoPropostaSchema = z.enum(["abertas", "todas"]).catch("abertas");
 const descartarSchema = z.object({ propriedadeId: z.number().int().positive().optional(), motivo: z.string().max(500) });
 const configuracaoSchema = z.object({ documentosComprador: z.array(z.string().max(30)).max(20) });
@@ -73,6 +80,30 @@ export const leiloesRouter = new Hono()
   })
   .get("/leiloes/condominios/:id", async (c) => {
     try { return c.json(await detalheCondominio(c.req.param("id"), await resolverEscopoLeitura(c), veValores(c))); } catch (e) { return falhaLeiloes(c, e); }
+  })
+  // ---------- ativos de genética ----------
+  .get("/leiloes/ativos", async (c) => {
+    try {
+      const escopo = await resolverEscopoLeitura(c);
+      const hoje = hojeFazenda();
+      const filtro = filtroAtivosSchema.parse({ tipo: c.req.query("tipo"), situacao: c.req.query("situacao") });
+      const [itens, contagem] = await Promise.all([listarAtivos(escopo, filtro, veValores(c), hoje), contagemAtivos(escopo, hoje)]);
+      return c.json({ itens, contagem });
+    } catch (e) { return falhaLeiloes(c, e); }
+  })
+  .post("/leiloes/ativos/:id/nascimento", exigePermissao("lancar"), async (c) => {
+    try {
+      const corpo = escopoCorpoSchema.parse(await c.req.json());
+      const propriedadeId = await resolverEscopoEscrita(c, corpo.propriedadeId);
+      return c.json(await registrarNascimentoPrenhez(c.req.param("id"), corpo as never, propriedadeId, autor(c)), 201);
+    } catch (e) { return falhaLeiloes(c, e); }
+  })
+  .post("/leiloes/ativos/:id/perda", exigePermissao("lancar"), async (c) => {
+    try {
+      const corpo = escopoCorpoSchema.parse(await c.req.json());
+      await registrarPerdaAtivo(c.req.param("id"), corpo as never, await resolverEscopoEscrita(c, corpo.propriedadeId), autor(c));
+      return c.json({ ok: true });
+    } catch (e) { return falhaLeiloes(c, e); }
   })
   // ---------- caixa de arremates ----------
   .post(

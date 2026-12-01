@@ -31,6 +31,7 @@ import {
 import { conferirAnimalNoFato } from "../fatos.js";
 import { confirmarFato } from "../idempotencia.js";
 import { transacaoPecuaria } from "../transacao.js";
+import { aplicarHerancaPartoTx, origemHerancaTx } from "../../leiloes/heranca.js";
 import { conferirLactacaoComProducaoTx } from "../leite/guardas.js";
 import { consumirEstoqueTx } from "../consumo.js";
 import { dinheiro, exigirPeriodoAberto } from "../../financeiro/regras.js";
@@ -767,11 +768,16 @@ export async function criarPartoTx(
   if (!tentativa && papelNoParto.estado === "CONFLITO") erro("Papel reprodutivo conflitante na data do parto; concilie o histórico antes de definir a filiação", "gestacaoId");
   // Sem tentativa comprovada e sem papel conhecido, a mãe genética permanece desconhecida.
   const receptoraSemVinculo = !tentativa && (papelNoParto.papel === "RECEPTORA" || papelNoParto.estado === "DESCONHECIDO");
-  const mae =
-      tentativa?.tipo === "TE" || receptoraSemVinculo
+  // Prenhez comprada (Leilões → Genética): os pais genéticos vêm do ativo, nunca da receptora.
+  const prenhezComprada = gestacao
+    ? await tx.ativoGenetico.findUnique({ where: { gestacaoId: gestacao.id }, select: { doadoraId: true, doadoraExternaId: true, touroId: true, touroExternoId: true } })
+    : null;
+  const mae = prenhezComprada
+      ? await genitorTx(tx, prenhezComprada.doadoraId, prenhezComprada.doadoraExternaId, "F")
+      : tentativa?.tipo === "TE" || receptoraSemVinculo
         ? (genetica?.mae ?? null)
         : (genetica?.mae ?? (await genitorTx(tx, input.animalId, null, "F"))),
-    pai = genetica?.pai ?? null;
+    pai = prenhezComprada ? await genitorTx(tx, prenhezComprada.touroId, prenhezComprada.touroExternoId, "M") : genetica?.pai ?? null;
 
   const brincos = input.crias.map(
     (c, i) => c.brinco || `PROV-${idsCrias[i].replace(/-/g, "").slice(0, 30)}`,
@@ -920,6 +926,16 @@ export async function criarPartoTx(
       where: { id: gestacao.id },
       data: { encerradaEm: data, tipoEncerramento: "PARTO", motivoEncerramento: `PARTO_${detalhes.tipo}` },
     });
+  // Herança de participação: a cria herda os sócios da prenhez comprada, da doadora (TE) ou da mãe em condomínio.
+  const origemHeranca = await origemHerancaTx(tx, {
+    animalId: input.animalId, data: input.data, gestacaoId: gestacao?.id ?? null,
+    tentativa: tentativa ? { tipo: tentativa.tipo, materialId: tentativa.materialId } : null,
+  });
+  await aplicarHerancaPartoTx(tx, {
+    origem: origemHeranca, crias: input.crias.flatMap((c, i) => (c.viva ? [{ animalId: idsCrias[i] }] : [])), data: input.data,
+    decisao: input.donoCria ?? { modo: "HERDAR" }, propriedadeId: input.propriedadeId, usuarioId,
+    desfecho: detalhes.tipo === "ABORTO" ? "ABORTO" : "NASCIMENTO",
+  });
   if (input.iniciarLactacao) {
     await conferirIntervaloLactacaoTx(tx, input.animalId, data, null);
     const destino = await tx.finalidadeAnimal.findFirst({

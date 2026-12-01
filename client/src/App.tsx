@@ -54,6 +54,7 @@ const IA = lazy(() => import("./components/IA").then(m => ({ default: m.IA })));
 const FinanceiroContent = lazy(() => import("./financeiro/FinanceiroContent").then(m => ({ default: m.FinanceiroContent })));
 const ArrematesModulo = lazy(() => import("./leiloes/LeiloesModulo").then(m => ({ default: m.ArrematesModulo })));
 const CondominiosModulo = lazy(() => import("./leiloes/LeiloesModulo").then(m => ({ default: m.CondominiosModulo })));
+const GeneticaModulo = lazy(() => import("./leiloes/Genetica").then(m => ({ default: m.GeneticaModulo })));
 const RebanhoContent = lazy(() => import("./pecuaria/rebanho/RebanhoContent").then(m => ({ default: m.RebanhoContent })));
 const Sanidade = lazy(() => import("./pecuaria/rebanho/sanidade/Sanidade").then(m => ({ default: m.Sanidade })));
 const BezerreiroModulo = lazy(() => import("./pecuaria/rebanho/bezerreiro/BezerreiroModulo").then(m => ({ default: m.BezerreiroModulo })));
@@ -613,6 +614,8 @@ export function App() {
     ? <LeiteModulo onSelecionarSitio={trocarPropriedade} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} key={propAtiva ?? "consolidado"} podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} podeFinanceiro={!!effectiveUser.dono || ((effectiveUser.areas ?? []).includes("financeiro") && effectiveUser.flags.includes("verValores"))} />
     : tab === "lei-arremates"
     ? <ArrematesModulo podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} verValores={!!effectiveUser.dono || effectiveUser.flags.includes("verValores")} podeVerFinanceiro={canAccessTab("lancar")} />
+    : tab === "lei-genetica"
+    ? <GeneticaModulo podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} verValores={!!effectiveUser.dono || effectiveUser.flags.includes("verValores")} />
     : tab === "lei-condominios"
     ? <CondominiosModulo podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} verValores={!!effectiveUser.dono || effectiveUser.flags.includes("verValores")} podeVerFinanceiro={canAccessTab("lancar")} />
     : tab === "gerencial"

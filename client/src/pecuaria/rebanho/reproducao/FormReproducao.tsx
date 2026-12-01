@@ -1,4 +1,6 @@
 import { nomeExame, camposExameParaExibicao } from "../sanidade/nomeExame";
+import { previaHerancaCria, type DecisaoDono, type OrigemHerancaCria } from "../../../leiloes/api";
+import { DonoCria, donoCriaPendente } from "../../../leiloes/DonoCria";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { registrarGuardaNavegacao } from "../../../navegacaoGuardada";
 import { useConferenciaImpactos } from "../sanidade/ConferenciaImpactos";
@@ -289,6 +291,16 @@ export function FormReproducao({
   const gestacaoDoFato = gestacoesClinicas.find(g => g.animalId === animalId && g.status === "VALIDO" && (!g.confirmadaEm || g.confirmadaEm.slice(0,10) <= data) && (!g.encerradaEm || (acao === "avaliacao" && resultado === "NEGATIVO" ? g.encerradaEm.slice(0,10) > data : g.encerradaEm.slice(0,10) >= data)));
   const negativoBloqueado =
     acao === "avaliacao" && resultado === "NEGATIVO" && !!gestacaoDoFato;
+  // Herança de participação: de onde a cria herda os sócios (mãe em condomínio, prenhez comprada, doadora da TE).
+  const [origemHeranca, setOrigemHeranca] = useState<OrigemHerancaCria | null>(null);
+  const [donoCria, setDonoCria] = useState<DecisaoDono>({ modo: "HERDAR" });
+  const gestacaoParaHeranca = demandaInicial?.gestacaoId ?? gestacaoDoFato?.id ?? null;
+  useEffect(() => {
+    if (acao !== "parto" || !animalId || !data) { setOrigemHeranca(null); return; }
+    let vigente = true;
+    previaHerancaCria({ animalId, data, gestacaoId: gestacaoParaHeranca }).then((r) => { if (vigente) { setOrigemHeranca(r.origem); setDonoCria({ modo: "HERDAR" }); } }).catch(() => { if (vigente) setOrigemHeranca(null); });
+    return () => { vigente = false; };
+  }, [acao, animalId, data, gestacaoParaHeranca]);
   const exigeEvidenciaClasse = acao === "situacao" && !!classeReprodutiva;
   const exigeMotivo =
     exigeEvidenciaClasse ||
@@ -409,6 +421,7 @@ export function FormReproducao({
     if (acao === "avaliacao" && resultado !== "NAO_AVALIADO" && ["SEXAGEM", "RECONFIRMACAO"].includes(finalidade ?? "") && !demandaInicial?.gestacaoId && !gestacaoDoFato) { setErro("Vincule uma gestação conhecida para reconfirmação ou sexagem."); return; }
     if (acao === "tentativa" && tipo !== "COBERTURA" && quantidade && Number(quantidade) !== 1 && motivoQuantidadeExcepcional.trim().length < 5) { setErro("Informe o motivo da quantidade excepcional (mínimo de 5 caracteres)."); return; }
     if (acao === "parto" && destinoCriaPendente) { setErro("Confira a sugestão de Bezerreiro e escolha o lote de cada cria ou Sem lote."); setRevelarDestino(v => v + 1); return; }
+    if (acao === "parto" && origemHeranca && dadosParto.desfecho !== "ABORTO") { const pendenteDono = donoCriaPendente(donoCria); if (pendenteDono) { setErro(pendenteDono); return; } }
     if (acao === "parto") { const erroParto = validarDadosParto(dadosParto); if (erroParto) { setErro(erroParto); if (dadosParto.desfecho === "ABORTO" && dadosParto.observacao.trim().length < 5) setRevelarExplicacao(v => v + 1); else if (dadosParto.escoreAtivo && !escoreNumericoValido(dadosParto.escoreValor)) setRevelarEscore(v => v + 1); else setRevelarPos(v => v + 1); return; } }
     if (ocupado) return;
     setOcupado(true);
@@ -494,6 +507,7 @@ export function FormReproducao({
           ...(demandaInicial?.gestacaoId?{gestacaoId:demandaInicial.gestacaoId}:gestacaoDoFato ? { gestacaoId: gestacaoDoFato.id } : {}),
           crias: dadosParto.desfecho === "ABORTO" ? [] : crias,
           iniciarLactacao: lactacao,
+          ...(origemHeranca ? { donoCria } : {}),
         });
       }
       if (acao === "situacao")
@@ -863,6 +877,9 @@ export function FormReproducao({
           </ConfirmacaoCiencia>
           </>
         )}
+        {acao === "parto" && origemHeranca && dadosParto.desfecho !== "ABORTO" && <section className="repro-dono-cria" aria-labelledby="repro-dono-cria-titulo"><h3 id="repro-dono-cria-titulo" className="mb-2 text-sm font-semibold text-ink">Quem é dono da cria</h3>
+          <DonoCria origem={{ titulo: { PRENHEZ: "Herdado da prenhez", DOADORA: "Herdado da doadora", MAE: "Herdado da mãe" }[origemHeranca.tipo], descricao: `${origemHeranca.descricao}, composição vigente em ${data.split("-").reverse().join("/")}`, cotas: origemHeranca.cotas }}
+            valor={donoCria} onChange={setDonoCria} rotuloHerdar={{ PRENHEZ: "Como a prenhez", DOADORA: "Como a doadora", MAE: "Como a mãe" }[origemHeranca.tipo]} /></section>}
         {acao === "parto" && <PartoCampos revelarPos={revelarPos} revelarDestino={revelarDestino} revelarEscore={revelarEscore} revelarExplicacao={revelarExplicacao} lotesCarregando={catalogosCarregando} onDestinoPendente={setDestinoCriaPendente} valor={dadosParto} onChange={setDadosParto} crias={crias} setCrias={setCrias} lotes={lotes} lactacao={lactacao} setLactacao={setLactacao} animalId={animalId} propriedadeId={propriedadeId ?? undefined} />}
         {acao === "situacao" &&
           seletor("situacao", "Situação inicial", situacao, valor => { if (valor === "VAZIA" || valor === "DESCONHECIDA") setSituacao(valor); }, [

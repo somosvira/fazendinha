@@ -26,6 +26,7 @@ export type OpcoesLeiloes = {
   categorias: { id: string; nome: string }[];
 };
 
+export type GenitorRef = { animalId: string } | { genitorExternoId: string } | { novo: { nome: string; registro?: string | null } };
 export type CotaEnvio = { propria: true; percentual: string } | { parceiroId: string; percentual: string };
 
 export type RegistrarArremateEnvio = {
@@ -34,9 +35,18 @@ export type RegistrarArremateEnvio = {
   /** Sítio onde gravar; sem ele vale o escopo de escrita da sessão. */
   propriedadeId?: number;
   leilao: { nome: string; data: string; lote: string; leiloeiraId: string; vendedorId?: string | null; numeroNota?: string | null };
-  animal:
+  animal?:
     | { destino: "SITIO"; registro?: string | null; dados: { brinco: string; nome?: string | null; sexo: "F" | "M"; dataNascimento: string; aptidao: "LEITE" | "CORTE" | "REPRODUCAO"; papelReprodutivo?: "NENHUM" | "RECEPTORA" | "DOADORA" } }
     | { destino: "FORA"; custodianteId: string; nome: string; sexo: "F" | "M"; registro?: string | null };
+  /** Ativo de genética arrematado (no lugar de `animal`). */
+  ativo?: {
+    tipo: "PRENHEZ";
+    doadora: GenitorRef;
+    touro: GenitorRef;
+    previsaoParto: string;
+    sexoPrevisto?: "F" | "M" | null;
+    receptora: { onde: "FORA"; custodianteId: string } | { onde: "SITIO"; dados: { brinco: string; sexo: "F"; dataNascimento: string; aptidao: "LEITE" | "CORTE" | "REPRODUCAO" } };
+  };
   lance: { valorParcela: number; parcelas: number; comissaoPct: number };
   pagamento: { primeiroVencimento?: string; frequencia: "MENSAL" | "SEMANAL"; comissaoVencimento?: string | null; grupos?: { quantidade: number; vencimento: string; mensal: boolean }[] };
   cotas: CotaEnvio[] | null;
@@ -46,6 +56,7 @@ export type RegistrarArremateEnvio = {
 
 export type ArremateResumo = {
   id: string; leilao: string; data: string; lote: string; leiloeira: string;
+  objeto: "ANIMAL" | "PRENHEZ" | "ASPIRACAO" | "EMBRIOES"; ativoId: string | null;
   animal: { animalId: string | null; nome: string };
   condominioId: string | null; nossaParte: string | null;
   operacao: { id: string; numero: number; status: string };
@@ -55,6 +66,7 @@ export type ArremateResumo = {
 export type Condominio = {
   id: string;
   propriedadeId: number;
+  alvo: { tipo: "ANIMAL" | "PRENHEZ" | "ASPIRACAO" | "EMBRIOES"; nome: string; ativoId?: string };
   animal: { animalId: string | null; nome: string; brinco: string | null; sexo: "F" | "M" | null; registro: string | null };
   onde: { tipo: "SITIO" | "FORA"; nome: string };
   nossaParte: string | null;
@@ -80,6 +92,45 @@ export const listarCondominios = (situacao: "ativos" | "encerrados" | "todos" = 
 export const buscarCondominio = (id: string) => req<Condominio>(`/condominios/${id}`);
 export const ajustarComposicao = (id: string, input: { propriedadeId?: number; vigenteDesde: string; motivo: string; cotas: CotaEnvio[] }) =>
   req<Condominio>(`/condominios/${id}/composicoes`, { method: "POST", body: JSON.stringify(input) });
+
+// ---------- ativos de genética ----------
+export type TipoAtivo = "PRENHEZ" | "ASPIRACAO" | "EMBRIOES";
+export type DecisaoDono = { modo: "HERDAR" | "NOS" | "AJUSTAR"; cotas?: CotaEnvio[]; motivo?: string | null };
+export type AtivoGenetico = {
+  id: string; tipo: TipoAtivo; situacao: "PENDENTE" | "CONCLUIDO" | "PERDIDO" | "CANCELADO"; descricao: string;
+  doadora: string | null; touro: string | null;
+  origem: { leilao: string; lote: string; data: string } | null;
+  origemAtivo: { id: string; descricao: string } | null;
+  local: { tipo: "SITIO"; nome: string; receptoraId: string } | { tipo: "FORA"; nome: string };
+  previsao: string | null; sexoPrevisto: "F" | "M" | null;
+  prazo: { atrasada: boolean; diasAtraso: number; diasParaParto: number | null } | null;
+  condominioId: string | null; nossaParte: string | null;
+  socios: { nome: string; parceiroId: string | null; percentual: string; propria: boolean }[];
+  cria: { animalId: string | null; nome: string | null } | null;
+  encerradoEm: string | null; motivoEncerramento: string | null;
+  investido?: string | null;
+};
+export type ContagemAtivos = { PRENHEZ: { total: number; atrasadas: number }; ASPIRACAO: { total: number }; EMBRIOES: { total: number; lotes: number } };
+export const listarAtivos = (tipo: TipoAtivo, situacao: "pendentes" | "concluidos" | "todos" = "pendentes") =>
+  req<{ itens: AtivoGenetico[]; contagem: ContagemAtivos }>(`/ativos?tipo=${tipo}&situacao=${situacao}`);
+export type NascimentoEnvio = {
+  data: string; sexo: "F" | "M"; nome?: string | null;
+  destino: { onde: "SITIO"; brinco: string; registro?: string | null } | { onde: "FORA"; custodianteId: string };
+  dono: DecisaoDono;
+};
+export const registrarNascimentoAtivo = (id: string, envio: NascimentoEnvio) =>
+  req<{ criaAnimalId: string | null; criaGenitorExternoId: string | null; condominioId: string | null }>(`/ativos/${id}/nascimento`, { method: "POST", body: JSON.stringify(envio) });
+export const registrarPerdaAtivo = (id: string, envio: { data: string; motivo: string; observacao?: string | null }) =>
+  req<{ ok: true }>(`/ativos/${id}/perda`, { method: "POST", body: JSON.stringify(envio) });
+export type OrigemHerancaCria = { tipo: "PRENHEZ" | "DOADORA" | "MAE"; descricao: string; cotas: { propria: boolean; parceiroId: string | null; percentual: string; nome: string }[] };
+/** Prévia da herança no parto (rota da Pecuária). */
+export async function previaHerancaCria(q: { animalId: string; data: string; gestacaoId?: string | null }): Promise<{ origem: OrigemHerancaCria | null }> {
+  const params = new URLSearchParams({ animalId: q.animalId, data: q.data, ...(q.gestacaoId ? { gestacaoId: q.gestacaoId } : {}) });
+  const r = await fetch(`/api/pecuaria/rebanho/reproducao/heranca-cria?${params}`, { headers: comPropriedade({}) });
+  const corpo = await r.json().catch(() => ({}));
+  if (!r.ok) throw new LeiloesApiError(corpo.error ?? `Erro HTTP ${r.status}`, r.status, corpo.code, corpo.campo);
+  return corpo;
+}
 
 // ---------- caixa de arremates ----------
 export type OrigemCampo = "lido" | "faltando" | "conferir";

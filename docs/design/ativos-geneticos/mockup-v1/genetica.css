@@ -1,0 +1,127 @@
+/* Ativos de genética — complementa ../../condominio/mockup-v1/styles.css (tokens, shell, diálogo, barra). */
+.intro { margin: -12px 0 18px; }
+.cab-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Abas por tipo de ativo: o número é a contagem, a linha de baixo diz o que pede atenção */
+.abas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.aba { display: grid; gap: 2px; text-align: left; padding: 12px 14px; font: inherit; color: var(--texto); background: var(--folha); border: 1px solid var(--linha); border-radius: var(--raio-painel); cursor: pointer; }
+.aba:hover { background: #f6f9f8; }
+.aba[aria-selected="true"] { background: var(--pasto-claro); box-shadow: inset 0 0 0 1px var(--pasto); }
+.aba .rot { font-size: 13px; font-weight: 600; color: var(--tinta); }
+.aba strong { font-size: 22px; color: var(--tinta); font-variant-numeric: tabular-nums; }
+.aba small { font-size: 12px; color: var(--suave); }
+.aba small.alerta { color: var(--erro); font-weight: 600; }
+
+.filtros-chip { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.chip { font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--controle); background: var(--folha); color: var(--texto); cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--tinta); border-color: var(--tinta); color: #fff; }
+
+/* Cartão de ativo */
+.ativos { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ativo { display: grid; grid-template-columns: minmax(0, 1fr) 200px 200px; gap: 16px; align-items: center; padding: 14px 16px; background: var(--folha); border: 1px solid var(--linha); border-radius: 12px; }
+.ativo.atrasado { border-color: #ecc8c4; box-shadow: inset 4px 0 0 var(--erro); }
+.ativo.concluido { color: var(--suave); background: #fafbfb; }
+.ativo h3 { display: block; margin: 0; font-size: 15px; }
+.ativo h3 .x { color: var(--suave); font-weight: 500; }
+.ativo .meta { margin: 3px 0 0; font-size: 13px; color: var(--suave); }
+.ativo .meta a { color: var(--pasto); font-weight: 600; }
+.etqs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.etq { display: inline-block; padding: 1px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+.etq.sitio { color: var(--pasto); background: var(--pasto-claro); }
+.etq.fora { color: var(--atencao); background: var(--atencao-claro); }
+.etq.erro { color: var(--erro); background: var(--erro-claro); }
+.etq.neutra { color: var(--suave); background: #eef1f0; }
+.etq.heranca { color: #245e87; background: #e4efff; }
+
+.quando { display: grid; gap: 2px; }
+.quando .rot { font-size: 12px; color: var(--suave); }
+.quando strong { font-size: 15px; color: var(--tinta); font-variant-numeric: tabular-nums; }
+.quando .atraso { font-size: 12px; font-weight: 600; color: var(--erro); }
+.quando .falta { font-size: 12px; color: var(--suave); }
+.dono-mini { display: grid; gap: 4px; margin-top: 10px; font-size: 12px; }
+.dono-mini .barra { max-width: 160px; }
+.acoes-ativo { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.acoes-ativo small { font-size: 12px; line-height: 1.35; }
+.acoes-ativo .botao { min-height: 36px; padding: 6px 12px; white-space: nowrap; }
+.valor-ativo { font-size: 12px; color: var(--suave); margin-top: 2px; }
+.valor-ativo b { color: var(--texto); font-variant-numeric: tabular-nums; }
+
+/* Linha do ciclo: aspiração → embriões → prenhez → animal. É uma sequência real, por isso numerada pela ordem. */
+.ciclo { display: flex; align-items: center; gap: 0; margin-top: 10px; list-style: none; padding: 0; font-size: 11.5px; color: var(--suave); }
+.ciclo li { display: flex; align-items: center; gap: 6px; }
+.ciclo li + li::before { content: ""; width: 18px; height: 1px; margin: 0 6px; background: var(--linha-media); }
+.ciclo .p { width: 8px; height: 8px; border-radius: 50%; background: var(--linha-media); }
+.ciclo .feito .p { background: var(--pasto); }
+.ciclo .agora { color: var(--tinta); font-weight: 700; }
+.ciclo .agora .p { background: var(--folha); box-shadow: 0 0 0 2px var(--pasto); }
+.ciclo .pulado { text-decoration: line-through; opacity: .6; }
+
+.vazio-aba { padding: 24px; text-align: center; background: var(--folha); border: 1px dashed var(--linha-media); border-radius: 12px; }
+
+/* Diálogos */
+.dialogo .grade-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+.dialogo .grade-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 16px; }
+.dialogo input[type="text"], .dialogo input[type="number"], .dialogo select, .dialogo textarea { display: block; width: 100%; margin-top: 6px; min-height: 40px; padding: 8px 10px; font: inherit; color: var(--texto); background: var(--folha); border: 1px solid var(--controle); border-radius: var(--raio); }
+.dialogo textarea { min-height: 64px; resize: vertical; }
+.dialogo h3 { margin: 18px 0 10px; }
+.dialogo h3:first-child { margin-top: 0; }
+.origem-gen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 4px; }
+.origem-gen div { padding: 8px 10px; background: #f6f9f8; border: 1px solid var(--linha); border-radius: var(--raio-painel); }
+.origem-gen dt { font-size: 12px; color: var(--suave); }
+.origem-gen dd { margin: 2px 0 0; font-weight: 600; color: var(--tinta); }
+.escolha { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.escolha label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--linha); border-radius: var(--raio-painel); cursor: pointer; }
+.escolha label:has(input:checked) { border-color: var(--pasto); background: var(--pasto-claro); }
+.escolha small { display: block; font-weight: 400; margin-top: 2px; color: var(--suave); }
+
+/* Quem é dono da cria: herdado por padrão */
+.dono-cria { padding: 14px; border: 1px solid #c9dcef; background: #f4f8fd; border-radius: var(--raio-painel); }
+.dono-cria .topo { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.dono-cria .topo p { margin: 0; font-size: 13px; color: #245e87; }
+.dono-cria .modos { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0; font-weight: 500; }
+.dono-cria .modos label { display: flex; gap: 6px; align-items: center; }
+.cotas { display: grid; gap: 0; }
+.cotas .lin { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid #dbe6f1; }
+.cotas .lin:first-child { border-top: 0; }
+.cotas .lin input { margin: 0 !important; text-align: right; min-height: 34px !important; }
+.cotas .lin input[readonly] { background: transparent; border-color: transparent; color: var(--tinta); font-weight: 600; }
+.cotas .nossa strong { color: var(--pasto); }
+.motivo-ajuste { margin-top: 10px; }
+.sem-financeiro { margin: 10px 0 0; font-size: 12px; color: var(--suave); }
+
+.gera { margin-top: 14px; padding: 12px 14px; background: var(--tinta); color: #fff; border-radius: var(--raio-painel); }
+.gera h4 { margin: 0 0 6px; font-size: 12px; color: #b9cdc9; font-weight: 600; }
+.gera ul { margin: 0; padding-left: 18px; }
+.gera li { margin: 2px 0; }
+.gera b { color: #7fe0d6; }
+
+/* Registrar arremate: o que foi arrematado */
+.objeto { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.objeto label { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--linha); border-radius: var(--raio-painel); cursor: pointer; font-weight: 600; color: var(--tinta); }
+.objeto label small { font-weight: 400; font-size: 12px; color: var(--suave); }
+.objeto label:has(input:checked) { border-color: var(--pasto); background: var(--pasto-claro); }
+.objeto input { position: absolute; opacity: 0; pointer-events: none; }
+.objeto label:has(input:focus-visible) { outline: 2px solid var(--pasto); outline-offset: 2px; }
+.campo-genitor { position: relative; }
+.campo-genitor small { display: block; margin-top: 4px; font-size: 12px; font-weight: 400; color: var(--suave); }
+.receptora-onde { margin-top: 16px; }
+
+@media (max-width: 900px) {
+  .ativo { grid-template-columns: minmax(0, 1fr) auto; }
+  .ativo .acoes-ativo { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; }
+}
+@media (max-width: 720px) {
+  .abas { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+  .aba { padding: 10px; }
+  .aba strong { font-size: 18px; }
+  .aba small { display: none; }
+  .aba small.alerta { display: block; font-size: 11px; }
+  .ativo { grid-template-columns: minmax(0, 1fr); }
+  .ciclo { flex-wrap: wrap; row-gap: 4px; }
+  .dialogo .grade-2, .dialogo .grade-3, .escolha, .origem-gen { grid-template-columns: minmax(0, 1fr); }
+  .objeto { grid-template-columns: 1fr 1fr; }
+}
+
+/* Navegação entre as telas do mockup (fora da proposta) */
+.mock-barra a { color: inherit; text-decoration: none; border: 1px solid #6c757d; border-radius: 999px; padding: 4px 12px; }
+.mock-barra a[aria-current="page"] { background: #e9ecef; color: #2b2f33; border-color: #e9ecef; }

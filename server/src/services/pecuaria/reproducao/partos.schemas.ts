@@ -1,5 +1,6 @@
 import { confirmacaoImpactoSchema } from "./impactos.schemas.js";
 import { z } from "zod";
+import { decisaoDonoSchema } from "../../leiloes/schemas.js";
 
 const uuid = z.string().uuid();
 const data = z.string().date();
@@ -37,6 +38,8 @@ function validarHorario(v: { ocorridoEm?: string | null; horarioEstimado?: boole
 export const partoAmpliadoSchema = z.object({
   chave: uuid, animalId: uuid, propriedadeId: z.number().int().positive(), data, ...campos,
   iniciarLactacao: z.boolean().default(false),
+  /** Quem é dono da cria (herança de participação). Sem o campo, a cria herda os sócios de onde veio. */
+  donoCria: decisaoDonoSchema.optional(),
   crias: z.array(z.object({ viva: z.boolean(), sexo: z.enum(["F", "M"]), aptidao: z.enum(["LEITE", "CORTE", "REPRODUCAO"]), brinco: z.string().trim().min(1).max(39).nullish(), nome: z.string().trim().max(120).nullish(), loteId: uuid.nullish(), pesoKg: peso.nullish() }).strict()).max(10).default([]),
 }).strict().superRefine((v, ctx) => {
   validarHorario(v, ctx);

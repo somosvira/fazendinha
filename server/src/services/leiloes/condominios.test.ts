@@ -9,6 +9,7 @@ function txEstorno(vigenteDesde = "2026-11-28") {
     },
     composicaoCondominio: { update: vi.fn(async () => ({})) },
     auditoriaPecuaria: { create: vi.fn(async () => ({})) },
+    ativoGenetico: { updateMany: vi.fn(async () => ({ count: 1 })) },
   };
   return tx;
 }
@@ -22,6 +23,15 @@ describe("encerrarCondominiosDaOperacaoTx", () => {
     expect(tx.composicaoCondominio.update).toHaveBeenCalledWith({ where: { id: "comp-1" }, data: { vigenteAte: new Date("2026-12-01T00:00:00Z") } });
     expect(tx.condominioAnimal.update).toHaveBeenCalledWith({ where: { id: "cond-1" }, data: { encerradoEm: new Date("2026-12-01T00:00:00Z") } });
     expect(tx.auditoriaPecuaria.create).toHaveBeenCalledOnce();
+  });
+
+  it("cancela a prenhez (ou outro ativo de genética) comprada pela operação estornada", async () => {
+    const tx = txEstorno();
+    await encerrarCondominiosDaOperacaoTx(tx as never, "op-1", "2026-12-01", 7);
+    expect(tx.ativoGenetico.updateMany).toHaveBeenCalledWith({
+      where: { situacao: "PENDENTE", itensOperacao: { some: { operacaoId: "op-1" } } },
+      data: { situacao: "CANCELADO", encerradoEm: new Date("2026-12-01T00:00:00Z"), motivoEncerramento: "Compra estornada no Financeiro" },
+    });
   });
 
   it("nunca encerra antes do início da composição vigente", async () => {
@@ -53,7 +63,7 @@ const D = (v: string) => new Prisma.Decimal(v);
 const dia = (s: string) => new Date(`${s}T00:00:00Z`);
 const registro = (extra: Partial<CondominioCompleto> = {}): CondominioCompleto => ({
   id: "cond-1", propriedadeId: 1, animalId: null, genitorExternoId: "gen-1", custodianteId: "p-joao", arremateId: "arr-1", encerradoEm: null,
-  criadoEm: dia("2026-11-28"), criadoPorId: 7,
+  criadoEm: dia("2026-11-28"), criadoPorId: 7, ativoGeneticoId: null, ativoGenetico: null,
   animal: null,
   genitorExterno: { id: "gen-1", nome: "Imperatriz TE da Serra", sexo: "F", codigo: "IMS 2290" },
   custodiante: { id: "p-joao", nome: "João Batista Ferreira" },
@@ -105,6 +115,26 @@ describe("montarCondominioDTO", () => {
     const dto = montarCondominioDTO(comComissao, true) as { animal: { registro: string | null }; proximasParcelas: { descricao: string }[] };
     expect(dto.animal.registro).toBe("VCED 1287");
     expect(dto.proximasParcelas.map((p) => p.descricao)).toEqual(["Comissão do leiloeiro", "Parcela 1 de 30", "Parcela 2 de 30"]);
+  });
+
+  it("animal: o alvo é o animal", () => {
+    expect(montarCondominioDTO(registro(), false).alvo).toEqual({ tipo: "ANIMAL", nome: "Imperatriz TE da Serra" });
+  });
+
+  it("prenhez com a receptora com terceiros: alvo é a prenhez, fora do rebanho", () => {
+    const dto = montarCondominioDTO(registro({
+      genitorExternoId: null, genitorExterno: null, custodianteId: null, custodiante: null, ativoGeneticoId: "at-1",
+      ativoGenetico: { id: "at-1", tipo: "PRENHEZ", descricao: "Prenhez Piorra × Havenger", situacao: "PENDENTE", receptora: null, custodiante: { nome: "Fazenda Montana" } },
+    } as Partial<CondominioCompleto>), false);
+    expect(dto).toMatchObject({ alvo: { tipo: "PRENHEZ", nome: "Prenhez Piorra × Havenger", ativoId: "at-1" }, animal: { nome: "Prenhez Piorra × Havenger", animalId: null }, onde: { tipo: "FORA", nome: "Fazenda Montana" } });
+  });
+
+  it("prenhez com a receptora no sítio", () => {
+    const dto = montarCondominioDTO(registro({
+      genitorExternoId: null, genitorExterno: null, custodianteId: null, custodiante: null, ativoGeneticoId: "at-1",
+      ativoGenetico: { id: "at-1", tipo: "PRENHEZ", descricao: "Prenhez A × B", situacao: "PENDENTE", receptora: { brinco: "R-231" }, custodiante: null },
+    } as Partial<CondominioCompleto>), false);
+    expect(dto.onde).toEqual({ tipo: "SITIO", nome: "Receptora R-231 · Sítio Boa Vista" });
   });
 
   it("sem verValores não entrega nenhum valor em R$, mas mantém os percentuais", () => {

@@ -138,3 +138,83 @@
   .lei-proposta { grid-template-columns: 34px minmax(0, 1fr); }
   .lei-proposta .lei-meta { grid-column: 2; text-align: left; }
 }
+
+/* ---------- Ativos de genética (mockup: docs/design/ativos-geneticos/mockup-v1) ---------- */
+.lei-etq-tipo { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; color: #245e87; background: #e4efff; vertical-align: 1px; }
+.lei-dono-cria { padding: 14px; border: 1px solid #c9dcef; border-radius: var(--fin-radius-panel); background: #f4f8fd; }
+.lei-dono-topo { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 10px; }
+.lei-dono-topo strong { color: var(--fin-heading); }
+.lei-dono-topo span { font-size: 13px; color: #245e87; }
+.lei-dono-modos { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0; font-size: 14px; font-weight: 500; }
+.lei-dono-modos label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.lei-dono-modos input { accent-color: var(--primary); }
+.lei-dono-cotas > div { display: grid; grid-template-columns: minmax(0, 1fr) 110px 14px; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid #dbe6f1; font-size: 14px; }
+.lei-dono-cotas > div:first-child { border-top: 0; }
+.lei-dono-cotas input { min-height: 34px; padding: 4px 8px; text-align: right; border: 1px solid var(--input); border-radius: 6px; background: var(--card); font-variant-numeric: tabular-nums; }
+.lei-dono-cotas input[readonly] { border-color: transparent; background: transparent; font-weight: 600; color: var(--fin-heading); }
+.lei-dono-cotas .nossa strong { color: var(--primary); }
+.lei-dono-motivo { display: grid; gap: 4px; margin-top: 10px; font-size: 14px; font-weight: 500; }
+.lei-dono-motivo textarea { min-height: 64px; padding: 8px; border: 1px solid var(--input); border-radius: 6px; background: var(--card); font: inherit; font-weight: 400; }
+.lei-dono-pendente { margin: 8px 0 0; font-size: 13px; color: var(--destructive); }
+.lei-dono-nota { margin: 10px 0 0; font-size: 12px; color: var(--muted-foreground); }
+.lei-abas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.lei-aba { display: grid; gap: 2px; padding: 12px 14px; text-align: left; font: inherit; color: var(--foreground); background: var(--card); border: 1px solid var(--border); border-radius: var(--fin-radius-panel); cursor: pointer; }
+.lei-aba:hover { background: var(--secondary); }
+.lei-aba[aria-selected="true"] { background: var(--campo-pasto-claro); box-shadow: inset 0 0 0 1px var(--primary); }
+.lei-aba .rot { font-size: 13px; font-weight: 600; color: var(--fin-heading); }
+.lei-aba strong { font-size: 22px; color: var(--fin-heading); font-variant-numeric: tabular-nums; }
+.lei-aba small { font-size: 12px; color: var(--muted-foreground); }
+.lei-aba small.alerta { font-weight: 600; color: var(--campo-atraso); }
+.lei-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.lei-chip { padding: 4px 12px; font-size: 13px; color: var(--foreground); background: var(--card); border: 1px solid var(--input); border-radius: 999px; cursor: pointer; }
+.lei-chip[aria-pressed="true"] { color: #fff; background: var(--fin-heading); border-color: var(--fin-heading); }
+.lei-ativos { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.lei-ativo { display: grid; grid-template-columns: minmax(0, 1fr) 200px 200px; gap: 16px; align-items: center; padding: 14px 16px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
+.lei-ativo.atrasado { border-color: var(--campo-atraso-linha); box-shadow: inset 4px 0 0 var(--campo-atraso); }
+.lei-ativo.concluido { color: var(--muted-foreground); background: var(--secondary); }
+.lei-ativo h3 { margin: 0; font-size: 15px; font-weight: 600; color: var(--fin-heading); }
+.lei-ativo .meta { margin: 3px 0 0; font-size: 13px; color: var(--muted-foreground); }
+.lei-etqs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.lei-etq-local, .lei-etq-neutra { display: inline-block; padding: 1px 8px; font-size: 12px; font-weight: 600; border-radius: 4px; }
+.lei-etq-local.sitio { color: var(--primary); background: var(--campo-pasto-claro); }
+.lei-etq-local.fora { color: var(--campo-atencao); background: var(--campo-atencao-claro); }
+.lei-etq-neutra { color: var(--muted-foreground); background: var(--secondary); }
+.lei-ciclo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; margin: 10px 0 0; padding: 0; list-style: none; font-size: 11.5px; color: var(--muted-foreground); }
+.lei-ciclo li { display: flex; align-items: center; gap: 6px; }
+.lei-ciclo li + li::before { content: ""; width: 18px; height: 1px; margin: 0 6px; background: var(--campo-linha-media); }
+.lei-ciclo .p { width: 8px; height: 8px; border-radius: 50%; background: var(--campo-linha-media); }
+.lei-ciclo .feito .p { background: var(--primary); }
+.lei-ciclo .agora { font-weight: 700; color: var(--fin-heading); }
+.lei-ciclo .agora .p { background: var(--card); box-shadow: 0 0 0 2px var(--primary); }
+.lei-dono-mini { display: grid; gap: 4px; margin-top: 10px; font-size: 12px; }
+.lei-quando { display: grid; gap: 2px; }
+.lei-quando .rot { font-size: 12px; color: var(--muted-foreground); }
+.lei-quando strong { font-size: 15px; color: var(--fin-heading); font-variant-numeric: tabular-nums; }
+.lei-quando .atraso { font-size: 12px; font-weight: 600; color: var(--campo-atraso); }
+.lei-quando .falta, .lei-quando .valor { font-size: 12px; color: var(--muted-foreground); }
+.lei-quando .valor b { color: var(--foreground); font-variant-numeric: tabular-nums; }
+.lei-acoes-ativo { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.lei-acoes-ativo small { font-size: 12px; line-height: 1.35; }
+.lei-origem-gen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.lei-origem-gen div { padding: 8px 10px; background: var(--secondary); border: 1px solid var(--border); border-radius: var(--fin-radius-panel); }
+.lei-origem-gen dt { font-size: 12px; color: var(--muted-foreground); }
+.lei-origem-gen dd { margin: 2px 0 0; font-weight: 600; color: var(--fin-heading); }
+@media (max-width: 900px) {
+  .lei-ativo { grid-template-columns: minmax(0, 1fr) auto; }
+  .lei-ativo .lei-acoes-ativo { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; }
+}
+@media (max-width: 720px) {
+  .lei-abas { gap: 6px; }
+  .lei-aba { padding: 10px; }
+  .lei-aba strong { font-size: 18px; }
+  .lei-aba small:not(.alerta) { display: none; }
+  .lei-ativo { grid-template-columns: minmax(0, 1fr); }
+  .lei-origem-gen { grid-template-columns: minmax(0, 1fr); }
+}
+.lei-objeto { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+.lei-objeto label { position: relative; display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--fin-radius-panel); cursor: pointer; }
+.lei-objeto label strong { font-size: 14px; color: var(--fin-heading); }
+.lei-objeto label small { font-size: 12px; color: var(--muted-foreground); }
+.lei-objeto label:has(input:checked) { border-color: var(--primary); background: var(--campo-pasto-claro); }
+.lei-objeto input { position: absolute; opacity: 0; pointer-events: none; }
+.lei-objeto label:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }

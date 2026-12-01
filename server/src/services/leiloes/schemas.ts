@@ -57,6 +57,34 @@ const animalForaSchema = z.object({
   registro: z.string().trim().max(60).nullable().optional(),
 }).strict();
 
+/** Doadora ou touro: do rebanho, genitor de fora já cadastrado ou cadastro rápido. */
+export const genitorRefSchema = z.union([
+  z.object({ animalId: uuid }).strict(),
+  z.object({ genitorExternoId: uuid }).strict(),
+  z.object({ novo: z.object({ nome: z.string().trim().min(2, "Informe o nome").max(120), registro: z.string().trim().max(60).nullable().optional() }).strict() }).strict(),
+]);
+export type GenitorRef = z.infer<typeof genitorRefSchema>;
+
+const receptoraArremateSchema = z.discriminatedUnion("onde", [
+  /** Fica com o vendedor ou um sócio até o nascimento. */
+  z.object({ onde: z.literal("FORA"), custodianteId: uuid }).strict(),
+  /** Vem para o sítio: entra no rebanho como receptora, prenhe. */
+  z.object({ onde: z.literal("SITIO"), dados: animalCompraSchema }).strict(),
+]);
+
+/** Ativo de genética arrematado (entrega 1: prenhez). Ver docs/pecuaria/planos/ativos-geneticos.md. */
+export const ativoArremateSchema = z.discriminatedUnion("tipo", [
+  z.object({
+    tipo: z.literal("PRENHEZ"),
+    doadora: genitorRefSchema,
+    touro: genitorRefSchema,
+    previsaoParto: dataIso,
+    sexoPrevisto: z.enum(["F", "M"]).nullable().optional(),
+    receptora: receptoraArremateSchema,
+  }).strict(),
+]);
+export type AtivoArremateInput = z.infer<typeof ativoArremateSchema>;
+
 export const registrarArremateSchema = z.object({
   propriedadeId: z.number().int().positive().optional(),
   chave: uuid.optional(),
@@ -70,7 +98,8 @@ export const registrarArremateSchema = z.object({
     vendedorId: uuid.nullable().optional(),
     numeroNota: z.string().trim().max(60).nullable().optional(),
   }).strict(),
-  animal: z.discriminatedUnion("destino", [animalSitioSchema, animalForaSchema]),
+  animal: z.discriminatedUnion("destino", [animalSitioSchema, animalForaSchema]).optional(),
+  ativo: ativoArremateSchema.optional(),
   lance: z.object({
     valorParcela: z.coerce.number().positive("Informe o lance por parcela").max(99_999_999.99),
     parcelas: z.number().int().min(1).max(120),
@@ -101,7 +130,9 @@ export const registrarArremateSchema = z.object({
     const total = grupos.reduce((s, g) => s + g.quantidade, 0);
     if (total !== input.lance.parcelas) ctx.addIssue({ code: "custom", path: ["pagamento", "grupos"], message: `Os grupos somam ${total} parcelas, mas o lance tem ${input.lance.parcelas}` });
   }
-  if (input.animal.destino === "FORA" && !input.cotas) ctx.addIssue({ code: "custom", path: ["animal", "destino"], message: "Animal que fica com outra pessoa só entra como condomínio" });
+  if (!input.animal === !input.ativo) ctx.addIssue({ code: "custom", path: ["ativo"], message: "Informe o animal ou o ativo de genética arrematado, não os dois" });
+  if (input.ativo?.receptora.onde === "SITIO" && input.ativo.receptora.dados.sexo !== "F") ctx.addIssue({ code: "custom", path: ["ativo", "receptora", "dados", "sexo"], message: "A receptora é uma fêmea" });
+  if (input.animal?.destino === "FORA" && !input.cotas) ctx.addIssue({ code: "custom", path: ["animal", "destino"], message: "Animal que fica com outra pessoa só entra como condomínio" });
 });
 export type RegistrarArremateInput = z.infer<typeof registrarArremateSchema>;
 
@@ -118,4 +149,11 @@ export const criarParceiroLeilaoSchema = z.object({
   nome: z.string().trim().min(2).max(160),
   papel: z.enum(["SOCIO_CONDOMINIO", "FORNECEDOR"]),
   documento: z.string().trim().max(20).nullable().optional(),
+}).strict();
+
+/** Quem é dono da cria (herança de participação). Ver heranca.calc.ts. */
+export const decisaoDonoSchema = z.object({
+  modo: z.enum(["HERDAR", "NOS", "AJUSTAR"]),
+  cotas: z.array(cotaSchema).max(20).optional(),
+  motivo: z.string().trim().max(500).nullable().optional(),
 }).strict();
