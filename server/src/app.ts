@@ -12,7 +12,6 @@ import { env } from "./env.js";
 import { comPrismaPorRequisicao } from "./db.js";
 import { authMiddleware } from "./middleware/auth.js";
 import { exigeArea, exigeQualquerArea } from "./middleware/permissao.js";
-import { categoriasRouter } from "./routes/categorias.js";
 import { financeiroRouter } from "./routes/financeiro.js";
 import { healthRouter } from "./routes/health.js";
 import { authPublicoRouter, authPrivadoRouter } from "./routes/auth.js";
@@ -20,6 +19,7 @@ import { usuariosRouter } from "./routes/usuarios.js";
 import { canalRecuperacaoConfigurado } from "./services/auth/email.js";
 import { propriedadeRouter } from "./routes/propriedade.js";
 import { rebanhoRouter as pecuariaRebanhoRouter } from "./routes/pecuaria/rebanho.js";
+import { leiloesRouter } from "./routes/leiloes.js";
 import { estoqueRouter } from "./routes/estoque.js";
 import { relatorioGerencialRouter } from "./routes/relatorio-gerencial.js";
 import { relatoriosFinanceirosRouter } from "./routes/relatorios-financeiros.js";
@@ -72,7 +72,7 @@ app.use("/api/*", authMiddleware);
 // Autorização por domínio: o frontend também esconde os módulos, mas este gate
 app.use("/api/pecuaria/rebanho/*", exigeArea("pecuaria"));
 for (const path of [
-  "/api/financeiro", "/api/financeiro/*", "/api/categorias", "/api/categorias/*",
+  "/api/financeiro", "/api/financeiro/*",
 ]) app.use(path, exigeArea("financeiro"));
 app.use("/api/estoque/*", exigeQualquerArea(["pecuaria", "financeiro"]));
 
@@ -80,7 +80,6 @@ app.use("/api/estoque/*", exigeQualquerArea(["pecuaria", "financeiro"]));
 app.route("/api", authPrivadoRouter);
 app.route("/api", usuariosRouter);
 app.route("/api", propriedadeRouter);
-app.route("/api", categoriasRouter);
 app.route("/api", financeiroRouter);
 app.route("/api", gerencialRouter);
 app.route("/api/pecuaria/rebanho/sanidade/programacoes", programacoesSanitariasRouter);
@@ -88,6 +87,7 @@ app.route("/api/pecuaria/rebanho", atendimentoAlertasRouter);
 app.route("/api/pecuaria/rebanho/alertas", alertasRouter);
 app.route("/api/pecuaria/rebanho", pecuariaRebanhoRouter);
 app.route("/api", estoqueRouter);
+app.route("/api", leiloesRouter);
 app.route("/api", relatorioGerencialRouter);
 app.route("/api", relatoriosFinanceirosRouter);
 app.route("/api", buscaRouter);

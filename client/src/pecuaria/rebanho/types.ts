@@ -9,7 +9,7 @@ export type Aptidao = "LEITE" | "CORTE" | "REPRODUCAO";
 export type PapelReprodutivo = "NENHUM" | "RECEPTORA" | "DOADORA";
 export type Origem = "NASCIDO" | "COMPRADO";
 export type Situacao = "ATIVO" | "BAIXADO";
-export type TipoBaixa = "VENDA" | "ABATE" | "MORTE" | "DOACAO" | "EXTRAVIO" | "NAO_DETERMINADO" | "CADASTRO_INDEVIDO";
+export type TipoBaixa = "VENDA" | "ABATE" | "MORTE" | "DOACAO" | "EXTRAVIO" | "NAO_DETERMINADO" | "CADASTRO_INDEVIDO" | "COMPRA_ESTORNADA";
 export type ClasseMotivoBaixa = "DESCARTE_VOLUNTARIO" | "DESCARTE_INVOLUNTARIO" | "MORTE";
 export type PeriodoGmd = 30 | 90 | 180 | 365 | "entrada";
 export type TipoPesagem = "NASCIMENTO" | "ENTRADA" | "DESMAMA" | "ROTINA" | "SAIDA" | "PARTO" | "SECAGEM";
@@ -92,7 +92,7 @@ export type RegularizarBaixaHistoricaInput = {
   cienciaSanitaria?: boolean; justificativaSanitaria?: string | null;
 };
 export type RevisarClassificacaoBaixaInput = {
-  chave: string; tipo: Exclude<TipoBaixa, "NAO_DETERMINADO" | "CADASTRO_INDEVIDO">;
+  chave: string; tipo: Exclude<TipoBaixa, "NAO_DETERMINADO" | "CADASTRO_INDEVIDO" | "COMPRA_ESTORNADA">;
   motivoId?: string | null; evidencia: string; motivo: string;
   cienciaSanitaria?: boolean; justificativaSanitaria?: string | null;
 };
@@ -132,6 +132,7 @@ export type AnimalFicha = AnimalResumo & {
   historicoLocalizacoes: HistoricoLocalizacao[];
   historicoDestinos: HistoricoDestino[];
   historicoPapeisReprodutivos?: Array<{ id: string; tipo: string; inicio: string; fim: string | null; origem: string; revogado: boolean }>;
+  historicoEcc?: { id: string; data: string; valor: number | null; escalaMin: number | null; escalaMax: number | null; responsavel: string | null }[];
   historicoPesagens: HistoricoPesagem[];
   /** trocas manuais de categoria, mais recente primeiro */
   historicoCategoriasManuais: HistoricoCategoriaManual[];
@@ -139,6 +140,8 @@ export type AnimalFicha = AnimalResumo & {
   filiacao: { mae: FiliacaoLadoDTO | null; pai: FiliacaoLadoDTO | null };
   /** quantos filhos (como mãe ou pai) este animal tem registrados */
   filhosCount: number;
+  aquisicao?: { operacaoId: string; numero: number; data: string; status: string; parceiroNome: string | null } | null;
+  devolucao?: { operacaoId: string; numero: number; data: string } | null;
   baixa: BaixaAnimalResumo | null;
   peso: {
     ultimo: { kg: number; data: string } | null;
@@ -188,6 +191,7 @@ export type CadastrarAnimalInput = {
   papelReprodutivo?: PapelReprodutivo;
   composicao?: ComposicaoItemInput[];
   pesoEntradaKg?: number | null;
+  eccEntrada?: number | null;
 } & FiliacaoInput;
 
 export type CadastrarAnimalResultado = AnimalFicha & {
@@ -272,11 +276,19 @@ export type Pesagem = {
   observacao?: string | null;
 };
 
+export type SituacaoReprodutivaFiltro = "VAZIA" | "GESTANTE" | "AGUARDANDO_DIAGNOSTICO" | "APTA" | "DESCONHECIDA";
+export type SituacaoProdutivaFiltro = "LACTANTE" | "SECA" | "SEM_LACTACAO" | "NAO_INFORMADA";
 export type ListarFiltros = {
   comContexto?: boolean;
   propriedadeIds?: number[]; loteIds?: string[]; categoriaIds?: string[];
   sexos?: Sexo[]; origens?: Origem[]; racaIds?: string[]; aptidoes?: Aptidao[];
   papeisReprodutivos?: PapelReprodutivo[]; situacoes?: Situacao[];
+  /** situação reprodutiva calculada hoje (só fêmeas ativas) */
+  situacoesReprodutivas?: SituacaoReprodutivaFiltro[];
+  /** situação produtiva calculada hoje (só fêmeas ativas) */
+  situacoesProdutivas?: SituacaoProdutivaFiltro[];
+  /** brincos exatos (sem diferença de caixa), até 500 */
+  brincos?: string[];
   propriedadeId?: number;
   loteId?: string;
   /** exclui da lista os animais cuja localização aberta está neste lote (ex.: "Trazer animais") */
@@ -343,7 +355,15 @@ export type FiltrosAuditoriaAnimal = {
   busca?: string;
 };
 export type TransicaoFatoAnimal = { auditoriaId?: string; entidade: string; entidadeId: string; antes: Record<string, string | number | null> | null; depois: Record<string, string | number | null> | null };
+/** Lastro de um fato da ficha: autoria, datas e origem comprovada (cadastro/compra ou registro posterior). */
+export type LastroFatoAnimal = {
+  autorNome: string | null; dataFato: string | null; registradoEm: string | null;
+  origem: "CADASTRO" | "POSTERIOR" | "NAO_COMPROVADA";
+  compra: { operacaoId: string; numero: number; data: string; status: string; autorNome: string | null } | null;
+};
 export type ResultadoAuditoriaAnimal = {
+  /** Presente só na consulta de um fato específico. */
+  fato?: LastroFatoAnimal;
   transicoes?: TransicaoFatoAnimal[];
   itens: EntradaAuditoria[];
   total: number;
@@ -411,6 +431,7 @@ export type FiltrosMovimentacoes = {
   propriedadeId?: number;
   dataDe?: string;
   dataAte?: string;
+  busca?: string;
   animalId?: string;
   /** default true no servidor */
   incluirDesfeitas?: boolean;
@@ -458,7 +479,17 @@ export type Catalogos = {
 };
 
 /** GET /pecuaria/rebanho/painel — números da Visão geral. */
-export type EventoPainel = { tipo: "CADASTRO" | "BAIXA" | "ESTORNO"; animalId: string; brinco: string; data: string };
+export type EventoPainel = {
+  tipo: "CADASTRO" | "BAIXA" | "ESTORNO"; animalId: string; brinco: string; data: string;
+  /** Nome do animal, quando houver. */
+  nome?: string | null;
+  /** CADASTRO: nascido na fazenda ou comprado. */
+  origem?: "NASCIDO" | "COMPRADO";
+  /** BAIXA e ESTORNO: o tipo da saída. */
+  tipoBaixa?: TipoBaixa;
+  /** Sítio onde o fato aconteceu. */
+  sitio?: string | null;
+};
 export type PainelGeral = {
   ativos: number;
   /** `categoriaId` nulo = "Sem categoria" */

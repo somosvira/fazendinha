@@ -1,4 +1,7 @@
+import { refinarProdutoOuCatalogo } from "../estoque/produtos-catalogo.schemas.js";
 import { z } from "zod";
+import { animalCompraSchema } from "../pecuaria/rebanho/schemas.js";
+import { UNIDADE_ITEM_ANIMAL } from "./compra-animais.calc.js";
 
 const dataIso = z.coerce.date();
 // Mensagens em português: estas chegam direto ao usuário (o primeiro issue do
@@ -35,13 +38,14 @@ export const formaPagamentoSchema = z.enum([
   "PIX", "TRANSFERENCIA_BANCARIA", "BOLETO", "DINHEIRO", "CARTAO", "CHEQUE", "DEBITO_AUTOMATICO", "OUTRO",
 ]);
 const camposConta = {
+  confirmacaoContaSemelhante: z.string().max(128, "Confirmação de conta semelhante inválida").optional(),
   tipoBancario: z.enum(["CORRENTE", "POUPANCA", "PAGAMENTO"]).nullable().optional(),
   agencia: textoOpcional(20), numeroConta: textoOpcional(30), digito: textoOpcional(5),
   titular: textoOpcional(120), local: textoOpcional(120), responsavel: textoOpcional(120),
   observacoes: textoOpcional(1000), ordem: z.number().int().min(0).max(9999).optional(),
 };
 const camposParceiro = {
-  papeis: z.array(z.enum(["CLIENTE", "FORNECEDOR", "PRESTADOR_SERVICO", "FUNCIONARIO", "PROPRIETARIO", "OUTRO"]))
+  papeis: z.array(z.enum(["CLIENTE", "FORNECEDOR", "PRESTADOR_SERVICO", "FUNCIONARIO", "PROPRIETARIO", "OUTRO", "SOCIO_CONDOMINIO"]))
     .min(1, "Selecione pelo menos um papel").max(6).refine((p) => new Set(p).size === p.length, "Papéis repetidos").optional(),
   nomeFantasia: textoOpcional(120), pessoaContato: textoOpcional(120),
   telefoneWhatsapp: z.boolean().optional(),
@@ -52,6 +56,7 @@ const camposParceiro = {
   referencia: textoOpcional(240), observacoes: textoOpcional(1000),
   formaPagamentoPreferida: formaPagamentoSchema.nullable().optional(),
   condicaoPagamentoPreferida: z.enum(["A_VISTA", "A_PRAZO"]).nullable().optional(),
+  intervaloPagamentoDias: z.number().int().min(1).max(3650).nullable().optional(),
   prazosPagamento: z.array(z.number().int().min(1).max(3650)).max(24).refine((dias) => dias.every((dia, i) => i === 0 || dia > dias[i - 1]), "Informe prazos em ordem crescente, sem repetições").optional(),
 };
 
@@ -59,7 +64,8 @@ export const contaSchema = z.object({
   ...camposConta,
   nome: z.string().trim().min(2).max(80),
   tipo: tipoContaSchema,
-  instituicao: textoOpcional(100),
+  instituicao: textoOpcional(200),
+  instituicaoIspb: z.string().regex(/^\d{8}$/, "ISPB inválido").nullable().optional(),
   identificacao: textoOpcional(100),
   saldoAbertura: saldoAberturaSchema,
   dataSaldoAbertura: dataAberturaSchema,
@@ -73,7 +79,8 @@ export const patchContaSchema = z.object({
   ...camposConta,
   nome: z.string().trim().min(2).max(80).optional(),
   tipo: tipoContaSchema.optional(),
-  instituicao: textoOpcional(100),
+  instituicao: textoOpcional(200),
+  instituicaoIspb: z.string().regex(/^\d{8}$/, "ISPB inválido").nullable().optional(),
   identificacao: textoOpcional(100),
   saldoAbertura: saldoAberturaSchema.optional(),
   dataSaldoAbertura: dataAberturaSchema.optional(),
@@ -83,8 +90,7 @@ export const patchContaSchema = z.object({
 
 export const categoriaCadastroSchema = z.object({
   nome: z.string().trim().min(2).max(80),
-  grupoId: z.string().uuid().nullable().optional(),
-  classificacao: z.enum(["CUSTEIO", "INVESTIMENTO"]).nullable().default(null),
+  grupoId: z.string({ required_error: "Selecione o grupo da categoria" }).uuid("Selecione o grupo da categoria"),
   ordem: z.number().int().min(0).max(9999).default(0),
   usoGenetico: z.boolean().optional(),
   usoSanitario: z.boolean().optional(),
@@ -130,12 +136,17 @@ export const tipoDocumentoFinanceiroSchema = z.enum([
 ]);
 
 export const itemOperacaoSchema = z.object({
+  // Compra de animais: `animal` cadastra um animal novo; `animalId` aponta para um animal
+  // existente (correção da compra ou devolução). Nunca os dois no mesmo item.
+  animal: animalCompraSchema.optional(),
+  animalId: z.string().uuid().optional(),
   categoriaId: z.string().uuid().nullable().optional(),
-  classificacao: z.enum(["CUSTEIO", "INVESTIMENTO"]).nullable().optional(),
   // undefined = herda do produto (se ele tem exatamente 1 centro), senão null;
   // null = explicitamente "herda o centro da operação".
   centroCustoId: z.string().uuid().nullable().optional(),
   produtoId: z.string().uuid().optional(),
+  // Item do catálogo: adotado como Produto da fazenda ao confirmar, com a categoria da própria linha (docs/produtos.md, Adoção).
+  produtoCatalogoId: z.string().uuid().optional(),
   descricao: z.string().trim().min(1).max(160),
   quantidade: valorPositivo,
   unidade: z.string().trim().min(1).max(20),
@@ -151,7 +162,8 @@ export const itemOperacaoSchema = z.object({
     validade: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Informe uma validade válida").nullish(),
     quantidade: z.coerce.number().finite(),
   })).optional(),
-}).refine((item) => item.valorUnitario !== undefined || item.valorTotal !== undefined, { message: "Informe o valor unitário ou total do item", path: ["valorUnitario"] });
+}).refine((item) => item.valorUnitario !== undefined || item.valorTotal !== undefined, { message: "Informe o valor unitário ou total do item", path: ["valorUnitario"] })
+  .superRefine(refinarProdutoOuCatalogo({ obrigatorio: false }));
 
 const parcelaSchema = z.object({
   valor: z.coerce.number({ invalid_type_error: "Informe um valor numérico válido para a parcela" }).positive("Nenhuma parcela pode ficar sem valor. Informe um valor maior que zero ou remova a parcela."),
@@ -163,7 +175,7 @@ const valorComercial = z.coerce.number().finite("Informe um valor finito").nonne
 const composicaoCompra = {
   descontoComercial: valorComercial.optional(),
   distribuicaoDesconto: z.array(valorComercial).max(1000).optional(),
-  logistica: z.object({ valor: valorComercial.refine(v => v > 0, "Informe um valor positivo"), descricao: z.string().trim().min(2).max(160).default("Logística da aquisição"), categoriaId: z.string().uuid(), centroCustoId: z.string().uuid().optional() }).strict().optional(),
+  logistica: z.object({ valor: valorComercial.refine(v => v > 0, "Informe um valor positivo"), descricao: z.string().trim().min(2).max(160).default("Logística da aquisição"), categoriaId: z.string({ required_error: "Selecione a categoria do frete" }).uuid("Selecione a categoria do frete"), centroCustoId: z.string().uuid().optional() }).strict().optional(),
 };
 export const simulacaoParcelasSchema = z.object({
   ...composicaoCompra,
@@ -182,10 +194,9 @@ export const operacaoSchema = z.object({
   ...composicaoCompra,
   documentacaoValor: z.object({ referencia: z.string().trim().min(2).max(200), evidencia: z.string().trim().min(5).max(2000) }).strict().optional(),
   chave: z.string().uuid("Atualize a confirmação e tente novamente").optional(),
-  classificacao: z.enum(["CUSTEIO", "INVESTIMENTO"]).nullable().optional(),
   tipo: z.enum([
     "COMPRA_ESTOQUE", "COMPRA_CONSUMO_DIRETO", "SERVICO", "VENDA", "APORTE", "RETIRADA",
-    "AJUSTE_ESTOQUE", "TRANSFERENCIA_ESTOQUE", "INVENTARIO_INICIAL", "BONIFICACAO", "DEVOLUCAO", "PRODUCAO",
+    "AJUSTE_ESTOQUE", "TRANSFERENCIA_ESTOQUE", "INVENTARIO_INICIAL", "BONIFICACAO", "DEVOLUCAO", "PRODUCAO", "COMPRA_ANIMAIS",
   ]),
   data: dataIso,
   descricao: z.string().trim().min(2).max(240),
@@ -209,10 +220,10 @@ export const operacaoSchema = z.object({
   if (input.distribuicaoDesconto && input.distribuicaoDesconto.length !== input.itens.length) ctx.addIssue({ code: "custom", path: ["distribuicaoDesconto"], message: "Informe uma parcela de desconto por item" });
   const tiposComItens = new Set([
     "COMPRA_ESTOQUE", "COMPRA_CONSUMO_DIRETO", "VENDA", "AJUSTE_ESTOQUE",
-    "INVENTARIO_INICIAL", "BONIFICACAO", "DEVOLUCAO", "PRODUCAO",
+    "INVENTARIO_INICIAL", "BONIFICACAO", "DEVOLUCAO", "PRODUCAO", "COMPRA_ANIMAIS",
   ]);
   const tiposSomenteFisicos = new Set(["AJUSTE_ESTOQUE", "INVENTARIO_INICIAL", "BONIFICACAO", "PRODUCAO"]);
-  const tiposComParceiro = new Set(["COMPRA_ESTOQUE", "COMPRA_CONSUMO_DIRETO", "SERVICO", "VENDA", "DEVOLUCAO"]);
+  const tiposComParceiro = new Set(["COMPRA_ESTOQUE", "COMPRA_CONSUMO_DIRETO", "SERVICO", "VENDA", "DEVOLUCAO", "COMPRA_ANIMAIS"]);
 
   if (tiposComItens.has(input.tipo) && input.itens.length === 0) {
     ctx.addIssue({ code: "custom", path: ["itens"], message: "Este tipo de operação exige ao menos um item" });
@@ -226,7 +237,52 @@ export const operacaoSchema = z.object({
   if (tiposSomenteFisicos.has(input.tipo) && input.financeiro.condicao !== "SEM_EFEITO_FINANCEIRO") {
     ctx.addIssue({ code: "custom", path: ["financeiro", "condicao"], message: "Este tipo de operação não gera movimentação financeira" });
   }
+  validarItensAnimais(input, ctx);
 });
+
+const UNIDADES_ITEM_ANIMAL = new Set<string>(Object.values(UNIDADE_ITEM_ANIMAL));
+/** Cada animal é um cadastro no Rebanho dentro da transação da operação: o volume tem teto. */
+export const MAX_ANIMAIS_POR_OPERACAO = 200;
+/** Regras de forma dos itens de animal; vínculo com compras e o rebanho são conferidos no serviço. */
+function validarItensAnimais(input: { tipo: string; corrigeOperacaoId?: string; itens: z.infer<typeof itemOperacaoSchema>[] }, ctx: z.RefinementCtx) {
+  const deAnimal = input.itens.map((item, indice) => ({ item, indice })).filter(({ item }) => item.animal || item.animalId);
+  if (input.tipo === "COMPRA_ANIMAIS" && !deAnimal.length)
+    ctx.addIssue({ code: "custom", path: ["itens"], message: "Informe ao menos um animal na compra" });
+  if (deAnimal.length > MAX_ANIMAIS_POR_OPERACAO)
+    ctx.addIssue({ code: "custom", path: ["itens"], message: `Uma operação aceita até ${MAX_ANIMAIS_POR_OPERACAO} animais; divida a compra` });
+  if (input.tipo === "DEVOLUCAO" && deAnimal.length && deAnimal.length !== input.itens.length)
+    ctx.addIssue({ code: "custom", path: ["itens"], message: "Devolva animais em uma operação própria, sem outros itens" });
+  const unidades = new Set<string>();
+  const brincos = new Map<string, number>();
+  const animais = new Set<string>();
+  for (const { item, indice } of deAnimal) {
+    const caminho = ["itens", indice];
+    if (item.animal && item.animalId) ctx.addIssue({ code: "custom", path: [...caminho, "animalId"], message: "Informe um animal novo ou um existente, não os dois" });
+    if (item.animal && (input.tipo !== "COMPRA_ANIMAIS" || input.corrigeOperacaoId))
+      ctx.addIssue({ code: "custom", path: [...caminho, "animal"], message: input.corrigeOperacaoId ? "A correção mantém os animais da compra original" : "Animais novos só entram por compra de animais" });
+    if (item.animalId && input.tipo !== "DEVOLUCAO" && !(input.tipo === "COMPRA_ANIMAIS" && input.corrigeOperacaoId))
+      ctx.addIssue({ code: "custom", path: [...caminho, "animalId"], message: "Animal existente só entra na devolução ou na correção da compra" });
+    if (item.produtoId || item.estocavel || item.partidas?.length)
+      ctx.addIssue({ code: "custom", path: [...caminho, "produtoId"], message: "Item de animal não movimenta estoque" });
+    if (!UNIDADES_ITEM_ANIMAL.has(item.unidade))
+      ctx.addIssue({ code: "custom", path: [...caminho, "unidade"], message: "Use preço por cabeça (cab), kg ou arroba (@)" });
+    unidades.add(item.unidade);
+    if (item.unidade === UNIDADE_ITEM_ANIMAL.CABECA && item.quantidade !== 1)
+      ctx.addIssue({ code: "custom", path: [...caminho, "quantidade"], message: "Preço por cabeça usa quantidade 1" });
+    if (item.animal) {
+      const brinco = item.animal.brinco.trim().toLocaleUpperCase("pt-BR");
+      if (brincos.has(brinco)) ctx.addIssue({ code: "custom", path: [...caminho, "animal", "brinco"], message: `Brinco ${item.animal.brinco} repetido nesta compra` });
+      brincos.set(brinco, indice);
+    }
+    if (item.animalId) {
+      if (animais.has(item.animalId)) ctx.addIssue({ code: "custom", path: [...caminho, "animalId"], message: "Animal repetido nesta operação" });
+      animais.add(item.animalId);
+    }
+  }
+  if (unidades.size > 1) ctx.addIssue({ code: "custom", path: ["itens"], message: "Use a mesma unidade de preço para todos os animais" });
+  if (input.tipo === "COMPRA_ANIMAIS" && (input.itens.some((item) => item.produtoId || item.estocavel)))
+    ctx.addIssue({ code: "custom", path: ["itens"], message: "Compra de animais não movimenta estoque; lance produtos em outra operação" });
+}
 
 export const liquidacaoSchema = z.object({
   contaId: z.string().uuid(),

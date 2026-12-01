@@ -1,3 +1,4 @@
+import { AvisosAplicacoesTablet } from "./AvisosAplicacoesTablet";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Info, ArrowUpRight } from "lucide-react";
@@ -9,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import { ErrorBox } from "@/financeiro/financeiro-ui";
 import { SecaoDetalhesLeite } from "./SecaoDetalhesLeite";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -418,6 +420,7 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
   ) : null;
   return (
     <section className="leite-page" aria-label="Ordenha">
+    <AvisosAplicacoesTablet key={`${sitio}:${data}`} sitio={sitio} data={data} />
       <header className="leite-header">
         <div>
           <h2 className="leite-titulo-secao">Ordenha em foco</h2>
@@ -452,15 +455,16 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
         </p>
       )}
       {erro && (
-        <div role="alert" className="leite-erro">
-          {erro}
-          <Button className="leite-button"
+        <div className="mb-4 grid justify-items-start gap-3">
+          <ErrorBox erro={erro} />
+          <div className="flex flex-wrap gap-2">
+          <Button variant="outline"
             onClick={() => setRevisao((r) => r + 1)}
             disabled={salvando}>
             Atualizar folha
           </Button>
           {sujo && (
-            <Button className="leite-button"
+            <Button variant="outline"
               disabled={salvando}
               onClick={() => {
                 sessionStorage.removeItem(chaveRascunho(sitio, data));
@@ -470,6 +474,7 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
               Descartar rascunho e atualizar
             </Button>
           )}
+          </div>
         </div>
       )}
       {!podeLancar && (
@@ -574,7 +579,9 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
                                   <small className="leite-pendencia" key={p}>
                                     {p === "LACTACAO_NAO_INFORMADA"
                                       ? "Lactação a conciliar"
-                                      : p === "FINALIDADE_NAO_COMPROVADA"
+                                      : p === "APLICACAO_TABLET_PENDENTE"
+                                        ? "Aplicação aguardando conferência"
+                                        : p === "FINALIDADE_NAO_COMPROVADA"
                                         ? "Finalidade histórica a conciliar; litros registrados preservados"
                                         : p
                                           .replaceAll("_", " ")
@@ -883,7 +890,6 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
                       {resumo.resolvidas} de {resumo.esperadas} animais
                       resolvidos
                     </span>
-                    <span>{resumo.pendentes} pendentes</span>
                   </div>
                   <p>
                     {resumo.medidas} medidos · {resumo.naoOrdenhadas} não

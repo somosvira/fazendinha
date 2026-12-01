@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { uid } from "../lib/uid.fixture.js";
 
 const mocks = vi.hoisted(() => ({ obter: vi.fn(), salvar: vi.fn(), descartar: vi.fn(), confirmar: vi.fn(), criar: vi.fn(), escrita: vi.fn() }));
-vi.mock("../services/financeiro/rascunhos.js", () => ({ obterRascunho: mocks.obter, salvarRascunho: mocks.salvar, descartarRascunho: mocks.descartar, confirmarRascunho: mocks.confirmar }));
-vi.mock("../services/financeiro/operacoes.js", () => ({ criarOperacao: mocks.criar }));
+vi.mock("../services/financeiro/rascunhos.js", () => ({ lerPreviaRascunho: async () => ({ envolveAnimais: false, animais: 0 }), obterRascunho: mocks.obter, salvarRascunho: mocks.salvar, descartarRascunho: mocks.descartar, confirmarRascunho: mocks.confirmar }));
+vi.mock("../services/financeiro/operacoes.js", () => ({ envolveAnimais: () => false, contarAnimaisOperacao: async () => 0, criarOperacao: mocks.criar }));
 vi.mock("../services/propriedade.js", () => ({ resolverEscopoEscrita: mocks.escrita }));
 import { financeiroRouter } from "./financeiro.js";
 
@@ -67,7 +67,7 @@ describe("escritas financeiras exigem lancar antes de validar ou acessar dados",
     expect(mocks.salvar).toHaveBeenCalledWith({ dados: { formulario: {} }, propriedadeId: 3, usuarioId: 7 });
     const chave = uid(9);
     expect((await operador.request(`${prefixo}/rascunho/confirmacao`, { method: "POST", headers, body: JSON.stringify({ chave, versao: 1 }) })).status).toBe(201);
-    expect(mocks.confirmar).toHaveBeenCalledWith(3, 7, 1, chave);
+    expect(mocks.confirmar).toHaveBeenCalledWith(3, 7, 1, chave, expect.objectContaining({ permitirAnimais: expect.any(Boolean), previa: { envolveAnimais: false, animais: 0 }, conferirSaldo: true }));
     expect((await operador.request(`${prefixo}/rascunho`, { method: "DELETE" })).status).toBe(204);
     expect(mocks.descartar).toHaveBeenCalledWith(3, 7);
   });
@@ -77,6 +77,6 @@ describe("escritas financeiras exigem lancar antes de validar ou acessar dados",
       itens: [{ descricao: "Vacina", produtoId: uid(1), quantidade: 50, unidade: "mL", valorTotal: 100, estocavel: true }],
       financeiro: { condicao: "SEM_EFEITO_FINANCEIRO" },
     }) });
-    expect(resposta.status).toBe(201); expect(mocks.criar).toHaveBeenCalledWith(expect.objectContaining({ propriedadeId: 3, usuarioId: 7 }));
+    expect(resposta.status).toBe(201); expect(mocks.criar).toHaveBeenCalledWith(expect.objectContaining({ propriedadeId: 3, usuarioId: 7 }), undefined);
   });
 });

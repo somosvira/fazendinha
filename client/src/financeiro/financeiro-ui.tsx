@@ -1,4 +1,4 @@
-import { AjudaCampo } from "@/components/Dica";
+import { AjudaCampo, Dica } from "@/components/Dica";
 import { FiltroColunaConsulta, type FiltrosColunas } from "./FiltroColunaConsulta";
 import "./barra-consulta.css";
 import { SelectCampo } from "./SelectCampo";
@@ -10,9 +10,11 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, TableCaption, TableFooter } from "@/components/ui/table";
 import { SkeletonListaFinanceira } from "./CarregamentoFinanceiro";
 import "./cores-financeiro.css";
-import { forwardRef, useEffect, useId, useRef, useState, type CSSProperties } from "react";
-import type { LucideIcon } from "lucide-react";
-import { ArrowDown, ArrowUp, Check, LoaderCircle, Pencil, Power, PowerOff, X } from "lucide-react";
+import { forwardRef, useEffect, useRef, useState, type CSSProperties } from "react";
+import type { LucideIcon, LucideProps } from "lucide-react";
+import type { ComponentType } from "react";
+type IconeItem = ComponentType<Pick<LucideProps, "size" | "aria-hidden">>;
+import { ArrowDown, ArrowUp, Check, Inbox, LoaderCircle, Pencil, Power, PowerOff, X } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export const brl = (valor: string | number | null | undefined) => valor == null ? "—" : new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(valor));
@@ -23,7 +25,7 @@ export const mesAtual = () => getHojeISO().slice(0, 7);
 export const limitesMes = (mes: string) => { const [ano, numero] = mes.split("-").map(Number); return { inicio: `${mes}-01`, fim: new Date(Date.UTC(ano, numero, 0, 23, 59, 59)).toISOString() }; };
 
 export const TIPO_OPERACAO: Record<string, string> = {
-  COMPRA_ESTOQUE: "Compra para estoque", COMPRA_CONSUMO_DIRETO: "Compra para consumo direto",
+  COMPRA_ESTOQUE: "Compra para estoque", COMPRA_CONSUMO_DIRETO: "Compra para consumo direto", COMPRA_ANIMAIS: "Compra de animais",
   SERVICO: "Serviço", VENDA: "Venda", APORTE: "Aporte", RETIRADA: "Retirada",
   TRANSFERENCIA_FINANCEIRA: "Transferência", AJUSTE_ESTOQUE: "Ajuste de estoque",
   TRANSFERENCIA_ESTOQUE: "Transferência de estoque", INVENTARIO_INICIAL: "Inventário inicial",
@@ -55,16 +57,16 @@ export function PaginaCarregando({ label, estrutura = "lista" }: { label: string
  * que uma falha no fetch nunca deixe a tela girando para sempre — o guard
  * `if (!dados) return <PaginaCarregando/>` sozinho engole o erro, porque os
  * dados continuam nulos e o ErrorBox lá embaixo nunca é alcançado. */
-export function PaginaSemDados({ titulo, descricao, label, erro, onTentarNovamente }: { titulo: string; descricao: string; label: string; erro: string | null; onTentarNovamente?: () => void }) {
+export function PaginaSemDados({ titulo, descricao, label, erro, onTentarNovamente }: { titulo: string; descricao?: string; label: string; erro: string | null; onTentarNovamente?: () => void }) {
   if (!erro) return <PaginaCarregando label={label} />;
   return <PaginaFinanceira><PageHeader eyebrow="" titulo={titulo} descricao={descricao} /><ErrorBox erro={erro} />{onTentarNovamente && <Button secondary className="mt-4" onClick={onTentarNovamente}>Tentar novamente</Button>}</PaginaFinanceira>;
 }
 
-export function PageHeader({ titulo, descricao, acao, extra, contexto, children, eyebrow = "", integrado = false }: { titulo: React.ReactNode; descricao?: React.ReactNode; acao?: React.ReactNode; extra?: React.ReactNode; contexto?: React.ReactNode; children?: React.ReactNode; eyebrow?: string; integrado?: boolean }) {
+export function PageHeader({ titulo, descricao, acao, extra, contexto, children, eyebrow = "", integrado = false, nivel = 1 }: { nivel?: 1 | 2; titulo: React.ReactNode; descricao?: React.ReactNode; acao?: React.ReactNode; extra?: React.ReactNode; contexto?: React.ReactNode; children?: React.ReactNode; eyebrow?: string; integrado?: boolean }) {
   return <header className={`fin-cabecalho-pagina ${integrado ? "fin-cabecalho-integrado" : ""}`}>
     <div className="fin-cabecalho-identidade">
       {eyebrow && <div className="eyebrow">{eyebrow}</div>}
-      <h1 className="h1">{titulo}</h1>
+      {nivel === 1 ? <h1 className="h1">{titulo}</h1> : <h2 className="h1">{titulo}</h2>}
       {descricao && <p className="fin-cabecalho-descricao">{descricao}</p>}
       {contexto && <div className="fin-cabecalho-contexto">{contexto}</div>}
       {children}
@@ -92,11 +94,11 @@ export function CabecalhoTabela({ titulo, descricao, ajuda, rotuloAjuda, acao, i
 }
 
 export function Panel({ children, className = "", tom }: { children: React.ReactNode; className?: string; tom?: TomFinanceiro }) {
-  return <Card asChild className={`rounded-xl border border-border bg-white shadow-[0_1px_2px_rgba(30,35,28,.04)] gap-0 py-0 ${className}`}><section data-fin-tom={tom} data-slot="financeiro-panel">{children}</section></Card>;
+  return <Card asChild className={`rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(30,35,28,.04)] gap-0 py-0 ${className}`}><section data-fin-tom={tom} data-slot="financeiro-panel">{children}</section></Card>;
 }
 
 export function Pill({ children, tone = "neutral" }: { children: React.ReactNode; tone?: "neutral" | "green" | "amber" | "red" | "blue" | "brown" }) {
-  const tons = { neutral: "bg-stone-100 text-stone-700", green: "bg-green-100 text-green-800", amber: "bg-[#eee7d8] text-[#63543c]", red: "bg-red-100 text-red-800", blue: "bg-[#eee7d8] text-[#63543c]", brown: "bg-[#eee7d8] text-[#63543c]" };
+  const tons = { neutral: "bg-stone-100 text-stone-700", green: "bg-green-100 text-green-800", amber: "bg-[#eee7d8] text-[#63543c]", red: "bg-red-100 text-destructive", blue: "bg-[#eee7d8] text-[#63543c]", brown: "bg-[#eee7d8] text-[#63543c]" };
   return <Badge data-fin-tom={tone === "green" ? "entrada" : tone === "red" ? "alerta" : tone === "amber" ? "pendente" : tone === "blue" ? "info" : tone === "brown" ? "info" : "neutro"} className={`fin-selo inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold ${tons[tone]}`}>{children}</Badge>;
 }
 
@@ -106,24 +108,25 @@ export function StatusPill({ status }: { status: string }) {
 }
 
 export function Metric({ label, valor, detalhe, icon: Icon, tone = "default", tom, compacto = false }: { compacto?: boolean; label: string; valor: string; detalhe?: string; icon: LucideIcon; tone?: "default" | "green" | "red"; tom?: TomFinanceiro }) {
-  const iconTone = tone === "green" ? "bg-green-50 text-green-800" : tone === "red" ? "bg-red-50 text-red-800" : "bg-muted text-mast";
-  return <Panel tom={tom} className={`@container ${compacto ? "p-3" : "p-5"} ${tom ? "fin-indicador" : ""}`}><div className="flex items-start justify-between gap-4"><div className="min-w-0 flex-1"><div className="text-[11px] font-semibold uppercase tracking-[.12em] text-ink-3">{label}</div><div className={`${compacto ? "mt-1" : "mt-3"} break-words font-serif text-[clamp(19px,8cqw,28px)] leading-none tracking-tight ${tom ? "fin-valor" : "text-ink"}`}>{valor}</div></div><div className={`fin-metric-icone shrink-0 rounded-lg p-2.5 @max-[240px]:hidden ${iconTone}`}><Icon size={18} /></div></div>{detalhe && <div className={`${compacto ? "mt-2" : "mt-3"} break-words text-xs text-ink-3`}>{detalhe}</div>}</Panel>;
+  const iconTone = tone === "green" ? "bg-green-50 text-green-800" : tone === "red" ? "bg-[color:var(--fin-danger-bg)] text-destructive" : "bg-muted text-mast";
+  return <Panel tom={tom} className={`@container ${compacto ? "p-3" : "p-5"} ${tom ? "fin-indicador" : ""}`}><div className="flex items-start justify-between gap-4"><div className="min-w-0 flex-1"><div className="text-[11px] font-semibold uppercase tracking-[.12em] text-ink-3">{label}</div><div className={`${compacto ? "mt-1" : "mt-3"} break-words font-sans text-[clamp(19px,8cqw,28px)] leading-none tracking-tight ${tom ? "fin-valor" : "text-ink"}`}>{valor}</div></div><div className={`fin-metric-icone shrink-0 rounded-lg p-2.5 @max-[240px]:hidden ${iconTone}`}><Icon size={18} /></div></div>{detalhe && <div className={`${compacto ? "mt-2" : "mt-3"} break-words text-xs text-ink-3`}>{detalhe}</div>}</Panel>;
 }
 
 /* Rodapé de paginação das tabelas: intervalo exibido, Anterior/Próxima e salto
  * direto por página. `substantivo` completa "1–15 de N …" (ex.: "operações"). */
-export function Paginacao({ pagina, totalPaginas, total, porPagina, rotulo, substantivo, idSelect, onPagina, ocultarControlesPaginaUnica = true }: {
+export function Paginacao({ pagina, totalPaginas, total, porPagina, rotulo, substantivo, idSelect, onPagina, ocultarControlesPaginaUnica = true, ocultarResumoPaginaUnica = false }: {
   pagina: number; totalPaginas: number; total: number; porPagina: number; ocultarControlesPaginaUnica?: boolean;
+  /** a consulta já informa a contagem em outro lugar: com uma página só, não repete "1–N de N". */ ocultarResumoPaginaUnica?: boolean;
   /** aria-label da <nav> */ rotulo: string; substantivo: string; idSelect: string;
   onPagina: (pagina: number) => void;
 }) {
-  if (total === 0 && totalPaginas <= 1) return null;
+  if ((total === 0 || ocultarResumoPaginaUnica) && totalPaginas <= 1) return null;
   return <nav aria-label={rotulo} className="fin-paginacao flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 text-sm">
-    <span className="text-ink-3">{total ? (pagina - 1) * porPagina + 1 : 0}–{Math.min(pagina * porPagina, total)} de {total} {substantivo}</span>
-    {(!ocultarControlesPaginaUnica || totalPaginas > 1) && <div className="flex items-center gap-2">
+    <span className="text-ink-3">{(total ? (pagina - 1) * porPagina + 1 : 0).toLocaleString("pt-BR")}–{Math.min(pagina * porPagina, total).toLocaleString("pt-BR")} de {total.toLocaleString("pt-BR")} {substantivo}</span>
+    {(!ocultarControlesPaginaUnica || totalPaginas > 1) && <div className="flex items-center gap-2 max-sm:w-full">
       <Button secondary disabled={pagina === 1} onClick={() => onPagina(pagina - 1)}>Anterior</Button>
       <label className="sr-only" htmlFor={idSelect}>Ir para a página</label>
-      <SelectCampo id={idSelect} aria-label="Ir para a página" value={pagina} onValueChange={valor => onPagina(Number(valor))} className="h-10 rounded-lg border border-border bg-white px-2 text-sm">
+      <SelectCampo id={idSelect} aria-label="Ir para a página" value={pagina} onValueChange={valor => onPagina(Number(valor))} className="h-10 rounded-lg border border-border bg-card px-2 text-sm max-sm:min-w-0 max-sm:flex-1">
         {Array.from({ length: totalPaginas }, (_, indice) => <option key={indice + 1} value={indice + 1}>Página {indice + 1} de {totalPaginas}</option>)}
       </SelectCampo>
       <Button secondary disabled={pagina === totalPaginas} onClick={() => onPagina(pagina + 1)}>Próxima</Button>
@@ -137,7 +140,7 @@ export function Paginacao({ pagina, totalPaginas, total, porPagina, rotulo, subs
 const FILTRO_TODOS = "__todos__";
 export function SelectFiltro({ rotulo, valor, onChange, opcoes, className = "" }: { rotulo: string; valor: string; onChange: (valor: string) => void; opcoes: { valor: string; texto: string }[]; className?: string }) {
   return <Select value={valor === "" ? FILTRO_TODOS : valor} onValueChange={(v) => onChange(v === FILTRO_TODOS ? "" : v)}>
-    <SelectTrigger aria-label={rotulo} title={opcoes.find((o) => o.valor === valor)?.texto} className={`h-10 w-full justify-between rounded-lg bg-white px-3 text-left text-sm font-normal sm:w-auto sm:w-44 [&>span]:whitespace-nowrap ${className}`}><SelectValue /></SelectTrigger>
+    <SelectTrigger aria-label={rotulo} title={opcoes.find((o) => o.valor === valor)?.texto} className={`h-10 w-full justify-between rounded-lg bg-card px-3 text-left text-sm font-normal sm:w-auto sm:w-44 [&>span]:whitespace-nowrap ${className}`}><SelectValue /></SelectTrigger>
     <SelectContent className="z-[1300]">{opcoes.map((o) => <SelectItem key={o.valor || FILTRO_TODOS} value={o.valor === "" ? FILTRO_TODOS : o.valor}>{o.texto}</SelectItem>)}</SelectContent>
   </Select>;
 }
@@ -154,23 +157,42 @@ export function AcoesLinha({ nome, ativo, onEditar, onAlternar, onSubir, onDesce
   return <div className="flex items-center justify-end gap-1">
     {onSubir && <ShadcnButton variant="ghost" type="button" disabled={!podeSubir} onClick={parar(onSubir)} aria-label={`Mover ${nome} para cima`} className={`${cls} disabled:cursor-not-allowed disabled:opacity-30`}><ArrowUp size={16} /></ShadcnButton>}
     {onDescer && <ShadcnButton variant="ghost" type="button" disabled={!podeDescer} onClick={parar(onDescer)} aria-label={`Mover ${nome} para baixo`} className={`${cls} disabled:cursor-not-allowed disabled:opacity-30`}><ArrowDown size={16} /></ShadcnButton>}
-    <ShadcnButton variant="ghost" type="button" onClick={parar(onEditar)} title="Editar" aria-label={`Editar ${nome}`} className={cls}><Pencil size={16} /></ShadcnButton>
-    <ShadcnButton variant="ghost" type="button" onClick={parar(onAlternar)} title={alternar} aria-label={`${alternar} ${nome}`} className={ativo ? `${cls} hover:text-red-700` : cls}>{ativo ? <PowerOff size={16} /> : <Power size={16} />}</ShadcnButton>
+    <Dica asChild rotulo={`Editar ${nome}`} conteudo="Editar"><ShadcnButton variant="ghost" type="button" onClick={parar(onEditar)} aria-label={`Editar ${nome}`} className={cls}><Pencil size={16} /></ShadcnButton></Dica>
+    <Dica asChild rotulo={`${alternar} ${nome}`} conteudo={alternar}><ShadcnButton variant="ghost" type="button" onClick={parar(onAlternar)} aria-label={`${alternar} ${nome}`} className={ativo ? `${cls} hover:text-destructive` : cls}>{ativo ? <PowerOff size={16} /> : <Power size={16} />}</ShadcnButton></Dica>
   </div>;
 }
 
 export function ErrorBox({ erro }: { erro: string | null }) {
-  return erro ? <div role="alert" className="fin-erro mt-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">{erro}</div> : null;
+  return erro ? <div role="alert" className="fin-erro mt-5 rounded-lg border border-destructive/30 bg-[color:var(--fin-danger-bg)] p-4 text-sm text-destructive">{erro}</div> : null;
 }
 
-export function Empty({ children }: { children: React.ReactNode }) {
-  return <div className="p-10 text-center text-sm text-ink-3">{children}</div>;
+/** Lista, gráfico ou seção sem registros: mesmo desenho do EmptyState compacto. */
+export type DestaqueDado = {
+  valor: React.ReactNode; rotulo: React.ReactNode; tom?: "alerta" | "ok";
+  /** identifica o destaque quando o rótulo não é texto */
+  chave?: string;
+  /** frase curta sob o rótulo (regra, referência ou pendência do número) */
+  detalhe?: React.ReactNode; detalheId?: string;
+  /** com `onClick` o destaque vira um filtro: botão com estado pressionado */
+  onClick?: () => void; pressionado?: boolean; ariaLabel?: string;
+};
+/** Números-chave logo abaixo de um título: valor grande + rótulo curto, em vez de uma linha cinza de texto. */
+export function Destaques({ itens, className = "" }: { itens: DestaqueDado[]; className?: string }) {
+  return <ul className={`destaques ${className}`.trim()}>{itens.map(i => {
+    const corpo = <><strong>{i.valor}</strong><span>{i.rotulo}</span>{i.detalhe != null && <small id={i.detalheId}>{i.detalhe}</small>}</>;
+    return <li key={i.chave ?? String(i.rotulo)} className="destaque" data-tom={i.tom} data-acao={i.onClick ? "" : undefined}>
+      {i.onClick ? <button type="button" className="destaque-acao" aria-pressed={i.pressionado} aria-label={i.ariaLabel} aria-describedby={i.detalheId} onClick={i.onClick}>{corpo}</button> : corpo}
+    </li>;
+  })}</ul>;
+}
+export function Empty({ children, icone: Icone = Inbox, acao }: { children: React.ReactNode; icone?: LucideIcon; acao?: React.ReactNode }) {
+  return <div className="fin-vazio" role="note"><span aria-hidden className="fin-vazio-icone"><Icone size={20} strokeWidth={1.5} /></span><div className="fin-vazio-texto">{children}</div>{acao && <div className="fin-vazio-acao">{acao}</div>}</div>;
 }
 
 export function Modal({ titulo, eyebrow, onClose, children, width = "max-w-xl", semCabecalho = false, colorida = false, tom = "info" }: { titulo: string; eyebrow: string; onClose: () => void; children: React.ReactNode; width?: string; semCabecalho?: boolean; colorida?: boolean; tom?: TomFinanceiro }) {
   const [origem] = useState(() => document.activeElement instanceof HTMLElement ? document.activeElement : null);
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}><DialogContent aria-describedby={undefined} onCloseAutoFocus={event => { event.preventDefault(); if (origem?.isConnected) origem.focus({ preventScroll: true }); }} showCloseButton={false} overlayClassName="z-[1190]" data-fin-scroll={semCabecalho ? undefined : "conteudo"} data-fin-tom={tom} className={`z-[1200] w-[calc(100%-2rem)] rounded-xl ${semCabecalho ? "h-[92dvh] overflow-hidden" : "max-h-[92dvh] overflow-auto"} ${width} ${colorida ? "financeiro-colorido" : ""}`}>
-    {semCabecalho ? <DialogTitle className="sr-only">{titulo}</DialogTitle> : <div className="fin-modal-cabecalho sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-border bg-muted p-5"><div className="min-w-0"><DialogTitle className="break-words font-sans text-xl font-semibold">{titulo}</DialogTitle><p className="mt-1 text-sm text-muted-foreground">{eyebrow}</p></div><ShadcnButton variant="ghost" size="icon" onClick={onClose} aria-label="Fechar" className="shrink-0 rounded-lg p-2 hover:bg-white"><X size={18} /></ShadcnButton></div>}
+    {semCabecalho ? <DialogTitle className="sr-only">{titulo}</DialogTitle> : <div className="fin-modal-cabecalho sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-border bg-card p-5"><div className="min-w-0"><DialogTitle className="break-words">{titulo}</DialogTitle>{eyebrow && <p className="mt-1 text-sm text-muted-foreground">{eyebrow}</p>}</div><ShadcnButton variant="ghost" size="icon" onClick={onClose} aria-label="Fechar" className="-mr-2 -mt-1 shrink-0 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"><X size={18} /></ShadcnButton></div>}
     {children}</DialogContent></Dialog>;
 }
 
@@ -204,48 +226,45 @@ export type ColunaTabela<T> = {
   larguraMinima?: number;
   /** coluna que vira o título do cartão no mobile (uma por tabela) */
   principal?: boolean;
-  /** Recebe a largura restante no desktop; o título do cartão permanece independente. */
+  /** Recebe a largura restante da tabela. */
   larguraFlexivel?: boolean;
-  /** já representada no título do cartão — não repetir como par rótulo/valor */
-  ocultarNoCartao?: boolean;
   /** célula com botões próprios: no cartão é renderizada FORA do botão que abre
    *  a linha (evita <button> dentro de <button>) */
   acoes?: boolean;
 };
 
+function ComIconeItem<T>({ item, icone, iconeDe, children }: { item: T; icone?: IconeItem; iconeDe?: (item: T) => IconeItem | undefined; children: React.ReactNode }) {
+  const Icone = iconeDe?.(item) ?? icone;
+  if (!Icone) return <>{children}</>;
+  return <div className="tabela-item-com-icone"><span className="tabela-item-icone" aria-hidden><Icone size={18} aria-hidden /></span><div className="min-w-0">{children}</div></div>;
+}
 const alinhaCelula = (alinhamento?: "esquerda" | "centro" | "direita") => alinhamento === "direita" ? "text-right" : alinhamento === "centro" ? "text-center" : "text-left";
 
-export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir, classeLinha, rotulo, ancoraDe, barraRolagemSuperior = false, compacta = false, cartaoComLinks = false, filtrosColunas, larguraMinimaParaTabela = 640, visualizacao = "automatica", rodape, ordenacao }: {
+export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir, podeAbrir, classeLinha, rotulo, ancoraDe, barraRolagemSuperior = false, compacta = false, filtrosColunas, rodape, ordenacao, icone, iconeDe }: {
+  /** Mesmo ícone do cartão do item, exibido antes da coluna principal. */
+  icone?: IconeItem;
+  iconeDe?: (item: T) => IconeItem | undefined;
   ordenacao?: { campo: string; direcao: "asc" | "desc" };
   filtrosColunas?: FiltrosColunas;
   /** Totais já calculados pelo chamador, associados às chaves das colunas. */
   rodape?: Partial<Record<string, React.ReactNode>>;
-  /** Limite do contêiner para tabelas curtas em painéis; respeita também a soma das colunas. */
-  larguraMinimaParaTabela?: number;
-  /** Uma escolha explícita de tabela conserva as colunas com rolagem horizontal. */
-  visualizacao?: "automatica" | "tabela";
   compacta?: boolean;
-  /** Mantém links independentes da área clicável do cartão. */
-  cartaoComLinks?: boolean;
   colunas: ColunaTabela<T>[];
   itens: T[];
   chaveDe: (item: T) => React.Key;
   onAbrir?: (item: T) => void;
+  /** Quando só algumas linhas têm destino: as demais ficam sem clique nem foco. */
+  podeAbrir?: (item: T) => boolean;
   classeLinha?: (item: T) => string;
   ancoraDe?: (item: T) => string;
   rotulo: string;
   /** Exibe uma barra horizontal acima da tabela em telas intermediárias. */
   barraRolagemSuperior?: boolean;
 }) {
-  const idCartao = useId();
   const larguraMinima = colunas.reduce((soma, coluna) => soma + (coluna.larguraMinima ?? 120), 0);
   const principal = colunas.find((coluna) => coluna.principal) ?? colunas[0];
   const flexivel = colunas.find((coluna) => coluna.larguraFlexivel);
-  const secundarias = colunas.filter((coluna) => coluna !== principal && !coluna.ocultarNoCartao && !coluna.acoes && coluna.titulo);
-  const acoes = colunas.filter((coluna) => coluna.acoes);
   const consultaRef = useRef<HTMLDivElement>(null);
-  const [modoCartao, setModoCartao] = useState(() => typeof window !== "undefined" && window.innerWidth < 768);
-  const exibirCartoes = visualizacao === "automatica" && modoCartao;
   const tabelaRef = useRef<HTMLDivElement>(null);
   const barraRef = useRef<HTMLDivElement>(null);
   const [temRolagem, setTemRolagem] = useState(false);
@@ -259,7 +278,6 @@ export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir, classeLi
     const tabela = tabelaRef.current;
     if (!consulta || !tabela) return;
     const atualizar = () => {
-      if (consulta.clientWidth > 0) setModoCartao(consulta.clientWidth < Math.max(larguraMinimaParaTabela, larguraMinima));
       setTemRolagem(tabela.scrollWidth > tabela.clientWidth + 1);
       setLarguraRolagem(tabela.scrollWidth);
     };
@@ -272,7 +290,7 @@ export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir, classeLi
     observador.observe(consulta);
     observador.observe(tabela);
     return () => observador.disconnect();
-  }, [barraRolagemSuperior, larguraMinima, larguraMinimaParaTabela, itens.length, modoCartao]);
+  }, [barraRolagemSuperior, larguraMinima, itens.length]);
 
   const sincronizarRolagem = (origem: "tabela" | "barra") => {
     const tabela = tabelaRef.current;
@@ -286,15 +304,14 @@ export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir, classeLi
     if (e.key === "ArrowRight") { e.currentTarget.scrollLeft += 96; e.preventDefault(); }
     else if (e.key === "ArrowLeft") { e.currentTarget.scrollLeft -= 96; e.preventDefault(); }
   };
-  const tabelaRolavel = visualizacao === "tabela" && temRolagem;
+  const tabelaRolavel = temRolagem;
 
-  return <div ref={consultaRef} className="fin-consulta-responsiva" data-fin-visualizacao={exibirCartoes ? "cartoes" : "tabela"}>
+  return <div ref={consultaRef} className="fin-consulta-responsiva">
     {/* A largura disponível determina se todas as colunas cabem. */}
-    {barraRolagemSuperior && temRolagem && !exibirCartoes && <div ref={barraRef} role="group" aria-label={`Rolagem horizontal: ${rotulo}`} tabIndex={0} onKeyDown={roladaPorTeclado} className="sticky top-0 z-10 hidden overflow-x-auto border-b border-border bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6f7d68]/40 md:block" onScroll={() => sincronizarRolagem("barra")}>
+    {barraRolagemSuperior && temRolagem && <div ref={barraRef} role="group" aria-label={`Rolagem horizontal: ${rotulo}`} tabIndex={0} onKeyDown={roladaPorTeclado} className="sticky top-0 z-10 hidden overflow-x-auto border-b border-border bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6f7d68]/40 md:block" onScroll={() => sincronizarRolagem("barra")}>
       <div style={{ width: larguraRolagem, height: 1 }} />
     </div>}
-    {tabelaRolavel && <p id={`${idCartao}-rolagem`} className="py-2 text-xs text-muted-foreground">Role horizontalmente para ver todas as colunas.</p>}
-    <div ref={tabelaRef} role={tabelaRolavel ? "region" : undefined} aria-label={tabelaRolavel ? `Rolagem horizontal: ${rotulo}` : undefined} aria-describedby={tabelaRolavel ? `${idCartao}-rolagem` : undefined} tabIndex={tabelaRolavel ? 0 : undefined} onKeyDown={tabelaRolavel ? roladaPorTeclado : undefined} className={`fin-tabela-desktop overflow-x-auto border-t border-border focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 ${barraRolagemSuperior && temRolagem && visualizacao !== "tabela" ? "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden" : ""}`} onScroll={() => sincronizarRolagem("tabela")}>
+    <div ref={tabelaRef} role={tabelaRolavel ? "region" : undefined} aria-label={tabelaRolavel ? `Rolagem horizontal: ${rotulo}` : undefined} tabIndex={tabelaRolavel ? 0 : undefined} onKeyDown={tabelaRolavel ? roladaPorTeclado : undefined} className={`fin-tabela-desktop overflow-x-auto border-t border-border focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2`} onScroll={() => sincronizarRolagem("tabela")}>
       <Table semContainer data-fin-compacta={compacta || undefined} className="fin-tabela w-full text-left text-sm" style={{ minWidth: larguraMinima }}>
         <TableCaption className="sr-only">{rotulo}</TableCaption>
         <colgroup>{colunas.map((coluna) => <col key={coluna.chave} style={{ "--fin-coluna-largura": coluna === (flexivel ?? principal) ? undefined : `${coluna.larguraMinima ?? 120}px`, "--fin-coluna-proporcao": flexivel ? undefined : `${(coluna.larguraMinima ?? 120) / larguraMinima * 100}%` } as CSSProperties} />)}</colgroup>
@@ -306,38 +323,12 @@ export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir, classeLi
             key={chaveDe(item)} data-ancora={ancoraDe?.(item)}
             /* linha acionável pelo teclado sem sobrescrever o role="row" — trocar
                por role="button" quebraria a semântica de tabela para leitores de tela */
-            {...(onAbrir ? { onClick: () => onAbrir(item), tabIndex: 0, onKeyDown: (e: React.KeyboardEvent) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onAbrir(item); } } } : {})}
-            className={`${onAbrir ? "cursor-pointer hover:bg-muted" : ""} ${classeLinha?.(item) ?? ""}`}
-          >{colunas.map((coluna) => <TableCell key={coluna.chave} data-fin-coluna={coluna.chave} data-fin-principal={coluna === principal || undefined} data-fin-acoes={coluna.acoes || undefined} className={`whitespace-normal ${compacta ? "px-3 py-2" : "p-4"} align-middle ${alinhaCelula(coluna.alinhamento ?? (coluna.acoes ? "direita" : undefined))}`}>{coluna.celula(item)}</TableCell>)}</TableRow>)}
+            {...(onAbrir && (podeAbrir?.(item) ?? true) ? { onClick: () => onAbrir(item), tabIndex: 0, onKeyDown: (e: React.KeyboardEvent) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onAbrir(item); } } } : {})}
+            className={`${onAbrir && (podeAbrir?.(item) ?? true) ? "cursor-pointer hover:bg-muted" : ""} ${classeLinha?.(item) ?? ""}`}
+          >{colunas.map((coluna) => <TableCell key={coluna.chave} data-fin-coluna={coluna.chave} data-fin-principal={coluna === principal || undefined} data-fin-acoes={coluna.acoes || undefined} className={`whitespace-normal ${compacta ? "px-3 py-2" : "p-4"} align-middle ${alinhaCelula(coluna.alinhamento ?? (coluna.acoes ? "direita" : undefined))}`}>{coluna === principal ? <ComIconeItem item={item} icone={icone} iconeDe={iconeDe}>{coluna.celula(item)}</ComIconeItem> : coluna.celula(item)}</TableCell>)}</TableRow>)}
         </TableBody>
         {rodape && <TableFooter className="fin-tabela-rodape"><TableRow>{colunas.map(coluna => <TableCell key={coluna.chave} className={alinhaCelula(coluna.alinhamento)}>{rodape[coluna.chave] ?? null}</TableCell>)}</TableRow></TableFooter>}
       </Table>
     </div>
-
-    {/* Cartões conservam os mesmos dados, links, seleção e comandos. */}
-    <ul className="fin-tabela-cartoes divide-y divide-border border-t border-border" aria-label={rotulo}>
-      {itens.map((item) => {
-        const corpo = <>
-          <div id={`${idCartao}-${chaveDe(item)}`} className="min-w-0 break-words text-left">{principal.celula(item)}</div>
-          <dl className={compacta ? "mt-2 grid grid-cols-2 gap-x-4 gap-y-2" : "mt-3 space-y-2"}>
-            {secundarias.map((coluna) => <div key={coluna.chave} className={compacta ? "min-w-0" : "flex items-start justify-between gap-3"}>
-              <dt className="shrink-0 pt-0.5 text-[11px] font-semibold uppercase tracking-[.08em] text-ink-3">{coluna.titulo}</dt>
-              <dd className={`min-w-0 flex-1 break-words text-sm ${compacta ? "text-left" : "text-right"}`}>{coluna.celula(item)}</dd>
-            </div>)}
-          </dl>
-        </>;
-        const comandos = acoes.map(coluna => ({ chave: coluna.chave, conteudo: coluna.celula(item) })).filter(comando => comando.conteudo != null && comando.conteudo !== false);
-        return <li key={chaveDe(item)} data-ancora={ancoraDe?.(item)} className={classeLinha?.(item) ?? ""}>
-          {onAbrir
-            ? cartaoComLinks ? <div className="relative">
-              <ShadcnButton variant="ghost" type="button" aria-labelledby={`${idCartao}-${chaveDe(item)}`} onClick={() => onAbrir(item)} className="absolute inset-0 h-full w-full rounded-none" />
-              <div className="pointer-events-none relative p-3 [&_a]:pointer-events-auto [&_a]:relative [&_a]:z-10 [&_button]:pointer-events-auto [&_button]:relative [&_button]:z-10">{corpo}</div>
-            </div> : <ShadcnButton variant="ghost" type="button" onClick={() => onAbrir(item)} className="block h-auto w-full whitespace-normal p-3 text-left">{corpo}</ShadcnButton>
-            : <div className="p-4">{corpo}</div>}
-          {comandos.length > 0 && <div className="fin-cartao-acoes flex justify-end gap-2 px-4 pb-4">{comandos.map(comando => <div key={comando.chave}>{comando.conteudo}</div>)}</div>}
-        </li>;
-      })}
-      {rodape && <li className="fin-cartao-rodape"><div className="p-4"><strong>{rodape[principal.chave] ?? "Total"}</strong><dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2">{colunas.filter(coluna => coluna !== principal && rodape[coluna.chave] != null).map(coluna => <div key={coluna.chave}><dt className="text-xs text-ink-3">{coluna.titulo}</dt><dd className="font-semibold">{rodape[coluna.chave]}</dd></div>)}</dl></div></li>}
-    </ul>
   </div>;
 }

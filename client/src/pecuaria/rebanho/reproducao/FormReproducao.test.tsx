@@ -1,3 +1,4 @@
+import { previaImpactosTeste } from "../sanidade/impactos.fixture";
 import { consultarBezerreiro } from "../bezerreiro/api";
 import { alterarControle } from "@/lib/controles.fixture";
 // @vitest-environment jsdom
@@ -8,11 +9,13 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
 import { listarAnimais, listarGenitores, listarLotes, listarMaterialGenetico } from "../api";
-import { listarServicos } from "../sanidade/api";
+import { listarServicos, reqSanidade } from "../sanidade/api";
+import { executarComGuardaNavegacao } from "../../../navegacaoGuardada";
 import { FormReproducao } from "./FormReproducao";
 import {
   reqV4,
@@ -29,6 +32,7 @@ vi.mock("../api", () => ({
 vi.mock("../bezerreiro/api",()=>({consultarBezerreiro:vi.fn()}));
 vi.mock("../nutricao/api",()=>({listarPartidasNutricionais:vi.fn().mockResolvedValue([])}));
 vi.mock("../sanidade/api", () => ({
+  reqSanidade: vi.fn(),
   listarServicos: vi.fn().mockResolvedValue([]),
 }));
 vi.mock("../../../propriedadeScope", () => ({ getPropriedadeAtiva: vi.fn(() => 1) }));
@@ -111,7 +115,7 @@ describe("registros reprodutivos", () => {
   it("envia finalidade Reprodução na cria", async () => {
     vi.mocked(registrarParto).mockResolvedValue({ id: "p", animalId: "a", data: "2026-10-13" });
     render(<FormReproducao acao="parto" painel={painel} animalInicial="a" onFechar={vi.fn()} onSalvo={vi.fn()} />);
-    await alterarControle(screen.getByLabelText("Finalidade"), { target: { value: "REPRODUCAO" } });
+    await alterarControle(screen.getByLabelText("Finalidade *"), { target: { value: "REPRODUCAO" } });
     fireEvent.submit(document.getElementById("form-reproducao")!);
     await waitFor(() => expect(registrarParto).toHaveBeenCalledTimes(1));
     expect(vi.mocked(registrarParto).mock.calls[0][0].crias).toEqual([{ viva: true, sexo: "F", aptidao: "REPRODUCAO" }]);
@@ -149,9 +153,7 @@ describe("registros reprodutivos", () => {
         onSalvo={vi.fn()}
       />,
     );
-    await alterarControle(screen.getByLabelText("Desfecho"), {
-      target: { value: "ABORTO" },
-    });
+    fireEvent.click(screen.getByRole("radio", { name: "Aborto" }));
     await alterarControle(screen.getByLabelText(/^Explicação do aborto/), {
       target: { value: "Aborto observado no manejo" },
     });
@@ -166,7 +168,7 @@ describe("registros reprodutivos", () => {
 
 it.each(["", "abc", "     "])("novo aborto exige explicação mesmo no submit programático: '%s'", async observacao => {
   render(<FormReproducao acao="parto" painel={painel} animalInicial="a" onFechar={vi.fn()} onSalvo={vi.fn()} />);
-  await alterarControle(screen.getByLabelText("Desfecho"), { target: { value: "ABORTO" } });
+  fireEvent.click(screen.getByRole("radio", { name: "Aborto" }));
   const explicacao = screen.getByLabelText(/^Explicação do aborto/);
   expect(explicacao).toHaveProperty("required", true);
   expect(explicacao).toHaveProperty("minLength", 5);
@@ -208,15 +210,15 @@ it("execução usa o tipo e a finalidade planejados e mantém o formato ao confi
 it("preserva desconhecidos e envia complementos reais com chave estável no reenvio", async () => {
   vi.mocked(registrarParto).mockRejectedValueOnce(new Error("Conferir registro"));
   render(<FormReproducao acao="parto" painel={painel} animalInicial="a" dataInicial="2026-10-13" onFechar={vi.fn()} onSalvo={vi.fn()}/>);
-  await alterarControle(screen.getByLabelText("Hora (opcional)"),{target:{value:"05:40"}});
+  await alterarControle(screen.getByLabelText("Hora"),{target:{value:"05:40"}});
   fireEvent.click(screen.getByLabelText("Horário estimado"));
   await alterarControle(screen.getByLabelText(/Responsável pelo parto/),{target:{value:"Maria"}});
   await alterarControle(screen.getByLabelText("Peso ao nascer (kg)"),{target:{value:"39"}});
   fireEvent.click(screen.getByRole("button",{name:"Pós-parto"}));
-  await alterarControle(screen.getByLabelText("Retenção de placenta"),{target:{value:"NAO"}});
-  await alterarControle(screen.getByLabelText("Peso da matriz"),{target:{value:"REGISTRAR"}});
-  await alterarControle(screen.getByLabelText("Data real da pesagem"),{target:{value:"2026-10-15"}});
-  await alterarControle(screen.getByLabelText("Peso da matriz (kg)"),{target:{value:"520"}});
+  fireEvent.click(within(screen.getByRole("group", { name: "Retenção de placenta" })).getByRole("radio", { name: "Não" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Registrar pesagem" }));
+  await alterarControle(screen.getByLabelText("Data real da pesagem *"),{target:{value:"2026-10-15"}});
+  await alterarControle(screen.getByLabelText("Peso da matriz (kg) *"),{target:{value:"520"}});
   fireEvent.submit(document.getElementById("form-reproducao")!);
   await screen.findByText("Conferir registro");
   const primeiro=vi.mocked(registrarParto).mock.calls[0][0];
@@ -254,10 +256,10 @@ it("consulta complementos pós-parto no sítio explícito com outro sítio ativo
     : path === "/animais/a" ? { historicoPesagens: [{ id: "peso7", data: "2026-10-13", pesoKg: "450" }] } : []);
   render(<FormReproducao acao="parto" painel={painel} animalInicial="a" propriedadeId={7} onFechar={vi.fn()} onSalvo={vi.fn()} />);
   fireEvent.click(screen.getByRole("button", { name: "Pós-parto" }));
-  await alterarControle(screen.getByLabelText("Retenção de placenta"), { target: { value: "SIM" } });
+  fireEvent.click(within(screen.getByRole("group", { name: "Retenção de placenta" })).getByRole("radio", { name: "Sim" }));
   await alterarControle(screen.getByLabelText("Ocorrência sanitária de retenção"), { target: { value: "CRIAR" } });
   await esperarOpcao("Retenção de placenta");
-  await alterarControle(screen.getByLabelText("Peso da matriz"), { target: { value: "VINCULAR" } });
+  fireEvent.click(screen.getByRole("radio", { name: "Usar existente" }));
   await esperarOpcao("2026-10-13 · 450 kg");
   expect(reqV4).toHaveBeenCalledWith("/sanidade/doencas", undefined, "GET", 7);
   expect(reqV4).toHaveBeenCalledWith("/animais/a", undefined, "GET", 7);
@@ -342,7 +344,7 @@ describe("classe comprovada no histórico inicial", () => {
     expect(reqV4).not.toHaveBeenCalled();
     await alterarControle(screen.getByLabelText("Evidência ou referência"), { target: { value: "Nuliparidade conferida na origem" } });
     fireEvent.submit(document.getElementById("form-reproducao")!);
-    await waitFor(() => expect(reqV4).toHaveBeenCalledWith("/reproducao/situacoes-iniciais", expect.objectContaining({ classeReprodutiva: "NOVILHA", observacao: "Nuliparidade conferida na origem", situacao: "VAZIA", aptaDesde: undefined }), "POST", 1));
+    await waitFor(() => expect(reqV4).toHaveBeenCalledWith("/reproducao/situacoes-iniciais", expect.objectContaining({ classeReprodutiva: "NOVILHA", observacao: "Nuliparidade conferida na origem", situacao: "VAZIA" }), "POST", 1));
   });
   it("preserva evidência e classe no erro e reutiliza chave somente para o mesmo conteúdo", async () => {
     abrir();
@@ -373,3 +375,336 @@ describe("classe comprovada no histórico inicial", () => {
   await waitFor(()=>expect(registrarParto).toHaveBeenCalledTimes(1));
   expect(vi.mocked(registrarParto).mock.calls[0][0].crias).toEqual([expect.objectContaining({loteId:"bez"})]);
  });
+
+it.each([null,"INDICAR","NAO_INDICAR"] as const)("DG individual preserva decisão %s sem iniciar outro protocolo",async decisao=>{
+ const p={...painel,animais:painel.animais.map(a=>({...a,situacao:"VAZIA",gestacao:null}))};
+ vi.mocked(registrarAvaliacao).mockResolvedValue({id:"dg",animalId:"a",data:"2026-10-13"});
+ render(<FormReproducao acao="avaliacao" painel={p} animalInicial="a" dataInicial="2026-10-13" onFechar={vi.fn()} onSalvo={vi.fn()}/>);
+ await esperarOpcao("Exame reprodutivo · v1");
+ await alterarControle(screen.getByLabelText("Atendimento"),{target:{value:"REALIZADO"}});
+ await alterarControle(screen.getByLabelText("Conclusão sobre a gestação"),{target:{value:"NEGATIVO"}});
+ if(decisao)await alterarControle(screen.getByLabelText("Indicação para nova IATF"),{target:{value:decisao}});
+ fireEvent.submit(document.getElementById("form-reproducao")!);
+ await waitFor(()=>expect(registrarAvaliacao).toHaveBeenCalledTimes(1));
+ expect(vi.mocked(registrarAvaliacao).mock.calls[0][0].decisaoIatf).toBe(decisao??undefined);
+ expect(vi.mocked(registrarAvaliacao).mock.calls[0][0].conduta).toBe(decisao==="INDICAR"?"IATF":undefined);
+ expect(vi.mocked(reqV4).mock.calls.some(([path,body])=>path.includes("programacoes")&&!!body)).toBe(false);
+});
+
+it("tentativa individual mantém quantidade histórica visível na seção excepcional",async()=>{
+ render(<FormReproducao acao="tentativa" painel={painel} animalInicial="a" tentativaInicial={{tipo:"IA",materialId:"material",quantidade:2}} onFechar={vi.fn()} onSalvo={vi.fn()}/>);
+ await screen.findByText(/1 dose por inseminação/);
+ expect(screen.getByLabelText("Quantidade efetivamente utilizada")).toHaveProperty("value","2");
+ expect(screen.getByRole("button", {name:"Quantidade excepcional ou registro histórico"}).getAttribute("aria-expanded")).toBe("true");
+});
+
+it("DG individual oferece preparação somente depois de salvar e mantém recibo ao falhar navegação", async () => {
+ const p={...painel,animais:painel.animais.map(a=>({...a,situacao:"VAZIA",gestacao:null}))};
+ const preparar=vi.fn().mockImplementationOnce(()=>{throw new Error("Falha ao abrir");});
+ vi.mocked(registrarAvaliacao).mockResolvedValue({id:"dg",animalId:"a",data:"2026-10-13"});
+ render(<FormReproducao acao="avaliacao" painel={p} animalInicial="a" dataInicial="2026-10-13" onFechar={vi.fn()} onSalvo={vi.fn()} onPrepararIatf={preparar}/>);
+ await esperarOpcao("Exame reprodutivo · v1");
+ await alterarControle(screen.getByLabelText("Atendimento"),{target:{value:"REALIZADO"}});
+ await alterarControle(screen.getByLabelText("Conclusão sobre a gestação"),{target:{value:"NEGATIVO"}});
+ await alterarControle(screen.getByLabelText("Indicação para nova IATF"),{target:{value:"INDICAR"}});
+ expect(screen.queryByRole("button",{name:"Preparar próxima IATF"})).toBeNull();
+ fireEvent.submit(document.getElementById("form-reproducao")!);
+ fireEvent.click(await screen.findByRole("button",{name:"Preparar próxima IATF"}));
+ expect(preparar).toHaveBeenCalledWith(["a"]);
+ expect(screen.getByText(/Diagnóstico já salvo/)).toBeTruthy();
+ fireEvent.click(screen.getByRole("button",{name:"Preparar próxima IATF"}));
+ expect(registrarAvaliacao).toHaveBeenCalledTimes(1);
+});
+
+it("avaliação contextual parcial confere efeitos antes de gravar e preserva chave, revisão e cuidado não selecionado", async () => {
+  const salvo = vi.fn();
+  const previa = {
+    exame: {
+      tipoExameId: "tipo",
+      data: "2026-10-13",
+      resultado: "NAO_AVALIADO",
+      gestacaoCriada: false,
+    },
+    itens: [
+      {
+        codigo: "UTERO",
+        rotulo: "Útero",
+        tipo: "UTERO",
+        campo: "OBS_UTERO",
+        contextos: ["NOVILHA"],
+        estado: "CONCLUSIVO",
+      },
+    ],
+    condutas: [],
+    necessidades: [
+      {
+        id: "d",
+        finalidade: "DIAGNOSTICO",
+        previstaPara: null,
+        conclusaoCompativel: null,
+        acao: "PRESERVAR",
+      },
+    ],
+    necessidadesGeradas: [],
+    revisao: "f".repeat(64),
+  };
+  vi.mocked(reqV4).mockImplementation(async (path) => {
+    if (path.startsWith("/reproducao/tipos-exame"))
+      return [
+        {
+          id: "tipo",
+          nome: "Exame reprodutivo",
+          padraoReprodutivo: true,
+          tipoResultado: "MULTIPLO",
+          formatoExameHash: "a".repeat(64),
+          campos: [
+            { codigo: "OBS_UTERO", rotulo: "Achado uterino", tipo: "TEXTO" },
+          ],
+          ativo: true,
+        },
+      ];
+    if (path.startsWith("/reproducao/avaliacoes/contexto/catalogo"))
+      return {
+        catalogo: {
+          id: "catalogo",
+          versao: 1,
+          tipoExameId: "tipo",
+          itens: [
+            {
+              codigo: "UTERO",
+              rotulo: "Útero",
+              tipo: "UTERO",
+              campo: "OBS_UTERO",
+              contextos: ["NOVILHA"],
+            },
+          ],
+          condutas: [],
+        },
+        sugeridos: ["UTERO"],
+      };
+    if (path.startsWith("/reproducao/acompanhamento?"))
+      return {
+        itens: [
+          {
+            id: "d",
+            finalidade: "DIAGNOSTICO",
+            tentativaId: null,
+            gestacaoId: "g",
+            previstaPara: null,
+          },
+        ],
+        total: 1,
+        pagina: 1,
+        porPagina: 10,
+      };
+    if (path === "/reproducao/avaliacoes/contexto/previa") return previa;
+    return [];
+  });
+  vi.mocked(registrarAvaliacao).mockResolvedValue({
+    id: "avaliacao-contextual",
+    animalId: "a",
+    data: "2026-10-13",
+  });
+  render(
+    <FormReproducao
+      acao="avaliacao"
+      painel={painel}
+      animalInicial="a"
+      dataInicial="2026-10-13"
+      demandaInicial={{ id: "d", tentativaId: null, gestacaoId: "g" }}
+      onFechar={vi.fn()}
+      onSalvo={salvo}
+    />,
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Usar catálogo do sítio/ }),
+  );
+  await alterarControle(
+    screen.getByRole("combobox", { name: "Estado de Útero" }),
+    { target: { value: "CONCLUSIVO" } },
+  );
+  fireEvent.change(screen.getByLabelText(/Achado uterino/), {
+    target: { value: "Observação estruturada" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Conferir efeitos" }));
+  await screen.findByRole("button", { name: "Confirmar avaliação conferida" });
+  expect(registrarAvaliacao).not.toHaveBeenCalled();
+  expect(screen.getByText(/Permanece pendente/)).toBeTruthy();
+  const entrada = vi
+    .mocked(reqV4)
+    .mock.calls.find(
+      ([path]) => path === "/reproducao/avaliacoes/contexto/previa",
+    )?.[1];
+  expect(entrada).toEqual(
+    expect.objectContaining({
+      resultado: "NAO_AVALIADO",
+      realizadoSemDG: true,
+      resultados: [{ campo: "OBS_UTERO", valor: "Observação estruturada" }],
+      avaliacaoContextual: {
+        catalogoId: "catalogo",
+        itens: [{ codigo: "UTERO", estado: "CONCLUSIVO" }],
+        condutas: [],
+      },
+    }),
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Confirmar avaliação conferida" }),
+  );
+  await waitFor(() => expect(registrarAvaliacao).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(registrarAvaliacao).mock.calls[0][0]).toEqual({
+    ...entrada,
+    revisaoContextual: previa.revisao,
+  });
+  expect(salvo).toHaveBeenCalledTimes(1);
+});
+
+it("parto com ocorrência nova de RP confere os impactos e envia a confirmação na mesma ação CRIAR", async () => {
+  vi.mocked(reqV4).mockImplementation(async path => path === "/sanidade/doencas" ? [{ id: "rp", nome: "Retenção de placenta" }] : []);
+  vi.mocked(reqSanidade).mockImplementation(async (_path, init) => previaImpactosTeste(JSON.parse(String(init?.body))));
+  vi.mocked(registrarParto).mockResolvedValue({ id: "p", animalId: "a", data: "2026-10-13" });
+  render(<FormReproducao acao="parto" painel={painel} animalInicial="a" propriedadeId={7} dataInicial="2026-10-13" onFechar={vi.fn()} onSalvo={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Pós-parto" }));
+  fireEvent.click(within(screen.getByRole("group", { name: "Retenção de placenta" })).getByRole("radio", { name: "Sim" }));
+  await alterarControle(screen.getByLabelText("Ocorrência sanitária de retenção"), { target: { value: "CRIAR" } }); await esperarOpcao("Retenção de placenta");
+  await alterarControle(screen.getByLabelText("Doença da ocorrência *"), { target: { value: "rp" } });
+  await alterarControle(screen.getByLabelText("Início real da ocorrência *"), { target: { value: "2026-10-14" } });
+  fireEvent.submit(document.getElementById("form-reproducao")!); await screen.findByText("Preparo autorizado · v2"); expect(registrarParto).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Motivo da confirmação"), { target: { value: "Impacto da RP conferido" } }); fireEvent.click(screen.getByLabelText(/Conferi as participações/)); fireEvent.click(screen.getByRole("button", { name: "Confirmar dados e impactos" }));
+  await waitFor(() => expect(registrarParto).toHaveBeenCalledWith(expect.objectContaining({ propriedadeId: 7, ocorrenciaRetencao: { acao: "CRIAR", doencaId: "rp", inicio: "2026-10-14", impacto: { revisao: "a".repeat(64), motivo: "Impacto da RP conferido" } } })));
+  expect(reqSanidade).toHaveBeenCalledWith("/impactos-protocolares/previa", expect.objectContaining({ body: JSON.stringify({ origem: "OCORRENCIA", animalId: "a", propriedadeId: 7, data: "2026-10-14", doencaId: "rp" }) }), 7);
+});
+
+it("a página de avaliação conserva o exame completo e exige conferência antes de gravar", async () => {
+  const registrar = vi.fn().mockResolvedValue({ id: "exame" });
+  const salvo = vi.fn();
+  render(<FormReproducao pagina acao="avaliacao" painel={painel} animalInicial="a" onFechar={vi.fn()} onSalvo={salvo} onRegistrar={registrar} />);
+  await esperarOpcao("Exame reprodutivo · v1");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.submit(document.getElementById("form-reproducao")!);
+  await screen.findByText("Informe o tipo de exame, a conclusão e o sexo fetal quando houver sexagem.");
+  expect(registrar).not.toHaveBeenCalled();
+  await alterarControle(screen.getByLabelText("Atendimento"), {target:{value:"REALIZADO"}});
+  await alterarControle(screen.getByLabelText("Conclusão sobre a gestação"), {target:{value:"INCONCLUSIVO"}});
+  fireEvent.submit(document.getElementById("form-reproducao")!);
+  await screen.findByRole("region", {name:"Conferência da avaliação"});
+  expect(registrar).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", {name:"Voltar à avaliação"}));
+  expect(screen.getByLabelText("Conclusão sobre a gestação").textContent).toContain("Inconclusivo");
+  fireEvent.submit(document.getElementById("form-reproducao")!);
+  fireEvent.click(await screen.findByRole("button", {name:"Confirmar avaliação conferida"}));
+  await waitFor(() => expect(salvo).toHaveBeenCalledTimes(1));
+  expect(registrar).toHaveBeenCalledWith(expect.objectContaining({animalId:"a", resultado:"INCONCLUSIVO", tipoExameId:"tipo", gestacaoId:"g"}));
+});
+
+it("a avaliação em página protege o rascunho ao cancelar, trocar de rota ou fechar a janela", async () => {
+  const fechar = vi.fn();
+  render(<FormReproducao pagina acao="avaliacao" painel={painel} animalInicial="a" onFechar={fechar} onSalvo={vi.fn()} />);
+  await esperarOpcao("Exame reprodutivo · v1");
+  fireEvent.change(screen.getByLabelText("Motivo / observação"), {target:{value:"Exame em preenchimento"}});
+  const antesDeSair = new Event("beforeunload", {cancelable:true});
+  window.dispatchEvent(antesDeSair);
+  expect(antesDeSair.defaultPrevented).toBe(true);
+  const navegar = vi.fn();
+  let saida: void | Promise<boolean> = undefined;
+  act(() => { saida = executarComGuardaNavegacao(navegar); });
+  fireEvent.click(await screen.findByRole("button", {name:"Continuar editando"}));
+  await act(async () => { await saida; });
+  expect(navegar).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", {name:"Cancelar"}));
+  expect(fechar).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole("button", {name:"Descartar alterações"}));
+  expect(fechar).toHaveBeenCalledOnce();
+});
+
+it("a avaliação salva libera a navegação para preparar IATF sem descartar o fato confirmado", async () => {
+  const p = {...painel, animais:painel.animais.map(a => ({...a,situacao:"VAZIA",gestacao:null}))};
+  vi.mocked(registrarAvaliacao).mockResolvedValue({id:"dg",animalId:"a",data:"2026-10-13"});
+  const navegar = vi.fn();
+  const preparar = vi.fn(() => { void executarComGuardaNavegacao(navegar); });
+  render(<FormReproducao pagina acao="avaliacao" painel={p} animalInicial="a" onFechar={vi.fn()} onSalvo={vi.fn()} onPrepararIatf={preparar}/>);
+  await esperarOpcao("Exame reprodutivo · v1");
+  await alterarControle(screen.getByLabelText("Atendimento"),{target:{value:"REALIZADO"}});
+  await alterarControle(screen.getByLabelText("Conclusão sobre a gestação"),{target:{value:"NEGATIVO"}});
+  await alterarControle(screen.getByLabelText("Indicação para nova IATF"),{target:{value:"INDICAR"}});
+  fireEvent.submit(document.getElementById("form-reproducao")!);
+  fireEvent.click(await screen.findByRole("button",{name:"Confirmar avaliação conferida"}));
+  fireEvent.click(await screen.findByRole("button",{name:"Preparar próxima IATF"}));
+  await waitFor(() => expect(navegar).toHaveBeenCalledOnce());
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(registrarAvaliacao).toHaveBeenCalledTimes(1);
+});
+
+it("mudar somente a data pelo calendário protege a avaliação ao sair", async () => {
+  const fechar = vi.fn();
+  render(<FormReproducao pagina acao="avaliacao" painel={painel} animalInicial="a" dataInicial="2026-11-07" onFechar={fechar} onSalvo={vi.fn()}/>);
+  await esperarOpcao("Exame reprodutivo · v1");
+  const campoData = screen.getByLabelText("Data do fato").closest("div")!;
+  fireEvent.click(within(campoData).getByRole("button", {name:"Abrir calendário"}));
+  const dias = screen.getAllByRole("button", {name:"8 de novembro de 2026"});
+  fireEvent.click(dias[0]);
+  fireEvent.click(screen.getByRole("button", {name:"Cancelar"}));
+  await screen.findByRole("dialog", {name:"Descartar alterações?"});
+  expect(fechar).not.toHaveBeenCalled();
+});
+
+it("apresenta observação e brinco opcionais e exige explicação para aborto", async () => {
+  vi.mocked(registrarParto).mockResolvedValue({id:"p",animalId:"a",data:"2026-10-13"});
+  render(<FormReproducao acao="parto" painel={painel} animalInicial="a" dataInicial="2026-10-13" onFechar={vi.fn()} onSalvo={vi.fn()}/>);
+  expect(screen.getByLabelText("Observações do parto")).toBeTruthy();
+  expect(screen.getByLabelText("Brinco")).toBeTruthy();
+  expect(screen.queryByText(/Pessoa que realizou o manejo/)).toBeNull();
+  await waitFor(() => expect(screen.queryByText("Consultando sugestão de Bezerreiro…")).toBeNull());
+  fireEvent.submit(document.getElementById("form-reproducao")!);
+  await waitFor(() => expect(registrarParto).toHaveBeenCalled());
+  expect(vi.mocked(registrarParto).mock.calls[0][0]).toMatchObject({ observacao: null, crias: [expect.not.objectContaining({ brinco: expect.any(String) })] });
+  fireEvent.click(screen.getByRole("radio", { name: "Aborto" }));
+  const explicacao = screen.getByLabelText(/^Explicação do aborto/);
+  fireEvent.click(screen.getByRole("button", { name: "Pós-parto" }));
+  fireEvent.invalid(explicacao);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Parto e crias" }).getAttribute("aria-expanded")).toBe("true"));
+});
+
+it("preserva o rascunho entre seções e revela campo nativamente inválido", async () => {
+  render(<FormReproducao acao="parto" painel={painel} animalInicial="a" onFechar={vi.fn()} onSalvo={vi.fn()} />);
+  const peso = screen.getByLabelText("Peso ao nascer (kg)") as HTMLInputElement;
+  fireEvent.change(peso, { target: { value: "0" } });
+  fireEvent.click(screen.getByRole("button", { name: "Pós-parto" }));
+  expect(screen.getByRole("button", { name: "Parto e crias" }).getAttribute("aria-expanded")).toBe("false");
+  const relatar = vi.spyOn(peso, "reportValidity");
+  fireEvent.invalid(peso);
+  await waitFor(() => expect(document.activeElement).toBe(peso));
+  expect(relatar).toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Parto e crias" }).getAttribute("aria-expanded")).toBe("true");
+  expect(peso.value).toBe("0");
+});
+
+it("reabre e foca a data de peso mesmo após preencher ocorrência de retenção", async () => {
+  vi.mocked(reqV4).mockImplementation(async path => path === "/sanidade/doencas" ? [{ id: "rp", nome: "Retenção de placenta" }] : []);
+  render(<FormReproducao acao="parto" painel={painel} animalInicial="a" propriedadeId={7} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Pós-parto" }));
+  fireEvent.click(within(screen.getByRole("group", { name: "Retenção de placenta" })).getByRole("radio", { name: "Sim" }));
+  await alterarControle(screen.getByLabelText("Ocorrência sanitária de retenção"), { target: { value: "CRIAR" } });
+  await esperarOpcao("Retenção de placenta");
+  await alterarControle(screen.getByLabelText("Doença da ocorrência *"), { target: { value: "rp" } });
+  await alterarControle(screen.getByLabelText("Início real da ocorrência *"), { target: { value: "2026-10-14" } });
+  fireEvent.click(screen.getByRole("radio", { name: "Registrar pesagem" }));
+  const data = screen.getByLabelText("Data real da pesagem *");
+  fireEvent.click(screen.getByRole("button", { name: "Parto e crias" }));
+  fireEvent.submit(document.getElementById("form-reproducao")!);
+  await waitFor(() => expect(document.activeElement).toBe(data));
+  expect(screen.getByRole("button", { name: "Pós-parto" }).getAttribute("aria-expanded")).toBe("true");
+});
+
+it("mantém o primeiro erro visível quando outro campo inválido está recolhido", () => {
+  render(<FormReproducao acao="parto" painel={painel} animalInicial="a" onFechar={vi.fn()} onSalvo={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Pós-parto" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Registrar pesagem" }));
+  const data = screen.getByLabelText("Data real da pesagem *");
+  fireEvent.change(data, { target: { value: "12/" } });
+  fireEvent.click(screen.getByRole("button", { name: "Parto e crias" }));
+  const peso = screen.getByLabelText("Peso ao nascer (kg)");
+  fireEvent.change(peso, { target: { value: "0" } });
+  fireEvent.invalid(peso);
+  fireEvent.invalid(data);
+  expect(screen.getByRole("button", { name: "Parto e crias" }).getAttribute("aria-expanded")).toBe("true");
+});

@@ -22,18 +22,18 @@
 .fin-ficha-operacao .fin-ficha-grid > :is(section, div:has(> section)) { padding: 22px; border: 1px solid var(--border); background: var(--card); border-radius: 14px; box-shadow: var(--fin-shadow); }
 .fin-ficha-grid > div:has(> section) > section { padding: 0; border: 0; }
 .fin-ficha-contagem { margin-left: auto; color: var(--muted-foreground); font-size: 13px; font-weight: 400; white-space: nowrap; }
-.fin-ficha-item-classificacao { margin: 5px 0 0; color: var(--muted-foreground); font-size: 12px; font-weight: 400; }
+.fin-ficha-item-categoria { margin: 5px 0 0; color: var(--muted-foreground); font-size: 12px; font-weight: 400; }
 .fin-ficha-itens .fin-operacao-itens { display: block; margin-top: 18px; }
 .fin-ficha-itens .fin-tabela-wrapper { border-radius: 8px 8px 0 0; }
 .fin-ficha-total-itens { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 18px 16px 0; border-top: 1px solid var(--border); font-size: 14px; font-variant-numeric: tabular-nums; }
 .fin-ficha-parcelas, .fin-ficha-movimentos { display: grid; gap: 14px; margin-top: 18px; }
-.fin-ficha-parcela { display: flex; flex-direction: column; width: 100%; min-width: 0; padding: 18px; border: 1px solid #ebdcc4; border-radius: 8px; background: #fdf9f1; text-align: left; cursor: pointer; font-size: 14px; transition: background-color 120ms, border-color 120ms; }
-.fin-ficha-parcela[data-tipo="RECEBER"] { background: #f0f8f3; border-color: #c9e0d1; }
+.fin-ficha-parcela { display: flex; flex-direction: column; width: 100%; min-width: 0; padding: 18px; border: 1px solid var(--campo-atencao-linha); border-radius: 8px; background: var(--fin-warning-bg); text-align: left; cursor: pointer; font-size: 14px; transition: background-color 120ms, border-color 120ms; }
+.fin-ficha-parcela[data-tipo="RECEBER"] { background: var(--fin-table-hover); border-color: var(--fin-nav-selected); }
 .fin-ficha-parcela:is([data-situacao="CANCELADO"], [data-situacao="LIQUIDADO"]) { background: var(--muted); border-color: var(--border); }
 .fin-ficha-parcela:hover { border-color: var(--primary); background: var(--fin-filter-bg); }
 .fin-ficha-parcela-resumo { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; width: 100%; }
-.fin-ficha-parcela-tipo { display: block; color: #805e30; font-size: 13px; margin-bottom: 5px; }
-.fin-ficha-parcela[data-tipo="RECEBER"] .fin-ficha-parcela-tipo { color: #32683b; }
+.fin-ficha-parcela-tipo { display: block; color: var(--warn); font-size: 13px; margin-bottom: 5px; }
+.fin-ficha-parcela[data-tipo="RECEBER"] .fin-ficha-parcela-tipo { color: var(--lucro); }
 .fin-ficha-parcela-valor { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .fin-ficha-parcela-campo { display: grid; gap: 8px; width: 100%; padding: 16px 0; margin-top: 16px; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .fin-ficha-parcela-campo + .fin-ficha-parcela-campo { margin-top: 0; }
@@ -80,3 +80,6 @@
   .fin-ficha-grid > * { margin-bottom: 16px; box-shadow: none; break-inside: avoid; }
   .fin-ficha-resumo { box-shadow: none; }
 }
+
+.fin-ficha-item-link { color: var(--primary); }
+.fin-ficha-item-link:hover { text-decoration: underline; text-underline-offset: 3px; }

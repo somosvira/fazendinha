@@ -1,3 +1,4 @@
+import { EvolucaoEcc } from "./EvolucaoEcc";
 // Seção "Peso e ganho" da ficha do animal: indicadores de peso/GMD (com o seletor de
 // período), o gráfico de evolução do peso e a tabela de pesagens
 // (GMD desde a anterior, observação, editar/excluir).
@@ -17,6 +18,7 @@ import { formatarDataBR } from "../lib/rotulos";
 import type { AnimalFicha, HistoricoPesagem, PeriodoGmd, Pesagem } from "../types";
 
 import "./peso-ficha.css";
+import { Empty } from "@/financeiro/financeiro-ui";
 
 const avisoDemonstracao = "Cenário sintético de desenvolvimento. Animais, doses, resultados e intervalos fictícios; não são recomendação clínica.";
 function observacaoVisivel(texto: string | null | undefined) { return texto?.replaceAll(avisoDemonstracao, "").trim() ?? ""; }
@@ -68,7 +70,13 @@ export function PesoEGanho({ animal, periodo, onPeriodoChange, podeLancar, onEdi
       </dl>
       {mesmaBase && <AjudaCampo rotulo="Como foi calculado o GMD" texto={`O ganho médio diário considera a diferença de peso entre as pesagens de ${formatarDataBR(datasDaBase[0])} e ${formatarDataBR(datasDaBase[1])}, dividida pelo intervalo de ${peso.gmdPeriodo.dias} dias. Como há apenas duas pesagens, GMD recente e GMD desde a entrada usam esses mesmos registros.`}/>}
     </div>
-    {semBaseConjunta ? <div className="peso-sem-dados ficha-peso-aviso" role="status"><Scale size={28} aria-hidden="true"/><div><h3>Pesagens insuficientes para a curva e o GMD do período</h3><p>São necessárias pelo menos duas pesagens compatíveis em datas diferentes.</p>{historicoPesagens.filter(p => p.data.slice(0, 10) <= limite).length >= 2 && <p>Escolha um período maior para consultar outras pesagens.</p>}</div></div> : <>
+    {semBaseConjunta ? <div role="status">
+      <Empty>
+        <h3>Pesagens insuficientes</h3>
+        <p>O período precisa ter pelo menos 2 pesagens compatíveis em datas diferentes.</p>
+        {historicoPesagens.filter(p => p.data.slice(0, 10) <= limite).length >= 2 && <p>Escolha um período maior para consultar outras pesagens.</p>}
+      </Empty>
+    </div> : <>
       {peso.gmdPeriodo.valor == null && <p role="status" className="ficha-peso-aviso-gmd">Pesagens insuficientes para o GMD do período. Pesos estimados, informados ou externos podem aparecer no gráfico sem formar uma base válida para o indicador.</p>}
       <GraficoPeso historicoPesagens={historicoPesagens} desde={desde} ate={limite}/>
     </>}
@@ -94,9 +102,10 @@ export function PesoEGanho({ animal, periodo, onPeriodoChange, podeLancar, onEdi
             </>}
           </div></td>
         </tr>)}</tbody>
-      </table></div> : <p className="text-sm text-ink-3">Nenhuma pesagem registrada.</p>}
+      </table></div> : <Empty>Nenhuma pesagem registrada.</Empty>}
       {historicoPesagens.length > 5 && <Paginacao paginaAtual={paginaAtual} totalPaginas={totalPaginas} totalItens={historicoPesagens.length} itensPorPagina={5} onPaginaChange={setPagina} rotulo="pesagens" idSelect="pagina-pesagens-animal"/>}
       </CardFicha>
+      <EvolucaoEcc historico={animal.historicoEcc}/>
     <Dialog open={!!pesagemAberta} onOpenChange={aberto => { if (!aberto) setPesagemAberta(null); }}>
       <DialogContent aria-describedby={undefined} className="max-w-xl max-h-[85vh] overflow-y-auto gap-6 p-6">
         <DialogHeader><DialogTitle>Detalhes da pesagem</DialogTitle></DialogHeader>

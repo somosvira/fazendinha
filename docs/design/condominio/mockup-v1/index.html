@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · Leilões · Registrar arremate</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Controles do mockup: não fazem parte da tela proposta -->
+<div class="mock-barra" role="region" aria-label="Cenários do mockup">
+  <strong>Mockup</strong>
+  <span>Cenário:</span>
+  <button type="button" data-cenario="sitio" aria-pressed="true">Animal vem para o nosso sítio</button>
+  <button type="button" data-cenario="fora" aria-pressed="false">Animal fica com um sócio</button>
+  <button type="button" data-cenario="soma" aria-pressed="false">Percentuais não fecham 100%</button>
+  <button type="button" data-cenario="sem" aria-pressed="false">Compra só nossa</button>
+</div>
+
+<div class="shell">
+  <!-- Barra lateral: a área Leilões entra como grupo próprio, ao lado de Financeiro e Pecuária -->
+  <nav class="lateral" aria-label="Menu principal">
+    <div class="marca">Terrano</div>
+    <div class="sitio"><span class="suave">Sítio</span><strong>Sítio Boa Vista</strong></div>
+    <a class="item" href="#">Painel administrativo</a>
+
+    <div class="grupo">
+      <span class="grupo-titulo">Leilões</span>
+      <a class="item ativo" href="index.html" aria-current="page">Arremates e vendas</a>
+      <a class="item" href="condominios.html">Condomínios</a>
+    </div>
+
+    <div class="grupo recolhido">
+      <span class="grupo-titulo">Financeiro <span class="seta">›</span></span>
+    </div>
+    <div class="grupo recolhido">
+      <span class="grupo-titulo">Pecuária <span class="seta">›</span></span>
+    </div>
+  </nav>
+
+  <main class="app">
+    <p class="trilha"><a href="#">Arremates e vendas</a> <span aria-hidden="true">/</span> Registrar arremate</p>
+    <header class="cabecalho">
+      <h1>Registrar arremate</h1>
+      <span class="salvo" aria-live="polite">Rascunho salvo</span>
+    </header>
+
+    <form class="layout" onsubmit="return false" novalidate>
+      <div class="formulario">
+
+        <!-- Leilão e lote -->
+        <section>
+          <div class="cabecalho-secao">
+            <h3><span class="icone"><svg viewBox="0 0 24 24"><path d="m14 13-7.5 7.5a2.12 2.12 0 0 1-3-3L11 10"/><path d="m16 16 6-6"/><path d="m8 8 6-6"/><path d="m9 7 8 8"/><path d="m21 11-8-8"/></svg></span>Leilão</h3>
+            <button type="button" class="botao secundario">Buscar na agenda de leilões</button>
+          </div>
+          <div class="grade-4">
+            <label class="span-2">Leilão *<input type="text" value="Leilão Elite Genética Vale do Cedro"></label>
+            <label>Data *<input type="text" value="28/11/2026"></label>
+            <label>Lote *<input type="text" value="12"></label>
+            <label class="span-2">Leiloeira *<select><option>Leilões Vale do Cedro</option></select></label>
+            <label class="span-2">Vendedor<select><option>Fazenda Vale do Cedro</option></select></label>
+          </div>
+        </section>
+
+        <!-- Animal arrematado -->
+        <section>
+          <h3><span class="icone"><svg viewBox="0 0 24 24"><circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/></svg></span>Animal</h3>
+          <div class="animal">
+            <div class="animal-topo">
+              <div>
+                <strong>Aurora FIV do Cedro</strong>
+                <p class="suave">Fêmea · Nelore PO · nascida em 14/03/2023 · RGD ABCZ VCED 1287</p>
+              </div>
+              <button type="button" class="botao fantasma-neutro">Editar</button>
+            </div>
+            <p class="estado-animal" data-estado-animal>Entra no rebanho do Sítio Boa Vista ao confirmar. <a href="#">Completar cadastro</a> (brinco, lote, peso de entrada)</p>
+          </div>
+        </section>
+
+        <!-- Valor como o leilão anuncia: parcela × número de parcelas -->
+        <section>
+          <h3><span class="icone"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg></span>Valor do arremate</h3>
+          <div class="grade-4 alinhado">
+            <label>Lance por parcela (R$) *<input type="text" inputmode="decimal" value="32.000,00" data-lance></label>
+            <label>Parcelas *<input type="text" inputmode="numeric" value="30" data-qtd-parcelas></label>
+            <label>Comissão (%)<input type="text" inputmode="decimal" value="5" data-comissao-pct></label>
+            <div class="total-nota"><span class="suave">Nota cheia</span><output data-nota-total>R$ 1.008.000,00</output><small class="suave" data-nota-detalhe>R$ 960.000,00 de lance + R$ 48.000,00 de comissão</small></div>
+          </div>
+        </section>
+
+        <!-- Condomínio -->
+        <section class="condominio" data-secao-condominio>
+          <h3><span class="icone"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>Quem comprou</h3>
+
+          <div class="escolha-dona" role="radiogroup" aria-label="Quem comprou">
+            <label><input type="radio" name="dono" value="nos" data-dono-nos> <span><strong>Só nós</strong><small class="suave">A nota inteira é nossa.</small></span></label>
+            <label><input type="radio" name="dono" value="condominio" data-dono-cond checked> <span><strong>Condomínio com outros sócios</strong><small class="suave">Cada sócio fica com o seu percentual. Registramos só a nossa parte.</small></span></label>
+          </div>
+
+          <div data-corpo-condominio>
+            <div class="socios" role="table" aria-label="Sócios do condomínio">
+              <div role="row" class="linha cab"><span role="columnheader">Sócio</span><span role="columnheader">Participação</span><span role="columnheader">Parte na nota</span><span role="columnheader"><span class="sr">Ações</span></span></div>
+              <div data-linhas-socios></div>
+            </div>
+            <div class="acoes-socios">
+              <button type="button" class="botao secundario" data-add-socio>+ Adicionar sócio</button>
+              <button type="button" class="botao secundario" data-dividir>Dividir igualmente</button>
+              <span class="soma" data-soma role="status"></span>
+            </div>
+
+            <fieldset class="onde">
+              <legend>Onde o animal vai ficar</legend>
+              <label><input type="radio" name="onde" value="sitio" checked> No nosso sítio, Sítio Boa Vista<small class="suave">Entra no rebanho como os demais animais comprados.</small></label>
+              <label><input type="radio" name="onde" value="fora"> Com outro sócio ou terceiro<small class="suave">Não entra no nosso rebanho. Aparece em Leilões → Condomínios.</small></label>
+              <label class="com-quem" data-so-fora hidden>Com quem<select><option>João Batista Ferreira</option><option>Agropecuária Serra Azul Ltda</option><option>Outro parceiro…</option></select></label>
+            </fieldset>
+          </div>
+
+          <div class="divisor" aria-live="polite">
+            <div><span class="rotulo">Nota cheia</span><strong data-nota-cheia>R$ 1.008.000,00</strong></div>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            <div><span class="rotulo">Nossa parte · <span data-nosso-pct>33,3334%</span></span><strong data-nossa-parte>R$ 336.000,00</strong></div>
+          </div>
+        </section>
+
+        <!-- Pagamento -->
+        <section>
+          <h3><span class="icone"><svg viewBox="0 0 24 24"><path d="m21 16-4 4-4-4M17 20V4M3 8l4-4 4 4M7 4v16"/></svg></span>Pagamento</h3>
+          <div class="grade-4">
+            <label>Forma<select><option>Boleto</option></select></label>
+            <label>Comissão vence em<input type="text" value="05/12/2026"></label>
+            <label>1ª parcela em<input type="text" value="05/01/2027"></label>
+            <label>Frequência<select><option>Mensal</option></select></label>
+          </div>
+          <p class="ajuda suave" data-ajuda-parcelas>Cada parcela da nota é dividida pelos mesmos percentuais. Os valores a pagar são os da coluna <strong>Nossa parte</strong>.</p>
+          <div class="parcelas" role="table" aria-label="Parcelas">
+            <div role="row" class="linha cab"><span role="columnheader">Parcela</span><span role="columnheader">Vencimento</span><span role="columnheader">Na nota</span><span role="columnheader">Nossa parte</span></div>
+            <div data-linhas-parcelas></div>
+          </div>
+        </section>
+
+        <!-- Nota -->
+        <section>
+          <h3><span class="icone"><svg viewBox="0 0 24 24"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></span>Nota do leilão</h3>
+          <div class="anexo"><span>Nota de arremate lote 12.pdf</span><small class="suave">284 KB</small><button type="button" class="botao fantasma">Remover</button></div>
+        </section>
+      </div>
+
+      <!-- Prévia dos efeitos -->
+      <aside class="previa" aria-label="Prévia dos efeitos">
+        <h2>O que será registrado</h2>
+
+        <div class="bloco" data-bloco-condominio>
+          <h4>Condomínio</h4>
+          <p data-previa-socios>3 sócios · nossa parte 33,3334%</p>
+          <dl>
+            <div><dt>Nota cheia</dt><dd data-previa-nota></dd></div>
+            <div><dt>Partes dos outros sócios</dt><dd data-previa-outros></dd></div>
+          </dl>
+        </div>
+
+        <div class="bloco">
+          <h4>A pagar</h4>
+          <p><strong data-previa-total></strong> em <span data-previa-qtd></span> parcelas</p>
+          <p class="suave">Leilões Vale do Cedro · 1ª em 05/12/2026</p>
+        </div>
+
+        <div class="bloco">
+          <h4>Rebanho</h4>
+          <p data-previa-rebanho></p>
+        </div>
+
+        <div class="bloco aviso" data-previa-erro hidden>
+          <p>Os percentuais somam <strong data-previa-soma></strong>. Ajuste para 100% para registrar.</p>
+        </div>
+
+        <div class="rodape-previa">
+          <button type="button" class="botao secundario">Salvar rascunho</button>
+          <button type="button" class="botao primario" data-confirmar>Registrar arremate</button>
+        </div>
+      </aside>
+    </form>
+  </main>
+</div>
+
+<template id="tpl-socio">
+  <div role="row" class="linha">
+    <span role="cell" class="nome"></span>
+    <span role="cell"><input type="text" inputmode="decimal" class="pct" aria-label="Participação"><span class="sufixo">%</span></span>
+    <span role="cell" class="num parte"></span>
+    <span role="cell"><button type="button" class="remover" aria-label="Remover sócio">×</button></span>
+  </div>
+</template>
+
+<script src="app.js"></script>
+</body>
+</html>

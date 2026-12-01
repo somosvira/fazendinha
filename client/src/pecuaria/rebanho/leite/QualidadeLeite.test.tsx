@@ -83,6 +83,19 @@ beforeEach(() => {
     return { propriedadeId: 2, itens: [amostra], total: 1, pagina: 1, tamanho: 20 };
   });
 });
+it("pede confirmação ao fechar um formato editado e preserva o nome ao continuar", async () => {
+  render(<QualidadeLeite podeLancar />);
+  fireEvent.click(await screen.findByRole("button", { name: "Criar formato de laudo" }));
+  const editor = screen.getByRole("dialog", { name: "Formato do laudo" });
+  const nome = within(editor).getByRole("textbox", { name: "Nome do formato" }) as HTMLInputElement;
+  fireEvent.change(nome, { target: { value: "Formato em edição" } });
+  fireEvent.click(within(editor).getByRole("button", { name: "Fechar" }));
+
+  const confirmar = await screen.findByRole("dialog", { name: "Descartar alterações?" });
+  fireEvent.click(within(confirmar).getByRole("button", { name: "Continuar editando" }));
+  expect(nome.value).toBe("Formato em edição");
+  expect(registrarLeite).not.toHaveBeenCalled();
+});
 it("mostra zero e falso do laudo sem converter em ausência", async () => {
   render(<QualidadeLeite podeLancar={false} />);
   await tela.findByText("Tanque A");
@@ -185,7 +198,7 @@ it("correção só de datas de coleta pendente omite resultados e mantém motivo
   expect(payload).toMatchObject({ versaoEsperada: 2, motivo: "Conferido no laudo", dataRecebimentoLaudo: "2026-10-16" });
   expect(payload).not.toHaveProperty("resultados");
   expect(payload).not.toHaveProperty("dataResultadoLaboratorial");
-  expect((detalhe.getByLabelText("Data de recebimento do laudo (opcional)") as HTMLInputElement).value).toBe("2026-10-16");
+  expect((detalhe.getByLabelText("Data de recebimento do laudo (opcional)") as HTMLInputElement).value).toBe("16/10/2026");
 });
 it("limpa explicitamente uma data, preserva a outra e mostra datas do histórico", async () => {
   const item = { ...amostra, dataResultadoLaboratorial: "2026-10-15", dataRecebimentoLaudo: "2026-10-16", criadoEm: "2026-10-23T12:00:00Z" };
@@ -231,4 +244,14 @@ it("abre uma amostra por ID recebido da busca mesmo fora da página listada", as
   expect(await screen.findByRole("dialog", { name: "Detalhes da amostra" })).toBeTruthy();
   expect(consultarLeite).toHaveBeenCalledWith("/qualidade/amostras/amostra", null);
   cleanup(); history.replaceState(null, "", "/");
+});
+it("em Consolidado lista amostras com o sítio e não oferece registro nem resultados por sítio", async () => {
+  vi.mocked(consultarLeite).mockImplementation(async caminho => caminho.includes("/formatos") ? [formato] : { propriedadeId: null, consolidado: true, itens: [{ ...amostra, sitio: "Arrendado" }], total: 1 });
+  render(<QualidadeLeite podeLancar />);
+  expect(await tela.findByText("Arrendado")).toBeTruthy();
+  expect(screen.getByRole("columnheader", { name: "Sítio" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Registrar amostra" })).toBeNull();
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Resultados" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Resultados" }));
+  expect(await tela.findByRole("heading", { name: "Escolha um sítio na barra lateral" })).toBeTruthy();
 });

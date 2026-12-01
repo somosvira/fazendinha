@@ -52,6 +52,12 @@ describe("HistoricoMovimentacoes", () => {
   it("mostra vazio quando não há movimentações", async () => {
     const carregar = vi.fn().mockResolvedValue({ itens: [], total: 0 });
     render(<HistoricoMovimentacoes carregar={carregar} />);
+    expect(await screen.findByText("Nenhuma movimentação registrada.")).toBeTruthy();
+  });
+
+  it("com filtro aplicado, o vazio fala do recorte", async () => {
+    const carregar = vi.fn().mockResolvedValue({ itens: [], total: 0 });
+    render(<HistoricoMovimentacoes carregar={carregar} filtrado />);
     expect(await screen.findByText("Nenhuma movimentação encontrada com os filtros selecionados.")).toBeTruthy();
   });
 
@@ -144,17 +150,3 @@ describe("HistoricoMovimentacoes", () => {
   });
 });
 
-it("conserva tabela explícita em uma janela estreita", async () => {
-  const larguraAnterior = window.innerWidth;
-  Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
-  try {
-    const carregar = vi.fn().mockResolvedValue({ itens: [criarMovimentacao({})], total: 1 });
-    render(<HistoricoMovimentacoes carregar={carregar} visualizacao="tabela" />);
-    const tabela = await screen.findByRole("table");
-    expect(within(tabela).getByRole("columnheader", { name: "Motivo" })).toBeTruthy();
-    expect(within(tabela).getByRole("cell", { name: "Reagrupamento" })).toBeTruthy();
-    expect(document.querySelector('[data-fin-visualizacao="tabela"]')).toBeTruthy();
-  } finally {
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: larguraAnterior });
-  }
-});

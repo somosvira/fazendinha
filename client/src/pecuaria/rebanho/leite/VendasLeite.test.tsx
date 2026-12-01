@@ -21,8 +21,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.resetAllMocks(); history.replaceState(null,"","/"); });
 it("reúne períodos abertos, fechados e avulsa cancelada sem consultar dinheiro", async () => {
   render(<VendasLeite podeLancar={false} podeFinanceiro={false} />);
-  await screen.findByRole("list", {name:"Vendas por período e avulsas"});
-  fireEvent.click(screen.getByRole("button", {name:"Tabela"}));
+  await screen.findByRole("table", { name: "Vendas por período e avulsas" });
   await screen.findAllByText("Outubro aberto");
   expect(screen.getAllByText("Outubro fechado")[0]).toBeTruthy(); expect(screen.getAllByText("Venda #7")[0]).toBeTruthy(); expect(screen.getAllByText("Cancelada")[0]).toBeTruthy();
   expect(obterConfiguracoesFinanceiras).not.toHaveBeenCalled();
@@ -32,8 +31,7 @@ it("reúne períodos abertos, fechados e avulsa cancelada sem consultar dinheiro
   expect(vi.mocked(consultarLeite).mock.calls.some(([p]) => p.includes("/estoque/vendas"))).toBe(false);
 });
 it("descarta rascunho de filtros ao cancelar e aplica somente ao confirmar", async () => {
-  render(<VendasLeite podeLancar={false} podeFinanceiro={false} />); await screen.findByRole("list", {name:"Vendas por período e avulsas"});
-  fireEvent.click(screen.getByRole("button", {name:"Tabela"}));
+  render(<VendasLeite podeLancar={false} podeFinanceiro={false} />); await screen.findByRole("table", { name: "Vendas por período e avulsas" });
   await screen.findAllByText("Outubro aberto");
   const chamadas = vi.mocked(consultarLeite).mock.calls.length;
   fireEvent.click(screen.getByRole("button",{name:"Filtros"}));
@@ -41,7 +39,7 @@ it("descarta rascunho de filtros ao cancelar e aplica somente ao confirmar", asy
   expect(consultarLeite).toHaveBeenCalledTimes(chamadas);
   fireEvent.click(screen.getByRole("button",{name:"Cancelar"}));
   fireEvent.click(screen.getByRole("button",{name:"Filtros"}));
-  expect((screen.getByLabelText("Desde") as HTMLInputElement).value).toBe("2026-10-01");
+  expect((screen.getByLabelText("Desde") as HTMLInputElement).value).toBe("01/10/2026");
   fireEvent.change(screen.getByLabelText("Desde"),{target:{value:"2026-09-01"}});
   fireEvent.click(screen.getByRole("button",{name:"Aplicar filtros"}));
   await waitFor(() => expect(consultarLeite).toHaveBeenCalledWith(expect.stringContaining("de=2026-09-01"),2));

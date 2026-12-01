@@ -1,3 +1,4 @@
+import { DatePicker } from "../../../components/DatePicker";
 import { AjudaCampo } from "@/components/Dica";
 import { Button } from "@/components/ui/button";
 import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
@@ -12,6 +13,7 @@ import {
   type PaginaComercial,
   type ComponenteDemonstrativo,
 } from "./comercial-types";
+import { SelectCampo } from "@/financeiro/SelectCampo";
 interface Alocacao {
   entrega: EntregaComercial;
   quantidade: string;
@@ -199,16 +201,16 @@ export function NovoDemonstrativoLeite({
       }}
     >
       <fieldset disabled={ocupado}>
-        <legend>Registrar demonstrativo do comprador <AjudaCampo rotulo="Sobre o demonstrativo do comprador" texto={"Este documento relaciona entregas e versões de vendas existentes. Não cria outra venda, baixa física ou recebimento."} /></legend>
+        <legend>Registrar demonstrativo do comprador </legend>
 
         <div className="leite-form-inline">
           <label>
             Comprador do demonstrativo
-            <select
+            <SelectCampo
               required
               value={parceiro}
-              onChange={(e) => {
-                setParceiro(e.target.value);
+              onValueChange={(valor) => {
+                setParceiro(valor);
                 setPagina(1);
               }}
             >
@@ -219,34 +221,21 @@ export function NovoDemonstrativoLeite({
                   {!p.ativo ? " (inativo · histórico)" : ""}
                 </option>
               ))}
-            </select>
+            </SelectCampo>
           </label>
           <label>
             Início comercial
-            <input
-              type="date"
-              required
-              max={fim}
-              value={inicio}
-              onChange={(e) => {
-                setInicio(e.target.value);
+            <DatePicker required max={fim} value={inicio} onChange={(valor) => {
+                setInicio(valor);
                 setPagina(1);
-              }}
-            />
+              }} />
           </label>
           <label>
             Fim comercial
-            <input
-              type="date"
-              required
-              min={inicio}
-              max={hojeOperacional()}
-              value={fim}
-              onChange={(e) => {
-                setFim(e.target.value);
+            <DatePicker required min={inicio} max={hojeOperacional()} value={fim} onChange={(valor) => {
+                setFim(valor);
                 setPagina(1);
-              }}
-            />
+              }} />
           </label>
           <label>
             Referência do demonstrativo
@@ -298,7 +287,7 @@ export function NovoDemonstrativoLeite({
           Pagamento vazio permanece desconhecido. O valor informado neste
           documento não confirma recebimento em conta.
         </small>
-        <h3>Composição informada <AjudaCampo rotulo="Sobre a composição do demonstrativo" texto={"Bônus, desconto, retenção e adiantamento são registrados separadamente. A composição é manual e não gera pagamentos ou descontos automáticos no Financeiro."} /></h3>
+        <h3>Composição informada </h3>
 
         {componentes.map((c, i) => (
           <div className="leite-form-inline" key={i}>

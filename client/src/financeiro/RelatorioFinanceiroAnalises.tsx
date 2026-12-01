@@ -5,6 +5,7 @@ import type { BlocoCompromisso } from "../components/relatorio-gerencial/types";
 import { brl, TabelaFinanceira, type ColunaTabela } from "./financeiro-ui";
 import type { SnapshotRelatorioFinanceiro } from "./novo-api";
 import { dataCurta } from "./lib/relatorios";
+import { ICONES_TABELA } from "../components/iconesTabela";
 
 type Grupo = "caixa" | "compras" | "compromissos" | "conferencia";
 type Informacao = (titulo: string, texto: string) => ReactNode;
@@ -19,7 +20,7 @@ function Quadro<T>({ titulo, id, children, base, acao, itens, colunas, chaveDe, 
   return <section className="analise-quadro" aria-labelledby={id}>
     <div className="analise-quadro-titulo"><h3 id={id}>{titulo}{children}</h3>{base && <span className="analise-base">{base}</span>}{acao}</div>
     {itens.length === 0 && <p className="analise-vazio">{vazio}</p>}
-    {(itens.length > 0 || rodape) && <TabelaFinanceira compacta larguraMinimaParaTabela={360} rotulo={titulo} itens={itens} colunas={colunas} chaveDe={chaveDe} rodape={rodape} />}
+    {(itens.length > 0 || rodape) && <TabelaFinanceira icone={ICONES_TABELA.analise} compacta rotulo={titulo} itens={itens} colunas={colunas} chaveDe={chaveDe} rodape={rodape} />}
   </section>;
 }
 
@@ -96,8 +97,8 @@ export function RelatorioFinanceiroAnalises({ snapshot, informacao, secaoDestino
     };
   }, [assinaturaGrupos]);
 
-  const zeradas = resultado?.porAtividade.filter(item => [item.receita, item.custeio, item.investimento, item.resultado].every(valor => valor === 0)) ?? [];
-  const atividades = resultado?.porAtividade.filter(item => mostrarZeradas || [item.receita, item.custeio, item.investimento, item.resultado].some(valor => valor !== 0)) ?? [];
+  const zeradas = resultado?.porAtividade.filter(item => [item.receita, item.despesa, item.resultado].every(valor => valor === 0)) ?? [];
+  const atividades = resultado?.porAtividade.filter(item => mostrarZeradas || [item.receita, item.despesa, item.resultado].some(valor => valor !== 0)) ?? [];
   return <div ref={raiz} className="relatorio-analises-conteudo">
     <nav ref={indice} className="analise-indice" aria-label="Seções das análises">{grupos.map(grupo => <button key={grupo.id} type="button" aria-current={ativo === grupo.id ? "location" : undefined} onClick={() => ir(grupo.id)}>{grupo.titulo}</button>)}</nav>
     {(contas || fluxo || resultado) && <section className="analise-grupo" data-analise-grupo="caixa" aria-labelledby="rg-sec-caixa">
@@ -116,25 +117,26 @@ export function RelatorioFinanceiroAnalises({ snapshot, informacao, secaoDestino
           { chave: "saidas", titulo: "Saídas", alinhamento: "direita", larguraMinima: 100, celula: mes => brl(mes.saidas) },
           { chave: "resultado", titulo: "Resultado", alinhamento: "direita", larguraMinima: 110, celula: mes => brl(mes.resultado) },
         ]} />}
-        {resultado && <div id={idAtividades}><Quadro titulo="Entradas e despesas por atividade" id="analise-atividades" itens={atividades} chaveDe={item => item.atividade} rodape={{ atividade: "Total", entradas: brl(resultado.receita), custeio: brl(resultado.custeio), investimento: brl(resultado.investimento), resultado: brl(resultado.resultado) }} acao={zeradas.length > 0 && <button className="analise-disclosure h-auto" aria-expanded={mostrarZeradas} aria-controls={idAtividades} onClick={() => setMostrarZeradas(!mostrarZeradas)}>{mostrarZeradas ? "Ocultar sem movimentação" : "Mostrar sem movimentação"} ({zeradas.length})<ChevronDown size={14} aria-hidden="true" /></button>} vazio="Nenhuma atividade com movimentação no recorte." colunas={[
+        {resultado && <div id={idAtividades}><Quadro titulo="Entradas e despesas por atividade" id="analise-atividades" itens={atividades} chaveDe={item => item.atividade} rodape={{ atividade: "Total", entradas: brl(resultado.receita), despesas: brl(resultado.despesa), resultado: brl(resultado.resultado) }} acao={zeradas.length > 0 && <button className="analise-disclosure h-auto" aria-expanded={mostrarZeradas} aria-controls={idAtividades} onClick={() => setMostrarZeradas(!mostrarZeradas)}>{mostrarZeradas ? "Ocultar sem movimentação" : "Mostrar sem movimentação"} ({zeradas.length})<ChevronDown size={14} aria-hidden="true" /></button>} vazio="Nenhuma atividade com movimentação no recorte." colunas={[
           { chave: "atividade", titulo: "Atividade", principal: true, larguraMinima: 75, celula: item => ROTULO_ATIVIDADE[item.atividade] ?? item.atividade },
           { chave: "entradas", titulo: "Entradas", alinhamento: "direita", larguraMinima: 95, celula: item => brl(item.receita) },
-          { chave: "custeio", titulo: "Custeio", alinhamento: "direita", larguraMinima: 90, celula: item => brl(item.custeio) },
-          { chave: "investimento", titulo: "Investimento", alinhamento: "direita", larguraMinima: 90, celula: item => brl(item.investimento) },
+          { chave: "despesas", titulo: "Despesas", alinhamento: "direita", larguraMinima: 90, celula: item => brl(item.despesa) },
           { chave: "resultado", titulo: "Resultado do caixa", alinhamento: "direita", larguraMinima: 105, celula: item => brl(item.resultado) },
         ]}>{informacao("Entradas e despesas por atividade", "Entradas de caixa podem incluir aportes. Esta leitura não representa lucro. Atividades sem movimentação permanecem disponíveis pelo controle de exibição; os totais salvos nunca mudam.")}</Quadro></div>}
       </div>}
     </section>}
     <section className="analise-grupo" data-analise-grupo="compras" aria-labelledby="rg-sec-compras">
       <header className="analise-grupo-titulo"><h2 id="rg-sec-compras" tabIndex={-1}>Compras e despesas</h2></header>
-      <Quadro titulo="Compras por categoria e classificação" id="analise-compras" base="Pela data da operação" itens={compras.porCategoria} chaveDe={categoria => categoria.nome} rodape={{ categoria: "Total", custeio: brl(compras.custeio), investimento: brl(compras.investimento), naoClassificada: brl(compras.semClassificacao), total: brl(compras.total), pct: porcentagemTotal(compras.total) }} colunas={[
+      <Quadro titulo="Compras por grupo de categorias" id="analise-compras" base="Pela data da operação" itens={compras.porGrupo} chaveDe={grupo => grupo.nome} rodape={{ grupo: "Total", total: brl(compras.total), pct: porcentagemTotal(compras.total) }} colunas={[
+        { chave: "grupo", titulo: "Grupo", principal: true, larguraMinima: 200, celula: grupo => grupo.nome },
+        { chave: "total", titulo: "Total", alinhamento: "direita", celula: grupo => brl(grupo.total) },
+        { chave: "pct", titulo: "%", alinhamento: "direita", larguraMinima: 70, celula: grupo => percentual(grupo.pct) },
+      ]}>{informacao("Compras por grupo de categorias", "Itens das compras e serviços pela data da operação, agrupados pelo grupo da categoria. Os pagamentos abaixo são outra leitura, pela data da liquidação, e não devem ser somados às compras.")}</Quadro>
+      <Quadro titulo="Compras por categoria" id="analise-compras-categoria" base="Pela data da operação" itens={compras.porCategoria} chaveDe={categoria => categoria.nome} rodape={{ categoria: "Total", total: brl(compras.total), pct: porcentagemTotal(compras.total) }} colunas={[
         { chave: "categoria", titulo: "Categoria", principal: true, larguraMinima: 200, celula: categoria => categoria.nome },
-        { chave: "custeio", titulo: "Custeio", alinhamento: "direita", celula: categoria => brl(categoria.custeio) },
-        { chave: "investimento", titulo: "Investimento", alinhamento: "direita", celula: categoria => brl(categoria.investimento) },
-        { chave: "naoClassificada", titulo: "Não classificada", alinhamento: "direita", celula: categoria => brl(categoria.semClassificacao) },
         { chave: "total", titulo: "Total", alinhamento: "direita", celula: categoria => brl(categoria.total) },
         { chave: "pct", titulo: "%", alinhamento: "direita", larguraMinima: 70, celula: categoria => percentual(categoria.pct) },
-      ]}>{informacao("Compras por categoria e classificação", "Itens das compras e serviços pela data da operação. Os pagamentos abaixo são outra leitura, pela data da liquidação, e não devem ser somados às compras.")}</Quadro>
+      ]} />
       {pagamentos && <div className="analise-pagamentos"><p className="analise-base-pagamentos">Pela data do pagamento</p><div className="analise-par">
         <Quadro titulo="Pagamentos realizados por categoria" id="analise-categorias" itens={pagamentos.itens.map((item, indice) => ({ ...item, indice }))} chaveDe={item => item.indice} rodape={{ categoria: "Total", valor: brl(dto.resumo.saidas), pct: porcentagemTotal(dto.resumo.saidas) }} colunas={[
           { chave: "categoria", titulo: "Categoria", principal: true, larguraMinima: 180, celula: item => item.categoria },
@@ -150,7 +152,7 @@ export function RelatorioFinanceiroAnalises({ snapshot, informacao, secaoDestino
     </section>
     {compromissos && <section className="analise-grupo" data-analise-grupo="compromissos" aria-labelledby="rg-sec-compromissos">
       <header className="analise-grupo-titulo"><h2 id="rg-sec-compromissos" tabIndex={-1}>Compromissos</h2><span className="analise-regime analise-regime-previsto">Previsto</span><span className="analise-posicao">Posição em {dataCurta(compromissos.hoje)}</span>{compromissos.aPagar.quantidade === 0 && compromissos.aReceber.quantidade === 0 && <span className="analise-posicao">Nenhum compromisso em aberto neste recorte.</span>}</header>
-      <TabelaFinanceira compacta rotulo="Síntese dos compromissos" itens={[{ tipo: "A pagar", bloco: compromissos.aPagar }, { tipo: "A receber", bloco: compromissos.aReceber }]} chaveDe={item => item.tipo} colunas={[
+      <TabelaFinanceira icone={ICONES_TABELA.compromisso} compacta rotulo="Síntese dos compromissos" itens={[{ tipo: "A pagar", bloco: compromissos.aPagar }, { tipo: "A receber", bloco: compromissos.aReceber }]} chaveDe={item => item.tipo} colunas={[
         { chave: "tipo", titulo: "Tipo", principal: true, larguraMinima: 160, celula: item => item.tipo },
         { chave: "quantidade", titulo: "Quantidade", alinhamento: "direita", larguraMinima: 100, celula: item => item.bloco.quantidade },
         { chave: "vencido", titulo: "Vencido", alinhamento: "direita", celula: item => <span className={item.bloco.vencido > 0 ? "analise-vencido" : undefined}>{brl(item.bloco.vencido)}</span> },

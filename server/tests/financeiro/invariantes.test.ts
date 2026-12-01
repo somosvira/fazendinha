@@ -45,7 +45,7 @@ beforeEach(async () => {
   accountId = (await db.contaFinanceira.create({ data: { nome: "Banco QA", tipo: "BANCO", propriedadeId: pid, saldoAbertura: 1000, dataSaldoAbertura: data } })).id;
   partnerId = (await db.parceiro.create({ data: { nome: `Parceiro ${serial}`, papeis: { create: [{ papel: "FORNECEDOR" }, { papel: "CLIENTE" }] } } })).id;
   // Todo produto tem categoria; se ele entra no estoque quem decide é o tipo da operação.
-  productId = (await db.produto.create({ data: { nome: `Produto ${serial}`, unidade: "KG", categoria: { create: { nome: `Insumos QA ${serial}`, classificacao: "CUSTEIO" } } } })).id;
+  productId = (await db.produto.create({ data: { nome: `Produto ${serial}`, unidade: "KG", categoria: { create: { nome: `Insumos QA ${serial}` } } } })).id;
   // Consumo direto não vai para o estoque: o custo precisa de um centro.
   centroConsumoId = (await db.centroCusto.create({ data: { nome: `Consumo direto ${serial}` } })).id;
   userId = (await db.usuario.create({ data: { nome: "QA", email: `qa${serial}@example.test`, papel: "gestor", abas: [], flags: [] } })).id;
@@ -226,38 +226,60 @@ describe("#249 — regras reais Financeiro/Estoque", () => {
     const op = await ops.criarOperacao(input()); await snapshot("compromisso de 100");
     const barrier = new pg.Client({ connectionString: process.env.DATABASE_URL });
     await barrier.connect();
-    const key = 2492026;
     let running: Promise<PromiseSettledResult<unknown>[]> | undefined;
+    let bloqueioAtivo = false;
     try {
-      await barrier.query("SELECT pg_advisory_lock($1)", [key]);
-      await db.$executeRawUnsafe(`CREATE FUNCTION qa249_barrier() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(${key}); RETURN NEW; END $$`);
-      await db.$executeRawUnsafe(`CREATE TRIGGER qa249_barrier BEFORE INSERT ON "TransacaoFinanceira" FOR EACH ROW EXECUTE FUNCTION qa249_barrier()`);
+      await barrier.query("BEGIN");
+      bloqueioAtivo = true;
+      await barrier.query('SELECT "id" FROM "Operacao" WHERE "id" = $1 FOR NO KEY UPDATE', [op.id]);
+      const backendId = (await barrier.query("SELECT pg_backend_pid() AS pid")).rows[0].pid;
       running = Promise.allSettled([pay(op.compromissos[0].id, 60), pay(op.compromissos[0].id, 60)]);
-      // Ambas já leram o restante quando chegam à inserção. A barreira força
-      // essa intercalação sem substituir nenhum serviço ou cliente por mock.
+      // A fila de tuple locks pode bloquear a segunda sessão pela primeira,
+      // não diretamente pela barreira. Percorremos toda a cadeia de bloqueios.
       let waiting = 0;
-      for (let attempt = 0; attempt < 60 && waiting < 2; attempt++) {
-        const result = await barrier.query("SELECT count(*)::int AS count FROM pg_locks WHERE locktype = 'advisory' AND objid = $1 AND NOT granted", [key]);
+      for (let attempt = 0; attempt < 300 && waiting < 2; attempt++) {
+        await barrier.query("SELECT pg_stat_clear_snapshot()");
+        const result = await barrier.query(`
+          WITH RECURSIVE bloqueados(pid) AS (
+            SELECT $1::integer
+            UNION
+            SELECT atividade.pid FROM pg_stat_activity atividade
+            JOIN bloqueados bloqueador ON bloqueador.pid = ANY(pg_blocking_pids(atividade.pid))
+            WHERE atividade.datname = current_database()
+          )
+          SELECT count(*)::int AS count FROM bloqueados
+          JOIN pg_stat_activity atividade USING (pid)
+          WHERE atividade.wait_event_type = 'Lock'
+            AND atividade.query LIKE '%FROM "Operacao"%FOR NO KEY UPDATE%'
+        `, [backendId]);
         waiting = result.rows[0].count;
         if (waiting < 2) await new Promise(resolve => setTimeout(resolve, 25));
       }
-      expect(waiting, "duas liquidações devem alcançar a barreira").toBe(2);
-      await barrier.query("SELECT pg_advisory_unlock($1)", [key]);
+      expect(waiting, "duas liquidações devem disputar a trava da operação").toBe(2);
+      const antes = await barrier.query(`SELECT
+        (SELECT count(*)::int FROM "TransacaoFinanceira" WHERE "operacaoId" = $1) AS transacoes,
+        (SELECT count(*)::int FROM "Liquidacao" WHERE "compromissoId" = $2) AS liquidacoes`, [op.id, op.compromissos[0].id]);
+      expect(antes.rows[0]).toEqual({ transacoes: 0, liquidacoes: 0 });
+      await barrier.query("COMMIT");
+      bloqueioAtivo = false;
       const outcomes = await running;
       const state = await snapshot("após concorrência");
       evidence.push({ caso: serial, outcomes: outcomes.map(o => o.status) });
       const paid = state.operacoes[0].compromissos[0].liquidacoes.reduce((total, l) => total + Number(l.valor), 0);
-      expect.soft(paid).toBeLessThanOrEqual(100);
+      expect.soft(paid).toBe(60);
+      expect.soft(state.operacoes[0].compromissos[0].liquidacoes).toHaveLength(1);
+      expect.soft(state.operacoes[0].transacoes).toHaveLength(1);
       expect.soft(state.saldoConta).toBe(940);
       expect(outcomes.filter(o => o.status === "fulfilled")).toHaveLength(1);
+      const rejeitados = outcomes.filter((o): o is PromiseRejectedResult => o.status === "rejected");
+      expect(rejeitados).toHaveLength(1);
+      expect(rejeitados[0].reason).toMatchObject({ code: "VALIDACAO", message: expect.stringContaining("excede o saldo restante") });
     } finally {
-      await barrier.query("SELECT pg_advisory_unlock_all()");
+      if (bloqueioAtivo) await barrier.query("ROLLBACK");
       await running;
-      await db.$executeRawUnsafe(`DROP TRIGGER IF EXISTS qa249_barrier ON "TransacaoFinanceira"`);
-      await db.$executeRawUnsafe(`DROP FUNCTION IF EXISTS qa249_barrier()`);
       await barrier.end();
     }
-  });
+  }, 20_000);
 
   it("contagem encontrada reduz, aumenta e zera o estoque sem dinheiro", async () => {
     await ops.criarOperacao(input("SEM_EFEITO_FINANCEIRO", "INVENTARIO_INICIAL"));
@@ -309,8 +331,8 @@ describe("categorias por item e relatórios", () => {
     const { analisarCategorias } = await import("../../src/services/financeiro/analise-categorias.js");
     const { obterDashboard } = await import("../../src/services/financeiro/dashboard.js");
     const { gerarRelatorioGerencial } = await import("../../src/services/relatorio-gerencial.js");
-    const silagem = await db.categoria.create({ data: { nome: `Silagem ${serial}`, classificacao: "CUSTEIO" } });
-    const vacina = await db.categoria.create({ data: { nome: `Vacinas ${serial}`, classificacao: "INVESTIMENTO" } });
+    const silagem = await db.categoria.create({ data: { nome: `Silagem ${serial}` } });
+    const vacina = await db.categoria.create({ data: { nome: `Vacinas ${serial}` } });
     const centro = await db.centroCusto.create({ data: { nome: `Pecuária ${serial}` } });
     await db.produto.update({ where: { id: productId }, data: { categoriaId: silagem.id, centrosCusto: { create: [{ centroCustoId: centro.id }] } } });
     const outro = await db.produto.create({ data: { nome: `Vacina ${serial}`, unidade: "UN", categoriaId: vacina.id } });
@@ -323,7 +345,7 @@ describe("categorias por item e relatórios", () => {
     expect(op.itens.map((i) => [i.centroCustoId, i.centroCustoNome])).toEqual([[centro.id, centro.nome], [null, null]]);
     expect(op.movimentosEstoque.map((m) => m.centroCustoId)).toEqual([centro.id, centro.id]);
     await db.produto.update({ where: { id: productId }, data: { categoriaId: vacina.id } });
-    await db.categoria.update({ where: { id: silagem.id }, data: { nome: `Renomeada ${serial}`, classificacao: "INVESTIMENTO", ativo: false } });
+    await db.categoria.update({ where: { id: silagem.id }, data: { nome: `Renomeada ${serial}`, ativo: false } });
     const filtro = { inicio: "2026-09-01", fim: "2026-11-30", base: "compras" as const, categoriaId: silagem.id };
     expect(await analisarCategorias(filtro, pid)).toMatchObject({ total: "800.00", categorias: [{ categoria: silagem.nome, valor: "800.00" }] });
     expect((await analisarCategorias({ ...filtro, centroCustoId: centro.id }, pid)).total).toBe("800.00");
@@ -347,7 +369,8 @@ describe("categorias por item e relatórios", () => {
     const relatorioEstornado = await gerarRelatorioGerencial({ inicio: filtro.inicio, fim: filtro.fim, regime: "ambos" }, pid);
     expect(relatorioEstornado.resumo.saidas).toBe(0);
     expect(relatorioEstornado.operacoes.find((o) => o.tipo === "estorno")).toMatchObject({ quantidade: 1, valor: 500 });
-    expect(relatorioEstornado.operacoes.find((o) => o.tipo === "custeio")).toMatchObject({ quantidade: 1, valor: 400 });
+    // Silagem (400) e vacina (100) não se separam mais por classificação: contam como uma despesa.
+    expect(relatorioEstornado.operacoes.find((o) => o.tipo === "despesa")).toMatchObject({ quantidade: 1, valor: 500 });
     await ops.estornarOperacao(op.id, "Cancelar teste misto", { propriedadeId: pid, usuarioId: userId });
     expect((await analisarCategorias(filtro, pid)).total).toBe("0.00");
     expect((await analisarCategorias({ ...filtro, base: "pendente" }, pid)).total).toBe("0.00");
@@ -367,7 +390,7 @@ describe("categorias por item e relatórios", () => {
     });
     expect(op.itens.map((i) => [i.descricao, i.centroCustoId, i.centroCustoNome])).toEqual([["A", x.id, x.nome], ["B", y.id, y.nome], ["C", null, null]]);
     const operacoes = await db.operacao.findMany({ where: { propriedadeId: pid }, include: { itens: true, centroCusto: { select: { nome: true } }, parceiro: { select: { nome: true } } } });
-    const semFiltro = { tipos: [] as never[], status: [] as never[], centroCustoIds: [], categoriaIds: [], classificacoes: [] as never[] };
+    const semFiltro = { tipos: [] as never[], status: [] as never[], centroCustoIds: [], categoriaIds: [] };
     const composicao = comporItens(operacoes, semFiltro);
     expect(composicao.despesas.porCentro.map((c) => [c.nome, c.total])).toEqual([[x.nome, "500.00"], [y.nome, "300.00"], [sede.nome, "200.00"]]);
     expect(comporItens(operacoes, { ...semFiltro, centroCustoIds: [y.id] }).linhas.map((l) => l.item)).toEqual(["B"]);
@@ -383,7 +406,7 @@ describe("categorias por item e relatórios", () => {
 
     // Caso positivo de centroCustoId: SEM_VINCULO — item estocável cujo produto tem 2 centros
     // fica sem centro efetivo (nem operação nem item definem um), então cai em SEM_VINCULO.
-    const insumos = await db.categoria.create({ data: { nome: `Insumos sem centro ${serial}`, classificacao: "CUSTEIO" } });
+    const insumos = await db.categoria.create({ data: { nome: `Insumos sem centro ${serial}` } });
     const produtoDoisCentros = await db.produto.create({ data: { nome: `Sem centro efetivo ${serial}`, unidade: "UN", categoriaId: insumos.id, centrosCusto: { create: [{ centroCustoId: x.id }, { centroCustoId: y.id }] } } });
     const semCentro = await ops.criarOperacao({ ...input("A_VISTA", "COMPRA_ESTOQUE"), valorTotal: 150, centroCustoId: undefined,
       itens: [{ produtoId: produtoDoisCentros.id, descricao: "Sem centro", quantidade: 1, unidade: "un", valorUnitario: 150, estocavel: true }],
@@ -391,7 +414,7 @@ describe("categorias por item e relatórios", () => {
     expect(semCentro.itens[0]).toMatchObject({ centroCustoId: null, centroCustoNome: null });
     const semCentroFiltro = await analisarCategorias({ ...filtro, centroCustoId: SEM_VINCULO }, pid);
     expect(semCentroFiltro.total).toBe("150.00");
-    expect(semCentroFiltro.linhas).toEqual([{ operacaoId: semCentro.id, descricao: semCentro.descricao, data: filtro.inicio, categoriaId: insumos.id, categoria: insumos.nome, centroCusto: "Sem centro de custo", classificacao: semCentro.itens[0].classificacao, valor: "150.00" }]);
+    expect(semCentroFiltro.linhas).toEqual([{ operacaoId: semCentro.id, descricao: semCentro.descricao, data: filtro.inicio, categoriaId: insumos.id, categoria: insumos.nome, centroCusto: "Sem centro de custo", valor: "150.00" }]);
     const gerencialZero = await gerarRelatorioGerencial({ inicio: filtro.inicio, fim: filtro.fim, regime: "realizado" }, pid, { ...semFiltro, centroCustoIds: [SEM_VINCULO] });
     expect(gerencialZero.categorias?.centros).toEqual([{ centro: "(Sem centro de custo)", total: 150, pct: 100 }]);
     expect((await analisarCategorias({ ...filtro, centroCustoId: x.id }, pid)).total).toBe("500.00");
@@ -439,10 +462,10 @@ describe("categorias por item e relatórios", () => {
       .toEqual([a.id, b.id, b.id, b.id]);
   });
 
-  it("serviço sem itens registra categoria e classificação e aceita item avulso sem categoria", async () => {
-    const categoria = await db.categoria.create({ data: { nome: `Serviços ${serial}`, classificacao: "CUSTEIO" } });
-    const op = await ops.criarOperacao({ ...input("A_VISTA", "SERVICO"), parceiroId: undefined, categoriaId: categoria.id, classificacao: "INVESTIMENTO" });
-    expect(op).toMatchObject({ categoriaNome: categoria.nome, classificacao: "INVESTIMENTO" });
+  it("serviço sem itens registra categoria e aceita item avulso sem categoria", async () => {
+    const categoria = await db.categoria.create({ data: { nome: `Serviços ${serial}` } });
+    const op = await ops.criarOperacao({ ...input("A_VISTA", "SERVICO"), parceiroId: undefined, categoriaId: categoria.id });
+    expect(op).toMatchObject({ categoriaNome: categoria.nome });
     // Item avulso não estocável precisa de um centro efetivo — aqui o da operação.
     const centro = await db.centroCusto.create({ data: { nome: `Sede ${serial}` } });
     const avulso = await ops.criarOperacao({ ...input("A_VISTA", "COMPRA_CONSUMO_DIRETO"), centroCustoId: centro.id, itens: [{ descricao: "Material sem cadastro", quantidade: 1, unidade: "un", valorUnitario: 100, estocavel: false }] });

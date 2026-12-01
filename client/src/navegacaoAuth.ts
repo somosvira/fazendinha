@@ -49,6 +49,7 @@ export function returnToInterna(raw: string | null | undefined): string | null {
 
 export function podeAcessarTab(usuario: UsuarioSessao, tab: Tab): boolean {
   const dono = !!usuario.dono;
+  if (tab === "assistente" || tab === "metas") return usuario.id > 0 && usuario.status === "ATIVO";
   // Sítios é estrutura da fazenda (raramente muda): mesmo público de Acessos.
   if (tab === "acessos" || tab === "sitios") return dono || usuario.flags.includes("gerenciarAcessos");
   if (tab === "config") return true;
@@ -68,6 +69,11 @@ export function podeAcessarTab(usuario: UsuarioSessao, tab: Tab): boolean {
 export function podeAcessarCaminho(usuario: UsuarioSessao, caminho: string): boolean {
   const url = new URL(normalizarRotaPecuaria(caminho), "https://terrano.internal");
   const tab = pathToTab(url.pathname);
+  const tablet = /^\/pecuaria\/sanidade\/tablet(?:\/(aprovacao|templates))?\/?$/.exec(url.pathname);
+  if (tablet) {
+    const flag = tablet[1] === "aprovacao" ? "revisarAplicacoesTablet" : tablet[1] === "templates" ? "gerenciarTemplatesTablet" : "enviarAplicacoesTablet";
+    return usuario.id > 0 && podeAcessarTab(usuario, "pec-sanidade") && (!!usuario.dono || usuario.flags.includes(flag));
+  }
   return !!tab && podeAcessarTab(usuario, tab)
     && (!url.pathname.startsWith("/configuracoes/pecuaria") || podeAcessarTab(usuario, "pec-rebanho"));
 }

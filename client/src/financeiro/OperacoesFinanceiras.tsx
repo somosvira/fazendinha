@@ -1,5 +1,6 @@
-import { AlternarVisualizacaoConsulta, useVisualizacaoConsulta } from "@/components/VisualizacaoConsulta";
-import { CartaoConsulta, FatoConsulta } from "@/components/ConsultaVisual";
+import { limparCachePendenteContexto } from "./cacheCadastroAnimal";
+import { ArremateSimulado } from "./ArremateSimulado";
+import { getPropriedadeAtiva } from "../propriedadeScope";
 import { useOrdenacaoTabela } from "./OrdenarConsulta";
 import { BarraConsulta, type CriterioConsulta } from "@/financeiro/BarraConsulta";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -14,7 +15,7 @@ import { podeVerValoresFinanceiros } from "./permissoes";
 import { normalizarBuscaFinanceira } from "./ListaCadastroFinanceiro";
 import { AtualizandoFinanceiro } from "./CarregamentoFinanceiro";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarDays, ShoppingCart, ArrowUpRight, Wrench, MoreHorizontal, FilePenLine, Plus, Search, Settings2 } from "lucide-react";
+import { MoreHorizontal, FilePenLine, Plus, Search, Settings2 } from "lucide-react";
 import { PeriodoFinanceiroControl } from "./PeriodoFinanceiroControl";
 import { periodoInicial } from "./lib/periodo";
 import { entradaDeNovaOperacao, isNovaOperacaoFinanceira, parseOperacaoFinanceiraId, URL_NOVA_OPERACAO } from "../router";
@@ -28,6 +29,9 @@ import { navegarPara } from "../router";
 import { linkOperacaoFinanceira, validarRetornoInterno } from "./navegacao";
 import { brl, Button, type ColunaTabela, dataBR, Empty, ErrorBox, PageHeader, PaginaCarregando, PaginaFinanceira, Paginacao, Panel, StatusPill, TabelaFinanceira, TIPO_OPERACAO } from "./financeiro-ui";
 
+/** Devolução também liga animais, mas retira do rebanho em vez de cadastrar. */
+const temAnimais = (operacao: Operacao) => operacao.tipo !== "DEVOLUCAO" && operacao.itens.some((item) => !!item.animalId);
+
 function possuiEfeito(operacao: Operacao, filtro: EfeitoFiltro) {
   if (filtro === "TODOS") return true;
   const transacoes = operacao.transacoes.filter((item) => item.tipo !== "REVERSAO");
@@ -37,7 +41,8 @@ function possuiEfeito(operacao: Operacao, filtro: EfeitoFiltro) {
   if (filtro === "TRANSFERENCIA") return transacoes.some((item) => item.tipo === "TRANSFERENCIA");
   if (filtro === "A_PAGAR") return operacao.compromissos.some((item) => item.tipo === "PAGAR");
   if (filtro === "A_RECEBER") return operacao.compromissos.some((item) => item.tipo === "RECEBER");
-  return !operacao.movimentosEstoque.length && !transacoes.length && !operacao.compromissos.length;
+  if (filtro === "ANIMAIS") return temAnimais(operacao);
+  return !operacao.movimentosEstoque.length && !transacoes.length && !operacao.compromissos.length && !temAnimais(operacao);
 }
 
 const inicioMes = () => { const data = new Date(); return `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, "0")}-01`; };
@@ -62,7 +67,7 @@ const COLUNAS: ColunaTabela<Operacao>[] = [
 ];
 
 export function OperacoesFinanceiras({ podeLancar = true }: { podeLancar?: boolean }) {
-  const visual = useVisualizacaoConsulta("visualOperacoes");
+  const [conferirArremate, setConferirArremate] = useState(false);
   const podeRascunho = podeVerValoresFinanceiros();
   const [carregou, setCarregou] = useState(false);
   const [itens, setItens] = useState<Operacao[]>([]); const [config, setConfig] = useState<ConfiguracoesFinanceiras | null>(null); const { rascunho, recuperacao } = useRascunhoAtivo(); const [form, setForm] = useState(() => typeof window !== "undefined" && isNovaOperacaoFinanceira(window.location.pathname)); const [operacaoBase, setOperacaoBase] = useState<Operacao | null>(null); const [loading, setLoading] = useState(true); const [erro, setErro] = useState<string | null>(null);
@@ -134,6 +139,7 @@ export function OperacoesFinanceiras({ podeLancar = true }: { podeLancar?: boole
     setIniciandoNova(true); setErro(null);
     try {
       if (podeRascunho && (rascunho || recuperacao)) await enfileirarSalvamentoRascunho(() => descartarRascunhoOperacao());
+      limparCachePendenteContexto();
       abrirFormulario();
     } catch (e) { setErro(e instanceof Error ? e.message : String(e)); }
     finally { setIniciandoNova(false); }
@@ -144,6 +150,8 @@ export function OperacoesFinanceiras({ podeLancar = true }: { podeLancar?: boole
   if (detalheId != null) return <OperacaoFinanceiraDetalhe operacaoId={detalheId} onVoltar={voltar} urlVoltar={retorno ?? "/financeiro/operacoes"} rotuloVoltar={retorno?.startsWith("/pecuaria/rebanho/sanidade") ? "Voltar à Sanidade" : retorno?.startsWith("/estoque") ? "Voltar ao Estoque" : undefined} onAbrir={abrirDetalhe} onCorrigir={corrigir} podeLancar={podeLancar} />;
   if (loading && !carregou) return <PaginaCarregando label="Carregando operações" />;
   const parametrosUrl = typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search);
+  const pilotoLocal = import.meta.env.DEV && ["localhost", "127.0.0.1"].includes(window.location.hostname);
+  const arremateSimulado = pilotoLocal && podeRascunho && getPropriedadeAtiva() != null && !operacaoBase && parametrosUrl.get("simulacao") === "erural";
   const compromissoInicial = parametrosUrl.get("compromisso");
   // Atalho do Estoque: /financeiro/operacoes/nova?tipo=AJUSTE_ESTOQUE&produto=<id>.
   const ajusteInicial = !operacaoBase && parametrosUrl.get("tipo") === "AJUSTE_ESTOQUE";
@@ -151,13 +159,15 @@ export function OperacoesFinanceiras({ podeLancar = true }: { podeLancar?: boole
   // A chave separa correção de rascunho: trocar de um para o outro remonta o
   // formulário, senão o autosave gravaria os dados da correção no rascunho.
   if (form && !podeLancar) return <PaginaFinanceira colorida><PageHeader eyebrow="" titulo="Nova operação" descricao="O seu perfil pode consultar operações, mas não pode criar ou corrigir lançamentos." /><ErrorBox erro="Você não tem permissão para lançar operações financeiras." /></PaginaFinanceira>;
-  if (form && config) return <FormOperacao key={operacaoBase ? `correcao-${operacaoBase.id}` : ajusteInicial ? `ajuste-${produtoAjusteInicial ?? ""}` : "rascunho"} config={config} rascunho={operacaoBase ? null : rascunho} operacaoBase={operacaoBase} condicaoInicial={compromissoInicial ? "A_PRAZO" : undefined} tipoInicial={ajusteInicial ? "AJUSTE_ESTOQUE" : compromissoInicial === "RECEBER" ? "VENDA" : compromissoInicial === "PAGAR" ? "COMPRA_CONSUMO_DIRETO" : undefined} produtoInicial={produtoAjusteInicial} onSalvo={async (operacao, aviso) => { setForm(false); setOperacaoBase(null); await carregar(); if (aviso) setErro(aviso); abrirDetalhe(operacao.id); }} />;
+  if (form && config) return <FormOperacao key={operacaoBase ? `correcao-${operacaoBase.id}` : ajusteInicial ? `ajuste-${produtoAjusteInicial ?? ""}` : arremateSimulado ? "arremate-erural" : "rascunho"} arremateSimulado={arremateSimulado} config={config} rascunho={operacaoBase ? null : rascunho} operacaoBase={operacaoBase} condicaoInicial={compromissoInicial ? "A_PRAZO" : undefined} tipoInicial={arremateSimulado ? "COMPRA_ANIMAIS" : ajusteInicial ? "AJUSTE_ESTOQUE" : compromissoInicial === "RECEBER" ? "VENDA" : compromissoInicial === "PAGAR" ? "COMPRA_CONSUMO_DIRETO" : undefined} produtoInicial={produtoAjusteInicial} onSalvo={async (operacao, aviso) => { setForm(false); setOperacaoBase(null); await carregar(); if (aviso) setErro(aviso); abrirDetalhe(operacao.id); }} />;
 
   const acoesCabecalho = podeLancar ? <div className="flex flex-wrap gap-2">{(rascunho || recuperacao) && <Button secondary onClick={continuarRascunho}><FilePenLine size={16} /> Continuar operação</Button>}<Button disabled={iniciandoNova} onClick={() => { void abrirNovaOperacao(); }}><Plus size={16} /> {iniciandoNova ? "Iniciando…" : "Nova operação"}</Button></div> : undefined;
 
   return <PaginaFinanceira colorida>
-    <PageHeader eyebrow="" titulo="Operações" descricao="Consulte compras, vendas e serviços e acompanhe seus efeitos financeiros e no estoque." acao={acoesCabecalho} />
+    <PageHeader eyebrow="" titulo="Operações" acao={acoesCabecalho} />
     <ErrorBox erro={erro} />
+    {pilotoLocal && podeLancar && podeRascunho && !rascunho && !recuperacao && getPropriedadeAtiva() != null && <Button secondary onClick={() => setConferirArremate(true)}>Conferir compra de leilão simulada</Button>}
+    {conferirArremate && <ArremateSimulado onFechar={() => setConferirArremate(false)} onRevisar={() => { setConferirArremate(false); navegarPara(URL_NOVA_OPERACAO + "?simulacao=erural"); setForm(true); }} />}
     {erro && <Button secondary disabled={loading} className="mb-4" onClick={() => { void carregar(); }}>Tentar novamente</Button>}
     {recuperacao && <p role="status" className="mb-4 rounded-lg bg-muted p-3 text-sm">{recuperacao.erro ? `Não foi possível salvar: ${recuperacao.erro} As alterações estão preservadas. Continue a operação para tentar novamente.` : "As últimas alterações estão sendo salvas. Você pode continuar a operação."}</p>}
     {/* overflow-clip (não overflow-hidden): overflow-hidden faria deste Panel o
@@ -167,15 +177,14 @@ export function OperacoesFinanceiras({ podeLancar = true }: { podeLancar?: boole
 
       {loading && carregou && <div className="px-4 pt-3"><AtualizandoFinanceiro /></div>}
       <BarraConsulta ordenacao={ordem.controle} criterios={criterios} onLimpar={() => aplicarFiltros({ ...FILTROS_OPERACOES_VAZIOS, inicio, fim })}>
-        <label className="fin-filtro-busca relative w-full sm:w-auto"><Search aria-hidden size={16} className="absolute left-3 top-3 text-ink-3" /><Input aria-label="Buscar operações" value={busca} onChange={(e) => { setBusca(e.target.value); setPagina(1); }} placeholder="Buscar por operação, parceiro ou número" className="h-[42px] w-full rounded-lg border border-border bg-white py-2.5 pl-9 pr-3 text-sm" /></label>
+        <label className="fin-filtro-busca relative w-full sm:w-auto"><Search aria-hidden size={16} className="absolute left-3 top-3 text-ink-3" /><Input aria-label="Buscar operações" value={busca} onChange={(e) => { setBusca(e.target.value); setPagina(1); }} placeholder="Buscar por operação, parceiro ou número" className="h-[42px] w-full rounded-lg border border-border bg-card py-2.5 pl-9 pr-3 text-sm" /></label>
         <span aria-hidden="true" className="operacoes-divisor-busca" />
         <PeriodoFinanceiroControl inicio={inicio} fim={fim} allowAll showIcon onChange={(periodo) => { setInicio(periodo.inicio); setFim(periodo.fim); setPagina(1); }} />
 
 
         <UiButton type="button" variant="outline" className="consulta-mais-filtros operacoes-todos-filtros" aria-haspopup="dialog" aria-expanded={modalFiltros} onClick={() => { edicaoFiltros.iniciar(); setModalFiltros(true); }}><Settings2 size={17} aria-hidden />Filtros{criterios.length > 0 && <span className="operacoes-filtros-contagem">{criterios.length}</span>}</UiButton>
       </BarraConsulta>
-      <div className="consulta-visual-barra"><span>{filtradas.length} operações na consulta</span><AlternarVisualizacaoConsulta {...visual} rotulo="Visualização das operações" /></div>
-      <div aria-busy={loading} {...(loading ? { inert: "" } : {})}>{erro ? <Empty>Não foi possível carregar as operações.</Empty> : filtradas.length ? <>{visual.modo === "visual" ? <div className="consulta-entidades">{operacoesDaPagina.map(op => <CartaoConsulta key={op.id} titulo={op.descricao || TIPO_OPERACAO[op.tipo]} detalhe={`${codigoOperacao(op.numero)} · ${TIPO_OPERACAO[op.tipo] ?? op.tipo}`} icon={op.tipo === "VENDA" ? ArrowUpRight : op.tipo === "SERVICO" ? Wrench : ShoppingCart} onAbrir={() => abrirDetalhe(op.id)} status={<StatusPill status={op.status} />} acoes={colunas.find(c => c.chave === "acoes")?.celula(op)}><div className="consulta-fatos"><FatoConsulta rotulo="Data"><span className="inline-flex items-center gap-2"><CalendarDays size={15} aria-hidden />{dataBR(op.data)}</span></FatoConsulta><FatoConsulta rotulo="Parceiro"><div className="consulta-entidade-acao"><ParceiroOperacao parceiro={op.parceiro} /></div></FatoConsulta><FatoConsulta rotulo="Valor"><strong>{op.valorTotal == null ? "—" : brl(op.valorTotal)}</strong></FatoConsulta></div><div className="consulta-impactos consulta-impactos-diagrama"><span>{op.status === "CANCELADA" ? "Impactos da operação cancelada" : "Impactos da operação"}</span><div className="consulta-entidade-acao"><ImpactosOperacao operacao={op} /></div></div></CartaoConsulta>)}</div> : <TabelaFinanceira ordenacao={ordem.controle} rotulo="Operações do período" itens={operacoesDaPagina} colunas={colunas} cartaoComLinks chaveDe={(operacao) => operacao.id} onAbrir={(operacao) => abrirDetalhe(operacao.id)} compacta barraRolagemSuperior />}
+      <div aria-busy={loading} {...(loading ? { inert: "" } : {})}>{erro ? <Empty>Não foi possível carregar as operações.</Empty> : filtradas.length ? <>{<TabelaFinanceira ordenacao={ordem.controle} rotulo="Operações do período" itens={operacoesDaPagina} colunas={colunas} chaveDe={(operacao) => operacao.id} onAbrir={(operacao) => abrirDetalhe(operacao.id)} compacta barraRolagemSuperior />}
         <Paginacao pagina={paginaAtual} totalPaginas={totalPaginas} total={filtradas.length} porPagina={ITENS_POR_PAGINA} rotulo="Paginação de operações" substantivo="operações" idSelect="pagina-operacoes" onPagina={setPagina} /></> : <Empty>Nenhuma operação encontrada no período e filtros selecionados.</Empty>}
     </div></Panel>
     <PainelFiltros aberto={modalFiltros} onAbertoChange={setModalFiltros} temFiltros onLimpar={edicaoFiltros.limpar} onAplicar={() => { if (!erroFiltros) { edicaoFiltros.aplicar(); setModalFiltros(false); } }}>

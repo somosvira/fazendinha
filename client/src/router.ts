@@ -16,6 +16,8 @@ import { ASSISTENTE_ATIVO } from "./featureFlags";
 // Fonte única dos caminhos canônicos; Record<Tab, string> obriga toda aba nova
 // a declarar sua URL e permite validar subrotas sem listas paralelas.
 const PATH_BY_TAB: Record<Tab, string> = {
+  metas: "/metas",
+  assistente: "/assistente",
   gerencial: "/gerencial",
   dashboard: "/financeiro",
   gastos: "/financeiro/compromissos",
@@ -38,6 +40,8 @@ const PATH_BY_TAB: Record<Tab, string> = {
   "pec-visitas": "/pecuaria/visitas",
   "pec-relatorios": "/pecuaria/relatorios",
   estoque: "/estoque",
+  "lei-arremates": "/leiloes/arremates",
+  "lei-condominios": "/leiloes/condominios",
 };
 
 const TAB_BY_PATH: Record<string, Tab> = Object.fromEntries(
@@ -46,6 +50,7 @@ const TAB_BY_PATH: Record<string, Tab> = Object.fromEntries(
 
 const DEFAULT_TAB_BY_PATH: Record<string, Tab> = {
   "/pecuaria": "pec-rebanho",
+  "/leiloes": "lei-arremates",
 };
 
 const TAB_BY_PATH_LEGADO: Record<string, Tab> = {
@@ -67,6 +72,7 @@ export const DEFAULT_TAB: Tab = "dashboard";
 export function normalizarRotaPecuaria(caminho: string): string {
   const url = new URL(caminho, "https://terrano.internal");
   const path = url.pathname.replace(/\/$/, "").toLowerCase();
+  if (path === "/assistente" && url.searchParams.get("aba") === "metas") { url.pathname = "/metas"; url.searchParams.delete("aba"); }
   if (path === "/pecuaria/reproducao" && url.searchParams.get("rotina") === "configuracao") {
     url.pathname = "/configuracoes/pecuaria/reproducao/politica";
     url.searchParams.delete("rotina");
@@ -136,7 +142,15 @@ export function urlEtapaVisita(id: string, etapa: EtapaVisita, opcoes: { grupo?:
 
 /** Atualiza a URL e notifica o roteador leve da aplicação. */
 export function navegarPara(pathname: string): void {
+  const anterior = window.location.pathname;
   window.history.pushState(null, "", normalizarRotaPecuaria(pathname));
+  // Outra tela começa no topo: sem isso ela herdava a rolagem da anterior e abria com o
+  // cabeçalho fora de vista. Filtros na mesma tela e âncoras (#) mantêm a posição; o
+  // voltar do navegador segue a restauração dele.
+  if (window.location.pathname !== anterior && !window.location.hash) {
+    const raiz = document.scrollingElement ?? document.documentElement;
+    raiz.scrollTop = 0;
+  }
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
@@ -173,6 +187,32 @@ export function isSubrotaFinanceira(tab: Tab, pathname: string): boolean {
   if (tab === "lancar") return parseOperacaoFinanceiraId(pathname) != null || isNovaOperacaoFinanceira(pathname);
   if (tab === "caixinha") return parseContaFinanceiraId(pathname) != null;
   if (tab === "relatorio") return parseRelatorioFinanceiroId(pathname) != null || isNovoRelatorioFinanceiro(pathname);
+  return false;
+}
+
+// ---------- Leilões ----------
+export const URL_NOVO_ARREMATE = "/leiloes/arremates/novo";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isNovoArremate(pathname: string): boolean {
+  return pathname.replace(/\/$/, "") === URL_NOVO_ARREMATE;
+}
+
+export function parseCondominioId(pathname: string): string | null {
+  const m = /^\/leiloes\/condominios\/([^/]+)\/?$/.exec(pathname);
+  return m && UUID.test(m[1]) ? m[1] : null;
+}
+
+export const urlConferirProposta = (id: string) => `/leiloes/arremates/conferir/${id}`;
+
+export function parsePropostaId(pathname: string): string | null {
+  const m = /^\/leiloes\/arremates\/conferir\/([^/]+)\/?$/.exec(pathname);
+  return m && UUID.test(m[1]) ? m[1] : null;
+}
+
+export function isSubrotaLeiloes(tab: Tab, pathname: string): boolean {
+  if (tab === "lei-arremates") return isNovoArremate(pathname) || parsePropostaId(pathname) != null;
+  if (tab === "lei-condominios") return parseCondominioId(pathname) != null;
   return false;
 }
 
@@ -269,6 +309,8 @@ export function pathToTab(pathname: string): Tab | null {
   if (path.startsWith("/pecuaria/visitas/")) return "pec-visitas";
   if (path.startsWith("/pecuaria/bezerreiro/")) return "pec-bezerreiro";
   if (path.startsWith("/pecuaria/leite/")) return "pec-leite";
+  if (path.startsWith("/leiloes/arremates/")) return "lei-arremates";
+  if (path.startsWith("/leiloes/condominios/")) return "lei-condominios";
   if (parseProdutoEstoqueId(path) != null) return "estoque";
   if (parseContaFinanceiraId(path) != null) return "caixinha";
   if (parseOperacaoFinanceiraId(path) != null) return "lancar";

@@ -1,3 +1,5 @@
+import { SaldoNegativoError } from "../services/financeiro/saldo-negativo.js";
+import { detalheErroProduto } from "../services/estoque/produtos-catalogo.js";
 import { conflitoTransacaoValidada } from "../lib/transacao-validada.js";
 import { ValorizacaoError } from "../services/estoque/valorizacao.calc.js";
 import { Hono, type Context } from "hono";
@@ -5,7 +7,9 @@ import { z } from "zod";
 import { zValidator } from "@hono/zod-validator";
 import { resolverEscopoLeitura, resolverEscopoEscrita } from "../services/propriedade.js";
 import * as contas from "../services/financeiro/contas.js";
+import { ConfirmacaoContaDesatualizadaError, ContasSemelhantesError } from "../services/financeiro/contas-semelhantes.js";
 import * as parceiros from "../services/financeiro/parceiros.js";
+import { sugerirCep, sugerirCepLocal } from "../services/financeiro/cep.js";
 import * as operacoes from "../services/financeiro/operacoes.js";
 import * as documentos from "../services/financeiro/documentos.js";
 import * as rascunhos from "../services/financeiro/rascunhos.js";
@@ -27,6 +31,13 @@ import { apresentarValores, podeVerValores, valoresConta, valoresOperacao, valor
 export const filtroPeriodoSchema = z.object({ inicio: z.string().date().optional(), fim: z.string().date().optional() }).refine(p => (!p.inicio && !p.fim) || (!!p.inicio && !!p.fim && p.inicio <= p.fim), { message: "Informe um intervalo válido, com início igual ou anterior ao fim." });
 const validarPeriodo = zValidator("query", filtroPeriodoSchema, (resultado, c) => { if (!resultado.success) return c.json({ error: resultado.error.issues[0].message }, 422); });
 
+/** Compra e devolução de animais também escrevem no Rebanho: exigem a área da Pecuária. */
+function exigirPecuariaParaAnimais(c: Context, comAnimais: boolean) {
+  const usuario = getUsuario(c);
+  if (comAnimais && usuario && !temArea(usuario, "pecuaria")) return c.json({ error: "Compra e devolução de animais exigem acesso à Pecuária" }, 403);
+  return null;
+}
+
 function apresentarOperacao<T extends {
   tipo?: string;
   valorTotal: unknown;
@@ -36,6 +47,20 @@ function apresentarOperacao<T extends {
   procedimentosServico?: { valor: unknown }[];
 }>(c: Context, dados: T) {
   return apresentarValores(c, dados, valoresOperacao);
+}
+
+/** Situação, sexo, raça e finalidade do animal são dados do Rebanho: o detalhe só os entrega a quem tem a área Pecuária. */
+function ocultarSituacaoSemPecuaria<T extends { itens?: Array<{ animal?: object | null }> }>(c: Context, dados: T): T {
+  const usuario = getUsuario(c);
+  if (!usuario || temArea(usuario, "pecuaria") || !Array.isArray(dados.itens)) return dados;
+  return {
+    ...dados,
+    itens: dados.itens.map((item) => {
+      if (!item.animal) return item;
+      const { situacao: _situacao, sexo: _sexo, rotuloComposicao: _rotulo, aptidao: _aptidao, ...animal } = item.animal as { situacao?: unknown; sexo?: unknown; rotuloComposicao?: unknown; aptidao?: unknown };
+      return { ...item, animal };
+    }),
+  };
 }
 
 const uploadIntentSchema = z.object({
@@ -60,6 +85,13 @@ function exigirUsuarioId(c: Context): number {
 }
 
 function falha(c: Context, erro: unknown) {
+  if (erro instanceof SaldoNegativoError) return c.json({ error: erro.message, code: erro.code, campo: erro.campo, saldoNegativo: erro.saldoNegativo }, 409);
+  if (erro instanceof ContasSemelhantesError) {
+    const usuario = getUsuario(c);
+    if (!usuario || !podeVerValores(c) || !temPermissao(usuario, "lancar")) return c.json({ error: "sem permissão" }, 403);
+    return c.json({ error: erro.message, code: erro.code, contasSemelhantes: erro.contasSemelhantes }, 409);
+  }
+  if (erro instanceof ConfirmacaoContaDesatualizadaError) return c.json({ error: erro.message, code: erro.code }, 409);
   if (conflitoTransacaoValidada(erro)) return c.json({ error: "Os dados mudaram. Recarregue e confirme novamente.", code: "CONFLITO" }, 409);
   if (erro instanceof ValorizacaoError) return c.json({ error: erro.message, code: erro.code }, erro.code === "VALIDACAO" ? 422 : 409);
   if (erro instanceof EstoqueError) {
@@ -68,7 +100,7 @@ function falha(c: Context, erro: unknown) {
   }
   if (erro instanceof FinanceiroError) {
     const status = erro.code === "NAO_ENCONTRADO" ? 404 : erro.code === "VALIDACAO" ? 422 : 409;
-    return c.json({ error: erro.message, code: erro.code, ...(erro.campo ? { campo: erro.campo } : {}) }, status);
+    return c.json({ error: erro.message, code: erro.code, ...(erro.campo ? { campo: erro.campo } : {}), ...detalheErroProduto(erro) }, status);
   }
   console.error("[financeiro]", erro);
   return c.json({ error: "Erro inesperado ao processar a solicitação" }, 500);
@@ -170,6 +202,14 @@ export const financeiroRouter = new Hono()
       return c.json(await contas.listarExtrato(c.req.param("id"), await resolverEscopoLeitura(c), inicio, fim));
     } catch (e) { return falha(c, e); }
   })
+  .get("/financeiro/ceps", exigePermissao("lancar"), zValidator("query", z.object({ q: z.string().regex(/^\d{1,8}$/) })), async (c) => {
+    try {
+      const termo = c.req.valid("query").q;
+      if (termo.length < 5) return c.json({ origem: "local", sugestoes: [] });
+      return c.json(termo.length < 8 ? { origem: "local", sugestoes: await sugerirCepLocal(termo) } : { origem: "viacep", sugestoes: await sugerirCep(termo) });
+    }
+    catch { return c.json({ error: "Não foi possível consultar o CEP. Preencha o endereço manualmente." }, 502); }
+  })
   .get("/financeiro/parceiros", async (c) => c.json(await parceiros.listarParceiros(c.req.query("inativos") === "true")))
   .post("/financeiro/parceiros", exigePermissao("lancar"), validarCadastro(parceiroSchema), async (c) => {
     try { return c.json(await parceiros.criarParceiro({ ...c.req.valid("json"), usuarioId: usuarioId(c) }), 201); }
@@ -200,8 +240,15 @@ export const financeiroRouter = new Hono()
     try { await rascunhos.descartarRascunho(await resolverEscopoEscrita(c), exigirUsuarioId(c)); return c.body(null, 204); }
     catch (e) { return falha(c, e); }
   })
-  .post("/financeiro/operacoes/rascunho/confirmacao", exigePermissao("lancar"), zValidator("json", z.object({ versao: z.number().int().positive().optional(), chave: z.string().uuid().optional() })), async (c) => {
-    try { const body = c.req.valid("json"); return c.json(apresentarOperacao(c, await rascunhos.confirmarRascunho(await resolverEscopoEscrita(c), exigirUsuarioId(c), body.versao, body.chave)), 201); }
+  .post("/financeiro/operacoes/rascunho/confirmacao", exigePermissao("lancar"), zValidator("json", z.object({ versao: z.number().int().positive().optional(), chave: z.string().uuid().optional(), cienciaSaldoNegativo: z.string().max(128).optional() })), async (c) => {
+    try {
+      const body = c.req.valid("json"); const propriedadeId = await resolverEscopoEscrita(c); const uid = exigirUsuarioId(c);
+      const previa = await rascunhos.lerPreviaRascunho(propriedadeId, uid);
+      const semAcesso = exigirPecuariaParaAnimais(c, previa.envolveAnimais);
+      if (semAcesso) return semAcesso;
+      const usuario = getUsuario(c);
+      return c.json(apresentarOperacao(c, await rascunhos.confirmarRascunho(propriedadeId, uid, body.versao, body.chave, { permitirAnimais: !usuario || temArea(usuario, "pecuaria"), previa, conferirSaldo: podeVerValores(c), cienciaSaldoNegativo: body.cienciaSaldoNegativo })), 201);
+    }
     catch (e) { return falha(c, e); }
   })
   .post("/financeiro/operacoes/simulacao-parcelas", exigePermissao("lancar"), validarCadastro(simulacaoParcelasSchema), async (c) => {
@@ -240,7 +287,7 @@ export const financeiroRouter = new Hono()
   .get("/financeiro/operacoes/:id", async (c) => {
     try {
       const dados = await operacoes.obterOperacao(c.req.param("id"), await resolverEscopoLeitura(c));
-      return c.json(apresentarOperacao(c, dados));
+      return c.json(apresentarOperacao(c, ocultarSituacaoSemPecuaria(c, dados)));
     }
     catch (e) { return falha(c, e); }
   })
@@ -253,18 +300,23 @@ export const financeiroRouter = new Hono()
     }
     catch (e) { return falha(c, e); }
   })
-  .post("/financeiro/operacoes", exigePermissao("lancar"), zValidator("json", operacaoSchema), async (c) => {
+  .post("/financeiro/operacoes", exigePermissao("lancar"), zValidator("json", operacaoSchema.and(z.object({ cienciaSaldoNegativo: z.string().max(128).optional() }))), async (c) => {
     try {
-      const input = c.req.valid("json");
+      const { cienciaSaldoNegativo, ...input } = c.req.valid("json");
       if (input.corrigeOperacaoId && !podeVerValores(c)) return c.json({ error: "É necessário poder ver valores para corrigir uma operação." }, 403);
+      const semAcesso = exigirPecuariaParaAnimais(c, operacoes.envolveAnimais(input));
+      if (semAcesso) return semAcesso;
       const propriedadeId = await resolverEscopoEscrita(c, input.propriedadeId ?? null);
-      return c.json(apresentarValores(c, await operacoes.criarOperacao({ ...input, propriedadeId, usuarioId: usuarioId(c) }), valoresOperacao), 201);
+      return c.json(apresentarValores(c, await operacoes.criarOperacao({ ...input, propriedadeId, usuarioId: usuarioId(c) }, podeVerValores(c) ? { origem: "direta", token: cienciaSaldoNegativo } : undefined), valoresOperacao), 201);
     } catch (e) { return falha(c, e); }
   })
   .post("/financeiro/operacoes/:id/estorno", exigePermissao("lancar"), exigePermissao("verValores"), zValidator("json", estornoSchema), async (c) => {
     try {
       const propriedadeId = await resolverEscopoEscrita(c);
-      const cancelada = await operacoes.estornarOperacao(c.req.param("id"), c.req.valid("json").motivo, { propriedadeId, usuarioId: usuarioId(c) });
+      const animais = await operacoes.contarAnimaisOperacao(c.req.param("id"), propriedadeId);
+      const semAcesso = exigirPecuariaParaAnimais(c, animais > 0);
+      if (semAcesso) return semAcesso;
+      const cancelada = await operacoes.estornarOperacao(c.req.param("id"), c.req.valid("json").motivo, { propriedadeId, usuarioId: usuarioId(c) }, { animais });
       const dados = await operacoes.obterOperacao(cancelada.id, propriedadeId);
       return c.json(apresentarOperacao(c, dados), 201);
     }

@@ -44,13 +44,6 @@
 .pecuaria-content .sanidade-abas-principais [role="tablist"] { min-width: 0; max-width: 100%; }
 .pecuaria-content .sanidade-pagina .sanidade-abas-principais .fin-abas [role="tab"] { min-height: 48px; padding: 12px 6px; font-size: 16px; white-space: nowrap; }
 .pecuaria-content .sanidade-agenda-visoes { padding: 12px 16px; border-bottom: 1px solid var(--border); }
-.pecuaria-content .sanidade-agenda-visoes .fin-abas { width: fit-content; gap: 8px; padding: 0; border: 0; }
-.pecuaria-content .sanidade-agenda-visoes .fin-abas [role="tab"] { min-width: 104px; min-height: 40px; padding: 8px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--foreground); }
-.pecuaria-content .sanidade-agenda-visoes .fin-abas [role="tab"]:hover { background: var(--muted); }
-.pecuaria-content .sanidade-agenda-visoes .fin-abas [role="tab"][data-state="active"] { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
-@media (max-width: 900px) {
-  .pecuaria-content .sanidade-agenda-visoes .fin-abas [role="tab"] { min-height: 44px; }
-}
 .pecuaria-content .sanidade-lista .fin-tabela-cabecalho { padding: 12px 16px; }
 .pecuaria-content .sanidade-lista .pec-filtros-sanidade { padding: 12px 16px; gap: 10px; }
 .pecuaria-content .sanidade-lista .pec-filtros-sanidade[hidden] { display: none; }
@@ -142,10 +135,7 @@
 .pecuaria-content .nutricao-metricas [data-slot="financeiro-panel"] { padding: 20px; }
 .pecuaria-content .nutricao-filtros { background: var(--card); }
 .pecuaria-content .nutricao-receitas .nutricao-filtros { border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
-.pecuaria-content .nutricao-receita-card { border-top: 1px solid var(--border); }
-.pecuaria-content .nutricao-receita-card .nutricao-ingredientes li { padding: 10px 0; }
-.pecuaria-content .nutricao-receita-card .nutricao-ingredientes small { font-size: 11px; }
-.pecuaria-content .nutricao-receita-card .nutricao-receita-rodape { background: var(--card); justify-content: flex-start; font-size: 12px; }
+
 .pecuaria-content .nutricao-ajuda { border-top: 1px solid var(--border); }
 .pecuaria-content .nutricao-ajuda dl { background: var(--muted); border-radius: 10px; padding: 16px; }
 .pecuaria-content .nutricao-ingrediente-form { padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--muted); }
@@ -194,13 +184,13 @@
 }
 .pecuaria-content .pec-protocolo-linha-tempo li {
   flex: 1 0 140px; display: grid; gap: 7px; padding: 16px;
-  border: 1px solid #d5e1d8; border-radius: 12px; background: #fff;
+  border: 1px solid var(--fin-skeleton); border-radius: 12px; background: var(--card);
 }
 .pecuaria-content .pec-protocolo-linha-tempo li > span {
   width: fit-content; padding: 5px 10px; border-radius: 8px;
-  background: #24493b; color: #fff; font-weight: 700;
+  background: var(--primary); color: var(--primary-foreground); font-weight: 700;
 }
-.pecuaria-content .pec-protocolo-linha-tempo small { color: #5a6d63; }
+.pecuaria-content .pec-protocolo-linha-tempo small { color: var(--muted-foreground); }
 
 /* Leitura operacional: resumos integrados e mais espaço para listas e ações. */
 .pecuaria-content .fin-cabecalho-pagina { margin-bottom: 12px; }
@@ -235,7 +225,7 @@
 .pec-ajuda-recolhida { margin-top: 14px; padding: 12px 16px; border: 1px solid var(--border); background: var(--card); border-radius: 10px; font-size: 13px; }
 .pec-ajuda-recolhida summary { cursor: pointer; font-weight: 500; }
 .pec-config-busca { margin-block: 16px; }
-:is(.pecuaria-content,.cooperativa-content) .pec-config-grid { align-items: start; gap: 16px; }
+:is(.pecuaria-content,.cooperativa-content) .pec-config-grid { align-items: stretch; gap: 16px; }
 :is(.pecuaria-content,.cooperativa-content) .pec-config-grupo { padding: 18px; border-radius: 12px; }
 :is(.pecuaria-content,.cooperativa-content) .pec-config-grupo h2 { margin-bottom: 8px; }
 .pec-config-descricao { margin-bottom: 14px; font-size: 12px; line-height: 1.6; color: var(--muted-foreground); }
@@ -264,3 +254,13 @@
 @media (max-width: 900px) {
   .pecuaria-content .sanidade-pagina .fin-abas [role="tab"] { min-height: 44px; }
 }
+.pec-config-nutricao{max-width:720px}.pec-config-nutricao a>span{display:grid;gap:2px}.pec-config-nutricao small{color:var(--campo-tinta-2,#526863);font-size:13px;font-weight:400}
+/* "Voltar à Nutrição" fica à direita do caminho, separado da hierarquia. */
+.pec-config-caminho > a:last-child:not(:first-child) { margin-left: auto; font-weight: 600; }
+
+/* Catálogo de configurações: busca curta e links com a mesma densidade. */
+.pec-config-busca { max-width: 32rem; }
+:is(.pecuaria-content,.cooperativa-content) .pec-config-grid .pec-config-grupo { padding: 14px 16px; }
+:is(.pecuaria-content,.cooperativa-content) .pec-config-grid .pec-config-grupo a { min-height: 44px; padding-block: 8px; }
+.pec-config-grupo a > svg { flex: none; }
+.pec-config-grupo a:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

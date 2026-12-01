@@ -7,6 +7,8 @@ import { Button, ErrorBox, hoje, dataBR } from "../financeiro/financeiro-ui";
 import { classeInput } from "../financeiro/PainelCadastro";
 import { listarPartidasNutricionais, type PartidaNutricional } from "../pecuaria/rebanho/nutricao/api";
 import { previaLoteProduto } from "./api";
+import { EsqueletoLinhas } from "../components/Esqueleto";
+import { DatePicker } from "../components/DatePicker";
 export type DistribuicaoPartida = { partidaId?: string; codigo?: string; nome?: string; validade?: string | null; cienciaValidadeDesconhecida?: boolean; quantidade: string };
 export const nomeLoteProduto = (p: Pick<PartidaNutricional, "nome" | "codigo" | "origemRastreio">) => p.nome || (p.origemRastreio === "LEGADO_NAO_IDENTIFICADO" ? "Estoque sem validade informada" : p.codigo);
 export class ErroDistribuicaoPartidas extends Error {
@@ -20,11 +22,13 @@ export function conferirDistribuicaoPartidas(valor: DistribuicaoPartida[], quant
   const semLote = valor.findIndex((p) => !p.partidaId);
   if (saida && semLote >= 0) throw new ErroDistribuicaoPartidas("Selecione o lote de cada quantidade.", `${semLote}.partidaId`);
   const semValidade = valor.findIndex((p) => !p.partidaId && (p.validade === undefined || p.validade === ""));
-  if (!saida && semValidade >= 0) throw new ErroDistribuicaoPartidas("Informe a validade ou escolha explicitamente Não informada.", `${semValidade}.validade`);
+  if (!saida && semValidade >= 0) throw new ErroDistribuicaoPartidas("Informe a data de validade ou desligue Informar validade.", `${semValidade}.validade`);
   const semCiencia = valor.findIndex((p) => p.validade === null && !p.cienciaValidadeDesconhecida);
   if (saida && semCiencia >= 0) throw new ErroDistribuicaoPartidas("Confirme a ciência da validade não informada antes de continuar.", `${semCiencia}.cienciaValidadeDesconhecida`);
 }
-export function SelecaoPartidas({ produtoId, propriedadeId, dataFato, quantidade, unidade, saida, valor, onChange, campo = "partidas", erroValidacao, compacto = false }: { produtoId: string; propriedadeId?: number; dataFato?: string; quantidade?: string; unidade?: string; saida: boolean; valor: DistribuicaoPartida[]; onChange: (p: DistribuicaoPartida[]) => void; campo?: string; erroValidacao?: { campo: string; mensagem: string }; compacto?: boolean }) {
+export function SelecaoPartidas({ produtoId, propriedadeId, dataFato, quantidade, unidade, saida, valor, onChange, campo = "partidas", erroValidacao, compacto = false, deEstoque = false }: { produtoId: string; propriedadeId?: number; dataFato?: string; quantidade?: string; unidade?: string; saida: boolean; valor: DistribuicaoPartida[]; onChange: (p: DistribuicaoPartida[]) => void; campo?: string; erroValidacao?: { campo: string; mensagem: string }; compacto?: boolean; /** Nas telas do rebanho, "lote" também é o grupo de animais: qualifica como lote de estoque. */ deEstoque?: boolean }) {
+  const lote = deEstoque ? "lote de estoque" : "lote", lotes = deEstoque ? "lotes de estoque" : "lotes";
+  const Lote = lote[0].toUpperCase() + lote.slice(1), Lotes = lotes[0].toUpperCase() + lotes.slice(1);
   const [partidas, setPartidas] = useState<PartidaNutricional[]>([]);
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(false);
@@ -48,7 +52,7 @@ export function SelecaoPartidas({ produtoId, propriedadeId, dataFato, quantidade
   }, [produtoId, saida, validades, revisao]);
   useEffect(() => { let vivo = true; setPartidas([]); setCarregando(true); listarPartidasNutricionais(produtoId, saida ? propriedadeId : null).then((p) => { if (vivo) { setPartidas(p); setErro(null); } }).catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)); }).finally(() => { if (vivo) setCarregando(false); }); return () => { vivo = false; }; }, [produtoId, propriedadeId, saida, revisao]);
   useEffect(() => {
-    if (!valor.length) onChange([{ quantidade: quantidade ?? "" }]);
+    if (!valor.length) onChange([saida ? { quantidade: quantidade ?? "" } : { quantidade: quantidade ?? "", validade: null }]);
     else if (valor.length === 1 && quantidade != null && valor[0].quantidade !== quantidade) onChange([{ ...valor[0], quantidade }]);
   }, [valor, quantidade, onChange]);
   const sugerida = partidas.filter((p) => Number(p.saldo) > 0 && p.validade && p.validade.slice(0, 10) >= (dataFato || hoje())).sort((a, b) => (a.validade ?? "").localeCompare(b.validade ?? ""))[0];
@@ -58,30 +62,40 @@ export function SelecaoPartidas({ produtoId, propriedadeId, dataFato, quantidade
     alterar(i, { partidaId: id || undefined, validade: p?.validade?.slice(0, 10) ?? null, cienciaValidadeDesconhecida: false });
   }
   const comErro = !!erroValidacao;
+  // Na entrada, a validade é opcional: desligado, o item inteiro vai para o lote sem validade informada.
+  const informarValidade = !saida && !(valor.length <= 1 && (valor[0]?.validade ?? null) === null);
+  const loteSemValidade = previas["nao-informada"];
+  const descricaoToggle = informarValidade ? "O mesmo produto e a mesma validade compartilham o lote."
+    : loteSemValidade === undefined ? "Sem validade, a entrada vai para o lote sem validade informada."
+    : loteSemValidade ? `Sem validade, a entrada será somada ao lote ${nomeLoteProduto(loteSemValidade)}.` : "Sem validade, a entrada criará o lote sem validade informada.";
+  const alternarValidade = (ligar: boolean) => onChange([{ quantidade: quantidade ?? valor[0]?.quantidade ?? "", validade: ligar ? "" : null }]);
   const erroDeLinha = erroValidacao?.campo.startsWith(`${campo}.`) ? erroValidacao.campo.slice(campo.length + 1).split(".")[0] : undefined;
-  const mensagemErro = erroValidacao && <p id={`erro-${campo}`} role="alert" tabIndex={-1} className="flex items-start gap-1.5 text-sm font-semibold text-red-700 outline-none"><CircleAlert size={16} className="mt-px shrink-0" aria-hidden /><span>{erroValidacao.mensagem}</span></p>;
-  return <fieldset id={`campo-${campo}`} tabIndex={-1} aria-invalid={comErro || undefined} aria-describedby={comErro ? `erro-${campo}` : undefined} className={`mt-3 grid gap-3 outline-none ${compacto ? "border-t pt-3" : "rounded-lg border p-3"} ${comErro ? "border-red-400 ring-2 ring-red-200" : "border-border"}`}><legend className="px-1 text-sm font-semibold">Lotes por validade<AjudaCampo rotulo="Ajuda: agrupamento dos lotes" texto={<>O mesmo produto e a mesma validade compartilham o lote, independentemente do fornecedor.</>} /></legend><ErrorBox erro={erro} />{carregando && <p className="text-sm">Carregando lotes…</p>}
+  const mensagemErro = erroValidacao && <p id={`erro-${campo}`} role="alert" tabIndex={-1} className="flex items-start gap-1.5 text-sm font-semibold text-destructive outline-none"><CircleAlert size={16} className="mt-px shrink-0" aria-hidden /><span>{erroValidacao.mensagem}</span></p>;
+  return <fieldset id={`campo-${campo}`} tabIndex={-1} aria-invalid={comErro || undefined} aria-describedby={comErro ? `erro-${campo}` : undefined} className={`mt-3 grid gap-3 outline-none ${compacto ? "border-t pt-3" : saida ? "rounded-lg border p-3" : "rounded-lg"} ${comErro ? saida || compacto ? "border-red-400 ring-2 ring-red-200" : "ring-2 ring-red-200 ring-offset-4" : "border-border"}`}><legend className={saida ? "px-1 text-sm font-semibold" : "sr-only"}>{Lotes} por validade<AjudaCampo rotulo="Ajuda: agrupamento dos lotes" texto={<>O mesmo produto e a mesma validade compartilham o lote, independentemente do fornecedor.</>} /></legend><ErrorBox erro={erro} />{!saida && <ConfirmacaoCiencia id={`${campo}-informar-validade`} checked={informarValidade} onChange={alternarValidade} descricao={descricaoToggle}><span className="font-semibold">Informar validade</span></ConfirmacaoCiencia>}{carregando && <EsqueletoLinhas label={`Carregando ${lotes}`} linhas={2} />}
     {erro && <Button secondary onClick={() => setRevisao((r) => r + 1)}>Tentar novamente</Button>}
-    {saida && !carregando && !erro && !partidas.length && <p className="text-sm">Sem lotes disponíveis. Confira as entradas do produto no Estoque.</p>}
+    {saida && !carregando && !erro && !partidas.length && <p className="text-sm">Sem {lotes} disponíveis. Confira as entradas do produto no Estoque.</p>}
 
-    {saida && sugerida && <p className="text-sm">Vencimento conhecido mais próximo: <strong>{nomeLoteProduto(sugerida)}</strong> · {dataBR(sugerida.validade!)}. Confirme a escolha abaixo.</p>}
-    {valor.map((v, i) => {
+    {saida && sugerida && <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      <span>Vencimento mais próximo: <strong>{nomeLoteProduto(sugerida)}</strong> · {dataBR(sugerida.validade!)}.</span>
+      {/* A escolha continua explícita: um clique registra a sugestão; a seleção automática só vale quando autorizada nas configurações. */}
+      {valor.length === 1 && valor[0].partidaId !== sugerida.id && <Button secondary className="min-h-8 px-3 py-1 text-sm" onClick={() => selecionar(0, sugerida.id)}>Usar este {lote}</Button>}
+    </p>}
+    {(saida || informarValidade) && <div className={saida ? "contents" : "grid gap-3 border-l-[3px] border-border pl-4"}>{valor.map((v, i) => {
       const existente = v.validade !== undefined ? previas[v.validade ?? "nao-informada"] : undefined;
       const erroLinha = erroValidacao?.campo.startsWith(`${campo}.${i}.`);
-      return <div key={i} id={`campo-${campo}.${i}`} tabIndex={-1} aria-invalid={erroLinha || undefined} aria-describedby={erroLinha ? `erro-${campo}` : undefined} className={`grid gap-2 outline-none ${compacto ? "sm:grid-cols-2" : "rounded-lg border p-3"} ${erroLinha ? "border-red-400 ring-2 ring-red-200" : "border-border"}`}>
-        {saida ? <><label className="text-sm">Lote<SelectCampo aria-label={`Lote ${i + 1}`} aria-invalid={erroValidacao?.campo === `${campo}.${i}.partidaId` || undefined} aria-describedby={erroValidacao?.campo === `${campo}.${i}.partidaId` ? `erro-${campo}` : undefined} required className={classeInput} value={v.partidaId ?? ""} onValueChange={(valorSelecionado) => selecionar(i, valorSelecionado)}><option value="">Selecione um lote</option>{partidas.map((p) => <option key={p.id} value={p.id}>{nomeLoteProduto(p)} · saldo {Number(p.saldo).toLocaleString("pt-BR")} {unidade ?? ""} · validade {p.validade ? dataBR(p.validade) : "não informada"}</option>)}</SelectCampo></label>
-          {v.partidaId && v.validade === null && <ConfirmacaoCiencia id={`ciencia-${campo}-${i}`} obrigatorio erro={erroValidacao?.campo === `${campo}.${i}.cienciaValidadeDesconhecida` ? erroValidacao.mensagem : undefined} checked={v.cienciaValidadeDesconhecida ?? false} onChange={(confirmado) => alterar(i, { cienciaValidadeDesconhecida: confirmado })}>Estou ciente de que a validade deste lote não foi informada.</ConfirmacaoCiencia>}</>
-          : <><label className="text-sm">Validade<SelectCampo aria-label={`Situação da validade ${i + 1}`} aria-invalid={erroValidacao?.campo === `${campo}.${i}.validade` || undefined} aria-describedby={erroValidacao?.campo === `${campo}.${i}.validade` ? `erro-${campo}` : undefined} required className={classeInput} value={v.validade === undefined ? "" : v.validade === null ? "NAO_INFORMADA" : "INFORMADA"} onValueChange={(valorSelecionado) => alterar(i, { partidaId: undefined, validade: valorSelecionado === "NAO_INFORMADA" ? null : valorSelecionado === "INFORMADA" ? "" : undefined })}><option value="">Selecione</option><option value="INFORMADA">Informada</option><option value="NAO_INFORMADA">Não informada</option></SelectCampo></label>
-            {typeof v.validade === "string" && <label className="text-sm">Data de validade<input aria-label={`Validade do lote ${i + 1}`} aria-invalid={erroValidacao?.campo === `${campo}.${i}.validade` || undefined} aria-describedby={erroValidacao?.campo === `${campo}.${i}.validade` ? `erro-${campo}` : undefined} required type="date" value={v.validade} onChange={(e) => alterar(i, { validade: e.target.value })} className={classeInput} /></label>}
-            {v.validade !== undefined && v.validade !== "" && <p className="text-sm">{existente === undefined ? "Conferindo o lote desta validade…" : existente ? `Esta entrada será somada ao lote ${nomeLoteProduto(existente)}.` : "Esta entrada criará um lote para esta validade."}</p>}
+      return <div key={i} id={`campo-${campo}.${i}`} tabIndex={-1} aria-invalid={erroLinha || undefined} aria-describedby={erroLinha ? `erro-${campo}` : undefined} className={`grid gap-2 outline-none ${compacto || !saida ? "sm:grid-cols-2" : "rounded-lg border p-3"} ${!saida && i > 0 ? "border-t pt-3" : ""} ${erroLinha ? "border-red-400 ring-2 ring-red-200" : "border-border"}`}>
+        {saida ? <><label className="text-sm">{Lote}<SelectCampo aria-label={`${Lote} ${i + 1}`} aria-invalid={erroValidacao?.campo === `${campo}.${i}.partidaId` || undefined} aria-describedby={erroValidacao?.campo === `${campo}.${i}.partidaId` ? `erro-${campo}` : undefined} required className={classeInput} value={v.partidaId ?? ""} onValueChange={(valorSelecionado) => selecionar(i, valorSelecionado)}><option value="">Selecione um {lote}</option>{partidas.map((p) => <option key={p.id} value={p.id}>{nomeLoteProduto(p)} · saldo {Number(p.saldo).toLocaleString("pt-BR")} {unidade ?? ""} · validade {p.validade ? dataBR(p.validade) : "não informada"}</option>)}</SelectCampo></label>
+          {v.partidaId && v.validade === null && <ConfirmacaoCiencia id={`ciencia-${campo}-${i}`} obrigatorio erro={erroValidacao?.campo === `${campo}.${i}.cienciaValidadeDesconhecida` ? erroValidacao.mensagem : undefined} checked={v.cienciaValidadeDesconhecida ?? false} onChange={(confirmado) => alterar(i, { cienciaValidadeDesconhecida: confirmado })}>Estou ciente de que a validade deste {lote} não foi informada.</ConfirmacaoCiencia>}</>
+          : <><label className="text-sm">Data de validade *<DatePicker className="mt-1.5" aria-label={`Validade do lote ${i + 1}`} aria-invalid={erroValidacao?.campo === `${campo}.${i}.validade` || undefined} aria-describedby={erroValidacao?.campo === `${campo}.${i}.validade` ? `erro-${campo}` : undefined} required value={v.validade ?? ""} onChange={(valor) => alterar(i, { partidaId: undefined, validade: valor })} /></label>
             {!existente && <label className="text-sm">Nome do lote (opcional)<input aria-label={`Nome do lote ${i + 1}`} aria-invalid={erroValidacao?.campo === `${campo}.${i}.nome` || undefined} aria-describedby={erroValidacao?.campo === `${campo}.${i}.nome` ? `erro-${campo}` : undefined} maxLength={160} value={v.nome ?? ""} onChange={(e) => alterar(i, { nome: e.target.value.trim() ? e.target.value : undefined })} className={classeInput} /></label>}
+            {v.validade !== undefined && v.validade !== "" && <p className="text-sm sm:col-span-2">{existente === undefined ? "Conferindo o lote desta validade…" : existente ? `Esta entrada será somada ao lote ${nomeLoteProduto(existente)}.` : "Esta entrada criará um lote para esta validade."}</p>}
           </>}
-        {!(compacto && valor.length === 1 && quantidade != null) && <label className="text-sm">Quantidade {unidade && `(${unidade})`}<input aria-label={`Quantidade do lote ${i + 1}`} aria-invalid={erroValidacao?.campo === `${campo}.${i}.quantidade` || undefined} aria-describedby={erroValidacao?.campo === `${campo}.${i}.quantidade` ? `erro-${campo}` : undefined} required type="number" min="0.001" step="0.001" readOnly={valor.length === 1 && quantidade != null} value={v.quantidade} onChange={(e) => alterar(i, { quantidade: e.target.value })} className={classeInput} /></label>}
-        {valor.length > 1 && <Button secondary onClick={() => onChange(valor.filter((_, j) => i !== j))}>Remover lote</Button>}
+        {!((compacto || !saida) && valor.length === 1 && quantidade != null) && <label className="text-sm">Quantidade {unidade && `(${unidade})`}<input aria-label={`Quantidade do ${lote} ${i + 1}`} aria-invalid={erroValidacao?.campo === `${campo}.${i}.quantidade` || undefined} aria-describedby={erroValidacao?.campo === `${campo}.${i}.quantidade` ? `erro-${campo}` : undefined} required type="number" min="0.001" step="0.001" readOnly={valor.length === 1 && quantidade != null} value={v.quantidade} onChange={(e) => alterar(i, { quantidade: e.target.value })} className={classeInput} /></label>}
+        {valor.length > 1 && <Button secondary onClick={() => onChange(valor.filter((_, j) => i !== j))}>Remover {lote}</Button>}
         {erroDeLinha === String(i) && erroValidacao?.campo !== `${campo}.${i}.cienciaValidadeDesconhecida` && mensagemErro}
       </div>;
     })}
-    <Button secondary className={compacto ? "justify-self-start" : undefined} onClick={() => onChange([...valor, { quantidade: "" }])}>{valor.length <= 1 ? saida ? "Dividir entre lotes" : "Recebimento com validades diferentes" : "Adicionar outro lote"}</Button>{valor.length > 1 && <p className="text-sm text-ink-3">A soma deve conferir com {quantidade ?? "a quantidade do movimento"} {unidade ?? ""}. Linhas com a mesma validade serão somadas.</p>}
+    <Button secondary className={compacto || !saida ? "justify-self-start" : undefined} onClick={() => onChange([...valor, saida ? { quantidade: "" } : { quantidade: "", validade: "" }])}>{valor.length <= 1 ? saida ? `Dividir entre ${lotes}` : "Recebimento com validades diferentes" : `Adicionar outro ${lote}`}</Button>{valor.length > 1 && <p className="text-sm text-ink-3">A soma deve conferir com {quantidade ?? "a quantidade do movimento"} {unidade ?? ""}. Linhas com a mesma validade serão somadas.</p>}</div>}
     {erroDeLinha === undefined && mensagemErro}
   </fieldset>;
 }

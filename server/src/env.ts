@@ -16,6 +16,7 @@ const appBaseUrlSchema = z.string().trim().transform((valor, ctx) => {
 const envSchema = z
   .object({
     DATABASE_URL: z.string().url("DATABASE_URL ausente ou inválida — copie de server/.env.example"),
+    REPRODUCAO_AUTOMACAO_ENABLED: z.enum(["true", "false"]).default("false").transform(v => v === "true"),
     ALERTAS_CRON_ENABLED: z.enum(["true", "false"]).default("false").transform(v => v === "true"),
     PORT: z.coerce.number().int().positive().default(41873),
     JWT_SECRET: z.string().min(8).default("dev-secret-trocar-em-producao"),
@@ -32,6 +33,8 @@ const envSchema = z
     SHARED_ACCESS_TOKEN: z.string().min(16).optional(),
 
     NUTRICAO_MENSAL_ENABLED: z.enum(["true", "false"]).default("false").transform(v => v === "true"),
+    LEILOES_PROGRAMA_ENABLED: z.enum(["true", "false"]).default("false").transform(v => v === "true"),
+    LEILOES_ERURAL_ENABLED: z.enum(["true", "false"]).default("false").transform(v => v === "true"),
     NUTRICAO_AUTOMACAO_ENABLED: z.enum(["true", "false"]).default("false").transform(v => v === "true"),
 
     // --- OpenAI (provider único do app) ---

@@ -1,11 +1,11 @@
 import { Prisma } from "@prisma/client";
-import { temArea, temPermissao, type Area } from "./auth/papeis.js";
+import { temArea, temPermissao, type Area, type Flag } from "./auth/papeis.js";
 import type { UsuarioContexto } from "./auth/sessao.js";
 
 export type LinhaBusca = { tipo: string; id: string; label: string; contexto: string; alvoId: string; propriedadeId: number | null };
 export type FonteBusca = {
   tipo: string; grupo: string; tab: string; area?: Area | "estoque"; aba?: string;
-  valores?: boolean; gestao?: boolean; global?: boolean; consulta: Prisma.Sql;
+  flag?: Flag; valores?: boolean; gestao?: boolean; global?: boolean; consulta: Prisma.Sql;
   caminho: (r: LinhaBusca) => string;
 };
 const sql = Prisma.sql;
@@ -23,6 +23,15 @@ function fatoAnimal(tipo: string, tabela: string, grupo: string, titulo: Prisma.
     consulta: sql`SELECT t.id, concat_ws(' — ', ${titulo}, a.brinco, a.nome) AS label, concat_ws(' › ', ${grupo}::text, p.nome, to_char(t.data, 'DD/MM/YYYY')) AS contexto, concat_ws(' ', ${titulo}, a.brinco, a.nome, to_char(t.data, 'DD/MM/YYYY')) AS texto, a.id AS "alvoId", t."propriedadeId" FROM ${Prisma.raw('pecuaria."' + tabela + '"')} t JOIN pecuaria."Animal" a ON a.id = t."animalId" LEFT JOIN public."Propriedade" p ON p.id = t."propriedadeId"`, caminho };
 }
 export const FONTES_BUSCA: FonteBusca[] = [
+  { tipo: "referencia-medicamento", grupo: "Referências de medicamentos", tab: "estoque", area: "estoque", global: true,
+    consulta: sql`SELECT p.id::text AS id, concat_ws(' — ', p.nome, p.apresentacao) AS label,
+      concat_ws(' › ', CASE WHEN p."orientacaoBula"->>'versao' = '3' THEN 'Referência oficial parcial' ELSE 'Referência oficial' END, f.nome) AS contexto,
+      concat_ws(' ', p.nome, p.apresentacao, f.nome) AS texto,
+      p.id::text AS "alvoId", NULL::integer AS "propriedadeId"
+      FROM public."ProdutoCatalogo" p LEFT JOIN public."FabricanteProduto" f ON f.id = p."fabricanteId"
+      WHERE p.ativo AND p."orientacaoBula" IS NOT NULL`,
+    caminho: r => `/estoque?aba=catalogo&referenciaCatalogo=${encodeURIComponent(r.id)}&buscaCatalogo=${encodeURIComponent(r.label.split(" — ")[0])}` },
+
   { tipo: "animal", grupo: "Animais", tab: "pec-rebanho", area: "pecuaria",
     consulta: sql`SELECT a.id, concat_ws(' — ', a.brinco, nullif(a.nome, '')) AS label, concat_ws(' › ', 'Rebanho', p.nome) AS contexto, concat_ws(' ', a.brinco, a.nome, a."brincoEletronico", a.sisbov, a."codigoProvisorio", a."ideagriId"::text) AS texto, a.id AS "alvoId", loc."propriedadeId" FROM pecuaria."Animal" a ${localAnimal}`,
     caminho: r => `/pecuaria/rebanho/animais/${r.id}` },
@@ -67,13 +76,15 @@ export const FONTES_BUSCA: FonteBusca[] = [
     consulta: sql`SELECT t.id, t.nome AS label, 'Genética › Raças'::text AS contexto, concat_ws(' ', t.nome, t.sigla) AS texto, t.id AS "alvoId", NULL::integer AS "propriedadeId" FROM pecuaria."Raca" t` },
   cadastro("categoria-animal", "CategoriaAnimal", "Categorias do rebanho", "/configuracoes/pecuaria/rebanho/categorias"),
   cadastro("doenca", "Doenca", "Doenças", "/configuracoes/pecuaria/sanidade/doencas"),
-  cadastro("tipo-exame", "TipoExame", "Tipos de exame", "/configuracoes/pecuaria/sanidade/tipos-exame"),
+  { ...cadastro("tipo-exame", "TipoExame", "Tipos de exame", "/configuracoes/pecuaria/sanidade/tipos-exame"),
+    consulta: sql`SELECT t.id, CASE WHEN t.id = 'b0841f3c-3f88-4c2d-9d0d-3ef33d49b841' THEN 'Escore de condição corporal (ECC)' ELSE t.nome END AS label, 'Tipos de exame'::text AS contexto, concat_ws(' ', t.nome, CASE WHEN t.id = 'b0841f3c-3f88-4c2d-9d0d-3ef33d49b841' THEN 'Escore de condição corporal (ECC)' END) AS texto, t.id AS "alvoId", NULL::integer AS "propriedadeId" FROM pecuaria."TipoExame" t`,
+    caminho: r => `/configuracoes/pecuaria/sanidade/tipos-exame?cadastroId=${encodeURIComponent(r.id)}&busca=${encodeURIComponent(r.label)}` },
   cadastro("tipo-aplicacao", "TipoAplicacaoSanitaria", "Tipos de aplicação", "/configuracoes/pecuaria/sanidade/tipos-aplicacao"),
   { tipo: "ocorrencia", grupo: "Ocorrências sanitárias", tab: "pec-sanidade", area: "pecuaria",
     consulta: sql`SELECT t.id, concat_ws(' — ', coalesce(t."doencaNomeSnapshot", d.nome), a.brinco, a.nome) AS label, concat_ws(' › ', 'Sanidade', p.nome, to_char(t.inicio, 'DD/MM/YYYY')) AS contexto, concat_ws(' ', d.nome, t."doencaNomeSnapshot", a.brinco, a.nome) AS texto, a.id AS "alvoId", t."propriedadeId" FROM pecuaria."OcorrenciaSanitaria" t JOIN pecuaria."Animal" a ON a.id = t."animalId" JOIN pecuaria."Doenca" d ON d.id = t."doencaId" LEFT JOIN public."Propriedade" p ON p.id = t."propriedadeId"`,
     caminho: r => `/pecuaria/sanidade?aba=ocorrencias&detalheTipo=ocorrencia&detalheId=${r.id}` },
   { tipo: "exame", grupo: "Exames", tab: "pec-sanidade", area: "pecuaria",
-    consulta: sql`SELECT t.id, concat_ws(' — ', e.nome, a.brinco, a.nome) AS label, concat_ws(' › ', 'Exames', p.nome, to_char(t.data, 'DD/MM/YYYY')) AS contexto, concat_ws(' ', e.nome, a.brinco, a.nome, t.responsavel) AS texto, a.id AS "alvoId", t."propriedadeId" FROM pecuaria."ExameAnimal" t JOIN pecuaria."Animal" a ON a.id = t."animalId" JOIN pecuaria."TipoExame" e ON e.id = t."tipoExameId" LEFT JOIN public."Propriedade" p ON p.id = t."propriedadeId"`,
+    consulta: sql`SELECT t.id, concat_ws(' — ', CASE WHEN e.id = 'b0841f3c-3f88-4c2d-9d0d-3ef33d49b841' THEN 'Escore de condição corporal (ECC)' ELSE e.nome END, a.brinco, a.nome) AS label, concat_ws(' › ', 'Exames', p.nome, to_char(t.data, 'DD/MM/YYYY')) AS contexto, concat_ws(' ', e.nome, CASE WHEN e.id = 'b0841f3c-3f88-4c2d-9d0d-3ef33d49b841' THEN 'Escore de condição corporal (ECC)' END, a.brinco, a.nome, t.responsavel) AS texto, a.id AS "alvoId", t."propriedadeId" FROM pecuaria."ExameAnimal" t JOIN pecuaria."Animal" a ON a.id = t."animalId" JOIN pecuaria."TipoExame" e ON e.id = t."tipoExameId" LEFT JOIN public."Propriedade" p ON p.id = t."propriedadeId"`,
     caminho: r => `/pecuaria/sanidade?aba=exames&detalheTipo=exame&detalheId=${r.id}` },
   { tipo: "venda-leite", grupo: "Vendas de leite", tab: "pec-leite", area: "pecuaria", valores: true,
     consulta: sql`SELECT t.id, t.referencia AS label, concat_ws(' › ', 'Leite', p.nome, pa.nome) AS contexto, concat_ws(' ', t.referencia, pa.nome) AS texto, t.id AS "alvoId", t."propriedadeId" FROM pecuaria."OperacaoComercialLeite" t JOIN public."Propriedade" p ON p.id = t."propriedadeId" JOIN public."Parceiro" pa ON pa.id = t."parceiroId"`,
@@ -89,6 +100,16 @@ export const FONTES_BUSCA: FonteBusca[] = [
     caminho: r => r.alvoId === "SANITARIO" ? `/pecuaria/sanidade?aba=agenda&rodadaId=${r.id}` : `/pecuaria/reproducao/programacoes/${r.id}` },
   fatoAnimal("tentativa", "TentativaReprodutiva", "Tentativas reprodutivas", sql`concat('Tentativa ', t.tipo, ' ', t.ordem)`, r => `/pecuaria/reproducao?rotina=ciclos&visao=historico&animalId=${r.alvoId}&tentativaId=${r.id}`),
   fatoAnimal("parto", "PartoAnimal", "Partos", sql`concat('Parto ', t.tipo)`, r => `/pecuaria/reproducao/partos/${r.id}`),
+  { tipo: "envio-aplicacoes-tablet", grupo: "Aplicações do tablet", tab: "pec-sanidade", area: "pecuaria", flag: "revisarAplicacoesTablet",
+    consulta: sql`SELECT e.id, concat_ws(' — ', 'Aplicações do tablet', animais.rotulo) AS label,
+      concat_ws(' › ', p.nome, e."autorNome", to_char(e.data, 'DD/MM/YYYY')) AS contexto,
+      concat_ws(' ', animais.rotulo, e."autorNome", to_char(e.data, 'DD/MM/YYYY'),
+        (SELECT string_agg(item->>'nome', ' ') FROM jsonb_array_elements(e.itens) AS item)) AS texto,
+      e.id AS "alvoId", e."propriedadeId"
+      FROM pecuaria."EnvioAplicacoesTablet" e JOIN public."Propriedade" p ON p.id = e."propriedadeId"
+      LEFT JOIN LATERAL (SELECT string_agg(concat_ws(' ', a.brinco, a.nome), ' / ' ORDER BY a.brinco) AS rotulo
+        FROM pecuaria."Animal" a WHERE a.id = ANY(e."animalIds")) animais ON true`,
+    caminho: r => `/pecuaria/sanidade/tablet/aprovacao?envio=${encodeURIComponent(r.id)}` },
   fatoAnimal("aplicacao", "AplicacaoProduto", "Aplicações sanitárias", sql`t."nomeProdutoAplicado"`, r => `/pecuaria/sanidade?aba=aplicacoes&aplicacaoId=${r.id}&animalId=${r.alvoId}`, "pec-sanidade"),
   { tipo: "fechamento-nutricao", grupo: "Fechamentos nutricionais", tab: "pec-nutricao", area: "pecuaria",
     consulta: sql`SELECT t.id, concat('Consumo — ', l.nome, ' — ', to_char(t.inicio, 'DD/MM/YYYY')) AS label, concat_ws(' › ', 'Nutrição', p.nome) AS contexto, concat_ws(' ', l.nome, 'consumo fechamento', to_char(t.inicio, 'DD/MM/YYYY'), to_char(t.fim, 'DD/MM/YYYY')) AS texto, l.id AS "alvoId", t."propriedadeId" FROM pecuaria."FechamentoConsumo" t JOIN pecuaria."Lote" l ON l.id = t."loteId" JOIN public."Propriedade" p ON p.id = t."propriedadeId"`,
@@ -121,6 +142,7 @@ export const FONTES_BUSCA: FonteBusca[] = [
 
 export function fontesAutorizadas(u: UsuarioContexto): FonteBusca[] {
   return FONTES_BUSCA.filter(f => {
+    if (f.flag && !temPermissao(u, f.flag)) return false;
     if (f.gestao && !temPermissao(u, "gerenciarAcessos")) return false;
     if (f.area === "estoque" ? !temArea(u, "pecuaria") && !temArea(u, "financeiro") : f.area && !temArea(u, f.area)) return false;
     if (f.aba && !u.dono && !u.abas.includes(f.aba) && !(f.aba === "caixinha" && u.abas.includes("cadastros"))) return false;
@@ -131,13 +153,38 @@ export function fontesAutorizadas(u: UsuarioContexto): FonteBusca[] {
 export const normalizarTermoBusca = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 export const escaparTermoBusca = (s: string) => s.replace(/[!%_]/g, c => `!${c}`);
 const normalizado = (campo: Prisma.Sql) => sql`translate(lower(normalize(${campo}, NFC)), 'áàâãäéèêëíìîïóòôõöúùûüçñ', 'aaaaaeeeeiiiiooooouuuucn')`;
-export function montarConsultaBusca(q: string, fontes: FonteBusca[], propriedadeId: number | null): Prisma.Sql {
+/** Forma compacta: só letras e dígitos, para "dev001" achar "DEV-001" e "DEV 001". */
+export const compactarTermoBusca = (s: string) => normalizarTermoBusca(s).replace(/[^a-z0-9]/g, "");
+const compacto = (campo: Prisma.Sql) => sql`regexp_replace(${normalizado(campo)}, '[^a-z0-9]', '', 'g')`;
+/** Termo só numérico sem zeros à esquerda ("035" → "35"); nulo quando há letras. */
+export const numeroDoTermo = (q: string): string | null => /^\d{1,30}$/.test(q.trim()) ? (q.trim().replace(/^0+/, "") || "0") : null;
+/** Prioridade entre fontes no mesmo nível de correspondência: o animal antes dos fatos e documentos ligados a ele. */
+const PRIORIDADE_FONTE: Record<string, number> = { animal: 0, lote: 1 };
+export function montarConsultaBusca(q: string, fontes: FonteBusca[], propriedadeId: number | null, limitePorFonte = 6): Prisma.Sql {
   const termos = normalizarTermoBusca(q.trim()).split(/\s+/).filter(Boolean);
   const inteira = escaparTermoBusca(normalizarTermoBusca(q.trim()));
-  const consultas = fontes.map(f => sql`(SELECT ${f.tipo}::text AS tipo, b.id, b.label, b.contexto, b."alvoId", b."propriedadeId",
-    CASE WHEN b.id = ${q.trim()} OR split_part(${normalizado(sql`regexp_replace(b.label, '^(Movimento |Compromisso )', '')`)}, ' — ', 1) = ${normalizarTermoBusca(q.trim())} THEN 0 WHEN ${normalizado(sql`b.label`)} LIKE ${inteira + '%'} ESCAPE '!' THEN 1 ELSE 2 END AS ordem
-    FROM (${f.consulta}) b WHERE (${Prisma.join(termos.map(t => sql`${normalizado(sql`concat_ws(' ', b.texto, ${f.grupo}::text, ${f.tipo}::text)`)} LIKE ${'%' + escaparTermoBusca(t) + '%'} ESCAPE '!'`), ' AND ')} OR b.id = ${q.trim()})
+  const qCompacto = compactarTermoBusca(q);
+  const qNumero = numeroDoTermo(q);
+  // Identificador do rótulo: o que vem antes do primeiro " — ", sem o prefixo de movimentos/compromissos.
+  const identificador = sql`split_part(regexp_replace(b.label, '^(Movimento |Compromisso )', ''), ' — ', 1)`;
+  // Número do identificador sem zeros à esquerda: "DEV-035" e "OP-0035" valem 35.
+  const numeroIdentificador = sql`nullif(ltrim(regexp_replace(${identificador}, '[^0-9]', '', 'g'), '0'), '')`;
+  const exato = [
+    sql`b.id = ${q.trim()}`,
+    sql`${normalizado(identificador)} = ${normalizarTermoBusca(q.trim())}`,
+    ...(qCompacto.length >= 2 ? [sql`${compacto(identificador)} = ${qCompacto}`] : []),
+    ...(qNumero != null ? [sql`coalesce(${numeroIdentificador}, CASE WHEN ${identificador} ~ '[0-9]' THEN '0' END) = ${qNumero}`] : []),
+  ];
+  const consultas = fontes.map(f => {
+    const texto = sql`concat_ws(' ', b.texto, ${f.grupo}::text, ${f.tipo}::text)`;
+    const porTermos = Prisma.join(termos.map(t => sql`${normalizado(texto)} LIKE ${'%' + escaparTermoBusca(t) + '%'} ESCAPE '!'`), ' AND ');
+    // Sem separadores, o termo inteiro também casa com identificadores escritos com hífen/espaço.
+    const porCompacto = qCompacto.length >= 3 && /[a-z]/.test(qCompacto) && /\d/.test(qCompacto) ? sql` OR ${compacto(sql`b.texto`)} LIKE ${'%' + qCompacto + '%'}` : Prisma.empty;
+    return sql`(SELECT ${f.tipo}::text AS tipo, b.id, b.label, b.contexto, b."alvoId", b."propriedadeId", ${PRIORIDADE_FONTE[f.tipo] ?? 2}::integer AS prioridade,
+    CASE WHEN ${Prisma.join(exato, ' OR ')} THEN 0 WHEN ${normalizado(sql`b.label`)} LIKE ${inteira + '%'} ESCAPE '!'${qCompacto.length >= 2 ? sql` OR ${compacto(sql`b.label`)} LIKE ${qCompacto + '%'}` : Prisma.empty} THEN 1 ELSE 2 END AS ordem
+    FROM (${f.consulta}) b WHERE ((${porTermos})${porCompacto} OR b.id = ${q.trim()})
     ${propriedadeId == null || f.global ? Prisma.empty : sql`AND b."propriedadeId" = ${propriedadeId}`}
-    ORDER BY ordem, b.label, b.id LIMIT 6)`);
-  return sql`SELECT tipo, id, label, contexto, "alvoId", "propriedadeId" FROM (${Prisma.join(consultas, ' UNION ALL ')}) resultados ORDER BY ordem, label, tipo, id LIMIT 120`;
+    ORDER BY ordem, b.label, b.id LIMIT ${limitePorFonte})`;
+  });
+  return sql`SELECT tipo, id, label, contexto, "alvoId", "propriedadeId" FROM (${Prisma.join(consultas, ' UNION ALL ')}) resultados ORDER BY ordem, prioridade, label, tipo, id LIMIT 120`;
 }

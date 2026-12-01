@@ -3,6 +3,7 @@ import { prisma } from "../../../db.js";
 import { diferencas } from "./auditoria.calc.js";
 import { resumoAuditoria } from "./mappers.js";
 import type { AuditoriaAnimalQuery } from "./schemas.js";
+import { lastroFatoAnimalTx } from "./lastro-fato-animal.js";
 
 const ENTIDADES = {
   REBANHO: {
@@ -20,12 +21,12 @@ const ENTIDADES = {
     ExposicaoTouro: "Exposição ao touro", ParticipanteVisita: "Participação em visita", ParticipanteIatf: "Participação IATF",
     TarefaIatf: "Tarefa IATF", DecisaoElegibilidadeCiclo: "Decisão de elegibilidade",
     VinculoPesagemParto: "Pesagem do parto", DemandaAcompanhamentoReprodutivo: "Demanda de acompanhamento reprodutivo",
-    VinculoPoliticaCiclo: "Política reprodutiva aplicada",
+    VinculoPoliticaCiclo: "Política reprodutiva aplicada", VinculoPesagemSecagem: "Pesagem da secagem", LoteColostro: "Retirada de colostro",
   },
   SANIDADE: {
     OcorrenciaSanitaria: "Ocorrência sanitária", AplicacaoProduto: "Aplicação sanitária", ExameAnimal: "Exame",
     ExecucaoProtocoloSanitario: "Execução de protocolo sanitário", TarefaSanitaria: "Tarefa sanitária",
-    TarefaProtocolo: "Tarefa de protocolo", ParticipacaoProtocolo: "Participação em protocolo",
+    TarefaProtocolo: "Tarefa de protocolo", ParticipacaoProtocolo: "Participação em protocolo", NecessidadeSanitaria: "Necessidade sanitária (alerta)",
   },
   NUTRICAO: { FechamentoConsumo: "Fechamento de consumo nutricional" },
 } satisfies Record<string, Record<string, string>>;
@@ -35,6 +36,9 @@ const REGISTROS: Record<string, { eixo: Eixo | null; nome: string }> = {
   ...Object.fromEntries(Object.entries(ENTIDADES).flatMap(([eixo, entidades]) => Object.entries(entidades).map(([entidade, nome]) => [entidade, { eixo: eixo as Eixo, nome }]))),
   // Finalidade gerencial não determina o eixo operacional do fato de origem.
   ClassificacaoCustoPecuaria: { eixo: null, nome: "Classificação de custo" },
+  // Fatos do leite ainda sem eixo próprio na ficha: legíveis, sem inventar classificação.
+  MedicaoLeite: { eixo: null, nome: "Medição de leite" }, AmostraQualidadeLeite: { eixo: null, nome: "Amostra de qualidade do leite" },
+  ParcelaDestinoLeite: { eixo: null, nome: "Destino do leite" }, ParticipacaoBezerreiro: { eixo: null, nome: "Participação no bezerreiro" },
 };
 const ACOES: Record<string, string> = {
   CADASTRO: "Cadastro", REGISTRO: "Registro", REGISTRO_MANEJO: "Registro por manejo", CONFIRMACAO: "Confirmação",
@@ -109,6 +113,8 @@ export async function consultarAuditoriaAnimal(animalId: string, filtros: Audito
       if (identidades.has(chave)) return false;
       identidades.add(chave); return true;
     });
+    // Consulta de um fato específico: além das alterações, o lastro do próprio fato.
+    const fato = filtros.entidade && filtros.entidadeId ? await lastroFatoAnimalTx(tx, animalId, filtros.entidade, filtros.entidadeId) : null;
     const responsaveis = new Map<number, string>();
     for (const o of opcoes) if (o.usuarioId != null && o.usuario) responsaveis.set(o.usuarioId, o.usuario.nome);
     return {
@@ -131,6 +137,7 @@ export async function consultarAuditoriaAnimal(animalId: string, filtros: Audito
         };
       }),
       total,
+      ...(fato ? { fato } : {}),
       transicoes: transicoesUnicas.map(t => {
         const campos = t.entidade === "LocalizacaoAnimal" ? ["propriedadeId", "loteId"] : ["aptidao"];
         const projetar = (valor: unknown) => {

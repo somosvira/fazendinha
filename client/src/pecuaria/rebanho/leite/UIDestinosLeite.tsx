@@ -1,14 +1,16 @@
+import { BuscaLista } from "@/components/BuscaLista";
+import { DatePicker } from "../../../components/DatePicker";
 import { Plus } from "lucide-react";
 import { ListaConsultaLeite } from "./ListaConsultaLeite";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
 import { BarraConsulta } from "../../../financeiro/BarraConsulta";
 import { CampoFiltro } from "../../../financeiro/PainelFiltros";
 import { useRascunhoConsulta } from "../../../financeiro/useRascunhoConsulta";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { PainelCadastro } from "@/financeiro/PainelCadastro";
 import { CabecalhoTabela, TabelaFinanceira, Paginacao } from "../../../financeiro/financeiro-ui";
 import { Button } from "@/components/ui/button";
 import { DialogConsultaLeite as SecaoDetalhesLeite } from "./DialogConsultaLeite";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { listarProdutos, type ProdutoDTO } from "../../../estoque/api";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
 import { consultarLeite, registrarLeite } from "./operacoes-api";
@@ -24,8 +26,11 @@ import {
   type ParcelaDestinoDraft,
 } from "./destinos-types";
 import "./operacoes.css";
+import { Empty } from "@/financeiro/financeiro-ui";
+import { ICONES_TABELA } from "../../../components/iconesTabela";
 interface HistoricoDestinos {
-  itens: DestinoLeiteDTO[];
+  consolidado?: boolean;
+  itens: (DestinoLeiteDTO & { sitio?: string | null })[];
   total: number;
   pagina: number;
   porPagina: number;
@@ -52,11 +57,14 @@ const novoRascunho = (): RascunhoDestino => ({
 });
 const dataPt = (data: string) =>
   data.slice(0, 10).split("-").reverse().join("/");
-export function DestinosLeite({ podeLancar, aoMudou }: { podeLancar: boolean; aoMudou?: () => void }) {
+export function DestinosLeite({ podeLancar: podeLancarPerfil, aoMudou }: { podeLancar: boolean; aoMudou?: () => void }) {
   const sitio = getPropriedadeAtiva();
   const [novo, setNovo] = useState(false);
   const [data, setData] = useState(hojeOperacional);
   const [historico, setHistorico] = useState<HistoricoDestinos | null>(null);
+  // Registrar e estornar exigem um sítio: em Consolidado (resposta do servidor) o histórico é só leitura.
+  const consolidado = historico?.consolidado === true;
+  const podeLancar = podeLancarPerfil && !consolidado;
   const [de, setDe] = useState("");
   const [ate, setAte] = useState("");
   const [pagina, setPagina] = useState(1);
@@ -69,13 +77,16 @@ export function DestinosLeite({ podeLancar, aoMudou }: { podeLancar: boolean; ao
   const [motivo, setMotivo] = useState("");
   const [estornando, setEstornando] = useState(false);
   const geracao = useRef(0);
+  const [busca, setBusca] = useState(""), [buscaAplicada, setBuscaAplicada] = useState("");
+  // Busca enquanto digita; a espera evita uma consulta por tecla.
+  useEffect(() => { const t = setTimeout(() => { setBuscaAplicada(busca.trim()); setPagina(1); }, 300); return () => clearTimeout(t); }, [busca]);
   useEffect(() => {
     const atual = ++geracao.current;
     setOcupado(true);
     setErro("");
-    setHistorico(null);
     const params = new URLSearchParams({
       pagina: String(pagina),
+      ...(buscaAplicada ? { busca: buscaAplicada } : {}),
       ...(de ? { de } : {}),
       ...(ate ? { ate } : {}),
     });
@@ -97,7 +108,7 @@ export function DestinosLeite({ podeLancar, aoMudou }: { podeLancar: boolean; ao
     return () => {
       geracao.current++;
     };
-  }, [sitio, de, ate, pagina, revisao]);
+  }, [sitio, de, ate, pagina, revisao, buscaAplicada]);
   async function confirmarEstorno() {
     if (!estorno || estornando || !podeLancar) return;
     if (motivo.trim().length < 5) {
@@ -134,36 +145,29 @@ export function DestinosLeite({ podeLancar, aoMudou }: { podeLancar: boolean; ao
       setEstornando(false);
     }
   }
+  const campoData = <label>
+    Data do fornecimento
+    <DatePicker value={data} max={hojeOperacional()} onChange={valor => { if (dataValida(valor)) setData(valor); }} />
+  </label>;
   return (
     <section className="leite-operacoes">
-      <CabecalhoTabela titulo="Histórico de fornecimentos" ajuda="Fornecimentos com origem e volume por animal." rotuloAjuda="Sobre destinos internos" acao={podeLancar ? <Button onClick={() => setNovo(true)}><Plus size={17} aria-hidden />Registrar fornecimento</Button> : undefined} />
+      <CabecalhoTabela titulo="Histórico de fornecimentos" rotuloAjuda="Sobre destinos internos" acao={podeLancar ? <Button onClick={() => setNovo(true)}><Plus size={17} aria-hidden />Registrar fornecimento</Button> : undefined} />
       {podeLancar && novo ? (
-        <Dialog open onOpenChange={setNovo}><DialogContent className="leite-consulta-dialog" data-fin-scroll="conteudo" aria-describedby={undefined}><DialogHeader><DialogTitle>Registrar fornecimento</DialogTitle></DialogHeader>
-          <label>
-            Data do fornecimento
-            <input
-              type="date"
-              value={data}
-              max={hojeOperacional()}
-              onChange={(e) => setData(e.target.value)}
-            />
-          </label>
-          {dataValida(data) && (
-            <FormularioDestino
-              key={`${sitio}:${data}:${revisao}`}
-              data={data}
-              sitio={sitio}
-              aoSalvar={() => {
-                setAviso(
-                  "Destino registrado e volume baixado uma vez do estoque.",
-                );
-                setRevisao((r) => r + 1);
-                aoMudou?.();
-                setNovo(false);
-              }}
-            />
-          )}
-        </DialogContent></Dialog>
+        <FormularioDestino
+          key={`${sitio}:${data}:${revisao}`}
+          data={data}
+          sitio={sitio}
+          campoData={campoData}
+          aoFechar={() => setNovo(false)}
+          aoSalvar={() => {
+            setAviso("Destino registrado e volume baixado uma vez do estoque.");
+            setRevisao(r => r + 1);
+            aoMudou?.();
+            setNovo(false);
+          }}
+        />
+      ) : consolidado && podeLancarPerfil ? (
+        <p className="text-sm text-ink-3">Para registrar um fornecimento, escolha um sítio na barra lateral.</p>
       ) : !podeLancar ? (
         <p>
           Acesso de consulta. Os destinos registrados permanecem disponíveis no
@@ -171,14 +175,15 @@ export function DestinosLeite({ podeLancar, aoMudou }: { podeLancar: boolean; ao
         </p>
       ) : null}
       {aviso && <p role="status">{aviso}</p>}
-      <BarraConsulta edicaoFiltros={filtros} adicionais={<><CampoFiltro rotulo="Desde"><input type="date" value={filtros.rascunho.de} onChange={e => filtros.editar("de", e.target.value)} /></CampoFiltro><CampoFiltro rotulo="Até"><input type="date" value={filtros.rascunho.ate} min={filtros.rascunho.de || undefined} onChange={e => filtros.editar("ate", e.target.value)} /></CampoFiltro></>} />
+      <BarraConsulta edicaoFiltros={filtros} adicionais={<><CampoFiltro rotulo="Desde"><DatePicker value={filtros.rascunho.de} onChange={(valor) => filtros.editar("de", valor)} /></CampoFiltro><CampoFiltro rotulo="Até"><DatePicker value={filtros.rascunho.ate} min={filtros.rascunho.de || undefined} onChange={(valor) => filtros.editar("ate", valor)} /></CampoFiltro></>}><BuscaLista rotulo="Buscar registro" placeholder="Buscar responsável, animal ou observação" valor={busca} onChange={setBusca} /></BarraConsulta>
       {erro && <p role="alert">{erro} <Button variant="outline" onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button></p>}
       {ocupado && <p role="status">Consultando os destinos…</p>}
       {historico && (
         <>
-          <ListaConsultaLeite tituloDe={d => nomeNaturezaDestino(d.natureza)} detalheDe={d => dataPt(d.data)} layout="linhas" destaque="litros" preferencia="destinosLeiteVisualizacao" compacta rotulo="Destinos registrados" itens={historico.itens} chaveDe={d => d.id} colunas={[
+          <ListaConsultaLeite icone={ICONES_TABELA.parceiro} compacta rotulo="Destinos registrados" itens={historico.itens} chaveDe={d => d.id} colunas={[
             { chave: "data", titulo: "Data", principal: true, celula: d => dataPt(d.data) },
-            { chave: "natureza", titulo: "Natureza", ocultarNoCartao: true, celula: d => nomeNaturezaDestino(d.natureza) },
+            ...(consolidado ? [{ chave: "sitio", titulo: "Sítio", celula: (d: DestinoLeiteDTO & { sitio?: string | null }) => d.sitio ?? "—" }] : []),
+            { chave: "natureza", titulo: "Natureza", celula: d => nomeNaturezaDestino(d.natureza) },
             { chave: "litros", titulo: "Volume", alinhamento: "direita", celula: d => formatarLitros(d.quantidadeLitros) },
             { chave: "animais", titulo: "Animais", alinhamento: "direita", celula: d => d.parcelas.length },
             { chave: "situacao", titulo: "Situação", celula: d => d.status === "ESTORNADO" ? "Estornado" : "Confirmado" },
@@ -223,11 +228,10 @@ export function DestinosLeite({ podeLancar, aoMudou }: { podeLancar: boolean; ao
                         </Button>
                       )}
 </div> },
-          ]} />
+          ]} rodape={<Paginacao pagina={pagina} totalPaginas={Math.max(1, Math.ceil(historico.total / historico.porPagina))} total={historico.total} porPagina={historico.porPagina} rotulo="Paginação dos destinos" substantivo="fornecimentos" idSelect="pagina-destinos-leite" onPagina={setPagina} />} />
           {!historico.itens.length && (
-            <p>Nenhum destino registrado no período.</p>
+            <Empty>Nenhum destino registrado no período.</Empty>
           )}
-          <Paginacao pagina={pagina} totalPaginas={Math.max(1, Math.ceil(historico.total / historico.porPagina))} total={historico.total} porPagina={historico.porPagina} rotulo="Paginação dos destinos" substantivo="fornecimentos" idSelect="pagina-destinos-leite" onPagina={setPagina} />
         </>
       )}
       {podeLancar && estorno && (
@@ -274,12 +278,17 @@ export function DestinosLeite({ podeLancar, aoMudou }: { podeLancar: boolean; ao
 function FormularioDestino({
   data,
   sitio,
+  campoData,
+  aoFechar,
   aoSalvar,
 }: {
   data: string;
   sitio: number | null;
+  campoData: ReactNode;
+  aoFechar: () => void;
   aoSalvar: () => void;
 }) {
+  const formId = useId();
   const armazenamento = `terrano:leite:destinos:rascunho:${sitio}:${data}`;
   const [rascunho, setRascunho] = useState<RascunhoDestino>(() => {
     try {
@@ -510,7 +519,23 @@ function FormularioDestino({
     }
   }
   return (
-    <form
+    <PainelCadastro aberto titulo="Registrar fornecimento" largura="sm:max-w-4xl"
+      onFechar={aoFechar} bloqueado={salvando} rascunhoPersistido rodape={<>
+        <Button type="button" variant="outline" disabled={salvando} onClick={aoFechar}>Fechar</Button>
+        <Button type="submit" form={formId} disabled={
+            salvando ||
+            !(sitio ?? rascunho.propriedadeId) ||
+            !origemEscolhida ||
+            !resumo.validas ||
+            resumo.excedeu ||
+            rascunho.declaracao.trim().length < 10
+          }>
+          {salvando
+            ? "Registrando…"
+            : `Confirmar destino e baixar ${formatarLitros(resumo.total)}`}
+        </Button>
+      </>}>
+    <form id={formId} className="leite-operacoes"
       onSubmit={(e) => {
         e.preventDefault();
         void salvar();
@@ -518,6 +543,7 @@ function FormularioDestino({
     >
       <fieldset disabled={salvando}>
         <legend>Registrar fornecimento interno</legend>
+        {campoData}
         <div className="leite-form-inline">
           <label>
             Produto de origem
@@ -661,10 +687,7 @@ function FormularioDestino({
             onChange={(e) => mudar({ declaracao: e.target.value })}
           />
         </label>
-        <small>
-          A natureza não certifica segurança sanitária. Trocar a natureza exige
-          selecionar novamente os destinatários.
-        </small>
+        
         <h2>Destinatários na data do fornecimento</h2>
         <label>
           Buscar nome ou brinco
@@ -681,7 +704,7 @@ function FormularioDestino({
         {erroCandidatos && <p role="alert">{erroCandidatos}</p>}
         {candidatos && (
           <>
-            <TabelaFinanceira compacta rotulo="Destinatários disponíveis" itens={candidatos.itens} chaveDe={a => a.animalId} colunas={[
+            <TabelaFinanceira icone={ICONES_TABELA.parceiro} compacta rotulo="Destinatários disponíveis" itens={candidatos.itens} chaveDe={a => a.animalId} colunas={[
               { chave: "nome", titulo: "Animal", principal: true, celula: a => a.nome || a.brinco },
               { chave: "brinco", titulo: "Brinco", celula: a => a.brinco },
               { chave: "selecao", titulo: "Seleção", celula: a => (                        <Button variant="outline" type="button"
@@ -706,17 +729,14 @@ function FormularioDestino({
           </>
         )}
         <h2>Litros por destinatário</h2>
-        <small>
-          Informe litros positivos com até três casas decimais. Cada parcela
-          corresponde à quantidade servida ao animal.
-        </small>
+        
         {!rascunho.parcelas.length ? (
           <p>
             Adicione animais e informe a quantidade servida a cada um. Não há
             divisão automática.
           </p>
         ) : (
-          <TabelaFinanceira compacta rotulo="Parcelas por destinatário" itens={rascunho.parcelas} chaveDe={p => p.animalId} colunas={[
+          <TabelaFinanceira icone={ICONES_TABELA.parceiro} compacta rotulo="Parcelas por destinatário" itens={rascunho.parcelas} chaveDe={p => p.animalId} colunas={[
             { chave: "animal", titulo: "Animal", principal: true, celula: p => p.nome || p.brinco },
             { chave: "litros", titulo: "Litros servidos", celula: p => (                      <input
                         aria-label={`Litros servidos a ${p.nome || p.brinco}`}
@@ -822,23 +842,9 @@ function FormularioDestino({
           </label>
         </div>
         {erro && <p role="alert">{erro}</p>}
-        <Button disabled={
-            salvando ||
-            !(sitio ?? rascunho.propriedadeId) ||
-            !origemEscolhida ||
-            !resumo.validas ||
-            resumo.excedeu ||
-            rascunho.declaracao.trim().length < 10
-          }>
-          {salvando
-            ? "Registrando…"
-            : `Confirmar destino e baixar ${formatarLitros(resumo.total)}`}
-        </Button>
-        <small>
-          A confirmação registra as parcelas e uma única baixa do estoque. Em
-          caso de falha, o rascunho e a chave do retry são preservados.
-        </small>
+        
       </fieldset>
     </form>
+    </PainelCadastro>
   );
 }

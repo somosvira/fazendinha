@@ -19,9 +19,10 @@ Essas entidades são separadas porque suas datas e seus efeitos podem ser difere
 | Transferência financeira | Circulação entre contas próprias | Duas pontas equivalentes; não cria receita ou despesa consolidada |
 | Inventário, bonificação e devolução | Origens físicas específicas | Conferir documentação, quantidade, valor e vínculo exigidos |
 | Ajuste e transferência de estoque | Regularização ou mudança física | Fluxo próprio de Estoque; não usar para simular compra/pagamento |
-| Produção de leite | Fato produtivo da V5 | Entrada pela Pecuária; não criar operação financeira fictícia de valor zero |
+| Compra de animais | Compra de animais com cadastro no Rebanho | Mesmos efeitos de uma compra; animais entram no Rebanho na confirmação; devolução de cabeças pela ficha da compra; correção pela ficha da compra cancelada |
+| Produção de leite | Volume produzido na ordenha | Entrada pela Pecuária; não criar operação financeira fictícia de valor zero |
 
-A presença de um identificador no enum técnico não significa que exista um formulário livre para qualquer combinação. O motor valida os efeitos permitidos por tipo; Leite usa seus próprios comandos para preservar a origem produtiva.
+Para confirmar leite produzido, abra **Pecuária → Leite** e confira a origem da produção.
 
 ## Exemplo completo: compra com pagamento parcial
 
@@ -36,24 +37,40 @@ Considere uma compra de R$ 1.000, recebida integralmente, com R$ 300 pagos no at
 
 Compra totalmente paga no ato não precisa criar compromisso para depois liquidá-lo artificialmente. Em pagamento a menor, o restante continua devido; a liquidação atual não possui abatimento automático do saldo.
 
+## Conferir o saldo antes de pagar
+
+Em **Nova operação**, ao pagar uma compra ou serviço à vista ou em parte, selecione a **Conta financeira**. Com permissão para ver valores, confira o saldo atual da conta, o valor que sai agora e o saldo após o pagamento. No pagamento parcial, a projeção considera só a parcela paga no ato.
+
+Se o saldo projetado ficar negativo, use **Revisar conta** para voltar ao seletor com o formulário preenchido. Para prosseguir, clique em **Confirmar com saldo negativo**. A operação é gravada e sua ficha abre após a confirmação. Se o saldo mudar durante a conferência e a projeção continuar ou ficar negativa, confira os valores atualizados antes de confirmar.
+
+## Comprar animais ou devolver cabeças
+
+Na compra de animais, informe o fornecedor e os animais que entraram. Confira o sítio, a identificação das cabeças e a condição de pagamento antes de confirmar. Ao usar **Valor do lote**, confira a parcela atribuída a cada cabeça. O ECC opcional informado no cadastro de uma cabeça é registrado como exame de escala 1–5 na confirmação, na data de entrada; o rascunho não cria o exame.
+
+Se devolver parte da compra, abra a ficha da compra confirmada e escolha **Devolver cabeças**. Selecione os animais que saíram, confira quanto o fornecedor devolverá e informe se o valor já foi recebido ou se ficará a receber. A devolução registra a saída dessas cabeças e o crédito ou recebimento correspondente. Se a compra tiver saldo a pagar, confira esse compromisso separadamente.
+
 ## Estados e transições
 
 | Objeto | Estados | Transição e significado |
 |---|---|---|
-| Operação | `RASCUNHO`, `CONFIRMADA`, `CANCELADA` | Preparar não produz efeitos; confirmar produz os efeitos validados; cancelar conserva histórico |
-| Compromisso | `PENDENTE`, `PARCIAL`, `LIQUIDADO`, `CANCELADO` | Pagamentos/recebimentos alteram o saldo exigível; cancelado não é liquidado |
-| Transação | `CONFIRMADA`, `REVERTIDA` | A reversão gera o efeito inverso e conserva o original |
-| Período financeiro | `ABERTO`, `FECHADO` | Fechamento protege fatos; correção não pode contornar essa trava |
+| Operação | Rascunho, Confirmada, Cancelada | Preparar não produz efeitos; confirmar produz os efeitos validados; cancelar conserva histórico |
+| Compromisso | Pendente, Parcial, Liquidado, Cancelado | Pagamentos/recebimentos alteram o saldo exigível; cancelado não é liquidado |
+| Transação | Confirmada, Revertida | A reversão gera o efeito inverso e conserva o original |
+| Período financeiro | Aberto, Fechado | Fechamento protege fatos; correção não pode contornar essa trava |
 
 “Vencido” é uma condição da data e do saldo ainda devido, não prova de inadimplência definitiva nem um novo pagamento. Valor original e saldo pendente continuam separados. Um título cancelado pode mostrar saldo atual zero sem ter sido pago.
 
 ## Cadastros e classificação gerencial
 
-Contas representam os lugares onde o dinheiro circula. Parceiros podem ter papéis compatíveis com os negócios. Categoria classifica a operação ou o item; grupo organiza categorias; centro de custo identifica a destinação gerencial; custeio/investimento é outra classificação.
+No cadastro de parceiro, ative **Informar endereço** e digite ao menos cinco números para buscar endereços dos parceiros cadastrados; com os oito números, a consulta usa o ViaCEP. A busca parcial cobre apenas endereços já cadastrados. Ao escolher uma, revise logradouro, bairro, cidade e UF; número, complemento, referência e campos não informados pela consulta são preservados. Se não houver resultado ou a consulta falhar, preencha o endereço manualmente.
 
-O grupo vem da categoria, sem uma escolha independente na operação. Alterar o agrupamento atual pode mudar a organização de consultas futuras do histórico, mas não os valores dos fatos nem snapshots já emitidos. Campos ausentes não devem ser preenchidos por inferência do nome do fornecedor.
+A conta identifica onde o dinheiro circula. Em **Papéis do parceiro**, selecione um ou mais papéis conforme os negócios. Se o número informado também receber mensagens, ative **Este telefone possui WhatsApp** ao lado do telefone. Categoria classifica a operação ou o item; grupo organiza categorias; centro de custo identifica a destinação gerencial. Ao cadastrar uma categoria, escolha seu grupo. Categorias antigas sem grupo podem ser regularizadas no cadastro.
+
+O grupo vem da categoria, sem uma escolha independente na operação. Alterar o agrupamento atual pode mudar a organização de consultas futuras do histórico, mas não os valores dos fatos nem relatórios já emitidos. Campos ausentes não devem ser preenchidos por inferência do nome do fornecedor.
 
 Desconto comercial reduz os itens elegíveis, com distribuição que conserva centavos. Logística do fornecedor é item próprio, sem estoque, e não entra automaticamente no custo da dose. Cobrança de terceiro tem operação própria.
+
+Ao criar, corrigir os dados bancários ou reativar uma conta, confira o aviso **Conta semelhante encontrada** quando aparecer. O modal mostra a instituição, a agência, o número, o dígito informado e a situação de contas semelhantes no mesmo sítio. Use **Revisar dados** para voltar ao formulário preenchido. Se o cadastro for intencional, ligue a confirmação no modal e escolha a ação para continuar. Se as correspondências mudarem durante a revisão, faça uma nova conferência.
 
 ## Onde trabalhar
 
@@ -67,7 +84,7 @@ Busca, filtros e ordenação devem agir sobre o recorte completo autorizado ante
 
 Rascunhos permitem retomar o trabalho; sua exclusão é diferente de cancelar uma operação confirmada. A fila de gravação precisa terminar antes de descartar, para não recriar o rascunho. Correções de confirmados exigem motivo, análise das dependências e período aberto.
 
-Estornar um pagamento pode reabrir o saldo devido; não significa devolver fisicamente um produto. Cancelar uma compra já consumida exige tratar os consumidores, e não apenas ocultar a operação. Comprovantes e PDFs são privados no R2, sujeitos a autorização também no download.
+Estornar um pagamento pode reabrir o saldo devido; não significa devolver fisicamente um produto. Cancelar uma compra já consumida exige tratar os consumidores, e não apenas ocultar a operação. Comprovantes e PDFs são privados e só podem ser baixados com o acesso correspondente.
 
 ## Como interpretar relatórios
 
@@ -75,16 +92,14 @@ Estornar um pagamento pode reabrir o saldo devido; não significa devolver fisic
 
 Resultado de caixa não é lucro: pode incluir aporte e não contempla necessariamente depreciação, custos não registrados ou competência econômica completa. A linha acumulada do relatório é resultado de caixa acumulado, não uma série de saldos bancários mensais reconstruída.
 
-Linhas truncadas de um relatório não recompõem seu total; o snapshot pode conter agregados de um recorte maior. Valores ocultos ou desconhecidos continuam indisponíveis. Novas correções pedem nova emissão para aparecer no documento.
+Linhas truncadas de um relatório não recompõem seu total; o documento emitido pode conter agregados de um recorte maior. Valores ocultos ou desconhecidos continuam indisponíveis. Novas correções pedem nova emissão para aparecer no documento.
 
 ## Integração com Pecuária
 
 Um Serviço pode ser ligado a aplicações, exames, tentativas e procedimentos realizados, respeitando o total contratado e as atribuições explícitas. O vínculo não cria outro procedimento nem outra despesa. Custo de material e Serviço podem coexistir; material já incluído num pacote não deve ser contado de novo.
 
-Na V5, uma coleta de leite com preço pendente pode reduzir estoque antes de existir venda financeira. O fechamento comercial cria a venda e a obrigação/recebimento normal, sem reduzir novamente os litros. O capítulo Produção detalha esse percurso.
+Uma coleta de leite com preço pendente pode reduzir estoque antes de existir venda financeira. O fechamento comercial cria a venda e a obrigação/recebimento normal, sem reduzir novamente os litros. O capítulo Produção detalha esse percurso.
 
-## Implementação e verificações
+### Identificar a instituição da conta
 
-O fluxo HTTP principal está em `server/src/routes/financeiro.ts`; o motor em `server/src/services/financeiro/operacoes.ts`, as regras monetárias em `regras.ts` e a máscara de DTOs em `visibilidade.ts`. A interface está em `client/src/financeiro/`. O schema `public` contém Operacao, ItemOperacao, CompromissoFinanceiro, Liquidacao, TransacaoFinanceira, MovimentoConta, PeriodoFinanceiro e AuditoriaFinanceira.
-
-Os testes próximos dos serviços e `server/tests/financeiro/invariantes.test.ts` verificam efeitos e invariantes; as rotas têm testes próprios de visibilidade e escrita. Sua existência não atesta execução nesta revisão. Detalhes: [contrato financeiro](../financeiro-rebuild-contrato.md).
+No cadastro de uma conta bancária ou aplicação, digite o nome, o código ou o ISPB no campo **Instituição**. Selecione uma sugestão para associá-la ao catálogo ou mantenha o nome digitado. Contas anteriores mantêm o nome registrado; ao editar, é possível buscar e selecionar a instituição para associá-la ao catálogo. O caixa físico não exige instituição.

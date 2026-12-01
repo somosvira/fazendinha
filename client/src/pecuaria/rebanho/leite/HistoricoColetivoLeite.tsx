@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { ErrorBox } from "@/financeiro/financeiro-ui";
 import { consultarLeite } from "./operacoes-api";
 import { ControlesHistoricosLeite } from "./ControlesHistoricosLeite";
 import type { ConsultaControlesColetivos } from "./historico-types";
@@ -18,11 +19,10 @@ export function HistoricoColetivoLeite({ propriedadeId, inicio, fim }: { proprie
     return () => { ativo = false; };
   }, [propriedadeId, inicio, fim, pagina, revisao]);
   if (propriedadeId === null) return <p>Selecione um sítio para consultar os agregados históricos.</p>;
-  if (erro) return <p role="alert">{erro} <Button variant="outline" onClick={() => setRevisao(r => r + 1)}>Consultar agregados novamente</Button></p>;
+  if (erro) return <div className="grid justify-items-start gap-3"><ErrorBox erro={erro} /><Button variant="outline" onClick={() => setRevisao(r => r + 1)}>Consultar agregados novamente</Button></div>;
   if (!dados) return <p role="status">Consultando agregados históricos…</p>;
   return <>
     <ControlesHistoricosLeite itens={dados.itens} coletivo />
-    <p className="controles-historicos-nota">O filtro de natureza não se aplica aos agregados históricos.</p>
     {dados.total > dados.tamanho && <nav className="historico-produtivo-paginas" aria-label="Páginas dos agregados históricos">
       <Button variant="outline" disabled={pagina === 1} onClick={() => setPagina(p => p - 1)}>Agregados anteriores</Button>
       <span>Página {dados.pagina} · {dados.total} documentos</span>

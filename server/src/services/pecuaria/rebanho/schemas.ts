@@ -61,8 +61,19 @@ export const cadastrarAnimalSchema = z.object({
   papelReprodutivo: z.enum(["NENHUM", "RECEPTORA", "DOADORA"]).optional(),
   composicao: z.array(composicaoItemSchema).optional().default([]),
   pesoEntradaKg: pesoKgSchema.nullable().optional(),
+  eccEntrada: z.number().finite().min(1).max(5).nullable().optional(),
 }).merge(filiacaoCamposSchema).superRefine(exigirLadoUnico);
 export type CadastrarAnimalInput = z.infer<typeof cadastrarAnimalSchema>;
+
+/**
+ * Animal cadastrado por uma compra: origem COMPRADO e sítio vêm da operação; a data de entrada
+ * padrão é a data da compra. Os demais dados seguem o cadastro comum e depois só mudam na ficha.
+ */
+export const animalCompraSchema = cadastrarAnimalSchema.innerType()
+  .omit({ origem: true, propriedadeId: true, dataEntrada: true })
+  .extend({ dataEntrada: dataNaoFutura.optional() })
+  .superRefine(exigirLadoUnico);
+export type AnimalCompraInput = z.infer<typeof animalCompraSchema>;
 
 export const editarAnimalSchema = z.object({
   brinco: z.string().trim().min(1).max(40).optional(),
@@ -165,6 +176,8 @@ export const listarMovimentacoesSchema = z.object({
   animalId: z.string().uuid().optional(),
   dataDe: z.string().date().optional(),
   dataAte: z.string().date().optional(),
+  /** texto livre: motivo, lote ou sítio de origem/destino, brinco ou nome do animal */
+  busca: z.string().trim().max(100).optional(),
   incluirDesfeitas: z.enum(["true", "false"]).optional().default("true").transform((v) => v === "true"),
   page: z.coerce.number().int().min(1).optional().default(1),
   pageSize: z.coerce.number().int().min(1).max(100).optional().default(20),
@@ -257,6 +270,12 @@ export const listarFiltrosSchema = z.object({
   aptidoes: listaQuery(z.enum(["LEITE", "CORTE", "REPRODUCAO"])),
   papeisReprodutivos: listaQuery(z.enum(["NENHUM", "RECEPTORA", "DOADORA"])),
   situacoes: listaQuery(z.enum(["ATIVO", "BAIXADO"])),
+  /** situação reprodutiva calculada hoje (fêmeas ativas); mesma regra da ficha */
+  situacoesReprodutivas: listaQuery(z.enum(["VAZIA", "GESTANTE", "AGUARDANDO_DIAGNOSTICO", "APTA", "DESCONHECIDA"])),
+  /** situação produtiva calculada hoje (fêmeas ativas); mesma regra da ficha */
+  situacoesProdutivas: listaQuery(z.enum(["LACTANTE", "SECA", "SEM_LACTACAO", "NAO_INFORMADA"])),
+  /** brincos exatos, sem diferença de caixa — lista digitada/colada na seleção de animais */
+  brincos: z.preprocess(v => typeof v === "string" ? [v] : v, z.array(z.string().trim().min(1).max(60)).min(1).max(500).transform(v => [...new Set(v)])).optional(),
   propriedadeId: propriedadeIdOpcional,
   loteId: z.string().uuid().optional(),
   /** exclui da lista os animais cuja localização aberta está neste lote (ex.: "Trazer animais") */

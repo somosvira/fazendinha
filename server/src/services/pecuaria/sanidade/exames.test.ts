@@ -53,6 +53,27 @@ describe("integridade de exames", () => {
     expect(mocks.auditar).toHaveBeenCalledWith(mocks.tx, expect.objectContaining({ entidade: "TipoExame", antes: tipo }));
   });
 
+  describe("avaliação reprodutiva padrão do sistema", () => {
+    const PADRAO = "b0400000-0000-4000-8000-000000000001";
+    const padrao = { id: PADRAO, nome: "Avaliação reprodutiva", tipoResultado: "TEXTO", unidade: null, opcoes: null, ativo: true, contexto: "COMPARTILHADO" };
+    beforeEach(() => { mocks.tx.tipoExame.findUnique.mockResolvedValue(padrao); mocks.tx.exameAnimal.findFirst.mockResolvedValue(null); mocks.tx.etapaProtocolo.findFirst.mockResolvedValue(null); });
+    it.each([
+      [{ ativo: false }, "ativo"], [{ nome: "Outro nome" }, "nome"], [{ unidade: "mm" }, "tipoResultado"], [{ tipoResultado: "NUMERO" as const }, "tipoResultado"],
+    ])("recusa %j mesmo sem nenhum uso registrado", async (input, campo) => {
+      await expect(editarTipoExame(PADRAO, input, 7)).rejects.toMatchObject({ code: "CONFLITO", campo });
+      expect(mocks.tx.tipoExame.update).not.toHaveBeenCalled();
+      expect(mocks.auditar).not.toHaveBeenCalled();
+    });
+    it("reativar um padrão inativo e reenviar o mesmo nome continuam permitidos", async () => {
+      mocks.tx.tipoExame.findUnique.mockResolvedValue({ ...padrao, ativo: false });
+      await expect(editarTipoExame(PADRAO, { ativo: true, nome: "Avaliação reprodutiva" }, 7)).resolves.toMatchObject({ ativo: true });
+    });
+    it("a listagem marca o padrão como formato bloqueado desde o primeiro uso", async () => {
+      mocks.tx.tipoExame.findMany.mockResolvedValue([{ ...padrao, campos: null, formatoQualidadeLeite: null, _count: { catalogosAvaliacaoReprodutiva: 0, exames: 0, etapas: 0 } }]);
+      expect(await listarTiposExame()).toEqual([expect.objectContaining({ id: PADRAO, padraoReprodutivo: true, formatoBloqueado: true })]);
+    });
+  });
+
   it("lista bloqueio sem filtrar resultados ou status e sem devolver contagem interna", async () => {
     mocks.tx.tipoExame.findMany.mockResolvedValue([{ ...tipo, _count: { exames: 1, etapas: 0 } }, { ...tipo, id: "novo", _count: { exames: 0, etapas: 0 } }]);
     expect(await listarTiposExame()).toEqual([{ ...tipo, formatoExameHash: expect.stringMatching(/^[a-f0-9]{64}$/), padraoReprodutivo: false, formatoBloqueado: true }, { ...tipo, id: "novo", formatoExameHash: expect.stringMatching(/^[a-f0-9]{64}$/), padraoReprodutivo: false, formatoBloqueado: false }]);
@@ -83,6 +104,14 @@ describe("integridade de exames", () => {
     await corrigirExame("e", 2, { resultadoNumero: 0, motivo: "Revisão do laboratório" }, 7);
     expect(mocks.auditar).toHaveBeenCalledWith(mocks.tx, expect.objectContaining({ antes: anterior, depois: expect.objectContaining({ resultadoNumero: 0, motivo: "Revisão do laboratório" }) }));
   });
+});
+
+it("correção de ECC recusa valor fora da escala antes de alterar o histórico", async () => {
+  const original = { id: "ecc", animalId: "animal", tipoExameId: "b0841f3c-3f88-4c2d-9d0d-3ef33d49b841", formatoSnapshot: { tipoResultado: "MULTIPLO", campos: ["ESCORE", "ESCALA_MIN", "ESCALA_MAX"].map(codigo => ({ codigo, rotulo: codigo, tipo: "NUMERO", obrigatorio: true })) } };
+  mocks.tx.exameAnimal.findFirst.mockResolvedValueOnce({ animalId: "animal" }).mockResolvedValueOnce(original);
+  await expect(corrigirExame("ecc", 2, { motivo: "Correção de anotação", resultados: [{ campo: "ESCORE", valor: 6 }, { campo: "ESCALA_MIN", valor: 1 }, { campo: "ESCALA_MAX", valor: 5 }] }, 7)).rejects.toMatchObject({ code: "VALIDACAO", message: expect.stringContaining("dentro dos limites") });
+  expect(mocks.tx.exameAnimal.update).not.toHaveBeenCalled();
+  expect(mocks.auditar).not.toHaveBeenCalled();
 });
 
 describe("histórico de exame", () => {
@@ -137,5 +166,20 @@ describe("integração com qualidade do leite", () => {
     mocks.tx.exameAnimal.findFirst.mockResolvedValueOnce({ animalId: "animal" }).mockResolvedValueOnce({ id: "e", animalId: "animal", amostraQualidadeLeite: { id: "amostra" }, formatoSnapshot: { tipoResultado: "NUMERO" } });
     await expect(corrigirExame("e", 2, { resultadoNumero: 0, motivo: "Revisão" }, 7)).rejects.toMatchObject({ code: "CONFLITO" });
     expect(mocks.tx.exameAnimal.update).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("formato adotado em catálogo reprodutivo publicado", () => {
+  it("expõe formato bloqueado mesmo sem exame ou etapa", async () => {
+    mocks.tx.tipoExame.findMany.mockResolvedValue([{ ...tipo, _count: { exames: 0, etapas: 0, catalogosAvaliacaoReprodutiva: 1 } }]);
+    expect(await listarTiposExame()).toEqual([{ ...tipo, formatoExameHash: expect.any(String), padraoReprodutivo: false, formatoBloqueado: true }]);
+    expect(mocks.tx.tipoExame.findMany).toHaveBeenCalledWith(expect.objectContaining({ include: expect.objectContaining({ _count: expect.objectContaining({ select: expect.objectContaining({ catalogosAvaliacaoReprodutiva: true }) }) }) }));
+  });
+  it("orienta nova versão antes de alterar formato de catálogo preservado", async () => {
+    mocks.tx.tipoExame.findUnique.mockResolvedValue({ ...tipo, _count: { catalogosAvaliacaoReprodutiva: 1 } });
+    await expect(editarTipoExame(tipo.id, { unidade: "g" }, 7)).rejects.toMatchObject({ code: "CONFLITO", message: expect.stringContaining("catálogo publicado") });
+    expect(mocks.tx.tipoExame.update).not.toHaveBeenCalled();
+    expect(await editarTipoExame(tipo.id, { nome: "Nome atualizado" }, 7)).toMatchObject({ nome: "Nome atualizado", formatoBloqueado: true });
   });
 });

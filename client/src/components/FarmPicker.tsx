@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { House, Layers } from "lucide-react";
 import { Button } from "@/components/ui/button";
 /* Rio Novo — seletor de propriedade/sítio (context switcher de fazenda).
@@ -20,7 +21,8 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { usePropriedades } from "../api/propriedades";
+import { listarPropriedades, usePropriedades } from "../api/propriedades";
+import { EsqueletoLinhas } from "./Esqueleto";
 
 function Chevron({ className }: { className?: string }) {
   return (
@@ -56,7 +58,7 @@ function FarmMenuItems({
         {ativos.length >= 2 ? "Sítios da fazenda" : "Fazenda"}
       </DropdownMenuLabel>
       {loading ? (
-        <div className="px-3.5 py-2.5 text-xs italic text-ink-3">Carregando…</div>
+        <EsqueletoLinhas label="Carregando propriedades" className="px-3.5 py-2.5" />
       ) : (
         <>
           {ativos.length >= 2 && (
@@ -118,9 +120,23 @@ export function SidebarFarmPicker({ propAtiva, onTrocarProp, onGerenciar }: {
   onTrocarProp: (id: number | null) => void;
   onGerenciar?: () => void;
 }) {
-  const { data: props } = usePropriedades();
+  const { data: props, loading } = usePropriedades();
   const ativos = props.filter((p) => p.ativo);
   const sitioAtual = propAtiva != null ? ativos.find((p) => p.id === propAtiva) : null;
+  // Sítio guardado que não existe mais (base recriada, sítio removido): a barra mostrava
+  // "Consolidado" enquanto as consultas seguiam pedindo o sítio antigo e falhavam com
+  // "Sítio não encontrado". Confere também os inativos antes de voltar ao Consolidado.
+  const trocar = useRef(onTrocarProp);
+  trocar.current = onTrocarProp;
+  const semSitioNaLista = !loading && props.length > 0 && propAtiva != null && !props.some((p) => p.id === propAtiva);
+  useEffect(() => {
+    if (!semSitioNaLista) return;
+    let vivo = true;
+    listarPropriedades({ incluirInativos: true })
+      .then((todos) => { if (vivo && !todos.some((p) => p.id === propAtiva)) trocar.current(null); })
+      .catch(() => { /* sem a lista completa, mantém a escolha e deixa a consulta informar o erro */ });
+    return () => { vivo = false; };
+  }, [semSitioNaLista, propAtiva]);
   const consolidado = propAtiva == null && ativos.length >= 2;
   const rotulo = sitioAtual ? sitioAtual.nome : (ativos.length >= 2 ? "Consolidado" : ativos[0]?.nome ?? "Fazenda");
   const glyph = consolidado ? <Layers size={16} /> : <House size={16} />;

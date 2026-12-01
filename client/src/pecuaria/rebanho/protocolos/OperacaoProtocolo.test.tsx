@@ -9,7 +9,7 @@ vi.mock("../../../estoque/navegacao", () => ({ podeAcessarArea: () => true }));
 vi.mock("./ProcedimentosProtocolo", () => ({ ProcedimentosProtocolo: () => <section>Procedimentos e custos</section> }));
 const contagens = { total: 21, atendidos: 0, pendentes: 21 };
 const tarefa = (n: number) => ({ id: `t${n}`, tarefaId: `t${n}`, participacaoId: `p${n}`, etapaId: "e1", animal: { id: `a${n}`, brinco: `Animal ${n}`, nome: null }, propriedadeId: 1, situacao: "SEM_REGISTRO", previstaPara: "2026-10-19", precisaoTemporal: "DIA", realizadaEm: null, previsaoIndividual: false, ultimoEvento: null, vinculoAtual: null, acoes: { atender: true, justificar: true, adiar: true, retificar: false, regularizar: false }, tarefaOrigem: {} });
-beforeEach(() => { vi.clearAllMocks(); api.momentos.mockResolvedValue({itens:[],total:0,pagina:1,porPagina:10}); window.history.replaceState(null, "", "/pecuaria/sanidade?rodadaId=g1"); api.cabecalho.mockResolvedValue({ id: "g1", modo: "COLETIVO", tipo: "SANITARIO", nome: "Turma", protocolo: { id: "p", nome: "Vacinação", versao: 1 }, propriedadeId: 1, inicioReferencia: "2026-10-19", precisaoTemporal: "DIA", contagens }); api.etapas.mockResolvedValue({ itens: [{ id: "e1", nome: "Aplicação", ordem: 1, diaRelativo: 0, previstaPara: "2026-10-19", precisaoTemporal: "DIA", contagens }], pagina: 1, porPagina: 10, total: 1 }); api.tarefas.mockImplementation((_contexto, filtros) => Promise.resolve({ itens: Array.from({ length: filtros.pagina === 3 ? 1 : 10 }, (_, i) => tarefa((filtros.pagina - 1) * 10 + i + 1)), pagina: filtros.pagina, porPagina: 10, total: 21 })); });
+beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); vi.clearAllMocks(); api.momentos.mockResolvedValue({itens:[],total:0,pagina:1,porPagina:10}); window.history.replaceState(null, "", "/pecuaria/sanidade?rodadaId=g1"); api.cabecalho.mockResolvedValue({ id: "g1", modo: "COLETIVO", tipo: "SANITARIO", nome: "Turma", protocolo: { id: "p", nome: "Vacinação", versao: 1 }, propriedadeId: 1, inicioReferencia: "2026-10-19", precisaoTemporal: "DIA", contagens }); api.etapas.mockResolvedValue({ itens: [{ id: "e1", nome: "Aplicação", ordem: 1, diaRelativo: 0, previstaPara: "2026-10-19", precisaoTemporal: "DIA", contagens }], pagina: 1, porPagina: 10, total: 1 }); api.tarefas.mockImplementation((_contexto, filtros) => Promise.resolve({ itens: Array.from({ length: filtros.pagina === 3 ? 1 : 10 }, (_, i) => tarefa((filtros.pagina - 1) * 10 + i + 1)), pagina: filtros.pagina, porPagina: 10, total: 21 })); });
 afterEach(cleanup);
 describe("operação real de protocolos", () => {
   it("preserva seleção entre três páginas e entrega todos os ids ao executor existente", async () => {
@@ -33,7 +33,8 @@ describe("operação real de protocolos", () => {
   it("registra não atendimento por evento com motivo, sem chamar executor", async () => {
     api.evento.mockResolvedValue({ id: "ev" }); const executar = vi.fn(); render(<OperacaoProtocolo programacaoId="g1" propriedadeId={1} podeLancar aoExecutar={executar} />);
     const linha = (await screen.findByRole("link", { name: "Animal 1" })).closest("tr")!;
-    fireEvent.click(within(linha).getByRole("button", { name: "Justificar" }));
+    fireEvent.keyDown(within(linha).getByRole("button", { name: "Mais ações para Animal 1" }), {key:"ArrowDown"});
+    fireEvent.click(await screen.findByRole("menuitem", {name:"Não atender esta etapa"}));
     fireEvent.change(screen.getByLabelText("Justificativa"), { target: { value: "Animal indisponível neste manejo" } });
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(api.evento).toHaveBeenCalledOnce());
@@ -64,15 +65,12 @@ describe("operação real de protocolos", () => {
     expect(link.getAttribute("href")).toContain("detalheTipo=aplicacao&detalheId=aplicacao1&propriedadeId=1&retorno=");
   });
 
-  it("conserva seletor e paginação quando a última página contém somente ações sem momento",async()=>{
-    api.momentos.mockImplementation((_contexto,pagina)=>Promise.resolve({itens:pagina===1?Array.from({length:10},(_,i)=>({id:`m${i}`,nome:`Momento ${i}`,ordem:i+1})):[{id:"SEM_MOMENTO",nome:"Ações sem momento explícito",ordem:null}],total:11,pagina,porPagina:10}));
+  it("restaura o contexto da agenda sem duplicar navegação e permite voltar a todas as etapas", async () => {
+    window.history.replaceState(null,"","/pecuaria/sanidade?protocoloContexto=g1&momentoId=SEM_MOMENTO&etapaId=e1");
     render(<OperacaoProtocolo programacaoId="g1" propriedadeId={1} podeLancar/>);
-    const momentos=await screen.findByRole("region",{name:"Momentos do protocolo"});
-    fireEvent.click(within(momentos).getByRole("button",{name:"Próxima"}));
-    await within(momentos).findByRole("button",{name:"Ações sem momento explícito"});
-    expect(within(momentos).getByRole("button",{name:"Anterior"})).toHaveProperty("disabled",false);
-    fireEvent.click(within(momentos).getByRole("button",{name:"Ações sem momento explícito"}));
-    await waitFor(()=>expect(api.etapas).toHaveBeenLastCalledWith(expect.any(Object),1,1,"SEM_MOMENTO"));
+    fireEvent.click(await screen.findByRole("button",{name:"Ver todas as etapas"}));
+    await waitFor(()=>expect(api.etapas).toHaveBeenLastCalledWith(expect.any(Object),1,1,undefined));
+    expect(screen.queryByRole("button",{name:"Todas as ações"})).toBeNull();
   });
 
 });
@@ -85,7 +83,8 @@ it("mantém atendimento e acompanhamento separados na mesma tabela e filtro de s
   expect(within(linha).getByText("Acompanhamento pendente")).toBeTruthy();
   expect(within(linha).getByRole("button", { name: "Reavaliar acompanhamento" })).toBeTruthy();
   expect(within(linha).queryByRole("button", { name: "Atender" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Acompanhamentos" }));
+  fireEvent.click(screen.getByRole("combobox", { name: "Situação" }));
+  fireEvent.click(await screen.findByRole("option", {name:/Acompanhamentos/}));
   await waitFor(() => expect(api.tarefas).toHaveBeenLastCalledWith(expect.any(Object), expect.objectContaining({ situacao: "ACOMPANHAMENTO_PENDENTE", pagina: 1 }), 1));
   expect(new URLSearchParams(window.location.search).get("protocoloSituacao")).toBe("ACOMPANHAMENTO_PENDENTE");
 });
@@ -114,10 +113,11 @@ it.each(["NAO_ATENDIDO", "ADIAMENTO", "RETIFICACAO_JUSTIFICATIVA"] as const)("in
   }
   render(<Tela/>);
   await screen.findByRole("link", { name: "Animal 1" });
+  fireEvent.keyDown(screen.getByRole("button", {name:"Mais ações para Animal 1"}), {key:"ArrowDown"});
   if (tipo === "RETIFICACAO_JUSTIFICATIVA") {
-    fireEvent.click(screen.getByRole("button", { name: "Ver motivo" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Ver motivo" }));
     fireEvent.click(screen.getByRole("button", { name: "Editar justificativa" }));
-  } else fireEvent.click(screen.getByRole("button", { name: tipo === "ADIAMENTO" ? "Adiar" : "Justificar" }));
+  } else fireEvent.click(await screen.findByRole("menuitem", { name: tipo === "ADIAMENTO" ? "Adiar atendimento" : "Não atender esta etapa" }));
   if (tipo === "ADIAMENTO") fireEvent.change(screen.getByLabelText("Nova previsão"), { target: { value: "21/10/2026" } });
   fireEvent.change(screen.getByLabelText("Justificativa"), { target: { value: "Animal indisponível para manejo" } });
   fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
@@ -137,4 +137,88 @@ it("invalida o contexto externo também após execução delegada e regularizaç
   expect(await screen.findByText("Resumo atualizado 1 vezes")).toBeTruthy();
   fireEvent.click(await screen.findByRole("button", { name: "Concluir regularização" }));
   expect(await screen.findByText("Resumo atualizado 2 vezes")).toBeTruthy();
+});
+
+it("seleciona a página na primeira coluna e encaminha retirada sem registrar não atendimento", async () => {
+  const retirar = vi.fn();
+  render(<OperacaoProtocolo programacaoId="g1" propriedadeId={1} podeLancar aoExecutar={vi.fn()} aoRetirar={retirar}/>);
+  const selecionar = await screen.findByRole("checkbox", {name:"Selecionar esta página"});
+  fireEvent.click(selecionar);
+  expect(screen.getByRole("button", {name:"Atender selecionadas (10)"})).toBeTruthy();
+  const linha = screen.getByRole("link", {name:"Animal 1"}).closest("tr")!;
+  expect(within(linha.children[0] as HTMLElement).getByRole("checkbox")).toBeTruthy();
+  fireEvent.keyDown(within(linha).getByRole("button", {name:"Mais ações para Animal 1"}), {key:"ArrowDown"});
+  fireEvent.click(await screen.findByRole("menuitem", {name:"Retirar do protocolo"}));
+  expect(retirar).toHaveBeenCalledWith("p1");
+  expect(api.evento).not.toHaveBeenCalled();
+});
+
+it("execução reprodutiva conserva atendidos marcados sem repetir atendimento e limpa seleção ao mudar etapa", async () => {
+  api.cabecalho.mockResolvedValue({ id:"g1", modo:"COLETIVO", tipo:"REPRODUTIVO", nome:"Preparo", protocolo:{id:"p",nome:"IATF",versao:2}, inicioReferencia:"2026-10-19", precisaoTemporal:"DIA", contagens });
+  api.etapas.mockResolvedValue({itens:[{id:"e1",nome:"Início",ordem:1,diaRelativo:0,previstaPara:"2026-10-19",precisaoTemporal:"DIA",contagens},{id:"e2",nome:"Retirada",ordem:2,diaRelativo:7,previstaPara:"2026-10-26",precisaoTemporal:"DIA",contagens}],pagina:1,porPagina:10,total:2});
+  api.tarefas.mockResolvedValue({itens:[{...tarefa(1),situacao:"ATENDIDO",realizadaEm:"2026-10-19",acoes:{atender:false,adiar:false,justificar:false}},{...tarefa(2)}],total:2,pagina:1,porPagina:10});
+  const executar=vi.fn();
+  render(<OperacaoProtocolo programacaoId="g1" propriedadeId={1} podeLancar aoExecutar={executar}/>);
+  const concluido=await screen.findByRole("checkbox",{name:"Atendido Animal 1"});
+  expect(screen.queryByRole("button", { name: /Mais ações para/ })).toBeNull();
+  expect(concluido.getAttribute("aria-checked")).toBe("true");
+  expect(concluido).toHaveProperty("disabled",true);
+  fireEvent.click(screen.getByRole("checkbox",{name:"Selecionar esta página"}));
+  fireEvent.click(screen.getByRole("button",{name:"Atender selecionadas (1)"}));
+  expect(executar.mock.calls[0][0].map((t:{id:string})=>t.id)).toEqual(["t2"]);
+  fireEvent.click(screen.getByRole("button",{name:/D7 Retirada/}));
+  await waitFor(()=>expect(screen.queryByRole("button",{name:/Atender selecionadas/})).toBeNull());
+  expect(screen.getByRole("checkbox",{name:"Atendido Animal 1"}).getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(screen.getAllByRole("button",{name:"Selecionar pendentes elegíveis"})[0]);
+  await screen.findByRole("button",{name:"Atender selecionadas (1)"});
+  expect(screen.getByRole("tab",{name:"Execução"})).toBeTruthy();
+  expect(screen.queryByRole("button",{name:"Histórico da etapa"})).toBeNull();
+  expect(screen.getByRole("button",{name:"Atender"}).textContent).toBe("");
+  fireEvent.click(screen.getByRole("button",{name:"Reagendar"}));
+  expect(screen.getByRole("dialog").textContent).toContain("Retirada");
+  expect(screen.getByRole("dialog").textContent).toContain("Animal 2");
+});
+
+it("consulta atendidos no servidor e conserva filtro ao restaurar URL", async () => {
+  window.history.replaceState(null,"","/pecuaria/reproducao?protocoloContexto=g1&etapaId=e1&protocoloSituacao=ATENDIDO");
+  api.cabecalho.mockResolvedValue({id:"g1",modo:"COLETIVO",tipo:"REPRODUTIVO",nome:"Turma",protocolo:{id:"p",nome:"Modelo",versao:1},inicioReferencia:"2026-10-19",precisaoTemporal:"DIA",contagens});
+  render(<OperacaoProtocolo programacaoId="g1" propriedadeId={1} podeLancar={false}/>);
+  await screen.findByRole("link",{name:"Animal 1"});
+  expect(api.tarefas).toHaveBeenLastCalledWith({programacaoId:"g1"},expect.objectContaining({situacao:"ATENDIDO"}),1);
+  expect(screen.getByRole("button",{name:/Atendidos/}).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByRole("button",{name:/Todos/}));
+  await waitFor(()=>expect(api.tarefas).toHaveBeenLastCalledWith(expect.any(Object),expect.objectContaining({situacao:undefined}),1));
+});
+
+it("dispensa reprodutiva usa a decisão terminal real, sem fingir não atendimento",async()=>{
+ api.cabecalho.mockResolvedValue({id:"g1",modo:"COLETIVO",tipo:"REPRODUTIVO",nome:"Turma",protocolo:{id:"p",nome:"Modelo",versao:1},inicioReferencia:"2026-10-19",precisaoTemporal:"DIA",contagens});
+ api.tarefas.mockResolvedValue({itens:[tarefa(1)],total:1,pagina:1,porPagina:10});api.evento.mockResolvedValue({id:"ev"});
+ render(<OperacaoProtocolo programacaoId="g1" propriedadeId={1} podeLancar aoExecutar={vi.fn()}/>);
+ fireEvent.click(await screen.findByRole("button",{name:"Dispensar etapa"}));
+ fireEvent.change(screen.getByLabelText("Justificativa"),{target:{value:"Procedimento dispensado após conferência"}});
+ fireEvent.click(screen.getByRole("button",{name:"Salvar"}));
+ await waitFor(()=>expect(api.evento).toHaveBeenCalledWith("t1",expect.objectContaining({tipo:"DISPENSA",motivo:"Procedimento dispensado após conferência"})));
+});
+
+it("desabilita seleção da página quando todos os animais exibidos já foram atendidos", async () => {
+  api.cabecalho.mockResolvedValue({ id:"g1", modo:"COLETIVO", tipo:"REPRODUTIVO", nome:"Preparo", protocolo:{id:"p",nome:"IATF",versao:2}, inicioReferencia:"2026-10-19", precisaoTemporal:"DIA", contagens });
+  api.tarefas.mockResolvedValue({itens:[{...tarefa(1),situacao:"ATENDIDO",realizadaEm:"2026-10-19",acoes:{atender:false,adiar:false,justificar:false}}],total:1,pagina:1,porPagina:10});
+  render(<OperacaoProtocolo programacaoId="g1" propriedadeId={1} podeLancar/>);
+  await screen.findByRole("checkbox",{name:"Atendido Animal 1"});
+  expect(screen.getByRole("checkbox",{name:"Selecionar esta página"})).toHaveProperty("disabled",true);
+  expect(screen.getByRole("checkbox",{name:"Atendido Animal 1"}).getAttribute("aria-checked")).toBe("true");
+});
+
+it("agrupa procedimentos antes da paginação e preserva link para procedimento da segunda página", async () => {
+  window.history.replaceState(null, "", "/pecuaria/reproducao/programacoes/g1?protocoloContexto=g1&etapaId=e11");
+  api.cabecalho.mockResolvedValue({ id:"g1", modo:"COLETIVO", tipo:"REPRODUTIVO", nome:"Grupo", protocolo:{id:"p",nome:"IATF",versao:1}, inicioReferencia:"2026-10-19", precisaoTemporal:"DIA", contagens });
+  const itens = Array.from({length:11}, (_, i) => ({ id:`e${i+1}`, nome:`Procedimento ${i+1}`, ordem:i+1, tipo:"MANEJO", diaRelativo:0, unidadeIntervalo:"DIAS", previstaPara:"2026-10-19", precisaoTemporal:"DIA", contagens, momento:{id:"m1",nome:"D0",ordem:1} }));
+  api.etapas.mockImplementation((_ctx, pagina) => Promise.resolve({ itens: itens.slice((pagina-1)*10,pagina*10), total:11, pagina, porPagina:10 }));
+  render(<OperacaoProtocolo programacaoId="g1" propriedadeId={1} podeLancar={false}/>);
+  const grupo = await screen.findByRole("group", { name:"Etapas do protocolo" });
+  expect(within(grupo).getAllByRole("button")).toHaveLength(1);
+  expect(within(grupo).getByRole("button").textContent).toContain("11 procedimentos");
+  expect((await screen.findByRole("button", {name:/Procedimento 11/})).getAttribute("aria-pressed")).toBe("true");
+  await waitFor(() => expect(api.tarefas).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ etapaId:"e11" }), 1));
+  expect(new URL(window.location.href).searchParams.get("etapaId")).toBe("e11");
 });

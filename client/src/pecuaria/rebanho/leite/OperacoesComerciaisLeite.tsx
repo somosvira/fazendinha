@@ -1,4 +1,5 @@
-import { AjudaCampo } from "@/components/Dica";
+import { Empty } from "@/financeiro/financeiro-ui";
+import { DatePicker } from "../../../components/DatePicker";
 import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
@@ -75,7 +76,8 @@ export function OperacoesComerciaisLeite({
       return;
     }
     void Promise.all([
-      consultarLeite<typeof dados>(
+      // No modo integrado só o detalhe é exibido: a lista do período não é consultada.
+      integrado ? Promise.resolve(null) : consultarLeite<typeof dados>(
         `/comercial/operacoes?${new URLSearchParams({ de, ate, pagina: String(pagina) })}`,
         sitio,
       ),
@@ -125,12 +127,12 @@ export function OperacoesComerciaisLeite({
   useEffect(() => {
     let ativa = true;
     setDetalheExterno(null);
-    if (!selecionada || !dados || dados.itens.some(o => o.id === selecionada)) return;
+    if (!selecionada || (!integrado && !dados) || dados?.itens.some(o => o.id === selecionada)) return;
     void consultarLeite<OperacaoComercialLeiteDTO>(`/comercial/operacoes/${selecionada}`, sitio)
       .then(o => { if (ativa) setDetalheExterno(o); })
       .catch(e => { if (ativa) setErro(e instanceof Error ? e.message : "Não foi possível abrir a operação selecionada"); });
     return () => { ativa = false; };
-  }, [selecionada, dados, sitio]);
+  }, [selecionada, dados, sitio, integrado]);
   const o = dados?.itens.find((o) => o.id === selecionada) ?? detalheExterno,
     escopo = sitio ?? dados?.propriedadeId ?? null;
   function atualizar(id: string | null = selecionada) {
@@ -173,32 +175,24 @@ export function OperacoesComerciaisLeite({
       className="leite-operacoes"
       aria-label="Operações comerciais de leite"
     >
-      {!integrado && <><h2 className="leite-titulo-secao">Operações de leite <AjudaCampo rotulo="Sobre as operações comerciais de leite" texto={"Reúna as coletas de um comprador no período. Registre a retirada com preço pendente e confira o acordo antes de fechar a venda."} /></h2>
+      {!integrado && <><h2 className="leite-titulo-secao">Operações de leite </h2>
 
       <div className="leite-form-inline">
         <label>
           Período inicial
-          <input
-            type="date"
-            value={de}
-            onChange={(e) => {
-              setDe(e.target.value);
+          <DatePicker value={de} onChange={(valor) => {
+              setDe(valor);
               setPagina(1);
               setAcao(null);
-            }}
-          />
+            }} />
         </label>
         <label>
           Período final
-          <input
-            type="date"
-            value={ate}
-            onChange={(e) => {
-              setAte(e.target.value);
+          <DatePicker value={ate} onChange={(valor) => {
+              setAte(valor);
               setPagina(1);
               setAcao(null);
-            }}
-          />
+            }} />
         </label>
         <Button variant="outline" type="button"
           className="leite-secondary"
@@ -249,22 +243,11 @@ export function OperacoesComerciaisLeite({
               </label>
               <label>
                 Início
-                <input
-                  required
-                  type="date"
-                  value={inicio}
-                  onChange={(e) => setInicio(e.target.value)}
-                />
+                <DatePicker required value={inicio} onChange={(valor) => setInicio(valor)} />
               </label>
               <label>
                 Fim
-                <input
-                  required
-                  type="date"
-                  value={fim}
-                  min={inicio}
-                  onChange={(e) => setFim(e.target.value)}
-                />
+                <DatePicker required value={fim} min={inicio} onChange={(valor) => setFim(valor)} />
               </label>
               <label>
                 Referência
@@ -289,10 +272,7 @@ export function OperacoesComerciaisLeite({
         </form>
       )}
       {!integrado && <>{dados && !dados.itens.length && (
-        <p>
-          Nenhuma operação neste período. Abra uma operação para registrar as
-          coletas com preço pendente.
-        </p>
+        <Empty><strong>Nenhuma operação neste período</strong><p>Abra uma operação para registrar as coletas com preço pendente.</p></Empty>
       )}
       <div
         className="leite-tabela-scroll"
@@ -439,16 +419,9 @@ export function OperacoesComerciaisLeite({
                   </label>
                   <label>
                     Data real da retirada
-                    <input
-                      required
-                      type="date"
-                      min={o.inicio}
-                      max={
+                    <DatePicker required min={o.inicio} max={
                         o.fim < hojeOperacional() ? o.fim : hojeOperacional()
-                      }
-                      value={data}
-                      onChange={(e) => setData(e.target.value)}
-                    />
+                      } value={data} onChange={(valor) => setData(valor)} />
                   </label>
                   <label>
                     Litros retirados
