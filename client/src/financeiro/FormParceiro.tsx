@@ -12,7 +12,6 @@ import { Button, ErrorBox } from "./financeiro-ui";
 import { CampoFormulario, classeInput, PainelCadastro, useErrosCadastro } from "./PainelCadastro";
 import { formatarDocumento, somenteDigitos, validarDocumento, validarParceiro, type ErrosCampo } from "./lib/validacao";
 import { Users } from "lucide-react";
-import { MultiSelect } from "@/components/MultiSelect";
 
 const ENDERECO = [["cep", "CEP", 9], ["logradouro", "Logradouro", 160], ["numero", "Número", 20], ["complemento", "Complemento", 100], ["bairro", "Bairro", 100], ["cidade", "Cidade", 100], ["uf", "UF", 2], ["referencia", "Referência", 240]] as const;
 const OPCOES_PAPEIS = (Object.keys(PAPEIS_PARCEIRO) as PapelParceiro[]).map((value) => ({ value, label: PAPEIS_PARCEIRO[value] }));
