@@ -1,7 +1,6 @@
 import { isListaAnimaisRebanho } from "../../../router";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { ReactNode } from "react";
-import { VacaIcon } from "../../../components/icons/VacaIcon";
 import { useTelaPequena } from "@/financeiro/useTelaPequena";
 import { OrdenarConsulta } from "@/financeiro/OrdenarConsulta";
 import { Settings2 } from "lucide-react";
@@ -428,7 +427,7 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, podeLancar = true, v
 
 
   return <PaginaFinanceira><div className={pesagem ? undefined : "animais-pagina-refinada"}>
-    <PageHeader titulo={pesagem ? "Pesagem e manejo" : <span className="rotina-titulo"><span><VacaIcon/></span>Animais</span>} acao={!pesagem && podeLancar ? <Button onClick={onNovoAnimal}><Plus size={16} /> Novo animal</Button> : undefined} />
+    <PageHeader titulo={pesagem ? "Pesagem e manejo" : "Rebanho"} acao={!pesagem && podeLancar ? <Button onClick={onNovoAnimal}><Plus size={16} /> Novo animal</Button> : undefined} />
     {!pesagem && <NavRebanho ativa="animais" comIcones />}
     <ErrorBox erro={erro} />
 

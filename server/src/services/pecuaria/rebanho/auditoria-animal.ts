@@ -3,6 +3,7 @@ import { prisma } from "../../../db.js";
 import { diferencas } from "./auditoria.calc.js";
 import { resumoAuditoria } from "./mappers.js";
 import type { AuditoriaAnimalQuery } from "./schemas.js";
+import { lastroFatoAnimalTx } from "./lastro-fato-animal.js";
 
 const ENTIDADES = {
   REBANHO: {
@@ -112,6 +113,8 @@ export async function consultarAuditoriaAnimal(animalId: string, filtros: Audito
       if (identidades.has(chave)) return false;
       identidades.add(chave); return true;
     });
+    // Consulta de um fato específico: além das alterações, o lastro do próprio fato.
+    const fato = filtros.entidade && filtros.entidadeId ? await lastroFatoAnimalTx(tx, animalId, filtros.entidade, filtros.entidadeId) : null;
     const responsaveis = new Map<number, string>();
     for (const o of opcoes) if (o.usuarioId != null && o.usuario) responsaveis.set(o.usuarioId, o.usuario.nome);
     return {
@@ -134,6 +137,7 @@ export async function consultarAuditoriaAnimal(animalId: string, filtros: Audito
         };
       }),
       total,
+      ...(fato ? { fato } : {}),
       transicoes: transicoesUnicas.map(t => {
         const campos = t.entidade === "LocalizacaoAnimal" ? ["propriedadeId", "loteId"] : ["aptidao"];
         const projetar = (valor: unknown) => {

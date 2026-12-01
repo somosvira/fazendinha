@@ -121,7 +121,12 @@ export function RegistrarPartoConferido({
     nome: c.cria.nome ?? undefined, animalExistenteId: c.animalId,
   })), [escolha?.declaracao]);
   const previsao = escolha && !reconferir ? escolha.previsao : contexto?.gestacao?.previsaoParto;
-  const material = tentativa?.geneticaSnapshot?.material;
+  const genetica = tentativa?.geneticaSnapshot;
+  const material = genetica?.material;
+  const usouEstoque = tentativa?.origemMaterial === "ESTOQUE" || !!tentativa?.movimentoEstoqueId;
+  const nomeMaterial = material?.nome ?? (!usouEstoque ? material?.nomeProduto : null);
+  const maeGenetica = genetica?.mae?.nome || genetica?.mae?.brinco || genetica?.mae?.codigo;
+  const paiGenetico = genetica?.pai?.nome || genetica?.pai?.brinco || genetica?.pai?.codigo;
   const tentativaEmOutroSitio = escolha && !reconferir ? !!escolha.tentativaId && !tentativa : contexto?.tentativaVinculadaForaDoSitio;
   const resumo = tentativa ? (
     <dl className="grid gap-2 text-sm sm:grid-cols-2">
@@ -130,20 +135,18 @@ export function RegistrarPartoConferido({
         <dd>{previsao ? dataBR(previsao) : "Não informada"}</dd>
       </div>
       <div>
-        <dt className="text-ink-3">Material utilizado</dt>
-        <dd>
-          {material?.nomeProduto ?? "Não informado"}
-          {material?.partida?.codigo && ` · ${material.partida.codigo}`}
-        </dd>
+        <dt className="text-ink-3">Material do catálogo</dt>
+        <dd>{nomeMaterial ?? "Não informado"}</dd>
       </div>
+      {usouEstoque && material?.nomeProduto && (
+        <div>
+          <dt className="text-ink-3">Produto utilizado</dt>
+          <dd>{material.nomeProduto}{material.partida?.codigo && ` · ${material.partida.codigo}`}</dd>
+        </div>
+      )}
       <div>
         <dt className="text-ink-3">Mãe genética</dt>
-        <dd>
-          {tentativa.geneticaSnapshot?.mae?.nome ??
-            (tentativa.tipo !== "TE"
-              ? (matriz?.nome ?? matriz?.brinco)
-              : "Não informada")}
-        </dd>
+        <dd>{maeGenetica || (tentativa.tipo === "TE" ? "Não informada" : matriz?.nome || matriz?.brinco || "Não informada")}</dd>
       </div>
       {tentativa.tarefa && (
         <div>
@@ -156,7 +159,7 @@ export function RegistrarPartoConferido({
       )}
       <div>
         <dt className="text-ink-3">Pai genético</dt>
-        <dd>{tentativa.geneticaSnapshot?.pai?.nome ?? "Não informado"}</dd>
+        <dd>{paiGenetico || "Não informado"}</dd>
       </div>
     </dl>
   ) : tentativaEmOutroSitio ? (

@@ -25,6 +25,14 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 describe("ficha do produto", () => {
+  it("encaminha o produto genético adotado sem material ao cadastro de vínculo", async () => {
+    const pendente = { ...produto, usoGenetico: true, materialGeneticoId: null, produtoCatalogoId: "comercial" };
+    vi.mocked(obterProdutoEstoque).mockResolvedValue(pendente);
+    vi.mocked(listarProdutos).mockResolvedValue([pendente]);
+    render(<ProdutoEstoqueDetalhe produtoId="p" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Vincular material do catálogo" }));
+    expect(await screen.findByRole("dialog", { name: "Cadastro do produto" })).toBeTruthy();
+  });
   it("produto adotado mostra a origem de cada campo e os princípios ativos; Restaurar envia null e recarrega", async () => {
     const adotado = { ...produto, nome: "Biomox da fazenda", apresentacao: "sachê 100 g", fabricante: { id: "f", nome: "Vetbrands", ativo: true }, classificacaoTecnica: null, produtoCatalogoId: "c1", nomeAlterado: true,
       origemCampos: { nome: "fazenda", apresentacao: "catalogo", fabricante: "fazenda", classificacaoTecnica: "catalogo" } as const,

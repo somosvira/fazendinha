@@ -62,11 +62,15 @@ Se devolver parte da compra, abra a ficha da compra confirmada e escolha **Devol
 
 ## Cadastros e classificação gerencial
 
-A conta identifica onde o dinheiro circula. Parceiros podem ter papéis compatíveis com os negócios. Categoria classifica a operação ou o item; grupo organiza categorias; centro de custo identifica a destinação gerencial. Ao cadastrar uma categoria, escolha seu grupo. Categorias antigas sem grupo podem ser regularizadas no cadastro.
+No cadastro de parceiro, ative **Informar endereço** e digite ao menos cinco números para buscar endereços dos parceiros cadastrados; com os oito números, a consulta usa o ViaCEP. A busca parcial cobre apenas endereços já cadastrados. Ao escolher uma, revise logradouro, bairro, cidade e UF; número, complemento, referência e campos não informados pela consulta são preservados. Se não houver resultado ou a consulta falhar, preencha o endereço manualmente.
+
+A conta identifica onde o dinheiro circula. Em **Papéis do parceiro**, selecione um ou mais papéis conforme os negócios. Se o número informado também receber mensagens, ative **Este telefone possui WhatsApp** ao lado do telefone. Categoria classifica a operação ou o item; grupo organiza categorias; centro de custo identifica a destinação gerencial. Ao cadastrar uma categoria, escolha seu grupo. Categorias antigas sem grupo podem ser regularizadas no cadastro.
 
 O grupo vem da categoria, sem uma escolha independente na operação. Alterar o agrupamento atual pode mudar a organização de consultas futuras do histórico, mas não os valores dos fatos nem relatórios já emitidos. Campos ausentes não devem ser preenchidos por inferência do nome do fornecedor.
 
 Desconto comercial reduz os itens elegíveis, com distribuição que conserva centavos. Logística do fornecedor é item próprio, sem estoque, e não entra automaticamente no custo da dose. Cobrança de terceiro tem operação própria.
+
+Ao criar, corrigir os dados bancários ou reativar uma conta, confira o aviso **Conta semelhante encontrada** quando aparecer. O modal mostra a instituição, a agência, o número, o dígito informado e a situação de contas semelhantes no mesmo sítio. Use **Revisar dados** para voltar ao formulário preenchido. Se o cadastro for intencional, ligue a confirmação no modal e escolha a ação para continuar. Se as correspondências mudarem durante a revisão, faça uma nova conferência.
 
 ## Onde trabalhar
 
@@ -95,3 +99,7 @@ Linhas truncadas de um relatório não recompõem seu total; o documento emitido
 Um Serviço pode ser ligado a aplicações, exames, tentativas e procedimentos realizados, respeitando o total contratado e as atribuições explícitas. O vínculo não cria outro procedimento nem outra despesa. Custo de material e Serviço podem coexistir; material já incluído num pacote não deve ser contado de novo.
 
 Uma coleta de leite com preço pendente pode reduzir estoque antes de existir venda financeira. O fechamento comercial cria a venda e a obrigação/recebimento normal, sem reduzir novamente os litros. O capítulo Produção detalha esse percurso.
+
+### Identificar a instituição da conta
+
+No cadastro de uma conta bancária ou aplicação, digite o nome, o código ou o ISPB no campo **Instituição**. Selecione uma sugestão para associá-la ao catálogo ou mantenha o nome digitado. Contas anteriores mantêm o nome registrado; ao editar, é possível buscar e selecionar a instituição para associá-la ao catálogo. O caixa físico não exige instituição.

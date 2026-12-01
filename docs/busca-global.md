@@ -32,7 +32,7 @@ Ao mudar o termo, fechar a busca ou trocar sítio/usuário, respostas obsoletas 
 
 | Família | Resultados e navegação |
 |---|---|
-| Rebanho e genética | Animais e lotes abrem fichas; categorias do rebanho, raças e genitores abrem os cadastros filtrados; material genético conserva o link de consulta existente |
+| Rebanho e genética | Animais e lotes abrem fichas. Categorias do rebanho, raças e genitores abrem os cadastros filtrados. A busca de materiais inclui identidades sem produto e aceita os nomes dos genitores e dos produtos vinculados. O resultado abre o material pelo ID. |
 | Financeiro | Operações e contas abrem detalhes; parceiros abrem ficha de leitura; compromissos abrem o detalhe na listagem sem restringir tipo/situação; categorias, grupos e centros abrem consultas filtradas; relatórios financeiros abrem a emissão |
 | Estoque | Produto abre ficha; lote de produto abre movimentos filtrados por partida; movimento abre a rastreabilidade do fato |
 | Sanidade e reprodução | Ocorrências, aplicações e exames abrem o detalhe existente; tentativas abrem o histórico do animal; partos e visitas abrem fichas; programações abrem o núcleo sanitário ou reprodutivo correspondente; modelos e tipos abrem os cadastros filtrados |
@@ -88,6 +88,9 @@ Necessidades, decisões reprodutivas de atenção e regras versionadas de impact
 As configurações de Reprodução incluem destinos pesquisáveis para política e acompanhamento, itens/condutas da avaliação, alertas operacionais e regras sanitárias/impactos. O resultado abre a página administrativa correspondente, sob os gates de Configurações/Pecuária; seleção de sítio e escritas continuam validadas no servidor. Versões de política, catálogo e regras não ganham fonte autônoma de registros: são configurações preservadas consultadas no contexto do sítio, sem ficha individual navegável. Publicação e revisão retroativa não são comandos globais, pois exigem conferência contextual de seleção, versão e efeitos.
 
 A conferência de impactos sanitários, as decisões no detalhe de alerta e o registro de retirada física são ações contextuais dos registros já acessíveis. Não criam páginas autônomas na busca: abrir o alerta exato ou a ficha do animal conserva o sítio e apresenta somente as capacidades autorizadas pelo servidor.
+
+A situação sanitária de **Registrar tentativa** é calculada na ficha a partir do animal, da data e do procedimento. O seletor de touros internos usa o sítio da matriz na data da tentativa. Essas consultas ficam fora das fontes da busca por dependerem do contexto do formulário e da permissão de lançamento. As ocorrências, aplicações e fichas dos animais conservam seus destinos existentes.
+
 ### Assistente Terrano
 
 Conversas privadas e propostas temporárias de pesagem não são indexadas na busca global: pertencem ao usuário e ao recorte de permissões da conversa, não a uma página pública de registros. São retomadas pelo Histórico do próprio assistente. O catálogo inclui IA Terrano (`/assistente`), Radar (`/assistente?aba=radar`) e Metas (`/metas`), para usuários reais ativos. `/ia` e o legado continuam desativados. O antigo atalho `/assistente?aba=metas` é normalizado para `/metas`. A pesagem confirmada pertence à ficha exata do animal (`/pecuaria/rebanho/animais/:id`), que já é pesquisável por identificação e sítio. Pesagens individuais ainda não têm fonte específica na busca: o resultado do animal abre sua ficha e o histórico de peso, sem prometer localizar uma pesagem pelo texto do chat.

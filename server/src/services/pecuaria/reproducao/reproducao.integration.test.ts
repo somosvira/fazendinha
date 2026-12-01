@@ -16,6 +16,7 @@ import {
   criarTentativa,
   criarAvaliacao,
   criarParto,
+  consultarVinculoParto,
   registrarPerda,
   criarRestricao,
   encerrarRestricao,
@@ -52,6 +53,7 @@ const run = crypto.randomUUID().slice(0, 8);
 let propriedadeId: number, propriedade2: number;
 const animais: string[] = [],
   produtos: string[] = [],
+  materiais: string[] = [],
   protocolos: string[] = [],
   tiposExame: string[] = [],
   doencas: string[] = [],
@@ -78,6 +80,7 @@ async function animal(sexo: "F" | "M" = "F", loteId?: string, papelReprodutivo?:
 async function material(
   tipo: "SEMEN" | "EMBRIAO" = "SEMEN",
   doadoraId?: string,
+  comPartida = false,
 ) {
   const touro = await animal("M"),
     produto = await prisma.produto.create({
@@ -85,9 +88,11 @@ async function material(
         nome: `Gen V4 ${run}-${produtos.length}`,
         usoGenetico: true,
         unidade: "DOSE",
+        rastrearPartidas: comPartida,
       },
     });
   produtos.push(produto.id);
+  const partida = comPartida ? await prisma.partidaProduto.create({ data: { produtoId: produto.id, codigo: `LOTE-${run}`, validade: new Date("2027-01-01") } }) : null;
   await criarEntradaValorizadaFixture({
     data: {
       propriedadeId,
@@ -98,11 +103,14 @@ async function material(
       quantidade: 3,
       custoUnitario: 10,
       valorTotal: 30,
+      ...(partida ? { alocacaoPartidaEstoques: { create: { partidaId: partida.id, quantidade: 3 } } } : {}),
     },
   });
-  return prisma.materialGenetico.create({
-    data: { produtoId: produto.id, tipo, touroId: touro, doadoraId },
+  const material = await prisma.materialGenetico.create({
+    data: { nome: produto.nome, produtoId: produto.id, tipo, touroId: touro, doadoraId },
   });
+  materiais.push(material.id);
+  return { ...material, produtoId: produto.id, partidaFixtureId: partida?.id };
 }
 const base = (animalId: string, data = "2026-09-01") => ({
   animalId,
@@ -188,9 +196,10 @@ afterAll(async () => {
   });
   await prisma.tipoExame.deleteMany({ where: { id: { in: tiposExame } } });
   await prisma.doenca.deleteMany({ where: { id: { in: doencas } } });
-  await prisma.materialGenetico.deleteMany({ where: { produtoId: ps } });
   await limparMovimentosValorizadosFixture(produtos);
+  await prisma.partidaProduto.deleteMany({ where: { produtoId: ps } });
   await prisma.produto.deleteMany({ where: { id: ps } });
+  await prisma.materialGenetico.deleteMany({ where: { id: { in: materiais } } });
   await prisma.requisicaoPecuaria.deleteMany({
     where: { propriedadeId: props },
   });
@@ -235,25 +244,42 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
   });
   it("IA concorrente mesma chave consome uma vez; chaves diferentes disputam saldo", async () => {
     const a = await animal(),
-      m = await material();
+      m = await material("SEMEN", undefined, true);
+    await prisma.produto.update({ where: { id: m.produtoId }, data: { materialGeneticoId: m.id } });
     const input = {
       ...base(a),
       tipo: "IA" as const,
-      materialId: m.id,
+      produtoId: m.produtoId,
+      partidaId: m.partidaFixtureId!,
       origem: "ESTOQUE" as const,
       quantidade: 2,
-      motivoQuantidadeExcepcional: "Duas doses utilizadas no atendimento desta fixture",
     };
+    await expect(criarTentativa(input, null)).rejects.toMatchObject({ campo: "motivoQuantidadeExcepcional" });
+    expect(await prisma.tentativaReprodutiva.count({ where: { animalId: a } })).toBe(0);
+    const justificado = { ...input, motivoQuantidadeExcepcional: "Duas doses aplicadas no atendimento" };
     const feitos = await Promise.all([
-      criarTentativa(input, null),
-      criarTentativa(input, null),
+      criarTentativa(justificado, null),
+      criarTentativa(justificado, null),
     ]);
     expect(feitos[0].id).toBe(feitos[1].id);
+    expect(feitos[0].quantidade?.toString()).toBe("2");
     expect(
       await prisma.movimentoEstoque.count({
         where: { produtoId: m.produtoId, tipo: "SAIDA" },
       }),
     ).toBe(1);
+    const movimento = await prisma.movimentoEstoque.findFirstOrThrow({ where: { produtoId: m.produtoId, tipo: "SAIDA" } });
+    expect(movimento.quantidade.toString()).toBe("2");
+    expect(feitos[0].movimentoEstoqueId).toBe(movimento.id);
+    expect(feitos[0].partidaId).toBe(m.partidaFixtureId);
+    expect(feitos[0].geneticaSnapshot).toMatchObject({ material: { produtoId: m.produtoId, partida: { id: m.partidaFixtureId } } });
+    const alocacao = await prisma.alocacaoPartidaEstoque.findFirstOrThrow({ where: { movimentoEstoqueId: movimento.id } });
+    expect(alocacao.partidaId).toBe(m.partidaFixtureId);
+    expect(alocacao.quantidade.toString()).toBe("2");
+    const insuficiente = await animal();
+    await expect(criarTentativa({ ...justificado, ...base(insuficiente) }, null)).rejects.toThrow(/saldo/i);
+    expect(await prisma.tentativaReprodutiva.count({ where: { animalId: insuficiente } })).toBe(0);
+    expect(await prisma.movimentoEstoque.count({ where: { produtoId: m.produtoId, tipo: "SAIDA" } })).toBe(1);
     const a2 = await animal(),
       a3 = await animal();
     const resultados = await Promise.allSettled([
@@ -262,8 +288,24 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
     ]);
     expect(resultados.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     await expect(
-      criarTentativa({ ...input, quantidade: 1 }, null),
+      criarTentativa({ ...justificado, quantidade: 1 }, null),
     ).rejects.toMatchObject({ code: "CONFLITO" });
+  }, 30000);
+  it("escolhe entre produtos da mesma genética sem transferir a baixa ao produto legado", async () => {
+    const a = await animal(), m = await material();
+    const produto = await prisma.produto.create({ data: {
+      nome: `Produto alternativo ${run}`, usoGenetico: true, unidade: "DOSE", materialGeneticoId: m.id,
+    } });
+    produtos.push(produto.id);
+    await criarEntradaValorizadaFixture({ data: {
+      produtoId: produto.id, propriedadeId, tipo: "ENTRADA", origem: "INVENTARIO_INICIAL",
+      data: new Date("2026-01-01"), quantidade: 1, custoUnitario: 23, valorTotal: 23,
+    } });
+    const tentativa = await criarTentativa({ ...base(a), tipo: "IA", origem: "ESTOQUE", produtoId: produto.id }, null);
+    expect(tentativa.geneticaSnapshot).toMatchObject({ material: { id: m.id, produtoId: produto.id, nomeProduto: produto.nome } });
+    expect(tentativa.valorProdutoAtribuido?.toString()).toBe("23");
+    expect(await prisma.movimentoEstoque.count({ where: { produtoId: m.produtoId, tipo: "SAIDA" } })).toBe(0);
+    expect(await prisma.movimentoEstoque.count({ where: { produtoId: produto.id, tipo: "SAIDA" } })).toBe(1);
   });
   it("P+, OK e sexagem produzem avaliações da mesma gestação e perda não apaga consumo", async () => {
     const a = await animal(),
@@ -343,6 +385,16 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
     expect(await prisma.avaliacaoReprodutiva.count({ where: { animalId: a } })).toBe(antes);
     expect(await prisma.gestacaoAnimal.count({ where: { animalId: a } })).toBe(1);
   });
+  it("cobertura histórica anterior à gestação documentada conserva a origem de ambos os fatos", async () => {
+    const a = await animal(), touro = await animal("M");
+    const dg = await criarAvaliacao({ ...base(a, "2026-10-01"), resultado: "POSITIVO", motivoVinculoDesconhecido: "Gestação com origem não identificada" }, null);
+    const cobertura = await criarTentativa({ ...base(a, "2026-09-03"), tipo: "COBERTURA", origem: "DOCUMENTADA",
+      touroId: touro, justificativaSemOrigem: "Cobertura observada no pasto" }, null);
+    expect(cobertura.geneticaSnapshot).toMatchObject({ pai: { id: touro }, mae: { id: a }, material: null, justificativaSemOrigem: "Cobertura observada no pasto" });
+    expect(await prisma.gestacaoAnimal.findUnique({ where: { id: dg.gestacaoId! } })).toMatchObject({ tentativaId: null });
+    await expect(criarTentativa({ ...base(a, "2026-10-02"), tipo: "COBERTURA", origem: "DOCUMENTADA",
+      touroId: touro, justificativaSemOrigem: "Cobertura observada no pasto" }, null)).rejects.toThrow(/gestação/);
+  }, 30000);
   it("perda permite diagnóstico negativo no mesmo dia, mantendo bloqueio para data anterior e nova intervenção no dia", async () => {
     const a = await animal(), m = await material();
     const p = await criarAvaliacao({ ...base(a, "2026-08-01"), resultado: "POSITIVO", motivoVinculoDesconhecido: "Tentativa desconhecida" }, null);
@@ -413,12 +465,13 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
     const nova = await criarTentativa({ ...base(b), tipo: "IA", origem: "ESTOQUE", materialId: m.id, quantidade: 1, operacaoServicoId: servico.id, valorServicoAtribuido: 40 }, null);
     expect(nova.valorServicoAtribuido?.toString()).toBe("40");
   });
-  it("origem Serviço preserva atribuição e consumo mantido sem movimento físico fictício", async () => {
-    const a = await animal(), b = await animal(), m = await material();
+  it("origem Serviço conserva filiação parcial, atribuição e consumo mantido sem movimento físico fictício", async () => {
+    const a = await animal(), b = await animal(), m = await material("EMBRIAO");
     const servico = await prisma.operacao.create({ data: { propriedadeId, tipo: "SERVICO", status: "CONFIRMADA", data: new Date("2026-09-01"), valorTotal: "100" } });
     operacoes.push(servico.id);
-    const t = await criarTentativa({ ...base(a), tipo: "IA", origem: "SERVICO", materialId: m.id, quantidade: 1, operacaoServicoId: servico.id, valorServicoAtribuido: 60 }, null);
+    const t = await criarTentativa({ ...base(a), tipo: "TE", origem: "SERVICO", materialId: m.id, quantidade: 1, operacaoServicoId: servico.id, valorServicoAtribuido: 60 }, null);
     expect(t.movimentoEstoqueId).toBeNull();
+    expect(t.geneticaSnapshot).toMatchObject({ pai: { id: m.touroId }, mae: null, receptoraId: a, material: { id: m.id, produtoId: null } });
     const previa = await previaAnulacao("tentativas", t.id, propriedadeId);
     const input = { propriedadeId, chave: crypto.randomUUID(), motivo: "Dose aplicada pelo prestador com animal informado incorretamente", fingerprint: previa.fingerprint, destinoConsumo: "MANTER_CONSUMO" as const };
     await anularFato("tentativas", t.id, input, null);
@@ -426,8 +479,8 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
     expect(await prisma.tentativaReprodutiva.findUniqueOrThrow({ where: { id: t.id } })).toMatchObject({ status: "ANULADO", consumoMantido: true, movimentoEstoqueId: null, operacaoServicoId: servico.id });
     expect((await totalAtribuidoServicoTx(prisma, servico.id, propriedadeId)).toString()).toBe("60");
     await expect(estornarOperacao(servico.id, "Revisar cobrança", { propriedadeId })).rejects.toThrow(/consumo mantido/);
-    await expect(criarTentativa({ ...base(b), tipo: "IA", origem: "SERVICO", materialId: m.id, quantidade: 1, operacaoServicoId: servico.id, valorServicoAtribuido: 60 }, null)).rejects.toThrow(/valor confirmado/);
-    await criarTentativa({ ...base(b), tipo: "IA", origem: "SERVICO", materialId: m.id, quantidade: 1, operacaoServicoId: servico.id, valorServicoAtribuido: 40 }, null);
+    await expect(criarTentativa({ ...base(b), tipo: "TE", origem: "SERVICO", materialId: m.id, quantidade: 1, operacaoServicoId: servico.id, valorServicoAtribuido: 60 }, null)).rejects.toThrow(/valor confirmado/);
+    await criarTentativa({ ...base(b), tipo: "TE", origem: "SERVICO", materialId: m.id, quantidade: 1, operacaoServicoId: servico.id, valorServicoAtribuido: 40 }, null);
     expect((await totalAtribuidoServicoTx(prisma, servico.id, propriedadeId)).toString()).toBe("100");
     expect(await prisma.movimentoEstoque.count({ where: { produtoId: m.produtoId } })).toBe(1);
     expect(await prisma.requisicaoPecuaria.count({ where: { chave: input.chave } })).toBe(1);
@@ -480,19 +533,29 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
     await expect(criarAvaliacao({ ...input, chave: crypto.randomUUID(), cienciaSanitaria: true }, null)).rejects.toThrow(/sanitária/);
   });
   it("TE cria provisória atomicamente, mãe genética distinta da receptora; corrige identificação", async () => {
-    const doadora = await animal(),
-      receptora = await animal(),
-      m = await material("EMBRIAO", doadora);
+    const doadora = await animal(), receptora = await animal(), touro = await animal("M");
+    const outroTouro = await animal("M");
+    const m = await prisma.materialGenetico.create({ data: {
+      nome: `Embrião documentado ${run}`, tipo: "EMBRIAO", doadoraId: doadora, touroId: touro,
+    } });
+    materiais.push(m.id);
     const t = await criarTentativa(
       {
         ...base(receptora),
         tipo: "TE",
         materialId: m.id,
-        origem: "ESTOQUE",
-        quantidade: 1,
+        origem: "DOCUMENTADA",
+        justificativaSemOrigem: "Embrião identificado na ficha da central",
       },
       null,
     );
+    expect(t).toMatchObject({ quantidade: null, movimentoEstoqueId: null, valorProdutoAtribuido: null });
+    expect(t.geneticaSnapshot).toMatchObject({
+      mae: { id: doadora }, pai: { id: touro }, receptoraId: receptora,
+      material: { id: m.id, nome: m.nome, produtoId: null },
+      justificativaSemOrigem: "Embrião identificado na ficha da central",
+    });
+    await prisma.materialGenetico.update({ where: { id: m.id }, data: { nome: "Nome revisado", touroId: outroTouro } });
     const av = await criarAvaliacao(
       {
         ...base(receptora, "2026-09-20"),
@@ -501,10 +564,19 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
       },
       null,
     );
+    expect(av.tentativaId).toBe(t.id);
+    expect(await prisma.gestacaoAnimal.findUnique({ where: { id: av.gestacaoId! } })).toMatchObject({ tentativaId: t.id });
+    expect((await painelReproducao(propriedadeId, receptora)).tentativas[0].geneticaSnapshot).toEqual(t.geneticaSnapshot);
+    const contexto = await consultarVinculoParto(receptora, propriedadeId, "2026-10-01");
+    expect(contexto.tentativas).toMatchObject([{
+      id: t.id, origemMaterial: "DOCUMENTADA", movimentoEstoqueId: null,
+      geneticaSnapshot: { material: { nome: m.nome, produtoId: null }, mae: { id: doadora }, pai: { id: touro } },
+    }]);
     const input = {
       ...base(receptora, "2026-10-01"),
       tipo: "NORMAL" as const,
       gestacaoId: av.gestacaoId,
+      tentativaConfirmadaId: t.id,
       iniciarLactacao: true,
       crias: [
         { viva: true, sexo: "F" as const, aptidao: "LEITE" as const },
@@ -516,7 +588,10 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
         where: { id: p.crias[0].animalId! },
       });
     animais.push(a.id);
+    expect(p.tentativaConfirmadaId).toBe(t.id);
     expect(a.maeId).toBe(doadora);
+    expect(a.paiId).toBe(touro);
+    expect(p.crias[0].filiacaoSnapshot).toMatchObject({ tentativaId: t.id, receptoraId: receptora, maeId: doadora, paiId: touro });
     expect(a.maeId).not.toBe(receptora);
     expect(a.identificacaoProvisoria).toBe(true);
     expect(a.brinco.length).toBeLessThan(40);

@@ -38,7 +38,7 @@ export function calcularPrazoCarencia(
     const fim = new Date(baseDaAplicacao(a).getTime() + a[chave]! * 3_600_000);
     if (fim.getTime() > maior.getTime()) {
       maior = fim;
-      aproximada = a.precisaoTemporal !== "HORA";
+      aproximada = a.precisaoTemporal !== "HORA" || !a.aplicadaEm;
     }
   }
   return { estado: "CONHECIDO", ate: maior, precisaoAproximada: aproximada, ...(relevantes.every((a) => a[chave] === 0) ? { prazoZero: true } : {}) };

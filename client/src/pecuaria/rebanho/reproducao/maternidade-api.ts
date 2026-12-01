@@ -75,7 +75,7 @@ export type ContextoParto = {
   tentativas: Array<
     Pick<
       FatoReprodutivo,
-      "id" | "tipo" | "data" | "geneticaSnapshot" | "partidaId"
+      "id" | "tipo" | "data" | "geneticaSnapshot" | "partidaId" | "origemMaterial" | "movimentoEstoqueId"
     > & {
       tarefa?: {
         nomeSnapshot?: string | null;

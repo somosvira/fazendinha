@@ -33,9 +33,9 @@ export async function estimarProtocoloTx(tx: Prisma.TransactionClient, proprieda
     const refs = ref.success ? ref.data : undefined;
     if (["APLICACAO", "TENTATIVA"].includes(t.etapa.tipo) && tentativa.tipo !== "COBERTURA") {
       const genetica = objeto(congeladas.material);
-      const produtoId = texto(aplicacao.produtoId) ?? texto(p.produtoId) ?? texto(genetica.produtoId) ?? t.etapa.material?.produtoId ?? t.etapa.produtoId;
+      const produtoId = texto(aplicacao.produtoId) ?? texto(p.produtoId) ?? texto(genetica.produtoId) ?? texto(tentativa.produtoId) ?? t.etapa.produtoId ?? t.etapa.material?.produtoId;
       const quantidade = numero(aplicacao.dose) ?? numero(p.dose) ?? numero(tentativa.quantidade) ?? t.etapa.dose;
-      const unidade = texto(aplicacao.unidadeDose) ?? texto(p.unidade) ?? texto(genetica.unidade) ?? t.etapa.material?.produto.unidade ?? t.etapa.unidade;
+      const unidade = texto(aplicacao.unidadeDose) ?? texto(p.unidade) ?? texto(genetica.unidade) ?? t.etapa.unidade ?? t.etapa.material?.produto?.unidade ?? null;
       let custo: Prisma.Decimal | null = null, unidadeRef = refs?.material?.unidade ?? unidade, origem = refs?.material?.origem ?? "Referência material não informada", data: string | null = refs?.material?.data ?? null;
       if (refs?.material) custo = new Prisma.Decimal(refs.material.valorUnitario);
       else if (produtoId) {

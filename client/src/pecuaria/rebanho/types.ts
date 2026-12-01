@@ -364,7 +364,15 @@ export type FiltrosAuditoriaAnimal = {
   busca?: string;
 };
 export type TransicaoFatoAnimal = { auditoriaId?: string; entidade: string; entidadeId: string; antes: Record<string, string | number | null> | null; depois: Record<string, string | number | null> | null };
+/** Lastro de um fato da ficha: autoria, datas e origem comprovada (cadastro/compra ou registro posterior). */
+export type LastroFatoAnimal = {
+  autorNome: string | null; dataFato: string | null; registradoEm: string | null;
+  origem: "CADASTRO" | "POSTERIOR" | "NAO_COMPROVADA";
+  compra: { operacaoId: string; numero: number; data: string; status: string; autorNome: string | null } | null;
+};
 export type ResultadoAuditoriaAnimal = {
+  /** Presente só na consulta de um fato específico. */
+  fato?: LastroFatoAnimal;
   transicoes?: TransicaoFatoAnimal[];
   itens: EntradaAuditoria[];
   total: number;
@@ -629,14 +637,27 @@ export type GenitorMaterialDTO =
   | { tipo: "ANIMAL"; id: string; nome: string | null; brinco: string }
   | { tipo: "EXTERNO"; id: string; nome: string; codigo: string | null };
 
+export type ProdutoMaterialGenetico = {
+  id: string;
+  nome: string;
+  unidade: string;
+  ativo: boolean;
+  categoriaNome: string | null;
+  rastrearPartidas: boolean;
+  saldo: number | null;
+};
+
 export type MaterialGeneticoDTO = {
+  nome: string;
+  ativo: boolean;
+  produtos: ProdutoMaterialGenetico[];
   id: string;
   tipo: TipoMaterialGenetico;
   tipoSemen: TipoSemen | null;
-  touro: GenitorMaterialDTO;
+  touro: GenitorMaterialDTO | null;
   doadora: GenitorMaterialDTO | null;
   observacao: string | null;
-  produto: { id: string; nome: string; unidade: string; ativo: boolean; categoriaNome: string | null };
+  produto: Pick<ProdutoMaterialGenetico, "id" | "nome" | "unidade" | "ativo" | "categoriaNome"> | null;
   /** saldo no sítio ativo; null = produto ainda sem movimento no estoque. */
   saldo: number | null;
 };
@@ -646,12 +667,13 @@ export type RefGenitorInput = { tipo: "ANIMAL" | "EXTERNO"; id: string };
 export type CriarMaterialGeneticoInput = {
   tipo: TipoMaterialGenetico;
   tipoSemen?: TipoSemen | null;
-  touro: RefGenitorInput;
+  nome?: string;
+  touro?: RefGenitorInput | null;
   doadora?: RefGenitorInput | null;
   observacao?: string | null;
-  produto: { nome?: string; categoriaId: string; centroCustoIds?: string[]; fornecedorIds?: string[] };
+  produto?: { nome?: string; categoriaId: string; centroCustoIds?: string[]; fornecedorIds?: string[] };
 };
 
-export type EditarMaterialGeneticoInput = Partial<{ tipoSemen: TipoSemen | null; doadora: RefGenitorInput; observacao: string | null }>;
+export type EditarMaterialGeneticoInput = Partial<{ nome: string; touro: RefGenitorInput; tipoSemen: TipoSemen | null; doadora: RefGenitorInput; observacao: string | null }>;
 
-export type ListarMaterialGeneticoQuery = { tipo?: TipoMaterialGenetico; incluirInativos?: boolean };
+export type ListarMaterialGeneticoQuery = { tipo?: TipoMaterialGenetico; q?: string; incluirInativos?: boolean };

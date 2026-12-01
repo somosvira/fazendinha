@@ -10,6 +10,12 @@ describe("envelopes de protocolo nas visitas",()=>{
   expect(item).toMatchObject({tipo:"TENTATIVA",tipoTentativa:"COBERTURA",realizadaEm:"2026-10-20",data:"2026-10-20"});
   expect("materialId" in item).toBe(false);
  });
+ it("mantém o produto, a revisão sanitária e os desvios no atendimento individual de IA",()=>{
+  const revisaoSanitaria="a".repeat(64);
+  const dados={tipo:"IA",produtoId:uid(7),materialId:uid(8),origem:"ESTOQUE",partidaId:uid(9),quantidade:2,motivoQuantidadeExcepcional:"Duas doses observadas",revisaoSanitaria,cienciaSanitaria:true};
+  const item=itemProtocoloDaVisita("TAREFA_IATF",linha({realizadaEm:"2026-10-20",motivo:"Desvio conferido",dados}),tarefa("TENTATIVA"),7,"2026-10-20");
+  expect(item).toMatchObject({...dados,tipo:"TENTATIVA",tipoTentativa:"IA",desvio:{motivo:"Desvio conferido"}});
+ });
  it("preserva DIA sem fabricar horário e HORA com offset para aplicação",()=>{
   const dados={nomeProdutoAplicado:"Produto",dose:"2",unidadeDose:"ML",origemInsumo:"SEM_ORIGEM_JUSTIFICADA",justificativaSemOrigem:"Fato documentado pelo responsável"};
   const dia=itemProtocoloDaVisita("TAREFA_IATF",linha({realizadaEm:"2026-10-20",dados}),tarefa("APLICACAO"),7,"2026-10-20");

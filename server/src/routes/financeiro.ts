@@ -7,7 +7,9 @@ import { z } from "zod";
 import { zValidator } from "@hono/zod-validator";
 import { resolverEscopoLeitura, resolverEscopoEscrita } from "../services/propriedade.js";
 import * as contas from "../services/financeiro/contas.js";
+import { ConfirmacaoContaDesatualizadaError, ContasSemelhantesError } from "../services/financeiro/contas-semelhantes.js";
 import * as parceiros from "../services/financeiro/parceiros.js";
+import { sugerirCep, sugerirCepLocal } from "../services/financeiro/cep.js";
 import * as operacoes from "../services/financeiro/operacoes.js";
 import * as documentos from "../services/financeiro/documentos.js";
 import * as rascunhos from "../services/financeiro/rascunhos.js";
@@ -25,6 +27,7 @@ import { prisma } from "../db.js";
 import { listarOrigemFinanceira } from "../services/pecuaria/sanidade/origem-financeira.js";
 import { temArea, temPermissao } from "../services/auth/papeis.js";
 import { apresentarValores, podeVerValores, valoresConta, valoresOperacao, valoresTransacao } from "../services/financeiro/visibilidade.js";
+import { apresentarGeneticaProduto, exigirPecuariaParaVinculo } from "./produto-genetica.js";
 
 export const filtroPeriodoSchema = z.object({ inicio: z.string().date().optional(), fim: z.string().date().optional() }).refine(p => (!p.inicio && !p.fim) || (!!p.inicio && !!p.fim && p.inicio <= p.fim), { message: "Informe um intervalo válido, com início igual ou anterior ao fim." });
 const validarPeriodo = zValidator("query", filtroPeriodoSchema, (resultado, c) => { if (!resultado.success) return c.json({ error: resultado.error.issues[0].message }, 422); });
@@ -84,6 +87,12 @@ function exigirUsuarioId(c: Context): number {
 
 function falha(c: Context, erro: unknown) {
   if (erro instanceof SaldoNegativoError) return c.json({ error: erro.message, code: erro.code, campo: erro.campo, saldoNegativo: erro.saldoNegativo }, 409);
+  if (erro instanceof ContasSemelhantesError) {
+    const usuario = getUsuario(c);
+    if (!usuario || !podeVerValores(c) || !temPermissao(usuario, "lancar")) return c.json({ error: "sem permissão" }, 403);
+    return c.json({ error: erro.message, code: erro.code, contasSemelhantes: erro.contasSemelhantes }, 409);
+  }
+  if (erro instanceof ConfirmacaoContaDesatualizadaError) return c.json({ error: erro.message, code: erro.code }, 409);
   if (conflitoTransacaoValidada(erro)) return c.json({ error: "Os dados mudaram. Recarregue e confirme novamente.", code: "CONFLITO" }, 409);
   if (erro instanceof ValorizacaoError) return c.json({ error: erro.message, code: erro.code }, erro.code === "VALIDACAO" ? 422 : 409);
   if (erro instanceof EstoqueError) {
@@ -119,18 +128,25 @@ export const financeiroRouter = new Hono()
       cadastros.listarCadastrosGerenciais(),
       produtos.listarProdutosCadastro(),
     ]);
-    const produtosAtivos = produtosCadastro.filter((p) => p.ativo);
+    const produtosVisiveis = produtosCadastro.map((p) => apresentarGeneticaProduto(c, p));
+    const produtosAtivos = produtosVisiveis.filter((p) => p.ativo);
     return c.json({
       contas: apresentarValores(c, contasFinanceiras, valoresConta), parceiros: parceirosLista, ...gerenciais,
-      produtos: produtosAtivos, produtosCadastro,
+      produtos: produtosAtivos, produtosCadastro: produtosVisiveis,
     });
   })
   .post("/financeiro/produtos", exigePermissao("lancar"), validarCadastro(produtoSchema), async (c) => {
-    try { return c.json(await produtos.criarProduto(c.req.valid("json"), usuarioId(c)), 201); }
+    const input = c.req.valid("json");
+    const negado = exigirPecuariaParaVinculo(c, input.materialGeneticoId ?? undefined);
+    if (negado) return negado;
+    try { return c.json(apresentarGeneticaProduto(c, await produtos.criarProduto(input, usuarioId(c))), 201); }
     catch (e) { return falha(c, e); }
   })
   .patch("/financeiro/produtos/:id", exigePermissao("lancar"), validarCadastro(patchProdutoSchema), async (c) => {
-    try { return c.json(await produtos.atualizarProduto(c.req.param("id"), c.req.valid("json"), usuarioId(c))); }
+    const input = c.req.valid("json");
+    const negado = exigirPecuariaParaVinculo(c, input.materialGeneticoId);
+    if (negado) return negado;
+    try { return c.json(apresentarGeneticaProduto(c, await produtos.atualizarProduto(c.req.param("id"), input, usuarioId(c)))); }
     catch (e) { return falha(c, e); }
   })
   .post("/financeiro/grupos-categorias", exigePermissao("lancar"), validarCadastro(grupoCategoriaSchema), async (c) => {
@@ -193,6 +209,14 @@ export const financeiroRouter = new Hono()
       const fim = c.req.query("fim") ? new Date(c.req.query("fim")!) : undefined;
       return c.json(await contas.listarExtrato(c.req.param("id"), await resolverEscopoLeitura(c), inicio, fim));
     } catch (e) { return falha(c, e); }
+  })
+  .get("/financeiro/ceps", exigePermissao("lancar"), zValidator("query", z.object({ q: z.string().regex(/^\d{1,8}$/) })), async (c) => {
+    try {
+      const termo = c.req.valid("query").q;
+      if (termo.length < 5) return c.json({ origem: "local", sugestoes: [] });
+      return c.json(termo.length < 8 ? { origem: "local", sugestoes: await sugerirCepLocal(termo) } : { origem: "viacep", sugestoes: await sugerirCep(termo) });
+    }
+    catch { return c.json({ error: "Não foi possível consultar o CEP. Preencha o endereço manualmente." }, 502); }
   })
   .get("/financeiro/parceiros", async (c) => c.json(await parceiros.listarParceiros(c.req.query("inativos") === "true")))
   .post("/financeiro/parceiros", exigePermissao("lancar"), validarCadastro(parceiroSchema), async (c) => {

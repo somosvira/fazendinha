@@ -4,7 +4,7 @@ import { tipoAplicacaoLegadaId } from "../sanidade/desvios.js";
 import { conferirImpactosTx, aplicarImpactosTx } from "./impactos.js";
 import { snapshotPrazosAdesaoTx } from "./prazos-protocolo.js";
 import { ocultarDataPendenteDiagnostico, referenciaDiagnosticoPendente } from "./prazo-tarefa.calc.js";
-import { quantidadePadraoTentativa, validarConsumoExcepcionalTentativa } from "./atendimento.calc.js";
+import { prepararMaterialTentativaTx } from "./material-tentativa.js";
 import { automacoesAdesaoSchema, revisaoRetroativaSchema } from "../protocolos/automacao.schemas.js";
 import { AvisoAptidaoProgramacao, conferirAptidaoParaAcaoTx } from "./elegibilidade.js";
 import { resolverTipoAplicacaoCadastroTx } from "../protocolos/cadastros-produtos.js";
@@ -30,7 +30,7 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../../db.js";
 import { auditar, RebanhoError, travarAnimais } from "../rebanho/regras.js";
-import { transacaoPecuaria } from "../transacao.js";
+import { transacaoPecuaria, timeoutTransacaoAnimais } from "../transacao.js";
 import { criarAplicacaoTx } from "../sanidade/aplicacoes.js";
 import { aplicacaoSemCatalogoSchema as aplicacaoSchema } from "../sanidade/aplicacoes.schemas.js";
 import {
@@ -97,7 +97,7 @@ async function congelarEtapasTx(
     ...resolvidas.flatMap((e) =>
       e.planoAplicacao?.produtoId ? [e.planoAplicacao.produtoId] : [],
     ),
-    ...materiais.map((m) => m.produtoId),
+    ...materiais.flatMap((m) => m.produtoId ? [m.produtoId] : []),
   ]);
   await travarTiposExame(tx, resolvidas.flatMap(e => e.planoAvaliacao ? [e.planoAvaliacao.tipoExameId ?? TIPO_EXAME_REPRODUTIVO] : e.planoExame ? [e.planoExame.tipoExameId] : []));
   const congeladas: EtapaFonte[] = [];
@@ -142,9 +142,9 @@ async function congelarEtapasTx(
     if (e.planoTentativa) {
       const m = materiais.find((m) => m.id === e.planoTentativa!.materialId);
       if (
-        !m ||
+        !m?.ativo ||
         m.tipo !== (e.planoTentativa.tipo === "IA" ? "SEMEN" : "EMBRIAO") ||
-        !m.produto.ativo ||
+        !m.produto?.ativo ||
         !m.produto.usoGenetico
       )
         erro(
@@ -336,7 +336,9 @@ export async function criarProgramacaoTx(
         input.cienciaSanitaria,
       );
     } catch (erro) {
-      if (!(erro instanceof AvisoAptidaoProgramacao) || !input.cienciaAvisosAptidao?.includes(animal.animalId)) throw erro;
+      if (!(erro instanceof AvisoAptidaoProgramacao)) throw erro;
+      const ciente = input.cienciaMotivosAptidao ? input.cienciaMotivosAptidao.some(c => c.animalId === animal.animalId && c.descricao === erro.message && JSON.stringify([...c.motivos].sort()) === JSON.stringify([...erro.motivos].sort())) : input.cienciaAvisosAptidao?.includes(animal.animalId);
+      if (!ciente) throw new RebanhoError("CONFLITO", "Os avisos mudaram. Confira novamente antes de confirmar.", "cienciaMotivosAptidao");
       avisosAptidao.push({ animalId: animal.animalId, mensagem: erro.message });
     }
     const participante = await criarParticipacaoReprodutivaTx(tx, {
@@ -380,7 +382,7 @@ export const criarProgramacao = (
     return operacaoIdempotenteTx(tx, input, usuarioId, "PROGRAMACAO_IATF", () =>
       criarProgramacaoTx(tx, input, usuarioId),
     );
-  });
+  }, { timeout: timeoutTransacaoAnimais(input.animais.length) });
 export const dataNoBrasil = diaIatf;
 /** Adesão individual usa a mesma versão e os mesmos executores, sem criar um grupo. */
 export const participacaoIndividualReprodutivaSchema = z.object({
@@ -690,6 +692,7 @@ export async function prepararExecucaoTarefaTx(
     await conferirDisponibilidadeTx(
       tx, participante.animalId, input.propriedadeId, dia(data), tentativaSchema.shape.tipo.parse(input.dados.tipo),
       input.dados.cienciaSanitaria === true,
+      { revisao: tentativaSchema.shape.revisaoSanitaria.parse(input.dados.revisaoSanitaria), obrigatoria: true },
     );
   else if (tarefa.tipo === "APLICACAO")
     await conferirDisponibilidadeTx(
@@ -776,11 +779,11 @@ export async function prepararExecucaoTarefaTx(
     }
   }
   // O padrão operacional deve participar da comparação e do snapshot, além do consumo.
-  const materialRealizado = tarefa.tipo === "TENTATIVA" && typeof preparado.materialId === "string"
-    ? await tx.materialGenetico.findUnique({ where: { id: preparado.materialId }, include: { produto: true } }) : null;
-  if (tarefa.tipo === "TENTATIVA" && materialRealizado) {
-    preparado.quantidade = quantidadePadraoTentativa(tentativaSchema.shape.tipo.parse(preparado.tipo), tentativaSchema.shape.quantidade.parse(preparado.quantidade), materialRealizado.produto.unidade);
-    validarConsumoExcepcionalTentativa(tentativaSchema.shape.tipo.parse(preparado.tipo), preparado.quantidade as number | null, materialRealizado.produto.unidade, typeof preparado.motivoQuantidadeExcepcional === "string" ? preparado.motivoQuantidadeExcepcional : undefined);
+  const materialRealizado = tarefa.tipo === "TENTATIVA"
+    ? await prepararMaterialTentativaTx(tx, tentativaSchema.parse(preparado)) : null;
+  if (materialRealizado?.material) {
+    preparado.materialId = materialRealizado.material.id;
+    preparado.quantidade = materialRealizado.quantidade?.toNumber() ?? null;
   }
   const desvio = compararExecucaoIatf(
     plano,
@@ -788,15 +791,15 @@ export async function prepararExecucaoTarefaTx(
     preparado,
   );
   const referenciasRealizadas: Record<string, unknown> = {};
-  if (tarefa.tipo === "TENTATIVA" && typeof preparado.materialId === "string") {
-    const m = materialRealizado;
-    if (m) {
+  if (materialRealizado?.material) {
+      const { material: m, produto } = materialRealizado;
       referenciasRealizadas.material = {
         id: m.id,
+        nome: m.nome,
         tipo: m.tipo,
-        produtoId: m.produtoId,
-        produtoNome: m.produto.nome,
-        unidade: m.produto.unidade,
+        produtoId: produto?.id ?? null,
+        produtoNome: produto?.nome ?? null,
+        unidade: produto?.unidade ?? null,
         touroId: m.touroId,
         touroExternoId: m.touroExternoId,
         doadoraId: m.doadoraId,
@@ -827,7 +830,6 @@ export async function prepararExecucaoTarefaTx(
               realizado: atual ?? null,
             });
         }
-    }
   }
   if (tarefa.tipo === "APLICACAO" && typeof preparado.produtoId === "string") {
     const p = await tx.produto.findUnique({

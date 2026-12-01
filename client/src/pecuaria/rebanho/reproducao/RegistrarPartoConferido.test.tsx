@@ -5,6 +5,7 @@ import { RegistrarPartoConferido } from "./RegistrarPartoConferido";
 import {
   consultarContextoParto,
   listarPartosDeclarados,
+  type ContextoParto,
 } from "./maternidade-api";
 import { registrarParto } from "./api";
 import { RebanhoApiError } from "../api";
@@ -50,7 +51,7 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-const contexto = {
+const contexto: ContextoParto = {
     situacao: "GESTANTE",
     gestacao: { id: "g", tentativaId: "t", previsaoParto: "2026-11-26" },
     tentativas: [
@@ -58,12 +59,14 @@ const contexto = {
         id: "t",
         data: "2026-02-26",
         tipo: "TE",
+        origemMaterial: "ESTOQUE",
         geneticaSnapshot: {
           mae: { nome: "Aurora", id: "a", externo: false },
           pai: { nome: "Atlas", id: "b", externo: true },
           material: {
             id: "m",
             tipo: "EMBRIAO",
+            nome: "Embrião cadastrado",
             produtoId: "p",
             nomeProduto: "Embrião Aurora × Atlas",
           },
@@ -72,8 +75,8 @@ const contexto = {
     ],
   };
 
-function abrir() {
-  vi.mocked(consultarContextoParto).mockResolvedValue(contexto);
+function abrir(dados: ContextoParto = contexto) {
+  vi.mocked(consultarContextoParto).mockResolvedValue(dados);
   vi.mocked(listarPartosDeclarados).mockResolvedValue([]);
   render(
     <RegistrarPartoConferido
@@ -108,6 +111,8 @@ it("só abre o parto após confirmação e grava a tentativa selecionada", async
   expect(screen.queryByText("Parto e pós-parto")).toBeNull();
   expect(await screen.findByText("26/11/2026")).toBeTruthy();
   expect(screen.getByText("Aurora")).toBeTruthy();
+  expect(screen.getByText("Embrião cadastrado")).toBeTruthy();
+  expect(screen.getByText("Embrião Aurora × Atlas")).toBeTruthy();
   fireEvent.click(
     screen.getByRole("button", { name: "Confirmar tentativa e continuar" }),
   );
@@ -155,4 +160,16 @@ it("reconfere uma tentativa invalidada no servidor mantendo o rascunho e a matri
   await vi.waitFor(() => expect(registrarParto).toHaveBeenLastCalledWith(expect.objectContaining({
     semTentativa: true, animalId: "receptora", chave: "parto", tentativaConfirmadaId: undefined,
   })));
+});
+
+it("exibe a identidade genética de uma TE documentada mesmo sem produto de estoque", async () => {
+  const tentativa = contexto.tentativas[0];
+  abrir({ ...contexto, tentativas: [{ ...tentativa, origemMaterial: "DOCUMENTADA", geneticaSnapshot: {
+    ...tentativa.geneticaSnapshot, material: { id: "m", tipo: "EMBRIAO", nome: "Embrião somente no catálogo", produtoId: null },
+    mae: { id: "a", nome: null, brinco: "D-12", externo: false },
+  } }] });
+
+  expect(await screen.findByText("Embrião somente no catálogo")).toBeTruthy();
+  expect(screen.getByText("D-12")).toBeTruthy();
+  expect(screen.queryByText("Produto utilizado")).toBeNull();
 });

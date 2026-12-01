@@ -34,8 +34,8 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
 import { temPermissao } from "../../services/auth/papeis.js";
-import { getUsuario } from "../../middleware/permissao.js";
-import { podeConsultarCustosPecuaria, podeVerValoresFinanceiros } from "../../services/pecuaria/custos/permissoes.js";
+import { exigeArea, exigePermissao, getUsuario } from "../../middleware/permissao.js";
+import { AtribuicaoFinanceiraNaoAutorizada, contemAlteracaoFinanceira, podeConsultarCustosPecuaria, podeVerValoresFinanceiros } from "../../services/pecuaria/custos/permissoes.js";
 import { PropriedadeError } from "../../services/propriedade.js";
 import { resolverEscopoEscrita, resolverEscopoLeitura } from "./escopo-custos.js";
 import { FinanceiroError } from "../../services/financeiro/regras.js";
@@ -44,6 +44,9 @@ import { conferirAnimalNoFato } from "../../services/pecuaria/fatos.js";
 import { conflitoTransacaoPecuaria } from "../../services/pecuaria/transacao.js";
 import * as s from "../../services/pecuaria/reproducao/schemas.js";
 import * as registros from "../../services/pecuaria/reproducao/registros.js";
+import { ConflitoSanitario } from "../../services/pecuaria/reproducao/alertas-sanitarios.js";
+import { consultarSituacaoSanitariaTentativa } from "../../services/pecuaria/reproducao/situacao-sanitaria.js";
+import { listarReprodutoresInternos } from "../../services/pecuaria/reproducao/reprodutores-internos.js";
 import * as correcoes from "../../services/pecuaria/reproducao/correcoes.js";
 import * as iatf from "../../services/pecuaria/reproducao/iatf.js";
 import { lactacaoHistoricaSchema, registrarLactacaoHistorica } from "../../services/pecuaria/reproducao/lactacoes.js";
@@ -80,6 +83,10 @@ export function apresentarModeloV4<T>(c: Context, resultado: T): T {
   return apresentarV4(c, protegerReferenciasModelo(c, resultado));
 }
 export function falhaV4(c: Context, e: unknown) {
+  if (e instanceof AtribuicaoFinanceiraNaoAutorizada)
+    return c.json({ error: e.message, code: "SEM_PERMISSAO" }, 403);
+  if (e instanceof ConflitoSanitario)
+    return c.json({ error: e.message, code: e.codigoSanitario, campo: e.campo }, 409);
   if (e instanceof ValorizacaoError) return c.json({ error: e.message, code: e.code }, e.code === "VALIDACAO" ? 422 : 409);
   if (e instanceof z.ZodError)
     return c.json(
@@ -133,23 +140,9 @@ export const protegerCustosV4: MiddlewareHandler = async (c, next) => {
     } catch {
       return next();
     }
-    const contemValor = (v: unknown): boolean =>
-      !!v &&
-      typeof v === "object" &&
-      (Array.isArray(v)
-        ? v.some(contemValor)
-        : Object.entries(v).some(
-            ([k, x]) =>
-              [
-                "valorServicoAtribuido",
-                "valorProdutoAtribuido",
-                "valorTotal",
-                "custoUnitario",
-              ].includes(k) || contemValor(x),
-          ));
     const u = getUsuario(c);
     if (
-      contemValor(corpo) &&
+      contemAlteracaoFinanceira(corpo) &&
       !podeVerValoresFinanceiros(u)
     )
       return c.json(
@@ -348,6 +341,25 @@ export const reproducaoRouter = new Hono()
         ),
         201,
       );
+    } catch (e) {
+      return falhaV4(c, e);
+    }
+  })
+  .get("/tentativas/situacao-sanitaria", exigeArea("pecuaria"), exigePermissao("lancar"), async (c) => {
+    c.header("Cache-Control", "no-store");
+    try {
+      const entrada = s.situacaoSanitariaTentativaSchema.parse(c.req.query());
+      const resultado = await consultarSituacaoSanitariaTentativa(entrada, usuarioV4(c) !== null);
+      return c.json(resultado);
+    } catch (e) {
+      return falhaV4(c, e);
+    }
+  })
+  .get("/tentativas/reprodutores-internos", exigeArea("pecuaria"), exigePermissao("lancar"), async (c) => {
+    c.header("Cache-Control", "no-store");
+    try {
+      const entrada = s.reprodutoresInternosQuerySchema.parse(c.req.query());
+      return c.json(await listarReprodutoresInternos(entrada));
     } catch (e) {
       return falhaV4(c, e);
     }

@@ -343,7 +343,7 @@ const genitorDoParto = z.object({ id: z.string(), externo: z.boolean() });
 const geneticaDoParto = z.object({ mae: genitorDoParto.nullish(), pai: genitorDoParto.nullish() });
 const tentativaDoParto = { tipo: true, geneticaSnapshot: true, touroId: true, touroExternoId: true } as const;
 const selecaoNascimento = {
-  id: true, data: true, animal: { select: { id: true, brinco: true } },
+  id: true, data: true, tentativaDesconhecida: true, animal: { select: { id: true, brinco: true } },
   tentativaConfirmada: { select: tentativaDoParto },
   GestacaoAnimal: { select: { TentativaReprodutiva: { select: tentativaDoParto } } },
   CriaParto: { select: { filiacaoSnapshot: true, Animal: { select: {
@@ -363,8 +363,8 @@ async function genitoresDoNascimento(tx: Prisma.TransactionClient, parto: Nascim
   if (!retrato.success) return null;
   const papel = tentativa ? null : await papelReprodutivoNaDataTx(tx, parto.animal.id, parto.data);
   const receptora = tentativa?.tipo === "TE" || papel?.papel === "RECEPTORA";
-  const mae = retrato.data.mae ?? (receptora || papel?.estado === "CONFLITO" ? null : { id: parto.animal.id, externo: false });
-  const pai = retrato.data.pai ?? (tentativa?.touroId ? { id: tentativa.touroId, externo: false }
+  const mae = retrato.data.mae ?? (receptora || parto.tentativaDesconhecida || papel?.estado === "CONFLITO" ? null : { id: parto.animal.id, externo: false });
+  const pai = retrato.data.pai !== undefined ? retrato.data.pai : (tentativa?.touroId ? { id: tentativa.touroId, externo: false }
     : tentativa?.touroExternoId ? { id: tentativa.touroExternoId, externo: true } : null);
   return { mae, pai, receptoraId: receptora ? parto.animal.id : null };
 }

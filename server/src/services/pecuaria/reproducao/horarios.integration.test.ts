@@ -22,7 +22,7 @@ comBanco("IATF data/hora independentes no banco de desenvolvimento", () => {
       const p=await prisma.produto.create({data:{nome:`Hora ${uso} ${token}`,unidade:uso==="sanitario"?"ML":"DOSE",usoSanitario:uso==="sanitario",usoGenetico:uso==="genetico"}});produtos.push(p.id);
       await criarEntradaValorizadaFixture({data:{produtoId:p.id,propriedadeId:sitio,data:new Date("2026-09-01"),tipo:"ENTRADA",origem:"INVENTARIO_INICIAL",quantidade:100,custoUnitario:1,valorTotal:100}});
     }
-    materialId=(await prisma.materialGenetico.create({data:{tipo:"SEMEN",produtoId:produtos[1],touroExternoId:genitorId}})).id;
+    materialId=(await prisma.materialGenetico.create({data:{nome:`Sêmen horário ${token}`,tipo:"SEMEN",produtoId:produtos[1],touroExternoId:genitorId}})).id;
   });
   async function criarAnimal(){const a=await prisma.animal.create({data:{brinco:`HO${animais.length}${token}`,sexo:"F",origem:"COMPRADO",dataNascimento:new Date("2024-01-01"),dataEntrada:new Date("2026-08-01"),localizacoes:{create:{propriedadeId:sitio,desde:new Date("2026-08-01")}},destinos:{create:{aptidao:"LEITE",desde:new Date("2026-08-01")}}}});animais.push(a.id);await criarAptidaoFixture(prisma, a.id, sitio, new Date("2026-08-01"));return a.id;}
   async function criar(inicio=data,horas=false){
@@ -114,6 +114,7 @@ comBanco("IATF data/hora independentes no banco de desenvolvimento", () => {
     await prisma.participacaoProtocolo.deleteMany({where:{animalId:{in:animais}}});
     await prisma.programacaoProtocolo.deleteMany({where:{propriedadeId:sitio}});
     await prisma.protocolo.deleteMany({where:{id:{in:protocolos}}});
+    await prisma.produto.updateMany({ where: { id: { in: produtos } }, data: { materialGeneticoId: null } });
     await prisma.materialGenetico.deleteMany({where:{produtoId:{in:produtos}}});
     if(genitorId)await prisma.genitorExterno.delete({where:{id:genitorId}});
     await limparMovimentosValorizadosFixture(produtos);

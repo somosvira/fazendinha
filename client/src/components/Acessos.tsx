@@ -21,7 +21,7 @@ import {
 import type { UsuarioSessao } from "../lib/auth";
 import { useToast } from "./Toast";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { Button, Destaques, Modal, PageHeader, PaginaFinanceira } from "../financeiro/financeiro-ui";
+import { Button, Destaques, Modal, PaginaFinanceira } from "../financeiro/financeiro-ui";
 import { EsqueletoTabela } from "./Esqueleto";
 
 /* validação simples de email (suficiente p/ feedback antes do envio real) */
@@ -552,18 +552,13 @@ export function Acessos() {
 
   return (
     <PaginaFinanceira>
-      <PageHeader
-        nivel={2}
-        titulo={<span className="rotina-titulo"><span><Users/></span>Acessos</span>}
-        acao={<Button onClick={() => setShowInvite(true)}><UserPlus size={16} /> Convidar pessoa</Button>}
-      />
       {editorAberto && selId != null && !carregando && !erroCarga && !sel && (
         <p role="alert" className="mt-5 text-sm">Pessoa não encontrada. Selecione uma pessoa disponível na lista.</p>
       )}
       <div className="acessos-layout mt-5">
         <section className="acessos-equipe" aria-label="Equipe e convidados">
           <div className="acessos-equipe-cabecalho">
-            <h2><Users size={18} aria-hidden="true" />Equipe e convidados</h2>
+            <div className="acessos-equipe-titulo"><h2><Users size={18} aria-hidden="true" />Equipe e convidados</h2><Button onClick={() => setShowInvite(true)}><UserPlus size={16} /> Convidar pessoa</Button></div>
             {carregando ? <p>Consultando acessos…</p> : <Destaques itens={[{valor:ativos,rotulo:ativos===1?"ativo":"ativos"},{valor:pendentes,rotulo:pendentes===1?"convite pendente":"convites pendentes",tom:pendentes>0?"alerta":undefined}]}/>}
             <label className="acessos-busca"><Search size={16} aria-hidden="true" /><input type="search" aria-label="Buscar pessoa" placeholder="Buscar nome ou e-mail" value={busca} onChange={e => setBusca(e.target.value)} /></label>
             <div className="acessos-status-filtros" aria-label="Filtrar pessoas por situação">{[["", "Todos"], ["ATIVO", "Ativos"], ["PENDENTE", "Pendentes"], ["INATIVO", "Inativos"]].map(([valor, texto]) => <button type="button" key={valor} aria-pressed={statusFiltro === valor} onClick={() => setStatusFiltro(valor)}>{texto}</button>)}</div>
