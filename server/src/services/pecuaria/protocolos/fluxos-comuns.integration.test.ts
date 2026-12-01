@@ -61,6 +61,7 @@ afterAll(async () => {
   await prisma.programacaoProtocolo.deleteMany({ where: { propriedadeId: sitio } });
   await prisma.protocolo.deleteMany({ where: { id: { in: protocolos } } });
   await prisma.tipoExame.deleteMany({ where: { id: { in: tipos } } });
+  await prisma.produto.updateMany({ where: { id: { in: produtos } }, data: { materialGeneticoId: null } });
   await prisma.materialGenetico.deleteMany({ where: { produtoId: { in: produtos } } });
   await prisma.genitorExterno.deleteMany({ where: { id: { in: genitores } } });
   await limparMovimentosValorizadosFixture(produtos);

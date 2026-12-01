@@ -114,6 +114,7 @@ comBanco("IATF data/hora independentes no banco de desenvolvimento", () => {
     await prisma.participacaoProtocolo.deleteMany({where:{animalId:{in:animais}}});
     await prisma.programacaoProtocolo.deleteMany({where:{propriedadeId:sitio}});
     await prisma.protocolo.deleteMany({where:{id:{in:protocolos}}});
+    await prisma.produto.updateMany({ where: { id: { in: produtos } }, data: { materialGeneticoId: null } });
     await prisma.materialGenetico.deleteMany({where:{produtoId:{in:produtos}}});
     if(genitorId)await prisma.genitorExterno.delete({where:{id:genitorId}});
     await limparMovimentosValorizadosFixture(produtos);
