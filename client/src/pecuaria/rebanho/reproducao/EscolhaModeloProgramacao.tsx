@@ -4,19 +4,23 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ErrorBox } from "../../../financeiro/financeiro-ui";
+import { CampoErro } from "../../../financeiro/CamposOperacao";
 import { reqProtocolo, consultaProtocolo } from "../protocolos/api";
 import { Paginacao } from "../ui";
 
 type Modelo = { id: string; nome: string; versao: number };
 
-export function EscolhaModeloProgramacao({ valor, onChange, propriedadeId, onEscolhido, modeloAtual }: {
+export function EscolhaModeloProgramacao({ valor, onChange, propriedadeId, onEscolhido, modeloAtual, id, erroCampo }: {
   valor: string;
+  id?: string;
+  erroCampo?: string;
   modeloAtual?: Pick<Modelo, "nome" | "versao"> | null;
   onChange: (id: string) => void;
   propriedadeId?: number;
   onEscolhido?: (modelo: Modelo | null) => void;
 }) {
   const idRotulo = useId();
+  const idErro = `${idRotulo}-erro`;
   const [busca, setBusca] = useState("");
   const [aberto, setAberto] = useState(false);
   const [pagina, setPagina] = useState(1);
@@ -50,8 +54,9 @@ export function EscolhaModeloProgramacao({ valor, onChange, propriedadeId, onEsc
     <span id={idRotulo} className="text-sm font-medium">Modelo do protocolo</span>
     <Popover open={aberto} onOpenChange={mudarAberto}>
       <PopoverTrigger asChild>
-        <button type="button" aria-labelledby={idRotulo}
-          className="flex h-10 min-w-0 items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 text-left text-sm">
+        <button id={id} type="button" aria-labelledby={idRotulo} aria-invalid={!!erroCampo || undefined}
+          aria-describedby={erroCampo ? idErro : undefined}
+          className="flex h-10 w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 text-left text-sm aria-[invalid=true]:border-destructive">
           <span className="truncate">{selecionado ? `${selecionado.nome} · v${selecionado.versao}` : "Selecionar modelo"}</span>
           <ChevronDown size={16} className="shrink-0" aria-hidden />
         </button>
@@ -83,5 +88,6 @@ export function EscolhaModeloProgramacao({ valor, onChange, propriedadeId, onEsc
           totalItens={resultado.total} itensPorPagina={10} onPaginaChange={setPagina} rotulo="modelos" idSelect="pagina-modelos-programacao" />}
       </PopoverContent>
     </Popover>
+    {erroCampo && <CampoErro id={idErro} className="">{erroCampo}</CampoErro>}
   </div>;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buscarInstituicoes, OUTRA_INSTITUICAO } from "./InstituicaoFinanceira";
+import { buscarInstituicoes } from "./InstituicaoFinanceira";
 import instituicoes from "./dados/instituicoes.json";
 
 describe("catálogo de instituições", () => {
@@ -9,12 +9,11 @@ describe("catálogo de instituições", () => {
     expect(instituicoes.every(i => /^\d{8}$/.test(i.ispb))).toBe(true);
     expect(instituicoes.some(i => i.codigo === null)).toBe(true);
   });
-  it("busca por nome, código e ISPB e oferece entrada manual", async () => {
+  it("busca por nome, código e ISPB e prioriza o código exato", () => {
     for (const busca of ["sicredi", "748", "01181521"]) {
-      const resultado = await buscarInstituicoes({ busca });
-      expect(resultado.itens.some(i => i.id === "01181521")).toBe(true);
-      expect(resultado.itens.some(i => i.id === OUTRA_INSTITUICAO)).toBe(true);
+      expect(buscarInstituicoes(busca).some(i => i.ispb === "01181521")).toBe(true);
     }
-    expect((await buscarInstituicoes({ busca: "sem correspondência" })).itens.map(i => i.id)).toEqual([OUTRA_INSTITUICAO]);
+    expect(buscarInstituicoes("070")[0]?.codigo).toBe("070");
+    expect(buscarInstituicoes("sem correspondência")).toEqual([]);
   });
 });

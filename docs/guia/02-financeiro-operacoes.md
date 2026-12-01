@@ -62,7 +62,9 @@ Se devolver parte da compra, abra a ficha da compra confirmada e escolha **Devol
 
 ## Cadastros e classificação gerencial
 
-A conta identifica onde o dinheiro circula. Parceiros podem ter papéis compatíveis com os negócios. Categoria classifica a operação ou o item; grupo organiza categorias; centro de custo identifica a destinação gerencial. Ao cadastrar uma categoria, escolha seu grupo. Categorias antigas sem grupo podem ser regularizadas no cadastro.
+No cadastro de parceiro, ative **Informar endereço** e digite ao menos cinco números para buscar endereços dos parceiros cadastrados; com os oito números, a consulta usa o ViaCEP. A busca parcial cobre apenas endereços já cadastrados. Ao escolher uma, revise logradouro, bairro, cidade e UF; número, complemento, referência e campos não informados pela consulta são preservados. Se não houver resultado ou a consulta falhar, preencha o endereço manualmente.
+
+A conta identifica onde o dinheiro circula. Em **Papéis do parceiro**, selecione um ou mais papéis conforme os negócios. Se o número informado também receber mensagens, ative **Este telefone possui WhatsApp** ao lado do telefone. Categoria classifica a operação ou o item; grupo organiza categorias; centro de custo identifica a destinação gerencial. Ao cadastrar uma categoria, escolha seu grupo. Categorias antigas sem grupo podem ser regularizadas no cadastro.
 
 O grupo vem da categoria, sem uma escolha independente na operação. Alterar o agrupamento atual pode mudar a organização de consultas futuras do histórico, mas não os valores dos fatos nem relatórios já emitidos. Campos ausentes não devem ser preenchidos por inferência do nome do fornecedor.
 
@@ -98,4 +100,4 @@ Uma coleta de leite com preço pendente pode reduzir estoque antes de existir ve
 
 ### Identificar a instituição da conta
 
-No cadastro de uma conta bancária ou aplicação, busque a instituição pelo nome, código ou ISPB e selecione o resultado. Se ela não estiver na lista, escolha **Outra instituição** e informe o nome. Contas anteriores mantêm o nome registrado; ao editar, é possível buscar e selecionar a instituição para associá-la ao catálogo. O caixa físico não exige instituição.
+No cadastro de uma conta bancária ou aplicação, digite o nome, o código ou o ISPB no campo **Instituição**. Selecione uma sugestão para associá-la ao catálogo ou mantenha o nome digitado. Contas anteriores mantêm o nome registrado; ao editar, é possível buscar e selecionar a instituição para associá-la ao catálogo. O caixa físico não exige instituição.

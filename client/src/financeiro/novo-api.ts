@@ -183,6 +183,9 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   return corpo as T;
 }
 
+export type SugestaoCep = { cep: string; logradouro?: string; bairro?: string; cidade?: string; uf?: string };
+export const buscarCep = (q: string, signal?: AbortSignal) => req<{ origem: "local" | "viacep"; sugestoes: SugestaoCep[] }>(`/financeiro/ceps?q=${encodeURIComponent(q)}`, { signal });
+
 export const obterDashboardFinanceiro = (inicio?: string, fim?: string) => req<DashboardFinanceiro>(`/financeiro/dashboard${inicio && fim ? `?inicio=${inicio}&fim=${fim}` : ""}`);
 export const obterConfiguracoesFinanceiras = () => req<ConfiguracoesFinanceiras>("/financeiro/configuracoes");
 export const listarOperacoes = (filtros?: { inicio?: string; fim?: string }) => {

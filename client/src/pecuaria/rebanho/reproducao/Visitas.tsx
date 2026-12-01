@@ -1,5 +1,5 @@
 import { DatePicker } from "../../../components/DatePicker";
-import { CalendarDays, Ellipsis, Plus, Printer } from "lucide-react";
+import { Ellipsis, Plus, Printer } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, CabecalhoTabela, dataBR, ErrorBox, PageHeader, PaginaFinanceira, Panel } from "../../../financeiro/financeiro-ui";
 import { getHojeISO as hoje } from "../../../lib/hoje";
@@ -148,7 +148,7 @@ export function Visitas({ podeLancar }: { podeLancar: boolean }) {
 
   return <PaginaFinanceira><div className={`print:hidden${mostraAtendimento ? " visita-fluxo visita-atendimento" : ""}`}>
     {rota.tipo === "lista" ? <>
-      <PageHeader eyebrow="" titulo={<span className="rotina-titulo"><span><CalendarDays aria-hidden/></span>Visitas veterinárias</span>} acao={podeLancar && <Button onClick={() => { criacaoRef.current=null; setData(hoje()); setNome(""); setResponsavel(""); navegarPara(`${caminhoLista}/nova`); setRota({ tipo: "nova" }); }}><Plus size={18} aria-hidden/>Nova visita</Button>}/>
+      <PageHeader eyebrow="" titulo="Visitas veterinárias" acao={podeLancar && <Button onClick={() => { criacaoRef.current=null; setData(hoje()); setNome(""); setResponsavel(""); navegarPara(`${caminhoLista}/nova`); setRota({ tipo: "nova" }); }}><Plus size={18} aria-hidden/>Nova visita</Button>}/>
       <ErrorBox erro={erro}/>{carregando && <EsqueletoTabela label="Carregando visitas" />}
       {!carregando && !erro && <ConsultaVisitas visitas={lista} propriedades={propriedades} podeLancar={podeLancar} sitioSelecionado={!!getPropriedadeAtiva()} onAbrir={id => { navegarPara(`/pecuaria/visitas/${encodeURIComponent(id)}`); setRota(parseRotaVisita(window.location.pathname, window.location.search)!); }}/>}
     </> : rota.tipo === "nova" ? <>

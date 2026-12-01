@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, ChevronsUpDown, Loader2, X } from "lucide-react";
+import { Check, ChevronDown, Loader2, X } from "lucide-react";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -16,7 +16,7 @@ const rotuloOpcao = (o: OpcaoBuscavel) => (o.ativo === false ? `${o.nome} (inati
  * (o filtro do cmdk fica desligado); `selecionadoId` pede a opção já escolhida, mesmo inativa, para
  * exibir seu nome sem depender da busca atual.
  */
-export function SelectBuscavel<T extends OpcaoBuscavel>({ rotulo, valor, onChange, buscar, somenteLeitura, erroCampo, opcaoExterna, placeholder = "Selecione ou digite", detalhe, limpavel = true, chevronSimples = false, contentClassName, containerPopover, renderizarOpcao }: {
+export function SelectBuscavel<T extends OpcaoBuscavel>({ rotulo, valor, onChange, buscar, somenteLeitura, erroCampo, opcaoExterna, placeholder = "Selecione ou digite", detalhe, limpavel = true, contentClassName, containerPopover }: {
   rotulo: string;
   valor: string;
   onChange: (id: string, opcao?: T) => void;
@@ -31,11 +31,9 @@ export function SelectBuscavel<T extends OpcaoBuscavel>({ rotulo, valor, onChang
   detalhe?: (opcao: T) => ReactNode;
   /** Mostra o botão que limpa a seleção (padrão). */
   limpavel?: boolean;
-  chevronSimples?: boolean;
   /** Classes extras do painel (ex.: z-index quando o campo vive dentro de um modal). */
   contentClassName?: string;
   containerPopover?: HTMLElement | null;
-  renderizarOpcao?: (opcao: T) => ReactNode;
 }) {
   const id = useId();
   const gatilho = useRef<HTMLButtonElement>(null);
@@ -74,7 +72,7 @@ export function SelectBuscavel<T extends OpcaoBuscavel>({ rotulo, valor, onChang
   const escolher = (opcao: T) => { setSelecionada(opcao); onChange(opcao.id, opcao); mudarAberto(false); };
   const limpar = () => { setSelecionada(null); onChange(""); gatilho.current?.focus(); };
 
-  const Chevron = chevronSimples ? ChevronDown : ChevronsUpDown;
+  const Chevron = ChevronDown;
   const nomeAtual = opcaoExterna?.nome ?? (!valor ? null : selecionada?.id === valor ? rotuloOpcao(selecionada) : "Referência planejada");
   const temSelecao = !!valor || !!opcaoExterna;
   if (somenteLeitura) return <span>{nomeAtual ?? "Não informado"}</span>;
@@ -103,7 +101,7 @@ export function SelectBuscavel<T extends OpcaoBuscavel>({ rotulo, valor, onChang
                 <CommandGroup>
                   {itens.map(opcao => <CommandItem key={opcao.id} value={opcao.id} onSelect={() => escolher(opcao)} className="cursor-pointer py-2.5">
                     <Check className={cn("mr-2 size-4 shrink-0", opcao.id === valor ? "opacity-100" : "opacity-0")} aria-hidden="true" />
-                    <span className="min-w-0 break-words">{renderizarOpcao ? renderizarOpcao(opcao) : rotuloOpcao(opcao)}</span>
+                    <span className="min-w-0 break-words">{rotuloOpcao(opcao)}</span>
                   </CommandItem>)}
                 </CommandGroup>
               </>}

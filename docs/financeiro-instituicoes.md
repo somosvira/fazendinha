@@ -1,6 +1,6 @@
 # Instituições financeiras
 
-Banco e aplicação podem ser associados a um participante do STR pelo ISPB de oito dígitos. O nome oficial é salvo em `instituicao` junto de `instituicaoIspb`; é uma fotografia legível e não muda automaticamente se o catálogo mudar. A escolha **Outra instituição** registra nome livre, sem ISPB. Nomes antigos também permanecem sem vínculo até a pessoa selecionar uma instituição expressamente. Caixa físico não usa vínculo. A busca global e os extratos continuam usando o nome gravado. O ISPB pode auxiliar comparações futuras, mas não identifica por si só uma conta bancária.
+Banco e aplicação podem ser associados a um participante do STR pelo ISPB de oito dígitos. O nome oficial é salvo em `instituicao` junto de `instituicaoIspb`; é uma fotografia legível e não muda automaticamente se o catálogo mudar. O campo aceita nome livre, sem ISPB. A seleção de uma sugestão associa o cadastro à instituição, e editar o texto remove esse vínculo até que outra sugestão seja selecionada. Nomes antigos também permanecem sem vínculo até a pessoa selecionar uma instituição expressamente. Caixa físico não usa vínculo. A busca global e os extratos continuam usando o nome gravado. O ISPB pode auxiliar comparações futuras, mas não identifica por si só uma conta bancária.
 
 ## Fonte e atualização
 

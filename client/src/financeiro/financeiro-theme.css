@@ -4,7 +4,8 @@
   background-image: radial-gradient(ellipse 680px 360px at 100% 0%, var(--fin-canvas-sage), transparent 100%), linear-gradient(180deg, var(--fin-canvas-light), var(--fin-canvas-end));
   background-size: 100% 720px, 100% 100%;
   background-repeat: no-repeat;
-  min-height: 100dvh;
+  /* O cabeçalho fica acima do main: 100dvh inteiro criava rolagem mesmo com a página curta. */
+  min-height: calc(100dvh - var(--header-h));
 }
 @media print {
   .app-main:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) { background: white; }
@@ -183,7 +184,6 @@
 .fin-tabela-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
 .fin-tabela-acoes > button { width: auto; }
 .fin-filtros-barra [data-slot="multi-select-control"] { background: var(--card); min-height: 40px; }
-.fin-filtros-barra [data-slot="multi-select-control"] > span { background: var(--muted); border-color: var(--border); }
 .fin-tabela-filtros { padding: 16px; }
 /* Detalhe da operação: dados principais em linhas, sem cartões vazios altos. */
 .financeiro-content .fin-operacao-compacta .fin-cabecalho-contexto { display: block; }

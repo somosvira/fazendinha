@@ -1,11 +1,10 @@
-import { SelectBuscavel } from "../components/SelectBuscavel";
-import { buscarInstituicoes, InstituicaoFinanceira, OUTRA_INSTITUICAO } from "./InstituicaoFinanceira";
+import { ConfirmacaoCiencia } from "@/components/ConfirmacaoCiencia";
+import { CampoInstituicao } from "./CampoInstituicao";
 import "./FormConta.css";
 import { DatePicker } from "../components/DatePicker";
 import { Textarea } from "@/components/ui/textarea";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { FormEvent, useCallback, useRef, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 import { ApiError, atualizarConta, criarConta, type Conta, type ContaPatch, type TipoConta, type TipoBancario } from "./novo-api";
 import { CamposCadastro } from "./CamposCadastro";
 import { Button, ErrorBox, hoje } from "./financeiro-ui";
@@ -26,11 +25,6 @@ export function FormConta({ conta, aberto, ordemInicial = 0, onSalvo, onFechar }
   const [tipo, setTipo] = useState<TipoConta>(conta?.tipo ?? "BANCO");
   const [instituicao, setInstituicao] = useState(conta?.instituicao ?? "");
   const [instituicaoIspb, setInstituicaoIspb] = useState(conta?.instituicaoIspb ?? "");
-  const [containerPopover, setContainerPopover] = useState<HTMLElement | null>(null);
-  const definirContainer = useCallback((elemento: HTMLDivElement | null) => {
-    setContainerPopover(elemento?.closest<HTMLElement>("[role=dialog]") ?? null);
-  }, []);
-  const [manual, setManual] = useState(!!conta?.instituicao && !conta?.instituicaoIspb);
   const [identificacao, setIdentificacao] = useState(conta?.identificacao ?? "");
   const [saldoAbertura, setSaldoAbertura] = useState(conta?.saldoAbertura != null ? formatarValorMonetario(conta.saldoAbertura) : "");
   const [dataSaldoAbertura, setDataSaldoAbertura] = useState(conta?.dataSaldoAbertura.slice(0, 10) ?? hoje());
@@ -88,43 +82,22 @@ export function FormConta({ conta, aberto, ordemInicial = 0, onSalvo, onFechar }
         <h3 className="text-sm font-semibold text-ink">Identificação da conta</h3>
       <CampoFormulario id="conta-nome" rotulo="Nome de exibição" obrigatorio erro={erros.nome}>{(p) => <Input {...p} required maxLength={80} value={nome} onChange={(e) => setNome(e.target.value)} className={classeInput} />}</CampoFormulario>
       <CampoFormulario id="conta-tipo" rotulo="Tipo" obrigatorio>{(p) => <Select value={tipo} onValueChange={(v) => setTipo(v as TipoConta)}><SelectTrigger id={p.id} aria-label={p["aria-label"]} aria-invalid={p["aria-invalid"]} aria-describedby={p["aria-describedby"]} className={`${classeInput} flex`}><SelectValue /></SelectTrigger><SelectContent className="z-[1200]">{(Object.keys(TIPO_CONTA) as TipoConta[]).map((t) => <SelectItem key={t} value={t}>{TIPO_CONTA[t]}</SelectItem>)}</SelectContent></Select>}</CampoFormulario>
-      {tipo !== "CAIXA" && <div ref={definirContainer} className="grid gap-2">
-        {manual ? <>
-          <CampoFormulario id="conta-instituicao" rotulo="Instituição" obrigatorio erro={erros.instituicao}>{(p) => <Input {...p} required maxLength={200} value={instituicao} onChange={e => setInstituicao(e.target.value)} placeholder="Digite o nome da instituição" className={classeInput} />}</CampoFormulario>
-          <Button secondary type="button" className="justify-self-start" onClick={() => setManual(false)}>Buscar no catálogo</Button>
-        </> : <SelectBuscavel
-          rotulo="Instituição"
-          valor={instituicaoIspb}
-          buscar={buscarInstituicoes}
-          erroCampo={erros.instituicao || erros.instituicaoIspb}
-          placeholder="Buscar por nome ou código"
-          contentClassName="z-[1200]"
-          containerPopover={containerPopover}
-          opcaoExterna={instituicaoIspb && instituicao ? { nome: instituicao } : undefined}
-          renderizarOpcao={opcao => opcao.id === OUTRA_INSTITUICAO ? opcao.nome : <span className="grid gap-1">
-            <InstituicaoFinanceira nome={opcao.nome} />
-            <span className="pl-10 text-xs text-ink-3">{opcao.codigo ? `Código ${opcao.codigo} · ` : ""}ISPB {opcao.id}</span>
-          </span>}
-          onChange={(id, opcao) => {
-            const outra = id === OUTRA_INSTITUICAO;
-            setInstituicaoIspb(outra ? "" : id);
-            setInstituicao(outra ? "" : opcao?.nome ?? "");
-            if (outra) setManual(true);
-          }}
-        />}
-        {!manual && !instituicaoIspb && instituicao && <>
-          <p className="text-xs text-ink-3">Nome atual: {instituicao}.</p>
-          <Button secondary type="button" className="justify-self-start" onClick={() => setManual(true)}>Usar nome atual</Button>
-        </>}
-      </div>}
+      {tipo !== "CAIXA" && <CampoFormulario id="conta-instituicao" rotulo="Instituição" obrigatorio erro={erros.instituicao || erros.instituicaoIspb}>
+        {(p) => <CampoInstituicao {...p} required disabled={salvando} valor={instituicao} onChange={(nome, ispb) => {
+          setInstituicao(nome);
+          setInstituicaoIspb(ispb);
+        }} />}
+      </CampoFormulario>}
       {tipo === "BANCO" && <>
         <CampoFormulario id="conta-tipo-bancario" rotulo="Tipo bancário">{(p) => <Select value={tipoBancario || "NAO_INFORMADO"} onValueChange={(v) => setTipoBancario(v === "NAO_INFORMADO" ? "" : v as TipoBancario)}><SelectTrigger id={p.id} aria-label={p["aria-label"]} className={`${classeInput} flex`}><SelectValue /></SelectTrigger><SelectContent className="z-[1200]"><SelectItem value="NAO_INFORMADO">Não informado</SelectItem><SelectItem value="CORRENTE">Conta corrente</SelectItem><SelectItem value="POUPANCA">Poupança</SelectItem><SelectItem value="PAGAMENTO">Conta de pagamento</SelectItem></SelectContent></Select>}</CampoFormulario>
         <div className="grid gap-4 sm:grid-cols-2">
           <CampoFormulario id="conta-agencia" rotulo="Agência" obrigatorio erro={erros.agencia}>{(p) => <Input {...p} required maxLength={20} value={extras.agencia} onChange={(e) => setExtras((s) => ({ ...s, agencia: e.target.value }))} className={classeInput} />}</CampoFormulario>
-          <CampoFormulario id="conta-numeroConta" rotulo="Número da conta" obrigatorio erro={erros.numeroConta}>{(p) => <Input {...p} required maxLength={30} value={extras.numeroConta} onChange={(e) => setExtras((s) => ({ ...s, numeroConta: e.target.value }))} className={classeInput} />}</CampoFormulario>
-          <CampoFormulario id="conta-digito" rotulo="Dígito" erro={erros.digito}>{(p) => <Input {...p} maxLength={5} value={extras.digito} onChange={(e) => setExtras((s) => ({ ...s, digito: e.target.value }))} className={classeInput} />}</CampoFormulario>
-          <CampoFormulario id="conta-titular" rotulo="Titular" obrigatorio erro={erros.titular}>{(p) => <Input {...p} required maxLength={120} value={extras.titular} onChange={(e) => setExtras((s) => ({ ...s, titular: e.target.value.replace(/\d/g, "") }))} className={classeInput} />}</CampoFormulario>
+          <div role="group" aria-label="Número e dígito da conta" className="grid grid-cols-[minmax(0,1fr)_minmax(0,7rem)] gap-3">
+            <CampoFormulario id="conta-numeroConta" rotulo="Número da conta" obrigatorio erro={erros.numeroConta}>{(p) => <Input {...p} required maxLength={30} value={extras.numeroConta} onChange={(e) => setExtras((s) => ({ ...s, numeroConta: e.target.value }))} className={classeInput} />}</CampoFormulario>
+            <CampoFormulario id="conta-digito" rotulo="Dígito da conta" erro={erros.digito}>{(p) => <Input {...p} maxLength={5} value={extras.digito} onChange={(e) => setExtras((s) => ({ ...s, digito: e.target.value }))} className={classeInput} />}</CampoFormulario>
+          </div>
         </div>
+        <CampoFormulario id="conta-titular" rotulo="Titular" obrigatorio erro={erros.titular}>{(p) => <Input {...p} required maxLength={120} value={extras.titular} onChange={(e) => setExtras((s) => ({ ...s, titular: e.target.value.replace(/\d/g, "") }))} className={classeInput} />}</CampoFormulario>
       </>}
       {tipo === "CAIXA" && <CamposCadastro prefixo="conta" campos={CAMPOS_CAIXA} valores={extras} onChange={(k, v) => setExtras((s) => ({ ...s, [k]: v }))} erros={erros} />}
       <CampoFormulario id="conta-identificacao" rotulo="Identificação da conta" erro={erros.identificacao}>{(p) => <Input {...p} value={identificacao} onChange={(e) => setIdentificacao(e.target.value)} placeholder="Ex.: Conta de custeio" className={classeInput} />}</CampoFormulario>
@@ -132,15 +105,18 @@ export function FormConta({ conta, aberto, ordemInicial = 0, onSalvo, onFechar }
       <section className="grid gap-4 border-t border-border pt-4">
         <h3 className="text-sm font-semibold text-ink">Saldo e disponibilidade</h3>
       <div className="grid gap-4 sm:grid-cols-2">
-        <CampoFormulario id="conta-saldo" rotulo="Saldo de abertura" obrigatorio erro={erros.saldoAbertura}>{(p) => <div className={`fin-campo-moeda mt-1.5 h-10 flex overflow-hidden rounded-lg border bg-card transition focus-within:border-[var(--ring)] focus-within:ring-2 focus-within:ring-[var(--ring)]/15 ${erros.saldoAbertura ? "border-destructive" : "border-border"} ${!aberturaEditavel ? "bg-surface-2 text-ink-3" : ""}`}><span aria-hidden="true" className="inline-flex shrink-0 items-center pl-3 text-sm font-normal text-ink-3">R$</span><Input {...p} data-slot="input" required inputMode="decimal" disabled={!aberturaEditavel} value={saldoAbertura} onChange={(e) => { const v = e.target.value; if (/^-?[\d.]*,?\d{0,2}$/.test(v)) setSaldoAbertura(v); }} placeholder="0,00" onFocus={(e) => { const campo = e.currentTarget; setSaldoAbertura((atual) => atual.replace(/\./g, "")); requestAnimationFrame(() => campo.select()); }} onBlur={() => setSaldoAbertura((atual) => (atual.trim() === "" ? "" : formatarValorMonetario(atual)))} className="min-w-0 flex-1 border-0 bg-transparent px-2 py-2.5 font-normal outline-none ring-0 focus:border-0 focus:outline-none focus:ring-0 focus-visible:outline-none disabled:cursor-not-allowed" /></div>}</CampoFormulario>
+        <CampoFormulario id="conta-saldo" rotulo="Saldo de abertura" obrigatorio erro={erros.saldoAbertura}>{(p) => <div className={`fin-campo-moeda mt-1.5 h-10 flex overflow-hidden rounded-lg border bg-card transition focus-within:border-[var(--ring)] focus-within:ring-2 focus-within:ring-[var(--ring)]/15 ${erros.saldoAbertura ? "border-destructive" : "border-border"} ${!aberturaEditavel ? "bg-surface-2 text-ink-3" : ""}`}><span aria-hidden="true" className="inline-flex shrink-0 items-center pl-3 text-sm font-normal text-ink-3">R$</span><Input {...p} data-slot="input" required inputMode="decimal" disabled={!aberturaEditavel} value={saldoAbertura} onChange={(e) => { const v = e.target.value.replace(/R\$/gi, "").replace(/\s/g, ""); if (/^-?[\d.]*,?\d{0,2}$/.test(v)) setSaldoAbertura(v); }} placeholder="0,00" onFocus={(e) => { const campo = e.currentTarget; setSaldoAbertura((atual) => atual.replace(/\./g, "")); requestAnimationFrame(() => campo.select()); }} onBlur={() => setSaldoAbertura((atual) => (atual.trim() === "" ? "" : formatarValorMonetario(atual)))} className="min-w-0 flex-1 border-0 bg-transparent px-2 py-2.5 font-normal outline-none ring-0 focus:border-0 focus:outline-none focus:ring-0 focus-visible:outline-none disabled:cursor-not-allowed" /></div>}</CampoFormulario>
         <CampoFormulario id="conta-data" rotulo="Data do saldo de abertura" obrigatorio erro={erros.dataSaldoAbertura}>{(p) => <DatePicker className="mt-1.5" popoverClassName="financeiro-colorido conta-calendario rounded-xl w-[min(360px,calc(100vw-24px))]" id={p.id} aria-invalid={p["aria-invalid"]} aria-describedby={p["aria-describedby"]} aria-label="Data do saldo de abertura" required disabled={!aberturaEditavel} value={dataSaldoAbertura} onChange={setDataSaldoAbertura} />}</CampoFormulario>
       </div>
       {!aberturaEditavel && <p className="rounded-lg border border-border bg-surface-2 p-3 text-xs text-ink-2">Esta conta já possui movimentos; saldo e data de abertura não podem mais ser alterados.</p>}
-      <label className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium"><Checkbox  aria-label="Incluir no saldo geral" checked={incluirNoSaldoGeral} onCheckedChange={(checked) => setIncluirNoSaldoGeral(checked === true)} /><span>Incluir no saldo geral</span></label>
+      <ConfirmacaoCiencia id="conta-incluir-saldo-geral" checked={incluirNoSaldoGeral} onChange={setIncluirNoSaldoGeral} centralizado className="font-medium">Incluir no saldo geral</ConfirmacaoCiencia>
       </section>
       <section className="grid gap-4 border-t border-border pt-4">
-        <h3 className="text-sm font-semibold text-ink">Observações</h3>
-      <CampoFormulario id="conta-observacoes" rotulo="Observação / finalidade" erro={erros.observacoes}>{(p) => <Textarea {...p} maxLength={1000} value={extras.observacoes} onChange={(e) => setExtras((s) => ({ ...s, observacoes: e.target.value }))} className={classeInput} />}</CampoFormulario>
+        <h3 id="conta-observacoes-titulo" className="text-sm font-semibold text-ink">Observações</h3>
+        <Textarea id="conta-observacoes" aria-labelledby="conta-observacoes-titulo" aria-invalid={Boolean(erros.observacoes)}
+          aria-describedby={erros.observacoes ? "conta-observacoes-erro" : undefined} maxLength={1000} value={extras.observacoes}
+          onChange={(e) => setExtras((atual) => ({ ...atual, observacoes: e.target.value }))} className={classeInput} />
+        {erros.observacoes && <p id="conta-observacoes-erro" role="alert" className="text-xs text-destructive">{erros.observacoes}</p>}
       </section>
     </form>
   </PainelCadastro>;

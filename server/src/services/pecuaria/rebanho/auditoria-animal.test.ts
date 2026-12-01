@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => {
   const tx = {
     fechamentoConsumo: { findMany: vi.fn() },
-    auditoriaPecuaria: { count: vi.fn(), findMany: vi.fn() },
+    auditoriaPecuaria: { count: vi.fn(), findMany: vi.fn(), findFirst: vi.fn().mockResolvedValue(null) },
+    finalidadeAnimal: { findFirst: vi.fn().mockResolvedValue(null) },
   };
   const prisma = {
     animal: { findUnique: vi.fn() }, localizacaoAnimal: { findFirst: vi.fn() },
@@ -51,6 +52,13 @@ describe("auditoria individual: filtros, cobertura e projeção", () => {
     expect(pagina.where.AND[1]).toEqual({ entidade: { in: ["FinalidadeAnimal", "DestinoAnimal"] }, entidadeId: "finalidade-1" });
     expect(mocks.tx.auditoriaPecuaria.count).toHaveBeenCalledWith({ where: pagina.where });
     expect(pagina).toMatchObject({ skip: 40, take: 20 });
+  });
+  it("consulta de um fato devolve também o lastro dele; a listagem geral não", async () => {
+    mocks.tx.finalidadeAnimal.findFirst.mockResolvedValueOnce({ criadoEm: new Date("2026-11-01T10:00:00.001Z"), criadoPorId: null, desde: new Date("2026-11-01T00:00:00Z") });
+    const doFato = await consultarAuditoriaAnimal("animal-1", { page: 1, pageSize: 20, entidade: "FinalidadeAnimal", entidadeId: "finalidade-1" }, false);
+    expect(doFato.fato).toMatchObject({ dataFato: "2026-11-01", origem: "NAO_COMPROVADA", compra: null });
+    const geral = await consultarAuditoriaAnimal("animal-1", { page: 1, pageSize: 20 }, false);
+    expect("fato" in geral).toBe(false);
   });
   it("projeção original independe da página e não retorna valores ou campos arbitrários", async () => {
     mocks.tx.auditoriaPecuaria.findMany.mockImplementation(async q => q.include ? [entrada] : q.select?.antes ? [{
