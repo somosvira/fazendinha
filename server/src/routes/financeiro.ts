@@ -7,7 +7,9 @@ import { z } from "zod";
 import { zValidator } from "@hono/zod-validator";
 import { resolverEscopoLeitura, resolverEscopoEscrita } from "../services/propriedade.js";
 import * as contas from "../services/financeiro/contas.js";
+import { ConfirmacaoContaDesatualizadaError, ContasSemelhantesError } from "../services/financeiro/contas-semelhantes.js";
 import * as parceiros from "../services/financeiro/parceiros.js";
+import { sugerirCep, sugerirCepLocal } from "../services/financeiro/cep.js";
 import * as operacoes from "../services/financeiro/operacoes.js";
 import * as documentos from "../services/financeiro/documentos.js";
 import * as rascunhos from "../services/financeiro/rascunhos.js";
@@ -85,6 +87,12 @@ function exigirUsuarioId(c: Context): number {
 
 function falha(c: Context, erro: unknown) {
   if (erro instanceof SaldoNegativoError) return c.json({ error: erro.message, code: erro.code, campo: erro.campo, saldoNegativo: erro.saldoNegativo }, 409);
+  if (erro instanceof ContasSemelhantesError) {
+    const usuario = getUsuario(c);
+    if (!usuario || !podeVerValores(c) || !temPermissao(usuario, "lancar")) return c.json({ error: "sem permissão" }, 403);
+    return c.json({ error: erro.message, code: erro.code, contasSemelhantes: erro.contasSemelhantes }, 409);
+  }
+  if (erro instanceof ConfirmacaoContaDesatualizadaError) return c.json({ error: erro.message, code: erro.code }, 409);
   if (conflitoTransacaoValidada(erro)) return c.json({ error: "Os dados mudaram. Recarregue e confirme novamente.", code: "CONFLITO" }, 409);
   if (erro instanceof ValorizacaoError) return c.json({ error: erro.message, code: erro.code }, erro.code === "VALIDACAO" ? 422 : 409);
   if (erro instanceof EstoqueError) {
@@ -201,6 +209,14 @@ export const financeiroRouter = new Hono()
       const fim = c.req.query("fim") ? new Date(c.req.query("fim")!) : undefined;
       return c.json(await contas.listarExtrato(c.req.param("id"), await resolverEscopoLeitura(c), inicio, fim));
     } catch (e) { return falha(c, e); }
+  })
+  .get("/financeiro/ceps", exigePermissao("lancar"), zValidator("query", z.object({ q: z.string().regex(/^\d{1,8}$/) })), async (c) => {
+    try {
+      const termo = c.req.valid("query").q;
+      if (termo.length < 5) return c.json({ origem: "local", sugestoes: [] });
+      return c.json(termo.length < 8 ? { origem: "local", sugestoes: await sugerirCepLocal(termo) } : { origem: "viacep", sugestoes: await sugerirCep(termo) });
+    }
+    catch { return c.json({ error: "Não foi possível consultar o CEP. Preencha o endereço manualmente." }, 502); }
   })
   .get("/financeiro/parceiros", async (c) => c.json(await parceiros.listarParceiros(c.req.query("inativos") === "true")))
   .post("/financeiro/parceiros", exigePermissao("lancar"), validarCadastro(parceiroSchema), async (c) => {
