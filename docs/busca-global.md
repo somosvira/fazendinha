@@ -125,3 +125,5 @@ O exame de ECC do tipo de sistema responde ao nome original do catálogo e a “
 O ECC informado na entrada do animal fica disponível na busca de exames após o cadastro avulso ou a confirmação da compra. A busca encontra o exame pelo tipo e pelo animal. Rascunhos de compra ainda não geram exames nem resultados de busca.
 
 Declarações de parto aparecem no histórico da ficha da matriz. A ficha da cria usa a identidade do registro para abrir o histórico correspondente. A busca global continua indexando o animal pelo cadastro e leva à ficha exata. Datas parciais, fontes e observações das declarações ficam na consulta da ficha, sob seu recorte de sítio.
+
+O diálogo **Detalhar parto** e os cards no cadastro da matriz representam itens do rascunho e ficam fora do catálogo. A seleção de crias consulta animais cadastrados pelo sítio do formulário. Depois de salvar, o vínculo é consultado na ficha da matriz ou da cria.

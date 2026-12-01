@@ -1,4 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { ConfirmacaoCiencia } from "../../../components/ConfirmacaoCiencia";
+import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
+import { SeletorCria } from "../components/SeletorCria";
+import { useId, useState, type FormEvent } from "react";
 import { CalendarDays } from "lucide-react";
 import { SelectBuscavel } from "../../../components/SelectBuscavel";
 import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
@@ -20,6 +23,9 @@ export function IdentificarParto({
   dataNascimento,
   inicial,
   emCadastro,
+  criasReservadas,
+  datasReservadas,
+  retornoFoco,
   onIncluir,
   onVoltar,
 }: {
@@ -29,9 +35,14 @@ export function IdentificarParto({
   dataNascimento?: string;
   inicial?: Rascunho;
   emCadastro?: boolean;
+  criasReservadas?: ReadonlySet<string>;
+  datasReservadas?: ReadonlySet<string>;
+  retornoFoco?: HTMLElement | null;
   onIncluir: (parto: Rascunho) => void | Promise<unknown>;
   onVoltar: () => void;
 }) {
+  const controleId = useId();
+  const [buscando, setBuscando] = useState<number | null>(inicial?.crias.length ? null : 0);
   const [id] = useState(() => inicial?.id ?? crypto.randomUUID());
   const [crias, setCrias] = useState(inicial?.crias ?? []);
   const [identidades, setIdentidades] = useState(inicial?.identidades ?? []);
@@ -46,6 +57,14 @@ export function IdentificarParto({
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const data = semCria ? referencia : identidades[0]?.data;
+  const referenciaAnterior = emCadastro && inicial && !inicial.crias.length ? referencia : undefined;
+  function selecionarCria(indice: number, animalId: string, nova?: Cria) {
+    const anterior = crias[indice]?.animalId;
+    setCrias(atuais => Array.from({ length: Math.max(atuais.length, indice + 1) }, (_, i) =>
+      i === indice && atuais[i]?.animalId !== animalId ? { animalId } : atuais[i],
+    ));
+    setIdentidades(atuais => [...atuais.filter(c => c.id !== anterior), ...(nova ? [nova] : [])]);
+  }
   const antes =
     data &&
     dataEntrada &&
@@ -71,7 +90,7 @@ export function IdentificarParto({
         crias: semCria ? [] : crias,
         identidades: semCria ? [] : identidades,
         saldoAnterior: saldo,
-        referencia: semCria && precisao ? referencia : null,
+        referencia: semCria && precisao ? referencia : referenciaAnterior || null,
         observacao: nota.trim() || null,
       });
     } catch (e) {
@@ -86,23 +105,51 @@ export function IdentificarParto({
     e.stopPropagation();
   }
 
-  return (
-    <div className="grid gap-3 p-4" onSubmit={bloquearEnvio}>
+  const invalido = ocupado || !!conflito || (semCria
+    ? !!precisao && referencia.length !== precisao
+    : !crias.length || crias.some(c => !c.animalId));
+
+  const campos = (
+    <div className="grid gap-3 p-5" onSubmit={bloquearEnvio}>
       <ErrorBox erro={erro || conflito} />
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={semCria}
-          onChange={(e) => setSemCria(e.target.checked)}
-        />{" "}
-        Cria não cadastrada
-      </label>
+      {!emCadastro && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={semCria} onChange={e => setSemCria(e.target.checked)} /> Cria não cadastrada</label>}
+      {emCadastro && inicial && !inicial.crias.length && <ConfirmacaoCiencia
+        id={`${controleId}-sem-cria`}
+        checked={!semCria}
+        onChange={valor => setSemCria(!valor)}
+      >Vincular cria a este parto</ConfirmacaoCiencia>}
       {!semCria ? (
         <>
           {(crias.length ? crias : [{ animalId: "" }]).map((cria, i) => (
             <div key={i} className="grid gap-2 border-b border-border pb-3">
               <div className="grid items-start gap-3 sm:grid-cols-2">
-                <SelectBuscavel<Cria>
+                {emCadastro ? <div className="sm:col-span-2">
+                  {buscando === i ? <SeletorCria
+                    propriedadeId={propriedadeId}
+                    selecionado={cria.animalId}
+                    impedimento={animal => {
+                      const nascimento = animal.dataNascimento.slice(0, 10);
+                      if (criasReservadas?.has(animal.id) || crias.some((c, j) => j !== i && c.animalId === animal.id))
+                        return "Cria já vinculada neste cadastro.";
+                      if ((dataNascimento && nascimento <= dataNascimento) || (dataEntrada && nascimento >= dataEntrada))
+                        return "Nascimento fora do período anterior à entrada da matriz.";
+                      if (datasReservadas?.has(nascimento))
+                        return "Já há um parto nesta data. Reveja o vínculo para incluir outra cria.";
+                      const outra = identidades.find(c => c.id !== cria.animalId && c.data);
+                      if ((outra?.data && nascimento !== outra.data) || (referenciaAnterior && !nascimento.startsWith(referenciaAnterior)))
+                        return "Nascimento incompatível com a data deste parto.";
+                    }}
+                    onSelecionar={animal => selecionarCria(i, animal.id, {
+                      id: animal.id,
+                      nome: [animal.brinco, animal.nome].filter(Boolean).join(" · "),
+                      data: animal.dataNascimento.slice(0, 10),
+                      estimada: animal.nascimentoEstimado,
+                    })}
+                  /> : <div className="flex flex-wrap items-center justify-between gap-2">
+                    <strong className="text-sm">{identidades.find(c => c.id === cria.animalId)?.nome ?? `Cria ${i + 1}`}</strong>
+                    <Button secondary type="button" onClick={() => setBuscando(i)}>Trocar cria{crias.length > 1 ? ` ${i + 1}` : ""}</Button>
+                  </div>}
+                </div> : <SelectBuscavel<Cria>
                   rotulo={i === 0 ? "Cria" : `Cria ${i + 1}`}
                   valor={cria.animalId}
                   placeholder="Selecione pelo brinco ou nome"
@@ -126,7 +173,7 @@ export function IdentificarParto({
                       .map((a) => ({
                         id: a.id,
                         nome: [a.brinco, a.nome].filter(Boolean).join(" · "),
-                        data: a.dataNascimento,
+                        data: a.dataNascimento.slice(0, 10),
                         estimada: a.nascimentoEstimado,
                       }));
                     return {
@@ -134,24 +181,8 @@ export function IdentificarParto({
                       total: Math.max(itens.length, resultado.total),
                     };
                   }}
-                  onChange={(animalId, opcao) => {
-                    setCrias((atuais) =>
-                      Array.from(
-                        { length: Math.max(atuais.length, i + 1) },
-                        (_, j) => (j === i ? { animalId } : atuais[j]),
-                      ),
-                    );
-                    if (opcao)
-                      setIdentidades((atuais) => [
-                        ...atuais.filter((c) => c.id !== cria.animalId),
-                        opcao,
-                      ]);
-                    else
-                      setIdentidades((atuais) =>
-                        atuais.filter((c) => c.id !== cria.animalId),
-                      );
-                  }}
-                />
+                  onChange={(animalId, opcao) => selecionarCria(i, animalId, opcao)}
+                />}
                 {identidades.find((c) => c.id === cria.animalId)?.data && (
                   <div className="text-sm text-ink-3">
                     Nascimento da cria
@@ -167,22 +198,13 @@ export function IdentificarParto({
                 )}
               </div>
               {cria.animalId && (
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={!!cria.maeGeneticaDeclarada}
-                    onChange={(e) =>
-                      setCrias((atuais) =>
-                        atuais.map((c, j) =>
-                          j === i
-                            ? { ...c, maeGeneticaDeclarada: e.target.checked }
-                            : c,
-                        ),
-                      )
-                    }
-                  />{" "}
-                  A matriz também é mãe genética desta cria
-                </label>
+                <ConfirmacaoCiencia
+                  id={`${controleId}-mae-genetica-${i}`}
+                  checked={!!cria.maeGeneticaDeclarada}
+                  onChange={valor => setCrias(atuais => atuais.map((c, j) =>
+                    j === i ? { ...c, maeGeneticaDeclarada: valor } : c,
+                  ))}
+                >A matriz também é mãe genética desta cria</ConfirmacaoCiencia>
               )}
               {i > 0 && (
                 <Button
@@ -191,6 +213,7 @@ export function IdentificarParto({
                   className="justify-self-start"
                   onClick={() => {
                     setCrias((atuais) => atuais.filter((_, j) => i !== j));
+                    setBuscando(null);
                     setIdentidades((atuais) =>
                       atuais.filter((c) => c.id !== cria.animalId),
                     );
@@ -208,7 +231,10 @@ export function IdentificarParto({
                 type="button"
                 secondary
                 className="justify-self-start"
-                onClick={() => setCrias((c) => [...c, { animalId: "" }])}
+                onClick={() => {
+                  setBuscando(crias.length);
+                  setCrias(c => [...c, { animalId: "" }]);
+                }}
               >
                 Adicionar outra cria do mesmo parto
               </Button>
@@ -283,29 +309,25 @@ export function IdentificarParto({
           Adicionar fonte ou observação
         </Button>
       )}
-      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-        <p className="mr-auto text-sm text-ink-3">
-          {emCadastro
-            ? "O vínculo será salvo com o animal."
-            : "O relato entra no histórico e preserva gestação, ciclo e lactação."}
-        </p>
-        <Button type="button" secondary disabled={ocupado} onClick={onVoltar}>
-          Voltar
-        </Button>
-        <Button
-          type="button"
-          disabled={
-            ocupado ||
-            !!conflito ||
-            (semCria
-              ? !!precisao && referencia.length !== precisao
-              : !crias.length || crias.some((c) => !c.animalId))
-          }
-          onClick={() => void incluir()}
-        >
-          {emCadastro ? "Incluir parto" : "Salvar declaração"}
-        </Button>
-      </div>
+      {!emCadastro && <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+        <p className="mr-auto text-sm text-ink-3">O relato entra no histórico e preserva gestação, ciclo e lactação.</p>
+        <Button type="button" secondary disabled={ocupado} onClick={onVoltar}>Voltar</Button>
+        <Button type="button" disabled={invalido} onClick={() => void incluir()}>Salvar declaração</Button>
+      </div>}
     </div>
   );
+  if (!emCadastro) return campos;
+  return <DialogFinanceiro
+    titulo={inicial ? "Rever parto anterior" : "Vincular cria existente"}
+    onClose={onVoltar}
+    elevado
+    retornoFoco={retornoFoco}
+    className="fin-cadastro-dialog z-[1420] max-w-2xl"
+    rodape={<div className="flex flex-wrap justify-end gap-2">
+      <Button type="button" secondary onClick={onVoltar}>Cancelar</Button>
+      <Button type="button" disabled={invalido} onClick={() => void incluir()}>
+        {inicial ? "Aplicar alterações" : crias.length > 1 ? "Vincular crias" : "Vincular cria"}
+      </Button>
+    </div>}
+  >{campos}</DialogFinanceiro>;
 }

@@ -82,6 +82,8 @@ Para consultar ou registrar desmama e castração, abra a ficha do animal e proc
 
 ### Identificar partos no cadastro da matriz
 
-Em **Datas**, informe o saldo em **Partos antes da entrada** e use **Identificar parto anterior** para detalhar o que conhece. Se a matriz teve dois partos e uma cria é conhecida, **Incluir parto** passa a mostrar um de dois identificados. **Salvar animal** grava o cadastro com os vínculos. Na compra, eles ficam no rascunho até confirmar a operação. Para um parto acompanhado a partir da entrada, o cadastro direto também oferece **Registrar parto**.
+Em **Partos da matriz**, informe o saldo em **Partos antes da entrada**. Use **Detalhar parto → Vincular cria existente** para encontrar a cria pelo brinco ou nome no sítio selecionado. Confira o nascimento e informe se a matriz também é a mãe genética. Para gêmeos, adicione as duas crias ao mesmo parto. Se a matriz teve dois partos e um foi identificado, o cadastro mostra **1 de 2 anteriores identificados**. O card mostra a data e as crias e permite rever ou remover o vínculo do rascunho.
+
+No cadastro direto, **Detalhar parto → Registrar parto detalhado** abre **Parto e crias** e **Pós-parto** para um parto acompanhado a partir da entrada. **Salvar animal** grava o cadastro junto com esses registros. Na compra, os vínculos com partos anteriores ficam no rascunho até confirmar a operação.
 
 Ao cadastrar a cria, selecione a mãe genética e confira os partos compatíveis. Se já existir uma ficha com essa mãe, data e sexo, abra o brinco para conferir a identificação. Um parto detalhado sem cria identificada pode receber o vínculo nesse cadastro. Vincular a cria a um relato mensal ou anual guarda a referência original na auditoria e passa a exibir a data de nascimento da ficha, com a indicação de data estimada quando aplicável. Em um parto por transferência de embrião, confira também o brinco da receptora. A vinculação preserva a origem e a data de entrada da cria.
