@@ -1,4 +1,5 @@
 import { BuscaLista } from "@/components/BuscaLista";
+import { CampoResponsavel, RESPONSAVEL_VAZIO, nomeResponsavel, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
 import { EsqueletoTabela } from "../../../components/Esqueleto";
 import { CalendarDays, Plus } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -42,7 +43,7 @@ export function DescarteLeite({ podeLancar: podeLancarPerfil, aoMudou, modo = "d
   const interna = modo === "retirada";
   const base = interna ? "/retiradas-internas" : "/descartes";
   const [destino, setDestino] = useState("CASA");
-  const [responsavel, setResponsavel] = useState("");
+  const [responsavel, setResponsavel] = useState<Responsavel>(RESPONSAVEL_VAZIO);
   const sitio = getPropriedadeAtiva();
   const [novo, setNovo] = useState(false);
   const [produtos, setProdutos] = useState<ProdutoDTO[]>([]),
@@ -171,14 +172,14 @@ export function DescarteLeite({ podeLancar: podeLancarPerfil, aoMudou, modo = "d
   const formId = useId();
   const podeConfirmar = !!lista && !ocupado && !!origem && volume !== null && volume > 0 &&
     volume <= Number(origem.quantidadeDisponivelLitros) && motivo.trim().length >= 5 &&
-    (!interna || responsavel.trim().length >= 2);
+    (!interna || nomeResponsavel(responsavel).length >= 2 || responsavel.tipo === "usuario");
   function fecharRegistro() {
     setNovo(false);
     setProduto("");
     setEntradaId("");
     setLitros("");
     setMotivo("");
-    setResponsavel("");
+    setResponsavel(RESPONSAVEL_VAZIO);
     setDestino("CASA");
   }
   return (
@@ -225,7 +226,7 @@ export function DescarteLeite({ podeLancar: podeLancarPerfil, aoMudou, modo = "d
                   origem.quantidadeDisponivelLitros,
                 ),
                 motivo,
-                ...(interna ? { destino, responsavel } : {}),
+                ...(interna ? { destino, ...responsavelParaPayload(responsavel) } : {}),
               },
               interna ? "Retirada interna registrada com uma única saída de estoque." : "Descarte registrado com uma única saída de estoque.",
             );
@@ -234,7 +235,7 @@ export function DescarteLeite({ podeLancar: podeLancarPerfil, aoMudou, modo = "d
           <fieldset disabled={ocupado}>
             <legend>{interna ? "Retirada para consumo interno" : "Registrar leite descartado"}</legend>
             <label>Data da saída<DatePicker aria-label={interna ? "Data da retirada interna" : "Data da saída por descarte"} value={data} onChange={v=>{if(v)setData(v)}}/></label>
-            {interna && <div className="leite-form-inline"><label>Destino<SelectCampo aria-label="Destino da retirada interna" value={destino} onValueChange={setDestino} disabled={ocupado}><option value="CASA">Casa</option><option value="FUNCIONARIOS">Funcionários</option></SelectCampo></label><label>Responsável<Input required minLength={2} maxLength={200} value={responsavel} onChange={e=>setResponsavel(e.target.value)}/></label></div>}
+            {interna && <div className="leite-form-inline"><label>Destino<SelectCampo aria-label="Destino da retirada interna" value={destino} onValueChange={setDestino} disabled={ocupado}><option value="CASA">Casa</option><option value="FUNCIONARIOS">Funcionários</option></SelectCampo></label><div><CampoResponsavel id="retirada-interna-responsavel" rotulo="Responsável" obrigatorio valor={responsavel} onChange={setResponsavel}/></div></div>}
             {interna && !origens.some(o=>o.natureza==="COMERCIAL") && <p role="status">Nenhuma origem comercial disponível para este produto na data selecionada.</p>}
             <div className="leite-form-inline">
               <label>

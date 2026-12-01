@@ -1,4 +1,5 @@
 import type { ContextoParcelas, NaturezaParcela, ParcelaInput, ParcelaOrdenha } from "./parcelas-types";
+import { comoResponsavel, nomeResponsavel, responsavelDoRegistro, type Responsavel } from "../components/CampoResponsavel";
 
 export const nomesNatureza: Record<NaturezaParcela, string> = { COMERCIAL: "Comercial", NAO_COMERCIAL: "Não comercial", COLOSTRO: "Colostro" };
 export interface RascunhoParcela {
@@ -7,13 +8,22 @@ export interface RascunhoParcela {
   animais: string[]; responsavel: string; direta: boolean; justificativa: string;
   primeira: boolean | null; motivo: string; produto: string; entradaId: string | null;
   classificacaoPendente?: boolean;
+  /** Responsável escolhido no campo (#404); `responsavel` guarda o nome. Rascunhos antigos só têm o nome. */
+  responsavelPessoa?: Responsavel;
   criterioColostroSnapshot?: unknown;
+}
+/** Valor do campo de responsável da parcela: o escolhido, ou o nome salvo como alguém de fora. */
+export function pessoaDaParcela(p: Pick<RascunhoParcela, "responsavel" | "responsavelPessoa">): Responsavel {
+  // O nome é a referência do rascunho: se ele mudou (rascunho local × versão salva), a pessoa escolhida não vale mais.
+  const escolhida = p.responsavelPessoa;
+  if (escolhida && nomeResponsavel(escolhida) === p.responsavel.trim()) return escolhida;
+  return comoResponsavel(p.responsavel);
 }
 export function novaParcela(natureza: NaturezaParcela, animais: string[] = [], direta = false): RascunhoParcela {
   return { chave: crypto.randomUUID(), versao: 0, natureza, tanqueId: "", recipiente: "", litros: "", regua: "", animais, responsavel: "", direta, justificativa: "", primeira: false, motivo: "", produto: "", entradaId: null };
 }
 export function parcelaSalva(p: ParcelaOrdenha): RascunhoParcela {
-  return { ...novaParcela(p.natureza ?? "COMERCIAL"), classificacaoPendente: p.natureza == null, criterioColostroSnapshot: p.criterioColostroSnapshot, chave: p.id, id: p.id, versao: p.versao, tanqueId: p.tanque?.id ?? "", recipiente: p.recipiente ?? "", litros: String(p.litros), regua: p.reguaMm == null ? "" : String(p.reguaMm), animais: p.animaisOrigem, responsavel: p.responsavel, direta: !!p.declaracaoDireta, justificativa: p.declaracaoDireta?.justificativa ?? "", primeira: p.primeiraOrdenhaColostro, entradaId: p.entradaId };
+  return { ...novaParcela(p.natureza ?? "COMERCIAL"), responsavelPessoa: responsavelDoRegistro(p), classificacaoPendente: p.natureza == null, criterioColostroSnapshot: p.criterioColostroSnapshot, chave: p.id, id: p.id, versao: p.versao, tanqueId: p.tanque?.id ?? "", recipiente: p.recipiente ?? "", litros: String(p.litros), regua: p.reguaMm == null ? "" : String(p.reguaMm), animais: p.animaisOrigem, responsavel: p.responsavel, direta: !!p.declaracaoDireta, justificativa: p.declaracaoDireta?.justificativa ?? "", primeira: p.primeiraOrdenhaColostro, entradaId: p.entradaId };
 }
 export function reconciliarParcelas(parcelas: RascunhoParcela[], salvas: ParcelaOrdenha[], alterado: boolean) {
   const atuais = new Map(salvas.map(p => [p.id, p]));
@@ -69,6 +79,7 @@ export function prepararParcelas(parcelas: RascunhoParcela[], contexto: Contexto
     if (!p.tanqueId && !p.recipiente.trim()) throw new Error("Identifique o recipiente segregado da parcela.");
     if (tanque && litros > tanque.capacidadeLitros) throw new Error(`O volume excede a capacidade de ${tanque.nome}: ${tanque.capacidadeLitros} L.`);
     if (!p.responsavel.trim()) throw new Error("Informe o responsável de cada parcela.");
+    const pessoa = pessoaDaParcela(p);
     const direta = p.natureza !== "COMERCIAL" && (p.direta || !possuiContexto(p, contexto, posicao));
     if (direta && p.justificativa.trim().length < 5) throw new Error(`Justifique o registro direto de ${nomesNatureza[p.natureza]}.`);
     if (p.natureza === "COMERCIAL" && p.animais.some(id => carenciasSessao(contexto, posicao).some(a => a.animalId === id && a.estado !== "SEM_RESTRICAO_REGISTRADA"))) throw new Error("Há origem comercial com carência ou contexto sanitário pendente. Confira os animais.");
@@ -79,7 +90,7 @@ export function prepararParcelas(parcelas: RascunhoParcela[], contexto: Contexto
       fisicas.set(fisica, p.natureza);
       if (p.natureza === "COLOSTRO" && !direta && contexto.contexto?.criterioColostro?.tipo === "PRIMEIRA_ORDENHA" && !p.primeira) throw new Error("Declare a primeira ordenha após o parto para esta parcela de colostro.");
     }
-    return { ...(p.id ? { id: p.id } : {}), tanqueId: p.tanqueId || null, recipiente: p.tanqueId ? null : p.recipiente.trim(), versaoEsperada: p.versao, litros, reguaMm: p.regua.trim() ? decimal(p.regua, "a régua em milímetros") : null, natureza: p.natureza, animaisOrigem: p.animais, responsavel: p.responsavel.trim(), ...(p.id && p.motivo.trim() ? { motivoCorrecao: p.motivo.trim() } : {}), ...(direta ? { declaracaoDireta: { justificativa: p.justificativa.trim() } } : {}), ...(p.natureza === "COLOSTRO" && p.primeira != null ? { primeiraOrdenhaColostro: p.primeira } : {}) };
+    return { ...(p.id ? { id: p.id } : {}), tanqueId: p.tanqueId || null, recipiente: p.tanqueId ? null : p.recipiente.trim(), versaoEsperada: p.versao, litros, reguaMm: p.regua.trim() ? decimal(p.regua, "a régua em milímetros") : null, natureza: p.natureza, animaisOrigem: p.animais, responsavel: p.responsavel.trim(), ...(pessoa.tipo === "usuario" ? { responsavelUsuarioId: pessoa.id } : {}), ...(p.id && p.motivo.trim() ? { motivoCorrecao: p.motivo.trim() } : {}), ...(direta ? { declaracaoDireta: { justificativa: p.justificativa.trim() } } : {}), ...(p.natureza === "COLOSTRO" && p.primeira != null ? { primeiraOrdenhaColostro: p.primeira } : {}) };
   });
 }
 
@@ -89,9 +100,9 @@ export function selecionarParcelasAlteradas(inputs: ParcelaInput[], salvas: Parc
   return inputs.filter(input => {
     const anterior = input.id ? atuais.get(input.id) : undefined;
     if (!anterior) return true;
-    const campos = (p: Pick<ParcelaInput, "tanqueId" | "recipiente" | "litros" | "reguaMm" | "natureza" | "animaisOrigem" | "responsavel" | "declaracaoDireta" | "primeiraOrdenhaColostro">) => ({
+    const campos = (p: Pick<ParcelaInput, "tanqueId" | "recipiente" | "litros" | "reguaMm" | "natureza" | "animaisOrigem" | "responsavel" | "responsavelUsuarioId" | "declaracaoDireta" | "primeiraOrdenhaColostro">) => ({
       tanqueId: p.tanqueId, recipiente: p.recipiente, litros: p.litros, reguaMm: p.reguaMm,
-      natureza: p.natureza, animaisOrigem: [...p.animaisOrigem].sort(), responsavel: p.responsavel,
+      natureza: p.natureza, animaisOrigem: [...p.animaisOrigem].sort(), responsavel: p.responsavel, responsavelUsuarioId: p.responsavelUsuarioId ?? null,
       declaracaoDireta: p.declaracaoDireta ?? null, primeiraOrdenhaColostro: p.primeiraOrdenhaColostro ?? null,
     });
     if (!anterior.natureza) return true;

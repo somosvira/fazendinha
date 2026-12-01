@@ -27,3 +27,13 @@ export async function resolverResponsavelTx(
   if (!pessoa) throw new RebanhoError("VALIDACAO", "Escolha uma pessoa ativa da fazenda ou informe alguém de fora.", "responsavelUsuarioId");
   return { responsavel: pessoa.nome, responsavelUsuarioId: pessoa.id };
 }
+
+/** Igual a `resolverResponsavelTx`, mas o registro exige alguém: pessoa da fazenda ou nome de quem é de fora. */
+export async function resolverResponsavelExigidoTx(
+  tx: Prisma.TransactionClient,
+  input: { responsavel?: string | null; responsavelUsuarioId?: number | null },
+): Promise<{ responsavel: string; responsavelUsuarioId: number | null }> {
+  const resolvido = await resolverResponsavelTx(tx, input);
+  if (!resolvido.responsavel) throw new RebanhoError("VALIDACAO", "Informe o responsável: uma pessoa da fazenda ou o nome de quem é de fora.", "responsavel");
+  return { responsavel: resolvido.responsavel, responsavelUsuarioId: resolvido.responsavelUsuarioId };
+}

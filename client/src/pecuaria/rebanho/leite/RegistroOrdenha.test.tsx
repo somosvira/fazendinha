@@ -7,6 +7,8 @@ import { contextoParcelas, salvarParcelas, confirmarParcelas } from "./parcelas-
 import { listarProdutos } from "../../../estoque/api";
 import { novaParcela, parcelaSalva } from "./registro-parcelas-modelo";
 import type { ContextoParcelas, ParcelaOrdenha } from "./parcelas-types";
+import { responsavelDeFora } from "../components/responsavel.fixture";
+vi.mock("../components/responsaveis-api", () => ({ listarResponsaveis: vi.fn().mockResolvedValue({ itens: [] }) }));
 vi.mock("./parcelas-api", () => ({ contextoParcelas: vi.fn(), salvarParcelas: vi.fn(), confirmarParcelas: vi.fn() }));
 vi.mock("../../../estoque/api", () => ({ listarProdutos: vi.fn() }));
 vi.mock("@/financeiro/SelectCampo", () => ({ SelectCampo: ({ onValueChange, ...props }: SelectHTMLAttributes<HTMLSelectElement> & { onValueChange: (v: string) => void }) => <select {...props} onChange={e => onValueChange(e.target.value)} /> }));
@@ -131,13 +133,13 @@ it("recupera conflito por ação explícita: cancelar conserva 33 L e confirmar 
   await screen.findByRole("dialog", { name: "Usar versão do servidor?" });
   fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
   expect((screen.getByLabelText("Litros informados manualmente") as HTMLInputElement).value).toBe("33");
-  expect((screen.getByLabelText("Responsável") as HTMLInputElement).value).toBe("Ana local");
+  expect((screen.getByLabelText("Nome do responsável") as HTMLInputElement).value).toBe("Ana local");
   expect(contextoParcelas).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button", { name: "Usar versão do servidor" }));
   const dialogo = await screen.findByRole("dialog", { name: "Usar versão do servidor?" });
   fireEvent.click(within(dialogo).getByRole("button", { name: "Usar versão do servidor" }));
   await waitFor(() => expect((screen.getByLabelText("Litros informados manualmente") as HTMLInputElement).value).toBe("40"));
-  expect((screen.getByLabelText("Responsável") as HTMLInputElement).value).toBe("Maria servidor");
+  expect((screen.getByLabelText("Nome do responsável") as HTMLInputElement).value).toBe("Maria servidor");
   expect(screen.queryByText("Alterações no servidor")).toBeNull();
   const cache = JSON.parse(sessionStorage.getItem(chaveRascunhoOrdenha(1, "s1"))!);
   expect(cache).toMatchObject({ alterado: false, parcelas: [expect.objectContaining({ versao: 2, litros: "40" })] });
@@ -240,7 +242,7 @@ it("adiciona e salva outra origem na ordenha confirmada sem reenviar a parcela j
   fireEvent.click(within(grupo).getByRole("button", { name: "Incluir outra origem" }));
   fireEvent.change(screen.getByLabelText("Identificação do recipiente"), { target: { value: "Novo balde" } });
   fireEvent.change(screen.getByLabelText("Litros informados manualmente"), { target: { value: "12" } });
-  fireEvent.change(screen.getByLabelText("Responsável"), { target: { value: "Ana" } });
+  await responsavelDeFora("Ana");
   fireEvent.change(screen.getByLabelText("Justificativa do registro direto"), { target: { value: "Origem separada conferida" } });
   fireEvent.click(screen.getByRole("button", { name: "Salvar ordenha" }));
   await screen.findByText("Ordenha salva. A entrada no estoque permanece pendente.");

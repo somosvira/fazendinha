@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { resolverResponsavelTx } from "./responsaveis.js";
+import { resolverResponsavelExigidoTx, resolverResponsavelTx } from "./responsaveis.js";
 import { RebanhoError } from "../rebanho/regras.js";
 
 const txCom = (pessoa: { id: number; nome: string } | null) => {
@@ -24,5 +24,15 @@ describe("resolverResponsavelTx (#404)", () => {
     await expect(resolverResponsavelTx(tx, { responsavel: "  Dr. Paulo  " })).resolves.toEqual({ responsavel: "Dr. Paulo", responsavelUsuarioId: null });
     await expect(resolverResponsavelTx(tx, { responsavel: "  " })).resolves.toEqual({ responsavel: null, responsavelUsuarioId: null });
     expect(findFirst).not.toHaveBeenCalled();
+  });
+});
+
+describe("resolverResponsavelExigidoTx (#404)", () => {
+  it("registros que exigem responsável recusam vazio e aceitam pessoa da fazenda ou de fora", async () => {
+    const { tx } = txCom({ id: 7, nome: "Fellipe Martins" });
+    await expect(resolverResponsavelExigidoTx(tx, {})).rejects.toThrow(/Informe o responsável/);
+    await expect(resolverResponsavelExigidoTx(tx, { responsavel: " " })).rejects.toThrow(/Informe o responsável/);
+    await expect(resolverResponsavelExigidoTx(tx, { responsavel: "Dr. Paulo" })).resolves.toEqual({ responsavel: "Dr. Paulo", responsavelUsuarioId: null });
+    await expect(resolverResponsavelExigidoTx(tx, { responsavelUsuarioId: 7 })).resolves.toEqual({ responsavel: "Fellipe Martins", responsavelUsuarioId: 7 });
   });
 });

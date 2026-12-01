@@ -73,7 +73,7 @@ describe('alimentação coletiva do bezerreiro', () => {
     const payload = m.ofertaBezerreiro.create.mock.calls[0][0].data;
     expect(Object.keys(payload).sort()).toEqual([
       'perfilId', 'propriedadeId', 'data', 'ocorridoEm', 'horarioEstimado', 'ofertaProgramadaId',
-      'configuracaoId', 'configuracaoSnapshot', 'chave', 'hash', 'responsavel', 'observacao', 'criadoPorId',
+      'configuracaoId', 'configuracaoSnapshot', 'chave', 'hash', 'responsavel', 'responsavelUsuarioId', 'observacao', 'criadoPorId',
     ].sort());
     expect(payload).toMatchObject({ data, ocorridoEm: horario.esperado, horarioEstimado: horario.horarioEstimado });
     const original = await confirmarOferta(entrada, 7);

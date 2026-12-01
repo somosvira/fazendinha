@@ -73,3 +73,6 @@
   padding-inline-end: 48px;
 }
 .ordenha-registro-modal > [data-slot="dialog-close"] { z-index: 4; }
+
+/* Campo de responsável (#404): o rótulo do CampoFormulario fica em linha (o grid dos labels da ordenha quebraria o asterisco). */
+.leite-registro-campos .campo-formulario-rotulo label { display: inline; }

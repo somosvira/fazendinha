@@ -29,6 +29,7 @@ export interface ParcelaInput {
   natureza: NaturezaParcela;
   animaisOrigem: string[];
   responsavel: string;
+  responsavelUsuarioId?: number | null;
   motivoCorrecao?: string;
   declaracaoDireta?: { justificativa: string };
   primeiraOrdenhaColostro?: boolean;

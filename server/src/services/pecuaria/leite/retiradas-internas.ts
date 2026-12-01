@@ -1,3 +1,4 @@
+import { resolverResponsavelExigidoTx } from "../responsaveis/responsaveis.js";
 import { escopoSitiosTx } from "./escopo-consolidado.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../../db.js";
@@ -38,7 +39,7 @@ export async function registrarRetiradaInternaLeite(input: RetiradaInternaLeiteI
       const movimento = await baixarLeiteTx(tx, { produtoId: origem.movimento.produtoId, propriedadeId: dados.propriedadeId,
         data, quantidade: dados.quantidadeLitros, entradaIds: [origem.id], origem: "NUTRICAO", observacao: dados.motivo, usuarioId });
       const criado = await tx.retiradaInternaLeite.create({ data: { propriedadeId: dados.propriedadeId, entradaId: origem.id, movimentoId: movimento.id,
-        destino: dados.destino, responsavel: dados.responsavel, data, quantidadeLitros: new Prisma.Decimal(dados.quantidadeLitros), saldoOrigemAntes: saldo.quantidade,
+        destino: dados.destino, ...(await resolverResponsavelExigidoTx(tx, dados)), data, quantidadeLitros: new Prisma.Decimal(dados.quantidadeLitros), saldoOrigemAntes: saldo.quantidade,
         saldoOrigemDepois: saldo.quantidade.minus(dados.quantidadeLitros), motivo: dados.motivo, criadoPorId: usuarioId } });
       await auditar(tx, { entidade: "RetiradaInternaLeite", entidadeId: criado.id, propriedadeId: dados.propriedadeId, usuarioId, acao: "RETIRADA_INTERNA", depois: criado });
       return { id: criado.id };

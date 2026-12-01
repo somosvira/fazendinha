@@ -1,4 +1,5 @@
 import { PainelCadastro } from "@/financeiro/PainelCadastro";
+import { CampoResponsavel, RESPONSAVEL_VAZIO, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
 import { DatePicker } from "../../../components/DatePicker";
 import { CabecalhoRotinaLeite } from "./CabecalhoRotinaLeite";
 import { CalendarDays, FlaskConical, Plus } from "lucide-react";
@@ -366,7 +367,7 @@ export function NovaAmostra({
   const [entradaId, setEntradaId] = useState("");
   const [dataResultado, setDataResultado] = useState("");
   const [dataRecebimento, setDataRecebimento] = useState("");
-  const [responsavel, setResponsavel] = useState(""),
+  const [responsavel, setResponsavel] = useState<Responsavel>(RESPONSAVEL_VAZIO),
     [anotacao, setAnotacao] = useState("");
   const [valores, setValores] = useState<ObservacaoExame[]>([]),
     [informar, setInformar] = useState(false);
@@ -396,7 +397,7 @@ export function NovaAmostra({
         resultados: informar ? valores : [],
         ...(dataResultado ? { dataResultadoLaboratorial: dataResultado } : {}),
         ...(dataRecebimento ? { dataRecebimentoLaudo: dataRecebimento } : {}),
-        ...(responsavel.trim() ? { responsavel } : {}),
+        ...responsavelParaPayload(responsavel),
         ...(anotacao.trim() ? { anotacaoOriginal: anotacao } : {}),
       });
       onSalvo(amostra);
@@ -490,14 +491,9 @@ export function NovaAmostra({
           </>
         )}
         <div className="leite-form-inline">
-          <label>
-            Responsável (opcional)
-            <input
-              maxLength={120}
-              value={responsavel}
-              onChange={(e) => setResponsavel(e.target.value)}
-            />
-          </label>
+          <div>
+            <CampoResponsavel id="qualidade-leite-responsavel" rotulo="Responsável" valor={responsavel} onChange={setResponsavel} />
+          </div>
           <label>
             Transcrição do laudo (opcional)
             <textarea
