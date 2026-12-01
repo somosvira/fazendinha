@@ -55,7 +55,7 @@ export function linkProcedimentoServico(item: ProcedimentoServico, retorno?: str
 }
 
 export type TipoConta = "BANCO" | "CAIXA" | "APLICACAO";
-export type PapelParceiro = "CLIENTE" | "FORNECEDOR" | "PRESTADOR_SERVICO" | "FUNCIONARIO" | "PROPRIETARIO" | "OUTRO";
+export type PapelParceiro = "CLIENTE" | "FORNECEDOR" | "PRESTADOR_SERVICO" | "FUNCIONARIO" | "PROPRIETARIO" | "OUTRO" | "SOCIO_CONDOMINIO";
 export type TipoBancario = "CORRENTE" | "POUPANCA" | "PAGAMENTO";
 export type DadosConta = {
   tipoBancario?: TipoBancario | null; agencia?: string | null; numeroConta?: string | null; digito?: string | null;

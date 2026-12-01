@@ -38,6 +38,7 @@ export const ABAS: Aba[] = [
 export const AREAS: Area[] = [
   { id: "financeiro", label: "Financeiro", desc: "Saldos, operações, compromissos, contas, extratos e relatórios financeiros" },
   { id: "pecuaria", label: "Pecuária", desc: "Rebanho, lotes, genética, sanidade, pesagens e nutrição" },
+  { id: "leiloes", label: "Leilões", desc: "Arremates, vendas e condomínios de animais" },
 ];
 
 // Permissões sensíveis (além da visibilidade de abas)

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { areaDaTab, temAcessoArea, temAcessoEstoque } from "./areas";
+import type { Tab } from "../components/Shell";
+import { areaDaTab, areasDaBarraLateral, normalizarAreas, temAcessoArea, temAcessoEstoque } from "./areas";
 
 describe("áreas de acesso", () => {
   it("mapeia tabs para os domínios compartilhados", () => {
@@ -23,5 +24,20 @@ describe("áreas de acesso", () => {
     expect(temAcessoEstoque(["equipe"])).toBe(false);
     expect(temAcessoEstoque([], true)).toBe(true);
     expect(temAcessoEstoque(undefined)).toBe(true);
+  });
+
+  it("Leilões é uma área própria, que não vem junto com Financeiro nem Pecuária", () => {
+    expect(areaDaTab("lei-condominios" as Tab)).toBe("leiloes");
+    expect(areaDaTab("lei-arremates" as Tab)).toBe("leiloes");
+    expect(temAcessoArea(["leiloes"], "leiloes")).toBe(true);
+    expect(temAcessoArea(["financeiro", "pecuaria"], "leiloes")).toBe(false);
+    expect(temAcessoArea([], "leiloes", true)).toBe(true);
+    expect(normalizarAreas(["leiloes", "rebanho"])).toEqual(["leiloes", "pecuaria"]);
+  });
+
+  it("o dono enxerga todas as áreas na barra lateral, mesmo com áreas antigas gravadas", () => {
+    expect(areasDaBarraLateral(["financeiro", "pecuaria"], true)).toEqual(["financeiro", "pecuaria", "leiloes"]);
+    expect(areasDaBarraLateral(["leiloes"], false)).toEqual(["leiloes"]);
+    expect(areasDaBarraLateral(undefined, false)).toEqual(["financeiro", "pecuaria", "leiloes"]);
   });
 });
