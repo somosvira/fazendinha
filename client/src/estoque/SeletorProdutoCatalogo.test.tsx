@@ -14,6 +14,25 @@ function Montado({ aoMudar = vi.fn(), somenteMeus = false }: { aoMudar?: (v: Pro
 }
 beforeEach(() => { vi.mocked(buscarPaginaProdutos).mockImplementation(async ({ origem }) => ({ itens: origem === "meus" ? [local] : [catalogo], total: 1, pagina: 1, porPagina: 10 })); });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
+it("invalida a escolha quando o produto deixa de estar permitido", () => {
+  const mudou = vi.fn();
+  const props = { rotulo: "Produto", value: null, somenteMeus: true, onChange: mudou };
+  const { rerender } = render(<SeletorProdutoCatalogo {...props} produtosPermitidos={[local]} />);
+  fireEvent.click(screen.getByRole("button", { name: "Produto" }));
+  fireEvent.click(screen.getByRole("radio", { name: /Produto local/ }));
+  rerender(<SeletorProdutoCatalogo {...props} produtosPermitidos={[]} />);
+  expect((screen.getByRole("button", { name: "Confirmar seleção" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar seleção" }));
+  expect(mudou).not.toHaveBeenCalled();
+  rerender(<SeletorProdutoCatalogo {...props} produtosPermitidos={[local]} />);
+  expect((screen.getByRole("button", { name: "Confirmar seleção" }) as HTMLButtonElement).disabled).toBe(true);
+});
+it("encontra produto local sem exigir acentos", () => {
+  render(<SeletorProdutoCatalogo rotulo="Produto" value={null} somenteMeus produtosPermitidos={[{ id: "p2", nome: "Solução" }]} onChange={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Produto" }));
+  fireEvent.change(screen.getByRole("searchbox", { name: "Buscar produto" }), { target: { value: "solucao" } });
+  expect(screen.getByRole("radio", { name: /Solução/ })).toBeTruthy();
+});
 it("confirma explicitamente o catálogo e conserva busca ao trocar de aba", async () => {
   const mudou = vi.fn(); render(<Montado aoMudar={mudou} />); fireEvent.click(screen.getByRole("button", { name: "Produto do item 1" }));
   fireEvent.change(screen.getByRole("searchbox", { name: "Buscar produto" }), { target: { value: "ref" } });
