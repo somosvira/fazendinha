@@ -46,7 +46,7 @@ Agrupe as informações que a pessoa consegue decidir de uma vez. Quando uma esc
 
 ## Shapes
 
-Reutilize o arredondamento, as bordas e os estados dos componentes compartilhados para que controles equivalentes sejam reconhecíveis em todas as páginas.
+Reutilize o arredondamento, as bordas e os estados dos componentes compartilhados para que controles equivalentes sejam reconhecíveis em todas as páginas. Para a mesma tarefa, reutilize o componente que já a executa. A seleção de touro ou doadora usa o seletor de genitores do registro animal, com busca entre animais da fazenda e genitores externos.
 
 ## Components
 

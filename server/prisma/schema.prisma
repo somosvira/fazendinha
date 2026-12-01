@@ -271,7 +271,9 @@ model Produto {
   movimentos               MovimentoEstoque[]
   itensOperacao            ItemOperacao[]
   fornecedores             ProdutoFornecedor[]
-  materialGenetico         MaterialGenetico?
+  materialGeneticoId       String?
+  materialGenetico         MaterialGenetico?          @relation("ProdutosMaterialGenetico", fields: [materialGeneticoId], references: [id], onDelete: Restrict)
+  materialGeneticoLegado   MaterialGenetico?          @relation("ProdutoMaterialGeneticoLegado")
   createdAt                DateTime                  @default(now())
   updatedAt                DateTime                  @updatedAt
   partidaProdutos          PartidaProduto[]
@@ -282,6 +284,7 @@ model Produto {
   itemDietas               ItemDieta[]
   itemFechamentoConsumos   ItemFechamentoConsumo[]
 
+  @@index([materialGeneticoId])
   @@schema("public")
 }
 
@@ -1313,12 +1316,13 @@ model ComposicaoGenitorExterno {
   @@schema("pecuaria")
 }
 
-// Identidade genética de um produto do estoque (sêmen ou embrião). O produto diz quanto
-// tem, quanto custou e onde está; esta linha diz de quem é. Consumo (IA/TE) entra na v4.
+// Identidade genética que pode ser documentada sem estoque ou compartilhada por produtos.
 model MaterialGenetico {
   TentativaReprodutiva TentativaReprodutiva[]
   etapasProtocolos EtapaProtocolo[]
   id               String               @id @default(uuid())
+  nome             String
+  ativo            Boolean              @default(true)
   tipo             TipoMaterialGenetico
   tipoSemen        TipoSemen?
   touroId          String?
@@ -1329,8 +1333,10 @@ model MaterialGenetico {
   doadora          Animal?              @relation("MaterialDoadora", fields: [doadoraId], references: [id], onDelete: Restrict)
   doadoraExternaId String?
   doadoraExterna   GenitorExterno?      @relation("MaterialDoadoraExterna", fields: [doadoraExternaId], references: [id], onDelete: Restrict)
-  produtoId        String               @unique
-  produto          Produto              @relation(fields: [produtoId], references: [id])
+  produtos         Produto[]            @relation("ProdutosMaterialGenetico")
+  // Referência original dos materiais cadastrados no modelo de produto exclusivo.
+  produtoId        String?              @unique
+  produto          Produto?             @relation("ProdutoMaterialGeneticoLegado", fields: [produtoId], references: [id], onDelete: SetNull)
   observacao       String?
   criadoEm         DateTime             @default(now())
   criadoPorId      Int?
@@ -1341,6 +1347,7 @@ model MaterialGenetico {
   @@index([touroExternoId])
   @@index([doadoraId])
   @@index([doadoraExternaId])
+  @@index([ativo, nome])
   @@schema("pecuaria")
 }
 

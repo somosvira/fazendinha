@@ -49,9 +49,9 @@ afterAll(async()=>{
  await prisma.programacaoProtocolo.deleteMany({where:{propriedadeId:{in:sitios}}});
  await prisma.protocolo.deleteMany({where:{id:{in:protocolos}}});
  await prisma.tipoExame.deleteMany({where:{id:{in:tipos}}});
+ await prisma.produto.deleteMany({where:{id:{in:produtos}}});
  await prisma.materialGenetico.deleteMany({where:{id:{in:materiais}}});
  await prisma.genitorExterno.deleteMany({where:{id:{in:genitores}}});
- await prisma.produto.deleteMany({where:{id:{in:produtos}}});
  await prisma.periodoReprodutivoAnimal.deleteMany({where:{animalId:{in:animais}}});
  await prisma.finalidadeAnimal.deleteMany({where:{animalId:{in:animais}}});
  await prisma.localizacaoAnimal.deleteMany({where:{animalId:{in:animais}}});
@@ -63,7 +63,8 @@ async function fixture(acao:"EXAME"|"TENTATIVA"|"AVALIACAO",quantidade=2,saldo=1
  const sitio=await prisma.propriedade.create({data:{nome:`Clínica ações ${run}`}});sitios.push(sitio.id);
  const produto=await prisma.produto.create({data:{nome:`Genética clínica ${run}`,unidade:"DOSE",usoGenetico:true}});produtos.push(produto.id);
  const touro=await prisma.genitorExterno.create({data:{nome:`Touro clínica ${run}`,sexo:"M"}});genitores.push(touro.id);
- const material=await prisma.materialGenetico.create({data:{tipo:"SEMEN",produtoId:produto.id,touroExternoId:touro.id}});materiais.push(material.id);
+ const material=await prisma.materialGenetico.create({data:{nome:produto.nome,tipo:"SEMEN",produtoId:produto.id,touroExternoId:touro.id}});materiais.push(material.id);
+ await prisma.produto.update({where:{id:produto.id},data:{materialGeneticoId:material.id}});
  const tipo=await prisma.tipoExame.create({data:{nome:`Exame clínica ${run}`,contexto:"SANITARIO",tipoResultado:"NUMERO",unidade:"un"}});tipos.push(tipo.id);
  const etapa={nome:`Ação ${acao}`,tipo:acao,intervalo:0,unidade:"DIAS",...(acao==="EXAME"?{planoExame:{tipoExameId:tipo.id}}:acao==="AVALIACAO"?{planoAvaliacao:{tipo:finalidade,tipoExameId:TIPO_EXAME_REPRODUTIVO}}:{planoTentativa:{tipo:"IA",materialId:material.id,quantidade:1}})};
  const protocolo=await criarProtocolo(protocoloSchema.parse({nome:`Clínica ${acao} ${run}`,versao:1,publicado:true,etapas:[etapa,...(acao!=="TENTATIVA"?[{nome:"Tentativa planejada",tipo:"TENTATIVA",intervalo:10,unidade:"DIAS",planoTentativa:{tipo:"IA",materialId:material.id,quantidade:1}}]:[])]}),null);protocolos.push(protocolo.id);
@@ -72,7 +73,7 @@ async function fixture(acao:"EXAME"|"TENTATIVA"|"AVALIACAO",quantidade=2,saldo=1
  const grupo=await criarProgramacao(programacaoSchema.parse({chave:uuid(),propriedadeId:sitio.id,protocoloId:protocolo.id,nome:`Clínica grupo ${run}`,inicioPrevisto:data,animais:ids.map(animalId=>({animalId}))}),null);
  const participacoes=await prisma.participacaoProtocolo.findMany({where:{rodadaId:grupo.id},include:{tarefas:{orderBy:{etapa:{ordem:"asc"}}}},orderBy:{animalId:"asc"}});
  await criarEntradaValorizadaFixture({data:{produtoId:produto.id,propriedadeId:sitio.id,data:new Date(`${data}T00:00:00Z`),tipo:"ENTRADA",origem:"INVENTARIO_INICIAL",quantidade:saldo,custoUnitario:1,valorTotal:saldo}});
- const itens:ItemExecucaoClinica[]=participacoes.map(p=>{const base={tarefaId:p.tarefas[0].id,animalId:p.animalId,propriedadeId:sitio.id,data};return acao==="EXAME"?{...base,tipo:"EXAME",tipoExameId:tipo.id}:acao==="TENTATIVA"?{...base,tipo:"TENTATIVA",tipoTentativa:"IA",materialId:material.id,origem:"ESTOQUE",quantidade:1}:{...base,tipo:"AVALIACAO",tipoExameId:TIPO_EXAME_REPRODUTIVO,resultado:"INCONCLUSIVO"};});
+ const itens:ItemExecucaoClinica[]=participacoes.map(p=>{const base={tarefaId:p.tarefas[0].id,animalId:p.animalId,propriedadeId:sitio.id,data};return acao==="EXAME"?{...base,tipo:"EXAME",tipoExameId:tipo.id}:acao==="TENTATIVA"?{...base,tipo:"TENTATIVA",tipoTentativa:"IA",produtoId:produto.id,origem:"ESTOQUE",quantidade:1}:{...base,tipo:"AVALIACAO",tipoExameId:TIPO_EXAME_REPRODUTIVO,resultado:"INCONCLUSIVO"};});
  return {sitio,produto,grupo,itens,input:{versao:1 as const,propriedadeId:sitio.id,itens}};
 }
 async function confirmar(input:ExecucaoProtocoloInput){const previa=await preverExecucaoProtocolo(input);return confirmarExecucaoProtocolo({execucao:input,chave:uuid(),fingerprint:previa.fingerprint},null);}

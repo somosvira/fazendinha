@@ -64,6 +64,16 @@ it("referências conferidas abrem o item exato e herdam o acesso ao estoque", ()
   expect(fontesAutorizadas(usuario()).some(f => f.tipo === fonte.tipo)).toBe(false);
 });
 
+it("busca a identidade genética sem depender de produto e conserva o acesso da Pecuária", () => {
+  const fonte = fontesAutorizadas(usuario({ areas: ["pecuaria"] })).find(f => f.tipo === "material")!;
+  expect(fonte.consulta.sql).toContain("m.nome AS label");
+  expect(fonte.consulta.sql).toContain('LEFT JOIN LATERAL (SELECT string_agg(nome');
+  expect(fonte.consulta.sql).toContain('d.id = m."doadoraId"');
+  expect(fonte.caminho({ tipo: "material", id: "material-1", label: "Identidade", contexto: "", alvoId: "material-1", propriedadeId: null }))
+    .toBe("/configuracoes/pecuaria/genetica/material-genetico?material=material-1");
+  expect(fontesAutorizadas(usuario({ areas: ["financeiro"] })).some(f => f.tipo === "material")).toBe(false);
+});
+
 it("busca o exame ECC pelos nomes antigo e atual e abre o registro exato", () => {
   const fonte = fontesAutorizadas(usuario({ areas: ["pecuaria"] })).find(f => f.tipo === "exame")!;
   expect(fonte.consulta.sql).toContain("e.nome");

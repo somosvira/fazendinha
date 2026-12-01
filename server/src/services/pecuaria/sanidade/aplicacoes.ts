@@ -382,15 +382,27 @@ export async function listarCarencias(propriedadeId: number | null, filtro: Cons
 }
 
 export async function carenciaAnimalTx(tx: Prisma.TransactionClient, animalId: string, dataReferencia?: string) {
+  return (await obterCarenciaAnimalTx(tx, animalId, dataReferencia)).carencias;
+}
+
+export async function obterCarenciaAnimalTx(tx: Prisma.TransactionClient, animalId: string, dataReferencia?: string) {
   // A carência acompanha o animal. Uma dose aplicada no sítio anterior ainda
   // importa para o leite/carne no sítio atual; o acesso, porém, é pelo local atual.
   const aplicacoes = await tx.aplicacaoProduto.findMany({ where: { animalId, OR: [{ status: "VALIDO" }, { consumoMantido: true, OR: [{ administracaoMantida: true }, { administracaoMantida: null }] }], ...(dataReferencia ? { data: { lte: new Date(dataReferencia + "T00:00:00Z") } } : {}) },
-    select: { data: true, aplicadaEm: true, precisaoTemporal: true, carenciaLeiteHoras: true, carenciaCarneHoras: true, estadoCarenciaLeite: true, estadoCarenciaCarne: true, aptidaoCarenciaSnapshot: true, consumoMantido: true, administracaoMantida: true } });
+    select: { id: true, propriedadeId: true, nomeProdutoAplicado: true, status: true, data: true, aplicadaEm: true, precisaoTemporal: true, carenciaLeiteHoras: true, carenciaCarneHoras: true, estadoCarenciaLeite: true, estadoCarenciaCarne: true, aptidaoCarenciaSnapshot: true, consumoMantido: true, administracaoMantida: true } });
   const animal = await tx.animal.findUnique({ where: { id: animalId }, select: { sexo: true, destinos: { where: dataReferencia ? { desde: { lte: new Date(dataReferencia + "T00:00:00Z") }, OR: [{ ate: null }, { ate: { gt: new Date(dataReferencia + "T00:00:00Z") } }] } : { ate: null }, take: 1 } } });
   if (!animal) throw new RebanhoError("NAO_ENCONTRADO", "Animal não encontrado");
   const revisarLeite = animal?.sexo === "F" && animal.destinos[0]?.aptidao === "LEITE" && aplicacoes.some((a) => a.estadoCarenciaLeite === "NAO_APLICAVEL" && a.aptidaoCarenciaSnapshot !== "LEITE");
   const revisarAdministracao = aplicacoes.some(a => a.consumoMantido && a.administracaoMantida == null);
-  return { leite: revisarLeite || revisarAdministracao ? { estado: "NAO_INFORMADO" as const } : calcularPrazoCarencia(aplicacoes, "LEITE"), carne: revisarAdministracao ? { estado: "NAO_INFORMADO" as const } : calcularPrazoCarencia(aplicacoes, "CARNE"), revisaoLeitePendente: revisarLeite || revisarAdministracao, revisaoAdministracaoPendente: revisarAdministracao };
+  return {
+    aplicacoes,
+    carencias: {
+      leite: revisarLeite || revisarAdministracao ? { estado: "NAO_INFORMADO" as const } : calcularPrazoCarencia(aplicacoes, "LEITE"),
+      carne: revisarAdministracao ? { estado: "NAO_INFORMADO" as const } : calcularPrazoCarencia(aplicacoes, "CARNE"),
+      revisaoLeitePendente: revisarLeite || revisarAdministracao,
+      revisaoAdministracaoPendente: revisarAdministracao,
+    },
+  };
 }
 
 export async function anularAplicacao(id: string, propriedadeId: number, motivo: string, usuarioId: number | null, destinoConsumo?: "DEVOLVER_ESTOQUE" | "MANTER_CONSUMO", administracaoMantida?: boolean | null) {
