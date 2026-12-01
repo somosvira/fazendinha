@@ -91,3 +91,50 @@
   .lei-divisor > div:last-child { text-align: left; }
   .lei-historico li, .lei-origem div { grid-template-columns: 1fr; gap: 2px; }
 }
+
+/* ---------- Caixa de arremates (mockup: docs/design/leiloes-caixa/mockup-v1) ---------- */
+.lei-origem { margin-left: 6px; font-size: 11px; font-weight: 600; }
+.lei-origem.lido { color: var(--campo-pasto); }
+.lei-origem.conferir { color: var(--campo-atencao); }
+.lei-origem.faltando { color: var(--campo-atraso); }
+
+.lei-propostas { display: grid; gap: 10px; margin-bottom: 24px; }
+.lei-proposta { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 14px; align-items: center; width: 100%; padding: 14px 16px; border: 1px solid var(--campo-atencao-linha); border-left: 4px solid var(--campo-atencao-forte); border-radius: var(--fin-radius-panel); background: var(--card); color: inherit; text-align: left; cursor: pointer; }
+.lei-proposta:hover { background: var(--campo-atencao-claro); }
+.lei-proposta:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.lei-proposta.ilegivel { border-color: var(--campo-atraso-linha); border-left-color: var(--campo-atraso); }
+.lei-proposta.ilegivel:hover { background: var(--campo-atraso-claro); }
+.lei-doc-icone { display: grid; place-items: center; width: 40px; height: 48px; border: 1px solid var(--campo-linha-media); border-radius: 4px; background: var(--card); font-size: 10px; font-weight: 700; color: var(--muted-foreground); }
+.lei-proposta strong { color: var(--fin-heading); }
+.lei-proposta small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--muted-foreground); }
+.lei-proposta .lei-meta { font-size: 13px; text-align: right; }
+.lei-proposta .lei-meta b { display: block; font-size: 15px; color: var(--fin-heading); font-variant-numeric: tabular-nums; }
+.lei-etq { display: inline-block; padding: 1px 7px; border-radius: 4px; font-size: 11.5px; font-weight: 600; }
+.lei-etq.ok { background: var(--campo-pasto-claro); color: var(--campo-pasto); }
+.lei-etq.atencao { background: var(--campo-atencao-claro); color: var(--campo-atencao); }
+.lei-etq.erro { background: var(--campo-atraso-claro); color: var(--campo-atraso); }
+.lei-contador { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--campo-atencao-claro); color: var(--campo-atencao); font-size: 12px; font-weight: 700; }
+
+.lei-conferir { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 20px; align-items: start; }
+.lei-painel-doc { position: sticky; top: 12px; padding: 12px; border: 1px solid var(--border); border-radius: var(--fin-radius-panel); background: var(--secondary); }
+.lei-abas-doc { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.lei-abas-doc button { padding: 4px 10px; border: 1px solid var(--input); border-radius: 999px; background: var(--card); font-size: 12.5px; cursor: pointer; }
+.lei-abas-doc button[aria-pressed="true"] { border-color: var(--fin-heading); background: var(--fin-heading); color: #fff; }
+.lei-folha-doc { display: block; width: 100%; height: 72vh; border: 0; border-radius: 4px; background: #fff; box-shadow: 0 1px 3px rgb(32 60 57 / 12%); object-fit: contain; }
+.lei-doc-vazio { padding: 40px 16px; text-align: center; font-size: 13px; color: var(--muted-foreground); }
+.lei-avisos-leitura { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.lei-avisos-leitura li { padding: 9px 12px; border: 1px solid var(--campo-atencao-linha); border-radius: 8px; background: var(--campo-atencao-claro); color: var(--campo-atencao); font-size: 13px; }
+.lei-pendencias { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--fin-radius-panel); background: var(--card); }
+.lei-pendencias legend { float: left; width: 100%; margin-bottom: 2px; font-size: 14px; font-weight: 600; color: var(--fin-heading); }
+
+@media (max-width: 1100px) {
+  .lei-conferir { grid-template-columns: minmax(0, 1fr); }
+  .lei-painel-doc { position: static; }
+  .lei-folha-doc { height: 60vh; }
+}
+@media (max-width: 720px) {
+  /* No celular a conferência vem primeiro; o documento original fica logo abaixo. */
+  .lei-conferir > .lei-painel-doc { order: 2; }
+  .lei-proposta { grid-template-columns: 34px minmax(0, 1fr); }
+  .lei-proposta .lei-meta { grid-column: 2; text-align: left; }
+}

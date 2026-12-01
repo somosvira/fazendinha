@@ -7,6 +7,7 @@ import { datasParcelas } from "../financeiro/parcelas.calc.js";
 import { criarGenitorTx } from "../pecuaria/rebanho/genitores.js";
 import { auditar } from "../pecuaria/rebanho/regras.js";
 import { transacaoPecuaria } from "../pecuaria/transacao.js";
+import { vincularPropostaTx } from "./caixa.js";
 import { percentualEmUnidades, ratearParcelasAcumulado, unidadesEmPercentual, type CotaRateio } from "./rateio.calc.js";
 import { LeiloesError, type CotaInput, type RegistrarArremateInput } from "./schemas.js";
 
@@ -37,6 +38,14 @@ export function cotasRateio(cotas: CotaInput[] | null): CotaRateio[] {
   return cotas ? cotas.map((c) => ({ percentual: c.percentual, propria: "propria" in c })) : [{ percentual: "100", propria: true }];
 }
 
+/** Datas das parcelas do lance: plano em grupos (na ordem) ou parcelas iguais e periódicas. */
+export function vencimentosDoLance(input: Pick<RegistrarArremateInput, "lance" | "pagamento">): string[] {
+  const { grupos, primeiroVencimento, frequencia } = input.pagamento;
+  if (grupos) return grupos.flatMap((g) => (g.mensal ? datasParcelas(g.vencimento, g.quantidade, "MENSAL") : Array<string>(g.quantidade).fill(g.vencimento)));
+  if (!primeiroVencimento) throw new LeiloesError("VALIDACAO", "Informe a 1ª parcela ou o plano em grupos", "pagamento.primeiroVencimento");
+  return datasParcelas(primeiroVencimento, input.lance.parcelas, frequencia);
+}
+
 export function planejarArremate(input: RegistrarArremateInput): PlanoArremate {
   const lanceCentavos = centavos(input.lance.valorParcela);
   const totalLance = lanceCentavos * input.lance.parcelas;
@@ -45,7 +54,7 @@ export function planejarArremate(input: RegistrarArremateInput): PlanoArremate {
   const iNos = cotas.findIndex((c) => c.propria);
   const valoresNota = [...(comissaoCentavos > 0 ? [comissaoCentavos] : []), ...Array<number>(input.lance.parcelas).fill(lanceCentavos)];
   const matriz = ratearParcelasAcumulado(valoresNota, cotas);
-  const datasLance = datasParcelas(input.pagamento.primeiroVencimento, input.lance.parcelas, input.pagamento.frequencia);
+  const datasLance = vencimentosDoLance(input);
   const datas = [...(comissaoCentavos > 0 ? [input.pagamento.comissaoVencimento ?? input.leilao.data] : []), ...datasLance];
   const nossas = matriz.map((linha) => linha[iNos]);
   const itemComissaoCentavos = comissaoCentavos > 0 ? nossas[0] : 0;
@@ -111,6 +120,14 @@ function montarOperacao(input: ArremateEntrada, plano: PlanoArremate, usuarioId:
 }
 
 export async function registrarArremateTx(tx: Prisma.TransactionClient, input: ArremateEntrada, usuarioId: number | null) {
+  const r = await gravarArremateTx(tx, input, usuarioId);
+  if (input.propostaId) {
+    await vincularPropostaTx(tx, { propostaId: input.propostaId, propriedadeId: input.propriedadeId, arremateId: r.arremateId, operacaoId: r.operacaoId, usuarioId });
+  }
+  return r;
+}
+
+async function gravarArremateTx(tx: Prisma.TransactionClient, input: ArremateEntrada, usuarioId: number | null) {
   await exigirParceirosAtivos(tx, input);
   const plano = planejarArremate(input);
   const genitor = input.animal.destino === "FORA" ? await genitorDoAnimalDeFora(tx, input.animal, usuarioId) : null;

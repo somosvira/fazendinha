@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · Leilões · Arremates e vendas (caixa de arremates)</title>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../condominio/mockup-v1/styles.css">
+<link rel="stylesheet" href="caixa.css">
+</head>
+<body>
+<div class="mock-barra" role="region" aria-label="Notas do mockup">
+  <strong>Mockup</strong>
+  <span>Caixa de arremates · v1 · dados fictícios</span>
+  <span class="dica-mock">Abra uma proposta para conferir, ou veja "Receber por e-mail".</span>
+</div>
+
+<div class="shell">
+  <nav class="lateral" aria-label="Menu principal">
+    <div class="marca">Terrano</div>
+    <div class="sitio"><span class="suave">Sítio</span><strong>Sítio Boa Vista</strong></div>
+    <a class="item" href="#">Painel administrativo</a>
+    <div class="grupo">
+      <span class="grupo-titulo">Leilões</span>
+      <a class="item ativo" href="index.html" aria-current="page">Arremates e vendas</a>
+      <a class="item" href="../../condominio/mockup-v1/condominios.html">Condomínios</a>
+    </div>
+    <div class="grupo recolhido"><span class="grupo-titulo">Financeiro <span class="seta">›</span></span></div>
+    <div class="grupo recolhido"><span class="grupo-titulo">Pecuária <span class="seta">›</span></span></div>
+  </nav>
+
+  <main class="app">
+    <header class="cabecalho">
+      <h1>Arremates e vendas</h1>
+      <div class="cab-acoes">
+        <a class="botao secundario" href="configuracao.html">Receber por e-mail</a>
+        <button type="button" class="botao secundario">Enviar documento</button>
+        <a class="botao primario" href="../../condominio/mockup-v1/index.html">Registrar arremate</a>
+      </div>
+    </header>
+
+    <div class="secao-titulo"><h2>Para conferir</h2><span class="contador">3</span><span class="suave">Chegaram por e-mail ou envio. Nada foi registrado ainda.</span></div>
+    <div class="propostas">
+      <a class="proposta" href="conferir.html?cenario=completa">
+        <span class="doc-icone">PDF</span>
+        <span>
+          <strong>Aurora FIV do Cedro · lote 12</strong> <span class="etq info">Condomínio 50%</span>
+          <small>Leilão Elite Genética Vale do Cedro · 28/11/2026 · Leilões Vale do Cedro</small>
+          <small>Nota de leilão + e-mail de confirmação · recebidos hoje às 08:14 por e-mail</small>
+        </span>
+        <span class="meta"><b>R$ 583.200,00</b>nota cheia · <span class="etq ok">Pronta para registrar</span></span>
+      </a>
+      <a class="proposta" href="conferir.html?cenario=pendencias">
+        <span class="doc-icone">JPG</span>
+        <span>
+          <strong>Lote 31 · Imperatriz TE da Serra</strong>
+          <small>Leilão Nelore Seleção Três Rios · 26/11/2026 · Três Rios Leilões</small>
+          <small>Foto enviada pelo celular · ontem às 19:40</small>
+        </span>
+        <span class="meta"><b>R$ 453.600,00</b>nota cheia · <span class="etq atencao">2 campos para revisar</span></span>
+      </a>
+      <a class="proposta ilegivel" href="conferir.html?cenario=ilegivel">
+        <span class="doc-icone">PDF</span>
+        <span>
+          <strong>Documento recebido, não foi possível ler</strong>
+          <small>"Contrato_lote_07.pdf" · de financeiro@centralleiloes.com.br · ontem às 11:02</small>
+          <small>O PDF é uma digitalização sem texto e com pouca nitidez.</small>
+        </span>
+        <span class="meta"><span class="etq erro">Registrar à mão</span></span>
+      </a>
+    </div>
+
+    <div class="secao-titulo"><h2>Registrados</h2></div>
+    <div class="tabela-cond" role="table" aria-label="Arremates registrados">
+      <div role="row" class="linha cab" style="grid-template-columns:minmax(0,1.6fr) 110px minmax(0,1fr) 120px 140px 140px">
+        <span role="columnheader">Animal</span><span role="columnheader">Data</span><span role="columnheader">Leiloeira</span><span role="columnheader">Nossa parte</span><span role="columnheader" class="num">Nota cheia</span><span role="columnheader" class="num">Nosso valor</span>
+      </div>
+      <div role="row" class="linha corpo" style="grid-template-columns:minmax(0,1.6fr) 110px minmax(0,1fr) 120px 140px 140px">
+        <span role="cell"><strong>Safira FIV Boa Vista</strong><small class="suave">Leilão Gir de Elite Boa Esperança · lote 7 · <span class="etq ok">nota anexada</span></small></span>
+        <span role="cell">15/07/2026</span><span role="cell">Boa Esperança Remates</span><span role="cell">60%</span>
+        <span role="cell" class="num">R$ 420.000,00</span><span role="cell" class="num">R$ 252.000,00</span>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

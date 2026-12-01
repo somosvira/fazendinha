@@ -2,7 +2,8 @@ import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { uid } from "../lib/uid.fixture.js";
 
-const mocks = vi.hoisted(() => ({ registrar: vi.fn(), escrita: vi.fn(), leitura: vi.fn(), opcoes: vi.fn(), criarParceiro: vi.fn(), listarCond: vi.fn(), detalhe: vi.fn(), ajustar: vi.fn(), listarArr: vi.fn() }));
+const mocks = vi.hoisted(() => ({ registrar: vi.fn(), escrita: vi.fn(), leitura: vi.fn(), opcoes: vi.fn(), criarParceiro: vi.fn(), listarCond: vi.fn(), detalhe: vi.fn(), ajustar: vi.fn(), listarArr: vi.fn(), receber: vi.fn(), listarProp: vi.fn(), detalheProp: vi.fn(), descartar: vi.fn(), link: vi.fn(), lerConfig: vi.fn(), salvarConfig: vi.fn() }));
+vi.mock("../services/leiloes/caixa.js", () => ({ receberDocumento: mocks.receber, listarPropostas: mocks.listarProp, detalheProposta: mocks.detalheProp, descartarProposta: mocks.descartar, linkDocumento: mocks.link, lerConfiguracao: mocks.lerConfig, salvarConfiguracao: mocks.salvarConfig, MAX_DOCUMENTO_ARREMATE_BYTES: 10 * 1024 * 1024 }));
 vi.mock("../services/leiloes/arremates.js", () => ({ registrarArremate: mocks.registrar }));
 vi.mock("../services/leiloes/condominios.js", () => ({ listarCondominios: mocks.listarCond, detalheCondominio: mocks.detalhe, ajustarComposicao: mocks.ajustar, listarArremates: mocks.listarArr }));
 vi.mock("../services/leiloes/opcoes.js", () => ({ opcoesLeiloes: mocks.opcoes, criarParceiroLeilao: mocks.criarParceiro }));
@@ -92,5 +93,77 @@ describe("condomínios", () => {
     expect(r.status).toBe(201);
     expect(mocks.escrita).toHaveBeenCalledWith(expect.anything(), 5);
     expect(mocks.ajustar).toHaveBeenCalledWith(uid(5), expect.objectContaining({ motivo: "Acerto entre sócios" }), 7, 5);
+  });
+});
+
+describe("caixa de arremates", () => {
+  const form = (arquivo: Blob | null, extra: Record<string, string> = {}) => {
+    const f = new FormData();
+    if (arquivo) f.set("arquivo", arquivo, "nota.pdf");
+    for (const [k, v] of Object.entries(extra)) f.set(k, v);
+    return f;
+  };
+  const pdf = new Blob(["%PDF-1.7 nota"], { type: "application/pdf" });
+
+  it("enviar documento exige lançar", async () => {
+    const r = await app({ areas: ["leiloes"], flags: [] }).request("/leiloes/documentos", { method: "POST", body: form(pdf) });
+    expect(r.status).toBe(403);
+    expect(mocks.receber).not.toHaveBeenCalled();
+  });
+
+  it("enviar documento grava no sítio de escrita com o autor e responde 201", async () => {
+    mocks.receber.mockResolvedValue({ propostaId: uid(5), situacao: "PARA_CONFERIR", duplicado: false });
+    const r = await app({ areas: ["leiloes"], flags: ["lancar"] }).request("/leiloes/documentos", { method: "POST", body: form(pdf, { propriedadeId: "3" }) });
+    expect(r.status).toBe(201);
+    expect(mocks.escrita).toHaveBeenCalledWith(expect.anything(), 3);
+    const [entrada] = mocks.receber.mock.calls[0];
+    expect(entrada).toMatchObject({ propriedadeId: 3, usuarioId: 7, nome: "nota.pdf", origem: "UPLOAD" });
+    expect(Buffer.isBuffer(entrada.buffer)).toBe(true);
+  });
+
+  it("o mesmo arquivo de novo responde 200 com a proposta existente", async () => {
+    mocks.receber.mockResolvedValue({ propostaId: uid(5), situacao: "PARA_CONFERIR", duplicado: true });
+    const r = await app({ areas: ["leiloes"], flags: ["lancar"] }).request("/leiloes/documentos", { method: "POST", body: form(pdf) });
+    expect(r.status).toBe(200);
+  });
+
+  it("sem arquivo responde 422 em português", async () => {
+    const r = await app({ areas: ["leiloes"], flags: ["lancar"] }).request("/leiloes/documentos", { method: "POST", body: form(null) });
+    expect(r.status).toBe(422);
+    expect((await r.json()).error).toBe("Envie o PDF ou a foto do documento");
+  });
+
+  it("lista e detalha propostas com valores só para verValores", async () => {
+    mocks.listarProp.mockResolvedValue([]); mocks.detalheProp.mockResolvedValue({ id: uid(5) });
+    await app({ areas: ["leiloes"], flags: [] }).request("/leiloes/propostas?situacao=todas");
+    expect(mocks.listarProp).toHaveBeenCalledWith(3, "todas", false);
+    await app({ areas: ["leiloes"], flags: ["verValores"] }).request(`/leiloes/propostas/${uid(5)}`);
+    expect(mocks.detalheProp).toHaveBeenCalledWith(uid(5), 3, true);
+  });
+
+  it("descartar exige lançar e grava no sítio de escrita", async () => {
+    const negado = await app({ areas: ["leiloes"], flags: [] }).request(`/leiloes/propostas/${uid(5)}/descartar`, { method: "POST", headers, body: JSON.stringify({ motivo: "Lote repetido" }) });
+    expect(negado.status).toBe(403);
+    const r = await app({ areas: ["leiloes"], flags: ["lancar"] }).request(`/leiloes/propostas/${uid(5)}/descartar`, { method: "POST", headers, body: JSON.stringify({ motivo: "Lote repetido" }) });
+    expect(r.status).toBe(200);
+    expect(mocks.descartar).toHaveBeenCalledWith(uid(5), 3, "Lote repetido", 7);
+  });
+
+  it("o arquivo do documento exige verValores (a nota mostra valores)", async () => {
+    mocks.link.mockResolvedValue({ url: "https://r2/x", mimeType: "application/pdf", nome: "nota.pdf" });
+    expect((await app({ areas: ["leiloes"], flags: [] }).request(`/leiloes/documentos/${uid(4)}/arquivo`)).status).toBe(403);
+    const r = await app({ areas: ["leiloes"], flags: ["verValores"] }).request(`/leiloes/documentos/${uid(4)}/arquivo`);
+    expect(await r.json()).toMatchObject({ url: "https://r2/x" });
+  });
+
+  it("configuração: ler para todos da área, salvar exige lançar", async () => {
+    mocks.lerConfig.mockResolvedValue({ documentosComprador: [] });
+    mocks.salvarConfig.mockResolvedValue({ documentosComprador: ["12345678909"] });
+    expect((await app({ areas: ["leiloes"], flags: [] }).request("/leiloes/configuracao")).status).toBe(200);
+    const body = JSON.stringify({ documentosComprador: ["123.456.789-09"] });
+    expect((await app({ areas: ["leiloes"], flags: [] }).request("/leiloes/configuracao", { method: "PUT", headers, body })).status).toBe(403);
+    const r = await app({ areas: ["leiloes"], flags: ["lancar"] }).request("/leiloes/configuracao", { method: "PUT", headers, body });
+    expect(r.status).toBe(200);
+    expect(mocks.salvarConfig).toHaveBeenCalledWith({ documentosComprador: ["123.456.789-09"] }, 7);
   });
 });

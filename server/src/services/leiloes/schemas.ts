@@ -60,6 +60,8 @@ const animalForaSchema = z.object({
 export const registrarArremateSchema = z.object({
   propriedadeId: z.number().int().positive().optional(),
   chave: uuid.optional(),
+  /** Proposta da caixa de arremates que originou este registro (marcada como registrada na mesma transação). */
+  propostaId: uuid.optional(),
   leilao: z.object({
     nome: z.string().trim().min(2, "Informe o leilão").max(160),
     data: dataIso,
@@ -75,9 +77,17 @@ export const registrarArremateSchema = z.object({
     comissaoPct: z.coerce.number().min(0).max(20).default(0),
   }).strict(),
   pagamento: z.object({
-    primeiroVencimento: dataIso,
+    /** Parcelas iguais e periódicas a partir desta data (dispensado quando há `grupos`). */
+    primeiroVencimento: dataIso.optional(),
     frequencia: z.enum(["MENSAL", "SEMANAL"]).default("MENSAL"),
     comissaoVencimento: dataIso.nullable().optional(),
+    /** Plano de leilão em grupos, ex.: 2 à vista + 2/30 + 2/60 + 2/90 + 2/120 + 20 mensais. */
+    grupos: z.array(z.object({
+      quantidade: z.number().int().min(1).max(120),
+      vencimento: dataIso,
+      /** true: uma parcela por mês a partir do vencimento; false: todas na mesma data. */
+      mensal: z.boolean().default(false),
+    }).strict()).min(1).max(40).optional(),
   }).strict(),
   /** null = só nós (a nota inteira é nossa). */
   cotas: z.array(cotaSchema).max(20).nullable(),
@@ -85,6 +95,12 @@ export const registrarArremateSchema = z.object({
   centroCustoId: uuid,
 }).strict().superRefine((input, ctx) => {
   if (input.cotas) validarCotas(input.cotas, ctx);
+  const { grupos, primeiroVencimento } = input.pagamento;
+  if (!grupos && !primeiroVencimento) ctx.addIssue({ code: "custom", path: ["pagamento", "primeiroVencimento"], message: "Informe a 1ª parcela ou o plano em grupos" });
+  if (grupos) {
+    const total = grupos.reduce((s, g) => s + g.quantidade, 0);
+    if (total !== input.lance.parcelas) ctx.addIssue({ code: "custom", path: ["pagamento", "grupos"], message: `Os grupos somam ${total} parcelas, mas o lance tem ${input.lance.parcelas}` });
+  }
   if (input.animal.destino === "FORA" && !input.cotas) ctx.addIssue({ code: "custom", path: ["animal", "destino"], message: "Animal que fica com outra pessoa só entra como condomínio" });
 });
 export type RegistrarArremateInput = z.infer<typeof registrarArremateSchema>;

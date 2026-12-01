@@ -11,7 +11,8 @@ export class LeiloesApiError extends Error {
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const resposta = await fetch(`/api/leiloes${path}`, {
     ...init,
-    headers: comPropriedade({ ...(init?.body ? { "content-type": "application/json" } : {}), ...((init?.headers as Record<string, string>) ?? {}) }),
+    // FormData define o próprio content-type (multipart com boundary).
+    headers: comPropriedade({ ...(init?.body && !(init.body instanceof FormData) ? { "content-type": "application/json" } : {}), ...((init?.headers as Record<string, string>) ?? {}) }),
   });
   const corpo = await resposta.json().catch(() => ({}));
   if (!resposta.ok) throw new LeiloesApiError(corpo.error ?? `Erro HTTP ${resposta.status}`, resposta.status, corpo.code, corpo.campo);
@@ -29,12 +30,15 @@ export type CotaEnvio = { propria: true; percentual: string } | { parceiroId: st
 
 export type RegistrarArremateEnvio = {
   chave?: string;
+  propostaId?: string;
+  /** Sítio onde gravar; sem ele vale o escopo de escrita da sessão. */
+  propriedadeId?: number;
   leilao: { nome: string; data: string; lote: string; leiloeiraId: string; vendedorId?: string | null; numeroNota?: string | null };
   animal:
     | { destino: "SITIO"; registro?: string | null; dados: { brinco: string; nome?: string | null; sexo: "F" | "M"; dataNascimento: string; aptidao: "LEITE" | "CORTE" | "REPRODUCAO"; papelReprodutivo?: "NENHUM" | "RECEPTORA" | "DOADORA" } }
     | { destino: "FORA"; custodianteId: string; nome: string; sexo: "F" | "M"; registro?: string | null };
   lance: { valorParcela: number; parcelas: number; comissaoPct: number };
-  pagamento: { primeiroVencimento: string; frequencia: "MENSAL" | "SEMANAL"; comissaoVencimento?: string | null };
+  pagamento: { primeiroVencimento?: string; frequencia: "MENSAL" | "SEMANAL"; comissaoVencimento?: string | null; grupos?: { quantidade: number; vencimento: string; mensal: boolean }[] };
   cotas: CotaEnvio[] | null;
   categoriaId?: string | null;
   centroCustoId: string;
@@ -67,7 +71,7 @@ export type Condominio = {
 };
 
 export const opcoesLeiloes = () => req<OpcoesLeiloes>("/opcoes");
-export const criarParceiroLeilao = (input: { nome: string; papel: "SOCIO_CONDOMINIO" | "FORNECEDOR" }) =>
+export const criarParceiroLeilao = (input: { nome: string; papel: "SOCIO_CONDOMINIO" | "FORNECEDOR"; documento?: string | null }) =>
   req<{ id: string; nome: string; papeis: string[] }>("/parceiros", { method: "POST", body: JSON.stringify(input) });
 export const registrarArremate = (input: RegistrarArremateEnvio) =>
   req<{ arremateId: string; operacaoId: string; condominioId: string | null }>("/arremates", { method: "POST", body: JSON.stringify(input) });
@@ -76,6 +80,54 @@ export const listarCondominios = (situacao: "ativos" | "encerrados" | "todos" = 
 export const buscarCondominio = (id: string) => req<Condominio>(`/condominios/${id}`);
 export const ajustarComposicao = (id: string, input: { propriedadeId?: number; vigenteDesde: string; motivo: string; cotas: CotaEnvio[] }) =>
   req<Condominio>(`/condominios/${id}/composicoes`, { method: "POST", body: JSON.stringify(input) });
+
+// ---------- caixa de arremates ----------
+export type OrigemCampo = "lido" | "faltando" | "conferir";
+export type CampoProposta =
+  | "leilao.nome" | "leilao.data" | "leilao.lote" | "leilao.leiloeira" | "leilao.vendedor" | "leilao.numeroNota"
+  | "animal.nome" | "animal.registro" | "animal.sexo" | "animal.nascimento"
+  | "valores.lanceParcela" | "valores.parcelas" | "valores.comissaoPct" | "valores.total" | "plano" | "compradores";
+export type CompradorProposta = { nome: string; documento: string | null; percentual: number | null; papel: "NOS" | "SOCIO" | "NOVO"; parceiroId?: string };
+export type CamposProposta = {
+  tipos: string[];
+  leilao: { nome: string | null; data: string | null; lote: string | null; leiloeiraNome: string | null; leiloeiraDocumento: string | null; leiloeiraId?: string; vendedorNome: string | null; vendedorId?: string; numeroNota: string | null };
+  animal: { nome: string | null; registro: string | null; sexo: "F" | "M" | null; nascimento: string | null };
+  valores: { lanceParcela: number | null; parcelas: number | null; comissaoPct: number | null };
+  plano: { quantidade: number; vencimento: string; mensal: boolean }[] | null;
+  compradores: CompradorProposta[];
+  origens: Partial<Record<CampoProposta, OrigemCampo>>;
+  avisos: string[];
+  chaveDedupe: string | null;
+};
+export type SituacaoProposta = "PARA_CONFERIR" | "REGISTRADA" | "DESCARTADA" | "ILEGIVEL";
+export type DocumentoProposta = { id: string; nome: string; tipo: string | null; origem: "UPLOAD" | "EMAIL" };
+export type PropostaResumo = {
+  id: string; situacao: SituacaoProposta; criadoEm: string; motivo: string | null; arremateId: string | null;
+  leilao: { nome: string | null; data: string | null; lote: string | null; leiloeiraNome: string | null };
+  animal: { nome: string | null; registro: string | null };
+  valores: CamposProposta["valores"] | null;
+  compradores: number; pendencias: number; avisos: number;
+  documentos: DocumentoProposta[];
+};
+export type PropostaDetalhe = {
+  id: string; propriedadeId: number; situacao: SituacaoProposta; criadoEm: string; motivo: string | null; arremateId: string | null;
+  campos: CamposProposta;
+  documentos: (DocumentoProposta & { mimeType: string; erroLeitura: string | null; criadoEm: string })[];
+};
+
+export const enviarDocumento = (arquivo: File) => {
+  const form = new FormData();
+  form.set("arquivo", arquivo, arquivo.name);
+  return req<{ propostaId: string; situacao: SituacaoProposta; duplicado: boolean }>("/documentos", { method: "POST", body: form });
+};
+export const listarPropostas = (situacao: "abertas" | "todas" = "abertas") => req<PropostaResumo[]>(`/propostas?situacao=${situacao}`);
+export const buscarProposta = (id: string) => req<PropostaDetalhe>(`/propostas/${id}`);
+export const descartarProposta = (id: string, motivo: string, propriedadeId?: number) =>
+  req<{ ok: true }>(`/propostas/${id}/descartar`, { method: "POST", body: JSON.stringify({ motivo, ...(propriedadeId ? { propriedadeId } : {}) }) });
+export const linkDocumento = (id: string) => req<{ url: string; mimeType: string; nome: string }>(`/documentos/${id}/arquivo`);
+export const lerConfiguracaoLeiloes = () => req<{ documentosComprador: string[] }>("/configuracao");
+export const salvarConfiguracaoLeiloes = (documentosComprador: string[]) =>
+  req<{ documentosComprador: string[] }>("/configuracao", { method: "PUT", body: JSON.stringify({ documentosComprador }) });
 
 /** "33.3333333334" → "33,3333%" (até 4 casas, vírgula). */
 export const formatarPct = (p: string | null | undefined) =>

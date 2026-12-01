@@ -10,7 +10,7 @@ import { getHojeISO } from "@/lib/hoje";
 import { CAMPO, SELECT } from "../financeiro/CamposOperacao";
 import { brl, Button, ErrorBox } from "../financeiro/financeiro-ui";
 import { SelectCampo } from "../financeiro/SelectCampo";
-import { LeiloesApiError, registrarArremate as registrarApi, type CotaEnvio, type OpcoesLeiloes, type RegistrarArremateEnvio } from "./api";
+import { LeiloesApiError, registrarArremate as registrarApi, type CampoProposta, type CotaEnvio, type OpcoesLeiloes, type OrigemCampo, type RegistrarArremateEnvio } from "./api";
 import { dividirIgualmente, fecharSoma, percentualEmUnidades, ratearParcelasAcumulado, UM_INTEIRO, type CotaRateio } from "./lib/rateio";
 
 export type EstadoInicialArremate = {
@@ -20,7 +20,11 @@ export type EstadoInicialArremate = {
   socios?: { parceiroId: string; percentual: string }[];
   nossaParte?: string;
   centroCustoId?: string;
+  pagamento?: { comissaoVencimento?: string; grupos?: GrupoParcelas[] };
 };
+
+export type GrupoParcelas = { quantidade: number; vencimento: string; mensal: boolean };
+type LinhaGrupo = { chave: number; quantidade: string; vencimento: string; mensal: boolean };
 
 type LinhaSocio = { chave: number; parceiroId: string; texto: string; valor: string };
 let proximaChave = 1;
@@ -28,7 +32,18 @@ const linha = (parceiroId = "", percentual = ""): LinhaSocio => ({ chave: proxim
 const exibir = (canonico: string) => Number(canonico).toLocaleString("pt-BR", { maximumFractionDigits: 4, useGrouping: false });
 const unidades = (texto: string): bigint | null => { try { return texto.trim() ? percentualEmUnidades(texto) : null; } catch { return null; } };
 const pctTexto = (u: bigint) => `${(Number(u) / 1e10).toLocaleString("pt-BR", { maximumFractionDigits: 4 })}%`;
-const somarDias = (iso: string, meses: number) => { const [a, m, d] = iso.split("-").map(Number); const dt = new Date(Date.UTC(a, m - 1 + meses, d)); return dt.toISOString().slice(0, 10); };
+const somarMeses = (iso: string, meses: number) => { const [a, m, d] = iso.split("-").map(Number); const dt = new Date(Date.UTC(a, m - 1 + meses, d)); return dt.toISOString().slice(0, 10); };
+const somarDiasCorridos = (iso: string, dias: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + dias * 86_400_000).toISOString().slice(0, 10);
+let proximoGrupo = 1;
+/** Padrão dos leilões de elite: 2 à vista + 2/30 + 2/60 + 2/90 + 2/120 + o restante mensal a partir de 150 dias. */
+export function planoPadraoLeilao(dataLeilao: string, parcelas: number): GrupoParcelas[] {
+  const fixos = [0, 30, 60, 90, 120].map((dias) => ({ quantidade: 2, vencimento: somarDiasCorridos(dataLeilao, dias), mensal: false }));
+  const usados: GrupoParcelas[] = [];
+  let restante = parcelas;
+  for (const g of fixos) { if (restante <= 0) break; const q = Math.min(g.quantidade, restante); usados.push({ ...g, quantidade: q }); restante -= q; }
+  if (restante > 0) usados.push({ quantidade: restante, vencimento: somarDiasCorridos(dataLeilao, 150), mensal: true });
+  return usados;
+}
 
 function Secao({ icone: Icone, titulo, acao, children }: { icone: typeof Gavel; titulo: string; acao?: React.ReactNode; children: React.ReactNode }) {
   return <section className="lei-secao">
@@ -40,10 +55,21 @@ function Secao({ icone: Icone, titulo, acao, children }: { icone: typeof Gavel; 
   </section>;
 }
 
-export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, registrar = registrarApi, onConcluir, onCancelar }: {
+const TEXTO_ORIGEM: Record<OrigemCampo, string> = { lido: "lido do documento", conferir: "conferir", faltando: "faltando" };
+
+export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, origens, propostaId, bloqueio, acaoExtra, compacto = false, registrar = registrarApi, onConcluir, onCancelar }: {
   opcoes: OpcoesLeiloes;
   sitioNome: string;
   inicial?: EstadoInicialArremate;
+  /** Conferência de proposta: de onde veio cada campo (etiqueta ao lado do rótulo). */
+  origens?: Partial<Record<CampoProposta, OrigemCampo>>;
+  /** Proposta da caixa de arremates: vai junto no registro e é marcada como registrada. */
+  propostaId?: string;
+  /** Motivo que impede registrar (pendências da conferência). */
+  bloqueio?: string | null;
+  acaoExtra?: React.ReactNode;
+  /** Uma coluna só (o resumo vai abaixo): usado na conferência, que já tem o documento ao lado. */
+  compacto?: boolean;
   registrar?: (envio: RegistrarArremateEnvio) => Promise<{ arremateId: string; operacaoId: string; condominioId: string | null }>;
   onConcluir: (r: { arremateId: string; condominioId: string | null }) => void;
   onCancelar: () => void;
@@ -57,14 +83,18 @@ export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, registrar =
   const [socios, setSocios] = useState<LinhaSocio[]>(() => inicial.socios?.map((s) => linha(s.parceiroId, s.percentual)) ?? [linha()]);
   const [onde, setOnde] = useState<"SITIO" | "FORA">("SITIO");
   const [custodianteId, setCustodianteId] = useState("");
-  const [pagamento, setPagamento] = useState({ primeiroVencimento: somarDias(hoje, 1), comissaoVencimento: hoje, frequencia: "MENSAL" as "MENSAL" | "SEMANAL" });
+  const [pagamento, setPagamento] = useState({ primeiroVencimento: somarMeses(hoje, 1), comissaoVencimento: inicial.pagamento?.comissaoVencimento ?? hoje, frequencia: "MENSAL" as "MENSAL" | "SEMANAL" });
   const [centroCustoId, setCentroCustoId] = useState(inicial.centroCustoId ?? "");
+  const [modoParcelas, setModoParcelas] = useState<"iguais" | "grupos">(inicial.pagamento?.grupos?.length ? "grupos" : "iguais");
+  const [grupos, setGrupos] = useState<LinhaGrupo[]>(() => (inicial.pagamento?.grupos ?? []).map((g) => ({ chave: proximoGrupo++, quantidade: String(g.quantidade), vencimento: g.vencimento, mensal: g.mensal })));
   const [enviando, setEnviando] = useState(false);
   // Uma chave por formulário: reenvio (clique duplo, rede instável) devolve o mesmo arremate em vez de duplicar.
   const [chave] = useState(() => crypto.randomUUID());
   const [erro, setErro] = useState<string | null>(null);
 
   const leiloeiras = opcoes.parceiros.filter((p) => p.papeis.includes("FORNECEDOR"));
+  // Etiqueta de origem do campo (só na conferência de proposta).
+  const etq = (campo: CampoProposta) => { const o = origens?.[campo]; return o ? <span className={`lei-origem ${o}`}>{TEXTO_ORIGEM[o]}</span> : null; };
   const condominio = dono === "condominio";
   // "Com outro sócio ou terceiro" só existe no condomínio: em "Só nós" o animal vem sempre para o sítio.
   const destino: "SITIO" | "FORA" = condominio ? onde : "SITIO";
@@ -91,9 +121,11 @@ export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, registrar =
   }, [lance, condominio, nossa, socios]);
 
   const nossaTotal = calculo.partes[0] ?? 0;
-  const podeRegistrar = !!(leilao.nome.trim() && leilao.lote.trim() && leilao.leiloeiraId && centroCustoId && calculo.lanceCentavos > 0 && calculo.parcelas > 0
+  const somaGrupos = grupos.reduce((s, g) => s + (Number.parseInt(g.quantidade, 10) || 0), 0);
+  const gruposOk = modoParcelas === "iguais" || (grupos.length > 0 && somaGrupos === calculo.parcelas && grupos.every((g) => (Number.parseInt(g.quantidade, 10) || 0) > 0 && g.vencimento));
+  const podeRegistrar = gruposOk && !!(leilao.nome.trim() && leilao.lote.trim() && leilao.leiloeiraId && centroCustoId && calculo.lanceCentavos > 0 && calculo.parcelas > 0
     && animal.nome.trim() && (destino === "FORA" ? custodianteId : animal.brinco.trim() && animal.dataNascimento)
-    && calculo.fecha && calculo.completo && !enviando);
+    && calculo.fecha && calculo.completo && !enviando && !bloqueio);
 
   const dividir = () => {
     const partes = dividirIgualmente(socios.length + 1);
@@ -106,12 +138,15 @@ export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, registrar =
     const cotas: CotaEnvio[] | null = condominio ? [{ propria: true, percentual: calculo.finais[0] }, ...socios.map((s, i) => ({ parceiroId: s.parceiroId, percentual: calculo.finais[i + 1] }))] : null;
     const envio: RegistrarArremateEnvio = {
       chave,
+      ...(propostaId ? { propostaId } : {}),
       leilao: { nome: leilao.nome.trim(), data: leilao.data, lote: leilao.lote.trim(), leiloeiraId: leilao.leiloeiraId, vendedorId: leilao.vendedorId || null },
       animal: destino === "FORA"
         ? { destino: "FORA", custodianteId, nome: animal.nome.trim(), sexo: animal.sexo, registro: animal.registro.trim() || null }
         : { destino: "SITIO", registro: animal.registro.trim() || null, dados: { brinco: animal.brinco.trim(), nome: animal.nome.trim() || null, sexo: animal.sexo, dataNascimento: animal.dataNascimento, aptidao: "REPRODUCAO" } },
       lance: { valorParcela: calculo.lanceCentavos / 100, parcelas: calculo.parcelas, comissaoPct: Number(lance.comissaoPct || 0) },
-      pagamento: { primeiroVencimento: pagamento.primeiroVencimento, frequencia: pagamento.frequencia, comissaoVencimento: calculo.comissao > 0 ? pagamento.comissaoVencimento : null },
+      pagamento: modoParcelas === "grupos"
+        ? { frequencia: "MENSAL", comissaoVencimento: calculo.comissao > 0 ? pagamento.comissaoVencimento : null, grupos: grupos.map((g) => ({ quantidade: Number.parseInt(g.quantidade, 10), vencimento: g.vencimento, mensal: g.mensal })) }
+        : { primeiroVencimento: pagamento.primeiroVencimento, frequencia: pagamento.frequencia, comissaoVencimento: calculo.comissao > 0 ? pagamento.comissaoVencimento : null },
       cotas,
       centroCustoId,
     };
@@ -122,31 +157,31 @@ export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, registrar =
 
   const statusSoma = calculo.fecha ? "Soma 100% ✓" : `Soma ${pctTexto(calculo.soma)} · ${calculo.soma < UM_INTEIRO ? "faltam" : "sobram"} ${pctTexto(calculo.soma < UM_INTEIRO ? UM_INTEIRO - calculo.soma : calculo.soma - UM_INTEIRO)}`;
   const nomeParceiro = (id: string) => opcoes.parceiros.find((p) => p.id === id)?.nome ?? "";
-  const vencimentosLance = (n: number) => pagamento.frequencia === "MENSAL" ? somarDias(pagamento.primeiroVencimento, n - 1) : null;
+  const vencimentosLance = (n: number) => pagamento.frequencia === "MENSAL" ? somarMeses(pagamento.primeiroVencimento, n - 1) : null;
   const dataBR = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "semanal");
   const nossaLance = calculo.nossas.slice(calculo.comissao > 0 ? 1 : 0);
   const faixa = nossaLance.length ? [Math.min(...nossaLance), Math.max(...nossaLance)] : null;
 
-  return <form className="lei-arremate grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]" onSubmit={(e) => { e.preventDefault(); if (podeRegistrar) void enviar(); }} noValidate>
+  return <form className={`lei-arremate grid gap-4 ${compacto ? "" : "lg:grid-cols-[minmax(0,1fr)_340px]"}`} onSubmit={(e) => { e.preventDefault(); if (podeRegistrar) void enviar(); }} noValidate>
     <div className="lei-formulario rounded-2xl border border-border bg-card px-5 sm:px-6">
       <Secao icone={Gavel} titulo="Leilão">
         <div className="grid gap-3 md:grid-cols-4">
-          <label className="text-sm font-medium md:col-span-2">Leilão *<Input className={CAMPO} value={leilao.nome} onChange={(e) => setLeilao({ ...leilao, nome: e.target.value })} /></label>
-          <label className="text-sm font-medium">Data *<DatePicker aria-label="Data do leilão" className="mt-1.5" value={leilao.data} onChange={(v) => setLeilao({ ...leilao, data: v })} /></label>
-          <label className="text-sm font-medium">Lote *<Input className={CAMPO} value={leilao.lote} onChange={(e) => setLeilao({ ...leilao, lote: e.target.value })} /></label>
-          <label className="text-sm font-medium md:col-span-2">Leiloeira *<SelectCampo aria-label="Leiloeira" className={SELECT} value={leilao.leiloeiraId} onValueChange={(v) => setLeilao({ ...leilao, leiloeiraId: v })}><option value="">Selecione</option>{leiloeiras.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}</SelectCampo></label>
-          <label className="text-sm font-medium md:col-span-2">Vendedor<SelectCampo aria-label="Vendedor" className={SELECT} value={leilao.vendedorId} onValueChange={(v) => setLeilao({ ...leilao, vendedorId: v })}><option value="">Não informado</option>{opcoes.parceiros.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}</SelectCampo></label>
+          <label className="text-sm font-medium md:col-span-2">Leilão *{etq("leilao.nome")}<Input className={CAMPO} value={leilao.nome} onChange={(e) => setLeilao({ ...leilao, nome: e.target.value })} /></label>
+          <label className="text-sm font-medium">Data *{etq("leilao.data")}<DatePicker aria-label="Data do leilão" className="mt-1.5" value={leilao.data} onChange={(v) => setLeilao({ ...leilao, data: v })} /></label>
+          <label className="text-sm font-medium">Lote *{etq("leilao.lote")}<Input className={CAMPO} value={leilao.lote} onChange={(e) => setLeilao({ ...leilao, lote: e.target.value })} /></label>
+          <label className="text-sm font-medium md:col-span-2">Leiloeira *{etq("leilao.leiloeira")}<SelectCampo aria-label="Leiloeira" className={SELECT} value={leilao.leiloeiraId} onValueChange={(v) => setLeilao({ ...leilao, leiloeiraId: v })}><option value="">Selecione</option>{leiloeiras.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}</SelectCampo></label>
+          <label className="text-sm font-medium md:col-span-2">Vendedor{etq("leilao.vendedor")}<SelectCampo aria-label="Vendedor" className={SELECT} value={leilao.vendedorId} onValueChange={(v) => setLeilao({ ...leilao, vendedorId: v })}><option value="">Não informado</option>{opcoes.parceiros.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}</SelectCampo></label>
         </div>
       </Secao>
 
       <Secao icone={PawPrint} titulo="Animal">
         <div className="grid gap-3 md:grid-cols-4">
-          <label className="text-sm font-medium md:col-span-2">Nome *<Input className={CAMPO} value={animal.nome} onChange={(e) => setAnimal({ ...animal, nome: e.target.value })} /></label>
-          <label className="text-sm font-medium">Registro (ABCZ)<Input className={CAMPO} value={animal.registro} onChange={(e) => setAnimal({ ...animal, registro: e.target.value })} placeholder="Ex.: VCED 1287" /></label>
-          <label className="text-sm font-medium">Sexo *<SelectCampo aria-label="Sexo" className={SELECT} value={animal.sexo} onValueChange={(v) => setAnimal({ ...animal, sexo: v as "F" | "M" })}><option value="F">Fêmea</option><option value="M">Macho</option></SelectCampo></label>
+          <label className="text-sm font-medium md:col-span-2">Nome *{etq("animal.nome")}<Input className={CAMPO} value={animal.nome} onChange={(e) => setAnimal({ ...animal, nome: e.target.value })} /></label>
+          <label className="text-sm font-medium">Registro (ABCZ){etq("animal.registro")}<Input className={CAMPO} value={animal.registro} onChange={(e) => setAnimal({ ...animal, registro: e.target.value })} placeholder="Ex.: VCED 1287" /></label>
+          <label className="text-sm font-medium">Sexo *{etq("animal.sexo")}<SelectCampo aria-label="Sexo" className={SELECT} value={animal.sexo} onValueChange={(v) => setAnimal({ ...animal, sexo: v as "F" | "M" })}><option value="F">Fêmea</option><option value="M">Macho</option></SelectCampo></label>
           {destino === "SITIO" && <>
             <label className="text-sm font-medium">Brinco *<Input className={CAMPO} value={animal.brinco} onChange={(e) => setAnimal({ ...animal, brinco: e.target.value })} /></label>
-            <label className="text-sm font-medium">Nascimento *<DatePicker aria-label="Data de nascimento" className="mt-1.5" value={animal.dataNascimento} max={hoje} onChange={(v) => setAnimal({ ...animal, dataNascimento: v })} /></label>
+            <label className="text-sm font-medium">Nascimento *{etq("animal.nascimento")}<DatePicker aria-label="Data de nascimento" className="mt-1.5" value={animal.dataNascimento} max={hoje} onChange={(v) => setAnimal({ ...animal, dataNascimento: v })} /></label>
           </>}
         </div>
         <p className={`lei-estado-animal ${destino === "FORA" ? "fora" : ""}`}>{destino === "FORA"
@@ -156,14 +191,14 @@ export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, registrar =
 
       <Secao icone={Wallet} titulo="Valor do arremate">
         <div className="grid items-end gap-3 md:grid-cols-4">
-          <label className="text-sm font-medium">Lance por parcela (R$) *<Input type="number" min="0" step="0.01" inputMode="decimal" className={CAMPO} value={lance.valorParcela} onChange={(e) => setLance({ ...lance, valorParcela: e.target.value })} /></label>
-          <label className="text-sm font-medium">Parcelas *<Input type="number" min="1" max="120" step="1" className={CAMPO} value={lance.parcelas} onChange={(e) => setLance({ ...lance, parcelas: e.target.value })} /></label>
-          <label className="text-sm font-medium">Comissão (%)<Input type="number" min="0" max="20" step="0.01" className={CAMPO} value={lance.comissaoPct} onChange={(e) => setLance({ ...lance, comissaoPct: e.target.value })} /></label>
+          <label className="text-sm font-medium">Lance por parcela (R$) *{etq("valores.lanceParcela")}<Input type="number" min="0" step="0.01" inputMode="decimal" className={CAMPO} value={lance.valorParcela} onChange={(e) => setLance({ ...lance, valorParcela: e.target.value })} /></label>
+          <label className="text-sm font-medium">Parcelas *{etq("valores.parcelas")}<Input type="number" min="1" max="120" step="1" className={CAMPO} value={lance.parcelas} onChange={(e) => setLance({ ...lance, parcelas: e.target.value })} /></label>
+          <label className="text-sm font-medium">Comissão (%){etq("valores.comissaoPct")}<Input type="number" min="0" max="20" step="0.01" className={CAMPO} value={lance.comissaoPct} onChange={(e) => setLance({ ...lance, comissaoPct: e.target.value })} /></label>
           <div className="lei-total-nota"><span>Nota cheia</span><output aria-label="Nota cheia">{brl(calculo.nota / 100)}</output><small>{brl((calculo.lanceCentavos * calculo.parcelas) / 100)} de lance + {brl(calculo.comissao / 100)} de comissão</small></div>
         </div>
       </Secao>
 
-      <Secao icone={Users} titulo="Quem comprou">
+      <Secao icone={Users} titulo="Quem comprou" acao={etq("compradores")}>
         <RadioGroup value={dono} onValueChange={(v) => setDono(v as "nos" | "condominio")} className="grid gap-2.5 sm:grid-cols-2" aria-label="Quem comprou">
           <label className="lei-escolha"><RadioGroupItem value="nos" aria-label="Só nós" /><span><strong>Só nós</strong><small>A nota inteira é nossa.</small></span></label>
           <label className="lei-escolha"><RadioGroupItem value="condominio" aria-label="Condomínio com outros sócios" /><span><strong>Condomínio com outros sócios</strong><small>Cada sócio fica com o seu percentual. Registramos só a nossa parte.</small></span></label>
@@ -209,14 +244,51 @@ export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, registrar =
         </>}
       </Secao>
 
-      <Secao icone={ArrowUpDown} titulo="Pagamento">
+      <Secao icone={ArrowUpDown} titulo="Pagamento" acao={etq("plano")}>
+        <RadioGroup value={modoParcelas} onValueChange={(v) => setModoParcelas(v as "iguais" | "grupos")} aria-label="Como vencem as parcelas" className="mb-3 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">
+          <label className="flex items-center gap-1.5"><RadioGroupItem value="iguais" aria-label="Parcelas iguais e periódicas" /> Parcelas iguais e periódicas</label>
+          <label className="flex items-center gap-1.5"><RadioGroupItem value="grupos" aria-label="Plano de leilão em grupos" /> Plano de leilão em grupos (ex.: 2+2+2+2+2+20)</label>
+        </RadioGroup>
         <div className="grid gap-3 md:grid-cols-4">
           {calculo.comissao > 0 && <label className="text-sm font-medium">Comissão vence em<DatePicker aria-label="Vencimento da comissão" className="mt-1.5" value={pagamento.comissaoVencimento} onChange={(v) => setPagamento({ ...pagamento, comissaoVencimento: v })} /></label>}
-          <label className="text-sm font-medium">1ª parcela em *<DatePicker aria-label="Primeira parcela" className="mt-1.5" value={pagamento.primeiroVencimento} onChange={(v) => setPagamento({ ...pagamento, primeiroVencimento: v })} /></label>
-          <label className="text-sm font-medium">Frequência<SelectCampo aria-label="Frequência" className={SELECT} value={pagamento.frequencia} onValueChange={(v) => setPagamento({ ...pagamento, frequencia: v as "MENSAL" | "SEMANAL" })}><option value="MENSAL">Mensal</option><option value="SEMANAL">Semanal</option></SelectCampo></label>
+          {modoParcelas === "iguais" && <>
+            <label className="text-sm font-medium">1ª parcela em *<DatePicker aria-label="Primeira parcela" className="mt-1.5" value={pagamento.primeiroVencimento} onChange={(v) => setPagamento({ ...pagamento, primeiroVencimento: v })} /></label>
+            <label className="text-sm font-medium">Frequência<SelectCampo aria-label="Frequência" className={SELECT} value={pagamento.frequencia} onValueChange={(v) => setPagamento({ ...pagamento, frequencia: v as "MENSAL" | "SEMANAL" })}><option value="MENSAL">Mensal</option><option value="SEMANAL">Semanal</option></SelectCampo></label>
+          </>}
           <label className="text-sm font-medium">Centro de custo *<SelectCampo aria-label="Centro de custo" className={SELECT} value={centroCustoId} onValueChange={setCentroCustoId}><option value="">Selecione</option>{opcoes.centrosCusto.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</SelectCampo></label>
         </div>
-        {condominio && calculo.fecha && calculo.parcelas > 0 && <>
+        {modoParcelas === "grupos" && <div className="mt-3">
+          <table className="lei-socios" aria-label="Grupos de parcelas">
+            <thead><tr><th>Parcelas</th><th>Vencimento</th><th>Como vencem</th><th><span className="sr-only">Ações</span></th></tr></thead>
+            <tbody>{grupos.map((g, i) => <tr key={g.chave}>
+              <td><Input type="number" min="1" step="1" aria-label={`Quantidade do grupo ${i + 1}`} className={`${CAMPO} mt-0`} value={g.quantidade} onChange={(e) => setGrupos(grupos.map((x) => x.chave === g.chave ? { ...x, quantidade: e.target.value } : x))} /></td>
+              <td><DatePicker aria-label={`Vencimento do grupo ${i + 1}`} value={g.vencimento} onChange={(v) => setGrupos(grupos.map((x) => x.chave === g.chave ? { ...x, vencimento: v } : x))} /></td>
+              <td><SelectCampo aria-label={`Como vence o grupo ${i + 1}`} className={SELECT} value={g.mensal ? "mensal" : "unica"} onValueChange={(v) => setGrupos(grupos.map((x) => x.chave === g.chave ? { ...x, mensal: v === "mensal" } : x))}><option value="unica">Todas nesta data</option><option value="mensal">Uma por mês a partir desta data</option></SelectCampo></td>
+              <td><button type="button" className="lei-remover" aria-label={`Remover grupo ${i + 1}`} onClick={() => setGrupos(grupos.filter((x) => x.chave !== g.chave))}>×</button></td>
+            </tr>)}</tbody>
+          </table>
+          <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
+            <Button type="button" secondary onClick={() => setGrupos(planoPadraoLeilao(leilao.data, calculo.parcelas || 30).map((g) => ({ chave: proximoGrupo++, quantidade: String(g.quantidade), vencimento: g.vencimento, mensal: g.mensal })))}>Usar padrão 2+2+2+2+2+{Math.max((calculo.parcelas || 30) - 10, 0)}</Button>
+            <Button type="button" secondary onClick={() => setGrupos([...grupos, { chave: proximoGrupo++, quantidade: "", vencimento: leilao.data, mensal: false }])}>+ Grupo</Button>
+            <span role="status" className={`ml-auto text-sm font-semibold ${gruposOk ? "text-primary" : "text-destructive"}`}>{`Grupos somam ${somaGrupos} de ${calculo.parcelas} parcelas${gruposOk ? " ✓" : ""}`}</span>
+          </div>
+        </div>}
+        {condominio && calculo.fecha && gruposOk && modoParcelas === "grupos" && grupos.length > 0 && <table className="lei-parcelas mt-3" aria-label="Parcelas por grupo">
+          <thead><tr><th>Grupo</th><th>Vencimento</th><th className="text-right">Na nota</th><th className="text-right">Nossa parte</th></tr></thead>
+          <tbody>
+            {calculo.comissao > 0 && <tr><td>Comissão do leiloeiro</td><td>{dataBR(pagamento.comissaoVencimento)}</td><td className="text-right">{brl(calculo.comissao / 100)}</td><td className="text-right font-semibold">{brl(calculo.nossas[0] / 100)}</td></tr>}
+            {(() => { let inicio = 0; return grupos.map((g, i) => {
+              const q = Number.parseInt(g.quantidade, 10) || 0;
+              const fatia = nossaLance.slice(inicio, inicio + q); inicio += q;
+              const [min, max] = fatia.length ? [Math.min(...fatia), Math.max(...fatia)] : [0, 0];
+              return <tr key={g.chave}><td>{q} × {g.mensal ? "mensais" : "na mesma data"}</td><td>{dataBR(g.vencimento)}{g.mensal && q > 1 ? ` a ${dataBR(somarMeses(g.vencimento, q - 1))}` : ""}</td>
+                <td className="text-right">{brl(calculo.lanceCentavos / 100)}{q > 1 ? " cada" : ""}</td>
+                <td className="text-right font-semibold">{min === max ? brl(min / 100) : `${brl(min / 100)} a ${brl(max / 100)}`}{q > 1 && min === max ? " cada" : ""}</td></tr>;
+            }); })()}
+            <tr className="lei-total"><td>Total</td><td /><td className="text-right">{brl(calculo.nota / 100)}</td><td className="text-right">{brl(nossaTotal / 100)}</td></tr>
+          </tbody>
+        </table>}
+        {condominio && calculo.fecha && calculo.parcelas > 0 && modoParcelas === "iguais" && <>
           <p className="mt-3 text-sm text-ink-3">Cada parcela da nota é dividida pelos mesmos percentuais. Os valores a pagar são os da coluna <strong>Nossa parte</strong>.</p>
           <table className="lei-parcelas mt-2" aria-label="Parcelas">
             <thead><tr><th>Parcela</th><th>Vencimento</th><th className="text-right">Na nota</th><th className="text-right">Nossa parte</th></tr></thead>
@@ -238,8 +310,10 @@ export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, registrar =
       <div className="lei-bloco"><h4>A pagar</h4><p><strong data-testid="previa-total">{brl(nossaTotal / 100)}</strong> em {calculo.parcelas + (calculo.comissao > 0 ? 1 : 0)} parcelas</p><p className="text-ink-3">{nomeParceiro(leilao.leiloeiraId) || "Leiloeira não escolhida"}</p></div>
       <div className="lei-bloco"><h4>Rebanho</h4><p>{destino === "FORA" ? `Nenhum animal entra no rebanho. ${animal.nome || "O animal"} fica com ${nomeParceiro(custodianteId) || "outra pessoa"}.` : `1 animal entra no ${sitioNome}`}</p></div>
       {condominio && !calculo.fecha && <p role="alert" className="lei-aviso">Os percentuais somam {pctTexto(calculo.soma)}. Ajuste para 100% para registrar.</p>}
+      {bloqueio && <p role="status" className="lei-aviso">{bloqueio}</p>}
       <ErrorBox erro={erro} />
-      <div className="mt-3 flex justify-end gap-2 border-t border-border pt-3">
+      <div className="mt-3 flex flex-wrap justify-end gap-2 border-t border-border pt-3">
+        {acaoExtra}
         <Button type="button" secondary onClick={onCancelar}>Cancelar</Button>
         <Button type="submit" disabled={!podeRegistrar}>{enviando ? "Registrando…" : "Registrar arremate"}</Button>
       </div>

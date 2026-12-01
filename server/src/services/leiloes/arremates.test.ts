@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const deps = vi.hoisted(() => ({
   confirmarRascunhoOperacao: vi.fn(),
   criarGenitorTx: vi.fn(),
+  vincularPropostaTx: vi.fn(),
 }));
+vi.mock("./caixa.js", () => ({ vincularPropostaTx: deps.vincularPropostaTx }));
 vi.mock("../financeiro/operacoes.js", () => ({ confirmarRascunhoOperacao: deps.confirmarRascunhoOperacao }));
 vi.mock("../pecuaria/rebanho/genitores.js", () => ({ criarGenitorTx: deps.criarGenitorTx }));
 
@@ -54,6 +56,32 @@ describe("planejarArremate", () => {
     expect(semComissao.itemComissaoCentavos).toBe(0);
     const comPadrao = planejarArremate(base({ pagamento: { primeiroVencimento: "2027-01-05", frequencia: "MENSAL" } }));
     expect(comPadrao.parcelas[0].dataVencimento).toBe("2026-11-28");
+  });
+});
+
+describe("plano de parcelas em grupos (2+2+2+2+2+20)", () => {
+  const grupos = [
+    { quantidade: 2, vencimento: "2026-11-28" }, { quantidade: 2, vencimento: "2026-12-28" }, { quantidade: 2, vencimento: "2027-01-27" },
+    { quantidade: 2, vencimento: "2027-02-26" }, { quantidade: 2, vencimento: "2027-03-28" }, { quantidade: 20, vencimento: "2027-04-28", mensal: true },
+  ];
+
+  it("expande os grupos na ordem e mantém o rateio acumulado", () => {
+    const plano = planejarArremate(base({ pagamento: { grupos, comissaoVencimento: "2026-11-28", frequencia: "MENSAL" } } as never));
+    const datas = plano.parcelas.map((p) => p.dataVencimento);
+    expect(datas.slice(0, 4)).toEqual(["2026-11-28", "2026-11-28", "2026-11-28", "2026-12-28"]); // comissão + 2 à vista + 1ª de 30 dias
+    expect(datas.at(-1)).toBe("2028-11-28");
+    expect(plano.parcelas).toHaveLength(31);
+    expect(soma(plano.parcelas.map((p) => p.centavos))).toBe(33_600_000);
+  });
+
+  it("recusa grupos que não somam o número de parcelas", () => {
+    const r = registrarArremateSchema.safeParse({ ...base(), pagamento: { grupos: grupos.slice(0, 5) } });
+    expect(r.error?.issues.map((i) => i.message)).toContain("Os grupos somam 10 parcelas, mas o lance tem 30");
+  });
+
+  it("sem grupos, exige a 1ª parcela", () => {
+    const r = registrarArremateSchema.safeParse({ ...base(), pagamento: { frequencia: "MENSAL" } });
+    expect(r.error?.issues.map((i) => i.message)).toContain("Informe a 1ª parcela ou o plano em grupos");
   });
 });
 
@@ -134,6 +162,19 @@ describe("registrarArremateTx", () => {
     expect(r.condominioId).toBeNull();
     expect(criados.condominio).toHaveLength(0);
     expect(criados.arremate).toHaveLength(1);
+  });
+
+  it("vindo de uma proposta conferida: marca a proposta e anexa os documentos na mesma transação", async () => {
+    const { tx } = txFalso();
+    const propostaId = "00000000-0000-4000-8000-0000000000d1";
+    await registrarArremateTx(tx, { ...base({ cotas: null, propostaId }), propriedadeId: 1 }, 7);
+    expect(deps.vincularPropostaTx).toHaveBeenCalledWith(tx, { propostaId, propriedadeId: 1, arremateId: "arr-1", operacaoId: "op-1", usuarioId: 7 });
+  });
+
+  it("sem proposta: nada a vincular", async () => {
+    const { tx } = txFalso();
+    await registrarArremateTx(tx, { ...base(), propriedadeId: 1 }, 7);
+    expect(deps.vincularPropostaTx).not.toHaveBeenCalled();
   });
 
   it("sócio inexistente ou inativo é recusado antes de gravar", async () => {

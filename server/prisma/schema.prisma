@@ -677,6 +677,8 @@ model AuditoriaFinanceira {
 // Sítio físico da fazenda-cliente (multi-propriedade). Default single-tenant: 1
 // linha (principal). O mesmo seam serve de base p/ multi-tenant (Organizacao) depois.
 model Propriedade {
+  propostasArremate PropostaArremate[]
+  documentosArremate DocumentoArremate[]
   arrematesLeilao ArremateLeilao[]
   condominiosAnimais CondominioAnimal[]
   enviosAplicacoesTablet EnvioAplicacoesTablet[]
@@ -5302,6 +5304,7 @@ enum OrigemComposicaoCondominio {
 }
 
 model ArremateLeilao {
+  proposta      PropostaArremate?
   id            String             @id @default(uuid())
   propriedadeId Int
   propriedade   Propriedade        @relation(fields: [propriedadeId], references: [id])
@@ -5386,5 +5389,83 @@ model CotaCondominio {
 
   @@unique([composicaoId, parceiroId])
   @@index([parceiroId])
+  @@schema("pecuaria")
+}
+
+// ===================== Leilões: caixa de arremates (entrada por documento/e-mail) =====================
+// Ver docs/pecuaria/planos/leiloes-caixa-arremates.md. A proposta não tem efeito financeiro nem no
+// rebanho: vira arremate só quando o usuário confere e registra.
+
+enum SituacaoPropostaArremate {
+  PARA_CONFERIR
+  REGISTRADA
+  DESCARTADA
+  ILEGIVEL
+
+  @@schema("pecuaria")
+}
+
+enum OrigemDocumentoArremate {
+  UPLOAD
+  EMAIL
+
+  @@schema("pecuaria")
+}
+
+// Configuração única da área Leilões (linha id = 1).
+model ConfiguracaoLeiloes {
+  id                  Int      @id @default(1)
+  // CPF/CNPJ (só dígitos) que identificam "nós" como arrematante nos documentos.
+  documentosComprador String[] @default([])
+  atualizadoEm        DateTime @updatedAt
+  atualizadoPorId     Int?
+
+  @@schema("pecuaria")
+}
+
+model PropostaArremate {
+  id             String                   @id @default(uuid())
+  propriedadeId  Int
+  propriedade    Propriedade              @relation(fields: [propriedadeId], references: [id])
+  situacao       SituacaoPropostaArremate @default(PARA_CONFERIR)
+  // leiloeira normalizada + data do leilão + lote: junta carta, nota e confirmação do mesmo arremate.
+  chaveDedupe    String?
+  // Campos consolidados com origem e confiança por campo (ver leitura.calc.ts).
+  campos         Json
+  motivo         String?
+  arremateId     String?                  @unique
+  arremate       ArremateLeilao?          @relation(fields: [arremateId], references: [id], onDelete: Restrict)
+  criadoEm       DateTime                 @default(now())
+  criadoPorId    Int?
+  atualizadoEm   DateTime                 @updatedAt
+  resolvidoEm    DateTime?
+  resolvidoPorId Int?
+  documentos     DocumentoArremate[]
+
+  @@index([propriedadeId, situacao])
+  @@schema("pecuaria")
+}
+
+model DocumentoArremate {
+  id            String                  @id @default(uuid())
+  propriedadeId Int
+  propriedade   Propriedade             @relation(fields: [propriedadeId], references: [id])
+  origem        OrigemDocumentoArremate
+  nome          String
+  mimeType      String
+  tamanhoBytes  Int
+  sha256        String                  @unique
+  storageKey    String                  @unique
+  bucket        String?
+  tipoDetectado String?
+  // Resposta validada da leitura (campos, confiança e trecho de origem); nula quando não houve leitura.
+  extracao      Json?
+  erroLeitura   String?
+  propostaId    String?
+  proposta      PropostaArremate?       @relation(fields: [propostaId], references: [id])
+  criadoEm      DateTime                @default(now())
+  criadoPorId   Int?
+
+  @@index([propostaId])
   @@schema("pecuaria")
 }

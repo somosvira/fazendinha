@@ -1,11 +1,13 @@
 // Área Leilões: Arremates e vendas (lista + Registrar arremate) e Condomínios (lista + detalhe).
-// As subpáginas vivem no pathname (router: isNovoArremate, parseCondominioId).
+// As subpáginas vivem no pathname (router: isNovoArremate, parsePropostaId, parseCondominioId).
 import { useCallback, useEffect, useState } from "react";
 import { usePropriedades } from "../api/propriedades";
 import { brl, Button, Empty, ErrorBox, PageHeader, PaginaCarregando, PaginaFinanceira, type ColunaTabela, TabelaFinanceira } from "../financeiro/financeiro-ui";
 import { getPropriedadeAtiva } from "../propriedadeScope";
-import { isNovoArremate, navegarPara, parseCondominioId, URL_NOVO_ARREMATE } from "../router";
-import { buscarCondominio, formatarPct, listarArremates, listarCondominios, opcoesLeiloes, type ArremateResumo, type Condominio, type OpcoesLeiloes } from "./api";
+import { isNovoArremate, navegarPara, parseCondominioId, parsePropostaId, URL_NOVO_ARREMATE, urlConferirProposta } from "../router";
+import { buscarCondominio, formatarPct, listarArremates, listarCondominios, listarPropostas, opcoesLeiloes, type ArremateResumo, type Condominio, type OpcoesLeiloes, type PropostaResumo } from "./api";
+import { EnviarDocumento, NossosDocumentosDialog, ParaConferir } from "./CaixaArremates";
+import { ConferirProposta } from "./ConferirProposta";
 import { AjustarPercentuaisDialog } from "./AjustarPercentuaisDialog";
 import { CondominioDetalhe } from "./CondominioDetalhe";
 import { ListaCondominios } from "./Condominios";
@@ -31,12 +33,33 @@ const dataBR = (iso: string) => iso.split("-").reverse().join("/");
 export function ArrematesModulo({ podeLancar, verValores }: Permissoes) {
   const path = usePathname();
   const sitioNome = useSitioNome();
+  const propostaId = parsePropostaId(path);
   const [arremates, setArremates] = useState<ArremateResumo[] | null>(null);
+  const [propostas, setPropostas] = useState<PropostaResumo[]>([]);
   const [opcoes, setOpcoes] = useState<OpcoesLeiloes | null>(null);
+  const [configurando, setConfigurando] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
-  const carregar = useCallback(() => { setErro(null); listarArremates().then(setArremates).catch((e: Error) => setErro(e.message)); }, []);
+  const carregar = useCallback(() => {
+    setErro(null);
+    listarArremates().then(setArremates).catch((e: Error) => setErro(e.message));
+    listarPropostas().then(setPropostas).catch((e: Error) => setErro(e.message));
+  }, []);
   useEffect(() => { carregar(); }, [carregar]);
-  useEffect(() => { if (isNovoArremate(path) && !opcoes) opcoesLeiloes().then(setOpcoes).catch((e: Error) => setErro(e.message)); }, [path, opcoes]);
+  useEffect(() => { if ((isNovoArremate(path) || propostaId) && !opcoes) opcoesLeiloes().then(setOpcoes).catch((e: Error) => setErro(e.message)); }, [path, propostaId, opcoes]);
+  const voltar = () => { carregar(); navegarPara("/leiloes/arremates"); };
+
+  if (propostaId) {
+    return <PaginaFinanceira>
+      <PageHeader titulo="Conferir arremate" contexto={<button type="button" className="text-sm text-primary underline" onClick={voltar}>Arremates e vendas</button>} />
+      {aviso && <p role="status" className="mb-3 rounded-lg bg-[var(--fin-positive-bg)] p-3 text-sm">{aviso}</p>}
+      <ErrorBox erro={erro} />
+      {opcoes ? <ConferirProposta key={propostaId} id={propostaId} opcoes={opcoes} sitioNome={sitioNome} verValores={verValores} podeLancar={podeLancar}
+        onVoltar={voltar} onDescartado={() => { setAviso(null); voltar(); }}
+        onConcluir={(r) => { setAviso(null); carregar(); navegarPara(r.condominioId ? `/leiloes/condominios/${r.condominioId}` : "/leiloes/arremates"); }} />
+        : !erro && <PaginaCarregando label="Carregando cadastros" />}
+    </PaginaFinanceira>;
+  }
 
   if (isNovoArremate(path)) {
     if (!podeLancar) return <PaginaFinanceira><Empty>Seu acesso não permite registrar arremates.</Empty></PaginaFinanceira>;
@@ -61,8 +84,22 @@ export function ArrematesModulo({ podeLancar, verValores }: Permissoes) {
     { chave: "situacao", titulo: "Situação", larguraMinima: 110, celula: (a) => a.operacao.status === "CANCELADA" ? "Estornado" : "Registrado" },
   ];
   return <PaginaFinanceira>
-    <PageHeader titulo="Arremates e vendas" acao={podeLancar ? <Button onClick={() => navegarPara(URL_NOVO_ARREMATE)}>Registrar arremate</Button> : undefined} />
+    <PageHeader titulo="Arremates e vendas" acao={podeLancar ? <span className="flex flex-wrap items-start gap-2">
+      <Button secondary onClick={() => setConfigurando(true)}>Nossos CPF/CNPJ</Button>
+      <EnviarDocumento onEnviado={(r) => { setAviso(r.duplicado ? "Este arquivo já tinha sido enviado. Abrimos a proposta dele." : null); navegarPara(urlConferirProposta(r.propostaId)); }} />
+      <Button onClick={() => navegarPara(URL_NOVO_ARREMATE)}>Registrar arremate</Button>
+    </span> : undefined} />
     <ErrorBox erro={erro} />
+    {propostas.length > 0 && <section aria-labelledby="lei-para-conferir">
+      <div className="mb-2.5 flex flex-wrap items-baseline gap-2.5">
+        <h2 id="lei-para-conferir" className="text-base font-semibold text-ink">Para conferir</h2>
+        <span className="lei-contador">{propostas.length}</span>
+        <span className="text-sm text-ink-3">Documentos recebidos. Nada foi registrado ainda.</span>
+      </div>
+      <ParaConferir propostas={propostas} verValores={verValores} onAbrir={(id) => { setAviso(null); navegarPara(urlConferirProposta(id)); }} />
+      <h2 className="mb-2.5 text-base font-semibold text-ink">Registrados</h2>
+    </section>}
+    {configurando && <NossosDocumentosDialog onFechar={() => setConfigurando(false)} />}
     {!arremates && !erro ? <PaginaCarregando label="Carregando arremates" />
       : arremates?.length
         ? <TabelaFinanceira rotulo="Arremates" colunas={colunas} itens={arremates} chaveDe={(a) => a.id}

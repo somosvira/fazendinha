@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · Leilões · Conferir arremate</title>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../condominio/mockup-v1/styles.css">
+<link rel="stylesheet" href="caixa.css">
+</head>
+<body>
+<div class="mock-barra" role="region" aria-label="Cenários do mockup">
+  <strong>Mockup</strong>
+  <span>Cenário:</span>
+  <button type="button" data-cenario="completa" aria-pressed="true">Proposta completa</button>
+  <button type="button" data-cenario="pendencias" aria-pressed="false">Com campos para revisar</button>
+  <button type="button" data-cenario="ilegivel" aria-pressed="false">Documento ilegível</button>
+  <span class="dica-mock">Passe o mouse num campo para ver de onde ele veio no documento.</span>
+</div>
+
+<div class="shell">
+  <nav class="lateral" aria-label="Menu principal">
+    <div class="marca">Terrano</div>
+    <div class="sitio"><span class="suave">Sítio</span><strong>Sítio Boa Vista</strong></div>
+    <a class="item" href="#">Painel administrativo</a>
+    <div class="grupo">
+      <span class="grupo-titulo">Leilões</span>
+      <a class="item ativo" href="index.html" aria-current="page">Arremates e vendas</a>
+      <a class="item" href="../../condominio/mockup-v1/condominios.html">Condomínios</a>
+    </div>
+    <div class="grupo recolhido"><span class="grupo-titulo">Financeiro <span class="seta">›</span></span></div>
+  </nav>
+
+  <main class="app">
+    <p class="trilha"><a href="index.html">Arremates e vendas</a> <span aria-hidden="true">/</span> Conferir arremate</p>
+    <header class="cabecalho"><h1 data-titulo>Conferir arremate</h1><span class="salvo" data-recebido></span></header>
+
+    <div class="conferir">
+      <!-- Documento original -->
+      <aside class="painel-doc" aria-label="Documentos recebidos">
+        <div class="barra-doc" data-abas-doc></div>
+        <div class="folha-doc" data-folha></div>
+      </aside>
+
+      <!-- Formulário já preenchido (Registrar arremate) -->
+      <form class="form-conf" onsubmit="return false" data-form>
+        <div class="avisos" data-avisos style="margin-top:16px"></div>
+        <div data-corpo-form></div>
+        <div class="rodape-conf" style="margin-bottom:4px">
+          <span class="suave" data-resumo-rodape></span>
+          <span style="display:flex;gap:8px">
+            <button type="button" class="botao secundario">Descartar…</button>
+            <button type="button" class="botao primario" data-registrar>Registrar arremate</button>
+          </span>
+        </div>
+      </form>
+    </div>
+  </main>
+</div>
+<script src="conferir.js"></script>
+</body>
+</html>

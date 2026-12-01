@@ -203,8 +203,15 @@ export function parseCondominioId(pathname: string): string | null {
   return m && UUID.test(m[1]) ? m[1] : null;
 }
 
+export const urlConferirProposta = (id: string) => `/leiloes/arremates/conferir/${id}`;
+
+export function parsePropostaId(pathname: string): string | null {
+  const m = /^\/leiloes\/arremates\/conferir\/([^/]+)\/?$/.exec(pathname);
+  return m && UUID.test(m[1]) ? m[1] : null;
+}
+
 export function isSubrotaLeiloes(tab: Tab, pathname: string): boolean {
-  if (tab === "lei-arremates") return isNovoArremate(pathname);
+  if (tab === "lei-arremates") return isNovoArremate(pathname) || parsePropostaId(pathname) != null;
   if (tab === "lei-condominios") return parseCondominioId(pathname) != null;
   return false;
 }

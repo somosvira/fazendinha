@@ -80,4 +80,56 @@ describe("RegistrarArremate", () => {
     expect(screen.getByText(/Brinco/)).toBeTruthy();
     expect(screen.getByText(/1 animal entra no Sítio Boa Vista/)).toBeTruthy();
   });
+
+  it("plano em grupos: o padrão 2+2+2+2+2+20 sai da data do leilão e vai no envio", async () => {
+    const registrar = vi.fn().mockResolvedValue({ arremateId: "a", operacaoId: "o", condominioId: "c" });
+    montar(registrar);
+    fireEvent.click(screen.getByRole("button", { name: "Dividir igualmente" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Plano de leilão em grupos" }));
+    fireEvent.click(screen.getByRole("button", { name: /Usar padrão 2\+2\+2\+2\+2/ }));
+    expect(screen.getByText("Grupos somam 30 de 30 parcelas ✓")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Registrar arremate" }));
+    await waitFor(() => expect(registrar).toHaveBeenCalledOnce());
+    const { grupos, primeiroVencimento } = registrar.mock.calls[0][0].pagamento;
+    expect(primeiroVencimento).toBeUndefined();
+    expect(grupos).toEqual([
+      { quantidade: 2, vencimento: "2026-11-28", mensal: false }, { quantidade: 2, vencimento: "2026-12-28", mensal: false },
+      { quantidade: 2, vencimento: "2027-01-27", mensal: false }, { quantidade: 2, vencimento: "2027-02-26", mensal: false },
+      { quantidade: 2, vencimento: "2027-03-28", mensal: false }, { quantidade: 20, vencimento: "2027-04-27", mensal: true },
+    ]);
+  });
+
+  it("grupos que não somam as parcelas bloqueiam o registro", () => {
+    montar();
+    fireEvent.click(screen.getByRole("button", { name: "Dividir igualmente" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Plano de leilão em grupos" }));
+    fireEvent.click(screen.getByRole("button", { name: /Usar padrão 2\+2\+2\+2\+2/ }));
+    fireEvent.change(screen.getByLabelText("Quantidade do grupo 6"), { target: { value: "10" } });
+    expect(screen.getByText("Grupos somam 20 de 30 parcelas")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Registrar arremate" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("RegistrarArremate vindo da caixa de arremates", () => {
+  const completo: EstadoInicialArremate = { ...inicial, socios: [{ parceiroId: "joao", percentual: "30" }, { parceiroId: "serra", percentual: "30" }] };
+
+  it("mostra de onde veio cada campo", () => {
+    render(<RegistrarArremate opcoes={opcoes} sitioNome="Sítio Boa Vista" inicial={completo} origens={{ "leilao.nome": "lido", "animal.registro": "conferir", "animal.nascimento": "faltando" }} registrar={vi.fn()} onConcluir={vi.fn()} onCancelar={vi.fn()} />);
+    expect(screen.getByText("lido do documento")).toBeTruthy();
+    expect(screen.getByText("conferir")).toBeTruthy();
+    expect(screen.getByText("faltando")).toBeTruthy();
+  });
+
+  it("com pendência, o registro fica bloqueado e explica o motivo", () => {
+    render(<RegistrarArremate opcoes={opcoes} sitioNome="Sítio Boa Vista" inicial={completo} bloqueio="Confira 1 campo marcado antes de registrar." registrar={vi.fn()} onConcluir={vi.fn()} onCancelar={vi.fn()} />);
+    expect((screen.getByRole("button", { name: "Registrar arremate" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Confira 1 campo marcado antes de registrar.")).toBeTruthy();
+  });
+
+  it("envia a proposta junto para marcá-la como registrada", async () => {
+    const registrar = vi.fn().mockResolvedValue({ arremateId: "a", operacaoId: "o", condominioId: "c" });
+    render(<RegistrarArremate opcoes={opcoes} sitioNome="Sítio Boa Vista" inicial={completo} propostaId="prop-1" registrar={registrar} onConcluir={vi.fn()} onCancelar={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Registrar arremate" }));
+    await waitFor(() => expect(registrar).toHaveBeenCalledWith(expect.objectContaining({ propostaId: "prop-1" })));
+  });
 });

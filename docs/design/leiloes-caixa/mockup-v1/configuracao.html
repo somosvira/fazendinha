@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · Leilões · Receber arremates por e-mail</title>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../condominio/mockup-v1/styles.css">
+<link rel="stylesheet" href="caixa.css">
+</head>
+<body>
+<div class="mock-barra" role="region" aria-label="Notas do mockup">
+  <strong>Mockup</strong><span>Receber por e-mail · dados fictícios</span>
+  <button type="button" data-alternar-codigo aria-pressed="true">Código do Gmail recebido</button>
+</div>
+
+<div class="shell">
+  <nav class="lateral" aria-label="Menu principal">
+    <div class="marca">Terrano</div>
+    <div class="sitio"><span class="suave">Sítio</span><strong>Sítio Boa Vista</strong></div>
+    <a class="item" href="#">Painel administrativo</a>
+    <div class="grupo">
+      <span class="grupo-titulo">Leilões</span>
+      <a class="item ativo" href="index.html" aria-current="page">Arremates e vendas</a>
+      <a class="item" href="../../condominio/mockup-v1/condominios.html">Condomínios</a>
+    </div>
+  </nav>
+
+  <main class="app">
+    <p class="trilha"><a href="index.html">Arremates e vendas</a> <span aria-hidden="true">/</span> Receber por e-mail</p>
+    <header class="cabecalho"><h1>Receber arremates por e-mail</h1><span class="situacao">Funcionando · último e-mail hoje às 08:14</span></header>
+
+    <div class="config">
+      <section class="cartao">
+        <h2>Seu endereço de arremates</h2>
+        <p class="suave">Tudo o que chegar aqui vira documento guardado e, quando der para ler, um arremate "Para conferir". Nada é registrado sem a sua confirmação.</p>
+        <div class="endereco"><code>arremates-7k3q9x@leiloes.terrano.app</code><button type="button" class="botao secundario">Copiar</button><button type="button" class="botao fantasma-neutro">Gerar novo endereço</button></div>
+      </section>
+
+      <section class="cartao">
+        <h2>Configurar no Gmail (uma vez só)</h2>
+        <ol class="passos">
+          <li><div><strong>Adicione o endereço de encaminhamento</strong>
+            <div class="caminho">Gmail → ⚙ Configurações → Ver todas as configurações → Encaminhamento e POP/IMAP → Adicionar endereço de encaminhamento</div>
+            <div class="imagem-passo">[ imagem da tela do Gmail com o botão destacado ]</div></div></li>
+          <li><div><strong>Confirme com o código que o Gmail enviou</strong>
+            <div data-codigo>
+              <div class="codigo-gmail">482 913 607 <small>recebido hoje às 08:02</small><button type="button" class="botao secundario" style="min-height:30px;padding:3px 10px">Copiar</button></div>
+              <p class="suave" style="margin-top:6px">Cole esse código na janela do Gmail que pediu a confirmação.</p>
+            </div>
+            <div data-aguardando hidden><p class="suave">Aguardando o e-mail de confirmação do Gmail… ele aparece aqui sozinho em alguns segundos.</p></div></div></li>
+          <li><div><strong>Crie o filtro das casas de leilão</strong>
+            <div class="caminho">Gmail → barra de busca → ⚙ Mostrar opções de pesquisa → cole o texto abaixo em "De" → Criar filtro → "Encaminhar para" o seu endereço de arremates</div>
+            <div class="filtro-texto">from:(valedocedroleiloes.com.br OR programaleiloes.com OR conectleiloes.com.br OR centralleiloes.com.br)</div>
+            <button type="button" class="botao secundario" style="margin-top:8px">Copiar texto do filtro</button></div></li>
+        </ol>
+      </section>
+
+      <section class="cartao">
+        <h2>De quem aceitar</h2>
+        <p class="suave">O texto do filtro acima é montado com as casas marcadas. E-mails de outros remetentes ficam guardados como "ignorados", sem gerar arremate.</p>
+        <div class="casas">
+          <label><input type="checkbox" checked> Leilões Vale do Cedro</label>
+          <label><input type="checkbox" checked> Programa Leilões</label>
+          <label><input type="checkbox" checked> Connect Leilões</label>
+          <label><input type="checkbox" checked> Central Leilões</label>
+          <label><input type="checkbox"> MF Leilões</label>
+          <label><input type="checkbox"> Leilonorte</label>
+          <button type="button" class="botao fantasma-neutro">+ outra casa</button>
+        </div>
+        <div class="campos" style="margin-top:14px;max-width:640px">
+          <div class="campo"><label>Seus e-mails (para encaminhar à mão)<input type="text" value="rafael.fazendaboavista@gmail.com"></label></div>
+          <div class="campo"><label>CPF/CNPJ que identificam "nós" como comprador<input type="text" value="***.456.789-** · **.***.***/0001-**"></label></div>
+        </div>
+      </section>
+
+      <section class="cartao">
+        <h2>Últimos e-mails recebidos</h2>
+        <table class="historico-email">
+          <thead><tr><th>Recebido</th><th>De</th><th>Assunto</th><th>Resultado</th></tr></thead>
+          <tbody>
+            <tr><td>hoje 08:14</td><td>nf@valedocedroleiloes.com.br</td><td>Nota de leilão 004812 · lote 12</td><td><a href="conferir.html?cenario=completa"><span class="etq atencao">Para conferir</span></a></td></tr>
+            <tr><td>hoje 08:13</td><td>contato@valedocedroleiloes.com.br</td><td>Confirmação de arremate</td><td><span class="etq info">Juntado à mesma proposta</span></td></tr>
+            <tr><td>hoje 08:02</td><td>forwarding-noreply@google.com</td><td>Confirmação de encaminhamento do Gmail</td><td><span class="etq ok">Código mostrado acima</span></td></tr>
+            <tr><td>ontem 11:02</td><td>financeiro@centralleiloes.com.br</td><td>Contrato lote 07</td><td><a href="conferir.html?cenario=ilegivel"><span class="etq erro">Não foi possível ler</span></a></td></tr>
+            <tr><td>ontem 09:40</td><td>ofertas@lojaagro.com.br</td><td>Promoção de sal mineral</td><td><span class="etq">Ignorado · remetente fora da lista</span></td></tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+  </main>
+</div>
+<script>
+  document.querySelector("[data-alternar-codigo]").addEventListener("click", (e) => {
+    const b = e.currentTarget, recebido = b.getAttribute("aria-pressed") !== "true";
+    b.setAttribute("aria-pressed", String(recebido));
+    b.textContent = recebido ? "Código do Gmail recebido" : "Aguardando o código do Gmail";
+    document.querySelector("[data-codigo]").hidden = !recebido;
+    document.querySelector("[data-aguardando]").hidden = recebido;
+  });
+</script>
+</body>
+</html>

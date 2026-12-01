@@ -66,11 +66,21 @@ A área **Leilões** aparece na barra lateral para quem tem o acesso "Leilões",
    - informe os sócios e os percentuais, ou use **Dividir igualmente**;
    - a soma precisa fechar 100%;
    - indique onde o animal vai ficar: no nosso sítio ou com um sócio ou terceiro. Com sócio ou terceiro, ele não entra no rebanho.
-5. Em **Pagamento**, informe o vencimento da comissão, a 1ª parcela, a frequência e o centro de custo.
+5. Em **Pagamento**, informe o vencimento da comissão e o centro de custo. As parcelas podem ser:
+   - **iguais e periódicas**: informe a 1ª parcela e a frequência;
+   - **em grupos**, como os leilões anunciam (ex.: 2 à vista + 2 em 30 dias + … + 20 mensais). O botão **Usar padrão 2+2+2+2+2+N** monta esse plano a partir da data do leilão, e cada grupo pode ser editado. Os grupos precisam somar o número de parcelas do lance.
 
 Ao registrar, o Financeiro recebe uma **compra de animais só com a nossa parte**: o item do animal ou da cota, o item da comissão e uma conta a pagar por parcela. Cada parcela da nota é dividida pelos percentuais, e o centavo que sobra não cai sempre no mesmo sócio. A nota cheia fica guardada no arremate.
 
 **Condomínios** lista os animais com mais de um dono: nossa parte, sócios, onde o animal fica, quanto investimos e quanto falta pagar. O detalhe mostra a composição, as nossas parcelas, a origem e o histórico. **Ajustar percentuais** registra um acerto entre os outros sócios: a nossa parte não muda ali, e a versão anterior fica no histórico.
+
+**Enviar documento** (Leilões → Arremates e vendas) recebe o PDF ou a foto da nota, do contrato, da carta de arremate ou do e-mail de confirmação (PDF, JPG, PNG ou WEBP, até 10 MB). O sistema guarda o arquivo, lê com IA e cria uma proposta na seção **Para conferir**. Nada é registrado até você clicar em "Registrar arremate":
+
+- Documentos do mesmo arremate (mesma leiloeira, data e lote) se juntam na mesma proposta. Enviar o mesmo arquivo de novo abre a proposta que já existe.
+- Na conferência, o documento fica ao lado do formulário já preenchido. Cada campo mostra se foi **lido do documento**, se precisa **conferir** (leitura duvidosa ou documentos que divergem) ou se está **faltando**. Os campos marcados precisam ser revisados antes de registrar.
+- Arrematantes e leiloeira que ainda não estão cadastrados aparecem com o botão **Cadastrar**. Quem é "nós" entre os arrematantes é reconhecido pelos CPF/CNPJ de **Nossos CPF/CNPJ**.
+- Ao registrar, os documentos ficam anexados à compra no Financeiro. **Descartar…** pede um motivo e mantém o documento guardado.
+- Sem a leitura automática configurada (chave da OpenAI), o documento é guardado e a proposta aparece como "não foi possível ler": registre à mão olhando o documento.
 
 Para desfazer um arremate, cancele a compra em Financeiro → Operações. O condomínio é encerrado e o histórico fica preservado. Para corrigir valores, cancele e registre o arremate de novo: a correção da compra pelo Financeiro é recusada nesse caso.
 
