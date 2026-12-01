@@ -156,3 +156,32 @@ describe("RegistrarArremate: prenhez", () => {
     });
   });
 });
+
+describe("RegistrarArremate: aspiração e embriões", () => {
+  const montarObjeto = () => {
+    const registrar = vi.fn().mockResolvedValue({ arremateId: "a", operacaoId: "o", condominioId: null });
+    render(<RegistrarArremate opcoes={opcoes} sitioNome="Sítio Boa Vista" inicial={{ ...inicial, socios: undefined, nossaParte: undefined }} registrar={registrar} onConcluir={vi.fn()} onCancelar={vi.fn()} />);
+    return registrar;
+  };
+
+  it("aspiração com touro em branco vai como livre acasalamento", async () => {
+    const registrar = montarObjeto();
+    fireEvent.click(screen.getByLabelText("Aspiração"));
+    fireEvent.change(screen.getByLabelText("Doadora (mãe genética) *"), { target: { value: "Tiffany FIV" } });
+    fireEvent.change(screen.getByLabelText("Laboratório"), { target: { value: "In Vitro Brasil" } });
+    fireEvent.click(screen.getByRole("button", { name: "Registrar arremate" }));
+    await waitFor(() => expect(registrar).toHaveBeenCalled());
+    expect(registrar.mock.calls[0][0].ativo).toEqual({ tipo: "ASPIRACAO", doadora: { novo: { nome: "Tiffany FIV", registro: null } }, touro: null, dataPrevista: null, local: "In Vitro Brasil" });
+  });
+
+  it("lote de embriões com quantidade e estado", async () => {
+    const registrar = montarObjeto();
+    fireEvent.click(screen.getByLabelText("Embriões"));
+    fireEvent.change(screen.getByLabelText("Doadora (mãe genética) *"), { target: { value: "Greta FIV" } });
+    fireEvent.change(screen.getByLabelText("Touro *"), { target: { value: "Landau" } });
+    fireEvent.change(screen.getByLabelText("Quantidade de embriões *"), { target: { value: "20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Registrar arremate" }));
+    await waitFor(() => expect(registrar).toHaveBeenCalled());
+    expect(registrar.mock.calls[0][0].ativo).toEqual({ tipo: "EMBRIOES", doadora: { novo: { nome: "Greta FIV", registro: null } }, touro: { novo: { nome: "Landau", registro: null } }, quantidade: 20, estado: "VITRIFICADO", local: null });
+  });
+});

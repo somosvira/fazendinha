@@ -2,8 +2,8 @@ import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { uid } from "../lib/uid.fixture.js";
 
-const mocks = vi.hoisted(() => ({ registrar: vi.fn(), escrita: vi.fn(), leitura: vi.fn(), opcoes: vi.fn(), criarParceiro: vi.fn(), listarCond: vi.fn(), detalhe: vi.fn(), ajustar: vi.fn(), listarArr: vi.fn(), receber: vi.fn(), listarProp: vi.fn(), detalheProp: vi.fn(), descartar: vi.fn(), link: vi.fn(), lerConfig: vi.fn(), salvarConfig: vi.fn(), listarAtivos: vi.fn(), contagem: vi.fn(), nascimento: vi.fn(), perda: vi.fn() }));
-vi.mock("../services/leiloes/ativos.js", () => ({ listarAtivos: mocks.listarAtivos, contagemAtivos: mocks.contagem, registrarNascimentoPrenhez: mocks.nascimento, registrarPerdaAtivo: mocks.perda }));
+const mocks = vi.hoisted(() => ({ registrar: vi.fn(), escrita: vi.fn(), leitura: vi.fn(), opcoes: vi.fn(), criarParceiro: vi.fn(), listarCond: vi.fn(), detalhe: vi.fn(), ajustar: vi.fn(), listarArr: vi.fn(), receber: vi.fn(), listarProp: vi.fn(), detalheProp: vi.fn(), descartar: vi.fn(), link: vi.fn(), lerConfig: vi.fn(), salvarConfig: vi.fn(), listarAtivos: vi.fn(), contagem: vi.fn(), nascimento: vi.fn(), perda: vi.fn(), resultado: vi.fn(), transferencia: vi.fn() }));
+vi.mock("../services/leiloes/ativos.js", () => ({ listarAtivos: mocks.listarAtivos, contagemAtivos: mocks.contagem, registrarNascimentoPrenhez: mocks.nascimento, registrarPerdaAtivo: mocks.perda, registrarResultadoAspiracao: mocks.resultado, transferirEmbrioes: mocks.transferencia }));
 vi.mock("../services/leiloes/caixa.js", () => ({ receberDocumento: mocks.receber, listarPropostas: mocks.listarProp, detalheProposta: mocks.detalheProp, descartarProposta: mocks.descartar, linkDocumento: mocks.link, lerConfiguracao: mocks.lerConfig, salvarConfiguracao: mocks.salvarConfig, MAX_DOCUMENTO_ARREMATE_BYTES: 10 * 1024 * 1024 }));
 vi.mock("../services/leiloes/arremates.js", () => ({ registrarArremate: mocks.registrar }));
 vi.mock("../services/leiloes/condominios.js", () => ({ listarCondominios: mocks.listarCond, detalheCondominio: mocks.detalhe, ajustarComposicao: mocks.ajustar, listarArremates: mocks.listarArr }));
@@ -189,5 +189,19 @@ describe("ativos de genética", () => {
     const p = await app({ areas: ["leiloes"], flags: ["lancar"] }).request(`/leiloes/ativos/${uid(5)}/perda`, { method: "POST", headers, body: JSON.stringify({ data: "2026-11-28", motivo: "Aborto" }) });
     expect(p.status).toBe(200);
     expect(mocks.perda).toHaveBeenCalledWith(uid(5), expect.objectContaining({ motivo: "Aborto" }), 3, 7);
+  });
+});
+
+describe("aspiração e embriões", () => {
+  it("resultado e transferência exigem lançar e gravam no sítio de escrita", async () => {
+    const corpo = JSON.stringify({ data: "2026-12-18", viaveis: 0 });
+    expect((await app({ areas: ["leiloes"], flags: [] }).request(`/leiloes/ativos/${uid(5)}/resultado`, { method: "POST", headers, body: corpo })).status).toBe(403);
+    mocks.resultado.mockResolvedValue({ prenhezes: [], loteId: null });
+    expect((await app({ areas: ["leiloes"], flags: ["lancar"] }).request(`/leiloes/ativos/${uid(5)}/resultado`, { method: "POST", headers, body: corpo })).status).toBe(201);
+    expect(mocks.resultado).toHaveBeenCalledWith(uid(5), expect.objectContaining({ viaveis: 0 }), 3, 7);
+    mocks.transferencia.mockResolvedValue({ prenhezes: ["p"], disponivel: 1 });
+    const t = await app({ areas: ["leiloes"], flags: ["lancar"] }).request(`/leiloes/ativos/${uid(5)}/transferencia`, { method: "POST", headers, body: JSON.stringify({ data: "2026-12-01", quantidade: 1, custodianteId: uid(2) }) });
+    expect(t.status).toBe(201);
+    expect(mocks.transferencia).toHaveBeenCalledWith(uid(5), expect.objectContaining({ quantidade: 1 }), 3, 7);
   });
 });

@@ -74,7 +74,7 @@ export function planejarArremate(input: RegistrarArremateInput): PlanoArremate {
 async function exigirParceirosAtivos(tx: Prisma.TransactionClient, input: ArremateEntrada) {
   const socios = (input.cotas ?? []).flatMap((c) => ("parceiroId" in c ? [c.parceiroId] : []));
   const custodiante = input.animal?.destino === "FORA" ? input.animal.custodianteId
-    : input.ativo?.receptora.onde === "FORA" ? input.ativo.receptora.custodianteId : null;
+    : input.ativo?.tipo === "PRENHEZ" && input.ativo.receptora.onde === "FORA" ? input.ativo.receptora.custodianteId : null;
   const ids = [...new Set([...socios, ...(custodiante ? [custodiante] : [])])];
   if (!ids.length) return;
   const ativos = new Set((await tx.parceiro.findMany({ where: { id: { in: ids }, ativo: true }, select: { id: true } })).map((p) => p.id));
@@ -88,15 +88,24 @@ async function genitorDoAnimalDeFora(tx: Prisma.TransactionClient, animal: Extra
   return criarGenitorTx(tx, { sexo: animal.sexo, nome: animal.nome, codigo: animal.registro ?? null, composicao: [] }, usuarioId);
 }
 
-type GenitoresAtivo = { doadora: GenitorResolvido; touro: GenitorResolvido };
-export const descricaoPrenhez = (g: GenitoresAtivo) => `Prenhez ${g.doadora.nome} × ${g.touro.nome}`;
+type GenitoresAtivo = { doadora: GenitorResolvido; touro: GenitorResolvido | null };
+const cruzamento = (g: GenitoresAtivo) => `${g.doadora.nome} × ${g.touro?.nome ?? "livre acasalamento"}`;
+export const descricaoPrenhez = (g: GenitoresAtivo) => `Prenhez ${cruzamento(g)}`;
+/** Nome do ativo (cartão, condomínio) e do item da compra. */
+export function descricoesAtivo(ativo: AtivoArremateInput, g: GenitoresAtivo) {
+  if (ativo.tipo === "ASPIRACAO") return { ativo: `Aspiração ${cruzamento(g)}`, item: `Aspiração ${cruzamento(g)}` };
+  if (ativo.tipo === "EMBRIOES") return { ativo: `Embriões ${cruzamento(g)}`, item: `${ativo.quantidade} ${ativo.quantidade === 1 ? "embrião" : "embriões"} ${cruzamento(g)}` };
+  return { ativo: descricaoPrenhez(g), item: descricaoPrenhez(g) };
+}
 
 /** Item principal da compra: o animal (rebanho ou cota de fora) ou o ativo de genética. */
 function itemPrincipal(input: ArremateEntrada, sufixo: string, genitores: GenitoresAtivo | null) {
   if (input.ativo) {
-    const rec = input.ativo.receptora;
-    const descricao = descricaoPrenhez(genitores!);
-    if (rec.onde === "SITIO") return { descricao: `${descricao} na receptora ${rec.dados.brinco}${sufixo}`, animal: { ...rec.dados, papelReprodutivo: "RECEPTORA" as const } };
+    const descricao = descricoesAtivo(input.ativo, genitores!).item;
+    if (input.ativo.tipo === "PRENHEZ" && input.ativo.receptora.onde === "SITIO") {
+      const rec = input.ativo.receptora;
+      return { descricao: `${descricao} na receptora ${rec.dados.brinco}${sufixo}`, animal: { ...rec.dados, papelReprodutivo: "RECEPTORA" as const } };
+    }
     return { descricao: `${descricao}${sufixo}` };
   }
   const animal = input.animal!;
@@ -147,7 +156,7 @@ async function gravarArremateTx(tx: Prisma.TransactionClient, input: ArremateEnt
   const plano = planejarArremate(input);
   const genitores = input.ativo ? {
     doadora: await resolverGenitorTx(tx, input.ativo.doadora, "F", usuarioId, "ativo.doadora", input.propriedadeId),
-    touro: await resolverGenitorTx(tx, input.ativo.touro, "M", usuarioId, "ativo.touro", input.propriedadeId),
+    touro: input.ativo.touro ? await resolverGenitorTx(tx, input.ativo.touro, "M", usuarioId, "ativo.touro", input.propriedadeId) : null,
   } : null;
   const genitor = input.animal?.destino === "FORA" ? await genitorDoAnimalDeFora(tx, input.animal, usuarioId) : null;
   const operacao = await confirmarRascunhoOperacao(tx, montarOperacao(input, plano, usuarioId, genitores));
@@ -155,7 +164,7 @@ async function gravarArremateTx(tx: Prisma.TransactionClient, input: ArremateEnt
     const repetido = await tx.arremateLeilao.findUnique({ where: { operacaoId: operacao.id }, include: { condominios: { select: { id: true } }, ativos: { select: { id: true } } } });
     if (repetido) return { arremateId: repetido.id, operacaoId: operacao.id, condominioId: repetido.condominios[0]?.id ?? null, ...(repetido.ativos?.[0] ? { ativoId: repetido.ativos[0].id } : {}) };
   }
-  const noSitio = input.animal?.destino === "SITIO" || input.ativo?.receptora.onde === "SITIO";
+  const noSitio = input.animal?.destino === "SITIO" || (input.ativo?.tipo === "PRENHEZ" && input.ativo.receptora.onde === "SITIO");
   const itemAnimalId = noSitio ? operacao.itens.find((item) => item.ordem === 1)?.animalId ?? null : null;
   if (noSitio && !itemAnimalId) throw new LeiloesError("CONFLITO", input.ativo ? "A receptora não foi cadastrada no rebanho" : "O animal do arremate não foi cadastrado no rebanho");
   if (input.ativo) return gravarAtivoTx(tx, input, input.ativo, genitores!, plano, operacao.id, itemAnimalId, usuarioId);
@@ -185,7 +194,7 @@ async function gravarArremateTx(tx: Prisma.TransactionClient, input: ArremateEnt
   return { arremateId: arremate.id, operacaoId: operacao.id, condominioId: condominio.id };
 }
 
-async function criarArremateTx(tx: Prisma.TransactionClient, input: ArremateEntrada, plano: PlanoArremate, operacaoId: string, objeto: "ANIMAL" | "PRENHEZ", usuarioId: number | null) {
+async function criarArremateTx(tx: Prisma.TransactionClient, input: ArremateEntrada, plano: PlanoArremate, operacaoId: string, objeto: "ANIMAL" | "PRENHEZ" | "ASPIRACAO" | "EMBRIOES", usuarioId: number | null) {
   return tx.arremateLeilao.create({ data: {
     propriedadeId: input.propriedadeId, operacaoId, leilao: input.leilao.nome, data: new Date(`${input.leilao.data}T00:00:00Z`), lote: input.leilao.lote,
     leiloeiraId: input.leilao.leiloeiraId, vendedorId: input.leilao.vendedorId ?? null, numeroNota: input.leilao.numeroNota ?? null,
@@ -194,30 +203,36 @@ async function criarArremateTx(tx: Prisma.TransactionClient, input: ArremateEntr
   } });
 }
 
-/** Prenhez arrematada: ativo pendente (com a gestação na receptora, quando ela vem para o sítio) e condomínio do ativo. */
+/** Ativo arrematado (prenhez, aspiração, embriões): pendente, com a gestação na receptora quando a prenhez vem para o sítio, e condomínio do ativo. */
 async function gravarAtivoTx(
   tx: Prisma.TransactionClient, input: ArremateEntrada, ativo: AtivoArremateInput, genitores: GenitoresAtivo,
   plano: PlanoArremate, operacaoId: string, receptoraId: string | null, usuarioId: number | null,
 ) {
   const dataLeilao = new Date(`${input.leilao.data}T00:00:00Z`);
-  const arremate = await criarArremateTx(tx, input, plano, operacaoId, "PRENHEZ", usuarioId);
-  const previsao = new Date(`${ativo.previsaoParto}T00:00:00Z`);
-  const gestacao = receptoraId ? await tx.gestacaoAnimal.create({ data: {
-    animalId: receptoraId, propriedadeId: input.propriedadeId, confirmadaEm: dataLeilao, previsaoParto: previsao,
-    sexoFetal: ativo.sexoPrevisto ?? null, origem: "COMPRA_PRENHEZ", criadoPorId: usuarioId,
+  const arremate = await criarArremateTx(tx, input, plano, operacaoId, ativo.tipo, usuarioId);
+  const dia = (iso: string | null | undefined) => (iso ? new Date(`${iso}T00:00:00Z`) : null);
+  const prenhez = ativo.tipo === "PRENHEZ" ? ativo : null;
+  const gestacao = prenhez && receptoraId ? await tx.gestacaoAnimal.create({ data: {
+    animalId: receptoraId, propriedadeId: input.propriedadeId, confirmadaEm: dataLeilao, previsaoParto: dia(prenhez.previsaoParto),
+    sexoFetal: prenhez.sexoPrevisto ?? null, origem: "COMPRA_PRENHEZ", criadoPorId: usuarioId,
   } }) : null;
+  const quantidade = ativo.tipo === "EMBRIOES" ? ativo.quantidade : 1;
   const criado = await tx.ativoGenetico.create({ data: {
-    propriedadeId: input.propriedadeId, tipo: "PRENHEZ", descricao: descricaoPrenhez(genitores),
+    propriedadeId: input.propriedadeId, tipo: ativo.tipo, descricao: descricoesAtivo(ativo, genitores).ativo,
     doadoraId: genitores.doadora.animalId, doadoraExternaId: genitores.doadora.genitorExternoId,
-    touroId: genitores.touro.animalId, touroExternoId: genitores.touro.genitorExternoId,
-    dataPrevista: previsao, sexoPrevisto: ativo.sexoPrevisto ?? null,
-    custodianteId: ativo.receptora.onde === "FORA" ? ativo.receptora.custodianteId : null,
+    touroId: genitores.touro?.animalId ?? null, touroExternoId: genitores.touro?.genitorExternoId ?? null,
+    quantidade, disponivel: quantidade,
+    estadoEmbrioes: ativo.tipo === "EMBRIOES" ? ativo.estado : null,
+    local: ativo.tipo === "PRENHEZ" ? null : ativo.local ?? null,
+    dataPrevista: prenhez ? dia(prenhez.previsaoParto) : ativo.tipo === "ASPIRACAO" ? dia(ativo.dataPrevista) : null,
+    sexoPrevisto: prenhez?.sexoPrevisto ?? null,
+    custodianteId: prenhez?.receptora.onde === "FORA" ? prenhez.receptora.custodianteId : null,
     receptoraId, gestacaoId: gestacao?.id ?? null, arremateId: arremate.id, criadoPorId: usuarioId,
   } });
   await tx.itemOperacao.updateMany({ where: { operacaoId, ordem: 1 }, data: { ativoGeneticoId: criado.id } });
   await auditar(tx, {
     entidade: "AtivoGenetico", entidadeId: criado.id, acao: "CRIADO", animalId: receptoraId, usuarioId, propriedadeId: input.propriedadeId,
-    depois: { tipo: "PRENHEZ", arremateId: arremate.id, operacaoId, gestacaoId: gestacao?.id ?? null },
+    depois: { tipo: ativo.tipo, arremateId: arremate.id, operacaoId, gestacaoId: gestacao?.id ?? null },
   });
   if (!input.cotas) return { arremateId: arremate.id, operacaoId, condominioId: null, ativoId: criado.id };
   const condominio = await tx.condominioAnimal.create({ data: {

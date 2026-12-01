@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../lib/controles.fixture";
 import type { AtivoGenetico, ContagemAtivos } from "./api";
+import { alterarControle } from "../lib/controles.fixture";
 import { GeneticaModulo } from "./Genetica";
 
 afterEach(cleanup);
@@ -13,6 +14,7 @@ const base = (extra: Partial<AtivoGenetico>): AtivoGenetico => ({
   prazo: { atrasada: true, diasAtraso: 17, diasParaParto: -17 },
   condominioId: "cond-1", nossaParte: "50", socios: [{ nome: "Nós", parceiroId: null, percentual: "50", propria: true }, { nome: "João Batista", parceiroId: "joao", percentual: "50", propria: false }],
   cria: null, encerradoEm: null, motivoEncerramento: null, investido: "75600.00",
+  quantidade: 1, disponivel: 1, estadoEmbrioes: null, laboratorio: null, gerados: 0,
   ...extra,
 });
 const contagem: ContagemAtivos = { PRENHEZ: { total: 2, atrasadas: 1 }, ASPIRACAO: { total: 0 }, EMBRIOES: { total: 0, lotes: 0 } };
@@ -25,6 +27,7 @@ function montar() {
     ], contagem }),
     nascimento: vi.fn().mockResolvedValue({ criaAnimalId: "c", criaGenitorExternoId: null, condominioId: "x" }),
     perda: vi.fn().mockResolvedValue({ ok: true }),
+    resultado: vi.fn(), transferencia: vi.fn(),
     opcoes: vi.fn().mockResolvedValue({ parceiros: [{ id: "joao", nome: "João Batista", papeis: ["SOCIO_CONDOMINIO"] }], centrosCusto: [], categorias: [] }),
   };
   render(<GeneticaModulo podeLancar verValores api={api} />);
@@ -71,7 +74,7 @@ describe("GeneticaModulo", () => {
 it("prenhez concluída mostra a cria e não fala de sócios atuais", async () => {
   const api = {
     listar: vi.fn().mockResolvedValue({ itens: [base({ situacao: "CONCLUIDO", condominioId: null, nossaParte: "100", socios: [], prazo: null, encerradoEm: "2026-12-01", cria: { animalId: "c1", nome: "Animal SMK-CRIA1" } })], contagem }),
-    nascimento: vi.fn(), perda: vi.fn(), opcoes: vi.fn(),
+    nascimento: vi.fn(), perda: vi.fn(), resultado: vi.fn(), transferencia: vi.fn(), opcoes: vi.fn(),
   };
   render(<GeneticaModulo podeLancar verValores api={api} />);
   fireEvent.click(await screen.findByRole("button", { name: /Concluídas/ }));
@@ -79,4 +82,50 @@ it("prenhez concluída mostra a cria e não fala de sócios atuais", async () =>
   expect(within(cartao).getByText("Animal SMK-CRIA1")).toBeTruthy();
   expect(within(cartao).queryByText("Só nós")).toBeNull();
   expect(within(cartao).getByText("Nascimento").closest("li")?.className).toBe("feito");
+});
+
+describe("aspirações e embriões", () => {
+  const aspiracao = base({ id: "asp-1", tipo: "ASPIRACAO", descricao: "Aspiração Tiffany × livre acasalamento", touro: null, previsao: "2026-12-18", prazo: null, laboratorio: "In Vitro Brasil", local: { tipo: "FORA", nome: "In Vitro Brasil" } });
+  const lote = base({ id: "lote-1", tipo: "EMBRIOES", descricao: "Embriões Greta × Landau", previsao: null, prazo: null, quantidade: 20, disponivel: 9, estadoEmbrioes: "VITRIFICADO", laboratorio: "Canto Porto", local: { tipo: "FORA", nome: "Canto Porto" } });
+  function montarTipo(itens: AtivoGenetico[]) {
+    const api = {
+      listar: vi.fn().mockResolvedValue({ itens, contagem: { PRENHEZ: { total: 0, atrasadas: 0 }, ASPIRACAO: { total: 1 }, EMBRIOES: { total: 9, lotes: 1 } } }),
+      nascimento: vi.fn(), perda: vi.fn(), resultado: vi.fn().mockResolvedValue({ prenhezes: ["p"], loteId: "l" }), transferencia: vi.fn().mockResolvedValue({ prenhezes: ["p"], disponivel: 5 }),
+      opcoes: vi.fn().mockResolvedValue({ parceiros: [{ id: "joao", nome: "João Batista", papeis: ["SOCIO_CONDOMINIO"] }], centrosCusto: [], categorias: [] }),
+    };
+    render(<GeneticaModulo podeLancar verValores api={api} />);
+    return api;
+  }
+
+  it("registrar resultado da aspiração: pede o touro no livre acasalamento e envia frescos e vitrificados", async () => {
+    const api = montarTipo([aspiracao]);
+    fireEvent.click(await screen.findByRole("tab", { name: /Aspirações/ }));
+    const cartao = (await screen.findByText("Aspiração Tiffany × livre acasalamento")).closest("li")!;
+    fireEvent.click(within(cartao).getByRole("button", { name: "Registrar resultado" }));
+    const dialogo = await screen.findByRole("dialog");
+    fireEvent.change(within(dialogo).getByLabelText("Touro usado *"), { target: { value: "Landau" } });
+    fireEvent.change(within(dialogo).getByLabelText("Viáveis *"), { target: { value: "8" } });
+    fireEvent.change(within(dialogo).getByLabelText("Transferidos a fresco"), { target: { value: "3" } });
+    fireEvent.change(within(dialogo).getByLabelText("Vitrificados"), { target: { value: "5" } });
+    await alterarControle(within(dialogo).getByRole("combobox", { name: "Com quem estão as receptoras" }), { target: { value: "joao" } });
+    expect(within(dialogo).getByText(/3 prenhezes/)).toBeTruthy();
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Registrar resultado" }));
+    await waitFor(() => expect(api.resultado).toHaveBeenCalledWith("asp-1", expect.objectContaining({
+      touro: { novo: { nome: "Landau", registro: null } }, viaveis: 8,
+      frescos: { quantidade: 3, custodianteId: "joao", previsaoParto: null }, vitrificados: { quantidade: 5, local: "In Vitro Brasil" }, dono: { modo: "HERDAR" },
+    })));
+  });
+
+  it("transferir embriões do lote para receptoras de terceiros", async () => {
+    const api = montarTipo([lote]);
+    fireEvent.click(await screen.findByRole("tab", { name: /Embriões/ }));
+    const cartao = (await screen.findByText("Embriões Greta × Landau")).closest("li")!;
+    expect(within(cartao).getByText("9 de 20")).toBeTruthy();
+    fireEvent.click(within(cartao).getByRole("button", { name: "Transferir" }));
+    const dialogo = await screen.findByRole("dialog");
+    fireEvent.change(within(dialogo).getByLabelText("Quantidade *"), { target: { value: "4" } });
+    await alterarControle(within(dialogo).getByRole("combobox", { name: "Com quem estão as receptoras" }), { target: { value: "joao" } });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Transferir" }));
+    await waitFor(() => expect(api.transferencia).toHaveBeenCalledWith("lote-1", expect.objectContaining({ quantidade: 4, custodianteId: "joao", dono: { modo: "HERDAR" } })));
+  });
 });

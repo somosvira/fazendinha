@@ -7,7 +7,7 @@ import { z } from "zod";
 import { exigeArea, exigePermissao, getUsuario } from "../middleware/permissao.js";
 import { FinanceiroError } from "../services/financeiro/regras.js";
 import { registrarArremate } from "../services/leiloes/arremates.js";
-import { contagemAtivos, listarAtivos, registrarNascimentoPrenhez, registrarPerdaAtivo } from "../services/leiloes/ativos.js";
+import { contagemAtivos, listarAtivos, registrarNascimentoPrenhez, registrarPerdaAtivo, registrarResultadoAspiracao, transferirEmbrioes } from "../services/leiloes/ativos.js";
 import { hojeFazenda } from "../services/pecuaria/rebanho/regras.js";
 import { descartarProposta, detalheProposta, lerConfiguracao, linkDocumento, listarPropostas, MAX_DOCUMENTO_ARREMATE_BYTES, receberDocumento, salvarConfiguracao } from "../services/leiloes/caixa.js";
 import { ajustarComposicao, detalheCondominio, listarArremates, listarCondominios } from "../services/leiloes/condominios.js";
@@ -96,6 +96,18 @@ export const leiloesRouter = new Hono()
       const corpo = escopoCorpoSchema.parse(await c.req.json());
       const propriedadeId = await resolverEscopoEscrita(c, corpo.propriedadeId);
       return c.json(await registrarNascimentoPrenhez(c.req.param("id"), corpo as never, propriedadeId, autor(c)), 201);
+    } catch (e) { return falhaLeiloes(c, e); }
+  })
+  .post("/leiloes/ativos/:id/resultado", exigePermissao("lancar"), async (c) => {
+    try {
+      const corpo = escopoCorpoSchema.parse(await c.req.json());
+      return c.json(await registrarResultadoAspiracao(c.req.param("id"), corpo as never, await resolverEscopoEscrita(c, corpo.propriedadeId), autor(c)), 201);
+    } catch (e) { return falhaLeiloes(c, e); }
+  })
+  .post("/leiloes/ativos/:id/transferencia", exigePermissao("lancar"), async (c) => {
+    try {
+      const corpo = escopoCorpoSchema.parse(await c.req.json());
+      return c.json(await transferirEmbrioes(c.req.param("id"), corpo as never, await resolverEscopoEscrita(c, corpo.propriedadeId), autor(c)), 201);
     } catch (e) { return falhaLeiloes(c, e); }
   })
   .post("/leiloes/ativos/:id/perda", exigePermissao("lancar"), async (c) => {

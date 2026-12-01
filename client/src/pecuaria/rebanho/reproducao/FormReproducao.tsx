@@ -293,12 +293,13 @@ export function FormReproducao({
     acao === "avaliacao" && resultado === "NEGATIVO" && !!gestacaoDoFato;
   // Herança de participação: de onde a cria herda os sócios (mãe em condomínio, prenhez comprada, doadora da TE).
   const [origemHeranca, setOrigemHeranca] = useState<OrigemHerancaCria | null>(null);
+  const [herdaSociosOculto, setHerdaSociosOculto] = useState(false);
   const [donoCria, setDonoCria] = useState<DecisaoDono>({ modo: "HERDAR" });
   const gestacaoParaHeranca = demandaInicial?.gestacaoId ?? gestacaoDoFato?.id ?? null;
   useEffect(() => {
     if (acao !== "parto" || !animalId || !data) { setOrigemHeranca(null); return; }
     let vigente = true;
-    previaHerancaCria({ animalId, data, gestacaoId: gestacaoParaHeranca }).then((r) => { if (vigente) { setOrigemHeranca(r.origem); setDonoCria({ modo: "HERDAR" }); } }).catch(() => { if (vigente) setOrigemHeranca(null); });
+    previaHerancaCria({ animalId, data, gestacaoId: gestacaoParaHeranca }).then((r) => { if (vigente) { setOrigemHeranca(r.origem); setHerdaSociosOculto(!r.origem && !!r.herdaSocios); setDonoCria({ modo: "HERDAR" }); } }).catch(() => { if (vigente) setOrigemHeranca(null); });
     return () => { vigente = false; };
   }, [acao, animalId, data, gestacaoParaHeranca]);
   const exigeEvidenciaClasse = acao === "situacao" && !!classeReprodutiva;
@@ -880,6 +881,7 @@ export function FormReproducao({
         {acao === "parto" && origemHeranca && dadosParto.desfecho !== "ABORTO" && <section className="repro-dono-cria" aria-labelledby="repro-dono-cria-titulo"><h3 id="repro-dono-cria-titulo" className="mb-2 text-sm font-semibold text-ink">Quem é dono da cria</h3>
           <DonoCria origem={{ titulo: { PRENHEZ: "Herdado da prenhez", DOADORA: "Herdado da doadora", MAE: "Herdado da mãe" }[origemHeranca.tipo], descricao: `${origemHeranca.descricao}, composição vigente em ${data.split("-").reverse().join("/")}`, cotas: origemHeranca.cotas }}
             valor={donoCria} onChange={setDonoCria} rotuloHerdar={{ PRENHEZ: "Como a prenhez", DOADORA: "Como a doadora", MAE: "Como a mãe" }[origemHeranca.tipo]} /></section>}
+        {acao === "parto" && herdaSociosOculto && dadosParto.desfecho !== "ABORTO" && <p className="text-sm text-ink-3">A cria herda os sócios do condomínio de onde veio. Os percentuais ficam em Leilões.</p>}
         {acao === "parto" && <PartoCampos revelarPos={revelarPos} revelarDestino={revelarDestino} revelarEscore={revelarEscore} revelarExplicacao={revelarExplicacao} lotesCarregando={catalogosCarregando} onDestinoPendente={setDestinoCriaPendente} valor={dadosParto} onChange={setDadosParto} crias={crias} setCrias={setCrias} lotes={lotes} lactacao={lactacao} setLactacao={setLactacao} animalId={animalId} propriedadeId={propriedadeId ?? undefined} />}
         {acao === "situacao" &&
           seletor("situacao", "Situação inicial", situacao, valor => { if (valor === "VAZIA" || valor === "DESCONHECIDA") setSituacao(valor); }, [

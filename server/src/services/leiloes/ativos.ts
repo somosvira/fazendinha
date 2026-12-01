@@ -8,8 +8,9 @@ import { criarGenitorTx } from "../pecuaria/rebanho/genitores.js";
 import { auditar } from "../pecuaria/rebanho/regras.js";
 import { transacaoPecuaria } from "../pecuaria/transacao.js";
 import { cotasHerdadas, situacaoPrenhez } from "./heranca.calc.js";
-import { criarCondominioHerdadoTx, encerrarCondominioTx } from "./heranca.js";
-import { decisaoDonoSchema, LeiloesError } from "./schemas.js";
+import { criarCondominioHerdadoTx, encerrarCondominioTx, exigirSociosAjusteTx } from "./heranca.js";
+import { resolverGenitorTx } from "./genitor-ref.js";
+import { decisaoDonoSchema, genitorRefSchema, LeiloesError, type CotaInput } from "./schemas.js";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const dataIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida");
@@ -46,6 +47,7 @@ const includeAtivo = {
   criaAnimal: { select: { id: true, nome: true, brinco: true } },
   criaGenitorExterno: { select: { id: true, nome: true } },
   origemAtivo: { select: { id: true, descricao: true } },
+  _count: { select: { gerados: true } },
   arremate: { select: { leilao: true, lote: true, data: true, operacao: { select: { valorTotal: true } } } },
   condominios: {
     where: { encerradoEm: null },
@@ -72,7 +74,9 @@ function montarAtivoDTO(a: AtivoCompleto, verValores: boolean, hoje: string) {
       : { tipo: "FORA" as const, nome: a.custodiante?.nome ?? a.local ?? "Fora do rebanho" },
     previsao,
     sexoPrevisto: a.sexoPrevisto,
-    prazo: a.situacao === "PENDENTE" ? situacaoPrenhez(previsao, hoje) : null,
+    prazo: a.situacao === "PENDENTE" && a.tipo === "PRENHEZ" ? situacaoPrenhez(previsao, hoje) : null,
+    quantidade: a.quantidade, disponivel: a.disponivel, estadoEmbrioes: a.estadoEmbrioes, laboratorio: a.local,
+    gerados: a._count.gerados,
     condominioId: cond?.id ?? null,
     nossaParte: cond ? nossa?.percentual.toString() ?? null : "100",
     socios: (vigente?.cotas ?? []).map((c) => ({ nome: c.propria ? "Nós" : c.parceiro?.nome ?? "Sócio", parceiroId: c.parceiroId, percentual: c.percentual.toString(), propria: c.propria })),
@@ -129,6 +133,7 @@ export async function registrarNascimentoPrenhez(id: string, entrada: Nascimento
     if (ativo.receptoraId) throw new LeiloesError("CONFLITO", `Registre o parto na receptora ${ativo.receptora?.brinco ?? ""}, em Pecuária`.replace("  ", " "));
     const vigente = ativo.condominios[0]?.composicoes[0] ?? null;
     const origem = vigente?.cotas.map((c) => ({ propria: c.propria, parceiroId: c.parceiroId, percentual: c.percentual.toString() })) ?? null;
+    await exigirSociosAjusteTx(tx, input.dono);
     const cotas = cotasHerdadas(origem, input.dono);
 
     let criaAnimalId: string | null = null;
@@ -173,5 +178,127 @@ export async function registrarPerdaAtivo(id: string, entrada: z.input<typeof pe
     if (ativo.gestacaoId) await tx.gestacaoAnimal.update({ where: { id: ativo.gestacaoId }, data: { encerradaEm: data, tipoEncerramento: "PERDA", motivoEncerramento: motivo } });
     for (const c of ativo.condominios) await encerrarCondominioTx(tx, c, input.data);
     await auditar(tx, { entidade: "AtivoGenetico", entidadeId: ativo.id, acao: "PERDIDO", animalId: ativo.receptoraId, usuarioId, propriedadeId, depois: { motivo: texto } });
+  });
+}
+
+// ---------- aspiração e embriões (entrega 3) ----------
+
+const GESTACAO_DIAS = 283;
+const somarDias = (iso: string, dias: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + dias * 86_400_000);
+
+export const resultadoAspiracaoSchema = z.object({
+  propriedadeId: z.number().int().positive().optional(),
+  data: dataIso,
+  /** Obrigatório quando a aspiração foi comprada com "livre acasalamento" e há embriões. */
+  touro: genitorRefSchema.nullable().optional(),
+  viaveis: z.number().int().min(0).max(200),
+  frescos: z.object({ quantidade: z.number().int().min(1), custodianteId: uuid, previsaoParto: dataIso.nullable().optional() }).strict().optional(),
+  vitrificados: z.object({ quantidade: z.number().int().min(1), local: z.string().trim().max(120).nullable().optional() }).strict().optional(),
+  dono: decisaoDonoSchema.default({ modo: "HERDAR" }),
+}).strict();
+
+export const transferenciaSchema = z.object({
+  propriedadeId: z.number().int().positive().optional(),
+  data: dataIso,
+  quantidade: z.number().int().min(1),
+  custodianteId: uuid,
+  previsaoParto: dataIso.nullable().optional(),
+  dono: decisaoDonoSchema.default({ modo: "HERDAR" }),
+}).strict();
+
+type Genitores = { doadoraId: string | null; doadoraExternaId: string | null; touroId: string | null; touroExternoId: string | null; doadoraNome: string; touroNome: string };
+
+/** Prenhezes geradas de um ativo (aspiração ou lote), cada uma com o condomínio herdado. */
+async function gerarPrenhezesTx(tx: Prisma.TransactionClient, input: {
+  origem: AtivoCompleto; genitores: Genitores; quantidade: number; data: string; previsao: string | null; custodianteId: string;
+  cotas: CotaInput[] | null; herdadaDeId: string | null; motivoAjuste: string | null; propriedadeId: number; usuarioId: number | null;
+}) {
+  const ids: string[] = [];
+  for (let i = 0; i < input.quantidade; i++) {
+    const p = await tx.ativoGenetico.create({ data: {
+      propriedadeId: input.propriedadeId, tipo: "PRENHEZ", descricao: `Prenhez ${input.genitores.doadoraNome} × ${input.genitores.touroNome}`,
+      doadoraId: input.genitores.doadoraId, doadoraExternaId: input.genitores.doadoraExternaId, touroId: input.genitores.touroId, touroExternoId: input.genitores.touroExternoId,
+      dataPrevista: input.previsao ? new Date(`${input.previsao}T00:00:00Z`) : somarDias(input.data, GESTACAO_DIAS),
+      custodianteId: input.custodianteId, origemAtivoId: input.origem.id, criadoPorId: input.usuarioId,
+    } });
+    if (input.cotas) await criarCondominioHerdadoTx(tx, { propriedadeId: input.propriedadeId, alvo: { ativoGeneticoId: p.id }, cotas: input.cotas, data: input.data, herdadaDeId: input.herdadaDeId, motivoAjuste: input.motivoAjuste, usuarioId: input.usuarioId });
+    ids.push(p.id);
+  }
+  return ids;
+}
+
+function heranca(ativo: AtivoCompleto, dono: z.infer<typeof decisaoDonoSchema>) {
+  const vigente = ativo.condominios[0]?.composicoes[0] ?? null;
+  const origem = vigente?.cotas.map((c) => ({ propria: c.propria, parceiroId: c.parceiroId, percentual: c.percentual.toString() })) ?? null;
+  return { cotas: cotasHerdadas(origem, dono), herdadaDeId: vigente?.id ?? null, motivoAjuste: dono.modo === "AJUSTAR" ? dono.motivo ?? null : null };
+}
+
+export async function registrarResultadoAspiracao(id: string, entrada: z.input<typeof resultadoAspiracaoSchema>, propriedadeId: number, usuarioId: number | null) {
+  const input = resultadoAspiracaoSchema.parse(entrada);
+  const frescos = input.frescos?.quantidade ?? 0;
+  const vitrificados = input.vitrificados?.quantidade ?? 0;
+  if (frescos + vitrificados > input.viaveis) throw new LeiloesError("VALIDACAO", `Transferidos e vitrificados passam dos ${input.viaveis} viáveis`, "viaveis");
+  return transacaoPecuaria(async (tx) => {
+    const ativo = await prenhezPendenteTx(tx, id, propriedadeId);
+    if (ativo.tipo !== "ASPIRACAO") throw new LeiloesError("VALIDACAO", "Só aspirações têm resultado");
+    const gera = frescos + vitrificados > 0;
+    let touro = ativo.touroId || ativo.touroExternoId
+      ? { animalId: ativo.touroId, genitorExternoId: ativo.touroExternoId, nome: nomeAnimal(ativo.touro) ?? ativo.touroExterno?.nome ?? "Touro" }
+      : null;
+    if (input.touro) touro = await resolverGenitorTx(tx, input.touro, "M", usuarioId, "touro", propriedadeId);
+    if (gera && !touro) throw new LeiloesError("VALIDACAO", "Informe o touro usado na aspiração", "touro");
+    await exigirSociosAjusteTx(tx, input.dono);
+    const h = heranca(ativo, input.dono);
+    const genitores: Genitores = {
+      doadoraId: ativo.doadoraId, doadoraExternaId: ativo.doadoraExternaId, touroId: touro?.animalId ?? null, touroExternoId: touro?.genitorExternoId ?? null,
+      doadoraNome: nomeAnimal(ativo.doadora) ?? ativo.doadoraExterna?.nome ?? "Doadora", touroNome: touro?.nome ?? "livre acasalamento",
+    };
+    const prenhezes = frescos ? await gerarPrenhezesTx(tx, {
+      origem: ativo, genitores, quantidade: frescos, data: input.data, previsao: input.frescos!.previsaoParto ?? null, custodianteId: input.frescos!.custodianteId,
+      ...h, propriedadeId, usuarioId,
+    }) : [];
+    let loteId: string | null = null;
+    if (vitrificados) {
+      const lote = await tx.ativoGenetico.create({ data: {
+        propriedadeId, tipo: "EMBRIOES", descricao: `Embriões ${genitores.doadoraNome} × ${genitores.touroNome}`,
+        doadoraId: genitores.doadoraId, doadoraExternaId: genitores.doadoraExternaId, touroId: genitores.touroId, touroExternoId: genitores.touroExternoId,
+        quantidade: vitrificados, disponivel: vitrificados, estadoEmbrioes: "VITRIFICADO", local: input.vitrificados!.local ?? ativo.local ?? null,
+        origemAtivoId: ativo.id, criadoPorId: usuarioId,
+      } });
+      if (h.cotas) await criarCondominioHerdadoTx(tx, { propriedadeId, alvo: { ativoGeneticoId: lote.id }, cotas: h.cotas, data: input.data, herdadaDeId: h.herdadaDeId, motivoAjuste: h.motivoAjuste, usuarioId });
+      loteId = lote.id;
+    }
+    await tx.ativoGenetico.update({ where: { id: ativo.id }, data: {
+      situacao: "CONCLUIDO", encerradoEm: new Date(`${input.data}T00:00:00Z`),
+      motivoEncerramento: gera ? `${input.viaveis} viáveis: ${frescos} transferidos, ${vitrificados} vitrificados` : "Sem embriões viáveis",
+      // Livre acasalamento definido no resultado: o touro passa a constar no ativo e no nome.
+      ...(touro && !ativo.touroId && !ativo.touroExternoId ? { touroId: touro.animalId, touroExternoId: touro.genitorExternoId, descricao: `Aspiração ${genitores.doadoraNome} × ${touro.nome}` } : {}),
+    } });
+    for (const c of ativo.condominios) await encerrarCondominioTx(tx, c, input.data);
+    await auditar(tx, { entidade: "AtivoGenetico", entidadeId: ativo.id, acao: "RESULTADO_ASPIRACAO", animalId: null, usuarioId, propriedadeId, depois: { viaveis: input.viaveis, prenhezes, loteId } });
+    return { prenhezes, loteId };
+  });
+}
+
+export async function transferirEmbrioes(id: string, entrada: z.input<typeof transferenciaSchema>, propriedadeId: number, usuarioId: number | null) {
+  const input = transferenciaSchema.parse(entrada);
+  return transacaoPecuaria(async (tx) => {
+    const ativo = await prenhezPendenteTx(tx, id, propriedadeId);
+    if (ativo.tipo !== "EMBRIOES") throw new LeiloesError("VALIDACAO", "Só lotes de embriões são transferidos");
+    if (input.quantidade > ativo.disponivel) throw new LeiloesError("VALIDACAO", `O lote tem só ${ativo.disponivel} embriões disponíveis`, "quantidade");
+    await exigirSociosAjusteTx(tx, input.dono);
+    const genitores: Genitores = {
+      doadoraId: ativo.doadoraId, doadoraExternaId: ativo.doadoraExternaId, touroId: ativo.touroId, touroExternoId: ativo.touroExternoId,
+      doadoraNome: nomeAnimal(ativo.doadora) ?? ativo.doadoraExterna?.nome ?? "Doadora", touroNome: nomeAnimal(ativo.touro) ?? ativo.touroExterno?.nome ?? "Touro",
+    };
+    const prenhezes = await gerarPrenhezesTx(tx, {
+      origem: ativo, genitores, quantidade: input.quantidade, data: input.data, previsao: input.previsaoParto ?? null, custodianteId: input.custodianteId,
+      ...heranca(ativo, input.dono), propriedadeId, usuarioId,
+    });
+    const disponivel = ativo.disponivel - input.quantidade;
+    await tx.ativoGenetico.update({ where: { id: ativo.id }, data: { disponivel, ...(disponivel === 0 ? { situacao: "CONCLUIDO", encerradoEm: new Date(`${input.data}T00:00:00Z`) } : {}) } });
+    if (disponivel === 0) for (const c of ativo.condominios) await encerrarCondominioTx(tx, c, input.data);
+    await auditar(tx, { entidade: "AtivoGenetico", entidadeId: ativo.id, acao: "TRANSFERENCIA", animalId: null, usuarioId, propriedadeId, depois: { quantidade: input.quantidade, prenhezes, disponivel } });
+    return { prenhezes, disponivel };
   });
 }

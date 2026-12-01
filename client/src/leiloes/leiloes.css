@@ -218,3 +218,7 @@
 .lei-objeto label:has(input:checked) { border-color: var(--primary); background: var(--campo-pasto-claro); }
 .lei-objeto input { position: absolute; opacity: 0; pointer-events: none; }
 .lei-objeto label:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+.lei-gera { padding: 12px 14px; border-radius: var(--fin-radius-panel); background: var(--fin-heading); color: #fff; }
+.lei-gera h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: #b9cdc9; }
+.lei-gera ul { margin: 0; padding-left: 18px; font-size: 14px; }
+.lei-gera b { color: #7fe0d6; }

@@ -82,6 +82,22 @@ export const ativoArremateSchema = z.discriminatedUnion("tipo", [
     sexoPrevisto: z.enum(["F", "M"]).nullable().optional(),
     receptora: receptoraArremateSchema,
   }).strict(),
+  z.object({
+    tipo: z.literal("ASPIRACAO"),
+    doadora: genitorRefSchema,
+    /** null = livre acasalamento (o touro é definido no resultado). */
+    touro: genitorRefSchema.nullable(),
+    dataPrevista: dataIso.nullable().optional(),
+    local: z.string().trim().max(120).nullable().optional(),
+  }).strict(),
+  z.object({
+    tipo: z.literal("EMBRIOES"),
+    doadora: genitorRefSchema,
+    touro: genitorRefSchema,
+    quantidade: z.number().int().min(1, "Informe a quantidade de embriões").max(500),
+    estado: z.enum(["VITRIFICADO", "FRESCO"]),
+    local: z.string().trim().max(120).nullable().optional(),
+  }).strict(),
 ]);
 export type AtivoArremateInput = z.infer<typeof ativoArremateSchema>;
 
@@ -131,7 +147,7 @@ export const registrarArremateSchema = z.object({
     if (total !== input.lance.parcelas) ctx.addIssue({ code: "custom", path: ["pagamento", "grupos"], message: `Os grupos somam ${total} parcelas, mas o lance tem ${input.lance.parcelas}` });
   }
   if (!input.animal === !input.ativo) ctx.addIssue({ code: "custom", path: ["ativo"], message: "Informe o animal ou o ativo de genética arrematado, não os dois" });
-  if (input.ativo?.receptora.onde === "SITIO" && input.ativo.receptora.dados.sexo !== "F") ctx.addIssue({ code: "custom", path: ["ativo", "receptora", "dados", "sexo"], message: "A receptora é uma fêmea" });
+  if (input.ativo?.tipo === "PRENHEZ" && input.ativo.receptora.onde === "SITIO" && input.ativo.receptora.dados.sexo !== "F") ctx.addIssue({ code: "custom", path: ["ativo", "receptora", "dados", "sexo"], message: "A receptora é uma fêmea" });
   if (input.animal?.destino === "FORA" && !input.cotas) ctx.addIssue({ code: "custom", path: ["animal", "destino"], message: "Animal que fica com outra pessoa só entra como condomínio" });
 });
 export type RegistrarArremateInput = z.infer<typeof registrarArremateSchema>;

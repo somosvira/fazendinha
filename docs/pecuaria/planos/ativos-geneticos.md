@@ -188,3 +188,12 @@ As mesmas do condomínio: área `leiloes` (e `pecuaria` para o parto no rebanho)
 - **Cria que fica fora** sempre ganha condomínio, mesmo 100% nossa, para não sumir do sistema. Sem composição de origem, a composição é AJUSTE com motivo padrão.
 - **Anular o parto** encerra os condomínios herdados e reabre a prenhez. A correção do parto não refaz a herança.
 - A prévia da herança no formulário de parto vem de `GET /api/pecuaria/rebanho/reproducao/heranca-cria`.
+
+## O que mudou na implementação (entrega 3)
+
+- **Aspiração e lote de embriões** entram pelo "Registrar arremate". Aspiração com o touro em branco = livre acasalamento; o touro é informado no resultado e passa a constar no nome.
+- **Registrar resultado** gera as prenhezes (frescos transferidos em receptoras de terceiros) e um lote vitrificado, todos com a composição herdada da aspiração.
+- **Transferir** um lote gera prenhezes com quem está com as receptoras e baixa o disponível; ao zerar, o lote é concluído.
+- Previsão de parto padrão: data da transferência + 283 dias.
+- **Fica para a entrega 3b:** receber o lote no sítio (material genético e entrada de estoque valorizada) e a TE em receptoras nossas a partir do lote. Até lá, embriões para receptoras do sítio são cadastrados em Pecuária, e a herança pela doadora em condomínio cobre a cria.
+- Segurança: a prévia de herança no parto só mostra sócios e percentuais a quem tem a área Leilões; mudar os donos da cria no parto exige essa área; o ajuste aceita só sócios ativos; doadora ou touro do rebanho só valem no sítio de escrita.

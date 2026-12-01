@@ -5,12 +5,13 @@ import { prisma } from "../../db.js";
 import { exigirNoEscopo } from "../pecuaria/rebanho/animais.js";
 import { auditar } from "../pecuaria/rebanho/regras.js";
 import { cotasHerdadas } from "./heranca.calc.js";
+import { LeiloesError } from "./schemas.js";
 import { percentualEmUnidades, unidadesEmPercentual } from "./rateio.calc.js";
 import type { CotaInput } from "./schemas.js";
 
 const dataUtc = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
-type AlvoHeranca = { animalId: string } | { genitorExternoId: string; custodianteId: string };
+type AlvoHeranca = { animalId: string } | { genitorExternoId: string; custodianteId: string } | { ativoGeneticoId: string };
 
 /**
  * Condomínio da cria. `cotas` null = só nós: não há condomínio, exceto para cria que fica fora do rebanho,
@@ -27,6 +28,7 @@ export async function criarCondominioHerdadoTx(
     propriedadeId: input.propriedadeId,
     animalId: "animalId" in input.alvo ? input.alvo.animalId : null,
     genitorExternoId: "genitorExternoId" in input.alvo ? input.alvo.genitorExternoId : null,
+    ativoGeneticoId: "ativoGeneticoId" in input.alvo ? input.alvo.ativoGeneticoId : null,
     custodianteId: "custodianteId" in input.alvo ? input.alvo.custodianteId : null,
     criadoPorId: input.usuarioId,
   } });
@@ -114,6 +116,15 @@ export async function origemHerancaTx(
   return k ? { tipo: "MAE", composicaoId: k.id, descricao: "Condomínio da mãe", cotas: cotasDe(k) } : null;
 }
 
+/** Ajuste manual dos donos: só sócios cadastrados e ativos (os herdados vêm da composição de origem). */
+export async function exigirSociosAjusteTx(tx: Prisma.TransactionClient, decisao: { modo: string; cotas?: CotaInput[] }) {
+  if (decisao.modo !== "AJUSTAR") return;
+  const ids = [...new Set((decisao.cotas ?? []).flatMap((c) => ("parceiroId" in c ? [c.parceiroId] : [])))];
+  if (!ids.length) return;
+  const ativos = new Set((await tx.parceiro.findMany({ where: { id: { in: ids }, ativo: true }, select: { id: true } })).map((p) => p.id));
+  if (ids.some((id) => !ativos.has(id))) throw new LeiloesError("VALIDACAO", "Selecione sócios cadastrados e ativos", "donoCria.cotas");
+}
+
 /** Aplica a herança às crias vivas do parto e conclui (ou perde) a prenhez comprada ligada à gestação. */
 export async function aplicarHerancaPartoTx(
   tx: Prisma.TransactionClient,
@@ -125,6 +136,7 @@ export async function aplicarHerancaPartoTx(
 ) {
   const { origem } = input;
   if (!origem) return [];
+  await exigirSociosAjusteTx(tx, input.decisao);
   const cotas = cotasHerdadas(origem.cotas.length ? origem.cotas : null, input.decisao);
   const condominios: string[] = [];
   for (const cria of input.crias) {

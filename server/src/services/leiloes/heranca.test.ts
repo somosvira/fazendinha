@@ -108,3 +108,14 @@ describe("desfazerHerancaPartoTx", () => {
     expect(tx.condominioAnimal.update).toHaveBeenCalledWith({ where: { id: "cond-at" }, data: { encerradoEm: null } });
   });
 });
+
+describe("ajuste dos donos da cria", () => {
+  it("recusa sócio que não está cadastrado e ativo", async () => {
+    const { tx } = txAplicar();
+    (tx as Record<string, unknown>).parceiro = { findMany: vi.fn(async () => [{ id: "joao" }]) };
+    await expect(aplicarHerancaPartoTx(tx as never, {
+      origem: origemPrenhez, crias: [{ animalId: "cria-1" }], data: "2027-06-12", propriedadeId: 1, usuarioId: 7, desfecho: "NASCIMENTO",
+      decisao: { modo: "AJUSTAR", motivo: "Acordo entre sócios", cotas: [{ propria: true, percentual: "50" }, { parceiroId: "desconhecido", percentual: "50" }] },
+    })).rejects.toMatchObject({ code: "VALIDACAO", message: "Selecione sócios cadastrados e ativos" });
+  });
+});

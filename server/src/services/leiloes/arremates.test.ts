@@ -254,3 +254,31 @@ describe("arremate de prenhez", () => {
     expect(r.error?.issues.map((i) => i.message)).toContain("Informe o animal ou o ativo de genética arrematado, não os dois");
   });
 });
+
+describe("arremate de aspiração e embriões", () => {
+  const comum = (ativo: unknown) => registrarArremateSchema.parse({
+    leilao: { nome: "Pintado Brasil", data: "2026-10-10", lote: "44", leiloeiraId: LEILOEIRA },
+    ativo, lance: { valorParcela: 1000, parcelas: 30, comissaoPct: 0 }, pagamento: { primeiroVencimento: "2026-11-10" },
+    cotas: [{ propria: true, percentual: "25" }, { parceiroId: JOAO, percentual: "75" }], centroCustoId: CENTRO,
+  });
+
+  it("aspiração com livre acasalamento: ativo sem touro, data agendada e laboratório", async () => {
+    const { tx, criados } = txFalso();
+    deps.confirmarRascunhoOperacao.mockResolvedValue({ id: "op-a", numero: 1, itens: [{ ordem: 1, animalId: null }] });
+    await registrarArremateTx(tx, { ...comum({ tipo: "ASPIRACAO", doadora: { animalId: DOADORA_REBANHO }, touro: null, dataPrevista: "2026-12-18", local: "In Vitro Brasil" }), propriedadeId: 1 }, 7);
+    const op = deps.confirmarRascunhoOperacao.mock.calls[0][1];
+    expect(op.itens[0].descricao).toBe("Aspiração Aurora FIV do Cedro × livre acasalamento (nossa parte de 25%)");
+    expect(criados.arremate[0]).toMatchObject({ objeto: "ASPIRACAO" });
+    expect(criados.ativo[0]).toMatchObject({ tipo: "ASPIRACAO", touroId: null, touroExternoId: null, dataPrevista: new Date("2026-12-18T00:00:00Z"), local: "In Vitro Brasil", quantidade: 1, disponivel: 1 });
+    expect(criados.condominio[0]).toMatchObject({ ativoGeneticoId: "ativo-1" });
+  });
+
+  it("lote de embriões: quantidade, disponível e estado", async () => {
+    const { tx, criados } = txFalso();
+    deps.confirmarRascunhoOperacao.mockResolvedValue({ id: "op-e", numero: 2, itens: [{ ordem: 1, animalId: null }] });
+    await registrarArremateTx(tx, { ...comum({ tipo: "EMBRIOES", doadora: { animalId: DOADORA_REBANHO }, touro: { genitorExternoId: TOURO_EXTERNO }, quantidade: 20, estado: "VITRIFICADO", local: "Canto Porto" }), propriedadeId: 1 }, 7);
+    expect(deps.confirmarRascunhoOperacao.mock.calls[0][1].itens[0].descricao).toBe("20 embriões Aurora FIV do Cedro × Landau da Di Gênio (nossa parte de 25%)");
+    expect(criados.arremate[0]).toMatchObject({ objeto: "EMBRIOES" });
+    expect(criados.ativo[0]).toMatchObject({ tipo: "EMBRIOES", quantidade: 20, disponivel: 20, estadoEmbrioes: "VITRIFICADO", local: "Canto Porto", descricao: "Embriões Aurora FIV do Cedro × Landau da Di Gênio" });
+  });
+});

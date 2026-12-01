@@ -34,6 +34,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
 import { temPermissao } from "../../services/auth/papeis.js";
 import { getUsuario } from "../../middleware/permissao.js";
+import { temArea } from "../../services/auth/papeis.js";
 import { podeConsultarCustosPecuaria, podeVerValoresFinanceiros } from "../../services/pecuaria/custos/permissoes.js";
 import { PropriedadeError } from "../../services/propriedade.js";
 import { resolverEscopoEscrita, resolverEscopoLeitura } from "./escopo-custos.js";
@@ -165,7 +166,8 @@ export const reproducaoRouter = new Hono()
   .use("*", protegerCustosV4)
   .get("/partos/:id", async c => { try { return c.json(apresentarV4(c, await obterPartoOperacional(s.uuid.parse(c.req.param("id")), s.sitio.parse(await resolverEscopoLeitura(c))))); } catch(e) { return falhaV4(c,e); } })
   // Herança de participação: de onde a cria do parto herda os sócios (Leilões → condomínio).
-  .get("/heranca-cria", async c => { try { const q = z.object({ animalId: s.uuid, data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), gestacaoId: s.uuid.optional() }).parse(c.req.query()); return c.json(await previaHerancaCria(q, await resolverEscopoLeitura(c))); } catch(e) { return falhaV4(c,e); } })
+  // Sócios e percentuais são dados de Leilões: sem a área, a prévia só diz se a cria herda sócios.
+  .get("/heranca-cria", async c => { try { const q = z.object({ animalId: s.uuid, data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), gestacaoId: s.uuid.optional() }).parse(c.req.query()); const r = await previaHerancaCria(q, await resolverEscopoLeitura(c)); const u = getUsuario(c); return c.json(u && temArea(u, "leiloes") ? r : { origem: null, herdaSocios: !!r.origem }); } catch(e) { return falhaV4(c,e); } })
   .get("/biblioteca",c=>{try{return c.json(listarBibliotecaReprodutiva(z.string().max(200).parse(c.req.query("busca")??"")));}catch(e){return falhaV4(c,e);}})
   .post("/biblioteca/:id/copiar",validarV4(copiarReferenciaSchema),async c=>{try{const b=c.req.valid("json");return c.json(await copiarReferenciaReprodutiva(c.req.param("id"),{...b,propriedadeId:await resolverEscopoEscrita(c,b.propriedadeId)},usuarioV4(c)),201);}catch(e){return falhaV4(c,e);}})
   .get("/acompanhamento/politicas", async c=>{try{return c.json(await acompanhamento.listarPoliticasAcompanhamento(s.sitio.parse(await resolverEscopoLeitura(c))));}catch(e){return falhaV4(c,e);}})
@@ -360,6 +362,10 @@ export const reproducaoRouter = new Hono()
   .post("/partos", validarV4(s.partoSchema), async (c) => {
     try {
       const b = c.req.valid("json");
+      // Herdar é o padrão para todos; mudar os donos da cria (só nós, ajuste) é decisão de Leilões.
+      const u = getUsuario(c);
+      if (b.donoCria && b.donoCria.modo !== "HERDAR" && !(u && temArea(u, "leiloes")))
+        return c.json({ error: "Só quem tem acesso a Leilões pode mudar os donos da cria", code: "PERMISSAO" }, 403);
       return c.json(
         apresentarV4(c, await registros.criarParto(
           {

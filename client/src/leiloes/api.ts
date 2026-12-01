@@ -39,14 +39,17 @@ export type RegistrarArremateEnvio = {
     | { destino: "SITIO"; registro?: string | null; dados: { brinco: string; nome?: string | null; sexo: "F" | "M"; dataNascimento: string; aptidao: "LEITE" | "CORTE" | "REPRODUCAO"; papelReprodutivo?: "NENHUM" | "RECEPTORA" | "DOADORA" } }
     | { destino: "FORA"; custodianteId: string; nome: string; sexo: "F" | "M"; registro?: string | null };
   /** Ativo de genética arrematado (no lugar de `animal`). */
-  ativo?: {
-    tipo: "PRENHEZ";
-    doadora: GenitorRef;
-    touro: GenitorRef;
-    previsaoParto: string;
-    sexoPrevisto?: "F" | "M" | null;
-    receptora: { onde: "FORA"; custodianteId: string } | { onde: "SITIO"; dados: { brinco: string; sexo: "F"; dataNascimento: string; aptidao: "LEITE" | "CORTE" | "REPRODUCAO" } };
-  };
+  ativo?:
+    | {
+      tipo: "PRENHEZ";
+      doadora: GenitorRef;
+      touro: GenitorRef;
+      previsaoParto: string;
+      sexoPrevisto?: "F" | "M" | null;
+      receptora: { onde: "FORA"; custodianteId: string } | { onde: "SITIO"; dados: { brinco: string; sexo: "F"; dataNascimento: string; aptidao: "LEITE" | "CORTE" | "REPRODUCAO" } };
+    }
+    | { tipo: "ASPIRACAO"; doadora: GenitorRef; touro: GenitorRef | null; dataPrevista?: string | null; local?: string | null }
+    | { tipo: "EMBRIOES"; doadora: GenitorRef; touro: GenitorRef; quantidade: number; estado: "VITRIFICADO" | "FRESCO"; local?: string | null };
   lance: { valorParcela: number; parcelas: number; comissaoPct: number };
   pagamento: { primeiroVencimento?: string; frequencia: "MENSAL" | "SEMANAL"; comissaoVencimento?: string | null; grupos?: { quantidade: number; vencimento: string; mensal: boolean }[] };
   cotas: CotaEnvio[] | null;
@@ -108,6 +111,7 @@ export type AtivoGenetico = {
   socios: { nome: string; parceiroId: string | null; percentual: string; propria: boolean }[];
   cria: { animalId: string | null; nome: string | null } | null;
   encerradoEm: string | null; motivoEncerramento: string | null;
+  quantidade: number; disponivel: number; estadoEmbrioes: "VITRIFICADO" | "FRESCO" | null; laboratorio: string | null; gerados: number;
   investido?: string | null;
 };
 export type ContagemAtivos = { PRENHEZ: { total: number; atrasadas: number }; ASPIRACAO: { total: number }; EMBRIOES: { total: number; lotes: number } };
@@ -120,11 +124,23 @@ export type NascimentoEnvio = {
 };
 export const registrarNascimentoAtivo = (id: string, envio: NascimentoEnvio) =>
   req<{ criaAnimalId: string | null; criaGenitorExternoId: string | null; condominioId: string | null }>(`/ativos/${id}/nascimento`, { method: "POST", body: JSON.stringify(envio) });
+export type ResultadoAspiracaoEnvio = {
+  data: string; touro?: GenitorRef | null; viaveis: number;
+  frescos?: { quantidade: number; custodianteId: string; previsaoParto?: string | null };
+  vitrificados?: { quantidade: number; local?: string | null };
+  dono: DecisaoDono;
+};
+export const registrarResultadoAspiracao = (id: string, envio: ResultadoAspiracaoEnvio) =>
+  req<{ prenhezes: string[]; loteId: string | null }>(`/ativos/${id}/resultado`, { method: "POST", body: JSON.stringify(envio) });
+export type TransferenciaEnvio = { data: string; quantidade: number; custodianteId: string; previsaoParto?: string | null; dono: DecisaoDono };
+export const transferirEmbrioes = (id: string, envio: TransferenciaEnvio) =>
+  req<{ prenhezes: string[]; disponivel: number }>(`/ativos/${id}/transferencia`, { method: "POST", body: JSON.stringify(envio) });
 export const registrarPerdaAtivo = (id: string, envio: { data: string; motivo: string; observacao?: string | null }) =>
   req<{ ok: true }>(`/ativos/${id}/perda`, { method: "POST", body: JSON.stringify(envio) });
 export type OrigemHerancaCria = { tipo: "PRENHEZ" | "DOADORA" | "MAE"; descricao: string; cotas: { propria: boolean; parceiroId: string | null; percentual: string; nome: string }[] };
 /** Prévia da herança no parto (rota da Pecuária). */
-export async function previaHerancaCria(q: { animalId: string; data: string; gestacaoId?: string | null }): Promise<{ origem: OrigemHerancaCria | null }> {
+/** Sem a área Leilões o servidor só informa se a cria herda sócios (`herdaSocios`), sem nomes nem percentuais. */
+export async function previaHerancaCria(q: { animalId: string; data: string; gestacaoId?: string | null }): Promise<{ origem: OrigemHerancaCria | null; herdaSocios?: boolean }> {
   const params = new URLSearchParams({ animalId: q.animalId, data: q.data, ...(q.gestacaoId ? { gestacaoId: q.gestacaoId } : {}) });
   const r = await fetch(`/api/pecuaria/rebanho/reproducao/heranca-cria?${params}`, { headers: comPropriedade({}) });
   const corpo = await r.json().catch(() => ({}));
