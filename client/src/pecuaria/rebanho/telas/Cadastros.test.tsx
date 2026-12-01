@@ -486,14 +486,14 @@ describe("Cadastros do rebanho — genitores externos", () => {
 describe("Cadastros do rebanho — material genético", () => {
   const materiaisMock: MaterialGeneticoDTO[] = [
     {
-      id: "mg1", tipo: "SEMEN", tipoSemen: "SEXADO_FEMEA",
+      nome: "Sêmen Zeus (sexado fêmea)", ativo: true, produtos: [], id: "mg1", tipo: "SEMEN", tipoSemen: "SEXADO_FEMEA",
       touro: { tipo: "ANIMAL", id: "a1", nome: "Zeus", brinco: "001" },
       doadora: null, observacao: null,
       produto: { id: "p1", nome: "Sêmen Zeus (sexado fêmea)", unidade: "DOSE", ativo: true, categoriaNome: "Genética" },
       saldo: 12,
     },
     {
-      id: "mg2", tipo: "EMBRIAO", tipoSemen: null,
+      nome: "Embrião Touro X × Estrela", ativo: true, produtos: [], id: "mg2", tipo: "EMBRIAO", tipoSemen: null,
       touro: { tipo: "EXTERNO", id: "e1", nome: "Touro X", codigo: "TX1" },
       doadora: { tipo: "ANIMAL", id: "a2", nome: "Estrela", brinco: "002" },
       observacao: null,
@@ -510,15 +510,15 @@ describe("Cadastros do rebanho — material genético", () => {
     await screen.findAllByText("Sêmen Zeus (sexado fêmea)");
   }
 
-  it("lista sêmen e embrião com touro/doadora e saldo formatado", async () => {
+  it("lista sêmen e embrião com genitores e vínculos comerciais", async () => {
     await montarMaterialGenetico();
     const tabela = primeiro("table", "Material genético");
     expect(within(tabela).getByText("Sêmen Zeus (sexado fêmea)")).toBeTruthy();
     expect(within(tabela).getByText("001 Zeus")).toBeTruthy();
-    expect(within(tabela).getByText("12 doses")).toBeTruthy();
+    expect(within(tabela).getByRole("columnheader", { name: /Produtos vinculados/ })).toBeTruthy();
     expect(within(tabela).getByText("Embrião Touro X × Estrela")).toBeTruthy();
     expect(within(tabela).getByText("002 Estrela")).toBeTruthy();
-    expect(within(tabela).getByText("Sem estoque")).toBeTruthy();
+    expect(within(tabela).getAllByText("0")).toHaveLength(2);
   });
 
   it("deep-link do estoque abre a sub-aba e o material correto", async () => {
@@ -529,7 +529,7 @@ describe("Cadastros do rebanho — material genético", () => {
   });
 
   it("o link direto encontra material inativo e fechar remove o editor da URL", async () => {
-    const inativo = { ...materiaisMock[0], produto: { ...materiaisMock[0].produto, ativo: false } };
+    const inativo = { ...materiaisMock[0], ativo: false };
     vi.mocked(listarMaterialGenetico).mockImplementation(filtro => Promise.resolve(filtro?.incluirInativos ? [inativo] : []));
     window.history.replaceState({}, "", "/configuracoes/pecuaria/genetica/material-genetico?material=mg1");
     const tela = render(<Cadastros cadastro="material-genetico" embutido />);

@@ -18,3 +18,15 @@ it("consulta somente os fatos previamente autorizados, excluindo material não a
  const r=await produtosUtilizadosTx(tx,[{fonteId:"f",tipoFonte:"APLICACAO",natureza:"MATERIAL",estado:"DESCONHECIDO",animalId:"a",valor:null},{fonteId:"ignorado",tipoFonte:"TENTATIVA",natureza:"MATERIAL",estado:"NAO_APLICAVEL",animalId:"a",valor:null}],true);
  expect(findMany.mock.calls[0][0].where).toEqual({id:{in:["f"]}});expect(tentativa).not.toHaveBeenCalled();expect(r[0]).toMatchObject({produto:"Produto",quantidade:null,custo:null});
 });
+
+it("usa nome, unidade e produto históricos da baixa escolhida em uma tentativa", async () => {
+ const findMany=vi.fn().mockResolvedValue([{
+  id:"ia",quantidade:"2",geneticaSnapshot:{material:{produtoId:"comercial",nomeProduto:"Sêmen à época",unidadeProduto:"DOSE"}},
+  MovimentoEstoque:{produto:{id:"comercial",nome:"Sêmen renomeado",unidade:"DOSE"}},
+  MaterialGenetico:{produto:{id:"legado",nome:"Produto diferente",unidade:"UN"}},
+ }]);
+ const tx={tentativaReprodutiva:{findMany}} as unknown as Prisma.TransactionClient;
+ const r=await produtosUtilizadosTx(tx,[{fonteId:"ia",tipoFonte:"TENTATIVA",natureza:"MATERIAL",estado:"CONHECIDO",animalId:"a",valor:"120"}],false);
+ expect(findMany).toHaveBeenCalledWith(expect.objectContaining({where:{id:{in:["ia"]},origemMaterial:"ESTOQUE"}}));
+ expect(r).toEqual([expect.objectContaining({id:JSON.stringify(["comercial","DOSE"]),produto:"Sêmen à época",unidade:"DOSE",quantidade:"2",custo:null})]);
+});

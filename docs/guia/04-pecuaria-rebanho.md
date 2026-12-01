@@ -48,7 +48,9 @@ Baixa não apaga dados. O contexto da data deve ser revalidado, inclusive carên
 
 Cada lado da filiação aponta para animal interno ou genitor externo, de forma exclusiva. Na transferência de embrião, a doadora é a mãe genética e a receptora é a mãe gestacional. Doadora desconhecida permanece desconhecida.
 
-Composição racial informada e composição calculada têm proveniências distintas. O cálculo dos genitores não sobrescreve uma composição informada sem aceite. O cadastro do material genético associa sêmen ou embrião ao Produto do estoque; seu cadastro não cria doses disponíveis. A tentativa guarda um retrato da genética usada.
+Composição racial informada e composição calculada têm proveniências distintas. O cálculo dos genitores não sobrescreve uma composição informada sem aceite.
+
+Em **Configurações → Pecuária → Genética → Materiais genéticos**, cadastre a identidade do sêmen ou do embrião com nome e os genitores conhecidos. Complete a filiação quando houver documentação. O material pode ser usado em um registro com origem documentada antes de existir um produto no estoque. Ao cadastrar um produto de uso genético, selecione o material correspondente. Apresentações comerciais distintas podem compartilhar a identidade e ter saldos e lotes próprios. A tentativa guarda a genética conhecida na data do fato.
 
 ## Peso e manejo
 

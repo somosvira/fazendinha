@@ -1,8 +1,9 @@
+import { origemTentativaVazia } from "../reproducao/origem-tentativa";
+import { CamposOrigemTentativa, OpcaoComCampos } from "../reproducao/CamposOrigemTentativa";
 import { camposExameParaExibicao } from "../sanidade/nomeExame";
 import { AvaliacaoContextualCampos, type DadosFormularioContextual } from "../reproducao/AvaliacaoContextualCampos";
 import { contextoAvaliacao } from "../reproducao/avaliacao-contextual-api";
 import { DatePicker } from "../../../components/DatePicker";
-import { AjudaCampo } from "../../../components/Dica";
 import { CamposAptidao } from "../reproducao/CamposAptidao";
 import { useState } from "react";
 import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
@@ -14,18 +15,53 @@ import { obterOpcoesClinicas, type DadosClinicos, type AcompanhamentoClinico } f
 import { SelectCampo } from "@/financeiro/SelectCampo";
 export type TarefaClinica = TarefaOperacional & { acompanhamento?: AcompanhamentoClinico | null; acoes: TarefaOperacional["acoes"] & { reavaliar?: boolean } };
 type Props = { tarefa: TarefaOperacional; dados: DadosClinicos; onChange: (patch: Partial<DadosClinicos>) => void; identificacao?: string };
-export function CamposTentativaClinica({ tarefa: t, dados: d, onChange, identificacao }: Props) {
-  const [quantidadeAberta, setQuantidadeAberta] = useState(!!d.quantidade && d.quantidade !== "1");
-  const rotulo = (v: string) => identificacao ? `${v} · ${identificacao}` : v;
-  const seletor = (opcao: "MATERIAL" | "PARTIDA" | "SERVICO" | "REPRODUTOR", nome: string, valor: string, mudar: (id: string) => void) => <SeletorClinico tarefaId={t.id} propriedadeId={t.propriedadeId} opcao={opcao} rotulo={rotulo(nome)} valor={valor} materialId={d.materialId} tipoTentativa={d.tipoTentativa === "COBERTURA" ? undefined : d.tipoTentativa} externo={d.reprodutorExterno} onChange={mudar} />;
-  return <div className="clinica-campos-tentativa grid gap-3">
-    <label>{rotulo("Tipo de tentativa")}<SelectCampo className={classeInput} value={d.tipoTentativa} onValueChange={valor => onChange({ tipoTentativa: valor as DadosClinicos["tipoTentativa"], materialId: "", partidaId: "", quantidade: "", touroId: "", touroExternoId: "", ...(valor === "COBERTURA" ? { origem: "DOCUMENTADA" } : {}) })}><option value="IA">Inseminação artificial</option><option value="TE">Transferência de embrião</option><option value="COBERTURA">Cobertura</option></SelectCampo></label>
-    <label className="relative">{rotulo("Origem do material ou reprodutor")}<SelectCampo className={classeInput} value={d.origem} onValueChange={valor => onChange({ origem: valor as DadosClinicos["origem"], partidaId: "", operacaoServicoId: "" })}>{d.tipoTentativa !== "COBERTURA" && <option value="ESTOQUE">Estoque do sítio</option>}<option value="SERVICO">Incluso em Serviço</option><option value="DOCUMENTADA">Origem documentada</option></SelectCampo></label>
-    {d.tipoTentativa === "COBERTURA" ? <><label>{rotulo("Cadastro do reprodutor")}<SelectCampo className={classeInput} value={String(d.reprodutorExterno)} onValueChange={valor => onChange({ reprodutorExterno: valor === "true", touroId: "", touroExternoId: "" })}><option value="true">Reprodutor externo</option><option value="false">Animal do rebanho</option></SelectCampo></label>{seletor("REPRODUTOR", "reprodutor", d.reprodutorExterno ? d.touroExternoId : d.touroId, id => onChange(d.reprodutorExterno ? { touroExternoId: id, touroId: "" } : { touroId: id, touroExternoId: "" }))}</> : <>{seletor("MATERIAL", "material genético", d.materialId, materialId => onChange({ materialId, partidaId: "" }))}<div className="flex items-center gap-1"><Button secondary type="button" aria-expanded={quantidadeAberta} onClick={() => setQuantidadeAberta(v => !v)}>Quantidade excepcional ou registro histórico</Button><AjudaCampo rotulo="Ajuda sobre material e quantidade" texto={d.tipoTentativa === "TE" ? "O animal é a receptora; a doadora do embrião define a filiação genética da cria. Uso habitual: 1 embrião por receptora. Registre só o material usado no animal; perdas de estoque são separadas." : "Uso habitual: 1 dose por inseminação. Registre só o material usado no animal; perdas de estoque são separadas."}/></div>{quantidadeAberta && <div className="grid gap-3"><label>{rotulo("Quantidade por animal")}<input className={classeInput} type="number" min="0.001" step="0.001" placeholder="1" value={d.quantidade} onChange={e => onChange({ quantidade: e.target.value })} /></label><label>{rotulo("Motivo da quantidade excepcional")}<textarea className={classeInput} minLength={5} maxLength={1000} value={d.motivoQuantidadeExcepcional ?? ""} onChange={e => onChange({ motivoQuantidadeExcepcional: e.target.value })} /></label></div>}{d.origem === "ESTOQUE" && d.materialId && seletor("PARTIDA", "lote do material", d.partidaId, partidaId => onChange({ partidaId }))}</>}
-    {d.origem === "SERVICO" && seletor("SERVICO", "Serviço", d.operacaoServicoId, operacaoServicoId => onChange({ operacaoServicoId }))}
-    {d.origem === "DOCUMENTADA" && <label>{rotulo("Justificativa da origem documentada")}<textarea className={classeInput} minLength={5} maxLength={1000} value={d.justificativaSemOrigem} onChange={e => onChange({ justificativaSemOrigem: e.target.value })} /></label>}
-    {d.tipoTentativa !== "COBERTURA" && <><label className="flex gap-2"><input type="checkbox" checked={d.cienciaValidadeDesconhecida} onChange={e => onChange({ cienciaValidadeDesconhecida: e.target.checked })} />{rotulo("Confirmo ciência da validade desconhecida, quando aplicável")}</label><label className="flex gap-2"><input type="checkbox" checked={d.documentacaoExcepcional} onChange={e => onChange({ documentacaoExcepcional: e.target.checked })} />{rotulo("Documentar uso excepcional de material vencido")}</label>{d.documentacaoExcepcional && <label>{rotulo("Motivo da documentação excepcional")}<textarea className={classeInput} minLength={5} maxLength={1000} value={d.motivoDocumentacaoExcepcional} onChange={e => onChange({ motivoDocumentacaoExcepcional: e.target.value })} /></label>}</>}
+export function CamposTentativaClinica({ tarefa, dados, onChange, identificacao }: Props) {
+  const [informarServico, setInformarServico] = useState(Boolean(dados.operacaoServicoId));
+  const rotulo = (nome: string) => identificacao ? `${nome} · ${identificacao}` : nome;
+  function mudarOrigem(origem: DadosClinicos["origem"], tipoTentativa = dados.tipoTentativa) {
+    setInformarServico(false);
+    onChange({ ...origemTentativaVazia, tipoTentativa, origem, operacaoServicoId: "", touroId: "", touroExternoId: "", cienciaSanitaria: false });
+  }
+  const servico = (nome: string) => <SeletorClinico tarefaId={tarefa.id} propriedadeId={tarefa.propriedadeId}
+    opcao="SERVICO" rotulo={rotulo(nome)} valor={dados.operacaoServicoId}
+    onChange={operacaoServicoId => onChange({ operacaoServicoId })} />;
 
+  return <div className="clinica-campos-tentativa grid gap-3">
+    <div className="grid gap-3 sm:grid-cols-2">
+      <label>{rotulo("Procedimento")}<SelectCampo className={classeInput} value={dados.tipoTentativa}
+        onValueChange={valor => mudarOrigem(valor === "COBERTURA" && dados.origem === "ESTOQUE" ? "DOCUMENTADA" : dados.origem, valor as DadosClinicos["tipoTentativa"])}>
+        <option value="IA">Inseminação artificial</option>
+        <option value="TE">Transferência de embrião</option>
+        <option value="COBERTURA">Cobertura</option>
+      </SelectCampo></label>
+      <label>{rotulo(dados.tipoTentativa === "COBERTURA" ? "Origem do reprodutor" : "Origem do material")}
+        <SelectCampo className={classeInput} value={dados.origem} onValueChange={valor => mudarOrigem(valor as DadosClinicos["origem"])}>
+          {dados.tipoTentativa !== "COBERTURA" && <option value="ESTOQUE">Estoque do sítio</option>}
+          <option value="SERVICO">{dados.tipoTentativa === "COBERTURA" ? "Cobertura incluída no serviço" : "Material incluído no serviço"}</option>
+          <option value="DOCUMENTADA">Origem documentada</option>
+        </SelectCampo>
+      </label>
+    </div>
+    {dados.tipoTentativa === "COBERTURA" && <>
+      <label>{rotulo("Cadastro do reprodutor")}<SelectCampo className={classeInput} value={String(dados.reprodutorExterno)}
+        onValueChange={valor => onChange({ reprodutorExterno: valor === "true", touroId: "", touroExternoId: "" })}>
+        <option value="true">Reprodutor externo</option>
+        <option value="false">Animal do rebanho</option>
+      </SelectCampo></label>
+      <SeletorClinico tarefaId={tarefa.id} propriedadeId={tarefa.propriedadeId} opcao="REPRODUTOR" rotulo={rotulo("reprodutor")}
+        valor={dados.reprodutorExterno ? dados.touroExternoId : dados.touroId} externo={dados.reprodutorExterno}
+        data={dados.momento.slice(0, 10)}
+        onChange={id => onChange(dados.reprodutorExterno ? { touroExternoId: id, touroId: "" } : { touroId: id, touroExternoId: "" })} />
+    </>}
+    <CamposOrigemTentativa tipo={dados.tipoTentativa} origem={dados.origem} propriedadeId={tarefa.propriedadeId}
+      dados={dados} data={dados.momento.slice(0, 10)} onChange={onChange} identificacao={identificacao} />
+    {!identificacao && <label>Responsável<input className={classeInput} value={dados.responsavel} maxLength={160}
+      onChange={e => onChange({ responsavel: e.target.value })} /></label>}
+    {dados.origem === "SERVICO" ? servico(dados.tipoTentativa === "COBERTURA" ? "serviço que realizou a cobertura" : "serviço que forneceu o material") : <OpcaoComCampos rotulo={rotulo("Informar serviço contratado")}
+      ativo={informarServico} onChange={ativo => {
+        setInformarServico(ativo);
+        if (!ativo) onChange({ operacaoServicoId: "" });
+      }}>{servico("serviço financeiro")}</OpcaoComCampos>}
   </div>;
 }
 export function CamposAvaliacaoClinica({

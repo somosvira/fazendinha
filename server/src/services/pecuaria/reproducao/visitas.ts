@@ -22,6 +22,7 @@ import { resolverIdReprodutivoTx } from "../protocolos/reproducao.js";
 import { resolverPapelReprodutivo } from "../rebanho/papel-reprodutivo.calc.js";
 import { eventoRegularizacao, validarSubstitutoTx, substituirEvidenciaAplicacaoTx, listarSubstitutosTx, type RegularizacaoInput } from "./regularizacao.js";
 import { z } from "zod";
+import { AtribuicaoFinanceiraNaoAutorizada, contemAlteracaoFinanceira } from "../custos/permissoes.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../../db.js";
 import { auditar, RebanhoError, travarAnimais } from "../rebanho/regras.js";
@@ -385,12 +386,13 @@ export async function confirmarAtividade(
   atividadeId: string,
   input: z.infer<typeof confirmacaoVisitaSchema>,
   usuarioId: number | null,
+  podeAtribuirValores = true,
 ) {
-  return transacaoPecuaria(tx => confirmarAtividadeTx(tx, id, atividadeId, input, usuarioId));
+  return transacaoPecuaria(tx => confirmarAtividadeTx(tx, id, atividadeId, input, usuarioId, podeAtribuirValores));
 }
 export async function confirmarAtividadeTx(
   tx: Prisma.TransactionClient, id: string, atividadeId: string,
-  input: z.infer<typeof confirmacaoVisitaSchema>, usuarioId: number | null,
+  input: z.infer<typeof confirmacaoVisitaSchema>, usuarioId: number | null, podeAtribuirValores = true,
 ) {
     const v = await visitaTx(tx, id, input.propriedadeId),
       atividade = await tx.atividadeVisita.findFirst({
@@ -421,6 +423,11 @@ export async function confirmarAtividadeTx(
       "CONFIRMACAO_VISITA",
       async () => {
         if (v.encerradaEm) erro("Visita encerrada não recebe confirmações");
+        if (!podeAtribuirValores && input.itens.some(item =>
+          item.status === "CONFIRMADO" && contemAlteracaoFinanceira(
+            item.dados ?? participantes.find(p => p.id === item.participanteId)!.rascunho, false,
+          ),
+        )) throw new AtribuicaoFinanceiraNaoAutorizada();
         const contextoAvaliacoes = input.itens.some(item => {
           const participante = participantes.find(p => p.id === item.participanteId)!;
           const bruto = item.dados ?? (participante.rascunho as Record<string,unknown>);

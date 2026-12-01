@@ -13,17 +13,22 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
-import { listarAnimais, listarGenitores, listarLotes, listarMaterialGenetico } from "../api";
+import type { MaterialGeneticoDTO } from "../types";
+import { listarAnimais, listarGenitores, listarLotes, listarMaterialGenetico, RebanhoApiError } from "../api";
 import { listarServicos, reqSanidade } from "../sanidade/api";
 import { executarComGuardaNavegacao } from "../../../navegacaoGuardada";
 import { FormReproducao } from "./FormReproducao";
 import {
+  listarReprodutoresInternos,
   reqV4,
   registrarAvaliacao,
   registrarParto,
+  registrarTentativa,
   type PainelReprodutivo,
+  type ReprodutorInterno,
 } from "./api";
-vi.mock("../api", () => ({
+vi.mock("../api", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../api")>(),
   listarAnimais: vi.fn().mockResolvedValue({ itens: [] }),
   listarGenitores: vi.fn().mockResolvedValue([]),
   listarLotes: vi.fn().mockResolvedValue([]),
@@ -41,6 +46,7 @@ vi.mock("./api", () => ({
   registrarAvaliacao: vi.fn(),
   registrarParto: vi.fn(),
   registrarTentativa: vi.fn(),
+  listarReprodutoresInternos: vi.fn(),
   reqV4: vi.fn(),
 }));
 const painel: PainelReprodutivo = {
@@ -63,8 +69,20 @@ const painel: PainelReprodutivo = {
   partos: [],
   restricoes: [],
 };
-afterEach(cleanup);
-beforeEach(() => { vi.clearAllMocks(); vi.mocked(listarLotes).mockResolvedValue([]); vi.mocked(consultarBezerreiro).mockResolvedValue({perfis:[]}); vi.mocked(getPropriedadeAtiva).mockReturnValue(1); vi.mocked(reqV4).mockResolvedValue([{ id:"tipo", nome:"Exame reprodutivo", padraoReprodutivo:true, tipoResultado:"MULTIPLO", campos:[], ativo:true }]); });
+const painelSemGestacao: PainelReprodutivo = {
+  ...painel,
+  animais: painel.animais.map(animal => ({ ...animal, situacao: "VAZIA", gestacao: null })),
+};
+function material(id: string, nome: string, produtos: Array<{ id: string; nome: string; unidade: string }>, tipo: MaterialGeneticoDTO["tipo"] = "SEMEN"): MaterialGeneticoDTO {
+  const vinculados = produtos.map(p => ({ ...p, saldo: 3, ativo: true, rastrearPartidas: false, categoriaNome: null }));
+  return { id, nome, tipo, ativo: true, tipoSemen: null, touro: null, doadora: null, observacao: null, produtos: vinculados, produto: vinculados[0] ?? null, saldo: vinculados[0]?.saldo ?? null };
+}
+async function escolherCatalogo(rotulo: string, nome: string) {
+  fireEvent.click(await screen.findByRole("combobox", { name: rotulo }));
+  fireEvent.click(await screen.findByRole("option", { name: nome }));
+}
+afterEach(() => { cleanup(); localStorage.removeItem("rionovo:usuario"); });
+beforeEach(() => { vi.clearAllMocks(); vi.mocked(listarReprodutoresInternos).mockReset().mockResolvedValue([]); vi.mocked(listarGenitores).mockResolvedValue([]); vi.mocked(listarLotes).mockResolvedValue([]); vi.mocked(listarMaterialGenetico).mockResolvedValue([]); vi.mocked(listarServicos).mockResolvedValue([]); vi.mocked(consultarBezerreiro).mockResolvedValue({perfis:[]}); vi.mocked(getPropriedadeAtiva).mockReturnValue(1); vi.mocked(reqV4).mockImplementation(async (path) => path.includes("situacao-sanitaria") ? { animalId:"a", data:"2026-10-13", tipo:"IA", propriedadeId:1, propriedadeNome:"Sítio", cobertura:"INCOMPLETA", avaliacao:"SEM_ALERTAS", revisaoSanitaria:"rev", alertas:[], ocorrencias:[], aplicacoes:[], carencias:null } : [{ id:"tipo", nome:"Exame reprodutivo", padraoReprodutivo:true, tipoResultado:"MULTIPLO", campos:[], ativo:true }]); });
 describe("registros reprodutivos", () => {
   it("bloqueia negativo com gestação e preserva os dados/chave no retry de avaliação", async () => {
     vi.mocked(registrarAvaliacao).mockRejectedValueOnce(
@@ -248,7 +266,7 @@ it.each([null, 99])("prepara avaliação no sítio explícito mesmo com sítio a
   expect(listarAnimais).toHaveBeenCalledWith({ sexo: "M", pageSize: 200 }, 7);
   expect(listarGenitores).toHaveBeenCalledWith({ sexo: "M" }, 7);
   expect(listarLotes).toHaveBeenCalledWith(undefined, 7);
-  expect(listarMaterialGenetico).toHaveBeenCalledWith({}, 7);
+  expect(listarMaterialGenetico).not.toHaveBeenCalled();
   expect(listarServicos).toHaveBeenCalledWith(7);
 });
 
@@ -268,49 +286,60 @@ it("consulta complementos pós-parto no sítio explícito com outro sítio ativo
   expect(reqV4).toHaveBeenCalledWith("/animais/a", undefined, "GET", 7);
 });
 
-it("atribui Serviço sem perder centavos e mantém contratação independente da origem do material", async () => {
+it("atribui serviço sem perder centavos junto à origem documentada independente do estoque", async () => {
   localStorage.setItem("rionovo:usuario", JSON.stringify({ dono: true, areas: [], flags: [] }));
-  vi.mocked(listarServicos).mockResolvedValue([{ id: "s", numero: 10, descricao: "Veterinário" }] as never);
+  vi.mocked(listarServicos).mockResolvedValue([{ id: "s", numero: 10, descricao: "Veterinário", data: "2026-10-12" }] as never);
+  vi.mocked(listarMaterialGenetico).mockResolvedValue([material("mater", "Embrião identificado", [], "EMBRIAO")]);
   const registrar = vi.fn().mockResolvedValue(undefined);
-  const props = { acao: "tentativa" as const, painel, animalInicial: "a", onFechar: vi.fn(), onSalvo: vi.fn(), onRegistrar: registrar };
-  const {unmount} = render(<FormReproducao {...props} />);
-  await alterarControle(screen.getByLabelText("Origem do material"), {target:{value:"SERVICO"}});
+  const props = { acao: "tentativa" as const, painel: painelSemGestacao, animalInicial: "a", dataInicial: "2026-10-13", onFechar: vi.fn(), onSalvo: vi.fn(), onRegistrar: registrar };
+  const { unmount } = render(<FormReproducao {...props} />);
+  expect(screen.getByRole("combobox", { name: "Material genético" }).textContent).toContain("Selecionar sêmen");
+  await alterarControle(screen.getByLabelText("Procedimento"), { target: { value: "TE" } });
+  expect(screen.getByText("100 · Matriz")).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: "Material genético" }).textContent).toContain("Selecionar embrião");
+  expect(screen.queryByText(/Nenhum aviso de regra sanitária/)).toBeNull();
+  await escolherCatalogo("Material genético", "Embrião identificado");
+  fireEvent.change(screen.getByLabelText("Descreva a origem"), { target: { value: "Nota da central de embriões" } });
+  fireEvent.click(screen.getByRole("switch", { name: "Informar serviço contratado" }));
   await esperarOpcao("#10 Veterinário");
-  await alterarControle(screen.getByLabelText("Serviço financeiro"), {target:{value:"s"}});
-  await alterarControle(screen.getByLabelText("Valor atribuído ao Serviço (R$)"), {target:{value:"123.45"}});
+  await alterarControle(screen.getByLabelText("Serviço financeiro"), { target: { value: "s" } });
+  fireEvent.change(screen.getByLabelText("Valor atribuído ao Serviço (R$)"), { target: { value: "123.45" } });
   fireEvent.submit(document.getElementById("form-reproducao")!);
-  await waitFor(()=>expect(registrar).toHaveBeenCalledTimes(1));
-  expect(registrar.mock.calls[0][0]).toMatchObject({operacaoServicoId:"s",valorServicoAtribuido:"123.45"});
-  await alterarControle(screen.getByLabelText("Origem do material"), {target:{value:"DOCUMENTADA"}});
-  await alterarControle(screen.getByLabelText("Motivo / observação"), {target:{value:"Origem documentada para teste"}});
-  fireEvent.submit(document.getElementById("form-reproducao")!);
-  await waitFor(()=>expect(registrar).toHaveBeenCalledTimes(2));
-  expect(registrar.mock.calls[1][0]).toMatchObject({origem:"DOCUMENTADA",operacaoServicoId:"s",valorServicoAtribuido:"123.45"});
+  await waitFor(() => expect(registrar).toHaveBeenCalledOnce());
+  expect(registrar.mock.calls[0][0]).toMatchObject({ tipo: "TE", origem: "DOCUMENTADA", materialId: "mater",
+    justificativaSemOrigem: "Nota da central de embriões", operacaoServicoId: "s", valorServicoAtribuido: "123.45" });
+  expect(registrar.mock.calls[0][0]).not.toHaveProperty("produtoId");
+  expect(registrar.mock.calls[0][0]).not.toHaveProperty("quantidade");
   unmount();
-  localStorage.setItem("rionovo:usuario", JSON.stringify({dono:false,areas:["pecuaria"],flags:["lancar"]}));
-  render(<FormReproducao {...props}/>);
-  await alterarControle(screen.getByLabelText("Origem do material"), {target:{value:"SERVICO"}});
+  localStorage.setItem("rionovo:usuario", JSON.stringify({ dono: false, areas: ["pecuaria"], flags: ["lancar"] }));
+  render(<FormReproducao {...props} />);
+  fireEvent.click(screen.getByRole("switch", { name: "Informar serviço contratado" }));
+  await esperarOpcao("#10 Veterinário");
+  await alterarControle(screen.getByLabelText("Serviço financeiro"), { target: { value: "s" } });
   expect(screen.queryByLabelText("Valor atribuído ao Serviço (R$)")).toBeNull();
-  localStorage.removeItem("rionovo:usuario");
 });
 
-
-it("registra material do estoque e Serviço no mesmo envio sem mudar a origem",async()=>{
- localStorage.setItem("rionovo:usuario",JSON.stringify({dono:true,areas:[],flags:[]}));
- vi.mocked(listarMaterialGenetico).mockResolvedValue([{id:"material-1",tipo:"SEMEN",produto:{id:"produto-1",nome:"Sêmen comprovado",unidade:"UN",rastrearPartidas:false},saldo:3}] as never);
- vi.mocked(listarServicos).mockResolvedValue([{id:"servico-1",numero:20,descricao:"Inseminador"}] as never);
- const registrar=vi.fn().mockResolvedValue(undefined);
- render(<FormReproducao acao="tentativa" painel={painel} animalInicial="a" dataInicial="2026-10-13" onFechar={vi.fn()} onSalvo={vi.fn()} onRegistrar={registrar}/>);
- await alterarControle(screen.getByLabelText("Origem do material"),{target:{value:"ESTOQUE"}});
- await esperarOpcao(/Sêmen comprovado/);
- await alterarControle(screen.getByLabelText("Material genético"),{target:{value:"material-1"}});
- await esperarOpcao("#20 Inseminador");
- await alterarControle(screen.getByLabelText("Serviço financeiro"),{target:{value:"servico-1"}});
- await alterarControle(screen.getByLabelText("Valor atribuído ao Serviço (R$)"),{target:{value:"20.00"}});
- fireEvent.submit(document.getElementById("form-reproducao")!);
- await waitFor(()=>expect(registrar).toHaveBeenCalledTimes(1));
- expect(registrar.mock.calls[0][0]).toMatchObject({origem:"ESTOQUE",materialId:"material-1",quantidade:1,operacaoServicoId:"servico-1",valorServicoAtribuido:"20.00"});
- localStorage.removeItem("rionovo:usuario");
+it("registra o produto escolhido entre dois vínculos da mesma identidade com serviço contratado", async () => {
+  localStorage.setItem("rionovo:usuario", JSON.stringify({ dono: true, areas: [], flags: [] }));
+  vi.mocked(listarMaterialGenetico).mockResolvedValue([material("material-1", "Sêmen", [
+    { id: "produto-1", nome: "Sêmen comprovado", unidade: "UN" }, { id: "produto-2", nome: "Sêmen de outra central", unidade: "DOSE" },
+  ])]);
+  vi.mocked(listarServicos).mockResolvedValue([{ id: "servico-1", numero: 20, descricao: "Inseminador" }] as never);
+  const registrar = vi.fn().mockResolvedValue(undefined);
+  render(<FormReproducao acao="tentativa" painel={painelSemGestacao} animalInicial="a" dataInicial="2026-10-13"
+    onFechar={vi.fn()} onSalvo={vi.fn()} onRegistrar={registrar} />);
+  await alterarControle(screen.getByLabelText("Origem do material"), { target: { value: "ESTOQUE" } });
+  await escolherCatalogo("Produto do estoque", "Sêmen de outra central · saldo 3");
+  fireEvent.click(screen.getByRole("switch", { name: "Informar serviço contratado" }));
+  await esperarOpcao("#20 Inseminador");
+  await alterarControle(screen.getByLabelText("Serviço financeiro"), { target: { value: "servico-1" } });
+  fireEvent.change(screen.getByLabelText("Valor atribuído ao Serviço (R$)"), { target: { value: "20.00" } });
+  fireEvent.submit(document.getElementById("form-reproducao")!);
+  await waitFor(() => expect(registrar).toHaveBeenCalledOnce());
+  expect(registrar.mock.calls[0][0]).toMatchObject({ origem: "ESTOQUE", materialId: "material-1", produtoId: "produto-2",
+    quantidade: 1, operacaoServicoId: "servico-1", valorServicoAtribuido: "20.00" });
+  expect(listarReprodutoresInternos).not.toHaveBeenCalled();
+  expect(listarAnimais).not.toHaveBeenCalled();
 });
 
 it("inicia o fato no dia local mesmo depois da virada UTC", () => {
@@ -394,11 +423,11 @@ it.each([null,"INDICAR","NAO_INDICAR"] as const)("DG individual preserva decisã
  expect(vi.mocked(reqV4).mock.calls.some(([path,body])=>path.includes("programacoes")&&!!body)).toBe(false);
 });
 
-it("tentativa individual mantém quantidade histórica visível na seção excepcional",async()=>{
- render(<FormReproducao acao="tentativa" painel={painel} animalInicial="a" tentativaInicial={{tipo:"IA",materialId:"material",quantidade:2}} onFechar={vi.fn()} onSalvo={vi.fn()}/>);
- await screen.findByText(/1 dose por inseminação/);
- expect(screen.getByLabelText("Quantidade efetivamente utilizada")).toHaveProperty("value","2");
- expect(screen.getByRole("button", {name:"Quantidade excepcional ou registro histórico"}).getAttribute("aria-expanded")).toBe("true");
+it("tentativa individual mantém quantidade planejada visível no controle de exceção", async () => {
+  vi.mocked(listarMaterialGenetico).mockResolvedValue([material("material", "Sêmen", [{ id: "p", nome: "Produto", unidade: "DOSE" }])]);
+  render(<FormReproducao acao="tentativa" painel={painelSemGestacao} animalInicial="a" tentativaInicial={{ tipo: "IA", materialId: "material", quantidade: 2 }} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+  expect(await screen.findByLabelText("Quantidade utilizada (doses)")).toHaveProperty("value", "2");
+  expect(screen.getByRole("switch", { name: "Informar quantidade excepcional" })).toHaveProperty("checked", true);
 });
 
 it("DG individual oferece preparação somente depois de salvar e mantém recibo ao falhar navegação", async () => {
@@ -710,4 +739,194 @@ it("mantém o primeiro erro visível quando outro campo inválido está recolhid
   fireEvent.invalid(peso);
   fireEvent.invalid(data);
   expect(screen.getByRole("button", { name: "Parto e crias" }).getAttribute("aria-expanded")).toBe("true");
+});
+
+it("IA avulsa exige justificativa para duas doses e envia o produto e a revisão sanitária", async () => {
+  vi.mocked(listarMaterialGenetico).mockResolvedValue([material("m", "Touro", [{ id: "p", nome: "Sêmen A", unidade: "DOSE" }])]);
+  vi.mocked(registrarTentativa).mockResolvedValue({} as never);
+  render(<FormReproducao acao="tentativa" painel={painelSemGestacao} animalInicial="a" propriedadeId={1} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+  await alterarControle(screen.getByLabelText("Origem do material"), { target: { value: "ESTOQUE" } });
+  await escolherCatalogo("Produto do estoque", "Sêmen A · saldo 3");
+  expect(screen.queryByLabelText("Touro")).toBeNull();
+  expect(screen.queryByLabelText("Quantidade utilizada (doses)")).toBeNull();
+  fireEvent.click(screen.getByRole("switch", { name: "Informar quantidade excepcional" }));
+  fireEvent.change(screen.getByLabelText("Quantidade utilizada (doses)"), { target: { value: "2" } });
+  fireEvent.submit(document.getElementById("form-reproducao")!);
+  expect(await screen.findByText(/Informe o motivo da quantidade excepcional/)).toBeTruthy();
+  expect(registrarTentativa).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Motivo da quantidade excepcional"), { target: { value: "Duas doses conforme atendimento" } });
+  fireEvent.submit(document.getElementById("form-reproducao")!);
+  await waitFor(() => expect(registrarTentativa).toHaveBeenCalledOnce());
+  expect(vi.mocked(registrarTentativa).mock.calls[0][0]).toMatchObject({ tipo: "IA", origem: "ESTOQUE", materialId: "m",
+    produtoId: "p", quantidade: 2, motivoQuantidadeExcepcional: "Duas doses conforme atendimento", revisaoSanitaria: "rev" });
+  expect(vi.mocked(registrarTentativa).mock.calls[0][0]).not.toHaveProperty("touroExternoId");
+});
+
+it("exige quantidade explícita para produto em outra unidade", async () => {
+  vi.mocked(listarMaterialGenetico).mockResolvedValue([material("m", "Touro", [
+    { id: "p1", nome: "Dose", unidade: "DOSE" }, { id: "p2", nome: "Líquido", unidade: "ML" },
+  ])]);
+  render(<FormReproducao acao="tentativa" painel={painelSemGestacao} animalInicial="a" propriedadeId={1} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+  await alterarControle(screen.getByLabelText("Origem do material"), { target: { value: "ESTOQUE" } });
+  await escolherCatalogo("Produto do estoque", "Dose · saldo 3");
+  expect(screen.queryByLabelText("Quantidade utilizada (doses)")).toBeNull();
+  await escolherCatalogo("Produto do estoque", "Líquido · saldo 3");
+  expect(screen.getByLabelText("Quantidade utilizada (ML)")).toHaveProperty("value", "");
+  fireEvent.submit(document.getElementById("form-reproducao")!);
+  expect(await screen.findByText("Informe a quantidade utilizada.")).toBeTruthy();
+});
+
+it("limpa produto e exceção ao trocar de origem", async () => {
+  vi.mocked(listarMaterialGenetico).mockResolvedValue([material("m", "Touro", [{ id: "p", nome: "Sêmen", unidade: "DOSE" }])]);
+  vi.mocked(registrarTentativa).mockResolvedValue({} as never);
+  render(<FormReproducao acao="tentativa" painel={painelSemGestacao} animalInicial="a" propriedadeId={1} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+  await alterarControle(screen.getByLabelText("Origem do material"), { target: { value: "ESTOQUE" } });
+  await escolherCatalogo("Produto do estoque", "Sêmen · saldo 3");
+  fireEvent.click(screen.getByRole("switch", { name: "Informar quantidade excepcional" }));
+  fireEvent.change(screen.getByLabelText("Quantidade utilizada (doses)"), { target: { value: "2" } });
+  fireEvent.change(screen.getByLabelText("Motivo da quantidade excepcional"), { target: { value: "Motivo anterior válido" } });
+  await alterarControle(screen.getByLabelText("Origem do material"), { target: { value: "DOCUMENTADA" } });
+  expect(screen.queryByRole("combobox", { name: "Produto do estoque" })).toBeNull();
+  expect(screen.queryByRole("switch", { name: "Informar quantidade excepcional" })).toBeNull();
+  await alterarControle(screen.getByLabelText("Origem do material"), { target: { value: "ESTOQUE" } });
+  expect((await screen.findByRole("combobox", { name: "Produto do estoque" })).textContent).toContain("Selecionar sêmen");
+  await escolherCatalogo("Produto do estoque", "Sêmen · saldo 3");
+  fireEvent.submit(document.getElementById("form-reproducao")!);
+  await waitFor(() => expect(registrarTentativa).toHaveBeenCalledOnce());
+  expect(vi.mocked(registrarTentativa).mock.calls[0][0]).toHaveProperty("quantidade", 1);
+  expect(vi.mocked(registrarTentativa).mock.calls[0][0]).not.toHaveProperty("motivoQuantidadeExcepcional");
+});
+
+it("revalida aviso e preserva rascunho quando a situação muda antes de salvar", async () => {
+  let revisao = "rev-1";
+  vi.mocked(listarMaterialGenetico).mockResolvedValue([material("m", "Catálogo", [])]);
+  vi.mocked(reqV4).mockImplementation(async () => ({ animalId:"a", data:"2026-10-13", tipo:"IA", propriedadeId:2, propriedadeNome:"Sítio antigo", cobertura:"INCOMPLETA", avaliacao:"AVISO", revisaoSanitaria:revisao, alertas:[{ id:revisao, efeito:"ALERTAR", motivo:"Acompanhamento", origem:"REGRA_ATUAL_SITIO" }], ocorrencias:[], aplicacoes:[], carencias:null }));
+  vi.mocked(registrarTentativa).mockImplementationOnce(async () => { revisao = "rev-2"; throw new RebanhoApiError("Mudou", 409, "REVISAO_SANITARIA_ALTERADA", "cienciaSanitaria"); });
+  render(<FormReproducao acao="tentativa" painel={painelSemGestacao} animalInicial="a" dataInicial="2026-10-13" onFechar={vi.fn()} onSalvo={vi.fn()} />);
+  await screen.findByText("Acompanhamento");
+  await waitFor(() => expect(listarServicos).toHaveBeenCalledWith(2));
+  await escolherCatalogo("Material genético", "Catálogo");
+  expect(listarMaterialGenetico).toHaveBeenCalledWith(expect.objectContaining({ tipo: "SEMEN" }), 2);
+  expect(listarReprodutoresInternos).not.toHaveBeenCalled();
+  expect(listarAnimais).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Descreva a origem"), { target: { value:"Registro histórico" } });
+  fireEvent.click(screen.getByRole("switch", { name: /Estou ciente dos avisos/ }));
+  fireEvent.submit(document.getElementById("form-reproducao")!);
+  await waitFor(() => expect(registrarTentativa).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(registrarTentativa).mock.calls[0][0]).toMatchObject({ propriedadeId: 2, revisaoSanitaria: "rev-1", cienciaSanitaria: true });
+  await screen.findByText(/conferência sanitária mudou/);
+  await waitFor(() => expect((screen.getByRole("switch", { name: /Estou ciente dos avisos/ }) as HTMLInputElement).checked).toBe(false));
+  expect((screen.getByLabelText("Descreva a origem") as HTMLInputElement).value).toBe("Registro histórico");
+  fireEvent.submit(document.getElementById("form-reproducao")!);
+  await screen.findByText("Confirme a ciência dos avisos sanitários.");
+  expect(registrarTentativa).toHaveBeenCalledTimes(1);
+});
+
+it("descarta resposta anterior ao trocar procedimento e exige nova ciência", async () => {
+  let concluirPrimeira!: (value: unknown) => void;
+  const primeira = new Promise(resolve => { concluirPrimeira = resolve; });
+  const aviso = (tipo: string, motivo: string) => ({ animalId:"a", data:"2026-10-13", tipo, propriedadeId:1, propriedadeNome:"Sítio", cobertura:"INCOMPLETA", avaliacao:"AVISO", revisaoSanitaria:tipo, alertas:[{id:tipo, efeito:"ALERTAR", motivo, origem:"REGRA_ATUAL_SITIO"}], ocorrencias:[], aplicacoes:[], carencias:null });
+  vi.mocked(reqV4).mockImplementation(async path => path.includes("tipo=IA") ? primeira : aviso("TE", "Aviso de TE"));
+  render(<FormReproducao acao="tentativa" painel={painel} animalInicial="a" dataInicial="2026-10-13" onFechar={vi.fn()} onSalvo={vi.fn()} />);
+  await alterarControle(screen.getByLabelText("Procedimento"), { target: { value:"TE" } });
+  await screen.findByText("Aviso de TE");
+  await act(async () => { concluirPrimeira(aviso("IA", "Aviso antigo")); });
+  expect(screen.queryByText("Aviso antigo")).toBeNull();
+  expect((screen.getByRole("switch", { name:/Estou ciente dos avisos/ }) as HTMLInputElement).checked).toBe(false);
+});
+
+it("bloqueia pela gestação na data e oferece o destino exato da etapa ativa", async () => {
+  vi.mocked(reqV4).mockResolvedValue({ animalId: "a", data: "2026-10-13", tipo: "IA", propriedadeId: 1, propriedadeNome: "Sítio",
+    cobertura: "INCOMPLETA", avaliacao: "SEM_ALERTAS", revisaoSanitaria: "rev", alertas: [], ocorrencias: [], aplicacoes: [], carencias: null,
+    gestacaoVigente: true, protocoloAtivo: { nome: "IATF setembro", etapaNome: "Diagnóstico", etapaId: "etapa", programacaoId: "grupo", participacaoId: "participacao", tarefaId: "tarefa" } });
+  render(<FormReproducao acao="tentativa" painel={painelSemGestacao} animalInicial="a" dataInicial="2026-10-13" onFechar={vi.fn()} onSalvo={vi.fn()} />);
+  const link = await screen.findByRole("link", { name: "Abrir etapa" });
+  const destino = new URL(link.getAttribute("href")!, "http://localhost");
+  expect(destino.pathname).toBe("/pecuaria/reproducao/programacoes/grupo");
+  expect(destino.searchParams.get("etapaId")).toBe("etapa");
+  expect(destino.searchParams.get("protocoloBusca")).toBe("100");
+  expect(screen.getByRole("button", { name: "Confirmar registro" })).toHaveProperty("disabled", true);
+  expect(screen.getByText(/está gestante na data do fato/)).toBeTruthy();
+  fireEvent.submit(document.getElementById("form-reproducao")!);
+  expect(registrarTentativa).not.toHaveBeenCalled();
+});
+
+describe("touros internos da tentativa individual", () => {
+  function abrirCobertura() {
+    vi.mocked(reqV4).mockResolvedValue({
+      animalId: "a", data: "2026-10-13", tipo: "COBERTURA", propriedadeId: 2, propriedadeNome: "Sítio anterior",
+      cobertura: "INCOMPLETA", avaliacao: "SEM_ALERTAS", revisaoSanitaria: "revisao",
+      alertas: [], ocorrencias: [], aplicacoes: [], carencias: null,
+    });
+    const salvo = vi.fn();
+    render(<FormReproducao acao="tentativa" painel={painelSemGestacao} animalInicial="a" dataInicial="2026-10-13"
+      propriedadeId={7} tentativaInicial={{ tipo: "COBERTURA" }} onFechar={vi.fn()} onSalvo={salvo} />);
+    return salvo;
+  }
+
+  it("registra cobertura sem Serviço com o touro que estava no sítio na data anterior à transferência", async () => {
+    vi.mocked(listarReprodutoresInternos).mockResolvedValue([{ id: "touro-1", brinco: "Touro transferido" }]);
+    vi.mocked(listarServicos).mockResolvedValueOnce([]);
+    vi.mocked(registrarTentativa).mockResolvedValueOnce({ id: "tentativa", animalId: "a", data: "2026-10-13" });
+    const salvo = abrirCobertura();
+    await esperarOpcao("Touro transferido");
+    expect(listarReprodutoresInternos).toHaveBeenCalledWith("a", "2026-10-13", 2, expect.any(AbortSignal));
+    expect(listarAnimais).not.toHaveBeenCalled();
+    await alterarControle(screen.getByLabelText("Touro"), { target: { value: "touro-1" } });
+    fireEvent.change(screen.getByLabelText("Descreva a origem"), { target: { value: "Cobertura observada" } });
+    const formulario = document.querySelector<HTMLFormElement>("#form-reproducao")!;
+    expect(formulario.checkValidity()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar registro" }));
+    await waitFor(() => expect(salvo).toHaveBeenCalledOnce());
+    expect(registrarTentativa).toHaveBeenCalledWith(expect.objectContaining({
+      animalId: "a", propriedadeId: 2, data: "2026-10-13", tipo: "COBERTURA", touroId: "touro-1",
+    }));
+    expect(vi.mocked(registrarTentativa).mock.calls[0][0]).not.toHaveProperty("operacaoServicoId");
+  });
+
+  it("revalida a seleção ao mudar a data no mesmo sítio e descarta a resposta atrasada", async () => {
+    let concluirAtrasada!: (itens: ReprodutorInterno[]) => void;
+    const atrasada = new Promise<ReprodutorInterno[]>(resolver => { concluirAtrasada = resolver; });
+    vi.mocked(listarReprodutoresInternos)
+      .mockResolvedValueOnce([{ id: "touro-1", brinco: "Touro do dia 13" }])
+      .mockReturnValueOnce(atrasada)
+      .mockResolvedValueOnce([{ id: "touro-3", brinco: "Touro do dia 15" }]);
+    abrirCobertura();
+    await esperarOpcao("Touro do dia 13");
+    const touro = screen.getByLabelText("Touro");
+    await alterarControle(touro, { target: { value: "touro-1" } });
+
+    const data = screen.getByLabelText("Data do fato");
+    fireEvent.change(data, { target: { value: "14/10/2026" } });
+    await waitFor(() => expect(listarReprodutoresInternos).toHaveBeenCalledWith("a", "2026-10-14", 2, expect.any(AbortSignal)));
+    await screen.findByText(/Consultando touros internos/);
+    expect(touro.textContent).not.toContain("Touro do dia 13");
+    fireEvent.submit(document.getElementById("form-reproducao")!);
+    expect(registrarTentativa).not.toHaveBeenCalled();
+
+    const sinalAtrasado = vi.mocked(listarReprodutoresInternos).mock.calls[1][3];
+    fireEvent.change(data, { target: { value: "15/10/2026" } });
+    await esperarOpcao("Touro do dia 15");
+    expect(listarReprodutoresInternos).toHaveBeenCalledWith("a", "2026-10-15", 2, expect.any(AbortSignal));
+    expect(sinalAtrasado.aborted).toBe(true);
+    await act(async () => { concluirAtrasada([{ id: "touro-2", brinco: "Touro do dia 14" }]); });
+    expect(Array.from(document.querySelectorAll("option")).map(o => o.textContent)).not.toContain("Touro do dia 14");
+    expect(touro.textContent).toContain("Selecione");
+  });
+
+  it("permite escolher o touro externo quando o catálogo interno falha e conserva a escolha ao repetir", async () => {
+    vi.mocked(listarGenitores).mockResolvedValue([{ id: "externo-1", nome: "Touro outro rebanho" }] as never);
+    vi.mocked(listarReprodutoresInternos)
+      .mockRejectedValueOnce(new Error("Consulta indisponível"))
+      .mockResolvedValueOnce([{ id: "touro-1", brinco: "Touro do sítio" }]);
+    abrirCobertura();
+    await screen.findByText(/Não foi possível consultar os touros internos/);
+    const touro = screen.getByLabelText("Touro");
+    await esperarOpcao("Touro outro rebanho · externo");
+    await alterarControle(touro, { target: { value: "externo:externo-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Repetir consulta de touros" }));
+    await esperarOpcao("Touro do sítio");
+    expect(screen.queryByText(/Não foi possível consultar os touros internos/)).toBeNull();
+    expect(touro.textContent).toContain("Touro outro rebanho · externo");
+  });
 });
