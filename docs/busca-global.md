@@ -32,7 +32,7 @@ Ao mudar o termo, fechar a busca ou trocar sítio/usuário, respostas obsoletas 
 
 | Família | Resultados e navegação |
 |---|---|
-| Rebanho e genética | Animais e lotes abrem fichas; categorias do rebanho, raças e genitores abrem os cadastros filtrados; material genético conserva o link de consulta existente |
+| Rebanho e genética | Animais e lotes abrem fichas. Categorias do rebanho, raças e genitores abrem os cadastros filtrados. A busca de materiais inclui identidades sem produto e aceita os nomes dos genitores e dos produtos vinculados. O resultado abre o material pelo ID. |
 | Financeiro | Operações e contas abrem detalhes; parceiros abrem ficha de leitura; compromissos abrem o detalhe na listagem sem restringir tipo/situação; categorias, grupos e centros abrem consultas filtradas; relatórios financeiros abrem a emissão |
 | Estoque | Produto abre ficha; lote de produto abre movimentos filtrados por partida; movimento abre a rastreabilidade do fato |
 | Sanidade e reprodução | Ocorrências, aplicações e exames abrem o detalhe existente; tentativas abrem o histórico do animal; partos e visitas abrem fichas; programações abrem o núcleo sanitário ou reprodutivo correspondente; modelos e tipos abrem os cadastros filtrados |

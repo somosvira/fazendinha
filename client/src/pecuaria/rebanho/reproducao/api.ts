@@ -149,10 +149,12 @@ export type FatoReprodutivo = CamposParto & {
   criadoEm?: string;
   criadoPorId?: number | null;
   geneticaSnapshot?: {
-    mae?: { id: string; nome: string | null; externo: boolean };
-    pai?: { id: string; nome: string | null; externo: boolean };
+    mae?: { id: string; nome: string | null; brinco?: string; codigo?: string | null; externo: boolean };
+    pai?: { id: string; nome: string | null; brinco?: string; codigo?: string | null; externo: boolean };
     receptoraId?: string | null;
-    material?: { id: string; tipo: string; produtoId: string } | null;
+    receptora?: { id: string; brinco: string; nome?: string | null } | null;
+    justificativaSemOrigem?: string | null;
+    material?: { id: string; tipo: string; nome?: string; nomeProduto?: string | null; produtoId: string | null } | null;
     ultimoPartoId?: string | null;
   };
   crias?: Array<{
@@ -219,6 +221,7 @@ export type TentativaInput = FatoBase & {
   tipo: "IA" | "TE" | "COBERTURA";
   origem: "ESTOQUE" | "SERVICO" | "DOCUMENTADA";
   materialId?: string;
+  produtoId?: string;
   touroId?: string;
   touroExternoId?: string;
   quantidade?: number;

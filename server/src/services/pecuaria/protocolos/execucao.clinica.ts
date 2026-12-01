@@ -4,7 +4,6 @@ import { RebanhoError } from "../rebanho/regras.js";
 import { obterSaldo } from "../consumo.js";
 import { travarValorizacaoTx } from "../../estoque/valorizacao.js";
 import { travarUsosProduto } from "../../estoque/usos.js";
-import { resolverLotePrincipalTx } from "../../estoque/partidas.js";
 import { prepararExameTx, registrarExameTx, travarTiposExame } from "../sanidade/exames.js";
 import { prepararTentativaTx, prepararAvaliacaoTx, criarAvaliacaoTx, resumirPreviaAvaliacaoTx } from "../reproducao/registros.js";
 import { prepararExecucaoTarefaTx, executarTarefaTx } from "../reproducao/iatf.js";
@@ -50,9 +49,7 @@ async function prepararReavaliacaoTx(tx: Tx, item: Extract<ItemExecucaoClinica, 
 }
 
 /** O coordenador trava todos os animais antes de adquirir estas origens ordenadas. */
-export async function travarOrigensExecucaoClinicaTx(tx: Tx, itens: ItemExecucaoClinica[], incluirServicos = true) {
-  const materiais = await tx.materialGenetico.findMany({ where: { id: { in: itens.flatMap(i => i.tipo === "TENTATIVA" && i.materialId ? [i.materialId] : []) } }, select: { produtoId: true } });
-  const produtos = [...new Set(materiais.map(m => m.produtoId))].sort();
+export async function travarOrigensExecucaoClinicaTx(tx: Tx, itens: ItemExecucaoClinica[], produtos: string[], incluirServicos = true) {
   await travarValorizacaoTx(tx, produtos);
   await travarUsosProduto(tx, produtos);
   for (const produtoId of produtos) {
@@ -94,10 +91,10 @@ export async function prepararExecucaoClinicaTx(tx: Tx, entrada: ItemExecucaoCli
       ...preparada.dadosCriacao,
       ...(preparada.revisaoSanitaria ? { revisaoSanitaria: preparada.revisaoSanitaria } : {}),
     };
-    if (item.origem === "ESTOQUE" && preparada.material && preparada.quantidade) {
-      const partida = item.partidaId ? await resolverLotePrincipalTx(tx, item.partidaId, preparada.material.produtoId) : null;
-      consumo = { produtoId: preparada.material.produtoId, partidaId: partida?.id ?? null, itemCompraDiretaId: null,
-        unidade: preparada.material.produto.unidade, quantidade: preparada.quantidade.toString(), produtoNome: preparada.material.produto.nome,
+    const { produto, quantidade, partida } = preparada;
+    if (produto && quantidade) {
+      consumo = { produtoId: produto.id, partidaId: partida?.id ?? null, itemCompraDiretaId: null,
+        unidade: produto.unidade, quantidade: quantidade.toString(), produtoNome: produto.nome,
         partidaNome: partida?.nome ?? partida?.codigo ?? null, partidaValidade: partida?.validade?.toISOString().slice(0, 10) ?? null };
     }
   } else if (item.tipo === "AVALIACAO") {

@@ -49,9 +49,9 @@ afterAll(async()=>{
  await prisma.participacaoProtocolo.deleteMany({where:{animalId:{in:animais}}});
  await prisma.programacaoProtocolo.deleteMany({where:{propriedadeId:{in:sitios}}});
  await prisma.protocolo.deleteMany({where:{id:{in:protocolos}}});
+ await prisma.produto.deleteMany({where:{id:{in:produtos}}});
  await prisma.materialGenetico.deleteMany({where:{id:{in:materiais}}});
  await prisma.genitorExterno.deleteMany({where:{id:{in:genitores}}});
- await prisma.produto.deleteMany({where:{id:{in:produtos}}});
  await prisma.periodoReprodutivoAnimal.deleteMany({where:{animalId:{in:animais}}});
  await prisma.finalidadeAnimal.deleteMany({where:{animalId:{in:animais}}});
  await prisma.localizacaoAnimal.deleteMany({where:{animalId:{in:animais}}});
@@ -66,7 +66,8 @@ async function fixture(quantidade:number,saldo:number,reprodutivo=false){
  let grupoId:string,materialId:string|undefined;
  if(reprodutivo){
   const touro=await prisma.genitorExterno.create({data:{nome:`Touro visita ${run}`,sexo:"M"}});genitores.push(touro.id);
-  const material=await prisma.materialGenetico.create({data:{tipo:"SEMEN",produtoId:produto.id,touroExternoId:touro.id}});materiais.push(material.id);materialId=material.id;
+  const material=await prisma.materialGenetico.create({data:{nome:produto.nome,tipo:"SEMEN",produtoId:produto.id,touroExternoId:touro.id}});materiais.push(material.id);materialId=material.id;
+  await prisma.produto.update({where:{id:produto.id},data:{materialGeneticoId:material.id}});
   const protocolo=await iatf.criarProtocolo(protocoloSchema.parse({nome:`IATF visita ${run}`,versao:1,publicado:true,etapas:[{nome:"Tentativa",tipo:"TENTATIVA",intervalo:0,unidade:"DIAS",planoTentativa:{tipo:"IA",materialId,quantidade:1}},{nome:"Diagnóstico",tipo:"AVALIACAO",intervalo:0,unidade:"DIAS",planoAvaliacao:{tipo:"DIAGNOSTICO"}}]}),null);protocolos.push(protocolo.id);
   const g=await iatf.criarProgramacao(programacaoSchema.parse({chave:uuid(),propriedadeId:sitio.id,protocoloId:protocolo.id,nome:`Grupo visita ${run}`,inicioPrevisto:data,animais:ids.map(animalId=>({animalId}))}),null);grupoId=g.id;
  }else{
@@ -122,7 +123,7 @@ suite("visita e protocolo compartilham fatos e confirmação atômica",()=>{
  it("IA e diagnóstico pela visita preservam IDs clínicos,gestação única e envelope TarefaIatf no retry",async()=>{
   const f=await fixture(2,2,true);
   const ia=await adicionarAtividade(f.visita.id,{propriedadeId:f.sitio.id,tipo:"TAREFA_IATF",nome:"Inseminações",extra:false,contexto:{},participantes:f.participacoes.map(p=>({animalId:p.animalId,tarefaIatfId:p.tarefas[0].id}))},null);
-  const input=confirmacaoVisitaSchema.parse({propriedadeId:f.sitio.id,chave:uuid(),itens:ia.participantes.map(p=>({participanteId:p.id,status:"CONFIRMADO",dados:{realizadaEm:data,dados:{tipo:"IA",materialId:f.materialId,origem:"ESTOQUE",quantidade:1}}}))});
+  const input=confirmacaoVisitaSchema.parse({propriedadeId:f.sitio.id,chave:uuid(),itens:ia.participantes.map(p=>({participanteId:p.id,status:"CONFIRMADO",dados:{realizadaEm:data,dados:{tipo:"IA",produtoId:f.produto.id,origem:"ESTOQUE",quantidade:1}}}))});
   await confirmarAtividade(f.visita.id,ia.id,input,null);await confirmarAtividade(f.visita.id,ia.id,input,null);
   expect(await prisma.tentativaReprodutiva.count({where:{propriedadeId:f.sitio.id}})).toBe(2);expect(await prisma.gestacaoAnimal.count({where:{animalId:{in:f.participacoes.map(p=>p.animalId)}}})).toBe(0);
   const dg=await adicionarAtividade(f.visita.id,{propriedadeId:f.sitio.id,tipo:"TAREFA_IATF",nome:"Diagnósticos",extra:false,contexto:{},participantes:f.participacoes.map(p=>({animalId:p.animalId,tarefaIatfId:p.tarefas[1].id}))},null);
@@ -136,6 +137,28 @@ suite("visita e protocolo compartilham fatos e confirmação atômica",()=>{
   expect(exames.total).toBe(1);expect(await prisma.participanteVisita.findUnique({where:{id:p.id}})).toMatchObject({fatoTipo:"TarefaIatf",fatoId:tarefa.id,snapshot:{execucaoProtocolo:{fatoId:exames.itens[0].id,tarefaId:tarefa.id}}});
   await expect(preverExecucaoProtocolo({versao:1,propriedadeId:f.sitio.id,itens:[{tipo:"AVALIACAO",tarefaId:tarefa.id,animalId:p.animalId,data,propriedadeId:f.sitio.id,resultado:"POSITIVO"}]})).rejects.toMatchObject({code:"VALIDACAO"});
  },90000);
+ it("IA atendida consome duas doses com justificativa, enquanto ausência vira evento sem baixa",async()=>{
+  const f=await fixture(2,3,true);
+  const atividade=await adicionarAtividade(f.visita.id,{propriedadeId:f.sitio.id,tipo:"TAREFA_IATF",nome:"Inseminações com ocorrência",extra:false,contexto:{},participantes:f.participacoes.map(p=>({animalId:p.animalId,tarefaIatfId:p.tarefas[0].id}))},null);
+  const [atendida,ausente]=atividade.participantes;
+  const dados={realizadaEm:data,motivo:"Desvio de quantidade conferido",dados:{tipo:"IA",origem:"ESTOQUE",produtoId:f.produto.id,quantidade:2,motivoQuantidadeExcepcional:"Duas doses efetivamente aplicadas",observacao:"Atendimento individual registrado"}};
+  const rascunho=await salvarRascunho(f.visita.id,atendida.id,f.sitio.id,{...dados,dados:{...dados.dados,valorServicoAtribuido:0}},null,0);
+  const entrada=confirmacaoVisitaSchema.parse({propriedadeId:f.sitio.id,chave:uuid(),itens:[
+   {participanteId:atendida.id,status:"CONFIRMADO",versaoRascunho:rascunho.versaoRascunho},
+   {participanteId:ausente.id,status:"NAO_ATENDIDO",motivo:"Animal ausente no manejo"},
+  ]});
+  await expect(confirmarAtividade(f.visita.id,atividade.id,entrada,null,false)).rejects.toThrow(/permissão/);
+  expect(await prisma.tentativaReprodutiva.count({where:{propriedadeId:f.sitio.id}})).toBe(0);
+  const autorizada={...entrada,itens:[{...entrada.itens[0],dados},entrada.itens[1]]};
+  await confirmarAtividade(f.visita.id,atividade.id,autorizada,null,false);
+  await confirmarAtividade(f.visita.id,atividade.id,autorizada,null,false);
+  const tentativas=await prisma.tentativaReprodutiva.findMany({where:{propriedadeId:f.sitio.id}});
+  expect(tentativas).toHaveLength(1);
+  expect(tentativas[0]).toMatchObject({animalId:atendida.animalId,observacao:dados.dados.observacao});
+  expect(tentativas[0].quantidade?.toString()).toBe("2");
+  expect((await obterSaldo(prisma,f.produto.id,f.sitio.id)).toString()).toBe("1");
+  expect(await prisma.eventoTarefaProtocolo.findFirst({where:{tarefaId:ausente.tarefaId!}})).toMatchObject({tipo:"NAO_ATENDIDO"});
+ },60000);
  it("adiamento ligado exige nova previsão e ausência vira evento comum sem consumo",async()=>{
   const f=await fixture(2,10);
   const atividade=await adicionarAtividade(f.visita.id,{propriedadeId:f.sitio.id,tipo:"APLICACAO_SANITARIA",nome:"Pendências",extra:false,contexto:{},participantes:f.participacoes.map(p=>({animalId:p.animalId,tarefaSanitariaId:p.tarefas[0].id}))},null);

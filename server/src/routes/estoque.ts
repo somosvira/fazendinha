@@ -26,6 +26,7 @@ import { exigePermissao, getUsuario } from "../middleware/permissao.js";
 import { apresentarValores, valoresMovimentoEstoque } from "../services/financeiro/visibilidade.js";
 import { temArea, temPermissao } from "../services/auth/papeis.js";
 import { SEM_VINCULO } from "../lib/ids.js";
+import { apresentarGeneticaProduto, exigirPecuariaParaVinculo } from "./produto-genetica.js";
 
 type Status = 400 | 404 | 409 | 500;
 function fail(e: unknown): { status: Status; body: { error: string; code?: string; campo?: string; produtoExistente?: catalogoProdutosSvc.ProdutoExistente } } {
@@ -114,7 +115,8 @@ export const estoqueRouter = new Hono()
     } catch(e) { const f=failCadastro(e); return c.json(f.body,f.status); }
   })
   .get("/estoque/produtos/busca", zValidator("query", buscaProdutosSchema), async c => {
-    try { return c.json(await catalogoProdutosSvc.buscarProdutos(c.req.valid("query"))); } catch(e) { const f=failCadastro(e); return c.json(f.body,f.status); }
+    try { const resultado = await catalogoProdutosSvc.buscarProdutos(c.req.valid("query")); return c.json({ ...resultado, meus: resultado.meus.map(p => apresentarGeneticaProduto(c, p)) }); }
+    catch(e) { const f=failCadastro(e); return c.json(f.body,f.status); }
   })
   .get("/estoque/tipos-aplicacao-sanitarios", zValidator("query", tiposAplicacaoProdutoQuerySchema), async c => c.json(await produtosSvc.listarTiposAplicacaoSanitarios(c.req.valid("query"))))
   .post("/estoque/perdas", exigePermissao("lancar"), validarProduto(perdaEstoqueSchema), async (c) => {
@@ -214,14 +216,15 @@ export const estoqueRouter = new Hono()
   })
   .get("/estoque/produtos", zValidator("query", produtosQuerySchema), async (c) => {
     const { uso, q, ativo, fabricanteId, classificacaoTecnicaId, principioAtivoId } = c.req.valid("query");
-    return c.json(await produtosSvc.listarProdutos({ uso, q, ativo: parseAtivo(ativo), fabricanteId, classificacaoTecnicaId, principioAtivoId, incluirInativos: true }));
+    const produtos = await produtosSvc.listarProdutos({ uso, q, ativo: parseAtivo(ativo), fabricanteId, classificacaoTecnicaId, principioAtivoId, incluirInativos: true });
+    return c.json(produtos.map(p => apresentarGeneticaProduto(c, p)));
   })
   .patch("/estoque/partidas/:id", exigePermissao("lancar"), validarProduto(z.object({ nome: nomeLoteSchema }).strict()), async (c) => {
     try { return c.json(await partidasSvc.renomearLote(c.req.param("id"), c.req.valid("json").nome, usuarioId(c))); }
     catch (e) { const f = fail(e); return c.json(f.body, f.status); }
   })
   .get("/estoque/produtos/:id", async (c) => {
-    try { const u = getUsuario(c); return c.json(await fichaSvc.detalheProduto(c.req.param("id"), await resolverEscopoLeitura(c), podeVerCustos(c), u ? temArea(u, "financeiro") : true)); }
+    try { const u = getUsuario(c); return c.json(apresentarGeneticaProduto(c, await fichaSvc.detalheProduto(c.req.param("id"), await resolverEscopoLeitura(c), podeVerCustos(c), u ? temArea(u, "financeiro") : true))); }
     catch (e) { const f = fail(e); return c.json(f.body, f.status); }
   })
   .get("/estoque/produtos/:id/lotes", zValidator("query", paginaProdutoSchema), async (c) => {
@@ -255,11 +258,17 @@ export const estoqueRouter = new Hono()
     return c.json({ custoMedio: custoMedio ? custoMedio.toNumber() : null });
   })
   .post("/estoque/produtos", exigePermissao("lancar"), validarProduto(produtoSchema), async (c) => {
-    try { return c.json(await produtosSvc.criarProduto(c.req.valid("json"), usuarioId(c)), 201); }
+    const input = c.req.valid("json");
+    const negado = exigirPecuariaParaVinculo(c, input.materialGeneticoId ?? undefined);
+    if (negado) return negado;
+    try { return c.json(apresentarGeneticaProduto(c, await produtosSvc.criarProduto(input, usuarioId(c))), 201); }
     catch (e) { const { status, body } = failCadastro(e); return c.json(body, status); }
   })
   .patch("/estoque/produtos/:id", exigePermissao("lancar"), validarProduto(patchProdutoSchema), async (c) => {
-    try { return c.json(await produtosSvc.atualizarProduto(c.req.param("id"), c.req.valid("json"), usuarioId(c))); }
+    const input = c.req.valid("json");
+    const negado = exigirPecuariaParaVinculo(c, input.materialGeneticoId);
+    if (negado) return negado;
+    try { return c.json(apresentarGeneticaProduto(c, await produtosSvc.atualizarProduto(c.req.param("id"), input, usuarioId(c)))); }
     catch (e) { const { status, body } = failCadastro(e); return c.json(body, status); }
   })
 

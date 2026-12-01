@@ -27,6 +27,8 @@ function banco() {
     baixaAnimal: { findFirst: vi.fn().mockResolvedValue(null) },
     localizacaoAnimal: { findMany: vi.fn().mockResolvedValue([{ propriedadeId: 7 }]) },
     propriedade: { findUniqueOrThrow: vi.fn().mockResolvedValue({ nome: "Sítio histórico" }) },
+    gestacaoAnimal: { findFirst: vi.fn().mockResolvedValue(null) },
+    participacaoProtocolo: { findMany: vi.fn().mockResolvedValue([]) },
     regraSanitariaReprodutiva: { findMany: vi.fn().mockResolvedValue([regra]) },
     ocorrenciaSanitaria: { findMany: vi.fn().mockResolvedValueOnce([ocorrencia])
       .mockResolvedValueOnce([{ ...ocorrencia, doencaNomeSnapshot: "Doença do sítio", fim: new Date("2026-10-12") }])
@@ -41,6 +43,28 @@ function banco() {
 }
 
 describe("situação sanitária na data da tentativa", () => {
+  it("mostra a gestação comprovada e a primeira etapa em aberto do protocolo no sítio da tentativa", async () => {
+    const { tx, mocks } = banco();
+    mocks.gestacaoAnimal.findFirst.mockResolvedValue({ id: "gestacao" });
+    mocks.participacaoProtocolo.findMany.mockResolvedValue([{
+      id: "participacao", rodadaId: "programacao", inicio: new Date("2026-09-01"), precisaoTemporal: "DIA",
+      inicioEfetivo: null, protocolo: { nome: "Sincronização" },
+      tarefas: [{ id: "tarefa", etapaId: "etapa", nomeSnapshot: "Dia da IA", etapa: { nome: "IA" } }],
+    }]);
+    expect(await consultarSituacaoSanitariaTentativaTx(tx, entrada, true)).toMatchObject({
+      gestacaoVigente: true,
+      protocoloAtivo: { nome: "Sincronização", etapaNome: "Dia da IA", participacaoId: "participacao", programacaoId: "programacao", etapaId: "etapa", tarefaId: "tarefa" },
+    });
+    expect(mocks.gestacaoAnimal.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ animalId: entrada.animalId, AND: expect.arrayContaining([
+        { OR: [{ inicio: { lte: data } }, { inicio: null, confirmadaEm: { lte: data } }] },
+      ]) }),
+    }));
+    expect(mocks.participacaoProtocolo.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ animalId: entrada.animalId, propriedadeId: 7 }),
+    }));
+  });
+
   it.each(["IA", "TE", "COBERTURA"] as const)("recorta fatos pelo sítio e dia da %s e mantém a carência acumulada do animal", async (tipo) => {
     const { tx, mocks } = banco();
     const resultado = await consultarSituacaoSanitariaTentativaTx(tx, { ...entrada, tipo }, true);
@@ -195,11 +219,11 @@ describe("revisão dos alertas sanitários", () => {
     };
 
     mocks.localizacaoAnimal.findMany.mockResolvedValueOnce([{ propriedadeId: 9 }]);
-    await expect(prepararTentativaTx(tx, tentativa, 7, { exigirRevisaoSanitaria: true })).rejects.toMatchObject({
+    await expect(prepararTentativaTx(tx, tentativa, 7)).rejects.toMatchObject({
       codigoSanitario: "REVISAO_SANITARIA_ALTERADA", campo: "propriedadeId",
     });
     mocks.regraSanitariaReprodutiva.findMany.mockResolvedValue([{ ...regra, motivo: "Revisão de manejo" }]);
-    await expect(prepararTentativaTx(tx, tentativa, 7, { exigirRevisaoSanitaria: true })).rejects.toMatchObject({
+    await expect(prepararTentativaTx(tx, tentativa, 7)).rejects.toMatchObject({
       codigoSanitario: "REVISAO_SANITARIA_ALTERADA", campo: "cienciaSanitaria",
     });
     expect(material).not.toHaveBeenCalled();

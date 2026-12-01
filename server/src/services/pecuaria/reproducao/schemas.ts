@@ -29,7 +29,7 @@ export const reprodutoresInternosQuerySchema = z.object({
   animalId: uuid, data, propriedadeId: z.coerce.number().pipe(sitio),
 }).strict();
 export const tentativaSchema = z.object({
-  ...base, tipo: tipoTentativa, materialId: uuid.nullish(), touroId: uuid.nullish(), touroExternoId: uuid.nullish(),
+  ...base, tipo: tipoTentativa, produtoId: uuid.nullish(), materialId: uuid.nullish(), touroId: uuid.nullish(), touroExternoId: uuid.nullish(),
   origem: z.enum(["ESTOQUE", "SERVICO", "DOCUMENTADA"]), quantidade: z.coerce.number().positive().max(99999999).nullish(),
   motivoQuantidadeExcepcional: motivo.optional(), partidaId: uuid.nullish(), operacaoServicoId: uuid.nullish(),
   valorServicoAtribuido: z.coerce.number().nonnegative().nullish(), responsavel: z.string().trim().max(160).nullish(), observacao: texto,

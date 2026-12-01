@@ -9,10 +9,55 @@ import {
   MENSAGEM_AVISO_SANITARIO, MENSAGEM_BLOQUEIO_SANITARIO, resolverAlertasSanitariosTx,
 } from "./alertas-sanitarios.js";
 import { diaIatf } from "./horarios.calc.js";
+import { gestacaoVigenteNoDiaTx } from "./gestacao-na-data.js";
 import type { situacaoSanitariaTentativaSchema } from "./schemas.js";
 
 const LIMITE_RESUMO = 5;
 type ConsultaSituacaoSanitaria = z.infer<typeof situacaoSanitariaTentativaSchema>;
+
+async function protocoloAtivoNaDataTx(tx: Prisma.TransactionClient, animalId: string, propriedadeId: number, dia: string) {
+  const depoisDoDia = new Date(new Date(`${dia}T00:00:00-03:00`).getTime() + 86400000);
+  const diaSeguinte = new Date(new Date(`${dia}T00:00:00Z`).getTime() + 86400000);
+  const participacoes = await tx.participacaoProtocolo.findMany({
+    where: {
+      animalId, propriedadeId, protocolo: { tipo: "REPRODUTIVO" },
+      AND: [
+        { OR: [{ inicioEfetivo: { lt: depoisDoDia } }, { inicioEfetivo: null, inicio: { lt: depoisDoDia } }] },
+        { OR: [{ canceladaEm: null }, { canceladaEm: { gte: depoisDoDia } }] },
+      ],
+    },
+    orderBy: [{ inicio: "desc" }, { id: "asc" }],
+    select: {
+      id: true, rodadaId: true, inicioEfetivo: true, inicio: true, precisaoInicioEfetivo: true, precisaoTemporal: true,
+      protocolo: { select: { nome: true } },
+      tarefas: {
+        where: {
+          AND: [
+            { OR: [{ dispensadaEm: null }, { dispensadaEm: { gte: depoisDoDia } }] },
+            { OR: [
+              { realizadaEm: null },
+              { realizadaEm: { gte: depoisDoDia }, precisaoRealizacao: "HORA" },
+              { realizadaEm: { gte: diaSeguinte }, OR: [{ precisaoRealizacao: null }, { precisaoRealizacao: "DIA" }] },
+              { regularizacaoPendente: true },
+            ] },
+          ],
+        },
+        orderBy: [{ etapa: { ordem: "asc" } }, { id: "asc" }],
+        select: { id: true, etapaId: true, nomeSnapshot: true, etapa: { select: { nome: true } } },
+        take: 1,
+      },
+    },
+  });
+  for (const participacao of participacoes) {
+    const inicio = participacao.inicioEfetivo ?? participacao.inicio;
+    const precisao = participacao.inicioEfetivo ? participacao.precisaoInicioEfetivo ?? participacao.precisaoTemporal : participacao.precisaoTemporal;
+    const etapa = participacao.tarefas[0];
+    if (etapa && diaIatf(inicio, precisao) <= dia)
+      return { nome: participacao.protocolo.nome, etapaNome: etapa.nomeSnapshot ?? etapa.etapa.nome,
+        participacaoId: participacao.id, programacaoId: participacao.rodadaId, etapaId: etapa.etapaId, tarefaId: etapa.id };
+  }
+  return null;
+}
 
 function apresentarPrazo(
   prazo: PrazoCarencia, data: Date, aplicacoes: AplicacaoCarencia[], destino: "LEITE" | "CARNE",
@@ -42,14 +87,17 @@ export async function consultarSituacaoSanitariaTentativaTx(
   const { animal, local } = await conferirLocalizacaoAnimalNoFato(tx, animalId, data);
   if (animal.sexo !== "F") throw new RebanhoError("VALIDACAO", "Reprodução exige uma fêmea", "animalId");
   const { propriedadeId } = local;
-  const [propriedade, { aplicaveis, revisao }] = await Promise.all([
+  const [propriedade, { aplicaveis, revisao }, gestacao, protocoloAtivo] = await Promise.all([
     tx.propriedade.findUniqueOrThrow({ where: { id: propriedadeId }, select: { nome: true } }),
     resolverAlertasSanitariosTx(tx, animalId, propriedadeId, data, tipo),
+    gestacaoVigenteNoDiaTx(tx, animalId, data),
+    podeLerDetalhes ? protocoloAtivoNaDataTx(tx, animalId, propriedadeId, dia) : null,
   ]);
   const origem = "REGRA_ATUAL_SITIO" as const;
   const avaliacao = aplicaveis.some((r) => r.efeito === "BLOQUEAR") ? "BLOQUEIO"
     : aplicaveis.length ? "AVISO" : "SEM_ALERTAS";
-  const base = { ...entrada, propriedadeId, propriedadeNome: propriedade.nome, avaliacao, revisaoSanitaria: revisao };
+  const base = { ...entrada, propriedadeId, propriedadeNome: propriedade.nome, avaliacao, revisaoSanitaria: revisao,
+    gestacaoVigente: !!gestacao, protocoloAtivo };
   if (!podeLerDetalhes) {
     const alertas = avaliacao === "SEM_ALERTAS" ? [] : [{
       id: revisao, origem,

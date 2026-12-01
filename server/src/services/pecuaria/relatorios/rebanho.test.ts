@@ -6,6 +6,17 @@ const q={fonte:'pesagens',propriedadeId:7,inicio:'2026-01-01',fim:'2026-01-31',p
 describe('fontes factuais do rebanho',()=>{
  beforeEach(()=>{vi.clearAllMocks();for(const model of Object.values(db)){model.findMany.mockResolvedValue([]);model.count.mockResolvedValue(0);}});
  it('delega fontes de outros domínios',async()=>expect(await consultarRelatoriosRebanho({...q,fonte:'tentativas'})).toBeNull());
+ it('emite uma linha por material com os nomes comerciais e conserva material sem produto',async()=>{
+  const semProduto={id:'m1',nome:'Embrião documentado',tipo:'EMBRIAO',ativo:true,produtoId:null,produtos:[]};
+  const produtos=[{id:'p1',nome:'Central A',unidade:'UN'},{id:'p2',nome:'Central B',unidade:'UN'}];
+  db.materialGenetico.findMany.mockResolvedValueOnce([semProduto,{...semProduto,id:'m2',nome:'Embrião do catálogo',produtoId:'p2',produtos}]);
+  db.materialGenetico.count.mockResolvedValueOnce(2);
+  const r=await consultarRelatoriosRebanho({...q,fonte:'materiais'});
+  expect(r?.linhas).toEqual([
+   expect.objectContaining({id:'m1',nome:'Embrião documentado',ativo:true,produtoId:null,produtoIds:null,produtos:null,unidade:null}),
+   expect.objectContaining({id:'m2',nome:'Embrião do catálogo',produtoId:'p2',produtoIds:'p1, p2',produtos:'Central A, Central B',unidade:'UN'}),
+  ]);
+ });
  it('localiza pesagens pela localização na data e preserva zero',async()=>{
   db.pesagem.findMany.mockResolvedValueOnce([{id:'p',animalId:'a',animal:{brinco:'001',nome:null},data:new Date('2026-01-10'),pesoKg:0,tipo:'ROTINA',origem:'MANUAL',observacao:null,criadoPorId:null,criadoEm:new Date('2026-01-11')}]);
   db.localizacaoAnimal.findMany.mockResolvedValueOnce([{animalId:'a',propriedadeId:7,loteId:'l',desde:new Date('2026-01-01'),ate:new Date('2026-01-11'),propriedade:{nome:'Origem'},lote:{nome:'Lote'}}]);

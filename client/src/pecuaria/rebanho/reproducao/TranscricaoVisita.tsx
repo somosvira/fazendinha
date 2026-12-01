@@ -18,6 +18,7 @@ import type { TipoExame } from "../sanidade/CadastrosSanitarios";
 import { CamposAvaliacao } from "./CamposAvaliacao";
 import { CamposAptidao, rotulosAptidaoExame } from "./CamposAptidao";
 import { RegularizarOrigem, consumoMantidoUltimaAnulacao } from "./RegularizarOrigem";
+import type { TentativaInput } from "./api";
 import { AlertasSanitarios } from "./AlertasSanitarios";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -348,11 +349,20 @@ export function Transcricao({
     }).finally(() => { if (atual) setCarregandoTarefa(false); });
     return () => { atual = false; };
   }, [preparar, atividade.tipo, visita.id, visita.propriedadeId]);
-  async function guardarProcedimento(dados: object) {
+  async function guardarProcedimento(dados: { data?: string; [campo: string]: unknown }) {
     if (!preparar) return;
     const p = preparar;
+    const anterior = rascunhosAtuais.current[p.id];
+    const mudouData = atividade.tipo === "TAREFA_IATF" && dados.data && anterior?.realizadaEm?.slice(0, 10) !== dados.data;
     rascunhosAtuais.current[p.id] = {
-      ...rascunhosAtuais.current[p.id], dados: { ...(atividade.contexto?.finalidade === "APTIDAO_REPRODUTIVA" ? { retornoEm: rascunhosAtuais.current[p.id]?.dados?.retornoEm } : {}), ...(p.tarefaSanitariaId ? { desvio: rascunhosAtuais.current[p.id]?.dados?.desvio } : {}), ...dados }, status: "CONFIRMADO",
+      ...anterior,
+      ...(mudouData ? { realizadaEm: dados.data, cienciaRecalendarioLegado: false } : {}),
+      dados: {
+        ...(atividade.contexto?.finalidade === "APTIDAO_REPRODUTIVA" ? { retornoEm: anterior?.dados?.retornoEm } : {}),
+        ...(p.tarefaSanitariaId ? { desvio: anterior?.dados?.desvio } : {}),
+        ...dados,
+      },
+      status: "CONFIRMADO",
     };
     rascunhosSujos.current.add(p.id);
     setRascunhos({ ...rascunhosAtuais.current });
@@ -1257,14 +1267,22 @@ export function Transcricao({
         tarefaPreparada &&
         ["TENTATIVA", "AVALIACAO"].includes(tarefaPreparada.tipo) && (
           <FormReproducao
-            dataInicial={visita.data.slice(0, 10)}
+            dataInicial={(rascunhos[preparar.id]?.realizadaEm || visita.data).slice(0, 10)}
+            conteudoExtra={tarefaPreparada.tipo === "TENTATIVA" && <details>
+              <summary className="cursor-pointer">Informar desvio do atendimento</summary>
+              <label>Motivo do desvio<textarea className={classeInput} minLength={5} maxLength={500}
+                value={rascunhos[preparar.id]?.motivo ?? ""} onChange={e => atualizar(preparar, "motivo", e.target.value)} /></label>
+            </details>}
             acao={
               tarefaPreparada.tipo === "TENTATIVA" ? "tentativa" : "avaliacao"
             }
             painel={painel}
             animalInicial={preparar.animalId}
+            animalInicialRotulo={[preparar.snapshot.brinco, preparar.snapshot.nome].filter(Boolean).join(" · ") || undefined}
             propriedadeId={visita.propriedadeId}
             tentativaInicial={tentativaPlanejada}
+            tentativaRascunho={tarefaPreparada.tipo === "TENTATIVA"
+              ? rascunhos[preparar.id]?.dados as Partial<TentativaInput> | undefined : undefined}
             tipoExameInicial={tarefaPreparada.planejadoSnapshot?.etapa.planoAvaliacao?.tipoExameId}
             finalidadeInicial={tarefaPreparada.planejadoSnapshot?.etapa.planoAvaliacao?.tipo}
             onFechar={() => setPreparar(null)}

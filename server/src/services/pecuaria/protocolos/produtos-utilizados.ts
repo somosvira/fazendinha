@@ -2,6 +2,9 @@ import { Prisma } from "@prisma/client";
 
 type Material = { fonteId: string; tipoFonte: string; natureza: string; estado: string; animalId: string; valor: string | null };
 export type ConsumoProduto = { chave: string; nome: string; unidade: string | null; quantidade: string | null; animalId: string; valor: string | null; estado: string };
+const objeto = (valor: Prisma.JsonValue | undefined): Prisma.JsonObject =>
+  valor && typeof valor === "object" && !Array.isArray(valor) ? valor : {};
+const texto = (valor: Prisma.JsonValue | undefined) => typeof valor === "string" ? valor : null;
 export function agruparProdutosUtilizados(consumos: ConsumoProduto[], verValores: boolean) {
   const grupos = new Map<string, { produto: string; unidade: string | null; quantidade: Prisma.Decimal; quantidadeParcial: boolean; animais: Set<string>; atendimentos: number; custo: Prisma.Decimal; conhecidos: number; pendentes: number }>();
   for (const c of consumos) {
@@ -21,14 +24,25 @@ export async function produtosUtilizadosTx(tx: Prisma.TransactionClient, compone
   const tentativaIds=materiais.filter(c=>c.tipoFonte === "TENTATIVA").map(c=>c.fonteId);
   const [aplicacoes,tentativas]=await Promise.all([
     aplicacaoIds.length ? tx.aplicacaoProduto.findMany({where:{id:{in:aplicacaoIds}},select:{id:true,produtoId:true,nomeProdutoAplicado:true,dose:true,unidadeDose:true}}) : [],
-    tentativaIds.length ? tx.tentativaReprodutiva.findMany({where:{id:{in:tentativaIds}},select:{id:true,quantidade:true,MaterialGenetico:{select:{produtoId:true,produto:{select:{nome:true,unidade:true}}}}}}) : [],
+    tentativaIds.length ? tx.tentativaReprodutiva.findMany({where:{id:{in:tentativaIds},origemMaterial:"ESTOQUE"},select:{
+      id:true,quantidade:true,geneticaSnapshot:true,
+      MovimentoEstoque:{select:{produto:{select:{id:true,nome:true,unidade:true}}}},
+      MaterialGenetico:{select:{produto:{select:{id:true,nome:true,unidade:true}}}},
+    }}) : [],
   ]);
   const consumos:ConsumoProduto[]=[];
   for(const c of materiais) {
     const a=aplicacoes.find(a=>c.tipoFonte === "APLICACAO" && a.id === c.fonteId);
     const t=tentativas.find(t=>c.tipoFonte === "TENTATIVA" && t.id === c.fonteId);
     if(a) consumos.push({...c,chave:a.produtoId ?? `nome:${a.nomeProdutoAplicado}`,nome:a.nomeProdutoAplicado,quantidade:a.dose?.toString() ?? null,unidade:a.unidadeDose});
-    else if(t?.MaterialGenetico) consumos.push({...c,chave:t.MaterialGenetico.produtoId,nome:t.MaterialGenetico.produto.nome,quantidade:t.quantidade?.toString() ?? null,unidade:t.MaterialGenetico.produto.unidade});
+    else if(t) {
+      const snapshot = objeto(objeto(t.geneticaSnapshot).material);
+      const produto = t.MovimentoEstoque?.produto ?? t.MaterialGenetico?.produto;
+      const id = texto(snapshot.produtoId) ?? produto?.id;
+      const nome = texto(snapshot.nomeProduto) ?? produto?.nome;
+      if(id && nome) consumos.push({...c,chave:id,nome,quantidade:t.quantidade?.toString() ?? null,
+        unidade:texto(snapshot.unidadeProduto) ?? produto?.unidade ?? null});
+    }
   }
   return agruparProdutosUtilizados(consumos,verValores);
 }

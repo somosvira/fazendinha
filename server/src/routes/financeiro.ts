@@ -25,6 +25,7 @@ import { prisma } from "../db.js";
 import { listarOrigemFinanceira } from "../services/pecuaria/sanidade/origem-financeira.js";
 import { temArea, temPermissao } from "../services/auth/papeis.js";
 import { apresentarValores, podeVerValores, valoresConta, valoresOperacao, valoresTransacao } from "../services/financeiro/visibilidade.js";
+import { apresentarGeneticaProduto, exigirPecuariaParaVinculo } from "./produto-genetica.js";
 
 export const filtroPeriodoSchema = z.object({ inicio: z.string().date().optional(), fim: z.string().date().optional() }).refine(p => (!p.inicio && !p.fim) || (!!p.inicio && !!p.fim && p.inicio <= p.fim), { message: "Informe um intervalo válido, com início igual ou anterior ao fim." });
 const validarPeriodo = zValidator("query", filtroPeriodoSchema, (resultado, c) => { if (!resultado.success) return c.json({ error: resultado.error.issues[0].message }, 422); });
@@ -119,18 +120,25 @@ export const financeiroRouter = new Hono()
       cadastros.listarCadastrosGerenciais(),
       produtos.listarProdutosCadastro(),
     ]);
-    const produtosAtivos = produtosCadastro.filter((p) => p.ativo);
+    const produtosVisiveis = produtosCadastro.map((p) => apresentarGeneticaProduto(c, p));
+    const produtosAtivos = produtosVisiveis.filter((p) => p.ativo);
     return c.json({
       contas: apresentarValores(c, contasFinanceiras, valoresConta), parceiros: parceirosLista, ...gerenciais,
-      produtos: produtosAtivos, produtosCadastro,
+      produtos: produtosAtivos, produtosCadastro: produtosVisiveis,
     });
   })
   .post("/financeiro/produtos", exigePermissao("lancar"), validarCadastro(produtoSchema), async (c) => {
-    try { return c.json(await produtos.criarProduto(c.req.valid("json"), usuarioId(c)), 201); }
+    const input = c.req.valid("json");
+    const negado = exigirPecuariaParaVinculo(c, input.materialGeneticoId ?? undefined);
+    if (negado) return negado;
+    try { return c.json(apresentarGeneticaProduto(c, await produtos.criarProduto(input, usuarioId(c))), 201); }
     catch (e) { return falha(c, e); }
   })
   .patch("/financeiro/produtos/:id", exigePermissao("lancar"), validarCadastro(patchProdutoSchema), async (c) => {
-    try { return c.json(await produtos.atualizarProduto(c.req.param("id"), c.req.valid("json"), usuarioId(c))); }
+    const input = c.req.valid("json");
+    const negado = exigirPecuariaParaVinculo(c, input.materialGeneticoId);
+    if (negado) return negado;
+    try { return c.json(apresentarGeneticaProduto(c, await produtos.atualizarProduto(c.req.param("id"), input, usuarioId(c)))); }
     catch (e) { return falha(c, e); }
   })
   .post("/financeiro/grupos-categorias", exigePermissao("lancar"), validarCadastro(grupoCategoriaSchema), async (c) => {

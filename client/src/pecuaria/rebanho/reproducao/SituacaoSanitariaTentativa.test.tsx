@@ -32,3 +32,15 @@ it("não apresenta horário estimado como horário conhecido", () => {
   expect(prazo.textContent).toContain("13/10/2026");
   expect(prazo.textContent).not.toContain("23:59");
 });
+
+it("oculta a consulta sem ocorrência e distingue falha com recuperação", () => {
+  const { rerender } = render(<SituacaoSanitariaTentativa {...props} dados={base} />);
+  expect(screen.queryByText(/Nenhum aviso de regra sanitária/)).toBeNull();
+  expect(screen.queryByRole("region", { name: "Situação sanitária na data do fato" })).toBeNull();
+  expect(screen.queryByRole("heading")).toBeNull();
+  expect(screen.queryByRole("switch")).toBeNull();
+  rerender(<SituacaoSanitariaTentativa {...props} erro dados={null} />);
+  expect(screen.getByRole("alert").textContent).toContain("Não foi possível consultar");
+  fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+  expect(props.onRepetir).toHaveBeenCalled();
+});

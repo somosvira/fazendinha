@@ -33,7 +33,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
 import { temPermissao } from "../../services/auth/papeis.js";
 import { exigeArea, exigePermissao, getUsuario } from "../../middleware/permissao.js";
-import { podeConsultarCustosPecuaria, podeVerValoresFinanceiros } from "../../services/pecuaria/custos/permissoes.js";
+import { AtribuicaoFinanceiraNaoAutorizada, contemAlteracaoFinanceira, podeConsultarCustosPecuaria, podeVerValoresFinanceiros } from "../../services/pecuaria/custos/permissoes.js";
 import { PropriedadeError } from "../../services/propriedade.js";
 import { resolverEscopoEscrita, resolverEscopoLeitura } from "./escopo-custos.js";
 import { FinanceiroError } from "../../services/financeiro/regras.js";
@@ -81,6 +81,8 @@ export function apresentarModeloV4<T>(c: Context, resultado: T): T {
   return apresentarV4(c, protegerReferenciasModelo(c, resultado));
 }
 export function falhaV4(c: Context, e: unknown) {
+  if (e instanceof AtribuicaoFinanceiraNaoAutorizada)
+    return c.json({ error: e.message, code: "SEM_PERMISSAO" }, 403);
   if (e instanceof ConflitoSanitario)
     return c.json({ error: e.message, code: e.codigoSanitario, campo: e.campo }, 409);
   if (e instanceof ValorizacaoError) return c.json({ error: e.message, code: e.code }, e.code === "VALIDACAO" ? 422 : 409);
@@ -136,23 +138,9 @@ export const protegerCustosV4: MiddlewareHandler = async (c, next) => {
     } catch {
       return next();
     }
-    const contemValor = (v: unknown): boolean =>
-      !!v &&
-      typeof v === "object" &&
-      (Array.isArray(v)
-        ? v.some(contemValor)
-        : Object.entries(v).some(
-            ([k, x]) =>
-              [
-                "valorServicoAtribuido",
-                "valorProdutoAtribuido",
-                "valorTotal",
-                "custoUnitario",
-              ].includes(k) || contemValor(x),
-          ));
     const u = getUsuario(c);
     if (
-      contemValor(corpo) &&
+      contemAlteracaoFinanceira(corpo) &&
       !podeVerValoresFinanceiros(u)
     )
       return c.json(

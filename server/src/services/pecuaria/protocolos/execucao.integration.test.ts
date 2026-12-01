@@ -142,7 +142,7 @@ banco("execução comum de ações no PostgreSQL", () => {
     const run=crypto.randomUUID().slice(0,8);
     const produtoGenetico=await prisma.produto.create({data:{nome:`Sêmen ações ${run}`,usoGenetico:true}});produtos.push(produtoGenetico.id);
     const touro=await prisma.genitorExterno.create({data:{nome:`Touro ações ${run}`,sexo:"M"}});genitores.push(touro.id);
-    const material=await prisma.materialGenetico.create({data:{tipo:"SEMEN",produtoId:produtoGenetico.id,touroExternoId:touro.id}});materiais.push(material.id);
+    const material=await prisma.materialGenetico.create({data:{nome:produtoGenetico.nome,tipo:"SEMEN",produtoId:produtoGenetico.id,touroExternoId:touro.id}});materiais.push(material.id);
     const protocolo=await iatf.criarProtocolo(protocoloSchema.parse({nome:`Reprodutivo ações ${run}`,versao:1,publicado:true,etapas:[
       {nome:"Aplicação D0",tipo:"APLICACAO",momento:{nome:"D0",ordem:1},subtipo:"INSERCAO_DISPOSITIVO",intervalo:0,unidade:"DIAS",planoAplicacao:{produtoId:f.produto.id,dose:"2",unidadeDose:"ML"}},
       {nome:"Tentativa planejada",tipo:"TENTATIVA",momento:{nome:"D10",ordem:2},intervalo:10,unidade:"DIAS",planoTentativa:{tipo:"IA",materialId:material.id,quantidade:1}},
