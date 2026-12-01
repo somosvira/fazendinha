@@ -90,7 +90,10 @@ export async function prepararExecucaoClinicaTx(tx: Tx, entrada: ItemExecucaoCli
   let consumo: Consumo | null = null;
   if (item.tipo === "TENTATIVA") {
     const preparada = await prepararTentativaTx(tx, tentativaSchema.parse(reprodutiva.preparado), usuarioId);
-    dadosFingerprint = preparada.dadosCriacao;
+    dadosFingerprint = {
+      ...preparada.dadosCriacao,
+      ...(preparada.revisaoSanitaria ? { revisaoSanitaria: preparada.revisaoSanitaria } : {}),
+    };
     if (item.origem === "ESTOQUE" && preparada.material && preparada.quantidade) {
       const partida = item.partidaId ? await resolverLotePrincipalTx(tx, item.partidaId, preparada.material.produtoId) : null;
       consumo = { produtoId: preparada.material.produtoId, partidaId: partida?.id ?? null, itemCompraDiretaId: null,

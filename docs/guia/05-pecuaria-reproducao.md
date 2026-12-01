@@ -64,6 +64,10 @@ O material pode vir do estoque, de Serviço ou de origem documentada, conforme a
 
 Na IA avulsa com material do estoque, informe a quantidade utilizada na unidade do produto; o registro cria uma tentativa e baixa essa quantidade do estoque. Em dose ou unidade, o valor inicial é 1. A execução vinculada a protocolos mantém sua conferência própria de quantidade.
 
+Na ficha, escolha a data e o procedimento em **Registrar tentativa**. O campo **Touro** lista os machos do rebanho que estavam no mesmo sítio da matriz na data do fato, inclusive após uma transferência. A situação sanitária também usa esse sítio. O resumo dá prioridade a ocorrências ativas e mostra aplicações registradas naquele sítio. Os prazos de leite e carne consideram também aplicações anteriores à transferência, porque a carência acompanha o animal. Quando o procedimento tem apenas data e um prazo começa ou termina nesse dia, confira o prazo sem presumir a ordem dos fatos. Um recorte vazio significa que a consulta não encontrou registros, e a cobertura do histórico pode estar incompleta.
+
+A regra sanitária vigente na configuração do sítio é aplicada às ocorrências válidas na data informada. Se houver aviso, confirme a ciência após a leitura. Se o sítio ou os avisos mudarem antes da confirmação, confira o resumo atualizado. Uma regra de bloqueio impede o registro. Use os prazos de carência para orientar a operação de leite e carne. A decisão reprodutiva segue as regras sanitárias e clínicas do procedimento.
+
 Uma tentativa anulada não devolve automaticamente uma dose utilizada. A correção distingue devolução por erro de lançamento, material consumido e material descartado. O custo de um Serviço não é duplicado pelo vínculo com a tentativa.
 
 ## Gestação, perda, aborto e parto
