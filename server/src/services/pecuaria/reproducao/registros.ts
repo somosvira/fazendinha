@@ -1,3 +1,4 @@
+import { resolverResponsavelTx } from "../responsaveis/responsaveis.js";
 import { prepararContextoAvaliacaoTx, revisaoAvaliacaoContextual } from "./avaliacao-contextual.js";
 import { resolverDecisaoIatf, quantidadePadraoTentativa, validarConsumoExcepcionalTentativa } from "./atendimento.calc.js";
 import { sincronizarLocalizacoesBezerreiroTx } from '../bezerreiro/localizacao.js';
@@ -405,7 +406,7 @@ export async function prepararTentativaTx(
         receptoraId: input.tipo === "TE" ? matriz.id : null,
         ultimoPartoId: ultimoParto?.id,
       }),
-      responsavel: input.responsavel,
+      ...(await resolverResponsavelTx(tx, input)),
       observacao: input.observacao,
       criadoPorId: usuarioId,
   };
@@ -630,8 +631,10 @@ export async function criarAvaliacaoTx(tx: Prisma.TransactionClient, input: Aval
       })
     ).id;
   }
+  // O exame ainda guarda só o nome (#404): a pessoa escolhida é conferida e vira o texto do responsável.
+  const responsavelExame = (await resolverResponsavelTx(tx, input)).responsavel ?? undefined;
   let criada = await registrarEvidenciaAvaliacaoTx(tx, {
-      tipoExameId: input.tipoExameId, formatoExameHash: input.formatoExameHash, responsavel: input.responsavel, finalidade: input.finalidade, resultados: input.resultados, realizadoSemDG: input.realizadoSemDG, parcial: !!preparada.contexto, itensRealizados: preparada.contexto?.itens.some(i => i.estado !== "NAO_AVALIADO"), sexagemInconclusivaSemDG: !!preparada.contexto && input.finalidade === "SEXAGEM" && input.resultado === "INCONCLUSIVO", ...(preparada.contexto ? { contextualSnapshot: JSON.parse(JSON.stringify({ catalogoId: preparada.contexto.catalogoId, versao: preparada.contexto.versao, tipoExameId: preparada.contexto.tipoExameId, itens: preparada.contexto.itens })) } : {}),
+      tipoExameId: input.tipoExameId, formatoExameHash: input.formatoExameHash, responsavel: responsavelExame, finalidade: input.finalidade, resultados: input.resultados, realizadoSemDG: input.realizadoSemDG, parcial: !!preparada.contexto, itensRealizados: preparada.contexto?.itens.some(i => i.estado !== "NAO_AVALIADO"), sexagemInconclusivaSemDG: !!preparada.contexto && input.finalidade === "SEXAGEM" && input.resultado === "INCONCLUSIVO", ...(preparada.contexto ? { contextualSnapshot: JSON.parse(JSON.stringify({ catalogoId: preparada.contexto.catalogoId, versao: preparada.contexto.versao, tipoExameId: preparada.contexto.tipoExameId, itens: preparada.contexto.itens })) } : {}),
       animalId: input.animalId,
       propriedadeId: input.propriedadeId,
       data,

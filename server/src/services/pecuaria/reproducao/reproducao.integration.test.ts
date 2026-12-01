@@ -413,6 +413,21 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
     const nova = await criarTentativa({ ...base(b), tipo: "IA", origem: "ESTOQUE", materialId: m.id, quantidade: 1, operacaoServicoId: servico.id, valorServicoAtribuido: 40 }, null);
     expect(nova.valorServicoAtribuido?.toString()).toBe("40");
   });
+  it("responsável da tentativa: pessoa da fazenda grava vínculo e nome; de fora só o nome; inativa é recusada (#404)", async () => {
+    const pessoa = await prisma.usuario.create({ data: { nome: `Responsável ${run}`, email: `responsavel-${run}@example.invalid`, papel: "operador", areas: ["pecuaria"], status: "ATIVO" } });
+    const inativa = await prisma.usuario.create({ data: { nome: `Inativa ${run}`, email: `inativa-${run}@example.invalid`, papel: "operador", areas: ["pecuaria"], status: "INATIVO" } });
+    try {
+      const a = await animal(), b = await animal(), c = await animal(), m = await material();
+      const comVinculo = await criarTentativa({ ...base(a), tipo: "IA", origem: "ESTOQUE", materialId: m.id, quantidade: 1, responsavelUsuarioId: pessoa.id, responsavel: "ignorado" }, null);
+      expect(comVinculo).toMatchObject({ responsavelUsuarioId: pessoa.id, responsavel: pessoa.nome });
+      const deFora = await criarTentativa({ ...base(b), tipo: "IA", origem: "ESTOQUE", materialId: m.id, quantidade: 1, responsavel: " Dr. Paulo " }, null);
+      expect(deFora).toMatchObject({ responsavelUsuarioId: null, responsavel: "Dr. Paulo" });
+      await expect(criarTentativa({ ...base(c), tipo: "IA", origem: "ESTOQUE", materialId: m.id, quantidade: 1, responsavelUsuarioId: inativa.id }, null)).rejects.toThrow(/pessoa ativa da fazenda/);
+      await prisma.tentativaReprodutiva.updateMany({ where: { responsavelUsuarioId: pessoa.id }, data: { responsavelUsuarioId: null } });
+    } finally {
+      await prisma.usuario.deleteMany({ where: { id: { in: [pessoa.id, inativa.id] } } });
+    }
+  });
   it("origem Serviço preserva atribuição e consumo mantido sem movimento físico fictício", async () => {
     const a = await animal(), b = await animal(), m = await material();
     const servico = await prisma.operacao.create({ data: { propriedadeId, tipo: "SERVICO", status: "CONFIRMADA", data: new Date("2026-09-01"), valorTotal: "100" } });

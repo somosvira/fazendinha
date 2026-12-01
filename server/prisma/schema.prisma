@@ -963,6 +963,7 @@ model Usuario {
   VinculoTarefaProtocolo           VinculoTarefaProtocolo[]
   VinculoPoliticaCiclo             VinculoPoliticaCiclo[]
   TentativaReprodutiva             TentativaReprodutiva[]
+  tentativasResponsavel            TentativaReprodutiva[]        @relation("TentativaResponsavel")
   SnapshotRelatorioReprodutivo     SnapshotRelatorioReprodutivo[]
   SituacaoInicialReprodutiva       SituacaoInicialReprodutiva[]
   ResultadoExame                   ResultadoExame[]
@@ -2620,9 +2621,14 @@ model TentativaReprodutiva {
   valorServicoAtribuido Decimal?             @db.Decimal(14, 2)
   geneticaSnapshot      Json
   responsavel           String?
+  // Pessoa da fazenda escolhida como responsável (#404); nulo para alguém de fora ou registro antigo.
+  // `responsavel` guarda o nome no momento do registro.
+  responsavelUsuarioId  Int?
+  responsavelUsuario    Usuario?             @relation("TentativaResponsavel", fields: [responsavelUsuarioId], references: [id], onDelete: Restrict)
   observacao            String?
 
   @@index([animalId])
+  @@index([responsavelUsuarioId])
   @@unique([animalId, ciclo, ordem], map: "TentativaReprodutiva_ordem_ciclo")
   @@schema("pecuaria")
 }

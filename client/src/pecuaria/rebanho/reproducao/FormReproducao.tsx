@@ -1,4 +1,5 @@
 import { nomeExame, camposExameParaExibicao } from "../sanidade/nomeExame";
+import { CampoResponsavel, RESPONSAVEL_VAZIO, nomeResponsavel, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { registrarGuardaNavegacao } from "../../../navegacaoGuardada";
 import { useConferenciaImpactos } from "../sanidade/ConferenciaImpactos";
@@ -178,7 +179,7 @@ export function FormReproducao({
   const [servicoId, setServicoId] = useState("");
   const [valorServico, setValorServico] = useState("");
   const [quantidade, setQuantidade] = useState(tentativaInicial?.quantidade != null ? String(tentativaInicial.quantidade) : "");
-  const [responsavel, setResponsavel] = useState("");
+  const [responsavel, setResponsavel] = useState<Responsavel>(RESPONSAVEL_VAZIO);
   const [resultado, setResultado] =
     useState<AvaliacaoInput["resultado"] | "">("");
   const [resultadoAptidao, setResultadoAptidao] = useState<AvaliacaoInput["resultadoAptidao"]>(null);
@@ -442,7 +443,7 @@ export function FormReproducao({
             : {}),
           cienciaSanitaria,
           ...(servicoId ? { operacaoServicoId: servicoId, ...(podeValores && valorServico !== "" ? { valorServicoAtribuido: valorServico } : {}) } : {}),
-          ...(responsavel ? { responsavel } : {}),
+          ...responsavelParaPayload(responsavel),
           ...(motivo
             ? { justificativaSemOrigem: motivo, observacao: motivo }
             : {}),
@@ -452,7 +453,7 @@ export function FormReproducao({
           ...base,
           ...contextuais,
           ...(demandaInicial?{demandaAcompanhamentoId:demandaInicial.id}:{}),
-          resultadoAptidao, retornoAptidaoEm, responsavel: responsavel || undefined,
+          resultadoAptidao, retornoAptidaoEm, ...responsavelParaPayload(responsavel),
           resultado, finalidade, tipoExameId, resultados, formatoExameHash: tipoExame?.formatoExameHash,
           cienciaSanitaria,
           conduta: conduta ?? undefined,
@@ -613,7 +614,7 @@ export function FormReproducao({
       >
         <ConfirmDialog open={confirmarSaida} title="Descartar alterações?" message="A avaliação preenchida não será salva." confirmLabel="Descartar alterações" cancelLabel="Continuar editando" tone="danger" processando={ocupado} onConfirm={() => responderSaida(true)} onCancel={() => responderSaida(false)}/>
         <ErrorBox erro={erro} />
-        <>{previaContextual ? <PreviaAvaliacaoContextual dados={previaContextual.dados} /> : previaConvencional && <ConferenciaAvaliacao input={previaConvencional} animal={animal?.brinco ?? animalId} tipoExame={tipoExame} expandirVinculos={!!onRegistrar} />}</>
+        <>{previaContextual ? <PreviaAvaliacaoContextual dados={previaContextual.dados} /> : previaConvencional && <ConferenciaAvaliacao responsavelNome={nomeResponsavel(responsavel)} input={previaConvencional} animal={animal?.brinco ?? animalId} tipoExame={tipoExame} expandirVinculos={!!onRegistrar} />}</>
       </FormShellReproducao>
     );
   if (registroSalvo) return <FormShellReproducao inline={inline} pagina={pagina} titulo="Avaliação registrada" onFechar={onSalvo} bloqueado={false} rodape={<><Button variant="outline" onClick={onSalvo}>Concluir</Button><Button onClick={() => { try { onPrepararIatf?.([registroSalvo]); } catch { setErro("Diagnóstico já salvo. Não foi possível abrir a preparação; tente novamente sem registrar o diagnóstico outra vez."); } }}>Preparar próxima IATF</Button></>}><ErrorBox erro={erro} /><p role="status">Gestação não confirmada. Indicação para nova IATF registrada. A preparação exige revisão e confirmação próprias.</p></FormShellReproducao>;
@@ -795,14 +796,14 @@ export function FormReproducao({
               {p => <><Input {...p} className={classeInput} type="number" min="0" step="0.01" value={valorServico} onChange={e => setValorServico(e.target.value)} />
                 </>}
             </CampoFormulario>}
-            {campo("responsavel", "Responsável", responsavel, setResponsavel)}
+            <CampoResponsavel id="rep-responsavel" rotulo="Responsável" classeInput={classeInput} valor={responsavel} onChange={v => { rascunhoAlterado.current = true; setResponsavel(v); }} />
           </>
         )}
         {acao === "avaliacao" && (
           <>
             {seletor("tipo-exame", "Tipo de exame", tipoExameId, v => { setTipoExameId(v); setResultados([]); setContextuais({}); }, tiposExame.filter(t => t.ativo || t.id === tipoExameId).map(t => [t.id, `${nomeExame(t.id, t.nome)} · v${t.versaoFormato ?? 1}${t.ativo ? "" : " (inativo)"}`]))}
             {!tiposExame.length && <p role="status">Nenhum tipo de exame disponível. Confira os cadastros de Reprodução.</p>}
-            {campo("responsavel-exame", "Responsável pelo exame", responsavel, setResponsavel, Boolean(resultadoAptidao))}
+            <CampoResponsavel id="rep-responsavel-exame" rotulo="Responsável pelo exame" classeInput={classeInput} obrigatorio={Boolean(resultadoAptidao)} valor={responsavel} onChange={v => { rascunhoAlterado.current = true; setResponsavel(v); }} />
             {propriedadeId&&<AvaliacaoContextualCampos propriedadeId={propriedadeId} contexto={contextoAvaliacao({gestacaoId:demandaInicial?.gestacaoId??gestacaoDoFato?.id,tentativaId:tentativaId||animal?.ultimaTentativa?.id,partos:animal?.partos})} dados={{...contextuais,resultado,finalidade,sexoFetal,resultadoAptidao,retornoAptidaoEm,resultados}} campos={tipoExame?.campos??[]} necessidades={necessidadesContextuais.filter(n=>n.id===demandaInicial?.id||!!tentativaId&&n.tentativaId===tentativaId||!!gestacaoDoFato&&n.gestacaoId===gestacaoDoFato.id)} onTipoExame={id => { rascunhoAlterado.current = true; setTipoExameId(id); }} onChange={mudarContextuais} disabled={ocupado}/>}
             {contextuais.avaliacaoContextual&&erroNecessidades&&<ErrorBox erro={`Não foi possível consultar os cuidados existentes: ${erroNecessidades}`}/>}
             {!contextuais.avaliacaoContextual&&<CamposAvaliacao indicacaoExplicita dados={{ resultadoAptidao, retornoAptidaoEm, resultado, finalidade, sexoFetal, conduta: conduta === "IATF" ? null : conduta }} onChange={mudanca => {
@@ -927,12 +928,12 @@ function FormShellReproducao({ inline, pagina, titulo, onFechar, bloqueado, roda
   return inline ? <section className="grid gap-4 rounded-lg border border-border p-4"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{titulo}</h3><div className="flex flex-wrap gap-2">{rodape}</div></div>{children}</section> : <PainelCadastro aberto titulo={titulo} onFechar={onFechar} bloqueado={bloqueado} rodape={rodape}>{children}</PainelCadastro>;
 }
 
-function ConferenciaAvaliacao({ input, animal, tipoExame, expandirVinculos }: { input: AvaliacaoInput; animal: string; tipoExame?: TipoExame; expandirVinculos: boolean }) {
+function ConferenciaAvaliacao({ input, animal, tipoExame, expandirVinculos, responsavelNome }: { input: AvaliacaoInput; animal: string; tipoExame?: TipoExame; expandirVinculos: boolean; responsavelNome?: string }) {
   const aptidao: Record<string, string> = { APTO: "Apta", NAO_APTO: "Não apta", INCONCLUSIVO: "Inconclusiva" };
   const finalidade: Record<string, string> = { DIAGNOSTICO: "Diagnóstico de gestação", RECONFIRMACAO: "Reconfirmação", SEXAGEM: "Sexagem" };
   const itens: Array<[string, ReactNode]> = [
     ["Animal", animal], ["Data do atendimento", formatBRDateISO(input.data)],
-    ["Responsável", input.responsavel || "Não informado"],
+    ["Responsável", responsavelNome || input.responsavel || "Não informado"],
     ["Tipo de exame", tipoExame ? nomeExame(tipoExame.id, tipoExame.nome) : "Não informado"],
     ["Finalidade", finalidade[input.finalidade ?? "DIAGNOSTICO"] ?? input.finalidade],
     ["Conclusão", rotulosResultadoAvaliacao[input.resultado] ?? input.resultado],

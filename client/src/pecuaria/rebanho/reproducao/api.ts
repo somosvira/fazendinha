@@ -145,6 +145,8 @@ export type FatoReprodutivo = CamposParto & {
   valorProdutoAtribuido?: string | null;
   valorServicoAtribuido?: string | null;
   responsavel?: string | null;
+  /** Tentativa: pessoa da fazenda escolhida como responsável (#404); nulo para alguém de fora ou registro antigo. */
+  responsavelUsuarioId?: number | null;
   observacao?: string | null;
   criadoEm?: string;
   criadoPorId?: number | null;
@@ -226,6 +228,8 @@ export type TentativaInput = FatoBase & {
   operacaoServicoId?: string;
   valorServicoAtribuido?: string;
   responsavel?: string;
+  /** Pessoa da fazenda responsável (#404); sem ela, `responsavel` é o nome de alguém de fora. */
+  responsavelUsuarioId?: number;
   observacao?: string;
   justificativaSemOrigem?: string;
   cienciaValidadeDesconhecida?: boolean;
@@ -235,6 +239,7 @@ export type TentativaInput = FatoBase & {
 };
 export type AvaliacaoInput = FatoBase & CamposAvaliacaoContextual & {
   responsavel?: string | null;
+  responsavelUsuarioId?: number;
   demandaAcompanhamentoId?:string;
   formatoExameHash?: string;
   finalidade?: "DIAGNOSTICO" | "RECONFIRMACAO" | "SEXAGEM";

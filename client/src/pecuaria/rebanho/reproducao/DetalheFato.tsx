@@ -92,10 +92,11 @@ export function DetalheFato({
           </div>
           <div>
             <dt className="text-ink-3">Responsável</dt>
-            <dd>{fato.responsavel ?? "Não informado"}</dd>
+            {/* Sem vínculo com uma pessoa da fazenda, o nome é o que foi digitado (alguém de fora ou registro anterior, #404). */}
+            <dd>{fato.responsavel ? <>{fato.responsavel}{fato.responsavelUsuarioId == null && <span className="ml-1.5 rounded-full bg-muted px-2 text-xs text-ink-3">nome informado</span>}</> : "Não informado"}</dd>
           </div>
           <div>
-            <dt className="text-ink-3">Registro / autoria</dt>
+            <dt className="text-ink-3">Lançado por</dt>
             <dd>
               {fato.criadoEm?.slice(0, 10) ?? "—"} ·{" "}
               {fato.criadoPorId == null
