@@ -202,7 +202,7 @@
 .leite-sete-rotinas > .abas-navegacao { width: 100%; }
 
 /* Abas contínuas à superfície, como na proposta de consultas aprovada. */
-.leite-modulo { padding: 28px 32px; }
+.leite-modulo { padding: 20px 32px 28px; }
 .leite-modulo > .fin-cabecalho-pagina { margin-bottom: 24px; }
 .leite-modulo > .fin-cabecalho-pagina .fin-cabecalho-descricao { max-width: 72ch; font-size: 14px; }
 .leite-superficie { padding: 20px 0 0; border: 0; border-radius: 0; background: transparent; }

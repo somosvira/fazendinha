@@ -1,4 +1,5 @@
 import { abrirFiltrosConsulta, alterarControle, aplicarFiltrosConsulta } from "../lib/controles.fixture";
+import { alternarPapelParceiro, papelSelecionado } from "./papeis-parceiro.fixture";
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -106,6 +107,36 @@ describe("ConfiguracoesFinanceiras — contas", () => {
     await alterarControle(within(painel).getByLabelText("Local"), { target: { value: "Escritório" } });
     fireEvent.click(within(painel).getByRole("button", { name: "Criar conta" }));
     await waitFor(() => expect(criarConta).toHaveBeenCalledWith(expect.objectContaining({ tipo: "CAIXA", saldoAbertura: 0, local: "Escritório" })));
+  });
+
+  it("nova conta sem agência leva o foco ao campo e mostra o aviso com ícone no rodapé", async () => {
+    await montar();
+    fireEvent.click(screen.getByRole("button", { name: /Nova conta/ }));
+    const painel = await screen.findByRole("dialog");
+    await alterarControle(within(painel).getByLabelText("Nome de exibição"), { target: { value: "Conta de teste" } });
+    await alterarControle(within(painel).getByLabelText("Instituição"), { target: { value: "Sicoob" } });
+    fireEvent.click(within(painel).getByRole("button", { name: "Criar conta" }));
+    await waitFor(() => expect(document.activeElement).toBe(within(painel).getByLabelText("Agência")));
+    const rodape = document.querySelector('[data-slot="dialog-footer"] [role="alert"]')!;
+    expect(rodape.textContent).toBe("Informe a agência");
+    expect(rodape.querySelector("svg")).toBeTruthy();
+    expect(criarConta).not.toHaveBeenCalled();
+  });
+
+  it("saldo de abertura aceita valor colado com R$ e salva no padrão brasileiro", async () => {
+    vi.mocked(criarConta).mockResolvedValue(config.contas[0]);
+    await montar();
+    fireEvent.click(screen.getByRole("button", { name: /Nova conta/ }));
+    const painel = await screen.findByRole("dialog");
+    await alterarControle(within(painel).getByLabelText("Nome de exibição"), { target: { value: "Aplicação" } });
+    await escolherSelect(painel, "Tipo", "Aplicação financeira");
+    await alterarControle(within(painel).getByLabelText("Instituição"), { target: { value: "Sicredi" } });
+    const saldo = within(painel).getByLabelText("Saldo de abertura") as HTMLInputElement;
+    fireEvent.change(saldo, { target: { value: "R$ 1.234,56" } });
+    fireEvent.blur(saldo);
+    expect(saldo.value).toBe("1.234,56");
+    fireEvent.click(within(painel).getByRole("button", { name: "Criar conta" }));
+    await waitFor(() => expect(criarConta).toHaveBeenCalledWith(expect.objectContaining({ saldoAbertura: 1234.56 })));
   });
 
   it("ignora eventos de teclado dos botões filhos e bloqueia reativação duplicada", async () => {
@@ -334,6 +365,43 @@ describe("ConfiguracoesFinanceiras — produtos", () => {
   });
 });
 
+describe("ConfiguracoesFinanceiras — produtos da categoria", () => {
+  const comDuas: Config = {
+    ...config,
+    categorias: [config.categorias[0], { id: uid(12), nome: "Serviços", ativo: true, ordem: 1, usoGenetico: false, _count: { operacoes: 0, produtos: 0 } }],
+    produtosCadastro: [config.produtosCadastro![0], { ...config.produtosCadastro![0], id: uid(31), nome: "Outro produto", categoriaId: uid(99), categoriaNome: "Outra", categoria: { id: uid(99), nome: "Outra", usoGenetico: false } }],
+  };
+  it("abre a aba Produtos filtrada pelo ID exato da categoria, com o filtro na URL", async () => {
+    vi.mocked(obterConfiguracoesFinanceiras).mockResolvedValue(comDuas);
+    await montar("categorias");
+    fireEvent.click(primeiro("button", "Ver produtos de Insumos (1)"));
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get("categoriaProduto")).toBe(uid(11)));
+    expect(new URLSearchParams(window.location.search).get("aba")).toBe("produtos");
+    expect((await screen.findAllByText("Ração 22%")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Outro produto")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Remover filtro: Categoria: Insumos/ }));
+    expect((await screen.findAllByText("Outro produto")).length).toBeGreaterThan(0);
+    expect(new URLSearchParams(window.location.search).has("categoriaProduto")).toBe(false);
+  });
+  it("recarregar o destino mantém o filtro, e categoria sem produtos mostra a lista vazia", async () => {
+    vi.mocked(obterConfiguracoesFinanceiras).mockResolvedValue(comDuas);
+    history.replaceState(null, "", `/financeiro/configuracoes?aba=produtos&categoriaProduto=${uid(12)}`);
+    render(<ConfiguracoesFinanceiras />);
+    expect(await screen.findByRole("button", { name: /Remover filtro: Categoria: Serviços/ })).toBeTruthy();
+    expect(screen.queryByText("Ração 22%")).toBeNull();
+    expect(screen.queryByText("Outro produto")).toBeNull();
+  });
+  it("quem só consulta vê a ação Ver produtos, sem editar nem desativar a categoria", async () => {
+    vi.mocked(obterConfiguracoesFinanceiras).mockResolvedValue(comDuas);
+    render(<ConfiguracoesFinanceiras podeEditar={false} />);
+    await screen.findAllByText("Banco principal");
+    fireEvent.click(screen.getByRole("tab", { name: /^Categorias$/ }));
+    expect(primeiro("button", "Ver produtos de Insumos (1)")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Editar Insumos" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Ver produtos de Serviços/ })).toBeNull();
+  });
+});
+
 describe("ConfiguracoesFinanceiras — parceiros", () => {
   it("mantém o filtro de papel junto à busca", async () => {
     await montar("parceiros");
@@ -347,9 +415,7 @@ describe("ConfiguracoesFinanceiras — parceiros", () => {
     await montar("parceiros");
     fireEvent.click(primeiro("button", "Editar Cooperativa"));
     const painel = await screen.findByRole("dialog");
-    fireEvent.click(within(painel).getByRole("button", { name: "Papéis do parceiro" }));
-    fireEvent.click(screen.getByRole("option", { name: "Prestador de serviço" }));
-    fireEvent.keyDown(screen.getByPlaceholderText("Buscar papel…"), { key: "Escape" });
+    await alternarPapelParceiro(painel, "Prestador de serviço");
     fireEvent.click(within(painel).getByRole("switch", { name: "Este telefone possui WhatsApp" }));
     await alterarControle(within(painel).getByLabelText("Condição sugerida"), { target: { value: "A_PRAZO" } });
     await alterarControle(within(painel).getByLabelText("Intervalo em dias"), { target: { value: "30" } });
@@ -373,7 +439,7 @@ describe("ConfiguracoesFinanceiras — parceiros", () => {
     const painel = await screen.findByRole("dialog");
     expect((within(painel).getByLabelText("Nome / razão social") as HTMLInputElement).value).toBe("Cooperativa");
     expect((within(painel).getByLabelText("CPF/CNPJ") as HTMLInputElement).value).toBe("11.222.333/0001-81");
-    expect(within(painel).getByRole("button", { name: "Remover Fornecedor" })).toBeTruthy();
+    expect(papelSelecionado(painel, "Fornecedor")).toBe(true);
     expect((within(painel).getByLabelText("Telefone") as HTMLInputElement).value).toBe("3499990000");
     expect((within(painel).getByLabelText("E-mail") as HTMLInputElement).value).toBe("coop@x.com");
   });
@@ -418,10 +484,8 @@ describe("ConfiguracoesFinanceiras — parceiros", () => {
     await montar("parceiros");
     fireEvent.click(screen.getByRole("button", { name: /Novo parceiro/ }));
     const painel = await screen.findByRole("dialog");
-    expect(within(painel).queryByRole("button", { name: "Remover Fornecedor" })).toBeNull();
-    fireEvent.click(within(painel).getByRole("button", { name: "Papéis do parceiro" }));
-    fireEvent.click(screen.getByRole("option", { name: "Fornecedor" }));
-    fireEvent.keyDown(screen.getByPlaceholderText("Buscar papel…"), { key: "Escape" });
+    expect(papelSelecionado(painel, "Fornecedor")).toBe(false);
+    await alternarPapelParceiro(painel, "Fornecedor");
     await alterarControle(within(painel).getByLabelText("Nome / razão social"), { target: { value: "Cooperativa 2" } });
     await alterarControle(within(painel).getByLabelText("CPF/CNPJ"), { target: { value: "11.222.333/0001-81" } });
     fireEvent.click(within(painel).getByRole("button", { name: "Criar parceiro" }));

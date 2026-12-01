@@ -43,3 +43,4 @@
  .acessos-status-filtros { gap: 4px; }
  :root [data-design-operacional] .acessos-status-filtros button { padding-inline: 10px; min-height: 44px; }
 }
+.acessos-equipe-titulo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-width: 0; }

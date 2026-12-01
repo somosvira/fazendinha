@@ -126,4 +126,17 @@ describe("Cadastros sanitários", () => {
     fireEvent.click(screen.getByRole("button", { name: "Novo tipo de exame" }));
     expect((screen.getByLabelText("Formato do resultado") as HTMLSelectElement).disabled).toBe(false);
   });
+  it("avaliação reprodutiva padrão só oferece nova versão: sem editar nem inativar", async () => {
+    vi.mocked(reqSanidade).mockResolvedValue([
+      { id: "padrao", nome: "Avaliação reprodutiva", ativo: true, tipoResultado: "TEXTO", unidade: null, opcoes: null, formatoBloqueado: true, padraoReprodutivo: true },
+      { id: "e2", nome: "Ultrassom próprio", ativo: true, tipoResultado: "TEXTO", unidade: null, opcoes: null, formatoBloqueado: false, padraoReprodutivo: false },
+    ] as never);
+    render(<CadastrosSanitarios podeLancar cadastro="exame" embutido />);
+    await screen.findAllByText("Avaliação reprodutiva");
+    expect(screen.queryByRole("button", { name: "Editar Avaliação reprodutiva" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Inativar Avaliação reprodutiva" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Editar Ultrassom próprio" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "Inativar Ultrassom próprio" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "Nova versão" }).length).toBeGreaterThanOrEqual(2);
+  });
 });

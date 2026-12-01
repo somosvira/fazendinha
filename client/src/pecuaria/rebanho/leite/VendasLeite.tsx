@@ -61,7 +61,7 @@ export function VendasLeite({ podeLancar, podeFinanceiro }: { podeLancar: boolea
         : <Button onClick={() => setNova(true)}><Plus aria-hidden />Nova operação por período</Button>)}
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="icon" className="size-11" aria-label="Mais ações de vendas" title="Mais ações de vendas"><Ellipsis aria-hidden /></Button>
+          <Button variant="outline" size="icon" className="size-10" aria-label="Mais ações de vendas" title="Mais ações de vendas"><Ellipsis aria-hidden /></Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {podeLancar && podeFinanceiro && <DropdownMenuItem onSelect={() => setNova(true)}><Plus aria-hidden />Nova operação por período</DropdownMenuItem>}

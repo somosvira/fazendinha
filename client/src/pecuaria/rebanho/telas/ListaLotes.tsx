@@ -11,14 +11,14 @@ import { Checkbox } from "@/components/ui/checkbox";
 // visível, então mover/desfazer precisa recarregar as duas seções.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRightLeft, Layers, Plus } from "lucide-react";
+import { ArrowRightLeft, Layers, Plus, SearchX } from "lucide-react";
 import { MultiSelect } from "../../../components/MultiSelect";
 import { dataValida } from "../reproducao/periodo-consulta";
 import { DateRangePicker, dateFromIso, isoDate } from "../../../components/DateRangePicker";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { usePropriedades } from "../../../api/propriedades";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
-import { AcoesLinha, Button, type ColunaTabela, ErrorBox, PageHeader, PaginaFinanceira, Panel, Pill, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
+import { AcoesLinha, Button, type ColunaTabela, Empty, ErrorBox, PageHeader, PaginaFinanceira, Panel, Pill, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { Paginacao, useAoMovimentarComToast } from "../ui";
 import { NavRebanho } from "./NavRebanho";
 import { editarLote, listarLotes, listarMovimentacoes, obterCatalogos } from "../api";
@@ -177,11 +177,11 @@ export function ListaLotes({ podeLancar = true, onAbrirLote }: { podeLancar?: bo
   const lotesDaPagina = lotesFiltrados.slice((paginaLotesAtual - 1) * LOTES_POR_PAGINA, paginaLotesAtual * LOTES_POR_PAGINA);
   useEffect(() => { if (lotes !== null) setPaginaLotes((pagina) => Math.min(pagina, totalPaginasLotes)); }, [totalPaginasLotes, lotes]);
   /* pré-seleciona o sítio ativo no seletor global (comPropriedade), quando houver, na criação de lote */
-  const camposHistorico: CampoConsulta[] = [{chave:"origem",colunas:["origem","destino","situacao"],ativo:!!sitiosHistorico.length||!!lotesHistorico.length||mostrarDesfeitas,limpar:edicaoHistorico.limpar,conteudo: <div className="filtros-modal-grade"><MultiSelect compacto label="Lotes da movimentação" contentClassName="z-[1300]" options={lotesDoSitioHistorico.map(l=>({value:l.id,label:l.nome}))} value={edicaoHistorico.rascunho.lotes} onValueChange={v=>edicaoHistorico.editar("lotes",v)}/><label className="flex items-center gap-2"><input type="checkbox" checked={edicaoHistorico.rascunho.desfeitas} onChange={e=>edicaoHistorico.editar("desfeitas",e.target.checked)}/>Incluir desfeitas</label></div>}];
+  const camposHistorico: CampoConsulta[] = [{chave:"origem",colunas:["origem","destino","situacao"],ativo:!!sitiosHistorico.length||!!lotesHistorico.length||mostrarDesfeitas,limpar:edicaoHistorico.limpar,conteudo: <><MultiSelect compacto label="Lotes da movimentação" contentClassName="z-[1300]" options={lotesDoSitioHistorico.map(l=>({value:l.id,label:l.nome}))} value={edicaoHistorico.rascunho.lotes} onValueChange={v=>edicaoHistorico.editar("lotes",v)}/><label><Checkbox checked={edicaoHistorico.rascunho.desfeitas} onCheckedChange={v=>edicaoHistorico.editar("desfeitas",v===true)}/>Incluir desfeitas</label></>}];
   const propriedadeInicial = getPropriedadeAtiva() ?? sitiosAtivos[0]?.id ?? null;
 
   return <PaginaFinanceira>
-    <PageHeader titulo={<span className="rotina-titulo"><span><Layers aria-hidden/></span>Lotes</span>} acao={podeLancar ? <div className="flex flex-wrap gap-2"><Button secondary onClick={() => setSelecionandoAnimais(true)}><ArrowRightLeft size={16} /> Movimentar animais</Button><Button onClick={abrirNovo}><Plus size={16} /> Novo lote</Button></div> : undefined} />
+    <PageHeader titulo="Rebanho" acao={podeLancar ? <div className="flex flex-wrap gap-2"><Button secondary onClick={() => setSelecionandoAnimais(true)}><ArrowRightLeft size={16} /> Movimentar animais</Button><Button onClick={abrirNovo}><Plus size={16} /> Novo lote</Button></div> : undefined} />
     <NavRebanho ativa="lotes" contagens={{ lotes: lotes?.filter(l => l.ativo !== false).length }} />
     <ErrorBox erro={erro} />
 
@@ -194,6 +194,7 @@ export function ListaLotes({ podeLancar = true, onAbrirLote }: { podeLancar?: bo
         {lotes === null
           ? <EsqueletoTabela label="Carregando lotes" className="p-6" />
           : <TabelaFinanceira icone={ICONES_TABELA.lote} ordenacao={ordemLotes.controle} filtrosColunas={filtrosDasColunas(camposLotes,edicaoLotes)} rotulo="Lotes" itens={lotesDaPagina} colunas={colunasLotes(editar, alternar).filter(c=>podeLancar||!c.acoes)} chaveDe={(l) => l.id} onAbrir={(l) => onAbrirLote(l.id)} classeLinha={(l) => !l.ativo ? "opacity-55" : ""} />}
+        {lotes !== null && !lotesFiltrados.length && (busca || filtroSitio ? <Empty icone={SearchX}>Nenhum lote corresponde à busca ou aos filtros.</Empty> : <Empty icone={Layers}>{mostrarInativos ? "Nenhum lote cadastrado." : podeLancar ? "Nenhum lote ativo. Use Novo lote para cadastrar o primeiro." : "Nenhum lote ativo."}</Empty>)}
       </fieldset>
       {lotes !== null && <Paginacao paginaAtual={paginaLotesAtual} totalPaginas={totalPaginasLotes} totalItens={lotesFiltrados.length} itensPorPagina={LOTES_POR_PAGINA} onPaginaChange={setPaginaLotes} rotulo="lotes" idSelect="pagina-lista-lotes" />}
     </Panel>
@@ -206,6 +207,7 @@ export function ListaLotes({ podeLancar = true, onAbrirLote }: { podeLancar?: bo
       {(sitiosHistorico.length>0||lotesHistorico.length>0)&&<div className="flex flex-wrap gap-2 p-4 border-b border-border">{sitiosHistorico.map(id=><Button secondary key={id} onClick={()=>{setPaginaHistorico(1);setSitiosHistorico(v=>v.filter(x=>x!==id));setLotesHistorico([]);}}>Sítio: {sitiosAtivos.find(s=>String(s.id)===id)?.nome??"Selecionado"} ×</Button>)}{lotesHistorico.map(id=><Button secondary key={id} onClick={()=>{setPaginaHistorico(1);setLotesHistorico(v=>v.filter(x=>x!==id));}}>Lote: {catalogos?.lotes.find(l=>l.id===id)?.nome??"Selecionado"} ×</Button>)}</div>}
 
       <HistoricoMovimentacoes filtrosColunas={filtrosDasColunas(camposHistorico,edicaoHistorico)}
+        filtrado={!!buscaHistoricoAplicada || !!dataDeHistorico || !!dataAteHistorico || sitiosHistorico.length > 0 || lotesHistorico.length > 0 || !mostrarDesfeitas}
         paginaControlada={paginaHistorico}
         onPaginaChange={setPaginaHistorico}
         carregar={carregarHistorico}

@@ -12,6 +12,7 @@ import { Button, ErrorBox } from "./financeiro-ui";
 import { CampoFormulario, classeInput, PainelCadastro, useErrosCadastro } from "./PainelCadastro";
 import { formatarDocumento, somenteDigitos, validarDocumento, validarParceiro, type ErrosCampo } from "./lib/validacao";
 import { Users } from "lucide-react";
+import { MultiSelect } from "@/components/MultiSelect";
 
 const ENDERECO = [["cep", "CEP", 9], ["logradouro", "Logradouro", 160], ["numero", "Número", 20], ["complemento", "Complemento", 100], ["bairro", "Bairro", 100], ["cidade", "Cidade", 100], ["uf", "UF", 2], ["referencia", "Referência", 240]] as const;
 const OPCOES_PAPEIS = (Object.keys(PAPEIS_PARCEIRO) as PapelParceiro[]).map((value) => ({ value, label: PAPEIS_PARCEIRO[value] }));
@@ -85,11 +86,13 @@ export function FormParceiro({ parceiro, aberto, onSalvo, onFechar }: { parceiro
       {(somenteDigitos(documento).length === 14 || extras.nomeFantasia) && <CampoFormulario id="parceiro-fantasia" rotulo="Nome fantasia" erro={erros.nomeFantasia}>{(p) => <Input {...p} maxLength={120} value={extras.nomeFantasia} onChange={(e) => setExtras((s) => ({ ...s, nomeFantasia: e.target.value }))} className={classeInput} />}</CampoFormulario>}
       <MultiSelect
         label="Papéis do parceiro"
+        obrigatorio
+        rotuloFormulario
         placeholder="Selecione pelo menos um papel"
         searchPlaceholder="Buscar papel…"
         ajuda="Para cadastrar um cliente, basta informar o nome e selecionar o papel Cliente."
         error={erros.papeis}
-        contentClassName="z-[1200] min-w-0"
+        contentClassName="z-[1300] min-w-0"
         options={OPCOES_PAPEIS}
         value={papeis}
         onValueChange={setPapeis}
@@ -101,11 +104,13 @@ export function FormParceiro({ parceiro, aberto, onSalvo, onFechar }: { parceiro
         <CampoFormulario id="parceiro-contato" rotulo="Pessoa de contato" erro={erros.pessoaContato}>{(p) => <Input {...p} maxLength={120} value={extras.pessoaContato} onChange={(e) => setExtras((s) => ({ ...s, pessoaContato: e.target.value }))} className={classeInput} />}</CampoFormulario>
         <CampoFormulario id="parceiro-email" rotulo="E-mail" erro={erros.email}>{(p) => <Input {...p} type="text" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Opcional" className={classeInput} />}</CampoFormulario>
       </div>
-      <CampoFormulario id="parceiro-telefone" rotulo="Telefone" erro={erros.telefone} acaoAoLado={
-        <ConfirmacaoCiencia id="parceiro-whatsapp" checked={telefoneWhatsapp} onChange={setTelefoneWhatsapp} centralizado className="font-normal">
-          Este telefone possui WhatsApp
-        </ConfirmacaoCiencia>
-      }>{(p) => <Input {...p} type="tel" value={telefone} onChange={(e) => setTelefone(e.target.value)} placeholder="Opcional" className={classeInput} />}</CampoFormulario>
+      <div role="group" aria-label="Telefone e WhatsApp">
+        <CampoFormulario id="parceiro-telefone" rotulo="Telefone" erro={erros.telefone} acaoAoLado={
+          <ConfirmacaoCiencia id="parceiro-whatsapp" checked={telefoneWhatsapp} onChange={setTelefoneWhatsapp} centralizado className="font-normal">
+            Este telefone possui WhatsApp
+          </ConfirmacaoCiencia>
+        }>{(p) => <Input {...p} type="tel" value={telefone} onChange={(e) => setTelefone(e.target.value)} placeholder="Opcional" className={classeInput} />}</CampoFormulario>
+      </div>
       </section>
       <section className="grid gap-4 border-t border-border pt-4">
         <div data-controle-de-exibicao>
