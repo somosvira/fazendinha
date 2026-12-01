@@ -17,10 +17,10 @@ it("DG positivo permite sexo e negativo omite sexo residual",()=>{
 });
 it("quantidade excepcional exige motivo e transporta justificativa sem alterar quantidade",()=>{
  const t={...tarefa,tarefaOrigem:{...tarefa.tarefaOrigem,tipo:"TENTATIVA"}};
- const d={...dadosClinicosIniciais(t),momento:"2026-11-04",quantidade:"2"};
+ const d={...dadosClinicosIniciais(t),momento:"2026-11-04",produtoId:"produto",materialId:"material",unidadeProduto:"DOSE",quantidade:"2"};
  expect(()=>montarItemClinico(t,d)).toThrow(/motivo da quantidade/);
  expect(montarItemClinico(t,{...d,motivoQuantidadeExcepcional:"Uso documentado pelo responsável"})).toMatchObject({quantidade:"2",motivoQuantidadeExcepcional:"Uso documentado pelo responsável"});
- expect(montarItemClinico(t,{...d,quantidade:""})).not.toHaveProperty("quantidade");
+ expect(montarItemClinico(t,{...d,quantidade:""})).toMatchObject({ quantidade: "1", produtoId: "produto" });
 });
 
 it("preparação usa indicadas de todas as páginas e exclui outras decisões/resultados",()=>{

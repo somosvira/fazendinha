@@ -183,6 +183,16 @@ describe("ocorrência de acompanhamento na execução real da tarefa e da visita
     expect(f.participante).toMatchObject({ status: "CONFIRMADO", versaoRascunho: 1 });
     expect(f.db.auditoriaPecuaria.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ entidade: "ParticipanteVisita", usuarioId: 7 }) }));
   });
+  it("veda gravar atribuição financeira herdada de um rascunho de visita sem a permissão existente", async () => {
+    const f = fixture();
+    f.participante.rascunho = { realizadaEm: data, dados: { tipo: "IA", valorServicoAtribuido: 0 } };
+    const input = confirmacaoVisitaSchema.parse({
+      chave: uid(44), propriedadeId: 7, itens: [{ participanteId: f.participante.id, versaoRascunho: 0 }],
+    });
+    await expect(confirmarAtividadeTx(f.tx, f.visita.id, f.atividade.id, input, 7, false)).rejects.toThrow(/Sem permissão/);
+    expect(f.db.participanteVisita.update).not.toHaveBeenCalled();
+    expect(f.db.requisicaoPecuaria.create).not.toHaveBeenCalled();
+  });
   it("recusa trocar a ocorrência vinculada à tarefa antes de criar um exame", async () => {
     const f = fixture();
     await expect(executarTarefaTx(f.tx, tarefa2, { chave: uid(22), propriedadeId: 7, realizadaEm: data,

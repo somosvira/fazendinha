@@ -15,7 +15,7 @@ it("consulta sob demanda, pagina10 no servidor e devolve escolha completa", asyn
   fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
   fireEvent.click(await screen.findByRole("button", { name: "Usar Material 11" }));
   expect(mudar).toHaveBeenCalledWith("11", { id: "11", nome: "Material 11" });
-  expect(obterOpcoesClinicas).toHaveBeenLastCalledWith("t", 7, "MATERIAL", 2, "", undefined, undefined, "TE", undefined);
+  expect(obterOpcoesClinicas).toHaveBeenLastCalledWith("t", 7, "MATERIAL", 2, "", undefined, undefined, "TE", undefined, undefined);
 });
 
 it("hidrata a referência e seus metadados sem disparar alteração do operador",async()=>{

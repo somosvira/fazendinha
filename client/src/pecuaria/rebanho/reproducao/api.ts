@@ -149,10 +149,12 @@ export type FatoReprodutivo = CamposParto & {
   criadoEm?: string;
   criadoPorId?: number | null;
   geneticaSnapshot?: {
-    mae?: { id: string; nome: string | null; externo: boolean };
-    pai?: { id: string; nome: string | null; externo: boolean };
+    mae?: { id: string; nome: string | null; brinco?: string; codigo?: string | null; externo: boolean };
+    pai?: { id: string; nome: string | null; brinco?: string; codigo?: string | null; externo: boolean };
     receptoraId?: string | null;
-    material?: { id: string; tipo: string; produtoId: string } | null;
+    receptora?: { id: string; brinco: string; nome?: string | null } | null;
+    justificativaSemOrigem?: string | null;
+    material?: { id: string; tipo: string; nome?: string; nomeProduto?: string | null; produtoId: string | null } | null;
     ultimoPartoId?: string | null;
   };
   crias?: Array<{
@@ -219,6 +221,7 @@ export type TentativaInput = FatoBase & {
   tipo: "IA" | "TE" | "COBERTURA";
   origem: "ESTOQUE" | "SERVICO" | "DOCUMENTADA";
   materialId?: string;
+  produtoId?: string;
   touroId?: string;
   touroExternoId?: string;
   quantidade?: number;
@@ -230,6 +233,7 @@ export type TentativaInput = FatoBase & {
   justificativaSemOrigem?: string;
   cienciaValidadeDesconhecida?: boolean;
   cienciaSanitaria?: boolean;
+  revisaoSanitaria?: string;
   documentacaoExcepcional?: boolean;
   motivoDocumentacaoExcepcional?: string;
 };
@@ -284,9 +288,11 @@ export async function reqV4<T>(
   body?: object,
   method = "POST",
   propriedadeId?: number,
+  signal?: AbortSignal,
 ): Promise<T> {
   const resposta = await fetch(`/api/pecuaria/rebanho${path}`, {
     method: body ? method : "GET",
+    signal,
     headers: { ...comPropriedade(body ? { "content-type": "application/json" } : {}),
       ...(propriedadeId ? { "X-Propriedade-Id": String(propriedadeId) } : {}),
     },
@@ -309,6 +315,11 @@ export const obterReproducao = (animalId?: string, propriedadeId?: number) =>
   );
 export const registrarTentativa = (input: TentativaInput) =>
   reqV4<FatoReprodutivo>("/reproducao/tentativas", input);
+export type ReprodutorInterno = { id: string; brinco: string };
+export function listarReprodutoresInternos(animalId: string, data: string, propriedadeId: number, signal: AbortSignal) {
+  const query = new URLSearchParams({ animalId, data, propriedadeId: String(propriedadeId) });
+  return reqV4<ReprodutorInterno[]>(`/reproducao/tentativas/reprodutores-internos?${query}`, undefined, "GET", propriedadeId, signal);
+}
 export const registrarAvaliacao = (input: AvaliacaoInput) =>
   reqV4<FatoReprodutivo>("/reproducao/avaliacoes", input);
 export const registrarParto = (input: PartoInput) =>

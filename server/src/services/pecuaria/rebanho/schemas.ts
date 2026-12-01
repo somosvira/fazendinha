@@ -481,14 +481,16 @@ export type DefinirFiliacaoInput = z.infer<typeof definirFiliacaoSchema>;
 export const preverComposicaoSchema = filiacaoCamposSchema.extend({ dataNascimento: dataNaoFutura }).superRefine(exigirLadoUnico);
 
 
-// ---------- genética (v2): material genético (sêmen/embrião como produto do estoque) ----------
+// ---------- genética: identidades de sêmen e embrião ----------
 
 const refGenitorSchema = z.object({ tipo: z.enum(["ANIMAL", "EXTERNO"]), id: z.string().uuid() });
+const nomeMaterialSchema = z.string().trim().min(2, "Informe o nome do material").max(120);
 
 export const criarMaterialGeneticoSchema = z.object({
+  nome: nomeMaterialSchema.optional(),
   tipo: z.enum(["SEMEN", "EMBRIAO"]),
   tipoSemen: z.enum(["CONVENCIONAL", "SEXADO_FEMEA", "SEXADO_MACHO"]).nullable().optional(),
-  touro: refGenitorSchema,
+  touro: refGenitorSchema.nullable().optional(),
   doadora: refGenitorSchema.nullable().optional(),
   observacao: z.string().trim().max(500).nullable().optional(),
   produto: z.object({
@@ -496,15 +498,19 @@ export const criarMaterialGeneticoSchema = z.object({
     categoriaId: z.string().uuid(),
     centroCustoIds: z.array(z.string().uuid()).optional(),
     fornecedorIds: z.array(z.string().uuid()).optional(),
-  }),
+  }).optional(),
 }).superRefine((v, ctx) => {
+  if (!v.nome && !v.produto?.nome && !v.touro && !v.doadora) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["nome"], message: "Informe o nome do material" });
   if (v.tipo === "SEMEN" && v.doadora) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["doadora"], message: "Sêmen não tem doadora" });
   if (v.tipo === "EMBRIAO" && v.tipoSemen) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["tipoSemen"], message: "Tipo de sêmen só vale para sêmen" });
 });
 export type CriarMaterialGeneticoInput = z.infer<typeof criarMaterialGeneticoSchema>;
 
 export const editarMaterialGeneticoSchema = z.object({
+  nome: nomeMaterialSchema.optional(),
+  ativo: z.boolean().optional(),
   tipoSemen: z.enum(["CONVENCIONAL", "SEXADO_FEMEA", "SEXADO_MACHO"]).nullable().optional(),
+  touro: refGenitorSchema.optional(),
   doadora: refGenitorSchema.optional(),
   observacao: z.string().trim().max(500).nullable().optional(),
 });
@@ -512,6 +518,7 @@ export type EditarMaterialGeneticoInput = z.infer<typeof editarMaterialGeneticoS
 
 export const listarMaterialGeneticoQuerySchema = z.object({
   tipo: z.enum(["SEMEN", "EMBRIAO"]).optional(),
+  q: z.string().trim().max(120).optional(),
   incluirInativos: z.enum(["true", "false"]).optional().transform((v) => v === "true"),
 });
 export type ListarMaterialGeneticoQuery = z.infer<typeof listarMaterialGeneticoQuerySchema>;

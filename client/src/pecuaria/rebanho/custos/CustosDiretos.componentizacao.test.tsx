@@ -30,6 +30,7 @@ afterEach(cleanup);
 describe("rascunhos dos editores de custos", () => {
   it("conserva classificação e parcelas durante a recarga do recorte, com a chave do retry", async () => {
     vi.mocked(escreverCustos).mockRejectedValueOnce(new Error("Revisão pendente"));
+    vi.mocked(obterCustos).mockResolvedValueOnce({ ...dados(), totalComponentes: 26 });
     render(<CustosDiretos tentativaId="t" propriedadeId={1} podeLancar />);
     await screen.findByRole("table", { name: "Componentes do custo direto registrado" });
     await alterarControle(screen.getByLabelText("Fato a classificar"), { target: { value: "TENTATIVA:t" } });
@@ -45,10 +46,7 @@ describe("rascunhos dos editores de custos", () => {
     const primeiro = vi.mocked(escreverCustos).mock.calls[0];
     let resolver!: (valor: CustosDTO) => void;
     vi.mocked(obterCustos).mockImplementationOnce(() => new Promise(resolve => { resolver = resolve; }));
-    fireEvent.click(screen.getByRole("button", { name: "Personalizar período dos custos" }));
-    await alterarControle(screen.getByLabelText("Data inicial"), { target: { value: "2026-09-01" } });
-    await alterarControle(screen.getByLabelText("Data final"), { target: { value: "2026-10-18" } });
-    fireEvent.click(screen.getByRole("button", { name: "Aplicar período" }));
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Páginas dos componentes" })).getByRole("button", { name: "Próxima" }));
     await screen.findByText("Consultando custos…");
     expect(screen.queryByLabelText("Fato a classificar")).toBeNull();
     await act(async () => resolver(dados()));
