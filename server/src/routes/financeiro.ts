@@ -7,6 +7,7 @@ import { z } from "zod";
 import { zValidator } from "@hono/zod-validator";
 import { resolverEscopoLeitura, resolverEscopoEscrita } from "../services/propriedade.js";
 import * as contas from "../services/financeiro/contas.js";
+import { ConfirmacaoContaDesatualizadaError, ContasSemelhantesError } from "../services/financeiro/contas-semelhantes.js";
 import * as parceiros from "../services/financeiro/parceiros.js";
 import { sugerirCep, sugerirCepLocal } from "../services/financeiro/cep.js";
 import * as operacoes from "../services/financeiro/operacoes.js";
@@ -85,6 +86,12 @@ function exigirUsuarioId(c: Context): number {
 
 function falha(c: Context, erro: unknown) {
   if (erro instanceof SaldoNegativoError) return c.json({ error: erro.message, code: erro.code, campo: erro.campo, saldoNegativo: erro.saldoNegativo }, 409);
+  if (erro instanceof ContasSemelhantesError) {
+    const usuario = getUsuario(c);
+    if (!usuario || !podeVerValores(c) || !temPermissao(usuario, "lancar")) return c.json({ error: "sem permissão" }, 403);
+    return c.json({ error: erro.message, code: erro.code, contasSemelhantes: erro.contasSemelhantes }, 409);
+  }
+  if (erro instanceof ConfirmacaoContaDesatualizadaError) return c.json({ error: erro.message, code: erro.code }, 409);
   if (conflitoTransacaoValidada(erro)) return c.json({ error: "Os dados mudaram. Recarregue e confirme novamente.", code: "CONFLITO" }, 409);
   if (erro instanceof ValorizacaoError) return c.json({ error: erro.message, code: erro.code }, erro.code === "VALIDACAO" ? 422 : 409);
   if (erro instanceof EstoqueError) {

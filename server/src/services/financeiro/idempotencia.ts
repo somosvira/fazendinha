@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { Prisma } from "@prisma/client";
+import { env } from "../../env.js";
 import { FinanceiroError } from "./regras.js";
 
 function ordenar(valor: unknown): unknown {
@@ -10,6 +11,14 @@ function ordenar(valor: unknown): unknown {
 
 export function hashConfirmacao(valor: unknown) {
   return crypto.createHash("sha256").update(JSON.stringify(ordenar(JSON.parse(JSON.stringify(valor))))).digest("hex");
+}
+
+export function assinarConfirmacao(escopo: string, dados: unknown) {
+  return crypto.createHmac("sha256", env.JWT_SECRET).update(`fazendinha:${escopo}:v1:${hashConfirmacao(dados)}`).digest("hex");
+}
+
+export function conferirAssinaturaConfirmacao(assinatura: string, token?: string) {
+  return !!token && /^[a-f0-9]{64}$/.test(token) && crypto.timingSafeEqual(Buffer.from(token, "hex"), Buffer.from(assinatura, "hex"));
 }
 
 export const versaoComercialLeitePublica = { id: true, retiradaId: true, versao: true, motivo: true, criadoEm: true } as const;

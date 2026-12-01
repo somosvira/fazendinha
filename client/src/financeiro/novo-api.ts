@@ -163,11 +163,25 @@ export type SnapshotRelatorioFinanceiro = {
 export type RelatorioFinanceiroDetalhe = RelatorioFinanceiro & { snapshot: SnapshotRelatorioFinanceiro | null };
 
 export type SaldoNegativo = { propriedadeId: number; contaId: string; saldoAtual: string; valorPagamento: string; saldoProjetado: string; token: string };
+export type ContasSemelhantes = {
+  token: string;
+  propriedadeNome: string;
+  contas: Array<{
+    id: string;
+    nome: string;
+    instituicao: string;
+    agencia: string;
+    numeroConta: string;
+    digito: string | null;
+    ativo: boolean;
+    correspondencia: "MESMA_IDENTIDADE" | "DIGITO_AUSENTE";
+  }>;
+};
 
 /** Erro da API financeira: `campo` indica o input ao qual a mensagem se refere. */
 export class ApiError extends Error {
   /** Conflito de nome na adoção de item do catálogo: o produto da fazenda que já usa o nome (docs/produtos.md, Adoção). */
-  constructor(message: string, public status: number, public code?: string, public campo?: string, public produtoExistente?: { id: string; nome: string }, public saldoNegativo?: SaldoNegativo) { super(message); this.name = "ApiError"; }
+  constructor(message: string, public status: number, public code?: string, public campo?: string, public produtoExistente?: { id: string; nome: string }, public saldoNegativo?: SaldoNegativo, public contasSemelhantes?: ContasSemelhantes) { super(message); this.name = "ApiError"; }
 }
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
@@ -179,7 +193,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError("Falha de conexão. Confira sua internet e tente novamente.", 0);
   });
   const corpo = await resposta.json().catch(() => ({}));
-  if (!resposta.ok) throw new ApiError(corpo.error ?? mensagemErroHttp(resposta.status), resposta.status, corpo.code, corpo.campo, corpo.produtoExistente, corpo.saldoNegativo);
+  if (!resposta.ok) throw new ApiError(corpo.error ?? mensagemErroHttp(resposta.status), resposta.status, corpo.code, corpo.campo, corpo.produtoExistente, corpo.saldoNegativo, corpo.contasSemelhantes);
   return corpo as T;
 }
 
@@ -294,8 +308,9 @@ export const anexarDocumentoOperacao = (operacaoId: string, input: { arquivo: Fi
 export const estornarOperacao = (id: string, motivo: string) => req<Operacao>(`/financeiro/operacoes/${id}/estorno`, { method: "POST", body: JSON.stringify({ motivo }) });
 export const estornarTransacao = (id: string, motivo: string) => req<TransacaoOperacao>(`/financeiro/transacoes/${id}/estorno`, { method: "POST", body: JSON.stringify({ motivo }) });
 export const liquidarCompromisso = (id: string, input: unknown) => req(`/financeiro/compromissos/${id}/liquidacoes`, { method: "POST", body: JSON.stringify(input) });
-export const criarConta = (input: ContaInput & DadosConta) => req<Conta>("/financeiro/contas", { method: "POST", body: JSON.stringify(input) });
-export const atualizarConta = (id: string, input: ContaPatch) => req<Conta>(`/financeiro/contas/${id}`, { method: "PATCH", body: JSON.stringify(input) });
+type ConfirmacaoContaSemelhante = { confirmacaoContaSemelhante?: string };
+export const criarConta = (input: ContaInput & DadosConta & ConfirmacaoContaSemelhante) => req<Conta>("/financeiro/contas", { method: "POST", body: JSON.stringify(input) });
+export const atualizarConta = (id: string, input: ContaPatch & ConfirmacaoContaSemelhante) => req<Conta>(`/financeiro/contas/${id}`, { method: "PATCH", body: JSON.stringify(input) });
 export const criarParceiro = (input: ParceiroInput) => req<Parceiro>("/financeiro/parceiros", { method: "POST", body: JSON.stringify(input) });
 export const atualizarParceiro = (id: string, input: ParceiroPatch) => req<Parceiro>(`/financeiro/parceiros/${id}`, { method: "PATCH", body: JSON.stringify(input) });
 export type CategoriaInput = { grupoId: string; nome: string; ordem?: number; usoGenetico?: boolean; usoSanitario?: boolean; usoNutricional?: boolean };

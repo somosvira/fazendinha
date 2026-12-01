@@ -1,8 +1,6 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
 import { Prisma } from "@prisma/client";
-import { env } from "../../env.js";
 import { exigirContaAtiva } from "./regras.js";
-import { hashConfirmacao } from "./idempotencia.js";
+import { assinarConfirmacao, conferirAssinaturaConfirmacao } from "./idempotencia.js";
 
 /** UPDATE real cria conflito de serialização inclusive quando o snapshot precede a espera. */
 export async function travarContasSaldo(tx: Prisma.TransactionClient, ids: string[], propriedadeId?: number) {
@@ -29,8 +27,7 @@ export async function conferirSaldoNegativo(tx: Prisma.TransactionClient, input:
   const projetado = saldoAtual.minus(input.valor);
   if (!projetado.isNegative()) return;
   const snapshot = { propriedadeId: input.propriedadeId, contaId: input.contaId, saldoAtual: saldoAtual.toFixed(2), valorPagamento: input.valor.toFixed(2), saldoProjetado: projetado.toFixed(2) };
-  const assinatura = createHmac("sha256", env.JWT_SECRET).update(`fazendinha:saldo-negativo:v1:${hashConfirmacao({ ...snapshot, origem: input.ciencia.origem, rascunho: input.ciencia.rascunho, intencao: input.intencao })}`).digest("hex");
-  const recebido = input.ciencia.token;
-  if (recebido && /^[a-f0-9]{64}$/.test(recebido) && timingSafeEqual(Buffer.from(recebido, "hex"), Buffer.from(assinatura, "hex"))) return;
+  const assinatura = assinarConfirmacao("saldo-negativo", { ...snapshot, origem: input.ciencia.origem, rascunho: input.ciencia.rascunho, intencao: input.intencao });
+  if (conferirAssinaturaConfirmacao(assinatura, input.ciencia.token)) return;
   throw new SaldoNegativoError({ ...snapshot, token: assinatura });
 }
