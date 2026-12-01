@@ -90,14 +90,14 @@ export function MultiSelect<T extends MultiSelectValue>({
           )}
         >
           {!compacto && selectedOptions.map((option) => (
-            <span key={String(option.value)} className="relative z-10 inline-flex max-w-full items-center gap-1 rounded-full border border-[#bcc8b7] bg-[#eef1e9] py-1 pl-2.5 pr-1 text-xs font-medium text-ink-2">
+            <span key={String(option.value)} className="relative z-10 inline-flex max-w-full items-center gap-0.5 rounded-full bg-primary pl-2 text-xs font-medium text-primary-foreground">
               <span className="max-w-52 truncate">{option.label}</span>
               <button
                 type="button"
                 aria-label={`Remover ${option.label}`}
                 disabled={disabled}
                 onClick={() => toggle(option.value)}
-                className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-ink-3 hover:bg-white hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex h-auto min-h-6 w-6 shrink-0 items-center justify-center rounded-full text-inherit hover:bg-primary-foreground/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-foreground"
               >
                 <X className="size-3" aria-hidden="true" />
               </button>

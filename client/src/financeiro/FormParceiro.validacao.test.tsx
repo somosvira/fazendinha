@@ -45,9 +45,9 @@ it("abre endereço recolhido e focaliza o CEP inválido", async () => {
   abrir();
   fireEvent.change(screen.getByRole("textbox", { name: "Nome / razão social" }), { target: { value: "Cliente teste" } });
   escolherPapel("Cliente");
-  fireEvent.click(screen.getByRole("switch", { name: "Exibir endereço" }));
+  fireEvent.click(screen.getByRole("switch", { name: "Informar endereço" }));
   fireEvent.change(screen.getByRole("combobox", { name: "CEP" }), { target: { value: "123" } });
-  fireEvent.click(screen.getByRole("switch", { name: "Exibir endereço" }));
+  fireEvent.click(screen.getByRole("switch", { name: "Informar endereço" }));
   fireEvent.click(screen.getByRole("button", { name: "Criar parceiro" }));
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "CEP" })));
   expect(document.querySelector('[data-slot="dialog-footer"] [role="alert"]')?.textContent).toBe("Informe um CEP com 8 dígitos");
@@ -57,7 +57,7 @@ it("abre endereço recolhido e focaliza o CEP inválido", async () => {
 it("aplica sugestão sem apagar campos que não vieram nela", async () => {
   vi.spyOn(await import("./novo-api"), "buscarCep").mockResolvedValue({ origem: "viacep", sugestoes: [{ cep: "01001000", cidade: "São Paulo", uf: "SP" }] });
   abrir();
-  fireEvent.click(screen.getByRole("switch", { name: "Exibir endereço" }));
+  fireEvent.click(screen.getByRole("switch", { name: "Informar endereço" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Logradouro" }), { target: { value: "Rua existente" } });
   fireEvent.change(screen.getByRole("textbox", { name: "Número" }), { target: { value: "42" } });
   fireEvent.change(screen.getByRole("textbox", { name: "Complemento" }), { target: { value: "Fundos" } });
@@ -76,7 +76,7 @@ it("recolhe as sugestões no primeiro Escape e só depois confirma a saída", as
   const onFechar = vi.fn();
   render(<FormParceiro parceiro={null} aberto onSalvo={vi.fn()} onFechar={onFechar} />);
   fireEvent.change(screen.getByRole("textbox", { name: "Nome / razão social" }), { target: { value: "Cliente teste" } });
-  fireEvent.click(screen.getByRole("switch", { name: "Exibir endereço" }));
+  fireEvent.click(screen.getByRole("switch", { name: "Informar endereço" }));
   const campo = screen.getByRole("combobox", { name: "CEP" });
   campo.focus();
   fireEvent.change(campo, { target: { value: "01001000" } });
@@ -133,7 +133,7 @@ it("recolher o endereço preserva os dados e não marca o formulário como alter
   const parceiro: Parceiro = { id: "p1", nome: "Cliente teste", tipo: "CLIENTE", documento: null, telefone: null, email: null, ativo: true, referencias: 0, logradouro: "Rua existente" };
   const onFechar = vi.fn();
   render(<FormParceiro parceiro={parceiro} aberto onSalvo={vi.fn()} onFechar={onFechar} />);
-  const exibirEndereco = screen.getByRole("switch", { name: "Exibir endereço" });
+  const exibirEndereco = screen.getByRole("switch", { name: "Informar endereço" });
   fireEvent.click(exibirEndereco);
   expect(screen.queryByRole("combobox", { name: "CEP" })).toBeNull();
   fireEvent.click(exibirEndereco);

@@ -50,18 +50,20 @@ export function PainelCadastro({ aberto, titulo, subtitulo, onFechar, children, 
  * à mensagem sem o chamador ter que repetir a fiação. */
 export const classeInput = "mt-1.5 block w-full rounded-lg border border-border bg-card p-2.5 font-normal disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3 aria-[invalid=true]:border-destructive";
 
-export function CampoFormulario({ id, rotulo, erro, ajuda, children, obrigatorio = false }: {
+export function CampoFormulario({ id, rotulo, erro, ajuda, children, acaoAoLado, obrigatorio = false }: {
   id: string;
   rotulo: string;
   erro?: string;
   ajuda?: string;
   obrigatorio?: boolean;
+  acaoAoLado?: ReactNode;
   children: (props: { id: string; "aria-label": string; "aria-invalid": boolean; "aria-describedby": string | undefined }) => ReactNode;
 }) {
   const descricao = [erro && `${id}-erro`, ajuda && `${id}-ajuda`].filter(Boolean).join(" ") || undefined;
+  const controle = children({ id, "aria-label": rotulo, "aria-invalid": Boolean(erro), "aria-describedby": descricao });
   return <div className="text-sm font-medium">
     <span className="campo-formulario-rotulo inline-flex min-h-6 items-center gap-1"><label htmlFor={id}>{rotulo}{obrigatorio && <span aria-hidden="true"> *</span>}</label>{ajuda && <AjudaCampo texto={ajuda} rotulo={`Ajuda: ${rotulo}`} />}</span>
-    {children({ id, "aria-label": rotulo, "aria-invalid": Boolean(erro), "aria-describedby": descricao })}
+    {acaoAoLado ? <div className="grid items-center gap-3 sm:grid-cols-2 sm:gap-4">{controle}<div className="sm:mt-1.5">{acaoAoLado}</div></div> : controle}
     {erro && <p id={`${id}-erro`} role="alert" className="mt-1 flex items-start gap-1.5 text-xs font-normal text-destructive"><CircleAlert size={14} className="mt-px shrink-0" aria-hidden />{erro}</p>}
     {ajuda && <p id={`${id}-ajuda`} className="sr-only">{ajuda}</p>}
   </div>;

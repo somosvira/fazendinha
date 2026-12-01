@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { CircleAlert } from "lucide-react";
 
-export function ConfirmacaoCiencia({ id, checked, onChange, children, erro, disabled = false, obrigatorio = false, descricao, className = "" }: {
+export function ConfirmacaoCiencia({ id, checked, onChange, children, erro, disabled = false, obrigatorio = false, descricao, centralizado = false, className = "" }: {
   id: string;
   checked: boolean;
   onChange: (confirmado: boolean) => void;
@@ -10,12 +10,13 @@ export function ConfirmacaoCiencia({ id, checked, onChange, children, erro, disa
   disabled?: boolean;
   obrigatorio?: boolean;
   descricao?: string;
+  centralizado?: boolean;
   className?: string;
 }) {
   const descritoPor = [erro && `${id}-erro`, descricao && `${id}-descricao`].filter(Boolean).join(" ") || undefined;
   return <div className={`grid gap-1.5 text-sm ${className}`}>
-    <label htmlFor={id} className={`flex items-start gap-3 ${disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}>
-      <span className="relative mt-0.5 inline-flex shrink-0">
+    <label htmlFor={id} className={`flex gap-3 ${centralizado ? "items-center" : "items-start"} ${disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}>
+      <span className={`relative inline-flex shrink-0 ${centralizado ? "" : "mt-0.5"}`}>
         <input id={id} type="checkbox" role="switch" checked={checked} required={obrigatorio} disabled={disabled}
           aria-invalid={!!erro} aria-describedby={descritoPor} onChange={(e) => onChange(e.target.checked)}
           className="peer absolute inset-0 z-10 m-0 h-6 w-11 cursor-pointer opacity-0 disabled:cursor-not-allowed" />

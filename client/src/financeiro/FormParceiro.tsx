@@ -81,10 +81,8 @@ export function FormParceiro({ parceiro, aberto, onSalvo, onFechar }: { parceiro
       <section className="grid gap-4">
         <h3 className="text-sm font-semibold text-ink">Identificação e papéis</h3>
       <CampoFormulario id="parceiro-nome" rotulo="Nome / razão social" obrigatorio erro={erros.nome}>{(p) => <Input {...p} required maxLength={120} value={nome} onChange={(e) => setNome(e.target.value)} className={classeInput} />}</CampoFormulario>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <CampoFormulario id="parceiro-documento" rotulo="CPF/CNPJ" erro={erros.documento}>{(p) => <Input {...p} inputMode="numeric" value={documento} onChange={(e) => setDocumento(e.target.value)} onBlur={() => { if (!validarDocumento(documento)) setDocumento(formatarDocumento(documento)); }} placeholder="Opcional" className={classeInput} />}</CampoFormulario>
-        {(somenteDigitos(documento).length === 14 || extras.nomeFantasia) && <CampoFormulario id="parceiro-fantasia" rotulo="Nome fantasia" erro={erros.nomeFantasia}>{(p) => <Input {...p} maxLength={120} value={extras.nomeFantasia} onChange={(e) => setExtras((s) => ({ ...s, nomeFantasia: e.target.value }))} className={classeInput} />}</CampoFormulario>}
-      </div>
+      <CampoFormulario id="parceiro-documento" rotulo="CPF/CNPJ" erro={erros.documento}>{(p) => <Input {...p} inputMode="numeric" value={documento} onChange={(e) => setDocumento(e.target.value)} onBlur={() => { if (!validarDocumento(documento)) setDocumento(formatarDocumento(documento)); }} placeholder="Opcional" className={classeInput} />}</CampoFormulario>
+      {(somenteDigitos(documento).length === 14 || extras.nomeFantasia) && <CampoFormulario id="parceiro-fantasia" rotulo="Nome fantasia" erro={erros.nomeFantasia}>{(p) => <Input {...p} maxLength={120} value={extras.nomeFantasia} onChange={(e) => setExtras((s) => ({ ...s, nomeFantasia: e.target.value }))} className={classeInput} />}</CampoFormulario>}
       <MultiSelect
         label="Papéis do parceiro"
         placeholder="Selecione pelo menos um papel"
@@ -103,17 +101,16 @@ export function FormParceiro({ parceiro, aberto, onSalvo, onFechar }: { parceiro
         <CampoFormulario id="parceiro-contato" rotulo="Pessoa de contato" erro={erros.pessoaContato}>{(p) => <Input {...p} maxLength={120} value={extras.pessoaContato} onChange={(e) => setExtras((s) => ({ ...s, pessoaContato: e.target.value }))} className={classeInput} />}</CampoFormulario>
         <CampoFormulario id="parceiro-email" rotulo="E-mail" erro={erros.email}>{(p) => <Input {...p} type="text" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Opcional" className={classeInput} />}</CampoFormulario>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
-        <CampoFormulario id="parceiro-telefone" rotulo="Telefone" erro={erros.telefone}>{(p) => <Input {...p} type="tel" value={telefone} onChange={(e) => setTelefone(e.target.value)} placeholder="Opcional" className={classeInput} />}</CampoFormulario>
-        <ConfirmacaoCiencia id="parceiro-whatsapp" checked={telefoneWhatsapp} onChange={setTelefoneWhatsapp} className="sm:self-start sm:mt-8">
+      <CampoFormulario id="parceiro-telefone" rotulo="Telefone" erro={erros.telefone} acaoAoLado={
+        <ConfirmacaoCiencia id="parceiro-whatsapp" checked={telefoneWhatsapp} onChange={setTelefoneWhatsapp} centralizado className="font-normal">
           Este telefone possui WhatsApp
         </ConfirmacaoCiencia>
-      </div>
+      }>{(p) => <Input {...p} type="tel" value={telefone} onChange={(e) => setTelefone(e.target.value)} placeholder="Opcional" className={classeInput} />}</CampoFormulario>
       </section>
       <section className="grid gap-4 border-t border-border pt-4">
         <div data-controle-de-exibicao>
-          <ConfirmacaoCiencia id="parceiro-exibir-endereco" checked={exibirEndereco} onChange={setExibirEndereco} className="font-medium">
-            Exibir endereço
+          <ConfirmacaoCiencia id="parceiro-exibir-endereco" checked={exibirEndereco} onChange={setExibirEndereco} centralizado className="font-medium">
+            Informar endereço
           </ConfirmacaoCiencia>
         </div>
         {exibirEndereco && <div className="grid gap-4 sm:grid-cols-2">
@@ -121,10 +118,12 @@ export function FormParceiro({ parceiro, aberto, onSalvo, onFechar }: { parceiro
           <CamposCadastro className="contents" prefixo="parceiro" campos={ENDERECO.slice(1)} valores={extras} onChange={(k, v) => setExtras((s) => ({ ...s, [k]: v }))} erros={erros} />
         </div>}
       </section>
-      <fieldset className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2"><legend className="font-medium">Preferências de pagamento</legend>
+      <fieldset className="grid gap-3 border-t border-border pt-3"><legend className="font-medium">Preferências de pagamento</legend>
 
-        <CampoFormulario id="parceiro-condicao" rotulo="Condição sugerida" erro={erros.condicaoPagamentoPreferida}>{(p) => <SelectCampo {...p} value={condicaoPreferida} onValueChange={(valor) => setCondicaoPreferida(valor as typeof condicaoPreferida)} className={classeInput}><option value="">Sem preferência</option><option value="A_VISTA">À vista</option><option value="A_PRAZO">A prazo</option></SelectCampo>}</CampoFormulario>
-        {condicaoPreferida === "A_PRAZO" && <CampoFormulario id="parceiro-intervalo" rotulo="Intervalo em dias" erro={erros.intervaloPagamentoDias}>{(p) => <Input {...p} inputMode="numeric" value={intervalo} onChange={(e) => setIntervalo(e.target.value)} placeholder="Ex.: 30" className={classeInput} />}</CampoFormulario>}
+        <div className={condicaoPreferida === "A_PRAZO" ? "grid gap-3 sm:grid-cols-2" : undefined}>
+          <CampoFormulario id="parceiro-condicao" rotulo="Condição sugerida" erro={erros.condicaoPagamentoPreferida}>{(p) => <SelectCampo {...p} value={condicaoPreferida} onValueChange={(valor) => setCondicaoPreferida(valor as typeof condicaoPreferida)} className={classeInput}><option value="">Sem preferência</option><option value="A_VISTA">À vista</option><option value="A_PRAZO">A prazo</option></SelectCampo>}</CampoFormulario>
+          {condicaoPreferida === "A_PRAZO" && <CampoFormulario id="parceiro-intervalo" rotulo="Intervalo em dias" erro={erros.intervaloPagamentoDias}>{(p) => <Input {...p} inputMode="numeric" value={intervalo} onChange={(e) => setIntervalo(e.target.value)} placeholder="Ex.: 30" className={classeInput} />}</CampoFormulario>}
+        </div>
         <CampoFormulario id="parceiro-forma" rotulo="Forma de pagamento sugerida" erro={erros.formaPagamentoPreferida}>{(p) => <SelectCampo {...p} value={formaPreferida} onValueChange={(valor) => setFormaPreferida(valor)} className={classeInput}><option value="">Sem preferência</option>{Object.entries(FORMAS_PAGAMENTO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</SelectCampo>}</CampoFormulario>
       </fieldset>
       <CampoFormulario id="parceiro-observacoes" rotulo="Observações" erro={erros.observacoes}>{(p) => <Textarea {...p} maxLength={1000} value={extras.observacoes} onChange={(e) => setExtras((s) => ({ ...s, observacoes: e.target.value }))} className={classeInput} />}</CampoFormulario>
