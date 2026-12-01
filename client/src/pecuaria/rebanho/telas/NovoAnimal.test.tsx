@@ -429,13 +429,17 @@ it("guarda o parto acompanhado no rascunho até a confirmação da matriz", asyn
   vi.mocked(cadastrarAnimal).mockResolvedValue({ id: "matriz", avisos: [] } as never);
   await montar();
   await alterarControle(screen.getByLabelText("Sítio"), { target: { value: "1" } });
-  fireEvent.change(screen.getByLabelText("Brinco"), { target: { value: "FM-22" } });
   await detalharParto("Registrar parto detalhado");
   const dialogo = await screen.findByRole("dialog", { name: "Registrar parto" });
+  expect(within(dialogo).getByText("Matriz em cadastro")).toBeTruthy();
   await waitFor(() => expect(within(dialogo).queryByText("Carregando lotes do sítio…")).toBeNull());
   fireEvent.submit(dialogo.querySelector("form")!);
   expect(await screen.findByRole("button", { name: "Remover parto acompanhado do rascunho" })).toBeTruthy();
   expect(cadastrarAnimal).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Salvar animal" }));
+  expect(await screen.findByText("Informe o brinco")).toBeTruthy();
+  expect(cadastrarAnimal).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Brinco"), { target: { value: "FM-22" } });
   fireEvent.click(screen.getByRole("button", { name: "Salvar animal" }));
   await waitFor(() => expect(cadastrarAnimal).toHaveBeenCalledWith(expect.objectContaining({
     brinco: "FM-22", partoNaEntrada: expect.objectContaining({ semTentativa: true, crias: [expect.objectContaining({ viva: true })] }),

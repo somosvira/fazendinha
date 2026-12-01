@@ -366,7 +366,7 @@ function PartosCadastro({ cadastro }: { cadastro: CadastroAnimal }) {
   const podeEditar = form.sexo === "F" && !!sitio;
   const cadastroDireto = prefixo === PREFIXO_PADRAO;
   const podeVincular = podeEditar && partos.length < total && !!form.dataEntrada && !!form.dataNascimento;
-  const podeRegistrar = podeEditar && cadastroDireto && !acompanhado && !!form.brinco.trim() && !!form.dataEntrada;
+  const podeRegistrar = podeEditar && cadastroDireto && !acompanhado && !!form.dataEntrada;
 
   useEffect(() => {
     setIdentificandoParto(etapa !== null);
@@ -446,7 +446,6 @@ function PartosCadastro({ cadastro }: { cadastro: CadastroAnimal }) {
           {modo === "cria" ? "Escolha no rebanho a cria de um parto anterior à entrada da matriz."
             : modo === "detalhado" ? "Preencha o parto e o pós-parto acompanhados a partir da entrada da matriz."
             : !podeVincular ? "Para vincular uma cria, confira as datas e o saldo de partos anteriores."
-            : cadastroDireto && !podeRegistrar && !acompanhado ? "Preencha o brinco e a data de entrada para registrar um parto detalhado."
             : acompanhado ? "O parto acompanhado já está no rascunho." : "Escolha uma opção para continuar."}
         </p>
       </fieldset>

@@ -792,7 +792,7 @@ export function FormReproducao({
         <ErrorBox erro={erro} />
         <section className={acao === "parto" ? "repro-registro-identidade repro-registro-identidade-parto" : "repro-registro-identidade"} aria-label="Animal e data do fato">
         {pagina && <h2 className="sm:col-span-2 font-semibold text-lg">Atendimento</h2>}
-        {matrizFixa ? <div className="text-sm"><span className="block text-ink-3">Matriz</span><strong>{animal?.brinco} {animal?.nome}</strong></div> : acao === "tentativa" && animalInicial ? <div>
+        {matrizFixa ? <div className="text-sm"><span className="block text-ink-3">Matriz</span><strong>{[animal?.brinco?.trim(), animal?.nome?.trim()].filter(Boolean).join(" ") || "Matriz em cadastro"}</strong></div> : acao === "tentativa" && animalInicial ? <div>
           <p className="text-sm font-medium">{tipo === "TE" ? "Receptora" : "Animal"}</p>
           <p className="font-semibold">{animal ? [animal.brinco, animal.nome].filter(Boolean).join(" · ") : animalInicialRotulo ?? "Animal selecionado"}</p>
         </div> : seletor(
