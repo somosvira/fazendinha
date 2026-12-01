@@ -81,6 +81,30 @@ async function escolherSelect(painel: HTMLElement, rotulo: string, opcao: string
 }
 
 describe("ConfiguracoesFinanceiras — contas", () => {
+  it("mantém o nome livre no rascunho e remove o ISPB anterior ao salvar", async () => {
+    vi.mocked(obterConfiguracoesFinanceiras).mockResolvedValue({
+      ...config,
+      contas: [{ ...config.contas[0], instituicao: "Banco do Brasil S.A.", instituicaoIspb: "00000000" }, config.contas[1]],
+    });
+    await montar();
+    fireEvent.click(primeiro("button", "Editar Banco principal"));
+    const painel = await screen.findByRole("dialog", { name: "Editar Banco principal" });
+    const campo = within(painel).getByRole("combobox", { name: "Instituição" }) as HTMLInputElement;
+    expect(campo.value).toBe("Banco do Brasil S.A.");
+    campo.focus();
+    fireEvent.change(campo, { target: { value: "Cooperativa de teste" } });
+    expect(await screen.findByText(/O nome digitado pode ser usado/)).toBeTruthy();
+    fireEvent.keyDown(campo, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("listbox", { name: "Sugestões de instituições" })).toBeNull());
+    expect(screen.queryByRole("dialog", { name: "Descartar alterações?" })).toBeNull();
+    fireEvent.click(within(painel).getByRole("button", { name: "Fechar" }));
+    const aviso = within(await screen.findByRole("dialog", { name: "Descartar alterações?" }));
+    fireEvent.click(aviso.getByRole("button", { name: "Continuar editando" }));
+    expect(campo.value).toBe("Cooperativa de teste");
+    fireEvent.click(within(painel).getByRole("button", { name: "Salvar conta" }));
+    await waitFor(() => expect(atualizarConta).toHaveBeenCalledWith(uid(1), expect.objectContaining({ instituicao: "Cooperativa de teste", instituicaoIspb: null })));
+  });
+
   it("mostra instituição em coluna e deixa o valor de abertura apenas nos detalhes", async () => {
     await montar();
     const tabela = screen.getByRole("table", { name: "Contas financeiras" });
@@ -114,7 +138,9 @@ describe("ConfiguracoesFinanceiras — contas", () => {
     fireEvent.click(screen.getByRole("button", { name: /Nova conta/ }));
     const painel = await screen.findByRole("dialog");
     await alterarControle(within(painel).getByLabelText("Nome de exibição"), { target: { value: "Conta de teste" } });
-    await alterarControle(within(painel).getByLabelText("Instituição"), { target: { value: "Sicoob" } });
+    const instituicao = within(painel).getByLabelText("Instituição");
+    fireEvent.change(instituicao, { target: { value: "Sicoob" } });
+    fireEvent.blur(instituicao);
     fireEvent.click(within(painel).getByRole("button", { name: "Criar conta" }));
     await waitFor(() => expect(document.activeElement).toBe(within(painel).getByLabelText("Agência")));
     const rodape = document.querySelector('[data-slot="dialog-footer"] [role="alert"]')!;
@@ -130,7 +156,9 @@ describe("ConfiguracoesFinanceiras — contas", () => {
     const painel = await screen.findByRole("dialog");
     await alterarControle(within(painel).getByLabelText("Nome de exibição"), { target: { value: "Aplicação" } });
     await escolherSelect(painel, "Tipo", "Aplicação financeira");
-    await alterarControle(within(painel).getByLabelText("Instituição"), { target: { value: "Sicredi" } });
+    const instituicao = within(painel).getByLabelText("Instituição");
+    fireEvent.change(instituicao, { target: { value: "Sicredi" } });
+    fireEvent.blur(instituicao);
     const saldo = within(painel).getByLabelText("Saldo de abertura") as HTMLInputElement;
     fireEvent.change(saldo, { target: { value: "R$ 1.234,56" } });
     fireEvent.blur(saldo);
@@ -162,12 +190,16 @@ describe("ConfiguracoesFinanceiras — contas", () => {
     }
     await alterarControle(within(painel).getByLabelText("Nome de exibição"), { target: { value: "Aplicação CDB" } });
     await escolherSelect(painel, "Tipo", "Aplicação financeira");
-    await alterarControle(within(painel).getByLabelText("Instituição"), { target: { value: "Sicredi" } });
+    const instituicao = within(painel).getByLabelText("Instituição");
+    fireEvent.change(instituicao, { target: { value: "748" } });
+    await screen.findByRole("option", { name: /BANCO COOPERATIVO SICREDI S.A./ });
+    fireEvent.keyDown(instituicao, { key: "ArrowDown" });
+    fireEvent.keyDown(instituicao, { key: "Enter" });
     await alterarControle(within(painel).getByLabelText("Saldo de abertura"), { target: { value: "500" } });
     await alterarControle(within(painel).getByLabelText("Data do saldo de abertura"), { target: { value: "2026-03-15" } });
-    fireEvent.click(within(painel).getByLabelText("Incluir no saldo geral"));
+    fireEvent.click(within(painel).getByRole("switch", { name: "Incluir no saldo geral" }));
     fireEvent.click(within(painel).getByRole("button", { name: "Criar conta" }));
-    await waitFor(() => expect(criarConta).toHaveBeenCalledWith(expect.objectContaining({ nome: "Aplicação CDB", tipo: "APLICACAO", instituicao: "Sicredi", identificacao: null, saldoAbertura: 500, dataSaldoAbertura: "2026-03-15", incluirNoSaldoGeral: false, ordem: 1 })));
+    await waitFor(() => expect(criarConta).toHaveBeenCalledWith(expect.objectContaining({ nome: "Aplicação CDB", tipo: "APLICACAO", instituicao: "BANCO COOPERATIVO SICREDI S.A.", instituicaoIspb: "01181521", identificacao: null, saldoAbertura: 500, dataSaldoAbertura: "2026-03-15", incluirNoSaldoGeral: false, ordem: 1 })));
     await waitFor(() => expect(obterConfiguracoesFinanceiras).toHaveBeenCalledTimes(2));
   });
 

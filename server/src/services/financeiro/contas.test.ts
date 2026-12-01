@@ -107,6 +107,21 @@ describe("contas financeiras", () => {
     expect(mocks.create).toHaveBeenCalled();
   });
 
+  it("resolve ISPB explicitamente e rejeita chave desconhecida", async () => {
+    const base = { nome: "Aplicação", tipo: "APLICACAO" as const, saldoAbertura: 0, dataSaldoAbertura: new Date(), incluirNoSaldoGeral: true, propriedadeId: 1 };
+    await criarConta({ ...base, instituicaoIspb: "00000000", instituicao: "nome adulterado" });
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ instituicaoIspb: "00000000", instituicao: "Banco do Brasil S.A." }) }));
+    await expect(criarConta({ ...base, instituicaoIspb: "99999999" })).rejects.toMatchObject({ campo: "instituicaoIspb" });
+  });
+
+  it("remove o vínculo ao editar nome manualmente e preserva em patch independente", async () => {
+    mocks.findFirst.mockResolvedValue({ ...anterior, tipo: "APLICACAO", instituicao: "Banco do Brasil S.A.", instituicaoIspb: "00000000" });
+    await atualizarConta(uid(1), 1, { instituicao: "Instituição local" });
+    expect(mocks.update).toHaveBeenLastCalledWith(expect.objectContaining({ data: { instituicao: "Instituição local", instituicaoIspb: null } }));
+    await atualizarConta(uid(1), 1, { ativo: false });
+    expect(mocks.update).toHaveBeenLastCalledWith(expect.objectContaining({ data: { ativo: false } }));
+  });
+
   it("calcula saldo atual e temMovimentos a partir do razão", async () => {
     mocks.contasFindMany.mockResolvedValue([
       { ...anterior, movimentos: [{ direcao: "ENTRADA", valor: new Prisma.Decimal(100) }, { direcao: "SAIDA", valor: new Prisma.Decimal(30) }] },

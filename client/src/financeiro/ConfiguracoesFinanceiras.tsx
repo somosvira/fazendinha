@@ -1,3 +1,4 @@
+import { InstituicaoFinanceira } from "./InstituicaoFinanceira";
 import { Dica } from "@/components/Dica";
 import { navegarPara } from "../router";
 import { Button as BotaoUI } from "@/components/ui/button";
@@ -37,7 +38,7 @@ type Confirmacao =
 const colunasContas = (editar: (c: Conta) => void, alternar: (c: Conta) => void): ColunaTabela<Conta>[] => [
   { chave: "conta", titulo: "Conta", larguraMinima: 210, principal: true, celula: (c) => <strong className="break-words">{c.nome}</strong> },
   { chave: "tipo", titulo: "Tipo", larguraMinima: 110, celula: (c) => <span className="whitespace-nowrap">{TIPO_CONTA[c.tipo] ?? c.tipo}</span> },
-  { chave: "instituicao", titulo: "Instituição", larguraMinima: 150, celula: (c) => <span className="break-words">{c.instituicao || "—"}</span> },
+  { chave: "instituicao", titulo: "Instituição", larguraMinima: 150, celula: (c) => <InstituicaoFinanceira nome={c.instituicao} /> },
   { chave: "abertura", titulo: "Abertura", alinhamento: "direita", larguraMinima: 120, celula: (c) => <span className="whitespace-nowrap">{dataBR(c.dataSaldoAbertura)}</span> },
   { chave: "saldo", titulo: "Saldo atual", alinhamento: "direita", larguraMinima: 130, celula: (c) => <strong data-fin-tom={Number(c.saldoAtual) < 0 ? "saida" : "entrada"} className="fin-valor whitespace-nowrap font-semibold tabular-nums">{brl(c.saldoAtual)}</strong> },
   { chave: "situacao", titulo: "Situação", alinhamento: "direita", larguraMinima: 100, celula: (c) => <Pill tone={c.ativo ? "green" : "neutral"}>{c.ativo ? "Ativa" : "Inativa"}</Pill> },
