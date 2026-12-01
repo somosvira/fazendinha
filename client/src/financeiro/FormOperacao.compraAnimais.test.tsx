@@ -73,7 +73,7 @@ const rascunhoCom = (formulario: Record<string, unknown>): RascunhoOperacao => (
   id: uid(8), versao: 2, updatedAt: "2026-09-07T12:00:00Z", documentos: [],
   dados: { formulario: {
     tipo: "COMPRA_ANIMAIS", condicao: "A_VISTA", descricao: "Garrotes do leilão", valorOperacao: "", itens: [], parceiroId: uid(1), categoriaId: "", centroCustoId: uid(9),
-    contaId: uid(1), formaPagamento: "PIX", data: DATA, valorAgora: "", parcelas: [], animais: [], unidadePrecoAnimal: "CABECA", valorLote: "", ...formulario,
+    contaId: uid(1), formaPagamento: "PIX", data: DATA, valorAgora: "", parcelas: [], animais: [], unidadePrecoAnimal: "CABECA", valorLote: "", categoriaAnimais: uid(5), ...formulario,
   } },
 });
 
@@ -450,6 +450,36 @@ describe("compra de animais: envio e rascunho", () => {
     fireEvent.submit(container.querySelector("form")!);
     expect(await screen.findByText("Adicione ao menos um animal à compra.")).toBeTruthy();
     expect(api.chamadas.some((c) => c.url.endsWith("/confirmacao"))).toBe(false);
+  });
+
+  it("compra nova exige a categoria dos animais antes de enviar (#395)", async () => {
+    const api = simularApi();
+    const { container } = montar(rascunhoCom({ categoriaAnimais: "", animais: [animalForm(1, "101", { preco: "4500" })] }));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Adicionar animal" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.submit(container.querySelector("form")!);
+    expect(await screen.findByText("Escolha a categoria financeira dos animais.")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement?.id).toBe("campo-categoriaAnimais"));
+    expect(api.chamadas.some((c) => c.url.endsWith("/confirmacao"))).toBe(false);
+    expect(screen.queryByLabelText("Categoria do animal 101")).toBeNull();
+  });
+
+  it("a categoria escolhida vale para todos os animais e a forma de preço vai no envio (#395)", async () => {
+    const api = simularApi();
+    montar(rascunhoCom({
+      unidadePrecoAnimal: "LOTE", valorLote: "100000",
+      animais: [animalForm(1, "101", { categoriaId: uid(6) }), animalForm(2, "102"), animalForm(3, "103")],
+      itens: [{ id: 50, categoriaId: uid(7), centroCustoId: "", produtoId: "", descricao: "Frete do caminhão", quantidade: "1", unidade: "un", modoValor: "UNITARIO", valorUnitario: "300", valorTotal: "" }],
+    }));
+    expect(screen.getByRole("status", { name: "Preço médio por animal" }).textContent).toContain(brl(33333.33));
+    alterarDescricao();
+    await waitFor(() => expect(api.rascunhosSalvos().length).toBeGreaterThan(0), { timeout: 3000 });
+    const salvo = api.rascunhosSalvos().at(-1)!;
+    expect(salvo.dados.formulario.categoriaAnimais).toBe(uid(5));
+    const { operacao } = salvo.dados;
+    expect(operacao.precoAnimais).toBe("LOTE");
+    expect(operacao.itens.slice(0, 3).map((item: { categoriaId: string }) => item.categoriaId)).toEqual([uid(5), uid(5), uid(5)]);
+    expect(operacao.itens.slice(0, 3).map((item: { valorTotal: string }) => item.valorTotal)).toEqual(["33333.33", "33333.33", "33333.34"]);
+    expect(operacao.itens[3]).toMatchObject({ descricao: "Frete do caminhão", categoriaId: uid(7) });
   });
 
   it("marca o animal recusado pela API e reabre o modal no campo", async () => {

@@ -14,11 +14,11 @@ import { EsqueletoFormulario } from "../components/Esqueleto";
 import { CadastroAnimalCampos, formAnimalInicial, useCadastroAnimal, type AnimalPayload, type FormAnimal, type SitioFixo } from "../pecuaria/rebanho/forms/CadastroAnimal";
 import type { Aptidao, Sexo } from "../pecuaria/rebanho/types";
 import { CAMPO, CampoErro, SELECT } from "./CamposOperacao";
-import { brl, Button, Destaques, Empty, ErrorBox } from "./financeiro-ui";
+import { brl, Button, Empty, ErrorBox } from "./financeiro-ui";
 import { SelectCampo } from "./SelectCampo";
 import type { ConfiguracoesFinanceiras, Operacao } from "./novo-api";
 import { linkFichaAnimal } from "../pecuaria/rebanho/lib/navegacao";
-import { itemPrecoAnimal, precoMedioDoLote, reaisParaCentavos, ROTULO_UNIDADE_PRECO, type UnidadePrecoAnimal, type ValorItemAnimal } from "./lib/compra-animais";
+import { formatarCentavos, itemPrecoAnimal, precoMedioDoLote, reaisParaCentavos, ROTULO_UNIDADE_PRECO, type UnidadePrecoAnimal, type ValorItemAnimal } from "./lib/compra-animais";
 
 export const PREFIXO_ANIMAL_COMPRA = "animal-compra";
 
@@ -59,10 +59,29 @@ export function pendenciaPrecoAnimal(unidade: UnidadePrecoAnimal, animal: Pick<A
   return valor.centavos > 0 ? "" : "O valor deste animal precisa ser maior que zero.";
 }
 
+/** Categoria única dos animais (#395): a escolhida no bloco de preço; sem ela, a que o animal já tinha (correção). */
+export const categoriaEfetivaAnimal = (categoriaAnimais: string, animal: Pick<AnimalCompraForm, "categoriaId">) => categoriaAnimais || animal.categoriaId;
+
+/** Categoria comum a todos os animais ("" se algum está sem categoria ou se diferem). */
+export function categoriaComumDosAnimais(animais: Pick<AnimalCompraForm, "categoriaId">[]): string {
+  const categorias = new Set(animais.map((animal) => animal.categoriaId));
+  return categorias.size === 1 ? [...categorias][0] : "";
+}
+
+/** Correção de compra lançada com categorias diferentes por animal: quantos animais em cada uma. */
+export function categoriasDistintas(animais: Pick<AnimalCompraForm, "categoriaId">[]): Map<string, number> {
+  const contagem = new Map<string, number>();
+  for (const animal of animais) contagem.set(animal.categoriaId, (contagem.get(animal.categoriaId) ?? 0) + 1);
+  return contagem;
+}
+
 export function SecaoAnimais({
-  animais, valores, unidade, onUnidade, valorLote, onValorLote, sitio, motivoSemSitio, dataOperacao, config, porItem, centroCustoOperacao,
+  categoriaAnimais, onCategoriaAnimais, animais, valores, unidade, onUnidade, valorLote, onValorLote, sitio, motivoSemSitio, dataOperacao, config, porItem, centroCustoOperacao,
   campoInvalido, limparCampoInvalido, erros, correcao = false, contextoCache, rascunhoCacheId, onAdicionar, onSalvar, onAtualizar, onRemover,
 }: {
+  /** Categoria financeira de todos os animais; "" na correção mantém a de cada animal. */
+  categoriaAnimais: string;
+  onCategoriaAnimais: (categoriaId: string) => void;
   animais: AnimalCompraForm[];
   valores: (ValorItemAnimal | null)[];
   unidade: UnidadePrecoAnimal;
@@ -96,27 +115,57 @@ export function SecaoAnimais({
   const erroSecao = campoInvalido === "animais";
   const erroLote = campoInvalido === "valorLote";
   const ultimo = animais.at(-1);
-  const valorLoteNumero = Number(valorLote);
-  const precoMedio = lote && animais.length && valorLoteNumero > 0 ? precoMedioDoLote(Math.round(valorLoteNumero * 100), animais.length) : null;
+  const totalLote = lote ? reaisParaCentavos(valorLote) : null;
+  const precoMedio = animais.length ? precoMedioDoLote(lote ? totalLote ?? 0 : total, animais.length) : null;
+  const pesoPagoTotal = unidade === "KG" || unidade === "ARROBA" ? animais.reduce((soma, animal) => soma + (Number(animal.pesoPago) > 0 ? Number(animal.pesoPago) : 0), 0) : 0;
+  const categoriasAtivas = config.categorias.filter((c) => c.ativo);
+  const nomeCategoria = (id: string) => config.categorias.find((c) => c.id === id)?.nome ?? "Sem categoria";
+  const mistas = correcao && !categoriaAnimais ? categoriasDistintas(animais) : new Map<string, number>();
+  const categoriasMistas = mistas.size > 1;
+  /** A compra original tinha categorias diferentes: "" mantém a de cada animal, mesmo depois de escolher uma. */
+  const originalMista = correcao && categoriasDistintas(animais).size > 1;
+  const erroCategoria = campoInvalido === "categoriaAnimais";
 
   return <section id="secao-animais" tabIndex={-1} className="outline-none">
+    <div aria-labelledby="titulo-preco-animais" role="group" className="mb-6 grid gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
+      <div>
+        <h4 id="titulo-preco-animais" className="text-sm font-semibold text-ink">Preço e categoria dos animais</h4>
+        <p className="mt-0.5 text-sm text-ink-3">Vale para todos os animais desta compra. Frete e outros itens têm a categoria própria.</p>
+      </div>
+      {categoriasMistas && <div role="note" className="rounded-lg border border-border bg-[var(--fin-warning-bg,var(--muted))] p-3 text-sm">
+        <p><strong>Esta compra foi lançada com categorias diferentes por animal.</strong> Ela continua assim até você escolher uma categoria única. Nenhum valor muda.</p>
+        <ul className="mt-2 list-disc space-y-0.5 pl-5">{[...mistas].map(([id, quantidade]) => <li key={id || "sem"}>{quantidade} {quantidade === 1 ? "animal" : "animais"} em <strong>{nomeCategoria(id)}</strong></li>)}</ul>
+      </div>}
+      <div className="grid gap-4 md:grid-cols-2">
+        <label className="block text-sm font-medium">{originalMista ? "Usar uma categoria para todos" : correcao ? "Categoria financeira" : "Categoria financeira *"}
+          <SelectCampo id="campo-categoriaAnimais" aria-label="Categoria financeira dos animais" aria-invalid={erroCategoria || undefined} aria-describedby={erroCategoria ? "erro-categoriaAnimais" : undefined} className={SELECT + (erroCategoria ? " border-destructive ring-2 ring-destructive/20" : "")} value={categoriaAnimais} onValueChange={(valorSelecionado) => { onCategoriaAnimais(valorSelecionado); limparCampoInvalido("categoriaAnimais"); }}>
+            <option value="">{originalMista ? "Manter a categoria de cada animal" : correcao ? "Sem categoria" : "Selecione"}</option>
+            {categoriasAtivas.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+          </SelectCampo>
+          {erroCategoria && <CampoErro id="erro-categoriaAnimais">Escolha a categoria financeira dos animais.</CampoErro>}
+        </label>
+        <div className="text-sm font-medium">
+          <span id="rotulo-unidade-preco" className="flex items-center gap-0.5">Como o preço foi combinado *<AjudaCampo rotulo="Sobre a forma de preço" texto={lote ? "O valor do lote é dividido igualmente entre os animais; os centavos que sobram ficam no último. Trocar a forma de preço limpa os preços já digitados." : "Por cabeça, kg ou arroba, o preço é digitado em cada animal e o total é a soma. Trocar a forma de preço limpa os preços já digitados."} /></span>
+          <RadioGroup value={unidade} onValueChange={(valor) => onUnidade(valor as UnidadePrecoAnimal)} aria-labelledby="rotulo-unidade-preco" className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2">
+            {UNIDADES.map((opcao) => <label key={opcao} className="flex min-h-6 items-center gap-1.5 font-normal"><RadioGroupItem value={opcao} /> {ROTULO_UNIDADE_PRECO[opcao]}</label>)}
+          </RadioGroup>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-end justify-between gap-4 rounded-lg bg-[var(--fin-positive-bg)] px-4 py-3">
+        {lote
+          ? <label className="block w-full max-w-xs text-sm font-semibold">Valor total do lote (R$) *<Input id="campo-valorLote" aria-label="Valor total do lote" aria-invalid={erroLote || undefined} aria-describedby={erroLote ? "erro-valorLote" : undefined} min="0" step="0.01" type="number" className={CAMPO + " bg-card text-lg font-semibold" + (erroLote ? " border-destructive ring-2 ring-destructive/20" : "")} value={valorLote} onChange={(e) => { onValorLote(e.target.value); limparCampoInvalido("valorLote"); }} />{erroLote && <CampoErro id="erro-valorLote">Informe o valor total do lote.</CampoErro>}</label>
+          : <div role="status" aria-label="Total dos animais"><span className="block text-sm font-semibold">Total dos animais</span><strong className="block text-2xl tabular-nums">{brl(total / 100)}</strong><span className="block text-xs text-ink-3">{unidade === "CABECA" ? "Soma do preço de cada animal" : unidade === "KG" ? "Soma de peso × preço de cada animal" : "Soma de arrobas × preço de cada animal"}</span></div>}
+        <div role="status" aria-label="Preço médio por animal" className="text-right text-sm"><span className="block text-ink-3">Média por animal</span><strong className="block text-lg tabular-nums">{precoMedio === null ? "—" : brl(precoMedio / 100)}</strong><span className="block text-xs text-ink-3">{animais.length} {animais.length === 1 ? "animal" : "animais"}{pesoPagoTotal > 0 ? ` · ${fmtKg(pesoPagoTotal)}` : ""}{lote ? " · calculada" : ""}</span></div>
+      </div>
+    </div>
+
     <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h3 className="flex items-center gap-1.5 text-sm font-semibold text-ink">Animais<AjudaCampo rotulo="Sobre os animais da compra" texto={correcao ? "São os animais da compra original: continuam os mesmos no Rebanho (os que estavam baixados pelo estorno voltam ao rebanho). Aqui só mudam os dados da compra; corrija os dados do animal na ficha." : "Cada animal é cadastrado no Rebanho quando a compra é confirmada. Nada é cadastrado antes disso."} /></h3>
+        <h3 className="flex items-center gap-1.5 text-sm font-semibold text-ink">Animais{animais.length > 0 && ` (${animais.length})`}<AjudaCampo rotulo="Sobre os animais da compra" texto={correcao ? "São os animais da compra original: continuam os mesmos no Rebanho (os que estavam baixados pelo estorno voltam ao rebanho). Aqui só mudam os dados da compra; corrija os dados do animal na ficha." : "Cada animal é cadastrado no Rebanho quando a compra é confirmada. Nada é cadastrado antes disso."} /></h3>
       </div>
       {!correcao && <Button type="button" secondary disabled={!sitio} onClick={() => setModal({ id: null })}><Plus size={15} /> Adicionar animal</Button>}
     </div>
     {!correcao && !sitio && <p role="status" className="mb-4 rounded-lg border border-border bg-muted p-3 text-sm text-[var(--warn)]">{motivoSemSitio}</p>}
-
-    <RadioGroup value={unidade} onValueChange={(valor) => onUnidade(valor as UnidadePrecoAnimal)} aria-label="Unidade de preço dos animais" className="mb-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-medium">
-      <span className="flex items-center gap-0.5 text-ink-3">Preço:<AjudaCampo rotulo="Sobre a unidade de preço" texto={lote ? "O valor do lote é dividido igualmente entre os animais; os centavos que sobram ficam no último. Trocar a unidade limpa os preços já digitados." : "Trocar a unidade limpa os preços já digitados."} /></span>
-      {UNIDADES.map((opcao) => <label key={opcao} className="flex items-center gap-1.5"><RadioGroupItem value={opcao} /> {ROTULO_UNIDADE_PRECO[opcao]}</label>)}
-    </RadioGroup>
-
-    {lote && <div className="mb-4 flex flex-wrap items-end gap-4">
-      <label className="block w-full max-w-xs text-sm font-medium">Valor total do lote (R$) *<Input id="campo-valorLote" aria-label="Valor total do lote" aria-invalid={erroLote || undefined} aria-describedby={erroLote ? "erro-valorLote" : undefined} min="0" step="0.01" type="number" className={CAMPO + (erroLote ? " border-destructive ring-2 ring-destructive/20" : "")} value={valorLote} onChange={(e) => { onValorLote(e.target.value); limparCampoInvalido("valorLote"); }} />{erroLote && <CampoErro id="erro-valorLote">Informe o valor total do lote.</CampoErro>}</label>
-      <div role="status" aria-label="Preço médio por animal" className="pb-2.5 text-sm"><span className="text-ink-3">Preço médio por animal</span> <strong>{precoMedio === null ? "—" : brl(precoMedio / 100)}</strong></div>
-    </div>}
 
     {animais.length === 0
       ? <div id="lista-animais" className={erroSecao ? "rounded-xl ring-2 ring-destructive/30" : undefined}><Empty>Nenhum animal adicionado.</Empty></div>
@@ -147,14 +196,13 @@ export function SecaoAnimais({
           <div className="mt-3 grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
             {unidade !== "CABECA" && !lote && <label className="block w-full text-sm font-medium">Peso pago (kg) *<Input aria-label={`Peso pago do animal ${rotulo}`} min="0.001" step="0.001" type="number" className={CAMPO} value={animal.pesoPago} onChange={(e) => { onAtualizar(animal.id, { pesoPago: e.target.value }); limparCampoInvalido(`animal-${animal.id}`); }} /></label>}
             {!lote && <label className="block w-full text-sm font-medium">Preço por {UNIDADE_PRECO_CURTA[unidade as Exclude<UnidadePrecoAnimal, "LOTE">]} (R$) *<Input aria-label={`Preço do animal ${rotulo}`} min="0" step="0.0001" type="number" className={CAMPO} value={animal.preco} onChange={(e) => { onAtualizar(animal.id, { preco: e.target.value }); limparCampoInvalido(`animal-${animal.id}`); }} /></label>}
-            <div className="w-full rounded-lg border border-border bg-card px-3 py-2.5 text-sm"><span className="text-ink-3">Valor do item</span><output aria-label={`Valor do animal ${rotulo}`} className="float-right font-semibold">{valor ? brl(valor.centavos / 100) : "—"}</output>{valor && unidade !== "CABECA" && !lote && <span className="mt-1 block text-xs text-ink-3">{valor.quantidade.replace(".", ",")} {valor.unidade}</span>}</div>
-            <label className="block w-full text-sm font-medium">Categoria<SelectCampo aria-label={`Categoria do animal ${rotulo}`} className={SELECT} value={animal.categoriaId} onValueChange={(valorSelecionado) => onAtualizar(animal.id, { categoriaId: valorSelecionado })}><option value="">Sem categoria</option>{config.categorias.filter((c) => c.ativo).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</SelectCampo></label>
+            <div className="w-full rounded-lg border border-border bg-card px-3 py-2.5 text-sm"><span className="text-ink-3">{lote ? "Valor rateado" : "Valor do animal"}</span><output aria-label={`Valor do animal ${rotulo}`} className="float-right font-semibold">{valor ? brl(valor.centavos / 100) : "—"}</output>{valor && unidade !== "CABECA" && !lote && <span className="mt-1 block text-xs text-ink-3">{valor.quantidade.replace(".", ",")} {valor.unidade}</span>}</div>
+            {categoriasMistas && <div className="w-full text-sm"><span className="block font-medium">Categoria atual</span><span className="mt-1 block py-2">{nomeCategoria(animal.categoriaId)}</span></div>}
             {porItem && <label className="block w-full text-sm font-medium">Centro de custo<SelectCampo id={`campo-itens-${indice}-centroCustoId`} aria-label={`Centro de custo do animal ${rotulo}`} aria-invalid={centroInvalido || undefined} aria-describedby={centroInvalido ? `erro-${campoCentro}` : undefined} className={SELECT + (centroInvalido ? " border-destructive ring-2 ring-destructive/20" : "")} value={animal.centroCustoId} onValueChange={(valorSelecionado) => { onAtualizar(animal.id, { centroCustoId: valorSelecionado }); limparCampoInvalido(campoCentro); }}><option value="">Padrão da operação{centroCustoOperacao ? ` (${config.centrosCusto.find((c) => String(c.id) === centroCustoOperacao)?.nome ?? ""})` : ""}</option>{config.centrosCusto.filter((centro) => centro.ativo).map((centro) => <option key={centro.id} value={centro.id}>{centro.nome}</option>)}</SelectCampo>{centroInvalido && <CampoErro id={`erro-${campoCentro}`}>Informe o centro de custo deste animal ou um centro padrão para a operação.</CampoErro>}</label>}
           </div>
         </li>;
       })}</ul>}
     {erroSecao && <CampoErro id="erro-animais" className="mt-3">{sitio ? "Adicione ao menos um animal à compra." : motivoSemSitio}</CampoErro>}
-    {animais.length > 0 && <Destaques className="mt-3" itens={[{ valor: animais.length, rotulo: animais.length === 1 ? "animal" : "animais" }, { valor: brl(total / 100), rotulo: "valor dos animais" }]} />}
 
     {!correcao && modal && sitio && <ModalAnimalCompra
       key={modal.id ?? "novo"}
@@ -167,7 +215,7 @@ export function SecaoAnimais({
       onFechar={() => setModal(null)}
       onConfirmar={(resultado) => {
         if (emEdicao) onSalvar(emEdicao.id, resultado);
-        else onAdicionar({ ...resultado, pesoPago: "", preco: "", categoriaId: ultimo?.categoriaId ?? "", centroCustoId: porItem ? ultimo?.centroCustoId ?? "" : "" });
+        else onAdicionar({ ...resultado, pesoPago: "", preco: "", categoriaId: categoriaAnimais, centroCustoId: porItem ? ultimo?.centroCustoId ?? "" : "" });
         setModal(null);
       }}
     />}
@@ -244,9 +292,12 @@ function ModalAnimalCompra({ sitio, dataOperacao, inicial, erro, brincosReservad
  * Unidade e preços saem de `unidade`/`valorUnitario`/`valorTotal` do item; na original por cabeça não dá
  * para saber se o preço foi por cabeça ou por lote, então volta por cabeça (o usuário pode trocar).
  */
-export function animaisDaCompraOriginal(operacao: Pick<Operacao, "itens" | "composicaoComercial">): { animais: AnimalCompraForm[]; unidade: UnidadePrecoAnimal } {
+export function animaisDaCompraOriginal(operacao: Pick<Operacao, "itens" | "composicaoComercial" | "precoAnimais">): { animais: AnimalCompraForm[]; unidade: UnidadePrecoAnimal; valorLote?: string } {
   const deAnimal = operacao.itens.filter((item) => item.animalId);
-  const unidade: UnidadePrecoAnimal = deAnimal[0]?.unidade === "kg" ? "KG" : deAnimal[0]?.unidade === "@" ? "ARROBA" : "CABECA";
+  const pelaUnidade: UnidadePrecoAnimal = deAnimal[0]?.unidade === "kg" ? "KG" : deAnimal[0]?.unidade === "@" ? "ARROBA" : "CABECA";
+  // A forma de preço gravada (#395) vale; compras anteriores a ela saem da unidade dos itens ("cab" volta por cabeça).
+  const lote = operacao.precoAnimais === "LOTE" && pelaUnidade === "CABECA";
+  const unidade: Exclude<UnidadePrecoAnimal, "LOTE"> = pelaUnidade;
   const animais = deAnimal.map((item, indice): AnimalCompraForm => {
     const comercial = operacao.composicaoComercial?.itens.find((parte) => parte.ordem === item.ordem);
     const bruto = comercial?.bruto ?? item.valorTotal ?? "";
@@ -276,5 +327,7 @@ export function animaisDaCompraOriginal(operacao: Pick<Operacao, "itens" | "comp
       pesoPago, preco, categoriaId: item.categoriaId ?? "", centroCustoId: item.centroCustoId ?? "", elegivelDesconto: comercial?.elegivel,
     };
   });
-  return { animais, unidade };
+  if (!lote) return { animais, unidade };
+  const totalCentavos = animais.reduce((soma, animal) => soma + (reaisParaCentavos(animal.preco) ?? 0), 0);
+  return { animais: animais.map((animal) => ({ ...animal, preco: "" })), unidade: "LOTE", valorLote: formatarCentavos(totalCentavos) };
 }

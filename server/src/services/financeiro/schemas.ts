@@ -205,6 +205,8 @@ export const operacaoSchema = z.object({
   categoriaId: z.string().uuid().optional(),
   centroCustoId: z.string().uuid().optional(),
   corrigeOperacaoId: z.string().uuid().optional(),
+  /** Compra de animais: como o preço foi combinado. LOTE grava os itens por cabeça com o rateio do total. */
+  precoAnimais: z.enum(["CABECA", "KG", "ARROBA", "LOTE"]).optional(),
   propriedadeId: z.number().int().positive().optional(),
   itens: z.array(itemOperacaoSchema).default([]),
   financeiro: z.discriminatedUnion("condicao", [
@@ -244,8 +246,21 @@ const UNIDADES_ITEM_ANIMAL = new Set<string>(Object.values(UNIDADE_ITEM_ANIMAL))
 /** Cada animal é um cadastro no Rebanho dentro da transação da operação: o volume tem teto. */
 export const MAX_ANIMAIS_POR_OPERACAO = 200;
 /** Regras de forma dos itens de animal; vínculo com compras e o rebanho são conferidos no serviço. */
-function validarItensAnimais(input: { tipo: string; corrigeOperacaoId?: string; itens: z.infer<typeof itemOperacaoSchema>[] }, ctx: z.RefinementCtx) {
+function validarItensAnimais(input: { tipo: string; corrigeOperacaoId?: string; precoAnimais?: "CABECA" | "KG" | "ARROBA" | "LOTE"; itens: z.infer<typeof itemOperacaoSchema>[] }, ctx: z.RefinementCtx) {
   const deAnimal = input.itens.map((item, indice) => ({ item, indice })).filter(({ item }) => item.animal || item.animalId);
+  if (input.precoAnimais && input.tipo !== "COMPRA_ANIMAIS")
+    ctx.addIssue({ code: "custom", path: ["precoAnimais"], message: "A forma de preço dos animais só vale para compra de animais" });
+  if (input.precoAnimais && deAnimal.length) {
+    const esperada = input.precoAnimais === "LOTE" ? UNIDADE_ITEM_ANIMAL.CABECA : UNIDADE_ITEM_ANIMAL[input.precoAnimais];
+    if (deAnimal.some(({ item }) => item.unidade !== esperada))
+      ctx.addIssue({ code: "custom", path: ["precoAnimais"], message: "A unidade dos animais não corresponde à forma de preço informada" });
+  }
+  // Compra nova: uma categoria só para todos os animais (#395). Correções mantêm a classificação que a compra já tinha.
+  if (input.tipo === "COMPRA_ANIMAIS" && !input.corrigeOperacaoId && deAnimal.length) {
+    const categorias = new Set(deAnimal.map(({ item }) => item.categoriaId ?? null));
+    if (categorias.has(null)) ctx.addIssue({ code: "custom", path: ["categoriaAnimais"], message: "Escolha a categoria financeira dos animais" });
+    else if (categorias.size > 1) ctx.addIssue({ code: "custom", path: ["categoriaAnimais"], message: "Use a mesma categoria para todos os animais da compra" });
+  }
   if (input.tipo === "COMPRA_ANIMAIS" && !deAnimal.length)
     ctx.addIssue({ code: "custom", path: ["itens"], message: "Informe ao menos um animal na compra" });
   if (deAnimal.length > MAX_ANIMAIS_POR_OPERACAO)
