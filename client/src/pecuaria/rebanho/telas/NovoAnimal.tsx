@@ -31,7 +31,7 @@ export function NovoAnimal({ onVoltar, podeLancar = true }: { onVoltar: () => vo
 function FormNovoAnimal({ onVoltar }: { onVoltar: () => void }) {
   const toast = useToast();
   const origem: Origem = "COMPRADO";
-  const cadastro = useCadastroAnimal({ propriedadeInicial: (() => { const ativa = getPropriedadeAtiva(); return ativa != null ? String(ativa) : ""; })() });
+  const cadastro = useCadastroAnimal({ propriedadeInicial: getPropriedadeAtiva() });
   const { catalogos, erroCatalogos, categoriaPrevista, setErros } = cadastro;
   const [erroGeral, setErroGeral] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);

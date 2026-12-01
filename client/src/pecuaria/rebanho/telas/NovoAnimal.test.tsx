@@ -8,6 +8,7 @@ import { NovoAnimal } from "./NovoAnimal";
 import { cadastrarAnimal, listarAnimais, listarCategorias, listarGenitores, obterCatalogos, preverComposicaoAnimal } from "../api";
 import type { AnimalResumo, Catalogos } from "../types";
 import { navegarPara } from "../../../router";
+import { getPropriedadeAtiva } from "../../../propriedadeScope";
 
 vi.mock("../bezerreiro/api",()=>({consultarBezerreiro:vi.fn()}));
 
@@ -29,7 +30,7 @@ vi.mock("../../../router", async (importOriginal) => ({
 }));
 vi.mock("../../../propriedadeScope", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../propriedadeScope")>()),
-  getPropriedadeAtiva: () => null,
+  getPropriedadeAtiva: vi.fn(),
 }));
 
 const catalogos: Catalogos = {
@@ -37,6 +38,11 @@ const catalogos: Catalogos = {
   motivosBaixa: [],
   propriedades: [{ id: 1, nome: "Sede", apelido: "Apelido antigo" }],
   lotes: [{ id: "lote-1", nome: "Lote A", propriedadeId: 1 }],
+};
+
+const catalogoComDoisSitios: Catalogos = {
+  ...catalogos,
+  propriedades: [...catalogos.propriedades, { id: 2, nome: "Sítio Sul", apelido: null }],
 };
 
 const painelAnimaisVazio = { totalAtivos: 0, porCategoria: [], porSitio: [], femeasAtivas: 0, receptorasAtivas: 0 };
@@ -55,6 +61,7 @@ beforeEach(() => {
   vi.mocked(consultarBezerreiro).mockResolvedValue({perfis:[]});
   Element.prototype.scrollIntoView = vi.fn();
   vi.mocked(obterCatalogos).mockResolvedValue(catalogos);
+  vi.mocked(getPropriedadeAtiva).mockReturnValue(null);
   vi.mocked(listarCategorias).mockResolvedValue({ itens: [], semCategoria: 0 });
   vi.mocked(listarGenitores).mockResolvedValue([]);
   vi.mocked(listarAnimais).mockResolvedValue({ itens: [], total: 0, painel: painelAnimaisVazio });
@@ -71,6 +78,34 @@ async function montar() {
 }
 
 describe("NovoAnimal", () => {
+  it.each([
+    { contexto: "sítio ativo na barra lateral", catalogo: catalogoComDoisSitios, ativo: 2, nome: "Sítio Sul" },
+    { contexto: "fazenda com um único sítio", catalogo: catalogos, ativo: null, nome: "Sede" },
+  ])("inicia com $contexto e permite detalhar sem selecionar o sítio novamente", async ({ catalogo, ativo, nome }) => {
+    vi.mocked(obterCatalogos).mockResolvedValue(catalogo);
+    vi.mocked(getPropriedadeAtiva).mockReturnValue(ativo);
+    await montar();
+    expect(screen.getByLabelText("Sítio").textContent).toBe(nome);
+    expect(screen.queryByRole("button", { name: "Escolher sítio" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Partos antes da entrada"), { target: { value: "1" } });
+    await detalharParto("Vincular cria existente");
+    await waitFor(() => expect(listarAnimais).toHaveBeenCalledWith(expect.anything(), ativo ?? 1, expect.anything()));
+  });
+
+  it("em Consolidado, leva ao campo Sítio e usa a escolha apenas no cadastro", async () => {
+    vi.mocked(obterCatalogos).mockResolvedValue(catalogoComDoisSitios);
+    await montar();
+    const sitio = screen.getByLabelText("Sítio");
+    expect(sitio.textContent).toBe("Selecione");
+    fireEvent.change(screen.getByLabelText("Partos antes da entrada"), { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Escolher sítio" }));
+    await waitFor(() => expect(document.activeElement).toBe(sitio));
+    await alterarControle(sitio, { target: { value: "2" } });
+    await detalharParto("Vincular cria existente");
+    await waitFor(() => expect(listarAnimais).toHaveBeenCalledWith(expect.anything(), 2, expect.anything()));
+    expect(getPropriedadeAtiva()).toBeNull();
+  });
+
   it("preserva composição desconhecida ao cancelar seleção", async () => {
     await montar();
     expect(screen.getByText("64/64 sem informação")).toBeTruthy();
@@ -201,6 +236,7 @@ describe("NovoAnimal", () => {
     await waitFor(() => expect(cadastrarAnimal).toHaveBeenCalledWith(expect.objectContaining({ composicao: [{ racaId: "raca-1", fracao64: 32 }] })));
   });
   it("mostra erros de validação ao submeter sem brinco, nascimento ou sítio", async () => {
+    vi.mocked(obterCatalogos).mockResolvedValue(catalogoComDoisSitios);
     await montar();
     fireEvent.click(screen.getByRole("button", { name: "Salvar animal" }));
     expect(await screen.findByText("Informe o brinco")).toBeTruthy();

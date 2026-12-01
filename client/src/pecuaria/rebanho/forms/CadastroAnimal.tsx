@@ -101,8 +101,8 @@ export type OpcoesCadastroAnimal = {
   prefixo?: string;
   /** Sítio vindo da operação; sem ele o usuário escolhe. */
   sitioFixo?: SitioFixo;
-  /** Sítio pré-selecionado quando não há sítio fixo (sítio ativo do app). */
-  propriedadeInicial?: string;
+  /** Sítio ativo da barra lateral. Nulo representa ausência de filtro ou fazenda de sítio único. */
+  propriedadeInicial?: number | null;
   /** Animal já preenchido, para editar um resumo. */
   valorInicial?: FormAnimal | null;
   /** Data de entrada sugerida para um animal novo (ex.: a data da operação). */
@@ -125,7 +125,13 @@ export function useCadastroAnimal(opcoes: OpcoesCadastroAnimal = {}) {
 
   const [form, setForm] = useState<FormAnimal>(() => valorInicial ?? formAnimalInicial(opcoes.dataEntradaInicial));
   const alterar = (patch: Partial<FormAnimal>) => setForm((atual) => ({ ...atual, ...patch }));
-  const [propriedadeId, setPropriedadeId] = useState<string>(sitioFixo ? String(sitioFixo.id) : opcoes.propriedadeInicial ?? "");
+  const [propriedadeEscolhida, setPropriedadeEscolhida] = useState<string>();
+  const propriedades = catalogos?.propriedades ?? [];
+  const sitioInicial = opcoes.propriedadeInicial;
+  const propriedadePadrao = sitioInicial == null
+    ? (propriedades.length === 1 ? propriedades[0].id : undefined)
+    : propriedades.find(propriedade => propriedade.id === sitioInicial)?.id;
+  const propriedadeId = sitioFixo ? String(sitioFixo.id) : propriedadeEscolhida ?? String(propriedadePadrao ?? "");
   // Na edição, o lote que o sistema sugeriu continua "sugerido" (não escolhido pelo usuário).
   const loteSugerido = useRef(valorInicial && !valorInicial.destinoManual ? valorInicial.loteId : "");
   const [herdada, setHerdada] = useState<ComposicaoSugerida | null>(null);
@@ -156,7 +162,7 @@ export function useCadastroAnimal(opcoes: OpcoesCadastroAnimal = {}) {
     return () => { ativo = false; };
   }, [mae.tipo, mae.tipo !== "NENHUM" ? mae.id : "", pai.tipo, pai.tipo !== "NENHUM" ? pai.id : "", dataNascimento, revisaoHerdanca]);
 
-  const alterarPropriedade = (valor: string) => { setPropriedadeId(valor); alterar({ loteId: "", destinoManual: false, declaracaoOrigemId: undefined, partoOrigemId: undefined }); loteSugerido.current = ""; };
+  const alterarPropriedade = (valor: string) => { setPropriedadeEscolhida(valor); alterar({ loteId: "", destinoManual: false, declaracaoOrigemId: undefined, partoOrigemId: undefined }); loteSugerido.current = ""; };
   // papel reprodutivo e partos só fazem sentido para fêmea (R1) — trocar para macho zera os dois
   const alterarSexo = (novoSexo: Sexo) => alterar({ sexo: novoSexo, partoOrigemId: undefined, ...(novoSexo === "M" ? { papelReprodutivo: "NENHUM", partosAntesDaEntrada: "0" } : {}) });
 
@@ -370,14 +376,15 @@ function PartosCadastro({ cadastro }: { cadastro: CadastroAnimal }) {
     </p>}
     {form.sexo === "F" && <div className="flex flex-wrap items-center justify-between gap-2">
       <span role="status" className="text-sm text-ink-3">{partos.length} de {total} anteriores identificados</span>
-      <Botao type="button" variant="outline" aria-disabled={!podeVincular && !podeRegistrar} className="aria-disabled:opacity-50" onClick={evento => {
+      {!sitio ? <Botao type="button" variant="outline" onClick={() => rolarParaCampo(`${prefixo}-propriedade`)}>
+        Escolher sítio
+      </Botao> : <Botao type="button" variant="outline" aria-disabled={!podeVincular && !podeRegistrar} className="aria-disabled:opacity-50" onClick={evento => {
         if (!podeVincular && !podeRegistrar) return;
         retornoFoco.current = evento.currentTarget;
         setModo("");
         setEtapa("escolha");
-      }}><Plus size={16} aria-hidden />Detalhar parto</Botao>
+      }}><Plus size={16} aria-hidden />Detalhar parto</Botao>}
     </div>}
-    {form.sexo === "F" && !sitio && <p className="text-sm text-ink-3">Selecione o sítio para detalhar um parto.</p>}
     {partos.map((parto, i) => {
       const crias = parto.crias.length;
       return <CartaoPartoCadastro key={parto.id}
