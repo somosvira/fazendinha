@@ -161,8 +161,8 @@ export const listarMaterialGenetico = (filtros: ListarMaterialGeneticoQuery = {}
   return req<MaterialGeneticoDTO[]>(`/material-genetico${query ? `?${query}` : ""}`, undefined, propriedadeId);
 };
 
-export const criarMaterialGenetico = (input: CriarMaterialGeneticoInput) =>
-  req<MaterialGeneticoDTO>("/material-genetico", { method: "POST", body: JSON.stringify(input) });
+export const criarMaterialGenetico = (input: CriarMaterialGeneticoInput, propriedadeId?: number) =>
+  req<MaterialGeneticoDTO>("/material-genetico", { method: "POST", body: JSON.stringify(input) }, propriedadeId);
 
 export const editarMaterialGenetico = (id: string, input: EditarMaterialGeneticoInput) =>
   req<MaterialGeneticoDTO>(`/material-genetico/${id}`, { method: "PATCH", body: JSON.stringify(input) });
