@@ -1,3 +1,5 @@
+import { encerrarCondominiosDaOperacaoTx, exigirCorrecaoForaDeArremateTx } from "../leiloes/condominios.js";
+import { hojeFazenda } from "../pecuaria/rebanho/regras.js";
 import { conferirSaldoNegativo, travarContasSaldo, type CienciaSaldo } from "./saldo-negativo.js";
 import { quantidadeDaEmbalagem } from "../estoque/embalagem.js";
 import { transacaoValidada } from "../../lib/transacao-validada.js";
@@ -143,6 +145,7 @@ async function criarOperacaoTx(tx: Prisma.TransactionClient, entrada: OperacaoIn
       if (original.fechamentoComercialLeite && leite?.modo !== "FECHAMENTO_PERIODO") throw new FinanceiroError("CONFLITO", "Corrija o fechamento pelo fluxo de leite, preservando todas as retiradas");
       if (original.versaoComercialLeite && leite?.modo !== "RETIRADA_EXISTENTE") throw new FinanceiroError("CONFLITO", "Corrija esta venda pelo fluxo de leite, preservando a retirada original");
       if ((original.tipo === "COMPRA_ANIMAIS") !== (input.tipo === "COMPRA_ANIMAIS")) throw new FinanceiroError("CONFLITO", "A correção de uma compra de animais continua sendo compra de animais", "tipo");
+      if (original.tipo === "COMPRA_ANIMAIS") await exigirCorrecaoForaDeArremateTx(tx, original.id);
       animaisOriginais = (original.itens ?? []).flatMap((item) => item.animalId ? [item.animalId] : []);
     }
     if (leite?.modo === "FECHAMENTO_PERIODO") {
@@ -650,6 +653,8 @@ export async function estornarOperacao(id: string, motivo: string, contexto: Con
     }
     await exigirPeriodoAberto(tx, operacao.propriedadeId, new Date());
     if (comAnimais) await estornarAnimaisTx(tx, operacao, motivo, contexto.usuarioId);
+    // Arremate em condomínio (inclusive animal que ficou fora do rebanho): o condomínio é encerrado, não apagado.
+    if (operacao.tipo === "COMPRA_ANIMAIS") await encerrarCondominiosDaOperacaoTx(tx, operacao.id, hojeFazenda(), contexto.usuarioId);
 
     const contasEstorno = await tx.movimentoConta.findMany({ where: { transacaoId: { in: operacao.transacoes.filter(t => t.status === "CONFIRMADA" && t.tipo !== "REVERSAO").map(t => t.id) } }, select: { contaId: true } });
     await travarContasSaldo(tx, contasEstorno.map(m => m.contaId));

@@ -42,6 +42,7 @@ enum PapelParceiro {
   FUNCIONARIO
   PROPRIETARIO
   OUTRO
+  SOCIO_CONDOMINIO
 
   @@schema("public")
 }
@@ -286,6 +287,10 @@ model Produto {
 }
 
 model Parceiro {
+  arrematesComoLeiloeira     ArremateLeilao[]        @relation("ArremateLeiloeira")
+  arrematesComoVendedor      ArremateLeilao[]        @relation("ArremateVendedor")
+  condominiosCustodiados     CondominioAnimal[]      @relation("CondominioCustodiante")
+  cotasCondominio            CotaCondominio[]
   ReferenciaGerencialLeite   ReferenciaGerencialLeite[]
   operacoesComerciaisLeite OperacaoComercialLeite[]
   entregasLeite EntregaLeite[]
@@ -384,6 +389,7 @@ model PeriodoFinanceiro {
 }
 
 model Operacao {
+  arremateLeilao ArremateLeilao?
   TentativaReprodutiva     TentativaReprodutiva[]
   manejosPecuaria ManejoAnimal[]
   composicaoComercial Json?
@@ -522,12 +528,16 @@ model ItemOperacao {
   // Compra/devolução de animais: única ligação entre animal e operação (trigger garante uma compra e uma devolução ativas).
   animal            Animal?                 @relation("ItemOperacaoAnimal", fields: [animalId], references: [id], onDelete: Restrict)
   animalId          String?
+  // Arremate em condomínio: o item da nossa parte aponta o condomínio (inclusive animal que fica fora do rebanho).
+  condominio        CondominioAnimal?       @relation(fields: [condominioId], references: [id], onDelete: Restrict)
+  condominioId      String?
 
   @@unique([operacaoId, ordem])
   @@index([operacaoId])
   @@index([produtoId])
   @@index([animalId])
   @@index([centroCustoId])
+  @@index([condominioId])
   @@schema("public")
 }
 
@@ -667,6 +677,8 @@ model AuditoriaFinanceira {
 // Sítio físico da fazenda-cliente (multi-propriedade). Default single-tenant: 1
 // linha (principal). O mesmo seam serve de base p/ multi-tenant (Organizacao) depois.
 model Propriedade {
+  arrematesLeilao ArremateLeilao[]
+  condominiosAnimais CondominioAnimal[]
   enviosAplicacoesTablet EnvioAplicacoesTablet[]
   templatesAplicacoesTablet TemplateAplicacoesTablet[]
   catalogosAvaliacaoReprodutiva CatalogoAvaliacaoReprodutiva[]
@@ -1166,6 +1178,7 @@ enum OrigemComposicao {
 // Quem o animal é: identidade estável. Onde está, para que serve e se teve baixa
 // vivem em tabelas de histórico próprias (Localizacao/Destino/Baixa).
 model Animal {
+  condominios CondominioAnimal[]
   registrosGenealogicos RegistroGenealogicoAnimal[]
   controlesHistoricosLeite ControleHistoricoLeite[]
   participacoesBezerreiro ParticipacaoBezerreiro[]
@@ -1265,6 +1278,7 @@ enum TipoSemen {
 // Genitor que não é animal da fazenda: touro de central (M) ou doadora de outra fazenda (F).
 // Só dado genético — sem brinco, lote, peso ou baixa. Animal nosso é genitor pela própria ficha.
 model GenitorExterno {
+  condominios CondominioAnimal[]
   TentativaReprodutiva TentativaReprodutiva[]
   ExposicaoTouro       ExposicaoTouro[]
   id                 String     @id @default(uuid())
@@ -5270,5 +5284,107 @@ model TemplateAplicacoesTablet {
   autor Usuario @relation(fields: [autorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@id([propriedadeId, doencaId])
+  @@schema("pecuaria")
+}
+
+// ===================== Leilões: arremates e condomínios =====================
+// Ver docs/pecuaria/planos/condominio-leilao.md. O Financeiro registra só a nossa parte
+// (Operacao COMPRA_ANIMAIS); a nota cheia fica no arremate.
+
+enum OrigemComposicaoCondominio {
+  COMPRA_LEILAO
+  COMPRA_PARTICULAR
+  VENDA_COTA
+  COMPRA_COTA
+  AJUSTE
+
+  @@schema("pecuaria")
+}
+
+model ArremateLeilao {
+  id            String             @id @default(uuid())
+  propriedadeId Int
+  propriedade   Propriedade        @relation(fields: [propriedadeId], references: [id])
+  operacaoId    String             @unique
+  operacao      Operacao           @relation(fields: [operacaoId], references: [id])
+  leilao        String
+  data          DateTime           @db.Date
+  lote          String
+  leiloeiraId   String
+  leiloeira     Parceiro           @relation("ArremateLeiloeira", fields: [leiloeiraId], references: [id])
+  vendedorId    String?
+  vendedor      Parceiro?          @relation("ArremateVendedor", fields: [vendedorId], references: [id])
+  numeroNota    String?
+  lanceParcela  Decimal            @db.Decimal(14, 2)
+  parcelas      Int
+  comissaoPct   Decimal            @db.Decimal(5, 2)
+  // Lance × parcelas + comissão: o valor da nota inteira, antes da divisão entre sócios.
+  notaCheia     Decimal            @db.Decimal(14, 2)
+  criadoEm      DateTime           @default(now())
+  criadoPorId   Int?
+  condominios   CondominioAnimal[]
+
+  @@index([propriedadeId, data])
+  @@schema("pecuaria")
+}
+
+// Um animal com mais de um dono. Exatamente um entre animalId (nosso rebanho) e genitorExternoId
+// (fica com sócio ou terceiro, sem entrar no rebanho) — CHECK na migration.
+model CondominioAnimal {
+  id               String                 @id @default(uuid())
+  propriedadeId    Int
+  propriedade      Propriedade            @relation(fields: [propriedadeId], references: [id])
+  animalId         String?
+  animal           Animal?                @relation(fields: [animalId], references: [id], onDelete: Restrict)
+  genitorExternoId String?
+  genitorExterno   GenitorExterno?        @relation(fields: [genitorExternoId], references: [id], onDelete: Restrict)
+  custodianteId    String?
+  custodiante      Parceiro?              @relation("CondominioCustodiante", fields: [custodianteId], references: [id])
+  arremateId       String?
+  arremate         ArremateLeilao?        @relation(fields: [arremateId], references: [id])
+  encerradoEm      DateTime?              @db.Date
+  criadoEm         DateTime               @default(now())
+  criadoPorId      Int?
+  composicoes      ComposicaoCondominio[]
+  itensOperacao    ItemOperacao[]
+
+  @@index([propriedadeId])
+  @@index([animalId])
+  @@index([genitorExternoId])
+  @@index([arremateId])
+  @@schema("pecuaria")
+}
+
+// Versão dos percentuais. Só uma vigente (vigenteAte nula) por condomínio — índice parcial.
+model ComposicaoCondominio {
+  id           String                     @id @default(uuid())
+  condominioId String
+  condominio   CondominioAnimal           @relation(fields: [condominioId], references: [id], onDelete: Restrict)
+  vigenteDesde DateTime                   @db.Date
+  vigenteAte   DateTime?                  @db.Date
+  origem       OrigemComposicaoCondominio
+  operacaoId   String?
+  motivo       String?
+  criadoEm     DateTime                   @default(now())
+  criadoPorId  Int?
+  cotas        CotaCondominio[]
+
+  @@index([condominioId, vigenteAte])
+  @@schema("pecuaria")
+}
+
+// Soma das cotas = 100 por composição (trigger diferido na migration).
+model CotaCondominio {
+  id           String               @id @default(uuid())
+  composicaoId String
+  composicao   ComposicaoCondominio @relation(fields: [composicaoId], references: [id], onDelete: Cascade)
+  propria      Boolean              @default(false)
+  parceiroId   String?
+  parceiro     Parceiro?            @relation(fields: [parceiroId], references: [id])
+  percentual   Decimal              @db.Decimal(13, 10)
+  ordem        Int
+
+  @@unique([composicaoId, parceiroId])
+  @@index([parceiroId])
   @@schema("pecuaria")
 }

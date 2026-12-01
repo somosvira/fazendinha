@@ -6,7 +6,8 @@ export function papeisLegados(tipo: TipoParceiro): PapelParceiro[] {
 
 export function tipoLegado(papeis: PapelParceiro[]): TipoParceiro {
   if (papeis.includes("CLIENTE") && papeis.includes("FORNECEDOR")) return "AMBOS";
-  return papeis.find((p) => p !== "PRESTADOR_SERVICO") ?? "FORNECEDOR";
+  const legado = papeis.find((p): p is Exclude<PapelParceiro, "PRESTADOR_SERVICO" | "SOCIO_CONDOMINIO"> => p !== "PRESTADOR_SERVICO" && p !== "SOCIO_CONDOMINIO");
+  return legado ?? (papeis.includes("SOCIO_CONDOMINIO") ? "OUTRO" : "FORNECEDOR");
 }
 
 export function papeisDoParceiro(parceiro: { tipo: TipoParceiro; papeis?: { papel: PapelParceiro }[] }): PapelParceiro[] {
