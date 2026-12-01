@@ -21,6 +21,7 @@ const PainelCadastro = (props: Parameters<typeof PainelBase>[0]) => <PainelBase 
 
 export type Doenca = { id: string; nome: string; ativo: boolean };
 export type TipoExame = Doenca & { formatoExameHash?: string; padraoReprodutivo?: boolean; versaoFormato?: number; versaoAnteriorId?: string | null; tipoResultado: "TEXTO" | "NUMERO" | "OPCAO" | "MULTIPLO"; campos?: CampoExame[] | null; contexto?: string; unidade: string | null; opcoes: string[] | null; formatoBloqueado: boolean };
+const padraoDoSistema = (item: object) => "padraoReprodutivo" in item && item.padraoReprodutivo === true;
 const abas = [
   { id: "protocolos", nome: "Protocolos sanitários" },
   { id: "aplicacao", nome: "Tipos de aplicação" },
@@ -147,8 +148,9 @@ export function CadastrosSanitarios({ podeLancar, cadastro, embutido = false, co
             { chave: "situacao", titulo: "Situação", celula: (item) => <Pill tone={item.ativo ? "green" : "neutral"}>{item.ativo ? "Ativo" : "Inativo"}</Pill> },
             ...(podeLancar ? [{ chave: "acoes", titulo: "Ações", acoes: true, celula: (item: Item) => <div className="flex justify-end gap-1">
               {aba === "exame" && <Button secondary disabled={ocupado} onClick={() => novaVersao(item)}>Nova versão</Button>}
-              <button type="button" aria-label={`Editar ${aba === "exame" ? nomeExame(item.id, item.nome) : item.nome}`} disabled={ocupado} onClick={() => abrir(aba, item)} className="rounded-lg p-2 text-ink-2 hover:bg-surface-2 disabled:opacity-45"><Pencil size={16} /></button>
-              <button type="button" aria-label={`${item.ativo ? "Inativar" : "Ativar"} ${aba === "exame" ? nomeExame(item.id, item.nome) : item.nome}`} disabled={ocupado} onClick={() => void executar(aba, item.id, { ativo: !item.ativo })} className="rounded-lg p-2 text-ink-2 hover:bg-surface-2 disabled:opacity-45">{item.ativo ? <PowerOff size={16} /> : <Power size={16} />}</button>
+              {/* Tipo fixo do sistema: nome, formato e situação são protegidos no servidor; só cabe uma nova versão. */}
+              {!padraoDoSistema(item) && <button type="button" aria-label={`Editar ${aba === "exame" ? nomeExame(item.id, item.nome) : item.nome}`} disabled={ocupado} onClick={() => abrir(aba, item)} className="rounded-lg p-2 text-ink-2 hover:bg-surface-2 disabled:opacity-45"><Pencil size={16} /></button>}
+              {!(padraoDoSistema(item) && item.ativo) && <button type="button" aria-label={`${item.ativo ? "Inativar" : "Ativar"} ${aba === "exame" ? nomeExame(item.id, item.nome) : item.nome}`} disabled={ocupado} onClick={() => void executar(aba, item.id, { ativo: !item.ativo })} className="rounded-lg p-2 text-ink-2 hover:bg-surface-2 disabled:opacity-45">{item.ativo ? <PowerOff size={16} /> : <Power size={16} />}</button>}
             </div> }] : []),
           ]} />}
         {!carregando && !erro && <PaginacaoLocal controles={paginacao.controles} substantivo={titulo.toLocaleLowerCase("pt-BR")} id={`pagina-cadastro-${aba}`} />}

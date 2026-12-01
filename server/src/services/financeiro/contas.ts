@@ -1,3 +1,4 @@
+import instituicoes from "./dados/instituicoes.json" with { type: "json" };
 import { travarContasSaldo } from "./saldo-negativo.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
@@ -46,6 +47,19 @@ function validarInstituicao(conta: { tipo: string; instituicao?: string | null }
   }
 }
 
+/** Resolve somente vínculos explicitamente enviados; texto legado nunca é associado por aproximação. */
+function resolverInstituicao<T extends { tipo?: string; instituicao?: string | null; instituicaoIspb?: string | null }>(input: T, tipoEfetivo = input.tipo): T {
+  if (tipoEfetivo === "CAIXA" && (input.tipo !== undefined || input.instituicaoIspb !== undefined)) return { ...input, instituicaoIspb: null };
+  if (input.instituicaoIspb) {
+    const instituicao = instituicoes.find((item) => item.ispb === input.instituicaoIspb);
+    if (!instituicao) throw new FinanceiroError("VALIDACAO", "Instituição não encontrada no catálogo", "instituicaoIspb");
+    return { ...input, instituicao: instituicao.nome };
+  }
+  // Uma alteração manual do nome remove o vínculo anterior.
+  if (input.instituicao !== undefined && input.instituicaoIspb === undefined) return { ...input, instituicaoIspb: null };
+  return input;
+}
+
 function validarDadosBancarios(conta: { tipo: string; agencia?: string | null; numeroConta?: string | null; titular?: string | null }) {
   if (conta.tipo !== "BANCO") return;
   if (!conta.agencia?.trim()) throw new FinanceiroError("VALIDACAO", "Informe a agência", "agencia");
@@ -55,6 +69,7 @@ function validarDadosBancarios(conta: { tipo: string; agencia?: string | null; n
 }
 
 export async function criarConta(input: z.infer<typeof contaSchema> & { propriedadeId: number; usuarioId?: number | null }) {
+  input = resolverInstituicao(input);
   validarInstituicao(input);
   validarDadosBancarios(input);
   try {
@@ -78,8 +93,9 @@ export async function atualizarConta(
       await travarContasSaldo(tx, [id], propriedadeId);
       const anterior = await tx.contaFinanceira.findFirst({ where: { id, propriedadeId } });
       if (!anterior) throw new FinanceiroError("NAO_ENCONTRADO", "Conta financeira não encontrada");
+      input = resolverInstituicao(input, input.tipo ?? anterior.tipo);
       // Um cadastro antigo incompleto ainda pode ser desativado ou renomeado.
-      if (input.tipo !== undefined || input.instituicao !== undefined) validarInstituicao({ ...anterior, ...input });
+      if (input.tipo !== undefined || input.instituicao !== undefined || input.instituicaoIspb !== undefined) validarInstituicao({ ...anterior, ...input });
       /* Saldo/data de abertura só mudam enquanto a conta não tem movimentos —
        * depois disso o saldo atual derivado do razão perderia a referência. */
       const mexeSaldo = input.saldoAbertura !== undefined && !new Prisma.Decimal(input.saldoAbertura).equals(anterior.saldoAbertura);

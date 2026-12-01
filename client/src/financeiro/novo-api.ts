@@ -68,11 +68,11 @@ export type DadosParceiro = {
   formaPagamentoPreferida?: string | null; condicaoPagamentoPreferida?: "A_VISTA" | "A_PRAZO" | null; prazosPagamento?: number[]; intervaloPagamentoDias?: number | null;
 };
 export type TipoParceiro = "CLIENTE" | "FORNECEDOR" | "AMBOS" | "FUNCIONARIO" | "PROPRIETARIO" | "OUTRO";
-export type ContaBase = { id: string; nome: string; tipo: TipoConta; instituicao: string | null; identificacao: string | null; saldoAbertura: string | null; dataSaldoAbertura: string; incluirNoSaldoGeral: boolean; ativo: boolean; propriedadeId?: number | null };
+export type ContaBase = { id: string; nome: string; tipo: TipoConta; instituicao: string | null; instituicaoIspb?: string | null; identificacao: string | null; saldoAbertura: string | null; dataSaldoAbertura: string; incluirNoSaldoGeral: boolean; ativo: boolean; propriedadeId?: number | null };
 export type Conta = ContaBase & DadosConta & { saldoAtual: string | null; temMovimentos: boolean; ultimaOperacao?: { data: string; descricao: string | null; tipo: string } | null };
 export type ParceiroBase = { id: string; nome: string; documento: string | null; tipo: TipoParceiro; telefone: string | null; email: string | null; ativo: boolean };
 export type Parceiro = ParceiroBase & DadosParceiro & { referencias: number };
-export type ContaInput = { nome: string; tipo: TipoConta; instituicao?: string | null; identificacao?: string | null; saldoAbertura: number; dataSaldoAbertura: string; incluirNoSaldoGeral: boolean };
+export type ContaInput = { nome: string; tipo: TipoConta; instituicao?: string | null; instituicaoIspb?: string | null; identificacao?: string | null; saldoAbertura: number; dataSaldoAbertura: string; incluirNoSaldoGeral: boolean };
 export type ContaPatch = Partial<ContaInput> & DadosConta & { ativo?: boolean };
 export type ParceiroInput = DadosParceiro & { nome: string; documento?: string | null; tipo?: TipoParceiro; telefone?: string | null; email?: string | null };
 export type ParceiroPatch = Partial<ParceiroInput> & { ativo?: boolean };
@@ -182,6 +182,9 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   if (!resposta.ok) throw new ApiError(corpo.error ?? mensagemErroHttp(resposta.status), resposta.status, corpo.code, corpo.campo, corpo.produtoExistente, corpo.saldoNegativo);
   return corpo as T;
 }
+
+export type SugestaoCep = { cep: string; logradouro?: string; bairro?: string; cidade?: string; uf?: string };
+export const buscarCep = (q: string, signal?: AbortSignal) => req<{ origem: "local" | "viacep"; sugestoes: SugestaoCep[] }>(`/financeiro/ceps?q=${encodeURIComponent(q)}`, { signal });
 
 export const obterDashboardFinanceiro = (inicio?: string, fim?: string) => req<DashboardFinanceiro>(`/financeiro/dashboard${inicio && fim ? `?inicio=${inicio}&fim=${fim}` : ""}`);
 export const obterConfiguracoesFinanceiras = () => req<ConfiguracoesFinanceiras>("/financeiro/configuracoes");

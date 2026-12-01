@@ -18,7 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { Button as BotaoFinanceiro, PageHeader, PaginaFinanceira } from "../financeiro/financeiro-ui";
+import { Button as BotaoFinanceiro, PaginaFinanceira } from "../financeiro/financeiro-ui";
 
 /* Mesmos consts do Lançar (Fase 3 slice 2) — valores finais da typescale
  * pré-migração: label 14/600 (ink-2), input/textarea 16px. */
@@ -359,13 +359,7 @@ export function PlanoContas({ onNav: _onNav }: { onNav: (t: Tab) => void }) {
 
   return (
     <PaginaFinanceira>
-      <PageHeader
-        nivel={2}
-        eyebrow=""
-        titulo="Categorias"
-        acao={<div className="flex flex-wrap gap-2"><BotaoFinanceiro secondary onClick={handleExport}>Exportar CSV</BotaoFinanceiro><BotaoFinanceiro onClick={() => setShowNew(true)}>Nova categoria</BotaoFinanceiro></div>}
-      />
-      <div className="mt-5 flex items-center gap-3">
+      <div className="mt-5 flex flex-wrap items-center gap-3">
         <div className="flex w-full max-w-[320px] items-center gap-2 border border-border bg-card px-3 py-[7px]">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden className="text-ink-2">
             <circle cx="11" cy="11" r="7"></circle>
@@ -389,6 +383,7 @@ export function PlanoContas({ onNav: _onNav }: { onNav: (t: Tab) => void }) {
             </button>
           )}
         </div>
+        <div className="ml-auto flex flex-wrap gap-2"><BotaoFinanceiro secondary onClick={handleExport}>Exportar CSV</BotaoFinanceiro><BotaoFinanceiro onClick={() => setShowNew(true)}>Nova categoria</BotaoFinanceiro></div>
       </div>
 
       <div className="grid gap-9 pb-[60px] pt-6 lg:grid-cols-[1.5fr_1fr]">

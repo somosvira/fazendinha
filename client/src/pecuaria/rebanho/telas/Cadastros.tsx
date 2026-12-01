@@ -342,9 +342,8 @@ export function Cadastros({ podeLancar = true, cadastro, embutido = false }: { p
 
   const Moldura = embutido ? "section" : PaginaFinanceira;
   const titulo = { categorias: "Categorias de animais", racas: "Raças", motivos: "Motivos de baixa", genitores: "Genitores externos", "material-genetico": "Materiais genéticos", sanidade: "Sanidade" }[aba];
-  const IconeCadastro = { categorias: Tags, racas: Dna, motivos: LogOut, genitores: Users, "material-genetico": FlaskConical, sanidade: FlaskConical }[aba];
   return <Moldura>
-    <PageHeader titulo={<span className="rotina-titulo"><span><IconeCadastro aria-hidden/></span>{embutido ? titulo : "Cadastros"}</span>} acao={aba !== "sanidade" ? <div className="cadastro-acoes-cabecalho"><Button secondary onClick={() => setHistoricoAberto(true)}><History size={17} aria-hidden/>Histórico de alterações</Button>{acao}</div> : undefined} />
+    <PageHeader titulo={embutido ? titulo : "Cadastros"} acao={aba !== "sanidade" ? <div className="cadastro-acoes-cabecalho"><Button secondary onClick={() => setHistoricoAberto(true)}><History size={17} aria-hidden/>Histórico de alterações</Button>{acao}</div> : undefined} />
     {!embutido && <NavRebanho ativa="cadastros" />}
     <ErrorBox erro={painelCategoria ? null : erro} />
     {!embutido && <SubAbas abas={[

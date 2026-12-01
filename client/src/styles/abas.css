@@ -96,3 +96,10 @@
     -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
   }
 }
+
+/* Abas que rolam na horizontal não rolam na vertical: 1–2px de sobra na altura (sombra ou
+ * borda da aba ativa) faziam aparecer uma barra de rolagem vertical ao lado das abas. */
+:root :is(.nutricao-abas, .sanidade-abas, .ficha-animal-abas, .rel-tabs, .estoque-consulta-abas > [role="tablist"], .leite-laudo-dialog .abas-navegacao [role="tablist"], [role="tablist"].abas-pasta) { overflow-y: hidden; }
+/* Configurações: o cabeçalho fica no shell da área aberta (Pecuária ou administração), que
+ * dão margens diferentes; fixar a margem mantém a barra de abas parada ao trocar de aba. */
+:root .configuracoes-cabecalho > .fin-cabecalho-pagina { margin-bottom: 12px; }
