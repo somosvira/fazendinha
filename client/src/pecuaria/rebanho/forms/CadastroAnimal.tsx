@@ -277,20 +277,28 @@ export function CadastroAnimalCampos({ cadastro }: { cadastro: CadastroAnimal })
     </section>
     <section>
       <TituloSecao icone={<CalendarDays size={20} className="text-primary" aria-hidden/>}>Datas</TituloSecao>
-      <div className="grid max-w-2xl gap-4">
-        <div className="grid gap-2 sm:grid-cols-[minmax(0,18rem)_1fr] sm:items-end sm:gap-4">
-          <CampoFormulario id={id("data-nascimento")} rotulo="Data de nascimento" obrigatorio erro={erros.dataNascimento}>{(p) => <DatePicker {...p} required max={hojeIso} value={form.dataNascimento} onChange={(valor) => alterar({ dataNascimento: valor, declaracaoOrigemId: undefined, partoOrigemId: undefined })} className="mt-1.5" />}</CampoFormulario>
-          <div className="flex min-h-11 items-center gap-2">
-            <ConfirmacaoCiencia id={id("nascimento-estimado")} checked={form.nascimentoEstimado} onChange={nascimentoEstimado => alterar({ nascimentoEstimado })}>Nascimento estimado</ConfirmacaoCiencia>
-            <AjudaCampo rotulo="Ajuda: Nascimento estimado" texto="Marque quando a data de nascimento for aproximada." />
-          </div>
-        </div>
-        <div className="max-w-72"><CampoFormulario id={id("data-entrada")} rotulo="Data de entrada" obrigatorio erro={erros.dataEntrada}>{(p) => <DatePicker {...p} required max={hojeIso} value={form.dataEntrada} onChange={(valor) => alterar({ dataEntrada: valor })} className="mt-1.5" />}</CampoFormulario></div>
+      <div className="cadastro-animal-datas divide-y divide-border rounded-lg border border-border">
+        <CampoFormulario id={id("data-nascimento")} rotulo="Data de nascimento" obrigatorio erro={erros.dataNascimento}>
+          {props => <>
+            <DatePicker {...props} required max={hojeIso} value={form.dataNascimento}
+              onChange={valor => alterar({ dataNascimento: valor, declaracaoOrigemId: undefined, partoOrigemId: undefined })}
+              className="cadastro-animal-data mt-1.5 sm:mt-0" />
+            <div className="cadastro-animal-data-estimada mt-2 flex items-center gap-2 sm:mt-0">
+              <ConfirmacaoCiencia id={id("nascimento-estimado")} checked={form.nascimentoEstimado} onChange={nascimentoEstimado => alterar({ nascimentoEstimado })}>
+                Nascimento estimado
+              </ConfirmacaoCiencia>
+              <AjudaCampo rotulo="Ajuda: Nascimento estimado" texto="Marque quando a data de nascimento for aproximada." />
+            </div>
+          </>}
+        </CampoFormulario>
+        <CampoFormulario id={id("data-entrada")} rotulo="Data de entrada" obrigatorio erro={erros.dataEntrada}>
+          {props => <DatePicker {...props} required max={hojeIso} value={form.dataEntrada}
+            onChange={valor => alterar({ dataEntrada: valor })} className="cadastro-animal-data mt-1.5 sm:mt-0" />}
+        </CampoFormulario>
       </div>
     </section>
     {(sexo === "F" || !!form.partosDeclarados?.length || !!form.partoNaEntrada) && <section aria-label="Partos da matriz">
       <TituloSecao icone={<History size={20} className="text-primary" aria-hidden/>}>Partos da matriz</TituloSecao>
-      {sexo === "F" && <div className="max-w-60"><CampoFormulario id={id("partos")} rotulo="Partos antes da entrada" erro={erros.partosAntesDaEntrada} ajuda="Define a categoria (novilha vira vaca a partir de 1 parto).">{(p) => <input {...p} type="number" min={0} step={1} value={form.partosAntesDaEntrada} onChange={(e) => alterar({ partosAntesDaEntrada: e.target.value })} className={classeInput} />}</CampoFormulario></div>}
       <PartosCadastro cadastro={cadastro} />
     </section>}
     <section>
@@ -370,21 +378,28 @@ function PartosCadastro({ cadastro }: { cadastro: CadastroAnimal }) {
     requestAnimationFrame(() => retornoFoco.current?.focus());
   }
 
-  return <div className="mt-4 space-y-3">
+  return <div className="space-y-3">
+    {form.sexo === "F" && <div className="grid items-center gap-3 rounded-lg border border-border px-3 py-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-x-6 sm:px-4">
+      <CampoFormulario id={`${prefixo}-partos`} rotulo="Partos antes da entrada" erro={cadastro.erros.partosAntesDaEntrada}
+        ajuda="Define a categoria (novilha vira vaca a partir de 1 parto).">
+        {props => <input {...props} type="number" min={0} step={1} value={form.partosAntesDaEntrada}
+          onChange={evento => alterar({ partosAntesDaEntrada: evento.target.value })} className={classeInput} />}
+      </CampoFormulario>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 sm:self-end">
+        <span role="status" className="text-sm text-ink-3">{partos.length} de {total} anteriores identificados</span>
+        {!sitio ? <Botao type="button" variant="outline" onClick={() => rolarParaCampo(`${prefixo}-propriedade`)}>
+          Escolher sítio
+        </Botao> : <Botao type="button" variant="outline" aria-disabled={!podeVincular && !podeRegistrar} className="aria-disabled:opacity-50" onClick={evento => {
+          if (!podeVincular && !podeRegistrar) return;
+          retornoFoco.current = evento.currentTarget;
+          setModo("");
+          setEtapa("escolha");
+        }}><Plus size={16} aria-hidden />Detalhar parto</Botao>}
+      </div>
+    </div>}
     {(cadastro.erros.partosDeclarados || cadastro.erros.partoNaEntrada) && <p role="alert" className="text-sm text-destructive">
       {cadastro.erros.partosDeclarados ?? cadastro.erros.partoNaEntrada}
     </p>}
-    {form.sexo === "F" && <div className="flex flex-wrap items-center justify-between gap-2">
-      <span role="status" className="text-sm text-ink-3">{partos.length} de {total} anteriores identificados</span>
-      {!sitio ? <Botao type="button" variant="outline" onClick={() => rolarParaCampo(`${prefixo}-propriedade`)}>
-        Escolher sítio
-      </Botao> : <Botao type="button" variant="outline" aria-disabled={!podeVincular && !podeRegistrar} className="aria-disabled:opacity-50" onClick={evento => {
-        if (!podeVincular && !podeRegistrar) return;
-        retornoFoco.current = evento.currentTarget;
-        setModo("");
-        setEtapa("escolha");
-      }}><Plus size={16} aria-hidden />Detalhar parto</Botao>}
-    </div>}
     {partos.map((parto, i) => {
       const crias = parto.crias.length;
       return <CartaoPartoCadastro key={parto.id}
