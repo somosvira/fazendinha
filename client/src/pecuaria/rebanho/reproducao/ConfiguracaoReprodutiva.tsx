@@ -1,4 +1,5 @@
 import { AjudaCampo } from "../../../components/Dica";
+import { ParametroOpcional } from "../../../components/ParametroOpcional";
 import { DatePicker } from "../../../components/DatePicker";
 import { Empty } from "@/financeiro/financeiro-ui";
 import { CriteriosAptidaoFormulario, ResumoCriteriosAptidao, grupoCriteriosVazio } from "./CriteriosAptidaoFormulario";
@@ -246,8 +247,11 @@ export function ConfiguracaoReprodutiva({
           </div>
           <div className="border-t pt-5">
             <h3 className="text-lg font-semibold">Critérios de avaliação reprodutiva</h3>
-            <label className="my-3 flex items-center gap-2"><input type="checkbox" checked={diasAvaliacao !== null} onChange={e => setDiasAvaliacao(e.target.checked ? 45 : null)}/>Solicitar avaliação após parto comprovado</label>
-            {diasAvaliacao !== null && <label>Dias após parto comprovado<Input required type="number" min={0} max={2000} value={diasAvaliacao} onChange={e => setDiasAvaliacao(Number(e.target.value))}/><span className="text-sm text-muted-foreground">Referência: 45 dias. Ajuste explicitamente com o responsável pelo manejo.</span></label>}
+            <p className="mt-1 text-sm text-ink-3">Ligue só os critérios que a fazenda usa. Critério desligado não bloqueia nem libera nenhum animal.</p>
+            <div className="mt-3"><ParametroOpcional id="criterio-avaliacao-pos-parto" rotulo="Solicitar avaliação após parto comprovado" rotuloCampo="Dias após parto comprovado" unidade="dias" min={0} max={2000}
+              ativo={diasAvaliacao !== null} onAtivo={ligado => setDiasAvaliacao(ligado ? 45 : null)}
+              valor={diasAvaliacao === null || Number.isNaN(diasAvaliacao) ? "" : String(diasAvaliacao)} onValor={texto => setDiasAvaliacao(texto === "" ? Number.NaN : Number(texto))}
+              ajuda="Referência: 45 dias. Ajuste com o responsável pelo manejo." /></div>
             <div className="mt-5 grid gap-8 lg:grid-cols-2"><CriteriosAptidaoFormulario titulo="Vacas" valor={vacas} onChange={setVacas}/><CriteriosAptidaoFormulario titulo="Novilhas" valor={novilhas} onChange={setNovilhas}/></div>
             <label className="mt-4 block">Motivo da alteração<Input required minLength={5} maxLength={1000} value={motivoVersao} onChange={e => setMotivoVersao(e.target.value)}/></label>
           </div>
