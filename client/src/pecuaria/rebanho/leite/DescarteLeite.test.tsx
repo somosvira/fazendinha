@@ -1,5 +1,6 @@
-import { selecionarCampoLeite } from "./select-campo-teste";
 // @vitest-environment jsdom
+import { selecionarProduto } from "../../../estoque/seletor-produto.fixture";
+import { selecionarCampoLeite } from "./select-campo-teste";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   cleanup,
@@ -49,7 +50,7 @@ it("descarta uma quantidade explícita da origem sem atribuir destinatário ou r
   );
   render(<DescarteLeite podeLancar />);
   fireEvent.click(screen.getByRole("button", { name: "Registrar descarte" }));
-  await selecionarCampoLeite("Produto para descarte", "leite");
+  await selecionarProduto("Produto para descarte", "Leite");
   await selecionarCampoLeite("Origem descartada", "origem");
   fireEvent.change(screen.getByLabelText("Litros descartados"), {
     target: { value: "3,5" },
@@ -80,7 +81,7 @@ it("registra Casa com responsável e origem comercial sem criar descarte físico
  vi.mocked(listarProdutos).mockResolvedValue([{id:"leite",nome:"Leite",unidade:"L",ativo:true,rastrearPartidas:false}]);
  vi.mocked(consultarLeite).mockImplementation(async p=>p.startsWith("/destinos/origens")?{itens:[{entradaId:"origem",data:"2026-10-19",nomeOrdenha:"Tarde",natureza:"COMERCIAL",quantidadeDisponivelLitros:10}]}:{propriedadeId:2,itens:[],total:0,tamanho:20});
  render(<DescarteLeite podeLancar modo="retirada"/>);fireEvent.click(screen.getByRole("button",{name:"Registrar retirada interna"}));
- await selecionarCampoLeite("Produto de leite","leite");await selecionarCampoLeite("Origem do leite","origem");
+ await selecionarProduto("Produto de leite", "Leite");await selecionarCampoLeite("Origem do leite","origem");
  fireEvent.change(screen.getByLabelText("Responsável"),{target:{value:"Maria"}});fireEvent.change(screen.getByLabelText("Volume (L)"),{target:{value:"2,125"}});fireEvent.change(screen.getByLabelText("Motivo da saída"),{target:{value:"Retirada para a casa"}});
  fireEvent.click(screen.getByRole("button",{name:"Confirmar retirada interna"}));await waitFor(()=>expect(registrarLeite).toHaveBeenCalledWith("/retiradas-internas",2,expect.objectContaining({destino:"CASA",responsavel:"Maria",quantidadeLitros:2.125,entradaId:"origem"})));
  expect(vi.mocked(registrarLeite).mock.calls.some(c=>c[0]==="/descartes")).toBe(false);

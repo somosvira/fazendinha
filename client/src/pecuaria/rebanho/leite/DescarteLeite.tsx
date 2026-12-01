@@ -1,3 +1,4 @@
+import { SeletorProdutoLocal } from "../../../estoque/SeletorProdutoLocal";
 import { BuscaLista } from "@/components/BuscaLista";
 import { EsqueletoTabela } from "../../../components/Esqueleto";
 import { CalendarDays, Plus } from "lucide-react";
@@ -200,14 +201,7 @@ export function DescarteLeite({ podeLancar: podeLancarPerfil, aoMudou, modo = "d
         {erro && <p role="alert">{erro}</p>}{aviso && <p role="status">{aviso}</p>}
         <label>
           {interna ? "Produto de leite" : "Produto para descarte"}
-          <SelectCampo disabled={ocupado} value={produto} onValueChange={(valor) => setProduto(valor)}>
-            <option value="">Selecione o produto</option>
-            {produtos.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.nome}
-              </option>
-            ))}
-          </SelectCampo>
+          <SeletorProdutoLocal rotulo={interna ? "Produto de leite" : "Produto para descarte"} disabled={ocupado} valor={produto} opcoes={produtos} onChange={setProduto} />
         </label>
 
       {produto && (

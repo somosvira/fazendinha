@@ -1,5 +1,6 @@
-import { selecionarCampoLeite } from "./select-campo-teste";
 // @vitest-environment jsdom
+import { selecionarProduto } from "../../../estoque/seletor-produto.fixture";
+import { selecionarCampoLeite } from "./select-campo-teste";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cleanup,
@@ -119,7 +120,7 @@ beforeEach(() => {
   });
 });
 async function prepararOrigem() {
-  await selecionarCampoLeite("Produto de origem", "produto");
+  await selecionarProduto("Produto de origem", "Leite");
   await selecionarCampoLeite("Origem confirmada", "entrada");
   fireEvent.change(
     tela.getByLabelText("Declaração da origem e da prática registrada"),

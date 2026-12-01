@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { selecionarProduto } from "../../../estoque/seletor-produto.fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { alterarControle } from '../../../lib/controles.fixture';
@@ -58,7 +59,7 @@ describe('Consumo parcial das embalagens de colostro',()=>{
     const dialog=await screen.findByRole('dialog',{name:'Enriquecer colostro'}),volume=within(dialog).getByLabelText('Volume consumido da origem (L)') as HTMLInputElement;
     expect(volume.readOnly).toBe(false);expect(volume.value).toBe('0.5');expect(volume.max).toBe('0.5');
     fireEvent.change(volume,{target:{value:'0.3'}});fireEvent.change(within(dialog).getByLabelText('Volume final medido (L)'),{target:{value:'0.32'}});
-    await alterarControle(within(dialog).getByLabelText('Insumo utilizado'),{target:{value:'insumo'}});
+    await selecionarProduto("Insumo utilizado", "Suplemento");
     fireEvent.change(within(dialog).getByLabelText('Quantidade do insumo (G)'),{target:{value:'10'}});fireEvent.change(within(dialog).getByLabelText('Responsável'),{target:{value:'Operadora'}});
     fireEvent.click(within(dialog).getByRole('button',{name:'Registrar enriquecimento'}));
     await waitFor(()=>expect(consultarBezerreiro).toHaveBeenCalledWith('/colostro/enriquecimentos',1,expect.objectContaining({origens:[{origemId:'origem-retirada',versaoEsperada:2,quantidadeLitros:0.3,unidadeId:'retirada'}],volumeFinalLitros:0.32})));
@@ -66,7 +67,7 @@ describe('Consumo parcial das embalagens de colostro',()=>{
   it('consulta e exige partida do insumo com rastreamento na data operacional',async()=>{
     rastrearPartidas=true;montar();const fora=await screen.findByRole('table',{name:'Embalagens retiradas'});fireEvent.click(within(fora).getByRole('button',{name:'Enriquecer'}));
     const dialog=await screen.findByRole('dialog',{name:'Enriquecer colostro'});
-    await alterarControle(within(dialog).getByLabelText('Insumo utilizado'),{target:{value:'insumo'}});
+    await selecionarProduto("Insumo utilizado", "Suplemento");
     await waitFor(()=>expect(vi.mocked(consultarBezerreiro).mock.calls.some(([path])=>path.startsWith('/insumos/insumo/partidas?data='))).toBe(true));
     fireEvent.submit(dialog.querySelector('form')!);await screen.findByText('Selecione uma partida do insumo com saldo disponível nesta data.');
     await alterarControle(within(dialog).getByLabelText('Partida do insumo'),{target:{value:'partida'}});

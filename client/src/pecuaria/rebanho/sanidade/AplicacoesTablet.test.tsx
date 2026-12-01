@@ -31,13 +31,15 @@ it("atualiza templates ao abrir doenças sem perder a vaca selecionada", async (
   expect(screen.getByText("1023 · Vaca de teste")).toBeTruthy();
   expect(vi.mocked(reqSanidade).mock.calls.filter(([c]) => c.startsWith("/tablet/opcoes"))).toHaveLength(2);
   fireEvent.click(screen.getByRole("button", { name: "Mastite (1)" }));
-  fireEvent.click(screen.getByRole("button", { name: "Usar itens marcados" }));
+  expect((screen.getByRole("checkbox", { name: /Banamine/ }) as HTMLInputElement).checked).toBe(true);
+  expect(screen.getByText(/2 mL/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar seleção (1)" }));
   const quantidade = screen.getByRole("textbox", { name: "Quantidade em mL de Banamine" }) as HTMLInputElement;
   expect(quantidade.value).toBe("2");
   fireEvent.change(quantidade, { target: { value: "7,5" } });
   fireEvent.click(screen.getByRole("button", { name: "Selecionar doença" }));
   fireEvent.click(await screen.findByRole("button", { name: "Mastite (1)" }));
-  fireEvent.click(screen.getByRole("button", { name: "Usar itens marcados" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar seleção (1)" }));
   expect((screen.getByRole("textbox", { name: "Quantidade em mL de Banamine" }) as HTMLInputElement).value).toBe("7,5");
   fireEvent.click(screen.getByRole("button", { name: "Revisar aplicações" }));
   expect(screen.getByText("7,5 mL")).toBeTruthy();
