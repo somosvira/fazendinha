@@ -1,3 +1,4 @@
+import { resolverResponsavelTx } from "../responsaveis/responsaveis.js";
 import { validarResultadosEscore, TIPO_EXAME_ESCORE_CORPORAL } from "../reproducao/escore-corporal.calc.js";
 import { TIPO_EXAME_REPRODUTIVO } from "../exames/evidencia-reprodutiva.js";
 import { validarContextoHistoricoAnimalTx, type ContextoHistoricoAnimalInput } from "../importacao/pesagens.js";
@@ -122,7 +123,7 @@ export function nomeExameHistorico(formato: Prisma.JsonValue, nomeAtual: string)
 
 export type ExameInput = OrigemAlertaAplicacao & { observacao?: string | null; formatoExameHash?: string; chave?: string; animalId: string; propriedadeId: number; tipoExameId: string; data: string;
   resultadoTexto?: string | null; resultadoNumero?: number | null; resultadoOpcao?: string | null; resultados?: ObservacaoExame[];
-  responsavel?: string | null; ocorrenciaId?: string | null; tarefaId?: string | null; operacaoServicoId?: string | null; desvio?: DesvioInput };
+  responsavel?: string | null; responsavelUsuarioId?: number | null; ocorrenciaId?: string | null; tarefaId?: string | null; operacaoServicoId?: string | null; desvio?: DesvioInput };
 
 export type OrigemHistoricaExame = ContextoHistoricoAnimalInput & { bancoOrigem: string; chaveOrigem: string; snapshotOrigem?: unknown };
 
@@ -181,7 +182,7 @@ export async function prepararExameTx(tx: Prisma.TransactionClient, input: Exame
       formatoSnapshot: { nome: tipo.nome, tipoResultado: tipo.tipoResultado, unidade: tipo.unidade, opcoes: tipo.opcoes },
       criadoPorId: usuarioId, realizacao: preenchidos.length || resultados.length ? "REALIZADO" : "COLETA_REGISTRADA",
       ...(tipo.tipoResultado === "MULTIPLO" ? { formatoSnapshot: { nome: tipo.nome, tipoResultado: tipo.tipoResultado, versao: tipo.versaoFormato, campos }, resultados: { create: resultados.map(r => ({ ...r, criadoPorId: usuarioId })) } } : {}),
-      responsavel: input.responsavel?.trim() || null, ocorrenciaId: input.ocorrenciaId ?? null,
+      ...(await resolverResponsavelTx(tx, input)), ocorrenciaId: input.ocorrenciaId ?? null,
       tarefaId: input.tarefaId ?? null, operacaoServicoId, ...(desvioProtocoloSnapshot ? { desvioProtocoloSnapshot } : {}) };
     return { dadosCriacao, desvioProtocoloSnapshot };
 }

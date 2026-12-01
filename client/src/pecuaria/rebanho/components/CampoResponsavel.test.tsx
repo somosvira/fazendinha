@@ -38,7 +38,7 @@ describe("CampoResponsavel (#404)", () => {
     fireEvent.click(screen.getByRole("combobox", { name: "Responsável" }));
     fireEvent.click(await screen.findByRole("option", { name: "Pessoa de fora da fazenda…" }));
     expect(responsavelIncompleto(ultimo)).toBe(true);
-    fireEvent.change(screen.getByLabelText("Nome de quem fez"), { target: { value: " Dr. Paulo " } });
+    fireEvent.change(screen.getByLabelText("Nome do responsável"), { target: { value: " Dr. Paulo " } });
     expect(responsavelParaPayload(ultimo)).toEqual({ responsavel: "Dr. Paulo" });
   });
 

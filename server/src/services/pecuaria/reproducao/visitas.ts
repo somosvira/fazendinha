@@ -1,3 +1,4 @@
+import { resolverResponsavelTx } from "../responsaveis/responsaveis.js";
 import { permiteAvaliacaoAptidao } from "./elegibilidade.calc.js";
 import { obterElegibilidadesNaDataTx } from "./elegibilidade.js";
 import { registrarToqueAptidaoTx } from "./toque-aptidao.js";
@@ -94,7 +95,7 @@ export async function criarVisitaTx(tx: Prisma.TransactionClient, input: z.infer
   const { chave: _chave, ...dados } = input;
   const executar = async () => {
     const visita = await tx.visitaVeterinaria.create({
-      data: { ...dados, data: dia(input.data), criadoPorId: usuarioId },
+      data: { ...dados, ...(await resolverResponsavelTx(tx, input)), data: dia(input.data), criadoPorId: usuarioId },
     });
     await auditar(tx, {
       entidade: "VisitaVeterinaria", entidadeId: visita.id,

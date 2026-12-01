@@ -1,3 +1,4 @@
+import { resolverResponsavelTx } from "../responsaveis/responsaveis.js";
 import { conferirImpactosTx, aplicarImpactosTx, type ConfirmacaoImpacto } from "../reproducao/impactos.js";
 import { reconciliarAlertasReprodutivosAnimalTx } from "../reproducao/alertas/produtor.js";
 import { custoAplicacao } from "./custo-aplicacao.js";
@@ -37,6 +38,7 @@ export type AplicacaoInput = {
   finalidade?: FinalidadeAplicacao;
   tipoAplicacaoId?: string;
   responsavel?: string | null;
+  responsavelUsuarioId?: number | null;
   estadoCarenciaLeite?: "INFORMADO" | "NAO_INFORMADO" | "NAO_APLICAVEL";
   estadoCarenciaCarne?: "INFORMADO" | "NAO_INFORMADO" | "NAO_APLICAVEL";
   justificativaCarenciaLeite?: string | null;
@@ -220,7 +222,7 @@ export async function prepararAplicacaoTx(tx: Prisma.TransactionClient, input: A
       animalId: dados.animalId, propriedadeId: dados.propriedadeId, produtoId: dados.produtoId ?? null,
       nomeProdutoAplicado: origem.nomeProdutoAplicado, ocorrenciaId: dados.ocorrenciaId ?? null, tarefaId: dados.tarefaId ?? null,
       data, aplicadaEm: dados.aplicadaEm ? new Date(dados.aplicadaEm) : null, precisaoTemporal: dados.aplicadaEm ? "HORA" : "DIA", finalidade: dados.finalidade,
-      tipoAplicacaoId: tipoAplicacao!.id, tipoAplicacaoNomeSnapshot: tipoAplicacao!.nome, responsavel: input.responsavel?.trim() || null,
+      tipoAplicacaoId: tipoAplicacao!.id, tipoAplicacaoNomeSnapshot: tipoAplicacao!.nome, ...(await resolverResponsavelTx(tx, input)),
       estadoCarenciaLeite: estadoLeite, estadoCarenciaCarne: estadoCarne,
       justificativaCarenciaLeite: input.justificativaCarenciaLeite ?? null, justificativaCarenciaCarne: input.justificativaCarenciaCarne ?? null,
       aptidaoCarenciaSnapshot: destino?.aptidao ?? null,

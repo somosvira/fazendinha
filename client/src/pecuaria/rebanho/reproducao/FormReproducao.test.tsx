@@ -29,6 +29,7 @@ vi.mock("../api", () => ({
   listarLotes: vi.fn().mockResolvedValue([]),
   listarMaterialGenetico: vi.fn().mockResolvedValue([]),
 }));
+vi.mock("../components/responsaveis-api", () => ({ listarResponsaveis: vi.fn().mockResolvedValue({ itens: [{ id: 3, nome: "Fellipe" }] }) }));
 vi.mock("../bezerreiro/api",()=>({consultarBezerreiro:vi.fn()}));
 vi.mock("../nutricao/api",()=>({listarPartidasNutricionais:vi.fn().mockResolvedValue([])}));
 vi.mock("../sanidade/api", () => ({
@@ -212,7 +213,9 @@ it("preserva desconhecidos e envia complementos reais com chave estável no reen
   render(<FormReproducao acao="parto" painel={painel} animalInicial="a" dataInicial="2026-10-13" onFechar={vi.fn()} onSalvo={vi.fn()}/>);
   await alterarControle(screen.getByLabelText("Hora"),{target:{value:"05:40"}});
   fireEvent.click(screen.getByLabelText("Horário estimado"));
-  await alterarControle(screen.getByLabelText(/Responsável pelo parto/),{target:{value:"Maria"}});
+  fireEvent.click(screen.getByRole("combobox",{name:/Responsável pelo parto/}));
+  fireEvent.click(await screen.findByRole("option",{name:"Pessoa de fora da fazenda…"}));
+  await alterarControle(screen.getByLabelText("Nome do responsável"),{target:{value:"Maria"}});
   await alterarControle(screen.getByLabelText("Peso ao nascer (kg)"),{target:{value:"39"}});
   fireEvent.click(screen.getByRole("button",{name:"Pós-parto"}));
   fireEvent.click(within(screen.getByRole("group", { name: "Retenção de placenta" })).getByRole("radio", { name: "Não" }));

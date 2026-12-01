@@ -6,7 +6,7 @@ import { RebanhoError } from "../rebanho/regras.js";
 
 export const TIPO_EXAME_REPRODUTIVO = "b0400000-0000-4000-8000-000000000001";
 type DadosAvaliacao = Pick<AvaliacaoReprodutiva, "animalId" | "data" | "resultado"> &
-  Partial<Omit<AvaliacaoReprodutiva, "animalId" | "data" | "resultado">> & { resultadoAptidao?: "APTO" | "NAO_APTO" | "INCONCLUSIVO" | null; retornoAptidaoEm?: Date | null; decisaoIatf?: "INDICAR" | "NAO_INDICAR" | null; responsavel?: string | null; realizadoSemDG?: boolean; parcial?: boolean; itensRealizados?: boolean; sexagemInconclusivaSemDG?: boolean; contextualSnapshot?: Prisma.InputJsonValue; tipoExameId?: string; formatoExameHash?: string; finalidade?: "DIAGNOSTICO" | "RECONFIRMACAO" | "SEXAGEM"; resultados?: ObservacaoExame[] };
+  Partial<Omit<AvaliacaoReprodutiva, "animalId" | "data" | "resultado">> & { resultadoAptidao?: "APTO" | "NAO_APTO" | "INCONCLUSIVO" | null; retornoAptidaoEm?: Date | null; decisaoIatf?: "INDICAR" | "NAO_INDICAR" | null; responsavel?: string | null; responsavelUsuarioId?: number | null; realizadoSemDG?: boolean; parcial?: boolean; itensRealizados?: boolean; sexagemInconclusivaSemDG?: boolean; contextualSnapshot?: Prisma.InputJsonValue; tipoExameId?: string; formatoExameHash?: string; finalidade?: "DIAGNOSTICO" | "RECONFIRMACAO" | "SEXAGEM"; resultados?: ObservacaoExame[] };
 
 /** Valida formato versionado e resultados sem gravar a evidência. */
 export async function prepararEvidenciaAvaliacaoTx(tx: Prisma.TransactionClient, dados: DadosAvaliacao) {
@@ -47,7 +47,7 @@ export async function registrarEvidenciaAvaliacaoTx(tx: Prisma.TransactionClient
     id, animalId: dados.animalId, propriedadeId: dados.propriedadeId, tipoExameId,
     data: dados.data, origem: dados.origem ?? "MANUAL", status: dados.status ?? "VALIDO",
     motivoAnulacao: dados.motivoAnulacao, anuladoEm: dados.anuladoEm,
-    criadoEm: dados.criadoEm, criadoPorId: dados.criadoPorId, responsavel: dados.responsavel,
+    criadoEm: dados.criadoEm, criadoPorId: dados.criadoPorId, responsavel: dados.responsavel, responsavelUsuarioId: dados.responsavelUsuarioId ?? null,
     formatoSnapshot: { nome: tipo.nome, tipoResultado: "MULTIPLO", versao: tipo.versaoFormato, campos: tipo.campos },
     ...(dados.contextualSnapshot ? { avaliacaoContextualSnapshot: dados.contextualSnapshot } : {}),
     finalidades, finalidadePrincipal: finalidade, realizacao: dados.resultado === "NAO_AVALIADO" && !dados.realizadoSemDG ? "NAO_REALIZADO" : "REALIZADO",

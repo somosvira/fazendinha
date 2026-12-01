@@ -1,4 +1,5 @@
 import { ConfirmacaoCiencia } from "../../../components/ConfirmacaoCiencia";
+import { CampoResponsavel, RESPONSAVEL_VAZIO, comoResponsavel, responsavelIncompleto, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
 import type { ConfirmacaoImpacto } from "../sanidade/impactos-api";
 import { AjudaDestinoBezerreiro, useSugestaoBezerreiro } from "../bezerreiro/useSugestaoBezerreiro";
 import { Button } from "../../../components/ui/button";
@@ -17,17 +18,19 @@ export type DadosParto = {
   desfecho: "NASCIMENTO" | "ABORTO";
   hora: string; horarioEstimado: boolean;
   induzido: string; dificuldade: string; assistenciaDescricao: string;
-  responsavel: string; observacao: string; retencaoPlacenta: string; grauRetencaoPlacenta: string;
+  responsavel: Responsavel; observacao: string; retencaoPlacenta: string; grauRetencaoPlacenta: string;
   escoreAtivo: boolean; escoreData: string; escoreValor: string; escalaMin: string; escalaMax: string; escalaDescricao: string;
   retencaoAcao: string; doencaId: string; ocorrenciaId: string; retencaoData: string;
   pesoAcao: string; pesagemId: string; pesoKg: string; pesoData: string;
 };
-export const dadosPartoVazios = (): DadosParto => ({ desfecho: "NASCIMENTO", hora: "", horarioEstimado: false, induzido: "", dificuldade: "", assistenciaDescricao: "", responsavel: "", observacao: "", retencaoPlacenta: "", grauRetencaoPlacenta: "", escoreAtivo: false, escoreData: "", escoreValor: "", escalaMin: "", escalaMax: "", escalaDescricao: "", retencaoAcao: "", doencaId: "", ocorrenciaId: "", retencaoData: "", pesoAcao: "", pesagemId: "", pesoKg: "", pesoData: "" });
+export const dadosPartoVazios = (): DadosParto => ({ desfecho: "NASCIMENTO", hora: "", horarioEstimado: false, induzido: "", dificuldade: "", assistenciaDescricao: "", responsavel: RESPONSAVEL_VAZIO, observacao: "", retencaoPlacenta: "", grauRetencaoPlacenta: "", escoreAtivo: false, escoreData: "", escoreValor: "", escalaMin: "", escalaMax: "", escalaDescricao: "", retencaoAcao: "", doencaId: "", ocorrenciaId: "", retencaoData: "", pesoAcao: "", pesagemId: "", pesoKg: "", pesoData: "" });
 export const triEstado = (valor: string) => valor === "" ? null : valor === "SIM";
 export function camposPartoPayload(v: DadosParto, data: string, impacto?: ConfirmacaoImpacto) {
   return {
     desfecho: v.desfecho, induzido: triEstado(v.induzido), dificuldade: triEstado(v.dificuldade),
-    assistenciaDescricao: v.assistenciaDescricao || null, responsavel: v.responsavel || null,
+    assistenciaDescricao: v.assistenciaDescricao || null,
+    // Sem responsável, a correção limpa o campo; com pessoa da fazenda vai o vínculo (#404).
+    ...(comoResponsavel(v.responsavel).tipo === "nenhum" ? { responsavel: null } : responsavelParaPayload(comoResponsavel(v.responsavel))),
     observacao: v.observacao || null, retencaoPlacenta: triEstado(v.retencaoPlacenta), grauRetencaoPlacenta: v.retencaoPlacenta === "SIM" && v.grauRetencaoPlacenta ? Number(v.grauRetencaoPlacenta) : null,
     ocorridoEm: v.hora ? dataHoraISO(`${data}T${v.hora}`) : null,
     horarioEstimado: !!v.hora && v.horarioEstimado,
@@ -84,7 +87,7 @@ export function PostParto({ valor, onChange, animalId, propriedadeId, escoreRef,
     reqV4<{ historicoPesagens: HistoricoPesagem[] }>(`/animais/${encodeURIComponent(animalId)}`, undefined, "GET", propriedadeId).then(f => { if (ativo) setPesagens(f.historicoPesagens); }).catch(e => { if (ativo) setErro(e.message); }).finally(() => { if (ativo) setCarregando(false); });
     return () => { ativo = false; };
   }, [animalId, valor.pesoAcao, propriedadeId]);
-  function mudar(campo: keyof DadosParto, v: string) { onChange({ ...valor, [campo]: v }); }
+  function mudar<K extends keyof DadosParto>(campo: K, v: DadosParto[K]) { onChange({ ...valor, [campo]: v }); }
   function mudarPeso(pesoAcao: string) {
     onChange({ ...valor, pesoAcao, pesagemId: "" });
   }
@@ -272,7 +275,7 @@ export function PartoCampos({ valor, onChange, crias, setCrias, lotes, lactacao,
   }, [destino, lotes, crias, setCrias, propriedadeId, lotesCarregando]);
   const destinoPendente = valor.desfecho === "NASCIMENTO" && crias.some((c, i) => c.viva && !c.loteId && !escolhasManuais.current.has(i) && (lotesCarregando || sugestaoBezerreiro.carregando || sugestaoBezerreiro.perfis.length > 1));
   useEffect(() => {onDestinoPendente?.(destinoPendente);}, [destinoPendente, onDestinoPendente]);
-  function mudar(campo: keyof DadosParto, v: string) { onChange({ ...valor, [campo]: v }); }
+  function mudar<K extends keyof DadosParto>(campo: K, v: DadosParto[K]) { onChange({ ...valor, [campo]: v }); }
   function cria(i: number, v: Partial<CriaInput>) { setCrias(crias.map((c, j) => j === i ? { ...c, ...v } : c)); }
   return <>
     <div className="grid gap-4">
@@ -282,7 +285,7 @@ export function PartoCampos({ valor, onChange, crias, setCrias, lotes, lactacao,
       <div className="grid items-start gap-3 sm:grid-cols-2"><Segmentado rotulo="Desfecho" obrigatorio valor={valor.desfecho} onChange={v => onChange({ ...valor, desfecho: v as DadosParto["desfecho"] })} opcoes={[["NASCIMENTO", "Nascimento"], ["ABORTO", "Aborto"]]} /><div className="flex flex-wrap items-end gap-3"><label className="grid min-w-0 flex-1 gap-1 text-sm">Hora<Input className={classeInput} type="time" value={valor.hora} onChange={e => onChange({ ...valor, hora: e.target.value, horarioEstimado: e.target.value ? valor.horarioEstimado : false })} /></label><label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" disabled={!valor.hora} checked={valor.horarioEstimado} onChange={e => onChange({ ...valor, horarioEstimado: e.target.checked })} /> Horário estimado</label></div></div>
       <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-2"><CamposTriEstado segmentado rotulo="Parto induzido" valor={valor.induzido} onChange={v => mudar("induzido", v)} /><CamposTriEstado segmentado rotulo="Dificuldade no parto" valor={valor.dificuldade} onChange={v => mudar("dificuldade", v)} /></div>
       <div className="grid items-start gap-3 border-t border-border pt-4 sm:grid-cols-2"><label className="grid gap-1 text-sm">Assistência<textarea className={classeInput} maxLength={1000} value={valor.assistenciaDescricao} onChange={e => mudar("assistenciaDescricao", e.target.value)} /></label>
-      <label className="grid gap-1 text-sm">Responsável pelo parto<Input className={classeInput} maxLength={160} value={valor.responsavel} onChange={e => mudar("responsavel", e.target.value)} /></label></div>
+      <div className="grid gap-3 text-sm"><CampoResponsavel id="parto-responsavel" rotulo="Responsável pelo parto" classeInput={classeInput} valor={comoResponsavel(valor.responsavel)} onChange={v => mudar("responsavel", v)} /></div></div>
       {valor.desfecho === "ABORTO" ? null : <><h3 className="font-semibold">Crias</h3>{crias.map((c, i) => <fieldset key={i} data-cria className="grid items-start gap-3 border-t border-border pt-4 sm:grid-cols-2"><legend className="sr-only">Cria {i + 1}</legend><div className="flex items-center justify-between rounded-md bg-surface-2 px-3 py-1 sm:col-span-2"><span className="font-semibold">Cria {i + 1}</span><Button variant="ghost" size="sm" aria-label={`Remover cria ${i + 1}`} type="button" onClick={() => { escolhasManuais.current = new Set([...escolhasManuais.current].filter(j => j !== i).map(j => j > i ? j - 1 : j)); automaticos.current = new Map([...automaticos.current].filter(([j]) => j !== i).map(([j, id]) => [j > i ? j - 1 : j, id])); setCrias(crias.filter((_, j) => j !== i)); requestAnimationFrame(() => { const grupos = partoRef.current?.querySelectorAll<HTMLElement>('[data-cria]'); (grupos?.[i]?.querySelector<HTMLElement>('input,button') ?? partoRef.current?.querySelector<HTMLElement>('[data-adicionar-cria]'))?.focus(); }); }}>Remover</Button></div><Segmentado rotulo="Sexo da cria" obrigatorio valor={c.sexo} onChange={v => cria(i, { sexo: v as CriaInput["sexo"] })} opcoes={[["F", "Fêmea"], ["M", "Macho"]]} /><Segmentado rotulo="Condição da cria" obrigatorio valor={c.viva ? "VIVA" : "NATIMORTA"} onChange={v => cria(i, { viva: v === "VIVA" })} opcoes={[["VIVA", "Viva"], ["NATIMORTA", "Natimorta"]]} /><label className="grid content-start gap-1 text-sm">Brinco<Input aria-label="Brinco" aria-describedby={`ajuda-brinco-${i}`} className={classeInput} maxLength={39} value={c.brinco ?? ""} onChange={e => cria(i, { brinco: e.target.value || undefined })} /><span id={`ajuda-brinco-${i}`} className="text-xs text-ink-3">Sem brinco, a cria viva recebe identificação provisória.</span></label><label className="grid content-start gap-1 text-sm">Peso ao nascer (kg)<Input className={classeInput} type="number" min="0.001" max="99999" step="any" value={c.pesoKg ?? ""} onChange={e => cria(i, { pesoKg: e.target.value ? Number(e.target.value) : undefined })} /></label><label className="grid gap-1 text-sm"><span>Finalidade <span aria-hidden="true">*</span></span><SelectCampo aria-required="true" className={classeInput} value={c.aptidao} onValueChange={novoValor => cria(i, { aptidao: novoValor as CriaInput["aptidao"] })}><option value="LEITE">Leite</option><option value="CORTE">Corte</option><option value="REPRODUCAO">Reprodução</option></SelectCampo></label><label className="grid gap-1 text-sm">Lote da cria<SelectCampo data-destino-pendente={(lotesCarregando || sugestaoBezerreiro.carregando || sugestaoBezerreiro.perfis.length > 1) && c.viva && !c.loteId && !escolhasManuais.current.has(i) ? "true" : undefined} className={classeInput} value={(lotesCarregando || sugestaoBezerreiro.carregando || sugestaoBezerreiro.perfis.length > 1) && c.viva && !c.loteId && !escolhasManuais.current.has(i) ? "__escolher__" : c.loteId ?? "__sem_lote__"} onValueChange={novoValor => { if (!novoValor) return; escolhasManuais.current.add(i); automaticos.current.delete(i); cria(i, { loteId: novoValor === "__sem_lote__" ? undefined : novoValor }); }}>{(lotesCarregando || sugestaoBezerreiro.carregando || sugestaoBezerreiro.perfis.length > 1) && c.viva && !c.loteId && !escolhasManuais.current.has(i) && <option value="__escolher__" disabled>Escolha o lote de destino</option>}<option value="__sem_lote__">Sem lote informado</option>{lotes.map(l => <option key={l.id} value={l.id}>{l.nome}</option>)}</SelectCampo></label>{c.viva && lotesCarregando && <p role="status" className="text-sm text-ink-3 sm:col-span-2">Carregando lotes do sítio…</p>}{c.viva && <AjudaDestinoBezerreiro sugestao={sugestaoBezerreiro} loteId={c.loteId} elegivel/>}</fieldset>)}<Button data-adicionar-cria variant="outline" type="button" disabled={crias.length >= 10} onClick={() => setCrias([...crias, { viva: true, sexo: "F", aptidao: "LEITE" }])}>+ Adicionar cria</Button></>}
       {valor.desfecho==="ABORTO"?<label className="grid gap-1 text-sm"><span>Explicação do aborto <span aria-hidden="true">*</span></span><textarea ref={explicacaoRef} aria-describedby="explicacao-aborto-ajuda" className={classeInput} required minLength={5} maxLength={1000} value={valor.observacao} onChange={e=>mudar("observacao",e.target.value)}/><span id="explicacao-aborto-ajuda">Descreva a observação e o contexto; a causa clínica pode ser desconhecida.</span></label>:<label className="grid gap-1 text-sm">Observações do parto<textarea className={classeInput} maxLength={1000} value={valor.observacao} onChange={e => mudar("observacao", e.target.value)} /></label>}
       <ConfirmacaoCiencia id="registrar-lactacao-parto" checked={lactacao} onChange={setLactacao}>Registrar início de lactação</ConfirmacaoCiencia>
@@ -296,6 +299,7 @@ export const escoreNumericoValido = (valor: string) => !!valor.trim() && /^[+-]?
 export function validarDadosParto(v: DadosParto, anterior?: Pick<DadosParto, "desfecho" | "observacao">): string | null {
   const exigeExplicacao = !anterior || anterior.desfecho !== "ABORTO" || v.observacao !== anterior.observacao;
   if (v.desfecho === "ABORTO" && exigeExplicacao && v.observacao.trim().length < 5) return "Informe a explicação do aborto com pelo menos 5 caracteres.";
+  if (responsavelIncompleto(comoResponsavel(v.responsavel))) return "Informe o nome de quem fez o parto ou escolha uma pessoa da fazenda.";
   if (v.escoreAtivo && !escoreNumericoValido(v.escoreValor)) return "Informe um valor numérico para o escore na aba Pós-parto.";
   if (v.retencaoPlacenta === "SIM" && v.retencaoAcao === "CRIAR" && (!v.doencaId || !v.retencaoData)) return "Informe a doença e a data real da ocorrência na aba Pós-parto.";
   if (v.retencaoPlacenta === "SIM" && v.retencaoAcao === "VINCULAR" && !v.ocorrenciaId) return "Selecione a ocorrência de retenção na aba Pós-parto.";

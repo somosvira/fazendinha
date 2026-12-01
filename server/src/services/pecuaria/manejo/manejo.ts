@@ -1,3 +1,4 @@
+import { resolverResponsavelTx } from "../responsaveis/responsaveis.js";
 import crypto from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../../db.js";
@@ -51,7 +52,7 @@ export async function registrarPesagensColetivas(input: { chave: string; proprie
 }
 
 async function registrarManejoTx(tx: Prisma.TransactionClient, input: { chave?: string; animalId: string; propriedadeId: number; data: string; tipo: "DESMAMA" | "CASTRACAO";
-  pesoKg?: number | null; responsavel?: string | null; observacao?: string | null }, usuarioId: number | null) {
+  pesoKg?: number | null; responsavel?: string | null; responsavelUsuarioId?: number | null; observacao?: string | null }, usuarioId: number | null) {
     await travarAnimais(tx, [input.animalId]);
     const animal = await conferirAnimal(tx, input.animalId, input.propriedadeId, input.data);
     if (input.tipo === "CASTRACAO" && animal.sexo !== "M") throw new RebanhoError("VALIDACAO", "Castração só se aplica a animal macho", "tipo");
@@ -66,7 +67,7 @@ async function registrarManejoTx(tx: Prisma.TransactionClient, input: { chave?: 
       observacao: `Peso no manejo: ${input.tipo.toLowerCase()}`, criadoPorId: usuarioId } }) : null;
     const manejo = await tx.manejoAnimal.create({ data: { animalId: input.animalId, propriedadeId: input.propriedadeId,
       data: dia(input.data), tipo: input.tipo, pesagemId: pesagem?.id ?? null,
-      responsavel: input.responsavel?.trim() || null, observacao: input.observacao?.trim() || null } });
+      ...(await resolverResponsavelTx(tx, input)), observacao: input.observacao?.trim() || null } });
     await auditar(tx, { entidade: "ManejoAnimal", entidadeId: manejo.id, animalId: input.animalId, propriedadeId: input.propriedadeId,
       acao: "REGISTRO", usuarioId, depois: manejo });
     if (pesagem) await auditar(tx, { entidade: "Pesagem", entidadeId: pesagem.id, animalId: input.animalId,

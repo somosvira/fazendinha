@@ -1,6 +1,6 @@
 // Responsável por um procedimento (#404): escolhe uma pessoa da fazenda (usuário ativo com acesso à
 // Pecuária) ou "Pessoa de fora da fazenda", com o nome digitado. Quem lança o registro é gravado à parte.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CampoFormulario } from "../../../financeiro/PainelCadastro";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
 import { Input } from "../../../components/ui/input";
@@ -19,6 +19,19 @@ export function responsavelParaPayload(valor: Responsavel): { responsavelUsuario
   if (valor.tipo === "usuario") return { responsavelUsuarioId: valor.id };
   if (valor.tipo === "externo" && valor.nome.trim()) return { responsavel: valor.nome.trim() };
   return {};
+}
+
+/** Registro gravado → valor do campo: com vínculo é a pessoa da fazenda; só com nome, alguém de fora (ou registro antigo). */
+export function responsavelDoRegistro(registro: { responsavel?: string | null; responsavelUsuarioId?: number | null }): Responsavel {
+  if (registro.responsavelUsuarioId != null) return { tipo: "usuario", id: registro.responsavelUsuarioId, nome: registro.responsavel ?? "" };
+  return registro.responsavel?.trim() ? { tipo: "externo", nome: registro.responsavel } : RESPONSAVEL_VAZIO;
+}
+
+/** Rascunhos de antes do campo guardavam o texto: normaliza para o valor do campo. */
+export function comoResponsavel(valor: unknown): Responsavel {
+  if (typeof valor === "string") return valor.trim() ? { tipo: "externo", nome: valor } : RESPONSAVEL_VAZIO;
+  if (valor && typeof valor === "object" && "tipo" in valor) return valor as Responsavel;
+  return RESPONSAVEL_VAZIO;
 }
 
 /** Ligado e incompleto: pessoa de fora sem nome. */
@@ -43,6 +56,7 @@ export function CampoResponsavel({ id, rotulo, valor, onChange, obrigatorio = fa
 }) {
   const [pessoas, setPessoas] = useState<{ id: number; nome: string }[] | null>(null);
   const [erro, setErro] = useState(false);
+  const campoNome = useRef<HTMLInputElement>(null);
   useEffect(() => {
     let vivo = true;
     carregarPessoas().then((lista) => { if (vivo) setPessoas(lista); }).catch(() => { if (vivo) setErro(true); });
@@ -56,18 +70,23 @@ export function CampoResponsavel({ id, rotulo, valor, onChange, obrigatorio = fa
   const foraDaLista = valor.tipo === "usuario" && pessoas && !pessoas.some((p) => p.id === valor.id);
 
   return <>
-    <CampoFormulario id={id} rotulo={rotulo} obrigatorio={obrigatorio} ajuda="Pessoas ativas com acesso à Pecuária. Para quem não usa o sistema, escolha Pessoa de fora da fazenda."
-      erro={erro ? "Não foi possível carregar as pessoas da fazenda. Use Pessoa de fora da fazenda ou tente de novo." : undefined}>
+    <CampoFormulario id={id} rotulo={rotulo} obrigatorio={obrigatorio} ajuda="Pessoas ativas com acesso à Pecuária. Para quem não usa o sistema, escolha Pessoa de fora da fazenda.">
       {(p) => <SelectCampo {...p} className={classeInput} required={obrigatorio} value={selecionado}
-        onValueChange={(v) => onChange(v === "" ? RESPONSAVEL_VAZIO : v === EXTERNO ? { tipo: "externo", nome: valor.tipo === "externo" ? valor.nome : "" } : { tipo: "usuario", id: Number(v), nome: pessoas?.find((p) => p.id === Number(v))?.nome ?? "" })}>
+        onValueChange={(v) => {
+          onChange(v === "" ? RESPONSAVEL_VAZIO : v === EXTERNO ? { tipo: "externo", nome: valor.tipo === "externo" ? valor.nome : "" } : { tipo: "usuario", id: Number(v), nome: pessoas?.find((p) => p.id === Number(v))?.nome ?? "" });
+          // O seletor devolve o foco a si mesmo ao fechar; o nome recebe o foco logo depois.
+          if (v === EXTERNO) window.setTimeout(() => campoNome.current?.focus(), 0);
+        }}>
         <option value="">{obrigatorio ? "Escolha quem fez" : "Não informado"}</option>
         {ordenadas.map((pessoa) => <option key={pessoa.id} value={String(pessoa.id)}>{pessoa.id === eu ? `${pessoa.nome} (você)` : pessoa.nome}</option>)}
         {foraDaLista && <option value={String(valor.id)}>{valor.nome || "Pessoa escolhida"} (inativa)</option>}
         <option value={EXTERNO}>Pessoa de fora da fazenda…</option>
       </SelectCampo>}
     </CampoFormulario>
-    {valor.tipo === "externo" && <CampoFormulario id={`${id}-externo`} rotulo="Nome de quem fez" obrigatorio ajuda="Veterinário, técnico ou prestador que não usa o sistema.">
-      {(p) => <Input {...p} className={classeInput} required maxLength={160} autoFocus value={valor.nome} onChange={(e) => onChange({ tipo: "externo", nome: e.target.value })} />}
+    {/* Falha ao carregar não invalida o campo: ainda dá para informar alguém de fora. */}
+    {erro && <p role="status" className="-mt-2 text-xs text-ink-3">Não foi possível carregar as pessoas da fazenda. Use Pessoa de fora da fazenda ou tente de novo mais tarde.</p>}
+    {valor.tipo === "externo" && <CampoFormulario id={`${id}-externo`} rotulo="Nome do responsável" obrigatorio ajuda="Veterinário, técnico ou prestador que não usa o sistema.">
+      {(p) => <Input {...p} ref={campoNome} className={classeInput} required maxLength={160} value={valor.nome} onChange={(e) => onChange({ tipo: "externo", nome: e.target.value })} />}
     </CampoFormulario>}
   </>;
 }
