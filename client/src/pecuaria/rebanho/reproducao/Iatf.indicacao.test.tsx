@@ -1,6 +1,6 @@
 import { reqProtocolo } from "../protocolos/api";
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Iatf } from "./Iatf";
 import { reqV4, type AnimalReprodutivo } from "./api";
@@ -110,6 +110,33 @@ it("preserva o rascunho se a API devolver calendário sem identificação do mod
  await screen.findByRole("button",{name:"Confirmar programação"});
 });
 
+it("mostra e foca somente o primeiro campo pendente da identificação", async () => {
+ render(<Iatf paginaProgramacao solicitarProgramacao propriedadeId={7} podeLancar />);
+ const avancar = await screen.findByRole("button", { name: "Ir para animais" });
+ const nome = screen.getByRole("textbox", { name: "Nome" });
+ const modelo = screen.getByRole("button", { name: "Modelo do protocolo" });
+ const inicio = screen.getByRole("textbox", { name: "Início previsto" });
+
+ fireEvent.click(avancar);
+ expect(screen.getByRole("alert").textContent).toBe("Informe o nome da programação.");
+ expect(nome.getAttribute("aria-invalid")).toBe("true");
+ expect(document.activeElement).toBe(nome);
+
+ mudarCampo(nome, { target: { value: "Grupo de teste" } });
+ expect(screen.queryByRole("alert")).toBeNull();
+ fireEvent.click(avancar);
+ expect(screen.getByRole("alert").textContent).toBe("Selecione um modelo publicado.");
+ expect(document.activeElement).toBe(modelo);
+
+ fireEvent.click(modelo);
+ fireEvent.click(await screen.findByRole("button", { name: "Protocolo publicado · versão 2" }));
+ fireEvent.click(avancar);
+ const erroData = screen.getByRole("alert");
+ expect(erroData.textContent).toBe("Informe a data de início prevista.");
+ expect(inicio.getAttribute("aria-describedby")).toBe(erroData.id);
+ expect(document.activeElement).toBe(inicio);
+});
+
 it("página dedicada confere o calendário antes da única gravação", async () => {
  const voltar = vi.fn();
  const abrir = vi.fn();
@@ -118,11 +145,12 @@ it("página dedicada confere o calendário antes da única gravação", async ()
    const resposta = await previaNormal(...args);
    return args[0] === "/programacoes/previa" ? {
      ...(resposta as object), avisosAptidao: [{ animalId: "a0", mensagem: "DEV-001: Aguarda exame", descricao: "Aguarda exame", motivos: ["EXAME_APTIDAO_NECESSARIO"] }],
+     consumoPrevisto: { itens: [{ produtoId: "p1", produto: "Produto previsto", unidade: "ML", quantidade: "4", saldo: "10", falta: "0" }], pendentes: [] },
    } : resposta;
  });
  const normal = vi.mocked(reqV4).getMockImplementation()!;
  vi.mocked(reqV4).mockImplementation(async (...args) => args[0] === "/reproducao/programacoes" && args[1] ? {id:"grupo-criado"} : args[0].includes("/visitas/selecoes/opcoes") ? { lotes: [], categorias: [], racas: [], protocolos: [], tiposExame: [] } : args[0] === "/visitas/selecoes/previa" ? { animais: [], total: 0 } : normal(...args));
- render(<Iatf paginaProgramacao solicitarProgramacao onCancelarProgramacao={voltar} onAbrirProgramacao={abrir} animais={[animal(0)]} animaisIndicadosInicialmente={["a0"]} propriedadeId={7} podeLancar/>);
+ render(<Iatf paginaProgramacao solicitarProgramacao onCancelarProgramacao={voltar} onAbrirProgramacao={abrir} animais={[animal(0), animal(1)]} animaisIndicadosInicialmente={["a0", "a1"]} propriedadeId={7} podeLancar/>);
  await screen.findByRole("heading", { name: "Programar protocolo" });
  expect(screen.queryByRole("dialog", { name: "Programar protocolo" })).toBeNull();
  mudarCampo(screen.getByRole("textbox", { name: "Nome" }), { target: { value: "Grupo da página" } });
@@ -136,28 +164,134 @@ it("página dedicada confere o calendário antes da única gravação", async ()
  fireEvent.click(screen.getByRole("button", { name: "Conferir insumos" }));
  fireEvent.click(await screen.findByRole("button", { name: "Ir para conferência" }));
  await screen.findByRole("switch", { name: "Estou ciente do aviso para 1 animal." });
+ const conferencia = within(screen.getByRole("region", { name: "Conferência do início coletivo" }));
+ expect(conferencia.getAllByRole("heading", { level: 3 }).map(titulo => titulo.textContent?.trim())).toEqual([
+   "Avisos do grupo", "Calendário previsto", "Participantes", "Consumo previsto",
+ ]);
  expect(document.activeElement?.classList.contains("programacao-conteudo")).toBe(true);
  fireEvent.keyDown(document.activeElement!, { key: " ", code: "Space" });
  expect(vi.mocked(reqV4).mock.calls.filter(([path]) => path === "/reproducao/programacoes")).toHaveLength(0);
  fireEvent.click(screen.getByRole("switch", { name: "Estou ciente do aviso para 1 animal." }));
  await screen.findByRole("button", { name: "Confirmar programação" });
  expect(vi.mocked(reqV4).mock.calls.filter(([path]) => path === "/reproducao/programacoes")).toHaveLength(0);
- fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
- fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
- fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+ const etapas = within(screen.getByRole("navigation", { name: "Etapas da programação" }));
+ fireEvent.click(etapas.getByRole("button", { name: "Protocolo" }));
  expect(screen.getByRole("textbox", { name: "Nome" })).toHaveProperty("value", "Grupo da página");
  expect(screen.getByText("Protocolo publicado · v2")).toBeTruthy();
  expect(voltar).not.toHaveBeenCalled();
- fireEvent.click(screen.getByRole("button", { name: "Ir para animais" }));
- await screen.findByRole("region", { name: "Seleção de participantes" });
+ fireEvent.click(etapas.getByRole("button", { name: "Conferência" }));
+ expect(await screen.findByRole("switch", { name: "Estou ciente do aviso para 1 animal." })).toHaveProperty("checked", true);
+ expect(vi.mocked(reqProtocolo).mock.calls.filter(([path]) => path === "/programacoes/previa")).toHaveLength(1);
+ const retirarSegundoAnimal = async () => {
+   fireEvent.click(etapas.getByRole("button", { name: "Animais" }));
+   fireEvent.click(screen.getByRole("checkbox", { name: "Marcar 101" }));
+   const abrirRetirada = screen.getByRole("button", { name: /Retirar marcados/ });
+   expect(abrirRetirada.getAttribute("data-variant")).toBe("destructive");
+   fireEvent.click(abrirRetirada);
+   const retirada = within(await screen.findByRole("dialog", { name: "Retirar animais do grupo?" }));
+   const tabela = within(retirada.getByRole("table", { name: "Participantes" }));
+   expect(tabela.getByRole("cell", { name: "101" })).toBeTruthy();
+   expect(tabela.queryByRole("cell", { name: "100" })).toBeNull();
+   const confirmarRetirada = retirada.getByRole("button", { name: "Retirar" });
+   expect(confirmarRetirada.getAttribute("data-variant")).toBe("destructive");
+   fireEvent.click(confirmarRetirada);
+ };
+ await retirarSegundoAnimal();
+ expect(etapas.getByRole("button", { name: "Insumos" })).toHaveProperty("disabled", true);
+ expect(etapas.getByRole("button", { name: "Conferência" })).toHaveProperty("disabled", true);
+ fireEvent.click(screen.getByRole("button", { name: /Desfazer/ }));
+ fireEvent.click(screen.getByRole("button", { name: "Conferir insumos" }));
+ await screen.findByRole("button", { name: "Ir para conferência" });
+ expect(vi.mocked(reqProtocolo).mock.calls.filter(([path]) => path === "/programacoes/previa").map(([, , body]) => body)).toMatchObject([
+   { animaisIds: ["a0", "a1"] },
+   { animaisIds: ["a0", "a1"] },
+ ]);
+ await retirarSegundoAnimal();
  fireEvent.click(screen.getByRole("button", { name: "Conferir insumos" }));
  fireEvent.click(await screen.findByRole("button", { name: "Ir para conferência" }));
- expect(await screen.findByRole("switch", { name: "Estou ciente do aviso para 1 animal." })).toHaveProperty("checked", true);
+ const cienciaAposRetirada = await screen.findByRole("switch", { name: "Estou ciente do aviso para 1 animal." });
+ expect(cienciaAposRetirada).toHaveProperty("checked", false);
+ expect(screen.getByRole("button", { name: "Confirmar programação" })).toHaveProperty("disabled", true);
+ expect(vi.mocked(reqProtocolo).mock.calls.filter(([path]) => path === "/programacoes/previa").map(([, , body]) => body)).toMatchObject([
+   { animaisIds: ["a0", "a1"] },
+   { animaisIds: ["a0", "a1"] },
+   { animaisIds: ["a0"] },
+ ]);
+ fireEvent.click(cienciaAposRetirada);
  await screen.findByRole("button", { name: "Confirmar programação" });
+ fireEvent.submit(document.getElementById("novo-iatf")!);
+ expect(vi.mocked(reqV4).mock.calls.filter(([path]) => path === "/reproducao/programacoes")).toHaveLength(0);
  fireEvent.click(screen.getByRole("button", { name: "Confirmar programação" }));
  await waitFor(() => expect(reqV4).toHaveBeenCalledWith("/reproducao/programacoes", expect.objectContaining({ propriedadeId: 7, nome: "Grupo da página", cienciaMotivosAptidao: [{ animalId: "a0", motivos: ["EXAME_APTIDAO_NECESSARIO"], descricao: "Aguarda exame" }], protocoloId: "protocolo", animais: [{animalId: "a0"}] }), "POST", 7));
  expect(abrir).toHaveBeenCalledWith("grupo-criado");
  expect(voltar).not.toHaveBeenCalled();
+});
+
+it("relança a prévia ao editar a identificação e bloqueia novas transições até receber a resposta", async () => {
+ const normal = vi.mocked(reqProtocolo).getMockImplementation()!;
+ let liberarPrevia: (() => void) | undefined;
+ let revalidar = false;
+ let descricaoAviso = "Aguarda exame";
+ vi.mocked(reqProtocolo).mockImplementation(async (...args) => {
+   const resposta = await normal(...args);
+   if (args[0] !== "/programacoes/previa") return resposta;
+   const motivos = ["EXAME_APTIDAO_NECESSARIO", "EXAME_ANULADO_REAVALIAR"];
+   if (revalidar) await new Promise<void>(liberar => { liberarPrevia = liberar; });
+   return {
+     ...(resposta as object),
+     avisosAptidao: [{
+       animalId: "a0",
+       mensagem: `${revalidar ? "Animal 100" : "100"}: ${descricaoAviso}`,
+       descricao: descricaoAviso,
+       motivos: revalidar ? motivos.reverse() : motivos,
+     }],
+   };
+ });
+ render(<Iatf paginaProgramacao solicitarProgramacao animais={[animal(0)]} animaisIndicadosInicialmente={["a0"]} propriedadeId={7} podeLancar/>);
+ const etapas = within(await screen.findByRole("navigation", { name: "Etapas da programação" }));
+ const passo = (name: string) => etapas.getByRole("button", { name });
+ expect(passo("Animais")).toHaveProperty("disabled", true);
+ expect(passo("Insumos")).toHaveProperty("disabled", true);
+ expect(passo("Conferência")).toHaveProperty("disabled", true);
+ mudarCampo(screen.getByRole("textbox", { name: "Nome" }), { target: { value: "Grupo em revisão" } });
+ fireEvent.click(screen.getByRole("button", { name: "Modelo do protocolo" }));
+ fireEvent.click(await screen.findByRole("button", { name: "Protocolo publicado · versão 2" }));
+ mudarCampo(screen.getByLabelText("Início previsto"), { target: { value: "2026-10-18" } });
+ fireEvent.click(screen.getByRole("button", { name: "Ir para animais" }));
+ fireEvent.click(await screen.findByRole("button", { name: "Conferir insumos" }));
+ fireEvent.click(await screen.findByRole("button", { name: "Ir para conferência" }));
+ const acharCiencia = () => screen.findByRole("switch", { name: "Estou ciente do aviso para 1 animal." });
+ fireEvent.click(await acharCiencia());
+ fireEvent.click(passo("Protocolo"));
+ mudarCampo(screen.getByRole("textbox", { name: "Nome" }), { target: { value: "" } });
+ fireEvent.click(passo("Conferência"));
+ expect(await screen.findByText("Informe o nome da programação.")).toBeTruthy();
+ expect(passo("Protocolo").getAttribute("aria-current")).toBe("step");
+ mudarCampo(screen.getByRole("textbox", { name: "Nome" }), { target: { value: "Grupo revisado" } });
+ revalidar = true;
+ fireEvent.click(passo("Conferência"));
+ expect(passo("Conferência")).toHaveProperty("disabled", true);
+ expect(passo("Animais")).toHaveProperty("disabled", true);
+ expect(screen.queryByRole("button", { name: "Confirmar programação" })).toBeNull();
+ await waitFor(() => expect(liberarPrevia).toBeTypeOf("function"));
+ await act(async () => liberarPrevia?.());
+ expect(passo("Conferência").getAttribute("aria-current")).toBe("step");
+ expect(within(screen.getByRole("complementary", { name: "Resumo da programação" })).getByRole("heading", { name: "Grupo revisado" })).toBeTruthy();
+ expect(await acharCiencia()).toHaveProperty("checked", true);
+ expect(screen.getByRole("button", { name: "Confirmar programação" })).toHaveProperty("disabled", false);
+ expect(vi.mocked(reqProtocolo).mock.calls.filter(([path]) => path === "/programacoes/previa")).toHaveLength(2);
+ expect(vi.mocked(reqV4).mock.calls.filter(([path]) => path === "/reproducao/programacoes")).toHaveLength(0);
+ revalidar = false;
+ descricaoAviso = "Exame anulado, reavaliar";
+ fireEvent.click(passo("Protocolo"));
+ mudarCampo(screen.getByRole("textbox", { name: "Nome" }), { target: { value: "Grupo com novo aviso" } });
+ fireEvent.click(passo("Conferência"));
+ expect(await acharCiencia()).toHaveProperty("checked", false);
+ expect(screen.getByRole("button", { name: "Confirmar programação" })).toHaveProperty("disabled", true);
+ fireEvent.click(passo("Protocolo"));
+ mudarCampo(screen.getByLabelText("Início previsto"), { target: { value: "2026-11-18" } });
+ expect(passo("Animais")).toHaveProperty("disabled", true);
+ expect(passo("Conferência")).toHaveProperty("disabled", true);
 });
 
 it("protege o rascunho ao cancelar ou voltar pela página de programação", async () => {
