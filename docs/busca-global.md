@@ -99,6 +99,8 @@ Filtros salvos da seleção de participantes são critérios reutilizáveis por 
 
 Eventos, lotes externos e vínculos do [piloto de leilões](pecuaria/leiloes.md) ficam fora da busca global enquanto o fluxo é interno e não possui destino navegável.
 
+A área Leilões entra na busca como páginas e ação: **Arremates e vendas**, **Condomínios** e **Registrar arremate**. Essas entradas exigem a área `leiloes`, e a ação exige também a permissão de lançar. Os registros de arremate e de condomínio ainda não têm família própria na busca de registros: indexá-los por animal ou por sócio exige uma fonte nova no servidor, com escopo de sítio e máscara de valores. Até lá, o animal que entra no rebanho pelo arremate continua encontrável pela ficha, e a compra pela operação no Financeiro.
+
 A conferência simulada de arremate é exclusiva do desenvolvimento local. A compra e a ficha, depois de confirmadas, seguem os destinos de Operações e Rebanho já indexados.
 
 Os destinos Aplicações no tablet, Aprovação e Templates por doença respeitam

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · Leilões · Condomínios</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Controles do mockup: não fazem parte da tela proposta -->
+<div class="mock-barra" role="region" aria-label="Cenários do mockup">
+  <strong>Mockup</strong>
+  <span>Cenário:</span>
+  <button type="button" data-cenario="lista" aria-pressed="true">Com condomínios</button>
+  <button type="button" data-cenario="vazia" aria-pressed="false">Nenhum condomínio ainda</button>
+  <button type="button" data-cenario="semvalores" aria-pressed="false">Usuário sem permissão de ver valores</button>
+  <span class="dica-mock">Clique numa linha para abrir o detalhe.</span>
+</div>
+
+<div class="shell">
+  <nav class="lateral" aria-label="Menu principal">
+    <div class="marca">Terrano</div>
+    <div class="sitio"><span class="suave">Sítio</span><strong>Sítio Boa Vista</strong></div>
+    <a class="item" href="#">Painel administrativo</a>
+    <div class="grupo">
+      <span class="grupo-titulo">Leilões</span>
+      <a class="item" href="index.html">Arremates e vendas</a>
+      <a class="item ativo" href="condominios.html" aria-current="page">Condomínios</a>
+    </div>
+    <div class="grupo recolhido"><span class="grupo-titulo">Financeiro <span class="seta">›</span></span></div>
+    <div class="grupo recolhido"><span class="grupo-titulo">Pecuária <span class="seta">›</span></span></div>
+  </nav>
+
+  <main class="app">
+    <!-- LISTA -->
+    <div data-vista="lista">
+      <header class="cabecalho">
+        <h1>Condomínios</h1>
+        <a class="botao primario" href="index.html">Registrar arremate</a>
+      </header>
+
+      <ul class="destaques" data-destaques aria-label="Resumo dos condomínios"></ul>
+
+      <div class="filtros" role="search">
+        <label class="busca">Buscar<input type="text" placeholder="Animal, registro ou sócio" data-busca></label>
+        <label>Sócio<select data-filtro-socio><option value="">Todos</option></select></label>
+        <label>Situação<select data-filtro-situacao><option value="ativos">Ativos</option><option value="encerrados">Encerrados</option><option value="todos">Todos</option></select></label>
+      </div>
+
+      <div class="tabela-cond" role="table" aria-label="Condomínios" data-tabela>
+        <div role="row" class="linha cab">
+          <span role="columnheader">Animal</span>
+          <span role="columnheader">Nossa parte</span>
+          <span role="columnheader">Sócios</span>
+          <span role="columnheader">Onde fica</span>
+          <span role="columnheader" class="num" data-col-valor>Investido</span>
+          <span role="columnheader" class="num" data-col-valor>A pagar</span>
+        </div>
+        <div data-linhas></div>
+      </div>
+      <p class="rodape-tabela suave" data-rodape></p>
+
+      <div class="vazio" data-vazio hidden>
+        <p><strong>Nenhum condomínio ainda.</strong></p>
+        <p class="suave">Quando você registrar um arremate com outros sócios, o animal, os percentuais e a nossa parte aparecem aqui.</p>
+        <a class="botao primario" href="index.html">Registrar arremate</a>
+      </div>
+    </div>
+
+    <!-- DETALHE -->
+    <div data-vista="detalhe" hidden>
+      <p class="trilha"><a href="#" data-voltar>Condomínios</a> <span aria-hidden="true">/</span> <span data-d-nome-trilha></span></p>
+      <header class="cabecalho detalhe-cab">
+        <div>
+          <h1 data-d-nome></h1>
+          <p class="suave" data-d-sub></p>
+          <p class="etiqueta-local" data-d-local></p>
+        </div>
+        <div class="acoes-cab">
+          <a class="botao secundario" href="#" data-d-ficha>Ficha do animal</a>
+          <button type="button" class="botao secundario" data-abrir-ajuste>Ajustar percentuais</button>
+        </div>
+      </header>
+
+      <div class="detalhe-grade">
+        <section class="painel">
+          <h2>Composição atual <span class="suave" data-d-desde></span></h2>
+          <div class="composicao" data-d-composicao></div>
+        </section>
+
+        <section class="painel" data-d-painel-parcelas>
+          <h2>Nossas parcelas</h2>
+          <div class="progresso" data-d-progresso></div>
+          <div class="parcelas-mini" role="table" aria-label="Próximas parcelas" data-d-proximas></div>
+          <a class="link" href="#" data-d-link-compra></a>
+        </section>
+
+        <section class="painel">
+          <h2>Origem</h2>
+          <dl class="origem" data-d-origem></dl>
+        </section>
+
+        <section class="painel">
+          <h2>Histórico da composição</h2>
+          <ol class="historico" data-d-historico></ol>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Diálogo: ajustar percentuais (AJUSTE manual, sem efeito financeiro) -->
+<div class="fundo-dialogo" data-dialogo hidden>
+  <div class="dialogo" role="dialog" aria-modal="true" aria-labelledby="titulo-ajuste">
+    <header>
+      <div><h2 id="titulo-ajuste">Ajustar percentuais</h2><p class="suave" data-aj-sub></p></div>
+      <button type="button" class="remover" aria-label="Fechar" data-fechar-ajuste>×</button>
+    </header>
+    <div class="dialogo-corpo">
+      <p class="aviso-info">Use para registrar um acerto entre os sócios, como uma cota que trocou de dono. A nossa parte não pode mudar aqui, porque isso gera lançamento financeiro. A venda e a compra de cota terão um fluxo próprio.</p>
+      <div class="socios" role="table" aria-label="Novos percentuais">
+        <div role="row" class="linha cab"><span role="columnheader">Sócio</span><span role="columnheader">Participação</span><span role="columnheader">Antes</span><span role="columnheader"><span class="sr">Ações</span></span></div>
+        <div data-aj-linhas></div>
+      </div>
+      <div class="acoes-socios"><button type="button" class="botao secundario" data-aj-add>+ Adicionar sócio</button><span class="soma" data-aj-soma role="status"></span></div>
+      <div class="grade-aj">
+        <label>Vale a partir de *<input type="text" value="01/12/2026"></label>
+        <label class="span-2">Motivo *<input type="text" placeholder="Ex.: João vendeu 10% para Marcos" data-aj-motivo></label>
+      </div>
+    </div>
+    <footer>
+      <button type="button" class="botao secundario" data-fechar-ajuste>Cancelar</button>
+      <button type="button" class="botao primario" data-aj-salvar disabled>Salvar nova composição</button>
+    </footer>
+  </div>
+</div>
+
+<script src="condominios.js"></script>
+</body>
+</html>
