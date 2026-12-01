@@ -11,10 +11,10 @@ import { listarCatalogo, listarCatalogoProdutos, obterReferenciaCatalogo, type I
 import { ICONES_TABELA } from "../components/iconesTabela";
 
 /** Dropdown buscável de fabricante, classificação técnica ou princípio ativo (cadastros do catálogo do sistema, só leitura). */
-export function SeletorCatalogoProduto({ tipo, rotulo, valor, onChange, somenteLeitura }: { tipo: TipoCatalogo; rotulo: string; valor: string; onChange: (id: string, item?: ItemCatalogo) => void; somenteLeitura?: boolean }) {
+export function SeletorCatalogoProduto({ tipo, rotulo, valor, onChange, somenteLeitura, erroCampo }: { tipo: TipoCatalogo; rotulo: string; valor: string; onChange: (id: string, item?: ItemCatalogo) => void; somenteLeitura?: boolean; erroCampo?: string }) {
   const buscar = useCallback(({ busca, selecionadoId }: { busca: string; selecionadoId?: string }) => listarCatalogo(tipo, { busca, pagina: 1, porPagina: 50, selecionadoId, ...(selecionadoId ? {} : { ativo: true }) }), [tipo]);
   if (somenteLeitura && !valor) return <p className="text-sm">{rotulo}: Não informado</p>;
-  return <SelectBuscavel<ItemCatalogo> rotulo={rotulo} valor={valor} onChange={onChange} buscar={buscar} somenteLeitura={somenteLeitura} />;
+  return <SelectBuscavel<ItemCatalogo> rotulo={rotulo} valor={valor} onChange={onChange} buscar={buscar} somenteLeitura={somenteLeitura} erroCampo={erroCampo} />;
 }
 
 export const rotuloUsoCatalogo = (i: Pick<ItemCatalogoProduto, 'usoSanitario' | 'usoNutricional' | 'usoGenetico'>) =>
