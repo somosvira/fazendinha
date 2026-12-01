@@ -20,6 +20,9 @@ import { PlanoContas } from "./PlanoContas";
 import { Acessos } from "./Acessos";
 import { PageHeader } from "../financeiro/financeiro-ui";
 import { Sitios } from "./configuracoes/Sitios";
+import { ConfiguracaoInicial } from "./configuracao-inicial/ConfiguracaoInicial";
+import { BannerConfiguracaoInicial, useStatusConfiguracaoInicial } from "./configuracao-inicial/BannerConfiguracaoInicial";
+import { ROTA_CONFIGURACAO_INICIAL } from "./configuracao-inicial/catalogo";
 
 type ConfSub = "categorias" | "sitios" | "acessos" | "pecuaria";
 
@@ -36,7 +39,7 @@ const SUB_BY_TAB: Partial<Record<Tab, ConfSub>> = {
   acessos: "acessos",
 };
 
-export function ConfiguracoesHub({ tab, onNav, isAdmin, podeCategorias = true, podePecuaria = false, podeLancarPecuaria = false, podeGerenciarAlertas = false }: {
+export function ConfiguracoesHub({ tab, onNav, isAdmin, podeCategorias = true, podePecuaria = false, podeLancarPecuaria = false, podeGerenciarAlertas = false, onSelecionarSitio }: {
   tab: Tab;
   onNav: (t: Tab) => void;
   isAdmin: boolean;
@@ -45,6 +48,7 @@ export function ConfiguracoesHub({ tab, onNav, isAdmin, podeCategorias = true, p
   podePecuaria?: boolean;
   podeLancarPecuaria?: boolean;
   podeGerenciarAlertas?: boolean;
+  onSelecionarSitio?: (id: number | null) => void;
 }) {
   const [path, setPath] = useState(window.location.pathname);
   useEffect(() => { const sync = () => setPath(window.location.pathname); window.addEventListener("popstate", sync); return () => window.removeEventListener("popstate", sync); }, []);
@@ -56,6 +60,11 @@ export function ConfiguracoesHub({ tab, onNav, isAdmin, podeCategorias = true, p
   // sub pedida pela rota (/configuracoes cai na primeira disponível); se o perfil
   // não pode a pedida (acessos sem admin, categorias sem permissão), usa a primeira
   // que ele pode. Sem nenhuma, mostra o estado vazio.
+  const statusInicial = useStatusConfiguracaoInicial();
+  // Configuração inicial (#412): página própria, sem as sub-abas.
+  if (path.startsWith(ROTA_CONFIGURACAO_INICIAL)) {
+    return <div className="shell-wide pagina-financeira financeiro-colorido"><ConfiguracaoInicial onSelecionarSitio={onSelecionarSitio} /></div>;
+  }
   const pedida = path.startsWith("/configuracoes/pecuaria") ? "pecuaria" : SUB_BY_TAB[tab];
   const atual: ConfSub | null = tabs.some((t) => t.id === pedida) ? pedida! : tabs[0]?.id ?? null;
 
@@ -73,8 +82,9 @@ export function ConfiguracoesHub({ tab, onNav, isAdmin, podeCategorias = true, p
       {!/^\/configuracoes\/pecuaria\/reproducao\/protocolos\/novo\/?$/.test(path) && <><div className="shell-wide pagina-financeira configuracoes-cabecalho" style={{ paddingBottom: 0 }}><PageHeader titulo="Configurações" /></div>
       <div className="configuracoes-navegacao px-[var(--gutter)] pt-2">
         <SubTabs tabs={tabs} active={atual} ariaLabel="Áreas de configurações" variant="financeiro" onSelect={(id) => id === "pecuaria" ? navegarPara("/configuracoes/pecuaria") : onNav(TAB_BY_SUB[id])} />
-      </div></>}
-      {atual === "pecuaria" && <div className="shell-wide pagina-financeira financeiro-colorido"><ConfiguracoesPecuaria podeLancar={podeLancarPecuaria} podeGerenciarAlertas={podeGerenciarAlertas} /></div>}
+      </div>
+      {statusInicial?.pendente && /^\/(configuracoes(\/pecuaria)?|acessos|configuracoes\/sitios|financeiro\/configuracoes\/categorias)\/?$/.test(path) && <div className="px-[var(--gutter)] pt-4"><BannerConfiguracaoInicial status={statusInicial} /></div>}</>}
+      {atual === "pecuaria" && <div className="shell-wide pagina-financeira financeiro-colorido"><ConfiguracoesPecuaria podeLancar={podeLancarPecuaria} podeGerenciarAlertas={podeGerenciarAlertas} statusInicial={statusInicial} /></div>}
       {atual === "categorias" && <PlanoContas onNav={onNav} />}
       {atual === "sitios" && isAdmin && <Sitios />}
       {atual === "acessos" && isAdmin && <Acessos />}

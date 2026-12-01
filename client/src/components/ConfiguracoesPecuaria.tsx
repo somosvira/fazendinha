@@ -20,6 +20,8 @@ import { Cadastros, type AbaCadastroRebanho } from "../pecuaria/rebanho/telas/Ca
 import { CadastrosSanitarios, type AbaCadastroSanitario } from "../pecuaria/rebanho/sanidade/CadastrosSanitarios";
 import { BuscaLista } from "./BuscaLista";
 import { Empty } from "@/financeiro/financeiro-ui";
+import type { StatusConfiguracaoInicial } from "./configuracao-inicial/api";
+import { EIXO_DO_GRUPO } from "./configuracao-inicial/catalogo";
 
 
 const GRUPOS = [
@@ -39,7 +41,7 @@ const CONFIG_NUTRICAO = [
   { nome: "Modelo e prazo de fechamento", descricao: "Baixa diária, conferência mensal e exceções por lote.", href: "/configuracoes/pecuaria/nutricao/fechamento" },
   { nome: "Leite no bezerreiro", descricao: "Fases, ofertas diárias e referências do colostro.", href: "/configuracoes/pecuaria/producao/bezerreiro" },
 ] as const;
-export function ConfiguracoesPecuaria({ podeLancar, podeGerenciarAlertas = false }: { podeLancar: boolean; podeGerenciarAlertas?: boolean }) {
+export function ConfiguracoesPecuaria({ podeLancar, podeGerenciarAlertas = false, statusInicial = null }: { podeLancar: boolean; podeGerenciarAlertas?: boolean; statusInicial?: StatusConfiguracaoInicial | null }) {
  const [localizacao, setLocalizacao] = useState(() => window.location.pathname + window.location.search);
  const path = localizacao.split("?")[0];
  const [busca, setBusca] = useState("");
@@ -82,9 +84,14 @@ export function ConfiguracoesPecuaria({ podeLancar, podeGerenciarAlertas = false
  const corresponde = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").includes(termo);
  const grupos = GRUPOS.map(g => ({ ...g, itens: g.itens.filter(i => corresponde(`${g.nome} ${i.nome}`)) })).filter(g => g.itens.length);
  const nutricao = CONFIG_NUTRICAO.filter(c => corresponde(`Nutrição ${c.nome} ${c.descricao}`));
+ // Enquanto a configuração inicial está em andamento, cada grupo mostra se o eixo está concluído (#412).
+ const tagEixo = (grupo: string) => {
+   const eixo = statusInicial?.pendente ? statusInicial.eixos.find(e => e.id === EIXO_DO_GRUPO[grupo]) : undefined;
+   return eixo ? <span className={`ci-tag ${eixo.concluido ? "ok" : "pend"} ml-auto`}>{eixo.concluido ? "Concluído" : "Pendente"}</span> : null;
+ };
  return <><div className="pec-config-busca"><BuscaLista rotulo="Buscar configuração" placeholder="Buscar categoria, raça, protocolo…" valor={busca} onChange={setBusca} /></div><div className="pec-config-grid">
-  {grupos.map(({ icon: Icon, ...g }) => <section key={g.id} className="pec-config-grupo"><h2><span className="fin-section-icon"><Icon size={20} aria-hidden /></span>{g.nome}</h2>{g.itens.map(i => <LinkCadastro key={i.id} href={"href" in i && i.href ? i.href : "/configuracoes/pecuaria/"+g.id+"/"+i.id}><span>{i.nome}</span><ChevronRight size={16} aria-hidden /></LinkCadastro>)}</section>)}
-  {nutricao.length > 0 && <section className="pec-config-grupo"><h2><span className="fin-section-icon"><Leaf size={20} aria-hidden /></span>Nutrição</h2>{nutricao.map(c => <LinkCadastro key={c.href} href={c.href}><span>{c.nome}</span><ChevronRight size={16} aria-hidden /></LinkCadastro>)}</section>}
+  {grupos.map(({ icon: Icon, ...g }) => <section key={g.id} className="pec-config-grupo"><h2><span className="fin-section-icon"><Icon size={20} aria-hidden /></span>{g.nome}{tagEixo(g.id)}</h2>{g.itens.map(i => <LinkCadastro key={i.id} href={"href" in i && i.href ? i.href : "/configuracoes/pecuaria/"+g.id+"/"+i.id}><span>{i.nome}</span><ChevronRight size={16} aria-hidden /></LinkCadastro>)}</section>)}
+  {nutricao.length > 0 && <section className="pec-config-grupo"><h2><span className="fin-section-icon"><Leaf size={20} aria-hidden /></span>Nutrição{tagEixo("nutricao")}</h2>{nutricao.map(c => <LinkCadastro key={c.href} href={c.href}><span>{c.nome}</span><ChevronRight size={16} aria-hidden /></LinkCadastro>)}</section>}
   {!grupos.length && !nutricao.length && <Empty>Nenhuma configuração corresponde à busca.</Empty>}
  </div></>;
 }

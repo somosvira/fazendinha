@@ -998,6 +998,7 @@ model Usuario {
   flags                    String[]
   status                   StatusUsuario                 @default(PENDENTE)
   dono                     Boolean                       @default(false)
+  configuracaoInicialDispensadaEm DateTime?
   ultimoAcesso             DateTime?
   sessoes                  Sessao[]
   tokens                   TokenAcesso[]
@@ -5278,4 +5279,18 @@ model TemplateAplicacoesTablet {
 
   @@id([propriedadeId, doencaId])
   @@schema("pecuaria")
+}
+
+/// Configuração inicial (#412): conferências de itens com padrão pronto e eixos que não se aplicam a um sítio.
+/// O restante do progresso é calculado dos próprios cadastros. Escopo "geral" ou o id do sítio.
+model ConferenciaConfiguracaoInicial {
+  id        String   @id @default(uuid())
+  item      String
+  escopo    String
+  tipo      String
+  usuarioId Int?
+  criadoEm  DateTime @default(now())
+
+  @@unique([item, escopo])
+  @@schema("public")
 }
