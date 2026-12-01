@@ -1,6 +1,6 @@
 import type { Tab } from "../components/Shell";
 
-export const TODAS_AREAS = ["financeiro", "pecuaria"] as const;
+export const TODAS_AREAS = ["financeiro", "pecuaria", "leiloes"] as const;
 export type AreaId = (typeof TODAS_AREAS)[number];
 
 const AREAS_LEGADAS_PECUARIA = new Set(["rebanho", "gado_corte"]);
@@ -10,6 +10,7 @@ const FINANCEIRO = new Set<Tab>(["dashboard", "gastos", "lancar", "caixinha", "p
 export function areaDaTab(tab: Tab): AreaId | null {
   const id = String(tab);
   if (id.startsWith("pec-")) return "pecuaria";
+  if (id.startsWith("lei-")) return "leiloes";
   return FINANCEIRO.has(tab) ? "financeiro" : null;
 }
 
@@ -35,4 +36,9 @@ export function normalizarAreas(areas: string[] | undefined): AreaId[] | undefin
     else if ((TODAS_AREAS as readonly string[]).includes(area)) resultado.add(area as AreaId);
   }
   return [...resultado];
+}
+
+/** Áreas que a barra lateral mostra: o dono vê todas (inclusive as criadas depois do cadastro dele). */
+export function areasDaBarraLateral(areas: string[] | undefined, dono: boolean): string[] {
+  return dono || !areas ? [...TODAS_AREAS] : areas;
 }

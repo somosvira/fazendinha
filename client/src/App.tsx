@@ -11,7 +11,7 @@ import { descartarTrabalhoAtivo, type TipoTrabalhoAtivo } from "./financeiro/des
 
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { type Tab, type NavTab } from "./components/Shell";
-import { abrirRotaNovaOperacao, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro, isSubrotaFinanceira, isSubrotaRebanho, tabToPath, pathToTab, DEFAULT_TAB, navegarPara, normalizarLocalizacaoPecuaria, normalizarRotaPecuaria, isSubrotaPecuaria } from "./router";
+import { abrirRotaNovaOperacao, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro, isSubrotaFinanceira, isSubrotaRebanho, tabToPath, pathToTab, DEFAULT_TAB, navegarPara, normalizarLocalizacaoPecuaria, normalizarRotaPecuaria, isSubrotaPecuaria, isSubrotaLeiloes } from "./router";
 import { Header } from "./components/Header";
 import { AppSidebar } from "./components/AppSidebar";
 import "./financeiro/financeiro-theme.css";
@@ -41,7 +41,7 @@ import { getToken, getUsuario, setSessao, clearSessao, type UsuarioSessao } from
 import { fetchMe, logout } from "./api/auth";
 import { destinoDepoisDoLogin, interpretarRotaAuth, paginaInicialAutorizada, podeAcessarCaminho, podeAcessarTab, urlSigninPara } from "./navegacaoAuth";
 import { ABAS, type User } from "./data/acessos";
-import { temAcessoArea, TODAS_AREAS } from "./lib/areas";
+import { areasDaBarraLateral, temAcessoArea, TODAS_AREAS } from "./lib/areas";
 import { BootSplash } from "./components/Loading";
 import { TerranoIntro } from "./components/TerranoIntro";
 import { LimiteCarregamentoArea } from "./components/LimiteCarregamentoArea";
@@ -52,6 +52,8 @@ import { EsqueletoPagina } from "./components/Esqueleto";
 const ConfiguracoesHub = lazy(() => import("./components/ConfiguracoesHub").then(m => ({ default: m.ConfiguracoesHub })));
 const IA = lazy(() => import("./components/IA").then(m => ({ default: m.IA })));
 const FinanceiroContent = lazy(() => import("./financeiro/FinanceiroContent").then(m => ({ default: m.FinanceiroContent })));
+const ArrematesModulo = lazy(() => import("./leiloes/LeiloesModulo").then(m => ({ default: m.ArrematesModulo })));
+const CondominiosModulo = lazy(() => import("./leiloes/LeiloesModulo").then(m => ({ default: m.CondominiosModulo })));
 const RebanhoContent = lazy(() => import("./pecuaria/rebanho/RebanhoContent").then(m => ({ default: m.RebanhoContent })));
 const Sanidade = lazy(() => import("./pecuaria/rebanho/sanidade/Sanidade").then(m => ({ default: m.Sanidade })));
 const BezerreiroModulo = lazy(() => import("./pecuaria/rebanho/bezerreiro/BezerreiroModulo").then(m => ({ default: m.BezerreiroModulo })));
@@ -401,7 +403,7 @@ export function App() {
     const filtrosUrl = deepLinkFiltros?.tab === tab
       ? `${tabToPath(tab)}?${new URLSearchParams(deepLinkFiltros.filtros).toString()}`
       : null;
-    const subrotaUrl = (isSubrotaFinanceira(tab, window.location.pathname) || isSubrotaRebanho(tab, window.location.pathname) || isSubrotaPecuaria(tab, window.location.pathname) || (tab === "estoque" && parseProdutoEstoqueId(window.location.pathname))) ? window.location.pathname + window.location.search + window.location.hash : null;
+    const subrotaUrl = (isSubrotaFinanceira(tab, window.location.pathname) || isSubrotaRebanho(tab, window.location.pathname) || isSubrotaPecuaria(tab, window.location.pathname) || isSubrotaLeiloes(tab, window.location.pathname) || (tab === "estoque" && parseProdutoEstoqueId(window.location.pathname))) ? window.location.pathname + window.location.search + window.location.hash : null;
     // sub-rota (ex.: /pecuaria/rebanho/animais?situacao=…) já traz a própria query:
     // tem prioridade, senão os filtros do deep-link reescreveriam o caminho para a raiz da aba
     const alvo = subrotaUrl ?? filtrosUrl ?? tabToPath(tab);
@@ -609,6 +611,10 @@ export function App() {
     ? <BezerreiroModulo key={propAtiva ?? "consolidado"} onSelecionarSitio={trocarPropriedade} podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} />
     : tab === "pec-leite"
     ? <LeiteModulo onSelecionarSitio={trocarPropriedade} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} key={propAtiva ?? "consolidado"} podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} podeFinanceiro={!!effectiveUser.dono || ((effectiveUser.areas ?? []).includes("financeiro") && effectiveUser.flags.includes("verValores"))} />
+    : tab === "lei-arremates"
+    ? <ArrematesModulo podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} verValores={!!effectiveUser.dono || effectiveUser.flags.includes("verValores")} podeVerFinanceiro={canAccessTab("lancar")} />
+    : tab === "lei-condominios"
+    ? <CondominiosModulo podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} verValores={!!effectiveUser.dono || effectiveUser.flags.includes("verValores")} podeVerFinanceiro={canAccessTab("lancar")} />
     : tab === "gerencial"
     ? <PainelGerencial locationRevision={locationRevision} propriedadeId={propAtiva} onPeriodo={periodo=>setDeepLinkFiltros({tab:"gerencial",filtros:{...periodo,...(propAtiva==null?{}:{propriedadeId:String(propAtiva)})}})}/>
     : tab === "estoque"
@@ -654,7 +660,7 @@ export function App() {
         onNav={navegarTab}
         financeiro={visibleTabs}
         isAdmin={isAdmin}
-        areas={effectiveUser.areas ?? [...TODAS_AREAS]}
+        areas={areasDaBarraLateral(effectiveUser.areas, !!effectiveUser.dono)}
         mobileOpen={mobileOpen}
         onMobileToggle={setMobileOpen}
         propAtiva={propAtiva}

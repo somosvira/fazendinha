@@ -10,7 +10,7 @@ export type Flag =
   | "revisarAplicacoesTablet"
   | "gerenciarTemplatesTablet";
 
-export const AREAS_IDS = ["financeiro", "pecuaria"] as const;
+export const AREAS_IDS = ["financeiro", "pecuaria", "leiloes"] as const;
 export type Area = (typeof AREAS_IDS)[number];
 const AREAS_LEGADAS_PECUARIA = new Set(["rebanho", "gado_corte"]);
 

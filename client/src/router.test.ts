@@ -242,3 +242,23 @@ it("unifica links antigos da Nutrição preservando contexto e detalhes", () => 
  expect(normalizarRotaPecuaria("/pecuaria/rebanho/nutricao?aba=configuracao&propriedadeId=2")).toBe("/configuracoes/pecuaria/nutricao/fechamento?propriedadeId=2");
  expect(pathToTab("/configuracoes/pecuaria/nutricao/fechamento")).toBe("config");
 });
+
+import { isNovoArremate, isSubrotaLeiloes, parseCondominioId } from "./router";
+describe("roteamento de Leilões", () => {
+  it("abas e caminhos canônicos", () => {
+    expect(tabToPath("lei-arremates")).toBe("/leiloes/arremates");
+    expect(tabToPath("lei-condominios")).toBe("/leiloes/condominios");
+    expect(pathToTab("/leiloes")).toBe("lei-arremates");
+    expect(pathToTab("/leiloes/arremates/novo")).toBe("lei-arremates");
+    expect(pathToTab("/leiloes/condominios/0b7a2f1e-4c1d-4b6e-9a3f-2d5c8e9f0a1b")).toBe("lei-condominios");
+  });
+  it("subrotas preservadas: novo arremate e detalhe do condomínio", () => {
+    const id = "0b7a2f1e-4c1d-4b6e-9a3f-2d5c8e9f0a1b";
+    expect(isNovoArremate("/leiloes/arremates/novo")).toBe(true);
+    expect(parseCondominioId(`/leiloes/condominios/${id}`)).toBe(id);
+    expect(parseCondominioId("/leiloes/condominios")).toBeNull();
+    expect(isSubrotaLeiloes("lei-condominios", `/leiloes/condominios/${id}`)).toBe(true);
+    expect(isSubrotaLeiloes("lei-arremates", "/leiloes/arremates/novo")).toBe(true);
+    expect(isSubrotaLeiloes("lei-arremates", "/leiloes/arremates")).toBe(false);
+  });
+});

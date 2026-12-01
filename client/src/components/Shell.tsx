@@ -5,7 +5,8 @@ import { DateRangePicker, DateRange } from "./DateRangePicker";
 
 export type Tab =
   | "metas" | "assistente" | "gerencial" | "dashboard" | "gastos" | "lancar" | "caixinha" | "plano" | "ia" | "relatorio" | "acessos" | "config" | "sitios" | "cadastros" | "estoque"
-  | "pec-alertas" | "pec-bezerreiro" | "pec-rebanho" | "pec-sanidade" | "pec-nutricao" | "pec-reproducao" | "pec-visitas" | "pec-relatorios" | "pec-leite";
+  | "pec-alertas" | "pec-bezerreiro" | "pec-rebanho" | "pec-sanidade" | "pec-nutricao" | "pec-reproducao" | "pec-visitas" | "pec-relatorios" | "pec-leite"
+  | "lei-arremates" | "lei-condominios";
 
 export type NavTab = { id: Tab; label: string };
 

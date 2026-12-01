@@ -1,0 +1,93 @@
+/* Área Leilões — só o que os componentes compartilhados não cobrem. Tokens do tema (cooperativa-theme.css).
+ * Padding vertical fica aqui (e não em pt-/pb-): .shell-wide anula o padding do Tailwind. */
+.lei-formulario > .lei-secao { padding-block: 20px; }
+.lei-formulario > .lei-secao + .lei-secao { border-top: 1px solid var(--border); }
+
+.lei-estado-animal { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted-foreground); }
+.lei-estado-animal.fora { color: var(--campo-atencao); }
+
+.lei-total-nota { padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--secondary); }
+.lei-total-nota span, .lei-total-nota small { display: block; font-size: 12px; color: var(--muted-foreground); }
+.lei-total-nota output { display: block; font-size: 18px; font-weight: 700; color: var(--fin-heading); font-variant-numeric: tabular-nums; }
+
+.lei-escolha { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--fin-radius-panel); cursor: pointer; font-size: 14px; }
+.lei-escolha:has([data-state="checked"]) { border-color: var(--primary); background: var(--campo-pasto-claro); }
+.lei-escolha > button { margin-top: 2px; }
+.lei-escolha small { display: block; margin-top: 2px; color: var(--muted-foreground); font-size: 12.5px; }
+
+.lei-socios, .lei-parcelas { width: 100%; border-collapse: collapse; font-size: 14px; }
+.lei-socios th, .lei-parcelas th { padding: 0 8px 8px 0; font-size: 12px; font-weight: 600; text-align: left; color: var(--muted-foreground); }
+.lei-socios td, .lei-parcelas td { padding: 8px 8px 8px 0; border-top: 1px solid var(--border); vertical-align: middle; }
+.lei-socios td:nth-child(2) { width: 150px; }
+.lei-socios td:nth-child(3) { width: 160px; font-variant-numeric: tabular-nums; }
+.lei-socios td:last-child { width: 40px; }
+.lei-parcelas td { font-variant-numeric: tabular-nums; }
+.lei-parcelas .lei-total td { font-weight: 700; color: var(--fin-heading); border-top: 1px solid var(--campo-linha-media); }
+.lei-remover { width: 36px; height: 36px; border: 0; border-radius: 6px; background: transparent; color: var(--muted-foreground); font-size: 20px; line-height: 1; cursor: pointer; }
+.lei-remover:hover { background: var(--fin-danger-bg); color: var(--destructive); }
+
+/* A virada da tela: acima, a nota; abaixo, o que é nosso. */
+.lei-divisor { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; margin-top: 18px; padding: 14px 18px; border-radius: var(--fin-radius-panel); background: var(--fin-heading); color: #fff; }
+.lei-divisor span { display: block; font-size: 12px; color: #b9cdc9; }
+.lei-divisor strong { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lei-divisor > div:last-child { text-align: right; }
+.lei-divisor > div:last-child strong { color: #7fe0d6; }
+.lei-divisor > svg { width: 22px; height: 22px; color: #7fe0d6; }
+
+.lei-previa .lei-bloco { padding: 12px 0; border-top: 1px solid var(--border); font-size: 14px; }
+.lei-previa h4 { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--muted-foreground); }
+.lei-previa dl { display: grid; gap: 4px; margin: 8px 0 0; }
+.lei-previa dl div { display: flex; justify-content: space-between; gap: 8px; }
+.lei-previa dt { color: var(--muted-foreground); }
+.lei-previa dd { margin: 0; font-variant-numeric: tabular-nums; }
+.lei-aviso { margin: 4px 0; padding: 10px 12px; border: 1px solid var(--campo-atraso-linha); border-radius: var(--fin-radius-panel); background: var(--fin-danger-bg); color: var(--campo-atraso); font-size: 13px; }
+
+/* Composição: nossa parte em petróleo, os demais nos tons de série. */
+.lei-barra { display: flex; gap: 2px; height: 14px; overflow: hidden; border-radius: 3px; background: var(--border); }
+.lei-barra.mini { height: 6px; max-width: 100px; }
+.lei-seg, .lei-ponto { display: block; background: var(--campo-linha-media); }
+.lei-seg[data-ordem="1"], .lei-ponto[data-ordem="1"] { background: var(--serie-2); }
+.lei-seg[data-ordem="2"], .lei-ponto[data-ordem="2"] { background: var(--serie-3); }
+.lei-seg[data-ordem="3"], .lei-ponto[data-ordem="3"] { background: var(--serie-6); }
+.lei-seg[data-ordem="4"], .lei-ponto[data-ordem="4"] { background: var(--serie-5); }
+.lei-seg.nossa, .lei-legenda li.nossa .lei-ponto { background: var(--primary); }
+
+.lei-local { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+.lei-local.sitio { color: var(--primary); background: var(--campo-pasto-claro); }
+.lei-local.fora { color: var(--campo-atencao); background: var(--campo-atencao-claro); }
+.lei-local.encerrado { color: var(--muted-foreground); background: var(--secondary); }
+
+.lei-painel { padding: 18px 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
+.lei-painel h2 { margin: 0 0 14px; font-size: 15px; font-weight: 600; color: var(--fin-heading); }
+.lei-legenda { margin: 14px 0 0; padding: 0; list-style: none; font-size: 14px; }
+.lei-legenda li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); }
+.lei-legenda li:first-child { border-top: 0; }
+.lei-legenda .lei-ponto { width: 12px; height: 12px; border-radius: 3px; }
+.lei-legenda li.nossa span:last-child { font-weight: 700; color: var(--primary); }
+.lei-progresso { display: block; height: 8px; overflow: hidden; border-radius: 4px; background: var(--border); }
+.lei-progresso > span { display: block; height: 100%; background: var(--primary); }
+.lei-origem { display: grid; margin: 0; font-size: 14px; }
+.lei-origem div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; padding: 7px 0; border-top: 1px solid var(--border); }
+.lei-origem div:first-child { border-top: 0; }
+.lei-origem dt { color: var(--muted-foreground); }
+.lei-origem dd { margin: 0; }
+.lei-historico { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.lei-historico li { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.lei-historico li:first-child { padding-top: 0; border-top: 0; }
+.lei-historico p { margin: 3px 0 0; }
+.lei-hist-data { color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.lei-vigente { margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: var(--campo-pasto-claro); color: var(--primary); font-size: 11px; font-weight: 600; }
+
+@media (max-width: 720px) {
+  .lei-socios thead { display: none; }
+  .lei-socios tr { display: grid; grid-template-columns: 140px minmax(0, 1fr) 36px; grid-template-areas: "nome nome rem" "pct parte parte"; row-gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
+  .lei-socios td { padding: 0; border-top: 0; width: auto !important; }
+  .lei-socios td:nth-child(1) { grid-area: nome; }
+  .lei-socios td:nth-child(2) { grid-area: pct; }
+  .lei-socios td:nth-child(3) { grid-area: parte; align-self: center; text-align: right; font-weight: 600; }
+  .lei-socios td:nth-child(4) { grid-area: rem; }
+  .lei-divisor { grid-template-columns: 1fr; gap: 8px; }
+  .lei-divisor > svg { transform: rotate(90deg); }
+  .lei-divisor > div:last-child { text-align: left; }
+  .lei-historico li, .lei-origem div { grid-template-columns: 1fr; gap: 2px; }
+}

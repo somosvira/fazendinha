@@ -45,7 +45,7 @@ const camposConta = {
   observacoes: textoOpcional(1000), ordem: z.number().int().min(0).max(9999).optional(),
 };
 const camposParceiro = {
-  papeis: z.array(z.enum(["CLIENTE", "FORNECEDOR", "PRESTADOR_SERVICO", "FUNCIONARIO", "PROPRIETARIO", "OUTRO"]))
+  papeis: z.array(z.enum(["CLIENTE", "FORNECEDOR", "PRESTADOR_SERVICO", "FUNCIONARIO", "PROPRIETARIO", "OUTRO", "SOCIO_CONDOMINIO"]))
     .min(1, "Selecione pelo menos um papel").max(6).refine((p) => new Set(p).size === p.length, "Papéis repetidos").optional(),
   nomeFantasia: textoOpcional(120), pessoaContato: textoOpcional(120),
   telefoneWhatsapp: z.boolean().optional(),

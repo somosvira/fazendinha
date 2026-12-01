@@ -52,3 +52,25 @@ A experiência de entrada automática depende de confirmação individual da com
 Em desenvolvimento, selecione um sítio e abra Financeiro → Operações → Conferir compra de leilão simulada. O atalho exige permissão para lançar, visualizar valores e nenhum rascunho em andamento. A matriz fictícia aparece no formulário de Compra de animais. Complete fornecedor, classificação, valor e pagamento. A confirmação grava a compra e o animal pelo fluxo normal. Use um ambiente local de teste.
 
 O atalho de demonstração fica fora da busca global. A operação e o animal confirmados usam os destinos e índices existentes. Veja a [auditoria de compatibilidade](auditoria-leiloes.md).
+
+## Arremates e condomínios (área Leilões)
+
+A área **Leilões** aparece na barra lateral para quem tem o acesso "Leilões", e o dono sempre a vê. Registrar exige a permissão de lançar. Os valores em R$ aparecem só com "Ver valores em R$".
+
+**Registrar arremate** (Leilões → Arremates e vendas → Registrar arremate):
+
+1. Informe o leilão, a data, o lote, a leiloeira (o fornecedor da compra) e, se quiser, o vendedor.
+2. Informe o animal. Se ele vier para o nosso sítio, preencha brinco, sexo e nascimento: ele entra no rebanho como comprado, e uma fêmea entra como doadora quando nada for informado. Lote, peso e composição racial se completam depois na ficha.
+3. Informe o valor como o leilão anuncia: lance por parcela, número de parcelas e comissão (%). A tela calcula a nota cheia.
+4. Em **Quem comprou**, escolha "Só nós" ou "Condomínio com outros sócios". No condomínio:
+   - informe os sócios e os percentuais, ou use **Dividir igualmente**;
+   - a soma precisa fechar 100%;
+   - indique onde o animal vai ficar: no nosso sítio ou com um sócio ou terceiro. Com sócio ou terceiro, ele não entra no rebanho.
+5. Em **Pagamento**, informe o vencimento da comissão, a 1ª parcela, a frequência e o centro de custo.
+
+Ao registrar, o Financeiro recebe uma **compra de animais só com a nossa parte**: o item do animal ou da cota, o item da comissão e uma conta a pagar por parcela. Cada parcela da nota é dividida pelos percentuais, e o centavo que sobra não cai sempre no mesmo sócio. A nota cheia fica guardada no arremate.
+
+**Condomínios** lista os animais com mais de um dono: nossa parte, sócios, onde o animal fica, quanto investimos e quanto falta pagar. O detalhe mostra a composição, as nossas parcelas, a origem e o histórico. **Ajustar percentuais** registra um acerto entre os outros sócios: a nossa parte não muda ali, e a versão anterior fica no histórico.
+
+Para desfazer um arremate, cancele a compra em Financeiro → Operações. O condomínio é encerrado e o histórico fica preservado. Para corrigir valores, cancele e registre o arremate de novo: a correção da compra pelo Financeiro é recusada nesse caso.
+

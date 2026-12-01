@@ -40,6 +40,8 @@ const PATH_BY_TAB: Record<Tab, string> = {
   "pec-visitas": "/pecuaria/visitas",
   "pec-relatorios": "/pecuaria/relatorios",
   estoque: "/estoque",
+  "lei-arremates": "/leiloes/arremates",
+  "lei-condominios": "/leiloes/condominios",
 };
 
 const TAB_BY_PATH: Record<string, Tab> = Object.fromEntries(
@@ -48,6 +50,7 @@ const TAB_BY_PATH: Record<string, Tab> = Object.fromEntries(
 
 const DEFAULT_TAB_BY_PATH: Record<string, Tab> = {
   "/pecuaria": "pec-rebanho",
+  "/leiloes": "lei-arremates",
 };
 
 const TAB_BY_PATH_LEGADO: Record<string, Tab> = {
@@ -187,6 +190,25 @@ export function isSubrotaFinanceira(tab: Tab, pathname: string): boolean {
   return false;
 }
 
+// ---------- Leilões ----------
+export const URL_NOVO_ARREMATE = "/leiloes/arremates/novo";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isNovoArremate(pathname: string): boolean {
+  return pathname.replace(/\/$/, "") === URL_NOVO_ARREMATE;
+}
+
+export function parseCondominioId(pathname: string): string | null {
+  const m = /^\/leiloes\/condominios\/([^/]+)\/?$/.exec(pathname);
+  return m && UUID.test(m[1]) ? m[1] : null;
+}
+
+export function isSubrotaLeiloes(tab: Tab, pathname: string): boolean {
+  if (tab === "lei-arremates") return isNovoArremate(pathname);
+  if (tab === "lei-condominios") return parseCondominioId(pathname) != null;
+  return false;
+}
+
 // ---------- Pecuária · Rebanho ----------
 // A aba "pec-rebanho" é única (não há uma aba por seção como no financeiro),
 // então as subpáginas abaixo vivem todas sob o mesmo path canônico
@@ -280,6 +302,8 @@ export function pathToTab(pathname: string): Tab | null {
   if (path.startsWith("/pecuaria/visitas/")) return "pec-visitas";
   if (path.startsWith("/pecuaria/bezerreiro/")) return "pec-bezerreiro";
   if (path.startsWith("/pecuaria/leite/")) return "pec-leite";
+  if (path.startsWith("/leiloes/arremates/")) return "lei-arremates";
+  if (path.startsWith("/leiloes/condominios/")) return "lei-condominios";
   if (parseProdutoEstoqueId(path) != null) return "estoque";
   if (parseContaFinanceiraId(path) != null) return "caixinha";
   if (parseOperacaoFinanceiraId(path) != null) return "lancar";

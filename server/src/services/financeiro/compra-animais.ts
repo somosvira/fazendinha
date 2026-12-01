@@ -121,6 +121,14 @@ export async function prepararAnimaisTx(tx: Prisma.TransactionClient, ctx: Conte
       }),
       baixasAtivasDosAnimais(tx, informadosIds),
     ]);
+    // Animal em condomínio (arremate de Leilões): a devolução devolveria só a nossa parte e deixaria o
+    // condomínio ativo com o animal fora do rebanho. O caminho é cancelar a compra, que encerra o condomínio.
+    const emCondominio = informadosIds.length
+      ? await tx.condominioAnimal.findFirst({ where: { animalId: { in: informadosIds }, encerradoEm: null }, select: { animalId: true } })
+      : null;
+    if (emCondominio?.animalId) {
+      throw new FinanceiroError("CONFLITO", "Este animal está em condomínio. Para desfazer o arremate, cancele a compra; a devolução de parte do animal ainda não é suportada.", `itens.${ids.indexOf(emCondominio.animalId)}.animalId`);
+    }
     const devolucoes = new Map<string, number>();
     for (const { animalId, operacao } of devolvidos) if (animalId && !devolucoes.has(animalId)) devolucoes.set(animalId, operacao.numero);
     for (const [indice, animalId] of ids.entries()) {

@@ -1,0 +1,83 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "../lib/controles.fixture"; // ResizeObserver e scrollIntoView para o Radix
+import type { OpcoesLeiloes } from "./api";
+import { RegistrarArremate, type EstadoInicialArremate } from "./RegistrarArremate";
+
+const opcoes: OpcoesLeiloes = {
+  parceiros: [
+    { id: "leil", nome: "Leilões Vale do Cedro", papeis: ["FORNECEDOR"] },
+    { id: "joao", nome: "João Batista Ferreira", papeis: ["SOCIO_CONDOMINIO"] },
+    { id: "serra", nome: "Agropecuária Serra Azul Ltda", papeis: ["SOCIO_CONDOMINIO"] },
+  ],
+  centrosCusto: [{ id: "cc", nome: "Pecuária" }],
+  categorias: [],
+};
+const inicial: EstadoInicialArremate = {
+  leilao: { nome: "Leilão Elite Genética Vale do Cedro", data: "2026-11-28", lote: "12", leiloeiraId: "leil" },
+  animal: { nome: "Aurora FIV do Cedro", brinco: "VC1287", sexo: "F", dataNascimento: "2023-03-14", registro: "VCED 1287" },
+  lance: { valorParcela: "32000", parcelas: "30", comissaoPct: "5" },
+  socios: [{ parceiroId: "joao", percentual: "30" }, { parceiroId: "serra", percentual: "20" }],
+  nossaParte: "40",
+  centroCustoId: "cc",
+};
+
+afterEach(cleanup);
+const texto = (id: string) => screen.getByTestId(id).textContent?.replace(/\u00a0/g, " ");
+const montar = (registrar = vi.fn()) => render(<RegistrarArremate opcoes={opcoes} sitioNome="Sítio Boa Vista" inicial={inicial} registrar={registrar} onConcluir={vi.fn()} onCancelar={vi.fn()} />);
+
+describe("RegistrarArremate", () => {
+  it("soma em 90%: avisa quanto falta e bloqueia o registro", () => {
+    montar();
+    expect(screen.getByText("Soma 90% · faltam 10%")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Registrar arremate" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("dividir igualmente: cada sócio fica com R$ 336.000,00 e a soma fecha", () => {
+    montar();
+    fireEvent.click(screen.getByRole("button", { name: "Dividir igualmente" }));
+    const tabela = screen.getByRole("table", { name: "Sócios do condomínio" });
+    expect(within(tabela).getAllByText("R$ 336.000,00")).toHaveLength(3);
+    expect(screen.getByText("Soma 100% ✓")).toBeTruthy();
+    expect(texto("nossa-parte")).toContain("R$ 336.000,00");
+  });
+
+  it("só nós: esconde a tabela de sócios e a nossa parte é a nota inteira", () => {
+    montar();
+    fireEvent.click(screen.getByRole("radio", { name: /Só nós/ }));
+    expect(screen.queryByRole("table", { name: "Sócios do condomínio" })).toBeNull();
+    expect(texto("previa-total")).toBe("R$ 1.008.000,00");
+  });
+
+  it("envia só a nossa parte calculada no servidor: cotas, lance e destino", async () => {
+    const registrar = vi.fn().mockResolvedValue({ arremateId: "a", operacaoId: "o", condominioId: "c" });
+    montar(registrar);
+    fireEvent.click(screen.getByRole("button", { name: "Dividir igualmente" }));
+    fireEvent.click(screen.getByRole("button", { name: "Registrar arremate" }));
+    await waitFor(() => expect(registrar).toHaveBeenCalledOnce());
+    const envio = registrar.mock.calls[0][0];
+    expect(envio.cotas).toEqual([{ propria: true, percentual: "33.3333333334" }, { parceiroId: "joao", percentual: "33.3333333333" }, { parceiroId: "serra", percentual: "33.3333333333" }]);
+    expect(envio.lance).toEqual({ valorParcela: 32000, parcelas: 30, comissaoPct: 5 });
+    expect(envio.animal).toMatchObject({ destino: "SITIO", registro: "VCED 1287", dados: { brinco: "VC1287", sexo: "F", aptidao: "REPRODUCAO" } });
+    expect(envio.chave).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("3 × 33,3333 digitados fecham 100%: o último sócio absorve o 0,0001%", async () => {
+    const registrar = vi.fn().mockResolvedValue({ arremateId: "a", operacaoId: "o", condominioId: "c" });
+    render(<RegistrarArremate opcoes={opcoes} sitioNome="Sítio Boa Vista" inicial={{ ...inicial, nossaParte: "33,3333", socios: [{ parceiroId: "joao", percentual: "33,3333" }, { parceiroId: "serra", percentual: "33,3333" }] }} registrar={registrar} onConcluir={vi.fn()} onCancelar={vi.fn()} />);
+    expect(screen.getByText("Soma 100% ✓")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Registrar arremate" }));
+    await waitFor(() => expect(registrar).toHaveBeenCalledOnce());
+    expect(registrar.mock.calls[0][0].cotas.at(-1)).toEqual({ parceiroId: "serra", percentual: "33.3334000000" });
+  });
+
+  it("voltar para 'Só nós' depois de escolher 'com outro sócio' mostra de novo brinco e nascimento", () => {
+    montar();
+    fireEvent.click(screen.getByRole("radio", { name: "Com outro sócio ou terceiro" }));
+    expect(screen.queryByText(/Brinco/)).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: /Só nós/ }));
+    expect(screen.getByText(/Brinco/)).toBeTruthy();
+    expect(screen.getByText(/1 animal entra no Sítio Boa Vista/)).toBeTruthy();
+  });
+});

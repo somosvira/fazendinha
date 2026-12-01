@@ -1,0 +1,145 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const deps = vi.hoisted(() => ({
+  confirmarRascunhoOperacao: vi.fn(),
+  criarGenitorTx: vi.fn(),
+}));
+vi.mock("../financeiro/operacoes.js", () => ({ confirmarRascunhoOperacao: deps.confirmarRascunhoOperacao }));
+vi.mock("../pecuaria/rebanho/genitores.js", () => ({ criarGenitorTx: deps.criarGenitorTx }));
+
+import { planejarArremate, registrarArremateTx } from "./arremates.js";
+import { dividirIgualmente } from "./rateio.calc.js";
+import { registrarArremateSchema, type RegistrarArremateInput } from "./schemas.js";
+
+const LEILOEIRA = "00000000-0000-4000-8000-0000000000a1";
+const JOAO = "00000000-0000-4000-8000-0000000000b1";
+const SERRA = "00000000-0000-4000-8000-0000000000b2";
+const CENTRO = "00000000-0000-4000-8000-0000000000c1";
+
+const [nos, joao, serra] = dividirIgualmente(3);
+const base = (extra: Partial<RegistrarArremateInput> = {}): RegistrarArremateInput => registrarArremateSchema.parse({
+  leilao: { nome: "Leilão Elite Genética Vale do Cedro", data: "2026-11-28", lote: "12", leiloeiraId: LEILOEIRA },
+  animal: { destino: "SITIO", dados: { brinco: "VC1287", nome: "Aurora FIV do Cedro", sexo: "F", dataNascimento: "2023-03-14", aptidao: "REPRODUCAO" }, registro: "VCED 1287" },
+  lance: { valorParcela: 32000, parcelas: 30, comissaoPct: 5 },
+  pagamento: { primeiroVencimento: "2027-01-05", frequencia: "MENSAL", comissaoVencimento: "2026-12-05" },
+  cotas: [{ propria: true, percentual: nos }, { parceiroId: JOAO, percentual: joao }, { parceiroId: SERRA, percentual: serra }],
+  centroCustoId: CENTRO,
+  ...extra,
+});
+const soma = (v: number[]) => v.reduce((s, x) => s + x, 0);
+
+describe("planejarArremate", () => {
+  it("nota de 30 × R$ 32.000 + 5% em 3 sócios: 31 parcelas nossas somando R$ 336.000,00", () => {
+    const plano = planejarArremate(base());
+    expect(plano.notaCheiaCentavos).toBe(100_800_000);
+    expect(plano.parcelas).toHaveLength(31);
+    expect(plano.parcelas[0]).toEqual({ centavos: 1_600_000, dataVencimento: "2026-12-05" });
+    expect(plano.parcelas[1]).toEqual({ centavos: 1_066_667, dataVencimento: "2027-01-05" });
+    expect(plano.parcelas.at(-1)?.dataVencimento).toBe("2029-06-05");
+    expect(soma(plano.parcelas.map((p) => p.centavos))).toBe(33_600_000);
+    expect(plano.itemAnimalCentavos + plano.itemComissaoCentavos).toBe(33_600_000);
+    expect(plano.itemComissaoCentavos).toBe(1_600_000);
+    expect(plano.partesPorCota).toEqual([33_600_000, 33_600_000, 33_600_000]);
+  });
+
+  it("só nós: a nota inteira é nossa", () => {
+    const plano = planejarArremate(base({ cotas: null }));
+    expect(soma(plano.parcelas.map((p) => p.centavos))).toBe(100_800_000);
+    expect(plano.partesPorCota).toEqual([100_800_000]);
+  });
+
+  it("sem comissão: nenhuma parcela de comissão e comissão vencendo na data do leilão por padrão", () => {
+    const semComissao = planejarArremate(base({ lance: { valorParcela: 32000, parcelas: 30, comissaoPct: 0 } }));
+    expect(semComissao.parcelas).toHaveLength(30);
+    expect(semComissao.itemComissaoCentavos).toBe(0);
+    const comPadrao = planejarArremate(base({ pagamento: { primeiroVencimento: "2027-01-05", frequencia: "MENSAL" } }));
+    expect(comPadrao.parcelas[0].dataVencimento).toBe("2026-11-28");
+  });
+});
+
+describe("registrarArremateSchema", () => {
+  it("recusa percentuais que somam 99,9999%", () => {
+    const r = registrarArremateSchema.safeParse({ ...base(), cotas: [{ propria: true, percentual: "33,3333" }, { parceiroId: JOAO, percentual: "33,3333" }, { parceiroId: SERRA, percentual: "33,3333" }] });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues.map((i) => i.message)).toContain("Os percentuais dos sócios precisam somar 100%");
+  });
+
+  it("recusa sócio repetido", () => {
+    const r = registrarArremateSchema.safeParse({ ...base(), cotas: [{ propria: true, percentual: "50" }, { parceiroId: JOAO, percentual: "25" }, { parceiroId: JOAO, percentual: "25" }] });
+    expect(r.error?.issues.map((i) => i.message)).toContain("Sócio repetido no condomínio");
+  });
+
+  it("animal que fica fora exige condomínio", () => {
+    const r = registrarArremateSchema.safeParse({ ...base(), cotas: null, animal: { destino: "FORA", custodianteId: JOAO, nome: "Aurora", sexo: "F" } });
+    expect(r.error?.issues.map((i) => i.message)).toContain("Animal que fica com outra pessoa só entra como condomínio");
+  });
+});
+
+// ---------- gravação na transação ----------
+function txFalso() {
+  const criados: Record<string, unknown[]> = { arremate: [], condominio: [], composicao: [], cotas: [], auditoria: [], itensAtualizados: [] };
+  const tx = {
+    parceiro: { findMany: vi.fn(async () => [{ id: JOAO }, { id: SERRA }]) },
+    genitorExterno: { findFirst: vi.fn(async () => null) },
+    arremateLeilao: { create: vi.fn(async (a: { data: unknown }) => { criados.arremate.push(a.data); return { id: "arr-1" }; }) },
+    condominioAnimal: { create: vi.fn(async (a: { data: unknown }) => { criados.condominio.push(a.data); return { id: "cond-1" }; }) },
+    composicaoCondominio: { create: vi.fn(async (a: { data: unknown }) => { criados.composicao.push(a.data); return { id: "comp-1" }; }) },
+    cotaCondominio: { createMany: vi.fn(async (a: { data: unknown[] }) => { criados.cotas.push(...a.data); return { count: a.data.length }; }) },
+    itemOperacao: { updateMany: vi.fn(async (a: unknown) => { criados.itensAtualizados.push(a); return { count: 1 }; }) },
+    auditoriaPecuaria: { create: vi.fn(async (a: { data: unknown }) => { criados.auditoria.push(a.data); return {}; }) },
+  };
+  return { tx: tx as never, criados };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  deps.confirmarRascunhoOperacao.mockResolvedValue({ id: "op-1", numero: 187, itens: [{ ordem: 1, animalId: "animal-1" }, { ordem: 2, animalId: null }] });
+  deps.criarGenitorTx.mockResolvedValue({ id: "gen-1" });
+});
+
+describe("registrarArremateTx", () => {
+  it("animal no sítio: compra com o animal, só a nossa parte, e condomínio ligado ao animal criado", async () => {
+    const { tx, criados } = txFalso();
+    const r = await registrarArremateTx(tx, { ...base(), propriedadeId: 1 }, 7);
+    expect(r).toEqual({ arremateId: "arr-1", operacaoId: "op-1", condominioId: "cond-1" });
+    const op = deps.confirmarRascunhoOperacao.mock.calls[0][1];
+    expect(op).toMatchObject({ tipo: "COMPRA_ANIMAIS", parceiroId: LEILOEIRA, propriedadeId: 1, centroCustoId: CENTRO, financeiro: { condicao: "A_PRAZO" } });
+    expect(op.itens[0].animal).toMatchObject({ brinco: "VC1287", papelReprodutivo: "DOADORA" });
+    expect(op.itens[0].descricao).toBe("Animal VC1287 (nossa parte de 33,3333%)");
+    expect(op.itens[0].animal.observacao).toBe("Registro informado no arremate: VCED 1287");
+    expect(op.itens[1].descricao).toBe("Comissão do leiloeiro (5%) (nossa parte de 33,3333%)");
+    expect(op.itens[0].valorTotal + op.itens[1].valorTotal).toBe(336000);
+    expect(op.financeiro.parcelas).toHaveLength(31);
+    expect(criados.condominio[0]).toMatchObject({ animalId: "animal-1", genitorExternoId: null, arremateId: "arr-1" });
+    expect(criados.cotas).toHaveLength(3);
+    expect(criados.cotas[0]).toMatchObject({ propria: true, parceiroId: null, percentual: "33.3333333334", ordem: 1 });
+    expect(criados.arremate[0]).toMatchObject({ notaCheia: "1008000.00", lanceParcela: "32000.00", parcelas: 30 });
+    expect(deps.criarGenitorTx).not.toHaveBeenCalled();
+  });
+
+  it("animal fora: sem animal no item, genitor externo criado e item apontando o condomínio", async () => {
+    const { tx, criados } = txFalso();
+    deps.confirmarRascunhoOperacao.mockResolvedValue({ id: "op-2", numero: 188, itens: [{ ordem: 1, animalId: null }] });
+    await registrarArremateTx(tx, { ...base({ animal: { destino: "FORA", custodianteId: JOAO, nome: "Imperatriz TE da Serra", sexo: "F", registro: "IMS 2290" } }), propriedadeId: 1 }, 7);
+    const op = deps.confirmarRascunhoOperacao.mock.calls[0][1];
+    expect(op.itens.some((i: { animal?: unknown }) => i.animal)).toBe(false);
+    expect(deps.criarGenitorTx).toHaveBeenCalledWith(tx, expect.objectContaining({ sexo: "F", nome: "Imperatriz TE da Serra", codigo: "IMS 2290" }), 7);
+    expect(criados.condominio[0]).toMatchObject({ animalId: null, genitorExternoId: "gen-1", custodianteId: JOAO });
+    expect(criados.itensAtualizados[0]).toMatchObject({ where: { operacaoId: "op-2", ordem: 1 }, data: { condominioId: "cond-1" } });
+  });
+
+  it("só nós: nenhum condomínio", async () => {
+    const { tx, criados } = txFalso();
+    const r = await registrarArremateTx(tx, { ...base({ cotas: null }), propriedadeId: 1 }, 7);
+    expect(r.condominioId).toBeNull();
+    expect(criados.condominio).toHaveLength(0);
+    expect(criados.arremate).toHaveLength(1);
+  });
+
+  it("sócio inexistente ou inativo é recusado antes de gravar", async () => {
+    const { tx } = txFalso();
+    (tx as unknown as { parceiro: { findMany: ReturnType<typeof vi.fn> } }).parceiro.findMany.mockResolvedValue([{ id: JOAO }]);
+    await expect(registrarArremateTx(tx, { ...base(), propriedadeId: 1 }, 7)).rejects.toMatchObject({ code: "VALIDACAO", campo: "cotas" });
+    expect(deps.confirmarRascunhoOperacao).not.toHaveBeenCalled();
+  });
+});

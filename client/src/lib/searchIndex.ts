@@ -5,6 +5,7 @@ import type { Tab } from "../components/Shell";
 export type GrupoComando =
   | "Financeiro"
   | "Pecuária"
+  | "Leilões"
   | "Gestão"
   | "IA Terrano"
   | "Administração"
@@ -58,6 +59,10 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
   { id: "pec-relatorios", tab: "pec-relatorios", label: "Relatórios da Pecuária", grupo: "Pecuária", sinonimos: ["partos", "indicadores", "emissões", "exportar", "reprodução"], descricao: "Consultar, salvar e reimprimir relatórios reprodutivos" },
   { id: "pec-bezerreiro", tab: "pec-bezerreiro", label: "Bezerreiro", grupo: "Pecuária", sinonimos: ["bezerros", "colostragem", "aleitamento", "coleiras", "localização", "entrada no bezerreiro", "regularizar participação"], descricao: "Animais, alimentação e colostro" },
   { id: "pec-nutricao", tab: "pec-nutricao", label: "Nutrição", grupo: "Pecuária", sinonimos: ["dieta", "receita", "consumo"], descricao: "Dietas e consumo por lote" },
+  // — Leilões —
+  { id: "lei-arremates", tab: "lei-arremates", label: "Arremates e vendas", grupo: "Leilões", sinonimos: ["leilão", "leilões", "arremate", "lote", "lance", "leiloeira", "nota de leilão"], descricao: "Arremates registrados e nota cheia" },
+  { id: "lei-condominios", tab: "lei-condominios", label: "Condomínios", grupo: "Leilões", sinonimos: ["condomínio", "sócios", "sociedade", "cota", "percentual", "parceria"], descricao: "Animais com mais de um dono e a nossa parte" },
+  { id: "acao-novo-arremate", caminho: "/leiloes/arremates/novo", exigeLancamento: true, tab: "lei-arremates", label: "Registrar arremate", grupo: "Ações", acao: true, sinonimos: ["novo arremate", "comprei no leilão", "arrematei"] },
   { id: "acao-novo-animal", caminho: "/pecuaria/rebanho/animais/novo", exigeLancamento: true, tab: "pec-rebanho", label: "Novo animal", grupo: "Ações", acao: true, sinonimos: ["cadastrar animal", "novo animal", "cadastrar gado", "nova vaca", "registrar gado", "novo bovino"], descricao: "Cadastrar um novo animal no rebanho" },
 
 

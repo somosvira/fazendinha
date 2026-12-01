@@ -13,7 +13,7 @@
 import "./sidebar-clara.css";
 import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState, type ComponentType, type SVGProps } from "react";
-import { Target, Sparkles, LayoutDashboard, Bell, GitBranch, ClipboardList, HeartPulse, Leaf, Milk, CircleDollarSign, FileText, FilePenLine, Plus, Settings, Wallet, X } from "lucide-react";
+import { Target, Sparkles, LayoutDashboard, Bell, GitBranch, ClipboardList, HeartPulse, Leaf, Milk, CircleDollarSign, FileText, FilePenLine, Plus, Settings, Wallet, X, Gavel, Users } from "lucide-react";
 import type { Tab } from "./Shell";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -21,7 +21,7 @@ import { TerranoSymbol } from "./TerranoLogo";
 import { VacaIcon } from "./icons/VacaIcon";
 import { BezerroIcon } from "./icons/BezerroIcon";
 import { SidebarFarmPicker } from "./FarmPicker";
-import { temAcessoArea, temAcessoEstoque } from "@/lib/areas";
+import { temAcessoArea, temAcessoEstoque, type AreaId } from "@/lib/areas";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { quandoSalvo, type ResumoRascunho } from "@/financeiro/lib/rascunho";
 
@@ -47,9 +47,9 @@ type IconeNavegacao = ComponentType<SVGProps<SVGSVGElement>>;
 
 const ICON_FINANCEIRO: Partial<Record<Tab, IconeNavegacao>> = { gerencial: LayoutDashboard, gastos: CircleDollarSign, caixinha: Wallet, cadastros: Settings, plano: Settings, relatorio: FileText };
 
-const ICON_PECUARIA: Partial<Record<Tab, IconeNavegacao>> = { "pec-alertas": Bell, "pec-bezerreiro": BezerroIcon, "pec-rebanho": VacaIcon, "pec-sanidade": HeartPulse, "pec-nutricao": Leaf, "pec-reproducao": GitBranch, "pec-visitas": ClipboardList, "pec-relatorios": FileText, "pec-leite": Milk };
+const ICON_PECUARIA: Partial<Record<Tab, IconeNavegacao>> = { "pec-alertas": Bell, "pec-bezerreiro": BezerroIcon, "pec-rebanho": VacaIcon, "pec-sanidade": HeartPulse, "pec-nutricao": Leaf, "pec-reproducao": GitBranch, "pec-visitas": ClipboardList, "pec-relatorios": FileText, "pec-leite": Milk, "lei-arremates": Gavel, "lei-condominios": Users };
 
-type AreaTrabalhoId = "pecuaria";
+type AreaTrabalhoId = "pecuaria" | "leiloes";
 type NavItem = { id: Tab; label: string };
 type AreaTrabalho = {
   id: AreaTrabalhoId;
@@ -78,6 +78,15 @@ const AREAS_TRABALHO: AreaTrabalho[] = [
       { id: "pec-reproducao", label: "Reprodução" },
       { id: "pec-visitas", label: "Visitas veterinárias" },
       { id: "pec-relatorios", label: "Relatórios" },
+    ],
+  },
+  {
+    id: "leiloes",
+    label: "Leilões",
+    permissao: "leiloes",
+    principais: [
+      { id: "lei-arremates", label: "Arremates e vendas" },
+      { id: "lei-condominios", label: "Condomínios" },
     ],
   },
 
@@ -203,6 +212,8 @@ export function TrabalhoAtivo({ resumo, ativo, onAbrir, onExcluir, vazio = "Nova
 const GROUP_ICON: Record<SidebarGroupId, JSX.Element> = {
   financeiro: <><path d="M12 2v20"/><path d="M17 6.5A4 4 0 0 0 13 4h-2a3.5 3.5 0 0 0 0 7h2a3.5 3.5 0 0 1 0 7h-2a4 4 0 0 1-4-2.5"/></>,
   pecuaria: <><path d="M7.5 8C5 8 3.5 6.5 3 4c2.8.2 4.7 1.2 6 3M16.5 8c2.5 0 4-1.5 4.5-4-2.8.2-4.7 1.2-6 3"/><path d="M7 9.5C7 6.5 9 5 12 5s5 1.5 5 4.5V15c0 3-2 5-5 5s-5-2-5-5z"/><circle cx="9.5" cy="12" r=".65" fill="currentColor" stroke="none"/><circle cx="14.5" cy="12" r=".65" fill="currentColor" stroke="none"/><path d="M9.5 16c1.5-1 3.5-1 5 0"/></>,
+  // martelo de leilão (mesmo traço de lucide "gavel")
+  leiloes: <><path d="m14 13-8.381 8.38a1 1 0 0 1-3.001-3L11 9.999"/><path d="M15.973 4.027 18.5 6.5"/><path d="m16 16 6-6"/><path d="m21.5 10.5-8-8"/><path d="m8 8 6-6"/><path d="m8.5 7.5 8 8"/></>,
 };
 
 function GroupToggle({ id, label, isOpen, onToggle }: { id: SidebarGroupId; label: string; isOpen: boolean; onToggle: () => void }) {
@@ -278,7 +289,7 @@ export function AppSidebar({
 }) {
   const areasEfetivas = areas ?? ["pecuaria"];
   const areasVisiveis = AREAS_TRABALHO.filter(
-    (area) => temAcessoArea(areasEfetivas, area.permissao as "pecuaria"),
+    (area) => temAcessoArea(areasEfetivas, area.permissao as AreaId),
   );
   const [openExtras, setOpenExtras] = useState<AreaTrabalhoId | null>(() => {
     try {
