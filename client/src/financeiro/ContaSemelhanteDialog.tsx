@@ -43,7 +43,7 @@ export function ContaSemelhanteDialog({ conflito, acao, salvando, onRevisar, onC
           {conta.correspondencia === "DIGITO_AUSENTE" && <p className="text-xs text-ink-2">Um dos cadastros tem dígito não informado.</p>}
         </li>)}
       </ul>
-      <ConfirmacaoCiencia id={idCiencia} checked={ciente} onChange={setCiente} disabled={salvando}>Conferi os dados e quero continuar.</ConfirmacaoCiencia>
+      <ConfirmacaoCiencia id={idCiencia} checked={ciente} onChange={setCiente} disabled={salvando} centralizado>Conferi os dados e quero continuar.</ConfirmacaoCiencia>
     </div>
   </DialogFinanceiro>;
 }

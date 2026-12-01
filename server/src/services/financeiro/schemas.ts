@@ -64,7 +64,8 @@ export const contaSchema = z.object({
   ...camposConta,
   nome: z.string().trim().min(2).max(80),
   tipo: tipoContaSchema,
-  instituicao: textoOpcional(100),
+  instituicao: textoOpcional(200),
+  instituicaoIspb: z.string().regex(/^\d{8}$/, "ISPB inválido").nullable().optional(),
   identificacao: textoOpcional(100),
   saldoAbertura: saldoAberturaSchema,
   dataSaldoAbertura: dataAberturaSchema,
@@ -78,7 +79,8 @@ export const patchContaSchema = z.object({
   ...camposConta,
   nome: z.string().trim().min(2).max(80).optional(),
   tipo: tipoContaSchema.optional(),
-  instituicao: textoOpcional(100),
+  instituicao: textoOpcional(200),
+  instituicaoIspb: z.string().regex(/^\d{8}$/, "ISPB inválido").nullable().optional(),
   identificacao: textoOpcional(100),
   saldoAbertura: saldoAberturaSchema.optional(),
   dataSaldoAbertura: dataAberturaSchema.optional(),
@@ -173,7 +175,7 @@ const valorComercial = z.coerce.number().finite("Informe um valor finito").nonne
 const composicaoCompra = {
   descontoComercial: valorComercial.optional(),
   distribuicaoDesconto: z.array(valorComercial).max(1000).optional(),
-  logistica: z.object({ valor: valorComercial.refine(v => v > 0, "Informe um valor positivo"), descricao: z.string().trim().min(2).max(160).default("Logística da aquisição"), categoriaId: z.string().uuid(), centroCustoId: z.string().uuid().optional() }).strict().optional(),
+  logistica: z.object({ valor: valorComercial.refine(v => v > 0, "Informe um valor positivo"), descricao: z.string().trim().min(2).max(160).default("Logística da aquisição"), categoriaId: z.string({ required_error: "Selecione a categoria do frete" }).uuid("Selecione a categoria do frete"), centroCustoId: z.string().uuid().optional() }).strict().optional(),
 };
 export const simulacaoParcelasSchema = z.object({
   ...composicaoCompra,

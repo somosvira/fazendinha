@@ -1,6 +1,4 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Search, X } from "lucide-react";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Paginacao } from "@/financeiro/financeiro-ui";
 import { SelectCampo } from "@/financeiro/SelectCampo";
@@ -10,7 +8,7 @@ import { linkFichaAnimal } from "../lib/navegacao";
 import { rotuloLactacao } from "../lib/lactacao";
 import { ROTULO_SITUACAO } from "../lib/rotulos";
 import type { AnimalResumo, Catalogos, CategoriaRef, ListarFiltros, ListarResultado } from "../types";
-import "./busca-animais.css";
+import { CampoBuscaAnimais, DialogoBuscaAnimais } from "./DialogoBuscaAnimais";
 import { FiltrosBuscaAnimais } from "./FiltrosBuscaAnimais";
 import { ResumoAnimalBusca } from "./ResumoAnimalBusca";
 import { FILTROS_AVANCADOS_VAZIOS, consultaFiltrosAvancados, type FiltrosAvancadosAnimais } from "./busca-animais-filtros";
@@ -36,7 +34,6 @@ function caminhoAnimal(animal: AnimalResumo): string {
 }
 
 export function BuscaAnimais({ aberto, escopo, podeConsultar, podeVerCaminho, onFechar, onAbrir }: Props) {
-  const focoAnterior = useRef<HTMLElement | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const corpoTabela = useRef<HTMLTableSectionElement>(null);
   const id = useId();
@@ -135,16 +132,11 @@ export function BuscaAnimais({ aberto, escopo, podeConsultar, podeVerCaminho, on
   const lotes = (catalogos?.lotes ?? []).filter(l => sitio == null || l.propriedadeId === sitio);
   const escopoVisivel = sitioDoShell == null ? escopo : propriedades.find(p => p.id === sitioDoShell)?.nome ?? escopo;
 
-  return <Dialog open={aberto} onOpenChange={valor => { if (!valor) onFechar(); }}>
-    <DialogContent className="busca-animais" showCloseButton={false} onOpenAutoFocus={e => { e.preventDefault(); focoAnterior.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; input.current?.focus(); }} onCloseAutoFocus={e => { if (focoAnterior.current?.isConnected) { e.preventDefault(); focoAnterior.current.focus(); } }}>
-      <header className="busca-animais-cabecalho">
-        <div><DialogTitle>Buscar animais</DialogTitle><DialogDescription>{escopoVisivel}</DialogDescription></div>
-        <Button variant="ghost" size="icon" onClick={onFechar} aria-label="Fechar busca"><X aria-hidden /></Button>
-      </header>
+  return <DialogoBuscaAnimais aberto={aberto} titulo="Buscar animais" contexto={escopoVisivel} campo={input} onFechar={onFechar}>
       {!podeConsultar ? <p className="busca-animais-estado" role="alert">Acesso restrito ao Rebanho</p> : <>
         {escolhido ? <ResumoAnimalBusca animal={escolhido} onVoltar={() => setEscolhido(null)} onVerMais={() => verFicha(escolhido)} /> : <>
         <div className="busca-animais-filtros">
-          <label>Animal<span className="busca-animais-entrada"><Search size={20} aria-hidden /><input ref={input} type="search" aria-label="Buscar animal" aria-controls={`${id}-tabela`} aria-describedby={`${id}-teclas`} value={texto} maxLength={60} placeholder="Buscar por brinco ou nome" onChange={e => setTexto(e.target.value)} onKeyDown={navegar}/></span></label>
+          <CampoBuscaAnimais campo={input} aria-label="Buscar animal" aria-controls={`${id}-tabela`} aria-describedby={`${id}-teclas`} value={texto} onChange={e => setTexto(e.target.value)} onKeyDown={navegar} />
           <label>Situação<SelectCampo aria-label="Situação" value={filtros.situacao} onValueChange={v => mudar("situacao", v as Filtros["situacao"])}><option value="TODOS">Todos</option><option value="ATIVO">Ativos</option><option value="BAIXADO">Baixados</option></SelectCampo></label>
           <label>Sexo<SelectCampo aria-label="Sexo" value={filtros.sexo} onValueChange={v => mudar("sexo", v as Filtros["sexo"])}><option value="">Todos</option><option value="F">Fêmeas</option><option value="M">Machos</option></SelectCampo></label>
           <label>Lote<SelectCampo aria-label="Lote" value={filtros.loteId} onValueChange={v => mudar("loteId", v)} disabled={!catalogos}><option value="">Todos</option>{lotes.map(l => <option key={l.id} value={l.id}>{l.nome}</option>)}</SelectCampo></label>
@@ -175,6 +167,5 @@ export function BuscaAnimais({ aberto, escopo, podeConsultar, podeVerCaminho, on
         </footer>
         </>}
       </>}
-    </DialogContent>
-  </Dialog>;
+  </DialogoBuscaAnimais>;
 }
