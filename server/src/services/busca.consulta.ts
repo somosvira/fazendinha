@@ -93,7 +93,15 @@ export const FONTES_BUSCA: FonteBusca[] = [
     consulta: sql`SELECT t.id, t.nome AS label, concat_ws(' › ', 'Tanques', p.nome) AS contexto, concat_ws(' ', t.nome, t."numeroSerie", t.fabricante, t.modelo) AS texto, t.id AS "alvoId", t."propriedadeId" FROM pecuaria."TanqueLeite" t JOIN public."Propriedade" p ON p.id = t."propriedadeId" WHERE t."vigenteDesde" <= (now() AT TIME ZONE 'America/Sao_Paulo')::date AND NOT EXISTS (SELECT 1 FROM pecuaria."TanqueLeite" v WHERE v."identidadeId" = t."identidadeId" AND v.versao > t.versao AND v."vigenteDesde" <= (now() AT TIME ZONE 'America/Sao_Paulo')::date)`,
     caminho: r => `/configuracoes/pecuaria/producao/leite?tanqueId=${r.id}` },
   { tipo: "material", grupo: "Materiais genéticos", tab: "config", area: "pecuaria", global: true,
-    consulta: sql`SELECT m.id, p.nome AS label, 'Genética › Materiais'::text AS contexto, concat_ws(' ', p.nome, m.tipo::text, a.nome, a.brinco, g.nome, g.codigo) AS texto, m.id AS "alvoId", NULL::integer AS "propriedadeId" FROM pecuaria."MaterialGenetico" m JOIN public."Produto" p ON p.id = m."produtoId" LEFT JOIN pecuaria."Animal" a ON a.id = coalesce(m."touroId", m."doadoraId") LEFT JOIN pecuaria."GenitorExterno" g ON g.id = coalesce(m."touroExternoId", m."doadoraExternaId")`,
+    consulta: sql`SELECT m.id, m.nome AS label, 'Genética › Materiais'::text AS contexto,
+      concat_ws(' ', m.nome, m.tipo::text, p.nomes, t.nome, t.brinco, te.nome, te.codigo, d.nome, d.brinco, de.nome, de.codigo) AS texto,
+      m.id AS "alvoId", NULL::integer AS "propriedadeId"
+      FROM pecuaria."MaterialGenetico" m
+      LEFT JOIN LATERAL (SELECT string_agg(nome, ' ' ORDER BY nome) AS nomes FROM public."Produto" WHERE "materialGeneticoId" = m.id) p ON true
+      LEFT JOIN pecuaria."Animal" t ON t.id = m."touroId"
+      LEFT JOIN pecuaria."GenitorExterno" te ON te.id = m."touroExternoId"
+      LEFT JOIN pecuaria."Animal" d ON d.id = m."doadoraId"
+      LEFT JOIN pecuaria."GenitorExterno" de ON de.id = m."doadoraExternaId"`,
     caminho: r => `/configuracoes/pecuaria/genetica/material-genetico?material=${r.id}` },
   { tipo: "programacao", grupo: "Programações de protocolos", tab: "pec-reproducao", area: "pecuaria",
     consulta: sql`SELECT t.id, t.nome AS label, concat_ws(' › ', 'Protocolos', p.nome) AS contexto, concat_ws(' ', t.nome, pr.nome, t."referenciaExterna") AS texto, pr.tipo::text AS "alvoId", t."propriedadeId" FROM pecuaria."ProgramacaoProtocolo" t JOIN pecuaria."Protocolo" pr ON pr.id = t."protocoloId" JOIN public."Propriedade" p ON p.id = t."propriedadeId"`,

@@ -8,3 +8,35 @@
   .cadastro-animal-identificacao > * { grid-column: span 2; }
   .cadastro-animal-identificacao > :nth-child(n+4) { grid-column: span 3; }
 }
+
+.cadastro-animal-datas > div {
+  padding: .75rem;
+}
+
+@media (min-width: 640px) {
+  .cadastro-animal-datas > div {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: center;
+    gap: .375rem 1.5rem;
+    padding-inline: 1rem;
+  }
+
+  .cadastro-animal-datas .cadastro-animal-data {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .cadastro-animal-datas .cadastro-animal-data:has(+ .cadastro-animal-data-estimada) {
+    grid-row: 1 / 3;
+  }
+
+  .cadastro-animal-data-estimada {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .cadastro-animal-datas > div > [role="alert"] {
+    grid-column: 2;
+  }
+}

@@ -32,6 +32,10 @@ import { Empty } from "@/financeiro/financeiro-ui";
 import { EsqueletoFicha } from "../../../components/Esqueleto";
 import { ICONES_TABELA } from "@/components/iconesTabela";
 export type PartoOperacional = Omit<PartoRelatorio, "crias"> & {
+  tentativaConfirmadaId?: string | null;
+  tentativaDesconhecida?: boolean;
+  tentativaVinculadaForaDoSitio?: boolean;
+  declaracaoConciliada?: { referencia: string | null; criadoEm: string; observacao: string | null; criadoPor?: { nome: string } | null } | null;
   propriedadeId: number;
   status: string;
   crias: Array<
@@ -260,6 +264,16 @@ export function DetalheParto({
           Ver ficha da matriz
         </Button>
       </div>
+      {p.tentativaDesconhecida && <p className="text-sm text-ink-3">Parto acompanhado sem tentativa vinculada.</p>}
+      {p.tentativaVinculadaForaDoSitio && <p className="text-sm text-ink-3">Tentativa vinculada em outro sítio.</p>}
+      {p.tentativaConfirmadaId && <Button variant="outline" onClick={() =>
+        navegarPara(`/pecuaria/rebanho/animais/${p.matriz.id}?sitio=${propriedadeId}&tentativaId=${encodeURIComponent(p.tentativaConfirmadaId!)}#reproducao`)
+      }>Abrir tentativa vinculada</Button>}
+      {p.declaracaoConciliada && <div className="rounded border border-border p-3 text-sm">
+        <strong>Declaração conciliada</strong>
+        <p>{p.declaracaoConciliada.referencia?.split("-").reverse().join("/") || "Data desconhecida"} · {p.declaracaoConciliada.criadoPor?.nome ?? "Autoria não informada"} · {formatBRDateISO(p.declaracaoConciliada.criadoEm)}</p>
+        {p.declaracaoConciliada.observacao && <p>{p.declaracaoConciliada.observacao}</p>}
+      </div>}
       {podeEditar && <div className="flex flex-wrap gap-3">
         <Button variant="outline" onClick={() => navegarPara(`/pecuaria/bezerreiro?aba=colostragem&propriedadeId=${propriedadeId}&partoId=${encodeURIComponent(p.id)}&novaRetirada=1`)}>Registrar retirada de colostro</Button>
         <Button variant="outline" onClick={() => {setComplemento(undefined);setAcao("corrigir");}}>Corrigir / completar parto</Button>

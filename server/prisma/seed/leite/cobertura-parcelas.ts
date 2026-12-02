@@ -50,7 +50,7 @@ async function primeiraOrdenhaHistorica(c: Contexto) {
   const configuracaoPreparada = await prisma.requisicaoPecuaria.findUnique({ where: { chave: key(nomeConfiguracao) } });
   if (configuracaoPreparada && (configuracaoPreparada.propriedadeId !== propriedadeId || configuracaoPreparada.usuarioId !== uid(c))) throw new Error('Configuração histórica pertence a outro sítio ou autor; pacote interrompido.');
   if (!configuracaoPreparada && await prisma.configuracaoOrdenha.count({ where: { propriedadeId } })) throw new Error('Arrendado já possui configuração de leite; pacote histórico interrompido antes de registrar fatos.');
-  await executarNoSitio(c, nomeParto, propriedadeId, () => criarParto(partoSchema.parse({ chave: key(nomeParto), animalId, propriedadeId, data,
+  await executarNoSitio(c, nomeParto, propriedadeId, () => criarParto(partoSchema.parse({ chave: key(nomeParto), animalId, propriedadeId, data, semTentativa: true,
     tipo: 'NATIMORTO', desfecho: 'NASCIMENTO', iniciarLactacao: false, retencaoPlacenta: false,
     crias: [{ viva: false, sexo: 'F', aptidao: 'LEITE', pesoKg: 30 }], observacao: `${AVISO} Parto histórico natimorto durante a recria no Arrendado; sem inclusão de animal ativo.`,
   }), uid(c)));

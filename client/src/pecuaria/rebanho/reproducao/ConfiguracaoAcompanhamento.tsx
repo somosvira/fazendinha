@@ -17,6 +17,7 @@ import type {
   PoliticaAcompanhamento,
 } from "./acompanhamento-api";
 import { RevisaoPrazosAcompanhamento } from "./RevisaoPrazosAcompanhamento";
+import { VersoesPolitica } from "./VersoesPolitica";
 export type { PoliticaAcompanhamento } from "./acompanhamento-api";
 type Props = { propriedadeId: number; podeLancar: boolean };
 
@@ -140,7 +141,10 @@ function ConteudoConfiguracaoAcompanhamento({
             Diagnóstico e reconfirmações
           </h2>
         </div>
-        {podeLancar && vigente?.parametros.versao === 1 && <Button type="button" variant="outline" onClick={() => {setInicial(null); setFormularioAberto(true); setEdicao(e=>e+1);}}>Configurar novos prazos</Button>}
+        <div className="flex flex-wrap gap-2">
+          {podeLancar && !carregando && politicas.length > 0 && <RevisaoPrazosAcompanhamento propriedadeId={propriedadeId} politicas={ordenadas} />}
+          {podeLancar && vigente?.parametros.versao === 1 && <Button type="button" variant="outline" onClick={() => {setInicial(null); setFormularioAberto(true); setEdicao(e=>e+1);}}>Configurar novos prazos</Button>}
+        </div>
       </div>
       {!formularioAberto && <ErrorBox erro={erro} />}
       {carregando && <EsqueletoFormulario label="Carregando políticas" />}
@@ -198,16 +202,15 @@ function ConteudoConfiguracaoAcompanhamento({
           />
         </ModalPolitica>
       )}
-      <details className="rounded-lg border border-border p-4" open={!podeLancar || !!vigente && vigente.parametros.versao === 1}><summary className="cursor-pointer font-semibold">Histórico dos prazos de acompanhamento</summary>
-      {ordenadas.map((p) => (
-        <article key={p.id} className="space-y-2 border-t border-border py-3">
-          <h3 className="font-semibold">
-            {p.id === vigente?.id && "Política vigente · "}Versão {p.versao} ·
+      {!carregando && vigente && (!formularioAberto || !podeLancar) && <section aria-label="Prazos vigentes" className="rounded-lg border border-border bg-card p-4">
+      {[vigente].map((p) => (
+        <article key={p.id} className="space-y-2">
+          <h4 className="text-base font-semibold">
+            Prazos vigentes · versão {p.versao} ·
             vigente desde {formatBRDateISO(p.vigenteDesde)}
-          </h3>
+          </h4>
           {p.parametros.versao === 1 ? (
             <>
-              <p className="text-sm text-ink-3">Formato histórico V1</p>
               <p>
                 Diagnóstico:{" "}
                 {p.parametros.diagnostico
@@ -305,13 +308,8 @@ function ConteudoConfiguracaoAcompanhamento({
           )}
         </article>
       ))}
-      </details>
-      {podeLancar && !carregando && politicas.length > 0 && (
-        <RevisaoPrazosAcompanhamento
-          propriedadeId={propriedadeId}
-          politicas={ordenadas}
-        />
-      )}
+      </section>}
+      {!carregando && ordenadas.length > 0 && <VersoesPolitica titulo="Versões dos prazos de acompanhamento" versoes={ordenadas} vigenteId={vigente?.id} />}
 
     </section>
   );

@@ -108,7 +108,7 @@ function ComposicaoCustos({ mediaPorTentativa = false, somenteClassificacao = fa
   const visivel = !!dados && !carregando;
   return <section className={mostrarTitulo ? "custos-diretos space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5" : "custos-diretos space-y-4"} aria-label="Composição dos custos diretos">
     {mostrarTitulo && <h3 className="text-lg font-semibold">Custos diretos</h3>}
-    {!somenteClassificacao && !mediaPorTentativa && <div className="custos-diretos-filtros">
+    {!somenteClassificacao && !mediaPorTentativa && !tentativaId && <div className="custos-diretos-filtros">
       <label className="min-w-56 text-sm">Período<SelectCampo className={classeInput} value={atalho} onValueChange={valorSelecionado => {
         setAtalho(valorSelecionado); setErroPeriodo(""); setPagina(1);
         if (valorSelecionado === "12m") setPeriodo(ultimosDozeMeses(getHoje()));

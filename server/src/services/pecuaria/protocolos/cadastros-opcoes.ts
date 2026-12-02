@@ -5,6 +5,7 @@ import { z } from "zod";
 import { prisma } from "../../../db.js";
 import { inicioDePalavra } from "../../../lib/busca-palavras.js";
 import { hashFormatoExame } from "../exames/formato-snapshot.js";
+import { produtoCompativel } from "../rebanho/material-genetico.calc.js";
 const base={origem:z.enum(["SANITARIO","REPRODUTIVO"]),pagina:z.coerce.number().int().positive().default(1),porPagina:z.coerce.number().int().min(1).max(10).default(10),busca:z.string().trim().max(120).default(""),selecionadoId:z.string().uuid().optional()};
 export const opcoesCadastroSchema=z.discriminatedUnion("opcao",[
  z.object({...base,opcao:z.literal("PRODUTO")}).strict(),z.object({...base,opcao:z.literal("TIPO_EXAME")}).strict(),z.object({...base,opcao:z.literal("TIPO_APLICACAO")}).strict(),z.object({...base,opcao:z.literal("MATERIAL"),tipoTentativa:z.enum(["IA","TE"]).optional()}).strict(),
@@ -25,6 +26,21 @@ export async function listarOpcoesCadastro(entrada:unknown){const f=opcoesCadast
   const where:Prisma.TipoExameWhereInput={...id,...ativo,...(buscaNomeExameOficial(f.busca) ? { OR: [...(nome.OR ?? []), { id: TIPO_EXAME_ESCORE_CORPORAL }] } : nome),contexto:{in:[f.origem,"COMPARTILHADO"]},...(f.origem==="REPRODUTIVO"?{tipoResultado:"MULTIPLO"}:{})};
   return pagina(()=>tx.tipoExame.count({where}),async(skip,take)=>(await tx.tipoExame.findMany({where,skip,take,orderBy:[{nome:"asc"},{id:"asc"}],select:{id:true,nome:true,ativo:true,contexto:true,tipoResultado:true,unidade:true,opcoes:true,campos:true,versaoFormato:true}})).map(e=>({...e,formatoExameHash:hashFormatoExame(e)})));
  }
- const where:Prisma.MaterialGeneticoWhereInput={...id,...(f.tipoTentativa?{tipo:f.tipoTentativa==="IA"?"SEMEN":"EMBRIAO"}:{}),produto:{...ativo,usoGenetico:true,...nome}};
- return pagina(()=>tx.materialGenetico.count({where}),async(skip,take)=>(await tx.materialGenetico.findMany({where,skip,take,orderBy:[{produto:{nome:"asc"}},{id:"asc"}],select:{id:true,tipo:true,tipoSemen:true,touroId:true,touroExternoId:true,doadoraId:true,doadoraExternaId:true,observacao:true,produto:{select:{id:true,nome:true,unidade:true,ativo:true,rastrearPartidas:true}},touro:{select:{id:true,nome:true,brinco:true}},touroExterno:{select:{id:true,nome:true,codigo:true}},doadora:{select:{id:true,nome:true,brinco:true}},doadoraExterna:{select:{id:true,nome:true,codigo:true}}}})).map(m=>({...m,nome:m.produto.nome,unidade:m.produto.unidade})));
+ const where: Prisma.MaterialGeneticoWhereInput = { ...id, ...ativo, ...nome, ...(f.tipoTentativa ? { tipo: f.tipoTentativa === "IA" ? "SEMEN" : "EMBRIAO" } : {}) };
+ return pagina(() => tx.materialGenetico.count({ where }), async (skip, take) => {
+  const materiais = await tx.materialGenetico.findMany({
+   where, skip, take, orderBy: [{ nome: "asc" }, { id: "asc" }],
+   select: {
+    id: true, nome: true, ativo: true, tipo: true, tipoSemen: true, produtoId: true,
+    touroId: true, touroExternoId: true, doadoraId: true, doadoraExternaId: true, observacao: true,
+    produtos: { where: { ...ativo, usoGenetico: true }, orderBy: [{ nome: "asc" }, { id: "asc" }], select: { id: true, nome: true, unidade: true, ativo: true, rastrearPartidas: true } },
+    touro: { select: { id: true, nome: true, brinco: true } }, touroExterno: { select: { id: true, nome: true, codigo: true } },
+    doadora: { select: { id: true, nome: true, brinco: true } }, doadoraExterna: { select: { id: true, nome: true, codigo: true } },
+   },
+  });
+  return materiais.map(({ produtoId, ...m }) => {
+   const produto = produtoCompativel(m.produtos, produtoId);
+   return { ...m, produto, unidade: produto?.unidade ?? null };
+  });
+ });
 },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});}

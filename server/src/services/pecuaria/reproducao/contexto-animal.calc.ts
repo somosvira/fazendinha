@@ -13,7 +13,7 @@ export function diasCalendarioContexto(inicio: Date, referencia: Date): number {
 
 type Fato = { id: string; animalId: string; propriedadeId: number | null; data: Date; status: string };
 export type PartoContexto = Fato & { tipo: string; incluidoSaldoAnterior: boolean };
-export type TentativaContexto = Fato & { tipo: string; ciclo: number; ordem: number; criadoEm: Date };
+export type TentativaContexto = Fato & { tipo: string; ciclo: number; ordem: number; criadoEm: Date; idadeEmbriaoDias?: number | null };
 export type LactacaoContexto = {
   id: string; animalId: string; propriedadeId: number | null; partoId: string | null;
   inicio: Date; encerradaEm: Date | null; origem: string;
@@ -75,9 +75,9 @@ export type ContextoAnimalNaData = {
   gestacaoVigente: { id: string; confirmadaEm: string; tentativaId: string | null; propriedadeId: number | null } | null;
   diasDesdeConfirmacao: number | null;
   diasDesdeTentativaGestacao: number | null;
-  /** Calendário desde a IA/cobertura vinculada. TE exige idade embrionária ainda não disponível. */
+  /** Calendário desde a IA/cobertura vinculada. Na TE, soma apenas a idade embrionária documentada. */
   idadeGestacionalDias: number | null;
-  baseIdadeGestacional: { tipo: "TENTATIVA_COMPROVADA"; tentativaId: string; data: string; tipoTentativa: string } | null;
+  baseIdadeGestacional: { tipo: "TENTATIVA_COMPROVADA"; tentativaId: string; data: string; tipoTentativa: string; idadeEmbriaoDias?: number } | null;
   localizacaoNaData: { id: string; propriedadeId: number; loteId: string | null; desde: string; ate: string | null } | null;
   pendencias: PendenciaContextoAnimal[];
 };
@@ -146,7 +146,9 @@ export function calcularContextoAnimalNaData(historico: HistoricoContextoAnimal,
     pendencias.push("VINCULO_GESTACAO_FORA_DO_CICLO");
     tentativaGestacao = null;
   }
-  if (tentativaGestacao?.tipo === "TE") pendencias.push("IDADE_EMBRIONARIA_TE_NAO_INFORMADA");
+  const idadeEmbriaoDias = tentativaGestacao?.tipo === "TE" ? tentativaGestacao.idadeEmbriaoDias ?? null : null;
+  const diasDesdeTentativaGestacao = tentativaGestacao ? diasCalendarioContexto(tentativaGestacao.data, referencia) : null;
+  if (tentativaGestacao?.tipo === "TE" && idadeEmbriaoDias === null) pendencias.push("IDADE_EMBRIONARIA_TE_NAO_INFORMADA");
   const locais = historico.localizacoes.filter(l => pertence(l) && vigora(l.desde, l.ate));
   if (locais.length > 1) pendencias.push("LOCALIZACOES_SOBREPOSTAS");
   const local = locais.length === 1 ? locais[0] : null;
@@ -172,9 +174,16 @@ export function calcularContextoAnimalNaData(historico: HistoricoContextoAnimal,
     situacaoReprodutiva: situacaoReprodutiva({ referencia, gestacao: gestacoes[0], avaliacoes, ultimaTentativa, ultimoParto, inicial }),
     gestacaoVigente: gestacaoVigente ? { id: gestacaoVigente.id, confirmadaEm: dataTexto(gestacaoVigente.confirmadaEm), tentativaId: gestacaoVigente.tentativaId, propriedadeId: gestacaoVigente.propriedadeId } : null,
     diasDesdeConfirmacao: gestacaoVigente ? diasCalendarioContexto(gestacaoVigente.confirmadaEm, referencia) : null,
-    diasDesdeTentativaGestacao: tentativaGestacao ? diasCalendarioContexto(tentativaGestacao.data, referencia) : null,
-    idadeGestacionalDias: tentativaGestacao && tentativaGestacao.tipo !== "TE" ? diasCalendarioContexto(tentativaGestacao.data, referencia) : null,
-    baseIdadeGestacional: tentativaGestacao ? { tipo: "TENTATIVA_COMPROVADA", tentativaId: tentativaGestacao.id, data: dataTexto(tentativaGestacao.data), tipoTentativa: tentativaGestacao.tipo } : null,
+    diasDesdeTentativaGestacao,
+    idadeGestacionalDias: diasDesdeTentativaGestacao === null || (tentativaGestacao?.tipo === "TE" && idadeEmbriaoDias === null)
+      ? null : diasDesdeTentativaGestacao + (idadeEmbriaoDias ?? 0),
+    baseIdadeGestacional: tentativaGestacao ? {
+      tipo: "TENTATIVA_COMPROVADA",
+      tentativaId: tentativaGestacao.id,
+      data: dataTexto(tentativaGestacao.data),
+      tipoTentativa: tentativaGestacao.tipo,
+      ...(idadeEmbriaoDias === null ? {} : { idadeEmbriaoDias }),
+    } : null,
     localizacaoNaData: local ? { id: local.id, propriedadeId: local.propriedadeId, loteId: local.loteId, desde: dataTexto(local.desde), ate: local.ate ? dataTexto(local.ate) : null } : null,
     pendencias,
   };

@@ -45,7 +45,7 @@ export async function obterContextosAnimaisNaDataTx(
     }),
     tx.tentativaReprodutiva.findMany({
       where: fatos,
-      select: { id: true, animalId: true, propriedadeId: true, data: true, status: true, tipo: true, ciclo: true, ordem: true, criadoEm: true },
+      select: { id: true, animalId: true, propriedadeId: true, data: true, status: true, tipo: true, ciclo: true, ordem: true, criadoEm: true, idadeEmbriaoDias: true },
     }),
     tx.lactacaoAnimal.findMany({
       where: { animalId, inicio: { lte: referencia } },

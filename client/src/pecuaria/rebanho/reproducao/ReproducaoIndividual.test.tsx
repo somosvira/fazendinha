@@ -29,11 +29,11 @@ it("separa tentativas e partos do restante histórico, conserva paginação e ex
  expect(contagemTentativas()).toBe("12");
  expect(screen.queryByRole("heading", { name: /Tentativas deste ciclo/ })).toBeNull();
  expect(screen.queryByText("Fim do PEV")).toBeNull();
- expect(within(secao("Tentativas reprodutivas")).getAllByRole("button", { name: "Detalhes" })).toHaveLength(10);
- expect(within(secao("Histórico reprodutivo")).getAllByRole("button", { name: "Detalhes" })).toHaveLength(1);
- expect(within(secao("Histórico de partos")).queryAllByRole("button", { name: "Detalhes" })).toHaveLength(0);
+ expect(within(secao("Tentativas reprodutivas")).getAllByRole("button", { name: /^Ações de / })).toHaveLength(10);
+ expect(within(secao("Histórico reprodutivo")).getAllByRole("button", { name: /^Ações de / })).toHaveLength(1);
+ expect(within(secao("Histórico de partos")).queryAllByRole("button", { name: /^Ações de / })).toHaveLength(0);
  fireEvent.click(within(secao("Tentativas reprodutivas")).getByRole("button", { name: "Próxima" }));
- expect(within(secao("Tentativas reprodutivas")).getAllByRole("button", { name: "Detalhes" })).toHaveLength(2);
+ expect(within(secao("Tentativas reprodutivas")).getAllByRole("button", { name: /^Ações de / })).toHaveLength(2);
  await abrirFiltrosConsulta(secao("Tentativas reprodutivas"));
  fireEvent.click(screen.getByRole("button",{name:"Tipos de registro"}));fireEvent.click(screen.getByRole("option",{name:"Avaliações"}));fireEvent.keyDown(screen.getByPlaceholderText("Buscar opção…"),{key:"Escape"});
  await aplicarFiltrosConsulta();
@@ -50,8 +50,7 @@ it("conserva deep links e detalhes, filtra período e mantém rascunho ao atuali
  fireEvent.change(criterio, { target: { value: "alterado" } });
  expect((screen.getByLabelText("Critérios completos") as HTMLInputElement).value).toBe("alterado");
  expect(screen.getByText("Não aferido")).toBeTruthy();
- await abrirFiltrosConsulta(secao("Tentativas reprodutivas"));
- fireEvent.click(screen.getByRole("button", {name:"Período do histórico reprodutivo"}));
+ fireEvent.click(within(secao("Tentativas reprodutivas")).getByRole("button", {name:/^Período do histórico reprodutivo/}));
  fireEvent.change(screen.getByLabelText("Data inicial"), { target: { value: "2020-09-10" } });
  fireEvent.click(screen.getByRole("button", {name:"Aplicar período"}));
  expect(screen.getByText("1–3 de 3 registros")).toBeTruthy();
@@ -70,8 +69,9 @@ it("não deduz início ou IATF de tentativa avulsa e não usa contagem técnica 
  const dados = painel(); dados.situacoesIniciais = []; dados.animais[0].resumoAcompanhamento!.referencia=null;
  vi.mocked(obterReproducao).mockResolvedValue(dados);
  render(<ReproducaoIndividual animalId="a" podeLancar={false}/>);
- expect(await screen.findByText("Início não comprovado")).toBeTruthy();
- expect(contagemTentativas()).toBe("12");
+ expect(await screen.findByText("Tentativas registradas")).toBeTruthy();
+ expect(screen.getByText("Tentativas registradas").parentElement!.querySelector("dd")!.textContent).toBe("12");
+ expect(screen.queryByText("Início não comprovado")).toBeNull();
  expect(await screen.findByText(/Nenhum protocolo reprodutivo encontrado/)).toBeTruthy();
  expect(screen.queryByText("999")).toBeNull();
  expect(vi.mocked(reqV4).mock.calls.some(([url]) => url.includes("/reproducao/participacoes"))).toBe(false);
@@ -115,7 +115,7 @@ it.each([0,1,2,3])("conserva %s tentativas factuais sem completar lacunas", asyn
  await abrirFiltrosConsulta(secao("Tentativas reprodutivas"));
  fireEvent.click(screen.getByRole("button",{name:"Tipos de registro"}));fireEvent.click(screen.getByRole("option",{name:"Tentativas"}));fireEvent.keyDown(screen.getByPlaceholderText("Buscar opção…"),{key:"Escape"});
  await aplicarFiltrosConsulta();
- expect(within(secao("Tentativas reprodutivas")).queryAllByRole("button",{name:"Detalhes"})).toHaveLength(quantidade);
+ expect(within(secao("Tentativas reprodutivas")).queryAllByRole("button",{name:/^Ações de /})).toHaveLength(quantidade);
 });
 const paginaDemandas = <T extends { estado: string },>(itens: T[]) => ({ itens, total: itens.length, pagina: 1, porPagina: 10, resumo: { total: itens.length, pendentes: itens.filter(d => d.estado === "PENDENTE").length, resolvidas: itens.filter(d => d.estado === "RESOLVIDA").length, encerradas: 0, semData: 0 } });
 const demandaPendente = { id:"d", finalidade:"DIAGNOSTICO",ocorrencia:1,tentativaId:"t0",gestacaoId:null,previstaPara:"2020-10-01",estado:"PENDENTE",motivoEncerramento:null,regraSnapshot:{politicaVersao:1},exameResolucaoId:null };
@@ -204,7 +204,7 @@ it("transferência conserva resumo clínico transversal sem acrescentar fatos ao
  await screen.findByText("Tentativas no ciclo");expect(contagemTentativas()).toBe("2");
  expect(screen.getByText("Aborto registrado · 10/09/2020")).toBeTruthy();
  expect(within(secao("Tentativas reprodutivas")).getByText("Nenhum evento registrado neste período e tipo.")).toBeTruthy();
- expect(screen.queryByRole("button", {name:"Detalhes"})).toBeNull();
+ expect(screen.queryByRole("button", {name:/^Ações de /})).toBeNull();
  expect(screen.queryByText("999")).toBeNull();
  expect(vi.mocked(reqV4).mock.calls.some(([url]) => url.includes("/reproducao/participacoes"))).toBe(false);
 });
@@ -257,4 +257,75 @@ it("restaura período legado sem tipo nas tentativas e partos", async () => {
    expect(parametros.get(`${prefixo}Inicio`)).toBe("2020-09-10");
    expect(parametros.get(`${prefixo}Fim`)).toBe("2020-09-30");
  }
+});
+
+it("distingue início desconhecido sem tentativas de resumo ausente", async () => {
+ const dados = painel(); dados.animais[0].resumoAcompanhamento = {dataReferencia:getHojeISO(),tentativas:0,referencia:null};
+ vi.mocked(obterReproducao).mockResolvedValue(dados);
+ const {unmount} = render(<ReproducaoIndividual animalId="a" podeLancar={false}/>);
+ expect(await screen.findByText("Início não comprovado")).toBeTruthy();
+ expect(contagemTentativas()).toBe("Início não comprovado");
+ unmount(); dados.animais[0].resumoAcompanhamento = undefined;
+ render(<ReproducaoIndividual animalId="a" podeLancar={false}/>);
+ expect(await screen.findByText("Contagem não informada")).toBeTruthy();
+ expect(screen.getByText("Referência não informada")).toBeTruthy();
+});
+
+function painelGestante(previsaoParto: string | null) {
+ const dados = painel();
+ const gestacao = { id: "g1", status: "VALIDO", confirmadaEm: "2026-04-08", previsaoParto, tentativaId: previsaoParto ? "t0" : null };
+ Object.assign(dados.animais[0], { situacao: "GESTANTE", propriedadeId: 1, gestacao });
+ dados.animais[0].resumoAcompanhamento!.dataReferencia = "2026-12-12";
+ vi.mocked(obterReproducao).mockResolvedValue(dados);
+ vi.mocked(reqV4).mockImplementation(async url => {
+   if (url.includes("/previsao-parto?")) return { gestacao: {
+     ...gestacao, tecnica: previsaoParto ? "TE" : null,
+     tentativaTecnica: previsaoParto ? "TE" : null, tentativaData: previsaoParto ? "2026-03-08" : null,
+     previsaoPartoOrigem: previsaoParto ? "CALCULADA" : null,
+     previsaoPartoDataBase: previsaoParto ? "2026-03-08" : null,
+     previsaoPartoDuracaoDias: previsaoParto ? 283 : null,
+     previsaoPartoIdadeEmbriaoDias: previsaoParto ? 7 : null,
+     previsaoPartoFonteIdadeEmbriao: previsaoParto ? "SITIO" : null,
+     revisoes: previsaoParto ? [{ id: "r1", previsaoAnterior: "2026-12-09", previsaoNova: "2026-12-10", criadoEm: "2026-12-01", motivo: "Revisão veterinária", autor: "Ana" }] : [],
+   } };
+   if (url.startsWith("/reproducao/acompanhamento?")) return paginaDemandas([]);
+   return [];
+ });
+}
+
+it.each([true, false])("consulta a previsão ultrapassada e sua origem em modo de leitura (lançar: %s)", async podeLancar => {
+ painelGestante("2026-12-10");
+ render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar={podeLancar}/>);
+ const data = await screen.findByRole("button", { name: "10/12/2026" });
+ expect(screen.getByText("Previsão passou há 2 dias · sem parto registrado")).toBeTruthy();
+ fireEvent.click(data);
+ await screen.findByText("D7 · estimada pelo sítio");
+ const dialogo = within(screen.getByRole("dialog"));
+ expect(dialogo.getByText("08/03/2026 + 276 dias")).toBeTruthy();
+ expect(dialogo.getByText("Revisão veterinária")).toBeTruthy();
+ expect(dialogo.getByText("01/12/2026 · Ana")).toBeTruthy();
+ expect(dialogo.queryByRole("button", { name: "Revisar previsão" })).toBeNull();
+ expect(reqV4).toHaveBeenCalledWith("/reproducao/animais/a/previsao-parto?data=2026-12-12&propriedadeId=1", undefined, "GET", 1, expect.any(AbortSignal));
+});
+
+it("mostra a previsão pendente somente para consulta mesmo com permissão de lançamento", async () => {
+ painelGestante(null);
+ render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar/>);
+ expect(await screen.findByText("Pendente · tentativa desconhecida")).toBeTruthy();
+ expect(screen.queryByRole("button", { name: "Informar previsão" })).toBeNull();
+});
+
+it("mostra a data observada, a origem e o desvio da previsão vigente à época do parto", async () => {
+ const dados = painel();
+ dados.partos = [{
+   id: "parto-1", animalId: "a", data: "2020-10-08", desfecho: "NASCIMENTO", status: "VALIDO",
+   gestacaoId: "g1", tentativaConfirmadaId: "t0", previsaoPartoNaData: "2020-10-09",
+ }];
+ vi.mocked(obterReproducao).mockResolvedValue(dados);
+ render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar={false}/>);
+ await screen.findByRole("heading", { name: "Histórico de partos" });
+ const historico = within(secao("Histórico de partos"));
+ expect(historico.getByText("08/10/2020")).toBeTruthy();
+ expect(historico.getByText("Transferência de embrião")).toBeTruthy();
+ expect(historico.getByText("Previsão 09/10/2020 · 1 dia antes")).toBeTruthy();
 });

@@ -130,10 +130,10 @@ export async function criarGenitor(input: CriarGenitorInput, usuarioId: number |
 }
 
 export async function editarGenitor(id: string, input: EditarGenitorInput, usuarioId: number | null): Promise<GenitorDTO> {
-  const existente = await prisma.genitorExterno.findUnique({ where: { id } });
-  if (!existente) throw new RebanhoError("NAO_ENCONTRADO", "Genitor não encontrado");
-
   const atualizado = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM pecuaria."GenitorExterno" WHERE id = ${id} FOR UPDATE`;
+    const existente = await tx.genitorExterno.findUnique({ where: { id } });
+    if (!existente) throw new RebanhoError("NAO_ENCONTRADO", "Genitor não encontrado");
     if (input.sexo && input.sexo !== existente.sexo) {
       const filhos = await contarFilhos(tx, id);
       if (filhos > 0) throw new RebanhoError("CONFLITO", "Este genitor já tem filhos registrados; não é possível trocar o sexo", "sexo");
