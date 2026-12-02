@@ -242,6 +242,21 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
       await prisma.propriedade.create({ data: { nome: `V4 outro ${run}` } })
     ).id;
   });
+  it("reenvia o mesmo parto e impede duas confirmações concorrentes para a gestação", async () => {
+    const matriz = await animal();
+    const dg = await criarAvaliacao({ ...base(matriz, "2026-03-10"), resultado: "POSITIVO", previsaoParto: "2026-10-02",
+      motivoVinculoDesconhecido: "Gestação confirmada pela veterinária sem tentativa conhecida" }, null);
+    const primeiro = { ...base(matriz, "2026-10-01"), gestacaoId: dg.gestacaoId, tipo: "NATIMORTO" as const,
+      previsaoPartoConferida: "2026-10-02", semTentativa: true as const, iniciarLactacao: false, crias: [] };
+    const segundo = { ...primeiro, chave: crypto.randomUUID() };
+    const entradas = [primeiro, segundo];
+    const resultados = await Promise.allSettled(entradas.map(entrada => criarParto(entrada, null)));
+    expect(resultados.filter(r => r.status === "fulfilled")).toHaveLength(1);
+    const vencedora = resultados.findIndex(r => r.status === "fulfilled");
+    const repetido = await criarParto(entradas[vencedora], null);
+    expect(repetido.gestacaoId).toBe(dg.gestacaoId);
+    expect(await prisma.partoAnimal.count({ where: { animalId: matriz, status: "VALIDO" } })).toBe(1);
+  }, 30000);
   it("IA concorrente mesma chave consome uma vez; chaves diferentes disputam saldo", async () => {
     const a = await animal(),
       m = await material("SEMEN", undefined, true);

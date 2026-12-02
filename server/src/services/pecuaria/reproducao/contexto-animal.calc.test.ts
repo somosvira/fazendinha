@@ -121,6 +121,16 @@ describe("fatos reprodutivos, paridade e evidência", () => {
       .toMatchObject({ idadeGestacionalDias: null, diasDesdeTentativaGestacao: 37, baseIdadeGestacional: { tipoTentativa: "TE" }, pendencias: ["IDADE_EMBRIONARIA_TE_NAO_INFORMADA"] });
   });
 
+  it("TE soma idade embrionária documentada à idade gestacional", () => {
+    const dados = historico({ tentativas: [tentativa({ tipo: "TE", idadeEmbriaoDias: 8 })], gestacoes: [gestacao()] });
+    expect(calcularContextoAnimalNaData(dados, dia("2026-03-10"))).toMatchObject({
+      idadeGestacionalDias: 45,
+      diasDesdeTentativaGestacao: 37,
+      baseIdadeGestacional: { tipoTentativa: "TE", idadeEmbriaoDias: 8 },
+      pendencias: [],
+    });
+  });
+
   it("tentativa anulada/regularização não comprova idade da gestação", () => {
     expect(calcularContextoAnimalNaData(historico({ tentativas: [tentativa({ status: "ANULADO" })], gestacoes: [gestacao()] }), dia("2026-03-10")))
       .toMatchObject({ ultimaTentativa: null, tentativasCiclo: 0, idadeGestacionalDias: null, pendencias: ["VINCULO_GESTACAO_SEM_TENTATIVA_VALIDA"] });

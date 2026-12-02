@@ -1,3 +1,8 @@
+import {
+  configuracaoPrevisaoPartoSchema,
+  obterConfiguracaoPrevisaoPartoTx,
+  salvarConfiguracaoPrevisaoParto,
+} from "../../services/pecuaria/reproducao/previsao-parto.js";
 import { declararParto, listarPartosDeclarados, revisarPartoDeclarado, consultarNascimentosDaMaeTx } from "../../services/pecuaria/reproducao/maternidade.js";
 import { partoDeclaradoSchema } from "../../services/pecuaria/reproducao/maternidade.schemas.js";
 import { mascararReferenciasModelo } from "../../services/pecuaria/protocolos/mascarar-referencias.js";
@@ -157,6 +162,30 @@ export const protegerCustosV4: MiddlewareHandler = async (c, next) => {
 };
 export const reproducaoRouter = new Hono()
   .use("*", protegerCustosV4)
+  .get("/configuracao-previsao-parto", async c => {
+    try {
+      const propriedadeId = s.sitio.parse(await resolverEscopoLeitura(c));
+      return c.json(await obterConfiguracaoPrevisaoPartoTx(prisma, propriedadeId));
+    } catch (e) { return falhaV4(c, e); }
+  })
+  .put("/configuracao-previsao-parto", validarV4(configuracaoPrevisaoPartoSchema), async c => {
+    try {
+      const { propriedadeId, ...parametros } = c.req.valid("json");
+      const sitio = await resolverEscopoEscrita(c, propriedadeId);
+      return c.json(await salvarConfiguracaoPrevisaoParto(sitio, parametros, usuarioV4(c)));
+    } catch (e) { return falhaV4(c, e); }
+  })
+  .get("/animais/:animalId/previsao-parto", async c => {
+    try {
+      return c.json(await registros.consultarPrevisaoAnimal(s.uuid.parse(c.req.param("animalId")), s.sitio.parse(await resolverEscopoLeitura(c)), s.data.parse(c.req.query("data"))));
+    } catch (e) { return falhaV4(c, e); }
+  })
+  .get("/previsao-por-tentativa", async c => {
+    try {
+      const { animalId, tentativaId, data } = z.object({ animalId: s.uuid, tentativaId: s.uuid, data: s.data }).parse(c.req.query());
+      return c.json(await registros.preverPartoPorTentativa(animalId, s.sitio.parse(await resolverEscopoLeitura(c)), tentativaId, data));
+    } catch (e) { return falhaV4(c, e); }
+  })
   .get("/partos/contexto", async c => {
     try {
       const { animalId, data } = z.object({ animalId: s.uuid, data: z.string().date() }).parse(c.req.query());
@@ -734,6 +763,7 @@ reproducaoRouter.post(
       .object({
         propriedadeId: s.sitio,
         previsaoParto: s.data.nullable(),
+        previsaoAnteriorConferida: s.data.nullish(),
         motivo: s.motivo,
         origem: z
           .enum(["INFORMADA", "AVALIACAO", "CORRECAO"])
@@ -752,6 +782,7 @@ reproducaoRouter.post(
           b.motivo,
           b.origem,
           usuarioV4(c),
+          b.previsaoAnteriorConferida,
         ),
       );
     } catch (e) {

@@ -670,6 +670,7 @@ model AuditoriaFinanceira {
 // Sítio físico da fazenda-cliente (multi-propriedade). Default single-tenant: 1
 // linha (principal). O mesmo seam serve de base p/ multi-tenant (Organizacao) depois.
 model Propriedade {
+  configuracaoPrevisaoParto ConfiguracaoPrevisaoParto?
   partosDeclarados PartoDeclarado[]
   enviosAplicacoesTablet EnvioAplicacoesTablet[]
   templatesAplicacoesTablet TemplateAplicacoesTablet[]
@@ -951,6 +952,7 @@ enum TipoToken {
 }
 
 model Usuario {
+  configuracoesPrevisaoParto ConfiguracaoPrevisaoParto[]
   partosDeclarados PartoDeclarado[]
   enviosAplicacoesTablet EnvioAplicacoesTablet[] @relation("TabletAutor")
   revisoesAplicacoesTablet EnvioAplicacoesTablet[] @relation("TabletRevisor")
@@ -2596,7 +2598,8 @@ model TentativaReprodutiva {
   Usuario                                      Usuario?                           @relation(fields: [criadoPorId], references: [id], onDelete: Restrict)
   Animal_TentativaReprodutiva_animalIdToAnimal Animal                             @relation("TentativaReprodutiva_animalIdToAnimal", fields: [animalId], references: [id])
   InterpretacaoReprodutiva                     InterpretacaoReprodutiva[]
-  GestacaoAnimal                               GestacaoAnimal?
+  GestacaoAnimal                               GestacaoAnimal? @relation("TentativaGestacao")
+  previsoesParto GestacaoAnimal[] @relation("TentativaPrevisaoParto")
   demandasAcompanhamento DemandaAcompanhamentoReprodutivo[]
   preparatoriosCusto VinculoPreparoTentativa[]
 
@@ -2630,6 +2633,7 @@ model TentativaReprodutiva {
   movimentoEstoqueId    String?              @unique
   valorProdutoAtribuido Decimal?             @db.Decimal(14, 2)
   valorServicoAtribuido Decimal?             @db.Decimal(14, 2)
+  idadeEmbriaoDias      Int?
   geneticaSnapshot      Json
   responsavel           String?
   observacao            String?
@@ -2643,7 +2647,7 @@ model GestacaoAnimal {
   partos                   PartoAnimal[]
   InterpretacaoReprodutiva InterpretacaoReprodutiva[]
   HistoricoPrevisaoParto   HistoricoPrevisaoParto[]
-  TentativaReprodutiva     TentativaReprodutiva?              @relation(fields: [tentativaId], references: [id], onDelete: Restrict)
+  TentativaReprodutiva     TentativaReprodutiva?              @relation("TentativaGestacao", fields: [tentativaId], references: [id], onDelete: Restrict)
   Propriedade              Propriedade?                       @relation(fields: [propriedadeId], references: [id], onDelete: Restrict)
   Usuario                  Usuario?                           @relation(fields: [criadoPorId], references: [id], onDelete: Restrict)
   Animal                   Animal                             @relation(fields: [animalId], references: [id])
@@ -2658,6 +2662,13 @@ model GestacaoAnimal {
   inicio             DateTime?            @db.Date
   confirmadaEm       DateTime             @db.Date
   previsaoParto      DateTime?            @db.Date
+  previsaoPartoOrigem OrigemPrevisaoParto?
+  previsaoPartoTentativaId String?
+  tentativaBasePrevisao TentativaReprodutiva? @relation("TentativaPrevisaoParto", fields: [previsaoPartoTentativaId], references: [id], onDelete: Restrict)
+  previsaoPartoDataBase DateTime? @db.Date
+  previsaoPartoDuracaoDias Int?
+  previsaoPartoIdadeEmbriaoDias Int?
+  previsaoPartoFonteIdadeEmbriao FonteIdadeEmbriaoPrevisao?
   sexoFetal          SexoBovino?
   encerradaEm        DateTime?            @db.Date
   motivoEncerramento String?
@@ -2667,6 +2678,33 @@ model GestacaoAnimal {
   criadoPorId        Int?
 
   @@index([animalId])
+  @@index([previsaoPartoTentativaId])
+  @@schema("pecuaria")
+}
+
+enum OrigemPrevisaoParto {
+  CALCULADA
+  INFORMADA
+
+  @@schema("pecuaria")
+}
+
+enum FonteIdadeEmbriaoPrevisao {
+  DOCUMENTADA
+  SITIO
+
+  @@schema("pecuaria")
+}
+
+model ConfiguracaoPrevisaoParto {
+  propriedadeId Int @id
+  propriedade Propriedade @relation(fields: [propriedadeId], references: [id], onDelete: Restrict)
+  duracaoGestacaoDias Int
+  idadeEmbriaoReferenciaDias Int
+  atualizadoEm DateTime @updatedAt
+  atualizadoPorId Int?
+  atualizadoPor Usuario? @relation(fields: [atualizadoPorId], references: [id], onDelete: Restrict)
+
   @@schema("pecuaria")
 }
 

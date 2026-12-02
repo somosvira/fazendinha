@@ -41,6 +41,7 @@ function validarHorario(v: { ocorridoEm?: string | null; horarioEstimado?: boole
 const camposCriacao = z.object({
   chave: uuid, animalId: uuid, propriedadeId: z.number().int().positive(), data, ...campos,
   tentativaConfirmadaId: uuid.nullish(),
+  previsaoPartoConferida: data.nullish(),
   semTentativa: z.literal(true).optional(),
   declaracaoId: uuid.optional(),
   declaracaoVersao: z.number().int().positive().optional(),

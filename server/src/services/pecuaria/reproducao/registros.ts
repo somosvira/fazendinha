@@ -1,3 +1,7 @@
+import { idadeEmbriaoValida } from "./previsao-parto.calc.js";
+import { calcularPrevisaoParto } from "./previsao-parto.calc.js";
+import { obterConfiguracaoPrevisaoPartoTx } from "./previsao-parto.js";
+import { previsaoNaData, resumoGestacaoNaData, historicoTemporal } from "./leitura-previsao.js";
 import { conferirLocalMaternidade, declaracaoSemPartoValido } from "./maternidade.js";
 import { completarGenitoresDoVinculoTx } from "../rebanho/animais.js";
 import { prepararContextoAvaliacaoTx, revisaoAvaliacaoContextual } from "./avaliacao-contextual.js";
@@ -45,7 +49,7 @@ import { dinheiro, exigirPeriodoAberto } from "../../financeiro/regras.js";
 import { estornarMovimentoTx } from "../../estoque/estoque.js";
 import { calcularComposicaoFilho } from "../rebanho/composicao.calc.js";
 import { diaIatf } from "./horarios.calc.js";
-import { operacaoIdempotenteTx } from "./operacoes.js";
+import { hashDados, operacaoIdempotenteTx } from "./operacoes.js";
 import { totalAtribuidoServicoTx } from "./atribuicoes-servico.js";
 import { contadoresCiclo, situacaoReprodutiva, intervalosSobrepostos, resumirAcompanhamentoReprodutivo } from "./regras.calc.js";
 import type { AvaliacaoInput, PartoInput, TentativaInput } from "./schemas.js";
@@ -182,11 +186,12 @@ export async function obterEstadosReprodutivosTx(tx: Prisma.TransactionClient, a
     tx.avaliacaoReprodutiva.findMany({ where: base, orderBy: [{ data: "desc" }, { criadoEm: "desc" }], select: { animalId: true, data: true, resultado: true, sexoFetal: true, gestacaoId: true } }),
     tx.partoAnimal.findMany({ where: base, orderBy: { data: "desc" }, select: { id: true, animalId: true, data: true, tipo: true, status: true, incluidoSaldoAnterior: true, retencaoPlacenta: true } }),
     tx.restricaoReprodutiva.findMany({ where: { ...base, OR: [{ ate: null }, { ate: { gt: data } }] }, select: { id: true, animalId: true, tipo: true, data: true, ate: true, motivo: true, acoes: true, status: true } }),
-    tx.gestacaoAnimal.findMany({ where: { animalId: { in: animalIds }, status: "VALIDO", confirmadaEm: { lte: data } }, orderBy: { confirmadaEm: "desc" }, select: { id: true, animalId: true, confirmadaEm: true, encerradaEm: true, tipoEncerramento:true, previsaoParto: true, sexoFetal: true, status: true } }),
+    tx.gestacaoAnimal.findMany({ where: { animalId: { in: animalIds }, status: "VALIDO", confirmadaEm: { lte: data } }, orderBy: { confirmadaEm: "desc" }, select: { id: true, animalId: true, confirmadaEm: true, encerradaEm: true, tipoEncerramento:true, tentativaId: true, previsaoParto: true, HistoricoPrevisaoParto: historicoTemporal, sexoFetal: true, status: true } }),
     tx.situacaoInicialReprodutiva.findMany({ where: base, orderBy: { data: "desc" }, select: { animalId: true, data: true, situacao: true, status: true } }),
   ]);
   return new Map(animais.map((a) => {
-    const gestacaoConhecida = gestacoes.find((g) => g.animalId === a.id) ?? null;
+    const registroGestacao = gestacoes.find((g) => g.animalId === a.id);
+    const gestacaoConhecida = registroGestacao ? resumoGestacaoNaData(registroGestacao, data.toISOString().slice(0, 10)) : null;
     const avaliacoesAnimal = avaliacoes.filter((v) => v.animalId === a.id);
     const tentativasAnimal = tentativas.filter((t) => t.animalId === a.id);
     const partosAnimal = partos.filter((p) => p.animalId === a.id);
@@ -246,6 +251,9 @@ export async function prepararTentativaTx(
   input: TentativaInput,
   usuarioId: number | null,
 ) {
+  if (input.idadeEmbriaoDias != null && (input.tipo !== "TE" || !idadeEmbriaoValida(input.idadeEmbriaoDias))) {
+    erro("Informe uma idade documentada válida somente na transferência de embrião.", "idadeEmbriaoDias");
+  }
   await travarAnimais(tx, [input.animalId]);
   const data = dia(input.data);
   const { animal: matriz, revisaoSanitaria } = await conferirDisponibilidadeComRevisaoTx(
@@ -350,6 +358,7 @@ export async function prepararTentativaTx(
       propriedadeId: input.propriedadeId,
       data,
       tipo: input.tipo,
+      idadeEmbriaoDias: input.idadeEmbriaoDias,
       ciclo,
       ordem,
       materialId: material?.id,
@@ -441,6 +450,38 @@ export const criarTentativa = (
     criarTentativaTx,
     (tx, id) => tx.tentativaReprodutiva.findUniqueOrThrow({ where: { id } }),
   );
+async function prepararPrevisaoInicialTx(tx: Prisma.TransactionClient, propriedadeId: number,
+  tentativa: { id: string; tipo: string; data: Date; idadeEmbriaoDias: number | null } | null, informada?: string | null) {
+  if (informada || !tentativa || (tentativa.tipo !== "IA" && tentativa.tipo !== "TE")) {
+    return { previsaoParto: informada ? dia(informada) : null, previsaoPartoOrigem: informada ? "INFORMADA" as const : null,
+      previsaoPartoDataBase: null, previsaoPartoTentativaId: null, previsaoPartoDuracaoDias: null,
+      previsaoPartoIdadeEmbriaoDias: null, previsaoPartoFonteIdadeEmbriao: null };
+  }
+  const parametros = await obterConfiguracaoPrevisaoPartoTx(tx, propriedadeId);
+  try {
+    return calcularPrevisaoParto({ ...parametros, tentativa: { ...tentativa, tipo: tentativa.tipo } });
+  } catch (e) {
+    if (e instanceof RangeError) erro(e.message, "previsaoParto");
+    throw e;
+  }
+}
+
+function revisaoPrevisaoDG(animalId: string, propriedadeId: number, tentativaId: string | null | undefined, data: string,
+  previsao: Awaited<ReturnType<typeof prepararPrevisaoInicialTx>> | null) {
+  return hashDados({ animalId, propriedadeId, tentativaId, data, previsao });
+}
+
+export function preverPartoPorTentativa(animalId: string, propriedadeId: number, tentativaId: string, dataIso: string) {
+  return transacaoPecuaria(async tx => {
+    const data = dia(dataIso);
+    await conferirMatrizTx(tx, animalId, propriedadeId, data);
+    const tentativa = await tx.tentativaReprodutiva.findFirst({ where: { id: tentativaId, propriedadeId, animalId, status: "VALIDO", data: { lte: data } } });
+    if (!tentativa) erro("Tentativa não pertence ao animal, sítio ou data", "tentativaId");
+    const previsao = await prepararPrevisaoInicialTx(tx, propriedadeId, tentativa);
+    return { ...previsao, revisaoPrevisao: revisaoPrevisaoDG(animalId, propriedadeId, tentativaId, dataIso, previsao) };
+  });
+}
+
 export async function prepararAvaliacaoTx(
   tx: Prisma.TransactionClient,
   input: AvaliacaoInput,
@@ -459,6 +500,7 @@ export async function prepararAvaliacaoTx(
     ? await tx.tentativaReprodutiva.findFirst({
         where: {
           id: input.tentativaId,
+          propriedadeId: input.propriedadeId,
           animalId: input.animalId,
           status: "VALIDO",
           data: { lte: data },
@@ -545,12 +587,15 @@ export async function prepararAvaliacaoTx(
     tipoExameId: evidencia.tipoExameId, versaoFormato: evidencia.tipo.versaoFormato, finalidades: evidencia.finalidades,
     resultados: evidencia.resultados, resultadoAptidao: input.resultadoAptidao, vinculos: input.vinculosConclusao ?? [],
   }) : null;
-  return { data, tentativa, gestacao, gestacaoCriada, evidencia, contexto, necessidades };
+  const previsao = gestacaoCriada ? await prepararPrevisaoInicialTx(tx, input.propriedadeId, tentativa, input.previsaoParto) : null;
+  if (input.revisaoPrevisao && input.revisaoPrevisao !== revisaoPrevisaoDG(input.animalId, input.propriedadeId, input.tentativaId, input.data, previsao))
+    throw new RebanhoError("CONFLITO", "A previsão de parto mudou. Confira novamente o diagnóstico.", "revisaoPrevisao");
+  return { data, tentativa, gestacao, gestacaoCriada, previsao, evidencia, contexto, necessidades };
 }
 export async function resumirPreviaAvaliacaoTx(tx: Prisma.TransactionClient, input: AvaliacaoInput, preparada: Awaited<ReturnType<typeof prepararAvaliacaoTx>>) {
   const necessidadesGeradas = preparada.gestacaoCriada ? await preverDemandasNovaGestacaoTx(tx, { animalId: input.animalId, propriedadeId: input.propriedadeId, data: preparada.data, tentativaId: preparada.tentativa?.id }) : [];
-  const resumo = { exame: { tipoExameId: preparada.evidencia.tipoExameId, data: input.data, resultado: input.resultado, sexoFetal: input.sexoFetal ?? null, resultadoAptidao: input.resultadoAptidao ?? null, gestacaoCriada: preparada.gestacaoCriada },
-    itens: preparada.contexto!.itens, condutas: preparada.contexto!.condutas, necessidades: preparada.necessidades, necessidadesGeradas };
+  const resumo = { exame: { tipoExameId: preparada.evidencia.tipoExameId, data: input.data, resultado: input.resultado, sexoFetal: input.sexoFetal ?? null, resultadoAptidao: input.resultadoAptidao ?? null, gestacaoCriada: preparada.gestacaoCriada, previsao: preparada.previsao },
+    itens: preparada.contexto?.itens ?? [], condutas: preparada.contexto?.condutas ?? [], necessidades: preparada.necessidades ?? [], necessidadesGeradas };
   return { ...resumo, revisao: revisaoAvaliacaoContextual({ ...input, ...resolverDecisaoIatf(input) }, resumo) };
 }
 export function previaAvaliacaoContextual(input: AvaliacaoInput, usuarioId: number | null) {
@@ -577,7 +622,7 @@ export async function criarAvaliacaoTx(tx: Prisma.TransactionClient, input: Aval
           inicio: tentativa?.data,
           origem: tentativa ? "MANUAL" : "DOCUMENTADA",
           confirmadaEm: data,
-          previsaoParto: input.previsaoParto ? dia(input.previsaoParto) : null,
+          ...preparada.previsao,
           criadoPorId: usuarioId,
         },
       });
@@ -674,6 +719,31 @@ export const criarAvaliacao = (
       return { ...avaliacao, decisaoIatf, resultadoAptidao: interpretacao?.resultadoAptidao ?? null, retornoAptidaoEm: interpretacao?.retornoAptidaoEm ?? null };
     },
   );
+export function consultarPrevisaoAnimal(animalId: string, propriedadeId: number, dataIso: string) {
+  return transacaoPecuaria(async tx => {
+    const data = dia(dataIso);
+    await conferirMatrizTx(tx, animalId, propriedadeId, data);
+    const gestacao = await tx.gestacaoAnimal.findFirst({
+      where: { animalId, status: "VALIDO", confirmadaEm: { lte: data }, OR: [{ encerradaEm: null }, { encerradaEm: { gt: data } }] },
+      select: { id: true, confirmadaEm: true, tentativaId: true, previsaoParto: true,
+        previsaoPartoOrigem: true, previsaoPartoDataBase: true, previsaoPartoDuracaoDias: true,
+        previsaoPartoIdadeEmbriaoDias: true, previsaoPartoFonteIdadeEmbriao: true,
+        tentativaBasePrevisao: { select: { tipo: true } },
+        TentativaReprodutiva: { select: { tipo: true, propriedadeId: true, data: true } },
+        HistoricoPrevisaoParto: { orderBy: historicoTemporal.orderBy, select: { id: true, criadoEm: true,
+          previsaoAnterior: true, previsaoNova: true, motivo: true, Usuario: { select: { nome: true } } } } },
+    });
+    if (!gestacao) return { gestacao: null };
+    const { tentativaBasePrevisao, TentativaReprodutiva, HistoricoPrevisaoParto, ...campos } = gestacao;
+    const vinculada = TentativaReprodutiva?.propriedadeId === propriedadeId ? TentativaReprodutiva : null;
+    const inicial = HistoricoPrevisaoParto.length ? HistoricoPrevisaoParto[0].previsaoAnterior : gestacao.previsaoParto;
+    return { gestacao: { ...campos, previsaoPartoOrigem: campos.previsaoPartoOrigem ?? (inicial ? "INFORMADA" : null),
+      tecnica: tentativaBasePrevisao?.tipo ?? null, tentativaData: vinculada?.data ?? null,
+      tentativaTecnica: vinculada?.tipo ?? null, previsaoParto: previsaoNaData(gestacao, dataIso),
+      revisoes: HistoricoPrevisaoParto.filter(r => diaIatf(r.criadoEm) <= dataIso).map(({ Usuario, ...r }) => ({ ...r, autor: Usuario?.nome ?? null })) } };
+  });
+}
+
 export function consultarVinculoParto(animalId: string, propriedadeId: number, dataIso: string) {
   return transacaoPecuaria(tx => consultarVinculoPartoTx(tx, animalId, propriedadeId, dataIso));
 }
@@ -683,16 +753,11 @@ export async function consultarVinculoPartoTx(tx: Prisma.TransactionClient, anim
   await conferirMatrizTx(tx, animalId, propriedadeId, data);
   const contexto = (await obterContextosAnimaisNaDataTx(tx, [animalId], data)).get(animalId);
   const gestacao = await gestacaoParaPartoTx(tx, animalId, data);
-  const [candidatas, revisoes] = await Promise.all([
-    tentativasCompativeisPartoTx(tx, animalId, propriedadeId, data, gestacao),
-    gestacao ? tx.historicoPrevisaoParto.findMany({ where: { gestacaoId: gestacao.id, criadoEm: { gte: data } },
-      orderBy: [{ criadoEm: "asc" }, { id: "asc" }], select: { criadoEm: true, previsaoAnterior: true } }) : [],
-  ]);
-  const revisaoPosterior = revisoes.find(r => diaIatf(r.criadoEm) > dataIso);
+  const candidatas = await tentativasCompativeisPartoTx(tx, animalId, propriedadeId, data, gestacao);
   return {
     situacao: contexto?.situacaoReprodutiva ?? "DESCONHECIDA",
     gestacao: gestacao && { id: gestacao.id, tentativaId: gestacao.tentativaId,
-      previsaoParto: revisaoPosterior ? revisaoPosterior.previsaoAnterior : gestacao.previsaoParto },
+      previsaoParto: previsaoNaData(gestacao, dataIso) },
     tentativas: candidatas.filter(t => t.propriedadeId === propriedadeId),
     tentativaVinculadaForaDoSitio: candidatas.some(t => t.id === gestacao?.tentativaId && t.propriedadeId !== propriedadeId),
   };
@@ -701,7 +766,7 @@ export async function consultarVinculoPartoTx(tx: Prisma.TransactionClient, anim
 async function gestacaoParaPartoTx(tx: Prisma.TransactionClient, animalId: string, data: Date) {
   const gestacao = await tx.gestacaoAnimal.findFirst({
     where: { animalId, status: "VALIDO", confirmadaEm: { lte: data }, OR: [{ encerradaEm: null }, { encerradaEm: { gte: data } }] },
-    select: { id: true, tentativaId: true, confirmadaEm: true, previsaoParto: true, encerradaEm: true },
+    select: { id: true, tentativaId: true, confirmadaEm: true, previsaoParto: true, encerradaEm: true, HistoricoPrevisaoParto: historicoTemporal },
   });
   if (gestacao?.encerradaEm)
     erro("A gestação dessa data já tem encerramento registrado. Confira o histórico antes de registrar o parto.", "data");
@@ -767,6 +832,11 @@ export async function criarPartoTx(
       "data",
     );
   const gestacao = await gestacaoParaPartoTx(tx, input.animalId, data);
+  if (input.previsaoPartoConferida !== undefined) {
+    const vigente = gestacao && previsaoNaData(gestacao, input.data);
+    if ((vigente?.toISOString().slice(0, 10) ?? null) !== input.previsaoPartoConferida)
+      throw new RebanhoError("CONFLITO", "A previsão mudou. Confira novamente a data do parto.", "previsaoPartoConferida");
+  }
   if (input.gestacaoId && gestacao?.id !== input.gestacaoId)
     erro("Gestação incompatível com o parto", "gestacaoId");
   if (
@@ -1443,6 +1513,7 @@ export async function painelReproducao(
       orderBy: [{ data: "desc" }, { criadoEm: "desc" }],
     }),
     prisma.partoAnimal.findMany({ where: fatos, orderBy: { data: "desc" }, include: {
+      GestacaoAnimal: { select: { previsaoParto: true, HistoricoPrevisaoParto: historicoTemporal } },
       ocorrenciasRetencaoPlacenta: { include: { doenca: { select: { id: true, nome: true } } } },
       vinculosPesagem: { include: { pesagem: true }, orderBy: { criadoEm: "asc" } },
       examesPosParto: { include: { resultados: { where: { vigente: true } } }, orderBy: { data: "desc" } },
@@ -1598,8 +1669,10 @@ export async function painelReproducao(
     avaliacoes: avaliacoes.map(a => ({ ...a, decisaoIatf:decisoesPorAvaliacao.get(a.id)?.decisaoIatf??null, resultadoAptidao:decisoesPorAvaliacao.get(a.id)?.resultadoAptidao??null, retornoAptidaoEm:decisoesPorAvaliacao.get(a.id)?.retornoAptidaoEm??null, exame: examesPorAvaliacao.get(a.id) ?? null })),
     partos: partos.map((p) => {
       const tentativaId = p.tentativaConfirmadaId ?? (p.gestacaoId && tentativaPorGestacao.get(p.gestacaoId));
+      const { GestacaoAnimal, ...parto } = p;
       return {
-        ...p,
+        ...parto,
+        previsaoPartoNaData: GestacaoAnimal && previsaoNaData(GestacaoAnimal, p.data.toISOString().slice(0, 10)),
         tentativaConfirmadaId: tentativaId && tentativasNoEscopo.has(tentativaId) ? tentativaId : null,
         crias: crias.filter(c => c.partoId === p.id).map(c => ({
           ...c, animal: animaisCrias.find(a => a.id === c.animalId) ?? null,
@@ -1708,17 +1781,27 @@ export async function atualizarPrevisao(
   motivo: string,
   origem: string,
   usuarioId: number | null,
+  previsaoAnteriorConferida?: string | null,
 ) {
   return transacaoPecuaria(async (tx) => {
+    const alvo = await tx.gestacaoAnimal.findUnique({ where: { id }, select: { animalId: true } });
+    if (!alvo) throw new RebanhoError("NAO_ENCONTRADO", "Gestação aberta não encontrada neste sítio");
+    await travarAnimais(tx, [alvo.animalId]);
+    const hoje = hojeFazendaDate();
+    await conferirMatrizTx(tx, alvo.animalId, propriedadeId, hoje);
     const referencia = await tx.gestacaoAnimal.findFirst({
-      where: { id, propriedadeId, status: "VALIDO", encerradaEm: null },
+      where: { id, status: "VALIDO", confirmadaEm: { lte: hoje }, encerradaEm: null },
     });
     if (!referencia)
       throw new RebanhoError(
         "NAO_ENCONTRADO",
         "Gestação aberta não encontrada neste sítio",
       );
-    await travarAnimais(tx, [referencia.animalId]);
+
+    const anterior = referencia.previsaoParto?.toISOString().slice(0, 10) ?? null;
+    if (previsaoAnteriorConferida !== undefined && previsaoAnteriorConferida !== anterior)
+      throw new RebanhoError("CONFLITO", "A previsão foi revisada. Reabra a gestação para conferir a data vigente.", "previsaoAnteriorConferida");
+    if (previsaoParto === anterior) return referencia;
     if (previsaoParto && dia(previsaoParto) < referencia.confirmadaEm)
       erro("Previsão antecede confirmação", "previsaoParto");
     const historico = await tx.historicoPrevisaoParto.create({

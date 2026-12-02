@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../../../db.js";
-import { adicionarEscorePartoTx, criarPartoTx, corrigirPartoTx, consultarVinculoPartoTx } from "./registros.js";
+import { adicionarEscorePartoTx, criarPartoTx, corrigirPartoTx, consultarVinculoPartoTx, criarAvaliacaoTx } from "./registros.js";
 import { cadastrarAnimalComEventosTx, cadastrarTx, editarPesagemTx } from "../rebanho/animais.js";
 import { cadastrarAnimalSchema } from "../rebanho/schemas.js";
 import { lerPartoTx } from "./partos.js";
@@ -12,14 +12,14 @@ import { conferirFatosNaBaixa, conferirHistoricoDosFatos } from "../fatos.js";
 import { consultarNascimentosDaMaeTx, contarSaldoIdentificadoTx, gravarPartoDeclaradoTx, vincularCriaAoPartoTx, vincularCriaAoRelatoTx } from "./maternidade.js";
 const suite = process.env.PECUARIA_DB_INTEGRATION === "1" ? describe : describe.skip;
 const rollback = new Error("ROLLBACK_FIXTURES_PARTO");
-async function emRollback(executar: (tx: Prisma.TransactionClient) => Promise<void>) {
+async function emRollback(executar: (tx: Prisma.TransactionClient) => Promise<void>, timeout = 5000) {
   exigirBancoIntegracaoPecuaria();
   try {
     await prisma.$transaction(async tx => {
       await executar(tx);
       await tx.$executeRawUnsafe("SET CONSTRAINTS ALL IMMEDIATE");
       throw rollback;
-    });
+    }, { timeout });
   } catch (erro) { if (erro !== rollback) throw erro; }
 }
 async function fixtures(tx: Prisma.TransactionClient) {
@@ -32,6 +32,39 @@ async function fixtures(tx: Prisma.TransactionClient) {
   return { sitio, matriz };
 }
 suite("parto/pós-parto com fixtures inteiramente revertidas", () => {
+  it("fixa a idade documentada no DG mesmo com mudanças no sítio e recusa o parto com previsão desatualizada", async () => {
+    await emRollback(async tx => {
+      const { sitio, matriz } = await fixtures(tx);
+      const genitor = (sexo: "M" | "F") => tx.animal.create({ data: {
+        brinco: randomUUID(), sexo, origem: "COMPRADO", dataNascimento: new Date("2020-01-01"),
+        dataEntrada: new Date("2024-01-01"), localizacoes: { create: { propriedadeId: sitio.id, desde: new Date("2024-01-01") } },
+      } });
+      const doadora = await genitor("F"), pai = await genitor("M");
+      const tentativa = await tx.tentativaReprodutiva.create({ data: { animalId: matriz.id, propriedadeId: sitio.id,
+        tipo: "TE", data: new Date("2026-03-08"), idadeEmbriaoDias: 8, ciclo: 1, ordem: 1, origemMaterial: "DOCUMENTADA",
+        geneticaSnapshot: { mae: { id: doadora.id, externo: false, composicao: [] }, pai: { id: pai.id, externo: false, composicao: [] } } } });
+      const base = { animalId: matriz.id, propriedadeId: sitio.id };
+      const dg = await criarAvaliacaoTx(tx, { ...base, chave: randomUUID(), data: "2026-04-10", resultado: "POSITIVO", tentativaId: tentativa.id }, null);
+      await tx.configuracaoPrevisaoParto.create({ data: { propriedadeId: sitio.id, duracaoGestacaoDias: 280, idadeEmbriaoReferenciaDias: 7 } });
+      await criarAvaliacaoTx(tx, { ...base, chave: randomUUID(), data: "2026-05-10", resultado: "RECONFIRMACAO", gestacaoId: dg.gestacaoId }, null);
+      expect(await tx.gestacaoAnimal.findUniqueOrThrow({ where: { id: dg.gestacaoId! } })).toMatchObject({
+        previsaoParto: new Date("2026-12-08"), previsaoPartoDataBase: tentativa.data, previsaoPartoOrigem: "CALCULADA",
+        previsaoPartoDuracaoDias: 283, previsaoPartoIdadeEmbriaoDias: 8, previsaoPartoFonteIdadeEmbriao: "DOCUMENTADA",
+      });
+      await expect(criarPartoTx(tx, { ...base, chave: randomUUID(), data: "2026-11-25", tipo: "NATIMORTO",
+        gestacaoId: dg.gestacaoId, previsaoPartoConferida: "2026-12-09", iniciarLactacao: false, crias: [] }, null))
+        .rejects.toMatchObject({ code: "CONFLITO", campo: "previsaoPartoConferida" });
+      const parto = await criarPartoTx(tx, { ...base, chave: randomUUID(), data: "2026-11-25", desfecho: "NASCIMENTO",
+        gestacaoId: dg.gestacaoId, tentativaConfirmadaId: tentativa.id, previsaoPartoConferida: "2026-12-08",
+        iniciarLactacao: false, crias: [{ viva: true, sexo: "F", aptidao: "LEITE" }] }, null);
+      expect(parto.crias[0].filiacaoSnapshot).toMatchObject({ receptoraId: matriz.id, maeId: doadora.id, paiId: pai.id });
+      expect(await tx.animal.findUniqueOrThrow({ where: { id: parto.crias[0].animalId! } })).toMatchObject({ maeId: doadora.id, paiId: pai.id });
+      expect(await tx.gestacaoAnimal.findUniqueOrThrow({ where: { id: dg.gestacaoId! } })).toMatchObject({
+        encerradaEm: new Date("2026-11-25"), tipoEncerramento: "PARTO",
+      });
+    }, 30000);
+  }, 35000);
+
   it("completa o relato mensal com a referência estimada da cria e conserva o saldo", async () => {
     await emRollback(async tx => {
       const { sitio, matriz } = await fixtures(tx);
