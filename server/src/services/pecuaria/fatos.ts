@@ -259,7 +259,7 @@ export async function conferirHistoricoDosFatos(
     ...lactacoes.map((l) => ({ ...l, data: l.inicio })),
   ];
   const crias = await tx.criaParto.findMany({
-    where: { animalId: { in: animalIds }, viva: true },
+    where: { animalId: { in: animalIds }, viva: true, statusParto: "VALIDO" },
   });
   const partosCrias = await tx.partoAnimal.findMany({
     where: { id: { in: crias.map((c) => c.partoId) } },
@@ -269,7 +269,7 @@ export async function conferirHistoricoDosFatos(
     const animal = porId.get(cria.animalId!)!,
       parto = partosCrias.find((p) => p.id === cria.partoId)!;
     if (
-      animal.origem !== "NASCIDO" ||
+      (!cria.fichaPreexistente && animal.origem !== "NASCIDO") ||
       animal.sexo !== cria.sexo ||
       animal.dataNascimento.getTime() !== parto.data.getTime()
     )
@@ -379,6 +379,8 @@ export async function conferirCadastroIndevidoSemFatosTx(
     tx.avaliacaoReprodutiva.count({ where: { animalId } }),
     tx.partoAnimal.count({ where: { animalId } }),
     tx.criaParto.count({ where: { animalId } }),
+    tx.partoDeclarado.count({ where: { animalId } }),
+    tx.criaPartoDeclarado.count({ where: { animalId } }),
     tx.gestacaoAnimal.count({ where: { animalId } }),
     tx.lactacaoAnimal.count({ where: { animalId } }),
     tx.situacaoInicialReprodutiva.count({ where: { animalId } }),

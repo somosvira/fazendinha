@@ -13,6 +13,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ElegibilidadeAnimal } from "./ElegibilidadeAnimal";
 import { ConfiguracaoReprodutiva } from "./ConfiguracaoReprodutiva";
 import {
+  corrigirToqueAptidao,
   consultarElegibilidade,
   decidirElegibilidade,
   anularDecisao,
@@ -23,6 +24,7 @@ import {
 import type { PainelReprodutivo } from "./api";
 vi.mock("./elegibilidade-api", async (original) => ({
   ...(await original<typeof import("./elegibilidade-api")>()),
+  corrigirToqueAptidao: vi.fn().mockResolvedValue({}),
   consultarElegibilidade: vi.fn(),
   listarPoliticas: vi.fn().mockResolvedValue([]),
   criarPolitica: vi.fn(),
@@ -112,7 +114,11 @@ it("preserva revisão de toque e permite encerrar bloqueio histórico com motivo
   vi.mocked(consultarElegibilidade).mockImplementation(async (_a, _s, data) => ({ ...elegibilidade(data, "NAO_APTA"), vinculoCicloId: "v", aptidao: { estado: "NAO_APTA", exameId: "e", finalidadePrincipal: "APTIDAO_REPRODUTIVA", bloqueioAnteriorId: "b", data, retornoEm: null, motivos: [] } }));
   vi.mocked(decidirElegibilidade).mockResolvedValue({});
   render(<ElegibilidadeAnimal animalId="a" propriedadeId={1} painel={painel} podeLancar/>);
-  await screen.findByText("Revisar exame de aptidão");
+  fireEvent.click(await screen.findByRole("button", { name: "Revisar exame de aptidão" }));
+  const dialogo = within(screen.getByRole("dialog"));
+  expect(dialogo.getByLabelText("Motivo da revisão", { exact: false })).toBeTruthy();
+  fireEvent.click(dialogo.getByRole("button", { name: "Cancelar" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.click(screen.getByText("Revisar bloqueio anterior"));
   fireEvent.change(screen.getByLabelText("Motivo do encerramento"), { target: { value: "Tratamento encerrado e conferido" } });
   fireEvent.click(screen.getByRole("button", { name: "Encerrar bloqueio anterior" }));
@@ -137,4 +143,25 @@ it("atualiza motivo do cartão conforme a data consultada", async () => {
  await alterarControle(screen.getByLabelText("Data de referência da aptidão"), {target:{value:"2020-05-02"}});
  expect(await screen.findByText("Há localizações conflitantes na data consultada.")).toBeTruthy();
  expect(screen.queryByText("Localização do animal não comprovada na data consultada.")).toBeNull();
+});
+
+
+it("revisa a aptidão no modal e conserva os demais alertas da matriz gestante", async () => {
+  vi.mocked(consultarElegibilidade).mockImplementation(async (_a, _s, data) => ({
+    ...elegibilidade(data, "NAO_APTA"), situacaoReprodutiva: "GESTANTE",
+    aptidao: { estado: "NAO_APTA", exameId: "exame", data, retornoEm: null, motivos: ["GESTACAO_CONFIRMADA"] },
+    motivos: ["GESTACAO_CONFIRMADA"], alertas: ["OUTRO_ALERTA"],
+  }));
+  render(<ElegibilidadeAnimal animalId="a" propriedadeId={1} painel={painel} podeLancar naFicha/>);
+  const abrir = await screen.findByRole("button", { name: "Revisar exame de aptidão" });
+  expect(screen.queryByText("gestacao confirmada")).toBeNull();
+  expect(screen.getByText("outro alerta")).toBeTruthy();
+  fireEvent.click(abrir);
+  const dialogo = within(screen.getByRole("dialog"));
+  fireEvent.change(dialogo.getByRole("textbox", { name: "Motivo da revisão" }), { target: { value: "Correção conforme laudo" } });
+  fireEvent.click(dialogo.getByRole("button", { name: "Confirmar revisão do exame" }));
+  await waitFor(() => expect(corrigirToqueAptidao).toHaveBeenCalledWith("exame", {
+    propriedadeId: 1, motivo: "Correção conforme laudo", resultado: "INCONCLUSIVO", chave: expect.any(String),
+  }));
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

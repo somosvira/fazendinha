@@ -1,3 +1,10 @@
+import {
+  configuracaoPrevisaoPartoSchema,
+  obterConfiguracaoPrevisaoPartoTx,
+  salvarConfiguracaoPrevisaoParto,
+} from "../../services/pecuaria/reproducao/previsao-parto.js";
+import { declararParto, listarPartosDeclarados, revisarPartoDeclarado, consultarNascimentosDaMaeTx } from "../../services/pecuaria/reproducao/maternidade.js";
+import { partoDeclaradoSchema } from "../../services/pecuaria/reproducao/maternidade.schemas.js";
 import { mascararReferenciasModelo } from "../../services/pecuaria/protocolos/mascarar-referencias.js";
 import { detalheErroProduto } from "../../services/estoque/produtos-catalogo.js";
 import { consultarIndicadoresConsolidado, emitirRelatorioPartosConsolidado } from "../../services/pecuaria/reproducao/indicadores-consolidado.js";
@@ -155,6 +162,62 @@ export const protegerCustosV4: MiddlewareHandler = async (c, next) => {
 };
 export const reproducaoRouter = new Hono()
   .use("*", protegerCustosV4)
+  .get("/configuracao-previsao-parto", async c => {
+    try {
+      const propriedadeId = s.sitio.parse(await resolverEscopoLeitura(c));
+      return c.json(await obterConfiguracaoPrevisaoPartoTx(prisma, propriedadeId));
+    } catch (e) { return falhaV4(c, e); }
+  })
+  .put("/configuracao-previsao-parto", validarV4(configuracaoPrevisaoPartoSchema), async c => {
+    try {
+      const { propriedadeId, ...parametros } = c.req.valid("json");
+      const sitio = await resolverEscopoEscrita(c, propriedadeId);
+      return c.json(await salvarConfiguracaoPrevisaoParto(sitio, parametros, usuarioV4(c)));
+    } catch (e) { return falhaV4(c, e); }
+  })
+  .get("/animais/:animalId/previsao-parto", async c => {
+    try {
+      return c.json(await registros.consultarPrevisaoAnimal(s.uuid.parse(c.req.param("animalId")), s.sitio.parse(await resolverEscopoLeitura(c)), s.data.parse(c.req.query("data"))));
+    } catch (e) { return falhaV4(c, e); }
+  })
+  .get("/previsao-por-tentativa", async c => {
+    try {
+      const { animalId, tentativaId, data } = z.object({ animalId: s.uuid, tentativaId: s.uuid, data: s.data }).parse(c.req.query());
+      return c.json(await registros.preverPartoPorTentativa(animalId, s.sitio.parse(await resolverEscopoLeitura(c)), tentativaId, data));
+    } catch (e) { return falhaV4(c, e); }
+  })
+  .get("/partos/contexto", async c => {
+    try {
+      const { animalId, data } = z.object({ animalId: s.uuid, data: z.string().date() }).parse(c.req.query());
+      return c.json(await registros.consultarVinculoParto(animalId, s.sitio.parse(await resolverEscopoLeitura(c)), data));
+    } catch (e) { return falhaV4(c, e); }
+  })
+  .get("/maternidade/:animalId/nascimentos", async c => {
+    try {
+      const nascimento = z.string().date().parse(c.req.query("nascimento"));
+      return c.json(await consultarNascimentosDaMaeTx(prisma, s.uuid.parse(c.req.param("animalId")), s.sitio.parse(await resolverEscopoLeitura(c)), nascimento));
+    } catch (e) { return falhaV4(c, e); }
+  })
+  .get("/maternidade/:animalId", async c => {
+    try {
+      return c.json(await listarPartosDeclarados(s.uuid.parse(c.req.param("animalId")), await resolverEscopoLeitura(c)));
+    } catch (e) { return falhaV4(c, e); }
+  })
+  .post("/maternidade/:animalId", validarV4(partoDeclaradoSchema.extend({ propriedadeId: s.sitio })), async c => {
+    try {
+      const { propriedadeId, ...parto } = c.req.valid("json");
+      return c.json(await declararParto(s.uuid.parse(c.req.param("animalId")), await resolverEscopoEscrita(c, propriedadeId), parto, usuarioV4(c)), 201);
+    } catch (e) { return falhaV4(c, e); }
+  })
+  .patch("/maternidade/:animalId", validarV4(partoDeclaradoSchema.extend({
+    propriedadeId: s.sitio, versao: z.number().int().positive(), motivo: z.string().trim().min(5).max(500),
+  })), async c => {
+    try {
+      const { propriedadeId, versao, motivo, ...parto } = c.req.valid("json");
+      return c.json(await revisarPartoDeclarado(s.uuid.parse(c.req.param("animalId")),
+        await resolverEscopoEscrita(c, propriedadeId), parto, usuarioV4(c), { versao, motivo }));
+    } catch (e) { return falhaV4(c, e); }
+  })
   .get("/partos/:id", async c => { try { return c.json(apresentarV4(c, await obterPartoOperacional(s.uuid.parse(c.req.param("id")), s.sitio.parse(await resolverEscopoLeitura(c))))); } catch(e) { return falhaV4(c,e); } })
   .get("/biblioteca",c=>{try{return c.json(listarBibliotecaReprodutiva(z.string().max(200).parse(c.req.query("busca")??"")));}catch(e){return falhaV4(c,e);}})
   .post("/biblioteca/:id/copiar",validarV4(copiarReferenciaSchema),async c=>{try{const b=c.req.valid("json");return c.json(await copiarReferenciaReprodutiva(c.req.param("id"),{...b,propriedadeId:await resolverEscopoEscrita(c,b.propriedadeId)},usuarioV4(c)),201);}catch(e){return falhaV4(c,e);}})
@@ -700,6 +763,7 @@ reproducaoRouter.post(
       .object({
         propriedadeId: s.sitio,
         previsaoParto: s.data.nullable(),
+        previsaoAnteriorConferida: s.data.nullish(),
         motivo: s.motivo,
         origem: z
           .enum(["INFORMADA", "AVALIACAO", "CORRECAO"])
@@ -718,6 +782,7 @@ reproducaoRouter.post(
           b.motivo,
           b.origem,
           usuarioV4(c),
+          b.previsaoAnteriorConferida,
         ),
       );
     } catch (e) {

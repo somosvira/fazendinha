@@ -1,3 +1,5 @@
+import { partoEntradaSchema } from "../reproducao/partos.schemas.js";
+import { partoDeclaradoSchema } from "../reproducao/maternidade.schemas.js";
 import { z } from "zod";
 import { hojeFazenda } from "./regras.js";
 
@@ -44,6 +46,7 @@ export const filiacaoSchema = filiacaoCamposSchema.superRefine(exigirLadoUnico);
 export type FiliacaoInput = z.infer<typeof filiacaoSchema>;
 
 export const cadastrarAnimalSchema = z.object({
+  chaveCadastro: z.string().uuid().optional(),
   brinco: z.string().trim().min(1).max(40),
   nome: z.string().trim().max(120).nullable().optional(),
   brincoEletronico: z.string().trim().max(40).nullable().optional(),
@@ -54,6 +57,10 @@ export const cadastrarAnimalSchema = z.object({
   origem: z.enum(["NASCIDO", "COMPRADO"]),
   dataEntrada: dataNaoFutura,
   partosAntesDaEntrada: z.number().int().min(0).optional().default(0),
+  partoOrigemId: z.string().uuid().optional(),
+  declaracaoOrigemId: z.string().uuid().optional(),
+  partoNaEntrada: partoEntradaSchema.optional(),
+  partosDeclarados: z.array(partoDeclaradoSchema.extend({ saldoAnterior: z.literal("INCLUIDO") })).max(50).optional(),
   observacao: z.string().trim().max(500).nullable().optional(),
   propriedadeId: propriedadeIdObrigatorio,
   loteId: z.string().uuid().nullable().optional(),
@@ -70,7 +77,7 @@ export type CadastrarAnimalInput = z.infer<typeof cadastrarAnimalSchema>;
  * padrão é a data da compra. Os demais dados seguem o cadastro comum e depois só mudam na ficha.
  */
 export const animalCompraSchema = cadastrarAnimalSchema.innerType()
-  .omit({ origem: true, propriedadeId: true, dataEntrada: true })
+  .omit({ origem: true, propriedadeId: true, dataEntrada: true, partoNaEntrada: true, chaveCadastro: true })
   .extend({ dataEntrada: dataNaoFutura.optional() })
   .superRefine(exigirLadoUnico);
 export type AnimalCompraInput = z.infer<typeof animalCompraSchema>;

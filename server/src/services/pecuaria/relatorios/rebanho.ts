@@ -80,7 +80,10 @@ export async function consultarRelatoriosRebanho(q:ConsultaRelatorio):Promise<Re
  if(q.fonte==='gestacoes'){
   const where:Prisma.GestacaoAnimalWhereInput={...animal,propriedadeId:q.propriedadeId,confirmadaEm:periodo};
   const [itens,total]=await Promise.all([prisma.gestacaoAnimal.findMany({where,...pagina,orderBy:[{confirmadaEm:'desc'},{id:'asc'}],include:{Animal:true,Propriedade:true}}),prisma.gestacaoAnimal.count({where})]);
-  return resultado(itens.map(g=>({id:g.id,animalId:g.animalId,...identidade(g.Animal),sitio:g.Propriedade?.nome??null,inicio:data(g.inicio),confirmacao:data(g.confirmadaEm),previsaoParto:data(g.previsaoParto),sexoFetal:g.sexoFetal,encerramento:data(g.encerradaEm),tipoEncerramento:g.tipoEncerramento,motivoEncerramento:g.motivoEncerramento,causaClinica:g.causaClinica==null?null:JSON.stringify(g.causaClinica),tentativaId:g.tentativaId,status:g.status,origem:g.origem,referenciaExterna:g.referenciaExterna,...origem(g)})),total,q,['Selecionadas pela data da confirmação; situação e encerramento refletem o registro consultado.']);
+  return resultado(itens.map(g=>({id:g.id,animalId:g.animalId,...identidade(g.Animal),sitio:g.Propriedade?.nome??null,inicio:data(g.inicio),confirmacao:data(g.confirmadaEm),previsaoParto:data(g.previsaoParto),
+    origemPrevisaoInicial:g.previsaoPartoOrigem,dataBasePrevisao:data(g.previsaoPartoDataBase),
+    duracaoGestacaoDias:g.previsaoPartoDuracaoDias,idadeEmbriaoDias:g.previsaoPartoIdadeEmbriaoDias,
+    fonteIdadeEmbriao:g.previsaoPartoFonteIdadeEmbriao,sexoFetal:g.sexoFetal,encerramento:data(g.encerradaEm),tipoEncerramento:g.tipoEncerramento,motivoEncerramento:g.motivoEncerramento,causaClinica:g.causaClinica==null?null:JSON.stringify(g.causaClinica),tentativaId:g.tentativaId,status:g.status,origem:g.origem,referenciaExterna:g.referenciaExterna,...origem(g)})),total,q,['Selecionadas pela data da confirmação; situação e encerramento refletem o registro consultado.']);
  }
  if(q.fonte==='lactacoes'){
   const where:Prisma.LactacaoAnimalWhereInput={...animal,propriedadeId:q.propriedadeId,inicio:periodo};

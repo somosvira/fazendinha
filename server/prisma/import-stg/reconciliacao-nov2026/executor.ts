@@ -249,7 +249,7 @@ async function executarOperacao(tx: Tx, m: Manifesto, op: Operacao, feitos: Read
     }
     case "VINCULAR_PESO_PARTO": {
       const parto = await lerPartoTx(tx, op.partoId);
-      const cria = op.criaChave ? await tx.criaParto.findUniqueOrThrow({ where: { animalId: ler(op.criaChave, "Animal") } }) : undefined;
+      const cria = op.criaChave ? await tx.criaParto.findFirstOrThrow({ where: { animalId: ler(op.criaChave, "Animal"), statusParto: "VALIDO" } }) : undefined;
       if (cria && cria.partoId !== parto.id) throw new Error("Cria pertence a outro parto.");
       const pesoId = ler(op.pesoChave, "Pesagem");
       await aplicarPesoPartoTx(tx, parto, { acao: "VINCULAR", pesagemId: pesoId }, autor, cria);
