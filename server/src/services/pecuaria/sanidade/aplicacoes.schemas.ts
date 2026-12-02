@@ -20,6 +20,7 @@ export const aplicacaoCamposSchema = z
     finalidade: z.enum(["TRATAMENTO", "VACINA", "VERMIFUGO"]).optional(),
     tipoAplicacaoId: uuid.optional(),
     responsavel: z.string().trim().max(160).nullish(),
+    responsavelUsuarioId: z.number().int().positive().nullish(),
     estadoCarenciaLeite: z
       .enum(["INFORMADO", "NAO_INFORMADO", "NAO_APLICAVEL"])
       .optional(),
