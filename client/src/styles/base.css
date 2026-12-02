@@ -1324,3 +1324,32 @@ summary:not(:has(svg))::before {
   transform: rotate(-45deg); transition: transform .15s ease; vertical-align: middle;
 }
 details[open] > summary:not(:has(svg))::before { transform: rotate(45deg); margin-bottom: 4px; }
+
+/* Modal padrão quando o conteúdo passa da altura da tela (ver useRolagemDialogo em components/ui/dialog.tsx):
+   o diálogo rola, mas cabeçalho, X e rodapé ficam à vista. As sombras cobrem o respiro do diálogo acima e abaixo
+   deles, para o conteúdo rolado não aparecer por trás. */
+:root [data-slot="dialog-content"][data-rolagem="conteudo"][data-rolagem] > button[data-slot="dialog-close"] {
+  position: sticky;
+  order: -1;
+  top: calc(8px - var(--dialogo-pt, 0px));
+  right: auto;
+  justify-self: end;
+  align-self: flex-end;
+  margin: calc(8px - var(--dialogo-pt, 0px)) calc(8px - var(--dialogo-pr, 0px)) calc(-1 * var(--dialogo-x, 36px) - (8px - var(--dialogo-pt, 0px)) - var(--dialogo-gap, 0px)) 0;
+  z-index: 4;
+  background: var(--card);
+}
+:root [data-slot="dialog-content"][data-rolagem="conteudo"][data-rolagem] > [data-slot="dialog-header"] {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  box-shadow: 0 calc(-1 * var(--dialogo-pt, 0px)) 0 var(--card), 0 1px 0 var(--border);
+}
+:root [data-slot="dialog-content"][data-rolagem="conteudo"][data-rolagem] > [data-slot="dialog-footer"] {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  box-shadow: 0 var(--dialogo-pb, 0px) 0 var(--card), 0 -1px 0 var(--border);
+}
+/* Fundo opaco para o conteúdo passar por baixo; cabeçalhos com cor própria (Financeiro) mantêm a sua. */
+[data-slot="dialog-content"][data-rolagem="conteudo"] > :is([data-slot="dialog-header"],[data-slot="dialog-footer"]) { background-color: var(--card); }

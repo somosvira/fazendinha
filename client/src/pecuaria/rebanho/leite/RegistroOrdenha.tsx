@@ -1,6 +1,6 @@
 import { AvisosAplicacoesTablet } from "./AvisosAplicacoesTablet";
 import { useEffect, useRef, useState } from "react";
-import { Plus, Trash2, ArrowLeft, TriangleAlert } from "lucide-react";
+import { Plus, Trash2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/DatePicker";
 import { CabecalhoTabela, TabelaFinanceira, Empty, Pill } from "@/financeiro/financeiro-ui";
@@ -31,7 +31,7 @@ export function lerRascunhoOrdenha(chave: string): Rascunho | null {
 }
 function guardar(chave: string, rascunho: Rascunho) { try { sessionStorage.setItem(chave, JSON.stringify(rascunho)); } catch { /* Formulário permanece em memória. */ } }
 
-export function RegistroOrdenha({ sitio, podeLancar, registroId, rascunhoId, aoVoltar, aoOcupadoChange }: { sitio: number; podeLancar: boolean; registroId: string; rascunhoId: string; aoVoltar: () => void; aoOcupadoChange?: (ocupado: boolean) => void }) {
+export function RegistroOrdenha({ sitio, podeLancar, registroId, rascunhoId, aoOcupadoChange }: { sitio: number; podeLancar: boolean; registroId: string; rascunhoId: string; aoOcupadoChange?: (ocupado: boolean) => void }) {
   const chave = chaveRascunhoOrdenha(sitio, registroId || rascunhoId);
   const [rascunho, setRascunho] = useState<Rascunho>(() => lerRascunhoOrdenha(chave) ?? { data: new URLSearchParams(location.search).get("dataOperacional") || hojeOperacional(), posicao: new URLSearchParams(location.search).get("ordenha") ?? "", parcelas: [], alterado: false, registroId: registroId || undefined, contextoData: "" });
   const [contexto, setContexto] = useState<ContextoParcelas | null>(null);
@@ -151,7 +151,7 @@ export function RegistroOrdenha({ sitio, podeLancar, registroId, rascunhoId, aoV
   const soma = rascunho.parcelas.filter(p => p.litros.trim());
   return <div className="leite-page leite-registro" data-confirmada={confirmada || undefined}>
     <AvisosAplicacoesTablet key={`${sitio}:${rascunho.data}`} sitio={sitio} data={rascunho.data} />
-    <CabecalhoTabela titulo={confirmada ? "Consultar ordenha" : "Registrar ordenha"} descricao={confirmada ? [contexto?.sessoes.find(s => s.posicaoId === rascunho.posicao)?.nome, formatarDataBR(rascunho.data)].filter(Boolean).join(" · ") : undefined} acao={confirmada ? undefined : <Button variant="outline" disabled={ocupado} onClick={aoVoltar}><ArrowLeft size={16} aria-hidden />Voltar à consulta</Button>} />
+    <CabecalhoTabela titulo={confirmada ? "Consultar ordenha" : "Registrar ordenha"} descricao={confirmada ? [contexto?.sessoes.find(s => s.posicaoId === rascunho.posicao)?.nome, formatarDataBR(rascunho.data)].filter(Boolean).join(" · ") : undefined} />
     <div className="leite-registro-corpo">
       {!confirmada && <div className="leite-registro-campos">
         <label ref={campoDataRef}>Data da ordenha<DatePicker required aria-label="Data da ordenha" max={hojeOperacional()} disabled={travado || !!rascunho.registroId} value={rascunho.data} onChange={data => { if (dataValida(data)) setRascunho(r => ({ ...r, data, alterado: true })); }} /></label>

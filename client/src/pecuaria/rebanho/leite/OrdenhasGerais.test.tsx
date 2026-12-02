@@ -39,7 +39,7 @@ it("abre na consulta, distingue zero de ausência e mantém o período ao abrir 
   fireEvent.click(screen.getAllByRole("button", { name: /Editar registro|Consultar/ })[0]);
   await screen.findByLabelText("Data da ordenha");
   expect(new URLSearchParams(location.search).get("registroId")).toBe("s1");
-  fireEvent.click(screen.getByRole("button", { name: "Voltar à consulta" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await screen.findByText("Ordenhas");
   expect(new URLSearchParams(location.search).get("ordenhasInicio")).toBe("2026-10-01");
 });
@@ -148,7 +148,7 @@ it("retoma página e tamanho ao abrir e voltar de um registro", async () => {
   await screen.findByText("13–24 de 30 ordenhas");
   fireEvent.click(screen.getAllByRole("button", { name: /Editar registro|Consultar/ })[0]);
   await screen.findByLabelText("Data da ordenha");
-  fireEvent.click(screen.getByRole("button", { name: "Voltar à consulta" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await screen.findByText("13–24 de 30 ordenhas");
   expect(new URLSearchParams(location.search).get("ordenhasTamanho")).toBe("12");
   expect(new URLSearchParams(location.search).get("paginaOrdenhas")).toBe("2");
@@ -185,7 +185,7 @@ it("retorna o foco ao acionador depois de fechar a ordenha em modal", async () =
   abrir.focus(); fireEvent.click(abrir);
   await screen.findByLabelText("Data da ordenha");
   expect(screen.getByRole("dialog").getAttribute("data-slot")).toBe("dialog-content");
-  fireEvent.click(screen.getByRole("button", {name:"Voltar à consulta"}));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await waitFor(()=>expect(document.activeElement).toBe(screen.getAllByRole("button", { name:/Editar registro|Consultar/ })[0]));
 });
 it("retorna ao botão de novo registro ao fechar sem descartar o rascunho local", async () => {
@@ -193,11 +193,11 @@ it("retorna ao botão de novo registro ao fechar sem descartar o rascunho local"
   await screen.findAllByText("Manhã");
   const novo=screen.getByRole("button",{name:"Registrar ordenha"});novo.focus();fireEvent.click(novo);
   await screen.findByLabelText("Data da ordenha");
-  fireEvent.click(screen.getByRole("button",{name:"Voltar à consulta"}));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await waitFor(()=>expect(document.activeElement).toBe(screen.getByRole("button",{name:"Registrar ordenha"})));
   const retomar=await screen.findByRole("button",{name:"Retomar rascunho"});retomar.focus();fireEvent.click(retomar);
   await screen.findByLabelText("Data da ordenha");
-  fireEvent.click(screen.getByRole("button",{name:"Voltar à consulta"}));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await waitFor(()=>expect(document.activeElement).toBe(screen.getByRole("button",{name:"Retomar rascunho"})));
 });
 
