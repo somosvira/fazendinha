@@ -1,4 +1,5 @@
 import { origemTentativaVazia } from "../reproducao/origem-tentativa";
+import { CampoResponsavel, comoResponsavel } from "../components/CampoResponsavel";
 import { CamposOrigemTentativa, OpcaoComCampos } from "../reproducao/CamposOrigemTentativa";
 import { camposExameParaExibicao } from "../sanidade/nomeExame";
 import { AvaliacaoContextualCampos, type DadosFormularioContextual } from "../reproducao/AvaliacaoContextualCampos";
@@ -55,8 +56,7 @@ export function CamposTentativaClinica({ tarefa, dados, onChange, identificacao 
     </>}
     <CamposOrigemTentativa tipo={dados.tipoTentativa} origem={dados.origem} propriedadeId={tarefa.propriedadeId}
       dados={dados} data={dados.momento.slice(0, 10)} onChange={onChange} identificacao={identificacao} />
-    {!identificacao && <label>Responsável<input className={classeInput} value={dados.responsavel} maxLength={160}
-      onChange={e => onChange({ responsavel: e.target.value })} /></label>}
+    {!identificacao && <CampoResponsavel id={`clinico-responsavel-${tarefa.id}`} rotulo="Responsável" classeInput={classeInput} valor={comoResponsavel(dados.responsavel)} onChange={v => onChange({ responsavel: v })} />}
     {dados.origem === "SERVICO" ? servico(dados.tipoTentativa === "COBERTURA" ? "serviço que realizou a cobertura" : "serviço que forneceu o material") : <OpcaoComCampos rotulo={rotulo("Informar serviço contratado")}
       ativo={informarServico} onChange={ativo => {
         setInformarServico(ativo);

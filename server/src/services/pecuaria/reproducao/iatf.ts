@@ -1,4 +1,5 @@
 import { resolverProdutoIdTx, prefixarCampoErro } from "../../estoque/produtos-catalogo.js";
+import { resolverResponsavelTx } from "../responsaveis/responsaveis.js";
 import { demandaDispensada } from "./agenda-demanda.calc.js";
 import { tipoAplicacaoLegadaId } from "../sanidade/desvios.js";
 import { conferirImpactosTx, aplicarImpactosTx } from "./impactos.js";
@@ -754,10 +755,13 @@ export async function prepararExecucaoTarefaTx(
       .object({
         observacao: z.string().trim().max(1000).nullish(),
         responsavel: z.string().trim().max(160).nullish(),
+        responsavelUsuarioId: z.number().int().positive().nullish(),
       })
       .strict()
       .parse(Object.fromEntries(Object.entries(input.dados).filter(([k]) => k !== "cienciaSanitaria")));
   else erro("Tipo de tarefa desconhecido; revise a versão do protocolo");
+  // Manejo e retirada guardam o responsável no retrato da execução: pessoa da fazenda vira vínculo + nome do momento (#404).
+  if (["MANEJO", "RETIRADA"].includes(tarefa.tipo)) Object.assign(preparado, await resolverResponsavelTx(tx, preparado as { responsavel?: string | null; responsavelUsuarioId?: number | null }));
   const aplicacaoPreparada = tarefa.tipo === "APLICACAO" ? aplicacaoSchema.parse(preparado) : null;
   const impactoProtocolar = aplicacaoPreparada
     ? impactoConferido ?? await conferirImpactosTx(tx, {

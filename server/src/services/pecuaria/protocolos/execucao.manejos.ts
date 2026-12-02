@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { resolverResponsavelTx } from "../responsaveis/responsaveis.js";
 import { prisma } from "../../../db.js";
 import { RebanhoError, auditar, travarAnimais } from "../rebanho/regras.js";
 import { conferirAnimalNoFato } from "../fatos.js";
@@ -15,7 +16,7 @@ import { consultaInsercoesRetiradaSchema, filtroInsercoesRetirada } from "./inse
 type Tx=Prisma.TransactionClient;
 const json=(v:unknown):Prisma.InputJsonValue=>JSON.parse(JSON.stringify(v));
 const origem=(i:ItemExecucaoManejo)=>({chave:i.tarefaId,propriedadeId:i.propriedadeId,realizadaEm:i.realizadaEm??i.data,
-  dados:{observacao:i.observacao,responsavel:i.responsavel,cienciaSanitaria:i.cienciaSanitaria},motivo:i.desvio?.motivo,cienciaRecalendarioLegado:i.cienciaRecalendarioLegado});
+  dados:{observacao:i.observacao,responsavel:i.responsavel,responsavelUsuarioId:i.responsavelUsuarioId,cienciaSanitaria:i.cienciaSanitaria},motivo:i.desvio?.motivo,cienciaRecalendarioLegado:i.cienciaRecalendarioLegado});
 export async function travarOrigensManejosTx(tx:Tx,itens:ItemExecucaoManejo[]) {
   const tarefas=await tx.tarefaProtocolo.findMany({where:{id:{in:itens.map(i=>i.tarefaId)}},select:{execucao:{select:{operacaoServicoId:true}}}});
   for(const id of [...new Set([...itens.flatMap(i=>i.operacaoServicoId?[i.operacaoServicoId]:[]),...tarefas.flatMap(t=>t.execucao.operacaoServicoId?[t.execucao.operacaoServicoId]:[])])].sort())
@@ -62,7 +63,7 @@ export async function prepararExecucaoManejoTx(tx:Tx,entrada:ItemExecucaoManejo,
     await exigirPeriodoAberto(tx,item.propriedadeId,servico.data);await exigirPeriodoAberto(tx,item.propriedadeId,new Date(item.data));
     if(item.valorServicoAtribuido!=null&&(t.execucao.valorServicoAtribuido!=null||dinheiro(item.valorServicoAtribuido).plus(await totalAtribuidoServicoTx(tx,servicoId,item.propriedadeId)).gt(servico.valorTotal)))throw new RebanhoError("VALIDACAO","Valor já atribuído ao protocolo ou superior ao Serviço disponível","valorServicoAtribuido");
   }else if(item.valorServicoAtribuido!=null)throw new RebanhoError("VALIDACAO","Valor exige vínculo a Serviço","valorServicoAtribuido");
-  const dadosCriacao:Prisma.ManejoAnimalUncheckedCreateInput={tarefaId:item.tarefaId,animalId:item.animalId,propriedadeId:item.propriedadeId,tipo:item.tipo==="RETIRADA"?"RETIRADA_DISPOSITIVO":"PROTOCOLAR",data:new Date(item.data),realizadaEm:temporal.precisao==="HORA"?temporal.instante:null,precisaoTemporal:temporal.precisao,criadoPorId:usuarioId,responsavel:item.responsavel?.trim()||null,observacao:item.observacao?.trim()||null,insercaoAplicacaoId:item.tipo==="RETIRADA"?item.insercaoAplicacaoId:null,operacaoServicoId:servicoId??null,valorServicoAtribuido:item.valorServicoAtribuido==null?null:dinheiro(item.valorServicoAtribuido),origem:"PROTOCOLO"};
+  const dadosCriacao:Prisma.ManejoAnimalUncheckedCreateInput={tarefaId:item.tarefaId,animalId:item.animalId,propriedadeId:item.propriedadeId,tipo:item.tipo==="RETIRADA"?"RETIRADA_DISPOSITIVO":"PROTOCOLAR",data:new Date(item.data),realizadaEm:temporal.precisao==="HORA"?temporal.instante:null,precisaoTemporal:temporal.precisao,criadoPorId:usuarioId,...(await resolverResponsavelTx(tx,item)),observacao:item.observacao?.trim()||null,insercaoAplicacaoId:item.tipo==="RETIRADA"?item.insercaoAplicacaoId:null,operacaoServicoId:servicoId??null,valorServicoAtribuido:item.valorServicoAtribuido==null?null:dinheiro(item.valorServicoAtribuido),origem:"PROTOCOLO"};
   const desvio={...comparacao,referencia:t.parametros?"SNAPSHOT_PLANEJADO":"LEGADO_SEM_SNAPSHOT",planejado:{tipo:t.etapa.tipo,data:t.previstaPara.toISOString().slice(0,10)},realizado:{tipo:item.tipo,data:item.data},motivo:item.desvio?.motivo??null,motivoObrigatorio:exigeMotivoExecucao(comparacao)};
   return{tarefa:t,temporal,dadosCriacao,desvio,inicioLegado,dadosFingerprint:{...dadosCriacao,criadoPorId:null,insercao:insercao?{id:insercao.id,data:insercao.data,aplicadaEm:insercao.aplicadaEm,tarefaId:insercao.tarefaId}:null,servico:servico?{id:servico.id,valor:servico.valorTotal,status:servico.status}:null,impactos}};
 }

@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { PreparacaoAutomacao } from "./PreparacaoAutomacao";
 import { reqProtocolo } from "./api";
 vi.mock("./api", async original => ({ ...await original<typeof import("./api")>(), reqProtocolo: vi.fn() }));
-vi.mock("../../../financeiro/PainelCadastro", () => ({ classeInput: "input", PainelCadastro: ({ titulo, children, rodape }: { titulo: string; children: ReactNode; rodape: ReactNode }) => <section><h2>{titulo}</h2>{children}{rodape}</section> }));
+vi.mock("../../../financeiro/PainelCadastro", async (original) => ({ ...await original<typeof import("../../../financeiro/PainelCadastro")>(), classeInput: "input", PainelCadastro: ({ titulo, children, rodape }: { titulo: string; children: ReactNode; rodape: ReactNode }) => <section><h2>{titulo}</h2>{children}{rodape}</section> }));
 vi.mock("../sanidade/FormAplicacaoServico", () => ({ FormAplicacaoServico: ({ onConferirConjunto }: { onConferirConjunto: (itens: unknown[]) => Promise<void> }) => <button onClick={() => void onConferirConjunto([{ animalId: "a", propriedadeId: 1, data: "2026-11-03", produtoId: "produto", partidaId: "lote", dose: "2", unidadeDose: "ML" }])}>Guardar preparação</button> }));
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 const etapas = [{ id: "e", nome: "Aplicação", tipo: "APLICACAO" as const, intervalo: 0, unidade: "DIAS" as const, momento: { nome: "Dia zero", ordem: 1, politicaExecucao: "AUTOMATICA_EXCECAO" as const, horarioPadrao: "08:00", fusoHorario: "America/Sao_Paulo" } }];

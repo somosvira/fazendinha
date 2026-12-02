@@ -587,7 +587,7 @@ export async function confirmarAtividadeTx(
               const exameInput = exameSchema.parse({ ...(aptidaoClinica ? dadosExame : camposExame), ...(p.tarefaId ? { tarefaId: p.tarefaId } : {}) });
               if (aptidaoClinica) {
                 const toque = registrarToqueAptidaoSchema.parse({ chave: input.chave, animalId: p.animalId, propriedadeId: v.propriedadeId,
-                  data: exameInput.data, resultado: exameInput.resultadoOpcao, responsavel: exameInput.responsavel, retornoEm,
+                  data: exameInput.data, resultado: exameInput.resultadoOpcao, responsavel: exameInput.responsavel, responsavelUsuarioId: exameInput.responsavelUsuarioId, retornoEm,
                   observacao: exameInput.observacao, ...(p.tarefaId ? { tarefaId: p.tarefaId } : {}) });
                 fato = await registrarToqueAptidaoTx(tx, toque, usuarioId);
               } else fato = await registrarExameTx(tx, exameInput, usuarioId);

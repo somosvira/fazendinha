@@ -1,4 +1,5 @@
 import { nomeExame, camposExameParaExibicao } from "../sanidade/nomeExame";
+import { CampoResponsavel, nomeResponsavel, responsavelDoRegistro, type Responsavel, podeEscolherResponsavel } from "../components/CampoResponsavel";
 import { AvaliacaoContextualVisita, limparCamposContextuais } from "./AvaliacaoContextualVisita";
 import { PreviaAvaliacaoContextual } from "./PreviaAvaliacaoContextual";
 import type { PreviaAvaliacaoContextual as PreviaContextual } from "./avaliacao-contextual-api";
@@ -173,6 +174,8 @@ export function Transcricao({
       ),
   );
   const [selecionados, setSelecionados] = useState<string[]>([]);
+  // Escolha do responsável em andamento (ex.: "Pessoa de fora" antes de digitar o nome); o rascunho guarda só nome e vínculo.
+  const [responsaveisEmEdicao, setResponsaveisEmEdicao] = useState<Record<string, Responsavel>>({});
   const [detalheId, setDetalheId] = useState<string | null>(null);
   const [revisao, setRevisao] = useState<string[]>([]);
   const [paginaRevisao, setPaginaRevisao] = useState(1);
@@ -723,7 +726,7 @@ export function Transcricao({
   function pendenciaAvaliacao(p: ParticipanteVisita, r: RascunhoVisita | undefined) {
     const pendencia = pendenciaRascunho(r);
     if (pendencia || !r || ["ADIADO", "NAO_ATENDIDO"].includes(r.status ?? "")) return pendencia;
-    if (r.resultadoAptidao && (r.responsavel?.trim().length ?? 0) < 2)
+    if (r.resultadoAptidao && podeEscolherResponsavel() && r.responsavelUsuarioId == null && (r.responsavel?.trim().length ?? 0) < 2)
       return "Informe o responsável pela avaliação de aptidão.";
     if ((["RECONFIRMACAO", "SEXAGEM"].includes(r.resultado ?? "") ||
       (r.sexoFetal && r.resultado !== "POSITIVO")) && !r.gestacaoId)
@@ -813,9 +816,9 @@ export function Transcricao({
     const mostrarConduta = !r.avaliacaoContextual || r.conduta === "DESCARTE" || r.conduta === "AGUARDAR" ||
       r.conduta === "IATF" || r.resultado === "INCONCLUSIVO" || !!r.retornoEm;
 
-    const campoResponsavel = <label>Responsável pela avaliação de aptidão
-      {input(p, "responsavel", "Responsável pela avaliação de aptidão", "text", 160)}
-    </label>;
+    const campoResponsavel = <CampoResponsavel id={`visita-responsavel-${p.id}`} rotulo={`Responsável pela avaliação de aptidão · ${p.snapshot.brinco ?? p.ordem}`} classeInput={classeInput} obrigatorio={!!r.resultadoAptidao}
+      valor={responsaveisEmEdicao[p.id] ?? responsavelDoRegistro({ responsavel: r.responsavel, responsavelUsuarioId: r.responsavelUsuarioId })}
+      onChange={(v) => { setResponsaveisEmEdicao((atual) => ({ ...atual, [p.id]: v })); atualizar(p, "responsavelUsuarioId", v.tipo === "usuario" ? v.id : null); atualizar(p, "responsavel", nomeResponsavel(v)); void persistir(p); }} />;
     const exame = <div className={emModalIndividual ? "visita-form-exame" : "grid min-w-0 gap-3 sm:grid-cols-2"}>
           <label>Tipo de exame<SelectCampo aria-label={`Tipo de exame · ${p.snapshot.brinco ?? p.ordem}`} className={classeInput}
             value={r.tipoExameId ?? ""} onValueChange={(valor) => {
@@ -1128,7 +1131,7 @@ export function Transcricao({
                 return;
               }
               const campo = pendencia === "Informe o responsável pela avaliação de aptidão."
-                ? 'input[aria-label^="Responsável pela avaliação de aptidão ·"]'
+                ? `#visita-responsavel-${selecionado.id}`
                 : pendencia === "Vincule a tentativa ou explique o vínculo desconhecido."
                   ? '[data-campo="motivoVinculoDesconhecido"] input'
                   : null;

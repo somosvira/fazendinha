@@ -1,4 +1,5 @@
 import { nomeExame } from "./nomeExame";
+import { CampoResponsavel, RESPONSAVEL_VAZIO, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
 import { AplicacoesTablet } from "./AplicacoesTablet";
 import { escalaRegistrada, ResultadoVisualExame } from "./ResultadoVisualExame";
 import { ConsultaExames, ConsultaCarencias } from "./ConsultasSanitariasVisuais";
@@ -250,7 +251,7 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
   const [pagina, setPagina] = useState(() => estadoDaUrl().pagina);
   const [servicos, setServicos] = useState<ServicoSanitario[]>([]);
   const [servicoId, setServicoId] = useState("");
-  const [responsavel, setResponsavel] = useState("");
+  const [responsavel, setResponsavel] = useState<Responsavel>(RESPONSAVEL_VAZIO);
   const [ocorrenciaId, setOcorrenciaId] = useState("");
   const [chave, setChave] = useState(() => crypto.randomUUID());
   const [aplicacoes, setAplicacoes] = useState<AplicacaoSanitaria[]>([]);
@@ -531,7 +532,7 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
     setExigeSobreposicao(false);
     setTarefaExameId(null);
     setServicoId("");
-    setResponsavel("");
+    setResponsavel(RESPONSAVEL_VAZIO);
     setOcorrenciaId("");
     setChave(crypto.randomUUID());
   }
@@ -608,7 +609,8 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
         data,
         tarefaId: tarefaExameId,
         operacaoServicoId: servicoId || null,
-        responsavel: responsavel || null,
+        responsavel: null,
+        ...responsavelParaPayload(responsavel),
         ocorrenciaId: ocorrenciaId || null,
         ...(resultado === ""
           ? {}
@@ -1178,20 +1180,7 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
               </CampoFormulario>
             )}
             {painel.tipo === "exame" && (
-              <CampoFormulario
-                id="san-responsavel-exame"
-                rotulo="Responsável (opcional)"
-              >
-                {(p) => (
-                  <input
-                    {...p}
-                    maxLength={160}
-                    className={classeInput}
-                    value={responsavel}
-                    onChange={(e) => setResponsavel(e.target.value)}
-                  />
-                )}
-              </CampoFormulario>
+              <CampoResponsavel id="san-responsavel-exame" rotulo="Responsável" classeInput={classeInput} valor={responsavel} onChange={setResponsavel} />
             )}
             {painel.tipo === "exame" ? (
               <CampoFormulario

@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { CampoResponsavel, RESPONSAVEL_VAZIO, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
 import {
   Button,
   ErrorBox,
@@ -92,7 +93,7 @@ function FormularioAtendimento({
   const [hora, setHora] = useState("");
   const [destino, setDestino] = useState("");
   const [motivo, setMotivo] = useState("");
-  const [responsavel, setResponsavel] = useState("");
+  const [responsavel, setResponsavel] = useState<Responsavel>(RESPONSAVEL_VAZIO);
   const [ciencia, setCiencia] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -144,7 +145,7 @@ function FormularioAtendimento({
           realizadaEm: hora ? dataHoraISO(`${data}T${hora}`) : data,
           confirmarRetiradaFisica: true,
           observacao: motivo.trim(),
-          ...(responsavel.trim() ? { responsavel: responsavel.trim() } : {}),
+          ...responsavelParaPayload(responsavel),
         });
       } else {
         if (!detalhe.revisao)
@@ -275,20 +276,7 @@ function FormularioAtendimento({
                   />
                 )}
               </CampoFormulario>
-              <CampoFormulario
-                id="retirada-responsavel"
-                rotulo="Responsável pela retirada (opcional)"
-              >
-                {(p) => (
-                  <input
-                    {...p}
-                    maxLength={160}
-                    className={classeInput}
-                    value={responsavel}
-                    onChange={(e) => setResponsavel(e.target.value)}
-                  />
-                )}
-              </CampoFormulario>
+              <CampoResponsavel id="retirada-responsavel" rotulo="Responsável pela retirada" classeInput={classeInput} valor={responsavel} onChange={setResponsavel} />
             </>
           )}
           {revisao && (

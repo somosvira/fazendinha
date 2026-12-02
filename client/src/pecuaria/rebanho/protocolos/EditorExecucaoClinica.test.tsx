@@ -14,7 +14,7 @@ vi.mock("../api", async original => ({ ...await original<typeof import("../api")
 vi.mock("../nutricao/api", async original => ({ ...await original<typeof import("../nutricao/api")>(), listarPartidasNutricionais: vi.fn() }));
 vi.mock("./api", async original => ({ ...await original<typeof import("./api")>(), reqProtocolo: vi.fn() }));
 vi.mock("./clinica-api", async original => ({ ...await original<typeof import("./clinica-api")>(), obterOpcoesClinicas: vi.fn() }));
-vi.mock("../../../financeiro/PainelCadastro", () => ({ classeInput: "input", PainelCadastro: ({ titulo, children, rodape }: { titulo: string; children: ReactNode; rodape: ReactNode }) => <section><h2>{titulo}</h2>{children}{rodape}</section> }));
+vi.mock("../../../financeiro/PainelCadastro", async (original) => ({ ...await original<typeof import("../../../financeiro/PainelCadastro")>(), classeInput: "input", PainelCadastro: ({ titulo, children, rodape }: { titulo: string; children: ReactNode; rodape: ReactNode }) => <section><h2>{titulo}</h2>{children}{rodape}</section> }));
 const formato = { id: "exame", nome: "CCS", tipoResultado: "NUMERO" as const, unidade: "células", formatoExameHash: "b".repeat(64), versaoFormato: 1 };
 function tarefa(n: number): TarefaOperacional {
   const animal = { id: `a${n}`, brinco: `Brinco ${n}`, nome: null };
