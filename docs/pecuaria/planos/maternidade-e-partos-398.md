@@ -2,6 +2,44 @@
 
 **Entrega** · Issue #398, HOM-26 e HOM-33. Mockup de interface aprovado. As estruturas de persistência e a divisão em PRs abaixo são propostas de implementação. Base conferida em 27/11/2026, em `origin/staging` no commit `df61467d`. [Issue #398](https://github.com/somosvira/fazendinha/issues/398) · [Manual de Reprodução](../../guia/05-pecuaria-reproducao.md)
 
+## Previsão de parto e gestação
+
+**Proposta de 01/12/2026 para a próxima etapa.** O PR #458 já vincula diagnóstico, gestação, tentativa e parto, preserva a genética e permite consultar e revisar uma previsão informada. O cálculo automático, os parâmetros por sítio e os avisos abaixo são o escopo proposto. As seções seguintes preservam o plano original de 27/11. [PR #458](https://github.com/somosvira/fazendinha/pull/458) · [Transições da situação reprodutiva](../estados-animal.md#reprodução-transições-por-fatos) · [Manual de Reprodução](../../guia/05-pecuaria-reproducao.md#gestação-perda-aborto-e-parto)
+
+### Configuração por sítio
+
+Acrescentar **Previsão de parto** em **Configurações → Pecuária → Reprodução**. Cada sítio começa com dois valores editáveis.
+
+| Parâmetro | Padrão proposto | Uso |
+|---|---:|---|
+| Duração de referência da gestação | 283 dias | Na IA, somar à data da inseminação vinculada ao diagnóstico positivo. |
+| Idade de referência do embrião na transferência | 7 dias (D7) | Na TE, somar à data da transferência os dias restantes da gestação. Com esses valores, restam 276 dias. |
+
+A duração de 283 dias é uma referência geral para planejamento. Em rebanhos leiteiros, a média observada varia por raça e categoria. D7 corresponde a uma prática frequente de transferência. A idade documentada do embrião prevalece sobre o padrão do sítio. Se a equipe conhecer apenas o padrão, exibir **“D7 estimado pelo sítio”** na previsão. O pedigree e a ficha do embrião conservam apenas os dados documentados. [Calendário de partos da Mississippi State University](https://extension.msstate.edu/publications/calving-season-selection-considerations) · [Transferência de embriões na Mississippi State University](https://extension.msstate.edu/publications/embryo-transfer-the-beef-herd) · [Estudo de duração da gestação em raças leiteiras](https://www.journalofdairyscience.org/article/S0022-0302%2809%2970542-9/fulltext)
+
+### Da tentativa ao parto
+
+| Fato | Situação da matriz e ação proposta |
+|---|---|
+| IA ou TE realizada | A matriz passa a **Aguardando diagnóstico**. A tentativa guarda data, técnica, material efetivamente usado, genitores e, se houver consumo de estoque, produto e partida. |
+| Diagnóstico positivo | A matriz passa a **Gestante**. Na mesma confirmação, vincular a tentativa comprovada e gravar previsão, data-base, duração usada e, na TE, idade embrionária e origem. Uma IA em 01/03/2026 e uma TE D7 em 08/03/2026 dão a mesma previsão em 09/12/2026. Com D8 documentado na mesma TE, a previsão é 08/12/2026. |
+| Diagnóstico negativo ou inconclusivo | Um negativo conclusivo da tentativa deixa a matriz **Vazia**. O inconclusivo mantém o acompanhamento pendente. Uma gestação vigente exige a conferência de perda ou correção antes de qualquer encerramento. |
+| Gestação confirmada sem tentativa conhecida | Permitir previsão informada pelo veterinário ou **Previsão pendente**, conservando a gestação e a origem desconhecida. O dia do diagnóstico, isoladamente, não determina a idade gestacional. |
+| Reconfirmação, revisão ou mudança de configuração | A reconfirmação acompanha a mesma gestação. Mudanças na configuração valem para novos cálculos. Previsões já gravadas, inclusive manuais e de animais transferidos de sítio, conservam sua base. A revisão individual registra autor, data, motivo e valores anterior e novo. |
+| Parto com tentativa vinculada | Na ficha e na lista **Partos previstos**, **Registrar parto** abre a conferência da gestação e da tentativa que a originou. Confirmar a origem antes de preencher o formulário aprovado de **Parto e crias** e **Pós-parto**. Revalidar o vínculo na data efetiva ao salvar. |
+| Parto avulso observado | Permitir o registro do fato com tentativa desconhecida. Uma gestação aberta compatível participa do encerramento mesmo que sua origem seja desconhecida. A filiação usa apenas evidência disponível. |
+| Parto ou perda registrados | O parto encerra a gestação vinculada, sai das previsões e inicia novo ciclo. Gêmeos contam como um parto. Perda gestacional registrada encerra a previsão segundo suas regras próprias. O início de lactação depende do registro correspondente. |
+
+Para uma cria que ficou na fazenda de origem, usar **Informar parto anterior** no histórico da matriz. A declaração preserva a informação disponível e o saldo anterior sem criar uma ficha de animal local ou encerrar uma gestação atual. [Maternidade informada e tentativa vinculada](../../guia/05-pecuaria-reproducao.md#maternidade-informada-e-tentativa-vinculada)
+
+### Data observada e genética da cria
+
+Na agenda, comparar a previsão com **hoje**. Se a previsão era 09/12 e hoje é 12/12, mostrar **“Previsão passou há 3 dias · sem parto registrado”**. A situação permanece **Gestante** até o registro do desfecho. No formulário, comparar com a **data efetiva**. Se a vaca pariu em 08/12, mostrar **“1 dia antes da previsão”**, mesmo com lançamento em 12/12. Em diferenças relevantes, pedir **“Confirmar a data do parto?”**, com as duas datas. A faixa para pedir confirmação adicional fica para validação com a fazenda.
+
+Na IA, a matriz inseminada é a mãe genética e o sêmen identifica o pai quando documentado. Na TE, a receptora aparece como a vaca que pariu e os genitores vêm do embrião usado. O parto usa a genética registrada na tentativa. Alterações posteriores no catálogo preservam a filiação histórica das crias. Se uma cria já cadastrada tiver filiação conflitante, encaminhar para conferência. [Tentativas, materiais e filiação](../../guia/05-pecuaria-reproducao.md#tentativas-materiais-e-filiação)
+
+**Aceite da próxima etapa.** Conferir IA, TE com D7 do sítio, TE com idade documentada diferente, gestação sem tentativa, revisão veterinária, mudança de parâmetro com gestação em aberto, parto avulso e lançamento retroativo. Verificar em cada caso a previsão exibida, a origem do cálculo, a situação da matriz e a filiação das crias.
+
 ## Resultado para a fazenda
 
 | O que a pessoa conhece | Onde registra | O que passa a existir |
