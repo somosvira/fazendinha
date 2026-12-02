@@ -81,6 +81,16 @@ describe("Criar correção na ficha", () => {
     expect(screen.queryByRole("button", { name: "Criar correção" })).toBeNull();
   });
 
+  it("a ficha mostra como o preço foi combinado e o valor rateado do lote (#395)", async () => {
+    await abrirFicha(compraCancelada(porCabeca, { precoAnimais: "LOTE" }));
+    expect(screen.getByText("Preço combinado").nextElementSibling?.textContent).toBe("Valor do lote");
+    expect(screen.getAllByText(/valor rateado do lote/)).toHaveLength(2);
+    cleanup();
+    await abrirFicha(compraCancelada(porKg));
+    expect(screen.getByText("Preço combinado").nextElementSibling?.textContent).toBe("Por kg");
+    expect(screen.queryByText(/valor rateado do lote/)).toBeNull();
+  });
+
   it("não reabre a correção quando já existe uma", async () => {
     await abrirFicha(compraCancelada(porKg, { correcoes: [{ id: uid(40), numero: 8, descricao: "x", status: "CONFIRMADA" }] }));
     expect(screen.queryByRole("button", { name: "Criar correção" })).toBeNull();
@@ -158,6 +168,32 @@ describe("FormOperacao em modo correção da compra de animais", () => {
     expect(corpo.itens[2]).toMatchObject({ descricao: "Frete do caminhão", unidade: "un", estocavel: false });
     expect(corpo.itens[2].animalId).toBeUndefined();
     await waitFor(() => expect(onSalvo).toHaveBeenCalled());
+  });
+
+  it("compra gravada por lote volta por lote, com o total da original (#395)", () => {
+    const lote: ItemOriginal[] = [
+      { n: 1, unidade: "cab", quantidade: "1", valorUnitario: "33333.3300", valorTotal: "33333.33" },
+      { n: 2, unidade: "cab", quantidade: "1", valorUnitario: "33333.3300", valorTotal: "33333.33" },
+      { n: 3, unidade: "cab", quantidade: "1", valorUnitario: "33333.3400", valorTotal: "33333.34" },
+    ];
+    montarCorrecao(compraCancelada(lote, { precoAnimais: "LOTE" }));
+    expect(screen.getByRole("radio", { name: "Valor do lote" }).getAttribute("aria-checked")).toBe("true");
+    expect((screen.getByLabelText("Valor total do lote") as HTMLInputElement).value).toBe("100000.00");
+    expect(screen.getByLabelText("Valor do animal 103").textContent).toBe(brl(33333.34));
+  });
+
+  it("compra antiga com categorias diferentes mantém as de cada animal até escolher uma (#395)", async () => {
+    const configDuas = { ...config, categorias: [...config.categorias, { id: uid(301), nome: "Matrizes", tipo: "DESPESA", ativo: true } as never] };
+    const base = compraCancelada(porKg);
+    base.itens[1] = { ...base.itens[1], categoriaId: uid(301) };
+    const { container } = render(<FormOperacao config={configDuas} operacaoBase={base} onSalvo={vi.fn()} />);
+    const aviso = screen.getByText(/lançada com categorias diferentes por animal/).closest("[role=note]") as HTMLElement;
+    expect(within(aviso).getByText(/lançada com categorias diferentes por animal/)).toBeTruthy();
+    expect(within(aviso).getByText("Matrizes")).toBeTruthy();
+    fireEvent.submit(container.querySelector("form")!);
+    await waitFor(() => expect(mocks.criarOperacao).toHaveBeenCalledOnce());
+    expect(mocks.criarOperacao.mock.calls[0][0].itens.slice(0, 2).map((item: { categoriaId: string }) => item.categoriaId)).toEqual([uid(300), uid(301)]);
+    expect(mocks.criarOperacao.mock.calls[0][0].precoAnimais).toBe("KG");
   });
 
   it("mostra o erro `itens` (conjunto de animais) na confirmação", async () => {
