@@ -46,7 +46,7 @@ export function SituacaoSanitariaTentativa({ dados, carregando, erro, onRepetir,
     {destaque && <div><h3 className="font-semibold">Situação sanitária na data do fato</h3>{dados && <p className="text-ink-3">{dados.propriedadeNome} na data do fato · {dataSanitaria(dados.data)} · {dados.tipo}</p>}</div>}
     {alterada && <p role="alert">A conferência sanitária mudou antes da gravação. Revise e confirme novamente; os dados preenchidos foram mantidos.</p>}
     {carregando && <p role="status">Consultando situação sanitária…</p>}
-    {erro && <><p role="alert">Não foi possível consultar a situação sanitária. Os dados preenchidos foram mantidos.</p><div><Button type="button" variant="outline" onClick={onRepetir}>Tentar novamente</Button></div><p className="text-ink-3">A decisão será verificada pelo servidor ao confirmar.</p></>}
+    {erro && <><p role="alert">Não foi possível consultar a situação sanitária. Os dados preenchidos foram mantidos.</p><div><Button type="button" variant="outline" onClick={onRepetir}>Tentar novamente</Button></div></>}
     {dados && <>
       {dados.cobertura === "RESTRITA" ? <p>Detalhes sanitários restritos. Procure uma pessoa com acesso à Sanidade para conferir as informações.</p> : temContexto && <p className="text-ink-3">Informações incompletas: os registros disponíveis não comprovam todo o histórico sanitário.</p>}
       {dados.alertas.map(a => <div key={a.id} className="rounded-lg border border-border p-3"><strong>{a.efeito === "BLOQUEAR" ? "Registro impedido por regra sanitária" : "Aviso para esta intervenção"}</strong><p>{a.motivo}</p><p className="text-ink-3">Origem: regra sanitária atual do sítio.</p></div>)}
@@ -56,7 +56,7 @@ export function SituacaoSanitariaTentativa({ dados, carregando, erro, onRepetir,
         {dados.carencias && <><div><strong>Carência · leite</strong><p>{prazoTexto(dados.carencias.leite)}</p>{dados.carencias.revisaoLeitePendente && <p>Aplicabilidade pendente — revisar.</p>}</div><div><strong>Carência · carne</strong><p>{prazoTexto(dados.carencias.carne)}</p></div>{dados.carencias.revisaoAdministracaoPendente && <p>Administração pendente de revisão.</p>}</>}
       </div>}</>}
       {dados.avaliacao === "AVISO" && <ConfirmacaoCiencia id={`rep-ciencia-sanitaria-${id}`} checked={ciencia} onChange={onCiencia}>Estou ciente dos avisos sanitários para esta intervenção.</ConfirmacaoCiencia>}
-      {temContexto && <p className="text-ink-3">As regras serão verificadas novamente ao confirmar o registro.</p>}
+
     </>}
   </section>;
 }

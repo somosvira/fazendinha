@@ -4,7 +4,7 @@ import { obterConfiguracaoPrevisaoPartoTx } from "./previsao-parto.js";
 import { previsaoNaData, resumoGestacaoNaData, historicoTemporal } from "./leitura-previsao.js";
 import { conferirLocalMaternidade, declaracaoSemPartoValido } from "./maternidade.js";
 import { completarGenitoresDoVinculoTx } from "../rebanho/animais.js";
-import { resolverResponsavelTx } from "../responsaveis/responsaveis.js";
+import { podeEscolherResponsavel, resolverResponsavelTx } from "../responsaveis/responsaveis.js";
 import { prepararContextoAvaliacaoTx, revisaoAvaliacaoContextual } from "./avaliacao-contextual.js";
 import { resolverDecisaoIatf } from "./atendimento.calc.js";
 import { prepararMaterialTentativaTx } from "./material-tentativa.js";
@@ -2052,7 +2052,7 @@ export async function corrigirPartoTx(
           : {}),
         ...detalhes,
         versao: { increment: 1 },
-        ...(input.responsavel !== undefined ? { responsavel: input.responsavel } : {}),
+        ...(input.responsavel !== undefined && podeEscolherResponsavel() ? { responsavel: input.responsavel } : {}),
         ...(input.observacao !== undefined
           ? { observacao: input.observacao }
           : {}),
