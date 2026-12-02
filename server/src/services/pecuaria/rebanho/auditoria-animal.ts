@@ -15,7 +15,7 @@ const ENTIDADES = {
   },
   REPRODUCAO: {
     PeriodoReprodutivoAnimal: "Papel reprodutivo", TentativaReprodutiva: "Tentativa reprodutiva",
-    AvaliacaoReprodutiva: "Avaliação reprodutiva", GestacaoAnimal: "Gestação", PartoAnimal: "Parto",
+    AvaliacaoReprodutiva: "Avaliação reprodutiva", GestacaoAnimal: "Gestação", PartoAnimal: "Parto", PartoDeclarado: "Parto declarado",
     CriaParto: "Cria do parto", LactacaoAnimal: "Lactação", FornecimentoColostro: "Fornecimento de colostro",
     RestricaoReprodutiva: "Restrição reprodutiva", SituacaoInicialReprodutiva: "Situação inicial reprodutiva",
     ExposicaoTouro: "Exposição ao touro", ParticipanteVisita: "Participação em visita", ParticipanteIatf: "Participação IATF",

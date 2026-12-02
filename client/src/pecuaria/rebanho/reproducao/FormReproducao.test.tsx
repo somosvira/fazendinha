@@ -298,6 +298,7 @@ it("atribui serviço sem perder centavos junto à origem documentada independent
   expect(screen.getByText("100 · Matriz")).toBeTruthy();
   expect(screen.getByRole("combobox", { name: "Material genético" }).textContent).toContain("Selecionar embrião");
   expect(screen.queryByText(/Nenhum aviso de regra sanitária/)).toBeNull();
+  fireEvent.change(screen.getByLabelText("Idade documentada do embrião (dias)"), { target: { value: "8" } });
   await escolherCatalogo("Material genético", "Embrião identificado");
   fireEvent.change(screen.getByLabelText("Descreva a origem"), { target: { value: "Nota da central de embriões" } });
   fireEvent.click(screen.getByRole("switch", { name: "Informar serviço contratado" }));
@@ -306,7 +307,7 @@ it("atribui serviço sem perder centavos junto à origem documentada independent
   fireEvent.change(screen.getByLabelText("Valor atribuído ao Serviço (R$)"), { target: { value: "123.45" } });
   fireEvent.submit(document.getElementById("form-reproducao")!);
   await waitFor(() => expect(registrar).toHaveBeenCalledOnce());
-  expect(registrar.mock.calls[0][0]).toMatchObject({ tipo: "TE", origem: "DOCUMENTADA", materialId: "mater",
+  expect(registrar.mock.calls[0][0]).toMatchObject({ tipo: "TE", idadeEmbriaoDias: 8, origem: "DOCUMENTADA", materialId: "mater",
     justificativaSemOrigem: "Nota da central de embriões", operacaoServicoId: "s", valorServicoAtribuido: "123.45" });
   expect(registrar.mock.calls[0][0]).not.toHaveProperty("produtoId");
   expect(registrar.mock.calls[0][0]).not.toHaveProperty("quantidade");
@@ -606,6 +607,29 @@ it("parto com ocorrência nova de RP confere os impactos e envia a confirmação
   expect(reqSanidade).toHaveBeenCalledWith("/impactos-protocolares/previa", expect.objectContaining({ body: JSON.stringify({ origem: "OCORRENCIA", animalId: "a", propriedadeId: 7, data: "2026-10-14", doencaId: "rp" }) }), 7);
 });
 
+it("confere a previsão da TE antes de gravar o DG com a mesma revisão", async () => {
+  const registrar = vi.fn().mockResolvedValue({ id: "dg" });
+  render(<FormReproducao acao="avaliacao" painel={{ ...painelSemGestacao,
+    tentativas: [{ id: "te", tipo: "TE", data: "2026-03-08", animalId: "a", status: "VALIDO" }],
+  }} animalInicial="a" dataInicial="2026-04-08" onFechar={vi.fn()} onSalvo={vi.fn()} onRegistrar={registrar}/>);
+  await esperarOpcao("Exame reprodutivo · v1");
+  await alterarControle(screen.getByLabelText("Atendimento"), { target: { value: "REALIZADO" } });
+  await alterarControle(screen.getByLabelText("Conclusão sobre a gestação"), { target: { value: "POSITIVO" } });
+  await alterarControle(screen.getByLabelText("Tentativa relacionada"), { target: { value: "te" } });
+  vi.mocked(reqV4).mockResolvedValueOnce({
+    previsaoParto: "2026-12-09", previsaoPartoOrigem: "CALCULADA", previsaoPartoDataBase: "2026-03-08",
+    previsaoPartoDuracaoDias: 283, previsaoPartoIdadeEmbriaoDias: 7, previsaoPartoFonteIdadeEmbriao: "SITIO", revisaoPrevisao: "calculada",
+  });
+  fireEvent.submit(document.getElementById("form-reproducao")!);
+  expect(await screen.findByText("09/12/2026")).toBeTruthy();
+  expect(screen.getByText(/embrião D7 \(padrão do sítio\)/)).toBeTruthy();
+  expect(registrar).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar avaliação conferida" }));
+  await waitFor(() => expect(registrar).toHaveBeenCalledWith(expect.objectContaining({
+    animalId: "a", tentativaId: "te", revisaoPrevisao: "calculada",
+  })));
+});
+
 it("a página de avaliação conserva o exame completo e exige conferência antes de gravar", async () => {
   const registrar = vi.fn().mockResolvedValue({ id: "exame" });
   const salvo = vi.fn();
@@ -760,6 +784,7 @@ it("IA avulsa exige justificativa para duas doses e envia o produto e a revisão
   expect(vi.mocked(registrarTentativa).mock.calls[0][0]).toMatchObject({ tipo: "IA", origem: "ESTOQUE", materialId: "m",
     produtoId: "p", quantidade: 2, motivoQuantidadeExcepcional: "Duas doses conforme atendimento", revisaoSanitaria: "rev" });
   expect(vi.mocked(registrarTentativa).mock.calls[0][0]).not.toHaveProperty("touroExternoId");
+  expect(vi.mocked(registrarTentativa).mock.calls[0][0]).not.toHaveProperty("idadeEmbriaoDias");
 });
 
 it("exige quantidade explícita para produto em outra unidade", async () => {

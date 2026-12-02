@@ -14,6 +14,8 @@ const db = {
   gestacaoAnimal: { count: vi.fn(), findMany: vi.fn() },
   lactacaoAnimal: { count: vi.fn(), findMany: vi.fn() },
   criaParto: { count: vi.fn(), findMany: vi.fn() },
+  partoDeclarado: { count: vi.fn() },
+  criaPartoDeclarado: { count: vi.fn() },
   participanteIatf: { count: vi.fn(), findMany: vi.fn() },
   participanteVisita: { count: vi.fn(), findMany: vi.fn() },
   participacaoExposicao: { count: vi.fn(), findMany: vi.fn() },
