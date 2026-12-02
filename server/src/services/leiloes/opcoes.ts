@@ -8,7 +8,7 @@ export async function opcoesLeiloes() {
   const [parceiros, centrosCusto, categorias] = await Promise.all([
     prisma.parceiro.findMany({ where: { ativo: true }, orderBy: { nome: "asc" }, include: { papeis: true } }),
     prisma.centroCusto.findMany({ where: { ativo: true }, orderBy: { nome: "asc" }, select: { id: true, nome: true } }),
-    prisma.categoria.findMany({ where: { ativo: true }, orderBy: { nome: "asc" }, select: { id: true, nome: true } }),
+    prisma.categoria.findMany({ where: { ativo: true }, orderBy: { nome: "asc" }, select: { id: true, nome: true, usoGenetico: true } }),
   ]);
   return {
     parceiros: parceiros.map((p) => ({ id: p.id, nome: p.nome, papeis: papeisDoParceiro(p) })),

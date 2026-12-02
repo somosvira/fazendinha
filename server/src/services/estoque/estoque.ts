@@ -63,7 +63,7 @@ export const movimentoSchema = z
     refinarProdutoOuCatalogo({ obrigatorio: true, campoCategoriaAdocao: "categoriaId" })(v, ctx);
   });
 export type MovimentoInput = z.infer<typeof movimentoSchema>;
-type MovimentoTxInput = Omit<MovimentoInput, "produtoId" | "produtoCatalogoId" | "categoriaId"> & { produtoId: string };
+export type MovimentoTxInput = Omit<MovimentoInput, "produtoId" | "produtoCatalogoId" | "categoriaId"> & { produtoId: string };
 
 export const ajusteContagemSchema = z.object({
   produtoId: z.string().uuid(),
@@ -416,6 +416,11 @@ export async function registrarMovimento(input: MovimentoInput & { usuarioId?: n
       depois: { produtoId, propriedadeId, quantidade: input.quantidade, data: input.data, centroCustoId: input.centroCustoId ?? null, movimentoId: resultado.id } });
     return { ...resultado, produtoId };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+}
+
+/** Ajuste de inventário dentro de uma transação já aberta (mesmas regras de `registrarMovimento`). */
+export async function registrarAjusteEstoqueTx(tx: Prisma.TransactionClient, input: MovimentoTxInput, propriedadeId: number, usuarioId?: number | null) {
+  return registrarMovimentoTx(tx, input, propriedadeId, usuarioId);
 }
 
 async function registrarMovimentoTx(tx: Prisma.TransactionClient, input: MovimentoTxInput, propriedadeId: number, usuarioId?: number | null) {

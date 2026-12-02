@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type Linha = Record<string, unknown>;
 const m = vi.hoisted(() => {
-  const estado = { criados: [] as Linha[], ativo: null as Linha | null, condominios: [] as Linha[], composicoes: [] as Linha[], cotas: [] as Linha[], gestacoes: [] as Linha[], ativosAtualizados: [] as Linha[] };
+  const estado = { criados: [] as Linha[], ativo: null as Linha | null, condominios: [] as Linha[], composicoes: [] as Linha[], cotas: [] as Linha[], gestacoes: [] as Linha[], ativosAtualizados: [] as Linha[], nomesUsados: [] as string[] };
   let seq = 0;
   const id = (p: string) => `${p}-${++seq}`;
   const tx = {
@@ -23,16 +23,21 @@ const m = vi.hoisted(() => {
     cotaCondominio: { createMany: vi.fn(async ({ data }: { data: Linha[] }) => { estado.cotas.push(...data); return { count: data.length }; }) },
     gestacaoAnimal: { update: vi.fn(async ({ where, data }: { where: Linha; data: Linha }) => { estado.gestacoes.push({ ...where, ...data }); return {}; }) },
     auditoriaPecuaria: { create: vi.fn(async () => ({})) },
+    materialGenetico: { create: vi.fn(async ({ data }: { data: Linha }) => ({ id: "mat-1", ...data })) },
+    produto: { findUnique: vi.fn(async ({ where }: { where: { nome: string } }) => (estado.nomesUsados?.includes(where.nome) ? { id: "x" } : null)) },
+    categoria: { findFirst: vi.fn(async ({ where }: { where: Linha }) => (where.id === "cat-gen" ? { id: "cat-gen", ativo: true } : null)) },
   };
-  return { estado, tx, cadastrarTx: vi.fn(), criarGenitorTx: vi.fn(), reset: () => { estado.ativo = null; estado.condominios = []; estado.composicoes = []; estado.cotas = []; estado.gestacoes = []; estado.ativosAtualizados = []; estado.criados = []; seq = 0; } };
+  return { estado, tx, ajuste: vi.fn(async () => ({ id: "mov-1", operacaoId: "op-aj" })), criarProduto: vi.fn(async () => ({ id: "prod-1", nome: "Embrião" })), cadastrarTx: vi.fn(), criarGenitorTx: vi.fn(), reset: () => { estado.ativo = null; estado.condominios = []; estado.composicoes = []; estado.cotas = []; estado.gestacoes = []; estado.ativosAtualizados = []; estado.criados = []; seq = 0; } };
 });
 vi.mock("../../db.js", () => ({ prisma: m.tx }));
 vi.mock("../pecuaria/transacao.js", () => ({ transacaoPecuaria: (fn: (tx: unknown) => unknown) => fn(m.tx) }));
 vi.mock("../pecuaria/rebanho/animais.js", () => ({ cadastrarTx: m.cadastrarTx }));
 vi.mock("../pecuaria/rebanho/genitores.js", () => ({ criarGenitorTx: m.criarGenitorTx }));
+vi.mock("../estoque/estoque.js", () => ({ registrarAjusteEstoqueTx: m.ajuste, listarSaldos: vi.fn(async () => [{ produtoId: "prod-1", saldo: 7 }]) }));
+vi.mock("../estoque/produtos.js", () => ({ criarProdutoTx: m.criarProduto }));
 vi.mock("./genitor-ref.js", () => ({ resolverGenitorTx: vi.fn(async () => ({ animalId: null, genitorExternoId: "gen-touro-novo", nome: "Landau" })) }));
 
-import { listarAtivos, registrarNascimentoPrenhez, registrarPerdaAtivo, registrarResultadoAspiracao, transferirEmbrioes } from "./ativos.js";
+import { contagemAtivos, listarAtivos, receberLoteNoSitio, registrarNascimentoPrenhez, registrarPerdaAtivo, registrarResultadoAspiracao, transferirEmbrioes } from "./ativos.js";
 
 const JOAO = "00000000-0000-4000-8000-0000000000b1";
 const prenhez = (extra: Linha = {}): Linha => ({
@@ -40,7 +45,8 @@ const prenhez = (extra: Linha = {}): Linha => ({
   doadoraId: null, doadoraExternaId: "gen-mae", touroId: null, touroExternoId: "gen-pai", receptoraId: null, gestacaoId: null,
   custodianteId: JOAO, custodiante: { nome: "João Batista" }, dataPrevista: new Date("2026-11-14T00:00:00Z"), sexoPrevisto: "F",
   doadora: null, doadoraExterna: { nome: "Imperatriz" }, touro: null, touroExterno: { nome: "Landau" }, receptora: null,
-  arremate: { leilao: "Três Rios", lote: "31", data: new Date("2026-03-26T00:00:00Z"), operacao: { valorTotal: { toFixed: () => "75600.00" } } },
+  arremate: { leilao: "Três Rios", lote: "31", data: new Date("2026-03-26T00:00:00Z"), operacao: { numero: 132, valorTotal: { toFixed: () => "75600.00" } } },
+  materialId: null, material: null,
   origemAtivo: null, criaAnimal: null, criaGenitorExterno: null, encerradoEm: null, motivoEncerramento: null, _count: { gerados: 0 }, quantidade: 1, disponivel: 1, estadoEmbrioes: null, local: null,
   condominios: [{ id: "cond-ativo", encerradoEm: null, composicoes: [{ id: "comp-ativo", vigenteDesde: new Date("2026-03-26T00:00:00Z"), vigenteAte: null, cotas: [
     { propria: true, parceiroId: null, percentual: { toString: () => "50" }, parceiro: null },
@@ -178,5 +184,61 @@ describe("transferirEmbrioes", () => {
   it("não transfere mais que o disponível", async () => {
     m.estado.ativo = lote({ disponivel: 2 });
     await expect(transferirEmbrioes("at-1", { data: "2026-12-01", quantidade: 3, custodianteId: JOAO }, 3, 7)).rejects.toMatchObject({ code: "VALIDACAO", message: "O lote tem só 2 embriões disponíveis" });
+  });
+});
+
+describe("receberLoteNoSitio", () => {
+  const lote = (extra: Linha = {}) => prenhez({ tipo: "EMBRIOES", descricao: "Embriões Imperatriz × Landau", quantidade: 20, disponivel: 9, estadoEmbrioes: "VITRIFICADO", custodianteId: null, dataPrevista: null, ...extra });
+
+  it("cria o material e o produto e dá entrada do disponível sem valor, apontando a compra", async () => {
+    m.estado.ativo = lote();
+    await receberLoteNoSitio("at-1", { data: "2026-12-01", categoriaId: "cat-gen" }, 3, 7);
+    expect(m.criarProduto).toHaveBeenCalledWith(m.tx, expect.objectContaining({ nome: "Embrião Imperatriz × Landau (Três Rios, lote 31)", unidade: "UN", usoGenetico: true, categoriaId: "cat-gen" }), 7);
+    expect(m.tx.materialGenetico.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ tipo: "EMBRIAO", doadoraExternaId: "gen-mae", touroExternoId: "gen-pai", produtoId: "prod-1" }) }));
+    expect(m.ajuste).toHaveBeenCalledWith(m.tx, expect.objectContaining({
+      produtoId: "prod-1", tipo: "AJUSTE", quantidade: 9, custoUnitario: 0, data: "2026-12-01",
+      referenciaValor: "Arremate Três Rios · lote 31", evidenciaValor: "Valor da nossa parte já lançado na compra OP-0132; entrada sem valor para não contar o custo duas vezes.",
+    }), 3, 7);
+    expect(m.estado.ativo).toMatchObject({ materialId: "mat-1", local: "Estoque do sítio" });
+  });
+
+  it("segundo lote do mesmo cruzamento e leilão ganha um número no nome do produto", async () => {
+    m.estado.ativo = lote();
+    m.estado.nomesUsados = ["Embrião Imperatriz × Landau (Três Rios, lote 31)"];
+    await receberLoteNoSitio("at-1", { data: "2026-12-01", categoriaId: "cat-gen" }, 3, 7);
+    expect(m.criarProduto).toHaveBeenLastCalledWith(m.tx, expect.objectContaining({ nome: "Embrião Imperatriz × Landau (Três Rios, lote 31) 2" }), 7);
+    m.estado.nomesUsados = [];
+  });
+
+  it("lote já recebido não é recebido de novo nem transferido para terceiros", async () => {
+    m.estado.ativo = lote({ materialId: "mat-1" });
+    await expect(receberLoteNoSitio("at-1", { data: "2026-12-01", categoriaId: "cat-gen" }, 3, 7)).rejects.toMatchObject({ code: "CONFLITO" });
+    await expect(transferirEmbrioes("at-1", { data: "2026-12-01", quantidade: 1, custodianteId: JOAO }, 3, 7)).rejects.toMatchObject({ code: "CONFLITO", message: "Este lote está no estoque do sítio: registre a TE em Pecuária" });
+  });
+
+  it("a chegada não pode ser antes do arremate", async () => {
+    m.estado.ativo = lote();
+    await expect(receberLoteNoSitio("at-1", { data: "2026-03-01", categoriaId: "cat-gen" }, 3, 7)).rejects.toMatchObject({ code: "VALIDACAO", campo: "data", message: "A chegada não pode ser antes do arremate (26/03/2026)" });
+  });
+
+  it("categoria inexistente é recusada", async () => {
+    m.estado.ativo = lote();
+    await expect(receberLoteNoSitio("at-1", { data: "2026-12-01", categoriaId: "outra" }, 3, 7)).rejects.toMatchObject({ code: "VALIDACAO" });
+  });
+
+  it("na contagem da aba, o lote recebido conta pelo saldo do estoque", async () => {
+    m.estado.ativo = lote({ materialId: "mat-1", material: { id: "mat-1", produtoId: "prod-1", produto: { nome: "Embrião" } } });
+    expect((await contagemAtivos(3, "2026-12-01")).EMBRIOES).toEqual({ total: 7, lotes: 1 });
+  });
+
+  it("lote recebido e esgotado não conta como lote na aba", async () => {
+    m.estado.ativo = lote({ materialId: "mat-1", material: { id: "mat-1", produtoId: "prod-vazio", produto: { nome: "Embrião" } } });
+    expect((await contagemAtivos(3, "2026-12-01")).EMBRIOES).toEqual({ total: 0, lotes: 0 });
+  });
+
+  it("na listagem, o disponível do lote recebido é o saldo do estoque", async () => {
+    m.estado.ativo = lote({ materialId: "mat-1", material: { id: "mat-1", produtoId: "prod-1", produto: { nome: "Embrião Imperatriz × Landau" } } });
+    const [a] = await listarAtivos(3, { tipo: "EMBRIOES", situacao: "pendentes" }, false, "2026-12-01");
+    expect(a).toMatchObject({ disponivel: 7, material: { id: "mat-1", nome: "Embrião Imperatriz × Landau" } });
   });
 });

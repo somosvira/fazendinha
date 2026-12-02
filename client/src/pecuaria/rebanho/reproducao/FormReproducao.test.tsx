@@ -727,4 +727,15 @@ describe("parto de mãe em condomínio", () => {
     expect(vi.mocked(registrarParto).mock.lastCall![0]).toMatchObject({ donoCria: { modo: "NOS" } });
     heranca.previa.mockResolvedValue({ origem: null });
   });
+
+  it("TE com embrião de lote comprado: a cria herda do lote", async () => {
+    heranca.previa.mockResolvedValue({ origem: { tipo: "LOTE", descricao: "Embriões Greta × Landau", cotas: [
+      { propria: true, parceiroId: null, percentual: "40", nome: "Nós" }, { propria: false, parceiroId: "serra", percentual: "60", nome: "Agropecuária Serra" },
+    ] } });
+    render(<FormReproducao acao="parto" painel={painel} animalInicial="a" onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    expect(await screen.findByText("Herdado do lote")).toBeTruthy();
+    expect(screen.getByLabelText("Como o lote")).toBeTruthy();
+    expect(screen.getByText(/Embriões Greta × Landau, composição vigente/)).toBeTruthy();
+    heranca.previa.mockResolvedValue({ origem: null });
+  });
 });

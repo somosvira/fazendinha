@@ -7,7 +7,7 @@ import { z } from "zod";
 import { exigeArea, exigePermissao, getUsuario } from "../middleware/permissao.js";
 import { FinanceiroError } from "../services/financeiro/regras.js";
 import { registrarArremate } from "../services/leiloes/arremates.js";
-import { contagemAtivos, listarAtivos, registrarNascimentoPrenhez, registrarPerdaAtivo, registrarResultadoAspiracao, transferirEmbrioes } from "../services/leiloes/ativos.js";
+import { contagemAtivos, listarAtivos, receberLoteNoSitio, registrarNascimentoPrenhez, registrarPerdaAtivo, registrarResultadoAspiracao, transferirEmbrioes } from "../services/leiloes/ativos.js";
 import { hojeFazenda } from "../services/pecuaria/rebanho/regras.js";
 import { descartarProposta, detalheProposta, lerConfiguracao, linkDocumento, listarPropostas, MAX_DOCUMENTO_ARREMATE_BYTES, receberDocumento, salvarConfiguracao } from "../services/leiloes/caixa.js";
 import { ajustarComposicao, detalheCondominio, listarArremates, listarCondominios } from "../services/leiloes/condominios.js";
@@ -108,6 +108,12 @@ export const leiloesRouter = new Hono()
     try {
       const corpo = escopoCorpoSchema.parse(await c.req.json());
       return c.json(await transferirEmbrioes(c.req.param("id"), corpo as never, await resolverEscopoEscrita(c, corpo.propriedadeId), autor(c)), 201);
+    } catch (e) { return falhaLeiloes(c, e); }
+  })
+  .post("/leiloes/ativos/:id/recebimento", exigePermissao("lancar"), async (c) => {
+    try {
+      const corpo = escopoCorpoSchema.parse(await c.req.json());
+      return c.json(await receberLoteNoSitio(c.req.param("id"), corpo as never, await resolverEscopoEscrita(c, corpo.propriedadeId), autor(c)), 201);
     } catch (e) { return falhaLeiloes(c, e); }
   })
   .post("/leiloes/ativos/:id/perda", exigePermissao("lancar"), async (c) => {

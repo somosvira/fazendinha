@@ -879,8 +879,8 @@ export function FormReproducao({
           </>
         )}
         {acao === "parto" && origemHeranca && dadosParto.desfecho !== "ABORTO" && <section className="repro-dono-cria" aria-labelledby="repro-dono-cria-titulo"><h3 id="repro-dono-cria-titulo" className="mb-2 text-sm font-semibold text-ink">Quem é dono da cria</h3>
-          <DonoCria origem={{ titulo: { PRENHEZ: "Herdado da prenhez", DOADORA: "Herdado da doadora", MAE: "Herdado da mãe" }[origemHeranca.tipo], descricao: `${origemHeranca.descricao}, composição vigente em ${data.split("-").reverse().join("/")}`, cotas: origemHeranca.cotas }}
-            valor={donoCria} onChange={setDonoCria} rotuloHerdar={{ PRENHEZ: "Como a prenhez", DOADORA: "Como a doadora", MAE: "Como a mãe" }[origemHeranca.tipo]} /></section>}
+          <DonoCria origem={{ titulo: { PRENHEZ: "Herdado da prenhez", LOTE: "Herdado do lote", DOADORA: "Herdado da doadora", MAE: "Herdado da mãe" }[origemHeranca.tipo], descricao: `${origemHeranca.descricao}, composição vigente em ${data.split("-").reverse().join("/")}`, cotas: origemHeranca.cotas }}
+            valor={donoCria} onChange={setDonoCria} rotuloHerdar={{ PRENHEZ: "Como a prenhez", LOTE: "Como o lote", DOADORA: "Como a doadora", MAE: "Como a mãe" }[origemHeranca.tipo]} /></section>}
         {acao === "parto" && herdaSociosOculto && dadosParto.desfecho !== "ABORTO" && <p className="text-sm text-ink-3">A cria herda os sócios do condomínio de onde veio. Os percentuais ficam em Leilões.</p>}
         {acao === "parto" && <PartoCampos revelarPos={revelarPos} revelarDestino={revelarDestino} revelarEscore={revelarEscore} revelarExplicacao={revelarExplicacao} lotesCarregando={catalogosCarregando} onDestinoPendente={setDestinoCriaPendente} valor={dadosParto} onChange={setDadosParto} crias={crias} setCrias={setCrias} lotes={lotes} lactacao={lactacao} setLactacao={setLactacao} animalId={animalId} propriedadeId={propriedadeId ?? undefined} />}
         {acao === "situacao" &&

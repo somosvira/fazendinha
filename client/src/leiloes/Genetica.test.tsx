@@ -14,7 +14,7 @@ const base = (extra: Partial<AtivoGenetico>): AtivoGenetico => ({
   prazo: { atrasada: true, diasAtraso: 17, diasParaParto: -17 },
   condominioId: "cond-1", nossaParte: "50", socios: [{ nome: "Nós", parceiroId: null, percentual: "50", propria: true }, { nome: "João Batista", parceiroId: "joao", percentual: "50", propria: false }],
   cria: null, encerradoEm: null, motivoEncerramento: null, investido: "75600.00",
-  quantidade: 1, disponivel: 1, estadoEmbrioes: null, laboratorio: null, gerados: 0,
+  quantidade: 1, disponivel: 1, estadoEmbrioes: null, laboratorio: null, gerados: 0, material: null,
   ...extra,
 });
 const contagem: ContagemAtivos = { PRENHEZ: { total: 2, atrasadas: 1 }, ASPIRACAO: { total: 0 }, EMBRIOES: { total: 0, lotes: 0 } };
@@ -27,7 +27,7 @@ function montar() {
     ], contagem }),
     nascimento: vi.fn().mockResolvedValue({ criaAnimalId: "c", criaGenitorExternoId: null, condominioId: "x" }),
     perda: vi.fn().mockResolvedValue({ ok: true }),
-    resultado: vi.fn(), transferencia: vi.fn(),
+    resultado: vi.fn(), transferencia: vi.fn(), recebimento: vi.fn(),
     opcoes: vi.fn().mockResolvedValue({ parceiros: [{ id: "joao", nome: "João Batista", papeis: ["SOCIO_CONDOMINIO"] }], centrosCusto: [], categorias: [] }),
   };
   render(<GeneticaModulo podeLancar verValores api={api} />);
@@ -74,7 +74,7 @@ describe("GeneticaModulo", () => {
 it("prenhez concluída mostra a cria e não fala de sócios atuais", async () => {
   const api = {
     listar: vi.fn().mockResolvedValue({ itens: [base({ situacao: "CONCLUIDO", condominioId: null, nossaParte: "100", socios: [], prazo: null, encerradoEm: "2026-12-01", cria: { animalId: "c1", nome: "Animal SMK-CRIA1" } })], contagem }),
-    nascimento: vi.fn(), perda: vi.fn(), resultado: vi.fn(), transferencia: vi.fn(), opcoes: vi.fn(),
+    nascimento: vi.fn(), perda: vi.fn(), resultado: vi.fn(), transferencia: vi.fn(), recebimento: vi.fn(), opcoes: vi.fn(),
   };
   render(<GeneticaModulo podeLancar verValores api={api} />);
   fireEvent.click(await screen.findByRole("button", { name: /Concluídas/ }));
@@ -91,7 +91,8 @@ describe("aspirações e embriões", () => {
     const api = {
       listar: vi.fn().mockResolvedValue({ itens, contagem: { PRENHEZ: { total: 0, atrasadas: 0 }, ASPIRACAO: { total: 1 }, EMBRIOES: { total: 9, lotes: 1 } } }),
       nascimento: vi.fn(), perda: vi.fn(), resultado: vi.fn().mockResolvedValue({ prenhezes: ["p"], loteId: "l" }), transferencia: vi.fn().mockResolvedValue({ prenhezes: ["p"], disponivel: 5 }),
-      opcoes: vi.fn().mockResolvedValue({ parceiros: [{ id: "joao", nome: "João Batista", papeis: ["SOCIO_CONDOMINIO"] }], centrosCusto: [], categorias: [] }),
+      recebimento: vi.fn().mockResolvedValue({ materialId: "m", produtoId: "p", quantidade: 9 }),
+      opcoes: vi.fn().mockResolvedValue({ parceiros: [{ id: "joao", nome: "João Batista", papeis: ["SOCIO_CONDOMINIO"] }], centrosCusto: [], categorias: [{ id: "cat-insumo", nome: "Insumos", usoGenetico: false }, { id: "cat-emb", nome: "Sêmen e embriões", usoGenetico: false }] }),
     };
     render(<GeneticaModulo podeLancar verValores api={api} />);
     return api;
@@ -127,5 +128,45 @@ describe("aspirações e embriões", () => {
     await alterarControle(within(dialogo).getByRole("combobox", { name: "Com quem estão as receptoras" }), { target: { value: "joao" } });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Transferir" }));
     await waitFor(() => expect(api.transferencia).toHaveBeenCalledWith("lote-1", expect.objectContaining({ quantidade: 4, custodianteId: "joao", dono: { modo: "HERDAR" } })));
+  });
+
+  it("receber o lote no sítio: explica a entrada sem valor e envia a data e a categoria de material genético", async () => {
+    const api = montarTipo([lote]);
+    fireEvent.click(await screen.findByRole("tab", { name: /Embriões/ }));
+    const cartao = (await screen.findByText("Embriões Greta × Landau")).closest("li")!;
+    fireEvent.click(within(cartao).getByRole("button", { name: "Receber no sítio" }));
+    const dialogo = await screen.findByRole("dialog");
+    expect(within(dialogo).getByText(/sem valor/)).toBeTruthy();
+    expect(within(dialogo).getByText(/9 embriões/)).toBeTruthy();
+    await waitFor(() => expect((within(dialogo).getByRole("combobox", { name: "Categoria do produto" }) as HTMLSelectElement).value).toBe("cat-emb"));
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Receber no sítio" }));
+    await waitFor(() => expect(api.recebimento).toHaveBeenCalledWith("lote-1", expect.objectContaining({ categoriaId: "cat-emb" })));
+    expect(await screen.findByText(/estoque do sítio/i, { selector: "[role=status]" })).toBeTruthy();
+  });
+
+  it("lote recebido e todo usado na TE sai dos pendentes", async () => {
+    montarTipo([{ ...lote, quantidade: 3, disponivel: 0, local: { tipo: "SITIO", nome: "Estoque do sítio", receptoraId: null }, material: { id: "mat-1", nome: "Embrião Greta × Landau" } }]);
+    fireEvent.click(await screen.findByRole("tab", { name: /Embriões/ }));
+    expect(await screen.findByText("Nenhum lote com embriões disponíveis.")).toBeTruthy();
+  });
+
+  it("lote com um embrião usado e um disponível: singular", async () => {
+    montarTipo([{ ...lote, quantidade: 2, disponivel: 1, local: { tipo: "SITIO", nome: "Estoque do sítio", receptoraId: null }, material: { id: "mat-1", nome: "Embrião Greta × Landau" } }]);
+    fireEvent.click(await screen.findByRole("tab", { name: /Embriões/ }));
+    const cartao = (await screen.findByText("Embriões Greta × Landau")).closest("li")!;
+    expect(within(cartao).getByText("1 disponível")).toBeTruthy();
+    expect(within(cartao).getByText("1 usado")).toBeTruthy();
+  });
+
+  it("lote no estoque do sítio: sem transferir nem receber de novo; a TE é em Pecuária", async () => {
+    montarTipo([{ ...lote, local: { tipo: "SITIO", nome: "Estoque do sítio", receptoraId: null }, laboratorio: "Estoque do sítio", disponivel: 7, material: { id: "mat-1", nome: "Embrião Greta × Landau" } }]);
+    fireEvent.click(await screen.findByRole("tab", { name: /Embriões/ }));
+    const cartao = (await screen.findByText("Embriões Greta × Landau")).closest("li")!;
+    expect(within(cartao).getByText("No estoque do sítio")).toBeTruthy();
+    expect(within(cartao).getByText("Para usar numa receptora nossa, registre a TE em Pecuária e escolha “Embrião Greta × Landau”. A cria herda os sócios do lote.")).toBeTruthy();
+    expect(within(cartao).getByText("7 disponíveis")).toBeTruthy();
+    expect(within(cartao).getByText("13 usados")).toBeTruthy();
+    expect(within(cartao).queryByRole("button", { name: "Transferir" })).toBeNull();
+    expect(within(cartao).queryByRole("button", { name: "Receber no sítio" })).toBeNull();
   });
 });

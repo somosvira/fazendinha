@@ -3,6 +3,8 @@
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../../db.js";
+import { listarSaldos, registrarAjusteEstoqueTx } from "../estoque/estoque.js";
+import { criarProdutoTx } from "../estoque/produtos.js";
 import { cadastrarTx } from "../pecuaria/rebanho/animais.js";
 import { criarGenitorTx } from "../pecuaria/rebanho/genitores.js";
 import { auditar } from "../pecuaria/rebanho/regras.js";
@@ -48,7 +50,8 @@ const includeAtivo = {
   criaGenitorExterno: { select: { id: true, nome: true } },
   origemAtivo: { select: { id: true, descricao: true } },
   _count: { select: { gerados: true } },
-  arremate: { select: { leilao: true, lote: true, data: true, operacao: { select: { valorTotal: true } } } },
+  arremate: { select: { leilao: true, lote: true, data: true, operacao: { select: { numero: true, valorTotal: true } } } },
+  material: { select: { id: true, produtoId: true, produto: { select: { nome: true } } } },
   condominios: {
     where: { encerradoEm: null },
     include: { composicoes: { where: { vigenteAte: null }, include: { cotas: { orderBy: { ordem: "asc" as const }, include: { parceiro: { select: { nome: true } } } } } } },
@@ -58,7 +61,7 @@ type AtivoCompleto = Prisma.AtivoGeneticoGetPayload<{ include: typeof includeAti
 
 const nomeAnimal = (a: { nome: string | null; brinco: string } | null) => (a ? a.nome ?? `Animal ${a.brinco}` : null);
 
-function montarAtivoDTO(a: AtivoCompleto, verValores: boolean, hoje: string) {
+function montarAtivoDTO(a: AtivoCompleto, verValores: boolean, hoje: string, saldos: Map<string, number> = new Map()) {
   const cond = a.condominios[0];
   const vigente = cond?.composicoes[0];
   const nossa = vigente?.cotas.find((c) => c.propria);
@@ -69,13 +72,19 @@ function montarAtivoDTO(a: AtivoCompleto, verValores: boolean, hoje: string) {
     touro: nomeAnimal(a.touro) ?? a.touroExterno?.nome ?? null,
     origem: a.arremate ? { leilao: a.arremate.leilao, lote: a.arremate.lote, data: iso(a.arremate.data) } : null,
     origemAtivo: a.origemAtivo ? { id: a.origemAtivo.id, descricao: a.origemAtivo.descricao } : null,
-    local: a.receptora
+    local: a.material
+      ? { tipo: "SITIO" as const, nome: "Estoque do sítio", receptoraId: null }
+      : a.receptora
       ? { tipo: "SITIO" as const, nome: `Receptora ${a.receptora.brinco}`, receptoraId: a.receptora.id }
       : { tipo: "FORA" as const, nome: a.custodiante?.nome ?? a.local ?? "Fora do rebanho" },
     previsao,
     sexoPrevisto: a.sexoPrevisto,
     prazo: a.situacao === "PENDENTE" && a.tipo === "PRENHEZ" ? situacaoPrenhez(previsao, hoje) : null,
-    quantidade: a.quantidade, disponivel: a.disponivel, estadoEmbrioes: a.estadoEmbrioes, laboratorio: a.local,
+    quantidade: a.quantidade,
+    // Lote recebido no sítio: o que sobra é o saldo do estoque (a TE em Pecuária dá a baixa).
+    disponivel: a.material ? saldos.get(a.material.produtoId) ?? 0 : a.disponivel,
+    material: a.material ? { id: a.material.id, nome: a.material.produto.nome } : null,
+    estadoEmbrioes: a.estadoEmbrioes, laboratorio: a.local,
     gerados: a._count.gerados,
     condominioId: cond?.id ?? null,
     nossaParte: cond ? nossa?.percentual.toString() ?? null : "100",
@@ -89,6 +98,14 @@ function montarAtivoDTO(a: AtivoCompleto, verValores: boolean, hoje: string) {
 
 const SITUACOES = { pendentes: ["PENDENTE"], concluidos: ["CONCLUIDO", "PERDIDO", "CANCELADO"], todos: ["PENDENTE", "CONCLUIDO", "PERDIDO", "CANCELADO"] } as const;
 
+/** Saldo no estoque dos lotes já recebidos no sítio (o disponível deles é o que o estoque diz). */
+async function saldosDosLotes(propriedadeId: number | null, ativos: { material: { produtoId: string } | null }[]) {
+  const produtoIds = ativos.flatMap((a) => (a.material ? [a.material.produtoId] : []));
+  const saldos = new Map<string, number>();
+  if (produtoIds.length) for (const s of await listarSaldos({ propriedadeId, produtoIds })) saldos.set(s.produtoId, s.saldo);
+  return saldos;
+}
+
 export async function listarAtivos(
   propriedadeId: number | null,
   filtro: { tipo: "PRENHEZ" | "ASPIRACAO" | "EMBRIOES"; situacao: keyof typeof SITUACOES },
@@ -101,19 +118,24 @@ export async function listarAtivos(
     orderBy: [{ dataPrevista: { sort: "asc", nulls: "last" } }, { criadoEm: "desc" }],
     take: 500,
   });
-  return ativos.map((a) => montarAtivoDTO(a, verValores, hoje));
+  const saldos = await saldosDosLotes(propriedadeId, ativos);
+  return ativos.map((a) => montarAtivoDTO(a, verValores, hoje, saldos));
 }
 
 export async function contagemAtivos(propriedadeId: number | null, hoje: string) {
   const pendentes = await prisma.ativoGenetico.findMany({
     where: { ...(propriedadeId ? { propriedadeId } : {}), situacao: "PENDENTE" },
-    select: { tipo: true, dataPrevista: true, disponivel: true },
+    select: { tipo: true, dataPrevista: true, disponivel: true, material: { select: { produtoId: true } } },
   });
+  const saldos = await saldosDosLotes(propriedadeId, pendentes);
   const conta = (tipo: string) => pendentes.filter((a) => a.tipo === tipo);
+  // Lote recebido no sítio e já todo usado na TE fica pendente no banco (as crias ainda herdam dele), mas não conta.
+  const disponiveis = (a: (typeof pendentes)[number]) => (a.material ? saldos.get(a.material.produtoId) ?? 0 : a.disponivel);
+  const lotes = conta("EMBRIOES").filter((a) => !a.material || disponiveis(a) > 0);
   return {
     PRENHEZ: { total: conta("PRENHEZ").length, atrasadas: conta("PRENHEZ").filter((a) => situacaoPrenhez(a.dataPrevista ? iso(a.dataPrevista) : null, hoje).atrasada).length },
     ASPIRACAO: { total: conta("ASPIRACAO").length },
-    EMBRIOES: { total: conta("EMBRIOES").reduce((s, a) => s + a.disponivel, 0), lotes: conta("EMBRIOES").length },
+    EMBRIOES: { total: lotes.reduce((s, a) => s + disponiveis(a), 0), lotes: lotes.length },
   };
 }
 
@@ -285,6 +307,7 @@ export async function transferirEmbrioes(id: string, entrada: z.input<typeof tra
   return transacaoPecuaria(async (tx) => {
     const ativo = await prenhezPendenteTx(tx, id, propriedadeId);
     if (ativo.tipo !== "EMBRIOES") throw new LeiloesError("VALIDACAO", "Só lotes de embriões são transferidos");
+    if (ativo.materialId) throw new LeiloesError("CONFLITO", "Este lote está no estoque do sítio: registre a TE em Pecuária");
     if (input.quantidade > ativo.disponivel) throw new LeiloesError("VALIDACAO", `O lote tem só ${ativo.disponivel} embriões disponíveis`, "quantidade");
     await exigirSociosAjusteTx(tx, input.dono);
     const genitores: Genitores = {
@@ -300,5 +323,47 @@ export async function transferirEmbrioes(id: string, entrada: z.input<typeof tra
     if (disponivel === 0) for (const c of ativo.condominios) await encerrarCondominioTx(tx, c, input.data);
     await auditar(tx, { entidade: "AtivoGenetico", entidadeId: ativo.id, acao: "TRANSFERENCIA", animalId: null, usuarioId, propriedadeId, depois: { quantidade: input.quantidade, prenhezes, disponivel } });
     return { prenhezes, disponivel };
+  });
+}
+
+export const recebimentoLoteSchema = z.object({ propriedadeId: z.number().int().positive().optional(), data: dataIso, categoriaId: z.string().min(1) }).strict();
+
+/**
+ * Leva o lote de embriões para o estoque do sítio: cria o produto e o material genético (doadora e touro do lote)
+ * e dá entrada do disponível sem valor, porque a nossa parte já está na compra do arremate. Daí em diante o lote
+ * se movimenta pelo estoque (TE em Pecuária), e as crias herdam do condomínio do lote.
+ */
+export async function receberLoteNoSitio(id: string, entrada: z.input<typeof recebimentoLoteSchema>, propriedadeId: number, usuarioId: number | null) {
+  const input = recebimentoLoteSchema.parse(entrada);
+  return transacaoPecuaria(async (tx) => {
+    const ativo = await prenhezPendenteTx(tx, id, propriedadeId);
+    if (ativo.tipo !== "EMBRIOES") throw new LeiloesError("VALIDACAO", "Só lotes de embriões são recebidos no sítio");
+    if (ativo.materialId) throw new LeiloesError("CONFLITO", "Este lote já está no estoque do sítio");
+    if (ativo.disponivel < 1) throw new LeiloesError("CONFLITO", "O lote não tem embriões disponíveis");
+    if (ativo.arremate && input.data < iso(ativo.arremate.data)) throw new LeiloesError("VALIDACAO", `A chegada não pode ser antes do arremate (${iso(ativo.arremate.data).split("-").reverse().join("/")})`, "data");
+    const categoria = await tx.categoria.findFirst({ where: { id: input.categoriaId, ativo: true }, select: { id: true } });
+    if (!categoria) throw new LeiloesError("VALIDACAO", "Selecione a categoria do embrião", "categoriaId");
+    // O nome do produto é único: leva a origem do lote e, se ainda colidir (mesmo cruzamento no mesmo leilão), um número.
+    const base = `Embrião ${ativo.descricao.replace(/^Embriões\s+/, "")}${ativo.arremate ? ` (${ativo.arremate.leilao}, lote ${ativo.arremate.lote})` : ""}`;
+    let nome = base;
+    for (let n = 2; await tx.produto.findUnique({ where: { nome }, select: { id: true } }); n++) nome = `${base} ${n}`;
+    const produto = await criarProdutoTx(tx, { nome, unidade: "UN", categoriaId: categoria.id, usoGenetico: true, centroCustoIds: [], fornecedorIds: [] } as Parameters<typeof criarProdutoTx>[1], usuarioId);
+    const material = await tx.materialGenetico.create({ data: {
+      tipo: "EMBRIAO", doadoraId: ativo.doadoraId, doadoraExternaId: ativo.doadoraExternaId, touroId: ativo.touroId, touroExternoId: ativo.touroExternoId,
+      produtoId: produto.id, criadoPorId: usuarioId,
+    } });
+    const arremate = ativo.arremate;
+    await registrarAjusteEstoqueTx(tx, {
+      produtoId: produto.id, tipo: "AJUSTE", data: input.data, quantidade: ativo.disponivel, custoUnitario: 0,
+      referenciaValor: arremate ? `Arremate ${arremate.leilao} · lote ${arremate.lote}` : `Ativo de genética ${ativo.descricao}`,
+      evidenciaValor: arremate
+        ? `Valor da nossa parte já lançado na compra OP-${String(arremate.operacao.numero).padStart(4, "0")}; entrada sem valor para não contar o custo duas vezes.`
+        : "Valor do lote já lançado na origem; entrada sem valor para não contar o custo duas vezes.",
+      observacao: "Lote de embriões recebido no sítio (Leilões → Genética)",
+      propriedadeId, partidas: [],
+    } as Parameters<typeof registrarAjusteEstoqueTx>[1], propriedadeId, usuarioId);
+    await tx.ativoGenetico.update({ where: { id: ativo.id }, data: { materialId: material.id, local: "Estoque do sítio" } });
+    await auditar(tx, { entidade: "AtivoGenetico", entidadeId: ativo.id, acao: "RECEBIMENTO", animalId: null, usuarioId, propriedadeId, depois: { materialId: material.id, produtoId: produto.id, quantidade: ativo.disponivel } });
+    return { materialId: material.id, produtoId: produto.id, quantidade: ativo.disponivel };
   });
 }

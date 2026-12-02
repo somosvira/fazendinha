@@ -9,7 +9,7 @@ import { brl, Button, Empty, ErrorBox, Modal, PageHeader, PaginaCarregando, Pagi
 import { SelectCampo } from "../financeiro/SelectCampo";
 import { navegarPara, URL_NOVO_ARREMATE } from "../router";
 import {
-  formatarPct, LeiloesApiError, listarAtivos, opcoesLeiloes, registrarNascimentoAtivo, registrarPerdaAtivo, registrarResultadoAspiracao, transferirEmbrioes,
+  formatarPct, LeiloesApiError, listarAtivos, opcoesLeiloes, receberLoteNoSitio, registrarNascimentoAtivo, registrarPerdaAtivo, registrarResultadoAspiracao, transferirEmbrioes,
   type AtivoGenetico, type ContagemAtivos, type DecisaoDono, type NascimentoEnvio, type OpcoesLeiloes, type TipoAtivo,
 } from "./api";
 import { BarraComposicao } from "./Condominios";
@@ -22,9 +22,10 @@ type Api = {
   perda: typeof registrarPerdaAtivo;
   resultado: typeof registrarResultadoAspiracao;
   transferencia: typeof transferirEmbrioes;
+  recebimento: typeof receberLoteNoSitio;
   opcoes: typeof opcoesLeiloes;
 };
-const apiPadrao: Api = { listar: listarAtivos, nascimento: registrarNascimentoAtivo, perda: registrarPerdaAtivo, resultado: registrarResultadoAspiracao, transferencia: transferirEmbrioes, opcoes: opcoesLeiloes };
+const apiPadrao: Api = { listar: listarAtivos, nascimento: registrarNascimentoAtivo, perda: registrarPerdaAtivo, resultado: registrarResultadoAspiracao, transferencia: transferirEmbrioes, recebimento: receberLoteNoSitio, opcoes: opcoesLeiloes };
 
 const dataBR = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "—");
 const mensagem = (e: unknown, padrao: string) => (e instanceof LeiloesApiError ? e.message : padrao);
@@ -36,10 +37,12 @@ const somarDias = (iso: string, dias: number) => new Date(Date.parse(`${iso}T00:
 /** Linha do ciclo: aspiração → embrião → prenhez → nascimento (só os passos que fazem sentido para o ativo). */
 function Ciclo({ ativo }: { ativo: AtivoGenetico }) {
   if (ativo.tipo === "EMBRIOES") {
-    const transferidos = ativo.quantidade - ativo.disponivel;
+    // Lote no estoque do sítio: o que saiu foi usado na TE em Pecuária; antes disso, transferido a terceiros.
+    const saiu = ativo.quantidade - ativo.disponivel;
+    const verbo = ativo.material ? (saiu === 1 ? "usado" : "usados") : saiu === 1 ? "transferido" : "transferidos";
     return <ol className="lei-ciclo" aria-label="Ciclo do ativo">
-      <li className={ativo.disponivel ? "agora" : "feito"}><span className="p" aria-hidden />{ativo.disponivel} disponíveis</li>
-      {transferidos > 0 && <li className="feito"><span className="p" aria-hidden />{transferidos} transferidos</li>}
+      <li className={ativo.disponivel ? "agora" : "feito"}><span className="p" aria-hidden />{ativo.disponivel} {ativo.disponivel === 1 ? "disponível" : "disponíveis"}</li>
+      {saiu > 0 && <li className="feito"><span className="p" aria-hidden />{saiu} {verbo}</li>}
     </ol>;
   }
   const passos = ativo.tipo === "ASPIRACAO" ? ["Aspiração", "Embriões", "Prenhez", "Nascimento"] : [...(ativo.origemAtivo ? ["Aspiração"] : []), "Embrião", "Prenhez", "Nascimento"];
@@ -76,14 +79,18 @@ function Etiquetas({ ativo }: { ativo: AtivoGenetico }) {
     <span className={`lei-etq-local ${ativo.local.tipo === "SITIO" ? "sitio" : "fora"}`}>{ativo.local.tipo === "SITIO" ? `${ativo.local.nome} · conosco` : `Receptora com ${ativo.local.nome}`}</span>
     {ativo.sexoPrevisto && <span className="lei-etq-neutra">Sexo previsto: {ativo.sexoPrevisto === "F" ? "fêmea" : "macho"}</span>}
   </div>;
+  if (ativo.material) return <div className="lei-etqs">
+    <span className="lei-etq-local sitio">No estoque do sítio</span>
+    <span className="lei-etq-neutra">{ativo.estadoEmbrioes === "FRESCO" ? "Frescos" : "Vitrificados"}</span>
+  </div>;
   return <div className="lei-etqs">
     {ativo.laboratorio && <span className="lei-etq-local fora">{ativo.tipo === "EMBRIOES" ? `${ativo.estadoEmbrioes === "FRESCO" ? "Frescos" : "Vitrificados"} · ${ativo.laboratorio}` : `Laboratório ${ativo.laboratorio}`}</span>}
     {ativo.tipo === "ASPIRACAO" && !ativo.touro && <span className="lei-etq-neutra">Touro a definir</span>}
   </div>;
 }
 
-function Cartao({ ativo, podeLancar, onNascimento, onPerda, onResultado, onTransferir }: {
-  ativo: AtivoGenetico; podeLancar: boolean; onNascimento: () => void; onPerda: () => void; onResultado: () => void; onTransferir: () => void;
+function Cartao({ ativo, podeLancar, onNascimento, onPerda, onResultado, onTransferir, onReceber }: {
+  ativo: AtivoGenetico; podeLancar: boolean; onNascimento: () => void; onPerda: () => void; onResultado: () => void; onTransferir: () => void; onReceber: () => void;
 }) {
   const outros = ativo.socios.filter((s) => !s.propria).map((s) => s.nome);
   const pendente = ativo.situacao === "PENDENTE";
@@ -101,7 +108,9 @@ function Cartao({ ativo, podeLancar, onNascimento, onPerda, onResultado, onTrans
         ? <><Button secondary onClick={() => navegarPara(`/pecuaria/rebanho/animais/${(ativo.local as { receptoraId: string }).receptoraId}`)}>{`Ver ${ativo.local.nome.replace("Receptora", "receptora")}`}</Button><small className="text-ink-3">O parto é registrado na receptora, em Pecuária.</small></>
         : podeLancar && <><Button onClick={onNascimento}>Registrar nascimento</Button><Button secondary onClick={onPerda}>Registrar perda</Button></>)}
       {pendente && podeLancar && ativo.tipo === "ASPIRACAO" && <><Button onClick={onResultado}>Registrar resultado</Button><Button secondary onClick={onPerda}>Cancelar aspiração</Button></>}
-      {pendente && podeLancar && ativo.tipo === "EMBRIOES" && <><Button onClick={onTransferir}>Transferir</Button><Button secondary onClick={onPerda}>Registrar perda</Button></>}
+      {pendente && ativo.tipo === "EMBRIOES" && (ativo.material
+        ? <small className="text-ink-3">{`Para usar numa receptora nossa, registre a TE em Pecuária e escolha “${ativo.material.nome}”. A cria herda os sócios do lote.`}</small>
+        : podeLancar && <><Button onClick={onTransferir}>Transferir</Button><Button secondary onClick={onReceber}>Receber no sítio</Button><Button secondary onClick={onPerda}>Registrar perda</Button></>)}
     </div>
   </li>;
 }
@@ -181,7 +190,7 @@ function TransferirDialog({ ativo, opcoes, transferir, onFechar, onSalvo }: { at
   }
   return <Modal titulo="Transferir embriões" eyebrow={`${ativo.descricao} · ${ativo.disponivel} disponíveis`} onClose={onFechar}>
     <div className="grid gap-4 p-5">
-      <p className="text-sm text-ink-3">Para receptoras de terceiros. Para receptoras do sítio, cadastre o embrião em Pecuária e registre a TE lá.</p>
+      <p className="text-sm text-ink-3">Para receptoras de terceiros. Para receptoras do sítio, use “Receber no sítio” e registre a TE em Pecuária.</p>
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="text-sm font-medium">Quantidade *<Input aria-label="Quantidade *" type="number" min="1" max={ativo.disponivel} className={CAMPO} value={quantidade} onChange={(e) => setQuantidade(e.target.value)} /></label>
         <label className="text-sm font-medium">Data *<DatePicker aria-label="Data da transferência" className="mt-1.5" value={data} max={getHojeISO()} onChange={setData} /></label>
@@ -241,6 +250,40 @@ function NascimentoDialog({ ativo, opcoes, registrar, onFechar, onSalvo }: { ati
   </Modal>;
 }
 
+function ReceberDialog({ ativo, opcoes, receber, onFechar, onSalvo }: { ativo: AtivoGenetico; opcoes: OpcoesLeiloes | null; receber: Api["recebimento"]; onFechar: () => void; onSalvo: () => void }) {
+  const [data, setData] = useState(getHojeISO());
+  const [categoriaId, setCategoriaId] = useState("");
+  const [erro, setErro] = useState<string | null>(null); const [salvando, setSalvando] = useState(false);
+  const categorias = opcoes?.categorias ?? [];
+  // Sugere a categoria de material genético; o usuário pode trocar.
+  useEffect(() => {
+    if (categoriaId || !categorias.length) return;
+    const sugerida = categorias.find((c) => c.usoGenetico) ?? categorias.find((c) => /embri|s[êe]men|gen[ée]tic/i.test(c.nome));
+    if (sugerida) setCategoriaId(sugerida.id);
+  }, [categorias, categoriaId]);
+  const n = ativo.disponivel;
+  async function salvar() {
+    setErro(null); setSalvando(true);
+    try { await receber(ativo.id, { data, categoriaId }); onSalvo(); }
+    catch (e) { setErro(mensagem(e, "Não foi possível receber o lote.")); } finally { setSalvando(false); }
+  }
+  return <Modal titulo="Receber no sítio" eyebrow={ativo.descricao} onClose={onFechar}>
+    <div className="grid gap-4 p-5">
+      <p className="text-sm text-ink-3">Os embriões entram no estoque do sítio como material genético, para a TE em receptoras nossas pelo fluxo de Pecuária. A cria herda os sócios do lote.</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="text-sm font-medium">Data de chegada *<DatePicker aria-label="Data de chegada" className="mt-1.5" value={data} max={getHojeISO()} onChange={setData} /></label>
+        <label className="text-sm font-medium">Categoria *<SelectCampo aria-label="Categoria do produto" className={SELECT} value={categoriaId} onValueChange={setCategoriaId}><option value="">Selecione</option>{categorias.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</SelectCampo></label>
+      </div>
+      <div className="lei-gera" aria-live="polite"><h4>Vai gerar</h4><ul>
+        <li>Entrada de <b>{n} {n === 1 ? "embrião" : "embriões"}</b> no estoque do sítio, sem valor</li>
+        <li>O valor da nossa parte já está na compra do arremate; com valor no estoque, o custo contaria duas vezes</li>
+      </ul></div>
+      <ErrorBox erro={erro} />
+      <div className="flex justify-end gap-2"><Button secondary onClick={onFechar}>Cancelar</Button><Button disabled={!categoriaId || salvando} onClick={() => void salvar()}>{salvando ? "Recebendo…" : "Receber no sítio"}</Button></div>
+    </div>
+  </Modal>;
+}
+
 function PerdaDialog({ ativo, registrar, onFechar, onSalvo }: { ativo: AtivoGenetico; registrar: Api["perda"]; onFechar: () => void; onSalvo: () => void }) {
   const [data, setData] = useState(getHojeISO());
   const [motivo, setMotivo] = useState("Aborto");
@@ -273,15 +316,18 @@ export function GeneticaModulo({ podeLancar, verValores: _verValores, api = apiP
   const [perdendo, setPerdendo] = useState<AtivoGenetico | null>(null);
   const [resultando, setResultando] = useState<AtivoGenetico | null>(null);
   const [transferindo, setTransferindo] = useState<AtivoGenetico | null>(null);
+  const [recebendo, setRecebendo] = useState<AtivoGenetico | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const carregar = useCallback(() => { setErro(null); api.listar(aba, "todos").then(setDados).catch((e) => setErro(mensagem(e, "Não foi possível carregar a genética."))); }, [api, aba]);
   useEffect(() => { carregar(); }, [carregar]);
-  useEffect(() => { if ((nascendo || resultando || transferindo) && !opcoes) api.opcoes().then(setOpcoes).catch(() => undefined); }, [api, nascendo, resultando, transferindo, opcoes]);
+  useEffect(() => { if ((nascendo || resultando || transferindo || recebendo) && !opcoes) api.opcoes().then(setOpcoes).catch(() => undefined); }, [api, nascendo, resultando, transferindo, recebendo, opcoes]);
 
   const itens = dados?.itens ?? [];
-  const pendentes = itens.filter((a) => a.situacao === "PENDENTE");
-  const visiveis = filtro === "concluidas" ? itens.filter((a) => a.situacao !== "PENDENTE")
+  // Lote recebido no sítio e todo usado na TE segue pendente no servidor (as crias herdam dele), mas aqui sai da lista.
+  const encerrado = (a: AtivoGenetico) => a.situacao !== "PENDENTE" || (!!a.material && a.disponivel === 0);
+  const pendentes = itens.filter((a) => !encerrado(a));
+  const visiveis = filtro === "concluidas" ? itens.filter(encerrado)
     : filtro === "atrasadas" ? pendentes.filter((a) => a.prazo?.atrasada)
       : filtro === "conosco" ? pendentes.filter((a) => a.local.tipo === "SITIO")
         : filtro === "terceiros" ? pendentes.filter((a) => a.local.tipo === "FORA") : pendentes;
@@ -314,15 +360,16 @@ export function GeneticaModulo({ podeLancar, verValores: _verValores, api = apiP
           {filtros.map(([f, rotulo, n]) => <button key={f} type="button" className="lei-chip" aria-pressed={filtro === f} onClick={() => setFiltro(f)}>{rotulo} ({n})</button>)}
         </div>}
         {visiveis.length
-          ? <ul className="lei-ativos">{visiveis.map((a) => <Cartao key={a.id} ativo={a} podeLancar={podeLancar} onNascimento={() => { setAviso(null); setNascendo(a); }} onPerda={() => { setAviso(null); setPerdendo(a); }} onResultado={() => { setAviso(null); setResultando(a); }} onTransferir={() => { setAviso(null); setTransferindo(a); }} />)}</ul>
+          ? <ul className="lei-ativos">{visiveis.map((a) => <Cartao key={a.id} ativo={a} podeLancar={podeLancar} onNascimento={() => { setAviso(null); setNascendo(a); }} onPerda={() => { setAviso(null); setPerdendo(a); }} onResultado={() => { setAviso(null); setResultando(a); }} onTransferir={() => { setAviso(null); setTransferindo(a); }} onReceber={() => { setAviso(null); setRecebendo(a); }} />)}</ul>
           : <Empty acao={podeLancar ? <Button onClick={() => navegarPara(URL_NOVO_ARREMATE)}>Registrar arremate</Button> : undefined}>
             {aba === "PRENHEZ" ? (filtro === "pendentes" ? "Nenhuma prenhez pendente. Ao registrar o arremate de uma prenhez, ela aparece aqui até o nascimento." : "Nenhuma prenhez neste filtro.")
-              : aba === "ASPIRACAO" ? "Nenhuma aspiração registrada." : "Nenhum lote de embriões registrado."}
+              : aba === "ASPIRACAO" ? "Nenhuma aspiração registrada." : itens.length ? "Nenhum lote com embriões disponíveis." : "Nenhum lote de embriões registrado."}
           </Empty>}
       </>}
     {nascendo && <NascimentoDialog ativo={nascendo} opcoes={opcoes} registrar={api.nascimento} onFechar={() => setNascendo(null)} onSalvo={() => { setNascendo(null); setAviso("Nascimento registrado. A cria herdou os sócios da prenhez."); carregar(); }} />}
     {resultando && <ResultadoDialog ativo={resultando} opcoes={opcoes} registrar={api.resultado} onFechar={() => setResultando(null)} onSalvo={() => { setResultando(null); setAviso("Resultado registrado. O que foi gerado herdou os sócios da aspiração."); carregar(); }} />}
     {transferindo && <TransferirDialog ativo={transferindo} opcoes={opcoes} transferir={api.transferencia} onFechar={() => setTransferindo(null)} onSalvo={() => { setTransferindo(null); setAviso("Transferência registrada. As prenhezes estão na aba Prenhezes."); carregar(); }} />}
+    {recebendo && <ReceberDialog ativo={recebendo} opcoes={opcoes} receber={api.recebimento} onFechar={() => setRecebendo(null)} onSalvo={() => { setRecebendo(null); setAviso("Lote recebido no estoque do sítio. Registre a TE em Pecuária com o embrião do lote."); carregar(); }} />}
     {perdendo && <PerdaDialog ativo={perdendo} registrar={api.perda} onFechar={() => setPerdendo(null)} onSalvo={() => { setPerdendo(null); setAviso("Perda registrada."); carregar(); }} />}
   </PaginaFinanceira>;
 }

@@ -67,7 +67,7 @@ type ComposicaoComCotas = { id: string; vigenteDesde: Date; vigenteAte: Date | n
 type CondominioComComposicoes = { id: string; encerradoEm: Date | null; composicoes: ComposicaoComCotas[] };
 
 export type OrigemHeranca = {
-  tipo: "PRENHEZ" | "DOADORA" | "MAE";
+  tipo: "PRENHEZ" | "LOTE" | "DOADORA" | "MAE";
   ativoId?: string;
   composicaoId: string;
   descricao: string;
@@ -105,7 +105,20 @@ export async function origemHerancaTx(
     include: incluirComposicoes,
   }) as Promise<CondominioComComposicoes | null>;
   if (input.tentativa?.tipo === "TE" && input.tentativa.materialId) {
-    const material = await tx.materialGenetico.findUnique({ where: { id: input.tentativa.materialId }, select: { doadoraId: true } });
+    const material = await tx.materialGenetico.findUnique({
+      where: { id: input.tentativa.materialId },
+      select: { doadoraId: true, ativoGenetico: { select: { id: true, descricao: true, condominios: { orderBy: { criadoEm: "desc" }, include: incluirComposicoes } } } },
+    }) as { doadoraId: string | null; ativoGenetico: { id: string; descricao: string; condominios: CondominioComComposicoes[] } | null } | null;
+    // Embrião de lote comprado (Leilões → Genética, recebido no sítio): a cria herda os sócios do lote. Lote comprado
+    // só por nós não tem condomínio, e aí não há o que herdar (nem da doadora: o embrião é nosso).
+    const lote = material?.ativoGenetico;
+    if (lote) {
+      const c = lote.condominios[0];
+      // Lote já encerrado no parto (embriões usados antes): vale a última composição dele.
+      const ultima = c ? [...c.composicoes].sort((a, b) => b.vigenteDesde.getTime() - a.vigenteDesde.getTime())[0] : undefined;
+      const k = c ? vigenteNaData(c, input.data) ?? ultima ?? null : null;
+      return k ? { tipo: "LOTE", ativoId: lote.id, composicaoId: k.id, descricao: lote.descricao, cotas: cotasDe(k) } : null;
+    }
     if (material?.doadoraId) {
       const k = vigenteNaData(await condominioDoAnimal(material.doadoraId), input.data);
       return k ? { tipo: "DOADORA", composicaoId: k.id, descricao: "Condomínio da doadora do embrião", cotas: cotasDe(k) } : null;

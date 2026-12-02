@@ -39,6 +39,29 @@ describe("origemHerancaTx", () => {
     expect(o).toMatchObject({ tipo: "DOADORA", composicaoId: "c-d" });
   });
 
+  it("TE com embrião de lote comprado: herda do lote, antes da doadora e da receptora", async () => {
+    const doadora = condominio("cond-d", [comp("c-d", "2026-01-01", null, [cota(true, null, "50"), cota(false, "joao", "50", "João")])]);
+    const lote = { id: "at-lote", descricao: "Embriões Imperatriz × Landau", condominios: [condominio("cond-lote", [comp("c-lote", "2026-03-26", null, [cota(true, null, "40"), cota(false, "serra", "60", "Serra")])])] };
+    const o = await origemHerancaTx(txOrigem({ doadora, mae: condominio("cond-mae", []), material: { doadoraId: "doadora-1", ativoGenetico: lote } }) as never, { animalId: "mae-1", data: "2027-09-10", gestacaoId: "g-3", tentativa: { tipo: "TE", materialId: "mat-1" } });
+    expect(o).toMatchObject({ tipo: "LOTE", ativoId: "at-lote", composicaoId: "c-lote", descricao: "Embriões Imperatriz × Landau" });
+    expect(o!.cotas.map((c) => c.percentual)).toEqual(["40", "60"]);
+  });
+
+  it("lote já encerrado no parto: a cria herda a última composição do lote", async () => {
+    const lote = { id: "at-lote", descricao: "Embriões Imperatriz × Landau", condominios: [{ id: "cond-lote", encerradoEm: d("2027-02-01"), composicoes: [
+      comp("c-velha", "2026-03-26", "2026-08-01", [cota(true, null, "40"), cota(false, "serra", "60", "Serra")]),
+      comp("c-ultima", "2026-08-01", "2027-02-01", [cota(true, null, "70"), cota(false, "serra", "30", "Serra")]),
+    ] }] };
+    const o = await origemHerancaTx(txOrigem({ material: { doadoraId: null, ativoGenetico: lote } }) as never, { animalId: "mae-1", data: "2027-09-10", gestacaoId: "g-3", tentativa: { tipo: "TE", materialId: "mat-1" } });
+    expect(o).toMatchObject({ tipo: "LOTE", composicaoId: "c-ultima" });
+  });
+
+  it("TE com embrião de lote comprado só por nós: nada a herdar, nem da doadora em condomínio", async () => {
+    const doadora = condominio("cond-d", [comp("c-d", "2026-01-01", null, [cota(true, null, "50"), cota(false, "joao", "50", "João")])]);
+    const lote = { id: "at-lote", descricao: "Embriões Imperatriz × Landau", condominios: [] };
+    expect(await origemHerancaTx(txOrigem({ doadora, material: { doadoraId: "doadora-1", ativoGenetico: lote } }) as never, { animalId: "mae-1", data: "2027-09-10", gestacaoId: "g-3", tentativa: { tipo: "TE", materialId: "mat-1" } })).toBeNull();
+  });
+
   it("mãe 100% nossa: nada a herdar", async () => {
     expect(await origemHerancaTx(txOrigem({}) as never, { animalId: "mae-1", data: "2026-11-28", gestacaoId: null, tentativa: null })).toBeNull();
   });

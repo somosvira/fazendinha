@@ -195,5 +195,18 @@ As mesmas do condomínio: área `leiloes` (e `pecuaria` para o parto no rebanho)
 - **Registrar resultado** gera as prenhezes (frescos transferidos em receptoras de terceiros) e um lote vitrificado, todos com a composição herdada da aspiração.
 - **Transferir** um lote gera prenhezes com quem está com as receptoras e baixa o disponível; ao zerar, o lote é concluído.
 - Previsão de parto padrão: data da transferência + 283 dias.
-- **Fica para a entrega 3b:** receber o lote no sítio (material genético e entrada de estoque valorizada) e a TE em receptoras nossas a partir do lote. Até lá, embriões para receptoras do sítio são cadastrados em Pecuária, e a herança pela doadora em condomínio cobre a cria.
+- **Entrega 3b (feita):** ver a seção abaixo.
 - Segurança: a prévia de herança no parto só mostra sócios e percentuais a quem tem a área Leilões; mudar os donos da cria no parto exige essa área; o ajuste aceita só sócios ativos; doadora ou touro do rebanho só valem no sítio de escrita.
+
+## O que mudou na implementação (entrega 3b)
+
+- **Receber no sítio:** o lote de embriões vira produto e material genético (EMBRIAO, com doadora e touro do lote) e entra no estoque do sítio.
+  - A entrada é um ajuste de inventário **sem valor**, com referência ao arremate e evidência apontando a compra (OP-n). A nossa parte já está na compra; valorizar o estoque contaria o custo duas vezes.
+  - O produto se chama "Embrião D × T (leilão, lote N)" e ganha um número se o nome já existir.
+  - A chegada não pode ser antes do arremate.
+- **Depois de recebido**, o lote só se movimenta pelo estoque: a TE em Pecuária consome o material, e o disponível do cartão é o saldo do estoque. Transferir para terceiros é recusado.
+- **Herança na TE:** a ordem é lote → doadora → mãe.
+  - Lote comprado só por nós não tem condomínio, e a cria não herda nada (nem da doadora).
+  - Se o lote já estiver encerrado no parto, vale a última composição dele.
+- **Lote esgotado:** continua pendente no banco, mas a tela e a contagem o tratam como encerrado. Concluí-lo na TE exigiria mexer na TE e no estorno de Pecuária.
+

@@ -23,7 +23,7 @@ export type PapelParceiroLeilao = string;
 export type OpcoesLeiloes = {
   parceiros: { id: string; nome: string; papeis: PapelParceiroLeilao[] }[];
   centrosCusto: { id: string; nome: string }[];
-  categorias: { id: string; nome: string }[];
+  categorias: { id: string; nome: string; usoGenetico?: boolean }[];
 };
 
 export type GenitorRef = { animalId: string } | { genitorExternoId: string } | { novo: { nome: string; registro?: string | null } };
@@ -104,7 +104,7 @@ export type AtivoGenetico = {
   doadora: string | null; touro: string | null;
   origem: { leilao: string; lote: string; data: string } | null;
   origemAtivo: { id: string; descricao: string } | null;
-  local: { tipo: "SITIO"; nome: string; receptoraId: string } | { tipo: "FORA"; nome: string };
+  local: { tipo: "SITIO"; nome: string; receptoraId: string | null } | { tipo: "FORA"; nome: string };
   previsao: string | null; sexoPrevisto: "F" | "M" | null;
   prazo: { atrasada: boolean; diasAtraso: number; diasParaParto: number | null } | null;
   condominioId: string | null; nossaParte: string | null;
@@ -112,6 +112,8 @@ export type AtivoGenetico = {
   cria: { animalId: string | null; nome: string | null } | null;
   encerradoEm: string | null; motivoEncerramento: string | null;
   quantidade: number; disponivel: number; estadoEmbrioes: "VITRIFICADO" | "FRESCO" | null; laboratorio: string | null; gerados: number;
+  /** Lote recebido no sítio: o material genético no estoque (o disponível passa a ser o saldo). */
+  material: { id: string; nome: string } | null;
   investido?: string | null;
 };
 export type ContagemAtivos = { PRENHEZ: { total: number; atrasadas: number }; ASPIRACAO: { total: number }; EMBRIOES: { total: number; lotes: number } };
@@ -135,9 +137,11 @@ export const registrarResultadoAspiracao = (id: string, envio: ResultadoAspiraca
 export type TransferenciaEnvio = { data: string; quantidade: number; custodianteId: string; previsaoParto?: string | null; dono: DecisaoDono };
 export const transferirEmbrioes = (id: string, envio: TransferenciaEnvio) =>
   req<{ prenhezes: string[]; disponivel: number }>(`/ativos/${id}/transferencia`, { method: "POST", body: JSON.stringify(envio) });
+export const receberLoteNoSitio = (id: string, envio: { data: string; categoriaId: string }) =>
+  req<{ materialId: string; produtoId: string; quantidade: number }>(`/ativos/${id}/recebimento`, { method: "POST", body: JSON.stringify(envio) });
 export const registrarPerdaAtivo = (id: string, envio: { data: string; motivo: string; observacao?: string | null }) =>
   req<{ ok: true }>(`/ativos/${id}/perda`, { method: "POST", body: JSON.stringify(envio) });
-export type OrigemHerancaCria = { tipo: "PRENHEZ" | "DOADORA" | "MAE"; descricao: string; cotas: { propria: boolean; parceiroId: string | null; percentual: string; nome: string }[] };
+export type OrigemHerancaCria = { tipo: "PRENHEZ" | "LOTE" | "DOADORA" | "MAE"; descricao: string; cotas: { propria: boolean; parceiroId: string | null; percentual: string; nome: string }[] };
 /** Prévia da herança no parto (rota da Pecuária). */
 /** Sem a área Leilões o servidor só informa se a cria herda sócios (`herdaSocios`), sem nomes nem percentuais. */
 export async function previaHerancaCria(q: { animalId: string; data: string; gestacaoId?: string | null }): Promise<{ origem: OrigemHerancaCria | null; herdaSocios?: boolean }> {
