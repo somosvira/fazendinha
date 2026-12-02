@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fixarResponsavelDoAutor, podeEscolherResponsavel, resolverResponsavelCorrecaoTx, resolverResponsavelTx } from "./responsaveis.js";
+import { fixarResponsavelDoAutor, podeEscolherResponsavel, resolverResponsavelCorrecaoTx, resolverResponsavelExigidoTx, resolverResponsavelTx } from "./responsaveis.js";
 import { comUsuario } from "../../auth/contexto-usuario.js";
 import type { UsuarioContexto } from "../../auth/sessao.js";
 import { RebanhoError } from "../rebanho/regras.js";
@@ -29,6 +29,16 @@ describe("resolverResponsavelTx (#404)", () => {
   });
 });
 
+describe("resolverResponsavelExigidoTx (#404)", () => {
+  it("registros que exigem responsável recusam vazio e aceitam pessoa da fazenda ou de fora", async () => {
+    const { tx } = txCom({ id: 7, nome: "Fellipe Martins" });
+    await expect(resolverResponsavelExigidoTx(tx, {})).rejects.toThrow(/Informe o responsável/);
+    await expect(resolverResponsavelExigidoTx(tx, { responsavel: " " })).rejects.toThrow(/Informe o responsável/);
+    await expect(resolverResponsavelExigidoTx(tx, { responsavel: "Dr. Paulo" })).resolves.toEqual({ responsavel: "Dr. Paulo", responsavelUsuarioId: null });
+    await expect(resolverResponsavelExigidoTx(tx, { responsavelUsuarioId: 7 })).resolves.toEqual({ responsavel: "Fellipe Martins", responsavelUsuarioId: 7 });
+  });
+});
+
 describe("quem pode escolher o responsável (#404)", () => {
   const usuario = (extra: Partial<UsuarioContexto>): UsuarioContexto => ({ id: 5, nome: "Operador Silva", email: "", papel: "personalizado", abas: [], areas: ["pecuaria"], flags: ["lancar"], status: "ATIVO", dono: false, ...extra });
 
@@ -43,7 +53,7 @@ describe("quem pode escolher o responsável (#404)", () => {
     const { tx, findFirst } = txCom({ id: 7, nome: "Fellipe Martins" });
     await comUsuario(usuario({}), async () => {
       await expect(resolverResponsavelTx(tx, { responsavelUsuarioId: 7 })).resolves.toEqual({ responsavel: "Operador Silva", responsavelUsuarioId: 5 });
-      await expect(resolverResponsavelTx(tx, { responsavel: "Dr. Paulo" })).resolves.toEqual({ responsavel: "Operador Silva", responsavelUsuarioId: 5 });
+      await expect(resolverResponsavelExigidoTx(tx, { responsavel: "Dr. Paulo" })).resolves.toEqual({ responsavel: "Operador Silva", responsavelUsuarioId: 5 });
     });
     expect(findFirst).not.toHaveBeenCalled();
   });

@@ -269,6 +269,7 @@ export type RetiradaFisicaInput = {
   confirmarRetiradaFisica: true;
   observacao: string;
   responsavel?: string;
+  responsavelUsuarioId?: number;
 };
 export const registrarRetiradaFisica = (
   insercaoId: string,

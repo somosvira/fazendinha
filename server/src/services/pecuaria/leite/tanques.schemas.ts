@@ -57,7 +57,7 @@ const camposParcela = z.object({
   reguaMm: volume.nullish(),
   natureza: z.enum(["COMERCIAL", "NAO_COMERCIAL", "COLOSTRO"]),
   animaisOrigem: z.array(uuid).max(2000).default([]),
-  responsavel: z.string().trim().min(1).max(160),
+  responsavel: z.string().trim().min(1).max(160).optional(), responsavelUsuarioId: z.number().int().positive().optional(),
   observacao: z.string().trim().max(1000).nullish(),
   motivoCorrecao: z.string().trim().min(5).max(500).nullish(),
   declaracaoDireta: z.object({ justificativa: z.string().trim().min(5).max(500) }).strict().nullish(),

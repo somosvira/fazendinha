@@ -1,4 +1,5 @@
 import type { DadosOrigemTentativa } from "../reproducao/origem-tentativa";
+import type { Responsavel } from "../components/CampoResponsavel";
 import type { CamposAvaliacaoContextual, PreviaAvaliacaoContextual } from "../reproducao/avaliacao-contextual-api";
 import { reqProtocolo } from "./api";
 import type { CampoExame, ObservacaoExame } from "../sanidade/CamposExame";
@@ -10,7 +11,7 @@ export type EscolhaClinica = { id: string; nome: string; tipo?: string; data?: s
 export type AcompanhamentoClinico = { id: string; estado: string; finalidade: string; tentativaId?: string | null; gestacaoId?: string | null; previstaPara?: string | null; versao: number };
 export type PaginaClinica<T> = { itens: T[]; total: number; pagina: number; porPagina: number; acompanhamento?: AcompanhamentoClinico | null };
 export type DadosClinicos = CamposAvaliacaoContextual & DadosOrigemTentativa & {
-  momento: string; responsavel: string; tipoExameId: string; formato?: FormatoClinico;
+  momento: string; responsavel: Responsavel; tipoExameId: string; formato?: FormatoClinico;
   informarResultado: boolean; resultado: string; resultados: ObservacaoExame[]; valorResultado: string; observacao: string; motivoDesvio: string;
   tipoTentativa: "IA" | "TE" | "COBERTURA"; origem: "ESTOQUE" | "SERVICO" | "DOCUMENTADA";
   operacaoServicoId: string; idadeEmbriaoDias?: string;

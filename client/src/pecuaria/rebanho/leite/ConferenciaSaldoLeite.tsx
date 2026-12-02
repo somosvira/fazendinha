@@ -1,4 +1,5 @@
 import { AjudaCampo } from "@/components/Dica";
+import { CampoResponsavel, RESPONSAVEL_VAZIO, nomeResponsavel, responsavelParaPayload, type Responsavel, podeEscolherResponsavel } from "../components/CampoResponsavel";
 import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { SecaoDetalhesLeite } from "./SecaoDetalhesLeite";
@@ -40,7 +41,7 @@ export function ConferenciaSaldoLeite({
     [revisao, setRevisao] = useState(0);
   const [litros, setLitros] = useState(""),
     [referencia, setReferencia] = useState(""),
-    [responsavel, setResponsavel] = useState(""),
+    [responsavel, setResponsavel] = useState<Responsavel>(RESPONSAVEL_VAZIO),
     [motivo, setMotivo] = useState("");
   const [erro, setErro] = useState(""),
     [aviso, setAviso] = useState(""),
@@ -51,7 +52,7 @@ export function ConferenciaSaldoLeite({
     setPagina(1);
     setLitros("");
     setReferencia("");
-    setResponsavel("");
+    setResponsavel(RESPONSAVEL_VAZIO);
     setMotivo("");
     setAviso("");
   }, [produtoId, data, propriedadeId]);
@@ -106,7 +107,7 @@ export function ConferenciaSaldoLeite({
         data,
         litrosObservados: volume,
         referencia,
-        responsavel,
+        ...responsavelParaPayload(responsavel),
         versaoEsperada: atual?.versao ?? 0,
         ...(atual ? { motivoCorrecao: motivo } : {}),
       });
@@ -177,16 +178,9 @@ export function ConferenciaSaldoLeite({
                   onChange={(e) => setReferencia(e.target.value)}
                 />
               </label>
-              <label>
-                Responsável pela conferência
-                <input
-                  required
-                  minLength={2}
-                  maxLength={160}
-                  value={responsavel}
-                  onChange={(e) => setResponsavel(e.target.value)}
-                />
-              </label>
+              <div>
+                <CampoResponsavel id="conferencia-leite-responsavel" rotulo="Responsável pela conferência" obrigatorio valor={responsavel} onChange={setResponsavel} />
+              </div>
             </div>
             {atual && (
               <label>
@@ -205,7 +199,7 @@ export function ConferenciaSaldoLeite({
                 !lista ||
                 volume === null ||
                 referencia.trim().length < 3 ||
-                responsavel.trim().length < 2 ||
+                (podeEscolherResponsavel() && responsavel.tipo !== "usuario" && nomeResponsavel(responsavel).length < 2) ||
                 (!!atual && motivo.trim().length < 5)
               }>
               Salvar conferência sem ajustar estoque

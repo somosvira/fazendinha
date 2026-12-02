@@ -41,6 +41,16 @@ export async function resolverResponsavelTx(
   return { responsavel: pessoa.nome, responsavelUsuarioId: pessoa.id };
 }
 
+/** Igual a `resolverResponsavelTx`, mas o registro exige alguém: pessoa da fazenda ou nome de quem é de fora. */
+export async function resolverResponsavelExigidoTx(
+  tx: Prisma.TransactionClient,
+  input: { responsavel?: string | null; responsavelUsuarioId?: number | null },
+): Promise<{ responsavel: string; responsavelUsuarioId: number | null }> {
+  const resolvido = await resolverResponsavelTx(tx, input);
+  if (!resolvido.responsavel) throw new RebanhoError("VALIDACAO", "Informe o responsável: uma pessoa da fazenda ou o nome de quem é de fora.", "responsavel");
+  return { responsavel: resolvido.responsavel, responsavelUsuarioId: resolvido.responsavelUsuarioId };
+}
+
 /** Correção de registro: só o admin altera o responsável; para os demais o gravado é mantido. */
 export async function resolverResponsavelCorrecaoTx(
   tx: Prisma.TransactionClient,

@@ -192,7 +192,7 @@ export function descreverErroDisponibilidade(mensagem: string): string {
     });
 }
 
-export const registrarToqueAptidao = (input: { chave: string; animalId: string; propriedadeId: number; data: string; resultado: "APTO" | "NAO_APTO" | "INCONCLUSIVO"; retornoEm?: string | null; responsavel: string; observacao?: string | null }) =>
+export const registrarToqueAptidao = (input: { chave: string; animalId: string; propriedadeId: number; data: string; resultado: "APTO" | "NAO_APTO" | "INCONCLUSIVO"; retornoEm?: string | null; responsavel?: string; responsavelUsuarioId?: number; observacao?: string | null }) =>
   reqV4("/reproducao/toques-aptidao", input, "POST", input.propriedadeId);
 export const corrigirToqueAptidao = (id: string, input: { chave: string; propriedadeId: number; motivo: string; resultado?: "APTO" | "NAO_APTO" | "INCONCLUSIVO"; retornoEm?: string | null; anular?: boolean }) =>
   reqV4(`/reproducao/toques-aptidao/${id}/corrigir`, input, "POST", input.propriedadeId);
