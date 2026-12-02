@@ -260,6 +260,27 @@ describe("compra de animais: tela", () => {
     expect((await within(edicao).findByLabelText("Escore de condição corporal (ECC) opcional") as HTMLInputElement).value).toBe("3,25");
   });
 
+  it("permite revisar um parto com mês conhecido em rascunho antigo da compra", async () => {
+    simularApi();
+    const anterior = animalForm(1, "101");
+    const partida = { id: uid(2), saldoAnterior: "INCLUIDO" as const, crias: [], referencia: "2024-11" };
+    anterior.cadastro = { ...anterior.cadastro!, dataNascimento: "2020-01-01", partosAntesDaEntrada: "2", partosDeclarados: [partida] };
+    anterior.payload = { ...anterior.payload!, dataNascimento: "2020-01-01", partosAntesDaEntrada: 2, partosDeclarados: [partida] };
+    montar(rascunhoCom({ animais: [anterior] }));
+    fireEvent.click(screen.getByLabelText("Editar animal 101"));
+    const card = await screen.findByRole("article", { name: /Parto declarado/ });
+    expect(within(card).getByText("11/2024")).toBeTruthy();
+    fireEvent.click(within(card).getByRole("button", { name: "Rever vínculo" }));
+    const parto = screen.getByRole("dialog", { name: "Rever parto anterior" });
+    expect(within(parto).getByLabelText("Referência")).toHaveProperty("value", "2024-11");
+    fireEvent.click(within(parto).getByRole("button", { name: "Aplicar alterações" }));
+    const cadastro = screen.getByRole("dialog", { name: "Editar animal 101" });
+    expect(within(cadastro).getByText("1 de 2 anteriores identificados")).toBeTruthy();
+    fireEvent.click(within(cadastro).getByRole("button", { name: "Adicionar à compra" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(cadastrarAnimal).not.toHaveBeenCalled();
+  });
+
   it("recusa brinco repetido na mesma compra", async () => {
     simularApi();
     montar();

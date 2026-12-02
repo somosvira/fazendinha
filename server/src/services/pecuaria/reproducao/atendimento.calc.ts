@@ -22,7 +22,7 @@ export function quantidadePadraoTentativa(tipo: "IA" | "TE" | "COBERTURA", quant
 /** Validação de novas escritas; a leitura histórica não passa por esta regra. */
 export function validarConsumoExcepcionalTentativa(tipo: "IA" | "TE" | "COBERTURA", quantidade: number | null, unidade: string | undefined, motivo?: string) {
   if (tipo === "COBERTURA" || quantidade == null || quantidade === 1) return;
-  if (tipo === "TE" && (unidade === "DOSE" || unidade === "UN"))
+  if (tipo === "TE" && (unidade == null || unidade === "DOSE" || unidade === "UN"))
     throw new RebanhoError("VALIDACAO", "Registre um embrião por transferência. Perdas devem ser registradas separadamente no estoque; transferência de múltiplos embriões exige rastreabilidade individual", "quantidade");
   if (!motivo || motivo.trim().length < 5)
     throw new RebanhoError("VALIDACAO", "Informe o motivo do consumo excepcional. Perda de material deve ser registrada separadamente no estoque", "motivoQuantidadeExcepcional");

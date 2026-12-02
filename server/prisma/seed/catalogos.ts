@@ -90,12 +90,13 @@ export async function catalogos(c: ContextoSeed) {
     await c.registro(`genitor:${ref}`, id => prisma.genitorExterno.findFirst({ where: id ? { id } : { nome, sexo } }), () => criarGenitor({ nome, sexo, codigo: `UNIFICADA-${ref}`, fornecedorId: c.id('parceiro:genetica'), composicao: [{ racaId: c.id(`raca:${raca}`), fracao64: 64 }] }, uid));
   for (const tipo of ['semen', 'embriao'] as const) {
     const nome = `${tipo === 'semen' ? 'Sêmen' : 'Embrião'} sintético — seed única`;
-    const material = await c.registro(`material:${tipo}`, id => prisma.materialGenetico.findFirst({ where: id ? { id } : { produto: { nome } } }), () => criarMaterialGenetico({
+    const material = await c.registro(`material:${tipo}`, id => prisma.materialGenetico.findFirst({ where: id ? { id } : { produtos: { some: { nome } } } }), () => criarMaterialGenetico({
       tipo: tipo === 'semen' ? 'SEMEN' : 'EMBRIAO', touro: { tipo: 'EXTERNO', id: c.id('genitor:touro') },
       ...(tipo === 'semen' ? { tipoSemen: 'CONVENCIONAL' as const } : { doadora: { tipo: 'EXTERNO' as const, id: c.id('genitor:matriz') } }),
       produto: { nome, categoriaId: c.id('categoria:Sêmen e embriões'), centroCustoIds: [c.id('centro:Reprodução')], fornecedorIds: [c.id('parceiro:genetica')] }, observacao: 'Dado sintético de desenvolvimento.',
     }, uid));
-    const produtoId = (await prisma.materialGenetico.findUniqueOrThrow({ where: { id: String(material.id) } })).produtoId;
+    const { produtoId } = await prisma.materialGenetico.findUniqueOrThrow({ where: { id: String(material.id) }, select: { produtoId: true } });
+    if (!produtoId) throw new Error(`Material sintético ${material.id} sem o produto da seed.`);
     await c.guardar(`produto:${tipo}`, produtoId);
     await c.acao(`rastreio:${tipo}`, async () => (await prisma.produto.findUniqueOrThrow({ where: { id: produtoId } })).rastrearPartidas, () => ativarRastreio(produtoId, uid));
   }

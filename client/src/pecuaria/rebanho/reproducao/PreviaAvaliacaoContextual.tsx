@@ -1,5 +1,6 @@
 import { Pill } from "../../../financeiro/financeiro-ui";
 import { formatBRDateISO } from "../../../lib/hoje";
+import { ResumoPrevisaoDG } from "./PrevisaoDiagnostico";
 import type { PreviaAvaliacaoContextual as Previa } from "./avaliacao-contextual-api";
 
 const resultados: Record<string, string> = {
@@ -40,7 +41,8 @@ export function PreviaAvaliacaoContextual({ dados }: { dados: Previa }) {
           <p>Sexo fetal: {dados.exame.sexoFetal === "F" ? "Fêmea" : "Macho"}</p>
         )}
         {dados.exame.gestacaoCriada && (
-          <p>Uma gestação será aberta a partir deste diagnóstico.</p>
+          <><p>Uma gestação será aberta a partir deste diagnóstico.</p>
+          <ResumoPrevisaoDG previsao={dados.exame.previsao}/></>
         )}
       </div>
       <div>

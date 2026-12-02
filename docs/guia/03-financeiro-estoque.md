@@ -15,6 +15,8 @@ Saldo físico responde “quanto existe”; valor do saldo responde “qual valo
 5. Consuma pelo fluxo que originou o uso: aplicação, reprodução, fechamento de dieta ou destino leiteiro.
 6. Para diferença de contagem, perda ou transferência, use o comando específico com motivo.
 
+Ao cadastrar um produto de uso genético, escolha o material do catálogo. A última opção do seletor permite cadastrar um material durante o preenchimento. Cada produto mantém seus próprios lotes e saldo. Para um produto genético já incorporado do catálogo comercial e ainda sem identidade, abra a edição do produto e vincule o material antes de usá-lo na reprodução.
+
 Uma aplicação não deve ser acompanhada de uma saída manual extra. Sua confirmação já produz o movimento vinculado quando a origem é estoque. Quando o material já veio de compra direta, identifique essa origem no lançamento.
 
 ## Movimentos e rastreabilidade

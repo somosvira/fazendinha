@@ -35,7 +35,8 @@ it("popstate entre consultas da mesma página troca animal, origem e abre parto"
   expect(obterReproducao).toHaveBeenLastCalledWith("b");
   window.history.pushState(null,"","/pecuaria/reproducao?animalId=c&acao=parto");
   fireEvent(window,new PopStateEvent("popstate"));
-  await screen.findByText("Formulário parto c");
+  await screen.findByRole("dialog", { name: "Confirmar tentativa" });
+  expect(screen.queryByText("Formulário parto c")).toBeNull();
   await waitFor(()=>expect(obterReproducao).toHaveBeenLastCalledWith("c"));
 });
 

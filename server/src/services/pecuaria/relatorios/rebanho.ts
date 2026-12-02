@@ -12,6 +12,7 @@ import {carregarRegras,manualDe,SELECT_MANUAL_ABERTA,SELECT_PARTOS_CATEGORIA} fr
 import {totalPartosCategoria} from '../rebanho/partos.calc.js';
 import {resolverPapelReprodutivo} from '../rebanho/papel-reprodutivo.calc.js';
 import {hojeFazendaDate} from '../rebanho/regras.js';
+import {produtoCompativel} from '../rebanho/material-genetico.calc.js';
 const data=(d:Date|null|undefined)=>d?.toISOString().slice(0,10)??null;
 const instante=(d:Date|null|undefined)=>d?.toISOString()??null;
 const atual=['Posição atual; o intervalo informado não reconstitui o rebanho no passado.'];
@@ -45,8 +46,16 @@ export async function consultarRelatoriosRebanho(q:ConsultaRelatorio):Promise<Re
   return resultado(itens.map(g=>({id:g.id,nome:g.nome,sexo:g.sexo,codigo:g.codigo,fornecedor:g.fornecedorParceiro?.nome??g.fornecedor,fornecedorId:g.fornecedorId,ativo:g.ativo,composicao:rotuloComposicao(g.composicao.map(c=>({sigla:c.raca.sigla,fracao64:c.fracao64}))),observacao:g.observacao,...origem(g)})),total,q,[...atual,'Cadastro compartilhado de genitores externos; não representa efetivo ou descendência do sítio.']);
  }
  if(q.fonte==='materiais'){
-  const [itens,total]=await Promise.all([prisma.materialGenetico.findMany({...pagina,orderBy:{id:'asc'},include:{produto:true,touro:true,touroExterno:true,doadora:true,doadoraExterna:true}}),prisma.materialGenetico.count()]);
-  return resultado(itens.map(m=>({id:m.id,nome:m.produto.nome,tipo:m.tipo,tipoSemen:m.tipoSemen,produtoId:m.produtoId,unidade:m.produto.unidade,ativo:m.produto.ativo,touro:m.touro?.brinco??m.touroExterno?.nome??null,touroId:m.touroId??m.touroExternoId,doadora:m.doadora?.brinco??m.doadoraExterna?.nome??null,doadoraId:m.doadoraId??m.doadoraExternaId,observacao:m.observacao,...origem(m)})),total,q,[...atual,'Cadastro compartilhado de identidade genética; não comprova saldo de estoque.']);
+  const [itens,total]=await Promise.all([
+   prisma.materialGenetico.findMany({...pagina,orderBy:{id:'asc'},include:{produtos:{select:{id:true,nome:true,unidade:true},orderBy:[{nome:'asc'},{id:'asc'}]},touro:true,touroExterno:true,doadora:true,doadoraExterna:true}}),
+   prisma.materialGenetico.count(),
+  ]);
+  return resultado(itens.map(m=>{
+   const produto=produtoCompativel(m.produtos,m.produtoId);
+   return {id:m.id,nome:m.nome,tipo:m.tipo,tipoSemen:m.tipoSemen,ativo:m.ativo,produtoId:produto?.id??null,unidade:produto?.unidade??null,
+    produtos:m.produtos.map(p=>p.nome).join(', ')||null,produtoIds:m.produtos.map(p=>p.id).join(', ')||null,
+    touro:m.touro?.brinco??m.touroExterno?.nome??null,touroId:m.touroId??m.touroExternoId,doadora:m.doadora?.brinco??m.doadoraExterna?.nome??null,doadoraId:m.doadoraId??m.doadoraExternaId,observacao:m.observacao,...origem(m)};
+  }),total,q,[...atual,'Cadastro compartilhado de identidade e produtos vinculados; consulte o estoque para verificar saldo.']);
  }
  if(q.fonte==='movimentos'){
   const where:Prisma.MovimentacaoAnimalWhereInput={...animal,movimentacao:{data:periodo},AND:[{OR:[{origemPropriedadeId:q.propriedadeId},{movimentacao:{propriedadeDestinoId:q.propriedadeId}}]},...(q.loteId?[{OR:[{origemLoteId:q.loteId},{movimentacao:{loteDestinoId:q.loteId}}]}]:[])]};
@@ -71,7 +80,10 @@ export async function consultarRelatoriosRebanho(q:ConsultaRelatorio):Promise<Re
  if(q.fonte==='gestacoes'){
   const where:Prisma.GestacaoAnimalWhereInput={...animal,propriedadeId:q.propriedadeId,confirmadaEm:periodo};
   const [itens,total]=await Promise.all([prisma.gestacaoAnimal.findMany({where,...pagina,orderBy:[{confirmadaEm:'desc'},{id:'asc'}],include:{Animal:true,Propriedade:true}}),prisma.gestacaoAnimal.count({where})]);
-  return resultado(itens.map(g=>({id:g.id,animalId:g.animalId,...identidade(g.Animal),sitio:g.Propriedade?.nome??null,inicio:data(g.inicio),confirmacao:data(g.confirmadaEm),previsaoParto:data(g.previsaoParto),sexoFetal:g.sexoFetal,encerramento:data(g.encerradaEm),tipoEncerramento:g.tipoEncerramento,motivoEncerramento:g.motivoEncerramento,causaClinica:g.causaClinica==null?null:JSON.stringify(g.causaClinica),tentativaId:g.tentativaId,status:g.status,origem:g.origem,referenciaExterna:g.referenciaExterna,...origem(g)})),total,q,['Selecionadas pela data da confirmação; situação e encerramento refletem o registro consultado.']);
+  return resultado(itens.map(g=>({id:g.id,animalId:g.animalId,...identidade(g.Animal),sitio:g.Propriedade?.nome??null,inicio:data(g.inicio),confirmacao:data(g.confirmadaEm),previsaoParto:data(g.previsaoParto),
+    origemPrevisaoInicial:g.previsaoPartoOrigem,dataBasePrevisao:data(g.previsaoPartoDataBase),
+    duracaoGestacaoDias:g.previsaoPartoDuracaoDias,idadeEmbriaoDias:g.previsaoPartoIdadeEmbriaoDias,
+    fonteIdadeEmbriao:g.previsaoPartoFonteIdadeEmbriao,sexoFetal:g.sexoFetal,encerramento:data(g.encerradaEm),tipoEncerramento:g.tipoEncerramento,motivoEncerramento:g.motivoEncerramento,causaClinica:g.causaClinica==null?null:JSON.stringify(g.causaClinica),tentativaId:g.tentativaId,status:g.status,origem:g.origem,referenciaExterna:g.referenciaExterna,...origem(g)})),total,q,['Selecionadas pela data da confirmação; situação e encerramento refletem o registro consultado.']);
  }
  if(q.fonte==='lactacoes'){
   const where:Prisma.LactacaoAnimalWhereInput={...animal,propriedadeId:q.propriedadeId,inicio:periodo};

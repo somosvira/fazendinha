@@ -5,9 +5,10 @@ import { alterarControle } from "../../../lib/controles.fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NovoAnimal } from "./NovoAnimal";
-import { cadastrarAnimal, listarCategorias, listarGenitores, obterCatalogos, preverComposicaoAnimal } from "../api";
-import type { Catalogos } from "../types";
+import { cadastrarAnimal, listarAnimais, listarCategorias, listarGenitores, obterCatalogos, preverComposicaoAnimal } from "../api";
+import type { AnimalResumo, Catalogos } from "../types";
 import { navegarPara } from "../../../router";
+import { getPropriedadeAtiva } from "../../../propriedadeScope";
 
 vi.mock("../bezerreiro/api",()=>({consultarBezerreiro:vi.fn()}));
 
@@ -18,6 +19,7 @@ vi.mock("../api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api")>()),
   obterCatalogos: vi.fn(),
   listarCategorias: vi.fn(),
+  listarAnimais: vi.fn(),
   cadastrarAnimal: vi.fn(),
   listarGenitores: vi.fn(),
   preverComposicaoAnimal: vi.fn(),
@@ -28,7 +30,7 @@ vi.mock("../../../router", async (importOriginal) => ({
 }));
 vi.mock("../../../propriedadeScope", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../propriedadeScope")>()),
-  getPropriedadeAtiva: () => null,
+  getPropriedadeAtiva: vi.fn(),
 }));
 
 const catalogos: Catalogos = {
@@ -38,13 +40,31 @@ const catalogos: Catalogos = {
   lotes: [{ id: "lote-1", nome: "Lote A", propriedadeId: 1 }],
 };
 
+const catalogoComDoisSitios: Catalogos = {
+  ...catalogos,
+  propriedades: [...catalogos.propriedades, { id: 2, nome: "Sítio Sul", apelido: null }],
+};
+
+const painelAnimaisVazio = { totalAtivos: 0, porCategoria: [], porSitio: [], femeasAtivas: 0, receptorasAtivas: 0 };
+
+function criaDoSitio(id: string, brinco: string, sexo: AnimalResumo["sexo"], dataNascimento: string): AnimalResumo {
+  return {
+    id, brinco, sexo, dataNascimento, nome: null, dataEntrada: dataNascimento, origem: "COMPRADO",
+    categoria: null, categoriaOrigem: "SEM_CATEGORIA", categoriaCalculada: null, idadeMeses: 24, idadeNaBaixa: false,
+    propriedade: { id: 1, nome: "Sede" }, lote: null, aptidao: "LEITE", papelReprodutivo: null,
+    composicaoRotulo: "", ultimoPeso: null, situacao: "ATIVO", gmdRecente: null, noLocalDesde: dataNascimento, baixa: null,
+  };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(consultarBezerreiro).mockResolvedValue({perfis:[]});
   Element.prototype.scrollIntoView = vi.fn();
   vi.mocked(obterCatalogos).mockResolvedValue(catalogos);
+  vi.mocked(getPropriedadeAtiva).mockReturnValue(null);
   vi.mocked(listarCategorias).mockResolvedValue({ itens: [], semCategoria: 0 });
   vi.mocked(listarGenitores).mockResolvedValue([]);
+  vi.mocked(listarAnimais).mockResolvedValue({ itens: [], total: 0, painel: painelAnimaisVazio });
   vi.mocked(preverComposicaoAnimal).mockResolvedValue(null);
 });
 afterEach(cleanup);
@@ -58,6 +78,34 @@ async function montar() {
 }
 
 describe("NovoAnimal", () => {
+  it.each([
+    { contexto: "sítio ativo na barra lateral", catalogo: catalogoComDoisSitios, ativo: 2, nome: "Sítio Sul" },
+    { contexto: "fazenda com um único sítio", catalogo: catalogos, ativo: null, nome: "Sede" },
+  ])("inicia com $contexto e permite detalhar sem selecionar o sítio novamente", async ({ catalogo, ativo, nome }) => {
+    vi.mocked(obterCatalogos).mockResolvedValue(catalogo);
+    vi.mocked(getPropriedadeAtiva).mockReturnValue(ativo);
+    await montar();
+    expect(screen.getByLabelText("Sítio").textContent).toBe(nome);
+    expect(screen.queryByRole("button", { name: "Escolher sítio" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Partos antes da entrada"), { target: { value: "1" } });
+    await detalharParto("Vincular cria existente");
+    await waitFor(() => expect(listarAnimais).toHaveBeenCalledWith(expect.anything(), ativo ?? 1, expect.anything()));
+  });
+
+  it("em Consolidado, leva ao campo Sítio e usa a escolha apenas no cadastro", async () => {
+    vi.mocked(obterCatalogos).mockResolvedValue(catalogoComDoisSitios);
+    await montar();
+    const sitio = screen.getByLabelText("Sítio");
+    expect(sitio.textContent).toBe("Selecione");
+    fireEvent.change(screen.getByLabelText("Partos antes da entrada"), { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Escolher sítio" }));
+    await waitFor(() => expect(document.activeElement).toBe(sitio));
+    await alterarControle(sitio, { target: { value: "2" } });
+    await detalharParto("Vincular cria existente");
+    await waitFor(() => expect(listarAnimais).toHaveBeenCalledWith(expect.anything(), 2, expect.anything()));
+    expect(getPropriedadeAtiva()).toBeNull();
+  });
+
   it("preserva composição desconhecida ao cancelar seleção", async () => {
     await montar();
     expect(screen.getByText("64/64 sem informação")).toBeTruthy();
@@ -188,6 +236,7 @@ describe("NovoAnimal", () => {
     await waitFor(() => expect(cadastrarAnimal).toHaveBeenCalledWith(expect.objectContaining({ composicao: [{ racaId: "raca-1", fracao64: 32 }] })));
   });
   it("mostra erros de validação ao submeter sem brinco, nascimento ou sítio", async () => {
+    vi.mocked(obterCatalogos).mockResolvedValue(catalogoComDoisSitios);
     await montar();
     fireEvent.click(screen.getByRole("button", { name: "Salvar animal" }));
     expect(await screen.findByText("Informe o brinco")).toBeTruthy();
@@ -320,4 +369,80 @@ describe("payload do cadastro compartilhado", () => {
       expect(document.getElementById(id), id).toBeTruthy();
     }
   });
+});
+
+async function detalharParto(escolha: string) {
+  fireEvent.click(screen.getByRole("button", { name: "Detalhar parto" }));
+  const modal = screen.getByRole("dialog", { name: "Detalhar parto" });
+  expect(within(modal).getByRole("button", { name: "Continuar" })).toHaveProperty("disabled", true);
+  fireEvent.click(within(modal).getByRole("radio", { name: escolha }));
+  fireEvent.click(within(modal).getByRole("button", { name: "Continuar" }));
+}
+
+it("vincula gêmeos ao mesmo parto e só grava o histórico com o cadastro", async () => {
+  const guarda = vi.mocked(cadastrarAnimal).mockResolvedValue({ id: "matriz" } as Awaited<ReturnType<typeof cadastrarAnimal>>);
+  vi.mocked(listarAnimais).mockResolvedValue({ total: 3, painel: painelAnimaisVazio, itens: [
+    criaDoSitio("cria-1", "FM-01", "F", "2023-11-23"),
+    criaDoSitio("cria-2", "FM-02", "M", "2023-11-23"),
+    criaDoSitio("cria-3", "FM-03", "M", "2024-11-23"),
+  ] });
+  await montar();
+  await alterarControle(screen.getByLabelText("Sítio"), { target: { value: "1" } });
+  fireEvent.change(screen.getByLabelText("Brinco"), { target: { value: "FM-21" } });
+  fireEvent.change(screen.getByLabelText("Data de nascimento"), { target: { value: "01/01/2020" } });
+  fireEvent.blur(screen.getByLabelText("Data de nascimento"));
+  fireEvent.change(screen.getByLabelText("Partos antes da entrada"), { target: { value: "2" } });
+
+  await detalharParto("Vincular cria existente");
+  const modal = screen.getByRole("dialog", { name: "Vincular cria existente" });
+  const selecionar = within(modal).getByRole("button", { name: "Vincular cria" });
+  expect(selecionar).toHaveProperty("disabled", true);
+  expect(within(modal).queryByText("Cria não cadastrada")).toBeNull();
+  fireEvent.click(await within(modal).findByRole("radio", { name: /FM-01/ }));
+  fireEvent.click(within(modal).getByRole("switch", { name: /mãe genética/ }));
+  fireEvent.click(within(modal).getByRole("button", { name: "Adicionar outra cria do mesmo parto" }));
+  expect(await within(modal).findByRole("radio", { name: /FM-03/ })).toHaveProperty("disabled", true);
+  fireEvent.click(within(modal).getByRole("radio", { name: /FM-02/ }));
+  fireEvent.click(within(modal).getByRole("button", { name: "Vincular crias" }));
+
+  expect(await screen.findByText("1 de 2 anteriores identificados")).toBeTruthy();
+  expect(screen.getByRole("article", { name: /FM-01 e FM-02/ })).toBeTruthy();
+  expect(listarAnimais).toHaveBeenCalledWith(expect.objectContaining({ situacao: "TODOS" }), 1, expect.anything());
+  expect(guarda).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Rever vínculo" }));
+  const rever = screen.getByRole("dialog", { name: "Rever parto anterior" });
+  expect(within(rever).getAllByRole("switch", { name: /mãe genética/ })[0]).toHaveProperty("checked", true);
+  fireEvent.click(within(rever).getByRole("button", { name: "Cancelar" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Salvar animal" }));
+  await waitFor(() => expect(guarda).toHaveBeenCalledWith(expect.objectContaining({
+    partosAntesDaEntrada: 2,
+    partosDeclarados: [expect.objectContaining({
+      crias: [{ animalId: "cria-1", maeGeneticaDeclarada: true }, { animalId: "cria-2" }],
+      referencia: null, saldoAnterior: "INCLUIDO",
+    })],
+  })));
+});
+
+it("guarda o parto acompanhado no rascunho até a confirmação da matriz", async () => {
+  vi.mocked(cadastrarAnimal).mockResolvedValue({ id: "matriz", avisos: [] } as never);
+  await montar();
+  await alterarControle(screen.getByLabelText("Sítio"), { target: { value: "1" } });
+  await detalharParto("Registrar parto detalhado");
+  const dialogo = await screen.findByRole("dialog", { name: "Registrar parto" });
+  expect(within(dialogo).getByText("Matriz em cadastro")).toBeTruthy();
+  await waitFor(() => expect(within(dialogo).queryByText("Carregando lotes do sítio…")).toBeNull());
+  fireEvent.submit(dialogo.querySelector("form")!);
+  expect(await screen.findByRole("button", { name: "Remover parto acompanhado do rascunho" })).toBeTruthy();
+  expect(cadastrarAnimal).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Salvar animal" }));
+  expect(await screen.findByText("Informe o brinco")).toBeTruthy();
+  expect(cadastrarAnimal).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Brinco"), { target: { value: "FM-22" } });
+  fireEvent.click(screen.getByRole("button", { name: "Salvar animal" }));
+  await waitFor(() => expect(cadastrarAnimal).toHaveBeenCalledWith(expect.objectContaining({
+    brinco: "FM-22", partoNaEntrada: expect.objectContaining({ semTentativa: true, crias: [expect.objectContaining({ viva: true })] }),
+  })));
+  expect(cadastrarAnimal).toHaveBeenCalledTimes(1);
 });
