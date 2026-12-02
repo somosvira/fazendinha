@@ -28,7 +28,7 @@ export interface ParcelaInput {
   reguaMm: number | null;
   natureza: NaturezaParcela;
   animaisOrigem: string[];
-  responsavel: string;
+  responsavel?: string;
   responsavelUsuarioId?: number | null;
   motivoCorrecao?: string;
   declaracaoDireta?: { justificativa: string };

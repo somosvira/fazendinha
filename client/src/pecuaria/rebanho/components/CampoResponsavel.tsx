@@ -46,6 +46,14 @@ function carregarPessoas() {
 /** Só para testes: esquece a lista carregada. */
 export function esquecerPessoasResponsaveis() { cache = null; }
 
+/**
+ * Quem pode escolher o responsável: o dono e quem gerencia acessos (admin). Os demais registram em nome
+ * próprio e veem o nome travado; o servidor aplica a mesma regra (#404).
+ */
+export function podeEscolherResponsavel(usuario = getUsuario()): boolean {
+  return !usuario || !!usuario.dono || (usuario.flags ?? []).includes("gerenciarAcessos");
+}
+
 export function CampoResponsavel({ id, rotulo, valor, onChange, obrigatorio = false, classeInput }: {
   id: string;
   rotulo: string;
@@ -57,11 +65,20 @@ export function CampoResponsavel({ id, rotulo, valor, onChange, obrigatorio = fa
   const [pessoas, setPessoas] = useState<{ id: number; nome: string }[] | null>(null);
   const [erro, setErro] = useState(false);
   const campoNome = useRef<HTMLInputElement>(null);
+  const livre = podeEscolherResponsavel();
   useEffect(() => {
+    if (!livre) return;
     let vivo = true;
     carregarPessoas().then((lista) => { if (vivo) setPessoas(lista); }).catch(() => { if (vivo) setErro(true); });
     return () => { vivo = false; };
-  }, []);
+  }, [livre]);
+  if (!livre) {
+    // Registro novo fica em nome de quem lança; na correção, o responsável gravado não muda.
+    const nome = valor.tipo === "nenhum" ? getUsuario()?.nome ?? "" : nomeResponsavel(valor);
+    return <CampoFormulario id={id} rotulo={rotulo} ajuda="Registrado em nome de quem lança. Só quem gerencia acessos escolhe outra pessoa.">
+      {(p) => <Input {...p} className={`${classeInput ?? ""} cursor-default !bg-muted text-ink-2`} readOnly aria-readonly value={nome} />}
+    </CampoFormulario>;
+  }
   const eu = getUsuario()?.id;
   // Você primeiro: na maioria das vezes quem lança também fez o procedimento.
   const ordenadas = [...(pessoas ?? [])].sort((a, b) => Number(b.id === eu) - Number(a.id === eu));

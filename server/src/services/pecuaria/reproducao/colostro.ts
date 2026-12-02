@@ -1,4 +1,4 @@
-import { resolverResponsavelTx } from "../responsaveis/responsaveis.js";
+import { resolverResponsavelCorrecaoTx, resolverResponsavelTx } from "../responsaveis/responsaveis.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../../db.js";
 import { RebanhoError, auditar, travarAnimais } from "../rebanho/regras.js";
@@ -82,7 +82,7 @@ export async function corrigirColostroTx(tx: Prisma.TransactionClient, id: strin
       if ((input.anular || alteraQuantidade || alteraData || alteraHorario) && await tx.alocacaoFornecimentoColostro.findFirst({ where: { fornecimentoId: id, ativo: true }, select: { id: true } }))
         throw new RebanhoError("CONFLITO", "O fornecimento está vinculado a uma origem do Bezerreiro; estorne a destinação antes de corrigir data, horário, quantidade ou anulação");
       if (!input.anular) await conferirCriaTx(tx, antes.criaId, input.propriedadeId, (dados as ReturnType<typeof normalizarColostro>).data, dados as ReturnType<typeof normalizarColostro>);
-      const quem = !input.anular && ("responsavel" in input || "responsavelUsuarioId" in input) ? await resolverResponsavelTx(tx, input) : {};
+      const quem = !input.anular && ("responsavel" in input || "responsavelUsuarioId" in input) ? await resolverResponsavelCorrecaoTx(tx, input) : {};
       const salvo = await tx.fornecimentoColostro.update({ where: { id, versao: antes.versao }, data: { ...dados, ...quem, versao: { increment: 1 } } });
       await auditar(tx, { entidade: "FornecimentoColostro", entidadeId: id, animalId: cria.animalId, propriedadeId: input.propriedadeId, acao: input.anular ? "ANULACAO" : "CORRECAO", usuarioId, antes, depois: { ...salvo, motivo: input.motivo } });
       return salvo;

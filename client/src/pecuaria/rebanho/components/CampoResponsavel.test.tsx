@@ -6,7 +6,8 @@ import "../../../lib/controles.fixture";
 import { CampoResponsavel, esquecerPessoasResponsaveis, RESPONSAVEL_VAZIO, responsavelIncompleto, responsavelParaPayload, type Responsavel } from "./CampoResponsavel";
 
 vi.mock("./responsaveis-api", () => ({ listarResponsaveis: vi.fn().mockResolvedValue({ itens: [{ id: 3, nome: "Fellipe Martins" }, { id: 7, nome: "Rafael Toledo" }] }) }));
-vi.mock("../../../lib/auth", () => ({ getUsuario: () => ({ id: 7, nome: "Rafael Toledo" }) }));
+const sessao = vi.hoisted(() => ({ usuario: { id: 7, nome: "Rafael Toledo", dono: true, flags: [] as string[] } }));
+vi.mock("../../../lib/auth", () => ({ getUsuario: () => sessao.usuario }));
 
 let ultimo: Responsavel = RESPONSAVEL_VAZIO;
 function Exemplo({ inicial = RESPONSAVEL_VAZIO }: { inicial?: Responsavel }) {
@@ -16,7 +17,7 @@ function Exemplo({ inicial = RESPONSAVEL_VAZIO }: { inicial?: Responsavel }) {
 }
 
 describe("CampoResponsavel (#404)", () => {
-  beforeEach(() => esquecerPessoasResponsaveis());
+  beforeEach(() => { esquecerPessoasResponsaveis(); sessao.usuario = { id: 7, nome: "Rafael Toledo", dono: true, flags: [] }; });
   afterEach(cleanup);
 
   it("lista as pessoas da fazenda com você primeiro e a opção de pessoa de fora no fim", async () => {
@@ -44,5 +45,23 @@ describe("CampoResponsavel (#404)", () => {
 
   it("sem escolha não envia nada", () => {
     expect(responsavelParaPayload(RESPONSAVEL_VAZIO)).toEqual({});
+  });
+
+  it("quem não gerencia acessos vê o próprio nome travado; na correção, o responsável gravado", () => {
+    sessao.usuario = { id: 9, nome: "Operador Silva", dono: false, flags: ["lancar"] };
+    const { unmount } = render(<Exemplo />);
+    const campo = screen.getByLabelText("Responsável") as HTMLInputElement;
+    expect(campo.readOnly).toBe(true);
+    expect(campo.value).toBe("Operador Silva");
+    expect(screen.queryByRole("combobox", { name: "Responsável" })).toBeNull();
+    unmount();
+    render(<Exemplo inicial={{ tipo: "externo", nome: "Dr. Paulo" }} />);
+    expect((screen.getByLabelText("Responsável") as HTMLInputElement).value).toBe("Dr. Paulo");
+  });
+
+  it("quem gerencia acessos escolhe livremente", () => {
+    sessao.usuario = { id: 9, nome: "Gerente", dono: false, flags: ["lancar", "gerenciarAcessos"] };
+    render(<Exemplo />);
+    expect(screen.getByRole("combobox", { name: "Responsável" })).toBeTruthy();
   });
 });

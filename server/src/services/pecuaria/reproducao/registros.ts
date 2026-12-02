@@ -1,4 +1,4 @@
-import { resolverResponsavelTx } from "../responsaveis/responsaveis.js";
+import { resolverResponsavelCorrecaoTx, resolverResponsavelTx } from "../responsaveis/responsaveis.js";
 import { prepararContextoAvaliacaoTx, revisaoAvaliacaoContextual } from "./avaliacao-contextual.js";
 import { resolverDecisaoIatf } from "./atendimento.calc.js";
 import { prepararMaterialTentativaTx } from "./material-tentativa.js";
@@ -1825,7 +1825,7 @@ export async function corrigirPartoTx(
           : {}),
         ...detalhes,
         versao: { increment: 1 },
-        ...(input.responsavel !== undefined || input.responsavelUsuarioId !== undefined ? await resolverResponsavelTx(tx, input) : {}),
+        ...(input.responsavel !== undefined || input.responsavelUsuarioId !== undefined ? await resolverResponsavelCorrecaoTx(tx, input) : {}),
         ...(input.observacao !== undefined
           ? { observacao: input.observacao }
           : {}),

@@ -1,5 +1,5 @@
 import { BuscaLista } from "@/components/BuscaLista";
-import { CampoResponsavel, RESPONSAVEL_VAZIO, nomeResponsavel, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
+import { CampoResponsavel, RESPONSAVEL_VAZIO, nomeResponsavel, responsavelParaPayload, type Responsavel, podeEscolherResponsavel } from "../components/CampoResponsavel";
 import { EsqueletoTabela } from "../../../components/Esqueleto";
 import { CalendarDays, Plus } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -172,7 +172,7 @@ export function DescarteLeite({ podeLancar: podeLancarPerfil, aoMudou, modo = "d
   const formId = useId();
   const podeConfirmar = !!lista && !ocupado && !!origem && volume !== null && volume > 0 &&
     volume <= Number(origem.quantidadeDisponivelLitros) && motivo.trim().length >= 5 &&
-    (!interna || nomeResponsavel(responsavel).length >= 2 || responsavel.tipo === "usuario");
+    (!interna || !podeEscolherResponsavel() || nomeResponsavel(responsavel).length >= 2 || responsavel.tipo === "usuario");
   function fecharRegistro() {
     setNovo(false);
     setProduto("");

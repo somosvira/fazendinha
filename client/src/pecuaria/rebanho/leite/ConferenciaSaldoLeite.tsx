@@ -1,5 +1,5 @@
 import { AjudaCampo } from "@/components/Dica";
-import { CampoResponsavel, RESPONSAVEL_VAZIO, nomeResponsavel, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
+import { CampoResponsavel, RESPONSAVEL_VAZIO, nomeResponsavel, responsavelParaPayload, type Responsavel, podeEscolherResponsavel } from "../components/CampoResponsavel";
 import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { SecaoDetalhesLeite } from "./SecaoDetalhesLeite";
@@ -199,7 +199,7 @@ export function ConferenciaSaldoLeite({
                 !lista ||
                 volume === null ||
                 referencia.trim().length < 3 ||
-                (responsavel.tipo !== "usuario" && nomeResponsavel(responsavel).length < 2) ||
+                (podeEscolherResponsavel() && responsavel.tipo !== "usuario" && nomeResponsavel(responsavel).length < 2) ||
                 (!!atual && motivo.trim().length < 5)
               }>
               Salvar conferência sem ajustar estoque

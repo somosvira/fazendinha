@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { resolverResponsavelExigidoTx, resolverResponsavelTx } from "./responsaveis.js";
+import { podeEscolherResponsavel, resolverResponsavelCorrecaoTx, resolverResponsavelExigidoTx, resolverResponsavelTx } from "./responsaveis.js";
+import { comUsuario } from "../../auth/contexto-usuario.js";
+import type { UsuarioContexto } from "../../auth/sessao.js";
 import { RebanhoError } from "../rebanho/regras.js";
 
 const txCom = (pessoa: { id: number; nome: string } | null) => {
@@ -34,5 +36,35 @@ describe("resolverResponsavelExigidoTx (#404)", () => {
     await expect(resolverResponsavelExigidoTx(tx, { responsavel: " " })).rejects.toThrow(/Informe o responsável/);
     await expect(resolverResponsavelExigidoTx(tx, { responsavel: "Dr. Paulo" })).resolves.toEqual({ responsavel: "Dr. Paulo", responsavelUsuarioId: null });
     await expect(resolverResponsavelExigidoTx(tx, { responsavelUsuarioId: 7 })).resolves.toEqual({ responsavel: "Fellipe Martins", responsavelUsuarioId: 7 });
+  });
+});
+
+describe("quem pode escolher o responsável (#404)", () => {
+  const usuario = (extra: Partial<UsuarioContexto>): UsuarioContexto => ({ id: 5, nome: "Operador Silva", email: "", papel: "personalizado", abas: [], areas: ["pecuaria"], flags: ["lancar"], status: "ATIVO", dono: false, ...extra });
+
+  it("admin é o dono ou quem gerencia acessos; fora de requisição vale o informado", () => {
+    expect(podeEscolherResponsavel(usuario({ dono: true }))).toBe(true);
+    expect(podeEscolherResponsavel(usuario({ flags: ["lancar", "gerenciarAcessos"] }))).toBe(true);
+    expect(podeEscolherResponsavel(usuario({}))).toBe(false);
+    expect(podeEscolherResponsavel(null)).toBe(true);
+  });
+
+  it("quem não é admin registra em nome próprio, mesmo enviando outra pessoa ou alguém de fora", async () => {
+    const { tx, findFirst } = txCom({ id: 7, nome: "Fellipe Martins" });
+    await comUsuario(usuario({}), async () => {
+      await expect(resolverResponsavelTx(tx, { responsavelUsuarioId: 7 })).resolves.toEqual({ responsavel: "Operador Silva", responsavelUsuarioId: 5 });
+      await expect(resolverResponsavelExigidoTx(tx, { responsavel: "Dr. Paulo" })).resolves.toEqual({ responsavel: "Operador Silva", responsavelUsuarioId: 5 });
+    });
+    expect(findFirst).not.toHaveBeenCalled();
+  });
+
+  it("na correção, só o admin altera o responsável gravado", async () => {
+    const { tx } = txCom({ id: 7, nome: "Fellipe Martins" });
+    await comUsuario(usuario({}), async () => {
+      await expect(resolverResponsavelCorrecaoTx(tx, { responsavelUsuarioId: 7 })).resolves.toEqual({});
+    });
+    await comUsuario(usuario({ dono: true }), async () => {
+      await expect(resolverResponsavelCorrecaoTx(tx, { responsavelUsuarioId: 7 })).resolves.toEqual({ responsavel: "Fellipe Martins", responsavelUsuarioId: 7 });
+    });
   });
 });

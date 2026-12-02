@@ -1,5 +1,5 @@
 import type { ContextoParcelas, NaturezaParcela, ParcelaInput, ParcelaOrdenha } from "./parcelas-types";
-import { comoResponsavel, nomeResponsavel, responsavelDoRegistro, type Responsavel } from "../components/CampoResponsavel";
+import { comoResponsavel, nomeResponsavel, responsavelDoRegistro, type Responsavel, podeEscolherResponsavel } from "../components/CampoResponsavel";
 
 export const nomesNatureza: Record<NaturezaParcela, string> = { COMERCIAL: "Comercial", NAO_COMERCIAL: "Não comercial", COLOSTRO: "Colostro" };
 export interface RascunhoParcela {
@@ -78,7 +78,7 @@ export function prepararParcelas(parcelas: RascunhoParcela[], contexto: Contexto
     if (p.tanqueId && !tanque) throw new Error("O tanque selecionado não está disponível nesta data. Confira sua versão.");
     if (!p.tanqueId && !p.recipiente.trim()) throw new Error("Identifique o recipiente segregado da parcela.");
     if (tanque && litros > tanque.capacidadeLitros) throw new Error(`O volume excede a capacidade de ${tanque.nome}: ${tanque.capacidadeLitros} L.`);
-    if (!p.responsavel.trim()) throw new Error("Informe o responsável de cada parcela.");
+    if (!p.responsavel.trim() && podeEscolherResponsavel()) throw new Error("Informe o responsável de cada parcela.");
     const pessoa = pessoaDaParcela(p);
     const direta = p.natureza !== "COMERCIAL" && (p.direta || !possuiContexto(p, contexto, posicao));
     if (direta && p.justificativa.trim().length < 5) throw new Error(`Justifique o registro direto de ${nomesNatureza[p.natureza]}.`);
@@ -90,7 +90,7 @@ export function prepararParcelas(parcelas: RascunhoParcela[], contexto: Contexto
       fisicas.set(fisica, p.natureza);
       if (p.natureza === "COLOSTRO" && !direta && contexto.contexto?.criterioColostro?.tipo === "PRIMEIRA_ORDENHA" && !p.primeira) throw new Error("Declare a primeira ordenha após o parto para esta parcela de colostro.");
     }
-    return { ...(p.id ? { id: p.id } : {}), tanqueId: p.tanqueId || null, recipiente: p.tanqueId ? null : p.recipiente.trim(), versaoEsperada: p.versao, litros, reguaMm: p.regua.trim() ? decimal(p.regua, "a régua em milímetros") : null, natureza: p.natureza, animaisOrigem: p.animais, responsavel: p.responsavel.trim(), ...(pessoa.tipo === "usuario" ? { responsavelUsuarioId: pessoa.id } : {}), ...(p.id && p.motivo.trim() ? { motivoCorrecao: p.motivo.trim() } : {}), ...(direta ? { declaracaoDireta: { justificativa: p.justificativa.trim() } } : {}), ...(p.natureza === "COLOSTRO" && p.primeira != null ? { primeiraOrdenhaColostro: p.primeira } : {}) };
+    return { ...(p.id ? { id: p.id } : {}), tanqueId: p.tanqueId || null, recipiente: p.tanqueId ? null : p.recipiente.trim(), versaoEsperada: p.versao, litros, reguaMm: p.regua.trim() ? decimal(p.regua, "a régua em milímetros") : null, natureza: p.natureza, animaisOrigem: p.animais, ...(p.responsavel.trim() ? { responsavel: p.responsavel.trim() } : {}), ...(pessoa.tipo === "usuario" ? { responsavelUsuarioId: pessoa.id } : {}), ...(p.id && p.motivo.trim() ? { motivoCorrecao: p.motivo.trim() } : {}), ...(direta ? { declaracaoDireta: { justificativa: p.justificativa.trim() } } : {}), ...(p.natureza === "COLOSTRO" && p.primeira != null ? { primeiraOrdenhaColostro: p.primeira } : {}) };
   });
 }
 
