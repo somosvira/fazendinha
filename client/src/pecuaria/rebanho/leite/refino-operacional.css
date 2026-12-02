@@ -122,4 +122,4 @@
 .leite-page .leite-aviso-aplicacoes a { margin-left: auto; font-weight: 600; }
 .leite-page .leite-impedimentos-faixa > div { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-width: 0; }
 .leite-page .leite-impedimentos-faixa span { display: inline; margin: 0; }
-.leite-page .leite-impedimentos-faixa > button { min-height: 32px; padding-block: 0; margin-left: auto; }
+.leite-page .leite-impedimentos-faixa > button { min-height: var(--campo-altura); padding-block: 0; margin-left: auto; }

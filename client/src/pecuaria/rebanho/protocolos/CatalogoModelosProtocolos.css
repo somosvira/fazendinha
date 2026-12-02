@@ -16,7 +16,7 @@
 .modelo-identidade p { font-size:14px; color:var(--muted-foreground); margin-top:4px; }
 .modelo-emblema { display:grid; place-items:center; flex:0 0 28px; height:28px; color:var(--primary); }
 .modelo-emblema svg { width:20px; height:20px; }
-.modelo-situacao { display:inline-block; padding:3px 7px; border-radius:6px; background:var(--muted); color:var(--muted-foreground); font-size:13px; font-weight:500; line-height:1.4; }
+.modelo-situacao { display:inline-block; padding:3px 7px; border-radius:6px; background:var(--muted); color:var(--muted-foreground); font-size:14px; font-weight:500; line-height:1.4; }
 .modelo-situacao-aviso { background:var(--fin-warning-bg); color:var(--warn); }
 .modelo-identidade .modelo-situacao { grid-column:1/-1; justify-self:start; max-width:100%; }
 .modelo-fatos { display:flex; flex-wrap:wrap; gap:8px 16px; margin:0; }
@@ -35,7 +35,7 @@
 :root .catalogo-modelos button.modelo-mais-acoes { flex-shrink:0; width:36px; min-width:36px; height:36px; min-height:36px; padding:0; }
 .modelo-nome { font-size:14px; font-weight:600; overflow-wrap:anywhere; }
 .modelo-situacoes { display:flex; flex-wrap:wrap; gap:4px; }
-:root .app-main .catalogo-modelos .fin-tabela > thead > tr > th { height:36px; padding:5px 16px; font-size:12px; line-height:1.25; background:var(--fin-table-header); color:var(--fin-table-heading); }
+:root .app-main .catalogo-modelos .fin-tabela > thead > tr > th { height:36px; padding:5px 16px; font-size:14px; line-height:1.25; background:var(--fin-table-header); color:var(--fin-table-heading); }
 :root .app-main .catalogo-modelos .fin-tabela > tbody > tr > td { height:auto; padding:10px 16px; }
 .catalogo-modelos-esqueleto { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; padding:16px; }
 .catalogo-modelos-esqueleto > div { min-height:150px; border-radius:12px; background:var(--muted); }

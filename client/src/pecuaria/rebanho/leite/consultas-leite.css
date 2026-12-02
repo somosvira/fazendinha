@@ -131,6 +131,6 @@
 }
 .leite-custos-resumo > div { padding: 8px 12px; }
 .leite-custos-resumo > div + div { border-inline-start: 1px solid var(--border); }
-.leite-custos-resumo dt { color: var(--muted-foreground); font-size: 12px; }
+.leite-custos-resumo dt { color: var(--muted-foreground); font-size:14px; }
 .leite-custos-resumo dd { margin: 2px 0 0; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 @media (max-width: 900px) { .leite-agrupamento-producao [role="tab"] { min-height: 44px; } }

@@ -463,7 +463,7 @@ export function PaginaCadastroProtocolo({ tipo, podeLancar }: { tipo: Tipo; pode
             <CampoErro id="erro-etapas-protocolo" className="cadastro-reprodutivo-rodape-erro">{erro}</CampoErro>
           </div>}
           <div className="cadastro-reprodutivo-rodape-acoes">
-            <Button secondary={passo !== 0} danger={passo === 0} type="button" onClick={() => passo ? voltarAoPasso((passo - 1) as 0 | 1) : sair()}>{passo ? "Voltar" : "Cancelar"}</Button>
+            <Button secondary type="button" onClick={() => passo ? voltarAoPasso((passo - 1) as 0 | 1) : sair()}>{passo ? "Voltar" : "Cancelar"}</Button>
             {passo === 0 ? <Button key="etapas" type="button" disabled={!iniciado || carregando} onClick={() => avancarIdentificacao()}>Ir para etapas</Button> :
               passo === 1 ? <Button key="conferencia" type="button" ariaDescribedby={erro ? "erro-etapas-protocolo" : undefined} onClick={avancarConferencia}>Ir para conferência</Button> :
               <Button key="salvar" type="button" onClick={() => void salvar()} disabled={!completo || salvando || carregando}>{salvando ? "Salvando…" : "Salvar protocolo"}</Button>}

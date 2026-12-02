@@ -58,7 +58,7 @@
 .protocolo-filtros { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px; }
 .protocolo-filtros > label { flex: 0 1 320px; min-width: 140px; }
 .protocolo-situacoes { padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--secondary); gap: 4px; }
-.protocolo-situacoes > button { border: 0; box-shadow: none; min-height: 36px; font-size: 14px; }
+.protocolo-situacoes > button { border: 0; box-shadow: none; min-height: var(--campo-altura); font-size: 14px; }
 .protocolo-situacoes > button[aria-pressed=false] { background: transparent; color: var(--muted-foreground); }
 .protocolo-situacoes > button[aria-pressed=false]:hover { background: var(--fin-filter-hover); }
 .protocolo-situacoes > button[aria-pressed=true] { background: var(--primary); color: var(--primary-foreground); }
@@ -153,7 +153,7 @@
 .protocolo-etapas strong { font-size:16px; }
 .protocolo-etapas > button:nth-child(even) { border-right:1px solid var(--border); }
 .protocolo-etapas > button:last-child { border-right:0; }
-.protocolo-etapas small { font-size:13px; }
+.protocolo-etapas small { font-size:14px; }
 @media(max-width:760px) { .protocolo-etapas > button { flex:0 0 190px; min-height:120px; } }
 
 @media(min-width:760px) {
@@ -223,10 +223,10 @@
 
 /* Mesma escala tipográfica medida na ficha animal. */
 :root .app-main .repro-programacao-detalhe .protocolo-tabela table > thead > tr > th {
-  font-size:13px; font-weight:600; line-height:1.4;
+  font-size:14px; font-weight:600; line-height:1.4;
 }
 :root .app-main .repro-programacao-detalhe .protocolo-tabela table > tbody > tr > td {
-  font-size:13px; font-weight:500; line-height:1.45;
+  font-size:14px; font-weight:500; line-height:1.45;
 }
 :root .app-main .repro-programacao-detalhe .protocolo-tabela td > a {
   font-size:inherit; font-weight:inherit; line-height:inherit;
@@ -291,13 +291,13 @@
 .protocolo-operacao-conectada .protocolo-etapa-marca { display:flex; align-items:center; justify-content:center; width:36px; height:36px; flex:none; border:1px solid var(--fin-control-border); border-radius:50%; background:var(--card); color:var(--muted-foreground); font-weight:700; }
 .protocolo-operacao-conectada .protocolo-etapa-marca.concluida { background:var(--primary); color:var(--primary-foreground); border-color:var(--primary); }
 .protocolo-operacao-conectada .protocolo-etapa-corpo { display:flex; flex:1; flex-direction:column; align-items:center; justify-content:flex-start; width:100%; gap:7px; padding:8px 10px 12px; border:1px solid transparent; border-bottom-width:3px; border-radius:8px; text-align:center; }
-.protocolo-operacao-conectada .protocolo-etapa-corpo > span { font-size:13px; }
+.protocolo-operacao-conectada .protocolo-etapa-corpo > span { font-size:14px; }
 .protocolo-operacao-conectada .protocolo-etapas > button[aria-pressed=true] .protocolo-etapa-corpo { border-color:var(--fin-filter-border); border-bottom-color:var(--primary); background:var(--fin-filter-bg); }
 .protocolo-operacao-conectada .protocolo-etapas > button[aria-pressed=true] .protocolo-etapa-marca { color:var(--primary); border:2px solid var(--primary); outline:4px solid var(--fin-filter-bg); }
 .protocolo-operacao-conectada .protocolo-etapas > button[aria-pressed=true] .protocolo-etapa-marca.concluida { color:var(--primary-foreground); }
 .protocolo-operacao-conectada .protocolo-etapas > button:hover .protocolo-etapa-corpo { background:var(--fin-table-hover); }
-.protocolo-operacao-conectada .protocolo-etapa-total { margin-left:auto; white-space:nowrap; font-size:13px; color:var(--muted-foreground); }
-.protocolo-acao-tooltip { z-index:1300; border-radius:6px; padding:7px 10px; background:var(--fin-heading); color:var(--card); font-size:13px; box-shadow:var(--fin-popover-shadow); }
+.protocolo-operacao-conectada .protocolo-etapa-total { margin-left:auto; white-space:nowrap; font-size:14px; color:var(--muted-foreground); }
+.protocolo-acao-tooltip { z-index:1300; border-radius:6px; padding:7px 10px; background:var(--fin-heading); color:var(--card); font-size:14px; box-shadow:var(--fin-popover-shadow); }
 .protocolo-acao-tooltip svg { fill:var(--fin-heading); }
 @media(max-width:760px) { .protocolo-operacao-conectada .protocolo-etapas > button { flex-basis:190px; } }
 .protocolo-caminho { display:flex; flex-wrap:wrap; align-items:center; gap:10px; font-size:14px; color:var(--muted-foreground); }
@@ -306,7 +306,7 @@
 .repro-programacao-detalhe .ficha-animal-identificacao .ficha-animal-nome { display:block; margin-top:6px; font-size:14px; font-weight:500; line-height:1.45; color:var(--muted-foreground); }
 .protocolo-resultados-contagens { display:grid; grid-template-columns:repeat(9,minmax(0,1fr)); gap:12px; }
 .protocolo-resultados-contagens > div,.protocolo-resultados-taxas > div { min-width:0; display:flex; flex-direction:column; gap:8px; padding:14px 12px; background:var(--card); border-bottom:1px solid var(--border); }
-.protocolo-resultados-contagens span { min-height:2.7em; line-height:1.35; font-size:13px; color:var(--muted-foreground); }
+.protocolo-resultados-contagens span { min-height:2.7em; line-height:1.35; font-size:14px; color:var(--muted-foreground); }
 .protocolo-resultados-contagens strong { font-size:20px; font-variant-numeric:tabular-nums; }
 .protocolo-resultados-taxas { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; font-size:14px; }
 @media(max-width:1200px) { .protocolo-resultados-contagens { grid-template-columns:repeat(3,minmax(0,1fr)); } }

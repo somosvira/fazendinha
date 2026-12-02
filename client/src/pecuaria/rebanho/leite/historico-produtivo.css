@@ -10,9 +10,9 @@
 .producao-metricas { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); border: 1px solid var(--border); border-radius: 12px; background: var(--muted); margin: 0 0 20px; overflow: hidden; }
 .producao-metricas > section { min-width: 0; padding: 18px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; border-inline-start: 1px solid var(--border); }
 .producao-metricas > section:first-child { border-inline-start: 0; }
-.producao-metricas section > span { min-height: 40px; display: flex; align-items: center; gap: 4px; color: var(--muted-foreground); font-size: 13px; }
+.producao-metricas section > span { min-height: 40px; display: flex; align-items: center; gap: 4px; color: var(--muted-foreground); font-size:14px; }
 .producao-metricas strong { font-size: 22px; line-height: 1.3; font-weight: 700; font-variant-numeric: tabular-nums; }
-.producao-metricas small { font-size: 12px; color: var(--muted-foreground); }
+.producao-metricas small { font-size:14px; color: var(--muted-foreground); }
 .producao-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 18px; }
 .producao-barra > strong { flex: 1 1 auto; }
 .producao-busca { display: flex; flex: 1 1 220px; position: relative; min-width: 180px; align-items: center; }
@@ -26,27 +26,27 @@
 .producao-individual .animal-curva header { display: flex; align-items: center; gap: 8px; }
 .producao-individual .animal-curva h3 { font-size: 14px; margin: 0; }
 .producao-individual .animal-curva-area { width: 100%; height: 260px; aspect-ratio: auto; min-width: 0; margin-top: 12px; }
-.producao-ficha-nota { margin: 12px 0; font-size: 13px; color: var(--muted-foreground); }
+.producao-ficha-nota { margin: 12px 0; font-size:14px; color: var(--muted-foreground); }
 .producao-ficha-vazio { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; min-height: 150px; padding: 30px 16px; color: var(--muted-foreground); }
 .producao-ficha-vazio > svg { color: var(--primary); }
 .producao-ficha-vazio strong { font-size: 15px; color: var(--foreground); }
 .producao-rotina { border-top: 1px solid var(--border); margin-top: 22px; padding-top: 2px; }
 .producao-ficha-rotina, .producao-dados { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 20px 24px; margin: 0; }
-.producao-ficha-rotina dt, .producao-dados dt { color: var(--muted-foreground); font-size: 13px; }
+.producao-ficha-rotina dt, .producao-dados dt { color: var(--muted-foreground); font-size:14px; }
 .producao-ficha-rotina dd, .producao-dados dd { margin: 6px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .producao-carencia-faixa { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
 .producao-carencia-faixa > div { flex: 1 1 260px; }
 .producao-carencia-faixa h3 { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; margin: 0 0 6px; }
 .producao-carencia-faixa p { margin: 0; }
-.producao-carencia-faixa > span { font-size: 12px; color: var(--muted-foreground); }
+.producao-carencia-faixa > span { font-size:14px; color: var(--muted-foreground); }
 .producao-tabela { border: 1px solid var(--fin-table-rule, var(--border)); border-radius: 10px; overflow: auto; width: 100%; }
 .producao-tabela table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .producao-tabela th, .producao-tabela td { padding: 12px; text-align: center; vertical-align: middle; border-inline-end: 1px solid var(--fin-table-rule, var(--border)); border-bottom: 1px solid var(--fin-table-rule, var(--border)); }
 .producao-tabela th { font-weight: 650; white-space: nowrap; }
 .producao-tabela tr > :last-child { border-inline-end: 0; }
 .producao-tabela tbody tr:last-child td { border-bottom: 0; }
-.producao-situacao { display: inline-flex; padding: 4px 8px; background: var(--muted); border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
-.historico-produtivo-paginas { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 12px; font-size: 12px; color: var(--muted-foreground); }
+.producao-situacao { display: inline-flex; padding: 4px 8px; background: var(--muted); border: 1px solid var(--border); border-radius: 6px; font-size:14px; }
+.historico-produtivo-paginas { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 12px; font-size:14px; color: var(--muted-foreground); }
 .producao-amostra { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 16px; border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-top: 12px; }
 .producao-amostra > div:first-child { display: flex; gap: 12px; align-items: center; }
 .producao-amostra > div:nth-child(2) { text-align: center; }
@@ -75,7 +75,7 @@
   .producao-busca { flex-basis: 100%; }
 }
 
-.producao-contexto-lactacao dt { display: flex; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 13px; }
+.producao-contexto-lactacao dt { display: flex; align-items: center; gap: 8px; color: var(--muted-foreground); font-size:14px; }
 .producao-contexto-lactacao dt svg { width: 16px; height: 16px; flex-shrink: 0; }
 .producao-contexto-lactacao dd { margin: 8px 0 0 24px; font-weight: 600; }
 @container(max-width:460px) { .producao-individual .producao-contexto-lactacao .repro-metricas { grid-template-columns: 1fr; } }

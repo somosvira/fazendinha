@@ -69,7 +69,7 @@
   min-width: 700px;
   table-layout: fixed;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size:14px;
 }
 .ficha-sanitaria-calendario th {
   background: var(--fin-table-header);

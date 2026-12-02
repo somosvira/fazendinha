@@ -5,7 +5,7 @@
 .tablet-medicamento-identidade { min-width: 0; display: grid; justify-items: start; gap: 2px; }
 .tablet-medicamento-identidade strong { overflow-wrap: anywhere; }
 .tablet-aplicacao .tablet-medicamento-info { display: inline-flex; gap: 6px; padding: 0; font-size: 14px; color: #006f68; min-height: 44px; font-weight: 500; }
-.tablet-aplicacao .tablet-medicamento-quantidade { width: 96px; font-size: 13px; }
+.tablet-aplicacao .tablet-medicamento-quantidade { width: 96px; font-size:14px; }
 .tablet-aplicacao .tablet-medicamento-quantidade input { width: 96px; min-width: 0; }
 .tablet-aplicacao .tablet-medicamento-remover { width: 44px; height: 44px; padding: 0; margin-bottom: 0; color: #526863; }
 @media (max-width: 480px) {
@@ -26,7 +26,7 @@
 .tablet-horario-abrir { position: absolute; inset: 0 0 0 auto; width: 40px; display: grid; place-items: center; color: #526863; }
 .tablet-horario-popup { width: 240px; padding: 16px; border-radius: 12px; background: white; color: #203c39; }
 .tablet-horario-colunas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.tablet-horario-colunas h3 { margin-bottom: 8px; font-size: 13px; font-weight: 600; color: #526863; }
+.tablet-horario-colunas h3 { margin-bottom: 8px; font-size:14px; font-weight: 600; color: #526863; }
 .tablet-horario-opcoes { max-height: 220px; overflow-y: auto; display: grid; gap: 4px; }
 .tablet-horario-opcoes button { min-height: 44px; width: 100%; border-radius: 6px; font-size: 16px; font-variant-numeric: tabular-nums; }
 .tablet-horario-opcoes button:hover:not(:disabled) { background: #edf5f2; }
@@ -34,7 +34,7 @@
 .tablet-horario-opcoes button[aria-pressed="true"]:hover { background: #005a54; }
 .tablet-horario-opcoes button:disabled { opacity: .4; cursor: not-allowed; }
 .tablet-horario-concluir { width: 100%; min-height: 44px; margin-top: 12px; border-radius: 8px; background: #006f68; color: white; font-weight: 600; }
-.tablet-horario-erro { margin-top: 6px; font-size: 12px; color: var(--destructive); }
+.tablet-horario-erro { margin-top: 6px; font-size:14px; color: var(--destructive); }
 .tablet-calendario { width: min(340px, calc(100vw - 24px)); padding: 16px; border-radius: 12px; background: white; color: #203c39; }
 .tablet-calendario button { min-height: 44px; }
 .tablet-calendario [data-date] > span { width: 36px; height: 36px; border-radius: 8px; }
@@ -91,7 +91,7 @@
 .tablet-medicamento-dados { margin: 0; }
 .tablet-medicamento-dados .tablet-item { padding: 14px 0; }
 .tablet-medicamento-dados .tablet-item:first-child { padding-top: 0; }
-.tablet-medicamento-dados dt { font-size: 13px; color: #526863; margin-bottom: 6px; }
+.tablet-medicamento-dados dt { font-size:14px; color: #526863; margin-bottom: 6px; }
 .tablet-medicamento-dados dd { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
 .tablet-dialogo-medicamento p { overflow-wrap: anywhere; }
 .tablet-prazos label { flex: 1 1 130px; }
@@ -119,7 +119,7 @@
 .tablet-busca-campo input { padding-right: 52px; font-size: 16px; }
 .tablet-busca-campo input::-webkit-search-cancel-button { -webkit-appearance: none; }
 .tablet-busca-campo .tablet-busca-limpar { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; padding: 0; }
-.tablet-numero-erro { color: var(--destructive); font-size: 12px; font-weight: 400; line-height: 1.4; }
+.tablet-numero-erro { color: var(--destructive); font-size:14px; font-weight: 400; line-height: 1.4; }
 @media (pointer: coarse) {
   .tablet-aplicacao :is(input,select,textarea), .tablet-dialogo :is(input,select,textarea) { font-size: 16px; }
   .tablet-aplicacao button, .tablet-dialogo button { min-height: 48px; }
