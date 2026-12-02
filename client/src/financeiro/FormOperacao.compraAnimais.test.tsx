@@ -463,6 +463,18 @@ describe("compra de animais: envio e rascunho", () => {
     expect(screen.queryByLabelText("Categoria do animal 101")).toBeNull();
   });
 
+  it("compra nova já vem com Aquisição de animais quando a categoria padrão existe (#395)", async () => {
+    const api = simularApi();
+    const aquisicao = { id: uid(11), nome: "Aquisição de animais", ativo: true, ordem: 2, usoGenetico: false, grupo: { id: "g", nome: "Investimento", ativo: true, ordem: 6 } };
+    render(<FormOperacao config={{ ...config, categorias: [...config.categorias, aquisicao] }} rascunho={rascunhoCom({ categoriaAnimais: "", animais: [animalForm(1, "101", { preco: "4500" })] })} onSalvo={vi.fn()} />);
+    alterarDescricao();
+    await waitFor(() => expect(api.rascunhosSalvos().length).toBeGreaterThan(0), { timeout: 3000 });
+    const salvo = api.rascunhosSalvos().at(-1)!;
+    expect(salvo.dados.formulario.categoriaAnimais).toBe("");
+    expect(salvo.dados.operacao.itens[0].categoriaId).toBe(uid(11));
+    expect(screen.queryByText("Escolha a categoria financeira dos animais.")).toBeNull();
+  });
+
   it("a categoria escolhida vale para todos os animais e a forma de preço vai no envio (#395)", async () => {
     const api = simularApi();
     montar(rascunhoCom({

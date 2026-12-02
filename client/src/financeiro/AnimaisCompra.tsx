@@ -16,7 +16,7 @@ import type { Aptidao, Sexo } from "../pecuaria/rebanho/types";
 import { CAMPO, CampoErro, SELECT } from "./CamposOperacao";
 import { brl, Button, Empty, ErrorBox } from "./financeiro-ui";
 import { SelectCampo } from "./SelectCampo";
-import type { ConfiguracoesFinanceiras, Operacao } from "./novo-api";
+import type { Categoria, ConfiguracoesFinanceiras, Operacao } from "./novo-api";
 import { linkFichaAnimal } from "../pecuaria/rebanho/lib/navegacao";
 import { formatarCentavos, itemPrecoAnimal, precoMedioDoLote, reaisParaCentavos, ROTULO_UNIDADE_PRECO, type UnidadePrecoAnimal, type ValorItemAnimal } from "./lib/compra-animais";
 
@@ -66,6 +66,23 @@ export const categoriaEfetivaAnimal = (categoriaAnimais: string, animal: Pick<An
 export function categoriaComumDosAnimais(animais: Pick<AnimalCompraForm, "categoriaId">[]): string {
   const categorias = new Set(animais.map((animal) => animal.categoriaId));
   return categorias.size === 1 ? [...categorias][0] : "";
+}
+
+/** Categoria que a compra nova já traz escolhida: a "Aquisição de animais" dos cadastros padrão, se ativa. */
+export const categoriaPadraoAnimais = (categorias: Categoria[]) =>
+  categorias.find((c) => c.ativo && c.nome.trim().toLocaleLowerCase("pt-BR") === "aquisição de animais")?.id ?? "";
+
+/** Categorias do seletor agrupadas pelo grupo financeiro; o grupo da escolhida vem primeiro. */
+export function gruposDeCategorias(categorias: Categoria[], escolhida: string): [string, Categoria[]][] {
+  const grupos = new Map<string, { ordem: number; categorias: Categoria[] }>();
+  for (const c of [...categorias].sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome, "pt-BR"))) {
+    const nome = c.grupo?.nome ?? "Outras";
+    const grupo = grupos.get(nome) ?? { ordem: c.grupo?.ordem ?? Number.MAX_SAFE_INTEGER, categorias: [] };
+    grupo.categorias.push(c);
+    grupos.set(nome, grupo);
+  }
+  const daEscolhida = categorias.find((c) => c.id === escolhida)?.grupo?.nome ?? null;
+  return [...grupos].sort(([a, ga], [b, gb]) => Number(b === daEscolhida) - Number(a === daEscolhida) || ga.ordem - gb.ordem || a.localeCompare(b, "pt-BR")).map(([nome, g]) => [nome, g.categorias]);
 }
 
 /** Correção de compra lançada com categorias diferentes por animal: quantos animais em cada uma. */
@@ -128,10 +145,7 @@ export function SecaoAnimais({
 
   return <section id="secao-animais" tabIndex={-1} className="outline-none">
     <div aria-labelledby="titulo-preco-animais" role="group" className="mb-6 grid gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
-      <div>
-        <h4 id="titulo-preco-animais" className="text-sm font-semibold text-ink">Preço e categoria dos animais</h4>
-        <p className="mt-0.5 text-sm text-ink-3">Vale para todos os animais desta compra. Frete e outros itens têm a categoria própria.</p>
-      </div>
+      <h4 id="titulo-preco-animais" className="text-sm font-semibold text-ink">Preço e categoria dos animais</h4>
       {categoriasMistas && <div role="note" className="rounded-lg border border-border bg-[var(--fin-warning-bg,var(--muted))] p-3 text-sm">
         <p><strong>Esta compra foi lançada com categorias diferentes por animal.</strong> Ela continua assim até você escolher uma categoria única. Nenhum valor muda.</p>
         <ul className="mt-2 list-disc space-y-0.5 pl-5">{[...mistas].map(([id, quantidade]) => <li key={id || "sem"}>{quantidade} {quantidade === 1 ? "animal" : "animais"} em <strong>{nomeCategoria(id)}</strong></li>)}</ul>
@@ -139,8 +153,8 @@ export function SecaoAnimais({
       <div className="grid gap-4 md:grid-cols-2">
         <label className="block text-sm font-medium">{originalMista ? "Usar uma categoria para todos" : correcao ? "Categoria financeira" : "Categoria financeira *"}
           <SelectCampo id="campo-categoriaAnimais" aria-label="Categoria financeira dos animais" aria-invalid={erroCategoria || undefined} aria-describedby={erroCategoria ? "erro-categoriaAnimais" : undefined} className={SELECT + (erroCategoria ? " border-destructive ring-2 ring-destructive/20" : "")} value={categoriaAnimais} onValueChange={(valorSelecionado) => { onCategoriaAnimais(valorSelecionado); limparCampoInvalido("categoriaAnimais"); }}>
-            <option value="">{originalMista ? "Manter a categoria de cada animal" : correcao ? "Sem categoria" : "Selecione"}</option>
-            {categoriasAtivas.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            {(correcao || !categoriaAnimais) && <option value="">{originalMista ? "Manter a categoria de cada animal" : correcao ? "Sem categoria" : "Selecione"}</option>}
+            {gruposDeCategorias(categoriasAtivas, categoriaAnimais).map(([grupo, categorias]) => <optgroup key={grupo} label={grupo}>{categorias.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</optgroup>)}
           </SelectCampo>
           {erroCategoria && <CampoErro id="erro-categoriaAnimais">Escolha a categoria financeira dos animais.</CampoErro>}
         </label>
