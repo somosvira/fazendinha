@@ -37,7 +37,7 @@ export function ElegibilidadeAnimal({ animalId, propriedadeId, painel, podeLanca
     {podeLancar && aptidao?.exameId && <RevisarToqueAptidao combinado={aptidao.finalidadePrincipal !== "APTIDAO_REPRODUTIVA"} key={aptidao.exameId} exameId={aptidao.exameId} propriedadeId={propriedadeId} onMudou={atualizar}/>}
     {podeLancar && aptidao?.bloqueioAnteriorId && r.vinculoCicloId && <EncerrarBloqueioAnterior vinculoCicloId={r.vinculoCicloId} key={aptidao.bloqueioAnteriorId} id={aptidao.bloqueioAnteriorId} propriedadeId={propriedadeId} onMudou={atualizar}/>}
     {aptidao?.retornoEm && <p>Retorno de aptidão: {formatBRDateISO(aptidao.retornoEm)}</p>}
-    {r.motivos.filter(m => !(naFicha && aptidao?.estado === "PENDENTE" && aptidao.motivos.includes(m))).map(m => <p key={m}>{descreverMotivo(m)}</p>)}{r.alertas.map(m => <p key={m}>{descreverMotivo(m)}</p>)}
+    {r.motivos.filter(m => !(m === "GESTACAO_CONFIRMADA" && r.situacaoReprodutiva === "GESTANTE") && !(naFicha && aptidao?.estado === "PENDENTE" && aptidao.motivos.includes(m))).map(m => <p key={m}>{descreverMotivo(m)}</p>)}{r.alertas.map(m => <p key={m}>{descreverMotivo(m)}</p>)}
     {r.necessidadeAptidao?.estado === "AVALIACAO_DEVIDA" && <p role="status">Idade/peso ou prazo pós-parto indicam avaliação devida. O aviso não determina aptidão.</p>}
     {r.necessidadeAptidao?.pendencias.map(m => <p key={m}>{descreverMotivo(m)}</p>)}
     {r.acompanhamentoAptidao?.visitasAbertas.map(v => <p key={v.id}><a className="underline" href={`/pecuaria/visitas/${v.id}`}>{v.nome}</a></p>)}

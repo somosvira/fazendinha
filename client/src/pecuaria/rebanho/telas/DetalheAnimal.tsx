@@ -393,15 +393,24 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
           <div><dt className="text-sm text-ink-3">Mãe</dt><dd className="mt-1 text-sm"><LadoFiliacao lado={animal.filiacao.mae} vazio="Não informada" /></dd></div>
           <div><dt className="text-sm text-ink-3">Pai</dt><dd className="mt-1 text-sm"><LadoFiliacao lado={animal.filiacao.pai} vazio="Não informado" /></dd></div>
         </dl>
+        {animal.maternidadeRegistrada && <p className="mt-3 text-sm">
+          {animal.maternidadeRegistrada.declarado ? "Maternidade informada" : "Matriz que pariu"} ·{" "}
+          <button type="button" className="font-semibold text-mast underline" onClick={() => {
+            const { matriz, registroId } = animal.maternidadeRegistrada!;
+            const url = new URL(linkFichaAnimal(matriz.id), location.origin);
+            url.searchParams.set("fatoId", registroId);
+            navegarPara(url.pathname + url.search + "#reproducao");
+          }}>{animal.maternidadeRegistrada.matriz.brinco} {animal.maternidadeRegistrada.matriz.nome}</button>
+        </p>}
         {erroFilhos && <p role="alert">{erroFilhos}</p>}
         {animal.filhosCount > 0 && !filhos && !erroFilhos && <p role="status">Consultando filhos…</p>}
         {animal.filhosCount === 0 && <p className="mt-4 text-sm text-ink-3">Nenhum filho registrado.</p>}
         {filhos && filhos.length > 0 && <div className="mt-5 border-t border-border pt-4">
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-ink-3">Filhos ({filhos.length})</h3>
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-ink-3">{filhos.some(f => f.relacao) ? "Filhos e crias" : "Filhos"} ({filhos.length})</h3>
           <ul className="mt-3 space-y-2 text-sm">
             {filhos.map((f) => <li key={f.id} className="flex flex-wrap items-center justify-between gap-2">
               <button type="button" onClick={() => navegarPara(linkFichaAnimal(f.id))} className="break-words font-semibold text-mast hover:underline">{f.brinco}{f.nome ? ` — ${f.nome}` : ""}</button>
-              <span className="text-sm text-ink-3">{f.sexo === "F" ? "Fêmea" : "Macho"} · {formatarDataBR(f.dataNascimento)} · {rotuloSituacao(f.situacao)}</span>
+              <span className="text-sm text-ink-3">{f.sexo === "F" ? "Fêmea" : "Macho"} · {formatarDataBR(f.dataNascimento)} · {rotuloSituacao(f.situacao)}{f.relacao === "MATRIZ_QUE_PARIU" && " · vínculo com o parto"}</span>
             </li>)}
           </ul>
         </div>}

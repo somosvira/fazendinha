@@ -1,3 +1,4 @@
+import { RegistrarPartoConferido } from "./RegistrarPartoConferido";
 import { ConsultaOperacional } from "@/components/ConsultaOperacional";
 import { executarComGuardaNavegacao } from "../../../navegacaoGuardada";
 import { VisaoGeralReprodutiva } from "./VisaoGeralReprodutiva";
@@ -153,7 +154,7 @@ export function Reproducao({ podeLancar, onSelecionarSitio }: { podeLancar: bool
     const consolidado = rotina === "partos" ? <PartosPosParto propriedadeId={null}/> : rotina === "indicadores" ? <IndicadoresReprodutivos propriedadeId={null} podeLancar={podeLancar} modo="painel"/> : undefined;
     return <ConsultaPorSitio consolidado={consolidado}>{sitioId => <div key={`${sitioId}:${rotina}`} className="space-y-5">
       {rotina === "geral" ? <VisaoGeralReprodutiva propriedadeId={sitioId}/>
-        : rotina === "partos" ? <PartosPosParto propriedadeId={sitioId}/>
+        : rotina === "partos" ? <PartosPosParto propriedadeId={sitioId} podeLancar={podeLancar}/>
         : rotina === "indicadores" ? <IndicadoresReprodutivos propriedadeId={sitioId} podeLancar={podeLancar} modo="painel"/>
         : rotina === "agenda" ? <AcompanhamentoReprodutivo atualizacao={sitioId} propriedadeId={sitioId} podeLancar={podeLancar}/>
         : rotina === "programacoes" ? <ConteudoReproducao propriedadeId={sitioId} podeLancar={podeLancar} secao="programacoes"/>
@@ -441,7 +442,7 @@ function ConteudoReproducao({
                 chave: "ciclo",
                 titulo: "Ciclo",
                 celula: (a) =>
-                  `${a.partos} partos · ${a.tentativasCiclo} tentativas`,
+                  `${a.totalPartosHistorico ?? a.partos} partos · ${a.tentativasCiclo} tentativas`,
               },
               {
                 chave: "gestacao",
@@ -557,7 +558,9 @@ function ConteudoReproducao({
           <a className="text-sm underline" href="/configuracoes/pecuaria/reproducao/regras-sanitarias">Gerenciar regras sanitárias da reprodução</a>
         </>
       )}
-      {acao && painel && podeLancar && (
+      {acao === "parto" && painel && podeLancar && <RegistrarPartoConferido painel={painel} animalInicial={animalAcao} propriedadeId={propriedadeId ?? undefined}
+        onFechar={fecharFormulario} onSalvo={() => { fecharFormulario(); void carregar(); }} />}
+      {acao && acao !== "parto" && painel && podeLancar && (
         <FormReproducao onPrepararIatf={propriedadeId ? ids => abrirPreparacaoIatf(ids, propriedadeId) : undefined}
           acao={acao}
           painel={painel}
