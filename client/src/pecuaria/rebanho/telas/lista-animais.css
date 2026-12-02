@@ -136,7 +136,7 @@ body:has(.animais-pagina-refinada) [aria-label="Abrir assistente do Terrano"] sv
   align-items: center;
   gap: 2px 6px;
   margin-top: 2px;
-  font-size: 12px;
+  font-size:14px;
   color: var(--muted-foreground);
   overflow-wrap: anywhere;
 }

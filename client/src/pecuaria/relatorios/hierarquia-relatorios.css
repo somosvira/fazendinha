@@ -1,6 +1,6 @@
 /* Hierarquia de consulta aprovada: contexto, resultado, cobertura e detalhamento. */
 .relatorios-pecuaria .fin-cabecalho-pagina{padding-bottom:0;margin-bottom:16px}
-.relatorios-pecuaria .rel-cabecalho-acoes>button,.relatorios-pecuaria .rel-sitio-controle>button{height:36px;min-height:36px;font-size:14px}
+.relatorios-pecuaria .rel-cabecalho-acoes>button,.relatorios-pecuaria .rel-sitio-controle>button{height:var(--campo-altura);min-height:var(--campo-altura);font-size:14px}
 .relatorios-pecuaria .rel-tabs{gap:20px;margin-bottom:16px}
 .relatorios-pecuaria .rel-tabs [role=tab]{font-size:14px}
 .relatorios-pecuaria .rel-consulta-toolbar{margin:0 0 16px;gap:12px;min-height:48px;align-items:center}
@@ -8,7 +8,7 @@
 .relatorios-pecuaria .rel-periodo-compacto{display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;gap:10px;padding:7px 9px 7px 13px;border-radius:8px;box-shadow:none;border:1px solid var(--border);background:var(--card);min-width:0}
 .relatorios-pecuaria .rel-periodo-compacto>strong{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
 .relatorios-pecuaria .rel-periodo-compacto>svg{flex-shrink:0}
-.relatorios-pecuaria .rel-periodo-compacto button{height:32px;min-height:32px;font-size:14px}
+.relatorios-pecuaria .rel-periodo-compacto button{height:var(--campo-altura);min-height:var(--campo-altura);font-size:14px}
 .relatorios-pecuaria .rel-acoes-icones>button{height:34px;width:34px;min-height:34px}
 .relatorios-pecuaria .rel-superficie,.relatorios-pecuaria [data-slot=financeiro-panel],.relatorios-pecuaria .repro-indicadores-resultado{box-shadow:none;border-radius:10px}
 .relatorios-pecuaria .rel-resultado-topo{padding:17px 20px 12px;gap:12px}
@@ -29,7 +29,7 @@
 .relatorios-pecuaria .repro-indicadores-resultado .indicadores-taxas .indicador-sem-base{font-size:19px;min-height:46px;letter-spacing:-.01em}
 .relatorios-pecuaria .rel-cobertura-unica{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 16px;border-top:1px solid var(--border);background:var(--muted);color:var(--fin-chart-saida);font-size:14px}
 .relatorios-pecuaria .rel-cobertura-unica>strong{font-size:14px;font-weight:600}
-.relatorios-pecuaria .rel-cobertura-unica>button:last-child{margin-left:auto;font-size:14px;height:30px}
+.relatorios-pecuaria .rel-cobertura-unica>button:last-child{margin-left:auto;font-size:14px;height:var(--campo-altura)}
 .relatorios-pecuaria .repro-indicadores-painel{border:0;background:transparent;overflow:visible}
 .relatorios-pecuaria .repro-desempenho-cabecalho{padding:0 0 16px;gap:12px}
 .relatorios-pecuaria .repro-desempenho-cabecalho h2{font-size:15px}

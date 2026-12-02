@@ -28,10 +28,10 @@
 .pecuaria-content .pec-ficha .pec-card-ficha { border: 0; border-radius: 0; box-shadow: none; }
 .pecuaria-content .pec-ficha .pec-card-ficha > header { padding: 0 0 12px; }
 .pecuaria-content .pec-ficha .pec-card-ficha > header + div { padding: 16px 0 0; }
-.pecuaria-content .pec-ficha > .pec-ancoras { margin: 0; padding: 12px 24px; background: var(--muted); border-block: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 12px 24px; font-size: 13px; font-weight: 600; }
+.pecuaria-content .pec-ficha > .pec-ancoras { margin: 0; padding: 12px 24px; background: var(--muted); border-block: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 12px 24px; font-size:14px; font-weight: 600; }
 .pecuaria-content .pec-ancoras a { color: var(--primary); text-decoration: none; }
 .pecuaria-content .pec-ancoras a:hover { text-decoration: underline; }
-:is(.pecuaria-content,.cooperativa-content) .pec-breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--muted-foreground); margin-bottom: 20px; }
+:is(.pecuaria-content,.cooperativa-content) .pec-breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size:14px; color: var(--muted-foreground); margin-bottom: 20px; }
 :is(.pecuaria-content,.cooperativa-content) .pec-breadcrumb :is(a,button) { color: var(--primary); font-weight: 500; }
 :is(.pecuaria-content,.cooperativa-content) .pec-breadcrumb :is(a,button):hover { text-decoration: underline; }
 :is(.pecuaria-content,.cooperativa-content) .pec-config-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; }
@@ -58,13 +58,13 @@
 
 /* Mesma densidade de leitura nas tabelas legadas e nas tabelas compartilhadas. */
 .pecuaria-content table { font-size: 14px; line-height: 1.45; }
-.pecuaria-content table th { background: var(--muted); color: var(--foreground); font-size: 12px; font-weight: 600; }
+.pecuaria-content table th { background: var(--muted); color: var(--foreground); font-size:14px; font-weight: 600; }
 .pecuaria-content table :is(th,td) { padding: 10px 16px; }
 .pecuaria-content .sanidade-abas button.border-mast { background: var(--primary); color: var(--primary-foreground); }
 .pecuaria-content .sanidade-abas > div { border: 0; }
 .pecuaria-content .sanidade-ciclos { border-radius: 12px; font-size: 14px; }
 .pecuaria-content .sanidade-ciclo-linha { padding: 12px 16px; }
-.pecuaria-content .sanidade-ciclo-cabecalho { background: var(--muted); font-size: 12px; font-weight: 600; color: var(--foreground); }
+.pecuaria-content .sanidade-ciclo-cabecalho { background: var(--muted); font-size:14px; font-weight: 600; color: var(--foreground); }
 @media (min-width: 1200px) { .pecuaria-content .pec-filtros-sanidade { grid-template-columns: repeat(6,minmax(0,1fr)); } }
 
 .pecuaria-content [data-slot="financeiro-panel"].nutricao-conteudo { gap: 0; }

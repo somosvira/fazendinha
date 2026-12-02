@@ -102,7 +102,7 @@
 .quadro-identificacao dl,.quadro-etapa-resumo { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); background:#eff5f3; border-radius:8px; padding:14px 18px; margin-top:12px; gap:12px; }
 .quadro-identificacao dl > div,.quadro-etapa-resumo > div { min-width:0; border-right:1px solid #dce7e5; }
 .quadro-identificacao dl > div:last-child,.quadro-etapa-resumo > div:last-child { border:0; }
-.quadro-identificacao dt,.quadro-etapa-resumo span { display:block; font-size:13px; color:#526863; }
+.quadro-identificacao dt,.quadro-etapa-resumo span { display:block; font-size:14px; color:#526863; }
 .quadro-identificacao dd,.quadro-etapa-resumo strong { display:block; margin-top:4px; font-size:14px; font-weight:600; overflow-wrap:anywhere; }
 .quadro-protocolo-rolagem { width:100%; overflow-x:auto; border:1px solid #dce7e5; border-radius:8px; }
 .cadastro-protocolo-editor .quadro-protocolo table { margin:0; min-width:720px; border-collapse:collapse; }
@@ -132,7 +132,7 @@
 .cadastro-protocolo-quadro .cadastro-protocolo-campos > section { border:0; border-radius:0; padding:16px 0 0; }
 .cadastro-protocolo-quadro .cadastro-protocolo-campos > section + section { border-top:0; }
 .cadastro-protocolo-quadro .cadastro-protocolo-custo { flex-wrap:nowrap; }
-.quadro-custo-situacao { border-radius:5px; padding:3px 7px; background:#f4ead9; font-size:12px; white-space:nowrap; }
+.quadro-custo-situacao { border-radius:5px; padding:3px 7px; background:#f4ead9; font-size:14px; white-space:nowrap; }
 .quadro-etapa-corpo { font-size:14px; }
 .quadro-lista-procedimentos { border:1px solid #dce7e5; border-radius:7px; background:#f8fbfa; padding:5px; min-height:180px; }
 .quadro-etapa-corpo fieldset label { border-color:transparent; margin:0; }
@@ -153,7 +153,7 @@
 .cadastro-protocolo-quadro .cadastro-protocolo-editor .quadro-protocolo thead th { background: #e6efed; color: var(--ink); font-weight: 700; }
 .cadastro-protocolo-quadro .cadastro-protocolo-editor .quadro-protocolo tbody th[scope="rowgroup"] { background: #f7faf9; border-inline-end: 1px solid #dce7e5; }
 .cadastro-protocolo-editor .quadro-protocolo tbody th[scope="rowgroup"] strong { font-size: 14px; }
-.quadro-manutencao .quadro-manutencao-acao { background: transparent; font-size: 13px; }
+.quadro-manutencao .quadro-manutencao-acao { background: transparent; font-size:14px; }
 
 .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo { border-radius: 14px; }
 .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo [data-slot="dialog-header"] { padding: 13px 24px 10px; border-bottom: 0; }
@@ -164,10 +164,10 @@
 .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo section { padding-left: 17px; }
 .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo :is(h3, legend) { margin-bottom: 12px; }
 .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-lista-procedimentos { min-height: 218px; }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-lista-procedimentos label { gap: 9px; font-size: 13px; line-height: 1.35; padding: 12px 10px; }
+.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-lista-procedimentos label { gap: 9px; font-size:14px; line-height: 1.35; padding: 12px 10px; }
 .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-lista-procedimentos input { flex: 0 0 auto; }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo section label { font-size: 13px; line-height: 1.3; }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo section [role="combobox"] { min-height: 34px; height: 34px; font-size: 14px; border-color: #9db6b1; }
+.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo section label { font-size:16px; line-height: 1.5; }
+.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo section [role="combobox"] { min-height: var(--campo-altura); height: var(--campo-altura); font-size: 16px; border-color: #9db6b1; }
 .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo section [aria-invalid="true"] { border-color: var(--destructive); }
 .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-quantidade { min-height: 36px; margin-top: 4px; }
 .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo [data-slot="dialog-footer"] button:first-child { min-width: 108px; }
@@ -184,13 +184,13 @@
   line-height: 1.3;
 }
 .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo [data-slot="select-trigger"] {
-  height: 34px;
-  min-height: 34px;
+  height: var(--campo-altura);
+  min-height: var(--campo-altura);
 }
 @media (max-width: 700px) {
   .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-lista-procedimentos { min-height: 0; }
   .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo section { padding-left: 0; }
-  .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo section [role="combobox"] { min-height: 40px; }
+  .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo section [role="combobox"] { min-height: var(--campo-altura); }
   .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-quantidade input[type="number"] { font-size: 16px; }
   .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo [data-slot="select-trigger"] { height: 40px; min-height: 40px; font-size: 16px; }
 }
@@ -207,7 +207,7 @@
 .cadastro-reprodutivo-cabecalho h1 { font-size:24px; line-height:1.25; font-weight:750; margin:0; }
 .cadastro-reprodutivo-moldura { display:grid; grid-template-rows:auto minmax(0,1fr) auto; border:1px solid var(--border); border-radius:12px; background:var(--card); overflow:hidden; }
 .cadastro-passos,.quadro-passos { display:flex; align-items:center; gap:16px; padding:16px 22px; border-bottom:1px solid var(--border); }
-.cadastro-passos button,.quadro-passos button { flex:1; display:flex; align-items:center; gap:8px; min-width:0; min-height:34px; font-size:14px; font-weight:650; text-align:left; }
+.cadastro-passos button,.quadro-passos button { flex:1; display:flex; align-items:center; gap:8px; min-width:0; min-height:var(--campo-altura); font-size:14px; font-weight:650; text-align:left; }
 .cadastro-passos button:last-child,.quadro-passos button:last-child { flex:0 1 auto; }
 .cadastro-passos button:not(:last-child)::after,.quadro-passos button:not(:last-child)::after { content:""; flex:1; min-width:10px; height:1px; margin-inline-start:8px; background:var(--border); }
 .cadastro-passos button:has(~ button[aria-current="step"])::after,.quadro-passos button:has(~ button[aria-current="step"])::after { background:var(--fin-control-border); }
@@ -226,7 +226,7 @@
 .cadastro-acompanhamento-controles label:has(input[role="switch"]) > span:first-child { margin-block-start:0; }
 .cadastro-acompanhamento-controles label:has(input[role="switch"]) > span:last-child { font-size:.875rem; line-height:1.4; }
 .cadastro-acompanhamento-prazo { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:0 8px; }
-.cadastro-protocolo-identificacao .cadastro-acompanhamento-prazo > label { display:block; text-align:end; font-size:.8125rem; color:var(--muted-foreground); }
+.cadastro-protocolo-identificacao .cadastro-acompanhamento-prazo > label { display:block; text-align:end; font-size:14px; color:var(--muted-foreground); }
 .cadastro-acompanhamento-prazo > input { width:4.5rem; margin-block:0; padding-inline:8px; }
 .cadastro-acompanhamento-prazo > [role="alert"] { grid-column:1/-1; }
 .cadastro-acompanhamento-resumo { border-top:1px solid var(--border); margin-top:14px; font-size:.875rem; }
@@ -260,7 +260,7 @@
 .quadro-dados-etapa { display:grid; gap:12px; }
 .quadro-dados-etapa > button { justify-self:start; }
 .quadro-dados-etapa label { display:grid; gap:6px; }
-.quadro-etapa-resumo dt { color:var(--muted-foreground); font-size:12px; }
+.quadro-etapa-resumo dt { color:var(--muted-foreground); font-size:14px; }
 .quadro-etapa-resumo dd { margin:3px 8px 0 0; font-weight:650; overflow-wrap:anywhere; }
 .quadro-item-procedimento { display:flex; align-items:center; justify-content:space-between; border:1px solid transparent; border-radius:6px; min-width:0; }
 .quadro-item-procedimento:has(:checked) { background:var(--secondary); border-color:var(--fin-control-border); }
@@ -299,7 +299,7 @@
 }
 @media (max-width:600px) {
   .cadastro-acompanhamento-linha { grid-template-columns:minmax(0,1fr); }
-  .cadastro-passos button,.quadro-passos button { font-size:12px; gap:5px; }
+  .cadastro-passos button,.quadro-passos button { font-size:14px; gap:5px; }
   .cadastro-passos button span,.quadro-passos button span { width:24px; height:24px; }
   .cadastro-passos button:not(:last-child)::after,.quadro-passos button:not(:last-child)::after { margin-inline-start:0; min-width:3px; }
   .cadastro-reprodutivo .cadastro-protocolo-editor,.cadastro-reprodutivo .cadastro-protocolo-resumo { padding:14px; }

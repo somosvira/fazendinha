@@ -14,11 +14,37 @@ typography:
   headline:
     fontFamily: '"Public Sans", "Helvetica Neue", Arial, sans-serif'
     fontSize: "24px"
+  section-title:
+    fontSize: "18px"
+    fontWeight: 700
+  block-title:
+    fontSize: "16px"
+    fontWeight: 700
+  dialog-title:
+    fontSize: "23px"
+    fontWeight: 700
   body:
     fontFamily: '"Public Sans", "Helvetica Neue", Arial, sans-serif'
+    fontSize: "16px"
+  label:
+    fontSize: "16px"
+    fontWeight: 500
+  button:
+    fontSize: "15px"
+  table-header:
+    fontSize: "14px"
+    fontWeight: 600
+  table-cell:
+    fontSize: "15px"
+  note:
+    fontSize: "14px"
+sizes:
+  control-height: "40px"
+  control-height-touch: "44px"
 rounded:
-  control: "6px"
+  control: "8px"
   panel: "8px"
+  dialog: "10px"
   tag: "4px"
 ---
 
@@ -35,6 +61,8 @@ Use a paleta do [tema compartilhado](src/styles/cooperativa-theme.css). Petróle
 ## Typography
 
 Use Public Sans e a escala do tema. Campos de mesma importância devem ter o mesmo tratamento. Diferencie título, rótulo, valor e ajuda. Aproxime unidades e datas dos valores a que pertencem.
+
+Nas áreas operacionais (Pecuária, Estoque e Configurações), a escala é a do [estilo aprovado](src/styles/operacional-aprovado.css): título de página 24px, título de seção 18px, título de bloco 16px, título de diálogo 23px, corpo, rótulos e campos 16px, botões 15px, cabeçalho de tabela 14px e célula 15px. Notas, datas, tags e metadados ficam em 14px, o menor tamanho de texto em tela. Campos, selects e botões têm a altura de controle (40px, ou 44px abaixo de 900px de largura) e cantos de 8px. Uma tela densa reduz espaço entre blocos, não o tamanho do texto nem a altura dos controles. O Financeiro mantém a própria escala densa.
 
 ## Layout
 

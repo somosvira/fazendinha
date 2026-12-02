@@ -4,7 +4,7 @@
 .programacao-layout{display:grid}
 .programacao-conteudo{min-width:0}.programacao-bloco{border:1px solid var(--border);border-radius:8px;background:var(--card);padding:20px;min-width:0}
 .programacao-bloco h2,.programacao-revisao h2{font-size:18px;font-weight:600;margin:0 0 20px}
-.programacao-resumo{display:grid;gap:6px;margin-bottom:24px}.programacao-resumo dt{font-size:12px;color:var(--muted-foreground);margin-top:12px}.programacao-resumo dd{margin:0;font-size:14px;overflow-wrap:anywhere}.programacao-acoes{display:flex;flex-direction:column;gap:10px}.programacao-acoes button{width:100%;white-space:normal}
+.programacao-resumo{display:grid;gap:6px;margin-bottom:24px}.programacao-resumo dt{font-size:14px;color:var(--muted-foreground);margin-top:12px}.programacao-resumo dd{margin:0;font-size:14px;overflow-wrap:anywhere}.programacao-acoes{display:flex;flex-direction:column;gap:10px}.programacao-acoes button{width:100%;white-space:normal}
 @media(max-width:1050px){.programar-protocolo{padding:20px}.programacao-bloco{padding:16px}}
 @media(max-width:760px){.programar-protocolo{padding:16px}}
 
@@ -124,7 +124,7 @@
 }
 .programacao-data label small {
   color: var(--muted-foreground);
-  font-size: .75rem;
+  font-size:14px;
   font-weight: 400;
 }
 
@@ -239,7 +239,7 @@
 .programacao-conferencia-cabecalho p,
 .programacao-conferencia-total {
   color: var(--muted-foreground);
-  font-size: .8125rem;
+  font-size:14px;
 }
 .programacao-conferencia-total {
   margin-inline-start: auto;
@@ -269,7 +269,7 @@
   border-radius: .375rem;
   background: var(--muted);
   padding: .25rem .5rem;
-  font-size: .75rem;
+  font-size:14px;
 }
 .programacao-calendario-modo[data-automatica="true"] {
   background: var(--accent);
@@ -293,7 +293,7 @@
   border-radius: .5rem;
   background: var(--muted);
   color: var(--muted-foreground);
-  font-size: .8125rem;
+  font-size:14px;
 }
 .programacao-conferencia-aviso svg {
   flex: none;
@@ -314,7 +314,7 @@
 /* O modelo ocupa toda a largura; o rascunho continua montado entre etapas. */
 
 .programacao-base-consumo{display:grid;gap:.2rem;margin:.75rem 0;padding:.75rem;border:1px solid var(--border);border-radius:.5rem;background:var(--muted)}
-.programacao-base-consumo span{font-size:.8125rem;color:var(--muted-foreground)}
+.programacao-base-consumo span{font-size:14px;color:var(--muted-foreground)}
 
 /* A moldura mantém navegação e resumo visíveis enquanto o conteúdo cresce. */
 .programar-protocolo {
@@ -394,7 +394,7 @@
   .programar-protocolo { display: block; height: auto; padding-bottom: 1rem; }
   .programacao-moldura { display: block; overflow: visible; }
   .programacao-moldura .programacao-passos { gap: .25rem; padding: .5rem; }
-  .programacao-passo { flex-direction: column; justify-content: center; gap: .25rem; font-size: .6875rem; text-align: center; }
+  .programacao-passo { flex-direction: column; justify-content: center; gap: .25rem; font-size:14px; text-align: center; }
   .programacao-moldura .programacao-layout { display: flex; flex-direction: column; overflow: visible; }
   .programacao-moldura .programacao-conteudo { overflow: visible; padding: 1rem; }
   .programacao-moldura .programacao-revisao { border-inline-start: 0; border-top: 1px solid var(--border); }

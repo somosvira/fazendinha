@@ -46,7 +46,7 @@
   border: 0;
   background: transparent;
   font-size: 15px;
-  min-height: 34px;
+  min-height: var(--campo-altura);
   padding: 0 12px;
 }
 .leite-icon {
