@@ -58,3 +58,14 @@ export async function resolverResponsavelCorrecaoTx(
 ): Promise<{ responsavel?: string | null; responsavelUsuarioId?: number | null }> {
   return podeEscolherResponsavel() ? resolverResponsavelTx(tx, input) : {};
 }
+
+/**
+ * Dados preparados agora e executados depois, fora da requisição (automações de protocolo): quem não é
+ * admin só prepara em nome próprio, porque na execução não há mais quem conferir.
+ */
+export function fixarResponsavelDoAutor<T extends { responsavel?: string | null; responsavelUsuarioId?: number | null }>(item: T): T {
+  const autor = usuarioDaRequisicao();
+  if (!autor || autor.id <= 0 || podeEscolherResponsavel(autor)) return item;
+  const { responsavelUsuarioId: _descartado, ...resto } = item;
+  return { ...resto, responsavel: autor.nome } as T;
+}

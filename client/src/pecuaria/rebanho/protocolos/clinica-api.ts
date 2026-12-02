@@ -14,7 +14,7 @@ export type DadosClinicos = CamposAvaliacaoContextual & DadosOrigemTentativa & {
   momento: string; responsavel: Responsavel; tipoExameId: string; formato?: FormatoClinico;
   informarResultado: boolean; resultado: string; resultados: ObservacaoExame[]; valorResultado: string; observacao: string; motivoDesvio: string;
   tipoTentativa: "IA" | "TE" | "COBERTURA"; origem: "ESTOQUE" | "SERVICO" | "DOCUMENTADA";
-  operacaoServicoId: string;
+  operacaoServicoId: string; idadeEmbriaoDias?: string;
   touroId: string; touroExternoId: string; tentativaId: string; gestacaoId: string; sexoFetal: string; finalidade: "DIAGNOSTICO" | "RECONFIRMACAO" | "SEXAGEM";
   motivoVinculoDesconhecido: string; retornoEm: string; previsaoParto: string; cienciaSanitaria: boolean; revisaoSanitaria?: string; cienciaRecalendarioLegado: boolean;
   reprodutorExterno: boolean;

@@ -115,6 +115,7 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
     ["sanidade/protocolos", "Protocolos sanitários", "modelos etapas versão"], ["sanidade/doencas", "Doenças", "sanidade diagnósticos"],
     ["sanidade/tipos-exame", "Tipos de exame", "formatos resultados sanidade"], ["sanidade/tipos-aplicacao", "Tipos de aplicação", "vacinas medicamentos sanidade"],
     ["reproducao/protocolos", "Modelos de protocolos reprodutivos", "reprodução protocolos modelos IATF TETF etapas"],
+    ["reproducao/previsao-parto", "Previsão de parto", "configuração parâmetros duração gestação idade embrião transferência"],
     ["reproducao/politica", "Política reprodutiva e acompanhamento", "reprodução aptidão idade peso PEV prazo diagnóstico reconfirmação"],
     ["reproducao/avaliacao", "Campos e encaminhamentos da avaliação", "reprodução catálogo avaliação exame útero ovários conduta"],
     ["reproducao/alertas", "Alertas operacionais da reprodução", "reprodução prazo atenção avaliação encaminhamento preparo"],

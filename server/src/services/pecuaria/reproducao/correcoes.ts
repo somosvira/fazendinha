@@ -61,6 +61,8 @@ async function previaTx(
       impedimentos.push(
         "Há avaliações/gestação válidas vinculadas: revise antes",
       );
+    if (await tx.partoAnimal.count({ where: { tentativaConfirmadaId: id, status: "VALIDO" } }))
+      impedimentos.push("Há um parto válido vinculado à tentativa. Revise o parto primeiro.");
     const tentativa = await tx.tentativaReprodutiva.findUniqueOrThrow({
       where: { id },
     });

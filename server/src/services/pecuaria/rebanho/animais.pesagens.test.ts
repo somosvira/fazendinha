@@ -10,6 +10,10 @@ const m = vi.hoisted(() => {
     localizacaoAnimal: { findMany: vi.fn(), findUniqueOrThrow: vi.fn(), update: vi.fn() },
     finalidadeAnimal: { findMany: vi.fn(), update: vi.fn() },
     exameAnimal: { findMany: vi.fn() },
+    partoDeclarado: { findMany: vi.fn(), count: vi.fn() },
+    partoAnimal: { count: vi.fn() },
+    criaParto: { findFirst: vi.fn() },
+    criaPartoDeclarado: { findFirst: vi.fn() },
     pesagem: { findMany: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn(), update: vi.fn(), delete: vi.fn() },
     itemOperacao: { findFirst: vi.fn().mockResolvedValue(null) },
     vinculoPesagemParto: { findMany: vi.fn(), count: vi.fn() },
@@ -28,7 +32,7 @@ const m = vi.hoisted(() => {
 vi.mock("../../../db.js", () => ({ prisma: m.db }));
 vi.mock("../transacao.js", () => ({ transacaoPecuaria: async (executar: (tx: typeof m.db) => Promise<unknown>) => executar(m.db) }));
 vi.mock("../bezerreiro/localizacao.js", () => ({ sincronizarLocalizacoesBezerreiroTx: vi.fn() }));
-vi.mock("../fatos.js", () => ({ conferirHistoricoDosFatos: m.conferirHistorico }));
+vi.mock("../fatos.js", () => ({ conferirHistoricoDosFatos: m.conferirHistorico, conferirFinalidadesComProducaoTx: vi.fn() }));
 vi.mock("../reproducao/alertas/produtor.js", () => ({ reconciliarAlertasReprodutivosAnimalTx: m.reconciliarAlertasReprodutivos }));
 
 import { buscarFicha, editar, editarPesagem, excluirPesagem } from "./animais.js";
@@ -62,6 +66,11 @@ beforeEach(() => {
   m.db.finalidadeAnimal.findMany.mockResolvedValue([]);
   m.db.pesagem.findMany.mockResolvedValue([]);
   m.db.exameAnimal.findMany.mockResolvedValue([]);
+  m.db.partoDeclarado.findMany.mockResolvedValue([]);
+  m.db.partoDeclarado.count.mockResolvedValue(0);
+  m.db.partoAnimal.count.mockResolvedValue(0);
+  m.db.criaParto.findFirst.mockResolvedValue(null);
+  m.db.criaPartoDeclarado.findFirst.mockResolvedValue(null);
   m.db.pesagem.findUnique.mockResolvedValue(peso);
   m.db.pesagem.update.mockResolvedValue(peso);
   m.db.vinculoPesagemParto.findMany.mockResolvedValue([]);

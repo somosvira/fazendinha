@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { podeEscolherResponsavel, resolverResponsavelCorrecaoTx, resolverResponsavelExigidoTx, resolverResponsavelTx } from "./responsaveis.js";
+import { fixarResponsavelDoAutor, podeEscolherResponsavel, resolverResponsavelCorrecaoTx, resolverResponsavelExigidoTx, resolverResponsavelTx } from "./responsaveis.js";
 import { comUsuario } from "../../auth/contexto-usuario.js";
 import type { UsuarioContexto } from "../../auth/sessao.js";
 import { RebanhoError } from "../rebanho/regras.js";
@@ -66,5 +66,11 @@ describe("quem pode escolher o responsável (#404)", () => {
     await comUsuario(usuario({ dono: true }), async () => {
       await expect(resolverResponsavelCorrecaoTx(tx, { responsavelUsuarioId: 7 })).resolves.toEqual({ responsavel: "Fellipe Martins", responsavelUsuarioId: 7 });
     });
+  });
+
+  it("automação preparada por quem não é admin guarda o próprio autor como responsável", () => {
+    const item = { tipo: "RETIRADA", responsavel: "Dr. Paulo", responsavelUsuarioId: 7 };
+    expect(comUsuario(usuario({}), () => fixarResponsavelDoAutor(item))).toEqual({ tipo: "RETIRADA", responsavel: "Operador Silva" });
+    expect(comUsuario(usuario({ dono: true }), () => fixarResponsavelDoAutor(item))).toEqual(item);
   });
 });
