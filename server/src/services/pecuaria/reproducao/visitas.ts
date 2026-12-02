@@ -1,4 +1,5 @@
 import { previsaoNaData, historicoTemporal } from "./leitura-previsao.js";
+import { resolverResponsavelTx } from "../responsaveis/responsaveis.js";
 import { permiteAvaliacaoAptidao } from "./elegibilidade.calc.js";
 import { obterElegibilidadesNaDataTx } from "./elegibilidade.js";
 import { registrarToqueAptidaoTx } from "./toque-aptidao.js";
@@ -97,7 +98,7 @@ export async function criarVisitaTx(tx: Prisma.TransactionClient, input: z.infer
   const { chave: _chave, ...dados } = input;
   const executar = async () => {
     const visita = await tx.visitaVeterinaria.create({
-      data: { ...dados, data: dia(input.data), criadoPorId: usuarioId },
+      data: { ...dados, ...(await resolverResponsavelTx(tx, input)), data: dia(input.data), criadoPorId: usuarioId },
     });
     await auditar(tx, {
       entidade: "VisitaVeterinaria", entidadeId: visita.id,
@@ -597,7 +598,7 @@ export async function confirmarAtividadeTx(
               const exameInput = exameSchema.parse({ ...(aptidaoClinica ? dadosExame : camposExame), ...(p.tarefaId ? { tarefaId: p.tarefaId } : {}) });
               if (aptidaoClinica) {
                 const toque = registrarToqueAptidaoSchema.parse({ chave: input.chave, animalId: p.animalId, propriedadeId: v.propriedadeId,
-                  data: exameInput.data, resultado: exameInput.resultadoOpcao, responsavel: exameInput.responsavel, retornoEm,
+                  data: exameInput.data, resultado: exameInput.resultadoOpcao, responsavel: exameInput.responsavel, responsavelUsuarioId: exameInput.responsavelUsuarioId, retornoEm,
                   observacao: exameInput.observacao, ...(p.tarefaId ? { tarefaId: p.tarefaId } : {}) });
                 fato = await registrarToqueAptidaoTx(tx, toque, usuarioId);
               } else fato = await registrarExameTx(tx, exameInput, usuarioId);

@@ -1,3 +1,4 @@
+import { resolverResponsavelTx } from "../responsaveis/responsaveis.js";
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../../db.js';
 import { exigirPeriodoAberto } from '../../financeiro/regras.js';
@@ -117,7 +118,7 @@ export async function confirmarOfertaTx(tx: Prisma.TransactionClient, input: Con
     }
     const config = await configuracaoTx(tx, input.propriedadeId);
     const dadosOferta = { perfilId: input.perfilId, propriedadeId: input.propriedadeId, data, ocorridoEm, horarioEstimado, ofertaProgramadaId: input.ofertaProgramadaId,
-      configuracaoId: config?.id, configuracaoSnapshot: config ? JSON.parse(JSON.stringify(config)) : Prisma.JsonNull, chave: input.chave, hash: hashDados(input), responsavel: input.responsavel, observacao: input.observacao, criadoPorId: usuarioId } satisfies Prisma.OfertaBezerreiroUncheckedCreateInput;
+      configuracaoId: config?.id, configuracaoSnapshot: config ? JSON.parse(JSON.stringify(config)) : Prisma.JsonNull, chave: input.chave, hash: hashDados(input), ...(await resolverResponsavelTx(tx, input)), observacao: input.observacao, criadoPorId: usuarioId } satisfies Prisma.OfertaBezerreiroUncheckedCreateInput;
     const oferta = await tx.ofertaBezerreiro.create({ data: dadosOferta });
     for (const g of input.grupos) {
       const esperado = previa.grupos.find(x => x.coleiraId === (g.coleiraId ?? null));

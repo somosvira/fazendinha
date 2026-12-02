@@ -1,4 +1,5 @@
 import { AvisosAplicacoesTablet } from "./AvisosAplicacoesTablet";
+import { CampoResponsavel, nomeResponsavel } from "../components/CampoResponsavel";
 import { useEffect, useRef, useState } from "react";
 import { Plus, Trash2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,7 @@ import { listarProdutos, type ProdutoDTO } from "../../../estoque/api";
 import { getUsuario } from "../../../lib/auth";
 import { contextoParcelas, salvarParcelas, confirmarParcelas } from "./parcelas-api";
 import type { ContextoParcelas, NaturezaParcela } from "./parcelas-types";
-import { aplicarParcelasSalvas, carenciasSessao, nomesNatureza, novaParcela, possuiContexto, prepararParcelas, reconciliarParcelas, selecionarParcelasAlteradas, type RascunhoParcela } from "./registro-parcelas-modelo";
+import { aplicarParcelasSalvas, carenciasSessao, nomesNatureza, novaParcela, possuiContexto, prepararParcelas, reconciliarParcelas, selecionarParcelasAlteradas, type RascunhoParcela, pessoaDaParcela } from "./registro-parcelas-modelo";
 import { dataValida, formatarLitros, hojeOperacional } from "./modelo";
 import { formatarDataBR } from "../lib/rotulos";
 import "./registro-ordenha.css";
@@ -196,7 +197,7 @@ export function RegistroOrdenha({ sitio, podeLancar, registroId, rascunhoId, aoO
                   {!p.tanqueId && <label>Identificação do recipiente<input className={classeInput} disabled={leitura} maxLength={160} value={p.recipiente} onChange={e => mudarParcela(p.chave, { recipiente: e.target.value })} /></label>}
                   <label>Régua (mm) · opcional<input className={classeInput} disabled={leitura} inputMode="decimal" value={p.regua} onChange={e => mudarParcela(p.chave, { regua: e.target.value })} /></label>
                   <label className="ordenha-campo-volume">Litros informados manualmente<input className={classeInput} disabled={leitura} inputMode="decimal" value={p.litros} onChange={e => mudarParcela(p.chave, { litros: e.target.value })} /></label>
-                  <label>Responsável<input className={classeInput} disabled={leitura} maxLength={160} value={p.responsavel} onChange={e => mudarParcela(p.chave, { responsavel: e.target.value })} /></label>
+                  <fieldset disabled={leitura} className="col-span-full grid min-w-0 gap-2 sm:max-w-md"><CampoResponsavel id={`parcela-responsavel-${p.chave}`} rotulo="Responsável" obrigatorio classeInput={`${classeInput} w-full`} valor={pessoaDaParcela(p)} onChange={v => mudarParcela(p.chave, { responsavelPessoa: v, responsavel: nomeResponsavel(v) })} /></fieldset>
                 </div>
                 <div className="leite-registro-linha"><span>{p.animais.length} animais identificados</span><Button type="button" variant="outline" onClick={() => setOrigens(p.chave)}>{leitura ? "Consultar animais" : "Conferir animais"}</Button>{!leitura && !p.id && <Button type="button" variant="ghost" aria-label={`Remover origem ${indice + 1} de ${nomesNatureza[natureza]}`} onClick={() => setRascunho(r => ({ ...r, alterado: true, parcelas: r.parcelas.filter(a => a.chave !== p.chave) }))}><Trash2 size={16} aria-hidden />Remover</Button>}</div>
                 {direta && <label>Justificativa do registro direto<textarea className={classeInput} disabled={leitura} required minLength={5} maxLength={1000} value={p.justificativa} onChange={e => mudarParcela(p.chave, { justificativa: e.target.value, direta: true })} /></label>}

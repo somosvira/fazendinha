@@ -8,6 +8,7 @@ import { dataOuHorario } from "./schemas.js";
 import { anteriorIatf, lerDataIatf } from "./horarios.calc.js";
 import { operacaoIdempotenteTx } from "./operacoes.js";
 import { reconciliarAlertasReprodutivosAnimalTx } from "./alertas/produtor.js";
+import { resolverResponsavelTx } from "../responsaveis/responsaveis.js";
 export const retiradaDispositivoAvulsaSchema = z
   .object({
     chave: z.string().uuid(),
@@ -15,6 +16,7 @@ export const retiradaDispositivoAvulsaSchema = z
     realizadaEm: dataOuHorario,
     confirmarRetiradaFisica: z.literal(true),
     responsavel: z.string().trim().max(160).optional(),
+    responsavelUsuarioId: z.number().int().positive().optional(),
     observacao: z.string().trim().min(5).max(1000),
   })
   .strict();
@@ -83,7 +85,7 @@ export async function registrarRetiradaDispositivoTx(
         precisaoTemporal: temporal.precisao,
         insercaoAplicacaoId: insercaoId,
         criadoPorId: usuarioId,
-        responsavel: input.responsavel,
+        ...(await resolverResponsavelTx(tx, input)),
         observacao: input.observacao,
       },
     });

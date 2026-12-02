@@ -11,6 +11,7 @@ export type TipoAtividade =
 export type RascunhoVisita = CamposAvaliacaoContextual & {
   resultadoAptidao?: "APTO" | "NAO_APTO" | "INCONCLUSIVO" | null; retornoAptidaoEm?: string | null;
   responsavel?: string;
+  responsavelUsuarioId?: number | null;
   tipoExameId?: string;
   formatoExameHash?: string;
   resultados?: import("../sanidade/CamposExame").ObservacaoExame[];

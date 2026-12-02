@@ -1,18 +1,19 @@
 import { origemTentativaVazia, validarMaterialTentativa } from "../reproducao/origem-tentativa";
+import { RESPONSAVEL_VAZIO, comoResponsavel, responsavelParaPayload } from "../components/CampoResponsavel";
 import { dataHoraISO } from "../reproducao/CampoDataIatf";
 import type { TarefaOperacional } from "./api";
 import type { DadosClinicos, ItemClinico, EntradaClinica } from "./clinica-api";
 export function dadosClinicosIniciais(tarefa: TarefaOperacional): DadosClinicos {
   const p = tarefa.tarefaOrigem.planejadoSnapshot?.etapa;
   const tipoTentativa = p?.tentativaTipo ?? p?.planoTentativa?.tipo ?? "IA";
-  return { ...origemTentativaVazia, momento: "", responsavel: "", tipoExameId: p?.planoExame?.tipoExameId ?? p?.planoAvaliacao?.tipoExameId ?? tarefa.tarefaOrigem.parametros?.tipoExameId ?? "",
+  return { ...origemTentativaVazia, momento: "", responsavel: RESPONSAVEL_VAZIO, tipoExameId: p?.planoExame?.tipoExameId ?? p?.planoAvaliacao?.tipoExameId ?? tarefa.tarefaOrigem.parametros?.tipoExameId ?? "",
     informarResultado: false, resultado: "", resultados: [], valorResultado: "", observacao: "", motivoDesvio: "", tipoTentativa, origem: tipoTentativa === "COBERTURA" ? "DOCUMENTADA" : "ESTOQUE", materialId: p?.planoTentativa?.materialId ?? "", operacaoServicoId: "", quantidade: p?.planoTentativa?.quantidade ? String(p.planoTentativa.quantidade) : "", touroId: "", touroExternoId: "", tentativaId: "", gestacaoId: "", sexoFetal: "", finalidade: p?.planoAvaliacao?.tipo ?? "DIAGNOSTICO", motivoVinculoDesconhecido: "", retornoEm: "", previsaoParto: "", cienciaSanitaria: false, cienciaRecalendarioLegado: false, reprodutorExterno: true };
 }
 export function montarItemClinico(tarefa: TarefaOperacional, d: DadosClinicos): ItemClinico {
   const tipo = tarefa.tarefaOrigem.tipo;
   if (tipo !== "EXAME" && tipo !== "TENTATIVA" && tipo !== "AVALIACAO") throw new Error("Esta ação não possui formulário clínico compatível.");
   const item: ItemClinico = { tipo, tarefaId: tarefa.id, animalId: tarefa.animal.id, propriedadeId: tarefa.propriedadeId, data: d.momento.slice(0, 10), realizadaEm: dataHoraISO(d.momento),
-    ...(d.responsavel.trim() ? { responsavel: d.responsavel.trim() } : {}), ...(d.motivoDesvio.trim() ? { desvio: { motivo: d.motivoDesvio.trim() } } : {}),
+    ...responsavelParaPayload(comoResponsavel(d.responsavel)), ...(d.motivoDesvio.trim() ? { desvio: { motivo: d.motivoDesvio.trim() } } : {}),
     cienciaRecalendarioLegado: d.cienciaRecalendarioLegado };
   if (tipo === "EXAME") {
     if (!d.tipoExameId || !d.formato?.formatoExameHash) throw new Error(`Selecione o tipo e confira o formato do exame de ${tarefa.animal.brinco}.`);

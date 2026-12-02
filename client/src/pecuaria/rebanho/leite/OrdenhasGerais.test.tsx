@@ -7,6 +7,8 @@ import { OrdenhasGerais } from "./OrdenhasGerais";
 import { consultarParcelas, contextoParcelas, salvarParcelas } from "./parcelas-api";
 import type { ConsultaParcelas, ContextoParcelas } from "./parcelas-types";
 import { chaveRascunhoOrdenha } from "./RegistroOrdenha";
+import { responsavelDeFora } from "../components/responsavel.fixture";
+vi.mock("../components/responsaveis-api", () => ({ listarResponsaveis: vi.fn().mockResolvedValue({ itens: [] }) }));
 vi.mock("./parcelas-api", () => ({ consultarParcelas: vi.fn(), contextoParcelas: vi.fn(), salvarParcelas: vi.fn(), confirmarParcelas: vi.fn() }));
 vi.mock("../../../propriedadeScope", () => ({ getPropriedadeAtiva: () => 1 }));
 vi.mock("../../../estoque/api", () => ({ listarProdutos: vi.fn(async () => []) }));
@@ -61,12 +63,12 @@ it("conflito de versão conserva os campos e não confirma estoque", async () =>
   vi.mocked(salvarParcelas).mockRejectedValue(new Error("A parcela foi alterada por outra pessoa. Confira a versão."));
   render(<OrdenhasGerais podeLancar />);
   fireEvent.change(await screen.findByLabelText("Litros informados manualmente"), { target: { value: "25" } });
-  fireEvent.change(screen.getByLabelText("Responsável"), { target: { value: "Maria" } });
+  await responsavelDeFora("Maria");
   fireEvent.change(screen.getByLabelText("Identificação do recipiente"), { target: { value: "Balde segregado" } });
   fireEvent.click(screen.getByRole("button", { name: "Salvar ordenha" }));
   await screen.findByText("A parcela foi alterada por outra pessoa. Confira a versão.");
   expect((screen.getByLabelText("Litros informados manualmente") as HTMLInputElement).value).toBe("25");
-  expect((screen.getByLabelText("Responsável") as HTMLInputElement).value).toBe("Maria");
+  expect((screen.getByLabelText("Nome do responsável") as HTMLInputElement).value).toBe("Maria");
 });
 it("permite parcelas adicionais da mesma natureza e não abre restrições sem contexto", async () => {
   history.replaceState(null, "", "/?leiteModo=registro&rascunhoOrdenha=r1&dataOperacional=2026-10-24");

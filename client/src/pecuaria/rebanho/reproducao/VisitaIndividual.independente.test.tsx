@@ -10,6 +10,7 @@ vi.mock("./AcoesReprodutivas", () => ({ AcoesReprodutivas: () => null }));
 import { Transcricao } from "./TranscricaoVisita";
 import type { AtividadeVisita, Visita } from "./visitas-api";
 import { mudarCampo } from "@/lib/controles.fixture";
+import { responsavelDeFora } from "../components/responsavel.fixture";
 const atividade: AtividadeVisita = { id: "at", nome: "Grupo livre", tipo: "AVALIACAO_REPRODUTIVA", extra: false, contexto: { percursoVisita: { versao: 1, origem: "LIVRE" } }, participantes: [
  { id: "pa", animalId: "a", ordem: 1, status: "PENDENTE", versaoRascunho: 1, snapshot: { brinco: "100", nome: "Aurora", lote: { id: "l", nome: "Lote preservado" } }, rascunho: { resultado: "NAO_AVALIADO", anotacaoOriginal: "Rascunho exclusivo Aurora" } },
  { id: "pb", animalId: "b", ordem: 2, status: "PENDENTE", versaoRascunho: 1, snapshot: { brinco: "200", nome: "Brisa", lote: { id: "l", nome: "Lote preservado" } }, rascunho: { resultado: "NAO_AVALIADO", anotacaoOriginal: "Rascunho exclusivo Brisa" } },
@@ -53,7 +54,7 @@ describe("seleção livre individual — contraprovas independentes", () => {
   expect(within(atendimento).getByRole("alert").textContent).toContain("Informe o responsável");
   const responsavel = within(atendimento).getByLabelText("Responsável pela avaliação de aptidão · 100");
   expect(document.activeElement).toBe(responsavel);
-  mudarCampo(responsavel, { target: { value: "Equipe de teste" } });
+  await responsavelDeFora("Equipe de teste", /^Responsável pela avaliação de aptidão · 100/, atendimento);
   expect(within(atendimento).queryByRole("alert")).toBeNull();
   fireEvent.click(revisar);
   const revisao = screen.getByRole("dialog", { name: "Revisar atendimento" });

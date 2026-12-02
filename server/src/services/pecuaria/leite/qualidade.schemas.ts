@@ -20,7 +20,7 @@ export const registrarQualidadeSchema = z.object({
   chave, propriedadeId: propriedadeLeiteSchema, data: dataLeiteSchema,
   tipoExameId: z.string().uuid(), formatoExameHash: z.string().regex(/^[a-f0-9]{64}$/),
   sujeito: sujeitoQualidadeSchema, resultados: observacoesExameSchema.default([]),
-  responsavel: texto(120).nullish(), anotacaoOriginal: texto(4000).nullish(),
+  responsavel: texto(120).nullish(), responsavelUsuarioId: z.number().int().positive().optional(), anotacaoOriginal: texto(4000).nullish(),
 }).strict();
 export const corrigirQualidadeSchema = z.object({
   ...datasQualidade,

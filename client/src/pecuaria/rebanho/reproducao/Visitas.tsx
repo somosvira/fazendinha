@@ -1,4 +1,5 @@
 import { DatePicker } from "../../../components/DatePicker";
+import { CampoResponsavel, RESPONSAVEL_VAZIO, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
 import { Ellipsis, Plus, Printer } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, CabecalhoTabela, dataBR, ErrorBox, PageHeader, PaginaFinanceira, Panel } from "../../../financeiro/financeiro-ui";
@@ -30,7 +31,7 @@ export function Visitas({ podeLancar }: { podeLancar: boolean }) {
   const [lista, setLista] = useState<VisitaResumo[]>([]), [visita, setVisita] = useState<Visita | null>(null);
   const [erro, setErro] = useState<string | null>(null), [carregando, setCarregando] = useState(false), [ocupado, setOcupado] = useState(false);
   const ocupadoRef = useRef(false);
-  const [data, setData] = useState(hoje()), [nome, setNome] = useState(""), [responsavel, setResponsavel] = useState("");
+  const [data, setData] = useState(hoje()), [nome, setNome] = useState(""), [responsavel, setResponsavel] = useState<Responsavel>(RESPONSAVEL_VAZIO);
   const [confirmarEncerramento, setConfirmarEncerramento] = useState(false);
   const [impressao, setImpressao] = useState<{ atividades: AtividadeVisita[]; nome?: string; data?: string } | null>(null);
   const criacaoRef = useRef<{ conteudo: string; chave: string } | null>(null);
@@ -148,12 +149,12 @@ export function Visitas({ podeLancar }: { podeLancar: boolean }) {
 
   return <PaginaFinanceira><div className={`print:hidden${mostraAtendimento ? " visita-fluxo visita-atendimento" : ""}`}>
     {rota.tipo === "lista" ? <>
-      <PageHeader eyebrow="" titulo="Visitas veterinárias" acao={podeLancar && <Button onClick={() => { criacaoRef.current=null; setData(hoje()); setNome(""); setResponsavel(""); navegarPara(`${caminhoLista}/nova`); setRota({ tipo: "nova" }); }}><Plus size={18} aria-hidden/>Nova visita</Button>}/>
+      <PageHeader eyebrow="" titulo="Visitas veterinárias" acao={podeLancar && <Button onClick={() => { criacaoRef.current=null; setData(hoje()); setNome(""); setResponsavel(RESPONSAVEL_VAZIO); navegarPara(`${caminhoLista}/nova`); setRota({ tipo: "nova" }); }}><Plus size={18} aria-hidden/>Nova visita</Button>}/>
       <ErrorBox erro={erro}/>{carregando && <EsqueletoTabela label="Carregando visitas" />}
       {!carregando && !erro && <ConsultaVisitas visitas={lista} propriedades={propriedades} podeLancar={podeLancar} sitioSelecionado={!!getPropriedadeAtiva()} onAbrir={id => { navegarPara(`/pecuaria/visitas/${encodeURIComponent(id)}`); setRota(parseRotaVisita(window.location.pathname, window.location.search)!); }}/>}
     </> : rota.tipo === "nova" ? <>
       <ErrorBox erro={erro}/>{sitioCadastro == null ? <><PageHeader titulo="Nova visita" acao={<Button secondary onClick={voltarLista}>Voltar às visitas</Button>} /><Empty>Selecione um sítio na barra lateral para criar a visita.</Empty></> : <EntradaVisita ocupado={ocupado} podeLancar={podeLancar} onVoltar={voltarLista} onContinuar={modo=>void executar(async()=>{
-        const dados={propriedadeId:propDaVisita(),data,nome,responsavel:responsavel||undefined};
+        const dados={propriedadeId:propDaVisita(),data,nome,...responsavelParaPayload(responsavel)};
         const conteudo=JSON.stringify(dados);if(criacaoRef.current?.conteudo!==conteudo)criacaoRef.current={conteudo,chave:crypto.randomUUID()};
         const v=await criarVisita({...dados,chave:criacaoRef.current!.chave});
         navegarPara(urlEtapaVisita(v.id,modo==="agenda"?"planejamento":"selecao",{modo}));setRota(parseRotaVisita(window.location.pathname,window.location.search)!);
@@ -161,7 +162,7 @@ export function Visitas({ podeLancar }: { podeLancar: boolean }) {
         <label>Nome da visita<input required minLength={2} maxLength={120} value={nome} onChange={e=>setNome(e.target.value)}/></label>
         <label>Data da visita<DatePicker required value={data} onChange={(valor) => setData(valor)} /></label>
         <div><span className="text-sm text-muted-foreground">Sítio da visita</span><p className="font-semibold">{propriedades.find(p => p.id === sitioCadastro)?.nome ?? "Sítio selecionado"}</p></div>
-        <label>Responsável (opcional)<input maxLength={160} value={responsavel} onChange={e=>setResponsavel(e.target.value)}/></label>
+        <CampoResponsavel id="visita-responsavel" rotulo="Responsável" classeInput="w-full" valor={responsavel} onChange={setResponsavel}/>
       </>}/>}
     </> : <>
       {!mostraEntrada && !mostraPlanner && !mostraAtendimento && <PageHeader eyebrow="" titulo={visita?.nome ?? "Visita veterinária"} descricao={visita ? `${visita.data.slice(0,10).split("-").reverse().join("/")} · ${propriedades.find(p=>p.id===visita.propriedadeId)?.nome ?? "Sítio"} · ${visita.status}` : "Carregando visita…"} acao={<div className="flex flex-wrap gap-2"><Button secondary onClick={voltarLista}>Voltar às visitas</Button>{visita && podeLancar && visita.status !== "ENCERRADA" && rota.etapa === "atendimento" && <Button secondary onClick={()=>irEtapa("planejamento")}>Planejar visita</Button>}{visita && podeLancar && visita.status !== "ENCERRADA" && <Button secondary onClick={()=>irEtapa("entrada")}>Adicionar grupo</Button>}{visita && podeLancar && <Button secondary disabled={ocupado} onClick={()=>void imprimir()}>Gerar lista para impressão</Button>}{visita && podeLancar && visita.status !== "ENCERRADA" && <Button secondary={rota.etapa !== "atendimento"} disabled={ocupado} onClick={() => setConfirmarEncerramento(true)}>Encerrar visita</Button>}</div>}/>}

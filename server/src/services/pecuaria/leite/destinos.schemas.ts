@@ -10,7 +10,7 @@ export const destinoInternoLeiteSchema = z.object({
   declaracaoOrigem: z.string().trim().min(10).max(1000),
   quantidadeDisponivelEsperadaLitros: litros,
   parcelas: z.array(parcela).min(1).max(200),
-  responsavel: z.string().trim().max(160).nullish(), observacao: z.string().trim().max(1000).nullish(),
+  responsavel: z.string().trim().max(160).nullish(), responsavelUsuarioId: z.number().int().positive().optional(), observacao: z.string().trim().max(1000).nullish(),
 }).strict().superRefine((valor, ctx) => {
   if (new Set(valor.parcelas.map(p => p.animalId)).size !== valor.parcelas.length)
     ctx.addIssue({ code: "custom", path: ["parcelas"], message: "Informe uma parcela explícita por animal" });

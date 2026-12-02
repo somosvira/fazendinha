@@ -51,4 +51,20 @@ describeComBanco("manejo e pesagem coletiva com PostgreSQL", () => {
     expect(await prisma.pesagem.findUnique({ where: { id: registrado.pesagemId! } })).toBeTruthy();
     expect((await registrarManejo(inputManejo, null)).id).toBe(registrado.id);
   });
+
+  it("responsável do manejo: pessoa da fazenda grava vínculo e nome; de fora só o nome (#404)", async () => {
+    const propriedade = await prisma.propriedade.create({ data: { nome: `Pec manejo responsavel ${run}` } });
+    propriedades.push(propriedade.id);
+    const pessoa = await prisma.usuario.create({ data: { nome: `Peão ${run}`, email: `peao-${run}@example.invalid`, papel: "operador", areas: ["pecuaria"], status: "ATIVO" } });
+    try {
+      const a = await cadastrar(cadastrarAnimalSchema.parse({ brinco: `MR${run}`, sexo: "M", origem: "COMPRADO", aptidao: "CORTE",
+        dataNascimento: "2024-01-01", dataEntrada: "2026-08-01", propriedadeId: propriedade.id }), null);
+      animais.push(a.id);
+      const comVinculo = await registrarManejo({ animalId: a.id, propriedadeId: propriedade.id, data: hojeFazenda(), tipo: "CASTRACAO", responsavelUsuarioId: pessoa.id }, null);
+      expect(await prisma.manejoAnimal.findUnique({ where: { id: comVinculo.id }, select: { responsavel: true, responsavelUsuarioId: true } })).toEqual({ responsavel: pessoa.nome, responsavelUsuarioId: pessoa.id });
+      await prisma.manejoAnimal.update({ where: { id: comVinculo.id }, data: { responsavelUsuarioId: null } });
+    } finally {
+      await prisma.usuario.delete({ where: { id: pessoa.id } });
+    }
+  });
 });

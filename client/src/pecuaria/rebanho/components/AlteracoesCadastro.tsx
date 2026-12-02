@@ -8,6 +8,7 @@
 
 import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button, Empty, ErrorBox } from "../../../financeiro/financeiro-ui";
 import { listarAuditoriaCadastro, RebanhoApiError } from "../api";
 import type { EntidadeCadastro, EntradaAuditoria } from "../types";
@@ -88,13 +89,14 @@ export function AlteracoesCadastro({ entidade, entidadeId, recarregarToken }: { 
             </div>
             <span className="shrink-0 text-sm text-ink-3">{formatarDataHoraBR(entrada.em)}</span>
           </button>
-          {aberto && temAlteracoes && <div className="overflow-x-auto px-4 pb-4">
-            <table className="w-full text-left text-sm consulta-tabela">
-              <thead className="text-ink-3"><tr><th className="py-1 pr-3 font-semibold">Campo</th><th className="py-1 pr-3 font-semibold">Antes</th><th className="py-1 pr-3 font-semibold">Depois</th></tr></thead>
-              <tbody className="divide-y divide-border">
-                {entrada.alteracoes.map((alt) => <tr key={alt.campo}><td className="py-1.5 pr-3">{alt.rotulo}</td><td className="py-1.5 pr-3 break-words">{alt.antes ?? "—"}</td><td className="py-1.5 pr-3 break-words">{alt.depois ?? "—"}</td></tr>)}
-              </tbody>
-            </table>
+          {aberto && temAlteracoes && <div className="px-4 pb-4">
+            <Table className="table-fixed" containerLabel={`Alterações: ${entrada.resumo}`}>
+              <colgroup><col className="w-1/4" /><col className="w-[37.5%]" /><col className="w-[37.5%]" /></colgroup>
+              <TableHeader><TableRow><TableHead>Campo</TableHead><TableHead>Antes</TableHead><TableHead>Depois</TableHead></TableRow></TableHeader>
+              <TableBody>
+                {entrada.alteracoes.map((alt) => <TableRow key={alt.campo}><TableCell className="whitespace-normal break-words">{alt.rotulo}</TableCell><TableCell className="whitespace-normal break-words">{alt.antes ?? "—"}</TableCell><TableCell className="whitespace-normal break-words">{alt.depois ?? "—"}</TableCell></TableRow>)}
+              </TableBody>
+            </Table>
           </div>}
         </div>;
       })}

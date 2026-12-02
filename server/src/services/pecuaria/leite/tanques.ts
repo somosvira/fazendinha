@@ -1,3 +1,4 @@
+import { resolverResponsavelExigidoTx } from "../responsaveis/responsaveis.js";
 import { z } from "zod";
 import {
   Prisma,
@@ -68,6 +69,7 @@ export function medicaoGeralDTO(
     natureza: m.natureza,
     animaisOrigem: m.animaisOrigem,
     responsavel: m.responsavel,
+    responsavelUsuarioId: m.responsavelUsuarioId,
     observacao: m.observacao,
     versao: m.versao,
     entradaId:
@@ -276,7 +278,7 @@ export async function salvarParcelasTx(tx: Prisma.TransactionClient, dados: Salv
   const salvas = [];
   for (const { p, anterior, contexto, origemLitros } of preparadas) {
     const valores = { litros: new Prisma.Decimal(p.litros), reguaMm: p.reguaMm == null ? null : new Prisma.Decimal(p.reguaMm), origemLitros,
-      natureza: p.natureza, animaisOrigem: p.animaisOrigem, recipiente: p.recipiente ?? null, responsavel: p.responsavel, observacao: p.observacao ?? null,
+      natureza: p.natureza, animaisOrigem: p.animaisOrigem, recipiente: p.recipiente ?? null, ...(await resolverResponsavelExigidoTx(tx, p)), observacao: p.observacao ?? null,
       declaracaoDireta: p.declaracaoDireta ?? Prisma.DbNull, primeiraOrdenhaColostro: p.primeiraOrdenhaColostro ?? null,
       criterioColostroSnapshot: contexto.snapshot };
     const salva = anterior

@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { ColostroCria } from "./ColostroCria";
 import { reqV4 } from "./api";
 import { mudarCampo } from "@/lib/controles.fixture";
+vi.mock("../components/responsaveis-api", () => ({ listarResponsaveis: vi.fn().mockResolvedValue({ itens: [] }) }));
 vi.mock("./api",()=>({reqV4:vi.fn()}));
 afterEach(()=>{cleanup();vi.clearAllMocks();});
 it("registra fornecimento à cria com unidade explícita, Brix zero e retry idempotente",async()=>{
@@ -31,7 +32,9 @@ it("corrige com versão e motivo sem transformar mL em litros informados",async(
   fireEvent.click(await screen.findByRole("button",{name:"Corrigir fornecimento"}));
   expect((screen.getByLabelText("Quantidade (opcional)") as HTMLInputElement).value).toBe("1500");
   mudarCampo(screen.getByLabelText("Motivo da correção"),{target:{value:"Correção do responsável"}});
-  mudarCampo(screen.getByLabelText("Responsável pelo fornecimento (opcional)"),{target:{value:"Maria"}});
+  fireEvent.click(screen.getByRole("combobox",{name:"Responsável pelo fornecimento"}));
+  fireEvent.click(await screen.findByRole("option",{name:"Pessoa de fora da fazenda…"}));
+  mudarCampo(screen.getByLabelText("Nome do responsável"),{target:{value:"Maria"}});
   fireEvent.click(screen.getByRole("button",{name:"Salvar fornecimento"}));
   await waitFor(()=>expect(reqV4).toHaveBeenCalledWith("/reproducao/colostro/f",expect.objectContaining({versaoEsperada:3,motivo:"Correção do responsável",quantidade:1500,unidade:"ML",responsavel:"Maria"}),"PATCH",1));
 });

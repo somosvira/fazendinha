@@ -32,7 +32,7 @@ const campos = {
   gestacaoId: uuid.nullish(), tipo: z.enum(["NORMAL", "DISTOCICO", "ABORTO", "NATIMORTO", "NASCIMENTO"]).optional(),
   desfecho: z.enum(["NASCIMENTO", "ABORTO"]).nullish(), induzido: z.boolean().nullish(), dificuldade: z.boolean().nullish(),
   assistenciaDescricao: texto, ocorridoEm: z.string().datetime({ offset: true }).nullish(), horarioEstimado: z.boolean().optional(),
-  retencaoPlacenta: z.boolean().nullish(), grauRetencaoPlacenta: z.number().int().min(1).max(3).nullish(), responsavel: z.string().trim().max(160).nullish(), observacao: texto,
+  retencaoPlacenta: z.boolean().nullish(), grauRetencaoPlacenta: z.number().int().min(1).max(3).nullish(), responsavel: z.string().trim().max(160).nullish(), responsavelUsuarioId: z.number().int().positive().nullish(), observacao: texto,
   ocorrenciaRetencao: ocorrenciaRetencaoSchema.optional(), pesoMatriz: pesoPartoSchema.optional(), escoreMatriz: escorePartoSchema.optional(),
 };
 function validarHorario(v: { ocorridoEm?: string | null; horarioEstimado?: boolean }, ctx: z.RefinementCtx) {

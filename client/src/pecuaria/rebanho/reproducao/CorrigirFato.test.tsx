@@ -15,8 +15,16 @@ import { lactacaoSecagem } from "./PesoSecagem.fixture";
 import { CorrigirFato } from "./CorrigirFato";
 import { obterReproducao, reqV4, type FatoReprodutivo } from "./api";
 vi.mock("../sanidade/api", () => ({ reqSanidade: vi.fn() }));
+vi.mock("../components/responsaveis-api", () => ({ listarResponsaveis: vi.fn().mockResolvedValue({ itens: [{ id: 3, nome: "Fellipe" }] }) }));
 vi.mock("./api", () => ({ obterReproducao: vi.fn(), reqV4: vi.fn() }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); setPropriedadeAtiva(null); });
+/** Responsável de fora da fazenda (#404): escolhe a opção e digita o nome. */
+async function responsavelDeFora(nome: string) {
+  fireEvent.click(screen.getByRole("combobox", { name: /Responsável pelo parto/ }));
+  fireEvent.click(await screen.findByRole("option", { name: "Pessoa de fora da fazenda…" }));
+  await alterarControle(screen.getByLabelText("Nome do responsável"), { target: { value: nome } });
+}
+
 it("desvincula parto somente por escolha explícita e conserva período físico da lactação", async () => {
   vi.mocked(obterReproducao).mockResolvedValue({
     lactacoes: [{id:"l",animalId:"a",propriedadeId:1,inicio:"2026-10-13",encerradaEm:null,partoId:"p"}],
@@ -72,7 +80,7 @@ it("complementa parto com CAS e não apaga campos intactos no retry", async()=>{
   vi.mocked(obterReproducao).mockResolvedValue({animais:[],tentativas:[],avaliacoes:[],restricoes:[],partos:[{id:"p",animalId:"a",data:"2026-10-13",tipo:"NORMAL",status:"VALIDO",versao:4,responsavel:"Maria",retencaoPlacenta:null}]});
   vi.mocked(reqV4).mockReset().mockRejectedValueOnce(new Error("Versão em conferência")).mockResolvedValueOnce({});
   render(<CorrigirFato tipo="parto" id="p" animalId="a" propriedadeId={1} onFechar={vi.fn()} onSalvo={vi.fn()}/>);
-  await waitFor(()=>expect((screen.getByLabelText("Responsável pelo parto (opcional)") as HTMLInputElement).value).toBe("Maria"));
+  await waitFor(()=>expect((screen.getByLabelText("Nome do responsável") as HTMLInputElement).value).toBe("Maria"));
   await alterarControle(screen.getByLabelText("Retenção de placenta"),{target:{value:"NAO"}});
   await alterarControle(screen.getByLabelText("Motivo da correção"),{target:{value:"Avaliação posterior do pós-parto"}});
   fireEvent.click(screen.getByRole("button",{name:"Salvar correção"}));
@@ -139,7 +147,7 @@ async function abrirCorrecaoAborto(alteracoes: Partial<FatoReprodutivo> = {}) {
 it("corrige outro campo do aborto legado sem inventar observação nem reenviar campos intactos", async () => {
   await abrirCorrecaoAborto();
   await alterarControle(screen.getByLabelText("Desfecho"), { target: { value: "ABORTO" } });
-  await alterarControle(screen.getByLabelText("Responsável pelo parto (opcional)"), { target: { value: "Maria" } });
+  await responsavelDeFora("Maria");
   expect(screen.getByLabelText("Observação")).toHaveProperty("required", false);
   fireEvent.click(screen.getByRole("button", { name: "Salvar correção" }));
   await waitFor(() => expect(reqV4).toHaveBeenCalled());

@@ -63,7 +63,7 @@ export type AplicacaoInput = {
   tarefaId?: string;
   ocorrenciaId?: string;
   origemInsumo: "BAIXA_ESTOQUE" | "INCLUSO_SERVICO" | "COMPRA_CONSUMO_DIRETO" | "SEM_ORIGEM_JUSTIFICADA";
-  nomeProdutoAplicado: string; produtoId?: string; /** Item do catálogo adotado ao confirmar; `categoriaId` só junto dele. Nunca com `produtoId`. */ produtoCatalogoId?: string; categoriaId?: string; dose: string; unidadeDose: string; responsavel?: string; via?: string; referenciaCarencia?: string;
+  nomeProdutoAplicado: string; produtoId?: string; /** Item do catálogo adotado ao confirmar; `categoriaId` só junto dele. Nunca com `produtoId`. */ produtoCatalogoId?: string; categoriaId?: string; dose: string; unidadeDose: string; responsavel?: string | null; responsavelUsuarioId?: number | null; via?: string; referenciaCarencia?: string;
   operacaoServicoId?: string; itemCompraDiretaId?: string; partidaId?: string; partidaCodigo?: string; partidaValidade?: string; cienciaValidadeDesconhecida?: boolean;
   justificativaSemOrigem?: string; estadoCarenciaLeite: EstadoPrazo; estadoCarenciaCarne: EstadoPrazo;
   documentacaoExcepcional?: boolean; motivoDocumentacaoExcepcional?: string;
