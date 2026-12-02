@@ -35,13 +35,21 @@ const categorias = [{ id: uid(11), nome: "Insumos" as const, ativo: true, ordem:
 const centros = [{ id: uid(20), nome: "Atividade leiteira", ativo: true, ordem: 0 }];
 const fornecedores = [{ id: uid(7), nome: "Cooperativa", documento: null, tipo: "FORNECEDOR" as const, telefone: null, email: null, ativo: true, referencias: 0 }];
 const produtoCriado = {
-  id: uid(99), nome: "Sal mineral", unidade: "KG",
+  id: uid(99), nome: "Sal mineral", unidade: "KG" as const,
   categoriaId: uid(11), categoriaNome: "Insumos" as const, ativo: true,
   categoria: { id: uid(11), nome: "Insumos", usoGenetico: false },
   centroCustoIds: [], centrosCusto: [], fornecedores: [],
 };
 
 describe("tipos de uso e validação dos perfis", () => {
+  it("envia a remoção explícita da identidade ao desmarcar o uso genético", async () => {
+    const produto = { ...produtoCriado, usoGenetico: true, materialGeneticoId: uid(89) };
+    mocks.editarProduto.mockResolvedValue(produto);
+    render(<FormProduto produto={produto} categorias={categorias} centros={[]} parceiros={[]} onSalvo={vi.fn()} onFechar={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Genético" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar produto" }));
+    await waitFor(() => expect(mocks.editarProduto).toHaveBeenCalledWith(produto.id, expect.objectContaining({ usoGenetico: false, materialGeneticoId: null })));
+  });
   it("editar categoria conserva usos e perfil, sem reenviar referência técnica histórica", async () => {
     const produto = { ...produtoCriado, unidade: "ML" as const, rastrearPartidas: true, usoSanitario: true, perfilSanitario: { carenciaLeiteHoras: 0, carenciaCarneHoras: 48, viaPadrao: "Intramuscular", referenciaTecnica: "Referência histórica" } };
     mocks.editarProduto.mockResolvedValue(produto);
@@ -108,7 +116,6 @@ describe("FormProduto sem props", () => {
     await alterarControle(screen.getByLabelText("Nome do produto"), { target: { value: "Sal mineral" } });
     await alterarControle(screen.getByLabelText("Unidade"), { target: { value: "KG" } });
     await alterarControle(screen.getByLabelText(/^Categoria/), { target: { value: uid(11) } });
-    fireEvent.click(screen.getByLabelText("Genético"));
     fireEvent.click(screen.getByRole("button", { name: "Criar produto" }));
 
     await waitFor(() => expect(mocks.criarProduto).toHaveBeenCalledWith(expect.objectContaining({ nome: "Sal mineral", unidade: "KG", categoriaId: uid(11), fornecedorIds: [uid(7)], centroCustoIds: [uid(20)] })));

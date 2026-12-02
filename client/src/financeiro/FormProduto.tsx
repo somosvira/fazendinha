@@ -1,6 +1,8 @@
 import "./form-produto.css";
+import { podeAcessarArea } from "../estoque/navegacao";
 import { AjudaCampo } from "@/components/Dica";
-import { Checkbox } from "@/components/ui/checkbox";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { SeletorMaterialCatalogo } from "@/pecuaria/rebanho/components/SeletorMaterialCatalogo";
 import { SelectCampo } from "./SelectCampo";
 import { Input } from "@/components/ui/input";
 import { type FormEvent, useEffect, useRef, useState } from "react";
@@ -96,6 +98,7 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
   const categorias = categoriasProp ?? categoriasCarregadas;
   const centros = centrosProp ?? centrosCarregados;
 
+  const [materialId, setMaterialId] = useState(produto?.materialGeneticoId ?? "");
   const [codigoReferencia, setCodigoReferencia] = useState(produto?.codigoReferencia ?? '');
   const [apresentacao, setApresentacao] = useState(produto?.apresentacao ?? '');
   const [observacao, setObservacao] = useState(produto?.observacao ?? '');
@@ -122,6 +125,7 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
   const [orientacaoUso, setOrientacaoUso] = useState(produto?.perfilSanitario?.orientacaoUso ?? "");
   const [tipoAplicacaoId, setTipoAplicacaoId] = useState(produto?.perfilSanitario?.tipoAplicacaoId ?? "");
   const [materiaSeca, setMateriaSeca] = useState(produto?.perfilNutricional?.materiaSecaPercentual ?? "");
+  const podeVerGenetica = podeAcessarArea("pecuaria");
   const [usos, setUsos] = useState({ usoGenetico: produto?.usoGenetico ?? false, usoSanitario: produto?.usoSanitario ?? false, usoNutricional: produto?.usoNutricional ?? false });
   const [rastrearPartidas, setRastrearPartidas] = useState(produto?.rastrearPartidas ?? false);
   const [centroCustoIds, setCentroCustoIds] = useState<string[]>(() => produto?.centroCustoIds ?? []);
@@ -146,6 +150,7 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
     if (nome.trim().length < 2) novosErros.nome = "Informe um nome com pelo menos 2 caracteres";
     if (minimo && Number(minimo) < 0) novosErros.minimoEstoque = "O estoque mínimo não pode ser negativo";
     if (!categoriaId) novosErros.categoriaId = "Produto precisa de uma categoria";
+    if (usos.usoGenetico && (!produto?.usoGenetico || produto?.materialGeneticoId) && !materialId) novosErros.materialGeneticoId = "Selecione o material genético.";
     const ms = materiaSeca.trim().replace(",", ".");
     if (usos.usoNutricional && ms && (!/^\d+(\.\d{1,2})?$/.test(ms) || Number(ms) < 0 || Number(ms) > 100)) novosErros.materiaSecaPercentual = "Informe a matéria seca entre 0% e 100%.";
     if (usos.usoSanitario) for (const [campo, destino, escolha, valor, permiteDesconhecida] of [
@@ -169,7 +174,10 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
       ...(adotado && origem.classificacaoTecnica === "catalogo" && classificacaoTecnicaId === efetivosBase.classificacaoTecnicaId ? {} : { classificacaoTecnicaId: classificacaoTecnicaId || null }),
       minimoEstoque: minimo === "" ? null : Number(minimo), categoriaId,
       centroCustoIds, fornecedorIds,
-      ...usos, ...(!produto ? { rastrearPartidas } : {}),
+      ...usos,
+      ...(podeVerGenetica && usos.usoGenetico && materialId ? { materialGeneticoId: materialId } : {}),
+      ...(podeVerGenetica && !usos.usoGenetico && produto?.materialGeneticoId ? { materialGeneticoId: null } : {}),
+      ...(!produto ? { rastrearPartidas } : {}),
       ...(usos.usoSanitario ? { perfilSanitario: { carenciaLeiteHoras: escolhaLeite === "SEM" ? 0 : escolhaLeite === "COM" ? Number(leite) : null, carenciaCarneHoras: escolhaCarne === "SEM" ? 0 : escolhaCarne === "COM" ? Number(carne) : null, viaPadrao: via || null, orientacaoUso: orientacaoUso.trim() || null, tipoAplicacaoId: tipoAplicacaoId || null } } : {}),
       ...(usos.usoNutricional ? { perfilNutricional: { materiaSecaPercentual: ms === "" ? null : Number(ms) } } : {}),
     };
@@ -203,7 +211,7 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
   const marca = (campo: CampoHerdavel) => adotado ? <OrigemCampo campo={campo} origem={origem[campo]} ocupado={restaurando || salvando} somenteLeitura={somenteLeitura} onRestaurar={restaurar} /> : null;
 
   const formId = "form-produto-financeiro";
-  return <PainelCadastro icon={Package} alteracoesExternas={catalogoAlterado || JSON.stringify(centroCustoIds) !== JSON.stringify(produto?.centroCustoIds ?? []) || JSON.stringify(fornecedorIds) !== JSON.stringify(produto?.fornecedores?.map(f => f.id) ?? [])} bloqueado={salvando} aberto titulo={produto ? `${somenteLeitura ? "Consultar" : "Editar"} ${produto.nome}` : "Novo produto"} onFechar={() => { if (!emCurso.current) onFechar(); }}
+  return <PainelCadastro icon={Package} alteracoesExternas={catalogoAlterado || materialId !== (produto?.materialGeneticoId ?? "") || JSON.stringify(centroCustoIds) !== JSON.stringify(produto?.centroCustoIds ?? []) || JSON.stringify(fornecedorIds) !== JSON.stringify(produto?.fornecedores?.map(f => f.id) ?? [])} bloqueado={salvando} aberto titulo={produto ? `${somenteLeitura ? "Consultar" : "Editar"} ${produto.nome}` : "Novo produto"} onFechar={() => { if (!emCurso.current) onFechar(); }}
     rodape={<><Button secondary onClick={onFechar} disabled={salvando}>{somenteLeitura ? "Fechar" : "Cancelar"}</Button>{!somenteLeitura && <Button type="submit" form={formId} disabled={salvando || carregando} carregando={salvando}>{salvando ? "Salvando…" : produto ? "Salvar produto" : "Criar produto"}</Button>}</>}>
     <form id={formId} onSubmit={submeter} className="grid gap-5" noValidate>
       <fieldset disabled={somenteLeitura} className="cadastro-grid grid min-w-0 gap-3 sm:grid-cols-2">
@@ -222,7 +230,20 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
       {adotado && <section aria-labelledby="produto-principios" className="grid gap-1 text-sm sm:col-span-2"><h4 id="produto-principios" className="font-medium">Princípios ativos</h4>{produto?.principiosAtivos?.length ? <ul className="flex flex-wrap gap-2">{produto.principiosAtivos.map(pa => <li key={pa.id} className="rounded-md border border-border bg-muted px-2 py-1 text-xs">{pa.nome}</li>)}</ul> : <p className="text-ink-3">Nenhum princípio ativo informado no catálogo.</p>}<p className="text-xs text-ink-3">Do catálogo; a fazenda não edita.</p></section>}
       <CampoFormulario id="produto-observacao" rotulo="Observações do produto">{p => <textarea {...p} maxLength={2000} value={observacao} onChange={e => setObservacao(e.target.value)} className={classeInput} />}</CampoFormulario>
       </section>
-      <fieldset className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-3"><legend className="px-1 text-sm font-semibold">Tipos de uso</legend>{TIPOS.map((t) => <div key={t.campo}><label className="flex items-center gap-2 text-sm"><Checkbox id={t.campo} aria-invalid={!!erros[t.campo]} aria-describedby={erros[t.campo] ? `${t.campo}-erro` : undefined}  checked={usos[t.campo]} onCheckedChange={(checked) => setUsos({ ...usos, [t.campo]: checked === true })} />{t.nome}</label>{erros[t.campo] && <p id={`${t.campo}-erro`} role="alert" className="text-xs text-destructive">{erros[t.campo]}</p>}</div>)}</fieldset>
+      <fieldset className="grid gap-2 sm:col-span-2">
+        <legend className="mb-1 text-sm font-semibold">Tipos de uso</legend>
+        <ToggleGroup type="multiple" variant="outline" aria-label="Tipos de uso" className="w-full"
+          value={TIPOS.filter(t => usos[t.campo]).map(t => t.campo)} disabled={somenteLeitura}
+          onValueChange={escolhas => setUsos({ usoGenetico: escolhas.includes("usoGenetico"),
+            usoSanitario: escolhas.includes("usoSanitario"), usoNutricional: escolhas.includes("usoNutricional") })}>
+          {TIPOS.map(t => <ToggleGroupItem key={t.campo} aria-label={t.nome} disabled={somenteLeitura || (t.campo === "usoGenetico" && !podeVerGenetica)} value={t.campo} className="min-h-10 flex-1 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">{t.nome}</ToggleGroupItem>)}
+        </ToggleGroup>
+        {TIPOS.filter(t => erros[t.campo]).map(t => <p key={t.campo} role="alert">{erros[t.campo]}</p>)}
+      </fieldset>
+      {usos.usoGenetico && podeVerGenetica && <div className="sm:col-span-2">
+        <SeletorMaterialCatalogo valor={materialId} onChange={setMaterialId} somenteLeitura={somenteLeitura} erro={erros.materialGeneticoId} />
+        {produto?.materialGeneticoId && <LinkInterno href={`/pecuaria/rebanho/cadastros?aba=material-genetico&material=${encodeURIComponent(produto.materialGeneticoId)}`} area="pecuaria">Consultar material genético</LinkInterno>}
+      </div>}
       <div className="grid gap-4 sm:grid-cols-2">
         <CampoFormulario id="produto-unidade" rotulo="Unidade" obrigatorio ajuda="Unidade em que o produto é comprado e baixado. Não pode mudar depois que houver movimento." erro={erros.unidade}>{(p) => <SelectCampo {...p} value={unidade} onValueChange={(valor) => setUnidade(valor as UnidadeMedida)} className={classeInput}>{UNIDADES_ORDENADAS.map((u) => <option key={u} value={u}>{rotuloUnidadeCompleto(u)}</option>)}</SelectCampo>}</CampoFormulario>
         <CampoFormulario id="produto-minimo" rotulo="Estoque mínimo" ajuda="Abaixo dessa quantidade o produto aparece com alerta na tela de Estoque." erro={erros.minimoEstoque}>{(p) => <Input {...p} type="number" min="0" step="0.01" value={minimo} onChange={(e) => setMinimo(e.target.value)} className={classeInput} />}</CampoFormulario>
@@ -239,7 +260,6 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
         <CampoFormulario id="produto-orientacao" rotulo="Orientação de uso (opcional)" erro={erros.orientacaoUso}>{(p) => <textarea {...p} maxLength={2000} value={orientacaoUso} onChange={e => setOrientacaoUso(e.target.value)} className={classeInput} />}</CampoFormulario>
       </fieldset>}
       {usos.usoNutricional && <CampoFormulario id="produto-ms" rotulo="Matéria seca (%)" erro={erros.materiaSecaPercentual}>{(p) => <Input {...p} type="text" inputMode="decimal" value={materiaSeca} onChange={(e) => setMateriaSeca(e.target.value)} className={classeInput} />}</CampoFormulario>}
-      {usos.usoGenetico && <div className="text-sm sm:col-span-2"><h3 className="font-semibold">Identidade genética</h3>{produto?.materialGeneticoId ? <LinkInterno href={`/pecuaria/rebanho/cadastros?aba=material-genetico&material=${encodeURIComponent(produto.materialGeneticoId)}`} area="pecuaria">Consultar material genético</LinkInterno> : <p className="text-ink-3">Nenhum material genético vinculado. A identidade permanece no cadastro de materiais genéticos.</p>}</div>}
       <CampoFormulario id="produto-conservacao" rotulo="Conservação e armazenamento">{p => <textarea {...p} maxLength={1000} value={conservacao} onChange={e => setConservacao(e.target.value)} className={classeInput} />}</CampoFormulario>
       {produto ? <PartidasProduto configuracao produtoId={produto.id} rastreado={rastrearPartidas} onMudou={() => setRastrearPartidas(true)} /> : <CampoFormulario id="produto-rastrear" rotulo="Controlar lotes por validade" ajuda="Entradas e saídas identificam o lote e a validade do produto. Depois de ativado, o controle não pode ser desligado.">{(p) => <SelectCampo {...p} pesquisavel={false} value={rastrearPartidas ? "SIM" : "NAO"} onValueChange={v => setRastrearPartidas(v === "SIM")} className={classeInput}><option value="NAO">Não</option><option value="SIM">Sim</option></SelectCampo>}</CampoFormulario>}
       <MultiSelect

@@ -61,6 +61,7 @@ afterAll(async () => {
   await prisma.programacaoProtocolo.deleteMany({ where: { propriedadeId: sitio } });
   await prisma.protocolo.deleteMany({ where: { id: { in: protocolos } } });
   await prisma.tipoExame.deleteMany({ where: { id: { in: tipos } } });
+  await prisma.produto.updateMany({ where: { id: { in: produtos } }, data: { materialGeneticoId: null } });
   await prisma.materialGenetico.deleteMany({ where: { produtoId: { in: produtos } } });
   await prisma.genitorExterno.deleteMany({ where: { id: { in: genitores } } });
   await limparMovimentosValorizadosFixture(produtos);
@@ -89,7 +90,7 @@ async function tarefa() {
 async function protocoloManejos(nome: string) {
   const produto = await prisma.produto.create({ data: { nome: `Material ${nome} ${run}`, usoGenetico: true } }); produtos.push(produto.id);
   const touro = await prisma.genitorExterno.create({ data: { nome: `Touro ${nome} ${run}`, sexo: "M" } }); genitores.push(touro.id);
-  const material = await prisma.materialGenetico.create({ data: { tipo: "SEMEN", produtoId: produto.id, touroExternoId: touro.id } });
+  const material = await prisma.materialGenetico.create({ data: { nome: produto.nome, tipo: "SEMEN", produtoId: produto.id, touroExternoId: touro.id } });
   const p = await iatf.criarProtocolo(protocoloSchema.parse({ nome: `${nome} ${run}`, versao: 1, publicado: true, etapas: [
     { nome: "Manejo inicial", tipo: "MANEJO", intervalo: 0, unidade: "DIAS" },
     { nome: "Manejo seguinte", tipo: "MANEJO", intervalo: 2, unidade: "DIAS" },
@@ -208,7 +209,7 @@ comBanco("tarefas, regularização e exames personalizados na base comum", () =>
     const animalId = await animal(), t = await tipo(true), exameSanitario = await tipo();
     const produto = await prisma.produto.create({ data: { nome: `Sêmen plano ${run}`, usoGenetico: true } }); produtos.push(produto.id);
     const touro = await prisma.genitorExterno.create({ data: { nome: `Touro ${run}`, sexo: "M" } }); genitores.push(touro.id);
-    const material = await prisma.materialGenetico.create({ data: { tipo: "SEMEN", produtoId: produto.id, touroExternoId: touro.id } });
+    const material = await prisma.materialGenetico.create({ data: { nome: produto.nome, tipo: "SEMEN", produtoId: produto.id, touroExternoId: touro.id } });
     const p = await iatf.criarProtocolo(protocoloSchema.parse({ nome: `Reprodução ${run}`, versao: 1, publicado: true, etapas: [
       { nome: "Diagnóstico personalizado", tipo: "AVALIACAO", intervalo: 0, unidade: "DIAS", planoAvaliacao: { tipo: "DIAGNOSTICO", tipoExameId: t.id } },
       { nome: "Exame sanitário", tipo: "EXAME", intervalo: 0, unidade: "DIAS", planoExame: { tipoExameId: exameSanitario.id } },

@@ -205,6 +205,7 @@ export const visitasRouter = new Hono()
                 propriedadeId: await resolverEscopoEscrita(c, b.propriedadeId),
               },
               usuarioV4(c),
+              podeVerValoresFinanceiros(getUsuario(c)),
             ),
           ),
         );

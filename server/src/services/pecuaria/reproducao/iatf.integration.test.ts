@@ -50,7 +50,7 @@ comBanco("IATF planejada, executada e reentrada — banco descartável", () => {
       data: { nome: `Touro IATF ${token}`, sexo: "M" },
     });
     const material = await prisma.materialGenetico.create({
-      data: { tipo: "SEMEN", produtoId: semen.id, touroExternoId: touro.id },
+      data: { nome: semen.nome, tipo: "SEMEN", produtoId: semen.id, touroExternoId: touro.id },
     });
     const tipo = await prisma.tipoAplicacaoSanitaria.create({
       data: { nome: `Aplicação IATF ${token}` },

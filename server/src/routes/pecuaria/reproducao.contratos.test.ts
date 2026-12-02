@@ -4,6 +4,12 @@ import { exigeArea } from "../../middleware/permissao.js";
 import { uid } from "../../lib/uid.fixture.js";
 
 const mocks = vi.hoisted(() => ({ catalogo:vi.fn(), criarCatalogo:vi.fn(), obterContexto:vi.fn(), previaAvaliacao:vi.fn(), leitura: vi.fn(), escrita: vi.fn(), painel: vi.fn(), tentativa: vi.fn(), avaliacao: vi.fn(), detalheVisita: vi.fn(), sugestoes: vi.fn(), confirmar: vi.fn(), programacoes: vi.fn(), programar: vi.fn(), iniciar: vi.fn(), reprogramar: vi.fn(), executar: vi.fn(), agenda: vi.fn(), previaPlanner: vi.fn(), tarefaVisita: vi.fn(), emitir: vi.fn(), obterEmissao: vi.fn(), indicadores: vi.fn(), partos: vi.fn(), manejoAptidao: vi.fn(), pesoSecagem: vi.fn(), encerrarLactacao: vi.fn() }));
+const configuracaoPrevisao = vi.hoisted(() => ({ obter: vi.fn(), salvar: vi.fn() }));
+vi.mock("../../services/pecuaria/reproducao/previsao-parto.js", async original => ({
+  ...await original<typeof import("../../services/pecuaria/reproducao/previsao-parto.js")>(),
+  obterConfiguracaoPrevisaoPartoTx: configuracaoPrevisao.obter,
+  salvarConfiguracaoPrevisaoParto: configuracaoPrevisao.salvar,
+}));
 vi.mock("../../services/pecuaria/reproducao/avaliacao-contextual.js", async original => ({ ...await original<typeof import("../../services/pecuaria/reproducao/avaliacao-contextual.js")>(), catalogoAvaliacao:mocks.catalogo, criarCatalogoAvaliacao:mocks.criarCatalogo, obterAvaliacaoContextual:mocks.obterContexto }));
 vi.mock("../../services/pecuaria/reproducao/manejo-aptidao.js", () => ({ consultarManejoAptidao: mocks.manejoAptidao }));
 vi.mock("../../services/propriedade.js", async original => ({ ...await original<typeof import("../../services/propriedade.js")>(), resolverEscopoLeitura: mocks.leitura, resolverEscopoEscrita: mocks.escrita }));
@@ -33,6 +39,33 @@ beforeEach(() => {
 });
 
 describe("V4: autorização e exposição de custos", () => {
+  it("consulta e configura a previsão de parto por sítio com autorização e autoria", async () => {
+    const rota = "/reproducao/configuracao-previsao-parto";
+    const leitura = app({ ...usuario, flags: [] });
+    const padrao = { duracaoGestacaoDias: 283, idadeEmbriaoReferenciaDias: 7 };
+    configuracaoPrevisao.obter.mockResolvedValue(padrao);
+    const resposta = await leitura.request(rota);
+    expect(resposta.status).toBe(200);
+    expect(await resposta.json()).toEqual(padrao);
+    expect(configuracaoPrevisao.obter).toHaveBeenCalledWith(expect.anything(), 2);
+
+    const parametros = { duracaoGestacaoDias: 280, idadeEmbriaoReferenciaDias: 8 };
+    const escrita = (corpo: typeof parametros) => ({
+      method: "PUT", headers: json, body: JSON.stringify({ propriedadeId: 9, ...corpo }),
+    });
+    expect((await leitura.request(rota, escrita(parametros))).status).toBe(403);
+    const rejeicao = await app().request(rota, escrita({ ...parametros, idadeEmbriaoReferenciaDias: 280 }));
+    expect(rejeicao.status).toBe(422);
+    expect(await rejeicao.json()).toMatchObject({ campo: "idadeEmbriaoReferenciaDias" });
+    expect(configuracaoPrevisao.salvar).not.toHaveBeenCalled();
+
+    mocks.escrita.mockResolvedValueOnce(9);
+    configuracaoPrevisao.salvar.mockResolvedValueOnce(parametros);
+    expect((await app().request(rota, escrita(parametros))).status).toBe(200);
+    expect(mocks.escrita).toHaveBeenCalledWith(expect.anything(), 9);
+    expect(configuracaoPrevisao.salvar).toHaveBeenCalledWith(9, parametros, 7);
+  });
+
   it("protege catálogo e prévia e aplica escopo e autoria", async () => {
     const dados = { ...base, tipoExameId:uid(3), resultado:"NAO_AVALIADO", avaliacaoContextual:{catalogoId:uid(4),itens:[],condutas:[]} };
     const cat = { chave:uid(1), propriedadeId:2, tipoExameId:uid(3), versaoEsperada:0, itens:[{codigo:"APTIDAO",rotulo:"Aptidão",tipo:"APTIDAO",contextos:["NOVILHA"]}], condutas:[] };

@@ -58,7 +58,7 @@ const submit = () =>
 describe("política de acompanhamento V2", () => {
   it("lê V1 e cria migração intencional sem preencher antecedência ou tolerância", async () => {
     render(<ConfiguracaoAcompanhamento propriedadeId={1} podeLancar />);
-    await screen.findByText(/Formato histórico V1/);
+    await screen.findByText(/Prazos vigentes · versão/);
     expect(
       screen.getByText("Diagnóstico: 0 dias após a tentativa"),
     ).toBeTruthy();
@@ -92,7 +92,7 @@ describe("política de acompanhamento V2", () => {
       return [politica];
     });
     render(<ConfiguracaoAcompanhamento propriedadeId={7} podeLancar />);
-    await screen.findByText(/Formato histórico V1/);
+    await screen.findByText(/Prazos vigentes · versão/);
     fireEvent.click(
       screen.getByRole("button", { name: "Configurar novos prazos" }),
     );
