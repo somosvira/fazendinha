@@ -25,7 +25,7 @@ export function PartosPosParto({ propriedadeId, podeLancar = false }: { propried
   const [pagina,setPagina]=useState(()=>Math.max(1,Math.floor(Number(new URLSearchParams(window.location.search).get("partosPagina"))||1)));
   useEffect(()=>{const restaurar=()=>setPagina(Math.max(1,Math.floor(Number(new URLSearchParams(window.location.search).get("partosPagina"))||1)));window.addEventListener("popstate",restaurar);return()=>window.removeEventListener("popstate",restaurar);},[]);
   useEffect(()=>{const url=new URL(window.location.href);pagina>1?url.searchParams.set("partosPagina",String(pagina)):url.searchParams.delete("partosPagina");window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash);},[pagina]);
-  const [registro, setRegistro] = useState<{ sitio: number; painel: PainelReprodutivo }>();
+  const [registro, setRegistro] = useState<{ sitio: number; painel: PainelReprodutivo; animalId?: string }>();
   const [abrindo, setAbrindo] = useState(false);
   const [erroRegistro, setErroRegistro] = useState("");
   async function abrirRegistro() {
@@ -60,12 +60,13 @@ export function PartosPosParto({ propriedadeId, podeLancar = false }: { propried
   const partos = consulta.filtrar(visivel?.partos ?? []).filter(p=>`${p.matriz.brinco} ${p.matriz.nome??""}`.toLocaleLowerCase("pt-BR").includes(busca.toLocaleLowerCase("pt-BR"))).sort((a, b) => b.data.localeCompare(a.data) || b.id.localeCompare(a.id));
   const paginas=Math.max(1,Math.ceil(partos.length/20)),atual=Math.min(pagina,paginas);
   return <div className="space-y-5">
-    {propriedadeId != null && <PartosPrevistos propriedadeId={propriedadeId}/>}
+    {propriedadeId != null && <PartosPrevistos key={`${propriedadeId}:${revisao}`} propriedadeId={propriedadeId}
+      onRegistrar={podeLancar ? (animalId, painel) => setRegistro({ sitio: propriedadeId, painel, animalId }) : undefined}/>}
     <section aria-label="Partos e pós-parto" className="space-y-4"><div className="repro-consulta-titulo flex flex-wrap items-center justify-between gap-3"><h2>Partos e pós-parto</h2>
       {podeLancar && propriedadeId != null && <Button disabled={abrindo} onClick={() => void abrirRegistro()}>{abrindo ? "Consultando matrizes…" : "Registrar parto"}</Button>}
     </div>
     <ErrorBox erro={erroRegistro} />
-    {registro && registro.sitio === propriedadeId && podeLancar && <RegistrarPartoConferido propriedadeId={registro.sitio} painel={registro.painel}
+    {registro && registro.sitio === propriedadeId && podeLancar && <RegistrarPartoConferido propriedadeId={registro.sitio} painel={registro.painel} animalInicial={registro.animalId}
       onFechar={() => setRegistro(undefined)} onSalvo={() => { setRegistro(undefined); setRevisao(v => v + 1); }} />}
     <BarraConsulta campos={consulta.campos} edicaoFiltros={consulta.edicao} criterios={consulta.criterios} resumo={visivel ? <span>{partos.length} de {visivel.totalPartos} partos no período</span> : undefined}>
 

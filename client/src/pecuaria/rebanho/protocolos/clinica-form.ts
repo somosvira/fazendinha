@@ -33,6 +33,7 @@ export function montarItemClinico(tarefa: TarefaOperacional, d: DadosClinicos): 
     const usaEstoque = d.tipoTentativa !== "COBERTURA" && d.origem === "ESTOQUE";
     Object.assign(item, {
       tipoTentativa: d.tipoTentativa, origem: d.origem, cienciaSanitaria: d.cienciaSanitaria,
+      ...(d.tipoTentativa === "TE" && d.idadeEmbriaoDias ? { idadeEmbriaoDias: Number(d.idadeEmbriaoDias) } : {}),
       ...(d.revisaoSanitaria ? { revisaoSanitaria: d.revisaoSanitaria } : {}),
       ...(d.tipoTentativa !== "COBERTURA" && d.materialId ? { materialId: d.materialId } : {}),
       ...(d.tipoTentativa === "COBERTURA" ? { touroId: d.touroId || undefined, touroExternoId: d.touroExternoId || undefined } : {}),

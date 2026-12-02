@@ -34,6 +34,7 @@ export type Gestacao = {
   sexoFetal?: string | null;
   previsaoParto?: string | null;
   tentativaId?: string | null;
+  temTentativaVinculada?: boolean;
   tipoEncerramento?:string|null;motivoEncerramento?:string|null;
   causaClinica?: { estado: "DESCONHECIDA" | "SUSPEITA" | "CONFIRMADA"; descricao?: string; evidencias?: string[] } | null;
 };
@@ -118,6 +119,7 @@ export type AnimalReprodutivo = ContextoTemporalAnimal & {
   restricoes: Restricao[];
 };
 export type FatoReprodutivo = CamposParto & {
+  idadeEmbriaoDias?: number | null;
   versao?: number;
   vinculosPesagem?: Array<{ id: string; sujeito: "MATRIZ" | "CRIA"; criaId: string | null; revogadoEm: string | null; pesagem: { id: string; data: string; pesoKg: number | string } }>;
   ocorrenciasRetencaoPlacenta?: Array<{ id: string; animalId: string; inicio: string; fim: string | null; status: string; doenca: { id: string; nome: string } }>;
@@ -140,7 +142,10 @@ export type FatoReprodutivo = CamposParto & {
   ciclo?: number;
   ordem?: number;
   gestacaoId?: string | null;
+  tentativaId?: string | null;
   tentativaConfirmadaId?: string | null;
+  tentativaDesconhecida?: boolean;
+  previsaoPartoNaData?: string | null;
   incluidoSaldoAnterior?: boolean;
   materialId?: string | null;
   propriedadeId?: number | null;
@@ -223,6 +228,7 @@ export type SituacaoInicialInput = FatoBase & {
   aptaDesde?: string | null;
 };
 export type TentativaInput = FatoBase & {
+  idadeEmbriaoDias?: number;
   motivoQuantidadeExcepcional?: string;
   tipo: "IA" | "TE" | "COBERTURA";
   origem: "ESTOQUE" | "SERVICO" | "DOCUMENTADA";
@@ -244,6 +250,7 @@ export type TentativaInput = FatoBase & {
   motivoDocumentacaoExcepcional?: string;
 };
 export type AvaliacaoInput = FatoBase & CamposAvaliacaoContextual & {
+  revisaoPrevisao?: string;
   responsavel?: string | null;
   demandaAcompanhamentoId?:string;
   formatoExameHash?: string;
@@ -282,6 +289,7 @@ export type CriaInput = {
   pesoKg?: number;
 };
 export type PartoInput = FatoBase & CamposParto & {
+  previsaoPartoConferida?: string | null;
   tentativaConfirmadaId?: string;
   semTentativa?: true;
   declaracaoId?: string;
@@ -324,6 +332,11 @@ export const obterReproducao = (animalId?: string, propriedadeId?: number) =>
     `/reproducao${animalId ? `?animalId=${encodeURIComponent(animalId)}` : ""}`,
     undefined, "GET", propriedadeId,
   );
+export type ParametrosPrevisaoParto = { duracaoGestacaoDias: number; idadeEmbriaoReferenciaDias: number };
+export const obterConfiguracaoPrevisaoParto = (propriedadeId: number, signal?: AbortSignal) =>
+  reqV4<ParametrosPrevisaoParto>("/reproducao/configuracao-previsao-parto", undefined, "GET", propriedadeId, signal);
+export const salvarConfiguracaoPrevisaoParto = (propriedadeId: number, parametros: ParametrosPrevisaoParto) =>
+  reqV4<ParametrosPrevisaoParto>("/reproducao/configuracao-previsao-parto", { ...parametros, propriedadeId }, "PUT", propriedadeId);
 export const registrarTentativa = (input: TentativaInput) =>
   reqV4<FatoReprodutivo>("/reproducao/tentativas", input);
 export type ReprodutorInterno = { id: string; brinco: string };

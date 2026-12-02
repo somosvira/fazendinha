@@ -76,6 +76,12 @@ Uma tentativa anulada não devolve automaticamente uma dose utilizada. A correç
 
 O diagnóstico positivo cria ou confirma a gestação conforme o fluxo. Reconfirmação e sexagem acrescentam evidência à mesma gestação. Origem sem tentativa conhecida é registrada explicitamente, sem inventar IA anterior.
 
+Em **Configurações → Pecuária → Reprodução → Previsão de parto**, escolha o sítio e informe a duração de referência da gestação e a idade de referência do embrião na transferência. Os padrões são 283 e 7 dias. Na IA, o DG positivo calcula a previsão a partir da data da inseminação. Na TE, desconta a idade do embrião da duração e soma o restante à data da transferência. Se a idade estiver documentada na TE, ela prevalece sobre o padrão do sítio. Uma previsão informada explicitamente no diagnóstico fica identificada como informada.
+
+Na **ficha do animal → Reprodução**, consulte a previsão em **Acompanhamento reprodutivo**. Abra a data para ver a origem e as revisões. Para corrigir a previsão daquela gestação, informe a nova data e o motivo. Quando o DG confirma uma gestação sem tentativa comprovada, a previsão pode ficar pendente. A alteração dos parâmetros do sítio vale para novos cálculos.
+
+Na lista **Partos previstos** ou no **Histórico de partos** da matriz, use **Registrar parto**. Na conferência, informe a data observada, confira a diferença em relação à previsão e confirme a tentativa da gestação antes de preencher **Parto e crias** e **Pós-parto**. Um parto observado antes ou depois da previsão conserva a data real. A previsão ultrapassada continua visível até o registro do desfecho.
+
 Perda precisa de explicação e pode ter causa desconhecida, suspeita ou confirmada. A autoria do lançamento não significa responsabilidade pela perda. Um negativo depois de positivo exige tratar a perda ou corrigir o diagnóstico; não pode apagar silenciosamente a gestação.
 
 Aborto é um desfecho de parto na contagem do sistema e participa da análise de perdas sem duplicação. Natimorto é identificado no nascimento e não gera animal ativo. Morte depois de nascimento vivo usa a baixa normal da cria. Gêmeos são várias crias de um único parto.
@@ -94,7 +100,7 @@ DEL conta dias desde o início da lactação, com D0 no início. Fica nulo após
 
 No formulário **Encerrar lactação**, peso é opcional: escolha **Não informar peso**, **Registrar pesagem** ou **Reutilizar pesagem existente**. A mesma pesagem fica no histórico do animal e na lactação encerrada. Depois, é possível acrescentar, corrigir, substituir ou retirar o vínculo com motivo e histórico. Registrar peso isoladamente não encerra lactação. Data e localização precisam corresponder ao encerramento comprovado; reutilizar conserva tipo, origem e precisão. Reabrir a lactação revoga o vínculo ativo, preservando a pesagem.
 
-Idade gestacional desde IA/cobertura vinculada é uma referência operacional. TE precisa considerar idade embrionária; o contexto atual conserva essa pendência em vez de tratar a data da transferência como fecundação exata. A análise de indicadores possui suas regras próprias de deslocamento, que não completam a ficha individual automaticamente.
+Idade gestacional desde IA/cobertura vinculada é uma referência operacional. Na TE, o contexto soma a idade embrionária documentada aos dias desde a transferência. Quando só há a idade de referência do sítio, ela serve para estimar a previsão de parto e a idade documentada permanece pendente. A análise de indicadores usa suas próprias regras de deslocamento.
 
 ## Protocolos e IATF
 

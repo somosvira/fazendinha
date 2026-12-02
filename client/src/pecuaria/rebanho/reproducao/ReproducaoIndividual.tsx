@@ -1,3 +1,5 @@
+import { PrevisaoPartoModal } from "./PrevisaoPartoModal";
+import { situacaoPrevisaoParto } from "./previsao-parto-api";
 import { RegistrarPartoConferido } from "./RegistrarPartoConferido";
 import { DeclararPartoModal, DetalhePartoDeclarado } from "./PartosDeclarados";
 import { listarPartosDeclarados, type PartoDeclarado } from "./maternidade-api";
@@ -7,9 +9,9 @@ import { listarDemandasAcompanhamento, type ResumoAcompanhamentos } from "./acom
 import { FormParticipacaoIndividual } from "../protocolos/FormParticipacaoIndividual";
 import { navegarPara } from "../../../router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CalendarDays, HeartPulse, Syringe, Baby, GitBranch, Target, History, ClipboardList, CircleDollarSign, Clock } from "lucide-react";
+import { CalendarDays, ChevronRight, HeartPulse, Syringe, Baby, GitBranch, Target, History, ClipboardList, CircleDollarSign, Clock } from "lucide-react";
 import { ErrorBox } from "../../../financeiro/financeiro-ui";
-import { formatBRDateISO } from "../../../lib/hoje";
+import { getHojeISO, formatBRDateISO } from "../../../lib/hoje";
 import { CustosDiretos } from "../custos/CustosDiretos";
 import { SecaoGeralAnimal } from "../components/SecaoGeralAnimal";
 import { obterReproducao, type PainelReprodutivo } from "./api";
@@ -45,6 +47,7 @@ function ConteudoReproducao({ animalId, propriedadeId, podeLancar, recarregarTok
   const [acao, setAcao] = useState<AcaoReprodutiva | null>(() => new URLSearchParams(window.location.search).get("acao") === "parto" && podeLancar ? "parto" : null);
   const [demanda, setDemanda] = useState<DemandaAcompanhamento | null>(null);
   const [relatoSelecionado, setRelatoSelecionado] = useState<PartoDeclarado>();
+  const [consultandoPrevisao, setConsultandoPrevisao] = useState(false);
   const [fato, setFato] = useState<FatoHistorico | null>(null);
   const { eventos: eventosProtocolos, erro: erroHistoricoProtocolos } = useHistoricoProtocolosReprodutivos(animalId, propriedadeId ?? undefined, recarregarToken + revisaoProtocolos);
   const geracao = useRef(0);
@@ -59,7 +62,10 @@ function ConteudoReproducao({ animalId, propriedadeId, podeLancar, recarregarTok
   const fatos: FatoHistorico[] = painel ? [
     ...painel.tentativas.map(f => ({ ...f, grupo: "Tentativa" })),
     ...painel.avaliacoes.map(f => ({ ...f, grupo: "Avaliação" })),
-    ...painel.partos.map(f => ({ ...f, grupo: "Parto" })),
+    ...painel.partos.map(f => ({
+      ...f, grupo: "Parto",
+      tecnicaTentativa: f.tentativaConfirmadaId ? painel.tentativas.find(t => t.id === f.tentativaConfirmadaId)?.tipo : undefined,
+    })),
     ...(painel.situacoesIniciais ?? []).map(f => ({ ...f, tipo: f.situacao, grupo: "Situação inicial" })),
     ...painel.restricoes.map(f => ({ ...f, data: f.data ?? "", grupo: "Restrição" })),
     ...(painel.gestacoes ?? []).flatMap(g => g.animalId ? [
@@ -107,6 +113,25 @@ function ConteudoReproducao({ animalId, propriedadeId, podeLancar, recarregarTok
   const saldoSemDetalhe = animal?.saldoSemDetalhe ?? 0;
   const resumo = animal?.resumoAcompanhamento ?? null;
   const referencia = resumo?.referencia;
+  const hoje = resumo?.dataReferencia ?? animal?.dataReferencia ?? getHojeISO();
+  const gestacao = animal?.situacao === "GESTANTE" && animal.gestacao?.status === "VALIDO" && !animal.gestacao.encerradaEm
+    ? animal.gestacao : null;
+  const previsao = gestacao?.previsaoParto;
+  const leituraPrevisao = previsao ? situacaoPrevisaoParto(previsao, hoje) : null;
+  const aguardando = animal?.situacao === "AGUARDANDO_DIAGNOSTICO";
+  const ultimaTentativa = animal?.ultimaTentativa;
+  const tentativaVinculadaId = gestacao && (painel?.gestacoes?.find(g => g.id === gestacao.id)?.tentativaId ?? gestacao.tentativaId);
+  const tentativaVinculada = tentativaVinculadaId ? painel?.tentativas.find(t => t.id === tentativaVinculadaId) : null;
+  const tentativaResumo = gestacao ? tentativaVinculada : (resumo?.tentativas ?? 0) > 0 ? ultimaTentativa : null;
+  const ultimoParto = painel?.partos.filter(p => p.animalId === animalId && p.status === "VALIDO" && p.desfecho !== "ABORTO" && p.tipo !== "ABORTO")
+    .reduce<string | undefined>((ultima, parto) => !ultima || parto.data > ultima ? parto.data : ultima, undefined);
+  const ultimoNegativo = ultimaTentativa && painel?.avaliacoes.find(a => a.animalId === animalId && a.status === "VALIDO" && a.resultado === "NEGATIVO" && a.tentativaId === ultimaTentativa.id);
+  const detalheSituacao = gestacao?.confirmadaEm ? `DG positivo em ${formatBRDateISO(gestacao.confirmadaEm)}`
+    : aguardando ? "A previsão será calculada após o diagnóstico positivo com tentativa vinculada."
+    : animal?.situacao === "DESCONHECIDA" ? "Situação inicial a confirmar."
+    : ultimoNegativo && (!referencia || ultimoNegativo.data > referencia.data) ? `DG negativo em ${formatBRDateISO(ultimoNegativo.data)}`
+    : referencia?.tipo === "PARTO" ? `Parto registrado em ${formatBRDateISO(referencia.data)}`
+    : animal?.situacao === "VAZIA" ? "Sem gestação em andamento." : undefined;
 
   const fecharFato = () => { setFato(null); const url = new URL(window.location.href); url.searchParams.delete("fatoId"); url.searchParams.delete("tentativaId"); window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash); };
   const fechar = () => { setAcao(null); setDemanda(null); const url = new URL(window.location.href); url.searchParams.delete("acao"); window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash); };
@@ -115,26 +140,40 @@ function ConteudoReproducao({ animalId, propriedadeId, podeLancar, recarregarTok
     <ErrorBox erro={erro}/>{erro && <Button variant="outline" onClick={() => void carregar()}>Tentar novamente</Button>}
     {carregando && <EsqueletoLista label="Carregando reprodução" />}
     {painel && <>
-      <SecaoGeralAnimal id="acompanhamento-reprodutivo" icon={GitBranch} titulo="Acompanhamento reprodutivo">
-        {animal ? <dl className="repro-metricas repro-metricas-com-icone">
-          <div><dt><HeartPulse aria-hidden="true"/>Situação reprodutiva</dt><dd>{rotulosReprodutivos[animal.situacao] ?? animal.situacao}</dd></div>
-          <div><dt><Syringe aria-hidden="true"/>{resumo && !referencia && resumo.tentativas > 0 ? "Tentativas registradas" : "Tentativas no ciclo"}</dt><dd>{!resumo ? "Contagem não informada" : !referencia && resumo.tentativas === 0 ? "Início não comprovado" : resumo.tentativas}</dd>{referencia ? <small>{`${referencia.tipo === "SITUACAO_INICIAL" ? "Situação inicial" : referencia.tipo === "ABORTO" ? "Aborto registrado" : "Último parto registrado"} · ${formatBRDateISO(referencia.data)}`}</small> : !resumo ? <small>Referência não informada</small> : null}</div>
-          <div><dt><Baby aria-hidden="true"/>Total de partos</dt><dd>{totalPartos}</dd></div>
+      <SecaoGeralAnimal id="acompanhamento-reprodutivo" icon={GitBranch} titulo="Acompanhamento reprodutivo" acao={animal ? <p className="text-xs text-ink-3">Referência · {formatBRDateISO(hoje)}</p> : undefined}>
+        {animal ? <dl className={`repro-metricas repro-metricas-com-icone repro-acompanhamento${gestacao ? " repro-acompanhamento-com-previsao" : ""}`}>
+          <div>
+            <dt><HeartPulse aria-hidden="true"/>Situação reprodutiva</dt>
+            <dd className={gestacao ? "text-primary" : ""}>{rotulosReprodutivos[animal.situacao] ?? animal.situacao}</dd>
+            {detalheSituacao && <small>{detalheSituacao}</small>}
+          </div>
+          {gestacao && <div className={leituraPrevisao?.ultrapassada ? "repro-previsao-ultrapassada" : ""}>
+            <dt><CalendarDays aria-hidden="true"/>Previsão de parto</dt>
+            <dd>
+              {sitioPartos && (previsao || podeLancar) ? <button type="button" className="repro-previsao-link" onClick={() => setConsultandoPrevisao(true)}>
+                {previsao ? formatBRDateISO(previsao) : "Informar previsão"}<ChevronRight aria-hidden="true" size={16}/>
+              </button> : previsao ? formatBRDateISO(previsao) : "Pendente"}
+            </dd>
+            <small>{leituraPrevisao?.texto ?? (gestacao.temTentativaVinculada || tentativaVinculadaId ? "Previsão pendente" : "Pendente · tentativa desconhecida")}</small>
+          </div>}
+          <div>
+            <dt><Syringe aria-hidden="true"/>{resumo && !referencia && resumo.tentativas > 0 ? "Tentativas registradas" : "Tentativas no ciclo"}</dt>
+            <dd>{!resumo ? "Contagem não informada" : !referencia && resumo.tentativas === 0 ? "Início não comprovado" : resumo.tentativas}</dd>
+            {tentativaResumo ? <small>{[tentativaResumo.tipo, formatBRDateISO(tentativaResumo.data)].filter(Boolean).join(" · ")}</small>
+              : referencia ? <small>{`${referencia.tipo === "SITUACAO_INICIAL" ? "Situação inicial" : referencia.tipo === "ABORTO" ? "Aborto registrado" : "Último parto registrado"} · ${formatBRDateISO(referencia.data)}`}</small>
+              : !resumo ? <small>Referência não informada</small> : null}
+          </div>
+          <div>
+            <dt><Baby aria-hidden="true"/>Total de partos</dt>
+            <dd>{totalPartos}</dd>
+            {ultimoParto && <small>Último em {formatBRDateISO(ultimoParto)}</small>}
+          </div>
         </dl> : <p className="text-sm text-ink-3">Consulta histórica neste sítio; o animal não pertence ao efetivo atual.</p>}
-        <SecaoReproducaoAnimal id="tentativas-animal" icon={Syringe} titulo="Tentativas reprodutivas" acao={podeLancar ? <Button onClick={() => {setDemanda(null);setAcao("tentativa");}}>Registrar tentativa</Button> : undefined}>
-          <HistoricoReprodutivo chaveUrl="tentativas" fatos={fatos.filter(f => f.grupo === "Tentativa")} animalId={animalId} propriedadeId={propriedadeId ?? undefined} onAbrir={setFato}/>
-        </SecaoReproducaoAnimal>
       </SecaoGeralAnimal>
-      <SecaoGeralAnimal id="gestacao-partos-animal" icon={Baby} titulo="Gestação e partos" acao={podeLancar ? <Button onClick={() => {setDemanda(null);setAcao("parto");}}>Registrar parto</Button> : undefined}>
-        <AcoesReprodutivas modo="gestacao" painel={painel} animalId={animalId} propriedadeId={propriedadeId ?? undefined} podeLancar={podeLancar} onMudou={atualizar}/>
-        <SecaoReproducaoAnimal id="partos-animal" icon={History} titulo="Histórico de partos" acao={podeLancar && animal && sitioPartos ? <Button variant="outline" onClick={() => setDeclarando(true)}>Informar parto anterior</Button> : undefined}>
-          <ErrorBox erro={erroDeclaracoes}/>
-          {!!saldoSemDetalhe && <p className="rounded bg-muted px-3 py-2 text-sm text-ink-3">Saldo anterior · {saldoSemDetalhe} {saldoSemDetalhe === 1 ? "parto sem detalhe" : "partos sem detalhe"}</p>}
-          <HistoricoReprodutivo chaveUrl="partos" fatos={[...fatos.filter(f => f.grupo === "Parto"), ...fatosDeclarados]} animalId={animalId} propriedadeId={propriedadeId ?? undefined} onAbrir={f => { if (f.declarado) setRelatoSelecionado(declarados.find(p => p.id === f.id)); else setFato(f); }}/>
-          <AcoesReprodutivas modo="crias" painel={painel} animalId={animalId} propriedadeId={propriedadeId ?? undefined} podeLancar={podeLancar} onMudou={atualizar}/>
-        </SecaoReproducaoAnimal>
+      <SecaoGeralAnimal id="tentativas-animal" icon={Syringe} titulo="Tentativas reprodutivas" acao={podeLancar && animal?.situacao === "VAZIA" ? <Button onClick={() => {setDemanda(null);setAcao("tentativa");}}>Registrar tentativa</Button> : undefined}>
+        <HistoricoReprodutivo chaveUrl="tentativas" fatos={fatos.filter(f => f.grupo === "Tentativa")} animalId={animalId} propriedadeId={propriedadeId ?? undefined} onAbrir={setFato}/>
       </SecaoGeralAnimal>
-      <SecaoGeralAnimal icon={Target} titulo="Aptidão e avaliações" id="aptidao-reprodutiva-animal" acao={podeLancar ? <Button onClick={() => {setDemanda(null);setAcao("avaliacao");}}>Avaliação avulsa</Button> : undefined}>
+      <SecaoGeralAnimal icon={Target} titulo="Aptidão e avaliações" id="aptidao-reprodutiva-animal" acao={podeLancar ? <Button onClick={() => {setDemanda(null);setAcao("avaliacao");}}>{aguardando || animal?.situacao === "DESCONHECIDA" ? "Registrar diagnóstico" : "Avaliação avulsa"}</Button> : undefined}>
         {animal && (propriedadeId != null ? <ElegibilidadeAnimal naFicha animalId={animalId} propriedadeId={propriedadeId} painel={painel} podeLancar={podeLancar} onMudou={() => void atualizar()}/> : <p>É necessário o sítio comprovado no histórico de localização.</p>)}
         <SecaoReproducaoAnimal titulo="Intervalos comprovados" icon={Clock}>
           {(painel.marcos?.intervalos ?? []).length ? <dl className="repro-metricas">{painel.marcos!.intervalos!.map(i => <div key={i.rotulo}><dt>{i.rotulo.replace(/primeiro serviço/gi, "primeira tentativa")}</dt><dd>{i.dias == null ? "Não aferido" : `${i.dias} dias`}</dd></div>)}</dl> : <p>Sem intervalos aferidos.</p>}
@@ -146,6 +185,18 @@ function ConteudoReproducao({ animalId, propriedadeId, podeLancar, recarregarTok
         {erroDemandas && <p role="alert">Acompanhamentos não consultados: {erroDemandas}</p>}
         {animal && propriedadeId != null && <DemandasAcompanhamento naFicha resumo={resumoDemandas} proxima={proximaDemanda} animalId={animalId} propriedadeId={propriedadeId} painel={painel} podeLancar={podeLancar} atualizacao={recarregarToken} onMudou={atualizar} onAvaliar={d => { setDemanda(d); setAcao("avaliacao"); }}/>}
       </SecaoGeralAnimal>
+      <SecaoGeralAnimal id="partos-animal" icon={History} titulo="Histórico de partos" acao={podeLancar && animal && sitioPartos ? <div className="flex flex-wrap gap-2">
+        <Button variant="outline" onClick={() => setDeclarando(true)}>Informar parto anterior</Button>
+        <Button variant={gestacao ? "default" : "outline"} onClick={() => {setDemanda(null);setAcao("parto");}}>{gestacao || aguardando ? "Registrar parto" : "Registrar parto avulso"}</Button>
+      </div> : undefined}>
+        <ErrorBox erro={erroDeclaracoes}/>
+        {!!saldoSemDetalhe && <p className="rounded bg-muted px-3 py-2 text-sm text-ink-3">Saldo anterior · {saldoSemDetalhe} {saldoSemDetalhe === 1 ? "parto sem detalhe" : "partos sem detalhe"}</p>}
+        <HistoricoReprodutivo chaveUrl="partos" fatos={[...fatos.filter(f => f.grupo === "Parto"), ...fatosDeclarados]} animalId={animalId} propriedadeId={propriedadeId ?? undefined} onAbrir={f => { if (f.declarado) setRelatoSelecionado(declarados.find(p => p.id === f.id)); else setFato(f); }}/>
+        <AcoesReprodutivas modo="crias" painel={painel} animalId={animalId} propriedadeId={propriedadeId ?? undefined} podeLancar={podeLancar} onMudou={atualizar}/>
+      </SecaoGeralAnimal>
+      {(gestacao || (painel.gestacoes ?? []).some(g => g.animalId === animalId && g.tipoEncerramento === "PERDA")) && <SecaoGeralAnimal id="gestacao-partos-animal" icon={Baby} titulo="Gestação">
+        <AcoesReprodutivas modo="gestacao" painel={painel} animalId={animalId} propriedadeId={propriedadeId ?? undefined} podeLancar={podeLancar} previsaoNoResumo onMudou={atualizar}/>
+      </SecaoGeralAnimal>}
       <SecaoGeralAnimal icon={ClipboardList} titulo="Protocolos reprodutivos" id="protocolos-reprodutivos-animal" acao={podeLancar && propriedadeId != null ? <Button onClick={() => setIniciandoProtocolo(true)}>Iniciar protocolo individual</Button> : undefined}>
         {iniciandoProtocolo && propriedadeId != null && <FormParticipacaoIndividual animalId={animalId} propriedadeId={propriedadeId} onFechar={() => setIniciandoProtocolo(false)} onSalvo={id => { setIniciandoProtocolo(false); navegarPara(`/pecuaria/reproducao/participacoes/${encodeURIComponent(id)}?sitio=${propriedadeId}&retorno=${encodeURIComponent(window.location.pathname + window.location.search)}`); }} />}
         <ProtocolosReprodutivosAnimal animalId={animalId} propriedadeId={propriedadeId ?? undefined} podeLancar={podeLancar} aoSalvar={() => void atualizar()} revisao={recarregarToken + revisaoProtocolos}/>
@@ -158,6 +209,10 @@ function ConteudoReproducao({ animalId, propriedadeId, podeLancar, recarregarTok
 
 
     </>}
+    {consultandoPrevisao && animal && gestacao && sitioPartos && <PrevisaoPartoModal
+      key={gestacao.id} animalId={animalId} animal={[animal.brinco, animal.nome].filter(Boolean).join(" · ")} propriedadeId={sitioPartos}
+      gestacaoId={gestacao.id} hoje={hoje} podeLancar={podeLancar} editarInicialmente={!previsao}
+      onFechar={() => setConsultandoPrevisao(false)} onSalvo={() => { setConsultandoPrevisao(false); void atualizar(); }}/>}
     {fato && <DetalheFato fato={fato} podeLancar={podeLancar} onFechar={fecharFato} onMudou={() => { fecharFato(); void atualizar(); }}/>}
     {relatoSelecionado && <DetalhePartoDeclarado detalhe={relatoSelecionado}
       edicao={podeLancar && animal && sitioPartos === relatoSelecionado.propriedadeId ? { animalId, sitio: relatoSelecionado.propriedadeId, aoSalvar: () => { setRelatoSelecionado(undefined); fecharFato(); void atualizar(); } } : undefined}

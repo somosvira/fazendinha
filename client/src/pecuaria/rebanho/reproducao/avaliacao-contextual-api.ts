@@ -74,6 +74,14 @@ export type DadosAvaliacaoContextual = CamposAvaliacaoContextual & {
   retornoAptidaoEm?: string | null;
   resultados?: Array<{ campo: string; valor: string | number | boolean }>;
 };
+export type PrevisaoDiagnostico = {
+  previsaoParto: string | null;
+  previsaoPartoOrigem?: "CALCULADA" | "INFORMADA" | null;
+  previsaoPartoDataBase?: string | null;
+  previsaoPartoDuracaoDias?: number | null;
+  previsaoPartoIdadeEmbriaoDias?: number | null;
+  previsaoPartoFonteIdadeEmbriao?: "SITIO" | "DOCUMENTADA" | null;
+};
 export type PreviaAvaliacaoContextual = {
   exame: {
     tipoExameId: string;
@@ -82,6 +90,7 @@ export type PreviaAvaliacaoContextual = {
     sexoFetal?: string | null;
     resultadoAptidao?: string | null;
     gestacaoCriada: boolean;
+    previsao?: PrevisaoDiagnostico | null;
   };
   itens: Array<
     ItemCatalogoAvaliacao & {

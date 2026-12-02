@@ -188,3 +188,24 @@
 .repro-individual .repro-historico .consulta-barra{padding:0;margin-bottom:16px;border:0;background:transparent}.repro-individual .repro-historico table.fin-tabela,.repro-individual .repro-demandas table{border:1px solid var(--border)!important;border-radius:10px!important}.repro-individual .repro-historico table.fin-tabela th,.repro-individual .repro-historico table.fin-tabela td{border-right:1px solid var(--border)!important;text-align:center!important}.repro-individual .repro-historico table.fin-tabela th:last-child,.repro-individual .repro-historico table.fin-tabela td:last-child{border-right:0!important}.repro-individual .repro-historico-tamanho{order:2}.repro-individual .repro-historico-tamanho select{min-height:32px!important;height:32px!important;font-size:12px!important}.repro-individual .repro-historico-rodape>[aria-label]{margin:0;padding:0;border:0}.repro-individual .repro-historico-tamanho label{font-size:12px!important}
 
 .repro-individual table.fin-tabela{border-collapse:separate!important;border-spacing:0!important;overflow:hidden}.repro-individual table.fin-tabela tbody tr:last-child td{border-bottom:0!important}
+
+.repro-individual .repro-acompanhamento-com-previsao{grid-template-columns:repeat(4,minmax(0,1fr))}
+.repro-individual .repro-acompanhamento>div{display:grid;grid-template-rows:subgrid;grid-row:span 3;row-gap:6px}
+.repro-individual .repro-acompanhamento dd,.repro-individual .repro-acompanhamento small{margin-top:0}
+.repro-individual .repro-acompanhamento dd{grid-row:2}
+.repro-individual .repro-acompanhamento small{grid-row:3}
+.repro-previsao-link{display:inline-flex;align-items:center;gap:4px;border-radius:var(--radius-btn,8px);text-align:left;color:var(--primary);cursor:pointer}
+.repro-previsao-link:hover{text-decoration:underline}
+.repro-previsao-link:focus-visible{outline:2px solid var(--primary);outline-offset:4px}
+.repro-previsao-link svg{flex:none}
+.repro-individual .repro-previsao-ultrapassada{background:var(--fin-warning-bg)}
+.repro-individual .repro-previsao-ultrapassada small{color:var(--warn)}
+@media(max-width:1100px) and (min-width:701px){
+ .repro-individual .repro-acompanhamento-com-previsao{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .repro-individual .repro-acompanhamento-com-previsao>div:nth-child(n+3){border-top:1px solid var(--border)}
+ .repro-individual .repro-acompanhamento-com-previsao>div:nth-child(3){border-left:0}
+}
+@media(max-width:700px){
+ .repro-individual .repro-acompanhamento-com-previsao{grid-template-columns:1fr}
+ .repro-individual .repro-acompanhamento>div{grid-template-rows:auto;grid-row:auto}
+}

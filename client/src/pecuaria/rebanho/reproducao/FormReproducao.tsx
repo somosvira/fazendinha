@@ -6,7 +6,8 @@ import { navegarPara } from "../../../router";
 import { useConferenciaImpactos } from "../sanidade/ConferenciaImpactos";
 import { AvaliacaoContextualCampos, type DadosFormularioContextual, type NecessidadeSelecionavel } from "./AvaliacaoContextualCampos";
 import { PreviaAvaliacaoContextual } from "./PreviaAvaliacaoContextual";
-import { conferirAvaliacaoContextual, contextoAvaliacao, type CamposAvaliacaoContextual, type PreviaAvaliacaoContextual as PreviaContextual } from "./avaliacao-contextual-api";
+import { consultarPrevisaoDG, ResumoPrevisaoDG } from "./PrevisaoDiagnostico";
+import { conferirAvaliacaoContextual, contextoAvaliacao, type CamposAvaliacaoContextual, type PrevisaoDiagnostico, type PreviaAvaliacaoContextual as PreviaContextual } from "./avaliacao-contextual-api";
 import { listarDemandasAcompanhamento } from "./acompanhamento-api";
 import { Button } from "../../../components/ui/button";
 import { DatePicker } from "../../../components/DatePicker";
@@ -180,6 +181,7 @@ export function FormReproducao({
   const escopoCatalogos = useRef<string | null>(null);
   const escopoServicos = useRef<string | null>(null);
   const [tipo, setTipo] = useState<TentativaInput["tipo"]>(tentativaRascunho?.tipo ?? tentativaInicial?.tipo ?? "IA");
+  const [idadeEmbriaoDias, setIdadeEmbriaoDias] = useState(String(tentativaRascunho?.idadeEmbriaoDias ?? ""));
   const [origem, setOrigem] = useState<TentativaInput["origem"]>(tentativaRascunho?.origem ?? (tentativaInicial && tentativaInicial.tipo !== "COBERTURA" ? "ESTOQUE" : "DOCUMENTADA"));
   const [dadosOrigem, setDadosOrigem] = useState({
     ...origemTentativaVazia,
@@ -264,7 +266,7 @@ export function FormReproducao({
     input: AvaliacaoInput;
     dados: PreviaContextual;
   } | null>(null);
-  const [previaConvencional, setPreviaConvencional] = useState<AvaliacaoInput | null>(null);
+  const [previaConvencional, setPreviaConvencional] = useState<{ input: AvaliacaoInput; previsao?: PrevisaoDiagnostico } | null>(null);
   const [necessidadesContextuais, setNecessidadesContextuais] = useState<
     Array<
       NecessidadeSelecionavel & {
@@ -549,7 +551,7 @@ export function FormReproducao({
     const { produtoId, materialId, quantidade, ...camposOrigem } = dadosOrigem;
     const usaEstoque = origem === "ESTOQUE" && tipo !== "COBERTURA";
     const touroInformado = tipo === "COBERTURA" ? touroSelecionado : "";
-    const payload = JSON.stringify({acao, revisaoSanitaria: previaSanitaria?.revisaoSanitaria, propriedadeId: sitioOperacao, animalId, data, tipo, origem, dadosOrigem, touro: touroInformado, cienciaSanitaria, servicoId, valorServico, responsavel, resultado, conduta, decisaoIatf, resultadoAptidao, retornoAptidaoEm, sexoFetal, finalidade, tipoExameId, resultados, tentativaId, motivo, anotacao, retorno, previsao, motivoVinculo, contextuais, dadosParto, crias, lactacao, situacao, classeReprodutiva, restricaoAte, acoesRestritas, restricao});
+    const payload = JSON.stringify({acao, revisaoSanitaria: previaSanitaria?.revisaoSanitaria, propriedadeId: sitioOperacao, animalId, data, tipo, idadeEmbriaoDias, origem, dadosOrigem, touro: touroInformado, cienciaSanitaria, servicoId, valorServico, responsavel, resultado, conduta, decisaoIatf, resultadoAptidao, retornoAptidaoEm, sexoFetal, finalidade, tipoExameId, resultados, tentativaId, motivo, anotacao, retorno, previsao, motivoVinculo, contextuais, dadosParto, crias, lactacao, situacao, classeReprodutiva, restricaoAte, acoesRestritas, restricao});
     if (envio.current?.payload !== payload) envio.current = { payload, chave: crypto.randomUUID() };
     const base = { chave: envio.current.chave, propriedadeId: sitioOperacao, animalId, data };
     try {
@@ -557,6 +559,7 @@ export function FormReproducao({
         await (onRegistrar ?? registrarTentativa)({
           ...base,
           tipo,
+          ...(tipo === "TE" && idadeEmbriaoDias !== "" ? { idadeEmbriaoDias: Number(idadeEmbriaoDias) } : {}),
           origem,
           ...(materialId && tipo !== "COBERTURA" ? { materialId } : {}),
           ...(touroInformado
@@ -606,8 +609,13 @@ export function FormReproducao({
           setPreviaContextual({input,dados});
           return;
         }
+        if (resultado === "POSITIVO" && tentativaId && !gestacaoDoFato && !input.previsaoParto) {
+          const calculo = await consultarPrevisaoDG(animalId, tentativaId, data, sitioOperacao);
+          setPreviaConvencional({ input: { ...input, revisaoPrevisao: calculo.revisaoPrevisao }, previsao: calculo });
+          return;
+        }
         if (pagina) {
-          setPreviaConvencional(input);
+          setPreviaConvencional({ input });
           return;
         }
         await (onRegistrar ?? registrarAvaliacao)(input);
@@ -689,7 +697,7 @@ export function FormReproducao({
     }
   }
   async function confirmarContextual() {
-    const input = previaContextual?.input ?? previaConvencional;
+    const input = previaContextual?.input ?? previaConvencional?.input;
     if (!input || confirmandoContextual.current) return;
     confirmandoContextual.current = true;
     setOcupado(true);
@@ -710,6 +718,7 @@ export function FormReproducao({
       setPreviaContextual(null);
       setPreviaConvencional(null);
     } catch (e) {
+      if (e instanceof RebanhoApiError && e.campo === "revisaoPrevisao") setPreviaConvencional(null);
       setErro(e instanceof Error ? e.message : String(e));
     } finally {
       confirmandoContextual.current = false;
@@ -749,7 +758,7 @@ export function FormReproducao({
       >
         <ConfirmDialog open={confirmarSaida} title="Descartar alterações?" message="A avaliação preenchida não será salva." confirmLabel="Descartar alterações" cancelLabel="Continuar editando" tone="danger" processando={ocupado} onConfirm={() => responderSaida(true)} onCancel={() => responderSaida(false)}/>
         <ErrorBox erro={erro} />
-        <>{previaContextual ? <PreviaAvaliacaoContextual dados={previaContextual.dados} /> : previaConvencional && <ConferenciaAvaliacao input={previaConvencional} animal={animal?.brinco ?? animalId} tipoExame={tipoExame} expandirVinculos={!!onRegistrar} />}</>
+        <>{previaContextual ? <PreviaAvaliacaoContextual dados={previaContextual.dados} /> : previaConvencional && <><ConferenciaAvaliacao input={previaConvencional.input} animal={animal?.brinco ?? animalId} tipoExame={tipoExame} expandirVinculos={!!onRegistrar} />{previaConvencional.previsao && <ResumoPrevisaoDG previsao={previaConvencional.previsao}/>}</>}</>
       </FormShellReproducao>
     );
   if (registroSalvo) return <FormShellReproducao inline={inline} pagina={pagina} titulo="Avaliação registrada" onFechar={onSalvo} bloqueado={false} rodape={<><Button variant="outline" onClick={onSalvo}>Concluir</Button><Button onClick={() => { try { onPrepararIatf?.([registroSalvo]); } catch { setErro("Diagnóstico já salvo. Não foi possível abrir a preparação; tente novamente sem registrar o diagnóstico outra vez."); } }}>Preparar próxima IATF</Button></>}><ErrorBox erro={erro} /><p role="status">Gestação não confirmada. Indicação para nova IATF registrada. A preparação exige revisão e confirmação próprias.</p></FormShellReproducao>;
@@ -823,6 +832,25 @@ export function FormReproducao({
                 ["TE", "Transferência de embrião"],
                 ["COBERTURA", "Cobertura"],
               ],
+            )}
+            {tipo === "TE" && (
+              <CampoFormulario
+                id="rep-idade-embriao"
+                rotulo="Idade documentada do embrião (dias)"
+                ajuda="Informe quando houver registro da idade na data da transferência. Em branco, a previsão usa a referência do sítio."
+              >
+                {(props) => (
+                  <Input
+                    {...props}
+                    type="number"
+                    min={0}
+                    max={365}
+                    step={1}
+                    value={idadeEmbriaoDias}
+                    onChange={e => setIdadeEmbriaoDias(e.target.value)}
+                  />
+                )}
+              </CampoFormulario>
             )}
             {seletor("origem", tipo === "COBERTURA" ? "Origem do reprodutor" : "Origem do material", origem, v => mudarOrigem(v as TentativaInput["origem"]), [
               ["DOCUMENTADA", "Origem documentada"],

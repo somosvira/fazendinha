@@ -15,7 +15,7 @@ import { obterOpcoesClinicas, type DadosClinicos, type AcompanhamentoClinico } f
 import { SelectCampo } from "@/financeiro/SelectCampo";
 export type TarefaClinica = TarefaOperacional & { acompanhamento?: AcompanhamentoClinico | null; acoes: TarefaOperacional["acoes"] & { reavaliar?: boolean } };
 type Props = { tarefa: TarefaOperacional; dados: DadosClinicos; onChange: (patch: Partial<DadosClinicos>) => void; identificacao?: string };
-export function CamposTentativaClinica({ tarefa, dados, onChange, identificacao }: Props) {
+export function CamposTentativaClinica({ tarefa, dados, onChange, identificacao, permiteIdadeEmbriao = true }: Props & { permiteIdadeEmbriao?: boolean }) {
   const [informarServico, setInformarServico] = useState(Boolean(dados.operacaoServicoId));
   const rotulo = (nome: string) => identificacao ? `${nome} · ${identificacao}` : nome;
   function mudarOrigem(origem: DadosClinicos["origem"], tipoTentativa = dados.tipoTentativa) {
@@ -42,6 +42,14 @@ export function CamposTentativaClinica({ tarefa, dados, onChange, identificacao 
         </SelectCampo>
       </label>
     </div>
+    {permiteIdadeEmbriao && dados.tipoTentativa === "TE" && (
+      <label>
+        {rotulo("Idade documentada do embrião (dias)")}
+        <input className={classeInput} type="number" min={0} max={365} step={1}
+          value={dados.idadeEmbriaoDias ?? ""}
+          onChange={e => onChange({ idadeEmbriaoDias: e.target.value })} />
+      </label>
+    )}
     {dados.tipoTentativa === "COBERTURA" && <>
       <label>{rotulo("Cadastro do reprodutor")}<SelectCampo className={classeInput} value={String(dados.reprodutorExterno)}
         onValueChange={valor => onChange({ reprodutorExterno: valor === "true", touroId: "", touroExternoId: "" })}>

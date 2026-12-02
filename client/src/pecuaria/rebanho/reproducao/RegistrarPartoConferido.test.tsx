@@ -9,6 +9,10 @@ import {
 } from "./maternidade-api";
 import { registrarParto } from "./api";
 import { RebanhoApiError } from "../api";
+const dataObservada = vi.hoisted(() => ({ valor: "2026-11-27" }));
+vi.mock("../../../lib/hoje", async importar => ({
+  ...(await importar<typeof import("../../../lib/hoje")>()), getHojeISO: () => "2026-11-27",
+}));
 
 vi.mock("./maternidade-api", () => ({
   consultarContextoParto: vi.fn(),
@@ -34,7 +38,7 @@ vi.mock("./FormReproducao", () => ({
           void onRegistrar({
             animalId: "receptora",
             propriedadeId: 1,
-            data: "2026-11-27",
+            data: dataObservada.valor,
             chave: "parto",
             iniciarLactacao: false,
             crias: [],
@@ -47,6 +51,7 @@ vi.mock("./FormReproducao", () => ({
   ),
 }));
 afterEach(() => {
+  dataObservada.valor = "2026-11-27";
   cleanup();
   vi.resetAllMocks();
 });
@@ -110,6 +115,7 @@ it("só abre o parto após confirmação e grava a tentativa selecionada", async
   abrir();
   expect(screen.queryByText("Parto e pós-parto")).toBeNull();
   expect(await screen.findByText("26/11/2026")).toBeTruthy();
+  expect(screen.getByText(/1 dia depois da previsão/)).toBeTruthy();
   expect(screen.getByText("Aurora")).toBeTruthy();
   expect(screen.getByText("Embrião cadastrado")).toBeTruthy();
   expect(screen.getByText("Embrião Aurora × Atlas")).toBeTruthy();
@@ -123,11 +129,28 @@ it("só abre o parto após confirmação e grava a tentativa selecionada", async
       expect.objectContaining({
         tentativaConfirmadaId: "t",
         gestacaoId: "g",
+        previsaoPartoConferida: "2026-11-26",
         data: "2026-11-27",
         animalId: "receptora",
       }),
     ),
   );
+});
+
+it("reconfere a data alterada no formulário e conserva o rascunho para a nova confirmação", async () => {
+  abrir();
+  await screen.findByText("Aurora");
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar tentativa e continuar" }));
+  dataObservada.valor = "2026-11-25";
+  const salvar = screen.getByRole("button", { name: "Salvar teste" });
+  fireEvent.click(salvar);
+  expect(await screen.findByText(/1 dia antes da previsão/)).toBeTruthy();
+  expect(registrarParto).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar tentativa e continuar" }));
+  fireEvent.click(salvar);
+  await vi.waitFor(() => expect(registrarParto).toHaveBeenCalledWith(expect.objectContaining({
+    data: "2026-11-25", tentativaConfirmadaId: "t", previsaoPartoConferida: "2026-11-26",
+  })));
 });
 
 it("repete o mesmo envio após perder a resposta sem descartar a confirmação", async () => {

@@ -14,6 +14,7 @@ import {
   type PartoDeclarado,
 } from "./maternidade-api";
 import { IdentificarParto, referenciaParto } from "./IdentificarParto";
+import { diferencaDiasParto } from "./previsao-parto-api";
 
 type Escolha = {
   tentativaId?: string;
@@ -121,10 +122,12 @@ export function RegistrarPartoConferido({
     nome: c.cria.nome ?? undefined, animalExistenteId: c.animalId,
   })), [escolha?.declaracao]);
   const previsao = escolha && !reconferir ? escolha.previsao : contexto?.gestacao?.previsaoParto;
+  const diferenca = previsao ? diferencaDiasParto(consultaData, previsao) : null;
   const genetica = tentativa?.geneticaSnapshot;
   const material = genetica?.material;
   const usouEstoque = tentativa?.origemMaterial === "ESTOQUE" || !!tentativa?.movimentoEstoqueId;
   const nomeMaterial = material?.nome ?? (!usouEstoque ? material?.nomeProduto : null);
+  const partida = material?.partida?.codigo || material?.partida?.numero;
   const maeGenetica = genetica?.mae?.nome || genetica?.mae?.brinco || genetica?.mae?.codigo;
   const paiGenetico = genetica?.pai?.nome || genetica?.pai?.brinco || genetica?.pai?.codigo;
   const tentativaEmOutroSitio = escolha && !reconferir ? !!escolha.tentativaId && !tentativa : contexto?.tentativaVinculadaForaDoSitio;
@@ -141,13 +144,17 @@ export function RegistrarPartoConferido({
       {usouEstoque && material?.nomeProduto && (
         <div>
           <dt className="text-ink-3">Produto utilizado</dt>
-          <dd>{material.nomeProduto}{material.partida?.codigo && ` · ${material.partida.codigo}`}</dd>
+          <dd>{material.nomeProduto}{partida && ` · ${partida}`}</dd>
         </div>
       )}
       <div>
         <dt className="text-ink-3">Mãe genética</dt>
         <dd>{maeGenetica || (tentativa.tipo === "TE" ? "Não informada" : matriz?.nome || matriz?.brinco || "Não informada")}</dd>
       </div>
+      {tentativa.tipo === "TE" && <div>
+        <dt className="text-ink-3">Receptora</dt>
+        <dd>{matriz?.brinco} {matriz?.nome}</dd>
+      </div>}
       {tentativa.tarefa && (
         <div>
           <dt className="text-ink-3">Protocolo</dt>
@@ -169,10 +176,18 @@ export function RegistrarPartoConferido({
   ) : null;
   async function salvar(parto: PartoInput) {
     if (!escolha) throw new Error("Confirme o contexto do parto.");
+    if (parto.data !== data) {
+      setContexto(null);
+      setReconferir(parto.data);
+      setDeclaracaoId(escolha.declaracao?.id ?? "");
+      setMotivoConferencia("A data observada mudou. Confira a previsão e o vínculo nesta data.");
+      throw new Error("Confira novamente a data observada do parto.");
+    }
     try {
       await registrarParto({
         ...parto,
         gestacaoId: escolha.gestacaoId ?? undefined,
+        previsaoPartoConferida: escolha.previsao?.slice(0, 10) ?? null,
         tentativaConfirmadaId: escolha.tentativaId,
         semTentativa: escolha.semTentativa,
         declaracaoId: escolha.declaracao?.id,
@@ -182,7 +197,7 @@ export function RegistrarPartoConferido({
           : c),
       });
     } catch (falha) {
-      if (falha instanceof RebanhoApiError && ["tentativaConfirmadaId", "gestacaoId", "declaracaoId"].includes(falha.campo ?? "")) {
+      if (falha instanceof RebanhoApiError && ["tentativaConfirmadaId", "gestacaoId", "declaracaoId", "previsaoPartoConferida"].includes(falha.campo ?? "")) {
         setContexto(null);
         setDeclaracoes(null);
         setReconferir(parto.data);
@@ -235,13 +250,18 @@ export function RegistrarPartoConferido({
                 >
                   Cancelar
                 </Button>
-                <Button
+                {(!contexto || contexto.tentativas.length > 0 || contexto.tentativaVinculadaForaDoSitio) && <Button
                   type="button"
                   disabled={!declaracoes || (!selecionada && !contexto?.tentativaVinculadaForaDoSitio)}
                   onClick={() => avancar()}
                 >
                   Confirmar tentativa e continuar
-                </Button>
+                </Button>}
+                {contexto && !contexto.gestacao?.tentativaId && (
+                  <Button type="button" secondary={contexto.tentativas.length > 0} disabled={!declaracoes} onClick={() => avancar(true)}>
+                    {contexto.gestacao ? "Confirmar gestação sem tentativa" : "Continuar sem tentativa"}
+                  </Button>
+                )}
               </div>
             )
           }
@@ -302,9 +322,10 @@ export function RegistrarPartoConferido({
               )}
               {!escolha && (
                 <label className="grid gap-1 text-sm">
-                  Data de referência
+                  Data observada do parto
                   <DatePicker
                     value={data}
+                    max={getHojeISO()}
                     onChange={(d) => {
                       setContexto(null);
                       setDeclaracaoId("");
@@ -346,6 +367,13 @@ export function RegistrarPartoConferido({
                     </p>
                   )}
                   {resumo}
+                  {contexto.gestacao && !tentativa && !tentativaEmOutroSitio && <p className="text-sm">
+                    Previsão de parto · {previsao ? dataBR(previsao) : "Não informada"}
+                  </p>}
+                  {diferenca !== null && <p role="status" className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
+                    {diferenca === 0 ? "Parto na data prevista." :
+                      `Confira a data observada: ${Math.abs(diferenca)} ${Math.abs(diferenca) === 1 ? "dia" : "dias"} ${diferenca < 0 ? "antes" : "depois"} da previsão.`}
+                  </p>}
                   {candidatas.length > 0 && (
                     <label className="grid gap-1 text-sm">
                       Declaração do mesmo parto
@@ -365,18 +393,6 @@ export function RegistrarPartoConferido({
                       </select>
                     </label>
                   )}
-                  <div className="flex flex-wrap gap-2 border-t border-border pt-3">
-                    {!contexto.gestacao?.tentativaId && (
-                      <Button
-                        type="button"
-                        secondary
-                        disabled={!declaracoes}
-                        onClick={() => avancar(true)}
-                      >
-                        {contexto.gestacao ? "Confirmar gestação sem tentativa" : "Continuar sem tentativa"}
-                      </Button>
-                    )}
-                  </div>
                 </>
               )}
               {!escolha && animalId && sitio && (
