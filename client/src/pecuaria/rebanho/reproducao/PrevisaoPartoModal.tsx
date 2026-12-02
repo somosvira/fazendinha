@@ -1,13 +1,10 @@
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { CalendarDays } from "lucide-react";
-import { DatePicker } from "../../../components/DatePicker";
 import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
-import { classeInput } from "../../../financeiro/PainelCadastro";
 import { formatBRDateISO } from "../../../lib/hoje";
-import { RebanhoApiError } from "../api";
 import { rotulosReprodutivos } from "./HistoricoReprodutivo";
-import { consultarPrevisaoParto, salvarPrevisaoParto, situacaoPrevisaoParto, type PrevisaoIndividual } from "./previsao-parto-api";
+import { consultarPrevisaoParto, situacaoPrevisaoParto, type PrevisaoIndividual } from "./previsao-parto-api";
 
 function Dado({ rotulo, children }: { rotulo: string; children: ReactNode }) {
   return <div className="min-w-0">
@@ -59,28 +56,18 @@ function DetalhesPrevisao({ gestacao, hoje }: { gestacao: PrevisaoIndividual; ho
 }
 
 export function PrevisaoPartoModal({
-  animalId, animal, propriedadeId, gestacaoId, hoje, podeLancar, editarInicialmente, onFechar, onSalvo,
+  animalId, animal, propriedadeId, gestacaoId, hoje, onFechar,
 }: {
   animalId: string;
   animal: string;
   propriedadeId: number;
   gestacaoId: string;
   hoje: string;
-  podeLancar: boolean;
-  editarInicialmente: boolean;
   onFechar: () => void;
-  onSalvo: () => void;
 }) {
-  const formulario = useId();
   const [gestacao, setGestacao] = useState<PrevisaoIndividual>();
-  const [editar, setEditar] = useState(false);
-  const [previsao, setPrevisao] = useState("");
-  const [motivo, setMotivo] = useState("");
   const [erro, setErro] = useState("");
-  const [salvando, setSalvando] = useState(false);
-  const [conflito, setConflito] = useState(false);
   const [recarregar, setRecarregar] = useState(0);
-  const emEdicao = editar && podeLancar;
   useEffect(() => {
     const controle = new AbortController();
     void consultarPrevisaoParto(animalId, propriedadeId, hoje, controle.signal).then(({ gestacao: resultado }) => {
@@ -90,66 +77,19 @@ export function PrevisaoPartoModal({
         return;
       }
       setGestacao(resultado);
-      setPrevisao(resultado.previsaoParto?.slice(0, 10) ?? "");
-      setEditar(editarInicialmente && !resultado.previsaoParto);
     }).catch(e => {
       if (!controle.signal.aborted) setErro(e instanceof Error ? e.message : String(e));
     });
     return () => controle.abort();
-  }, [animalId, propriedadeId, hoje, gestacaoId, editarInicialmente, recarregar]);
+  }, [animalId, propriedadeId, hoje, gestacaoId, recarregar]);
 
-  async function salvar(evento: FormEvent) {
-    evento.preventDefault();
-    if (!gestacao || !emEdicao || salvando || conflito) return;
-    if (!previsao || previsao < gestacao.confirmadaEm.slice(0, 10) || motivo.trim().length < 5) {
-      setErro("Informe uma data a partir do diagnóstico e descreva o motivo ou a fonte em pelo menos 5 caracteres.");
-      return;
-    }
-    setErro("");
-    setSalvando(true);
-    try {
-      await salvarPrevisaoParto(gestacao.id, propriedadeId, previsao, motivo.trim(), gestacao.previsaoParto?.slice(0, 10) ?? null);
-      onSalvo();
-    } catch (e) {
-      if (e instanceof RebanhoApiError && e.campo === "previsaoAnteriorConferida") {
-        setConflito(true);
-        setErro("A previsão foi revisada em outra sessão. Consulte a data vigente antes de salvar.");
-        return;
-      }
-      setErro(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSalvando(false);
-    }
-  }
-
-  function consultarNovamente() {
-    setErro("");
-    setConflito(false);
-    setEditar(false);
-    setGestacao(undefined);
-    setRecarregar(valor => valor + 1);
-  }
-
-  return <DialogFinanceiro titulo={emEdicao ? gestacao?.previsaoParto ? "Revisar previsão" : "Informar previsão" : "Previsão de parto"}
-    eyebrow={animal} onClose={() => { if (!salvando) onFechar(); }}
-    rodape={<div className="flex flex-wrap justify-end gap-2">
-      <Button secondary disabled={salvando} onClick={onFechar}>{emEdicao ? "Cancelar" : "Fechar"}</Button>
-      {emEdicao ? <Button type="submit" form={formulario} disabled={salvando || conflito}>{salvando ? "Salvando…" : "Salvar previsão"}</Button>
-        : gestacao && podeLancar && <Button onClick={() => setEditar(true)}>{gestacao.previsaoParto ? "Revisar previsão" : "Informar previsão"}</Button>}
-    </div>}>
+  return <DialogFinanceiro titulo="Previsão de parto" eyebrow={animal} onClose={onFechar}
+    rodape={<Button secondary onClick={onFechar}>Fechar</Button>}>
     <div className="grid gap-4 p-5">
       <ErrorBox erro={erro}/>
-      {conflito && <Button secondary onClick={consultarNovamente}>Consultar previsão vigente</Button>}
-      {!gestacao && (erro ? <Button secondary onClick={consultarNovamente}>Tentar novamente</Button>
-        : <p role="status" className="text-sm text-ink-3">Carregando previsão…</p>)}
-      {gestacao && (emEdicao ? <form id={formulario} className="grid gap-4" onSubmit={salvar}>
-        <label>Data prevista do parto
-          <DatePicker required disabled={salvando} min={gestacao.confirmadaEm.slice(0, 10)} className="mt-1.5" value={previsao} onChange={setPrevisao}/>
-        </label>
-        <label>Motivo ou fonte da previsão
-          <input required maxLength={1000} disabled={salvando} className={classeInput} value={motivo} onChange={e => setMotivo(e.target.value)}/>
-        </label>
-      </form> : <DetalhesPrevisao gestacao={gestacao} hoje={hoje}/>)}
+      {gestacao ? <DetalhesPrevisao gestacao={gestacao} hoje={hoje}/>
+        : erro ? <Button secondary onClick={() => { setErro(""); setRecarregar(valor => valor + 1); }}>Tentar novamente</Button>
+        : <p role="status" className="text-sm text-ink-3">Carregando previsão…</p>}
     </div>
   </DialogFinanceiro>;
 }

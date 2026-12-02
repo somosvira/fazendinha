@@ -21,15 +21,16 @@ export function duracaoGestacaoValida(dias: number): boolean {
 
 export function calcularPrevisaoParto({
   tentativa,
-  duracaoGestacaoDias = CONFIGURACAO_PADRAO_PREVISAO_PARTO.duracaoGestacaoDias,
+  duracaoGestacaoDias: duracaoTE = CONFIGURACAO_PADRAO_PREVISAO_PARTO.duracaoGestacaoDias,
   idadeEmbriaoReferenciaDias = CONFIGURACAO_PADRAO_PREVISAO_PARTO.idadeEmbriaoReferenciaDias,
 }: Partial<ParametrosPrevisaoParto> & {
   tentativa: { id: string; tipo: "IA" | "TE"; data: Date; idadeEmbriaoDias?: number | null };
 }) {
+  const duracaoGestacaoDias = tentativa.tipo === "IA" ? CONFIGURACAO_PADRAO_PREVISAO_PARTO.duracaoGestacaoDias : duracaoTE;
   if (!duracaoGestacaoValida(duracaoGestacaoDias)) {
     throw new RangeError("Duração de referência da gestação inválida.");
   }
-  if (!idadeEmbriaoValida(idadeEmbriaoReferenciaDias) || idadeEmbriaoReferenciaDias >= duracaoGestacaoDias) {
+  if (tentativa.tipo === "TE" && (!idadeEmbriaoValida(idadeEmbriaoReferenciaDias) || idadeEmbriaoReferenciaDias >= duracaoGestacaoDias)) {
     throw new RangeError("A idade de referência do embrião deve ser menor que a duração da gestação.");
   }
 

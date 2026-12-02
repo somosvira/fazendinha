@@ -3,7 +3,6 @@ import { abrirFiltrosConsulta, alterarControle, aplicarFiltrosConsulta } from ".
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getHojeISO } from "../../../lib/hoje";
-import { RebanhoApiError } from "../api";
 import { ReproducaoIndividual } from "./ReproducaoIndividual";
 import { obterReproducao, reqV4, type PainelReprodutivo } from "./api";
 vi.mock("./api", () => ({ obterReproducao: vi.fn(), reqV4: vi.fn() }));
@@ -294,9 +293,9 @@ function painelGestante(previsaoParto: string | null) {
  });
 }
 
-it("consulta a previsão ultrapassada, a base inicial e a revisão com autorização de leitura", async () => {
+it.each([true, false])("consulta a previsão ultrapassada e sua origem em modo de leitura (lançar: %s)", async podeLancar => {
  painelGestante("2026-12-10");
- render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar={false}/>);
+ render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar={podeLancar}/>);
  const data = await screen.findByRole("button", { name: "10/12/2026" });
  expect(screen.getByText("Previsão passou há 2 dias · sem parto registrado")).toBeTruthy();
  fireEvent.click(data);
@@ -309,45 +308,11 @@ it("consulta a previsão ultrapassada, a base inicial e a revisão com autoriza�
  expect(reqV4).toHaveBeenCalledWith("/reproducao/animais/a/previsao-parto?data=2026-12-12&propriedadeId=1", undefined, "GET", 1, expect.any(AbortSignal));
 });
 
-it("permite informar previsão pendente e recarrega a ficha após salvar", async () => {
+it("mostra a previsão pendente somente para consulta mesmo com permissão de lançamento", async () => {
  painelGestante(null);
  render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar/>);
- fireEvent.click(await screen.findByRole("button", { name: "Informar previsão" }));
- const motivo = await screen.findByLabelText("Motivo ou fonte da previsão");
- fireEvent.change(screen.getByLabelText("Data prevista do parto"), { target: { value: "2026-12-20" } });
- fireEvent.change(motivo, { target: { value: "  Estimativa em exame  " } });
- fireEvent.click(screen.getByRole("button", { name: "Salvar previsão" }));
- await waitFor(() => expect(reqV4).toHaveBeenCalledWith("/reproducao/gestacoes/g1/previsao", {
-   propriedadeId: 1, previsaoParto: "2026-12-20", motivo: "Estimativa em exame", origem: "CORRECAO", previsaoAnteriorConferida: null,
- }, "POST", 1));
- await waitFor(() => expect(obterReproducao).toHaveBeenCalledTimes(2));
- expect(screen.queryByRole("dialog")).toBeNull();
-});
-
-it("exige conferir a data vigente antes de reenviar uma revisão concorrente", async () => {
- painelGestante("2026-12-10");
- const carregar = vi.mocked(reqV4).getMockImplementation()!;
- vi.mocked(reqV4).mockImplementation(async (url, body) => {
-   if (url.endsWith("/gestacoes/g1/previsao")) {
-     throw new RebanhoApiError("Conflito", 409, "CONFLITO", "previsaoAnteriorConferida");
-   }
-   return carregar(url, body);
- });
- render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar/>);
- fireEvent.click(await screen.findByRole("button", { name: "10/12/2026" }));
- fireEvent.click(await screen.findByRole("button", { name: "Revisar previsão" }));
- const campo = screen.getByLabelText("Data prevista do parto") as HTMLInputElement;
- expect(campo.value).toBe("10/12/2026");
- fireEvent.change(campo, { target: { value: "2026-12-20" } });
- fireEvent.change(screen.getByLabelText("Motivo ou fonte da previsão"), { target: { value: "Estimativa atualizada" } });
- fireEvent.click(screen.getByRole("button", { name: "Salvar previsão" }));
- const consultar = await screen.findByRole("button", { name: "Consultar previsão vigente" });
- expect((screen.getByRole("button", { name: "Salvar previsão" }) as HTMLButtonElement).disabled).toBe(true);
- expect(reqV4).toHaveBeenCalledWith("/reproducao/gestacoes/g1/previsao", expect.objectContaining({
-   previsaoAnteriorConferida: "2026-12-10", previsaoParto: "2026-12-20",
- }), "POST", 1);
- fireEvent.click(consultar);
- expect(await screen.findByRole("button", { name: "Revisar previsão" })).toBeTruthy();
+ expect(await screen.findByText("Pendente · tentativa desconhecida")).toBeTruthy();
+ expect(screen.queryByRole("button", { name: "Informar previsão" })).toBeNull();
 });
 
 it("mostra a data observada, a origem e o desvio da previsão vigente à época do parto", async () => {

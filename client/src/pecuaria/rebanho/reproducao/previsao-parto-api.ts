@@ -32,13 +32,6 @@ export function consultarPrevisaoParto(animalId: string, propriedadeId: number, 
   );
 }
 
-export function salvarPrevisaoParto(gestacaoId: string, propriedadeId: number, previsaoParto: string, motivo: string, previsaoAnteriorConferida: string | null) {
-  return reqV4(
-    `/reproducao/gestacoes/${encodeURIComponent(gestacaoId)}/previsao`,
-    { propriedadeId, previsaoParto, motivo, origem: "CORRECAO", previsaoAnteriorConferida }, "POST", propriedadeId,
-  );
-}
-
 export function diferencaDiasParto(observada: string, prevista: string) {
   return (Date.parse(observada.slice(0, 10)) - Date.parse(prevista.slice(0, 10))) / 86_400_000;
 }

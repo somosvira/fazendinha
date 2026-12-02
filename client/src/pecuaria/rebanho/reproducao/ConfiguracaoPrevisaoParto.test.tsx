@@ -9,7 +9,7 @@ vi.mock("./api", () => ({
   salvarConfiguracaoPrevisaoParto: vi.fn().mockResolvedValue({ duracaoGestacaoDias: 280, idadeEmbriaoReferenciaDias: 8 }),
 }));
 
-const duracao = "Duração de referência da gestação (dias)";
+const duracao = "Prazo após a transferência de embrião (dias)";
 const idade = "Idade de referência do embrião na transferência (dias)";
 
 afterEach(() => {
@@ -20,12 +20,12 @@ afterEach(() => {
 it("salva os parâmetros no sítio consultado", async () => {
   render(<ConfiguracaoPrevisaoParto propriedadeId={5} podeLancar />);
   const campo = await screen.findByRole("spinbutton", { name: duracao });
-  expect(campo).toHaveProperty("value", "283");
+  expect(campo).toHaveProperty("value", "276");
   expect(screen.getByRole("spinbutton", { name: idade })).toHaveProperty("value", "7");
   expect(obterConfiguracaoPrevisaoParto).toHaveBeenCalledWith(5, expect.anything());
   fireEvent.change(campo, { target: { value: "" } });
   expect(screen.getByRole("spinbutton", { name: duracao })).toBe(campo);
-  fireEvent.change(campo, { target: { value: "280" } });
+  fireEvent.change(campo, { target: { value: "272" } });
   fireEvent.change(screen.getByRole("spinbutton", { name: idade }), { target: { value: "8" } });
   fireEvent.click(screen.getByRole("button", { name: "Salvar parâmetros" }));
   await waitFor(() => expect(salvarConfiguracaoPrevisaoParto).toHaveBeenCalledWith(

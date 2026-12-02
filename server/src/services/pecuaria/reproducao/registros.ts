@@ -452,12 +452,12 @@ export const criarTentativa = (
   );
 async function prepararPrevisaoInicialTx(tx: Prisma.TransactionClient, propriedadeId: number,
   tentativa: { id: string; tipo: string; data: Date; idadeEmbriaoDias: number | null } | null, informada?: string | null) {
-  if (informada || !tentativa || (tentativa.tipo !== "IA" && tentativa.tipo !== "TE")) {
+  if (!tentativa || (tentativa.tipo !== "IA" && tentativa.tipo !== "TE")) {
     return { previsaoParto: informada ? dia(informada) : null, previsaoPartoOrigem: informada ? "INFORMADA" as const : null,
       previsaoPartoDataBase: null, previsaoPartoTentativaId: null, previsaoPartoDuracaoDias: null,
       previsaoPartoIdadeEmbriaoDias: null, previsaoPartoFonteIdadeEmbriao: null };
   }
-  const parametros = await obterConfiguracaoPrevisaoPartoTx(tx, propriedadeId);
+  const parametros = tentativa.tipo === "TE" ? await obterConfiguracaoPrevisaoPartoTx(tx, propriedadeId) : {};
   try {
     return calcularPrevisaoParto({ ...parametros, tentativa: { ...tentativa, tipo: tentativa.tipo } });
   } catch (e) {
@@ -574,7 +574,7 @@ export async function prepararAvaliacaoTx(
   }
   if (input.retornoEm && dia(input.retornoEm) < data)
     erro("Retorno não pode anteceder a avaliação", "retornoEm");
-  if (input.previsaoParto && dia(input.previsaoParto) < data)
+  if (tentativa?.tipo !== "IA" && tentativa?.tipo !== "TE" && input.previsaoParto && dia(input.previsaoParto) < data)
     erro("Previsão de parto não pode anteceder o diagnóstico", "previsaoParto");
   await conferirConclusaoAptidaoTx(tx, { animalId: input.animalId, propriedadeId: input.propriedadeId, data, resultadoAptidao: input.resultadoAptidao, resultadoGestacional: input.resultado });
   const evidencia = await prepararEvidenciaAvaliacaoTx(tx, {

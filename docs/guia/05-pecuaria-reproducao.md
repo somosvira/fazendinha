@@ -76,9 +76,9 @@ Uma tentativa anulada não devolve automaticamente uma dose utilizada. A correç
 
 O diagnóstico positivo cria ou confirma a gestação conforme o fluxo. Reconfirmação e sexagem acrescentam evidência à mesma gestação. Origem sem tentativa conhecida é registrada explicitamente, sem inventar IA anterior.
 
-Em **Configurações → Pecuária → Reprodução → Previsão de parto**, escolha o sítio e informe a duração de referência da gestação e a idade de referência do embrião na transferência. Os padrões são 283 e 7 dias. Na IA, o DG positivo calcula a previsão a partir da data da inseminação. Na TE, desconta a idade do embrião da duração e soma o restante à data da transferência. Se a idade estiver documentada na TE, ela prevalece sobre o padrão do sítio. Uma previsão informada explicitamente no diagnóstico fica identificada como informada.
+Ao confirmar um DG positivo com IA vinculada, o sistema soma **283 dias à data da inseminação**. Na TE, o padrão é **276 dias após a transferência** de um embrião D7. Em **Configurações → Pecuária → Reprodução → Previsão de parto**, escolha o sítio para ajustar o prazo após a TE e a idade embrionária de referência. Se a tentativa documentar outra idade, o cálculo considera a diferença. Por exemplo, um embrião D8 com a configuração padrão antecipa a previsão em um dia. A configuração vale para novos cálculos.
 
-Na **ficha do animal → Reprodução**, consulte a previsão em **Acompanhamento reprodutivo**. Abra a data para ver a origem e as revisões. Para corrigir a previsão daquela gestação, informe a nova data e o motivo. Quando o DG confirma uma gestação sem tentativa comprovada, a previsão pode ficar pendente. A alteração dos parâmetros do sítio vale para novos cálculos.
+Na **ficha do animal → Reprodução**, consulte a previsão em **Acompanhamento reprodutivo**. Abra a data para conferir a tentativa, o cálculo e as revisões históricas. Um DG sem tentativa comprovada pode deixar a previsão pendente.
 
 Na lista **Partos previstos** ou no **Histórico de partos** da matriz, use **Registrar parto**. Na conferência, informe a data observada, confira a diferença em relação à previsão e confirme a tentativa da gestação antes de preencher **Parto e crias** e **Pós-parto**. Um parto observado antes ou depois da previsão conserva a data real. A previsão ultrapassada continua visível até o registro do desfecho.
 

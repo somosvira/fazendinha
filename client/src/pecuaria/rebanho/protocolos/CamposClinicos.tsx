@@ -78,6 +78,7 @@ export function CamposAvaliacaoClinica({
   onChange,
 }: Props) {
   const rotulo = (v: string) => `${v} · ${t.animal.brinco}`;
+  const [coberturaId, setCoberturaId] = useState("");
   const mudarContextuais = (patch: Partial<DadosFormularioContextual>) => {
     const { sexoFetal, finalidade, ...resto } = patch;
     onChange({
@@ -238,7 +239,11 @@ export function CamposAvaliacaoClinica({
         opcao="TENTATIVA"
         rotulo={rotulo("tentativa de origem")}
         valor={d.tentativaId}
-        onChange={(tentativaId) => onChange({ tentativaId })}
+        onHidratar={opcao => setCoberturaId(opcao.tipo === "COBERTURA" ? opcao.id : "")}
+        onChange={(tentativaId, opcao) => {
+          setCoberturaId(opcao?.tipo === "COBERTURA" ? tentativaId : "");
+          onChange({ tentativaId, previsaoParto: "" });
+        }}
       />
       <SeletorClinico
         tarefaId={t.id}
@@ -282,14 +287,14 @@ export function CamposAvaliacaoClinica({
           onChange={(valor) => onChange({ retornoEm: valor })}
         />
       </label>
-      <label>
+      {(!d.tentativaId || d.tentativaId === coberturaId) && <label>
         {rotulo("Previsão de parto informada (opcional)")}
         <DatePicker
           className="mt-1.5"
           value={d.previsaoParto}
           onChange={(valor) => onChange({ previsaoParto: valor })}
         />
-      </label>
+      </label>}
       {!d.avaliacaoContextual && (
         <CamposAptidao dados={d} onChange={onChange} />
       )}

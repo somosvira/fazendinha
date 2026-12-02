@@ -371,6 +371,8 @@ export function FormReproducao({
   const animal = painel.animais.find((a) => a.animalId === animalId);
   const gestacoesClinicas = [...(painel.gestacoes ?? []), ...(animal?.gestacao ? [{...animal.gestacao, animalId}] : [])];
   const tentativasClinicas = [...painel.tentativas, ...(animal?.ultimaTentativa && !painel.tentativas.some(t => t.id === animal.ultimaTentativa!.id) ? [{...animal.ultimaTentativa, animalId}] : [])];
+  const tipoTentativaVinculada = tentativasClinicas.find(t => t.id === tentativaId)?.tipo;
+  const previsaoAutomatica = tipoTentativaVinculada === "IA" || tipoTentativaVinculada === "TE";
   const gestacaoDoFato = gestacoesClinicas.find(g => g.animalId === animalId && g.status === "VALIDO" && (!g.confirmadaEm || g.confirmadaEm.slice(0,10) <= data) && (!g.encerradaEm || (acao === "avaliacao" && resultado === "NEGATIVO" ? g.encerradaEm.slice(0,10) > data : g.encerradaEm.slice(0,10) >= data)));
   const gestanteNaTentativa = acao === "tentativa" && (previaSanitaria?.gestacaoVigente ?? !!gestacaoDoFato);
   const outroSitioNaVisita = executorExterno && !!previaSanitaria && previaSanitaria.propriedadeId !== propriedadeId;
@@ -599,7 +601,7 @@ export function FormReproducao({
           ...(motivo ? { motivo } : {}),
           ...(anotacao ? { anotacaoOriginal: anotacao } : {}),
           ...(retorno ? { retornoEm: retorno } : {}),
-          ...(previsao ? { previsaoParto: previsao } : {}),
+          ...(!previsaoAutomatica && previsao ? { previsaoParto: previsao } : {}),
           ...(resultado === "POSITIVO" && !tentativaId && !gestacaoDoFato
             ? { motivoVinculoDesconhecido: motivoVinculo }
             : {}),
@@ -962,7 +964,7 @@ export function FormReproducao({
               false,
               "date",
             )}
-            {campo(
+            {!previsaoAutomatica && campo(
               "previsao",
               "Previsão de parto informada",
               previsao,

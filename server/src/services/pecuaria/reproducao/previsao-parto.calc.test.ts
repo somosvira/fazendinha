@@ -6,7 +6,7 @@ describe("previsão de parto", () => {
   const te = { id: "te", tipo: "TE" as const, data: new Date("2026-03-08") };
 
   it("usa a data da IA e registra a duração aplicada", () => {
-    expect(calcularPrevisaoParto({ tentativa: ia })).toEqual({
+    expect(calcularPrevisaoParto({ tentativa: ia, duracaoGestacaoDias: 280, idadeEmbriaoReferenciaDias: 8 })).toEqual({
       previsaoParto: new Date("2026-12-09"),
       previsaoPartoOrigem: "CALCULADA",
       previsaoPartoTentativaId: ia.id,
@@ -48,7 +48,7 @@ describe("previsão de parto", () => {
 
   it("atravessa fevereiro bissexto por dias de calendário", () => {
     expect(calcularPrevisaoParto({
-      tentativa: { ...ia, data: new Date("2028-02-28") }, duracaoGestacaoDias: 2, idadeEmbriaoReferenciaDias: 1,
+      tentativa: { ...te, data: new Date("2028-02-28") }, duracaoGestacaoDias: 3, idadeEmbriaoReferenciaDias: 1,
     }).previsaoParto).toEqual(new Date("2028-03-01"));
   });
 

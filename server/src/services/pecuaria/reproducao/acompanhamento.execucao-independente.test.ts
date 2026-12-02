@@ -122,10 +122,10 @@ function fixture() {
 beforeEach(() => { vi.clearAllMocks(); });
 
 describe("ocorrência de acompanhamento na execução real da tarefa e da visita", () => {
-  it("prevê DG convencional na visita e invalida a conferência quando a duração do sítio muda", async () => {
+  it("prevê DG de TE na visita e invalida a conferência quando o prazo do sítio muda", async () => {
     const f = fixture();
     f.atividade.tipo = "AVALIACAO_REPRODUTIVA";
-    const tentativa = { id: uid(40), tipo: "IA", data: dia("2026-01-01"), animalId, propriedadeId: 7, participacoesExplicitas: [] };
+    const tentativa = { id: uid(40), tipo: "TE", data: dia("2026-01-01"), animalId, propriedadeId: 7, participacoesExplicitas: [] };
     const configuracao = vi.fn().mockResolvedValue(null);
     Object.assign(f.participante, { tarefaId: null, rascunho: { resultado: "POSITIVO", tentativaId: tentativa.id } });
     f.db.gestacaoAnimal.findMany.mockResolvedValue([]);
@@ -135,7 +135,7 @@ describe("ocorrência de acompanhamento na execução real da tarefa e da visita
     Object.assign(f.db, { configuracaoPrevisaoParto: { findUnique: configuracao }, politicaAcompanhamentoReprodutivo: { findFirst: vi.fn().mockResolvedValue(null) } });
     f.participante.snapshot = await contextoAnimalVisitaTx(f.tx, animalId, 7, dia(data));
     const previa = await previaAtividade(f.visita.id, f.atividade.id, 7);
-    expect(previa.itens[0]).toMatchObject({ avaliacaoContextual: { estado: "CONFERIDA", exame: { previsao: { previsaoParto: dia("2026-10-11"), previsaoPartoDuracaoDias: 283 } } } });
+    expect(previa.itens[0]).toMatchObject({ avaliacaoContextual: { estado: "CONFERIDA", exame: { previsao: { previsaoParto: dia("2026-10-04"), previsaoPartoDuracaoDias: 283 } } } });
     configuracao.mockResolvedValue({ duracaoGestacaoDias: 280, idadeEmbriaoReferenciaDias: 7 });
     const input = confirmacaoVisitaSchema.parse({ chave: uid(42), propriedadeId: 7, fingerprintPrevia: previa.fingerprint,
       itens: [{ participanteId: f.participante.id, versaoRascunho: 0 }] });
@@ -178,9 +178,15 @@ describe("ocorrência de acompanhamento na execução real da tarefa e da visita
     const preparada = await prepararAvaliacaoTx(f.tx, { ...input, revisaoPrevisao: previa.revisaoPrevisao }, 7);
     expect(preparada.previsao).toMatchObject({ previsaoParto: previa.previsaoParto, previsaoPartoDataBase: tentativa.data });
     parametros.mockResolvedValue({ duracaoGestacaoDias: 280, idadeEmbriaoReferenciaDias: 8 });
-    await expect(prepararAvaliacaoTx(f.tx, { ...input, revisaoPrevisao: previa.revisaoPrevisao }, 7)).rejects.toMatchObject({ code: "CONFLITO", campo: "revisaoPrevisao" });
+    const revalidar = prepararAvaliacaoTx(f.tx, { ...input, revisaoPrevisao: previa.revisaoPrevisao }, 7);
+    if (tipo === "TE") {
+      await expect(revalidar).rejects.toMatchObject({ code: "CONFLITO", campo: "revisaoPrevisao" });
+    } else {
+      expect((await revalidar).previsao).toEqual(preparada.previsao);
+      expect(parametros).not.toHaveBeenCalled();
+    }
     const informada = await prepararAvaliacaoTx(f.tx, { ...input, previsaoParto: "2026-12-15" }, 7);
-    expect(informada.previsao).toMatchObject({ previsaoPartoOrigem: "INFORMADA", previsaoParto: dia("2026-12-15"), previsaoPartoDuracaoDias: null });
+    expect(informada.previsao).toMatchObject({ previsaoPartoOrigem: "CALCULADA", previsaoParto: dia(tipo === "IA" ? prevista : "2026-12-05"), previsaoPartoDuracaoDias: tipo === "IA" ? 283 : 280 });
   });
   it.each(["referenciaPrazoDiagnostico", "referenciaPrazoReconfirmacao"])("recusa executar tarefa com referência factual %s pendente", async marcador => {
     const f=fixture();

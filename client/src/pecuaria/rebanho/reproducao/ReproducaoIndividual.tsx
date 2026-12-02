@@ -150,8 +150,8 @@ function ConteudoReproducao({ animalId, propriedadeId, podeLancar, recarregarTok
           {gestacao && <div className={leituraPrevisao?.ultrapassada ? "repro-previsao-ultrapassada" : ""}>
             <dt><CalendarDays aria-hidden="true"/>Previsão de parto</dt>
             <dd>
-              {sitioPartos && (previsao || podeLancar) ? <button type="button" className="repro-previsao-link" onClick={() => setConsultandoPrevisao(true)}>
-                {previsao ? formatBRDateISO(previsao) : "Informar previsão"}<ChevronRight aria-hidden="true" size={16}/>
+              {sitioPartos && previsao ? <button type="button" className="repro-previsao-link" onClick={() => setConsultandoPrevisao(true)}>
+                {formatBRDateISO(previsao)}<ChevronRight aria-hidden="true" size={16}/>
               </button> : previsao ? formatBRDateISO(previsao) : "Pendente"}
             </dd>
             <small>{leituraPrevisao?.texto ?? (gestacao.temTentativaVinculada || tentativaVinculadaId ? "Previsão pendente" : "Pendente · tentativa desconhecida")}</small>
@@ -211,8 +211,8 @@ function ConteudoReproducao({ animalId, propriedadeId, podeLancar, recarregarTok
     </>}
     {consultandoPrevisao && animal && gestacao && sitioPartos && <PrevisaoPartoModal
       key={gestacao.id} animalId={animalId} animal={[animal.brinco, animal.nome].filter(Boolean).join(" · ")} propriedadeId={sitioPartos}
-      gestacaoId={gestacao.id} hoje={hoje} podeLancar={podeLancar} editarInicialmente={!previsao}
-      onFechar={() => setConsultandoPrevisao(false)} onSalvo={() => { setConsultandoPrevisao(false); void atualizar(); }}/>}
+      gestacaoId={gestacao.id} hoje={hoje}
+      onFechar={() => setConsultandoPrevisao(false)}/>}
     {fato && <DetalheFato fato={fato} podeLancar={podeLancar} onFechar={fecharFato} onMudou={() => { fecharFato(); void atualizar(); }}/>}
     {relatoSelecionado && <DetalhePartoDeclarado detalhe={relatoSelecionado}
       edicao={podeLancar && animal && sitioPartos === relatoSelecionado.propriedadeId ? { animalId, sitio: relatoSelecionado.propriedadeId, aoSalvar: () => { setRelatoSelecionado(undefined); fecharFato(); void atualizar(); } } : undefined}

@@ -190,8 +190,8 @@
 .repro-individual table.fin-tabela{border-collapse:separate!important;border-spacing:0!important;overflow:hidden}.repro-individual table.fin-tabela tbody tr:last-child td{border-bottom:0!important}
 
 .repro-individual .repro-acompanhamento-com-previsao{grid-template-columns:repeat(4,minmax(0,1fr))}
-.repro-individual .repro-acompanhamento>div{display:grid;grid-template-rows:subgrid;grid-row:span 3;row-gap:6px}
-.repro-individual .repro-acompanhamento dd,.repro-individual .repro-acompanhamento small{margin-top:0}
+.repro-individual .repro-acompanhamento>div{display:grid;grid-template-rows:subgrid;grid-row:span 3;row-gap:6px;justify-items:center;align-items:center;text-align:center}
+.repro-individual .repro-acompanhamento dd,.repro-individual .repro-acompanhamento small{margin-top:0;padding-left:0}
 .repro-individual .repro-acompanhamento dd{grid-row:2}
 .repro-individual .repro-acompanhamento small{grid-row:3}
 .repro-previsao-link{display:inline-flex;align-items:center;gap:4px;border-radius:var(--radius-btn,8px);text-align:left;color:var(--primary);cursor:pointer}

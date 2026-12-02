@@ -10,7 +10,7 @@ export function ConfiguracaoPrevisaoParto({ propriedadeId, podeLancar }: {
   propriedadeId: number;
   podeLancar: boolean;
 }) {
-  const [duracao, setDuracao] = useState("");
+  const [diasAposTE, setDiasAposTE] = useState("");
   const [idade, setIdade] = useState("");
   const [estadoConsulta, setEstadoConsulta] = useState<"carregando" | "carregado" | "falhou">("carregando");
   const [salvando, setSalvando] = useState(false);
@@ -23,7 +23,7 @@ export function ConfiguracaoPrevisaoParto({ propriedadeId, podeLancar }: {
     obterConfiguracaoPrevisaoParto(propriedadeId, controlador.signal)
       .then((parametros) => {
         if (controlador.signal.aborted) return;
-        setDuracao(String(parametros.duracaoGestacaoDias));
+        setDiasAposTE(String(parametros.duracaoGestacaoDias - parametros.idadeEmbriaoReferenciaDias));
         setIdade(String(parametros.idadeEmbriaoReferenciaDias));
         setEstadoConsulta("carregado");
       })
@@ -38,8 +38,9 @@ export function ConfiguracaoPrevisaoParto({ propriedadeId, podeLancar }: {
   async function salvar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!podeLancar || salvando) return;
-    if (Number(idade) >= Number(duracao)) {
-      setErro("A idade do embrião deve ser menor que a duração da gestação.");
+    const duracao = Number(diasAposTE) + Number(idade);
+    if (duracao > 366) {
+      setErro("A soma do prazo após a transferência e da idade de referência deve ser de até 366 dias.");
       return;
     }
     setSalvando(true);
@@ -47,7 +48,7 @@ export function ConfiguracaoPrevisaoParto({ propriedadeId, podeLancar }: {
     setSalvo(false);
     try {
       await salvarConfiguracaoPrevisaoParto(propriedadeId, {
-        duracaoGestacaoDias: Number(duracao),
+        duracaoGestacaoDias: duracao,
         idadeEmbriaoReferenciaDias: Number(idade),
       });
       setSalvo(true);
@@ -74,13 +75,13 @@ export function ConfiguracaoPrevisaoParto({ propriedadeId, podeLancar }: {
   return (
     <form className="max-w-3xl space-y-4 rounded-lg border border-border bg-card p-4" onSubmit={salvar}>
       <p className="text-sm text-muted-foreground">
-        Estes parâmetros valem para novos cálculos. A idade documentada na transferência prevalece sobre a referência do sítio.
+        Na IA, a previsão é de 283 dias após a inseminação. Na TE, o prazo abaixo se aplica ao embrião com a idade de referência. A idade documentada na tentativa ajusta esse prazo para a nova gestação.
       </p>
       <ErrorBox erro={erro} />
       <fieldset className="grid gap-4 sm:grid-cols-2" disabled={!podeLancar || salvando}>
-        <CampoFormulario id="previsao-duracao" rotulo="Duração de referência da gestação (dias)">
-          {props => <Input {...props} required type="number" min={1} max={366} step={1} value={duracao} onChange={e => {
-            setDuracao(e.target.value);
+        <CampoFormulario id="previsao-duracao" rotulo="Prazo após a transferência de embrião (dias)">
+          {props => <Input {...props} required type="number" min={1} max={366} step={1} value={diasAposTE} onChange={e => {
+            setDiasAposTE(e.target.value);
             setSalvo(false);
           }} />}
         </CampoFormulario>
