@@ -390,6 +390,9 @@ model Operacao {
   TentativaReprodutiva     TentativaReprodutiva[]
   manejosPecuaria ManejoAnimal[]
   composicaoComercial Json?
+  // Compra de animais: como o preço foi combinado (CABECA | KG | ARROBA | LOTE). Nulo nas compras
+  // gravadas antes de existir; nesse caso a modalidade sai da unidade dos itens.
+  precoAnimais                String?
   categoriaNome               String?
   id                          String                       @id @default(uuid())
   // Número sequencial exibido ao usuário (OP-0042) e critério de ordem de registro.

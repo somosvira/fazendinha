@@ -306,6 +306,7 @@ async function criarOperacaoTx(tx: Prisma.TransactionClient, entrada: OperacaoIn
         ...categoriaOperacao,
         centroCustoId: input.centroCustoId,
         corrigeOperacaoId: input.corrigeOperacaoId,
+        precoAnimais: input.tipo === "COMPRA_ANIMAIS" ? input.precoAnimais ?? null : null,
         criadoPorId: input.usuarioId && input.usuarioId > 0 ? input.usuarioId : null,
         itens: { create: itens },
       },
