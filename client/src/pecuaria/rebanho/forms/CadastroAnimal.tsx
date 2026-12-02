@@ -1,3 +1,15 @@
+import { Button as Botao } from "@/components/ui/button";
+import { ConfirmacaoCiencia } from "@/components/ConfirmacaoCiencia";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
+import { CartaoPartoCadastro } from "./CartaoPartoCadastro";
+import { listarPartosDeclarados, consultarNascimentosDaMae, type PartoDeclarado, type NascimentosDaMae } from "../reproducao/maternidade-api";
+import { linkFichaAnimal } from "../lib/navegacao";
+import { IdentificarParto, referenciaParto, type PartoEntrada } from "../reproducao/IdentificarParto";
+import { FormReproducao } from "../reproducao/FormReproducao";
+import type { PartoInput } from "../reproducao/api";
+import { Button } from "../../../financeiro/financeiro-ui";
+import { History, Plus } from "lucide-react";
 import { AjudaCampo } from "../../../components/Dica";
 // Cadastro de animal compartilhado: usado pela página "Novo animal" (NovoAnimal.tsx) e pelo modal
 // "Adicionar animal" da compra de animais (financeiro/FormOperacao.tsx). Os dois mostram os MESMOS
@@ -28,6 +40,10 @@ export type SitioFixo = { id: number; nome: string };
 export type FormAnimal = {
   brinco: string; nome: string; brincoEletronico: string; sisbov: string;
   sexo: Sexo; dataNascimento: string; nascimentoEstimado: boolean; dataEntrada: string; partosAntesDaEntrada: string;
+  partosDeclarados?: PartoEntrada[];
+  declaracaoOrigemId?: string;
+  partoOrigemId?: string;
+  partoNaEntrada?: Omit<PartoInput, "animalId" | "propriedadeId">;
   observacao: string;
   loteId: string; destinoManual: boolean; aptidao: Aptidao; papelReprodutivo: PapelReprodutivo;
   /** Só a parcela informada; a herdada dos genitores é calculada pelo servidor. */
@@ -61,6 +77,8 @@ function elementosDosCampos(prefixo: string, personalizado: boolean): [campo: st
     ["dataNascimento", `${prefixo}-data-nascimento`],
     ["dataEntrada", `${prefixo}-data-entrada`],
     ["partosAntesDaEntrada", `${prefixo}-partos`],
+    ["partosDeclarados", `${prefixo}-partos`],
+    ["partoNaEntrada", `${prefixo}-partos`],
     ["mae", genitor("mae")],
     ["maeId", genitor("mae")],
     ["maeExternaId", genitor("mae")],
@@ -83,8 +101,8 @@ export type OpcoesCadastroAnimal = {
   prefixo?: string;
   /** Sítio vindo da operação; sem ele o usuário escolhe. */
   sitioFixo?: SitioFixo;
-  /** Sítio pré-selecionado quando não há sítio fixo (sítio ativo do app). */
-  propriedadeInicial?: string;
+  /** Sítio ativo da barra lateral. Nulo representa ausência de filtro ou fazenda de sítio único. */
+  propriedadeInicial?: number | null;
   /** Animal já preenchido, para editar um resumo. */
   valorInicial?: FormAnimal | null;
   /** Data de entrada sugerida para um animal novo (ex.: a data da operação). */
@@ -107,7 +125,13 @@ export function useCadastroAnimal(opcoes: OpcoesCadastroAnimal = {}) {
 
   const [form, setForm] = useState<FormAnimal>(() => valorInicial ?? formAnimalInicial(opcoes.dataEntradaInicial));
   const alterar = (patch: Partial<FormAnimal>) => setForm((atual) => ({ ...atual, ...patch }));
-  const [propriedadeId, setPropriedadeId] = useState<string>(sitioFixo ? String(sitioFixo.id) : opcoes.propriedadeInicial ?? "");
+  const [propriedadeEscolhida, setPropriedadeEscolhida] = useState<string>();
+  const propriedades = catalogos?.propriedades ?? [];
+  const sitioInicial = opcoes.propriedadeInicial;
+  const propriedadePadrao = sitioInicial == null
+    ? (propriedades.length === 1 ? propriedades[0].id : undefined)
+    : propriedades.find(propriedade => propriedade.id === sitioInicial)?.id;
+  const propriedadeId = sitioFixo ? String(sitioFixo.id) : propriedadeEscolhida ?? String(propriedadePadrao ?? "");
   // Na edição, o lote que o sistema sugeriu continua "sugerido" (não escolhido pelo usuário).
   const loteSugerido = useRef(valorInicial && !valorInicial.destinoManual ? valorInicial.loteId : "");
   const [herdada, setHerdada] = useState<ComposicaoSugerida | null>(null);
@@ -115,6 +139,7 @@ export function useCadastroAnimal(opcoes: OpcoesCadastroAnimal = {}) {
   const [erroHerdanca, setErroHerdanca] = useState<string | null>(null);
   const [revisaoHerdanca, setRevisaoHerdanca] = useState(0);
 
+  const [identificandoParto, setIdentificandoParto] = useState(false);
   const [erros, setErros] = useState<ErrosCadastroAnimal>(opcoes.errosIniciais ?? {});
   const { mae, pai, dataNascimento, composicao, destinoManual, loteId, sexo, partosAntesDaEntrada } = form;
 
@@ -137,9 +162,9 @@ export function useCadastroAnimal(opcoes: OpcoesCadastroAnimal = {}) {
     return () => { ativo = false; };
   }, [mae.tipo, mae.tipo !== "NENHUM" ? mae.id : "", pai.tipo, pai.tipo !== "NENHUM" ? pai.id : "", dataNascimento, revisaoHerdanca]);
 
-  const alterarPropriedade = (valor: string) => { setPropriedadeId(valor); alterar({ loteId: "", destinoManual: false }); loteSugerido.current = ""; };
+  const alterarPropriedade = (valor: string) => { setPropriedadeEscolhida(valor); alterar({ loteId: "", destinoManual: false, declaracaoOrigemId: undefined, partoOrigemId: undefined }); loteSugerido.current = ""; };
   // papel reprodutivo e partos só fazem sentido para fêmea (R1) — trocar para macho zera os dois
-  const alterarSexo = (novoSexo: Sexo) => alterar(novoSexo === "M" ? { sexo: novoSexo, papelReprodutivo: "NENHUM", partosAntesDaEntrada: "0" } : { sexo: novoSexo });
+  const alterarSexo = (novoSexo: Sexo) => alterar({ sexo: novoSexo, partoOrigemId: undefined, ...(novoSexo === "M" ? { papelReprodutivo: "NENHUM", partosAntesDaEntrada: "0" } : {}) });
 
   const lotesDoSitio: CatalogoLote[] = useMemo(() => catalogos?.lotes.filter((lote) => String(lote.propriedadeId) === propriedadeId) ?? [], [catalogos, propriedadeId]);
   const sugestaoBezerreiro = useSugestaoBezerreiro(propriedadeId ? Number(propriedadeId) : undefined, true, lotesDoSitio);
@@ -159,6 +184,10 @@ export function useCadastroAnimal(opcoes: OpcoesCadastroAnimal = {}) {
 
   const validar = (): ErrosCadastroAnimal => {
     const novosErros: ErrosCadastroAnimal = {};
+    if (form.sexo === "M" && (form.partosDeclarados?.length || form.partoNaEntrada)) novosErros.partosAntesDaEntrada = "Revise os partos do rascunho antes de alterar o sexo.";
+    if (Number(form.partosAntesDaEntrada) < (form.partosDeclarados?.length ?? 0)) novosErros.partosAntesDaEntrada = "O total deve incluir os partos já identificados.";
+    if (identificandoParto && form.sexo === "F" && propriedadeId) novosErros.partosAntesDaEntrada = "Inclua o parto em edição ou volte antes de salvar o cadastro.";
+    if (form.partoNaEntrada && form.partoNaEntrada.data < form.dataEntrada) novosErros.partosAntesDaEntrada = "O parto acompanhado antecede a entrada.";
     if (!form.brinco.trim()) novosErros.brinco = "Informe o brinco";
     else if (brincosReservados?.some((reservado) => reservado.trim().toLocaleUpperCase("pt-BR") === form.brinco.trim().toLocaleUpperCase("pt-BR"))) novosErros.brinco = `O brinco ${form.brinco.trim()} já está nesta operação`;
     if (!form.dataNascimento) novosErros.dataNascimento = "Informe a data de nascimento";
@@ -181,6 +210,10 @@ export function useCadastroAnimal(opcoes: OpcoesCadastroAnimal = {}) {
   const montarPayload = (): AnimalPayload => ({
     brinco: form.brinco.trim(), nome: form.nome.trim() || null, brincoEletronico: form.brincoEletronico.trim() || null, sisbov: form.sisbov.trim() || null,
     sexo, dataNascimento, nascimentoEstimado: form.nascimentoEstimado, dataEntrada: form.dataEntrada, partosAntesDaEntrada: Number(partosAntesDaEntrada || 0),
+    ...(form.partosDeclarados?.length ? { partosDeclarados: form.partosDeclarados.map(({ identidades: _identidades, ...parto }) => parto) } : {}),
+    ...(form.partoOrigemId ? { partoOrigemId: form.partoOrigemId } : {}),
+    ...(form.declaracaoOrigemId ? { declaracaoOrigemId: form.declaracaoOrigemId } : {}),
+    ...(form.partoNaEntrada ? { partoNaEntrada: form.partoNaEntrada } : {}),
     observacao: form.observacao.trim() || null, loteId: loteId || null,
     aptidao: form.aptidao, papelReprodutivo: form.papelReprodutivo, composicao: composicaoTotal,
     pesoEntradaKg: form.pesoEntradaKg ? Number(form.pesoEntradaKg) : null,
@@ -210,7 +243,7 @@ export function useCadastroAnimal(opcoes: OpcoesCadastroAnimal = {}) {
     form, alterar, resetarForm: setForm, alterarSexo, propriedadeId, alterarPropriedade,
     herdada, carregandoHerdanca, erroHerdanca, tentarHerdanca: () => setRevisaoHerdanca(v => v + 1), itensHerdados, limiteInformavel,
     lotesDoSitio, sugestaoBezerreiro, sugereBezerreiro, aguardandoDestino, categoriaPrevista,
-    erros, setErros, validar, montarPayload, rotuloComposicao, irParaPrimeiroErro,
+    erros, setErros, setIdentificandoParto, validar, montarPayload, rotuloComposicao, irParaPrimeiroErro,
   };
 }
 
@@ -244,21 +277,38 @@ export function CadastroAnimalCampos({ cadastro }: { cadastro: CadastroAnimal })
     </section>
     <section>
       <TituloSecao icone={<CalendarDays size={20} className="text-primary" aria-hidden/>}>Datas</TituloSecao>
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        <div><CampoFormulario id={id("data-nascimento")} rotulo="Data de nascimento" obrigatorio erro={erros.dataNascimento}>{(p) => <DatePicker {...p} required max={hojeIso} value={form.dataNascimento} onChange={(valor) => alterar({ dataNascimento: valor })} className="mt-1.5" />}</CampoFormulario>
-          <label className="mt-2 flex items-center gap-2 text-sm"><input id={id("nascimento-estimado")} type="checkbox" checked={form.nascimentoEstimado} onChange={(e) => alterar({ nascimentoEstimado: e.target.checked })} />Nascimento estimado <AjudaCampo rotulo="Ajuda: Nascimento estimado" texto="Marque quando a data de nascimento for aproximada." /></label>
-        </div>
-        <CampoFormulario id={id("data-entrada")} rotulo="Data de entrada" obrigatorio erro={erros.dataEntrada}>{(p) => <DatePicker {...p} required max={hojeIso} value={form.dataEntrada} onChange={(valor) => alterar({ dataEntrada: valor })} className="mt-1.5" />}</CampoFormulario>
-        {sexo === "F" && <CampoFormulario id={id("partos")} rotulo="Partos antes da entrada" ajuda="Define a categoria (novilha vira vaca a partir de 1 parto).">{(p) => <input {...p} type="number" min={0} step={1} value={form.partosAntesDaEntrada} onChange={(e) => alterar({ partosAntesDaEntrada: e.target.value })} className={classeInput} />}</CampoFormulario>}
+      <div className="cadastro-animal-datas divide-y divide-border rounded-lg border border-border">
+        <CampoFormulario id={id("data-nascimento")} rotulo="Data de nascimento" obrigatorio erro={erros.dataNascimento}>
+          {props => <>
+            <DatePicker {...props} required max={hojeIso} value={form.dataNascimento}
+              onChange={valor => alterar({ dataNascimento: valor, declaracaoOrigemId: undefined, partoOrigemId: undefined })}
+              className="cadastro-animal-data mt-1.5 sm:mt-0" />
+            <div className="cadastro-animal-data-estimada mt-2 flex items-center gap-2 sm:mt-0">
+              <ConfirmacaoCiencia id={id("nascimento-estimado")} checked={form.nascimentoEstimado} onChange={nascimentoEstimado => alterar({ nascimentoEstimado })}>
+                Nascimento estimado
+              </ConfirmacaoCiencia>
+              <AjudaCampo rotulo="Ajuda: Nascimento estimado" texto="Marque quando a data de nascimento for aproximada." />
+            </div>
+          </>}
+        </CampoFormulario>
+        <CampoFormulario id={id("data-entrada")} rotulo="Data de entrada" obrigatorio erro={erros.dataEntrada}>
+          {props => <DatePicker {...props} required max={hojeIso} value={form.dataEntrada}
+            onChange={valor => alterar({ dataEntrada: valor })} className="cadastro-animal-data mt-1.5 sm:mt-0" />}
+        </CampoFormulario>
       </div>
     </section>
+    {(sexo === "F" || !!form.partosDeclarados?.length || !!form.partoNaEntrada) && <section aria-label="Partos da matriz">
+      <TituloSecao icone={<History size={20} className="text-primary" aria-hidden/>}>Partos da matriz</TituloSecao>
+      <PartosCadastro cadastro={cadastro} />
+    </section>}
     <section>
       <TituloSecao icone={<Dna size={20} className="text-primary" aria-hidden/>}>Genética</TituloSecao>
       <div className="grid gap-2">
-        <CampoGenitor rotulo="Mãe" sexo="F" valor={form.mae} onChange={(valor) => alterar({ mae: valor })} erro={erros.mae} idBase={personalizado ? id("genitor") : undefined} propriedadeId={cadastro.propriedadeId ? Number(cadastro.propriedadeId) : undefined} compacto />
+        <CampoGenitor rotulo="Mãe" sexo="F" valor={form.mae} onChange={(valor) => alterar({ mae: valor, declaracaoOrigemId: undefined, partoOrigemId: undefined })} erro={erros.mae} idBase={personalizado ? id("genitor") : undefined} propriedadeId={cadastro.propriedadeId ? Number(cadastro.propriedadeId) : undefined} compacto />
         <CampoGenitor rotulo="Pai" sexo="M" valor={form.pai} onChange={(valor) => alterar({ pai: valor })} erro={erros.pai} idBase={personalizado ? id("genitor") : undefined} propriedadeId={cadastro.propriedadeId ? Number(cadastro.propriedadeId) : undefined} compacto />
       </div>
     <div id={id("composicao-secao")} tabIndex={-1} className="mt-5 border-t border-border pt-5 outline-none">
+      <VincularPartoDaMae cadastro={cadastro} />
       <div className="flex flex-wrap items-center justify-between gap-2"><TituloSecao icone={<Dna size={20} className="text-primary" aria-hidden/>}>Composição racial</TituloSecao>{!cadastro.carregandoHerdanca && !cadastro.erroHerdanca && cadastro.limiteInformavel > 0 && !genitorIncompleto(form.mae) && !genitorIncompleto(form.pai) && !!form.dataNascimento && <button type="button" aria-expanded={editandoComposicao} className="min-h-11 text-sm font-semibold text-mast" onClick={() => setEditandoComposicao(v => !v)}>{editandoComposicao ? "Fechar edição" : "Editar composição"}</button>}</div>
       {cadastro.carregandoHerdanca ? <p role="status">Calculando a parcela herdada…</p> : cadastro.erroHerdanca ? <div role="alert" className="text-destructive">Não foi possível calcular a composição: {cadastro.erroHerdanca} <button type="button" className="font-semibold underline" onClick={cadastro.tentarHerdanca}>Tentar novamente</button></div> : genitorIncompleto(form.mae) || genitorIncompleto(form.pai) || !form.dataNascimento ? <p role="status">Complete os genitores e a data de nascimento para calcular a composição.</p> : composicaoInvalida ? <p role="status">Complete ou corrija as linhas para calcular o resumo da composição.</p> : <>
         <div className="flex flex-wrap justify-between gap-2 text-sm" aria-label="Resumo da composição racial">
@@ -297,4 +347,177 @@ export function CadastroAnimalCampos({ cadastro }: { cadastro: CadastroAnimal })
     <CampoFormulario id={id("observacao")} rotulo="Observação">{(p) => <textarea {...p} maxLength={500} className={classeInput} value={form.observacao} onChange={(e) => alterar({ observacao: e.target.value })} />}</CampoFormulario>
     </section>
   </>;
+}
+
+type ModoParto = "cria" | "detalhado";
+
+function PartosCadastro({ cadastro }: { cadastro: CadastroAnimal }) {
+  const { form, alterar, propriedadeId, prefixo, setIdentificandoParto } = cadastro;
+  const [etapa, setEtapa] = useState<"escolha" | "cria" | "detalhado" | null>(null);
+  const [modo, setModo] = useState<ModoParto | "">("");
+  const [edicao, setEdicao] = useState(0);
+  const retornoFoco = useRef<HTMLElement | null>(null);
+  const [matrizTemporaria] = useState(() => crypto.randomUUID());
+  const partos = form.partosDeclarados ?? [];
+  const outrosPartos = partos.filter((_, indice) => indice !== edicao);
+  const acompanhado = form.partoNaEntrada;
+  const sitio = Number(propriedadeId);
+  const total = Number(form.partosAntesDaEntrada || 0);
+  const podeEditar = form.sexo === "F" && !!sitio;
+  const cadastroDireto = prefixo === PREFIXO_PADRAO;
+  const podeVincular = podeEditar && partos.length < total && !!form.dataEntrada && !!form.dataNascimento;
+  const podeRegistrar = podeEditar && cadastroDireto && !acompanhado && !!form.dataEntrada;
+
+  useEffect(() => {
+    setIdentificandoParto(etapa !== null);
+    return () => setIdentificandoParto(false);
+  }, [etapa, setIdentificandoParto]);
+
+  function fecharPartoAcompanhado() {
+    setEtapa(null);
+    requestAnimationFrame(() => retornoFoco.current?.focus());
+  }
+
+  return <div className="space-y-3">
+    {form.sexo === "F" && <div className="grid items-center gap-3 rounded-lg border border-border px-3 py-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-x-6 sm:px-4">
+      <CampoFormulario id={`${prefixo}-partos`} rotulo="Partos antes da entrada" erro={cadastro.erros.partosAntesDaEntrada}
+        ajuda="Define a categoria (novilha vira vaca a partir de 1 parto).">
+        {props => <input {...props} type="number" min={0} step={1} value={form.partosAntesDaEntrada}
+          onChange={evento => alterar({ partosAntesDaEntrada: evento.target.value })} className={classeInput} />}
+      </CampoFormulario>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 sm:self-end">
+        <span role="status" className="text-sm text-ink-3">{partos.length} de {total} anteriores identificados</span>
+        {!sitio ? <Botao type="button" variant="outline" onClick={() => rolarParaCampo(`${prefixo}-propriedade`)}>
+          Escolher sítio
+        </Botao> : <Botao type="button" variant="outline" aria-disabled={!podeVincular && !podeRegistrar} className="aria-disabled:opacity-50" onClick={evento => {
+          if (!podeVincular && !podeRegistrar) return;
+          retornoFoco.current = evento.currentTarget;
+          setModo("");
+          setEtapa("escolha");
+        }}><Plus size={16} aria-hidden />Detalhar parto</Botao>}
+      </div>
+    </div>}
+    {(cadastro.erros.partosDeclarados || cadastro.erros.partoNaEntrada) && <p role="alert" className="text-sm text-destructive">
+      {cadastro.erros.partosDeclarados ?? cadastro.erros.partoNaEntrada}
+    </p>}
+    {partos.map((parto, i) => {
+      const crias = parto.crias.length;
+      return <CartaoPartoCadastro key={parto.id}
+        data={parto.identidades?.[0]?.data ?? parto.referencia}
+        estimada={parto.identidades?.some(c => c.estimada)}
+        titulo={parto.identidades?.map(c => c.nome).join(" e ") || "Parto declarado"}
+        descricao={crias === 0 ? "Relato incluído no saldo de entrada" : crias === 1 ? "1 cria vinculada ao saldo de entrada" : `${crias} crias vinculadas ao mesmo parto`}
+        onRever={podeEditar ? acionador => { retornoFoco.current = acionador; setEdicao(i); setEtapa("cria"); } : undefined}
+        onRemover={() => alterar({ partosDeclarados: partos.filter((_, j) => i !== j) })}
+      />;
+    })}
+    {acompanhado && <CartaoPartoCadastro
+      acompanhado
+      data={acompanhado.data}
+      titulo={acompanhado.desfecho === "ABORTO" ? "Aborto" : acompanhado.crias.map(cria => cria.brinco || (cria.viva ? "Cria viva" : "Natimorta")).join(" e ") || "Nascimento"}
+      descricao={acompanhado.desfecho === "ABORTO" ? "Desfecho registrado a partir da entrada" : `Nascimento a partir da entrada · ${acompanhado.crias.length} ${acompanhado.crias.length === 1 ? "cria" : "crias"}`}
+      onRemover={() => alterar({ partoNaEntrada: undefined })}
+    />}
+    {etapa === "escolha" && <DialogFinanceiro
+      titulo="Detalhar parto"
+      eyebrow={form.nome.trim() || form.brinco.trim() || undefined}
+      elevado
+      className="fin-cadastro-dialog z-[1420] max-w-xl"
+      retornoFoco={retornoFoco.current}
+      onClose={() => setEtapa(null)}
+      rodape={<div className="flex justify-end gap-2">
+        <Button type="button" secondary onClick={() => setEtapa(null)}>Cancelar</Button>
+        <Button type="button" disabled={!modo} onClick={() => {
+          if (modo === "cria") setEdicao(partos.length);
+          if (modo) setEtapa(modo);
+        }}>Continuar</Button>
+      </div>}
+    >
+      <fieldset className="grid gap-3 p-5 sm:p-6">
+        <legend className="sr-only">Como deseja detalhar este parto?</legend>
+        <p className="text-sm font-medium">Como deseja detalhar este parto?</p>
+        <ToggleGroup type="single" variant="outline" value={modo} onValueChange={valor => {
+          if (valor === "cria" || valor === "detalhado") setModo(valor);
+        }} aria-label="Como deseja detalhar este parto?" className="w-full">
+          <ToggleGroupItem value="cria" disabled={!podeVincular} className="h-auto min-h-11 flex-1 whitespace-normal data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">Vincular cria existente</ToggleGroupItem>
+          {cadastroDireto && <ToggleGroupItem value="detalhado" disabled={!podeRegistrar} className="h-auto min-h-11 flex-1 whitespace-normal data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">Registrar parto detalhado</ToggleGroupItem>}
+        </ToggleGroup>
+        <p role="status" className="text-sm text-ink-3">
+          {modo === "cria" ? "Escolha no rebanho a cria de um parto anterior à entrada da matriz."
+            : modo === "detalhado" ? "Preencha o parto e o pós-parto acompanhados a partir da entrada da matriz."
+            : !podeVincular ? "Para vincular uma cria, confira as datas e o saldo de partos anteriores."
+            : acompanhado ? "O parto acompanhado já está no rascunho." : "Escolha uma opção para continuar."}
+        </p>
+      </fieldset>
+    </DialogFinanceiro>}
+    {etapa === "cria" && <IdentificarParto
+      propriedadeId={sitio} dataEntrada={form.dataEntrada} dataNascimento={form.dataNascimento}
+      emCadastro inicial={partos[edicao]} retornoFoco={retornoFoco.current}
+      criasReservadas={new Set(outrosPartos.flatMap(parto => parto.crias.map(cria => cria.animalId)))}
+      datasReservadas={new Set(outrosPartos.map(parto => parto.identidades?.[0]?.data ?? parto.referencia).filter((data): data is string => data?.length === 10))}
+      onVoltar={() => setEtapa(null)}
+      onIncluir={parto => {
+        if (parto.crias.some(cria => outrosPartos.some(p => p.crias.some(v => v.animalId === cria.animalId))))
+          throw new Error("Uma dessas crias já está identificada no rascunho.");
+        const atualizados = [...partos];
+        atualizados[edicao] = { ...parto, saldoAnterior: "INCLUIDO" };
+        alterar({ partosDeclarados: atualizados });
+        setEtapa(null);
+      }}
+    />}
+    {etapa === "detalhado" && <FormReproducao acao="parto" propriedadeId={sitio} dataInicial={form.dataEntrada} animalInicial={matrizTemporaria} matrizFixa matrizEmCadastro
+      painel={{ animais: [{ animalId: matrizTemporaria, brinco: form.brinco, nome: form.nome, situacao: "DESCONHECIDA", partos: total, tentativasCiclo: 0, gestacao: null, restricoes: [] }], tentativas: [], avaliacoes: [], partos: [], restricoes: [] }}
+      partoSemTentativa conteudoExtra={<p className="text-sm text-ink-3">Parto sem tentativa registrada. Será gravado junto com o animal.</p>}
+      onRegistrar={async dado => {
+        const { animalId: _animal, propriedadeId: _sitio, ...parto } = dado as PartoInput;
+        if (parto.data < form.dataEntrada) throw new Error("Informe uma data a partir da entrada da matriz.");
+        alterar({ partoNaEntrada: parto });
+      }} onFechar={fecharPartoAcompanhado} onSalvo={fecharPartoAcompanhado} />}
+  </div>;
+}
+
+function VincularPartoDaMae({ cadastro }: { cadastro: CadastroAnimal }) {
+  const { form, propriedadeId, alterar } = cadastro;
+  const maeId = form.mae.tipo === "ANIMAL" ? form.mae.id : undefined;
+  const [partos, setPartos] = useState<PartoDeclarado[]>([]);
+  const [nascimentos, setNascimentos] = useState<NascimentosDaMae | null>(null);
+  const [erroConsulta, setErroConsulta] = useState(false);
+  const [revisao, setRevisao] = useState(0);
+  useEffect(() => {
+    let atual = true;
+    setPartos([]);
+    setNascimentos(null);
+    setErroConsulta(false);
+    if (maeId && propriedadeId && form.dataNascimento) {
+      void Promise.all([consultarNascimentosDaMae(maeId, Number(propriedadeId), form.dataNascimento), listarPartosDeclarados(maeId, Number(propriedadeId))])
+        .then(([crias, relatos]) => { if (atual) { setNascimentos(crias); setPartos(relatos); } })
+        .catch(() => { if (atual) setErroConsulta(true); });
+    }
+    return () => { atual = false; };
+  }, [maeId, propriedadeId, form.dataNascimento, revisao]);
+  const compativeis = partos.filter(p => !p.crias.length && p.parto?.status !== "VALIDO" && p.referencia && form.dataNascimento.startsWith(p.referencia));
+  const clinicos = nascimentos?.partosSemCria ?? [];
+  const fichas = nascimentos?.criasCadastradas.filter(c => c.sexo === form.sexo) ?? [];
+  if (erroConsulta) return <p role="status" className="text-sm text-ink-3">Não foi possível conferir os partos desta mãe. <button type="button" className="text-primary underline" onClick={() => setRevisao(r => r + 1)}>Consultar partos novamente</button></p>;
+  if (!compativeis.length && !clinicos.length && !fichas.length) return null;
+  const selecionado = form.partoOrigemId ? `clinico:${form.partoOrigemId}`
+    : form.declaracaoOrigemId ? `relato:${form.declaracaoOrigemId}` : "";
+  return <div className="grid gap-2 text-sm">
+    {fichas.map(cria => <p key={cria.id}>
+      Há uma ficha de cria em um parto compatível com a data e o sexo.{" "}
+      <a className="text-primary underline" href={linkFichaAnimal(cria.id)} target="_blank" rel="noreferrer">Abrir ficha {cria.brinco}</a>
+      {cria.identificacaoProvisoria && " (identificação provisória)"}
+    </p>)}
+    {(compativeis.length > 0 || clinicos.length > 0) && <label className="grid gap-1">
+    Vincular ao parto da mãe
+    <select className={classeInput} value={selecionado} onChange={e => {
+      const [tipo, id] = e.target.value.split(":");
+      alterar({ declaracaoOrigemId: tipo === "relato" ? id : undefined, partoOrigemId: tipo === "clinico" ? id : undefined });
+    }}>
+      <option value="">Salvar somente a filiação genética</option>
+      {compativeis.map(p => <option key={p.id} value={`relato:${p.id}`}>{referenciaParto(p.referencia)} · Parto declarado{p.observacao ? ` · ${p.observacao}` : ""}</option>)}
+      {clinicos.map(c => <option key={c.id} value={`clinico:${c.id}`}>{referenciaParto(form.dataNascimento)} · Parto detalhado sem cria identificada{c.matriz.id !== maeId && ` · Receptora ${c.matriz.brinco}`}</option>)}
+    </select>
+    </label>}
+  </div>;
 }

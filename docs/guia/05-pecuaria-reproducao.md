@@ -76,6 +76,12 @@ Uma tentativa anulada não devolve automaticamente uma dose utilizada. A correç
 
 O diagnóstico positivo cria ou confirma a gestação conforme o fluxo. Reconfirmação e sexagem acrescentam evidência à mesma gestação. Origem sem tentativa conhecida é registrada explicitamente, sem inventar IA anterior.
 
+Ao confirmar um DG positivo com IA vinculada, o sistema soma **283 dias à data da inseminação**. Na TE, o padrão é **276 dias após a transferência** de um embrião D7. Em **Configurações → Pecuária → Reprodução → Previsão de parto**, escolha o sítio para ajustar o prazo após a TE e a idade embrionária de referência. Se a tentativa documentar outra idade, o cálculo considera a diferença. Por exemplo, um embrião D8 com a configuração padrão antecipa a previsão em um dia. A configuração vale para novos cálculos.
+
+Na **ficha do animal → Reprodução**, consulte a previsão em **Acompanhamento reprodutivo**. Abra a data para conferir a tentativa, o cálculo e as revisões históricas. Um DG sem tentativa comprovada pode deixar a previsão pendente.
+
+Na lista **Partos previstos** ou no **Histórico de partos** da matriz, use **Registrar parto**. Na conferência, informe a data observada, confira a diferença em relação à previsão e confirme a tentativa da gestação antes de preencher **Parto e crias** e **Pós-parto**. Um parto observado antes ou depois da previsão conserva a data real. A previsão ultrapassada continua visível até o registro do desfecho.
+
 Perda precisa de explicação e pode ter causa desconhecida, suspeita ou confirmada. A autoria do lançamento não significa responsabilidade pela perda. Um negativo depois de positivo exige tratar a perda ou corrigir o diagnóstico; não pode apagar silenciosamente a gestação.
 
 Aborto é um desfecho de parto na contagem do sistema e participa da análise de perdas sem duplicação. Natimorto é identificado no nascimento e não gera animal ativo. Morte depois de nascimento vivo usa a baixa normal da cria. Gêmeos são várias crias de um único parto.
@@ -94,7 +100,7 @@ DEL conta dias desde o início da lactação, com D0 no início. Fica nulo após
 
 No formulário **Encerrar lactação**, peso é opcional: escolha **Não informar peso**, **Registrar pesagem** ou **Reutilizar pesagem existente**. A mesma pesagem fica no histórico do animal e na lactação encerrada. Depois, é possível acrescentar, corrigir, substituir ou retirar o vínculo com motivo e histórico. Registrar peso isoladamente não encerra lactação. Data e localização precisam corresponder ao encerramento comprovado; reutilizar conserva tipo, origem e precisão. Reabrir a lactação revoga o vínculo ativo, preservando a pesagem.
 
-Idade gestacional desde IA/cobertura vinculada é uma referência operacional. TE precisa considerar idade embrionária; o contexto atual conserva essa pendência em vez de tratar a data da transferência como fecundação exata. A análise de indicadores possui suas regras próprias de deslocamento, que não completam a ficha individual automaticamente.
+Idade gestacional desde IA/cobertura vinculada é uma referência operacional. Na TE, o contexto soma a idade embrionária documentada aos dias desde a transferência. Quando só há a idade de referência do sítio, ela serve para estimar a previsão de parto e a idade documentada permanece pendente. A análise de indicadores usa suas próprias regras de deslocamento.
 
 ## Protocolos e IATF
 
@@ -132,3 +138,11 @@ Anular a evidência de origem pode reabrir uma pendência e bloquear sua resolu�
 As consultas de partos e indicadores usam período e sítio explícitos. Taxas precisam de numerador, denominador e cobertura coerentes; contagem de tentativas não é contagem de animais únicos. Base elegível considera o histórico, PEV, políticas e pendências, não apenas o status atual.
 
 A consulta de indicadores conserva estimativas declaradas e diagnósticos abertos separados dos resultados conhecidos. Não presuma que uma vaca sem diagnóstico está vazia para melhorar artificialmente o denominador. Perdas posteriores não apagam concepções comprovadas. Emissões preservadas conservam a metodologia e as fontes usadas.
+
+### Maternidade informada e tentativa vinculada
+
+Em **Gestação e partos**, use **Informar parto anterior** quando conhece a maternidade ou sabe do parto pelo histórico da fazenda. Selecione a cria existente ou informe a precisão disponível quando ela não estiver cadastrada. O nascimento da cria aparece como referência do relato. Confirme a maternidade genética quando também tiver essa informação. Indique se o parto já está no saldo de entrada. A declaração só afeta o histórico e a contagem documental. A gestação, o ciclo operacional e a lactação usam fatos clínicos.
+
+Em **Registrar parto**, selecione a matriz na entrada geral e confira a tentativa antes de abrir **Parto e crias** e **Pós-parto**. Pela ficha, a matriz já vem definida. Use a previsão para orientar a conferência e registre a data efetiva em **Data do fato**. A confirmação mostra o material do catálogo genético e, quando houve consumo, mostra o produto e a partida registrados na tentativa. Uma tentativa documentada pode trazer a genética sem produto de estoque. Em TE, a matriz que pariu é a receptora. A genética vem dos genitores do embrião usado. Para parto acompanhado sem tentativa conhecida, confirme essa opção quando estiver disponível. Se houver uma declaração do mesmo evento, selecione-a para conciliar e reaproveitar as crias identificadas.
+
+Se a matriz mudou de sítio durante a gestação, é possível confirmar a tentativa já vinculada no sítio de origem. A ficha conserva a contagem do animal após a transferência. Se um parto conciliado for anulado, o relato volta ao histórico e pode ser revisto antes de registrar a correção.

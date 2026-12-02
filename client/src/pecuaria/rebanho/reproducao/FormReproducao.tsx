@@ -7,7 +7,8 @@ import { navegarPara } from "../../../router";
 import { useConferenciaImpactos } from "../sanidade/ConferenciaImpactos";
 import { AvaliacaoContextualCampos, type DadosFormularioContextual, type NecessidadeSelecionavel } from "./AvaliacaoContextualCampos";
 import { PreviaAvaliacaoContextual } from "./PreviaAvaliacaoContextual";
-import { conferirAvaliacaoContextual, contextoAvaliacao, type CamposAvaliacaoContextual, type PreviaAvaliacaoContextual as PreviaContextual } from "./avaliacao-contextual-api";
+import { consultarPrevisaoDG, ResumoPrevisaoDG } from "./PrevisaoDiagnostico";
+import { conferirAvaliacaoContextual, contextoAvaliacao, type CamposAvaliacaoContextual, type PrevisaoDiagnostico, type PreviaAvaliacaoContextual as PreviaContextual } from "./avaliacao-contextual-api";
 import { listarDemandasAcompanhamento } from "./acompanhamento-api";
 import { Button } from "../../../components/ui/button";
 import { DatePicker } from "../../../components/DatePicker";
@@ -86,6 +87,10 @@ export function FormReproducao({
   onRegistrar,
   dataInicial,
   conteudoExtra,
+  matrizFixa,
+  matrizEmCadastro,
+  partoSemTentativa,
+  criasIniciais,
   tipoExameInicial,
   finalidadeInicial,
   propriedadeId: propriedadeIdInformada,
@@ -111,6 +116,10 @@ export function FormReproducao({
   onPrepararIatf?: (animaisIds: string[]) => void;
   dataInicial?: string;
   conteudoExtra?: ReactNode;
+  matrizFixa?: boolean;
+  matrizEmCadastro?: boolean;
+  partoSemTentativa?: boolean;
+  criasIniciais?: CriaInput[];
   tipoExameInicial?: string;
   finalidadeInicial?: AvaliacaoInput["finalidade"];
   onRegistrar?: (
@@ -173,6 +182,7 @@ export function FormReproducao({
   const escopoCatalogos = useRef<string | null>(null);
   const escopoServicos = useRef<string | null>(null);
   const [tipo, setTipo] = useState<TentativaInput["tipo"]>(tentativaRascunho?.tipo ?? tentativaInicial?.tipo ?? "IA");
+  const [idadeEmbriaoDias, setIdadeEmbriaoDias] = useState(String(tentativaRascunho?.idadeEmbriaoDias ?? ""));
   const [origem, setOrigem] = useState<TentativaInput["origem"]>(tentativaRascunho?.origem ?? (tentativaInicial && tentativaInicial.tipo !== "COBERTURA" ? "ESTOQUE" : "DOCUMENTADA"));
   const [dadosOrigem, setDadosOrigem] = useState({
     ...origemTentativaVazia,
@@ -257,7 +267,7 @@ export function FormReproducao({
     input: AvaliacaoInput;
     dados: PreviaContextual;
   } | null>(null);
-  const [previaConvencional, setPreviaConvencional] = useState<AvaliacaoInput | null>(null);
+  const [previaConvencional, setPreviaConvencional] = useState<{ input: AvaliacaoInput; previsao?: PrevisaoDiagnostico } | null>(null);
   const [necessidadesContextuais, setNecessidadesContextuais] = useState<
     Array<
       NecessidadeSelecionavel & {
@@ -331,9 +341,23 @@ export function FormReproducao({
   const [revelarPos, setRevelarPos] = useState(0);
   const [revelarDestino, setRevelarDestino] = useState(0);
   const [destinoCriaPendente, setDestinoCriaPendente] = useState(false);
-  const [crias, setCrias] = useState<CriaInput[]>([
+  const [crias, setCrias] = useState<CriaInput[]>(criasIniciais?.length ? criasIniciais : [
     { viva: true, sexo: "F", aptidao: "LEITE" },
   ]);
+  const criaInicialIntacta = useRef(!criasIniciais?.length);
+  const ultimaSelecaoCrias = useRef(criasIniciais);
+  useEffect(() => {
+    if (ultimaSelecaoCrias.current === criasIniciais) return;
+    ultimaSelecaoCrias.current = criasIniciais;
+    const substituirInicial = criaInicialIntacta.current && !!criasIniciais?.length;
+    if (substituirInicial) criaInicialIntacta.current = false;
+    setCrias(atuais => {
+      const vinculadas = (criasIniciais ?? []).map(c => ({
+        ...c, pesoKg: atuais.find(a => a.animalExistenteId === c.animalExistenteId)?.pesoKg,
+      }));
+      return substituirInicial ? vinculadas : [...vinculadas, ...atuais.filter(c => !c.animalExistenteId)];
+    });
+  }, [criasIniciais]);
   const [lactacao, setLactacao] = useState(false);
   const [situacao, setSituacao] = useState<SituacaoInicialInput["situacao"]>("VAZIA");
   const [classeReprodutiva, setClasseReprodutiva] = useState("");
@@ -348,6 +372,8 @@ export function FormReproducao({
   const animal = painel.animais.find((a) => a.animalId === animalId);
   const gestacoesClinicas = [...(painel.gestacoes ?? []), ...(animal?.gestacao ? [{...animal.gestacao, animalId}] : [])];
   const tentativasClinicas = [...painel.tentativas, ...(animal?.ultimaTentativa && !painel.tentativas.some(t => t.id === animal.ultimaTentativa!.id) ? [{...animal.ultimaTentativa, animalId}] : [])];
+  const tipoTentativaVinculada = tentativasClinicas.find(t => t.id === tentativaId)?.tipo;
+  const previsaoAutomatica = tipoTentativaVinculada === "IA" || tipoTentativaVinculada === "TE";
   const gestacaoDoFato = gestacoesClinicas.find(g => g.animalId === animalId && g.status === "VALIDO" && (!g.confirmadaEm || g.confirmadaEm.slice(0,10) <= data) && (!g.encerradaEm || (acao === "avaliacao" && resultado === "NEGATIVO" ? g.encerradaEm.slice(0,10) > data : g.encerradaEm.slice(0,10) >= data)));
   const gestanteNaTentativa = acao === "tentativa" && (previaSanitaria?.gestacaoVigente ?? !!gestacaoDoFato);
   const outroSitioNaVisita = executorExterno && !!previaSanitaria && previaSanitaria.propriedadeId !== propriedadeId;
@@ -528,7 +554,7 @@ export function FormReproducao({
     const { produtoId, materialId, quantidade, ...camposOrigem } = dadosOrigem;
     const usaEstoque = origem === "ESTOQUE" && tipo !== "COBERTURA";
     const touroInformado = tipo === "COBERTURA" ? touroSelecionado : "";
-    const payload = JSON.stringify({acao, revisaoSanitaria: previaSanitaria?.revisaoSanitaria, propriedadeId: sitioOperacao, animalId, data, tipo, origem, dadosOrigem, touro: touroInformado, cienciaSanitaria, servicoId, valorServico, responsavel, resultado, conduta, decisaoIatf, resultadoAptidao, retornoAptidaoEm, sexoFetal, finalidade, tipoExameId, resultados, tentativaId, motivo, anotacao, retorno, previsao, motivoVinculo, contextuais, dadosParto, crias, lactacao, situacao, classeReprodutiva, restricaoAte, acoesRestritas, restricao});
+    const payload = JSON.stringify({acao, revisaoSanitaria: previaSanitaria?.revisaoSanitaria, propriedadeId: sitioOperacao, animalId, data, tipo, idadeEmbriaoDias, origem, dadosOrigem, touro: touroInformado, cienciaSanitaria, servicoId, valorServico, responsavel, resultado, conduta, decisaoIatf, resultadoAptidao, retornoAptidaoEm, sexoFetal, finalidade, tipoExameId, resultados, tentativaId, motivo, anotacao, retorno, previsao, motivoVinculo, contextuais, dadosParto, crias, lactacao, situacao, classeReprodutiva, restricaoAte, acoesRestritas, restricao});
     if (envio.current?.payload !== payload) envio.current = { payload, chave: crypto.randomUUID() };
     const base = { chave: envio.current.chave, propriedadeId: sitioOperacao, animalId, data };
     try {
@@ -536,6 +562,7 @@ export function FormReproducao({
         await (onRegistrar ?? registrarTentativa)({
           ...base,
           tipo,
+          ...(tipo === "TE" && idadeEmbriaoDias !== "" ? { idadeEmbriaoDias: Number(idadeEmbriaoDias) } : {}),
           origem,
           ...(materialId && tipo !== "COBERTURA" ? { materialId } : {}),
           ...(touroInformado
@@ -575,7 +602,7 @@ export function FormReproducao({
           ...(motivo ? { motivo } : {}),
           ...(anotacao ? { anotacaoOriginal: anotacao } : {}),
           ...(retorno ? { retornoEm: retorno } : {}),
-          ...(previsao ? { previsaoParto: previsao } : {}),
+          ...(!previsaoAutomatica && previsao ? { previsaoParto: previsao } : {}),
           ...(resultado === "POSITIVO" && !tentativaId && !gestacaoDoFato
             ? { motivoVinculoDesconhecido: motivoVinculo }
             : {}),
@@ -585,8 +612,13 @@ export function FormReproducao({
           setPreviaContextual({input,dados});
           return;
         }
+        if (resultado === "POSITIVO" && tentativaId && !gestacaoDoFato && !input.previsaoParto) {
+          const calculo = await consultarPrevisaoDG(animalId, tentativaId, data, sitioOperacao);
+          setPreviaConvencional({ input: { ...input, revisaoPrevisao: calculo.revisaoPrevisao }, previsao: calculo });
+          return;
+        }
         if (pagina) {
-          setPreviaConvencional(input);
+          setPreviaConvencional({ input });
           return;
         }
         await (onRegistrar ?? registrarAvaliacao)(input);
@@ -594,7 +626,7 @@ export function FormReproducao({
 
       if (acao === "parto") {
         const complementos = camposPartoPayload(dadosParto, data);
-        if ("ocorrenciaRetencao" in complementos && complementos.ocorrenciaRetencao?.acao === "CRIAR") {
+        if (!matrizEmCadastro && "ocorrenciaRetencao" in complementos && complementos.ocorrenciaRetencao?.acao === "CRIAR") {
           const ocorrencia = complementos.ocorrenciaRetencao;
           const confirmacoes = await impactosParto.conferir([{ origem: "OCORRENCIA", animalId, propriedadeId: sitioOperacao, data: ocorrencia.inicio, doencaId: ocorrencia.doencaId }], { [animalId]: animal?.brinco ?? "Matriz selecionada" });
           if (!confirmacoes) return;
@@ -603,7 +635,7 @@ export function FormReproducao({
         await (onRegistrar ?? registrarParto)({
           ...base,
           ...complementos,
-          ...(demandaInicial?.gestacaoId?{gestacaoId:demandaInicial.gestacaoId}:gestacaoDoFato ? { gestacaoId: gestacaoDoFato.id } : {}),
+          ...(partoSemTentativa ? { semTentativa: true as const } : demandaInicial?.gestacaoId ? { gestacaoId: demandaInicial.gestacaoId } : gestacaoDoFato ? { gestacaoId: gestacaoDoFato.id } : {}),
           crias: dadosParto.desfecho === "ABORTO" ? [] : crias,
           iniciarLactacao: lactacao,
         });
@@ -668,7 +700,7 @@ export function FormReproducao({
     }
   }
   async function confirmarContextual() {
-    const input = previaContextual?.input ?? previaConvencional;
+    const input = previaContextual?.input ?? previaConvencional?.input;
     if (!input || confirmandoContextual.current) return;
     confirmandoContextual.current = true;
     setOcupado(true);
@@ -689,6 +721,7 @@ export function FormReproducao({
       setPreviaContextual(null);
       setPreviaConvencional(null);
     } catch (e) {
+      if (e instanceof RebanhoApiError && e.campo === "revisaoPrevisao") setPreviaConvencional(null);
       setErro(e instanceof Error ? e.message : String(e));
     } finally {
       confirmandoContextual.current = false;
@@ -728,7 +761,7 @@ export function FormReproducao({
       >
         <ConfirmDialog open={confirmarSaida} title="Descartar alterações?" message="A avaliação preenchida não será salva." confirmLabel="Descartar alterações" cancelLabel="Continuar editando" tone="danger" processando={ocupado} onConfirm={() => responderSaida(true)} onCancel={() => responderSaida(false)}/>
         <ErrorBox erro={erro} />
-        <>{previaContextual ? <PreviaAvaliacaoContextual dados={previaContextual.dados} /> : previaConvencional && <ConferenciaAvaliacao responsavelNome={nomeResponsavel(responsavel)} input={previaConvencional} animal={animal?.brinco ?? animalId} tipoExame={tipoExame} expandirVinculos={!!onRegistrar} />}</>
+        <>{previaContextual ? <PreviaAvaliacaoContextual dados={previaContextual.dados} /> : previaConvencional && <><ConferenciaAvaliacao responsavelNome={nomeResponsavel(responsavel)} input={previaConvencional.input} animal={animal?.brinco ?? animalId} tipoExame={tipoExame} expandirVinculos={!!onRegistrar} />{previaConvencional.previsao && <ResumoPrevisaoDG previsao={previaConvencional.previsao}/>}</>}</>
       </FormShellReproducao>
     );
   if (registroSalvo) return <FormShellReproducao inline={inline} pagina={pagina} titulo="Avaliação registrada" onFechar={onSalvo} bloqueado={false} rodape={<><Button variant="outline" onClick={onSalvo}>Concluir</Button><Button onClick={() => { try { onPrepararIatf?.([registroSalvo]); } catch { setErro("Diagnóstico já salvo. Não foi possível abrir a preparação; tente novamente sem registrar o diagnóstico outra vez."); } }}>Preparar próxima IATF</Button></>}><ErrorBox erro={erro} /><p role="status">Gestação não confirmada. Indicação para nova IATF registrada. A preparação exige revisão e confirmação próprias.</p></FormShellReproducao>;
@@ -736,6 +769,7 @@ export function FormReproducao({
     <ConfirmDialog open={confirmarSaida} title="Descartar alterações?" message="A avaliação preenchida não será salva." confirmLabel="Descartar alterações" cancelLabel="Continuar editando" tone="danger" processando={ocupado} onConfirm={() => responderSaida(true)} onCancel={() => responderSaida(false)}/>
     <FormShellReproducao
       inline={inline} pagina={pagina}
+      sobreDetalhe={matrizEmCadastro}
       titulo={TITULOS[acao]}
       onFechar={solicitarSaida}
       bloqueado={ocupado}
@@ -761,6 +795,7 @@ export function FormReproducao({
         className="repro-registro"
         onSubmit={(e) => {
           e.preventDefault();
+          e.stopPropagation();
           void salvar();
         }}
       >
@@ -769,7 +804,7 @@ export function FormReproducao({
         <ErrorBox erro={erro} />
         <section className={acao === "parto" ? "repro-registro-identidade repro-registro-identidade-parto" : "repro-registro-identidade"} aria-label="Animal e data do fato">
         {pagina && <h2 className="sm:col-span-2 font-semibold text-lg">Atendimento</h2>}
-        {acao === "tentativa" && animalInicial ? <div>
+        {matrizFixa ? <div className="text-sm"><span className="block text-ink-3">Matriz</span><strong>{[animal?.brinco?.trim(), animal?.nome?.trim()].filter(Boolean).join(" ") || "Matriz em cadastro"}</strong></div> : acao === "tentativa" && animalInicial ? <div>
           <p className="text-sm font-medium">{tipo === "TE" ? "Receptora" : "Animal"}</p>
           <p className="font-semibold">{animal ? [animal.brinco, animal.nome].filter(Boolean).join(" · ") : animalInicialRotulo ?? "Animal selecionado"}</p>
         </div> : seletor(
@@ -800,6 +835,25 @@ export function FormReproducao({
                 ["TE", "Transferência de embrião"],
                 ["COBERTURA", "Cobertura"],
               ],
+            )}
+            {tipo === "TE" && (
+              <CampoFormulario
+                id="rep-idade-embriao"
+                rotulo="Idade documentada do embrião (dias)"
+                ajuda="Informe quando houver registro da idade na data da transferência. Em branco, a previsão usa a referência do sítio."
+              >
+                {(props) => (
+                  <Input
+                    {...props}
+                    type="number"
+                    min={0}
+                    max={365}
+                    step={1}
+                    value={idadeEmbriaoDias}
+                    onChange={e => setIdadeEmbriaoDias(e.target.value)}
+                  />
+                )}
+              </CampoFormulario>
             )}
             {seletor("origem", tipo === "COBERTURA" ? "Origem do reprodutor" : "Origem do material", origem, v => mudarOrigem(v as TentativaInput["origem"]), [
               ["DOCUMENTADA", "Origem documentada"],
@@ -911,7 +965,7 @@ export function FormReproducao({
               false,
               "date",
             )}
-            {campo(
+            {!previsaoAutomatica && campo(
               "previsao",
               "Previsão de parto informada",
               previsao,
@@ -929,7 +983,7 @@ export function FormReproducao({
           </ConfirmacaoCiencia>
           </>
         )}
-        {acao === "parto" && <PartoCampos revelarPos={revelarPos} revelarDestino={revelarDestino} revelarEscore={revelarEscore} revelarExplicacao={revelarExplicacao} lotesCarregando={catalogosCarregando} onDestinoPendente={setDestinoCriaPendente} valor={dadosParto} onChange={setDadosParto} crias={crias} setCrias={setCrias} lotes={lotes} lactacao={lactacao} setLactacao={setLactacao} animalId={animalId} propriedadeId={propriedadeId ?? undefined} />}
+        {acao === "parto" && <PartoCampos revelarPos={revelarPos} revelarDestino={revelarDestino} revelarEscore={revelarEscore} revelarExplicacao={revelarExplicacao} lotesCarregando={catalogosCarregando} onDestinoPendente={setDestinoCriaPendente} valor={dadosParto} onChange={setDadosParto} crias={crias} setCrias={setCrias} onEditarCrias={() => { criaInicialIntacta.current = false; }} lotes={lotes} lactacao={lactacao} setLactacao={setLactacao} animalId={matrizEmCadastro ? "" : animalId} propriedadeId={propriedadeId ?? undefined} />}
         {acao === "situacao" &&
           seletor("situacao", "Situação inicial", situacao, valor => { if (valor === "VAZIA" || valor === "DESCONHECIDA") setSituacao(valor); }, [
             ["VAZIA", "Vazia"],
@@ -989,9 +1043,9 @@ export function FormReproducao({
   );
 }
 
-function FormShellReproducao({ inline, pagina, titulo, onFechar, bloqueado, rodape, children }: { inline: boolean; pagina: boolean; titulo: string; onFechar: () => void; bloqueado: boolean; rodape: ReactNode; children: ReactNode }) {
+function FormShellReproducao({ inline, pagina, sobreDetalhe, titulo, onFechar, bloqueado, rodape, children }: { inline: boolean; pagina: boolean; sobreDetalhe?: boolean; titulo: string; onFechar: () => void; bloqueado: boolean; rodape: ReactNode; children: ReactNode }) {
   if (pagina) return <div className="repro-avaliacao-pagina"><PageHeader titulo={titulo} acao={<div className="flex flex-wrap justify-end gap-2">{rodape}</div>} /><section className="repro-avaliacao-corpo">{children}</section></div>;
-  return inline ? <section className="grid gap-4 rounded-lg border border-border p-4"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{titulo}</h3><div className="flex flex-wrap gap-2">{rodape}</div></div>{children}</section> : <PainelCadastro aberto titulo={titulo} onFechar={onFechar} bloqueado={bloqueado} rodape={rodape}>{children}</PainelCadastro>;
+  return inline ? <section className="grid gap-4 rounded-lg border border-border p-4"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{titulo}</h3><div className="flex flex-wrap gap-2">{rodape}</div></div>{children}</section> : <PainelCadastro aberto camada={sobreDetalhe ? "sobreDetalhe" : "padrao"} titulo={titulo} onFechar={onFechar} bloqueado={bloqueado} rodape={rodape}>{children}</PainelCadastro>;
 }
 
 function ConferenciaAvaliacao({ input, animal, tipoExame, expandirVinculos, responsavelNome }: { input: AvaliacaoInput; animal: string; tipoExame?: TipoExame; expandirVinculos: boolean; responsavelNome?: string }) {

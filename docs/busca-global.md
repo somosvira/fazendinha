@@ -56,6 +56,8 @@ Resultados trazem `caminho` completo, além de tipo, ID, rótulo, contexto, grup
 
 ## Implementação e manutenção
 
+Na Pecuária, **Previsão de parto** abre a configuração de Reprodução para editar os parâmetros do sítio. A previsão individual e as revisões dependem da matriz, da gestação e da data consultada. Por isso, a busca do animal abre sua ficha e a revisão fica disponível na aba Reprodução.
+
 `client/src/lib/searchIndex.ts` é o catálogo de páginas/ações; `CommandPalette.tsx` apresenta a consulta e `App.tsx` integra a navegação protegida. As fontes de registros estão em `server/src/services/busca.consulta.ts`; `busca.ts` executa a leitura e monta os DTOs; a rota valida a entrada com Zod e resolve o escopo. SQL parametrizado normaliza texto no PostgreSQL e aplica os limites no servidor. Identificadores SQL dinâmicos vêm somente de constantes do catálogo, nunca da request. Não há mudança de schema, migration ou escrita de domínio nesta entrega.
 
 Sempre que mudar páginas, registros, fluxos, URLs/filtros ou permissões, revisar a busca na mesma alteração, conforme AGENTS.md: catálogo, fontes, destino exato, gates e testes. Cada fonte nova precisa demonstrar que o resultado pode ser aberto pelo perfil e sítio que o encontrou; exclusões precisam de motivo documentado. Aceitar um parâmetro sem consumi-lo no destino não conta como integração. Abrir um relatório existente não adiciona variáveis ao builder; qualquer ampliação do próprio relatório continua sujeita ao seu contrato.
@@ -123,3 +125,7 @@ A carga de cadastros padrão não cria uma nova fonte de busca: referências ofi
 O exame de ECC do tipo de sistema responde ao nome original do catálogo e a “Escore de condição corporal (ECC)”; o resultado abre o exame exato, sob os gates e escopo existentes. No catálogo de tipos, `cadastroId` opcional limita a lista ao tipo encontrado; editar a busca remove esse filtro e URLs anteriores continuam válidas.
 
 O ECC informado na entrada do animal fica disponível na busca de exames após o cadastro avulso ou a confirmação da compra. A busca encontra o exame pelo tipo e pelo animal. Rascunhos de compra ainda não geram exames nem resultados de busca.
+
+Declarações de parto aparecem no histórico da ficha da matriz. A ficha da cria usa a identidade do registro para abrir o histórico correspondente. A busca global continua indexando o animal pelo cadastro e leva à ficha exata. Datas parciais, fontes e observações das declarações ficam na consulta da ficha, sob seu recorte de sítio.
+
+O diálogo **Detalhar parto** e os cards no cadastro da matriz representam itens do rascunho e ficam fora do catálogo. A seleção de crias consulta animais cadastrados pelo sítio do formulário. Depois de salvar, o vínculo é consultado na ficha da matriz ou da cria.
