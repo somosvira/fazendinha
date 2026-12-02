@@ -8,14 +8,14 @@
 
 ### Configuração por sítio
 
-Acrescentar **Previsão de parto** em **Configurações → Pecuária → Reprodução**. Cada sítio começa com dois valores editáveis.
+Acrescentar **Previsão de parto** em **Configurações → Pecuária → Reprodução**. O usuário define, em dias, a duração de referência da gestação e a idade de referência do embrião na transferência para aquele sítio. Ao confirmar o diagnóstico positivo, o sistema usa os valores salvos pelo usuário ou, se ele ainda não os ajustou, os padrões abaixo.
 
 | Parâmetro | Padrão proposto | Uso |
 |---|---:|---|
 | Duração de referência da gestação | 283 dias | Na IA, somar à data da inseminação vinculada ao diagnóstico positivo. |
 | Idade de referência do embrião na transferência | 7 dias (D7) | Na TE, somar à data da transferência os dias restantes da gestação. Com esses valores, restam 276 dias. |
 
-A duração de 283 dias é uma referência geral para planejamento. Em rebanhos leiteiros, a média observada varia por raça e categoria. D7 corresponde a uma prática frequente de transferência. A idade documentada do embrião prevalece sobre o padrão do sítio. Se a equipe conhecer apenas o padrão, exibir **“D7 estimado pelo sítio”** na previsão. O pedigree e a ficha do embrião conservam apenas os dados documentados. [Calendário de partos da Mississippi State University](https://extension.msstate.edu/publications/calving-season-selection-considerations) · [Transferência de embriões na Mississippi State University](https://extension.msstate.edu/publications/embryo-transfer-the-beef-herd) · [Estudo de duração da gestação em raças leiteiras](https://www.journalofdairyscience.org/article/S0022-0302%2809%2970542-9/fulltext)
+A duração de 283 dias é uma referência geral para planejamento. Em rebanhos leiteiros, a média observada varia por raça e categoria. D7 corresponde a uma prática frequente de transferência. A idade documentada do embrião prevalece sobre o padrão do sítio. Se a equipe conhecer apenas o padrão, exibir na previsão o valor usado e sua origem. Por exemplo, se o usuário configurar 280 dias de gestação e D8 para o embrião, a previsão de TE será de 272 dias após a transferência e indicará **“D8 estimado pelo sítio”**. O pedigree e a ficha do embrião conservam apenas os dados documentados. [Calendário de partos da Mississippi State University](https://extension.msstate.edu/publications/calving-season-selection-considerations) · [Transferência de embriões na Mississippi State University](https://extension.msstate.edu/publications/embryo-transfer-the-beef-herd) · [Estudo de duração da gestação em raças leiteiras](https://www.journalofdairyscience.org/article/S0022-0302%2809%2970542-9/fulltext)
 
 ### Da tentativa ao parto
 
