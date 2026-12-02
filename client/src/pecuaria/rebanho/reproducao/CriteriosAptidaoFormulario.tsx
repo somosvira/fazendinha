@@ -1,3 +1,4 @@
+import { Checkbox } from "../../../components/ui/checkbox";
 import { ParametroOpcional } from "../../../components/ParametroOpcional";
 import { Input } from "../../../components/ui/input";
 import type { GrupoCriteriosAptidao } from "./elegibilidade-api";
@@ -17,8 +18,8 @@ export function CriteriosAptidaoFormulario({ titulo, valor, onChange }: { titulo
     {usaPeso && <details className="py-3" open><summary className="cursor-pointer font-medium">Referência e validade das evidências</summary><div className="mt-3 grid gap-3 sm:grid-cols-2">
       {valor.percentualPesoAdulto !== null && <label>Peso adulto de referência (kg)<Input required type="number" min={1} max={2000} value={valor.pesoAdultoReferenciaKg ?? ""} onChange={e => onChange({ ...valor, pesoAdultoReferenciaKg: Number(e.target.value) })}/></label>}
       {usaPeso && <><label>Validade da pesagem (dias)<Input required type="number" min={0} max={2000} value={valor.validadePesoDias ?? ""} onChange={e => onChange({ ...valor, validadePesoDias: Number(e.target.value) })}/></label>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={valor.precisaoPesoAceita.includes("ESTIMADO")} onChange={e => onChange({ ...valor, precisaoPesoAceita: e.target.checked ? [...valor.precisaoPesoAceita, "ESTIMADO"] : valor.precisaoPesoAceita.filter(p => p !== "ESTIMADO") })}/>Aceitar peso estimado como evidência</label>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={valor.precisaoPesoAceita.includes("INFORMADO")} onChange={e => onChange({ ...valor, precisaoPesoAceita: e.target.checked ? [...valor.precisaoPesoAceita, "INFORMADO"] : valor.precisaoPesoAceita.filter(p => p !== "INFORMADO") })}/>Aceitar peso informado como evidência</label></>}
+        <label className="flex min-h-6 items-center gap-2"><Checkbox checked={valor.precisaoPesoAceita.includes("ESTIMADO")} onCheckedChange={marcado => onChange({ ...valor, precisaoPesoAceita: marcado === true ? [...valor.precisaoPesoAceita, "ESTIMADO"] : valor.precisaoPesoAceita.filter(p => p !== "ESTIMADO") })}/>Aceitar peso estimado como evidência</label>
+        <label className="flex min-h-6 items-center gap-2"><Checkbox checked={valor.precisaoPesoAceita.includes("INFORMADO")} onCheckedChange={marcado => onChange({ ...valor, precisaoPesoAceita: marcado === true ? [...valor.precisaoPesoAceita, "INFORMADO"] : valor.precisaoPesoAceita.filter(p => p !== "INFORMADO") })}/>Aceitar peso informado como evidência</label></>}
     </div></details>}
   </fieldset>;
 }
