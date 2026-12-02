@@ -5,7 +5,7 @@ import { useDescarteTrabalhoAtivo } from "./descarteTrabalhoAtivo";
 import { previaDesconto } from "./lib/composicaoCompra";
 import { PageHeader, Empty } from "./financeiro-ui";
 import { CAMPO, CampoErro, SELECT } from "./CamposOperacao";
-import { SecaoAnimais, animaisDaCompraOriginal, pendenciaPrecoAnimal, type AnimalCompraForm, type ErroAnimalApi } from "./AnimaisCompra";
+import { SecaoAnimais, animaisDaCompraOriginal, categoriaComumDosAnimais, categoriaEfetivaAnimal, categoriaPadraoAnimais, pendenciaPrecoAnimal, type AnimalCompraForm, type ErroAnimalApi } from "./AnimaisCompra";
 import { UNIDADE_ITEM_ANIMAL, valoresDosAnimais, type UnidadePrecoAnimal } from "./lib/compra-animais";
 import { podeVerValoresFinanceiros } from "./permissoes";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -50,6 +50,8 @@ type EstadoFormulario = {
   geradorParcelas?: { quantidade: string; frequencia: FrequenciaParcelas; primeiroVencimento: string };
   /** Compra de animais: animais já confirmados no modal, unidade de preço e valor do lote. */
   animais?: AnimalCompraForm[]; unidadePrecoAnimal?: UnidadePrecoAnimal; valorLote?: string;
+  /** Categoria financeira de todos os animais (#395); rascunhos anteriores derivam dos animais. */
+  categoriaAnimais?: string;
 };
 /** Linha que entra no cálculo de desconto, categorias e centros: um animal ou um item da lista. */
 type LinhaCompra = { chave: string; rotulo: string; total: number; elegivelDesconto?: boolean; categoriaId: string; centroCustoId: string; animalId?: number; itemId?: number };
@@ -135,7 +137,9 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
     : (operacaoBase?.itens.length ? operacaoBase.itens.filter(item => !item.animalId && (!operacaoBase.composicaoComercial?.logistica || item.ordem <= operacaoBase.composicaoComercial.itens.length)).map((item) => ({ elegivelDesconto: operacaoBase.composicaoComercial?.itens.find(p => p.ordem === item.ordem)?.elegivel, id: proximoId++, categoriaId: String(item.categoriaId ?? ""), centroCustoId: String(item.centroCustoId ?? ""), produtoId: item.produtoId ? String(item.produtoId) : "", descricao: item.descricao, quantidade: item.quantidade, unidade: item.unidade, modoValor: operacaoBase.composicaoComercial ? "TOTAL" : "UNITARIO", valorUnitario: item.valorUnitario ?? "", valorTotal: operacaoBase.composicaoComercial?.itens.find(p => p.ordem === item.ordem)?.bruto ?? item.valorTotal ?? "" })) : (inicial?.tipo ?? tipoInicial) === "COMPRA_ANIMAIS" ? [] : [novoItem()]));
   const [animais, setAnimais] = useState<AnimalCompraForm[]>(() => inicial?.animais ?? animaisOriginais?.animais ?? (arremateSimulado ? [animalArremateSimulado()] : []));
   const [unidadePrecoAnimal, setUnidadePrecoAnimal] = useState<UnidadePrecoAnimal>(inicial?.unidadePrecoAnimal ?? animaisOriginais?.unidade ?? "CABECA");
-  const [valorLote, setValorLote] = useState(inicial?.valorLote ?? "");
+  const [valorLote, setValorLote] = useState(inicial?.valorLote ?? animaisOriginais?.valorLote ?? "");
+  // Categoria única dos animais: a da compra original quando todos tinham a mesma (a correção com categorias diferentes começa sem, mantendo as de cada um).
+  const [categoriaAnimais, setCategoriaAnimais] = useState(() => inicial?.categoriaAnimais ?? categoriaComumDosAnimais(inicial?.animais ?? animaisOriginais?.animais ?? []));
   // Recusas da API por animal, pelo índice do animal na lista (que é o índice do item no envio).
   const [errosAnimais, setErrosAnimais] = useState<Record<number, ErroAnimalApi>>({});
   const [referenciaValor, setReferenciaValor] = useState(inicial?.referenciaValor ?? "");
@@ -258,6 +262,8 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
   const saldosPedidoRef = useRef(0);
   const ehAjuste = tipo === TIPO_AJUSTE;
   const ehCompraAnimais = tipo === "COMPRA_ANIMAIS";
+  // Compra nova já vem com a categoria padrão dos animais; a escolha do usuário (estado) prevalece. Correção não ganha padrão.
+  const categoriaAnimaisEfetiva = categoriaAnimais || (modoCorrecao ? "" : categoriaPadraoAnimais(config.categorias));
   // O animal é cadastrado no sítio da operação: o ativo, ou o único da fazenda. Com vários sítios e
   // nenhum ativo não há como saber onde cadastrar.
   const [sitiosAtivos, setSitiosAtivos] = useState<{ id: number; nome: string }[] | null>(null);
@@ -334,7 +340,7 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
   const compraComComposicao = tipo === "COMPRA_ESTOQUE" || tipo === "COMPRA_CONSUMO_DIRETO" || ehCompraAnimais;
   // Animais primeiro, depois os demais itens: a mesma ordem do envio, que é a do `itens.N` dos erros da API.
   const linhasCompra: LinhaCompra[] = [
-    ...(ehCompraAnimais ? animais.map((animal, indice) => ({ chave: `animal-${animal.id}`, rotulo: `Animal ${animal.resumo.brinco}`, total: (valoresAnimais[indice]?.centavos ?? 0) / 100, elegivelDesconto: animal.elegivelDesconto, categoriaId: animal.categoriaId, centroCustoId: animal.centroCustoId, animalId: animal.id })) : []),
+    ...(ehCompraAnimais ? animais.map((animal, indice) => ({ chave: `animal-${animal.id}`, rotulo: `Animal ${animal.resumo.brinco}`, total: (valoresAnimais[indice]?.centavos ?? 0) / 100, elegivelDesconto: animal.elegivelDesconto, categoriaId: categoriaEfetivaAnimal(categoriaAnimaisEfetiva, animal), centroCustoId: animal.centroCustoId, animalId: animal.id })) : []),
     ...itens.map((item) => ({ chave: `item-${item.id}`, rotulo: item.descricao, total: totalItem(item), elegivelDesconto: item.elegivelDesconto, categoriaId: item.categoriaId, centroCustoId: item.centroCustoId, itemId: item.id })),
   ];
   const composicaoCompra = previaDesconto(linhasCompra.map((linha) => linha.total), linhasCompra.map((linha) => linha.elegivelDesconto !== false), compraComComposicao ? Number(descontoComercial || 0) : 0);
@@ -391,9 +397,9 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
 
   const estadoFormulario = useMemo<EstadoFormulario>(() => ({
     tipo, condicao, descricao, valorOperacao, itens, parceiroId, categoriaId, centroEscolhidoManualmente, centroCustoId, referenciaValor, evidenciaValor, descontoComercial, logisticaValor, logisticaCategoriaId, logisticaCentroId,
-    centroCustoPorItem: porItem, animais, unidadePrecoAnimal, valorLote,
+    centroCustoPorItem: porItem, animais, unidadePrecoAnimal, valorLote, categoriaAnimais,
     contaId, formaPagamento, data, valorAgora, parcelas, geradorParcelas,
-  }), [animais, unidadePrecoAnimal, valorLote, tipo, condicao, descricao, valorOperacao, itens, parceiroId, categoriaId, centroEscolhidoManualmente, centroCustoId, porItem, contaId, formaPagamento, data, valorAgora, parcelas, geradorParcelas, referenciaValor, evidenciaValor, descontoComercial, logisticaValor, logisticaCategoriaId, logisticaCentroId]);
+  }), [animais, unidadePrecoAnimal, valorLote, categoriaAnimais, tipo, condicao, descricao, valorOperacao, itens, parceiroId, categoriaId, centroEscolhidoManualmente, centroCustoId, porItem, contaId, formaPagamento, data, valorAgora, parcelas, geradorParcelas, referenciaValor, evidenciaValor, descontoComercial, logisticaValor, logisticaCategoriaId, logisticaCentroId]);
   const operacaoSemChave = useMemo(() => {
     const financeiro = condicao === "A_VISTA" ? { condicao, contaId, formaPagamento }
       : condicao === "A_PRAZO" ? { condicao, parcelas: parcelas.map((parcela) => ({ valor: parcela.valor, dataVencimento: parcela.vencimento })) }
@@ -403,7 +409,7 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
     const itensAnimais = ehCompraAnimais ? animais.map((animal, indice) => {
       const valor = valoresAnimais[indice];
       return {
-        elegivelDesconto: animal.elegivelDesconto, categoriaId: animal.categoriaId || null, centroCustoId: (porItem ? animal.centroCustoId : "") || null,
+        elegivelDesconto: animal.elegivelDesconto, categoriaId: categoriaEfetivaAnimal(categoriaAnimaisEfetiva, animal) || null, centroCustoId: (porItem ? animal.centroCustoId : "") || null,
         descricao: `Animal ${animal.resumo.brinco}`, quantidade: valor?.quantidade ?? "1", unidade: valor?.unidade ?? UNIDADE_ITEM_ANIMAL[unidadePrecoAnimal], valorTotal: valor?.valorTotal ?? "0.00",
         estocavel: false,
         ...(animal.animalId ? { animalId: animal.animalId } : { animal: { ...animal.payload!, dataEntrada: animal.entradaSegueOperacao ? data : animal.payload!.dataEntrada } }),
@@ -414,14 +420,14 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
       ...(["INVENTARIO_INICIAL", "BONIFICACAO", "PRODUCAO"].includes(tipo) ? { documentacaoValor: { referencia: referenciaValor, evidencia: evidenciaValor } } : {}),
       descontoComercial: compraComComposicao ? descontoComercial || undefined : undefined, logistica: logisticaPayload,
       parceiroId: parceiroId || undefined, categoriaId: !comItens && categoriaId ? categoriaId : undefined,
-      centroCustoId: centroCustoId || undefined, corrigeOperacaoId: operacaoBase?.id,
+      centroCustoId: centroCustoId || undefined, corrigeOperacaoId: operacaoBase?.id, precoAnimais: ehCompraAnimais ? unidadePrecoAnimal : undefined,
       itens: comItens ? [...itensAnimais, ...itens.map((item) => {
         const produto = config.produtos.find((produtoAtual) => produtoAtual.id === item.produtoId);
         const centroEfetivo = porItem ? item.centroCustoId : "";
         return { elegivelDesconto: item.elegivelDesconto, categoriaId: item.categoriaId || null, centroCustoId: centroEfetivo || null, produtoId: ehCompraAnimais ? undefined : item.produtoId || undefined, produtoCatalogoId: ehCompraAnimais ? undefined : item.produtoCatalogoId || undefined, descricao: item.descricao.trim(), quantidade: item.quantidade, unidade: item.unidade || (produto ? rotuloUnidade(produto.unidade) : "un"), ...(item.modoValor === "TOTAL" ? { valorTotal: item.valorTotal } : { valorUnitario: item.valorUnitario }), partidas: ehCompraAnimais ? undefined : item.partidas, estocavel: movimentaEstoque && (!!item.produtoId || !!item.produtoCatalogoId) };
       })] : [], financeiro,
     };
-  }, [animais, valoresAnimais, unidadePrecoAnimal, ehCompraAnimais, categoriaId, centroCustoId, porItem, comItens, condicao, config.produtos, contaId, data, descricao, formaPagamento, itens, movimentaEstoque, operacaoBase?.id, parceiroId, parcelas, tipo, valorAgora, valorOperacao, referenciaValor, evidenciaValor, compraComComposicao, descontoComercial, logisticaValor, logisticaCategoriaId, logisticaCentroId]);
+  }, [animais, valoresAnimais, unidadePrecoAnimal, categoriaAnimaisEfetiva, ehCompraAnimais, categoriaId, centroCustoId, porItem, comItens, condicao, config.produtos, contaId, data, descricao, formaPagamento, itens, movimentaEstoque, operacaoBase?.id, parceiroId, parcelas, tipo, valorAgora, valorOperacao, referenciaValor, evidenciaValor, compraComComposicao, descontoComercial, logisticaValor, logisticaCategoriaId, logisticaCentroId]);
   const operacaoRascunho = useMemo(() => {
     const assinatura = JSON.stringify(operacaoSemChave);
     if (identidadeOperacao.current.assinatura && identidadeOperacao.current.assinatura !== assinatura) identidadeOperacao.current.chave = crypto.randomUUID();
@@ -433,8 +439,8 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
     documentosSalvos.length || descricao.trim() || valorOperacao || parceiroId || categoriaId || centroCustoId || contaId || valorAgora
     || itens.some((item) => item.produtoId || item.produtoCatalogoId || item.descricao.trim() || item.valorUnitario || item.valorTotal || item.quantidade !== "1")
     || parcelas.some((parcela) => parcela.valor)
-    || (ehCompraAnimais && (animais.length > 0 || !!valorLote))
-  ), [animais, ehCompraAnimais, valorLote, categoriaId, centroCustoId, contaId, descricao, documentosSalvos.length, itens, parceiroId, parcelas, valorAgora, valorOperacao]);
+    || (ehCompraAnimais && (animais.length > 0 || !!valorLote || !!categoriaAnimais))
+  ), [animais, ehCompraAnimais, valorLote, categoriaAnimais, categoriaId, centroCustoId, contaId, descricao, documentosSalvos.length, itens, parceiroId, parcelas, valorAgora, valorOperacao]);
 
   const contextoRascunho = useRef(contextoEdicaoRascunho()).current;
   useEffect(() => {
@@ -731,6 +737,7 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
   ] : [
     !parceiroValido && "Fornecedor ou parceiro",
     !descricaoValida && "Descrição",
+    ehCompraAnimais && !modoCorrecao && !categoriaAnimaisEfetiva && "Categoria financeira dos animais",
     !animaisValidos && "Cadastro, preço ou centro de custo dos animais",
     !itensValidos && "Dados dos itens",
     !centrosValidos && "Centro de custo dos itens",
@@ -795,6 +802,7 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
     if (comItens) {
       if (ehCompraAnimais) {
         if ((!modoCorrecao && !sitioCompra) || !animais.length) return { campo: "animais", elementId: "secao-animais" };
+        if (!modoCorrecao && !categoriaAnimaisEfetiva) return { campo: "categoriaAnimais", elementId: "campo-categoriaAnimais" };
         if (unidadePrecoAnimal === "LOTE" && !(Number(valorLote) > 0)) return { campo: "valorLote", elementId: "campo-valorLote" };
         const animalPendente = animais.find((animal, i) => pendenciaPrecoAnimal(unidadePrecoAnimal, animal, valoresAnimais[i] ?? null));
         if (animalPendente) return { campo: `animal-${animalPendente.id}`, elementId: `animal-${animalPendente.id}` };
@@ -1018,6 +1026,7 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
           </div>
         </section>
         {ehAjuste ? secaoAjuste : comItens ? <>{ehCompraAnimais && <SecaoAnimais
+          categoriaAnimais={categoriaAnimaisEfetiva} onCategoriaAnimais={setCategoriaAnimais}
           animais={animais} valores={valoresAnimais} unidade={unidadePrecoAnimal} valorLote={valorLote} sitio={sitioCompra} motivoSemSitio={motivoSemSitio} dataOperacao={data}
           config={config} porItem={porItem} centroCustoOperacao={centroCustoId} campoInvalido={campoInvalido} limparCampoInvalido={limparCampoInvalido} erros={errosAnimais} correcao={modoCorrecao} contextoCache={contextoCache} rascunhoCacheId={rascunhoCacheId}
           onUnidade={(unidade) => { if (unidade === unidadePrecoAnimal) return; if (unidade === "LOTE" && !valorLote && modoCorrecao) setValorLote(String(valoresAnimais.reduce((soma, valor) => soma + (valor?.centavos ?? 0), 0) / 100)); setUnidadePrecoAnimal(unidade); setAnimais((atuais) => atuais.map((animal) => { const original = modoCorrecao && unidade === animaisOriginais?.unidade ? animaisOriginais.animais.find((item) => item.animalId === animal.animalId) : undefined; return original ? { ...animal, preco: original.preco, pesoPago: original.pesoPago } : { ...animal, preco: "" }; })); setErrosAnimais({}); limparCampoInvalido("valorLote"); }}
