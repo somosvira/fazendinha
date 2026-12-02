@@ -22,7 +22,7 @@ export function ParaConferir({ propostas, verValores, onAbrir }: { propostas: Pr
   return <div className="lei-propostas">{propostas.map((p) => {
     const ilegivel = p.situacao === "ILEGIVEL";
     const titulo = ilegivel ? "Documento recebido, não foi possível ler"
-      : [p.animal.nome ?? "Animal não identificado", p.leilao.lote ? `lote ${p.leilao.lote}` : null].filter(Boolean).join(" · ");
+      : [(p.objeto && p.objeto !== "ANIMAL" ? p.item : p.animal.nome) ?? "Animal não identificado", p.leilao.lote ? `lote ${p.leilao.lote}` : null].filter(Boolean).join(" · ");
     const nota = verValores ? notaCheia(p.valores) : null;
     const docs = p.documentos.map((d) => TIPO_DOC[d.tipo ?? ""] ?? `"${d.nome}"`).join(" + ");
     return <button key={p.id} type="button" className={`lei-proposta ${ilegivel ? "ilegivel" : ""}`} onClick={() => onAbrir(p.id)}>

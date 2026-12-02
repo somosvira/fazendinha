@@ -126,6 +126,16 @@ function camposVisiveis(campos: CamposProposta, veValores: boolean): CamposPropo
 
 const ABERTAS = ["PARA_CONFERIR", "ILEGIVEL"] as const;
 
+const ROTULO_OBJETO = { PRENHEZ: "Prenhez", ASPIRACAO: "Aspiração", EMBRIOES: "Embriões" } as const;
+/** O que a linha da caixa mostra: o animal ou o ativo de genética ("Prenhez Doadora × Touro"). */
+function itemDaProposta(campos: CamposProposta) {
+  const objeto = campos.objeto ?? "ANIMAL";
+  if (objeto === "ANIMAL") return { objeto, item: campos.animal.nome };
+  const g = campos.genetica;
+  const touro = g?.touro?.nome ?? (objeto === "ASPIRACAO" ? "livre acasalamento" : "touro não identificado");
+  return { objeto, item: `${ROTULO_OBJETO[objeto]} ${g?.doadora?.nome ?? "doadora não identificada"} × ${touro}` };
+}
+
 export async function listarPropostas(propriedadeId: number | null, situacao: "abertas" | "todas", veValores: boolean) {
   const propostas = await prisma.propostaArremate.findMany({
     where: { ...(propriedadeId ? { propriedadeId } : {}), ...(situacao === "abertas" ? { situacao: { in: [...ABERTAS] } } : {}) },
@@ -139,6 +149,7 @@ export async function listarPropostas(propriedadeId: number | null, situacao: "a
       id: p.id, situacao: p.situacao, criadoEm: p.criadoEm, motivo: p.motivo, arremateId: p.arremateId,
       leilao: { nome: campos.leilao.nome, data: campos.leilao.data, lote: campos.leilao.lote, leiloeiraNome: campos.leilao.leiloeiraNome },
       animal: { nome: campos.animal.nome, registro: campos.animal.registro },
+      ...itemDaProposta(campos),
       valores: veValores ? campos.valores : null,
       compradores: campos.compradores.length,
       pendencias: pendencias(campos),

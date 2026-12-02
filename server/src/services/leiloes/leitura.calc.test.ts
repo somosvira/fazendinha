@@ -75,6 +75,51 @@ describe("consolidarProposta", () => {
   });
 });
 
+describe("tipo do lote (ativos de genética)", () => {
+  const prenhez = (extra: Partial<ExtracaoDocumento> = {}) => nota({
+    objeto: "PRENHEZ",
+    animal: { nome: null, registro: null, sexo: null, nascimento: null },
+    genetica: {
+      doadora: { nome: "Imperatriz FIV da Serra", registro: "SAUS 410" }, touro: { nome: "Landau", registro: "CJBT 2211" },
+      previsaoParto: "2027-06-12", sexoPrevisto: "F", quantidade: null, estado: null, laboratorio: null, dataAspiracao: null,
+    },
+    evidencias: [ev("leilao.nome"), ev("objeto"), ev("genetica.doadora"), ev("genetica.touro"), ev("genetica.previsao")],
+    ...extra,
+  } as Partial<ExtracaoDocumento>);
+
+  it("leitura antiga, sem objeto nem genética, continua válida e vira Animal", () => {
+    const antiga = { ...nota() } as Record<string, unknown>;
+    delete antiga.objeto; delete antiga.genetica;
+    const lida = extracaoSchema.parse(antiga);
+    expect(consolidarProposta([lida], ctx)).toMatchObject({ objeto: "ANIMAL", genetica: null });
+  });
+
+  it("prenhez: traz doadora, touro e previsão; nome e nascimento do animal deixam de ser obrigatórios", () => {
+    const p = consolidarProposta([prenhez()], ctx);
+    expect(p.objeto).toBe("PRENHEZ");
+    expect(p.genetica).toMatchObject({ doadora: { nome: "Imperatriz FIV da Serra", registro: "SAUS 410" }, touro: { nome: "Landau", registro: "CJBT 2211" }, previsaoParto: "2027-06-12", sexoPrevisto: "F" });
+    expect(p.origens["animal.nome"]).toBeUndefined();
+    expect(p.origens["animal.nascimento"]).toBeUndefined();
+    expect(p.origens["genetica.doadora"]).toBe("lido");
+  });
+
+  it("embriões sem quantidade: a quantidade fica faltando; aspiração não exige touro", () => {
+    const emb = consolidarProposta([prenhez({ objeto: "EMBRIOES", genetica: { doadora: { nome: "Greta", registro: null }, touro: { nome: "Landau", registro: null }, previsaoParto: null, sexoPrevisto: null, quantidade: null, estado: "VITRIFICADO", laboratorio: "Canto Porto", dataAspiracao: null } } as Partial<ExtracaoDocumento>)], ctx);
+    expect(emb.origens["genetica.quantidade"]).toBe("faltando");
+    expect(emb.genetica).toMatchObject({ estado: "VITRIFICADO", laboratorio: "Canto Porto" });
+    const asp = consolidarProposta([prenhez({ objeto: "ASPIRACAO", genetica: { doadora: { nome: "Tiffany", registro: null }, touro: { nome: null, registro: null }, previsaoParto: null, sexoPrevisto: null, quantidade: null, estado: null, laboratorio: "In Vitro Brasil", dataAspiracao: "2026-12-18" } } as Partial<ExtracaoDocumento>)], ctx);
+    expect(asp.origens["genetica.touro"]).toBeUndefined();
+    expect(asp.origens["genetica.previsao"]).toBeUndefined();
+    expect(asp.genetica).toMatchObject({ touro: null, dataAspiracao: "2026-12-18" });
+  });
+
+  it("documentos que divergem no tipo do lote pedem conferência", () => {
+    const p = consolidarProposta([prenhez(), prenhez({ objeto: "EMBRIOES" } as Partial<ExtracaoDocumento>)], ctx);
+    expect(p.origens.objeto).toBe("conferir");
+    expect(p.avisos.join(" ")).toContain("tipo do lote");
+  });
+});
+
 describe("chaveDedupe", () => {
   it("normaliza acento, caixa e sufixos societários", () => {
     expect(chaveDedupe("LEILÕES VALE DO CEDRO LTDA.", "2026-11-28", " 12 ")).toBe("leiloes vale do cedro|2026-11-28|12");

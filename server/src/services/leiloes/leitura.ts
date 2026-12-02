@@ -3,7 +3,7 @@
 // e sem fallback para modelo mais caro (política do AGENTS.md). O conteúdo do documento é dado, nunca instrução.
 import OpenAI from "openai";
 import { env } from "../../env.js";
-import { CAMPOS_EVIDENCIA, extracaoSchema, type ExtracaoDocumento } from "./leitura.calc.js";
+import { CAMPOS_EVIDENCIA, extracaoSchema, OBJETOS, type ExtracaoDocumento } from "./leitura.calc.js";
 
 export class LeituraIndisponivelError extends Error {
   constructor() { super("Leitura automática indisponível: configure a chave da OpenAI."); this.name = "LeituraIndisponivelError"; }
@@ -28,6 +28,17 @@ export const SCHEMA_EXTRACAO = objeto({
   plano: { type: "array", items: objeto({ quantidade: { type: "integer" }, diasAposLeilao: anulavel("integer"), vencimento: data, mensal: { type: "boolean" } }) },
   compradores: { type: "array", items: objeto({ nome: { type: "string" }, documento: anulavel("string"), percentual: anulavel("number") }) },
   evidencias: { type: "array", items: objeto({ campo: { type: "string", enum: [...CAMPOS_EVIDENCIA] }, confianca: { type: "string", enum: ["alta", "media", "baixa"] }, trecho: { type: "string" } }) },
+  objeto: { type: ["string", "null"], enum: [...OBJETOS, null] },
+  genetica: {
+    anyOf: [
+      objeto({
+        doadora: objeto({ nome: anulavel("string"), registro: anulavel("string") }), touro: objeto({ nome: anulavel("string"), registro: anulavel("string") }),
+        previsaoParto: data, sexoPrevisto: { type: ["string", "null"], enum: ["F", "M", null] }, quantidade: anulavel("integer"),
+        estado: { type: ["string", "null"], enum: ["VITRIFICADO", "FRESCO", null] }, laboratorio: anulavel("string"), dataAspiracao: data,
+      }),
+      { type: "null" },
+    ],
+  },
 });
 
 const INSTRUCOES = [
@@ -38,6 +49,9 @@ const INSTRUCOES = [
   "lanceParcela é o valor de UMA parcela do lance; parcelas é a quantidade de parcelas do lance.",
   "plano: grupos de parcelas na ordem (ex.: 2 à vista = diasAposLeilao 0; 2 em 30 dias = 30; 20 mensais = mensal true a partir do primeiro vencimento).",
   "compradores: todos os arrematantes listados (condomínio), com CPF/CNPJ e percentual quando houver.",
+  "objeto: o que foi vendido no lote. ANIMAL = animal vivo (matriz, touro, bezerro). PRENHEZ = receptora prenhe / prenhez de um embrião (ex.: \"prenhe de\", \"prenhez\", \"receptora\"). ASPIRACAO = direito de aspirar uma doadora (ex.: \"aspiração\", \"OPU\", \"sessão de FIV\"). EMBRIOES = embriões (com quantidade, vitrificados ou frescos). null se o documento não disser.",
+  "genetica: só para PRENHEZ, ASPIRACAO e EMBRIOES (senão null). doadora é a mãe genética e touro o pai do produto (ex.: \"Imperatriz × Landau\"), com registro quando houver. Em PRENHEZ, a receptora NÃO é a doadora. previsaoParto e sexoPrevisto da prenhez; quantidade, estado e laboratorio dos embriões; dataAspiracao e laboratorio da aspiração. Em aspiração sem touro definido (\"livre acasalamento\"), touro com nome null.",
+  "Em PRENHEZ, ASPIRACAO e EMBRIOES os campos de animal ficam null, a menos que o documento identifique um animal vivo vendido no lote.",
   "evidencias: para cada campo preenchido, o trecho curto de onde veio e a confiança (baixa quando a leitura é duvidosa, ex.: letra O e número 0).",
 ].join("\n");
 

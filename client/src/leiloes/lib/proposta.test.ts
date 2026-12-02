@@ -57,4 +57,21 @@ describe("estadoDaProposta", () => {
     expect(vazio.pendencias).toEqual([]);
     expect(vazio.cadastros).toEqual([]);
   });
+
+  it("lote de genética: abre com o objeto e a doadora, o touro e a previsão; o animal não é preenchido", () => {
+    const { inicial, pendencias } = estadoDaProposta(campos({ objeto: "PRENHEZ", genetica: { doadora: { nome: "Imperatriz FIV da Serra", registro: "SAUS 410" }, touro: { nome: "Landau", registro: null }, previsaoParto: "2027-06-12", sexoPrevisto: "F", quantidade: null, estado: null, laboratorio: null, dataAspiracao: null }, animal: { nome: null, registro: null, sexo: null, nascimento: null }, origens: { "genetica.touro": "conferir" } }));
+    expect(inicial.objeto).toBe("PRENHEZ");
+    expect(inicial.animal).toBeUndefined();
+    expect(inicial.genetica).toEqual({ doadora: "Imperatriz FIV da Serra", doadoraRegistro: "SAUS 410", touro: "Landau", previsao: "2027-06-12", sexoPrevisto: "F" });
+    expect(pendencias).toEqual([{ campo: "genetica.touro", rotulo: "Touro", origem: "conferir" }]);
+  });
+
+  it("proposta antiga, sem tipo do lote, continua abrindo como animal", () => {
+    expect(estadoDaProposta(campos()).inicial.objeto).toBeUndefined();
+  });
+
+  it("embriões levam quantidade, estado e laboratório", () => {
+    const { inicial } = estadoDaProposta(campos({ objeto: "EMBRIOES", genetica: { doadora: { nome: "Greta", registro: null }, touro: { nome: "Landau", registro: null }, previsaoParto: null, sexoPrevisto: null, quantidade: 6, estado: "FRESCO", laboratorio: "Canto Porto", dataAspiracao: null } }));
+    expect(inicial.genetica).toEqual({ doadora: "Greta", touro: "Landau", quantidade: "6", estado: "FRESCO", laboratorio: "Canto Porto" });
+  });
 });

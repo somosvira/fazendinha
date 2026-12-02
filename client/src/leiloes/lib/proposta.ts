@@ -8,6 +8,7 @@ export const ROTULO_CAMPO: Record<CampoProposta, string> = {
   "animal.nome": "Nome do animal", "animal.registro": "Registro (ABCZ)", "animal.sexo": "Sexo", "animal.nascimento": "Nascimento",
   "valores.lanceParcela": "Lance por parcela", "valores.parcelas": "Parcelas", "valores.comissaoPct": "Comissão",
   "valores.total": "Total", plano: "Plano de parcelas", compradores: "Quem comprou",
+  objeto: "O que foi arrematado", "genetica.doadora": "Doadora", "genetica.touro": "Touro", "genetica.previsao": "Previsão de parto", "genetica.quantidade": "Quantidade de embriões",
 };
 
 export type Pendencia = { campo: CampoProposta; rotulo: string; origem: Exclude<OrigemCampo, "lido"> };
@@ -28,8 +29,21 @@ export function estadoDaProposta(campos: CamposProposta): { inicial: EstadoInici
   const inicial: EstadoInicialArremate = {};
   const l = limpo({ nome: leilao.nome, data: leilao.data, lote: leilao.lote, leiloeiraId: leilao.leiloeiraId, vendedorId: leilao.vendedorId });
   if (l) inicial.leilao = l;
-  const a = limpo({ nome: animal.nome, sexo: animal.sexo, dataNascimento: animal.nascimento, registro: animal.registro });
-  if (a) inicial.animal = a as EstadoInicialArremate["animal"];
+  const objeto = campos.objeto ?? "ANIMAL";
+  if (objeto === "ANIMAL") {
+    const a = limpo({ nome: animal.nome, sexo: animal.sexo, dataNascimento: animal.nascimento, registro: animal.registro });
+    if (a) inicial.animal = a as EstadoInicialArremate["animal"];
+  } else {
+    // Lote de genética: o "Registrar arremate" abre com o objeto e os campos de genética (a receptora fica com o usuário).
+    inicial.objeto = objeto;
+    const g = campos.genetica;
+    const gen = g && limpo({
+      doadora: g.doadora?.nome, doadoraRegistro: g.doadora?.registro, touro: g.touro?.nome, touroRegistro: g.touro?.registro,
+      previsao: g.previsaoParto, sexoPrevisto: g.sexoPrevisto, quantidade: g.quantidade == null ? null : String(g.quantidade),
+      estado: g.estado, laboratorio: g.laboratorio, dataPrevista: g.dataAspiracao,
+    });
+    if (gen) inicial.genetica = gen as EstadoInicialArremate["genetica"];
+  }
   const v = limpo({ valorParcela: valores.lanceParcela == null ? null : String(valores.lanceParcela), parcelas: valores.parcelas == null ? null : String(valores.parcelas), comissaoPct: valores.comissaoPct == null ? null : String(valores.comissaoPct) });
   if (v) inicial.lance = v;
   if (outros.length) {

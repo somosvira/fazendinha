@@ -157,10 +157,20 @@ export type OrigemCampo = "lido" | "faltando" | "conferir";
 export type CampoProposta =
   | "leilao.nome" | "leilao.data" | "leilao.lote" | "leilao.leiloeira" | "leilao.vendedor" | "leilao.numeroNota"
   | "animal.nome" | "animal.registro" | "animal.sexo" | "animal.nascimento"
-  | "valores.lanceParcela" | "valores.parcelas" | "valores.comissaoPct" | "valores.total" | "plano" | "compradores";
+  | "valores.lanceParcela" | "valores.parcelas" | "valores.comissaoPct" | "valores.total" | "plano" | "compradores"
+  | "objeto" | "genetica.doadora" | "genetica.touro" | "genetica.previsao" | "genetica.quantidade";
+export type ObjetoArremate = "ANIMAL" | "PRENHEZ" | "ASPIRACAO" | "EMBRIOES";
+export type GeneticaProposta = {
+  doadora: { nome: string; registro: string | null } | null; touro: { nome: string; registro: string | null } | null;
+  previsaoParto: string | null; sexoPrevisto: "F" | "M" | null; quantidade: number | null;
+  estado: "VITRIFICADO" | "FRESCO" | null; laboratorio: string | null; dataAspiracao: string | null;
+};
 export type CompradorProposta = { nome: string; documento: string | null; percentual: number | null; papel: "NOS" | "SOCIO" | "NOVO"; parceiroId?: string };
 export type CamposProposta = {
   tipos: string[];
+  /** Ausente nas propostas lidas antes da entrega 4: tratar como ANIMAL. */
+  objeto?: ObjetoArremate;
+  genetica?: GeneticaProposta | null;
   leilao: { nome: string | null; data: string | null; lote: string | null; leiloeiraNome: string | null; leiloeiraDocumento: string | null; leiloeiraId?: string; vendedorNome: string | null; vendedorId?: string; numeroNota: string | null };
   animal: { nome: string | null; registro: string | null; sexo: "F" | "M" | null; nascimento: string | null };
   valores: { lanceParcela: number | null; parcelas: number | null; comissaoPct: number | null };
@@ -176,6 +186,8 @@ export type PropostaResumo = {
   id: string; situacao: SituacaoProposta; criadoEm: string; motivo: string | null; arremateId: string | null;
   leilao: { nome: string | null; data: string | null; lote: string | null; leiloeiraNome: string | null };
   animal: { nome: string | null; registro: string | null };
+  /** O que foi arrematado e como a linha o descreve (o animal ou "Prenhez Doadora × Touro"). */
+  objeto?: ObjetoArremate; item?: string | null;
   valores: CamposProposta["valores"] | null;
   compradores: number; pendencias: number; avisos: number;
   documentos: DocumentoProposta[];

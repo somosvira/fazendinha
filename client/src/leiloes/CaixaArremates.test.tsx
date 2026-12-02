@@ -83,4 +83,9 @@ describe("NossosDocumentosDialog", () => {
     expect((screen.getByRole("button", { name: "Salvar" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("Use CPF (11 dígitos) ou CNPJ (14 dígitos).")).toBeTruthy();
   });
+
+  it("lote de genética mostra o ativo no lugar do animal", () => {
+    render(<ParaConferir verValores onAbrir={vi.fn()} propostas={[resumo({ objeto: "PRENHEZ", item: "Prenhez Imperatriz × Landau", animal: { nome: null, registro: null } })]} />);
+    expect(screen.getByText("Prenhez Imperatriz × Landau · lote 12")).toBeTruthy();
+  });
 });

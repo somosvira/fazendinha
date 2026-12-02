@@ -114,4 +114,21 @@ describe("ConferirProposta", () => {
     expect(screen.getByText("Seu acesso não mostra valores, por isso o documento fica oculto.")).toBeTruthy();
     expect(api.link).not.toHaveBeenCalled();
   });
+
+  it("documento de prenhez abre o arremate como Prenhez, com doadora, touro e previsão lidos", async () => {
+    montar(proposta({ campos: { ...proposta().campos, objeto: "PRENHEZ", genetica: { doadora: { nome: "Imperatriz FIV da Serra", registro: "SAUS 410" }, touro: { nome: "Landau", registro: null }, previsaoParto: "2027-06-12", sexoPrevisto: "F", quantidade: null, estado: null, laboratorio: null, dataAspiracao: null }, animal: { nome: null, registro: null, sexo: null, nascimento: null }, origens: { objeto: "lido", "genetica.doadora": "lido" }, avisos: [] } }));
+    expect(await screen.findByDisplayValue("Imperatriz FIV da Serra")).toBeTruthy();
+    expect((screen.getByRole("radio", { name: "Prenhez" }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByDisplayValue("SAUS 410")).toBeTruthy();
+    expect((screen.getByLabelText("Touro *") as HTMLInputElement).value).toBe("Landau");
+  });
+
+  it("os campos de genética mostram de onde vieram", async () => {
+    montar(proposta({ campos: { ...proposta().campos, objeto: "EMBRIOES", genetica: { doadora: { nome: "Greta", registro: null }, touro: { nome: "Landau", registro: null }, previsaoParto: null, sexoPrevisto: null, quantidade: null, estado: "VITRIFICADO", laboratorio: null, dataAspiracao: null }, animal: { nome: null, registro: null, sexo: null, nascimento: null }, origens: { objeto: "lido", "genetica.doadora": "lido", "genetica.touro": "conferir", "genetica.quantidade": "faltando" }, avisos: [] } }));
+    await screen.findByDisplayValue("Greta");
+    expect(screen.getByLabelText("Touro *").closest("label")!.textContent).toContain("conferir");
+    expect(screen.getByLabelText("Quantidade de embriões *").closest("label")!.textContent).toContain("faltando");
+    expect(screen.getByLabelText("Doadora (mãe genética) *").closest("label")!.textContent).toContain("lido do documento");
+    expect(screen.getByRole("radiogroup", { name: "O que foi arrematado" }).parentElement!.textContent).toContain("lido do documento");
+  });
 });

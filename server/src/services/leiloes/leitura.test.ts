@@ -46,4 +46,17 @@ describe("extrairDocumento", () => {
     expect(objetos.length).toBeGreaterThan(5);
     expect(objetos.every((o) => o.additionalProperties === false && Array.isArray(o.required))).toBe(true);
   });
+
+  it("o JSON Schema pede o tipo do lote e a genética, e uma prenhez lida chega inteira", async () => {
+    const props = (SCHEMA_EXTRACAO as { properties: Record<string, { type?: unknown; enum?: unknown[]; properties?: Record<string, unknown> }>; required: string[] });
+    expect(props.required).toEqual(expect.arrayContaining(["objeto", "genetica"]));
+    expect(props.properties.objeto.enum).toEqual(["ANIMAL", "PRENHEZ", "ASPIRACAO", "EMBRIOES", null]);
+    const genetica = { doadora: { nome: "Imperatriz", registro: "SAUS 410" }, touro: { nome: "Landau", registro: null }, previsaoParto: "2027-06-12", sexoPrevisto: "F", quantidade: null, estado: null, laboratorio: null, dataAspiracao: null };
+    const c = cliente(JSON.stringify({ ...valida, objeto: "PRENHEZ", genetica }));
+    const r = await extrairDocumento(pdf, c as never);
+    expect(r).toMatchObject({ objeto: "PRENHEZ", genetica: { doadora: { nome: "Imperatriz" }, previsaoParto: "2027-06-12" } });
+    const pedido = (c.responses.create.mock.calls[0] as unknown[])[0] as { instructions: string };
+    expect(pedido.instructions).toMatch(/PRENHEZ/);
+    expect(pedido.instructions).toMatch(/EMBRIOES/);
+  });
 });

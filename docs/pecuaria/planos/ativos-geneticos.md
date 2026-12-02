@@ -210,3 +210,12 @@ As mesmas do condomínio: área `leiloes` (e `pecuaria` para o parto no rebanho)
   - Se o lote já estiver encerrado no parto, vale a última composição dele.
 - **Lote esgotado:** continua pendente no banco, mas a tela e a contagem o tratam como encerrado. Concluí-lo na TE exigiria mexer na TE e no estorno de Pecuária.
 
+## O que mudou na implementação (entrega 4)
+
+- **A leitura do documento reconhece o tipo do lote** (animal, prenhez, aspiração ou embriões). Também lê a doadora e o touro com o registro, a previsão de parto, o sexo previsto, a quantidade, o estado, o laboratório e a data da aspiração.
+- **Os obrigatórios dependem do tipo:** na genética, os dados do animal deixam de ser obrigatórios. Passam a ser obrigatórios a doadora; o touro na prenhez e nos embriões; a previsão na prenhez; a quantidade nos embriões.
+- **Divergência entre documentos** no tipo do lote pede conferência.
+- **Na conferência**, o "Registrar arremate" abre com o objeto lido e os campos de genética preenchidos, com a etiqueta de origem. A receptora da prenhez não vem do documento: o usuário a informa.
+- **A caixa** mostra "Prenhez Doadora × Touro" no lugar do nome do animal.
+- **Leituras e propostas gravadas antes** continuam valendo como animal.
+

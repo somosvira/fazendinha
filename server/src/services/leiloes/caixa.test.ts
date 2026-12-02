@@ -52,7 +52,7 @@ const extracao = (extra: Partial<ExtracaoDocumento> = {}): ExtracaoDocumento => 
   leilao: { nome: "Leilão Elite", data: "2026-11-28", lote: "12", leiloeiraNome: "Leilões Vale do Cedro", leiloeiraDocumento: null, vendedor: null, numeroNota: null },
   animal: { nome: "Aurora", registro: "VCED 1287", sexo: "F", nascimento: null },
   valores: { lanceParcela: 18000, parcelas: 30, comissaoPct: 8, total: null },
-  plano: [], compradores: [], evidencias: [],
+  plano: [], compradores: [], evidencias: [], objeto: null, genetica: null,
   ...extra,
 });
 const enviar = (buffer = PDF, ler: () => Promise<ExtracaoDocumento> = async () => extracao(), propriedadeId = 3) =>
@@ -153,6 +153,16 @@ describe("listar e detalhar", () => {
     const detalhe = await detalheProposta(resumo.id, 3, false);
     expect(detalhe.campos.valores).toEqual({ lanceParcela: null, parcelas: 30, comissaoPct: null });
     expect(detalhe.campos.avisos.some((a) => a.includes("R$"))).toBe(false);
+  });
+
+  it("lote de genética aparece na lista pelo ativo; proposta antiga, sem tipo, é animal", async () => {
+    const genetica = { doadora: { nome: "Imperatriz", registro: null }, touro: { nome: "Landau", registro: null }, previsaoParto: "2027-06-12", sexoPrevisto: null, quantidade: null, estado: null, laboratorio: null, dataAspiracao: null };
+    await enviar(PDF, async () => extracao({ objeto: "PRENHEZ", genetica, animal: { nome: null, registro: null, sexo: null, nascimento: null } }));
+    const [resumo] = await listarPropostas(3, "abertas", true);
+    expect(resumo).toMatchObject({ objeto: "PRENHEZ", item: "Prenhez Imperatriz × Landau" });
+    delete (banco.estado.propostas[0].campos as { objeto?: unknown }).objeto;
+    (banco.estado.propostas[0].campos as { animal: { nome: string } }).animal.nome = "Aurora";
+    expect((await listarPropostas(3, "abertas", true))[0]).toMatchObject({ objeto: "ANIMAL", item: "Aurora" });
   });
 
   it("proposta de outro sítio não é encontrada", async () => {

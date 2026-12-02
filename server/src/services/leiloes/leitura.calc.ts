@@ -10,7 +10,11 @@ export const CAMPOS_EVIDENCIA = [
   "leilao.nome", "leilao.data", "leilao.lote", "leilao.leiloeira", "leilao.vendedor", "leilao.numeroNota",
   "animal.nome", "animal.registro", "animal.sexo", "animal.nascimento",
   "valores.lanceParcela", "valores.parcelas", "valores.comissaoPct", "valores.total", "plano", "compradores",
+  "objeto", "genetica.doadora", "genetica.touro", "genetica.previsao", "genetica.quantidade",
 ] as const;
+export const OBJETOS = ["ANIMAL", "PRENHEZ", "ASPIRACAO", "EMBRIOES"] as const;
+export type ObjetoArremate = (typeof OBJETOS)[number];
+const genitorLido = z.object({ nome: textoOuNulo, registro: z.string().trim().max(60).nullable() });
 export type CampoEvidencia = (typeof CAMPOS_EVIDENCIA)[number];
 
 export const extracaoSchema = z.object({
@@ -31,14 +35,29 @@ export const extracaoSchema = z.object({
   })).max(40),
   compradores: z.array(z.object({ nome: z.string().trim().min(1).max(160), documento: z.string().trim().max(30).nullable(), percentual: z.number().min(0).max(100).nullable() })).max(20),
   evidencias: z.array(z.object({ campo: z.enum(CAMPOS_EVIDENCIA), confianca: z.enum(["alta", "media", "baixa"]), trecho: z.string().max(300) })).max(60),
+  // Ativos de genética (entrega 4). Leituras gravadas antes não têm estes campos: padrão null (= animal).
+  objeto: z.enum(OBJETOS).nullable().default(null),
+  genetica: z.object({
+    doadora: genitorLido, touro: genitorLido, previsaoParto: dataIso.nullable(), sexoPrevisto: z.enum(["F", "M"]).nullable(),
+    quantidade: z.number().int().min(1).max(500).nullable(), estado: z.enum(["VITRIFICADO", "FRESCO"]).nullable(),
+    laboratorio: textoOuNulo, dataAspiracao: dataIso.nullable(),
+  }).nullable().default(null),
 });
 export type ExtracaoDocumento = z.infer<typeof extracaoSchema>;
 
 export type Origem = "lido" | "faltando" | "conferir";
 export type ParceiroRef = { id: string; nome: string; documento: string | null; papeis: string[] };
 export type CompradorProposta = { nome: string; documento: string | null; percentual: number | null; papel: "NOS" | "SOCIO" | "NOVO"; parceiroId?: string };
+export type GeneticaProposta = {
+  doadora: { nome: string; registro: string | null } | null; touro: { nome: string; registro: string | null } | null;
+  previsaoParto: string | null; sexoPrevisto: "F" | "M" | null; quantidade: number | null;
+  estado: "VITRIFICADO" | "FRESCO" | null; laboratorio: string | null; dataAspiracao: string | null;
+};
 export type CamposProposta = {
   tipos: ExtracaoDocumento["tipoDocumento"][];
+  /** O que foi arrematado. Propostas gravadas antes da entrega 4 não têm: tratar como ANIMAL. */
+  objeto?: ObjetoArremate;
+  genetica?: GeneticaProposta | null;
   leilao: { nome: string | null; data: string | null; lote: string | null; leiloeiraNome: string | null; leiloeiraDocumento: string | null; leiloeiraId?: string; vendedorNome: string | null; vendedorId?: string; numeroNota: string | null };
   animal: { nome: string | null; registro: string | null; sexo: "F" | "M" | null; nascimento: string | null };
   valores: { lanceParcela: number | null; parcelas: number | null; comissaoPct: number | null };
@@ -49,12 +68,20 @@ export type CamposProposta = {
   chaveDedupe: string | null;
 };
 
-const OBRIGATORIOS: CampoEvidencia[] = ["leilao.nome", "leilao.data", "leilao.lote", "leilao.leiloeira", "animal.nome", "animal.sexo", "animal.nascimento", "valores.lanceParcela", "valores.parcelas"];
+const OBRIGATORIOS_BASE: CampoEvidencia[] = ["leilao.nome", "leilao.data", "leilao.lote", "leilao.leiloeira", "valores.lanceParcela", "valores.parcelas"];
+const OBRIGATORIOS_OBJETO: Record<ObjetoArremate, CampoEvidencia[]> = {
+  ANIMAL: ["animal.nome", "animal.sexo", "animal.nascimento"],
+  PRENHEZ: ["genetica.doadora", "genetica.touro", "genetica.previsao"],
+  ASPIRACAO: ["genetica.doadora"],
+  EMBRIOES: ["genetica.doadora", "genetica.touro", "genetica.quantidade"],
+};
 const ROTULO: Partial<Record<CampoEvidencia, string>> = {
   "leilao.nome": "nome do leilão", "leilao.data": "data do leilão", "leilao.lote": "lote", "leilao.leiloeira": "leiloeira", "leilao.vendedor": "vendedor",
   "animal.nome": "nome do animal", "animal.registro": "registro", "animal.sexo": "sexo", "animal.nascimento": "nascimento",
   "valores.lanceParcela": "lance por parcela", "valores.parcelas": "número de parcelas", "valores.comissaoPct": "comissão",
+  objeto: "tipo do lote", "genetica.doadora": "doadora", "genetica.touro": "touro", "genetica.previsao": "previsão de parto", "genetica.quantidade": "quantidade de embriões",
 };
+const NOME_OBJETO: Record<ObjetoArremate, string> = { ANIMAL: "animal", PRENHEZ: "prenhez", ASPIRACAO: "aspiração", EMBRIOES: "embriões" };
 
 export const somenteDigitos = (texto: string | null | undefined) => (texto ?? "").replace(/\D/g, "");
 export function normalizarNome(nome: string | null | undefined): string {
@@ -85,9 +112,10 @@ export function consolidarProposta(extracoes: ExtracaoDocumento[], ctx: { docume
   const peso = { alta: 3, media: 2, baixa: 1 } as const;
   const confianca = (e: ExtracaoDocumento, campo: CampoEvidencia) => e.evidencias.find((x) => x.campo === campo)?.confianca ?? "media";
 
+  let obrigatorios = OBRIGATORIOS_BASE;
   function escolher<T>(campo: CampoEvidencia, ler: (e: ExtracaoDocumento) => T | null, formatar: (v: T) => string = String): T | null {
     const candidatos = extracoes.map((e) => ({ v: ler(e), c: confianca(e, campo) })).filter((x): x is { v: T; c: "alta" | "media" | "baixa" } => x.v !== null && x.v !== undefined && x.v !== "");
-    if (!candidatos.length) { if (OBRIGATORIOS.includes(campo)) origens[campo] = "faltando"; return null; }
+    if (!candidatos.length) { if (obrigatorios.includes(campo)) origens[campo] = "faltando"; return null; }
     const distintos = [...new Set(candidatos.map((x) => formatar(x.v)))];
     const melhor = [...candidatos].sort((a, b) => peso[b.c] - peso[a.c])[0];
     if (distintos.length > 1) {
@@ -97,6 +125,10 @@ export function consolidarProposta(extracoes: ExtracaoDocumento[], ctx: { docume
     return melhor.v;
   }
 
+  // O tipo do lote vem antes: ele decide o que é obrigatório (os dados do animal só valem para Animal).
+  const objetoLido = escolher("objeto", (e) => e.objeto, (v) => NOME_OBJETO[v]);
+  const objeto: ObjetoArremate = objetoLido ?? "ANIMAL";
+  obrigatorios = [...OBRIGATORIOS_BASE, ...OBRIGATORIOS_OBJETO[objeto]];
   const leilaoData = escolher("leilao.data", (e) => e.leilao.data);
   const leiloeiraNome = escolher("leilao.leiloeira", (e) => e.leilao.leiloeiraNome);
   const leiloeiraDocumento = extracoes.map((e) => e.leilao.leiloeiraDocumento).find(Boolean) ?? null;
@@ -109,6 +141,18 @@ export function consolidarProposta(extracoes: ExtracaoDocumento[], ctx: { docume
   if (leiloeira) leilao.leiloeiraId = leiloeira.id;
   const vendedor = acharParceiro(ctx.parceiros, vendedorNome, null);
   if (vendedor) leilao.vendedorId = vendedor.id;
+
+  const genitor = (g: { nome: string | null; registro: string | null } | undefined) => (g?.nome ? { nome: g.nome, registro: g.registro } : null);
+  const genetica: GeneticaProposta | null = objeto === "ANIMAL" ? null : {
+    doadora: escolher("genetica.doadora", (e) => genitor(e.genetica?.doadora), (v) => v.nome),
+    touro: escolher("genetica.touro", (e) => genitor(e.genetica?.touro), (v) => v.nome),
+    previsaoParto: objeto === "PRENHEZ" ? escolher("genetica.previsao", (e) => e.genetica?.previsaoParto ?? null) : null,
+    sexoPrevisto: extracoes.map((e) => e.genetica?.sexoPrevisto).find(Boolean) ?? null,
+    quantidade: objeto === "EMBRIOES" ? escolher("genetica.quantidade", (e) => e.genetica?.quantidade ?? null) : null,
+    estado: extracoes.map((e) => e.genetica?.estado).find(Boolean) ?? null,
+    laboratorio: extracoes.map((e) => e.genetica?.laboratorio).find(Boolean) ?? null,
+    dataAspiracao: extracoes.map((e) => e.genetica?.dataAspiracao).find(Boolean) ?? null,
+  };
 
   const animal: CamposProposta["animal"] = {
     nome: escolher("animal.nome", (e) => e.animal.nome), registro: escolher("animal.registro", (e) => e.animal.registro),
@@ -147,7 +191,7 @@ export function consolidarProposta(extracoes: ExtracaoDocumento[], ctx: { docume
   }
 
   return {
-    tipos: extracoes.map((e) => e.tipoDocumento), leilao, animal, valores, plano, compradores, origens, avisos,
+    tipos: extracoes.map((e) => e.tipoDocumento), objeto, genetica, leilao, animal, valores, plano, compradores, origens, avisos,
     chaveDedupe: chaveDedupe(leiloeiraNome, leilaoData, leilao.lote),
   };
 }

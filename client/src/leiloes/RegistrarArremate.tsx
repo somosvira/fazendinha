@@ -16,6 +16,9 @@ import { dividirIgualmente, fecharSoma, percentualEmUnidades, ratearParcelasAcum
 export type EstadoInicialArremate = {
   leilao?: Partial<{ nome: string; data: string; lote: string; leiloeiraId: string; vendedorId: string }>;
   animal?: Partial<{ nome: string; brinco: string; sexo: "F" | "M"; dataNascimento: string; registro: string }>;
+  /** Lote de genética lido pela caixa de arremates. */
+  objeto?: "ANIMAL" | "PRENHEZ" | "ASPIRACAO" | "EMBRIOES";
+  genetica?: Partial<{ doadora: string; doadoraRegistro: string; touro: string; touroRegistro: string; previsao: string; sexoPrevisto: "F" | "M"; dataPrevista: string; laboratorio: string; quantidade: string; estado: "VITRIFICADO" | "FRESCO" }>;
   lance?: Partial<{ valorParcela: string; parcelas: string; comissaoPct: string }>;
   socios?: { parceiroId: string; percentual: string }[];
   nossaParte?: string;
@@ -78,8 +81,8 @@ export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, origens, pr
   const [leilao, setLeilao] = useState({ nome: "", data: hoje, lote: "", leiloeiraId: "", vendedorId: "", ...inicial.leilao });
   const [animal, setAnimal] = useState({ nome: "", brinco: "", sexo: "F" as "F" | "M", dataNascimento: "", registro: "", ...inicial.animal });
   // O que foi arrematado: o animal ou uma prenhez (ativo de genética, ver docs/pecuaria/planos/ativos-geneticos.md).
-  const [objeto, setObjeto] = useState<"ANIMAL" | "PRENHEZ" | "ASPIRACAO" | "EMBRIOES">("ANIMAL");
-  const [prenhez, setPrenhez] = useState({ doadora: "", doadoraRegistro: "", touro: "", touroRegistro: "", previsao: "", sexoPrevisto: "" as "" | "F" | "M", receptoraOnde: "FORA" as "FORA" | "SITIO", receptoraCom: "", receptoraBrinco: "", receptoraNascimento: "", dataPrevista: "", laboratorio: "", quantidade: "", estado: "VITRIFICADO" as "VITRIFICADO" | "FRESCO" });
+  const [objeto, setObjeto] = useState<"ANIMAL" | "PRENHEZ" | "ASPIRACAO" | "EMBRIOES">(inicial.objeto ?? "ANIMAL");
+  const [prenhez, setPrenhez] = useState({ doadora: "", doadoraRegistro: "", touro: "", touroRegistro: "", previsao: "", sexoPrevisto: "" as "" | "F" | "M", receptoraOnde: "FORA" as "FORA" | "SITIO", receptoraCom: "", receptoraBrinco: "", receptoraNascimento: "", dataPrevista: "", laboratorio: "", quantidade: "", estado: "VITRIFICADO" as "VITRIFICADO" | "FRESCO", ...inicial.genetica });
   const [lance, setLance] = useState({ valorParcela: "", parcelas: "30", comissaoPct: "0", ...inicial.lance });
   const [dono, setDono] = useState<"nos" | "condominio">(inicial.socios?.length ? "condominio" : "nos");
   const [nossa, setNossa] = useState(() => linha("", inicial.nossaParte ?? "50"));
@@ -215,25 +218,26 @@ export function RegistrarArremate({ opcoes, sitioNome, inicial = {}, origens, pr
       </Secao>
 
       <Secao icone={PawPrint} titulo="O que foi arrematado">
+        {etq("objeto")}
         <div className="lei-objeto" role="radiogroup" aria-label="O que foi arrematado">
           {([["ANIMAL", "Animal", "Matriz, touro, bezerro"], ["PRENHEZ", "Prenhez", "Receptora prenhe de um embrião"], ["ASPIRACAO", "Aspiração", "Direito de aspirar uma doadora"], ["EMBRIOES", "Embriões", "Lote vitrificado ou fresco"]] as const).map(([v, rotulo, ajuda]) =>
             <label key={v}><input type="radio" name="objeto-arremate" value={v} checked={objeto === v} aria-label={rotulo} onChange={() => setObjeto(v)} /><strong>{rotulo}</strong><small>{ajuda}</small></label>)}
         </div>
         {ehGenetica && <div className="mt-4 grid gap-3 md:grid-cols-4">
-          <label className="text-sm font-medium md:col-span-2">Doadora (mãe genética) *<Input aria-label="Doadora (mãe genética) *" className={CAMPO} value={prenhez.doadora} onChange={(e) => setPrenhez({ ...prenhez, doadora: e.target.value })} /></label>
+          <label className="text-sm font-medium md:col-span-2">Doadora (mãe genética) *{etq("genetica.doadora")}<Input aria-label="Doadora (mãe genética) *" className={CAMPO} value={prenhez.doadora} onChange={(e) => setPrenhez({ ...prenhez, doadora: e.target.value })} /></label>
           <label className="text-sm font-medium md:col-span-2">Registro da doadora<Input aria-label="Registro da doadora" className={CAMPO} value={prenhez.doadoraRegistro} placeholder="Ex.: SAUS 410" onChange={(e) => setPrenhez({ ...prenhez, doadoraRegistro: e.target.value })} /></label>
-          <label className="text-sm font-medium md:col-span-2">{objeto === "ASPIRACAO" ? "Touro" : "Touro *"}<Input aria-label={objeto === "ASPIRACAO" ? "Touro" : "Touro *"} className={CAMPO} value={prenhez.touro} placeholder={objeto === "ASPIRACAO" ? "Em branco: livre acasalamento" : undefined} onChange={(e) => setPrenhez({ ...prenhez, touro: e.target.value })} /></label>
+          <label className="text-sm font-medium md:col-span-2">{objeto === "ASPIRACAO" ? "Touro" : "Touro *"}{etq("genetica.touro")}<Input aria-label={objeto === "ASPIRACAO" ? "Touro" : "Touro *"} className={CAMPO} value={prenhez.touro} placeholder={objeto === "ASPIRACAO" ? "Em branco: livre acasalamento" : undefined} onChange={(e) => setPrenhez({ ...prenhez, touro: e.target.value })} /></label>
           <label className="text-sm font-medium md:col-span-2">Registro do touro<Input aria-label="Registro do touro" className={CAMPO} value={prenhez.touroRegistro} onChange={(e) => setPrenhez({ ...prenhez, touroRegistro: e.target.value })} /></label>
           {objeto === "ASPIRACAO" && <>
             <label className="text-sm font-medium">Data prevista<DatePicker aria-label="Data prevista da aspiração" className="mt-1.5" value={prenhez.dataPrevista} min={leilao.data} onChange={(v) => setPrenhez({ ...prenhez, dataPrevista: v })} /></label>
             <label className="text-sm font-medium md:col-span-3">Laboratório<Input aria-label="Laboratório" className={CAMPO} value={prenhez.laboratorio} onChange={(e) => setPrenhez({ ...prenhez, laboratorio: e.target.value })} /></label>
           </>}
           {objeto === "EMBRIOES" && <>
-            <label className="text-sm font-medium">Quantidade de embriões *<Input aria-label="Quantidade de embriões *" type="number" min="1" className={CAMPO} value={prenhez.quantidade} onChange={(e) => setPrenhez({ ...prenhez, quantidade: e.target.value })} /></label>
+            <label className="text-sm font-medium">Quantidade de embriões *{etq("genetica.quantidade")}<Input aria-label="Quantidade de embriões *" type="number" min="1" className={CAMPO} value={prenhez.quantidade} onChange={(e) => setPrenhez({ ...prenhez, quantidade: e.target.value })} /></label>
             <label className="text-sm font-medium">Estado *<SelectCampo aria-label="Estado dos embriões" className={SELECT} value={prenhez.estado} onValueChange={(v) => setPrenhez({ ...prenhez, estado: v as "VITRIFICADO" | "FRESCO" })}><option value="VITRIFICADO">Vitrificados</option><option value="FRESCO">Frescos</option></SelectCampo></label>
             <label className="text-sm font-medium md:col-span-2">Laboratório<Input aria-label="Laboratório" className={CAMPO} value={prenhez.laboratorio} onChange={(e) => setPrenhez({ ...prenhez, laboratorio: e.target.value })} /></label>
           </>}
-          {ehPrenhez && <><label className="text-sm font-medium">Previsão de parto *<DatePicker aria-label="Previsão de parto" className="mt-1.5" value={prenhez.previsao} min={leilao.data} onChange={(v) => setPrenhez({ ...prenhez, previsao: v })} /></label>
+          {ehPrenhez && <><label className="text-sm font-medium">Previsão de parto *{etq("genetica.previsao")}<DatePicker aria-label="Previsão de parto" className="mt-1.5" value={prenhez.previsao} min={leilao.data} onChange={(v) => setPrenhez({ ...prenhez, previsao: v })} /></label>
           <label className="text-sm font-medium">Sexo previsto<SelectCampo aria-label="Sexo previsto" className={SELECT} value={prenhez.sexoPrevisto} onValueChange={(v) => setPrenhez({ ...prenhez, sexoPrevisto: v as "" | "F" | "M" })}><option value="">Não informado</option><option value="F">Fêmea</option><option value="M">Macho</option></SelectCampo></label>
           </>}
           <p className="text-sm text-ink-3 md:col-span-2 md:self-end">Doadora e touro de fora são cadastrados pelo nome; se já existirem, o cadastro é reaproveitado.</p>
