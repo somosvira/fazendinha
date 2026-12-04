@@ -76,7 +76,7 @@ async function analisarPagamentos(filtro: FiltroAnalise, propriedadeId: number |
     return ratearTransacao(movimento.transacao.operacao, movimento.transacao.id, movimento.valor)
       .filter(parte => (filtro.categoriaId === undefined || parte.categoriaId === idDoFiltro(filtro.categoriaId)) && (filtro.centroCustoId === undefined || parte.centroCustoId === idDoFiltro(filtro.centroCustoId)))
       .map(parte => ({
-        operacaoId: movimento.transacao.operacaoId, contaId: movimento.contaId, movimentoId: movimento.movimentoId, transacaoId: movimento.transacaoId,
+        operacaoId: movimento.transacao.operacaoId, contaId: movimento.contaId, movimentoId: movimento.movimentoId, transacaoId: movimento.transacaoId, semMovimentoConta: movimento.transacao.semMovimentoConta,
         descricao: movimento.transacao.descricao ?? movimento.transacao.operacao?.descricao ?? null,
         data: movimento.transacao.data.toISOString().slice(0, 10), categoriaId: parte.categoriaId,
         categoria: parte.categoriaNome, centroCusto: parte.centroCustoNome ?? "Sem centro de custo",

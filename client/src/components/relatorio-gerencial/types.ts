@@ -18,6 +18,7 @@ export interface OperacaoPorTipo { tipo: TipoOperacao; quantidade: number; valor
 export interface RelatorioGerencialDTO {
   meta: {
     geradoEm: string;
+    modoFinanceiro?: "CONTAS" | "GASTOS";
     propriedade: { id: number; nome: string } | null;
     periodo: { inicio: string; fim: string };
     regime: RegimeRelatorio;
@@ -32,7 +33,7 @@ export interface RelatorioGerencialDTO {
     aPagar: number | null;
     aReceber: number | null;
   };
-  saldoContas: { contas: SaldoConta[]; total: { saldoInicial: number; entradas: number; saidas: number; saldoFinal: number } } | null;
+  saldoContas: { somenteSitiosModoContas?: true; contas: SaldoConta[]; total: { saldoInicial: number; entradas: number; saidas: number; saldoFinal: number } } | null;
   entradasSaidas: { meses: MesFluxo[]; total: TotaisFluxo } | null;
   resultado: ResultadoPeriodo | null;
   compromissos: { hoje: string; aPagar: BlocoCompromisso; aReceber: BlocoCompromisso } | null;

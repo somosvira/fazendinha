@@ -132,6 +132,16 @@ describe("#249 — regras reais Financeiro/Estoque", () => {
     expect(await db.movimentoConta.count({ where: { transacao: { propriedadeId: pid } } })).toBe(0);
     expect(await db.movimentoEstoque.count({ where: { operacaoId: compra.id } })).toBe(1);
   });
+  it("reenvios simultâneos de um pagamento avulso geram um único gasto e conservam lançamentos intencionais distintos", async () => {
+    const { alterarConfiguracaoGastos } = await import("../../src/services/financeiro/configuracao-gastos.js");
+    await alterarConfiguracaoGastos(pid, { modo: "GASTOS", bancos: [] }, userId);
+    const avulso = { tipo: "PAGAMENTO" as const, propriedadeId: pid, usuarioId: userId, data, valor: 200, descricao: "Frete avulso", chave: uid(910) };
+    const [primeiro, repetido] = await Promise.all([ops.criarTransacaoAvulsa(avulso), ops.criarTransacaoAvulsa(avulso)]);
+    expect(repetido.id).toBe(primeiro.id);
+    await expect(ops.criarTransacaoAvulsa({ ...avulso, valor: 250 })).rejects.toThrow("Chave de reenvio");
+    expect((await ops.criarTransacaoAvulsa({ ...avulso, chave: uid(911) })).id).not.toBe(primeiro.id);
+    expect(await db.transacaoFinanceira.count({ where: { propriedadeId: pid, semMovimentoConta: true } })).toBe(2);
+  });
   it("compra à vista cria entrada, pagamento e vínculos coerentes", async () => {
     await snapshot("antes");
     const op = await ops.criarOperacao(input("A_VISTA"));

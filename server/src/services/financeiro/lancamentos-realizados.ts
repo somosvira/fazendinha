@@ -6,10 +6,14 @@ import { incluirClassificacao } from "./classificacao.js";
 const documentos = { select: { tipo: true, numero: true } } as const;
 const parceiro = { select: { nome: true } } as const;
 
-const incluirOrigem = {
+const origemDoLancamento = {
   propriedade: { select: { modoFinanceiro: true } },
   movimentos: { select: { id: true, seq: true, contaId: true, direcao: true, valor: true }, orderBy: { seq: "asc" } },
   reversaoDe: { select: { tipo: true } },
+} as const;
+
+const incluirOrigem = {
+  ...origemDoLancamento,
   operacao: { include: { ...incluirClassificacao, documentos, parceiro } },
   parceiro, documentos,
 } as const satisfies Prisma.TransacaoFinanceiraInclude;
@@ -23,7 +27,7 @@ type Movimento = TransacaoParaRealizado["movimentos"][number];
 export function projetarLancamentos<T extends TransacaoParaRealizado>(transacao: T) {
   const linha = (id: string, seq: number, direcao: Movimento["direcao"], valor: Prisma.Decimal, movimento?: Movimento) => {
     const contaVisivel = transacao.propriedade.modoFinanceiro === "CONTAS";
-    return { id, seq, direcao, valor, transacao, transacaoId: transacao.id,
+    return { id: contaVisivel ? id : transacao.id, seq: contaVisivel ? seq : transacao.seq, direcao, valor, transacao, transacaoId: transacao.id,
       contaId: contaVisivel && movimento ? movimento.contaId : null,
       movimentoId: contaVisivel && movimento ? movimento.id : null };
   };
@@ -49,14 +53,19 @@ export async function consultarLancamentosRealizados(
 }
 
 export async function listarRealizadosDoPeriodo(propriedadeId: number | null, inicio: Date, fim: Date) {
-  const linhas = await consultarLancamentosRealizados(prisma, propriedadeId, inicio, fim);
+  const transacoes = await prisma.transacaoFinanceira.findMany({
+    where: { ...(propriedadeId != null ? { propriedadeId } : {}), data: { gte: inicio, lte: fim } },
+    include: { ...origemDoLancamento, parceiro, operacao: { select: { id: true, numero: true } } },
+    orderBy: [{ data: "desc" }, { seq: "asc" }],
+  });
+  const linhas = transacoes.flatMap(projetarLancamentos);
   return linhas.flatMap(({ transacao, ...linha }) => {
     const realizado = movimentoRealizado({ transacao, ...linha });
     if (!realizado) return [];
     const { id, seq, data, tipo, status, descricao, bancoReferencia, parceiro, operacao, reversaoDe } = transacao;
     return [{
       ...linha, campo: realizado.campo, valorRealizado: realizado.valor,
-      transacao: { id, seq, data, tipo, status, descricao, bancoReferencia, parceiro, reversaoDe,
+      transacao: { id, seq, data, tipo, status, descricao, bancoReferencia, parceiro, reversaoDe, semMovimentoConta: transacao.semMovimentoConta,
         operacao: operacao ? { id: operacao.id, numero: operacao.numero } : null },
     }];
   });

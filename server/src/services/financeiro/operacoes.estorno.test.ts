@@ -296,7 +296,7 @@ describe("simularParcelas", () => {
 describe("resumoCancelamento (via obterOperacao)", () => {
   it("usa a unidade e o nome reais do produto, não um literal fixo", async () => {
     mocks.operacaoFindFirstDireto.mockResolvedValue({
-      id: uid(9), propriedadeId: 1, parceiro: null, itens: [],
+      id: uid(9), propriedadeId: 1, propriedade: { modoFinanceiro: "GASTOS" }, parceiro: null, itens: [],
       compromissos: [],
       transacoes: [{ id: uid(40), tipo: "PAGAMENTO", status: "CONFIRMADA", data: new Date("2026-09-10"), valorTotal: decimal("50"), tipoRevertida: null, revertidaPor: null, movimentos: [] }],
       movimentosEstoque: [{ id: uid(31), status: "CONFIRMADO", tipo: "ENTRADA", produtoId: uid(4), quantidade: decimal("10"), reversaoDeId: null, revertidoPor: null, produto: { id: uid(4), nome: "Ração bovina", unidade: "KG" } }],
@@ -305,6 +305,7 @@ describe("resumoCancelamento (via obterOperacao)", () => {
 
     const operacao = await obterOperacao(uid(9));
 
+    expect(operacao.modoFinanceiro).toBe("GASTOS");
     expect(operacao.resumoCancelamento.estoque).toEqual([{ id: uid(31), produtoId: uid(4), produtoNome: "Ração bovina", quantidade: decimal("10"), unidade: "kg", tipo: "ENTRADA" }]);
   });
 });

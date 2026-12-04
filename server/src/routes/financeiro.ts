@@ -32,6 +32,11 @@ import { apresentarValores, podeVerValores, valoresConta, valoresOperacao, valor
 import { apresentarGeneticaProduto, exigirPecuariaParaVinculo } from "./produto-genetica.js";
 
 export const filtroPeriodoSchema = z.object({ inicio: z.string().date().optional(), fim: z.string().date().optional() }).refine(p => (!p.inicio && !p.fim) || (!!p.inicio && !!p.fim && p.inicio <= p.fim), { message: "Informe um intervalo válido, com início igual ou anterior ao fim." });
+const filtroAvulsosSchema = filtroPeriodoSchema.and(z.object({
+  pagina: z.coerce.number().int().min(1).max(100000000).default(1), busca: z.string().trim().max(240).optional(),
+  transacao: z.string().uuid().optional(),
+}));
+const validarAvulsos = zValidator("query", filtroAvulsosSchema, (resultado, c) => { if (!resultado.success) return c.json({ error: resultado.error.issues[0].message }, 422); });
 const validarPeriodo = zValidator("query", filtroPeriodoSchema, (resultado, c) => { if (!resultado.success) return c.json({ error: resultado.error.issues[0].message }, 422); });
 
 /** Compra e devolução de animais também escrevem no Rebanho: exigem a área da Pecuária. */
@@ -144,16 +149,16 @@ export const financeiroRouter = new Hono()
   })
   .get("/financeiro/configuracoes", async (c) => {
     const propriedadeId = await resolverEscopoLeitura(c);
-    const [contasFinanceiras, parceirosLista, gerenciais, produtosCadastro] = await Promise.all([
+    const [contasFinanceiras, parceirosLista, gerenciais, produtosCadastro, modosPorPropriedade] = await Promise.all([
       contas.listarContas(propriedadeId, true), parceiros.listarParceiros(true),
       cadastros.listarCadastrosGerenciais(),
-      produtos.listarProdutosCadastro(),
+      produtos.listarProdutosCadastro(), listarModosFinanceiros(propriedadeId),
     ]);
     const produtosVisiveis = produtosCadastro.map((p) => apresentarGeneticaProduto(c, p));
     const produtosAtivos = produtosVisiveis.filter((p) => p.ativo);
     return c.json({
       contas: apresentarValores(c, contasFinanceiras, valoresConta), parceiros: parceirosLista, ...gerenciais,
-      produtos: produtosAtivos, produtosCadastro: produtosVisiveis,
+      produtos: produtosAtivos, produtosCadastro: produtosVisiveis, modosPorPropriedade,
     });
   })
   .post("/financeiro/produtos", exigePermissao("lancar"), validarCadastro(produtoSchema), async (c) => {
@@ -389,9 +394,8 @@ export const financeiroRouter = new Hono()
       return c.json(apresentarValores(c, await operacoes.transferir({ ...input, propriedadeId, usuarioId: usuarioId(c) }), valoresTransacao), 201);
     } catch (e) { return falha(c, e); }
   })
-  .get("/financeiro/transacoes", exigePermissao("verValores"), validarPeriodo, async (c) => {
-    const { inicio, fim } = c.req.valid("query");
-    try { return c.json(await operacoes.listarTransacoesAvulsasGastos(await resolverEscopoLeitura(c), inicio && fim ? { inicio: new Date(`${inicio}T00:00:00Z`), fim: new Date(`${fim}T23:59:59.999Z`) } : undefined)); }
+  .get("/financeiro/transacoes", exigePermissao("verValores"), validarAvulsos, async (c) => {
+    try { return c.json(await operacoes.listarTransacoesAvulsasGastos(await resolverEscopoLeitura(c), c.req.valid("query"))); }
     catch (e) { return falha(c, e); }
   })
   .post("/financeiro/transacoes", exigePermissao("lancar"), validarCadastro(transacaoAvulsaSchema), async (c) => {

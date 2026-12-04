@@ -12,14 +12,15 @@ import { FecharOperacaoComercialLeite } from "./FecharOperacaoComercialLeite";
 import { consultarLeite, registrarLeite } from "./operacoes-api";
 import { setPropriedadeAtiva } from "../../../propriedadeScope";
 import type { OperacaoComercialLeiteDTO } from "./comercial-operacoes-types";
-import type { ConfiguracoesFinanceiras } from "../../../financeiro/novo-api";
-import { mudarCampo } from "@/lib/controles.fixture";
+import { obterConfiguracaoGastos, type ConfiguracoesFinanceiras } from "../../../financeiro/novo-api";
+import { esperarOpcoes, mudarCampo } from "@/lib/controles.fixture";
 vi.mock("./operacoes-api", () => ({
   consultarLeite: vi.fn(),
   registrarLeite: vi.fn(),
 }));
 vi.mock("../../../financeiro/novo-api", () => ({
   obterConfiguracoesFinanceiras: vi.fn(),
+  obterConfiguracaoGastos: vi.fn(),
 }));
 const o: OperacaoComercialLeiteDTO = {
   id: "comercial",
@@ -145,6 +146,23 @@ it("fechamento inclui todas as retiradas e usa total Decimal da prévia servidor
       },
     }),
   );
+});
+it("fecha venda à vista no sítio da operação com banco opcional e sem conta", async () => {
+  vi.mocked(obterConfiguracaoGastos).mockResolvedValue({ modo: "GASTOS", bancos: ["Sicredi"] });
+  setPropriedadeAtiva(null);
+  render(<FecharOperacaoComercialLeite operacao={o} config={{ ...config, modosPorPropriedade: { 7: "GASTOS" } }} aoSalvar={vi.fn()} aoCancelar={vi.fn()} />);
+  mudarCampo(screen.getByLabelText("Preço negociado por litro (R$)"), { target: { value: "2,50" } });
+  mudarCampo(screen.getByLabelText("Motivo e referência do acordo"), { target: { value: "Acordo de outubro" } });
+  mudarCampo(screen.getByLabelText("Centro de custo da receita"), { target: { value: "centro" } });
+  mudarCampo(screen.getByLabelText("Condição financeira"), { target: { value: "A_VISTA" } });
+  await esperarOpcoes(() => screen.getByLabelText("Banco (opcional)"), opcoes => opcoes.some(opcao => opcao.valor === "Sicredi"));
+  expect(screen.queryByLabelText("Conta do recebimento")).toBeNull();
+  mudarCampo(screen.getByLabelText("Banco (opcional)"), { target: { value: "Sicredi" } });
+  fireEvent.submit(screen.getByRole("button", { name: "Confirmar fechamento" }).closest("form")!);
+  expect(obterConfiguracaoGastos).toHaveBeenCalledWith(7, expect.any(AbortSignal));
+  await waitFor(() => expect(registrarLeite).toHaveBeenCalledWith("/comercial/operacoes/comercial/fechamentos", 7, expect.objectContaining({
+    financeiro: { condicao: "A_VISTA", bancoReferencia: "Sicredi" },
+  })));
 });
 it("divergência por retirada pede motivo antes de calcular o fechamento", async () => {
   render(

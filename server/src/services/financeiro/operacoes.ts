@@ -626,25 +626,50 @@ export async function transferir(input: TransferenciaInput) {
 
 export async function criarTransacaoAvulsa(input: TransacaoAvulsaInput) {
   return transacaoValidada(async (tx) => {
+    const { chave } = input;
+    const hash = chave ? hashConfirmacao(input) : undefined;
+    if (chave) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`fin-avulsa:${chave}`}))`;
+      const anterior = await tx.auditoriaFinanceira.findFirst({ where: {
+        entidade: "TransacaoFinanceira", acao: "CONFIRMADA", estadoPosterior: { path: ["chaveAvulsa"], equals: chave },
+      } });
+      if (anterior) {
+        if ((anterior.estadoPosterior as { hashAvulsa: string }).hashAvulsa !== hash || anterior.usuarioId !== (input.usuarioId && input.usuarioId > 0 ? input.usuarioId : null)) {
+          throw new FinanceiroError("CONFLITO", "Chave de reenvio usada com outros dados. Confira o lançamento antes de confirmar novamente.");
+        }
+        return tx.transacaoFinanceira.findUniqueOrThrow({ where: { id: anterior.entidadeId, propriedadeId: input.propriedadeId }, include: { movimentos: movimentosContaVisiveis } });
+      }
+    }
     const configuracao = await lerConfiguracaoGastosTx(tx, input.propriedadeId);
     if (input.tipo !== "PAGAMENTO" && input.tipo !== "RECEBIMENTO") exigirModoContas(configuracao);
     if (input.parceiroId) await exigirParceiroAtivo(tx, input.parceiroId);
     const transacao = await criarTransacaoFinanceira(tx, { ...input, vinculo: resolverVinculoFinanceiro(configuracao, input) });
-    await auditar(tx, { entidade: "TransacaoFinanceira", entidadeId: transacao.id, acao: "CONFIRMADA", usuarioId: input.usuarioId, depois: transacao });
+    await auditar(tx, { entidade: "TransacaoFinanceira", entidadeId: transacao.id, acao: "CONFIRMADA", usuarioId: input.usuarioId, depois: chave ? { ...transacao, chaveAvulsa: chave, hashAvulsa: hash } : transacao });
     return transacao;
-  });
+  }, input.chave ? { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted } : undefined);
 }
 
-export async function listarTransacoesAvulsasGastos(propriedadeId: number | null, periodo?: { inicio: Date; fim: Date }) {
-  return prisma.transacaoFinanceira.findMany({
-    where: {
-      operacaoId: null, semMovimentoConta: true,
-      ...(propriedadeId != null ? { propriedadeId } : {}),
-      ...(periodo ? { data: { gte: periodo.inicio, lte: periodo.fim } } : {}),
-    },
-    include: { parceiro: { select: { id: true, nome: true } }, revertidaPor: { select: { id: true } } },
-    orderBy: [{ data: "desc" }, { seq: "desc" }],
-  });
+export async function listarTransacoesAvulsasGastos(
+  propriedadeId: number | null, { pagina, busca, transacao, inicio, fim }: { pagina: number; busca?: string; transacao?: string; inicio?: string; fim?: string },
+) {
+  const seq = busca && /^\d+$/.test(busca) ? Number(busca) : null;
+  const where: Prisma.TransacaoFinanceiraWhereInput = {
+    operacaoId: null, semMovimentoConta: true,
+    ...(propriedadeId != null ? { propriedadeId } : {}),
+    ...(transacao ? { id: transacao } : {}),
+    ...(inicio && fim ? { data: { gte: new Date(inicio), lte: new Date(fim) } } : {}),
+    ...(busca ? { OR: [
+      { descricao: { contains: busca, mode: "insensitive" } }, { bancoReferencia: { contains: busca, mode: "insensitive" } },
+      { parceiro: { nome: { contains: busca, mode: "insensitive" } } }, ...(seq !== null && seq <= 2147483647 ? [{ seq }] : []),
+    ] } : {}),
+  };
+  const [itens, total] = await prisma.$transaction([
+    prisma.transacaoFinanceira.findMany({ where,
+      include: { parceiro: { select: { id: true, nome: true } }, revertidaPor: { select: { id: true } } },
+      orderBy: [{ data: "desc" }, { seq: "desc" }], take: 15, skip: (pagina - 1) * 15,
+    }), prisma.transacaoFinanceira.count({ where }),
+  ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  return { itens, total };
 }
 
 async function estornarTransacaoTx(tx: Prisma.TransactionClient, id: string, motivo: string, contexto: ContextoEstorno) {

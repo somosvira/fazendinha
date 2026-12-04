@@ -338,6 +338,7 @@ export const transferenciaSchema = z.object({
 });
 
 export const transacaoAvulsaSchema = z.object({
+  chave: z.string().uuid().optional(),
   tipo: z.enum(["PAGAMENTO", "RECEBIMENTO", "APORTE", "RETIRADA", "AJUSTE"]),
   ...camposVinculoFinanceiro,
   valor: valorFinanceiroPositivo,

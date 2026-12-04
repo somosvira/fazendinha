@@ -173,7 +173,7 @@ export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, pr
   // categoria original como valor negativo, sem transformá-lo em receita.
   const linhasAnaliticas = linhasRealizadas.flatMap((linha, index) => {
     const { transacao } = lancamentos[index];
-    if (!operacaoPassa(filtroCaixa, transacao.operacao)) return [];
+    if (!operacaoPassa(filtroCaixa, transacao.operacao, transacao.parceiroId ?? transacao.operacao?.parceiroId)) return [];
     const reversao = transacao.tipo === "REVERSAO";
     return ratearTransacao(transacao.operacao, transacao.id, linha.valor * (reversao ? -1 : 1)).filter((parte) => partePassa(filtroCaixa, parte)).map((parte) => ({
       ...linha, valor: parte.valor.toNumber(),
@@ -181,9 +181,11 @@ export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, pr
       ...linhaParte(parte),
     }));
   });
-  const linhasPrevistasAnaliticas = linhasPrevistas.flatMap((linha, index) => operacaoPassa(filtroCaixa, compromissos[index].operacao)
-    ? (ratearCompromissos(compromissos[index].operacao).get(compromissos[index].id) ?? []).filter((parte) => partePassa(filtroCaixa, parte)).map((parte) => ({ ...linha, valor: parte.valor.toNumber(), ...linhaParte(parte) }))
-    : []);
+  const linhasPrevistasAnaliticas = linhasPrevistas.flatMap((linha, index) => {
+    const { id, operacao, parceiroId } = compromissos[index];
+    if (!operacaoPassa(filtroCaixa, operacao, parceiroId ?? operacao.parceiroId)) return [];
+    return (ratearCompromissos(operacao).get(id) ?? []).filter((parte) => partePassa(filtroCaixa, parte)).map((parte) => ({ ...linha, valor: parte.valor.toNumber(), ...linhaParte(parte) }));
+  });
   const linhas = [...linhasAnaliticas, ...linhasPrevistasAnaliticas];
   // A auditoria classifica a reversão como evento próprio; não usa o sinal
   // negativo criado exclusivamente para calcular despesas líquidas.

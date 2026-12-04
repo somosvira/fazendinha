@@ -24,6 +24,10 @@ CREATE UNIQUE INDEX "AuditoriaFinanceira_liquidacao_chave_unique"
   ON public."AuditoriaFinanceira" (("estadoPosterior" ->> 'chave'))
   WHERE entidade = 'CompromissoFinanceiro' AND acao = 'LIQUIDADO' AND ("estadoPosterior" ? 'chave');
 
+CREATE UNIQUE INDEX "AuditoriaFinanceira_avulsa_chave_unique"
+  ON public."AuditoriaFinanceira" (("estadoPosterior" ->> 'chaveAvulsa'))
+  WHERE entidade = 'TransacaoFinanceira' AND acao = 'CONFIRMADA' AND ("estadoPosterior" ? 'chaveAvulsa');
+
 CREATE FUNCTION public.conferir_movimento_conta_transacao() RETURNS TRIGGER
 LANGUAGE plpgsql AS $$
 BEGIN

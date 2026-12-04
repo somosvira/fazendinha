@@ -47,7 +47,7 @@ export async function obterDashboard(propriedadeId: number | null, inicio: Date,
   const whereOperacao = { ...escopo, data };
   const whereTransacao = { ...escopo, data };
   const [saldos, movimentos, compromissos, estadosOperacoes, volumePorTipo, comEstoque, semParceiro, semEfeitos, transacoes] = await Promise.all([
-    temPropriedadeComContas(propriedadeId).then(disponivel => disponivel ? resumoSaldos(propriedadeId) : { contas: [], saldoGeral: null }),
+    temPropriedadeComContas(propriedadeId).then(async disponivel => disponivel ? await resumoSaldos(propriedadeId) : { contas: [], saldoGeral: null }),
     consultarLancamentosRealizados(prisma, propriedadeId, inicio, fim),
     listarCompromissos(propriedadeId, { inicio, fim }),
     prisma.operacao.groupBy({ by: ["status"], where: whereOperacao, _count: true }),

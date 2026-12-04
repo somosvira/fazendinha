@@ -212,4 +212,33 @@ describe("relatório gerencial no modo Gastos", () => {
     expect(dto.resumo).toMatchObject({ saidas: 0, saldoContasFinal: null });
     expect(dto.saldoContas).toBeNull();
   });
+
+  it("filtra pagamentos avulsos e estornos pelo parceiro da transação", async () => {
+    const fornecedorA = uid(701);
+    const fornecedorB = uid(702);
+    const fornecedor = { parceiroId: fornecedorA, parceiro: { nome: "Fornecedor A" } };
+    mocks.propriedades.mockResolvedValue([sitioGastos]);
+    mocks.transacoes.mockResolvedValue([
+      transacao(20, { ...lancamentoSemConta, ...fornecedor, status: "REVERTIDA" }, "120"),
+      transacao(21, {
+        ...lancamentoSemConta, ...fornecedor, tipo: "REVERSAO", reversaoDe: { tipo: "PAGAMENTO" },
+        data: new Date("2026-10-01T00:00:00Z"),
+      }, "120"),
+      transacao(22, { ...lancamentoSemConta, ...fornecedor }, "10"),
+      transacao(23, { ...lancamentoSemConta, parceiroId: fornecedorB, parceiro: { nome: "Fornecedor B" } }, "50"),
+      transacao(24, { ...lancamentoSemConta, parceiroId: null }, "40"),
+    ]);
+
+    const somente = (parceiroId: string) => gerarRelatorioGerencial(
+      { ...query, fim: "2026-10-31" }, sitioGastos.id, { ...semFiltro, parceiroIds: [parceiroId] },
+    );
+    const [a, b, semParceiro] = await Promise.all([somente(fornecedorA), somente(fornecedorB), somente(SEM_VINCULO)]);
+    expect(a.resumo).toMatchObject({ saidas: 10, nLancamentos: 3 });
+    expect(a.entradasSaidas?.meses.map(mes => mes.saidas)).toEqual([130, -120]);
+    expect(a.operacoes.find(item => item.tipo === "estorno")).toMatchObject({ quantidade: 1, valor: 120 });
+    expect(b.resumo).toMatchObject({ saidas: 50, nLancamentos: 1 });
+    expect(semParceiro.resumo).toMatchObject({ saidas: 40, nLancamentos: 1 });
+    expect(b.rastreabilidade.estornados).toBe(0);
+    expect(semParceiro.rastreabilidade.estornados).toBe(0);
+  });
 });

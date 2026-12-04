@@ -27,7 +27,7 @@ describe("leituras de pagamentos e recebimentos", () => {
   it("um pagamento legado mantém valor e direção, com identidade bancária oculta no modo Gastos", () => {
     const movimento = { id: "movimento", seq: 4, contaId: "conta", direcao: "SAIDA" as const, valor };
     const transacao = { ...pagamento, semMovimentoConta: false, movimentos: [movimento] };
-    expect(projetarLancamentos(transacao)).toEqual([expect.objectContaining({ valor, contaId: null, movimentoId: null })]);
+    expect(projetarLancamentos(transacao)).toEqual([expect.objectContaining({ id: pagamento.id, seq: pagamento.seq, valor, contaId: null, movimentoId: null })]);
     expect(projetarLancamentos({ ...transacao, propriedade: { modoFinanceiro: "CONTAS" } })[0])
       .toMatchObject({ contaId: "conta", movimentoId: "movimento" });
     expect(projetarLancamentos({ ...transacao, movimentos: [] })).toEqual([]);

@@ -36,14 +36,18 @@ export function filtroVazio(filtro?: FiltroRelatorio | null) {
 
 /** Lançamento sem operação (transferência, pagamento avulso) não tem tipo nem
  * situação: só entra com esses filtros livres. O centro é filtrado por parte
- * (`partePassa`) — o avulso rateia numa única parte "sem centro". */
-export function operacaoPassa(filtro: FiltroRelatorio | null | undefined, operacao: { tipo: string; status: string; parceiroId?: string | null } | null) {
+ * (`partePassa`) — o avulso rateia numa única parte "sem centro".
+ * O parceiro pode vir do próprio lançamento ou compromisso. */
+export function operacaoPassa(
+  filtro: FiltroRelatorio | null | undefined,
+  operacao: { tipo: string; status: string; parceiroId?: string | null } | null,
+  parceiroId = operacao?.parceiroId,
+) {
   if (!filtro) return true;
-  const parceiroOk = (id: string | null | undefined) => !filtro.parceiroIds?.length || filtro.parceiroIds.includes(id ?? SEM_VINCULO);
-  if (!operacao) return !filtro.tipos.length && !filtro.status.length && parceiroOk(null);
+  if (filtro.parceiroIds?.length && !filtro.parceiroIds.includes(parceiroId ?? SEM_VINCULO)) return false;
+  if (!operacao) return !filtro.tipos.length && !filtro.status.length;
   return (!filtro.tipos.length || (filtro.tipos as readonly string[]).includes(operacao.tipo))
-    && (!filtro.status.length || (filtro.status as readonly string[]).includes(operacao.status))
-    && parceiroOk(operacao.parceiroId);
+    && (!filtro.status.length || (filtro.status as readonly string[]).includes(operacao.status));
 }
 
 /** `centroCustoId` aqui é o efetivo da parte (item ?? operação); `SEM_VINCULO` = sem centro. */

@@ -18,6 +18,7 @@ import {
   type EntregaComercial,
 } from "./comercial-types";
 import {
+  obterConfiguracaoGastos,
   obterConfiguracoesFinanceiras,
   type ConfiguracoesFinanceiras,
 } from "../../../financeiro/novo-api";
@@ -29,6 +30,7 @@ vi.mock("./operacoes-api", async (original) => ({
 }));
 vi.mock("../../../financeiro/novo-api", () => ({
   obterConfiguracoesFinanceiras: vi.fn(),
+  obterConfiguracaoGastos: vi.fn(),
 }));
 vi.mock("./modelo", async (original) => ({
   ...(await original<typeof import("./modelo")>()),
@@ -265,14 +267,15 @@ describe("comercial do leite", () => {
     ).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
   });
-  it("nova venda e entrega usam uma confirmação atômica, mantendo aceite pendente", async () => {
+  it.each(["A_PRAZO", "A_VISTA"])("nova venda e entrega %s usam uma confirmação atômica, mantendo aceite pendente", async (condicao) => {
+    vi.mocked(obterConfiguracaoGastos).mockResolvedValue({ modo: "GASTOS", bancos: [] });
     render(
       <NovaEntregaComercialLeite
         sitio={2}
         de="2026-10-01"
         ate="2026-10-19"
         podeFinanceiro
-        config={config}
+        config={{ ...config, modosPorPropriedade: { 2: "GASTOS" } }}
         aoSalvar={aoSalvar}
         aoCancelar={vi.fn()}
       />,
@@ -293,11 +296,14 @@ describe("comercial do leite", () => {
       target: { value: "p" },
     });
     mudarCampo(screen.getByLabelText("Condição financeira"), {
-      target: { value: "A_PRAZO" },
+      target: { value: condicao },
     });
-    mudarCampo(screen.getByLabelText("Vencimento da parcela"), {
-      target: { value: "2026-10-30" },
-    });
+    if (condicao === "A_PRAZO") {
+      mudarCampo(screen.getByLabelText("Vencimento da parcela"), { target: { value: "2026-10-30" } });
+    } else {
+      expect(screen.getByLabelText("Banco (opcional)")).toBeTruthy();
+      expect(screen.queryByLabelText("Conta do recebimento")).toBeNull();
+    }
     conferencia();
     fireEvent.click(
       screen.getByRole("button", { name: "Confirmar venda e entrega" }),
@@ -314,9 +320,10 @@ describe("comercial do leite", () => {
         produtoId: "leite",
         quantidadeLitros: 100,
         valorTotal: 225,
-        financeiro: { condicao: "A_PRAZO" },
+        financeiro: { condicao },
       },
     });
+    if (condicao === "A_VISTA") expect(payload.vinculo.venda.financeiro).toEqual({ condicao: "A_VISTA" });
     expect(payload.volumeAceito).toBeNull();
   });
   it("perfil sem Financeiro consulta volumes e não pede documentos ou cadastros financeiros", async () => {
