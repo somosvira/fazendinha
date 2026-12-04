@@ -9,12 +9,13 @@ import { obterAnaliseCategorias, type AnaliseCategorias } from "./novo-api";
 import { brl, dataBR } from "./financeiro-ui";
 import { SEM_VINCULO } from "../lib/ids";
 import { navegarPara } from "../router";
+import { linkTransacaoAvulsa } from "./navegacao";
 import type { MonetaryChartItem } from "../components/charts";
 
 type Linha = AnaliseCategorias["linhas"][number];
 function LancamentoCategoria({ linha, inicio, fim }: { linha: Linha; inicio: string; fim: string }) {
   const estorno = Number(linha.valor) < 0;
-  const href = linha.operacaoId ? `/financeiro/operacoes/${linha.operacaoId}` : linha.contaId ? `/financeiro/contas/${linha.contaId}?${new URLSearchParams({ inicio, fim })}#movimento-${linha.movimentoId}` : null;
+  const href = linha.operacaoId ? `/financeiro/operacoes/${linha.operacaoId}` : linha.contaId ? `/financeiro/contas/${linha.contaId}?${new URLSearchParams({ inicio, fim })}#movimento-${linha.movimentoId}` : linha.semMovimentoConta && linha.transacaoId ? linkTransacaoAvulsa(linha.transacaoId) : null;
   const Icon = estorno ? CornerUpLeft : ArrowDownRight;
   const conteudo = <Card data-fin-tom={estorno ? "info" : "saida"} className={`gap-3 rounded-lg border-l bg-card p-4 shadow-none ${estorno ? "border-l-[var(--fin-info)]" : "border-l-[var(--fin-saida)]"}`}>
     <div className="flex items-start gap-3">
@@ -54,7 +55,7 @@ export function DetalheCategoriaDespesa({ categorias, inicio, fim, onClose }: {
       {erro ? <div role="alert" className="text-sm"><p>{erro}</p><Button variant="outline" onClick={() => setTentativa(valor => valor + 1)}>Tentar novamente</Button></div> : !dados ? <SkeletonCategorias /> : <>
         <div data-fin-tom="saida" className="fin-cabecalho fin-painel mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg p-4"><div><p className="text-sm text-muted-foreground">Total líquido</p><strong className="fin-valor font-sans text-2xl tabular-nums">{brl(total)}</strong></div><Badge variant="secondary">{linhas.length} lançamentos</Badge></div>
 
-        {linhas.length ? <ul aria-label="Lançamentos da categoria" className="space-y-3">{linhas.slice((pagina - 1) * 15, pagina * 15).map((linha, indice) => <li key={`${linha.movimentoId ?? linha.operacaoId}-${indice}`}><LancamentoCategoria linha={linha} inicio={inicio} fim={fim} /></li>)}</ul> : <p role="status" className="py-6">Nenhum lançamento nesta categoria no período.</p>}
+        {linhas.length ? <ul aria-label="Lançamentos da categoria" className="space-y-3">{linhas.slice((pagina - 1) * 15, pagina * 15).map((linha, indice) => <li key={`${linha.movimentoId ?? linha.operacaoId ?? linha.transacaoId}-${indice}`}><LancamentoCategoria linha={linha} inicio={inicio} fim={fim} /></li>)}</ul> : <p role="status" className="py-6">Nenhum lançamento nesta categoria no período.</p>}
         {linhas.length > 15 && <nav aria-label="Paginação dos lançamentos" className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm"><span>{(pagina - 1) * 15 + 1}–{Math.min(pagina * 15, linhas.length)} de {linhas.length} lançamentos</span><div className="flex gap-2"><Button variant="outline" disabled={pagina === 1} onClick={() => setPagina(atual => atual - 1)}>Anterior</Button><Button variant="outline" disabled={pagina * 15 >= linhas.length} onClick={() => setPagina(atual => atual + 1)}>Próxima</Button></div></nav>}
       </>}
     </div>

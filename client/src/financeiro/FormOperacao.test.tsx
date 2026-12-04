@@ -1598,3 +1598,34 @@ describe("saldo da conta na operação", () => {
     expect(envios[3]).toMatchObject({ chave: envios[0].chave, versao: envios[0].versao, cienciaSaldoNegativo: "token-3" });
   });
 });
+
+it("registra entrada parcial de R$ 1.000 e duas parcelas de R$ 1.000 em Gastos sem conta financeira", async () => {
+  vi.spyOn(permissoes, "podeVerValoresFinanceiros").mockReturnValue(false);
+  const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
+    if (url.endsWith("/configuracao-gastos")) return { ok: true, json: async () => ({ modo: "GASTOS", bancos: ["Sicredi"] }) };
+    return { ok: true, json: async () => ({ id: uid(88), numero: 88, documentos: [] }) };
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const onSalvo = vi.fn();
+  const configuracao = { ...config, contas: [], modosPorPropriedade: { 1: "GASTOS" as const } };
+  const { container } = render(<FormOperacao config={configuracao} tipoInicial="SERVICO" onSalvo={onSalvo} />);
+  await alterarControle(screen.getByLabelText("Descrição"), { target: { value: "Manutenção do resfriador" } });
+  await alterarControle(screen.getByLabelText("Valor total da operação"), { target: { value: "3000" } });
+  await alterarControle(screen.getByLabelText("Prestador de serviço"), { target: { value: uid(1) } });
+  await alterarControle(screen.getByLabelText("Condição financeira"), { target: { value: "PARCIAL" } });
+  await alterarControle(await screen.findByLabelText("Banco (opcional)"), { target: { value: "Sicredi" } });
+  await alterarControle(screen.getByLabelText("Valor liquidado na operação"), { target: { value: "1000" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Parcela$/ }));
+  await alterarControle(screen.getByLabelText("Valor da parcela 2"), { target: { value: "1000" } });
+  await alterarControle(screen.getByLabelText("Valor da parcela 3"), { target: { value: "1000" } });
+  expect(screen.queryByLabelText("Conta financeira")).toBeNull();
+  expect(screen.queryByText(/Saldo atual:/)).toBeNull();
+  fireEvent.submit(container.querySelector("form")!);
+  await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
+  const chamada = fetchMock.mock.calls.find(([url, init]) => url === "/api/financeiro/operacoes" && init?.method === "POST");
+  const { financeiro } = JSON.parse(String(chamada?.[1]?.body));
+  expect(financeiro).toEqual({
+    condicao: "PARCIAL", bancoReferencia: "Sicredi", formaPagamento: "PIX", valorPago: "1000",
+    parcelas: [expect.objectContaining({ valor: "1000" }), expect.objectContaining({ valor: "1000" })],
+  });
+}, 15000);

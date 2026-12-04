@@ -6,8 +6,8 @@ import type { Operacao } from "./novo-api";
 import { uid } from "../lib/uid.fixture";
 import * as escopo from "../propriedadeScope";
 
-const { obterOperacao, estornarOperacao, estornarTransacao } = vi.hoisted(() => ({ obterOperacao: vi.fn(), estornarOperacao: vi.fn(), estornarTransacao: vi.fn() }));
-vi.mock("./novo-api", () => ({ obterOperacao, estornarOperacao, estornarTransacao }));
+const { obterOperacao, estornarOperacao, estornarTransacao, obterConfiguracaoGastos, liquidarCompromisso } = vi.hoisted(() => ({ obterOperacao: vi.fn(), estornarOperacao: vi.fn(), estornarTransacao: vi.fn(), obterConfiguracaoGastos: vi.fn(), liquidarCompromisso: vi.fn() }));
+vi.mock("./novo-api", () => ({ obterOperacao, estornarOperacao, estornarTransacao, obterConfiguracaoGastos, liquidarCompromisso }));
 
 const operacao = {
   id: uid(6), numero: 6, tipo: "COMPRA_ESTOQUE", status: "CONFIRMADA", data: "2026-09-02", descricao: "Compra de ração", valorTotal: "360",
@@ -352,4 +352,21 @@ it("consolida a transação no histórico e preserva o link da movimentação", 
   expect(window.location.pathname).toBe(`/financeiro/contas/${contaBanco.id}`);
   expect(window.location.hash).toBe(`#movimento-${uid(9)}`);
   expect(screen.getByRole("button", { name: "Estornar pagamento #1" })).toBeTruthy();
+});
+
+it("registra pagamento a partir da ficha quando o DTO da parcela só traz o vínculo com a operação", async () => {
+  const [primeiro, segundo] = operacaoComResumo.compromissos.map(({ operacao: _operacao, parceiro: _parceiro, ...parcela }) => parcela);
+  obterOperacao.mockResolvedValue({ ...operacaoComResumo, propriedadeId: 21, modoFinanceiro: "GASTOS", compromissos: [primeiro, segundo] });
+  obterConfiguracaoGastos.mockResolvedValue({ modo: "GASTOS", bancos: ["Sicredi"] });
+  liquidarCompromisso.mockResolvedValue({});
+  const config = { modosPorPropriedade: { 21: "GASTOS" as const }, contas: [], categorias: [], centrosCusto: [], parceiros: [], produtos: [] };
+  render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} config={config} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
+  fireEvent.click((await screen.findByText(/\(2\/2\) Compra de ração/)).closest("button")!);
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Detalhe da parcela" })).getByRole("button", { name: "Registrar pagamento" }));
+  const modal = within(await screen.findByRole("dialog", { name: "Registrar pagamento" }));
+  expect(modal.getByText(/\(2\/2\) Compra de ração/)).toBeTruthy();
+  expect(modal.getByText("Cooperativa")).toBeTruthy();
+  expect(modal.queryByRole("combobox", { name: "Conta" })).toBeNull();
+  fireEvent.click(modal.getByRole("button", { name: "Confirmar pagamento" }));
+  await waitFor(() => expect(liquidarCompromisso).toHaveBeenCalledWith(segundo.id, expect.objectContaining({ valor: 100, chave: expect.any(String) }), 21));
 });

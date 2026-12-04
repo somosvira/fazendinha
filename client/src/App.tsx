@@ -1,3 +1,5 @@
+import { possuiSitioComContas } from "./financeiro/lib/modo-financeiro";
+import { EVENTO_CONFIGURACAO_GASTOS, obterCoberturaModosFinanceiros, type CoberturaModosFinanceiros } from "./financeiro/novo-api";
 import { limparCachePendenteContexto } from "./financeiro/cacheCadastroAnimal";
 import { abrirNovoAnimal, contextoRebanhoAtual, validarRetornoRebanho } from "./pecuaria/rebanho/lib/navegacao";
 import "./components/consulta-operacional.css";
@@ -481,15 +483,41 @@ export function App() {
   const hasArea = (area: (typeof TODAS_AREAS)[number]) =>
     temAcessoArea(effectiveUser?.areas, area, !!effectiveUser?.dono);
 
+  const usuarioFinanceiroId = effectiveUser && hasArea("financeiro") ? effectiveUser.id : null;
+  const [coberturaFinanceira, setCoberturaFinanceira] = useState<{ usuario: string; sitio: number | null; dados: CoberturaModosFinanceiros } | null>(null);
+  useEffect(() => {
+    if (!usuarioFinanceiroId) return;
+    let controle: AbortController | null = null;
+    const carregar = () => {
+      controle?.abort();
+      const pedido = new AbortController();
+      controle = pedido;
+      setCoberturaFinanceira(null);
+      obterCoberturaModosFinanceiros(pedido.signal).then(dados => {
+        if (!pedido.signal.aborted && dados?.modosPorPropriedade) setCoberturaFinanceira({ usuario: usuarioFinanceiroId, sitio: propAtiva, dados });
+      }).catch(() => undefined);
+    };
+    carregar();
+    window.addEventListener(EVENTO_CONFIGURACAO_GASTOS, carregar);
+    window.addEventListener("terrano:propriedades-mudaram", carregar);
+    return () => {
+      controle?.abort();
+      window.removeEventListener(EVENTO_CONFIGURACAO_GASTOS, carregar);
+      window.removeEventListener("terrano:propriedades-mudaram", carregar);
+    };
+  }, [usuarioFinanceiroId, propAtiva]);
+  const mostraContas = coberturaFinanceira?.usuario === usuarioFinanceiroId && coberturaFinanceira?.sitio === propAtiva
+    && possuiSitioComContas(coberturaFinanceira.dados, propAtiva);
+
   // Abas visíveis do grupo Financeiro (sem "rebanho" e sem "acessos" — Acessos
   // tem entrada na área de Configurações e no menu autorizado do cabeçalho).
   const visibleTabs = useMemo<NavTab[]>(() => {
     if (!effectiveUser || !hasArea("financeiro")) return [];
-    return ABAS.filter((a) => effectiveUser.abas.includes(a.id)).map((a) => ({
+    return ABAS.filter((a) => effectiveUser.abas.includes(a.id) && (a.id !== "caixinha" || mostraContas)).map((a) => ({
       id: a.id as Tab,
       label: a.label,
     }));
-  }, [effectiveUser]);
+  }, [effectiveUser, mostraContas]);
 
   const canAccessTab = (id: Tab): boolean => !!usuario && podeAcessarTab(usuario, id);
 
@@ -614,7 +642,7 @@ export function App() {
     : tab === "estoque"
     ? (parseProdutoEstoqueId(window.location.pathname) ? <ProdutoEstoqueDetalhe key={window.location.pathname} produtoId={parseProdutoEstoqueId(window.location.pathname)!} onSelecionarSitio={trocarPropriedade} /> : <EstoqueContent />)
     : (["dashboard", "gastos", "lancar", "caixinha", "cadastros", "plano", "relatorio"] as Tab[]).includes(tab)
-    ? <FinanceiroContent tab={tab} onNav={navegarTab} podeVerValores={podeVerValores} podeEditarCadastros={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} />
+    ? <FinanceiroContent tab={tab} onNav={navegarTab} mostraContas={mostraContas} cobertura={coberturaFinanceira?.usuario === usuarioFinanceiroId && coberturaFinanceira?.sitio === propAtiva ? coberturaFinanceira.dados : null} podeConfigurarModo={isAdmin} podeVerValores={podeVerValores} podeEditarCadastros={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} />
     : (
       <>
         {ASSISTENTE_ATIVO && tab === "ia" && (canSee("ia") ? <IA /> : <GatedTab user={effectiveUser} abaLabel="IA" />)}
@@ -690,14 +718,14 @@ export function App() {
         propriedadeId={propAtiva}
         podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")}
         podeVerValores={podeVerValores}
-        podeVerCaminho={(caminho) => podeAcessarCaminho(usuario, caminho)}
+        podeVerCaminho={(caminho) => podeAcessarCaminho(usuario, caminho) && (pathToTab(new URL(caminho, window.location.origin).pathname) !== "caixinha" || mostraContas)}
         aberto={buscaAberta}
         modo={modoBusca}
         onFechar={() => setBuscaAberta(false)}
         onNav={(t, _entidadeId, caminho) => {
           if (!caminho) { navegarTab(t); return; }
           void executarComGuardaNavegacao(() => {
-            if (!podeAcessarCaminho(usuario, caminho)) return;
+            if (!podeAcessarCaminho(usuario, caminho) || (!mostraContas && pathToTab(new URL(caminho, window.location.origin).pathname) === "caixinha")) return;
             const destino = new URL(caminho, window.location.origin);
             const sitio = Number(destino.searchParams.get("propriedadeId"));
             if (Number.isInteger(sitio) && sitio > 0 && sitio <= 2147483647) { setPropriedadeAtiva(sitio); setPropAtiva(sitio); }
@@ -707,7 +735,7 @@ export function App() {
           });
         }}
         podeVer={(t) => {
-          return canAccessTab(t);
+          return canAccessTab(t) && (t !== "caixinha" || mostraContas);
         }}
       />
     </div>
