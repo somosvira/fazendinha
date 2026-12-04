@@ -2,6 +2,7 @@ import { avaliarAlertasReprodutivos } from "./services/pecuaria/reproducao/alert
 import "./lib/dom-parser-polyfill.js";
 import { app } from "./app.js";
 import { criarPrismaClient, comPrismaPorRequisicao } from "./db.js";
+import { processarNotificacoes } from "./services/notificacoes/vigia.js";
 import { env } from "./env.js";
 import { avaliarAlertasTemporais } from "./services/pecuaria/sanidade/alertas/avaliador.js";
 import { processarPendentes } from "./services/pecuaria/nutricao/mensal.js";
@@ -21,6 +22,12 @@ export default {
     if (env.REPRODUCAO_AUTOMACAO_ENABLED) {
       try { await comPrismaPorRequisicao(() => processarAutomacoes(new Date(controller.scheduledTime))); }
       catch (erro) { console.error("[reproducao/automacao] Falha ao processar fila", erro instanceof Error ? erro.name : "Erro"); }
+    }
+    if (env.NOTIFICACOES_PUSH_ENABLED) {
+      try {
+        const r = await comPrismaPorRequisicao(() => processarNotificacoes(new Date(controller.scheduledTime)));
+        if (r.avisos > 0) console.info("[notificacoes]", r);
+      } catch (erro) { console.error("[notificacoes] falha no vigia", erro instanceof Error ? erro.name : "Erro"); }
     }
     // Manter rotinas existentes a cada 15 minutos.
     if (controller.cron && Math.floor(controller.scheduledTime / 60_000) % 15 !== 0) return;
