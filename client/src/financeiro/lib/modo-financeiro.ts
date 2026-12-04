@@ -1,4 +1,4 @@
-import type { CoberturaModosFinanceiros, ModoFinanceiro, VinculoLiquidacao } from "../novo-api";
+import type { CoberturaModosFinanceiros, ModoFinanceiro, Operacao, VinculoLiquidacao } from "../novo-api";
 
 export function modoDoSitio(config: CoberturaModosFinanceiros, propriedadeId: number | null): ModoFinanceiro | undefined {
   const modos = config.modosPorPropriedade;
@@ -20,12 +20,12 @@ export function vinculoDaLiquidacao(modo: ModoFinanceiro, contaId: string, banco
 }
 
 /** A transação da operação representa a entrada acordada. As baixas posteriores pertencem a parcelas. */
-export function transacaoImediataDaOperacao(operacao: Pick<import("../novo-api").Operacao, "compromissos" | "transacoes">) {
+export function transacaoImediataDaOperacao(operacao: Pick<Operacao, "compromissos" | "transacoes">) {
   const imediata = operacao.compromissos.find(item => item.parcelaImediata);
   const idsDaEntrada = new Set(imediata?.liquidacoes?.map(item => item.transacao.id));
   const idsDeBaixas = new Set(operacao.compromissos.flatMap(item => item.liquidacoes?.map(liquidacao => liquidacao.transacao.id) ?? []));
   return operacao.transacoes.filter(item =>
-    ["PAGAMENTO", "RECEBIMENTO"].includes(item.tipo)
+    ["PAGAMENTO", "RECEBIMENTO", "APORTE", "RETIRADA"].includes(item.tipo)
     && (imediata ? idsDaEntrada.has(item.id) : !idsDeBaixas.has(item.id)),
   ).sort((a, b) => a.seq - b.seq)[0];
 }

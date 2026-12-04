@@ -132,6 +132,26 @@ describe("#249 — regras reais Financeiro/Estoque", () => {
     expect(await db.movimentoConta.count({ where: { transacao: { propriedadeId: pid } } })).toBe(0);
     expect(await db.movimentoEstoque.count({ where: { operacaoId: compra.id } })).toBe(1);
   });
+  it("compra de animal paga no ato mantém a ficha do rebanho e o pagamento sem conta", async () => {
+    const { alterarConfiguracaoGastos } = await import("../../src/services/financeiro/configuracao-gastos.js");
+    await alterarConfiguracaoGastos(pid, { modo: "GASTOS", bancos: [] }, userId);
+    const categoria = await db.categoria.create({ data: { nome: `Novilhas QA ${serial}` } });
+    const entrada = schema.operacaoSchema.parse({
+      tipo: "COMPRA_ANIMAIS", precoAnimais: "KG", data, descricao: "Compra de novilha", parceiroId: partnerId, centroCustoId: centroConsumoId,
+      itens: [{ descricao: "Novilha", quantidade: 300, unidade: "kg", valorTotal: 3000, categoriaId: categoria.id,
+        animal: { brinco: `QA-GASTOS-${serial}`, sexo: "F", dataNascimento: "2024-03-01", aptidao: "CORTE", pesoEntradaKg: 300 } }],
+      financeiro: { condicao: "A_VISTA" },
+    });
+    const compra = await ops.criarOperacao({ ...entrada, propriedadeId: pid, usuarioId: userId });
+    const ficha = await ops.obterOperacao(compra.id, pid);
+    expect(ficha.itens[0].animal?.brinco).toBe(`QA-GASTOS-${serial}`);
+    expect(ficha.movimentosEstoque).toHaveLength(0);
+    expect(ficha.transacoes).toHaveLength(1);
+    expect(ficha.transacoes[0]).toMatchObject({ semMovimentoConta: true, bancoReferencia: null, movimentos: [] });
+    expect(ficha.compromissos).toHaveLength(1);
+    expect(ficha.compromissos[0]).toMatchObject({ status: "LIQUIDADO", parcelaImediata: true });
+    expect(Number(ficha.compromissos[0].valorOriginal)).toBe(3000);
+  });
   it("reenvios simultâneos de um pagamento avulso geram um único gasto e conservam lançamentos intencionais distintos", async () => {
     const { alterarConfiguracaoGastos } = await import("../../src/services/financeiro/configuracao-gastos.js");
     await alterarConfiguracaoGastos(pid, { modo: "GASTOS", bancos: [] }, userId);
@@ -141,6 +161,9 @@ describe("#249 — regras reais Financeiro/Estoque", () => {
     await expect(ops.criarTransacaoAvulsa({ ...avulso, valor: 250 })).rejects.toThrow("Chave de reenvio");
     expect((await ops.criarTransacaoAvulsa({ ...avulso, chave: uid(911) })).id).not.toBe(primeiro.id);
     expect(await db.transacaoFinanceira.count({ where: { propriedadeId: pid, semMovimentoConta: true } })).toBe(2);
+    expect(await ops.listarTransacoesAvulsasGastos(pid, { pagina: 2, busca: "FRETE" })).toMatchObject({ itens: [], total: 2 });
+    const detalhe = await ops.listarTransacoesAvulsasGastos(pid, { pagina: 1, transacao: primeiro.id });
+    expect(detalhe).toMatchObject({ itens: [{ id: primeiro.id }], total: 1 });
   });
   it("compra à vista cria entrada, pagamento e vínculos coerentes", async () => {
     await snapshot("antes");

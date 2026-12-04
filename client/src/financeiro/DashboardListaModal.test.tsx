@@ -2,8 +2,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { DashboardListaModal } from "./DashboardListaModal";
-import { obterExtratoGeral, type MovimentoGeral } from "./novo-api";
-vi.mock("./novo-api", () => ({ obterExtratoGeral: vi.fn() }));
+import { listarLancamentosRealizados, obterExtratoGeral, type LancamentoRealizado, type MovimentoGeral } from "./novo-api";
+vi.mock("./novo-api", () => ({ obterExtratoGeral: vi.fn(), listarLancamentosRealizados: vi.fn() }));
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 const movimento = (seq: number, data: string, tipo = "RECEBIMENTO"): MovimentoGeral => ({ id: `m${seq}`, seq, contaId: "c1", conta: { id: "c1", nome: "Banco", instituicao: null }, direcao: tipo === "REVERSAO" ? "SAIDA" : "ENTRADA", valor: "10", transacao: { id: `t${seq}`, seq, tipo, status: "CONFIRMADA", data, descricao: `Movimento ${seq}`, formaPagamento: null, parceiro: null, operacao: null, reversaoDe: tipo === "REVERSAO" ? { tipo: "RECEBIMENTO" } : null } });
 it("carrega recentes no período, exclui transferências e preserva estornos", async () => {
@@ -42,4 +42,20 @@ it("separa a pagar de a receber e permite abrir o compromisso sem buscar extrato
   expect(obterExtratoGeral).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: /Veterinário/ }));
   expect(screen.getByRole("dialog", { name: "Detalhes do compromisso" })).toBeTruthy();
+});
+
+it("usa o realizado em Gastos e só abre avulsos registrados sem movimento de conta", async () => {
+  const pagamento: LancamentoRealizado = {
+    id: "l1", seq: 1, contaId: null, movimentoId: null, transacaoId: "avulso",
+    campo: "saidas", direcao: "SAIDA", valor: "50", valorRealizado: "50",
+    transacao: { id: "avulso", seq: 1, data: "2026-10-10", tipo: "PAGAMENTO", status: "CONFIRMADA", descricao: "Pagamento avulso", bancoReferencia: "Sicoob", parceiro: null, operacao: null, reversaoDe: null, semMovimentoConta: true },
+  };
+  vi.mocked(listarLancamentosRealizados).mockResolvedValue([
+    pagamento,
+    { ...pagamento, id: "l2", transacaoId: "bancario", transacao: { ...pagamento.transacao, id: "bancario", descricao: "Pagamento bancário histórico", bancoReferencia: null, semMovimentoConta: false } },
+  ]);
+  render(<DashboardListaModal tipo="pagamentos" inicio="2026-10-01" fim="2026-10-31" pendentes={[]} incluiGastos onClose={vi.fn()} />);
+  expect((await screen.findByRole("link", { name: "Abrir transação avulsa" })).getAttribute("href")).toBe("/financeiro/operacoes?visao=avulsos&transacao=avulso");
+  expect(screen.getByText("Pagamento bancário histórico")).toBeTruthy();
+  expect(obterExtratoGeral).not.toHaveBeenCalled();
 });

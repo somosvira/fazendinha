@@ -123,7 +123,7 @@ dialog input[type="file"]{padding:6px;min-width:0}
 <label data-referencia>Banco (opcional)<select class="banco"></select></label>
 <label data-conta-campo>Conta financeira<select id="conta"><option>Sicredi · Conta corrente</option><option>Caixa</option></select></label>
 </div>
-<label id="campo-imediato">Pago agora<input id="imediato" type="number" value="1000" min=".01" step=".01"></label>
+<label id="campo-imediato"><span id="rotulo-imediato">Pago agora</span><input id="imediato" type="number" value="1000" min=".01" step=".01"></label>
 <div id="grupo-parcelas" class="stack gap">
 <div class="between"><h3>Parcelas futuras</h3><button id="gerar" type="button">Gerar parcelas</button></div>
 <div id="campos-parcelas" class="stack"></div>
@@ -274,7 +274,7 @@ function desenharFicha(){
   tbody.replaceChildren();
   operacao.pagamentos.forEach((p)=>{
     const linha=tbody.insertRow();
-    celula(linha,[p.parcela?"Pagamento da parcela":"Pago na operação",p.forma,p.banco].filter(Boolean).join(" · "));
+    celula(linha,[p.parcela?"Pagamento da parcela":"Parcela 1/"+(operacao.parcelas.length+1)+" · Paga na operação",p.forma,p.banco].filter(Boolean).join(" · "));
     celula(linha,data(p.data));
     celula(linha,p.estornado?"Estornado":"Pago");
     celula(linha,brl(p.valor),"num");
@@ -283,7 +283,8 @@ function desenharFicha(){
   });
   operacao.parcelas.forEach((parcela,indice)=>{
     const linha=tbody.insertRow();
-    celula(linha,"Parcela futura "+(indice+1)+"/"+operacao.parcelas.length);celula(linha,data(parcela.vencimento));celula(linha,falta(parcela)===0?"Pago":falta(parcela)<parcela.valor?"Parcial":"Pendente");
+    const imediata=operacao.pagamentos.some(p=>p.parcela===null)?1:0;
+    celula(linha,"Parcela "+(indice+1+imediata)+"/"+(operacao.parcelas.length+imediata));celula(linha,data(parcela.vencimento));celula(linha,falta(parcela)===0?"Pago":falta(parcela)<parcela.valor?"Parcial":"Pendente");
     celula(linha,brl(parcela.valor),"num");
     const botao=celula(linha,""); if(modoAtual() && falta(parcela)>0)acao(botao,"Registrar pagamento",()=>abrirParcela(parcela));
   });
@@ -296,6 +297,13 @@ function atualizarPrevia(){
   el("campos-imediatos").hidden=condicao==="PRAZO";
   el("campo-imediato").hidden=condicao!=="PARCIAL";
   el("grupo-parcelas").hidden=condicao==="AVISTA";
+  const offset=condicao==="PARCIAL"?1:0;
+  const futuras=[...el("campos-parcelas").children];
+  el("rotulo-imediato").textContent="Valor da parcela 1/"+(futuras.length+1)+" paga na operação";
+  futuras.forEach((linha,indice)=>{
+    linha.querySelector("[data-numero]").textContent="Valor da parcela "+(indice+1+offset)+"/"+(futuras.length+offset);
+    linha.querySelector("[data-data]").textContent="Vencimento da parcela "+(indice+1+offset);
+  });
   el("prev-total").textContent=brl(total);
   el("prev-pago").textContent=brl(agora);
   el("prev-falta").textContent=brl(total-agora);
@@ -307,11 +315,12 @@ function montarParcelas(parcelas){
   parcelas.forEach((parcela,indice)=>{
     const linha=document.createElement("div");
     linha.className="cols";
-    linha.innerHTML='<label>Valor da parcela '+(indice+1)+'<input type="number" min=".01" step=".01" data-valor></label><label>Vencimento '+(indice+1)+'<input type="date" data-vencimento></label>';
+    linha.innerHTML='<label><span data-numero></span><input type="number" min=".01" step=".01" data-valor></label><label><span data-data></span><input type="date" data-vencimento></label>';
     linha.querySelector("[data-valor]").value=parcela.valor;
     linha.querySelector("[data-vencimento]").value=parcela.vencimento;
     campos.append(linha);
   });
+  atualizarPrevia();
 }
 function abrirParcela(parcela) {
   selecionada=parcela;

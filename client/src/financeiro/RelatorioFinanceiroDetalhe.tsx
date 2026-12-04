@@ -109,11 +109,11 @@ export function RelatorioFinanceiroDetalhe({ id, podeExportar, onVoltar }: { id:
             <section className="relatorio-caixa" aria-label="Caixa no período">
               <h2>{snapshot.gerencial.meta.modoFinanceiro === "GASTOS" ? "Pagamentos e recebimentos no período" : "Caixa no período"}</h2>
               <div className="relatorio-caixa-valores">{([
-                ["Resultado do caixa", snapshot.gerencial.resumo.resultado],
+                [snapshot.gerencial.meta.modoFinanceiro === "GASTOS" ? "Resultado do período" : "Resultado do caixa", snapshot.gerencial.resumo.resultado],
                 ["Entradas realizadas", snapshot.gerencial.resumo.entradas],
                 ["Saídas realizadas", snapshot.gerencial.resumo.saidas],
                 ...(!snapshot.dadosBancariosOcultos && snapshot.gerencial.meta.modoFinanceiro !== "GASTOS" ? [[snapshot.gerencial.saldoContas?.somenteSitiosModoContas ? "Saldo final dos sítios com contas" : "Saldo final das contas", snapshot.gerencial.resumo.saldoContasFinal] as const] : []),
-              ] as const).map(([titulo, valor]) => <section className={`relatorio-indicador${titulo === "Resultado do caixa" ? " relatorio-indicador-destaque" : ""}`} aria-label={titulo} key={titulo}><h3>{titulo}</h3><strong>{valor == null ? "—" : brl(valor)}</strong>{valor == null && <p className="relatorio-indisponivel">Não incluído nesta leitura</p>}</section>)}</div>
+              ] as const).map(([titulo, valor]) => <section className={`relatorio-indicador${titulo.startsWith("Resultado") ? " relatorio-indicador-destaque" : ""}`} aria-label={titulo} key={titulo}><h3>{titulo}</h3><strong>{valor == null ? "—" : brl(valor)}</strong>{valor == null && <p className="relatorio-indisponivel">Não incluído nesta leitura</p>}</section>)}</div>
             </section>
             {(snapshot.gerencial.resumo.aPagar != null || snapshot.gerencial.resumo.aReceber != null) && <div className="relatorio-compromissos-resumo">
               <h2>Compromissos</h2>
@@ -131,7 +131,7 @@ export function RelatorioFinanceiroDetalhe({ id, podeExportar, onVoltar }: { id:
               <PizzaComprasRelatorio centro titulo="Compras por centro de custo" grupos={snapshot.composicao.despesas.porCentro} />
             </div>
             <div className={`relatorio-tabelas-resumo${snapshot.gerencial.saldoContas ? "" : " relatorio-tabelas-resumo-unica"}`}>
-            {snapshot.gerencial.saldoContas && <section className="relatorio-saldos-resumo" aria-label="Saldo por conta"><div className="relatorio-secao-titulo"><h2>Saldo por conta</h2>{snapshot.gerencial.saldoContas.somenteSitiosModoContas && <p className="text-sm text-ink-3">Sítios que usam Contas e extratos</p>}</div>
+            {!snapshot.dadosBancariosOcultos && snapshot.gerencial.meta.modoFinanceiro !== "GASTOS" && snapshot.gerencial.saldoContas && <section className="relatorio-saldos-resumo" aria-label="Saldo por conta"><div className="relatorio-secao-titulo"><h2>Saldo por conta</h2>{snapshot.gerencial.saldoContas.somenteSitiosModoContas && <p className="text-sm text-ink-3">Sítios que usam Contas e extratos</p>}</div>
               {snapshot.gerencial.saldoContas.contas.length ? <TabelaFinanceira icone={ICONES_TABELA.conta} compacta rotulo="Saldo por conta" itens={snapshot.gerencial.saldoContas.contas} chaveDe={c => c.id} colunas={[
                 { chave: "conta", titulo: "Conta", principal: true, larguraMinima: 110, celula: c => c.nome },
                 { chave: "inicial", titulo: "Saldo inicial", larguraMinima: 95, alinhamento: "direita", celula: c => brl(c.saldoInicial) },

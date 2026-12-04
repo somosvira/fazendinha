@@ -64,7 +64,7 @@ function FormModoFinanceiro({ sitio, nome, podeEditar, onSalvo }: {
     </SelectCampo></label>
     <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm text-ink-3">{modo === "GASTOS" ? "Registre pagamentos, recebimentos e parcelas. Você pode indicar o nome do banco em cada pagamento ou recebimento." : "Acompanhe saldos, extratos e movimentações das contas financeiras cadastradas."}</p>
     {modo === "GASTOS" && <label className="text-sm font-medium">Bancos de referência
-      <Input className={CAMPO} value={bancos} onChange={evento => { setBancos(evento.target.value); setSalvo(false); }} disabled={!podeEditar || salvando} aria-describedby="ajuda-bancos-referencia" />
+      <Input aria-label="Bancos de referência" className={CAMPO} value={bancos} onChange={evento => { setBancos(evento.target.value); setSalvo(false); }} disabled={!podeEditar || salvando} aria-describedby="ajuda-bancos-referencia" />
       <span id="ajuda-bancos-referencia" className="mt-1 block text-xs font-normal text-ink-3">Separe os nomes por vírgula. A escolha de banco é opcional nos lançamentos.</span>
     </label>}
     <div className="flex flex-wrap items-center justify-end gap-3">

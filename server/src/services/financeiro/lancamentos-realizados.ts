@@ -27,7 +27,7 @@ type Movimento = TransacaoParaRealizado["movimentos"][number];
 export function projetarLancamentos<T extends TransacaoParaRealizado>(transacao: T) {
   const linha = (id: string, seq: number, direcao: Movimento["direcao"], valor: Prisma.Decimal, movimento?: Movimento) => {
     const contaVisivel = transacao.propriedade.modoFinanceiro === "CONTAS";
-    return { id: contaVisivel ? id : transacao.id, seq: contaVisivel ? seq : transacao.seq, direcao, valor, transacao, transacaoId: transacao.id,
+    return { id, seq, direcao, valor, transacao, transacaoId: transacao.id,
       contaId: contaVisivel && movimento ? movimento.contaId : null,
       movimentoId: contaVisivel && movimento ? movimento.id : null };
   };
@@ -64,7 +64,8 @@ export async function listarRealizadosDoPeriodo(propriedadeId: number | null, in
     if (!realizado) return [];
     const { id, seq, data, tipo, status, descricao, bancoReferencia, parceiro, operacao, reversaoDe } = transacao;
     return [{
-      ...linha, campo: realizado.campo, valorRealizado: realizado.valor,
+      ...linha, id: linha.movimentoId ?? id, seq: linha.movimentoId ? linha.seq : seq,
+      campo: realizado.campo, valorRealizado: realizado.valor,
       transacao: { id, seq, data, tipo, status, descricao, bancoReferencia, parceiro, reversaoDe, semMovimentoConta: transacao.semMovimentoConta,
         operacao: operacao ? { id: operacao.id, numero: operacao.numero } : null },
     }];

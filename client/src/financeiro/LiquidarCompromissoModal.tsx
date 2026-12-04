@@ -32,6 +32,8 @@ export function LiquidarCompromissoModal({ compromisso, contas, cobertura = {}, 
   const sitio = compromisso.propriedadeId ?? getPropriedadeAtiva();
   const { modo, bancos, erro: erroConfiguracao } = useConfiguracaoLiquidacao(compromisso.modoFinanceiro && sitio != null ? { modosPorPropriedade: { [sitio]: compromisso.modoFinanceiro } } : cobertura, sitio);
   const gastos = modo === "GASTOS";
+  const rotuloForma = !gastos ? "Forma de liquidação" : compromisso.tipo === "PAGAR" ? "Forma de pagamento" : "Forma de recebimento";
+  const rotuloData = !gastos ? "Data da liquidação" : compromisso.tipo === "PAGAR" ? "Data do pagamento" : "Data do recebimento";
   const contasDoSitio = contas.filter(conta => conta.ativo && (sitio == null || conta.propriedadeId == null || conta.propriedadeId === sitio));
   const intencao = useRef<{ assinatura: string; chave: string } | null>(null);
   const [valor, setValor] = useState(String(Number(compromisso.saldoPendente)));
@@ -98,8 +100,8 @@ export function LiquidarCompromissoModal({ compromisso, contas, cobertura = {}, 
         <label className="text-sm font-medium">Valor
           <Input disabled={processando} type="number" min="0.01" max={Number(compromisso.saldoPendente)} step="0.01" className="mt-1.5 w-full rounded-lg border border-border p-2.5 font-normal" value={valor} onChange={(e) => setValor(e.target.value)} />
         </label>
-        <label className="text-sm font-medium">Data da liquidação<DatePicker aria-label="Data da liquidação" disabled={processando} required max={hoje()} value={data} onChange={setData} className="mt-1.5" /></label>
-        <label className={gastos ? "text-sm font-medium" : "sm:col-span-2 text-sm font-medium"}>{gastos ? compromisso.tipo === "PAGAR" ? "Forma de pagamento" : "Forma de recebimento" : "Forma de liquidação"}<Select disabled={processando} value={formaPagamento} onValueChange={setFormaPagamento}><SelectTrigger className="mt-1.5 w-full" aria-label="Forma de liquidação"><SelectValue /></SelectTrigger><SelectContent className="z-[1300]">{Object.entries(FORMAS_PAGAMENTO).map(([chave, nome]) => <SelectItem key={chave} value={chave}>{nome}</SelectItem>)}</SelectContent></Select></label>
+        <label className="text-sm font-medium">{rotuloData}<DatePicker aria-label={rotuloData} disabled={processando} required max={hoje()} value={data} onChange={setData} className="mt-1.5" /></label>
+        <label className={gastos ? "text-sm font-medium" : "sm:col-span-2 text-sm font-medium"}>{rotuloForma}<Select disabled={processando} value={formaPagamento} onValueChange={setFormaPagamento}><SelectTrigger className="mt-1.5 w-full" aria-label={rotuloForma}><SelectValue /></SelectTrigger><SelectContent className="z-[1300]">{Object.entries(FORMAS_PAGAMENTO).map(([chave, nome]) => <SelectItem key={chave} value={chave}>{nome}</SelectItem>)}</SelectContent></Select></label>
         {gastos && <CampoBancoReferencia bancos={bancos} valor={bancoReferencia} onChange={setBancoReferencia} disabled={processando} />}
       </div>
       {compromisso.tipo === "PAGAR" && <NotaFiscalAnexo arquivo={nota} salvo={notaSalva} disabled={processando} onArquivo={setNota} />}
