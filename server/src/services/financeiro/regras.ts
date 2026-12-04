@@ -40,6 +40,11 @@ export function traduzirConflitoUnico(erro: unknown, mensagens: Record<string, s
 
 export const dinheiro = (valor: Prisma.Decimal.Value) => new Prisma.Decimal(valor).toDecimalPlaces(2);
 
+export function valorEmCentavos(valor: Prisma.Decimal.Value) {
+  const exato = new Prisma.Decimal(valor);
+  return exato.isFinite() && exato.equals(dinheiro(exato));
+}
+
 export function exigirPositivo(valor: Prisma.Decimal.Value, campo = "valor") {
   const decimal = dinheiro(valor);
   // `isPositive()` do decimal.js considera zero positivo (sinal +1) — usar

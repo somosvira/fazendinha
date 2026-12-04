@@ -7,6 +7,7 @@ import { auditar, FinanceiroError, traduzirConflitoUnico } from "./regras.js";
 import { identidadeBancaria, identidadeBancariaDaAlteracao } from "./contas-semelhantes.calc.js";
 import { auditarConfirmacaoContaSemelhanteTx, conferirContasSemelhantesTx, travarCadastroContasTx } from "./contas-semelhantes.js";
 import type { contaSchema, patchContaSchema } from "./schemas.js";
+import { exigirModoContas, lerConfiguracaoGastosTx, propriedadeComContas } from "./configuracao-gastos.js";
 
 const CONFLITOS = { nome: "Já existe uma conta com este nome nesta propriedade" };
 
@@ -22,7 +23,7 @@ function comResumo<T extends { saldoAbertura: Prisma.Decimal }>(conta: T, movime
 
 export async function listarContas(propriedadeId?: number | null, incluirInativas = false) {
   const contas = await prisma.contaFinanceira.findMany({
-    where: { ...(propriedadeId ? { propriedadeId } : {}), ...(!incluirInativas ? { ativo: true } : {}) },
+    where: { propriedade: propriedadeComContas, ...(propriedadeId ? { propriedadeId } : {}), ...(!incluirInativas ? { ativo: true } : {}) },
     include: {
       movimentos: {
         select: { direcao: true, valor: true, transacao: { select: { data: true, descricao: true, tipo: true } } },
@@ -77,6 +78,7 @@ export async function criarConta(input: z.infer<typeof contaSchema> & { propried
   try {
     return await prisma.$transaction(async (tx) => {
       const { usuarioId, confirmacaoContaSemelhante, ...dados } = input;
+      exigirModoContas(await lerConfiguracaoGastosTx(tx, dados.propriedadeId));
       await travarCadastroContasTx(tx, dados.propriedadeId);
       const correspondencias = await conferirContasSemelhantesTx(tx, identidadeBancaria(dados), {
         propriedadeId: dados.propriedadeId, usuarioId, token: confirmacaoContaSemelhante,
@@ -97,7 +99,8 @@ export async function atualizarConta(
 ) {
   try {
     return await prisma.$transaction(async (tx) => {
-      // O cadastro sempre trava o sítio antes da conta. As operações de saldo só travam contas.
+      exigirModoContas(await lerConfiguracaoGastosTx(tx, propriedadeId));
+      // O cadastro sempre trava o sítio antes da conta.
       await travarCadastroContasTx(tx, propriedadeId);
       await travarContasSaldo(tx, [id], propriedadeId);
       const anterior = await tx.contaFinanceira.findFirst({ where: { id, propriedadeId } });
@@ -132,11 +135,12 @@ export async function atualizarConta(
 }
 
 export async function listarExtrato(contaId: string, propriedadeId: number | null, inicio?: Date, fim?: Date) {
-  const conta = await prisma.contaFinanceira.findFirst({ where: { id: contaId, ...(propriedadeId != null ? { propriedadeId } : {}) } });
+  const contaVisivel = { id: contaId, propriedade: propriedadeComContas, ...(propriedadeId != null ? { propriedadeId } : {}) };
+  const conta = await prisma.contaFinanceira.findFirst({ where: contaVisivel });
   if (!conta) throw new FinanceiroError("NAO_ENCONTRADO", "Conta financeira não encontrada");
   return prisma.movimentoConta.findMany({
     where: {
-      contaId,
+      contaId, conta: contaVisivel,
       transacao: { ...(inicio || fim ? { data: { ...(inicio ? { gte: inicio } : {}), ...(fim ? { lte: fim } : {}) } } : {}) },
     },
     include: { transacao: { include: { parceiro: true, operacao: true, reversaoDe: { select: { id: true, tipo: true, descricao: true, operacaoId: true } } } } },
@@ -146,7 +150,7 @@ export async function listarExtrato(contaId: string, propriedadeId: number | nul
 
 export async function listarExtratoGeral(propriedadeId: number | null) {
   return prisma.movimentoConta.findMany({
-    where: { conta: propriedadeId != null ? { propriedadeId } : {} },
+    where: { conta: { propriedade: propriedadeComContas, ...(propriedadeId != null ? { propriedadeId } : {}) } },
     include: { conta: { select: { id: true, nome: true, instituicao: true } }, transacao: { include: { parceiro: true, operacao: true, reversaoDe: { select: { id: true, tipo: true, descricao: true, operacaoId: true } } } } },
     orderBy: [{ transacao: { data: "desc" } }, { seq: "desc" }],
   });

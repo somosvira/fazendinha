@@ -90,6 +90,48 @@ async function failAudit(action: () => Promise<unknown>) {
 }
 
 describe("#249 — regras reais Financeiro/Estoque", () => {
+  it("mantém o gasto, as três parcelas e o estoque quando os pagamentos dispensam conta", async () => {
+    const { alterarConfiguracaoGastos } = await import("../../src/services/financeiro/configuracao-gastos.js");
+    const { obterDashboard } = await import("../../src/services/financeiro/dashboard.js");
+    const { analisarCategorias } = await import("../../src/services/financeiro/analise-categorias.js");
+    await alterarConfiguracaoGastos(pid, { modo: "GASTOS", bancos: ["Sicoob"] }, userId);
+    const base = input();
+    const compra = await ops.criarOperacao({
+      ...base, valorTotal: 3000, itens: [{ ...base.itens[0], valorUnitario: 300, valorTotal: 3000 }],
+      financeiro: { condicao: "PARCIAL", valorPago: 1000, parcelas: [
+        { valor: 1000, dataVencimento: new Date("2026-10-01") },
+        { valor: 1000, dataVencimento: new Date("2026-11-01") },
+      ] },
+    });
+    const parcelas = [...compra.compromissos].sort((a, b) => a.numeroParcela! - b.numeroParcela!);
+    expect(parcelas.map(p => [p.numeroParcela, p.totalParcelas, p.status, Number(p.valorOriginal)])).toEqual([
+      [1, 3, "LIQUIDADO", 1000], [2, 3, "PENDENTE", 1000], [3, 3, "PENDENTE", 1000],
+    ]);
+    expect(compra.transacoes).toHaveLength(1);
+    expect(compra.transacoes[0]).toMatchObject({ semMovimentoConta: true, bancoReferencia: null, movimentos: [] });
+    const resumo = async () => {
+      const d = await obterDashboard(pid, new Date("2026-09-01"), new Date("2026-11-30"));
+      expect(Number(d.gastosContratados)).toBe(3000);
+      return [Number(d.realizado.saidas), Number(d.compromissos.aPagar), d.saldoGeral, d.base.transacoes.semMovimentos];
+    };
+    expect(await resumo()).toEqual([1000, 2000, null, 0]);
+    const baixa = { propriedadeId: pid, usuarioId: userId, data: new Date("2026-10-01"), valor: 1000, bancoReferencia: "Sicoob", chave: uid(901) };
+    const segunda = await ops.liquidarCompromisso(parcelas[1].id, baixa);
+    expect((await ops.liquidarCompromisso(parcelas[1].id, baixa)).id).toBe(segunda.id);
+    expect(segunda.bancoReferencia).toBe("Sicoob");
+    expect(await resumo()).toEqual([2000, 1000, null, 0]);
+    await ops.liquidarCompromisso(parcelas[2].id, { propriedadeId: pid, usuarioId: userId, data: new Date("2026-11-01"), valor: 1000 });
+    expect(await resumo()).toEqual([3000, 0, null, 0]);
+    const periodo = { inicio: "2026-09-01", fim: "2026-11-30" };
+    expect((await analisarCategorias({ ...periodo, base: "compras" }, pid)).total).toBe("3000.00");
+    expect((await analisarCategorias({ ...periodo, base: "pagamentos" }, pid)).total).toBe("3000.00");
+    await alterarConfiguracaoGastos(pid, { modo: "CONTAS" }, userId);
+    const inversa = await ops.estornarTransacao(segunda.id, "Pagamento corrigido", { propriedadeId: pid, usuarioId: userId });
+    expect(inversa).toMatchObject({ semMovimentoConta: true, reversaoDeId: segunda.id, movimentos: [] });
+    expect(await db.compromissoFinanceiro.findUniqueOrThrow({ where: { id: parcelas[1].id } })).toMatchObject({ status: "PENDENTE" });
+    expect(await db.movimentoConta.count({ where: { transacao: { propriedadeId: pid } } })).toBe(0);
+    expect(await db.movimentoEstoque.count({ where: { operacaoId: compra.id } })).toBe(1);
+  });
   it("compra à vista cria entrada, pagamento e vínculos coerentes", async () => {
     await snapshot("antes");
     const op = await ops.criarOperacao(input("A_VISTA"));

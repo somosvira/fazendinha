@@ -6,6 +6,8 @@ vi.mock("../../db.js", () => ({ prisma: {
   movimentoConta: { findMany: mocks.movimentos }, compromissoFinanceiro: { findMany: mocks.compromissos },
   operacao: { groupBy: mocks.operacoes, count: mocks.count }, transacaoFinanceira: { findMany: mocks.transacoes },
 } }));
+vi.mock("./lancamentos-realizados.js", () => ({ consultarLancamentosRealizados: mocks.movimentos }));
+vi.mock("./configuracao-gastos.js", async importar => ({ ...await importar<typeof import("./configuracao-gastos.js")>(), temPropriedadeComContas: vi.fn().mockResolvedValue(true) }));
 vi.mock("./contas.js", () => ({ resumoSaldos: mocks.saldos }));
 import { obterDashboard } from "./dashboard.js";
 import { movimentoRealizado } from "./dashboard.calc.js";
@@ -21,12 +23,12 @@ beforeEach(() => {
 describe("dashboard no período global", () => {
   it("usa o mesmo intervalo e propriedade em fatos, vencimentos, transações e movimentos", async () => {
     const dashboard = await obterDashboard(7, inicio, fim);
-    expect(mocks.movimentos).toHaveBeenCalledWith(expect.objectContaining({ where: { transacao: { propriedadeId: 7, data: { gte: inicio, lte: fim } } } }));
+    expect(mocks.movimentos).toHaveBeenCalledWith(expect.anything(), 7, inicio, fim);
     expect(mocks.compromissos).toHaveBeenCalledWith(expect.objectContaining({ where: { operacao: { propriedadeId: 7 }, dataVencimento: { gte: inicio, lte: fim } } }));
     expect(mocks.operacoes).toHaveBeenCalledWith(expect.objectContaining({ where: { propriedadeId: 7, data: { gte: inicio, lte: fim }, status: "CONFIRMADA" } }));
     expect(mocks.transacoes).toHaveBeenCalledWith(expect.objectContaining({ where: { propriedadeId: 7, data: { gte: inicio, lte: fim } } }));
     expect(mocks.saldos).toHaveBeenCalledWith(7);
-    expect(dashboard.saldoGeral.toString()).toBe("1234.56");
+    expect(dashboard.saldoGeral?.toString()).toBe("1234.56");
     expect(dashboard.despesasPorCategoria).toEqual([]);
     expect(dashboard.base.porTipo).toEqual([]);
     expect(dashboard.proximosCompromissos).toEqual([]);
@@ -51,8 +53,8 @@ describe("dashboard no período global", () => {
   it("mantém separado volume econômico, saldo pendente e dinheiro realizado; detecta vínculos ausentes", async () => {
     mocks.operacoes.mockImplementation(async ({ by }) => by[0] === "status" ? [{ status: "CONFIRMADA", _count: 2 }, { status: "CANCELADA", _count: 1 }] : [{ tipo: "SERVICO", _sum: { valorTotal: dinheiro("500") }, _count: 2 }, { tipo: "AJUSTE_ESTOQUE", _sum: { valorTotal: dinheiro("0") }, _count: 1 }]);
     mocks.compromissos.mockResolvedValue([
-      { id: uid(201), seq: 1, tipo: "PAGAR", status: "PARCIAL", dataVencimento: inicio, valorOriginal: dinheiro("300"), liquidacoes: [{ valor: dinheiro("100"), transacao: { status: "CONFIRMADA" } }, { valor: dinheiro("50"), transacao: { status: "REVERTIDA" } }] },
-      { id: uid(202), seq: 2, tipo: "PAGAR", status: "CANCELADO", dataVencimento: inicio, valorOriginal: dinheiro("999"), liquidacoes: [] },
+      { id: uid(201), operacao: { propriedadeId: 7 }, seq: 1, tipo: "PAGAR", status: "PARCIAL", dataVencimento: inicio, valorOriginal: dinheiro("300"), liquidacoes: [{ valor: dinheiro("100"), transacao: { status: "CONFIRMADA" } }, { valor: dinheiro("50"), transacao: { status: "REVERTIDA" } }] },
+      { id: uid(202), operacao: { propriedadeId: 7 }, seq: 2, tipo: "PAGAR", status: "CANCELADO", dataVencimento: inicio, valorOriginal: dinheiro("999"), liquidacoes: [] },
     ]);
     mocks.movimentos.mockResolvedValue([movimento(1, "PAGAMENTO", "SAIDA", "100")]);
     mocks.transacoes.mockResolvedValue([{ id: uid(101), seq: 1, tipo: "PAGAMENTO", status: "CONFIRMADA", operacaoId: null, _count: { movimentos: 0, liquidacoes: 0 } }, { id: uid(102), seq: 2, tipo: "TRANSFERENCIA", status: "REVERTIDA", operacaoId: uid(301), _count: { movimentos: 1, liquidacoes: 1 } }]);

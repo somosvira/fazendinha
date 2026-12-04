@@ -186,16 +186,39 @@ export function comporItens(operacoes: OperacaoComposicao[], filtro?: FiltroRela
   };
 }
 
-/** Tudo o que o relatório emitido declarou — nunca recalculado depois. */
-export interface SnapshotRelatorio {
-  // 2: despesas por grupo de categorias; 1 (anterior): custeio × investimento.
-  versao: 2;
+interface DadosEmissaoRelatorio {
   nome: string;
   geradoEm: string;
   autor: string;
   propriedade: { id: number; nome: string } | null;
+  dadosBancariosOcultos?: true;
+}
+
+/** Valores congelados na emissão. A consulta pode ocultar dados bancários. */
+export interface SnapshotRelatorio extends DadosEmissaoRelatorio {
+  versao: 2;
   configuracao: ConfiguracaoRelatorioFinanceiro;
   filtros: FiltrosDescritos;
   gerencial: RelatorioGerencialDTO;
   composicao: Composicao;
 }
+
+export interface SnapshotRelatorioV1 extends DadosEmissaoRelatorio {
+  versao: 1;
+  configuracao: Pick<ConfiguracaoRelatorioFinanceiro, "nome" | "dataInicio" | "dataFim" | "regime">;
+  filtros: FiltrosDescritos & { classificacoes: string[] };
+  gerencial: Omit<RelatorioGerencialDTO, "resultado" | "operacoes"> & {
+    resultado: { receita: number; custeio: number; investimento: number; resultado: number } | null;
+    operacoes: (Omit<RelatorioGerencialDTO["operacoes"][number], "tipo"> & { tipo: string })[];
+  };
+  composicao: Omit<Composicao, "despesas" | "linhas"> & {
+    despesas: Omit<Composicao["despesas"], "porGrupo"> & { custeio: string; investimento: string; semClassificacao: string };
+    linhas: (Omit<LinhaComposicao, "grupo" | "grupoId" | "operacaoId" | "operacaoNumero" | "categoriaId" | "centroCustoId"> & {
+      operacaoId: number | string;
+      operacaoNumero?: number;
+      classificacao: string | null;
+    })[];
+  };
+}
+
+export type SnapshotRelatorioEmitido = SnapshotRelatorio | SnapshotRelatorioV1;

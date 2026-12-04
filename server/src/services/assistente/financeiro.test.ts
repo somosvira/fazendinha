@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "@prisma/client";
-const mocks = vi.hoisted(() => ({ dashboard: vi.fn(), saldos: vi.fn(), compromissos: vi.fn() }));
+const mocks = vi.hoisted(() => ({ modoContas: vi.fn(), dashboard: vi.fn(), saldos: vi.fn(), compromissos: vi.fn() }));
 vi.mock("../financeiro/dashboard.js", () => ({ obterDashboard: mocks.dashboard }));
+vi.mock("../financeiro/configuracao-gastos.js", async importar => ({ ...await importar<typeof import("../financeiro/configuracao-gastos.js")>(), temPropriedadeComContas: mocks.modoContas }));
 vi.mock("../financeiro/contas.js", () => ({ resumoSaldos: mocks.saldos }));
 vi.mock("../financeiro/operacoes.js", () => ({ listarCompromissos: mocks.compromissos }));
 import { ferramentaFinanceiro, resolverPeriodo, hojeLocal } from "./financeiro.js";
@@ -11,7 +12,7 @@ import type { ContextoAssistente } from "./tipos.js";
 
 const ctx: ContextoAssistente = { usuario: { id: 1, nome: "Fixture", email: "fixture@example.test", papel: "proprietario", status: "ATIVO", dono: true, flags: [], areas: [], abas: [] }, propriedadeId: 8, nomeEscopo: "Sítio teste", agora: new Date("2026-10-14T02:00:00Z") };
 const consultar = (visao: string, inicio: string | null = "2026-09-01", fim: string | null = "2026-09-30", contexto = ctx) => ferramentaFinanceiro.executar({ visao, inicio, fim }, contexto);
-beforeEach(() => { vi.clearAllMocks(); mocks.compromissos.mockResolvedValue([]); });
+beforeEach(() => { vi.clearAllMocks(); mocks.modoContas.mockResolvedValue(true); mocks.compromissos.mockResolvedValue([]); });
 
 describe("consulta financeira por serviços operacionais", () => {
   it("reutiliza dashboard com sítio e limites inclusivos e separa caixa de pendências", async () => {
@@ -49,6 +50,12 @@ describe("consulta financeira por serviços operacionais", () => {
   it("não transforma falha de consulta em zero", async () => {
     mocks.dashboard.mockRejectedValue(new Error("DB unavailable"));
     await expect(consultar("resumo")).rejects.toThrow("DB unavailable");
+  });
+  it("explica o modo Gastos sem buscar saldos bancários", async () => {
+    mocks.modoContas.mockResolvedValue(false);
+    const r = await consultar("saldo", null, null);
+    expect(r.modo).toBe("esclarecimento");
+    expect(mocks.saldos).not.toHaveBeenCalled();
   });
   it("rotula saldo atual e rejeita saldo histórico antes de buscar dados", async () => {
     await expect(consultar("saldo")).rejects.toThrow("saldo é atual");

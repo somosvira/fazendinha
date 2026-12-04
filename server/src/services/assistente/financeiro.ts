@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { obterDashboard } from "../financeiro/dashboard.js";
+import { temPropriedadeComContas } from "../financeiro/configuracao-gastos.js";
 import { resumoSaldos } from "../financeiro/contas.js";
 import { listarCompromissos } from "../financeiro/operacoes.js";
 import { dinheiro } from "../financeiro/regras.js";
@@ -53,6 +54,9 @@ export const ferramentaFinanceiro: FerramentaAssistente = {
     if (!podeConsultarFinanceiro(ctx, input.visao)) return RESPOSTA_ACESSO_NEGADO;
     if (input.visao === "saldo") {
       if (input.inicio || input.fim) throw new AssistenteError("VALIDACAO", "A consulta de saldo é atual. Saldo histórico ainda não está disponível no assistente.");
+      if (!await temPropriedadeComContas(ctx.propriedadeId)) {
+        return { modo: "esclarecimento", resposta: "O Financeiro deste escopo acompanha gastos e pagamentos. O saldo bancário fica fora desse controle.", fontes: [] };
+      }
       const saldos = await resumoSaldos(ctx.propriedadeId);
       const contas = saldos.contas.slice(0, 20);
       const dados: DadosResposta = {

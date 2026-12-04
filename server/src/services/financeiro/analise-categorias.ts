@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../../db.js";
 import { ratearTransacao, incluirClassificacao, ratearCategorias, ratearCompromissos } from "./classificacao.js";
+import { consultarLancamentosRealizados } from "./lancamentos-realizados.js";
 import { movimentoRealizado } from "./dashboard.calc.js";
 import { SEM_VINCULO } from "../../lib/ids.js";
 
@@ -67,18 +68,15 @@ export async function analisarCategorias(filtro: FiltroAnalise, propriedadeId: n
 
 /** Mesma origem e rateio do dashboard, inclusive retiradas, avulsos e estornos. */
 async function analisarPagamentos(filtro: FiltroAnalise, propriedadeId: number | null) {
-  const movimentos = await prisma.movimentoConta.findMany({
-    where: { transacao: { ...(propriedadeId !== null ? { propriedadeId } : {}), data: { gte: new Date(`${filtro.inicio}T00:00:00Z`), lte: new Date(`${filtro.fim}T23:59:59.999Z`) } } },
-    include: { transacao: { include: { reversaoDe: { select: { tipo: true } }, operacao: { include: incluirClassificacao } } } },
-    orderBy: [{ transacao: { data: "desc" } }, { id: "asc" }],
-  });
+  const movimentos = await consultarLancamentosRealizados(prisma, propriedadeId,
+    new Date(`${filtro.inicio}T00:00:00Z`), new Date(`${filtro.fim}T23:59:59.999Z`));
   const linhas = movimentos.flatMap(movimento => {
     const realizado = movimentoRealizado(movimento);
     if (!realizado || realizado.campo !== "saidas") return [];
     return ratearTransacao(movimento.transacao.operacao, movimento.transacao.id, movimento.valor)
       .filter(parte => (filtro.categoriaId === undefined || parte.categoriaId === idDoFiltro(filtro.categoriaId)) && (filtro.centroCustoId === undefined || parte.centroCustoId === idDoFiltro(filtro.centroCustoId)))
       .map(parte => ({
-        operacaoId: movimento.transacao.operacaoId, contaId: movimento.contaId, movimentoId: movimento.id,
+        operacaoId: movimento.transacao.operacaoId, contaId: movimento.contaId, movimentoId: movimento.movimentoId, transacaoId: movimento.transacaoId,
         descricao: movimento.transacao.descricao ?? movimento.transacao.operacao?.descricao ?? null,
         data: movimento.transacao.data.toISOString().slice(0, 10), categoriaId: parte.categoriaId,
         categoria: parte.categoriaNome, centroCusto: parte.centroCustoNome ?? "Sem centro de custo",
