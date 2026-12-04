@@ -233,7 +233,7 @@ describe("Histórico comercial do leite", () => {
     });
   });
   it("permite corrigir venda com recebimento à vista sem conta nem banco no modo Gastos", async () => {
-    vi.mocked(obterConfiguracaoGastos).mockResolvedValue({ modo: "GASTOS", bancos: [] });
+    vi.mocked(obterConfiguracaoGastos).mockResolvedValue({ versao: "v1", modo: "GASTOS", bancos: [] });
     render(<HistoricoVendasLeite {...props} config={{ ...config, modosPorPropriedade: { 2: "GASTOS" } }} />);
     await preparar();
     await escolher("Nova condição financeira", "Recebido agora");

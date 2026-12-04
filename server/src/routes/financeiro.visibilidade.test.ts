@@ -28,6 +28,21 @@ describe("perfis e escopo dos DTOs financeiros", () => {
     expect((await (await api.request("/financeiro/operacoes")).json())[0].valorTotal).toBe(visivel ? "987.65" : null);
     expect(mocks.listar).toHaveBeenCalledWith(3, undefined, undefined);
   });
+  it("exige destino para o avulso sem conta no consolidado e rejeita sítios divergentes", async () => {
+    const entrada = { tipo: "PAGAMENTO", valor: 50, data: "2026-09-10", descricao: "Frete" };
+    const registrar = (dados: typeof entrada & { propriedadeId?: number }) => app(["lancar"]).request("/financeiro/transacoes", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(dados),
+    });
+    mocks.leitura.mockResolvedValueOnce(null);
+    expect((await registrar(entrada)).status).toBe(422);
+    mocks.leitura.mockResolvedValueOnce(3);
+    expect((await registrar({ ...entrada, propriedadeId: 4 })).status).toBe(422);
+    expect(mocks.transacao).not.toHaveBeenCalled();
+    mocks.leitura.mockResolvedValueOnce(4);
+    mocks.transacao.mockResolvedValue({ id: uid(4), movimentos: [] });
+    expect((await registrar(entrada)).status).toBe(201);
+    expect(mocks.transacao).toHaveBeenCalledWith(expect.objectContaining({ propriedadeId: 4 }));
+  });
   it("catálogo operacional conserva contas selecionáveis mas não saldos", async () => {
     const r = await (await app().request("/financeiro/configuracoes")).json();
     expect(r.modosPorPropriedade).toEqual({ 3: "CONTAS" });

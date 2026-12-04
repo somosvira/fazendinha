@@ -5,6 +5,7 @@ import { OperacaoFinanceiraDetalhe } from "./OperacaoFinanceiraDetalhe";
 import type { Operacao } from "./novo-api";
 import { uid } from "../lib/uid.fixture";
 import * as escopo from "../propriedadeScope";
+import { clearSessao, setSessao } from "../lib/auth";
 
 const { obterOperacao, estornarOperacao, estornarTransacao, obterConfiguracaoGastos, liquidarCompromisso } = vi.hoisted(() => ({ obterOperacao: vi.fn(), estornarOperacao: vi.fn(), estornarTransacao: vi.fn(), obterConfiguracaoGastos: vi.fn(), liquidarCompromisso: vi.fn() }));
 vi.mock("./novo-api", () => ({ obterOperacao, estornarOperacao, estornarTransacao, obterConfiguracaoGastos, liquidarCompromisso }));
@@ -17,7 +18,7 @@ const operacao = {
   compromissos: [], movimentosEstoque: [{ id: uid(1), seq: 1, tipo: "ENTRADA", status: "CONFIRMADO", quantidade: "30", valorTotal: "360", produtoId: uid(1) }], documentos: [],
 };
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); clearSessao(); vi.clearAllMocks(); vi.restoreAllMocks(); });
 beforeEach(() => { window.history.replaceState(null, "", `/financeiro/operacoes/${uid(6)}`); });
 
 const contaBanco = { id: uid(1), nome: "Banco principal" };
@@ -266,6 +267,71 @@ describe("OperacaoFinanceiraDetalhe", () => {
 });
 
 describe("OperacaoFinanceiraDetalhe — detalhe da parcela", () => {
+  it.each(["CONTAS", "GASTOS"] as const)("mostra o original, pago e restante no cartão parcial em %s", async modoFinanceiro => {
+    obterOperacao.mockResolvedValue({ ...operacaoComResumo, modoFinanceiro });
+    render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
+    await screen.findByRole("heading", { name: "Compromissos" });
+    const parcela = document.querySelector("button.fin-ficha-parcela[data-situacao=PARCIAL]")!;
+    const valores = parcela.textContent?.replace(/\s+/g, " ");
+    expect(valores).toContain("R$ 100,00");
+    expect(valores).toMatch(/Pago\s*R\$ 80,00/);
+    expect(valores).toMatch(/Restante a pagar\s*R\$ 20,00/);
+  });
+
+  it("usa Recebido para parcial a receber e mantém a ação de estorno", async () => {
+    const primeira = operacaoComResumo.compromissos[0];
+    const compromisso = { ...primeira, tipo: "RECEBER", liquidacoes: primeira.liquidacoes!.map(item => ({
+      ...item, transacao: { ...item.transacao, tipo: "RECEBIMENTO", movimentos: [], semMovimentoConta: true },
+    })) };
+    obterOperacao.mockResolvedValue({ ...operacaoComResumo, modoFinanceiro: "GASTOS", compromissos: [compromisso] });
+    render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
+    const cartao = (await screen.findByText("Parcela 1/2")).closest("button")!;
+    expect(cartao.textContent?.replace(/\s+/g, " ")).toMatch(/Recebido\s*R\$ 80,00/);
+    fireEvent.click(cartao);
+    const dialog = within(screen.getByRole("dialog", { name: "Detalhe da parcela" }));
+    expect(dialog.getByText("Recebido").nextElementSibling?.textContent).toMatch(/80,00/);
+    expect(dialog.getByText("Restante a receber").nextElementSibling?.textContent).toMatch(/20,00/);
+    expect(dialog.getByRole("button", { name: "Estornar recebimento" })).toBeTruthy();
+    expect(dialog.queryByRole("button", { name: "Ver movimentação" })).toBeNull();
+  });
+
+  it.each([
+    { tipo: "PAGAR", modoFinanceiro: "CONTAS", rotulo: "Restante a pagar" },
+    { tipo: "RECEBER", modoFinanceiro: "GASTOS", rotulo: "Restante a receber" },
+  ])("mostra o original da parcela cancelada e rotula zero como $rotulo", async ({ tipo, modoFinanceiro, rotulo }) => {
+    const parcela = {
+      ...operacaoComResumo.compromissos[0], tipo, status: "CANCELADO",
+      valorOriginal: "1000", valorLiquidado: "0", saldoPendente: "1000", saldoExigivel: "0", liquidacoes: [],
+    };
+    obterOperacao.mockResolvedValue({ ...operacaoComResumo, modoFinanceiro, status: "CANCELADA", compromissos: [parcela] });
+    render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
+    await screen.findByRole("heading", { name: "Compromissos" });
+    const cartao = document.querySelector("button.fin-ficha-parcela[data-situacao=CANCELADO]")!;
+    expect(within(cartao as HTMLElement).getAllByText("Cancelado")).toHaveLength(1);
+    expect(cartao.textContent?.replace(/\s+/g, " ")).toContain("R$ 1.000,00");
+    expect(cartao.textContent?.replace(/\s+/g, " ")).toContain(`${rotulo} R$ 0,00`);
+    fireEvent.click(cartao);
+    const dialog = within(screen.getByRole("dialog", { name: "Detalhe da parcela" }));
+    expect(dialog.getByText("Cancelado")).toBeTruthy();
+    expect(dialog.getByText("Valor da parcela").nextElementSibling?.textContent).toMatch(/1\.000,00/);
+    expect(dialog.getByText(rotulo).nextElementSibling?.textContent).toMatch(/R\$\s?0,00/);
+    expect(dialog.queryByRole("button", { name: /Estornar|Registrar/ })).toBeNull();
+  });
+
+  it("preserva o estado e a data da parcela e oculta valores e ações sem verValores", async () => {
+    setSessao("teste", { id: 12, nome: "Operador", email: "operador@example.test", papel: "operador", status: "ATIVO", dono: false, abas: ["lancar"], areas: ["financeiro"], flags: ["lancar"] });
+    obterOperacao.mockResolvedValue(operacaoComResumo);
+    render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
+    fireEvent.click((await screen.findByText(/\(1\/2\) Compra de ração/)).closest("button")!);
+    const dialog = within(screen.getByRole("dialog", { name: "Detalhe da parcela" }));
+    expect(dialog.getByText("Valores da parcela ocultos pelo seu perfil.")).toBeTruthy();
+    expect(dialog.getByText("05/09/2026")).toBeTruthy();
+    expect(dialog.queryByText(/R\$/)).toBeNull();
+    expect(dialog.queryByText(/Banco principal/)).toBeNull();
+    expect(dialog.queryByRole("button", { name: /Estornar|Registrar pagamento|Ver movimentação/ })).toBeNull();
+    expect(screen.queryByText(/R\$/)).toBeNull();
+  });
+
   it("mostra valor/pago/restante e o link da conta abre o movimento correspondente no extrato", async () => {
     obterOperacao.mockResolvedValue(operacaoComResumo);
     render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
@@ -276,7 +342,7 @@ describe("OperacaoFinanceiraDetalhe — detalhe da parcela", () => {
     const dialog = within(screen.getByRole("dialog", { name: "Detalhe da parcela" }));
     expect(semNbsp(dialog.getByText("Valor da parcela").nextElementSibling?.textContent)).toBe("R$ 100,00");
     expect(semNbsp(dialog.getByText("Pago").nextElementSibling?.textContent)).toBe("R$ 80,00");
-    expect(semNbsp(dialog.getByText("Restante").nextElementSibling?.textContent)).toBe("R$ 20,00");
+    expect(semNbsp(dialog.getByText("Restante a pagar").nextElementSibling?.textContent)).toBe("R$ 20,00");
 
     fireEvent.click(dialog.getByRole("button", { name: "Ver movimentação" }));
     expect(window.location.pathname + window.location.hash).toBe(`/financeiro/contas/${uid(1)}#movimento-${uid(9)}`);
@@ -293,7 +359,14 @@ describe("OperacaoFinanceiraDetalhe — detalhe da parcela", () => {
   });
 
   it("estorna a liquidação com motivo e fecha o detalhe após recarregar", async () => {
-    obterOperacao.mockResolvedValue(operacaoComResumo);
+    const [primeiro, segundo] = operacaoComResumo.compromissos;
+    const estornado = {
+      ...operacaoComResumo,
+      compromissos: [{ ...primeiro, status: "PENDENTE", valorLiquidado: "0", saldoPendente: "100", saldoExigivel: "100",
+        liquidacoes: primeiro.liquidacoes!.map(item => ({ ...item, transacao: { ...item.transacao, status: "REVERTIDA" } })),
+      }, segundo],
+    };
+    obterOperacao.mockResolvedValueOnce(operacaoComResumo).mockResolvedValueOnce(estornado);
     estornarTransacao.mockResolvedValue({});
     render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
     await screen.findByRole("heading", { name: "Compra de ração" });
@@ -309,6 +382,12 @@ describe("OperacaoFinanceiraDetalhe — detalhe da parcela", () => {
     await waitFor(() => expect(estornarTransacao).toHaveBeenCalledWith(uid(9), "Pagamento em duplicidade"));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Detalhe da parcela" })).toBeNull());
     expect(obterOperacao).toHaveBeenCalledTimes(2); // recarrega a operação após o estorno
+    fireEvent.click(screen.getByText(/\(1\/2\) Compra de ração/).closest("button")!);
+    const detalhe = within(screen.getByRole("dialog", { name: "Detalhe da parcela" }));
+    expect(detalhe.getByText("Pago").nextElementSibling?.textContent).toMatch(/0,00/);
+    expect(detalhe.getByText("Restante a pagar").nextElementSibling?.textContent).toMatch(/100,00/);
+    expect(detalhe.getByText("Revertida")).toBeTruthy();
+    expect(detalhe.queryByRole("button", { name: "Estornar pagamento" })).toBeNull();
   });
 
   it("sem permissão de lançar, não oferece a ação de estornar", async () => {

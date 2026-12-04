@@ -40,6 +40,7 @@ import { codigoOperacao } from "../estoque/navegacao";
 
 type Condicao = "A_VISTA" | "A_PRAZO" | "PARCIAL" | "SEM_EFEITO_FINANCEIRO";
 type ModoValor = "UNITARIO" | "TOTAL";
+const chaveNomeBanco = (nome: string) => nome.normalize("NFC").trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
 const TIPOS_COM_CATALOGO = new Set(["COMPRA_ESTOQUE", "INVENTARIO_INICIAL", "BONIFICACAO"]);
 type ItemForm = { /** Item do catálogo escolhido no seletor: adotado como produto da fazenda ao confirmar (docs/produtos.md, Adoção). */ produtoCatalogoId?: string; catalogoNome?: string; elegivelDesconto?: boolean; categoriaId: string; centroCustoId: string; id: number; produtoId: string; descricao: string; quantidade: string; unidade: string; modoValor: ModoValor; valorUnitario: string; valorTotal: string; partidas?: DistribuicaoPartida[] };
 type ParcelaForm = { id: number; valor: string; vencimento: string };
@@ -282,6 +283,11 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
   const configuracaoLiquidacao = useConfiguracaoLiquidacao(config, operacaoBase?.propriedadeId ?? sitioAtivoId);
   const modoFinanceiro = configuracaoLiquidacao.modo;
   const modoGastos = modoFinanceiro === "GASTOS";
+  const { bancos, catalogoCarregado, erro: erroBancos, recarregar: recarregarBancos } = configuracaoLiquidacao;
+  const bancoDoCatalogo = bancos.find(nome => chaveNomeBanco(nome) === chaveNomeBanco(bancoReferencia));
+  const bancoRemovido = !!bancoReferencia && catalogoCarregado && !bancoDoCatalogo;
+  const bancoPendente = !!bancoReferencia && !catalogoCarregado;
+  const exigeRevisaoBanco = modoGastos && (condicao === "A_VISTA" || condicao === "PARCIAL") && (bancoRemovido || bancoPendente);
   const [sitioPrincipalId, setSitioPrincipalId] = useState<number | null>(null);
   useEffect(() => {
     if (sitioAtivoId != null || !podeRascunho || !contaId || !TIPOS_FINANCEIROS.has(tipo) || tipo === "VENDA" || tipo === "DEVOLUCAO" || !["A_VISTA", "PARCIAL"].includes(condicao)) return;
@@ -754,6 +760,7 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
     !freteValido && "Categoria do frete",
     !totalValido && "Valor da operação",
     !contaValida && (modoFinanceiro ? "Conta financeira" : "Modo de operação do sítio"),
+    exigeRevisaoBanco && "Banco de referência",
     !parcelasValidas && "Parcelas",
   ];
   const pendencias = pendenciasPrevia.filter((item): item is string => typeof item === "string");
@@ -829,6 +836,7 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
     }
     if (!freteValido) return { campo: "logistica.categoriaId", elementId: "campo-logistica.categoriaId" };
     if (!contaValida) return { campo: "contaId", elementId: "campo-contaId" };
+    if (exigeRevisaoBanco) return { campo: "bancoReferencia", elementId: bancoPendente ? "secao-bancoReferencia" : "campo-bancoReferencia" };
     if (condicao === "PARCIAL" && !(realizadoAgora > 0)) return { campo: "valorAgora", elementId: "campo-valorAgora" };
     if (parcelaIncompleta) {
       const chave = `${(paraCentavos(parcelaIncompleta.valor) ?? 0) > 0 ? "parcela-vencimento" : "parcela-valor"}-${parcelaIncompleta.id}`;
@@ -920,6 +928,12 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
       }
       setErroConfirmacao(mensagem);
       setErro(mensagem);
+      if (modoGastos && falha instanceof ApiError && falha.campo?.split(".").at(-1) === "bancoReferencia") {
+        recarregarBancos();
+        setCampoInvalido("bancoReferencia");
+        setFocoPendente({ campo: "bancoReferencia", elementId: "secao-bancoReferencia" });
+        return;
+      }
       if ((falha instanceof ApiError || falha instanceof ErroDistribuicaoPartidas) && falha.campo) {
         // Erros de centro de custo por item (`itens.<i>.centroCustoId`) recebem o
         // mesmo tratamento da validação local: no modo Único esse select nem
@@ -1018,6 +1032,24 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
     {condicao === "A_PRAZO" && <ReviewLine tone="amber">{parcelas.length} {parcelas.length === 1 ? "parcela" : "parcelas"} {entradaFinanceira ? "a receber" : "a pagar"} no total de {brl(totalParcelas)}.</ReviewLine>}
     {condicao === "SEM_EFEITO_FINANCEIRO" && <ReviewLine tone="neutral">Sem pagamento, recebimento ou compromisso vinculado.</ReviewLine>}
   </>;
+  const temAvisoBanco = bancoRemovido || !catalogoCarregado;
+  const campoBanco = <div id="secao-bancoReferencia" tabIndex={-1} className="min-w-0">
+    <CampoBancoReferencia id="campo-bancoReferencia" bancos={bancos} valor={bancoDoCatalogo ?? bancoReferencia}
+      rotuloValorIndisponivel={bancoRemovido ? `${bancoReferencia} (indisponível)` : bancoPendente ? bancoReferencia : undefined}
+      idAviso={temAvisoBanco ? "aviso-bancoReferencia" : undefined}
+      invalido={bancoRemovido || campoInvalido === "bancoReferencia"}
+      disabled={salvando || !catalogoCarregado}
+      onChange={valor => {
+        setBancoReferencia(valor);
+        if (campoInvalido === "bancoReferencia") { setErro(null); setErroConfirmacao(null); }
+        limparCampoInvalido("bancoReferencia");
+      }} />
+    {bancoRemovido && <CampoErro id="aviso-bancoReferencia">O banco {bancoReferencia} foi removido do cadastro deste sítio. Escolha outro banco ou selecione Nenhum informado.</CampoErro>}
+    {!catalogoCarregado && (erroBancos ? <div className="mt-2 space-y-2">
+      <CampoErro id="aviso-bancoReferencia">Não foi possível carregar os bancos de referência.{bancoPendente ? " A referência atual foi preservada." : ""}</CampoErro>
+      <UiButton type="button" variant="outline" size="sm" onClick={recarregarBancos}>Recarregar bancos de referência</UiButton>
+    </div> : <p id="aviso-bancoReferencia" role="status" className="mt-1.5 text-xs text-ink-3">Carregando bancos de referência…</p>)}
+  </div>;
   const sugestaoPagamento = permiteFinanceiro && parceiroSelecionado && (parceiroSelecionado.formaPagamentoPreferida || parceiroSelecionado.condicaoPagamentoPreferida)
     ? <Button type="button" secondary disabled={salvando || (parceiroSelecionado.condicaoPagamentoPreferida === "A_PRAZO" && !!parceiroSelecionado.prazosPagamento?.length && !sugestaoParcelas.length)} onClick={() => setConfirmarSugestao(true)}>Usar sugestão de pagamento</Button>
     : null;
@@ -1084,7 +1116,7 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
         </section>
         {comItens && !porItem && produtosDivergentes && <p className="flex flex-wrap items-center gap-3 text-sm text-[var(--warn)]">Os produtos pertencem a centros de custo diferentes.<Button type="button" secondary onClick={() => alterarModoCentro(true)}>Separar por item</Button></p>}
         {parceiroInvalido && <p role="alert" className="text-sm text-destructive">O parceiro deste rascunho está inativo ou não tem um papel compatível. Selecione outro parceiro antes de confirmar.</p>}
-        {!ehAjuste && <EfeitoFinanceiro sitio={configuracaoLiquidacao.sitio} modo={modoFinanceiro} banco={<CampoBancoReferencia bancos={bancoReferencia && !configuracaoLiquidacao.bancos.includes(bancoReferencia) && !configuracaoLiquidacao.erro ? [...configuracaoLiquidacao.bancos, bancoReferencia] : configuracaoLiquidacao.bancos} valor={bancoReferencia} onChange={setBancoReferencia} disabled={salvando} />} erroConfiguracao={configuracaoLiquidacao.erro} acaoCabecalho={sugestaoPagamento} saldoConta={mostraSaldo ? Number(saldoConta) : null} saldoProjetado={saldoProjetado} permite={permiteFinanceiro} condicao={condicao} alterarCondicao={alterarCondicao} contaId={contaId} setContaId={setContaId} formaPagamento={formaPagamento} setFormaPagamento={setFormaPagamento} config={config} valorAgora={valorAgora} setValorAgora={setValorAgora} total={totalFinanceiro} parcelas={parcelas} setParcelas={setParcelas} somaParcelasConfere={somaParcelasConfere} saldoFuturo={saldoFuturoFinanceiro} entradaSimulacao={entradaSimulacao} assinaturaSimulacao={assinaturaSimulacao} onSimulacao={(resultado) => setSimulacao({ assinatura: assinaturaSimulacao, resultado })} geradorParcelas={geradorParcelas} setGeradorParcelas={setGeradorParcelas} campoInvalido={campoInvalido} limparCampoInvalido={limparCampoInvalido} />}
+        {!ehAjuste && <EfeitoFinanceiro sitio={configuracaoLiquidacao.sitio} modo={modoFinanceiro} banco={campoBanco} erroConfiguracao={modoGastos ? null : configuracaoLiquidacao.erro} recarregarConfiguracao={recarregarBancos} acaoCabecalho={sugestaoPagamento} saldoConta={mostraSaldo ? Number(saldoConta) : null} saldoProjetado={saldoProjetado} permite={permiteFinanceiro} condicao={condicao} alterarCondicao={alterarCondicao} contaId={contaId} setContaId={setContaId} formaPagamento={formaPagamento} setFormaPagamento={setFormaPagamento} config={config} valorAgora={valorAgora} setValorAgora={setValorAgora} total={totalFinanceiro} parcelas={parcelas} setParcelas={setParcelas} somaParcelasConfere={somaParcelasConfere} saldoFuturo={saldoFuturoFinanceiro} entradaSimulacao={entradaSimulacao} assinaturaSimulacao={assinaturaSimulacao} onSimulacao={(resultado) => setSimulacao({ assinatura: assinaturaSimulacao, resultado })} geradorParcelas={geradorParcelas} setGeradorParcelas={setGeradorParcelas} campoInvalido={campoInvalido} limparCampoInvalido={limparCampoInvalido} />}
         {podeRascunho && !ehAjuste && !atalhoAjuste && <Documentos anexos={anexos} setAnexos={setAnexos} anexosEnviando={anexosEnviando} documentosSalvos={documentosSalvos}atualizarDocumentoSalvo={atualizarDocumentoSalvo} removerDocumentoSalvo={removerDocumentoSalvo} selecionarAnexos={selecionarAnexos} />}
         {!podeRascunho && <p role="status" className="rounded-lg bg-muted p-3 text-sm">Você pode registrar os valores informados nesta operação. Seu perfil não consulta valores anteriores, rascunhos ou documentos financeiros. Este formulário não é salvo ao sair.</p>}
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4"><Button type="button" secondary disabled={salvando} onClick={() => { if (!podeRascunho && temConteudoRascunho) { setConfirmarSaida(true); return; } navegarPara("/financeiro/operacoes"); }}>Voltar para operações</Button>{podeRascunho && !operacaoBase && !ehAjuste && !atalhoAjuste && temConteudoRascunho && <Button type="button" secondary disabled={salvando} onClick={() => setConfirmarLimpeza(true)}>Limpar rascunho</Button>}</footer>
@@ -1158,7 +1190,7 @@ function ItensOperacao({ compraAnimais, deslocamento, dataFato, itens, setItens,
 
 type GeradorParcelas = NonNullable<EstadoFormulario["geradorParcelas"]>;
 type PropsEfeitoFinanceiro = {
-  sitio: number | null; modo: import("./novo-api").ModoFinanceiro | undefined; banco: React.ReactNode; erroConfiguracao: string | null;
+  sitio: number | null; modo: import("./novo-api").ModoFinanceiro | undefined; banco: React.ReactNode; erroConfiguracao: string | null; recarregarConfiguracao: () => void;
   /** Ação ao lado do título da seção (sugestão de pagamento do parceiro). */
   acaoCabecalho?: React.ReactNode;
   permite: boolean; condicao: Condicao; alterarCondicao: (condicao: Condicao) => void;
@@ -1172,7 +1204,7 @@ type PropsEfeitoFinanceiro = {
   campoInvalido: string | null; limparCampoInvalido: (campo: string) => void;
 };
 
-function EfeitoFinanceiro({ sitio, modo, banco, erroConfiguracao, acaoCabecalho, saldoConta, saldoProjetado, permite, condicao, alterarCondicao, contaId, setContaId, formaPagamento, setFormaPagamento, config, valorAgora, setValorAgora, total, parcelas, setParcelas, somaParcelasConfere, saldoFuturo, entradaSimulacao, onSimulacao, geradorParcelas, setGeradorParcelas, campoInvalido, limparCampoInvalido }: PropsEfeitoFinanceiro) {
+function EfeitoFinanceiro({ sitio, modo, banco, erroConfiguracao, recarregarConfiguracao, acaoCabecalho, saldoConta, saldoProjetado, permite, condicao, alterarCondicao, contaId, setContaId, formaPagamento, setFormaPagamento, config, valorAgora, setValorAgora, total, parcelas, setParcelas, somaParcelasConfere, saldoFuturo, entradaSimulacao, onSimulacao, geradorParcelas, setGeradorParcelas, campoInvalido, limparCampoInvalido }: PropsEfeitoFinanceiro) {
   const [gerando, setGerando] = useState(false);
   const [erroGeracao, setErroGeracao] = useState<string | null>(null);
   const [campoInvalidoGeracao, setCampoInvalidoGeracao] = useState<string | null>(null);
@@ -1226,7 +1258,7 @@ function EfeitoFinanceiro({ sitio, modo, banco, erroConfiguracao, acaoCabecalho,
         <label className="text-sm font-medium">Condição<SelectCampo aria-label="Condição financeira" className={SELECT} value={condicao} onValueChange={(valor) => alterarCondicao(valor as Condicao)}><option value="A_VISTA">{modo === "GASTOS" ? "À vista" : "Liquidação integral na operação"}</option><option value="A_PRAZO">{modo === "GASTOS" ? "A prazo" : "Liquidação integral a prazo"}</option><option value="PARCIAL">{modo === "GASTOS" ? "Parcial" : "Liquidação parcial com saldo a prazo"}</option><option value="SEM_EFEITO_FINANCEIRO">Sem movimentação financeira</option></SelectCampo></label>
         {(condicao === "A_VISTA" || condicao === "PARCIAL") && <>{modo === "GASTOS" ? banco : modo === "CONTAS" ? <label className="text-sm font-medium">Conta financeira *<SelectCampo id="campo-contaId" aria-label="Conta financeira" aria-invalid={campoInvalido === "contaId" || undefined} aria-describedby={campoInvalido === "contaId" ? "erro-contaId" : undefined} required className={SELECT + (campoInvalido === "contaId" ? " border-destructive ring-2 ring-destructive/20" : "")} value={contaId} onValueChange={(valor) => { setContaId(valor); limparCampoInvalido("contaId"); }}><option value="">Selecione</option>{config.contas.filter((conta) => conta.ativo && (conta.propriedadeId == null || sitio == null || conta.propriedadeId === sitio)).map((conta) => <option key={conta.id} value={conta.id}>{conta.nome}</option>)}</SelectCampo>{campoInvalido === "contaId" && <CampoErro id="erro-contaId">Selecione a conta financeira.</CampoErro>}{saldoConta !== null && <span className="mt-2 block text-xs font-normal text-ink-3">Saldo atual: <strong>{brl(saldoConta)}</strong>{saldoProjetado !== null && saldoProjetado < 0 && <span role="status" className="mt-1 block text-[var(--warn)]">{saldoConta < 0 ? "Esta conta já está negativa. O pagamento reduzirá ainda mais o saldo." : "O pagamento deixará esta conta com saldo negativo."}</span>}</span>}</label> : <p role="status">Carregando modo de operação…</p>}<label className="text-sm font-medium">{modo === "GASTOS" ? "Forma de pagamento" : "Forma de liquidação"}<SelectCampo aria-label="Forma de liquidação" className={SELECT} value={formaPagamento} onValueChange={(valor) => setFormaPagamento(valor)}>{Object.entries(FORMAS_PAGAMENTO).map(([chave, nome]) => <option key={chave} value={chave}>{nome}</option>)}</SelectCampo></label></>}
       </div>
-      {erroConfiguracao && <ErrorBox erro={erroConfiguracao} />}
+      {erroConfiguracao && <div><ErrorBox erro={erroConfiguracao} /><UiButton type="button" variant="outline" size="sm" onClick={recarregarConfiguracao}>Recarregar modo de operação</UiButton></div>}
       {condicao === "PARCIAL" && <label className="block max-w-xs text-sm font-medium">{comEntrada ? `Valor da parcela 1/${totalComEntrada} liquidada na operação *` : "Valor liquidado na operação *"}<Input id="campo-valorAgora" aria-label="Valor liquidado na operação" aria-invalid={campoInvalido === "valorAgora" || undefined} aria-describedby={campoInvalido === "valorAgora" ? "erro-valorAgora" : undefined} required min="0.01" max={Math.max(total - 0.01, 0)} step="0.01" type="number" className={CAMPO + (campoInvalido === "valorAgora" ? " border-destructive ring-2 ring-destructive/20" : "")} value={valorAgora} onChange={(e) => { setValorAgora(e.target.value); limparCampoInvalido("valorAgora"); }} />{campoInvalido === "valorAgora" && <CampoErro id="erro-valorAgora">Informe o valor liquidado agora.</CampoErro>}</label>}
       {aPrazo && <div id="secao-parcelas" tabIndex={-1} className={`rounded-xl border border-border bg-muted p-4 outline-none${campoInvalido === "parcelas" ? " ring-2 ring-destructive/30" : ""}`}>
         <div className="mb-3 flex flex-wrap items-start justify-between gap-3">

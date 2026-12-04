@@ -59,7 +59,7 @@ it("rejeita formatos e tamanhos inválidos e permite remover antes do envio", ()
 });
 
 it("liquida no sítio do compromisso em Gastos sem exigir banco e conserva a chave após falha", async () => {
-  vi.mocked(obterConfiguracaoGastos).mockResolvedValue({ modo: "GASTOS", bancos: ["Sicredi"] });
+  vi.mocked(obterConfiguracaoGastos).mockResolvedValue({ versao: "v1", modo: "GASTOS", bancos: ["Sicredi"] });
   vi.mocked(liquidarCompromisso).mockRejectedValueOnce(new Error("Conexão interrompida")).mockResolvedValue({});
   const onLiquidado = vi.fn();
   render(<LiquidarCompromissoModal compromisso={{ ...compromisso, propriedadeId: 12, modoFinanceiro: "GASTOS" }} contas={contas} onClose={vi.fn()} onLiquidado={onLiquidado} onErro={vi.fn()} />);

@@ -8,12 +8,14 @@ import { Input } from "@/components/ui/input";
 import { CAMPO, SELECT } from "./CamposOperacao";
 import { ErrorBox, Panel } from "./financeiro-ui";
 import { SelectCampo } from "./SelectCampo";
-import { atualizarConfiguracaoGastos, obterConfiguracaoGastos, type ModoFinanceiro } from "./novo-api";
+import { ApiError, atualizarConfiguracaoGastos, obterConfiguracaoGastos, type ConfiguracaoGastos, type ModoFinanceiro } from "./novo-api";
 
 function FormModoFinanceiro({ sitio, nome, podeEditar, onSalvo }: {
   sitio: number; nome: string; podeEditar: boolean; onSalvo: () => void;
 }) {
   const [modo, setModo] = useState<ModoFinanceiro | null>(null);
+  const [base, setBase] = useState<ConfiguracaoGastos | null>(null);
+  const [conflito, setConflito] = useState<"carregar" | "comparado" | null>(null);
   const [bancos, setBancos] = useState<string[]>([]);
   const [novoBanco, setNovoBanco] = useState("");
   const campoBanco = useRef<HTMLInputElement>(null);
@@ -27,6 +29,7 @@ function FormModoFinanceiro({ sitio, nome, podeEditar, onSalvo }: {
     const controle = new AbortController();
     obterConfiguracaoGastos(sitio, controle.signal).then((dados) => {
       if (controle.signal.aborted) return;
+      setBase(dados);
       setModo(dados.modo);
       setBancos(dados.bancos);
     }).catch((falha) => {
@@ -35,7 +38,7 @@ function FormModoFinanceiro({ sitio, nome, podeEditar, onSalvo }: {
     return () => controle.abort();
   }, [sitio, tentativa]);
 
-  if (!modo) return <>
+  if (!modo || !base) return <>
     <ErrorBox erro={erro} />
     {erro
       ? <Button variant="outline" onClick={() => { setErro(null); setTentativa(v => v + 1); }}>Tentar novamente</Button>
@@ -48,6 +51,24 @@ function FormModoFinanceiro({ sitio, nome, podeEditar, onSalvo }: {
   const limiteAtingido = !!nomeDigitado && bancos.length >= 100;
   const erroBanco = bancoRepetido ? "Esse banco já está na lista." : limiteAtingido ? "A lista aceita até 100 bancos." : "";
   const bancosExibidos = nomeDigitado && !erroBanco ? [...bancos, nomeDigitado] : bancos;
+  const mudou = modo !== base.modo || (modo === "GASTOS" && (
+    bancosExibidos.length !== base.bancos.length || bancosExibidos.some((banco, i) => banco !== base.bancos[i])
+  ));
+  const podeSalvar = podeEditar && mudou && !salvando && conflito !== "carregar" && !(modo === "GASTOS" && erroBanco);
+
+  async function compararConfiguracao() {
+    if (emCurso.current) return;
+    emCurso.current = true;
+    setSalvando(true);
+    try {
+      setBase(await obterConfiguracaoGastos(sitio));
+      setConflito("comparado"); setErro(null);
+    } catch (falha) {
+      setErro(falha instanceof Error ? falha.message : String(falha));
+    } finally {
+      emCurso.current = false; setSalvando(false);
+    }
+  }
 
   function adicionarBanco() {
     if (!nomeDigitado || erroBanco) return;
@@ -65,17 +86,19 @@ function FormModoFinanceiro({ sitio, nome, podeEditar, onSalvo }: {
 
   return <form className="grid gap-4" onSubmit={async (evento) => {
     evento.preventDefault();
-    if (!podeEditar || emCurso.current || (modo === "GASTOS" && erroBanco)) return;
+    if (!podeSalvar || emCurso.current) return;
     emCurso.current = true;
     setSalvando(true); setSalvo(false); setErro(null);
     try {
       const dados = await atualizarConfiguracaoGastos({
-        modo,
+        modo, versaoEsperada: base.versao,
         ...(modo === "GASTOS" ? { bancos: bancosExibidos } : {}),
       }, sitio);
+      setBase(dados); setConflito(null);
       setModo(dados.modo); setBancos(dados.bancos); setNovoBanco(""); setSalvo(true);
       onSalvo();
     } catch (falha) {
+      if (falha instanceof ApiError && falha.status === 409) setConflito("carregar");
       setErro(falha instanceof Error ? falha.message : String(falha));
     } finally {
       emCurso.current = false;
@@ -83,6 +106,14 @@ function FormModoFinanceiro({ sitio, nome, podeEditar, onSalvo }: {
     }
   }}>
     <ErrorBox erro={erro} />
+    {conflito === "carregar" && <div><Button type="button" variant="outline" disabled={salvando} onClick={compararConfiguracao}>Comparar com a configuração salva</Button></div>}
+    {conflito === "comparado" && <div className="space-y-2 rounded-lg border border-border p-3 text-sm">
+      <p role="status"><strong>Configuração salva para {nome}</strong></p>
+      <p>{base.modo === "GASTOS" ? `Gastos · ${base.bancos.join(", ") || "Nenhum banco informado"}` : "Contas e extratos"}</p>
+      <Button type="button" variant="outline" disabled={salvando} onClick={() => {
+        setModo(base.modo); setBancos(base.bancos); setNovoBanco(""); setConflito(null); setErro(null);
+      }}>Usar configuração salva</Button>
+    </div>}
     <label className="text-sm font-medium">Modo de operação<SelectCampo aria-label="Modo de operação" value={modo} onValueChange={valor => { setModo(valor as ModoFinanceiro); setSalvo(false); }} disabled={!podeEditar || salvando} className={SELECT}>
       <option value="GASTOS">Gastos</option>
       <option value="CONTAS">Contas e extratos</option>
@@ -117,7 +148,7 @@ function FormModoFinanceiro({ sitio, nome, podeEditar, onSalvo }: {
     </div>}
     <div className="flex flex-wrap items-center justify-end gap-3">
       {salvo && <p role="status" className="text-sm text-ink-3">Configuração salva para {nome}.</p>}
-      {podeEditar && <Button type="submit" disabled={salvando || (modo === "GASTOS" && !!erroBanco)}>{salvando ? "Salvando…" : "Salvar configuração"}</Button>}
+      {podeEditar && <Button type="submit" disabled={!podeSalvar}>{salvando && conflito !== "carregar" ? "Salvando…" : conflito === "comparado" ? "Salvar minha edição" : "Salvar configuração"}</Button>}
     </div>
   </form>;
 }

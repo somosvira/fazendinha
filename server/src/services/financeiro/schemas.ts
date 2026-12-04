@@ -51,6 +51,7 @@ const camposVinculoFinanceiro = {
 };
 
 export const configuracaoGastosSchema = z.object({
+  versaoEsperada: z.string().regex(/^[a-f0-9]{64}$/, "Reabra a configuração do sítio antes de salvar"),
   modo: z.enum(["CONTAS", "GASTOS"]),
   bancos: z.array(bancoReferenciaSchema).max(100, "Informe até 100 bancos de referência")
     .refine(bancos => new Set(bancos.map(chaveNomeBanco)).size === bancos.length, "Remova os nomes de banco repetidos")

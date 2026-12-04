@@ -268,7 +268,7 @@ describe("comercial do leite", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
   it.each(["A_PRAZO", "A_VISTA"])("nova venda e entrega %s usam uma confirmação atômica, mantendo aceite pendente", async (condicao) => {
-    vi.mocked(obterConfiguracaoGastos).mockResolvedValue({ modo: "GASTOS", bancos: [] });
+    vi.mocked(obterConfiguracaoGastos).mockResolvedValue({ versao: "v1", modo: "GASTOS", bancos: [] });
     render(
       <NovaEntregaComercialLeite
         sitio={2}

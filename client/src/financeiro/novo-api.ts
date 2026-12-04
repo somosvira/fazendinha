@@ -110,7 +110,7 @@ export type ProdutoInput = {
   minimoEstoque: number | null; categoriaId: string; centroCustoIds: string[]; fornecedorIds: string[];
 };
 export type ModoFinanceiro = "CONTAS" | "GASTOS";
-export type ConfiguracaoGastos = { modo: ModoFinanceiro; bancos: string[] };
+export type ConfiguracaoGastos = { modo: ModoFinanceiro; bancos: string[]; versao: string };
 export const EVENTO_CONFIGURACAO_GASTOS = "terrano:configuracao-gastos-atualizada";
 export type CoberturaModosFinanceiros = { modosPorPropriedade?: Record<number, ModoFinanceiro> };
 export type VinculoLiquidacao = { contaId?: string; bancoReferencia?: string };
@@ -210,6 +210,7 @@ export const buscarCep = (q: string, signal?: AbortSignal) => req<{ origem: "loc
 
 export type LancamentoRealizado = {
   id: string; seq: number; transacaoId: string; contaId: string | null; movimentoId: string | null;
+  conta: { nome: string } | null;
   direcao: "ENTRADA" | "SAIDA"; valor: string; campo: "entradas" | "saidas"; valorRealizado: string;
   transacao: { id: string; seq: number; data: string; tipo: string; status: string; descricao: string | null; bancoReferencia: string | null; semMovimentoConta?: boolean; parceiro: { nome: string } | null; operacao: { id: string; numero: number } | null; reversaoDe: { tipo: string } | null };
 };
@@ -218,10 +219,15 @@ export const obterDashboardFinanceiro = (inicio?: string, fim?: string) => req<D
 export const obterConfiguracoesFinanceiras = () => req<ConfiguracoesFinanceiras>("/financeiro/configuracoes");
 export const obterCoberturaModosFinanceiros = (signal?: AbortSignal) => req<CoberturaModosFinanceiros>("/financeiro/configuracao-gastos/cobertura", { signal });
 export const obterConfiguracaoGastos = (propriedadeId?: number, signal?: AbortSignal) => req<ConfiguracaoGastos>("/financeiro/configuracao-gastos", { signal }, propriedadeId);
-export const atualizarConfiguracaoGastos = (input: { modo: ModoFinanceiro; bancos?: string[] }, propriedadeId?: number) => req<ConfiguracaoGastos>("/financeiro/configuracao-gastos", {
+export const atualizarConfiguracaoGastos = (input: { modo: ModoFinanceiro; bancos?: string[]; versaoEsperada: string }, propriedadeId: number) => req<ConfiguracaoGastos>("/financeiro/configuracao-gastos", {
   method: "PATCH", body: JSON.stringify(input),
 }, propriedadeId).then((configuracao) => {
   window.dispatchEvent(new Event(EVENTO_CONFIGURACAO_GASTOS));
+  try {
+    localStorage.setItem(EVENTO_CONFIGURACAO_GASTOS, crypto.randomUUID());
+  } catch {
+    // O aviso na própria aba funciona também quando o navegador bloqueia armazenamento.
+  }
   return configuracao;
 });
 export const listarOperacoes = (filtros?: { inicio?: string; fim?: string }) => {

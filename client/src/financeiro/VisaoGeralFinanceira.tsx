@@ -140,7 +140,7 @@ export function VisaoGeralFinanceira({ onNav, podeLancar = true, mostraContas = 
       <ErrorBox erro={erroConfig} />
 
     </div>}
-    {listaAberta && <DashboardListaModal tipo={listaAberta} inicio={inicioPeriodo} fim={fimPeriodo} pendentes={pendentes} incluiGastos={incluiGastos} onClose={() => setListaAberta(null)} />}
+    {listaAberta && <DashboardListaModal tipo={listaAberta} inicio={inicioPeriodo} fim={fimPeriodo} pendentes={pendentes} onClose={() => setListaAberta(null)} />}
     {podeLancar && liquidando && <LiquidarCompromissoModal key={liquidando.id} compromisso={liquidando} contas={config?.contas ?? []} cobertura={config ?? undefined} onClose={() => setLiquidando(null)} onLiquidado={recarregar} onErro={setErro} />}
     <ConfirmDialog
       open={substituirRascunho}

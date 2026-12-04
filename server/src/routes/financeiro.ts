@@ -401,7 +401,12 @@ export const financeiroRouter = new Hono()
   .post("/financeiro/transacoes", exigePermissao("lancar"), validarCadastro(transacaoAvulsaSchema), async (c) => {
     try {
       const input = c.req.valid("json");
-      const propriedadeId = await resolverEscopoEscrita(c, input.propriedadeId ?? null);
+      const escopo = input.contaId ? await resolverEscopoEscrita(c, input.propriedadeId) : await resolverEscopoLeitura(c);
+      if (!input.contaId && escopo != null && input.propriedadeId != null && escopo !== input.propriedadeId) {
+        throw new FinanceiroError("VALIDACAO", "O sítio do lançamento difere do sítio selecionado", "propriedadeId");
+      }
+      const propriedadeId = input.propriedadeId ?? escopo;
+      if (propriedadeId == null) throw new FinanceiroError("VALIDACAO", "Selecione o sítio da transação avulsa", "propriedadeId");
       return c.json(apresentarValores(c, await operacoes.criarTransacaoAvulsa({ ...input, propriedadeId, usuarioId: usuarioId(c) }), valoresTransacao), 201);
     } catch (e) { return falha(c, e); }
   })

@@ -486,6 +486,13 @@ export function App() {
   const usuarioFinanceiroId = effectiveUser && hasArea("financeiro") ? effectiveUser.id : null;
   const [coberturaFinanceira, setCoberturaFinanceira] = useState<{ usuario: string; sitio: number | null; dados: CoberturaModosFinanceiros } | null>(null);
   useEffect(() => {
+    const avisarOutrasTelas = (evento: StorageEvent) => {
+      if (evento.key === EVENTO_CONFIGURACAO_GASTOS) window.dispatchEvent(new Event(EVENTO_CONFIGURACAO_GASTOS));
+    };
+    window.addEventListener("storage", avisarOutrasTelas);
+    return () => window.removeEventListener("storage", avisarOutrasTelas);
+  }, []);
+  useEffect(() => {
     if (!usuarioFinanceiroId) return;
     let controle: AbortController | null = null;
     const carregar = () => {

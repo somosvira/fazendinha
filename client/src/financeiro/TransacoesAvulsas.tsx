@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { DatePicker } from "../components/DatePicker";
+import { usePropriedades } from "../api/propriedades";
 import { getPropriedadeAtiva } from "../propriedadeScope";
 import { navegarPara } from "../router";
 import { linkTransacaoAvulsa } from "./navegacao";
@@ -16,14 +17,23 @@ import { PeriodoFinanceiroControl } from "./PeriodoFinanceiroControl";
 import { brl, dataBR, ErrorBox, hoje, Paginacao, Panel, StatusPill, TabelaFinanceira } from "./financeiro-ui";
 import { FORMAS_PAGAMENTO, TIPOS_TRANSACAO } from "./lib/parceiros";
 import { vinculoDaLiquidacao } from "./lib/modo-financeiro";
-import { criarTransacaoAvulsa, estornarTransacao, listarTransacoesAvulsas, type ConfiguracoesFinanceiras, type TransacaoAvulsa } from "./novo-api";
+import { criarTransacaoAvulsa, estornarTransacao, listarTransacoesAvulsas, type CoberturaModosFinanceiros, type ConfiguracoesFinanceiras, type TransacaoAvulsa } from "./novo-api";
 import { useConfiguracaoLiquidacao } from "./useConfiguracaoLiquidacao";
 
-function NovaTransacaoAvulsa({ config, onFechar, onSalvo }: {
-  config: ConfiguracoesFinanceiras; onFechar: () => void; onSalvo: (id: string) => void;
+function NovaTransacaoAvulsa({ config, cobertura, onFechar, onSalvo }: {
+  config: ConfiguracoesFinanceiras; cobertura: CoberturaModosFinanceiros; onFechar: () => void; onSalvo: (id: string) => void;
 }) {
-  const sitio = getPropriedadeAtiva();
-  const { modo, bancos, sitio: sitioResolvido, erro: erroModo } = useConfiguracaoLiquidacao(config, sitio);
+  const sitioAtivo = getPropriedadeAtiva();
+  const { data: sitios, loading: carregandoSitios, recarregar: recarregarSitios } = usePropriedades();
+  const [sitioEscolhido, setSitioEscolhido] = useState("");
+  const ativos = sitios.filter(sitio => sitio.ativo);
+  const elegiveis = ativos.filter(sitio => cobertura.modosPorPropriedade?.[sitio.id] === "GASTOS");
+  const unico = !carregandoSitios && ativos.length === 1 ? elegiveis[0] : undefined;
+  const escolhido = elegiveis.find(sitio => String(sitio.id) === sitioEscolhido);
+  const escolherDestino = sitioAtivo == null && !unico;
+  const sitioDestino = sitioAtivo ?? unico?.id ?? escolhido?.id ?? null;
+  const nomeDestino = sitios.find(sitio => sitio.id === sitioDestino)?.nome;
+  const { modo, bancos, catalogoCarregado, erro: erroModo, recarregar } = useConfiguracaoLiquidacao(cobertura, sitioDestino, sitioDestino != null);
   const [tipo, setTipo] = useState<"PAGAMENTO" | "RECEBIMENTO">("PAGAMENTO");
   const [data, setData] = useState(hoje);
   const [valor, setValor] = useState("");
@@ -34,13 +44,13 @@ function NovaTransacaoAvulsa({ config, onFechar, onSalvo }: {
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
   const emCurso = useRef(false);
-  const intencao = useRef<{ assinatura: string; chave: string } | null>(null);
-  const valido = modo === "GASTOS" && !!data && data <= hoje() && Number(valor) > 0 && descricao.trim().length >= 2;
+  const intencoes = useRef(new Map<number, { assinatura: string; chave: string }>());
+  const valido = sitioDestino != null && modo === "GASTOS" && !!data && data <= hoje() && Number(valor) > 0 && descricao.trim().length >= 2;
   const fechar = () => { if (!emCurso.current) onFechar(); };
   return <DialogFinanceiro titulo="Nova transação avulsa" eyebrow="" onClose={fechar}>
     <form className="grid gap-4 p-5" onSubmit={async evento => {
       evento.preventDefault();
-      if (!valido || emCurso.current) return;
+      if (!valido || sitioDestino == null || emCurso.current) return;
       emCurso.current = true; setSalvando(true); setErro(null);
       try {
         const dados = {
@@ -49,20 +59,34 @@ function NovaTransacaoAvulsa({ config, onFechar, onSalvo }: {
           ...vinculoDaLiquidacao("GASTOS", "", banco),
         };
         const assinatura = JSON.stringify(dados);
-        if (intencao.current?.assinatura !== assinatura) intencao.current = { assinatura, chave: crypto.randomUUID() };
-        const transacao = await criarTransacaoAvulsa({ ...dados, chave: intencao.current.chave }, sitioResolvido ?? undefined);
+        const anterior = intencoes.current.get(sitioDestino);
+        const chave = anterior?.assinatura === assinatura ? anterior.chave : crypto.randomUUID();
+        intencoes.current.set(sitioDestino, { assinatura, chave });
+        const transacao = await criarTransacaoAvulsa({ ...dados, chave }, sitioDestino);
         onSalvo(transacao.id);
       } catch (falha) { setErro(falha instanceof Error ? falha.message : String(falha)); }
       finally { emCurso.current = false; setSalvando(false); }
     }}>
       <ErrorBox erro={erro ?? erroModo} />
+      {escolherDestino ? <>
+        <label className="text-sm font-medium">Sítio de destino
+          <SelectCampo aria-label="Sítio de destino" className={SELECT} value={escolhido ? sitioEscolhido : ""} onValueChange={valor => {
+            setSitioEscolhido(valor); setBanco(""); setErro(null); recarregar();
+          }} disabled={salvando || carregandoSitios || elegiveis.length === 0}>
+            <option value="">{carregandoSitios ? "Carregando sítios…" : "Selecione o sítio"}</option>
+            {elegiveis.map(sitio => <option key={sitio.id} value={sitio.id}>{sitio.nome}</option>)}
+          </SelectCampo>
+        </label>
+        {!carregandoSitios && !elegiveis.length && <div className="space-y-2"><p role="status" className="text-sm text-ink-3">Nenhum sítio no modo Gastos está disponível para este lançamento.</p><Button type="button" variant="outline" onClick={recarregarSitios}>Recarregar sítios</Button></div>}
+      </> : <p className="text-sm text-ink-3">Sítio de destino <strong>{nomeDestino ?? "Sítio selecionado"}</strong></p>}
+      {erroModo && <div><Button type="button" variant="outline" onClick={recarregar}>Recarregar bancos de referência</Button></div>}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-sm font-medium">Tipo<SelectCampo aria-label="Tipo" className={SELECT} value={tipo} onValueChange={v => setTipo(v as typeof tipo)} disabled={salvando}><option value="PAGAMENTO">Pagamento</option><option value="RECEBIMENTO">Recebimento</option></SelectCampo></label>
         <label className="text-sm font-medium">Data<DatePicker className="mt-1.5" value={data} onChange={setData} max={hoje()} required disabled={salvando} /></label>
         <label className="text-sm font-medium">Valor<Input className={CAMPO} type="number" min="0.01" step="0.01" required value={valor} onChange={e => setValor(e.target.value)} disabled={salvando} /></label>
         <label className="text-sm font-medium">Parceiro (opcional)<SelectCampo className={SELECT} value={parceiroId} onValueChange={setParceiro} disabled={salvando}><option value="">Nenhum informado</option>{config.parceiros.filter(p => p.ativo).map(p => <option value={p.id} key={p.id}>{p.nome}</option>)}</SelectCampo></label>
         <label className="text-sm font-medium">{tipo === "PAGAMENTO" ? "Forma de pagamento" : "Forma de recebimento"}<SelectCampo className={SELECT} value={formaPagamento} onValueChange={setForma} disabled={salvando}>{Object.entries(FORMAS_PAGAMENTO).map(([id, nome]) => <option value={id} key={id}>{nome}</option>)}</SelectCampo></label>
-        <CampoBancoReferencia bancos={bancos} valor={banco} onChange={setBanco} disabled={salvando} />
+        <CampoBancoReferencia bancos={bancos} valor={banco} onChange={setBanco} disabled={salvando || !catalogoCarregado || modo !== "GASTOS"} />
       </div>
       <label className="text-sm font-medium">Descrição<Textarea className={CAMPO} maxLength={240} value={descricao} onChange={e => setDescricao(e.target.value)} required disabled={salvando} /></label>
       <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" type="button" onClick={fechar} disabled={salvando}>Cancelar</Button><Button type="submit" disabled={!valido || salvando}>{salvando ? "Registrando…" : "Registrar transação"}</Button></div>
@@ -70,8 +94,8 @@ function NovaTransacaoAvulsa({ config, onFechar, onSalvo }: {
   </DialogFinanceiro>;
 }
 
-export function TransacoesAvulsas({ config, podeLancar, podeCriar }: {
-  config: ConfiguracoesFinanceiras | null; podeLancar: boolean; podeCriar: boolean;
+export function TransacoesAvulsas({ config, cobertura, podeLancar, podeCriar }: {
+  config: ConfiguracoesFinanceiras | null; cobertura?: CoberturaModosFinanceiros; podeLancar: boolean; podeCriar: boolean;
 }) {
   const [periodo, setPeriodo] = useState({ inicio: "", fim: "" });
   const [busca, setBusca] = useState("");
@@ -140,7 +164,7 @@ export function TransacoesAvulsas({ config, podeLancar, podeCriar }: {
         <Paginacao ocultarControlesPaginaUnica pagina={Math.min(pagina, totalPaginas)} totalPaginas={totalPaginas} total={resultado.total} porPagina={15} rotulo="Paginação de transações avulsas" substantivo="transações" idSelect="pagina-avulsos" onPagina={setPagina} />
       </>}
     </Panel>
-    {nova && config && <NovaTransacaoAvulsa config={config} onFechar={() => setNova(false)} onSalvo={id => { setNova(false); recarregar(); abrir(id); }} />}
+    {nova && config && <NovaTransacaoAvulsa config={config} cobertura={cobertura ?? config} onFechar={() => setNova(false)} onSalvo={id => { setNova(false); recarregar(); abrir(id); }} />}
     {alvoId && <DialogFinanceiro titulo={selecionada ? `${TIPOS_TRANSACAO[selecionada.tipo] ?? selecionada.tipo} #${selecionada.seq}` : "Transação avulsa"} eyebrow="" onClose={() => { if (!emCurso.current) abrir(); }}>
       <div className="grid gap-4 p-5">
         {!detalheAtual ? <p role="status">Carregando transação…</p> : detalheAtual.erro ? <><ErrorBox erro={detalheAtual.erro} /><Button variant="outline" onClick={recarregar}>Tentar novamente</Button></> : !selecionada ? <p role="status">A transação não está disponível neste sítio.</p> : <>

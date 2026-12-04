@@ -55,18 +55,33 @@ export async function consultarLancamentosRealizados(
 export async function listarRealizadosDoPeriodo(propriedadeId: number | null, inicio: Date, fim: Date) {
   const transacoes = await prisma.transacaoFinanceira.findMany({
     where: { ...(propriedadeId != null ? { propriedadeId } : {}), data: { gte: inicio, lte: fim } },
-    include: { ...origemDoLancamento, parceiro, operacao: { select: { id: true, numero: true } } },
-    orderBy: [{ data: "desc" }, { seq: "asc" }],
+    include: {
+      ...origemDoLancamento, parceiro, operacao: { select: { id: true, numero: true, descricao: true, parceiro } },
+      movimentos: {
+        ...origemDoLancamento.movimentos,
+        select: {
+          ...origemDoLancamento.movimentos.select,
+          conta: { select: { nome: true, propriedade: { select: { modoFinanceiro: true } } } },
+        },
+      },
+    },
+    orderBy: [{ data: "desc" }, { seq: "desc" }],
   });
   const linhas = transacoes.flatMap(projetarLancamentos);
   return linhas.flatMap(({ transacao, ...linha }) => {
     const realizado = movimentoRealizado({ transacao, ...linha });
     if (!realizado) return [];
     const { id, seq, data, tipo, status, descricao, bancoReferencia, parceiro, operacao, reversaoDe } = transacao;
+    const conta = linha.movimentoId === null ? undefined : transacao.movimentos.find(movimento => movimento.id === linha.movimentoId)?.conta;
+    const contaVisivel = conta?.propriedade.modoFinanceiro === "CONTAS";
     return [{
-      ...linha, id: linha.movimentoId ?? id, seq: linha.movimentoId ? linha.seq : seq,
+      ...linha, id: contaVisivel ? linha.id : id, seq: contaVisivel ? linha.seq : seq,
+      contaId: contaVisivel ? linha.contaId : null,
+      movimentoId: contaVisivel ? linha.movimentoId : null,
+      conta: contaVisivel ? { nome: conta.nome } : null,
       campo: realizado.campo, valorRealizado: realizado.valor,
-      transacao: { id, seq, data, tipo, status, descricao, bancoReferencia, parceiro, reversaoDe, semMovimentoConta: transacao.semMovimentoConta,
+      transacao: { id, seq, data, tipo, status, descricao: descricao ?? operacao?.descricao ?? null, bancoReferencia,
+        parceiro: parceiro ?? operacao?.parceiro ?? null, reversaoDe, semMovimentoConta: transacao.semMovimentoConta,
         operacao: operacao ? { id: operacao.id, numero: operacao.numero } : null },
     }];
   });

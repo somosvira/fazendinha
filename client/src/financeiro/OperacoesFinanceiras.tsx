@@ -168,7 +168,10 @@ export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true,
 
   const modos = cobertura ?? config;
   const mostraAvulsos = podeVerValores && (visao === "avulsos" || Object.values(modos?.modosPorPropriedade ?? {}).includes("GASTOS"));
-  const podeCriarAvulso = podeLancar && modos != null && modoDoSitio(modos, getPropriedadeAtiva()) === "GASTOS";
+  const sitioAtivo = getPropriedadeAtiva();
+  const podeCriarAvulso = podeLancar && modos != null && (sitioAtivo == null
+    ? Object.values(modos.modosPorPropriedade ?? {}).includes("GASTOS")
+    : modoDoSitio(modos, sitioAtivo) === "GASTOS");
   const abas = mostraAvulsos && <SubTabs ariaLabel="Consultas financeiras" variant="financeiro" tabs={[
     { id: "operacoes", label: "Operações" },
     { id: "avulsos", label: "Pagamentos e recebimentos avulsos" },
@@ -176,7 +179,7 @@ export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true,
   if (visao === "avulsos" && podeVerValores) return <PaginaFinanceira colorida>
     <PageHeader titulo="Operações" />
     {abas}
-    <TransacoesAvulsas config={config} podeLancar={podeLancar} podeCriar={podeCriarAvulso} />
+    <TransacoesAvulsas config={config} cobertura={modos ?? undefined} podeLancar={podeLancar} podeCriar={podeCriarAvulso} />
   </PaginaFinanceira>;
 
   const acoesCabecalho = podeLancar ? <div className="flex flex-wrap gap-2">{(rascunho || recuperacao) && <Button secondary onClick={continuarRascunho}><FilePenLine size={16} /> Continuar operação</Button>}<Button disabled={iniciandoNova} onClick={() => { void abrirNovaOperacao(); }}><Plus size={16} /> {iniciandoNova ? "Iniciando…" : "Nova operação"}</Button></div> : undefined;

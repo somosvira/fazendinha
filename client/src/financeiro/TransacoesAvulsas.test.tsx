@@ -1,12 +1,28 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { alterarControle, opcoesDoCampo } from "../lib/controles.fixture";
+import { getPropriedadeAtiva, setPropriedadeAtiva } from "../propriedadeScope";
 import { TransacoesAvulsas } from "./TransacoesAvulsas";
 import { criarTransacaoAvulsa, estornarTransacao, listarTransacoesAvulsas, obterConfiguracaoGastos, type TransacaoAvulsa } from "./novo-api";
 
 vi.mock("./novo-api", async (original) => ({
   ...(await original<typeof import("./novo-api")>()),
   criarTransacaoAvulsa: vi.fn(), estornarTransacao: vi.fn(), listarTransacoesAvulsas: vi.fn(), obterConfiguracaoGastos: vi.fn(),
+}));
+
+vi.mock("../api/propriedades", () => ({
+  usePropriedades: () => ({
+    data: [
+      { id: 4, nome: "Sede", principal: true, ativo: true },
+      { id: 8, nome: "Boa Esperança", principal: false, ativo: true },
+      { id: 9, nome: "Vale Verde", principal: false, ativo: true },
+      { id: 10, nome: "Desativado", principal: false, ativo: false },
+    ],
+    loading: false,
+    recarregar: vi.fn(),
+  }),
+  listarPropriedades: vi.fn(),
 }));
 
 const transacao: TransacaoAvulsa = {
@@ -19,10 +35,11 @@ const config = { modosPorPropriedade: { 4: "GASTOS" as const }, contas: [], parc
 
 beforeEach(() => {
   vi.resetAllMocks();
+  setPropriedadeAtiva(null);
   document.documentElement.scrollTo = vi.fn();
   window.scrollTo = vi.fn();
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); setPropriedadeAtiva(null); });
 
 it("abre o avulso exato pela URL, estorna no sítio correto e mantém links para ambos os registros", async () => {
   history.replaceState(null, "", "/financeiro/operacoes?visao=avulsos&transacao=avulsa");
@@ -48,16 +65,18 @@ it("abre o avulso exato pela URL, estorna no sítio correto e mantém links para
   expect(new URLSearchParams(location.search).get("transacao")).toBe("avulsa");
 });
 
-it("reutiliza a chave do avulso após falha e cria outra ao mudar a intenção", async () => {
+it("reutiliza a chave do avulso após falha no sítio ativo e cria outra ao mudar a intenção", async () => {
+  setPropriedadeAtiva(4);
   history.replaceState(null, "", "/financeiro/operacoes?visao=avulsos");
   vi.mocked(listarTransacoesAvulsas).mockResolvedValue({ itens: [transacao], total: 1 });
-  vi.mocked(obterConfiguracaoGastos).mockResolvedValue({ modo: "GASTOS", bancos: ["Sicredi"] });
+  vi.mocked(obterConfiguracaoGastos).mockResolvedValue({ modo: "GASTOS", bancos: ["Sicredi"], versao: "v1" });
   vi.mocked(criarTransacaoAvulsa).mockRejectedValueOnce(new Error("Conexão caiu")).mockRejectedValueOnce(new Error("Conexão indisponível")).mockResolvedValue({ ...transacao, revertidaPor: undefined, movimentos: [] });
   render(<TransacoesAvulsas config={config} podeLancar podeCriar />);
   fireEvent.click(screen.getByRole("button", { name: "Nova transação avulsa" }));
   const dialogo = within(await screen.findByRole("dialog", { name: "Nova transação avulsa" }));
   fireEvent.change(dialogo.getByLabelText("Valor"), { target: { value: "115" } });
   fireEvent.change(dialogo.getByLabelText("Descrição"), { target: { value: "Conserto da bomba" } });
+  expect(dialogo.getByText("Sede")).toBeTruthy();
   const registrar = dialogo.getByRole("button", { name: "Registrar transação" });
   fireEvent.click(registrar);
   await dialogo.findByText("Conexão caiu");
@@ -72,4 +91,67 @@ it("reutiliza a chave do avulso após falha e cria outra ao mudar a intenção",
   expect(primeira[1]).toBe(4);
   expect(terceira[0].valor).toBe(120);
   expect(terceira[0].chave).not.toBe(primeira[0].chave);
+});
+
+it.each(["CONTAS", "GASTOS"] as const)("pede destino no consolidado com sede em %s e registra no sítio escolhido", async modoSede => {
+  history.replaceState(null, "", "/financeiro/operacoes?visao=avulsos");
+  vi.mocked(listarTransacoesAvulsas).mockResolvedValue({ itens: [transacao], total: 1 });
+  vi.mocked(obterConfiguracaoGastos).mockImplementation(async (id) => ({
+    modo: "GASTOS", bancos: id === 8 ? ["Sicoob Boa Esperança"] : ["Sicredi Vale Verde"], versao: "v1",
+  }));
+  vi.mocked(criarTransacaoAvulsa).mockRejectedValueOnce(new Error("Conexão caiu")).mockRejectedValueOnce(new Error("Continua sem conexão")).mockResolvedValue({ ...transacao, revertidaPor: undefined, movimentos: [] });
+  const consolidado = { ...config, modosPorPropriedade: { 4: modoSede, 8: "GASTOS" as const, 9: "GASTOS" as const, 10: "GASTOS" as const } };
+  render(<TransacoesAvulsas config={consolidado} podeLancar podeCriar />);
+  fireEvent.click(screen.getByRole("button", { name: "Nova transação avulsa" }));
+  const dialogo = within(await screen.findByRole("dialog", { name: "Nova transação avulsa" }));
+  fireEvent.change(dialogo.getByLabelText("Valor"), { target: { value: "115" } });
+  fireEvent.change(dialogo.getByLabelText("Descrição"), { target: { value: "Conserto da bomba" } });
+  const registrar = dialogo.getByRole("button", { name: "Registrar transação" });
+  expect((registrar as HTMLButtonElement).disabled).toBe(true);
+  expect(obterConfiguracaoGastos).not.toHaveBeenCalled();
+  const seletor = dialogo.getByRole("combobox", { name: "Sítio de destino" });
+  expect(opcoesDoCampo(seletor)).toEqual(["Selecione o sítio", ...(modoSede === "GASTOS" ? ["Sede"] : []), "Boa Esperança", "Vale Verde"]);
+
+  await alterarControle(seletor, { target: { value: "8" } });
+  const seletorBanco = dialogo.getByRole("combobox", { name: "Banco (opcional)" });
+  await waitFor(() => expect(opcoesDoCampo(seletorBanco)).toContain("Sicoob Boa Esperança"));
+  await alterarControle(seletorBanco, { target: { value: "Sicoob Boa Esperança" } });
+  fireEvent.click(registrar);
+  await dialogo.findByText("Conexão caiu");
+  fireEvent.click(registrar);
+  await dialogo.findByText("Continua sem conexão");
+
+  await alterarControle(seletor, { target: { value: "9" } });
+  expect(seletorBanco.textContent).not.toContain("Sicoob Boa Esperança");
+  await waitFor(() => expect(opcoesDoCampo(seletorBanco)).toEqual(["Nenhum informado", "Sicredi Vale Verde"]));
+  await act(async () => { fireEvent.click(registrar); });
+  await screen.findByRole("dialog", { name: "Pagamento #12" });
+
+  const [primeira, segunda, terceira] = vi.mocked(criarTransacaoAvulsa).mock.calls;
+  expect(primeira).toEqual(segunda);
+  expect(primeira).toEqual([expect.objectContaining({ bancoReferencia: "Sicoob Boa Esperança" }), 8]);
+  expect(terceira[1]).toBe(9);
+  expect(terceira[0]).not.toHaveProperty("bancoReferencia");
+  expect(terceira[0].chave).not.toBe(primeira[0].chave);
+  expect(vi.mocked(obterConfiguracaoGastos).mock.calls.map(([id]) => id)).toEqual([8, 9]);
+  expect(getPropriedadeAtiva()).toBeNull();
+});
+
+it("descarta o catálogo de um sítio anterior quando sua resposta chega depois da troca", async () => {
+  history.replaceState(null, "", "/financeiro/operacoes?visao=avulsos");
+  vi.mocked(listarTransacoesAvulsas).mockResolvedValue({ itens: [], total: 0 });
+  let resolverCatalogo!: (resposta: Awaited<ReturnType<typeof obterConfiguracaoGastos>>) => void;
+  vi.mocked(obterConfiguracaoGastos).mockImplementation(id => id === 8
+    ? new Promise(resolve => { resolverCatalogo = resolve; })
+    : Promise.resolve({ modo: "GASTOS", bancos: ["Sicredi Vale Verde"], versao: "v1" }));
+  const consolidado = { ...config, modosPorPropriedade: { 4: "CONTAS" as const, 8: "GASTOS" as const, 9: "GASTOS" as const } };
+  render(<TransacoesAvulsas config={consolidado} podeLancar podeCriar />);
+  fireEvent.click(screen.getByRole("button", { name: "Nova transação avulsa" }));
+  const destino = screen.getByRole("combobox", { name: "Sítio de destino" });
+  await alterarControle(destino, { target: { value: "8" } });
+  const sinal = vi.mocked(obterConfiguracaoGastos).mock.calls[0][1];
+  await alterarControle(destino, { target: { value: "9" } });
+  await act(async () => resolverCatalogo({ modo: "GASTOS", bancos: ["Sicoob Boa Esperança"], versao: "v1" }));
+  expect(sinal?.aborted).toBe(true);
+  expect(opcoesDoCampo(screen.getByRole("combobox", { name: "Banco (opcional)" }))).toEqual(["Nenhum informado", "Sicredi Vale Verde"]);
 });

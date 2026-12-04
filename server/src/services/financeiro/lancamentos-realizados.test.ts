@@ -60,4 +60,47 @@ describe("leituras de pagamentos e recebimentos", () => {
     expect(pontas.map(ponta => ponta.id)).toEqual(["origem", "destino"]);
     expect(pontas.map(movimentoRealizado)).toEqual([null, null]);
   });
+
+  it("lista Contas e Gastos no mesmo consolidado com o sinal do realizado e só divulga contas permitidas", async () => {
+    const inicio = new Date("2026-12-01T00:00:00Z");
+    const fim = new Date("2026-12-31T23:59:59.999Z");
+    const dto = {
+      ...pagamento, data: inicio, status: "CONFIRMADA" as const,
+      propriedadeId: 1, criadoPorId: null, formaPagamento: null, bancoReferencia: null, descricao: null,
+      operacaoId: null, parceiroId: null, reversaoDeId: null, createdAt: inicio, updatedAt: inicio,
+      operacao: null, parceiro: null,
+    };
+    const contas = { modoFinanceiro: "CONTAS" as const };
+    const gastos = { modoFinanceiro: "GASTOS" as const };
+    const movimento = (id: string, direcao: "ENTRADA" | "SAIDA", propriedade: typeof contas | typeof gastos = contas) => ({
+      id, seq: 50, contaId: `conta-${id}`, direcao, valor, conta: { nome: `Banco ${id}`, propriedade },
+    });
+    const estornoBancario = {
+      ...dto, id: "estorno-contas", seq: 21, tipo: "REVERSAO" as const, semMovimentoConta: false, propriedade: contas,
+      movimentos: [movimento("visível", "ENTRADA")], reversaoDe: { tipo: "PAGAMENTO" as const },
+    };
+    const pagamentoOculto = { ...dto, id: "antigo", semMovimentoConta: false, propriedadeId: 2, movimentos: [movimento("oculto", "SAIDA")] };
+    const contaOculta = { ...pagamentoOculto, id: "conta-do-outro-modo", propriedade: contas, movimentos: [movimento("privado", "SAIDA", gastos)] };
+    const recebimentoSemConta = { ...dto, id: "recebimento", tipo: "RECEBIMENTO" as const, propriedade: contas, bancoReferencia: "Sicredi" };
+    const transferencia = { ...dto, id: "transferencia", tipo: "TRANSFERENCIA" as const, semMovimentoConta: false, propriedade: contas, movimentos: [movimento("origem", "SAIDA"), movimento("destino", "ENTRADA")] };
+    const reversaoTransferencia = { ...transferencia, id: "reversao-transferencia", tipo: "REVERSAO" as const, reversaoDe: { tipo: "TRANSFERENCIA" as const } };
+    const consulta = vi.spyOn(prisma.transacaoFinanceira, "findMany")
+      .mockResolvedValueOnce([estornoBancario, recebimentoSemConta, transferencia, reversaoTransferencia, pagamentoOculto, contaOculta]);
+
+    const resultado = await listarRealizadosDoPeriodo(null, inicio, fim);
+    expect(consulta).toHaveBeenCalledWith(expect.objectContaining({ where: { data: { gte: inicio, lte: fim } }, orderBy: [{ data: "desc" }, { seq: "desc" }] }));
+    expect(resultado).toHaveLength(4);
+    expect(resultado[0]).toMatchObject({
+      id: "visível", movimentoId: "visível", contaId: "conta-visível", conta: { nome: "Banco visível" },
+      transacaoId: "estorno-contas", campo: "saidas", valorRealizado: valor.negated(),
+    });
+    expect(resultado[1]).toMatchObject({ id: "recebimento", conta: null, campo: "entradas", valorRealizado: valor, transacao: { bancoReferencia: "Sicredi" } });
+    expect(resultado[2]).toMatchObject({ id: "antigo", contaId: null, movimentoId: null, conta: null, campo: "saidas", valorRealizado: valor });
+    expect(resultado[3]).toMatchObject({ id: "conta-do-outro-modo", contaId: null, movimentoId: null, conta: null });
+    expect(JSON.stringify(resultado)).not.toMatch(/Banco oculto|Banco privado|conta-oculto|conta-privado|transferencia/);
+
+    consulta.mockResolvedValueOnce([]);
+    await listarRealizadosDoPeriodo(2, inicio, fim);
+    expect(consulta).toHaveBeenLastCalledWith(expect.objectContaining({ where: { propriedadeId: 2, data: { gte: inicio, lte: fim } } }));
+  });
 });

@@ -37,7 +37,7 @@ it("mantém confirmação indisponível enquanto saldo comercial não é confiá
 it("troca de sítio descarta a referência anterior e permite receber sem banco", async () => {
   vi.mocked(consultarLeite).mockResolvedValue({ comercial: { confiavel: true, quantidadeLitros: "100", motivoNaoAferivel: null } });
   vi.mocked(registrarLeite).mockResolvedValue({});
-  vi.mocked(obterConfiguracaoGastos).mockImplementation(async sitio => ({ modo: "GASTOS", bancos: sitio === 2 ? ["Banco Dois"] : ["Banco Três"] }));
+  vi.mocked(obterConfiguracaoGastos).mockImplementation(async sitio => ({ versao: "v1", modo: "GASTOS", bancos: sitio === 2 ? ["Banco Dois"] : ["Banco Três"] }));
   const props = {
     config: { ...config, modosPorPropriedade: { 2: "GASTOS", 3: "GASTOS" } } satisfies ConfiguracoesFinanceiras,
     produtos: [{ id: "leite", nome: "Leite" }], onSalvar: vi.fn(), onCancelar: vi.fn(),

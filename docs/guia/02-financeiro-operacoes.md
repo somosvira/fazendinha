@@ -10,6 +10,8 @@ Essas entidades são separadas porque suas datas e seus efeitos podem ser difere
 
 Em **Financeiro → Configurações → Modo de operação**, selecione o sítio. Quem tem permissão para gerenciar acessos pode escolher **Gastos** e cadastrar os nomes de banco que a equipe usa como referência. Digite um nome por vez. Ele aparece logo abaixo do campo. Use **Adicionar** ou Enter para escrever o próximo e o **×** para remover um nome. Clique em **Salvar configuração** para aplicar a lista ao sítio. O modo **Contas** é o padrão dos sítios existentes.
 
+Se outra pessoa salvar uma alteração enquanto a configuração estiver aberta, use **Comparar com a configuração salva**. A tela conserva a sua edição e mostra o modo e os bancos que estão em vigor. Escolha **Usar configuração salva** para adotar a versão atual ou **Salvar minha edição** depois de conferir as diferenças.
+
 No modo Gastos, abra uma compra ou serviço, informe os itens e valores e anexe a nota fiscal à operação. A condição de pagamento define as parcelas e os vencimentos. Ao confirmar um valor pago, **Banco (opcional)** identifica a origem apenas daquele pagamento. Deixe em branco quando souber que houve pagamento e desconhecer o banco. O registro fica quitado do mesmo modo.
 
 Para uma compra de ração de R$ 3.000, com três parcelas iguais e a primeira paga no ato, informe R$ 1.000 no pagamento parcial e programe duas parcelas de R$ 1.000. A ficha identifica as três parcelas. Em **Compromissos**, abra a segunda para registrar o pagamento quando ele ocorrer.
@@ -21,6 +23,10 @@ Para uma compra de ração de R$ 3.000, com três parcelas iguais e a primeira p
 | Pagamento da última parcela | R$ 3.000 | R$ 3.000 | R$ 0 |
 
 O gasto entra na análise de compras pela data do negócio. Cada pagamento entra no realizado na sua própria data. Se a ração entrou em estoque, as baixas das parcelas mantêm a quantidade recebida. O estorno de uma liquidação reabre o valor correspondente no compromisso. Nas vendas, o mesmo percurso acompanha os valores recebidos e a receber.
+
+Uma parcela de R$ 1.000 com uma baixa de R$ 400 mostra quanto já foi pago e os R$ 600 a pagar. No histórico da parcela, um estorno reabre o valor correspondente. Em **Visão geral**, abra **Pagamentos** ou **Recebimentos** para conferir os lançamentos do período, inclusive os registrados antes de uma troca de modo.
+
+Em **Operações → Pagamentos e recebimentos avulsos**, escolha o sítio ao registrar pelo Consolidado com vários sítios. O campo **Banco (opcional)** oferece os nomes do sítio escolhido. Se um banco usado em um rascunho for removido da configuração, selecione outro ou **Nenhum informado** antes de confirmar. O histórico dos pagamentos já registrados conserva o nome original.
 
 ## Tipos de operação e efeitos
 

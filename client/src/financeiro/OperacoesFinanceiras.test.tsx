@@ -13,6 +13,7 @@ vi.mock("./permissoes", () => ({ podeVerValoresFinanceiros: vi.fn().mockReturnVa
 
 vi.mock("./novo-api", () => ({
   listarOperacoes: vi.fn().mockResolvedValue([]),
+  listarTransacoesAvulsas: vi.fn().mockResolvedValue({ itens: [], total: 0 }),
   obterConfiguracoesFinanceiras: vi.fn().mockResolvedValue({ contas: [], parceiros: [], categorias: [], centrosCusto: [], produtos: [] }),
   obterRascunhoOperacao: vi.fn(),
   descartarRascunhoOperacao: vi.fn().mockResolvedValue(undefined),
@@ -300,3 +301,9 @@ describe("OperacoesFinanceiras — filtros das colunas e painel completo", () =>
 
 // A consulta continua disponível em tabela; estes cenários verificam suas colunas e comandos.
 beforeEach(preferirTabelas);
+
+it.each(["CONTAS", "GASTOS"] as const)("oferece novo avulso no consolidado com sede em %s e outro sítio em Gastos", async modoSede => {
+  window.history.replaceState(null, "", "/financeiro/operacoes?visao=avulsos");
+  render(<OperacoesFinanceiras cobertura={{ modosPorPropriedade: { 4: modoSede, 8: "GASTOS" } }} />);
+  expect(await screen.findByRole("button", { name: "Nova transação avulsa" })).toBeTruthy();
+});

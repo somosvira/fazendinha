@@ -91,10 +91,10 @@ async function failAudit(action: () => Promise<unknown>) {
 
 describe("#249 — regras reais Financeiro/Estoque", () => {
   it("mantém o gasto, as três parcelas e o estoque quando os pagamentos dispensam conta", async () => {
-    const { alterarConfiguracaoGastos } = await import("../../src/services/financeiro/configuracao-gastos.js");
+    const { alterarConfiguracaoGastos, obterConfiguracaoGastos } = await import("../../src/services/financeiro/configuracao-gastos.js");
     const { obterDashboard } = await import("../../src/services/financeiro/dashboard.js");
     const { analisarCategorias } = await import("../../src/services/financeiro/analise-categorias.js");
-    await alterarConfiguracaoGastos(pid, { modo: "GASTOS", bancos: ["Sicoob"] }, userId);
+    await alterarConfiguracaoGastos(pid, { versaoEsperada: (await obterConfiguracaoGastos(pid)).versao, modo: "GASTOS", bancos: ["Sicoob"] }, userId);
     const base = input();
     const compra = await ops.criarOperacao({
       ...base, valorTotal: 3000, itens: [{ ...base.itens[0], valorUnitario: 300, valorTotal: 3000 }],
@@ -125,16 +125,31 @@ describe("#249 — regras reais Financeiro/Estoque", () => {
     const periodo = { inicio: "2026-09-01", fim: "2026-11-30" };
     expect((await analisarCategorias({ ...periodo, base: "compras" }, pid)).total).toBe("3000.00");
     expect((await analisarCategorias({ ...periodo, base: "pagamentos" }, pid)).total).toBe("3000.00");
-    await alterarConfiguracaoGastos(pid, { modo: "CONTAS" }, userId);
+    await alterarConfiguracaoGastos(pid, { versaoEsperada: (await obterConfiguracaoGastos(pid)).versao, modo: "CONTAS" }, userId);
     const inversa = await ops.estornarTransacao(segunda.id, "Pagamento corrigido", { propriedadeId: pid, usuarioId: userId });
     expect(inversa).toMatchObject({ semMovimentoConta: true, reversaoDeId: segunda.id, movimentos: [] });
     expect(await db.compromissoFinanceiro.findUniqueOrThrow({ where: { id: parcelas[1].id } })).toMatchObject({ status: "PENDENTE" });
     expect(await db.movimentoConta.count({ where: { transacao: { propriedadeId: pid } } })).toBe(0);
     expect(await db.movimentoEstoque.count({ where: { operacaoId: compra.id } })).toBe(1);
   });
+  it("serializa edições divergentes da mesma configuração e audita uma única gravação", async () => {
+    const { alterarConfiguracaoGastos, obterConfiguracaoGastos } = await import("../../src/services/financeiro/configuracao-gastos.js");
+    const { versao } = await obterConfiguracaoGastos(pid);
+    const proposta = { versaoEsperada: versao, modo: "GASTOS" as const, bancos: ["Sicoob"] };
+    const resultados = await Promise.allSettled([
+      alterarConfiguracaoGastos(pid, proposta, userId),
+      alterarConfiguracaoGastos(pid, { ...proposta, bancos: ["Sicredi"] }, userId),
+    ]);
+    expect(resultados.filter(item => item.status === "fulfilled")).toHaveLength(1);
+    expect(resultados.find(item => item.status === "rejected")).toMatchObject({ reason: { code: "CONFLITO" } });
+    const salva = await obterConfiguracaoGastos(pid);
+    await expect(alterarConfiguracaoGastos(pid, { ...proposta, bancos: salva.bancos }, userId)).resolves.toEqual(salva);
+    await expect(alterarConfiguracaoGastos(pid, { versaoEsperada: versao, modo: "CONTAS" }, userId)).rejects.toMatchObject({ code: "CONFLITO" });
+    expect(await db.auditoriaFinanceira.count({ where: { entidade: "Propriedade", entidadeId: String(pid), acao: "CONFIGURACAO_FINANCEIRA_ATUALIZADA" } })).toBe(1);
+  });
   it("compra de animal paga no ato mantém a ficha do rebanho e o pagamento sem conta", async () => {
-    const { alterarConfiguracaoGastos } = await import("../../src/services/financeiro/configuracao-gastos.js");
-    await alterarConfiguracaoGastos(pid, { modo: "GASTOS", bancos: [] }, userId);
+    const { alterarConfiguracaoGastos, obterConfiguracaoGastos } = await import("../../src/services/financeiro/configuracao-gastos.js");
+    await alterarConfiguracaoGastos(pid, { versaoEsperada: (await obterConfiguracaoGastos(pid)).versao, modo: "GASTOS", bancos: [] }, userId);
     const categoria = await db.categoria.create({ data: { nome: `Novilhas QA ${serial}` } });
     const entrada = schema.operacaoSchema.parse({
       tipo: "COMPRA_ANIMAIS", precoAnimais: "KG", data, descricao: "Compra de novilha", parceiroId: partnerId, centroCustoId: centroConsumoId,
@@ -153,8 +168,8 @@ describe("#249 — regras reais Financeiro/Estoque", () => {
     expect(Number(ficha.compromissos[0].valorOriginal)).toBe(3000);
   });
   it("reenvios simultâneos de um pagamento avulso geram um único gasto e conservam lançamentos intencionais distintos", async () => {
-    const { alterarConfiguracaoGastos } = await import("../../src/services/financeiro/configuracao-gastos.js");
-    await alterarConfiguracaoGastos(pid, { modo: "GASTOS", bancos: [] }, userId);
+    const { alterarConfiguracaoGastos, obterConfiguracaoGastos } = await import("../../src/services/financeiro/configuracao-gastos.js");
+    await alterarConfiguracaoGastos(pid, { versaoEsperada: (await obterConfiguracaoGastos(pid)).versao, modo: "GASTOS", bancos: [] }, userId);
     const avulso = { tipo: "PAGAMENTO" as const, propriedadeId: pid, usuarioId: userId, data, valor: 200, descricao: "Frete avulso", chave: uid(910) };
     const [primeiro, repetido] = await Promise.all([ops.criarTransacaoAvulsa(avulso), ops.criarTransacaoAvulsa(avulso)]);
     expect(repetido.id).toBe(primeiro.id);
@@ -681,7 +696,7 @@ describe("correções da revisão", () => {
 
     await ops.estornarOperacao(segunda.id, "Compra lançada em duplicidade", { propriedadeId: pid, usuarioId: userId });
     expect(await linha()).toMatchObject({ saldo: 5, custoMedio: 5, valor: 25 });
-    expect((await db.movimentoEstoque.findUniqueOrThrow({ where: { id: venda.movimentosEstoque[0].id } })).valorTotal.toString()).toBe("25");
+    expect((await db.movimentoEstoque.findUniqueOrThrow({ where: { id: venda.movimentosEstoque[0].id } })).valorTotal?.toString()).toBe("25");
     await snapshot("FIFO histórico e saldo após estorno");
   });
 });

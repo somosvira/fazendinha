@@ -148,7 +148,7 @@ it("fechamento inclui todas as retiradas e usa total Decimal da prévia servidor
   );
 });
 it("fecha venda à vista no sítio da operação com banco opcional e sem conta", async () => {
-  vi.mocked(obterConfiguracaoGastos).mockResolvedValue({ modo: "GASTOS", bancos: ["Sicredi"] });
+  vi.mocked(obterConfiguracaoGastos).mockResolvedValue({ versao: "v1", modo: "GASTOS", bancos: ["Sicredi"] });
   setPropriedadeAtiva(null);
   render(<FecharOperacaoComercialLeite operacao={o} config={{ ...config, modosPorPropriedade: { 7: "GASTOS" } }} aoSalvar={vi.fn()} aoCancelar={vi.fn()} />);
   mudarCampo(screen.getByLabelText("Preço negociado por litro (R$)"), { target: { value: "2,50" } });
