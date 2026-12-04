@@ -28,6 +28,12 @@ describe("rotas de notificações", () => {
     expect(mocks.inscrever).not.toHaveBeenCalled();
   });
 
+  it("responde 409 quando o endereço é de outro aparelho", async () => {
+    const { InscricaoDeOutroAparelho } = await import("../services/notificacoes/inscricoes.js");
+    mocks.inscrever.mockRejectedValue(new InscricaoDeOutroAparelho());
+    expect((await app().request("/notificacoes/inscricoes", json(inscricao))).status).toBe(409);
+  });
+
   it("valida os tipos desligados", async () => {
     expect((await app().request("/notificacoes/preferencias", json({ desligadas: ["estoque"] }, "PUT"))).status).toBe(200);
     expect(mocks.salvarPreferencias).toHaveBeenCalledWith(7, ["estoque"]);

@@ -38,10 +38,22 @@ export async function situacao(usuarioId: number) {
   };
 }
 
+export class InscricaoDeOutroAparelho extends Error {}
+
 export async function inscrever(usuarioId: number, input: z.infer<typeof inscricaoSchema>, userAgent: string | undefined) {
   const dados = { usuarioId, p256dh: input.keys.p256dh, auth: input.keys.auth, userAgent: userAgent?.slice(0, 300) ?? null, falhas: 0 };
-  // O mesmo aparelho pode trocar de conta: o endpoint passa a ser do usuário atual.
-  await prisma.inscricaoPush.upsert({ where: { endpoint: input.endpoint }, create: { endpoint: input.endpoint, ...dados }, update: dados });
+  const existente = await prisma.inscricaoPush.findUnique({ where: { endpoint: input.endpoint } });
+  if (!existente) {
+    await prisma.inscricaoPush.upsert({ where: { endpoint: input.endpoint }, create: { endpoint: input.endpoint, ...dados }, update: {} });
+  } else if (existente.usuarioId === usuarioId) {
+    await prisma.inscricaoPush.update({ where: { id: existente.id }, data: dados });
+  } else {
+    // O mesmo aparelho pode trocar de conta (sair e entrar com outra pessoa). Só o
+    // próprio aparelho tem as chaves da inscrição: sem elas, o endereço de outra
+    // pessoa não muda de dono.
+    if (existente.p256dh !== input.keys.p256dh || existente.auth !== input.keys.auth) throw new InscricaoDeOutroAparelho();
+    await prisma.inscricaoPush.updateMany({ where: { id: existente.id, p256dh: input.keys.p256dh, auth: input.keys.auth }, data: dados });
+  }
   return situacao(usuarioId);
 }
 
