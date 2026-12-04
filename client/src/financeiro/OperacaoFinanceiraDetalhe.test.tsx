@@ -361,7 +361,7 @@ it("registra pagamento a partir da ficha quando o DTO da parcela só traz o vín
   liquidarCompromisso.mockResolvedValue({});
   const config = { modosPorPropriedade: { 21: "GASTOS" as const }, contas: [], categorias: [], centrosCusto: [], parceiros: [], produtos: [] };
   render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} config={config} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
-  fireEvent.click((await screen.findByText(/\(2\/2\) Compra de ração/)).closest("button")!);
+  fireEvent.click((await screen.findByText("Parcela 2/2")).closest("button")!);
   fireEvent.click(within(screen.getByRole("dialog", { name: "Detalhe da parcela" })).getByRole("button", { name: "Registrar pagamento" }));
   const modal = within(await screen.findByRole("dialog", { name: "Registrar pagamento" }));
   expect(modal.getByText(/\(2\/2\) Compra de ração/)).toBeTruthy();

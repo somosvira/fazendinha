@@ -48,7 +48,7 @@ it("conserva o acordo original quando uma compra a prazo já teve baixa de parce
 });
 
 it.each(["APORTE", "RETIRADA"])("conserva a transação original do legado para %s", tipo => {
-  const original = { id: "original", seq: 1, tipo };
-  const operacao = { compromissos: [], transacoes: [original, { id: "estorno", seq: 2, tipo: "REVERSAO" }] } as Parameters<typeof transacaoImediataDaOperacao>[0];
+  const original = { id: "original", seq: 1, tipo, status: "REVERTIDA", data: "2026-10-01", valorTotal: "10", formaPagamento: null, movimentos: [] };
+  const operacao = { compromissos: [], transacoes: [original, { ...original, id: "estorno", seq: 2, tipo: "REVERSAO", status: "CONFIRMADA" }] };
   expect(transacaoImediataDaOperacao(operacao)).toBe(original);
 });
