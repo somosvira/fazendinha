@@ -8,7 +8,7 @@ Essas entidades são separadas porque suas datas e seus efeitos podem ser difere
 
 ## Acompanhar gastos por sítio
 
-Em **Financeiro → Configurações → Modo de operação**, selecione o sítio. Quem tem permissão para gerenciar acessos pode escolher **Gastos** e cadastrar os nomes de banco que a equipe usa como referência. O modo **Contas** é o padrão dos sítios existentes.
+Em **Financeiro → Configurações → Modo de operação**, selecione o sítio. Quem tem permissão para gerenciar acessos pode escolher **Gastos** e cadastrar os nomes de banco que a equipe usa como referência. Digite um nome por vez. Ele aparece logo abaixo do campo. Use **Adicionar** ou Enter para escrever o próximo e o **×** para remover um nome. Clique em **Salvar configuração** para aplicar a lista ao sítio. O modo **Contas** é o padrão dos sítios existentes.
 
 No modo Gastos, abra uma compra ou serviço, informe os itens e valores e anexe a nota fiscal à operação. A condição de pagamento define as parcelas e os vencimentos. Ao confirmar um valor pago, **Banco (opcional)** identifica a origem apenas daquele pagamento. Deixe em branco quando souber que houve pagamento e desconhecer o banco. O registro fica quitado do mesmo modo.
 

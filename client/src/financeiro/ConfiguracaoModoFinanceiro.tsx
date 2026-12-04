@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { usePropriedades } from "../api/propriedades";
 import { getPropriedadeAtiva } from "../propriedadeScope";
+import { X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CAMPO, SELECT } from "./CamposOperacao";
@@ -12,7 +14,9 @@ function FormModoFinanceiro({ sitio, nome, podeEditar, onSalvo }: {
   sitio: number; nome: string; podeEditar: boolean; onSalvo: () => void;
 }) {
   const [modo, setModo] = useState<ModoFinanceiro | null>(null);
-  const [bancos, setBancos] = useState("");
+  const [bancos, setBancos] = useState<string[]>([]);
+  const [novoBanco, setNovoBanco] = useState("");
+  const campoBanco = useRef<HTMLInputElement>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [salvo, setSalvo] = useState(false);
   const [salvando, setSalvando] = useState(false);
@@ -24,7 +28,7 @@ function FormModoFinanceiro({ sitio, nome, podeEditar, onSalvo }: {
     obterConfiguracaoGastos(sitio, controle.signal).then((dados) => {
       if (controle.signal.aborted) return;
       setModo(dados.modo);
-      setBancos(dados.bancos.join(", "));
+      setBancos(dados.bancos);
     }).catch((falha) => {
       if (!controle.signal.aborted) setErro(falha instanceof Error ? falha.message : String(falha));
     });
@@ -38,17 +42,38 @@ function FormModoFinanceiro({ sitio, nome, podeEditar, onSalvo }: {
       : <p role="status">Carregando modo de operação…</p>}
   </>;
 
+  const nomeDigitado = novoBanco.normalize("NFC").trim().replace(/\s+/g, " ");
+  const chaveDigitada = nomeDigitado.toLocaleLowerCase("pt-BR");
+  const bancoRepetido = bancos.some(banco => banco.toLocaleLowerCase("pt-BR") === chaveDigitada);
+  const limiteAtingido = !!nomeDigitado && bancos.length >= 100;
+  const erroBanco = bancoRepetido ? "Esse banco já está na lista." : limiteAtingido ? "A lista aceita até 100 bancos." : "";
+  const bancosExibidos = nomeDigitado && !erroBanco ? [...bancos, nomeDigitado] : bancos;
+
+  function adicionarBanco() {
+    if (!nomeDigitado || erroBanco) return;
+    setBancos(bancosExibidos);
+    setNovoBanco("");
+    campoBanco.current?.focus();
+  }
+
+  function removerBanco(banco: string) {
+    setBancos(bancos.filter(item => item !== banco));
+    if (banco.toLocaleLowerCase("pt-BR") === chaveDigitada) setNovoBanco("");
+    setSalvo(false);
+    campoBanco.current?.focus();
+  }
+
   return <form className="grid gap-4" onSubmit={async (evento) => {
     evento.preventDefault();
-    if (!podeEditar || emCurso.current) return;
+    if (!podeEditar || emCurso.current || (modo === "GASTOS" && erroBanco)) return;
     emCurso.current = true;
     setSalvando(true); setSalvo(false); setErro(null);
     try {
       const dados = await atualizarConfiguracaoGastos({
         modo,
-        ...(modo === "GASTOS" ? { bancos: bancos.split(",").map(banco => banco.trim()).filter(Boolean) } : {}),
+        ...(modo === "GASTOS" ? { bancos: bancosExibidos } : {}),
       }, sitio);
-      setModo(dados.modo); setBancos(dados.bancos.join(", ")); setSalvo(true);
+      setModo(dados.modo); setBancos(dados.bancos); setNovoBanco(""); setSalvo(true);
       onSalvo();
     } catch (falha) {
       setErro(falha instanceof Error ? falha.message : String(falha));
@@ -63,13 +88,36 @@ function FormModoFinanceiro({ sitio, nome, podeEditar, onSalvo }: {
       <option value="CONTAS">Contas e extratos</option>
     </SelectCampo></label>
     <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm text-ink-3">{modo === "GASTOS" ? "Registre pagamentos, recebimentos e parcelas. Você pode indicar o nome do banco em cada pagamento ou recebimento." : "Acompanhe saldos, extratos e movimentações das contas financeiras cadastradas."}</p>
-    {modo === "GASTOS" && <label className="text-sm font-medium">Bancos de referência
-      <Input aria-label="Bancos de referência" className={CAMPO} value={bancos} onChange={evento => { setBancos(evento.target.value); setSalvo(false); }} disabled={!podeEditar || salvando} aria-describedby="ajuda-bancos-referencia" />
-      <span id="ajuda-bancos-referencia" className="mt-1 block text-xs font-normal text-ink-3">Separe os nomes por vírgula. A escolha de banco é opcional nos lançamentos.</span>
-    </label>}
+    {modo === "GASTOS" && <div className="min-w-0 space-y-2">
+      <label htmlFor="nome-banco-referencia" className="block text-sm font-medium">Bancos usados pelo sítio (opcional)</label>
+      <div className="flex items-center gap-2">
+        <Input id="nome-banco-referencia" ref={campoBanco} className={CAMPO + " mt-0"} placeholder="Nome do banco" value={novoBanco} maxLength={120}
+          disabled={!podeEditar || salvando} aria-invalid={!!erroBanco} aria-describedby={erroBanco ? "erro-banco-referencia" : undefined}
+          onChange={evento => { setNovoBanco(evento.target.value); setSalvo(false); }}
+          onKeyDown={evento => {
+            if (evento.key === "Enter" && !evento.nativeEvent.isComposing) {
+              evento.preventDefault();
+              adicionarBanco();
+            }
+          }} />
+        {podeEditar && <Button type="button" variant="outline" disabled={salvando || !nomeDigitado || !!erroBanco} onClick={adicionarBanco}>Adicionar</Button>}
+      </div>
+      {erroBanco && <p id="erro-banco-referencia" role="status" className="text-sm text-destructive">{erroBanco}</p>}
+      {bancosExibidos.length > 0 && <ul aria-label="Bancos de referência" className="flex flex-wrap gap-2">
+        {bancosExibidos.map(banco => <li key={banco} className="max-w-full">
+          <Badge variant="outline" className="max-w-full gap-1 rounded-full! bg-muted pl-3 text-sm whitespace-normal">
+            <span className="min-w-0 [overflow-wrap:anywhere]">{banco}</span>
+            {podeEditar && <Button type="button" variant="ghost" size="icon" className="size-8 shrink-0 rounded-full"
+              disabled={salvando} aria-label={`Remover ${banco}`} onClick={() => removerBanco(banco)}>
+              <X aria-hidden />
+            </Button>}
+          </Badge>
+        </li>)}
+      </ul>}
+    </div>}
     <div className="flex flex-wrap items-center justify-end gap-3">
       {salvo && <p role="status" className="text-sm text-ink-3">Configuração salva para {nome}.</p>}
-      {podeEditar && <Button type="submit" disabled={salvando}>{salvando ? "Salvando…" : "Salvar configuração"}</Button>}
+      {podeEditar && <Button type="submit" disabled={salvando || (modo === "GASTOS" && !!erroBanco)}>{salvando ? "Salvando…" : "Salvar configuração"}</Button>}
     </div>
   </form>;
 }
