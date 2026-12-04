@@ -35,6 +35,7 @@ const PaginaMetas = lazy(() => import("./assistente/PaginaMetas").then(m => ({ d
 const PaginaIATerrano = lazy(() => import("./assistente/PaginaIATerrano").then(m => ({ default: m.PaginaIATerrano })));
 import { ASSISTENTE_ATIVO } from "./featureFlags";
 import { modoAppAtivo } from "./lib/modoApp";
+import { iniciarNotificacoes } from "./lib/notificacoesPush";
 import { observarTabelasEmCartoes } from "./lib/tabelasEmCartoes";
 import { AbasApp, TopoApp } from "./components/AppMovel";
 import { Login } from "./components/Login";
@@ -573,6 +574,10 @@ export function App() {
     if (!modoAppAtivo() || sessaoUsuarioId == null) return;
     const main = document.getElementById("main-content");
     return main ? observarTabelasEmCartoes(main) : undefined;
+  }, [sessaoUsuarioId]);
+  useEffect(() => {
+    if (!modoAppAtivo() || sessaoUsuarioId == null) return;
+    return iniciarNotificacoes();
   }, [sessaoUsuarioId]);
 
   if (authRoute?.kind === "invite" || authRoute?.kind === "reset-password") {

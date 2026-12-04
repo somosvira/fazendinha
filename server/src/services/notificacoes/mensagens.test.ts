@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import { montarAvisos, moeda, podeReceber, type Destinatario, type Fato } from "./mensagens.js";
+
+const marco: Destinatario = { id: 1, dono: true, areas: [], flags: [], desligadas: [] };
+const fato = (n: number, extra: Partial<Fato> = {}): Fato => ({
+  chave: `auditoria:${n}`, tipo: "financeiro", autorId: 7, autorNome: "João",
+  titulo: `Compra · ${moeda(100 * n)}`, corpo: `João lançou a operação #${n}`, url: `/financeiro/operacoes/${n}`, ...extra,
+});
+
+describe("quem recebe o aviso", () => {
+  it("não avisa a pessoa do que ela mesma lançou", () => {
+    expect(podeReceber(marco, fato(1))).toBe(true);
+    expect(podeReceber(marco, fato(1, { autorId: 1 }))).toBe(false);
+  });
+
+  it("valores do financeiro só para quem tem o financeiro e vê valores", () => {
+    const semValores = { id: 2, dono: false, areas: ["financeiro"], flags: [], desligadas: [] };
+    const comValores = { ...semValores, flags: ["verValores"] };
+    const pecuaria = { id: 3, dono: false, areas: ["pecuaria"], flags: ["verValores"], desligadas: [] };
+    expect(podeReceber(semValores, fato(1))).toBe(false);
+    expect(podeReceber(comValores, fato(1))).toBe(true);
+    expect(podeReceber(pecuaria, fato(1))).toBe(false);
+    expect(podeReceber(pecuaria, fato(1, { tipo: "estoque" }))).toBe(true);
+  });
+
+  it("respeita o tipo de aviso desligado", () => {
+    expect(podeReceber({ ...marco, desligadas: ["estoque"] }, fato(1, { tipo: "estoque" }))).toBe(false);
+    expect(podeReceber({ ...marco, desligadas: ["estoque"] }, fato(1))).toBe(true);
+  });
+});
+
+describe("rajadas", () => {
+  it("até dois lançamentos saem um a um", () => {
+    expect(montarAvisos([fato(1), fato(2)]).map((a) => a.titulo)).toEqual(["Compra · R$ 100,00", "Compra · R$ 200,00"]);
+  });
+
+  it("três ou mais do mesmo autor viram um aviso só", () => {
+    const [aviso, ...resto] = montarAvisos([1, 2, 3, 4].map((n) => fato(n)));
+    expect(resto).toEqual([]);
+    expect(aviso).toMatchObject({ titulo: "4 lançamentos no financeiro", url: "/financeiro/operacoes" });
+    expect(aviso.corpo).toBe("João lançou: Compra · R$ 100,00, Compra · R$ 200,00, Compra · R$ 300,00 e mais 1");
+  });
+
+  it("autores diferentes não se misturam", () => {
+    const avisos = montarAvisos([fato(1), fato(2), fato(3, { autorId: 8, autorNome: "Ana" })]);
+    expect(avisos).toHaveLength(3);
+  });
+
+  it("produtos abaixo do mínimo se juntam", () => {
+    const minimo = (n: number, nome: string): Fato => ({ chave: `minimo:${n}`, tipo: "estoqueMinimo", autorId: null, autorNome: null, titulo: `Acabando: ${nome}`, corpo: "", url: `/estoque/produtos/${n}` });
+    expect(montarAvisos([minimo(1, "Ração"), minimo(2, "Sal"), minimo(3, "Ureia")])).toEqual([
+      { titulo: "3 produtos abaixo do mínimo", corpo: "Ração, Sal, Ureia", url: "/estoque", tag: "grupo:minimo:1" },
+    ]);
+  });
+
+  it("limita a cinco avisos por rodada", () => {
+    const fatos = [1, 2, 3, 4, 5, 6, 7].map((n) => fato(n, { autorId: 100 + n, autorNome: `P${n}` }));
+    const avisos = montarAvisos(fatos);
+    expect(avisos).toHaveLength(5);
+    expect(avisos[4].titulo).toBe("Mais 3 avisos");
+  });
+});
