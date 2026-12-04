@@ -38,9 +38,13 @@ describe("leituras de pagamentos e recebimentos", () => {
   it("identifica um pagamento bancário antigo apenas pela transação na resposta pública de Gastos", async () => {
     const movimento = { id: "movimento-privado", seq: 712, contaId: "conta-privada", direcao: "SAIDA", valor };
     const data = new Date("2026-12-01");
-    vi.spyOn(prisma.transacaoFinanceira, "findMany").mockResolvedValueOnce([{
-      ...pagamento, data, semMovimentoConta: false, movimentos: [movimento], operacao: null, parceiro: null,
-    }] as Awaited<ReturnType<typeof prisma.transacaoFinanceira.findMany>>);
+    const registro = {
+      ...pagamento, data, status: "CONFIRMADA" as const, semMovimentoConta: false,
+      propriedadeId: 1, criadoPorId: null, formaPagamento: null, bancoReferencia: null, descricao: null,
+      operacaoId: null, parceiroId: null, reversaoDeId: null, createdAt: data, updatedAt: data,
+      movimentos: [movimento], operacao: null, parceiro: null,
+    };
+    vi.spyOn(prisma.transacaoFinanceira, "findMany").mockResolvedValueOnce([registro]);
     const resposta = await listarRealizadosDoPeriodo(1, data, data);
     expect(resposta).toMatchObject([{ id: pagamento.id, seq: pagamento.seq, contaId: null, movimentoId: null }]);
     expect(JSON.stringify(resposta)).not.toMatch(/movimento-privado|conta-privada|712/);
