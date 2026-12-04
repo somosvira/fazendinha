@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "@prisma/client";
-const mocks = vi.hoisted(() => ({ modoContas: vi.fn(), dashboard: vi.fn(), saldos: vi.fn(), compromissos: vi.fn() }));
+const mocks = vi.hoisted(() => ({ modos: vi.fn(), dashboard: vi.fn(), contas: vi.fn(), compromissos: vi.fn() }));
 vi.mock("../financeiro/dashboard.js", () => ({ obterDashboard: mocks.dashboard }));
-vi.mock("../financeiro/configuracao-gastos.js", async importar => ({ ...await importar<typeof import("../financeiro/configuracao-gastos.js")>(), temPropriedadeComContas: mocks.modoContas }));
-vi.mock("../financeiro/contas.js", () => ({ resumoSaldos: mocks.saldos }));
+vi.mock("../financeiro/configuracao-gastos.js", async importar => ({ ...await importar<typeof import("../financeiro/configuracao-gastos.js")>(), listarModosFinanceiros: mocks.modos }));
+vi.mock("../financeiro/contas.js", () => ({ listarContas: mocks.contas }));
 vi.mock("../financeiro/operacoes.js", () => ({ listarCompromissos: mocks.compromissos }));
 import { ferramentaFinanceiro, resolverPeriodo, hojeLocal } from "./financeiro.js";
 import { executarFerramenta, ferramentasDisponiveis } from "./registro.js";
@@ -12,7 +12,7 @@ import type { ContextoAssistente } from "./tipos.js";
 
 const ctx: ContextoAssistente = { usuario: { id: 1, nome: "Fixture", email: "fixture@example.test", papel: "proprietario", status: "ATIVO", dono: true, flags: [], areas: [], abas: [] }, propriedadeId: 8, nomeEscopo: "Sítio teste", agora: new Date("2026-10-14T02:00:00Z") };
 const consultar = (visao: string, inicio: string | null = "2026-09-01", fim: string | null = "2026-09-30", contexto = ctx) => ferramentaFinanceiro.executar({ visao, inicio, fim }, contexto);
-beforeEach(() => { vi.clearAllMocks(); mocks.modoContas.mockResolvedValue(true); mocks.compromissos.mockResolvedValue([]); });
+beforeEach(() => { vi.clearAllMocks(); mocks.modos.mockResolvedValue({ 8: "CONTAS" }); mocks.compromissos.mockResolvedValue([]); });
 
 describe("consulta financeira por serviços operacionais", () => {
   it("reutiliza dashboard com sítio e limites inclusivos e separa caixa de pendências", async () => {
@@ -52,18 +52,31 @@ describe("consulta financeira por serviços operacionais", () => {
     await expect(consultar("resumo")).rejects.toThrow("DB unavailable");
   });
   it("explica o modo Gastos sem buscar saldos bancários", async () => {
-    mocks.modoContas.mockResolvedValue(false);
+    mocks.modos.mockResolvedValue({ 8: "GASTOS" });
     const r = await consultar("saldo", null, null);
     expect(r.modo).toBe("esclarecimento");
-    expect(mocks.saldos).not.toHaveBeenCalled();
+    expect(mocks.contas).not.toHaveBeenCalled();
   });
   it("rotula saldo atual e rejeita saldo histórico antes de buscar dados", async () => {
     await expect(consultar("saldo")).rejects.toThrow("saldo é atual");
-    expect(mocks.saldos).not.toHaveBeenCalled();
-    mocks.saldos.mockResolvedValue({ saldoGeral: new Prisma.Decimal("10"), contas: [{ nome: "Conta", saldoAtual: new Prisma.Decimal("10"), incluirNoSaldoGeral: true, numeroConta: "NAO-EXIBIR" }] });
+    expect(mocks.contas).not.toHaveBeenCalled();
+    mocks.contas.mockResolvedValue([{ propriedadeId: 8, nome: "Conta", saldoAtual: new Prisma.Decimal("10"), incluirNoSaldoGeral: true, numeroConta: "NAO-EXIBIR" }]);
     const r = await consultar("saldo", null, null);
     expect(r.resposta).toContain("Saldo atual em 13/10/2026: R$ 10,00");
     expect(r.resposta).not.toContain("NAO-EXIBIR");
+  });
+  it("no consolidado soma e apresenta somente contas de propriedades ativas em Contas", async () => {
+    mocks.modos.mockResolvedValue({ 8: "CONTAS", 9: "GASTOS" });
+    mocks.contas.mockResolvedValue([
+      { propriedadeId: 8, nome: "Ativa", saldoAtual: new Prisma.Decimal("10"), incluirNoSaldoGeral: true },
+      { propriedadeId: 9, nome: "Privada Gastos", saldoAtual: new Prisma.Decimal("999"), incluirNoSaldoGeral: true },
+      { propriedadeId: 10, nome: "Privada inativa", saldoAtual: new Prisma.Decimal("888"), incluirNoSaldoGeral: true },
+    ]);
+    const r = await consultar("saldo", null, null, { ...ctx, propriedadeId: null });
+    expect(r.sitiosSaldoBancario).toEqual([8]);
+    expect(r.dados?.numeros[0].valor).toBe("R$ 10,00");
+    expect(r.dados?.tabela?.linhas).toEqual([{ celulas: ["Ativa", "R$ 10,00"] }]);
+    expect(r.resposta).not.toContain("Privada");
   });
   it("repete exatamente despesas calculadas pela tela, inclusive estorno negativo", async () => {
     mocks.dashboard.mockResolvedValue({ despesasPorCategoria: [{ categoria: "Ração", valor: new Prisma.Decimal("-1500.50") }] });

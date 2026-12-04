@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { obterDashboard } from "../financeiro/dashboard.js";
-import { temPropriedadeComContas } from "../financeiro/configuracao-gastos.js";
-import { resumoSaldos } from "../financeiro/contas.js";
+import { listarModosFinanceiros } from "../financeiro/configuracao-gastos.js";
+import { listarContas } from "../financeiro/contas.js";
 import { listarCompromissos } from "../financeiro/operacoes.js";
 import { dinheiro } from "../financeiro/regras.js";
 import { temArea, temPermissao } from "../auth/papeis.js";
@@ -54,17 +54,20 @@ export const ferramentaFinanceiro: FerramentaAssistente = {
     if (!podeConsultarFinanceiro(ctx, input.visao)) return RESPOSTA_ACESSO_NEGADO;
     if (input.visao === "saldo") {
       if (input.inicio || input.fim) throw new AssistenteError("VALIDACAO", "A consulta de saldo é atual. Saldo histórico ainda não está disponível no assistente.");
-      if (!await temPropriedadeComContas(ctx.propriedadeId)) {
+      const modos = await listarModosFinanceiros(ctx.propriedadeId);
+      if (!Object.values(modos).includes("CONTAS")) {
         return { modo: "esclarecimento", resposta: "O Financeiro deste escopo acompanha gastos e pagamentos. O saldo bancário fica fora desse controle.", fontes: [] };
       }
-      const saldos = await resumoSaldos(ctx.propriedadeId);
-      const contas = saldos.contas.slice(0, 20);
+      const contasAtivas = (await listarContas(ctx.propriedadeId)).filter(conta => modos[conta.propriedadeId] === "CONTAS");
+      const incluidas = contasAtivas.filter(conta => conta.incluirNoSaldoGeral);
+      const saldoGeral = incluidas.reduce((total, conta) => total.plus(conta.saldoAtual), dinheiro(0));
+      const contas = contasAtivas.slice(0, 20);
       const dados: DadosResposta = {
         titulo: "Saldo atual", contexto: `${ctx.nomeEscopo} · ${dataBR(hojeLocal(ctx.agora))} · contas ativas`,
-        numeros: [{ rotulo: "Saldo geral", valor: moeda(saldos.saldoGeral), detalhe: plural(saldos.contas.filter(c => c.incluirNoSaldoGeral).length, "conta incluída", "contas incluídas"), destaque: true }],
-        tabela: { colunas: [{ titulo: "Conta" }, { titulo: "Saldo", valor: true }], linhas: contas.map(c => ({ celulas: [c.incluirNoSaldoGeral ? c.nome : `${c.nome} (fora do saldo geral)`, moeda(c.saldoAtual)] })), ...(saldos.contas.length > 20 ? { nota: "Exibindo as primeiras 20 contas; o saldo geral considera todas." } : {}) },
+        numeros: [{ rotulo: "Saldo geral", valor: moeda(saldoGeral), detalhe: plural(incluidas.length, "conta incluída", "contas incluídas"), destaque: true }],
+        tabela: { colunas: [{ titulo: "Conta" }, { titulo: "Saldo", valor: true }], linhas: contas.map(c => ({ celulas: [c.incluirNoSaldoGeral ? c.nome : `${c.nome} (fora do saldo geral)`, moeda(c.saldoAtual)] })), ...(contasAtivas.length > 20 ? { nota: "Exibindo as primeiras 20 contas; o saldo geral considera todas." } : {}) },
       };
-      return { modo: "dados", dados, resposta: [`Saldo atual em ${dataBR(hojeLocal(ctx.agora))}: ${moeda(saldos.saldoGeral)}.`, "Disponibilidade das contas ativas incluídas no saldo geral.", ...saldos.contas.slice(0, 20).map(c => `${c.nome}: ${moeda(c.saldoAtual)}${c.incluirNoSaldoGeral ? "" : " (fora da disponibilidade geral)"}`), ...(saldos.contas.length > 20 ? ["Exibindo as primeiras 20 contas; o saldo geral considera todas as contas elegíveis."] : [])].join("\n"), fontes: [{ titulo: "Contas e extratos · saldo atual", url: "/financeiro/contas" }] };
+      return { modo: "dados", dados, sitiosSaldoBancario: [...new Set(contasAtivas.map(c => c.propriedadeId))], resposta: [`Saldo atual em ${dataBR(hojeLocal(ctx.agora))}: ${moeda(saldoGeral)}.`, "Disponibilidade das contas ativas incluídas no saldo geral.", ...contas.map(c => `${c.nome}: ${moeda(c.saldoAtual)}${c.incluirNoSaldoGeral ? "" : " (fora da disponibilidade geral)"}`), ...(contasAtivas.length > 20 ? ["Exibindo as primeiras 20 contas; o saldo geral considera todas as contas elegíveis."] : [])].join("\n"), fontes: [{ titulo: "Contas e extratos · saldo atual", url: "/financeiro/contas" }] };
     }
     const p = resolverPeriodo(input.inicio, input.fim, ctx.agora);
     const periodo = { inicio: p.inicio, fim: p.fim };
