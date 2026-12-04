@@ -42,7 +42,7 @@ beforeEach(() => {
 it("leu o modo e os rótulos somente do sítio ativo escolhido", async () => {
   const api = app(operador);
   const resposta = await api.request(`${caminho}?propriedadeId=3`);
-  expect(await resposta.json()).toEqual({ modo: "CONTAS", bancos: ["Banco Minas"] });
+  expect(await resposta.json()).toEqual({ modo: "CONTAS", bancos: ["Banco Minas"], versao: expect.stringMatching(/^[a-f0-9]{64}$/) });
   expect(mocks.findUnique).toHaveBeenCalledWith({ where: { id: 3, ativo: true }, select: { modoFinanceiro: true, bancosReferencia: true } });
   const semSelecao = await api.request(caminho);
   expect(semSelecao.status).toBe(422);
@@ -67,12 +67,19 @@ it("protege a configuração por sessão, área e permissão de editar o sítio"
 
 it("edita, audita e preserva os rótulos quando o PATCH omite a lista", async () => {
   const api = app({ ...operador, flags: ["lancar", "gerenciarAcessos"] });
-  expect((await api.request(caminho, patch({ modo: "GASTOS" }))).status).toBe(422);
-  expect((await api.request(caminho, patch({ modo: "GASTOS", bancos: ["Banco  Minas", "banco minas"] }, 3))).status).toBe(422);
+  const { versao: versaoEsperada } = await (await api.request(`${caminho}?propriedadeId=3`)).json() as { versao: string };
+  expect((await api.request(caminho, patch({ modo: "GASTOS", versaoEsperada }))).status).toBe(422);
+  expect((await api.request(caminho, patch({ modo: "GASTOS" }, 3))).status).toBe(422);
+  expect((await api.request(caminho, patch({ modo: "GASTOS", versaoEsperada, bancos: ["Banco  Minas", "banco minas"] }, 3))).status).toBe(422);
+  expect((await api.request(caminho, patch({ modo: "GASTOS", versaoEsperada: "0".repeat(64) }, 3))).status).toBe(409);
   expect(mocks.update).not.toHaveBeenCalled();
+  expect(mocks.auditar).not.toHaveBeenCalled();
 
-  const resposta = await api.request(caminho, patch({ modo: "GASTOS" }, 3));
-  expect(await resposta.json()).toEqual({ modo: "GASTOS", bancos: ["Banco Minas"] });
+  const resposta = await api.request(caminho, patch({ modo: "GASTOS", versaoEsperada }, 3));
+  expect(resposta.status).toBe(200);
+  const salva = await resposta.json() as { modo: string; bancos: string[]; versao: string };
+  expect(salva).toEqual({ modo: "GASTOS", bancos: ["Banco Minas"], versao: expect.stringMatching(/^[a-f0-9]{64}$/) });
+  expect(salva.versao).not.toBe(versaoEsperada);
   expect(mocks.update).toHaveBeenCalledWith({ where: { id: 3, ativo: true }, data: { modoFinanceiro: "GASTOS", bancosReferencia: ["Banco Minas"] } });
   expect(mocks.auditar).toHaveBeenCalledWith({ data: expect.objectContaining({ entidadeId: "3", usuarioId: 7, estadoPosterior: { modo: "GASTOS", bancos: ["Banco Minas"] } }) });
 });
