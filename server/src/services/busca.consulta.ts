@@ -53,8 +53,16 @@ export const FONTES_BUSCA: FonteBusca[] = [
   { tipo: "operacao", grupo: "Operações", tab: "lancar", area: "financeiro", aba: "lancar",
     consulta: sql`SELECT o.id, concat('OP-', lpad(o.numero::text, greatest(4, length(o.numero::text)), '0'), ' — ', coalesce(nullif(o.descricao, ''), replace(o.tipo::text, '_', ' '))) AS label, concat_ws(' › ', 'Financeiro', p.nome, to_char(o.data, 'DD/MM/YYYY')) AS contexto, concat_ws(' ', o.descricao, o.numero::text, concat('OP-', lpad(o.numero::text, greatest(4, length(o.numero::text)), '0')), o.tipo::text, pa.nome) AS texto, o.id AS "alvoId", o."propriedadeId" FROM public."Operacao" o JOIN public."Propriedade" p ON p.id = o."propriedadeId" LEFT JOIN public."Parceiro" pa ON pa.id = o."parceiroId" WHERE o.status::text <> 'RASCUNHO'`,
     caminho: r => `/financeiro/operacoes/${r.id}` },
+  { tipo: "transacao-avulsa", grupo: "Pagamentos e recebimentos avulsos", tab: "lancar", area: "financeiro", aba: "lancar", valores: true,
+    consulta: sql`SELECT t.id, concat('#', t.seq, ' — ', coalesce(nullif(t.descricao, ''), t.tipo::text)) AS label,
+      concat_ws(' › ', 'Operações avulsas', p.nome, to_char(t.data, 'DD/MM/YYYY')) AS contexto,
+      concat_ws(' ', t.seq::text, t.tipo::text, t.descricao, pa.nome) AS texto, t.id AS "alvoId", t."propriedadeId"
+      FROM public."TransacaoFinanceira" t JOIN public."Propriedade" p ON p.id = t."propriedadeId"
+      LEFT JOIN public."Parceiro" pa ON pa.id = t."parceiroId"
+      WHERE t."semMovimentoConta" AND t."operacaoId" IS NULL`,
+    caminho: r => `/financeiro/operacoes?visao=avulsos&transacao=${encodeURIComponent(r.id)}` },
   { tipo: "conta", grupo: "Contas", tab: "caixinha", area: "financeiro", aba: "caixinha", valores: true,
-    consulta: sql`SELECT t.id, t.nome AS label, concat_ws(' › ', 'Contas e extratos', p.nome) AS contexto, concat_ws(' ', t.nome, t.instituicao, t.identificacao) AS texto, t.id AS "alvoId", t."propriedadeId" FROM public."ContaFinanceira" t JOIN public."Propriedade" p ON p.id = t."propriedadeId"`,
+    consulta: sql`SELECT t.id, t.nome AS label, concat_ws(' › ', 'Contas e extratos', p.nome) AS contexto, concat_ws(' ', t.nome, t.instituicao, t.identificacao) AS texto, t.id AS "alvoId", t."propriedadeId" FROM public."ContaFinanceira" t JOIN public."Propriedade" p ON p.id = t."propriedadeId" WHERE p."modoFinanceiro" = 'CONTAS'`,
     caminho: r => `/financeiro/contas/${r.id}` },
   { tipo: "compromisso", grupo: "Compromissos", tab: "gastos", area: "financeiro", aba: "gastos", valores: true,
     consulta: sql`SELECT c.id, concat('Compromisso ', c.seq, ' — ', coalesce(pa.nome, o.descricao, c.tipo::text)) AS label, concat_ws(' › ', 'Financeiro', p.nome, to_char(c."dataVencimento", 'DD/MM/YYYY')) AS contexto, concat_ws(' ', c.seq::text, o.descricao, pa.nome, c.tipo::text) AS texto, c.id AS "alvoId", o."propriedadeId" FROM public."CompromissoFinanceiro" c JOIN public."Operacao" o ON o.id = c."operacaoId" JOIN public."Propriedade" p ON p.id = o."propriedadeId" LEFT JOIN public."Parceiro" pa ON pa.id = c."parceiroId"`,

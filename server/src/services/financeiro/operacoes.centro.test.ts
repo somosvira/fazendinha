@@ -5,6 +5,7 @@ import { uid } from "../../lib/uid.fixture.js";
 const mocks = vi.hoisted(() => ({
   transaction: vi.fn(), plano: vi.fn(), entradaValor: vi.fn(), saidaValor: vi.fn(),
   periodo: vi.fn(),
+  configuracao: vi.fn(),
   parceiro: vi.fn(),
   categoria: vi.fn(),
   centro: vi.fn(),
@@ -15,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   movimentoEstoqueFindMany: vi.fn(),
   movimentoEstoqueGroupBy: vi.fn(),
   auditoriaCreate: vi.fn(),
+  compromissoCreate: vi.fn(),
+  transacaoCreate: vi.fn(),
 }));
 
 vi.mock("../estoque/valorizacao.js", () => ({ travarValorizacaoTx: vi.fn(), planejarSaidaTx: mocks.plano, registrarEntradaValorizadaTx: mocks.entradaValor, registrarSaidaValorizadaTx: mocks.saidaValor, registrarInversoValorizadoTx: vi.fn() }));
@@ -22,6 +25,7 @@ vi.mock("../../db.js", () => {
   const tx = {
       $executeRaw: vi.fn().mockResolvedValue(0),
     periodoFinanceiro: { findUnique: mocks.periodo },
+    propriedade: { findUnique: mocks.configuracao },
     parceiro: { findFirst: mocks.parceiro },
     categoria: { findFirst: mocks.categoria },
     centroCusto: { findMany: mocks.centro, findFirst: async ({ where }: { where: { id: string } }) => ({ id: where.id, nome: "Logística", ativo: true }) },
@@ -29,6 +33,8 @@ vi.mock("../../db.js", () => {
     operacao: { create: mocks.operacaoCreate, findUniqueOrThrow: mocks.operacaoFindUniqueOrThrow },
     movimentoEstoque: { create: mocks.movimentoEstoqueCreate, findMany: mocks.movimentoEstoqueFindMany, groupBy: mocks.movimentoEstoqueGroupBy },
     auditoriaFinanceira: { create: mocks.auditoriaCreate },
+    compromissoFinanceiro: { create: mocks.compromissoCreate },
+    transacaoFinanceira: { create: mocks.transacaoCreate },
   };
   mocks.transaction.mockImplementation(async (fn: (t: unknown) => unknown) => fn(tx));
   return { prisma: { $transaction: mocks.transaction, propriedade: { findFirst: vi.fn().mockResolvedValue({ id: 1 }) } } };
@@ -58,6 +64,7 @@ beforeEach(() => {
   mocks.plano.mockResolvedValue({ metodo: "FIFO_AQUISICAO_V1", parcelas: [], valorTotal: new Prisma.Decimal(30), custoUnitario: new Prisma.Decimal(6) });
   mocks.movimentoEstoqueCreate.mockResolvedValue({ id: uid(900) });
   mocks.periodo.mockResolvedValue(null);
+  mocks.configuracao.mockResolvedValue({ modoFinanceiro: "CONTAS", bancosReferencia: [] });
   mocks.parceiro.mockResolvedValue(null);
   mocks.categoria.mockResolvedValue(null);
   mocks.centro.mockResolvedValue([]);
@@ -68,6 +75,43 @@ beforeEach(() => {
     ({ id: 99, itens: (data.itens as { create: unknown[] }).create.map((item, indice) => ({ id: 100 + indice, ...(item as object) })) }));
   mocks.operacaoFindUniqueOrThrow.mockImplementation(async () => ({ id: 99, itens: [], compromissos: [], transacoes: [], movimentosEstoque: [], documentos: [], parceiro: null }));
   mocks.auditoriaCreate.mockResolvedValue({});
+  mocks.transacaoCreate.mockResolvedValue({ id: uid(92) });
+});
+
+describe("parcela de entrada da operação em Gastos", () => {
+  const parcelas = [
+    { valor: 1000, dataVencimento: new Date("2026-10-10T00:00:00Z") },
+    { valor: 1000, dataVencimento: new Date("2026-11-10T00:00:00Z") },
+  ];
+  const operacao = {
+    ...baseServico, valorTotal: 3000, itens: [], parceiroId: uid(7),
+    financeiro: { condicao: "PARCIAL" as const, valorPago: 1000, bancoReferencia: "Banco Minas", parcelas },
+  };
+
+  beforeEach(() => {
+    mocks.configuracao.mockResolvedValue({ modoFinanceiro: "GASTOS", bancosReferencia: ["Banco Minas"] });
+    mocks.parceiro.mockResolvedValue({ id: uid(7), tipo: "FORNECEDOR", papeis: [{ papel: "PRESTADOR_SERVICO" }] });
+  });
+
+  it("vincula a entrada quitada à transação no mesmo lançamento e numera as parcelas futuras", async () => {
+    await criarOperacao(operacao, { origem: "direta" });
+    expect(mocks.transacaoCreate.mock.calls[0][0].data).toMatchObject({ operacaoId: 99, bancoReferencia: "Banco Minas", semMovimentoConta: true });
+    expect(mocks.transacaoCreate.mock.calls[0][0].data).not.toHaveProperty("movimentos");
+    expect(mocks.compromissoCreate.mock.calls.map(([{ data }]) => data)).toMatchObject([
+      { numeroParcela: 1, totalParcelas: 3, status: "LIQUIDADO", parcelaImediata: true, dataVencimento: baseServico.data,
+        liquidacoes: { create: { transacaoId: uid(92), valor: new Prisma.Decimal(1000) } } },
+      { numeroParcela: 2, totalParcelas: 3, dataVencimento: parcelas[0].dataVencimento, valorOriginal: new Prisma.Decimal(1000) },
+      { numeroParcela: 3, totalParcelas: 3, dataVencimento: parcelas[1].dataVencimento, valorOriginal: new Prisma.Decimal(1000) },
+    ]);
+  });
+
+  it("rejeita frações de centavo antes de gravar mesmo se a soma coincide", async () => {
+    await expect(criarOperacao({ ...operacao, financeiro: { ...operacao.financeiro, parcelas: [
+      { ...parcelas[0], valor: 1000.001 }, { ...parcelas[1], valor: 999.999 },
+    ] } })).rejects.toMatchObject({ code: "VALIDACAO", campo: "financeiro.parcelas.0.valor" });
+    expect(mocks.operacaoCreate).not.toHaveBeenCalled();
+    expect(mocks.compromissoCreate).not.toHaveBeenCalled();
+  });
 });
 
 describe("centro de custo efetivo do item — criarOperacao", () => {

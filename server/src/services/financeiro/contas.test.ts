@@ -4,7 +4,7 @@ import { uid } from "../../lib/uid.fixture.js";
 
 const mocks = vi.hoisted(() => ({
   contasFindMany: vi.fn(), movimentosFindMany: vi.fn(), findFirst: vi.fn(), update: vi.fn(), create: vi.fn(), count: vi.fn(), auditoria: vi.fn(), transaction: vi.fn(),
-  candidatasFindMany: vi.fn(), propriedade: vi.fn(), executarSql: vi.fn(),
+  candidatasFindMany: vi.fn(), propriedade: vi.fn(), configuracao: vi.fn(), executarSql: vi.fn(),
 }));
 
 vi.mock("../../db.js", () => {
@@ -13,7 +13,7 @@ vi.mock("../../db.js", () => {
     contaFinanceira: { findFirst: mocks.findFirst, findMany: mocks.candidatasFindMany, update: mocks.update, create: mocks.create },
     movimentoConta: { count: mocks.count, findMany: mocks.movimentosFindMany },
     auditoriaFinanceira: { create: mocks.auditoria },
-    propriedade: { findUniqueOrThrow: mocks.propriedade },
+    propriedade: { findUniqueOrThrow: mocks.propriedade, findUnique: mocks.configuracao },
   };
   mocks.transaction.mockImplementation(async (fn: (t: unknown) => unknown) => fn(tx));
   return { prisma: { contaFinanceira: { findMany: mocks.contasFindMany, findFirst: mocks.findFirst }, movimentoConta: { findMany: mocks.movimentosFindMany }, $transaction: mocks.transaction } };
@@ -56,23 +56,24 @@ describe("contas financeiras", () => {
     mocks.executarSql.mockResolvedValue(0);
     mocks.candidatasFindMany.mockResolvedValue([]);
     mocks.propriedade.mockResolvedValue({ nome: "Fazenda Horizonte" });
+    mocks.configuracao.mockResolvedValue({ modoFinanceiro: "CONTAS", bancosReferencia: [] });
   });
 
   it("consulta extrato no consolidado e recusa conta fora da propriedade selecionada", async () => {
     await listarExtrato(uid(1), null);
-    expect(mocks.findFirst).toHaveBeenLastCalledWith({ where: { id: uid(1) } });
+    expect(mocks.findFirst).toHaveBeenLastCalledWith({ where: { id: uid(1), propriedade: { modoFinanceiro: "CONTAS" } } });
     mocks.movimentosFindMany.mockClear();
     mocks.findFirst.mockResolvedValue(null);
     await expect(listarExtrato(uid(1), 2)).rejects.toMatchObject({ code: "NAO_ENCONTRADO" });
-    expect(mocks.findFirst).toHaveBeenLastCalledWith({ where: { id: uid(1), propriedadeId: 2 } });
+    expect(mocks.findFirst).toHaveBeenLastCalledWith({ where: { id: uid(1), propriedadeId: 2, propriedade: { modoFinanceiro: "CONTAS" } } });
     expect(mocks.movimentosFindMany).not.toHaveBeenCalled();
   });
 
   it("extrato geral filtra pela propriedade da conta e ordena por data e movimento", async () => {
     await listarExtratoGeral(2);
-    expect(mocks.movimentosFindMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { conta: { propriedadeId: 2 } }, orderBy: [{ transacao: { data: "desc" } }, { seq: "desc" }] }));
+    expect(mocks.movimentosFindMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { conta: { propriedadeId: 2, propriedade: { modoFinanceiro: "CONTAS" } } }, orderBy: [{ transacao: { data: "desc" } }, { seq: "desc" }] }));
     await listarExtratoGeral(null);
-    expect(mocks.movimentosFindMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { conta: {} } }));
+    expect(mocks.movimentosFindMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { conta: { propriedade: { modoFinanceiro: "CONTAS" } } } }));
   });
 
   it("inclui a transação revertida (com id, tipo, descrição e operação) nos extratos individual e geral", async () => {
@@ -154,8 +155,18 @@ describe("contas financeiras", () => {
       { ...anterior, id: uid(2), movimentos: [] },
     ]);
     const [com, sem] = await listarContas(1, true);
+    expect(mocks.contasFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: { propriedadeId: 1, propriedade: { modoFinanceiro: "CONTAS" } } }));
     expect(com.saldoAtual.toNumber()).toBe(120); expect(com.temMovimentos).toBe(true);
     expect(sem.saldoAtual.toNumber()).toBe(50); expect(sem.temMovimentos).toBe(false);
+  });
+
+  it("bloqueia criação e alteração da conta no sítio em modo Gastos", async () => {
+    mocks.configuracao.mockResolvedValue({ modoFinanceiro: "GASTOS", bancosReferencia: ["Banco Horizonte"] });
+    await expect(criarConta(novaBancaria)).rejects.toMatchObject({ code: "CONFLITO" });
+    await expect(atualizarConta(uid(1), 1, { ativo: false })).rejects.toMatchObject({ code: "CONFLITO" });
+    expect(mocks.candidatasFindMany).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
   });
 
   it("mostra candidata inativa no escopo da escrita e audita a confirmação sem persistir o token", async () => {
@@ -243,9 +254,13 @@ describe("contas financeiras", () => {
     const chegouNaTrava = sinal();
     const podeConsultar = sinal();
     const candidatas: (typeof bancaria)[] = [];
-    mocks.executarSql.mockResolvedValueOnce(1).mockImplementationOnce(async () => {
-      chegouNaTrava.concluir();
-      await podeConsultar.promessa;
+    let travasCadastro = 0;
+    mocks.executarSql.mockImplementation(async (_sql: TemplateStringsArray, chave: string) => {
+      if (chave === "fin-cadastro-contas:1" && ++travasCadastro === 2) {
+        chegouNaTrava.concluir();
+        await podeConsultar.promessa;
+      }
+      return 0;
     });
     mocks.candidatasFindMany.mockImplementation(async () => candidatas);
     mocks.create.mockImplementationOnce(async () => {
@@ -264,7 +279,7 @@ describe("contas financeiras", () => {
     expect((await segunda).contas[0].id).toBe(bancaria.id);
     expect(mocks.create).toHaveBeenCalledOnce();
     expect(mocks.auditoria).toHaveBeenCalledOnce();
-    expect(mocks.executarSql.mock.calls.map(([, chave]) => chave)).toEqual(["fin-cadastro-contas:1", "fin-cadastro-contas:1"]);
+    expect(mocks.executarSql.mock.calls.map(([, chave]) => chave).filter(chave => chave === "fin-cadastro-contas:1")).toHaveLength(2);
     for (const [, opcoes] of mocks.transaction.mock.calls) expect(opcoes).toEqual({ isolationLevel: "ReadCommitted" });
   });
 });

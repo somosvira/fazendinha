@@ -4,7 +4,7 @@
  * no storage. Usa as fontes padrão Helvetica/Helvetica-Bold com WinAnsiEncoding
  * (acentos do português) e quebra páginas repetindo o cabeçalho das tabelas.
  */
-import type { SnapshotRelatorio } from "./relatorios.calc.js";
+import type { SnapshotRelatorioEmitido } from "./relatorios.calc.js";
 import { ROTULO_STATUS, ROTULO_TIPO } from "./relatorios.calc.js";
 
 const LARGURA_PAGINA = 595.28;
@@ -234,15 +234,20 @@ const data = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 const dataHora = (iso: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(iso));
 const lista = (itens: string[]) => itens.length ? itens.join(", ") : "Todos";
 const REGIME: Record<string, string> = { ambos: "Realizado + compromissos em aberto", realizado: "Somente realizado (caixa)", previsto: "Somente compromissos em aberto" };
+const CLASSIFICACAO: Record<string, string> = { CUSTEIO: "Custeio", INVESTIMENTO: "Investimento", SEM_CLASSIFICACAO: "Não classificada" };
 
-export function gerarPdfRelatorio(snapshot: SnapshotRelatorio): Buffer {
+export function gerarPdfRelatorio(snapshot: SnapshotRelatorioEmitido): Buffer {
   const { gerencial: g, composicao: c, filtros, configuracao } = snapshot;
-  const filtrado = [filtros.tipos, filtros.status, filtros.centrosCusto, filtros.parceiros ?? [], filtros.categorias, filtros.grupos ?? []].some((itens) => itens.length > 0);
+  const gruposSelecionados = snapshot.versao === 1 ? snapshot.filtros.classificacoes : filtros.grupos ?? [];
+  const filtrado = [filtros.tipos, filtros.status, filtros.centrosCusto, filtros.parceiros ?? [], filtros.categorias, gruposSelecionados].some((itens) => itens.length > 0);
   const doc = new DocumentoPdf();
 
   doc.titulo(snapshot.nome);
   doc.paragrafo(`${snapshot.propriedade?.nome ?? "Todas as propriedades"} · ${data(configuracao.dataInicio)} a ${data(configuracao.dataFim)} · ${REGIME[configuracao.regime]}`, 9, 0.2);
-  doc.paragrafo(`Gerado em ${dataHora(snapshot.geradoEm)} por ${snapshot.autor}. Valores extraídos das operações, compromissos e movimentos registrados até a emissão.`, 8, 0.45);
+  doc.paragrafo(`Gerado em ${dataHora(snapshot.geradoEm)} por ${snapshot.autor}. Valores extraídos das operações, compromissos e lançamentos realizados até a emissão.`, 8, 0.45);
+  if (snapshot.dadosBancariosOcultos) {
+    doc.paragrafo("Versão de consulta no modo Gastos. Os dados e saldos das contas bancárias foram ocultados.", 9, 0.2);
+  }
 
   doc.secao("Filtros aplicados");
   doc.pares([
@@ -251,7 +256,7 @@ export function gerarPdfRelatorio(snapshot: SnapshotRelatorio): Buffer {
     ["Centros de custo", lista(filtros.centrosCusto)],
     ["Parceiros", lista(filtros.parceiros ?? [])],
     ["Categorias", lista(filtros.categorias)],
-    ["Grupos de categorias", lista(filtros.grupos ?? [])],
+    [snapshot.versao === 1 ? "Classificação" : "Grupos de categorias", lista(gruposSelecionados)],
   ]);
 
   doc.secao("Resumo");
@@ -261,12 +266,19 @@ export function gerarPdfRelatorio(snapshot: SnapshotRelatorio): Buffer {
   if (g.resumo.saldoContasFinal != null) resumo.push([filtrado ? "Saldo final das contas (sem filtros)" : "Saldo final das contas", dinheiro(g.resumo.saldoContasFinal)]);
   doc.pares(resumo);
 
-  doc.secao("Compras e serviços por grupo de categorias");
-  doc.paragrafo("Itens de compras e serviços confirmados, pela data da operação, no grupo atual de cada categoria.", 7.5, 0.45);
+  const porGrupo = snapshot.versao === 1 ? [
+    { nome: CLASSIFICACAO.CUSTEIO, total: snapshot.composicao.despesas.custeio },
+    { nome: CLASSIFICACAO.INVESTIMENTO, total: snapshot.composicao.despesas.investimento },
+    { nome: CLASSIFICACAO.SEM_CLASSIFICACAO, total: snapshot.composicao.despesas.semClassificacao },
+  ].filter((grupo) => Number(grupo.total) !== 0).map((grupo) => ({
+    ...grupo, pct: Number(c.despesas.total) ? 100 * Number(grupo.total) / Number(c.despesas.total) : 0,
+  })) : snapshot.composicao.despesas.porGrupo;
+  doc.secao(snapshot.versao === 1 ? "Compras e serviços por classificação" : "Compras e serviços por grupo de categorias");
+  doc.paragrafo("Itens de compras e serviços confirmados, pela data da operação.", 7.5, 0.45);
   doc.tabela(
-    [{ titulo: "Grupo", largura: 330 }, { titulo: "Total", largura: 110, alinhamento: "direita" }, { titulo: "%", largura: 60, alinhamento: "direita" }],
-    c.despesas.porGrupo.map((item) => [item.nome, dinheiro(item.total), percentual(item.pct)]),
-    { rodape: ["Total", dinheiro(c.despesas.total), c.despesas.porGrupo.length ? "100%" : ""] },
+    [{ titulo: snapshot.versao === 1 ? "Classificação" : "Grupo", largura: 330 }, { titulo: "Total", largura: 110, alinhamento: "direita" }, { titulo: "%", largura: 60, alinhamento: "direita" }],
+    porGrupo.map((item) => [item.nome, dinheiro(item.total), percentual(item.pct)]),
+    { rodape: ["Total", dinheiro(c.despesas.total), porGrupo.length ? "100%" : ""] },
   );
 
   doc.secao("Compras e serviços por categoria");
@@ -299,7 +311,8 @@ export function gerarPdfRelatorio(snapshot: SnapshotRelatorio): Buffer {
 
   if (g.resultado) {
     doc.secao("Resultado do caixa por natureza");
-    doc.pares([["Receitas", dinheiro(g.resultado.receita)], ["Despesas", dinheiro(g.resultado.despesa)], ["Resultado", dinheiro(g.resultado.resultado)]]);
+    const despesa = "despesa" in g.resultado ? g.resultado.despesa : g.resultado.custeio + g.resultado.investimento;
+    doc.pares([["Receitas", dinheiro(g.resultado.receita)], ["Despesas", dinheiro(despesa)], ["Resultado", dinheiro(g.resultado.resultado)]]);
   }
 
   doc.secao("Operações confirmadas por tipo");
@@ -322,7 +335,9 @@ export function gerarPdfRelatorio(snapshot: SnapshotRelatorio): Buffer {
 
   if (g.saldoContas) {
     doc.secao(filtrado ? "Saldo das contas (sem filtros)" : "Saldo das contas");
-    doc.paragrafo("Saldo histórico de todas as contas da fazenda, inclusive inativas e fora do saldo geral. A disponibilidade atual da visão geral considera somente contas ativas incluídas nesse total.");
+    doc.paragrafo(g.saldoContas.somenteSitiosModoContas
+      ? "Saldos dos sítios no modo Contas, inclusive contas inativas e fora do saldo geral."
+      : "Saldo histórico de todas as contas da fazenda, inclusive inativas e fora do saldo geral. A disponibilidade atual da visão geral considera somente contas ativas incluídas nesse total.");
     doc.tabela(
       [{ titulo: "Conta", largura: 150 }, { titulo: "Saldo inicial", largura: 85, alinhamento: "direita" }, { titulo: "Entradas", largura: 85, alinhamento: "direita" }, { titulo: "Saídas", largura: 85, alinhamento: "direita" }, { titulo: "Saldo final", largura: 95, alinhamento: "direita" }],
       g.saldoContas.contas.map((conta) => [conta.nome, dinheiro(conta.saldoInicial), dinheiro(conta.entradas), dinheiro(conta.saidas), dinheiro(conta.saldoFinal)]),
@@ -339,10 +354,10 @@ export function gerarPdfRelatorio(snapshot: SnapshotRelatorio): Buffer {
     c.linhas.map((linha) => [
       data(linha.data),
       `${ROTULO_TIPO[linha.tipo] ?? linha.tipo}${linha.status === "CONFIRMADA" ? "" : ` (${ROTULO_STATUS[linha.status] ?? linha.status})`}`,
-      [`OP-${String(linha.operacaoNumero).padStart(4, "0")}`, linha.item ?? linha.descricao].filter(Boolean).join(" · "),
+      [`OP-${String(linha.operacaoNumero ?? linha.operacaoId).padStart(4, "0")}`, linha.item ?? linha.descricao].filter(Boolean).join(" · "),
       linha.quantidade ? `${linha.quantidade}${linha.unidade ? ` ${linha.unidade}` : ""}` : "—",
       linha.categoria, linha.centroCusto,
-      linha.grupo,
+      "grupo" in linha ? linha.grupo : CLASSIFICACAO[linha.classificacao ?? "SEM_CLASSIFICACAO"],
       dinheiro(linha.valor),
     ]),
     { tamanho: 7 },

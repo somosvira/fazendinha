@@ -41,7 +41,9 @@ export function RelatorioFinanceiroAnalises({ snapshot, informacao, secaoDestino
 }) {
   const dto = snapshot.gerencial;
   const realizado = dto.meta.regime !== "previsto";
-  const contas = realizado ? dto.saldoContas : null;
+  const gastos = dto.meta.modoFinanceiro === "GASTOS";
+  const contas = realizado && !gastos && !snapshot.dadosBancariosOcultos ? dto.saldoContas : null;
+  const tituloRealizado = gastos ? "Pagamentos e recebimentos" : "Caixa realizado";
   const fluxo = realizado ? dto.entradasSaidas : null;
   const resultado = realizado ? dto.resultado : null;
   const pagamentos = realizado ? dto.categorias : null;
@@ -57,7 +59,7 @@ export function RelatorioFinanceiroAnalises({ snapshot, informacao, secaoDestino
   const [mostrarZeradas, setMostrarZeradas] = useState(false);
   const [mostrarMeses, setMostrarMeses] = useState(false);
   const grupos: { id: Grupo; titulo: string }[] = [
-    ...(contas || fluxo || resultado ? [{ id: "caixa" as const, titulo: "Caixa realizado" }] : []),
+    ...(contas || fluxo || resultado ? [{ id: "caixa" as const, titulo: tituloRealizado }] : []),
     { id: "compras", titulo: "Compras e despesas" },
     ...(compromissos ? [{ id: "compromissos" as const, titulo: "Compromissos" }] : []),
     { id: "conferencia", titulo: "Conferência" },
@@ -102,8 +104,8 @@ export function RelatorioFinanceiroAnalises({ snapshot, informacao, secaoDestino
   return <div ref={raiz} className="relatorio-analises-conteudo">
     <nav ref={indice} className="analise-indice" aria-label="Seções das análises">{grupos.map(grupo => <button key={grupo.id} type="button" aria-current={ativo === grupo.id ? "location" : undefined} onClick={() => ir(grupo.id)}>{grupo.titulo}</button>)}</nav>
     {(contas || fluxo || resultado) && <section className="analise-grupo" data-analise-grupo="caixa" aria-labelledby="rg-sec-caixa">
-      <header className="analise-grupo-titulo"><h2 id="rg-sec-caixa" tabIndex={-1}>Caixa realizado</h2><span className="analise-regime analise-regime-realizado">Realizado</span>{informacao("Caixa realizado", "Movimentos liquidados no recorte salvo. Entradas podem incluir aportes e esta leitura não representa lucro. O saldo histórico inclui a abertura e todas as contas da fazenda, sem os filtros aplicados às operações.")}</header>
-      {contas && <Quadro titulo="Saldo por conta" id="analise-contas" itens={contas.contas} chaveDe={conta => conta.id} rodape={{ conta: "Total", inicial: brl(contas.total.saldoInicial), entradas: brl(contas.total.entradas), saidas: brl(contas.total.saidas), final: brl(contas.total.saldoFinal) }} colunas={[
+      <header className="analise-grupo-titulo"><h2 id="rg-sec-caixa" tabIndex={-1}>{tituloRealizado}</h2><span className="analise-regime analise-regime-realizado">Realizado</span>{informacao(tituloRealizado, gastos ? "Pagamentos e recebimentos confirmados no recorte salvo, com o efeito dos estornos." : contas?.somenteSitiosModoContas ? "Pagamentos e recebimentos realizados no recorte salvo. O saldo histórico cobre os sítios que usam Contas e extratos." : "Movimentos liquidados no recorte salvo. Entradas podem incluir aportes e esta leitura não representa lucro. O saldo histórico inclui a abertura e todas as contas da fazenda, sem os filtros aplicados às operações.")}</header>
+      {contas && <Quadro titulo={contas.somenteSitiosModoContas ? "Saldo dos sítios com contas" : "Saldo por conta"} id="analise-contas" itens={contas.contas} chaveDe={conta => conta.id} rodape={{ conta: "Total", inicial: brl(contas.total.saldoInicial), entradas: brl(contas.total.entradas), saidas: brl(contas.total.saidas), final: brl(contas.total.saldoFinal) }} colunas={[
         { chave: "conta", titulo: "Conta", principal: true, larguraMinima: 150, celula: conta => conta.nome },
         { chave: "inicial", titulo: "Saldo inicial", alinhamento: "direita", celula: conta => brl(conta.saldoInicial) },
         { chave: "entradas", titulo: "Entradas", alinhamento: "direita", celula: conta => brl(conta.entradas) },
@@ -121,7 +123,7 @@ export function RelatorioFinanceiroAnalises({ snapshot, informacao, secaoDestino
           { chave: "atividade", titulo: "Atividade", principal: true, larguraMinima: 75, celula: item => ROTULO_ATIVIDADE[item.atividade] ?? item.atividade },
           { chave: "entradas", titulo: "Entradas", alinhamento: "direita", larguraMinima: 95, celula: item => brl(item.receita) },
           { chave: "despesas", titulo: "Despesas", alinhamento: "direita", larguraMinima: 90, celula: item => brl(item.despesa) },
-          { chave: "resultado", titulo: "Resultado do caixa", alinhamento: "direita", larguraMinima: 105, celula: item => brl(item.resultado) },
+          { chave: "resultado", titulo: gastos ? "Resultado" : "Resultado do caixa", alinhamento: "direita", larguraMinima: 105, celula: item => brl(item.resultado) },
         ]}>{informacao("Entradas e despesas por atividade", "Entradas de caixa podem incluir aportes. Esta leitura não representa lucro. Atividades sem movimentação permanecem disponíveis pelo controle de exibição; os totais salvos nunca mudam.")}</Quadro></div>}
       </div>}
     </section>}

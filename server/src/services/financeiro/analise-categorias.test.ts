@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { beforeEach, expect, it, vi } from "vitest";
 import { analisarCategorias } from "./analise-categorias.js";
 const { findMany } = vi.hoisted(() => ({ findMany: vi.fn() }));
-vi.mock("../../db.js", () => ({ prisma: { movimentoConta: { findMany } } }));
+vi.mock("./lancamentos-realizados.js", () => ({ consultarLancamentosRealizados: findMany }));
 beforeEach(() => vi.resetAllMocks());
 const movimento = (id: string, tipo: string, direcao: string, valor: string, original?: string) => ({
   id, contaId: "conta", direcao, valor: new Prisma.Decimal(valor),
@@ -20,7 +20,7 @@ it("reconcilia pagamentos avulsos, retiradas e estornos com o dashboard e inclui
   const resultado = await analisarCategorias({ inicio: "2026-10-08", fim: "2026-10-08", base: "pagamentos" }, 7);
   expect(resultado.total).toBe("105.15");
   expect(resultado.linhas.map(item => item.valor)).toEqual(["100.10", "25.05", "-20.00"]);
-  expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { transacao: { propriedadeId: 7, data: { gte: new Date("2026-10-08T00:00:00Z"), lte: new Date("2026-10-08T23:59:59.999Z") } } } }));
+  expect(findMany).toHaveBeenCalledWith(expect.anything(), 7, new Date("2026-10-08T00:00:00Z"), new Date("2026-10-08T23:59:59.999Z"));
 });
 it("filtra categoria sem incluir valores avulsos em categorias vinculadas", async () => {
   findMany.mockResolvedValue([movimento("pagamento", "PAGAMENTO", "SAIDA", "100")]);

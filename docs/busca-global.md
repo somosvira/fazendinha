@@ -2,6 +2,10 @@
 
 A busca global (`Ctrl/⌘ K` ou botão Buscar no Terrano no cabeçalho) reúne registros reais, páginas e atalhos dos domínios ativos. Os filtros Tudo, Registros, Páginas e Ações conservam o termo digitado. Quando os registros encontrados são de mais de uma família, uma segunda linha de mini abas (Todos, Animais, Reprodução, Sanidade, Leite, Nutrição, Financeiro, Estoque, Cadastros, Administração) mostra a contagem de cada família e restringe a lista a ela, sem páginas nem ações. Os registros aparecem agrupados nessa ordem, então o animal vem antes dos fatos e documentos ligados a ele. A família vem do `tipo` em `client/src/lib/searchIndex.ts`; programações seguem a aba de destino. Mudar o termo ou o filtro volta para Todos. O desenho aprovado está em `client/mockups/busca-global/index.html`; seus dados são ilustrativos e não provam disponibilidade.
 
+## Gastos e pagamentos por sítio
+
+O destino **Modo de operação financeira** abre a configuração do Financeiro. Cada compra continua acessível pela operação, e cada parcela, inclusive a entrada quitada, pelo compromisso. Pagamentos e recebimentos avulsos registrados sem conta abrem em Operações pela transação exata. O servidor filtra as contas bancárias pelo modo atual da propriedade também no consolidado. Os nomes opcionais de bancos são referências da configuração do sítio e podem ser consultados no pagamento correspondente.
+
 ## Busca exclusiva de animais
 
 O botão Buscar animal do cabeçalho e `Ctrl/⌘ Shift K` abrem um modal centralizado com a tabela do rebanho já carregada, mesmo sem termo. A consulta reutiliza `GET /api/pecuaria/rebanho/animais` com `situacao=TODOS`, `comContexto=true`, ordenação crescente por brinco e páginas de 20 animais. Não carrega o rebanho inteiro no navegador. A busca global `Ctrl/⌘ K` conserva seu catálogo, fontes, limites e endpoint anteriores; o parâmetro `tipos=animal` de `/api/busca` continua disponível, mas não alimenta esta tabela.

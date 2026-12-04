@@ -2,9 +2,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { LiquidarCompromissoModal } from "./LiquidarCompromissoModal";
-import { anexarDocumentoOperacao, liquidarCompromisso, type Compromisso, type Conta } from "./novo-api";
+import { anexarDocumentoOperacao, liquidarCompromisso, obterConfiguracaoGastos, type Compromisso, type Conta } from "./novo-api";
 
-vi.mock("./novo-api", () => ({ anexarDocumentoOperacao: vi.fn(), liquidarCompromisso: vi.fn() }));
+vi.mock("./novo-api", () => ({ anexarDocumentoOperacao: vi.fn(), liquidarCompromisso: vi.fn(), obterConfiguracaoGastos: vi.fn() }));
 const compromisso = { id: "compromisso", tipo: "PAGAR", saldoPendente: "100.00", dataVencimento: "2026-09-30", parceiro: null, operacao: { id: "operacao", descricao: "Energia" } } as Compromisso;
 const contas = [{ id: "conta", nome: "Banco", ativo: true, saldoAtual: "500" }] as Conta[];
 beforeEach(() => { vi.resetAllMocks(); HTMLElement.prototype.scrollIntoView = vi.fn(); });
@@ -56,4 +56,23 @@ it("rejeita formatos e tamanhos inválidos e permite remover antes do envio", ()
   fireEvent.click(screen.getByRole("button", { name: "Remover nota fiscal" }));
   expect(screen.queryByText("nota.pdf")).toBeNull();
   expect(anexarDocumentoOperacao).not.toHaveBeenCalled();
+});
+
+it("liquida no sítio do compromisso em Gastos sem exigir banco e conserva a chave após falha", async () => {
+  vi.mocked(obterConfiguracaoGastos).mockResolvedValue({ versao: "v1", modo: "GASTOS", bancos: ["Sicredi"] });
+  vi.mocked(liquidarCompromisso).mockRejectedValueOnce(new Error("Conexão interrompida")).mockResolvedValue({});
+  const onLiquidado = vi.fn();
+  render(<LiquidarCompromissoModal compromisso={{ ...compromisso, propriedadeId: 12, modoFinanceiro: "GASTOS" }} contas={contas} onClose={vi.fn()} onLiquidado={onLiquidado} onErro={vi.fn()} />);
+  expect(screen.queryByRole("combobox", { name: "Conta" })).toBeNull();
+  expect(screen.getByRole("combobox", { name: "Banco (opcional)" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar pagamento" }));
+  await screen.findByText("Conexão interrompida");
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar pagamento" }));
+  await waitFor(() => expect(onLiquidado).toHaveBeenCalledOnce());
+  const [primeira, segunda] = vi.mocked(liquidarCompromisso).mock.calls;
+  expect(primeira).toEqual(segunda);
+  expect(primeira[0]).toBe(compromisso.id);
+  expect(primeira[1]).toEqual({ chave: expect.any(String), data: expect.any(String), formaPagamento: "PIX", valor: 100 });
+  expect(primeira[2]).toBe(12);
+  expect(obterConfiguracaoGastos).toHaveBeenCalledWith(12, expect.any(AbortSignal));
 });

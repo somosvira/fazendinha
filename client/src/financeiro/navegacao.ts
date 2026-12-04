@@ -11,3 +11,9 @@ export function linkOperacaoFinanceira(id: string, returnTo?: string): string {
   const retorno = validarRetornoInterno(returnTo);
   return `/financeiro/operacoes/${encodeURIComponent(id)}${retorno ? `?${new URLSearchParams({ returnTo: retorno })}` : ""}`;
 }
+
+export function linkTransacaoAvulsa(id?: string) {
+  const params = new URLSearchParams({ visao: "avulsos" });
+  if (id) params.set("transacao", id);
+  return `/financeiro/operacoes?${params}`;
+}

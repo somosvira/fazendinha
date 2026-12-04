@@ -6,8 +6,8 @@
  *   - previsto   = ABERTO, não estornado (compromissos), por dataVencimento;
  *   - transferências identificadas pela transação movem saldo de conta mas não
  *     entram em entradas/saídas/resultado — mesma regra do Dashboard;
- *   - estornos e LIQUIDADO_PARCIAL nunca entram em totais; aparecem só em
- *     "operações por tipo" para auditoria.
+ *   - a análise recebe estornos como linhas negativas na natureza original;
+ *     a auditoria recebe a marca do evento de estorno e o valor absoluto.
  * Somas acumulam em centavos inteiros para não acumular erro de ponto flutuante.
  */
 import { SEM_VINCULO } from "../lib/ids.js";

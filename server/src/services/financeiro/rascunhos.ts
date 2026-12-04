@@ -8,7 +8,8 @@ import { contarItensAnimais } from "./compra-animais.js";
 import { timeoutTransacaoAnimais, transacaoPecuaria } from "../pecuaria/transacao.js";
 import { auditar, FinanceiroError } from "./regras.js";
 import { MAX_ANIMAIS_POR_OPERACAO, operacaoSchema, type rascunhoOperacaoSchema } from "./schemas.js";
-import { includeOperacaoConfirmada } from "./idempotencia.js";
+import { compromissosConfirmados, includeOperacaoConfirmada } from "./idempotencia.js";
+import { movimentosContaVisiveis } from "./configuracao-gastos.js";
 
 type SalvarRascunhoInput = z.infer<typeof rascunhoOperacaoSchema> & {
   propriedadeId: number;
@@ -129,8 +130,8 @@ export async function confirmarRascunho(propriedadeId: number, usuarioId: number
     return tx.operacao.findUniqueOrThrow({
       where: { id: operacao.id },
       include: {
-        parceiro: true, itens: true, compromissos: true,
-        transacoes: { include: { movimentos: true } }, movimentosEstoque: true,
+        parceiro: true, itens: true, compromissos: compromissosConfirmados,
+        transacoes: { include: { movimentos: movimentosContaVisiveis } }, movimentosEstoque: true,
         documentos: { select: documentoRascunhoPublico },
       },
     });

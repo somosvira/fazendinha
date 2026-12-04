@@ -85,7 +85,9 @@ Imagens PNG/JPEG/WebP, PDF e áudio podem ser escolhidos ou arrastados para o co
 
 Rotas protegidas: `GET /api/assistente/conversas`, `GET /api/assistente/conversas/:id` e `PUT /api/assistente/conversas`. O servidor resolve usuário/sítio, rejeita identidade enviada pelo cliente e filtra por proprietário, fazenda e permissões atuais. Conteúdo salvo é apresentação privada, nunca resposta confiável para executar ferramentas. Após mudança de permissões, o histórico anterior não é devolvido. O modelo continua recebendo somente perguntas, sem reenvio de respostas financeiras. A migration `20261102190000_conversas_assistente` cria tabela, FKs, índice e constraint do JSON; nenhum seed/reset é necessário.
 
-Ouvir usa `POST /api/assistente/ouvir` com autorização curta assinada pelo servidor para o texto que acabou de produzir. Ela vincula usuário, sítio, permissões e expiração de quinze minutos; não aceita texto livre do navegador. Compartilha o limite por usuário e a síntese Cedar. Tokens não são salvos: respostas retomadas do histórico precisam de nova consulta para nova locução.
+Ao abrir o histórico, o servidor confere quais sítios ainda permitem consultar saldos. Uma conversa com dados bancários de um sítio em Gastos fica indisponível, inclusive pelo título. A equipe pode iniciar outra conversa. Quando o acesso e o modo permitem novamente, o histórico original pode ser retomado. No consolidado antigo, se a origem dos saldos não puder ser identificada, a consulta exige cobertura de Contas em todos os sítios que possam ter contribuído.
+
+Ouvir usa `POST /api/assistente/ouvir` com autorização curta assinada pelo servidor para o texto que acabou de produzir. Ela vincula usuário, sítio, permissões, configuração financeira e expiração de quinze minutos; não aceita texto livre do navegador. Compartilha o limite por usuário e a síntese Cedar. Tokens não são salvos: respostas retomadas do histórico precisam de nova consulta para nova locução.
 
 ## Editar: pesagem individual com confirmação
 

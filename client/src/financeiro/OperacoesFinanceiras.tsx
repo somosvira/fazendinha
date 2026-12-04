@@ -1,3 +1,6 @@
+import { TransacoesAvulsas } from "./TransacoesAvulsas";
+import { SubTabs } from "../components/SubTabs";
+import { modoDoSitio } from "./lib/modo-financeiro";
 import { limparCachePendenteContexto } from "./cacheCadastroAnimal";
 import { ArremateSimulado } from "./ArremateSimulado";
 import { getPropriedadeAtiva } from "../propriedadeScope";
@@ -19,7 +22,7 @@ import { MoreHorizontal, FilePenLine, Plus, Search, Settings2 } from "lucide-rea
 import { PeriodoFinanceiroControl } from "./PeriodoFinanceiroControl";
 import { periodoInicial } from "./lib/periodo";
 import { entradaDeNovaOperacao, isNovaOperacaoFinanceira, parseOperacaoFinanceiraId, URL_NOVA_OPERACAO } from "../router";
-import { descartarRascunhoOperacao, listarOperacoes, obterConfiguracoesFinanceiras, obterRascunhoOperacao, type ConfiguracoesFinanceiras, type Operacao } from "./novo-api";
+import { descartarRascunhoOperacao, listarOperacoes, obterConfiguracoesFinanceiras, obterRascunhoOperacao, type ConfiguracoesFinanceiras, type Operacao, type CoberturaModosFinanceiros } from "./novo-api";
 import { enfileirarSalvamentoRascunho, useRascunhoAtivo } from "./rascunhoAtivo";
 import { FormOperacao } from "./FormOperacao";
 import { OperacaoFinanceiraDetalhe } from "./OperacaoFinanceiraDetalhe";
@@ -66,7 +69,7 @@ const COLUNAS: ColunaTabela<Operacao>[] = [
   { chave: "valor", titulo: "Valor", alinhamento: "direita", larguraMinima: 112, celula: (operacao) => <strong className="whitespace-nowrap font-semibold">{operacao.valorTotal == null ? "—" : brl(operacao.valorTotal)}</strong> },
 ];
 
-export function OperacoesFinanceiras({ podeLancar = true }: { podeLancar?: boolean }) {
+export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true, cobertura }: { podeLancar?: boolean; podeVerValores?: boolean; cobertura?: CoberturaModosFinanceiros | null }) {
   const [conferirArremate, setConferirArremate] = useState(false);
   const podeRascunho = podeVerValoresFinanceiros();
   const [carregou, setCarregou] = useState(false);
@@ -105,14 +108,16 @@ export function OperacoesFinanceiras({ podeLancar = true }: { podeLancar?: boole
     const alvo = url.pathname + url.search + url.hash;
     if (alvo !== window.location.pathname + window.location.search + window.location.hash) window.history.replaceState(window.history.state, "", alvo);
   }, [efeito]);
+  const [visao, setVisao] = useState<"operacoes" | "avulsos">(() => new URLSearchParams(window.location.search).get("visao") === "avulsos" ? "avulsos" : "operacoes");
   const [detalheId, setDetalheId] = useState<string | null>(() => typeof window === "undefined" ? null : parseOperacaoFinanceiraId(window.location.pathname));
   const [retorno, setRetorno] = useState(() => validarRetornoInterno(new URLSearchParams(window.location.search).get("returnTo")));
   // O rascunho vem da store compartilhada (a mesma do atalho da sidebar):
   // obterRascunhoOperacao a atualiza, e cada autosave também.
-  const carregar = useCallback(async (vigente: () => boolean = () => true) => { setLoading(true); setErro(null); try { const [ops, cfg] = await Promise.all([listarOperacoes({ inicio, fim }), podeLancar ? obterConfiguracoesFinanceiras() : Promise.resolve(null), podeLancar && podeRascunho ? obterRascunhoOperacao() : Promise.resolve(null)]); if (vigente()) { setItens(ops); setConfig(cfg); } } catch (e) { if (vigente()) setErro(e instanceof Error ? e.message : String(e)); } finally { if (vigente()) { setLoading(false); setCarregou(true); } } }, [inicio, fim, podeLancar, podeRascunho]);
+  const carregar = useCallback(async (vigente: () => boolean = () => true) => { setLoading(true); setErro(null); try { const [ops, cfg] = await Promise.all([visao === "operacoes" ? listarOperacoes({ inicio, fim }) : Promise.resolve([]), podeLancar ? obterConfiguracoesFinanceiras() : Promise.resolve(null), podeLancar && podeRascunho && visao === "operacoes" ? obterRascunhoOperacao() : Promise.resolve(null)]); if (vigente()) { setItens(ops); setConfig(cfg); } } catch (e) { if (vigente()) setErro(e instanceof Error ? e.message : String(e)); } finally { if (vigente()) { setLoading(false); setCarregou(true); } } }, [inicio, fim, podeLancar, podeRascunho, visao]);
   useEffect(() => { let ativo = true; void carregar(() => ativo); return () => { ativo = false; }; }, [carregar]);
   useEffect(() => {
     const onPop = (evento: PopStateEvent) => {
+      setVisao(new URLSearchParams(window.location.search).get("visao") === "avulsos" ? "avulsos" : "operacoes");
       setDetalheId(parseOperacaoFinanceiraId(window.location.pathname)); setForm(isNovaOperacaoFinanceira(window.location.pathname));
       setRetorno(validarRetornoInterno(new URLSearchParams(window.location.search).get("returnTo")));
       // Atalhos para o rascunho (sidebar, Compromissos) substituem uma correção em curso.
@@ -147,7 +152,7 @@ export function OperacoesFinanceiras({ podeLancar = true }: { podeLancar?: boole
   const continuarRascunho = () => abrirFormulario();
   const corrigir = (operacao: Operacao) => abrirFormulario(operacao);
 
-  if (detalheId != null) return <OperacaoFinanceiraDetalhe operacaoId={detalheId} onVoltar={voltar} urlVoltar={retorno ?? "/financeiro/operacoes"} rotuloVoltar={retorno?.startsWith("/pecuaria/rebanho/sanidade") ? "Voltar à Sanidade" : retorno?.startsWith("/estoque") ? "Voltar ao Estoque" : undefined} onAbrir={abrirDetalhe} onCorrigir={corrigir} podeLancar={podeLancar} />;
+  if (detalheId != null) return <OperacaoFinanceiraDetalhe operacaoId={detalheId} onVoltar={voltar} urlVoltar={retorno ?? "/financeiro/operacoes"} rotuloVoltar={retorno?.startsWith("/pecuaria/rebanho/sanidade") ? "Voltar à Sanidade" : retorno?.startsWith("/estoque") ? "Voltar ao Estoque" : undefined} onAbrir={abrirDetalhe} onCorrigir={corrigir} podeLancar={podeLancar} cobertura={config ?? cobertura} config={config} />;
   if (loading && !carregou) return <PaginaCarregando label="Carregando operações" />;
   const parametrosUrl = typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search);
   const pilotoLocal = import.meta.env.DEV && ["localhost", "127.0.0.1"].includes(window.location.hostname);
@@ -161,10 +166,27 @@ export function OperacoesFinanceiras({ podeLancar = true }: { podeLancar?: boole
   if (form && !podeLancar) return <PaginaFinanceira colorida><PageHeader eyebrow="" titulo="Nova operação" descricao="O seu perfil pode consultar operações, mas não pode criar ou corrigir lançamentos." /><ErrorBox erro="Você não tem permissão para lançar operações financeiras." /></PaginaFinanceira>;
   if (form && config) return <FormOperacao key={operacaoBase ? `correcao-${operacaoBase.id}` : ajusteInicial ? `ajuste-${produtoAjusteInicial ?? ""}` : arremateSimulado ? "arremate-erural" : "rascunho"} arremateSimulado={arremateSimulado} config={config} rascunho={operacaoBase ? null : rascunho} operacaoBase={operacaoBase} condicaoInicial={compromissoInicial ? "A_PRAZO" : undefined} tipoInicial={arremateSimulado ? "COMPRA_ANIMAIS" : ajusteInicial ? "AJUSTE_ESTOQUE" : compromissoInicial === "RECEBER" ? "VENDA" : compromissoInicial === "PAGAR" ? "COMPRA_CONSUMO_DIRETO" : undefined} produtoInicial={produtoAjusteInicial} onSalvo={async (operacao, aviso) => { setForm(false); setOperacaoBase(null); await carregar(); if (aviso) setErro(aviso); abrirDetalhe(operacao.id); }} />;
 
+  const modos = cobertura ?? config;
+  const mostraAvulsos = podeVerValores && (visao === "avulsos" || Object.values(modos?.modosPorPropriedade ?? {}).includes("GASTOS"));
+  const sitioAtivo = getPropriedadeAtiva();
+  const podeCriarAvulso = podeLancar && modos != null && (sitioAtivo == null
+    ? Object.values(modos.modosPorPropriedade ?? {}).includes("GASTOS")
+    : modoDoSitio(modos, sitioAtivo) === "GASTOS");
+  const abas = mostraAvulsos && <SubTabs ariaLabel="Consultas financeiras" variant="financeiro" tabs={[
+    { id: "operacoes", label: "Operações" },
+    { id: "avulsos", label: "Pagamentos e recebimentos avulsos" },
+  ]} active={visao} onSelect={aba => navegarPara(aba === "avulsos" ? "/financeiro/operacoes?visao=avulsos" : "/financeiro/operacoes")} />;
+  if (visao === "avulsos" && podeVerValores) return <PaginaFinanceira colorida>
+    <PageHeader titulo="Operações" />
+    {abas}
+    <TransacoesAvulsas config={config} cobertura={modos ?? undefined} podeLancar={podeLancar} podeCriar={podeCriarAvulso} />
+  </PaginaFinanceira>;
+
   const acoesCabecalho = podeLancar ? <div className="flex flex-wrap gap-2">{(rascunho || recuperacao) && <Button secondary onClick={continuarRascunho}><FilePenLine size={16} /> Continuar operação</Button>}<Button disabled={iniciandoNova} onClick={() => { void abrirNovaOperacao(); }}><Plus size={16} /> {iniciandoNova ? "Iniciando…" : "Nova operação"}</Button></div> : undefined;
 
   return <PaginaFinanceira colorida>
     <PageHeader eyebrow="" titulo="Operações" acao={acoesCabecalho} />
+    {abas}
     <ErrorBox erro={erro} />
     {pilotoLocal && podeLancar && podeRascunho && !rascunho && !recuperacao && getPropriedadeAtiva() != null && <Button secondary onClick={() => setConferirArremate(true)}>Conferir compra de leilão simulada</Button>}
     {conferirArremate && <ArremateSimulado onFechar={() => setConferirArremate(false)} onRevisar={() => { setConferirArremate(false); navegarPara(URL_NOVA_OPERACAO + "?simulacao=erural"); setForm(true); }} />}

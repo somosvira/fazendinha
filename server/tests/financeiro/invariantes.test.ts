@@ -90,6 +90,96 @@ async function failAudit(action: () => Promise<unknown>) {
 }
 
 describe("#249 — regras reais Financeiro/Estoque", () => {
+  it("mantém o gasto, as três parcelas e o estoque quando os pagamentos dispensam conta", async () => {
+    const { alterarConfiguracaoGastos, obterConfiguracaoGastos } = await import("../../src/services/financeiro/configuracao-gastos.js");
+    const { obterDashboard } = await import("../../src/services/financeiro/dashboard.js");
+    const { analisarCategorias } = await import("../../src/services/financeiro/analise-categorias.js");
+    await alterarConfiguracaoGastos(pid, { versaoEsperada: (await obterConfiguracaoGastos(pid)).versao, modo: "GASTOS", bancos: ["Sicoob"] }, userId);
+    const base = input();
+    const compra = await ops.criarOperacao({
+      ...base, valorTotal: 3000, itens: [{ ...base.itens[0], valorUnitario: 300, valorTotal: 3000 }],
+      financeiro: { condicao: "PARCIAL", valorPago: 1000, parcelas: [
+        { valor: 1000, dataVencimento: new Date("2026-10-01") },
+        { valor: 1000, dataVencimento: new Date("2026-11-01") },
+      ] },
+    });
+    const parcelas = [...compra.compromissos].sort((a, b) => a.numeroParcela! - b.numeroParcela!);
+    expect(parcelas.map(p => [p.numeroParcela, p.totalParcelas, p.status, Number(p.valorOriginal)])).toEqual([
+      [1, 3, "LIQUIDADO", 1000], [2, 3, "PENDENTE", 1000], [3, 3, "PENDENTE", 1000],
+    ]);
+    expect(compra.transacoes).toHaveLength(1);
+    expect(compra.transacoes[0]).toMatchObject({ semMovimentoConta: true, bancoReferencia: null, movimentos: [] });
+    const resumo = async () => {
+      const d = await obterDashboard(pid, new Date("2026-09-01"), new Date("2026-11-30"));
+      expect(Number(d.gastosContratados)).toBe(3000);
+      return [Number(d.realizado.saidas), Number(d.compromissos.aPagar), d.saldoGeral, d.base.transacoes.semMovimentos];
+    };
+    expect(await resumo()).toEqual([1000, 2000, null, 0]);
+    const baixa = { propriedadeId: pid, usuarioId: userId, data: new Date("2026-10-01"), valor: 1000, bancoReferencia: "Sicoob", chave: uid(901) };
+    const segunda = await ops.liquidarCompromisso(parcelas[1].id, baixa);
+    expect((await ops.liquidarCompromisso(parcelas[1].id, baixa)).id).toBe(segunda.id);
+    expect(segunda.bancoReferencia).toBe("Sicoob");
+    expect(await resumo()).toEqual([2000, 1000, null, 0]);
+    await ops.liquidarCompromisso(parcelas[2].id, { propriedadeId: pid, usuarioId: userId, data: new Date("2026-11-01"), valor: 1000 });
+    expect(await resumo()).toEqual([3000, 0, null, 0]);
+    const periodo = { inicio: "2026-09-01", fim: "2026-11-30" };
+    expect((await analisarCategorias({ ...periodo, base: "compras" }, pid)).total).toBe("3000.00");
+    expect((await analisarCategorias({ ...periodo, base: "pagamentos" }, pid)).total).toBe("3000.00");
+    await alterarConfiguracaoGastos(pid, { versaoEsperada: (await obterConfiguracaoGastos(pid)).versao, modo: "CONTAS" }, userId);
+    const inversa = await ops.estornarTransacao(segunda.id, "Pagamento corrigido", { propriedadeId: pid, usuarioId: userId });
+    expect(inversa).toMatchObject({ semMovimentoConta: true, reversaoDeId: segunda.id, movimentos: [] });
+    expect(await db.compromissoFinanceiro.findUniqueOrThrow({ where: { id: parcelas[1].id } })).toMatchObject({ status: "PENDENTE" });
+    expect(await db.movimentoConta.count({ where: { transacao: { propriedadeId: pid } } })).toBe(0);
+    expect(await db.movimentoEstoque.count({ where: { operacaoId: compra.id } })).toBe(1);
+  });
+  it("serializa edições divergentes da mesma configuração e audita uma única gravação", async () => {
+    const { alterarConfiguracaoGastos, obterConfiguracaoGastos } = await import("../../src/services/financeiro/configuracao-gastos.js");
+    const { versao } = await obterConfiguracaoGastos(pid);
+    const proposta = { versaoEsperada: versao, modo: "GASTOS" as const, bancos: ["Sicoob"] };
+    const resultados = await Promise.allSettled([
+      alterarConfiguracaoGastos(pid, proposta, userId),
+      alterarConfiguracaoGastos(pid, { ...proposta, bancos: ["Sicredi"] }, userId),
+    ]);
+    expect(resultados.filter(item => item.status === "fulfilled")).toHaveLength(1);
+    expect(resultados.find(item => item.status === "rejected")).toMatchObject({ reason: { code: "CONFLITO" } });
+    const salva = await obterConfiguracaoGastos(pid);
+    await expect(alterarConfiguracaoGastos(pid, { ...proposta, bancos: salva.bancos }, userId)).resolves.toEqual(salva);
+    await expect(alterarConfiguracaoGastos(pid, { versaoEsperada: versao, modo: "CONTAS" }, userId)).rejects.toMatchObject({ code: "CONFLITO" });
+    expect(await db.auditoriaFinanceira.count({ where: { entidade: "Propriedade", entidadeId: String(pid), acao: "CONFIGURACAO_FINANCEIRA_ATUALIZADA" } })).toBe(1);
+  });
+  it("compra de animal paga no ato mantém a ficha do rebanho e o pagamento sem conta", async () => {
+    const { alterarConfiguracaoGastos, obterConfiguracaoGastos } = await import("../../src/services/financeiro/configuracao-gastos.js");
+    await alterarConfiguracaoGastos(pid, { versaoEsperada: (await obterConfiguracaoGastos(pid)).versao, modo: "GASTOS", bancos: [] }, userId);
+    const categoria = await db.categoria.create({ data: { nome: `Novilhas QA ${serial}` } });
+    const entrada = schema.operacaoSchema.parse({
+      tipo: "COMPRA_ANIMAIS", precoAnimais: "KG", data, descricao: "Compra de novilha", parceiroId: partnerId, centroCustoId: centroConsumoId,
+      itens: [{ descricao: "Novilha", quantidade: 300, unidade: "kg", valorTotal: 3000, categoriaId: categoria.id,
+        animal: { brinco: `QA-GASTOS-${serial}`, sexo: "F", dataNascimento: "2024-03-01", aptidao: "CORTE", pesoEntradaKg: 300 } }],
+      financeiro: { condicao: "A_VISTA" },
+    });
+    const compra = await ops.criarOperacao({ ...entrada, propriedadeId: pid, usuarioId: userId });
+    const ficha = await ops.obterOperacao(compra.id, pid);
+    expect(ficha.itens[0].animal?.brinco).toBe(`QA-GASTOS-${serial}`);
+    expect(ficha.movimentosEstoque).toHaveLength(0);
+    expect(ficha.transacoes).toHaveLength(1);
+    expect(ficha.transacoes[0]).toMatchObject({ semMovimentoConta: true, bancoReferencia: null, movimentos: [] });
+    expect(ficha.compromissos).toHaveLength(1);
+    expect(ficha.compromissos[0]).toMatchObject({ status: "LIQUIDADO", parcelaImediata: true });
+    expect(Number(ficha.compromissos[0].valorOriginal)).toBe(3000);
+  });
+  it("reenvios simultâneos de um pagamento avulso geram um único gasto e conservam lançamentos intencionais distintos", async () => {
+    const { alterarConfiguracaoGastos, obterConfiguracaoGastos } = await import("../../src/services/financeiro/configuracao-gastos.js");
+    await alterarConfiguracaoGastos(pid, { versaoEsperada: (await obterConfiguracaoGastos(pid)).versao, modo: "GASTOS", bancos: [] }, userId);
+    const avulso = { tipo: "PAGAMENTO" as const, propriedadeId: pid, usuarioId: userId, data, valor: 200, descricao: "Frete avulso", chave: uid(910) };
+    const [primeiro, repetido] = await Promise.all([ops.criarTransacaoAvulsa(avulso), ops.criarTransacaoAvulsa(avulso)]);
+    expect(repetido.id).toBe(primeiro.id);
+    await expect(ops.criarTransacaoAvulsa({ ...avulso, valor: 250 })).rejects.toThrow("Chave de reenvio");
+    expect((await ops.criarTransacaoAvulsa({ ...avulso, chave: uid(911) })).id).not.toBe(primeiro.id);
+    expect(await db.transacaoFinanceira.count({ where: { propriedadeId: pid, semMovimentoConta: true } })).toBe(2);
+    expect(await ops.listarTransacoesAvulsasGastos(pid, { pagina: 2, busca: "FRETE" })).toMatchObject({ itens: [], total: 2 });
+    const detalhe = await ops.listarTransacoesAvulsasGastos(pid, { pagina: 1, transacao: primeiro.id });
+    expect(detalhe).toMatchObject({ itens: [{ id: primeiro.id }], total: 1 });
+  });
   it("compra à vista cria entrada, pagamento e vínculos coerentes", async () => {
     await snapshot("antes");
     const op = await ops.criarOperacao(input("A_VISTA"));
@@ -606,7 +696,7 @@ describe("correções da revisão", () => {
 
     await ops.estornarOperacao(segunda.id, "Compra lançada em duplicidade", { propriedadeId: pid, usuarioId: userId });
     expect(await linha()).toMatchObject({ saldo: 5, custoMedio: 5, valor: 25 });
-    expect((await db.movimentoEstoque.findUniqueOrThrow({ where: { id: venda.movimentosEstoque[0].id } })).valorTotal.toString()).toBe("25");
+    expect((await db.movimentoEstoque.findUniqueOrThrow({ where: { id: venda.movimentosEstoque[0].id } })).valorTotal?.toString()).toBe("25");
     await snapshot("FIFO histórico e saldo após estorno");
   });
 });

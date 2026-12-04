@@ -9,7 +9,7 @@ vi.mock("../db.js", () => ({ prisma: {
   compromissoFinanceiro: { findMany: mocks.compromissos },
   contaFinanceira: { findMany: mocks.contas },
   periodoFinanceiro: { findMany: mocks.periodos },
-  propriedade: { findUnique: mocks.propriedade },
+  propriedade: { findMany: mocks.propriedade },
   centroCusto: { findMany: mocks.centros },
 } }));
 
@@ -79,7 +79,7 @@ describe("relatÃ³rio gerencial: ordem dos compromissos como montados pelo serviÃ
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.periodos.mockResolvedValue([]);
-    mocks.propriedade.mockResolvedValue({ id: 7, nome: "Fazenda Rio Novo" });
+    mocks.propriedade.mockResolvedValue([{ id: 7, nome: "Fazenda Rio Novo", modoFinanceiro: "CONTAS" }]);
     mocks.centros.mockResolvedValue([]);
   });
 

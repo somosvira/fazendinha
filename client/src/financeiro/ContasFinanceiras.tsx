@@ -130,6 +130,7 @@ export function ContasFinanceiras({ onNav }: { onNav: (tab: Tab) => void }) {
     {chave:"situacao",colunas:[],ativo:!!statusConta,limpar:()=>filtrosAvancados.editar("status",""),conteudo:<CampoFiltro rotulo="Situação"><SelectCampo aria-label="Filtrar situação da conta" value={filtrosAvancados.rascunho.status} onValueChange={v=>filtrosAvancados.editar("status",v)}><option value="">Todas as situações</option><option value="ATIVA">Ativas</option><option value="INATIVA">Inativas</option></SelectCampo></CampoFiltro>},
   ];
   if (!config) return <PaginaSemDados titulo="Contas e extratos" label="Carregando contas" erro={erro} onTentarNovamente={() => { void carregar(); }} />;
+  const coberturaParcial = Object.values(config.modosPorPropriedade ?? {}).includes("GASTOS");
   const contasDoSaldo = config.contas.filter(c => c.ativo && c.incluirNoSaldoGeral);
   const saldoGeral = somarSaldos(contasDoSaldo);
   const instituicoes = Array.from(new Set(config.contas.map(c => c.instituicao).filter((i): i is string => !!i))).sort();
@@ -147,7 +148,7 @@ export function ContasFinanceiras({ onNav }: { onNav: (tab: Tab) => void }) {
   const origem = config.contas.find(c => String(c.id) === origemId && c.ativo);
   const destino = config.contas.find(c => String(c.id) === destinoId && c.ativo);
   const valorTransferencia = Number(valor);
-  const transferenciaValida = !!origem && !!destino && origem.id !== destino.id && Number.isFinite(valorTransferencia) && valorTransferencia > 0 && !!dataTransferencia && dataTransferencia <= hoje();
+  const transferenciaValida = !!origem && !!destino && origem.id !== destino.id && origem.propriedadeId === destino.propriedadeId && Number.isFinite(valorTransferencia) && valorTransferencia > 0 && !!dataTransferencia && dataTransferencia <= hoje();
   const impactoSaldoGeral = transferenciaValida ? Math.round(valorTransferencia * 100) * (Number(destino.incluirNoSaldoGeral) - Number(origem.incluirNoSaldoGeral)) / 100 : 0;
   const registrarTransferencia = async (e: FormEvent) => {
     e.preventDefault();
@@ -156,7 +157,7 @@ export function ContasFinanceiras({ onNav }: { onNav: (tab: Tab) => void }) {
     setRegistrandoTransferencia(true);
     setErro(null);
     try {
-      await transferir({ contaOrigemId: origem.id, contaDestinoId: destino.id, valor: valorTransferencia, data: dataTransferencia, descricao: "Transferência entre contas" });
+      await transferir({ contaOrigemId: origem.id, contaDestinoId: destino.id, valor: valorTransferencia, data: dataTransferencia, descricao: "Transferência entre contas", ...(origem.propriedadeId != null ? { propriedadeId: origem.propriedadeId } : {}) });
       setTransferindo(false); setOrigemId(""); setDestinoId(""); setValor(""); setDataTransferencia(hoje());
       await carregar();
     } catch (e) {
@@ -176,7 +177,7 @@ export function ContasFinanceiras({ onNav }: { onNav: (tab: Tab) => void }) {
       <section className="contas-saldo-geral" aria-label="Saldo geral atual">
         <span className="contas-saldo-icone"><Wallet size={26} aria-hidden="true" strokeWidth={1.7} /></span>
         <div className="contas-saldo-valor"><span>Saldo geral atual</span><strong className={saldoGeral < 0 ? "text-destructive" : undefined}>{brl(saldoGeral)}</strong></div>
-        <div className="contas-saldo-escopo"><strong>{contasDoSaldo.length} {contasDoSaldo.length === 1 ? "conta ativa incluída" : "contas ativas incluídas"}</strong></div>
+        <div className="contas-saldo-escopo"><strong>{contasDoSaldo.length} {contasDoSaldo.length === 1 ? "conta ativa incluída" : "contas ativas incluídas"}</strong>{coberturaParcial && <p>Sítios que usam Contas e extratos.</p>}</div>
       </section>
       <Tabs className="contas-consulta" value={aba} onValueChange={mudarAba}>
         <TabsList aria-label="Consultas de contas">

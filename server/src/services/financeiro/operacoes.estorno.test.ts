@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
   periodo: vi.fn(),
   transacaoFindFirst: vi.fn(),
+  transacaoFindUniqueOrThrow: vi.fn(),
   transacaoCreate: vi.fn(),
   transacaoUpdate: vi.fn(),
   compromissoFindUniqueOrThrow: vi.fn(),
@@ -19,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   movimentoEstoqueCreate: vi.fn(),
   movimentoEstoqueUpdate: vi.fn(),
   auditoriaCreate: vi.fn(),
+  auditoriaFindFirst: vi.fn(),
+  configuracao: vi.fn(),
   contaFindFirst: vi.fn(),
   aplicacaoFindFirst: vi.fn(),
   exameFindFirst: vi.fn(),
@@ -32,13 +35,14 @@ vi.mock("../../db.js", () => {
   const tx = {
       $executeRaw: vi.fn().mockResolvedValue(0),
     periodoFinanceiro: { findUnique: mocks.periodo },
-    transacaoFinanceira: { findFirst: mocks.transacaoFindFirst, create: mocks.transacaoCreate, update: mocks.transacaoUpdate },
+    propriedade: { findUnique: mocks.configuracao },
+    transacaoFinanceira: { findFirst: mocks.transacaoFindFirst, findUniqueOrThrow: mocks.transacaoFindUniqueOrThrow, create: mocks.transacaoCreate, update: mocks.transacaoUpdate },
     compromissoFinanceiro: { findUniqueOrThrow: mocks.compromissoFindUniqueOrThrow, findUnique: mocks.compromissoFindUnique, update: mocks.compromissoUpdate, updateMany: mocks.compromissoUpdateMany },
     liquidacao: { create: mocks.liquidacaoCreate },
     operacao: { findFirst: mocks.operacaoFindFirst, update: mocks.operacaoUpdate },
     movimentoConta: { findMany: vi.fn().mockResolvedValue([]) },
     movimentoEstoque: { findMany: vi.fn().mockResolvedValue([]), create: mocks.movimentoEstoqueCreate, update: mocks.movimentoEstoqueUpdate },
-    auditoriaFinanceira: { create: mocks.auditoriaCreate },
+    auditoriaFinanceira: { create: mocks.auditoriaCreate, findFirst: mocks.auditoriaFindFirst },
     contaFinanceira: { findFirst: mocks.contaFindFirst },
     aplicacaoProduto: { findFirst: mocks.aplicacaoFindFirst },
     exameAnimal: { findFirst: mocks.exameFindFirst },
@@ -50,7 +54,7 @@ vi.mock("../../db.js", () => {
   return { prisma: { $transaction: mocks.transaction, operacao: { findFirst: mocks.operacaoFindFirstDireto }, itemOperacao: { count: async () => 0 } } };
 });
 
-import { estornarOperacao, estornarTransacao, liquidarCompromisso, obterOperacao, simularParcelas } from "./operacoes.js";
+import { criarTransacaoAvulsa, estornarOperacao, estornarTransacao, liquidarCompromisso, obterOperacao, simularParcelas, transferir } from "./operacoes.js";
 
 const decimal = (valor: Prisma.Decimal.Value) => new Prisma.Decimal(valor);
 
@@ -58,6 +62,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.queryRaw.mockResolvedValue([{ id: uid(5) }]); // bloqueio FOR NO KEY UPDATE encontra a linha
   mocks.periodo.mockResolvedValue(null); // sem PeriodoFinanceiro cadastrado = mês aberto
+  mocks.configuracao.mockResolvedValue({ modoFinanceiro: "CONTAS", bancosReferencia: [] });
+  mocks.auditoriaFindFirst.mockResolvedValue(null);
   mocks.aplicacaoFindFirst.mockResolvedValue(null);
   mocks.exameFindFirst.mockResolvedValue(null);
   mocks.execucaoFindFirst.mockResolvedValue(null);
@@ -117,6 +123,29 @@ describe("estornarTransacao", () => {
     expect(mocks.transacaoCreate).not.toHaveBeenCalled();
   });
 
+  it("recusa usar um estorno como origem de outra reversão", async () => {
+    mocks.transacaoFindFirst.mockResolvedValue({ id: uid(12), tipo: "REVERSAO", status: "CONFIRMADA", propriedadeId: 1 });
+    await expect(estornarTransacao(uid(12), "Outra reversão", { propriedadeId: 1, usuarioId: 1 })).rejects.toMatchObject({ code: "VALIDACAO" });
+    expect(mocks.transacaoCreate).not.toHaveBeenCalled();
+  });
+
+  it("estorna um pagamento em Gastos conservando a referência e reabre a entrada quitada", async () => {
+    mocks.transacaoFindFirst.mockResolvedValue({
+      id: uid(12), seq: 12, tipo: "PAGAMENTO", status: "CONFIRMADA", propriedadeId: 1, operacaoId: uid(5),
+      parceiroId: null, valorTotal: decimal(40), bancoReferencia: "Banco Minas", semMovimentoConta: true,
+      revertidaPor: null, movimentos: [], liquidacoes: [{ compromissoId: uid(77), valor: decimal(40) }],
+    });
+    mocks.compromissoFindUniqueOrThrow.mockResolvedValue({
+      id: uid(77), status: "LIQUIDADO", parcelaImediata: true, valorOriginal: decimal(40),
+      liquidacoes: [{ valor: decimal(40), transacao: { status: "REVERTIDA" } }],
+    });
+    await estornarTransacao(uid(12), "Pagamento informado em duplicidade", { propriedadeId: 1, usuarioId: 1 });
+    const [{ data }] = mocks.transacaoCreate.mock.calls[0];
+    expect(data).toMatchObject({ tipo: "REVERSAO", semMovimentoConta: true, bancoReferencia: "Banco Minas", reversaoDeId: uid(12) });
+    expect(data).not.toHaveProperty("movimentos");
+    expect(mocks.compromissoUpdate).toHaveBeenCalledWith({ where: { id: uid(77) }, data: { status: "PENDENTE" } });
+  });
+
   it("uma nova liquidação após o estorno pode usar o saldo integral (a estornada não conta mais)", async () => {
     mocks.compromissoFindUnique.mockResolvedValue({
       id: uid(77), seq: 77, operacaoId: uid(5), tipo: "PAGAR", parceiroId: null, status: "PENDENTE", valorOriginal: decimal("100.00"),
@@ -129,6 +158,51 @@ describe("estornarTransacao", () => {
     await liquidarCompromisso(uid(77), { valor: decimal("100.00"), data: new Date("2026-09-20T00:00:00Z"), contaId: uid(3), usuarioId: 1 } as never);
 
     expect(mocks.compromissoUpdate).toHaveBeenCalledWith({ where: { id: uid(77) }, data: { status: "LIQUIDADO" } });
+  });
+});
+
+describe("escritas financeiras no modo Gastos", () => {
+  const data = new Date("2026-09-20T00:00:00Z");
+
+  beforeEach(() => {
+    mocks.configuracao.mockResolvedValue({ modoFinanceiro: "GASTOS", bancosReferencia: ["Banco Minas"] });
+  });
+
+  it("nega contas reais, rótulos de outro sítio e operações bancárias", async () => {
+    const base = { tipo: "PAGAMENTO" as const, propriedadeId: 1, data, descricao: "Despesa avulsa", valor: 10 };
+    await expect(criarTransacaoAvulsa({ ...base, contaId: uid(3) })).rejects.toMatchObject({ campo: "contaId" });
+    await expect(criarTransacaoAvulsa({ ...base, bancoReferencia: "Banco Sul" })).rejects.toMatchObject({ campo: "bancoReferencia" });
+    await expect(criarTransacaoAvulsa({ ...base, tipo: "APORTE" })).rejects.toMatchObject({ code: "CONFLITO" });
+    await expect(transferir({ ...base, contaOrigemId: uid(3), contaDestinoId: uid(4) })).rejects.toMatchObject({ code: "CONFLITO" });
+    expect(mocks.transacaoCreate).not.toHaveBeenCalled();
+    expect(mocks.contaFindFirst).not.toHaveBeenCalled();
+  });
+
+  it("grava o rótulo cadastrado no sítio e dispensa referência em um pagamento avulso", async () => {
+    const base = { tipo: "PAGAMENTO" as const, propriedadeId: 1, data, descricao: "Despesa avulsa", valor: 10 };
+    await criarTransacaoAvulsa({ ...base, bancoReferencia: "banco   minas" });
+    expect(mocks.transacaoCreate.mock.calls[0][0].data).toMatchObject({ bancoReferencia: "Banco Minas", semMovimentoConta: true });
+    expect(mocks.transacaoCreate.mock.calls[0][0].data).not.toHaveProperty("movimentos");
+    await criarTransacaoAvulsa(base);
+    expect(mocks.transacaoCreate.mock.calls[1][0].data).toMatchObject({ semMovimentoConta: true, bancoReferencia: undefined });
+    expect(mocks.contaFindFirst).not.toHaveBeenCalled();
+  });
+
+  it("devolve o mesmo recibo de liquidação no reenvio e rejeita o uso com outra intenção", async () => {
+    mocks.compromissoFindUnique.mockResolvedValue({
+      id: uid(77), seq: 77, operacaoId: uid(5), tipo: "PAGAR", status: "PENDENTE", valorOriginal: decimal(100),
+      operacao: { propriedadeId: 1 }, liquidacoes: [],
+    });
+    const input = { chave: uid(99), propriedadeId: 1, data, valor: 40, usuarioId: 7, bancoReferencia: "Banco Minas" };
+    const recibo = await liquidarCompromisso(uid(77), input);
+    mocks.transacaoFindUniqueOrThrow.mockResolvedValue(recibo);
+    const [{ data: auditoria }] = mocks.auditoriaCreate.mock.calls[0];
+    mocks.auditoriaFindFirst.mockResolvedValue(auditoria);
+    expect(await liquidarCompromisso(uid(77), input)).toEqual(recibo);
+    await expect(liquidarCompromisso(uid(77), { ...input, valor: 41 })).rejects.toMatchObject({ code: "CONFLITO" });
+    expect(mocks.liquidacaoCreate).toHaveBeenCalledOnce();
+    expect(mocks.transacaoCreate).toHaveBeenCalledOnce();
+    expect(mocks.compromissoUpdate).toHaveBeenCalledWith({ where: { id: uid(77) }, data: { status: "PARCIAL" } });
   });
 });
 
@@ -222,7 +296,7 @@ describe("simularParcelas", () => {
 describe("resumoCancelamento (via obterOperacao)", () => {
   it("usa a unidade e o nome reais do produto, não um literal fixo", async () => {
     mocks.operacaoFindFirstDireto.mockResolvedValue({
-      id: uid(9), propriedadeId: 1, parceiro: null, itens: [],
+      id: uid(9), propriedadeId: 1, propriedade: { modoFinanceiro: "GASTOS" }, parceiro: null, itens: [],
       compromissos: [],
       transacoes: [{ id: uid(40), tipo: "PAGAMENTO", status: "CONFIRMADA", data: new Date("2026-09-10"), valorTotal: decimal("50"), tipoRevertida: null, revertidaPor: null, movimentos: [] }],
       movimentosEstoque: [{ id: uid(31), status: "CONFIRMADO", tipo: "ENTRADA", produtoId: uid(4), quantidade: decimal("10"), reversaoDeId: null, revertidoPor: null, produto: { id: uid(4), nome: "Ração bovina", unidade: "KG" } }],
@@ -231,6 +305,7 @@ describe("resumoCancelamento (via obterOperacao)", () => {
 
     const operacao = await obterOperacao(uid(9));
 
+    expect(operacao.modoFinanceiro).toBe("GASTOS");
     expect(operacao.resumoCancelamento.estoque).toEqual([{ id: uid(31), produtoId: uid(4), produtoNome: "Ração bovina", quantidade: decimal("10"), unidade: "kg", tipo: "ENTRADA" }]);
   });
 });
