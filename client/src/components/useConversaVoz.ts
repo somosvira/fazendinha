@@ -130,5 +130,14 @@ export function useConversaVoz(permitida: boolean, onPergunta: Perguntar, onErro
     if (estado === "ouvindo") { pararGravacao(); if (!mudo.current) escutar.current?.(); }
   }
   function interromper() { if (estado === "falando") { pararSom(); escutar.current?.(); } }
-  return { estado, silenciado, suportado, iniciar, encerrar, alternarMicrofone, interromper, ativa: estado !== "inativa" };
+  function pausarLocucao() {
+    const atual = som.current;
+    if (!atual || atual.paused) return;
+    atual.pause();
+    return () => {
+      if (som.current === atual)
+        void atual.play().catch(() => falhar("Não foi possível retomar a voz. Confira a resposta escrita."));
+    };
+  }
+  return { estado, silenciado, suportado, iniciar, encerrar, alternarMicrofone, interromper, pausarLocucao, ativa: estado !== "inativa" };
 }
