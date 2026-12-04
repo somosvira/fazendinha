@@ -102,7 +102,7 @@ export function normalizarLocalizacaoPecuaria(): void {
 }
 export function isSubrotaPecuaria(tab: Tab, pathname: string): boolean {
   return ["pec-alertas", "pec-bezerreiro", "pec-sanidade", "pec-nutricao", "pec-reproducao", "pec-visitas", "pec-relatorios", "pec-leite"].includes(tab) && pathToTab(pathname) === tab
-    || tab === "config" && pathname.startsWith("/configuracoes/pecuaria");
+    || tab === "config" && (pathname.startsWith("/configuracoes/pecuaria") || pathname === "/configuracoes/inicial");
 }
 
 export type ModoVisita = "agenda" | "livre";
@@ -273,7 +273,7 @@ export function pathToTab(pathname: string): Tab | null {
   if (path === "/ia" && !ASSISTENTE_ATIVO) return DEFAULT_TAB;
   if (path === "/pecuaria/rebanho/sanidade" || path === "/pecuaria/rebanho/sanidade/calendario") return "pec-sanidade";
   if (path === "/pecuaria/rebanho/nutricao") return "pec-nutricao";
-  if (path === "/pecuaria/rebanho/cadastros" || path.startsWith("/configuracoes/pecuaria")) return "config";
+  if (path === "/pecuaria/rebanho/cadastros" || path.startsWith("/configuracoes/pecuaria") || path === "/configuracoes/inicial") return "config";
   if (path.startsWith("/pecuaria/rebanho/alertas/")) return "pec-alertas";
   if (path.startsWith("/pecuaria/sanidade/")) return "pec-sanidade";
   if (path.startsWith("/pecuaria/reproducao/")) return "pec-reproducao";

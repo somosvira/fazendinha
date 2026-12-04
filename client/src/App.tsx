@@ -50,6 +50,9 @@ import { BootSplash } from "./components/Loading";
 import { TerranoIntro } from "./components/TerranoIntro";
 import { LimiteCarregamentoArea } from "./components/LimiteCarregamentoArea";
 import { EsqueletoPagina } from "./components/Esqueleto";
+import { FaixaRetornoConfiguracaoInicial } from "./components/configuracao-inicial/BannerConfiguracaoInicial";
+import { statusConfiguracaoInicial } from "./components/configuracao-inicial/api";
+import { ROTA_CONFIGURACAO_INICIAL } from "./components/configuracao-inicial/catalogo";
 
 // Declarações estáveis: mudar sítio/rota conserva os mesmos contratos de montagem.
 // O shell e os tokens ficam disponíveis enquanto o domínio é baixado.
@@ -497,6 +500,21 @@ export function App() {
 
   const canAccessTab = (id: Tab): boolean => !!usuario && podeAcessarTab(usuario, id);
 
+  // Configuração inicial (#412): no primeiro acesso de quem pode configurar, enquanto houver essencial
+  // pendente e a pessoa não tiver escolhido "continuar depois", abre o assistente no lugar da página inicial.
+  useEffect(() => {
+    if (!usuario || !(usuario.dono || (usuario.flags.includes("lancar") && usuario.abas.includes("cadastros")))) return;
+    const chave = `terrano:configuracao-inicial:verificada:${usuario.id}`;
+    try { if (sessionStorage.getItem(chave)) return; sessionStorage.setItem(chave, "1"); } catch { /* segue sem lembrar */ }
+    statusConfiguracaoInicial().then((s) => {
+      // Só substitui a página inicial; um link direto para outra tela é respeitado.
+      const atual = window.location.pathname;
+      const naInicial = atual === "/" || atual === new URL(paginaInicialAutorizada(usuario), window.location.origin).pathname;
+      if (!s.pendente || s.dispensado || !naInicial) return;
+      void executarComGuardaNavegacao(() => navegarPara(ROTA_CONFIGURACAO_INICIAL));
+    }).catch(() => undefined);
+  }, [usuario?.id]);
+
   // URL direta, histórico e deep links também respeitam a mesma matriz da sidebar.
   useEffect(() => {
     if (!usuario || podeAcessarCaminho(usuario, window.location.pathname)) return;
@@ -650,6 +668,7 @@ export function App() {
             podePecuaria={canAccessTab("pec-rebanho")}
             podeLancarPecuaria={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")}
             podeGerenciarAlertas={!!effectiveUser.dono || (effectiveUser.flags.includes("lancar") && effectiveUser.abas.includes("cadastros"))}
+            onSelecionarSitio={trocarPropriedade}
           />
         )}
       </>
@@ -714,6 +733,7 @@ export function App() {
       </>}
       <main id="main-content" className="app-main" {...(mobileOpen ? { inert: "" } : {})}>
         <div key={areaMontada.revisao} data-design-operacional={usaDesignOperacional(tab, window.location.pathname) ? "" : undefined} className={tab.startsWith("pec-") || window.location.pathname.startsWith("/configuracoes/pecuaria") ? "pecuaria-content" : tab === "estoque" ? "estoque-content" : "cooperativa-content"} style={{ display: "contents" }}>
+          <FaixaRetornoConfiguracaoInicial />
           <LimiteCarregamentoArea contexto={`${tab}:${propAtiva ?? "all"}`}><Suspense fallback={<div className="shell-wide pagina-financeira"><EsqueletoPagina label="Carregando área" /></div>}>{conteudo}</Suspense></LimiteCarregamentoArea>
         </div>
       </main>
