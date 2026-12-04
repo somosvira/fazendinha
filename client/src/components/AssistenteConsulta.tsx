@@ -60,6 +60,7 @@ import { registrarGuardaNavegacao } from "../navegacaoGuardada";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { navegarPara } from "../router";
 import { prepararPrint } from "../lib/midia-assistente";
+import { pausarLocucaoTemporariamente, tocarLocucao } from "../lib/locucao-assistente";
 import { useAudioAssistente } from "./useAudioAssistente";
 import { useConversaVoz } from "./useConversaVoz";
 import { RespostaDados } from "./RespostaDados";
@@ -330,6 +331,7 @@ export function AssistenteConsulta({
           const assinatura = JSON.stringify(c);
           if (configAnterior.current && configAnterior.current !== assinatura) {
             cancelarPendentes();
+            snapshotsSalvos.current.clear();
             conversaId.current = crypto.randomUUID();
             setMensagens([]);
             setHistorico(null);
@@ -346,6 +348,8 @@ export function AssistenteConsulta({
       .catch((e) => {
         if (!controller.signal.aborted) {
           cancelarPendentes();
+          snapshotsSalvos.current.clear();
+          configAnterior.current = null;
           conversaId.current = crypto.randomUUID();
           setConfig(null);
           setMensagens([]);
@@ -391,10 +395,16 @@ export function AssistenteConsulta({
       if (validacaoEmCurso.current) return;
       const som = player.current;
       const reproduzia = som && !som.paused;
-      if (reproduzia) som.pause();
+      if (reproduzia) pausarLocucaoTemporariamente(som);
       const retomarVoz = voz.pausarLocucao();
       retomarDepoisDaValidacao.current = () => {
-        if (reproduzia && player.current === som) void som.play().catch(() => setOuvindo(null));
+        if (reproduzia && player.current === som) void tocarLocucao(som).catch(() => {
+          if (player.current === som) {
+            player.current = null;
+            setOuvindo(null);
+            setErro("Não foi possível retomar a resposta.");
+          }
+        });
         retomarVoz?.();
       };
       setCarregandoConfig(true);
@@ -422,6 +432,7 @@ export function AssistenteConsulta({
     const id = conversaId.current;
     const identidade = getToken();
     const contexto = config.contextoHistorico;
+    const assinaturaConfig = JSON.stringify(config);
     const snapshot = mensagensPersistiveis(mensagens);
     const serializado = JSON.stringify(snapshot);
     if (snapshotsSalvos.current.get(id) === serializado) return;
@@ -439,7 +450,8 @@ export function AssistenteConsulta({
           },
         );
         revisoes.current.set(id, r.revisao);
-        snapshotsSalvos.current.set(id, serializado);
+        if (configAnterior.current === assinaturaConfig)
+          snapshotsSalvos.current.set(id, serializado);
         if (conversaId.current === id) setErroHistorico(null);
       })
       .catch((e) => {
@@ -659,7 +671,7 @@ export function AssistenteConsulta({
         setOuvindo(null);
         setErro("Não foi possível reproduzir a resposta.");
       };
-      await som.play();
+      await tocarLocucao(som);
     } catch (e) {
       if (!controller.signal.aborted) {
         setOuvindo(null);

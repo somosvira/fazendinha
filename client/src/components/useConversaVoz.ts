@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { transcreverAudioAssistente, type RespostaAssistenteVoz } from "../api/assistente";
 import { prepararAudio } from "../lib/midia-assistente";
+import { pausarLocucaoTemporariamente, tocarLocucao } from "../lib/locucao-assistente";
 
 type EstadoVoz = "inativa" | "conectando" | "ouvindo" | "processando" | "falando";
 type Perguntar = (texto: string, signal: AbortSignal) => Promise<RespostaAssistenteVoz>;
@@ -80,7 +81,7 @@ export function useConversaVoz(permitida: boolean, onPergunta: Perguntar, onErro
           player.onended = () => { if (token === versao.current) { pararSom(); comecarTrecho(); } };
           player.onerror = () => { if (token === versao.current && som.current === player) falhar("Não foi possível reproduzir a voz. Confira a resposta escrita."); };
           setEstado("falando");
-          try { await player.play(); }
+          try { await tocarLocucao(player); }
           catch { if (som.current === player) throw new Error("Não foi possível reproduzir a voz. Confira a resposta escrita."); }
         } catch (e) {
           if (!controller.signal.aborted && token === versao.current) falhar(e instanceof Error ? e.message : "A conversa foi interrompida. Tente novamente.");
@@ -133,10 +134,12 @@ export function useConversaVoz(permitida: boolean, onPergunta: Perguntar, onErro
   function pausarLocucao() {
     const atual = som.current;
     if (!atual || atual.paused) return;
-    atual.pause();
+    pausarLocucaoTemporariamente(atual);
     return () => {
       if (som.current === atual)
-        void atual.play().catch(() => falhar("Não foi possível retomar a voz. Confira a resposta escrita."));
+        void tocarLocucao(atual).catch(() => {
+          if (som.current === atual) falhar("Não foi possível retomar a voz. Confira a resposta escrita.");
+        });
     };
   }
   return { estado, silenciado, suportado, iniciar, encerrar, alternarMicrofone, interromper, pausarLocucao, ativa: estado !== "inativa" };
