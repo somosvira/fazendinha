@@ -36,6 +36,10 @@ import { CommandPalette } from "./components/CommandPalette";
 const PaginaMetas = lazy(() => import("./assistente/PaginaMetas").then(m => ({ default: m.PaginaMetas })));
 const PaginaIATerrano = lazy(() => import("./assistente/PaginaIATerrano").then(m => ({ default: m.PaginaIATerrano })));
 import { ASSISTENTE_ATIVO } from "./featureFlags";
+import { modoAppAtivo } from "./lib/modoApp";
+import { iniciarNotificacoes } from "./lib/notificacoesPush";
+import { observarTabelasEmCartoes } from "./lib/tabelasEmCartoes";
+import { AbasApp, TopoApp } from "./components/AppMovel";
 import { Login } from "./components/Login";
 import { DefinirSenha } from "./components/DefinirSenha";
 import { RecuperarSenha } from "./components/RecuperarSenha";
@@ -80,7 +84,7 @@ const INTERVALO_MIN_RECARGA_RASCUNHO = 30_000;
 // Se a IA legada voltar explicitamente, não sobrepor o novo chat ao composer.
 
 function deveTocarIntro(tabInicial: Tab): boolean {
-  if (tabInicial !== "dashboard") return false;
+  if (tabInicial !== "dashboard" || modoAppAtivo()) return false;
   if (INTRO_MODE === "always") return true;
   try {
     const store = INTRO_MODE === "session" ? sessionStorage : localStorage;
@@ -531,7 +535,13 @@ export function App() {
   // URL direta, histórico e deep links também respeitam a mesma matriz da sidebar.
   useEffect(() => {
     if (!usuario || podeAcessarCaminho(usuario, window.location.pathname)) return;
-    setTab(pathToTab(paginaInicialAutorizada(usuario)) ?? DEFAULT_TAB);
+    // Troca a URL junto com a aba: só a aba deixava a tela presa no aviso de acesso
+    // quando a aba de destino já era a atual.
+    const destino = paginaInicialAutorizada(usuario);
+    window.history.replaceState(null, "", destino);
+    setDeepLinkFiltros(null);
+    setTab(pathToTab(destino) ?? DEFAULT_TAB);
+    setLocationRevision((valor) => valor + 1);
   }, [usuario, tab, locationRevision]);
 
   // Rascunho de operação do usuário no sítio ativo, oferecido como "Trabalho
@@ -592,6 +602,18 @@ export function App() {
   };
 
   const canSee = (id: Tab) => visibleTabs.some((t) => t.id === id);
+
+  // App do celular: as tabelas do conteúdo viram cartões (ver lib/tabelasEmCartoes.ts).
+  const sessaoUsuarioId = token && usuario ? usuario.id : null;
+  useEffect(() => {
+    if (!modoAppAtivo() || sessaoUsuarioId == null) return;
+    const main = document.getElementById("main-content");
+    return main ? observarTabelasEmCartoes(main) : undefined;
+  }, [sessaoUsuarioId]);
+  useEffect(() => {
+    if (!modoAppAtivo() || sessaoUsuarioId == null) return;
+    return iniciarNotificacoes();
+  }, [sessaoUsuarioId]);
 
   if (authRoute?.kind === "invite" || authRoute?.kind === "reset-password") {
     return (
@@ -684,12 +706,22 @@ export function App() {
     <Fragment key={usuario.id}>
     <div className={"app" + (sideColapsada ? " side-collapsed" : "")}>
       <a className="skip-link" href="#main-content">Ir para o conteúdo</a>
+      {modoAppAtivo() ? (
+        <TopoApp
+          user={effectiveUser}
+          propAtiva={propAtiva}
+          onTrocarProp={trocarPropriedade}
+          onAbrirBusca={() => { setModoBusca("tudo"); setBuscaAberta(true); }}
+          onSair={onSair}
+        />
+      ) : <>
       <AppSidebar
         current={tab}
         onNav={navegarTab}
         financeiro={visibleTabs}
-        isAdmin={isAdmin}
-        areas={effectiveUser.areas ?? [...TODAS_AREAS]}
+        isAdmin={isAdmin && !modoAppAtivo()}
+        areas={modoAppAtivo() ? ["financeiro"] : effectiveUser.areas ?? [...TODAS_AREAS]}
+        modoApp={modoAppAtivo()}
         mobileOpen={mobileOpen}
         onMobileToggle={setMobileOpen}
         propAtiva={propAtiva}
@@ -711,14 +743,16 @@ export function App() {
         onMobileToggle={setMobileOpen}
         onAbrirBusca={() => { setModoBusca("tudo"); setBuscaAberta(true); }}
         onBuscarAnimal={podeAcessarCaminho(usuario, "/pecuaria/rebanho/animais") ? () => { setModoBusca("animais"); setBuscaAberta(true); } : undefined}
-        onAcessos={effectiveUser.dono || effectiveUser.flags.includes("gerenciarAcessos") ? () => navegarTab("acessos") : undefined}
+        onAcessos={!modoAppAtivo() && (effectiveUser.dono || effectiveUser.flags.includes("gerenciarAcessos")) ? () => navegarTab("acessos") : undefined}
         onSair={onSair}
       />
+      </>}
       <main id="main-content" className="app-main" {...(mobileOpen ? { inert: "" } : {})}>
         <div key={areaMontada.revisao} data-design-operacional={usaDesignOperacional(tab, window.location.pathname) ? "" : undefined} className={tab.startsWith("pec-") || window.location.pathname.startsWith("/configuracoes/pecuaria") ? "pecuaria-content" : tab === "estoque" ? "estoque-content" : "cooperativa-content"} style={{ display: "contents" }}>
           <LimiteCarregamentoArea contexto={`${tab}:${propAtiva ?? "all"}`}><Suspense fallback={<div className="shell-wide pagina-financeira"><EsqueletoPagina label="Carregando área" /></div>}>{conteudo}</Suspense></LimiteCarregamentoArea>
         </div>
       </main>
+      {modoAppAtivo() && <AbasApp atual={tab} podeVer={canAccessTab} onNav={navegarTab} />}
       <CommandPalette
         key={`busca:${usuario.id}:${propAtiva ?? "all"}`}
         escopo={propAtiva == null ? "Consolidado · Todos os sítios" : "Sítio selecionado"}

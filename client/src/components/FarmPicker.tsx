@@ -163,3 +163,29 @@ export function SidebarFarmPicker({ propAtiva, onTrocarProp, onGerenciar }: {
     </DropdownMenu>
   );
 }
+
+/** Variante do app do celular: chip claro na barra de topo, com o mesmo menu de sítios. */
+export function AppFarmPicker({ propAtiva, onTrocarProp }: {
+  propAtiva: number | null;
+  onTrocarProp: (id: number | null) => void;
+}) {
+  const { data: props } = usePropriedades();
+  const ativos = props.filter((p) => p.ativo);
+  const sitioAtual = propAtiva != null ? ativos.find((p) => p.id === propAtiva) : null;
+  const consolidado = propAtiva == null && ativos.length >= 2;
+  const rotulo = sitioAtual ? sitioAtual.nome : (ativos.length >= 2 ? "Consolidado" : ativos[0]?.nome ?? "Fazenda");
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className="app-movel-sitio group" aria-label={`Sítio ativo: ${rotulo}`}>
+          {consolidado ? <Layers size={16} aria-hidden /> : <House size={16} aria-hidden />}
+          <span>{rotulo}</span>
+          <Chevron />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-[260px] max-w-[calc(100vw-24px)] rounded-[6px] p-0">
+        <FarmMenuItems propAtiva={propAtiva} onTrocarProp={onTrocarProp} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

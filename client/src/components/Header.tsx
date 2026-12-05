@@ -55,7 +55,7 @@ function AcctItem({ icon, children, danger, onSelect }: {
 
 /** Menu de conta — AÇÕES da conta (perfil, preferências, ajuda, sair). Nunca
  *  troca de usuário: o "ver como" do admin mora em Acessos. */
-function UserPicker({ user, onPreferencias, onAcessos, onSair }: {
+export function UserPicker({ user, onPreferencias, onAcessos, onSair }: {
   user: User;
   onPreferencias?: () => void;
   onAcessos?: () => void;

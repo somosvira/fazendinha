@@ -263,7 +263,7 @@ function MoreToggle({ context, isOpen, onToggle }: { context: string; isOpen: bo
 export function AppSidebar({
   current, onNav, financeiro, isAdmin, areas,
   mobileOpen, onMobileToggle, propAtiva, onTrocarProp,
-  colapsada, onToggleColapsar, trabalhoAtivo, trabalhoAtivoRelatorio,
+  colapsada, onToggleColapsar, trabalhoAtivo, trabalhoAtivoRelatorio, modoApp = false,
 }: {
   current: Tab; onNav: (t: Tab) => void; financeiro: { id: Tab; label: string }[];
   isAdmin: boolean;
@@ -275,6 +275,8 @@ export function AppSidebar({
   // Atalhos acima do Financeiro; o item de operação permanece disponível para iniciar uma nova.
   trabalhoAtivo?: { resumo: ResumoTrabalhoAtivo | null; ativo: boolean; onAbrir: () => void; onExcluir?: () => Promise<void> } | null;
   trabalhoAtivoRelatorio?: { resumo: ResumoTrabalhoAtivo; ativo: boolean; onAbrir: () => void; onExcluir?: () => Promise<void> } | null;
+  /** App do celular: só Financeiro e Estoque (sem painel, IA, metas e configurações gerais). */
+  modoApp?: boolean;
 }) {
   const areasEfetivas = areas ?? ["pecuaria"];
   const areasVisiveis = AREAS_TRABALHO.filter(
@@ -376,7 +378,7 @@ export function AppSidebar({
 
   const navBody = (
     <div className="sidebar-navegacao flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-3.5 pb-2 pt-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-[901px]:max-[1101px]:px-2 min-[901px]:max-[1101px]:pt-2.5 [.side-collapsed_&]:px-2 [.side-collapsed_&]:pt-2.5">
-      {(temAcessoArea(areasEfetivas,"pecuaria") || (temAcessoArea(areasEfetivas,"financeiro") && financeiro.some(t=>t.id==="dashboard"))) && <div className="mb-3"><Item id="gerencial" label="Painel administrativo" current={current} onNav={nav}/></div>}
+      {!modoApp && (temAcessoArea(areasEfetivas,"pecuaria") || (temAcessoArea(areasEfetivas,"financeiro") && financeiro.some(t=>t.id==="dashboard"))) && <div className="mb-3"><Item id="gerencial" label="Painel administrativo" current={current} onNav={nav}/></div>}
       {(trabalhoAtivo?.resumo || trabalhoAtivoRelatorio) && (
         <section role="group" aria-label="Trabalhos ativos" className="mb-3 border-b border-dashed border-[rgba(232,220,196,0.16)] pb-3">
           <h2 className={cn("mb-2 px-2.5 text-[10px] font-semibold uppercase tracking-[0.13em] text-[rgba(232,220,196,0.62)]", RAIL_LABEL)}>Trabalhos ativos</h2>
@@ -445,6 +447,7 @@ export function AppSidebar({
         </div>
       )}
 
+      {!modoApp && <>
       <div className="mt-3 flex flex-col gap-px">
         <Item id="assistente" label="IA Terrano" current={current} onNav={nav} />
         <Item id="metas" label="Metas" current={current} onNav={nav} />
@@ -453,6 +456,7 @@ export function AppSidebar({
       <div className="mt-3 flex flex-col gap-px border-t border-dashed border-[rgba(232,220,196,0.16)] pt-3">
         <Item id="config" label="Configurações" current={current} onNav={nav} chevron activeWhen={[...(isAdmin ? (["sitios", "acessos"] as Tab[]) : [])]} />
       </div>
+      </>}
     </div>
   );
 

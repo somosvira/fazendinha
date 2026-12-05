@@ -240,6 +240,7 @@ model ContaFinanceira {
 }
 
 model Produto {
+  estadosMinimoEstoque EstadoMinimoEstoque[]
   insumosPreparoColostro InsumoPreparoColostro[]
   conferenciasSaldoLeite ConferenciaSaldoLeite[]
   programacoesRetiradaLeite ProgramacaoRetiradaLeite[]
@@ -677,6 +678,59 @@ model AuditoriaFinanceira {
 
   @@index([entidade, entidadeId])
   @@index([usuarioId, createdAt])
+  @@index([createdAt])
+  @@schema("public")
+}
+
+// Notificações no celular (Web Push do app instalado). Ver docs/app-celular.md.
+// Cada aparelho que aceitou as notificações vira uma inscrição.
+model InscricaoPush {
+  id          String    @id @default(uuid())
+  usuario     Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  usuarioId   Int
+  endpoint    String    @unique
+  p256dh      String
+  auth        String
+  userAgent   String?
+  falhas      Int       @default(0)
+  ultimoEnvio DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([usuarioId])
+  @@schema("public")
+}
+
+// Tipos de aviso que o usuário desligou (vale para todos os aparelhos dele).
+model PreferenciaNotificacao {
+  usuario    Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  usuarioId  Int      @id
+  desligadas String[] @default([])
+  updatedAt  DateTime @updatedAt
+
+  @@schema("public")
+}
+
+// Fato já avisado (ex.: "auditoria:<id>", "movimento:<id>"): o vigia relê uma
+// janela de minutos a cada rodada e só avisa o que ainda não está aqui.
+model AvisoNotificacao {
+  chave     String   @id
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@schema("public")
+}
+
+// Último estado conhecido do mínimo de estoque por produto e sítio: o aviso de
+// "acabando" sai uma vez, quando o saldo cruza o mínimo para baixo.
+model EstadoMinimoEstoque {
+  produto       Produto  @relation(fields: [produtoId], references: [id], onDelete: Cascade)
+  produtoId     String
+  propriedadeId Int
+  abaixo        Boolean
+  updatedAt     DateTime @updatedAt
+
+  @@id([produtoId, propriedadeId])
   @@schema("public")
 }
 
@@ -878,6 +932,7 @@ model MovimentoEstoque {
 
   @@index([produtoId, data])
   @@index([tipo, data])
+  @@index([createdAt])
   @@index([operacaoId])
   @@index([itemOperacaoId])
   @@index([propriedadeId])
@@ -1044,6 +1099,8 @@ model Usuario {
   movimentosEstoqueCriados MovimentoEstoque[]            @relation("MovimentoEstoqueCriador")
   auditoriasFinanceiras    AuditoriaFinanceira[]
   periodosFechados         PeriodoFinanceiro[]           @relation("PeriodoFechadoPor")
+  inscricoesPush           InscricaoPush[]
+  preferenciaNotificacao   PreferenciaNotificacao?
   createdAt                DateTime                      @default(now())
   updatedAt                DateTime                      @updatedAt
 
