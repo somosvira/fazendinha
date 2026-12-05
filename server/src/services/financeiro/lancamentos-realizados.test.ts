@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "../../db.js";
-import { listarRealizadosDoPeriodo, projetarLancamentos } from "./lancamentos-realizados.js";
+import { listarLancamentosBalanco, listarRealizadosDoPeriodo, obterDetalheLancamentoBalanco, projetarLancamentos } from "./lancamentos-realizados.js";
 import { movimentoRealizado } from "./dashboard.calc.js";
 
 const valor = new Prisma.Decimal(1000);
@@ -102,5 +102,182 @@ describe("leituras de pagamentos e recebimentos", () => {
     consulta.mockResolvedValueOnce([]);
     await listarRealizadosDoPeriodo(2, inicio, fim);
     expect(consulta).toHaveBeenLastCalledWith(expect.objectContaining({ where: { propriedadeId: 2, data: { gte: inicio, lte: fim } } }));
+  });
+});
+
+describe("Balanço para sítios em Gastos", () => {
+  const inicio = new Date("2026-12-01T00:00:00.000Z");
+  const fim = new Date("2026-12-31T23:59:59.999Z");
+  const novembro = new Date("2026-11-29T00:00:00.000Z");
+  const operacao = {
+    id: "compra", numero: 41, descricao: "Compra de ração", tipo: "COMPRA_ESTOQUE",
+    valorTotal: new Prisma.Decimal(3000), status: "CONFIRMADA", propriedadeId: 1, parceiro: { nome: "Fornecedor" },
+  };
+  const compromisso = {
+    id: "parcela-2", operacaoId: operacao.id, numeroParcela: 2, totalParcelas: 3, parcelaImediata: false, valorOriginal: valor,
+  };
+  const parcial = {
+    id: "pagamento-parcial", tipo: "PAGAMENTO", seq: 15, data: novembro, status: "REVERTIDA", propriedadeId: 1,
+    descricao: "Baixa da parcela", bancoReferencia: "Sicoob", parceiro: null, operacao,
+    valorTotal: new Prisma.Decimal(400), liquidacoes: [{ compromisso, valor: new Prisma.Decimal(400) }], reversaoDe: null,
+  };
+  const estorno = {
+    ...parcial, id: "estorno-parcial", tipo: "REVERSAO", seq: 20, data: inicio, status: "CONFIRMADA", descricao: "Pagamento duplicado",
+    bancoReferencia: null, parceiro: null, operacao: null, liquidacoes: [], reversaoDe: parcial,
+  };
+  const imediata = {
+    ...parcial, id: "pagamento-imediato", seq: 11, status: "CONFIRMADA", valorTotal: valor, bancoReferencia: null,
+    liquidacoes: [{ compromisso: { ...compromisso, id: "entrada", numeroParcela: 1, parcelaImediata: true }, valor }],
+    movimentos: [{ id: "movimento-privado", conta: { nome: "Banco privado" } }, { id: "outra-alocacao" }],
+  };
+
+  function consultasSemBanco() {
+    const tx = {
+      propriedade: { findMany: vi.fn().mockResolvedValue([{ id: 1, modoFinanceiro: "GASTOS" }]) },
+      transacaoFinanceira: { findMany: vi.fn(), findFirst: vi.fn() },
+      compromissoFinanceiro: { findMany: vi.fn().mockResolvedValue([]) },
+    };
+    const transacao = vi.spyOn(prisma, "$transaction").mockImplementation(executar => executar(tx as unknown as Prisma.TransactionClient));
+    return { ...tx, transacao };
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("considera apenas sítios ativos de Gastos no consolidado e usa um único fato por transação", async () => {
+    const { propriedade, transacaoFinanceira, transacao } = consultasSemBanco();
+    propriedade.findMany.mockResolvedValueOnce([{ id: 1, modoFinanceiro: "GASTOS" }, { id: 2, modoFinanceiro: "GASTOS" }]);
+    const venda = { ...operacao, id: "venda", tipo: "VENDA", propriedadeId: 2, parceiro: { nome: "Laticínio" } };
+    const recebimento = {
+      ...parcial, id: "recebimento", tipo: "RECEBIMENTO", status: "CONFIRMADA", data: inicio, propriedadeId: 2, operacao: venda,
+      liquidacoes: [{ compromisso: { ...compromisso, operacaoId: venda.id }, valor: new Prisma.Decimal(400) }],
+    };
+    const capital = { ...imediata, id: "capital-indireto", operacao: { ...operacao, tipo: "APORTE" } };
+    const ajuste = { ...imediata, id: "ajuste", tipo: "AJUSTE" };
+    const estornoOutroSitio = { ...estorno, id: "estorno-outro-sitio", propriedadeId: 2 };
+    transacaoFinanceira.findMany.mockResolvedValueOnce([estorno, recebimento, { ...imediata, data: inicio }, capital, ajuste, estornoOutroSitio]);
+
+    const lista = await listarLancamentosBalanco(null, inicio, fim);
+
+    expect(transacao).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: "RepeatableRead" });
+    expect(propriedade.findMany).toHaveBeenCalledWith({
+      where: { ativo: true }, select: { id: true, modoFinanceiro: true },
+    });
+    const temRegistroRealizado = { OR: [{ semMovimentoConta: true }, { movimentos: { some: {} } }] };
+    expect(transacaoFinanceira.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        propriedade: { ativo: true, modoFinanceiro: "GASTOS" }, data: { gte: inicio, lte: fim },
+        AND: [temRegistroRealizado],
+        OR: [
+          { tipo: { in: ["PAGAMENTO", "RECEBIMENTO"] } },
+          { tipo: "REVERSAO", reversaoDe: { tipo: { in: ["PAGAMENTO", "RECEBIMENTO"] }, ...temRegistroRealizado } },
+        ],
+      },
+      select: expect.objectContaining({ valorTotal: true }),
+    }));
+    expect(transacaoFinanceira.findMany.mock.calls[0][0].select).not.toHaveProperty("movimentos");
+    expect(lista).toMatchObject([
+      {
+        id: "estorno-parcial", tipo: "REVERSAO", campo: "saidas", valorRealizado: new Prisma.Decimal(-400), data: inicio,
+        descricao: estorno.descricao, bancoReferencia: "Sicoob", reversaoDeId: parcial.id, operacao: { id: operacao.id },
+        parcelas: [{ id: compromisso.id, numeroParcela: 2, valorOriginal: valor, valorLiquidado: new Prisma.Decimal(400) }],
+      },
+      { id: "recebimento", propriedadeId: 2, campo: "entradas", valorRealizado: new Prisma.Decimal(400), parceiro: { nome: "Laticínio" },
+        parcelas: [{ valorOriginal: valor, valorLiquidado: new Prisma.Decimal(400) }] },
+      { id: "pagamento-imediato", valorRealizado: valor, bancoReferencia: null, parcelas: [{ id: "entrada", parcelaImediata: true }] },
+    ]);
+    expect(JSON.stringify(lista)).not.toMatch(/movimento-privado|Banco privado|contaId|outra-alocacao|capital-indireto/);
+  });
+
+  it.each([
+    { escopo: null, sitios: [{ id: 1, modoFinanceiro: "GASTOS" }, { id: 2, modoFinanceiro: "CONTAS" }] },
+    { escopo: 2, sitios: [{ id: 2, modoFinanceiro: "CONTAS" }] },
+    { escopo: 2, sitios: [] },
+  ])("recusa o Balanço antes de consultar lançamentos do escopo incompatível", async ({ escopo, sitios }) => {
+    const { propriedade, transacaoFinanceira } = consultasSemBanco();
+    propriedade.findMany.mockResolvedValue(sitios);
+
+    await expect(listarLancamentosBalanco(escopo, inicio, fim)).rejects.toMatchObject({ code: "CONFLITO" });
+    await expect(obterDetalheLancamentoBalanco(escopo, parcial.id)).rejects.toMatchObject({ code: "CONFLITO" });
+    expect(transacaoFinanceira.findMany).not.toHaveBeenCalled();
+    expect(transacaoFinanceira.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("calcula a ficha do estorno com todo o histórico da operação no sítio do fato", async () => {
+    const { propriedade, transacaoFinanceira, compromissoFinanceiro } = consultasSemBanco();
+    transacaoFinanceira.findFirst.mockResolvedValue(estorno);
+    const vinculoHistoricoInconsistente = {
+      ...estorno, id: "outro-estorno", operacao,
+      reversaoDe: { ...parcial, operacao: { ...operacao, id: "outra-operacao" } },
+    };
+    transacaoFinanceira.findMany.mockResolvedValue([vinculoHistoricoInconsistente, estorno, parcial, imediata]);
+    compromissoFinanceiro.findMany.mockResolvedValue([
+      { status: "LIQUIDADO", valorOriginal: valor, liquidacoes: [{ valor, transacao: { status: "CONFIRMADA" } }] },
+      { status: "PENDENTE", valorOriginal: valor, liquidacoes: [{ valor: parcial.valorTotal, transacao: { status: "REVERTIDA" } }] },
+      { status: "PENDENTE", valorOriginal: valor, liquidacoes: [] },
+    ]);
+
+    const detalhe = await obterDetalheLancamentoBalanco(1, estorno.id);
+
+    expect(propriedade.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 1, ativo: true } }));
+    expect(transacaoFinanceira.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: estorno.id, propriedadeId: 1 }),
+    }));
+    expect(transacaoFinanceira.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        AND: [
+          expect.objectContaining({ propriedade: { ativo: true, modoFinanceiro: "GASTOS" } }),
+          { propriedadeId: 1, OR: [{ operacaoId: operacao.id }, { reversaoDe: { operacaoId: operacao.id } }] },
+        ],
+      }),
+    }));
+    expect(detalhe).toMatchObject({
+      lancamento: { id: estorno.id, operacao: { id: operacao.id } },
+      historico: [{ id: estorno.id }, { id: parcial.id, status: "REVERTIDA" }, { id: imediata.id }],
+      operacao: { valorTotal: new Prisma.Decimal(3000), valorRealizado: valor, saldoPendente: new Prisma.Decimal(2000) },
+    });
+    expect(compromissoFinanceiro.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { operacaoId: operacao.id } }));
+  });
+
+  it("usa compromissos exigíveis e mantém separado um estorno legado de entrada sem parcela", async () => {
+    const { transacaoFinanceira, compromissoFinanceiro } = consultasSemBanco();
+    const entradaContas = {
+      ...imediata, operacao: { ...operacao, valorTotal: valor }, valorTotal: new Prisma.Decimal(300),
+      liquidacoes: [], status: "REVERTIDA",
+    };
+    const estornoEntrada = { ...estorno, valorTotal: entradaContas.valorTotal, reversaoDe: entradaContas };
+    transacaoFinanceira.findFirst.mockResolvedValue(estornoEntrada);
+    transacaoFinanceira.findMany.mockResolvedValue([estornoEntrada, entradaContas]);
+    compromissoFinanceiro.findMany.mockResolvedValue([
+      { status: "PENDENTE", valorOriginal: new Prisma.Decimal(700), liquidacoes: [] },
+      { status: "CANCELADO", valorOriginal: new Prisma.Decimal(400), liquidacoes: [{ valor: new Prisma.Decimal(100), transacao: { status: "REVERTIDA" } }] },
+    ]);
+
+    const detalhe = await obterDetalheLancamentoBalanco(1, estornoEntrada.id);
+
+    expect(detalhe.operacao).toMatchObject({
+      valorTotal: valor, valorRealizado: new Prisma.Decimal(0), saldoPendente: new Prisma.Decimal(700),
+    });
+  });
+
+  it("resolve o original de um estorno avulso sem abrir o histórico de outros sítios", async () => {
+    const { transacaoFinanceira } = consultasSemBanco();
+    const original = { ...parcial, tipo: "RECEBIMENTO", operacao: null, liquidacoes: [] };
+    const reversao = { ...estorno, reversaoDe: original };
+    transacaoFinanceira.findFirst.mockResolvedValue(reversao);
+    transacaoFinanceira.findMany.mockResolvedValue([reversao, original]);
+
+    const detalhe = await obterDetalheLancamentoBalanco(null, reversao.id);
+
+    expect(detalhe.lancamento).toMatchObject({ id: reversao.id, campo: "entradas", valorRealizado: new Prisma.Decimal(-400) });
+    expect(detalhe.operacao).toBeNull();
+    expect(detalhe.historico).toMatchObject([{ id: reversao.id }, { id: original.id }]);
+    expect(transacaoFinanceira.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        AND: [
+          expect.objectContaining({ propriedade: { ativo: true, modoFinanceiro: "GASTOS" } }),
+          { propriedadeId: 1, OR: [{ id: original.id }, { reversaoDeId: original.id }] },
+        ],
+      }),
+    }));
   });
 });

@@ -19,7 +19,7 @@ const MANIFESTO = "/pwa/manifest.webmanifest";
 
 /** Abas que o app mostra: as do Financeiro e o Estoque. */
 export const TABS_APP: ReadonlySet<Tab> = new Set<Tab>([
-  "dashboard", "gastos", "lancar", "caixinha", "plano", "relatorio", "cadastros", "estoque",
+  "dashboard", "gastos", "lancar", "caixinha", "balanco", "plano", "relatorio", "cadastros", "estoque",
 ]);
 
 let ativo: boolean | null = null;

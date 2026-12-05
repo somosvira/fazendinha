@@ -24,6 +24,14 @@ Para uma compra de ração de R$ 3.000, com três parcelas iguais e a primeira p
 
 O gasto entra na análise de compras pela data do negócio. Cada pagamento entra no realizado na sua própria data. Se a ração entrou em estoque, as baixas das parcelas mantêm a quantidade recebida. O estorno de uma liquidação reabre o valor correspondente no compromisso. Nas vendas, o mesmo percurso acompanha os valores recebidos e a receber.
 
+### Consultar o Balanço
+
+No modo **Gastos**, abra **Financeiro → Balanço**. No app instalado no celular, abra **Mais → Balanço**. Escolha o período e use **Filtros** para selecionar o banco de referência ou o tipo de lançamento. **Sem banco informado** inclui os pagamentos e recebimentos cujo banco de referência ficou em branco. Quando o consolidado reúne modos diferentes, selecione um sítio em Gastos para consultar o Balanço.
+
+O **Resultado de caixa** é o valor recebido menos o valor pago no período. Numa venda de leite de R$ 5.000 com R$ 4.000 recebidos, entram R$ 4.000 no Balanço. O restante entra quando o laticínio pagar. O estorno reduz o total da mesma natureza na data em que ocorreu. O resultado de caixa e o lucro da atividade medem coisas diferentes. O cálculo do lucro depende também das receitas e dos custos atribuídos ao período.
+
+Use **Linhas** para acompanhar o acumulado e **Barras** para comparar os valores de cada dia ou mês. A tabela mostra os lançamentos que compõem os totais. Abra uma linha para conferir a origem e o histórico dos pagamentos ou recebimentos.
+
 Uma parcela de R$ 1.000 com uma baixa de R$ 400 mostra quanto já foi pago e os R$ 600 a pagar. No histórico da parcela, um estorno reabre o valor correspondente. Em **Visão geral**, abra **Pagamentos** ou **Recebimentos** para conferir os lançamentos do período, inclusive os registrados antes de uma troca de modo.
 
 Em **Operações → Pagamentos e recebimentos avulsos**, escolha o sítio ao registrar pelo Consolidado com vários sítios. O campo **Banco (opcional)** oferece os nomes do sítio escolhido. Se um banco usado em um rascunho for removido da configuração, selecione outro ou **Nenhum informado** antes de confirmar. O histórico dos pagamentos já registrados conserva o nome original.

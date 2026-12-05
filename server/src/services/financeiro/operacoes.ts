@@ -3,7 +3,7 @@ import { quantidadeDaEmbalagem } from "../estoque/embalagem.js";
 import { transacaoValidada } from "../../lib/transacao-validada.js";
 import { Prisma, type ItemOperacao, type DirecaoMovimentoConta, type TipoCompromisso, type TipoTransacaoFinanceira } from "@prisma/client";
 import { prisma } from "../../db.js";
-import { auditar, dinheiro, exigirContaAtiva, exigirParceiroAtivo, exigirPeriodoAberto, exigirPositivo, FinanceiroError, valorEmCentavos } from "./regras.js";
+import { auditar, dinheiro, exigirContaAtiva, exigirParceiroAtivo, exigirPeriodoAberto, exigirPositivo, FinanceiroError, valorEmCentavos, valoresCompromisso } from "./regras.js";
 import { gerarParcelasFinanceiras, totalItensFinanceiros } from "./parcelas.calc.js";
 import { EstoqueError, obterBasesCusto, produtosComEstoque, statusSaldoEstoque } from "../estoque/estoque.js";
 import { descontarItens } from "../estoque/valorizacao.calc.js";
@@ -21,7 +21,7 @@ import { normalizarComposicao, rotuloComposicao } from "../pecuaria/rebanho/comp
 import { timeoutTransacaoAnimais, transacaoPecuaria } from "../pecuaria/transacao.js";
 import { prefixarCampoErro, resolverProdutoIdTx } from "../estoque/produtos-catalogo.js";
 import { unidadePorRotulo } from "../estoque/produtos-catalogo.calc.js";
-import { exigirModoContas, lerConfiguracaoGastosTx, movimentosContaVisiveis, resolverVinculoFinanceiro } from "./configuracao-gastos.js";
+import { exigirModoContas, lerConfiguracaoGastosTx, movimentosContaVisiveis, operacoesBancarias, resolverVinculoFinanceiro } from "./configuracao-gastos.js";
 
 type OperacaoInput = z.infer<typeof operacaoSchema> & { propriedadeId: number; usuarioId?: number | null };
 type LiquidacaoInput = z.infer<typeof liquidacaoSchema> & { usuarioId?: number | null; propriedadeId?: number };
@@ -46,7 +46,6 @@ function conferirCentavos(valor: Prisma.Decimal.Value, campo: string) {
 
 const incluiEstoque = new Set(["COMPRA_ESTOQUE", "INVENTARIO_INICIAL", "BONIFICACAO", "PRODUCAO"]);
 const retiraEstoque = new Set(["VENDA", "DEVOLUCAO"]);
-const operacoesBancarias = new Set(["APORTE", "RETIRADA", "TRANSFERENCIA_FINANCEIRA"]);
 const documentoPublico = { id: true, tipo: true, nome: true, numero: true, mimeType: true, tamanhoBytes: true, createdAt: true } as const;
 
 function tipoCompromisso(tipoOperacao: string): TipoCompromisso {
@@ -860,14 +859,6 @@ function detalheTransferencias(movimentos: MovimentoDetalhe[]) {
       origem: ponta(saida), destino: entrada ? ponta(entrada) : null,
     };
   });
-}
-
-function valoresCompromisso<T extends { status: string; valorOriginal: Prisma.Decimal; liquidacoes: { valor: Prisma.Decimal; transacao: { status: string } }[] }>(compromisso: T) {
-  const valorLiquidado = compromisso.liquidacoes
-    .filter((item) => item.transacao.status === "CONFIRMADA")
-    .reduce((soma, item) => soma.plus(item.valor), new Prisma.Decimal(0));
-  const saldoPendente = compromisso.valorOriginal.minus(valorLiquidado);
-  return { ...compromisso, valorLiquidado, saldoPendente, saldoExigivel: compromisso.status === "CANCELADO" ? new Prisma.Decimal(0) : saldoPendente };
 }
 
 function resumoCancelamento(operacao: Prisma.OperacaoGetPayload<{ include: typeof includeOperacao }>) {

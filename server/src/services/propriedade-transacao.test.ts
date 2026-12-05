@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Prisma } from "@prisma/client";
-import { propriedadePrincipalId } from "./propriedade.js";
+import { escopoPadraoLeitura, propriedadePrincipalId } from "./propriedade.js";
 import { obterSaldo } from "./pecuaria/consumo.js";
-vi.mock("../db.js", () => ({ prisma: { propriedade: { findFirst: vi.fn(async () => { throw new Error("Consulta fora da transação"); }) } } }));
+const ativos = vi.hoisted(() => vi.fn());
+vi.mock("../db.js", () => ({ prisma: { propriedade: { findMany: ativos, findFirst: vi.fn(async () => { throw new Error("Consulta fora da transação"); }) } } }));
 
 describe("resolução do sítio principal na transação", () => {
   it.each([true, false])("enxerga cadastro transacional, principal explícita: %s", async principal => {
@@ -25,4 +26,12 @@ describe("resolução do sítio principal na transação", () => {
     expect((await obterSaldo(tx, "produto", propriedadeId, "lote")).toString()).toBe("0");
     expect(alocacoes).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ movimentoEstoque: expect.objectContaining(escopo) }) }));
   });
+});
+
+
+it("usa o único sítio ativo na leitura mesmo quando a principal foi inativada", async () => {
+  ativos.mockResolvedValueOnce([{ id: 27 }]).mockResolvedValueOnce([{ id: 27 }, { id: 28 }]);
+  await expect(escopoPadraoLeitura()).resolves.toBe(27);
+  expect(ativos).toHaveBeenCalledWith({ where: { ativo: true }, select: { id: true }, take: 2 });
+  await expect(escopoPadraoLeitura()).resolves.toBeNull();
 });

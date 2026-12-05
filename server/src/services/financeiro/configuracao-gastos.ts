@@ -7,6 +7,7 @@ import type { configuracaoGastosSchema } from "./schemas.js";
 
 export const propriedadeComContas = { modoFinanceiro: "CONTAS" } as const;
 export const movimentosContaVisiveis = { where: { conta: { propriedade: propriedadeComContas } } } as const;
+export const operacoesBancarias = new Set(["APORTE", "RETIRADA", "TRANSFERENCIA_FINANCEIRA"]);
 
 type ConfiguracaoGastos = { modo: ModoFinanceiro; bancos: string[] };
 type DbPropriedade = Pick<Prisma.TransactionClient, "propriedade">;
@@ -40,8 +41,8 @@ export async function obterConfiguracaoGastos(propriedadeId: number) {
   return comVersao(propriedadeId, await lerConfiguracao(propriedadeId, prisma));
 }
 
-export async function listarModosFinanceiros(propriedadeId: number | null) {
-  const sitios = await prisma.propriedade.findMany({
+export async function listarModosFinanceiros(propriedadeId: number | null, db: DbPropriedade = prisma) {
+  const sitios = await db.propriedade.findMany({
     where: { ativo: true, ...(propriedadeId != null ? { id: propriedadeId } : {}) },
     select: { id: true, modoFinanceiro: true },
   });

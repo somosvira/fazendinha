@@ -2,10 +2,10 @@ import { SaldoNegativoError } from "../services/financeiro/saldo-negativo.js";
 import { detalheErroProduto } from "../services/estoque/produtos-catalogo.js";
 import { conflitoTransacaoValidada } from "../lib/transacao-validada.js";
 import { ValorizacaoError } from "../services/estoque/valorizacao.calc.js";
-import { Hono, type Context } from "hono";
+import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { zValidator } from "@hono/zod-validator";
-import { resolverEscopoLeitura, resolverEscopoEscrita } from "../services/propriedade.js";
+import { resolverEscopoLeitura, resolverEscopoEscrita, resolverEscopoSidebar } from "../services/propriedade.js";
 import * as contas from "../services/financeiro/contas.js";
 import { ConfirmacaoContaDesatualizadaError, ContasSemelhantesError } from "../services/financeiro/contas-semelhantes.js";
 import * as parceiros from "../services/financeiro/parceiros.js";
@@ -14,7 +14,7 @@ import * as operacoes from "../services/financeiro/operacoes.js";
 import * as documentos from "../services/financeiro/documentos.js";
 import * as rascunhos from "../services/financeiro/rascunhos.js";
 import { analisarCategorias, analiseCategoriasSchema } from "../services/financeiro/analise-categorias.js";
-import { listarRealizadosDoPeriodo } from "../services/financeiro/lancamentos-realizados.js";
+import { listarLancamentosBalanco, listarRealizadosDoPeriodo, obterDetalheLancamentoBalanco } from "../services/financeiro/lancamentos-realizados.js";
 import { obterDashboard } from "../services/financeiro/dashboard.js";
 import { grupoCategoriaSchema, patchGrupoCategoriaSchema, categoriaCadastroSchema, centroCustoSchema, configuracaoGastosSchema, contaSchema, estornoSchema, liquidacaoSchema, operacaoSchema, parceiroSchema, patchCategoriaCadastroSchema, patchCentroCustoSchema, patchContaSchema, patchParceiroSchema, rascunhoOperacaoSchema, simulacaoParcelasSchema, tipoDocumentoFinanceiroSchema, transacaoAvulsaSchema, transferenciaSchema } from "../services/financeiro/schemas.js";
 import { alterarConfiguracaoGastos, listarModosFinanceiros, obterConfiguracaoGastos } from "../services/financeiro/configuracao-gastos.js";
@@ -24,7 +24,7 @@ import { EstoqueError } from "../services/estoque/estoque.js";
 import { getStorage } from "../lib/storage.js";
 import * as cadastros from "../services/financeiro/cadastros-gerenciais.js";
 import * as produtos from "../services/estoque/produtos.js";
-import { exigePermissao, getUsuario } from "../middleware/permissao.js";
+import { exigeAba, exigePermissao, getUsuario } from "../middleware/permissao.js";
 import { prisma } from "../db.js";
 import { listarOrigemFinanceira } from "../services/pecuaria/sanidade/origem-financeira.js";
 import { temArea, temPermissao } from "../services/auth/papeis.js";
@@ -38,6 +38,12 @@ const filtroAvulsosSchema = filtroPeriodoSchema.and(z.object({
 }));
 const validarAvulsos = zValidator("query", filtroAvulsosSchema, (resultado, c) => { if (!resultado.success) return c.json({ error: resultado.error.issues[0].message }, 422); });
 const validarPeriodo = zValidator("query", filtroPeriodoSchema, (resultado, c) => { if (!resultado.success) return c.json({ error: resultado.error.issues[0].message }, 422); });
+const filtroRealizadosSchema = filtroPeriodoSchema.and(z.object({ visao: z.literal("balanco").optional() }));
+const validarRealizados = zValidator("query", filtroRealizadosSchema, (resultado, c) => {
+  if (!resultado.success) return c.json({ error: resultado.error.issues[0].message }, 422);
+});
+const exigeAbaBalanco = exigeAba("caixinha");
+const verificarAbaSeBalanco: MiddlewareHandler = (c, next) => c.req.query("visao") === "balanco" ? exigeAbaBalanco(c, next) : next();
 
 /** Compra e devolução de animais também escrevem no Rebanho: exigem a área da Pecuária. */
 function exigirPecuariaParaAnimais(c: Context, comAnimais: boolean) {
@@ -205,12 +211,26 @@ export const financeiroRouter = new Hono()
     try { return c.json(await analisarCategorias(c.req.valid("query"), await resolverEscopoLeitura(c))); }
     catch (e) { return falha(c, e); }
   })
-  .get("/financeiro/lancamentos-realizados", exigePermissao("verValores"), validarPeriodo, async (c) => {
-    const { inicio, fim } = c.req.valid("query");
+  .get("/financeiro/lancamentos-realizados", exigePermissao("verValores"), validarRealizados, verificarAbaSeBalanco, async (c) => {
+    const { inicio, fim, visao } = c.req.valid("query");
     if (!inicio || !fim) return c.json({ error: "Informe o período da consulta." }, 422);
     try {
-      return c.json(await listarRealizadosDoPeriodo(await resolverEscopoLeitura(c),
-        new Date(`${inicio}T00:00:00Z`), new Date(`${fim}T23:59:59.999Z`)));
+      const de = new Date(`${inicio}T00:00:00Z`);
+      const ate = new Date(`${fim}T23:59:59.999Z`);
+      if (visao === "balanco") {
+        c.header("Cache-Control", "private, no-store");
+        return c.json(await listarLancamentosBalanco(resolverEscopoSidebar(c), de, ate));
+      }
+      return c.json(await listarRealizadosDoPeriodo(await resolverEscopoLeitura(c), de, ate));
+    } catch (e) { return falha(c, e); }
+  })
+  .get("/financeiro/lancamentos-realizados/:id", exigePermissao("verValores"), exigeAbaBalanco,
+    zValidator("param", z.object({ id: z.string().uuid() }), (resultado, c) => {
+      if (!resultado.success) return c.json({ error: "Informe um lançamento válido." }, 422);
+    }), async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    try {
+      return c.json(await obterDetalheLancamentoBalanco(resolverEscopoSidebar(c), c.req.valid("param").id));
     } catch (e) { return falha(c, e); }
   })
   .get("/financeiro/dashboard", exigePermissao("verValores"), validarPeriodo, async (c) => {

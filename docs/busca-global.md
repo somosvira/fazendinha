@@ -6,6 +6,8 @@ A busca global (`Ctrl/⌘ K` ou botão Buscar no Terrano no cabeçalho) reúne r
 
 O destino **Modo de operação financeira** abre a configuração do Financeiro. Cada compra continua acessível pela operação, e cada parcela, inclusive a entrada quitada, pelo compromisso. Pagamentos e recebimentos avulsos registrados sem conta abrem em Operações pela transação exata. O servidor filtra as contas bancárias pelo modo atual da propriedade também no consolidado. Os nomes opcionais de bancos são referências da configuração do sítio e podem ser consultados no pagamento correspondente.
 
+**Balanço** abre a consulta financeira de pagamentos e recebimentos no modo Gastos, com a permissão da aba de contas e de visualização de valores. No consolidado, esse destino aparece quando todos os sítios ativos usam Gastos. O banco de referência pode ser localizado no filtro do Balanço. Ele é um texto associado à baixa, sem uma ficha bancária própria na busca global.
+
 ## Busca exclusiva de animais
 
 O botão Buscar animal do cabeçalho e `Ctrl/⌘ Shift K` abrem um modal centralizado com a tabela do rebanho já carregada, mesmo sem termo. A consulta reutiliza `GET /api/pecuaria/rebanho/animais` com `situacao=TODOS`, `comContexto=true`, ordenação crescente por brinco e páginas de 20 animais. Não carrega o rebanho inteiro no navegador. A busca global `Ctrl/⌘ K` conserva seu catálogo, fontes, limites e endpoint anteriores; o parâmetro `tipos=animal` de `/api/busca` continua disponível, mas não alimenta esta tabela.

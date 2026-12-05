@@ -51,10 +51,11 @@ export async function propriedadePrincipalId(db: Pick<Prisma.TransactionClient, 
 }
 
 // Escopo default de leitura quando NÃO há request HTTP para consultar (ex.:
-// mensagens do WhatsApp): 1 sítio → a principal (invisível); N → consolidado.
+// mensagens do WhatsApp): um ativo define o sítio; vários ativos usam o consolidado.
 export async function escopoPadraoLeitura(): Promise<number | null> {
-  const total = await prisma.propriedade.count({ where: { ativo: true } });
-  return total <= 1 ? propriedadePrincipalId() : null;
+  const ativos = await prisma.propriedade.findMany({ where: { ativo: true }, select: { id: true }, take: 2 });
+  if (!ativos.length) return propriedadePrincipalId();
+  return ativos.length === 1 ? ativos[0].id : null;
 }
 
 // Postgres Int4 (coluna `Propriedade.id`): um id fora da faixa passaria direto para o Prisma e
@@ -76,7 +77,7 @@ function parseEscopoIdHeader(raw: string): number {
 
 // Escopo de LEITURA a partir do request (header X-Propriedade-Id ou ?propriedadeId=):
 //   explícito            → aquele id
-//   ausente + 1 sítio    → a principal (invisível)
+//   ausente + 1 sítio    → o único sítio ativo
 //   ausente + N sítios   → null (consolidado, sem filtro)
 export async function resolverEscopoLeitura(c: Context): Promise<number | null> {
   const raw = c.req.header("X-Propriedade-Id") ?? c.req.query("propriedadeId");

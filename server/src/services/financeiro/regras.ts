@@ -40,6 +40,18 @@ export function traduzirConflitoUnico(erro: unknown, mensagens: Record<string, s
 
 export const dinheiro = (valor: Prisma.Decimal.Value) => new Prisma.Decimal(valor).toDecimalPlaces(2);
 
+export function valoresCompromisso<T extends {
+  status: string;
+  valorOriginal: Prisma.Decimal;
+  liquidacoes: { valor: Prisma.Decimal; transacao: { status: string } }[];
+}>(compromisso: T) {
+  const valorLiquidado = compromisso.liquidacoes
+    .filter((item) => item.transacao.status === "CONFIRMADA")
+    .reduce((soma, item) => soma.plus(item.valor), new Prisma.Decimal(0));
+  const saldoPendente = compromisso.valorOriginal.minus(valorLiquidado);
+  return { ...compromisso, valorLiquidado, saldoPendente, saldoExigivel: compromisso.status === "CANCELADO" ? new Prisma.Decimal(0) : saldoPendente };
+}
+
 export function valorEmCentavos(valor: Prisma.Decimal.Value) {
   const exato = new Prisma.Decimal(valor);
   return exato.isFinite() && exato.equals(dinheiro(exato));

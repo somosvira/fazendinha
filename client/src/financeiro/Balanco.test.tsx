@@ -1,0 +1,184 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import Balanco from "./Balanco";
+import { descricaoLancamento } from "./balanco-calculos";
+import { listarLancamentosBalanco, obterDetalheLancamentoBalanco, type LancamentoBalanco } from "./novo-api";
+
+vi.mock("./novo-api", () => ({ listarLancamentosBalanco: vi.fn(), obterDetalheLancamentoBalanco: vi.fn() }));
+vi.mock("recharts", async importar => {
+  const recharts = await importar<typeof import("recharts")>();
+  // O DOM de teste não mede a caixa. A série e os rótulos acessíveis seguem reais.
+  return { ...recharts, ResponsiveContainer: () => null };
+});
+
+const PORTA_DESKTOP = 1280;
+const URL_BALANCO = "/financeiro/balanco?inicio=2026-12-01&fim=2026-12-31";
+
+beforeEach(() => {
+  window.history.replaceState(null, "", URL_BALANCO);
+  vi.stubGlobal("innerWidth", PORTA_DESKTOP);
+});
+afterEach(() => { cleanup(); vi.resetAllMocks(); vi.unstubAllGlobals(); });
+
+const registro = (seq: number, campos: Partial<LancamentoBalanco> = {}): LancamentoBalanco => ({
+  id: `l${seq}`, seq, data: "2026-12-04T00:00:00.000Z", tipo: "PAGAMENTO",
+  status: "CONFIRMADA", campo: "saidas", valorRealizado: "0.20", propriedadeId: 1,
+  descricao: `Lançamento ${seq}`, bancoReferencia: null, parceiro: null, operacao: null,
+  reversaoDeId: null, parcelas: [], ...campos,
+});
+
+it("apura valores de entrada e saída em centavos e exibe os estornos na data do evento", async () => {
+  vi.mocked(listarLancamentosBalanco).mockResolvedValue([
+    registro(4, { campo: "entradas", tipo: "REVERSAO", valorRealizado: "-0.10", data: "2026-12-09", descricao: "Estorno do leite" }),
+    registro(3, { tipo: "REVERSAO", valorRealizado: "-0.10", data: "2026-12-08", descricao: "Estorno do frete" }),
+    registro(2, { descricao: "Frete", status: "REVERTIDA" }),
+    registro(1, { campo: "entradas", tipo: "RECEBIMENTO", valorRealizado: "0.30", descricao: "Leite" }),
+  ]);
+  render(<Balanco propriedadeId={1} podeAbrirOperacao />);
+  const tabela = await screen.findByRole("table", { name: "Lançamentos do balanço" });
+  expect(within(tabela).getByText("Estorno de recebimento")).toBeTruthy();
+  expect(within(tabela).getByText("Estorno de pagamento")).toBeTruthy();
+  expect(within(tabela).getByText(/Estornado/)).toBeTruthy();
+  const totais = screen.getByLabelText("Totais do período");
+  expect(within(totais).getByText(/^R\$\s0,20$/)).toBeTruthy();
+  expect(within(totais).getByText(/^R\$\s0,10$/)).toBeTruthy();
+  expect(within(totais).getByText(/^\+R\$\s0,10$/)).toBeTruthy();
+
+  const serie = screen.getByRole("list", { name: "Totais acumulados do gráfico" });
+  expect(within(serie).getByText(/09\/12\/2026.*Entradas: R\$ 0,20.*Saídas: R\$ 0,10/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("radio", { name: "Barras" }));
+  expect(screen.getByRole("heading", { name: "Entradas e saídas por dia" })).toBeTruthy();
+  const barras = screen.getByRole("list", { name: "Valores do gráfico" });
+  expect(within(barras).getByText(/09\/12\/2026.*Entradas: −R\$ 0,10.*Saídas: R\$ 0,00/)).toBeTruthy();
+  expect(listarLancamentosBalanco).toHaveBeenCalledWith("2026-12-01", "2026-12-31", 1, expect.any(AbortSignal));
+});
+
+it("pagina a consulta sem limitar os totais, aplica os filtros e encontra datas e nomes sem acentos", async () => {
+  vi.mocked(listarLancamentosBalanco).mockResolvedValue([
+    ...Array.from({ length: 16 }, (_, i) => registro(i + 1)),
+    registro(17, { bancoReferencia: "Sicoob", descricao: "Venda de café", tipo: "RECEBIMENTO", campo: "entradas", data: "2026-12-06" }),
+    registro(18, { bancoReferencia: "Sicoob", descricao: "Frete", data: "2026-12-07" }),
+  ]);
+  render(<Balanco propriedadeId={1} podeAbrirOperacao />);
+  const tabela = await screen.findByRole("table", { name: "Lançamentos do balanço" });
+  expect(within(tabela).getAllByRole("row")).toHaveLength(16);
+  expect(within(screen.getByLabelText("Totais do período")).getByText(/R\$\s3,40/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+  expect(within(tabela).getAllByRole("row")).toHaveLength(4);
+  const busca = screen.getByRole("searchbox", { name: "Buscar no balanço" });
+  fireEvent.change(busca, { target: { value: "cafe 06/12" } });
+  expect(within(tabela).getAllByRole("row")).toHaveLength(2);
+  expect(within(tabela).getByText("Venda de café")).toBeTruthy();
+  expect(window.location.search).not.toContain("pagina");
+  fireEvent.change(busca, { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "Filtros" }));
+  const dialogo = await screen.findByRole("dialog");
+  fireEvent.click(within(dialogo).getByRole("combobox", { name: "Filtrar por banco de referência" }));
+  fireEvent.click(screen.getByRole("option", { name: "Sicoob" }));
+  fireEvent.click(within(dialogo).getByRole("combobox", { name: "Filtrar por tipo de lançamento" }));
+  fireEvent.click(screen.getByRole("option", { name: "Pagamento" }));
+  fireEvent.click(within(dialogo).getByRole("button", { name: "Aplicar filtros" }));
+  expect(within(tabela).getAllByRole("row")).toHaveLength(2);
+  expect(within(tabela).getByText("Frete")).toBeTruthy();
+  expect(within(screen.getByLabelText("Totais do período")).getByText(/^-R\$\s0,20$/)).toBeTruthy();
+});
+
+it.each([
+  { tipo: "PAGAMENTO", campo: "saidas", tipoOperacao: "COMPRA_ESTOQUE", rotulo: "Pagamento", estorno: "Estorno de pagamento" },
+  { tipo: "RECEBIMENTO", campo: "entradas", tipoOperacao: "VENDA", rotulo: "Recebimento", estorno: "Estorno de recebimento" },
+] as const)("preserva a natureza de $tipo ao baixar a parcela de entrada após um estorno", ({ tipo, campo, tipoOperacao, rotulo, estorno }) => {
+  const original = registro(1, {
+    tipo, campo, status: "REVERTIDA", valorRealizado: "100.00",
+    operacao: { id: "op1", numero: 20, descricao: null, tipo: tipoOperacao, valorTotal: "900.00" },
+    parcelas: [{ id: "p1", numeroParcela: 1, totalParcelas: 3, parcelaImediata: true, valorOriginal: "100", valorLiquidado: "100" }],
+  });
+  const reversao = registro(2, { ...original, id: "l2", seq: 2, tipo: "REVERSAO", status: "CONFIRMADA", data: "2026-12-05", reversaoDeId: original.id, valorRealizado: "-100.00" });
+  const posterior = registro(3, { ...original, id: "l3", seq: 3, status: "CONFIRMADA", data: "2026-12-10" });
+  expect(descricaoLancamento(original)).toBe(`${rotulo} · Parcela 1/3 (entrada) · Estornado`);
+  expect(descricaoLancamento(reversao)).toBe(`${estorno} · Parcela 1/3 (entrada)`);
+  expect(descricaoLancamento(posterior)).toBe(`${rotulo} · Parcela 1/3 (entrada)`);
+});
+
+it("abre o lançamento exato, recupera a ficha real e restaura os filtros e o foco da tabela", async () => {
+  const operacao = { id: "op1", numero: 20, descricao: "Compra de ração", tipo: "COMPRA_ESTOQUE", valorTotal: "900.00" };
+  const lancamento = registro(1, {
+    operacao, data: "2026-12-10", descricao: "Pagamento da entrada", valorRealizado: "100.00",
+    parcelas: [{ id: "p1", numeroParcela: 1, totalParcelas: 3, parcelaImediata: true, valorOriginal: "100", valorLiquidado: "100" }],
+  });
+  const anterior = registro(2, { operacao, data: "2026-11-01" });
+  vi.mocked(listarLancamentosBalanco).mockResolvedValue([lancamento]);
+  vi.mocked(obterDetalheLancamentoBalanco).mockResolvedValue({
+    lancamento, operacao: { ...operacao, status: "CONFIRMADA", valorRealizado: "100.20", saldoPendente: "799.80" },
+    historico: [lancamento, anterior],
+  });
+  window.history.replaceState(null, "", URL_BALANCO + "&busca=ra%C3%A7%C3%A3o&banco=sem-banco");
+  render(<Balanco propriedadeId={1} podeAbrirOperacao />);
+  const linha = (await screen.findByText("Compra de ração")).closest("tr")!;
+  expect(within(linha).getByText("Pagamento · Parcela 1/3 (entrada)")).toBeTruthy();
+  fireEvent.keyDown(linha, { key: "Enter" });
+  await screen.findByRole("heading", { name: "Compra de ração" });
+  expect(obterDetalheLancamentoBalanco).toHaveBeenCalledWith("l1", 1, expect.any(AbortSignal));
+  expect(screen.getByText("Parcela 1/3 (entrada)")).toBeTruthy();
+  expect(screen.getByText(/R\$\s799,80/)).toBeTruthy();
+  const historico = screen.getByRole("table", { name: "Lançamentos da operação" });
+  expect(within(historico).getByText("01/11/2026")).toBeTruthy();
+  const destino = new URL((screen.getByRole("link", { name: "Abrir operação OP-0020" }) as HTMLAnchorElement).href);
+  expect(destino.pathname).toBe("/financeiro/operacoes/op1");
+  expect(destino.searchParams.get("returnTo")).toContain("lancamento=l1");
+  fireEvent.click(screen.getByRole("link", { name: "Voltar ao balanço" }));
+  const linhaAoVoltar = (await screen.findByText("Compra de ração")).closest("tr");
+  expect(document.activeElement).toBe(linhaAoVoltar);
+  expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("ração");
+  expect(screen.getByRole("button", { name: "Remover filtro: Banco: Sem banco informado" })).toBeTruthy();
+});
+
+it("mantém data e banco na tabela compacta e permite abrir estorno avulso pelo histórico", async () => {
+  vi.stubGlobal("innerWidth", 390);
+  const original = registro(1, { descricao: "Frete", bancoReferencia: "Sicoob", status: "REVERTIDA" });
+  const estorno = registro(2, { descricao: "Cancelamento de frete", bancoReferencia: "Sicoob", tipo: "REVERSAO",
+    reversaoDeId: original.id, valorRealizado: "-0.20", data: "2026-12-06" });
+  vi.mocked(listarLancamentosBalanco).mockResolvedValue([estorno, original]);
+  vi.mocked(obterDetalheLancamentoBalanco).mockImplementation(async id => ({
+    lancamento: id === estorno.id ? estorno : original, historico: [estorno, original], operacao: null,
+  }));
+  render(<Balanco propriedadeId={null} podeAbrirOperacao={false} />);
+  const tabela = await screen.findByRole("table", { name: "Lançamentos do balanço" });
+  expect(within(tabela).getAllByRole("columnheader")).toHaveLength(2);
+  expect(within(tabela).getByText(/06\/12\/2026 · Estorno de pagamento/)).toBeTruthy();
+  expect(within(tabela).getAllByText("Sicoob")).toHaveLength(2);
+  fireEvent.click(within(tabela).getByText("Cancelamento de frete"));
+  await screen.findByRole("heading", { name: "Cancelamento de frete" });
+  expect(obterDetalheLancamentoBalanco).toHaveBeenCalledWith("l2", null, expect.any(AbortSignal));
+  expect(screen.queryByRole("link", { name: /Abrir operação/ })).toBeNull();
+  const historico = screen.getByRole("table", { name: "Histórico do lançamento avulso" });
+  fireEvent.click(within(historico).getByText("Frete"));
+  await screen.findByRole("heading", { name: "Frete" });
+  expect(obterDetalheLancamentoBalanco).toHaveBeenCalledWith("l1", null, expect.any(AbortSignal));
+});
+
+it("descarta resposta do sítio anterior quando o escopo muda", async () => {
+  let terminarAntiga!: (itens: LancamentoBalanco[]) => void;
+  let sinalAntigo: AbortSignal | undefined;
+  vi.mocked(listarLancamentosBalanco).mockImplementation((_, __, propriedade, signal) => {
+    if (propriedade === 2) return Promise.resolve([registro(2, { propriedadeId: 2 })]);
+    sinalAntigo = signal;
+    return new Promise(resolve => { terminarAntiga = resolve; });
+  });
+  const tela = render(<Balanco propriedadeId={1} podeAbrirOperacao />);
+  tela.rerender(<Balanco propriedadeId={2} podeAbrirOperacao />);
+  await screen.findByText("Lançamento 2");
+  await act(async () => terminarAntiga([registro(1)]));
+  expect(sinalAntigo?.aborted).toBe(true);
+  expect(screen.queryByText("Lançamento 1")).toBeNull();
+});
+
+it("oferece nova tentativa em caso de falha de conexão e exibe o período vazio", async () => {
+  vi.mocked(listarLancamentosBalanco).mockRejectedValueOnce(new Error("Falha de conexão")).mockResolvedValueOnce([]);
+  render(<Balanco propriedadeId={1} podeAbrirOperacao />);
+  await screen.findByRole("alert");
+  expect(screen.queryByLabelText("Totais do período")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+  await screen.findByText("Nenhum lançamento no período selecionado.");
+  expect(listarLancamentosBalanco).toHaveBeenCalledTimes(2);
+});

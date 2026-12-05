@@ -3,10 +3,10 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { exigeArea } from "../middleware/permissao.js";
 import type { UsuarioContexto } from "../services/auth/sessao.js";
 
-const mocks = vi.hoisted(() => ({ count: vi.fn(), findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn(), auditar: vi.fn(), executarSql: vi.fn() }));
+const mocks = vi.hoisted(() => ({ findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn(), auditar: vi.fn(), executarSql: vi.fn() }));
 vi.mock("../db.js", () => {
   const tx = {
-    propriedade: { count: mocks.count, findUnique: mocks.findUnique, findMany: mocks.findMany, update: mocks.update },
+    propriedade: { findUnique: mocks.findUnique, findMany: mocks.findMany, update: mocks.update },
     auditoriaFinanceira: { create: mocks.auditar },
     $executeRaw: mocks.executarSql,
   };
@@ -35,7 +35,7 @@ function patch(body: unknown, sitio?: number) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.count.mockResolvedValue(2);
+  mocks.findMany.mockResolvedValue([{ id: 2 }, { id: 3 }]);
   mocks.findUnique.mockResolvedValue({ modoFinanceiro: "CONTAS", bancosReferencia: ["Banco Minas"] });
 });
 

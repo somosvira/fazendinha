@@ -190,9 +190,10 @@ export class ApiError extends Error {
   constructor(message: string, public status: number, public code?: string, public campo?: string, public produtoExistente?: { id: string; nome: string }, public saldoNegativo?: SaldoNegativo, public contasSemelhantes?: ContasSemelhantes) { super(message); this.name = "ApiError"; }
 }
 
-async function req<T>(path: string, init?: RequestInit, propriedadeId?: number): Promise<T> {
+async function req<T>(path: string, init?: RequestInit, propriedadeId?: number | null): Promise<T> {
   const headers = comPropriedade({ ...(init?.body ? { "content-type": "application/json" } : {}), ...((init?.headers as Record<string, string>) ?? {}) });
-  if (propriedadeId != null) headers["X-Propriedade-Id"] = String(propriedadeId);
+  if (propriedadeId === null) delete headers["X-Propriedade-Id"];
+  else if (propriedadeId !== undefined) headers["X-Propriedade-Id"] = String(propriedadeId);
   const resposta = await fetch(`/api${path}`, {
     ...init,
     headers,
@@ -215,6 +216,38 @@ export type LancamentoRealizado = {
   transacao: { id: string; seq: number; data: string; tipo: string; status: string; descricao: string | null; bancoReferencia: string | null; semMovimentoConta?: boolean; parceiro: { nome: string } | null; operacao: { id: string; numero: number } | null; reversaoDe: { tipo: string } | null };
 };
 export const listarLancamentosRealizados = (inicio: string, fim: string) => req<LancamentoRealizado[]>(`/financeiro/lancamentos-realizados?${new URLSearchParams({ inicio, fim })}`);
+
+type OperacaoLancamentoBalanco = { id: string; numero: number; descricao: string | null; tipo: string; valorTotal: string };
+
+export type LancamentoBalanco = {
+  id: string;
+  seq: number;
+  data: string;
+  status: "CONFIRMADA" | "REVERTIDA";
+  propriedadeId: number;
+  tipo: "PAGAMENTO" | "RECEBIMENTO" | "REVERSAO";
+  campo: "entradas" | "saidas";
+  valorRealizado: string;
+  descricao: string | null;
+  bancoReferencia: string | null;
+  parceiro: { nome: string } | null;
+  reversaoDeId: string | null;
+  parcelas: { id: string; numeroParcela: number | null; totalParcelas: number | null; parcelaImediata: boolean; valorOriginal: string; valorLiquidado: string }[];
+  operacao: OperacaoLancamentoBalanco | null;
+};
+
+export type DetalheLancamentoBalanco = {
+  lancamento: LancamentoBalanco;
+  historico: LancamentoBalanco[];
+  operacao: (OperacaoLancamentoBalanco & { status: "RASCUNHO" | "CONFIRMADA" | "CANCELADA"; valorRealizado: string; saldoPendente: string }) | null;
+};
+
+export const listarLancamentosBalanco = (inicio: string, fim: string, propriedadeId: number | null, signal?: AbortSignal) =>
+  req<LancamentoBalanco[]>(`/financeiro/lancamentos-realizados?${new URLSearchParams({ inicio, fim, visao: "balanco" })}`, { signal, cache: "no-store" }, propriedadeId);
+
+export const obterDetalheLancamentoBalanco = (id: string, propriedadeId: number | null, signal?: AbortSignal) =>
+  req<DetalheLancamentoBalanco>(`/financeiro/lancamentos-realizados/${encodeURIComponent(id)}`, { signal, cache: "no-store" }, propriedadeId);
+
 export const obterDashboardFinanceiro = (inicio?: string, fim?: string) => req<DashboardFinanceiro>(`/financeiro/dashboard${inicio && fim ? `?inicio=${inicio}&fim=${fim}` : ""}`);
 export const obterConfiguracoesFinanceiras = () => req<ConfiguracoesFinanceiras>("/financeiro/configuracoes");
 export const obterCoberturaModosFinanceiros = (signal?: AbortSignal) => req<CoberturaModosFinanceiros>("/financeiro/configuracao-gastos/cobertura", { signal });
