@@ -73,6 +73,8 @@ No modo **Contas**, considere uma compra de R$ 1.000, recebida integralmente, co
 
 No modo Contas, uma compra totalmente paga no ato não precisa criar compromisso para depois liquidá-lo artificialmente. Em pagamento a menor, o restante continua devido; a liquidação atual não possui abatimento automático do saldo.
 
+Se a lista de contas falhar ao registrar um pagamento ou recebimento, use **Recarregar contas** na própria janela. O valor, a data, a forma de pagamento e a nota fiscal selecionada ficam preenchidos.
+
 ## Conferir o saldo antes de pagar
 
 No modo **Contas**, em **Nova operação**, ao pagar uma compra ou serviço à vista ou em parte, selecione a **Conta financeira**. Com permissão para ver valores, confira o saldo atual da conta, o valor que sai agora e o saldo após o pagamento. No pagamento parcial, a projeção considera só a parcela paga no ato.
