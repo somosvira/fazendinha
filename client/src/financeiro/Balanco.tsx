@@ -6,8 +6,8 @@ import { Button } from "../components/ui/button";
 import { getHoje } from "../lib/hoje";
 import { navegarPara } from "../router";
 import {
-  chaveBanco, descricaoLancamento, efeitoLancamento, filtrarLancamentos, moedaComSinal,
-  periodoEmDias, rotuloBanco, rotuloParcela, serieBalanco, TIPOS_BALANCO, tituloLancamento, totaisBalanco,
+  chaveBanco, descricaoLancamento, efeitoLancamento, formatarTotalBalanco, moedaComSinal,
+  periodoEmDias, rotuloBanco, rotuloParcela, serieBalanco, TIPOS_BALANCO, tituloLancamento, totalEmCentavos,
 } from "./balanco-calculos";
 import { BarraConsulta } from "./BarraConsulta";
 import { SkeletonListaFinanceira } from "./CarregamentoFinanceiro";
@@ -17,8 +17,8 @@ import { TIPOS_TRANSACAO } from "./lib/parceiros";
 import { periodoInicial } from "./lib/periodo";
 import { periodoMes } from "./lib/relatorios";
 import { linkOperacaoFinanceira } from "./navegacao";
-import { listarLancamentosBalanco, obterDetalheLancamentoBalanco, type LancamentoBalanco } from "./novo-api";
-import { useOrdenacaoTabela, type DefinicaoOrdenacao } from "./OrdenarConsulta";
+import { listarLancamentosBalanco, obterDetalheLancamentoBalanco, type LancamentoBalanco, type OrdemBalanco } from "./novo-api";
+import type { CampoOrdenacao, ControleOrdenacao, EstadoOrdenacao } from "./OrdenarConsulta";
 import { CampoFiltro } from "./PainelFiltros";
 import { PeriodoFinanceiroControl } from "./PeriodoFinanceiroControl";
 import { SelectCampo } from "./SelectCampo";
@@ -27,12 +27,13 @@ import { useTelaPequena } from "./useTelaPequena";
 import "./balanco.css";
 
 const ROTA_BALANCO = "/financeiro/balanco";
-const POR_PAGINA = 15;
 const FILTROS_INICIAIS = { banco: "", tipo: "" };
-const ORDENAVEIS: DefinicaoOrdenacao<LancamentoBalanco>[] = [
-  { chave: "data", rotulo: "Data", tipo: "data", obter: item => item.data },
-  { chave: "valor", rotulo: "Valor", tipo: "numero", obter: efeitoLancamento },
-  { chave: "operacao", rotulo: "Lançamento", tipo: "texto", obter: tituloLancamento },
+const ATRASO_BUSCA_MS = 300;
+const LIMITE_BUSCA = 240;
+const ORDENAVEIS: (CampoOrdenacao & { chave: OrdemBalanco })[] = [
+  { chave: "data", rotulo: "Data", tipo: "data" },
+  { chave: "valor", rotulo: "Valor", tipo: "numero" },
+  { chave: "operacao", rotulo: "Lançamento", tipo: "texto" },
 ];
 
 function atualizarUrl(alteracoes: Record<string, string | null>): string {
@@ -48,12 +49,14 @@ function estadoDaUrl() {
   const mes = periodoMes(getHoje());
   const periodo = periodoInicial({ inicio: mes.dataInicio, fim: mes.dataFim });
   const parametros = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
-  const tipo = TIPOS_BALANCO.find(valor => valor === parametros.get("tipo")) ?? "";
+  const tipo = TIPOS_BALANCO.find(valor => valor === parametros.get("tipo"));
   const banco = parametros.get("banco") ?? "";
   const pagina = Number(parametros.get("pagina"));
+  const ordem = ORDENAVEIS.find(campo => campo.chave === parametros.get("balancoOrdemCampo"))?.chave;
+  const direcao = parametros.get("balancoOrdemDirecao") === "desc" ? "desc" as const : "asc" as const;
   const grafico: ChartType = parametros.get("grafico") === "bar" ? "bar" : "line";
   return {
-    periodo, tipo, banco, grafico, busca: parametros.get("busca") ?? "",
+    periodo, tipo, banco, grafico, ordem, direcao, busca: (parametros.get("busca") ?? "").slice(0, LIMITE_BUSCA),
     pagina: Number.isSafeInteger(pagina) && pagina > 0 ? pagina : 1,
     lancamento: parametros.get("lancamento"), foco: parametros.get("linha"),
   };
@@ -77,41 +80,60 @@ function useEstadoBalanco() {
   return { estado, editar };
 }
 
-function useDadosBalanco<T>(chave: string | null, carregar: (signal: AbortSignal) => Promise<T>) {
-  const [resultado, setResultado] = useState<{ chave: string; dados: T; erro?: never } |
-    { chave: string; erro: string; dados?: never } | null>(null);
+function useDadosBalanco<T>(chave: string | null, carregar: (signal: AbortSignal) => Promise<T>, periodo = chave, filtros = chave) {
+  const [resultado, setResultado] = useState<
+    { consulta: string; periodo: string | null; filtros: string | null; dados: T; erro?: never } |
+    { consulta: string; erro: string; periodo?: never; filtros?: never; dados?: never } | null
+  >(null);
   const [tentativa, setTentativa] = useState(0);
   const consulta = chave == null ? null : `${chave}:${tentativa}`;
   useEffect(() => {
     if (consulta == null) return;
     const controle = new AbortController();
     carregar(controle.signal).then(dados => {
-      if (!controle.signal.aborted) setResultado({ chave: consulta, dados });
+      if (!controle.signal.aborted) setResultado({ consulta, periodo, filtros, dados });
     }).catch(erro => {
-      if (!controle.signal.aborted) setResultado({ chave: consulta, erro: erro instanceof Error ? erro.message : String(erro) });
+      if (!controle.signal.aborted) setResultado({ consulta, erro: erro instanceof Error ? erro.message : String(erro) });
     });
     return () => controle.abort();
-  }, [consulta, carregar]);
-  const atual = resultado?.chave === consulta ? resultado : null;
-  return { dados: atual?.dados, erro: atual?.erro, tentar: () => setTentativa(valor => valor + 1) };
+  }, [consulta, carregar, periodo, filtros]);
+  const atual = resultado?.consulta === consulta ? resultado : null;
+  return {
+    dados: atual?.dados,
+    dadosPeriodo: resultado?.periodo === periodo ? resultado.dados : undefined,
+    dadosFiltrados: resultado?.filtros === filtros ? resultado.dados : undefined,
+    erro: atual?.erro,
+    tentar: () => setTentativa(valor => valor + 1),
+  };
 }
 
-function useFiltrosBalanco({ itens, busca, banco, tipo, aoEditar, ordenacao }: {
-  itens: LancamentoBalanco[];
+function useBuscaEstavel(busca: string) {
+  const normalizada = busca.trim();
+  const [estavel, setEstavel] = useState(normalizada);
+  useEffect(() => {
+    if (estavel === normalizada) return;
+    const espera = window.setTimeout(() => setEstavel(normalizada), ATRASO_BUSCA_MS);
+    return () => window.clearTimeout(espera);
+  }, [estavel, normalizada]);
+  return estavel === normalizada ? estavel : null;
+}
+
+function useFiltrosBalanco({ bancos, busca, banco, tipo, aoEditar, ordenacao }: {
+  bancos: string[];
   busca: string;
   banco: string;
   tipo: string;
   aoEditar: (filtros: Record<string, string | null>) => void;
-  ordenacao: ReturnType<typeof useOrdenacaoTabela<LancamentoBalanco>>["controle"];
+  ordenacao: ControleOrdenacao;
 }) {
-  const bancos = Array.from(new Set([...itens.map(item => chaveBanco(item.bancoReferencia)), banco].filter(Boolean)))
+  const bancosDisponiveis = Array.from(new Set(bancos.filter(Boolean)))
     .sort((a, b) => rotuloBanco(a).localeCompare(rotuloBanco(b), "pt-BR"));
   const edicao = useRascunhoConsulta({ banco, tipo }, FILTROS_INICIAIS, novos => aoEditar(novos));
   const campos: CampoConsulta[] = [
     { chave: "banco", ativo: !!banco, limpar: () => edicao.editar("banco", ""), conteudo:
       <CampoFiltro rotulo="Banco"><SelectCampo aria-label="Filtrar por banco de referência" value={edicao.rascunho.banco} onValueChange={valor => edicao.editar("banco", valor)}>
         <option value="">Todos os bancos</option>
-        {bancos.map(valor => <option key={valor} value={valor}>{rotuloBanco(valor)}</option>)}
+        {bancosDisponiveis.map(valor => <option key={valor} value={valor}>{rotuloBanco(valor)}</option>)}
       </SelectCampo></CampoFiltro> },
     { chave: "tipo", colunas: ["operacao"], ativo: !!tipo, limpar: () => edicao.editar("tipo", ""), conteudo:
       <CampoFiltro rotulo="Tipo de lançamento"><SelectCampo aria-label="Filtrar por tipo de lançamento" value={edicao.rascunho.tipo} onValueChange={valor => edicao.editar("tipo", valor)}>
@@ -127,7 +149,8 @@ function useFiltrosBalanco({ itens, busca, banco, tipo, aoEditar, ordenacao }: {
     secao: <section aria-label="Consulta do balanço" className="balanco-consulta">
       <BarraConsulta ordenacao={ordenacao} campos={campos} edicaoFiltros={edicao} criterios={criterios}
         onLimpar={() => aoEditar({ banco: null, tipo: null, busca: null })}>
-        <BuscaLista rotulo="Buscar no balanço" placeholder="Buscar lançamento, banco ou data" valor={busca} onChange={valor => aoEditar({ busca: valor })} />
+        <BuscaLista rotulo="Buscar no balanço" placeholder="Buscar lançamento, banco ou data" valor={busca}
+          maxLength={LIMITE_BUSCA} onChange={valor => aoEditar({ busca: valor })} />
       </BarraConsulta>
     </section>,
     colunas: filtrosDasColunas(campos, edicao),
@@ -239,19 +262,32 @@ function ListaBalanco({ propriedadeId, podeAbrirOperacao, colunas, estado, edita
   estado: ReturnType<typeof estadoDaUrl>;
   editar: ReturnType<typeof useEstadoBalanco>["editar"];
 }) {
-  const { periodo: { inicio, fim }, grafico, busca, banco, tipo, foco } = estado;
-  const carregar = useCallback((signal: AbortSignal) => listarLancamentosBalanco(inicio, fim, propriedadeId, signal), [inicio, fim, propriedadeId]);
-  const { dados, erro, tentar } = useDadosBalanco(`${propriedadeId}:${inicio}:${fim}`, carregar);
-  const ordem = useOrdenacaoTabela(ORDENAVEIS, "balancoOrdem", () => editar({ pagina: null, linha: null }));
+  const { periodo: { inicio, fim }, grafico, busca, banco, tipo, foco, pagina, ordem, direcao } = estado;
+  const buscaEstavel = useBuscaEstavel(busca);
+  const periodoConsulta = JSON.stringify([propriedadeId, inicio, fim]);
+  const filtroConsulta = JSON.stringify([periodoConsulta, busca.trim(), banco, tipo]);
+  const consulta = buscaEstavel === null ? null : JSON.stringify([filtroConsulta, pagina, ordem, direcao, foco]);
+  const carregar = useCallback((signal: AbortSignal) => listarLancamentosBalanco(inicio, fim, propriedadeId, {
+    pagina, busca: buscaEstavel || undefined, banco: banco || undefined, tipo,
+    ordem, direcao: ordem ? direcao : undefined, linha: foco || undefined,
+  }, signal), [inicio, fim, propriedadeId, pagina, buscaEstavel, banco, tipo, ordem, direcao, foco]);
+  const { dados, dadosPeriodo, dadosFiltrados, erro, tentar } = useDadosBalanco(consulta, carregar, periodoConsulta, filtroConsulta);
   const aplicarFiltros = (filtros: Record<string, string | null>) => editar({ ...filtros, pagina: null, linha: null });
-  const filtros = useFiltrosBalanco({ itens: dados ?? [], busca, banco, tipo, aoEditar: aplicarFiltros, ordenacao: ordem.controle });
-  const filtrados = useMemo(() => filtrarLancamentos(dados ?? [], { busca, banco, tipo }), [dados, busca, banco, tipo]);
-  const totais = useMemo(() => totaisBalanco(filtrados), [filtrados]);
-  const serie = useMemo(() => serieBalanco(filtrados, inicio, fim), [filtrados, inicio, fim]);
-  const ordenados = ordem.ordenar(filtrados);
-  const totalPaginas = Math.max(1, Math.ceil(ordenados.length / POR_PAGINA));
-  const pagina = Math.min(estado.pagina, totalPaginas);
-  const linhas = ordenados.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
+  const mudarOrdem = ({ campo, direcao }: EstadoOrdenacao) => aplicarFiltros({
+    balancoOrdemCampo: campo || null, balancoOrdemDirecao: campo ? direcao : null,
+  });
+  const ordenacao: ControleOrdenacao = {
+    campo: ordem ?? "", direcao, campos: ORDENAVEIS, mudar: mudarOrdem,
+    restaurar: () => mudarOrdem({ campo: "", direcao: "asc" }),
+  };
+  const bancos = erro ? [] : [...(dadosPeriodo?.bancos ?? []), banco];
+  const filtros = useFiltrosBalanco({ bancos, busca, banco, tipo: tipo ?? "", aoEditar: aplicarFiltros, ordenacao });
+  const resumo = dados ?? dadosFiltrados;
+  const pontos = resumo?.serie;
+  const serie = useMemo(() => pontos ? serieBalanco(pontos, inicio, fim) : [], [pontos, inicio, fim]);
+  const recebido = resumo ? totalEmCentavos(resumo.totais.entradas) : 0n;
+  const pago = resumo ? totalEmCentavos(resumo.totais.saidas) : 0n;
+  const resultadoCaixa = recebido - pago;
   const tabela = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -262,7 +298,10 @@ function ListaBalanco({ propriedadeId, podeAbrirOperacao, colunas, estado, edita
   }, [foco, dados]);
 
   const abrir = (item: LancamentoBalanco) => {
-    const retorno = editar({ inicio, fim, linha: item.id });
+    if (!dados) return;
+    const alteracoes: Record<string, string> = { inicio, fim, linha: item.id };
+    if (dados.pagina !== pagina) alteracoes.pagina = String(dados.pagina);
+    const retorno = editar(alteracoes);
     navegarPara(podeAbrirOperacao && item.operacao
       ? linkOperacaoFinanceira(item.operacao.id, retorno)
       : atualizarUrl({ lancamento: item.id }));
@@ -272,13 +311,13 @@ function ListaBalanco({ propriedadeId, podeAbrirOperacao, colunas, estado, edita
     <PageHeader titulo="Balanço" acao={<PeriodoFinanceiroControl inicio={inicio} fim={fim} label="Período do balanço"
       onChange={periodo => aplicarFiltros(periodo)} />} />
     {filtros.secao}
-    {erro ? <ConsultaComFalha erro={erro} tentar={tentar} /> : !dados ?
+    {erro ? <ConsultaComFalha erro={erro} tentar={tentar} /> : !resumo ?
       <SkeletonListaFinanceira label="Carregando lançamentos do balanço" /> : <>
         <div className="balanco-totais" aria-label="Totais do período" aria-live="polite">
-          <Metric compacto label="Recebido" valor={brl(totais.entradas / 100)} tom="entrada" icon={ArrowDownLeft} />
-          <Metric compacto label="Pago" valor={brl(totais.saidas / 100)} tom="saida" icon={ArrowUpRight} />
-          <Metric compacto label="Resultado de caixa" valor={moedaComSinal(totais.entradas - totais.saidas)}
-            tom={totais.entradas < totais.saidas ? "alerta" : "info"} icon={ArrowLeftRight} />
+          <Metric compacto label="Recebido" valor={formatarTotalBalanco(recebido)} tom="entrada" icon={ArrowDownLeft} />
+          <Metric compacto label="Pago" valor={formatarTotalBalanco(pago)} tom="saida" icon={ArrowUpRight} />
+          <Metric compacto label="Resultado de caixa" valor={formatarTotalBalanco(resultadoCaixa, true)}
+            tom={resultadoCaixa < 0n ? "alerta" : "info"} icon={ArrowLeftRight} />
         </div>
         {!!serie.length && <Panel className="fin-painel balanco-grafico">
           <div className="balanco-grafico-head">
@@ -287,17 +326,19 @@ function ListaBalanco({ propriedadeId, podeAbrirOperacao, colunas, estado, edita
           </div>
           <EntradaSaidaChart compacto data={serie} tipo={grafico} vocabulario="entradas-saidas" />
         </Panel>}
-        <div ref={tabela}>
+        {!dados && <span className="sr-only" role="status">Atualizando lançamentos do balanço…</span>}
+        <div ref={tabela} aria-busy={!dados || undefined}>
           <Panel className="fin-painel balanco-tabela">
             <CabecalhoTabela titulo="Lançamentos do período" icon={List} />
-            {linhas.length ? <>
-              <TabelaFinanceira compacta rotulo="Lançamentos do balanço" itens={linhas} colunas={colunas}
-                chaveDe={item => item.id} ancoraDe={item => item.id} onAbrir={abrir}
-                ordenacao={ordem.controle} filtrosColunas={filtros.colunas} />
-              <Paginacao pagina={pagina} totalPaginas={totalPaginas} total={filtrados.length} porPagina={POR_PAGINA}
+            {resumo.itens.length ? <>
+              <TabelaFinanceira compacta rotulo="Lançamentos do balanço" itens={resumo.itens} colunas={colunas}
+                chaveDe={item => item.id} ancoraDe={item => item.id} onAbrir={abrir} podeAbrir={() => !!dados}
+                ordenacao={ordenacao} filtrosColunas={filtros.colunas} />
+              <Paginacao pagina={resumo.pagina} totalPaginas={Math.max(1, Math.ceil(resumo.total / resumo.porPagina))}
+                total={resumo.total} porPagina={resumo.porPagina}
                 onPagina={nova => editar({ pagina: String(nova), linha: null })} rotulo="Paginação do balanço"
-                idSelect="pagina-balanco" substantivo="lançamentos" />
-            </> : <Empty>{dados.length
+                idSelect="pagina-balanco" substantivo="lançamentos" limiteOpcoes={100} />
+            </> : <Empty>{resumo.totalPeriodo
               ? "Nenhum lançamento corresponde à busca e aos filtros selecionados."
               : "Nenhum lançamento no período selecionado."}</Empty>}
           </Panel>

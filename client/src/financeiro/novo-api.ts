@@ -242,8 +242,38 @@ export type DetalheLancamentoBalanco = {
   operacao: (OperacaoLancamentoBalanco & { status: "RASCUNHO" | "CONFIRMADA" | "CANCELADA"; valorRealizado: string; saldoPendente: string }) | null;
 };
 
-export const listarLancamentosBalanco = (inicio: string, fim: string, propriedadeId: number | null, signal?: AbortSignal) =>
-  req<LancamentoBalanco[]>(`/financeiro/lancamentos-realizados?${new URLSearchParams({ inicio, fim, visao: "balanco" })}`, { signal, cache: "no-store" }, propriedadeId);
+export type OrdemBalanco = "data" | "valor" | "operacao";
+export type FiltrosBalanco = {
+  pagina: number;
+  busca?: string;
+  banco?: string;
+  tipo?: LancamentoBalanco["tipo"];
+  ordem?: OrdemBalanco;
+  direcao?: "asc" | "desc";
+  linha?: string;
+};
+
+export type TotaisBalanco = { entradas: string; saidas: string };
+export type PontoBalanco = TotaisBalanco & { data: string };
+export type ConsultaBalanco = {
+  itens: LancamentoBalanco[];
+  total: number;
+  pagina: number;
+  porPagina: number;
+  totalPeriodo: number;
+  bancos: string[];
+  totais: TotaisBalanco;
+  serie: PontoBalanco[];
+};
+
+export function listarLancamentosBalanco(inicio: string, fim: string, propriedadeId: number | null, filtros: FiltrosBalanco, signal?: AbortSignal) {
+  const { pagina, ...opcionais } = filtros;
+  const parametros = new URLSearchParams({ inicio, fim, visao: "balanco", pagina: String(pagina) });
+  for (const [chave, valor] of Object.entries(opcionais)) {
+    if (valor) parametros.set(chave, valor);
+  }
+  return req<ConsultaBalanco>(`/financeiro/lancamentos-realizados?${parametros}`, { signal, cache: "no-store" }, propriedadeId);
+}
 
 export const obterDetalheLancamentoBalanco = (id: string, propriedadeId: number | null, signal?: AbortSignal) =>
   req<DetalheLancamentoBalanco>(`/financeiro/lancamentos-realizados/${encodeURIComponent(id)}`, { signal, cache: "no-store" }, propriedadeId);

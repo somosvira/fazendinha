@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
+import { POR_PAGINA_BALANCO, sqlPaginaBalanco, type OpcoesPaginaBalanco, type ResumoPaginaBalanco } from "./balanco-consulta.js";
 import { movimentoRealizado } from "./dashboard.calc.js";
 import { incluirClassificacao } from "./classificacao.js";
 import { listarModosFinanceiros, operacoesBancarias } from "./configuracao-gastos.js";
@@ -125,11 +126,15 @@ const ordemBalanco = [{ data: "desc" }, { seq: "desc" }] satisfies Prisma.Transa
 
 type TransacaoBalanco = Prisma.TransacaoFinanceiraGetPayload<{ select: typeof selecaoBalanco }>;
 
-async function filtroBalanco(tx: Prisma.TransactionClient, propriedadeId: number | null): Promise<Prisma.TransacaoFinanceiraWhereInput> {
+async function exigirEscopoBalanco(tx: Prisma.TransactionClient, propriedadeId: number | null) {
   const modos = Object.values(await listarModosFinanceiros(propriedadeId, tx));
   if (!modos.length || modos.some(modo => modo !== "GASTOS")) {
     throw new FinanceiroError("CONFLITO", "O Balanço está disponível para sítios que usam o modo Gastos.");
   }
+}
+
+async function filtroBalanco(tx: Prisma.TransactionClient, propriedadeId: number | null): Promise<Prisma.TransacaoFinanceiraWhereInput> {
+  await exigirEscopoBalanco(tx, propriedadeId);
   return {
     ...(propriedadeId != null ? { propriedadeId } : {}),
     propriedade: { ativo: true, modoFinanceiro: "GASTOS" },
@@ -177,6 +182,25 @@ export async function listarLancamentosBalanco(propriedadeId: number | null, ini
       where: { ...where, data: { gte: inicio, lte: fim } }, select: selecaoBalanco, orderBy: ordemBalanco,
     });
     return transacoes.map(projetarBalanco).filter(linha => linha !== null);
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+}
+
+export async function consultarPaginaBalanco(
+  propriedadeId: number | null, inicio: Date, fim: Date, opcoes: OpcoesPaginaBalanco,
+) {
+  return prisma.$transaction(async tx => {
+    await exigirEscopoBalanco(tx, propriedadeId);
+    const [{ ids, ...resumo }] = await tx.$queryRaw<ResumoPaginaBalanco[]>(sqlPaginaBalanco(propriedadeId, inicio, fim, opcoes));
+    const selecionadas = ids.length ? await tx.transacaoFinanceira.findMany({
+      where: { id: { in: ids } }, select: selecaoBalanco,
+    }) : [];
+    const porId = new Map(selecionadas.map(transacao => [transacao.id, transacao]));
+    const itens = ids.flatMap(id => {
+      const transacao = porId.get(id);
+      const item = transacao && projetarBalanco(transacao);
+      return item ? [item] : [];
+    });
+    return { ...resumo, itens, porPagina: POR_PAGINA_BALANCO };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
 

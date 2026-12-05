@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "../../db.js";
-import { listarLancamentosBalanco, listarRealizadosDoPeriodo, obterDetalheLancamentoBalanco, projetarLancamentos } from "./lancamentos-realizados.js";
+import { consultarPaginaBalanco, listarLancamentosBalanco, listarRealizadosDoPeriodo, obterDetalheLancamentoBalanco, projetarLancamentos } from "./lancamentos-realizados.js";
 import { movimentoRealizado } from "./dashboard.calc.js";
 
 const valor = new Prisma.Decimal(1000);
@@ -133,6 +133,7 @@ describe("Balanço para sítios em Gastos", () => {
 
   function consultasSemBanco() {
     const tx = {
+      $queryRaw: vi.fn(),
       propriedade: { findMany: vi.fn().mockResolvedValue([{ id: 1, modoFinanceiro: "GASTOS" }]) },
       transacaoFinanceira: { findMany: vi.fn(), findFirst: vi.fn() },
       compromissoFinanceiro: { findMany: vi.fn().mockResolvedValue([]) },
@@ -188,16 +189,68 @@ describe("Balanço para sítios em Gastos", () => {
     expect(JSON.stringify(lista)).not.toMatch(/movimento-privado|Banco privado|contaId|outra-alocacao|capital-indireto/);
   });
 
+  it("hidrata apenas os lançamentos da página e preserva a ordem e os totais retornados pelo banco", async () => {
+    const { $queryRaw, transacaoFinanceira, transacao } = consultasSemBanco();
+    $queryRaw.mockResolvedValue([{
+      ids: [estorno.id, imediata.id], total: 17, pagina: 2, totalPeriodo: 23,
+      bancos: ["banco:Sicoob", "sem-banco"], totais: { entradas: "3500.25", saidas: "1300.50" },
+      serie: [{ data: "2026-12-01", entradas: "3500.25", saidas: "1300.50" }],
+    }]);
+    transacaoFinanceira.findMany.mockResolvedValue([imediata, estorno]);
+
+    const resultado = await consultarPaginaBalanco(1, inicio, fim, {
+      pagina: 1, linha: estorno.id, busca: "RÁÇÃO 2/3 % _", ordem: "valor", direcao: "asc",
+    });
+
+    expect(transacao).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: "RepeatableRead" });
+    expect($queryRaw).toHaveBeenCalledTimes(1);
+    const consulta: Prisma.Sql = $queryRaw.mock.calls[0][0];
+    expect(consulta.values).toContainEqual(["racao", "2/3", "%", "_"]);
+    expect(consulta.values).toContain(estorno.id);
+    expect(consulta.text).toContain("ORDER BY CASE WHEN entrada THEN valor ELSE -valor END ASC, data DESC, seq DESC");
+    expect(consulta.text).not.toContain(estorno.id);
+    expect(transacaoFinanceira.findMany).toHaveBeenCalledTimes(1);
+    expect(transacaoFinanceira.findMany).toHaveBeenCalledWith({
+      where: { id: { in: [estorno.id, imediata.id] } }, select: expect.not.objectContaining({ movimentos: expect.anything() }),
+    });
+    expect(resultado).toMatchObject({
+      total: 17, pagina: 2, porPagina: 15, totalPeriodo: 23, bancos: ["banco:Sicoob", "sem-banco"],
+      totais: { entradas: "3500.25", saidas: "1300.50" },
+      serie: [{ data: "2026-12-01", entradas: "3500.25", saidas: "1300.50" }],
+      itens: [
+        { id: estorno.id, campo: "saidas", valorRealizado: new Prisma.Decimal(-400), bancoReferencia: "Sicoob" },
+        { id: imediata.id, campo: "saidas", valorRealizado: valor, bancoReferencia: null },
+      ],
+    });
+    expect(JSON.stringify(resultado)).not.toMatch(/contaId|movimentoId|Banco privado/);
+  });
+
+  it("preserva o catálogo do período quando os filtros retornam uma página vazia", async () => {
+    const { $queryRaw, transacaoFinanceira } = consultasSemBanco();
+    $queryRaw.mockResolvedValue([{
+      ids: [], total: 0, pagina: 1, totalPeriodo: 4, bancos: ["banco:Sicoob", "sem-banco"],
+      totais: { entradas: "0", saidas: "0" }, serie: [],
+    }]);
+
+    await expect(consultarPaginaBalanco(1, inicio, fim, { pagina: 2, busca: "sem resultados" })).resolves.toEqual({
+      itens: [], total: 0, pagina: 1, porPagina: 15, totalPeriodo: 4, bancos: ["banco:Sicoob", "sem-banco"],
+      totais: { entradas: "0", saidas: "0" }, serie: [],
+    });
+    expect(transacaoFinanceira.findMany).not.toHaveBeenCalled();
+  });
+
   it.each([
     { escopo: null, sitios: [{ id: 1, modoFinanceiro: "GASTOS" }, { id: 2, modoFinanceiro: "CONTAS" }] },
     { escopo: 2, sitios: [{ id: 2, modoFinanceiro: "CONTAS" }] },
     { escopo: 2, sitios: [] },
   ])("recusa o Balanço antes de consultar lançamentos do escopo incompatível", async ({ escopo, sitios }) => {
-    const { propriedade, transacaoFinanceira } = consultasSemBanco();
+    const { $queryRaw, propriedade, transacaoFinanceira } = consultasSemBanco();
     propriedade.findMany.mockResolvedValue(sitios);
 
     await expect(listarLancamentosBalanco(escopo, inicio, fim)).rejects.toMatchObject({ code: "CONFLITO" });
+    await expect(consultarPaginaBalanco(escopo, inicio, fim, { pagina: 1 })).rejects.toMatchObject({ code: "CONFLITO" });
     await expect(obterDetalheLancamentoBalanco(escopo, parcial.id)).rejects.toMatchObject({ code: "CONFLITO" });
+    expect($queryRaw).not.toHaveBeenCalled();
     expect(transacaoFinanceira.findMany).not.toHaveBeenCalled();
     expect(transacaoFinanceira.findFirst).not.toHaveBeenCalled();
   });

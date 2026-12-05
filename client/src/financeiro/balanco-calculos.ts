@@ -1,9 +1,8 @@
 import type { EntradaSaidaPoint } from "../components/charts";
-import { codigoOperacao } from "../estoque/navegacao";
-import { brl, dataBR, TIPO_OPERACAO } from "./financeiro-ui";
+import { brl, TIPO_OPERACAO } from "./financeiro-ui";
 import { paraCentavos } from "./lib/parcelas";
 import { TIPOS_TRANSACAO } from "./lib/parceiros";
-import type { LancamentoBalanco } from "./novo-api";
+import type { LancamentoBalanco, PontoBalanco } from "./novo-api";
 
 export const TIPOS_BALANCO = ["RECEBIMENTO", "PAGAMENTO", "REVERSAO"] as const;
 export const SEM_BANCO = "Sem banco informado";
@@ -45,14 +44,14 @@ export function descricaoLancamento(item: LancamentoBalanco): string {
   return [tipo, parcelas, item.parceiro?.nome, item.status === "REVERTIDA" ? "Estornado" : null].filter(Boolean).join(" · ");
 }
 
-export function centavosRealizados(item: LancamentoBalanco): number {
-  const negativo = item.valorRealizado.startsWith("-");
-  const centavos = paraCentavos(item.valorRealizado.replace(/^-/, "")) ?? 0;
+function centavosBalanco(valor: string): number {
+  const negativo = valor.startsWith("-");
+  const centavos = paraCentavos(valor.replace(/^-/, "")) ?? 0;
   return negativo ? -centavos : centavos;
 }
 
 export function efeitoLancamento(item: LancamentoBalanco): number {
-  const valor = centavosRealizados(item);
+  const valor = centavosBalanco(item.valorRealizado);
   return item.campo === "saidas" && valor ? -valor : valor;
 }
 
@@ -60,52 +59,40 @@ export function moedaComSinal(centavos: number): string {
   return (centavos > 0 ? "+" : "") + brl(centavos / 100);
 }
 
-export function totaisBalanco(itens: LancamentoBalanco[]) {
-  const totais = { entradas: 0, saidas: 0 };
-  for (const item of itens) totais[item.campo] += centavosRealizados(item);
-  return totais;
+export function totalEmCentavos(valor: string): bigint {
+  const [inteiro, fracao = ""] = valor.replace(/^-/, "").split(".");
+  const centavos = BigInt(inteiro) * 100n + BigInt(fracao.padEnd(2, "0"));
+  return valor.startsWith("-") ? -centavos : centavos;
+}
+
+const formatadorTotal = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
+export function formatarTotalBalanco(centavos: bigint, sinalPositivo = false): string {
+  const inteiro = centavos / 100n;
+  const negativo = centavos < 0n;
+  const fracao = String((negativo ? -centavos : centavos) % 100n).padStart(2, "0");
+  const partes = formatadorTotal.formatToParts(negativo && inteiro === 0n ? -0 : inteiro);
+  const valor = partes.map(parte => parte.type === "fraction" ? fracao : parte.value).join("");
+  return sinalPositivo && centavos > 0n ? `+${valor}` : valor;
 }
 
 export function periodoEmDias(inicio: string, fim: string): boolean {
   return inicio.slice(0, 7) === fim.slice(0, 7);
 }
 
-export function serieBalanco(itens: LancamentoBalanco[], inicio: string, fim: string): EntradaSaidaPoint[] {
-  if (!itens.length) return [];
+export function serieBalanco(serie: PontoBalanco[], inicio: string, fim: string): EntradaSaidaPoint[] {
+  if (!serie.length) return [];
   const diaria = periodoEmDias(inicio, fim);
   const dia = new Date(`${diaria ? inicio : `${inicio.slice(0, 7)}-01`}T00:00:00Z`);
   const ate = new Date(`${fim}T00:00:00Z`);
-  const pontos = new Map<string, EntradaSaidaPoint>();
+  const porData = new Map(serie.map(ponto => [ponto.data, ponto]));
+  const pontos: EntradaSaidaPoint[] = [];
   while (dia <= ate) {
     const data = dia.toISOString().slice(0, 10);
-    pontos.set(diaria ? data : data.slice(0, 7), { data, entradas: 0, saidas: 0 });
+    const ponto = porData.get(data);
+    pontos.push({ data, entradas: Number(ponto?.entradas ?? 0), saidas: Number(ponto?.saidas ?? 0) });
     if (diaria) dia.setUTCDate(dia.getUTCDate() + 1);
     else dia.setUTCMonth(dia.getUTCMonth() + 1);
   }
-  for (const item of itens) {
-    const ponto = pontos.get(item.data.slice(0, diaria ? 10 : 7));
-    if (ponto) ponto[item.campo] += centavosRealizados(item);
-  }
-  return Array.from(pontos.values(), ponto => ({ ...ponto, entradas: ponto.entradas / 100, saidas: ponto.saidas / 100 }));
-}
-
-const normalizarBusca = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
-
-export function filtrarLancamentos(itens: LancamentoBalanco[], filtros: {
-  busca: string; banco: string; tipo: string;
-}): LancamentoBalanco[] {
-  const palavras = normalizarBusca(filtros.busca).trim().split(/\s+/).filter(Boolean);
-  return itens.filter(item => {
-    if (filtros.tipo && item.tipo !== filtros.tipo) return false;
-    const banco = chaveBanco(item.bancoReferencia);
-    if (filtros.banco && banco !== filtros.banco) return false;
-    if (!palavras.length) return true;
-    const data = dataBR(item.data);
-    const texto = normalizarBusca([
-      tituloLancamento(item), descricaoLancamento(item), item.descricao, rotuloBanco(banco),
-      item.data.slice(0, 10), data, data.replaceAll("/", "-"),
-      item.seq, item.operacao ? codigoOperacao(item.operacao.numero) : null,
-    ].filter(Boolean).join(" "));
-    return palavras.every(palavra => texto.includes(palavra));
-  });
+  return pontos;
 }

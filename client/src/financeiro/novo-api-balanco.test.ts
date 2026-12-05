@@ -17,11 +17,13 @@ it("preserva o escopo solicitado do Balanço independentemente da seleção glob
   vi.stubGlobal("fetch", fetch);
   const { signal } = new AbortController();
 
-  await listarLancamentosBalanco("2026-12-01", "2026-12-31", null, signal);
+  await listarLancamentosBalanco("2026-12-01", "2026-12-31", null, {
+    pagina: 2, busca: "ração 04/12", banco: "banco:Sicoob", tipo: "PAGAMENTO", ordem: "valor", direcao: "asc", linha: "lancamento",
+  }, signal);
   await obterDetalheLancamentoBalanco("lancamento", 2, signal);
   await listarLancamentosRealizados("2026-12-01", "2026-12-31");
 
-  expect(fetch).toHaveBeenNthCalledWith(1, "/api/financeiro/lancamentos-realizados?inicio=2026-12-01&fim=2026-12-31&visao=balanco",
+  expect(fetch).toHaveBeenNthCalledWith(1, "/api/financeiro/lancamentos-realizados?inicio=2026-12-01&fim=2026-12-31&visao=balanco&pagina=2&busca=ra%C3%A7%C3%A3o+04%2F12&banco=banco%3ASicoob&tipo=PAGAMENTO&ordem=valor&direcao=asc&linha=lancamento",
     expect.objectContaining({ signal, cache: "no-store" }));
   expect(fetch).toHaveBeenNthCalledWith(2, "/api/financeiro/lancamentos-realizados/lancamento",
     expect.objectContaining({ signal, cache: "no-store" }));

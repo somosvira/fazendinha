@@ -14,7 +14,7 @@ import * as operacoes from "../services/financeiro/operacoes.js";
 import * as documentos from "../services/financeiro/documentos.js";
 import * as rascunhos from "../services/financeiro/rascunhos.js";
 import { analisarCategorias, analiseCategoriasSchema } from "../services/financeiro/analise-categorias.js";
-import { listarLancamentosBalanco, listarRealizadosDoPeriodo, obterDetalheLancamentoBalanco } from "../services/financeiro/lancamentos-realizados.js";
+import { consultarPaginaBalanco, listarLancamentosBalanco, listarRealizadosDoPeriodo, obterDetalheLancamentoBalanco } from "../services/financeiro/lancamentos-realizados.js";
 import { obterDashboard } from "../services/financeiro/dashboard.js";
 import { grupoCategoriaSchema, patchGrupoCategoriaSchema, categoriaCadastroSchema, centroCustoSchema, configuracaoGastosSchema, contaSchema, estornoSchema, liquidacaoSchema, operacaoSchema, parceiroSchema, patchCategoriaCadastroSchema, patchCentroCustoSchema, patchContaSchema, patchParceiroSchema, rascunhoOperacaoSchema, simulacaoParcelasSchema, tipoDocumentoFinanceiroSchema, transacaoAvulsaSchema, transferenciaSchema } from "../services/financeiro/schemas.js";
 import { alterarConfiguracaoGastos, listarModosFinanceiros, obterConfiguracaoGastos } from "../services/financeiro/configuracao-gastos.js";
@@ -38,7 +38,16 @@ const filtroAvulsosSchema = filtroPeriodoSchema.and(z.object({
 }));
 const validarAvulsos = zValidator("query", filtroAvulsosSchema, (resultado, c) => { if (!resultado.success) return c.json({ error: resultado.error.issues[0].message }, 422); });
 const validarPeriodo = zValidator("query", filtroPeriodoSchema, (resultado, c) => { if (!resultado.success) return c.json({ error: resultado.error.issues[0].message }, 422); });
-const filtroRealizadosSchema = filtroPeriodoSchema.and(z.object({ visao: z.literal("balanco").optional() }));
+const filtroRealizadosSchema = filtroPeriodoSchema.and(z.object({
+  visao: z.literal("balanco").optional(),
+  pagina: z.coerce.number().int().min(1).max(100000000).optional(),
+  busca: z.string().trim().max(240).optional(),
+  banco: z.union([z.literal("sem-banco"), z.string().startsWith("banco:").min(7).max(126)]).optional(),
+  tipo: z.enum(["PAGAMENTO", "RECEBIMENTO", "REVERSAO"]).optional(),
+  ordem: z.enum(["data", "valor", "operacao"]).optional(),
+  direcao: z.enum(["asc", "desc"]).optional(),
+  linha: z.string().uuid().optional(),
+}));
 const validarRealizados = zValidator("query", filtroRealizadosSchema, (resultado, c) => {
   if (!resultado.success) return c.json({ error: resultado.error.issues[0].message }, 422);
 });
@@ -212,14 +221,16 @@ export const financeiroRouter = new Hono()
     catch (e) { return falha(c, e); }
   })
   .get("/financeiro/lancamentos-realizados", exigePermissao("verValores"), validarRealizados, verificarAbaSeBalanco, async (c) => {
-    const { inicio, fim, visao } = c.req.valid("query");
+    const { inicio, fim, visao, pagina, ...filtros } = c.req.valid("query");
     if (!inicio || !fim) return c.json({ error: "Informe o período da consulta." }, 422);
     try {
       const de = new Date(`${inicio}T00:00:00Z`);
       const ate = new Date(`${fim}T23:59:59.999Z`);
       if (visao === "balanco") {
         c.header("Cache-Control", "private, no-store");
-        return c.json(await listarLancamentosBalanco(resolverEscopoSidebar(c), de, ate));
+        const sitio = resolverEscopoSidebar(c);
+        if (pagina !== undefined) return c.json(await consultarPaginaBalanco(sitio, de, ate, { ...filtros, pagina }));
+        return c.json(await listarLancamentosBalanco(sitio, de, ate));
       }
       return c.json(await listarRealizadosDoPeriodo(await resolverEscopoLeitura(c), de, ate));
     } catch (e) { return falha(c, e); }

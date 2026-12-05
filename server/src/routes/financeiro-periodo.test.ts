@@ -1,11 +1,11 @@
 import { Hono } from "hono";
 import { beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
-  dashboard: vi.fn(), realizados: vi.fn(), balanco: vi.fn(), detalheBalanco: vi.fn(), compromissos: vi.fn(), leitura: vi.fn(),
+  dashboard: vi.fn(), realizados: vi.fn(), balanco: vi.fn(), paginaBalanco: vi.fn(), detalheBalanco: vi.fn(), compromissos: vi.fn(), leitura: vi.fn(),
 }));
 vi.mock("../services/financeiro/dashboard.js", () => ({ obterDashboard: mocks.dashboard }));
 vi.mock("../services/financeiro/lancamentos-realizados.js", () => ({
-  listarRealizadosDoPeriodo: mocks.realizados, listarLancamentosBalanco: mocks.balanco, obterDetalheLancamentoBalanco: mocks.detalheBalanco,
+  consultarPaginaBalanco: mocks.paginaBalanco, listarRealizadosDoPeriodo: mocks.realizados, listarLancamentosBalanco: mocks.balanco, obterDetalheLancamentoBalanco: mocks.detalheBalanco,
 }));
 vi.mock("../services/financeiro/operacoes.js", () => ({ envolveAnimais: () => false, contarAnimaisOperacao: async () => 0, listarCompromissos: mocks.compromissos }));
 vi.mock("../services/propriedade.js", async importOriginal => ({
@@ -57,12 +57,32 @@ it.each([null, 8])("consulta Balanço usando o escopo explícito do seletor (%s)
   expect(mocks.leitura).not.toHaveBeenCalled();
   expect(mocks.realizados).not.toHaveBeenCalled();
 });
+it("consulta somente a página do Balanço e preserva filtros, ordem e escopo", async () => {
+  const api = criarApp(["verValores"], ["caixinha"]);
+  const pagina = { itens: [], total: 16, pagina: 2, porPagina: 15, totalPeriodo: 18, bancos: ["sem-banco"], totais: { entradas: "120", saidas: "50" }, serie: [] };
+  mocks.paginaBalanco.mockResolvedValue(pagina);
+  const resposta = await api.request(urlBalanco + `&pagina=2&tipo=PAGAMENTO&banco=sem-banco&ordem=valor&direcao=desc&busca=ração&linha=${idBalanco}`,
+    { headers: { "X-Propriedade-Id": "8" } });
+  expect(resposta.status).toBe(200);
+  expect(resposta.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(await resposta.json()).toEqual(pagina);
+  expect(mocks.paginaBalanco).toHaveBeenCalledWith(8, new Date("2026-09-12T00:00:00Z"), new Date("2026-09-15T23:59:59.999Z"),
+    { pagina: 2, tipo: "PAGAMENTO", banco: "sem-banco", ordem: "valor", direcao: "desc", busca: "ração", linha: idBalanco });
+  expect(mocks.balanco).not.toHaveBeenCalled();
+});
+it.each(["pagina=0", "pagina=1.5", "pagina=1&ordem=outra", "pagina=1&tipo=APORTE"])("recusa parâmetros de paginação inválidos (%s)", async consulta => {
+  const resposta = await criarApp(["verValores"], ["caixinha"]).request(urlBalanco + "&" + consulta);
+  expect(resposta.status).toBe(422);
+  expect(mocks.paginaBalanco).not.toHaveBeenCalled();
+});
 it.each([
   { flags: ["verValores"], abas: [] },
   { flags: [], abas: ["caixinha"] },
 ])("protege lista e detalhe quando falta uma autorização do Balanço", async ({ flags, abas }) => {
   const api = criarApp(flags, abas);
   expect((await api.request(urlBalanco)).status).toBe(403);
+  expect((await api.request(urlBalanco + "&pagina=1")).status).toBe(403);
+  expect(mocks.paginaBalanco).not.toHaveBeenCalled();
   expect((await api.request(urlDetalheBalanco)).status).toBe(403);
   expect(mocks.balanco).not.toHaveBeenCalled();
   expect(mocks.detalheBalanco).not.toHaveBeenCalled();

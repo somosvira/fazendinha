@@ -147,6 +147,42 @@ describe("#249 — regras reais Financeiro/Estoque", () => {
     await expect(alterarConfiguracaoGastos(pid, { versaoEsperada: versao, modo: "CONTAS" }, userId)).rejects.toMatchObject({ code: "CONFLITO" });
     expect(await db.auditoriaFinanceira.count({ where: { entidade: "Propriedade", entidadeId: String(pid), acao: "CONFIGURACAO_FINANCEIRA_ATUALIZADA" } })).toBe(1);
   });
+  it("pagina o Balanço no PostgreSQL mantendo totais, série e filtros do período", async () => {
+    const { consultarPaginaBalanco } = await import("../../src/services/financeiro/lancamentos-realizados.js");
+    await db.propriedade.update({ where: { id: pid }, data: { modoFinanceiro: "GASTOS", bancosReferencia: ["Sicoob"] } });
+    const inicio = new Date("2026-09-01T00:00:00Z");
+    const fim = new Date("2026-09-30T23:59:59.999Z");
+    const pagamentos = Array.from({ length: 17 }, (_, i) => ({
+      tipo: "PAGAMENTO" as const, propriedadeId: pid, data: inicio, semMovimentoConta: true,
+      descricao: "Compra de ração", bancoReferencia: "Sicoob", valorTotal: i + 1,
+    }));
+    await db.transacaoFinanceira.createMany({ data: [
+      ...pagamentos,
+      { tipo: "RECEBIMENTO", propriedadeId: pid, data: fim, semMovimentoConta: true, descricao: "Venda de leite", valorTotal: "200.35" },
+    ] });
+
+    const filtros = { busca: "racao", banco: "banco:Sicoob", ordem: "valor" as const, direcao: "desc" as const };
+    const primeira = await consultarPaginaBalanco(pid, inicio, fim, { ...filtros, pagina: 1 });
+    const segunda = await consultarPaginaBalanco(pid, inicio, fim, { ...filtros, pagina: 2 });
+    expect(primeira).toMatchObject({ total: 17, totalPeriodo: 18, porPagina: 15, pagina: 1 });
+    expect(primeira.bancos).toEqual(expect.arrayContaining(["sem-banco", "banco:Sicoob"]));
+    expect(primeira.itens).toHaveLength(15);
+    expect(segunda.itens.map(linha => Number(linha.valorRealizado))).toEqual([16, 17]);
+    expect(Number(primeira.totais.saidas)).toBe(153);
+    expect(Number(primeira.totais.entradas)).toBe(0);
+    expect(segunda.totais).toEqual(primeira.totais);
+    expect(segunda.serie).toEqual(primeira.serie);
+    expect(segunda.serie.reduce((soma, ponto) => soma + Number(ponto.saidas), 0)).toBe(153);
+    expect(new Set([...primeira.itens, ...segunda.itens].map(item => item.id)).size).toBe(17);
+
+    const foco = await consultarPaginaBalanco(pid, inicio, fim, { ...filtros, pagina: 1, linha: segunda.itens[1].id });
+    expect(foco.pagina).toBe(2);
+    expect(foco.itens.map(item => item.id)).toEqual(segunda.itens.map(item => item.id));
+    const somenteLeite = await consultarPaginaBalanco(pid, inicio, fim, { pagina: 2, banco: "sem-banco", tipo: "RECEBIMENTO" });
+    expect(somenteLeite).toMatchObject({ pagina: 1, total: 1 });
+    expect(Number(somenteLeite.totais.entradas)).toBe(200.35);
+    expect(Number(somenteLeite.totais.saidas)).toBe(0);
+  });
   it("compra de animal paga no ato mantém a ficha do rebanho e o pagamento sem conta", async () => {
     const { alterarConfiguracaoGastos, obterConfiguracaoGastos } = await import("../../src/services/financeiro/configuracao-gastos.js");
     await alterarConfiguracaoGastos(pid, { versaoEsperada: (await obterConfiguracaoGastos(pid)).versao, modo: "GASTOS", bancos: [] }, userId);
