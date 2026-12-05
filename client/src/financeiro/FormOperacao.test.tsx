@@ -79,6 +79,30 @@ it("operador sem valores confirma manualmente, mantém dados no403 e não usa ra
   expect(fetchMock.mock.calls.every(([url]) => !String(url).includes("rascunho"))).toBe(true);
 });
 
+it("confirma a saída pelo caminho da página e segue o destino escolhido", async () => {
+  vi.spyOn(permissoes, "podeVerValoresFinanceiros").mockReturnValue(false);
+  const origem = window.location.pathname + window.location.search;
+  window.history.replaceState(null, "", "/financeiro/operacoes/nova");
+  try {
+    montar();
+    const fornecedor = screen.getByRole("combobox", { name: "Fornecedor ou parceiro" });
+    await alterarControle(fornecedor, { target: { value: uid(1) } });
+    const caminho = screen.getByRole("navigation", { name: "Navegação estrutural" });
+    expect(caminho.querySelector('[aria-current="page"]')?.textContent).toBe("Nova operação");
+
+    fireEvent.click(within(caminho).getByRole("link", { name: "Operações" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Continuar preenchendo" }));
+    expect(window.location.pathname).toBe("/financeiro/operacoes/nova");
+    expect(fornecedor.textContent).toContain("Fornecedor Rural");
+
+    fireEvent.click(within(caminho).getByRole("link", { name: "Financeiro" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sair sem registrar" }));
+    expect(window.location.pathname).toBe("/financeiro");
+  } finally {
+    window.history.replaceState(null, "", origem);
+  }
+});
+
 describe("altura disponível e foco nos painéis da operação", () => {
   it("contém a rolagem da página só enquanto a operação está aberta e restaura os estilos anteriores", () => {
     document.documentElement.style.setProperty("overflow", "auto", "important");
@@ -521,8 +545,9 @@ describe("FormOperacao", () => {
 
   it("oferece documentos tipificados no próprio cadastro", () => {
     montar();
-    expect(screen.getByLabelText("Anexar documentos")).toBeTruthy();
-    expect(screen.getByText("PDF, XML, JPG, PNG ou WEBP, com até 10 MB por arquivo.")).toBeTruthy();
+    const campo = screen.getByLabelText("Anexar documentos");
+    expect(campo.getAttribute("accept")?.split(",")).toEqual(expect.arrayContaining([".pdf", ".xml", ".jpg", ".jpeg", ".png", ".webp"]));
+    expect(screen.queryByText("PDF, XML, JPG, PNG ou WEBP, com até 10 MB por arquivo.")).toBeNull();
   });
 });
 

@@ -65,6 +65,25 @@ describe("FormOperacao — anexo de documento", () => {
     expect((screen.getByLabelText("Anexar documentos") as HTMLInputElement).disabled).toBe(false);
   });
 
+  it("exibe a causa de cada recusa no campo e envia o documento válido da seleção", async () => {
+    salvarRascunhoOperacao.mockResolvedValue({ id: 1, dados: {}, versao: 1, documentos: [], updatedAt: "2026-09-21T12:00:00Z" });
+    anexarDocumentoRascunho.mockResolvedValue(documento);
+    render(<FormOperacao config={config} onSalvo={vi.fn()} />);
+
+    const campo = screen.getByLabelText("Anexar documentos");
+    const valido = new File(["conteúdo"], "nota.pdf", { type: "application/pdf" });
+    const formatoInvalido = new File(["conteúdo"], "nota.txt", { type: "text/plain" });
+    const tamanhoInvalido = new File([new Uint8Array(10 * 1024 * 1024 + 1)], "grande.pdf");
+    await alterarControle(campo, { target: { files: [valido, formatoInvalido, tamanhoInvalido] } });
+
+    const aviso = document.getElementById(campo.getAttribute("aria-describedby") ?? "");
+    expect(aviso?.textContent).toContain("nota.txt: formato incompatível");
+    expect(aviso?.textContent).toContain("grande.pdf: arquivo acima de 10 MB.");
+    expect(await screen.findByText("Salvo no rascunho")).toBeTruthy();
+    expect(anexarDocumentoRascunho).toHaveBeenCalledTimes(1);
+    expect(anexarDocumentoRascunho.mock.calls[0][0].arquivo).toBe(valido);
+  });
+
   it("remove o estado de carregamento e exibe o erro quando o upload falha", async () => {
     salvarRascunhoOperacao.mockResolvedValue({ id: 1, dados: {}, versao: 1, documentos: [], updatedAt: "2026-09-21T12:00:00Z" });
     anexarDocumentoRascunho.mockRejectedValue(new Error("Falha no armazenamento"));
