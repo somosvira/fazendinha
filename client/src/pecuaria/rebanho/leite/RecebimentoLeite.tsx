@@ -33,7 +33,7 @@ export function RecebimentoLeite({ recebimento, rotulo, disabled }: {
 }) {
   const { modo, bancos, contas, consultaContas, erro, contaId, bancoReferencia, bancoValido, selecionar } = recebimento;
   if (modo === "CONTAS") {
-    return <div>
+    return <>
       <label>{rotulo}
         <SelectCampo required value={contaId} onValueChange={selecionar} disabled={disabled || consultaContas.carregando || !!consultaContas.erro}>
           <option value="">Selecione uma conta ativa</option>
@@ -41,7 +41,7 @@ export function RecebimentoLeite({ recebimento, rotulo, disabled }: {
         </SelectCampo>
       </label>
       <EstadoConsultaContas consulta={consultaContas} disabled={disabled} />
-    </div>;
+    </>;
   }
   if (modo === "GASTOS") {
     return <>
