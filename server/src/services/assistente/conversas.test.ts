@@ -5,6 +5,7 @@ vi.mock("../../db.js", () => ({
   prisma: { $queryRaw: m.query, $executeRaw: m.exec, propriedade: { findMany: m.sitios } },
 }));
 import { consultarAjuda } from "./ajuda.js";
+import { ferramentaFinanceiro } from "./financeiro.js";
 import {
   acessoHistorico,
   apresentarComProva,
@@ -155,6 +156,30 @@ it("consolidado misto só reabre saldos assinados de propriedades que continuam 
   expect(await obterConversa(id, consolidado)).toBeNull();
 });
 
+it("preserva o saldo assinado de um sítio em Contas apenas para perguntas genéricas no consolidado misto", async () => {
+  const consolidado = { ...ctxFinanceiro, propriedadeId: null };
+  const resposta = apresentarComProva({ ...saldo, sitiosSaldoBancario: [8] }, consolidado);
+  const sitioContas = { ...emContas, id: 8 };
+  const misto = [emGastos, sitioContas];
+  m.sitios.mockResolvedValue(misto);
+  for (const pergunta of ["Saldo?", "Saldo atual?", "Qual é o saldo atual?", "E o saldo de hoje?", "Me mostre o saldo no consolidado", "Quanto tenho na conta?"]) {
+    const mensagens = [{ pergunta, resposta }];
+    m.query.mockResolvedValue([linha(mensagens)]);
+    await expect(listarConversas(consolidado)).resolves.toMatchObject([{ id, titulo: pergunta }]);
+    await expect(obterConversa(id, consolidado)).resolves.toMatchObject({ mensagens });
+  }
+
+  for (const pergunta of ["Meu saldo no sítio A é de cinco mil reais. Qual o saldo atual?", "Quanto tenho na conta Projeto Azul?"]) {
+    const mensagens = [{ pergunta, resposta }];
+    m.query.mockResolvedValue([linha(mensagens)]);
+    m.sitios.mockResolvedValue([emContas, sitioContas]);
+    await expect(obterConversa(id, consolidado)).resolves.toMatchObject({ mensagens });
+    m.sitios.mockResolvedValue(misto);
+    await expect(listarConversas(consolidado)).resolves.toEqual([]);
+    await expect(obterConversa(id, consolidado)).resolves.toBeNull();
+  }
+});
+
 it("recusa snapshots antigos e impede regravar uma conversa oculta com o contexto novo", async () => {
   const mensagens = [{ pergunta: "Saldo atual?", resposta: apresentarComProva({ ...saldo, sitiosSaldoBancario: [7] }, ctxFinanceiro) }];
   const antes = (await acessoHistorico(ctxFinanceiro)).chave;
@@ -177,6 +202,53 @@ it("mantém resposta nova de despesas em Gastos e não confia em prova copiada p
   expect(await obterConversa(id, ctxFinanceiro)).toEqual({ mensagens: segura, revisao: 1 });
   m.query.mockResolvedValue([linha([{ ...segura[0], resposta: { ...despesa, resposta: saldo.resposta, dados: saldo.dados } }])]);
   expect(await obterConversa(id, ctxFinanceiro)).toBeNull();
+});
+
+it("mantém despesas → orientação sobre saldo → despesas acessíveis e permite continuar a conversa em Gastos", async () => {
+  m.sitios.mockResolvedValue([emGastos]);
+  const orientacao = await ferramentaFinanceiro.executar({ visao: "saldo", inicio: null, fim: null }, ctxFinanceiro);
+  expect(orientacao).toMatchObject({ modo: "esclarecimento", fontes: [] });
+  const despesas = [{ pergunta: "Quanto gastamos com ração?", resposta: apresentarComProva({ modo: "dados", resposta: "Ração: R$ 200,00", fontes: [] }, ctxFinanceiro) }];
+  const conversa = [...despesas, { pergunta: "Qual é o saldo atual?", resposta: apresentarComProva(orientacao, ctxFinanceiro) }];
+  const mensagens = [...conversa, { pergunta: "E com energia?", resposta: apresentarComProva({ modo: "dados", resposta: "Energia: R$ 85,00", fontes: [] }, ctxFinanceiro) }];
+
+  m.query.mockResolvedValueOnce([linha(conversa)]).mockResolvedValueOnce([{ revisao: "2" }]);
+  const contexto = (await acessoHistorico(ctxFinanceiro)).chave;
+  await expect(salvarConversa({ id, versaoBase: 1, mensagens, contextoHistorico: contexto }, ctxFinanceiro)).resolves.toEqual({ revisao: 2 });
+  m.query.mockResolvedValue([{ ...linha(mensagens), revisao: "2" }]);
+  await expect(obterConversa(id, ctxFinanceiro)).resolves.toEqual({ mensagens, revisao: 2 });
+  await expect(listarConversas(ctxFinanceiro)).resolves.toMatchObject([{ id, titulo: despesas[0].pergunta }]);
+
+  m.query.mockResolvedValue([linha([...despesas, { pergunta: "Saldo atual da conta 1234-5?", resposta: conversa[1].resposta }])]);
+  await expect(obterConversa(id, ctxFinanceiro)).resolves.toBeNull();
+  m.query.mockResolvedValue([linha([...despesas, { pergunta: "Qual é o saldo atual?", resposta: apresentar({ ...orientacao, resposta: saldo.resposta }, ctxFinanceiro) }])]);
+  await expect(obterConversa(id, ctxFinanceiro)).resolves.toBeNull();
+});
+
+it.each([
+  "Meu saldo atual é de cinco mil reais. O que faço?",
+  "Qual o saldo da conta Projeto Azul?",
+  "Qual o saldo de Ana da Silva?",
+  "Minha agência é Central Azul. Qual é o saldo atual?",
+  "Conta Casa Norte, você consegue consultar?",
+])("protege dados digitados mesmo com uma orientação assinada ao lado (%s)", async pergunta => {
+  m.sitios.mockResolvedValue([emGastos]);
+  const orientacao = await ferramentaFinanceiro.executar({ visao: "saldo", inicio: null, fim: null }, ctxFinanceiro);
+  const mensagens = [{ pergunta, resposta: apresentarComProva(orientacao, ctxFinanceiro) }];
+  m.query.mockResolvedValue([linha(mensagens)]);
+  await expect(listarConversas(ctxFinanceiro)).resolves.toEqual([]);
+  await expect(obterConversa(id, ctxFinanceiro)).resolves.toBeNull();
+});
+
+it("exige orientação reconhecida e conserva perguntas operacionais sobre despesas", async () => {
+  m.sitios.mockResolvedValue([emGastos]);
+  const perguntas = [{ pergunta: "Qual é o saldo a pagar das despesas?", resposta: apresentarComProva({ modo: "dados", resposta: "Restam R$ 110,00", fontes: [] }, ctxFinanceiro) }];
+  m.query.mockResolvedValue([linha(perguntas)]);
+  await expect(obterConversa(id, ctxFinanceiro)).resolves.toMatchObject({ mensagens: perguntas });
+
+  const mensagens = [{ pergunta: "Qual é o saldo atual?", resposta: apresentarComProva({ modo: "esclarecimento", resposta: "A conta selecionada é Projeto Azul.", fontes: [] }, ctxFinanceiro) }];
+  m.query.mockResolvedValue([linha(mensagens)]);
+  await expect(obterConversa(id, ctxFinanceiro)).resolves.toBeNull();
 });
 
 it("oculta valor bancário digitado na pergunta mesmo quando a resposta assinada é uma ajuda", async () => {

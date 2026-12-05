@@ -24,9 +24,9 @@ describe("perfis e escopo dos DTOs financeiros", () => {
     expect(detalhe.valorTotal).toBe(visivel ? "987.65" : null);
     expect(detalhe.itens[0].quantidade).toBe("2");
     expect(detalhe.itens[0].valorUnitario).toBe(visivel ? "987.65" : null);
-    expect(mocks.obter).toHaveBeenCalledWith(uid(1), 3);
+    expect(mocks.obter).toHaveBeenCalledWith(uid(1), 3, visivel);
     expect((await (await api.request("/financeiro/operacoes")).json())[0].valorTotal).toBe(visivel ? "987.65" : null);
-    expect(mocks.listar).toHaveBeenCalledWith(3, undefined, undefined);
+    expect(mocks.listar).toHaveBeenCalledWith(3, undefined, undefined, visivel);
   });
   it("exige destino para o avulso sem conta no consolidado e rejeita sítios divergentes", async () => {
     const entrada = { tipo: "PAGAMENTO", valor: 50, data: "2026-09-10", descricao: "Frete" };
@@ -43,10 +43,13 @@ describe("perfis e escopo dos DTOs financeiros", () => {
     expect((await registrar(entrada)).status).toBe(201);
     expect(mocks.transacao).toHaveBeenCalledWith(expect.objectContaining({ propriedadeId: 4 }));
   });
-  it("catálogo operacional conserva contas selecionáveis mas não saldos", async () => {
-    const r = await (await app().request("/financeiro/configuracoes")).json();
+  it.each([false, true])("protege o saldo e a última operação da conta no catálogo conforme verValores=%s", async (verValores) => {
+    const ultimaOperacao = { propriedadeId: 2, descricao: "Pagamento da ração", tipo: "PAGAMENTO", data: "2026-09-10" };
+    const conta = { id: "conta", saldoAbertura: "0", saldoAtual: "50", temMovimentos: true, ultimaOperacao };
+    mocks.configuracoes.mockResolvedValue([conta]);
+    const r = await (await app(verValores ? ["verValores"] : []).request("/financeiro/configuracoes")).json();
     expect(r.modosPorPropriedade).toEqual({ 3: "CONTAS" });
-    expect(r.contas).toEqual([{ id: "conta", saldoAbertura: null, saldoAtual: null, temMovimentos: true }]);
+    expect(r.contas).toEqual([verValores ? conta : { ...conta, saldoAbertura: null, saldoAtual: null, ultimaOperacao: null }]);
     expect(mocks.configuracoes).toHaveBeenCalledWith(3, true);
   });
   it("envia o modo Gastos do sítio no catálogo usado pelo formulário de compra", async () => {
@@ -64,6 +67,29 @@ describe("perfis e escopo dos DTOs financeiros", () => {
     const r = await app(["lancar"]).request("/financeiro/operacoes", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tipo: "COMPRA_ESTOQUE", data: "2026-09-10", propriedadeId: 3, descricao: "Compra", parceiroId: uid(2), itens: [{ descricao: "Produto", produtoId: uid(3), quantidade: 2, unidade: "KG", valorTotal: 987.65, estocavel: true }], financeiro: { condicao: "SEM_EFEITO_FINANCEIRO" } }) });
     expect(r.status).toBe(201); expect((await r.json()).valorTotal).toBeNull();
     expect(mocks.criar).toHaveBeenCalledWith(expect.objectContaining({ propriedadeId: 3, usuarioId: 7 }), undefined);
+  });
+  it("oculta conta, movimento e valores na confirmação direta e no reenvio da mesma operação", async () => {
+    const chave = uid(40);
+    const transacao = { id: uid(8), valorTotal: "987.65", bancoReferencia: null, movimentos: [{ id: uid(9), seq: 99, contaId: uid(5), valor: "987.65" }] };
+    mocks.criar.mockResolvedValue({ ...op, transacoes: [transacao], compromissos: [{ id: uid(10), liquidacoes: [{ valor: "987.65", transacao }] }] });
+    const corpo = { chave, tipo: "SERVICO", data: "2026-09-10", descricao: "Serviço", parceiroId: uid(2), centroCustoId: uid(4), itens: [], valorTotal: 987.65, financeiro: { condicao: "A_VISTA", contaId: uid(5) } };
+    const confirmar = (flags: string[]) => app(flags).request("/financeiro/operacoes", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corpo),
+    });
+    for (const resposta of [await confirmar(["lancar"]), await confirmar(["lancar"])]) {
+      expect(resposta.status).toBe(201);
+      const dto = await resposta.json();
+      const protegida = { ...transacao, valorTotal: null, movimentos: [] };
+      expect(dto).toMatchObject({ id: op.id, valorTotal: null,
+        transacoes: [protegida], compromissos: [{ id: uid(10), liquidacoes: [{ valor: null, transacao: protegida }] }] });
+      expect(JSON.stringify(dto)).not.toContain(uid(5));
+      expect(JSON.stringify(dto)).not.toContain(uid(9));
+    }
+    expect(mocks.criar).toHaveBeenCalledTimes(2);
+    expect(mocks.criar).toHaveBeenNthCalledWith(2, expect.objectContaining({ chave, financeiro: expect.objectContaining({ contaId: uid(5) }) }), undefined);
+    const autorizada = await confirmar(["lancar", "verValores"]);
+    expect(autorizada.status).toBe(201);
+    expect(await autorizada.json()).toMatchObject({ transacoes: [transacao] });
   });
   it("entrega ciência apenas a quem vê valores e separa o token da intenção", async () => {
     const corpo = { tipo: "SERVICO", data: "2026-09-10", propriedadeId: 3, descricao: "Serviço", parceiroId: uid(2), centroCustoId: uid(4), itens: [], valorTotal: 100, financeiro: { condicao: "A_VISTA", contaId: uid(5) }, cienciaSaldoNegativo: "token-enviado" };
@@ -95,11 +121,14 @@ describe("perfis e escopo dos DTOs financeiros", () => {
     ["/financeiro/transacoes", { tipo: "PAGAMENTO", contaId: uid(2), valor: 987.65, data: "2026-09-10", descricao: "Pagamento manual" }, "transacao"],
     ["/financeiro/transferencias", { contaOrigemId: uid(2), contaDestinoId: uid(3), valor: 987.65, data: "2026-09-10" }, "transferencia"],
   ] as const)("resposta de %s não revela nem total nem movimentos ao operador", async (path, body, mock) => {
-    mocks[mock].mockResolvedValue({ id: uid(4), valorTotal: "987.65", movimentos: [{ quantidade: 2, valor: "987.65", contaId: uid(2) }] });
-    const r = await app(["lancar"]).request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const movimento = { id: uid(5), seq: 50, valor: "987.65", contaId: uid(2) };
+    mocks[mock].mockResolvedValue({ id: uid(4), valorTotal: "987.65", movimentos: [movimento] });
+    const confirmar = (flags: string[]) => app(flags).request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const r = await confirmar(["lancar"]);
     expect(r.status).toBe(201);
-    expect(await r.json()).toMatchObject({ id: uid(4), valorTotal: null, movimentos: [{ quantidade: 2, valor: null, contaId: uid(2) }] });
+    expect(await r.json()).toEqual({ id: uid(4), valorTotal: null, movimentos: [] });
     expect(mocks[mock]).toHaveBeenCalledWith(expect.objectContaining({ propriedadeId: 3, usuarioId: 7 }));
+    expect(await (await confirmar(["lancar", "verValores"])).json()).toMatchObject({ movimentos: [movimento] });
   });
   it.each([
     { areas: ["financeiro"], dono: false, comSituacao: false },

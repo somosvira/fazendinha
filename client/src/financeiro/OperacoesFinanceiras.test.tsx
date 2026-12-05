@@ -20,8 +20,9 @@ vi.mock("./novo-api", () => ({
 }));
 
 vi.mock("./FormOperacao", () => ({
-  FormOperacao: ({ rascunho, operacaoBase, tipoInicial, produtoInicial }: { rascunho: { versao: number } | null; operacaoBase: unknown; tipoInicial?: string; produtoInicial?: string }) => (
-    <div data-versao={rascunho?.versao}>{tipoInicial === "AJUSTE_ESTOQUE" ? `Formulário de ajuste do produto ${produtoInicial ?? "nenhum"}` : operacaoBase ? "Formulário de correção" : rascunho ? "Formulário com rascunho" : "Formulário novo"}</div>
+  FormOperacao: ({ rascunho, operacaoBase, tipoInicial, produtoInicial, onCorrecaoConfirmada }: { rascunho: { versao: number } | null; operacaoBase: unknown; tipoInicial?: string; produtoInicial?: string; onCorrecaoConfirmada: (operacao: { id: string }) => void }) => (
+    <><div data-versao={rascunho?.versao}>{tipoInicial === "AJUSTE_ESTOQUE" ? `Formulário de ajuste do produto ${produtoInicial ?? "nenhum"}` : operacaoBase ? "Formulário de correção" : rascunho ? "Formulário com rascunho" : "Formulário novo"}</div>
+      {operacaoBase != null && <button type="button" onClick={() => onCorrecaoConfirmada({ id: uid(13) })}>Confirmar e enviar nota</button>}</>
   ),
 }));
 
@@ -58,6 +59,23 @@ it("retorna à lista do Balanço pelo breadcrumb de um link antigo da operação
   expect(voltar.getAttribute("href")).toBe(`${consulta}&linha=original`);
   fireEvent.click(voltar);
   expect(window.location.pathname + window.location.search).toBe(`${consulta}&linha=original`);
+});
+
+it("voltar e avançar durante o envio da nota reabre a ficha da correção registrada", async () => {
+  const origem = `/financeiro/operacoes/${uid(12)}`;
+  const destino = `/financeiro/operacoes/${uid(13)}`;
+  window.history.replaceState(null, "", origem);
+  render(<OperacoesFinanceiras />);
+  fireEvent.click(await screen.findByRole("button", { name: "Corrigir" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Confirmar e enviar nota" }));
+  expect(window.location.pathname).toBe(destino);
+
+  act(() => window.history.back());
+  await waitFor(() => expect(window.location.pathname).toBe(origem));
+  await screen.findByRole("button", { name: "Corrigir" });
+  act(() => window.history.forward());
+  await waitFor(() => expect(window.location.pathname).toBe(destino));
+  expect(screen.queryByText("Formulário de correção")).toBeNull();
 });
 
 describe("OperacoesFinanceiras — rascunho", () => {

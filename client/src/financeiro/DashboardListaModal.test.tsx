@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { PrivacidadeFinanceiraContexto } from "./privacidadeFinanceira";
 import { DashboardListaModal } from "./DashboardListaModal";
 import { listarLancamentosRealizados, obterExtratoGeral, type LancamentoRealizado } from "./novo-api";
 import { clearSessao, setSessao } from "../lib/auth";
@@ -111,4 +112,32 @@ it("não consulta valores para perfil sem verValores", () => {
   render(<DashboardListaModal tipo="pagamentos" {...props} />);
   expect(screen.getByText("Valores financeiros restritos.")).toBeTruthy();
   expect(listarLancamentosRealizados).not.toHaveBeenCalled();
+});
+
+it("esconde o vínculo com a conta de outro sítio e mantém o lançamento realizado e a conta própria", async () => {
+  setPropriedadeAtiva(2);
+  const base = { usuario: "usuario", revisao: 0, revisoesPorSitio: {}, revisoesCatalogos: {}, verificando: false, pendentes: [] as number[], errosPorSitio: {},
+    modos: { 1: "CONTAS", 2: "CONTAS" } as const };
+  const dados = [
+    { ...registro(1, "2026-10-01"), propriedadeId: 2, contaId: "a", movimentoId: "ma", conta: { nome: "Banco A cruzado", propriedadeId: 1 } },
+    { ...registro(2, "2026-10-02"), propriedadeId: 2, contaId: "b", movimentoId: "mb", conta: { nome: "Banco B próprio", propriedadeId: 2 } },
+  ];
+  let concluir!: (dados: LancamentoRealizado[]) => void;
+  vi.mocked(listarLancamentosRealizados).mockResolvedValueOnce(dados).mockImplementationOnce(() => new Promise(resolve => { concluir = resolve; }));
+  const tela = (estado: typeof base) =>
+    <PrivacidadeFinanceiraContexto.Provider value={estado}><DashboardListaModal tipo="recebimentos" {...props} /></PrivacidadeFinanceiraContexto.Provider>;
+  const view = render(tela(base));
+  await screen.findByRole("link", { name: "Banco A cruzado" });
+
+  view.rerender(tela({ ...base, pendentes: [1] }));
+  expect(screen.queryByRole("link", { name: "Banco A cruzado" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Banco B próprio" })).toBeTruthy();
+  expect(screen.getByText("Lançamento 1")).toBeTruthy();
+
+  view.rerender(<PrivacidadeFinanceiraContexto.Provider value={{ ...base, modos: { 1: "GASTOS", 2: "CONTAS" }, revisao: 1, revisoesPorSitio: { 1: 1 } }}>
+    <DashboardListaModal tipo="recebimentos" {...props} />
+  </PrivacidadeFinanceiraContexto.Provider>);
+  await act(async () => concluir(dados));
+  expect(screen.queryByRole("link", { name: "Banco A cruzado" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Banco B próprio" })).toBeTruthy();
 });

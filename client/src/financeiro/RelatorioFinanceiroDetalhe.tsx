@@ -1,3 +1,4 @@
+import { erroPrivacidadeFinanceira, modoFinanceiroVigente, revisaoFinanceira, usePrivacidadeFinanceira, useVerificadorDownloadFinanceiro } from "./privacidadeFinanceira";
 import { OrdenarConsulta, useOrdenacaoTabela } from "./OrdenarConsulta";
 import "./relatorio-detalhe.css";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -7,6 +8,7 @@ import { Button as Botao } from "@/components/ui/button";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, ChartNoAxesColumn, Download, FileText, Info, Layers, List, Maximize, Minus, Plus, X } from "lucide-react";
 import { RelatorioGerencialDocumento } from "../components/relatorio-gerencial/RelatorioGerencialDocumento";
+import { rotuloSaldoContas } from "../components/relatorio-gerencial/export";
 import { templatePadrao } from "../components/relatorio-gerencial/template";
 import { obterRelatorioFinanceiro, salvarPdfRelatorioFinanceiro, type LinhaComposicaoRelatorio, type RelatorioFinanceiroDetalhe as Detalhe } from "./novo-api";
 import { brl, Button, ErrorBox, PageHeader, PaginaFinanceira, PaginaSemDados, Panel, StatusPill, Paginacao, TabelaFinanceira, TIPO_OPERACAO, type ColunaTabela, Empty } from "./financeiro-ui";
@@ -53,7 +55,15 @@ function InformacaoRelatorio({ titulo, children }: { titulo: string; children: R
 }
 
 export function RelatorioFinanceiroDetalhe({ id, podeExportar, onVoltar }: { id: string; podeExportar: boolean; onVoltar: () => void }) {
-  const [dados, setDados] = useState<Detalhe | null>(null);
+  const privacidade = usePrivacidadeFinanceira();
+  const verificarDownload = useVerificadorDownloadFinanceiro();
+  const [consulta, setConsulta] = useState<{ id: string; revisao: number; dados: Detalhe } | null>(null);
+  const dados = consulta?.id === id ? consulta.dados : null;
+  const revisao = revisaoFinanceira(privacidade, dados?.propriedadeId);
+  const revisaoAtual = revisaoFinanceira(privacidade);
+  const revisaoPedido = useRef(revisaoAtual);
+  revisaoPedido.current = revisaoAtual;
+  const atualizar = !dados ? 0 : revisao > (consulta?.revisao ?? 0) ? revisao : 0;
   const [erro, setErro] = useState<string | null>(null);
   const [pagina, setPagina] = useState(1);
   const ordemItens = useOrdenacaoTabela<LinhaIndexada>([{chave:"data",rotulo:"Data",tipo:"data",obter:l=>l.data},{chave:"valor",rotulo:"Valor",tipo:"numero",obter:l=>l.valor},{chave:"quantidade",rotulo:"Quantidade (unidade do item)",tipo:"numero",obter:l=>l.quantidade}], "ordemItensRelatorio",()=>setPagina(1));
@@ -67,17 +77,30 @@ export function RelatorioFinanceiroDetalhe({ id, podeExportar, onVoltar }: { id:
     navegarPara(`${window.location.pathname}?${parametros}`);
   };
   useEffect(() => {
+    if (dados && !atualizar) return;
     let atual = true;
-    setDados(null); setErro(null); setPagina(1); setAba(abaDaUrl());
-    obterRelatorioFinanceiro(id).then((d) => { if (atual) setDados(d); }).catch((e) => { if (atual) setErro(e instanceof Error ? e.message : String(e)); });
+    const revisaoDaConsulta = revisaoPedido.current;
+    setErro(null);
+    obterRelatorioFinanceiro(id).then(dados => { if (atual) setConsulta({ id, revisao: revisaoDaConsulta, dados }); }).catch(e => { if (atual) setErro(e instanceof Error ? e.message : String(e)); });
     return () => { atual = false; };
-  }, [id]);
+  }, [id, atualizar]);
+  useEffect(() => { setPagina(1); setAba(abaDaUrl()); }, [id]);
 
-  if (!dados) return <PaginaSemDados titulo="Relatório financeiro" label="Carregando relatório" erro={erro} />;
-  const snapshot = dados.snapshot;
+  const modoVigente = dados ? modoFinanceiroVigente(privacidade, dados.propriedadeId) : undefined;
+  if (!dados || (privacidade && (!modoVigente || atualizar))) return <PaginaSemDados titulo="Relatório financeiro" label="Carregando relatório" erro={erro ?? erroPrivacidadeFinanceira(privacidade, dados?.propriedadeId) ?? null} />;
+  const original = dados.snapshot;
+  const snapshot = original && modoVigente === "GASTOS" ? {
+    ...original,
+    dadosBancariosOcultos: true as const,
+    gerencial: {
+      ...original.gerencial,
+      saldoContas: null,
+      resumo: { ...original.gerencial.resumo, saldoContasFinal: null },
+    },
+  } : original;
   const linhas = ordemItens.ordenar(snapshot?.composicao.linhas.map((linha, indice) => ({ ...linha, indice })) ?? []);
   const periodo = `${dataCurta(dados.parametros.dataInicio)} a ${dataCurta(dados.parametros.dataFim)}`;
-  const baixar = () => salvarPdfRelatorioFinanceiro(dados).catch((e) => setErro(e instanceof Error ? e.message : String(e)));
+  const baixar = () => salvarPdfRelatorioFinanceiro(dados, verificarDownload(dados.propriedadeId)).catch((e) => setErro(e instanceof Error ? e.message : String(e)));
   const acao = <div className="flex flex-wrap gap-2">{podeExportar && dados.status === "CONCLUIDO" && <Button onClick={() => void baixar()}><Download size={16} strokeWidth={1.8} aria-hidden="true" /> Baixar PDF</Button>}</div>;
 
   const criterios = snapshot ? ([
@@ -112,7 +135,7 @@ export function RelatorioFinanceiroDetalhe({ id, podeExportar, onVoltar }: { id:
                 [snapshot.gerencial.meta.modoFinanceiro === "GASTOS" ? "Resultado do período" : "Resultado do caixa", snapshot.gerencial.resumo.resultado],
                 ["Entradas realizadas", snapshot.gerencial.resumo.entradas],
                 ["Saídas realizadas", snapshot.gerencial.resumo.saidas],
-                ...(!snapshot.dadosBancariosOcultos && snapshot.gerencial.meta.modoFinanceiro !== "GASTOS" ? [[snapshot.gerencial.saldoContas?.somenteSitiosModoContas ? "Saldo final dos sítios com contas" : "Saldo final das contas", snapshot.gerencial.resumo.saldoContasFinal] as const] : []),
+                ...(!snapshot.dadosBancariosOcultos && snapshot.gerencial.meta.modoFinanceiro !== "GASTOS" && snapshot.gerencial.resumo.saldoContasFinal != null ? [[rotuloSaldoContas(snapshot.gerencial, "Saldo final das contas"), snapshot.gerencial.resumo.saldoContasFinal] as const] : []),
               ] as const).map(([titulo, valor]) => <section className={`relatorio-indicador${titulo.startsWith("Resultado") ? " relatorio-indicador-destaque" : ""}`} aria-label={titulo} key={titulo}><h3>{titulo}</h3><strong>{valor == null ? "—" : brl(valor)}</strong>{valor == null && <p className="relatorio-indisponivel">Não incluído nesta leitura</p>}</section>)}</div>
             </section>
             {(snapshot.gerencial.resumo.aPagar != null || snapshot.gerencial.resumo.aReceber != null) && <div className="relatorio-compromissos-resumo">
@@ -131,7 +154,7 @@ export function RelatorioFinanceiroDetalhe({ id, podeExportar, onVoltar }: { id:
               <PizzaComprasRelatorio centro titulo="Compras por centro de custo" grupos={snapshot.composicao.despesas.porCentro} />
             </div>
             <div className={`relatorio-tabelas-resumo${snapshot.gerencial.saldoContas ? "" : " relatorio-tabelas-resumo-unica"}`}>
-            {!snapshot.dadosBancariosOcultos && snapshot.gerencial.meta.modoFinanceiro !== "GASTOS" && snapshot.gerencial.saldoContas && <section className="relatorio-saldos-resumo" aria-label="Saldo por conta"><div className="relatorio-secao-titulo"><h2>Saldo por conta</h2>{snapshot.gerencial.saldoContas.somenteSitiosModoContas && <p className="text-sm text-ink-3">Sítios que usam Contas e extratos</p>}</div>
+            {!snapshot.dadosBancariosOcultos && snapshot.gerencial.meta.modoFinanceiro !== "GASTOS" && snapshot.gerencial.saldoContas && <section className="relatorio-saldos-resumo" aria-label="Saldo por conta"><div className="relatorio-secao-titulo"><h2>Saldo por conta</h2>{snapshot.gerencial.saldoContas.somenteSitiosModoContas && <p className="text-sm text-ink-3">{rotuloSaldoContas(snapshot.gerencial, "Saldo das contas")}</p>}</div>
               {snapshot.gerencial.saldoContas.contas.length ? <TabelaFinanceira icone={ICONES_TABELA.conta} compacta rotulo="Saldo por conta" itens={snapshot.gerencial.saldoContas.contas} chaveDe={c => c.id} colunas={[
                 { chave: "conta", titulo: "Conta", principal: true, larguraMinima: 110, celula: c => c.nome },
                 { chave: "inicial", titulo: "Saldo inicial", larguraMinima: 95, alinhamento: "direita", celula: c => brl(c.saldoInicial) },

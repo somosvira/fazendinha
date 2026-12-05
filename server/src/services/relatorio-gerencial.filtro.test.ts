@@ -39,7 +39,7 @@ const transacao = (seq: number, campos: object, valor: string) => ({
   id: uid(seq), seq, valorTotal: d(valor), status: "CONFIRMADA", tipo: "PAGAMENTO",
   data: new Date("2026-09-05T00:00:00Z"), descricao: null, reversaoDe: null, parceiro: null, documentos: [],
   operacao: null, propriedadeId: sitioContas.id, propriedade: sitioContas, semMovimentoConta: false,
-  movimentos: [{ id: uid(seq), seq, contaId: CONTA, direcao: "SAIDA", valor: d(valor) }],
+  movimentos: [{ id: uid(seq), seq, contaId: CONTA, direcao: "SAIDA", valor: d(valor), conta: { nome: "Banco", propriedade: sitioContas } }],
   ...campos,
 });
 
@@ -49,7 +49,9 @@ beforeEach(() => {
     transacao(100, { id: uid(10), seq: 10, operacao: compraMista }, "1300"),
     transacao(101, { id: uid(11), seq: 11, descricao: "Frete avulso" }, "200"),
   ]);
-  mocks.groupBy.mockResolvedValue([]);
+  mocks.groupBy.mockImplementation(async ({ where }) => where.transacao.data.lt ? [] : [
+    { contaId: CONTA, direcao: "SAIDA", _sum: { valor: d("1500") } },
+  ]);
   mocks.compromissos.mockResolvedValue([]);
   mocks.contas.mockResolvedValue([{ id: CONTA, nome: "Banco", instituicao: null, saldoAbertura: d("5000") }]);
   mocks.periodos.mockResolvedValue([]);
@@ -184,20 +186,27 @@ describe("relatório gerencial no modo Gastos", () => {
       transacao(100, {}, "200"),
       transacao(101, { ...lancamentoSemConta }, "300"),
       transacao(102, { propriedadeId: sitioGastos.id, propriedade: sitioGastos, movimentos: [
-        { id: uid(103), seq: 103, contaId: contaAntiga, direcao: "SAIDA", valor: d("100") },
+        { id: uid(103), seq: 103, contaId: CONTA, direcao: "SAIDA", valor: d("100"), conta: { nome: "Banco", propriedade: sitioContas } },
       ] }, "100"),
+      transacao(104, { movimentos: [
+        { id: uid(105), seq: 105, contaId: contaAntiga, direcao: "SAIDA", valor: d("75"), conta: { nome: "Banco oculto", propriedade: sitioGastos } },
+      ] }, "75"),
     ]);
 
+    // A conta em Contas tem R$ 200 do próprio sítio e R$ 100 de um fato legado do outro sítio.
+    mocks.groupBy.mockImplementation(async ({ where }) => where.transacao.data.lt ? [] : [
+      { contaId: CONTA, direcao: "SAIDA", _sum: { valor: d("300") } },
+    ]);
     const dto = await gerarRelatorioGerencial(query, null);
-    expect(dto.resumo).toMatchObject({ saidas: 600, saldoContasFinal: 4800 });
+    expect(dto.resumo).toMatchObject({ saidas: 675, saldoContasFinal: 4700 });
     expect(dto.saldoContas).toMatchObject({
-      somenteSitiosModoContas: true,
-      contas: [{ id: CONTA, saidas: 200 }],
-      total: { saidas: 200, saldoFinal: 4800 },
+      somenteSitiosModoContas: true, nomesSitiosComContas: [sitioContas.nome],
+      contas: [{ id: CONTA, saidas: 300 }],
+      total: { saidas: 300, saldoFinal: 4700 },
     });
     const escopoContas = { propriedadeId: { in: [sitioContas.id] }, propriedade: { modoFinanceiro: "CONTAS" } };
     expect(mocks.contas).toHaveBeenCalledWith(expect.objectContaining({ where: escopoContas }));
-    expect(mocks.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ conta: escopoContas }) }));
+    expect(mocks.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { conta: escopoContas, transacao: { data: { lt: new Date("2026-09-01T00:00:00Z") } } } }));
 
     mocks.propriedades.mockResolvedValue([sitioGastos]);
     const semContas = await gerarRelatorioGerencial(query, null);

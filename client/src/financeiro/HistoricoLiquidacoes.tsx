@@ -25,8 +25,8 @@ export function LinkConta({ contaId, movimentoId, nome, periodo }: { contaId: st
 }
 
 /** Detalhe da parcela com o valor original, o realizado e os eventos de liquidação. */
-export function HistoricoLiquidacoes({ compromisso, podeLancar, onEstornado, mostraDadosBancarios = true, podeVerValores = true }: {
-  compromisso: Compromisso; podeLancar: boolean; mostraDadosBancarios?: boolean; podeVerValores?: boolean; onEstornado: () => Promise<void>;
+export function HistoricoLiquidacoes({ compromisso, podeLancar, onEstornado, mostraDadosBancarios = true, mostraBancoReferencia = true, podeVerValores = true }: {
+  compromisso: Compromisso; podeLancar: boolean; mostraDadosBancarios?: boolean; mostraBancoReferencia?: boolean; podeVerValores?: boolean; onEstornado: () => Promise<void>;
 }) {
   const [estornando, setEstornando] = useState<string | null>(null);
   const [motivo, setMotivo] = useState("");
@@ -70,7 +70,7 @@ export function HistoricoLiquidacoes({ compromisso, podeLancar, onEstornado, mos
             </div>
             <StatusPill status={transacao.status} />
           </div>
-          {podeVerValores && transacao.bancoReferencia && <p className="mt-2 text-xs text-ink-3">Banco de referência: {transacao.bancoReferencia}</p>}
+          {podeVerValores && mostraBancoReferencia && transacao.bancoReferencia && <p className="mt-2 text-xs text-ink-3">Banco de referência: {transacao.bancoReferencia}</p>}
           {mostrarContas && !!transacao.movimentos?.length && <div className="mt-3 space-y-1 text-ink-2">{transacao.movimentos.map(movimento => <div key={movimento.id}>{movimento.direcao === "ENTRADA" ? "Entrada" : "Saída"} em {movimento.conta.nome} · {brl(movimento.valor)}</div>)}</div>}
           <div className="mt-4 flex flex-wrap gap-2">
             {primeiroMovimento && <Button secondary onClick={() => navegarPara(`/financeiro/contas/${primeiroMovimento.contaId}#movimento-${primeiroMovimento.id}`)}>Ver movimentação</Button>}

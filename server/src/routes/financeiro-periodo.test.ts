@@ -36,7 +36,7 @@ it.each(["dashboard", "compromissos"])("%s passa período inclusivo e escopo aut
 it("realizados usa o mesmo período inclusivo e escopo do painel", async () => {
   const response = await app.request("/financeiro/lancamentos-realizados?inicio=2026-09-12&fim=2026-09-15");
   expect(response.status).toBe(200);
-  expect(mocks.realizados).toHaveBeenCalledWith(8, new Date("2026-09-12T00:00:00Z"), new Date("2026-09-15T23:59:59.999Z"));
+  expect(mocks.realizados).toHaveBeenCalledWith(8, new Date("2026-09-12T00:00:00Z"), new Date("2026-09-15T23:59:59.999Z"), true);
 });
 it("protege realizados para usuário sem verValores", async () => {
   const response = await criarApp([]).request("/financeiro/lancamentos-realizados?inicio=2026-09-12&fim=2026-09-15");

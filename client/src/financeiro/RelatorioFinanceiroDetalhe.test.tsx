@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { PrivacidadeFinanceiraContexto } from "./privacidadeFinanceira";
 import { RelatorioFinanceiroDetalhe } from "./RelatorioFinanceiroDetalhe";
 import { obterRelatorioFinanceiro, salvarPdfRelatorioFinanceiro, type RelatorioFinanceiroDetalhe as Detalhe } from "./novo-api";
 import { uid } from "../lib/uid.fixture";
@@ -59,7 +60,7 @@ describe("detalhe do relatório emitido", () => {
     vi.mocked(salvarPdfRelatorioFinanceiro).mockResolvedValue(undefined);
     render(<RelatorioFinanceiroDetalhe id={uid(12)} podeExportar onVoltar={vi.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: /Baixar PDF/ }));
-    await waitFor(() => expect(salvarPdfRelatorioFinanceiro).toHaveBeenCalledWith(detalhe));
+    await waitFor(() => expect(salvarPdfRelatorioFinanceiro).toHaveBeenCalledWith(detalhe, expect.any(Function)));
   });
 
   it("relatório que falhou mostra o motivo e não oferece download", async () => {
@@ -324,4 +325,34 @@ it("amplia a prévia sem buscar novamente o relatório e permite ajustar à larg
   expect(ampliacao.textContent).toBe(inicial);
   expect(screen.getByRole("region", { name: "Documento gerencial ampliável" }).textContent).toContain("Benfeitorias");
   expect(obterRelatorioFinanceiro).toHaveBeenCalledTimes(1);
+});
+
+it.each([null, 0])("distingue saldo oculto de saldo conhecido no resumo e no documento (%s)", async saldo => {
+  const snapshot = detalhe.snapshot!;
+  vi.mocked(obterRelatorioFinanceiro).mockResolvedValue({ ...detalhe, snapshot: { ...snapshot, gerencial: {
+    ...snapshot.gerencial, resumo: { ...snapshot.gerencial.resumo, saldoContasFinal: saldo },
+    saldoContas: saldo === null ? null : { somenteSitiosModoContas: true, nomesSitiosComContas: ["Sede"], contas: [],
+      total: { entradas: 0, saidas: 0, saldoFinal: 0, saldoInicial: 0 } },
+  } } });
+  render(<RelatorioFinanceiroDetalhe id={detalhe.id} podeExportar onVoltar={vi.fn()} />);
+  const documento = await screen.findByRole("tab", { name: "Documento" });
+  if (saldo === null) expect(screen.queryByText(/^Saldo final das contas$/)).toBeNull();
+  else expect(screen.getByRole("region", { name: /Saldo dos sítios com contas · Sede/ }).textContent).toMatch(/R\$\s*0,00/);
+  fireEvent.mouseDown(documento);
+  const conteudo = await screen.findByRole("region", { name: "Documento gerencial ampliável" });
+  if (saldo === null) expect(conteudo.textContent).not.toMatch(/Saldo das contas no fim do período/);
+  else expect(conteudo.textContent).toContain("Saldo dos sítios com contas · Sede");
+});
+
+it("oculta o saldo de uma resposta antiga quando o sítio já usa Gastos", async () => {
+  vi.mocked(obterRelatorioFinanceiro).mockResolvedValue(detalhe);
+  render(<PrivacidadeFinanceiraContexto.Provider value={{
+    usuario: "usuario", modos: { 1: "GASTOS" }, verificando: false,
+    revisao: 0, revisoesPorSitio: {}, revisoesCatalogos: {}, pendentes: [], errosPorSitio: {},
+  }}><RelatorioFinanceiroDetalhe id={uid(12)} podeExportar onVoltar={vi.fn()} /></PrivacidadeFinanceiraContexto.Provider>);
+
+  await screen.findByRole("tab", { name: "Resumo" });
+  expect(screen.queryByText("Saldo final das contas")).toBeNull();
+  expect(screen.queryByText(/1\.000,00/)).toBeNull();
+  expect(screen.getByText("Saídas realizadas")).toBeTruthy();
 });

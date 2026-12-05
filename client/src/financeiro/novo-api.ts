@@ -69,7 +69,7 @@ export type DadosParceiro = {
 };
 export type TipoParceiro = "CLIENTE" | "FORNECEDOR" | "AMBOS" | "FUNCIONARIO" | "PROPRIETARIO" | "OUTRO";
 export type ContaBase = { id: string; nome: string; tipo: TipoConta; instituicao: string | null; instituicaoIspb?: string | null; identificacao: string | null; saldoAbertura: string | null; dataSaldoAbertura: string; incluirNoSaldoGeral: boolean; ativo: boolean; propriedadeId?: number | null };
-export type Conta = ContaBase & DadosConta & { saldoAtual: string | null; temMovimentos: boolean; ultimaOperacao?: { data: string; descricao: string | null; tipo: string } | null };
+export type Conta = ContaBase & DadosConta & { saldoAtual: string | null; temMovimentos: boolean; ultimaOperacao?: { data: string; descricao: string | null; tipo: string; propriedadeId?: number } | null };
 export type ParceiroBase = { id: string; nome: string; documento: string | null; tipo: TipoParceiro; telefone: string | null; email: string | null; ativo: boolean };
 export type Parceiro = ParceiroBase & DadosParceiro & { referencias: number };
 export type ContaInput = { nome: string; tipo: TipoConta; instituicao?: string | null; instituicaoIspb?: string | null; identificacao?: string | null; saldoAbertura: number; dataSaldoAbertura: string; incluirNoSaldoGeral: boolean };
@@ -112,14 +112,15 @@ export type ProdutoInput = {
 export type ModoFinanceiro = "CONTAS" | "GASTOS";
 export type ConfiguracaoGastos = { modo: ModoFinanceiro; bancos: string[]; versao: string };
 export const EVENTO_CONFIGURACAO_GASTOS = "terrano:configuracao-gastos-atualizada";
+export type AvisoConfiguracaoGastos = { propriedadeId: number; modo: ModoFinanceiro };
 export type CoberturaModosFinanceiros = { modosPorPropriedade?: Record<number, ModoFinanceiro> };
 export type VinculoLiquidacao = { contaId?: string; bancoReferencia?: string };
 export type LiquidacaoInput = VinculoLiquidacao & { valor: number; data: string; formaPagamento?: string; chave?: string };
-export type ConfiguracoesFinanceiras = CoberturaModosFinanceiros & { gruposCategorias?: GrupoCategoria[]; contas: Conta[]; parceiros: Parceiro[]; categorias: Categoria[]; centrosCusto: CentroCusto[]; produtos: Produto[]; produtosCadastro?: Produto[] };
-export type ContaHistorico = { id: string; nome: string };
+export type ConfiguracoesFinanceiras = CoberturaModosFinanceiros & { propriedadeIdDestino?: number | null; gruposCategorias?: GrupoCategoria[]; contas: Conta[]; parceiros: Parceiro[]; categorias: Categoria[]; centrosCusto: CentroCusto[]; produtos: Produto[]; produtosCadastro?: Produto[] };
+export type ContaHistorico = { id: string; nome: string; propriedadeId?: number };
 export type ReferenciaReversao = { id: string; tipo: string; status: string; data: string; descricao: string | null };
 export type MovimentoOperacao = { id: string; seq: number; contaId: string; direcao: "ENTRADA" | "SAIDA"; valor: string | null; conta: ContaHistorico };
-export type TransacaoOperacao = { id: string; seq: number; tipo: string; status: string; data: string; valorTotal: string | null; formaPagamento: string | null; bancoReferencia?: string | null; semMovimentoConta?: boolean; movimentos: MovimentoOperacao[]; reversaoDe?: ReferenciaReversao | null; revertidaPor?: ReferenciaReversao | null; operacaoId?: string | null };
+export type TransacaoOperacao = { id: string; propriedadeId?: number; seq: number; tipo: string; status: string; data: string; valorTotal: string | null; formaPagamento: string | null; bancoReferencia?: string | null; semMovimentoConta?: boolean; movimentos: MovimentoOperacao[]; reversaoDe?: ReferenciaReversao | null; revertidaPor?: ReferenciaReversao | null; operacaoId?: string | null };
 export type Liquidacao = { id: string; valor: string | null; transacao: TransacaoOperacao };
 export type Compromisso = { id: string; seq: number; modoFinanceiro?: ModoFinanceiro; propriedadeId?: number; parcelaImediata?: boolean; tipo: "PAGAR" | "RECEBER"; status: string; valorOriginal: string | null; valorLiquidado: string | null; saldoPendente: string | null; saldoExigivel?: string | null; dataVencimento: string; numeroParcela: number | null; totalParcelas: number | null; vencido?: boolean; parceiro: ParceiroBase | null; operacao: { id: string; numero: number; tipo: string; descricao: string | null }; liquidacoes?: Liquidacao[] };
 export type ItemOperacao = { categoriaId?: string | null; categoriaNome?: string | null; centroCustoId?: string | null; centroCustoNome?: string | null; id: string; ordem: number; descricao: string; quantidade: string; unidade: string; valorUnitario: string | null; valorTotal: string | null; estocavel: boolean; produtoId: string | null; animalId?: string | null; animal?: ItemAnimalOperacao | null };
@@ -131,12 +132,12 @@ export type MovimentoTransferencia = { id: string; seq: number; tipo: string; st
 export type PontaTransferencia = MovimentoTransferencia & { sitio: { id: number; nome: string } | null; lotes: (PerdaOperacao["lotes"][number] & { partidaId: string })[]; reversao: MovimentoTransferencia | null };
 export type TransferenciaOperacao = { produtoId: string; produtoNome: string; quantidade: string; unidade: string; motivo: string | null; custoUnitario: string | null; valorTotal: string | null; origem: PontaTransferencia; destino: PontaTransferencia | null };
 export type DocumentoFinanceiro = { id: string; tipo: string; nome: string; numero: string | null; mimeType: string | null; tamanhoBytes: number | null };
-export type RascunhoOperacao = { id: string; dados: { formulario?: Record<string, unknown>; operacao?: Record<string, unknown> }; versao: number; updatedAt: string; documentos: DocumentoFinanceiro[] };
+export type RascunhoOperacao = { id: string; propriedadeId?: number; dados: { formulario?: Record<string, unknown>; operacao?: Record<string, unknown> }; versao: number; updatedAt: string; documentos: DocumentoFinanceiro[] };
 export type SimulacaoParcelas = { totalOperacao: string; valorPagoAgora: string; saldoAPrazo: string; parcelas: { valor: string; dataVencimento: string }[] };
-export type ResumoCancelamento = { compromissos: { id: string; numeroParcela: number | null; status: string; valorOriginal: string | null; valorLiquidado: string | null; saldoExigivel: string | null }[]; transacoes: { id: string; seq: number; tipo: string; data: string; valorTotal: string | null; movimentos: (MovimentoOperacao & { direcaoInversa: "ENTRADA" | "SAIDA" })[] }[]; estoque: { id: string; produtoId: string; produtoNome: string; quantidade: string; unidade: string; tipo: string }[]; impactosPorConta: { conta: ContaHistorico; entrada: string | null; saida: string | null }[]; documentosPreservados: number };
+export type ResumoCancelamento = { compromissos: { id: string; numeroParcela: number | null; status: string; valorOriginal: string | null; valorLiquidado: string | null; saldoExigivel: string | null }[]; transacoes: { id: string; propriedadeId?: number; seq: number; tipo: string; data: string; valorTotal: string | null; movimentos: (MovimentoOperacao & { direcaoInversa: "ENTRADA" | "SAIDA" })[] }[]; estoque: { id: string; produtoId: string; produtoNome: string; quantidade: string; unidade: string; tipo: string }[]; impactosPorConta: { conta: ContaHistorico; entrada: string | null; saida: string | null }[]; documentosPreservados: number };
 export type ComposicaoComercial = { versao: number; descontoComercial: string; itens: { ordem: number; bruto: string; desconto: string; liquido: string; elegivel: boolean }[]; logistica: { valor: string; descricao: string; categoriaId?: string; centroCustoId?: string } | null };
 export type Operacao = { modoFinanceiro?: ModoFinanceiro; composicaoComercial?: ComposicaoComercial | null; /** Compra de animais: como o preço foi combinado; nulo nas compras anteriores ao registro. */ precoAnimais?: "CABECA" | "KG" | "ARROBA" | "LOTE" | null; propriedadeId?: number; procedimentosServico?: ProcedimentoServico[]; categoriaNome?: string | null; id: string; numero: number; tipo: string; status: string; data: string; descricao: string | null; valorTotal: string | null; parceiro: ParceiroBase | null; parceiroId?: string | null; categoriaId?: string | null; centroCustoId?: string | null; centroCusto?: { id: string; nome: string } | null; corrigeOperacaoId?: string | null; corrigeOperacao?: { id: string; numero: number; descricao: string | null } | null; correcoes?: { id: string; numero: number; descricao: string | null; status: string }[]; itens: ItemOperacao[]; compromissos: Compromisso[]; transacoes: TransacaoOperacao[]; movimentosEstoque: MovimentoEstoqueOperacao[]; perdas?: PerdaOperacao[]; transferencias?: TransferenciaOperacao[]; documentos: DocumentoFinanceiro[]; resumoCancelamento?: ResumoCancelamento };
-export type MovimentoConta = { id: string; seq: number; contaId?: string; direcao: "ENTRADA" | "SAIDA"; valor: string; transacao: { id: string; seq: number; tipo: string; status: string; data: string; descricao: string | null; formaPagamento: string | null; parceiro: ParceiroBase | null; operacao: { id: string; numero: number; descricao: string | null; tipo: string } | null; reversaoDe?: { id?: string; tipo: string; descricao?: string | null; operacaoId?: string | null } | null } };
+export type MovimentoConta = { id: string; seq: number; contaId?: string; direcao: "ENTRADA" | "SAIDA"; valor: string; transacao: { id: string; propriedadeId?: number; seq: number; tipo: string; status: string; data: string; descricao: string | null; formaPagamento: string | null; parceiro: ParceiroBase | null; operacao: { id: string; numero: number; descricao: string | null; tipo: string } | null; reversaoDe?: { id?: string; tipo: string; descricao?: string | null; operacaoId?: string | null } | null } };
 export type BaseFinanceira = {
   operacoes: { total: number; estados: Record<string, number>; comEstoque: number; semParceiro: number; semEfeitos: number };
   compromissos: { total: number; estados: Record<string, number> };
@@ -195,6 +196,7 @@ async function req<T>(path: string, init?: RequestInit, propriedadeId?: number |
   if (propriedadeId === null) delete headers["X-Propriedade-Id"];
   else if (propriedadeId !== undefined) headers["X-Propriedade-Id"] = String(propriedadeId);
   const resposta = await fetch(`/api${path}`, {
+    ...(!init?.method || init.method === "GET" ? { cache: "no-store" as const } : {}),
     ...init,
     headers,
   }).catch((erro: unknown) => {
@@ -210,8 +212,9 @@ export type SugestaoCep = { cep: string; logradouro?: string; bairro?: string; c
 export const buscarCep = (q: string, signal?: AbortSignal) => req<{ origem: "local" | "viacep"; sugestoes: SugestaoCep[] }>(`/financeiro/ceps?q=${encodeURIComponent(q)}`, { signal });
 
 export type LancamentoRealizado = {
+  propriedadeId?: number;
   id: string; seq: number; transacaoId: string; contaId: string | null; movimentoId: string | null;
-  conta: { nome: string } | null;
+  conta: { nome: string; propriedadeId?: number } | null;
   direcao: "ENTRADA" | "SAIDA"; valor: string; campo: "entradas" | "saidas"; valorRealizado: string;
   transacao: { id: string; seq: number; data: string; tipo: string; status: string; descricao: string | null; bancoReferencia: string | null; semMovimentoConta?: boolean; parceiro: { nome: string } | null; operacao: { id: string; numero: number } | null; reversaoDe: { tipo: string } | null };
 };
@@ -279,15 +282,16 @@ export const obterDetalheLancamentoBalanco = (id: string, propriedadeId: number 
   req<DetalheLancamentoBalanco>(`/financeiro/lancamentos-realizados/${encodeURIComponent(id)}`, { signal, cache: "no-store" }, propriedadeId);
 
 export const obterDashboardFinanceiro = (inicio?: string, fim?: string) => req<DashboardFinanceiro>(`/financeiro/dashboard${inicio && fim ? `?inicio=${inicio}&fim=${fim}` : ""}`);
-export const obterConfiguracoesFinanceiras = () => req<ConfiguracoesFinanceiras>("/financeiro/configuracoes");
-export const obterCoberturaModosFinanceiros = (signal?: AbortSignal) => req<CoberturaModosFinanceiros>("/financeiro/configuracao-gastos/cobertura", { signal });
+export const obterConfiguracoesFinanceiras = (propriedadeId?: number | null, signal?: AbortSignal) => req<ConfiguracoesFinanceiras>("/financeiro/configuracoes", { signal }, propriedadeId);
+export const obterCoberturaModosFinanceiros = (signal?: AbortSignal) => req<CoberturaModosFinanceiros>("/financeiro/configuracao-gastos/cobertura", { signal, cache: "no-store" }, null);
 export const obterConfiguracaoGastos = (propriedadeId?: number, signal?: AbortSignal) => req<ConfiguracaoGastos>("/financeiro/configuracao-gastos", { signal }, propriedadeId);
 export const atualizarConfiguracaoGastos = (input: { modo: ModoFinanceiro; bancos?: string[]; versaoEsperada: string }, propriedadeId: number) => req<ConfiguracaoGastos>("/financeiro/configuracao-gastos", {
   method: "PATCH", body: JSON.stringify(input),
 }, propriedadeId).then((configuracao) => {
-  window.dispatchEvent(new Event(EVENTO_CONFIGURACAO_GASTOS));
+  const aviso: AvisoConfiguracaoGastos = { propriedadeId, modo: configuracao.modo };
+  window.dispatchEvent(new CustomEvent(EVENTO_CONFIGURACAO_GASTOS, { detail: aviso }));
   try {
-    localStorage.setItem(EVENTO_CONFIGURACAO_GASTOS, crypto.randomUUID());
+    localStorage.setItem(EVENTO_CONFIGURACAO_GASTOS, JSON.stringify({ ...aviso, versao: configuracao.versao }));
   } catch {
     // O aviso na própria aba funciona também quando o navegador bloqueia armazenamento.
   }
@@ -314,25 +318,28 @@ export const registrarAjusteEstoque = (input: AjusteEstoqueInput) => req<AjusteE
 export const simularParcelasOperacao = (input: unknown) => req<SimulacaoParcelas>("/financeiro/operacoes/simulacao-parcelas", { method: "POST", body: JSON.stringify(input) });
 // As quatro chamadas abaixo publicam o resultado em `rascunhoAtivo`, que alimenta
 // o atalho "Trabalho ativo" da sidebar e a própria tela de operações.
-export const obterRascunhoOperacao = () => {
+export const obterRascunhoOperacao = (propriedadeId?: number) => {
   const publicar = prepararPublicacaoRascunho("leitura");
-  return req<RascunhoOperacao | null>("/financeiro/operacoes/rascunho").then(publicar);
+  return req<RascunhoOperacao | null>("/financeiro/operacoes/rascunho", undefined, propriedadeId).then(publicar);
 };
-export const salvarRascunhoOperacao = (dados: unknown, versao?: number) => {
+export const salvarRascunhoOperacao = (dados: unknown, versao?: number, propriedadeId?: number) => {
   const publicar = prepararPublicacaoRascunho("escrita");
-  return req<RascunhoOperacao>("/financeiro/operacoes/rascunho", { method: "PUT", body: JSON.stringify({ dados, versao }) }).then(publicar);
+  return req<RascunhoOperacao>("/financeiro/operacoes/rascunho", { method: "PUT", body: JSON.stringify({ dados, versao }) }, propriedadeId).then(publicar);
 };
-export const descartarRascunhoOperacao = () => {
+export const descartarRascunhoOperacao = (propriedadeId?: number) => {
   const usuarioId = getUsuario()?.id;
-  const rascunhoId = estadoRascunhoAtivo().rascunho?.id;
+  const { rascunho, recuperacao } = estadoRascunhoAtivo();
+  const destino = propriedadeId ?? recuperacao?.propriedadeId ?? rascunho?.propriedadeId;
+  const rascunhoId = destino == null || rascunho?.propriedadeId === destino ? rascunho?.id : undefined;
   const publicar = prepararPublicacaoRascunho("escrita");
-  return req<void>("/financeiro/operacoes/rascunho", { method: "DELETE" }).then(() => { removerCachesRascunhoUsuario(usuarioId, rascunhoId); publicar(null); });
+  return req<void>("/financeiro/operacoes/rascunho", { method: "DELETE" }, destino).then(() => { removerCachesRascunhoUsuario(usuarioId, rascunhoId); publicar(null); });
 };
-export const confirmarRascunhoOperacao = (versao?: number, chave?: string, cienciaSaldoNegativo?: string) => {
+export const confirmarRascunhoOperacao = (versao?: number, chave?: string, cienciaSaldoNegativo?: string, propriedadeId?: number) => {
   const usuarioId = getUsuario()?.id;
-  const rascunhoId = estadoRascunhoAtivo().rascunho?.id;
+  const { rascunho } = estadoRascunhoAtivo();
+  const rascunhoId = propriedadeId == null || rascunho?.propriedadeId === propriedadeId ? rascunho?.id : undefined;
   const publicar = prepararPublicacaoRascunho("escrita");
-  return req<Operacao>("/financeiro/operacoes/rascunho/confirmacao", { method: "POST", body: JSON.stringify({ versao, chave, cienciaSaldoNegativo }) }).then((operacao) => { removerCachesRascunhoUsuario(usuarioId, rascunhoId); publicar(null); return operacao; });
+  return req<Operacao>("/financeiro/operacoes/rascunho/confirmacao", { method: "POST", body: JSON.stringify({ versao, chave, cienciaSaldoNegativo }) }, propriedadeId).then((operacao) => { removerCachesRascunhoUsuario(usuarioId, rascunhoId); publicar(null); return operacao; });
 };
 export const listarRelatoriosFinanceiros = () => req<RelatorioFinanceiro[]>("/financeiro/relatorios");
 export const obterRascunhoRelatorioFinanceiro = () => {
@@ -357,20 +364,23 @@ export const gerarRelatorioFinanceiro = (configuracao: ConfiguracaoRelatorioFina
 export const obterRelatorioFinanceiro = (id: string) => req<RelatorioFinanceiroDetalhe>(`/financeiro/relatorios/${id}`)
   .then((relatorio) => ({ ...relatorio, snapshot: relatorio.snapshot && normalizarSnapshot(relatorio.snapshot) }));
 export async function baixarRelatorioFinanceiro(id: string) {
-  const resposta = await fetch(`/api/financeiro/relatorios/${id}/download`, { headers: comPropriedade() });
+  const resposta = await fetch(`/api/financeiro/relatorios/${id}/download`, { headers: comPropriedade(), cache: "no-store" });
   if (!resposta.ok) { const corpo = await resposta.json().catch(() => ({})); throw new ApiError(corpo.error ?? `Erro HTTP ${resposta.status}`, resposta.status); }
   return resposta.blob();
 }
 /** Baixa o PDF guardado e entrega ao navegador como download. */
-export async function salvarPdfRelatorioFinanceiro(relatorio: Pick<RelatorioFinanceiro, "id" | "nome">) {
-  const url = URL.createObjectURL(await baixarRelatorioFinanceiro(relatorio.id));
+export async function salvarPdfRelatorioFinanceiro(relatorio: Pick<RelatorioFinanceiro, "id" | "nome">, downloadVigente?: () => boolean) {
+  if (downloadVigente && !downloadVigente()) throw new Error("Confira o modo financeiro do sítio antes de baixar o relatório.");
+  const pdf = await baixarRelatorioFinanceiro(relatorio.id);
+  if (downloadVigente && !downloadVigente()) throw new Error("O modo financeiro do sítio mudou. Tente baixar o relatório novamente.");
+  const url = URL.createObjectURL(pdf);
   const link = document.createElement("a");
   link.href = url; link.download = `${relatorio.nome}.pdf`;
   document.body.appendChild(link); link.click(); link.remove();
   // Revogar no mesmo tick cancela o download em alguns navegadores.
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-type UploadIntent = { uploadToken: string; uploadUrl: string; headers: Record<string, string>; expiresAt: string };
+type UploadIntent = { uploadToken: string; uploadUrl: string; headers: Record<string, string>; expiresAt: string } | { documento: DocumentoFinanceiro };
 
 async function sha256(arquivo: File) {
   const digest = await crypto.subtle.digest("SHA-256", await arquivo.arrayBuffer());
@@ -382,18 +392,17 @@ async function enviarDocumentoDireto(intencaoPath: string, confirmacaoPath: stri
     tipo: input.tipo, nome: input.arquivo.name, numero: input.numero || null, mimeType: input.arquivo.type || "application/octet-stream",
     tamanhoBytes: input.arquivo.size, sha256: await sha256(input.arquivo),
   }) }, propriedadeId);
+  if ("documento" in intent) return intent.documento;
   const envio = await fetch(intent.uploadUrl, { method: "PUT", headers: intent.headers, body: input.arquivo });
   if (!envio.ok) throw new ApiError("Não foi possível enviar o arquivo ao armazenamento", envio.status);
   return req<DocumentoFinanceiro>(confirmacaoPath, { method: "POST", body: JSON.stringify({ uploadToken: intent.uploadToken }) }, propriedadeId);
 }
 
-export const anexarDocumentoRascunho = (input: { arquivo: File; tipo: string; numero?: string }) =>
-  enviarDocumentoDireto("/financeiro/operacoes/rascunho/documentos/intencao", "/financeiro/operacoes/rascunho/documentos/confirmacao-upload", input);
-export async function removerDocumentoRascunho(id: string) {
-  const resposta = await fetch(`/api/financeiro/operacoes/rascunho/documentos/${id}`, { method: "DELETE", headers: comPropriedade() });
-  if (!resposta.ok) { const corpo = await resposta.json().catch(() => ({})); throw new Error(corpo.error ?? `Erro HTTP ${resposta.status}`); }
-}
-export const atualizarDocumentoRascunho = (id: string, input: { tipo?: string; numero?: string | null }) => req<DocumentoFinanceiro>(`/financeiro/operacoes/rascunho/documentos/${id}`, { method: "PATCH", body: JSON.stringify(input) });
+export const anexarDocumentoRascunho = (input: { arquivo: File; tipo: string; numero?: string }, propriedadeId?: number) =>
+  enviarDocumentoDireto("/financeiro/operacoes/rascunho/documentos/intencao", "/financeiro/operacoes/rascunho/documentos/confirmacao-upload", input, propriedadeId);
+export const removerDocumentoRascunho = (id: string, propriedadeId?: number) =>
+  req<void>(`/financeiro/operacoes/rascunho/documentos/${id}`, { method: "DELETE" }, propriedadeId);
+export const atualizarDocumentoRascunho = (id: string, input: { tipo?: string; numero?: string | null }, propriedadeId?: number) => req<DocumentoFinanceiro>(`/financeiro/operacoes/rascunho/documentos/${id}`, { method: "PATCH", body: JSON.stringify(input) }, propriedadeId);
 export const anexarDocumentoOperacao = (operacaoId: string, input: { arquivo: File; tipo: string; numero?: string }, propriedadeId?: number) =>
   enviarDocumentoDireto(`/financeiro/operacoes/${operacaoId}/documentos/intencao`, `/financeiro/operacoes/${operacaoId}/documentos/confirmacao-upload`, input, propriedadeId);
 export const estornarOperacao = (id: string, motivo: string, propriedadeId?: number) => req<Operacao>(`/financeiro/operacoes/${id}/estorno`, { method: "POST", body: JSON.stringify({ motivo }) }, propriedadeId);
@@ -429,13 +438,13 @@ export const criarProduto = (input: ProdutoInput) => req<Produto>("/financeiro/p
 export const atualizarProduto = (id: string, input: Partial<ProdutoInput> & { ativo?: boolean }) => req<Produto>(`/financeiro/produtos/${id}`, { method: "PATCH", body: JSON.stringify(input) });
 export const transferir = (input: unknown) => req("/financeiro/transferencias", { method: "POST", body: JSON.stringify(input) });
 
-export type MovimentoGeral = MovimentoConta & { contaId: string; conta: { id: string; nome: string; instituicao: string | null } };
+export type MovimentoGeral = MovimentoConta & { contaId: string; conta: { id: string; nome: string; instituicao: string | null; propriedadeId?: number | null } };
 export const obterExtratoGeral = () => req<MovimentoGeral[]>("/financeiro/extrato-geral");
 
 export type AnaliseCategorias = {
   base: string; total: string;
   categorias: { categoria: string; valor: string }[];
-  linhas: { categoriaId?: string | null; operacaoId: string | null; contaId?: string | null; movimentoId?: string | null; transacaoId?: string; semMovimentoConta?: boolean; descricao: string | null; data: string; categoria: string; centroCusto: string; valor: string }[];
+  linhas: { categoriaId?: string | null; operacaoId: string | null; propriedadeId?: number; propriedadeIdConta?: number | null; contaId?: string | null; movimentoId?: string | null; transacaoId?: string; semMovimentoConta?: boolean; descricao: string | null; data: string; categoria: string; centroCusto: string; valor: string }[];
 };
 export const obterAnaliseCategorias = (filtros: Record<string, string>) => req<AnaliseCategorias>(`/financeiro/analise-categorias?${new URLSearchParams(Object.entries(filtros).filter(([, v]) => v !== ""))}`);
 

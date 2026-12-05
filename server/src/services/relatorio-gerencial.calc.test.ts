@@ -144,16 +144,13 @@ describe("agregarSaldoContas", () => {
       { contaBancariaId: CONTA_SICOOB, natureza: "DEBITO" as const, total: 200 },
       { contaBancariaId: null, natureza: "DEBITO" as const, total: 999 },
     ];
-    const linhas = [
-      linha({ id: mov(1), seq: 1, natureza: "CREDITO", valor: 100, contaBancariaId: CONTA_SICOOB }),
-      linha({ id: mov(2), seq: 2, valor: 30, contaBancariaId: CONTA_SICOOB }),
-      linha({ id: mov(3), seq: 3, valor: 50, contaBancariaId: CONTA_SICOOB, transferencia: true, centroCusto: { nome: "(Sem centro de custo)" } }),
-      linha({ id: mov(4), seq: 4, natureza: "CREDITO", valor: 50, contaBancariaId: CONTA_CAIXA, transferencia: true, centroCusto: { nome: "(Sem centro de custo)" } }),
-      linha({ id: mov(5), seq: 5, valor: 999, contaBancariaId: CONTA_SICOOB, situacao: "ABERTO", dataLiquidacao: null }),
-      linha({ id: mov(6), seq: 6, valor: 999, contaBancariaId: CONTA_SICOOB, estornado: true }),
-      linha({ id: mov(7), seq: 7, valor: 999, contaBancariaId: null }),
+    const movimentos = [
+      { contaBancariaId: CONTA_SICOOB, natureza: "CREDITO" as const, total: 100 },
+      { contaBancariaId: CONTA_SICOOB, natureza: "DEBITO" as const, total: 80 },
+      { contaBancariaId: CONTA_CAIXA, natureza: "CREDITO" as const, total: 50 },
+      { contaBancariaId: null, natureza: "DEBITO" as const, total: 999 },
     ];
-    const r = agregarSaldoContas(contas, anteriores, linhas, "2026-03-01", "2026-03-31");
+    const r = agregarSaldoContas(contas, anteriores, movimentos);
     expect(r.contas).toEqual([
       { id: CONTA_SICOOB, nome: "Sicoob", banco: "756", saldoInicial: 1300, entradas: 100, saidas: 80, saldoFinal: 1320 },
       { id: CONTA_CAIXA, nome: "Caixa", banco: null, saldoInicial: 0, entradas: 50, saidas: 0, saldoFinal: 50 },

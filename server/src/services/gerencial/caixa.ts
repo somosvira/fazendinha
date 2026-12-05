@@ -5,7 +5,8 @@ import { movimentoRealizado } from "../financeiro/dashboard.calc.js";
 import { textoDia } from "./presenca.calc.js";
 const D=(v:Prisma.Decimal.Value)=>new Prisma.Decimal(v);
 export async function consultarCaixaTx(tx: Prisma.TransactionClient, propriedadeId:number|null, inicio:Date, fim:Date) {
-  const movimentos = await consultarLancamentosRealizados(tx, propriedadeId, inicio, fim);
+  // O resumo chama esta consulta após verificar o acesso ao caixa.
+  const movimentos = await consultarLancamentosRealizados(tx, propriedadeId, inicio, fim, true);
   const meses=new Map<string,{mes:string;entradas:Prisma.Decimal;saidas:Prisma.Decimal;incompleto:boolean}>();
   for(let cursor=new Date(Date.UTC(inicio.getUTCFullYear(),inicio.getUTCMonth(),1));cursor<=fim;cursor=new Date(Date.UTC(cursor.getUTCFullYear(),cursor.getUTCMonth()+1,1))) {
     const ultimo=new Date(Date.UTC(cursor.getUTCFullYear(),cursor.getUTCMonth()+1,0));const mes=textoDia(cursor).slice(0,7);

@@ -1525,13 +1525,14 @@ describe("saldo da conta na operação", () => {
     expect(screen.queryByText(/Saldo atual:/)).toBeNull();
     expect(screen.queryByText(/deixará esta conta com saldo negativo/)).toBeNull();
   });
-  it("mostra saldo da propriedade principal sem header de sítio", async () => {
+  it("mostra apenas a conta do sítio ativo de destino quando a principal está inativa", async () => {
     setPropriedadeAtiva(null);
     vi.spyOn(permissoes, "podeVerValoresFinanceiros").mockReturnValue(true);
-    vi.stubGlobal("fetch", vi.fn(async (url: unknown) => ({ ok: true, json: async () => String(url).includes("/propriedades") ? [{ id: 1, nome: "Principal", principal: true, ativo: false }, { id: 2, nome: "Outra", principal: false, ativo: true }] : { existente: null } })));
-    render(<FormOperacao config={configSaldos} tipoInicial="SERVICO" onSalvo={vi.fn()} />);
-    await alterarControle(screen.getByLabelText("Conta financeira"), { target: { value: uid(3) } });
+    const contaAtiva = { ...configSaldos.contas[0], propriedadeId: 2, id: uid(25), nome: "Banco da fazenda ativa" };
+    render(<FormOperacao config={{ ...configSaldos, propriedadeIdDestino: 2, modosPorPropriedade: { 2: "CONTAS" }, contas: [...configSaldos.contas, contaAtiva] }} tipoInicial="SERVICO" onSalvo={vi.fn()} />);
+    await alterarControle(screen.getByLabelText("Conta financeira"), { target: { value: contaAtiva.id } });
     expect(await screen.findByText(/Saldo atual:/)).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Banco principal" })).toBeNull();
   });
   it("revisar conta volta ao seletor e preserva o rascunho", async () => {
     const fetchMock = vi.fn(async (url: unknown, init?: RequestInit) => {
@@ -1624,6 +1625,7 @@ it("registra entrada parcial de R$ 1.000 e duas parcelas de R$ 1.000 em Gastos s
   await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
   const chamada = fetchMock.mock.calls.find(([url, init]) => url === "/api/financeiro/operacoes" && init?.method === "POST");
   const { financeiro } = JSON.parse(String(chamada?.[1]?.body));
+  expect(new Headers(chamada?.[1]?.headers).get("X-Propriedade-Id")).toBe("1");
   expect(financeiro).toEqual({
     condicao: "PARCIAL", bancoReferencia: "Sicredi", formaPagamento: "PIX", valorPago: "1000",
     parcelas: [expect.objectContaining({ valor: "1000" }), expect.objectContaining({ valor: "1000" })],

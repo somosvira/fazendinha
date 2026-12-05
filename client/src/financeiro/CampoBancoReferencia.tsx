@@ -5,10 +5,12 @@ export function CampoBancoReferencia({ bancos, valor, onChange, disabled, id, ro
   bancos: string[]; valor: string; onChange: (valor: string) => void; disabled?: boolean;
   id?: string; rotuloValorIndisponivel?: string; idAviso?: string; invalido?: boolean;
 }) {
+  const indisponivel = !!valor && !bancos.includes(valor);
+  const rotuloIndisponivel = rotuloValorIndisponivel ?? `${valor} (indisponível)`;
   return <label className="text-sm font-medium">Banco (opcional)
-    <SelectCampo id={id} aria-label="Banco (opcional)" aria-describedby={idAviso} aria-invalid={invalido || undefined} className={SELECT} value={valor} onValueChange={onChange} disabled={disabled}>
+    <SelectCampo id={id} aria-label="Banco (opcional)" aria-describedby={idAviso} aria-invalid={(invalido ?? indisponivel) || undefined} className={SELECT} value={valor} onValueChange={onChange} disabled={disabled}>
       <option value="">Nenhum informado</option>
-      {valor && rotuloValorIndisponivel && !bancos.includes(valor) && <option value={valor} disabled>{rotuloValorIndisponivel}</option>}
+      {indisponivel && <option value={valor} disabled>{rotuloIndisponivel}</option>}
       {bancos.map(banco => <option key={banco} value={banco}>{banco}</option>)}
     </SelectCampo>
   </label>;

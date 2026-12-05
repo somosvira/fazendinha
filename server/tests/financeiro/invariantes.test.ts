@@ -147,6 +147,25 @@ describe("#249 — regras reais Financeiro/Estoque", () => {
     await expect(alterarConfiguracaoGastos(pid, { versaoEsperada: versao, modo: "CONTAS" }, userId)).rejects.toMatchObject({ code: "CONFLITO" });
     expect(await db.auditoriaFinanceira.count({ where: { entidade: "Propriedade", entidadeId: String(pid), acao: "CONFIGURACAO_FINANCEIRA_ATUALIZADA" } })).toBe(1);
   });
+  it("preserva o saldo integral de uma conta autorizada e oculta o vínculo de outro sítio em Gastos", async () => {
+    const { gerarRelatorioGerencial } = await import("../../src/services/relatorio-gerencial.js");
+    const outro = await db.propriedade.create({ data: { nome: "Sítio do pagamento histórico", modoFinanceiro: "CONTAS" } });
+    const transacao = await db.transacaoFinanceira.create({ data: {
+      tipo: "PAGAMENTO", propriedadeId: outro.id, data, valorTotal: 100, descricao: "Frete de outro sítio",
+      movimentos: { create: { contaId: accountId, direcao: "SAIDA", valor: 100 } },
+    } });
+    expect((await accounts.listarExtrato(accountId, pid)).map(m => m.transacaoId)).toContain(transacao.id);
+    await db.propriedade.update({ where: { id: outro.id }, data: { modoFinanceiro: "GASTOS" } });
+    expect(await accounts.listarExtrato(accountId, pid)).toEqual([]);
+    expect((await accounts.listarExtratoGeral(null)).some(m => m.transacaoId === transacao.id)).toBe(false);
+    const [conta] = await accounts.listarContas(pid);
+    expect(conta.ultimaOperacao).toBeNull();
+    expect(conta.saldoAtual.toNumber()).toBe(900);
+    const gerencial = await gerarRelatorioGerencial({ inicio: "2026-09-01", fim: "2026-09-30", regime: "realizado" }, pid);
+    expect(gerencial.resumo.saldoContasFinal).toBe(900);
+    expect(gerencial.resumo.saidas).toBe(0);
+  });
+
   it("pagina o Balanço no PostgreSQL mantendo totais, série e filtros do período", async () => {
     const { consultarPaginaBalanco } = await import("../../src/services/financeiro/lancamentos-realizados.js");
     await db.propriedade.update({ where: { id: pid }, data: { modoFinanceiro: "GASTOS", bancosReferencia: ["Sicoob"] } });
@@ -154,7 +173,7 @@ describe("#249 — regras reais Financeiro/Estoque", () => {
     const fim = new Date("2026-09-30T23:59:59.999Z");
     const pagamentos = Array.from({ length: 17 }, (_, i) => ({
       tipo: "PAGAMENTO" as const, propriedadeId: pid, data: inicio, semMovimentoConta: true,
-      descricao: "Compra de ração", bancoReferencia: "Sicoob", valorTotal: i + 1,
+      descricao: "Compra de ração", bancoReferencia: i % 2 ? "SICOOB" : "Sicoob", valorTotal: i + 1,
     }));
     await db.transacaoFinanceira.createMany({ data: [
       ...pagamentos,
@@ -165,7 +184,8 @@ describe("#249 — regras reais Financeiro/Estoque", () => {
     const primeira = await consultarPaginaBalanco(pid, inicio, fim, { ...filtros, pagina: 1 });
     const segunda = await consultarPaginaBalanco(pid, inicio, fim, { ...filtros, pagina: 2 });
     expect(primeira).toMatchObject({ total: 17, totalPeriodo: 18, porPagina: 15, pagina: 1 });
-    expect(primeira.bancos).toEqual(expect.arrayContaining(["sem-banco", "banco:Sicoob"]));
+    expect(primeira.bancos.map(chave => chave.toLowerCase()).sort()).toEqual(["banco:sicoob", "sem-banco"]);
+    expect(new Set(primeira.itens.map(item => item.bancoReferencia))).toEqual(new Set(["Sicoob", "SICOOB"]));
     expect(primeira.itens).toHaveLength(15);
     expect(segunda.itens.map(linha => Number(linha.valorRealizado))).toEqual([16, 17]);
     expect(Number(primeira.totais.saidas)).toBe(153);
@@ -178,6 +198,11 @@ describe("#249 — regras reais Financeiro/Estoque", () => {
     const foco = await consultarPaginaBalanco(pid, inicio, fim, { ...filtros, pagina: 1, linha: segunda.itens[1].id });
     expect(foco.pagina).toBe(2);
     expect(foco.itens.map(item => item.id)).toEqual(segunda.itens.map(item => item.id));
+    const ultimaLinhaDaPrimeira = primeira.itens[14].id;
+    await db.transacaoFinanceira.create({ data: { ...pagamentos[0], valorTotal: "0.50" } });
+    const deslocada = await consultarPaginaBalanco(pid, inicio, fim, { ...filtros, pagina: 1, linha: ultimaLinhaDaPrimeira });
+    expect(deslocada.pagina).toBe(2);
+    expect(deslocada.itens[0].id).toBe(ultimaLinhaDaPrimeira);
     const somenteLeite = await consultarPaginaBalanco(pid, inicio, fim, { pagina: 2, banco: "sem-banco", tipo: "RECEBIMENTO" });
     expect(somenteLeite).toMatchObject({ pagina: 1, total: 1 });
     expect(Number(somenteLeite.totais.entradas)).toBe(200.35);

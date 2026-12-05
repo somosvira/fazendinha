@@ -263,7 +263,10 @@ export function gerarPdfRelatorio(snapshot: SnapshotRelatorioEmitido): Buffer {
   const resumo: [string, string][] = [["Compras e serviços (competência)", dinheiro(c.despesas.total)]];
   if (g.resumo.entradas != null) resumo.push(["Entradas realizadas", dinheiro(g.resumo.entradas)], ["Saídas realizadas", dinheiro(g.resumo.saidas)], ["Resultado do caixa", dinheiro(g.resumo.resultado)]);
   if (g.resumo.aPagar != null) resumo.push(["A pagar em aberto", dinheiro(g.resumo.aPagar)], ["A receber em aberto", dinheiro(g.resumo.aReceber)]);
-  if (g.resumo.saldoContasFinal != null) resumo.push([filtrado ? "Saldo final das contas (sem filtros)" : "Saldo final das contas", dinheiro(g.resumo.saldoContasFinal)]);
+  const sitiosComContas = g.saldoContas?.nomesSitiosComContas?.join(", ");
+  const coberturaSaldo = g.saldoContas?.somenteSitiosModoContas
+    ? `Saldo dos sítios com contas${sitiosComContas ? ` · ${sitiosComContas}` : ""}` : "Saldo final das contas";
+  if (g.resumo.saldoContasFinal != null) resumo.push([filtrado ? `${coberturaSaldo} (sem filtros)` : coberturaSaldo, dinheiro(g.resumo.saldoContasFinal)]);
   doc.pares(resumo);
 
   const porGrupo = snapshot.versao === 1 ? [
@@ -336,7 +339,7 @@ export function gerarPdfRelatorio(snapshot: SnapshotRelatorioEmitido): Buffer {
   if (g.saldoContas) {
     doc.secao(filtrado ? "Saldo das contas (sem filtros)" : "Saldo das contas");
     doc.paragrafo(g.saldoContas.somenteSitiosModoContas
-      ? "Saldos dos sítios no modo Contas, inclusive contas inativas e fora do saldo geral."
+      ? `${coberturaSaldo}. Inclui contas inativas e fora do saldo geral.`
       : "Saldo histórico de todas as contas da fazenda, inclusive inativas e fora do saldo geral. A disponibilidade atual da visão geral considera somente contas ativas incluídas nesse total.");
     doc.tabela(
       [{ titulo: "Conta", largura: 150 }, { titulo: "Saldo inicial", largura: 85, alinhamento: "direita" }, { titulo: "Entradas", largura: 85, alinhamento: "direita" }, { titulo: "Saídas", largura: 85, alinhamento: "direita" }, { titulo: "Saldo final", largura: 95, alinhamento: "direita" }],

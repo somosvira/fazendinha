@@ -2,8 +2,8 @@ import { createHmac } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "../../db.js";
 import { env } from "../../env.js";
-import { ARTIGOS_AJUDA, consultarAjuda } from "./ajuda.js";
-import { podeConsultarFinanceiro } from "./financeiro.js";
+import { ARTIGOS_AJUDA, consultarAjuda, RESPOSTA_ACESSO_NEGADO } from "./ajuda.js";
+import { ORIENTACAO_SALDO_MODO_GASTOS, podeConsultarFinanceiro } from "./financeiro.js";
 import { apresentar, AssistenteError, type ConteudoAssistente, type ContextoAssistente } from "./tipos.js";
 const resposta = z.object({
   modo: z.enum([
@@ -158,16 +158,21 @@ function sitiosComProva(respostaSalva: RespostaSalva, ctx: ContextoAssistente) {
 }
 
 const VALOR_MONETARIO = /R\$|\b\d+(?:\.\d{3})*,\d{2}\b/u;
-const TEXTO_BANCARIO = /\b(?:saldos?|contas?|bancos?|extra[ct]os?|banc[aá]ri[oa]s?)\b/iu;
-const REFERENCIA_BANCARIA = /\b(?:extra[ct]os?|banc[aá]ri[oa]s?|saldo (?:atual|geral|dispon[ií]vel|d[aeo]s? contas?|d[aeo]s? bancos?)|contas? d[aeo]s? bancos?)\b/iu;
+const TEXTO_BANCARIO = /\b(?:saldos?|contas?|bancos?|extra[ct]os?|banc[aá]ri[oa]s?|ag[eê]ncias?|chaves? pix)\b/iu;
+const REFERENCIAS_OPERACIONAIS = /\b(?:saldos? (?:de estoque|a pagar|a receber|pendentes?)|contas? a (?:pagar|receber)|bancos? de refer[eê]ncia)\b/giu;
+const PERGUNTA_GENERICA_SALDO = /^(?:por favor,? )?(?:(?:(?:qual(?: e)?|quanto e|e|(?:me )?mostre|consulte|ver)(?: o)? )?saldo(?: atual| geral| disponivel| bancario)?(?: da conta| das contas)?(?: hoje| de hoje| no consolidado)?|quanto (?:eu )?tenho nas? contas?)(?:,? por favor)?[?.!]*$/u;
 const ERRO_INTERRUPCAO = "Solicitação interrompida. Envie novamente para continuar.";
 
 function citaValorBancario(pergunta: string) {
   return TEXTO_BANCARIO.test(pergunta) && VALOR_MONETARIO.test(pergunta);
 }
 
+function referenciaBancaria(pergunta: string) {
+  return TEXTO_BANCARIO.test(pergunta.replace(REFERENCIAS_OPERACIONAIS, ""));
+}
+
 function ajudaLegadaConhecida(m: MensagensSalvas[number], ctx: ContextoAssistente) {
-  if (m.resposta?.modo !== "ajuda" || REFERENCIA_BANCARIA.test(m.pergunta) || VALOR_MONETARIO.test(m.pergunta)) return false;
+  if (m.resposta?.modo !== "ajuda" || referenciaBancaria(m.pergunta) || VALOR_MONETARIO.test(m.pergunta)) return false;
   return ARTIGOS_AJUDA.some(artigo => {
     if (artigo.aba === "caixinha") return false;
     const confiavel = consultarAjuda(artigo.id, ctx);
@@ -177,13 +182,29 @@ function ajudaLegadaConhecida(m: MensagensSalvas[number], ctx: ContextoAssistent
   });
 }
 
+function perguntaGenericaSobreSaldo(pergunta: string) {
+  const texto = pergunta.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim().replace(/\s+/g, " ");
+  return PERGUNTA_GENERICA_SALDO.test(texto);
+}
+
+function orientacaoSobreSaldo(pergunta: string, resposta: RespostaSalva) {
+  return perguntaGenericaSobreSaldo(pergunta) && !resposta.dados && !resposta.fontes.length
+    && [ORIENTACAO_SALDO_MODO_GASTOS, RESPOSTA_ACESSO_NEGADO].some(orientacao =>
+      resposta.modo === orientacao.modo && resposta.resposta === orientacao.resposta);
+}
+
 function conversaVisivel(mensagens: MensagensSalvas, ctx: ContextoAssistente, acesso: AcessoHistorico) {
   return mensagens.every(m => {
-    const prova = m.resposta && sitiosComProva(m.resposta, ctx);
+    const resposta = m.resposta;
+    const prova = resposta && sitiosComProva(resposta, ctx);
+    // Em cobertura mista, a prova da resposta não autoriza dados inseridos na pergunta.
     if (prova?.bancario) return acesso.permiteSaldo && prova.sitios.every(id => acesso.emContas.has(id))
-      && (acesso.todasEmContas || !citaValorBancario(m.pergunta));
+      && (acesso.todasEmContas || (!m.erro && perguntaGenericaSobreSaldo(m.pergunta)));
     if (acesso.todasEmContas) return true;
-    if (prova && !REFERENCIA_BANCARIA.test(m.pergunta) && !citaValorBancario(m.pergunta) && !m.erro) return true;
+    if (prova && resposta && !m.erro && !citaValorBancario(m.pergunta)) {
+      // A assinatura cobre a resposta. A pergunta sobre saldo precisa ser genérica por si só.
+      if (!referenciaBancaria(m.pergunta) || orientacaoSobreSaldo(m.pergunta, resposta)) return true;
+    }
     if (!m.resposta && m.erro === ERRO_INTERRUPCAO)
       return !TEXTO_BANCARIO.test(m.pergunta) && !m.pergunta.includes("R$");
     // As permissões do arquivo são as mesmas da sessão. Quem nunca pôde consultar

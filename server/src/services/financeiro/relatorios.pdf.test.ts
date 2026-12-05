@@ -45,6 +45,19 @@ function validarEstrutura(pdf: Buffer) {
 }
 
 describe("PDF do relatório financeiro", () => {
+  it("omite saldo oculto e identifica a cobertura de um saldo parcial igual a zero", () => {
+    const relatorio = snapshot();
+    const saldo = relatorio.gerencial.saldoContas!;
+    relatorio.gerencial.saldoContas = null;
+    relatorio.gerencial.resumo.saldoContasFinal = null;
+    expect(gerarPdfRelatorio(relatorio).toString("latin1")).not.toContain("Saldo final das contas");
+    relatorio.gerencial.resumo.saldoContasFinal = 0;
+    relatorio.gerencial.saldoContas = { ...saldo, somenteSitiosModoContas: true, nomesSitiosComContas: ["Sede"] };
+    const pdf = gerarPdfRelatorio(relatorio).toString("latin1");
+    expect(pdf).toContain("Sede");
+    expect(pdf).not.toContain("Saldo final das contas");
+  });
+
   it("escapa delimitadores e codifica acentos em WinAnsi", () => {
     expect(literalPdf("Serviço (a\\b)")).toBe("(Servi\\347o \\(a\\\\b\\))");
     expect(literalPdf("R$\u00a01,00 — ok")).toBe("(R$\\2401,00 \\227 ok)");

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { PrivacidadeFinanceiraContexto } from "./privacidadeFinanceira";
 import { ImpactosOperacao, ParceiroOperacao } from "./ContextoOperacao";
 import { TabelaFinanceira } from "./financeiro-ui";
 import type { Operacao, ParceiroBase } from "./novo-api";
@@ -43,6 +44,16 @@ describe("contexto da operação", () => {
     fireEvent.click(within(painel).getByRole("button", { name: "Fechar informações" }));
     expect(abrir).not.toHaveBeenCalled();
   });
+  it.each([
+    ["LIQUIDADO", "0", "quitada"],
+    ["CANCELADO", "0", "cancelada"],
+    ["PARCIAL", "125", "a pagar"],
+    ["PENDENTE", "200", "a pagar"],
+  ])("apresenta o estado da parcela %s com saldo %s", (status, saldoPendente, esperado) => {
+    const compromisso = { ...operacao.compromissos[0], status, saldoPendente };
+    render(<ImpactosOperacao operacao={{ ...operacao, compromissos: [compromisso] }} />);
+    expect(screen.getByText(esperado)).toBeTruthy();
+  });
   it("explica o compromisso e oculta seus valores sem verValores", () => {
     vi.mocked(permissoes.podeVerValoresFinanceiros).mockReturnValue(false);
     const abrir = montar();
@@ -53,4 +64,27 @@ describe("contexto da operação", () => {
     expect(within(painel).getByRole("link", { name: "Ver compromisso" }).getAttribute("href")).toBe("/financeiro/compromissos?situacao=pagar&compromisso=compromisso-1");
     expect(abrir).not.toHaveBeenCalled();
   });
+});
+
+it("o impacto aberto conserva o pagamento e remove a conta de outro sítio em mudança", () => {
+  vi.mocked(permissoes.podeVerValoresFinanceiros).mockReturnValue(true);
+  const cruzado: Operacao = {
+    ...operacao, propriedadeId: 2, modoFinanceiro: "CONTAS", transacoes: [{
+      id: "tx", propriedadeId: 2, seq: 10, data: "2026-10-05", tipo: "PAGAMENTO", status: "CONFIRMADA",
+      valorTotal: "25", formaPagamento: "PIX", movimentos: [{
+        id: "mov", seq: 13, contaId: "conta-a", conta: { id: "conta-a", nome: "Banco A cruzado", propriedadeId: 1 }, direcao: "SAIDA", valor: "25",
+      }],
+    }],
+  };
+  const tela = (pendentes: number[]) => <PrivacidadeFinanceiraContexto.Provider value={{
+    usuario: "usuario", modos: { 1: "CONTAS", 2: "CONTAS" }, verificando: false,
+    revisao: 0, revisoesPorSitio: {}, revisoesCatalogos: {}, pendentes, errosPorSitio: {},
+  }}><ImpactosOperacao operacao={cruzado} /></PrivacidadeFinanceiraContexto.Provider>;
+  const visao = render(tela([]));
+  fireEvent.click(screen.getByRole("button", { name: "Ver pagamentos registrados" }));
+  const painel = screen.getByRole("dialog", { name: "Pagamentos registrados" });
+  expect(within(painel).getByRole("link", { name: /Banco A cruzado/ })).toBeTruthy();
+  visao.rerender(tela([1]));
+  expect(within(painel).queryByRole("link", { name: /Banco A cruzado/ })).toBeNull();
+  expect(within(painel).getByText(/25,00/)).toBeTruthy();
 });

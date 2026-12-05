@@ -1,3 +1,4 @@
+import { rotuloSaldoContas } from "../components/relatorio-gerencial/export";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { ROTULO_ATIVIDADE, ROTULO_MES, ROTULO_TIPO } from "../components/relatorio-gerencial/export";
@@ -105,7 +106,7 @@ export function RelatorioFinanceiroAnalises({ snapshot, informacao, secaoDestino
     <nav ref={indice} className="analise-indice" aria-label="Seções das análises">{grupos.map(grupo => <button key={grupo.id} type="button" aria-current={ativo === grupo.id ? "location" : undefined} onClick={() => ir(grupo.id)}>{grupo.titulo}</button>)}</nav>
     {(contas || fluxo || resultado) && <section className="analise-grupo" data-analise-grupo="caixa" aria-labelledby="rg-sec-caixa">
       <header className="analise-grupo-titulo"><h2 id="rg-sec-caixa" tabIndex={-1}>{tituloRealizado}</h2><span className="analise-regime analise-regime-realizado">Realizado</span>{informacao(tituloRealizado, gastos ? "Pagamentos e recebimentos confirmados no recorte salvo, com o efeito dos estornos." : contas?.somenteSitiosModoContas ? "Pagamentos e recebimentos realizados no recorte salvo. O saldo histórico cobre os sítios que usam Contas e extratos." : "Movimentos liquidados no recorte salvo. Entradas podem incluir aportes e esta leitura não representa lucro. O saldo histórico inclui a abertura e todas as contas da fazenda, sem os filtros aplicados às operações.")}</header>
-      {contas && <Quadro titulo={contas.somenteSitiosModoContas ? "Saldo dos sítios com contas" : "Saldo por conta"} id="analise-contas" itens={contas.contas} chaveDe={conta => conta.id} rodape={{ conta: "Total", inicial: brl(contas.total.saldoInicial), entradas: brl(contas.total.entradas), saidas: brl(contas.total.saidas), final: brl(contas.total.saldoFinal) }} colunas={[
+      {contas && <Quadro titulo={rotuloSaldoContas(dto, "Saldo por conta")} id="analise-contas" itens={contas.contas} chaveDe={conta => conta.id} rodape={{ conta: "Total", inicial: brl(contas.total.saldoInicial), entradas: brl(contas.total.entradas), saidas: brl(contas.total.saidas), final: brl(contas.total.saldoFinal) }} colunas={[
         { chave: "conta", titulo: "Conta", principal: true, larguraMinima: 150, celula: conta => conta.nome },
         { chave: "inicial", titulo: "Saldo inicial", alinhamento: "direita", celula: conta => brl(conta.saldoInicial) },
         { chave: "entradas", titulo: "Entradas", alinhamento: "direita", celula: conta => brl(conta.entradas) },

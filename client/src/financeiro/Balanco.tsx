@@ -1,3 +1,4 @@
+import { chaveNomeBanco } from "./lib/bancoReferencia";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { ArrowDownLeft, ArrowLeft, ArrowLeftRight, ArrowUpRight, List } from "lucide-react";
 import { BuscaLista } from "../components/BuscaLista";
@@ -126,9 +127,12 @@ function useFiltrosBalanco({ bancos, busca, banco, tipo, aoEditar, ordenacao }: 
   aoEditar: (filtros: Record<string, string | null>) => void;
   ordenacao: ControleOrdenacao;
 }) {
-  const bancosDisponiveis = Array.from(new Set(bancos.filter(Boolean)))
+  const porChave = new Map<string, string>();
+  for (const valor of bancos) if (valor && !porChave.has(chaveNomeBanco(valor))) porChave.set(chaveNomeBanco(valor), valor);
+  const bancosDisponiveis = [...porChave.values()]
     .sort((a, b) => rotuloBanco(a).localeCompare(rotuloBanco(b), "pt-BR"));
-  const edicao = useRascunhoConsulta({ banco, tipo }, FILTROS_INICIAIS, novos => aoEditar(novos));
+  const bancoSelecionado = bancosDisponiveis.find(valor => chaveNomeBanco(valor) === chaveNomeBanco(banco)) ?? banco;
+  const edicao = useRascunhoConsulta({ banco: bancoSelecionado, tipo }, FILTROS_INICIAIS, novos => aoEditar(novos));
   const campos: CampoConsulta[] = [
     { chave: "banco", ativo: !!banco, limpar: () => edicao.editar("banco", ""), conteudo:
       <CampoFiltro rotulo="Banco"><SelectCampo aria-label="Filtrar por banco de referência" value={edicao.rascunho.banco} onValueChange={valor => edicao.editar("banco", valor)}>
@@ -142,7 +146,7 @@ function useFiltrosBalanco({ bancos, busca, banco, tipo, aoEditar, ordenacao }: 
       </SelectCampo></CampoFiltro> },
   ];
   const criterios = [
-    ...(banco ? [{ id: "banco", rotulo: `Banco: ${rotuloBanco(banco)}`, limpar: () => aoEditar({ banco: null }) }] : []),
+    ...(banco ? [{ id: "banco", rotulo: `Banco: ${rotuloBanco(bancoSelecionado)}`, limpar: () => aoEditar({ banco: null }) }] : []),
     ...(tipo ? [{ id: "tipo", rotulo: `Tipo de lançamento: ${TIPOS_TRANSACAO[tipo]}`, limpar: () => aoEditar({ tipo: null }) }] : []),
   ];
   return {

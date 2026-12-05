@@ -7,7 +7,7 @@ import { listarCompromissos } from "../financeiro/operacoes.js";
 import { dinheiro } from "../financeiro/regras.js";
 import { temArea, temPermissao } from "../auth/papeis.js";
 import { RESPOSTA_ACESSO_NEGADO } from "./ajuda.js";
-import { AssistenteError, type ContextoAssistente, type DadosResposta, type FerramentaAssistente } from "./tipos.js";
+import { AssistenteError, type ConteudoAssistente, type ContextoAssistente, type DadosResposta, type FerramentaAssistente } from "./tipos.js";
 
 export const consultaFinanceiraSchema = z.object({
   visao: z.enum(["resumo", "saldo", "pagar", "receber", "despesas_categoria"]),
@@ -43,6 +43,10 @@ export function podeConsultarFinanceiro(ctx: ContextoAssistente, visao: string) 
   return temArea(u, "financeiro") && (u.dono || u.abas.includes(aba))
     && (["verValores", "verSalarios"] as const).every(flag => temPermissao(u, flag));
 }
+export const ORIENTACAO_SALDO_MODO_GASTOS = {
+  modo: "esclarecimento", resposta: "O Financeiro deste escopo acompanha gastos e pagamentos. O saldo bancário fica fora desse controle.", fontes: [],
+} satisfies ConteudoAssistente;
+
 export const ferramentaFinanceiro: FerramentaAssistente = {
   dominio: "financeiro", permitida: ctx => ["resumo", "saldo", "pagar", "receber"].some(v => podeConsultarFinanceiro(ctx, v)),
   spec: { type: "function", name: "consultar_financeiro", strict: true,
@@ -56,7 +60,7 @@ export const ferramentaFinanceiro: FerramentaAssistente = {
       if (input.inicio || input.fim) throw new AssistenteError("VALIDACAO", "A consulta de saldo é atual. Saldo histórico ainda não está disponível no assistente.");
       const modos = await listarModosFinanceiros(ctx.propriedadeId);
       if (!Object.values(modos).includes("CONTAS")) {
-        return { modo: "esclarecimento", resposta: "O Financeiro deste escopo acompanha gastos e pagamentos. O saldo bancário fica fora desse controle.", fontes: [] };
+        return ORIENTACAO_SALDO_MODO_GASTOS;
       }
       const contasAtivas = (await listarContas(ctx.propriedadeId)).filter(conta => modos[conta.propriedadeId] === "CONTAS");
       const incluidas = contasAtivas.filter(conta => conta.incluirNoSaldoGeral);

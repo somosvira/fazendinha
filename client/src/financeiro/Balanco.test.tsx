@@ -300,6 +300,19 @@ it("oferece nova tentativa em caso de falha de conexão e exibe o período vazio
   expect(listarLancamentosBalanco).toHaveBeenCalledTimes(2);
 });
 
+it("mantém selecionado o banco de um link antigo sem duplicar a opção do período", async () => {
+  window.history.replaceState(null, "", URL_BALANCO + "&banco=banco%3ASICOOB");
+  vi.mocked(listarLancamentosBalanco).mockResolvedValue(consultaBalanco([registro(1)], { bancos: ["banco:Sicoob"] }));
+  render(<Balanco propriedadeId={1} podeAbrirOperacao />);
+  await screen.findByText("Lançamento 1");
+  fireEvent.click(screen.getByRole("button", { name: /^Filtros/ }));
+  const dialogo = await screen.findByRole("dialog");
+  const seletor = within(dialogo).getByRole("combobox", { name: "Filtrar por banco de referência" });
+  expect(seletor.textContent).toContain("Sicoob");
+  fireEvent.click(seletor);
+  expect(screen.getAllByRole("option", { name: /^sicoob$/i })).toHaveLength(1);
+});
+
 it("remove valores e opções bancárias anteriores quando a nova página falha", async () => {
   window.history.replaceState(null, "", `${URL_BALANCO}&banco=banco%3ASicoob`);
   vi.mocked(listarLancamentosBalanco)

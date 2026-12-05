@@ -1,5 +1,6 @@
 import { CampoBancoReferencia } from "./CampoBancoReferencia";
-import { useConfiguracaoLiquidacao } from "./useConfiguracaoLiquidacao";
+import { EstadoConsultaContas } from "./EstadoConsultaContas";
+import { useConfiguracaoLiquidacao, useContasParaLiquidacao } from "./useConfiguracaoLiquidacao";
 import { vinculoDaLiquidacao } from "./lib/modo-financeiro";
 // "Devolver cabeças" na ficha de uma compra de animais confirmada: o modal lista os animais da compra,
 // e a confirmação cria uma operação DEVOLUCAO ao mesmo fornecedor (um item `cab` por animal, com
@@ -67,7 +68,8 @@ export function DevolucaoAnimais({ operacao, onFechar, onCriada }: {
   }, []);
   // A devolução é lançada no sítio da compra, mesmo com a consulta em "Todos os sítios".
   const { modo, bancos, erro: erroModo } = useConfiguracaoLiquidacao(config ?? {}, operacao.propriedadeId ?? null);
-  const contas = (config?.contas ?? []).filter((conta) => conta.ativo && (conta.propriedadeId == null || conta.propriedadeId === operacao.propriedadeId));
+  const consultaContas = useContasParaLiquidacao(config?.contas ?? [], operacao.propriedadeId ?? null, modo);
+  const contas = consultaContas.contas.filter((conta) => conta.ativo && (conta.propriedadeId == null || conta.propriedadeId === operacao.propriedadeId));
 
   const situacoes = new Map(itens.map((item) => [item.id, situacaoDoAnimal(item, operacao.id)]));
   const disponivel = (item: ItemOperacao) => { const s = situacoes.get(item.id); return s?.estado === "ATIVO"; }; // sem situação (perfil sem Pecuária) não é "Ativo"
@@ -111,7 +113,8 @@ export function DevolucaoAnimais({ operacao, onFechar, onCriada }: {
     else if (descricao.trim() && descricao.trim().length < 2) geral = "A descrição precisa de ao menos 2 caracteres.";
     else if (!payloadSemChave.parceiroId) geral = "A compra não tem fornecedor; a devolução precisa do fornecedor da compra.";
     else if (condicao === "RECEBIDO" && !modo) geral = "Aguarde a consulta do modo de operação do sítio.";
-    else if (condicao === "RECEBIDO" && modo === "CONTAS" && !contaId) geral = "Escolha a conta que recebeu o valor.";
+    else if (condicao === "RECEBIDO" && modo === "CONTAS" && !contas.some(conta => conta.id === contaId)) geral = "Escolha a conta que recebeu o valor.";
+    else if (condicao === "RECEBIDO" && modo === "GASTOS" && bancoReferencia && !bancos.includes(bancoReferencia)) geral = "Escolha outro banco de referência ou selecione Nenhum informado.";
     else if (condicao === "A_RECEBER" && !vencimento) geral = "Informe o vencimento do valor a receber.";
     return { porAnimal, geral };
   };
@@ -176,7 +179,10 @@ export function DevolucaoAnimais({ operacao, onFechar, onCriada }: {
         {condicao === "A_RECEBER"
           ? <label className="text-sm font-medium">Vencimento<DatePicker aria-label="Vencimento do valor a receber" required className="mt-1.5" value={vencimento} onChange={setVencimento} /></label>
           : <>
-            {modo === "GASTOS" ? <CampoBancoReferencia bancos={bancos} valor={bancoReferencia} onChange={setBancoReferencia} disabled={salvando} /> : modo === "CONTAS" && <label className="text-sm font-medium">Conta de recebimento *<SelectCampo aria-label="Conta de recebimento" className={SELECT} value={contaId} onValueChange={(valor) => { setContaId(valor); limparErros(); }}><option value="">{config ? "Selecione" : "Carregando contas…"}</option>{contas.map((conta) => <option key={conta.id} value={conta.id}>{conta.nome}</option>)}</SelectCampo></label>}
+            {modo === "GASTOS" ? <CampoBancoReferencia bancos={bancos} valor={bancoReferencia} onChange={setBancoReferencia} disabled={salvando} /> : modo === "CONTAS" && <div>
+              <label className="text-sm font-medium">Conta de recebimento *<SelectCampo aria-label="Conta de recebimento" className={SELECT} disabled={salvando || consultaContas.carregando || !!consultaContas.erro} value={contaId} onValueChange={(valor) => { setContaId(valor); limparErros(); }}><option value="">{config ? "Selecione" : "Carregando contas…"}</option>{contas.map((conta) => <option key={conta.id} value={conta.id}>{conta.nome}</option>)}</SelectCampo></label>
+              <EstadoConsultaContas consulta={consultaContas} disabled={salvando} />
+            </div>}
             <label className="text-sm font-medium">Forma de recebimento<SelectCampo aria-label="Forma de recebimento" className={SELECT} value={forma} onValueChange={setForma}>{Object.entries(FORMAS_PAGAMENTO).map(([chave, rotulo]) => <option key={chave} value={chave}>{rotulo}</option>)}</SelectCampo></label>
           </>}
       </div>

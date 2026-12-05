@@ -18,8 +18,8 @@ export type FiltroAnalise = z.infer<typeof analiseCategoriasSchema>;
 /** Valor do filtro como id da parte: `SEM_VINCULO` casa com `null`. */
 const idDoFiltro = (valor: string) => (valor === SEM_VINCULO ? null : valor);
 
-export async function analisarCategorias(filtro: FiltroAnalise, propriedadeId: number | null) {
-  if (filtro.base === "pagamentos") return analisarPagamentos(filtro, propriedadeId);
+export async function analisarCategorias(filtro: FiltroAnalise, propriedadeId: number | null, autorizado = false) {
+  if (filtro.base === "pagamentos") return analisarPagamentos(filtro, propriedadeId, autorizado);
   const periodo = { gte: new Date(filtro.inicio), lte: new Date(filtro.fim) };
   const centroFiltro = filtro.centroCustoId !== undefined ? idDoFiltro(filtro.centroCustoId) : undefined;
   const categoriaFiltro = filtro.categoriaId !== undefined ? idDoFiltro(filtro.categoriaId) : undefined;
@@ -67,16 +67,16 @@ export async function analisarCategorias(filtro: FiltroAnalise, propriedadeId: n
 }
 
 /** Mesma origem e rateio do dashboard, inclusive retiradas, avulsos e estornos. */
-async function analisarPagamentos(filtro: FiltroAnalise, propriedadeId: number | null) {
+async function analisarPagamentos(filtro: FiltroAnalise, propriedadeId: number | null, autorizado: boolean) {
   const movimentos = await consultarLancamentosRealizados(prisma, propriedadeId,
-    new Date(`${filtro.inicio}T00:00:00Z`), new Date(`${filtro.fim}T23:59:59.999Z`));
+    new Date(`${filtro.inicio}T00:00:00Z`), new Date(`${filtro.fim}T23:59:59.999Z`), autorizado);
   const linhas = movimentos.flatMap(movimento => {
     const realizado = movimentoRealizado(movimento);
     if (!realizado || realizado.campo !== "saidas") return [];
     return ratearTransacao(movimento.transacao.operacao, movimento.transacao.id, movimento.valor)
       .filter(parte => (filtro.categoriaId === undefined || parte.categoriaId === idDoFiltro(filtro.categoriaId)) && (filtro.centroCustoId === undefined || parte.centroCustoId === idDoFiltro(filtro.centroCustoId)))
       .map(parte => ({
-        operacaoId: movimento.transacao.operacaoId, contaId: movimento.contaId, movimentoId: movimento.movimentoId, transacaoId: movimento.transacaoId, semMovimentoConta: movimento.transacao.semMovimentoConta,
+        operacaoId: movimento.transacao.operacaoId, propriedadeId: movimento.transacao.propriedadeId, propriedadeIdConta: movimento.conta?.propriedadeId ?? null, contaId: movimento.contaId, movimentoId: movimento.movimentoId, transacaoId: movimento.transacaoId, semMovimentoConta: movimento.transacao.semMovimentoConta,
         descricao: movimento.transacao.descricao ?? movimento.transacao.operacao?.descricao ?? null,
         data: movimento.transacao.data.toISOString().slice(0, 10), categoriaId: parte.categoriaId,
         categoria: parte.categoriaNome, centroCusto: parte.centroCustoNome ?? "Sem centro de custo",

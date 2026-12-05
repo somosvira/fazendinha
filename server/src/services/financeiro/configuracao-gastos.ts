@@ -6,8 +6,16 @@ import { auditar, FinanceiroError } from "./regras.js";
 import type { configuracaoGastosSchema } from "./schemas.js";
 
 export const propriedadeComContas = { modoFinanceiro: "CONTAS" } as const;
-export const movimentosContaVisiveis = { where: { conta: { propriedade: propriedadeComContas } } } as const;
+export const movimentosContaVisiveis = {
+  where: { conta: { propriedade: propriedadeComContas }, transacao: { propriedade: propriedadeComContas } },
+} as const;
 export const operacoesBancarias = new Set(["APORTE", "RETIRADA", "TRANSFERENCIA_FINANCEIRA"]);
+
+export function podeExporVinculoBancario(
+  autorizado: boolean, modoTransacao: ModoFinanceiro, modoConta: ModoFinanceiro | undefined,
+) {
+  return autorizado && modoTransacao === propriedadeComContas.modoFinanceiro && modoConta === propriedadeComContas.modoFinanceiro;
+}
 
 type ConfiguracaoGastos = { modo: ModoFinanceiro; bancos: string[] };
 type DbPropriedade = Pick<Prisma.TransactionClient, "propriedade">;

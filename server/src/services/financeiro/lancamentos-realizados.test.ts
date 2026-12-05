@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "../../db.js";
 import { consultarPaginaBalanco, listarLancamentosBalanco, listarRealizadosDoPeriodo, obterDetalheLancamentoBalanco, projetarLancamentos } from "./lancamentos-realizados.js";
 import { movimentoRealizado } from "./dashboard.calc.js";
+import { analisarCategorias } from "./analise-categorias.js";
 
 const valor = new Prisma.Decimal(1000);
 const pagamento = {
@@ -27,11 +28,14 @@ describe("leituras de pagamentos e recebimentos", () => {
   });
 
   it("um pagamento legado mantém valor e direção, com identidade bancária oculta no modo Gastos", () => {
-    const movimento = { id: "movimento", seq: 4, contaId: "conta", direcao: "SAIDA" as const, valor };
+    const movimento = { id: "movimento", seq: 4, contaId: "conta", direcao: "SAIDA" as const, valor,
+      conta: { nome: "Conta de testes", propriedadeId: 1, propriedade: { modoFinanceiro: "CONTAS" as const } } };
     const transacao = { ...pagamento, semMovimentoConta: false, movimentos: [movimento] };
-    expect(projetarLancamentos(transacao)).toEqual([expect.objectContaining({ id: movimento.id, seq: movimento.seq, valor, contaId: null, movimentoId: null })]);
-    expect(projetarLancamentos({ ...transacao, propriedade: { modoFinanceiro: "CONTAS" } })[0])
+    expect(projetarLancamentos(transacao, true)).toEqual([expect.objectContaining({ id: movimento.id, seq: movimento.seq, valor, contaId: null, movimentoId: null })]);
+    const emContas = { ...transacao, propriedade: { modoFinanceiro: "CONTAS" as const } };
+    expect(projetarLancamentos(emContas, true)[0])
       .toMatchObject({ contaId: "conta", movimentoId: "movimento" });
+    expect(projetarLancamentos(emContas, false)[0]).toMatchObject({ contaId: null, movimentoId: null, conta: null, valor });
     expect(projetarLancamentos({ ...transacao, movimentos: [] })).toEqual([]);
   });
 
@@ -45,18 +49,18 @@ describe("leituras de pagamentos e recebimentos", () => {
       movimentos: [movimento], operacao: null, parceiro: null,
     };
     vi.spyOn(prisma.transacaoFinanceira, "findMany").mockResolvedValueOnce([registro]);
-    const resposta = await listarRealizadosDoPeriodo(1, data, data);
-    expect(resposta).toMatchObject([{ id: pagamento.id, seq: pagamento.seq, contaId: null, movimentoId: null }]);
+    const resposta = await listarRealizadosDoPeriodo(1, data, data, true);
+    expect(resposta).toMatchObject([{ id: pagamento.id, seq: pagamento.seq, propriedadeId: 1, contaId: null, movimentoId: null }]);
     expect(JSON.stringify(resposta)).not.toMatch(/movimento-privado|conta-privada|712/);
   });
 
   it("registra recebimento sem banco e não atribui despesa às duas pontas de transferência histórica", () => {
     const [receita] = projetarLancamentos({ ...pagamento, tipo: "RECEBIMENTO" });
     expect(movimentoRealizado(receita)).toEqual({ campo: "entradas", valor });
-    const comum = { seq: 1, valor, contaId: "conta" };
-    const pontas = projetarLancamentos({ ...pagamento, tipo: "TRANSFERENCIA", semMovimentoConta: false, movimentos: [
+    const comum = { seq: 1, valor, contaId: "conta", conta: { nome: "Conta de testes", propriedadeId: 1, propriedade: { modoFinanceiro: "CONTAS" as const } } };
+    const pontas = projetarLancamentos({ ...pagamento, propriedade: comum.conta.propriedade, tipo: "TRANSFERENCIA", semMovimentoConta: false, movimentos: [
       { ...comum, id: "origem", direcao: "SAIDA" }, { ...comum, id: "destino", direcao: "ENTRADA" },
-    ] });
+    ] }, true);
     expect(pontas.map(ponta => ponta.id)).toEqual(["origem", "destino"]);
     expect(pontas.map(movimentoRealizado)).toEqual([null, null]);
   });
@@ -73,31 +77,42 @@ describe("leituras de pagamentos e recebimentos", () => {
     const contas = { modoFinanceiro: "CONTAS" as const };
     const gastos = { modoFinanceiro: "GASTOS" as const };
     const movimento = (id: string, direcao: "ENTRADA" | "SAIDA", propriedade: typeof contas | typeof gastos = contas) => ({
-      id, seq: 50, contaId: `conta-${id}`, direcao, valor, conta: { nome: `Banco ${id}`, propriedade },
+      id, seq: 50, contaId: `conta-${id}`, direcao, valor, conta: { nome: `Banco ${id}`, propriedadeId: propriedade.modoFinanceiro === "CONTAS" ? 1 : 2, propriedade },
     });
     const estornoBancario = {
       ...dto, id: "estorno-contas", seq: 21, tipo: "REVERSAO" as const, semMovimentoConta: false, propriedade: contas,
       movimentos: [movimento("visível", "ENTRADA")], reversaoDe: { tipo: "PAGAMENTO" as const },
     };
     const pagamentoOculto = { ...dto, id: "antigo", semMovimentoConta: false, propriedadeId: 2, movimentos: [movimento("oculto", "SAIDA")] };
-    const contaOculta = { ...pagamentoOculto, id: "conta-do-outro-modo", propriedade: contas, movimentos: [movimento("privado", "SAIDA", gastos)] };
+    const contaOculta = { ...pagamentoOculto, id: "conta-do-outro-modo", propriedadeId: 1, propriedade: contas, movimentos: [movimento("privado", "SAIDA", gastos)] };
     const recebimentoSemConta = { ...dto, id: "recebimento", tipo: "RECEBIMENTO" as const, propriedade: contas, bancoReferencia: "Sicredi" };
     const transferencia = { ...dto, id: "transferencia", tipo: "TRANSFERENCIA" as const, semMovimentoConta: false, propriedade: contas, movimentos: [movimento("origem", "SAIDA"), movimento("destino", "ENTRADA")] };
     const reversaoTransferencia = { ...transferencia, id: "reversao-transferencia", tipo: "REVERSAO" as const, reversaoDe: { tipo: "TRANSFERENCIA" as const } };
-    const consulta = vi.spyOn(prisma.transacaoFinanceira, "findMany")
-      .mockResolvedValueOnce([estornoBancario, recebimentoSemConta, transferencia, reversaoTransferencia, pagamentoOculto, contaOculta]);
+    const transacoes = [estornoBancario, recebimentoSemConta, transferencia, reversaoTransferencia, pagamentoOculto, contaOculta];
+    const consulta = vi.spyOn(prisma.transacaoFinanceira, "findMany").mockResolvedValueOnce(transacoes);
 
-    const resultado = await listarRealizadosDoPeriodo(null, inicio, fim);
+    const resultado = await listarRealizadosDoPeriodo(null, inicio, fim, true);
     expect(consulta).toHaveBeenCalledWith(expect.objectContaining({ where: { data: { gte: inicio, lte: fim } }, orderBy: [{ data: "desc" }, { seq: "desc" }] }));
     expect(resultado).toHaveLength(4);
     expect(resultado[0]).toMatchObject({
-      id: "visível", movimentoId: "visível", contaId: "conta-visível", conta: { nome: "Banco visível" },
+      id: "visível", movimentoId: "visível", contaId: "conta-visível", conta: { nome: "Banco visível", propriedadeId: 1 },
       transacaoId: "estorno-contas", campo: "saidas", valorRealizado: valor.negated(),
     });
     expect(resultado[1]).toMatchObject({ id: "recebimento", conta: null, campo: "entradas", valorRealizado: valor, transacao: { bancoReferencia: "Sicredi" } });
-    expect(resultado[2]).toMatchObject({ id: "antigo", contaId: null, movimentoId: null, conta: null, campo: "saidas", valorRealizado: valor });
+    expect(resultado[2]).toMatchObject({ id: "antigo", propriedadeId: 2, contaId: null, movimentoId: null, conta: null, campo: "saidas", valorRealizado: valor });
     expect(resultado[3]).toMatchObject({ id: "conta-do-outro-modo", contaId: null, movimentoId: null, conta: null });
     expect(JSON.stringify(resultado)).not.toMatch(/Banco oculto|Banco privado|conta-oculto|conta-privado|transferencia/);
+
+    const filtro = { base: "pagamentos" as const, inicio: "2026-12-01", fim: "2026-12-31" };
+    consulta.mockResolvedValueOnce(transacoes);
+    const analise = await analisarCategorias(filtro, null, true);
+    expect(analise.total).toBe("1000.00");
+    expect(analise.linhas).toMatchObject([
+      { transacaoId: estornoBancario.id, contaId: "conta-visível", movimentoId: "visível", valor: "-1000.00", data: filtro.inicio },
+      { transacaoId: pagamentoOculto.id, contaId: null, movimentoId: null, valor: "1000.00", data: filtro.inicio },
+      { transacaoId: contaOculta.id, contaId: null, movimentoId: null, valor: "1000.00", data: filtro.inicio },
+    ]);
+    expect(JSON.stringify(analise)).not.toMatch(/Banco oculto|Banco privado|conta-oculto|conta-privado/);
 
     consulta.mockResolvedValueOnce([]);
     await listarRealizadosDoPeriodo(2, inicio, fim);

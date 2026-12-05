@@ -1,3 +1,4 @@
+import { chaveNomeBanco, normalizarNomeBanco } from "./lib/bancoReferencia";
 import { useEffect, useRef, useState } from "react";
 import { usePropriedades } from "../api/propriedades";
 import { getPropriedadeAtiva } from "../propriedadeScope";
@@ -46,9 +47,9 @@ function FormModoFinanceiro({ sitio, nome, podeEditar, onSalvo }: {
       : <p role="status">Carregando modo de operação…</p>}
   </>;
 
-  const nomeDigitado = novoBanco.normalize("NFC").trim().replace(/\s+/g, " ");
-  const chaveDigitada = nomeDigitado.toLocaleLowerCase("pt-BR");
-  const bancoRepetido = bancos.some(banco => banco.toLocaleLowerCase("pt-BR") === chaveDigitada);
+  const nomeDigitado = normalizarNomeBanco(novoBanco);
+  const chaveDigitada = chaveNomeBanco(nomeDigitado);
+  const bancoRepetido = bancos.some(banco => chaveNomeBanco(banco) === chaveDigitada);
   const limiteAtingido = !!nomeDigitado && bancos.length >= 100;
   const erroBanco = bancoRepetido ? "Esse banco já está na lista." : limiteAtingido ? "A lista aceita até 100 bancos." : "";
   const bancosExibidos = nomeDigitado && !erroBanco ? [...bancos, nomeDigitado] : bancos;
@@ -80,7 +81,7 @@ function FormModoFinanceiro({ sitio, nome, podeEditar, onSalvo }: {
 
   function removerBanco(banco: string) {
     setBancos(bancos.filter(item => item !== banco));
-    if (banco.toLocaleLowerCase("pt-BR") === chaveDigitada) setNovoBanco("");
+    if (chaveNomeBanco(banco) === chaveDigitada) setNovoBanco("");
     campoBanco.current?.focus();
   }
 

@@ -87,6 +87,8 @@ Rotas protegidas: `GET /api/assistente/conversas`, `GET /api/assistente/conversa
 
 Ao abrir o histórico, o servidor confere quais sítios ainda permitem consultar saldos. Uma conversa com dados bancários de um sítio em Gastos fica indisponível, inclusive pelo título. A equipe pode iniciar outra conversa. Quando o acesso e o modo permitem novamente, o histórico original pode ser retomado. No consolidado antigo, se a origem dos saldos não puder ser identificada, a consulta exige cobertura de Contas em todos os sítios que possam ter contribuído.
 
+Em Gastos, uma pergunta genérica como “Qual é o saldo atual?” fica no histórico quando o assistente orienta que o saldo está fora do controle de gastos ou informa que a consulta está indisponível para o perfil. No Consolidado com modos mistos, uma resposta com saldo só pode ser retomada quando a pergunta é genérica e todos os sítios consultados continuam em Contas. A assinatura da resposta cobre somente os dados consultados pelo assistente. Valores ou identificadores digitados na pergunta têm de permanecer protegidos mesmo quando a resposta é de outro sítio.
+
 Ouvir usa `POST /api/assistente/ouvir` com autorização curta assinada pelo servidor para o texto que acabou de produzir. Ela vincula usuário, sítio, permissões, configuração financeira e expiração de quinze minutos; não aceita texto livre do navegador. Compartilha o limite por usuário e a síntese Cedar. Tokens não são salvos: respostas retomadas do histórico precisam de nova consulta para nova locução.
 
 ## Editar: pesagem individual com confirmação

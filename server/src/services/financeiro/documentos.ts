@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import type { TipoDocumentoFinanceiro } from "@prisma/client";
+import { Prisma, type TipoDocumentoFinanceiro } from "@prisma/client";
 import { prisma } from "../../db.js";
 import { env } from "../../env.js";
 import {
@@ -63,6 +63,13 @@ export type SolicitarUpload = Pick<
   "tipo" | "nome" | "mimeType" | "tamanhoBytes" | "sha256"
 > & { numero?: string | null };
 
+async function conferirDocumentoExistente(contexto: UploadContexto, destinoId: string, sha256: string, tipo: TipoDocumentoFinanceiro, numero: string | null) {
+  const documento = await prisma.documentoFinanceiro.findUnique({ where: { sha256 } });
+  if (!documento) return null;
+  if (contexto === "operacao" && documento.operacaoId === destinoId && documento.tipo === tipo && documento.numero === numero) return documento;
+  throw new FinanceiroError("CONFLITO", `Este arquivo já está anexado ao documento "${documento.nome}"`);
+}
+
 function validarMetadados(input: SolicitarUpload) {
   if (!Number.isInteger(input.tamanhoBytes) || input.tamanhoBytes <= 0) {
     throw new FinanceiroError("VALIDACAO", "O arquivo está vazio");
@@ -103,10 +110,9 @@ async function criarIntent(
   input: SolicitarUpload,
 ) {
   const { nome, mimeType, extensao, sha256 } = validarMetadados(input);
-  const duplicado = await prisma.documentoFinanceiro.findUnique({ where: { sha256 } });
-  if (duplicado) {
-    throw new FinanceiroError("CONFLITO", `Este arquivo já está anexado ao documento "${duplicado.nome}"`);
-  }
+  const numero = input.numero?.trim().slice(0, 80) || null;
+  const documento = await conferirDocumentoExistente(contexto, destinoId, sha256, input.tipo, numero);
+  if (documento) return { documento };
 
   const uploadId = crypto.randomUUID();
   const namespace = env.STORAGE_NAMESPACE;
@@ -123,7 +129,7 @@ async function criarIntent(
       usuarioId,
       tipo: input.tipo,
       nome,
-      numero: input.numero?.trim().slice(0, 80) || null,
+      numero,
       extensao,
     },
   });
@@ -169,16 +175,17 @@ export async function confirmarUpload(uploadToken: string, propriedadeId: number
     throw new FinanceiroError("NAO_ENCONTRADO", "Upload não encontrado");
   }
 
-  const duplicado = await prisma.documentoFinanceiro.findUnique({ where: { sha256: intent.sha256 } });
-  if (duplicado) {
-    throw new FinanceiroError("CONFLITO", `Este arquivo já está anexado ao documento "${duplicado.nome}"`);
-  }
+  const documentoExistente = () => conferirDocumentoExistente(intent.contexto, intent.destinoId, intent.sha256, intent.tipo, intent.numero);
+  const anterior = await documentoExistente();
+  if (anterior) return anterior;
 
   const namespace = env.STORAGE_NAMESPACE;
   const storageKey = `${namespace}/financeiro/documentos/${crypto.randomUUID()}.${intent.extensao}`;
   try {
     await promoverUploadDireto(intent, storageKey);
   } catch (erro) {
+    const concorrente = await documentoExistente();
+    if (concorrente) return concorrente;
     if (erro instanceof UploadInvalidoError) {
       throw new FinanceiroError("VALIDACAO", erro.message);
     }
@@ -186,36 +193,40 @@ export async function confirmarUpload(uploadToken: string, propriedadeId: number
   }
 
   try {
-    const documento = await prisma.documentoFinanceiro.create({
-      data: {
-        tipo: intent.tipo,
-        nome: intent.nome,
-        numero: intent.numero,
-        storageDriver: "r2",
-        bucket: env.R2_BUCKET_NOTAS,
-        storageKey,
-        mimeType: intent.mimeType,
-        tamanhoBytes: intent.tamanhoBytes,
-        sha256: intent.sha256,
-        ...(intent.contexto === "operacao"
-          ? { operacaoId: intent.destinoId }
-          : { rascunhoId: intent.destinoId }),
-      },
-    });
-    if (intent.contexto === "operacao") {
-      await auditar(prisma, {
-        entidade: "DocumentoFinanceiro",
-        entidadeId: documento.id,
-        acao: "ANEXADO",
-        usuarioId,
-        depois: documento,
+    const documento = await prisma.$transaction(async (tx) => {
+      const criado = await tx.documentoFinanceiro.create({
+        data: {
+          tipo: intent.tipo,
+          nome: intent.nome,
+          numero: intent.numero,
+          storageDriver: "r2",
+          bucket: env.R2_BUCKET_NOTAS,
+          storageKey,
+          mimeType: intent.mimeType,
+          tamanhoBytes: intent.tamanhoBytes,
+          sha256: intent.sha256,
+          ...(intent.contexto === "operacao"
+            ? { operacaoId: intent.destinoId }
+            : { rascunhoId: intent.destinoId }),
+        },
       });
-    }
-
-    await removerUploadTemporario(intent.temporarioKey);
+      if (intent.contexto === "operacao") {
+        await auditar(tx, { entidade: "DocumentoFinanceiro", entidadeId: criado.id, acao: "ANEXADO", usuarioId, depois: criado });
+      }
+      return criado;
+    });
+    await removerUploadTemporario(intent.temporarioKey).catch(() => undefined);
     return documento;
   } catch (erro) {
-    await removerUploadPromovido(storageKey);
+    // Se o banco ficar indisponível durante o commit, o objeto permanece até podermos confirmar o vínculo.
+    const persistido = await prisma.documentoFinanceiro.findUnique({ where: { sha256: intent.sha256 } }).catch(() => undefined);
+    if (persistido === undefined) throw erro;
+    if (persistido?.storageKey === storageKey) return persistido;
+    await removerUploadPromovido(storageKey).catch(() => undefined);
+    if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === "P2002") {
+      const concorrente = await documentoExistente();
+      if (concorrente) return concorrente;
+    }
     throw erro;
   }
 }

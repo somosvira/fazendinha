@@ -1,5 +1,5 @@
 import { modoDoSitio, possuiSitioComContas } from "./financeiro/lib/modo-financeiro";
-import { EVENTO_CONFIGURACAO_GASTOS, obterCoberturaModosFinanceiros, type CoberturaModosFinanceiros } from "./financeiro/novo-api";
+import { erroPrivacidadeFinanceira, PrivacidadeFinanceiraContexto, useCoberturaFinanceira } from "./financeiro/privacidadeFinanceira";
 import { limparCachePendenteContexto } from "./financeiro/cacheCadastroAnimal";
 import { abrirNovoAnimal, contextoRebanhoAtual, validarRetornoRebanho } from "./pecuaria/rebanho/lib/navegacao";
 import "./components/consulta-operacional.css";
@@ -182,7 +182,7 @@ export function App() {
   // consolidado; com 1 sítio o seletor fica quase invisível (só o + discreto).
   const [propAtiva, setPropAtiva] = useState<number | null>(() => {
     const destino = pathToTab(window.location.pathname);
-    const recebeOrigemGerencial = destino != null && ["estoque", "pec-nutricao", "pec-reproducao", "pec-sanidade", "pec-leite", "pec-bezerreiro", "caixinha", "gastos"].includes(destino);
+    const recebeOrigemGerencial = destino != null && ["estoque", "pec-nutricao", "pec-reproducao", "pec-sanidade", "pec-leite", "pec-bezerreiro", "caixinha", "gastos", "balanco", "lancar"].includes(destino);
     if (destino !== "gerencial" && !recebeOrigemGerencial) return getPropriedadeAtiva();
     const raw=new URLSearchParams(window.location.search).get("propriedadeId");
     if(raw && /^\d+$/.test(raw) && Number(raw)>0 && Number(raw)<=2147483647) { setPropriedadeAtiva(Number(raw)); return Number(raw); }
@@ -426,16 +426,17 @@ export function App() {
       const t = pathToTab(window.location.pathname);
       const rawSitio = sp.get("propriedadeId");
       const sitioDaUrl = rawSitio && /^\d+$/.test(rawSitio) && Number(rawSitio)>0 && Number(rawSitio)<=2147483647 ? Number(rawSitio) : null;
-      const mudaSitioBezerreiro = t === "pec-bezerreiro" && sitioDaUrl != null && sitioDaUrl !== getPropriedadeAtiva();
+      const destinoComSitio = t === "pec-bezerreiro" || t === "lancar" || t === "balanco";
+      const mudaSitioDoDestino = destinoComSitio && sitioDaUrl != null && sitioDaUrl !== getPropriedadeAtiva();
       const atualizar = () => {
-        if((t === "gerencial" || t === "pec-bezerreiro") && sitioDaUrl != null) {
+        if((t === "gerencial" || destinoComSitio) && sitioDaUrl != null) {
           setPropriedadeAtiva(sitioDaUrl);setPropAtiva(sitioDaUrl);
         } else if (t === "gerencial") fixarSitioNaUrlDoPainel(getPropriedadeAtiva());
         setTab(t ?? DEFAULT_TAB);
         setLocationRevision((valor) => valor + 1);
         setDeepLinkFiltros(t && [...sp.keys()].length && !isNovaOperacaoFinanceira(window.location.pathname) ? { tab: t, filtros: Object.fromEntries(sp.entries()) } : null);
       };
-      if ((t && t !== tabAtual.current) || mudaSitioBezerreiro) void executarComGuardaNavegacao(atualizar);
+      if ((t && t !== tabAtual.current) || mudaSitioDoDestino) void executarComGuardaNavegacao(atualizar);
       else atualizar();
     };
     window.addEventListener("popstate", onPop);
@@ -489,41 +490,14 @@ export function App() {
 
   const [revisaoCobertura, setRevisaoCobertura] = useState(0);
   const usuarioFinanceiroId = effectiveUser && hasArea("financeiro") ? effectiveUser.id : null;
-  const [coberturaFinanceira, setCoberturaFinanceira] = useState<{ usuario: string; sitio: number | null; dados: CoberturaModosFinanceiros | null; erro?: string } | null>(null);
-  useEffect(() => {
-    const avisarOutrasTelas = (evento: StorageEvent) => {
-      if (evento.key === EVENTO_CONFIGURACAO_GASTOS) window.dispatchEvent(new Event(EVENTO_CONFIGURACAO_GASTOS));
-    };
-    window.addEventListener("storage", avisarOutrasTelas);
-    return () => window.removeEventListener("storage", avisarOutrasTelas);
-  }, []);
-  useEffect(() => {
-    if (!usuarioFinanceiroId) return;
-    let controle: AbortController | null = null;
-    const carregar = () => {
-      controle?.abort();
-      const pedido = new AbortController();
-      controle = pedido;
-      setCoberturaFinanceira(null);
-      obterCoberturaModosFinanceiros(pedido.signal).then(dados => {
-        if (pedido.signal.aborted) return;
-        if (!dados?.modosPorPropriedade) throw new Error();
-        setCoberturaFinanceira({ usuario: usuarioFinanceiroId, sitio: propAtiva, dados });
-      }).catch(() => {
-        if (!pedido.signal.aborted) setCoberturaFinanceira({ usuario: usuarioFinanceiroId, sitio: propAtiva, dados: null, erro: "Não foi possível consultar o modo financeiro do sítio." });
-      });
-    };
-    carregar();
-    window.addEventListener(EVENTO_CONFIGURACAO_GASTOS, carregar);
-    window.addEventListener("terrano:propriedades-mudaram", carregar);
-    return () => {
-      controle?.abort();
-      window.removeEventListener(EVENTO_CONFIGURACAO_GASTOS, carregar);
-      window.removeEventListener("terrano:propriedades-mudaram", carregar);
-    };
-  }, [usuarioFinanceiroId, propAtiva, revisaoCobertura]);
-  const coberturaAtual = coberturaFinanceira?.usuario === usuarioFinanceiroId && coberturaFinanceira?.sitio === propAtiva ? coberturaFinanceira : null;
-  const cobertura = coberturaAtual?.dados ?? null;
+  const privacidadeFinanceira = useCoberturaFinanceira(usuarioFinanceiroId, revisaoCobertura);
+  const cobertura = useMemo(() => {
+    if (!privacidadeFinanceira?.modos || privacidadeFinanceira.erro || privacidadeFinanceira.verificando) return null;
+    const modosPorPropriedade = Object.fromEntries(Object.entries(privacidadeFinanceira.modos).filter(([id]) =>
+      (propAtiva == null || Number(id) === propAtiva) && !privacidadeFinanceira.pendentes.includes(Number(id)),
+    ));
+    return { modosPorPropriedade };
+  }, [privacidadeFinanceira, propAtiva]);
   const mostraContas = !!cobertura && possuiSitioComContas(cobertura, propAtiva);
   const mostraBalanco = !!usuario && podeAcessarTab(usuario, "balanco") && !!cobertura && modoDoSitio(cobertura, propAtiva) === "GASTOS";
   const canAccessTab = (id: Tab): boolean => !!usuario && podeAcessarTab(usuario, id);
@@ -684,7 +658,7 @@ export function App() {
     : tab === "estoque"
     ? (parseProdutoEstoqueId(window.location.pathname) ? <ProdutoEstoqueDetalhe key={window.location.pathname} produtoId={parseProdutoEstoqueId(window.location.pathname)!} onSelecionarSitio={trocarPropriedade} /> : <EstoqueContent />)
     : (["dashboard", "gastos", "lancar", "caixinha", "balanco", "cadastros", "plano", "relatorio"] as Tab[]).includes(tab)
-    ? <FinanceiroContent tab={tab} onNav={navegarTab} mostraContas={mostraContas} cobertura={cobertura} mostraBalanco={mostraBalanco} propriedadeId={propAtiva} erroCobertura={coberturaAtual?.erro} recarregarCobertura={() => setRevisaoCobertura(v => v + 1)} podeAbrirOperacao={canAccessTab("lancar")} podeConfigurarModo={isAdmin} podeVerValores={podeVerValores} podeEditarCadastros={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} />
+    ? <FinanceiroContent tab={tab} onNav={navegarTab} mostraContas={mostraContas} cobertura={cobertura} mostraBalanco={mostraBalanco} propriedadeId={propAtiva} erroCobertura={erroPrivacidadeFinanceira(privacidadeFinanceira, propAtiva)} recarregarCobertura={() => setRevisaoCobertura(v => v + 1)} podeAbrirOperacao={canAccessTab("lancar")} podeConfigurarModo={isAdmin} podeVerValores={podeVerValores} podeEditarCadastros={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} />
     : (
       <>
         {ASSISTENTE_ATIVO && tab === "ia" && (canSee("ia") ? <IA /> : <GatedTab user={effectiveUser} abaLabel="IA" />)}
@@ -717,6 +691,7 @@ export function App() {
         />
       )}
     <Fragment key={usuario.id}>
+    <PrivacidadeFinanceiraContexto.Provider value={privacidadeFinanceira}>
     <div className={"app" + (sideColapsada ? " side-collapsed" : "")}>
       <a className="skip-link" href="#main-content">Ir para o conteúdo</a>
       {modoAppAtivo() ? (
@@ -791,6 +766,7 @@ export function App() {
         podeVer={tabDisponivel}
       />
     </div>
+    </PrivacidadeFinanceiraContexto.Provider>
     </Fragment>
     </>
   );

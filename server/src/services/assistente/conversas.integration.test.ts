@@ -10,6 +10,7 @@ import {
   obterConversa,
   salvarConversa,
 } from "./conversas.js";
+import { ferramentaFinanceiro } from "./financeiro.js";
 import type { ContextoAssistente } from "./tipos.js";
 
 describe.skipIf(process.env.AUTH_DB_INTEGRATION !== "1")("histórico privado com PostgreSQL", () => {
@@ -75,13 +76,20 @@ describe.skipIf(process.env.AUTH_DB_INTEGRATION !== "1")("histórico privado com
       });
       await expect(salvarConversa(entradaDespesa, ctx)).resolves.toEqual({ revisao: 1 });
       await expect(listarConversas(ctx)).resolves.toMatchObject([{ id: idDespesa, titulo: despesas[0].pergunta }]);
-      const continuacao = [...despesas, {
+      const orientacao = await ferramentaFinanceiro.executar({ visao: "saldo", inicio: null, fim: null }, ctx);
+      const comOrientacao = [...despesas, { pergunta: "Qual é o saldo atual?", resposta: apresentarComProva(orientacao, ctx) }];
+      await expect(salvarConversa({ ...entradaDespesa, versaoBase: 1, mensagens: comOrientacao }, ctx))
+        .resolves.toEqual({ revisao: 2 });
+      await expect(listarConversas(ctx)).resolves.toMatchObject([{ id: idDespesa, titulo: despesas[0].pergunta }]);
+      await expect(obterConversa(idDespesa, ctx)).resolves.toEqual({ mensagens: comOrientacao, revisao: 2 });
+
+      const continuacao = [...comOrientacao, {
         pergunta: "E os gastos com energia?",
         resposta: apresentarComProva({ modo: "dados", resposta: "Energia: R$ 85,00", fontes: [] }, ctx),
       }];
-      await expect(salvarConversa({ ...entradaDespesa, versaoBase: 1, mensagens: continuacao }, ctx))
-        .resolves.toEqual({ revisao: 2 });
-      await expect(obterConversa(idDespesa, ctx)).resolves.toEqual({ mensagens: continuacao, revisao: 2 });
+      await expect(salvarConversa({ ...entradaDespesa, versaoBase: 2, mensagens: continuacao }, ctx))
+        .resolves.toEqual({ revisao: 3 });
+      await expect(obterConversa(idDespesa, ctx)).resolves.toEqual({ mensagens: continuacao, revisao: 3 });
 
       await prisma.propriedade.update({ where: { id: sitio.id }, data: { modoFinanceiro: "CONTAS" } });
       await expect(obterConversa(idSaldo, ctx)).resolves.toEqual({ mensagens: original, revisao: 1 });

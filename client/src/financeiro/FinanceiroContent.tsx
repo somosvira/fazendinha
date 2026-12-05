@@ -8,7 +8,7 @@ import { ContasFinanceiras } from "./ContasFinanceiras";
 import { OperacoesFinanceiras } from "./OperacoesFinanceiras";
 import { RelatoriosFinanceiros } from "./RelatoriosFinanceiros";
 import { VisaoGeralFinanceira } from "./VisaoGeralFinanceira";
-import { Button, PageHeader, PaginaFinanceira, PaginaSemDados } from "./financeiro-ui";
+import { PageHeader, PaginaFinanceira, PaginaSemDados } from "./financeiro-ui";
 
 type Props = {
   tab: Tab;
@@ -46,9 +46,7 @@ function ConteudoFinanceiro({
   if (tab === "dashboard") return <VisaoGeralFinanceira onNav={onNav} podeLancar={podeLancar} mostraContas={mostraContas} cobertura={cobertura ?? undefined} />;
   if (tab === "lancar") return <OperacoesFinanceiras podeLancar={podeLancar} podeVerValores={podeVerValores} cobertura={cobertura} />;
   if (tab === "gastos") return <CompromissosFinanceiros onNav={onNav} podeLancar={podeLancar} />;
-  if (tab === "caixinha") return mostraContas
-    ? <ContasFinanceiras onNav={onNav} />
-    : <PaginaFinanceira><PageHeader titulo="Contas e extratos" /><p role="status">Contas e extratos estão disponíveis nos sítios que usam o modo Contas e extratos.</p>{mostraBalanco && <Button secondary className="mt-3" onClick={() => onNav("balanco")}>Abrir balanço</Button>}</PaginaFinanceira>;
+  if (tab === "caixinha") return <ContasFinanceiras onNav={onNav} mostraContas={mostraContas} mostraBalanco={mostraBalanco} erroCobertura={erroCobertura} recarregarCobertura={recarregarCobertura} />;
   if (tab === "cadastros" || tab === "plano") return <ConfiguracoesFinanceiras abaInicial={tab === "plano" ? "categorias" : "contas"} podeEditar={podeEditarCadastros} podeConfigurarModo={podeConfigurarModo} />;
   return <RelatoriosFinanceiros podeExportar={podeExportar} />;
 }

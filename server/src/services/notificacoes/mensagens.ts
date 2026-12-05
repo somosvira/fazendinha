@@ -19,6 +19,7 @@ export type Fato = {
   titulo: string;
   corpo: string;
   url: string;
+  avulsoGastos?: { id: string; propriedadeId: number; permiteBalanco: boolean };
 };
 
 export type Destinatario = { id: number; dono: boolean; areas: string[]; flags: string[]; desligadas: string[] };
@@ -40,11 +41,26 @@ function lista(nomes: string[], max = 3): string {
   return nomes.length > max ? `${mostrados} e mais ${nomes.length - max}` : mostrados;
 }
 
+/** Cada pessoa recebe o destino que pode consultar para o mesmo lançamento. */
+export function destinoDoAviso(fato: Fato, pessoa: { dono: boolean; abas: string[] }): Fato | null {
+  const avulso = fato.avulsoGastos;
+  if (!avulso) return fato;
+  const propriedadeId = String(avulso.propriedadeId);
+  if (pessoa.dono || pessoa.abas.includes("lancar")) {
+    return { ...fato, url: `/financeiro/operacoes?${new URLSearchParams({ visao: "avulsos", transacao: avulso.id, propriedadeId })}` };
+  }
+  if (avulso.permiteBalanco && pessoa.abas.includes("caixinha")) {
+    return { ...fato, url: `/financeiro/balanco?${new URLSearchParams({ lancamento: avulso.id, propriedadeId })}` };
+  }
+  return null;
+}
+
 /** Junta os fatos de um destinatário: 3 ou mais do mesmo tipo e autor viram um aviso só. */
 export function montarAvisos(fatos: Fato[]): Aviso[] {
   const grupos = new Map<string, Fato[]>();
   for (const f of fatos) {
-    const k = f.tipo === "estoqueMinimo" ? f.tipo : `${f.tipo}:${f.autorId ?? "sistema"}`;
+    const origem = f.avulsoGastos ? `:avulsos:${f.avulsoGastos.propriedadeId}` : "";
+    const k = f.tipo === "estoqueMinimo" ? f.tipo : `${f.tipo}:${f.autorId ?? "sistema"}${origem}`;
     grupos.set(k, [...(grupos.get(k) ?? []), f]);
   }
   const avisos: Aviso[] = [];
@@ -61,7 +77,14 @@ export function montarAvisos(fatos: Fato[]): Aviso[] {
     } else if (primeiro.tipo === "estoque") {
       avisos.push({ titulo: `${grupo.length} movimentações no estoque`, corpo: `${quem} registrou: ${lista(grupo.map((f) => f.titulo.replace(/^Estoque · /, "")))}`, url: "/estoque", tag });
     } else {
-      avisos.push({ titulo: `${grupo.length} lançamentos no financeiro`, corpo: `${quem} lançou: ${lista(grupo.map((f) => f.titulo))}`, url: "/financeiro/operacoes", tag });
+      let destinoGrupo = "/financeiro/operacoes";
+      if (primeiro.avulsoGastos) {
+        const destino = new URL(primeiro.url, "https://terrano.local");
+        destino.searchParams.delete("transacao");
+        destino.searchParams.delete("lancamento");
+        destinoGrupo = destino.pathname + destino.search;
+      }
+      avisos.push({ titulo: `${grupo.length} lançamentos no financeiro`, corpo: `${quem} lançou: ${lista(grupo.map((f) => f.titulo))}`, url: destinoGrupo, tag });
     }
   }
   if (avisos.length <= MAX_AVISOS) return avisos;

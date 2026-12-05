@@ -1,12 +1,15 @@
+import { chaveNomeBanco } from "./lib/bancoReferencia";
+import { revisaoFinanceira, usePrivacidadeFinanceira } from "./privacidadeFinanceira";
 import { CampoBancoReferencia } from "./CampoBancoReferencia";
-import { useConfiguracaoLiquidacao } from "./useConfiguracaoLiquidacao";
+import { EstadoConsultaContas } from "./EstadoConsultaContas";
+import { useConfiguracaoLiquidacao, useContasParaLiquidacao } from "./useConfiguracaoLiquidacao";
 import { transacaoImediataDaOperacao, vinculoDaLiquidacao } from "./lib/modo-financeiro";
 import { chaveCacheAnimal, contextoCacheAnimal, removerCacheAnimal, removerCachesAnimal, vincularCachesAnimal } from "./cacheCadastroAnimal";
 import { animalArremateSimulado } from "./ArremateSimulado";
 import { AjudaCampo } from "@/components/Dica";
 import { useDescarteTrabalhoAtivo } from "./descarteTrabalhoAtivo";
 import { previaDesconto } from "./lib/composicaoCompra";
-import { PageHeader, Empty } from "./financeiro-ui";
+import { PageHeader, Empty, PaginaFinanceira } from "./financeiro-ui";
 import { CAMPO, CampoErro, SELECT } from "./CamposOperacao";
 import { SecaoAnimais, animaisDaCompraOriginal, categoriaComumDosAnimais, categoriaEfetivaAnimal, categoriaPadraoAnimais, pendenciaPrecoAnimal, type AnimalCompraForm, type ErroAnimalApi } from "./AnimaisCompra";
 import { UNIDADE_ITEM_ANIMAL, valoresDosAnimais, type UnidadePrecoAnimal } from "./lib/compra-animais";
@@ -40,11 +43,12 @@ import { codigoOperacao } from "../estoque/navegacao";
 
 type Condicao = "A_VISTA" | "A_PRAZO" | "PARCIAL" | "SEM_EFEITO_FINANCEIRO";
 type ModoValor = "UNITARIO" | "TOTAL";
-const chaveNomeBanco = (nome: string) => nome.normalize("NFC").trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
+
 const TIPOS_COM_CATALOGO = new Set(["COMPRA_ESTOQUE", "INVENTARIO_INICIAL", "BONIFICACAO"]);
 type ItemForm = { /** Item do catálogo escolhido no seletor: adotado como produto da fazenda ao confirmar (docs/produtos.md, Adoção). */ produtoCatalogoId?: string; catalogoNome?: string; elegivelDesconto?: boolean; categoriaId: string; centroCustoId: string; id: number; produtoId: string; descricao: string; quantidade: string; unidade: string; modoValor: ModoValor; valorUnitario: string; valorTotal: string; partidas?: DistribuicaoPartida[] };
 type ParcelaForm = { id: number; valor: string; vencimento: string };
 type AnexoForm = { id: number; arquivo: File; tipo: string; numero: string };
+type AnexoPendente = AnexoForm & { erro: string };
 type AnexoEnviando = { id: number; nome: string; tamanho: number };
 type EstadoFormulario = {
   tipo: string; condicao: Condicao; descricao: string; valorOperacao: string; itens: ItemForm[];
@@ -111,15 +115,16 @@ const novaParcela = (indice = 0): ParcelaForm => ({ id: proximoId++, valor: "", 
 const totalItem = (item: ItemForm) => item.modoValor === "TOTAL" ? Number(item.valorTotal || 0) : Number(item.quantidade || 0) * Number(item.valorUnitario || 0);
 const parceiroLabel = (tipo: string) => tipo === "VENDA" ? "Cliente" : tipo === "SERVICO" ? "Prestador de serviço" : tipo === "DEVOLUCAO" ? "Fornecedor da devolução" : "Fornecedor ou parceiro";
 
-export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoInicial, produtoInicial, arremateSimulado = false, operacaoBase = null, onSalvo }: { config: ConfiguracoesFinanceiras; rascunho?: RascunhoOperacao | null; condicaoInicial?: Condicao; tipoInicial?: string; /** Produto pré-selecionado no tipo Ajuste de estoque (atalho da tela de Estoque). */ produtoInicial?: string; arremateSimulado?: boolean; operacaoBase?: Operacao | null; onSalvo: (operacao: Pick<Operacao, "id">, aviso?: string) => void }) {
+export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebido = null, condicaoInicial, tipoInicial, produtoInicial, arremateSimulado = false, operacaoBase = null, onCorrecaoConfirmada, onSalvo }: { config: ConfiguracoesFinanceiras; rascunho?: RascunhoOperacao | null; condicaoInicial?: Condicao; tipoInicial?: string; /** Produto pré-selecionado no tipo Ajuste de estoque (atalho da tela de Estoque). */ produtoInicial?: string; arremateSimulado?: boolean; operacaoBase?: Operacao | null; onCorrecaoConfirmada?: (operacao: Pick<Operacao, "id">) => void; onSalvo: (operacao: Pick<Operacao, "id">) => void }) {
   // Aberto pelo atalho do Estoque (tipoInicial = ajuste): ignora o conteúdo do
   // rascunho — o ajuste não usa rascunho e não deve herdar/atropelar o dele.
   const atalhoAjuste = !operacaoBase && tipoInicial === TIPO_AJUSTE;
   const podeRascunho = podeVerValoresFinanceiros();
   const [confirmarSaida, setConfirmarSaida] = useState(false);
+  const [recuperacaoInicial] = useState(() => podeRascunho && !operacaoBase && !atalhoAjuste ? estadoRascunhoAtivo().recuperacao : null);
+  const rascunho = recuperacaoInicial?.propriedadeId != null && recuperacaoInicial.propriedadeId !== rascunhoRecebido?.propriedadeId ? null : rascunhoRecebido;
   const [rascunhoCacheId, setRascunhoCacheId] = useState<string | null>(() => rascunho?.id ?? null);
   const rascunhoCacheIdRef = useRef(rascunhoCacheId);
-  const [recuperacaoInicial] = useState(() => podeRascunho && !operacaoBase && !atalhoAjuste ? estadoRascunhoAtivo().recuperacao : null);
   const inicial = (podeRascunho && !operacaoBase && !atalhoAjuste ? recuperacaoInicial?.dados.formulario ?? rascunho?.dados.formulario : null) as Partial<EstadoFormulario> | null;
   // Correção de uma compra de animais: os animais são os da original (itens com `animalId`), sem cadastro novo.
   const [animaisOriginais] = useState(() => operacaoBase?.tipo === "COMPRA_ANIMAIS" ? animaisDaCompraOriginal(operacaoBase) : null);
@@ -189,10 +194,13 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
     };
   });
   const [anexos, setAnexos] = useState<AnexoForm[]>([]);
-  const [documentosSalvos, setDocumentosSalvos] = useState<DocumentoFinanceiro[]>(rascunho?.documentos ?? []);
+  const [envioPendente, setEnvioPendente] = useState<{ operacao: Operacao; anexos: AnexoPendente[] } | null>(null);
+  const montado = useRef(false);
   useEffect(() => {
-    if (!operacaoBase && !atalhoAjuste) setDocumentosSalvos(rascunho?.documentos ?? []);
-  }, [rascunho?.documentos, operacaoBase, atalhoAjuste]);
+    montado.current = true;
+    return () => { montado.current = false; };
+  }, []);
+  const [documentosSalvos, setDocumentosSalvos] = useState<DocumentoFinanceiro[]>(rascunho?.documentos ?? []);
   const [anexosEnviando, setAnexosEnviando] = useState<AnexoEnviando[]>([]);
   const [salvando, setSalvando] = useState(false);
   const [saldoConfirmacao, setSaldoConfirmacao] = useState<SaldoNegativo | null>(null);
@@ -206,7 +214,7 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
   const versaoRef = useRef(rascunho?.versao);
   const salvamentoEmCursoRef = useRef<Promise<RascunhoOperacao> | null>(null);
   const identidadeOperacao = useRef({ assinatura: "", chave: typeof recuperacaoInicial?.dados.operacao?.chave === "string" ? recuperacaoInicial.dados.operacao.chave : typeof rascunho?.dados.operacao?.chave === "string" ? rascunho.dados.operacao.chave : crypto.randomUUID() });
-  const confirmacaoPendenteRef = useRef<{ chave: string; versao: number } | null>(null);
+  const confirmacaoPendenteRef = useRef<{ chave: string; versao: number; propriedadeId?: number } | null>(null);
   const autosaveTimerRef = useRef<number | null>(null);
   const iniciouRef = useRef(false);
   const [erro, setErro] = useState<string | null>(recuperacaoInicial?.erro ?? null);
@@ -269,7 +277,7 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
   const ehAjuste = tipo === TIPO_AJUSTE;
   const ehCompraAnimais = tipo === "COMPRA_ANIMAIS";
   // Compra nova já vem com a categoria padrão dos animais; a escolha do usuário (estado) prevalece. Correção não ganha padrão.
-  const categoriaAnimaisEfetiva = categoriaAnimais || (modoCorrecao ? "" : categoriaPadraoAnimais(config.categorias));
+  const categoriaAnimaisEfetiva = categoriaAnimais || (modoCorrecao ? "" : categoriaPadraoAnimais(configOriginal.categorias));
   // O animal é cadastrado no sítio da operação: o ativo, ou o único da fazenda. Com vários sítios e
   // nenhum ativo não há como saber onde cadastrar.
   const [sitiosAtivos, setSitiosAtivos] = useState<{ id: number; nome: string }[] | null>(null);
@@ -280,28 +288,40 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
     return () => { ativo = false; };
   }, [ehCompraAnimais, modoCorrecao, sitiosAtivos]);
   const sitioAtivoId = getPropriedadeAtiva();
-  const configuracaoLiquidacao = useConfiguracaoLiquidacao(config, operacaoBase?.propriedadeId ?? sitioAtivoId);
+  const [destinoInicial] = useState(() => operacaoBase?.propriedadeId ?? recuperacaoInicial?.propriedadeId ?? rascunho?.propriedadeId ?? configOriginal.propriedadeIdDestino);
+  const semDestinoAtivo = !operacaoBase && (configOriginal.propriedadeIdDestino === null
+    || (destinoInicial != null && configOriginal.modosPorPropriedade != null && !(destinoInicial in configOriginal.modosPorPropriedade)));
+  useEffect(() => {
+    if (!operacaoBase && !atalhoAjuste && rascunho?.id === rascunhoCacheIdRef.current) setDocumentosSalvos(rascunho?.documentos ?? []);
+  }, [rascunho, operacaoBase, atalhoAjuste]);
+  const sitioEscolhidoParaAnimais = sitioAtivoId ?? (sitiosAtivos?.length === 1 ? sitiosAtivos[0].id : null);
+  const sitioCompra = sitioEscolhidoParaAnimais == null ? null : sitiosAtivos?.find(sitio => sitio.id === (destinoInicial ?? sitioEscolhidoParaAnimais)) ?? null;
+  const configuracaoLiquidacao = useConfiguracaoLiquidacao(configOriginal, destinoInicial ?? sitioAtivoId ?? sitioCompra?.id ?? null, !semDestinoAtivo);
   const modoFinanceiro = configuracaoLiquidacao.modo;
   const modoGastos = modoFinanceiro === "GASTOS";
+  const modoValidado = useRef(modoFinanceiro);
+  if (modoFinanceiro) modoValidado.current = modoFinanceiro;
+  const modoRascunho = modoFinanceiro ?? modoValidado.current;
+  const sitioLiquidacao = configuracaoLiquidacao.sitio;
+  const sitioFinanceiroId = sitioLiquidacao ?? undefined;
+  const sitioDoRascunho = destinoInicial ?? sitioFinanceiroId;
+  const consultaContas = useContasParaLiquidacao(configOriginal.contas, sitioLiquidacao, modoFinanceiro);
+  const contas = consultaContas.contas;
+  const config = { ...configOriginal, contas };
+  const privacidade = usePrivacidadeFinanceira();
+  const revisaoModo = revisaoFinanceira(privacidade, sitioLiquidacao);
+  const [revisaoModoInicial] = useState(revisaoModo);
+  const modoAtual = useRef({ modo: modoFinanceiro, revisao: revisaoModo });
+  modoAtual.current = { modo: modoFinanceiro, revisao: revisaoModo };
+  useEffect(() => {
+    setSaldoConfirmacao(null); setSaldosConfirmados({}); setErroSaldo(null);
+  }, [revisaoModo]);
   const { bancos, catalogoCarregado, erro: erroBancos, recarregar: recarregarBancos } = configuracaoLiquidacao;
   const bancoDoCatalogo = bancos.find(nome => chaveNomeBanco(nome) === chaveNomeBanco(bancoReferencia));
   const bancoRemovido = !!bancoReferencia && catalogoCarregado && !bancoDoCatalogo;
   const bancoPendente = !!bancoReferencia && !catalogoCarregado;
   const exigeRevisaoBanco = modoGastos && (condicao === "A_VISTA" || condicao === "PARCIAL") && (bancoRemovido || bancoPendente);
-  const [sitioPrincipalId, setSitioPrincipalId] = useState<number | null>(null);
-  useEffect(() => {
-    if (sitioAtivoId != null || !podeRascunho || !contaId || !TIPOS_FINANCEIROS.has(tipo) || tipo === "VENDA" || tipo === "DEVOLUCAO" || !["A_VISTA", "PARCIAL"].includes(condicao)) return;
-    let ativo = true;
-    listarPropriedades({ incluirInativos: true }).then(lista => {
-      if (!ativo || !Array.isArray(lista)) return;
-      const porId = [...lista].sort((a, b) => a.id - b.id);
-      setSitioPrincipalId(porId.find(p => p.principal)?.id ?? porId[0]?.id ?? null);
-    }).catch(() => { if (ativo) setSitioPrincipalId(null); });
-    return () => { ativo = false; };
-  }, [sitioAtivoId, podeRascunho, contaId, tipo, condicao]);
-  const sitioFinanceiroId = sitioAtivoId ?? sitioPrincipalId;
-  const sitioCompra = !ehCompraAnimais || sitiosAtivos === null ? null : sitioAtivoId != null ? sitiosAtivos.find((sitio) => sitio.id === sitioAtivoId) ?? null : sitiosAtivos.length === 1 ? sitiosAtivos[0] : null;
-  const contextoCache = contextoCacheAnimal(sitioAtivoId ?? (sitiosAtivos?.length === 1 ? sitiosAtivos[0].id : null), podeRascunho && !operacaoBase && !atalhoAjuste);
+  const contextoCache = contextoCacheAnimal(sitioAtivoId ?? sitioCompra?.id ?? null, podeRascunho && !operacaoBase && !atalhoAjuste);
   const contextoCacheRef = useRef(contextoCache);
   contextoCacheRef.current = contextoCache;
   const motivoSemSitio = sitiosAtivos === null ? "Carregando o sítio da compra…" : sitioAtivoId == null && sitiosAtivos.length >= 2 ? "Selecione uma fazenda no seletor do topo para cadastrar os animais — a compra é feita em uma fazenda por vez." : "Não foi possível identificar o sítio da compra. Atualize a página ou escolha a fazenda no seletor do topo.";
@@ -415,7 +435,7 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
     contaId, bancoReferencia, formaPagamento, data, valorAgora, parcelas, geradorParcelas,
   }), [animais, unidadePrecoAnimal, valorLote, categoriaAnimais, tipo, condicao, descricao, valorOperacao, itens, parceiroId, categoriaId, centroEscolhidoManualmente, centroCustoId, porItem, contaId, bancoReferencia, formaPagamento, data, valorAgora, parcelas, geradorParcelas, referenciaValor, evidenciaValor, descontoComercial, logisticaValor, logisticaCategoriaId, logisticaCentroId]);
   const operacaoSemChave = useMemo(() => {
-    const vinculo = modoFinanceiro ? vinculoDaLiquidacao(modoFinanceiro, contaId, bancoReferencia) : {};
+    const vinculo = modoRascunho ? vinculoDaLiquidacao(modoRascunho, contaId, bancoReferencia) : {};
     const financeiro = condicao === "A_VISTA" ? { condicao, ...vinculo, formaPagamento }
       : condicao === "A_PRAZO" ? { condicao, parcelas: parcelas.map((parcela) => ({ valor: parcela.valor, dataVencimento: parcela.vencimento })) }
         : condicao === "PARCIAL" ? { condicao, ...vinculo, valorPago: valorAgora, formaPagamento, parcelas: parcelas.map((parcela) => ({ valor: parcela.valor, dataVencimento: parcela.vencimento })) }
@@ -442,7 +462,7 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
         return { elegivelDesconto: item.elegivelDesconto, categoriaId: item.categoriaId || null, centroCustoId: centroEfetivo || null, produtoId: ehCompraAnimais ? undefined : item.produtoId || undefined, produtoCatalogoId: ehCompraAnimais ? undefined : item.produtoCatalogoId || undefined, descricao: item.descricao.trim(), quantidade: item.quantidade, unidade: item.unidade || (produto ? rotuloUnidade(produto.unidade) : "un"), ...(item.modoValor === "TOTAL" ? { valorTotal: item.valorTotal } : { valorUnitario: item.valorUnitario }), partidas: ehCompraAnimais ? undefined : item.partidas, estocavel: movimentaEstoque && (!!item.produtoId || !!item.produtoCatalogoId) };
       })] : [], financeiro,
     };
-  }, [animais, valoresAnimais, unidadePrecoAnimal, categoriaAnimaisEfetiva, ehCompraAnimais, categoriaId, centroCustoId, porItem, comItens, condicao, config.produtos, contaId, bancoReferencia, modoFinanceiro, data, descricao, formaPagamento, itens, movimentaEstoque, operacaoBase?.id, parceiroId, parcelas, tipo, valorAgora, valorOperacao, referenciaValor, evidenciaValor, compraComComposicao, descontoComercial, logisticaValor, logisticaCategoriaId, logisticaCentroId]);
+  }, [animais, valoresAnimais, unidadePrecoAnimal, categoriaAnimaisEfetiva, ehCompraAnimais, categoriaId, centroCustoId, porItem, comItens, condicao, config.produtos, contaId, bancoReferencia, modoRascunho, data, descricao, formaPagamento, itens, movimentaEstoque, operacaoBase?.id, parceiroId, parcelas, tipo, valorAgora, valorOperacao, referenciaValor, evidenciaValor, compraComComposicao, descontoComercial, logisticaValor, logisticaCategoriaId, logisticaCentroId]);
   const operacaoRascunho = useMemo(() => {
     const assinatura = JSON.stringify(operacaoSemChave);
     if (identidadeOperacao.current.assinatura && identidadeOperacao.current.assinatura !== assinatura) identidadeOperacao.current.chave = crypto.randomUUID();
@@ -464,13 +484,15 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
     window.addEventListener("beforeunload", proteger);
     return () => window.removeEventListener("beforeunload", proteger);
   }, [podeRascunho, temConteudoRascunho]);
-  const ultimaEdicaoRef = useRef({ dados: dadosRascunho, salvar: false });
+  const ultimaEdicaoRef = useRef({ dados: dadosRascunho, salvar: false, propriedadeId: sitioFinanceiroId });
   const concluidaRef = useRef(false);
   const persistirRascunho = async () => {
     setEstadoSalvamento("SALVANDO");
     const requisicao = enfileirarSalvamentoRascunho(() => {
       if (!contextoRascunho()) throw new Error("O sítio ou a sessão mudou. Reabra a operação no contexto original.");
-      return salvarRascunhoOperacao(dadosRascunho, estadoRascunhoAtivo().rascunho?.versao ?? versaoRef.current);
+      const atual = estadoRascunhoAtivo().rascunho;
+      const versao = atual?.propriedadeId === sitioFinanceiroId ? atual?.versao : undefined;
+      return salvarRascunhoOperacao(dadosRascunho, versao ?? versaoRef.current, sitioFinanceiroId);
     });
     salvamentoEmCursoRef.current = requisicao;
     try {
@@ -491,16 +513,16 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
 
   const persistirAtualRef = useRef(persistirRascunho);
   persistirAtualRef.current = persistirRascunho;
-  ultimaEdicaoRef.current = { dados: dadosRascunho, salvar: podeRascunho && !operacaoBase && !ehAjuste && !atalhoAjuste };
+  ultimaEdicaoRef.current = { dados: dadosRascunho, salvar: podeRascunho && !operacaoBase && !ehAjuste && !atalhoAjuste && !semDestinoAtivo, propriedadeId: sitioFinanceiroId };
   useEffect(() => () => {
     if (concluidaRef.current || !contextoRascunho() || !ultimaEdicaoRef.current.salvar || estadoRascunhoAtivo().recuperacao?.dados !== ultimaEdicaoRef.current.dados) return;
     if (autosaveTimerRef.current != null) window.clearTimeout(autosaveTimerRef.current);
-    guardarEdicaoRascunho(ultimaEdicaoRef.current.dados);
+    guardarEdicaoRascunho(ultimaEdicaoRef.current.dados, ultimaEdicaoRef.current.propriedadeId);
     void persistirAtualRef.current().catch(() => undefined);
   }, [contextoRascunho]);
 
   useEffect(() => {
-    if (concluidaRef.current || operacaoBase || !podeRascunho) return;
+    if (concluidaRef.current || operacaoBase || !podeRascunho || semDestinoAtivo) return;
     if (!iniciouRef.current) { iniciouRef.current = true; if (!recuperacaoInicial) return; }
     // Ajuste de estoque não usa rascunho: o estado dele (produto, contagem, saldo
     // lido) é efêmero — o saldo lido envelhece e restaurá-lo geraria um
@@ -508,14 +530,14 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
     // Instância aberta pelo atalho do Estoque também nunca salva: `versaoRef` vem do
     // rascunho real e um autosave com o form quase vazio o sobrescreveria.
     if (ehAjuste || atalhoAjuste) return;
-    if (contextoRascunho()) guardarEdicaoRascunho(dadosRascunho);
+    if (contextoRascunho()) guardarEdicaoRascunho(dadosRascunho, sitioFinanceiroId);
     setEstadoSalvamento("ALTERADO");
     const timer = window.setTimeout(() => { void persistirRascunho().catch((falha) => setErro(falha instanceof Error ? falha.message : String(falha))); }, 800);
     autosaveTimerRef.current = timer;
     return () => { window.clearTimeout(timer); autosaveTimerRef.current = null; };
     // O payload memorizado representa integralmente o estado editavel.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dadosRascunho, operacaoBase, ehAjuste, atalhoAjuste, podeRascunho]);
+  }, [dadosRascunho, operacaoBase, ehAjuste, atalhoAjuste, podeRascunho, semDestinoAtivo]);
   // Acende o atalho "Trabalho ativo" da sidebar enquanto o rascunho está na tela.
   useEffect(() => (operacaoBase || ehAjuste || atalhoAjuste || !podeRascunho ? undefined : marcarEdicaoRascunho()), [operacaoBase, ehAjuste, atalhoAjuste, podeRascunho]);
 
@@ -676,18 +698,18 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
     if (invalidos.length) setErro(`Alguns arquivos não foram adicionados por formato ou tamanho inválido: ${invalidos.map((arquivo) => arquivo.name).join(", ")}`);
     const validos = arquivos.filter((arquivo) => !invalidos.includes(arquivo));
     if (operacaoBase) setAnexos((atuais) => [...atuais, ...validos.map((arquivo) => ({ id: proximoId++, arquivo, tipo: "NOTA_FISCAL", numero: "" }))]);
-    else if (validos.length) {
+    else if (validos.length && !semDestinoAtivo) {
       // Linhas provisórias: o envio (rascunho + upload direto + confirmação) demora,
       // e sem elas o usuário acha que o clique em "Anexar" não fez nada.
       const pendentes = validos.map((arquivo) => ({ id: proximoId++, nome: arquivo.name, tamanho: arquivo.size }));
       setAnexosEnviando((atuais) => [...atuais, ...pendentes]);
       try {
-        await persistirRascunho();
+        const salvo = await persistirRascunho();
         for (const [indice, arquivo] of validos.entries()) {
           try {
-            const documento = await anexarDocumentoRascunho({ arquivo, tipo: "NOTA_FISCAL" });
+            const documento = await anexarDocumentoRascunho({ arquivo, tipo: "NOTA_FISCAL" }, salvo.propriedadeId ?? sitioFinanceiroId);
             setDocumentosSalvos((atuais) => [...atuais, documento]);
-            if (contextoRascunho()) atualizarDocumentosRascunho((atuais) => [...atuais.filter((atual) => atual.id !== documento.id), documento]);
+            if (contextoRascunho()) atualizarDocumentosRascunho(salvo.id, (atuais) => [...atuais.filter((atual) => atual.id !== documento.id), documento]);
           } finally {
             setAnexosEnviando((atuais) => atuais.filter((atual) => atual.id !== pendentes[indice].id));
           }
@@ -720,7 +742,7 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
     ? parcelas.find((parcela) => !((paraCentavos(parcela.valor) ?? 0) > 0) || !parcela.vencimento)
     : undefined;
   const parcelasValidas = somaParcelasConfere && !parcelaIncompleta;
-  const contaValida = !["A_VISTA", "PARCIAL"].includes(condicao) || modoGastos || (modoFinanceiro === "CONTAS" && !!contaId);
+  const contaValida = !["A_VISTA", "PARCIAL"].includes(condicao) || modoGastos || (modoFinanceiro === "CONTAS" && !!contaId && (!privacidade || contas.some(conta => conta.id === contaId)));
   // Marca o campo apontado pela API (`ApiError.campo`) ou pela validação local
   // ao tentar confirmar, sem depender só do alerta geral.
   const classeCampoErro = (campo: string) => campoInvalido === campo ? " border-destructive ring-2 ring-destructive/20" : "";
@@ -846,9 +868,29 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
     return null;
   };
 
+  const enviarAnexosOperacao = async (operacao: Operacao, arquivos: AnexoForm[]) => {
+    const pendentes: AnexoPendente[] = [];
+    for (const anexo of arquivos) {
+      if (!contextoRascunho()) return;
+      try { await anexarDocumentoOperacao(operacao.id, anexo, operacao.propriedadeId ?? sitioFinanceiroId); }
+      catch (falha) { pendentes.push({ ...anexo, erro: falha instanceof Error ? falha.message : String(falha) }); }
+    }
+    if (!montado.current || !contextoRascunho()) return;
+    if (pendentes.length) setEnvioPendente({ operacao, anexos: pendentes });
+    else onSalvo(operacao);
+  };
+
+  const reenviarAnexos = async () => {
+    if (!envioPendente || envioEmCurso.current) return;
+    envioEmCurso.current = true;
+    setSalvando(true);
+    try { await enviarAnexosOperacao(envioPendente.operacao, envioPendente.anexos); }
+    finally { envioEmCurso.current = false; setSalvando(false); }
+  };
+
   const submit = async (evento?: FormEvent, cienciaSaldoNegativo?: string) => {
     evento?.preventDefault();
-    if (envioEmCurso.current || concluidaRef.current || anexosEnviando.length || ajusteConsolidado) return;
+    if (envioEmCurso.current || concluidaRef.current || anexosEnviando.length || ajusteConsolidado || (!ehAjuste && semDestinoAtivo)) return;
     if (!podeConfirmar) {
       const invalido = encontrarPrimeiroCampoInvalido();
       if (invalido) {
@@ -880,27 +922,32 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
         return;
       }
       let operacao: Operacao;
-      if (operacaoBase || !podeRascunho) operacao = await criarOperacao({ ...operacaoRascunho, ...(cienciaSaldoNegativo ? { cienciaSaldoNegativo } : {}) }, operacaoBase?.propriedadeId);
+      if (operacaoBase || !podeRascunho) operacao = await criarOperacao({ ...operacaoRascunho, ...(cienciaSaldoNegativo ? { cienciaSaldoNegativo } : {}) }, sitioFinanceiroId);
       else {
         let pendente = confirmacaoPendenteRef.current;
         if (pendente?.chave !== operacaoRascunho.chave) {
           const salvo = await persistirRascunho();
-          pendente = { chave: operacaoRascunho.chave, versao: salvo.versao };
+          pendente = { chave: operacaoRascunho.chave, versao: salvo.versao, propriedadeId: salvo.propriedadeId ?? sitioFinanceiroId };
           confirmacaoPendenteRef.current = pendente;
         }
-        operacao = await confirmarRascunhoOperacao(pendente.versao, pendente.chave, cienciaSaldoNegativo);
+        if (permiteFinanceiro && ["A_VISTA", "PARCIAL"].includes(condicao)
+          && (modoAtual.current.revisao !== revisaoModo || modoAtual.current.modo !== modoFinanceiro)) {
+          setErroConfirmacao("Confira o modo financeiro do sítio antes de confirmar. Seus dados foram preservados.");
+          return;
+        }
+        operacao = await confirmarRascunhoOperacao(pendente.versao, pendente.chave, cienciaSaldoNegativo, pendente.propriedadeId);
         confirmacaoPendenteRef.current = null;
-      }
-      const falhas: string[] = [];
-      for (const anexo of anexos) {
-        try { await anexarDocumentoOperacao(operacao.id, anexo); }
-        catch (falha) { falhas.push(`${anexo.arquivo.name}: ${falha instanceof Error ? falha.message : String(falha)}`); }
       }
       concluidaRef.current = true;
       removerCachesAnimal(contextoCacheRef.current, rascunhoCacheIdRef.current);
-      onSalvo(operacao, falhas.length ? `A operação ${codigoOperacao(operacao.numero)} foi criada, mas alguns anexos falharam: ${falhas.join("; ")}` : undefined);
+      if (operacaoBase && montado.current && contextoRascunho()) onCorrecaoConfirmada?.(operacao);
+      await enviarAnexosOperacao(operacao, anexos);
     } catch (falha) {
-      if (!modoGastos && podeRascunho && falha instanceof ApiError && falha.status === 409 && falha.code === "SALDO_NEGATIVO" && falha.saldoNegativo && falha.saldoNegativo.contaId === contaId) {
+      if (falha instanceof ApiError && falha.code === "SALDO_NEGATIVO" && privacidade && (modoAtual.current.modo !== "CONTAS" || modoAtual.current.revisao !== revisaoModo)) {
+        setErroConfirmacao("Confira o modo financeiro do sítio antes de confirmar. Seus dados foram preservados.");
+        return;
+      }
+      if (modoAtual.current.modo === "CONTAS" && modoAtual.current.revisao === revisaoModo && podeRascunho && falha instanceof ApiError && falha.status === 409 && falha.code === "SALDO_NEGATIVO" && falha.saldoNegativo && falha.saldoNegativo.contaId === contaId) {
         const snapshot = falha.saldoNegativo;
         const anterior = saldoConfirmacao;
         setSaldoMudou(anterior ? anterior.saldoAtual !== snapshot.saldoAtual || anterior.valorPagamento !== snapshot.valorPagamento || anterior.saldoProjetado !== snapshot.saldoProjetado : mostraSaldo && (centavosSaldo(String(saldoConta)) !== centavosSaldo(snapshot.saldoAtual) || paraCentavos(pagamentoAgora.toFixed(2)) !== paraCentavos(snapshot.valorPagamento)));
@@ -974,7 +1021,7 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
     try {
       if (autosaveTimerRef.current != null) window.clearTimeout(autosaveTimerRef.current);
       if (salvamentoEmCursoRef.current) await salvamentoEmCursoRef.current.catch(() => undefined);
-      await enfileirarSalvamentoRascunho(() => descartarRascunhoOperacao()); removerCachesAnimal(contextoCacheRef.current, rascunhoCacheIdRef.current); concluidaRef.current = true; window.location.reload();
+      await enfileirarSalvamentoRascunho(() => descartarRascunhoOperacao(sitioDoRascunho)); removerCachesAnimal(contextoCacheRef.current, rascunhoCacheIdRef.current); concluidaRef.current = true; window.location.reload();
     }
     catch (falha) { setErro(falha instanceof Error ? falha.message : String(falha)); setSalvando(false); }
   };
@@ -988,23 +1035,23 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
     try {
       await enfileirarSalvamentoRascunho(() => {
         if (!contextoRascunho()) throw new Error("O sítio ou a sessão mudou. Reabra a operação no contexto original.");
-        return descartarRascunhoOperacao();
+        return descartarRascunhoOperacao(sitioDoRascunho);
       });
       removerCachesAnimal(contextoCacheRef.current, rascunhoCacheIdRef.current);
     } catch (falha) {
       concluidaRef.current = false; setSalvando(false);
-      if (contextoRascunho()) guardarEdicaoRascunho(ultimaEdicaoRef.current.dados);
+      if (contextoRascunho()) guardarEdicaoRascunho(ultimaEdicaoRef.current.dados, sitioDoRascunho);
       throw falha;
     }
   }, !operacaoBase && !ehAjuste && !atalhoAjuste && podeRascunho);
 
   const removerDocumentoSalvo = async (id: string) => {
-    try { await removerDocumentoRascunho(id); if (contextoRascunho()) atualizarDocumentosRascunho((atuais) => atuais.filter((documento) => documento.id !== id)); setDocumentosSalvos((atuais) => atuais.filter((documento) => documento.id !== id)); }
+    try { await removerDocumentoRascunho(id, sitioFinanceiroId); if (contextoRascunho()) atualizarDocumentosRascunho(rascunhoCacheIdRef.current, (atuais) => atuais.filter((documento) => documento.id !== id)); setDocumentosSalvos((atuais) => atuais.filter((documento) => documento.id !== id)); }
     catch (falha) { setErro(falha instanceof Error ? falha.message : String(falha)); }
   };
   const atualizarDocumentoSalvo = async (id: string, patch: { tipo?: string; numero?: string | null }) => {
     setDocumentosSalvos((atuais) => atuais.map((documento) => documento.id === id ? { ...documento, ...patch } : documento));
-    try { const atualizado = await atualizarDocumentoRascunho(id, patch); if (contextoRascunho()) atualizarDocumentosRascunho((atuais) => atuais.map((documento) => documento.id === id ? atualizado : documento)); setDocumentosSalvos((atuais) => atuais.map((documento) => documento.id === id ? atualizado : documento)); }
+    try { const atualizado = await atualizarDocumentoRascunho(id, patch, sitioFinanceiroId); if (contextoRascunho()) atualizarDocumentosRascunho(rascunhoCacheIdRef.current, (atuais) => atuais.map((documento) => documento.id === id ? atualizado : documento)); setDocumentosSalvos((atuais) => atuais.map((documento) => documento.id === id ? atualizado : documento)); }
     catch (falha) { setErro(falha instanceof Error ? falha.message : String(falha)); }
   };
 
@@ -1053,6 +1100,19 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
   const sugestaoPagamento = permiteFinanceiro && parceiroSelecionado && (parceiroSelecionado.formaPagamentoPreferida || parceiroSelecionado.condicaoPagamentoPreferida)
     ? <Button type="button" secondary disabled={salvando || (parceiroSelecionado.condicaoPagamentoPreferida === "A_PRAZO" && !!parceiroSelecionado.prazosPagamento?.length && !sugestaoParcelas.length)} onClick={() => setConfirmarSugestao(true)}>Usar sugestão de pagamento</Button>
     : null;
+  if (envioPendente) return <PaginaFinanceira colorida>
+    <PageHeader titulo={`${codigoOperacao(envioPendente.operacao.numero)} confirmada`} descricao="Alguns documentos ficaram pendentes. Você pode reenviá-los agora ou anexar a nota fiscal pela ficha da operação." />
+    <section className="space-y-3 rounded-lg border border-border bg-card p-4" aria-label="Documentos pendentes">
+      <ul aria-live="polite" className="space-y-2 text-sm">
+        {envioPendente.anexos.map(anexo => <li className="break-words" key={anexo.id}><strong>{anexo.arquivo.name}</strong><p className="text-destructive">{anexo.erro}</p></li>)}
+      </ul>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" onClick={() => { void reenviarAnexos(); }} disabled={salvando} carregando={salvando}>{salvando ? "Reenviando…" : "Reenviar documentos pendentes"}</Button>
+        <Button type="button" secondary disabled={salvando} onClick={() => onSalvo(envioPendente.operacao)}>Abrir ficha da operação</Button>
+      </div>
+    </section>
+  </PaginaFinanceira>;
+
   return <div ref={paginaRef} className="shell-wide pagina-operacao financeiro-colorido" style={{ height: alturaFormulario == null ? "100dvh" : `${alturaFormulario}px` }}>
     {/* noValidate: a validação é 100% nossa (encontrarPrimeiroCampoInvalido) —
      * sem isso, a validação nativa do navegador bloqueia o evento de submit
@@ -1065,6 +1125,8 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
       <div data-testid="campos-operacao" className="fin-criacao-form relative min-h-0 min-w-0 space-y-6 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-4 sm:p-6">
         <PageHeader titulo={operacaoBase ? "Criar operação de correção" : "Nova operação"}>{!operacaoBase && !ehAjuste && !atalhoAjuste && temConteudoRascunho && <div className="flex flex-wrap items-center gap-3"><span aria-live="polite" className={`text-xs font-medium ${estadoSalvamento === "ERRO" ? "text-destructive" : "text-ink-3"}`}>{estadoSalvamento === "SALVANDO" ? "Salvando…" : estadoSalvamento === "SALVO" ? "Rascunho salvo" : estadoSalvamento === "ERRO" ? "Falha ao salvar" : "Alterações não salvas"}</span></div>}</PageHeader>
         <ErrorBox erro={erro} />
+        {!ehAjuste && revisaoModo !== revisaoModoInicial && <p role="status" className="text-sm text-ink-3">O modo financeiro do sítio mudou. Revise o pagamento ou recebimento antes de confirmar. Os dados preenchidos foram preservados.</p>}
+        {!ehAjuste && semDestinoAtivo && <ErrorBox erro="Selecione um sítio ativo para registrar a operação." />}
         {operacaoBase && <div className="rounded-lg border border-border bg-muted p-4 text-sm leading-5 text-[var(--warn)]"><strong>Nova operação baseada na {codigoOperacao(operacaoBase.numero)}</strong></div>}
         <section>
           <h3 className="mb-3 flex items-center gap-3 text-sm font-semibold text-ink"><span className="fin-section-icon fin-form-icon"><Info aria-hidden /></span>Identificação</h3>
@@ -1116,8 +1178,8 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
         </section>
         {comItens && !porItem && produtosDivergentes && <p className="flex flex-wrap items-center gap-3 text-sm text-[var(--warn)]">Os produtos pertencem a centros de custo diferentes.<Button type="button" secondary onClick={() => alterarModoCentro(true)}>Separar por item</Button></p>}
         {parceiroInvalido && <p role="alert" className="text-sm text-destructive">O parceiro deste rascunho está inativo ou não tem um papel compatível. Selecione outro parceiro antes de confirmar.</p>}
-        {!ehAjuste && <EfeitoFinanceiro sitio={configuracaoLiquidacao.sitio} modo={modoFinanceiro} banco={campoBanco} erroConfiguracao={modoGastos ? null : configuracaoLiquidacao.erro} recarregarConfiguracao={recarregarBancos} acaoCabecalho={sugestaoPagamento} saldoConta={mostraSaldo ? Number(saldoConta) : null} saldoProjetado={saldoProjetado} permite={permiteFinanceiro} condicao={condicao} alterarCondicao={alterarCondicao} contaId={contaId} setContaId={setContaId} formaPagamento={formaPagamento} setFormaPagamento={setFormaPagamento} config={config} valorAgora={valorAgora} setValorAgora={setValorAgora} total={totalFinanceiro} parcelas={parcelas} setParcelas={setParcelas} somaParcelasConfere={somaParcelasConfere} saldoFuturo={saldoFuturoFinanceiro} entradaSimulacao={entradaSimulacao} assinaturaSimulacao={assinaturaSimulacao} onSimulacao={(resultado) => setSimulacao({ assinatura: assinaturaSimulacao, resultado })} geradorParcelas={geradorParcelas} setGeradorParcelas={setGeradorParcelas} campoInvalido={campoInvalido} limparCampoInvalido={limparCampoInvalido} />}
-        {podeRascunho && !ehAjuste && !atalhoAjuste && <Documentos anexos={anexos} setAnexos={setAnexos} anexosEnviando={anexosEnviando} documentosSalvos={documentosSalvos}atualizarDocumentoSalvo={atualizarDocumentoSalvo} removerDocumentoSalvo={removerDocumentoSalvo} selecionarAnexos={selecionarAnexos} />}
+        {!ehAjuste && <EfeitoFinanceiro consultaContas={consultaContas} sitio={configuracaoLiquidacao.sitio} modo={modoFinanceiro} banco={campoBanco} erroConfiguracao={modoGastos ? null : configuracaoLiquidacao.erro} recarregarConfiguracao={recarregarBancos} acaoCabecalho={sugestaoPagamento} saldoConta={mostraSaldo ? Number(saldoConta) : null} saldoProjetado={saldoProjetado} permite={permiteFinanceiro} condicao={condicao} alterarCondicao={alterarCondicao} contaId={contaId} setContaId={setContaId} formaPagamento={formaPagamento} setFormaPagamento={setFormaPagamento} config={config} valorAgora={valorAgora} setValorAgora={setValorAgora} total={totalFinanceiro} parcelas={parcelas} setParcelas={setParcelas} somaParcelasConfere={somaParcelasConfere} saldoFuturo={saldoFuturoFinanceiro} entradaSimulacao={entradaSimulacao} assinaturaSimulacao={assinaturaSimulacao} onSimulacao={(resultado) => setSimulacao({ assinatura: assinaturaSimulacao, resultado })} geradorParcelas={geradorParcelas} setGeradorParcelas={setGeradorParcelas} campoInvalido={campoInvalido} limparCampoInvalido={limparCampoInvalido} />}
+        {podeRascunho && !ehAjuste && !atalhoAjuste && !semDestinoAtivo && <Documentos bloqueado={salvando} anexos={anexos} setAnexos={setAnexos} anexosEnviando={anexosEnviando} documentosSalvos={documentosSalvos}atualizarDocumentoSalvo={atualizarDocumentoSalvo} removerDocumentoSalvo={removerDocumentoSalvo} selecionarAnexos={selecionarAnexos} />}
         {!podeRascunho && <p role="status" className="rounded-lg bg-muted p-3 text-sm">Você pode registrar os valores informados nesta operação. Seu perfil não consulta valores anteriores, rascunhos ou documentos financeiros. Este formulário não é salvo ao sair.</p>}
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4"><Button type="button" secondary disabled={salvando} onClick={() => { if (!podeRascunho && temConteudoRascunho) { setConfirmarSaida(true); return; } navegarPara("/financeiro/operacoes"); }}>Voltar para operações</Button>{podeRascunho && !operacaoBase && !ehAjuste && !atalhoAjuste && temConteudoRascunho && <Button type="button" secondary disabled={salvando} onClick={() => setConfirmarLimpeza(true)}>Limpar rascunho</Button>}</footer>
       </div>
@@ -1125,9 +1187,9 @@ export function FormOperacao({ config, rascunho = null, condicaoInicial, tipoIni
           <p className="flex items-center gap-2 text-sm font-semibold"><CircleAlert size={16} className="shrink-0 text-[var(--warn)]" aria-hidden />{ehAjuste && ajusteSemDiferenca ? "Nenhum ajuste necessário" : "Campos pendentes"}</p>
           {ehAjuste && ajusteSemDiferenca ? <p className="mt-1 text-xs text-ink-3">A quantidade contada é igual ao saldo atual.</p> :
             <ul aria-label="Campos pendentes" className="mt-2 list-disc space-y-1 pl-5 text-xs text-ink-3">{pendencias.map(item => <li key={item}>{item}</li>)}</ul>}
-        </div>}{(podeConfirmar || temPreviaParcial) && <div data-previa={podeConfirmar ? "pronta" : "estimativa"}>{!podeConfirmar && <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-xs font-medium text-ink-3">Estimativa · pode mudar até completar os campos pendentes</p>}<><div className="mt-3 text-3xl font-semibold tabular-nums text-primary">{ehAjuste ? (diferencaMilesimos === null ? "—" : `${fmtDiferenca(diferencaMilesimos / 1000)} ${unidadeAjuste}`) : !podeConfirmar && !(total > 0) ? <span className="text-ink-3">—</span> : brl(total)}</div>{ehAjuste && <div className="mt-1 text-xs text-ink-3">Diferença de estoque</div>}{comItens && <div className="mt-3 border-y border-border py-3"><div className="mb-3 flex items-center gap-2 text-xs font-semibold text-primary"><span className="fin-section-icon fin-form-icon"><Package aria-hidden /></span>Itens da operação</div><div className="space-y-2">{ehCompraAnimais && animais.map((animal, indice) => { const valor = valoresAnimais[indice]; return <div key={`animal-${animal.id}`} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 text-xs leading-4"><div className="min-w-0"><div className="truncate font-medium text-ink">Animal {animal.resumo.brinco}</div><div className="text-ink-3">{valor ? `${Number(valor.quantidade).toLocaleString("pt-BR", { maximumFractionDigits: 3 })} ${valor.unidade}` : "Preço pendente"}</div></div><strong className="self-center whitespace-nowrap text-ink">{brl((valor?.centavos ?? 0) / 100)}</strong></div>; })}{itens.map((item) => { const produto = config.produtos.find((produtoAtual) => produtoAtual.id === item.produtoId); return <div key={item.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 text-xs leading-4"><div className="min-w-0"><div className="truncate font-medium text-ink">{produto?.nome || item.descricao || "Produto não selecionado"}</div><div className="text-ink-3">{Number(item.quantidade || 0).toLocaleString("pt-BR")} {produto ? rotuloUnidade(produto.unidade) : (item.unidade || "un")}</div></div><strong className="self-center whitespace-nowrap text-ink">{brl(totalItem(item))}</strong></div>; })}</div></div>}<div className={ehAjuste ? "hidden" : "mt-4 flex flex-wrap gap-3 text-xs"}><div className="space-y-2"><p className="flex items-center gap-2 font-semibold text-ink-3"><span className="fin-section-icon fin-form-icon"><ChartPie aria-hidden /></span>Valores por categoria</p>{resumoCategorias.map(([nome, centavos]) => <div key={nome} className="flex justify-between gap-3"><span>{nome}</span><strong>{brl(centavos / 100)}</strong></div>)}</div>{porItem && resumoCentros.length > 0 && <div className="space-y-2"><p className="font-semibold text-ink-3">Valores por centro de custo</p>{resumoCentros.map(([nome, centavos]) => <div key={nome} className="flex justify-between gap-3"><span>{nome}</span><strong>{brl(centavos / 100)}</strong></div>)}</div>}</div>{(podeConfirmar || total > 0) && <section aria-label="Efeitos ao confirmar" className="mt-4 space-y-2 border-t border-border pt-3"><h3 className="text-xs font-semibold text-primary">{podeConfirmar ? "Efeitos ao confirmar" : "Efeitos previstos"}</h3>{mostraSaldo && saldoProjetado !== null && <div className="space-y-1 text-xs"><p className="font-semibold text-ink">{contaSelecionada?.nome}</p><p className="flex justify-between gap-3"><span>Saldo atual</span><strong>{brl(Number(saldoConta))}</strong></p><p className="flex justify-between gap-3"><span>Pagamento agora</span><strong>{brl(pagamentoAgora)}</strong></p><p className={`flex justify-between gap-3 ${saldoProjetado < 0 ? "text-[var(--warn)]" : ""}`}><span>Saldo após pagamento</span><strong>{brl(saldoProjetado)}</strong></p></div>}{compraComComposicao && (Number(logisticaValor) > 0 || Number(descontoComercial) > 0) && <ReviewLine>{ehCompraAnimais ? "Animais e itens" : "Produtos"} {brl(composicaoCompra.liquidos.reduce((s,v)=>s+v,0))}{Number(descontoComercial) > 0 && <> já com desconto de {brl(Number(descontoComercial))}</>}{Number(logisticaValor) > 0 && <>; frete {brl(Number(logisticaValor))} como despesa separada</>}.</ReviewLine>}{ehCompraAnimais && <><ReviewLine tone="brown"><strong>Rebanho</strong> · {modoCorrecao ? <>Manter {animais.length} {animais.length === 1 ? "animal" : "animais"} da compra original (reativa os que estavam baixados pelo estorno).</> : animais.length > 0 ? <>Cadastrar {animais.length} {animais.length === 1 ? "animal" : "animais"} no Rebanho{sitioCompra ? ` do sítio ${sitioCompra.nome}` : ""}, com origem comprado.</> : "Adicione os animais para ver o cadastro no Rebanho."}</ReviewLine><ReviewLine tone="brown">Nenhum movimento de estoque será gerado.</ReviewLine></>}{ehAjuste && <ReviewLine tone="brown"><strong>Estoque</strong> · {saldoProduto && diferencaMilesimos !== null && !ajusteSemDiferenca ? <>Gerar 1 movimento físico de ajuste em {saldoProduto.nome}: saldo de {fmtQuantidade(saldoProduto.saldo)} para {fmtQuantidade(contadaMilesimos / 1000)} {unidadeAjuste}.</> : diferencaMilesimos === null ? "Informe a quantidade contada para ver o efeito no estoque." : "Nenhum movimento físico de estoque será gerado: a quantidade contada é igual ao saldo."}</ReviewLine>}{movimentaEstoque && <ReviewLine tone="brown"><strong>Estoque</strong> · {tipo === "VENDA" || tipo === "DEVOLUCAO" ? "Movimenta o estoque dos produtos que já tiveram entrada nesta fazenda." : movimentosEstoque > 0 ? <>Gerar {movimentosEstoque} movimento{movimentosEstoque === 1 ? "" : "s"} físico{movimentosEstoque === 1 ? "" : "s"} de estoque.</> : "Nenhum movimento físico de estoque será gerado."}</ReviewLine>}{modoGastos ? resumoGastos : <>{condicao === "A_VISTA" && !mostraSaldo && <ReviewLine><strong>Conta financeira</strong> · Registrar {entradaFinanceira ? "recebimento" : "pagamento"} integral de {brl(total)}.</ReviewLine>}{condicao === "A_PRAZO" && <ReviewLine tone="amber"><strong>Compromissos</strong> · Criar {parcelas.length} compromisso{parcelas.length === 1 ? "" : "s"} {entradaFinanceira ? "a receber" : "a pagar"}, totalizando {brl(totalParcelas)}. O saldo não muda agora.</ReviewLine>}{condicao === "PARCIAL" && <>{!mostraSaldo && <ReviewLine><strong>Conta financeira</strong> · Registrar {entradaFinanceira ? "recebimento" : "pagamento"} de {brl(realizadoAgora)} agora.</ReviewLine>}<ReviewLine tone="amber"><strong>Compromissos</strong> · Criar {parcelas.length} compromisso{parcelas.length === 1 ? "" : "s"} para o saldo de {brl(totalParcelas)}.</ReviewLine></>}{condicao === "SEM_EFEITO_FINANCEIRO" && <ReviewLine tone="neutral">Nenhuma conta financeira ou compromisso será movimentado.</ReviewLine>}</>}{!ehAjuste && (anexos.length + documentosSalvos.length) > 0 && <ReviewLine tone="neutral">Anexar {anexos.length + documentosSalvos.length} documento{anexos.length + documentosSalvos.length === 1 ? "" : "s"} à operação.</ReviewLine>}</section>}</></div>}</div></CollapsibleContent></Collapsible><div data-testid="confirmacao-operacao" className="shrink-0 border-t border-border p-4">{erroConfirmacao && <div id="erro-confirmacao" ref={erroConfirmacaoRef} role="alert" tabIndex={-1} className="mb-3 rounded-lg border border-destructive/30 bg-[var(--fin-danger-bg)] p-3 text-sm text-destructive">{erroConfirmacao}</div>}<Button type="submit" carregando={salvando || anexosEnviando.length > 0} disabled={salvando || anexosEnviando.length > 0 || (ehAjuste && (ajusteSemDiferenca || ajusteConsolidado))} ariaDescribedby={[erroConfirmacao ? "erro-confirmacao" : null, !podeConfirmar ? "motivo-pendencia" : null].filter(Boolean).join(" ") || undefined} className="w-full ">{salvando ? "Confirmando…" : anexosEnviando.length ? "Anexando documento…" : ehAjuste ? "Confirmar ajuste" : "Confirmar operação"}</Button></div></aside>
+        </div>}{(podeConfirmar || temPreviaParcial) && <div data-previa={podeConfirmar ? "pronta" : "estimativa"}>{!podeConfirmar && <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-xs font-medium text-ink-3">Estimativa · pode mudar até completar os campos pendentes</p>}<><div className="mt-3 text-3xl font-semibold tabular-nums text-primary">{ehAjuste ? (diferencaMilesimos === null ? "—" : `${fmtDiferenca(diferencaMilesimos / 1000)} ${unidadeAjuste}`) : !podeConfirmar && !(total > 0) ? <span className="text-ink-3">—</span> : brl(total)}</div>{ehAjuste && <div className="mt-1 text-xs text-ink-3">Diferença de estoque</div>}{comItens && <div className="mt-3 border-y border-border py-3"><div className="mb-3 flex items-center gap-2 text-xs font-semibold text-primary"><span className="fin-section-icon fin-form-icon"><Package aria-hidden /></span>Itens da operação</div><div className="space-y-2">{ehCompraAnimais && animais.map((animal, indice) => { const valor = valoresAnimais[indice]; return <div key={`animal-${animal.id}`} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 text-xs leading-4"><div className="min-w-0"><div className="truncate font-medium text-ink">Animal {animal.resumo.brinco}</div><div className="text-ink-3">{valor ? `${Number(valor.quantidade).toLocaleString("pt-BR", { maximumFractionDigits: 3 })} ${valor.unidade}` : "Preço pendente"}</div></div><strong className="self-center whitespace-nowrap text-ink">{brl((valor?.centavos ?? 0) / 100)}</strong></div>; })}{itens.map((item) => { const produto = config.produtos.find((produtoAtual) => produtoAtual.id === item.produtoId); return <div key={item.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 text-xs leading-4"><div className="min-w-0"><div className="truncate font-medium text-ink">{produto?.nome || item.descricao || "Produto não selecionado"}</div><div className="text-ink-3">{Number(item.quantidade || 0).toLocaleString("pt-BR")} {produto ? rotuloUnidade(produto.unidade) : (item.unidade || "un")}</div></div><strong className="self-center whitespace-nowrap text-ink">{brl(totalItem(item))}</strong></div>; })}</div></div>}<div className={ehAjuste ? "hidden" : "mt-4 flex flex-wrap gap-3 text-xs"}><div className="space-y-2"><p className="flex items-center gap-2 font-semibold text-ink-3"><span className="fin-section-icon fin-form-icon"><ChartPie aria-hidden /></span>Valores por categoria</p>{resumoCategorias.map(([nome, centavos]) => <div key={nome} className="flex justify-between gap-3"><span>{nome}</span><strong>{brl(centavos / 100)}</strong></div>)}</div>{porItem && resumoCentros.length > 0 && <div className="space-y-2"><p className="font-semibold text-ink-3">Valores por centro de custo</p>{resumoCentros.map(([nome, centavos]) => <div key={nome} className="flex justify-between gap-3"><span>{nome}</span><strong>{brl(centavos / 100)}</strong></div>)}</div>}</div>{(podeConfirmar || total > 0) && <section aria-label="Efeitos ao confirmar" className="mt-4 space-y-2 border-t border-border pt-3"><h3 className="text-xs font-semibold text-primary">{podeConfirmar ? "Efeitos ao confirmar" : "Efeitos previstos"}</h3>{mostraSaldo && saldoProjetado !== null && <div className="space-y-1 text-xs"><p className="font-semibold text-ink">{contaSelecionada?.nome}</p><p className="flex justify-between gap-3"><span>Saldo atual</span><strong>{brl(Number(saldoConta))}</strong></p><p className="flex justify-between gap-3"><span>Pagamento agora</span><strong>{brl(pagamentoAgora)}</strong></p><p className={`flex justify-between gap-3 ${saldoProjetado < 0 ? "text-[var(--warn)]" : ""}`}><span>Saldo após pagamento</span><strong>{brl(saldoProjetado)}</strong></p></div>}{compraComComposicao && (Number(logisticaValor) > 0 || Number(descontoComercial) > 0) && <ReviewLine>{ehCompraAnimais ? "Animais e itens" : "Produtos"} {brl(composicaoCompra.liquidos.reduce((s,v)=>s+v,0))}{Number(descontoComercial) > 0 && <> já com desconto de {brl(Number(descontoComercial))}</>}{Number(logisticaValor) > 0 && <>; frete {brl(Number(logisticaValor))} como despesa separada</>}.</ReviewLine>}{ehCompraAnimais && <><ReviewLine tone="brown"><strong>Rebanho</strong> · {modoCorrecao ? <>Manter {animais.length} {animais.length === 1 ? "animal" : "animais"} da compra original (reativa os que estavam baixados pelo estorno).</> : animais.length > 0 ? <>Cadastrar {animais.length} {animais.length === 1 ? "animal" : "animais"} no Rebanho{sitioCompra ? ` do sítio ${sitioCompra.nome}` : ""}, com origem comprado.</> : "Adicione os animais para ver o cadastro no Rebanho."}</ReviewLine><ReviewLine tone="brown">Nenhum movimento de estoque será gerado.</ReviewLine></>}{ehAjuste && <ReviewLine tone="brown"><strong>Estoque</strong> · {saldoProduto && diferencaMilesimos !== null && !ajusteSemDiferenca ? <>Gerar 1 movimento físico de ajuste em {saldoProduto.nome}: saldo de {fmtQuantidade(saldoProduto.saldo)} para {fmtQuantidade(contadaMilesimos / 1000)} {unidadeAjuste}.</> : diferencaMilesimos === null ? "Informe a quantidade contada para ver o efeito no estoque." : "Nenhum movimento físico de estoque será gerado: a quantidade contada é igual ao saldo."}</ReviewLine>}{movimentaEstoque && <ReviewLine tone="brown"><strong>Estoque</strong> · {tipo === "VENDA" || tipo === "DEVOLUCAO" ? "Movimenta o estoque dos produtos que já tiveram entrada nesta fazenda." : movimentosEstoque > 0 ? <>Gerar {movimentosEstoque} movimento{movimentosEstoque === 1 ? "" : "s"} físico{movimentosEstoque === 1 ? "" : "s"} de estoque.</> : "Nenhum movimento físico de estoque será gerado."}</ReviewLine>}{modoGastos ? resumoGastos : modoFinanceiro === "CONTAS" ? <>{condicao === "A_VISTA" && !mostraSaldo && <ReviewLine><strong>Conta financeira</strong> · Registrar {entradaFinanceira ? "recebimento" : "pagamento"} integral de {brl(total)}.</ReviewLine>}{condicao === "A_PRAZO" && <ReviewLine tone="amber"><strong>Compromissos</strong> · Criar {parcelas.length} compromisso{parcelas.length === 1 ? "" : "s"} {entradaFinanceira ? "a receber" : "a pagar"}, totalizando {brl(totalParcelas)}. O saldo não muda agora.</ReviewLine>}{condicao === "PARCIAL" && <>{!mostraSaldo && <ReviewLine><strong>Conta financeira</strong> · Registrar {entradaFinanceira ? "recebimento" : "pagamento"} de {brl(realizadoAgora)} agora.</ReviewLine>}<ReviewLine tone="amber"><strong>Compromissos</strong> · Criar {parcelas.length} compromisso{parcelas.length === 1 ? "" : "s"} para o saldo de {brl(totalParcelas)}.</ReviewLine></>}{condicao === "SEM_EFEITO_FINANCEIRO" && <ReviewLine tone="neutral">Nenhuma conta financeira ou compromisso será movimentado.</ReviewLine>}</> : null}{!ehAjuste && (anexos.length + documentosSalvos.length) > 0 && <ReviewLine tone="neutral">Anexar {anexos.length + documentosSalvos.length} documento{anexos.length + documentosSalvos.length === 1 ? "" : "s"} à operação.</ReviewLine>}</section>}</></div>}</div></CollapsibleContent></Collapsible><div data-testid="confirmacao-operacao" className="shrink-0 border-t border-border p-4">{erroConfirmacao && <div id="erro-confirmacao" ref={erroConfirmacaoRef} role="alert" tabIndex={-1} className="mb-3 rounded-lg border border-destructive/30 bg-[var(--fin-danger-bg)] p-3 text-sm text-destructive">{erroConfirmacao}</div>}<Button type="submit" carregando={salvando || anexosEnviando.length > 0} disabled={salvando || anexosEnviando.length > 0 || (ehAjuste ? ajusteSemDiferenca || ajusteConsolidado : semDestinoAtivo)} ariaDescribedby={[erroConfirmacao ? "erro-confirmacao" : null, !podeConfirmar ? "motivo-pendencia" : null].filter(Boolean).join(" ") || undefined} className="w-full ">{salvando ? "Confirmando…" : anexosEnviando.length ? "Anexando documento…" : ehAjuste ? "Confirmar ajuste" : "Confirmar operação"}</Button></div></aside>
     </form>
-    <ConfirmDialog open={!!saldoConfirmacao} focoInicial="cancelar" title="Saldo negativo na conta" cancelLabel="Revisar conta" confirmLabel="Confirmar com saldo negativo" processando={salvando} onCancel={() => { setSaldoConfirmacao(null); window.setTimeout(() => setFocoPendente({ campo: "contaId", elementId: "campo-contaId" }), 0); }} onConfirm={() => { if (saldoConfirmacao) void submit(undefined, saldoConfirmacao.token); }} message={saldoConfirmacao && <div className="space-y-2">{erroSaldo && <p role="alert" className="text-destructive">{erroSaldo}</p>}{saldoMudou && <p role="status">O saldo mudou. Confira os valores atualizados e confirme novamente.</p>}<p>{Number(saldoConfirmacao.saldoAtual) < 0 ? "Esta conta já está negativa. O pagamento reduzirá ainda mais o saldo." : "O pagamento deixará esta conta com saldo negativo."}</p><p><strong>Conta:</strong> {config.contas.find(c => c.id === saldoConfirmacao.contaId)?.nome}</p><p>Saldo atual: {brl(Number(saldoConfirmacao.saldoAtual))}</p><p>Pagamento agora: {brl(Number(saldoConfirmacao.valorPagamento))}</p><p>Saldo após pagamento: {brl(Number(saldoConfirmacao.saldoProjetado))}</p><p>Total da operação: {brl(totalFinanceiro)}</p></div>} />
+    <ConfirmDialog open={!!saldoConfirmacao && modoFinanceiro === "CONTAS"} focoInicial="cancelar" title="Saldo negativo na conta" cancelLabel="Revisar conta" confirmLabel="Confirmar com saldo negativo" processando={salvando} onCancel={() => { setSaldoConfirmacao(null); window.setTimeout(() => setFocoPendente({ campo: "contaId", elementId: "campo-contaId" }), 0); }} onConfirm={() => { if (saldoConfirmacao) void submit(undefined, saldoConfirmacao.token); }} message={saldoConfirmacao && <div className="space-y-2">{erroSaldo && <p role="alert" className="text-destructive">{erroSaldo}</p>}{saldoMudou && <p role="status">O saldo mudou. Confira os valores atualizados e confirme novamente.</p>}<p>{Number(saldoConfirmacao.saldoAtual) < 0 ? "Esta conta já está negativa. O pagamento reduzirá ainda mais o saldo." : "O pagamento deixará esta conta com saldo negativo."}</p><p><strong>Conta:</strong> {config.contas.find(c => c.id === saldoConfirmacao.contaId)?.nome}</p><p>Saldo atual: {brl(Number(saldoConfirmacao.saldoAtual))}</p><p>Pagamento agora: {brl(Number(saldoConfirmacao.valorPagamento))}</p><p>Saldo após pagamento: {brl(Number(saldoConfirmacao.saldoProjetado))}</p><p>Total da operação: {brl(totalFinanceiro)}</p></div>} />
     <ConfirmDialog open={confirmarSaida} title="Sair sem registrar?" message="Este perfil não salva rascunhos financeiros. Os dados deste formulário serão perdidos ao sair." confirmLabel="Sair sem registrar" cancelLabel="Continuar preenchendo" onConfirm={() => navegarPara("/financeiro/operacoes")} onCancel={() => setConfirmarSaida(false)} />
     <ConfirmDialog open={confirmarSugestao} title="Usar sugestão de pagamento?" message={parceiroSelecionado && <div className="space-y-3 text-sm">
       <p>Condições sugeridas por <strong>{parceiroSelecionado.nome}</strong>:</p>
@@ -1190,6 +1252,7 @@ function ItensOperacao({ compraAnimais, deslocamento, dataFato, itens, setItens,
 
 type GeradorParcelas = NonNullable<EstadoFormulario["geradorParcelas"]>;
 type PropsEfeitoFinanceiro = {
+  consultaContas: ReturnType<typeof useContasParaLiquidacao>;
   sitio: number | null; modo: import("./novo-api").ModoFinanceiro | undefined; banco: React.ReactNode; erroConfiguracao: string | null; recarregarConfiguracao: () => void;
   /** Ação ao lado do título da seção (sugestão de pagamento do parceiro). */
   acaoCabecalho?: React.ReactNode;
@@ -1204,7 +1267,7 @@ type PropsEfeitoFinanceiro = {
   campoInvalido: string | null; limparCampoInvalido: (campo: string) => void;
 };
 
-function EfeitoFinanceiro({ sitio, modo, banco, erroConfiguracao, recarregarConfiguracao, acaoCabecalho, saldoConta, saldoProjetado, permite, condicao, alterarCondicao, contaId, setContaId, formaPagamento, setFormaPagamento, config, valorAgora, setValorAgora, total, parcelas, setParcelas, somaParcelasConfere, saldoFuturo, entradaSimulacao, onSimulacao, geradorParcelas, setGeradorParcelas, campoInvalido, limparCampoInvalido }: PropsEfeitoFinanceiro) {
+function EfeitoFinanceiro({ sitio, modo, banco, erroConfiguracao, recarregarConfiguracao, consultaContas, acaoCabecalho, saldoConta, saldoProjetado, permite, condicao, alterarCondicao, contaId, setContaId, formaPagamento, setFormaPagamento, config, valorAgora, setValorAgora, total, parcelas, setParcelas, somaParcelasConfere, saldoFuturo, entradaSimulacao, onSimulacao, geradorParcelas, setGeradorParcelas, campoInvalido, limparCampoInvalido }: PropsEfeitoFinanceiro) {
   const [gerando, setGerando] = useState(false);
   const [erroGeracao, setErroGeracao] = useState<string | null>(null);
   const [campoInvalidoGeracao, setCampoInvalidoGeracao] = useState<string | null>(null);
@@ -1256,8 +1319,9 @@ function EfeitoFinanceiro({ sitio, modo, banco, erroConfiguracao, recarregarConf
     {!permite ? <div className="rounded-lg bg-muted p-4 text-sm text-primary"><strong>Sem movimentação financeira</strong></div> : <div className="space-y-4">
       <div className="grid gap-4 xl:grid-cols-3">
         <label className="text-sm font-medium">Condição<SelectCampo aria-label="Condição financeira" className={SELECT} value={condicao} onValueChange={(valor) => alterarCondicao(valor as Condicao)}><option value="A_VISTA">{modo === "GASTOS" ? "À vista" : "Liquidação integral na operação"}</option><option value="A_PRAZO">{modo === "GASTOS" ? "A prazo" : "Liquidação integral a prazo"}</option><option value="PARCIAL">{modo === "GASTOS" ? "Parcial" : "Liquidação parcial com saldo a prazo"}</option><option value="SEM_EFEITO_FINANCEIRO">Sem movimentação financeira</option></SelectCampo></label>
-        {(condicao === "A_VISTA" || condicao === "PARCIAL") && <>{modo === "GASTOS" ? banco : modo === "CONTAS" ? <label className="text-sm font-medium">Conta financeira *<SelectCampo id="campo-contaId" aria-label="Conta financeira" aria-invalid={campoInvalido === "contaId" || undefined} aria-describedby={campoInvalido === "contaId" ? "erro-contaId" : undefined} required className={SELECT + (campoInvalido === "contaId" ? " border-destructive ring-2 ring-destructive/20" : "")} value={contaId} onValueChange={(valor) => { setContaId(valor); limparCampoInvalido("contaId"); }}><option value="">Selecione</option>{config.contas.filter((conta) => conta.ativo && (conta.propriedadeId == null || sitio == null || conta.propriedadeId === sitio)).map((conta) => <option key={conta.id} value={conta.id}>{conta.nome}</option>)}</SelectCampo>{campoInvalido === "contaId" && <CampoErro id="erro-contaId">Selecione a conta financeira.</CampoErro>}{saldoConta !== null && <span className="mt-2 block text-xs font-normal text-ink-3">Saldo atual: <strong>{brl(saldoConta)}</strong>{saldoProjetado !== null && saldoProjetado < 0 && <span role="status" className="mt-1 block text-[var(--warn)]">{saldoConta < 0 ? "Esta conta já está negativa. O pagamento reduzirá ainda mais o saldo." : "O pagamento deixará esta conta com saldo negativo."}</span>}</span>}</label> : <p role="status">Carregando modo de operação…</p>}<label className="text-sm font-medium">{modo === "GASTOS" ? "Forma de pagamento" : "Forma de liquidação"}<SelectCampo aria-label="Forma de liquidação" className={SELECT} value={formaPagamento} onValueChange={(valor) => setFormaPagamento(valor)}>{Object.entries(FORMAS_PAGAMENTO).map(([chave, nome]) => <option key={chave} value={chave}>{nome}</option>)}</SelectCampo></label></>}
+        {(condicao === "A_VISTA" || condicao === "PARCIAL") && <>{modo === "GASTOS" ? banco : modo === "CONTAS" ? <label className="text-sm font-medium">Conta financeira *<SelectCampo id="campo-contaId" aria-label="Conta financeira" disabled={consultaContas.carregando || !!consultaContas.erro} aria-invalid={campoInvalido === "contaId" || undefined} aria-describedby={campoInvalido === "contaId" ? "erro-contaId" : undefined} required className={SELECT + (campoInvalido === "contaId" ? " border-destructive ring-2 ring-destructive/20" : "")} value={contaId} onValueChange={(valor) => { setContaId(valor); limparCampoInvalido("contaId"); }}><option value="">Selecione</option>{config.contas.filter((conta) => conta.ativo && (conta.propriedadeId == null || sitio == null || conta.propriedadeId === sitio)).map((conta) => <option key={conta.id} value={conta.id}>{conta.nome}</option>)}</SelectCampo>{campoInvalido === "contaId" && <CampoErro id="erro-contaId">Selecione a conta financeira.</CampoErro>}{saldoConta !== null && <span className="mt-2 block text-xs font-normal text-ink-3">Saldo atual: <strong>{brl(saldoConta)}</strong>{saldoProjetado !== null && saldoProjetado < 0 && <span role="status" className="mt-1 block text-[var(--warn)]">{saldoConta < 0 ? "Esta conta já está negativa. O pagamento reduzirá ainda mais o saldo." : "O pagamento deixará esta conta com saldo negativo."}</span>}</span>}</label> : <p role="status">Carregando modo de operação…</p>}<label className="text-sm font-medium">{modo === "GASTOS" ? "Forma de pagamento" : "Forma de liquidação"}<SelectCampo aria-label="Forma de liquidação" className={SELECT} value={formaPagamento} onValueChange={(valor) => setFormaPagamento(valor)}>{Object.entries(FORMAS_PAGAMENTO).map(([chave, nome]) => <option key={chave} value={chave}>{nome}</option>)}</SelectCampo></label></>}
       </div>
+      {modo === "CONTAS" && (condicao === "A_VISTA" || condicao === "PARCIAL") && <EstadoConsultaContas consulta={consultaContas} />}
       {erroConfiguracao && <div><ErrorBox erro={erroConfiguracao} /><UiButton type="button" variant="outline" size="sm" onClick={recarregarConfiguracao}>Recarregar modo de operação</UiButton></div>}
       {condicao === "PARCIAL" && <label className="block max-w-xs text-sm font-medium">{comEntrada ? `Valor da parcela 1/${totalComEntrada} liquidada na operação *` : "Valor liquidado na operação *"}<Input id="campo-valorAgora" aria-label="Valor liquidado na operação" aria-invalid={campoInvalido === "valorAgora" || undefined} aria-describedby={campoInvalido === "valorAgora" ? "erro-valorAgora" : undefined} required min="0.01" max={Math.max(total - 0.01, 0)} step="0.01" type="number" className={CAMPO + (campoInvalido === "valorAgora" ? " border-destructive ring-2 ring-destructive/20" : "")} value={valorAgora} onChange={(e) => { setValorAgora(e.target.value); limparCampoInvalido("valorAgora"); }} />{campoInvalido === "valorAgora" && <CampoErro id="erro-valorAgora">Informe o valor liquidado agora.</CampoErro>}</label>}
       {aPrazo && <div id="secao-parcelas" tabIndex={-1} className={`rounded-xl border border-border bg-muted p-4 outline-none${campoInvalido === "parcelas" ? " ring-2 ring-destructive/30" : ""}`}>
@@ -1298,8 +1362,8 @@ function EfeitoFinanceiro({ sitio, modo, banco, erroConfiguracao, recarregarConf
   </section>;
 }
 
-function Documentos({ anexos, setAnexos, anexosEnviando, documentosSalvos, atualizarDocumentoSalvo, removerDocumentoSalvo, selecionarAnexos }: { anexos: AnexoForm[]; setAnexos: React.Dispatch<React.SetStateAction<AnexoForm[]>>; anexosEnviando: AnexoEnviando[]; documentosSalvos: DocumentoFinanceiro[]; atualizarDocumentoSalvo: (id: string, patch: { tipo?: string; numero?: string | null }) => void; removerDocumentoSalvo: (id: string) => void; selecionarAnexos: (evento: ChangeEvent<HTMLInputElement>) => void }) {
+function Documentos({ bloqueado, anexos, setAnexos, anexosEnviando, documentosSalvos, atualizarDocumentoSalvo, removerDocumentoSalvo, selecionarAnexos }: { bloqueado: boolean; anexos: AnexoForm[]; setAnexos: React.Dispatch<React.SetStateAction<AnexoForm[]>>; anexosEnviando: AnexoEnviando[]; documentosSalvos: DocumentoFinanceiro[]; atualizarDocumentoSalvo: (id: string, patch: { tipo?: string; numero?: string | null }) => void; removerDocumentoSalvo: (id: string) => void; selecionarAnexos: (evento: ChangeEvent<HTMLInputElement>) => void }) {
   const vazio = !anexos.length && !documentosSalvos.length && !anexosEnviando.length;
   const enviando = anexosEnviando.length > 0;
-  return <section><div className="mb-4 flex items-center justify-between gap-3"><div><h3 className="mb-3 flex items-center gap-3 text-sm font-semibold text-ink"><span className="fin-section-icon fin-form-icon"><Paperclip aria-hidden /></span>Documentos</h3><p className="mt-1 text-xs text-ink-3">PDF, XML, JPG, PNG ou WEBP, com até 10 MB por arquivo.</p></div><label aria-disabled={enviando} className={`relative inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-semibold ${enviando ? "cursor-wait opacity-60" : "cursor-pointer hover:bg-muted"}`}>{enviando ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Paperclip size={15} />} {enviando ? "Anexando…" : "Anexar"}<Input aria-label="Anexar documentos" type="file" multiple disabled={enviando} accept=".pdf,.xml,.jpg,.jpeg,.png,.webp,application/pdf,application/xml,text/xml,image/jpeg,image/png,image/webp" className="sr-only h-px w-px" onChange={selecionarAnexos} /></label></div>{!vazio ? <div className="space-y-2">{documentosSalvos.map((documento) => <div key={`salvo-${documento.id}`} className="grid items-center gap-3 rounded-lg border border-border p-3 md:grid-cols-[minmax(0,1fr)_180px_160px_36px]"><div className="flex min-w-0 items-center gap-3"><FileText size={18} className="shrink-0 text-ink-3" /><div className="min-w-0"><div className="truncate text-sm font-medium">{documento.nome}</div><div className="text-xs text-ink-3">Salvo no rascunho</div></div></div><SelectCampo aria-label={`Tipo do documento ${documento.nome}`} className={`${SELECT} mt-0 p-2 text-sm`} value={documento.tipo} onValueChange={(valor) => atualizarDocumentoSalvo(documento.id, { tipo: valor })}>{Object.entries(TIPOS_DOCUMENTO).map(([chave, nome]) => <option key={chave} value={chave}>{nome}</option>)}</SelectCampo><Input aria-label={`Número do documento ${documento.nome}`} placeholder="Número (opcional)" className="rounded-lg border border-input bg-card p-2 text-sm" value={documento.numero ?? ""} onChange={(e) => atualizarDocumentoSalvo(documento.id, { numero: e.target.value })} /><UiButton type="button" variant="ghost" aria-label={`Remover documento ${documento.nome}`} onClick={() => removerDocumentoSalvo(documento.id)} className="rounded-lg p-2 text-destructive hover:bg-[var(--fin-danger-bg)]"><Trash2 size={16} /></UiButton></div>)}{anexos.map((anexo) => <div key={anexo.id} className="grid items-center gap-3 rounded-lg border border-border p-3 md:grid-cols-[minmax(0,1fr)_180px_160px_36px]"><div className="flex min-w-0 items-center gap-3"><FileText size={18} className="shrink-0 text-ink-3" /><div className="min-w-0"><div className="truncate text-sm font-medium">{anexo.arquivo.name}</div><div className="text-xs text-ink-3">{(anexo.arquivo.size / 1024 / 1024).toFixed(2)} MB</div></div></div><SelectCampo aria-label={`Tipo do documento ${anexo.arquivo.name}`} className={`${SELECT} mt-0 p-2 text-sm`} value={anexo.tipo} onValueChange={(valor) => setAnexos((atuais) => atuais.map((atual) => atual.id === anexo.id ? { ...atual, tipo: valor } : atual))}>{Object.entries(TIPOS_DOCUMENTO).map(([chave, nome]) => <option key={chave} value={chave}>{nome}</option>)}</SelectCampo><Input aria-label={`Número do documento ${anexo.arquivo.name}`} placeholder="Número (opcional)" className="rounded-lg border border-input bg-card p-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" value={anexo.numero} onChange={(e) => setAnexos((atuais) => atuais.map((atual) => atual.id === anexo.id ? { ...atual, numero: e.target.value } : atual))} /><UiButton type="button" variant="ghost" aria-label={`Remover documento ${anexo.arquivo.name}`} onClick={() => setAnexos((atuais) => atuais.filter((atual) => atual.id !== anexo.id))} className="rounded-lg p-2 text-destructive hover:bg-[var(--fin-danger-bg)]"><Trash2 size={16} /></UiButton></div>)}{anexosEnviando.map((pendente) => <div key={`enviando-${pendente.id}`} role="status" aria-busy="true" aria-label={`Anexando documento ${pendente.nome}`} className="flex items-center gap-3 rounded-lg border border-dashed border-input bg-muted p-3"><Loader2 size={18} className="shrink-0 animate-spin text-muted-foreground" aria-hidden /><div className="min-w-0"><div className="truncate text-sm font-medium">{pendente.nome}</div><div className="text-xs text-ink-3">Anexando… {(pendente.tamanho / 1024 / 1024).toFixed(2)} MB</div></div></div>)}</div> : <Empty>Nenhum documento anexado.</Empty>}</section>;
+  return <section><div className="mb-4 flex items-center justify-between gap-3"><div><h3 className="mb-3 flex items-center gap-3 text-sm font-semibold text-ink"><span className="fin-section-icon fin-form-icon"><Paperclip aria-hidden /></span>Documentos</h3><p className="mt-1 text-xs text-ink-3">PDF, XML, JPG, PNG ou WEBP, com até 10 MB por arquivo.</p></div><label aria-disabled={enviando || bloqueado} className={`relative inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-semibold ${enviando || bloqueado ? "cursor-wait opacity-60" : "cursor-pointer hover:bg-muted"}`}>{enviando ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Paperclip size={15} />} {enviando ? "Anexando…" : "Anexar"}<Input aria-label="Anexar documentos" type="file" multiple disabled={enviando || bloqueado} accept=".pdf,.xml,.jpg,.jpeg,.png,.webp,application/pdf,application/xml,text/xml,image/jpeg,image/png,image/webp" className="sr-only h-px w-px" onChange={selecionarAnexos} /></label></div>{!vazio ? <div className="space-y-2">{documentosSalvos.map((documento) => <div key={`salvo-${documento.id}`} className="grid items-center gap-3 rounded-lg border border-border p-3 md:grid-cols-[minmax(0,1fr)_180px_160px_36px]"><div className="flex min-w-0 items-center gap-3"><FileText size={18} className="shrink-0 text-ink-3" /><div className="min-w-0"><div className="truncate text-sm font-medium">{documento.nome}</div><div className="text-xs text-ink-3">Salvo no rascunho</div></div></div><SelectCampo aria-label={`Tipo do documento ${documento.nome}`} className={`${SELECT} mt-0 p-2 text-sm`} value={documento.tipo} onValueChange={(valor) => atualizarDocumentoSalvo(documento.id, { tipo: valor })}>{Object.entries(TIPOS_DOCUMENTO).map(([chave, nome]) => <option key={chave} value={chave}>{nome}</option>)}</SelectCampo><Input aria-label={`Número do documento ${documento.nome}`} placeholder="Número (opcional)" className="rounded-lg border border-input bg-card p-2 text-sm" value={documento.numero ?? ""} onChange={(e) => atualizarDocumentoSalvo(documento.id, { numero: e.target.value })} /><UiButton type="button" variant="ghost" aria-label={`Remover documento ${documento.nome}`} onClick={() => removerDocumentoSalvo(documento.id)} className="rounded-lg p-2 text-destructive hover:bg-[var(--fin-danger-bg)]"><Trash2 size={16} /></UiButton></div>)}{anexos.map((anexo) => <div key={anexo.id} className="grid items-center gap-3 rounded-lg border border-border p-3 md:grid-cols-[minmax(0,1fr)_180px_160px_36px]"><div className="flex min-w-0 items-center gap-3"><FileText size={18} className="shrink-0 text-ink-3" /><div className="min-w-0"><div className="truncate text-sm font-medium">{anexo.arquivo.name}</div><div className="text-xs text-ink-3">{(anexo.arquivo.size / 1024 / 1024).toFixed(2)} MB</div></div></div><SelectCampo aria-label={`Tipo do documento ${anexo.arquivo.name}`} className={`${SELECT} mt-0 p-2 text-sm`} value={anexo.tipo} onValueChange={(valor) => setAnexos((atuais) => atuais.map((atual) => atual.id === anexo.id ? { ...atual, tipo: valor } : atual))}>{Object.entries(TIPOS_DOCUMENTO).map(([chave, nome]) => <option key={chave} value={chave}>{nome}</option>)}</SelectCampo><Input aria-label={`Número do documento ${anexo.arquivo.name}`} placeholder="Número (opcional)" className="rounded-lg border border-input bg-card p-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" value={anexo.numero} onChange={(e) => setAnexos((atuais) => atuais.map((atual) => atual.id === anexo.id ? { ...atual, numero: e.target.value } : atual))} /><UiButton type="button" variant="ghost" aria-label={`Remover documento ${anexo.arquivo.name}`} onClick={() => setAnexos((atuais) => atuais.filter((atual) => atual.id !== anexo.id))} className="rounded-lg p-2 text-destructive hover:bg-[var(--fin-danger-bg)]"><Trash2 size={16} /></UiButton></div>)}{anexosEnviando.map((pendente) => <div key={`enviando-${pendente.id}`} role="status" aria-busy="true" aria-label={`Anexando documento ${pendente.nome}`} className="flex items-center gap-3 rounded-lg border border-dashed border-input bg-muted p-3"><Loader2 size={18} className="shrink-0 animate-spin text-muted-foreground" aria-hidden /><div className="min-w-0"><div className="truncate text-sm font-medium">{pendente.nome}</div><div className="text-xs text-ink-3">Anexando… {(pendente.tamanho / 1024 / 1024).toFixed(2)} MB</div></div></div>)}</div> : <Empty>Nenhum documento anexado.</Empty>}</section>;
 }

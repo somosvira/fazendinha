@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { PrivacidadeFinanceiraContexto } from "./privacidadeFinanceira";
 import { OperacaoFinanceiraDetalhe } from "./OperacaoFinanceiraDetalhe";
 import type { Operacao } from "./novo-api";
 import { uid } from "../lib/uid.fixture";
 import * as escopo from "../propriedadeScope";
 import { clearSessao, setSessao } from "../lib/auth";
 
-const { obterOperacao, estornarOperacao, estornarTransacao, obterConfiguracaoGastos, liquidarCompromisso } = vi.hoisted(() => ({ obterOperacao: vi.fn(), estornarOperacao: vi.fn(), estornarTransacao: vi.fn(), obterConfiguracaoGastos: vi.fn(), liquidarCompromisso: vi.fn() }));
-vi.mock("./novo-api", () => ({ obterOperacao, estornarOperacao, estornarTransacao, obterConfiguracaoGastos, liquidarCompromisso }));
+const { anexarDocumentoOperacao, obterOperacao, estornarOperacao, estornarTransacao, obterConfiguracaoGastos, liquidarCompromisso } = vi.hoisted(() => ({ anexarDocumentoOperacao: vi.fn(), obterOperacao: vi.fn(), estornarOperacao: vi.fn(), estornarTransacao: vi.fn(), obterConfiguracaoGastos: vi.fn(), liquidarCompromisso: vi.fn() }));
+vi.mock("./novo-api", () => ({ anexarDocumentoOperacao, obterOperacao, estornarOperacao, estornarTransacao, obterConfiguracaoGastos, liquidarCompromisso }));
 
 const operacao = {
   id: uid(6), numero: 6, tipo: "COMPRA_ESTOQUE", status: "CONFIRMADA", data: "2026-09-02", descricao: "Compra de ração", valorTotal: "360",
@@ -55,6 +56,21 @@ const operacaoComResumo: Operacao = {
 };
 
 describe("OperacaoFinanceiraDetalhe", () => {
+  it("permite retomar a nota na ficha da correção, usando o sítio vinculado à compra", async () => {
+    vi.spyOn(escopo, "getPropriedadeAtiva").mockReturnValue(null);
+    obterOperacao.mockResolvedValue({ ...operacao, propriedadeId: 8, corrigeOperacaoId: uid(5) });
+    const documento = { id: uid(88), nome: "nota-corrigida.pdf", tipo: "NOTA_FISCAL", numero: null };
+    anexarDocumentoOperacao.mockRejectedValueOnce(new Error("Armazenamento indisponível")).mockResolvedValueOnce(documento);
+    const onCorrigir = vi.fn();
+    render(<OperacaoFinanceiraDetalhe operacaoId={operacao.id} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={onCorrigir} />);
+    expect(await screen.findByRole("button", { name: "Anexar nota fiscal" })).toBeTruthy();
+    const arquivo = new File(["nota corrigida"], documento.nome, { type: "application/pdf" });
+    fireEvent.change(screen.getByLabelText("Arquivo da nota fiscal"), { target: { files: [arquivo] } });
+    fireEvent.click(await screen.findByRole("button", { name: "Reenviar nota fiscal" }));
+    expect((await screen.findByRole("link", { name: /nota-corrigida.pdf/ })).getAttribute("href")).toBe(`/api/financeiro/documentos/${documento.id}/download?propriedadeId=8`);
+    expect(anexarDocumentoOperacao.mock.calls).toEqual(Array.from({ length: 2 }, () => [operacao.id, { arquivo, tipo: "NOTA_FISCAL" }, 8]));
+    expect(onCorrigir).not.toHaveBeenCalled();
+  });
   it("preserva seções e links sem duplicar contagens e exibe categoria e data no topo", async () => {
     obterOperacao.mockResolvedValue(operacaoComResumo);
     render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
@@ -448,4 +464,27 @@ it("registra pagamento a partir da ficha quando o DTO da parcela só traz o vín
   expect(modal.queryByRole("combobox", { name: "Conta" })).toBeNull();
   fireEvent.click(modal.getByRole("button", { name: "Confirmar pagamento" }));
   await waitFor(() => expect(liquidarCompromisso).toHaveBeenCalledWith(segundo.id, expect.objectContaining({ valor: 100, chave: expect.any(String) }), 21));
+});
+
+it("remove o vínculo bancário cruzado da parcela aberta durante a mudança de modo do banco", async () => {
+  const parcela = operacaoComResumo.compromissos[0];
+  const liquidacoes = parcela.liquidacoes!.map(liquidacao => ({
+    ...liquidacao,
+    transacao: {
+      ...liquidacao.transacao, propriedadeId: 2,
+      movimentos: liquidacao.transacao.movimentos.map(movimento => ({ ...movimento, conta: { ...movimento.conta, propriedadeId: 1 } })),
+    },
+  }));
+  obterOperacao.mockResolvedValue({ ...operacaoComResumo, propriedadeId: 2, modoFinanceiro: "CONTAS", compromissos: [{ ...parcela, propriedadeId: 2, liquidacoes }] });
+  const tela = (pendentes: number[]) => <PrivacidadeFinanceiraContexto.Provider value={{
+    usuario: "usuario", modos: { 1: "CONTAS", 2: "CONTAS" }, verificando: false,
+    revisao: 0, revisoesPorSitio: {}, revisoesCatalogos: {}, pendentes, errosPorSitio: {},
+  }}><OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} /></PrivacidadeFinanceiraContexto.Provider>;
+  const visao = render(tela([]));
+  fireEvent.click((await screen.findByText("Valor da parcela")).closest("button")!);
+  const dialog = screen.getByRole("dialog", { name: "Detalhe da parcela" });
+  expect(within(dialog).getByText(/Saída em Banco principal/)).toBeTruthy();
+  visao.rerender(tela([1]));
+  expect(within(dialog).queryByText(/Banco principal/)).toBeNull();
+  expect(within(dialog).getByText("Pago")).toBeTruthy();
 });

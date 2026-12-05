@@ -294,6 +294,34 @@ describe("simularParcelas", () => {
 });
 
 describe("resumoCancelamento (via obterOperacao)", () => {
+  it.each([true, false])("protege vínculos cruzados nas transações, nas parcelas e no resumo (autorizado=%s)", async autorizado => {
+    const data = new Date("2026-09-10");
+    const valor = decimal("50");
+    const sitio = (modoFinanceiro: "CONTAS" | "GASTOS") => ({ modoFinanceiro });
+    const transacao = (id: string, modoTransacao: "CONTAS" | "GASTOS", modoConta: "CONTAS" | "GASTOS") => ({
+      id, propriedadeId: modoTransacao === "CONTAS" ? 1 : 2, propriedade: sitio(modoTransacao),
+      tipo: "PAGAMENTO", status: "CONFIRMADA", data, valorTotal: valor, bancoReferencia: "Sicredi", revertidaPor: null,
+      movimentos: [{ id: `movimento-${id}`, contaId: `conta-${id}`, direcao: "SAIDA", valor,
+        conta: { id: `conta-${id}`, nome: `Banco ${id}`, propriedadeId: modoConta === "CONTAS" ? 1 : 2, propriedade: sitio(modoConta) } }],
+    });
+    const transacoes = [transacao("transacao-privada", "GASTOS", "CONTAS"), transacao("conta-privada", "CONTAS", "GASTOS"), transacao("visivel", "CONTAS", "CONTAS")];
+    mocks.operacaoFindFirstDireto.mockResolvedValue({
+      id: uid(9), propriedadeId: 1, propriedade: sitio("CONTAS"), parceiro: null, itens: [],
+      compromissos: [{ id: uid(10), status: "LIQUIDADO", valorOriginal: valor.mul(3), liquidacoes: transacoes.map(t => ({ valor, transacao: t })) }],
+      transacoes, movimentosEstoque: [], documentos: [],
+    });
+
+    const operacao = await obterOperacao(uid(9), null, autorizado);
+    const movimentosVisiveis = [[], [], autorizado ? [expect.objectContaining({ contaId: "conta-visivel", conta: { id: "conta-visivel", nome: "Banco visivel", propriedadeId: 1 } })] : []];
+    expect(operacao.transacoes.map(t => t.movimentos)).toEqual(movimentosVisiveis);
+    expect(operacao.compromissos[0].liquidacoes.map(l => l.transacao.movimentos)).toEqual(movimentosVisiveis);
+    expect(operacao.compromissos[0].valorLiquidado).toEqual(valor.mul(3));
+    expect(operacao.resumoCancelamento.transacoes.map(t => t.movimentos)).toEqual(movimentosVisiveis);
+    expect(operacao.resumoCancelamento.impactosPorConta.map(i => i.conta.id)).toEqual(autorizado ? ["conta-visivel"] : []);
+    expect(operacao.transacoes).toEqual(transacoes.map(({ id, bancoReferencia }, i) => expect.objectContaining({ id, bancoReferencia, data, valorTotal: valor, movimentos: movimentosVisiveis[i] })));
+    expect(JSON.stringify(operacao)).not.toMatch(/movimento-transacao-privada|conta-transacao-privada|Banco transacao-privada|movimento-conta-privada|conta-conta-privada|Banco conta-privada/);
+  });
+
   it("usa a unidade e o nome reais do produto, não um literal fixo", async () => {
     mocks.operacaoFindFirstDireto.mockResolvedValue({
       id: uid(9), propriedadeId: 1, propriedade: { modoFinanceiro: "GASTOS" }, parceiro: null, itens: [],

@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { operacoesBancarias } from "./configuracao-gastos.js";
+import { chaveNomeBanco, operacoesBancarias } from "./configuracao-gastos.js";
 import { ROTULO_TIPO } from "./relatorios.calc.js";
 
 export const POR_PAGINA_BALANCO = 15;
@@ -102,6 +102,9 @@ export function sqlPaginaBalanco(propriedadeId: number | null, inicio: Date, fim
   const palavras = opcoes.busca?.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").split(/\s+/).filter(Boolean) ?? [];
   // PostgreSQL não armazena NUL em texto, portanto uma consulta que o contém não tem correspondências.
   const filtroImpossivel = palavras.some(palavra => palavra.includes("\0")) || opcoes.banco?.includes("\0");
+  // A chave de filtro segue o cadastro. O nome gravado na baixa conserva sua grafia.
+  const chaveBanco = opcoes.banco && chaveNomeBanco(opcoes.banco);
+  const bancoComparavel = Prisma.sql`lower(regexp_replace(normalize(periodo.banco, NFC), ${"[" + espacos + "]+"}, ' ', 'g') ${collationPortugues})`;
   const buscaAtiva = palavras.length > 0 && !filtroImpossivel;
   const ordenarPorTitulo = opcoes.ordem === "operacao";
   const direcao = opcoes.direcao === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
@@ -157,7 +160,7 @@ export function sqlPaginaBalanco(propriedadeId: number | null, inicio: Date, fim
       ${buscaAtiva || ordenarPorTitulo ? Prisma.sql`CROSS JOIN LATERAL (SELECT ${tituloLancamento} AS titulo) dados` : Prisma.empty}
       ${buscaAtiva ? filtroDeBusca(palavras) : filtroImpossivel ? Prisma.sql`WHERE false` : Prisma.sql`WHERE true`}
         ${opcoes.tipo ? Prisma.sql`AND periodo.tipo = ${opcoes.tipo}::public."TipoTransacaoFinanceira"` : Prisma.empty}
-        ${opcoes.banco && !filtroImpossivel ? Prisma.sql`AND periodo.banco = ${opcoes.banco}` : Prisma.empty}
+        ${opcoes.banco && !filtroImpossivel ? Prisma.sql`AND ${bancoComparavel} = ${chaveBanco}` : Prisma.empty}
     ), agregados AS (
       SELECT ${agrupamento} AS data, count(*) AS total,
         COALESCE(sum(valor) FILTER (WHERE entrada), 0)::text AS entradas,

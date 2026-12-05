@@ -3,7 +3,7 @@ import { prisma } from "../../db.js";
 import { POR_PAGINA_BALANCO, sqlPaginaBalanco, type OpcoesPaginaBalanco, type ResumoPaginaBalanco } from "./balanco-consulta.js";
 import { movimentoRealizado } from "./dashboard.calc.js";
 import { incluirClassificacao } from "./classificacao.js";
-import { listarModosFinanceiros, operacoesBancarias } from "./configuracao-gastos.js";
+import { chaveNomeBanco, listarModosFinanceiros, operacoesBancarias, podeExporVinculoBancario } from "./configuracao-gastos.js";
 import { FinanceiroError, valoresCompromisso } from "./regras.js";
 
 const documentos = { select: { tipo: true, numero: true } } as const;
@@ -11,7 +11,13 @@ const parceiro = { select: { nome: true } } as const;
 
 const origemDoLancamento = {
   propriedade: { select: { modoFinanceiro: true } },
-  movimentos: { select: { id: true, seq: true, contaId: true, direcao: true, valor: true }, orderBy: { seq: "asc" } },
+  movimentos: {
+    select: {
+      id: true, seq: true, contaId: true, direcao: true, valor: true,
+      conta: { select: { nome: true, propriedadeId: true, propriedade: { select: { modoFinanceiro: true } } } },
+    },
+    orderBy: { seq: "asc" },
+  },
   reversaoDe: { select: { tipo: true } },
 } as const;
 
@@ -27,61 +33,47 @@ type TransacaoParaRealizado = Pick<TransacaoCompleta,
 >;
 type Movimento = TransacaoParaRealizado["movimentos"][number];
 
-export function projetarLancamentos<T extends TransacaoParaRealizado>(transacao: T) {
-  const linha = (id: string, seq: number, direcao: Movimento["direcao"], valor: Prisma.Decimal, movimento?: Movimento) => {
-    const contaVisivel = transacao.propriedade.modoFinanceiro === "CONTAS";
-    return { id, seq, direcao, valor, transacao, transacaoId: transacao.id,
-      contaId: contaVisivel && movimento ? movimento.contaId : null,
-      movimentoId: contaVisivel && movimento ? movimento.id : null };
+export function projetarLancamentos<T extends TransacaoParaRealizado>(transacao: T, autorizado = false) {
+  const linha = (direcao: Movimento["direcao"], valor: Prisma.Decimal, movimento?: Movimento) => {
+    const vinculo = movimento && podeExporVinculoBancario(autorizado, transacao.propriedade.modoFinanceiro, movimento.conta?.propriedade.modoFinanceiro)
+      ? movimento : null;
+    return { id: movimento?.id ?? transacao.id, seq: movimento?.seq ?? transacao.seq, direcao, valor, transacao, transacaoId: transacao.id,
+      contaId: vinculo?.contaId ?? null, movimentoId: vinculo?.id ?? null, conta: vinculo ? { nome: vinculo.conta.nome, propriedadeId: vinculo.conta.propriedadeId } : null };
   };
 
   if (!transacao.semMovimentoConta) {
-    return transacao.movimentos.map(m => linha(m.id, m.seq, m.direcao, m.valor, m));
+    return transacao.movimentos.map(m => linha(m.direcao, m.valor, m));
   }
   const tipo = transacao.reversaoDe?.tipo ?? transacao.tipo;
   if (tipo !== "PAGAMENTO" && tipo !== "RECEBIMENTO") return [];
   const entrada = transacao.tipo === "REVERSAO" ? tipo === "PAGAMENTO" : tipo === "RECEBIMENTO";
-  return [linha(transacao.id, transacao.seq, entrada ? "ENTRADA" : "SAIDA", transacao.valorTotal)];
+  return [linha(entrada ? "ENTRADA" : "SAIDA", transacao.valorTotal)];
 }
 
 export async function consultarLancamentosRealizados(
-  tx: Pick<Prisma.TransactionClient, "transacaoFinanceira">, propriedadeId: number | null, inicio: Date, fim: Date,
+  tx: Pick<Prisma.TransactionClient, "transacaoFinanceira">, propriedadeId: number | null, inicio: Date, fim: Date, autorizado = false,
 ) {
   const transacoes = await tx.transacaoFinanceira.findMany({
     where: { ...(propriedadeId !== null ? { propriedadeId } : {}), data: { gte: inicio, lte: fim } },
     include: incluirOrigem,
     orderBy: [{ data: "desc" }, { seq: "asc" }],
   });
-  return transacoes.flatMap(projetarLancamentos);
+  return transacoes.flatMap(transacao => projetarLancamentos(transacao, autorizado));
 }
 
-export async function listarRealizadosDoPeriodo(propriedadeId: number | null, inicio: Date, fim: Date) {
+export async function listarRealizadosDoPeriodo(propriedadeId: number | null, inicio: Date, fim: Date, autorizado = false) {
   const transacoes = await prisma.transacaoFinanceira.findMany({
     where: { ...(propriedadeId != null ? { propriedadeId } : {}), data: { gte: inicio, lte: fim } },
-    include: {
-      ...origemDoLancamento, parceiro, operacao: { select: { id: true, numero: true, descricao: true, parceiro } },
-      movimentos: {
-        ...origemDoLancamento.movimentos,
-        select: {
-          ...origemDoLancamento.movimentos.select,
-          conta: { select: { nome: true, propriedade: { select: { modoFinanceiro: true } } } },
-        },
-      },
-    },
+    include: { ...origemDoLancamento, parceiro, operacao: { select: { id: true, numero: true, descricao: true, parceiro } } },
     orderBy: [{ data: "desc" }, { seq: "desc" }],
   });
-  const linhas = transacoes.flatMap(projetarLancamentos);
+  const linhas = transacoes.flatMap(transacao => projetarLancamentos(transacao, autorizado));
   return linhas.flatMap(({ transacao, ...linha }) => {
     const realizado = movimentoRealizado({ transacao, ...linha });
     if (!realizado) return [];
-    const { id, seq, data, tipo, status, descricao, bancoReferencia, parceiro, operacao, reversaoDe } = transacao;
-    const conta = linha.movimentoId === null ? undefined : transacao.movimentos.find(movimento => movimento.id === linha.movimentoId)?.conta;
-    const contaVisivel = conta?.propriedade.modoFinanceiro === "CONTAS";
+    const { id, seq, data, tipo, status, descricao, bancoReferencia, parceiro, operacao, reversaoDe, propriedadeId } = transacao;
     return [{
-      ...linha, id: contaVisivel ? linha.id : id, seq: contaVisivel ? linha.seq : seq,
-      contaId: contaVisivel ? linha.contaId : null,
-      movimentoId: contaVisivel ? linha.movimentoId : null,
-      conta: contaVisivel ? { nome: conta.nome } : null,
+      ...linha, propriedadeId, id: linha.movimentoId ?? id, seq: linha.movimentoId ? linha.seq : seq,
       campo: realizado.campo, valorRealizado: realizado.valor,
       transacao: { id, seq, data, tipo, status, descricao: descricao ?? operacao?.descricao ?? null, bancoReferencia,
         parceiro: parceiro ?? operacao?.parceiro ?? null, reversaoDe, semMovimentoConta: transacao.semMovimentoConta,
@@ -200,7 +192,13 @@ export async function consultarPaginaBalanco(
       const item = transacao && projetarBalanco(transacao);
       return item ? [item] : [];
     });
-    return { ...resumo, itens, porPagina: POR_PAGINA_BALANCO };
+    const bancos = new Map<string, string>();
+    for (const banco of resumo.bancos) {
+      const chave = chaveNomeBanco(banco);
+      const anterior = bancos.get(chave);
+      if (!anterior || banco.localeCompare(anterior, "pt-BR") < 0) bancos.set(chave, banco);
+    }
+    return { ...resumo, bancos: [...bancos.values()], itens, porPagina: POR_PAGINA_BALANCO };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
 

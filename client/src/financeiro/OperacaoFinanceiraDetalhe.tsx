@@ -1,3 +1,4 @@
+import { modoFinanceiroVigente, revisaoFinanceira, usePrivacidadeFinanceira, vinculoBancarioVigente } from "./privacidadeFinanceira";
 import { modoDoSitio } from "./lib/modo-financeiro";
 import { LiquidarCompromissoModal } from "./LiquidarCompromissoModal";
 import "./operacao-detalhe.css";
@@ -5,8 +6,8 @@ import { ROTULO_UNIDADE_PRECO } from "./lib/compra-animais";
 import { PageHeader, TabelaFinanceira } from "./financeiro-ui";
 import { podeVerValoresFinanceiros } from "./permissoes";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, ArrowUpDown, ChevronRight, CalendarDays, Tag, Building2, Layers, CircleAlert, Download, FilePenLine, FileText, LoaderCircle, Package, Stethoscope } from "lucide-react";
-import { estornarOperacao, estornarTransacao, obterOperacao, type CoberturaModosFinanceiros, type ConfiguracoesFinanceiras, type ItemOperacao, type Compromisso, type Operacao, type TransacaoOperacao, type TransferenciaOperacao, type PontaTransferencia } from "./novo-api";
+import { ArrowRight, ArrowUpDown, ChevronRight, CalendarDays, Tag, Building2, Layers, CircleAlert, Download, FilePenLine, FileText, LoaderCircle, Package, Paperclip, Stethoscope } from "lucide-react";
+import { anexarDocumentoOperacao, estornarOperacao, estornarTransacao, obterOperacao, type ConfiguracoesFinanceiras, type CoberturaModosFinanceiros, type DocumentoFinanceiro, type ItemOperacao, type Compromisso, type Operacao, type TransacaoOperacao, type TransferenciaOperacao, type PontaTransferencia } from "./novo-api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SkeletonOperacao } from "./CarregamentoFinanceiro";
@@ -66,11 +67,62 @@ function Transferencias({ transferencias }: { transferencias: TransferenciaOpera
   </div>)}</div></section>;
 }
 
+function DocumentosDaOperacao({ operacao, podeLancar }: { operacao: Operacao; podeLancar: boolean }) {
+  const [anexados, setAnexados] = useState<DocumentoFinanceiro[]>([]);
+  const [pendencia, setPendencia] = useState<{ arquivo: File; erro: string } | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const emEnvio = useRef(false);
+  const campo = useRef<HTMLInputElement>(null);
+  const documentos = [...operacao.documentos, ...anexados.filter(anexo => !operacao.documentos.some(documento => documento.id === anexo.id))];
+  const podeAnexar = podeLancar && operacao.propriedadeId != null && operacao.status === "CONFIRMADA" && operacao.corrigeOperacaoId != null;
+  if (!documentos.length && !podeAnexar) return null;
+
+  const enviar = async (arquivo: File) => {
+    if (emEnvio.current || !podeAnexar) return;
+    emEnvio.current = true;
+    setEnviando(true);
+    setPendencia(null);
+    try {
+      const documento = await anexarDocumentoOperacao(operacao.id, { arquivo, tipo: "NOTA_FISCAL" }, operacao.propriedadeId);
+      setAnexados(atuais => [...atuais.filter(anexo => anexo.id !== documento.id), documento]);
+    } catch (falha) {
+      setPendencia({ arquivo, erro: falha instanceof Error ? falha.message : String(falha) });
+    } finally { emEnvio.current = false; setEnviando(false); }
+  };
+
+  return <section data-fin-tom="info" className="fin-operacao-secao min-w-0">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="flex items-center gap-3 text-base font-semibold text-ink"><span className="fin-section-icon"><FileText aria-hidden /></span>Documentos</h2>
+      {podeAnexar && <>
+        <input ref={campo} type="file" hidden aria-label="Arquivo da nota fiscal" accept=".pdf,.xml,.jpg,.jpeg,.png,.webp" onChange={evento => {
+          const arquivo = evento.currentTarget.files?.[0];
+          evento.currentTarget.value = "";
+          if (arquivo) void enviar(arquivo);
+        }} />
+        <Button type="button" variant="outline" disabled={enviando} aria-busy={enviando || undefined} onClick={() => campo.current?.click()}><Paperclip aria-hidden size={16} />{enviando ? "Anexando nota fiscal…" : "Anexar nota fiscal"}</Button>
+      </>}
+      <strong className="text-sm">{documentos.length}</strong>
+    </div>
+    {pendencia && <div className="mt-3 space-y-2">
+      <ErrorBox erro={`${pendencia.arquivo.name}: ${pendencia.erro}`} />
+      <Button type="button" variant="outline" onClick={() => { void enviar(pendencia.arquivo); }}>Reenviar nota fiscal</Button>
+    </div>}
+    {documentos.length ? <div className="mt-3 grid gap-2 md:grid-cols-2">{documentos.map((documento) => <a key={documento.id} href={`/api/financeiro/documentos/${documento.id}/download${operacao.propriedadeId == null ? "" : `?propriedadeId=${operacao.propriedadeId}`}`} className="flex items-center justify-between gap-3 rounded-lg border border-border p-3 text-sm hover:bg-accent"><span className="min-w-0"><strong className="break-words">{documento.nome}</strong><span className="mt-0.5 block break-words text-xs text-ink-3">{documento.tipo.replaceAll("_", " ")}{documento.numero ? ` · ${documento.numero}` : ""}</span></span><Download aria-hidden size={16} className="shrink-0 text-ink-3" /></a>)}</div> : <p className="mt-3 text-sm text-ink-3">Nenhum documento anexado.</p>}
+  </section>;
+}
+
 export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCorrigir, podeLancar: permiteLancar = true, rotuloVoltar = "Voltar para operações", urlVoltar = "/financeiro/operacoes", cobertura, config }: { operacaoId: string; onVoltar: () => void; onAbrir: (id: string) => void; onCorrigir: (operacao: Operacao) => void; podeLancar?: boolean; rotuloVoltar?: string; urlVoltar?: string; cobertura?: CoberturaModosFinanceiros | null; config?: ConfiguracoesFinanceiras | null }) {
   const podeVerValores = podeVerValoresFinanceiros();
   const podeLancar = permiteLancar && podeVerValores;
   const valorVisivel = (valor: Parameters<typeof brl>[0]) => brl(podeVerValores ? valor : null);
-  const [operacao, setOperacao] = useState<Operacao | null>(null);
+  const [registro, setOperacao] = useState<Operacao | null>(null);
+  const privacidade = usePrivacidadeFinanceira();
+  const revisaoAtual = revisaoFinanceira(privacidade);
+  const revisaoEscopo = useRef(0);
+  revisaoEscopo.current = revisaoAtual;
+  const sitioDaOperacao = registro?.propriedadeId ?? getPropriedadeAtiva();
+  const revisaoModo = revisaoFinanceira(privacidade, sitioDaOperacao);
+  const [revisaoLida, setRevisaoLida] = useState(0);
   const [erro, setErro] = useState<string | null>(null);
   const [cancelando, setCancelando] = useState(false);
   const [motivo, setMotivo] = useState("");
@@ -90,14 +142,56 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
   const carregar = useCallback(async () => {
     if (contexto !== contextoOperacao.current) return;
     const atual = ++leitura.current;
-    try { setErro(null); const dados = await obterOperacao(operacaoId); if (atual === leitura.current && contexto === contextoOperacao.current) setOperacao(dados); }
+    const revisao = revisaoEscopo.current;
+    try {
+      setErro(null);
+      const dados = await obterOperacao(operacaoId);
+      if (atual === leitura.current && contexto === contextoOperacao.current) {
+        setOperacao(dados); setRevisaoLida(revisao);
+      }
+    }
     catch (e) { if (atual === leitura.current && contexto === contextoOperacao.current) setErro(e instanceof Error ? e.message : String(e)); }
   }, [operacaoId]);
   useEffect(() => {
     setOperacao(null); setCancelando(false); setEstornando(null); setCompromissoAberto(null); setLiquidando(null); setGerenciandoProcedimentos(false);
     emCurso.current = false; setSalvando(false);
-    void carregar(); return () => { leitura.current++; };
-  }, [carregar]);
+  }, [operacaoId]);
+  useEffect(() => { void carregar(); return () => { leitura.current++; }; }, [carregar, revisaoAtual]);
+
+  const filtrarTransacao = (transacao: TransacaoOperacao): TransacaoOperacao => {
+    const sitio = transacao.propriedadeId ?? sitioDaOperacao;
+    const referenciaVigente = !privacidade || (modoFinanceiroVigente(privacidade, sitio) != null && revisaoFinanceira(privacidade, sitio) <= revisaoLida);
+    return {
+      ...transacao,
+      bancoReferencia: referenciaVigente ? transacao.bancoReferencia : null,
+      movimentos: transacao.movimentos.filter(movimento => vinculoBancarioVigente(privacidade, sitio, movimento.conta.propriedadeId ?? null, revisaoLida)),
+    };
+  };
+  const resumoOriginal = registro?.resumoCancelamento;
+  const resumo = resumoOriginal && {
+    ...resumoOriginal,
+    transacoes: resumoOriginal.transacoes.map(transacao => ({
+      ...transacao,
+      movimentos: transacao.movimentos.filter(movimento => vinculoBancarioVigente(privacidade, transacao.propriedadeId ?? sitioDaOperacao, movimento.conta.propriedadeId ?? null, revisaoLida)),
+    })),
+    // O backend agrega todas as transações por conta. Durante a recarga, o resumo
+    // só pode exibir uma conta se todas as suas origens continuam visíveis.
+    impactosPorConta: resumoOriginal.impactosPorConta.filter(impacto =>
+      vinculoBancarioVigente(privacidade, sitioDaOperacao, impacto.conta.propriedadeId ?? null, revisaoLida)
+      && resumoOriginal.transacoes.every(transacao => transacao.movimentos.every(movimento =>
+        movimento.contaId !== impacto.conta.id || vinculoBancarioVigente(privacidade, transacao.propriedadeId ?? sitioDaOperacao, impacto.conta.propriedadeId ?? null, revisaoLida),
+      )),
+    ),
+  };
+  const operacao = registro && {
+    ...registro,
+    transacoes: registro.transacoes.map(filtrarTransacao),
+    compromissos: registro.compromissos.map(compromisso => ({
+      ...compromisso,
+      liquidacoes: compromisso.liquidacoes?.map(liquidacao => ({ ...liquidacao, transacao: filtrarTransacao(liquidacao.transacao) })),
+    })),
+    resumoCancelamento: resumo,
+  };
 
   const breadcrumb = <nav aria-label="Navegação estrutural" className="fin-breadcrumb mb-4"><ol className="flex flex-wrap items-center gap-2 text-sm"><li><a href="/financeiro" onClick={(e) => { if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); navegarPara("/financeiro"); } }}>Financeiro</a></li><li aria-hidden><ChevronRight size={14} /></li><li><a href={urlVoltar} onClick={(e) => { if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); onVoltar(); } }}>{rotuloVoltar.replace(/^Voltar (para |ao |à )/, "").replace(/^./, (letra) => letra.toUpperCase())}</a></li><li aria-hidden><ChevronRight size={14} /></li><li aria-current="page">{operacao ? codigoOperacao(operacao.numero) : "Detalhe da operação"}</li></ol></nav>;
 
@@ -106,7 +200,11 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
   const resumoCancelamento = operacao.resumoCancelamento;
   const transacoesOriginais = resumoCancelamento ? resumoCancelamento.transacoes : operacao.transacoes.filter((item) => item.tipo !== "REVERSAO" && item.status === "CONFIRMADA");
   const valorFinanceiro = transacoesOriginais.reduce((soma, item) => soma + Number(item.valorTotal), 0);
-  const modoDoRegistro = operacao.modoFinanceiro ?? (cobertura === null ? undefined : modoDoSitio(cobertura ?? {}, operacao.propriedadeId ?? getPropriedadeAtiva()));
+  const modoDoRegistro = modoFinanceiroVigente(privacidade, sitioDaOperacao,
+    operacao.modoFinanceiro ?? (cobertura === null ? undefined : modoDoSitio(cobertura ?? {}, sitioDaOperacao)),
+  );
+  const dadosBancariosVigentes = !privacidade || (modoDoRegistro != null && revisaoLida >= revisaoModo);
+  const parcelaAbertaAtual = operacao.compromissos.find(item => item.id === compromissoAberto?.id);
   const compromissos = operacao.compromissos.map(compromisso => ({
     ...compromisso,
     propriedadeId: compromisso.propriedadeId ?? operacao.propriedadeId,
@@ -115,7 +213,7 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
     operacao: { id: operacao.id, numero: operacao.numero, tipo: operacao.tipo, descricao: operacao.descricao },
   }));
   const gastouSemConta = modoDoRegistro === "GASTOS" || operacao.compromissos.some(item => item.parcelaImediata) || operacao.transacoes.some(t => t.semMovimentoConta);
-  const mostraDadosBancarios = podeVerValores && modoDoRegistro === "CONTAS";
+  const mostraDadosBancarios = podeVerValores && dadosBancariosVigentes && modoDoRegistro === "CONTAS";
   const liquidacoesConfirmadas = operacao.transacoes.filter(t => t.status === "CONFIRMADA" && ["PAGAMENTO", "RECEBIMENTO"].includes(t.tipo));
   const resumoParcelas = podeVerValores && (operacao.compromissos.length > 0 || liquidacoesConfirmadas.length > 0) && operacao.valorTotal != null
     && operacao.compromissos.every(item => item.saldoExigivel != null)
@@ -248,25 +346,25 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
           { chave: "data", titulo: "Data", larguraMinima: 110, celula: t => dataBR(t.data ?? operacao.data) },
           { chave: "forma", titulo: "Forma", larguraMinima: 120, celula: t => t.formaPagamento ? FORMAS_PAGAMENTO[t.formaPagamento] ?? t.formaPagamento : "—" },
           ...(mostraDadosBancarios && operacao.transacoes.some(t => t.movimentos.length > 0) ? [{ chave: "conta", titulo: "Conta", larguraMinima: 160, celula: (t: TransacaoOperacao) => t.movimentos.length ? <span className="grid gap-1">{t.movimentos.map(movimento => <span key={movimento.id}>{movimento.direcao === "ENTRADA" ? "Entrada" : "Saída"} em <LinkConta contaId={movimento.contaId} movimentoId={movimento.id} nome={movimento.conta.nome} /></span>)}</span> : "—" }] : []),
-          ...(podeVerValores && operacao.transacoes.some(t => t.bancoReferencia) ? [{ chave: "banco", titulo: "Banco de referência", larguraMinima: 142, celula: (t: TransacaoOperacao) => t.bancoReferencia ?? "—" }] : []),
+          ...(podeVerValores && dadosBancariosVigentes && operacao.transacoes.some(t => t.bancoReferencia) ? [{ chave: "banco", titulo: "Banco de referência", larguraMinima: 142, celula: (t: TransacaoOperacao) => t.bancoReferencia ?? "—" }] : []),
           { chave: "situacao", titulo: "Situação", larguraMinima: 120, celula: t => <StatusDetalhe status={t.status} /> },
           { chave: "valor", titulo: "Valor", alinhamento: "direita", larguraMinima: 110, celula: t => <strong className="fin-valor">{valorVisivel(t.valorTotal)}</strong> },
           ...(podeLancar && operacao.status === "CONFIRMADA" && operacao.transacoes.some(t => t.status === "CONFIRMADA" && ["PAGAMENTO", "RECEBIMENTO"].includes(t.tipo)) ? [{ chave: "acoes", titulo: "Ações", acoes: true, larguraMinima: 120, celula: (t: TransacaoOperacao) => t.status === "CONFIRMADA" && ["PAGAMENTO", "RECEBIMENTO"].includes(t.tipo) ? <Button variant="outline" disabled={salvando} aria-label={`Estornar ${t.tipo === "PAGAMENTO" ? "pagamento" : "recebimento"} #${t.seq}`} onClick={() => { setErro(null); setMotivoEstorno(""); setEstornando(t); }}>Estornar</Button> : null }] : []),
         ]} />
       </section>}
-      {operacao.documentos.length > 0 && <section data-fin-tom="info" className={`fin-operacao-secao min-w-0 ${operacao.documentos.length ? "" : "fin-operacao-documentos-vazios"}`}><div className="flex items-center justify-between gap-3"><div className="min-w-0"><h2 className="flex items-center gap-3 text-base font-semibold text-ink"><span className="fin-section-icon"><FileText aria-hidden /></span>Documentos</h2></div><strong className="text-sm">{operacao.documentos.length}</strong></div>{operacao.documentos.length ? <div className="mt-3 grid gap-2 md:grid-cols-2">{operacao.documentos.map((documento) => <a key={documento.id} href={`/api/financeiro/documentos/${documento.id}/download${operacao.propriedadeId == null ? "" : `?propriedadeId=${operacao.propriedadeId}`}`} className="flex items-center justify-between gap-3 rounded-lg border border-border p-3 text-sm hover:bg-accent"><span className="min-w-0"><strong className="break-words">{documento.nome}</strong><span className="mt-0.5 block break-words text-xs text-ink-3">{documento.tipo.replaceAll("_", " ")}{documento.numero ? ` · ${documento.numero}` : ""}</span></span><Download aria-hidden size={16} className="shrink-0 text-ink-3" /></a>)}</div> : <p className="mt-3 text-sm text-ink-3">Nenhum documento anexado.</p>}</section>}
+      <DocumentosDaOperacao key={operacao.id} operacao={operacao} podeLancar={podeLancar} />
       {operacao.tipo === "SERVICO" && <section data-fin-tom="info" className="fin-operacao-secao min-w-0"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="flex items-center gap-3 text-base font-semibold text-ink"><span className="fin-section-icon"><Stethoscope aria-hidden /></span>Procedimentos do atendimento</h2>{podeLancar && operacao.status === "CONFIRMADA" && operacao.propriedadeId && podeGerenciarProcedimentosServico() && <Button variant="outline" onClick={() => setGerenciandoProcedimentos(true)}>Gerenciar procedimentos</Button>}</div><ProcedimentosAtendimento itens={operacao.procedimentosServico ?? []} /></section>}
       {operacao.tipo !== "SERVICO" && <VinculosPecuaria operacaoId={operacao.id} />}
     </div>
     </div>
-    {gerenciandoProcedimentos && operacao.propriedadeId && <GerenciarProcedimentosServico key={operacao.id} servicoId={operacao.id} propriedadeId={operacao.propriedadeId} onFechar={() => setGerenciandoProcedimentos(false)} onSalvo={async () => { const dados = await obterOperacao(operacaoId); if (contexto === contextoOperacao.current) setOperacao(dados); }} />}
+    {gerenciandoProcedimentos && operacao.propriedadeId && <GerenciarProcedimentosServico key={operacao.id} servicoId={operacao.id} propriedadeId={operacao.propriedadeId} onFechar={() => setGerenciandoProcedimentos(false)} onSalvo={carregar} />}
     {cancelando && podeLancar && <Modal icon={CircleAlert} tom="alerta" titulo="Cancelar operação" eyebrow="Revisão obrigatória" onClose={() => { if (!salvando) setCancelando(false); }} className="sm:max-w-2xl"><div className="p-6"><ErrorBox erro={erro} /><p className="text-sm leading-6 text-ink-3">A operação original será preservada e marcada como cancelada. O sistema executará os efeitos inversos em uma única transação.</p><div className="mt-5 space-y-2 rounded-xl border border-destructive/25 bg-[var(--fin-danger-bg)] p-4 text-sm text-destructive">{transferencia && transferenciasElegiveis.length > 0 && <p>• Reverter {transferenciasElegiveis.length} deslocamento{transferenciasElegiveis.length === 1 ? "" : "s"} de estoque.</p>}{!transferencia && quantidadeEstoque > 0 && <p>• Reverter {quantidadeEstoque} movimento{quantidadeEstoque === 1 ? "" : "s"} de estoque.</p>}{transacoesOriginais.length > 0 && <p>• Estornar {transacoesOriginais.length} transação{transacoesOriginais.length === 1 ? "" : "ões"} financeira{transacoesOriginais.length === 1 ? "" : "s"}, totalizando {brl(valorFinanceiro)}.</p>}{(resumoCancelamento?.compromissos.length ?? operacao.compromissos.length) > 0 && <p>• Cancelar {resumoCancelamento?.compromissos.length ?? operacao.compromissos.length} compromisso(s), com saldo exigível de {brl(valorCompromissos)}.</p>}<p>• Preservar documentos, operação original e histórico de auditoria.</p></div>{resumoCancelamento && <div className="mt-4 space-y-3 rounded-xl border border-border p-4 text-sm"><strong>Efeitos elegíveis para este cancelamento</strong>{resumoCancelamento.transacoes.map((transacao) => <div key={transacao.id} className="rounded-lg bg-surface-2 p-3"><p><strong>{TIPOS_TRANSACAO[transacao.tipo] ?? transacao.tipo} · {brl(transacao.valorTotal)}</strong> · {dataBR(transacao.data)}</p>{mostraDadosBancarios && transacao.movimentos.map((movimento) => <p key={movimento.id} className="mt-1 text-xs text-ink-3">{movimento.direcaoInversa === "ENTRADA" ? "Entrada" : "Saída"} inversa em <LinkConta contaId={movimento.contaId} movimentoId={movimento.id} nome={movimento.conta.nome} /> · {brl(movimento.valor)}</p>)}</div>)}{transferencia && <Transferencias transferencias={transferenciasElegiveis} />}{!transferencia && resumoCancelamento.estoque.map((movimento) => <p key={movimento.id} className="text-xs text-ink-3">Reverter {movimento.tipo === "ENTRADA" ? "entrada" : movimento.tipo === "SAIDA" ? "saída" : "ajuste"} de {Number(movimento.quantidade).toLocaleString("pt-BR")} {movimento.unidade} de {movimento.produtoNome}.</p>)}{resumoCancelamento.compromissos.map((compromisso) => <p key={compromisso.id}>Parcela {compromisso.numeroParcela ?? compromisso.id}: pago {brl(compromisso.valorLiquidado)}, saldo a cancelar {brl(compromisso.saldoExigivel)}.</p>)}{mostraDadosBancarios && resumoCancelamento.impactosPorConta.map((impacto) => <p key={impacto.conta.id} className="text-xs text-ink-3">{impacto.conta.nome}: impacto no saldo {impactoLiquido(impacto).texto}</p>)}</div>}<ErrorBox erro={erro} /><label className="mt-5 block text-sm font-medium">Motivo do cancelamento *<Textarea aria-label="Motivo do cancelamento" maxLength={300} disabled={salvando} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Explique por que esta operação precisa ser cancelada" className="mt-1.5 min-h-24 w-full rounded-lg border border-border bg-card p-3 font-normal" /></label><div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-end"><Button variant="outline" disabled={salvando} onClick={() => setCancelando(false)}>Manter operação</Button><Button variant="destructive" disabled={salvando || motivo.trim().length < 5} onClick={confirmarCancelamento} aria-busy={salvando || undefined}>{salvando && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}{salvando ? "Cancelando…" : "Confirmar cancelamento"}</Button></div></div></Modal>}
     {movimentoAberto && <MovimentoEstoqueModal movimentoId={movimentoAberto.id} propriedadeId={operacao.propriedadeId} unidade={movimentoAberto.unidade} onFechar={() => setMovimentoAberto(null)} />}
     {devolvendo && <DevolucaoAnimais operacao={operacao} onFechar={() => setDevolvendo(false)} onCriada={(devolucao) => { setDevolvendo(false); onAbrir(devolucao.id); }} />}
-    {compromissoAberto && <Modal tom="pendente" titulo="Detalhe da parcela" eyebrow="" onClose={() => setCompromissoAberto(null)} className="sm:max-w-2xl"><div className="p-6"><HistoricoLiquidacoes compromisso={compromissoAberto} mostraDadosBancarios={mostraDadosBancarios} podeVerValores={podeVerValores} podeLancar={podeLancar} onEstornado={async () => { if (contexto !== contextoOperacao.current) return; await carregar(); if (contexto === contextoOperacao.current) setCompromissoAberto(null); }} />
+    {compromissoAberto && <Modal tom="pendente" titulo="Detalhe da parcela" eyebrow="" onClose={() => setCompromissoAberto(null)} className="sm:max-w-2xl"><div className="p-6"><HistoricoLiquidacoes compromisso={parcelaAbertaAtual ? { ...compromissoAberto, liquidacoes: parcelaAbertaAtual.liquidacoes } : compromissoAberto} mostraDadosBancarios={mostraDadosBancarios} mostraBancoReferencia={dadosBancariosVigentes} podeVerValores={podeVerValores} podeLancar={podeLancar} onEstornado={async () => { if (contexto !== contextoOperacao.current) return; await carregar(); if (contexto === contextoOperacao.current) setCompromissoAberto(null); }} />
       {config && podeLancar && ["PENDENTE", "PARCIAL"].includes(compromissoAberto.status) && <Button className="mt-4" onClick={() => { setLiquidando(compromissoAberto); setCompromissoAberto(null); }}>{compromissoAberto.tipo === "PAGAR" ? "Registrar pagamento" : "Registrar recebimento"}</Button>}
       </div></Modal>}
     {liquidando && podeLancar && config && <LiquidarCompromissoModal compromisso={liquidando} contas={config.contas} cobertura={config} onClose={() => setLiquidando(null)} onLiquidado={carregar} onErro={setErro} />}
-    {estornando && podeLancar && <Modal icon={CircleAlert} tom="alerta" titulo="Estornar transação" eyebrow="" onClose={() => { if (!emCurso.current) setEstornando(null); }}><div className="p-6"><ErrorBox erro={erro} /><p className="text-sm leading-6">O valor de {brl(estornando.valorTotal)} será estornado{estornando.semMovimentoConta || !mostraDadosBancarios ? "." : " na conta."} A operação, os itens e o estoque serão preservados. Se esta transação liquidou uma parcela, o saldo pendente será recalculado. O pagamento original e o estorno ficam no histórico.</p><p className="mt-3 text-xs text-ink-3">O estorno será registrado na data de hoje, que precisa estar em um período aberto.</p><label className="mt-5 block text-sm font-medium">Motivo do estorno<Textarea disabled={salvando} maxLength={300} value={motivoEstorno} onChange={e => setMotivoEstorno(e.target.value)} className="mt-1.5 min-h-24 w-full rounded-lg border border-border p-3 font-normal" /></label><div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-end"><Button variant="outline" disabled={salvando} onClick={() => setEstornando(null)}>Manter transação</Button><Button variant="destructive" disabled={salvando || motivoEstorno.trim().length < 5} onClick={() => { void confirmarEstorno(); }} aria-busy={salvando || undefined}>{salvando && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}{salvando ? "Estornando…" : "Confirmar estorno"}</Button></div></div></Modal>}
+    {estornando && podeLancar && <Modal icon={CircleAlert} tom="alerta" titulo="Estornar transação" eyebrow="" onClose={() => { if (!emCurso.current) setEstornando(null); }}><div className="p-6"><ErrorBox erro={erro} /><p className="text-sm leading-6">O valor de {brl(estornando.valorTotal)} será estornado{estornando.semMovimentoConta || !mostraDadosBancarios || !operacao.transacoes.find(item => item.id === estornando.id)?.movimentos.length ? "." : " na conta."} A operação, os itens e o estoque serão preservados. Se esta transação liquidou uma parcela, o saldo pendente será recalculado. O pagamento original e o estorno ficam no histórico.</p><p className="mt-3 text-xs text-ink-3">O estorno será registrado na data de hoje, que precisa estar em um período aberto.</p><label className="mt-5 block text-sm font-medium">Motivo do estorno<Textarea disabled={salvando} maxLength={300} value={motivoEstorno} onChange={e => setMotivoEstorno(e.target.value)} className="mt-1.5 min-h-24 w-full rounded-lg border border-border p-3 font-normal" /></label><div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-end"><Button variant="outline" disabled={salvando} onClick={() => setEstornando(null)}>Manter transação</Button><Button variant="destructive" disabled={salvando || motivoEstorno.trim().length < 5} onClick={() => { void confirmarEstorno(); }} aria-busy={salvando || undefined}>{salvando && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}{salvando ? "Estornando…" : "Confirmar estorno"}</Button></div></div></Modal>}
   </PaginaFinanceira>;
 }

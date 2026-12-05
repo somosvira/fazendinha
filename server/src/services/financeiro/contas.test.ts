@@ -71,9 +71,9 @@ describe("contas financeiras", () => {
 
   it("extrato geral filtra pela propriedade da conta e ordena por data e movimento", async () => {
     await listarExtratoGeral(2);
-    expect(mocks.movimentosFindMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { conta: { propriedadeId: 2, propriedade: { modoFinanceiro: "CONTAS" } } }, orderBy: [{ transacao: { data: "desc" } }, { seq: "desc" }] }));
+    expect(mocks.movimentosFindMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { transacao: { propriedade: { modoFinanceiro: "CONTAS" } }, conta: { propriedadeId: 2, propriedade: { modoFinanceiro: "CONTAS" } } }, orderBy: [{ transacao: { data: "desc" } }, { seq: "desc" }] }));
     await listarExtratoGeral(null);
-    expect(mocks.movimentosFindMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { conta: { propriedade: { modoFinanceiro: "CONTAS" } } } }));
+    expect(mocks.movimentosFindMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { transacao: { propriedade: { modoFinanceiro: "CONTAS" } }, conta: { propriedade: { modoFinanceiro: "CONTAS" } } } }));
   });
 
   it("inclui a transação revertida (com id, tipo, descrição e operação) nos extratos individual e geral", async () => {
@@ -82,7 +82,7 @@ describe("contas financeiras", () => {
     expect(mocks.movimentosFindMany).toHaveBeenLastCalledWith(expect.objectContaining({ include: { transacao } }));
     await listarExtratoGeral(null);
     expect(mocks.movimentosFindMany).toHaveBeenLastCalledWith(expect.objectContaining({
-      include: { conta: { select: { id: true, nome: true, instituicao: true } }, transacao },
+      include: { conta: { select: { id: true, nome: true, instituicao: true, propriedadeId: true } }, transacao },
     }));
   });
 

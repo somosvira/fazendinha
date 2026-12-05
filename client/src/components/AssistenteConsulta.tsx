@@ -410,10 +410,15 @@ export function AssistenteConsulta({
       setCarregandoConfig(true);
       setRevisao(atual => atual + 1);
     };
+    const revalidarDeOutraAba = (evento: StorageEvent) => {
+      if (evento.key === EVENTO_CONFIGURACAO_GASTOS) revalidar();
+    };
     window.addEventListener(EVENTO_CONFIGURACAO_GASTOS, revalidar);
+    window.addEventListener("storage", revalidarDeOutraAba);
     window.addEventListener("focus", revalidarNoFoco);
     return () => {
       window.removeEventListener(EVENTO_CONFIGURACAO_GASTOS, revalidar);
+      window.removeEventListener("storage", revalidarDeOutraAba);
       window.removeEventListener("focus", revalidarNoFoco);
     };
   }, [aberto, ativo, cancelarPendentes]);

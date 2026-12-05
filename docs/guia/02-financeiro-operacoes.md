@@ -8,11 +8,15 @@ Essas entidades são separadas porque suas datas e seus efeitos podem ser difere
 
 ## Acompanhar gastos por sítio
 
-Em **Financeiro → Configurações → Modo de operação**, selecione o sítio. Quem tem permissão para gerenciar acessos pode escolher **Gastos** e cadastrar os nomes de banco que a equipe usa como referência. Digite um nome por vez. Ele aparece logo abaixo do campo. Use **Adicionar** ou Enter para escrever o próximo e o **×** para remover um nome. Clique em **Salvar configuração** para aplicar a lista ao sítio. O modo **Contas** é o padrão dos sítios existentes.
+Em **Financeiro → Configurações → Modo de operação**, selecione o sítio. Quem tem permissão para gerenciar acessos pode escolher **Gastos** e cadastrar os nomes de banco que a equipe usa como referência. Digite um nome por vez. Ele aparece logo abaixo do campo. Use **Adicionar** ou Enter para escrever o próximo e o **×** para remover um nome. Clique em **Salvar configuração** para aplicar a lista ao sítio. O modo **Contas** é o padrão dos sítios existentes. Ao passar um sítio para **Gastos**, os saldos e os vínculos com contas desse sítio deixam de aparecer nas consultas. Os pagamentos, os recebimentos e o banco de referência informado na baixa continuam no histórico. Se uma transação antiga usou uma conta de outro sítio, o vínculo fica visível apenas quando ambos usam **Contas**. O saldo de uma conta autorizada continua considerando todos os seus movimentos.
 
 Se outra pessoa salvar uma alteração enquanto a configuração estiver aberta, use **Comparar com a configuração salva**. A tela conserva a sua edição e mostra o modo e os bancos que estão em vigor. Escolha **Usar configuração salva** para adotar a versão atual ou **Salvar minha edição** depois de conferir as diferenças.
 
 No modo Gastos, abra uma compra ou serviço, informe os itens e valores e anexe a nota fiscal à operação. A condição de pagamento define as parcelas e os vencimentos. Ao confirmar um valor pago, **Banco (opcional)** identifica a origem apenas daquele pagamento. Deixe em branco quando souber que houve pagamento e desconhecer o banco. O registro fica quitado do mesmo modo.
+
+No Consolidado com um único sítio ativo, as operações novas usam esse sítio, inclusive quando a sede está inativa. O modo financeiro, o rascunho e os documentos seguem o mesmo destino. Para escolher o destino entre vários sítios ativos, use o seletor no topo da tela.
+
+Na correção de uma compra, os novos anexos vão para a ficha da operação corrigida. Se um arquivo falhar após a confirmação, use **Reenviar documentos pendentes**. A correção já está registrada. Se você tiver saído da tela, abra a ficha da correção e escolha **Anexar nota fiscal**.
 
 Para uma compra de ração de R$ 3.000, com três parcelas iguais e a primeira paga no ato, informe R$ 1.000 no pagamento parcial e programe duas parcelas de R$ 1.000. A ficha identifica as três parcelas. Em **Compromissos**, abra a segunda para registrar o pagamento quando ele ocorrer.
 
@@ -26,13 +30,15 @@ O gasto entra na análise de compras pela data do negócio. Cada pagamento entra
 
 ### Consultar o Balanço
 
-No modo **Gastos**, abra **Financeiro → Balanço**. No app instalado no celular, abra **Mais → Balanço**. Escolha o período e use **Filtros** para selecionar o banco de referência ou o tipo de lançamento. **Sem banco informado** inclui os pagamentos e recebimentos cujo banco de referência ficou em branco. Quando o consolidado reúne modos diferentes, selecione um sítio em Gastos para consultar o Balanço.
+No modo **Gastos**, abra **Financeiro → Balanço**. No app instalado no celular, abra **Mais → Balanço**. Escolha o período e use **Filtros** para selecionar o banco de referência ou o tipo de lançamento. Grafias como **Sicoob** e **SICOOB** entram no mesmo filtro. Cada linha conserva o nome registrado no pagamento ou recebimento. **Sem banco informado** inclui os pagamentos e recebimentos cujo banco de referência ficou em branco. Quando o consolidado reúne modos diferentes, selecione um sítio em Gastos para consultar o Balanço.
 
 O **Resultado de caixa** é o valor recebido menos o valor pago no período. Numa venda de leite de R$ 5.000 com R$ 4.000 recebidos, entram R$ 4.000 no Balanço. O restante entra quando o laticínio pagar. O estorno reduz o total da mesma natureza na data em que ocorreu. O resultado de caixa e o lucro da atividade medem coisas diferentes. O cálculo do lucro depende também das receitas e dos custos atribuídos ao período.
 
 Use **Linhas** para acompanhar o acumulado e **Barras** para comparar os valores de cada dia ou mês. A tabela mostra 15 lançamentos por página. O gráfico e os totais consideram todos os lançamentos do período que atendem à busca e aos filtros. Você pode trocar de página para conferir os demais valores. Clique em um lançamento vinculado a uma operação para abrir a ficha completa. Use **Balanço** no topo da ficha para voltar à mesma linha com os filtros aplicados. Se o lançamento for avulso ou se o seu perfil só permitir consultar o Balanço, a linha abre o detalhe do lançamento.
 
-Uma parcela de R$ 1.000 com uma baixa de R$ 400 mostra quanto já foi pago e os R$ 600 a pagar. No histórico da parcela, um estorno reabre o valor correspondente. Em **Visão geral**, abra **Pagamentos** ou **Recebimentos** para conferir os lançamentos do período, inclusive os registrados antes de uma troca de modo.
+Uma parcela de R$ 1.000 com uma baixa de R$ 400 mostra quanto já foi pago e os R$ 600 a pagar. Na lista de operações, **quitada** indica que todas as parcelas foram liquidadas. Uma operação com saldo exigível aparece como **a pagar** ou **a receber**. No histórico da parcela, um estorno reabre o valor correspondente. Em **Visão geral**, abra **Pagamentos** ou **Recebimentos** para conferir os lançamentos do período, inclusive os registrados antes de uma troca de modo.
+
+O histórico conserva a data, o valor do pagamento e o banco de referência informado. Para ver o vínculo de uma baixa antiga com uma conta financeira, é preciso ter permissão de visualizar valores no Financeiro e os sítios da baixa e da conta precisam usar o modo **Contas**.
 
 Em **Operações → Pagamentos e recebimentos avulsos**, escolha o sítio ao registrar pelo Consolidado com vários sítios. O campo **Banco (opcional)** oferece os nomes do sítio escolhido. Se um banco usado em um rascunho for removido da configuração, selecione outro ou **Nenhum informado** antes de confirmar. O histórico dos pagamentos já registrados conserva o nome original.
 

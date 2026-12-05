@@ -50,6 +50,14 @@ export async function propriedadePrincipalId(db: Pick<Prisma.TransactionClient, 
   return p.id;
 }
 
+/** Destino padrão de novas operações. Os fatos legados conservam a propriedade principal histórica. */
+export async function propriedadeAtivaPadraoId(): Promise<number | null> {
+  const propriedade = await prisma.propriedade.findFirst({
+    where: { ativo: true }, orderBy: [{ principal: "desc" }, { id: "asc" }], select: { id: true },
+  });
+  return propriedade?.id ?? null;
+}
+
 // Escopo default de leitura quando NÃO há request HTTP para consultar (ex.:
 // mensagens do WhatsApp): um ativo define o sítio; vários ativos usam o consolidado.
 export async function escopoPadraoLeitura(): Promise<number | null> {
@@ -154,9 +162,15 @@ export async function editarPropriedade(id: number, input: PropriedadeInput): Pr
 }
 
 // Escopo de ESCRITA: id explícito no payload → header/query (site ativo) → principal.
-export async function resolverEscopoEscrita(c: Context, explicitoId?: number | null): Promise<number> {
-  if (explicitoId != null) return explicitoId;
+export async function resolverEscopoEscrita(c: Context, explicitoId?: number | null, destino?: "ATIVO" | "PREFERIR_ATIVO"): Promise<number> {
   const raw = c.req.header("X-Propriedade-Id") ?? c.req.query("propriedadeId");
-  if (raw != null && raw !== "") return parseEscopoIdHeader(raw);
+  const id = explicitoId ?? (raw ? parseEscopoIdHeader(raw) : null);
+  if (destino === "ATIVO") {
+    const ativo = id == null ? await propriedadeAtivaPadraoId() : (await prisma.propriedade.findFirst({ where: { id, ativo: true }, select: { id: true } }))?.id;
+    if (ativo == null) throw new PropriedadeError("ESCOPO_INVALIDO", "Selecione um sítio ativo para continuar");
+    return ativo;
+  }
+  if (id != null) return id;
+  if (destino === "PREFERIR_ATIVO") return await propriedadeAtivaPadraoId() ?? propriedadePrincipalId();
   return propriedadePrincipalId();
 }

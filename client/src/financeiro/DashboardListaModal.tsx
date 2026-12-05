@@ -1,3 +1,4 @@
+import { modoFinanceiroVigente, revisaoFinanceira, usePrivacidadeFinanceira, vinculoBancarioVigente } from "./privacidadeFinanceira";
 import { useEffect, useState } from "react";
 import { linkTransacaoAvulsa } from "./navegacao";
 import { navegarPara } from "../router";
@@ -20,9 +21,11 @@ export type TipoListaDashboard = "recebimentos" | "pagamentos" | "pagar" | "rece
 const TITULOS = { recebimentos: "Últimos recebimentos", pagamentos: "Últimos pagamentos", pagar: "Compromissos a pagar", receber: "Compromissos a receber" };
 const POR_PAGINA = 15;
 
-type Consulta = { chave: string; dados: LancamentoRealizado[]; erro?: never } | { chave: string; erro: string; dados?: never };
+type Consulta = { chave: string; revisao: number; dados: LancamentoRealizado[]; erro?: never } | { chave: string; erro: string; dados?: never; revisao?: never };
 
-function LinhaRealizada({ item, inicio, fim }: { item: LancamentoRealizado; inicio: string; fim: string }) {
+function LinhaRealizada({ item, inicio, fim, referenciaVisivel, contaVisivel }: {
+  item: LancamentoRealizado; inicio: string; fim: string; referenciaVisivel: boolean; contaVisivel: boolean;
+}) {
   const { transacao, conta, contaId, movimentoId } = item;
   const usuario = getUsuario();
   const podeAbrirOperacao = !usuario || podeAcessarTab(usuario, "lancar");
@@ -35,8 +38,8 @@ function LinhaRealizada({ item, inicio, fim }: { item: LancamentoRealizado; inic
       <strong className={`tabular-nums ${Number(item.valorRealizado) < 0 ? "text-destructive" : item.campo === "entradas" ? "text-[var(--pos)]" : ""}`}>{brl(item.valorRealizado)}</strong>
     </div>
     <p className="mt-1 break-words text-xs text-muted-foreground">
-      {[dataBR(transacao.data), transacao.bancoReferencia, transacao.parceiro?.nome, situacao].filter(Boolean).join(" · ")}
-      {conta && <>{" · "}{contaId && movimentoId
+      {[dataBR(transacao.data), referenciaVisivel ? transacao.bancoReferencia : null, transacao.parceiro?.nome, situacao].filter(Boolean).join(" · ")}
+      {contaVisivel && conta && <>{" · "}{contaId && movimentoId
         ? <LinkConta contaId={contaId} movimentoId={movimentoId} nome={conta.nome} periodo={{ inicio, fim }} />
         : conta.nome}</>}
     </p>
@@ -58,18 +61,20 @@ export function DashboardListaModal({ tipo, inicio, fim, pendentes, onClose }: {
   const [selecionado, setSelecionado] = useState<Compromisso | null>(null);
   const realizado = tipo === "recebimentos" || tipo === "pagamentos";
   const podeVerValores = podeVerValoresFinanceiros();
-  const chave = `${getPropriedadeAtiva()}:${tipo}:${inicio}:${fim}:${tentativa}`;
+  const privacidade = usePrivacidadeFinanceira();
+  const sitio = getPropriedadeAtiva();
+  const revisao = revisaoFinanceira(privacidade);
+  const chave = `${sitio}:${tipo}:${inicio}:${fim}:${tentativa}`;
   useEffect(() => {
     let vigente = true;
-    setPagina(1);
-    setSelecionado(null);
     if (realizado && podeVerValores) listarLancamentosRealizados(inicio, fim)
-      .then(dados => { if (vigente) setConsulta({ chave, dados }); })
+      .then(dados => { if (vigente) setConsulta({ chave, dados, revisao }); })
       .catch(falha => {
         if (vigente) setConsulta({ chave, erro: falha instanceof Error ? falha.message : String(falha) });
       });
     return () => { vigente = false; };
-  }, [chave, inicio, fim, realizado, podeVerValores]);
+  }, [chave, inicio, fim, realizado, podeVerValores, revisao]);
+  useEffect(() => { setPagina(1); setSelecionado(null); }, [chave]);
 
   const atual = consulta?.chave === chave ? consulta : null;
   const compromissos = pendentes.filter(item => item.tipo === (tipo === "pagar" ? "PAGAR" : "RECEBER")).sort((a, b) => a.dataVencimento.localeCompare(b.dataVencimento) || a.seq - b.seq);
@@ -83,7 +88,12 @@ export function DashboardListaModal({ tipo, inicio, fim, pendentes, onClose }: {
         <p className="mb-3 text-xs text-muted-foreground">{realizado ? "Mais recentes primeiro · estornos deduzidos na data do registro · transferências excluídas" : "Ordenados por vencimento · saldo ainda pendente"}</p>
         {!total ? <p role="status" className="py-4">Nenhum item no período selecionado.</p> : <ul className="divide-y divide-border">
           {realizado
-            ? relevantes.slice(deslocamento, deslocamento + POR_PAGINA).map(item => <LinhaRealizada key={item.id} item={item} inicio={inicio} fim={fim} />)
+            ? relevantes.slice(deslocamento, deslocamento + POR_PAGINA).map(item => {
+              const id = item.propriedadeId ?? sitio;
+              const modo = modoFinanceiroVigente(privacidade, id);
+              const atualizada = !privacidade || (modo != null && revisaoFinanceira(privacidade, id) <= (atual?.revisao ?? 0));
+              return <LinhaRealizada key={item.id} item={item} inicio={inicio} fim={fim} referenciaVisivel={atualizada} contaVisivel={vinculoBancarioVigente(privacidade, id, item.conta?.propriedadeId ?? null, atual?.revisao ?? 0)} />;
+            })
             : compromissos.slice(deslocamento, deslocamento + POR_PAGINA).map(item => <li key={item.id}>
               <Button variant="ghost" className="h-auto w-full flex-col items-start gap-1 whitespace-normal px-0 py-3 text-left" onClick={() => setSelecionado(item)}>
                 <span className="flex w-full flex-wrap justify-between gap-2"><strong className="min-w-0 flex-1 break-words">{tituloCompromisso(item)}</strong><strong className="tabular-nums">{brl(item.saldoPendente)}</strong></span>

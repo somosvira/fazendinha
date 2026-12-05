@@ -7,7 +7,7 @@ import { auditar, FinanceiroError, traduzirConflitoUnico } from "./regras.js";
 import { identidadeBancaria, identidadeBancariaDaAlteracao } from "./contas-semelhantes.calc.js";
 import { auditarConfirmacaoContaSemelhanteTx, conferirContasSemelhantesTx, travarCadastroContasTx } from "./contas-semelhantes.js";
 import type { contaSchema, patchContaSchema } from "./schemas.js";
-import { exigirModoContas, lerConfiguracaoGastosTx, propriedadeComContas } from "./configuracao-gastos.js";
+import { exigirModoContas, lerConfiguracaoGastosTx, movimentosContaVisiveis, propriedadeComContas } from "./configuracao-gastos.js";
 
 const CONFLITOS = { nome: "Já existe uma conta com este nome nesta propriedade" };
 
@@ -26,13 +26,18 @@ export async function listarContas(propriedadeId?: number | null, incluirInativa
     where: { propriedade: propriedadeComContas, ...(propriedadeId ? { propriedadeId } : {}), ...(!incluirInativas ? { ativo: true } : {}) },
     include: {
       movimentos: {
-        select: { direcao: true, valor: true, transacao: { select: { data: true, descricao: true, tipo: true } } },
+        select: { direcao: true, valor: true, transacao: { select: { data: true, descricao: true, tipo: true, propriedadeId: true, propriedade: { select: { modoFinanceiro: true } } } } },
         orderBy: [{ transacao: { data: "desc" } }, { seq: "desc" }],
       },
     },
     orderBy: [{ ativo: "desc" }, { ordem: "asc" }, { nome: "asc" }],
   });
-  return contas.map(({ movimentos, ...conta }) => ({ ...comResumo(conta, movimentos), ultimaOperacao: movimentos[0]?.transacao ?? null }));
+  return contas.map(({ movimentos, ...conta }) => {
+    // O saldo da conta autorizada segue o razão inteiro. Somente o vínculo descritivo depende dos dois sítios.
+    const ultima = movimentos.find(m => m.transacao?.propriedade.modoFinanceiro === "CONTAS")?.transacao;
+    const ultimaOperacao = ultima ? { descricao: ultima.descricao, data: ultima.data, tipo: ultima.tipo, propriedadeId: ultima.propriedadeId } : null;
+    return { ...comResumo(conta, movimentos), ultimaOperacao };
+  });
 }
 
 export async function resumoSaldos(propriedadeId?: number | null) {
@@ -141,7 +146,7 @@ export async function listarExtrato(contaId: string, propriedadeId: number | nul
   return prisma.movimentoConta.findMany({
     where: {
       contaId, conta: contaVisivel,
-      transacao: { ...(inicio || fim ? { data: { ...(inicio ? { gte: inicio } : {}), ...(fim ? { lte: fim } : {}) } } : {}) },
+      transacao: { ...movimentosContaVisiveis.where.transacao, ...(inicio || fim ? { data: { ...(inicio ? { gte: inicio } : {}), ...(fim ? { lte: fim } : {}) } } : {}) },
     },
     include: { transacao: { include: { parceiro: true, operacao: true, reversaoDe: { select: { id: true, tipo: true, descricao: true, operacaoId: true } } } } },
     orderBy: [{ transacao: { data: "desc" } }, { seq: "desc" }],
@@ -150,8 +155,8 @@ export async function listarExtrato(contaId: string, propriedadeId: number | nul
 
 export async function listarExtratoGeral(propriedadeId: number | null) {
   return prisma.movimentoConta.findMany({
-    where: { conta: { propriedade: propriedadeComContas, ...(propriedadeId != null ? { propriedadeId } : {}) } },
-    include: { conta: { select: { id: true, nome: true, instituicao: true } }, transacao: { include: { parceiro: true, operacao: true, reversaoDe: { select: { id: true, tipo: true, descricao: true, operacaoId: true } } } } },
+    where: { ...movimentosContaVisiveis.where, conta: { propriedade: propriedadeComContas, ...(propriedadeId != null ? { propriedadeId } : {}) } },
+    include: { conta: { select: { id: true, nome: true, instituicao: true, propriedadeId: true } }, transacao: { include: { parceiro: true, operacao: true, reversaoDe: { select: { id: true, tipo: true, descricao: true, operacaoId: true } } } } },
     orderBy: [{ transacao: { data: "desc" } }, { seq: "desc" }],
   });
 }

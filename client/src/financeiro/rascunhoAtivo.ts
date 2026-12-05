@@ -26,7 +26,7 @@ export type EstadoRascunhoAtivo = {
   conhecido: boolean;
   /** O formulário de nova operação está aberto, editando o rascunho. */
   editando: boolean;
-  recuperacao: { dados: RascunhoOperacao["dados"]; erro: string | null } | null;
+  recuperacao: { dados: RascunhoOperacao["dados"]; erro: string | null; propriedadeId?: number } | null;
 };
 
 let estado: EstadoRascunhoAtivo = { rascunho: null, conhecido: false, editando: false, recuperacao: null };
@@ -92,14 +92,14 @@ export function contextoEdicaoRascunho() {
   return () => contexto === contextoAtual();
 }
 
-export function guardarEdicaoRascunho(dados: RascunhoOperacao["dados"]) {
+export function guardarEdicaoRascunho(dados: RascunhoOperacao["dados"], propriedadeId?: number) {
   contextoRecuperacao = contextoAtual();
-  atualizar({ recuperacao: { dados, erro: null } });
+  atualizar({ recuperacao: { dados, erro: null, propriedadeId } });
 }
 
 export function concluirEdicaoRascunho(dados: RascunhoOperacao["dados"], erro: string | null = null) {
   if (contextoRecuperacao !== contextoAtual() || estado.recuperacao?.dados !== dados) return;
-  atualizar({ recuperacao: erro ? { dados, erro } : null });
+  atualizar({ recuperacao: erro ? { ...estado.recuperacao, erro } : null });
 }
 
 let filaSalvamento: Promise<unknown> = Promise.resolve();
@@ -111,8 +111,8 @@ export function enfileirarSalvamentoRascunho<T>(salvar: () => Promise<T>): Promi
 }
 
 
-export function atualizarDocumentosRascunho(alterar: (documentos: DocumentoFinanceiro[]) => DocumentoFinanceiro[]) {
-  if (!estado.rascunho) return;
+export function atualizarDocumentosRascunho(rascunhoId: string | null, alterar: (documentos: DocumentoFinanceiro[]) => DocumentoFinanceiro[]) {
+  if (!estado.rascunho || estado.rascunho.id !== rascunhoId) return;
   geracao += 1;
   atualizar({ rascunho: { ...estado.rascunho, documentos: alterar(estado.rascunho.documentos) } });
 }

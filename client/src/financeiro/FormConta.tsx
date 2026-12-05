@@ -1,3 +1,4 @@
+import { modoFinanceiroVigente, revisaoFinanceira, usePrivacidadeFinanceira } from "./privacidadeFinanceira";
 import { ConfirmacaoCiencia } from "@/components/ConfirmacaoCiencia";
 import { CampoInstituicao } from "./CampoInstituicao";
 import "./FormConta.css";
@@ -20,7 +21,15 @@ const CAMPOS_CAIXA = [["local", "Local", 120, "Ex.: Cofre do escritório"], ["re
 /* `conta === null` é criação. No PATCH só vão os campos que mudaram; saldo e
  * data de abertura nunca vão quando a conta já tem movimentos (o servidor
  * também recusa — aqui é só para a UI não oferecer o que não pode). */
-export function FormConta({ conta, aberto, ordemInicial = 0, onSalvo, onFechar }: { conta: Conta | null; aberto: boolean; ordemInicial?: number; onSalvo: () => Promise<void> | void; onFechar: () => void }) {
+export function FormConta({ conta: contaAtual, aberto, ordemInicial = 0, destinoNovo = null, onSalvo, onFechar }: { conta: Conta | null; aberto: boolean; ordemInicial?: number; destinoNovo?: number | null; onSalvo: () => Promise<void> | void; onFechar: () => void }) {
+  const privacidade = usePrivacidadeFinanceira();
+  const [contaInicial] = useState(contaAtual);
+  const conta = contaAtual ?? contaInicial;
+  const [sitio] = useState(() => conta?.propriedadeId ?? destinoNovo);
+  const modo = modoFinanceiroVigente(privacidade, sitio);
+  const revisao = revisaoFinanceira(privacidade, sitio);
+  const [revisaoInicial] = useState(revisao);
+  const podeEditar = !privacidade || modo === "CONTAS";
   const aberturaEditavel = !conta?.temMovimentos;
   const [nome, setNome] = useState(conta?.nome ?? "");
   const [tipo, setTipo] = useState<TipoConta>(conta?.tipo ?? "BANCO");
@@ -34,15 +43,16 @@ export function FormConta({ conta, aberto, ordemInicial = 0, onSalvo, onFechar }
   const [erroGeral, setErroGeral] = useState<string | null>(null);
   const { formulario, mensagem } = useErrosCadastro(erros, erroGeral);
   const [salvando, setSalvando] = useState(false);
-  const [confirmacao, setConfirmacao] = useState<{ conflito: ContasSemelhantes; gravar: (token?: string) => Promise<unknown> } | null>(null);
+  const [confirmacao, setConfirmacao] = useState<{ conflito: ContasSemelhantes; revisao: number; gravar: (token?: string) => Promise<unknown> } | null>(null);
   const emCurso = useRef(false);
-  const bloqueado = salvando || !!confirmacao;
+  const confirmacaoVigente = confirmacao && confirmacao.revisao === revisao ? confirmacao : null;
+  const bloqueado = salvando || !!confirmacaoVigente;
   const [tipoBancario, setTipoBancario] = useState<TipoBancario | "">(conta?.tipoBancario ?? "");
   const [extras, setExtras] = useState({ agencia: conta?.agencia ?? "", numeroConta: conta?.numeroConta ?? "", digito: conta?.digito ?? "", titular: conta?.titular ?? "", local: conta?.local ?? "", responsavel: conta?.responsavel ?? "", observacoes: conta?.observacoes ?? "" });
 
   const submeter = async (e: FormEvent) => {
     e.preventDefault();
-    if (emCurso.current || confirmacao) return;
+    if (!podeEditar || emCurso.current || confirmacaoVigente) return;
     // Campo vazio (só a dica "0,00" à mostra) vale saldo zero.
     const saldoInformado = saldoAbertura.trim() === "" ? "0" : saldoAbertura;
     const validacao = validarConta({ nome, saldoAbertura: saldoInformado, dataSaldoAbertura, tipo, instituicao, agencia: extras.agencia, numeroConta: extras.numeroConta, titular: extras.titular }, { aberturaEditavel });
@@ -72,7 +82,7 @@ export function FormConta({ conta, aberto, ordemInicial = 0, onSalvo, onFechar }
   };
 
   const salvar = async (gravar: (token?: string) => Promise<unknown>, token?: string) => {
-    if (emCurso.current) return;
+    if (!podeEditar || emCurso.current) return;
     emCurso.current = true;
     setSalvando(true);
     try {
@@ -81,7 +91,7 @@ export function FormConta({ conta, aberto, ordemInicial = 0, onSalvo, onFechar }
       await onSalvo();
     } catch (e) {
       if (e instanceof ApiError && e.code === "CONTA_SEMELHANTE" && e.contasSemelhantes) {
-        setConfirmacao({ conflito: e.contasSemelhantes, gravar });
+        setConfirmacao({ conflito: e.contasSemelhantes, revisao, gravar });
       } else {
         setConfirmacao(null);
         if (e instanceof ApiError && e.campo) setErros({ [e.campo]: e.message });
@@ -90,11 +100,18 @@ export function FormConta({ conta, aberto, ordemInicial = 0, onSalvo, onFechar }
     } finally { emCurso.current = false; setSalvando(false); }
   };
 
+  const valoresAtuais = JSON.stringify([nome, tipo, instituicao, instituicaoIspb, identificacao, saldoAbertura, dataSaldoAbertura, incluirNoSaldoGeral, tipoBancario, extras]);
+  const valoresIniciais = useRef(valoresAtuais);
+  const alterado = valoresIniciais.current !== valoresAtuais;
   const formId = "form-conta";
-  return <><PainelCadastro alteracoesExternas={instituicao !== (conta?.instituicao ?? "") || instituicaoIspb !== (conta?.instituicaoIspb ?? "")} erroRodape={mensagem} icon={Building2} bloqueado={bloqueado} aberto={aberto} titulo={conta ? `Editar ${conta.nome}` : "Nova conta"} onFechar={() => { if (!emCurso.current) onFechar(); }}
-    rodape={<><Button secondary onClick={onFechar} disabled={bloqueado}>Cancelar</Button><Button type="submit" form={formId} disabled={bloqueado} carregando={salvando}>{salvando ? "Salvando…" : conta ? "Salvar conta" : "Criar conta"}</Button></>}>
+  const titulo = !podeEditar ? "Cadastro de conta" : conta ? `Editar ${conta.nome}` : "Nova conta";
+  return <><PainelCadastro alteracoesExternas={alterado} erroRodape={podeEditar ? mensagem : undefined} icon={Building2} bloqueado={bloqueado} aberto={aberto} titulo={titulo} onFechar={() => { if (!emCurso.current) onFechar(); }}
+    rodape={fechar => <><Button secondary onClick={podeEditar ? onFechar : fechar} disabled={bloqueado}>{podeEditar ? "Cancelar" : "Fechar"}</Button>{podeEditar && <Button type="submit" form={formId} disabled={bloqueado} carregando={salvando}>{salvando ? "Salvando…" : conta ? "Salvar conta" : "Criar conta"}</Button>}</>}>
+    {!podeEditar && <p role="status">{privacidade?.erro ?? (modo === "GASTOS" ? "O sítio usa o modo Gastos. Os dados preenchidos estão preservados enquanto este formulário estiver aberto." : "Consultando o modo financeiro do sítio…")}</p>}
+    {podeEditar &&
     <form ref={formulario} id={formId} onInvalidCapture={(event) => { const campo = event.target; if (campo instanceof HTMLInputElement && campo.id === "conta-data") setErros({ dataSaldoAbertura: campo.validationMessage }); }} onSubmit={submeter} noValidate className="grid gap-5">
       <ErrorBox erro={erroGeral} />
+      {revisao !== revisaoInicial && <p role="status">O modo financeiro mudou. Revise os dados da conta antes de salvar.</p>}
       <fieldset disabled={bloqueado} className="grid gap-5">
       <section className="grid gap-4">
         <h3 className="text-sm font-semibold text-ink">Identificação da conta</h3>
@@ -137,15 +154,15 @@ export function FormConta({ conta, aberto, ordemInicial = 0, onSalvo, onFechar }
         {erros.observacoes && <p id="conta-observacoes-erro" role="alert" className="text-xs text-destructive">{erros.observacoes}</p>}
       </section>
       </fieldset>
-    </form>
+    </form>}
   </PainelCadastro>
-    {confirmacao && <ContaSemelhanteDialog
-      key={confirmacao.conflito.token}
-      conflito={confirmacao.conflito}
+    {podeEditar && confirmacaoVigente && <ContaSemelhanteDialog
+      key={confirmacaoVigente.conflito.token}
+      conflito={confirmacaoVigente.conflito}
       acao={conta ? "Salvar" : "Criar"}
       salvando={salvando}
       onRevisar={() => setConfirmacao(null)}
-      onConfirmar={(token) => { void salvar(confirmacao.gravar, token); }}
+      onConfirmar={(token) => { void salvar(confirmacaoVigente.gravar, token); }}
     />}
   </>;
 }

@@ -1,3 +1,4 @@
+import { contasVisiveis, modoFinanceiroVigente, revisaoFinanceira, usePrivacidadeFinanceira } from "./privacidadeFinanceira";
 import { ConfiguracaoModoFinanceiro } from "./ConfiguracaoModoFinanceiro";
 import { getPropriedadeAtiva } from "../propriedadeScope";
 import { possuiSitioComContas } from "./lib/modo-financeiro";
@@ -103,7 +104,11 @@ function mensagemDesativar(confirmacao: NonNullable<Confirmacao>) {
 }
 
 export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: permiteEditar = true, podeConfigurarModo = false }: { abaInicial?: Aba; podeEditar?: boolean; podeConfigurarModo?: boolean }) {
-  const [config, setConfig] = useState<Config | null>(null);
+  const privacidade = usePrivacidadeFinanceira();
+  const sitio = getPropriedadeAtiva();
+  const revisao = revisaoFinanceira(privacidade, sitio);
+  const [consulta, setConsulta] = useState<{ dados: Config; revisao: number } | null>(null);
+  const config = consulta && { ...consulta.dados, contas: contasVisiveis(consulta.dados.contas, privacidade, sitio, consulta.revisao) };
   const [erro, setErro] = useState<string | null>(null);
   const [abaPedida, setAba] = useState<Aba>(() => { const alvo = new URLSearchParams(window.location.search).get("aba"); return alvo === "modo" || alvo === "contas" || alvo === "parceiros" || alvo === "produtos" || alvo === "categorias" || alvo === "grupos" || alvo === "centros" ? alvo : abaInicial; });
   useEffect(() => {
@@ -111,7 +116,11 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
     window.addEventListener("popstate", restaurar);
     return () => window.removeEventListener("popstate", restaurar);
   }, []);
-  const mostraContas = config == null || possuiSitioComContas(config, getPropriedadeAtiva());
+  const ids = sitio != null ? [sitio] : Object.keys(privacidade?.modos ?? {}).map(Number);
+  const mostraContas = privacidade
+    ? ids.some(id => modoFinanceiroVigente(privacidade, id) === "CONTAS")
+    : config == null || possuiSitioComContas(config, sitio);
+  const destinoContaNova = config?.propriedadeIdDestino ?? sitio;
   const aba = !mostraContas && abaPedida === "contas" ? "modo" : abaPedida;
   const podeEditar = permiteEditar && (aba !== "contas" || podeVerValoresFinanceiros());
   const [painel, setPainel] = useState<Painel>(null);
@@ -134,8 +143,15 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
     catch (e) { setConfirmando(null); setErro(e instanceof Error ? e.message : String(e)); }
     finally { emCurso.current = false; setProcessando(false); }
   };
-  const carregar = useCallback(() => { setErro(null); return obterConfiguracoesFinanceiras().then(setConfig).catch((e) => setErro(e.message)); }, []);
-  useEffect(() => { carregar(); }, [carregar]);
+  const pedidos = useRef(0);
+  const carregar = useCallback(() => {
+    const pedido = ++pedidos.current;
+    setErro(null);
+    return obterConfiguracoesFinanceiras().then(dados => {
+      if (pedido === pedidos.current) setConsulta({ dados, revisao });
+    }).catch(e => { if (pedido === pedidos.current) setErro(e.message); });
+  }, [revisao]);
+  useEffect(() => { void carregar(); return () => { pedidos.current++; }; }, [carregar]);
 
   const edicaoProdutos = useRascunhoConsulta({ fornecedor: filtroFornecedor, centro: filtroCentro, uso: filtroUso }, { fornecedor: "", centro: "", uso: "" }, v => { setFiltroFornecedor(v.fornecedor); setFiltroCentro(v.centro); setFiltroUso(v.uso); });
   if (!config) return <PaginaSemDados titulo="Configurações financeiras" descricao="" label="Carregando configurações financeiras" erro={erro} onTentarNovamente={() => { void carregar(); }} />;
@@ -206,7 +222,7 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
   };
   const aoSalvar = async () => { setPainel(null); await carregar(); };
 
-  const contaSelecionada = painel?.entidade === "conta" && painel.modo === "editar" ? config.contas.find((c) => c.id === painel.id) ?? null : null;
+  const contaSelecionada = painel?.entidade === "conta" && painel.modo === "editar" ? consulta?.dados.contas.find((c) => c.id === painel.id) ?? null : null;
   const parceiroEmConsulta = parceiroConsultaId ? config.parceiros.find(p => p.id === parceiroConsultaId) : null;
   const parceiroSelecionado = painel?.entidade === "parceiro" && painel.modo === "editar" ? config.parceiros.find((p) => p.id === painel.id) ?? null : null;
   const produtosCadastro = config.produtosCadastro ?? config.produtos;
@@ -232,6 +248,7 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
     : aba === "grupos" ? <Button disabled={processando} onClick={() => abrirNovo("grupo")}><Plus size={16} /> Novo grupo</Button>
     : <Button disabled={processando} onClick={() => abrirNovo(aba === "contas" ? "conta" : aba === "parceiros" ? "parceiro" : aba === "produtos" ? "produto" : "centro")}><Plus size={16} /> {aba === "contas" ? "Nova conta" : aba === "parceiros" ? "Novo parceiro" : aba === "produtos" ? "Novo produto" : "Novo centro de custo"}</Button>;
 
+  const exibirConfirmacao = !!confirmando && (confirmando.tipo !== "conta" || config.contas.some(conta => conta.id === confirmando.item.id));
   return <PaginaFinanceira colorida><div className="financeiro-configuracoes">
     <PageHeader titulo="Configurações financeiras" acao={podeEditar ? acao : undefined} />
     <ErrorBox erro={erro} />
@@ -253,8 +270,8 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
       </TabsContent>
     </Tabs>
 
-    {painel?.entidade === "conta" && <FormConta key={chavePainel} aberto conta={contaSelecionada} ordemInicial={config.contas.reduce((maior, conta) => Math.max(maior, conta.ordem ?? 0), -1) + 1} onSalvo={aoSalvar} onFechar={() => setPainel(null)} />}
-    {reativacao && <ContaSemelhanteDialog
+    {painel?.entidade === "conta" && <FormConta key={chavePainel} aberto conta={contaSelecionada} destinoNovo={destinoContaNova} ordemInicial={config.contas.reduce((maior, conta) => Math.max(maior, conta.ordem ?? 0), -1) + 1} onSalvo={aoSalvar} onFechar={() => setPainel(null)} />}
+    {reativacao && config.contas.some(conta => conta.id === reativacao.id) && <ContaSemelhanteDialog
       key={reativacao.conflito.token}
       conflito={reativacao.conflito}
       acao="Reativar"
@@ -270,7 +287,7 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
     {painel?.entidade === "centro" && <FormCentroCusto key={chavePainel} centro={centroSelecionado} ordemInicial={config.centrosCusto.reduce((maior, centro) => Math.max(maior, centro.ordem), -1) + 1} onSalvo={aoSalvar} onFechar={() => setPainel(null)} />}
 
     <ConfirmDialog
-      open={confirmando !== null}
+      open={exibirConfirmacao}
       title={confirmando ? `Desativar ${confirmando.item.nome}?` : ""}
       message={confirmando ? mensagemDesativar(confirmando) : ""}
       confirmLabel="Desativar"

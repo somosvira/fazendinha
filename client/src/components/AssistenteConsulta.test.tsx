@@ -252,7 +252,7 @@ it("reabre conversa salva sem reativar proposta antiga", async () => {
     screen.queryByRole("button", { name: "Gravar pesagem" }),
   ).toBeNull();
 });
-it("troca para Gastos retira título do histórico imediatamente e descarta a leitura antiga pendente", async () => {
+it.each(["mesma aba", "outra aba"])("troca para Gastos na %s retira título e descarta a leitura antiga pendente", async (origem) => {
   const segredo = "Saldo do Banco privado de R$ 999,00";
   vi.mocked(api.listarConversasAssistente).mockResolvedValueOnce([
     { id: "saldo", titulo: segredo, atualizadoEm: "2026-11-02" },
@@ -267,7 +267,9 @@ it("troca para Gastos retira título do histórico imediatamente e descarta a le
   vi.mocked(api.obterConfiguracaoAssistente).mockResolvedValueOnce({
     ...config, contextoHistorico: "gastos", consultas: ["resumo"],
   });
-  fireEvent(window, new Event(EVENTO_CONFIGURACAO_GASTOS));
+  fireEvent(window, origem === "mesma aba" ? new Event(EVENTO_CONFIGURACAO_GASTOS) : new StorageEvent("storage", {
+    key: EVENTO_CONFIGURACAO_GASTOS, newValue: JSON.stringify({ propriedadeId: 1, modo: "GASTOS" }),
+  }));
   expect(screen.queryByText(segredo)).toBeNull();
   expect(leituraAntiga.aborted).toBe(true);
   await act(async () => concluir({ revisao: 1, mensagens: [{ pergunta: segredo, resposta }] }));

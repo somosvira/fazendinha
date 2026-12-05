@@ -21,7 +21,7 @@ import { normalizarComposicao, rotuloComposicao } from "../pecuaria/rebanho/comp
 import { timeoutTransacaoAnimais, transacaoPecuaria } from "../pecuaria/transacao.js";
 import { prefixarCampoErro, resolverProdutoIdTx } from "../estoque/produtos-catalogo.js";
 import { unidadePorRotulo } from "../estoque/produtos-catalogo.calc.js";
-import { exigirModoContas, lerConfiguracaoGastosTx, movimentosContaVisiveis, operacoesBancarias, resolverVinculoFinanceiro } from "./configuracao-gastos.js";
+import { exigirModoContas, lerConfiguracaoGastosTx, movimentosContaVisiveis, operacoesBancarias, podeExporVinculoBancario, resolverVinculoFinanceiro } from "./configuracao-gastos.js";
 
 type OperacaoInput = z.infer<typeof operacaoSchema> & { propriedadeId: number; usuarioId?: number | null };
 type LiquidacaoInput = z.infer<typeof liquidacaoSchema> & { usuarioId?: number | null; propriedadeId?: number };
@@ -775,6 +775,34 @@ export async function estornarOperacao(id: string, motivo: string, contexto: Con
   });
 }
 
+const incluirTransacaoOperacao = {
+  propriedade: { select: { modoFinanceiro: true } },
+  movimentos: { include: { conta: { select: { id: true, nome: true, propriedadeId: true, propriedade: { select: { modoFinanceiro: true } } } } } },
+  reversaoDe: { select: { id: true, tipo: true, status: true, data: true, descricao: true } },
+  revertidaPor: { select: { id: true, tipo: true, status: true, data: true, descricao: true } },
+} as const satisfies Prisma.TransacaoFinanceiraInclude;
+
+type TransacaoOperacao = Prisma.TransacaoFinanceiraGetPayload<{ include: typeof incluirTransacaoOperacao }>;
+
+function apresentarTransacaoOperacao(transacao: TransacaoOperacao, autorizado: boolean) {
+  const { propriedade, movimentos, ...dados } = transacao;
+  return { ...dados, movimentos: movimentos.flatMap(({ conta, ...movimento }) =>
+    podeExporVinculoBancario(autorizado, propriedade.modoFinanceiro, conta.propriedade.modoFinanceiro)
+      ? [{ ...movimento, conta: { id: conta.id, nome: conta.nome, propriedadeId: conta.propriedadeId } }] : []) };
+}
+
+function apresentarTransacoesOperacao(operacao: Prisma.OperacaoGetPayload<{ include: typeof includeOperacao }>, autorizado: boolean) {
+  return {
+    transacoes: operacao.transacoes.map(transacao => apresentarTransacaoOperacao(transacao, autorizado)),
+    compromissos: operacao.compromissos.map(compromisso => ({
+      ...compromisso,
+      liquidacoes: compromisso.liquidacoes.map(liquidacao => ({
+        ...liquidacao, transacao: apresentarTransacaoOperacao(liquidacao.transacao, autorizado),
+      })),
+    })),
+  };
+}
+
 const includeOperacao = Prisma.validator<Prisma.OperacaoInclude>()({
   propriedade: { select: { modoFinanceiro: true } },
   versaoComercialLeite: { select: versaoComercialLeitePublica },
@@ -786,24 +814,14 @@ const includeOperacao = Prisma.validator<Prisma.OperacaoInclude>()({
     include: {
       liquidacoes: {
         include: {
-          transacao: {
-            include: {
-              movimentos: { ...movimentosContaVisiveis, include: { conta: { select: { id: true, nome: true } } } },
-              reversaoDe: { select: { id: true, tipo: true, status: true, data: true, descricao: true } },
-              revertidaPor: { select: { id: true, tipo: true, status: true, data: true, descricao: true } },
-            },
-          },
+          transacao: { include: incluirTransacaoOperacao },
         },
         orderBy: [{ transacao: { data: "asc" } }, { transacao: { seq: "asc" } }],
       },
     },
   },
   transacoes: {
-    include: {
-      movimentos: { ...movimentosContaVisiveis, include: { conta: { select: { id: true, nome: true } } } },
-      reversaoDe: { select: { id: true, tipo: true, status: true, data: true, descricao: true } },
-      revertidaPor: { select: { id: true, tipo: true, status: true, data: true, descricao: true } },
-    },
+    include: incluirTransacaoOperacao,
     orderBy: [{ data: "asc" }, { seq: "asc" }],
   },
   movimentosEstoque: { include: { revertidoPor: { select: { id: true } }, produto: { select: { id: true, nome: true, unidade: true } } } },
@@ -861,7 +879,8 @@ function detalheTransferencias(movimentos: MovimentoDetalhe[]) {
   });
 }
 
-function resumoCancelamento(operacao: Prisma.OperacaoGetPayload<{ include: typeof includeOperacao }>) {
+function resumoCancelamento(operacao: Pick<Prisma.OperacaoGetPayload<{ include: typeof includeOperacao }>, "movimentosEstoque" | "documentos">
+  & ReturnType<typeof apresentarTransacoesOperacao>) {
   const compromissos = operacao.compromissos
     .filter((compromisso) => compromisso.status !== "CANCELADO")
     .map(valoresCompromisso)
@@ -869,14 +888,14 @@ function resumoCancelamento(operacao: Prisma.OperacaoGetPayload<{ include: typeo
   const transacoes = operacao.transacoes
     .filter((transacao) => transacao.tipo !== "REVERSAO" && transacao.status === "CONFIRMADA" && !transacao.revertidaPor)
     .map((transacao) => ({
-      id: transacao.id, tipo: transacao.tipo, data: transacao.data, valorTotal: transacao.valorTotal,
+      id: transacao.id, propriedadeId: transacao.propriedadeId, tipo: transacao.tipo, data: transacao.data, valorTotal: transacao.valorTotal,
       bancoReferencia: transacao.bancoReferencia, semMovimentoConta: transacao.semMovimentoConta,
       movimentos: transacao.movimentos.map((movimento) => ({ id: movimento.id, contaId: movimento.contaId, conta: movimento.conta, valor: movimento.valor, direcaoInversa: movimento.direcao === "ENTRADA" ? "SAIDA" : "ENTRADA" })),
     }));
   const estoque = operacao.movimentosEstoque
     .filter((movimento) => movimento.status === "CONFIRMADO" && !movimento.reversaoDeId && !movimento.revertidoPor)
     .map((movimento) => ({ id: movimento.id, produtoId: movimento.produtoId, produtoNome: movimento.produto.nome, quantidade: movimento.quantidade, unidade: rotuloUnidade(movimento.produto.unidade), tipo: movimento.tipo }));
-  const impactosPorConta = new Map<string, { conta: { id: string; nome: string }; entrada: Prisma.Decimal; saida: Prisma.Decimal }>();
+  const impactosPorConta = new Map<string, { conta: { id: string; nome: string; propriedadeId: number }; entrada: Prisma.Decimal; saida: Prisma.Decimal }>();
   for (const transacao of transacoes) for (const movimento of transacao.movimentos) {
     const atual = impactosPorConta.get(movimento.contaId) ?? { conta: movimento.conta, entrada: new Prisma.Decimal(0), saida: new Prisma.Decimal(0) };
     if (movimento.direcaoInversa === "ENTRADA") atual.entrada = atual.entrada.plus(movimento.valor); else atual.saida = atual.saida.plus(movimento.valor);
@@ -891,7 +910,7 @@ function resumoCancelamento(operacao: Prisma.OperacaoGetPayload<{ include: typeo
   };
 }
 
-export async function obterOperacao(id: string, propriedadeId?: number | null) {
+export async function obterOperacao(id: string, propriedadeId?: number | null, autorizado = false) {
   const operacao = await prisma.operacao.findFirst({ where: { id, ...(propriedadeId ? { propriedadeId } : {}) }, include: includeOperacaoDetalhe });
   if (!operacao) throw new FinanceiroError("NAO_ENCONTRADO", "Operação não encontrada");
   const valoresLeite = await valoresMovimentosLeiteTx(prisma, operacao.movimentosEstoque.filter(m => m.metodoValorizacao === METODO_LEITE).map(m => m.id));
@@ -918,17 +937,22 @@ export async function obterOperacao(id: string, propriedadeId?: number | null) {
     } : null,
   }));
   const { propriedade, ...dados } = operacao;
-  return { ...dados, modoFinanceiro: propriedade.modoFinanceiro, itens, perdas, procedimentosServico, transferencias: detalheTransferencias(operacao.movimentosEstoque), compromissos: operacao.compromissos.map(valoresCompromisso), resumoCancelamento: resumoCancelamento(operacao) };
+  const financeiro = apresentarTransacoesOperacao(operacao, autorizado);
+  return { ...dados, ...financeiro, modoFinanceiro: propriedade.modoFinanceiro, itens, perdas, procedimentosServico, transferencias: detalheTransferencias(operacao.movimentosEstoque), compromissos: financeiro.compromissos.map(valoresCompromisso), resumoCancelamento: resumoCancelamento({ ...operacao, ...financeiro }) };
 }
 
-export async function listarOperacoes(propriedadeId?: number | null, inicio?: Date, fim?: Date) {
+export async function listarOperacoes(propriedadeId?: number | null, inicio?: Date, fim?: Date, autorizado = false) {
   const operacoes = await prisma.operacao.findMany({
     where: { ...(propriedadeId ? { propriedadeId } : {}), ...(inicio || fim ? { data: { ...(inicio ? { gte: inicio } : {}), ...(fim ? { lte: fim } : {}) } } : {}) },
     include: includeOperacao,
     orderBy: [{ data: "desc" }, { numero: "desc" }],
   });
   const valores = await valoresMovimentosLeiteTx(prisma, operacoes.flatMap(o => o.movimentosEstoque.filter(m => m.metodoValorizacao === METODO_LEITE).map(m => m.id)));
-  return operacoes.map(({ propriedade, ...operacao }) => ({ ...operacao, modoFinanceiro: propriedade.modoFinanceiro, movimentosEstoque: operacao.movimentosEstoque.map(m => valores.has(m.id) ? { ...m, ...valores.get(m.id)! } : m) }));
+  return operacoes.map(operacao => {
+    const { propriedade, ...dados } = operacao;
+    return { ...dados, ...apresentarTransacoesOperacao(operacao, autorizado), modoFinanceiro: propriedade.modoFinanceiro,
+      movimentosEstoque: operacao.movimentosEstoque.map(m => valores.has(m.id) ? { ...m, ...valores.get(m.id)! } : m) };
+  });
 }
 
 export async function listarCompromissos(propriedadeId?: number | null, periodo?: { inicio: Date; fim: Date }) {
