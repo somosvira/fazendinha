@@ -5,7 +5,6 @@ import { ChartTypeControl, EntradaSaidaChart, type ChartType } from "../componen
 import { Button } from "../components/ui/button";
 import { getHoje } from "../lib/hoje";
 import { navegarPara } from "../router";
-import { codigoOperacao } from "../estoque/navegacao";
 import {
   chaveBanco, descricaoLancamento, efeitoLancamento, filtrarLancamentos, moedaComSinal,
   periodoEmDias, rotuloBanco, rotuloParcela, serieBalanco, TIPOS_BALANCO, tituloLancamento, totaisBalanco,
@@ -70,8 +69,10 @@ function useEstadoBalanco() {
     return () => window.removeEventListener("popstate", atualizar);
   }, []);
   const editar = (alteracoes: Record<string, string | null>) => {
-    window.history.replaceState(window.history.state, "", atualizarUrl(alteracoes));
+    const url = atualizarUrl(alteracoes);
+    window.history.replaceState(window.history.state, "", url);
     setEstado(estadoDaUrl());
+    return url;
   };
   return { estado, editar };
 }
@@ -176,20 +177,29 @@ function DetalheBalanco({ id, propriedadeId, foco, podeAbrirOperacao, colunas }:
   const { dados, erro, tentar } = useDadosBalanco(`${propriedadeId}:${id}`, carregar);
   const cabecalho = useRef<HTMLDivElement>(null);
   useEffect(() => { cabecalho.current?.focus(); }, [id, dados]);
-  const linkVoltar = atualizarUrl({ lancamento: null, linha: foco ?? id });
+  const linkVoltar = atualizarUrl({ lancamento: null, linha: foco || id });
   const operacao = dados?.operacao;
+  const operacaoId = podeAbrirOperacao ? operacao?.id : undefined;
+  useEffect(() => {
+    if (!operacaoId || window.location.pathname.replace(/\/$/, "") !== ROTA_BALANCO ||
+      new URLSearchParams(window.location.search).get("lancamento") !== id) return;
+    // Substitui a ficha antiga para que o botão Voltar não reabra o redirecionamento.
+    window.history.replaceState(window.history.state, "", linkOperacaoFinanceira(operacaoId, linkVoltar));
+    window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
+  }, [id, linkVoltar, operacaoId]);
   const item = dados?.lancamento;
   const entrada = item?.campo === "entradas";
-  const retorno = atualizarUrl({ lancamento: id });
+  const voltar = <div className="balanco-voltar"><Button asChild variant="outline"><a href={linkVoltar} onClick={navegarPeloLink}><ArrowLeft size={16} aria-hidden />Voltar ao balanço</a></Button></div>;
+
+  if (operacaoId || (podeAbrirOperacao && !dados && !erro)) {
+    return <>{voltar}<SkeletonListaFinanceira label="Carregando lançamento" /></>;
+  }
 
   return <>
-    <div className="balanco-voltar"><Button asChild variant="outline"><a href={linkVoltar} onClick={navegarPeloLink}><ArrowLeft size={16} aria-hidden />Voltar ao balanço</a></Button></div>
+    {voltar}
     <div ref={cabecalho} tabIndex={-1}>
       <PageHeader titulo={item ? tituloLancamento(item) : "Lançamento do balanço"}
-        descricao={item ? `${descricaoLancamento(item)} · ${dataBR(item.data)}` : undefined}
-        acao={operacao && podeAbrirOperacao && <Button asChild variant="outline">
-          <a href={linkOperacaoFinanceira(operacao.id, retorno)} onClick={navegarPeloLink}>Abrir operação {codigoOperacao(operacao.numero)}</a>
-        </Button>} />
+        descricao={item ? `${descricaoLancamento(item)} · ${dataBR(item.data)}` : undefined} />
     </div>
     {erro ? <ConsultaComFalha erro={erro} tentar={tentar} /> : !dados || !item ?
       <SkeletonListaFinanceira label="Carregando lançamento" /> : <>
@@ -216,14 +226,15 @@ function DetalheBalanco({ id, propriedadeId, foco, podeAbrirOperacao, colunas }:
             itens={dados.historico} colunas={colunas} chaveDe={linha => linha.id}
             classeLinha={linha => linha.id === item.id ? "balanco-linha-selecionada" : ""}
             podeAbrir={linha => linha.id !== item.id}
-            onAbrir={linha => navegarPara(atualizarUrl({ lancamento: linha.id, linha: foco ?? id }))} />
+            onAbrir={linha => navegarPara(atualizarUrl({ lancamento: linha.id, linha: foco || id }))} />
         </Panel>
       </>}
   </>;
 }
 
-function ListaBalanco({ propriedadeId, colunas, estado, editar }: {
+function ListaBalanco({ propriedadeId, podeAbrirOperacao, colunas, estado, editar }: {
   propriedadeId: number | null;
+  podeAbrirOperacao: boolean;
   colunas: ColunaTabela<LancamentoBalanco>[];
   estado: ReturnType<typeof estadoDaUrl>;
   editar: ReturnType<typeof useEstadoBalanco>["editar"];
@@ -251,8 +262,10 @@ function ListaBalanco({ propriedadeId, colunas, estado, editar }: {
   }, [foco, dados]);
 
   const abrir = (item: LancamentoBalanco) => {
-    editar({ inicio, fim, linha: item.id });
-    navegarPara(atualizarUrl({ lancamento: item.id }));
+    const retorno = editar({ inicio, fim, linha: item.id });
+    navegarPara(podeAbrirOperacao && item.operacao
+      ? linkOperacaoFinanceira(item.operacao.id, retorno)
+      : atualizarUrl({ lancamento: item.id }));
   };
 
   return <>
@@ -301,6 +314,6 @@ export default function Balanco({ propriedadeId, podeAbrirOperacao }: {
   const { estado, editar } = useEstadoBalanco();
   return <PaginaFinanceira colorida>
     {estado.lancamento ? <DetalheBalanco id={estado.lancamento} foco={estado.foco} propriedadeId={propriedadeId} podeAbrirOperacao={podeAbrirOperacao} colunas={colunas} /> :
-      <ListaBalanco propriedadeId={propriedadeId} estado={estado} editar={editar} colunas={colunas} />}
+      <ListaBalanco propriedadeId={propriedadeId} podeAbrirOperacao={podeAbrirOperacao} estado={estado} editar={editar} colunas={colunas} />}
   </PaginaFinanceira>;
 }

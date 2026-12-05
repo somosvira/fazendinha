@@ -26,9 +26,15 @@ vi.mock("./FormOperacao", () => ({
 }));
 
 vi.mock("./OperacaoFinanceiraDetalhe", () => ({
-  OperacaoFinanceiraDetalhe: ({ onCorrigir }: { onCorrigir: (operacao: unknown) => void }) => (
+  OperacaoFinanceiraDetalhe: ({ onCorrigir, onVoltar, urlVoltar, rotuloVoltar }: {
+    onCorrigir: (operacao: unknown) => void;
+    onVoltar: () => void;
+    urlVoltar: string;
+    rotuloVoltar?: string;
+  }) => <>
     <button type="button" onClick={() => onCorrigir({ id: uid(12), transacoes: [], compromissos: [], itens: [] })}>Corrigir</button>
-  ),
+    {rotuloVoltar && <a href={urlVoltar} onClick={evento => { evento.preventDefault(); onVoltar(); }}>{rotuloVoltar}</a>}
+  </>,
 }));
 
 const rascunho = { id: uid(8), versao: 2, updatedAt: "2026-09-07T12:00:00Z", documentos: [], dados: { formulario: { descricao: "Compra mensal" } } };
@@ -40,6 +46,18 @@ beforeEach(() => {
   // A API real publica o rascunho na store compartilhada; os dublês fazem o mesmo.
   vi.mocked(obterRascunhoOperacao).mockImplementation(async () => prepararPublicacaoRascunho("leitura")(rascunho));
   vi.mocked(descartarRascunhoOperacao).mockImplementation(async () => { prepararPublicacaoRascunho("escrita")(null); });
+});
+
+it("retorna à lista do Balanço pelo breadcrumb de um link antigo da operação", async () => {
+  const consulta = "/financeiro/balanco?banco=banco%3ASicoob&pagina=2&balancoOrdemCampo=valor";
+  const filtros = new URLSearchParams({ returnTo: `${consulta}&lancamento=l1&linha=original` });
+  window.history.replaceState(null, "", `/financeiro/operacoes/${uid(12)}?${filtros}`);
+  render(<OperacoesFinanceiras podeLancar={false} />);
+
+  const voltar = await screen.findByRole("link", { name: "Voltar ao Balanço" });
+  expect(voltar.getAttribute("href")).toBe(`${consulta}&linha=original`);
+  fireEvent.click(voltar);
+  expect(window.location.pathname + window.location.search).toBe(`${consulta}&linha=original`);
 });
 
 describe("OperacoesFinanceiras — rascunho", () => {

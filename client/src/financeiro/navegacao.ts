@@ -3,6 +3,13 @@ export function validarRetornoInterno(valor: string | null | undefined): string 
   try {
     const url = new URL(valor, "https://fazendinha.local");
     if (url.origin !== "https://fazendinha.local" || !["/pecuaria/rebanho/sanidade", "/estoque", "/financeiro/operacoes", "/financeiro/balanco"].includes(url.pathname)) return null;
+    if (url.pathname === "/financeiro/balanco") {
+      const lancamento = url.searchParams.get("lancamento");
+      if (lancamento != null) {
+        url.searchParams.delete("lancamento");
+        if (!url.searchParams.get("linha") && lancamento) url.searchParams.set("linha", lancamento);
+      }
+    }
     return `${url.pathname}${url.search}${url.hash}`;
   } catch { return null; }
 }
