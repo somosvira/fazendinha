@@ -62,6 +62,7 @@ export function podeAcessarTab(usuario: UsuarioSessao, tab: Tab): boolean {
   const area = areaDaTab(tab);
   if (area && !temAcessoArea(usuario.areas, area, dono)) return false;
   if (area === "financeiro") {
+    if (tab === "balanco") return dono || (usuario.abas.includes("caixinha") && usuario.flags.includes("verValores"));
     const abasFinanceiras = new Set(ABAS.map((aba) => aba.id));
     if (tab === "caixinha" && usuario.abas.includes("cadastros")) return true;
     return abasFinanceiras.has(tab) && usuario.abas.includes(tab);

@@ -1,3 +1,8 @@
+import { revisaoFinanceira, usePrivacidadeFinanceira } from "./privacidadeFinanceira";
+import { compromissoEmAberto } from "./lib/compromissos";
+import { TransacoesAvulsas } from "./TransacoesAvulsas";
+import { SubTabs } from "../components/SubTabs";
+import { modoDoSitio } from "./lib/modo-financeiro";
 import { limparCachePendenteContexto } from "./cacheCadastroAnimal";
 import { ArremateSimulado } from "./ArremateSimulado";
 import { getPropriedadeAtiva } from "../propriedadeScope";
@@ -14,12 +19,12 @@ import { Input } from "@/components/ui/input";
 import { podeVerValoresFinanceiros } from "./permissoes";
 import { normalizarBuscaFinanceira } from "./ListaCadastroFinanceiro";
 import { AtualizandoFinanceiro } from "./CarregamentoFinanceiro";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MoreHorizontal, FilePenLine, Plus, Search, Settings2 } from "lucide-react";
 import { PeriodoFinanceiroControl } from "./PeriodoFinanceiroControl";
 import { periodoInicial } from "./lib/periodo";
 import { entradaDeNovaOperacao, isNovaOperacaoFinanceira, parseOperacaoFinanceiraId, URL_NOVA_OPERACAO } from "../router";
-import { descartarRascunhoOperacao, listarOperacoes, obterConfiguracoesFinanceiras, obterRascunhoOperacao, type ConfiguracoesFinanceiras, type Operacao } from "./novo-api";
+import { descartarRascunhoOperacao, listarOperacoes, obterConfiguracoesFinanceiras, obterRascunhoOperacao, type ConfiguracoesFinanceiras, type Operacao, type CoberturaModosFinanceiros } from "./novo-api";
 import { enfileirarSalvamentoRascunho, useRascunhoAtivo } from "./rascunhoAtivo";
 import { FormOperacao } from "./FormOperacao";
 import { OperacaoFinanceiraDetalhe } from "./OperacaoFinanceiraDetalhe";
@@ -39,8 +44,8 @@ function possuiEfeito(operacao: Operacao, filtro: EfeitoFiltro) {
   if (filtro === "PAGAMENTO") return transacoes.some((item) => item.tipo === "PAGAMENTO");
   if (filtro === "RECEBIMENTO") return transacoes.some((item) => item.tipo === "RECEBIMENTO");
   if (filtro === "TRANSFERENCIA") return transacoes.some((item) => item.tipo === "TRANSFERENCIA");
-  if (filtro === "A_PAGAR") return operacao.compromissos.some((item) => item.tipo === "PAGAR");
-  if (filtro === "A_RECEBER") return operacao.compromissos.some((item) => item.tipo === "RECEBER");
+  if (filtro === "A_PAGAR") return operacao.compromissos.some((item) => item.tipo === "PAGAR" && compromissoEmAberto(item));
+  if (filtro === "A_RECEBER") return operacao.compromissos.some((item) => item.tipo === "RECEBER" && compromissoEmAberto(item));
   if (filtro === "ANIMAIS") return temAnimais(operacao);
   return !operacao.movimentosEstoque.length && !transacoes.length && !operacao.compromissos.length && !temAnimais(operacao);
 }
@@ -66,7 +71,13 @@ const COLUNAS: ColunaTabela<Operacao>[] = [
   { chave: "valor", titulo: "Valor", alinhamento: "direita", larguraMinima: 112, celula: (operacao) => <strong className="whitespace-nowrap font-semibold">{operacao.valorTotal == null ? "—" : brl(operacao.valorTotal)}</strong> },
 ];
 
-export function OperacoesFinanceiras({ podeLancar = true }: { podeLancar?: boolean }) {
+export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true, cobertura }: { podeLancar?: boolean; podeVerValores?: boolean; cobertura?: CoberturaModosFinanceiros | null }) {
+  const privacidade = usePrivacidadeFinanceira();
+  const revisaoModo = revisaoFinanceira(privacidade);
+  const revisaoAtual = useRef(revisaoModo);
+  revisaoAtual.current = revisaoModo;
+  const pedidos = useRef(0);
+  const [revisaoDados, setRevisaoDados] = useState(0);
   const [conferirArremate, setConferirArremate] = useState(false);
   const podeRascunho = podeVerValoresFinanceiros();
   const [carregou, setCarregou] = useState(false);
@@ -105,18 +116,42 @@ export function OperacoesFinanceiras({ podeLancar = true }: { podeLancar?: boole
     const alvo = url.pathname + url.search + url.hash;
     if (alvo !== window.location.pathname + window.location.search + window.location.hash) window.history.replaceState(window.history.state, "", alvo);
   }, [efeito]);
+  const [visao, setVisao] = useState<"operacoes" | "avulsos">(() => new URLSearchParams(window.location.search).get("visao") === "avulsos" ? "avulsos" : "operacoes");
   const [detalheId, setDetalheId] = useState<string | null>(() => typeof window === "undefined" ? null : parseOperacaoFinanceiraId(window.location.pathname));
   const [retorno, setRetorno] = useState(() => validarRetornoInterno(new URLSearchParams(window.location.search).get("returnTo")));
   // O rascunho vem da store compartilhada (a mesma do atalho da sidebar):
   // obterRascunhoOperacao a atualiza, e cada autosave também.
-  const carregar = useCallback(async (vigente: () => boolean = () => true) => { setLoading(true); setErro(null); try { const [ops, cfg] = await Promise.all([listarOperacoes({ inicio, fim }), podeLancar ? obterConfiguracoesFinanceiras() : Promise.resolve(null), podeLancar && podeRascunho ? obterRascunhoOperacao() : Promise.resolve(null)]); if (vigente()) { setItens(ops); setConfig(cfg); } } catch (e) { if (vigente()) setErro(e instanceof Error ? e.message : String(e)); } finally { if (vigente()) { setLoading(false); setCarregou(true); } } }, [inicio, fim, podeLancar, podeRascunho]);
-  useEffect(() => { let ativo = true; void carregar(() => ativo); return () => { ativo = false; }; }, [carregar]);
+  const carregar = useCallback(async (vigente: () => boolean = () => true) => {
+    const pedido = ++pedidos.current;
+    const revisao = revisaoAtual.current;
+    const atual = () => vigente() && pedido === pedidos.current;
+    setLoading(true); setErro(null);
+    const carregarConfig = async () => {
+      if (!podeLancar) return null;
+      const cfg = await obterConfiguracoesFinanceiras();
+      if (atual() && podeRascunho && visao === "operacoes" && cfg.propriedadeIdDestino !== null) {
+        await obterRascunhoOperacao(cfg.propriedadeIdDestino);
+      }
+      return cfg;
+    };
+    try {
+      const [ops, cfg] = await Promise.all([
+        visao === "operacoes" ? listarOperacoes({ inicio, fim }) : Promise.resolve([]),
+        carregarConfig(),
+      ]);
+      if (atual()) { setItens(ops); setRevisaoDados(revisao); setConfig(cfg); }
+    } catch (e) { if (atual()) setErro(e instanceof Error ? e.message : String(e)); }
+    finally { if (atual()) { setLoading(false); setCarregou(true); } }
+  }, [inicio, fim, podeLancar, podeRascunho, visao]);
+  useEffect(() => { let ativo = true; void carregar(() => ativo); return () => { ativo = false; }; }, [carregar, revisaoModo]);
   useEffect(() => {
     const onPop = (evento: PopStateEvent) => {
-      setDetalheId(parseOperacaoFinanceiraId(window.location.pathname)); setForm(isNovaOperacaoFinanceira(window.location.pathname));
+      setVisao(new URLSearchParams(window.location.search).get("visao") === "avulsos" ? "avulsos" : "operacoes");
+      const abriuFormulario = isNovaOperacaoFinanceira(window.location.pathname);
+      setDetalheId(parseOperacaoFinanceiraId(window.location.pathname)); setForm(abriuFormulario);
       setRetorno(validarRetornoInterno(new URLSearchParams(window.location.search).get("returnTo")));
       // Atalhos para o rascunho (sidebar, Compromissos) substituem uma correção em curso.
-      if (entradaDeNovaOperacao(evento.state)) setOperacaoBase(null);
+      if (!abriuFormulario || entradaDeNovaOperacao(evento.state)) setOperacaoBase(null);
     };
     window.addEventListener("popstate", onPop); return () => window.removeEventListener("popstate", onPop);
   }, []);
@@ -127,18 +162,25 @@ export function OperacoesFinanceiras({ podeLancar = true }: { podeLancar?: boole
   const operacoesDaPagina = filtradas.slice((paginaAtual - 1) * ITENS_POR_PAGINA, paginaAtual * ITENS_POR_PAGINA);
   const colunasFiltradas = COLUNAS.map(coluna => {
     const campo = coluna.chave as CampoFiltroOperacoes;
+    if (campo === "efeitos") coluna = { ...coluna, celula: operacao => <ImpactosOperacao operacao={operacao} revisaoDados={revisaoDados} /> };
     if (campo === "data" || campo === "operacao" || (campo === "valor" && !podeVerValoresFinanceiros())) return coluna;
     return { ...coluna, cabecalho: <FiltroColunaOperacoes titulo={coluna.titulo} ativo={ativos[campo]} iniciar={edicaoFiltros.iniciar} aplicar={edicaoFiltros.aplicar} limpar={() => { const novos = limparCampoOperacoes(edicaoFiltros.rascunho, campo); for (const chave of Object.keys(novos) as (keyof FiltrosOperacoes)[]) edicaoFiltros.editar(chave, novos[chave]); }} erro={erroFiltros}><CamposFiltroOperacoes campo={campo} valores={edicaoFiltros.rascunho} editar={edicaoFiltros.editar} parceiros={parceiros} limiteValor={limiteValor} podeVerValores={podeVerValoresFinanceiros()} compacto /></FiltroColunaOperacoes> };
   });
   const colunas: ColunaTabela<Operacao>[] = podeLancar && podeGerenciarProcedimentosServico() && operacoesDaPagina.some(op => op.tipo === "SERVICO" && op.status === "CONFIRMADA" && op.propriedadeId) ? [...colunasFiltradas, { chave: "acoes", titulo: "", larguraMinima: 48, acoes: true, celula: op => op.tipo === "SERVICO" && op.status === "CONFIRMADA" && op.propriedadeId ? <DropdownMenu><DropdownMenuTrigger asChild><UiButton type="button" variant="ghost" size="icon" aria-label={`Ações ${codigoOperacao(op.numero)}`} onClick={evento => evento.stopPropagation()}><MoreHorizontal /></UiButton></DropdownMenuTrigger><DropdownMenuContent><DropdownMenuItem onClick={evento => evento.stopPropagation()} onSelect={() => setServicoGerenciado(op)}>Gerenciar procedimentos</DropdownMenuItem></DropdownMenuContent></DropdownMenu> : null }] : colunasFiltradas;
   useEffect(() => { if (pagina !== paginaAtual) setPagina(paginaAtual); }, [pagina, paginaAtual]);
-  const abrirDetalhe = (id: string) => { const origem = retorno ?? (window.location.pathname === "/financeiro/operacoes" ? window.location.pathname + window.location.search : null); window.history.pushState(null, "", linkOperacaoFinanceira(id, origem ?? undefined)); setRetorno(origem); setDetalheId(id); setForm(false); };
+  const abrirDetalhe = (id: string, substituirFormulario = false) => {
+    const origem = retorno ?? (window.location.pathname === "/financeiro/operacoes" ? window.location.pathname + window.location.search : null);
+    const destino = linkOperacaoFinanceira(id, origem ?? undefined);
+    if (substituirFormulario) window.history.replaceState(null, "", destino);
+    else window.history.pushState(null, "", destino);
+    setRetorno(origem); setDetalheId(id); setForm(false);
+  };
   const voltar = () => { if (retorno) { navegarPara(retorno); return; } window.history.pushState(null, "", "/financeiro/operacoes"); setDetalheId(null); };
   const abrirFormulario = (base: Operacao | null = null) => { window.history.pushState(null, "", URL_NOVA_OPERACAO); setDetalheId(null); setOperacaoBase(base); setForm(true); };
   const abrirNovaOperacao = async () => {
     setIniciandoNova(true); setErro(null);
     try {
-      if (podeRascunho && (rascunho || recuperacao)) await enfileirarSalvamentoRascunho(() => descartarRascunhoOperacao());
+      if (podeRascunho && (rascunho || recuperacao)) await enfileirarSalvamentoRascunho(() => descartarRascunhoOperacao(recuperacao?.propriedadeId ?? rascunho?.propriedadeId ?? config?.propriedadeIdDestino ?? undefined));
       limparCachePendenteContexto();
       abrirFormulario();
     } catch (e) { setErro(e instanceof Error ? e.message : String(e)); }
@@ -147,7 +189,10 @@ export function OperacoesFinanceiras({ podeLancar = true }: { podeLancar?: boole
   const continuarRascunho = () => abrirFormulario();
   const corrigir = (operacao: Operacao) => abrirFormulario(operacao);
 
-  if (detalheId != null) return <OperacaoFinanceiraDetalhe operacaoId={detalheId} onVoltar={voltar} urlVoltar={retorno ?? "/financeiro/operacoes"} rotuloVoltar={retorno?.startsWith("/pecuaria/rebanho/sanidade") ? "Voltar à Sanidade" : retorno?.startsWith("/estoque") ? "Voltar ao Estoque" : undefined} onAbrir={abrirDetalhe} onCorrigir={corrigir} podeLancar={podeLancar} />;
+  const rotuloVoltar = retorno?.startsWith("/financeiro/balanco") ? "Voltar ao Balanço"
+    : retorno?.startsWith("/pecuaria/rebanho/sanidade") ? "Voltar à Sanidade"
+    : retorno?.startsWith("/estoque") ? "Voltar ao Estoque" : undefined;
+  if (detalheId != null) return <OperacaoFinanceiraDetalhe operacaoId={detalheId} onVoltar={voltar} urlVoltar={retorno ?? "/financeiro/operacoes"} rotuloVoltar={rotuloVoltar} onAbrir={abrirDetalhe} onCorrigir={corrigir} podeLancar={podeLancar} cobertura={config ?? cobertura} config={config} />;
   if (loading && !carregou) return <PaginaCarregando label="Carregando operações" />;
   const parametrosUrl = typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search);
   const pilotoLocal = import.meta.env.DEV && ["localhost", "127.0.0.1"].includes(window.location.hostname);
@@ -159,12 +204,31 @@ export function OperacoesFinanceiras({ podeLancar = true }: { podeLancar?: boole
   // A chave separa correção de rascunho: trocar de um para o outro remonta o
   // formulário, senão o autosave gravaria os dados da correção no rascunho.
   if (form && !podeLancar) return <PaginaFinanceira colorida><PageHeader eyebrow="" titulo="Nova operação" descricao="O seu perfil pode consultar operações, mas não pode criar ou corrigir lançamentos." /><ErrorBox erro="Você não tem permissão para lançar operações financeiras." /></PaginaFinanceira>;
-  if (form && config) return <FormOperacao key={operacaoBase ? `correcao-${operacaoBase.id}` : ajusteInicial ? `ajuste-${produtoAjusteInicial ?? ""}` : arremateSimulado ? "arremate-erural" : "rascunho"} arremateSimulado={arremateSimulado} config={config} rascunho={operacaoBase ? null : rascunho} operacaoBase={operacaoBase} condicaoInicial={compromissoInicial ? "A_PRAZO" : undefined} tipoInicial={arremateSimulado ? "COMPRA_ANIMAIS" : ajusteInicial ? "AJUSTE_ESTOQUE" : compromissoInicial === "RECEBER" ? "VENDA" : compromissoInicial === "PAGAR" ? "COMPRA_CONSUMO_DIRETO" : undefined} produtoInicial={produtoAjusteInicial} onSalvo={async (operacao, aviso) => { setForm(false); setOperacaoBase(null); await carregar(); if (aviso) setErro(aviso); abrirDetalhe(operacao.id); }} />;
+  if (form && config) return <FormOperacao key={operacaoBase ? `correcao-${operacaoBase.id}` : ajusteInicial ? `ajuste-${produtoAjusteInicial ?? ""}` : arremateSimulado ? "arremate-erural" : "rascunho"} arremateSimulado={arremateSimulado} config={config} rascunho={operacaoBase ? null : rascunho} operacaoBase={operacaoBase} condicaoInicial={compromissoInicial ? "A_PRAZO" : undefined} tipoInicial={arremateSimulado ? "COMPRA_ANIMAIS" : ajusteInicial ? "AJUSTE_ESTOQUE" : compromissoInicial === "RECEBER" ? "VENDA" : compromissoInicial === "PAGAR" ? "COMPRA_CONSUMO_DIRETO" : undefined} produtoInicial={produtoAjusteInicial} onCorrecaoConfirmada={({ id }) => {
+    if (isNovaOperacaoFinanceira(window.location.pathname)) window.history.replaceState(null, "", linkOperacaoFinanceira(id, retorno ?? undefined));
+  }} onSalvo={(operacao) => { abrirDetalhe(operacao.id, !!operacaoBase); setOperacaoBase(null); void carregar(); }} />;
+
+  const modos = cobertura ?? config;
+  const mostraAvulsos = podeVerValores && (visao === "avulsos" || Object.values(modos?.modosPorPropriedade ?? {}).includes("GASTOS"));
+  const sitioAtivo = getPropriedadeAtiva();
+  const podeCriarAvulso = podeLancar && modos != null && (sitioAtivo == null
+    ? Object.values(modos.modosPorPropriedade ?? {}).includes("GASTOS")
+    : modoDoSitio(modos, sitioAtivo) === "GASTOS");
+  const abas = mostraAvulsos && <SubTabs ariaLabel="Consultas financeiras" variant="financeiro" tabs={[
+    { id: "operacoes", label: "Operações" },
+    { id: "avulsos", label: "Pagamentos e recebimentos avulsos" },
+  ]} active={visao} onSelect={aba => navegarPara(aba === "avulsos" ? "/financeiro/operacoes?visao=avulsos" : "/financeiro/operacoes")} />;
+  if (visao === "avulsos" && podeVerValores) return <PaginaFinanceira colorida>
+    <PageHeader titulo="Operações" />
+    {abas}
+    <TransacoesAvulsas config={config} cobertura={modos ?? undefined} podeLancar={podeLancar} podeCriar={podeCriarAvulso} />
+  </PaginaFinanceira>;
 
   const acoesCabecalho = podeLancar ? <div className="flex flex-wrap gap-2">{(rascunho || recuperacao) && <Button secondary onClick={continuarRascunho}><FilePenLine size={16} /> Continuar operação</Button>}<Button disabled={iniciandoNova} onClick={() => { void abrirNovaOperacao(); }}><Plus size={16} /> {iniciandoNova ? "Iniciando…" : "Nova operação"}</Button></div> : undefined;
 
   return <PaginaFinanceira colorida>
     <PageHeader eyebrow="" titulo="Operações" acao={acoesCabecalho} />
+    {abas}
     <ErrorBox erro={erro} />
     {pilotoLocal && podeLancar && podeRascunho && !rascunho && !recuperacao && getPropriedadeAtiva() != null && <Button secondary onClick={() => setConferirArremate(true)}>Conferir compra de leilão simulada</Button>}
     {conferirArremate && <ArremateSimulado onFechar={() => setConferirArremate(false)} onRevisar={() => { setConferirArremate(false); navegarPara(URL_NOVA_OPERACAO + "?simulacao=erural"); setForm(true); }} />}
@@ -191,6 +255,6 @@ export function OperacoesFinanceiras({ podeLancar = true }: { podeLancar?: boole
       {CAMPOS_FILTROS_OPERACOES.filter(campo => campo !== "valor" || podeVerValoresFinanceiros()).map(campo => <CamposFiltroOperacoes key={campo} campo={campo} valores={edicaoFiltros.rascunho} editar={edicaoFiltros.editar} parceiros={parceiros} limiteValor={limiteValor} podeVerValores={podeVerValoresFinanceiros()} />)}
       {erroFiltros && <p role="alert" className="col-span-full text-sm text-destructive">{erroFiltros}</p>}
     </PainelFiltros>
-    {servicoGerenciado?.propriedadeId && <GerenciarProcedimentosServico key={servicoGerenciado.id} servicoId={servicoGerenciado.id} propriedadeId={servicoGerenciado.propriedadeId} onFechar={() => setServicoGerenciado(null)} onSalvo={async () => { setItens(await listarOperacoes({ inicio, fim })); }} />}
+    {servicoGerenciado?.propriedadeId && <GerenciarProcedimentosServico key={servicoGerenciado.id} servicoId={servicoGerenciado.id} propriedadeId={servicoGerenciado.propriedadeId} onFechar={() => setServicoGerenciado(null)} onSalvo={() => carregar()} />}
   </PaginaFinanceira>;
 }

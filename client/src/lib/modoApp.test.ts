@@ -45,7 +45,7 @@ describe("modo app do celular", () => {
 
   it("libera só Financeiro e Estoque, mesmo para o dono", () => {
     definirModoAppParaTeste(true);
-    for (const caminho of ["/financeiro", "/financeiro/operacoes/nova", "/financeiro/contas", "/financeiro/relatorios", "/financeiro/configuracoes", "/estoque", "/estoque/produtos/abc"]) {
+    for (const caminho of ["/financeiro", "/financeiro/operacoes/nova", "/financeiro/contas", "/financeiro/balanco", "/financeiro/relatorios", "/financeiro/configuracoes", "/estoque", "/estoque/produtos/abc"]) {
       expect(podeAcessarCaminho(dono, caminho), caminho).toBe(true);
     }
     for (const caminho of ["/pecuaria/rebanho", "/leiloes/arremates", "/gerencial", "/metas", "/assistente", "/configuracoes", "/acessos", "/configuracoes/sitios", "/configuracoes/pecuaria/rebanho/categorias"]) {

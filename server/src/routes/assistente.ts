@@ -7,8 +7,10 @@ import { z } from "zod";
 import { zValidator } from "@hono/zod-validator";
 import { emitirLocucao, lerLocucao } from "../services/assistente/locucao.js";
 import {
+  acessoHistorico,
+  apresentarComProva,
+  conferirSaldoAtual,
   conversaSchema,
-  contextoHistorico,
   listarConversas,
   obterConversa,
   salvarConversa,
@@ -18,12 +20,7 @@ import {
   podeEditarRebanho,
 } from "../services/assistente/pesagem.js";
 import { env } from "../env.js";
-import { prisma } from "../db.js";
 import { getUsuario } from "../middleware/permissao.js";
-import {
-  PropriedadeError,
-  resolverEscopoLeitura,
-} from "../services/propriedade.js";
 import { LimiteFixo } from "../services/auth/rate-limit.js";
 import { artigosDisponiveis } from "../services/assistente/ajuda.js";
 import {
@@ -36,9 +33,7 @@ import {
 } from "../services/assistente/financeiro.js";
 import { executarFerramenta } from "../services/assistente/registro.js";
 import {
-  apresentar,
   AssistenteError,
-  type ContextoAssistente,
 } from "../services/assistente/tipos.js";
 import {
   MAX_AUDIO_BYTES,
@@ -81,14 +76,14 @@ export const assistenteRouter = new Hono()
   .get("/assistente/configuracao", async (c) => {
     try {
       const ctx = await contexto(c);
+      const acesso = await acessoHistorico(ctx);
       return c.json({
-        contextoHistorico: contextoHistorico(ctx),
+        contextoHistorico: acesso.chave,
         conversaDisponivel: !!env.OPENAI_API_KEY?.trim(),
         podeEditar: podeEditarRebanho(ctx.usuario),
         escopo: { propriedadeId: ctx.propriedadeId, nome: ctx.nomeEscopo },
-        consultas: visoes.filter((visao) =>
-          podeConsultarFinanceiro(ctx, visao),
-        ),
+        consultas: visoes.filter((visao) => visao === "saldo"
+          ? acesso.permiteSaldo : podeConsultarFinanceiro(ctx, visao)),
         artigos: artigosDisponiveis(ctx).map((a) => ({
           id: a.id,
           titulo: a.titulo,
@@ -113,10 +108,12 @@ export const assistenteRouter = new Hono()
         );
       try {
         const ctx = await contexto(c);
+        const { chave } = await acessoHistorico(ctx);
+        const audio = await sintetizarResposta(lerLocucao(c.req.valid("json").token, chave));
+        if (chave !== (await acessoHistorico(ctx)).chave)
+          throw new AssistenteError("CONFLITO", "A configuração financeira mudou. Faça a consulta novamente.");
         return c.json({
-          audio: await sintetizarResposta(
-            lerLocucao(c.req.valid("json").token, ctx),
-          ),
+          audio,
         });
       } catch (e) {
         return falha(c, e);
@@ -181,7 +178,7 @@ export const assistenteRouter = new Hono()
             403,
           );
         return c.json(
-          apresentar(
+          apresentarComProva(
             await confirmarPesagem(c.req.valid("json").token, ctx),
             ctx,
           ),
@@ -274,23 +271,21 @@ export const assistenteRouter = new Hono()
       try {
         const ctx = await contexto(c);
         const conteudo = await responderPergunta(c.req.valid("json"), ctx);
-        const resposta = apresentar(conteudo, ctx);
+        await conferirSaldoAtual(conteudo, ctx);
+        const resposta = apresentarComProva(conteudo, ctx);
         // Resultado negado fica escrito; o cliente encerra a voz e limpa dados anteriores.
         if (conteudo.modo === "acesso_negado")
           return c.json({ ...resposta, audio: null });
-        try {
-          return c.json({
-            ...resposta,
-            audio: await sintetizarResposta(conteudo.resposta),
-          });
-        } catch {
+        const audio = await sintetizarResposta(conteudo.resposta).catch(() => null);
+        await conferirSaldoAtual(conteudo, ctx);
+        if (!audio)
           return c.json({
             ...resposta,
             audio: null,
             avisoVoz:
               "Não foi possível gerar a voz. Confira a resposta escrita e retome quando quiser.",
           });
-        }
+        return c.json({ ...resposta, audio });
       } catch (e) {
         return falha(c, e);
       }
@@ -337,10 +332,12 @@ export const assistenteRouter = new Hono()
                   ctx,
                 )
               : await responderPergunta(entrada, ctx);
+        const acesso = await acessoHistorico(ctx);
+        await conferirSaldoAtual(conteudo, ctx, acesso);
         return c.json({
-          ...apresentar(conteudo, ctx),
+          ...apresentarComProva(conteudo, ctx),
           ...(conteudo.modo !== "acesso_negado"
-            ? { locucao: emitirLocucao(conteudo.resposta, ctx) }
+            ? { locucao: emitirLocucao(conteudo.resposta, acesso.chave) }
             : {}),
         });
       } catch (e) {

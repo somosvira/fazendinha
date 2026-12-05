@@ -18,7 +18,7 @@ const saldoContas: Tool = {
   spec: { type: "function", function: { name: "saldo_contas", description: "Saldo atual por conta e saldo geral, calculados exclusivamente pelo razão financeiro.", parameters: { type: "object", properties: {} } } },
   handler: async (_args, ctx) => {
     const contas = await prisma.contaFinanceira.findMany({
-      where: { ativo: true, ...(ctx.propriedadeId ? { propriedadeId: ctx.propriedadeId } : {}) },
+      where: { ativo: true, propriedade: { modoFinanceiro: "CONTAS" }, ...(ctx.propriedadeId ? { propriedadeId: ctx.propriedadeId } : {}) },
       include: { movimentos: { select: { direcao: true, valor: true } } },
       orderBy: { nome: "asc" },
     });

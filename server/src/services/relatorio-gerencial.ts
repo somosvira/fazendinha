@@ -1,12 +1,13 @@
 /* Relatório financeiro gerencial — I/O Prisma.
  *
- * Carrega SÓ o recorte do período (nunca a base inteira): lançamentos cujo
- * caixa (dataLiquidacao) ou vencimento cai no intervalo, mais os saldos
- * acumulados de cada conta ATÉ a véspera do início (groupBy no banco).
+ * Carrega os lançamentos realizados e os compromissos com vencimento no
+ * período, mais os saldos acumulados até a véspera nas contas visíveis.
  * Toda a aritmética fica em `relatorio-gerencial.calc.ts`.
  */
-import type { Prisma } from "@prisma/client";
+import type { ModoFinanceiro, Prisma } from "@prisma/client";
 import { ratearCompromissos, ratearTransacao, incluirClassificacao } from "./financeiro/classificacao.js";
+import { propriedadeComContas } from "./financeiro/configuracao-gastos.js";
+import { consultarLancamentosRealizados } from "./financeiro/lancamentos-realizados.js";
 import { prisma } from "../db.js";
 import {
   agregarOperacoesPorTipo,
@@ -29,6 +30,7 @@ export interface RelatorioGerencialDTO {
   meta: {
     geradoEm: string;
     propriedade: { id: number; nome: string } | null;
+    modoFinanceiro?: ModoFinanceiro;
     periodo: { inicio: string; fim: string };
     regime: RegimeRelatorio;
     hoje: string;
@@ -42,7 +44,7 @@ export interface RelatorioGerencialDTO {
     aPagar: number | null;
     aReceber: number | null;
   };
-  saldoContas: SaldoContasAgregado | null;
+  saldoContas: (SaldoContasAgregado & { somenteSitiosModoContas?: true; nomesSitiosComContas?: string[] }) | null;
   entradasSaidas: { meses: RealizadoAgregado["meses"]; total: RealizadoAgregado["totais"] } | null;
   resultado: RealizadoAgregado["resultado"] | null;
   compromissos: PrevistoAgregado | null;
@@ -57,9 +59,9 @@ const toNum = (d: Prisma.Decimal | number) => (typeof d === "number" ? d : d.toN
 const SEM_CENTRO_GERENCIAL = "(Sem centro de custo)";
 
 /** `filtro` recorta receitas, despesas, compromissos, tipos e rastreabilidade.
- * O saldo das contas é sempre integral: saldo filtrado não corresponde a extrato.
- * A situação da operação não recorta o caixa: pagamento de operação cancelada
- * depois (e seu estorno) e pagamento avulso movimentaram a conta de verdade. */
+ * O saldo gerencial soma todos os movimentos das contas autorizadas.
+ * O realizado inclui o pagamento avulso e o de operação cancelada depois.
+ * O estorno entra no período da data do estorno. */
 export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, propriedadeId: number | null, filtro?: FiltroRelatorio | null): Promise<RelatorioGerencialDTO> {
   const { inicio, fim, regime } = query;
   const filtroCaixa = filtro ? { ...filtro, status: [] } : filtro;
@@ -69,21 +71,8 @@ export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, pr
   const querRealizado = regime !== "previsto";
   const querPrevisto = regime !== "realizado";
 
-  const [movimentos, compromissos, contas, anteriores, fechamentos, propriedade, centrosCusto] = await Promise.all([
-    querRealizado ? prisma.movimentoConta.findMany({
-      where: { transacao: { ...escopo, data: { gte: de, lte: ate } } },
-      include: {
-        transacao: {
-          include: {
-            reversaoDe: { select: { tipo: true } },
-            parceiro: true,
-            documentos: true,
-            operacao: { include: { parceiro: true, ...incluirClassificacao, centroCusto: true, documentos: true } },
-          },
-        },
-      },
-      orderBy: { seq: "asc" },
-    }) : Promise.resolve([]),
+  const [lancamentos, compromissos, fechamentos, propriedades, centrosCusto] = await Promise.all([
+    querRealizado ? consultarLancamentosRealizados(prisma, propriedadeId, de, ate, true) : [],
     querPrevisto ? prisma.compromissoFinanceiro.findMany({
       where: { status: { in: ["PENDENTE", "PARCIAL"] }, dataVencimento: { gte: de, lte: ate }, operacao: escopo },
       include: {
@@ -94,22 +83,31 @@ export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, pr
       },
       orderBy: { seq: "asc" },
     }) : Promise.resolve([]),
-    querRealizado
-      ? prisma.contaFinanceira.findMany({ where: escopo, select: { id: true, nome: true, instituicao: true, saldoAbertura: true }, orderBy: [{ ordem: "asc" }, { nome: "asc" }, { id: "asc" }] })
-      : Promise.resolve([]),
-    querRealizado
-      ? prisma.movimentoConta.groupBy({
-          by: ["contaId", "direcao"],
-          where: { transacao: { ...escopo, data: { lt: de } } },
-          _sum: { valor: true },
-        })
-      : Promise.resolve([]),
     prisma.periodoFinanceiro.findMany({ where: { ...escopo, status: "FECHADO" }, select: { ano: true, mes: true } }),
-    propriedadeId != null
-      ? prisma.propriedade.findUnique({ where: { id: propriedadeId }, select: { id: true, nome: true } })
-      : Promise.resolve(null),
+    querRealizado || propriedadeId != null ? prisma.propriedade.findMany({
+      where: propriedadeId != null ? { id: propriedadeId } : {},
+      select: { id: true, nome: true, modoFinanceiro: true },
+    }) : [],
     prisma.centroCusto.findMany({ select: { id: true, nome: true } }),
   ]);
+  const propriedade = propriedadeId != null ? propriedades[0] : undefined;
+  const sitiosComContas = propriedades.filter((sitio) => sitio.modoFinanceiro === "CONTAS").map((sitio) => sitio.id);
+  const consultarSaldos = querRealizado && sitiosComContas.length > 0;
+  const escopoContas = { propriedadeId: { in: sitiosComContas }, propriedade: propriedadeComContas };
+  // A conta visível traz seu saldo integral. O razão fornece somente os totais por direção,
+  // sem vincular no relatório um lançamento histórico de outro sítio à conta.
+  const somarMovimentos = (data: Prisma.DateTimeFilter) => prisma.movimentoConta.groupBy({
+    by: ["contaId", "direcao"], where: { conta: escopoContas, transacao: { data } }, _sum: { valor: true },
+  });
+  const [contas, anteriores, noPeriodo] = consultarSaldos ? await Promise.all([
+    prisma.contaFinanceira.findMany({
+      where: escopoContas,
+      select: { id: true, nome: true, instituicao: true, saldoAbertura: true },
+      orderBy: [{ ordem: "asc" }, { nome: "asc" }, { id: "asc" }],
+    }),
+    somarMovimentos({ lt: de }),
+    somarMovimentos({ gte: de, lte: ate }),
+  ]) : [[], [], []];
   // Nome vivo por id: o snapshot de um item pode estar desatualizado se o
   // centro foi renomeado depois — agrupamento (agregarRealizado) é por id,
   // mas o rótulo exibido precisa ser o nome atual, não o congelado no item.
@@ -117,7 +115,7 @@ export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, pr
 
   // Base do extrato (por lançamento): centro da operação. As linhas analíticas
   // abaixo substituem categoria e centro pelos da PARTE rateada (item ?? operação).
-  const linhaBase = (operacao: (typeof movimentos)[number]["transacao"]["operacao"]) => {
+  const linhaBase = (operacao: (typeof lancamentos)[number]["transacao"]["operacao"]) => {
     const id = operacao?.centroCustoId ?? operacao?.centroCusto?.id ?? null;
     return {
       categoria: { nome: operacao?.categoriaNome ?? "Sem categoria" },
@@ -132,14 +130,14 @@ export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, pr
     };
   };
 
-  const linhasRealizadas: LinhaLancamento[] = movimentos.map((movimento) => {
-    const { transacao } = movimento;
+  const linhasRealizadas: LinhaLancamento[] = lancamentos.map((lancamento) => {
+    const { transacao } = lancamento;
     const documentos = [...transacao.documentos, ...(transacao.operacao?.documentos ?? [])];
     return {
-      id: movimento.id,
-      seq: movimento.seq,
-      natureza: movimento.direcao === "ENTRADA" ? "CREDITO" : "DEBITO",
-      valor: toNum(movimento.valor),
+      id: lancamento.id,
+      seq: lancamento.seq,
+      natureza: lancamento.direcao === "ENTRADA" ? "CREDITO" : "DEBITO",
+      valor: toNum(lancamento.valor),
       situacao: "LIQUIDADO",
       estornado: false,
       transferencia: transacao.tipo === "TRANSFERENCIA" || transacao.reversaoDe?.tipo === "TRANSFERENCIA",
@@ -148,7 +146,7 @@ export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, pr
       descricao: transacao.descricao ?? transacao.operacao?.descricao ?? null,
       numeroDocumento: documentos.find((documento) => documento.numero)?.numero ?? null,
       ...linhaBase(transacao.operacao),
-      contaBancariaId: movimento.contaId,
+      contaBancariaId: lancamento.contaId,
       fornecedor: transacao.parceiro?.nome ?? transacao.operacao?.parceiro?.nome ?? null,
       temNotaFiscal: documentos.some((documento) => documento.tipo === "NOTA_FISCAL"),
     };
@@ -176,22 +174,24 @@ export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, pr
   // O extrato mantém entradas/saídas reais; a análise devolve o estorno à
   // categoria original como valor negativo, sem transformá-lo em receita.
   const linhasAnaliticas = linhasRealizadas.flatMap((linha, index) => {
-    const movimento = movimentos[index];
-    if (!operacaoPassa(filtroCaixa, movimento.transacao.operacao)) return [];
-    const reversao = movimento.transacao.tipo === "REVERSAO";
-    return ratearTransacao(movimento.transacao.operacao, movimento.transacao.id, linha.valor * (reversao ? -1 : 1)).filter((parte) => partePassa(filtroCaixa, parte)).map((parte) => ({
+    const { transacao } = lancamentos[index];
+    if (!operacaoPassa(filtroCaixa, transacao.operacao, transacao.parceiroId ?? transacao.operacao?.parceiroId)) return [];
+    const reversao = transacao.tipo === "REVERSAO";
+    return ratearTransacao(transacao.operacao, transacao.id, linha.valor * (reversao ? -1 : 1)).filter((parte) => partePassa(filtroCaixa, parte)).map((parte) => ({
       ...linha, valor: parte.valor.toNumber(),
       natureza: reversao ? (linha.natureza === "CREDITO" ? "DEBITO" as const : "CREDITO" as const) : linha.natureza,
       ...linhaParte(parte),
     }));
   });
-  const linhasPrevistasAnaliticas = linhasPrevistas.flatMap((linha, index) => operacaoPassa(filtroCaixa, compromissos[index].operacao)
-    ? (ratearCompromissos(compromissos[index].operacao).get(compromissos[index].id) ?? []).filter((parte) => partePassa(filtroCaixa, parte)).map((parte) => ({ ...linha, valor: parte.valor.toNumber(), ...linhaParte(parte) }))
-    : []);
+  const linhasPrevistasAnaliticas = linhasPrevistas.flatMap((linha, index) => {
+    const { id, operacao, parceiroId } = compromissos[index];
+    if (!operacaoPassa(filtroCaixa, operacao, parceiroId ?? operacao.parceiroId)) return [];
+    return (ratearCompromissos(operacao).get(id) ?? []).filter((parte) => partePassa(filtroCaixa, parte)).map((parte) => ({ ...linha, valor: parte.valor.toNumber(), ...linhaParte(parte) }));
+  });
   const linhas = [...linhasAnaliticas, ...linhasPrevistasAnaliticas];
   // A auditoria classifica a reversão como evento próprio; não usa o sinal
   // negativo criado exclusivamente para calcular despesas líquidas.
-  const idsEstorno = new Set(movimentos.filter((m) => m.transacao.tipo === "REVERSAO").map((m) => m.id));
+  const idsEstorno = new Set(lancamentos.filter((l) => l.transacao.tipo === "REVERSAO").map((l) => l.id));
   const linhasPorTipo = [...linhasAnaliticas.map((linha) => {
     return idsEstorno.has(linha.id)
       ? { ...linha, estornado: true, valor: Math.abs(linha.valor) }
@@ -205,13 +205,11 @@ export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, pr
 
   const hoje = new Date().toISOString().slice(0, 10);
   const realizado = querRealizado ? agregarRealizado(linhas, inicio, fim) : null;
-  const saldoContas = querRealizado
+  const saldoContas = contas.length
     ? agregarSaldoContas(
         contas.map((c) => ({ id: c.id, nome: c.nome, banco: c.instituicao, saldoInicial: toNum(c.saldoAbertura) })),
-        anteriores.map((a) => ({ contaBancariaId: a.contaId, natureza: a.direcao === "ENTRADA" ? "CREDITO" as const : "DEBITO" as const, total: toNum(a._sum.valor ?? 0) })),
-        linhasRealizadas,
-        inicio,
-        fim,
+        anteriores.map(a => ({ contaBancariaId: a.contaId, natureza: a.direcao === "ENTRADA" ? "CREDITO" : "DEBITO", total: toNum(a._sum.valor ?? 0) })),
+        noPeriodo.map(a => ({ contaBancariaId: a.contaId, natureza: a.direcao === "ENTRADA" ? "CREDITO" : "DEBITO", total: toNum(a._sum.valor ?? 0) })),
       )
     : null;
   const previsto = querPrevisto ? agregarPrevisto(linhas, hoje) : null;
@@ -220,6 +218,7 @@ export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, pr
     meta: {
       geradoEm: new Date().toISOString(),
       propriedade: propriedade ? { id: propriedade.id, nome: propriedade.nome } : null,
+      modoFinanceiro: propriedade?.modoFinanceiro,
       periodo: { inicio, fim },
       regime,
       hoje,
@@ -233,14 +232,16 @@ export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, pr
       aPagar: previsto?.aPagar.total ?? null,
       aReceber: previsto?.aReceber.total ?? null,
     },
-    saldoContas,
+    saldoContas: saldoContas && sitiosComContas.length < propriedades.length
+      ? { ...saldoContas, somenteSitiosModoContas: true, nomesSitiosComContas: propriedades.filter(sitio => sitio.modoFinanceiro === "CONTAS").map(sitio => sitio.nome).sort((a, b) => a.localeCompare(b, "pt-BR")) }
+      : saldoContas,
     entradasSaidas: realizado ? { meses: realizado.meses, total: realizado.totais } : null,
     resultado: realizado?.resultado ?? null,
     compromissos: previsto,
     categorias: realizado?.categorias ?? null,
     operacoes: agregarOperacoesPorTipo(linhasPorTipo),
     rastreabilidade: agregarRastreabilidade([
-      ...linhasRealizadas.map((l, i) => ({ ...l, estornado: movimentos[i].transacao.status === "REVERTIDA" || movimentos[i].transacao.tipo === "REVERSAO" })).filter((l) => noRecorte(l.id)),
+      ...linhasRealizadas.map((l, i) => ({ ...l, estornado: lancamentos[i].transacao.status === "REVERTIDA" || lancamentos[i].transacao.tipo === "REVERSAO" })).filter((l) => noRecorte(l.id)),
       ...linhasPrevistas.filter((l) => noRecorte(l.id)),
     ], fechamentos, inicio, fim),
   };

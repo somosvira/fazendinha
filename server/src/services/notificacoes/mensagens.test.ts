@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { montarAvisos, moeda, podeReceber, type Destinatario, type Fato } from "./mensagens.js";
+import { destinoDoAviso, montarAvisos, moeda, podeReceber, type Destinatario, type Fato } from "./mensagens.js";
 
 const marco: Destinatario = { id: 1, dono: true, areas: [], flags: [], desligadas: [] };
 const fato = (n: number, extra: Partial<Fato> = {}): Fato => ({
@@ -29,6 +29,14 @@ describe("quem recebe o aviso", () => {
   });
 });
 
+it("abre um avulso no sítio certo conforme as abas da pessoa", () => {
+  const f = fato(1, { avulsoGastos: { id: "abc", propriedadeId: 5, permiteBalanco: true } });
+  expect(destinoDoAviso(f, { dono: false, abas: ["lancar", "caixinha"] })?.url).toBe("/financeiro/operacoes?visao=avulsos&transacao=abc&propriedadeId=5");
+  expect(destinoDoAviso(f, { dono: false, abas: ["caixinha"] })?.url).toBe("/financeiro/balanco?lancamento=abc&propriedadeId=5");
+  expect(destinoDoAviso(f, { dono: false, abas: [] })).toBeNull();
+  expect(destinoDoAviso({ ...f, avulsoGastos: { ...f.avulsoGastos!, permiteBalanco: false } }, { dono: false, abas: ["caixinha"] })).toBeNull();
+});
+
 describe("rajadas", () => {
   it("até dois lançamentos saem um a um", () => {
     expect(montarAvisos([fato(1), fato(2)]).map((a) => a.titulo)).toEqual(["Compra · R$ 100,00", "Compra · R$ 200,00"]);
@@ -39,6 +47,13 @@ describe("rajadas", () => {
     expect(resto).toEqual([]);
     expect(aviso).toMatchObject({ titulo: "4 lançamentos no financeiro", url: "/financeiro/operacoes" });
     expect(aviso.corpo).toBe("João lançou: Compra · R$ 100,00, Compra · R$ 200,00, Compra · R$ 300,00 e mais 1");
+  });
+
+  it("mantém a visão de avulsos e o sítio nos avisos agrupados", () => {
+    const fatos = [1, 2, 3].map(i => fato(i, { avulsoGastos: { id: String(i), propriedadeId: 4, permiteBalanco: true } }));
+    const avisos = (aba: string) => montarAvisos(fatos.map(f => destinoDoAviso(f, { dono: false, abas: [aba] })!));
+    expect(avisos("lancar")[0].url).toBe("/financeiro/operacoes?visao=avulsos&propriedadeId=4");
+    expect(avisos("caixinha")[0].url).toBe("/financeiro/balanco?propriedadeId=4");
   });
 
   it("autores diferentes não se misturam", () => {

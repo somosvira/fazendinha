@@ -1,3 +1,4 @@
+import { modoFinanceiroVigente, revisaoFinanceira, usePrivacidadeFinanceira } from "../financeiro/privacidadeFinanceira";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FileText, MapPin, X, CornerDownLeft } from "lucide-react";
 import type { Tab } from "./Shell";
@@ -31,6 +32,8 @@ function eResultadoBusca(v: unknown): v is ResultadoBusca {
 }
 
 function BuscaGlobal({ aberto, onFechar, onNav, podeVer, podeVerCaminho, podeLancar = true, podeVerValores = true, escopo = "Consolidado", propriedadeId = null, termoInicial = "" }: Props) {
+  const privacidade = usePrivacidadeFinanceira();
+  const revisaoFinanceiro = revisaoFinanceira(privacidade, propriedadeId);
   const [nomeSitio, setNomeSitio] = useState<string | null>(null);
   useEffect(() => {
     if (!aberto || propriedadeId == null || nomeSitio) return;
@@ -42,7 +45,7 @@ function BuscaGlobal({ aberto, onFechar, onNav, podeVer, podeVerCaminho, podeLan
   const [filtro, setFiltro] = useState<FiltroBusca>("Tudo");
   const [familia, setFamilia] = useState<FamiliaRegistro | null>(null);
   const [valorSelecionado, setValorSelecionado] = useState("");
-  const [resposta, setResposta] = useState<{ q: string; itens: ResultadoBusca[] } | null>(null);
+  const [resposta, setResposta] = useState<{ q: string; itens: ResultadoBusca[]; revisaoFinanceiro: number } | null>(null);
   const [buscando, setBuscando] = useState(false);
   const [erro, setErro] = useState(false);
   const [tentativa, setTentativa] = useState(0);
@@ -55,7 +58,12 @@ function BuscaGlobal({ aberto, onFechar, onNav, podeVer, podeVerCaminho, podeLan
   // Uma mini aba de família restringe a lista àqueles registros, sem páginas/ações.
   const paginas = !familia && (filtro === "Tudo" || filtro === "Páginas") ? comandos.filter(c => !c.acao) : [];
   const acoes = !familia && (filtro === "Tudo" || filtro === "Ações") ? comandos.filter(c => c.acao) : [];
-  const entidades = useMemo(() => resposta?.q === termo ? resposta.itens.filter(e => podeVer(e.tab as Tab) && (!podeVerCaminho || podeVerCaminho(e.caminho))) : [], [resposta, termo, podeVer, podeVerCaminho]);
+  const entidades = useMemo(() => resposta?.q === termo ? resposta.itens.filter(e => {
+    if (!podeVer(e.tab as Tab) || (podeVerCaminho && !podeVerCaminho(e.caminho))) return false;
+    if (!privacidade || e.tipo !== "conta") return true;
+    const id = Number(new URL(e.caminho, window.location.origin).searchParams.get("propriedadeId")) || propriedadeId;
+    return modoFinanceiroVigente(privacidade, id) === "CONTAS" && revisaoFinanceira(privacidade, id) <= resposta.revisaoFinanceiro;
+  }) : [], [resposta, termo, podeVer, podeVerCaminho, privacidade, propriedadeId]);
   const familias = useMemo(() => agruparPorFamilia(filtro === "Tudo" || filtro === "Registros" ? entidades : []), [entidades, filtro]);
   const gruposVisiveis = familia ? familias.filter(g => g.familia === familia) : familias;
   const registros = gruposVisiveis.flatMap(g => g.itens);
@@ -70,20 +78,20 @@ function BuscaGlobal({ aberto, onFechar, onNav, podeVer, podeVerCaminho, podeLan
     if (!aberto || !consultaValida(termo)) { setResposta(null); setBuscando(false); setErro(false); return; }
     const controller = new AbortController();
     let vivo = true;
-    setErro(false); setBuscando(true); setResposta(null);
+    setErro(false); setBuscando(true);
     const timer = window.setTimeout(async () => {
       try {
-        const r = await fetch(`/api/busca?q=${encodeURIComponent(termo)}`, { headers: comPropriedade(), signal: controller.signal });
+        const r = await fetch(`/api/busca?q=${encodeURIComponent(termo)}`, { headers: comPropriedade(), signal: controller.signal, cache: "no-store" });
         if (!r.ok) throw new Error("Falha ao buscar");
         const data: unknown = await r.json();
         if (!Array.isArray(data) || !data.every(eResultadoBusca)) throw new Error("Resposta inválida da busca");
-        if (vivo) setResposta({ q: termo, itens: data });
+        if (vivo) setResposta({ q: termo, itens: data, revisaoFinanceiro });
       } catch {
         if (vivo) { setResposta(null); setErro(true); }
       } finally { if (vivo) setBuscando(false); }
     }, 200);
     return () => { vivo = false; controller.abort(); window.clearTimeout(timer); };
-  }, [aberto, termo, tentativa]);
+  }, [aberto, termo, tentativa, revisaoFinanceiro]);
 
   const mostrarRegistros = filtro === "Tudo" || filtro === "Registros";
   const semResultados = !paginas.length && !acoes.length && !registros.length && !(mostrarRegistros && (buscando || erro));

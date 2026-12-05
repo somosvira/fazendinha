@@ -9,6 +9,7 @@ import { registrarLeite } from "./operacoes-api";
 import { numeroComercial } from "./comercial-types";
 import { formatarLitros, hojeOperacional } from "./modelo";
 import { SelectCampo } from "@/financeiro/SelectCampo";
+import { RecebimentoLeite, useRecebimentoLeite } from "./RecebimentoLeite";
 export function FecharOperacaoComercialLeite({
   operacao: o,
   config,
@@ -28,10 +29,10 @@ export function FecharOperacaoComercialLeite({
     [centro, setCentro] = useState(""),
     [categoria, setCategoria] = useState(""),
     [condicao, setCondicao] = useState(""),
-    [conta, setConta] = useState(""),
     [vencimento, setVencimento] = useState(""),
     [erro, setErro] = useState(""),
     [ocupado, setOcupado] = useState(false);
+  const recebimento = useRecebimentoLeite(config, o.propriedadeId, condicao === "A_VISTA");
   const [amostras, setAmostras] = useState(() => (o.fechamento?.amostras ?? []).map(a => ({ amostraId: a.amostraId, versaoEsperada: a.versaoAmostra })));
   const [parcelas, setParcelas] = useState(() =>
       o.retiradas.map((r) => ({
@@ -77,7 +78,7 @@ export function FecharOperacaoComercialLeite({
       if (
         !centro ||
         !condicao ||
-        (condicao === "A_PRAZO" ? !vencimento : !conta)
+        (condicao === "A_PRAZO" ? !vencimento : !recebimento.vinculo)
       )
         throw new Error(
           "Complete centro, condição financeira e um acordo com valor positivo.",
@@ -132,7 +133,7 @@ export function FecharOperacaoComercialLeite({
                     },
                   ],
                 }
-              : { condicao: "A_VISTA", contaId: conta },
+              : { condicao: "A_VISTA", ...recebimento.vinculo },
         },
       );
       aoSalvar();
@@ -334,23 +335,7 @@ export function FecharOperacaoComercialLeite({
             </label>
           )}
           {condicao === "A_VISTA" && (
-            <label>
-              Conta do recebimento
-              <SelectCampo
-                required
-                value={conta}
-                onValueChange={(valor) => setConta(valor)}
-              >
-                <option value="">Selecione</option>
-                {config.contas
-                  .filter((c) => c.ativo)
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nome}
-                    </option>
-                  ))}
-              </SelectCampo>
-            </label>
+            <RecebimentoLeite recebimento={recebimento} rotulo="Conta do recebimento" disabled={ocupado} />
           )}
         </div>
         {erro && <p role="alert">{erro}</p>}

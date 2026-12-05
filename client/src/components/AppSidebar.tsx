@@ -45,7 +45,7 @@ const ICON: Partial<Record<Tab, JSX.Element>> = {
 
 type IconeNavegacao = ComponentType<SVGProps<SVGSVGElement>>;
 
-const ICON_FINANCEIRO: Partial<Record<Tab, IconeNavegacao>> = { gerencial: LayoutDashboard, gastos: CircleDollarSign, caixinha: Wallet, cadastros: Settings, plano: Settings, relatorio: FileText };
+const ICON_FINANCEIRO: Partial<Record<Tab, IconeNavegacao>> = { gerencial: LayoutDashboard, gastos: CircleDollarSign, caixinha: Wallet, balanco: Wallet, cadastros: Settings, plano: Settings, relatorio: FileText };
 
 const ICON_PECUARIA: Partial<Record<Tab, IconeNavegacao>> = { "pec-alertas": Bell, "pec-bezerreiro": BezerroIcon, "pec-rebanho": VacaIcon, "pec-sanidade": HeartPulse, "pec-nutricao": Leaf, "pec-reproducao": GitBranch, "pec-visitas": ClipboardList, "pec-relatorios": FileText, "pec-leite": Milk };
 

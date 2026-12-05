@@ -37,9 +37,9 @@ export function ComercialLeite({
 }: {
   podeLancar: boolean;
   podeFinanceiro: boolean;
-  contexto?: { de: string; ate: string; parceiroId: string; parceiroNome: string };
+  contexto?: { de: string; ate: string; parceiroId: string; parceiroNome: string; propriedadeId?: number };
 }) {
-  const sitio = getPropriedadeAtiva();
+  const sitio = contexto?.propriedadeId ?? getPropriedadeAtiva();
   const [de, setDe] = useState(() => contexto?.de ?? `${hojeOperacional().slice(0, 7)}-01`),
     [ate, setAte] = useState(() => contexto?.ate ?? hojeOperacional()),
     [pagina, setPagina] = useState(1),

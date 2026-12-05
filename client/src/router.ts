@@ -23,6 +23,7 @@ const PATH_BY_TAB: Record<Tab, string> = {
   gastos: "/financeiro/compromissos",
   lancar: "/financeiro/operacoes",
   caixinha: "/financeiro/contas",
+  balanco: "/financeiro/balanco",
   plano: "/financeiro/configuracoes/categorias",
   ia: "/ia",
   relatorio: "/financeiro/relatorios",
