@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePropriedades } from "../api/propriedades";
 import { getPropriedadeAtiva } from "../propriedadeScope";
 import { X } from "lucide-react";
+import { useToast } from "../components/Toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,7 +21,7 @@ function FormModoFinanceiro({ sitio, nome, podeEditar, onSalvo }: {
   const [novoBanco, setNovoBanco] = useState("");
   const campoBanco = useRef<HTMLInputElement>(null);
   const [erro, setErro] = useState<string | null>(null);
-  const [salvo, setSalvo] = useState(false);
+  const toast = useToast();
   const [salvando, setSalvando] = useState(false);
   const [tentativa, setTentativa] = useState(0);
   const emCurso = useRef(false);
@@ -80,7 +81,6 @@ function FormModoFinanceiro({ sitio, nome, podeEditar, onSalvo }: {
   function removerBanco(banco: string) {
     setBancos(bancos.filter(item => item !== banco));
     if (banco.toLocaleLowerCase("pt-BR") === chaveDigitada) setNovoBanco("");
-    setSalvo(false);
     campoBanco.current?.focus();
   }
 
@@ -88,14 +88,15 @@ function FormModoFinanceiro({ sitio, nome, podeEditar, onSalvo }: {
     evento.preventDefault();
     if (!podeSalvar || emCurso.current) return;
     emCurso.current = true;
-    setSalvando(true); setSalvo(false); setErro(null);
+    setSalvando(true); setErro(null);
     try {
       const dados = await atualizarConfiguracaoGastos({
         modo, versaoEsperada: base.versao,
         ...(modo === "GASTOS" ? { bancos: bancosExibidos } : {}),
       }, sitio);
       setBase(dados); setConflito(null);
-      setModo(dados.modo); setBancos(dados.bancos); setNovoBanco(""); setSalvo(true);
+      setModo(dados.modo); setBancos(dados.bancos); setNovoBanco("");
+      toast.success(`Configuração salva para ${nome}.`);
       onSalvo();
     } catch (falha) {
       if (falha instanceof ApiError && falha.status === 409) setConflito("carregar");
@@ -114,7 +115,7 @@ function FormModoFinanceiro({ sitio, nome, podeEditar, onSalvo }: {
         setModo(base.modo); setBancos(base.bancos); setNovoBanco(""); setConflito(null); setErro(null);
       }}>Usar configuração salva</Button>
     </div>}
-    <label className="text-sm font-medium">Modo de operação<SelectCampo aria-label="Modo de operação" value={modo} onValueChange={valor => { setModo(valor as ModoFinanceiro); setSalvo(false); }} disabled={!podeEditar || salvando} className={SELECT}>
+    <label className="text-sm font-medium">Modo de operação<SelectCampo aria-label="Modo de operação" pesquisavel={false} value={modo} onValueChange={valor => setModo(valor as ModoFinanceiro)} disabled={!podeEditar || salvando} className={SELECT}>
       <option value="GASTOS">Gastos</option>
       <option value="CONTAS">Contas e extratos</option>
     </SelectCampo></label>
@@ -124,7 +125,7 @@ function FormModoFinanceiro({ sitio, nome, podeEditar, onSalvo }: {
       <div className="flex items-center gap-2">
         <Input id="nome-banco-referencia" ref={campoBanco} className={CAMPO + " mt-0"} placeholder="Nome do banco" value={novoBanco} maxLength={120}
           disabled={!podeEditar || salvando} aria-invalid={!!erroBanco} aria-describedby={erroBanco ? "erro-banco-referencia" : undefined}
-          onChange={evento => { setNovoBanco(evento.target.value); setSalvo(false); }}
+          onChange={evento => setNovoBanco(evento.target.value)}
           onKeyDown={evento => {
             if (evento.key === "Enter" && !evento.nativeEvent.isComposing) {
               evento.preventDefault();
@@ -147,7 +148,6 @@ function FormModoFinanceiro({ sitio, nome, podeEditar, onSalvo }: {
       </ul>}
     </div>}
     <div className="flex flex-wrap items-center justify-end gap-3">
-      {salvo && <p role="status" className="text-sm text-ink-3">Configuração salva para {nome}.</p>}
       {podeEditar && <Button type="submit" disabled={!podeSalvar}>{salvando && conflito !== "carregar" ? "Salvando…" : conflito === "comparado" ? "Salvar minha edição" : "Salvar configuração"}</Button>}
     </div>
   </form>;

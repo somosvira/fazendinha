@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError, atualizarConfiguracaoGastos, obterConfiguracaoGastos } from "./novo-api";
 import { ConfiguracaoModoFinanceiro } from "./ConfiguracaoModoFinanceiro";
+import { ToastProvider } from "../components/Toast";
 import { alterarControle } from "../lib/controles.fixture";
 
 vi.mock("./novo-api", async importar => ({ ...await importar<typeof import("./novo-api")>(), atualizarConfiguracaoGastos: vi.fn(), obterConfiguracaoGastos: vi.fn() }));
@@ -17,10 +18,16 @@ it("espera a seleção do sítio no consolidado e salva os nomes apenas na propr
   vi.mocked(obterConfiguracaoGastos).mockResolvedValue({ versao: "v1", modo: "GASTOS", bancos: ["Sicredi"] });
   vi.mocked(atualizarConfiguracaoGastos).mockResolvedValue({ versao: "v1", modo: "GASTOS", bancos: ["Banco do Brasil"] });
   const onSalvo = vi.fn();
-  render(<ConfiguracaoModoFinanceiro podeEditar onSalvo={onSalvo} />);
+  render(<ConfiguracaoModoFinanceiro podeEditar onSalvo={onSalvo} />, { wrapper: ToastProvider });
   expect(obterConfiguracaoGastos).not.toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: "Salvar configuração" })).toBeNull();
   await alterarControle(screen.getByRole("combobox", { name: "Sítio" }), { target: { value: "25" } });
+  const modo = await screen.findByRole("combobox", { name: "Modo de operação" });
+  fireEvent.click(modo);
+  const opcoes = within(await screen.findByRole("listbox"));
+  expect(opcoes.getAllByRole("option")).toHaveLength(2);
+  expect(opcoes.queryByRole("searchbox")).toBeNull();
+  fireEvent.click(opcoes.getByRole("option", { name: "Gastos" }));
   const campo = await screen.findByRole("textbox", { name: /Bancos usados pelo sítio/ });
   fireEvent.click(screen.getByRole("button", { name: "Remover Sicredi" }));
   fireEvent.change(campo, { target: { value: "Banco do Brasil" } });
@@ -33,7 +40,7 @@ it("espera a seleção do sítio no consolidado e salva os nomes apenas na propr
 
 it("atualiza a etiqueta durante a digitação, aceita Enter e Adicionar e remove pelo nome", async () => {
   vi.mocked(obterConfiguracaoGastos).mockResolvedValue({ versao: "v1", modo: "GASTOS", bancos: ["Sicoob"] });
-  render(<ConfiguracaoModoFinanceiro podeEditar onSalvo={vi.fn()} />);
+  render(<ConfiguracaoModoFinanceiro podeEditar onSalvo={vi.fn()} />, { wrapper: ToastProvider });
   await alterarControle(screen.getByRole("combobox", { name: "Sítio" }), { target: { value: "14" } });
   const campo = await screen.findByRole<HTMLInputElement>("textbox", { name: /Bancos usados pelo sítio/ });
   fireEvent.change(campo, { target: { value: "Banco" } });
@@ -60,11 +67,11 @@ it("atualiza a etiqueta durante a digitação, aceita Enter e Adicionar e remove
 it("permite salvar a lista vazia após remover o último nome", async () => {
   vi.mocked(obterConfiguracaoGastos).mockResolvedValue({ versao: "v1", modo: "GASTOS", bancos: ["Sicredi"] });
   vi.mocked(atualizarConfiguracaoGastos).mockResolvedValue({ versao: "v1", modo: "GASTOS", bancos: [] });
-  render(<ConfiguracaoModoFinanceiro podeEditar onSalvo={vi.fn()} />);
+  render(<ConfiguracaoModoFinanceiro podeEditar onSalvo={vi.fn()} />, { wrapper: ToastProvider });
   await alterarControle(screen.getByRole("combobox", { name: "Sítio" }), { target: { value: "25" } });
   fireEvent.click(await screen.findByRole("button", { name: "Remover Sicredi" }));
   fireEvent.click(screen.getByRole("button", { name: "Salvar configuração" }));
-  await screen.findByText("Configuração salva para Vale Verde.");
+  await within(screen.getByRole("region", { name: "Notificações" })).findByText("Configuração salva para Vale Verde.");
   expect(atualizarConfiguracaoGastos).toHaveBeenCalledWith({ versaoEsperada: "v1", modo: "GASTOS", bancos: [] }, 25);
 });
 
@@ -74,7 +81,7 @@ it("preserva a edição em conflito e exige comparação antes de salvar sobre a
   vi.mocked(obterConfiguracaoGastos).mockResolvedValueOnce(inicial).mockResolvedValueOnce(atual);
   vi.mocked(atualizarConfiguracaoGastos).mockRejectedValueOnce(new ApiError("A configuração mudou.", 409))
     .mockResolvedValueOnce({ ...atual, bancos: ["Sicredi", "Inter"], versao: "v3" });
-  render(<ConfiguracaoModoFinanceiro podeEditar onSalvo={vi.fn()} />);
+  render(<ConfiguracaoModoFinanceiro podeEditar onSalvo={vi.fn()} />, { wrapper: ToastProvider });
   await alterarControle(screen.getByRole("combobox", { name: "Sítio" }), { target: { value: "25" } });
   const campo = await screen.findByRole<HTMLInputElement>("textbox", { name: /Bancos usados pelo sítio/ });
   const salvar = screen.getByRole<HTMLButtonElement>("button", { name: "Salvar configuração" });
@@ -88,6 +95,6 @@ it("preserva a edição em conflito e exige comparação antes de salvar sobre a
   await screen.findByText("Gastos · Sicredi, Caixa");
   expect(campo.value).toBe("Inter");
   fireEvent.click(screen.getByRole("button", { name: "Salvar minha edição" }));
-  await screen.findByText("Configuração salva para Vale Verde.");
+  await within(screen.getByRole("region", { name: "Notificações" })).findByText("Configuração salva para Vale Verde.");
   expect(atualizarConfiguracaoGastos).toHaveBeenLastCalledWith({ modo: "GASTOS", bancos: ["Sicredi", "Inter"], versaoEsperada: "v2" }, 25);
 });
