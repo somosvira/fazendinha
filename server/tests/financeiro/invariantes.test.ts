@@ -631,7 +631,8 @@ describe("correções da revisão", () => {
     const filtro = { inicio: "2026-09-01", fim: "2026-11-30", base: "pagamentos" as const };
     const pagamento = await ops.criarTransacaoAvulsa({ tipo: "PAGAMENTO", propriedadeId: pid, contaId: accountId, data, valor: 100, descricao: "Frete avulso" });
     await ops.criarTransacaoAvulsa({ tipo: "RECEBIMENTO", propriedadeId: pid, contaId: accountId, data, valor: 75, descricao: "Recebimento avulso" });
-    expect(await analisarCategorias(filtro, pid)).toMatchObject({ total: "100.00", linhas: [{ operacaoId: null, contaId: accountId, movimentoId: pagamento.movimentos[0].id, categoria: "Sem categoria", valor: "100.00" }] });
+    expect(await analisarCategorias(filtro, pid, true)).toMatchObject({ total: "100.00", linhas: [{ operacaoId: null, contaId: accountId, movimentoId: pagamento.movimentos[0].id, categoria: "Sem categoria", valor: "100.00" }] });
+    expect(await analisarCategorias(filtro, pid)).toMatchObject({ total: "100.00", linhas: [{ contaId: null, movimentoId: null, propriedadeIdConta: null }] });
     expect((await analisarCategorias({ ...filtro, categoriaId: SEM_VINCULO, centroCustoId: SEM_VINCULO }, pid)).total).toBe("100.00");
     expect((await analisarCategorias({ ...filtro, categoriaId: uid(999999) }, pid)).total).toBe("0.00");
     expect((await analisarCategorias({ ...filtro, centroCustoId: uid(999999) }, pid)).total).toBe("0.00");
