@@ -31,6 +31,7 @@ import { OperacaoFinanceiraDetalhe } from "./OperacaoFinanceiraDetalhe";
 import { GerenciarProcedimentosServico, podeGerenciarProcedimentosServico } from "../pecuaria/rebanho/sanidade/GerenciarProcedimentosServico";
 import { codigoOperacao } from "../estoque/navegacao";
 import { navegarPara } from "../router";
+import { CaminhoOperacoes } from "./CaminhoOperacoes";
 import { linkOperacaoFinanceira, validarRetornoInterno } from "./navegacao";
 import { brl, Button, type ColunaTabela, dataBR, Empty, ErrorBox, PageHeader, PaginaCarregando, PaginaFinanceira, Paginacao, Panel, StatusPill, TabelaFinanceira, TIPO_OPERACAO } from "./financeiro-ui";
 
@@ -203,7 +204,7 @@ export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true,
   const produtoAjusteInicial = ajusteInicial && parametrosUrl.get("produto") ? parametrosUrl.get("produto")! : undefined;
   // A chave separa correção de rascunho: trocar de um para o outro remonta o
   // formulário, senão o autosave gravaria os dados da correção no rascunho.
-  if (form && !podeLancar) return <PaginaFinanceira colorida><PageHeader eyebrow="" titulo="Nova operação" descricao="O seu perfil pode consultar operações, mas não pode criar ou corrigir lançamentos." /><ErrorBox erro="Você não tem permissão para lançar operações financeiras." /></PaginaFinanceira>;
+  if (form && !podeLancar) return <PaginaFinanceira colorida><CaminhoOperacoes pagina="Nova operação" /><PageHeader eyebrow="" titulo="Nova operação" descricao="O seu perfil pode consultar operações, mas não pode criar ou corrigir lançamentos." /><ErrorBox erro="Você não tem permissão para lançar operações financeiras." /></PaginaFinanceira>;
   if (form && config) return <FormOperacao key={operacaoBase ? `correcao-${operacaoBase.id}` : ajusteInicial ? `ajuste-${produtoAjusteInicial ?? ""}` : arremateSimulado ? "arremate-erural" : "rascunho"} arremateSimulado={arremateSimulado} config={config} rascunho={operacaoBase ? null : rascunho} operacaoBase={operacaoBase} condicaoInicial={compromissoInicial ? "A_PRAZO" : undefined} tipoInicial={arremateSimulado ? "COMPRA_ANIMAIS" : ajusteInicial ? "AJUSTE_ESTOQUE" : compromissoInicial === "RECEBER" ? "VENDA" : compromissoInicial === "PAGAR" ? "COMPRA_CONSUMO_DIRETO" : undefined} produtoInicial={produtoAjusteInicial} onCorrecaoConfirmada={({ id }) => {
     if (isNovaOperacaoFinanceira(window.location.pathname)) window.history.replaceState(null, "", linkOperacaoFinanceira(id, retorno ?? undefined));
   }} onSalvo={(operacao) => { abrirDetalhe(operacao.id, !!operacaoBase); setOperacaoBase(null); void carregar(); }} />;
@@ -219,6 +220,7 @@ export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true,
     { id: "avulsos", label: "Pagamentos e recebimentos avulsos" },
   ]} active={visao} onSelect={aba => navegarPara(aba === "avulsos" ? "/financeiro/operacoes?visao=avulsos" : "/financeiro/operacoes")} />;
   if (visao === "avulsos" && podeVerValores) return <PaginaFinanceira colorida>
+    <CaminhoOperacoes />
     <PageHeader titulo="Operações" />
     {abas}
     <TransacoesAvulsas config={config} cobertura={modos ?? undefined} podeLancar={podeLancar} podeCriar={podeCriarAvulso} />
@@ -227,6 +229,7 @@ export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true,
   const acoesCabecalho = podeLancar ? <div className="flex flex-wrap gap-2">{(rascunho || recuperacao) && <Button secondary onClick={continuarRascunho}><FilePenLine size={16} /> Continuar operação</Button>}<Button disabled={iniciandoNova} onClick={() => { void abrirNovaOperacao(); }}><Plus size={16} /> {iniciandoNova ? "Iniciando…" : "Nova operação"}</Button></div> : undefined;
 
   return <PaginaFinanceira colorida>
+    <CaminhoOperacoes />
     <PageHeader eyebrow="" titulo="Operações" acao={acoesCabecalho} />
     {abas}
     <ErrorBox erro={erro} />
