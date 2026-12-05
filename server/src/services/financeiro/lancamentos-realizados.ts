@@ -196,7 +196,10 @@ export async function obterDetalheLancamentoBalanco(propriedadeId: number | null
       where: { AND: [where, { propriedadeId: lancamento.propriedadeId, OR: relacionamentos }] },
       select: selecaoBalanco, orderBy: ordemBalanco,
     });
-    const historico = transacoes.map(projetarBalanco).filter(linha => linha !== null && linha.operacao?.id === operacaoId);
+    const historico = transacoes.flatMap(item => {
+      const linha = projetarBalanco(item);
+      return linha && linha.operacao?.id === operacaoId ? [linha] : [];
+    });
     const operacao = (transacao.reversaoDe ?? transacao).operacao;
     if (!operacao || !lancamento.operacao) return { lancamento, historico, operacao: null };
 
