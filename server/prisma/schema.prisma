@@ -713,6 +713,22 @@ model PreferenciaNotificacao {
   @@schema("public")
 }
 
+// Caixa de notificações do app (o sininho do topo): cada aviso que o vigia
+// montou para a pessoa, com ou sem aparelho inscrito. lidaEm marca o que ela já viu.
+model NotificacaoUsuario {
+  id        String    @id @default(uuid())
+  usuario   Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  usuarioId Int
+  titulo    String
+  corpo     String
+  url       String
+  createdAt DateTime  @default(now())
+  lidaEm    DateTime?
+
+  @@index([usuarioId, createdAt])
+  @@schema("public")
+}
+
 // Fato já avisado (ex.: "auditoria:<id>", "movimento:<id>"): o vigia relê uma
 // janela de minutos a cada rodada e só avisa o que ainda não está aqui.
 model AvisoNotificacao {
@@ -1131,6 +1147,7 @@ model Usuario {
   periodosFechados         PeriodoFinanceiro[]           @relation("PeriodoFechadoPor")
   inscricoesPush           InscricaoPush[]
   preferenciaNotificacao   PreferenciaNotificacao?
+  notificacoes             NotificacaoUsuario[]
   createdAt                DateTime                      @default(now())
   updatedAt                DateTime                      @updatedAt
 
