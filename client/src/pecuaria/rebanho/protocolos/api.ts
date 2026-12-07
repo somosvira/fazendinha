@@ -10,6 +10,21 @@ export type MomentoProtocolo = { id: string; nome: string; ordem: number | null 
 export type EtapaProtocolo = { momento?: MomentoProtocolo | null; configuracao?: { subtipo?: string }; id: string; nome: string; ordem: number; tipo: string; diaRelativo: number; unidadeIntervalo: string; previstaPara: string | null; precisaoTemporal: "DIA" | "HORA"; contagens: ContagensProtocolo };
 export type TarefaOperacional = { revisaoAutomacaoRetroativa?: { decisao: "REGISTRAR_MANUALMENTE" | "DISPENSAR"; motivo: string | null; usuarioId: number | null; revisadaEm: string | null } | null; id: string; tarefaId: string; participacaoId: string; etapaId: string; animal: AnimalProtocolo; propriedadeId: number; situacao: string; previstaPara: string | null; previsaoOriginal: string | null; previsaoIndividual: boolean; precisaoTemporal: "DIA" | "HORA"; realizadaEm: string | null; precisaoRealizacao: "DIA" | "HORA" | null; previsaoPendente: boolean; ultimoEvento: { id: string; tipo: string; motivo: string; ocorridaEm: string } | null; vinculoAtual: { tipo: string; id: string; origem: string } | null; acoes: { atender: boolean; justificar: boolean; adiar: boolean; retificar: boolean; regularizar: boolean; reavaliar?: boolean }; acompanhamento?: {id:string;estado:string;finalidade:string;previstaPara:string|null;versao:number;exameResolucaoId?:string|null}|null; acompanhamentoPendente?: boolean; resultadoProcedimento?: {resultadoAptidao?: string | null; retornoAptidaoEm?: string | null;realizacao:string;resultados:Array<{campo:string;valor:unknown}>}|null; tarefaOrigem: TarefaIatf & TarefaRodada };
 export type EventoProtocolo = { chave: string; propriedadeId: number; tipo: "NAO_ATENDIDO" | "DISPENSA" | "ADIAMENTO" | "RETIFICACAO_JUSTIFICATIVA"; ocorridaEm: string; motivo: string; previstaPara?: string; eventoCorrigidoId?: string };
+export type EtapaRealizadaFicha = {
+  tarefaId: string; etapaId?: string; nome: string; situacao?: string; dataRealizacao: string;
+  propriedadeId: number | null;
+  vinculo: { tipo: "APLICACAO" | "EXAME" | "TENTATIVA" | "MANEJO"; id: string } | null;
+};
+export type ParticipacaoFicha = {
+  id: string; animalId: string; propriedadeId: number | null;
+  protocolo: { id: string; nome: string; versao: number };
+  programacao: { id: string; nome: string } | null;
+  inicioReferencia: string; inicioEfetivo: string | null; dataInicio?: string; precisaoInicio?: "DIA" | "HORA";
+  encerradoEm: string | null; motivoEncerramento: string | null;
+  fase: { escopoCompleto?: boolean; total: number; atendidas: number; situacao: string;
+    atual: { tarefaId?: string; etapaId?: string; nome: string; numero: number; situacao: string; previstaPara?: string | null } | null };
+  etapasRealizadas?: EtapaRealizadaFicha[];
+};
 export class ProtocoloApiError extends Error { constructor(message: string, public readonly status: number, public readonly code?: string, public readonly campo?: string) { super(message); } }
 export async function reqProtocolo<T>(caminho: string, propriedadeId?: number, body?: object): Promise<T> {
   // Opções do builder pertencem ao catálogo de cadastros, fora do executor operacional.
@@ -21,6 +36,8 @@ export async function reqProtocolo<T>(caminho: string, propriedadeId?: number, b
 }
 export const caminhoContexto = (contexto: ContextoProtocolo) => contexto.programacaoId ? `/programacoes/${encodeURIComponent(contexto.programacaoId)}` : `/participacoes/${encodeURIComponent(contexto.participacaoId!)}`;
 export function consultaProtocolo(filtros: Record<string, string | number | undefined>) { const params = new URLSearchParams(); Object.entries(filtros).forEach(([k, v]) => { if (v !== undefined && v !== "") params.set(k, String(v)); }); params.set("porPagina", "10"); return `?${params}`; }
+export const listarProtocolosAnimal = (animalId: string, propriedadeId: number | undefined, pagina: number, busca?: string, inicio?: string, fim?: string, participacaoId?: string) =>
+  reqProtocolo<PaginaProtocolo<ParticipacaoFicha>>(`/ficha-animal${consultaProtocolo({ animalId, pagina, busca, inicio, fim, participacaoId })}`, propriedadeId);
 export const obterCabecalhoProtocolo = (contexto: ContextoProtocolo, propriedadeId?: number) => reqProtocolo<CabecalhoProtocolo>(caminhoContexto(contexto), propriedadeId);
 export const obterMomentosProtocolo = (contexto: ContextoProtocolo, pagina: number, propriedadeId?: number) => reqProtocolo<PaginaProtocolo<MomentoProtocolo>>(`${caminhoContexto(contexto)}/momentos${consultaProtocolo({ pagina })}`, propriedadeId);
 export const obterEtapasProtocolo = (contexto: ContextoProtocolo, pagina: number, propriedadeId?: number, momentoId?: string, fase?: "EXECUCAO" | "RESULTADOS") => reqProtocolo<PaginaProtocolo<EtapaProtocolo>>(`${caminhoContexto(contexto)}/etapas${consultaProtocolo({ pagina, momentoId, fase })}`, propriedadeId);

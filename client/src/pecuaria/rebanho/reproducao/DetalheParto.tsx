@@ -163,10 +163,12 @@ export function DetalheParto({
   id,
   propriedadeId,
   podeLancar = false,
+  retornoFicha,
 }: {
   id: string;
   propriedadeId: number;
   podeLancar?: boolean;
+  retornoFicha?: string;
 }) {
   const [parto, setParto] = useState<PartoOperacional | null>(null),
     [erro, setErro] = useState<string | null>(null),
@@ -218,6 +220,14 @@ export function DetalheParto({
   if (!parto) return <EsqueletoFicha label="Carregando parto" />;
   const p = parto;
   const podeEditar = podeLancar && p.status === "VALIDO";
+  const fichaMatriz = `/pecuaria/rebanho/animais/${encodeURIComponent(p.matriz.id)}`;
+  function abrirTentativaVinculada(id: string) {
+    const consulta = new URL(retornoFicha ?? fichaMatriz, window.location.origin).searchParams;
+    consulta.set("sitio", String(propriedadeId));
+    consulta.delete("fatoId");
+    consulta.set("tentativaId", id);
+    navegarPara(`${fichaMatriz}?${consulta}#reproducao`);
+  }
   const criaSelecionada = p.crias.find(c => c.id === criaColostro && c.viva);
   const atualizar = () => {
     setAcao(null);
@@ -255,20 +265,16 @@ export function DetalheParto({
             )}
           </p>
         </div>
-        <Button
+        {!retornoFicha && <Button
           variant="outline"
-          onClick={() =>
-            navegarPara(`/pecuaria/rebanho/animais/${p.matriz.id}?sitio=${propriedadeId}#reproducao`)
-          }
+          onClick={() => navegarPara(`${fichaMatriz}?sitio=${propriedadeId}#reproducao`)}
         >
           Ver ficha da matriz
-        </Button>
+        </Button>}
       </div>
       {p.tentativaDesconhecida && <p className="text-sm text-ink-3">Parto acompanhado sem tentativa vinculada.</p>}
       {p.tentativaVinculadaForaDoSitio && <p className="text-sm text-ink-3">Tentativa vinculada em outro sítio.</p>}
-      {p.tentativaConfirmadaId && <Button variant="outline" onClick={() =>
-        navegarPara(`/pecuaria/rebanho/animais/${p.matriz.id}?sitio=${propriedadeId}&tentativaId=${encodeURIComponent(p.tentativaConfirmadaId!)}#reproducao`)
-      }>Abrir tentativa vinculada</Button>}
+      {p.tentativaConfirmadaId && <Button variant="outline" onClick={() => abrirTentativaVinculada(p.tentativaConfirmadaId!)}>Abrir tentativa vinculada</Button>}
       {p.declaracaoConciliada && <div className="rounded border border-border p-3 text-sm">
         <strong>Declaração conciliada</strong>
         <p>{p.declaracaoConciliada.referencia?.split("-").reverse().join("/") || "Data desconhecida"} · {p.declaracaoConciliada.criadoPor?.nome ?? "Autoria não informada"} · {formatBRDateISO(p.declaracaoConciliada.criadoEm)}</p>

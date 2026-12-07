@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { OperacaoProtocolo } from "./OperacaoProtocolo";
+import { navegarPara } from "../../../router";
 const api = vi.hoisted(() => ({ cabecalho: vi.fn(), etapas: vi.fn(), momentos: vi.fn(), tarefas: vi.fn(), evento: vi.fn() }));
 vi.mock("./api", async original => ({ ...await original<typeof import("./api")>(), obterCabecalhoProtocolo: api.cabecalho, obterEtapasProtocolo: api.etapas, obterMomentosProtocolo: api.momentos, obterTarefasProtocolo: api.tarefas, registrarEventoProtocolo: api.evento, reqProtocolo: vi.fn().mockResolvedValue({ itens: [], total: 0, pagina: 1, porPagina: 10 }) }));
 vi.mock("../../../estoque/navegacao", () => ({ podeAcessarArea: () => true }));
@@ -53,6 +54,10 @@ describe("operação real de protocolos", () => {
     expect(api.etapas.mock.calls[0][1]).toBe(1);
     tela.unmount(); api.tarefas.mockClear();
     window.history.replaceState(null, "", "/pecuaria/sanidade?protocoloContexto=g1&etapaId=etapa20");
+    api.etapas.mockImplementation((_contexto, pagina) => Promise.resolve({
+      itens: [{ id: pagina === 2 ? "etapa20" : "e1", nome: "Aplicação", ordem: pagina, diaRelativo: 0,
+        previstaPara: "2026-10-19", precisaoTemporal: "DIA", contagens }], pagina, porPagina: 10, total: 11,
+    }));
     render(<OperacaoProtocolo programacaoId="g1" propriedadeId={1} podeLancar={false} />);
     await screen.findByRole("link", { name: "Animal 1" });
     expect(api.tarefas.mock.calls[0][1].etapaId).toBe("etapa20");
@@ -73,6 +78,68 @@ describe("operação real de protocolos", () => {
     expect(screen.queryByRole("button",{name:"Todas as ações"})).toBeNull();
   });
 
+});
+
+it("abre o atendimento da etapa concluída na segunda página e restaura o destino ao mudar a URL", async () => {
+  const destino = "/pecuaria/reproducao/participacoes/p11?sitio=7";
+  const concluida = { id: "ia", nome: "Inseminação", ordem: 11, contagens: { total: 1, atendidos: 1, pendentes: 0 } };
+  const pendente = { id: "dg", nome: "Diagnóstico", ordem: 1, contagens: { total: 1, atendidos: 0, pendentes: 1 } };
+  api.cabecalho.mockResolvedValue({ id: "p11", modo: "INDIVIDUAL", tipo: "REPRODUTIVO", nome: "Individual",
+    animal: { id: "a11", brinco: "11" }, protocolo: { id: "p", nome: "IATF", versao: 2 }, inicioReferencia: "2026-10-19", precisaoTemporal: "DIA", contagens });
+  api.etapas.mockImplementation((_contexto, pagina) => Promise.resolve({
+    itens: [{ ...(pagina === 1 ? pendente : concluida), diaRelativo: pagina, unidadeIntervalo: "DIAS", previstaPara: "2026-10-19", precisaoTemporal: "DIA" }],
+    pagina, porPagina: 10, total: 11,
+  }));
+  api.tarefas.mockImplementation((_contexto, filtros) => Promise.resolve({
+    itens: filtros.etapaId === "ia"
+      ? [{ ...tarefa(11), etapaId: "ia", propriedadeId: 9, situacao: "ATENDIDO", realizadaEm: "2026-10-19",
+        vinculoAtual: { tipo: "TENTATIVA", id: "tentativa-confirmada", origem: "EXECUCAO" } }]
+      : [{ ...tarefa(12), participacaoId: "p11", etapaId: "dg" }],
+    pagina: 1, porPagina: 10, total: 1,
+  }));
+  window.history.replaceState(null, "", destino);
+  render(<OperacaoProtocolo participacaoId="p11" propriedadeId={7} podeLancar={false} />);
+  await screen.findByRole("link", { name: "Diagnóstico" });
+
+  act(() => navegarPara(`${destino}&etapaId=ia&tarefaId=t11&protocoloSituacao=PENDENTES`));
+  const detalhe = await screen.findByRole("dialog", { name: /Atendimento.*Inseminação/ });
+  const fato = new URL(within(detalhe).getByRole("link", { name: "Abrir fato de origem" }).getAttribute("href")!, window.location.origin);
+  expect(fato.searchParams.get("fatoId")).toBe("tentativa-confirmada");
+  expect(fato.searchParams.get("sitio")).toBe("7");
+  expect(api.tarefas).toHaveBeenCalledWith({ participacaoId: "p11" }, { etapaId: "ia", pagina: 1, busca: "", situacao: undefined }, 7);
+  expect(api.etapas).toHaveBeenCalledWith({ participacaoId: "p11" }, 2, 7, undefined, "EXECUCAO");
+  expect(new URL(window.location.href).searchParams.get("tarefaId")).toBe("t11");
+
+  act(() => navegarPara(`${destino}&etapaId=dg&tarefaId=t12`));
+  await screen.findByRole("link", { name: "Diagnóstico" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(new URL(window.location.href).searchParams.get("etapaId")).toBe("dg");
+});
+
+it("localiza o atendimento exato na segunda página de animais da programação", async () => {
+  window.history.replaceState(null, "", "/pecuaria/reproducao/programacoes/g1?etapaId=e1&tarefaId=t11&participacaoId=p11&sitio=1");
+  api.cabecalho.mockResolvedValue({ id: "g1", modo: "COLETIVO", tipo: "REPRODUTIVO", nome: "Grupo", protocolo: { id: "p", nome: "IATF", versao: 1 },
+    inicioReferencia: "2026-10-19", precisaoTemporal: "DIA", contagens });
+  api.tarefas.mockImplementation((_contexto, filtros) => Promise.resolve({
+    itens: filtros.pagina === 1 ? [tarefa(1)] : [{ ...tarefa(11), situacao: "ATENDIDO",
+      vinculoAtual: { tipo: "TENTATIVA", id: "tentativa-11", origem: "EXECUCAO" } }],
+    total: 11, pagina: filtros.pagina, porPagina: 10,
+  }));
+  render(<OperacaoProtocolo programacaoId="g1" propriedadeId={1} podeLancar={false} />);
+  const detalhe = await screen.findByRole("dialog", { name: /Atendimento.*Animal 11/ });
+  expect(within(detalhe).getByRole("link", { name: "Abrir fato de origem" }).getAttribute("href")).toContain("fatoId=tentativa-11");
+  expect(new URL(window.location.href).searchParams.get("paginaTarefas")).toBe("2");
+});
+
+it("avisa quando a tarefa indicada está fora do recorte e não abre o atendimento de outra participação", async () => {
+  window.history.replaceState(null, "", "/pecuaria/reproducao/programacoes/g1?etapaId=e1&tarefaId=t1&participacaoId=outra&sitio=1");
+  api.tarefas.mockResolvedValue({ itens: [{ ...tarefa(1), vinculoAtual: { tipo: "TENTATIVA", id: "de-outra-participacao", origem: "EXECUCAO" } }],
+    total: 1, pagina: 1, porPagina: 10 });
+  render(<OperacaoProtocolo programacaoId="g1" propriedadeId={1} podeLancar={false} />);
+  await screen.findByText("Atendimento não encontrado nesta etapa e sítio.");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Animal 1" })).toBeNull();
+  expect(new URL(window.location.href).searchParams.get("tarefaId")).toBe("t1");
 });
 it("mantém atendimento e acompanhamento separados na mesma tabela e filtro de servidor", async () => {
   api.tarefas.mockResolvedValue({ itens: [{ ...tarefa(1), situacao: "ATENDIDO", realizadaEm: "2026-10-21", acoes: { atender: false, justificar: false, adiar: false, retificar: false, regularizar: false, reavaliar: true }, tarefaOrigem: { tipo: "AVALIACAO" }, acompanhamentoPendente: true, resultadoProcedimento: { realizacao: "REALIZADO", resultados: [{ campo: "CONCLUSAO_GESTACIONAL", valor: "INCONCLUSIVO" }] } }], total: 1, pagina: 1, porPagina: 10 });

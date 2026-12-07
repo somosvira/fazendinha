@@ -21,7 +21,8 @@ vi.mock("./RegrasSanitarias", () => ({RegrasSanitarias:()=>null}));
 vi.mock("./AcompanhamentoReprodutivo", () => ({AcompanhamentoReprodutivo:()=>null}));
 vi.mock("./FormReproducao", () => ({FormReproducao:({animalInicial,acao}:{animalInicial:string;acao:string})=><p>Formulário {acao} {animalInicial}</p>}));
 vi.mock("./DetalheFato", () => ({DetalheFato:({fato}:{fato:{id:string}})=><p>Origem {fato.id}</p>}));
-vi.mock("./DetalheParto", () => ({DetalheParto:({id,propriedadeId}:{id:string;propriedadeId:number})=><p>Parto {id} do sítio {propriedadeId}</p>}));
+vi.mock("./DetalheParto", () => ({DetalheParto:vi.fn(({id,propriedadeId}:{id:string;propriedadeId:number})=><p>Parto {id} do sítio {propriedadeId}</p>)}));
+import { DetalheParto } from "./DetalheParto";
 afterEach(() => { cleanup(); vi.clearAllMocks(); setPropriedadeAtiva(null); });
 it("popstate entre consultas da mesma página troca animal, origem e abre parto", async()=>{
   const base={animais:[],tentativas:[],avaliacoes:[],partos:[],restricoes:[]};
@@ -156,4 +157,29 @@ it("com um sítio já escolhido, abrir um parto não troca a sidebar", async () 
   render(<Reproducao podeLancar onSelecionarSitio={onSelecionarSitio} />);
   await screen.findByRole("heading", { name: "Parto e pós-parto" });
   expect(onSelecionarSitio).not.toHaveBeenCalled();
+});
+
+it.each([null, 7])("abre o parto do sítio explícito da ficha com a sidebar em %s e retorna ao ciclo filtrado", async sitioAtivo => {
+  setPropriedadeAtiva(sitioAtivo);
+  const retorno = "/pecuaria/rebanho/animais/a?sitio=8&historicoCiclo=fechado&historicoVisual=tabela&historicoTipos=Parto#reproducao";
+  const consulta = new URLSearchParams({ sitio: "8", retorno });
+  window.history.replaceState(null, "", `/pecuaria/reproducao/partos/p1?${consulta}`);
+  const onSelecionarSitio = vi.fn();
+  render(<Reproducao podeLancar={false} onSelecionarSitio={onSelecionarSitio} />);
+  await screen.findByText("Parto p1 do sítio 8");
+  expect(vi.mocked(DetalheParto).mock.calls.at(-1)?.[0]).toMatchObject({ id: "p1", propriedadeId: 8, podeLancar: false, retornoFicha: retorno });
+  expect(onSelecionarSitio).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Voltar à ficha" }));
+  expect(location.pathname + location.search + location.hash).toBe(retorno);
+});
+
+it("abre a programação do sítio indicado pela participação na ficha", async () => {
+  setPropriedadeAtiva(7);
+  const painel = { animais: [], tentativas: [], avaliacoes: [], partos: [], restricoes: [] };
+  vi.mocked(obterReproducao).mockResolvedValue(painel);
+  const consulta = new URLSearchParams({ sitio: "8", participacaoId: "p8", retorno: "/pecuaria/rebanho/animais/a?sitio=8#reproducao" });
+  window.history.replaceState(null, "", `/pecuaria/reproducao/programacoes/programacao?${consulta}`);
+  render(<Reproducao podeLancar={false} />);
+  await waitFor(() => expect(vi.mocked(Iatf).mock.calls.at(-1)?.[0]).toMatchObject({ programacaoId: "programacao", propriedadeId: 8, podeLancar: false }));
+  expect(obterReproducao).toHaveBeenCalledWith(undefined, 8);
 });

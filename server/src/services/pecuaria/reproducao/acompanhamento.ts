@@ -111,7 +111,7 @@ export async function garantirDemandaProtocoloTx(tx: Prisma.TransactionClient, t
 }
 
 /** O vínculo externo só vale enquanto o fato conserva a evidência revista. */
-function participacaoExternaValida(t:{animalId:string;propriedadeId:number|null;data:Date;tipo:string;status:string;tarefaId:string|null;participacoesExplicitas:Array<{participacaoId:string;propriedadeId:number;snapshot:Prisma.JsonValue}>}) {
+export function participacaoExternaValida(t:{animalId:string;propriedadeId:number|null;data:Date;tipo:string;status:string;tarefaId:string|null;participacoesExplicitas:Array<{participacaoId:string;propriedadeId:number;snapshot:Prisma.JsonValue}>}) {
  return t.participacoesExplicitas.find(v=>{const s=registro(v.snapshot);return !t.tarefaId && t.status==="VALIDO" && v.propriedadeId===t.propriedadeId && s.propriedadeId===t.propriedadeId && s.animalId===t.animalId && s.tipo===t.tipo && s.data===texto(t.data);})?.participacaoId;
 }
 

@@ -125,8 +125,14 @@ export function Reproducao({ podeLancar, onSelecionarSitio }: { podeLancar: bool
   // Em Consolidado, o parto aberto pela lista é de um sítio: a sidebar passa para ele, como no Acompanhar do Bezerreiro.
   const selecionarSitio = useRef(onSelecionarSitio);
   selecionarSitio.current = onSelecionarSitio;
-  const sitioDoParto = /^\/pecuaria\/reproducao\/partos\/[^/]+\/?$/.test(caminho) ? Number(new URLSearchParams(consultaUrl).get("sitio")) || null : null;
-  useEffect(() => { if (sitioDoParto != null && getPropriedadeAtiva() == null) selecionarSitio.current?.(sitioDoParto); }, [caminho, sitioDoParto]);
+  const parametrosRota = new URLSearchParams(consultaUrl);
+  const detalheRota = caminho.match(/^\/pecuaria\/reproducao\/(programacoes|partos)\/([^/]+)\/?$/);
+  const retorno = parametrosRota.get("retorno");
+  const rotaDeParto = detalheRota?.[1] === "partos";
+  const retornoFicha = detalheRota && retorno && /^\/pecuaria\/rebanho\/animais\/[^/?#]+\/?(?:[?#]|$)/.test(retorno) ? retorno : undefined;
+  const sitioInformado = Number(parametrosRota.get("sitio"));
+  const sitioDaRota = Number.isInteger(sitioInformado) && sitioInformado > 0 && sitioInformado <= 2147483647 ? sitioInformado : null;
+  useEffect(() => { if (rotaDeParto && !retornoFicha && sitioDaRota != null && getPropriedadeAtiva() == null) selecionarSitio.current?.(sitioDaRota); }, [caminho, rotaDeParto, retornoFicha, sitioDaRota]);
   useEffect(() => {
     const atualizar = () => { setCaminho(window.location.pathname); setRotina(rotinaDaUrl()); setConsultaUrl(window.location.search); };
     window.addEventListener("popstate", atualizar);
@@ -178,13 +184,18 @@ export function Reproducao({ podeLancar, onSelecionarSitio }: { podeLancar: bool
         : <ConteudoReproducao secao="programacoes" propriedadeId={sitioId} podeLancar={podeLancar} paginaProgramacao solicitarProgramacao onCancelarProgramacao={voltar}/>
     }</ConsultaPorSitio></PaginaFinanceira>;
   }
-  const detalheRota = caminho.match(/^\/pecuaria\/reproducao\/(programacoes|partos)\/([^/]+)\/?$/);
   if(detalheRota) {
     const [,tipo,id]=detalheRota;
-    const retorno=new URLSearchParams(window.location.search).get("retorno");
     const destinoRetorno=retorno?.startsWith("/pecuaria/")?retorno:urlConsultaComSitio(`/pecuaria/reproducao?rotina=${tipo==="partos"?"partos":"programacoes"}`);
     const voltar=()=>navegarPara(destinoRetorno);
-    return <PaginaFinanceira>{tipo === "programacoes" ? <nav aria-label="Caminho do protocolo" className="protocolo-caminho"><LinkInterno area="pecuaria" href={destinoRetorno}>Reprodução · Protocolos</LinkInterno><span aria-hidden="true">/</span><span>Programação</span></nav> : <PageHeader titulo="Parto e pós-parto" acao={<Button secondary onClick={voltar}>Voltar à lista</Button>}/>}<ConsultaPorSitio cabecalho={tipo === "programacoes" ? () => null : undefined}>{sitioId=><div key={`${tipo}:${id}:${sitioId}`} className="mt-5">{tipo==="partos"?<DetalheParto id={id} propriedadeId={sitioId} podeLancar={podeLancar}/>:<ConteudoReproducao secao="programacoes" programacaoId={id} propriedadeId={sitioId} podeLancar={podeLancar} onFecharDetalhe={voltar}/>}</div>}</ConsultaPorSitio></PaginaFinanceira>;
+    const detalheNoSitio = (sitioId: number) => <div key={`${tipo}:${id}:${sitioId}`} className="mt-5">{tipo === "partos"
+      ? <DetalheParto id={id} propriedadeId={sitioId} podeLancar={podeLancar} retornoFicha={retornoFicha}/>
+      : <ConteudoReproducao secao="programacoes" programacaoId={id} propriedadeId={sitioId} podeLancar={podeLancar} onFecharDetalhe={voltar}/>}</div>;
+    return <PaginaFinanceira>
+      {tipo === "programacoes" ? <nav aria-label="Caminho do protocolo" className="protocolo-caminho"><LinkInterno area="pecuaria" href={destinoRetorno}>{retornoFicha ? "Voltar à ficha" : "Reprodução · Protocolos"}</LinkInterno><span aria-hidden="true">/</span><span>Programação</span></nav>
+        : <PageHeader titulo="Parto e pós-parto" acao={<Button secondary onClick={voltar}>{retornoFicha ? "Voltar à ficha" : "Voltar à lista"}</Button>}/>}
+      {retornoFicha && sitioDaRota != null ? detalheNoSitio(sitioDaRota) : <ConsultaPorSitio>{detalheNoSitio}</ConsultaPorSitio>}
+    </PaginaFinanceira>;
   }
   return (
     <PaginaFinanceira>

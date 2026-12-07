@@ -146,3 +146,11 @@ Em **Gestação e partos**, use **Informar parto anterior** quando conhece a mat
 Em **Registrar parto**, selecione a matriz na entrada geral e confira a tentativa antes de abrir **Parto e crias** e **Pós-parto**. Pela ficha, a matriz já vem definida. Use a previsão para orientar a conferência e registre a data efetiva em **Data do fato**. A confirmação mostra o material do catálogo genético e, quando houve consumo, mostra o produto e a partida registrados na tentativa. Uma tentativa documentada pode trazer a genética sem produto de estoque. Em TE, a matriz que pariu é a receptora. A genética vem dos genitores do embrião usado. Para parto acompanhado sem tentativa conhecida, confirme essa opção quando estiver disponível. Se houver uma declaração do mesmo evento, selecione-a para conciliar e reaproveitar as crias identificadas.
 
 Se a matriz mudou de sítio durante a gestação, é possível confirmar a tentativa já vinculada no sítio de origem. A ficha conserva a contagem do animal após a transferência. Se um parto conciliado for anulado, o relato volta ao histórico e pode ser revisto antes de registrar a correção.
+
+## Consultar o histórico da matriz por ciclo
+
+Na ficha da matriz, abra **Reprodução**. Os cartões mostram a situação atual, as tentativas e os partos conhecidos. Consulte o protocolo e sua etapa para saber qual manejo acompanha esse animal. Ao selecionar um ciclo anterior, os cartões continuam mostrando a situação atual da matriz.
+
+Use **Linha do tempo** para seguir os acontecimentos do ciclo ou **Tabela** para comparar as linhas. Em uma inseminação, confira a origem do manejo, o material ou produto e a quantidade registrada. Abra a tentativa para consultar o registro completo. Quando a origem de um registro antigo estiver ausente, a ficha indica a incerteza.
+
+Para consultar as crias e o desfecho de um parto registrado, escolha **Ver parto** no histórico. Um parto declarado abre o relato correspondente. Ao voltar à matriz, continue a consulta no ciclo que estava selecionado.

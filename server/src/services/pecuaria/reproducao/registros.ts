@@ -8,6 +8,7 @@ import { resolverResponsavelCorrecaoTx, resolverResponsavelTx } from "../respons
 import { prepararContextoAvaliacaoTx, revisaoAvaliacaoContextual } from "./avaliacao-contextual.js";
 import { resolverDecisaoIatf } from "./atendimento.calc.js";
 import { prepararMaterialTentativaTx } from "./material-tentativa.js";
+import { listarTentativasPainel } from "./tentativas-ficha.js";
 import { gestacaoVigenteNoDiaTx } from "./gestacao-na-data.js";
 import { sincronizarLocalizacoesBezerreiroTx } from '../bezerreiro/localizacao.js';
 import { resolverClasseReprodutiva } from "./classe-reprodutiva.calc.js";
@@ -1507,10 +1508,7 @@ export async function painelReproducao(
       },
       orderBy: { brinco: "asc" },
     }),
-    prisma.tentativaReprodutiva.findMany({
-      where: fatos,
-      orderBy: [{ data: "desc" }, { criadoEm: "desc" }],
-    }),
+    listarTentativasPainel(propriedadeId, animalId),
     prisma.avaliacaoReprodutiva.findMany({
       where: fatos,
       orderBy: [{ data: "desc" }, { criadoEm: "desc" }],

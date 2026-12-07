@@ -9,8 +9,9 @@ import { useState } from "react";
 import { AnularFato } from "./AnularFato";
 import { Button, brl, Modal, Pill } from "../../../financeiro/financeiro-ui";
 import { navegarPara } from "../../../router";
-import type { FatoReprodutivo } from "./api";
-import { rotulosReprodutivos } from "./HistoricoReprodutivo";
+import { LinkHistorico, materialDaTentativa, textoOrigemManejo } from "./HistoricoReprodutivo";
+import { rotulosReprodutivos, type FatoHistorico } from "./fatos-historico";
+import { urlParticipacaoReprodutiva } from "./ProtocolosReprodutivosAnimal";
 
 const origens: Record<string, string> = { ESTOQUE: "Estoque do sítio", DOCUMENTADA: "Origem documentada", SERVICO: "Incluído em serviço", MANUAL: "Registro manual" };
 export function DetalheFato({
@@ -18,11 +19,13 @@ export function DetalheFato({
   onFechar,
   podeLancar,
   onMudou,
+  naFicha = false,
 }: {
-  fato: FatoReprodutivo & { grupo: string };
+  fato: FatoHistorico;
   onFechar: () => void;
   podeLancar: boolean;
   onMudou: () => void;
+  naFicha?: boolean;
 }) {
   const [corrigindo, setCorrigindo] = useState(false);
   const [custosAbertos, setCustosAbertos] = useState(false);
@@ -33,15 +36,27 @@ export function DetalheFato({
   const podeVerValores =
     podeFinanceiro &&
     (!!usuario?.dono || !!usuario?.flags.includes("verValores"));
-  const origem = fato.origemMaterial ?? fato.origem;
+  const tentativa = fato.grupo === "Tentativa";
+  const origem = fato.origemMaterial ?? (tentativa ? undefined : fato.origem);
   const procedimento = fato.tipo ?? fato.resultado;
   const snapshot = fato.geneticaSnapshot;
   const usouEstoque = fato.origemMaterial === "ESTOQUE" || !!fato.movimentoEstoqueId;
+  const material = materialDaTentativa(fato);
+  const partidaId = fato.materialUtilizado?.partida?.id ?? snapshot?.material?.partida?.id ?? fato.partidaId;
+  const vinculo = fato.vinculoProtocolo;
+  const participacaoId = vinculo?.participacaoId ?? fato.participacao?.id;
+  const participacao = fato.participacao?.id === participacaoId ? fato.participacao : undefined;
+  const etapa = participacao && (!vinculo?.tarefaId || fato.etapa?.tarefaId === vinculo.tarefaId) ? fato.etapa : undefined;
+  const sitioDoRegistro = fato.propriedadeId ?? vinculo?.propriedadeId ?? participacao?.propriedadeId ?? undefined;
+  const destinoParticipacao = participacaoId && urlParticipacaoReprodutiva(
+    { id: participacaoId, programacao: null }, sitioDoRegistro, etapa?.id, vinculo?.tarefaId ?? etapa?.tarefaId ?? undefined,
+  );
+  const produtoId = snapshot?.material?.produtoId;
   const rotuloGenitor = (g: NonNullable<typeof snapshot>["pai"], ausente: string) =>
     g?.nome || g?.brinco || g?.codigo || (g?.id ? (g.externo ? "Genitor externo" : "Animal da fazenda") : ausente);
   if (custosAbertos && fato.propriedadeId != null && podeVerValores)
     return <Modal titulo="Custos da tentativa" eyebrow="" width="max-w-4xl" onClose={() => setCustosAbertos(false)}>
-      <div className="min-w-0 p-4"><CustosDiretos tentativaId={fato.id} propriedadeId={fato.propriedadeId} podeLancar={podeLancar} /></div>
+      <div className="min-w-0 p-4"><CustosDiretos tentativaId={fato.id} propriedadeId={fato.propriedadeId} podeLancar={podeLancar} secoesEstaticas={naFicha} /></div>
     </Modal>;
   if (corrigindo)
     return (
@@ -83,16 +98,17 @@ export function DetalheFato({
     >
       <div className="p-5 space-y-4">
         <Pill>{fato.status === "VALIDO" ? "Válido" : rotulosReprodutivos[fato.status ?? ""] ?? fato.status ?? "Registrado"}</Pill>
-        {snapshot && <section className="grid min-w-0 gap-3 rounded-lg border border-border bg-surface-2 p-4">
-          <h3 className="font-semibold">Genética na data da tentativa</h3>
+        {(snapshot || (tentativa && (material.nome || material.produto || material.partida || partidaId))) && <section className="grid min-w-0 gap-3 rounded-lg border border-border bg-surface-2 p-4">
+          <h3 className="font-semibold">{snapshot ? "Genética na data da tentativa" : "Material utilizado"}</h3>
           <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
             {[
-              ["Material do catálogo", snapshot.material?.nome ?? (!usouEstoque ? snapshot.material?.nomeProduto : null)],
-              ["Produto utilizado", usouEstoque ? snapshot.material?.nomeProduto : null],
-              ["Pai genético", rotuloGenitor(snapshot.pai, "Não informado")],
-              ["Mãe genética", rotuloGenitor(snapshot.mae, "Não informada")],
-              ["Receptora", snapshot.receptora?.brinco || (snapshot.receptoraId === fato.animalId ? "Animal desta ficha" : null)],
-              ["Origem documentada", snapshot.justificativaSemOrigem],
+              ["Material do catálogo", material.nome ?? (!usouEstoque ? material.produto : null)],
+              ["Produto utilizado", usouEstoque && material.produto !== material.nome ? material.produto : null],
+              ["Lote / partida", material.partida ?? (partidaId ? "Partida registrada" : null)],
+              ["Pai genético", snapshot && rotuloGenitor(snapshot.pai, "Não informado")],
+              ["Mãe genética", snapshot && rotuloGenitor(snapshot.mae, "Não informada")],
+              ["Receptora", snapshot?.receptora?.brinco || (snapshot?.receptoraId === fato.animalId ? "Animal desta ficha" : null)],
+              ["Origem documentada", snapshot?.justificativaSemOrigem],
             ].filter(([, valor]) => valor).map(([rotulo, valor]) => <div key={rotulo} className="min-w-0 break-words"><dt className="text-ink-3">{rotulo}</dt><dd>{valor}</dd></div>)}
           </dl>
         </section>}
@@ -115,13 +131,17 @@ export function DetalheFato({
               {fato.ordem == null ? "Não informada" : `${fato.ordem}ª`}
             </dd>
           </div>
+          {tentativa && <div>
+            <dt className="text-ink-3">Origem do manejo</dt>
+            <dd>{textoOrigemManejo(fato)}</dd>
+          </div>}
           <div>
             <dt className="text-ink-3">Origem do material</dt>
-            <dd>{origem ? origens[origem] ?? origem : "—"}</dd>
+            <dd>{origem ? origens[origem] ?? origem : tentativa ? "Não informada" : "—"}</dd>
           </div>
           <div>
             <dt className="text-ink-3">Quantidade</dt>
-            <dd>{fato.quantidade ?? "Não informada"}</dd>
+            <dd>{material.quantidade ?? "Não informada"}</dd>
           </div>
           <div>
             <dt className="text-ink-3">Responsável</dt>
@@ -183,16 +203,20 @@ export function DetalheFato({
             )}
           </div>
         ))}
-        <div className="flex flex-wrap gap-2">
-          {usouEstoque && snapshot?.material?.produtoId && (
+        <div className="flex flex-wrap items-center gap-2">
+          {destinoParticipacao && <LinkHistorico href={destinoParticipacao}>Ver participação no protocolo</LinkHistorico>}
+          {usouEstoque && produtoId && (
             <Button
               secondary
               onClick={() =>
-                navegarPara(`/estoque/produtos/${snapshot.material!.produtoId}`)
+                navegarPara(`/estoque/produtos/${encodeURIComponent(produtoId)}${partidaId ? `?partidaId=${encodeURIComponent(partidaId)}` : ""}`)
               }
             >
               Material no estoque
             </Button>
+          )}
+          {usouEstoque && fato.movimentoEstoqueId && fato.propriedadeId != null && (
+            <LinkHistorico href={`/estoque?movimentoId=${encodeURIComponent(fato.movimentoEstoqueId)}&propriedadeId=${fato.propriedadeId}`}>Ver movimento de estoque</LinkHistorico>
           )}
           {podeFinanceiro && fato.operacaoServicoId && (
             <Button

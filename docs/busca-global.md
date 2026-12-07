@@ -46,6 +46,8 @@ Ao mudar o termo, fechar a busca ou trocar sítio/usuário, respostas obsoletas 
 | Leite | Produção diária abre a folha individual na data operacional; qualidade abre a amostra por ID, independentemente da página da lista; coleta abre consulta pela data física e referência; venda abre a operação comercial; emissão abre o snapshot; tanque abre o equipamento vigente |
 | Administração | Sítios abrem a consulta filtrada, incluindo inativos; usuários abrem a ficha por ID |
 
+O seletor de ciclo da ficha animal agrupa registros já consultáveis por animal e sítio. Por ser um recorte do histórico, fica fora do índice de registros da busca global. Tentativas, partos e protocolos conservam seus destinos por identificador.
+
 Páginas e subconsultas também são encontradas por vocabulário de uso, incluindo relatórios, reprodução, ordenhas, qualidade, destinos, configurações e cadastros. Atalhos de criação somente aparecem com permissão de lançamento e levam ao formulário real, sem executar uma gravação.
 
 O atalho do Rebanho também reconhece “Geral”, “histórico do animal” e “auditoria do animal” e abre a consulta existente do Rebanho. Esses termos não criam um novo destino pesquisável: a ficha resolve aliases de seção legados na própria URL e continua respeitando o escopo e as permissões da consulta.

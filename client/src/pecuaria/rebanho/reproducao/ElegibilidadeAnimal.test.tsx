@@ -136,6 +136,26 @@ it("agrupa motivos reais de aptidão pendente e conserva os demais", async () =>
  expect(screen.getByRole("button",{name:"Registrar exame de aptidão"})).toBeTruthy();
 });
 
+it("revisa o bloqueio anterior da ficha pelo diálogo, com o motivo e a chave preservados na tentativa seguinte", async () => {
+  vi.mocked(consultarElegibilidade).mockImplementation(async (_a, _s, data) => ({
+    ...elegibilidade(data, "NAO_APTA"), vinculoCicloId: "v",
+    aptidao: { estado: "NAO_APTA", exameId: "e", finalidadePrincipal: "APTIDAO_REPRODUTIVA", bloqueioAnteriorId: "b", data, retornoEm: null, motivos: [] },
+  }));
+  vi.mocked(decidirElegibilidade).mockRejectedValueOnce(new Error("Decisão indisponível")).mockResolvedValueOnce({});
+  const { container } = render(<ElegibilidadeAnimal naFicha animalId="a" propriedadeId={1} painel={painel} podeLancar/>);
+  fireEvent.click(await screen.findByRole("button", { name: "Revisar bloqueio anterior" }));
+  expect(container.querySelector("details")).toBeNull();
+  const dialogo = within(screen.getByRole("dialog", { name: "Revisar bloqueio anterior" }));
+  fireEvent.change(dialogo.getByLabelText("Motivo do encerramento"), { target: { value: "Tratamento conferido" } });
+  fireEvent.click(dialogo.getByRole("button", { name: "Encerrar bloqueio anterior" }));
+  expect(await dialogo.findByRole("alert")).toHaveProperty("textContent", "Decisão indisponível");
+  expect(dialogo.getByLabelText("Motivo do encerramento")).toHaveProperty("value", "Tratamento conferido");
+  fireEvent.click(dialogo.getByRole("button", { name: "Encerrar bloqueio anterior" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(vi.mocked(decidirElegibilidade).mock.calls).toHaveLength(2);
+  expect(vi.mocked(decidirElegibilidade).mock.calls[0]).toEqual(vi.mocked(decidirElegibilidade).mock.calls[1]);
+});
+
 it("atualiza motivo do cartão conforme a data consultada", async () => {
  vi.mocked(consultarElegibilidade).mockImplementation(async (_a, _s, data) => ({...elegibilidade(data), aptidao: {...elegibilidade(data).aptidao!, motivos:[data === "2020-05-02" ? "LOCALIZACOES_CONFLITANTES" : "LOCALIZACAO_DESCONHECIDA"]}}));
  render(<ElegibilidadeAnimal animalId="a" propriedadeId={1} painel={painel} podeLancar={false} naFicha/>);

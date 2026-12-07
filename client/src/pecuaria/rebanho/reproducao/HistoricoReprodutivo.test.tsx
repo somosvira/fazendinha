@@ -1,15 +1,73 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HistoricoReprodutivo } from "./HistoricoReprodutivo";
-vi.mock("../protocolos/OrigensFatoProtocolo",()=>({OrigensFatoProtocolo:()=> <span>Origem comprovada</span>}));
-beforeEach(()=>{window.history.replaceState(null,"","/pecuaria/rebanho/animais/a#reproducao");vi.stubGlobal("ResizeObserver",class{observe(){}disconnect(){}});});afterEach(cleanup);
-it("alterna histórico e mantém evento comprovado de protocolo na tabela",()=>{
- render(<HistoricoReprodutivo animalId="a" onAbrir={vi.fn()} fatos={[{id:"p1",animalId:"a",data:"2026-10-04",grupo:"Protocolo",registro:"Ovsynch",resultado:"Iniciado",urlDetalhe:"/pecuaria/reproducao/participacoes/p1"}]}/>);
- expect(screen.getByRole("list",{name:"Histórico reprodutivo por data"})).toBeTruthy();expect(screen.getByText("Ovsynch")).toBeTruthy();
- fireEvent.click(screen.getByRole("button",{name:"Tabela"}));expect(screen.getAllByRole("table").length).toBeGreaterThan(0);expect(screen.getAllByText("Ovsynch").length).toBeGreaterThan(0);
+import { montarHistoriaCiclo } from "./ciclo-reprodutivo";
+import { useConsultaHistoricoAnimal } from "./consulta-historico-animal";
+import type { FatoHistorico } from "./fatos-historico";
+
+function Historico({ fatos, abrir = () => {} }: { fatos: FatoHistorico[]; abrir?: (f: FatoHistorico) => void }) {
+  const [consulta, atualizar] = useConsultaHistoricoAnimal();
+  const historia = montarHistoriaCiclo(fatos, null, "2026-12-07");
+  return <HistoricoReprodutivo historia={historia} consulta={consulta} atualizar={atualizar} onAbrir={abrir}/>;
+}
+beforeEach(() => {
+  localStorage.clear();
+  window.history.replaceState(null, "", "/pecuaria/rebanho/animais/a#reproducao");
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
 });
-it("partos abrem ficha da cria real e exibem responsável sem inferir identificação",()=>{
- render(<HistoricoReprodutivo chaveUrl="partos" animalId="a" propriedadeId={2} onAbrir={vi.fn()} fatos={[{id:"parto",animalId:"a",data:"2026-10-04",grupo:"Parto",desfecho:"NASCIMENTO",responsavel:"Ana",crias:[{id:"cria",animalId:"b",viva:true,sexo:"FEMEA",brinco:"2335"}]}]}/>);
- expect(screen.getAllByRole("link",{name:"2335 · Fêmea"})[0].getAttribute("href")).toBe("/pecuaria/rebanho/animais/b?sitio=2");expect(screen.getAllByText("Ana").length).toBeGreaterThan(0);expect(screen.getAllByRole("button",{name:"Ver parto"}).length).toBeGreaterThan(0);
+afterEach(cleanup);
+
+it("mantém origem, material, avaliação, crias e destino do manejo ao alternar a apresentação", () => {
+  const abrir = vi.fn();
+  const fatos: FatoHistorico[] = [
+    { id: "p1", animalId: "a", propriedadeId: 2, data: "2026-10-01", grupo: "Protocolo", tipo: "ETAPA_REALIZADA", registro: "Ovsynch",
+      participacao: { id: "p1", programacao: { id: "rodada" } }, etapa: { id: "e1", tarefaId: "etapa-1", nome: "Aplicação" }, resultado: "Aplicação" },
+    { id: "ia", animalId: "a", propriedadeId: 2, data: "2026-10-04", grupo: "Tentativa", tipo: "IA", origemManejo: "AVULSA", numeroTentativa: 2,
+      quantidade: "1", materialUtilizado: { nome: "Sêmen Alfa", nomeProduto: null, unidade: "dose", partida: null } },
+    { id: "dg", animalId: "a", data: "2026-10-10", grupo: "Avaliação", tentativaId: "ia", resultado: "NEGATIVO" },
+    { id: "parto", animalId: "a", propriedadeId: 2, status: "VALIDO", data: "2026-11-04", grupo: "Parto", desfecho: "NASCIMENTO", responsavel: "Ana",
+      crias: [{ id: "cria", animalId: "b", viva: true, sexo: "FEMEA", brinco: "2335" }] },
+  ];
+  window.history.replaceState(null, "", "/pecuaria/rebanho/animais/a?historicoCiclo=todos#reproducao");
+  render(<Historico fatos={fatos} abrir={abrir}/>);
+  for (const modo of ["Linha do tempo", "Tabela"]) {
+    fireEvent.click(screen.getByRole("button", { name: modo }));
+    expect(screen.getByText("Ovsynch")).toBeTruthy();
+    expect(screen.getByText("Avulsa")).toBeTruthy();
+    expect(screen.getByText("2ª tentativa · Sêmen Alfa · 1 dose")).toBeTruthy();
+    expect(screen.getByText(/Negativo · 2ª tentativa · Inseminação artificial de 04\/10\/2026/)).toBeTruthy();
+    expect(screen.getByText(/Nascimento · Ana/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "2335 · Fêmea" }).getAttribute("href")).toBe("/pecuaria/rebanho/animais/b?sitio=2");
+    const etapa = new URL(screen.getByRole("link", { name: "Ver etapa" }).getAttribute("href")!, window.location.origin);
+    expect(etapa.pathname).toBe("/pecuaria/reproducao/participacoes/p1");
+    expect(etapa.searchParams.get("etapaId")).toBe("e1");
+    expect(etapa.searchParams.get("sitio")).toBe("2");
+    expect(screen.getByRole("link", { name: "Ver parto" }).getAttribute("href")).toMatch(/^\/pecuaria\/reproducao\/partos\/parto\?/);
+    for (const [acao, id] of [["Ver tentativa", "ia"], ["Ver avaliação", "dg"]]) {
+      fireEvent.click(screen.getByRole("button", { name: acao }));
+      expect(abrir).toHaveBeenLastCalledWith(expect.objectContaining({ id }));
+    }
+  }
+});
+
+it("data inválida na URL bloqueia os resultados sem quebrar o seletor", () => {
+ window.history.replaceState(null, "", "/pecuaria/rebanho/animais/a?historicoInicio=2026-02-30#reproducao");
+ render(<Historico fatos={[]}/>);
+ expect(screen.getByRole("alert")).toBeTruthy();
+ expect(screen.getByText("Nenhum evento registrado neste período e tipo.")).toBeTruthy();
+});
+
+it("restaura página, mantém o alvo e limita o tamanho de uma consulta legada", () => {
+ window.history.replaceState(null, "", "/pecuaria/rebanho/animais/a?historicoTamanho=50&historicoPagina=2#reproducao");
+ const fatos = Array.from({ length: 21 }, (_, i) => ({
+   id: `p${i}`, animalId: "a", propriedadeId: 7, data: `2020-01-${String(i + 1).padStart(2, "0")}`, grupo: "Parto", tipo: "DISTOCICO",
+ }));
+ render(<Historico fatos={fatos}/>);
+ expect(screen.getByText("11–20 de 21 registros")).toBeTruthy();
+ expect(screen.getAllByRole("link", { name: "Ver parto" })[0].getAttribute("href")).toMatch(/^\/pecuaria\/reproducao\/partos\/p10\?/);
+ fireEvent.click(screen.getByRole("button", {name:"Tabela"}));
+ const tabela = within(screen.getByRole("table", {name:"Histórico reprodutivo"}));
+ expect(tabela.getAllByRole("link", {name:"Ver parto"})).toHaveLength(10);
+ expect(tabela.getAllByRole("link", {name:"Ver parto"})[0].getAttribute("href")).toMatch(/^\/pecuaria\/reproducao\/partos\/p10\?/);
 });

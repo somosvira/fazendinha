@@ -74,6 +74,15 @@ it("inicia retirada no bezerreiro conservando o parto e sem gravar produção",a
  expect(vi.mocked(reqV4).mock.calls.every(c=>c[2]==="GET")).toBe(true);
 });
 
+it("abre a tentativa vinculada preservando o ciclo e o modo de consulta da ficha", async () => {
+  vi.mocked(reqV4).mockResolvedValue({ ...parto, tentativaConfirmadaId: "t" });
+  render(<DetalheParto id="p" propriedadeId={1} retornoFicha="/pecuaria/rebanho/animais/a?sitio=1&fatoId=p&historicoCiclo=fechado&historicoVisual=tabela#reproducao" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Abrir tentativa vinculada" }));
+  expect(location.pathname).toBe("/pecuaria/rebanho/animais/a");
+  expect(location.hash).toBe("#reproducao");
+  expect(Object.fromEntries(new URLSearchParams(location.search))).toEqual({ sitio: "1", historicoCiclo: "fechado", historicoVisual: "tabela", tentativaId: "t" });
+});
+
 it("registra ECC com vírgula e contexto do parto sem motivo", async () => {
  vi.mocked(reqV4).mockResolvedValue({...parto,escoresMatriz:[]});
  render(<DetalheParto id="p" propriedadeId={1} podeLancar/>);
