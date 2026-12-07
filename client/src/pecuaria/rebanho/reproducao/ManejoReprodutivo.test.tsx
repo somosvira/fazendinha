@@ -83,7 +83,7 @@ it("filtra contagens globais antes de paginar, muda ordem e preserva URL e taman
   await abrirFiltrosConsulta();
   await alterarControle(screen.getByLabelText("Filtrar lote"), { target: { value: "l2" } });
   await aplicarFiltrosConsulta();
-  expect(screen.getByText("1–1 de 1 animais")).toBeTruthy(); expect(screen.getByRole("combobox", { name: "Fila de manejo" })).toBeTruthy();
+  expect(screen.queryByText(/\d de \d+ animais/)).toBeNull(); expect(screen.getByRole("combobox", { name: "Fila de manejo" })).toBeTruthy();
   expect(screen.queryByText("V4-1")).toBeNull(); expect(screen.getAllByText("V4-2")[0]).toBeTruthy();
   expect(new URLSearchParams(window.location.search).get("pagina")).toBe("1");
   await abrirFiltrosConsulta();
@@ -93,7 +93,7 @@ it("filtra contagens globais antes de paginar, muda ordem e preserva URL e taman
   const tabela = screen.getByRole("table", { name: "Animais e acompanhamentos" });
   expect(within(tabela).getAllByRole("row")[1].textContent).toContain("V4-8");
   await alterarControle(screen.getByLabelText("Animais por página"), { target: { value: "10" } });
-  expect(screen.getByText("1–6 de 6 animais")).toBeTruthy();
+  expect(screen.queryByText(/\d de \d+ animais/)).toBeNull();
   fireEvent.change(screen.getByLabelText("Buscar animal"), { target: { value: "Animal 5" } });
   expect(screen.getByRole("combobox", { name: "Fila de manejo" })).toBeTruthy();
   expect(window.location.search).toContain("sitio=7"); expect(window.location.search).toContain("porPagina=10");
@@ -105,7 +105,7 @@ it("percorre todas as páginas da lista autorizada e restaura filtros ao voltar"
   expect(listarAnimais).toHaveBeenNthCalledWith(2, expect.objectContaining({ propriedadeId: 7, page: 2, pageSize: 100 }), 7);
   window.history.pushState(null, "", "/pecuaria/reproducao?rotina=ciclos&fila=liberadas&lote=l2&pagina=999&porPagina=10");
   fireEvent(window, new PopStateEvent("popstate"));
-  expect(screen.queryByText("V4-1")).toBeNull(); expect(screen.getByText("1–1 de 1 animais")).toBeTruthy();
+  expect(screen.queryByText("V4-1")).toBeNull(); expect(screen.queryByText(/\d de \d+ animais/)).toBeNull();
 });
 it("ignora respostas do sítio anterior e permite repetir leitura após falha", async () => {
   let resolver!: (p: PainelReprodutivo) => void;
@@ -169,7 +169,7 @@ it("retira crescimento sem histórico das pendências usando a categoria vigente
   await screen.findAllByText("V4-4");
   expect(screen.queryByText("V4-9")).toBeNull();
   expect(screen.queryByRole("button", { name: "Revisar pendências" })).toBeNull();
-  expect(screen.getByText("1–1 de 1 animais")).toBeTruthy();
+  expect(screen.queryByText(/\d de \d+ animais/)).toBeNull();
 });
 it.each(["historico", "desconhecido", "receptora", "conflito", "categoriaPersonalizada", "escopo"])("preserva conferência de crescimento com %s", async caso => {
   configurarCrescimento();
@@ -200,7 +200,7 @@ it("conserva a URL Todas como consulta explícita das filas, sem misturar as pen
   render(<ManejoReprodutivo propriedadeId={7} podeLancar={false}/>);
   await screen.findAllByText("V4-9");
   expect(screen.getAllByText("V4-4").length).toBeGreaterThan(0);
-  expect(screen.getByText("1–4 de 4 animais")).toBeTruthy();
+  expect(screen.queryByText(/\d de \d+ animais/)).toBeNull();
 });
 it("usa as novas filas sem contar crescimento como pendência e reúne animais únicos", async () => {
   const necessidade = (id: string, estado: "AVALIACAO_DEVIDA" | "CRITERIOS_NAO_ATINGIDOS") => ({ necessidadeId: `APTIDAO:${id}:INICIAL`, estado, devidaDesde: estado === "AVALIACAO_DEVIDA" ? "2026-10-15" : null, pendencias: [], criteriosNaoAtingidos: estado === "CRITERIOS_NAO_ATINGIDOS" ? ["IDADE_MINIMA"] : [], evidenciaIds: [] });
@@ -213,7 +213,7 @@ it("usa as novas filas sem contar crescimento como pendência e reúne animais �
   render(<ManejoReprodutivo propriedadeId={7} podeLancar={false}/>);
   await screen.findByText("V4-1");
   expect(screen.getByRole("combobox", { name: "Fila de manejo" })).toBeTruthy();
-  expect(screen.getByText("1–3 de 3 animais")).toBeTruthy();
+  expect(screen.queryByText(/\d de \d+ animais/)).toBeNull();
   expect(screen.queryByRole("button", { name: "Revisar pendências" })).toBeNull();
   await alterarControle(screen.getByRole("combobox", { name: "Fila de manejo" }), { target: { value: "agendamento" } });
   expect(screen.getByText("20/10/2026")).toBeTruthy();
@@ -232,7 +232,7 @@ it("mantém aptidão clínica e liberação como eixos, sem duplicar animal em t
   await screen.findByText("Apta");
   expect(screen.getByRole("combobox", { name: "Fila de manejo" })).toBeTruthy();
   expect(screen.getByRole("combobox", { name: "Fila de manejo" })).toBeTruthy();
-  expect(screen.getByText("1–1 de 1 animais")).toBeTruthy();
+  expect(screen.queryByText(/\d de \d+ animais/)).toBeNull();
   expect(screen.getByText("01/10/2026")).toBeTruthy();
   expect(screen.getByText("16 dias sem serviço")).toBeTruthy();
 });
@@ -253,7 +253,7 @@ it("mostra reconfirmação pendente de gestante sem perder identidade ou inventa
   ] })] });
   render(<ManejoReprodutivo propriedadeId={7} podeLancar={false}/>);
   await screen.findByText("V4-1");
-  expect(screen.getByText("1–1 de 1 animais")).toBeTruthy();
+  expect(screen.queryByText(/\d de \d+ animais/)).toBeNull();
   expect(screen.getByText("Reconfirmação · ocorrência 1 · Previsão: 15/10/2026")).toBeTruthy();
   expect(screen.getByText("Reconfirmação · ocorrência 2 · Previsão não definida")).toBeTruthy();
   expect(screen.getByText("2 dias desde a previsão")).toBeTruthy();

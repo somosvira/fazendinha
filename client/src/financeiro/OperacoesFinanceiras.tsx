@@ -4,7 +4,6 @@ import { TransacoesAvulsas } from "./TransacoesAvulsas";
 import { SubTabs } from "../components/SubTabs";
 import { modoDoSitio } from "./lib/modo-financeiro";
 import { limparCachePendenteContexto } from "./cacheCadastroAnimal";
-import { ArremateSimulado } from "./ArremateSimulado";
 import { getPropriedadeAtiva } from "../propriedadeScope";
 import { useOrdenacaoTabela } from "./OrdenarConsulta";
 import { BarraConsulta, type CriterioConsulta } from "@/financeiro/BarraConsulta";
@@ -79,7 +78,6 @@ export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true,
   const pedidos = useRef(0);
   const ultimaConsultaRascunho = useRef<{ contexto: string; formulario: boolean } | null>(null);
   const [revisaoDados, setRevisaoDados] = useState(0);
-  const [conferirArremate, setConferirArremate] = useState(false);
   const podeRascunho = podeVerValoresFinanceiros();
   const [carregou, setCarregou] = useState(false);
   const [itens, setItens] = useState<Operacao[]>([]); const [config, setConfig] = useState<ConfiguracoesFinanceiras | null>(null); const { rascunho, recuperacao } = useRascunhoAtivo(); const [form, setForm] = useState(() => typeof window !== "undefined" && isNovaOperacaoFinanceira(window.location.pathname)); const [operacaoBase, setOperacaoBase] = useState<Operacao | null>(null); const [loading, setLoading] = useState(true); const [erro, setErro] = useState<string | null>(null);
@@ -242,8 +240,6 @@ export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true,
     <PageHeader eyebrow="" titulo="Operações" acao={acoesCabecalho} />
     {abas}
     <ErrorBox erro={erro} />
-    {pilotoLocal && podeLancar && podeRascunho && !rascunho && !recuperacao && getPropriedadeAtiva() != null && <Button secondary onClick={() => setConferirArremate(true)}>Conferir compra de leilão simulada</Button>}
-    {conferirArremate && <ArremateSimulado onFechar={() => setConferirArremate(false)} onRevisar={() => { setConferirArremate(false); navegarPara(URL_NOVA_OPERACAO + "?simulacao=erural"); setForm(true); }} />}
     {erro && <Button secondary disabled={loading} className="mb-4" onClick={() => { void carregar(); }}>Tentar novamente</Button>}
     {recuperacao && <p role="status" className="mb-4 rounded-lg bg-muted p-3 text-sm">{recuperacao.erro ? `Não foi possível salvar: ${recuperacao.erro} As alterações estão preservadas. Continue a operação para tentar novamente.` : "As últimas alterações estão sendo salvas. Você pode continuar a operação."}</p>}
     {/* overflow-clip (não overflow-hidden): overflow-hidden faria deste Panel o

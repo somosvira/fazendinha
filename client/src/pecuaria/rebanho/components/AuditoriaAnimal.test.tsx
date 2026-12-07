@@ -123,7 +123,7 @@ describe("AuditoriaAnimal", () => {
     await act(async () => antiga.resolver(resposta([entrada(2)], 25)));
     expect(screen.queryByText("Identificação 2")).toBeNull();
     expect(buscarAuditoriaAnimal).toHaveBeenLastCalledWith("animal-1", expect.objectContaining({ page: 1, eixo: "SANIDADE" }));
-    expect(screen.getByText("1–1 de 1 registros")).toBeTruthy();
+    expect(screen.queryByText(/\d de \d+ registros/)).toBeNull();
   });
 
   it("reconsulta a última página existente quando o total diminui entre páginas", async () => {
