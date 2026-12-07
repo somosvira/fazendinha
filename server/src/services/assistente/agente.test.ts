@@ -1,12 +1,12 @@
 import { beforeEach, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ create: vi.fn(), executar: vi.fn(), env: { OPENAI_API_KEY: "unit-key", OPENAI_MODEL: "unit-model" } }));
+const mocks = vi.hoisted(() => ({ create: vi.fn(), executar: vi.fn(), ferramentas: [] as { type: string; name: string }[], env: { OPENAI_API_KEY: "unit-key", OPENAI_MODEL: "unit-model", OPENAI_APP_MODEL: "unit-app-model" } }));
 vi.mock("../../env.js", () => ({ env: mocks.env }));
 vi.mock("openai", () => ({ default: class { responses = { create: mocks.create }; } }));
-vi.mock("./registro.js", () => ({ executarFerramenta: mocks.executar, ferramentasDisponiveis: () => [] }));
+vi.mock("./registro.js", () => ({ executarFerramenta: mocks.executar, ferramentasDisponiveis: () => mocks.ferramentas }));
 import { responderPergunta, perguntaAssistenteSchema } from "./agente.js";
 import type { ContextoAssistente } from "./tipos.js";
 const ctx: ContextoAssistente = { usuario: { id: 1, nome: "NOME-SECRETO", email: "EMAIL-SECRETO", dono: true, status: "ATIVO", papel: "proprietario", flags: [], areas: [], abas: [] }, propriedadeId: 4, nomeEscopo: "Sítio", agora: new Date("2026-10-14T12:00:00Z") };
-beforeEach(() => { vi.clearAllMocks(); mocks.env.OPENAI_API_KEY = "unit-key"; mocks.env.OPENAI_MODEL = "unit-model"; });
+beforeEach(() => { vi.clearAllMocks(); mocks.ferramentas = []; mocks.env.OPENAI_API_KEY = "unit-key"; mocks.env.OPENAI_MODEL = "unit-model"; mocks.env.OPENAI_APP_MODEL = "unit-app-model"; });
 it("interpreta só pergunta/contexto e devolve resposta do serviço, nunca prosa do modelo", async () => {
   mocks.create.mockResolvedValue({ status: "completed", output: [{ type: "function_call", name: "consultar_financeiro", arguments: '{"visao":"resumo","inicio":"2026-09-01","fim":"2026-09-30"}' }, { type: "message", content: "VALOR-INVENTADO" }] });
   mocks.executar.mockResolvedValue({ modo: "dados", resposta: "VALOR-REAL", fontes: [] });
@@ -60,5 +60,79 @@ it("manda o print somente na pergunta atual e o trata como pista não confiável
 });
 it("print inválido é barrado antes de enviar dados ao provedor", async () => {
   await expect(responderPergunta({ pergunta: "oi", historico: [], imagem: "https://example.test" }, ctx)).rejects.toMatchObject({ code: "VALIDACAO" });
+  expect(mocks.create).not.toHaveBeenCalled();
+});
+const chamada = (name: string, args: unknown, id = "c1") => ({ type: "function_call", call_id: id, name, arguments: JSON.stringify(args) });
+const texto = (t: string) => ({ status: "completed", output: [{ type: "message", content: [] }], output_text: t });
+it("no app, a IA busca os dados, faz a conta e escreve a resposta", async () => {
+  mocks.create
+    .mockResolvedValueOnce({ status: "completed", output: [chamada("consultar_estoque", { visao: "movimentos", produto: "silagem", inicio: null, fim: null })], output_text: "" })
+    .mockResolvedValueOnce(texto("A silagem dura uns **90 dias**."));
+  mocks.executar.mockResolvedValue({ modo: "dados", resposta: "Silagem: saídas 300 kg", fontes: [{ titulo: "Estoque · movimentações do período", url: "/estoque" }] });
+  const r = await responderPergunta({ pergunta: "Quanto tempo dura a silagem?", historico: [] }, { ...ctx, canal: "app" });
+  const [primeira, segunda] = mocks.create.mock.calls.map((c) => c[0]);
+  const instrucoes = primeira.instructions as string;
+  expect(instrucoes).toMatch(/SOMENTE sobre o Financeiro e o Estoque/);
+  expect(instrucoes).toMatch(/fazer contas/);
+  expect(instrucoes).toMatch(/Nunca invente números/);
+  expect(instrucoes).toMatch(/Rebanho, animais, produção de leite em litros/);
+  expect(instrucoes).toMatch(/venda ou retorno do leite/);
+  expect(instrucoes).not.toMatch(/preparar_pesagem|acesso_negado/);
+  expect(instrucoes).toContain("2026-10-14 (quarta-feira)");
+  expect(instrucoes).toContain("esta semana = 2026-10-14 a 2026-10-18; semana que vem = 2026-10-19 a 2026-10-25; próximos 7 dias = 2026-10-14 a 2026-10-20");
+  expect(primeira).toMatchObject({ model: "unit-app-model", store: false, tool_choice: "auto" });
+  expect(primeira.input[0]).toEqual({ role: "user", content: JSON.stringify({ perguntasAnteriores: [], perguntaAtual: "Quanto tempo dura a silagem?", paginaAtual: null }) });
+  expect(mocks.executar).toHaveBeenCalledWith("consultar_estoque", { visao: "movimentos", produto: "silagem", inicio: null, fim: null }, expect.objectContaining({ canal: "app", modo: "consultar" }));
+  expect(segunda.input).toEqual(expect.arrayContaining([
+    expect.objectContaining({ type: "function_call", call_id: "c1", name: "consultar_estoque" }),
+    { type: "function_call_output", call_id: "c1", output: "Silagem: saídas 300 kg" },
+  ]));
+  expect(r).toEqual({ modo: "dados", resposta: "A silagem dura uns 90 dias.", fontes: [{ titulo: "Estoque · movimentações do período", url: "/estoque" }] });
+});
+it("no app, a IA não pode escolher acesso negado nem recusas genéricas", async () => {
+  mocks.ferramentas = ["consultar_financeiro", "consultar_estoque", "fora_do_contexto", "acesso_negado", "consulta_indisponivel", "esclarecer_consulta"].map((name) => ({ type: "function", name }));
+  mocks.create.mockResolvedValue(texto("ok"));
+  await responderPergunta({ pergunta: "Quanto deu o leite?", historico: [] }, { ...ctx, canal: "app" });
+  expect(mocks.create.mock.calls[0][0].tools.map((t: { name: string }) => t.name)).toEqual(["consultar_financeiro", "consultar_estoque", "fora_do_contexto"]);
+});
+it("no app, fora do contexto encerra com a resposta pronta da ferramenta", async () => {
+  mocks.create.mockResolvedValue({ status: "completed", output: [chamada("fora_do_contexto", {})], output_text: "" });
+  mocks.executar.mockResolvedValue({ modo: "fora_escopo", resposta: "Só Financeiro e Estoque.", fontes: [] });
+  const r = await responderPergunta({ pergunta: "Quantas vacas prenhas?", historico: [] }, { ...ctx, canal: "app" });
+  expect(r.modo).toBe("fora_escopo");
+  expect(mocks.create).toHaveBeenCalledTimes(1);
+});
+it("no app, erro de validação volta para a IA corrigir e a prova de saldo acompanha a resposta", async () => {
+  mocks.create
+    .mockResolvedValueOnce({ status: "completed", output: [chamada("consultar_financeiro", { visao: "saldo", inicio: "2026-01-01", fim: null })], output_text: "" })
+    .mockResolvedValueOnce({ status: "completed", output: [chamada("consultar_financeiro", { visao: "saldo", inicio: null, fim: null }, "c2")], output_text: "" })
+    .mockResolvedValueOnce(texto("Você tem R$ 10,00."));
+  mocks.executar
+    .mockRejectedValueOnce(Object.assign(new (await import("./tipos.js")).AssistenteError("VALIDACAO", "Saldo histórico indisponível.")))
+    .mockResolvedValueOnce({ modo: "dados", resposta: "Saldo R$ 10,00", fontes: [], sitiosSaldoBancario: [4] });
+  const r = await responderPergunta({ pergunta: "Quanto tenho?", historico: [] }, { ...ctx, canal: "app" });
+  expect(mocks.create.mock.calls[1][0].input).toContainEqual({ type: "function_call_output", call_id: "c1", output: "Erro: Saldo histórico indisponível." });
+  expect(r).toMatchObject({ resposta: "Você tem R$ 10,00.", sitiosSaldoBancario: [4] });
+});
+it("no app, duas consultas da mesma tela viram um atalho só", async () => {
+  mocks.create
+    .mockResolvedValueOnce({ status: "completed", output: [chamada("consultar_financeiro", { visao: "resumo", inicio: "2026-10-01", fim: "2026-10-31" }), chamada("consultar_financeiro", { visao: "resumo", inicio: "2026-11-01", fim: "2026-11-30" }, "c2")], output_text: "" })
+    .mockResolvedValueOnce(texto("Novembro foi maior."));
+  mocks.executar
+    .mockResolvedValueOnce({ modo: "dados", resposta: "out", fontes: [{ titulo: "Visão geral financeira", url: "/financeiro?mes=10" }] })
+    .mockResolvedValueOnce({ modo: "dados", resposta: "nov", fontes: [{ titulo: "Visão geral financeira", url: "/financeiro?mes=11" }] });
+  const r = await responderPergunta({ pergunta: "Outubro ou novembro?", historico: [] }, { ...ctx, canal: "app" });
+  expect(mocks.executar).toHaveBeenCalledTimes(2);
+  expect(r.fontes).toEqual([{ titulo: "Visão geral financeira", url: "/financeiro?mes=10" }]);
+});
+it("no app, a última rodada obriga a responder e sem texto falha", async () => {
+  mocks.create.mockResolvedValue({ status: "completed", output: [chamada("consultar_estoque", { visao: "saldo", produto: null, inicio: null, fim: null })], output_text: "" });
+  mocks.executar.mockResolvedValue({ modo: "dados", resposta: "x", fontes: [] });
+  await expect(responderPergunta({ pergunta: "Pergunta", historico: [] }, { ...ctx, canal: "app" })).rejects.toMatchObject({ code: "INDISPONIVEL" });
+  expect(mocks.create).toHaveBeenCalledTimes(4);
+  expect(mocks.create.mock.calls[3][0].tool_choice).toBe("none");
+});
+it.each([{ modo: "editar" as const }, { imagem: "data:image/png;base64,AAAA" }])("no app, recusa editar e anexos antes de chamar o provedor (%o)", async (extra) => {
+  await expect(responderPergunta({ pergunta: "Pergunta", historico: [], ...extra }, { ...ctx, canal: "app" })).rejects.toMatchObject({ code: "VALIDACAO" });
   expect(mocks.create).not.toHaveBeenCalled();
 });

@@ -6,7 +6,9 @@ import {
   consultarAlertas,
   consultaAlertasSchema,
 } from "../../pecuaria/sanidade/alertas/consulta-alertas.js";
-import type { ContextoAssistente } from "../tipos.js";
+import { canalDe, type ContextoAssistente } from "../tipos.js";
+import { podeConsultarEstoque } from "../estoque.js";
+import { listarSaldos } from "../../estoque/estoque.js";
 import type { PrioridadeRadar, RadarDTO, UrgenciaRadar } from "./tipos.js";
 import { calcularVolumeGeral, incluirDiaGeral } from "../metas/leite.js";
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
@@ -40,7 +42,9 @@ export async function coletarRadar(ctx: ContextoAssistente): Promise<RadarDTO> {
         ? url
         : `${url}${url.includes("?") ? "&" : "?"}propriedadeId=${ctx.propriedadeId}`,
   });
-  if (temArea(ctx.usuario, "pecuaria")) {
+  // O app do celular só fala de Financeiro e Estoque: a Pecuária fica de fora do Radar dele.
+  const app = canalDe(ctx) === "app";
+  if (!app && temArea(ctx.usuario, "pecuaria")) {
     const local = {
       ate: null,
       ...(ctx.propriedadeId == null
@@ -204,6 +208,34 @@ export async function coletarRadar(ctx: ContextoAssistente): Promise<RadarDTO> {
       texto:
         "Pendências por vencimento nos últimos 30 dias. Saldos e resultado realizado não entram nesta leitura.",
       fonte: fonte("Compromissos · período consultado", url),
+    });
+  }
+  if (app && podeConsultarEstoque(ctx)) {
+    const saldos = await listarSaldos({ propriedadeId: ctx.propriedadeId, materialGeneticoVisivel: temArea(ctx.usuario, "pecuaria") });
+    const comSaldo = saldos.filter((s) => s.saldo !== 0);
+    // Os mais críticos primeiro: menor fração do mínimo.
+    const abaixo = saldos.filter((s) => s.abaixoMinimo).sort((a, b) => a.saldo / (a.minimoEstoque || 1) - b.saldo / (b.minimoEstoque || 1));
+    r.leitura.push({
+      titulo: "Estoque",
+      valor: plural(comSaldo.length, "produto com saldo", "produtos com saldo"),
+      texto: abaixo.length ? `${abaixo.length} abaixo do mínimo.` : "Nenhum produto abaixo do mínimo.",
+      fonte: fonte("Estoque · saldos atuais", "/estoque"),
+    });
+    if (abaixo.length)
+      r.prioridades.push({
+        id: "estoque:minimo",
+        titulo: abaixo.length === 1 ? "Produto abaixo do mínimo" : "Produtos abaixo do mínimo",
+        descricao: [abaixo.slice(0, 3).map((s) => s.nome).join(", "), abaixo.length > 3 ? `e mais ${abaixo.length - 3}` : ""].filter(Boolean).join(" "),
+        urgencia: "hoje", prazo: "Repor",
+        quantidade: { valor: abaixo.length, unidade: abaixo.length === 1 ? "produto" : "produtos" },
+        acao: "Abrir",
+        fonte: fonte("Estoque · produtos abaixo do mínimo", "/estoque"),
+        pergunta: "Quais produtos estão abaixo do mínimo?",
+      });
+    r.cobertura.push({
+      titulo: "Estoque",
+      texto: "Saldo atual dos produtos com movimento no estoque, comparado ao mínimo cadastrado. Produtos sem mínimo não entram nos alertas.",
+      fonte: fonte("Estoque · saldos atuais", "/estoque"),
     });
   }
   r.prioridades.sort((a, b) => ORDEM[a.urgencia ?? "depois"] - ORDEM[b.urgencia ?? "depois"]);

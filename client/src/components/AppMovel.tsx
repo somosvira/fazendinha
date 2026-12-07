@@ -4,7 +4,7 @@
  * sistema; aqui muda apenas como se navega entre elas no celular. */
 
 import { useState } from "react";
-import { ArrowLeftRight, Bell, Boxes, CalendarClock, ChevronRight, FileText, Home, MoreHorizontal, Search, Settings, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Bell, Boxes, CalendarClock, ChevronRight, FileText, Home, MoreHorizontal, Search, Settings, Sparkles, Wallet, type LucideIcon } from "lucide-react";
 import type { Tab } from "./Shell";
 import { AppFarmPicker } from "./FarmPicker";
 import { UserPicker } from "./Header";
@@ -19,11 +19,12 @@ type ItemApp = { id: Tab; label: string; icone: LucideIcon; ativoEm?: Tab[] };
 const ABAS_PRINCIPAIS: ItemApp[] = [
   { id: "dashboard", label: "Início", icone: Home },
   { id: "lancar", label: "Operações", icone: ArrowLeftRight },
-  { id: "gastos", label: "Compromissos", icone: CalendarClock },
   { id: "estoque", label: "Estoque", icone: Boxes },
+  { id: "assistente", label: "Assistente", icone: Sparkles },
 ];
 
 const ITENS_MAIS: ItemApp[] = [
+  { id: "gastos", label: "Compromissos", icone: CalendarClock },
   { id: "caixinha", label: "Contas e extratos", icone: Wallet },
   { id: "balanco", label: "Balanço", icone: Wallet },
   { id: "relatorio", label: "Relatórios", icone: FileText },

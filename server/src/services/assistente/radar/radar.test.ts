@@ -1,8 +1,9 @@
 import {beforeEach,describe,expect,it,vi} from 'vitest';
-const m=vi.hoisted(()=>({usuario:vi.fn(),local:vi.fn(),leite:vi.fn(),compromissos:vi.fn(),alertas:vi.fn(),env:{ASSISTENTE_CONSULTA_ENABLED:true,OPENAI_API_KEY:'',OPENAI_MODEL:'gpt-5-nano'},execute:vi.fn(),transaction:vi.fn(),query:vi.fn()}));
+const m=vi.hoisted(()=>({saldos:vi.fn(),usuario:vi.fn(),local:vi.fn(),leite:vi.fn(),compromissos:vi.fn(),alertas:vi.fn(),env:{ASSISTENTE_CONSULTA_ENABLED:true,OPENAI_API_KEY:'',OPENAI_MODEL:'gpt-5-nano'},execute:vi.fn(),transaction:vi.fn(),query:vi.fn()}));
 vi.mock('../../../db.js',()=>({prisma:{usuario:{findUnique:m.usuario},localizacaoAnimal:{count:m.local},diaProducaoLeite:{findFirst:m.leite},$executeRaw:m.execute,$transaction:m.transaction,$queryRaw:m.query}}));
 vi.mock('../../../env.js',()=>({env:m.env}));
 vi.mock('../../financeiro/operacoes.js',()=>({listarCompromissos:m.compromissos}));
+vi.mock('../../estoque/estoque.js',()=>({listarSaldos:m.saldos}));
 vi.mock('../../pecuaria/sanidade/alertas/consulta-alertas.js',()=>({consultaAlertasSchema:{parse:(v:unknown)=>v},consultarAlertas:m.alertas}));
 vi.mock('../conversas.js',()=>({contextoHistorico:(ctx:ContextoAssistente)=>JSON.stringify(ctx.usuario.flags)}));
 import {coletarRadar} from './coleta.js';
@@ -60,4 +61,22 @@ it('fonte do leite abre consulta canônica do dia registrado no sítio exato',as
  const url=new URL(fonte.url,'https://terrano.test');
  expect(url.pathname).toBe('/pecuaria/leite');
  expect(Object.fromEntries(url.searchParams)).toEqual({leiteSecao:'ordenhas',leiteModo:'geral',ordenhasInicio:'2026-10-28',ordenhasFim:'2026-10-28',propriedadeId:'3'});
+});
+
+describe('Radar do app (Financeiro e Estoque)',()=>{
+ const dono={...ctx,usuario:{...ctx.usuario,dono:true,areas:['financeiro','pecuaria'],abas:[],flags:['verValores','verSalarios']}};
+ it('no app, deixa a Pecuária de fora e mostra o estoque abaixo do mínimo',async()=>{
+  m.saldos.mockResolvedValue([{nome:'Sal mineral',saldo:30,minimoEstoque:100,abaixoMinimo:true},{nome:'Ração',saldo:500,minimoEstoque:800,abaixoMinimo:true},{nome:'Milho',saldo:0,minimoEstoque:null,abaixoMinimo:false},{nome:'Vacina',saldo:10,minimoEstoque:null,abaixoMinimo:false}]);
+  const r=await coletarRadar({...dono,canal:'app'});
+  expect(m.local).not.toHaveBeenCalled();expect(m.alertas).not.toHaveBeenCalled();
+  expect(JSON.stringify(r)).not.toMatch(/Rebanho|leite|sanit/i);
+  expect(r.leitura.map(l=>l.titulo)).toEqual(['Vencimentos financeiros','Estoque']);
+  expect(r.leitura[1]).toMatchObject({valor:'3 produtos com saldo',texto:'2 abaixo do mínimo.'});
+  expect(r.prioridades.find(p=>p.id==='estoque:minimo')).toMatchObject({descricao:'Sal mineral, Ração',quantidade:{valor:2,unidade:'produtos'},pergunta:'Quais produtos estão abaixo do mínimo?'});
+ });
+ it('fora do app o Radar segue igual, sem estoque',async()=>{
+  const r=await coletarRadar(dono);
+  expect(m.saldos).not.toHaveBeenCalled();expect(m.local).toHaveBeenCalled();
+  expect(r.leitura.some(l=>l.titulo==='Estoque')).toBe(false);
+ });
 });

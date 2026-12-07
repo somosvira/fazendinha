@@ -14,9 +14,41 @@ O app do celular é o próprio Terrano instalado como aplicativo da web (PWA). E
 [`AppMovel.tsx`](../client/src/components/AppMovel.tsx) troca a barra lateral e o cabeçalho do sistema por:
 
 - **Topo:** seletor de sítio, busca e menu da conta (com Sair).
-- **Barra de abas:** Início, Operações, Compromissos, Estoque e Mais. Em Mais ficam Contas e extratos, Relatórios, Configurações financeiras e Notificações.
+- **Barra de abas:** Início, Operações, Estoque, Assistente e Mais. Em Mais ficam Compromissos, Contas e extratos, Balanço (no modo Gastos), Relatórios, Configurações financeiras e Notificações.
 
 As telas são as mesmas do sistema. No celular, as tabelas viram cartões: [`tabelasEmCartoes.ts`](../client/src/lib/tabelasEmCartoes.ts) copia o título de cada coluna para as células e [`app-movel.css`](../client/src/styles/app-movel.css) empilha rótulo e valor. Os estilos do app só valem com `html[data-modo-app]` e descontam as áreas seguras do iPhone (entalhe e barra de início).
+
+## Assistente
+
+A aba Assistente é a mesma conversa da IA Terrano ([`AssistenteConsulta.tsx`](../client/src/components/AssistenteConsulta.tsx)), recortada para **Financeiro e Estoque**. No app, toda chamada a `/api/assistente/*` leva o cabeçalho `X-Terrano-Canal: app` ([`api/assistente.ts`](../client/src/api/assistente.ts)). No servidor, esse canal:
+
+- oferece ao modelo só as ferramentas do app: `consultar_financeiro`, `consultar_estoque` ([`estoque.ts`](../server/src/services/assistente/estoque.ts): saldo atual, abaixo do mínimo e movimentações do período), a ajuda de Financeiro/Estoque e as respostas de sistema;
+- usa um prompt próprio que manda rebanho, leite, reprodução e temas externos para `fora_do_contexto`;
+- recusa o modo editar, a confirmação de pesagem, prints e documentos;
+- guarda o histórico do app separado do histórico do computador.
+
+A tela é enxuta, pensada para leitura fácil: quatro perguntas prontas (saldo, a pagar no mês, estoque atual e abaixo do mínimo), respostas em letra maior e só o campo de pergunta com um botão à direita. Conversa por voz, anexos e guias de uso ficam só no computador.
+
+- **Perguntas prontas sem IA:** as quatro perguntas, os atalhos depois de uma resposta e uma pergunta digitada igual a uma delas (sem diferença de acento, caixa ou ponto de interrogação) vão direto para a consulta do servidor, sem chamar a OpenAI. Só o texto livre e o áudio usam a IA.
+- **Perguntas livres com IA:** no texto livre e no áudio, a IA ([`agente.ts`](../server/src/services/assistente/agente.ts), `responderApp`) busca os dados em `consultar_financeiro` e `consultar_estoque` quantas vezes precisar (até 4 rodadas), faz as contas (comparar meses, médias, quanto dura) e escreve a resposta em texto curto, com o atalho da tela de origem. Os números saem só das ferramentas; a IA não inventa valores. Diferente do computador, **os resultados das consultas vão para a OpenAI** para ela calcular (sem guardar: `store: false`). O modelo é `OPENAI_APP_MODEL` (padrão `gpt-5-mini`); o computador continua com `OPENAI_MODEL`. O resumo financeiro manda para a IA as receitas e as despesas realizadas por categoria (ex.: "quanto deu o leite"). A IA não pode escolher "acesso negado": quem nega é a ferramenta de dados, porque a resposta negada abre outra conversa no app.
+- **Previsão do estoque:** a visão `previsao` de `consultar_estoque` calcula no servidor quando cada produto acaba: saldo atual ÷ média das saídas dos últimos 30 dias (ou desde o primeiro movimento, se o produto é mais novo). As movimentações também trazem os totais do período por produto, para a IA somar tudo e não só as linhas listadas.
+- **Áudio:** com o campo vazio, o botão é um microfone; com texto, vira Enviar. Um toque começa a gravar e outro para ([`GravacaoVoz.tsx`](../client/src/components/GravacaoVoz.tsx)). Durante a gravação, as ondas seguem o volume do microfone e ficam na cor da marca com "Ouvindo…" quando há voz; no silêncio, ficam cinza com "Pode falar". Ao parar, a transcrição entra no campo para conferir e enviar. Áudio sem fala devolve "Não ouvi nenhuma pergunta no áudio".
+- **Respostas:** a última fica aberta num cartão só: números, uma linha por item (sem tabela) e o atalho **Abrir …** para a tela de origem no rodapé do cartão. As anteriores viram uma linha com o assunto e o número principal; tocar nela abre a resposta completa num diálogo, com o mesmo atalho. Ouvir, hora e Copiar não aparecem no app, e os atalhos depois da resposta não repetem a consulta que acabou de ser respondida.
+- **Conversa aberta:** trocar de aba ou recarregar a página reabre a conversa em andamento (o id fica no `sessionStorage` do app, por sítio). **Nova conversa** esquece. O campo de pergunta cresce com o texto até umas 5 linhas e só depois rola.
+- **Radar:** no app, sem o bloco "De onde vem esta leitura"; cada leitura já tem o atalho para conferir.
+- **Datas relativas:** o prompt do app leva o dia da semana e as datas de "esta semana", "semana que vem" e "próximos 7/30 dias" já calculadas pelo servidor.
+
+O canal só restringe: sem o cabeçalho vale o assistente completo, com as permissões do usuário de sempre. Valores do estoque seguem a regra da tela (Financeiro com permissão de ver valores). A consulta de estoque não existe no assistente do computador.
+
+### Radar
+
+A página do Assistente no app ([`PaginaAssistenteApp.tsx`](../client/src/assistente/PaginaAssistenteApp.tsx)) tem duas abas: **Conversa** e **Radar**. O Radar é o mesmo do computador ([`Radar.tsx`](../client/src/assistente/Radar.tsx)), com o cabeçalho do canal app ([`radar-api.ts`](../client/src/assistente/radar-api.ts)). No canal app, a coleta ([`coleta.ts`](../server/src/services/assistente/radar/coleta.ts)):
+
+- pula as leituras da Pecuária (rebanho, pesagens, produção de leite e sanidade);
+- mantém os vencimentos financeiros;
+- soma a leitura **Estoque** (produtos com saldo e quantos estão abaixo do mínimo) e a prioridade **Produto abaixo do mínimo**, que abre o Estoque ou leva a pergunta para a Conversa.
+
+Os retratos do dia e as assinaturas do Radar do app são guardados à parte dos do computador. O `processarRadarDiario` regenera os dois.
 
 ## Instalar no celular
 

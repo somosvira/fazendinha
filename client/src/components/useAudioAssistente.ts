@@ -7,6 +7,9 @@ export function useAudioAssistente(ativo: boolean, onTexto: (texto: string) => v
   const [preparando, setPreparando] = useState(false);
   const [transcrevendo, setTranscrevendo] = useState(false);
   const [segundos, setSegundos] = useState(0);
+  // Analisador do microfone durante a gravação, para mostrar que a voz está chegando.
+  const [analisador, setAnalisador] = useState<AnalyserNode | null>(null);
+  const contextoRef = useRef<AudioContext | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
@@ -18,6 +21,8 @@ export function useAudioAssistente(ativo: boolean, onTexto: (texto: string) => v
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = null;
     streamRef.current?.getTracks().forEach(track => track.stop()); streamRef.current = null;
+    void contextoRef.current?.close().catch(() => undefined); contextoRef.current = null;
+    setAnalisador(null);
   }
   function cancelar() {
     versao.current++;
@@ -55,10 +60,25 @@ export function useAudioAssistente(ativo: boolean, onTexto: (texto: string) => v
     if (!ativo || !suportado || gravando || transcrevendo || preparando) return;
     const token = ++versao.current;
     setPreparando(true);
+    // Criado ainda no toque: o Safari só libera o áudio dentro do gesto da pessoa.
+    const Contexto = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    let contexto: AudioContext | null = null;
+    try { contexto = Contexto ? new Contexto() : null; } catch { contexto = null; }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (token !== versao.current) { stream.getTracks().forEach(track => track.stop()); return; }
+      if (token !== versao.current) { stream.getTracks().forEach(track => track.stop()); void contexto?.close().catch(() => undefined); return; }
       streamRef.current = stream;
+      if (contexto) {
+        try {
+          const no = contexto.createAnalyser();
+          no.fftSize = 1024;
+          no.smoothingTimeConstant = 0.6;
+          contexto.createMediaStreamSource(stream).connect(no);
+          void contexto.resume().catch(() => undefined);
+          contextoRef.current = contexto;
+          setAnalisador(no);
+        } catch { void contexto.close().catch(() => undefined); }
+      }
       const mime = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].find(tipo => MediaRecorder.isTypeSupported(tipo));
       const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
       recorderRef.current = recorder;
@@ -77,9 +97,10 @@ export function useAudioAssistente(ativo: boolean, onTexto: (texto: string) => v
         if (tempo >= 60 && recorder.state === "recording") recorder.stop();
       }, 250);
     } catch {
+      if (!contextoRef.current) void contexto?.close().catch(() => undefined);
       if (token === versao.current) { liberarMicrofone(); setPreparando(false); callbacks.current.onErro("Não foi possível acessar o microfone. Verifique a permissão do navegador ou envie um arquivo de áudio."); }
     }
   }
   function parar() { if (recorderRef.current?.state === "recording") recorderRef.current.stop(); }
-  return { gravando, preparando, transcrevendo, segundos, suportado, iniciar, parar, cancelar, enviarArquivo: (arquivo: File) => transcrever(arquivo), ocupado: gravando || preparando || transcrevendo };
+  return { gravando, preparando, transcrevendo, segundos, suportado, analisador, iniciar, parar, cancelar, enviarArquivo: (arquivo: File) => transcrever(arquivo), ocupado: gravando || preparando || transcrevendo };
 }
