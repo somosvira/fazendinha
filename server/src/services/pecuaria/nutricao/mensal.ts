@@ -4,7 +4,7 @@ import { prisma } from "../../../db.js";
 import { auditar, hojeFazendaDate, RebanhoError } from "../rebanho/regras.js";
 import { transacaoPecuaria } from "../transacao.js";
 import { exigirPeriodoAberto } from "../../financeiro/regras.js";
-import { ingredienteLeiteProducaoTx } from "../leite/nutricao.js";
+import { mapearIngredientesLeiteTx } from "../leite/nutricao.js";
 import { calcularAnimalDias } from "./animalDias.calc.js";
 import {
   comoData,
@@ -179,9 +179,8 @@ async function baseDiaTx(
         prevista: i.quantidadeCabecaDia.mul(animalDias).toFixed(3),
       }))
       .sort((a, b) => a.produtoId.localeCompare(b.produtoId)) ?? [];
-  const leiteProprio = (await Promise.all((vigencia?.dieta.itens ?? [])
-    .filter(i => i.unidade === "L")
-    .map(i => ingredienteLeiteProducaoTx(tx, i.produtoId, propriedadeId)))).some(Boolean);
+  const produtosEmLitros = itens.filter(i => i.unidade === "L").map(i => i.produtoId);
+  const leiteProprio = (await mapearIngredientesLeiteTx(tx, produtosEmLitros, propriedadeId)).size > 0;
   const pendencia = leiteProprio
     ? "Dieta com leite de produção própria exige o fluxo de fornecimento de leite; não há baixa mensal automática deste ingrediente"
     : vigencia?.dieta.itens.some(

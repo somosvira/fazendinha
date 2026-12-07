@@ -63,6 +63,12 @@ export const listarPartidasNutricionais = (produtoId: string, propriedadeId?: nu
 /** Partidas de vários ingredientes numa só chamada. */
 export const listarPartidasPorProduto = (produtoIds: string[], propriedadeId: number | null) =>
   req<Record<string, PartidaNutricional[]>>(`/estoque/partidas/lote?produtoIds=${produtoIds.map(encodeURIComponent).join(",")}${propriedadeId == null ? "" : `&propriedadeId=${propriedadeId}`}`, undefined, propriedadeId === null, propriedadeId ?? undefined);
+export type EstoqueLeiteNutricional = {
+  produtoIds: string[];
+  itens: { produtoId: string; propriedadeId: number; saldo: number | null; valor: number | null }[];
+};
+export const consultarEstoqueLeiteNutricional = () =>
+  compartilhada("estoque-leite-consolidado", () => req<EstoqueLeiteNutricional>("/pecuaria/rebanho/nutricao/estoque-leite", undefined, true));
 export const listarDietas = (): Promise<Dieta[]> => compartilhada("dietas", () => req<Dieta[]>("/pecuaria/rebanho/nutricao/dietas"));
 export const criarDieta = (body: { nome: string; itens: Array<{ produtoId: string; quantidadeCabecaDia: number }> }) =>
   post<Dieta>("/pecuaria/rebanho/nutricao/dietas", body);

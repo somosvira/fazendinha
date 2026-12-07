@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { abrirFiltrosConsulta, aplicarFiltrosConsulta } from "@/lib/controles.fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { uid } from "../lib/uid.fixture";
 import { SEM_VINCULO } from "../lib/ids";
 import { getPropriedadeAtiva, setPropriedadeAtiva } from "../propriedadeScope";
@@ -531,4 +531,56 @@ it.each(['financeiro', 'pecuaria'])('usuário de %s com lancar recebe cadastro d
   sessao([area], ['lancar']);
   render(<EstoqueContent />);
   expect(screen.getByRole('button', { name: 'Cadastrar produto' })).toBeTruthy();
+});
+
+describe("EstoqueContent — Estoque único", () => {
+  it("mantém ajuste e perda no menu, com transferências antigas no histórico", async () => {
+    vi.stubGlobal("fetch", mockFetch({ modo: "UNICO", saldos: [saldo({})], movimentos: [mov({ origem: "TRANSFERENCIA", propriedadeId: 1 })] }));
+    window.history.replaceState(null, "", "/estoque?aba=movimentacoes");
+    render(<EstoqueContent />);
+    await screen.findByText("Saldo da fazenda compartilhado por todos os sítios.");
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Movimentar estoque" }), { button: 0, ctrlKey: false });
+    expect(await screen.findByRole("menuitem", { name: "Ajustar quantidade" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Registrar perda" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Transferir estoque" })).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    expect(within(await screen.findByRole("table", { name: "Histórico de movimentos" })).getByText(/Transferência/i)).toBeTruthy();
+  });
+
+  it("filtra os fatos pelo sítio escolhido sem trocar o sítio ativo ou refazer o saldo", async () => {
+    setPropriedadeAtiva(1);
+    const dados = mockFetch({ modo: "UNICO", saldos: [saldo({})], movimentos: [mov({ propriedadeId: 2 })] });
+    const fetchMock = vi.fn((url: string, init?: RequestInit) => url.startsWith("/api/propriedades")
+      ? Promise.resolve(Response.json([{ id: 1, nome: "Sítio A" }, { id: 2, nome: "Sítio B" }]))
+      : dados(url, init));
+    vi.stubGlobal("fetch", fetchMock);
+    window.history.replaceState(null, "", "/estoque?aba=movimentacoes");
+    render(<EstoqueContent />);
+    const filtro = await screen.findByRole("combobox", { name: "Filtrar histórico por sítio" });
+    await waitFor(() => expect(filtro.textContent).toContain("Sítio A"));
+    fireEvent.click(filtro);
+    fireEvent.click(await screen.findByRole("option", { name: "Sítio B" }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url.includes("/movimentos?") && !url.includes("tipo=ENTRADA") && url.includes("propriedadeId=2"))).toBe(true));
+    expect(getPropriedadeAtiva()).toBe(1);
+    expect(fetchMock.mock.calls.filter(([url]) => url.startsWith("/api/estoque/saldos"))).toHaveLength(1);
+    expect(within(await screen.findByRole("table", { name: "Histórico de movimentos" })).getByText("Sítio B")).toBeTruthy();
+  });
+});
+
+it("preserva o sítio de um link exato enquanto o controle de estoque está pendente", async () => {
+  setPropriedadeAtiva(1);
+  const id = uid(99);
+  window.history.replaceState(null, "", `/estoque?movimentoId=${id}&propriedadeId=2`);
+  const dados = mockFetch({ movimentos: [mov({ id, propriedadeId: 2 })] });
+  let resolverModo!: (resposta: Response) => void;
+  const modoPendente = new Promise<Response>(resolve => { resolverModo = resolve; });
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => url === "/api/estoque/configuracao" ? modoPendente : dados(url, init));
+  vi.stubGlobal("fetch", fetchMock);
+  render(<EstoqueContent />);
+  expect(new URLSearchParams(window.location.search).get("propriedadeId")).toBe("2");
+  expect(fetchMock.mock.calls.some(([url]) => url.includes(`movimentoId=${id}`))).toBe(false);
+  await act(async () => resolverModo(Response.json({ modo: "UNICO", versao: "2", impedimentos: [] })));
+  await screen.findByRole("table", { name: "Histórico de movimentos" });
+  expect(fetchMock.mock.calls.some(([url]) => url.includes(`movimentoId=${id}`) && url.includes("propriedadeId=2"))).toBe(true);
+  expect(new URLSearchParams(window.location.search).get("propriedadeId")).toBe("2");
 });

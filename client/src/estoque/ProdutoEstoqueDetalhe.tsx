@@ -160,7 +160,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
             <div className="min-w-0 sm:col-span-2"><dt className="text-ink-3">Princípios ativos</dt><dd className="mt-1 break-words font-medium">{produto.principiosAtivos?.length ? produto.principiosAtivos.map((p) => p.nome).join(", ") : "Nenhum informado no catálogo"}</dd></div>
           </dl>
         </section>}
-        {podeAcessarArea("pecuaria") && <UsoProdutoDietas produtoId={produto.id} propriedadeId={sitioId} saldo={Number(dados.saldo)} unidade={unidade} />}
+        {podeAcessarArea("pecuaria") && <UsoProdutoDietas produtoId={produto.id} propriedadeId={estoqueUnico ? null : sitioId} saldo={Number(dados.saldo)} unidade={unidade} />}
         {podeAjustarEstoque() && <div className="estoque-ficha-opcoes">{sitioId ? <Button secondary onClick={() => { onSelecionarSitio?.(sitioId); abrirAjusteEstoque(produto.id); }}><SlidersHorizontal size={16} />Ajustar quantidade</Button> : <p className="text-sm text-ink-3">Para ajustar a quantidade, escolha o sítio responsável no menu da fazenda.</p>}</div>}
         {podeEditar && sitioId && <details className="estoque-ficha-opcoes"><summary className="cursor-pointer text-sm font-medium">Opções avançadas</summary><div className="mt-3"><PartidasProduto key={`${produto.id}-${sitioId}`} produtoId={produto.id} propriedadeId={sitioId} rastreado={!!produto.rastrearPartidas} configuracao onMudou={() => setRevisao(r => r + 1)} /></div></details>}
       </Panel>}

@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
  tx: { $executeRaw: vi.fn(), $queryRaw: vi.fn(), lote: { findFirst: vi.fn() }, centroCusto: { findFirst: vi.fn() }, vigenciaDietaLote: { findFirst: vi.fn() }, localizacaoAnimal: { findMany: vi.fn() },
- entradaProducaoLeite: { findFirst: vi.fn(), findMany: vi.fn() }, fechamentoConsumo: { create: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
+ entradaProducaoLeite: { findFirst: vi.fn(), findMany: vi.fn() }, movimentoEstoque: { groupBy: vi.fn() }, fechamentoConsumo: { create: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
  itemFechamentoConsumo: { create: vi.fn() }, fornecimentoNutricionalLeite: { create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn() },
  requisicaoPecuaria: { findUnique: vi.fn(), create: vi.fn() }, auditoriaPecuaria: { create: vi.fn() } },
  valores: vi.fn(), saldo: vi.fn(), baixar: vi.fn(), estornar: vi.fn(), travar: vi.fn(), generico: vi.fn(), provisorio: vi.fn(), periodo: vi.fn(),
@@ -14,7 +14,7 @@ vi.mock("../../estoque/leite.js", () => ({ saldosOrigensLeiteTx: m.saldo, baixar
 vi.mock("../../estoque/valorizacao.js", () => ({ travarValorizacaoTx: m.travar, planejarSaidaTx: m.generico, registrarSaidaValorizadaTx: vi.fn() }));
 vi.mock("../../financeiro/regras.js", async original => ({ ...await original<typeof import("../../financeiro/regras.js")>(), exigirPeriodoAberto: m.periodo }));
 vi.mock("./referencias.js", () => ({ aplicarReferenciaProvisoriaTx: m.provisorio }));
-import { consultarFornecimentosNutricionaisTx, previaLeiteNutricionalTx } from "./nutricao.js";
+import { consultarFornecimentosNutricionaisTx, mapearIngredientesLeiteTx, previaLeiteNutricionalTx } from "./nutricao.js";
 import { confirmarConsumo, estornarFechamento } from "../nutricao/consumo.js";
 const d = (v: string | number) => new Prisma.Decimal(v);
 const produtos = ["leite-com", "leite-nc"];
@@ -31,6 +31,7 @@ beforeEach(() => {
  m.tx.vigenciaDietaLote.findFirst.mockResolvedValue({ id: "vigencia", dieta: { nome: "Leite 10L", publicadaEm: new Date(), itens: [{ produtoId: produtos[0], quantidadeCabecaDia: d(10), unidade: "L", materiaSecaPercentualSnapshot: null, produto: { nome: "Leite", rastrearPartidas: false } }] } });
  m.tx.localizacaoAnimal.findMany.mockResolvedValue(Array.from({length:6}, (_,i) => ({ animalId: `animal${i}`, desde: new Date("2026-09-01"), ate: null })));
  m.tx.entradaProducaoLeite.findFirst.mockResolvedValue({ id: "com" });
+ m.tx.movimentoEstoque.groupBy.mockResolvedValue([{ produtoId: produtos[0], propriedadeId: 1 }]);
  m.tx.entradaProducaoLeite.findMany.mockResolvedValue(produtos.map(produtoId => ({ movimento: { produtoId, produto: { nome: produtoId } } })));
  m.saldo.mockImplementation(async (_tx, produtoId) => [{ entradaId: produtoId===produtos[0]?"com":"nc", natureza: produtoId===produtos[0]?"COMERCIAL":"NAO_COMERCIAL", quantidade: d(produtoId===produtos[0]?80:40), valor: d(produtoId===produtos[0]?112:56), data: "2026-10-01", ordem: 1 }]);
  m.baixar.mockImplementation(async (_tx, i) => ({ id: `mov-${i.produtoId}`, quantidade: i.quantidade, valorTotal: i.quantidade.mul("1.4") }));
@@ -100,4 +101,21 @@ it("DTO mantém custo84 permitido e mascara todos os preços e justificativa com
  const dto = await consultarFornecimentosNutricionaisTx(m.tx as unknown as Prisma.TransactionClient,["item"],true,false);
  expect(dto.get("item")).toMatchObject({quantidadeLitros:"60.000",custoProducao:"84.00",referencia:{precoUnitario:null,valorTotal:null,motivo:null},parcelas:[{valorGerencial:null}]});
  expect(JSON.stringify(dto.get("item"))).not.toContain("2.50");expect(JSON.stringify(dto.get("item"))).not.toContain("150");
+});
+
+it("identifica o leite V5 de vários ingredientes com uma leitura de modo e uma consulta em lote", async () => {
+ const banco = m.tx as unknown as Prisma.TransactionClient;
+ m.tx.$queryRaw.mockResolvedValue([{ modo: "UNICO" }]);
+ m.tx.movimentoEstoque.groupBy.mockResolvedValue([
+   { produtoId: produtos[0], propriedadeId: 2 },
+   { produtoId: produtos[0], propriedadeId: 1 },
+   { produtoId: produtos[1], propriedadeId: 1 },
+ ]);
+ const origem = await mapearIngredientesLeiteTx(banco, [...produtos, "sucedaneo"], 2);
+ expect(origem).toEqual(new Map([[produtos[0], "DO_SITIO"], [produtos[1], "DE_OUTRO_SITIO"]]));
+ expect(m.tx.$queryRaw).toHaveBeenCalledOnce();
+ expect(m.tx.movimentoEstoque.groupBy).toHaveBeenCalledOnce();
+ expect(m.tx.movimentoEstoque.groupBy).toHaveBeenCalledWith(expect.objectContaining({
+   where: { estoqueUnico: true, produtoId: { in: [...produtos, "sucedaneo"] }, entradaProducaoLeite: { isNot: null } },
+ }));
 });

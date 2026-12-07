@@ -28,7 +28,7 @@ export function PanoramaDietas({ lotes, situacao, filtrar, verValores = false, c
     </div>
     {lotes.some(r => r.vigente) && <div><dt>Estoque das dietas</dt>
       {cobertura === undefined ? <dd><Skeleton className="h-7 w-24" /></dd> : cobertura === null ? <dd>Indisponível</dd> : alerta ? <>
-        <dd className="dietas-resumo-valor dieta-cartao-alerta">{estoqueCurto
+        <dd className="dietas-resumo-valor dieta-cartao-alerta">{alerta.saldo == null ? "Disponibilidade não apurada" : estoqueCurto
           ? alerta.dias === 0 ? "Sem saldo" : `Estoque para ${textoCobertura(alerta.dias)}`
           : `${quantidadeNutricional(String(alerta.vencendo))} ${un(alerta.unidade)} ${alerta.vencendo === 1 ? "vence" : "vencem"} antes do uso`}</dd>
         <dd>{alerta.nome}{faltas.length > 1 ? ` · e mais ${faltas.length - 1}` : ""}</dd>

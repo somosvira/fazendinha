@@ -92,6 +92,14 @@ suite("primeira operação da fazenda com estoque único", () => {
     expect(compra.compromissos.map(p => [Number(p.valorOriginal), p.status])).toEqual(expect.arrayContaining([
       [100, "LIQUIDADO"], [100, "PENDENTE"], [100, "PENDENTE"],
     ]));
+    // O Worker antigo no sítio consumidor marcaria esta venda como não estocável,
+    // dispensando a baixa de forma incorreta. A operação inteira deve ser recusada.
+    await expect(prisma.operacao.create({ data: {
+      tipo: "VENDA", status: "CONFIRMADA", descricao: "Venda sem baixa pelo escritor antigo", valorTotal: 3,
+      propriedadeId: consumidor.id, data: new Date("2026-07-02"), itens: { create: { produtoId: produto.id,
+        ordem: 1, descricao: "Ração", quantidade: 1, unidade: "kg", valorUnitario: 3, valorTotal: 3, estocavel: false } },
+    } })).rejects.toThrow();
+    expect(await prisma.operacao.count({ where: { tipo: "VENDA" } })).toBe(0);
     expect(compra.transacoes).toHaveLength(1);
     expect(compra.transacoes[0]).toMatchObject({ semMovimentoConta: true, movimentos: [], bancoReferencia: null });
     await expect(alterarConfiguracaoEstoque({ modo: "POR_SITIO", versaoEsperada: modo.versao }, null)).rejects.toThrow(/histórico|moviment/i);
@@ -124,4 +132,30 @@ suite("primeira operação da fazenda com estoque único", () => {
     expect(await fatosMinimo(prisma, movimentosParaMinimo)).toHaveLength(1);
     expect(await listarSaldos({ propriedadeId: null, produtoIds: [produto.id] })).toMatchObject([{ saldo: 30, valor: 90 }]);
   }, 30_000);
+
+  it("mantém uma base por partida compartilhada e protege a cronologia entre sítios", async () => {
+    const configuracao = await obterConfiguracaoEstoque();
+    if (configuracao.modo !== "UNICO") await alterarConfiguracaoEstoque({ modo: "UNICO", versaoEsperada: configuracao.versao }, null);
+    const [a, b] = await Promise.all(["A", "B"].map(nome => prisma.propriedade.create({ data: { nome: "Lote " + nome } })));
+    const produto = await prisma.produto.create({ data: { nome: "Insumo com lote comum", unidade: "KG", rastrearPartidas: true,
+      categoria: { create: { nome: "Categoria do insumo com lote" } } } });
+    const fornecedor = await prisma.parceiro.create({ data: { nome: "Fornecedor do lote comum", papeis: { create: { papel: "FORNECEDOR" } } } });
+    const comprar = (propriedadeId: number, preco: number, data: string) => criarOperacao({ ...operacaoSchema.parse({
+      tipo: "COMPRA_ESTOQUE", descricao: "Compra de lote comum", data, parceiroId: fornecedor.id, valorTotal: 10 * preco,
+      itens: [{ produtoId: produto.id, descricao: "Insumo", quantidade: 10, unidade: "kg", valorUnitario: preco, estocavel: true,
+        partidas: [{ nome: "Lote comum", quantidade: 10, validade: "2027-12-31" }] }],
+      financeiro: { condicao: "A_PRAZO", parcelas: [{ valor: 10 * preco, dataVencimento: "2026-10-01" }] },
+    }), propriedadeId, usuarioId: null });
+    await comprar(a.id, 2, "2026-08-01");
+    await comprar(b.id, 4, "2026-08-02");
+    const bases = await prisma.baseValorizacaoEstoque.findMany({ where: { produtoId: produto.id } });
+    expect(bases).toHaveLength(1);
+    const lote = bases[0].partidaId!;
+    const consumo = await transacaoEstoque(tx => consumirEstoqueTx(tx, { produto, propriedadeId: b.id, quantidade: new Prisma.Decimal(4),
+      data: new Date("2026-08-03"), partidaId: lote, campoQuantidade: "quantidade", observacao: "Consumo do lote", origem: "NUTRICAO", usuarioId: null }));
+    expect(Number(consumo.valorProdutoAtribuido)).toBe(12);
+    await expect(comprar(a.id, 5, "2026-08-01")).rejects.toThrow(/posterior|retroativ|depois|anterior/i);
+    const restante = await listarSaldos({ propriedadeId: a.id, produtoIds: [produto.id] });
+    expect(restante).toMatchObject([{ saldo: 16, valor: 48 }]);
+  }, 20_000);
 });

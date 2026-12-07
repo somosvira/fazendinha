@@ -19,10 +19,10 @@ export function ConsumoDietas({ cobertura, verValores, sitios }: { cobertura: Ma
       {verValores && custoMes > 0 && <p className="consumo-custo-previsto"><span>Custo previsto no mês</span><strong>{custoTexto(custoMes.toFixed(2))}</strong></p>}
     </div>
     {<TabelaFinanceira icone={ICONES_TABELA.consumo} rotulo="Consumo diário das dietas vigentes" itens={itens} chaveDe={i => `${i.propriedadeId}:${i.produtoId}`} colunas={[
-      { chave: "produto", titulo: "Ingrediente", principal: true, celula: (i: Item) => <><LinkInterno area="estoque" href={hrefProdutoEstoque(i.produtoId)}>{i.nome}</LinkInterno>{i.propriedadeId == null ? <p className="nutricao-secundario">Estoque da fazenda</p> : variosSitios && <p className="nutricao-secundario">{sitios.get(i.propriedadeId)}</p>}</> },
+      { chave: "produto", titulo: "Ingrediente", principal: true, celula: (i: Item) => <><LinkInterno area="estoque" href={hrefProdutoEstoque(i.produtoId)}>{i.nome}</LinkInterno>{i.propriedadeId == null ? <p className="nutricao-secundario">Estoque da fazenda</p> : (variosSitios || i.leiteLocal) && <p className="nutricao-secundario">{sitios.get(i.propriedadeId)}</p>}</> },
       { chave: "dia", titulo: "Por dia", alinhamento: "direita", celula: (i: Item) => `${qtd(i.consumoEstoqueDia)} ${un(i.unidade)}` },
       { chave: "mes", titulo: "Previsto no mês", alinhamento: "direita", celula: (i: Item) => `${qtd(i.mesPrevisto)} ${un(i.unidade)}` },
-      { chave: "saldo", titulo: "Saldo", alinhamento: "direita", celula: (i: Item) => <span className={i.saldo < i.mesPrevisto ? "nutricao-alerta-texto" : undefined}>{qtd(i.saldo)} {un(i.unidade)}</span> },
+      { chave: "saldo", titulo: "Saldo", alinhamento: "direita", celula: (i: Item) => i.saldo == null ? <span className="nutricao-secundario">Disponibilidade não apurada</span> : <span className={i.saldo < i.mesPrevisto ? "nutricao-alerta-texto" : undefined}>{qtd(i.saldo)} {un(i.unidade)}</span> },
       ...(verValores ? [
         { chave: "custoDia", titulo: "Custo por dia", alinhamento: "direita" as const, celula: (i: Item) => i.custoDia == null ? <span className="nutricao-secundario">Sem custo no estoque</span> : custoTexto(i.custoDia.toFixed(2)) },
         { chave: "custoMes", titulo: "Custo no mês", alinhamento: "direita" as const, celula: (i: Item) => i.custoMes == null ? <span className="nutricao-secundario">—</span> : custoTexto(i.custoMes.toFixed(2)) },

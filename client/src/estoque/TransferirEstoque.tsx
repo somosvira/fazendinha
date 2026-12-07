@@ -10,7 +10,7 @@ import { getPropriedadeAtiva, comPropriedade } from "../propriedadeScope";
 import { listarProdutos, type ProdutoDTO } from "./api";
 import { rotuloUnidade } from "../lib/unidades";
 import { SelecaoPartidas, conferirDistribuicaoPartidas, type DistribuicaoPartida } from "./SelecaoPartidas";
-export function TransferirEstoque({ onFechar, onSalvo, perda = false }: { perda?: boolean; onFechar: () => void; onSalvo: () => void }) {
+export function TransferirEstoque({ onFechar, onSalvo, perda = false, estoqueUnico = false }: { perda?: boolean; estoqueUnico?: boolean; onFechar: () => void; onSalvo: () => void }) {
   const [produtos, setProdutos] = useState<ProdutoDTO[]>([]);
   const [sitios, setSitios] = useState<PropriedadeDTO[]>([]);
   const [origemId, setOrigemId] = useState(getPropriedadeAtiva()?.toString() ?? "");
@@ -55,9 +55,9 @@ export function TransferirEstoque({ onFechar, onSalvo, perda = false }: { perda?
     <form ref={formularioRef} id="transferir-estoque" className="grid gap-4" noValidate onChange={() => setChave(crypto.randomUUID())} onSubmit={(e) => { e.preventDefault(); void confirmar(); }}>
       <fieldset disabled={ocupado} className="contents">
       <ErrorBox erro={erro} />
-      <p className="estoque-movimento-aviso">{perda ? "Baixa somente a quantidade perdida, com justificativa e lotes selecionados. Não cria nova despesa." : "Conserva a quantidade, unidade, lotes e valor; não cria despesa financeira."} Para estornar, abra a operação pelo Histórico do estoque no sítio de origem.</p>
+      <p className="estoque-movimento-aviso">{perda ? estoqueUnico ? "A quantidade perdida será baixada do estoque da fazenda. O sítio identifica o local da perda." : "Baixa somente a quantidade perdida, com justificativa e lotes selecionados. Não cria nova despesa." : "Conserva a quantidade, unidade, lotes e valor; não cria despesa financeira."} Para estornar, abra a operação pelo histórico do estoque.</p>
       <section className="estoque-form-secao"><h2>Local e data</h2><div className="estoque-form-campos"><label>Data<DatePicker required value={data} onChange={(v) => { setData(v); setChave(crypto.randomUUID()); }} /></label>
-      <label>Sítio de origem<SelectCampo required className={classeInput} value={origemId} onValueChange={(valorSelecionado) => { setOrigemId(valorSelecionado); if (destinoId === valorSelecionado) setDestinoId(""); setPartidas([]); }}><option value="">Selecione</option>{sitios.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</SelectCampo></label>
+      <label>{perda && estoqueUnico ? "Sítio da perda" : "Sítio de origem"}<SelectCampo required className={classeInput} value={origemId} onValueChange={(valorSelecionado) => { setOrigemId(valorSelecionado); if (destinoId === valorSelecionado) setDestinoId(""); setPartidas([]); }}><option value="">Selecione</option>{sitios.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</SelectCampo></label>
       {!perda && <label>Sítio de destino<SelectCampo required className={classeInput} value={destinoId} onValueChange={(valorSelecionado) => setDestinoId(valorSelecionado)}><option value="">Selecione</option>{sitios.filter((s) => s.id !== Number(origemId)).map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</SelectCampo></label>}
       </div></section><section className="estoque-form-secao"><h2>Produto e quantidade</h2><div className="estoque-form-campos"><label>Produto<SelectCampo required className={classeInput} value={produtoId} onValueChange={(valorSelecionado) => { setProdutoId(valorSelecionado); setPartidas([]); }}><option value="">Selecione</option>{produtos.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}</SelectCampo></label>
       <label>Quantidade ({produto ? rotuloUnidade(produto.unidade) : "unidade do Produto"})<input required type="number" min="0.001" step="0.001" className={classeInput} value={quantidade} onChange={(e) => setQuantidade(e.target.value)} /></label>

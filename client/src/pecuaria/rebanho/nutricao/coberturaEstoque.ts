@@ -1,7 +1,7 @@
 import { listarSaldos, obterConfiguracaoEstoque, type SaldoDTO } from "../../../estoque/api";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
 import { hoje } from "../../../financeiro/financeiro-ui";
-import { consultarVisaoNutricional, listarDietas, listarPartidasPorProduto, type Dieta, type PartidaNutricional, type ResumoNutricional } from "./api";
+import { consultarEstoqueLeiteNutricional, consultarVisaoNutricional, listarDietas, listarPartidasPorProduto, type EstoqueLeiteNutricional, type Dieta, type PartidaNutricional, type ResumoNutricional } from "./api";
 import { diasEntre } from "./situacaoFechamento";
 
 /** Abaixo disso, o estoque de um ingrediente merece atenção. */
@@ -14,9 +14,10 @@ export type CoberturaIngrediente = {
   /** Consumo diário deste lote e dos lotes que usam o mesmo saldo para esse produto. */
   consumoLoteDia: number; consumoEstoqueDia: number;
   /** Saldo disponível no estoque físico (descontado o consumo estimado ainda não baixado). */
-  saldo: number;
+  saldo: number | null;
   /** Custo médio do produto no estoque físico (média das entradas valorizadas); null sem base. */
   custoUnitario: number | null;
+  leiteLocal: boolean;
   /** Quantidade que vence antes de ser usada, consumindo primeiro o lote de estoque que vence antes. */
   vencendo: number;
   /** Validade mais próxima entre os lotes de estoque com saldo. */
@@ -27,7 +28,7 @@ export type CoberturaIngrediente = {
   dias: number | null;
 };
 /** `custoDia` é o custo previsto das baixas diárias do lote (consumo × custo médio do estoque); `custoParcial` quando algum ingrediente não tem custo. */
-export type CoberturaLote = { dias: number | null; limitante: CoberturaIngrediente | null; ingredientes: CoberturaIngrediente[]; custoDia: number | null; custoParcial: boolean };
+export type CoberturaLote = { dias: number | null; limitante: CoberturaIngrediente | null; ingredientes: CoberturaIngrediente[]; custoDia: number | null; custoParcial: boolean; saldoNaoApurado: boolean };
 
 const disponivel = (s: SaldoDTO) => s.saldoProjetado ?? s.saldo;
 
@@ -48,36 +49,57 @@ export function perdaPorValidade(partidas: PartidaNutricional[], consumoDia: num
 
 const chaveIngrediente = (propriedadeId: number | null, produtoId: string) => `${propriedadeId}:${produtoId}`;
 
+export function indexarEstoqueLeite(estoque: EstoqueLeiteNutricional) {
+  const produtos = new Set(estoque.produtoIds);
+  const porProdutoSitio = new Map(estoque.itens.map(item => [chaveIngrediente(item.propriedadeId, item.produtoId), item]));
+  return {
+    produtos,
+    saldoNoSitio: (produtoId: string, propriedadeId: number) =>
+      porProdutoSitio.get(chaveIngrediente(propriedadeId, produtoId)) ?? { saldo: 0, valor: null },
+  };
+}
+
+export function diasDeCobertura(saldo: number | null, consumoDia: number) {
+  return saldo == null || consumoDia <= 0 ? null : Math.floor(Math.max(0, saldo) / consumoDia);
+}
+
 /** Cobertura calculada com as dietas vigentes, o efetivo de hoje e o saldo do estoque físico. */
-export function calcularCobertura(lotes: ResumoNutricional[], dietas: Dieta[], saldosPorEscopo: Map<number | null, SaldoDTO[]>, partidas: Map<string, PartidaNutricional[]> = new Map(), dia = hoje()): Map<string, CoberturaLote> {
+export function calcularCobertura(lotes: ResumoNutricional[], dietas: Dieta[], saldosPorEscopo: Map<number | null, SaldoDTO[]>, partidas: Map<string, PartidaNutricional[]> = new Map(), dia = hoje(), estoqueLeite?: EstoqueLeiteNutricional): Map<string, CoberturaLote> {
   const estoqueUnico = saldosPorEscopo.has(null);
-  const escopoDoLote = (r: ResumoNutricional) => estoqueUnico ? null : r.lote.propriedadeId;
+  const leite = estoqueUnico && estoqueLeite ? indexarEstoqueLeite(estoqueLeite) : undefined;
+  const escopoDoIngrediente = (r: ResumoNutricional, produtoId: string) =>
+    estoqueUnico && !leite?.produtos.has(produtoId) ? null : r.lote.propriedadeId;
   const porDieta = new Map(dietas.map(d => [d.id, d]));
   const itensDoLote = (r: ResumoNutricional) => (r.vigente ? porDieta.get(r.vigente.dieta.id)?.itens ?? [] : []);
   const demanda = new Map<string, number>();
   for (const r of lotes) for (const i of itensDoLote(r)) {
-    const chave = chaveIngrediente(escopoDoLote(r), i.produtoId);
+    const chave = chaveIngrediente(escopoDoIngrediente(r, i.produtoId), i.produtoId);
     demanda.set(chave, (demanda.get(chave) ?? 0) + Number(i.quantidadeCabecaDia) * r.lote.animaisAtivos);
   }
   const resultado = new Map<string, CoberturaLote>();
   for (const r of lotes) {
-    const escopo = escopoDoLote(r);
-    const saldos = saldosPorEscopo.get(escopo) ?? [];
     const ingredientes = itensDoLote(r).map((i): CoberturaIngrediente => {
+      const escopo = escopoDoIngrediente(r, i.produtoId);
+      const leiteLocal = leite?.produtos.has(i.produtoId) ? leite.saldoNoSitio(i.produtoId, r.lote.propriedadeId) : null;
+      const saldos = saldosPorEscopo.get(escopo) ?? [];
       const consumoEstoqueDia = demanda.get(chaveIngrediente(escopo, i.produtoId)) ?? 0;
       const saldoProduto = saldos.find(s => s.produtoId === i.produtoId);
-      const saldo = saldoProduto ? Math.max(0, disponivel(saldoProduto)) : 0;
+      const saldo = leiteLocal ? leiteLocal.saldo : saldoProduto ? Math.max(0, disponivel(saldoProduto)) : 0;
+      const custoUnitario = leiteLocal
+        ? leiteLocal.valor != null && leiteLocal.saldo != null && leiteLocal.saldo > 0 ? leiteLocal.valor / leiteLocal.saldo : null
+        : saldoProduto?.custoMedio ?? null;
       const { vencendo, proximaValidade, primeiraPerda } = perdaPorValidade(partidas.get(chaveIngrediente(escopo, i.produtoId)) ?? [], consumoEstoqueDia, dia);
-      const utilizavel = Math.max(0, saldo - vencendo);
+      const utilizavel = saldo == null ? null : saldo - vencendo;
       return {
         produtoId: i.produtoId, nome: i.produto?.nome ?? saldoProduto?.nome ?? "Produto", unidade: i.unidade, propriedadeId: escopo,
-        consumoLoteDia: Number(i.quantidadeCabecaDia) * r.lote.animaisAtivos, consumoEstoqueDia, saldo, vencendo: Math.min(vencendo, saldo), proximaValidade, primeiraPerda, custoUnitario: saldoProduto?.custoMedio ?? null,
-        dias: consumoEstoqueDia > 0 ? Math.floor(utilizavel / consumoEstoqueDia) : null,
+        consumoLoteDia: Number(i.quantidadeCabecaDia) * r.lote.animaisAtivos, consumoEstoqueDia, saldo, vencendo: Math.min(vencendo, saldo ?? 0), proximaValidade, primeiraPerda, custoUnitario, leiteLocal: !!leiteLocal,
+        dias: diasDeCobertura(utilizavel, consumoEstoqueDia),
       };
     });
     const limitante = ingredientes.filter(i => i.dias !== null).sort((a, b) => a.dias! - b.dias!)[0] ?? null;
     const comCusto = ingredientes.filter(i => i.custoUnitario != null);
-    resultado.set(r.lote.id, { dias: limitante?.dias ?? null, limitante, ingredientes,
+    const saldoNaoApurado = ingredientes.some(i => i.saldo == null && i.consumoEstoqueDia > 0);
+    resultado.set(r.lote.id, { dias: saldoNaoApurado ? null : limitante?.dias ?? null, limitante, ingredientes, saldoNaoApurado,
       custoDia: comCusto.length ? comCusto.reduce((s, i) => s + i.consumoLoteDia * i.custoUnitario!, 0) : null,
       custoParcial: comCusto.length > 0 && comCusto.length < ingredientes.length });
   }
@@ -96,11 +118,14 @@ export async function consultarCobertura(lotes: ResumoNutricional[], lotesDoCont
     for (const r of visaoConsolidada.lotes) if (r.vigente) demanda.set(r.lote.id, r);
   }
   const porDieta = new Map(dietas.map(d => [d.id, d]));
+  const usaLeite = estoqueUnico && [...demanda.values()].some(r => porDieta.get(r.vigente!.dieta.id)?.usaLeiteProprio);
+  const estoqueLeite = usaLeite ? await consultarEstoqueLeiteNutricional() : undefined;
+  const produtosLeite = new Set(estoqueLeite?.produtoIds);
   const produtosPorEscopo = new Map<number | null, Set<string>>();
   for (const r of demanda.values()) {
     const escopo = estoqueUnico ? null : r.lote.propriedadeId;
     const produtos = produtosPorEscopo.get(escopo) ?? new Set<string>();
-    for (const i of porDieta.get(r.vigente!.dieta.id)?.itens ?? []) produtos.add(i.produtoId);
+    for (const i of porDieta.get(r.vigente!.dieta.id)?.itens ?? []) if (!produtosLeite.has(i.produtoId)) produtos.add(i.produtoId);
     produtosPorEscopo.set(escopo, produtos);
   }
 
@@ -117,7 +142,7 @@ export async function consultarCobertura(lotes: ResumoNutricional[], lotesDoCont
     for (const grupo of grupos) for (const [id, lista] of Object.entries(grupo)) partidas.set(chaveIngrediente(escopo, id), lista);
   }));
 
-  const cobertura = calcularCobertura([...demanda.values()], dietas, saldos, partidas);
+  const cobertura = calcularCobertura([...demanda.values()], dietas, saldos, partidas, hoje(), estoqueLeite);
   return new Map(comDieta.flatMap(r => {
     const item = cobertura.get(r.lote.id);
     return item ? [[r.lote.id, item]] : [];
@@ -129,11 +154,11 @@ export const venceEmBreve = (i: CoberturaIngrediente, dia = hoje()) => i.vencend
 
 /** Ingredientes com pouco estoque, um por produto e estoque, com os lotes que dependem dele. */
 export function ingredientesEmFalta(cobertura: Map<string, CoberturaLote>, lotes: ResumoNutricional[], dia = hoje()) {
-  const porProduto = new Map<string, CoberturaIngrediente & { lotes: string[] }>();
+  const porProduto = new Map<string, CoberturaIngrediente & { lotes: string[]; sitio?: string }>();
   for (const r of lotes) for (const i of cobertura.get(r.lote.id)?.ingredientes ?? []) {
-    if ((i.dias === null || i.dias >= DIAS_ATENCAO) && !venceEmBreve(i, dia)) continue;
+    if (!(i.saldo == null && i.consumoEstoqueDia > 0) && (i.dias === null || i.dias >= DIAS_ATENCAO) && !venceEmBreve(i, dia)) continue;
     const chave = chaveIngrediente(i.propriedadeId, i.produtoId);
-    const atual = porProduto.get(chave) ?? { ...i, lotes: [] };
+    const atual = porProduto.get(chave) ?? { ...i, lotes: [], sitio: i.leiteLocal ? r.lote.propriedade.nome : undefined };
     atual.lotes.push(r.lote.nome);
     porProduto.set(chave, atual);
   }
@@ -153,5 +178,5 @@ export function consumoDasDietas(cobertura: Map<string, CoberturaLote>, dia = ho
   })).sort((a, b) => (b.custoMes ?? -1) - (a.custoMes ?? -1) || a.nome.localeCompare(b.nome, "pt-BR")) };
 }
 
-export const textoCobertura = (dias: number | null) => dias === null ? "Sem consumo previsto" : dias === 0 ? "Sem saldo" : `${dias.toLocaleString("pt-BR")} ${dias === 1 ? "dia" : "dias"}`;
+export const textoCobertura = (dias: number | null, saldoNaoApurado = false) => saldoNaoApurado ? "Disponibilidade não apurada" : dias === null ? "Sem consumo previsto" : dias === 0 ? "Sem saldo" : `${dias.toLocaleString("pt-BR")} ${dias === 1 ? "dia" : "dias"}`;
 export const hrefProdutoEstoque = (produtoId: string) => `/estoque/produtos/${produtoId}`;

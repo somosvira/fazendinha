@@ -412,7 +412,10 @@ async function registrarMovimentoTx(tx: Prisma.TransactionClient, input: Movimen
     const distribuicao = await prepararPartidasTx(tx, { produtoId: produto.id, rastrearPartidas: produto.rastrearPartidas,
       propriedadeId, tipo: "AJUSTE", quantidade: new Prisma.Decimal(input.quantidade), partidas: input.partidas });
     const negativo = input.quantidade < 0;
-    if (negativo && !(await produtoTemEstoque(tx, produto.id, propriedadeId))) throw new EstoqueError("VALIDACAO", "Este produto não tem estoque para dar baixa. Registre uma compra ou um inventário primeiro.");
+    if (negativo && !(await produtoTemEstoque(tx, produto.id, propriedadeId))) {
+      const local = (await modoEstoque(tx)) === "UNICO" ? "na fazenda" : "neste sítio";
+      throw new EstoqueError("VALIDACAO", `Este produto não tem estoque ${local}. Registre uma compra ou um inventário primeiro.`);
+    }
     const plano = negativo ? await planejarSaidaTx(tx, { produtoId: produto.id, propriedadeId, quantidade: new Prisma.Decimal(input.quantidade).abs(), data: new Date(input.data), partidas: distribuicao.map(p => ({ ...p, quantidade: p.quantidade.abs() })) }) : null;
     let planoEntrada: import("./valorizacao.js").PlanoSaida | undefined;
     let valorTotal: Prisma.Decimal;

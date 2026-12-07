@@ -154,8 +154,22 @@ BEGIN
 END $$;
 CREATE TRIGGER "RascunhoOperacao_travar_estoque" BEFORE INSERT OR UPDATE OF dados ON public."RascunhoOperacao"
   FOR EACH ROW EXECUTE FUNCTION public.travar_pendencia_estoque();
-CREATE TRIGGER "ItemOperacao_travar_estoque" BEFORE INSERT OR UPDATE ON public."ItemOperacao"
-  FOR EACH ROW WHEN (NEW.estocavel) EXECUTE FUNCTION public.travar_pendencia_estoque();
+-- Um escritor anterior pode classificar como não estocável uma venda no sítio B
+-- mesmo com material adquirido em A. O item deve ser conferido antes do financeiro.
+CREATE FUNCTION public.conferir_item_escritor_estoque() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public."Operacao" o WHERE o.id=NEW."operacaoId"
+    AND o.status='CONFIRMADA' AND (NEW.estocavel OR o.tipo IN ('VENDA','DEVOLUCAO'))) THEN
+    PERFORM public.conferir_escritor_estoque();
+  ELSIF NEW.estocavel THEN
+    PERFORM public.ler_modo_estoque_bloqueado();
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER "ItemOperacao_travar_estoque" BEFORE INSERT OR UPDATE OF "produtoId", estocavel, "operacaoId" ON public."ItemOperacao"
+  FOR EACH ROW WHEN (NEW.estocavel OR NEW."produtoId" IS NOT NULL)
+  EXECUTE FUNCTION public.conferir_item_escritor_estoque();
 CREATE TRIGGER "Operacao_travar_estoque" BEFORE UPDATE OF status ON public."Operacao"
   FOR EACH ROW WHEN (NEW.status = 'RASCUNHO') EXECUTE FUNCTION public.travar_pendencia_estoque();
 CREATE TRIGGER "ItemConsumoDiario_travar_estoque" BEFORE INSERT OR UPDATE ON pecuaria."ItemConsumoDiario"

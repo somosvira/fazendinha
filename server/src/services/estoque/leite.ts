@@ -21,6 +21,20 @@ const includeEntrada = {
   alocacoes: { include: { movimento: true } },
 } satisfies Prisma.EntradaProducaoLeiteInclude;
 
+/** O saldo de uma origem usa as apropriações da apuração atual, quando conhecidas. */
+export function calcularSaldoOrigemLeite(
+  origem: Prisma.Decimal,
+  apuracao: { valorTotal: Prisma.Decimal; apropriacoes: { alocacaoId: string; valorTotal: Prisma.Decimal }[] } | undefined,
+  consumos: { id: string; quantidade: Prisma.Decimal; valorTotal: Prisma.Decimal | null }[],
+) {
+  const consumida = consumos.reduce((q, a) => q.plus(a.quantidade), D(0));
+  const apropriacoes = new Map(apuracao?.apropriacoes.map(p => [p.alocacaoId, p.valorTotal]));
+  const valores = consumos.map(a => apropriacoes.get(a.id) ?? a.valorTotal);
+  const valor = apuracao && valores.every(v => v != null)
+    ? apuracao.valorTotal.minus(valores.reduce<Prisma.Decimal>((s, v) => s.plus(v!), D(0))) : null;
+  return { quantidade: origem.minus(consumida), valor };
+}
+
 /** O saldo físico vem do mesmo movimento; alocações só identificam consumidores. */
 export async function saldosOrigensLeiteTx(tx: Prisma.TransactionClient, produtoId: string, propriedadeId: number, data?: Date) {
   const entradas = await tx.entradaProducaoLeite.findMany({
@@ -28,14 +42,10 @@ export async function saldosOrigensLeiteTx(tx: Prisma.TransactionClient, produto
     include: includeEntrada, orderBy: { movimento: { seq: "asc" } },
   });
   return entradas.map(entrada => {
-    const apuracao = entrada.apuracoes[0];
     const consumos = entrada.alocacoes.filter(a => a.movimento.status === "CONFIRMADO" && !a.movimento.reversaoDeId && (!data || a.movimento.data <= data));
-    const consumida = consumos.reduce((q, a) => q.plus(a.quantidade), D(0));
-    const valores = consumos.map(a => apuracao?.apropriacoes.find(p => p.alocacaoId === a.id)?.valorTotal ?? a.valorTotal);
-    const valor = apuracao && valores.every(v => v != null)
-      ? apuracao.valorTotal.minus(valores.reduce<Prisma.Decimal>((s, v) => s.plus(v!), D(0))) : null;
+    const saldo = calcularSaldoOrigemLeite(entrada.movimento.quantidade, entrada.apuracoes[0], consumos);
     return { entrada, entradaId: entrada.id, data: entrada.movimento.data.toISOString().slice(0, 10), ordem: entrada.sessao.ordem,
-      quantidade: entrada.movimento.quantidade.minus(consumida), valor,
+      ...saldo,
       classificacaoId: entrada.classificacoes[0]?.id ?? null, natureza: entrada.classificacoes[0]?.natureza ?? "NAO_INFORMADA" };
   });
 }

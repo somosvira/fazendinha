@@ -2,7 +2,7 @@ import { paginaConsumoAnimal, apresentarConsumoDiario } from "./mensal.animal.js
 import { env } from "../../../env.js";
 import crypto from "node:crypto";
 import { operacaoIdempotenteTx } from "../reproducao/operacoes.js";
-import { baixarLeiteNutricionalTx, consultarFornecimentosNutricionaisTx, estornarLeiteNutricionalTx, ingredienteLeiteProducaoTx, previaLeiteNutricionalTx, registrarFornecimentoNutricionalTx } from "../leite/nutricao.js";
+import { baixarLeiteNutricionalTx, consultarFornecimentosNutricionaisTx, estornarLeiteNutricionalTx, mapearIngredientesLeiteTx, previaLeiteNutricionalTx, registrarFornecimentoNutricionalTx } from "../leite/nutricao.js";
 import { Prisma, UnidadeMedida } from "@prisma/client";
 import { prisma } from "../../../db.js";
 import { RebanhoError, auditar, hojeFazendaDate, travarAnimais } from "../rebanho/regras.js";
@@ -53,11 +53,12 @@ async function contexto(tx: Prisma.TransactionClient, input: Pick<FechamentoInpu
 async function previaConsumoTx(tx: Prisma.TransactionClient, input: Omit<FechamentoInput, "itens">) {
     const c = await contexto(tx, input);
     const animais = await tx.animal.findMany({ where: { id: { in: c.participacao.participacoes.map((p) => p.animalId) } }, select: { id: true, brinco: true, nome: true } });
+    const ingredientesLeite = await mapearIngredientesLeiteTx(tx, c.itens.filter(i => i.unidade === "L").map(i => i.produtoId), input.propriedadeId);
     const itens = await Promise.all(c.itens.map(async (i) => {
       let materiaSecaKg: string | null = null;
       const unidade = Object.values(UnidadeMedida).find((u) => u === i.unidade);
       if (unidade && i.materiaSecaPercentual != null) try { materiaSecaKg = converterQuantidade(i.quantidadePrevista, unidade, "KG").mul(i.materiaSecaPercentual).div(100).toString(); } catch { /* Volume sem densidade não é convertido em massa. */ }
-      const leite = i.unidade === "L" ? await previaLeiteNutricionalTx(tx, i.produtoId, input.propriedadeId, c.fim, i.quantidadePrevista) : null;
+      const leite = i.unidade === "L" ? await previaLeiteNutricionalTx(tx, i.produtoId, input.propriedadeId, c.fim, i.quantidadePrevista, ingredientesLeite.get(i.produtoId) ?? null) : null;
       let custoPrevisto = leite?.custoPrevisto ?? null;
       if (!leite && !i.rastrearPartidas && i.quantidadePrevista.gt(0)) {
         try { custoPrevisto = (await planejarSaidaTx(tx, { produtoId: i.produtoId, propriedadeId: input.propriedadeId, data: c.fim, quantidade: i.quantidadePrevista })).valorTotal.toString(); }
@@ -79,8 +80,8 @@ export async function previaConsumo(input: Omit<FechamentoInput, "itens">) {
 /** Lote com dieta de leite produzido na fazenda no período: fecha por período mesmo depois de adotar o diário ou mensal. */
 async function dietaComLeiteProprioTx(tx: Prisma.TransactionClient, loteId: string, propriedadeId: number, inicio: Date, fim: Date) {
   const vigencias = await tx.vigenciaDietaLote.findMany({ where: { loteId, desde: { lte: fim }, OR: [{ ate: null }, { ate: { gt: inicio } }] }, select: { dieta: { select: { itens: { select: { produtoId: true, unidade: true } } } } } });
-  for (const v of vigencias) for (const i of v.dieta.itens) if (i.unidade === "L" && await ingredienteLeiteProducaoTx(tx, i.produtoId, propriedadeId)) return true;
-  return false;
+  const produtos = vigencias.flatMap(v => v.dieta.itens.filter(i => i.unidade === "L").map(i => i.produtoId));
+  return (await mapearIngredientesLeiteTx(tx, produtos, propriedadeId)).size > 0;
 }
 export async function confirmarConsumoTx(tx: Prisma.TransactionClient, input: FechamentoInput, usuarioId: number | null) {
     // Mesma ordem de locks das ofertas e dos estornos.
@@ -96,12 +97,13 @@ export async function confirmarConsumoTx(tx: Prisma.TransactionClient, input: Fe
     if (input.itens.length !== c.itens.length || new Set(input.itens.map((i) => i.produtoId)).size !== input.itens.length) {
       throw new RebanhoError("VALIDACAO", "Confirme todos os ingredientes da dieta uma vez cada", "itens");
     }
+    const ingredientesLeite = await mapearIngredientesLeiteTx(tx, c.itens.filter(i => i.unidade === "L").map(i => i.produtoId), input.propriedadeId);
     const sobreposicoes = await ofertasSobrepostasTx(tx, input.propriedadeId, c.inicio, c.fim, c.localizacoes);
     // Recusar antes de criar qualquer fato: zero justificado permite fechar os outros ingredientes.
     if (sobreposicoes.length) for (const previsto of c.itens) {
       const informado = input.itens.find(i => i.produtoId === previsto.produtoId);
       const quantidade = informado?.quantidadeConfirmada == null ? previsto.quantidadePrevista : decimal(informado.quantidadeConfirmada);
-      if (quantidade.gt(0) && previsto.unidade === "L" && await ingredienteLeiteProducaoTx(tx, previsto.produtoId, input.propriedadeId)) {
+      if (quantidade.gt(0) && ingredientesLeite.has(previsto.produtoId)) {
         throw new RebanhoError("CONFLITO", `Há leite fornecido pelo Bezerreiro neste período (${[...new Set(sobreposicoes.map(o => o.data))].join(', ')}). Concilie as ofertas: informe zero justificado para o leite no fechamento e confirme os demais ingredientes. Registre novo consumo adicional explicitamente no Bezerreiro.`);
       }
     }
@@ -122,7 +124,7 @@ export async function confirmarConsumoTx(tx: Prisma.TransactionClient, input: Fe
       if (informado.modoEstoque === "SEM_BAIXA_JUSTIFICADA" && !informado.justificativaSemBaixa?.trim()) {
         throw new RebanhoError("VALIDACAO", "Explique por que não houve baixa de estoque", "justificativaSemBaixa");
       }
-      const leiteProducao = previsto.unidade === "L" && await ingredienteLeiteProducaoTx(tx, previsto.produtoId, input.propriedadeId);
+      const leiteProducao = ingredientesLeite.has(previsto.produtoId);
       if (leiteProducao && !input.chave) throw new RebanhoError("VALIDACAO", "A confirmação leiteira exige chave idempotente");
       if (!leiteProducao && informado.origensLeite) throw new RebanhoError("VALIDACAO", "Origens de leite só se aplicam ao ingrediente com produção V5 comprovada");
       let leiteBaixado: Awaited<ReturnType<typeof baixarLeiteNutricionalTx>> | null = null;

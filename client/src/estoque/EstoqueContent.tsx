@@ -58,7 +58,7 @@ function IconeAbaixoMinimo({ size = 16 }: { size?: number }) {
 }
 
 // Descarta a resposta de uma busca que já foi superada por outro filtro/página.
-function useMovimentos(f: FiltroMovimentos) {
+function useMovimentos(f: FiltroMovimentos, habilitada = true) {
   const [data, setData] = useState<MovimentoDTO[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -73,13 +73,13 @@ function useMovimentos(f: FiltroMovimentos) {
       .finally(() => { if (id === idRef.current) setLoading(false); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  useEffect(() => { recarregar(); return () => { idRef.current++; }; }, [recarregar]);
+  useEffect(() => { if (!habilitada) return; recarregar(); return () => { idRef.current++; }; }, [habilitada, recarregar]);
   return { data, total, loading, erro, recarregar };
 }
 
 export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { centroCustoIdInicial?: string | null; titulo?: string; avisoFiltro?: string } = {}) {
   const { data: propriedades } = usePropriedades({ incluirInativos: true });
-  const { dados: configuracao } = useConfiguracaoEstoque();
+  const { dados: configuracao, carregando: carregandoModo } = useConfiguracaoEstoque();
   const estoqueUnico = configuracao?.modo === "UNICO";
   const verValores = podeVerValoresFinanceiros();
   const [produtoCriado, setProdutoCriado] = useState<string | null>(null);
@@ -137,11 +137,11 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   const [centroFiltro, setCentroFiltro] = useState(centroCustoIdInicial != null ? String(centroCustoIdInicial) : "");
   const saldos = useSaldos({ ...(centroFiltro ? { centroCustoId: centroFiltro } : {}), ...(sitioEfetivo ? { propriedadeId: sitioEfetivo } : {}) });
   useEffect(() => {
-    if (!sitioHistorico || (movimentoId && (consolidado || estoqueUnico))) return;
+    if (!configuracao || !sitioHistorico || (movimentoId && (consolidado || estoqueUnico))) return;
     const params = new URLSearchParams(window.location.search);
     params.delete("propriedadeId");
     window.history.replaceState(null, "", `${window.location.pathname}${params.size ? `?${params}` : ""}${window.location.hash}`);
-  }, [consolidado, estoqueUnico, movimentoId, sitioHistorico]);
+  }, [configuracao, consolidado, estoqueUnico, movimentoId, sitioHistorico]);
   // Histórico: filtros e paginação vão para o servidor (a lista cresce sem limite).
   const [buscaMov, setBuscaMov] = useState("");
   const [buscaMovAplicada, setBuscaMovAplicada] = useState("");
@@ -153,7 +153,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
     const t = setTimeout(() => { setBuscaMovAplicada(buscaMov.trim()); setPaginaMov(1); }, 300);
     return () => clearTimeout(t);
   }, [buscaMov]);
-  const movimentos = useMovimentos({ movimentoId: movimentoId || undefined, propriedadeId: sitioMovimento, q: movimentoId ? undefined : buscaMovAplicada, origem: movimentoId ? undefined : origemMov, centroCustoId: movimentoId ? undefined : centroMov, de: movimentoId ? undefined : periodoMov.inicio, ate: movimentoId ? undefined : periodoMov.fim, pagina: paginaMov, porPagina: ITENS_POR_PAGINA });
+  const movimentos = useMovimentos({ movimentoId: movimentoId || undefined, propriedadeId: sitioMovimento, q: movimentoId ? undefined : buscaMovAplicada, origem: movimentoId ? undefined : origemMov, centroCustoId: movimentoId ? undefined : centroMov, de: movimentoId ? undefined : periodoMov.inicio, ate: movimentoId ? undefined : periodoMov.fim, pagina: paginaMov, porPagina: ITENS_POR_PAGINA }, !movimentoId || !sitioHistorico || !carregandoModo);
   const historicoRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (aba !== "movimentacoes" || !movimentoId || movimentos.loading) return;
@@ -413,7 +413,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
       </TabsContent>
     </Tabs>
 
-    {perdendo && <TransferirEstoque perda onFechar={() => setPerdendo(false)} onSalvo={() => { setPerdendo(false); recarregarTudo(); }} />}
+    {perdendo && <TransferirEstoque perda estoqueUnico={estoqueUnico} onFechar={() => setPerdendo(false)} onSalvo={() => { setPerdendo(false); recarregarTudo(); }} />}
     {transferindo && configuracao?.modo === "POR_SITIO" && <TransferirEstoque onFechar={() => setTransferindo(false)} onSalvo={() => { setTransferindo(false); recarregarTudo(); }} />}
     {cadastrandoProduto && podeCadastrarProduto && <FormProduto produto={null} onFechar={() => setCadastrandoProduto(false)} onSalvo={(salvo) => { setCadastrandoProduto(false); setProdutoCriado(salvo.nome); recarregarTudo(); }} />}
     {movimentoAberto && <MovimentoEstoqueModal movimentoId={movimentoAberto.id} propriedadeId={movimentoAberto.propriedadeId} unidade={movimentoAberto.unidade} onFechar={() => setMovimentoAberto(null)} />}

@@ -81,3 +81,31 @@ it("usa o saldo compartilhado uma vez para a demanda de dois sítios", () => {
   expect(consumoDasDietas(cobertura, "2026-11-04").itens).toMatchObject([{ consumoEstoqueDia: 30, saldo: 120, mesPrevisto: 900 }]);
   expect(ingredientesEmFalta(cobertura, lotes)).toMatchObject([{ lotes: ["lactantes", "novilhas"] }]);
 });
+
+it("projeta o leite V5 pelo lastro local e mantém a demanda comum dos demais ingredientes", () => {
+  const lotes = [resumo("lactantes", 1, 10, "d"), resumo("novilhas", 2, 5, "d")];
+  const dietas = [dieta("d", [["leite", "2"], ["racao", "2"]])];
+  const saldos = new Map([[null, [saldo("leite", 400), saldo("racao", 900)]]]);
+  const estoqueLeite = { produtoIds: ["leite"], itens: [{ produtoId: "leite", propriedadeId: 1, saldo: 200, valor: 160 }] };
+  const cobertura = calcularCobertura(lotes, dietas, saldos, undefined, "2026-11-04", estoqueLeite);
+  expect(cobertura.get("lactantes")?.ingredientes[0]).toMatchObject({
+    propriedadeId: 1, saldo: 200, consumoEstoqueDia: 20, dias: 10, custoUnitario: 0.8,
+  });
+  expect(cobertura.get("novilhas")?.ingredientes[0]).toMatchObject({
+    propriedadeId: 2, saldo: 0, consumoEstoqueDia: 10, dias: 0, custoUnitario: null,
+  });
+  for (const ficha of cobertura.values()) expect(ficha.ingredientes[1]).toMatchObject({
+    propriedadeId: null, saldo: 900, consumoEstoqueDia: 30, dias: 30,
+  });
+  expect(ingredientesEmFalta(cobertura, lotes)).toMatchObject([{ produtoId: "leite", lotes: ["novilhas"] }]);
+  expect(consumoDasDietas(cobertura, "2026-11-04").itens.filter(i => i.produtoId === "racao")).toHaveLength(1);
+});
+
+it("conserva disponibilidade desconhecida quando o lastro do leite diverge", () => {
+  const lotes = [resumo("novilhas", 3, 5, "d")];
+  const dietas = [dieta("d", [["leite", "2"]])];
+  const estoqueLeite = { produtoIds: ["leite"], itens: [{ produtoId: "leite", propriedadeId: 3, saldo: null, valor: null }] };
+  const cobertura = calcularCobertura(lotes, dietas, new Map([[null, [saldo("leite", 400)]]]), undefined, "2026-11-04", estoqueLeite);
+  expect(cobertura.get("novilhas")).toMatchObject({ saldoNaoApurado: true, dias: null });
+  expect(ingredientesEmFalta(cobertura, lotes)).toMatchObject([{ produtoId: "leite", saldo: null }]);
+});

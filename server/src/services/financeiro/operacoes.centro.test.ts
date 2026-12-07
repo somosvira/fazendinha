@@ -402,7 +402,7 @@ describe("estoque físico integrado às operações", () => {
     mocks.movimentoEstoqueGroupBy.mockResolvedValue([{ produtoId: uid(42) }]);
     await criarOperacao({
       ...baseServico, tipo: "VENDA", propriedadeId: 2,
-      itens: [{ produtoId: uid(42), descricao: "Insumo comprado no sítio A", quantidade: 5, valorTotal: 70, unidade: "kg" }],
+      itens: [{ produtoId: uid(42), descricao: "Insumo comprado no sítio A", quantidade: 5, valorTotal: 70, unidade: "kg", estocavel: true }],
     });
 
     expect(mocks.movimentoEstoqueGroupBy).toHaveBeenCalledWith({ by: ["produtoId"], where: expect.objectContaining({

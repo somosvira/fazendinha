@@ -3,10 +3,10 @@ import { alterarControle } from "../lib/controles.fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ProdutoEstoqueDetalhe } from "./ProdutoEstoqueDetalhe";
-import { obterProdutoEstoque, editarProduto, listarLotesProduto, listarMovimentosProduto, listarOrigensProduto, listarProdutos, renomearLoteProduto } from "./api";
+import { obterConfiguracaoEstoque, obterProdutoEstoque, editarProduto, listarLotesProduto, listarMovimentosProduto, listarOrigensProduto, listarProdutos, renomearLoteProduto } from "./api";
 import { getUsuario } from "../lib/auth";
 import { setPropriedadeAtiva } from "../propriedadeScope";
-vi.mock("./api", async (original) => ({ ...(await original<typeof import("./api")>()), obterProdutoEstoque: vi.fn(), editarProduto: vi.fn(), listarProdutos: vi.fn(), listarLotesProduto: vi.fn(), listarMovimentosProduto: vi.fn(), listarOrigensProduto: vi.fn(), renomearLoteProduto: vi.fn() }));
+vi.mock("./api", async (original) => ({ ...(await original<typeof import("./api")>()), obterConfiguracaoEstoque: vi.fn(), obterProdutoEstoque: vi.fn(), editarProduto: vi.fn(), listarProdutos: vi.fn(), listarLotesProduto: vi.fn(), listarMovimentosProduto: vi.fn(), listarOrigensProduto: vi.fn(), renomearLoteProduto: vi.fn() }));
 vi.mock("../api/propriedades", () => ({ listarPropriedades: vi.fn().mockResolvedValue([{ id: 1, nome: "Fazenda Rio Novo", ativo: true }, { id: 2, nome: "Sítio Novo", ativo: true }]) }));
 vi.mock("../lib/auth", async (original) => ({ ...(await original<typeof import("../lib/auth")>()), getUsuario: vi.fn() }));
 vi.mock("../financeiro/FormProduto", async (original) => ({ ...(await original<typeof import("../financeiro/FormProduto")>()), FormProduto: ({ somenteLeitura }: { somenteLeitura?: boolean }) => <div role="dialog" aria-label="Cadastro do produto">{somenteLeitura ? "Cadastro somente leitura" : "Cadastro editável"}</div> }));
@@ -17,6 +17,7 @@ beforeEach(() => {
   history.replaceState(null, "", "/estoque/produtos/p");
   vi.clearAllMocks(); setPropriedadeAtiva(null); vi.mocked(getUsuario).mockReturnValue(null);
   vi.mocked(obterProdutoEstoque).mockResolvedValue(produto);
+  vi.mocked(obterConfiguracaoEstoque).mockResolvedValue({ modo: "POR_SITIO", versao: "1", impedimentos: [] });
   vi.mocked(listarProdutos).mockResolvedValue([produto]);
   vi.mocked(listarLotesProduto).mockResolvedValue({ itens: [lote], total: 16, pagina: 1, porPagina: 15 });
   vi.mocked(listarMovimentosProduto).mockResolvedValue({ itens: [], total: 0 });
@@ -149,4 +150,18 @@ it("consulta abre cadastro em somente leitura e conserva histórico e saldo", as
   expect(await screen.findByText("Cadastro somente leitura")).toBeTruthy();
   expect(screen.queryByText("Cadastro editável")).toBeNull();
   expect(screen.getByText("25 kg")).toBeTruthy();
+});
+
+it("apresenta saldo da fazenda e filtra somente o histórico pelo sítio escolhido", async () => {
+  setPropriedadeAtiva(1);
+  vi.mocked(obterConfiguracaoEstoque).mockResolvedValue({ modo: "UNICO", versao: "2", impedimentos: [] });
+  render(<ProdutoEstoqueDetalhe produtoId="p" />);
+  expect(await screen.findByRole("heading", { name: "Saldo da fazenda" })).toBeTruthy();
+  expect(obterProdutoEstoque).toHaveBeenLastCalledWith("p", undefined);
+  fireEvent.click(screen.getByRole("tab", { name: "Movimentos" }));
+  const filtro = await screen.findByRole("combobox", { name: "Filtrar histórico por sítio" });
+  fireEvent.click(filtro);
+  fireEvent.click(await screen.findByRole("option", { name: "Sítio Novo" }));
+  await waitFor(() => expect(listarMovimentosProduto).toHaveBeenLastCalledWith("p", expect.objectContaining({ propriedadeId: 2 })));
+  expect(obterProdutoEstoque).toHaveBeenLastCalledWith("p", undefined);
 });
