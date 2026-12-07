@@ -1,15 +1,34 @@
 import { Prisma } from "@prisma/client";
 import { baixarLeiteTx, estornarBaixaLeiteTx, saldosOrigensLeiteTx, valoresMovimentosLeiteTx } from "../../estoque/leite.js";
+import { modoEstoque } from "../../estoque/configuracao.js";
 import { travarValorizacaoTx } from "../../estoque/valorizacao.js";
 import { calcularAtribuicao } from "../nutricao/atribuicao.calc.js";
 import { RebanhoError } from "../rebanho/regras.js";
 import { planejarFornecimentoLeite } from "./nutricao.calc.js";
 import { aplicarReferenciaProvisoriaTx } from "./referencias.js";
 
-/** O ingrediente só entra no adaptador quando possui lastro próprio de produção V5; litros genéricos não bastam. */
-export async function ingredienteLeiteProducaoTx(tx: Prisma.TransactionClient, produtoId: string, propriedadeId: number) {
+type OrigemIngredienteLeite = "DO_SITIO" | "DE_OUTRO_SITIO";
+
+export async function mapearIngredientesLeiteTx(tx: Prisma.TransactionClient, produtoIds: string[], propriedadeId: number) {
+  const origens = new Map<string, OrigemIngredienteLeite>();
+  if (!produtoIds.length) return origens;
+  const unico = await modoEstoque(tx) === "UNICO";
+  const producoes = await tx.movimentoEstoque.groupBy({
+    by: ["produtoId", "propriedadeId"],
+    where: { produtoId: { in: [...new Set(produtoIds)] }, entradaProducaoLeite: { isNot: null },
+      ...(unico ? { estoqueUnico: true } : { propriedadeId }) },
+  });
+  for (const p of producoes) {
+    if (p.propriedadeId === propriedadeId) origens.set(p.produtoId, "DO_SITIO");
+    else if (!origens.has(p.produtoId)) origens.set(p.produtoId, "DE_OUTRO_SITIO");
+  }
+  return origens;
+}
+
+async function ingredienteLeiteDoSitioTx(tx: Prisma.TransactionClient, produtoId: string, propriedadeId: number) {
   return !!await tx.entradaProducaoLeite.findFirst({ where: { movimento: { produtoId, propriedadeId } }, select: { id: true } });
 }
+
 export async function origensNutricionaisLeiteTx(tx: Prisma.TransactionClient, propriedadeId: number, data: Date, travar = false) {
   const entradas = await tx.entradaProducaoLeite.findMany({ where: { status: "CONFIRMADA", movimento: { propriedadeId, status: "CONFIRMADO", data: { lte: data }, produto: { ativo: true, unidade: "L", rastrearPartidas: false } } },
     select: { movimento: { select: { produtoId: true, produto: { select: { nome: true } } } } } });
@@ -23,9 +42,11 @@ export async function origensNutricionaisLeiteTx(tx: Prisma.TransactionClient, p
   }
   return origens;
 }
-export async function previaLeiteNutricionalTx(tx: Prisma.TransactionClient, produtoId: string, propriedadeId: number, data: Date, quantidade: Prisma.Decimal) {
-  if (!await ingredienteLeiteProducaoTx(tx, produtoId, propriedadeId)) return null;
-  const origens = await origensNutricionaisLeiteTx(tx, propriedadeId, data);
+export async function previaLeiteNutricionalTx(tx: Prisma.TransactionClient, produtoId: string, propriedadeId: number, data: Date, quantidade: Prisma.Decimal, origemConhecida?: OrigemIngredienteLeite | null) {
+  const origem = origemConhecida === undefined
+    ? (await mapearIngredientesLeiteTx(tx, [produtoId], propriedadeId)).get(produtoId) : origemConhecida;
+  if (!origem) return null;
+  const origens = origem === "DO_SITIO" ? await origensNutricionaisLeiteTx(tx, propriedadeId, data) : [];
   const disponivel = origens.reduce((s,o) => s.plus(o.quantidade), new Prisma.Decimal(0));
   const efetivo = Prisma.Decimal.min(quantidade, disponivel);
   const plano = efetivo.gt(0) ? planejarFornecimentoLeite(origens, efetivo) : null;
@@ -35,7 +56,7 @@ export async function previaLeiteNutricionalTx(tx: Prisma.TransactionClient, pro
     composicaoPrevista: plano?.parcelas.map(o => ({ entradaId: o.entradaId, natureza: o.natureza, quantidadeLitros: o.quantidade.toFixed(3) })) ?? [] };
 }
 export async function baixarLeiteNutricionalTx(tx: Prisma.TransactionClient, input: { produtoId: string; propriedadeId: number; data: Date; quantidade: Prisma.Decimal; entradaIds: string[]; usuarioId: number | null; observacao: string }) {
-  if (!await ingredienteLeiteProducaoTx(tx, input.produtoId, input.propriedadeId)) throw new RebanhoError("VALIDACAO", "O ingrediente não tem produção leiteira V5 comprovada neste sítio");
+  if (!await ingredienteLeiteDoSitioTx(tx, input.produtoId, input.propriedadeId)) throw new RebanhoError("VALIDACAO", "O ingrediente não tem produção leiteira V5 comprovada neste sítio");
   const origens = await origensNutricionaisLeiteTx(tx, input.propriedadeId, input.data, true);
   if (!input.entradaIds.length || new Set(input.entradaIds).size !== input.entradaIds.length || input.entradaIds.some(id => !origens.some(o => o.entradaId === id)))
     throw new RebanhoError("CONFLITO", "Confira as origens de leite disponíveis neste sítio e data");

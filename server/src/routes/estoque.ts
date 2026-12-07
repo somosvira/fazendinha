@@ -8,6 +8,7 @@ import { z } from "zod";
 import { OrigemMovimentoEstoque } from "@prisma/client";
 import { prisma } from "../db.js";
 import * as svc from "../services/estoque/estoque.js";
+import { alterarConfiguracaoEstoque, configuracaoEstoqueSchema, ConfiguracaoEstoqueConflito, obterConfiguracaoEstoque } from "../services/estoque/configuracao.js";
 import * as produtosSvc from "../services/estoque/produtos.js";
 import * as catalogosSvc from "../services/estoque/catalogos.js";
 import { consultaCatalogoSchema } from "../services/estoque/catalogos.schemas.js";
@@ -92,8 +93,24 @@ function validarProduto<T extends z.ZodTypeAny>(schema: T) {
   });
 }
 
-// Leituras ficam só com o gate de área (app.ts); escritas exigem a flag `lancar`.
+// O estoque usa o gate de área de app.ts e uma permissão específica por escrita.
 export const estoqueRouter = new Hono()
+  .get("/estoque/configuracao", async c => {
+    c.header("Cache-Control", "no-store");
+    return c.json(await obterConfiguracaoEstoque());
+  })
+  .patch("/estoque/configuracao", exigePermissao("gerenciarAcessos"), validarProduto(configuracaoEstoqueSchema), async c => {
+    c.header("Cache-Control", "no-store");
+    try {
+      return c.json(await alterarConfiguracaoEstoque(c.req.valid("json"), usuarioId(c)));
+    } catch (erro) {
+      if (erro instanceof ConfiguracaoEstoqueConflito) {
+        return c.json({ error: erro.message, code: "CONFLITO", impedimentos: erro.impedimentos }, 409);
+      }
+      const f = fail(erro);
+      return c.json(f.body, f.status);
+    }
+  })
   .get("/estoque/fabricantes", zValidator("query", consultaCatalogoSchema), async c => {
     try { return c.json(await catalogosSvc.listarFabricantes(c.req.valid("query"))); } catch(e) { const f=failCadastro(e); return c.json(f.body,f.status); }
   })

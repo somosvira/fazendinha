@@ -19,3 +19,17 @@ describe("motivo da perda", () => {
     expect(perdaEstoqueSchema.parse({ ...payload, motivo }).motivo).toBe(motivo.trim());
   });
 });
+
+it("recusa transferência no estoque único antes de ler saldo ou criar operação", async () => {
+  const tx = {
+    $executeRaw: vi.fn(),
+    $queryRaw: vi.fn().mockResolvedValue([{ modo: "UNICO" }]),
+    auditoriaFinanceira: { findFirst: vi.fn().mockResolvedValue(null) },
+    movimentoEstoque: { findMany: vi.fn() },
+    operacao: { create: vi.fn() },
+  };
+  mocks.transaction.mockImplementation(async executar => executar(tx));
+  await expect(transferirEstoque({ ...payload, destinoId: 2 }, 42)).rejects.toMatchObject({ code: "CONFLITO" });
+  expect(tx.movimentoEstoque.findMany).not.toHaveBeenCalled();
+  expect(tx.operacao.create).not.toHaveBeenCalled();
+});

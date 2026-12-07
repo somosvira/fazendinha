@@ -123,7 +123,7 @@ async function exigirProdutoLeiteTx(tx: Prisma.TransactionClient, produtoId: str
   return produto;
 }
 async function conferirCronologiaTx(tx: Prisma.TransactionClient, produtoId: string, propriedadeId: number, data: Date) {
-  const previa = await previaRetroatividadeTx(tx, produtoId, propriedadeId, data);
+  const previa = await previaRetroatividadeTx(tx, produtoId, propriedadeId, data, undefined, { porSitioFato: true });
   if (!previa.permitido) throw new RebanhoError("CONFLITO", previa.motivo!);
 }
 function conferirReenvio(anterior: { hash: string; criadoPorId: number | null }, hash: string, contexto: Contexto) {

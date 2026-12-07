@@ -5,7 +5,8 @@ import { Prisma, type ItemOperacao, type DirecaoMovimentoConta, type TipoComprom
 import { prisma } from "../../db.js";
 import { auditar, dinheiro, exigirContaAtiva, exigirParceiroAtivo, exigirPeriodoAberto, exigirPositivo, FinanceiroError, valorEmCentavos, valoresCompromisso } from "./regras.js";
 import { gerarParcelasFinanceiras, totalItensFinanceiros } from "./parcelas.calc.js";
-import { EstoqueError, obterBasesCusto, produtosComEstoque, statusSaldoEstoque } from "../estoque/estoque.js";
+import { modoEstoque } from "../estoque/configuracao.js";
+import { EstoqueError, produtosComEstoque, statusSaldoEstoque } from "../estoque/estoque.js";
 import { descontarItens } from "../estoque/valorizacao.calc.js";
 import { planejarSaidaTx, registrarSaidaValorizadaTx, registrarEntradaValorizadaTx, registrarInversoValorizadoTx, travarValorizacaoTx } from "../estoque/valorizacao.js";
 import { rotuloUnidade } from "../estoque/unidades.js";
@@ -189,16 +190,23 @@ async function criarOperacaoTx(tx: Prisma.TransactionClient, entrada: OperacaoIn
     // bonificação, produção) e no ajuste, todo item com produto (ou marcado
     // estocável pelo cliente) é estocável; nos demais tipos nenhum é. O snapshot
     // ItemOperacao.estocavel grava essa decisão.
-    // Venda/devolução só retiram do estoque produto que já teve entrada no sítio
-    // (mesma regra das baixas automáticas): vender leite, bezerro ou café que
-    // nunca foi estocado não gera SAIDA a custo 0 nem saldo negativo — o item
-    // vira não estocável e segue a regra de centro de custo efetivo.
+    // Venda e devolução movimentam produtos com entrada no estoque físico aplicável.
     const temEfeitoEstoque = incluiEstoque.has(input.tipo) || retiraEstoque.has(input.tipo);
-    const retira = retiraEstoque.has(input.tipo);
-    const comEstoqueNoSitio = retira ? await produtosComEstoque(tx, produtosIds, input.propriedadeId) : null;
+    const produtosEmLitros = produtos.filter(p => p.unidade === "L").map(p => p.id);
+    if (temEfeitoEstoque && !leite && produtosEmLitros.length && await modoEstoque(tx) === "UNICO") {
+      const producaoLeite = await tx.movimentoEstoque.findFirst({
+        where: { produtoId: { in: produtosEmLitros }, metodoValorizacao: METODO_LEITE },
+        select: { produtoId: true },
+      });
+      if (producaoLeite) {
+        const indice = input.itens.findIndex(item => item.produtoId === producaoLeite.produtoId);
+        throw new FinanceiroError("CONFLITO", "Este produto tem origens de produção de leite. Registre a operação no fluxo de leite do sítio da origem.", `itens.${indice}.produtoId`);
+      }
+    }
+    const comEstoque = retiraEstoque.has(input.tipo) ? await produtosComEstoque(tx, produtosIds, input.propriedadeId) : null;
     const estocavelItens = input.itens.map((item) => {
       if (!temEfeitoEstoque) return false;
-      if (comEstoqueNoSitio && item.produtoId != null) return comEstoqueNoSitio.has(item.produtoId);
+      if (comEstoque && item.produtoId != null) return comEstoque.has(item.produtoId);
       return item.estocavel || item.produtoId != null;
     });
     const centros = await resolverCentros(tx, [input.centroCustoId ?? null, ...centrosItens].flatMap((id) => id ? [id] : []),
@@ -340,8 +348,7 @@ async function criarOperacaoTx(tx: Prisma.TransactionClient, entrada: OperacaoIn
         : input.tipo === "BONIFICACAO" ? "BONIFICACAO" : input.tipo === "PRODUCAO" ? "PRODUCAO"
           : input.tipo === "DEVOLUCAO" ? "DEVOLUCAO" : "AJUSTE_INVENTARIO";
       const itensEstoque = operacao.itens.filter((item) => item.estocavel && item.produtoId);
-      // SAIDA (venda/devolução) baixa pelo custo médio do sítio, nunca pelo
-      // preço de venda; ENTRADA/AJUSTE valorizam pelo próprio item.
+      // A saída usa a valorização do estoque físico; a entrada usa o valor do próprio item.
       for (const item of itensEstoque) {
         const entrada = input.itens[item.ordem - 1];
         const produto = produtosPorId.get(item.produtoId!)!;
@@ -358,7 +365,7 @@ async function criarOperacaoTx(tx: Prisma.TransactionClient, entrada: OperacaoIn
           throw erro;
         });
         const planoLeite = leite?.modo === "RETIRAR" && leite.produtoId === produto.id ? leite.plano : null;
-        const plano = tipoMovimento === "SAIDA" && !planoLeite ? await planejarSaidaTx(tx, { produtoId: produto.id, propriedadeId: input.propriedadeId, data: input.data, quantidade: item.quantidade, partidas: distribuicao }) : null;
+        const plano = tipoMovimento === "SAIDA" && !planoLeite ? await planejarSaidaTx(tx, { produtoId: produto.id, propriedadeId: input.propriedadeId, data: input.data, quantidade: quantidadeEstoque, partidas: distribuicao }) : null;
         const valores = planoLeite ? { custoUnitario: planoLeite.valorTotal?.div(item.quantidade).toDecimalPlaces(4) ?? null, valorTotal: planoLeite.valorTotal }
           : plano ? { custoUnitario: plano.custoUnitario, valorTotal: plano.valorTotal } : { custoUnitario: item.unidade === "embalagem" ? item.valorTotal.div(quantidadeEstoque).toDecimalPlaces(4) : item.valorUnitario, valorTotal: item.valorTotal };
         const movimento = await tx.movimentoEstoque.create({ data: {
@@ -748,6 +755,7 @@ export async function estornarOperacao(id: string, motivo: string, contexto: Con
     for (const movimento of operacao.movimentosEstoque.filter((item) => item.status === "CONFIRMADO" && !item.reversaoDeId && !item.revertidoPor)) {
       if (operacao.tipo === "TRANSFERENCIA_ESTOQUE" && movimento.propriedadeId != null) await exigirPeriodoAberto(tx, movimento.propriedadeId, new Date());
       if (operacao.tipo === "TRANSFERENCIA_ESTOQUE" && movimento.tipo === "ENTRADA") {
+        // Transferências históricas permanecem vinculadas ao estoque do destino original.
         const saldoMovimentos = await tx.movimentoEstoque.findMany({ where: { produtoId: movimento.produtoId, propriedadeId: movimento.propriedadeId, status: statusSaldoEstoque }, select: { tipo: true, quantidade: true } });
         const saldo = saldoMovimentos.reduce((s, m) => m.tipo === "SAIDA" ? s.minus(m.quantidade) : s.plus(m.quantidade), new Prisma.Decimal(0));
         if (saldo.lt(movimento.quantidade)) throw new FinanceiroError("CONFLITO", "O estoque transferido já foi consumido no destino; reconcilie antes de cancelar.");

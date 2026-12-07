@@ -9,7 +9,7 @@ vi.mock("../../estoque/valorizacao.js", () => ({ saldosBasesTx: vi.fn() }));
 afterEach(()=>vi.restoreAllMocks());
 const instante = new Date("2026-10-20T00:00:00Z");
 const baseValorizada = {
-  id: "base", produtoId: "produto", propriedadeId: 1, partidaId: null, baseOrigemId: null, origemMovimentoId: null,
+  id: "base", produtoId: "produto", propriedadeId: 1, estoqueUnico: false, partidaId: null, baseOrigemId: null, origemMovimentoId: null,
   metodo: "FIFO_AQUISICAO_V1", disponivelDesde: instante, corteAbertura: instante, ordem: 1,
   quantidadeAbertura: new Prisma.Decimal(2), valorAbertura: new Prisma.Decimal(8), aberturaDocumentada: { referencia: "Inventário da fixture" },
   criadoEm: instante, parcelas: [], quantidade: new Prisma.Decimal(2), valor: new Prisma.Decimal(8),

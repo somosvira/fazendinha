@@ -1,6 +1,6 @@
 import { UnidadeMedida } from "@prisma/client";
 import { z } from "zod";
-import { propriedadePrincipalId } from "../../propriedade.js";
+import { filtroMovimentoEstoque } from "../../estoque/escopo.js";
 import { nomeCompletoCatalogo } from "../../estoque/produtos-catalogo.calc.js";
 import { prisma } from "../../../db.js";
 import { conferirAnimalNoFato } from "../fatos.js";
@@ -49,8 +49,6 @@ export async function buscarVacas(propriedadeId: number, modo: "numero" | "nome"
 const produtoSanitario = { usoSanitario: true, ativo: true } as const;
 
 export async function opcoesTablet(propriedadeId: number, revisao: boolean) {
-  const principal = await propriedadePrincipalId(prisma);
-  const movimento = propriedadeId === principal ? { OR: [{ propriedadeId }, { propriedadeId: null }] } : { propriedadeId };
   const [produtosLocais, referencias, doencas, templates] = await Promise.all([
     prisma.produto.findMany({ where: produtoSanitario, select: { id: true, nome: true, unidade: true, rastrearPartidas: true, produtoCatalogoId: true }, orderBy: { nome: "asc" } }),
     prisma.produtoCatalogo.findMany({ where: produtoSanitario, select: { id: true, nome: true, apresentacao: true, unidadeSugerida: true }, orderBy: { nome: "asc" } }),
@@ -58,7 +56,7 @@ export async function opcoesTablet(propriedadeId: number, revisao: boolean) {
     prisma.templateAplicacoesTablet.findMany({ where: { propriedadeId }, select: { doencaId: true, produtoIds: true, quantidades: true } }),
   ]);
   const partidas = revisao ? await prisma.partidaProduto.findMany({
-    where: { produto: produtoSanitario, lotePrincipalId: null, alocacoes: { some: { movimentoEstoque: movimento } } },
+    where: { produto: produtoSanitario, lotePrincipalId: null, alocacoes: { some: { movimentoEstoque: await filtroMovimentoEstoque(prisma, propriedadeId) } } },
     select: { id: true, produtoId: true, codigo: true, validade: true }, orderBy: { codigo: "asc" },
   }) : [];
   const porReferencia = new Map(produtosLocais.filter(p => p.produtoCatalogoId).map(p => [p.produtoCatalogoId!, p]));

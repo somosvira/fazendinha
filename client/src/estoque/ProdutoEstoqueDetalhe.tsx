@@ -1,7 +1,7 @@
 import { ConsultaOperacional } from "@/components/ConsultaOperacional";
+import { useConfiguracaoEstoque } from "./useConfiguracaoEstoque";
 import { MovimentoEstoqueModal } from "./MovimentoEstoqueModal";
 import { UsoProdutoDietas } from "../pecuaria/rebanho/nutricao/UsoProdutoDietas";
-import { SelectCampo } from "@/financeiro/SelectCampo";
 import { Button as BotaoMenu } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import "./estoque-theme.css";
@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { listarPropriedades, type PropriedadeDTO } from "../api/propriedades";
 import { getPropriedadeAtiva } from "../propriedadeScope";
 import { getUsuario } from "../lib/auth";
-import { Button, dataBR, brl, ErrorBox, PageHeader, PaginaFinanceira, Panel, Paginacao, Pill, Empty, type ColunaTabela } from "../financeiro/financeiro-ui";
+import { Button, dataBR, brl, ErrorBox, PageHeader, PaginaFinanceira, Panel, Paginacao, Pill, Empty, SelectFiltro, type ColunaTabela } from "../financeiro/financeiro-ui";
 import { classeInput } from "../financeiro/PainelCadastro";
 import { FormProduto, OrigemCampo, type CampoHerdavel } from "../financeiro/FormProduto";
 import { ValorizacaoProduto } from "./ValorizacaoProduto";
@@ -30,13 +30,23 @@ type Aba = "resumo" | "lotes" | "movimentos" | "origens";
 export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produtoId: string; onSelecionarSitio?: (id: number) => void }) {
   // O sítio vem da barra lateral: trocar lá remonta a ficha.
   const [sitioId] = useState<number | undefined>(() => getPropriedadeAtiva() ?? undefined);
+  const { dados: configuracaoEstoque } = useConfiguracaoEstoque();
+  const estoqueUnico = configuracaoEstoque?.modo === "UNICO";
+  const [filtroSitio, setFiltroSitio] = useState(() => new URLSearchParams(location.search).get("sitioHistorico") ?? "");
+  const sitioHistorico = estoqueUnico ? filtroSitio === "todos" ? undefined : Number(filtroSitio) || sitioId : sitioId;
   const [sitios, setSitios] = useState<PropriedadeDTO[]>([]);
   const [dados, setDados] = useState<ProdutoEstoqueDTO | null>(null);
   const [aba, setAba] = useState<Aba>(() => new URLSearchParams(location.search).has("partidaId") ? "movimentos" : "resumo");
   const [pagina, setPagina] = useState(1);
   const [partidaId, setPartidaId] = useState(() => new URLSearchParams(location.search).get("partidaId") ?? "");
   useEffect(() => {
-    const restaurar = () => { const id = new URLSearchParams(location.search).get("partidaId") ?? ""; setPartidaId(id); setPagina(1); if (id) setAba("movimentos"); };
+    const restaurar = () => {
+      const params = new URLSearchParams(location.search);
+      const id = params.get("partidaId");
+      setFiltroSitio(params.get("sitioHistorico") ?? "");
+      if (id) { setPartidaId(id); setAba("movimentos"); }
+      setPagina(1);
+    };
     window.addEventListener("popstate", restaurar); return () => window.removeEventListener("popstate", restaurar);
   }, []);
   const [lotes, setLotes] = useState<PaginaLotesProduto | null>(null);
@@ -46,7 +56,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   const [carregando, setCarregando] = useState(true);
   const [revisao, setRevisao] = useState(0);
   const [editando, setEditando] = useState(false);
-  const [movimentoAberto, setMovimentoAberto] = useState<string | null>(null);
+  const [movimentoAberto, setMovimentoAberto] = useState<MovimentoDTO | null>(null);
   const [produtoEdicao, setProdutoEdicao] = useState<ProdutoDTO | null>(null);
   const [renomeando, setRenomeando] = useState<string | null>(null);
   const [nome, setNome] = useState("");
@@ -58,13 +68,14 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   useEffect(() => { let vivo = true; listarPropriedades({ incluirInativos: true }).then((s) => { if (vivo) setSitios(s); }).catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)); }); return () => { vivo = false; }; }, []);
   useEffect(() => {
     let vivo = true; setCarregando(true); setErro(null); setDados(null); setLotes(null); setMovimentos(null); setOrigens(null);
-    const filtros = { propriedadeId: sitioId, partidaId: partidaId || undefined, pagina, porPagina: 15 };
-    Promise.all([obterProdutoEstoque(produtoId, sitioId), aba === "lotes" ? listarLotesProduto(produtoId, filtros) : null, aba === "movimentos" ? listarMovimentosProduto(produtoId, filtros) : null, aba === "origens" ? listarOrigensProduto(produtoId, filtros) : null])
+    const filtros = { propriedadeId: sitioHistorico, partidaId: partidaId || undefined, pagina, porPagina: 15 };
+    const sitioDoSaldo = estoqueUnico ? undefined : sitioId;
+    Promise.all([obterProdutoEstoque(produtoId, sitioDoSaldo), aba === "lotes" ? listarLotesProduto(produtoId, { ...filtros, propriedadeId: sitioDoSaldo }) : null, aba === "movimentos" ? listarMovimentosProduto(produtoId, filtros) : null, aba === "origens" ? listarOrigensProduto(produtoId, filtros) : null])
       .then(([d, l, m, o]) => { if (vivo) { setDados(d); setLotes(l); setMovimentos(m); setOrigens(o); } })
       .catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)); })
       .finally(() => { if (vivo) setCarregando(false); });
     return () => { vivo = false; };
-  }, [produtoId, sitioId, aba, pagina, partidaId, revisao]);
+  }, [produtoId, estoqueUnico, sitioId, sitioHistorico, aba, pagina, partidaId, revisao]);
   function abrirAba(a: Aba, lote = "") { setAba(a); setPagina(1); setPartidaId(lote); }
   async function abrirEdicao() {
     setErro(null); setSalvando(true);
@@ -97,9 +108,19 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
     { chave: "saldo", titulo: "Saldo", alinhamento: "direita", celula: l => <strong className="tabular-nums">{Number(l.saldo).toLocaleString("pt-BR", { maximumFractionDigits: 3 })} {unidade}</strong> },
     { chave: "acoes", titulo: "Ações", alinhamento: "direita", acoes: true, celula: l => <DropdownMenu><DropdownMenuTrigger asChild><BotaoMenu variant="outline" aria-label={`Ações do lote ${nomeLoteProduto(l)}`} className="gap-2 bg-card text-sm font-semibold"><MoreHorizontal size={16} />Ações</BotaoMenu></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={() => abrirAba("movimentos", l.id)}>Ver movimentos</DropdownMenuItem><DropdownMenuItem onSelect={() => abrirAba("origens", l.id)}>Ver origens</DropdownMenuItem>{podeEditar && <DropdownMenuItem onSelect={() => { setRenomeando(l.id); setNome(l.nome || ""); }}>Renomear lote</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu> },
   ];
+  const nomeSitio = (id?: number | null) => sitios.find(s => s.id === id)?.nome ?? (id ? "Sítio indisponível" : "Fazenda");
+  function mudarSitioHistorico(valor: string) {
+    const url = new URL(location.href);
+    url.searchParams.set("sitioHistorico", valor);
+    navegarPara(url.pathname + url.search + url.hash);
+    setFiltroSitio(valor);
+    setPagina(1);
+  }
+  const colunaSitio = { chave: "sitio", titulo: "Sítio", celula: (registro: { propriedadeId?: number | null }) => nomeSitio(registro.propriedadeId) };
   const colunasMovimentos: ColunaTabela<MovimentoDTO>[] = [
     { chave: "data", titulo: "Data", celula: m => dataBR(m.data) },
     { chave: "origem", titulo: "Origem", principal: true, celula: m => <strong>{ROTULO_ORIGEM[m.origem] ?? m.origem}</strong> },
+    ...(estoqueUnico ? [colunaSitio] : []),
     { chave: "tipo", titulo: "Tipo", celula: m => <Pill tone={m.tipo === "ENTRADA" ? "green" : m.tipo === "SAIDA" ? "amber" : "neutral"}>{m.tipo === "ENTRADA" ? "Entrada" : m.tipo === "SAIDA" ? "Saída" : "Ajuste"}</Pill> },
     { chave: "quantidade", titulo: "Quantidade", alinhamento: "direita", celula: m => <span className="tabular-nums">{Number(m.quantidade).toLocaleString("pt-BR", { maximumFractionDigits: 3 })} {unidade}</span> },
     { chave: "situacao", titulo: "Situação", celula: m => <Pill tone={m.status === "REVERTIDO" || m.reversaoDeId ? "red" : "green"}>{m.status === "REVERTIDO" ? "Estornado" : m.reversaoDeId ? "Estorno" : "Confirmado"}</Pill> },
@@ -107,6 +128,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   ];
   const colunasOrigens: ColunaTabela<OrigemProdutoDTO>[] = [
     { chave: "data", titulo: "Data", celula: o => dataBR(o.data) },
+    ...(estoqueUnico ? [colunaSitio] : []),
     { chave: "fornecedor", titulo: "Fornecedor", principal: true, celula: o => <strong>{o.fornecedor ?? "Sem fornecedor"}</strong> },
     { chave: "quantidade", titulo: "Quantidade", alinhamento: "direita", celula: o => <span className="tabular-nums">{Number(o.quantidade).toLocaleString("pt-BR", { maximumFractionDigits: 3 })} {unidade}</span> },
     { chave: "vinculos", titulo: "Documentos de origem", celula: o => <div className="flex flex-wrap gap-x-4 gap-y-2">{o.operacaoId && podeAcessarArea("financeiro") && <a href={`/financeiro/operacoes/${o.operacaoId}`} className="font-medium text-primary underline underline-offset-4 hover:decoration-2">Compra {o.operacaoNumero ? `OP-${String(o.operacaoNumero).padStart(4, "0")}` : "de origem"}</a>}{o.fornecedorId && podeAcessarArea("financeiro") && <a href={`/financeiro/configuracoes?aba=parceiros&parceiroId=${o.fornecedorId}`} className="font-medium text-primary underline underline-offset-4 hover:decoration-2">Consultar fornecedor</a>}</div> },
@@ -118,10 +140,14 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
     {partidaId && <div className="estoque-filtro-ficha"><p className="text-sm text-ink-3">Consulta filtrada por lote. <Button secondary onClick={() => { setPartidaId(""); setPagina(1); }}>Ver todos</Button></p></div>}
     <SubTabs variant="financeiro" ariaLabel="Ficha do produto" tabs={[{ id: "resumo", label: "Resumo" }, { id: "lotes", label: "Lotes" }, { id: "movimentos", label: "Movimentos" }, { id: "origens", label: "Origens das entradas" }]} active={aba} onSelect={abrirAba} className="mt-5" />
 
+    {estoqueUnico && (aba === "movimentos" || aba === "origens") && <div className="mt-3">
+      <SelectFiltro rotulo="Filtrar histórico por sítio" valor={sitioHistorico == null ? "todos" : String(sitioHistorico)} onChange={mudarSitioHistorico}
+        opcoes={[{ valor: "todos", texto: "Todos os sítios" }, ...sitios.map(s => ({ valor: String(s.id), texto: s.nome }))]} />
+    </div>}
     <ErrorBox erro={erro} />{erro && <Button secondary onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button>}
     {carregando ? <EsqueletoFicha label="Carregando produto" className="mt-5" /> : produto && dados && <>
       {aba === "resumo" && <Panel className="mt-5 overflow-hidden">
-        <div className="estoque-secao-cabecalho"><span className="fin-section-icon"><Package aria-hidden="true" /></span><h2 className="h2">Saldo {sitioId ? `em ${sitios.find(s => s.id === sitioId)?.nome ?? "sítio selecionado"}` : "consolidado"}</h2></div>
+        <div className="estoque-secao-cabecalho"><span className="fin-section-icon"><Package aria-hidden="true" /></span><h2 className="h2">Saldo {estoqueUnico ? "da fazenda" : sitioId ? `em ${sitios.find(s => s.id === sitioId)?.nome ?? "sítio selecionado"}` : "consolidado"}</h2></div>
         <div className="estoque-ficha-resumo">
           <div className="produto-ficha-disponivel"><span className="text-sm text-muted-foreground">Disponível</span><p className="estoque-ficha-saldo tabular-nums">{Number(dados.saldo).toLocaleString("pt-BR", { maximumFractionDigits: 3 })} {unidade}</p><p className="mt-2 text-sm text-ink-3">{produto.rastrearPartidas ? "Controle de lotes por validade ativo" : "Sem controle de lotes por validade"}</p>{!podeEditar && <p className="mt-3 text-sm text-ink-3">Você tem acesso de consulta.</p>}</div>
           <dl className="estoque-ficha-dados"><div><dt>Lotes com saldo</dt><dd>{dados.lotesComSaldo} <small>de {dados.totalLotes} cadastrados</small></dd></div><div><dt>Categoria</dt><dd>{produto.categoria?.nome ?? produto.categoriaNome ?? "Sem categoria"}</dd></div>{dados.custoMedio != null && <><div><dt>Custo médio</dt><dd>{brl(dados.custoMedio)}</dd></div><div><dt>Valor em estoque</dt><dd>{brl(dados.valor ?? 0)}</dd></div></>}</dl>
@@ -134,15 +160,15 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
             <div className="min-w-0 sm:col-span-2"><dt className="text-ink-3">Princípios ativos</dt><dd className="mt-1 break-words font-medium">{produto.principiosAtivos?.length ? produto.principiosAtivos.map((p) => p.nome).join(", ") : "Nenhum informado no catálogo"}</dd></div>
           </dl>
         </section>}
-        {podeAcessarArea("pecuaria") && <UsoProdutoDietas produtoId={produto.id} propriedadeId={sitioId} saldo={Number(dados.saldo)} unidade={unidade} />}
-        {podeAjustarEstoque() && <div className="estoque-ficha-opcoes">{sitioId ? <Button secondary onClick={() => { onSelecionarSitio?.(sitioId); abrirAjusteEstoque(produto.id); }}><SlidersHorizontal size={16} />Ajustar quantidade</Button> : <p className="text-sm text-ink-3">Para ajustar a quantidade, escolha um sítio no campo Sítio acima.</p>}</div>}
+        {podeAcessarArea("pecuaria") && <UsoProdutoDietas produtoId={produto.id} propriedadeId={estoqueUnico ? null : sitioId} saldo={Number(dados.saldo)} unidade={unidade} />}
+        {podeAjustarEstoque() && <div className="estoque-ficha-opcoes">{sitioId ? <Button secondary onClick={() => { onSelecionarSitio?.(sitioId); abrirAjusteEstoque(produto.id); }}><SlidersHorizontal size={16} />Ajustar quantidade</Button> : <p className="text-sm text-ink-3">Para ajustar a quantidade, escolha o sítio responsável no menu da fazenda.</p>}</div>}
         {podeEditar && sitioId && <details className="estoque-ficha-opcoes"><summary className="cursor-pointer text-sm font-medium">Opções avançadas</summary><div className="mt-3"><PartidasProduto key={`${produto.id}-${sitioId}`} produtoId={produto.id} propriedadeId={sitioId} rastreado={!!produto.rastrearPartidas} configuracao onMudou={() => setRevisao(r => r + 1)} /></div></details>}
       </Panel>}
       {aba !== "resumo" && <Panel className="mt-5 overflow-hidden">
 
         {vazio ? <Empty><p>Nenhum {aba === "lotes" ? "lote" : aba === "origens" ? "recebimento" : "movimento"} neste escopo.</p><div className="mt-3 flex flex-wrap justify-center gap-3">{podeAjustarEstoque() && <a href="/financeiro/operacoes/nova?tipo=COMPRA_ESTOQUE" className="font-medium text-primary underline underline-offset-4 hover:decoration-2">Registrar primeira entrada</a>}<a href="/estoque" className="font-medium text-primary underline underline-offset-4 hover:decoration-2">Consultar Estoque</a></div></Empty>
           : aba === "lotes" && lotes ? <ConsultaOperacional icone={ICONES_TABELA.estoque} rotulo="Lotes do produto" itens={lotes.itens} colunas={colunasLotes} chaveDe={l => l.id} />
-          : aba === "movimentos" && movimentos ? <ConsultaOperacional iconeDe={m => m.tipo === "ENTRADA" ? ICONES_TABELA.movimentoEntrada : m.tipo === "SAIDA" ? ICONES_TABELA.movimentoSaida : ICONES_TABELA.movimentoTroca} rotulo="Movimentos do produto" itens={movimentos.itens} colunas={colunasMovimentos} chaveDe={m => m.id} onAbrir={m => setMovimentoAberto(m.id)} />
+          : aba === "movimentos" && movimentos ? <ConsultaOperacional iconeDe={m => m.tipo === "ENTRADA" ? ICONES_TABELA.movimentoEntrada : m.tipo === "SAIDA" ? ICONES_TABELA.movimentoSaida : ICONES_TABELA.movimentoTroca} rotulo="Movimentos do produto" itens={movimentos.itens} colunas={colunasMovimentos} chaveDe={m => m.id} onAbrir={setMovimentoAberto} />
           : aba === "origens" && origens ? <ConsultaOperacional icone={ICONES_TABELA.movimentoEntrada} rotulo="Origens das entradas" itens={origens.itens} colunas={colunasOrigens} chaveDe={o => o.id} /> : null}
         {total > 0 && <Paginacao pagina={pagina} totalPaginas={Math.max(1, Math.ceil(total / 15))} total={total} porPagina={15} rotulo="Paginação da ficha" substantivo="itens" idSelect="pagina-ficha-produto" onPagina={setPagina} />}
       </Panel>}
@@ -151,7 +177,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
     {renomeando && <DialogFinanceiro titulo="Renomear lote" eyebrow="" icon={Pencil} onClose={() => { if (!salvando) setRenomeando(null); }} rodape={<><Button secondary disabled={salvando} onClick={() => setRenomeando(null)}>Cancelar</Button><Button type="submit" form="renomear-lote" carregando={salvando} disabled={!nome.trim()}>Salvar nome</Button></>}>
       <form id="renomear-lote" className="grid gap-3 p-5" onSubmit={e => { e.preventDefault(); void salvarNome(); }}><ErrorBox erro={erro} /><div className="flex items-start gap-2"><label className="flex-1 text-sm">Novo nome<input required maxLength={160} className={classeInput} value={nome} onChange={e => setNome(e.target.value)} /></label></div></form>
     </DialogFinanceiro>}
-    {movimentoAberto && <MovimentoEstoqueModal movimentoId={movimentoAberto} propriedadeId={sitioId} unidade={unidade} onFechar={() => setMovimentoAberto(null)} />}
+    {movimentoAberto && <MovimentoEstoqueModal movimentoId={movimentoAberto.id} propriedadeId={estoqueUnico ? movimentoAberto.propriedadeId ?? null : sitioId} unidade={unidade} onFechar={() => setMovimentoAberto(null)} />}
     {editando && produtoEdicao && <FormProduto somenteLeitura={!podeEditar} produto={produtoEdicao} onSalvo={() => { setEditando(false); setRevisao(r => r + 1); }} onRestaurado={() => setRevisao(r => r + 1)} onFechar={() => setEditando(false)} />}
   </div></PaginaFinanceira>;
 }

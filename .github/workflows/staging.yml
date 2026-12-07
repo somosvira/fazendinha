@@ -162,6 +162,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter rionovo-server exec prisma generate
       - run: scripts/validar-baseline-381.sh
+      - name: Atualizar estoque com histórico e validar a primeira compra compartilhada
+        run: scripts/validar-estoque-unico.sh
 
   seed-unificada:
     name: baseline + seed unificada (retomada e idempotência)
