@@ -47,6 +47,7 @@ export function PaginaAssistenteApp({ propriedadeId, onAbrirFonte }: {
       />
       <div role="tabpanel" id="ia-app-painel-conversa" aria-labelledby="ia-app-aba-conversa" hidden={aba !== "conversa"}>
         <AssistenteConsulta
+          key={propriedadeId ?? "consolidado"}
           pagina
           app
           ativo={aba === "conversa"}
