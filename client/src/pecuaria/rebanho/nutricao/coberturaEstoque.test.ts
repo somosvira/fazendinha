@@ -86,13 +86,27 @@ it("projeta o leite V5 pelo lastro local e mantém a demanda comum dos demais in
   const lotes = [resumo("lactantes", 1, 10, "d"), resumo("novilhas", 2, 5, "d")];
   const dietas = [dieta("d", [["leite", "2"], ["racao", "2"]])];
   const saldos = new Map([[null, [saldo("leite", 400), saldo("racao", 900)]]]);
-  const estoqueLeite = { produtoIds: ["leite"], itens: [{ produtoId: "leite", propriedadeId: 1, saldo: 200, valor: 160 }] };
+  const estoqueLeite = {
+    produtoIds: ["leite", "leite-local-dois"],
+    itens: [
+      { produtoId: "leite", propriedadeId: 1, saldo: 200, valor: 160 },
+      { produtoId: "leite-local-dois", propriedadeId: 2, saldo: 300, valor: 240 },
+    ],
+    produtosPorSitio: [
+      { propriedadeId: 1, produtoIds: ["leite"] },
+      { propriedadeId: 2, produtoIds: ["leite-local-dois"] },
+    ],
+    saldosPorSitio: [
+      { propriedadeId: 1, saldo: 200, valor: 160 },
+      { propriedadeId: 2, saldo: 300, valor: 240 },
+    ],
+  };
   const cobertura = calcularCobertura(lotes, dietas, saldos, undefined, "2026-11-04", estoqueLeite);
   expect(cobertura.get("lactantes")?.ingredientes[0]).toMatchObject({
     propriedadeId: 1, saldo: 200, consumoEstoqueDia: 20, dias: 10, custoUnitario: 0.8,
   });
   expect(cobertura.get("novilhas")?.ingredientes[0]).toMatchObject({
-    propriedadeId: 2, saldo: 0, consumoEstoqueDia: 10, dias: 0, custoUnitario: null,
+    propriedadeId: 2, saldo: 0, consumoEstoqueDia: 10, dias: 0, custoUnitario: null, origemLeite: "DE_OUTRO_SITIO",
   });
   for (const ficha of cobertura.values()) expect(ficha.ingredientes[1]).toMatchObject({
     propriedadeId: null, saldo: 900, consumoEstoqueDia: 30, dias: 30,
@@ -104,8 +118,40 @@ it("projeta o leite V5 pelo lastro local e mantém a demanda comum dos demais in
 it("conserva disponibilidade desconhecida quando o lastro do leite diverge", () => {
   const lotes = [resumo("novilhas", 3, 5, "d")];
   const dietas = [dieta("d", [["leite", "2"]])];
-  const estoqueLeite = { produtoIds: ["leite"], itens: [{ produtoId: "leite", propriedadeId: 3, saldo: null, valor: null }] };
+  const estoqueLeite = {
+    produtoIds: ["leite"], itens: [{ produtoId: "leite", propriedadeId: 3, saldo: null, valor: null }],
+    produtosPorSitio: [{ propriedadeId: 3, produtoIds: ["leite"] }],
+    saldosPorSitio: [{ propriedadeId: 3, saldo: null, valor: null }],
+  };
   const cobertura = calcularCobertura(lotes, dietas, new Map([[null, [saldo("leite", 400)]]]), undefined, "2026-11-04", estoqueLeite);
   expect(cobertura.get("novilhas")).toMatchObject({ saldoNaoApurado: true, dias: null });
   expect(ingredientesEmFalta(cobertura, lotes)).toMatchObject([{ produtoId: "leite", saldo: null }]);
+});
+
+it("soma uma vez o saldo e a demanda de duas receitas locais com produtos de leite distintos", () => {
+  const lotes = [resumo("Lactantes", 1, 10, "d1"), resumo("Recria", 1, 5, "d2")];
+  const dietas = [dieta("d1", [["leite-A", "2"]]), dieta("d2", [["leite-B", "2"]])];
+  const estoqueLeite = {
+    produtoIds: ["leite-A", "leite-B"],
+    itens: [
+      { produtoId: "leite-A", propriedadeId: 1, saldo: 0, valor: null },
+      { produtoId: "leite-B", propriedadeId: 1, saldo: 90, valor: 180 },
+    ],
+    produtosPorSitio: [{ propriedadeId: 1, produtoIds: ["leite-A", "leite-B"] }],
+    saldosPorSitio: [{ propriedadeId: 1, saldo: 90, valor: 180 }],
+  };
+  const cobertura = calcularCobertura(lotes, dietas, new Map([[null, []]]), undefined, "2026-11-04", estoqueLeite);
+  expect(cobertura.get("Lactantes")?.ingredientes).toMatchObject([
+    { produtoId: "leite-A", propriedadeId: 1, saldo: 90, consumoProdutoDia: 20, consumoEstoqueDia: 30, dias: 3 },
+  ]);
+  expect(cobertura.get("Recria")?.ingredientes).toMatchObject([
+    { produtoId: "leite-B", propriedadeId: 1, saldo: 90, consumoProdutoDia: 10, consumoEstoqueDia: 30, dias: 3 },
+  ]);
+  expect(consumoDasDietas(cobertura, "2026-11-04").itens).toMatchObject([{
+    saldo: 90, consumoEstoqueDia: 30, mesPrevisto: 900, custoMes: 1800,
+    produtos: [{ produtoId: "leite-A", consumoProdutoDia: 20 }, { produtoId: "leite-B", consumoProdutoDia: 10 }],
+  }]);
+  expect(ingredientesEmFalta(cobertura, lotes)).toMatchObject([{
+    lotes: ["Lactantes", "Recria"], produtos: [{ produtoId: "leite-A" }, { produtoId: "leite-B" }],
+  }]);
 });

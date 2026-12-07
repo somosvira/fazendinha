@@ -7,21 +7,32 @@ import { hojeFazendaDate } from "../rebanho/regras.js";
 type EstoqueLeiteNutricao = {
   produtoIds: string[];
   itens: { produtoId: string; propriedadeId: number; saldo: number | null; valor: number | null }[];
+  produtosPorSitio: { propriedadeId: number; produtoIds: string[] }[];
+  saldosPorSitio: { propriedadeId: number; saldo: number | null; valor: number | null }[];
 };
 const zero = new Prisma.Decimal(0);
 
 export async function consultarEstoqueLeiteNutricaoTx(
   tx: Prisma.TransactionClient, propriedadeId: number | null, verValores: boolean, data: Date,
 ): Promise<EstoqueLeiteNutricao> {
-  if (await modoEstoque(tx) !== "UNICO") return { produtoIds: [], itens: [] };
-  const produtos = await tx.produto.findMany({
-    where: { ativo: true, unidade: "L", rastrearPartidas: false,
-      movimentos: { some: { estoqueUnico: true, metodoValorizacao: METODO_LEITE, entradaProducaoLeite: { isNot: null } } } },
-    select: { id: true },
-    orderBy: { id: "asc" },
-  });
-  const produtoIds = produtos.map(p => p.id);
-  if (!produtoIds.length) return { produtoIds, itens: [] };
+  const vazio = { produtoIds: [], itens: [], produtosPorSitio: [], saldosPorSitio: [] };
+  if (await modoEstoque(tx) !== "UNICO") return vazio;
+  const [producoes, sitios] = await Promise.all([
+    tx.movimentoEstoque.groupBy({
+      by: ["produtoId", "propriedadeId"],
+      where: { estoqueUnico: true, metodoValorizacao: METODO_LEITE, entradaProducaoLeite: { isNot: null },
+        produto: { ativo: true, unidade: "L", rastrearPartidas: false } },
+      orderBy: [{ propriedadeId: "asc" }, { produtoId: "asc" }],
+    }),
+    propriedadeId == null
+      ? tx.propriedade.findMany({ where: { ativo: true }, select: { id: true } })
+      : [{ id: propriedadeId }],
+  ]);
+  const produtoIds = [...new Set(producoes.map(p => p.produtoId))].sort();
+  if (!produtoIds.length) return vazio;
+  const produtosNoSitio = new Map(sitios.map(s => [s.id, [] as string[]]));
+  for (const p of producoes) if (p.propriedadeId != null) produtosNoSitio.get(p.propriedadeId)?.push(p.produtoId);
+  const produtosPorSitio = [...produtosNoSitio].flatMap(([id, ids]) => ids.length ? [{ propriedadeId: id, produtoIds: ids }] : []);
 
   const movimento: Prisma.MovimentoEstoqueWhereInput = {
     produtoId: { in: produtoIds }, estoqueUnico: true, data: { lte: data },
@@ -77,11 +88,22 @@ export async function consultarEstoqueLeiteNutricaoTx(
     g.saldo = g.saldo.plus(quantidade);
     g.valor = g.valor != null && valor != null ? g.valor.plus(valor) : null;
   }
-  return { produtoIds, itens: [...grupos.values()].map(g => {
+  const saldos = new Map<number, { saldo: Prisma.Decimal | null; valor: Prisma.Decimal | null }>();
+  const itens = [...grupos.values()].map(g => {
     const confiavel = g.confiavel && g.fisico.eq(g.lastro);
+    const atual = saldos.get(g.propriedadeId) ?? { saldo: zero, valor: zero };
+    saldos.set(g.propriedadeId, {
+      saldo: confiavel && atual.saldo != null ? atual.saldo.plus(g.saldo) : null,
+      valor: confiavel && atual.valor != null && g.valor != null ? atual.valor.plus(g.valor) : null,
+    });
     return { produtoId: g.produtoId, propriedadeId: g.propriedadeId, saldo: confiavel ? g.saldo.toNumber() : null,
       valor: confiavel && verValores && g.saldo.gt(0) ? g.valor?.toNumber() ?? null : null };
-  }) };
+  });
+  const saldosPorSitio = [...saldos].map(([id, s]) => ({
+    propriedadeId: id, saldo: s.saldo?.toNumber() ?? null,
+    valor: verValores && s.saldo?.gt(0) ? s.valor?.toNumber() ?? null : null,
+  }));
+  return { produtoIds, itens, produtosPorSitio, saldosPorSitio };
 }
 
 export function consultarEstoqueLeiteNutricao(propriedadeId: number | null, verValores: boolean) {

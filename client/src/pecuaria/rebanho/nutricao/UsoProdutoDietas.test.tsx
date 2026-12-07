@@ -42,11 +42,39 @@ it("usa todas as dietas com acesso ao saldo compartilhado e abre cada lote no s�
 it("mostra leite elegível local sem atribuir o saldo físico da fazenda ao sítio sem origem", async () => {
   mocks.visao.mockResolvedValue({ verValores: false, lotes: [lote("Lactantes", 1, 10, "lactacao"), lote("Recria", 2, 10, "lactacao")] });
   mocks.dietas.mockResolvedValue([{ id: "lactacao", usaLeiteProprio: true, itens: [{ produtoId: "leite", quantidadeCabecaDia: "2", unidade: "L" }] }]);
-  mocks.estoqueLeite.mockResolvedValue({ produtoIds: ["leite"], itens: [{ produtoId: "leite", propriedadeId: 1, saldo: 100, valor: null }] });
+  mocks.estoqueLeite.mockResolvedValue({
+    produtoIds: ["leite"], itens: [{ produtoId: "leite", propriedadeId: 1, saldo: 100, valor: null }],
+    produtosPorSitio: [{ propriedadeId: 1, produtoIds: ["leite"] }],
+    saldosPorSitio: [{ propriedadeId: 1, saldo: 100, valor: null }],
+  });
   render(<UsoProdutoDietas produtoId="leite" propriedadeId={null} saldo={500} unidade="L" />);
   const lista = within(await screen.findByRole("list", { name: "Cobertura pelo leite elegível no sítio" }));
   expect(lista.getByText("5 dias")).toBeTruthy();
-  expect(lista.getByText("Sem saldo")).toBeTruthy();
+  expect(lista.getByText("Sem origem V5 no sítio")).toBeTruthy();
   expect(lista.getByText("Sítio 2").closest("li")?.textContent).toContain("0 L elegíveis");
   expect(screen.queryByText("25 dias")).toBeNull();
+});
+
+it("mostra o saldo e o consumo de todos os leites elegíveis no sítio, mantendo a ficha no produto escolhido", async () => {
+  mocks.visao.mockResolvedValue({ verValores: false, lotes: [lote("Lactantes", 1, 10, "d1"), lote("Recria", 1, 5, "d2")] });
+  mocks.dietas.mockResolvedValue([
+    { id: "d1", usaLeiteProprio: true, itens: [{ produtoId: "leite-A", quantidadeCabecaDia: "2", unidade: "L" }] },
+    { id: "d2", usaLeiteProprio: true, itens: [{ produtoId: "leite-B", quantidadeCabecaDia: "2", unidade: "L" }] },
+  ]);
+  mocks.estoqueLeite.mockResolvedValue({
+    produtoIds: ["leite-A", "leite-B"],
+    itens: [
+      { produtoId: "leite-A", propriedadeId: 1, saldo: 0, valor: null },
+      { produtoId: "leite-B", propriedadeId: 1, saldo: 90, valor: null },
+    ],
+    produtosPorSitio: [{ propriedadeId: 1, produtoIds: ["leite-A", "leite-B"] }],
+    saldosPorSitio: [{ propriedadeId: 1, saldo: 90, valor: null }],
+  });
+  render(<UsoProdutoDietas produtoId="leite-A" propriedadeId={null} saldo={0} unidade="L" />);
+  const lista = within(await screen.findByRole("list", { name: "Cobertura pelo leite elegível no sítio" }));
+  expect(lista.getByText("3 dias")).toBeTruthy();
+  expect(lista.getByText("Sítio 1").closest("li")?.textContent).toContain("90 L elegíveis · 30 L/dia");
+  expect(screen.getByText("20 L/dia")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Lactantes" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "Recria" })).toBeNull();
 });

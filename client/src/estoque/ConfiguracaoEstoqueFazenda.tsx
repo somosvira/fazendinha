@@ -92,7 +92,8 @@ export function ConfiguracaoEstoqueFazenda({ podeEditar }: { podeEditar: boolean
       title={unico ? "Usar estoque único em todos os sítios?" : "Separar o estoque por sítio?"}
       message={<div className="space-y-3">
         <p>{unico ? "Todos os sítios passarão a usar um saldo comum por produto." : "Cada sítio passará a controlar seus próprios saldos."}</p>
-        <p>O histórico continuará identificado pelo sítio de cada operação. O modo financeiro de cada sítio será preservado.</p>
+        <p>Cada operação continua vinculada ao seu sítio e ao modo financeiro escolhido nele.</p>
+        <p>Depois da primeira movimentação de estoque, esta escolha fica bloqueada.</p>
       </div>}
       cancelLabel="Voltar"
       confirmLabel={unico ? "Ativar estoque único" : "Usar estoque por sítio"}

@@ -11,7 +11,7 @@ import { quantidadeNutricional, un } from "./quantidades";
 import { consultarSituacaoFechamentos, MODELOS, type SituacaoLote } from "./situacaoFechamento";
 import { BotaoProcessarDias } from "./ProximosFechamentos";
 import { LinkInterno } from "@/components/LinkInterno";
-import { consultarCobertura, DIAS_ATENCAO, hrefProdutoEstoque, ingredientesEmFalta, textoCobertura, DIAS_ALERTA_VALIDADE } from "./coberturaEstoque";
+import { consultarCobertura, DIAS_ATENCAO, hrefProdutoEstoque, ingredientesEmFalta, nomeEstoqueDoIngrediente, textoCobertura, DIAS_ALERTA_VALIDADE } from "./coberturaEstoque";
 import { ICONES_TABELA } from "../../../components/iconesTabela";
 
 type Falta = ReturnType<typeof ingredientesEmFalta>[number];
@@ -68,12 +68,17 @@ export function AlertasNutricao({ podeLancar }: { podeLancar: boolean }) {
       ]} />
     </Secao>}
     {d.estoque.length > 0 && <Secao titulo="Estoque acabando ou vencendo" total={d.estoque.length} descricao={`Ingredientes das dietas vigentes que cobrem menos de ${DIAS_ATENCAO} dias com o efetivo de hoje, somando os lotes de animais que usam o mesmo saldo, ou que têm lotes de estoque que vencem antes do uso nos próximos ${DIAS_ALERTA_VALIDADE} dias. A disponibilidade sem apuração também aparece na lista.`}>
-      <TabelaFinanceira icone={ICONES_TABELA.ingrediente} compacta rotulo="Ingredientes com estoque acabando ou vencendo" itens={d.estoque} chaveDe={i => `${i.propriedadeId}:${i.produtoId}`} colunas={[
-        { chave: "produto", titulo: "Ingrediente", principal: true, celula: (i: Falta) => <><LinkInterno area="estoque" href={hrefProdutoEstoque(i.produtoId)}>{i.nome}</LinkInterno>{i.sitio && <p className="nutricao-secundario">{i.sitio}</p>}</> },
-        { chave: "cobre", titulo: "Cobre", celula: (i: Falta) => <><strong className={i.dias != null && i.dias < DIAS_ATENCAO ? "nutricao-alerta-texto" : undefined}>{textoCobertura(i.dias, i.saldo == null)}</strong>{i.vencendo > 0 && <p className="nutricao-secundario nutricao-alerta-texto">{quantidadeNutricional(String(Math.round(i.vencendo * 1000) / 1000))} {un(i.unidade)} vencem antes do uso</p>}</> },
+      <TabelaFinanceira icone={ICONES_TABELA.ingrediente} compacta rotulo="Ingredientes com estoque acabando ou vencendo" itens={d.estoque} chaveDe={i => i.chaveEstoque} colunas={[
+        { chave: "produto", titulo: "Ingrediente", principal: true, celula: (i: Falta) => <>
+          {i.origemLeite === "DO_SITIO" ? <strong>{nomeEstoqueDoIngrediente(i)}</strong>
+            : <LinkInterno area="estoque" href={hrefProdutoEstoque(i.produtoId)}>{i.nome}</LinkInterno>}
+          {i.sitio && <p className="nutricao-secundario">{i.sitio}</p>}
+          {i.origemLeite === "DO_SITIO" && <p className="nutricao-secundario">{i.produtos.map(p => p.nome).join(", ")}</p>}
+        </> },
+        { chave: "cobre", titulo: "Cobre", celula: (i: Falta) => <><strong className={i.dias != null && i.dias < DIAS_ATENCAO ? "nutricao-alerta-texto" : undefined}>{i.origemLeite === "DE_OUTRO_SITIO" ? "Sem origem V5 no sítio" : textoCobertura(i.dias, i.saldo == null)}</strong>{i.vencendo > 0 && <p className="nutricao-secundario nutricao-alerta-texto">{quantidadeNutricional(String(Math.round(i.vencendo * 1000) / 1000))} {un(i.unidade)} vencem antes do uso</p>}</> },
         { chave: "saldo", titulo: "Saldo e consumo", celula: (i: Falta) => <>{i.saldo == null ? "—" : `${quantidadeNutricional(String(i.saldo))} ${un(i.unidade)}`}<p className="nutricao-secundario">{quantidadeNutricional(String(Math.round(i.consumoEstoqueDia * 1000) / 1000))} {un(i.unidade)}/dia</p></> },
         { chave: "lotes", titulo: "Lotes de animais", larguraFlexivel: true, celula: (i: Falta) => i.lotes.join(", ") },
-        { chave: "acao", titulo: "Ação", acoes: true, celula: (i: Falta) => <LinkInterno area="estoque" aparencia="botao-secundario" href={hrefProdutoEstoque(i.produtoId)}>Ver no Estoque</LinkInterno> },
+        { chave: "acao", titulo: "Ação", acoes: true, celula: (i: Falta) => <LinkInterno area="estoque" aparencia="botao-secundario" href={i.origemLeite === "DO_SITIO" ? "/estoque" : hrefProdutoEstoque(i.produtoId)}>Ver no Estoque</LinkInterno> },
       ]} />
     </Secao>}
     {d.estoqueIndisponivel && <p className="nutricao-nota nutricao-alertas-estado" role="status">Não foi possível consultar o estoque das dietas agora.</p>}

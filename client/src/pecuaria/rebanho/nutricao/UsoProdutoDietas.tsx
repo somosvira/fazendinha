@@ -6,7 +6,7 @@ import { consultarEstoqueLeiteNutricional, consultarVisaoNutricional, listarDiet
 import { useConsulta } from "./consulta";
 import { LinkNutricional, rotaNutricao } from "./componentes";
 import { quantidadeNutricional } from "./quantidades";
-import { DIAS_ATENCAO, diasDeCobertura, indexarEstoqueLeite, textoCobertura } from "./coberturaEstoque";
+import { calcularCobertura, DIAS_ATENCAO, diasDeCobertura, textoCobertura } from "./coberturaEstoque";
 import { ICONES_TABELA } from "../../../components/iconesTabela";
 
 const qtd = (n: number) => quantidadeNutricional(String(Math.round(n * 1000) / 1000));
@@ -26,16 +26,18 @@ export function UsoProdutoDietas({ produtoId, propriedadeId, saldo, unidade }: {
     });
     const podeSerLeite = propriedadeId === null && usos.length > 0
       && dietas.some(d => d.usaLeiteProprio && d.itens.some(i => i.produtoId === produtoId));
-    const indice = podeSerLeite ? indexarEstoqueLeite(await consultarEstoqueLeiteNutricional()) : null;
-    if (!indice?.produtos.has(produtoId)) return { usos, leitePorSitio: null };
+    const estoqueLeite = podeSerLeite ? await consultarEstoqueLeiteNutricional() : undefined;
+    if (!estoqueLeite?.produtoIds.includes(produtoId)) return { usos, leitePorSitio: null };
 
-    const porSitio = new Map<number, { sitio: string; saldo: number | null; porDia: number }>();
+    const cobertura = calcularCobertura(visao.lotes, dietas, new Map([[null, []]]), undefined, undefined, estoqueLeite);
+    const porSitio = new Map<number, { sitio: string; saldo: number | null; porDia: number; semOrigem: boolean }>();
     for (const u of usos) {
-      const local = porSitio.get(u.propriedadeId) ?? {
-        sitio: u.sitio, saldo: indice.saldoNoSitio(produtoId, u.propriedadeId).saldo, porDia: 0,
-      };
-      local.porDia += u.porDia;
-      porSitio.set(u.propriedadeId, local);
+      const ingrediente = cobertura.get(u.loteId)?.ingredientes.find(i => i.produtoId === produtoId);
+      if (!ingrediente) continue;
+      porSitio.set(u.propriedadeId, {
+        sitio: u.sitio, saldo: ingrediente.saldo, porDia: ingrediente.consumoEstoqueDia,
+        semOrigem: ingrediente.origemLeite === "DE_OUTRO_SITIO",
+      });
     }
     return { usos, leitePorSitio: [...porSitio] };
   }, [produtoId, propriedadeId]));
@@ -52,7 +54,7 @@ export function UsoProdutoDietas({ produtoId, propriedadeId, saldo, unidade }: {
         {leitePorSitio.map(([propriedadeId, local]) => {
           const cobertura = diasDeCobertura(local.saldo, local.porDia);
           return <li key={propriedadeId}><strong>{local.sitio}</strong> · {local.saldo == null ? "Disponibilidade não apurada" : <>
-            {qtd(local.saldo)} {unidade} elegíveis · {qtd(local.porDia)} {unidade}/dia · <span className={cobertura != null && cobertura < DIAS_ATENCAO ? "text-destructive" : undefined}>{textoCobertura(cobertura)}</span>
+            {qtd(local.saldo)} {unidade} elegíveis · {qtd(local.porDia)} {unidade}/dia · <span className={cobertura != null && cobertura < DIAS_ATENCAO ? "text-destructive" : undefined}>{local.semOrigem ? "Sem origem V5 no sítio" : textoCobertura(cobertura)}</span>
           </>}</li>;
         })}
       </ul>}

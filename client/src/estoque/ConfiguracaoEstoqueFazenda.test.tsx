@@ -30,6 +30,7 @@ it("lê a configuração da fazenda em qualquer sítio e salva somente após con
   expect(screen.getByText(/Cada consumo continua identificado pelo sítio/)).toBeTruthy();
   fireEvent.click(salvar());
   await screen.findByRole("dialog", { name: "Usar estoque único em todos os sítios?" });
+  expect(screen.getByText(/primeira movimentação de estoque/)).toBeTruthy();
   expect(fetchMock).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button", { name: "Ativar estoque único" }));
   expect(await screen.findByText("Estoque único ativado para todos os sítios.")).toBeTruthy();

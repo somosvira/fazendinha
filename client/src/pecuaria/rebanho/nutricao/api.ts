@@ -66,6 +66,8 @@ export const listarPartidasPorProduto = (produtoIds: string[], propriedadeId: nu
 export type EstoqueLeiteNutricional = {
   produtoIds: string[];
   itens: { produtoId: string; propriedadeId: number; saldo: number | null; valor: number | null }[];
+  produtosPorSitio: { propriedadeId: number; produtoIds: string[] }[];
+  saldosPorSitio: { propriedadeId: number; saldo: number | null; valor: number | null }[];
 };
 export const consultarEstoqueLeiteNutricional = () =>
   compartilhada("estoque-leite-consolidado", () => req<EstoqueLeiteNutricional>("/pecuaria/rebanho/nutricao/estoque-leite", undefined, true));

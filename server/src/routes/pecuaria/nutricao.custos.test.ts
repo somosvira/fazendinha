@@ -32,7 +32,7 @@ beforeEach(() => {
   mocks.detalhe.mockResolvedValue({ verValores: true, custoConhecido: "12.50" });
   mocks.listar.mockResolvedValue({ itens: [], total: 0 });
   mocks.resumo.mockResolvedValue({ verValores: true, lotes: [] });
-  mocks.estoqueLeite.mockResolvedValue({ produtoIds: [], itens: [] });
+  mocks.estoqueLeite.mockResolvedValue({ produtoIds: [], itens: [], produtosPorSitio: [], saldosPorSitio: [] });
 });
 
 describe("custos nutricionais consultados por leitores da Pecuária", () => {
