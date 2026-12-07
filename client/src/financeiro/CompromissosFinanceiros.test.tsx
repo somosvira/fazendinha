@@ -115,7 +115,7 @@ it("pagina compromissos após busca e filtros sem recortar os totais", async () 
   fireEvent.change(screen.getByRole("searchbox", { name: "Buscar compromisso" }), { target: { value: "OP-0230" } });
   expect(tabela.getAllByRole("row")).toHaveLength(2);
   expect(tabela.getByText("Compromisso 31")).toBeTruthy();
-  expect(screen.getByRole("navigation", { name: "Paginação dos compromissos" }).textContent).toContain("1–1 de 1");
+  expect(screen.queryByRole("navigation", { name: "Paginação dos compromissos" })).toBeNull();
 });
 
 
