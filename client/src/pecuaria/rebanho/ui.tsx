@@ -112,17 +112,19 @@ export function BarraFiltros({ children }: { children: ReactNode }) {
 /** Adaptador de compatibilidade para as telas pecuárias. A implementação, os
  * controles e o comportamento responsivo são únicos e ficam no componente
  * compartilhado do Financeiro. */
-export function Paginacao({ paginaAtual, totalPaginas, totalItens, itensPorPagina, onPaginaChange, rotulo, idSelect }: {
+export function Paginacao({ paginaAtual, totalPaginas, totalItens, itensPorPagina, onPaginaChange, onItensPorPaginaChange, opcoesPorPagina, rotulo, idSelect }: {
   paginaAtual: number;
   totalPaginas: number;
   totalItens: number;
   itensPorPagina: number;
   onPaginaChange: (pagina: number) => void;
+  onItensPorPaginaChange?: (tamanho: number) => void;
+  opcoesPorPagina?: readonly number[];
   /** substantivo no plural para o texto de contagem, ex. "animais", "operações" */
   rotulo: string;
   idSelect: string;
 }) {
-  return <PaginacaoFinanceira pagina={paginaAtual} totalPaginas={Math.max(1, totalPaginas)} total={totalItens} porPagina={itensPorPagina} rotulo={`Paginação de ${rotulo}`} substantivo={rotulo} idSelect={idSelect} onPagina={onPaginaChange} />;
+  return <PaginacaoFinanceira pagina={paginaAtual} totalPaginas={Math.max(1, totalPaginas)} total={totalItens} porPagina={itensPorPagina} rotulo={`Paginação de ${rotulo}`} substantivo={rotulo} idSelect={idSelect} onPagina={onPaginaChange} onPorPagina={onItensPorPaginaChange} opcoesPorPagina={opcoesPorPagina} />;
 }
 
 /** Sub-abas sublinhadas genéricas — mesmo visual das abas de Configurações

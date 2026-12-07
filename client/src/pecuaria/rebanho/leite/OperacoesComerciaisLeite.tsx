@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { SeletorProdutoLocal } from "../../../estoque/SeletorProdutoLocal";
 import { Empty } from "@/financeiro/financeiro-ui";
 import { DatePicker } from "../../../components/DatePicker";
@@ -329,27 +330,7 @@ export function OperacoesComerciaisLeite({
         </Table>
       </div>
       {dados && (
-        <div className="leite-form-inline">
-          <Button variant="outline" type="button"
-            className="leite-secondary"
-            disabled={pagina === 1}
-            onClick={() => {
-              setPagina((p) => p - 1);
-              setSelecionada(null);
-            }}>
-            Anteriores
-          </Button>
-          <span>Página {pagina}</span>
-          <Button variant="outline" type="button"
-            className="leite-secondary"
-            disabled={pagina * dados.porPagina >= dados.total}
-            onClick={() => {
-              setPagina((p) => p + 1);
-              setSelecionada(null);
-            }}>
-            Próximas
-          </Button>
-        </div>
+        <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil(dados.total / dados.porPagina)} total={dados.total} porPagina={dados.porPagina} rotulo="Paginação de operações comerciais" substantivo="operações comerciais" onPagina={valor => { setPagina(valor); setSelecionada(null); }} />
       )}
       </>}{o && (
         <section aria-label={`Detalhe ${o.referencia}`}>

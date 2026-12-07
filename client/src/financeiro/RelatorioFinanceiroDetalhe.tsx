@@ -21,7 +21,6 @@ function OperacaoDaLinha({ linha }: { linha: LinhaComposicaoRelatorio }) {
   return null;
 }
 
-const POR_PAGINA = 15;
 const dataHora = (valor: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(valor));
 
 type LinhaIndexada = LinhaComposicaoRelatorio & { indice: number };
@@ -56,6 +55,7 @@ export function RelatorioFinanceiroDetalhe({ id, podeExportar, onVoltar }: { id:
   const [dados, setDados] = useState<Detalhe | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [pagina, setPagina] = useState(1);
+  const [porPagina, setPorPagina] = useState(15);
   const ordemItens = useOrdenacaoTabela<LinhaIndexada>([{chave:"data",rotulo:"Data",tipo:"data",obter:l=>l.data},{chave:"valor",rotulo:"Valor",tipo:"numero",obter:l=>l.valor},{chave:"quantidade",rotulo:"Quantidade (unidade do item)",tipo:"numero",obter:l=>l.quantidade}], "ordemItensRelatorio",()=>setPagina(1));
   const [secaoAnalise, setSecaoAnalise] = useState<string | null>(null);
   const [aba, setAba] = useState<AbaRelatorio>(abaDaUrl);
@@ -158,9 +158,9 @@ export function RelatorioFinanceiroDetalhe({ id, podeExportar, onVoltar }: { id:
       <Panel className="fin-painel relatorio-itens"><div className="relatorio-itens-cabecalho"><div><h2>Itens das operações</h2></div><div className="relatorio-itens-contagem"><OrdenarConsulta controle={ordemItens.controle}/><span>{linhas.length} {linhas.length === 1 ? "item salvo" : "itens salvos"}</span></div></div>
         {snapshot.composicao.truncado && <p className="relatorio-itens-aviso" role="note">As primeiras {linhas.length} de {snapshot.composicao.totalLinhas} linhas ficaram salvas; os totais consideram todas.</p>}
         {snapshot.composicao.linhas.length
-          ? <TabelaFinanceira icone={ICONES_TABELA.operacao} ordenacao={ordemItens.controle} compacta rotulo="Itens das operações" colunas={colunasItens} itens={linhas.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA)} chaveDe={(l) => l.indice} />
+          ? <TabelaFinanceira icone={ICONES_TABELA.operacao} ordenacao={ordemItens.controle} compacta rotulo="Itens das operações" colunas={colunasItens} itens={linhas.slice((pagina - 1) * porPagina, pagina * porPagina)} chaveDe={(l) => l.indice} />
           : <Empty>Nenhum item no recorte.</Empty>}
-        {linhas.length > 0 && <Paginacao pagina={pagina} totalPaginas={Math.max(1, Math.ceil(linhas.length / POR_PAGINA))} total={linhas.length} porPagina={POR_PAGINA} rotulo="Paginação dos itens do relatório" substantivo="itens salvos" idSelect="pagina-itens-relatorio" onPagina={setPagina} />}
+        {linhas.length > 0 && <Paginacao pagina={pagina} totalPaginas={Math.max(1, Math.ceil(linhas.length / porPagina))} total={linhas.length} porPagina={porPagina} rotulo="Paginação dos itens do relatório" substantivo="itens salvos" idSelect="pagina-itens-relatorio" onPagina={setPagina} onPorPagina={tamanho => { setPorPagina(tamanho); setPagina(1); }} />}
       </Panel>
 
         </TabsContent>

@@ -552,13 +552,13 @@ it("mostra mudança fora da primeira página e confirma onze animais em uma oper
   const a: AtividadeVisita = { ...atividade, participantes: Array.from({ length: 11 }, (_, i) => ({ ...atividade.participantes[0], id: `p${i}`, animalId: `a${i}`, ordem: i + 1, snapshot: { brinco: String(i + 1) } })) };
   render(<Transcricao visita={visita} atividade={a} podeLancar onMudou={vi.fn().mockResolvedValue(undefined)} />);
   fireEvent.click(screen.getByRole("button", { name: "Conferir resultados (11)" }));
-  expect(within(screen.getByRole("dialog", { name: "11 atendimentos para confirmar" })).getAllByRole("listitem")).toHaveLength(10);
+  expect(within(screen.getByRole("dialog", { name: "11 atendimentos para confirmar" })).getAllByRole("listitem").filter(item => !item.closest("nav"))).toHaveLength(10);
   fireEvent.click(screen.getByRole("button", { name: "Confirmar 11 atendimento(s)" }));
   await screen.findByText("Revise as mudanças desde a preparação e confirme ciência antes de registrar.");
   expect(confirmarVisita).not.toHaveBeenCalled();
   const primeira = vi.mocked(reqV4).mock.calls.find(([url]) => url.includes("/previa?"))!;
   expect(new URL(primeira[0], "https://local").searchParams.getAll("participanteId")).toHaveLength(11);
-  fireEvent.click(screen.getByRole("button", { name: "Próximo contexto" }));
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Paginação de participantes da prévia" })).getByRole("button", { name: "Próxima" }));
   await screen.findByText("11: Localização mudou");
   fireEvent.click(screen.getByRole("switch", { name: /Revisei as mudanças/ }));
   fireEvent.click(screen.getByRole("button", { name: "Confirmar 11 atendimento(s)" }));
@@ -589,7 +589,7 @@ it("prévia clínica mostra consumo global, pagina materiais e só confirma apó
   await screen.findByText("Confira os procedimentos e os materiais previstos antes de confirmar o conjunto.");
   expect(confirmarVisita).not.toHaveBeenCalled();
   expect(screen.queryByText("Material 11: 1 UN")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Próximos materiais" }));
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Paginação de materiais da prévia" })).getByRole("button", { name: "Próxima" }));
   await screen.findByText("Material 11: 1 UN");
   fireEvent.click(screen.getByRole("button", { name: "Confirmar 1 atendimento(s)" }));
   await waitFor(() => expect(confirmarVisita).toHaveBeenCalledTimes(1));
@@ -609,7 +609,7 @@ it("consulta participantes por página no servidor e conserva seleção e rascun
   await alterarControle(screen.getByRole("combobox",{name:"Resultado · 100"}),{target:{value:"INCONCLUSIVO"}});
   fireEvent.blur(screen.getByRole("combobox",{name:"Resultado · 100"}));
   await waitFor(()=>expect(salvarRascunhoVisita).toHaveBeenCalled());
-  const navegacao=screen.getByRole("navigation",{name:"Paginação dos participantes"});
+  const navegacao=screen.getByRole("navigation",{name:"Paginação de participantes"});
   fireEvent.click(within(navegacao).getByRole("button",{name:"Próxima"}));
   fireEvent.click(await screen.findByRole("checkbox",{name:"Selecionar 110"}));
   fireEvent.click(within(navegacao).getByRole("button",{name:"Anterior"}));
@@ -628,8 +628,8 @@ it("pagina o recibo de onze confirmações sem repetir a operação",async()=>{
  vi.mocked(reqV4).mockImplementation(async url=>url.includes("/confirmacoes/")?{itens:participantes.slice(10),total:11,pagina:2,porPagina:10}:url.includes("tipos-exame")||url.includes("alertas-sanitarios")?[]:url.startsWith("/reproducao?")?painelVazio:{fingerprint:"r".repeat(64),participantes:[]});
  render(<Transcricao visita={visita} atividade={{...atividade,participantes:participantes.map(p=>({...p,status:"PENDENTE"}))}} podeLancar onMudou={vi.fn().mockResolvedValue(undefined)}/>);
  fireEvent.click(screen.getByRole("button",{name:"Conferir resultados (11)"}));fireEvent.click(screen.getByRole("button",{name:"Confirmar 11 atendimento(s)"}));
- const recibo=await screen.findByRole("region",{name:"Recibo da confirmação"});expect(within(recibo).getAllByRole("listitem")).toHaveLength(10);
- fireEvent.click(within(recibo).getByRole("button",{name:"Próximo recibo"}));await waitFor(()=>expect(within(recibo).getAllByRole("listitem")).toHaveLength(1));expect(confirmarVisita).toHaveBeenCalledTimes(1);
+ const recibo=await screen.findByRole("region",{name:"Recibo da confirmação"});expect(within(within(recibo).getByRole("list", { name: "Participantes confirmados" })).getAllByRole("listitem")).toHaveLength(10);
+ fireEvent.click(within(recibo).getByRole("button",{name:"Próxima"}));await waitFor(()=>expect(within(within(recibo).getByRole("list", { name: "Participantes confirmados" })).getAllByRole("listitem")).toHaveLength(1));expect(confirmarVisita).toHaveBeenCalledTimes(1);
 });
 
 async function esperarOpcao(nome: string | RegExp) {

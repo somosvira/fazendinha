@@ -43,6 +43,7 @@ export function BuscaAnimais({ aberto, escopo, podeConsultar, podeVerCaminho, on
   const [filtros, setFiltros] = useState<Filtros>(VAZIOS);
   const [avancados, setAvancados] = useState<FiltrosAvancadosAnimais>(FILTROS_AVANCADOS_VAZIOS);
   const [pagina, setPagina] = useState(1);
+  const [porPagina, setPorPagina] = useState(POR_PAGINA);
   const [selecionado, setSelecionado] = useState(0);
   const [maisFiltros, setMaisFiltros] = useState(false);
   const [catalogos, setCatalogos] = useState<Catalogos | null>(null);
@@ -56,8 +57,8 @@ export function BuscaAnimais({ aberto, escopo, podeConsultar, podeVerCaminho, on
     ...consultaFiltrosAvancados(avancados, filtros.situacao),
     busca: busca.trim() || undefined, situacao: filtros.situacao, sexo: filtros.sexo || undefined,
     loteId: filtros.loteId || undefined, propriedadeId: sitio,
-    page: pagina, pageSize: POR_PAGINA, ordenar: "brinco", direcao: "asc", comContexto: true,
-  }), [busca, filtros, avancados, pagina, sitio]);
+    page: pagina, pageSize: porPagina, ordenar: "brinco", direcao: "asc", comContexto: true,
+  }), [busca, filtros, avancados, pagina, porPagina, sitio]);
   const chave = JSON.stringify(consulta);
   const consultaRef = useRef(consulta);
   consultaRef.current = consulta;
@@ -80,9 +81,10 @@ export function BuscaAnimais({ aberto, escopo, podeConsultar, podeVerCaminho, on
     let vivo = true;
     setRetorno(null);
     const paginaConsultada = consultaRef.current.page ?? 1;
+    const tamanhoConsultado = consultaRef.current.pageSize ?? POR_PAGINA;
     listarAnimais(consultaRef.current, undefined, controller.signal).then(dados => {
       if (!vivo) return;
-      const ultimaPagina = Math.max(1, Math.ceil(dados.total / POR_PAGINA));
+      const ultimaPagina = Math.max(1, Math.ceil(dados.total / tamanhoConsultado));
       if (paginaConsultada > ultimaPagina) { setPagina(ultimaPagina); return; }
       setRetorno({ chave, dados });
     }).catch(() => { if (vivo) setRetorno({ chave, erro: "Não foi possível carregar os animais" }); });
@@ -162,7 +164,7 @@ export function BuscaAnimais({ aberto, escopo, podeConsultar, podeVerCaminho, on
         <footer className="busca-animais-rodape">
           {itens[selecionado] && <span className="sr-only" role="status" aria-atomic="true">{dados?.total} animais encontrados. Selecionado: {itens[selecionado].brinco}{itens[selecionado].nome ? ` — ${itens[selecionado].nome}` : ""}.</span>}
           <p id={`${id}-teclas`} className="busca-animais-teclas"><kbd>↑</kbd><kbd>↓</kbd> navegar <kbd>Enter</kbd> ver resumo <kbd>Esc</kbd> fechar <span><kbd>Ctrl/⌘ K</kbd> buscar em tudo</span></p>
-          {dados && dados.total > 0 && <Paginacao pagina={pagina} totalPaginas={Math.max(1,Math.ceil(dados.total/POR_PAGINA))} total={dados.total} porPagina={POR_PAGINA} rotulo="Paginação dos animais" substantivo="animais" idSelect={`${id}-pagina`} onPagina={setPagina}/>}
+          {dados && dados.total > 0 && <Paginacao pagina={pagina} totalPaginas={Math.max(1,Math.ceil(dados.total/porPagina))} total={dados.total} porPagina={porPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} rotulo="Paginação dos animais" substantivo="animais" idSelect={`${id}-pagina`} onPagina={setPagina}/>}
           {dados?.total === 0 && <p className="busca-animais-contagem" role="status">0 animais</p>}
         </footer>
         </>}

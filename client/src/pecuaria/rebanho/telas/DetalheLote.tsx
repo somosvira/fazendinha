@@ -73,11 +73,13 @@ export function DetalheLote({ id, podeLancar = true, onVoltar, rotuloVoltar = "L
   const [animais, setAnimais] = useState<AnimalResumo[]>([]);
   const [totalAnimais, setTotalAnimais] = useState(0);
   const [paginaAnimais, setPaginaAnimais] = useState(1);
+  const [porPaginaAnimais, setPorPaginaAnimais] = useState(ITENS_POR_PAGINA);
   const [selecionados, setSelecionados] = useState<Map<string, AnimalResumo>>(new Map());
 
   const [baixados, setBaixados] = useState<AnimalResumo[]>([]);
   const [totalBaixados, setTotalBaixados] = useState(0);
   const [paginaBaixados, setPaginaBaixados] = useState(1);
+  const [porPaginaBaixados, setPorPaginaBaixados] = useState(ITENS_POR_PAGINA);
 
   /* muda a cada recarregarTudo() para o HistoricoMovimentacoes voltar à página 1 e recarregar */
   const [historicoToken, setHistoricoToken] = useState(0);
@@ -96,13 +98,13 @@ export function DetalheLote({ id, podeLancar = true, onVoltar, rotuloVoltar = "L
   const carregarLote = useCallback(async () => { setLote(await buscarLote(id)); setAlteracoesToken((t) => t + 1); }, [id]);
   const carregarResumo = useCallback(async (periodo: PeriodoGmd) => { setResumo(await buscarResumoLote(id, { periodoDias: periodo })); }, [id]);
   const carregarAnimais = useCallback(async (pagina: number) => {
-    const resultado = await listarAnimais({ loteId: id, situacao: "ATIVO", page: pagina, pageSize: ITENS_POR_PAGINA });
+    const resultado = await listarAnimais({ loteId: id, situacao: "ATIVO", page: pagina, pageSize: porPaginaAnimais });
     setAnimais(resultado.itens); setTotalAnimais(resultado.total);
-  }, [id]);
+  }, [id, porPaginaAnimais]);
   const carregarBaixados = useCallback(async (pagina: number) => {
-    const resultado = await listarAnimais({ loteId: id, situacao: "BAIXADO", page: pagina, pageSize: ITENS_POR_PAGINA });
+    const resultado = await listarAnimais({ loteId: id, situacao: "BAIXADO", page: pagina, pageSize: porPaginaBaixados });
     setBaixados(resultado.itens); setTotalBaixados(resultado.total);
-  }, [id]);
+  }, [id, porPaginaBaixados]);
   /** carregador do histórico deste lote — repassado direto ao HistoricoMovimentacoes */
   const carregarHistorico = useCallback((pagina: number) => listarMovimentacoesDoLote(id, pagina), [id]);
 
@@ -156,8 +158,8 @@ export function DetalheLote({ id, podeLancar = true, onVoltar, rotuloVoltar = "L
 
   if (!lote) return <PaginaFinanceira><button onClick={onVoltar} className="rebanho-voltar"><ArrowLeft size={16} /> {rotuloVoltar}</button><PageHeader titulo="Lote" /><ErrorBox erro={erro} />{!erro && <EsqueletoFicha label="Carregando lote" />}</PaginaFinanceira>;
 
-  const totalPaginasAnimais = Math.max(1, Math.ceil(totalAnimais / ITENS_POR_PAGINA));
-  const totalPaginasBaixados = Math.max(1, Math.ceil(totalBaixados / ITENS_POR_PAGINA));
+  const totalPaginasAnimais = Math.max(1, Math.ceil(totalAnimais / porPaginaAnimais));
+  const totalPaginasBaixados = Math.max(1, Math.ceil(totalBaixados / porPaginaBaixados));
 
   const COLUNAS_ANIMAIS: ColunaTabela<AnimalResumo>[] = [
     ...(podeLancar ? [{ chave: "selecionar", titulo: "", larguraMinima: 44, acoes: true, celula: (item: AnimalResumo) => <label className="flex items-center" onClick={(e: React.MouseEvent) => e.stopPropagation()}><input type="checkbox" aria-label={`Selecionar ${item.brinco}`} checked={selecionados.has(item.id)} onChange={() => alternarSelecao(item)} /></label> }] as ColunaTabela<AnimalResumo>[] : []),
@@ -241,7 +243,7 @@ export function DetalheLote({ id, podeLancar = true, onVoltar, rotuloVoltar = "L
       </div>}
       {animais.length ? <>
         <ConsultaOperacional icone={ICONES_TABELA.animal} rotulo="Animais do lote" itens={animais} colunas={COLUNAS_ANIMAIS} chaveDe={(item) => item.id} onAbrir={(item) => navegarPara(linkFichaAnimal(item.id))} />
-        <Paginacao paginaAtual={paginaAnimais} totalPaginas={totalPaginasAnimais} totalItens={totalAnimais} itensPorPagina={ITENS_POR_PAGINA} onPaginaChange={setPaginaAnimais} rotulo="animais" idSelect="pagina-animais-lote" />
+        <Paginacao paginaAtual={paginaAnimais} totalPaginas={totalPaginasAnimais} totalItens={totalAnimais} itensPorPagina={porPaginaAnimais} onItensPorPaginaChange={valor => { setPorPaginaAnimais(valor); setPaginaAnimais(1); }} onPaginaChange={setPaginaAnimais} rotulo="animais" idSelect="pagina-animais-lote" />
       </> : <Empty>Nenhum animal ativo neste lote.</Empty>}
     </Panel>
     </div>
@@ -251,7 +253,7 @@ export function DetalheLote({ id, podeLancar = true, onVoltar, rotuloVoltar = "L
       <span id="lote-baixas" />
       {baixados.length ? <>
         <ConsultaOperacional icone={ICONES_TABELA.animal} rotulo="Animais que saíram por baixa" itens={baixados} colunas={COLUNAS_BAIXADOS} chaveDe={(item) => item.id} onAbrir={(item) => navegarPara(linkFichaAnimal(item.id))} />
-        <Paginacao paginaAtual={paginaBaixados} totalPaginas={totalPaginasBaixados} totalItens={totalBaixados} itensPorPagina={ITENS_POR_PAGINA} onPaginaChange={setPaginaBaixados} rotulo="animais baixados" idSelect="pagina-baixados-lote" />
+        <Paginacao paginaAtual={paginaBaixados} totalPaginas={totalPaginasBaixados} totalItens={totalBaixados} itensPorPagina={porPaginaBaixados} onItensPorPaginaChange={valor => { setPorPaginaBaixados(valor); setPaginaBaixados(1); }} onPaginaChange={setPaginaBaixados} rotulo="animais baixados" idSelect="pagina-baixados-lote" />
       </> : <Empty>Nenhum animal deste lote saiu por baixa.</Empty>}
     </Panel>
     </div>

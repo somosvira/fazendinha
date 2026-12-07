@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { PainelCadastro } from "@/financeiro/PainelCadastro";
 import { DatePicker } from "../../../components/DatePicker";
 import { CabecalhoRotinaLeite } from "./CabecalhoRotinaLeite";
@@ -796,19 +797,7 @@ function DetalheAmostra({
           <EsqueletoLista label="Carregando histórico" />
         )}
         {historico && (
-          <div className="leite-form-inline">
-            <Button type="button"
-              disabled={paginaHistorico === 1}
-              onClick={() => setPaginaHistorico((p) => p - 1)}>
-              Histórico anterior
-            </Button>
-            <span>Página {paginaHistorico}</span>
-            <Button type="button"
-              disabled={paginaHistorico * historico.tamanho >= historico.total}
-              onClick={() => setPaginaHistorico((p) => p + 1)}>
-              Próximo histórico
-            </Button>
-          </div>
+          <PaginacaoTerrano pagina={paginaHistorico} totalPaginas={Math.ceil(historico.total / historico.tamanho)} total={historico.total} porPagina={historico.tamanho} rotulo="Paginação de versões da amostra" substantivo="versões da amostra" onPagina={setPaginaHistorico} />
         )}
       </section>
       </div>

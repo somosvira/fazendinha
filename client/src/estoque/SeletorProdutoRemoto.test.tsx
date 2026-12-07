@@ -56,3 +56,35 @@ it("descarta o rascunho ao mudar o valor com diálogo aberto e permite outra esc
   fireEvent.click(screen.getByRole("button", { name: "Confirmar seleção" }));
   expect(mudou).toHaveBeenCalledWith("c", c);
 });
+
+it("conserva a paginação durante a consulta e permite repetir a página após falha", async () => {
+  const produtoInicial = { id: "a", nome: "Produto A" };
+  const produtoSeguinte = { id: "b", nome: "Produto B" };
+  type Resultado = { itens: typeof produtoInicial[]; total: number };
+  let rejeitarPagina: (motivo: Error) => void = () => {};
+  const buscar = vi.fn(({ pagina }: { pagina?: number }) => pagina === 2
+    ? new Promise<Resultado>((_, reject) => { rejeitarPagina = reject; })
+    : Promise.resolve({ itens: [produtoInicial], total: 12 }));
+
+  render(<SeletorProdutoRemoto rotulo="Produto" valor="" buscar={buscar} onChange={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Produto" }));
+  fireEvent.click(await screen.findByRole("radio", { name: "Produto A" }));
+  const paginacao = screen.getByRole("navigation", { name: "Paginação de produtos" });
+  const proxima = within(paginacao).getByRole("button", { name: "Próxima" });
+  fireEvent.click(proxima);
+
+  expect(proxima.getAttribute("aria-disabled")).toBe("true");
+  expect(screen.queryByRole("radio")).toBeNull();
+  expect(screen.queryByRole("region", { name: "Resumo do produto selecionado" })).toBeNull();
+  await waitFor(() => expect(buscar).toHaveBeenCalledWith({ busca: "", pagina: 2, porPagina: 10 }));
+  rejeitarPagina(new Error("Falha de consulta"));
+  expect((await screen.findByRole("alert")).textContent).toContain("Falha de consulta");
+  expect(proxima.getAttribute("aria-disabled")).toBe("false");
+
+  buscar.mockResolvedValueOnce({ itens: [produtoSeguinte], total: 12 });
+  fireEvent.click(proxima);
+  await screen.findByRole("radio", { name: "Produto B" });
+  expect(screen.getByRole("navigation", { name: "Paginação de produtos" })).toBe(paginacao);
+  expect(within(paginacao).getByRole("button", { name: "Página 2" }).getAttribute("aria-current")).toBe("page");
+  expect(proxima.getAttribute("aria-disabled")).toBe("true");
+});

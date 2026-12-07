@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { DashboardListaModal } from "./DashboardListaModal";
 import { obterExtratoGeral, type MovimentoGeral } from "./novo-api";
@@ -28,11 +28,11 @@ it("permite tentar novamente depois de falhar", async () => {
 it("pagina os movimentos sem ocultar os demais", async () => {
   vi.mocked(obterExtratoGeral).mockResolvedValue(Array.from({ length: 16 }, (_, indice) => movimento(indice, "2026-10-01")));
   render(<DashboardListaModal tipo="recebimentos" inicio="2026-10-01" fim="2026-10-31" pendentes={[]} onClose={vi.fn()} />);
-  await screen.findByText("Movimento 15");
-  expect(screen.getAllByRole("listitem")).toHaveLength(15);
+  const lista = within((await screen.findByText("Movimento 15")).closest("ul")!);
+  expect(lista.getAllByRole("listitem")).toHaveLength(15);
   fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
-  expect(screen.getAllByRole("listitem")).toHaveLength(1);
-  expect(screen.getByText("Movimento 0")).toBeTruthy();
+  expect(lista.getAllByRole("listitem")).toHaveLength(1);
+  expect(lista.getByText("Movimento 0")).toBeTruthy();
 });
 it("separa a pagar de a receber e permite abrir o compromisso sem buscar extrato", async () => {
   const pagar = { id: "p1", seq: 1, tipo: "PAGAR" as const, status: "PENDENTE", saldoPendente: "80", valorOriginal: "80", valorLiquidado: "0", dataVencimento: "2026-10-05", numeroParcela: 1, totalParcelas: 1, vencido: true, parceiro: null, operacao: { id: "o1", numero: 1, descricao: "Veterinário", tipo: "SERVICO" } };

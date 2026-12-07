@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
 import { consultarLeite } from "./operacoes-api";
@@ -29,7 +30,7 @@ export function SelecaoQualidadeFechamento({ sitio, inicio, fim, selecionadas, o
       <p>{selecionadas.length} amostra(s) selecionada(s), incluindo outras páginas.</p>
       {!!selecionadas.length && <Button type="button" onClick={() => onChange([])}>Remover todos os vínculos desta versão</Button>}
       <Button variant="outline" type="button" className="leite-secondary" onClick={() => setNova(true)}>Registrar nova amostra para selecionar</Button>
-      <div className="leite-form-inline"><Button type="button" disabled={pagina === 1} onClick={() => setPagina(p => p - 1)}>Amostras anteriores</Button><span>Página {pagina}</span><Button type="button" disabled={!dados || pagina * dados.tamanho >= dados.total} onClick={() => setPagina(p => p + 1)}>Próximas amostras</Button></div>
+      {dados && <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil(dados.total / dados.tamanho)} total={dados.total} porPagina={dados.tamanho} rotulo="Paginação das amostras" substantivo="amostras" onPagina={setPagina} />}
     </fieldset>
     {nova && <NovaAmostra formatos={formatos} sitio={sitio} onCancelar={() => setNova(false)} onSalvo={a => {
       setNova(false); setRevisao(r => r + 1);

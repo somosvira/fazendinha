@@ -23,6 +23,7 @@ const situacoes: Record<string,string> = { ABERTA: "Aberta", FECHADA: "Fechada",
 const dataPt = (v: string) => v.split("-").reverse().join("/");
 export function VendasLeite({ podeLancar, podeFinanceiro }: { podeLancar: boolean; podeFinanceiro: boolean }) {
   const sitio = getPropriedadeAtiva();
+  const [porPagina, setPorPagina] = useState(20);
   const [filtros, setFiltros] = useState(() => lerFiltrosComerciais("vendas")), [pagina, setPagina] = useState(1), [revisao, setRevisao] = useState(0);
   const [dados, setDados] = useState<Consulta | null>(null), [erro, setErro] = useState("");
   const [config, setConfig] = useState<ConfiguracoesFinanceiras | null>(null), [cadastros, setCadastros] = useState<{ parceiros: { id: string; nome: string }[]; produtos: { id: string; nome: string }[] }>({ parceiros: [], produtos: [] });
@@ -48,10 +49,10 @@ export function VendasLeite({ podeLancar, podeFinanceiro }: { podeLancar: boolea
     if (!de || !ate || de > ate) { setErro("Informe um período válido."); return; }
     preservarFiltrosComerciais("vendas", filtros);
     const status = Object.entries(situacoes).find(([, nome]) => nome === situacao)?.[0];
-    const q = new URLSearchParams({ de, ate, pagina: String(pagina), ...(comprador ? { parceiroId: comprador } : {}), ...(busca ? { busca } : {}), ...(status ? { situacao: status } : {}), ...(modalidade ? { modalidade: modalidade === "periodo" ? "PERIODO" : "AVULSA" } : {}) });
+    const q = new URLSearchParams({ de, ate, pagina: String(pagina), porPagina: String(porPagina), ...(comprador ? { parceiroId: comprador } : {}), ...(busca ? { busca } : {}), ...(status ? { situacao: status } : {}), ...(modalidade ? { modalidade: modalidade === "periodo" ? "PERIODO" : "AVULSA" } : {}) });
     void consultarLeite<Consulta>(`/comercial/vendas-unificadas?${q}`, sitio).then(r => { if (ativa) setDados(r); }).catch(e => { if (ativa) setErro(e instanceof Error ? e.message : "Não foi possível consultar as vendas."); });
     return () => { ativa = false; };
-  }, [de, ate, comprador, busca, situacao, modalidade, pagina, sitio, revisao]);
+  }, [de, ate, comprador, busca, situacao, modalidade, pagina, porPagina, sitio, revisao]);
   function fecharDetalhe() { setSelecionada(null); setNova(false); const url = new URL(location.href); url.searchParams.delete("operacaoLeiteId"); url.searchParams.delete("novaOperacaoLeite"); history.replaceState(null, "", url); }
   function abrir(v: VendaUnificada) { if (v.comercialId) { setSelecionada(v.comercialId); const url = new URL(location.href); url.searchParams.set("operacaoLeiteId", v.comercialId); history.replaceState(null,"",url); } else setHistorico(v); }
   return <section className="leite-operacoes leite-comercial-consulta" aria-label="Vendas do leite">
@@ -87,7 +88,7 @@ export function VendasLeite({ podeLancar, podeFinanceiro }: { podeLancar: boolea
         { chave: "valor", titulo: "Total comercial", alinhamento: "direita", celula: v => !podeFinanceiro ? "Restrito" : v.valorTotal === null ? "Preço pendente" : Number(v.valorTotal).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) },
         { chave: "situacao", titulo: "Situação", larguraMinima: 130, celula: v => <Pill tone={v.situacao === "ABERTA" ? "amber" : v.situacao === "CANCELADA" ? "red" : "green"}>{situacoes[v.situacao] ?? v.situacao}</Pill> },
         { chave: "acao", titulo: "Ação", acoes: true, larguraMinima: 150, celula: v => <Button variant="outline" onClick={() => abrir(v)}>Abrir operação</Button> },
-      ]} rodape={<Paginacao pagina={pagina} totalPaginas={Math.max(1, Math.ceil(dados.total / dados.porPagina))} total={dados.total} porPagina={dados.porPagina} rotulo="Paginação de vendas" substantivo="vendas" idSelect="pagina-vendas-leite" onPagina={setPagina} />} />
+      ]} rodape={<Paginacao pagina={pagina} totalPaginas={Math.max(1, Math.ceil(dados.total / dados.porPagina))} total={dados.total} porPagina={dados.porPagina} rotulo="Paginação de vendas" substantivo="vendas" idSelect="pagina-vendas-leite" onPagina={setPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} />} />
     </>}
     <DialogComercialLeite titulo={nova ? "Nova operação por período" : "Detalhe da operação"} aberto={!!selecionada || nova} onFechar={fecharDetalhe}>
       <OperacoesComerciaisLeite key={nova ? "nova" : selecionada!} integrado operacaoId={selecionada} iniciarNova={nova} podeLancar={podeLancar && dados?.consolidado !== true} podeFinanceiro={podeFinanceiro} onMudou={id => { setRevisao(r => r + 1); setSelecionada(id); setNova(false); const url = new URL(location.href); url.searchParams.delete("novaOperacaoLeite"); if (id) url.searchParams.set("operacaoLeiteId", id); history.replaceState(null,"",url); }} />

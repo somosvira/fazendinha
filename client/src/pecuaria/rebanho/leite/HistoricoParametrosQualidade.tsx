@@ -29,6 +29,7 @@ export function HistoricoParametrosQualidade({ sitio, formatos, data, revisao }:
   const [inicio, setInicio] = useState(`${data.slice(0, 7)}-01`);
   const [fim, setFim] = useState(data);
   const [sujeito, setSujeito] = useState("");
+  const [tamanho, setTamanho] = useState(20);
   const [pagina, setPagina] = useState(1);
   const [dados, setDados] = useState<Consulta | null>(null);
   const [erro, setErro] = useState("");
@@ -41,13 +42,13 @@ export function HistoricoParametrosQualidade({ sitio, formatos, data, revisao }:
     if (!campo || !inicio || !fim) { setCarregando(false); return; }
     if (inicio > fim) { setErro("O início deve ser anterior ou igual ao fim."); setCarregando(false); return; }
     setCarregando(true);
-    const query = new URLSearchParams({ campo, inicio, fim, pagina: String(pagina), tamanho: "20", incluirSerie: "true", ...(sujeito ? { sujeito } : {}) });
+    const query = new URLSearchParams({ campo, inicio, fim, pagina: String(pagina), tamanho: String(tamanho), incluirSerie: "true", ...(sujeito ? { sujeito } : {}) });
     void consultarLeite<Consulta>(`/qualidade/parametros?${query}`, sitio)
       .then(r => { if (ativa) setDados(r); })
       .catch(e => { if (ativa) setErro(e instanceof Error ? e.message : "Não foi possível consultar. Tente novamente."); })
       .finally(() => { if (ativa) setCarregando(false); });
     return () => { ativa = false; };
-  }, [sitio, campo, inicio, fim, sujeito, pagina, revisao, tentativa]);
+  }, [sitio, campo, inicio, fim, sujeito, pagina, tamanho, revisao, tentativa]);
   const series = [...new Map((dados?.serieItens ?? []).map(r=>[r.serie,r])).values()];
   const serie = series.find(r=>r.serie===serieEscolhida) ?? series[0];
   const pontos = serie ? pontosSerieQualidade(dados?.serieItens??[],serie.serie) : [];
@@ -83,7 +84,7 @@ export function HistoricoParametrosQualidade({ sitio, formatos, data, revisao }:
         { chave: "formato", titulo: "Formato", celula: r => r.formato.nome },
         { chave: "detalhes", titulo: "Ações", acoes: true, celula: r => <DialogConsultaLeite titulo="Ver resultado"><p>{r.formato.nome} · versão {r.formato.versao}</p><p>Amostra versão {r.versaoAmostra}</p><p>Registro no sistema: {new Date(r.registradoEm).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</p><DatasQualidade dataResultadoLaboratorial={r.dataResultadoLaboratorial} dataRecebimentoLaudo={r.dataRecebimentoLaudo} /></DialogConsultaLeite> },
       ]} />}
-      <Paginacao pagina={pagina} totalPaginas={Math.max(1, Math.ceil(dados.total / dados.tamanho))} total={dados.total} porPagina={dados.tamanho} rotulo="Paginação dos resultados" substantivo="resultados" idSelect="pagina-resultados-leite" onPagina={setPagina} />
+      <Paginacao pagina={pagina} totalPaginas={Math.max(1, Math.ceil(dados.total / dados.tamanho))} total={dados.total} porPagina={dados.tamanho} rotulo="Paginação dos resultados" substantivo="resultados" idSelect="pagina-resultados-leite" onPagina={setPagina} onPorPagina={valor => { setTamanho(valor); setPagina(1); }} />
     </>}
   </section>;
 }

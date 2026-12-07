@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { useEffect, useState } from "react";
 import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import { Button } from "../../../financeiro/financeiro-ui";
@@ -65,7 +66,7 @@ export function SeletorGenitor({ rotulo, sexo, valor, propriedadeId, retornoFoco
         <div aria-hidden="true" className="hidden grid-cols-[1.2fr_0.8fr_1fr] gap-3 px-12 py-2 text-sm font-semibold sm:grid"><span>{fonte === "ANIMAL" ? "Animal" : "Genitor"}</span><span>{fonte === "ANIMAL" ? "Brinco" : "Código"}</span><span>{fonte === "ANIMAL" ? "Sítio" : "Fornecedor"}</span></div>
         {itens.map(item => <label key={item.id} className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-md border border-border px-3 py-2 text-sm ${selecionado?.tipo === fonte && selecionado.id === item.id ? "bg-teal-50" : "hover:bg-muted"}`}><input type="radio" name={`seletor-${sexo}`} checked={selecionado?.tipo === fonte && selecionado.id === item.id} onChange={() => setSelecionado(item.valor)} /><span className="grid flex-1 gap-1 sm:grid-cols-[1.2fr_0.8fr_1fr] sm:gap-3"><strong className="break-words">{item.nome}</strong><span>{fonte === "ANIMAL" ? `Brinco ${item.detalhe}` : `Código ${item.detalhe}`}</span><span>{item.origem}</span></span></label>)}
       </div> : <p>Nenhum resultado encontrado.</p>}
-      {!carregando && !erro && total > 0 && <div className="flex items-center justify-between gap-3 text-sm"><span>{(pagina - 1) * TAMANHO + 1}–{Math.min(pagina * TAMANHO, total)} de {total}</span><div className="flex gap-2"><Button type="button" secondary disabled={pagina === 1} onClick={() => setPagina(p => p - 1)}>Anterior</Button><Button type="button" secondary disabled={pagina * TAMANHO >= total} onClick={() => setPagina(p => p + 1)}>Próxima</Button></div></div>}
+      {!carregando && !erro && total > 0 && <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil((total) / TAMANHO)} total={total} porPagina={TAMANHO} rotulo="Paginação de genitores" substantivo="genitores" onPagina={setPagina} />}
     </div>
   </DialogFinanceiro>;
 }

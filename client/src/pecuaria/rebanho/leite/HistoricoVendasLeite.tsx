@@ -21,17 +21,18 @@ const dinheiro = (valor: string) => Number(valor).toLocaleString("pt-BR", { styl
 export const corrigivel = (v: VendaLeiteHistorico) => v.podeCorrigir && Number(v.valorRecebidoConfirmado) === 0 && !["RECEBIDA", "PARCIAL", "SUBSTITUIDA"].includes(v.estadoFinanceiro);
 const dataPt = (data: string) => data.split("-").reverse().join("/");
 export function HistoricoVendasLeite({ produtoId, data, de, operacaoInicial, propriedadeId, config, podeLancar, revisao, onMudou }: Props) {
+  const [porPagina, setPorPagina] = useState(20);
   const [pagina, setPagina] = useState(1), [historico, setHistorico] = useState<VendasLeiteHistorico | null>(null), [erro, setErro] = useState(""), [atualizacao, setAtualizacao] = useState(0), [aviso, setAviso] = useState("");
   const [selecionada, setSelecionada] = useState<VendaLeiteHistorico | null>(null), [corrigir, setCorrigir] = useState(false);
   const inicio = de ?? `${data.slice(0, 7)}-01`;
   useEffect(() => { setPagina(1); setSelecionada(null); setCorrigir(false); setAviso(""); }, [produtoId, data, inicio, propriedadeId]);
   useEffect(() => {
     let ativa = true; setHistorico(null); setErro("");
-    void consultarLeite<VendasLeiteHistorico>(`/estoque/vendas?${new URLSearchParams({ ...(produtoId ? { produtoId } : {}), de: inicio, ate: data, pagina: String(pagina) })}`, propriedadeId)
+    void consultarLeite<VendasLeiteHistorico>(`/estoque/vendas?${new URLSearchParams({ ...(produtoId ? { produtoId } : {}), de: inicio, ate: data, pagina: String(pagina), porPagina: String(porPagina) })}`, propriedadeId)
       .then(r => { if (ativa) { setHistorico(r); setSelecionada(v => v ? r.itens.find(i => i.operacaoId === v.operacaoId) ?? null : null); } })
       .catch(e => { if (ativa) setErro(e instanceof Error ? e.message : "Não foi possível consultar as vendas."); });
     return () => { ativa = false; };
-  }, [produtoId, inicio, data, propriedadeId, pagina, revisao, atualizacao]);
+  }, [produtoId, inicio, data, propriedadeId, pagina, porPagina, revisao, atualizacao]);
   const linhas = historico?.itens ?? [];
   return <section className="leite-operacoes leite-comercial-consulta" aria-label="Histórico comercial do leite">
     <CabecalhoTabela titulo={produtoId ? "Vendas e versões comerciais" : "Vendas de leite do sítio"} descricao={`Versões de ${dataPt(inicio)} a ${dataPt(data)}.`} />
@@ -46,7 +47,7 @@ export function HistoricoVendasLeite({ produtoId, data, de, operacaoInicial, pro
         { chave: "acoes", titulo: "Ações", acoes: true, celula: v => <><Button variant="outline" onClick={() => { setSelecionada(v); setCorrigir(false); }}>Ver venda #{v.numero}</Button>{podeLancar && corrigivel(v) && <Button variant="outline" disabled={!config} onClick={() => { setSelecionada(v); setCorrigir(true); }}>Corrigir venda #{v.numero}</Button>}</> },
       ]} />
       {!linhas.length && <Empty>Nenhuma venda registrada para o filtro no período.</Empty>}
-      <Paginacao pagina={pagina} totalPaginas={Math.max(1,Math.ceil(historico.total / historico.porPagina))} total={historico.total} porPagina={historico.porPagina} rotulo="Paginação de versões comerciais" substantivo="versões" idSelect="pagina-versoes-leite" onPagina={setPagina} />
+      <Paginacao pagina={pagina} totalPaginas={Math.max(1,Math.ceil(historico.total / historico.porPagina))} total={historico.total} porPagina={historico.porPagina} rotulo="Paginação de versões comerciais" substantivo="versões" idSelect="pagina-versoes-leite" onPagina={setPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} />
     </>}
     {aviso && <p role="status">{aviso}</p>}
     <DialogComercialLeite titulo={corrigir ? `Corrigir venda #${selecionada?.numero}` : `Venda #${selecionada?.numero}`} aberto={!!selecionada} onFechar={() => setSelecionada(null)}>

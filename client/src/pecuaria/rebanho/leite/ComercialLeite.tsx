@@ -40,6 +40,8 @@ export function ComercialLeite({
   contexto?: { de: string; ate: string; parceiroId: string; parceiroNome: string };
 }) {
   const sitio = getPropriedadeAtiva();
+  const [porPaginaDoc, setPorPaginaDoc] = useState(20);
+  const [porPagina, setPorPagina] = useState(20);
   const [de, setDe] = useState(() => contexto?.de ?? `${hojeOperacional().slice(0, 7)}-01`),
     [ate, setAte] = useState(() => contexto?.ate ?? hojeOperacional()),
     [pagina, setPagina] = useState(1),
@@ -99,7 +101,7 @@ export function ComercialLeite({
       return;
     }
     setCarregando(true);
-    const consulta = new URLSearchParams({ de, ate, pagina: String(pagina), ...(contexto ? { parceiroId: contexto.parceiroId } : {}) });
+    const consulta = new URLSearchParams({ de, ate, pagina: String(pagina), porPagina: String(porPagina), ...(contexto ? { parceiroId: contexto.parceiroId } : {}) });
     const operacoes: Promise<unknown>[] = [
       consultarLeite<PaginaComercial<EntregaComercial>>(
         `/comercial/entregas?${consulta}`,
@@ -123,7 +125,7 @@ export function ComercialLeite({
     if (podeFinanceiro)
       operacoes.push(
         consultarLeite<PaginaComercial<DemonstrativoComercial>>(
-          `/comercial/demonstrativos?${new URLSearchParams({ de, ate, pagina: String(paginaDoc), ...(contexto ? { parceiroId: contexto.parceiroId } : {}) })}`,
+          `/comercial/demonstrativos?${new URLSearchParams({ de, ate, pagina: String(paginaDoc), porPagina: String(porPaginaDoc), ...(contexto ? { parceiroId: contexto.parceiroId } : {}) })}`,
           sitio,
         )
           .then((r) => {
@@ -144,7 +146,7 @@ export function ComercialLeite({
     return () => {
       geracao.current++;
     };
-  }, [sitio, de, ate, pagina, paginaDoc, revisao, podeFinanceiro, contexto?.parceiroId]);
+  }, [sitio, de, ate, pagina, porPagina, paginaDoc, porPaginaDoc, revisao, podeFinanceiro, contexto?.parceiroId]);
   useEffect(() => {
     setResolvido(sitio);
     setNovaEntrega(false);
@@ -219,7 +221,7 @@ export function ComercialLeite({
         {chave:"acao",titulo:"Ações",acoes:true,celula:e => <><Button variant="outline" onClick={() => setDetalheEntrega(e)}>Ver entrega</Button>{podeLancar && Number(e.quantidadeFaturada) === 0 && <Button variant="outline" onClick={() => setConferir(e)}>Conferir {e.referencia}</Button>}</>},
       ]} />
       {!entregas.itens.length && <Empty>Nenhuma entrega registrada no período.</Empty>}
-      <Paginacao pagina={pagina} totalPaginas={Math.max(1,Math.ceil(entregas.total/entregas.porPagina))} total={entregas.total} porPagina={entregas.porPagina} rotulo="Paginação de entregas" substantivo="entregas" idSelect="pagina-entregas-leite" onPagina={setPagina} />
+      <Paginacao pagina={pagina} totalPaginas={Math.max(1,Math.ceil(entregas.total/entregas.porPagina))} total={entregas.total} porPagina={entregas.porPagina} rotulo="Paginação de entregas" substantivo="entregas" idSelect="pagina-entregas-leite" onPagina={setPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} />
     </>}
     {podeFinanceiro && <><CabecalhoTabela titulo="Demonstrativos do comprador" rotuloAjuda="Sobre demonstrativos do comprador" />{erroDoc && <p role="alert">{erroDoc}</p>}{docs && <>
       <ConsultaOperacional icone={ICONES_TABELA.relatorio} rotulo="Demonstrativos e anulações preservados" itens={docs.itens} chaveDe={d => d.id} colunas={[
@@ -231,7 +233,7 @@ export function ComercialLeite({
         {chave:"acao",titulo:"Ação",acoes:true,celula:d => <Button variant="outline" onClick={() => setDetalheDoc(d)}>Ver demonstrativo</Button>},
       ]} />
       {!docs.itens.length && <Empty>Nenhum demonstrativo registrado no período.</Empty>}
-      <Paginacao pagina={paginaDoc} totalPaginas={Math.max(1,Math.ceil(docs.total/docs.porPagina))} total={docs.total} porPagina={docs.porPagina} rotulo="Paginação de demonstrativos" substantivo="demonstrativos" idSelect="pagina-docs-leite" onPagina={setPaginaDoc} />
+      <Paginacao pagina={paginaDoc} totalPaginas={Math.max(1,Math.ceil(docs.total/docs.porPagina))} total={docs.total} porPagina={docs.porPagina} rotulo="Paginação de demonstrativos" substantivo="demonstrativos" idSelect="pagina-docs-leite" onPagina={setPaginaDoc} onPorPagina={valor => { setPorPaginaDoc(valor); setPaginaDoc(1); }} />
     </>}</>}
     <DialogComercialLeite titulo="Registrar entrega" aberto={novaEntrega && podeLancar} onFechar={() => setNovaEntrega(false)}>{resolvido !== null && <NovaEntregaComercialLeite key={`${sitio}:${de}:${ate}`} sitio={resolvido} de={de} ate={ate} podeFinanceiro={podeFinanceiro} config={config} aoCancelar={() => setNovaEntrega(false)} aoSalvar={() => { setNovaEntrega(false); setAviso("Entrega registrada. O vínculo físico e comercial foi preservado sem duplicar a retirada."); atualizar(); }} />}</DialogComercialLeite>
     <DialogComercialLeite titulo="Registrar demonstrativo" aberto={novoDoc && podeLancar && podeFinanceiro} onFechar={() => setNovoDoc(false)}>{resolvido !== null && config && <NovoDemonstrativoLeite key={`${sitio}:${de}:${ate}`} sitio={resolvido} config={config} de={de} ate={ate} aoCancelar={() => setNovoDoc(false)} aoSalvar={() => { setNovoDoc(false); setAviso("Demonstrativo registrado sobre as entregas e vendas existentes, sem nova saída ou recebimento."); atualizar(); }} />}</DialogComercialLeite>

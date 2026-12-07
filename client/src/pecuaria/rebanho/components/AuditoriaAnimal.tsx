@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { formatarDataBR } from "../lib/rotulos";
 import { LinhaTempoConsulta, CartaoConsulta } from "@/components/ConsultaVisual";
 import { DatePicker } from "@/components/DatePicker";
@@ -48,6 +49,7 @@ export function AuditoriaAnimal(props: AuditoriaAnimalProps) {
 }
 function ConsultaAuditoriaAnimal({ id, recarregarToken, fatos, modo = "tabela", ativo = true }: AuditoriaAnimalProps) {
   const [consulta, setConsulta] = useState<Consulta>(() => ({ pagina: 1, periodo: fatos ? "todos" : "30", ...(fatos ? { inicio: "", fim: "" } : periodo(30)), eixo: "", acao: "", responsavel: "", busca: "" }));
+  const [porPagina, setPorPagina] = useState(TAMANHO_PAGINA);
   const [maisFiltros, setMaisFiltros] = useState(false);
   const [busca, setBusca] = useState("");
   const [resultado, setResultado] = useState<ResultadoAuditoriaAnimal | null>(null);
@@ -71,14 +73,14 @@ function ConsultaAuditoriaAnimal({ id, recarregarToken, fatos, modo = "tabela", 
   }, []);
   const propriedadeId = getPropriedadeAtiva();
   const parametros = useMemo<FiltrosAuditoriaAnimal>(() => ({
-    page: consulta.pagina, pageSize: TAMANHO_PAGINA,
+    page: consulta.pagina, pageSize: porPagina,
     ...(consulta.inicio ? { inicio: new Date(`${consulta.inicio}T00:00:00`).toISOString() } : {}),
     ...(consulta.fim ? { fim: new Date(`${consulta.fim}T23:59:59.999`).toISOString() } : {}),
     ...(consulta.eixo ? { eixo: consulta.eixo as FiltrosAuditoriaAnimal["eixo"] } : {}),
     ...(consulta.acao ? { acao: consulta.acao } : {}),
     ...(consulta.responsavel ? { responsavel: consulta.responsavel === "sem" ? "sem" as const : Number(consulta.responsavel) } : {}),
     ...(consulta.busca ? { busca: consulta.busca } : {}),
-  }), [consulta]);
+  }), [consulta, porPagina]);
   const intervaloInvalido = !!consulta.inicio && !!consulta.fim && consulta.inicio > consulta.fim;
 
   useEffect(() => {
@@ -90,7 +92,7 @@ function ConsultaAuditoriaAnimal({ id, recarregarToken, fatos, modo = "tabela", 
       .then((r) => {
         if (!vigente) return;
         setOpcoes(r.filtros);
-        const ultimaPagina = Math.max(1, Math.ceil(r.total / TAMANHO_PAGINA));
+        const ultimaPagina = Math.max(1, Math.ceil(r.total / porPagina));
         if ((parametros.page ?? 1) > ultimaPagina) setConsulta((q) => ({ ...q, pagina: ultimaPagina }));
         else setResultado(r);
       })
@@ -104,7 +106,7 @@ function ConsultaAuditoriaAnimal({ id, recarregarToken, fatos, modo = "tabela", 
   useEffect(() => { setConsulta((q) => q.pagina === 1 ? q : { ...q, pagina: 1 }); setOpcoes(undefined); }, [id, propriedadeId, recarregarToken]);
   const alterar = (alteracoes: Partial<Consulta>) => setConsulta((q) => ({ ...q, ...alteracoes, pagina: 1 }));
   const total = resultado?.total ?? 0;
-  const paginas = Math.max(1, Math.ceil(total / TAMANHO_PAGINA));
+  const paginas = Math.max(1, Math.ceil(total / porPagina));
   const pagina = consulta.pagina;
 
   const normalizar = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
@@ -168,7 +170,7 @@ function ConsultaAuditoriaAnimal({ id, recarregarToken, fatos, modo = "tabela", 
         })}</tbody>
       </table></div>}
       {!linhas.length && !carregando && !erro && <Empty>Nenhum registro de auditoria neste período com os filtros selecionados.</Empty>}
-      {resultado && <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm text-ink-3"><span>{total ? `${(pagina - 1) * TAMANHO_PAGINA + 1}–${Math.min(pagina * TAMANHO_PAGINA, total)}` : "0"} de {total} registros{fatos && " de auditoria"}</span><div className="flex items-center gap-2"><Button secondary disabled={pagina <= 1} onClick={() => setConsulta((q) => ({ ...q, pagina: q.pagina - 1 }))}>Anterior</Button><label className="sr-only" htmlFor={`pagina-auditoria-${id}`}>Página da auditoria</label><SelectCampo id={`pagina-auditoria-${id}`} className="h-9 rounded-md border border-border bg-surface px-2 text-ink" value={pagina} onValueChange={(valorSelecionado) => setConsulta((q) => ({ ...q, pagina: Number(valorSelecionado) }))}>{Array.from({ length: paginas }, (_, i) => <option key={i + 1} value={i + 1}>Página {i + 1} de {paginas}</option>)}</SelectCampo><Button secondary disabled={pagina >= paginas} onClick={() => setConsulta((q) => ({ ...q, pagina: q.pagina + 1 }))}>Próxima</Button></div></div>}
+      {resultado && <PaginacaoTerrano pagina={pagina} totalPaginas={paginas} total={total} porPagina={porPagina} rotulo="Página da auditoria" substantivo={fatos ? "registros de auditoria" : "registros"} idSelect={`pagina-auditoria-${id}`} onPagina={valor => setConsulta(q => ({ ...q, pagina: valor }))} onPorPagina={valor => { setPorPagina(valor); alterar({}); }} />}
     </>}
     {selecionado && ("detalhe" in selecionado ? <AuditoriaFatoAnimal key={identidadeHistorico(selecionado.entidade, selecionado.entidadeId)} animalId={id} entidade={selecionado.entidade} entidadeId={selecionado.entidadeId} resumo={selecionado.detalhe} onClose={() => setSelecionado(null)} /> : <RebModal title="Auditoria do registro" onClose={() => setSelecionado(null)} className="w-[min(640px,calc(100vw-32px))]"><DadosAuditoria entrada={selecionado} /></RebModal>)}
   </div>;

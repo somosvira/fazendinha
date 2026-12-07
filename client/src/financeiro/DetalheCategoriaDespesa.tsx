@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/card";
 import { SkeletonCategorias } from "./CarregamentoFinanceiro";
 import { DialogFinanceiro } from "./DialogFinanceiro";
 import { obterAnaliseCategorias, type AnaliseCategorias } from "./novo-api";
-import { brl, dataBR } from "./financeiro-ui";
+import { brl, dataBR, Paginacao } from "./financeiro-ui";
 import { SEM_VINCULO } from "../lib/ids";
 import { navegarPara } from "../router";
 import type { MonetaryChartItem } from "../components/charts";
@@ -37,6 +37,7 @@ export function DetalheCategoriaDespesa({ categorias, inicio, fim, onClose }: {
   const [dados, setDados] = useState<AnaliseCategorias | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [pagina, setPagina] = useState(1);
+  const [porPagina, setPorPagina] = useState(15);
   const [tentativa, setTentativa] = useState(0);
   useEffect(() => {
     let vigente = true;
@@ -54,8 +55,10 @@ export function DetalheCategoriaDespesa({ categorias, inicio, fim, onClose }: {
       {erro ? <div role="alert" className="text-sm"><p>{erro}</p><Button variant="outline" onClick={() => setTentativa(valor => valor + 1)}>Tentar novamente</Button></div> : !dados ? <SkeletonCategorias /> : <>
         <div data-fin-tom="saida" className="fin-cabecalho fin-painel mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg p-4"><div><p className="text-sm text-muted-foreground">Total líquido</p><strong className="fin-valor font-sans text-2xl tabular-nums">{brl(total)}</strong></div><Badge variant="secondary">{linhas.length} lançamentos</Badge></div>
 
-        {linhas.length ? <ul aria-label="Lançamentos da categoria" className="space-y-3">{linhas.slice((pagina - 1) * 15, pagina * 15).map((linha, indice) => <li key={`${linha.movimentoId ?? linha.operacaoId}-${indice}`}><LancamentoCategoria linha={linha} inicio={inicio} fim={fim} /></li>)}</ul> : <p role="status" className="py-6">Nenhum lançamento nesta categoria no período.</p>}
-        {linhas.length > 15 && <nav aria-label="Paginação dos lançamentos" className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm"><span>{(pagina - 1) * 15 + 1}–{Math.min(pagina * 15, linhas.length)} de {linhas.length} lançamentos</span><div className="flex gap-2"><Button variant="outline" disabled={pagina === 1} onClick={() => setPagina(atual => atual - 1)}>Anterior</Button><Button variant="outline" disabled={pagina * 15 >= linhas.length} onClick={() => setPagina(atual => atual + 1)}>Próxima</Button></div></nav>}
+        {linhas.length ? <ul aria-label="Lançamentos da categoria" className="space-y-3">{linhas.slice((pagina - 1) * porPagina, pagina * porPagina).map((linha, indice) => <li key={`${linha.movimentoId ?? linha.operacaoId}-${indice}`}><LancamentoCategoria linha={linha} inicio={inicio} fim={fim} /></li>)}</ul> : <p role="status" className="py-6">Nenhum lançamento nesta categoria no período.</p>}
+        {linhas.length > 0 && <Paginacao pagina={pagina} totalPaginas={Math.ceil(linhas.length / porPagina)}
+          total={linhas.length} porPagina={porPagina} rotulo="Paginação dos lançamentos"
+          substantivo="lançamentos" onPagina={setPagina} onPorPagina={tamanho => { setPorPagina(tamanho); setPagina(1); }} />}
       </>}
     </div>
   </DialogFinanceiro>;

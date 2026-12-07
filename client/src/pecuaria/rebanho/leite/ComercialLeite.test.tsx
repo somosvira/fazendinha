@@ -727,7 +727,7 @@ describe("comercial do leite", () => {
 
 it("documentos abertos no detalhe usam comprador e período da operação", async () => {
   render(<ComercialLeite podeLancar={false} podeFinanceiro contexto={{ de: "2026-09-01", ate: "2026-09-30", parceiroId: "p", parceiroNome: "Comprador real" }} />);
-  await waitFor(() => expect(consultarLeite).toHaveBeenCalledWith("/comercial/entregas?de=2026-09-01&ate=2026-09-30&pagina=1&parceiroId=p", 2));
-  expect(consultarLeite).toHaveBeenCalledWith("/comercial/demonstrativos?de=2026-09-01&ate=2026-09-30&pagina=1&parceiroId=p", 2);
+  await waitFor(() => expect(consultarLeite).toHaveBeenCalledWith("/comercial/entregas?de=2026-09-01&ate=2026-09-30&pagina=1&porPagina=20&parceiroId=p", 2));
+  expect(consultarLeite).toHaveBeenCalledWith("/comercial/demonstrativos?de=2026-09-01&ate=2026-09-30&pagina=1&porPagina=20&parceiroId=p", 2);
   expect(fetchMock).not.toHaveBeenCalled();
 });

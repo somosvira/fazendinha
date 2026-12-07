@@ -20,8 +20,9 @@ import { ICONES_TABELA } from "../../../components/iconesTabela";
 export function NutricaoLote({ loteId, podeLancar, vista }: { loteId: string; propriedadeId?: number; podeLancar: boolean; vista?: "lotes" }) {
   const visual = useVisualizacaoConsulta("visualDietasLote", "nutricao", "tabela");
   const [pagina, setPagina] = useState(1);
+  const [limite, setLimite] = useState<number>();
   const consulta = useConsulta(useCallback(() => consultarResumoNutricional(loteId), [loteId]));
-  const historico = useConsulta(useCallback(() => listarVigencias(loteId, pagina), [loteId, pagina]));
+  const historico = useConsulta(useCallback(() => listarVigencias(loteId, pagina, limite), [loteId, pagina, limite]));
   const r = consulta.dados;
   const completa = vista === "lotes";
   const escrever = podeLancar && r?.lote.ativo;
@@ -44,7 +45,7 @@ export function NutricaoLote({ loteId, podeLancar, vista }: { loteId: string; pr
           { chave: "fim", titulo: "Fim (troca)", celula: (v) => v.ate ? formatarDataBR(v.ate) : "Sem fim programado" },
           { chave: "situacao", titulo: "Situação", celula: (v) => <Pill tone={r.vigente?.id === v.id ? "green" : r.programada?.id === v.id ? "blue" : "neutral"}>{r.vigente?.id === v.id ? "Vigente" : r.programada != null && v.desde >= r.programada.desde ? "Programada" : "Histórica"}</Pill> },
           ...(escrever ? [{ chave: "acao", titulo: "", acoes: true, celula: (v: typeof historico.dados.itens[number]) => <LinkNutricional className="nutricao-botao-secundario" href={rotaOperacaoNutricional("corrigir", loteId, v.id)}>Corrigir vigência</LinkNutricional> }] : []),
-        ]} />}<PaginacaoNutricao pagina={pagina} total={historico.dados.total} limite={historico.dados.limite} onPagina={setPagina} nome="dietas" /></>}
+        ]} />}<PaginacaoNutricao pagina={pagina} total={historico.dados.total} limite={historico.dados.limite} onPagina={setPagina} onLimite={valor => { setLimite(valor); setPagina(1); }} nome="dietas" /></>}
       </Panel>}
       {completa && <section className="nutricao-lote-fechamentos" aria-labelledby="fechamentos-lote"><h2 id="fechamentos-lote" className="h3">Fechamentos</h2><FechamentosNutricao loteId={loteId} /></section>}
       {r.referenciaLeite && <Panel><div className="nutricao-card-cabecalho"><h2 className="h3">Referência comercial do leite fornecido </h2></div><div className="nutricao-card-corpo grid gap-2"><p>{formatarLitros(Number(r.referenciaLeite.quantidadeLitros))} confirmados · referência conhecida <strong>{custoTexto(r.referenciaLeite.valorConhecido)}</strong></p><p>{r.referenciaLeite.pendentes} fornecimento(s) com preço pendente · {r.referenciaLeite.provisorios} com preço provisório do mês anterior.</p></div></Panel>}

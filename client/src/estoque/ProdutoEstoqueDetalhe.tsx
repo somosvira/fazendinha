@@ -33,6 +33,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   const [sitios, setSitios] = useState<PropriedadeDTO[]>([]);
   const [dados, setDados] = useState<ProdutoEstoqueDTO | null>(null);
   const [aba, setAba] = useState<Aba>(() => new URLSearchParams(location.search).has("partidaId") ? "movimentos" : "resumo");
+  const [porPagina, setPorPagina] = useState(15);
   const [pagina, setPagina] = useState(1);
   const [partidaId, setPartidaId] = useState(() => new URLSearchParams(location.search).get("partidaId") ?? "");
   useEffect(() => {
@@ -58,13 +59,13 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   useEffect(() => { let vivo = true; listarPropriedades({ incluirInativos: true }).then((s) => { if (vivo) setSitios(s); }).catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)); }); return () => { vivo = false; }; }, []);
   useEffect(() => {
     let vivo = true; setCarregando(true); setErro(null); setDados(null); setLotes(null); setMovimentos(null); setOrigens(null);
-    const filtros = { propriedadeId: sitioId, partidaId: partidaId || undefined, pagina, porPagina: 15 };
+    const filtros = { propriedadeId: sitioId, partidaId: partidaId || undefined, pagina, porPagina };
     Promise.all([obterProdutoEstoque(produtoId, sitioId), aba === "lotes" ? listarLotesProduto(produtoId, filtros) : null, aba === "movimentos" ? listarMovimentosProduto(produtoId, filtros) : null, aba === "origens" ? listarOrigensProduto(produtoId, filtros) : null])
       .then(([d, l, m, o]) => { if (vivo) { setDados(d); setLotes(l); setMovimentos(m); setOrigens(o); } })
       .catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)); })
       .finally(() => { if (vivo) setCarregando(false); });
     return () => { vivo = false; };
-  }, [produtoId, sitioId, aba, pagina, partidaId, revisao]);
+  }, [produtoId, sitioId, aba, pagina, porPagina, partidaId, revisao]);
   function abrirAba(a: Aba, lote = "") { setAba(a); setPagina(1); setPartidaId(lote); }
   async function abrirEdicao() {
     setErro(null); setSalvando(true);
@@ -143,7 +144,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
           : aba === "lotes" && lotes ? <ConsultaOperacional icone={ICONES_TABELA.estoque} rotulo="Lotes do produto" itens={lotes.itens} colunas={colunasLotes} chaveDe={l => l.id} />
           : aba === "movimentos" && movimentos ? <ConsultaOperacional iconeDe={m => m.tipo === "ENTRADA" ? ICONES_TABELA.movimentoEntrada : m.tipo === "SAIDA" ? ICONES_TABELA.movimentoSaida : ICONES_TABELA.movimentoTroca} rotulo="Movimentos do produto" itens={movimentos.itens} colunas={colunasMovimentos} chaveDe={m => m.id} onAbrir={m => setMovimentoAberto(m.id)} />
           : aba === "origens" && origens ? <ConsultaOperacional icone={ICONES_TABELA.movimentoEntrada} rotulo="Origens das entradas" itens={origens.itens} colunas={colunasOrigens} chaveDe={o => o.id} /> : null}
-        {total > 0 && <Paginacao pagina={pagina} totalPaginas={Math.max(1, Math.ceil(total / 15))} total={total} porPagina={15} rotulo="Paginação da ficha" substantivo="itens" idSelect="pagina-ficha-produto" onPagina={setPagina} />}
+        {total > 0 && <Paginacao pagina={pagina} totalPaginas={Math.max(1, Math.ceil(total / porPagina))} total={total} porPagina={porPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} rotulo="Paginação da ficha" substantivo="itens" idSelect="pagina-ficha-produto" onPagina={setPagina} />}
       </Panel>}
     </>}
     {produto && sitioId && podeAcessarArea("financeiro") && (!!usuario?.dono || !!usuario?.flags.includes("verValores")) && <ValorizacaoProduto produtoId={produtoId} propriedadeId={sitioId} podeEditar={podeEditar} onSalvo={() => setRevisao(r => r+1)} />}

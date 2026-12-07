@@ -1,7 +1,7 @@
 import { AjudaCampo, Dica } from "@/components/Dica";
 import { FiltroColunaConsulta, type FiltrosColunas } from "./FiltroColunaConsulta";
 import "./barra-consulta.css";
-import { SelectCampo } from "./SelectCampo";
+import { PaginacaoTerrano, type PaginacaoTerranoProps } from "@/components/PaginacaoTerrano";
 import { getHoje, getHojeISO } from "../lib/hoje";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button as ShadcnButton } from "@/components/ui/button";
@@ -112,26 +112,9 @@ export function Metric({ label, valor, detalhe, icon: Icon, tone = "default", to
   return <Panel tom={tom} className={`@container ${compacto ? "p-3" : "p-5"} ${tom ? "fin-indicador" : ""}`}><div className="flex items-start justify-between gap-4"><div className="min-w-0 flex-1"><div className="text-[11px] font-semibold uppercase tracking-[.12em] text-ink-3">{label}</div><div className={`${compacto ? "mt-1" : "mt-3"} break-words font-sans text-[clamp(19px,8cqw,28px)] leading-none tracking-tight ${tom ? "fin-valor" : "text-ink"}`}>{valor}</div></div><div className={`fin-metric-icone shrink-0 rounded-lg p-2.5 @max-[240px]:hidden ${iconTone}`}><Icon size={18} /></div></div>{detalhe && <div className={`${compacto ? "mt-2" : "mt-3"} break-words text-xs text-ink-3`}>{detalhe}</div>}</Panel>;
 }
 
-/* Rodapé de paginação das tabelas: intervalo exibido, Anterior/Próxima e salto
- * direto por página. `substantivo` completa "1–15 de N …" (ex.: "operações"). */
-export function Paginacao({ pagina, totalPaginas, total, porPagina, rotulo, substantivo, idSelect, onPagina, ocultarControlesPaginaUnica = true, ocultarResumoPaginaUnica = false }: {
-  pagina: number; totalPaginas: number; total: number; porPagina: number; ocultarControlesPaginaUnica?: boolean;
-  /** a consulta já informa a contagem em outro lugar: com uma página só, não repete "1–N de N". */ ocultarResumoPaginaUnica?: boolean;
-  /** aria-label da <nav> */ rotulo: string; substantivo: string; idSelect: string;
-  onPagina: (pagina: number) => void;
-}) {
-  if ((total === 0 || ocultarResumoPaginaUnica) && totalPaginas <= 1) return null;
-  return <nav aria-label={rotulo} className="fin-paginacao flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 text-sm">
-    <span className="text-ink-3">{(total ? (pagina - 1) * porPagina + 1 : 0).toLocaleString("pt-BR")}–{Math.min(pagina * porPagina, total).toLocaleString("pt-BR")} de {total.toLocaleString("pt-BR")} {substantivo}</span>
-    {(!ocultarControlesPaginaUnica || totalPaginas > 1) && <div className="flex items-center gap-2 max-sm:w-full">
-      <Button secondary disabled={pagina === 1} onClick={() => onPagina(pagina - 1)}>Anterior</Button>
-      <label className="sr-only" htmlFor={idSelect}>Ir para a página</label>
-      <SelectCampo id={idSelect} aria-label="Ir para a página" value={pagina} onValueChange={valor => onPagina(Number(valor))} className="h-10 rounded-lg border border-border bg-card px-2 text-sm max-sm:min-w-0 max-sm:flex-1">
-        {Array.from({ length: totalPaginas }, (_, indice) => <option key={indice + 1} value={indice + 1}>Página {indice + 1} de {totalPaginas}</option>)}
-      </SelectCampo>
-      <Button secondary disabled={pagina === totalPaginas} onClick={() => onPagina(pagina + 1)}>Próxima</Button>
-    </div>}
-  </nav>;
+/** Rodapé das listas operacionais. */
+export function Paginacao({ className, ...props }: PaginacaoTerranoProps) {
+  return <PaginacaoTerrano {...props} className={`fin-paginacao border-t border-border px-4 py-3 ${className ?? ""}`} />;
 }
 
 /* Filtro de listagem no padrão visual do app (Radix Select estilizado), no

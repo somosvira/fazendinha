@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { SeletorProdutoLocal } from "../../../estoque/SeletorProdutoLocal";
 import { DatePicker } from "../../../components/DatePicker";
 import { Button } from "@/components/ui/button";
@@ -249,21 +250,7 @@ export function NovaEntregaComercialLeite({
               )}
             </SecaoDetalhesLeite>
             {candidatos && (
-              <div className="leite-form-inline">
-                <Button variant="outline" className="leite-secondary"
-                  type="button"
-                  disabled={pagina <= 1}
-                  onClick={() => setPagina((p) => p - 1)}>
-                  Vendas anteriores
-                </Button>
-                <span>Página {pagina}</span>
-                <Button variant="outline" className="leite-secondary"
-                  type="button"
-                  disabled={pagina * candidatos.porPagina >= candidatos.total}
-                  onClick={() => setPagina((p) => p + 1)}>
-                  Próximas vendas
-                </Button>
-              </div>
+              <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil(candidatos.total / candidatos.porPagina)} total={candidatos.total} porPagina={candidatos.porPagina} rotulo="Paginação de vendas" substantivo="vendas" onPagina={setPagina} />
             )}
             {selecionada && (
               <p>

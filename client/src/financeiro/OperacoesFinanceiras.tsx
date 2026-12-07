@@ -53,7 +53,6 @@ const efeitoInicial = (): EfeitoFiltro => {
   const valor = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("efeito");
   return (EFEITOS_FILTRO as string[]).includes(valor ?? "") ? (valor as EfeitoFiltro) : "TODOS";
 };
-const ITENS_POR_PAGINA = 15;
 /* Colunas da lista de operações. `alinhamento` vale para o cabeçalho, para a
  * célula e para o valor no cartão — não há como cabeçalho e conteúdo divergirem. */
 const COLUNAS: ColunaTabela<Operacao>[] = [
@@ -75,6 +74,7 @@ export function OperacoesFinanceiras({ podeLancar = true }: { podeLancar?: boole
   const [servicoGerenciado, setServicoGerenciado] = useState<Operacao | null>(null);
   const [busca, setBusca] = useState(""); const [status, setStatus] = useState("TODOS"); const [tipo, setTipo] = useState("TODOS"); const [efeito, setEfeito] = useState<EfeitoFiltro>(efeitoInicial); const [inicio, setInicio] = useState(() => periodoInicial({ inicio: inicioMes(), fim: hojeLocal() }).inicio); const [fim, setFim] = useState(() => periodoInicial({ inicio: inicioMes(), fim: hojeLocal() }).fim);
   const [pagina, setPagina] = useState(1);
+  const [porPagina, setPorPagina] = useState(15);
   const ordem = useOrdenacaoTabela<Operacao>([{ chave: "data", rotulo: "Data", tipo: "data", obter: o => o.data }, { chave: "operacao", rotulo: "Número da operação", tipo: "numero", obter: o => o.numero }, ...(podeRascunho ? [{ chave: "valor", rotulo: "Valor", tipo: "numero" as const, obter: (o: Operacao) => o.valorTotal }] : [])], "ordemOperacoes", () => setPagina(1));
   const [parceiroId, setParceiroId] = useState("TODOS");
   const [minimo, setMinimo] = useState("");
@@ -122,9 +122,9 @@ export function OperacoesFinanceiras({ podeLancar = true }: { podeLancar?: boole
   }, []);
   const filtradasBase = useMemo(() => itens.filter((operacao) => (status === "TODOS" || operacao.status === status) && (tipo === "TODOS" || operacao.tipo === tipo) && possuiEfeito(operacao, efeito) && (parceiroId === "TODOS" || (parceiroId === "SEM" ? !operacao.parceiro : operacao.parceiro?.id === parceiroId)) && atendeValorOperacao(operacao.valorTotal, minimo, maximo) && `${operacao.descricao} ${operacao.parceiro?.nome} ${operacao.id} ${operacao.numero} ${codigoOperacao(operacao.numero)}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "").includes(normalizarBuscaFinanceira(busca))), [itens, busca, status, tipo, efeito, parceiroId, minimo, maximo]);
   const filtradas = ordem.ordenar(filtradasBase);
-  const totalPaginas = Math.max(1, Math.ceil(filtradas.length / ITENS_POR_PAGINA));
+  const totalPaginas = Math.max(1, Math.ceil(filtradas.length / porPagina));
   const paginaAtual = Math.min(pagina, totalPaginas);
-  const operacoesDaPagina = filtradas.slice((paginaAtual - 1) * ITENS_POR_PAGINA, paginaAtual * ITENS_POR_PAGINA);
+  const operacoesDaPagina = filtradas.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina);
   const colunasFiltradas = COLUNAS.map(coluna => {
     const campo = coluna.chave as CampoFiltroOperacoes;
     if (campo === "data" || campo === "operacao" || (campo === "valor" && !podeVerValoresFinanceiros())) return coluna;
@@ -185,7 +185,7 @@ export function OperacoesFinanceiras({ podeLancar = true }: { podeLancar?: boole
         <UiButton type="button" variant="outline" className="consulta-mais-filtros operacoes-todos-filtros" aria-haspopup="dialog" aria-expanded={modalFiltros} onClick={() => { edicaoFiltros.iniciar(); setModalFiltros(true); }}><Settings2 size={17} aria-hidden />Filtros{criterios.length > 0 && <span className="operacoes-filtros-contagem">{criterios.length}</span>}</UiButton>
       </BarraConsulta>
       <div aria-busy={loading} {...(loading ? { inert: "" } : {})}>{erro ? <Empty>Não foi possível carregar as operações.</Empty> : filtradas.length ? <>{<TabelaFinanceira ordenacao={ordem.controle} rotulo="Operações do período" itens={operacoesDaPagina} colunas={colunas} chaveDe={(operacao) => operacao.id} onAbrir={(operacao) => abrirDetalhe(operacao.id)} compacta barraRolagemSuperior />}
-        <Paginacao pagina={paginaAtual} totalPaginas={totalPaginas} total={filtradas.length} porPagina={ITENS_POR_PAGINA} rotulo="Paginação de operações" substantivo="operações" idSelect="pagina-operacoes" onPagina={setPagina} /></> : <Empty>Nenhuma operação encontrada no período e filtros selecionados.</Empty>}
+        <Paginacao pagina={paginaAtual} totalPaginas={totalPaginas} total={filtradas.length} porPagina={porPagina} onPorPagina={tamanho => { setPorPagina(tamanho); setPagina(1); }} rotulo="Paginação de operações" substantivo="operações" idSelect="pagina-operacoes" onPagina={setPagina} /></> : <Empty>Nenhuma operação encontrada no período e filtros selecionados.</Empty>}
     </div></Panel>
     <PainelFiltros aberto={modalFiltros} onAbertoChange={setModalFiltros} temFiltros onLimpar={edicaoFiltros.limpar} onAplicar={() => { if (!erroFiltros) { edicaoFiltros.aplicar(); setModalFiltros(false); } }}>
       {CAMPOS_FILTROS_OPERACOES.filter(campo => campo !== "valor" || podeVerValoresFinanceiros()).map(campo => <CamposFiltroOperacoes key={campo} campo={campo} valores={edicaoFiltros.rascunho} editar={edicaoFiltros.editar} parceiros={parceiros} limiteValor={limiteValor} podeVerValores={podeVerValoresFinanceiros()} />)}

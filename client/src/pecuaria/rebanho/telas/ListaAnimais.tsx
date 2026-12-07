@@ -147,6 +147,7 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, podeLancar = true, v
   const [baixaAte, setBaixaAte] = useState(filtrosUrl.baixaAte);
   const [ordenacao, setOrdenacao] = useState(filtrosUrl.ordenacao);
   const [pagina, setPagina] = useState(() => Math.max(1, Number(new URLSearchParams(window.location.search).get("page")) || 1));
+  const [porPagina, setPorPagina] = useState(ITENS_POR_PAGINA);
   const [multiplos, setMultiplos] = useState(lerMultiplos);
   const [rascunho, setRascunho] = useState<RascunhoFiltros | null>(null);
   const iniciarFiltros = () => {
@@ -232,11 +233,11 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, podeLancar = true, v
       ordenar: opcaoOrdenacao.ordenar,
       direcao: opcaoOrdenacao.direcao,
       page: pagina,
-      pageSize: ITENS_POR_PAGINA,
+      pageSize: porPagina,
     })
       .then((resultado) => {
         if (!vigente) return;
-        const ultimaPagina = Math.max(1, Math.ceil(resultado.total / ITENS_POR_PAGINA));
+        const ultimaPagina = Math.max(1, Math.ceil(resultado.total / porPagina));
         if (pagina > ultimaPagina) {
           recuperandoPagina = true;
           setPagina(ultimaPagina);
@@ -248,7 +249,7 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, podeLancar = true, v
       .finally(() => { if (vigente && !recuperandoPagina) setCarregando(false); });
     return () => { vigente = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busca, propriedadeId, loteId, categoriaId, aptidao, papelReprodutivo, situacao, sexo, origem, racaId, idadeMinMeses, idadeMaxMeses, mostrarBaixa, tipoBaixa, baixaDe, baixaAte, opcaoOrdenacao, pagina, revisao, multiplos, sitioGlobal]);
+  }, [busca, propriedadeId, loteId, categoriaId, aptidao, papelReprodutivo, situacao, sexo, origem, racaId, idadeMinMeses, idadeMaxMeses, mostrarBaixa, tipoBaixa, baixaDe, baixaAte, opcaoOrdenacao, pagina, porPagina, revisao, multiplos, sitioGlobal]);
 
   const contextoAntesModal = useRef<string | null>(null);
   useEffect(() => {
@@ -299,7 +300,7 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, podeLancar = true, v
    * perder animais que já marcou em outra página ou filtro. */
   const filtrar = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPagina(1); };
 
-  const totalPaginas = Math.max(1, Math.ceil(total / ITENS_POR_PAGINA));
+  const totalPaginas = Math.max(1, Math.ceil(total / porPagina));
   const lotesDoSitio = catalogos?.lotes.filter(lote => rascunho?.multiplos.propriedadeIds.length && sitioGlobal == null
     ? rascunho.multiplos.propriedadeIds.includes(String(lote.propriedadeId))
     : !rascunho?.propriedadeId || String(lote.propriedadeId) === rascunho.propriedadeId) ?? [];
@@ -474,7 +475,7 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, podeLancar = true, v
           ordenacao={{ campo: opcaoOrdenacao.ordenar === "ultimoPeso" ? "peso" : opcaoOrdenacao.ordenar, direcao: opcaoOrdenacao.direcao }}
           filtrosColunas={filtrosColunas} rotulo="Animais" itens={itens} colunas={COLUNAS} chaveDe={item => item.id}
           onAbrir={item => onAbrirAnimal(item.id)} />}
-        <Paginacao paginaAtual={pagina} totalPaginas={totalPaginas} totalItens={total} itensPorPagina={ITENS_POR_PAGINA} onPaginaChange={setPagina} rotulo="animais" idSelect="pagina-animais" />
+        <Paginacao paginaAtual={pagina} totalPaginas={totalPaginas} totalItens={total} itensPorPagina={porPagina} onItensPorPaginaChange={valor => { setPorPagina(valor); setPagina(1); }} onPaginaChange={setPagina} rotulo="animais" idSelect="pagina-animais" />
       </> : <Empty>Nenhum animal encontrado com os filtros selecionados.</Empty>}
     </Panel>
 

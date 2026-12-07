@@ -37,6 +37,7 @@ const lerNaFazenda = (p: URLSearchParams): NaFazendaCatalogo | '' => { const v =
 export function CatalogoProdutos() {
   const [referenciaId, setReferenciaId] = useState(() => new URLSearchParams(location.search).get("referenciaCatalogo"));
   const [referencia, setReferencia] = useState<ItemCatalogoProduto | null>(null);
+  const [porPagina, setPorPagina] = useState(POR_PAGINA);
   const [busca, setBusca] = useState(() => new URLSearchParams(location.search).get('buscaCatalogo') ?? ''), [pagina, setPagina] = useState(1), [revisao, setRevisao] = useState(0);
   const [uso, setUso] = useState<UsoCatalogo | ''>(() => lerUso(new URLSearchParams(location.search)));
   const [naFazenda, setNaFazenda] = useState<NaFazendaCatalogo | ''>(() => lerNaFazenda(new URLSearchParams(location.search)));
@@ -90,9 +91,9 @@ export function CatalogoProdutos() {
   }
   useEffect(() => {
     let vivo = true; setCarregando(true); setErro(null);
-    const timer = setTimeout(() => { listarCatalogoProdutos({ busca, pagina, porPagina: POR_PAGINA, uso: uso || undefined, naFazenda: naFazenda || undefined }).then(d => { if (vivo) setDados(d); }).catch(e => { if (vivo) setErro(e.message); }).finally(() => { if (vivo) setCarregando(false); }); }, 200);
+    const timer = setTimeout(() => { listarCatalogoProdutos({ busca, pagina, porPagina, uso: uso || undefined, naFazenda: naFazenda || undefined }).then(d => { if (vivo) setDados(d); }).catch(e => { if (vivo) setErro(e.message); }).finally(() => { if (vivo) setCarregando(false); }); }, 200);
     return () => { vivo = false; clearTimeout(timer); };
-  }, [busca, uso, naFazenda, pagina, revisao]);
+  }, [busca, uso, naFazenda, pagina, porPagina, revisao]);
   const filtrado = !!busca || criterios.length > 0;
   return <section className="mt-6 grid gap-4" aria-label="Catálogo de produtos">
     <Panel>
@@ -114,7 +115,7 @@ export function CatalogoProdutos() {
             { chave: 'fazenda', titulo: 'Na fazenda', celula: situacaoNaFazenda },
           ]} />
         : <Empty><strong>Nenhum produto encontrado</strong><p>{filtrado ? 'Altere a busca ou os filtros.' : 'O catálogo do sistema ainda não tem produtos.'}</p></Empty>)}
-      {dados && !carregando && !erro && <Paginacao rotulo="Catálogo de produtos" substantivo="produtos" idSelect="pagina-catalogo" pagina={pagina} totalPaginas={Math.max(1, Math.ceil(dados.total / POR_PAGINA))} total={dados.total} porPagina={POR_PAGINA} onPagina={setPagina} />}
+      {dados && !carregando && !erro && <Paginacao rotulo="Catálogo de produtos" substantivo="produtos" idSelect="pagina-catalogo" pagina={pagina} totalPaginas={Math.max(1, Math.ceil(dados.total / porPagina))} total={dados.total} porPagina={porPagina} opcoesPorPagina={[10, 20, 50]} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} onPagina={setPagina} />}
     </Panel>
     <Dialog open={!!referencia} onOpenChange={aberto => { if (!aberto) fecharReferencia(); }}>
       <DialogContent className="max-h-[calc(100dvh-32px)] overflow-y-auto p-6 gap-5" aria-describedby={undefined}>

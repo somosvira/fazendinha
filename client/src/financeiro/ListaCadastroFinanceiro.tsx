@@ -19,6 +19,7 @@ export function ListaCadastroFinanceiro<T extends { id: string; nome: string; at
 }) {
   const [busca, setBusca] = useBuscaUrl(parametroBusca);
   const [pagina, setPagina] = useState(1);
+  const [porPagina, setPorPagina] = useState(15);
   useEffect(() => setPagina(1), [itens]);
   const consultaColunas = useFiltrosTabelaLocal<T>([
     { chave: colunas.find(c => c.principal)?.chave ?? colunas[0].chave, rotulo: "Nome", naBarra: true, tipo: "texto", obter: item => item.nome },
@@ -29,7 +30,6 @@ export function ListaCadastroFinanceiro<T extends { id: string; nome: string; at
   const consulta = normalizarBuscaFinanceira(busca);
   const ordem = useOrdenacaoTabela<T>([{chave:colunas.find(c=>c.principal)?.chave ?? colunas[0].chave,rotulo:"Nome",tipo:"texto",obter:i=>i.nome},...camposLocais.filter(c=>c.tipo==="valor").map(c=>({chave:c.chave,rotulo:c.rotulo,tipo:"numero" as const,obter:(i:T)=>{const v=c.obter(i);return Array.isArray(v)?null:v;}}))], `ordemCadastro-${rotulo}`, ()=>setPagina(1));
   const filtrados = ordem.ordenar(consultaColunas.filtrar(itens).filter(item => normalizarBuscaFinanceira(termosDe?.(item) ?? item.nome).includes(consulta)));
-  const porPagina = 15;
   const totalPaginas = Math.max(1, Math.ceil(filtrados.length / porPagina));
   const atual = Math.min(pagina, totalPaginas);
   return <Panel className="fin-lista-cadastro mt-4 overflow-hidden" tom="info">
@@ -38,6 +38,6 @@ export function ListaCadastroFinanceiro<T extends { id: string; nome: string; at
       {filtros}
     </BarraConsulta>
     {filtrados.length ? <TabelaFinanceira icone={icone} ordenacao={ordem.controle} filtrosColunas={consultaColunas.colunas} compacta rotulo={rotulo} itens={filtrados.slice((atual - 1) * porPagina, atual * porPagina)} colunas={colunas} chaveDe={item => item.id} onAbrir={onAbrir} /> : <Empty>Nenhum cadastro encontrado. Ajuste a busca ou os filtros.</Empty>}
-    <Paginacao pagina={atual} totalPaginas={totalPaginas} total={filtrados.length} porPagina={porPagina} rotulo={`Paginação: ${rotulo}`} substantivo="cadastros" idSelect={`pagina-${rotulo}`} onPagina={setPagina} />
+    <Paginacao pagina={atual} totalPaginas={totalPaginas} total={filtrados.length} porPagina={porPagina} onPorPagina={tamanho => { setPorPagina(tamanho); setPagina(1); }} rotulo={`Paginação: ${rotulo}`} substantivo="cadastros" idSelect={`pagina-${rotulo}`} onPagina={setPagina} />
   </Panel>;
 }
