@@ -144,11 +144,10 @@ function gerarSql({ catalogo, anterior }) {
 -- ${catalogo.produtos.length} novas chaves de referência. Produtos instalados e vínculos anteriores são preservados.
 BEGIN;
 
-ALTER TABLE public."ProdutoCatalogo" ADD COLUMN IF NOT EXISTS servico boolean NOT NULL DEFAULT false;
-
 -- Serializa as escritas nas referências usadas pela carga.
 LOCK TABLE public."FabricanteProduto", public."ClassificacaoTecnicaProduto",
-  public."PrincipioAtivo", public."ProdutoCatalogo" IN SHARE ROW EXCLUSIVE MODE;
+  public."PrincipioAtivo", public."ProdutoCatalogo",
+  public."ProdutoCatalogoPrincipioAtivo" IN SHARE ROW EXCLUSIVE MODE;
 ${tabelaAuxiliar('FabricanteProduto', 'fabricante', catalogo.fabricantes)}
 ${tabelaAuxiliar('ClassificacaoTecnicaProduto', 'classificacao', catalogo.classificacoes)}
 ${tabelaAuxiliar('PrincipioAtivo', 'principioativo', catalogo.principiosAtivos)}
@@ -157,6 +156,20 @@ SELECT v.id::uuid, v.codigo, v.nome, v.apresentacao, v.fabricante, v.classificac
 FROM (VALUES
 ${valores}
 ) AS v(id, codigo, nome, apresentacao, fabricante, classificacao, unidade, servico, principios);
+
+CREATE TEMP TABLE produtos_esperados ON COMMIT DROP AS
+SELECT p.id, p.codigo, p.nome, public.normalizar_nome_produto_v1(p.nome) AS normalizado,
+  p.apresentacao, f.id AS fabricante_id, c.id AS classificacao_id,
+  p.unidade::public."UnidadeMedida" AS unidade, p.servico
+FROM pg_temp.origem_produto p
+LEFT JOIN pg_temp."mapaFabricanteProduto" f ON f.codigo = p.fabricante
+LEFT JOIN pg_temp."mapaClassificacaoTecnicaProduto" c ON c.codigo = p.classificacao;
+
+CREATE TEMP TABLE principios_esperados ON COMMIT DROP AS
+SELECT p.codigo, ativo.id AS principio_id, vinculo.ordem::integer
+FROM pg_temp.origem_produto p
+CROSS JOIN LATERAL unnest(p.principios) WITH ORDINALITY AS vinculo(codigo, ordem)
+JOIN pg_temp."mapaPrincipioAtivo" ativo ON ativo.codigo = vinculo.codigo;
 
 CREATE TEMP TABLE origem_publica_anterior ON COMMIT DROP AS
 SELECT v.codigo FROM (VALUES
@@ -169,11 +182,9 @@ WITH inseridos AS (
     id, fonte, "codigoOrigem", nome, "nomeNormalizado", apresentacao, "fabricanteId",
     "classificacaoTecnicaId", "unidadeSugerida", servico, "versaoCatalogo"
   )
-  SELECT p.id, '${FONTE}', p.codigo, p.nome, public.normalizar_nome_produto_v1(p.nome),
-    p.apresentacao, f.id, c.id, p.unidade::public."UnidadeMedida", p.servico, ${VERSAO}
-  FROM pg_temp.origem_produto p
-  LEFT JOIN pg_temp."mapaFabricanteProduto" f ON f.codigo = p.fabricante
-  LEFT JOIN pg_temp."mapaClassificacaoTecnicaProduto" c ON c.codigo = p.classificacao
+  SELECT p.id, '${FONTE}', p.codigo, p.nome, p.normalizado,
+    p.apresentacao, p.fabricante_id, p.classificacao_id, p.unidade, p.servico, ${VERSAO}
+  FROM pg_temp.produtos_esperados p
   ON CONFLICT (fonte, "codigoOrigem") DO NOTHING
   RETURNING id, "codigoOrigem"
 )
@@ -181,13 +192,12 @@ INSERT INTO pg_temp.novos_produtos_catalogo (id, codigo)
 SELECT id, "codigoOrigem" FROM inseridos;
 
 INSERT INTO public."ProdutoCatalogoPrincipioAtivo" ("produtoCatalogoId", "principioAtivoId", ordem)
-SELECT novo.id, ativo.id, vinculo.ordem::integer
+SELECT novo.id, vinculo.principio_id, vinculo.ordem
 FROM pg_temp.novos_produtos_catalogo novo
-JOIN pg_temp.origem_produto p ON p.codigo = novo.codigo
-CROSS JOIN LATERAL unnest(p.principios) WITH ORDINALITY AS vinculo(codigo, ordem)
-JOIN pg_temp."mapaPrincipioAtivo" ativo ON ativo.codigo = vinculo.codigo;
+JOIN pg_temp.principios_esperados vinculo ON vinculo.codigo = novo.codigo;
 
 DO $cobertura$
+DECLARE codigo_divergente text;
 BEGIN
   IF (SELECT count(*)
       FROM (SELECT codigo FROM pg_temp.origem_produto
@@ -196,11 +206,35 @@ BEGIN
      ) <> ${TOTAL_PUBLICO} THEN
     RAISE EXCEPTION 'Cobertura incompleta das chaves públicas DADOS000';
   END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM public."ProdutoCatalogo"
-    WHERE fonte = '${FONTE}' AND "codigoOrigem" = '${CODIGO_SERVICO}' AND servico
-  ) THEN
-    RAISE EXCEPTION 'A referência pública ${CODIGO_SERVICO} deve estar marcada como serviço';
+  -- Confere os campos introduzidos pela expansão. Curadorias documentais e
+  -- timestamps pertencem a outras cargas e ficam preservados na reaplicação.
+  WITH esperados AS (
+    SELECT codigo, jsonb_agg(jsonb_build_array(ordem, principio_id) ORDER BY ordem) AS principios
+    FROM pg_temp.principios_esperados
+    GROUP BY codigo
+  ), instalados AS (
+    SELECT l."produtoCatalogoId", jsonb_agg(jsonb_build_array(l.ordem, l."principioAtivoId") ORDER BY l.ordem) AS principios
+    FROM public."ProdutoCatalogoPrincipioAtivo" l
+    JOIN public."ProdutoCatalogo" p ON p.id = l."produtoCatalogoId"
+    JOIN pg_temp.produtos_esperados esperado ON esperado.codigo = p."codigoOrigem"
+    WHERE p.fonte = '${FONTE}'
+    GROUP BY l."produtoCatalogoId"
+  )
+  SELECT p.codigo INTO codigo_divergente
+  FROM pg_temp.produtos_esperados p
+  JOIN public."ProdutoCatalogo" c ON c.fonte = '${FONTE}' AND c."codigoOrigem" = p.codigo
+  LEFT JOIN esperados ep ON ep.codigo = p.codigo
+  LEFT JOIN instalados ip ON ip."produtoCatalogoId" = c.id
+  WHERE (c.id, c.nome, c."nomeNormalizado", c.apresentacao, c."fabricanteId", c."classificacaoTecnicaId",
+         c."unidadeSugerida", c.servico, c.ativo, c."versaoCatalogo", c."usoSanitario", c."usoNutricional", c."usoGenetico")
+    IS DISTINCT FROM (p.id, p.nome, p.normalizado, p.apresentacao, p.fabricante_id, p.classificacao_id,
+                      p.unidade, p.servico, true, ${VERSAO}, false, false, false)
+    OR c."conteudoEmbalagem" IS NOT NULL OR c."rotuloEmbalagem" IS NOT NULL
+    OR ip.principios IS DISTINCT FROM ep.principios
+  ORDER BY p.codigo
+  LIMIT 1;
+  IF codigo_divergente IS NOT NULL THEN
+    RAISE EXCEPTION 'Referência pública DADOS000 divergente: %', codigo_divergente;
   END IF;
 END
 $cobertura$;
