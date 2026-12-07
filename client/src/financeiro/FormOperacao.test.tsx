@@ -1228,9 +1228,12 @@ describe("tipo Ajuste de estoque", () => {
   const saldo = (saldoAtual: number) => [{ produtoId: uid(1), nome: "Ração", categoria: null, unidade: "KG", centrosCusto: [], saldo: saldoAtual, custoMedio: 2, valor: 2 * saldoAtual, minimoEstoque: null, abaixoMinimo: false }];
   const resposta = (ok: boolean, corpo: unknown, status = ok ? 200 : 400) => ({ ok, status, json: async () => corpo });
 
-  function abrir({ saldos = [saldo(1)], ajuste = resposta(true, { id: uid(9), operacaoId: uid(33), saldoAnterior: 1, quantidadeContada: 1.005, diferenca: 0.005 }), produtoInicial }: { saldos?: ReturnType<typeof saldo>[]; ajuste?: ReturnType<typeof resposta>; produtoInicial?: string } = {}) {
+  const modoPadrao = resposta(true, { modo: "POR_SITIO", versao: "1", impedimentos: [] });
+
+  function abrir({ modo = async () => modoPadrao, saldos = [saldo(1)], ajuste = resposta(true, { id: uid(9), operacaoId: uid(33), saldoAnterior: 1, quantidadeContada: 1.005, diferenca: 0.005 }), produtoInicial }: { modo?: () => Promise<ReturnType<typeof resposta>>; saldos?: ReturnType<typeof saldo>[]; ajuste?: ReturnType<typeof resposta>; produtoInicial?: string } = {}) {
     let leitura = 0;
     const fetchMock = vi.fn(async (url: string) => {
+      if (url === "/api/estoque/configuracao") return modo();
       if (url === "/api/estoque/saldos") return resposta(true, saldos[Math.min(leitura++, saldos.length - 1)]);
       if (url === "/api/estoque/ajustes") return ajuste;
       return resposta(true, {});
@@ -1250,6 +1253,25 @@ describe("tipo Ajuste de estoque", () => {
     const select = await screen.findByLabelText("Produto");
     await alterarControle(select, { target: { value: uid(1) } });
   }
+
+  it("bloqueia o envio com saldo carregado até confirmar o controle de estoque", async () => {
+    let responder!: (r: ReturnType<typeof resposta>) => void;
+    const modo = vi.fn().mockReturnValueOnce(new Promise(resolve => { responder = resolve; })).mockResolvedValueOnce(modoPadrao);
+    const { fetchMock } = abrir({ modo });
+    await escolherProduto();
+    await alterarControle(screen.getByLabelText("Quantidade contada"), { target: { value: "2" } });
+    await alterarControle(screen.getByLabelText("Justificativa do ajuste"), { target: { value: "Contagem física" } });
+    expect(screen.getByLabelText("Saldo atual").textContent).toContain("kg");
+    expect(confirmar().disabled).toBe(true);
+    fireEvent.submit(confirmar().closest("form")!);
+    expect(chamadasAjuste(fetchMock)).toHaveLength(0);
+
+    responder(resposta(false, { error: "Falha na consulta do controle de estoque." }, 503));
+    fireEvent.click(await screen.findByRole("button", { name: "Atualizar controle de estoque" }));
+    await waitFor(() => expect(confirmar().disabled).toBe(false));
+    expect(modo).toHaveBeenCalledTimes(2);
+    expect(chamadasAjuste(fetchMock)).toHaveLength(0);
+  });
 
   it("troca o formulário: sem parceiro, conta, parcelas, data e itens", async () => {
     abrir();
@@ -1369,7 +1391,7 @@ describe("tipo Ajuste de estoque", () => {
   });
 
   it("aberto pelo atalho, ignora o conteúdo de um rascunho existente", async () => {
-    const fetchMock = vi.fn(async (url: string) => resposta(true, url === "/api/estoque/saldos" ? saldo(1) : {}));
+    const fetchMock = vi.fn(async (url: string) => url === "/api/estoque/configuracao" ? modoPadrao : resposta(true, url === "/api/estoque/saldos" ? saldo(1) : {}));
     vi.stubGlobal("fetch", fetchMock);
     render(<FormOperacao config={config} tipoInicial="AJUSTE_ESTOQUE" produtoInicial={uid(1)} rascunho={{ id: uid(8), versao: 1, updatedAt: "2026-09-11", documentos: [], dados: { formulario: { tipo: "SERVICO", condicao: "A_VISTA", descricao: "Manutenção", valorOperacao: "100", parceiroId: uid(1), contaId: uid(1), formaPagamento: "PIX", data: "2026-09-11" } } }} onSalvo={vi.fn()} />);
     expect((screen.getByLabelText("Tipo de operação") as HTMLSelectElement).value).toBe("AJUSTE_ESTOQUE");
@@ -1378,7 +1400,7 @@ describe("tipo Ajuste de estoque", () => {
 
   it("aberto pelo atalho, trava o tipo em Ajuste e nunca faz autosave do rascunho", async () => {
     vi.useFakeTimers();
-    const fetchMock = vi.fn(async (url: string) => resposta(true, url === "/api/estoque/saldos" ? saldo(1) : {}));
+    const fetchMock = vi.fn(async (url: string) => url === "/api/estoque/configuracao" ? modoPadrao : resposta(true, url === "/api/estoque/saldos" ? saldo(1) : {}));
     vi.stubGlobal("fetch", fetchMock);
     render(<FormOperacao config={config} tipoInicial="AJUSTE_ESTOQUE" produtoInicial={uid(1)} rascunho={{ id: uid(8), versao: 3, updatedAt: "2026-09-11", documentos: [], dados: { formulario: { tipo: "COMPRA_ESTOQUE", condicao: "A_VISTA", descricao: "Compra com 5 itens" } } }} onSalvo={vi.fn()} />);
     const select = screen.getByLabelText("Tipo de operação") as HTMLSelectElement;
@@ -1395,8 +1417,8 @@ describe("tipo Ajuste de estoque", () => {
 
   describe("modo consolidado", () => {
     const sitios = (n: number) => Array.from({ length: n }, (_, i) => ({ id: i + 1, nome: `Sítio ${i + 1}`, apelido: null, cidade: null, uf: null, principal: i === 0, ativo: true, ordem: i }));
-    function abrirCom(nSitios: number) {
-      const fetchMock = vi.fn(async (url: string) => resposta(true, url === "/api/estoque/saldos" ? saldo(1) : url === "/api/propriedades" ? sitios(nSitios) : {}));
+    function abrirCom(nSitios: number, modo = "POR_SITIO") {
+      const fetchMock = vi.fn(async (url: string) => resposta(true, url === "/api/estoque/saldos" ? saldo(1) : url === "/api/propriedades" ? sitios(nSitios) : url === "/api/estoque/configuracao" ? { modo, versao: "1", impedimentos: [] } : {}));
       vi.stubGlobal("fetch", fetchMock);
       render(<FormOperacao config={config} tipoInicial="AJUSTE_ESTOQUE" produtoInicial={uid(1)} onSalvo={vi.fn()} />);
     }
@@ -1407,6 +1429,14 @@ describe("tipo Ajuste de estoque", () => {
       abrirCom(2);
       expect(await screen.findByText(/Selecione uma fazenda no seletor do topo para ajustar o estoque/)).toBeTruthy();
       expect(screen.queryByLabelText("Quantidade contada")).toBeNull();
+      expect(confirmar().disabled).toBe(true);
+    });
+
+    it("estoque único: informa a contagem da fazenda e mantém o sítio responsável", async () => {
+      setPropriedadeAtiva(null);
+      abrirCom(2, "UNICO");
+      expect(await screen.findByRole("heading", { name: "Contagem do estoque da fazenda" })).toBeTruthy();
+      expect(await screen.findByText("Selecione no menu da fazenda o sítio responsável pelo ajuste.")).toBeTruthy();
       expect(confirmar().disabled).toBe(true);
     });
 

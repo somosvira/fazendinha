@@ -103,7 +103,7 @@ async function movimentosNovos(db: Db, desde: Date) {
     where: { createdAt: { gte: desde } },
     orderBy: { createdAt: "asc" },
     select: {
-      id: true, tipo: true, origem: true, quantidade: true, operacaoId: true, propriedadeId: true, criadoPorId: true, reversaoDeId: true,
+      id: true, tipo: true, origem: true, quantidade: true, operacaoId: true, propriedadeId: true, estoqueUnico: true, criadoPorId: true, reversaoDeId: true,
       produto: { select: { id: true, nome: true, unidade: true } },
       criadoPor: { select: { nome: true } },
     },
@@ -131,44 +131,42 @@ function fatosEstoque(movimentos: MovimentoNovo[], avisados: Set<string>): Fato[
     });
 }
 
-/**
- * Produtos mexidos na janela: confere o saldo do sítio contra o mínimo. O aviso
- * sai só na virada para baixo; voltar para cima rearma o aviso.
- */
-async function fatosMinimo(db: Db, movimentos: MovimentoNovo[]): Promise<Fato[]> {
+/** Registra a mudança de faixa uma só vez, inclusive entre rodadas simultâneas do vigia. */
+async function cruzouMinimo(db: Db, produtoId: string, propriedadeId: number | null, abaixo: boolean) {
+  const tabela = propriedadeId === null ? Prisma.sql`"EstadoMinimoEstoqueFazenda"` : Prisma.sql`"EstadoMinimoEstoque"`;
+  const colunas = propriedadeId === null ? Prisma.sql`"produtoId"` : Prisma.sql`"produtoId", "propriedadeId"`;
+  const chaves = propriedadeId === null ? Prisma.sql`${produtoId}` : Prisma.sql`${produtoId}, ${propriedadeId}`;
+  const atualizado = await db.$queryRaw<{ abaixo: boolean }[]>(Prisma.sql`
+    INSERT INTO ${tabela} (${colunas}, "abaixo", "updatedAt") VALUES (${chaves}, ${abaixo}, now())
+    ON CONFLICT (${colunas}) DO UPDATE SET "abaixo" = EXCLUDED."abaixo", "updatedAt" = now()
+    WHERE ${tabela}."abaixo" <> EXCLUDED."abaixo"
+    RETURNING "abaixo"`);
+  return atualizado[0]?.abaixo === true;
+}
+
+export async function fatosMinimo(db: Db, movimentos: { propriedadeId: number | null; estoqueUnico: boolean; produto: { id: string } }[]): Promise<Fato[]> {
   if (movimentos.length === 0) return [];
   const principal = await propriedadePrincipalId(db);
-  const porSitio = new Map<number, Set<string>>();
+  const porEstoque = new Map<number | null, Set<string>>();
   for (const m of movimentos) {
-    const sitio = m.propriedadeId ?? principal;
-    porSitio.set(sitio, (porSitio.get(sitio) ?? new Set()).add(m.produto.id));
+    const sitio = m.estoqueUnico ? null : m.propriedadeId ?? principal;
+    const produtos = porEstoque.get(sitio) ?? new Set<string>();
+    produtos.add(m.produto.id);
+    porEstoque.set(sitio, produtos);
   }
-  const sitios = await db.propriedade.findMany({ where: { id: { in: [...porSitio.keys()] } }, select: { id: true, nome: true } });
-  const varios = (await db.propriedade.count()) > 1;
+  const sitios = await db.propriedade.findMany({ select: { id: true, nome: true } });
   const fatos: Fato[] = [];
-  for (const [propriedadeId, produtos] of porSitio) {
+  for (const [propriedadeId, produtos] of porEstoque) {
     const saldos = await listarSaldos({ propriedadeId, produtoIds: [...produtos] });
     for (const s of saldos) {
-      if (s.minimoEstoque == null) continue;
-      if (!s.abaixoMinimo) {
-        await db.$executeRaw`INSERT INTO "EstadoMinimoEstoque" ("produtoId", "propriedadeId", "abaixo", "updatedAt")
-          VALUES (${s.produtoId}, ${propriedadeId}, false, now())
-          ON CONFLICT ("produtoId", "propriedadeId") DO UPDATE SET "abaixo" = false, "updatedAt" = now() WHERE "EstadoMinimoEstoque"."abaixo" = true`;
-        continue;
-      }
-      // Só quem vira o estado para "abaixo" avisa: duas rodadas simultâneas não duplicam.
-      const virou = await db.$queryRaw<{ produtoId: string }[]>`INSERT INTO "EstadoMinimoEstoque" ("produtoId", "propriedadeId", "abaixo", "updatedAt")
-        VALUES (${s.produtoId}, ${propriedadeId}, true, now())
-        ON CONFLICT ("produtoId", "propriedadeId") DO UPDATE SET "abaixo" = true, "updatedAt" = now() WHERE "EstadoMinimoEstoque"."abaixo" = false
-        RETURNING "produtoId"`;
-      if (virou.length === 0) continue;
-      const sitio = sitios.find((p) => p.id === propriedadeId)?.nome;
+      if (s.minimoEstoque == null || !await cruzouMinimo(db, s.produtoId, propriedadeId, s.abaixoMinimo)) continue;
+      const sitio = sitios.length > 1 ? sitios.find((p) => p.id === propriedadeId)?.nome : undefined;
       fatos.push({
-        chave: `minimo:${s.produtoId}:${propriedadeId}:${Date.now()}`,
+        chave: `minimo:${s.produtoId}:${propriedadeId ?? "fazenda"}:${Date.now()}`,
         tipo: "estoqueMinimo",
         autorId: null,
         autorNome: null,
-        titulo: `Acabando: ${s.nome}${varios && sitio ? ` (${sitio})` : ""}`,
+        titulo: `Acabando: ${s.nome}${sitio ? ` (${sitio})` : ""}`,
         corpo: `Restam ${quantidade(s.saldo, rotuloUnidade(s.unidade))}; o mínimo é ${quantidade(s.minimoEstoque, rotuloUnidade(s.unidade))}`,
         url: `/estoque/produtos/${s.produtoId}`,
       });

@@ -31,3 +31,8 @@ A evidência indicada é da implementação. O [roteiro de finalidade leiteira](
 - **Histórico de produção de leite.** A fazenda precisa distinguir um animal que comprovadamente nunca lactou de um animal cujo histórico é desconhecido. Essa distinção pertence à leitura da produção de leite. O cálculo atual conserva a situação como não informada quando faltam registros. [Contexto do animal](../server/src/services/pecuaria/reproducao/contexto-animal.calc.ts)
 - **Cio observado.** Registrar a observação de cio é uma necessidade futura da Reprodução. A forma de registro será definida ao trabalhar nessa funcionalidade.
 - **Leite restrito à venda.** Considerar o leite produzido durante a carência e a quantidade que a fazenda retira voluntariamente da venda para uma destinação específica. No segundo caso, importam os litros e seu destino. Na implementação atual, a classificação recai sobre a origem e sua sobra, e o descarte físico tem registro próprio. A decisão por quantidade deverá ser confrontada com esse comportamento ao implementar. [Produção e destinação atuais](guia/06-pecuaria-producao.md)
+
+
+### Estoque comum com consumo atribuído ao sítio
+
+Uma fazenda pode abastecer vários sítios a partir de um estoque único. A origem física do saldo e o sítio responsável pelo lançamento precisam ser identificáveis separadamente. A compra mantém as parcelas no seu sítio, e o custo operacional acompanha o consumo onde ocorreu. A escolha inicial exige estoque sem histórico ou pendências que comprometam quantidade. Converter saldos existentes exigiria conciliar partidas e valores na data da mudança. O [manual de estoque](guia/03-financeiro-estoque.md) descreve a configuração disponível.
