@@ -4,7 +4,7 @@ import { alterarControle } from "../lib/controles.fixture";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { OperacoesFinanceiras } from "./OperacoesFinanceiras";
-import { descartarRascunhoOperacao, listarOperacoes, obterRascunhoOperacao } from "./novo-api";
+import { descartarRascunhoOperacao, listarOperacoes, obterConfiguracoesFinanceiras, obterRascunhoOperacao } from "./novo-api";
 import { limparRascunhoAtivo, prepararPublicacaoRascunho } from "./rascunhoAtivo";
 import { abrirRotaNovaOperacao } from "../router";
 import { uid } from "../lib/uid.fixture";
@@ -98,6 +98,9 @@ describe("OperacoesFinanceiras — rascunho", () => {
     render(<OperacoesFinanceiras />);
     fireEvent.click(await screen.findByRole("button", { name: "Continuar operação" }));
     expect(await screen.findByText("Formulário com rascunho")).toBeTruthy();
+    expect(obterConfiguracoesFinanceiras).toHaveBeenNthCalledWith(1, undefined, undefined, "nenhum");
+    expect(obterConfiguracoesFinanceiras).toHaveBeenNthCalledWith(2, undefined, undefined, "cadastro");
+    expect(obterRascunhoOperacao).toHaveBeenCalledOnce();
     expect(descartarRascunhoOperacao).not.toHaveBeenCalled();
   });
 

@@ -73,7 +73,7 @@ export function ComercialLeite({
     setConfig(null);
     setErroConfig("");
     if (podeFinanceiro)
-      void obterConfiguracoesFinanceiras()
+      void obterConfiguracoesFinanceiras(undefined, undefined, "cadastro")
         .then((c) => {
           if (atual) setConfig(c);
         })

@@ -70,7 +70,7 @@ export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: 
     setErro(null); setAtualizando(true);
     try {
       const [lista, dados, draft] = await Promise.all([
-        listarRelatoriosFinanceiros(), obterConfiguracoesFinanceiras(),
+        listarRelatoriosFinanceiros(), obterConfiguracoesFinanceiras(undefined, undefined, "nenhum"),
         podeExportar ? obterRascunhoRelatorioFinanceiro() : Promise.resolve(null),
       ]);
       setRelatorios(lista); setCadastros(dados);

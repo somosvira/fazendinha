@@ -63,7 +63,7 @@ export function DevolucaoAnimais({ operacao, onFechar, onCriada }: {
 
   useEffect(() => {
     let ativo = true;
-    obterConfiguracoesFinanceiras().then((c) => { if (ativo) setConfig(c); }).catch((falha) => { if (ativo) setErroConfig(falha instanceof Error ? falha.message : String(falha)); });
+    obterConfiguracoesFinanceiras(undefined, undefined, "nenhum").then((c) => { if (ativo) setConfig(c); }).catch((falha) => { if (ativo) setErroConfig(falha instanceof Error ? falha.message : String(falha)); });
     return () => { ativo = false; };
   }, []);
   // A devolução é lançada no sítio da compra, mesmo com a consulta em "Todos os sítios".
