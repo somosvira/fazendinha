@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Package } from "lucide-react";
-import { Button, ErrorBox, brl } from "../../../financeiro/financeiro-ui";
+import { Button, ErrorBox, brl, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { PainelCadastro } from "../../../financeiro/PainelCadastro";
 import { getUsuario } from "../../../lib/auth";
 import { Paginacao } from "../ui";
@@ -144,46 +144,14 @@ export function ResumoCustoModelo({
           ) : (
             <>
               <p>{dados.componentesPendentes} componentes não apurados · {dados.escopo?.tipo === "CONSOLIDADO" ? "Consolidado" : "Sítio selecionado"}</p>
-              <div className="protocolo-tabela">
-                <table aria-label="Referências do modelo">
-                  <thead>
-                    <tr>
-                      <th>Procedimento</th>
-                      <th>Componente</th>
-                      <th>Origem e data</th>
-                      <th>Quantidade</th>
-                      <th>Custo</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {dados.referencias.itens.map((r, i) => (
-                      <tr key={`${r.descricao}:${r.natureza}:${i}`}>
-                        <td>{r.descricao}</td>
-                        <td>
-                          {r.natureza === "MATERIAL" ? "Material" : "Serviço"}
-                        </td>
-                        <td>
-                          {r.origem}
-                          {r.data && (
-                            <span className="block">
-                              {r.data
-                                .slice(0, 10)
-                                .split("-")
-                                .reverse()
-                                .join("/")}
-                            </span>
-                          )}
-                        </td>
-                        <td>
-                          {r.quantidade ?? "A definir"} {r.unidade ?? ""}
-                        </td>
-                        <td>
-                          {r.valor == null ? ({ CATALOGO_NAO_ADOTADO: "Produto ainda não adotado", PRODUTO_NAO_INFORMADO: "Produto não informado", PRODUTO_NAO_ENCONTRADO: "Produto não encontrado", UNIDADE_INCOMPATIVEL: "Unidade incompatível", QUANTIDADE_PENDENTE: "Quantidade pendente", COBERTURA_INSUFICIENTE: "Cobertura insuficiente", SALDO_ZERO: "Sem saldo", ESCOPO_VAZIO: "Sem sítios no escopo", REFERENCIA_INCOMPLETA: "Referência incompleta" }[r.situacao] ?? "Não apurado") : brl(r.valor)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="protocolo-tabela-padrao">
+                <TabelaFinanceira compacta rotulo="Referências do modelo" itens={dados.referencias.itens.map((r, i) => ({ r, i }))} chaveDe={({ r, i }) => `${r.descricao}:${r.natureza}:${i}`} colunas={[
+                  { chave: "procedimento", titulo: "Procedimento", principal: true, larguraMinima: 200, celula: ({ r }) => r.descricao },
+                  { chave: "componente", titulo: "Componente", resumo: true, celula: ({ r }) => r.natureza === "MATERIAL" ? "Material" : "Serviço" },
+                  { chave: "origem", titulo: "Origem e data", larguraMinima: 200, celula: ({ r }) => <>{r.origem}{r.data && <span className="block">{r.data.slice(0, 10).split("-").reverse().join("/")}</span>}</> },
+                  { chave: "quantidade", titulo: "Quantidade", celula: ({ r }) => <>{r.quantidade ?? "A definir"} {r.unidade ?? ""}</> },
+                  { chave: "custo", titulo: "Custo", alinhamento: "direita", larguraMinima: 160, celula: ({ r }) => r.valor == null ? ({ CATALOGO_NAO_ADOTADO: "Produto ainda não adotado", PRODUTO_NAO_INFORMADO: "Produto não informado", PRODUTO_NAO_ENCONTRADO: "Produto não encontrado", UNIDADE_INCOMPATIVEL: "Unidade incompatível", QUANTIDADE_PENDENTE: "Quantidade pendente", COBERTURA_INSUFICIENTE: "Cobertura insuficiente", SALDO_ZERO: "Sem saldo", ESCOPO_VAZIO: "Sem sítios no escopo", REFERENCIA_INCOMPLETA: "Referência incompleta" } as Record<string, string>)[r.situacao] ?? "Não apurado" : brl(r.valor) },
+                ]} />
               </div>
               <Paginacao
                 paginaAtual={dados.referencias.pagina}

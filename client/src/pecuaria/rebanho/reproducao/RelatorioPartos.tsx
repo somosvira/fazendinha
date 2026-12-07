@@ -11,7 +11,7 @@ import { AjudaCampo } from "../../../components/Dica";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
-import { Panel } from "../../../financeiro/financeiro-ui";
+import { Panel, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { reqV4 } from "./api";
 import { periodoPadrao } from "./periodo-consulta";
 import { registro, textoPreservado } from "./folha-regras";
@@ -198,14 +198,11 @@ export function FolhaRelatorioPartos({ snapshot, operacional = false }: { snapsh
       <p>Observações: {p.observacao ?? "—"}</p>
       <p>Pesagens da matriz: {pesos(p.pesosMatriz)}</p>
       <p>Escore de condição corporal (ECC) da matriz: {p.escoresMatriz.length ? p.escoresMatriz.map(e => `${e.data}: ${e.resultados.map(r => `${({ ESCORE: "Escore", ESCALA_MIN: "Mínimo da escala", ESCALA_MAX: "Máximo da escala", ESCALA_DESCRICAO: "Descrição da escala" } as Record<string, string>)[r.campo] ?? r.campo}: ${textoPreservado(r.valor)}`).join("; ")}; responsável: ${e.responsavel ?? "não informado"}`).join(" · ") : "Não informados"}</p>
-      <table className="mt-3 w-full border-collapse">
-        <thead className="table-header-group"><tr><th className="border p-2">Cria</th><th className="border p-2">Pesos da cria</th><th className="border p-2">Fornecimentos de colostro</th></tr></thead>
-        <tbody>{p.crias.length ? p.crias.map(c => <tr key={c.id} className="break-inside-avoid">
-          <td className="border p-2">{c.ordem} · {textoPreservado(registro(c.filiacaoSnapshot).brincoInformado ?? c.animalId)}<p>Sexo: {c.sexo} · {c.viva ? "Viva" : "Sem vida"}</p>{operacional && c.animalId && <a className="font-semibold underline" href={`/pecuaria/rebanho/animais/${c.animalId}#reproducao`}>Abrir ficha da cria {c.ordem}</a>}</td>
-          <td className="border p-2"><p>Peso informado no nascimento: {registro(c.filiacaoSnapshot).pesoKg == null ? "Não informado" : `${textoPreservado(registro(c.filiacaoSnapshot).pesoKg)} kg`}</p><p>Pesagens vinculadas: {pesos(c.pesos)}</p></td>
-          <td className="border p-2">{c.colostro.length ? c.colostro.map(f => <p key={f.id}>{horarioRelatorio(f.data, f.ocorridoEm, f.horarioEstimado)} · Quantidade: {f.quantidadeLitros == null ? "Não informada" : `${f.quantidadeLitros} L`} · Unidade informada: {f.unidadeInformada ?? "—"} · Método: {f.metodoQualidade ?? "—"} · Brix: {f.qualidadeBrix ?? "—"} · Qualidade: {f.qualidadeClassificacao ?? "—"} · Tipo: {f.tipo ?? "—"} · Forma: {f.forma ?? "—"} · Responsável: {f.responsavel ?? "—"} · Obs.: {f.observacao ?? "—"}</p>) : "Sem fornecimento registrado"}</td>
-        </tr>) : <tr><td colSpan={3} className="border p-2">Sem cria registrada.</td></tr>}</tbody>
-      </table>
+      <div className="mt-3"><TabelaFinanceira documento rotulo={`Crias do parto ${p.id}`} vazio="Sem cria registrada." itens={p.crias} chaveDe={c => c.id} classeLinha={() => "break-inside-avoid"} colunas={[
+        { chave: "cria", titulo: "Cria", principal: true, larguraMinima: 200, celula: c => <>{c.ordem} · {textoPreservado(registro(c.filiacaoSnapshot).brincoInformado ?? c.animalId)}<p>Sexo: {c.sexo} · {c.viva ? "Viva" : "Sem vida"}</p>{operacional && c.animalId && <a className="font-semibold underline" href={`/pecuaria/rebanho/animais/${c.animalId}#reproducao`}>Abrir ficha da cria {c.ordem}</a>}</> },
+        { chave: "pesos", titulo: "Pesos da cria", larguraMinima: 220, celula: c => <><p>Peso informado no nascimento: {registro(c.filiacaoSnapshot).pesoKg == null ? "Não informado" : `${textoPreservado(registro(c.filiacaoSnapshot).pesoKg)} kg`}</p><p>Pesagens vinculadas: {pesos(c.pesos)}</p></> },
+        { chave: "colostro", titulo: "Fornecimentos de colostro", larguraMinima: 320, celula: c => <>{c.colostro.length ? c.colostro.map(f => <p key={f.id}>{horarioRelatorio(f.data, f.ocorridoEm, f.horarioEstimado)} · Quantidade: {f.quantidadeLitros == null ? "Não informada" : `${f.quantidadeLitros} L`} · Unidade informada: {f.unidadeInformada ?? "—"} · Método: {f.metodoQualidade ?? "—"} · Brix: {f.qualidadeBrix ?? "—"} · Qualidade: {f.qualidadeClassificacao ?? "—"} · Tipo: {f.tipo ?? "—"} · Forma: {f.forma ?? "—"} · Responsável: {f.responsavel ?? "—"} · Obs.: {f.observacao ?? "—"}</p>) : "Sem fornecimento registrado"}</> },
+      ]} /></div>
     </section>)}
   </article>;
 }

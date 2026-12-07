@@ -7,6 +7,7 @@
  * Keyframes do mic (mic-pulse/mic-bar/mic-blink) ficam em base.css. */
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import R from "../data/rionovo";
 import { fmtMoney, MiniBarChart } from "./charts";
 import { ActivityPill } from "./ActivityPill";
@@ -20,7 +21,6 @@ import type { Conversa } from "../data/memoria";
 const AI_CARD = "flex flex-col gap-4 border border-border bg-card px-6 py-[22px]";
 const AI_CARD_TITLE = "font-sans text-xl tracking-[-0.005em]";
 const AI_SIGNATURE = "flex items-center gap-2.5 text-[11px] uppercase tracking-[0.18em] text-ink-3";
-const MINI_TABLE = "w-full border-collapse [&_td]:border-b [&_td]:border-[color:var(--rule-soft)] [&_td]:px-2.5 [&_td]:py-2 [&_td]:text-[15px] [&_th]:border-b [&_th]:border-[color:var(--rule-soft)] [&_th]:px-2.5 [&_th]:py-2 [&_th]:text-left [&_th]:text-[11px] [&_th]:font-medium [&_th]:uppercase [&_th]:tracking-[0.14em] [&_th]:text-ink-3 [&_td.r]:text-right [&_td.r]:font-sans [&_td.r]:tabular-nums [&_th.r]:text-right";
 
 /* ===== Reconhecimento de voz (Web Speech API, pt-BR) =====
  * continuous=true + religa no onend enquanto o usuário não clicar em parar:
@@ -129,44 +129,13 @@ function AIResponseTopGasto({ resp }: { resp: any }) {
   return (
     <div className={AI_CARD}>
       <div className={AI_CARD_TITLE}>{resp.table.title}</div>
-      <table className={MINI_TABLE}>
-        <thead>
-          <tr>
-            {resp.table.cols.map((c: string, i: number) => (
-              <th key={i} className={i === resp.table.cols.length - 1 ? "r" : ""}>
-                {c}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {resp.table.rows.map((row: string[], i: number) => (
-            <tr key={i}>
-              {row.map((cell, j) => (
-                <td key={j} className={j === row.length - 1 ? "r" : ""}>
-                  {j === 1 && cell.includes("*invest.*") ? (
-                    <>
-                      {cell.replace(" *invest.*", "")} <span className="invest-tag">Invest.</span>
-                    </>
-                  ) : j === 2 ? (
-                    <ActivityPill
-                      atv={
-                        cell.toLowerCase() === "café"
-                          ? "cafe"
-                          : cell.toLowerCase() === "leite"
-                            ? "leite"
-                            : "outros"
-                      }
-                    />
-                  ) : (
-                    cell
-                  )}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <TabelaFinanceira compacta rotulo={resp.table.title} itens={(resp.table.rows as string[][]).map((row, i) => ({ row, i }))} chaveDe={({ i }) => i}
+        colunas={(resp.table.cols as string[]).map((c, j, cols) => ({ chave: `c${j}`, titulo: c, principal: j === 0, alinhamento: j === cols.length - 1 ? "direita" as const : undefined, celula: ({ row }: { row: string[] }) => {
+          const cell = row[j] ?? "";
+          return j === 1 && cell.includes("*invest.*") ? <>{cell.replace(" *invest.*", "")} <span className="invest-tag">Invest.</span></>
+            : j === 2 ? <ActivityPill atv={cell.toLowerCase() === "café" ? "cafe" : cell.toLowerCase() === "leite" ? "leite" : "outros"} />
+            : cell;
+        } }))} />
       {resp.foot && <div className="caption italic">{resp.foot}</div>}
     </div>
   );
@@ -204,26 +173,10 @@ function AIResponseYesNo({ resp }: { resp: any }) {
         </div>
         <div>
           <div className="eyebrow mb-2">{resp.yesno.caption}</div>
-          <table className={MINI_TABLE}>
-            <tbody>
-              {resp.breakdown.map(([label, val]: [string, number], i: number) => (
-                <tr key={i}>
-                  <td>{label}</td>
-                  <td
-                    className="r"
-                    style={{
-                      color: val < 0 ? "var(--neg)" : "var(--ink)",
-                      fontWeight: i === resp.breakdown.length - 1 ? 500 : 400,
-                      fontSize: i === resp.breakdown.length - 1 ? 18 : 14,
-                    }}
-                  >
-                    {val < 0 ? "−" : "+"}
-                    {fmtMoney(Math.abs(val))}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <TabelaFinanceira compacta rotulo={resp.yesno.caption} itens={(resp.breakdown as [string, number][]).map(([label, val], i, todos) => ({ label, val, i, total: i === todos.length - 1 }))} chaveDe={({ i }) => i} colunas={[
+            { chave: "item", titulo: "Item", principal: true, celula: ({ label }) => label },
+            { chave: "valor", titulo: "Valor", alinhamento: "direita", celula: ({ val, total }) => <span style={{ color: val < 0 ? "var(--neg)" : "var(--ink)", fontWeight: total ? 500 : 400, fontSize: total ? 18 : 14 }}>{val < 0 ? "−" : "+"}{fmtMoney(Math.abs(val))}</span> },
+          ]} />
         </div>
       </div>
     </div>

@@ -38,7 +38,7 @@ import { FormPesagem } from "../forms/FormPesagem";
 import { FormBaixa } from "../forms/FormBaixa";
 import { FormBaixaHistorica } from "../forms/FormBaixaHistorica";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
-import { Button, ErrorBox, hoje, PageHeader, PaginaFinanceira, Pill } from "../../../financeiro/financeiro-ui";
+import { Button, ErrorBox, hoje, PageHeader, PaginaFinanceira, Pill, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
 import { navegarPara } from "../../../router";
 import { podeAcessarArea } from "../../../estoque/navegacao";
@@ -59,7 +59,8 @@ import { SinaisClinicosAnimal } from "../components/SinaisClinicosAnimal";
 import { consultarCarencia, type CarenciaAnimal } from "../sanidade/api";
 import { obterReproducao } from "../reproducao/api";
 import { NutricaoAnimal } from "../nutricao/NutricaoAnimal";
-import { EsqueletoFicha } from "../../../components/Esqueleto";
+import { EsqueletoFicha, EsqueletoFichaCorpo } from "../../../components/Esqueleto";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const ABAS_FICHA = [["geral", "Geral"], ["producao", "Produção"], ["reproducao", "Reprodução"], ["sanidade", "Sanidade"], ["nutricao", "Nutrição"], ["bezerreiro", "Bezerreiro"], ["alertas", "Alertas"]] as const;
 const ICONES_FICHA = {geral: IdCard, producao: Milk, reproducao: GitBranch, sanidade: HeartPulse, nutricao: Leaf, bezerreiro: Baby, alertas: TriangleAlert, cadastro: IdCard};
@@ -267,6 +268,21 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
   }, [animal, id, sitioResumo, refreshToken]);
   const totalAlertas = useResumoAlertasAnimal(animal?.id === id ? animal.id : undefined, propriedadeAlertas, refreshToken);
 
+  // Enquanto a ficha chega, o esqueleto tem a mesma silhueta (trilha, cabeçalho, abas e
+  // corpo): a troca pelo conteúdo não pula a tela.
+  if (!animal && !indisponivel && !erro) return <PaginaFinanceira>
+    <nav aria-label="Navegação" className="pec-breadcrumb">{rotuloVoltar !== "Rebanho" && <><button type="button" onClick={() => navegarPara("/pecuaria/rebanho")}>Rebanho</button><span aria-hidden="true">/</span></>}<button type="button" onClick={onVoltar}>{rotuloVoltar}</button><span aria-hidden="true">/</span><Skeleton className="inline-block h-4 w-16 align-middle" /></nav>
+    <article className="pec-ficha ficha-v4 ficha-animal-geral" role="status" aria-live="polite" aria-busy="true" aria-label="Carregando animal">
+      <span className="sr-only">Carregando animal…</span>
+      <div className="ficha-animal-cabecalho" aria-hidden="true">
+        <img className="ficha-animal-ilustracao" src="/images/pecuaria/vaca.png" width={72} height={72} alt="" />
+        <div className="ficha-animal-identidade"><Skeleton className="h-6 w-56 max-w-full" /><div className="mt-2 flex flex-wrap gap-2"><Skeleton className="h-6 w-16 rounded-full" /><Skeleton className="h-6 w-14 rounded-full" /><Skeleton className="h-6 w-20 rounded-full" /></div></div>
+      </div>
+      <div aria-hidden="true" className="flex gap-5 overflow-hidden border-b border-border py-3">{[16, 20, 22, 18, 18, 16].map((l, i) => <Skeleton key={i} className="h-4 shrink-0" style={{ width: l * 4 }} />)}</div>
+      <div aria-hidden="true" className="mt-4"><EsqueletoFichaCorpo campos={8} /></div>
+    </article>
+  </PaginaFinanceira>;
+
   if (!animal) return <PaginaFinanceira><nav aria-label="Navegação" className="pec-breadcrumb"><button type="button" onClick={onVoltar}>{rotuloVoltar}</button></nav><PageHeader titulo="Animal" /><div className="rebanho-carregamento">
     {indisponivel ? <section className="mt-6 space-y-3 rounded-xl border border-border bg-card p-5" aria-labelledby="animal-indisponivel">
       <h1 id="animal-indisponivel" className="text-xl font-semibold">{getPropriedadeAtiva() == null ? "Animal não encontrado" : "Animal não disponível no sítio selecionado"}</h1>
@@ -453,7 +469,12 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
         </div>
         {animal.historicoCategoriasManuais.length > 0 && <>
           <h3 className="mt-5 text-sm font-semibold uppercase tracking-wider text-ink-3">Trocas manuais</h3>
-          <div className="mt-2 overflow-x-auto"><table className="w-full text-left text-sm consulta-tabela"><thead className="text-ink-3"><tr><th className="py-1 pr-3 font-semibold">Período</th><th className="py-1 pr-3 font-semibold">Categoria</th><th className="py-1 pr-3 font-semibold">Motivo</th><th className="py-1 pr-3 font-semibold">Motivo do encerramento</th></tr></thead><tbody className="divide-y divide-border">{animal.historicoCategoriasManuais.map((h) => <tr key={h.id}><td className="py-1.5 pr-3 whitespace-nowrap">{formatarDataBR(h.desde)} – {h.ate ? formatarDataBR(h.ate) : "atual"}</td><td className="py-1.5 pr-3">{h.categoria.nome}</td><td className="py-1.5 pr-3 break-words">{h.motivo}</td><td className="py-1.5 pr-3 break-words">{h.motivoEncerramento ?? "—"}</td></tr>)}</tbody></table></div>
+          <div className="mt-2 overflow-x-auto"><TabelaFinanceira compacta rotulo="Histórico de categorias manuais" itens={animal.historicoCategoriasManuais} chaveDe={(h) => h.id} colunas={[
+  { chave: "periodo", titulo: "Período", principal: true, celula: (h) => <>{formatarDataBR(h.desde)} – {h.ate ? formatarDataBR(h.ate) : "atual"}</> },
+  { chave: "categoria", titulo: "Categoria", celula: (h) => <>{h.categoria.nome}</> },
+  { chave: "motivo", titulo: "Motivo", celula: (h) => <>{h.motivo}</> },
+  { chave: "motivodoence", titulo: "Motivo do encerramento", celula: (h) => <>{h.motivoEncerramento ?? "—"}</> },
+]} /></div>
         </>}
       </section>{podeLancar && ativo && <div className="flex flex-wrap gap-2"><Button onClick={() => {setCategoriaDetalhe(false);setAlterandoCategoria(true);}}>Alterar categoria</Button>{animal.categoriaOrigem === "MANUAL" && <Button secondary onClick={() => {setCategoriaDetalhe(false);setVoltandoAutomatico(true);}}>Voltar ao automático</Button>}</div>}</DialogContent></Dialog>
 <Dialog open={historicosDetalhe} onOpenChange={setHistoricosDetalhe}><DialogContent className="ficha-dialogo max-w-5xl" aria-describedby={undefined}><DialogHeader><DialogTitle>Histórico de movimentações</DialogTitle></DialogHeader>

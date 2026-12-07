@@ -1,7 +1,7 @@
 import { DatePicker } from "../../../components/DatePicker";
+import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { FileSearch } from "lucide-react";
 import { AjudaCampo } from "@/components/Dica";
-import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { useRef, useState } from "react";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
@@ -238,42 +238,18 @@ export function PreviaHistoricaLeite({ podeLancar }: { podeLancar: boolean }) {
             conciliados; esta prévia não os apaga nem os repete.
           </p>
           <div className="leite-tabela-scroll">
-            <Table semContainer>
-              <TableCaption>Conferência por registro de origem</TableCaption>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Linha</TableHead>
-                  <TableHead>Animal e ordenha</TableHead>
-                  <TableHead>Data</TableHead>
-                  <TableHead>Litros</TableHead>
-                  <TableHead>Conferência</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {previa.linhas
-                  .slice((pagina - 1) * 20, pagina * 20)
-                  .map((l) => (
-                    <TableRow key={l.linha}>
-                      <TableCell>
-                        {l.linha}
-                        <small>{l.origemId}</small>
-                      </TableCell>
-                      <TableCell>
-                        {l.brinco} · {l.ordenha}
-                      </TableCell>
-                      <TableCell>{l.data}</TableCell>
-                      <TableCell>{formatarLitros(l.litros)}</TableCell>
-                      <TableCell>
-                        {rotulo(l.situacao)}
+                        <TabelaFinanceira compacta rotulo="Conferência por registro de origem" itens={previa.linhas.slice((pagina-1)*20,pagina*20)} chaveDe={(l) => l.linha} colunas={[
+              { chave: "linha", titulo: "Linha", resumo: true, larguraMinima: 80, celula: (l) => <>{l.linha}
+                        <small>{l.origemId}</small></> },
+              { chave: "animaleorden", titulo: "Animal e ordenha", principal: true, celula: (l) => <>{l.brinco} · {l.ordenha}</> },
+              { chave: "data", titulo: "Data", resumo: true, celula: (l) => <>{l.data}</> },
+              { chave: "litros", titulo: "Litros", alinhamento: "direita", celula: (l) => <>{formatarLitros(l.litros)}</> },
+              { chave: "conferncia", titulo: "Conferência", larguraFlexivel: true, celula: (l) => <>{rotulo(l.situacao)}
                         <small>{l.motivo}</small>
                         {l.pendencias.length > 0 && (
                           <small>Lactação ainda não conciliada.</small>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-              </TableBody>
-            </Table>
+                        )}</> },
+            ]} />
           </div>
           <div className="leite-form-inline">
             <Button variant="outline" className="leite-secondary"

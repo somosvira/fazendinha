@@ -65,9 +65,9 @@
 .visita-tabela th.contexto-visita-animal { z-index:3;background:var(--fin-table-hover); }
 @media(max-width:1200px) { .visita-grupo{grid-template-columns:22px minmax(170px,1.4fr) minmax(140px,1fr) 70px 125px;gap:12px;padding:18px;} }
 @media(max-width:1050px) { .visita-etapas button{margin-right:12px;padding-right:12px;} .visita-etapas small{display:none;} }
-@media(max-width:900px) { .visita-rodape{left:0;} .shell-wide.pagina-financeira:has(.visita-fluxo){padding-top:56px;} }
+@media(max-width:900px) { .visita-rodape{left:0;} .shell-wide.pagina-financeira:has(.visita-fluxo){padding-top:16px;} }
 @media(max-width:700px) {
- .shell-wide.pagina-financeira:has(.visita-fluxo){padding:56px 12px 180px;}
+ .shell-wide.pagina-financeira:has(.visita-fluxo){padding:16px 12px 180px;}
  .visita-breadcrumb{margin-bottom:13px;}
  .visita-cabecalho{display:block;margin-bottom:15px;}.visita-cabecalho h1{font-size:26px;}.visita-cabecalho p{font-size:14px;}.visita-acoes{margin-top:13px;}
  .visita-etapas{margin-bottom:18px;}.visita-etapas button{padding:12px 5px;margin-right:12px;gap:7px;flex:1;}.visita-etapas strong{font-size:14px;}.visita-etapas .visita-etapa-numero{width:23px;height:23px;font-size:14px;}
@@ -348,3 +348,15 @@
 @media (max-width: 650px) {
   .visita-revisao-painel > .visita-painel-cabecalho { flex-direction: column; gap: 10px; }
 }
+
+/* Tabelas de visita no componente padrão: mantém a identificação do animal e os estados. */
+.visita-tabela-padrao { min-width:0; }
+.visita-tabela-padrao .contexto-visita-animal { font-weight:650; white-space:nowrap; }
+.visita-tabela-padrao .contexto-visita-animal strong { margin-right:8px; font-variant-numeric:tabular-nums; }
+.visita-tabela-padrao .contexto-visita-animal>span { display:inline-block; max-width:140px; overflow:hidden; text-overflow:ellipsis; vertical-align:bottom; }
+.visita-tabela-padrao .contexto-visita-lote { display:inline-block; max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:bottom; }
+.visita-tabela-padrao .visita-badge { white-space:normal; line-height:1.25; }
+.visita-tabela-padrao tr.visita-excluido>td, .visita-tabela-padrao .fin-lista-movel-item.visita-excluido { background:var(--muted); color:var(--muted-foreground); }
+.visita-tabela-padrao .visita-resultado { min-width:0; }
+.visita-tabela-padrao .visita-atencao>p, .visita-tabela-padrao [data-fin-coluna="acoes"] p { white-space:normal; font-size:14px; line-height:1.4; margin:4px 0 0; }
+.visita-tabela-padrao [data-fin-coluna="acoes"] p:empty { display:none; }

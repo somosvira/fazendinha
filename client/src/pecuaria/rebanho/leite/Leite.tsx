@@ -8,9 +8,8 @@ import { DatePicker } from "@/components/DatePicker";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
-import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import { ErrorBox } from "@/financeiro/financeiro-ui";
+import { ErrorBox, TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { SecaoDetalhesLeite } from "./SecaoDetalhesLeite";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -544,28 +543,11 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
                 </div>
               </div>
               <div className="leite-table-scroll">
-                <Table semContainer className="leite-table" aria-label="Medições por animal">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="leite-coluna-numero" scope="col">#</TableHead>
-                      <TableHead scope="col">Animal</TableHead>
-                      <TableHead scope="col">Litros nesta ordenha (L)</TableHead>
-                      <TableHead scope="col">Situação</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {visiveis.map((a, i) => {
-                      const c = celulas.find(
-                        (c) =>
-                          c.animalId === a.animalId && c.posicaoId === posicao,
-                      );
-                      if (!c) return null;
-                      return (
-                        <TableRow key={a.animalId} data-estado={c.estado}>
-                          <TableCell className="leite-coluna-numero">
-                            {(Math.min(pagina, paginas) - 1) * 10 + i + 1}
-                          </TableCell>
-                          <TableCell>
+                <TabelaFinanceira compacta editavel rotulo="Medições por animal"
+                  itens={visiveis.map((a, i) => ({ a, i, c: celulas.find((c) => c.animalId === a.animalId && c.posicaoId === posicao) })).filter((x): x is { a: (typeof visiveis)[number]; i: number; c: NonNullable<typeof x.c> } => !!x.c)}
+                  chaveDe={({ a }) => a.animalId} colunas={[
+                  { chave: "numero", titulo: "#", larguraMinima: 56, resumo: true, celula: ({ i }) => <span className="leite-coluna-numero">{(Math.min(pagina, paginas) - 1) * 10 + i + 1}</span> },
+                  { chave: "animal", titulo: "Animal", principal: true, larguraMinima: 240, celula: ({ a }) => <>
                             <div className="leite-animal">
                               <Milk size={19} />
                               <span>
@@ -616,8 +598,8 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
                                 <CircleMinus size={14} aria-hidden />Excluir do dia
                               </Button>
                             )}
-                          </TableCell>
-                          <TableCell>
+                  </> },
+                  { chave: "litros", titulo: "Litros nesta ordenha (L)", larguraMinima: 200, celula: ({ a, c, i }) => <>
                             <div className="leite-valor">
                               <Input
                                 ref={(el) => {
@@ -715,8 +697,8 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
                                 </Button>
                               )}
                             </div>
-                          </TableCell>
-                          <TableCell>
+                  </> },
+                  { chave: "situacao", titulo: "Situação", larguraMinima: 200, celula: ({ a, c }) => <>
                             {podeLancar ? (
                               <SelectCampo
                                 data-estado={c.estado}
@@ -800,12 +782,8 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
                                 }
                               />
                             )}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
+                  </> },
+                ]} />
               </div>
               {!filtrados.length && (
                 <p className="leite-vazio">

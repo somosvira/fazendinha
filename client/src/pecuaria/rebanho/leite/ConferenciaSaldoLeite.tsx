@@ -1,6 +1,6 @@
 import { AjudaCampo } from "@/components/Dica";
 import { CampoResponsavel, RESPONSAVEL_VAZIO, nomeResponsavel, responsavelParaPayload, type Responsavel, podeEscolherResponsavel } from "../components/CampoResponsavel";
-import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { Button } from "@/components/ui/button";
 import { SecaoDetalhesLeite } from "./SecaoDetalhesLeite";
 import { useEffect, useRef, useState } from "react";
@@ -211,32 +211,12 @@ export function ConferenciaSaldoLeite({
       {aviso && <p role="status">{aviso}</p>}
       {lista && (
         <>
-          <div className="leite-tabela-scroll">
-            <Table semContainer>
-              <TableCaption>Histórico de conferências da data</TableCaption>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Versão</TableHead>
-                  <TableHead>Volume observado</TableHead>
-                  <TableHead>Responsável</TableHead>
-                  <TableHead>Referência e motivo</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {lista.itens.map((c) => (
-                  <TableRow key={c.id}>
-                    <TableCell>{c.versao}</TableCell>
-                    <TableCell>{formatarLitros(c.litrosObservados)}</TableCell>
-                    <TableCell>{c.responsavel}</TableCell>
-                    <TableCell>
-                      {c.referencia}
-                      {c.motivoCorrecao && <small>{c.motivoCorrecao}</small>}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+          <TabelaFinanceira compacta rotulo="Histórico de conferências da data" itens={lista.itens} chaveDe={c => c.id} colunas={[
+            { chave: "versao", titulo: "Versão", principal: true, larguraMinima: 90, celula: c => `Versão ${c.versao}` },
+            { chave: "volume", titulo: "Volume observado", alinhamento: "direita", celula: c => formatarLitros(c.litrosObservados) },
+            { chave: "responsavel", titulo: "Responsável", celula: c => c.responsavel },
+            { chave: "referencia", titulo: "Referência e motivo", larguraFlexivel: true, celula: c => <>{c.referencia}{c.motivoCorrecao && <small className="block">{c.motivoCorrecao}</small>}</> },
+          ]} />
           <div className="leite-form-inline">
             <Button variant="outline" className="leite-secondary"
               disabled={pagina === 1}

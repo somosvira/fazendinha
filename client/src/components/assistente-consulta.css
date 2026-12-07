@@ -579,7 +579,7 @@
 .resposta-dados-tabela td { padding: 9px 18px; border-bottom: 1px solid var(--border); }
 .resposta-dados-tabela tr:last-child td { border-bottom: 0; }
 .resposta-dados-tabela .valor { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.resposta-dados-tabela tr.atraso td:first-child { color: var(--atraso-tom); font-weight: 600; }
+.resposta-dados-tabela tr.atraso td:first-child, .resposta-dados-tabela .fin-lista-movel-item.atraso .fin-lista-movel-titulo { color: var(--atraso-tom); font-weight: 600; }
 .resposta-dados-nota { padding: 8px 18px 12px; font-size: 12px; color: var(--muted-foreground); border-top: 1px solid var(--border); }
 .resposta-dados:not(:has(.resposta-dados-tabela)) { padding-bottom: 16px; }
 @media (max-width: 640px) {

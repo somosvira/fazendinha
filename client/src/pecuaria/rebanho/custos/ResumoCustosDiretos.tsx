@@ -8,7 +8,7 @@ import type { EscopoCustos, ProcedimentoCusto, ParcelaProcedimento } from "./api
 import { Paginacao } from "../ui";
 import { LinkInterno } from "../../../components/LinkInterno";
 import { linkOperacaoFinanceira } from "../../../financeiro/navegacao";
-import { brl } from "../../../financeiro/financeiro-ui";
+import { brl, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { Button } from "../../../components/ui/button";
 import { descricaoCusto } from "./apresentacao";
 import type { Componente, CustosDTO } from "./api";
@@ -70,25 +70,21 @@ export function ResumoCustosDiretos({ mostrarMediaPorTentativa=false, dados, aoM
       {dados.componentesPendentes > 0 && <p>{dados.componentesPendentes} componente(s) com valor pendente.</p>}
     </section>}
     {dados.totalIntegral && comRecorte && <p className="text-sm">Tentativa/protocolo inteiro, sem recorte: {dados.totalIntegral.situacao === "OCULTO" ? "Valores ocultos" : dados.totalIntegral.totalConhecido == null ? "Valor ainda não comprovado" : brl(Number(dados.totalIntegral.totalConhecido))}. O valor acima é o recorte consultado.</p>}
-    {mostrarMediaPorTentativa&&dados.procedimentos&&!!dados.procedimentos.total&&<><div className="overflow-x-auto rounded-lg border border-border"><table className="w-full min-w-[720px] text-left text-sm consulta-tabela"><caption className="sr-only">Custos diretos por fato</caption><thead><tr>{["Data","Fato","Material","Serviço","Total conhecido","Ações"].map(t=><th scope="col" key={t} className="px-3 py-3">{t}</th>)}</tr></thead><tbody>{dados.procedimentos.itens.map(p=><tr key={p.chave} className="border-t border-border"><td className="px-3 py-3">{p.data.split("-").reverse().join("/")}</td><td className="px-3 py-3">{descricaoCusto(p.descricao)}</td><td className="px-3 py-3">{parcela(p.material)}</td><td className="px-3 py-3">{parcela(p.servico)}</td><td className="px-3 py-3">{moeda(p.totalConhecido)}{p.cobertura!=="COMPLETO"&&p.situacao!=="OCULTO"&&<small className="block text-ink-3">Composição {p.cobertura==="PARCIAL"?"parcial":"desconhecida"}</small>}</td><td className="px-3 py-3"><Button disabled={p.tipoFonte==="NUTRICAO"&&!p.fechamentoId} onClick={()=>p.tipoFonte==="NUTRICAO"?p.fechamentoId&&navegarPara(rotaFechamento(p.fechamentoId)):setProcedimento(p)}>Detalhes</Button></td></tr>)}</tbody></table></div>{dados.procedimentos.total>10&&<Paginacao paginaAtual={dados.procedimentos.pagina} totalPaginas={Math.ceil(dados.procedimentos.total/10)} totalItens={dados.procedimentos.total} itensPorPagina={10} onPaginaChange={aoMudarPagina} rotulo="fatos" idSelect="custos-fatos-ficha"/>}</>}
+    {mostrarMediaPorTentativa&&dados.procedimentos&&!!dados.procedimentos.total&&<><div className="overflow-x-auto rounded-lg border border-border"><TabelaFinanceira compacta rotulo="Custos diretos por fato" itens={dados.procedimentos.itens} chaveDe={p=>p.chave} colunas={[{chave:"data",titulo:"Data",resumo:true,celula:p=>p.data.split("-").reverse().join("/")},{chave:"fato",titulo:"Fato",principal:true,larguraMinima:200,celula:p=>descricaoCusto(p.descricao)},{chave:"material",titulo:"Material",alinhamento:"direita",celula:p=>parcela(p.material)},{chave:"servico",titulo:"Serviço",alinhamento:"direita",celula:p=>parcela(p.servico)},{chave:"total",titulo:"Total conhecido",alinhamento:"direita",valor:true,larguraMinima:150,celula:p=><>{moeda(p.totalConhecido)}{p.cobertura!=="COMPLETO"&&p.situacao!=="OCULTO"&&<small className="block text-ink-3">Composição {p.cobertura==="PARCIAL"?"parcial":"desconhecida"}</small>}</>},{chave:"acoes",titulo:"Ações",acoes:true,celula:p=><Button disabled={p.tipoFonte==="NUTRICAO"&&!p.fechamentoId} onClick={()=>p.tipoFonte==="NUTRICAO"?p.fechamentoId&&navegarPara(rotaFechamento(p.fechamentoId)):setProcedimento(p)}>Detalhes</Button>}]} /></div>{dados.procedimentos.total>10&&<Paginacao paginaAtual={dados.procedimentos.pagina} totalPaginas={Math.ceil(dados.procedimentos.total/10)} totalItens={dados.procedimentos.total} itensPorPagina={10} onPaginaChange={aoMudarPagina} rotulo="fatos" idSelect="custos-fatos-ficha"/>}</>}
     {procedimento&&procedimento.tipoFonte!=="NUTRICAO"&&<Dialog open onOpenChange={aberto=>{if(!aberto)setProcedimento(null);}}><DialogContent className="max-w-[min(68rem,calc(100vw-2rem))] max-h-[90vh] overflow-y-auto p-6"><DialogHeader><DialogTitle>Composição do custo</DialogTitle><DialogDescription>{descricaoCusto(procedimento.descricao)} · {procedimento.data.split("-").reverse().join("/")}</DialogDescription></DialogHeader><CustosDiretos {...escopoProcedimento(procedimento)} propriedadeId={propriedadeId} podeLancar={false} mostrarTitulo={false}/></DialogContent></Dialog>}
     {(!mostrarMediaPorTentativa||!dados.procedimentos)&&!!dados.componentes.length && <div className="overflow-x-auto rounded-lg border border-border">
-      <table className="w-full min-w-[780px] text-left text-sm consulta-tabela">
-        <caption className="sr-only">Componentes do custo direto registrado</caption>
-        <thead className="bg-muted/40 text-xs text-ink-3"><tr>{["Data", "Fato de origem", "Componente", "Finalidade", "Situação", "Valor", ...(temAcoes ? ["Ações"] : [])].map(t => <th key={t} scope="col" className="px-3 py-3 font-medium">{t}</th>)}</tr></thead>
-        <tbody className="divide-y divide-border">{dados.componentes.map(i => <tr key={i.chave}>
-          <td className="whitespace-nowrap px-3 py-3">{i.data.split("-").reverse().join("/")}</td>
-          <td className="px-3 py-3">{descricaoCusto(i.descricao)}{i.periodoConsumo && <p className="mt-1 text-xs text-ink-3">Consumo: {i.periodoConsumo.inicio.split("-").reverse().join("/")} a {i.periodoConsumo.fim.split("-").reverse().join("/")}</p>}</td>
-          <td className="px-3 py-3">{i.natureza === "MATERIAL" ? "Material" : "Serviço/procedimento"}</td>
-          <td className="px-3 py-3">{i.finalidade ? rotulos[i.finalidade] ?? i.finalidade : "Finalidade a classificar"}</td>
-          <td className="px-3 py-3"><span className="inline-flex rounded-full border border-border bg-muted/40 px-2 py-1 text-xs">{rotulos[i.estadoFato] ?? i.estadoFato}</span></td>
-          <td className="whitespace-nowrap px-3 py-3 tabular-nums">{dados.situacao === "OCULTO" ? "Valores ocultos" : i.valor != null ? brl(Number(i.valor)) : rotulos[i.estado] ?? i.estado}</td>
-          {temAcoes && <td className="px-3 py-3"><div className="flex flex-col items-start gap-2">
-            {mostrarFato(i) && <LinkInterno aparencia="botao-secundario" area="pecuaria" href={linkFato(i, propriedadeId)}>Ver fato de origem</LinkInterno>}
-            {mostrarOrigem(i) && <LinkInterno aparencia="botao-secundario" area={i.natureza === "SERVICO" ? "financeiro" : "estoque"} href={linkOrigem(i, propriedadeId)}>{i.natureza === "SERVICO" ? "Ver Serviço" : "Ver movimento"}</LinkInterno>}
-          </div></td>}
-        </tr>)}</tbody>
-      </table>
+      <TabelaFinanceira compacta rotulo="Componentes do custo direto registrado" itens={dados.componentes} chaveDe={i => i.chave} colunas={[
+        { chave: "data", titulo: "Data", resumo: true, celula: i => <span className="whitespace-nowrap">{i.data.split("-").reverse().join("/")}</span> },
+        { chave: "fato", titulo: "Fato de origem", principal: true, larguraMinima: 200, celula: i => <>{descricaoCusto(i.descricao)}{i.periodoConsumo && <p className="mt-1 text-xs text-ink-3">Consumo: {i.periodoConsumo.inicio.split("-").reverse().join("/")} a {i.periodoConsumo.fim.split("-").reverse().join("/")}</p>}</> },
+        { chave: "componente", titulo: "Componente", celula: i => i.natureza === "MATERIAL" ? "Material" : "Serviço/procedimento" },
+        { chave: "finalidade", titulo: "Finalidade", celula: i => i.finalidade ? rotulos[i.finalidade] ?? i.finalidade : "Finalidade a classificar" },
+        { chave: "situacao", titulo: "Situação", noTitulo: true, celula: i => <span className="inline-flex rounded-full border border-border bg-muted/40 px-2 py-1 text-xs">{rotulos[i.estadoFato] ?? i.estadoFato}</span> },
+        { chave: "valor", titulo: "Valor", alinhamento: "direita", celula: i => <span className="whitespace-nowrap tabular-nums">{dados.situacao === "OCULTO" ? "Valores ocultos" : i.valor != null ? brl(Number(i.valor)) : rotulos[i.estado] ?? i.estado}</span> },
+        ...(temAcoes ? [{ chave: "acoes", titulo: "Ações", acoes: true, larguraMinima: 180, celula: (i: (typeof dados.componentes)[number]) => <div className="flex flex-col items-start gap-2">
+          {mostrarFato(i) && <LinkInterno aparencia="botao-secundario" area="pecuaria" href={linkFato(i, propriedadeId)}>Ver fato de origem</LinkInterno>}
+          {mostrarOrigem(i) && <LinkInterno aparencia="botao-secundario" area={i.natureza === "SERVICO" ? "financeiro" : "estoque"} href={linkOrigem(i, propriedadeId)}>{i.natureza === "SERVICO" ? "Ver Serviço" : "Ver movimento"}</LinkInterno>}
+        </div> }] : []),
+      ]} />
     </div>}
     {!dados.componentes.length && dados.totalComponentes > 0 && <p>Nenhum componente nesta página.</p>}
     {(!mostrarMediaPorTentativa||!dados.procedimentos)&&dados.totalComponentes > dados.limite && <nav className="flex items-center gap-3" aria-label="Páginas dos componentes">

@@ -1,4 +1,5 @@
 import { ConteudoReferenciaMedicamento, PendenciasMedicamento, type ConferenciaBula, type ReferenciaMedicamento } from "@/estoque/ReferenciaMedicamento";
+import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { rotuloUnidade, type UnidadeMedida } from "@/lib/unidades";
 import { useEffect, useState } from "react";
 import { ChevronDown, Info, MapPin, Plus, Stethoscope, X } from "lucide-react";
@@ -373,12 +374,14 @@ function Aprovacao({ sitio, nomeSitio }: { sitio: number; nomeSitio: string }) {
         {["Pendentes", "Aprovados", "Devolvidos"].map(v => <Button key={v} variant="ghost" aria-pressed={filtro === v} onClick={() => setFiltro(v)}>{v}</Button>)}
       </div><Button variant="outline" onClick={() => atualizar(v => v + 1)}>Atualizar</Button></div>
       {erro ? <p role="alert">{erro}</p> : !fila ? <p role="status">Carregando envios…</p> : <div className="tablet-tabela">
-        <table><thead><tr><th>Vacas</th><th>Aplicação</th><th>Enviado por</th><th>Itens</th><th>Ordenha</th><th>Ação</th></tr></thead>
-          <tbody>{fila.filter(e => situacao(e) === filtro).map(e => <tr key={e.id}>
-            <td>{e.animais.map(nomeAnimal).join(" / ")}</td><td>{dataHora(e.aplicadaEm)}</td><td>{e.autorNome}</td><td>{e.itens.length}</td><td>{situacao(e) === "Aprovados" ? "Aplicações registradas" : "Aviso ativo"}</td><td><Button variant="outline" onClick={() => abrir(e)}>{e.revisadoEm ? "Detalhes" : "Conferir"}</Button></td>
-          </tr>)}
-          {!fila.some(e => situacao(e) === filtro) && <tr><td colSpan={6}>Nenhum envio nesta situação.</td></tr>}</tbody>
-        </table>
+                <TabelaFinanceira compacta rotulo={`Envios do tablet: ${filtro}`} vazio="Nenhum envio nesta situação." itens={fila.filter(e => situacao(e) === filtro)} chaveDe={(e) => e.id} colunas={[
+          { chave: "vacas", titulo: "Vacas", principal: true, celula: (e) => <>{e.animais.map(nomeAnimal).join(" / ")}</> },
+          { chave: "aplicacao", titulo: "Aplicação", resumo: true, celula: (e) => <>{dataHora(e.aplicadaEm)}</> },
+          { chave: "enviadopor", titulo: "Enviado por", celula: (e) => <>{e.autorNome}</> },
+          { chave: "itens", titulo: "Itens", celula: (e) => <>{e.itens.length}</> },
+          { chave: "ordenha", titulo: "Ordenha", celula: (e) => <>{situacao(e) === "Aprovados" ? "Aplicações registradas" : "Aviso ativo"}</> },
+          { chave: "acao", titulo: "Ação", acoes: true, celula: (e) => <><Button variant="outline" onClick={() => abrir(e)}>{e.revisadoEm ? "Detalhes" : "Conferir"}</Button></> },
+        ]} />
       </div>}
     </section>
     <Dialog open={!!aberto} onOpenChange={v => { if (!v && !ocupado) fechar(); }}>

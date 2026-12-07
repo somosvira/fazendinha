@@ -2,7 +2,7 @@ import { DatePicker } from "../components/DatePicker";
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowRight, CalendarDays, CircleAlert, LockKeyhole, RefreshCw, LayoutDashboard, Wallet, ClipboardList, TrendingUp, Layers, Leaf, Scale, Package, Milk } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, CartesianGrid, Legend, ReferenceLine } from "recharts";
-import { Button, ErrorBox, PaginaFinanceira, brl, dataBR } from "../financeiro/financeiro-ui";
+import { Button, ErrorBox, PaginaFinanceira, brl, dataBR, TabelaFinanceira } from "../financeiro/financeiro-ui";
 import { Button as Botao } from "../components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "../components/ui/dialog";
 import { AjudaCampo } from "../components/Dica";
@@ -95,7 +95,7 @@ export function PainelGerencial({ locationRevision = 0, propriedadeId, onPeriodo
           
           {c.mensal.length ? <>
             {c.mensal.some(m => Number(m.entradas) !== 0 || Number(m.saidas) !== 0) ? <div className="ger-grafico" aria-hidden="true"><ResponsiveContainer width="100%" height="100%"><BarChart accessibilityLayer={false} data={c.mensal.map(m => ({...m, nome: `${mesBR(m.mes)}${m.incompleto ? "*" : ""}`, Recebido:Number(m.entradas), Pago:Number(m.saidas)}))} margin={{top:12,right:8,left:0,bottom:5}}><CartesianGrid vertical={false} stroke="var(--ger-borda)" /><XAxis dataKey="nome" tick={{fontSize:12}} interval="preserveStartEnd" /><YAxis width={76} tickFormatter={eixoMonetario} tick={{fontSize:12}} /><ReferenceLine y={0} stroke="var(--ger-suave)" /><Legend /><Bar dataKey="Recebido" fill="var(--ger-verde)" isAnimationActive={false} /><Bar dataKey="Pago" fill="var(--ger-saida)" isAnimationActive={false} /></BarChart></ResponsiveContainer></div> : <p className="ger-caixa-zerado">Entradas e saídas líquidas zeradas neste período.</p>}
-            <div className="ger-tabela" tabIndex={0} role="region" aria-label="Valores mensais do caixa"><table className="consulta-tabela"><caption>Caixa por mês · * mês parcial</caption><thead><tr><th scope="col">Mês</th><th scope="col">Recebido</th><th scope="col">Pago</th></tr></thead><tbody>{c.mensal.map(m => <tr key={m.mes}><th scope="row">{mesBR(m.mes)}{m.incompleto ? " · parcial" : ""}</th><td>{brl(m.entradas)}</td><td>{brl(m.saidas)}</td></tr>)}</tbody></table></div>
+            <div className="ger-tabela"><TabelaFinanceira compacta rotulo="Caixa por mês · * mês parcial" itens={c.mensal} chaveDe={m => m.mes} colunas={[{ chave: "mes", titulo: "Mês", principal: true, celula: m => <>{mesBR(m.mes)}{m.incompleto ? " · parcial" : ""}</> }, { chave: "recebido", titulo: "Recebido", alinhamento: "direita", valor: false, celula: m => brl(m.entradas) }, { chave: "pago", titulo: "Pago", alinhamento: "direita", valor: false, celula: m => brl(m.saidas) }]} /></div>
             {!c.fontes.length && <p className="ger-muted">Sem recebimentos ou pagamentos registrados neste período.</p>}
           </> : <Empty>Sem recebimentos ou pagamentos registrados neste período.</Empty>}
         </>}</BlocoPainel>

@@ -6,7 +6,7 @@ import { SelectCampo } from "@/financeiro/SelectCampo";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Baby, Beef, History, HeartPulse, Leaf, Search, type LucideIcon } from "lucide-react";
 import { Button as BotaoDetalhes } from "../../../components/ui/button";
-import { Button } from "../../../financeiro/financeiro-ui";
+import { Button, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
 import { buscarAuditoriaAnimal, RebanhoApiError } from "../api";
 import type { EntradaAuditoria, FiltrosAuditoriaAnimal, ResultadoAuditoriaAnimal, TransicaoFatoAnimal } from "../types";
@@ -160,13 +160,14 @@ function ConsultaAuditoriaAnimal({ id, recarregarToken, fatos, modo = "tabela", 
       {modo === "visual" ? <LinhaTempoConsulta rotulo="Fatos e alterações do animal" itens={linhas} dataDe={diaLinha} chaveDe={l => l.chave} complementoData={data => <span className="font-normal text-ink-3"> - {dataRelativaFato(data, agora)}</span>} render={linha => {
         const fato = linha.fato; const entrada = linha.entrada;
         return <CartaoConsulta className={`ficha-historico-item ${corEvento(fato?.entidade ?? entrada?.entidade)}`} icon={fato?.Icone ?? History} titulo={fato?.titulo ?? `Alteração · ${entrada?.registro ?? entrada?.entidade}`} acoes={acoesLinha(linha)}><div className="text-sm text-ink">{fato?.detalhe ?? (entrada && resumoAuditoriaLegivel(entrada))}{!fato && <span className="block text-ink-3">{dataLinha(linha)}</span>}</div></CartaoConsulta>;
-      }} /> : <div className="overflow-x-auto"><table className="w-full min-w-[780px] text-center text-sm consulta-tabela"><caption className="sr-only">{fatos ? "Histórico e auditoria dos registros do animal" : "Auditoria dos registros do animal"}</caption>
-        <thead className="bg-surface-2 text-ink-3"><tr>{["Data e hora", "Eixo", "Ação", "Registro afetado", "Responsável", "Detalhes"].map(titulo => <th scope="col" key={titulo} className="px-3 py-2 text-center font-semibold">{titulo}</th>)}</tr></thead>
-        <tbody className="divide-y divide-border">{linhas.map(linha => {
-          const entrada = linha.entrada; const fato = linha.fato; const codigoEixo = fato?.eixo ?? entrada?.eixo; const eixo = codigoEixo ? EIXOS[codigoEixo] : null; const Icone = fato?.Icone ?? eixo?.Icone;
-          return <tr key={linha.chave}><td className="px-3 py-2 text-center">{dataLinha(linha)}</td><td className="px-3 py-2 text-center">{eixo ? <span className="inline-flex items-center gap-2">{Icone && <Icone size={17} aria-hidden className={corEvento(fato?.entidade ?? entrada?.entidade)} />}{eixo.nome}</span> : "Não classificado"}</td><td className="px-3 py-2 text-center">{fato?.titulo ?? entrada?.acaoRotulo ?? entrada?.acao}</td><td className="px-3 py-2 text-center">{fato?.detalhe ?? entrada?.registro ?? (entrada && resumoAuditoriaLegivel(entrada))}</td><td className="px-3 py-2 text-center">{entrada?.usuarioNome ?? "Não informado"}</td><td className="px-3 py-2 text-center">{acoesLinha(linha)}</td></tr>;
-        })}</tbody>
-      </table></div>}
+      }} /> : <div className="overflow-x-auto"><TabelaFinanceira compacta rotulo={fatos ? "Histórico e auditoria dos registros do animal" : "Auditoria dos registros do animal"} itens={linhas.map(linha => { const entrada = linha.entrada; const fato = linha.fato; const codigoEixo = fato?.eixo ?? entrada?.eixo; const eixo = codigoEixo ? EIXOS[codigoEixo] : null; return { linha, entrada, fato, eixo, Icone: fato?.Icone ?? eixo?.Icone }; })} chaveDe={({ linha }) => linha.chave} colunas={[
+          { chave: "data", titulo: "Data e hora", resumo: true, larguraMinima: 150, celula: ({ linha }) => dataLinha(linha) },
+          { chave: "eixo", titulo: "Eixo", larguraMinima: 160, celula: ({ eixo, Icone, fato, entrada }) => eixo ? <span className="inline-flex items-center gap-2">{Icone && <Icone size={17} aria-hidden className={corEvento(fato?.entidade ?? entrada?.entidade)} />}{eixo.nome}</span> : "Não classificado" },
+          { chave: "acao", titulo: "Ação", principal: true, larguraMinima: 180, celula: ({ fato, entrada }) => fato?.titulo ?? entrada?.acaoRotulo ?? entrada?.acao },
+          { chave: "registro", titulo: "Registro afetado", larguraMinima: 220, celula: ({ fato, entrada }) => fato?.detalhe ?? entrada?.registro ?? (entrada && resumoAuditoriaLegivel(entrada)) },
+          { chave: "responsavel", titulo: "Responsável", celula: ({ entrada }) => entrada?.usuarioNome ?? "Não informado" },
+          { chave: "detalhes", titulo: "Detalhes", acoes: true, celula: ({ linha }) => acoesLinha(linha) },
+        ]} /></div>}
       {!linhas.length && !carregando && !erro && <Empty>Nenhum registro de auditoria neste período com os filtros selecionados.</Empty>}
       {resultado && <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm text-ink-3"><span>{total ? `${(pagina - 1) * TAMANHO_PAGINA + 1}–${Math.min(pagina * TAMANHO_PAGINA, total)}` : "0"} de {total} registros{fatos && " de auditoria"}</span><div className="flex items-center gap-2"><Button secondary disabled={pagina <= 1} onClick={() => setConsulta((q) => ({ ...q, pagina: q.pagina - 1 }))}>Anterior</Button><label className="sr-only" htmlFor={`pagina-auditoria-${id}`}>Página da auditoria</label><SelectCampo id={`pagina-auditoria-${id}`} className="h-9 rounded-md border border-border bg-surface px-2 text-ink" value={pagina} onValueChange={(valorSelecionado) => setConsulta((q) => ({ ...q, pagina: Number(valorSelecionado) }))}>{Array.from({ length: paginas }, (_, i) => <option key={i + 1} value={i + 1}>Página {i + 1} de {paginas}</option>)}</SelectCampo><Button secondary disabled={pagina >= paginas} onClick={() => setConsulta((q) => ({ ...q, pagina: q.pagina + 1 }))}>Próxima</Button></div></div>}
     </>}

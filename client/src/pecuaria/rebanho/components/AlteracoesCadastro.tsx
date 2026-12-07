@@ -8,8 +8,7 @@
 
 import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Button, Empty, ErrorBox } from "../../../financeiro/financeiro-ui";
+import { Button, Empty, ErrorBox, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { listarAuditoriaCadastro, RebanhoApiError } from "../api";
 import type { EntidadeCadastro, EntradaAuditoria } from "../types";
 import { EsqueletoLista } from "../../../components/Esqueleto";
@@ -90,13 +89,11 @@ export function AlteracoesCadastro({ entidade, entidadeId, recarregarToken }: { 
             <span className="shrink-0 text-sm text-ink-3">{formatarDataHoraBR(entrada.em)}</span>
           </button>
           {aberto && temAlteracoes && <div className="px-4 pb-4">
-            <Table className="table-fixed" containerLabel={`Alterações: ${entrada.resumo}`}>
-              <colgroup><col className="w-1/4" /><col className="w-[37.5%]" /><col className="w-[37.5%]" /></colgroup>
-              <TableHeader><TableRow><TableHead>Campo</TableHead><TableHead>Antes</TableHead><TableHead>Depois</TableHead></TableRow></TableHeader>
-              <TableBody>
-                {entrada.alteracoes.map((alt) => <TableRow key={alt.campo}><TableCell className="whitespace-normal break-words">{alt.rotulo}</TableCell><TableCell className="whitespace-normal break-words">{alt.antes ?? "—"}</TableCell><TableCell className="whitespace-normal break-words">{alt.depois ?? "—"}</TableCell></TableRow>)}
-              </TableBody>
-            </Table>
+                        <TabelaFinanceira compacta rotulo={`Alterações: ${entrada.resumo}`} itens={entrada.alteracoes} chaveDe={(alt) => alt.campo} colunas={[
+              { chave: "campo", titulo: "Campo", principal: true, celula: (alt) => <>{alt.rotulo}</> },
+              { chave: "antes", titulo: "Antes", celula: (alt) => <>{alt.antes ?? "—"}</> },
+              { chave: "depois", titulo: "Depois", celula: (alt) => <>{alt.depois ?? "—"}</> },
+            ]} />
           </div>}
         </div>;
       })}

@@ -6,7 +6,7 @@ import { ClipboardCheck, Leaf } from "lucide-react";
 import { AjudaCampo } from "@/components/Dica";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, ErrorBox, hoje } from "../../../financeiro/financeiro-ui";
+import { Button, ErrorBox, hoje, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { classeInput, PainelCadastro } from "../../../financeiro/PainelCadastro";
 import { DatePicker } from "../../../components/DatePicker";
 import { buscarLote, listarLotes } from "../api";
@@ -119,7 +119,11 @@ function FormVigencia({ acao, lote, vigenciaId, dietaInicialId, onSalvo, onOcupa
     {acao === "atribuir" && <>
       <EstadoConsulta erro={resumo.erro} carregando={resumo.carregando} recarregar={resumo.carregar} />
       {resumo.dados && <p className="nutricao-nota">Dieta atual: {resumo.dados.vigente ? `${resumo.dados.vigente.dieta.nome} · v${resumo.dados.vigente.dieta.versao}` : "Nenhuma cadastrada"}.</p>}
-      {selecionada && <section><h3>Composição de {selecionada.nome} · v{selecionada.versao}</h3><div className="nutricao-tabela-scroll"><table className="nutricao-tabela consulta-tabela"><thead><tr><th>Ingrediente</th><th>Por animal/dia</th><th>Para {lote.animaisAtivos} animais/dia</th></tr></thead><tbody>{selecionada.itens.map(item => <tr key={item.produtoId}><td>{item.produto?.nome ?? "Produto indisponível"}</td><td>{quantidadeNutricional(item.quantidadeCabecaDia)} {un(item.unidade)}</td><td>{quantidadeNutricional(String(Number(item.quantidadeCabecaDia) * lote.animaisAtivos))} {un(item.unidade)}</td></tr>)}</tbody></table></div></section>}
+      {selecionada && <section><h3>Composição de {selecionada.nome} · v{selecionada.versao}</h3><div className="nutricao-tabela-scroll"><TabelaFinanceira compacta rotulo={`Composição de ${selecionada.nome}`} itens={selecionada.itens} chaveDe={(item) => item.produtoId} colunas={[
+  { chave: "ingrediente", titulo: "Ingrediente", principal: true, celula: (item) => <>{item.produto?.nome ?? "Produto indisponível"}</> },
+  { chave: "poranimaldia", titulo: "Por animal/dia", alinhamento: "direita", celula: (item) => <>{quantidadeNutricional(item.quantidadeCabecaDia)} {un(item.unidade)}</> },
+  { chave: "paraloteani", titulo: `Para ${lote.animaisAtivos} animais/dia`, alinhamento: "direita", celula: (item) => <>{quantidadeNutricional(String(Number(item.quantidadeCabecaDia) * lote.animaisAtivos))} {un(item.unidade)}</> },
+]} /></div></section>}
       {desde && resumo.dados && <p className="nutricao-nota">{desde > hoje() ? `Dieta programada para ${formatarDataBR(desde)}.` : `Início em ${formatarDataBR(desde)}.`} {resumo.dados?.vigente ? "A troca encerra a dieta anterior na data informada." : desde > hoje() ? "Até essa data, o lote continuará sem dieta vigente cadastrada." : "Esta será a dieta do lote a partir da data informada."} A atribuição não confirma consumo nem efetua baixa de estoque.</p>}
       <EstadoConsulta erro={modelo.erro} carregando={modelo.carregando} recarregar={modelo.carregar} />
       {modelo.dados && <p className="nutricao-nota">{!modelo.dados.habilitada ? "Nutrição mensal não habilitada. O consumo segue a conferência de períodos existente." : !configuracao ? "Sem configuração mensal vigente na data informada. O consumo segue a conferência de períodos existente." : <>

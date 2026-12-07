@@ -63,31 +63,32 @@
 .protocolo-situacoes > button[aria-pressed=false]:hover { background: var(--fin-filter-hover); }
 .protocolo-situacoes > button[aria-pressed=true] { background: var(--primary); color: var(--primary-foreground); }
 .protocolo-tabela { overflow-x: auto; min-width: 0; }
-.protocolos-superficie table {
+.protocolos-superficie table:not(.fin-tabela) {
   width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; line-height: 1.45;
   border: 1px solid var(--fin-tag-border);
 }
-.protocolos-superficie table > thead > tr > th {
+.protocolos-superficie table:not(.fin-tabela) > thead > tr > th {
   font-size: 14px; font-weight: 600; color: var(--fin-table-heading);
   background: var(--fin-table-header); padding: 8px 16px; height: 36px;
   border-bottom: 1px solid var(--fin-table-rule);
 }
-.protocolos-superficie table > :is(thead,tbody,tfoot) > tr > :is(th,td):not(:last-child) {
+.protocolos-superficie table:not(.fin-tabela) > :is(thead,tbody,tfoot) > tr > :is(th,td):not(:last-child) {
   border-inline-end: 1px solid var(--fin-tag-border);
 }
-.protocolos-superficie table > tbody > tr > td {
+.protocolos-superficie table:not(.fin-tabela) > tbody > tr > td {
   padding: 12px 16px; min-width: 0; height: 64px; vertical-align: middle;
   border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums;
   overflow-wrap: break-word;
 }
-.protocolos-superficie table > tbody > tr:is(:hover,:focus-within) { background: var(--fin-table-hover); }
-.protocolo-tabela a { font-weight: 600; color: var(--primary); text-underline-offset: 3px; }
+.protocolos-superficie table:not(.fin-tabela) > tbody > tr:is(:hover,:focus-within) { background: var(--fin-table-hover); }
+.protocolo-tabela-padrao { min-width: 0; }
+:is(.protocolo-tabela, .protocolo-tabela-padrao) a { font-weight: 600; color: var(--primary); text-underline-offset: 3px; }
 .protocolo-tabela-dados > thead > tr > th:last-child { text-align: right; }
 .protocolo-tabela-dados > tbody > tr > td[data-label="Ações"] > div { justify-content: flex-end; align-items: center; }
 .protocolo-tabela-dados td[data-label="Ações"] label { min-height: 40px; }
 .protocolo-tabela-dados td[data-label="Ações"] input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--primary); }
-.protocolos-superficie table > tbody > .protocolo-detalhe-linha { background: var(--fin-canvas-sage); }
-.protocolos-superficie table > tbody > .protocolo-detalhe-linha > td { padding: 20px; height: auto; }
+.protocolos-superficie table:not(.fin-tabela) > tbody > .protocolo-detalhe-linha { background: var(--fin-canvas-sage); }
+.protocolos-superficie table:not(.fin-tabela) > tbody > .protocolo-detalhe-linha > td { padding: 20px; height: auto; }
 .protocolo-custos-cards { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
 .protocolo-custos-cards article { border: 1px solid var(--border); padding: 20px; border-radius: 12px; background: var(--secondary); }
 .protocolo-custos-cards article:last-child { background: var(--fin-filter-bg); }
@@ -125,8 +126,8 @@
   .protocolo-tabela thead { display: none; }
   .protocolo-tabela tbody { display: block; }
   .protocolo-tabela tr:not(.protocolo-detalhe-linha) { display: grid; grid-template-columns: 1fr 1fr; padding: 8px; border-bottom: 1px solid var(--border); }
-  .protocolos-superficie .protocolo-tabela table > tbody > tr > td,
-  .protocolos-superficie .protocolo-tabela table > tbody > tr > td:not(:last-child) {
+  .protocolos-superficie .protocolo-tabela table:not(.fin-tabela) > tbody > tr > td,
+  .protocolos-superficie .protocolo-tabela table:not(.fin-tabela) > tbody > tr > td:not(:last-child) {
     border: 0; height: auto; padding: 8px; min-width: 0; overflow-wrap: anywhere;
   }
   .protocolo-tabela td[data-label]:before { display: block; content: attr(data-label); font-size: 14px; color: var(--muted-foreground); margin-bottom: 5px; }
@@ -222,10 +223,10 @@
 :root .app-main .repro-programacao-detalhe [role="tablist"].abas-pasta > [role="tab"][aria-selected]:focus-visible { outline:2px solid var(--ring); outline-offset:-3px; }
 
 /* Mesma escala tipográfica medida na ficha animal. */
-:root .app-main .repro-programacao-detalhe .protocolo-tabela table > thead > tr > th {
+:root .app-main .repro-programacao-detalhe .protocolo-tabela table:not(.fin-tabela) > thead > tr > th {
   font-size:14px; font-weight:600; line-height:1.4;
 }
-:root .app-main .repro-programacao-detalhe .protocolo-tabela table > tbody > tr > td {
+:root .app-main .repro-programacao-detalhe .protocolo-tabela table:not(.fin-tabela) > tbody > tr > td {
   font-size:14px; font-weight:500; line-height:1.45;
 }
 :root .app-main .repro-programacao-detalhe .protocolo-tabela td > a {
@@ -264,11 +265,11 @@
 .pecuaria-content .repro-programacao-detalhe.ficha-animal-geral > .ficha-animal-cabecalho { grid-template-columns:56px minmax(0,1fr); }
 .protocolo-status-inline { display:inline-flex; margin-left:12px; vertical-align:middle; }
 .repro-programacao-detalhe .protocolo-tabela { width:100%; max-width:100%; min-width:0; overflow-x:auto; }
-.repro-programacao-detalhe .protocolo-tabela table { width:100%; table-layout:auto; }
+.repro-programacao-detalhe .protocolo-tabela table:not(.fin-tabela) { width:100%; table-layout:auto; }
 .repro-programacao-detalhe .protocolo-tabela :is(th,td) { white-space:normal; overflow-wrap:anywhere; }
 .repro-programacao-detalhe .protocolo-tabela td[data-label="Ações"] > div { flex-wrap:wrap; }
 @media(max-width:760px) {
- .repro-programacao-detalhe .protocolo-tabela table { min-width:640px; }
+ .repro-programacao-detalhe .protocolo-tabela table:not(.fin-tabela) { min-width:640px; }
  .repro-programacao-detalhe .protocolo-tabela thead { display:table-header-group; }
  .repro-programacao-detalhe .protocolo-tabela tbody { display:table-row-group; }
  .repro-programacao-detalhe .protocolo-tabela tr:not(.protocolo-detalhe-linha) { display:table-row; }

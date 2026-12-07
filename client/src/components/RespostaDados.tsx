@@ -1,4 +1,5 @@
 import type { DadosResposta } from "../api/assistente";
+import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 
 /** Resposta de consulta em formato de dados: título, contexto em uma linha,
  * números com o principal em destaque, uma frase de leitura e a tabela curta. */
@@ -17,12 +18,8 @@ export function RespostaDados({ dados }: { dados: DadosResposta }) {
     </dl>}
     {dados.leitura && <p className="resposta-dados-leitura">{dados.leitura}</p>}
     {dados.tabela && dados.tabela.linhas.length > 0 && <div className="resposta-dados-tabela">
-      <table>
-        <thead><tr>{dados.tabela.colunas.map((c) => <th key={c.titulo} className={c.valor ? "valor" : undefined} scope="col">{c.titulo}</th>)}</tr></thead>
-        <tbody>{dados.tabela.linhas.map((l, i) => <tr key={i} className={l.atraso ? "atraso" : undefined}>
-          {l.celulas.map((celula, j) => <td key={j} className={dados.tabela!.colunas[j]?.valor ? "valor" : undefined}>{celula}</td>)}
-        </tr>)}</tbody>
-      </table>
+      <TabelaFinanceira compacta rotulo={dados.titulo} itens={dados.tabela.linhas.map((l, i) => ({ l, i }))} chaveDe={({ i }) => i} classeLinha={({ l }) => l.atraso ? "atraso" : ""}
+        colunas={dados.tabela.colunas.map((c, j) => ({ chave: `c${j}`, titulo: c.titulo, principal: j === 0, alinhamento: c.valor ? "direita" as const : undefined, celula: ({ l }: { l: (typeof dados.tabela.linhas)[number] }) => c.valor ? <span className="valor">{l.celulas[j]}</span> : l.celulas[j] }))} />
       {dados.tabela.nota && <p className="resposta-dados-nota">{dados.tabela.nota}</p>}
     </div>}
   </article>;

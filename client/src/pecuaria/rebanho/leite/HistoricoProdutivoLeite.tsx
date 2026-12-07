@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AjudaCampo } from "@/components/Dica";
 import { useVisualizacaoConsulta } from "@/components/VisualizacaoConsulta";
-import { ErrorBox } from "../../../financeiro/financeiro-ui";
+import { ErrorBox, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { navegarPara } from "../../../router";
 import { SecaoGeralAnimal } from "../components/SecaoGeralAnimal";
 import { LactacaoIndividual, type LactacaoIndividualProps } from "../reproducao/LactacaoIndividual";
@@ -76,7 +76,13 @@ export function HistoricoProdutivoLeite({ animalId, propriedadeId, recarregarTok
     {!carregando && !erro && dados && <>
       {!registros.length ? <VazioProducao>{busca || situacao !== "todas" ? "Nenhuma aferição corresponde aos filtros" : <>Nenhuma aferição no período</>}</VazioProducao>
       : visualizacao.modo === "visual" ? pontos.length ? <EvolucaoProducaoIndividual pontos={pontos}/> : <VazioProducao>Nenhum volume conhecido para o gráfico. Consulte os registros na tabela.</VazioProducao>
-      : <><div className="producao-tabela" role="region" aria-label="Aferições do animal" tabIndex={0}><table><caption className="sr-only">Aferições do animal</caption><thead><tr><th scope="col">Data</th><th scope="col">Volume conhecido</th><th scope="col">DEL</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead><tbody>{paginaItens.map(d => <tr key={d.participanteId}><td><strong>{dataSanitaria(d.dataOperacional)}</strong></td><td>{formatarLitros(d.totais.litros)}</td><td>{d.del === null ? "Não informado" : `${d.del} dias`}</td><td><span className="producao-situacao">{situacaoDia(d)}</span></td><td><Button onClick={() => setDetalhe(d)}>Detalhes</Button></td></tr>)}</tbody></table></div>
+      : <><TabelaFinanceira compacta rotulo="Aferições do animal" itens={paginaItens} chaveDe={d => d.participanteId} colunas={[
+        { chave: "data", titulo: "Data", principal: true, celula: d => <strong>{dataSanitaria(d.dataOperacional)}</strong> },
+        { chave: "volume", titulo: "Volume conhecido", alinhamento: "direita", celula: d => formatarLitros(d.totais.litros) },
+        { chave: "del", titulo: "DEL", resumo: true, celula: d => d.del === null ? "DEL não informado" : `${d.del} dias` },
+        { chave: "situacao", titulo: "Situação", resumo: true, celula: d => <span className="producao-situacao">{situacaoDia(d)}</span> },
+        { chave: "acoes", titulo: "Ações", acoes: true, celula: d => <Button onClick={() => setDetalhe(d)}>Detalhes</Button> },
+      ]} />
       <nav className="historico-produtivo-paginas" aria-label="Páginas do histórico produtivo"><span>{registros.length} {registros.length === 1 ? "registro" : "registros"} · página {paginaAtual} de {Math.max(1, Math.ceil(registros.length / 10))}</span>{registros.length > 10 && <><Button variant="outline" disabled={paginaAtual === 1} onClick={() => setPagina(paginaAtual - 1)}>Anterior</Button><Button variant="outline" disabled={paginaAtual * 10 >= registros.length} onClick={() => setPagina(paginaAtual + 1)}>Próxima</Button></>}</nav></>}
       <section className="producao-rotina"><h3>Controle individual</h3>
       <dl className="producao-ficha-rotina" role="group" aria-label="Rotina e cobertura do controle individual">

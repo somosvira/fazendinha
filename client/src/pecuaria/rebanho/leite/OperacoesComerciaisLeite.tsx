@@ -1,6 +1,5 @@
-import { Empty } from "@/financeiro/financeiro-ui";
+import { Empty, TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { DatePicker } from "../../../components/DatePicker";
-import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
 import { DialogConsultaLeite as SecaoDetalhesLeite } from "./DialogConsultaLeite";
@@ -280,52 +279,28 @@ export function OperacoesComerciaisLeite({
         tabIndex={0}
         aria-label="Operações de leite por comprador e período"
       >
-        <Table semContainer>
-          <TableCaption>Compradores e períodos</TableCaption>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Operação</TableHead>
-              <TableHead>Período</TableHead>
-              <TableHead>Retirado</TableHead>
-              <TableHead>Situação</TableHead>
-              <TableHead>Ação</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {dados?.itens.map((l) => (
-              <TableRow key={l.id}>
-                <TableCell>
-                  {l.referencia}
+                <TabelaFinanceira compacta rotulo="Compradores e períodos" itens={dados?.itens ?? []} chaveDe={(l) => l.id} colunas={[
+          { chave: "operao", titulo: "Operação", principal: true, celula: (l) => <>{l.referencia}
                   <small>
                     {l.parceiroNome} · {l.id}
-                  </small>
-                </TableCell>
-                <TableCell>
-                  {dataPt(l.inicio)} a {dataPt(l.fim)}
-                </TableCell>
-                <TableCell>{formatarLitros(Number(l.retiradoLitros))}</TableCell>
-                <TableCell>
-                  {l.status === "ABERTA"
+                  </small></> },
+          { chave: "perodo", titulo: "Período", resumo: true, celula: (l) => <>{dataPt(l.inicio)} a {dataPt(l.fim)}</> },
+          { chave: "retirado", titulo: "Retirado", alinhamento: "direita", celula: (l) => <>{formatarLitros(Number(l.retiradoLitros))}</> },
+          { chave: "situao", titulo: "Situação", noTitulo: true, celula: (l) => <>{l.status === "ABERTA"
                     ? "Aberta · preço pendente"
                     : "Fechada"}
                   {l.fechamento?.valorTotal && (
                     <small>{moeda(l.fechamento.valorTotal)}</small>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <Button variant="outline" className="leite-secondary"
+                  )}</> },
+          { chave: "ao", titulo: "Ação", acoes: true, celula: (l) => <><Button variant="outline" className="leite-secondary"
                     type="button"
                     onClick={() => {
                       setSelecionada(l.id);
                       setAcao(null);
                     }}>
                     Ver {l.referencia}
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+                  </Button></> },
+        ]} />
       </div>
       {dados && (
         <div className="leite-form-inline">

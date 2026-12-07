@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
-import { Paginacao } from "@/financeiro/financeiro-ui";
+import { Paginacao, TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
 import { listarAnimais, listarCategorias, obterCatalogos } from "../api";
@@ -35,7 +35,8 @@ function caminhoAnimal(animal: AnimalResumo): string {
 
 export function BuscaAnimais({ aberto, escopo, podeConsultar, podeVerCaminho, onFechar, onAbrir }: Props) {
   const input = useRef<HTMLInputElement>(null);
-  const corpoTabela = useRef<HTMLTableSectionElement>(null);
+  const corpoTabela = useRef<HTMLDivElement>(null);
+  const linhaDe = (indice: number) => corpoTabela.current?.querySelectorAll<HTMLElement>("[data-ancora]")[indice];
   const id = useId();
   const sitioDoShell = getPropriedadeAtiva();
   const [texto, setTexto] = useState("");
@@ -104,7 +105,7 @@ export function BuscaAnimais({ aberto, escopo, podeConsultar, podeVerCaminho, on
     if (!aberto) { setTexto(""); setBusca(""); setFiltros(VAZIOS); setAvancados(FILTROS_AVANCADOS_VAZIOS); setPagina(1); setRetorno(null); setMaisFiltros(false); setEscolhido(null); }
   }, [aberto]);
   useEffect(() => { setSelecionado(0); }, [chave]);
-  useEffect(() => { corpoTabela.current?.children[selecionado]?.scrollIntoView?.({ block: "nearest" }); }, [selecionado]);
+  useEffect(() => { linhaDe(selecionado)?.scrollIntoView?.({ block: "nearest" }); }, [selecionado]);
 
   const mudar = <K extends keyof Filtros>(campo: K, valor: Filtros[K]) => {
     setFiltros(atuais => ({ ...atuais, [campo]: valor }));
@@ -124,7 +125,7 @@ export function BuscaAnimais({ aberto, escopo, podeConsultar, podeVerCaminho, on
       e.preventDefault();
       const proximo = Math.max(0, Math.min(itens.length - 1, selecionado + (e.key === "ArrowDown" ? 1 : -1)));
       setSelecionado(proximo);
-      if (e.target !== input.current) corpoTabela.current?.children[proximo]?.querySelector<HTMLButtonElement>("button")?.focus();
+      if (e.target !== input.current) linhaDe(proximo)?.querySelector<HTMLButtonElement>("button")?.focus();
     } else if (e.key === "Enter" && e.target === input.current) { e.preventDefault(); abrir(itens[selecionado]); }
   };
   const limpar = () => { setTexto(""); setBusca(""); setFiltros(VAZIOS); setAvancados(FILTROS_AVANCADOS_VAZIOS); setPagina(1); input.current?.focus(); };
@@ -147,17 +148,15 @@ export function BuscaAnimais({ aberto, escopo, podeConsultar, podeVerCaminho, on
         </div>
         {erroCatalogos && <div className="busca-animais-aviso" role="status">Não foi possível carregar as opções de lote, sítio e categoria. <Button variant="link" onClick={() => setTentativaCatalogos(v => v + 1)}>Tentar carregar filtros</Button></div>}
         <div className="busca-animais-resultados" aria-busy={carregando}>
-          {carregando ? <p className="busca-animais-estado" role="status">Consultando animais…</p> : erro ? <div className="busca-animais-estado" role="alert"><h3>{erro}</h3><p>Confira sua conexão e tente novamente.</p><Button variant="outline" onClick={() => setTentativa(v => v + 1)}>Tentar novamente</Button></div> : dados && !itens.length ? <div className="busca-animais-estado"><h3>Nenhum animal encontrado</h3><p>Altere o termo ou os filtros para tentar novamente.</p><Button variant="outline" onClick={limpar}>Limpar busca e filtros</Button></div> : <table id={`${id}-tabela`} aria-label="Animais encontrados">
-            <thead><tr>{["Brinco / nome","Situação","Categoria","Reprodução","Produção","Lote",...(sitioDoShell == null ? ["Sítio"] : [])].map(t => <th key={t} scope="col">{t}</th>)}</tr></thead>
-            <tbody ref={corpoTabela}>{itens.map((animal,i) => <tr key={animal.id} data-selecionado={i === selecionado || undefined} onClick={() => abrir(animal)}>
-              <td><button type="button" data-animal-id={animal.id} onFocus={() => setSelecionado(i)} onKeyDown={navegar} onClick={e => { e.stopPropagation(); abrir(animal); }} disabled={podeVerCaminho && !podeVerCaminho(caminhoAnimal(animal))} aria-label={`Ver resumo de ${animal.brinco}${animal.nome ? ` — ${animal.nome}` : ""}`}>{animal.brinco}</button><small>{animal.nome ?? "Nome não informado"}</small></td>
-              <td><span className={`busca-animais-situacao ${animal.situacao === "ATIVO" ? "ativa" : ""}`}>{ROTULO_SITUACAO[animal.situacao]}</span></td>
-              <td>{animal.categoria?.nome ?? "Não informada"}</td>
-              <td>{animal.sexo === "M" ? "Não se aplica" : REPRODUCAO[animal.contextoCartao?.situacaoReprodutiva ?? ""] ?? "Não informada"}</td>
-              <td>{animal.sexo === "M" ? "Não se aplica" : rotuloLactacao(animal.contextoCartao?.produtivo?.situacaoProdutiva)}</td>
-              <td>{animal.lote?.nome ?? "Sem lote"}</td>{sitioDoShell == null && <td>{animal.propriedade?.nome ?? "Não informado"}</td>}
-            </tr>)}</tbody>
-          </table>}
+          {carregando ? <p className="busca-animais-estado" role="status">Consultando animais…</p> : erro ? <div className="busca-animais-estado" role="alert"><h3>{erro}</h3><p>Confira sua conexão e tente novamente.</p><Button variant="outline" onClick={() => setTentativa(v => v + 1)}>Tentar novamente</Button></div> : dados && !itens.length ? <div className="busca-animais-estado"><h3>Nenhum animal encontrado</h3><p>Altere o termo ou os filtros para tentar novamente.</p><Button variant="outline" onClick={limpar}>Limpar busca e filtros</Button></div> : <div id={`${id}-tabela`} ref={corpoTabela}><TabelaFinanceira compacta rotulo="Animais encontrados" itens={itens} chaveDe={animal => animal.id} ancoraDe={animal => `busca-animal-${animal.id}`} onAbrir={abrir} classeLinha={animal => itens[selecionado]?.id === animal.id ? "busca-animais-selecionada" : ""} colunas={[
+            { chave: "animal", titulo: "Brinco / nome", principal: true, larguraMinima: 180, celula: animal => { const i = itens.indexOf(animal); return <span className="busca-animais-identidade"><button type="button" data-animal-id={animal.id} onFocus={() => setSelecionado(i)} onKeyDown={navegar} onClick={e => { e.stopPropagation(); abrir(animal); }} disabled={podeVerCaminho && !podeVerCaminho(caminhoAnimal(animal))} aria-label={`Ver resumo de ${animal.brinco}${animal.nome ? ` — ${animal.nome}` : ""}`}>{animal.brinco}</button><small>{animal.nome ?? "Nome não informado"}</small></span>; } },
+            { chave: "situacao", titulo: "Situação", noTitulo: true, celula: animal => <span className={`busca-animais-situacao ${animal.situacao === "ATIVO" ? "ativa" : ""}`}>{ROTULO_SITUACAO[animal.situacao]}</span> },
+            { chave: "categoria", titulo: "Categoria", resumo: true, celula: animal => animal.categoria?.nome ?? "Não informada" },
+            { chave: "reproducao", titulo: "Reprodução", celula: animal => animal.sexo === "M" ? "Não se aplica" : REPRODUCAO[animal.contextoCartao?.situacaoReprodutiva ?? ""] ?? "Não informada" },
+            { chave: "producao", titulo: "Produção", celula: animal => animal.sexo === "M" ? "Não se aplica" : rotuloLactacao(animal.contextoCartao?.produtivo?.situacaoProdutiva) },
+            { chave: "lote", titulo: "Lote", resumo: true, celula: animal => animal.lote?.nome ?? "Sem lote" },
+            ...(sitioDoShell == null ? [{ chave: "sitio", titulo: "Sítio", celula: (animal: (typeof itens)[number]) => animal.propriedade?.nome ?? "Não informado" }] : []),
+          ]} /></div>}
         </div>
         <footer className="busca-animais-rodape">
           {itens[selecionado] && <span className="sr-only" role="status" aria-atomic="true">{dados?.total} animais encontrados. Selecionado: {itens[selecionado].brinco}{itens[selecionado].nome ? ` — ${itens[selecionado].nome}` : ""}.</span>}

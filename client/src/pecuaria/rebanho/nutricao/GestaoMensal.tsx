@@ -1,6 +1,6 @@
 import { un } from "./quantidades";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Empty, ErrorBox, hoje, Pill } from "../../../financeiro/financeiro-ui";
+import { Button, Empty, ErrorBox, hoje, Pill, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { listarLotes } from "../api";
 import type { Lote } from "../types";
@@ -347,65 +347,14 @@ function RevisaoMensal({
       </p>
       <fieldset disabled={!podeLancar || ocupado || fechado}>
         <div className="mensal-tabela">
-          <table>
-            <thead>
-              <tr>
-                <th>Ingrediente</th>
-                <th>Previsto</th>
-                <th>Já baixado</th>
-                <th>Total revisado</th>
-                <th>Efeito</th>
-                {mes.verValores && <th>Custo registrado</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {mes.itens.map((i) => {
-                const delta =
-                  Number(quantidades[i.produtoId]) - Number(i.confirmada);
-                return (
-                  <tr key={i.produtoId}>
-                    <th scope="row">
-                      {i.nome} · {un(i.unidade)}
-                    </th>
-                    <td>{quantidade(i.prevista)}</td>
-                    <td>{quantidade(i.confirmada)}</td>
-                    <td>
-                      <input
-                        aria-label={`Total revisado de ${i.nome}`}
-                        type="number"
-                        min="0"
-                        step="0.001"
-                        required
-                        value={quantidades[i.produtoId]}
-                        onChange={(e) => {
-                          setQuantidades((q) => ({
-                            ...q,
-                            [i.produtoId]: e.target.value,
-                          }));
-                          mudar();
-                        }}
-                      />
-                    </td>
-                    <td>
-                      {delta === 0
-                        ? "Sem ajuste"
-                        : `${delta > 0 ? "Saída" : "Recompor"} ${quantidade(String(Math.abs(delta)))} ${un(i.unidade)}`}
-                    </td>
-                    {mes.verValores && (
-                      <td>
-                        {i.custo === null
-                          ? "Não apurado"
-                          : Number(i.custo).toLocaleString("pt-BR", {
-                              style: "currency",
-                              currency: "BRL",
-                            })}
-                      </td>
-                    )}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <TabelaFinanceira compacta editavel rotulo="Revisão mensal dos ingredientes" itens={mes.itens.map((i) => ({ i, delta: Number(quantidades[i.produtoId]) - Number(i.confirmada) }))} chaveDe={({ i }) => i.produtoId} colunas={[
+            { chave: "ingrediente", titulo: "Ingrediente", principal: true, larguraMinima: 180, celula: ({ i }) => <>{i.nome} · {un(i.unidade)}</> },
+            { chave: "previsto", titulo: "Previsto", alinhamento: "direita", valor: false, celula: ({ i }) => quantidade(i.prevista) },
+            { chave: "baixado", titulo: "Já baixado", alinhamento: "direita", valor: false, celula: ({ i }) => quantidade(i.confirmada) },
+            { chave: "revisado", titulo: "Total revisado", larguraMinima: 150, celula: ({ i }) => <input aria-label={`Total revisado de ${i.nome}`} type="number" min="0" step="0.001" required value={quantidades[i.produtoId]} onChange={(e) => { setQuantidades((q) => ({ ...q, [i.produtoId]: e.target.value })); mudar(); }} /> },
+            { chave: "efeito", titulo: "Efeito", larguraMinima: 180, celula: ({ i, delta }) => delta === 0 ? "Sem ajuste" : `${delta > 0 ? "Saída" : "Recompor"} ${quantidade(String(Math.abs(delta)))} ${un(i.unidade)}` },
+            ...(mes.verValores ? [{ chave: "custo", titulo: "Custo registrado", alinhamento: "direita" as const, celula: ({ i }: { i: (typeof mes.itens)[number] }) => i.custo === null ? "Não apurado" : Number(i.custo).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) }] : []),
+          ]} />
         </div>
         {mes.itens
           .filter(

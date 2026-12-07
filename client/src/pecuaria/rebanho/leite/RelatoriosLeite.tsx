@@ -9,7 +9,6 @@ import {ResumoRelatorioLeite} from "../../relatorios/ResumoRelatorioLeite";
 import {Dialog,DialogContent,DialogHeader,DialogTitle} from "@/components/ui/dialog";
 import {Input} from "@/components/ui/input";
 import {History,SlidersHorizontal} from "lucide-react";
-import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { ExportacaoProducaoLeite } from "./ExportacaoProducaoLeite";
 import { SecaoDetalhesLeite } from "./SecaoDetalhesLeite";
@@ -20,7 +19,7 @@ import { hojeOperacional, formatarLitros } from "./modelo";
 import { RitmoLeite, type DiaRitmoLeite } from "./RitmoLeite";
 import { DatasQualidade } from "./DatasQualidade";
 import type { AmostraQualidade } from "./qualidade-types";
-import { Empty } from "@/financeiro/financeiro-ui";
+import { Empty, TabelaFinanceira } from "@/financeiro/financeiro-ui";
 interface ListaEmissoes {
   propriedadeId: number | null;
   consolidado?: boolean;
@@ -381,40 +380,13 @@ export function RelatoriosLeite({
 
           {lista.itens.length ? (
             <div className="leite-tabela-scroll">
-              <Table semContainer>
-                <TableCaption>{lista.consolidado ? "Relatórios emitidos em todos os sítios" : "Relatórios emitidos neste sítio"}</TableCaption>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Período</TableHead>
-                    {lista.consolidado && <TableHead>Sítio</TableHead>}
-                    <TableHead>Corte da consulta</TableHead>
-                    <TableHead>Conteúdo</TableHead>
-                    <TableHead>Ação</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {lista.itens.map((i) => (
-                    <TableRow key={i.id}>
-                      <TableCell>
-                        {dataPt(i.inicio)} a {dataPt(i.fim)}
-                      </TableCell>
-                      {lista.consolidado && <TableCell>{i.sitio ?? "—"}</TableCell>}
-                      <TableCell>{new Date(i.corteEm).toLocaleString("pt-BR")}</TableCell>
-                      <TableCell>
-                        {i.valoresIncluidos
-                          ? "Operacional e financeiro"
-                          : "Operacional"}
-                      </TableCell>
-                      <TableCell>
-                        <Button variant="outline" className="leite-secondary"
-                          onClick={() => void abrir(i.id)}>
-                          Abrir relatório de {dataPt(i.inicio)}
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <TabelaFinanceira compacta rotulo={lista.consolidado ? "Relatórios emitidos em todos os sítios" : "Relatórios emitidos neste sítio"} itens={lista.itens} chaveDe={i => i.id} colunas={[
+                { chave: "periodo", titulo: "Período", principal: true, celula: i => <>{dataPt(i.inicio)} a {dataPt(i.fim)}</> },
+                ...(lista.consolidado ? [{ chave: "sitio", titulo: "Sítio", celula: (i: (typeof lista.itens)[number]) => i.sitio ?? "—" }] : []),
+                { chave: "corte", titulo: "Corte da consulta", celula: i => new Date(i.corteEm).toLocaleString("pt-BR") },
+                { chave: "conteudo", titulo: "Conteúdo", celula: i => i.valoresIncluidos ? "Operacional e financeiro" : "Operacional" },
+                { chave: "acao", titulo: "Ação", acoes: true, larguraMinima: 220, celula: i => <Button variant="outline" className="leite-secondary" onClick={() => void abrir(i.id)}>Abrir relatório de {dataPt(i.inicio)}</Button> },
+              ]} />
             </div>
           ) : (
             <Empty>Nenhum relatório emitido neste sítio.</Empty>
@@ -473,29 +445,11 @@ function ConteudoEmissao({ emissao, podeFinanceiro }: { emissao: Emissao; podeFi
       <nav aria-label="Seções da emissão" className="leite-sumario-emissao">{[["producao","Produção"],["estoque","Estoque"],["qualidade","Qualidade"],["destinos","Destinos"],["comercial","Comercial"]].map(([id,nome])=><a key={id} href={`#${ancora(id)}`}>{nome}</a>)}</nav>
       <RitmoLeite dias={s.dados.producao.ritmo} />
       <div className="leite-tabela-scroll">
-        <Table semContainer>
-          <TableCaption>Produção individual preservada</TableCaption>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Animal</TableHead>
-              <TableHead>Litros medidos</TableHead>
-              <TableHead>Medições pendentes</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {s.dados.producao.animais
-              .slice((paginaAnimal - 1) * 50, paginaAnimal * 50)
-              .map((a) => (
-                <TableRow key={a.animalId}>
-                  <TableCell>
-                    {a.brinco ?? "Sem brinco"} · {a.nome ?? "Sem nome"}
-                  </TableCell>
-                  <TableCell>{formatarLitros(a.producao.litros)}</TableCell>
-                  <TableCell>{a.producao.pendentes}</TableCell>
-                </TableRow>
-              ))}
-          </TableBody>
-        </Table>
+                <TabelaFinanceira compacta rotulo="Produção individual preservada" itens={s.dados.producao.animais.slice((paginaAnimal-1)*50,paginaAnimal*50)} chaveDe={(a) => a.animalId} colunas={[
+          { chave: "animal", titulo: "Animal", principal: true, celula: (a) => <>{a.brinco ?? "Sem brinco"} · {a.nome ?? "Sem nome"}</> },
+          { chave: "litrosmedidos", titulo: "Litros medidos", alinhamento: "direita", celula: (a) => <>{formatarLitros(a.producao.litros)}</> },
+          { chave: "mediespende", titulo: "Medições pendentes", celula: (a) => <>{a.producao.pendentes}</> },
+        ]} />
       </div>
       <PaginasPreservadas
         titulo="Animais"
@@ -506,58 +460,15 @@ function ConteudoEmissao({ emissao, podeFinanceiro }: { emissao: Emissao; podeFi
       <div className="leite-secao-visual-cab" id={ancora("estoque")}><h2>Balanço do estoque</h2></div>
       {(
       <div className="leite-tabela-scroll">
-        <Table semContainer>
-          <TableCaption>Balanço do razão de estoque</TableCaption>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Produto</TableHead>
-              <TableHead>Abertura</TableHead>
-              <TableHead>Produção confirmada</TableHead>
-              <TableHead>Vendas</TableHead>
-              <TableHead>Alimentação</TableHead>
-              <TableHead>Descarte</TableHead>
-              <TableHead>Outros movimentos</TableHead>
-              <TableHead>Encerramento calculado</TableHead>
-              <TableHead>Medição física</TableHead>
-              <TableHead>Diferença observada</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {s.dados.balanco.map((b) => (
-              <TableRow key={b.produtoId}>
-                <TableCell>
-                  {b.produtoNome}
-                  {!b.confiavel && <small>Há pendências no lastro.</small>}
-                </TableCell>
-                {[
-                  b.abertura,
-                  b.producaoConfirmada,
-                  b.vendas,
-                  b.interno,
-                  b.descarte,
-                  b.outrosMovimentos,
-                  b.encerramentoRazao,
-                ].map((v, i) => (
-                  <TableCell key={i}>
-                    {formatarLitros(v === null ? null : Number(v))}
-                  </TableCell>
-                ))}
-                <TableCell>
-                  {b.medicaoCampo
-                    ? formatarLitros(Number(b.medicaoCampo.litrosObservados))
-                    : "Não informada"}
-                </TableCell>
-                <TableCell>
-                  {formatarLitros(
-                    b.divergenciaLitros == null
-                      ? null
-                      : Number(b.divergenciaLitros),
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <TabelaFinanceira compacta rotulo="Balanço do razão de estoque" itens={s.dados.balanco} chaveDe={b => b.produtoId} colunas={[
+          { chave: "produto", titulo: "Produto", principal: true, larguraMinima: 160, celula: b => <>{b.produtoNome}{!b.confiavel && <small className="block">Há pendências no lastro.</small>}</> },
+          ...([["abertura", "Abertura"], ["producaoConfirmada", "Produção confirmada"], ["vendas", "Vendas"], ["interno", "Alimentação"], ["descarte", "Descarte"], ["outrosMovimentos", "Outros movimentos"], ["encerramentoRazao", "Encerramento calculado"]] as const).map(([campo, titulo]) => ({
+            chave: campo, titulo, alinhamento: "direita" as const, larguraMinima: 110,
+            celula: (b: (typeof s.dados.balanco)[number]) => formatarLitros(b[campo] === null ? null : Number(b[campo])),
+          })),
+          { chave: "medicao", titulo: "Medição física", alinhamento: "direita", larguraMinima: 110, celula: b => b.medicaoCampo ? formatarLitros(Number(b.medicaoCampo.litrosObservados)) : "Não informada" },
+          { chave: "diferenca", titulo: "Diferença observada", alinhamento: "direita", larguraMinima: 110, celula: b => formatarLitros(b.divergenciaLitros == null ? null : Number(b.divergenciaLitros)) },
+        ]} />
       </div>
       )}
       <div className="leite-balanco-cobertura">Produção medida não confirmada: {formatarLitros(s.cobertura.producaoNaoConfirmadaLitros===null?null:Number(s.cobertura.producaoNaoConfirmadaLitros))}</div>
@@ -620,45 +531,16 @@ function ConteudoEmissao({ emissao, podeFinanceiro }: { emissao: Emissao; podeFi
       />
       <h2 id={ancora("destinos")}>Consumo interno e descarte</h2>
       <div className="leite-tabela-scroll">
-        <Table semContainer>
-          <TableCaption>Saídas internas preservadas</TableCaption>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Data</TableHead>
-              <TableHead>Destino</TableHead>
-              <TableHead>Litros</TableHead>
-              <TableHead>Motivo</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {s.dados.destinos
-              .slice((paginaSaida - 1) * 50, paginaSaida * 50)
-              .map((d) => (
-                <TableRow key={d.id}>
-                  <TableCell>{dataPt(d.data)}</TableCell>
-                  <TableCell>
-                    {d.natureza === "CASA" ? "Retirada para Casa" : d.natureza === "FUNCIONARIOS" ? "Retirada para Funcionários" : d.natureza === "COLOSTRO"
-                      ? "Colostro aos animais"
-                      : ["LEITE_NAO_COMERCIAL", "NAO_COMERCIAL"].includes(d.natureza)
-                        ? "Leite não comercial aos animais"
-                        : d.natureza === "MISTA" ? "Mistura de origens aos animais" : "Leite comum aos animais"}
-                  </TableCell>
-                  <TableCell>{formatarLitros(Number(d.quantidadeLitros))}</TableCell>
-                  <TableCell>Conforme registro do destino</TableCell>
-                </TableRow>
-              ))}
-            {s.dados.descartes
-              .slice((paginaSaida - 1) * 50, paginaSaida * 50)
-              .map((d) => (
-                <TableRow key={d.id}>
-                  <TableCell>{dataPt(d.data)}</TableCell>
-                  <TableCell>Descarte físico</TableCell>
-                  <TableCell>{formatarLitros(Number(d.quantidadeLitros))}</TableCell>
-                  <TableCell>{d.motivo}</TableCell>
-                </TableRow>
-              ))}
-          </TableBody>
-        </Table>
+        <TabelaFinanceira compacta rotulo="Saídas internas preservadas" itens={[
+          ...s.dados.destinos.slice((paginaSaida - 1) * 50, paginaSaida * 50).map(d => ({ id: `destino-${d.id}`, data: d.data, litros: d.quantidadeLitros, motivo: "Conforme registro do destino",
+            destino: d.natureza === "CASA" ? "Retirada para Casa" : d.natureza === "FUNCIONARIOS" ? "Retirada para Funcionários" : d.natureza === "COLOSTRO" ? "Colostro aos animais" : ["LEITE_NAO_COMERCIAL", "NAO_COMERCIAL"].includes(d.natureza) ? "Leite não comercial aos animais" : d.natureza === "MISTA" ? "Mistura de origens aos animais" : "Leite comum aos animais" })),
+          ...s.dados.descartes.slice((paginaSaida - 1) * 50, paginaSaida * 50).map(d => ({ id: `descarte-${d.id}`, data: d.data, litros: d.quantidadeLitros, motivo: d.motivo, destino: "Descarte físico" })),
+        ]} chaveDe={d => d.id} colunas={[
+          { chave: "data", titulo: "Data", resumo: true, celula: d => dataPt(d.data) },
+          { chave: "destino", titulo: "Destino", principal: true, celula: d => d.destino },
+          { chave: "litros", titulo: "Litros", alinhamento: "direita", celula: d => formatarLitros(Number(d.litros)) },
+          { chave: "motivo", titulo: "Motivo", celula: d => d.motivo },
+        ]} />
       </div>
       <PaginasPreservadas
         titulo="Saídas"
@@ -670,10 +552,13 @@ function ConteudoEmissao({ emissao, podeFinanceiro }: { emissao: Emissao; podeFi
       {!!s.dados.comercial?.length && <section aria-label="Retiradas comerciais preservadas">
         <h2>Retiradas comerciais </h2>
 
-        <div className="leite-tabela-scroll" tabIndex={0} aria-label="Retiradas preservadas, com rolagem horizontal"><Table semContainer>
-          <TableCaption>Retiradas comerciais e inversos no período</TableCaption><TableHeader><TableRow><TableHead>Data</TableHead><TableHead>Produto</TableHead><TableHead>Litros</TableHead><TableHead>Movimento</TableHead><TableHead>Venda</TableHead></TableRow></TableHeader>
-          <TableBody>{s.dados.comercial.map(r => <TableRow key={r.movimentoId}><TableCell>{dataPt(r.data)}</TableCell><TableCell>{r.produtoNome}</TableCell><TableCell>{formatarLitros(Number(r.quantidadeLitros))}</TableCell><TableCell>{r.tipo === "ENTRADA" ? "Inverso" : "Retirada"}</TableCell><TableCell>{r.numeroOperacao === null ? "Preço não inferido" : `Nº ${r.numeroOperacao}`}</TableCell></TableRow>)}</TableBody>
-        </Table></div>
+        <div className="leite-tabela-scroll" tabIndex={0} aria-label="Retiradas preservadas, com rolagem horizontal"><TabelaFinanceira compacta rotulo="Retiradas comerciais e inversos no período" itens={s.dados.comercial} chaveDe={(r) => r.movimentoId} colunas={[
+  { chave: "data", titulo: "Data", principal: true, celula: (r) => <>{dataPt(r.data)}</> },
+  { chave: "produto", titulo: "Produto", celula: (r) => <>{r.produtoNome}</> },
+  { chave: "litros", titulo: "Litros", alinhamento: "direita", celula: (r) => <>{formatarLitros(Number(r.quantidadeLitros))}</> },
+  { chave: "movimento", titulo: "Movimento", celula: (r) => <>{r.tipo === "ENTRADA" ? "Inverso" : "Retirada"}</> },
+  { chave: "venda", titulo: "Venda", celula: (r) => <>{r.numeroOperacao === null ? "Preço não inferido" : `Nº ${r.numeroOperacao}`}</> },
+]} /></div>
       </section>}
       {s.dados.operacoesComerciais && <OperacoesPeriodoPreservadas dados={s.dados.operacoesComerciais} valores={s.valores?.operacoesComerciais} />}
       {s.dados.comercialDocumental && (
@@ -760,43 +645,21 @@ function ComercialPreservado({
       <h2>Expedição, aceite e faturamento  </h2>
 
       <div className="leite-tabela-scroll">
-        <Table semContainer>
-          <TableCaption>Entregas e volumes preservados</TableCaption>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Data e comprovante</TableHead>
-              <TableHead>Comprador e venda</TableHead>
-              <TableHead>Expedido</TableHead>
-              <TableHead>Aceito</TableHead>
-              <TableHead>Faturado documentado</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {dados.entregas.slice((pagina - 1) * 50, pagina * 50).map((e) => (
-              <TableRow key={e.id}>
-                <TableCell>
-                  {dataPt(e.data)} · {e.referencia}
-                  <small>{e.produtoNome}</small>
-                </TableCell>
-                <TableCell>
-                  {e.parceiroNome}
+                <TabelaFinanceira compacta rotulo="Entregas e volumes preservados" itens={dados.entregas.slice((pagina - 1) * 50, pagina * 50)} chaveDe={(e) => e.id} colunas={[
+          { chave: "dataecomprov", titulo: "Data e comprovante", principal: true, celula: (e) => <>{dataPt(e.data)} · {e.referencia}
+                  <small>{e.produtoNome}</small></> },
+          { chave: "compradoreve", titulo: "Comprador e venda", resumo: true, celula: (e) => <>{e.parceiroNome}
                   <small>
                     {e.numeroOperacao === null
                       ? "Venda sem número informado"
                       : `Venda #${e.numeroOperacao}`}
-                  </small>
-                </TableCell>
-                <TableCell>{formatarLitros(Number(e.expedidoLitros))}</TableCell>
-                <TableCell>
-                  {formatarLitros(
+                  </small></> },
+          { chave: "expedido", titulo: "Expedido", alinhamento: "direita", celula: (e) => <>{formatarLitros(Number(e.expedidoLitros))}</> },
+          { chave: "aceito", titulo: "Aceito", celula: (e) => <>{formatarLitros(
                     e.volumeAceito === null ? null : Number(e.volumeAceito),
-                  )}
-                </TableCell>
-                <TableCell>{formatarLitros(Number(e.quantidadeFaturadaLitros))}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+                  )}</> },
+          { chave: "faturadodocum", titulo: "Faturado documentado", celula: (e) => <>{formatarLitros(Number(e.quantidadeFaturadaLitros))}</> },
+        ]} />
       </div>
       {valores && (
         <dl className="leite-indicadores">
@@ -897,23 +760,22 @@ function OperacoesPeriodoPreservadas({ dados, valores }: { dados: OperacaoPeriod
 
 
     {!dados.length ? <Empty>Nenhuma operação comercial com período sobreposto ao filtro.</Empty> : <div className="leite-tabela-scroll" tabIndex={0} aria-label="Operações por período integral, com rolagem horizontal">
-      <Table semContainer>
-        <TableCaption>Operações e última versão de fechamento no corte da emissão</TableCaption>
-        <TableHeader><TableRow><TableHead>Comprador e referência</TableHead><TableHead>Período integral</TableHead><TableHead>Abrangência</TableHead><TableHead>Situação</TableHead><TableHead>Venda nº</TableHead><TableHead>Versão do fechamento</TableHead><TableHead>Data financeira</TableHead><TableHead>Estado financeiro</TableHead><TableHead>Volume reconhecido integral (L)</TableHead>{valores && <><TableHead>Preço negociado (BRL/L)</TableHead><TableHead>Ajuste (BRL)</TableHead><TableHead>Valor integral da venda (BRL)</TableHead></>}</TableRow></TableHeader>
-        <TableBody>{linhas.map(o => {
-          const f = o.fechamento;
-          const v = valores?.find(v => v.comercialId === o.id && v.fechamentoId === f?.id);
-          return <TableRow key={o.id}>
-            <TableCell>{o.parceiroNome}<small>{o.referencia}</small></TableCell>
-            <TableCell>{dataPt(o.inicio)} a {dataPt(o.fim)}</TableCell>
-            <TableCell>{o.parcialForaFiltro ? "Abrange datas fora do filtro" : "Integral dentro do filtro"}</TableCell>
-            <TableCell>{o.situacao === "PRECO_PENDENTE" ? "Preço pendente" : o.situacao === "FECHADA" ? "Fechada" : "Inativa"}</TableCell>
-            <TableCell>{f?.numeroOperacao ?? "—"}</TableCell><TableCell>{f?.versao ?? "—"}</TableCell><TableCell>{f ? dataPt(f.data) : "—"}</TableCell><TableCell>{f?.statusFinanceiro ?? "—"}</TableCell>
-            <TableCell>{f ? formatarLitros(Number(f.volumeReconhecidoLitros)) : "Não reconhecido"}</TableCell>
-            {valores && <><TableCell>{v ? `${Number(v.precoUnitario).toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 4, maximumFractionDigits: 4 })}/L` : "—"}</TableCell><TableCell>{v ? dinheiro(v.ajuste) : "—"}</TableCell><TableCell>{v ? dinheiro(v.valorTotal) : "—"}</TableCell></>}
-          </TableRow>;
-        })}</TableBody>
-      </Table>
+      <TabelaFinanceira compacta rotulo="Operações e última versão de fechamento no corte da emissão" itens={linhas} chaveDe={o => o.id} colunas={[
+        { chave: "comprador", titulo: "Comprador e referência", principal: true, larguraMinima: 180, celula: o => <>{o.parceiroNome}<small className="block">{o.referencia}</small></> },
+        { chave: "periodo", titulo: "Período integral", resumo: true, celula: o => <>{dataPt(o.inicio)} a {dataPt(o.fim)}</> },
+        { chave: "abrangencia", titulo: "Abrangência", celula: o => o.parcialForaFiltro ? "Abrange datas fora do filtro" : "Integral dentro do filtro" },
+        { chave: "situacao", titulo: "Situação", noTitulo: true, celula: o => o.situacao === "PRECO_PENDENTE" ? "Preço pendente" : o.situacao === "FECHADA" ? "Fechada" : "Inativa" },
+        { chave: "venda", titulo: "Venda nº", celula: o => o.fechamento?.numeroOperacao ?? "—" },
+        { chave: "versao", titulo: "Versão do fechamento", celula: o => o.fechamento?.versao ?? "—" },
+        { chave: "data", titulo: "Data financeira", celula: o => o.fechamento ? dataPt(o.fechamento.data) : "—" },
+        { chave: "estado", titulo: "Estado financeiro", celula: o => o.fechamento?.statusFinanceiro ?? "—" },
+        { chave: "volume", titulo: "Volume reconhecido integral (L)", alinhamento: "direita", larguraMinima: 150, celula: o => o.fechamento ? formatarLitros(Number(o.fechamento.volumeReconhecidoLitros)) : "Não reconhecido" },
+        ...(valores ? (() => { const valor = (o: (typeof linhas)[number]) => valores.find(v => v.comercialId === o.id && v.fechamentoId === o.fechamento?.id); return [
+          { chave: "preco", titulo: "Preço negociado (BRL/L)", alinhamento: "direita" as const, celula: (o: (typeof linhas)[number]) => { const v = valor(o); return v ? `${Number(v.precoUnitario).toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 4, maximumFractionDigits: 4 })}/L` : "—"; } },
+          { chave: "ajuste", titulo: "Ajuste (BRL)", alinhamento: "direita" as const, celula: (o: (typeof linhas)[number]) => { const v = valor(o); return v ? dinheiro(v.ajuste) : "—"; } },
+          { chave: "total", titulo: "Valor integral da venda (BRL)", alinhamento: "direita" as const, celula: (o: (typeof linhas)[number]) => { const v = valor(o); return v ? dinheiro(v.valorTotal) : "—"; } },
+        ]; })() : []),
+      ]} />
     </div>}
     {linhas.filter(o => o.fechamento?.amostras.length).map(o => <SecaoDetalhesLeite key={o.id} titulo={<>Amostras vinculadas ao fechamento · {o.referencia} · versão {o.fechamento!.versao}</>}>
 
