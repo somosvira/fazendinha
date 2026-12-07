@@ -97,6 +97,7 @@ export function contextoHistorico(ctx: ContextoAssistente) {
         [...u.areas].sort(),
         [...u.flags].sort(),
         [...u.abas].sort(),
+        ...(ctx.canal === "app" ? ["app"] : []),
       ]),
     )
     .digest("hex");

@@ -60,7 +60,8 @@ export async function transcreverAudio(bytes: Uint8Array) {
   try {
     const r = await client.audio.transcriptions.create({ model: env.OPENAI_TRANSCRIBE_MODEL, file: await toFile(bytes, "pergunta.wav", { type: "audio/wav" }), language: "pt", response_format: "json" });
     const texto = r.text.trim();
-    if (!texto || texto.length > 2000) throw new AssistenteError("VALIDACAO", "Não consegui obter uma pergunta de até 2.000 caracteres. Tente um áudio mais curto.");
+    if (!texto) throw new AssistenteError("VALIDACAO", "Não ouvi nenhuma pergunta no áudio. Fale perto do microfone e tente de novo.");
+    if (texto.length > 2000) throw new AssistenteError("VALIDACAO", "Não consegui obter uma pergunta de até 2.000 caracteres. Tente um áudio mais curto.");
     return texto;
   } catch (e) {
     if (e instanceof AssistenteError) throw e;

@@ -42,6 +42,8 @@ const envSchema = z
     // consultas rápidas e guias seguem reais; pergunta livre fica indisponível.
     OPENAI_API_KEY: z.string().optional(),
     OPENAI_MODEL: z.string().trim().min(1).default("gpt-5-nano"),
+    /** Assistente do app do celular: busca os dados, faz contas e escreve a resposta. */
+    OPENAI_APP_MODEL: z.string().trim().min(1).default("gpt-5-mini"),
     OPENAI_TRANSCRIBE_MODEL: z.string().trim().min(1).default("gpt-4o-mini-transcribe"),
     OPENAI_SPEECH_MODEL: z.literal("gpt-4o-mini-tts").default("gpt-4o-mini-tts"),
     // Novo chat de leitura. Não reativa o bot/WhatsApp suspensos.

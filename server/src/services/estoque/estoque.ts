@@ -81,6 +81,50 @@ type DbCusto = Pick<Prisma.TransactionClient, "$queryRaw">;
 
 type DbTemEstoque = Pick<Prisma.TransactionClient, "movimentoEstoque" | "propriedade" | "$queryRaw">;
 
+/** Consumo de cada produto no sítio desde `de` (inclusive): saídas confirmadas,
+ * sem as estornadas nem os inversos de estorno. Também devolve a data do primeiro
+ * movimento do produto no sítio, para a média não contar dias antes de ele existir. */
+export async function consumoPorProduto(f: { propriedadeId: number | null; produtoIds: string[]; de: string }) {
+  if (!f.produtoIds.length) return new Map<string, { consumo: number; primeiroMovimento: string | null }>();
+  // Mesmo escopo do saldo (listarSaldos): estoque único ou por sítio.
+  const sitio = await filtroMovimentoEstoque(prisma, f.propriedadeId);
+  const produtoId = { in: f.produtoIds };
+  const [saidas, primeiros] = await Promise.all([
+    prisma.movimentoEstoque.groupBy({
+      by: ["produtoId"],
+      where: { AND: [sitio, { produtoId, tipo: "SAIDA", status: "CONFIRMADO", reversaoDeId: null, data: { gte: new Date(`${f.de}T00:00:00.000Z`) } }] },
+      _sum: { quantidade: true },
+    }),
+    prisma.movimentoEstoque.groupBy({
+      by: ["produtoId"],
+      where: { AND: [sitio, { produtoId, status: statusSaldoEstoque }] },
+      _min: { data: true },
+    }),
+  ]);
+  return new Map(f.produtoIds.map((id) => [id, {
+    consumo: saidas.find((s) => s.produtoId === id)?._sum.quantidade?.toNumber() ?? 0,
+    primeiroMovimento: primeiros.find((p) => p.produtoId === id)?._min.data?.toISOString().slice(0, 10) ?? null,
+  }]));
+}
+
+/** Totais de entradas, saídas e ajustes por produto num período, sem estornados
+ * nem inversos de estorno: o movimento líquido que de fato aconteceu. */
+export async function totaisMovimentosPorProduto(f: { propriedadeId: number | null; q?: string; de: string; ate: string }) {
+  // Mesmo escopo da lista de movimentações (listarMovimentos).
+  const sitio = await filtroMovimentoPorSitioFato(prisma, f.propriedadeId);
+  const termo = f.q?.trim();
+  return prisma.movimentoEstoque.groupBy({
+    by: ["produtoId", "tipo"],
+    where: { AND: [sitio, {
+      status: "CONFIRMADO", reversaoDeId: null,
+      data: { gte: new Date(`${f.de}T00:00:00.000Z`), lte: new Date(`${f.ate}T23:59:59.999Z`) },
+      ...(termo ? { produto: { nome: { contains: termo, mode: "insensitive" as const } } } : {}),
+    }] },
+    _sum: { quantidade: true },
+    _count: { _all: true },
+  });
+}
+
 // A existência de uma entrada ativa permite tentar a baixa. O lastro e a
 // quantidade disponível são conferidos depois pelo motor de valorização.
 async function filtroTemEstoque(db: DbTemEstoque, propriedadeId: number | null): Promise<Prisma.MovimentoEstoqueWhereInput> {
