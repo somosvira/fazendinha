@@ -34,7 +34,7 @@ import { ROTULO_ORIGEM } from "./rotulos";
 import { getPropriedadeAtiva } from "../propriedadeScope";
 import { EsqueletoLinhas, EsqueletoTabela } from "../components/Esqueleto";
 import { ICONES_TABELA } from "@/components/iconesTabela";
-import { modoAppAtivo } from "../lib/modoApp";
+import { somenteConsulta } from "../lib/modoApp";
 
 const qtd = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 const CAMPO = "h-10 w-full min-w-0 rounded-lg border border-border bg-card px-3 py-2 text-sm";
@@ -112,7 +112,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   const movimentoId = urlEstoque.get("movimentoId") ?? "";
   const catalogo = ABAS_CATALOGO.has(urlEstoque.get("aba") ?? "") ? "catalogo" : null;
   const usuario = getUsuario();
-  const podeCadastrarProduto = !usuario || !!usuario.dono || usuario.flags.includes("lancar");
+  const podeCadastrarProduto = !somenteConsulta() && (!usuario || !!usuario.dono || usuario.flags.includes("lancar"));
   const aba = catalogo ?? (urlEstoque.get("aba") === "produtos" ? "produtos" : urlEstoque.get("aba") === "movimentacoes" || movimentoId ? "movimentacoes" : "produtos");
   const mudarAba = (valor: string) => {
     if (valor !== "produtos" && valor !== "movimentacoes" && valor !== "catalogo") return;
@@ -301,11 +301,9 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   ];
 
   const filtrosAtivos = busca.trim() !== "" || soAbaixoMin || soNegativos;
-  // No app os rótulos curtos deixam as duas ações na mesma linha do celular.
-  const app = modoAppAtivo();
   const acao = <div className="flex flex-wrap gap-2">
-    {podeAjustar && <DropdownMenu><DropdownMenuTrigger asChild><Botao variant="outline"><ArrowLeftRight size={16} aria-hidden="true" />{app ? "Movimentar" : "Movimentar estoque"}<ChevronDown size={14} aria-hidden="true" /></Botao></DropdownMenuTrigger><DropdownMenuContent align="end" className="estoque-menu-acoes">{configuracao?.modo === "POR_SITIO" && <DropdownMenuItem onSelect={() => setTransferindo(true)}>Transferir estoque</DropdownMenuItem>}<DropdownMenuItem onSelect={() => abrirAjusteEstoque()}>Ajustar quantidade</DropdownMenuItem><DropdownMenuItem onSelect={() => setPerdendo(true)}>Registrar perda</DropdownMenuItem></DropdownMenuContent></DropdownMenu>}
-    {podeCadastrarProduto && <Button onClick={() => setCadastrandoProduto(true)}><Plus size={16} /> {app ? "Novo produto" : "Cadastrar produto"}</Button>}
+    {podeAjustar && <DropdownMenu><DropdownMenuTrigger asChild><Botao variant="outline"><ArrowLeftRight size={16} aria-hidden="true" />Movimentar estoque<ChevronDown size={14} aria-hidden="true" /></Botao></DropdownMenuTrigger><DropdownMenuContent align="end" className="estoque-menu-acoes">{configuracao?.modo === "POR_SITIO" && <DropdownMenuItem onSelect={() => setTransferindo(true)}>Transferir estoque</DropdownMenuItem>}<DropdownMenuItem onSelect={() => abrirAjusteEstoque()}>Ajustar quantidade</DropdownMenuItem><DropdownMenuItem onSelect={() => setPerdendo(true)}>Registrar perda</DropdownMenuItem></DropdownMenuContent></DropdownMenu>}
+    {podeCadastrarProduto && <Button onClick={() => setCadastrandoProduto(true)}><Plus size={16} /> Cadastrar produto</Button>}
   </div>;
 
   const edicaoSaldos = useRascunhoConsulta({ centro: centroFiltro, ordem, abaixo: soAbaixoMin, negativos: soNegativos }, { centro: "", ordem: "nome" as Ordem, abaixo: false, negativos: false }, v => { setCentroFiltro(v.centro); setOrdem(v.ordem); setSoAbaixoMin(v.abaixo); setSoNegativos(v.negativos); setPaginaSaldos(1); });

@@ -575,3 +575,17 @@ it("tocar de novo no histórico fecha a lista", async () => {
   await waitFor(() => expect(screen.queryByText("Conversas anteriores")).toBeNull());
   expect(botao.getAttribute("aria-expanded")).toBe("false");
 });
+
+it("trocar para outra aba não interrompe a pergunta em curso", async () => {
+  let responder: (r: api.RespostaAssistente) => void = () => {};
+  vi.mocked(api.consultarAssistente).mockImplementation(() => new Promise((r) => { responder = r; }));
+  const { rerender } = render(<AssistenteConsulta pagina ativo />);
+  await screen.findByRole("button", { name: "Resumo do mês" });
+  perguntar("oi");
+  await waitFor(() => expect(api.consultarAssistente).toHaveBeenCalledTimes(1));
+  rerender(<AssistenteConsulta pagina ativo={false} />);
+  await act(async () => { responder(resposta); });
+  rerender(<AssistenteConsulta pagina ativo />);
+  expect(await screen.findByText("Entradas: R$ 100,00")).toBeTruthy();
+  expect(screen.queryByText(/Solicitação interrompida/)).toBeNull();
+});

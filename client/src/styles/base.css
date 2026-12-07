@@ -1359,3 +1359,12 @@ details[open] > summary:not(:has(svg))::before { transform: rotate(45deg); margi
 }
 /* Fundo opaco para o conteúdo passar por baixo; cabeçalhos com cor própria (Financeiro) mantêm a sua. */
 [data-slot="dialog-content"][data-rolagem="conteudo"] > :is([data-slot="dialog-header"],[data-slot="dialog-footer"]) { background-color: var(--card); }
+
+/* Item aberto por uma notificação (`?foco=`, lib/focoDaUrl.ts): anel de foco
+   por dentro da borda, para não ser cortado por listas com rolagem. Some
+   quando a pessoa toca em outro lugar. */
+[data-foco-aviso] {
+  outline: 3px solid var(--primary);
+  outline-offset: -3px;
+  border-radius: var(--radius, 8px);
+}

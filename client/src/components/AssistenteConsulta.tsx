@@ -871,7 +871,18 @@ export function AssistenteConsulta({
     });
   }, [pagina, ativo, input, anexo, ocupado, audio.ocupado]);
   const responderSaida = (sair: boolean) => { setConfirmarSaida(false); resolverSaida.current?.(sair); resolverSaida.current = null; };
-  useEffect(() => { if (!ativo) { cancelarPendentes(); setModoVoz(false); } }, [ativo]);
+  // Sair da Conversa (para o Radar, por exemplo) para só a voz e o áudio: a
+  // pergunta de texto em curso continua e a resposta espera na aba.
+  useEffect(() => {
+    if (ativo) return;
+    retomarDepoisDaValidacao.current = null;
+    player.current?.pause();
+    player.current = null;
+    setOuvindo(null);
+    voz.encerrar();
+    audio.cancelar();
+    setModoVoz(false);
+  }, [ativo]);
   useEffect(() => {
     if (!ativo || !config || carregandoConfig || abrirHistoricoVersao <= solicitacaoHistorico.current) return;
     solicitacaoHistorico.current = abrirHistoricoVersao;

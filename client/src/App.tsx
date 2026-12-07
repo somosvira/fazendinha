@@ -37,7 +37,12 @@ const PaginaMetas = lazy(() => import("./assistente/PaginaMetas").then(m => ({ d
 const PaginaAssistenteApp = lazy(() => import("./assistente/PaginaAssistenteApp").then(m => ({ default: m.PaginaAssistenteApp })));
 const PaginaIATerrano = lazy(() => import("./assistente/PaginaIATerrano").then(m => ({ default: m.PaginaIATerrano })));
 import { ASSISTENTE_ATIVO } from "./featureFlags";
-import { modoAppAtivo } from "./lib/modoApp";
+import { modoAppAtivo, somenteConsulta } from "./lib/modoApp";
+
+/** Lança quem é dono ou tem a flag; no app do celular ninguém lança. */
+function podeLancarNaSessao(usuario: User): boolean {
+  return !somenteConsulta() && (!!usuario.dono || usuario.flags.includes("lancar"));
+}
 import { iniciarNotificacoes } from "./lib/notificacoesPush";
 import { observarTabelasEmCartoes } from "./lib/tabelasEmCartoes";
 import { AbasApp, TopoApp } from "./components/AppMovel";
@@ -539,7 +544,7 @@ export function App() {
   const rascunhoAtivo = useRascunhoAtivo();
   const rascunhoRelatorioAtivo = useRascunhoRelatorioAtivo();
   const podeVerValores = !!effectiveUser?.dono || !!effectiveUser?.flags.includes("verValores");
-  const podeVerRascunho = podeVerValores && (!!effectiveUser?.dono || !!effectiveUser?.flags.includes("lancar")) && visibleTabs.some((t) => t.id === "lancar");
+  const podeVerRascunho = podeVerValores && (!!effectiveUser && podeLancarNaSessao(effectiveUser)) && visibleTabs.some((t) => t.id === "lancar");
   const podeVerRascunhoRelatorio = podeVerValores && visibleTabs.some((t) => t.id === "relatorio") && (!!effectiveUser?.dono || !!effectiveUser?.flags.includes("exportar"));
   const usuarioId = usuario?.id ?? null;
   useEffect(() => {
@@ -641,27 +646,27 @@ export function App() {
     : tab === "assistente"
     ? <PaginaIATerrano propriedadeId={propAtiva} onAbrirFonte={abrirFonteAssistente} />
     : tab === "pec-rebanho" || tab === "pec-alertas"
-    ? <RebanhoContent podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} />
+    ? <RebanhoContent podeLancar={podeLancarNaSessao(effectiveUser)} />
     : tab === "pec-sanidade"
-    ? <Sanidade podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} />
+    ? <Sanidade podeLancar={podeLancarNaSessao(effectiveUser)} />
     : tab === "pec-reproducao"
-    ? <Reproducao onSelecionarSitio={trocarPropriedade} podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} />
+    ? <Reproducao onSelecionarSitio={trocarPropriedade} podeLancar={podeLancarNaSessao(effectiveUser)} />
     : tab === "pec-relatorios"
-    ? <RelatoriosPecuaria podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} podeFinanceiro={!!effectiveUser.dono || ((effectiveUser.areas ?? []).includes("financeiro") && effectiveUser.flags.includes("verValores"))} podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} />
+    ? <RelatoriosPecuaria podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} podeFinanceiro={!!effectiveUser.dono || ((effectiveUser.areas ?? []).includes("financeiro") && effectiveUser.flags.includes("verValores"))} podeLancar={podeLancarNaSessao(effectiveUser)} />
     : tab === "pec-visitas"
-    ? <Visitas podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} />
+    ? <Visitas podeLancar={podeLancarNaSessao(effectiveUser)} />
     : tab === "pec-nutricao"
-    ? <Nutricao podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} />
+    ? <Nutricao podeLancar={podeLancarNaSessao(effectiveUser)} />
     : tab === "pec-bezerreiro"
-    ? <BezerreiroModulo key={propAtiva ?? "consolidado"} onSelecionarSitio={trocarPropriedade} podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} />
+    ? <BezerreiroModulo key={propAtiva ?? "consolidado"} onSelecionarSitio={trocarPropriedade} podeLancar={podeLancarNaSessao(effectiveUser)} />
     : tab === "pec-leite"
-    ? <LeiteModulo onSelecionarSitio={trocarPropriedade} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} key={propAtiva ?? "consolidado"} podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} podeFinanceiro={!!effectiveUser.dono || ((effectiveUser.areas ?? []).includes("financeiro") && effectiveUser.flags.includes("verValores"))} />
+    ? <LeiteModulo onSelecionarSitio={trocarPropriedade} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} key={propAtiva ?? "consolidado"} podeLancar={podeLancarNaSessao(effectiveUser)} podeFinanceiro={!!effectiveUser.dono || ((effectiveUser.areas ?? []).includes("financeiro") && effectiveUser.flags.includes("verValores"))} />
     : tab === "gerencial"
     ? <PainelGerencial locationRevision={locationRevision} propriedadeId={propAtiva} onPeriodo={periodo=>setDeepLinkFiltros({tab:"gerencial",filtros:{...periodo,...(propAtiva==null?{}:{propriedadeId:String(propAtiva)})}})}/>
     : tab === "estoque"
     ? (parseProdutoEstoqueId(window.location.pathname) ? <ProdutoEstoqueDetalhe key={window.location.pathname} produtoId={parseProdutoEstoqueId(window.location.pathname)!} onSelecionarSitio={trocarPropriedade} /> : <EstoqueContent />)
     : (["dashboard", "gastos", "lancar", "caixinha", "balanco", "cadastros", "plano", "relatorio"] as Tab[]).includes(tab)
-    ? <FinanceiroContent tab={tab} onNav={navegarTab} mostraContas={mostraContas} cobertura={cobertura} mostraBalanco={mostraBalanco} propriedadeId={propAtiva} erroCobertura={erroPrivacidadeFinanceira(privacidadeFinanceira, propAtiva)} recarregarCobertura={() => setRevisaoCobertura(v => v + 1)} podeAbrirOperacao={canAccessTab("lancar")} podeConfigurarModo={isAdmin} podeVerValores={podeVerValores} podeEditarCadastros={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} />
+    ? <FinanceiroContent tab={tab} onNav={navegarTab} mostraContas={mostraContas} cobertura={cobertura} mostraBalanco={mostraBalanco} propriedadeId={propAtiva} erroCobertura={erroPrivacidadeFinanceira(privacidadeFinanceira, propAtiva)} recarregarCobertura={() => setRevisaoCobertura(v => v + 1)} podeAbrirOperacao={canAccessTab("lancar")} podeConfigurarModo={isAdmin} podeVerValores={podeVerValores} podeEditarCadastros={podeLancarNaSessao(effectiveUser)} podeLancar={podeLancarNaSessao(effectiveUser)} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} />
     : (
       <>
         {ASSISTENTE_ATIVO && tab === "ia" && (canSee("ia") ? <IA /> : <GatedTab user={effectiveUser} abaLabel="IA" />)}
@@ -673,7 +678,7 @@ export function App() {
             isAdmin={isAdmin}
             podeCategorias={canSee("plano")}
             podePecuaria={canAccessTab("pec-rebanho")}
-            podeLancarPecuaria={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")}
+            podeLancarPecuaria={podeLancarNaSessao(effectiveUser)}
             podeGerenciarAlertas={!!effectiveUser.dono || (effectiveUser.flags.includes("lancar") && effectiveUser.abas.includes("cadastros"))}
           />
         )}
@@ -748,7 +753,7 @@ export function App() {
         key={`busca:${usuario.id}:${propAtiva ?? "all"}`}
         escopo={propAtiva == null ? "Consolidado · Todos os sítios" : "Sítio selecionado"}
         propriedadeId={propAtiva}
-        podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")}
+        podeLancar={podeLancarNaSessao(effectiveUser)}
         podeVerValores={podeVerValores}
         podeVerCaminho={caminhoDisponivel}
         aberto={buscaAberta}

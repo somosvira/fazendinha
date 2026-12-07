@@ -16,6 +16,7 @@ import { Button, Empty, ErrorBox, PageHeader, PaginaFinanceira, PaginaSemDados, 
 import { dataCurta } from "./lib/relatorios";
 import { NovoRelatorioFinanceiro } from "./NovoRelatorioFinanceiro";
 import { RelatorioFinanceiroDetalhe } from "./RelatorioFinanceiroDetalhe";
+import { somenteConsulta } from "../lib/modoApp";
 
 type Vista = { tipo: "lista" } | { tipo: "novo" } | { tipo: "detalhe"; id: string };
 const vistaDaUrl = (pathname: string): Vista => {
@@ -146,7 +147,8 @@ export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: 
     { chave: "autor", titulo: "Autor", larguraMinima: 140, celula: (r) => r.autor },
     { chave: "acoes", titulo: "", alinhamento: "direita", larguraMinima: podeExportar ? 170 : 60, acoes: true, celula: (r) => <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>{podeExportar && r.status === "CONCLUIDO" && <Button secondary onClick={() => void baixar(r)}><Download size={16} strokeWidth={1.8} aria-hidden="true" /> Baixar PDF</Button>}<ChevronRight size={16} className="hidden text-ink-3 md:inline" aria-hidden="true" /></div> },
   ];
-  const acoes = podeExportar ? <div className="flex flex-wrap gap-2">
+  // No app do celular os relatórios são só para consultar e baixar.
+  const acoes = podeExportar && !somenteConsulta() ? <div className="flex flex-wrap gap-2">
     {(rascunho || trabalho.recuperacao) && <Button secondary onClick={() => void abrirNovo(true)}><FileText size={16} strokeWidth={1.8} aria-hidden="true" /> Continuar rascunho</Button>}
     <Button disabled={iniciando} onClick={pedirNovo} carregando={iniciando}>{!iniciando && <FileText size={16} strokeWidth={1.8} aria-hidden="true" />} {iniciando ? "Iniciando…" : "Novo relatório"}</Button>
   </div> : undefined;

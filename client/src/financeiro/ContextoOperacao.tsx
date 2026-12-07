@@ -10,6 +10,7 @@ import { podeVerValoresFinanceiros } from "./permissoes";
 import { podeAcessarArea } from "../estoque/navegacao";
 import { UNIDADE_EMBALAGEM } from "../estoque/embalagem";
 import { rotuloUnidade } from "../lib/unidades";
+import { modoAppAtivo } from "../lib/modoApp";
 import { MovimentoEstoqueModal } from "../estoque/MovimentoEstoqueModal";
 import { PAPEIS_PARCEIRO, papeisDoParceiro } from "./lib/parceiros";
 import { formatarDocumento } from "./lib/validacao";
@@ -48,7 +49,7 @@ export function ParceiroOperacao({ parceiro }: { parceiro: ParceiroBase | null }
   if (!parceiro) return <span>—</span>;
   return <Contexto titulo={parceiro.nome} icone={<Building2 size={18} aria-hidden />} acionador={parceiro.nome} rotulo={`Informações de ${parceiro.nome}`} classe="operacoes-parceiro-trigger">
     <InformacoesParceiro parceiro={parceiro} />
-    <LinkContexto href={`/financeiro/configuracoes?${new URLSearchParams({ aba: "parceiros", parceiro: parceiro.id })}`}>Ver cadastro do parceiro</LinkContexto>
+    {!modoAppAtivo() && <LinkContexto href={`/financeiro/configuracoes?${new URLSearchParams({ aba: "parceiros", parceiro: parceiro.id })}`}>Ver cadastro do parceiro</LinkContexto>}
   </Contexto>;
 }
 export function ImpactosOperacao({ operacao, revisaoDados = 0 }: { operacao: Operacao; revisaoDados?: number }) {

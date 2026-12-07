@@ -21,9 +21,10 @@ export const ROTA_TABLET = "/pecuaria/sanidade/tablet";
 const MANIFESTO_TABLET = "/pwa/tablet.webmanifest";
 const CHAVE_SESSAO_TABLET = "terrano:janela-tablet";
 
-/** Abas que o app mostra: as do Financeiro, o Estoque e o assistente (recortado para os dois). */
+/** Abas que o app mostra: as do Financeiro, o Estoque e o assistente (recortado para os dois).
+ * As configurações financeiras ficam só no sistema: no celular se consulta e se lança. */
 export const TABS_APP: ReadonlySet<Tab> = new Set<Tab>([
-  "dashboard", "gastos", "lancar", "caixinha", "balanco", "plano", "relatorio", "cadastros", "estoque", "assistente",
+  "dashboard", "gastos", "lancar", "caixinha", "balanco", "relatorio", "estoque", "assistente",
 ]);
 
 let ativo: boolean | null = null;
@@ -48,6 +49,12 @@ export function modoAppAtivo(): boolean {
   if (typeof window === "undefined") return false;
   if (ativo == null) ativo = sessaoMarcada() || (janelaInstalada() && !sessaoMarcada(CHAVE_SESSAO_TABLET));
   return ativo;
+}
+
+/** O app do celular é só de consulta: nenhuma tela oferece lançar, editar,
+ * cadastrar ou transferir, nem para o dono. Quem lança usa o sistema. */
+export function somenteConsulta(): boolean {
+  return modoAppAtivo();
 }
 
 export function tabPermitidaNoApp(tab: Tab): boolean {
