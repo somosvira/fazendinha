@@ -34,6 +34,7 @@ import { executarComGuardaNavegacao } from "./navegacaoGuardada";
 import { parseProdutoEstoqueId } from "./router";
 import { CommandPalette } from "./components/CommandPalette";
 const PaginaMetas = lazy(() => import("./assistente/PaginaMetas").then(m => ({ default: m.PaginaMetas })));
+const PaginaAssistenteApp = lazy(() => import("./assistente/PaginaAssistenteApp").then(m => ({ default: m.PaginaAssistenteApp })));
 const PaginaIATerrano = lazy(() => import("./assistente/PaginaIATerrano").then(m => ({ default: m.PaginaIATerrano })));
 import { ASSISTENTE_ATIVO } from "./featureFlags";
 import { modoAppAtivo } from "./lib/modoApp";
@@ -635,6 +636,8 @@ export function App() {
     ? <GatedTab user={effectiveUser} abaLabel="esta área" />
     : tab === "metas"
     ? <PaginaMetas propriedadeId={propAtiva} onAbrirFonte={abrirFonteAssistente} />
+    : tab === "assistente" && modoAppAtivo()
+    ? <PaginaAssistenteApp propriedadeId={propAtiva} onAbrirFonte={abrirFonteAssistente} />
     : tab === "assistente"
     ? <PaginaIATerrano propriedadeId={propAtiva} onAbrirFonte={abrirFonteAssistente} />
     : tab === "pec-rebanho" || tab === "pec-alertas"

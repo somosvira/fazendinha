@@ -88,7 +88,10 @@ export const ferramentaFinanceiro: FerramentaAssistente = {
     const d = await obterDashboard(ctx.propriedadeId, p.dataInicio, p.dataFim);
     const texto = input.visao === "despesas_categoria"
       ? [cabecalho, "Despesas por categoria · dinheiro realizado:", ...(d.despesasPorCategoria.length ? d.despesasPorCategoria.slice(0, 15).map(c => `${c.categoria}: ${moeda(c.valor)}`) : ["Nenhuma despesa por categoria encontrada nesse período."]), ...(d.despesasPorCategoria.length > 15 ? ["Exibindo as 15 maiores categorias. Confira todas na visão geral."] : [])]
-      : [cabecalho, "Regime: dinheiro realizado (data de caixa).", `Entradas: ${moeda(d.realizado.entradas)}`, `Saídas: ${moeda(d.realizado.saidas)}`, `Resultado realizado: ${moeda(d.realizado.resultado)}`, "Pendências por vencimento no mesmo período:", `A pagar: ${moeda(d.compromissos.aPagar)}`, `A receber: ${moeda(d.compromissos.aReceber)}`];
+      : [cabecalho, "Regime: dinheiro realizado (data de caixa).", `Entradas: ${moeda(d.realizado.entradas)}`, `Saídas: ${moeda(d.realizado.saidas)}`, `Resultado realizado: ${moeda(d.realizado.resultado)}`, "Pendências por vencimento no mesmo período:", `A pagar: ${moeda(d.compromissos.aPagar)}`, `A receber: ${moeda(d.compromissos.aReceber)}`,
+        // Para a IA do app responder "quanto deu o leite", "quanto gastei com ração".
+        "Receitas realizadas por categoria:", ...(d.receitasPorCategoria.length ? d.receitasPorCategoria.slice(0, 15).map(c => `${c.categoria}: ${moeda(c.valor)}`) : ["Nenhuma receita no período."]),
+        "Despesas realizadas por categoria:", ...(d.despesasPorCategoria.length ? d.despesasPorCategoria.slice(0, 15).map(c => `${c.categoria}: ${moeda(c.valor)}`) : ["Nenhuma despesa no período."])];
     texto.push("Transferências entre contas próprias ficam fora do realizado. Estornos abatem o movimento original na data do estorno. O resultado do período não é o saldo atual.");
     let dados: DadosResposta;
     if (input.visao === "despesas_categoria") {

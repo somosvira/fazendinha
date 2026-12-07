@@ -1,4 +1,5 @@
 import { comPropriedade } from "../propriedadeScope";
+import { modoAppAtivo } from "../lib/modoApp";
 
 export type VisaoAssistente =
   | "resumo"
@@ -6,12 +7,15 @@ export type VisaoAssistente =
   | "pagar"
   | "receber"
   | "despesas_categoria";
+/** Consultas rápidas do Estoque, só no app do celular. */
+export type VisaoEstoqueAssistente = "saldo" | "abaixo_minimo" | "movimentos" | "previsao";
 export interface ConfiguracaoAssistente {
   conversaDisponivel: boolean;
   contextoHistorico: string;
   podeEditar?: boolean;
   escopo: { propriedadeId: number | null; nome: string };
   consultas: VisaoAssistente[];
+  consultasEstoque?: VisaoEstoqueAssistente[];
   artigos: { id: string; titulo: string }[];
 }
 /** Resposta de consulta estruturada: números de destaque, leitura e tabela. O texto `resposta` continua sendo a versão falada e copiada. */
@@ -94,6 +98,14 @@ export type EntradaAssistente =
         inicio: string | null;
         fim: string | null;
       };
+    }
+  | {
+      consultaEstoque: {
+        visao: VisaoEstoqueAssistente;
+        produto: string | null;
+        inicio: string | null;
+        fim: string | null;
+      };
     };
 
 async function ler<T>(res: Response): Promise<T> {
@@ -156,6 +168,8 @@ function cabecalhos(
   extras: Record<string, string> = {},
 ) {
   const headers = comPropriedade(extras);
+  // No app do celular o servidor recorta o assistente para Financeiro e Estoque.
+  if (modoAppAtivo()) headers["X-Terrano-Canal"] = "app";
   if (sitio !== undefined) {
     delete headers["X-Propriedade-Id"];
     if (sitio !== null) headers["X-Propriedade-Id"] = String(sitio);

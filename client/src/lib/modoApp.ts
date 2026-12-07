@@ -17,9 +17,9 @@ export const DESTINO_INICIAL_APP = "/financeiro";
 const CHAVE_SESSAO = "terrano:modo-app";
 const MANIFESTO = "/pwa/manifest.webmanifest";
 
-/** Abas que o app mostra: as do Financeiro e o Estoque. */
+/** Abas que o app mostra: as do Financeiro, o Estoque e o assistente (recortado para os dois). */
 export const TABS_APP: ReadonlySet<Tab> = new Set<Tab>([
-  "dashboard", "gastos", "lancar", "caixinha", "balanco", "plano", "relatorio", "cadastros", "estoque",
+  "dashboard", "gastos", "lancar", "caixinha", "balanco", "plano", "relatorio", "cadastros", "estoque", "assistente",
 ]);
 
 let ativo: boolean | null = null;

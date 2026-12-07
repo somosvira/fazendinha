@@ -5,6 +5,7 @@ import {
   BookOpen,
   Check,
   ChevronDown,
+  ChevronRight,
   Copy,
   FileText,
   History,
@@ -51,6 +52,7 @@ import {
   type RespostaAssistente,
   type MensagemSalva,
   type VisaoAssistente,
+  type VisaoEstoqueAssistente,
 } from "../api/assistente";
 import { EVENTO_CONFIGURACAO_GASTOS } from "../financeiro/novo-api";
 import { listarPropriedades, type PropriedadeDTO } from "../api/propriedades";
@@ -62,6 +64,7 @@ import { navegarPara } from "../router";
 import { prepararPrint } from "../lib/midia-assistente";
 import { pausarLocucaoTemporariamente, tocarLocucao } from "../lib/locucao-assistente";
 import { useAudioAssistente } from "./useAudioAssistente";
+import { GravacaoVoz } from "./GravacaoVoz";
 import { useConversaVoz } from "./useConversaVoz";
 import { RespostaDados } from "./RespostaDados";
 import { ConferenciaPesagem } from "./ConferenciaPesagem";
@@ -122,11 +125,78 @@ const CONSULTAS: {
     pergunta: "Quais são as despesas por categoria neste mês?",
   },
 ];
+const CONSULTAS_ESTOQUE: {
+  visao: VisaoEstoqueAssistente;
+  titulo: string;
+  pergunta: string;
+}[] = [
+  { visao: "abaixo_minimo", titulo: "Abaixo do mínimo", pergunta: "Quais produtos estão abaixo do mínimo?" },
+  { visao: "saldo", titulo: "Estoque atual", pergunta: "Como está o estoque hoje?" },
+  { visao: "movimentos", titulo: "Movimentações do mês", pergunta: "O que entrou e saiu do estoque neste mês?" },
+];
+type ConsultaRapida = { chave: string; titulo: string; pergunta: string; entrada: EntradaAssistente };
+/** Consultas rápidas liberadas para o perfil: as do Financeiro e, no app, as do Estoque. */
+function consultasRapidas(config: ConfiguracaoAssistente): ConsultaRapida[] {
+  return [
+    ...CONSULTAS.filter((c) => config.consultas.includes(c.visao)).map((c) => ({
+      chave: c.visao, titulo: c.titulo, pergunta: c.pergunta,
+      entrada: { consulta: { visao: c.visao, inicio: null, fim: null } },
+    })),
+    ...CONSULTAS_ESTOQUE.filter((c) => config.consultasEstoque?.includes(c.visao)).map((c) => ({
+      chave: `estoque-${c.visao}`, titulo: c.titulo, pergunta: c.pergunta,
+      entrada: { consultaEstoque: { visao: c.visao, produto: null, inicio: null, fim: null } },
+    })),
+  ];
+}
+/** No app, só as quatro perguntas mais comuns, na ordem em que aparecem. */
+/** App: altura máxima do campo de pergunta (cerca de 5 linhas). */
+const ALTURA_MAX_CAMPO_APP = 140;
+const CHAVE_CONVERSA_APP = "terrano:assistente-app:conversa";
+function lembrarConversaApp(id: string, sitio: number | null) {
+  try { sessionStorage.setItem(CHAVE_CONVERSA_APP, JSON.stringify({ id, sitio })); } catch { /* armazenamento indisponível */ }
+}
+function esquecerConversaApp() {
+  try { sessionStorage.removeItem(CHAVE_CONVERSA_APP); } catch { /* armazenamento indisponível */ }
+}
+function conversaAppSalva(): { id: string; sitio: number | null } | null {
+  try {
+    const salvo = JSON.parse(sessionStorage.getItem(CHAVE_CONVERSA_APP) ?? "null");
+    return salvo && typeof salvo.id === "string" ? { id: salvo.id, sitio: typeof salvo.sitio === "number" ? salvo.sitio : null } : null;
+  } catch {
+    return null;
+  }
+}
+const SUGESTOES_APP = ["saldo", "pagar", "estoque-saldo", "estoque-abaixo_minimo"];
+function sugestoesIniciais(config: ConfiguracaoAssistente, app: boolean) {
+  const todas = consultasRapidas(config);
+  if (!app) return todas;
+  return SUGESTOES_APP.map((chave) => todas.find((c) => c.chave === chave)).filter((c): c is ConsultaRapida => !!c);
+}
+/** Compara perguntas sem acento, caixa, espaços extras nem pontuação final. */
+const comparavel = (texto: string) =>
+  texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[?!.\s]+$/, "").replace(/\s+/g, " ").trim();
+/** No app, a pergunta igual a uma consulta pronta é respondida pela consulta, sem chamar a IA. */
+function consultaProntaPara(config: ConfiguracaoAssistente, pergunta: string) {
+  const alvo = comparavel(pergunta);
+  return consultasRapidas(config).find((c) => comparavel(c.pergunta) === alvo);
+}
+/** Dois atalhos depois da primeira resposta; no app, um do Financeiro e um do Estoque. */
+function atalhosRapidos(config: ConfiguracaoAssistente, app: boolean, ultima?: EntradaAssistente) {
+  if (!app) return consultasRapidas(config).slice(0, 2);
+  // Não oferece de novo a consulta que acabou de ser respondida.
+  const anterior = ultima ? JSON.stringify(ultima) : null;
+  const todas = consultasRapidas(config).filter((c) => JSON.stringify(c.entrada) !== anterior);
+  return [todas.find((c) => !c.chave.startsWith("estoque-")), todas.find((c) => c.chave.startsWith("estoque-"))].filter((c): c is ConsultaRapida => !!c);
+}
 const acessoRevogado = (e: unknown) =>
   e instanceof Error && "status" in e && [401, 403].includes(Number(e.status));
 export function AssistenteConsulta({
-  onAbrirFonte, pagina = false, perguntaInicial, novaConversaVersao = 0, abrirHistoricoVersao = 0, ativo = true,
-}: { onAbrirFonte?: (url: string, sitio: number | null) => void; pagina?: boolean; perguntaInicial?: string; novaConversaVersao?: number; abrirHistoricoVersao?: number; ativo?: boolean } = {}) {
+  onAbrirFonte, pagina = false, perguntaInicial, novaConversaVersao = 0, abrirHistoricoVersao = 0, ativo = true, app = false,
+}: {
+  onAbrirFonte?: (url: string, sitio: number | null) => void; pagina?: boolean; perguntaInicial?: string; novaConversaVersao?: number; abrirHistoricoVersao?: number; ativo?: boolean;
+  /** App do celular: só Financeiro e Estoque, sem modo editar e sem anexos. */
+  app?: boolean;
+} = {}) {
   const [aberto, setAberto] = useState(pagina);
   const [modoVoz, setModoVoz] = useState(false);
   const [modo, setModo] = useState<"consultar" | "editar">("consultar");
@@ -151,7 +221,15 @@ export function AssistenteConsulta({
   const [carregandoHistorico, setCarregandoHistorico] = useState(false);
   const [erroHistorico, setErroHistorico] = useState<string | null>(null);
   const [copiada, setCopiada] = useState<number | null>(null);
+  /** App: resposta antiga aberta no diálogo de detalhe. */
+  const [detalhe, setDetalhe] = useState<number | null>(null);
   const conversaId = useRef<string>(crypto.randomUUID());
+  /** App: a conversa aberta sobrevive à troca de aba (a tela é desmontada). */
+  const restaurou = useRef(!app);
+  function novoConversaId() {
+    conversaId.current = crypto.randomUUID();
+    if (app) esquecerConversaApp();
+  }
   const emCurso = useRef<AbortController | null>(null);
   const versao = useRef(0);
   const trava = useRef(false);
@@ -212,7 +290,7 @@ export function AssistenteConsulta({
         );
         await validacaoEmCurso.current;
         if (!signal.aborted) {
-          if (resposta.modo === "acesso_negado") conversaId.current = crypto.randomUUID();
+          if (resposta.modo === "acesso_negado") novoConversaId();
           setMensagens((m) =>
             resposta.modo === "acesso_negado"
               ? []
@@ -225,7 +303,7 @@ export function AssistenteConsulta({
       } catch (e) {
         if (!signal.aborted) {
           if (acessoRevogado(e)) {
-            conversaId.current = crypto.randomUUID();
+            novoConversaId();
             setMensagens([]);
           }
           else
@@ -297,11 +375,11 @@ export function AssistenteConsulta({
     setHistorico(null);
     setModoVoz(false);
     setErro(null);
-    conversaId.current = crypto.randomUUID();
+    novoConversaId();
   }
   function novaConversa() {
     cancelarPendentes();
-    conversaId.current = crypto.randomUUID();
+    novoConversaId();
     setModoVoz(false);
     setMensagens([]);
     setInput("");
@@ -332,7 +410,7 @@ export function AssistenteConsulta({
           if (configAnterior.current && configAnterior.current !== assinatura) {
             cancelarPendentes();
             snapshotsSalvos.current.clear();
-            conversaId.current = crypto.randomUUID();
+            novoConversaId();
             setMensagens([]);
             setHistorico(null);
             setErroHistorico(null);
@@ -350,7 +428,7 @@ export function AssistenteConsulta({
           cancelarPendentes();
           snapshotsSalvos.current.clear();
           configAnterior.current = null;
-          conversaId.current = crypto.randomUUID();
+          novoConversaId();
           setConfig(null);
           setMensagens([]);
           setHistorico(null);
@@ -457,7 +535,10 @@ export function AssistenteConsulta({
         revisoes.current.set(id, r.revisao);
         if (configAnterior.current === assinaturaConfig)
           snapshotsSalvos.current.set(id, serializado);
-        if (conversaId.current === id) setErroHistorico(null);
+        if (conversaId.current === id) {
+          setErroHistorico(null);
+          if (app) lembrarConversaApp(id, sitio);
+        }
       })
       .catch((e) => {
         if (conversaId.current === id)
@@ -491,7 +572,7 @@ export function AssistenteConsulta({
         sitio,
       );
       if (!controller.signal.aborted) {
-        if (resposta.modo === "acesso_negado") conversaId.current = crypto.randomUUID();
+        if (resposta.modo === "acesso_negado") novoConversaId();
         setMensagens((m) =>
           resposta.modo === "acesso_negado"
             ? [{ pergunta, resposta }]
@@ -503,7 +584,7 @@ export function AssistenteConsulta({
     } catch (e) {
       if (!controller.signal.aborted) {
         if (acessoRevogado(e)) {
-          conversaId.current = crypto.randomUUID();
+          novoConversaId();
           setMensagens([]);
           setErro(e instanceof Error ? e.message : "Acesso revogado.");
         } else
@@ -532,6 +613,11 @@ export function AssistenteConsulta({
     const pergunta =
       input.trim() ||
       (anexo ? "Explique este documento ou tela no contexto do Terrano." : "");
+    const pronta = app && !anexo && modo === "consultar" && config ? consultaProntaPara(config, pergunta) : undefined;
+    if (pronta) {
+      void enviar(pronta.entrada, pronta.pergunta);
+      return;
+    }
     if (!pergunta || !config?.conversaDisponivel) return;
     void enviar(
       {
@@ -551,6 +637,7 @@ export function AssistenteConsulta({
     );
   }
   async function anexar(arquivo: File) {
+    if (app) return;
     if (bloqueado || !config?.conversaDisponivel || carregandoConfig) return;
     if (
       arquivo.type.startsWith("audio/") ||
@@ -604,6 +691,17 @@ export function AssistenteConsulta({
       if (token === versao.current) setPreparando(false);
     }
   }
+  /** O botão do histórico abre e, tocado de novo, fecha a lista. */
+  function alternarHistorico() {
+    if (historico || carregandoHistorico) {
+      historicoRequest.current?.abort();
+      setCarregandoHistorico(false);
+      setErroHistorico(null);
+      setHistorico(null);
+      return;
+    }
+    void abrirHistorico();
+  }
   async function abrirHistorico() {
     if (!config || carregandoConfig) return;
     historicoRequest.current?.abort();
@@ -625,6 +723,33 @@ export function AssistenteConsulta({
       if (!controller.signal.aborted) setCarregandoHistorico(false);
     }
   }
+  // App: ao voltar para a aba, reabre a conversa que estava aberta neste sítio.
+  useEffect(() => {
+    if (restaurou.current || !config || carregandoConfig) return;
+    restaurou.current = true;
+    const salva = conversaAppSalva();
+    if (!salva || salva.sitio !== sitio || mensagens.length) return;
+    const controller = new AbortController();
+    obterConversaAssistente(salva.id, controller.signal, sitio)
+      .then((r) => {
+        if (controller.signal.aborted || conversaId.current === salva.id) return;
+        conversaId.current = salva.id;
+        revisoes.current.set(salva.id, r.revisao);
+        snapshotsSalvos.current.set(salva.id, JSON.stringify(mensagensPersistiveis(r.mensagens)));
+        setMensagens((atuais) => (atuais.length ? atuais : r.mensagens.map((m) => ({ ...m, cancelada: true }))));
+      })
+      // Conversa apagada ou sem acesso: começa vazia, sem aviso.
+      .catch(() => { if (!controller.signal.aborted) esquecerConversaApp(); });
+    return () => controller.abort();
+  }, [config, carregandoConfig, sitio, mensagens.length]);
+  // App: o campo cresce com o texto até ~5 linhas; depois rola.
+  useLayoutEffect(() => {
+    const campo = inputRef.current;
+    if (!app || !campo) return;
+    campo.style.height = "auto";
+    campo.style.height = `${Math.min(campo.scrollHeight, ALTURA_MAX_CAMPO_APP)}px`;
+    campo.style.overflowY = campo.scrollHeight > ALTURA_MAX_CAMPO_APP ? "auto" : "hidden";
+  }, [app, input, audio.gravando, audio.preparando]);
   async function carregarConversa(id: string) {
     if (!config || carregandoConfig) return;
     historicoRequest.current?.abort();
@@ -637,6 +762,7 @@ export function AssistenteConsulta({
       const r = await obterConversaAssistente(id, controller.signal, sitio);
       if (!controller.signal.aborted) {
         conversaId.current = id;
+        if (app) lembrarConversaApp(id, sitio);
         revisoes.current.set(id, r.revisao);
         snapshotsSalvos.current.set(
           id,
@@ -744,7 +870,7 @@ export function AssistenteConsulta({
     solicitacaoHistorico.current = abrirHistoricoVersao;
     voz.encerrar();
     setModoVoz(false);
-    void abrirHistorico();
+    alternarHistorico();
   }, [abrirHistoricoVersao, ativo, config, carregandoConfig]);
 
   const seletorModo = (
@@ -769,6 +895,42 @@ export function AssistenteConsulta({
       ))}
     </div>
   );
+  function abrirFonte(url: string, propriedadeId: number | null) {
+    cancelarPendentes();
+    setAberto(false);
+    setDetalhe(null);
+    if (onAbrirFonte) onAbrirFonte(url, propriedadeId);
+    else navegarPara(url);
+  }
+  /** App: a resposta num cartão só, com o atalho para a tela de origem no rodapé. */
+  function respostaApp(resposta: RespostaAssistente) {
+    const rodape = resposta.fontes.length > 0 && (
+      <div className="resposta-fontes">
+        {resposta.fontes.map((f) => (
+          <button
+            type="button"
+            key={f.url}
+            className="resposta-fonte"
+            aria-label={`Abrir ${f.titulo}`}
+            onClick={() => abrirFonte(f.url, resposta.escopo.propriedadeId)}
+          >
+            Abrir {f.titulo.split(" · ")[0]}
+            <ChevronRight size={16} aria-hidden />
+          </button>
+        ))}
+      </div>
+    );
+    return resposta.dados ? (
+      <RespostaDados dados={resposta.dados} compacto rodape={rodape} />
+    ) : (
+      <article className="resposta-dados resposta-texto" data-compacto>
+        <p>{resposta.resposta}</p>
+        {rodape}
+      </article>
+    );
+  }
+  const ultimaResposta = mensagens.reduce((ultima, m, i) => (m.resposta ? i : ultima), -1);
+  const mensagemDetalhe = detalhe !== null ? mensagens[detalhe] : undefined;
   return (
     <>
     <Dialog
@@ -793,7 +955,7 @@ export function AssistenteConsulta({
         }}
         className={`financeiro-colorido assistente-consulta${pagina ? " assistente-pagina" : ""}`}
         onDragOver={(e) => {
-          if (e.dataTransfer.types.includes("Files")) {
+          if (!app && e.dataTransfer.types.includes("Files")) {
             e.preventDefault();
             if (!bloqueado && !modoVoz) setArrastando(true);
           }
@@ -826,8 +988,9 @@ export function AssistenteConsulta({
                 variant="ghost"
                 size="icon"
                 aria-label="Histórico de conversas"
+                aria-expanded={!!historico}
                 disabled={bloqueado || carregandoConfig}
-                onClick={() => void abrirHistorico()}
+                onClick={alternarHistorico}
               >
                 <History size={18} />
               </Button>
@@ -871,7 +1034,7 @@ export function AssistenteConsulta({
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>}
-            {!pagina && seletorModo}
+            {!pagina && !app && seletorModo}
           </div>
         </DialogHeader>
         <div className="assistente-corpo">
@@ -1020,40 +1183,29 @@ export function AssistenteConsulta({
                       ? "O que você quer registrar?"
                       : "Como posso ajudar?"}
                   </h3>
-                  <p>
-                    {modo === "editar"
-                      ? "Informe o brinco, a data e o peso. Você confere a pesagem antes de confirmar."
-                      : "Consulte os dados da fazenda, tire uma dúvida ou anexe um documento."}
-                  </p>
+                  {!app && (
+                    <p>
+                      {modo === "editar"
+                        ? "Informe o brinco, a data e o peso. Você confere a pesagem antes de confirmar."
+                        : "Consulte os dados da fazenda, tire uma dúvida ou anexe um documento."}
+                    </p>
+                  )}
                   {modo === "consultar" && (
                     <>
                       <div className="assistente-sugestoes">
-                        {CONSULTAS.filter((c) =>
-                          config.consultas.includes(c.visao),
-                        ).map((c) => (
+                        {sugestoesIniciais(config, app).map((c) => (
                           <Button
-                            key={c.visao}
+                            key={c.chave}
                             variant="outline"
                             size="sm"
                             disabled={bloqueado}
-                            onClick={() =>
-                              void enviar(
-                                {
-                                  consulta: {
-                                    visao: c.visao,
-                                    inicio: null,
-                                    fim: null,
-                                  },
-                                },
-                                c.pergunta,
-                              )
-                            }
+                            onClick={() => void enviar(c.entrada, c.pergunta)}
                           >
                             {c.titulo}
                           </Button>
                         ))}
                       </div>
-                      <details className="assistente-guias">
+                      {!app && <details className="assistente-guias">
                         <summary>
                           <BookOpen size={16} />
                           Guias de uso
@@ -1070,7 +1222,7 @@ export function AssistenteConsulta({
                             {a.titulo}
                           </button>
                         ))}
-                      </details>
+                      </details>}
                     </>
                   )}
                 </section>
@@ -1090,7 +1242,12 @@ export function AssistenteConsulta({
                         {m.anexo.nome}
                       </p>
                     )}
-                    {m.resposta && (
+                    {m.resposta && app && (i === ultimaResposta ? (
+                      <div className="assistente-resposta">{respostaApp(m.resposta)}</div>
+                    ) : (
+                      <ResumoResposta resposta={m.resposta} onAbrir={() => setDetalhe(i)} />
+                    ))}
+                    {m.resposta && !app && (
                       <div className="assistente-resposta">
                         <div className="assistente-autor">
                           <MessageCircle size={16} />
@@ -1229,8 +1386,9 @@ export function AssistenteConsulta({
           >
             {config && !config.conversaDisponivel && (
               <p className="assistente-aviso">
-                A conversa com IA ainda não está configurada. As consultas
-                rápidas e os guias de uso já estão disponíveis.
+                {app
+                  ? "A conversa com IA ainda não está configurada. Use as perguntas prontas."
+                  : "A conversa com IA ainda não está configurada. As consultas rápidas e os guias de uso já estão disponíveis."}
               </p>
             )}
             {anexo && (
@@ -1259,7 +1417,7 @@ export function AssistenteConsulta({
                 {erro}
               </p>
             )}
-            {(audio.ocupado || preparando) && (
+            {(audio.ocupado || preparando) && !(app && (audio.gravando || audio.preparando)) && (
               <div role="status" className="assistente-progresso">
                 <span>
                   {audio.gravando
@@ -1278,6 +1436,15 @@ export function AssistenteConsulta({
               </div>
             )}
             <div className="assistente-compositor">
+              {app && (audio.gravando || audio.preparando) ? (
+                <GravacaoVoz
+                  analisador={audio.analisador}
+                  segundos={audio.segundos}
+                  preparando={audio.preparando}
+                  onCancelar={audio.cancelar}
+                  onParar={audio.parar}
+                />
+              ) : (<>
               <label htmlFor="pergunta-assistente" className="sr-only">
                 Sua pergunta sobre o Terrano
               </label>
@@ -1286,14 +1453,16 @@ export function AssistenteConsulta({
                 ref={inputRef}
                 value={input}
                 maxLength={2000}
-                rows={2}
+                rows={app ? 1 : 2}
                 disabled={
                   !config?.conversaDisponivel || bloqueado || carregandoConfig
                 }
                 placeholder={
                   modo === "editar"
                     ? "Ex.: registrar 450 kg para o brinco 1058 hoje…"
-                    : "Pergunte sobre sua fazenda ou sobre o Terrano…"
+                    : app
+                      ? "Escreva sua pergunta"
+                      : "Pergunte sobre sua fazenda ou sobre o Terrano…"
                 }
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -1317,8 +1486,8 @@ export function AssistenteConsulta({
                 }}
               />
               <div className="assistente-ferramentas">
-                {pagina && seletorModo}
-                <DropdownMenu>
+                {pagina && !app && seletorModo}
+                {!app && <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
                       type="button"
@@ -1345,8 +1514,8 @@ export function AssistenteConsulta({
                       Arquivo de áudio
                     </DropdownMenuItem>
                   </DropdownMenuContent>
-                </DropdownMenu>
-                <Button
+                </DropdownMenu>}
+                {!app && <Button
                   type="button"
                   variant="ghost"
                   size="sm"
@@ -1370,8 +1539,16 @@ export function AssistenteConsulta({
                 >
                   {audio.gravando ? <Square size={16} /> : <Mic size={16} />}
                   {audio.gravando ? "Parar" : "Ditar"}
-                </Button>
-                <Button
+                </Button>}
+                {app && !input.trim() && !anexo && audio.suportado ? <Button
+                  type="button"
+                  className="assistente-enviar assistente-microfone"
+                  aria-label="Falar a pergunta"
+                  disabled={!config?.conversaDisponivel || bloqueado || carregandoConfig || audio.transcrevendo}
+                  onClick={() => void audio.iniciar()}
+                >
+                  <Mic size={20} aria-hidden />
+                </Button> : <Button
                   type="submit"
                   className="assistente-enviar"
                   aria-label="Enviar pergunta"
@@ -1383,13 +1560,14 @@ export function AssistenteConsulta({
                   }
                 >
                   <Send size={17} />
-                </Button>
+                </Button>}
               </div>
+              </>)}
             </div>
             {pagina && config && !carregandoConfig && !modoVoz && mensagens.length > 0 && <div className="assistente-atalhos" aria-label="Mensagens sugeridas">
-          {CONSULTAS.filter(c => config.consultas.includes(c.visao)).slice(0, 2).map(c => <Button key={c.visao} variant="outline" size="sm" disabled={bloqueado} onClick={() => { setModo("consultar"); setInput(c.pergunta); inputRef.current?.focus(); }}>{c.titulo}</Button>)}
+          {atalhosRapidos(config, app, mensagens.at(-1)?.entrada).map(c => <Button key={c.chave} variant="outline" size="sm" disabled={bloqueado} onClick={() => { setModo("consultar"); if (app) { void enviar(c.entrada, c.pergunta); return; } setInput(c.pergunta); inputRef.current?.focus(); }}>{c.titulo}</Button>)}
           {config.podeEditar && <Button variant="outline" size="sm" disabled={bloqueado} onClick={() => { mudarModo("editar"); setInput("Quero registrar uma pesagem de rotina."); inputRef.current?.focus(); }}>Registrar pesagem</Button>}
-          <Button variant="outline" size="sm" disabled={bloqueado} onClick={() => { setInput("Como posso usar o Terrano?"); inputRef.current?.focus(); }}>Ajuda com o Terrano</Button>
+          {!app && <Button variant="outline" size="sm" disabled={bloqueado} onClick={() => { setInput("Como posso usar o Terrano?"); inputRef.current?.focus(); }}>Ajuda com o Terrano</Button>}
         </div>}
             <input
               type="file"
@@ -1415,7 +1593,7 @@ export function AssistenteConsulta({
                 if (arquivo) void anexar(arquivo);
               }}
             />
-            <div className="assistente-opcoes">
+            {!app && <div className="assistente-opcoes">
               <Button
                 type="button"
                 variant="ghost"
@@ -1432,13 +1610,12 @@ export function AssistenteConsulta({
               <details>
                 <summary>Áudio e privacidade</summary>
                 <p>
-                  Áudio, documentos e prints enviados são processados pela
-                  OpenAI. Voz gerada por IA. Revise o ditado antes de enviar.
+                  Áudio, documentos e prints enviados são processados pela OpenAI. Voz gerada por IA. Revise o ditado antes de enviar.
                   Conversas são salvas na sua conta, por fazenda; anexos e áudio
                   não são guardados no histórico.
                 </p>
               </details>
-            </div>
+            </div>}
           </form>
         )}
         {modoVoz && erro && (
@@ -1455,8 +1632,31 @@ export function AssistenteConsulta({
         )}
       </SuperficieChat>
     </Dialog>
+    {app && (
+      <Dialog open={!!mensagemDetalhe?.resposta} onOpenChange={(valor) => { if (!valor) setDetalhe(null); }}>
+        <DialogContent className="assistente-detalhe-app z-[1100] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto p-4" overlayClassName="z-[1090]" aria-describedby={undefined}>
+          <DialogHeader className="pr-10">
+            <DialogTitle className="text-[17px]">{mensagemDetalhe?.pergunta}</DialogTitle>
+          </DialogHeader>
+          {mensagemDetalhe?.resposta && respostaApp(mensagemDetalhe.resposta)}
+        </DialogContent>
+      </Dialog>
+    )}
     <ConfirmDialog open={confirmarSaida} title="Sair da conversa?" message="A mensagem ainda não enviada será descartada." confirmLabel="Sair e descartar" cancelLabel="Continuar na conversa" cancelTone="safe" tone="danger" onConfirm={() => responderSaida(true)} onCancel={() => responderSaida(false)} />
     </>
+  );
+}
+
+/** App: resposta anterior em uma linha (assunto e número principal); abre no diálogo. */
+function ResumoResposta({ resposta, onAbrir }: { resposta: RespostaAssistente; onAbrir: () => void }) {
+  const titulo = resposta.dados?.titulo ?? resposta.resposta.split("\n")[0];
+  const numero = resposta.dados?.numeros.find((n) => n.destaque) ?? resposta.dados?.numeros[0];
+  return (
+    <button type="button" className="assistente-resumo" aria-label={`Abrir resposta: ${titulo}`} onClick={onAbrir}>
+      <span className="assistente-resumo-titulo">{titulo}</span>
+      {numero && <span className="assistente-resumo-valor">{numero.valor}</span>}
+      <ChevronRight size={18} aria-hidden />
+    </button>
   );
 }
 

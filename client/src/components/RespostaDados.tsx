@@ -1,9 +1,13 @@
+import type { ReactNode } from "react";
 import type { DadosResposta } from "../api/assistente";
 
 /** Resposta de consulta em formato de dados: título, contexto em uma linha,
- * números com o principal em destaque, uma frase de leitura e a tabela curta. */
-export function RespostaDados({ dados }: { dados: DadosResposta }) {
-  return <article className="resposta-dados" aria-label={dados.titulo}>
+ * números com o principal em destaque, uma frase de leitura e a tabela curta.
+ * `compacto` (app do celular) troca a tabela por uma lista de uma linha por item;
+ * `rodape` fica dentro do cartão, como o atalho para a tela de origem. */
+export function RespostaDados({ dados, compacto = false, rodape }: { dados: DadosResposta; compacto?: boolean; rodape?: ReactNode }) {
+  const tabela = dados.tabela && dados.tabela.linhas.length > 0 ? dados.tabela : null;
+  return <article className="resposta-dados" data-compacto={compacto || undefined} aria-label={dados.titulo}>
     <header>
       <h3>{dados.titulo}</h3>
       <p>{dados.contexto}</p>
@@ -16,14 +20,36 @@ export function RespostaDados({ dados }: { dados: DadosResposta }) {
       </div>)}
     </dl>}
     {dados.leitura && <p className="resposta-dados-leitura">{dados.leitura}</p>}
-    {dados.tabela && dados.tabela.linhas.length > 0 && <div className="resposta-dados-tabela">
+    {tabela && compacto && <ListaCompacta tabela={tabela} />}
+    {tabela && !compacto && <div className="resposta-dados-tabela">
       <table>
-        <thead><tr>{dados.tabela.colunas.map((c) => <th key={c.titulo} className={c.valor ? "valor" : undefined} scope="col">{c.titulo}</th>)}</tr></thead>
-        <tbody>{dados.tabela.linhas.map((l, i) => <tr key={i} className={l.atraso ? "atraso" : undefined}>
-          {l.celulas.map((celula, j) => <td key={j} className={dados.tabela!.colunas[j]?.valor ? "valor" : undefined}>{celula}</td>)}
+        <thead><tr>{tabela.colunas.map((c) => <th key={c.titulo} className={c.valor ? "valor" : undefined} scope="col">{c.titulo}</th>)}</tr></thead>
+        <tbody>{tabela.linhas.map((l, i) => <tr key={i} className={l.atraso ? "atraso" : undefined}>
+          {l.celulas.map((celula, j) => <td key={j} className={tabela.colunas[j]?.valor ? "valor" : undefined}>{celula}</td>)}
         </tr>)}</tbody>
       </table>
-      {dados.tabela.nota && <p className="resposta-dados-nota">{dados.tabela.nota}</p>}
+      {tabela.nota && <p className="resposta-dados-nota">{tabela.nota}</p>}
     </div>}
+    {rodape}
   </article>;
+}
+
+/** Uma linha por item: textos à esquerda, o primeiro valor à direita e os demais
+ * valores, com o nome da coluna, logo abaixo do texto. */
+function ListaCompacta({ tabela }: { tabela: NonNullable<DadosResposta["tabela"]> }) {
+  const textos = tabela.colunas.flatMap((c, j) => (c.valor ? [] : [j]));
+  const valores = tabela.colunas.flatMap((c, j) => (c.valor ? [j] : []));
+  const [principal, ...extras] = valores;
+  return <div className="resposta-dados-lista">
+    <ul>
+      {tabela.linhas.map((l, i) => <li key={i} className={l.atraso ? "atraso" : undefined}>
+        <span className="resposta-dados-lista-texto">
+          {textos.map((j) => l.celulas[j]).filter(Boolean).join(" · ")}
+          {extras.some((j) => l.celulas[j]) && <small>{extras.filter((j) => l.celulas[j]).map((j) => `${tabela.colunas[j].titulo}: ${l.celulas[j]}`).join(" · ")}</small>}
+        </span>
+        {principal !== undefined && <span className="resposta-dados-lista-valor">{l.celulas[principal]}</span>}
+      </li>)}
+    </ul>
+    {tabela.nota && <p className="resposta-dados-nota">{tabela.nota}</p>}
+  </div>;
 }
