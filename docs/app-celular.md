@@ -23,7 +23,7 @@ Para sobrar tela para a lista, o app compacta o que vem antes dela:
 - **Cabeçalho:** as ações dividem a linha com o título quando cabem; senão ficam juntas numa linha logo abaixo. No Estoque, os rótulos ficam curtos (Movimentar, Novo produto).
 - **Números do topo** (`Destaques` e os indicadores da Visão geral): dois por linha.
 - **Barra das tabelas** (`BarraConsulta`): a busca com o botão de ordenar (só o ícone) ao lado; o período e Filtros na linha de baixo. Sem período, Filtros (só o ícone) sobe para a linha da busca.
-- **Rodapé das tabelas:** sem a contagem "N itens na consulta" e sem o seletor de itens por página; a paginação ([`PaginacaoTerrano`](../client/src/components/PaginacaoTerrano.tsx)) só aparece quando há outra página.
+- **Rodapé das tabelas:** sem a contagem "N itens na consulta" e sem o seletor de itens por página; a paginação ([`PaginacaoTerrano`](../client/src/components/PaginacaoTerrano.tsx), regra em `partesPaginacao`) só aparece quando há outra página. No sistema, a mesma regra esconde a paginação inteira quando a lista cabe numa página do menor tamanho.
 
 ## Assistente
 
