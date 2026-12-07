@@ -39,14 +39,13 @@ it("mantém origem, material, avaliação, crias e destino do manejo ao alternar
     expect(screen.getByText(/Negativo · 2ª tentativa · Inseminação artificial de 04\/10\/2026/)).toBeTruthy();
     expect(screen.getByText(/Nascimento · Ana/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "2335 · Fêmea" }).getAttribute("href")).toBe("/pecuaria/rebanho/animais/b?sitio=2");
-    const etapa = new URL(screen.getByRole("link", { name: "Ver etapa" }).getAttribute("href")!, window.location.origin);
-    expect(etapa.pathname).toBe("/pecuaria/reproducao/participacoes/p1");
-    expect(etapa.searchParams.get("etapaId")).toBe("e1");
-    expect(etapa.searchParams.get("sitio")).toBe("2");
-    expect(screen.getByRole("link", { name: "Ver parto" }).getAttribute("href")).toMatch(/^\/pecuaria\/reproducao\/partos\/parto\?/);
-    for (const [acao, id] of [["Ver tentativa", "ia"], ["Ver avaliação", "dg"]]) {
-      fireEvent.click(screen.getByRole("button", { name: acao }));
-      expect(abrir).toHaveBeenLastCalledWith(expect.objectContaining({ id }));
+    const etapa = screen.getByRole("button", { name: "Ver etapa" }).closest("tr")!;
+    fireEvent.click(within(etapa).getByTitle("01/10/2026"));
+    expect(abrir).toHaveBeenLastCalledWith(expect.objectContaining({ id: "p1", etapa: expect.objectContaining({ id: "e1" }) }), within(etapa).getByRole("button", { name: "Ver etapa" }));
+    for (const [acao, id] of [["Ver tentativa", "ia"], ["Ver avaliação", "dg"], ["Ver parto", "parto"]]) {
+      const botao = screen.getByRole("button", { name: acao });
+      fireEvent.click(botao);
+      expect(abrir).toHaveBeenLastCalledWith(expect.objectContaining({ id }), botao);
     }
   }
 });
@@ -63,11 +62,16 @@ it("restaura página, mantém o alvo e limita o tamanho de uma consulta legada",
  const fatos = Array.from({ length: 21 }, (_, i) => ({
    id: `p${i}`, animalId: "a", propriedadeId: 7, data: `2020-01-${String(i + 1).padStart(2, "0")}`, grupo: "Parto", tipo: "DISTOCICO",
  }));
- render(<Historico fatos={fatos}/>);
+ const abrir = vi.fn();
+ render(<Historico fatos={fatos} abrir={abrir}/>);
  expect(screen.getByText("11–20 de 21 registros")).toBeTruthy();
- expect(screen.getAllByRole("link", { name: "Ver parto" })[0].getAttribute("href")).toMatch(/^\/pecuaria\/reproducao\/partos\/p10\?/);
+ const acaoLinha = screen.getAllByRole("button", { name: "Ver parto" })[0];
+ fireEvent.click(acaoLinha);
+ expect(abrir).toHaveBeenLastCalledWith(expect.objectContaining({ id: "p10" }), acaoLinha);
  fireEvent.click(screen.getByRole("button", {name:"Tabela"}));
  const tabela = within(screen.getByRole("table", {name:"Histórico reprodutivo"}));
- expect(tabela.getAllByRole("link", {name:"Ver parto"})).toHaveLength(10);
- expect(tabela.getAllByRole("link", {name:"Ver parto"})[0].getAttribute("href")).toMatch(/^\/pecuaria\/reproducao\/partos\/p10\?/);
+ expect(tabela.getAllByRole("button", {name:"Ver parto"})).toHaveLength(10);
+ const acaoTabela = tabela.getAllByRole("button", { name: "Ver parto" })[0];
+ fireEvent.click(acaoTabela);
+ expect(abrir).toHaveBeenLastCalledWith(expect.objectContaining({ id: "p10" }), acaoTabela);
 });

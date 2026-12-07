@@ -13,6 +13,7 @@ export type MarcoHistoria = {
   ciclos: string[];
   tentativa?: FatoHistorico;
   gestacao?: FatoHistorico;
+  confirmadaPorExame?: boolean;
 };
 
 export const TODOS_CICLOS = "todos";
@@ -25,7 +26,7 @@ const dataComprovada = (f: FatoHistorico) => !f.dataEstimada && dataValida(diaFa
 const valido = (f: FatoHistorico) => f.status === "VALIDO";
 const partoValido = (f: FatoHistorico) => f.grupo === "Parto" && valido(f) && !f.declarado && dataComprovada(f);
 const foiAborto = (f: FatoHistorico) => f.desfecho === "ABORTO" || f.tipo === "ABORTO";
-const chaveFato = (f: FatoHistorico) => f.chaveHistorico ?? `${f.grupo}:${f.id}`;
+export const chaveFato = (f: FatoHistorico) => f.chaveHistorico ?? `${f.grupo}:${f.id}`;
 
 export function fatosDoAnimal(painel: PainelReprodutivo, animalId: string): FatoHistorico[] {
   return [
@@ -53,9 +54,10 @@ export function nomeAvaliacao(f: FatoHistorico) {
   }
 }
 
-function tituloMarco(f: FatoHistorico) {
+export function tituloMarco(f: FatoHistorico) {
   switch (f.grupo) {
     case "Avaliação": return nomeAvaliacao(f);
+    case "Acompanhamento": return f.registro ?? "Acompanhamento agendado";
     case "Protocolo": return rotulosProtocolo[f.tipo ?? ""] ?? "Protocolo reprodutivo";
     case "Gestação": return f.tipo === "GESTANTE" ? "Gestação confirmada"
       : f.tipo === "PARTO" ? "Gestação encerrada pelo parto" : rotulosReprodutivos[f.tipo ?? ""] ?? "Gestação encerrada";
@@ -73,6 +75,27 @@ const rotulosProtocolo: Record<string, string> = {
   ETAPA_REALIZADA: "Etapa de protocolo realizada",
   ETAPA_PREVISTA: "Etapa de protocolo prevista",
 };
+
+/** Uma confirmação só pode ser atribuída a um exame criador válido e inequívoco. */
+export function examesCriadoresPorGestacao(fatos: FatoHistorico[]) {
+  const confirmacoes = new Map(fatos.filter(f => f.grupo === "Gestação" && f.tipo === "GESTANTE" && valido(f)).map(f => [f.id, f]));
+  const candidatas = new Map<string, FatoHistorico[]>();
+  for (const f of fatos) {
+    if (f.grupo !== "Avaliação" || !valido(f) || f.exame?.realizacao !== "REALIZADO"
+      || f.gestacaoCriada !== true || f.resultado !== "POSITIVO") continue;
+    const gestacao = confirmacoes.get(f.gestacaoId ?? "");
+    if (!gestacao || gestacao.animalId !== f.animalId || !dataComprovada(f) || diaFato(f.data) !== diaFato(gestacao.data)
+      || (f.tentativaId && gestacao.tentativaId && f.tentativaId !== gestacao.tentativaId)) continue;
+    const exames = candidatas.get(gestacao.id) ?? [];
+    exames.push(f);
+    candidatas.set(gestacao.id, exames);
+  }
+  const unicos = new Map<string, FatoHistorico>();
+  for (const [id, exames] of candidatas) {
+    if (exames.length === 1) unicos.set(id, exames[0]);
+  }
+  return unicos;
+}
 
 export function montarHistoriaCiclo(fatos: FatoHistorico[], referencia: Referencia, hoje: string, historicoParcial = false, saldoSemDetalhe = false) {
   const registros = [...new Map(fatos.filter(f => !f.data || diaFato(f.data) <= hoje || f.previsto)
@@ -107,17 +130,7 @@ export function montarHistoriaCiclo(fatos: FatoHistorico[], referencia: Referenc
   atual.nome = `Ciclo atual${atual.inicio ? ` · desde ${formatBRDateISO(atual.inicio)}` : ""}`;
   const tentativas = new Map(registros.filter(f => f.grupo === "Tentativa").map(f => [f.id, f]));
   const gestacoes = new Map(registros.filter(f => f.grupo === "Gestação" && f.tipo === "GESTANTE" && valido(f)).map(f => [f.id, f]));
-  const avaliacoes = registros.filter(f => f.grupo === "Avaliação" && valido(f) && f.exame?.realizacao !== "NAO_REALIZADO");
-  const criadorasPorGestacao = new Map<string, FatoHistorico[]>();
-  for (const f of avaliacoes) {
-    const gestacao = gestacoes.get(f.gestacaoId ?? "");
-    if (!gestacao || f.gestacaoCriada !== true || f.resultado !== "POSITIVO" || diaFato(f.data) !== diaFato(gestacao.data)
-      || (f.tentativaId && gestacao.tentativaId && f.tentativaId !== gestacao.tentativaId)) continue;
-    const criadoras = criadorasPorGestacao.get(gestacao.id) ?? [];
-    criadoras.push(f);
-    criadorasPorGestacao.set(gestacao.id, criadoras);
-  }
-  const gestacoesReunidas = new Set([...criadorasPorGestacao].flatMap(([id, criadoras]) => criadoras.length === 1 ? [id] : []));
+  const criadorasPorGestacao = examesCriadoresPorGestacao(registros);
   const vinculoExibido = new Map<string, FatoHistorico>();
   for (const f of registros) {
     if (f.grupo === "Tentativa") vinculoExibido.set(`TENTATIVA:${f.id}`, f);
@@ -151,7 +164,7 @@ export function montarHistoriaCiclo(fatos: FatoHistorico[], referencia: Referenc
     const f = execucao ? { ...original, etapa: execucao.etapa, participacao: execucao.participacao,
       registro: original.registro ?? execucao.registro } : original;
     if (f.grupo === "Gestação" && valido(f)) {
-      if (f.tipo === "GESTANTE" && gestacoesReunidas.has(f.id)) return [];
+      if (f.tipo === "GESTANTE" && criadorasPorGestacao.has(f.id)) return [];
       if (f.tipo === "PARTO" && diaFato(partosPorGestacao.get(f.id)?.data ?? "") === diaFato(f.data)) return [];
     }
     const gestacao = gestacoes.get(f.gestacaoId ?? "");
@@ -161,7 +174,8 @@ export function montarHistoriaCiclo(fatos: FatoHistorico[], referencia: Referenc
     const ciclos = indice >= 0 ? [partos[indice - 1]?.id ?? ANTES_DO_PARTO, f.id]
       : !dataComprovada(f) ? [SEM_DATA]
       : [cicloNaData(origem ?? f)];
-    return [{ chave: chaveFato(f), fato: f, titulo: tituloMarco(f), ciclos, tentativa, gestacao }];
+    return [{ chave: chaveFato(f), fato: f, titulo: tituloMarco(f), ciclos, tentativa, gestacao,
+      confirmadaPorExame: Boolean(gestacao && criadorasPorGestacao.get(gestacao.id) === original) }];
   }).sort((a, b) => {
     if (!a.fato.data || !b.fato.data) return Number(!a.fato.data) - Number(!b.fato.data) || a.chave.localeCompare(b.chave);
     return diaFato(a.fato.data).localeCompare(diaFato(b.fato.data))

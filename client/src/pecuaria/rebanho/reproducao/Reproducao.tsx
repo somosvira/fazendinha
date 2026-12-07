@@ -70,6 +70,7 @@ const ROTULOS: Record<string, string> = {
 };
 export function ReproducaoAnimal({
   animalId,
+  identificacaoAnimal,
   podeLancar,
   recarregarToken = 0,
   onSituacao,
@@ -77,6 +78,7 @@ export function ReproducaoAnimal({
   propriedadeId,
 }: {
   animalId: string;
+  identificacaoAnimal?: string;
   propriedadeId?: number | null;
   podeLancar: boolean;
   recarregarToken?: number;
@@ -88,6 +90,7 @@ export function ReproducaoAnimal({
       onSituacao={onSituacao}
       onMudou={onMudou}
       animalId={animalId}
+      identificacaoAnimal={identificacaoAnimal}
       podeLancar={podeLancar}
       recarregarToken={recarregarToken}
       propriedadeId={propriedadeId ?? null}

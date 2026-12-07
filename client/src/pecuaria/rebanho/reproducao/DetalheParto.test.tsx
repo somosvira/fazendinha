@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DetalheParto, type PartoOperacional } from "./DetalheParto";
 import { reqV4 } from "./api";
@@ -97,4 +97,43 @@ it("não oferece inclusão quando já existe ECC vigente", async () => {
  vi.mocked(reqV4).mockResolvedValue(parto); render(<DetalheParto id="p" propriedadeId={1} podeLancar/>);
  await screen.findByRole("heading", {name:"Parto de V4-011"});
  expect(screen.queryByRole("button", {name:"Registrar escore de condição corporal (ECC)"})).toBeNull();
+});
+
+it("abre a gêmea exata sem ficha e devolve o foco à ocorrência no parto", async () => {
+  vi.mocked(reqV4).mockResolvedValue({
+    ...parto,
+    crias: [
+      { ...parto.crias[0], id: "cria-1", animalId: "animal-1", viva: true, filiacaoSnapshot: { brincoInformado: "R-421", pesoKg: 28 } },
+      { ...parto.crias[0], id: "cria-2", ordem: 2, filiacaoSnapshot: { brincoInformado: "R-421", pesoKg: 34 } },
+    ],
+  });
+  render(<DetalheParto id="p" propriedadeId={1} emModal
+    modal={{ titulo: "3º parto", data: "07/10/2026", fechar: vi.fn(), temTentativaNaFicha: false }}/>);
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Vínculos" }), { button: 0 });
+  const segunda = screen.getByRole("button", { name: /Cria 2 · R-421/ });
+  expect(segunda.getAttribute("data-vinculo")).toBe("cria-2");
+  fireEvent.click(segunda);
+  const cria = within(await screen.findByRole("dialog", { name: "Cria 2" }));
+  expect(cria.getByText("34 kg")).toBeTruthy();
+  expect(cria.queryByText("28 kg")).toBeNull();
+  expect(cria.queryByRole("link", { name: "Ver ficha da cria" })).toBeNull();
+  fireEvent.click(cria.getByRole("button", { name: "Voltar" }));
+  await waitFor(() => expect(document.activeElement).toBe(segunda));
+  expect(screen.getByRole("tab", { name: "Vínculos" }).getAttribute("aria-selected")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: /Cria 1 · R-421/ }));
+  const ficha = within(await screen.findByRole("dialog", { name: "Cria 1" })).getByRole<HTMLAnchorElement>("link", { name: "Ver ficha da cria" });
+  const destino = new URL(ficha.href);
+  expect(destino.pathname).toBe("/pecuaria/rebanho/animais/animal-1");
+  expect(destino.searchParams.get("sitio")).toBe("1");
+});
+
+it.each([
+  { tentativaDesconhecida: true, esperado: "Parto acompanhado sem tentativa vinculada." },
+  { tentativaVinculadaForaDoSitio: true, esperado: "Tentativa vinculada em outro sítio." },
+])("mantém avisos do parto sem criar vínculos vazios", async ({ esperado, ...aviso }) => {
+  vi.mocked(reqV4).mockResolvedValue({ ...parto, crias: [], ...aviso });
+  render(<DetalheParto id="p" propriedadeId={1} emModal
+    modal={{ titulo: "Parto", data: "07/10/2026", fechar: vi.fn(), temTentativaNaFicha: false }}/>);
+  expect(await screen.findByText(esperado)).toBeTruthy();
+  expect(screen.queryByRole("tab", { name: "Vínculos" })).toBeNull();
 });

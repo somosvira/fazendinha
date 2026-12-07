@@ -1,11 +1,12 @@
-import { Baby, ClipboardList, HeartPulse, History, Syringe } from "lucide-react";
+import { ChevronRight, Ellipsis } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
 import { useRascunhoConsulta } from "@/financeiro/useRascunhoConsulta";
 import { type CampoConsulta } from "@/financeiro/FiltroColunaConsulta";
 import { BuscaLista } from "@/components/BuscaLista";
 import { MultiSelect } from "../../../components/MultiSelect";
 import { AlternarVisualizacaoConsulta, useVisualizacaoConsulta } from "@/components/VisualizacaoConsulta";
-import { LinhaTempoConsulta } from "../../../components/ConsultaVisual";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "../../../components/ui/select";
 import { Button } from "../../../components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../../components/ui/table";
 import { DateRangePicker, dateFromIso, isoDate } from "../../../components/DateRangePicker";
@@ -13,19 +14,17 @@ import { getHojeISO, formatBRDateISO } from "../../../lib/hoje";
 import { Paginacao } from "../ui";
 import { Empty } from "@/financeiro/financeiro-ui";
 import { SelectCampo } from "@/financeiro/SelectCampo";
-import { diaFato, TODOS_CICLOS, type MarcoHistoria, type montarHistoriaCiclo } from "./ciclo-reprodutivo";
+import { chaveFato, diaFato, TODOS_CICLOS, type MarcoHistoria, type montarHistoriaCiclo } from "./ciclo-reprodutivo";
 import { dataValida } from "./periodo-consulta";
 import { diferencaDiasParto } from "./previsao-parto-api";
 import { rotulosReprodutivos, type FatoHistorico } from "./fatos-historico";
 import { useConsultaHistoricoAnimal } from "./consulta-historico-animal";
-import { urlParticipacaoReprodutiva } from "./ProtocolosReprodutivosAnimal";
 import { navegarPara } from "../../../router";
 import "./historico-reprodutivo.css";
 
 export { rotulosReprodutivos, tituloFato, type FatoHistorico } from "./fatos-historico";
 
-const filtros = [["Tentativas", "Tentativa"], ["Avaliações", "Avaliação"], ["Gestações e perdas", "Gestação"], ["Partos", "Parto"], ["Restrições", "Restrição"], ["Situações iniciais", "Situação inicial"], ["Protocolos", "Protocolo"]] as const;
-const icones = { Parto: Baby, Tentativa: Syringe, Avaliação: HeartPulse, Gestação: HeartPulse, Protocolo: ClipboardList };
+const filtros = [["Tentativas", "Tentativa"], ["Avaliações", "Avaliação"], ["Acompanhamentos", "Acompanhamento"], ["Gestações e perdas", "Gestação"], ["Partos", "Parto"], ["Restrições", "Restrição"], ["Situações iniciais", "Situação inicial"], ["Protocolos", "Protocolo"]] as const;
 const traduzir = (valor?: string | null) => valor ? rotulosReprodutivos[valor] ?? valor : undefined;
 const normalizar = (valor: string) => valor.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
 
@@ -54,7 +53,7 @@ function origemDoMarco({ fato, tentativa }: MarcoHistoria) {
     : fato.gestacaoId ? "Gestação vinculada" : "Tentativa não informada";
 }
 
-function detalhesDoMarco({ fato, tentativa, gestacao }: MarcoHistoria) {
+function detalhesDoMarco({ fato, tentativa, confirmadaPorExame }: MarcoHistoria) {
   const f = fato;
   const nota = f.observacao ?? f.motivo ?? f.anotacaoOriginal;
   const status = f.status === "ANULADO" ? "Anulado" : f.status === "PENDENTE" ? "Pendente" : undefined;
@@ -71,7 +70,7 @@ function detalhesDoMarco({ fato, tentativa, gestacao }: MarcoHistoria) {
         f.resultadoAptidao ? { APTO: "Apta", NAO_APTO: "Não apta", INCONCLUSIVO: "Aptidão inconclusiva" }[f.resultadoAptidao] : undefined,
         tentativa ? `${tentativa.numeroTentativa ? `${tentativa.numeroTentativa}ª tentativa · ` : ""}${traduzir(tentativa.tipo) ?? "Tentativa"} de ${formatBRDateISO(diaFato(tentativa.data))}`
           : f.tentativaId ? "Tentativa vinculada" : undefined,
-        gestacao && f.gestacaoCriada === true ? "Gestação confirmada" : undefined,
+        confirmadaPorExame ? "Gestação confirmada" : undefined,
         f.etapa?.nome && `${f.etapa.nome} · Executada`, nota];
       break;
     case "Parto": {
@@ -87,6 +86,10 @@ function detalhesDoMarco({ fato, tentativa, gestacao }: MarcoHistoria) {
         f.responsavel, nota];
       break;
     }
+    case "Acompanhamento": detalhes = [
+      tentativa ? `Retorno de ${traduzir(tentativa.tipo)?.toLocaleLowerCase("pt-BR") ?? "tentativa"} de ${formatBRDateISO(diaFato(tentativa.data))}`
+        : f.tentativaId ? "Retorno de tentativa vinculada" : undefined,
+    ]; break;
     case "Protocolo": detalhes = [f.resultado, nota]; break;
     case "Situação inicial": detalhes = [traduzir(f.tipo), f.classeReprodutiva === "NOVILHA" ? "Novilha" : f.classeReprodutiva === "VACA" ? "Vaca" : undefined, nota]; break;
     default: detalhes = [f.registro, nota, f.grupo === "Restrição" ? traduzir(f.tipo) : undefined];
@@ -115,67 +118,68 @@ export function LinkHistorico({ href, children }: { href: string; children: Reac
   }}>{children}</a>;
 }
 
-function destinoDoMarco(fato: FatoHistorico, propriedadeId?: number) {
-  if (fato.grupo === "Protocolo" && fato.participacao) {
-    return urlParticipacaoReprodutiva({ ...fato.participacao, programacao: null },
-      fato.propriedadeId ?? propriedadeId ?? fato.participacao.propriedadeId ?? undefined, fato.etapa?.id, fato.etapa?.tarefaId);
-  }
-  if (fato.grupo !== "Parto" || fato.declarado) return undefined;
-  const retorno = new URL(window.location.href);
-  if (propriedadeId != null && !retorno.searchParams.has("sitio")) retorno.searchParams.set("sitio", String(propriedadeId));
-  retorno.hash = "#reproducao";
-  const parametros = new URLSearchParams({ retorno: retorno.pathname + retorno.search + retorno.hash });
-  const sitio = fato.propriedadeId ?? propriedadeId;
-  if (sitio != null) parametros.set("sitio", String(sitio));
-  return `/pecuaria/reproducao/partos/${encodeURIComponent(fato.id)}?${parametros}`;
-}
+type AbrirRegistro = (fato: FatoHistorico, acionador: HTMLElement | null) => void;
 
-function Registro({ marco, abrir, propriedadeId }: { marco: MarcoHistoria; abrir: (f: FatoHistorico) => void; propriedadeId?: number }) {
+function Registro({ marco, abrir }: { marco: MarcoHistoria; abrir: AbrirRegistro }) {
   const { fato, gestacao } = marco;
-  const destino = destinoDoMarco(fato, propriedadeId);
   const rotulo = fato.grupo === "Parto" ? fato.declarado ? "Ver relato" : "Ver parto"
     : fato.grupo === "Tentativa" ? "Ver tentativa" : fato.grupo === "Avaliação" ? "Ver avaliação"
-      : fato.grupo === "Protocolo" ? fato.etapa ? "Ver etapa" : "Ver protocolo" : "Ver registro";
+      : fato.grupo === "Protocolo" ? fato.etapa ? "Ver etapa" : "Ver protocolo"
+      : fato.grupo === "Acompanhamento" ? "Abrir retorno" : "Ver registro";
   return <div className="repro-marco-acoes">
-    {destino ? <Button asChild size="sm" variant="outline"><a href={destino} onClick={e => {
-      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-      e.preventDefault(); navegarPara(destino);
-    }}>{rotulo}</a></Button> : <Button type="button" size="sm" variant="outline" onClick={() => abrir(fato)}>{rotulo}</Button>}
-    {gestacao && fato.grupo === "Avaliação" && <Button type="button" size="sm" variant="outline" onClick={() => abrir(gestacao)}>Ver gestação</Button>}
+    <Button type="button" variant="ghost" data-abrir-registro data-registro={marco.chave} onClick={e => abrir(fato, e.currentTarget)}>
+      {rotulo}<ChevronRight aria-hidden="true"/>
+    </Button>
+    {gestacao && fato.grupo === "Avaliação" && <Button type="button" variant="ghost" data-registro={chaveFato(gestacao)} onClick={e => abrir(gestacao, e.currentTarget)}>Ver gestação</Button>}
   </div>;
 }
 
-function DataMarco({ data }: { data: string }) {
+const dataCurta = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", timeZone: "UTC" });
+
+function DataMarco({ data, compacta }: { data: string; compacta: boolean }) {
   if (!data) return <span>Data não informada</span>;
   const dia = diaFato(data);
-  return <time dateTime={dia}>{dia.length < 10 ? dia.split("-").reverse().join("/") : formatBRDateISO(dia)}</time>;
+  const completa = dia.length < 10 ? dia.split("-").reverse().join("/") : formatBRDateISO(dia);
+  const texto = compacta && dataValida(dia)
+    ? dataCurta.format(new Date(`${dia}T00:00:00Z`)).replace(" de ", " ").replace(".", "")
+    : completa;
+  return <time dateTime={dia} title={completa} aria-label={completa}>{texto}</time>;
 }
 
-function DetalhesMarco({ marco }: { marco: MarcoHistoria }) {
+function DetalhesMarco({ marco, mostrarOrigem }: { marco: MarcoHistoria; mostrarOrigem: boolean }) {
   const { fato } = marco;
   const crias = linkCrias(fato);
   const precisao = fato.dataEstimada ? "Referência estimada" : !fato.data ? null
     : fato.data.length < 10 ? "Data parcial" : fato.declarado ? "Referência informada" : null;
+  const origem = mostrarOrigem ? origemDoMarco(marco) : null;
+  const detalhes = detalhesDoMarco(marco);
   return <div className="repro-marco-detalhes">
-    <p>{detalhesDoMarco(marco) || "—"}</p>
+    <p>{origem && <><span>{origem}</span>{detalhes && " · "}</>}{detalhes ? <span>{detalhes}</span> : !origem && "—"}</p>
     {precisao && <small>{precisao}</small>}
     {!!crias?.length && <div className="repro-marco-crias">{crias}</div>}
   </div>;
 }
 
-export function HistoricoReprodutivo({ historia, consulta, atualizar, onAbrir, propriedadeId }: {
-  propriedadeId?: number;
+export function HistoricoReprodutivo({ historia, consulta, atualizar, onAbrir, avisos }: {
+  avisos?: ReactNode;
   historia: ReturnType<typeof montarHistoriaCiclo>;
   consulta: ReturnType<typeof useConsultaHistoricoAnimal>[0];
   atualizar: ReturnType<typeof useConsultaHistoricoAnimal>[1];
-  onAbrir: (fato: FatoHistorico) => void;
+  onAbrir: AbrirRegistro;
 }) {
   const { tipos, busca, inicio, fim, tamanho, pagina } = consulta;
+  const [opcoesAbertas, setOpcoesAbertas] = useState(Boolean(busca || inicio || fim || tipos.length));
   const preferencia = useVisualizacaoConsulta("historicoVisual", "reproducao", "visual");
   const visual = consulta.visual ?? (preferencia.modo === "visual" ? "linha" : "tabela");
   const { atual, ciclos, marcos } = historia;
   const ciclo = consulta.ciclo || atual.id;
   const selecionado = ciclos.find(c => c.id === ciclo);
+  const abertura = selecionado && marcos.find(m => m.fato.grupo === "Parto" && m.fato.id === ciclo && m.fato.status === "VALIDO");
+  const descricaoCiclo = ciclo === TODOS_CICLOS ? "Todo o histórico"
+    : abertura && selecionado?.inicio
+      ? `Após ${abertura.fato.tipo === "ABORTO" || abertura.fato.desfecho === "ABORTO" ? "o aborto" : "o parto"} · ${formatBRDateISO(selecionado.inicio)}`
+      : selecionado?.nome ?? "Ciclo indisponível";
+  const linha = visual === "linha";
   const edicao = useRascunhoConsulta({ tipos }, { tipos: [] as string[] }, v => atualizar({ tipos: v.tipos, pagina: 1 }));
   const campos: CampoConsulta[] = [{
     chave: "evento", ativo: Boolean(tipos.length), limpar: () => edicao.editar("tipos", []),
@@ -202,70 +206,85 @@ export function HistoricoReprodutivo({ historia, consulta, atualizar, onAbrir, p
   const paginaAtual = Math.min(pagina, totalPaginas);
   const itens = filtrados.slice((paginaAtual - 1) * tamanho, paginaAtual * tamanho);
 
-  return <div className="repro-historico">
-    <div className="repro-historia-controles">
-      <label className="repro-historia-ciclo">Ciclo
-        <SelectCampo aria-label="Ciclo reprodutivo" value={ciclo} pesquisavel={false}
-          onValueChange={valor => atualizar({ ciclo: valor, pagina: 1 })}>
-          {ciclos.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
-          {ciclo !== TODOS_CICLOS && !selecionado && <option value={ciclo}>Ciclo indisponível</option>}
-          <option value={TODOS_CICLOS}>Todo o histórico</option>
-        </SelectCampo>
-      </label>
-      <AlternarVisualizacaoConsulta modo={visual === "linha" ? "visual" : "tabela"} visual="Linha do tempo"
-        rotulo="Visualização do histórico reprodutivo" mudar={valor => {
-          atualizar({ visual: valor === "visual" ? "linha" : "tabela" });
-          preferencia.mudar(valor);
-        }}/>
-    </div>
+  return <section id="historico-reprodutivo-animal" className="repro-historico" aria-labelledby="historico-reprodutivo-animal-titulo">
+    <header className="repro-historia-cabecalho">
+      <div>
+        <h2 id="historico-reprodutivo-animal-titulo">História do ciclo</h2>
+        <p>{descricaoCiclo}</p>
+      </div>
+      <div className="repro-historia-controles">
+        <Button type="button" variant="ghost" size="icon" aria-label="Opções do histórico" title="Opções do histórico"
+          aria-expanded={opcoesAbertas} aria-controls="opcoes-historico-animal" onClick={() => setOpcoesAbertas(v => !v)}>
+          <Ellipsis aria-hidden="true"/>
+        </Button>
+        <AlternarVisualizacaoConsulta modo={linha ? "visual" : "tabela"} visual="Linha do tempo"
+          rotulo="Visualização do histórico reprodutivo" mudar={valor => {
+            atualizar({ visual: valor === "visual" ? "linha" : "tabela" });
+            preferencia.mudar(valor);
+          }}/>
+        <Select value={ciclo} onValueChange={valor => atualizar({ ciclo: valor, pagina: 1 })}>
+          <SelectTrigger className="repro-historia-ciclo" aria-label="Trocar ciclo">
+            <span>Trocar ciclo</span>
+          </SelectTrigger>
+          <SelectContent position="popper" align="end" pesquisavel={false}>
+            {ciclos.map(c => <SelectItem key={c.id} value={c.id} data-value={c.id}>{c.nome}</SelectItem>)}
+            {ciclo !== TODOS_CICLOS && !selecionado && <SelectItem value={ciclo}>Ciclo indisponível</SelectItem>}
+            <SelectItem value={TODOS_CICLOS} data-value={TODOS_CICLOS}>Todo o histórico</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+    </header>
+    {avisos}
     {selecionado?.parcial && <p className="repro-historia-limite">{!selecionado.inicio && ciclo !== "sem-data"
       ? "Início do ciclo não comprovado. São exibidos os registros disponíveis."
       : ciclo === "sem-data" ? "Relatos e registros sem dia confirmado."
         : "Ciclo com histórico parcial."}</p>}
-    <BarraConsulta campos={campos} edicaoFiltros={edicao} criterios={[
-      ...tipos.map(tipo => ({
-        id: tipo, rotulo: filtros.find(([, valor]) => valor === tipo)?.[0] ?? tipo,
-        limpar: () => atualizar({ tipos: tipos.filter(t => t !== tipo), pagina: 1 }),
-      })),
-      ...(inicio || fim ? [{
-        id: "periodo", rotulo: "Período aplicado",
-        limpar: () => atualizar({ inicio: "", fim: "", pagina: 1 }),
-      }] : []),
-    ]}>
-      <BuscaLista rotulo="Buscar evento" placeholder="Evento ou resultado" valor={busca} onChange={v => atualizar({ busca: v, pagina: 1 })}/>
-      <div className="repro-periodo">
-        <DateRangePicker value={{ start: dateFromIso(inicioSeletor), end: dateFromIso(fimSeletor) }}
-          onChange={range => atualizar({ inicio: range.start ? isoDate(range.start) : "", fim: range.end ? isoDate(range.end) : "", pagina: 1 })}
-          showPresets={false} triggerAriaLabel="Período do histórico reprodutivo" showIcon triggerLabel={!inicio && !fim ? "Todo o período" : undefined}/>
-      </div>
-    </BarraConsulta>
+    <div id="opcoes-historico-animal" className="repro-historia-opcoes" hidden={!opcoesAbertas}>
+      <BarraConsulta campos={campos} edicaoFiltros={edicao} criterios={[
+        ...tipos.map(tipo => ({
+          id: tipo, rotulo: filtros.find(([, valor]) => valor === tipo)?.[0] ?? tipo,
+          limpar: () => atualizar({ tipos: tipos.filter(t => t !== tipo), pagina: 1 }),
+        })),
+        ...(inicio || fim ? [{
+          id: "periodo", rotulo: "Período aplicado",
+          limpar: () => atualizar({ inicio: "", fim: "", pagina: 1 }),
+        }] : []),
+      ]}>
+        <BuscaLista rotulo="Buscar evento" placeholder="Evento ou resultado" valor={busca} onChange={v => atualizar({ busca: v, pagina: 1 })}/>
+        <div className="repro-periodo">
+          <DateRangePicker value={{ start: dateFromIso(inicioSeletor), end: dateFromIso(fimSeletor) }}
+            onChange={range => atualizar({ inicio: range.start ? isoDate(range.start) : "", fim: range.end ? isoDate(range.end) : "", pagina: 1 })}
+            showPresets={false} triggerAriaLabel="Período do histórico reprodutivo" showIcon triggerLabel={!inicio && !fim ? "Todo o período" : undefined}/>
+        </div>
+      </BarraConsulta>
+    </div>
     {invalido && <p role="alert">O início deve ser anterior ou igual ao fim do período.</p>}
-    {visual === "linha" && itens.length > 0 && <LinhaTempoConsulta rotulo="Histórico reprodutivo por data" itens={itens}
-      dataDe={m => m.fato.data} chaveDe={m => m.chave}
-      renderData={m => <DataMarco data={m.fato.data}/>}
-      render={m => {
-        const Icone = icones[m.fato.grupo as keyof typeof icones] ?? History;
-        return <article className="repro-marco">
-          <h3><span className="pec-icone"><Icone size={16} aria-hidden/></span>{m.titulo}</h3>
-          <div className="repro-marco-contexto">
-            {origemDoMarco(m) && <p className="repro-marco-origem">{origemDoMarco(m)}</p>}
-            <DetalhesMarco marco={m}/>
-          </div>
-          <Registro marco={m} abrir={onAbrir} propriedadeId={propriedadeId}/>
-        </article>;
-      }}/>}
-    {visual === "tabela" && itens.length > 0 && <Table aria-label="Histórico reprodutivo" containerLabel="Tabela do histórico reprodutivo" className="repro-historia-tabela">
-      <TableHeader><TableRow>{["Data", "Evento", "Origem ou protocolo", "Detalhe ou resultado", "Ação"].map(t => <TableHead key={t} scope="col">{t}</TableHead>)}</TableRow></TableHeader>
-      <TableBody>{itens.map(m => <TableRow key={m.chave}>
-        <TableCell><DataMarco data={m.fato.data}/></TableCell>
-        <TableCell>{m.titulo}</TableCell>
-        <TableCell>{origemDoMarco(m) ?? "—"}</TableCell>
-        <TableCell><DetalhesMarco marco={m}/></TableCell>
-        <TableCell><Registro marco={m} abrir={onAbrir} propriedadeId={propriedadeId}/></TableCell>
+    {itens.length > 0 && <Table role="table" aria-label={linha ? "Histórico reprodutivo por data" : "Histórico reprodutivo"}
+      containerLabel="Registros do ciclo" className={linha ? "repro-historia-linhas" : "repro-historia-tabela"}>
+      <TableHeader role="rowgroup"><TableRow role="row">
+        <TableHead scope="col">Data</TableHead>
+        <TableHead scope="col">{linha ? "Registro" : "Evento"}</TableHead>
+        {!linha && <TableHead scope="col">Origem ou protocolo</TableHead>}
+        <TableHead scope="col">{linha ? "Detalhes" : "Detalhe ou resultado"}</TableHead>
+        <TableHead scope="col"><span className={linha ? "sr-only" : undefined}>Ação</span></TableHead>
+      </TableRow></TableHeader>
+      <TableBody role="rowgroup">{itens.map(m => <TableRow role="row" key={m.chave} data-agendado={m.fato.previsto || undefined}
+        onClick={evento => {
+          if (!(evento.target instanceof Element) || evento.target.closest("a, button")) return;
+          onAbrir(m.fato, evento.currentTarget.querySelector<HTMLButtonElement>("[data-abrir-registro]"));
+        }}>
+        <TableCell role="cell" className="repro-historia-data"><DataMarco data={m.fato.data} compacta={linha}/></TableCell>
+        <TableCell role="cell" className="repro-historia-evento">
+          <strong>{m.titulo}</strong>
+          {m.fato.previsto && <span className="repro-historia-agendado">Agendado</span>}
+        </TableCell>
+        {!linha && <TableCell role="cell">{origemDoMarco(m) ?? "—"}</TableCell>}
+        <TableCell role="cell" className="repro-historia-detalhes"><DetalhesMarco marco={m} mostrarOrigem={linha}/></TableCell>
+        <TableCell role="cell" className="repro-historia-acao"><Registro marco={m} abrir={onAbrir}/></TableCell>
       </TableRow>)}</TableBody>
     </Table>}
     {!itens.length && <Empty>Nenhum evento registrado neste período e tipo.</Empty>}
-    {filtrados.length > 0 && <div className="repro-historico-rodape">
+    {filtrados.length > 0 && (totalPaginas > 1 || opcoesAbertas) && <div className="repro-historico-rodape">
       <Paginacao paginaAtual={paginaAtual} totalPaginas={totalPaginas} totalItens={filtrados.length} itensPorPagina={tamanho} onPaginaChange={valor => atualizar({ pagina: valor })} rotulo="registros" idSelect="pagina-historico-animal"/>
       <div className="repro-historico-tamanho"><label>Por página
         <SelectCampo aria-label="Registros por página" pesquisavel={false} value={tamanho} onValueChange={valor => atualizar({ tamanho: valor === "5" ? 5 : 10, pagina: 1 })}>
@@ -273,5 +292,5 @@ export function HistoricoReprodutivo({ historia, consulta, atualizar, onAbrir, p
         </SelectCampo>
       </label></div>
     </div>}
-  </div>;
+  </section>;
 }

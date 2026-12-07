@@ -1,0 +1,139 @@
+:root [data-slot="dialog-content"].financeiro-colorido.modal-historia-ciclo {
+  --historia-respiro: 22px;
+  --historia-petroleo: var(--campo-pasto, #006f68);
+  width: min(48rem, calc(100% - 28px));
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+/* O portal fica fora da ficha e também recebe as regras de diálogos operacionais. */
+:root [data-slot="dialog-content"].financeiro-colorido.modal-historia-ciclo > .fin-dialogo-cabecalho {
+  padding: 16px 62px 16px var(--historia-respiro);
+  background: var(--historia-petroleo);
+  border-bottom: 0;
+}
+
+:root [data-slot="dialog-content"].financeiro-colorido.modal-historia-ciclo [data-slot="dialog-title"] {
+  color: white;
+  overflow-wrap: anywhere;
+}
+
+:root [data-slot="dialog-content"].financeiro-colorido.modal-historia-ciclo [data-slot="dialog-description"] {
+  color: var(--campo-pasto-claro, white);
+  overflow-wrap: anywhere;
+}
+
+.modal-historia-ciclo > [data-slot="dialog-close"] {
+  width: 44px;
+  height: 44px;
+  top: 8px;
+  right: 10px;
+  color: white;
+}
+
+.modal-historia-ciclo > [data-slot="dialog-close"]:hover { background: var(--campo-pasto-escuro, var(--historia-petroleo)); color: white; }
+.modal-historia-ciclo > [data-slot="dialog-close"]:focus-visible { outline: 2px solid white; outline-offset: 1px; }
+
+.modal-historia-ciclo > div:has(> .modal-historia-corpo),
+.modal-historia-corpo {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.modal-historia-sintese {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 16px var(--historia-respiro) 4px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--muted);
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.modal-historia-sintese strong,
+.modal-historia-sintese span { display: block; }
+.modal-historia-sintese strong { font-size: 18px; line-height: 1.35; }
+.modal-historia-sintese span { margin-top: 3px; color: var(--muted-foreground); font-size: 14px; }
+
+.modal-historia-abas { min-height: 0; gap: 0; }
+.modal-historia-abas > [role="tablist"] {
+  width: auto;
+  height: auto;
+  margin-inline: var(--historia-respiro);
+  padding: 0;
+  justify-content: flex-start;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+.modal-historia-abas > [role="tablist"] > [role="tab"] {
+  min-height: 44px;
+  flex: 0 0 auto;
+  padding-inline: 12px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: inset 0 -3px transparent;
+}
+.modal-historia-abas > [role="tablist"] > [role="tab"]::after { display: none; }
+.modal-historia-abas > [role="tablist"] > [aria-selected="true"] {
+  color: var(--primary);
+  box-shadow: inset 0 -3px var(--primary);
+}
+.modal-historia-abas > [role="tabpanel"][data-state="active"] {
+  min-height: 0;
+  padding: 16px var(--historia-respiro);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+
+.modal-historia-abas [role="tabpanel"]:focus-visible,
+.modal-historia-ciclo [role="tab"]:focus-visible,
+.modal-historia-vinculo:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+.modal-historia-ciclo > .fin-dialogo-rodape { padding: 12px var(--historia-respiro); }
+.modal-historia-rodape,
+.modal-historia-rodape > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.modal-historia-rodape > div { margin-inline-start: auto; justify-content: flex-end; }
+
+.modal-historia-vinculo {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--foreground);
+  cursor: pointer;
+  text-align: start;
+  text-decoration: none;
+}
+
+.modal-historia-vinculo :is(strong, small) { display: block; }
+.modal-historia-vinculo small { color: var(--muted-foreground); font-size: 14px; }
+.modal-historia-vinculo svg { flex: none; color: var(--primary); }
+.modal-historia-vinculo:hover { background: var(--muted); }
+
+@media (max-width: 650px) {
+  :root [data-slot="dialog-content"].financeiro-colorido.modal-historia-ciclo { --historia-respiro: 14px; }
+  .modal-historia-sintese { margin-top: 12px; padding: 11px 13px; }
+  .modal-historia-ciclo > .fin-dialogo-cabecalho { padding-block: 12px; }
+  .modal-historia-ciclo :is(button:not([role="tab"]), a[data-slot="button"]) { min-height: 44px; }
+}
+
+@media (max-height: 520px) {
+  .modal-historia-ciclo > div:has(> .modal-historia-corpo) { display: block; overflow-y: auto; }
+  .modal-historia-corpo { display: block; overflow: visible; }
+  .modal-historia-abas > [role="tabpanel"][data-state="active"] { overflow: visible; }
+}
