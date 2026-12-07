@@ -76,11 +76,13 @@ export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true,
   const revisaoAtual = useRef(revisaoModo);
   revisaoAtual.current = revisaoModo;
   const pedidos = useRef(0);
+  const ultimaConsultaRascunho = useRef<{ contexto: string; formulario: boolean } | null>(null);
   const [revisaoDados, setRevisaoDados] = useState(0);
   const [conferirArremate, setConferirArremate] = useState(false);
   const podeRascunho = podeVerValoresFinanceiros();
   const [carregou, setCarregou] = useState(false);
   const [itens, setItens] = useState<Operacao[]>([]); const [config, setConfig] = useState<ConfiguracoesFinanceiras | null>(null); const { rascunho, recuperacao } = useRascunhoAtivo(); const [form, setForm] = useState(() => typeof window !== "undefined" && isNovaOperacaoFinanceira(window.location.pathname)); const [operacaoBase, setOperacaoBase] = useState<Operacao | null>(null); const [loading, setLoading] = useState(true); const [erro, setErro] = useState<string | null>(null);
+  const [configTemCadastro, setConfigTemCadastro] = useState(false);
   const [iniciandoNova, setIniciandoNova] = useState(false);
   const [servicoGerenciado, setServicoGerenciado] = useState<Operacao | null>(null);
   const [busca, setBusca] = useState(""); const [status, setStatus] = useState("TODOS"); const [tipo, setTipo] = useState("TODOS"); const [efeito, setEfeito] = useState<EfeitoFiltro>(efeitoInicial); const [inicio, setInicio] = useState(() => periodoInicial({ inicio: inicioMes(), fim: hojeLocal() }).inicio); const [fim, setFim] = useState(() => periodoInicial({ inicio: inicioMes(), fim: hojeLocal() }).fim);
@@ -128,9 +130,15 @@ export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true,
     setLoading(true); setErro(null);
     const carregarConfig = async () => {
       if (!podeLancar) return null;
-      const cfg = await obterConfiguracoesFinanceiras();
+      const cfg = await obterConfiguracoesFinanceiras(undefined, undefined, form ? "cadastro" : "nenhum");
       if (atual() && podeRascunho && visao === "operacoes" && cfg.propriedadeIdDestino !== null) {
-        await obterRascunhoOperacao(cfg.propriedadeIdDestino);
+        const contexto = JSON.stringify([revisao, inicio, fim, cfg.propriedadeIdDestino]);
+        const anterior = ultimaConsultaRascunho.current;
+        // A troca de projeção usa o rascunho já atualizado pela store, inclusive após autosave.
+        if (anterior?.contexto !== contexto || anterior.formulario === form) {
+          await obterRascunhoOperacao(cfg.propriedadeIdDestino);
+        }
+        if (atual()) ultimaConsultaRascunho.current = { contexto, formulario: form };
       }
       return cfg;
     };
@@ -139,10 +147,10 @@ export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true,
         visao === "operacoes" ? listarOperacoes({ inicio, fim }) : Promise.resolve([]),
         carregarConfig(),
       ]);
-      if (atual()) { setItens(ops); setRevisaoDados(revisao); setConfig(cfg); }
+      if (atual()) { setItens(ops); setRevisaoDados(revisao); setConfig(cfg); setConfigTemCadastro(form && cfg !== null); }
     } catch (e) { if (atual()) setErro(e instanceof Error ? e.message : String(e)); }
     finally { if (atual()) { setLoading(false); setCarregou(true); } }
-  }, [inicio, fim, podeLancar, podeRascunho, visao]);
+  }, [inicio, fim, podeLancar, podeRascunho, visao, form]);
   useEffect(() => { let ativo = true; void carregar(() => ativo); return () => { ativo = false; }; }, [carregar, revisaoModo]);
   useEffect(() => {
     const onPop = (evento: PopStateEvent) => {
@@ -204,9 +212,10 @@ export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true,
   // A chave separa correção de rascunho: trocar de um para o outro remonta o
   // formulário, senão o autosave gravaria os dados da correção no rascunho.
   if (form && !podeLancar) return <PaginaFinanceira colorida><PageHeader eyebrow="" titulo="Nova operação" descricao="O seu perfil pode consultar operações, mas não pode criar ou corrigir lançamentos." /><ErrorBox erro="Você não tem permissão para lançar operações financeiras." /></PaginaFinanceira>;
-  if (form && config) return <FormOperacao key={operacaoBase ? `correcao-${operacaoBase.id}` : ajusteInicial ? `ajuste-${produtoAjusteInicial ?? ""}` : arremateSimulado ? "arremate-erural" : "rascunho"} arremateSimulado={arremateSimulado} config={config} rascunho={operacaoBase ? null : rascunho} operacaoBase={operacaoBase} condicaoInicial={compromissoInicial ? "A_PRAZO" : undefined} tipoInicial={arremateSimulado ? "COMPRA_ANIMAIS" : ajusteInicial ? "AJUSTE_ESTOQUE" : compromissoInicial === "RECEBER" ? "VENDA" : compromissoInicial === "PAGAR" ? "COMPRA_CONSUMO_DIRETO" : undefined} produtoInicial={produtoAjusteInicial} onCorrecaoConfirmada={({ id }) => {
+  if (form && !configTemCadastro && (loading || !erro)) return <PaginaCarregando label="Carregando cadastros da operação" />;
+  if (form && config && configTemCadastro) return <FormOperacao key={operacaoBase ? `correcao-${operacaoBase.id}` : ajusteInicial ? `ajuste-${produtoAjusteInicial ?? ""}` : arremateSimulado ? "arremate-erural" : "rascunho"} arremateSimulado={arremateSimulado} config={config} rascunho={operacaoBase ? null : rascunho} operacaoBase={operacaoBase} condicaoInicial={compromissoInicial ? "A_PRAZO" : undefined} tipoInicial={arremateSimulado ? "COMPRA_ANIMAIS" : ajusteInicial ? "AJUSTE_ESTOQUE" : compromissoInicial === "RECEBER" ? "VENDA" : compromissoInicial === "PAGAR" ? "COMPRA_CONSUMO_DIRETO" : undefined} produtoInicial={produtoAjusteInicial} onCorrecaoConfirmada={({ id }) => {
     if (isNovaOperacaoFinanceira(window.location.pathname)) window.history.replaceState(null, "", linkOperacaoFinanceira(id, retorno ?? undefined));
-  }} onSalvo={(operacao) => { abrirDetalhe(operacao.id, !!operacaoBase); setOperacaoBase(null); void carregar(); }} />;
+  }} onSalvo={(operacao) => { abrirDetalhe(operacao.id, !!operacaoBase); setOperacaoBase(null); }} />;
 
   const modos = cobertura ?? config;
   const mostraAvulsos = podeVerValores && (visao === "avulsos" || Object.values(modos?.modosPorPropriedade ?? {}).includes("GASTOS"));

@@ -56,6 +56,7 @@ export type ProdutoPatchInput = z.infer<typeof patchProdutoSchema>;
 // /estoque/produtos para validar o query param `uso`.
 export const usoQuerySchema = z.enum(["genetico", "sanitario", "nutricional"]);
 export const produtosQuerySchema = z.object({
+  id: z.string().uuid().optional(),
   fabricanteId: z.string().uuid().optional(),
   classificacaoTecnicaId: z.string().uuid().optional(),
   principioAtivoId: z.string().uuid().optional(),

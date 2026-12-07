@@ -116,7 +116,7 @@ export function ContasFinanceiras({ onNav, mostraContas = true, mostraBalanco = 
   const carregar = useCallback(() => {
     const pedido = ++pedidoConfig.current;
     setErro(null);
-    return obterConfiguracoesFinanceiras().then(dados => {
+    return obterConfiguracoesFinanceiras(undefined, undefined, "nenhum").then(dados => {
       if (pedido === pedidoConfig.current) setConsulta({ dados, revisao });
     }).catch(e => { if (pedido === pedidoConfig.current) setErro(e.message); });
   }, [revisao]);

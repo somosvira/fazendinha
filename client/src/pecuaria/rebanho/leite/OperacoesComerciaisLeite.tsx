@@ -108,7 +108,7 @@ export function OperacoesComerciaisLeite({
     let atual = true;
     setConfig(null);
     if (podeFinanceiro)
-      void obterConfiguracoesFinanceiras()
+      void obterConfiguracoesFinanceiras(undefined, undefined, "nenhum")
         .then((c) => {
           if (atual) setConfig(c);
         })

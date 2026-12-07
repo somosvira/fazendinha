@@ -46,8 +46,8 @@ import { codigoOperacao } from "../estoque/navegacao";
 type Condicao = "A_VISTA" | "A_PRAZO" | "PARCIAL" | "SEM_EFEITO_FINANCEIRO";
 type ModoValor = "UNITARIO" | "TOTAL";
 
-const TIPOS_COM_CATALOGO = new Set(["COMPRA_ESTOQUE", "INVENTARIO_INICIAL", "BONIFICACAO"]);
-type ItemForm = { /** Item do catálogo escolhido no seletor: adotado como produto da fazenda ao confirmar (docs/produtos.md, Adoção). */ produtoCatalogoId?: string; catalogoNome?: string; elegivelDesconto?: boolean; categoriaId: string; centroCustoId: string; id: number; produtoId: string; descricao: string; quantidade: string; unidade: string; modoValor: ModoValor; valorUnitario: string; valorTotal: string; partidas?: DistribuicaoPartida[] };
+const TIPOS_COM_CATALOGO = new Set(["COMPRA_CONSUMO_DIRETO", "COMPRA_ESTOQUE", "INVENTARIO_INICIAL", "BONIFICACAO"]);
+type ItemForm = { /** Item do catálogo escolhido no seletor: adotado como produto da fazenda ao confirmar (docs/produtos.md, Adoção). */ produtoCatalogoId?: string; servico?: boolean; catalogoNome?: string; elegivelDesconto?: boolean; categoriaId: string; centroCustoId: string; id: number; produtoId: string; descricao: string; quantidade: string; unidade: string; modoValor: ModoValor; valorUnitario: string; valorTotal: string; partidas?: DistribuicaoPartida[] };
 type ParcelaForm = { id: number; valor: string; vencimento: string };
 type AnexoForm = { id: number; arquivo: File; tipo: string; numero: string };
 type AnexoPendente = AnexoForm & { erro: string };
@@ -424,7 +424,9 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
   const saldoProjetado = mostraSaldo ? (centavosSaldo(String(saldoConta)) - (paraCentavos(pagamentoAgora.toFixed(2)) ?? 0)) / 100 : null;
   const saldoFuturoFinanceiro = simulacaoAtual ? Number(simulacaoAtual.saldoAPrazo) : saldoFuturo;
   const categorias = config.categorias.filter((categoria) => categoria.ativo);
-  const parceiros = useMemo(() => config.parceiros.filter((parceiro) => parceiroCompativel(parceiro, tipo)), [config.parceiros, tipo]);
+  const apenasServicos = itens.length > 0 && itens.every(item => item.servico ?? config.produtos.find(p => p.id === item.produtoId)?.servico);
+  const tipoParaParceiro = tipo === "COMPRA_CONSUMO_DIRETO" && apenasServicos ? "SERVICO" : tipo;
+  const parceiros = useMemo(() => config.parceiros.filter(parceiro => parceiroCompativel(parceiro, tipoParaParceiro)), [config.parceiros, tipoParaParceiro]);
   const parceiroSelecionado = parceiros.find((parceiro) => String(parceiro.id) === parceiroId);
   const parceiroInvalido = exigeParceiro && !!parceiroId && !parceiroSelecionado;
   const sugestaoParcelas = parcelasSugeridas(total, data, parceiroSelecionado?.prazosPagamento ?? []);
@@ -634,7 +636,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
   const alterarProduto = (id: number, produtoId: string, selecionado?: ConfiguracoesFinanceiras["produtos"][number]) => {
     const produto = config.produtos.find((item) => item.id === produtoId) ?? selecionado;
     const categoria = categorias.find((c) => c.id === produto?.categoriaId);
-    atualizarItem(id, produto ? { partidas: undefined, produtoCatalogoId: undefined, catalogoNome: undefined, produtoId, descricao: produto.nome, unidade: rotuloUnidade(produto.unidade), valorUnitario: "", categoriaId: String(categoria?.id ?? ""), centroCustoId: centroUnicoDoProduto(produtoId, produto) } : { partidas: undefined, produtoCatalogoId: undefined, catalogoNome: undefined, produtoId, categoriaId: "", centroCustoId: "" });
+    atualizarItem(id, produto ? { servico: produto.servico, partidas: undefined, produtoCatalogoId: undefined, catalogoNome: undefined, produtoId, descricao: produto.nome, unidade: rotuloUnidade(produto.unidade), valorUnitario: "", categoriaId: String(categoria?.id ?? ""), centroCustoId: centroUnicoDoProduto(produtoId, produto) } : { servico: undefined, partidas: undefined, produtoCatalogoId: undefined, catalogoNome: undefined, produtoId, categoriaId: "", centroCustoId: "" });
     setConflitosCatalogo(({ [id]: _conflito, ...resto }) => resto);
     setUltimosPrecos(({ [id]: _descartado, ...resto }) => resto);
     setCustosMedios(({ [id]: _descartado, ...resto }) => resto);
@@ -651,7 +653,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
       return alterarProduto(id, escolha.produtoId, escolha.produto);
     }
     const categoria = categorias.find((c) => c.id === escolha.categoriaSugeridaId);
-    atualizarItem(id, { partidas: undefined, produtoId: "", produtoCatalogoId: escolha.produtoCatalogoId, catalogoNome: escolha.nomeCompleto, descricao: escolha.nomeCompleto, unidade: rotuloUnidade(escolha.unidadeSugerida), valorUnitario: "", categoriaId: categoria ? String(categoria.id) : "", centroCustoId: "" });
+    atualizarItem(id, { servico: escolha.item?.servico, partidas: undefined, produtoId: "", produtoCatalogoId: escolha.produtoCatalogoId, catalogoNome: escolha.nomeCompleto, descricao: escolha.nomeCompleto, unidade: rotuloUnidade(escolha.unidadeSugerida), valorUnitario: "", categoriaId: categoria ? String(categoria.id) : "", centroCustoId: "" });
     setUltimosPrecos(({ [id]: _descartado, ...resto }) => resto);
     setCustosMedios(({ [id]: _descartado, ...resto }) => resto);
     setSugestaoValor(({ [id]: _descartado, ...resto }) => resto);
@@ -663,7 +665,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
     setErro(null); setErroConfirmacao(null); setCampoInvalido(null);
     const conhecido = config.produtos.some((p) => p.id === existente.id);
     if (conhecido) alterarProduto(id, existente.id);
-    else atualizarItem(id, { partidas: undefined, produtoCatalogoId: undefined, catalogoNome: undefined, produtoId: existente.id, descricao: existente.nome });
+    else atualizarItem(id, { servico: undefined, partidas: undefined, produtoCatalogoId: undefined, catalogoNome: undefined, produtoId: existente.id, descricao: existente.nome });
   };
   // O fornecedor da operação mudou depois que algum item já tinha uma sugestão
   // de preço: refaz a busca para o novo fornecedor. Só reage à troca do
@@ -681,9 +683,9 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
   const alterarTipo = (novoTipo: string) => {
     if (atalhoAjuste || modoCorrecao) return;
     setTipo(novoTipo);
-    // Item do catálogo só vale em compra, inventário inicial e bonificação (docs/produtos.md, Adoção): ao sair desses tipos o item volta a ser escolhido.
+    // O catálogo depende do tipo de operação (docs/produtos.md, Adoção): ao sair desses tipos o item volta a ser escolhido.
     if (!TIPOS_COM_CATALOGO.has(novoTipo) && itens.some((item) => item.produtoCatalogoId)) {
-      setItens((atuais) => atuais.map((item) => item.produtoCatalogoId ? { ...item, partidas: undefined, produtoCatalogoId: undefined, catalogoNome: undefined, produtoId: "", descricao: "", valorUnitario: "", categoriaId: "", centroCustoId: "" } : item));
+      setItens((atuais) => atuais.map((item) => item.produtoCatalogoId ? { ...item, servico: undefined, partidas: undefined, produtoCatalogoId: undefined, catalogoNome: undefined, produtoId: "", descricao: "", valorUnitario: "", categoriaId: "", centroCustoId: "" } : item));
       setConflitosCatalogo({});
     }
     // A compra de animais não começa com um item em branco (os animais vêm do modal); as demais precisam de ao menos um.
@@ -1252,7 +1254,7 @@ function ItensOperacao({ escolhasItens, propriedadeId, contextoTipo, compraAnima
         {invalido && <CampoErro className="mb-3">Preencha a descrição, a quantidade{movimentaEstoque ? " e o produto" : ""}{item.produtoCatalogoId && !item.categoriaId ? " e a categoria" : ""} deste item.</CampoErro>}
         {conflito && <div role="alert" className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-destructive/30 bg-[var(--fin-danger-bg)] p-3 text-sm text-destructive"><span className="min-w-0 flex-1 break-words">{conflito.mensagem}</span><Button type="button" secondary onClick={() => usarProdutoExistente(item.id, conflito.produtoExistente)}>Usar produto existente</Button></div>}
         <div className={`grid gap-4 ${compraAnimais ? "" : "md:grid-cols-[minmax(0,0.8fr)_minmax(0,2fr)]"}`}>
-          {!compraAnimais && <div className="text-sm font-medium"><label htmlFor={`item-${item.id}-produto`}>Produto{movimentaEstoque && " *"}</label><SeletorProdutoCatalogo id={`item-${item.id}-produto`} rotulo={`Produto do item ${indice + 1}`} contexto={`${contextoTipo} · Item ${indice + 1}`} propriedadeId={propriedadeId} permitirCadastro value={valorProduto} onChange={(escolha) => escolherProdutoItem(item.id, escolha)} somenteMeus={!aceitaCatalogo} produtosPermitidos={!aceitaCatalogo ? config.produtos : undefined} obrigatorio={movimentaEstoque} /></div>}
+          {!compraAnimais && <div className="text-sm font-medium"><label htmlFor={`item-${item.id}-produto`}>Produto{movimentaEstoque && " *"}</label><SeletorProdutoCatalogo id={`item-${item.id}-produto`} rotulo={`Produto do item ${indice + 1}`} contexto={`${contextoTipo} · Item ${indice + 1}`} propriedadeId={propriedadeId} permitirCadastro value={valorProduto} onChange={(escolha) => escolherProdutoItem(item.id, escolha)} somenteMeus={!aceitaCatalogo} destino={movimentaEstoque ? "estoque" : "consumo_direto"} produtosPermitidos={!aceitaCatalogo ? config.produtos : undefined} obrigatorio={movimentaEstoque} /></div>}
           <label className="text-sm font-medium">Descrição do item *<Input aria-label={`Descrição do item ${indice + 1}`} required className={CAMPO} value={item.descricao} onChange={(e) => atualizarItem(item.id, { descricao: e.target.value })} /></label>
         </div>
         <div className={`mt-4 grid gap-4 ${porItem ? "md:grid-cols-3" : "md:grid-cols-2"}`}>

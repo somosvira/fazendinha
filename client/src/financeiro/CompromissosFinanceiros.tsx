@@ -89,7 +89,7 @@ export function CompromissosFinanceiros({ onNav, podeLancar = true }: { onNav: (
   const [novoCompromissoPendente, setNovoCompromissoPendente] = useState<"PAGAR" | "RECEBER" | null>(null); const [preparando, setPreparando] = useState(false);
   const carregar = useCallback(async (vigente: () => boolean = () => true) => {
     setCarregando(true); setErro(null);
-    try { const [c, cfg] = await Promise.all([listarCompromissos(), podeLancar ? obterConfiguracoesFinanceiras() : Promise.resolve(null)]); if (vigente()) { setItens(c); setConfig(cfg); } }
+    try { const [c, cfg] = await Promise.all([listarCompromissos(), podeLancar ? obterConfiguracoesFinanceiras(undefined, undefined, "nenhum") : Promise.resolve(null)]); if (vigente()) { setItens(c); setConfig(cfg); } }
     catch (e) { if (vigente()) { setItens([]); setErro(e instanceof Error ? e.message : String(e)); } }
     finally { if (vigente()) { setCarregando(false); setCarregou(true); } }
   }, [podeLancar]);

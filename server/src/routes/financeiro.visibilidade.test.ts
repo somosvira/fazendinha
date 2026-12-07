@@ -52,6 +52,38 @@ describe("perfis e escopo dos DTOs financeiros", () => {
     expect(r.contas).toEqual([verValores ? conta : { ...conta, saldoAbertura: null, saldoAtual: null, ultimaOperacao: null }]);
     expect(mocks.configuracoes).toHaveBeenCalledWith(3, true);
   });
+  it.each([
+    { query: "", listaLegada: true, cadastra: true },
+    { query: "?produtos=cadastro", listaLegada: false, cadastra: true },
+    { query: "?produtos=nenhum", listaLegada: false, cadastra: false },
+  ])("consulta a configuração com o recorte de produtos $query", async ({ query, listaLegada, cadastra }) => {
+    const ativo = { id: uid(70), nome: "Sêmen", ativo: true, materialGeneticoId: uid(71) };
+    const inativo = { id: uid(72), nome: "Embalagem anterior", ativo: false, materialGeneticoId: null };
+    mocks.produtos.mockResolvedValue([ativo, inativo]);
+    const r = await app().request(`/financeiro/configuracoes${query}`);
+    expect(r.status).toBe(200);
+    const dto = await r.json();
+    expect(dto).toMatchObject({ contas: [{ saldoAtual: null }], modosPorPropriedade: { 3: "CONTAS" }, propriedadeIdDestino: 3 });
+    expect(mocks.produtos).toHaveBeenCalledTimes(cadastra ? 1 : 0);
+    if (listaLegada) expect(dto.produtos).toEqual([{ ...ativo, materialGeneticoId: null }]);
+    else expect(dto).not.toHaveProperty("produtos");
+    if (cadastra) expect(dto.produtosCadastro).toEqual([{ ...ativo, materialGeneticoId: null }, inativo]);
+    else expect(dto).not.toHaveProperty("produtosCadastro");
+  });
+  it("mantém alterações de escopo e genética autorizada no recorte de cadastro", async () => {
+    const produto = { id: uid(70), nome: "Sêmen", ativo: true, materialGeneticoId: uid(71) };
+    mocks.produtos.mockResolvedValue([produto]);
+    const r = await app(["verValores"], false, ["financeiro", "pecuaria"]).request("/financeiro/configuracoes?produtos=cadastro");
+    expect(await r.json()).toMatchObject({ produtosCadastro: [produto], contas: [{ saldoAtual: "987.65" }] });
+    expect(mocks.configuracoes).toHaveBeenCalledWith(3, true);
+    expect(mocks.produtos).toHaveBeenCalledOnce();
+  });
+  it("rejeita um recorte de produtos desconhecido antes de carregar os cadastros", async () => {
+    const r = await app(["verValores"]).request("/financeiro/configuracoes?produtos=invalido");
+    expect(r.status).toBe(422);
+    expect(mocks.produtos).not.toHaveBeenCalled();
+    expect(mocks.configuracoes).not.toHaveBeenCalled();
+  });
   it("envia o modo Gastos do sítio no catálogo usado pelo formulário de compra", async () => {
     mocks.modos.mockResolvedValue({ 3: "GASTOS" });
     mocks.configuracoes.mockResolvedValue([]);

@@ -37,6 +37,8 @@ const filtroAvulsosSchema = filtroPeriodoSchema.and(z.object({
   transacao: z.string().uuid().optional(),
 }));
 const validarAvulsos = zValidator("query", filtroAvulsosSchema, (resultado, c) => { if (!resultado.success) return c.json({ error: resultado.error.issues[0].message }, 422); });
+const validarProdutosConfiguracao = zValidator("query", z.object({ produtos: z.enum(["nenhum", "cadastro"]).optional() }),
+  (resultado, c) => { if (!resultado.success) return c.json({ error: "Selecione um recorte válido de produtos" }, 422); });
 const validarPeriodo = zValidator("query", filtroPeriodoSchema, (resultado, c) => { if (!resultado.success) return c.json({ error: resultado.error.issues[0].message }, 422); });
 const filtroRealizadosSchema = filtroPeriodoSchema.and(z.object({
   visao: z.literal("balanco").optional(),
@@ -166,18 +168,20 @@ export const financeiroRouter = new Hono()
       return c.json(await alterarConfiguracaoGastos(propriedadeId, c.req.valid("json"), usuarioId(c)));
     } catch (e) { return falha(c, e); }
   })
-  .get("/financeiro/configuracoes", async (c) => {
+  .get("/financeiro/configuracoes", validarProdutosConfiguracao, async (c) => {
+    const recorteProdutos = c.req.valid("query").produtos;
     const propriedadeId = await resolverEscopoLeitura(c);
     const [contasFinanceiras, parceirosLista, gerenciais, produtosCadastro, modosPorPropriedade] = await Promise.all([
       contas.listarContas(propriedadeId, true), parceiros.listarParceiros(true),
       cadastros.listarCadastrosGerenciais(),
-      produtos.listarProdutosCadastro(), listarModosFinanceiros(propriedadeId),
+      recorteProdutos === "nenhum" ? [] : produtos.listarProdutosCadastro(), listarModosFinanceiros(propriedadeId),
     ]);
     const produtosVisiveis = produtosCadastro.map((p) => apresentarGeneticaProduto(c, p));
-    const produtosAtivos = produtosVisiveis.filter((p) => p.ativo);
     return c.json({
       contas: apresentarValores(c, contasFinanceiras, valoresConta), parceiros: parceirosLista, ...gerenciais,
-      produtos: produtosAtivos, produtosCadastro: produtosVisiveis, modosPorPropriedade,
+      ...(recorteProdutos !== "nenhum" && { produtosCadastro: produtosVisiveis }),
+      ...(recorteProdutos === undefined && { produtos: produtosVisiveis.filter((p) => p.ativo) }),
+      modosPorPropriedade,
       propriedadeIdDestino: propriedadeId == null ? await propriedadeAtivaPadraoId() : modosPorPropriedade[propriedadeId] ? propriedadeId : null,
     });
   })

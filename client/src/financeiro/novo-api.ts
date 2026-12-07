@@ -82,6 +82,7 @@ export type CentroCusto = { id: string; nome: string; ativo: boolean; ordem: num
 // Categoria organiza o financeiro; os tipos de uso pertencem ao Produto.
 export type ProdutoCategoria = { id: string; nome: string; usoGenetico: boolean; usoSanitario?: boolean; usoNutricional?: boolean };
 export type Produto = {
+  servico?: boolean;
   conteudoEmbalagem?: string | null; rotuloEmbalagem?: string | null;
   codigoReferencia?: string | null; apresentacao?: string | null; observacao?: string | null; conservacao?: string | null; fabricanteId?: string | null; classificacaoTecnicaId?: string | null; materialGeneticoId?: string | null;
   fabricante?: import("../estoque/catalogos-api").ItemCatalogo | null; classificacaoTecnica?: import("../estoque/catalogos-api").ItemCatalogo | null;
@@ -282,7 +283,17 @@ export const obterDetalheLancamentoBalanco = (id: string, propriedadeId: number 
   req<DetalheLancamentoBalanco>(`/financeiro/lancamentos-realizados/${encodeURIComponent(id)}`, { signal, cache: "no-store" }, propriedadeId);
 
 export const obterDashboardFinanceiro = (inicio?: string, fim?: string) => req<DashboardFinanceiro>(`/financeiro/dashboard${inicio && fim ? `?inicio=${inicio}&fim=${fim}` : ""}`);
-export const obterConfiguracoesFinanceiras = (propriedadeId?: number | null, signal?: AbortSignal) => req<ConfiguracoesFinanceiras>("/financeiro/configuracoes", { signal }, propriedadeId);
+type RecorteProdutosConfiguracao = "nenhum" | "cadastro";
+
+export async function obterConfiguracoesFinanceiras(
+  propriedadeId?: number | null, signal?: AbortSignal, produtos?: RecorteProdutosConfiguracao,
+): Promise<ConfiguracoesFinanceiras> {
+  const consulta = produtos ? `?produtos=${produtos}` : "";
+  const dados = await req<Omit<ConfiguracoesFinanceiras, "produtos"> & { produtos?: Produto[] }>(
+    `/financeiro/configuracoes${consulta}`, { signal }, propriedadeId,
+  );
+  return { ...dados, produtos: dados.produtos ?? dados.produtosCadastro?.filter(p => p.ativo !== false) ?? [] };
+}
 export const obterCoberturaModosFinanceiros = (signal?: AbortSignal) => req<CoberturaModosFinanceiros>("/financeiro/configuracao-gastos/cobertura", { signal, cache: "no-store" }, null);
 export const obterConfiguracaoGastos = (propriedadeId?: number, signal?: AbortSignal) => req<ConfiguracaoGastos>("/financeiro/configuracao-gastos", { signal }, propriedadeId);
 export const atualizarConfiguracaoGastos = (input: { modo: ModoFinanceiro; bancos?: string[]; versaoEsperada: string }, propriedadeId: number) => req<ConfiguracaoGastos>("/financeiro/configuracao-gastos", {

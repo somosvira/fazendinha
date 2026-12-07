@@ -108,7 +108,7 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
   const privacidade = usePrivacidadeFinanceira();
   const sitio = getPropriedadeAtiva();
   const revisao = revisaoFinanceira(privacidade, sitio);
-  const [consulta, setConsulta] = useState<{ dados: Config; revisao: number } | null>(null);
+  const [consulta, setConsulta] = useState<{ dados: Config; revisao: number; comProdutos: boolean } | null>(null);
   const config = consulta && { ...consulta.dados, contas: contasVisiveis(consulta.dados.contas, privacidade, sitio, consulta.revisao) };
   const [erro, setErro] = useState<string | null>(null);
   const [abaPedida, setAba] = useState<Aba>(() => { const alvo = new URLSearchParams(window.location.search).get("aba"); return alvo === "modo" || alvo === "contas" || alvo === "parceiros" || alvo === "produtos" || alvo === "categorias" || alvo === "grupos" || alvo === "centros" ? alvo : abaInicial; });
@@ -123,6 +123,7 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
     : config == null || possuiSitioComContas(config, sitio);
   const destinoContaNova = config?.propriedadeIdDestino ?? sitio;
   const aba = !mostraContas && abaPedida === "contas" ? "modo" : abaPedida;
+  const consultaProdutos = aba === "produtos";
   const podeEditar = permiteEditar && (aba !== "contas" || podeVerValoresFinanceiros());
   const [painel, setPainel] = useState<Painel>(null);
   const [parceiroConsultaId, setParceiroConsultaId] = useState(() => new URLSearchParams(window.location.search).get("parceiro"));
@@ -148,10 +149,10 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
   const carregar = useCallback(() => {
     const pedido = ++pedidos.current;
     setErro(null);
-    return obterConfiguracoesFinanceiras().then(dados => {
-      if (pedido === pedidos.current) setConsulta({ dados, revisao });
+    return obterConfiguracoesFinanceiras(undefined, undefined, consultaProdutos ? "cadastro" : "nenhum").then(dados => {
+      if (pedido === pedidos.current) setConsulta({ dados, revisao, comProdutos: consultaProdutos });
     }).catch(e => { if (pedido === pedidos.current) setErro(e.message); });
-  }, [revisao]);
+  }, [revisao, consultaProdutos]);
   useEffect(() => { void carregar(); return () => { pedidos.current++; }; }, [carregar]);
 
   const edicaoProdutos = useRascunhoConsulta({ fornecedor: filtroFornecedor, centro: filtroCentro, uso: filtroUso }, { fornecedor: "", centro: "", uso: "" }, v => { setFiltroFornecedor(v.fornecedor); setFiltroCentro(v.centro); setFiltroUso(v.uso); });
@@ -264,7 +265,10 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
       </div>}
       {aba === "contas" && <ListaCadastroFinanceiro parametroBusca="busca" key="contas" rotulo="Contas financeiras" icone={ICONES_TABELA.conta} itens={config.contas} colunas={colunasContas((c) => editar("conta", c), alternarConta).filter(coluna => podeEditar || !coluna.acoes)} onAbrir={podeEditar ? item => editar("conta", item) : undefined} />}
       {aba === "parceiros" && <ListaCadastroFinanceiro parametroBusca="busca" key="parceiros" rotulo="Clientes e fornecedores" icone={ICONES_TABELA.parceiro} itens={config.parceiros} camposLocais={[{chave:"papel",rotulo:"Papel do parceiro",tipo:"opcoes",obter:p=>papeisDoParceiro(p),opcoes:Object.entries(PAPEIS_PARCEIRO).map(([valor,texto])=>({valor,texto}))},{chave:"documento",naBarra:true,rotulo:"Documento",tipo:"texto",obter:p=>p.documento},{chave:"contato",naBarra:true,rotulo:"Contato",tipo:"texto",obter:p=>[p.telefone,p.email].filter(Boolean).join(" ")}]} colunas={colunasParceiros((p) => editar("parceiro", p), alternarParceiro).filter(coluna => podeEditar || !coluna.acoes)} onAbrir={podeEditar ? item => editar("parceiro", item) : undefined} termosDe={p => `${p.nome} ${p.documento ?? ""} ${p.email ?? ""} ${p.telefone ?? ""}`} />}
-      {aba === "produtos" && <ListaCadastroFinanceiro parametroBusca="busca" key="produtos" rotulo="Produtos" icone={ICONES_TABELA.produto} rotuloBusca="Buscar produto" itens={produtosFiltrados} colunas={colunasProdutos((p) => editar("produto", p), alternarProduto, podeEditar)} onAbrir={p => editar("produto", p)} edicaoFiltros={edicaoProdutos} filtrosAdicionais={<><label className="fin-filtro-campo text-sm font-medium">Fornecedor<SelectFiltro rotulo="Filtrar por fornecedor" valor={edicaoProdutos.rascunho.fornecedor} onChange={v => edicaoProdutos.editar("fornecedor", v)} opcoes={[{ valor: "", texto: "Todos os fornecedores" }, { valor: "SEM", texto: "Sem fornecedor" }, ...config.parceiros.filter((p) => papeisDoParceiro(p).includes("FORNECEDOR")).map((p) => ({ valor: String(p.id), texto: p.nome }))]} className="fin-filtro-campo mt-1" /></label>
+      {consultaProdutos && !consulta?.comProdutos && (erro
+        ? <Button secondary onClick={() => { void carregar(); }}>Tentar novamente</Button>
+        : <p role="status">Carregando produtos…</p>)}
+      {consultaProdutos && consulta?.comProdutos && <ListaCadastroFinanceiro parametroBusca="busca" key="produtos" rotulo="Produtos" icone={ICONES_TABELA.produto} rotuloBusca="Buscar produto" itens={produtosFiltrados} colunas={colunasProdutos((p) => editar("produto", p), alternarProduto, podeEditar)} onAbrir={p => editar("produto", p)} edicaoFiltros={edicaoProdutos} filtrosAdicionais={<><label className="fin-filtro-campo text-sm font-medium">Fornecedor<SelectFiltro rotulo="Filtrar por fornecedor" valor={edicaoProdutos.rascunho.fornecedor} onChange={v => edicaoProdutos.editar("fornecedor", v)} opcoes={[{ valor: "", texto: "Todos os fornecedores" }, { valor: "SEM", texto: "Sem fornecedor" }, ...config.parceiros.filter((p) => papeisDoParceiro(p).includes("FORNECEDOR")).map((p) => ({ valor: String(p.id), texto: p.nome }))]} className="fin-filtro-campo mt-1" /></label>
 <label className="fin-filtro-campo text-sm font-medium">Centro de custo<SelectFiltro rotulo="Filtrar por centro de custo" valor={edicaoProdutos.rascunho.centro} onChange={v => edicaoProdutos.editar("centro", v)} opcoes={[{ valor: "", texto: "Todos os centros" }, { valor: "SEM", texto: "Sem centro" }, ...config.centrosCusto.filter((c) => c.ativo).map((c) => ({ valor: String(c.id), texto: c.nome }))]} className="fin-filtro-campo mt-1" /></label>
 <label className="fin-filtro-campo text-sm font-medium">Uso<SelectFiltro rotulo="Filtrar por uso" valor={edicaoProdutos.rascunho.uso} onChange={v => edicaoProdutos.editar("uso", v)} opcoes={[{ valor: "", texto: "Todos os usos" }, { valor: "usoGenetico", texto: "Uso genético" }, { valor: "usoSanitario", texto: "Uso sanitário" }, { valor: "usoNutricional", texto: "Uso nutricional" }, { valor: "SEM", texto: "Sem uso específico" }]} className="fin-filtro-campo mt-1" /></label></>} criteriosAdicionais={[...(filtroCategoriaProduto ? [{id:"categoria",rotulo:`Categoria: ${config.categorias.find(c=>c.id===filtroCategoriaProduto)?.nome ?? "não encontrada"}`,limpar:limparCategoriaProduto}] : []),...(filtroFornecedor ? [{id:"fornecedor",rotulo:`Fornecedor: ${config.parceiros.find(p=>String(p.id)===filtroFornecedor)?.nome ?? "Sem fornecedor"}`,limpar:()=>setFiltroFornecedor("")}] : []),...(filtroCentro ? [{id:"centro",rotulo:`Centro: ${config.centrosCusto.find(c=>String(c.id)===filtroCentro)?.nome ?? "Sem centro"}`,limpar:()=>setFiltroCentro("")}] : []),...(filtroUso ? [{id:"uso",rotulo:`Uso: ${{usoGenetico:"Genético",usoSanitario:"Sanitário",usoNutricional:"Nutricional",SEM:"Sem uso específico"}[filtroUso] ?? filtroUso}`,limpar:()=>setFiltroUso("")}] : [])]} onLimparAdicionais={()=>{setFiltroFornecedor("");setFiltroCentro("");setFiltroUso("");limparCategoriaProduto();}} />}
       {aba === "categorias" && <ListaCadastroFinanceiro parametroBusca="busca" key="categorias" rotulo="Categorias financeiras" icone={ICONES_TABELA.categoria} itens={categorias} termosDe={c => `${c.nome} ${c.grupo?.nome ?? "Sem grupo"}`} colunas={colunasCategorias((c) => editar("categoria", c), alternarCategoria, (c) => navegarPara(`/financeiro/configuracoes?aba=produtos&categoriaProduto=${encodeURIComponent(c.id)}`), podeEditar)} onAbrir={podeEditar ? item => editar("categoria", item) : undefined} />}

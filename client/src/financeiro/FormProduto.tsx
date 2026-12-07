@@ -112,6 +112,7 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
   const unidadeEditada = useRef(false);
   const usosEditados = useRef({ usoGenetico: false, usoSanitario: false, usoNutricional: false });
   const [referencia, setReferencia] = useState<ProdutoEscolhido | null>(null);
+  const servico = produto?.servico || (referencia?.tipo === "catalogo" && referencia.item?.servico);
   const adotado = !!produto?.produtoCatalogoId || !!referencia;
   const [origem, setOrigem] = useState<Record<CampoHerdavel, "catalogo" | "fazenda">>(() => ({ nome: "fazenda", apresentacao: "fazenda", fabricante: "fazenda", classificacaoTecnica: "fazenda", ...produto?.origemCampos }));
   const [efetivosBase, setEfetivosBase] = useState(() => ({ apresentacao: produto?.apresentacao ?? '', fabricanteId: produto?.fabricanteId ?? produto?.fabricante?.id ?? '', classificacaoTecnicaId: produto?.classificacaoTecnicaId ?? produto?.classificacaoTecnica?.id ?? '' }));
@@ -287,7 +288,12 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
     if (!unidadeEditada.current) setUnidade(item.unidadeSugerida);
     setEfetivosBase({ apresentacao: item.apresentacao ?? "", fabricanteId: item.fabricante?.id ?? "", classificacaoTecnicaId: item.classificacaoTecnica?.id ?? "" });
     setOrigem(atual => referencia ? atual : { nome: "catalogo", apresentacao: "catalogo", fabricante: "catalogo", classificacaoTecnica: "catalogo" });
+    if (item.servico) {
+      setMinimo("");
+      setRastrearPartidas(false);
+    }
     setUsos(atuais => {
+      if (item.servico) return { usoGenetico: false, usoSanitario: false, usoNutricional: false };
       return { usoGenetico: podeVerGenetica && !usosEditados.current.usoGenetico ? item.usoGenetico : atuais.usoGenetico, usoSanitario: !usosEditados.current.usoSanitario ? item.usoSanitario : atuais.usoSanitario, usoNutricional: !usosEditados.current.usoNutricional ? item.usoNutricional : atuais.usoNutricional };
     });
     setControlesAlterados(true);
@@ -344,7 +350,7 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
 
       <section aria-labelledby="produto-dados-fazenda" className="grid min-w-0 gap-4 sm:grid-cols-2">
         <h3 id="produto-dados-fazenda" className="text-sm font-semibold text-ink sm:col-span-2">Dados da fazenda</h3>
-        <div className="sm:col-span-2">
+        {!servico && <div className="sm:col-span-2">
           <MultiSelect
             label="Tipos de uso"
             rotuloFormulario
@@ -371,9 +377,9 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
               setControlesAlterados(true);
             }}
           />
-        </div>
+        </div>}
         <CampoFormulario id="produto-unidade" rotulo="Unidade" obrigatorio ajuda="Unidade em que o produto é comprado e baixado. Não pode mudar depois que houver movimento." erro={erros.unidade}>{(p) => <SelectCampo {...p} required disabled={somenteLeitura} value={unidade} onValueChange={(valor) => { unidadeEditada.current = true; setUnidade(valor as UnidadeMedida); limparErro("unidade"); }} className={classeInput}>{UNIDADES_ORDENADAS.map((u) => <option key={u} value={u}>{rotuloUnidadeCompleto(u)}</option>)}</SelectCampo>}</CampoFormulario>
-        <CampoFormulario id="produto-minimo" rotulo="Estoque mínimo" ajuda="Abaixo dessa quantidade o produto aparece com alerta na tela de Estoque." erro={erros.minimoEstoque}>{(p) => <Input {...p} type="number" min="0" step="0.01" value={minimo} onChange={(e) => { setMinimo(e.target.value); limparErro("minimoEstoque"); }} className={classeInput} />}</CampoFormulario>
+        {!servico && <CampoFormulario id="produto-minimo" rotulo="Estoque mínimo" ajuda="Abaixo dessa quantidade o produto aparece com alerta na tela de Estoque." erro={erros.minimoEstoque}>{(p) => <Input {...p} type="number" min="0" step="0.01" value={minimo} onChange={(e) => { setMinimo(e.target.value); limparErro("minimoEstoque"); }} className={classeInput} />}</CampoFormulario>}
         {usos.usoSanitario && <section aria-labelledby="produto-perfil-sanitario" className="grid min-w-0 gap-4 border-t border-border pt-4 sm:col-span-2 sm:grid-cols-2">
           <h4 className="flex items-center gap-1 text-sm font-semibold sm:col-span-2">
             <span id="produto-perfil-sanitario">Perfil sanitário</span><AjudaCampo rotulo="Ajuda: perfil sanitário" texto="Revise as sugestões de uso e carência antes de salvar o produto." />
@@ -399,7 +405,7 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
         <div className="sm:col-span-2">
           <CampoFormulario id="produto-conservacao" rotulo="Conservação e armazenamento" erro={erros.conservacao}>{p => <textarea {...p} rows={2} maxLength={1000} value={conservacao} onChange={e => { setConservacao(e.target.value); limparErro("conservacao"); }} className={classeInput} />}</CampoFormulario>
         </div>
-        <div className="sm:col-span-2">
+        {!servico && <div className="sm:col-span-2">
           {produto ? <PartidasProduto configuracao produtoId={produto.id} rastreado={rastrearPartidas} onMudou={() => setRastrearPartidas(true)} />
             : <CampoFormulario id="produto-rastrear" rotulo="Controlar lotes por validade" ajuda={AJUDA_RASTREIO} erro={erros.rastrearPartidas}>{(p) =>
               <ToggleGroup {...p} type="single" role="radiogroup" value={rastrearPartidas ? "SIM" : "NAO"} disabled={somenteLeitura} onValueChange={v => { if (v) { setRastrearPartidas(v === "SIM"); limparErro("rastrearPartidas"); setControlesAlterados(true); } }} variant="outline" size="lg" className="produto-segmentos mt-1.5 w-full">
@@ -407,7 +413,7 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
                 <ToggleGroupItem value="SIM">Sim</ToggleGroupItem>
               </ToggleGroup>
             }</CampoFormulario>}
-        </div>
+        </div>}
         <MultiSelect
           label="Centros de custo"
           rotuloFormulario

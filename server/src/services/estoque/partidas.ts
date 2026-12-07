@@ -51,8 +51,9 @@ function resumoAtivacao(movimentos: Array<{ id: string; seq: number; status: str
 }
 
 export async function previaAtivacaoRastreio(produtoId: string) {
-  const produto = await prisma.produto.findUnique({ where: { id: produtoId }, select: { id: true, rastrearPartidas: true } });
+  const produto = await prisma.produto.findUnique({ where: { id: produtoId }, select: { id: true, rastrearPartidas: true, servico: true } });
   if (!produto) throw new EstoqueError("NAO_ENCONTRADO", "Produto não encontrado");
+  if (produto.servico) throw new EstoqueError("VALIDACAO", "Serviço não controla lotes de estoque.");
   if (produto.rastrearPartidas) throw new EstoqueError("CONFLITO", "O Produto já controla lotes");
   const movimentos = await prisma.movimentoEstoque.findMany({ where: { produtoId, status: statusSaldoEstoque }, orderBy: { seq: "asc" }, select: { id: true, seq: true, status: true, tipo: true, propriedadeId: true, estoqueUnico: true, quantidade: true, valorTotal: true } });
   if (movimentos.some(m => m.valorTotal == null)) throw new EstoqueError("CONFLITO", "Produção leiteira com valor pendente conserva suas origens por ordenha; rastreio por partida exige regularização própria");
@@ -133,6 +134,7 @@ export async function ativarRastreio(produtoId: string, usuarioId: number | null
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pec-produto:${produtoId}`}))`;
     const produto = await tx.produto.findUnique({ where: { id: produtoId } });
     if (!produto) throw new EstoqueError("NAO_ENCONTRADO", "Produto não encontrado");
+    if (produto.servico) throw new EstoqueError("VALIDACAO", "Serviço não controla lotes de estoque.");
     if (produto.rastrearPartidas) throw new EstoqueError("CONFLITO", "O Produto já controla lotes");
     const movimentos = await tx.movimentoEstoque.findMany({ where: { produtoId, status: statusSaldoEstoque }, orderBy: { seq: "asc" } });
     if (movimentos.some(m => m.metodoValorizacao === "LEITE_FIFO_V1")) throw new EstoqueError("CONFLITO", "O rastreio do leite é preservado por ordenha; não altere para partida sem uma transição específica");

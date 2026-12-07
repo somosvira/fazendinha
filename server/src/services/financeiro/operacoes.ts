@@ -130,12 +130,12 @@ async function resolverProdutosItensTx(tx: Prisma.TransactionClient, itens: Oper
   return resolvidos;
 }
 
-/** Itens do catálogo só entram nos fluxos de entrada de estoque (docs/produtos.md, Adoção). */
-const TIPOS_QUE_ACEITAM_CATALOGO: readonly string[] = ["COMPRA_ESTOQUE", "INVENTARIO_INICIAL", "BONIFICACAO"];
+/** A compra para consumo direto também permite adotar referências de serviço. */
+const TIPOS_QUE_ACEITAM_CATALOGO: readonly string[] = ["COMPRA_ESTOQUE", "INVENTARIO_INICIAL", "BONIFICACAO", "COMPRA_CONSUMO_DIRETO"];
 function exigirCatalogoPermitido(entrada: OperacaoInput) {
   if (TIPOS_QUE_ACEITAM_CATALOGO.includes(entrada.tipo)) return;
   const indice = entrada.itens.findIndex((item) => item.produtoCatalogoId);
-  if (indice >= 0) throw new FinanceiroError("VALIDACAO", "Produto do catálogo só pode ser usado em compra de estoque, inventário inicial ou bonificação. Cadastre o produto na fazenda antes", `itens.${indice}.produtoCatalogoId`);
+  if (indice >= 0) throw new FinanceiroError("VALIDACAO", "Selecione um produto já cadastrado na fazenda para este tipo de operação", `itens.${indice}.produtoCatalogoId`);
 }
 
 async function criarOperacaoTx(tx: Prisma.TransactionClient, entrada: OperacaoInput, leite?: EfeitoLeite, ciencia?: CienciaSaldo) {
@@ -147,7 +147,7 @@ async function criarOperacaoTx(tx: Prisma.TransactionClient, entrada: OperacaoIn
     if (reenvio) return reenvio;
     await exigirPeriodoAberto(tx, input.propriedadeId, input.data);
     if (input.itens.some((item) => item.produtoCatalogoId)) input = { ...input, itens: await resolverProdutosItensTx(tx, input.itens, input.usuarioId) };
-    if (input.parceiroId) await exigirParceiroAtivo(tx, input.parceiroId, input.tipo);
+    if (input.parceiroId && input.tipo !== "COMPRA_CONSUMO_DIRETO") await exigirParceiroAtivo(tx, input.parceiroId, input.tipo);
     let animaisOriginais: string[] = [];
     if (input.corrigeOperacaoId) {
       const original = await tx.operacao.findFirst({ where: { id: input.corrigeOperacaoId, propriedadeId: input.propriedadeId }, include: { versaoComercialLeite: true, fechamentoComercialLeite: true, itens: { where: { animalId: { not: null } }, select: { animalId: true } } } });
@@ -180,6 +180,17 @@ async function criarOperacaoTx(tx: Prisma.TransactionClient, entrada: OperacaoIn
       ? await tx.produto.findMany({ where: { id: { in: produtosIds }, ...(historicoComercial ? {} : { ativo: true }) }, include: { centrosCusto: { select: { centroCustoId: true } }, produtoCatalogo: true } })
       : [];
     const produtosPorId = new Map(produtos.map((produto) => [produto.id, produto]));
+    for (const [indice, item] of input.itens.entries()) {
+      const produto = item.produtoId ? produtosPorId.get(item.produtoId) : undefined;
+      if (entrada.tipo === "COMPRA_CONSUMO_DIRETO" && entrada.itens[indice].produtoCatalogoId && !produto?.servico)
+        throw new FinanceiroError("VALIDACAO", "Para consumo direto, escolha um produto da fazenda ou um serviço do catálogo.", `itens.${indice}.produtoCatalogoId`);
+      if (produto?.servico && incluiEstoque.has(input.tipo))
+        throw new FinanceiroError("VALIDACAO", "Para lançar um serviço, use compra para consumo direto.", `itens.${indice}.produtoId`);
+    }
+    if (input.parceiroId && input.tipo === "COMPRA_CONSUMO_DIRETO") {
+      const apenasServicos = input.itens.length > 0 && input.itens.every(item => item.produtoId && produtosPorId.get(item.produtoId)?.servico);
+      await exigirParceiroAtivo(tx, input.parceiroId, apenasServicos ? "SERVICO" : input.tipo);
+    }
     // Produto com exatamente um centro cadastrado o transmite ao item; com vários
     // (ou nenhum) o item fica sem centro próprio e herda o da operação.
     const centroUnicoDoProduto = (produto: (typeof produtos)[number] | undefined) =>

@@ -42,7 +42,7 @@ export function VendasLeite({ podeLancar, podeFinanceiro }: { podeLancar: boolea
   useEffect(() => {
     let ativa = true;
     void consultarLeite<typeof cadastros>("/comercial/operacoes/cadastros", sitio).then(r => { if (ativa) setCadastros(r); }).catch(e => { if (ativa) setErro(e instanceof Error ? e.message : "Cadastros indisponíveis."); });
-    if (podeFinanceiro) void obterConfiguracoesFinanceiras().then(r => { if (ativa) setConfig(r); }).catch(e => { if (ativa) setErro(e instanceof Error ? e.message : "Cadastros financeiros indisponíveis."); });
+    if (podeFinanceiro) void obterConfiguracoesFinanceiras(undefined, undefined, "nenhum").then(r => { if (ativa) setConfig(r); }).catch(e => { if (ativa) setErro(e instanceof Error ? e.message : "Cadastros financeiros indisponíveis."); });
     return () => { ativa = false; };
   }, [sitio, podeFinanceiro]);
   useEffect(() => {

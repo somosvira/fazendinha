@@ -16,6 +16,7 @@ export const consultaCatalogoProdutosSchema = z.object({
 export type ConsultaCatalogoProdutos = z.infer<typeof consultaCatalogoProdutosSchema>;
 
 export const buscaProdutosSchema = z.object({
+  destino: z.enum(["estoque", "consumo_direto"]).optional(),
   q: z.string().trim().max(160).default(""),
   uso: usoQuerySchema.optional(),
   limite: z.coerce.number().int().min(1).max(50).default(10),
