@@ -30,6 +30,17 @@ Ao cadastrar um produto de uso genético, escolha o material do catálogo. A úl
 
 Uma aplicação não deve ser acompanhada de uma saída manual extra. Sua confirmação já produz o movimento vinculado quando a origem é estoque. Quando o material já veio de compra direta, identifique essa origem no lançamento.
 
+### Comprar ou contar por embalagem
+
+Em **Compra para estoque** ou **Inventário inicial**, escolha o produto e a apresentação da embalagem. Informe quantas embalagens inteiras entraram e o valor de cada uma. Confira a quantidade convertida antes de salvar. Se a contagem já estiver em mL ou g, escolha essa unidade e digite a quantidade medida.
+
+| O que foi contado | Entrada no estoque | Valor da entrada |
+|---|---|---|
+| 5 frascos de 500 mL a R$ 40 por frasco | 2.500 mL | R$ 200 |
+| 5 pacotes de 500 g a R$ 30 por pacote | 2.500 g | R$ 150 |
+
+A compra conserva o preço por embalagem. O inventário registra o valor da abertura. Depois, uma saída de 25 mL do primeiro produto deixa 2.475 mL em estoque. Para um material vendido por peça, como uma seringa vazia de 60 mL, registre as peças. Os 60 mL descrevem a capacidade da seringa.
+
 ## Movimentos e rastreabilidade
 
 | Fato | Quantidade | Dinheiro e história |

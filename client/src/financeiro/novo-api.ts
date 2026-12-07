@@ -6,6 +6,8 @@ import { getUsuario } from "../lib/auth";
 import { removerCachesRascunhoUsuario } from "./cacheCadastroAnimal";
 import { prepararPublicacaoRascunhoRelatorio } from "./rascunhoRelatorioAtivo";
 import type { UnidadeMedida } from "../lib/unidades";
+import type { ApresentacaoEmbalagem, EmbalagemSnapshot } from "../estoque/embalagem";
+import type { DistribuicaoPartida } from "../estoque/SelecaoPartidas";
 import { SEM_VINCULO } from "../lib/ids";
 import { reqSanidade } from "../pecuaria/rebanho/sanidade/api";
 import { normalizarSnapshot } from "./lib/relatorios";
@@ -83,7 +85,7 @@ export type CentroCusto = { id: string; nome: string; ativo: boolean; ordem: num
 export type ProdutoCategoria = { id: string; nome: string; usoGenetico: boolean; usoSanitario?: boolean; usoNutricional?: boolean };
 export type Produto = {
   servico?: boolean;
-  conteudoEmbalagem?: string | null; rotuloEmbalagem?: string | null;
+  conteudoEmbalagem?: string | null; rotuloEmbalagem?: string | null; embalagem?: ApresentacaoEmbalagem | null;
   codigoReferencia?: string | null; apresentacao?: string | null; observacao?: string | null; conservacao?: string | null; fabricanteId?: string | null; classificacaoTecnicaId?: string | null; materialGeneticoId?: string | null;
   fabricante?: import("../estoque/catalogos-api").ItemCatalogo | null; classificacaoTecnica?: import("../estoque/catalogos-api").ItemCatalogo | null;
   /** Produto adotado do catálogo (docs/produtos.md, Herança): valores efetivos acima, origem de cada campo e princípios ativos do item. */
@@ -124,10 +126,10 @@ export type MovimentoOperacao = { id: string; seq: number; contaId: string; dire
 export type TransacaoOperacao = { id: string; propriedadeId?: number; seq: number; tipo: string; status: string; data: string; valorTotal: string | null; formaPagamento: string | null; bancoReferencia?: string | null; semMovimentoConta?: boolean; movimentos: MovimentoOperacao[]; reversaoDe?: ReferenciaReversao | null; revertidaPor?: ReferenciaReversao | null; operacaoId?: string | null };
 export type Liquidacao = { id: string; valor: string | null; transacao: TransacaoOperacao };
 export type Compromisso = { id: string; seq: number; modoFinanceiro?: ModoFinanceiro; propriedadeId?: number; parcelaImediata?: boolean; tipo: "PAGAR" | "RECEBER"; status: string; valorOriginal: string | null; valorLiquidado: string | null; saldoPendente: string | null; saldoExigivel?: string | null; dataVencimento: string; numeroParcela: number | null; totalParcelas: number | null; vencido?: boolean; parceiro: ParceiroBase | null; operacao: { id: string; numero: number; tipo: string; descricao: string | null }; liquidacoes?: Liquidacao[] };
-export type ItemOperacao = { categoriaId?: string | null; categoriaNome?: string | null; centroCustoId?: string | null; centroCustoNome?: string | null; id: string; ordem: number; descricao: string; quantidade: string; unidade: string; valorUnitario: string | null; valorTotal: string | null; estocavel: boolean; produtoId: string | null; animalId?: string | null; animal?: ItemAnimalOperacao | null };
+export type ItemOperacao = { categoriaId?: string | null; categoriaNome?: string | null; centroCustoId?: string | null; centroCustoNome?: string | null; id: string; ordem: number; descricao: string; quantidade: string; unidade: string; valorUnitario: string | null; valorTotal: string | null; estocavel: boolean; produtoId: string | null; animalId?: string | null; animal?: ItemAnimalOperacao | null; embalagemSnapshot?: EmbalagemSnapshot | null; partidasSnapshot?: (DistribuicaoPartida & { quantidadeEstoque?: string })[] | null };
 /** Animal de um item de compra/devolução, com onde ele está hoje (só no detalhe da operação). */
 export type ItemAnimalOperacao = { id: string; brinco: string; nome: string | null; sexo: "M" | "F"; rotuloComposicao: string; aptidao: string | null; situacao?: { baixa: { tipo: string; data: string } | null; devolucao: { id: string; numero: number } | null } };
-export type MovimentoEstoqueOperacao = { id: string; seq: number; tipo: string; status: string; quantidade: string; valorTotal: string | null; produtoId: string; reversaoDeId?: string | null; revertidoPor?: { id: string } | null };
+export type MovimentoEstoqueOperacao = { id: string; seq: number; tipo: string; status: string; quantidade: string; valorTotal: string | null; produtoId: string; produto?: { id: string; nome: string; unidade: UnidadeMedida }; reversaoDeId?: string | null; revertidoPor?: { id: string } | null };
 export type PerdaOperacao = { movimentoId: string; produtoId: string; produtoNome: string; quantidade: string; unidade: string; sitio: { id: number; nome: string } | null; motivo: string | null; custoUnitario: string | null; valorTotal: string | null; lotes: { id: string; codigo: string; nome: string | null; validade: string | null; quantidade: string }[] };
 export type MovimentoTransferencia = { id: string; seq: number; tipo: string; status: string; data: string; reversaoDeId: string | null };
 export type PontaTransferencia = MovimentoTransferencia & { sitio: { id: number; nome: string } | null; lotes: (PerdaOperacao["lotes"][number] & { partidaId: string })[]; reversao: MovimentoTransferencia | null };

@@ -7,6 +7,7 @@ import { EsqueletoFichaCorpo } from "../components/Esqueleto";
 import { listarMovimentos, type MovimentoDTO, type OrigemMovimento } from "./api";
 
 const ORIGEM: Record<OrigemMovimento, string> = {
+  RECLASSIFICACAO_EMBALAGEM: "Reclassificação de embalagem",
   COMPRA: "Compra", CONSUMO_DIRETO: "Consumo direto", TRANSFERENCIA: "Transferência entre sítios", PRODUCAO: "Produção", DEVOLUCAO: "Devolução",
   BONIFICACAO: "Bonificação", INVENTARIO_INICIAL: "Inventário inicial", PERDA: "Perda", AJUSTE_INVENTARIO: "Ajuste de inventário", APLICACAO: "Aplicação na lavoura",
   SANIDADE: "Sanidade", NUTRICAO: "Nutrição", IDENTIFICACAO_PARTIDA: "Identificação de lote", REPRODUCAO: "Reprodução", RETIRADA_LEITE: "Retirada de leite",

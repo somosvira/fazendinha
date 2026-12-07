@@ -122,21 +122,27 @@ e apresentações declaradas em doses para DOSE. Kits, concentrações, apresent
 compostas e textos incompletos continuam sem conversão de embalagem. Não se
 calcula conteúdo a partir da concentração do princípio ativo.
 
-A compra de estoque pode informar a quantidade na unidade de controle ou em
-embalagens inteiras, quando o produto adotado tem a mesma unidade do catálogo e
-conteúdo estruturado. Uma embalagem de 100 mL gera entrada de 100 mL. O item da
-compra conserva quantidade, unidade e valor da embalagem, com
-`embalagemSnapshot` contendo fator e quantidade de estoque daquela operação.
-Partidas da compra são informadas na medida escolhida e convertidas para o
-movimento. O custo por unidade de estoque divide o valor pelo conteúdo recebido.
-Estornos continuam usando os movimentos e valores originais.
+A compra de estoque e o inventário inicial aceitam quantidades na unidade de controle ou em embalagens inteiras quando existe um fator de conversão compatível. Cinco frascos de 500 mL entram como 2.500 mL e cinco pacotes de 500 g entram como 2.500 g em produtos controlados nessas unidades. O valor informado por embalagem multiplica a quantidade de embalagens. O item conserva a unidade comercial e seu valor. O movimento recebe a quantidade física convertida e o mesmo valor total. O fator registrado na operação permite conferir o lançamento depois de uma mudança na apresentação.
 
-A atualização do catálogo não troca a unidade dos produtos já adotados nem
-reescreve movimentos, aplicações ou custos. Produto antigo em UN permanece UN
-e não ganha conversão implícita para mL. Produtos manuais já controlados em mL
-continuam nessa unidade. A regularização de um estoque antigo em embalagens
-exige análise do saldo, custo e vínculos antes de converter ou substituir seu
-cadastro.
+Uma alteração na embalagem afeta os próximos lançamentos. A regularização de um cadastro antigo exige comprovar a unidade em que o estoque foi contado. Uma concentração como “10 mg/mL” e a capacidade de um equipamento, como uma seringa vazia de 60 mL, não determinam o conteúdo de uma embalagem. Quantidades em massa e volume são tratadas separadamente.
+
+### Regularização de cadastros existentes
+
+A rotina `server/src/scripts/regularizar-embalagens.ts` diagnostica os cadastros em bloco e aplica a evidência conferida por produto. Quando a unidade física já é adequada, grava só a apresentação de compra. Um saco de 50 kg de ração controlada em kg acrescenta o fator 50 kg à compra e conserva o estoque em kg. Para um cadastro em unidades de embalagem que ainda não tem histórico nem dependências operacionais, a unidade pode passar a mL ou g com o mesmo ID.
+
+Um cadastro com histórico conserva o ID, a unidade e os fatos originais. A regularização cria um sucessor e reconcilia fisicamente o saldo entre os dois na data do corte. A saída do cadastro anterior e as entradas do sucessor pertencem à mesma transação, com os valores de cada base de custo e as quantidades e validades dos lotes com saldo. A ficha de cada cadastro abre a ficha correspondente pelo vínculo de reclassificação. Quando há referência de catálogo, a adoção ativa passa ao sucessor e o cadastro anterior conserva a referência como origem histórica. A operação não cria despesa nem movimento de conta. Uma compra de quatro frascos de 100 mL por R$ 408,00, com todo o saldo ainda em estoque, gera saída de quatro unidades e entrada de 400 mL pelo mesmo valor de estoque. A nota e a entrada original ficam no cadastro anterior.
+
+Com o ambiente autorizado carregado e a migration publicada, execute os comandos da raiz do repositório:
+
+```sh
+pnpm --filter rionovo-server exec tsx src/scripts/regularizar-embalagens.ts --diagnosticar
+pnpm --filter rionovo-server exec tsx src/scripts/regularizar-embalagens.ts --prever /caminho/manifesto.json
+pnpm --filter rionovo-server exec tsx src/scripts/regularizar-embalagens.ts --aplicar /caminho/manifesto-revisado.json
+```
+
+O manifesto é uma lista JSON. Cada item informa `produtoId`, `unidadeAnterior`, `conteudo` em texto decimal, `unidadeConteudo`, `rotulo` opcional, `referencia`, `evidencia`, `data` e `usuarioId`. Uma execução de manutenção pode registrar `usuarioId: null` com `autorTecnico: { execucao, origem }`. Para um sucessor, informe `nomeSucessor` e todos os saldos positivos conferidos em `saldos: [{ propriedadeId, quantidade, valor, lotes }]`. Um produto com rastreio requer os lotes raiz e suas quantidades em `lotes: [{ partidaId, quantidade }]`. Em estoque único, liste o saldo uma vez e informe o sítio de registro do novo fato. Exporte o array `manifestoAplicavel` da prévia ao arquivo revisado. Cada `revisaoEsperada` vincula a conferência ao banco e ao estado apresentado. Um reenvio idêntico devolve a conciliação já registrada.
+
+Produtos sem evidência suficiente, com saldo ou custo divergente, corte anterior a movimentos já registrados ou vínculos ativos que exigem revisão aparecem como pendência. Confira a abertura da valorização e os lotes antes de reapresentar a contagem. Resolva rascunhos e envios pendentes e revise receitas, protocolos, templates e programações pelo fluxo de cada domínio antes de mudar um cadastro usado neles. Aplicações já registradas preservam a unidade e os vínculos na data do fato. Serviços, materiais genéticos e insumos vazios cuja medida indica capacidade ficam com sua unidade original.
 
 O tablet oferece todas as apresentações sanitárias ativas do catálogo, além dos produtos locais. Selecionar ou enviar uma referência ainda não adotada não cria Produto, saldo ou custo: o envio conserva a identidade do catálogo, apresentação e unidade. A entrada normal de compra/estoque adota o produto; a aprovação resolve esse vínculo, confere a unidade histórica e exige saldo pelo consumo sanitário existente. Sem produto adotado ou saldo suficiente, o envio permanece pendente. Templates aceitam referências do catálogo e produtos locais; vínculos antigos continuam disponíveis sem duplicar apresentações. A busca global dos envios mantém o nome congelado nos itens e o destino da conferência, com os mesmos gates e escopo.
 

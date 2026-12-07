@@ -1,5 +1,6 @@
 import { ConsultaOperacional } from "@/components/ConsultaOperacional";
 import { useConfiguracaoEstoque } from "./useConfiguracaoEstoque";
+import { LinkInterno } from "@/components/LinkInterno";
 import { MovimentoEstoqueModal } from "./MovimentoEstoqueModal";
 import { UsoProdutoDietas } from "../pecuaria/rebanho/nutricao/UsoProdutoDietas";
 import { Button as BotaoMenu } from "@/components/ui/button";
@@ -137,6 +138,8 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   return <PaginaFinanceira><div className="produto-ficha estoque-content">
     <nav className="fin-breadcrumb" aria-label="Navegação estrutural"><a href="/estoque" onClick={e => { if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); navegarPara("/estoque"); } }}>Estoque</a><span aria-hidden="true">/</span><span aria-current="page">{produto?.nome ?? "Ficha do produto"}</span></nav>
     <PageHeader eyebrow="" titulo={produto?.nome ?? "Ficha do produto"} acao={produto ? <Button secondary disabled={salvando} onClick={() => { void abrirEdicao(); }}><Pencil size={16} />{podeEditar ? "Editar produto" : "Consultar cadastro"}</Button> : undefined} />
+    {produto?.sucessorEmbalagem && <p className="text-sm text-ink-2">Estoque reclassificado para <LinkInterno area="estoque" href={`/estoque/produtos/${produto.sucessorEmbalagem.id}`}>{produto.sucessorEmbalagem.nome}</LinkInterno>.</p>}
+    {produto?.produtoAnteriorEmbalagem && <p className="text-sm text-ink-2">Cadastro anterior <LinkInterno area="estoque" href={`/estoque/produtos/${produto.produtoAnteriorEmbalagem.id}`}>{produto.produtoAnteriorEmbalagem.nome}</LinkInterno>.</p>}
     {produto?.usoGenetico && !produto.materialGeneticoId && podeAcessarArea("pecuaria") && <p className="text-sm text-ink-2">Material genético pendente. {podeEditar && <Button secondary onClick={() => { void abrirEdicao(); }}>Vincular material do catálogo</Button>}</p>}
     {partidaId && <div className="estoque-filtro-ficha"><p className="text-sm text-ink-3">Consulta filtrada por lote. <Button secondary onClick={() => { setPartidaId(""); setPagina(1); }}>Ver todos</Button></p></div>}
     <SubTabs variant="financeiro" ariaLabel="Ficha do produto" tabs={[{ id: "resumo", label: "Resumo" }, { id: "lotes", label: "Lotes" }, { id: "movimentos", label: "Movimentos" }, { id: "origens", label: "Origens das entradas" }]} active={aba} onSelect={abrirAba} className="mt-5" />
@@ -162,8 +165,8 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
           </dl>
         </section>}
         {podeAcessarArea("pecuaria") && <UsoProdutoDietas produtoId={produto.id} propriedadeId={estoqueUnico ? null : sitioId} saldo={Number(dados.saldo)} unidade={unidade} />}
-        {!produto.servico && podeAjustarEstoque() && sitioId && <div className="estoque-ficha-opcoes"><Button secondary onClick={() => { onSelecionarSitio?.(sitioId); abrirAjusteEstoque(produto.id); }}><SlidersHorizontal size={16} />Ajustar quantidade</Button></div>}
-        {!produto.servico && podeEditar && sitioId && <details className="estoque-ficha-opcoes"><summary className="cursor-pointer text-sm font-medium">Opções avançadas</summary><div className="mt-3"><PartidasProduto key={`${produto.id}-${sitioId}`} produtoId={produto.id} propriedadeId={sitioId} rastreado={!!produto.rastrearPartidas} configuracao onMudou={() => setRevisao(r => r + 1)} /></div></details>}
+        {!produto.servico && !produto.sucessorEmbalagem && podeAjustarEstoque() && sitioId && <div className="estoque-ficha-opcoes"><Button secondary onClick={() => { onSelecionarSitio?.(sitioId); abrirAjusteEstoque(produto.id); }}><SlidersHorizontal size={16} />Ajustar quantidade</Button></div>}
+        {!produto.servico && !produto.sucessorEmbalagem && podeEditar && sitioId && <details className="estoque-ficha-opcoes"><summary className="cursor-pointer text-sm font-medium">Opções avançadas</summary><div className="mt-3"><PartidasProduto key={`${produto.id}-${sitioId}`} produtoId={produto.id} propriedadeId={sitioId} rastreado={!!produto.rastrearPartidas} configuracao onMudou={() => setRevisao(r => r + 1)} /></div></details>}
       </Panel>}
       {aba !== "resumo" && <Panel className="mt-5 overflow-hidden">
 

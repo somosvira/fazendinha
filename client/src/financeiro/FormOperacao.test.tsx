@@ -12,6 +12,7 @@ import * as permissoes from "./permissoes";
 // O seletor unificado tem testes próprios (estoque/SeletorProdutoCatalogo.test.tsx); aqui um select simples escolhe o produto
 // (ids de produto da fazenda ou o item de catálogo CATALOGO_ITEM), para exercitar só a linha da operação.
 const CATALOGO_ITEM = { id: "00000000-0000-7000-8000-0000000000c1", nome: "Biomox 20% PS (sachê 100 g)", unidade: "KG", categoria: "00000000-0000-7000-8000-0000000000ca" };
+const CATALOGO_SACHE = { ...CATALOGO_ITEM, id: "00000000-0000-7000-8000-0000000000c2", nome: "Produto de teste (sachê 100 g)" };
 vi.mock("../estoque/SeletorProdutoCatalogo", async (importOriginal) => {
   const original = await importOriginal<typeof import("../estoque/SeletorProdutoCatalogo")>();
   const ids = [1, 2].map((n) => `00000000-0000-7000-8000-${String(n).padStart(12, "0")}`);
@@ -20,9 +21,14 @@ vi.mock("../estoque/SeletorProdutoCatalogo", async (importOriginal) => {
       const v = e.target.value;
       if (!v) return onChange(null);
       if (v === CATALOGO_ITEM.id) return onChange({ tipo: "catalogo", produtoCatalogoId: v, nomeCompleto: CATALOGO_ITEM.nome, unidadeSugerida: "KG", categoriaSugeridaId: CATALOGO_ITEM.categoria });
+      if (v === CATALOGO_SACHE.id) return onChange({ tipo: "catalogo", produtoCatalogoId: v, nomeCompleto: CATALOGO_SACHE.nome, unidadeSugerida: "UN", categoriaSugeridaId: CATALOGO_SACHE.categoria,
+        item: { id: v, nome: "Produto de teste", nomeCompleto: CATALOGO_SACHE.nome, apresentacao: "Sachê 100 g", fabricante: null, classificacaoTecnica: null,
+          usoSanitario: true, usoNutricional: false, usoGenetico: false, unidadeSugerida: "UN", categoriaSugeridaId: CATALOGO_SACHE.categoria,
+          embalagemParaEntrada: { conteudo: "100", unidadeConteudo: "G", rotulo: "sachê", conteudoEstoque: "100", unidadeEstoque: "G", origem: "catalogo" } },
+      });
       onChange({ tipo: "produto", produtoId: v, nome: v });
     }}>
-      <option value="">Selecione</option>{ids.map((v) => <option key={v} value={v}>{v}</option>)}<option value={CATALOGO_ITEM.id}>{CATALOGO_ITEM.nome}</option>
+      <option value="">Selecione</option>{ids.map((v) => <option key={v} value={v}>{v}</option>)}<option value={CATALOGO_ITEM.id}>{CATALOGO_ITEM.nome}</option><option value={CATALOGO_SACHE.id}>{CATALOGO_SACHE.nome}</option>
     </select>
   ) };
 });
@@ -262,6 +268,103 @@ it("apresenta produto e quantidade antes dos lotes por validade na compra", asyn
   const validade = await screen.findByRole("switch", { name: "Informar validade" });
   expect(produto.compareDocumentPosition(validade) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByLabelText("Quantidade do item 1").compareDocumentPosition(validade) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+describe("registro em embalagens", () => {
+  const frasco = { id: uid(1), nome: "Produto de teste", unidade: "ML" as const, conteudoEmbalagem: "500", rotuloEmbalagem: "frasco" };
+  const configFrasco = { ...config, produtos: [frasco] };
+
+  it("confere a entrada em mL e envia quantidade de frascos e preço por frasco na compra", async () => {
+    const fetchMock = vi.fn(async (url: unknown, _init?: RequestInit) => {
+      if (String(url).endsWith("/rascunho/confirmacao")) return { ok: true, json: async () => ({ id: uid(20), documentos: [] }) };
+      if (String(url).endsWith("/rascunho")) return { ok: true, json: async () => ({ id: "draft", dados: {}, versao: 2, documentos: [] }) };
+      return { ok: true, json: async () => null };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const onSalvo = vi.fn();
+    render(<FormOperacao config={configFrasco} tipoInicial="COMPRA_ESTOQUE" onSalvo={onSalvo} />);
+    await alterarControle(screen.getByLabelText("Fornecedor ou parceiro"), { target: { value: uid(1) } });
+    await alterarControle(screen.getByLabelText("Conta financeira"), { target: { value: uid(1) } });
+    fireEvent.change(screen.getByLabelText("Descrição"), { target: { value: "Compra de frascos" } });
+    await alterarControle(screen.getByLabelText("Produto do item 1"), { target: { value: frasco.id } });
+    expect(screen.getByLabelText("Registrar quantidade do item 1 em").textContent).toContain("Frasco de 500 mL");
+    const quantidade = screen.getByLabelText("Quantidade em frascos do item 1") as HTMLInputElement;
+    fireEvent.change(screen.getByLabelText("Valor por frasco do item 1"), { target: { value: "30" } });
+    fireEvent.change(quantidade, { target: { value: "2.5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar operação" }));
+    expect(screen.getByText("Informe uma quantidade inteira e positiva de embalagens.")).toBeTruthy();
+    expect(document.activeElement).toBe(quantidade);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/confirmacao"))).toBe(false);
+
+    fireEvent.change(quantidade, { target: { value: "5" } });
+    expect(screen.getByText("Entrada no estoque · 5 frascos × 500 mL = 2.500 mL")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar operação" }));
+    await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
+    const gravado = fetchMock.mock.calls.filter(([url, init]) => String(url).endsWith("/rascunho") && init?.method === "PUT").at(-1);
+    expect(JSON.parse(String(gravado?.[1]?.body)).dados.operacao.itens[0]).toMatchObject({
+      unidade: "embalagem", quantidade: "5", valorUnitario: "30",
+      embalagemConferida: { conteudoEstoque: "500", unidadeEstoque: "ML" },
+    });
+  });
+
+  it("reabre o inventário em sachês de catálogo e permite lançar o conteúdo de uma embalagem aberta em g", async () => {
+    const categoria = { id: CATALOGO_SACHE.categoria, nome: "Sanidade", ativo: true, ordem: 0, usoGenetico: false };
+    const configCatalogo = { ...config, categorias: [categoria] };
+    const fetchMock = vi.fn(async (_url: unknown, _init?: RequestInit) => ({
+      ok: true, json: async () => ({ id: "draft", dados: {}, versao: 2, documentos: [] }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { unmount } = render(<FormOperacao config={configCatalogo} tipoInicial="INVENTARIO_INICIAL" onSalvo={vi.fn()} />);
+    await alterarControle(screen.getByLabelText("Produto do item 1"), { target: { value: CATALOGO_SACHE.id } });
+    fireEvent.change(screen.getByLabelText("Quantidade em sachês do item 1"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("Valor por sachê do item 1"), { target: { value: "12" } });
+    expect(screen.getByText("Entrada no estoque · 3 sachês × 100 g = 300 g")).toBeTruthy();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/financeiro/operacoes/rascunho", expect.objectContaining({ method: "PUT" })), { timeout: 2000 });
+    const gravado = fetchMock.mock.calls.filter(([url, init]) => String(url).endsWith("/rascunho") && init?.method === "PUT").at(-1);
+    const dados = JSON.parse(String(gravado?.[1]?.body)).dados;
+    expect(dados.operacao.itens[0]).toMatchObject({ produtoCatalogoId: CATALOGO_SACHE.id, unidade: "embalagem", quantidade: "3", valorUnitario: "12" });
+    unmount();
+    limparRascunhoAtivo();
+    render(<FormOperacao config={configCatalogo} rascunho={{ id: "draft", dados, versao: 2, documentos: [], updatedAt: "2026-12-07T12:00:00Z" }} onSalvo={vi.fn()} />);
+    expect(screen.getByText("Entrada no estoque · 3 sachês × 100 g = 300 g")).toBeTruthy();
+    await alterarControle(screen.getByLabelText("Registrar quantidade do item 1 em"), { target: { value: "base" } });
+    const campoQuantidade = screen.getByLabelText("Quantidade do item 1") as HTMLInputElement;
+    expect(campoQuantidade.value).toBe("300");
+    expect((screen.getByLabelText("Valor unitário do item 1") as HTMLInputElement).value).toBe("0.12");
+    fireEvent.change(campoQuantidade, { target: { value: "275.5" } });
+    expect(screen.queryByText(/Entrada no estoque ·/)).toBeNull();
+    expect(screen.getByLabelText("Unidade do item 1").textContent).toBe("g");
+    await waitFor(() => {
+      const novo = fetchMock.mock.calls.filter(([url, init]) => String(url).endsWith("/rascunho") && init?.method === "PUT").at(-1);
+      const item = JSON.parse(String(novo?.[1]?.body)).dados.operacao.itens[0];
+      expect(item).toMatchObject({ unidade: "g", quantidade: "275.5", valorUnitario: "0.12" });
+      expect(item.embalagemConferida).toBeUndefined();
+    }, { timeout: 2000 });
+  });
+
+  it("recupera lotes e conteúdo de uma operação salva e converte as quantidades ao trocar de medida", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: unknown) => ({ ok: true, json: async () => String(url).includes("/estoque/partidas?") ? [] : { existente: null } })));
+    const operacaoBase: Operacao = {
+      id: uid(21), numero: 21, tipo: "INVENTARIO_INICIAL", status: "CONFIRMADA", data: "2026-12-07", descricao: "Inventário de abertura",
+      valorTotal: "130", parceiro: null, transacoes: [], movimentosEstoque: [], compromissos: [], documentos: [],
+      itens: [{
+        id: uid(7), ordem: 1, descricao: frasco.nome, produtoId: frasco.id, estocavel: true, quantidade: "5", unidade: "embalagem",
+        valorTotal: "130", valorUnitario: "26",
+        embalagemSnapshot: { versao: 1, conteudo: "500", unidadeEstoque: "ML", quantidadeEstoque: "2500", rotulo: "frasco" },
+        partidasSnapshot: [
+          { partidaId: uid(2), validade: "2027-03-01", quantidade: "2", quantidadeEstoque: "1000" },
+          { partidaId: uid(3), validade: "2027-04-01", quantidade: "3", quantidadeEstoque: "1500" },
+        ],
+      }],
+    };
+    render(<FormOperacao config={{ ...config, produtos: [{ ...frasco, rastrearPartidas: true }] }} operacaoBase={operacaoBase} onSalvo={vi.fn()} />);
+    expect(screen.getByText("Entrada no estoque · 5 frascos × 500 mL = 2.500 mL")).toBeTruthy();
+    const [primeiro, segundo] = [1, 2].map((indice) => screen.getByLabelText(`Quantidade do lote ${indice}`) as HTMLInputElement);
+    expect([primeiro.value, segundo.value, primeiro.step]).toEqual(["2", "3", "1"]);
+    await alterarControle(screen.getByLabelText("Registrar quantidade do item 1 em"), { target: { value: "base" } });
+    expect([primeiro.value, segundo.value, primeiro.step]).toEqual(["1000", "1500", "0.001"]);
+    expect((screen.getByLabelText("Validade do lote 1") as HTMLInputElement).value).toBe("01/03/2027");
+  });
 });
 
 it("retry após resposta perdida repete chave e versão sem recriar o rascunho", async () => {

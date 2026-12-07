@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { comPropriedade } from "../propriedadeScope";
 import { ApiError, type Categoria, type CentroCusto, type Parceiro, type Produto } from "../financeiro/novo-api";
 import type { UnidadeMedida } from "../lib/unidades";
+import type { ApresentacaoEmbalagem, EmbalagemConferida, EmbalagemItem } from "./embalagem";
 
 export { ApiError };
 // Tipos de referência do plano financeiro (categoria/centro de custo/parceiro) —
@@ -49,7 +50,7 @@ export interface SaldoDTO { usoGenetico?: boolean; usoSanitario?: boolean; usoNu
   custoMedio: number | null;
   /** saldo × custoMedio (0 quando custoMedio é null). */
   valor: number | null; minimoEstoque: number | null; abaixoMinimo: boolean; }
-export type OrigemMovimento = "COMPRA" | "CONSUMO_DIRETO" | "TRANSFERENCIA" | "PRODUCAO" | "DEVOLUCAO" | "BONIFICACAO" | "INVENTARIO_INICIAL" | "PERDA" | "AJUSTE_INVENTARIO" | "APLICACAO" | "SANIDADE" | "NUTRICAO" | "IDENTIFICACAO_PARTIDA" | "REPRODUCAO" | "RETIRADA_LEITE";
+export type OrigemMovimento = "COMPRA" | "CONSUMO_DIRETO" | "TRANSFERENCIA" | "PRODUCAO" | "DEVOLUCAO" | "BONIFICACAO" | "INVENTARIO_INICIAL" | "PERDA" | "AJUSTE_INVENTARIO" | "APLICACAO" | "SANIDADE" | "NUTRICAO" | "IDENTIFICACAO_PARTIDA" | "REPRODUCAO" | "RETIRADA_LEITE" | "RECLASSIFICACAO_EMBALAGEM";
 export type VinculoMovimento =
   | { tipo: "TENTATIVA_REPRODUTIVA"; id: string; animalId: string }
   | { tipo: "APLICACAO_SANITARIA"; id: string; animalId: string }
@@ -128,7 +129,8 @@ export type ItemCatalogoBusca = {
   servico?: boolean;
   id: string; nome: string; apresentacao: string | null; nomeCompleto: string;
   fabricante: { id: string; nome: string } | null; classificacaoTecnica: { id: string; nome: string } | null;
-  conteudoEmbalagem?: string | null; rotuloEmbalagem?: string | null;
+  conteudoEmbalagem?: string | null; rotuloEmbalagem?: string | null; embalagem?: ApresentacaoEmbalagem | null;
+  embalagemParaEntrada?: EmbalagemItem | null;
   unidadeSugerida: UnidadeMedida; categoriaSugeridaId: string | null;
   usoSanitario: boolean; usoNutricional: boolean; usoGenetico: boolean;
 };
@@ -141,7 +143,11 @@ export const buscarPaginaProdutos = (f: { destino?: DestinoSelecaoProduto; q?: s
 export const criarProduto = (p: ProdutoInput) => req<ProdutoDTO>(`/estoque/produtos`, { method: "POST", body: JSON.stringify(p) });
 export const editarProduto = (id: string, p: Partial<ProdutoInput>) => req<ProdutoDTO>(`/estoque/produtos/${id}`, { method: "PATCH", body: JSON.stringify(p) });
 
-export type ProdutoEstoqueDTO = ProdutoDTO & { saldo: string; custoMedio: string | null; valor: string | null; propriedadeId: number | null; totalLotes: number; lotesComSaldo: number };
+export type ProdutoEstoqueDTO = ProdutoDTO & {
+  saldo: string; custoMedio: string | null; valor: string | null; propriedadeId: number | null; totalLotes: number; lotesComSaldo: number;
+  produtoAnteriorEmbalagem?: { id: string; nome: string } | null;
+  sucessorEmbalagem?: { id: string; nome: string } | null;
+};
 export type LoteProdutoDTO = import("../pecuaria/rebanho/nutricao/api").PartidaNutricional;
 export type PaginaLotesProduto = { itens: LoteProdutoDTO[]; total: number; pagina: number; porPagina: number };
 export type OrigemProdutoDTO = { id: string; movimentoId: string; seq: number; data: string; propriedadeId: number | null; origem: OrigemMovimento; status: string; quantidade: string; quantidadeMovimento?: string; custoUnitario: string | null; valorTotal: string | null; valorTotalMovimento?: string | null; fornecedor: string | null; fornecedorId: string | null; operacaoId: string | null; operacaoNumero: number | null; partidas: Array<{ partidaId: string; lotePrincipalId: string; nome: string; codigo: string; validade: string | null; quantidade: string }> };
@@ -155,7 +161,7 @@ export const previaLoteProduto = (id: string, validade: string | null) => req<{ 
 
 // Sugestão de preço na compra: último item comprado (operação confirmada) do
 // produto, preferindo o fornecedor informado. null quando não há histórico.
-export interface UltimoPrecoDTO { valorUnitario: string; data: string; parceiro: { id: string; nome: string } | null }
+export interface UltimoPrecoDTO { valorUnitario: string; valorUnitarioEmbalagem?: string; embalagemConferida?: EmbalagemConferida; data: string; parceiro: { id: string; nome: string } | null }
 export const obterUltimoPreco = (produtoId: string, parceiroId?: string | null) =>
   req<UltimoPrecoDTO | null>(`/estoque/produtos/${produtoId}/ultimo-preco${qs({ parceiroId })}`);
 

@@ -1,13 +1,14 @@
 // Catálogo de produtos do sistema: consulta, busca unificada e adoção (docs/produtos.md).
 // A aplicação só lê ProdutoCatalogo; a única escrita derivada é o Produto da fazenda criado na adoção.
 import { randomUUID } from "node:crypto";
-import type { Prisma, UnidadeMedida } from "@prisma/client";
+import type { Prisma, ProdutoCatalogo, UnidadeMedida } from "@prisma/client";
 import { prisma } from "../../db.js";
 import { auditar, FinanceiroError } from "../financeiro/regras.js";
 import { inicioDePalavra } from "../../lib/busca-palavras.js";
 import { normalizarNomeCatalogo } from "./catalogos.js";
 import { includeProduto, produtoDTO } from "./produtos.js";
 import { CATEGORIA_OBRIGATORIA } from "./produtos.schemas.js";
+import { embalagemDTO, resolverApresentacaoEmbalagem, resolverEmbalagemProduto } from "./embalagem.js";
 import { nomeCompletoCatalogo, sugerirCategoriaId, type UsosProduto } from "./produtos-catalogo.calc.js";
 import { PRODUTO_OU_CATALOGO, type BuscaProdutos, type ConsultaCatalogoProdutos } from "./produtos-catalogo.schemas.js";
 
@@ -47,7 +48,16 @@ const categoriasComUso = (db: Pick<Db, "categoria">): Promise<CategoriaUso[]> =>
   select: { id: true, usoSanitario: true, usoNutricional: true, usoGenetico: true },
 });
 
+/** A primeira entrada por embalagem pode dar ao catálogo genérico em UN a unidade do conteúdo comprovado. */
+function embalagemParaAdocao(item: ProdutoCatalogo, padrao = resolverEmbalagemProduto({ unidade: item.unidadeSugerida, produtoCatalogo: item })) {
+  if (padrao || item.unidadeSugerida !== "UN" || /^(seringa|agulha)\b/i.test(item.nome)) return padrao;
+  const apresentacao = resolverApresentacaoEmbalagem({ produtoCatalogo: item });
+  return apresentacao ? resolverEmbalagemProduto({ unidade: apresentacao.unidade, produtoCatalogo: item }) : null;
+}
+
 function resumoCatalogo(item: ItemResumo, categorias: CategoriaUso[]) {
+  const embalagem = resolverEmbalagemProduto({ unidade: item.unidadeSugerida, produtoCatalogo: item });
+  const embalagemEntrada = embalagemParaAdocao(item, embalagem);
   return {
     id: item.id,
     nome: item.nome,
@@ -57,8 +67,12 @@ function resumoCatalogo(item: ItemResumo, categorias: CategoriaUso[]) {
     classificacaoTecnica: item.classificacaoTecnica ? { id: item.classificacaoTecnica.id, nome: item.classificacaoTecnica.nome } : null,
     servico: item.servico,
     unidadeSugerida: item.unidadeSugerida,
-    conteudoEmbalagem: item.conteudoEmbalagem?.toString() ?? null,
-    rotuloEmbalagem: item.rotuloEmbalagem ?? null,
+    ...embalagemDTO(embalagem),
+    embalagemParaEntrada: embalagemEntrada ? {
+      conteudoEstoque: embalagemEntrada.conteudoEstoque.toString(), unidadeEstoque: embalagemEntrada.unidadeEstoque,
+      conteudo: embalagemEntrada.conteudo.toString(), unidadeConteudo: embalagemEntrada.unidade,
+      rotulo: embalagemEntrada.rotulo, origem: embalagemEntrada.origem,
+    } : null,
     orientacaoBula: item.orientacaoBula ?? null,
     conferenciaBula: item.conferenciaBula ?? null,
     usoSanitario: item.usoSanitario,
@@ -147,7 +161,7 @@ export async function buscarProdutos(input: BuscaProdutos) {
   return { meus: meus.map(produtoDTO), catalogo: catalogo.map((i) => resumoCatalogo(i, categorias)) };
 }
 
-export type SugestoesAdocao = { unidade?: UnidadeMedida; categoriaId?: string | null; usuarioId?: number | null };
+export type SugestoesAdocao = { unidade?: UnidadeMedida; porEmbalagem?: boolean; categoriaId?: string | null; usuarioId?: number | null };
 
 /**
  * Cria (ou reaproveita) o Produto da fazenda vinculado ao item do catálogo, dentro da transação da operação.
@@ -161,6 +175,9 @@ export async function adotarProdutoCatalogoTx(tx: Db, produtoCatalogoId: string,
   const item = await tx.produtoCatalogo.findUnique({ where: { id: produtoCatalogoId } });
   if (!item) throw erroProdutoCatalogo("NAO_ENCONTRADO", "Item do catálogo não encontrado", "produtoCatalogoId");
   if (!item.ativo) throw erroProdutoCatalogo("VALIDACAO", "Este item saiu do catálogo. Escolha outro produto.", "produtoCatalogoId");
+  const embalagem = sugestoes.porEmbalagem ? embalagemParaAdocao(item) : null;
+  if (sugestoes.porEmbalagem && !embalagem)
+    throw new FinanceiroError("VALIDACAO", "Use a unidade de estoque ou escolha uma referência com conteúdo de embalagem compatível.", "unidade");
 
   let categoriaId = sugestoes.categoriaId ?? null;
   if (categoriaId) {
@@ -170,7 +187,7 @@ export async function adotarProdutoCatalogoTx(tx: Db, produtoCatalogoId: string,
   if (!categoriaId) throw new FinanceiroError("VALIDACAO", CATEGORIA_OBRIGATORIA, "categoriaId");
 
   const nome = nomeCompletoCatalogo(item);
-  const unidade = sugestoes.unidade ?? item.unidadeSugerida;
+  const unidade = embalagem?.unidadeEstoque ?? sugestoes.unidade ?? item.unidadeSugerida;
   const inseridos = await tx.$queryRaw<{ id: string }[]>`
     INSERT INTO public."Produto" ("id", "nome", "unidade", "categoriaId", "usoSanitario", "usoNutricional", "usoGenetico", "produtoCatalogoId", "servico", "nomeAlterado", "updatedAt")
     VALUES (${randomUUID()}, ${nome}, ${unidade}::"UnidadeMedida", ${categoriaId}, ${item.usoSanitario}, ${item.usoNutricional}, ${item.usoGenetico}, ${produtoCatalogoId}::uuid, ${item.servico}, false, now())
@@ -187,12 +204,12 @@ export async function adotarProdutoCatalogoTx(tx: Db, produtoCatalogoId: string,
   throw erroProdutoCatalogo("CONFLITO", `Já existe um produto da fazenda chamado “${nome}”. Use esse produto ou renomeie-o antes de usar o item do catálogo.`, "produtoCatalogoId", homonimo ?? undefined);
 }
 
-export type ResolucaoProdutoInput = { produtoId?: string | null; produtoCatalogoId?: string | null; unidade?: UnidadeMedida; categoriaId?: string | null };
+export type ResolucaoProdutoInput = { produtoId?: string | null; produtoCatalogoId?: string | null; unidade?: UnidadeMedida; porEmbalagem?: boolean; categoriaId?: string | null };
 
 /** Devolve o produtoId efetivo: o informado ou o da adoção do item do catálogo. Exatamente um dos dois. */
 export async function resolverProdutoIdTx(tx: Db, input: ResolucaoProdutoInput, usuarioId?: number | null): Promise<string> {
   const temProduto = input.produtoId != null, temCatalogo = input.produtoCatalogoId != null;
   if (temProduto === temCatalogo) throw new FinanceiroError("VALIDACAO", PRODUTO_OU_CATALOGO, "produtoId");
   if (temProduto) return input.produtoId!;
-  return adotarProdutoCatalogoTx(tx, input.produtoCatalogoId!, { unidade: input.unidade, categoriaId: input.categoriaId, usuarioId });
+  return adotarProdutoCatalogoTx(tx, input.produtoCatalogoId!, { unidade: input.unidade, porEmbalagem: input.porEmbalagem, categoriaId: input.categoriaId, usuarioId });
 }
