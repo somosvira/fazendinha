@@ -19,7 +19,7 @@ describe("rotas de notificações", () => {
     caixaMocks.caixa.mockResolvedValue({ novas: 2, itens: [] });
     caixaMocks.marcarLidas.mockResolvedValue({ marcadas: 2 });
     expect(await (await app().request("/notificacoes/caixa")).json()).toEqual({ novas: 2, itens: [] });
-    expect(caixaMocks.caixa).toHaveBeenCalledWith(7);
+    expect(caixaMocks.caixa).toHaveBeenCalledWith(expect.objectContaining({ id: 7, areas: ["financeiro"], flags: [] }));
     expect((await app().request("/notificacoes/caixa/lidas", { method: "POST" })).status).toBe(200);
     expect(caixaMocks.marcarLidas).toHaveBeenCalledWith(7);
     expect((await app(false).request("/notificacoes/caixa")).status).toBe(401);

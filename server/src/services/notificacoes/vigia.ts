@@ -260,7 +260,7 @@ export async function processarNotificacoes(agora = new Date(), opcoes: { db?: D
     const lista = montarAvisos(fatos.filter(f => podeReceber(pessoa, f)).map(f => destinoDoAviso(f, pessoa)).filter(f => f !== null));
     if (lista.length === 0) continue;
     avisos += lista.length;
-    await db.notificacaoUsuario.createMany({ data: lista.map((a) => ({ usuarioId: pessoa.id, titulo: a.titulo, corpo: a.corpo, url: a.url, createdAt: agora })) });
+    await db.notificacaoUsuario.createMany({ data: lista.map((a) => ({ usuarioId: pessoa.id, tipo: a.tipo, titulo: a.titulo, corpo: a.corpo, url: a.url, createdAt: agora })) });
     if (pessoa.inscricoes.length > 0) enviados += await enviarParaAparelhos(db, pessoa.inscricoes, lista, chaves, opcoes.enviar);
   }
   await db.avisoNotificacao.deleteMany({ where: { createdAt: { lt: new Date(agora.getTime() - 2 * 24 * 3600_000) } } });

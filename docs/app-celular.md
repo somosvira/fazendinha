@@ -81,7 +81,7 @@ A janela instalada do tablet não liga o recorte do app do celular: ela segue as
 
 O app instalado recebe avisos no celular (Web Push, sem custo e sem a Apple). No iPhone, exige iOS 16.4 ou mais novo e o app aberto pelo ícone da Tela de Início.
 
-- **Sininho:** fica no topo, ao lado da busca, com o número de avisos novos ([`SininhoApp.tsx`](../client/src/components/SininhoApp.tsx)). Tocar abre a lista dos avisos dos últimos 30 dias, com os novos destacados, e zera o número; tocar num aviso abre a tela dele. A lista vale com ou sem o aparelho inscrito: o vigia grava cada aviso em `NotificacaoUsuario` para todos os usuários ativos que podem recebê-lo e só manda o push para quem tem aparelho. Com o app aberto, o service worker avisa a página quando chega um push e o número atualiza na hora; fora isso, ele é relido a cada minuto e ao voltar para o app.
+- **Sininho:** fica no topo, ao lado da busca, com o número de avisos novos ([`SininhoApp.tsx`](../client/src/components/SininhoApp.tsx)). Tocar abre a lista dos avisos dos últimos 30 dias, com os novos destacados, e zera o número; tocar num aviso abre a tela dele. A lista vale com ou sem o aparelho inscrito: o vigia grava cada aviso em `NotificacaoUsuario` para todos os usuários ativos que podem recebê-lo e só manda o push para quem tem aparelho. Cada aviso guarda o tipo, e a leitura confere a permissão atual: quem perde "ver valores" ou o Financeiro deixa de ver os avisos do financeiro já guardados. Com o app aberto, o service worker avisa a página quando chega um push e o número atualiza na hora; fora isso, ele é relido a cada minuto e ao voltar para o app.
 - **Ligar:** **sininho → Configurar avisos → Ligar notificações neste aparelho**. O iPhone pede a permissão nesse toque. Cada tipo de aviso tem um interruptor; **Enviar um teste** confere o aparelho.
 - **O que avisa:**
   - *Lançamentos do financeiro:* operações confirmadas ou canceladas, pagamentos e recebimentos de compromissos, transferências, lançamentos avulsos e estornos.
@@ -95,7 +95,7 @@ O app instalado recebe avisos no celular (Web Push, sem custo e sem a Apple). No
 
 1. Gere o par de chaves uma vez: `pnpm --filter rionovo-server run notificacoes:chaves`. Trocar o par desfaz as inscrições: cada aparelho precisa ligar de novo.
 2. Configure `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (segredo: `wrangler secret put` no Worker), `VAPID_SUBJECT` (`mailto:` de contato; a Apple recusa `localhost`) e `NOTIFICACOES_PUSH_ENABLED=true`.
-3. Aplique as migrations `20261204120000_notificacoes_push` e `20261208120000_caixa_notificacoes` (a caixa do sininho).
+3. Aplique as migrations `20261204120000_notificacoes_push`, `20261208120000_caixa_notificacoes` e `20261208121000_caixa_notificacoes_tipo` (a caixa do sininho).
 
 No desenvolvimento local, o servidor Node roda o vigia a cada minuto quando `NOTIFICACOES_PUSH_ENABLED=true`.
 

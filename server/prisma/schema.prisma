@@ -719,6 +719,9 @@ model NotificacaoUsuario {
   id        String    @id @default(uuid())
   usuario   Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
   usuarioId Int
+  // financeiro | estoque | estoqueMinimo: a leitura confere a permissão de agora
+  // (valores do financeiro só para quem vê valores). O padrão é o mais restrito.
+  tipo      String    @default("financeiro")
   titulo    String
   corpo     String
   url       String

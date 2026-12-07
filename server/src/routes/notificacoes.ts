@@ -9,7 +9,7 @@ export const notificacoesRouter = new Hono()
   .use("/notificacoes", async (c, next) => (getUsuario(c) ? next() : c.json({ error: "não autenticado" }, 401)))
   .use("/notificacoes/*", async (c, next) => (getUsuario(c) ? next() : c.json({ error: "não autenticado" }, 401)))
   .get("/notificacoes", async (c) => c.json(await svc.situacao(getUsuario(c)!.id)))
-  .get("/notificacoes/caixa", async (c) => c.json(await caixa(getUsuario(c)!.id)))
+  .get("/notificacoes/caixa", async (c) => c.json(await caixa(getUsuario(c)!)))
   .post("/notificacoes/caixa/lidas", async (c) => c.json(await marcarLidas(getUsuario(c)!.id)))
   .post("/notificacoes/inscricoes", zValidator("json", svc.inscricaoSchema), async (c) => {
     try {
