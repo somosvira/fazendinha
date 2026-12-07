@@ -1,6 +1,8 @@
 import { AjudaCampo, Dica } from "@/components/Dica";
 import { FiltroColunaConsulta, type FiltrosColunas } from "./FiltroColunaConsulta";
 import "./barra-consulta.css";
+import "./tabela-movel.css";
+import { useTelaPequena } from "./useTelaPequena";
 import { SelectCampo } from "./SelectCampo";
 import { getHoje, getHojeISO } from "../lib/hoje";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -254,6 +256,92 @@ export type ColunaTabela<T> = {
   acoes?: boolean;
 };
 
+/** Linha compacta da tabela no celular (até 639px). A tabela que declara
+ *  `movel` vira uma lista: título e valor na primeira linha, detalhe e
+ *  complemento na segunda, estado e ação embaixo. Tocar a linha faz o mesmo que
+ *  clicar na linha da tabela (`onAbrir`); a ação fica fora dessa área. Tabelas
+ *  sem `movel` montam a linha das próprias colunas (ListaMovelColunas). */
+export type LinhaMovel<T> = {
+  titulo: (item: T) => React.ReactNode;
+  valor?: (item: T) => React.ReactNode;
+  detalhe?: (item: T) => React.ReactNode;
+  /** Ao lado do detalhe, alinhado ao valor (ex.: valor original de um saldo parcial). */
+  complemento?: (item: T) => React.ReactNode;
+  estado?: (item: T) => React.ReactNode;
+  acao?: (item: T) => React.ReactNode;
+};
+
+const temConteudo = (no: React.ReactNode) => no != null && no !== false && no !== "";
+
+function ListaMovel<T>({ itens, chaveDe, onAbrir, podeAbrir, classeLinha, ancoraDe, rotulo, movel }: {
+  itens: T[]; chaveDe: (item: T) => React.Key; onAbrir?: (item: T) => void; podeAbrir?: (item: T) => boolean;
+  classeLinha?: (item: T) => string; ancoraDe?: (item: T) => string; rotulo: string; movel: LinhaMovel<T>;
+}) {
+  return <ul className="fin-lista-movel" aria-label={rotulo}>{itens.map((item) => {
+    const valor = movel.valor?.(item);
+    const detalhe = movel.detalhe?.(item);
+    const complemento = movel.complemento?.(item);
+    const estado = movel.estado?.(item);
+    const acao = movel.acao?.(item);
+    const comAcao = temConteudo(acao);
+    const corpo = <>
+      <span className="fin-lista-movel-titulo">{movel.titulo(item)}</span>
+      {temConteudo(valor) && <span className="fin-lista-movel-valor">{valor}</span>}
+      {temConteudo(detalhe) && <span className="fin-lista-movel-detalhe">{detalhe}</span>}
+      {temConteudo(complemento) && <span className="fin-lista-movel-complemento">{complemento}</span>}
+      {(temConteudo(estado) || comAcao) && <span className="fin-lista-movel-estado">{estado}</span>}
+    </>;
+    const abre = !!onAbrir && (podeAbrir?.(item) ?? true);
+    return <li key={chaveDe(item)} data-ancora={ancoraDe?.(item)} data-com-acao={comAcao || undefined} className={`fin-lista-movel-item ${classeLinha?.(item) ?? ""}`}>
+      {abre ? <button type="button" className="fin-lista-movel-corpo" onClick={() => onAbrir(item)}>{corpo}</button> : <div className="fin-lista-movel-corpo">{corpo}</div>}
+      {comAcao && <div className="fin-lista-movel-acao">{acao}</div>}
+    </li>;
+  })}</ul>;
+}
+
+/** Linha compacta montada das próprias colunas, para tabelas sem `movel`: a
+ *  coluna principal é o título, a primeira alinhada à direita é o valor, as de
+ *  ação ficam embaixo e as demais viram pares rótulo e valor. As células podem
+ *  ter botões e links, então a linha abre como a da tabela (clique e teclado
+ *  no contêiner), sem um <button> em volta. */
+function ListaMovelColunas<T>({ colunas, principal, itens, chaveDe, onAbrir, podeAbrir, classeLinha, ancoraDe, rotulo, rodape, icone, iconeDe }: {
+  colunas: ColunaTabela<T>[]; principal: ColunaTabela<T>; itens: T[]; chaveDe: (item: T) => React.Key; onAbrir?: (item: T) => void;
+  podeAbrir?: (item: T) => boolean; classeLinha?: (item: T) => string; ancoraDe?: (item: T) => string; rotulo: string;
+  rodape?: Partial<Record<string, React.ReactNode>>; icone?: IconeItem; iconeDe?: (item: T) => IconeItem | undefined;
+}) {
+  const valor = colunas.find(c => c !== principal && !c.acoes && c.alinhamento === "direita");
+  const indicePrincipal = colunas.indexOf(principal);
+  // Ação antes do título (caixa de seleção) vai à esquerda; as demais, embaixo.
+  const antes = colunas.filter((c, i) => c.acoes && i < indicePrincipal);
+  const acoes = colunas.filter((c, i) => c.acoes && i > indicePrincipal);
+  const campos = colunas.filter(c => c !== principal && c !== valor && !c.acoes);
+  // Só os controles das colunas de ação (ex.: marcar todos): filtros de
+  // cabeçalho repetem o que o painel de filtros da tela já oferece.
+  const controles = colunas.filter(c => c.acoes && c.cabecalho);
+  const totais = colunas.filter(c => temConteudo(rodape?.[c.chave]));
+  return <div className="fin-lista-movel-consulta">
+    {controles.length > 0 && <div className="fin-lista-movel-controles">{controles.map(c => <div key={c.chave}>{c.cabecalho}</div>)}</div>}
+    <ul className="fin-lista-movel" aria-label={rotulo}>{itens.map((item) => {
+      const abre = !!onAbrir && (podeAbrir?.(item) ?? true);
+      const conteudoValor = valor?.celula(item);
+      const pares = campos.map(c => ({ c, conteudo: c.celula(item) })).filter(p => temConteudo(p.conteudo));
+      const botoes = acoes.map(c => ({ c, conteudo: c.celula(item) })).filter(p => temConteudo(p.conteudo));
+      const inicio = antes.map(c => ({ c, conteudo: c.celula(item) })).filter(p => temConteudo(p.conteudo));
+      return <li key={chaveDe(item)} data-ancora={ancoraDe?.(item)} data-com-inicio={inicio.length > 0 || undefined} className={`fin-lista-movel-item ${classeLinha?.(item) ?? ""}`}>
+        {inicio.length > 0 && <div className="fin-lista-movel-inicio">{inicio.map(({ c, conteudo }) => <div key={c.chave}>{conteudo}</div>)}</div>}
+        <div className="fin-lista-movel-corpo" data-abre={abre || undefined}
+          {...(abre ? { onClick: () => onAbrir!(item), tabIndex: 0, onKeyDown: (e: React.KeyboardEvent) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onAbrir!(item); } } } : {})}>
+          <div className="fin-lista-movel-titulo fin-lista-movel-titulo-livre"><ComIconeItem item={item} icone={icone} iconeDe={iconeDe}>{principal.celula(item)}</ComIconeItem></div>
+          {temConteudo(conteudoValor) && <div className="fin-lista-movel-valor">{conteudoValor}</div>}
+          {pares.length > 0 && <dl className="fin-lista-movel-campos">{pares.map(({ c, conteudo }) => <div key={c.chave} className="fin-lista-movel-campo" data-sem-rotulo={!c.titulo || undefined}>{c.titulo && <dt>{c.titulo}</dt>}<dd>{conteudo}</dd></div>)}</dl>}
+        </div>
+        {botoes.length > 0 && <div className="fin-lista-movel-acoes">{botoes.map(({ c, conteudo }) => <div key={c.chave}>{conteudo}</div>)}</div>}
+      </li>;
+    })}</ul>
+    {totais.length > 0 && <dl className="fin-lista-movel-rodape">{totais.map(c => <div key={c.chave}>{c !== principal && c.titulo && <dt>{c.titulo}</dt>}<dd>{rodape![c.chave]}</dd></div>)}</dl>}
+  </div>;
+}
+
 function ComIconeItem<T>({ item, icone, iconeDe, children }: { item: T; icone?: IconeItem; iconeDe?: (item: T) => IconeItem | undefined; children: React.ReactNode }) {
   const Icone = iconeDe?.(item) ?? icone;
   if (!Icone) return <>{children}</>;
@@ -261,7 +349,10 @@ function ComIconeItem<T>({ item, icone, iconeDe, children }: { item: T; icone?: 
 }
 const alinhaCelula = (alinhamento?: "esquerda" | "centro" | "direita") => alinhamento === "direita" ? "text-right" : alinhamento === "centro" ? "text-center" : "text-left";
 
-export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir, podeAbrir, classeLinha, rotulo, ancoraDe, barraRolagemSuperior = false, compacta = false, filtrosColunas, rodape, ordenacao, icone, iconeDe }: {
+export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir, podeAbrir, classeLinha, rotulo, ancoraDe, barraRolagemSuperior = false, compacta = false, filtrosColunas, rodape, ordenacao, icone, iconeDe, movel }: {
+  /** Linha compacta no celular. Sem ela, a linha é montada das colunas;
+   *  `false` mantém a tabela com rolagem lateral. */
+  movel?: LinhaMovel<T> | false;
   /** Mesmo ícone do cartão do item, exibido antes da coluna principal. */
   icone?: IconeItem;
   iconeDe?: (item: T) => IconeItem | undefined;
@@ -326,6 +417,9 @@ export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir, podeAbri
     else if (e.key === "ArrowLeft") { e.currentTarget.scrollLeft -= 96; e.preventDefault(); }
   };
   const tabelaRolavel = temRolagem;
+  const telaPequena = useTelaPequena(639);
+  if (telaPequena && movel) return <ListaMovel itens={itens} chaveDe={chaveDe} onAbrir={onAbrir} podeAbrir={podeAbrir} classeLinha={classeLinha} ancoraDe={ancoraDe} rotulo={rotulo} movel={movel} />;
+  if (telaPequena && movel !== false) return <ListaMovelColunas colunas={colunas} principal={principal} itens={itens} chaveDe={chaveDe} onAbrir={onAbrir} podeAbrir={podeAbrir} classeLinha={classeLinha} ancoraDe={ancoraDe} rotulo={rotulo} rodape={rodape} icone={icone} iconeDe={iconeDe} />;
 
   return <div ref={consultaRef} className="fin-consulta-responsiva">
     {/* A largura disponível determina se todas as colunas cabem. */}

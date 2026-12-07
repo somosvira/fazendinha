@@ -1,0 +1,87 @@
+/* Linha compacta das tabelas financeiras no celular (TabelaFinanceira com `movel`).
+ * Título e valor na primeira linha, detalhe e complemento na segunda, estado e
+ * ação embaixo. O corpo abre o item; a ação fica por cima, fora dele, para não
+ * aninhar botões. */
+.fin-lista-movel { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
+.fin-lista-movel-item { position: relative; border-bottom: 1px solid var(--border); }
+.fin-lista-movel-item:last-child { border-bottom: 0; }
+
+.fin-lista-movel-corpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  row-gap: 4px;
+  align-items: baseline;
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+button.fin-lista-movel-corpo { cursor: pointer; }
+button.fin-lista-movel-corpo:active { background: var(--muted); }
+button.fin-lista-movel-corpo:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+
+.fin-lista-movel-titulo {
+  grid-column: 1;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  color: var(--ink, var(--foreground));
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.fin-lista-movel-valor {
+  grid-column: 2;
+  grid-row: 1;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+.fin-lista-movel-detalhe { grid-column: 1; min-width: 0; color: var(--muted-foreground); font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.fin-lista-movel-complemento { grid-column: 2; color: var(--muted-foreground); font-size: 13px; font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
+.fin-lista-movel-estado { grid-column: 1 / -1; display: flex; align-items: center; min-width: 0; margin-top: 4px; }
+/* Reserva a faixa da ação: o selo não passa por baixo do botão. */
+.fin-lista-movel-item[data-com-acao] .fin-lista-movel-estado { min-height: 44px; padding-inline-end: 112px; }
+
+.fin-lista-movel-acao { position: absolute; z-index: 1; inset-inline-end: 12px; bottom: 12px; }
+.fin-lista-movel-acao :is(button, a) { min-height: 44px; }
+
+/* Linha montada das colunas (ListaMovelColunas). */
+.fin-lista-movel-corpo[data-abre] { cursor: pointer; }
+.fin-lista-movel-corpo[data-abre]:active { background: var(--muted); }
+.fin-lista-movel-corpo[data-abre]:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+/* O título pode trazer subtítulo e selos da célula: não corta em duas linhas. */
+.fin-lista-movel-titulo-livre { display: block; overflow: visible; -webkit-line-clamp: none; min-width: 0; overflow-wrap: anywhere; }
+.fin-lista-movel-campos {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: fit-content(42%) minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 4px;
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.fin-lista-movel-campo { display: contents; }
+.fin-lista-movel-campo dt { color: var(--muted-foreground); font-size: 13px; }
+.fin-lista-movel-campo dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.fin-lista-movel-campo[data-sem-rotulo] dd { grid-column: 1 / -1; }
+.fin-lista-movel-acoes { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; padding: 0 12px 12px; }
+.fin-lista-movel-acoes :is(button, a) { min-height: 44px; }
+.fin-lista-movel-controles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; }
+.fin-lista-movel-controles:empty { display: none; }
+.fin-lista-movel-rodape { display: grid; gap: 4px; margin: 0; padding: 12px; border-top: 1px solid var(--border); background: var(--muted); font-size: 14px; }
+.fin-lista-movel-rodape > div { display: flex; justify-content: space-between; gap: 12px; }
+.fin-lista-movel-rodape dt { color: var(--muted-foreground); }
+.fin-lista-movel-rodape dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; text-align: end; }
+.fin-lista-movel-item[data-com-inicio] { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+.fin-lista-movel-item[data-com-inicio] > .fin-lista-movel-acoes { grid-column: 1 / -1; }
+.fin-lista-movel-inicio { display: flex; align-items: flex-start; padding: 12px 0 0 12px; }
+.fin-lista-movel-inicio input[type="checkbox"] { width: 20px; height: 20px; margin: 0; }

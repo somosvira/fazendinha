@@ -86,3 +86,66 @@ it("permite focar e rolar as colunas de uma tabela explícita estreita pelo tecl
     expect(regiao.className).not.toContain("webkit-scrollbar");
   } finally { globalThis.ResizeObserver = observerOriginal; }
 });
+
+describe("linha compacta no celular", () => {
+  function simularLargura(celular: boolean) {
+    vi.stubGlobal("matchMedia", (consulta: string) => ({ matches: celular, media: consulta, addEventListener: () => {}, removeEventListener: () => {} }));
+  }
+  afterEach(() => vi.unstubAllGlobals());
+  const props = (abrir: (item: { id: string; nome: string; valor: string }) => void, pagar: () => void) => ({
+    rotulo: "Compromissos",
+    itens: [{ id: "1", nome: "Compra de feno", valor: "R$ 3.000,00" }],
+    chaveDe: (item: { id: string }) => item.id,
+    onAbrir: abrir,
+    colunas: [{ chave: "nome", titulo: "Nome", principal: true, celula: (item: { nome: string }) => item.nome }],
+    movel: { titulo: (item: { nome: string }) => item.nome, valor: (item: { valor: string }) => item.valor, estado: () => "Vencido em 04/11", acao: () => <button onClick={pagar}>Pagar</button> },
+  });
+
+  it("troca a tabela por lista; o corpo abre o item e a ação não", () => {
+    simularLargura(true);
+    const abrir = vi.fn(); const pagar = vi.fn();
+    const { container } = render(<TabelaFinanceira {...props(abrir, pagar)} />);
+    expect(container.querySelector("table")).toBeNull();
+    const lista = screen.getByRole("list", { name: "Compromissos" });
+    expect(lista.textContent).toContain("R$ 3.000,00");
+    fireEvent.click(screen.getByRole("button", { name: "Pagar" }));
+    expect(pagar).toHaveBeenCalledTimes(1);
+    expect(abrir).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Compra de feno/ }));
+    expect(abrir).toHaveBeenCalledWith(expect.objectContaining({ id: "1" }));
+  });
+
+  it("sem configuração, monta a linha das colunas: rótulos, ação fora da área que abre e totais", () => {
+    simularLargura(true);
+    const abrir = vi.fn(); const ver = vi.fn();
+    const { container } = render(<TabelaFinanceira rotulo="Cuidados" itens={[{ id: "1", nome: "Diagnóstico", origem: "Reprodução", qtd: "3" }]} chaveDe={i => i.id} onAbrir={abrir} rodape={{ qtd: "3" }} colunas={[
+      { chave: "nome", titulo: "Cuidado", principal: true, celula: i => i.nome },
+      { chave: "origem", titulo: "Origem", celula: i => i.origem },
+      { chave: "qtd", titulo: "Público", alinhamento: "direita", celula: i => `${i.qtd} animais` },
+      { chave: "acao", titulo: "", acoes: true, celula: () => <button onClick={e => { e.stopPropagation(); ver(); }}>Ver animais</button> },
+    ]} />);
+    expect(container.querySelector("table")).toBeNull();
+    const item = screen.getByRole("list", { name: "Cuidados" }).querySelector("li")!;
+    expect(item.querySelector(".fin-lista-movel-valor")!.textContent).toBe("3 animais");
+    expect(item.querySelector("dt")!.textContent).toBe("Origem");
+    expect(container.querySelector("button button")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ver animais" }));
+    expect(ver).toHaveBeenCalled(); expect(abrir).not.toHaveBeenCalled();
+    fireEvent.keyDown(item.querySelector(".fin-lista-movel-corpo")!, { key: "Enter" });
+    expect(abrir).toHaveBeenCalledTimes(1);
+    expect(container.querySelector(".fin-lista-movel-rodape")!.textContent).toContain("Público3");
+  });
+
+  it("com movel={false} mantém a tabela no celular", () => {
+    simularLargura(true);
+    const { container } = render(<TabelaFinanceira {...props(vi.fn(), vi.fn())} movel={false} />);
+    expect(container.querySelector("table")).not.toBeNull();
+  });
+
+  it("mantém a tabela em telas largas", () => {
+    simularLargura(false);
+    const { container } = render(<TabelaFinanceira {...props(vi.fn(), vi.fn())} />);
+    expect(container.querySelector("table")).not.toBeNull();
+    expect(container.querySelector(".fin-lista-movel")).toBeNull();
+  });
+});
