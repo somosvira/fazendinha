@@ -12,7 +12,7 @@ export function CaminhoOperacoes({ pagina, aoSair }: {
     (aoSair ?? navegarPara)(evento.currentTarget.pathname);
   };
 
-  return <nav aria-label="Navegação estrutural" className="fin-breadcrumb">
+  return <nav aria-label="Navegação estrutural" className="fin-breadcrumb fin-caminho-operacoes">
     <ol className="flex flex-wrap items-center gap-2 text-sm">
       <li><a href="/financeiro" onClick={seguir}>Financeiro</a></li>
       <li aria-hidden="true"><ChevronRight size={14} /></li>

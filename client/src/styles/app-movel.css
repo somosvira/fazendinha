@@ -83,6 +83,9 @@ html[data-modo-app] :is(.financeiro-content, .estoque-content, .cooperativa-cont
   padding-top: 16px;
 }
 html[data-modo-app] .app-main :is(.shell, .shell-wide) { padding-top: 16px; }
+/* A barra de abas já diz onde se está em Operações; o caminho só ocuparia o topo.
+   Os caminhos das telas de detalhe ficam: são o "voltar" delas no app. */
+html[data-modo-app] .fin-caminho-operacoes { display: none; }
 
 /* ---------- barra de abas ---------- */
 html[data-modo-app] .app-movel-abas {
