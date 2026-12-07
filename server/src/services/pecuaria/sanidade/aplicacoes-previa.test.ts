@@ -49,9 +49,12 @@ describe("preparação compartilhada da aplicação", () => {
     const travas = mocks.tx.$executeRaw.mock.calls.map((args) => args.slice(1));
     expect(travas).toEqual([
       [["pec-compra-direta:compra-a", "pec-compra-direta:compra-b", "pec-produto:2:a", "pec-produto:2:b"]],
-      ["produto-usos:a"], ["produto-usos:b"], [["pec-produto:a", "pec-produto:b"]],
+      ["produto-usos:a"], ["produto-usos:b"],
+      [["a", "b"], ["a", "b"]], // IDs locais e referências de catálogo, na mesma ordem.
+      [["pec-produto:a", "pec-produto:b"]],
     ]);
     expect(String(mocks.tx.$executeRaw.mock.calls[0][0])).toContain("ORDER BY h");
+    expect(String(mocks.tx.$executeRaw.mock.calls[3][0])).toContain("ORDER BY id FOR SHARE");
     mocks.tx.$executeRaw.mockClear();
     await travarOrigensAplicacoesTx(tx(), [...itens].reverse());
     expect(mocks.tx.$executeRaw.mock.calls.map((args) => args.slice(1))).toEqual(travas);
