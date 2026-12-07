@@ -45,6 +45,31 @@ function numerosVisiveis(pagina: number, total: number, compacta: boolean): (num
   });
 }
 
+/**
+ * Quais partes da paginação aparecem — a regra única do sistema e do app:
+ *
+ * 1. Lista que cabe numa página do menor tamanho não mostra nada: nem contagem,
+ *    nem seletor de itens por página.
+ * 2. No app do celular, a paginação só existe quando há outra página, e nunca
+ *    com o seletor de itens por página (o app não escolhe tamanho).
+ * 3. Fora disso: as setas aparecem com mais de uma página (ou sempre, se a tela
+ *    pedir `ocultarControlesPaginaUnica={false}`); a contagem também numa página
+ *    só, salvo `ocultarResumoPaginaUnica`; o seletor quando a tela o oferece.
+ *
+ * `null` = não renderizar nada.
+ */
+export function partesPaginacao({ paginas, total, opcoesPorPagina, app, temSeletor, ocultarControlesPaginaUnica = true, ocultarResumoPaginaUnica = false }: {
+  paginas: number; total: number; opcoesPorPagina: readonly number[]; app: boolean; temSeletor: boolean;
+  ocultarControlesPaginaUnica?: boolean; ocultarResumoPaginaUnica?: boolean;
+}): { resumo: boolean; controles: boolean; seletor: boolean } | null {
+  const variasPaginas = paginas > 1;
+  if (!variasPaginas && total <= Math.min(...opcoesPorPagina)) return null;
+  if (app) return variasPaginas ? { resumo: total > 0, controles: true, seletor: false } : null;
+  const resumo = total > 0 ? variasPaginas || !ocultarResumoPaginaUnica : !ocultarControlesPaginaUnica;
+  const controles = variasPaginas || !ocultarControlesPaginaUnica;
+  return resumo || controles || temSeletor ? { resumo, controles, seletor: temSeletor } : null;
+}
+
 export function PaginacaoTerrano({
   pagina, totalPaginas, total, porPagina, rotulo, substantivo, onPagina, onPorPagina,
   opcoesPorPagina = TAMANHOS_PAGINACAO, idSelect, limiteOpcoes = Infinity, className, carregando = false,
@@ -58,21 +83,13 @@ export function PaginacaoTerrano({
   const atual = Math.max(1, Math.min(pagina, paginas));
   const primeira = (atual - 1) * porPagina + 1;
   const ultima = Math.min(atual * porPagina, total);
-  // No app do celular a paginação só aparece quando há outra página: sem o
-  // seletor de itens por página e sem resumo numa lista de página única.
-  const app = modoAppAtivo();
-  const mudarPorPagina = app ? undefined : onPorPagina;
-  const mostrarResumo = app ? paginas > 1 && total > 0 : total > 0
-    ? paginas > 1 || !ocultarResumoPaginaUnica
-    : !ocultarControlesPaginaUnica;
-  const mostrarControles = paginas > 1 || (!app && !ocultarControlesPaginaUnica);
+  const partes = partesPaginacao({ paginas, total, opcoesPorPagina, app: modoAppAtivo(), temSeletor: !!onPorPagina, ocultarControlesPaginaUnica, ocultarResumoPaginaUnica });
+  const mudarPorPagina = partes?.seletor ? onPorPagina : undefined;
   useEffect(() => {
     if (salto.current) salto.current.value = String(atual);
   }, [atual]);
-  // Lista que cabe no menor tamanho de página não precisa de paginação nenhuma:
-  // nem contagem, nem seletor de itens por página.
-  if (paginas <= 1 && total <= Math.min(...opcoesPorPagina)) return null;
-  if (!mostrarResumo && !mostrarControles && !mudarPorPagina) return null;
+  if (!partes) return null;
+  const { resumo: mostrarResumo, controles: mostrarControles } = partes;
 
   const mover = (destino: number) => {
     if (!carregando && destino !== atual && destino >= 1 && destino <= paginas) onPagina(destino);
