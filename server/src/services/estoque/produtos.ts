@@ -200,6 +200,11 @@ function validarCarenciasPerfil(
   }
 }
 
+function validarCadastroServico(servico: boolean, produto: ProdutoPatchInput) {
+  if (servico && (produto.rastrearPartidas || produto.minimoEstoque != null || produto.usoGenetico || produto.usoNutricional || produto.usoSanitario))
+    throw new FinanceiroError("VALIDACAO", "Serviços admitem cadastro comercial. Lotes, estoque mínimo e usos pecuários exigem um produto físico.");
+}
+
 /** Cria o produto dentro de uma transação já aberta (ex.: material genético cria o produto junto). */
 export async function criarProdutoTx(tx: Prisma.TransactionClient, input: ProdutoInput, usuarioId?: number | null) {
   const { produtoCatalogoId, ...campos } = input;
@@ -214,6 +219,7 @@ export async function criarProdutoTx(tx: Prisma.TransactionClient, input: Produt
     servico = referencia.servico;
     nomeAlterado = input.nome !== nomeCompletoCatalogo(referencia);
   }
+  validarCadastroServico(servico, produto);
   if (produto.categoriaId == null) throw new FinanceiroError("VALIDACAO", CATEGORIA_OBRIGATORIA, "categoriaId");
   if (produto.categoriaId) await tx.$queryRaw`SELECT "id" FROM public."Categoria" WHERE "id" = ${produto.categoriaId} FOR SHARE`;
   if (!await tx.categoria.findFirst({ where: { id: produto.categoriaId, ativo: true }, select: { id: true } })) throw new FinanceiroError("VALIDACAO", "Selecione uma categoria ativa", "categoriaId");
@@ -250,6 +256,7 @@ export async function atualizarProduto(id: string, input: ProdutoPatchInput, usu
       const anterior = await tx.produto.findUnique({ where: { id }, include: { ...includeProduto, materialGeneticoLegado: { select: { id: true } } } });
       if (!anterior) throw new FinanceiroError("NAO_ENCONTRADO", "Produto não encontrado");
       const { fornecedorIds, centroCustoIds, perfilSanitario, perfilNutricional, produto } = separarRelacoes(input);
+      validarCadastroServico(anterior.servico, produto);
       await validarCatalogosProduto(tx, produto, anterior);
       const materialAnterior = anterior.materialGeneticoId ?? anterior.materialGeneticoLegado?.id ?? null;
       const materialId = produto.materialGeneticoId === undefined ? materialAnterior : produto.materialGeneticoId;

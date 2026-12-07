@@ -227,6 +227,8 @@ jobs:
           pnpm --filter rionovo-server run seed
           node --env-file=server/.env server/scripts/fingerprint-seed.mjs > /tmp/seed-depois.json
           diff -u /tmp/seed-antes.json /tmp/seed-depois.json
+      - name: Verificar retomada e concorrência da carga operacional de catálogo
+        run: python3 server/prisma/import-stg/catalogo-operacional/testar_local.py --ci
 
   deploy:
     name: deploy (${{ github.ref_name == 'main' && 'producao' || 'staging' }})
