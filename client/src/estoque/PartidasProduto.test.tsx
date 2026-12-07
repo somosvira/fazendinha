@@ -1,7 +1,6 @@
-import { alterarControle } from "../lib/controles.fixture";
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { PartidasProduto } from "./PartidasProduto";
 import { listarPartidasNutricionais } from "../pecuaria/rebanho/nutricao/api";
 vi.mock("../pecuaria/rebanho/nutricao/api", () => ({ listarPartidasNutricionais: vi.fn() }));
@@ -9,20 +8,22 @@ vi.mock("../api/propriedades", () => ({ listarPropriedades: vi.fn().mockResolved
 beforeEach(() => { vi.clearAllMocks(); vi.mocked(listarPartidasNutricionais).mockResolvedValue([]); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe("controle de lotes por validade", () => {
-  it("edição usa a mesma opção do cadastro, mas exige confirmação da prévia", async () => {
+  it("na edição, ativar abre a prévia e exige confirmação", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ revisao: "r", movimentosLegados: 0, saldos: [] }) }));
     const onMudou = vi.fn();
     render(<PartidasProduto configuracao produtoId="p" propriedadeId={2} rastreado={false} onMudou={onMudou} />);
-    expect(screen.queryByRole("button", { name: "Ativar controle de lotes por validade" })).toBeNull();
-    await alterarControle(screen.getByLabelText("Controlar lotes por validade"), { target: { value: "SIM" } });
+    expect(screen.getByText(/Depois de ativado, não dá para desligar/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Ativar controle de lotes por validade" }));
     await screen.findByRole("button", { name: "Confirmar ativação" });
     expect(onMudou).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-    expect(screen.getByLabelText("Controlar lotes por validade").textContent).toBe("Não");
+    expect(screen.getByRole("button", { name: "Ativar controle de lotes por validade" })).toBeTruthy();
   });
   it("ativo sem saldo não oferece identificação nem cria lote", async () => {
     render(<PartidasProduto produtoId="p" propriedadeId={2} rastreado onMudou={vi.fn()} />);
-    await screen.findByLabelText("Controlar lotes por validade");
+    expect(screen.getByText("Ativo: entradas e saídas registram lote e validade.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Ativar controle de lotes por validade" })).toBeNull();
+    await waitFor(() => expect(listarPartidasNutricionais).toHaveBeenCalled());
     expect(screen.queryByText("Identificar estoque sem validade")).toBeNull();
   });
   it("identificação fica nas opções avançadas apenas com saldo desconhecido positivo", async () => {
