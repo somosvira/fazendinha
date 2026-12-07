@@ -60,11 +60,11 @@
   .app-header-busca kbd, .app-header-animal span { display: none; }
   .app-header-animal { min-width: 44px; }
 }
+/* Celular: tudo numa linha só — menu, busca (encolhe), animal e perfil. */
 @media (max-width: 520px) {
-  .app-header { flex-wrap: wrap; }
-  .app-header-busca { flex: 1 1 calc(100% - 56px); max-width: none; }
+  .app-header { padding-inline: 12px; }
+  .app-header-busca { flex: 1 1 0; min-height: 44px; padding-inline: 10px; font-size: 13px; }
+  .app-header-busca span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-header-perfil .group { padding-inline: 2px; }
   .app-header .consulta-visual-alternador > button > span:last-child { display: inline; }
-}
-@media (max-width: 520px) {
-  .app { --header-h: 115px; }
 }

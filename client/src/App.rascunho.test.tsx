@@ -1,4 +1,5 @@
 import { preferirTabelas } from "@/lib/visualizacao.fixture";
+import { alterarControle } from "@/lib/controles.fixture";
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -172,6 +173,53 @@ describe("App — trabalho ativo", () => {
   });
 });
 
+
+it.each([false, true])("Voltar preserva uma alteração isolada de tipo até confirmar a saída sem rascunho (histórico indexado: %s)", async (indexado) => {
+  const consulta = "/financeiro/operacoes?visao=operacoes";
+  const formulario = "/financeiro/operacoes/nova";
+  const proximaPagina = "/financeiro/operacoes?visao=avulsos";
+  if (indexado) {
+    vi.stubGlobal("navigation", {
+      get currentEntry() {
+        const endereco = location.pathname + location.search;
+        return { index: [consulta, formulario, proximaPagina].indexOf(endereco) };
+      },
+    });
+  }
+  history.replaceState(null, "", consulta);
+  entrarComo({ ...usuarioBase, flags: ["lancar"] });
+  await act(async () => { await import("./financeiro/FinanceiroContent"); });
+  fireEvent.click(await screen.findByRole("button", { name: "Nova operação" }));
+  await screen.findByRole("heading", { name: "Nova operação" });
+
+  history.back();
+  await screen.findByRole("heading", { name: "Operações" });
+  expect(screen.queryByRole("dialog", { name: "Sair sem registrar?" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Nova operação" }));
+
+  const tipo = await screen.findByRole("combobox", { name: "Tipo de operação" });
+  if (indexado) {
+    // Prepara uma entrada à frente sem trocar a tela aberta pelo React.
+    history.pushState(null, "", proximaPagina);
+    history.back();
+    await waitFor(() => expect(location.pathname).toBe(formulario));
+  }
+  await alterarControle(tipo, { target: { value: "SERVICO" } });
+  history.back();
+  fireEvent.click(await screen.findByRole("button", { name: "Continuar preenchendo" }));
+  expect(location.pathname).toBe(formulario);
+  expect(screen.getByRole("combobox", { name: "Tipo de operação" }).textContent).toContain("Serviço");
+
+  history.back();
+  fireEvent.click(await screen.findByRole("button", { name: "Sair sem registrar" }));
+  await screen.findByRole("heading", { name: "Operações" });
+  expect(location.pathname + location.search).toBe(consulta);
+  expect(chamadasRascunho).toHaveLength(0);
+  if (indexado) {
+    history.go(2);
+    await waitFor(() => expect(location.pathname + location.search).toBe(proximaPagina));
+  }
+});
 
 it("Operações na sidebar volta à lista dentro da mesma aba e o trabalho recupera a última edição", async () => {
   entrarComo(usuarioBase);

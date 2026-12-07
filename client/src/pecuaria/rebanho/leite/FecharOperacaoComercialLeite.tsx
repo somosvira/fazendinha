@@ -1,6 +1,6 @@
 import { DatePicker } from "../../../components/DatePicker";
+import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { Button } from "@/components/ui/button";
-import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { SelecaoQualidadeFechamento } from "./SelecaoQualidadeFechamento";
 import { useRef, useState } from "react";
 import type { ConfiguracoesFinanceiras } from "../../../financeiro/novo-api";
@@ -178,25 +178,10 @@ export function FecharOperacaoComercialLeite({
           tabIndex={0}
           aria-label="Reconhecimento por retirada do fechamento"
         >
-          <Table semContainer>
-            <TableCaption>Reconhecimento por retirada</TableCaption>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Coleta</TableHead>
-                <TableHead>Retirado</TableHead>
-                <TableHead>Reconhecido (L)</TableHead>
-                <TableHead>Justificativa de diferença</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {o.retiradas.map((r, i) => (
-                <TableRow key={r.id}>
-                  <TableCell>
-                    {r.data} · {r.referencia}
-                  </TableCell>
-                  <TableCell>{formatarLitros(Number(r.quantidadeLitros))}</TableCell>
-                  <TableCell>
-                    <label>
+                    <TabelaFinanceira compacta editavel rotulo="Reconhecimento por retirada" itens={o.retiradas.map((r, i) => ({ r, i }))} chaveDe={({ r }) => r.id} colunas={[
+            { chave: "coleta", titulo: "Coleta", principal: true, celula: ({ r }) => <>{r.data} · {r.referencia}</> },
+            { chave: "retirado", titulo: "Retirado", alinhamento: "direita", celula: ({ r }) => <>{formatarLitros(Number(r.quantidadeLitros))}</> },
+            { chave: "reconhecidol", titulo: "Reconhecido (L)", celula: ({ r, i }) => <><label>
                       Litros reconhecidos em {r.referencia}
                       <input
                         required
@@ -215,10 +200,8 @@ export function FecharOperacaoComercialLeite({
                           )
                         }
                       />
-                    </label>
-                  </TableCell>
-                  <TableCell>
-                    <label>
+                    </label></> },
+            { chave: "justificativa", titulo: "Justificativa de diferença", larguraFlexivel: true, celula: ({ r, i }) => <><label>
                       Diferença em {r.referencia}
                       <input
                         minLength={5}
@@ -234,12 +217,8 @@ export function FecharOperacaoComercialLeite({
                           )
                         }
                       />
-                    </label>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                    </label></> },
+          ]} />
         </div>
         <div className="leite-form-inline">
           <label>

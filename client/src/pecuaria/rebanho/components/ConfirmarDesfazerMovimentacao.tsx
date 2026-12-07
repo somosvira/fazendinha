@@ -5,7 +5,7 @@
 // `animais`, inclusive os de uma movimentação já desfeita).
 
 import { useCallback, useEffect, useState } from "react";
-import { ErrorBox } from "../../../financeiro/financeiro-ui";
+import { ErrorBox, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { buscarMovimentacao, desfazerMovimentacao, RebanhoApiError } from "../api";
 import type { MovimentacaoDetalhe } from "../types";
 import { formatarDataBR } from "../lib/rotulos";
@@ -79,17 +79,12 @@ export function ConfirmarDesfazerMovimentacao({ movimentacaoId, detalhe, onConfi
         : mov && <div className="space-y-3">
           <p>{fraseResumo(mov, voltam.length)}</p>
           {voltam.length > 0 && <div className="overflow-x-auto rounded-lg border border-destructive/30">
-            <table className="w-full text-left text-sm consulta-tabela">
-              <thead className="text-destructive"><tr><th className="p-2 font-semibold">Brinco</th><th className="p-2 font-semibold">Nome</th><th className="p-2 font-semibold">Volta para</th><th className="p-2 font-semibold">Categoria</th></tr></thead>
-              <tbody className="divide-y divide-red-200">
-                {voltam.map((a) => <tr key={a.animalId}>
-                  <td className="p-2"><button type="button" onClick={() => abrirAnimal(a.animalId)} className="font-semibold text-mast hover:underline">{a.brinco}</button></td>
-                  <td className="p-2">{a.nome ?? "—"}</td>
-                  <td className="p-2">{a.origem ?? "—"}</td>
-                  <td className="p-2">{a.categoria?.nome ?? "Sem categoria"}</td>
-                </tr>)}
-              </tbody>
-            </table>
+                        <TabelaFinanceira compacta rotulo="Animais que voltam" itens={voltam} chaveDe={(a) => a.animalId} colunas={[
+              { chave: "brinco", titulo: "Brinco", principal: true, celula: (a) => <><button type="button" onClick={() => abrirAnimal(a.animalId)} className="font-semibold text-mast hover:underline">{a.brinco}</button></> },
+              { chave: "nome", titulo: "Nome", celula: (a) => <>{a.nome ?? "—"}</> },
+              { chave: "voltapara", titulo: "Volta para", resumo: true, celula: (a) => <>{a.origem ?? "—"}</> },
+              { chave: "categoria", titulo: "Categoria", celula: (a) => <>{a.categoria?.nome ?? "Sem categoria"}</> },
+            ]} />
           </div>}
           {jaDesfeitos.length > 0 && <p className="text-sm">Já desfeitos (não mudam): {jaDesfeitos.map((a) => a.brinco).join(", ")}</p>}
           <p className="text-sm">O registro da movimentação continua no histórico, marcado como desfeito.</p>

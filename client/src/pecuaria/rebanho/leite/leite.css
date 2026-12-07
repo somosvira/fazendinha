@@ -220,7 +220,7 @@
 .leite-valor input {
   padding-right: 27px !important;
 }
-.leite-table select {
+.leite-table-scroll select {
   font-size:14px;
   max-width: 155px;
   padding: 8px 6px;
@@ -534,7 +534,7 @@
 .leite-sessao small {
   line-height: 1.4;
 }
-.leite-table input[aria-invalid="true"] {
+.leite-table-scroll input[aria-invalid="true"] {
   border-color: var(--destructive);
   background: var(--fin-danger-bg);
 }

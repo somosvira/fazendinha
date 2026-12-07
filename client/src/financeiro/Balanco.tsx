@@ -249,7 +249,7 @@ function DetalheBalanco({ id, propriedadeId, foco, podeAbrirOperacao, colunas }:
         </Panel>}
         <Panel className="fin-painel balanco-tabela">
           <CabecalhoTabela titulo={operacao ? "Lançamentos da operação" : "Histórico do lançamento avulso"} icon={List} />
-          <TabelaFinanceira compacta rotulo={operacao ? "Lançamentos da operação" : "Histórico do lançamento avulso"}
+          <TabelaFinanceira compacta movel={false} rotulo={operacao ? "Lançamentos da operação" : "Histórico do lançamento avulso"}
             itens={dados.historico} colunas={colunas} chaveDe={linha => linha.id}
             classeLinha={linha => linha.id === item.id ? "balanco-linha-selecionada" : ""}
             podeAbrir={linha => linha.id !== item.id}
@@ -335,7 +335,7 @@ function ListaBalanco({ propriedadeId, podeAbrirOperacao, colunas, estado, edita
           <Panel className="fin-painel balanco-tabela">
             <CabecalhoTabela titulo="Lançamentos do período" icon={List} />
             {resumo.itens.length ? <>
-              <TabelaFinanceira compacta rotulo="Lançamentos do balanço" itens={resumo.itens} colunas={colunas}
+              <TabelaFinanceira compacta movel={false} rotulo="Lançamentos do balanço" itens={resumo.itens} colunas={colunas}
                 chaveDe={item => item.id} ancoraDe={item => item.id} onAbrir={abrir} podeAbrir={() => !!dados}
                 ordenacao={ordenacao} filtrosColunas={filtros.colunas} />
               <Paginacao pagina={resumo.pagina} totalPaginas={Math.max(1, Math.ceil(resumo.total / resumo.porPagina))}

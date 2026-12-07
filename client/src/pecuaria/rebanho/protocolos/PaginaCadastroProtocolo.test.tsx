@@ -65,8 +65,8 @@ it("ordena as etapas pelo dia ao adicionar, editar e conferir o protocolo", asyn
     fireEvent.click(screen.getByRole("button", { name: "Concluir etapa" }));
   }
 
-  const etapas = () => within(screen.getByRole("region", { name: "Quadro de procedimentos" }))
-    .getAllByRole("rowheader").map(celula => celula.textContent);
+  const etapas = () => [...screen.getByRole("region", { name: "Quadro de procedimentos" })
+    .querySelectorAll(".fin-grupo-titulo strong")].map(celula => celula.textContent);
   expect(etapas()).toEqual(["D0Etapa 2", "D2Etapa 1"]);
 
   fireEvent.click(screen.getByRole("button", { name: "Editar dados da etapa Etapa 2" }));

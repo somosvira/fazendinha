@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { AjudaCampo } from "@/components/Dica";
 import { SecaoGeralAnimal } from "../components/SecaoGeralAnimal";
 import { dataSanitaria } from "../sanidade/rotulos";
-import { ErrorBox } from "../../../financeiro/financeiro-ui";
+import { ErrorBox, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { periodoProducao, useHistoricoProdutivo } from "./consulta-producao-animal";
 import { DetalheProducao, PeriodoProducao, VazioProducao } from "./ProducaoAnimalUI";
 import type { ControleHistoricoLeite } from "./historico-types";
@@ -22,7 +22,12 @@ export function ControlesDocumentaisAnimal({ animalId, propriedadeId, recarregar
   return <SecaoGeralAnimal id="controles-documentais-animal" titulo="Controles históricos" icon={FileText} className="producao-documentos">
     <div className="producao-barra"><strong>Controles documentais</strong><PeriodoProducao periodo={periodo} onChange={setPeriodo} rotulo="Período dos controles históricos"/></div>
     {propriedadeId == null ? <p>Selecione o sítio autorizado para consultar os controles históricos.</p> : <><ErrorBox erro={erro}/>{erro && <Button variant="outline" onClick={tentarNovamente}>Tentar novamente</Button>}{carregando && <p role="status">Consultando controles históricos…</p>}
-    {!erro && !carregando && (itens.length ? <><div className="producao-tabela" role="region" aria-label="Controles documentais" tabIndex={0}><table><thead><tr><th scope="col">Data</th><th scope="col">Total declarado</th><th scope="col">Unidade</th><th scope="col">Origem</th><th scope="col">Ações</th></tr></thead><tbody>{itens.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina).map(i => <tr key={i.id}><td>{dataSanitaria(i.inicio)}{i.fim !== i.inicio && <> a {dataSanitaria(i.fim)}</>}</td><td>{quantidade(i.total)}</td><td>{i.unidade === "KG" ? "kg" : "L"}</td><td>{i.origem.banco ?? "Não informada"}</td><td><Button onClick={() => setDetalhe(i)}>Ver origem</Button></td></tr>)}</tbody></table></div>
+    {!erro && !carregando && (itens.length ? <><TabelaFinanceira compacta rotulo="Controles documentais" itens={itens.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina)} chaveDe={i => i.id} colunas={[
+      { chave: "data", titulo: "Data", principal: true, celula: i => <>{dataSanitaria(i.inicio)}{i.fim !== i.inicio && <> a {dataSanitaria(i.fim)}</>}</> },
+      { chave: "total", titulo: "Total declarado", alinhamento: "direita", celula: i => `${quantidade(i.total)} ${i.unidade === "KG" ? "kg" : "L"}` },
+      { chave: "origem", titulo: "Origem", resumo: true, celula: i => i.origem.banco ?? "Não informada" },
+      { chave: "acoes", titulo: "Ações", acoes: true, celula: i => <Button onClick={() => setDetalhe(i)}>Ver origem</Button> },
+    ]} />
     <PaginacaoTerrano pagina={paginaAtual} totalPaginas={Math.max(1, Math.ceil(itens.length / porPagina))} total={itens.length} porPagina={porPagina} rotulo="Páginas dos controles documentais" substantivo="registros" onPagina={setPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} /></> : <VazioProducao>Nenhum controle histórico no período</VazioProducao>)}</>}
     {detalhe && <DetalheProducao titulo="Origem e conferência" fechar={() => setDetalhe(null)}><dl className="producao-dados">
       <div><dt>Animal</dt><dd>{dados?.animal.brinco}{dados?.animal.nome ? ` · ${dados.animal.nome}` : ""}</dd></div>
@@ -32,6 +37,10 @@ export function ControlesDocumentaisAnimal({ animalId, propriedadeId, recarregar
       <div><dt>Fonte</dt><dd>{detalhe.origem.banco ?? "Não informada"}</dd></div><div><dt>Referência de origem</dt><dd>{detalhe.origem.chave ?? "Não informada"}</dd></div>
       <div><dt>Evidência do documento</dt><dd>{detalhe.origem.evidencia ?? "Não informada"}</dd></div><div><dt>Lactação</dt><dd>{detalhe.lactacaoId ? "Vínculo conferido no período" : "Sem lactação comprovada"}</dd></div>
       <div><dt>Versão do documento</dt><dd>{detalhe.versao}</dd></div>
-    </dl><section><h3>Parcelas conhecidas</h3>{detalhe.parcelas.length ? <div className="producao-tabela"><table><thead><tr><th>Parcela</th><th>Quantidade</th><th>Horário</th></tr></thead><tbody>{detalhe.parcelas.map((p, i) => <tr key={i}><td>{p.rotulo ?? "Não informado"}</td><td>{quantidade(p.quantidade)} {detalhe.unidade === "KG" ? "kg" : "L"}</td><td>{p.hora ?? "Não informado"}</td></tr>)}</tbody></table></div> : <p>Parcelas não informadas</p>}</section></DetalheProducao>}
+    </dl><section><h3>Parcelas conhecidas</h3>{detalhe.parcelas.length ? <TabelaFinanceira compacta rotulo="Parcelas conhecidas" itens={detalhe.parcelas.map((p, i) => ({ ...p, i }))} chaveDe={p => p.i} colunas={[
+      { chave: "parcela", titulo: "Parcela", principal: true, celula: p => p.rotulo ?? "Não informado" },
+      { chave: "quantidade", titulo: "Quantidade", alinhamento: "direita", celula: p => `${quantidade(p.quantidade)} ${detalhe.unidade === "KG" ? "kg" : "L"}` },
+      { chave: "hora", titulo: "Horário", celula: p => p.hora ?? "Não informado" },
+    ]} /> : <p>Parcelas não informadas</p>}</section></DetalheProducao>}
   </SecaoGeralAnimal>;
 }

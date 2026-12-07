@@ -1,6 +1,6 @@
 import { SeletorProdutoLocal } from "../../../estoque/SeletorProdutoLocal";
 import { DatePicker } from "../../../components/DatePicker";
-import { Empty } from "@/financeiro/financeiro-ui";
+import { Empty, TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { CabecalhoRotinaLeite } from "./CabecalhoRotinaLeite";
 import { ClipboardCheck, Milk } from "lucide-react";
 import { ResumoEstoqueVisual } from "./VisuaisConsultaLeite";
@@ -8,7 +8,6 @@ import { ListaConsultaLeite } from "./ListaConsultaLeite";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
 import { BarraConsulta } from "../../../financeiro/BarraConsulta";
 import { BuscaLista } from "../../../components/BuscaLista";
-import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Paginacao } from "../../../financeiro/financeiro-ui";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -224,47 +223,27 @@ function DetalheEstoqueLeite({
           {!estoque.origens.length ? (
             <Empty>Nenhuma produção confirmada para este produto neste sítio.</Empty>
           ) : (
-            <div className="leite-tabela-scroll">
-              <Table semContainer>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Data de origem</TableHead>
-                    <TableHead>Saldo da origem</TableHead>
-                    <TableHead>Natureza</TableHead>
-                    <TableHead>Valor do saldo</TableHead>
-                    <TableHead>Ação</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {estoque.origens.map((o) => (
-                    <TableRow key={o.entradaId}>
-                      <TableCell>
-                        {o.data.slice(0, 10).split("-").reverse().join("/")} ·{" "}
-                        {o.nomeOrdenha}
-                      </TableCell>
-                      <TableCell>{formatarLitros(Number(o.quantidadeLitros))}</TableCell>
-                      <TableCell>
-                        {(
+            <TabelaFinanceira compacta rotulo="Origens do saldo de leite" itens={estoque.origens} chaveDe={(o) => o.entradaId} colunas={[
+              { chave: "datadeorigem", titulo: "Data de origem", principal: true, larguraMinima: 180, celula: (o) => <>{o.data.slice(0, 10).split("-").reverse().join("/")} ·{" "}
+                        {o.nomeOrdenha}</> },
+              { chave: "saldodaorige", titulo: "Saldo da origem", alinhamento: "direita", celula: (o) => <>{formatarLitros(Number(o.quantidadeLitros))}</> },
+              { chave: "natureza", titulo: "Natureza", resumo: true, celula: (o) => <>{(
                           {
                             NAO_INFORMADA: "A declarar",
                             COMERCIAL: "Comercial",
                             COLOSTRO: "Colostro",
                             NAO_COMERCIAL: "Não comercial",
                           } as Record<string, string>
-                        )[o.natureza] ?? "A declarar"}
-                      </TableCell>
-                      <TableCell>
-                        {o.estadoValor === "OCULTO"
+                        )[o.natureza] ?? "A declarar"}</> },
+              { chave: "valordosaldo", titulo: "Valor do saldo", resumo: true, celula: (o) => <>{o.estadoValor === "OCULTO"
                           ? "Restrito"
                           : o.valorTotal === null
                             ? "Sem valor"
                             : Number(o.valorTotal).toLocaleString("pt-BR", {
                                 style: "currency",
                                 currency: "BRL",
-                              })}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap items-center gap-2">
+                              })}</> },
+              { chave: "ao", titulo: "Ação", acoes: true, larguraMinima: 220, celula: (o) => <><div className="flex flex-wrap items-center gap-2">
                         {podeLancar && (<>
                             {!["COLOSTRO", "NAO_COMERCIAL"].includes(
                               o.natureza,
@@ -306,13 +285,8 @@ function DetalheEstoqueLeite({
                               : "Apurar custo"}
                           </Button>
                         )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                        </div></> },
+            ]} />
           )}
           {alvo && operacaoOrigem && podeLancar && (
             <form

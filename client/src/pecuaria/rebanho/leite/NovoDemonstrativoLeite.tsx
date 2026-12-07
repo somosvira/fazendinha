@@ -1,8 +1,8 @@
 import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { DatePicker } from "../../../components/DatePicker";
+import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { AjudaCampo } from "@/components/Dica";
 import { Button } from "@/components/ui/button";
-import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { useEffect, useRef, useState } from "react";
 import type { ConfiguracoesFinanceiras } from "../../../financeiro/novo-api";
 import { consultarLeite, registrarLeite } from "./operacoes-api";
@@ -392,28 +392,13 @@ export function NovoDemonstrativoLeite({
         {entregas && (
           <>
             <div className="leite-tabela-scroll">
-              <Table semContainer>
-                <TableCaption>Entregas do comprador no período</TableCaption>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Entrega</TableHead>
-                    <TableHead>Volume para alocação</TableHead>
-                    <TableHead>Valor disponível</TableHead>
-                    <TableHead>Ação</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {entregas.itens.map((e) => (
-                    <TableRow key={e.id}>
-                      <TableCell>
-                        {e.referencia}
+                            <TabelaFinanceira compacta rotulo="Entregas do comprador no período" itens={entregas.itens} chaveDe={(e) => e.id} colunas={[
+                { chave: "entrega", titulo: "Entrega", principal: true, celula: (e) => <>{e.referencia}
                         <small>
                           {e.data.split("-").reverse().join("/")} · venda #
                           {e.numeroOperacao}
-                        </small>
-                      </TableCell>
-                      <TableCell>
-                        {e.aceitePendente ? (
+                        </small></> },
+                { chave: "volumeparaal", titulo: "Volume para alocação", alinhamento: "direita", celula: (e) => <>{e.aceitePendente ? (
                           <>
                             Aceite desconhecido
                             <small>
@@ -431,18 +416,14 @@ export function NovoDemonstrativoLeite({
                               ? null
                               : Number(e.quantidadeDisponivel),
                           )
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        {e.valorDisponivel === null
+                        )}</> },
+                { chave: "valordisponv", titulo: "Valor disponível", alinhamento: "direita", celula: (e) => <>{e.valorDisponivel === null
                           ? "Não disponível"
                           : Number(e.valorDisponivel).toLocaleString("pt-BR", {
                               style: "currency",
                               currency: "BRL",
-                            })}
-                      </TableCell>
-                      <TableCell>
-                        <Button variant="outline"
+                            })}</> },
+                { chave: "ao", titulo: "Ação", acoes: true, larguraMinima: 180, celula: (e) => <><Button variant="outline"
                           type="button"
                           className="leite-secondary"
                           disabled={
@@ -468,12 +449,8 @@ export function NovoDemonstrativoLeite({
                           }
                         >
                           Alocar {e.referencia}
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                        </Button></> },
+              ]} />
             </div>
             {!entregas.itens.length && (
               <p>Nenhuma entrega disponível no período para este comprador.</p>

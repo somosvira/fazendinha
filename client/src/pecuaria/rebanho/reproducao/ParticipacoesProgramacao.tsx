@@ -5,7 +5,7 @@ import { Dica, AjudaCampo } from "../../../components/Dica";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
-import { ErrorBox } from "../../../financeiro/financeiro-ui";
+import { ErrorBox, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { Paginacao } from "../ui";
 import { consultaProtocolo, obterTarefasProtocolo, obterEtapasProtocolo, reqProtocolo, type EtapaProtocolo, type TarefaOperacional } from "../protocolos/api";
 import type { PaginaProtocolo } from "../protocolos/EtapasProtocolo";
@@ -50,23 +50,25 @@ export function ParticipacoesProgramacao({ id, propriedadeId, revisao, aoRetirar
     <Input aria-label="Buscar animal nas participações" placeholder="Buscar animal nas participações" value={busca} onChange={e => { setBusca(e.target.value); setPagina(1); }}/>
     {mensagem && <p role="status">{mensagem}</p>}
     <ErrorBox erro={erro}/>{erro ? <Button variant="outline" onClick={() => setTentativa(v => v + 1)}>Atualizar participações individuais</Button> : !dados ? <p role="status">Consultando participações individuais…</p> : <>
-      <div className="protocolo-tabela mt-4"><Table containerLabel="Participantes por etapa" aria-label="Participantes por etapa"><TableHeader><TableRow><TableHead>Animal</TableHead>{etapas.map(e=><TableHead key={e.id}>{e.unidadeIntervalo === "HORAS" ? "H" : "D"}{e.diaRelativo} · {e.nome}</TableHead>)}<TableHead>Ações</TableHead></TableRow></TableHeader><TableBody>
-      {dados.itens.map(p=><TableRow key={p.id}><TableCell><LinkReproducao sitio={propriedadeId} href={`/pecuaria/rebanho/animais/${encodeURIComponent(p.animalId)}?participacaoId=${encodeURIComponent(p.id)}&programacaoId=${encodeURIComponent(id)}&retorno=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}#reproducao`}>{p.animal?.brinco ?? "Animal"}{p.animal?.nome ? ` · ${p.animal.nome}` : ""}</LinkReproducao>{p.bloqueadaEm && <div className="mt-2 space-y-1"><Pill tone="amber">Participação bloqueada</Pill><p className="text-sm text-ink-3">{p.motivoBloqueio || "Motivo não informado."}</p>
-        {podeRevisar && !p.encerradoEm && <Button variant="outline" size="sm" onClick={() => setRevisando(p)}>Revisar bloqueio</Button>}</div>}</TableCell>{etapas.map(e=>{
+      <div className="protocolo-tabela-padrao mt-4"><TabelaFinanceira compacta rotulo="Participantes por etapa" itens={dados.itens} chaveDe={p=>p.id} colunas={[
+        { chave: "animal", titulo: "Animal", principal: true, larguraMinima: 200, celula: p => <><LinkReproducao sitio={propriedadeId} href={`/pecuaria/rebanho/animais/${encodeURIComponent(p.animalId)}?participacaoId=${encodeURIComponent(p.id)}&programacaoId=${encodeURIComponent(id)}&retorno=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}#reproducao`}>{p.animal?.brinco ?? "Animal"}{p.animal?.nome ? ` · ${p.animal.nome}` : ""}</LinkReproducao>{p.bloqueadaEm && <div className="mt-2 space-y-1"><Pill tone="amber">Participação bloqueada</Pill><p className="text-sm text-ink-3">{p.motivoBloqueio || "Motivo não informado."}</p>
+        {podeRevisar && !p.encerradoEm && <Button variant="outline" size="sm" onClick={() => setRevisando(p)}>Revisar bloqueio</Button>}</div>}</> },
+        ...etapas.map(e => ({ chave: `etapa-${e.id}`, titulo: `${e.unidadeIntervalo === "HORAS" ? "H" : "D"}${e.diaRelativo} · ${e.nome}`, alinhamento: "centro" as const, larguraMinima: 110, celula: (p: (typeof dados.itens)[number]) => {
         const t=tarefas[p.id]?.find(t=>t.etapaId===e.id);
         const feito=t?.situacao === "ATENDIDO";
         const ausente=!!t && ["NAO_ATENDIDO","RETIRADO","DISPENSADO","ENCERRADO"].includes(t.situacao);
         const rotulos:Record<string,string>={ATENDIDO:"Atendido",NAO_ATENDIDO:"Não atendido",RETIRADO:"Retirado do protocolo",DISPENSADO:"Dispensado",ENCERRADO:"Encerrado sem substituição",PREVISTO:"Pendente · agendado",SEM_REGISTRO:"Sem atendimento registrado",ADIADO:"Pendente · adiado",REGULARIZACAO_PENDENTE:"Pendente · regularização"};
         const rotulo=t ? rotulos[t.situacao] ?? "Pendente" : "Sem tarefa vinculada";
         const Icone=feito ? Check : ausente ? X : t ? Clock3 : Minus;
-        return <TableCell key={e.id}><Dica rotulo={`${e.nome}: ${rotulo}`} conteudo={<>{rotulo}{t?.ultimoEvento?.motivo && <p>{t.ultimoEvento.motivo}</p>}</>}><Icone size={18} className={feito ? "text-emerald-700" : ausente ? "text-red-600" : "text-ink-3"}/></Dica></TableCell>;
-      })}<TableCell>{aoRetirar && !p.encerradoEm && <Button
+        return <Dica rotulo={`${e.nome}: ${rotulo}`} conteudo={<>{rotulo}{t?.ultimoEvento?.motivo && <p>{t.ultimoEvento.motivo}</p>}</>}><Icone size={18} className={feito ? "text-emerald-700" : ausente ? "text-red-600" : "text-ink-3"}/></Dica>;
+        } })),
+        { chave: "acoes", titulo: "Ações", acoes: true, larguraMinima: 72, celula: p => <>{aoRetirar && !p.encerradoEm && <Button
         variant="outline" size="icon" className="text-destructive hover:text-destructive"
         aria-label={`Retirar do protocolo: ${p.animal?.brinco ?? "Animal"}`}
         title="Retirar do protocolo" onClick={() => aoRetirar(p.id)}>
         <UserMinus aria-hidden="true" />
-      </Button>}</TableCell></TableRow>)}
-      </TableBody></Table></div>
+      </Button>}</> },
+      ]} /></div>
       {!dados.total && <Empty>Nenhuma participação corresponde à busca.</Empty>}
       {dados.total > dados.porPagina && <Paginacao paginaAtual={dados.pagina} totalPaginas={Math.max(1, Math.ceil(dados.total / dados.porPagina))} totalItens={dados.total} itensPorPagina={dados.porPagina} onPaginaChange={setPagina} rotulo="participações" idSelect="participacoes-individuais-programacao"/>}
     </>}

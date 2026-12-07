@@ -33,6 +33,7 @@
 .compromisso-atraso { display: flex; align-items: center; gap: 5px; margin-top: 6px; font-size: 12px; font-weight: 600; }
 :root .compromissos-consulta .fin-tabela > tbody > tr.compromisso-vencido > td{ background: var(--fin-danger-bg); }
 :root .compromissos-consulta .fin-tabela > tbody > tr.compromisso-vencido:is(:hover,:focus-within) > td{ background: var(--fin-status-danger-bg); }
+:root .compromissos-consulta .fin-lista-movel-item.compromisso-vencido { background: var(--fin-danger-bg); }
 .compromissos-consulta .fin-tabela [data-fin-acoes] button { font-size: 13px; padding-inline: 12px; }
 @media (max-width: 700px) {
   .compromissos-indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -48,13 +49,37 @@
 }
 
 :root .compromissos-consulta .fin-selo[data-fin-tom="info"] { background: var(--fin-warning-bg); color: var(--warn); border-color: transparent; }
-@media (max-width: 700px) {
-  .compromissos-consulta .consulta-controles { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+/* Celular: mesma arrumação da consulta de Operações — busca na linha inteira;
+   período, Filtros e Ordenar lado a lado, com o período quebrando em duas linhas
+   em vez de cortar o texto. */
+@media (max-width: 639px) {
+  .compromissos-consulta .consulta-controles {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1fr);
+    align-items: stretch;
+  }
   :root .compromissos-consulta .consulta-controles > .fin-filtro-busca { grid-column: 1 / -1; min-width: 0; margin-right: 0; }
-  .compromissos-consulta .consulta-controles > .fin-filtro-controle { grid-column: 1; min-width: 0; width: auto; }
-  .compromissos-consulta .consulta-controles > .consulta-mais-filtros { grid-column: 2; margin-left: 0; }
+  .compromissos-consulta .consulta-controles > .fin-filtro-controle { min-width: 0; width: auto; max-width: none; }
+  .compromissos-consulta .consulta-controles > button {
+    order: initial;
+    width: 100%;
+    height: auto;
+    min-height: 44px;
+    min-width: 0;
+    gap: 4px;
+    margin-left: 0;
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .compromissos-consulta .consulta-controles [data-slot="date-range-trigger"] { height: 100%; gap: 6px; padding-inline: 8px; font-size: 12px; white-space: normal; line-height: 1.2; }
+  .compromissos-consulta .consulta-controles [data-slot="date-range-trigger"] > .truncate {
+    overflow: visible;
+    white-space: normal;
+    text-align: left;
+  }
+  .compromissos-consulta .consulta-controles > .consulta-ordenar { height: auto; white-space: normal; line-height: 1.2; }
 }
-@media (max-width: 360px) {
-  .compromissos-consulta .consulta-controles { grid-template-columns: minmax(0, 1fr); }
-  .compromissos-consulta .consulta-controles > .consulta-mais-filtros { grid-column: 1; width: 100%; }
+@media (max-width: 359px) {
+  .compromissos-consulta .consulta-controles { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .compromissos-consulta .consulta-controles > .fin-filtro-controle { grid-column: 1 / -1; }
 }

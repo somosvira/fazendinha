@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
-import { Button, ErrorBox, Pill } from "../../../financeiro/financeiro-ui";
+import { Button, ErrorBox, Pill, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { buscarMovimentacao, RebanhoApiError } from "../api";
 import type { MovimentacaoDetalhe } from "../types";
 import { formatarDataBR } from "../lib/rotulos";
@@ -72,22 +72,12 @@ export function DetalheMovimentacao({ id, podeLancar = true, onFechar, onMudou }
         </div>
 
         <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full text-left text-sm consulta-tabela">
-            <thead className="bg-[#f4f2e9] text-sm uppercase tracking-[.08em] text-ink-3">
-              <tr><th className="p-3 font-semibold">Animal</th><th className="p-3 font-semibold">Categoria</th><th className="p-3 font-semibold">Veio de</th><th className="p-3 font-semibold">Situação</th></tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {mov.animais.map((a) => {
-                const situacao = ROTULO_SITUACAO_ANIMAL[a.situacao] ?? { texto: a.situacao, tone: "neutral" as const };
-                return <tr key={a.animalId}>
-                  <td className="p-3"><button type="button" onClick={() => abrirAnimal(a.animalId)} className="break-words font-semibold text-mast hover:underline">{a.brinco}{a.nome ? ` · ${a.nome}` : ""}</button></td>
-                  <td className="p-3">{a.categoria?.nome ?? "Sem categoria"}</td>
-                  <td className="p-3">{a.origem ?? "—"}</td>
-                  <td className="p-3"><Pill tone={situacao.tone}>{situacao.texto}</Pill></td>
-                </tr>;
-              })}
-            </tbody>
-          </table>
+          <TabelaFinanceira compacta rotulo="Animais da movimentação" itens={mov.animais.map((a) => ({ a, situacao: ROTULO_SITUACAO_ANIMAL[a.situacao] ?? { texto: a.situacao, tone: "neutral" as const } }))} chaveDe={({ a }) => a.animalId} colunas={[
+    { chave: "animal", titulo: "Animal", principal: true, larguraMinima: 200, celula: ({ a }) => <><button type="button" onClick={() => abrirAnimal(a.animalId)} className="break-words font-semibold text-mast hover:underline">{a.brinco}{a.nome ? ` · ${a.nome}` : ""}</button></> },
+    { chave: "categoria", titulo: "Categoria", resumo: true, celula: ({ a }) => <>{a.categoria?.nome ?? "Sem categoria"}</> },
+    { chave: "origem", titulo: "Veio de", celula: ({ a }) => <>{a.origem ?? "—"}</> },
+    { chave: "situacao", titulo: "Situação", noTitulo: true, celula: ({ situacao }) => <><Pill tone={situacao.tone}>{situacao.texto}</Pill></> },
+  ]} />
         </div>
       </div>}
 

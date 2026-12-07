@@ -2,7 +2,6 @@ import { SeletorProdutoLocal } from "../../../estoque/SeletorProdutoLocal";
 import "./programacao-retirada.css";
 import { DatePicker } from "@/components/DatePicker";
 import { Input } from "@/components/ui/input";
-import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
 import { DialogConsultaLeite as SecaoDetalhesLeite } from "./DialogConsultaLeite";
@@ -26,7 +25,7 @@ import {
 } from "./programacao-types";
 import "./operacoes.css";
 import "./leite.css";
-import { Empty } from "@/financeiro/financeiro-ui";
+import { Empty, TabelaFinanceira } from "@/financeiro/financeiro-ui";
 const dataPt = (data: string) =>
   new Date(`${data}T12:00:00Z`).toLocaleDateString("pt-BR", {
     timeZone: "America/Sao_Paulo",
@@ -153,31 +152,15 @@ export function ProgramacaoRetirada({ podeLancar, tituloPagina = false }: { pode
           <div className="leite-lista-opcoes"></div>
           {dados.previsoes.length ? ((
             <div className="leite-tabela-scroll">
-              <Table semContainer>
-                <TableCaption>Datas previstas de coleta</TableCaption>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Data</TableHead>
-                    <TableHead>Programação</TableHead>
-                    <TableHead>Natureza</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {dados.previsoes.map((p) => (
-                    <TableRow key={p.data}>
-                      <TableCell>{dataPt(p.data)}</TableCell>
-                      <TableCell>
-                        {nomeProgramacao(
+                            <TabelaFinanceira compacta rotulo="Datas previstas de coleta" itens={dados.previsoes} chaveDe={(p) => p.data} colunas={[
+                { chave: "data", titulo: "Data", principal: true, celula: (p) => <>{dataPt(p.data)}</> },
+                { chave: "programao", titulo: "Programação", celula: (p) => <>{nomeProgramacao(
                           dados.historico.find(
                             (h) => h.id === p.programacaoId,
                           )!,
-                        )}
-                      </TableCell>
-                      <TableCell>Previsão</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                        )}</> },
+                { chave: "natureza", titulo: "Natureza", celula: (_) => <>Previsão</> },
+              ]} />
             </div>
           )) : (
             <p>
@@ -192,24 +175,11 @@ export function ProgramacaoRetirada({ podeLancar, tituloPagina = false }: { pode
 
             {dados.historico.length ? (
               <div className="leite-tabela-scroll">
-                <Table semContainer>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Versão</TableHead>
-                      <TableHead>Vigência</TableHead>
-                      <TableHead>Regra</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {dados.historico.map((p) => (
-                      <TableRow key={p.id}>
-                        <TableCell>{p.versao}</TableCell>
-                        <TableCell>{dataPt(p.vigenteDesde)}</TableCell>
-                        <TableCell>{nomeProgramacao(p)}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                                <TabelaFinanceira compacta rotulo="Histórico da programação" itens={dados.historico} chaveDe={(p) => p.id} colunas={[
+                  { chave: "verso", titulo: "Versão", principal: true, celula: (p) => <>{p.versao}</> },
+                  { chave: "vigncia", titulo: "Vigência", celula: (p) => <>{dataPt(p.vigenteDesde)}</> },
+                  { chave: "regra", titulo: "Regra", larguraFlexivel: true, celula: (p) => <>{nomeProgramacao(p)}</> },
+                ]} />
               </div>
             ) : (
               <Empty>Ainda não há versões registradas.</Empty>

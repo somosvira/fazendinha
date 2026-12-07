@@ -112,7 +112,6 @@ export function VisaoGeralFinanceira({ onNav, podeLancar = true, mostraContas = 
   const painelFluxo = dadosAtuais && (<Card data-fin-tom="info" className="fin-painel min-w-0 gap-0 overflow-hidden rounded-lg border-border py-0 shadow-none">
           <div className="fin-cabecalho flex flex-wrap items-center justify-between gap-2 p-4 pb-2"><div className="flex items-center gap-3"><span className="fin-section-icon"><ArrowUpDown aria-hidden="true" /></span><div><h2 className="font-sans text-xl">Recebimentos e pagamentos</h2></div></div><div className="flex flex-wrap items-center gap-3"><ChartTypeControl value={tipoGraficoFluxo} onChange={setTipoGraficoFluxo} label="Tipo do gráfico de receitas e despesas" />          <div className="dashboard-resultado flex flex-col items-end gap-0 border-l border-border pl-3"><span className="text-xs text-muted-foreground">{incluiGastos ? "Resultado dos pagamentos e recebimentos" : "Resultado de caixa"}</span><strong className={`font-sans text-2xl tabular-nums ${Number(dadosAtuais.realizado.resultado) < 0 ? "text-destructive" : "text-[var(--pos)]"}`}>{Number(dadosAtuais.realizado.resultado) > 0 ? "+" : ""}{brl(dadosAtuais.realizado.resultado)}</strong><p className="sr-only">{incluiGastos ? "Recebimentos menos pagamentos" : "Recebimentos − pagamentos · inclui aportes e retiradas"}</p></div></div></div>
 
-          <div className="grid grid-cols-2 gap-2 px-4 pb-2"><IndicadorFinanceiro label="Recebimentos" valor={dadosAtuais.realizado.entradas} detalhe="Realizados no período" icon={ArrowUpRight} onClick={() => setListaAberta("recebimentos")} /><IndicadorFinanceiro label="Pagamentos" valor={dadosAtuais.realizado.saidas} detalhe="Realizados no período" icon={ArrowDownRight} onClick={() => setListaAberta("pagamentos")} /></div>
           {dadosAtuais.fluxo.some(ponto => Number(ponto.entradas) !== 0 || Number(ponto.saidas) !== 0)
             ? <div className="p-3"><EntradaSaidaChart compacto tipo={tipoGraficoFluxo} data={dadosAtuais.fluxo.map(ponto => ({ data: ponto.data, entradas: Number(ponto.entradas), saidas: Number(ponto.saidas) }))} /></div>
             : <Empty>Nenhum recebimento ou pagamento realizado no período.</Empty>}
@@ -124,29 +123,37 @@ export function VisaoGeralFinanceira({ onNav, podeLancar = true, mostraContas = 
     <ErrorBox erro={erro} />
     {(carregando || (!dadosAtuais && !erro)) && <div className="mt-3"><AtualizandoFinanceiro label={atualizandoModo ? "Atualizando dados financeiros…" : "Atualizando… Os dados anteriores permanecem visíveis."} /></div>}
     {erro && !dadosAtuais && <Button variant="outline" onClick={() => setRevisao(value => value + 1)}>Tentar novamente</Button>}
-    {dadosAtuais && <div aria-busy={carregando} {...(carregando && !atualizandoModo ? { inert: "" } : {})}>
-      {incluiGastos && dadosAtuais.gastosContratados != null && <div className="mb-4 max-w-sm"><IndicadorFinanceiro label="Gastos contratados" valor={dadosAtuais.gastosContratados} detalhe="Compras e serviços confirmados no período" icon={ClipboardCheck} tom="saida" /></div>}
-      {pequena ? <Tabs defaultValue="agenda" className="mt-3 min-w-0">
-        <TabsList aria-label="Seções da visão geral" className="fin-abas grid h-auto w-full grid-cols-3"><TabsTrigger value="agenda">Agenda</TabsTrigger><TabsTrigger value="analises">Análises</TabsTrigger>{contasDisponiveis && <TabsTrigger value="contas">Contas</TabsTrigger>}</TabsList>
-        <TabsContent value="agenda">{painelCompromissos}</TabsContent>
-        <TabsContent value="analises">      <div className="mt-4 grid min-w-0 gap-4 lg:grid-cols-2">
-        {painelFluxo}
-        {painelCategorias}
+    {dadosAtuais && <div className="dashboard-conteudo" aria-busy={carregando} {...(carregando && !atualizandoModo ? { inert: "" } : {})}>
+      <div className="dashboard-indicadores">
+        {incluiGastos && dadosAtuais.gastosContratados != null && <IndicadorFinanceiro label="Gastos contratados" valor={dadosAtuais.gastosContratados} detalhe="Compras e serviços confirmados no período" icon={ClipboardCheck} tom="saida" className="dashboard-gastos" />}
+        <IndicadorFinanceiro label="Recebimentos" valor={dadosAtuais.realizado.entradas} detalhe="Realizados no período" icon={ArrowUpRight} onClick={() => setListaAberta("recebimentos")} />
+        <IndicadorFinanceiro label="Pagamentos" valor={dadosAtuais.realizado.saidas} detalhe="Realizados no período" icon={ArrowDownRight} onClick={() => setListaAberta("pagamentos")} />
       </div>
-</TabsContent>
+      {pequena ? <Tabs defaultValue="agenda" className="dashboard-secoes min-w-0">
+        <TabsList variant="default" aria-label="Seções da visão geral" className="fin-abas w-full">
+          <TabsTrigger value="agenda">Agenda</TabsTrigger>
+          <TabsTrigger value="analises">Análises</TabsTrigger>
+          {contasDisponiveis && <TabsTrigger value="contas">Contas</TabsTrigger>}
+        </TabsList>
+        <TabsContent value="agenda">{painelCompromissos}</TabsContent>
+        <TabsContent value="analises">
+          <div className="dashboard-analises grid min-w-0">
+            {painelFluxo}
+            {painelCategorias}
+          </div>
+        </TabsContent>
         {contasDisponiveis && <TabsContent value="contas">{painelContas}</TabsContent>}
       </Tabs> : <>
-      <div className={`dashboard-principal mt-4 grid min-w-0 items-stretch gap-4 ${contasDisponiveis ? "lg:grid-cols-[minmax(280px,1fr)_minmax(0,2.2fr)]" : ""}`}>
-        {painelContas}
-        {painelFluxo}
-      </div>
-      <div className="dashboard-analises mt-4 grid min-w-0 gap-4">
-        {painelCompromissos}
-        {painelCategorias}
-      </div>
-</>}
+        <div className={`dashboard-principal grid min-w-0 items-stretch ${contasDisponiveis ? "lg:grid-cols-[minmax(280px,1fr)_minmax(0,2.2fr)]" : ""}`}>
+          {painelContas}
+          {painelFluxo}
+        </div>
+        <div className="dashboard-analises grid min-w-0">
+          {painelCompromissos}
+          {painelCategorias}
+        </div>
+      </>}
       <ErrorBox erro={erroConfig} />
-
     </div>}
     {listaAberta && <DashboardListaModal tipo={listaAberta} inicio={inicioPeriodo} fim={fimPeriodo} pendentes={pendentes} onClose={() => setListaAberta(null)} />}
     {podeLancar && liquidando && <LiquidarCompromissoModal key={liquidando.id} compromisso={liquidando} contas={config?.contas ?? []} cobertura={config ?? undefined} onClose={() => setLiquidando(null)} onLiquidado={recarregar} onErro={setErro} />}

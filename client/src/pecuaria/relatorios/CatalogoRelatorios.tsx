@@ -1,5 +1,6 @@
 import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import {BarraRelatorio,PeriodoRelatorio,AcoesRelatorio} from "./ConsultaRelatorioUI";
+import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import {DatePicker} from "@/components/DatePicker";
 import {PainelFiltrosRelatorio} from './PainelFiltrosRelatorio';
 import {useFiltrosRelatorio} from './useFiltrosRelatorio';
@@ -8,7 +9,6 @@ import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Checkbox} from '@/components/ui/checkbox';
 import {Badge} from '@/components/ui/badge';
-import {Table,TableHeader,TableBody,TableRow,TableHead,TableCell} from '@/components/ui/table';
 import {Dialog,DialogContent,DialogHeader,DialogTitle} from '@/components/ui/dialog';
 import {AjudaCampo} from '@/components/Dica';
 import {SelectCampo} from '@/financeiro/SelectCampo';
@@ -62,7 +62,7 @@ export function CatalogoRelatorios({propriedadeId,fonte,selecionar,personalizar,
  {contextoPendente?<div className="rel-complementar-estado"><h3>{propriedadeId==null?`Este relatório é por ${def.contexto==='animal'?'animal':'lote'}: escolha um sítio na barra lateral`:`Selecione ${def.contexto==='animal'?'um animal':'um lote'} para consultar`}</h3></div>:carregando?<EsqueletoTabela label="Carregando relatório" className="rel-complementar-estado"/>:erro?<div className="rel-complementar-estado" role="alert"><p>{erro}</p><Button variant="outline" onClick={()=>setRevisao(v=>v+1)}>Tentar novamente</Button></div>:<>
 
  <div className="rel-leitura"><label className="rel-complementar-busca"><Search size={16}/><Input aria-label={paginado?'Buscar nesta página':'Buscar registro'} placeholder={paginado?'Buscar nesta página':'Buscar registro'} value={busca} onChange={e=>setBusca(e.target.value)}/></label><div className="rel-modo"></div></div>
- {!selecionados.length?<div className="rel-complementar-estado">Selecione ao menos uma variável.</div>:!linhas.length?<div className="rel-complementar-estado"><h3>Nenhum registro neste recorte</h3>{busca&&<Button size="sm" variant="outline" onClick={()=>setBusca('')}>Limpar busca</Button>}</div>:<Table containerLabel={def.nome}><TableHeader><TableRow>{selecionados.map(c=><TableHead key={c.id}>{c.nome}{c.unidade&&` (${c.unidade})`}<AjudaCampo rotulo={`Sobre ${c.nome}`} texto={c.ajuda}/></TableHead>)}</TableRow></TableHeader><TableBody>{exibidas.map((l,i)=><TableRow key={`${l.id??'registro'}:${l.campo??''}:${i}`}>{selecionados.map(c=><TableCell key={c.id}>{formatarCelula(l[c.id],c.unidade)}</TableCell>)}</TableRow>)}</TableBody></Table>}
+ {!selecionados.length?<div className="rel-complementar-estado">Selecione ao menos uma variável.</div>:!linhas.length?<div className="rel-complementar-estado"><h3>Nenhum registro neste recorte</h3>{busca&&<Button size="sm" variant="outline" onClick={()=>setBusca('')}>Limpar busca</Button>}</div>:<TabelaFinanceira<{ l: (typeof exibidas)[number]; i: number }> compacta rotulo={def.nome} itens={exibidas.map((l,i)=>({l,i}))} chaveDe={({l,i})=>`${l.id??'registro'}:${l.campo??''}:${i}`} colunas={selecionados.map((c,j)=>({chave:c.id,titulo:c.unidade?`${c.nome} (${c.unidade})`:c.nome,cabecalho:<>{c.nome}{c.unidade&&` (${c.unidade})`}<AjudaCampo rotulo={`Sobre ${c.nome}`} texto={c.ajuda}/></>,principal:j===0,celula:({l})=>formatarCelula(l[c.id],c.unidade)}))} />}
  <footer className="rel-rodape"><span>{exibidas.length} registros exibidos{paginado?' nesta página':''}<AjudaCampo rotulo="Sobre a página e a exportação" texto={paginado?'A busca e o CSV usam somente a página carregada. Navegue para consultar as demais páginas.':'A busca filtra esta consulta; o CSV inclui as linhas correspondentes, sem recalcular indicadores.'}/></span><PaginacaoTerrano pagina={paginaAtual} totalPaginas={totalPaginas} total={paginado ? resultado?.total ?? 0 : linhas.length} porPagina={porPagina} rotulo="Paginação dos registros do relatório" substantivo="registros" onPagina={valor => { setPagina(valor); setBusca(''); }} onPorPagina={valor => { setPorPagina(valor); setPagina(1); setBusca(''); }} /></footer></>}
  </section><Dialog open={camposAbertos} onOpenChange={setCamposAbertos}><DialogContent className="rel-detalhe-dialog" aria-describedby={undefined}><DialogHeader><DialogTitle>Variáveis de {def.nome}</DialogTitle></DialogHeader><div className="rel-complementar-campos">{def.campos.map(c=><label key={c.id}><Checkbox checked={selecao.includes(c.id)} onCheckedChange={v=>setSelecao(ids=>v?[...ids,c.id]:ids.filter(id=>id!==c.id))}/><span>{c.nome}{c.unidade&&` (${c.unidade})`}</span><AjudaCampo rotulo={`Ajuda de ${c.nome}`} texto={c.ajuda}/></label>)}</div><Button onClick={()=>setCamposAbertos(false)}>Concluir seleção</Button></DialogContent></Dialog></div>;
 }
