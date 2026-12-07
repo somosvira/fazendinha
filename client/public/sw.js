@@ -12,13 +12,18 @@ self.addEventListener("push", (evento) => {
     dados = { corpo: evento.data ? evento.data.text() : "" };
   }
   evento.waitUntil(
-    self.registration.showNotification(dados.titulo || "Terrano", {
-      body: dados.corpo || "",
-      tag: dados.tag,
-      icon: "/pwa/icone-192.png",
-      badge: "/pwa/icone-192.png",
-      data: { url: dados.url || "/financeiro" },
-    }),
+    Promise.all([
+      self.registration.showNotification(dados.titulo || "Terrano", {
+        body: dados.corpo || "",
+        tag: dados.tag,
+        icon: "/pwa/icone-192.png",
+        badge: "/pwa/icone-192.png",
+        data: { url: dados.url || "/financeiro" },
+      }),
+      // Com o app aberto, o sininho do topo atualiza o número na hora.
+      self.clients.matchAll({ type: "window", includeUncontrolled: true })
+        .then((janelas) => janelas.forEach((j) => j.postMessage({ tipo: "terrano:nova-notificacao" }))),
+    ]),
   );
 });
 

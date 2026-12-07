@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ situacao: vi.fn(), inscrever: vi.fn(), desinscrever: vi.fn(), salvarPreferencias: vi.fn(), enviarTeste: vi.fn() }));
 vi.mock("../services/notificacoes/inscricoes.js", async (original) => ({ ...(await original<typeof import("../services/notificacoes/inscricoes.js")>()), ...mocks }));
+const caixaMocks = vi.hoisted(() => ({ caixa: vi.fn(), marcarLidas: vi.fn() }));
+vi.mock("../services/notificacoes/caixa.js", () => caixaMocks);
 import { notificacoesRouter } from "./notificacoes.js";
 
 function app(logado = true) {
@@ -13,6 +15,16 @@ const inscricao = { endpoint: "https://web.push.apple.com/QGuQyavXutnMH", keys: 
 beforeEach(() => { vi.clearAllMocks(); for (const m of Object.values(mocks)) m.mockResolvedValue({ ok: true }); });
 
 describe("rotas de notificações", () => {
+  it("lê e limpa a caixa do sininho só do usuário logado", async () => {
+    caixaMocks.caixa.mockResolvedValue({ novas: 2, itens: [] });
+    caixaMocks.marcarLidas.mockResolvedValue({ marcadas: 2 });
+    expect(await (await app().request("/notificacoes/caixa")).json()).toEqual({ novas: 2, itens: [] });
+    expect(caixaMocks.caixa).toHaveBeenCalledWith(expect.objectContaining({ id: 7, areas: ["financeiro"], flags: [] }));
+    expect((await app().request("/notificacoes/caixa/lidas", { method: "POST" })).status).toBe(200);
+    expect(caixaMocks.marcarLidas).toHaveBeenCalledWith(7);
+    expect((await app(false).request("/notificacoes/caixa")).status).toBe(401);
+  });
+
   it("exige sessão", async () => {
     expect((await app(false).request("/notificacoes")).status).toBe(401);
   });

@@ -408,3 +408,105 @@ html[data-modo-app] .pagina-ia-app .assistente-pagina .assistente-corpo {
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 calc(100% - 20px), transparent 100%);
   mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 calc(100% - 20px), transparent 100%);
 }
+
+/* ---------- cabeçalho, ações e números compactos ----------
+ * No celular, cada card e cada botão empilhado gastava uma linha inteira antes
+ * da lista. No app, o título divide a linha com as ações quando cabem; senão as
+ * ações ficam juntas numa linha logo abaixo. Os números ficam dois por linha. */
+html[data-modo-app] .fin-cabecalho-pagina { flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+html[data-modo-app] :is(.financeiro-content, .estoque-content, .cooperativa-content) .fin-cabecalho-pagina { margin-bottom: 12px; }
+html[data-modo-app] .fin-cabecalho-pagina > .fin-cabecalho-identidade { flex: 0 1 auto; }
+/* As ações ocupam o resto da linha: ao lado do título, ou a linha de baixo inteira. */
+html[data-modo-app] .fin-cabecalho-pagina .fin-cabecalho-comandos { flex: 1 1 auto; max-width: 100%; flex-wrap: nowrap; }
+html[data-modo-app] .fin-cabecalho-pagina :is(.fin-cabecalho-acoes, .fin-cabecalho-acoes > div) { flex: 1 1 auto; flex-wrap: nowrap; }
+html[data-modo-app] .fin-cabecalho-pagina .fin-cabecalho-acoes :is(button, a) { flex: 1 1 auto; white-space: nowrap; padding-inline: 12px; }
+
+html[data-modo-app] .destaques {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 0;
+}
+html[data-modo-app] .destaque { min-width: 0; padding: 8px 12px; }
+html[data-modo-app] .destaque[data-acao] { padding: 0; }
+html[data-modo-app] .destaque-acao { padding: 8px 12px; }
+html[data-modo-app] .destaque:last-child:nth-child(odd) { grid-column: 1 / -1; }
+html[data-modo-app] .destaque strong { font-size: 20px; overflow-wrap: anywhere; }
+html[data-modo-app] .destaque small { max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Visão geral: Recebimentos e Pagamentos lado a lado; Gastos contratados na linha toda. */
+html[data-modo-app] .dashboard-financeiro .dashboard-indicadores {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+html[data-modo-app] .dashboard-financeiro .dashboard-gastos { grid-column: 1 / -1; }
+html[data-modo-app] .dashboard-financeiro .dashboard-indicador { padding: 10px 8px; }
+html[data-modo-app] .dashboard-financeiro .dashboard-indicador > strong { font-size: 20px; }
+
+/* ---------- barra das tabelas ----------
+ * Duas linhas: busca com o botão de ordenar (só o ícone) ao lado; depois o
+ * período e Filtros dividindo a linha. */
+html[data-modo-app] .consulta-linha { padding: 12px; gap: 8px; }
+/* Operações e Compromissos usam grade no celular; no app a barra é sempre flex. */
+html[data-modo-app] .consulta-controles { display: flex; flex-wrap: wrap; gap: 8px; }
+html[data-modo-app] .consulta-controles > * { order: 2; flex: 1 1 auto; width: auto; min-width: 0; max-width: 100%; }
+html[data-modo-app] .consulta-controles > :is(.fin-filtro-busca, .consulta-busca, .busca-lista, label:has(input[type="search"], input[aria-label^="Buscar"], input[placeholder^="Buscar"])) {
+  order: 0;
+  flex: 1 1 calc(100% - 60px);
+  width: auto;
+  min-width: 0;
+  max-width: none;
+}
+html[data-modo-app] .consulta-controles > .consulta-ordenar {
+  order: 1;
+  flex: 0 0 44px;
+  width: 44px;
+  padding: 0;
+  gap: 0;
+  font-size: 0;
+}
+html[data-modo-app] .consulta-controles > .consulta-ordenar > svg:last-child { display: none; }
+html[data-modo-app] .consulta-controles > .consulta-mais-filtros { order: 3; flex: 0 0 auto; width: auto; margin-left: 0; }
+html[data-modo-app] .consulta-controles > .sr-only { order: 4; flex: none; }
+/* Sem período nem outros campos, Filtros sobe para a linha da busca.
+ * (:has não aceita outro :has dentro, por isso a busca vai só pelas classes.) */
+html[data-modo-app] .consulta-controles:not(:has(> :not(.fin-filtro-busca, .consulta-busca, .busca-lista, .consulta-ordenar, .consulta-mais-filtros, .sr-only))) { flex-wrap: nowrap; }
+html[data-modo-app] .consulta-controles:not(:has(> :not(.fin-filtro-busca, .consulta-busca, .busca-lista, .consulta-ordenar, .consulta-mais-filtros, .sr-only))) > :is(.fin-filtro-busca, .consulta-busca, .busca-lista, label:has(input[type="search"])) { flex: 1 1 0; }
+/* Nessa linha única, Filtros também fica só com o ícone (o nome segue para leitores de tela). */
+html[data-modo-app] .consulta-controles:not(:has(> :not(.fin-filtro-busca, .consulta-busca, .busca-lista, .consulta-ordenar, .consulta-mais-filtros, .sr-only))) > .consulta-mais-filtros { flex: 0 0 auto; min-width: 44px; padding: 0 12px; gap: 4px; font-size: 0; }
+html[data-modo-app] .consulta-controles:not(:has(> :not(.fin-filtro-busca, .consulta-busca, .busca-lista, .consulta-ordenar, .consulta-mais-filtros, .sr-only))) > .consulta-mais-filtros > span { font-size: 13px; }
+/* A contagem "N itens na consulta" sai; a faixa só fica se tiver outro controle
+ * (ex.: Linha do tempo / Tabela). */
+html[data-modo-app] .consulta-visual-barra > span { display: none; }
+html[data-modo-app] .consulta-visual-barra:not(:has(> :not(span))) { display: none; }
+
+/* ---------- sininho ---------- */
+html[data-modo-app] .app-movel-sininho { position: relative; }
+html[data-modo-app] .app-movel-sininho-numero {
+  position: absolute;
+  top: 4px;
+  left: 23px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border: 2px solid var(--card);
+  border-radius: 9px;
+  background: var(--destructive);
+  color: #fff;
+  font: 700 11px/14px var(--sans);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  box-sizing: content-box;
+  pointer-events: none;
+}
+html[data-modo-app] .app-movel-caixa { max-height: 85dvh; }
+html[data-modo-app] .app-movel-caixa-lista { overflow-y: auto; overscroll-behavior: contain; }
+html[data-modo-app] .app-movel-caixa-lista li button { align-items: flex-start; min-height: 0; padding: 12px; text-align: left; }
+html[data-modo-app] .app-movel-caixa-lista li button[data-nova] { background: var(--accent); }
+html[data-modo-app] .app-movel-caixa-lista li button > svg { margin-top: 2px; flex: none; color: var(--ink-mute); }
+html[data-modo-app] .app-movel-caixa-texto { display: grid; flex: 1; gap: 2px; min-width: 0; }
+html[data-modo-app] .app-movel-caixa-texto strong { font: 600 16px/1.3 var(--sans); color: var(--ink); }
+html[data-modo-app] .app-movel-caixa-texto > span { font: 400 15px/1.35 var(--sans); color: var(--ink); overflow-wrap: anywhere; }
+html[data-modo-app] .app-movel-caixa-texto small { font: 400 13px/1.3 var(--sans); color: var(--ink-mute); }
+html[data-modo-app] .app-movel-caixa-vazia { margin: 0; padding: 12px 20px 20px; font: 400 15px/1.4 var(--sans); color: var(--ink-mute); }
+html[data-modo-app] .app-movel-caixa-rodape { border-top: 1px solid var(--border); padding-top: 8px !important; }

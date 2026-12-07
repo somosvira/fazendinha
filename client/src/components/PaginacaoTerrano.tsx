@@ -2,6 +2,7 @@ import { useEffect, useId, useRef } from "react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { cn } from "@/lib/utils";
+import { modoAppAtivo } from "@/lib/modoApp";
 import {
   Pagination, PaginationContent, PaginationEllipsis, PaginationItem,
   PaginationLink, PaginationNext, PaginationPrevious,
@@ -57,17 +58,21 @@ export function PaginacaoTerrano({
   const atual = Math.max(1, Math.min(pagina, paginas));
   const primeira = (atual - 1) * porPagina + 1;
   const ultima = Math.min(atual * porPagina, total);
-  const mostrarResumo = total > 0
+  // No app do celular a paginação só aparece quando há outra página: sem o
+  // seletor de itens por página e sem resumo numa lista de página única.
+  const app = modoAppAtivo();
+  const mudarPorPagina = app ? undefined : onPorPagina;
+  const mostrarResumo = app ? paginas > 1 && total > 0 : total > 0
     ? paginas > 1 || !ocultarResumoPaginaUnica
     : !ocultarControlesPaginaUnica;
-  const mostrarControles = paginas > 1 || !ocultarControlesPaginaUnica;
+  const mostrarControles = paginas > 1 || (!app && !ocultarControlesPaginaUnica);
   useEffect(() => {
     if (salto.current) salto.current.value = String(atual);
   }, [atual]);
   // Lista que cabe no menor tamanho de página não precisa de paginação nenhuma:
   // nem contagem, nem seletor de itens por página.
   if (paginas <= 1 && total <= Math.min(...opcoesPorPagina)) return null;
-  if (!mostrarResumo && !mostrarControles && !onPorPagina) return null;
+  if (!mostrarResumo && !mostrarControles && !mudarPorPagina) return null;
 
   const mover = (destino: number) => {
     if (!carregando && destino !== atual && destino >= 1 && destino <= paginas) onPagina(destino);
@@ -78,11 +83,11 @@ export function PaginacaoTerrano({
       {mostrarResumo && <span className={cn("whitespace-nowrap text-ink-3", compacta && "text-xs")} aria-live={carregando ? "off" : "polite"}>
         {total ? `${primeira.toLocaleString("pt-BR")}–${ultima.toLocaleString("pt-BR")} de ${total.toLocaleString("pt-BR")}` : "0"}{substantivo && (compacta ? <span className="hidden @[640px]:inline">{` ${substantivo}`}</span> : ` ${substantivo}`)}
       </span>}
-      {onPorPagina && <div className="flex shrink-0 items-center gap-2">
+      {mudarPorPagina && <div className="flex shrink-0 items-center gap-2">
         <label htmlFor={idTamanho} className={cn("text-xs font-medium", compacta && "sr-only @[640px]:not-sr-only")}>Itens por página</label>
         <Select value={String(porPagina)} disabled={carregando} onValueChange={valor => {
           const tamanho = Number(valor);
-          if (opcoesPorPagina.includes(tamanho) && tamanho !== porPagina) onPorPagina(tamanho);
+          if (opcoesPorPagina.includes(tamanho) && tamanho !== porPagina) mudarPorPagina(tamanho);
         }}>
           <SelectTrigger id={idTamanho} aria-label="Itens por página" className="h-9 min-w-16 bg-card">
             <SelectValue />

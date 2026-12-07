@@ -13,10 +13,17 @@ O app do celular é o próprio Terrano instalado como aplicativo da web (PWA). E
 
 [`AppMovel.tsx`](../client/src/components/AppMovel.tsx) troca a barra lateral e o cabeçalho do sistema por:
 
-- **Topo:** seletor de sítio, busca e menu da conta (com Sair).
-- **Barra de abas:** Início, Operações, Estoque, Assistente e Mais. Em Mais ficam Compromissos, Contas e extratos, Balanço (no modo Gastos), Relatórios, Configurações financeiras e Notificações.
+- **Topo:** seletor de sítio, busca, sininho de notificações e menu da conta (com Sair).
+- **Barra de abas:** Início, Operações, Estoque, Assistente e Mais. Em Mais ficam Compromissos, Contas e extratos, Balanço (no modo Gastos), Relatórios e Configurações financeiras.
 
 As telas são as mesmas do sistema. No celular, as tabelas viram cartões: [`tabelasEmCartoes.ts`](../client/src/lib/tabelasEmCartoes.ts) copia o título de cada coluna para as células e [`app-movel.css`](../client/src/styles/app-movel.css) empilha rótulo e valor. Os estilos do app só valem com `html[data-modo-app]` e descontam as áreas seguras do iPhone (entalhe e barra de início).
+
+Para sobrar tela para a lista, o app compacta o que vem antes dela:
+
+- **Cabeçalho:** as ações dividem a linha com o título quando cabem; senão ficam juntas numa linha logo abaixo. No Estoque, os rótulos ficam curtos (Movimentar, Novo produto).
+- **Números do topo** (`Destaques` e os indicadores da Visão geral): dois por linha.
+- **Barra das tabelas** (`BarraConsulta`): a busca com o botão de ordenar (só o ícone) ao lado; o período e Filtros na linha de baixo. Sem período, Filtros (só o ícone) sobe para a linha da busca.
+- **Rodapé das tabelas:** sem a contagem "N itens na consulta" e sem o seletor de itens por página; a paginação ([`PaginacaoTerrano`](../client/src/components/PaginacaoTerrano.tsx)) só aparece quando há outra página.
 
 ## Assistente
 
@@ -34,7 +41,7 @@ A tela é enxuta, pensada para leitura fácil: quatro perguntas prontas (saldo, 
 - **Previsão do estoque:** a visão `previsao` de `consultar_estoque` calcula no servidor quando cada produto acaba: saldo atual ÷ média das saídas dos últimos 30 dias (ou desde o primeiro movimento, se o produto é mais novo). As movimentações também trazem os totais do período por produto, para a IA somar tudo e não só as linhas listadas.
 - **Áudio:** com o campo vazio, o botão é um microfone; com texto, vira Enviar. Um toque começa a gravar e outro para ([`GravacaoVoz.tsx`](../client/src/components/GravacaoVoz.tsx)). Durante a gravação, as ondas seguem o volume do microfone e ficam na cor da marca com "Ouvindo…" quando há voz; no silêncio, ficam cinza com "Pode falar". Ao parar, a transcrição entra no campo para conferir e enviar. Áudio sem fala devolve "Não ouvi nenhuma pergunta no áudio".
 - **Respostas:** a última fica aberta num cartão só: números, uma linha por item (sem tabela) e o atalho **Abrir …** para a tela de origem no rodapé do cartão. As anteriores viram uma linha com o assunto e o número principal; tocar nela abre a resposta completa num diálogo, com o mesmo atalho. Ouvir, hora e Copiar não aparecem no app, e os atalhos depois da resposta não repetem a consulta que acabou de ser respondida.
-- **Conversa aberta:** trocar de aba ou recarregar a página reabre a conversa em andamento (o id fica no `sessionStorage` do app, por sítio). **Nova conversa** esquece. O campo de pergunta cresce com o texto até umas 5 linhas e só depois rola.
+- **Conversa aberta:** trocar de aba ou recarregar a página reabre a conversa em andamento (o id fica no `sessionStorage` do app, por sítio). **Nova conversa** esquece. Trocar o sítio no topo abre uma conversa nova, já consultando o sítio escolhido. O campo de pergunta cresce com o texto até umas 5 linhas e só depois rola.
 - **Radar:** no app, sem o bloco "De onde vem esta leitura"; cada leitura já tem o atalho para conferir.
 - **Datas relativas:** o prompt do app leva o dia da semana e as datas de "esta semana", "semana que vem" e "próximos 7/30 dias" já calculadas pelo servidor.
 
@@ -74,7 +81,8 @@ A janela instalada do tablet não liga o recorte do app do celular: ela segue as
 
 O app instalado recebe avisos no celular (Web Push, sem custo e sem a Apple). No iPhone, exige iOS 16.4 ou mais novo e o app aberto pelo ícone da Tela de Início.
 
-- **Ligar:** **Mais → Notificações → Ligar notificações neste aparelho**. O iPhone pede a permissão nesse toque. Cada tipo de aviso tem um interruptor; **Enviar um teste** confere o aparelho.
+- **Sininho:** fica no topo, ao lado da busca, com o número de avisos novos ([`SininhoApp.tsx`](../client/src/components/SininhoApp.tsx)). Tocar abre a lista dos avisos dos últimos 30 dias, com os novos destacados, e zera o número; tocar num aviso abre a tela dele. A lista vale com ou sem o aparelho inscrito: o vigia grava cada aviso em `NotificacaoUsuario` para todos os usuários ativos que podem recebê-lo e só manda o push para quem tem aparelho. Cada aviso guarda o tipo, e a leitura confere a permissão atual: quem perde "ver valores" ou o Financeiro deixa de ver os avisos do financeiro já guardados. Com o app aberto, o service worker avisa a página quando chega um push e o número atualiza na hora; fora isso, ele é relido a cada minuto e ao voltar para o app.
+- **Ligar:** **sininho → Configurar avisos → Ligar notificações neste aparelho**. O iPhone pede a permissão nesse toque. Cada tipo de aviso tem um interruptor; **Enviar um teste** confere o aparelho.
 - **O que avisa:**
   - *Lançamentos do financeiro:* operações confirmadas ou canceladas, pagamentos e recebimentos de compromissos, transferências, lançamentos avulsos e estornos.
   - *Movimentações do estoque:* entradas, saídas e ajustes registrados fora de uma operação. Os da operação saem no aviso dela; as baixas automáticas, sem autor, não avisam.
@@ -87,7 +95,7 @@ O app instalado recebe avisos no celular (Web Push, sem custo e sem a Apple). No
 
 1. Gere o par de chaves uma vez: `pnpm --filter rionovo-server run notificacoes:chaves`. Trocar o par desfaz as inscrições: cada aparelho precisa ligar de novo.
 2. Configure `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (segredo: `wrangler secret put` no Worker), `VAPID_SUBJECT` (`mailto:` de contato; a Apple recusa `localhost`) e `NOTIFICACOES_PUSH_ENABLED=true`.
-3. Aplique a migration `20261204120000_notificacoes_push`.
+3. Aplique as migrations `20261204120000_notificacoes_push`, `20261208120000_caixa_notificacoes` e `20261208121000_caixa_notificacoes_tipo` (a caixa do sininho).
 
 No desenvolvimento local, o servidor Node roda o vigia a cada minuto quando `NOTIFICACOES_PUSH_ENABLED=true`.
 

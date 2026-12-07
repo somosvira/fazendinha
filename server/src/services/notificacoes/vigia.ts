@@ -16,6 +16,8 @@ import { enviarPush, type ChavesVapid } from "./webpush.js";
 
 /** Janela relida a cada rodada: cobre transação demorada e rodada perdida do cron. */
 export const JANELA_MINUTOS = 15;
+/** A caixa do sininho guarda os avisos dos últimos dias. */
+export const DIAS_CAIXA = 30;
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -185,7 +187,8 @@ async function reservar(db: Db, chaves: string[]): Promise<Set<string>> {
 
 async function destinatarios(db: Db): Promise<(Destinatario & { abas: string[]; inscricoes: { id: string; endpoint: string; p256dh: string; auth: string }[] })[]> {
   const usuarios = await db.usuario.findMany({
-    where: { status: "ATIVO", inscricoesPush: { some: {} } },
+    // Todos os ativos: a caixa do sininho vale com ou sem aparelho inscrito.
+    where: { status: "ATIVO" },
     select: {
       id: true, dono: true, areas: true, flags: true, abas: true,
       preferenciaNotificacao: { select: { desligadas: true } },
@@ -257,8 +260,10 @@ export async function processarNotificacoes(agora = new Date(), opcoes: { db?: D
     const lista = montarAvisos(fatos.filter(f => podeReceber(pessoa, f)).map(f => destinoDoAviso(f, pessoa)).filter(f => f !== null));
     if (lista.length === 0) continue;
     avisos += lista.length;
-    enviados += await enviarParaAparelhos(db, pessoa.inscricoes, lista, chaves, opcoes.enviar);
+    await db.notificacaoUsuario.createMany({ data: lista.map((a) => ({ usuarioId: pessoa.id, tipo: a.tipo, titulo: a.titulo, corpo: a.corpo, url: a.url, createdAt: agora })) });
+    if (pessoa.inscricoes.length > 0) enviados += await enviarParaAparelhos(db, pessoa.inscricoes, lista, chaves, opcoes.enviar);
   }
   await db.avisoNotificacao.deleteMany({ where: { createdAt: { lt: new Date(agora.getTime() - 2 * 24 * 3600_000) } } });
+  await db.notificacaoUsuario.deleteMany({ where: { createdAt: { lt: new Date(agora.getTime() - DIAS_CAIXA * 24 * 3600_000) } } });
   return { fatos: fatos.length, avisos, enviados };
 }

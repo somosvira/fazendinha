@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { destinoDoAviso, montarAvisos, moeda, podeReceber, type Destinatario, type Fato } from "./mensagens.js";
+import { destinoDoAviso, montarAvisos, moeda, podeReceber, podeVerTipo, type Destinatario, type Fato } from "./mensagens.js";
 
 const marco: Destinatario = { id: 1, dono: true, areas: [], flags: [], desligadas: [] };
 const fato = (n: number, extra: Partial<Fato> = {}): Fato => ({
@@ -64,7 +64,7 @@ describe("rajadas", () => {
   it("produtos abaixo do mínimo se juntam", () => {
     const minimo = (n: number, nome: string): Fato => ({ chave: `minimo:${n}`, tipo: "estoqueMinimo", autorId: null, autorNome: null, titulo: `Acabando: ${nome}`, corpo: "", url: `/estoque/produtos/${n}` });
     expect(montarAvisos([minimo(1, "Ração"), minimo(2, "Sal"), minimo(3, "Ureia")])).toEqual([
-      { titulo: "3 produtos abaixo do mínimo", corpo: "Ração, Sal, Ureia", url: "/estoque", tag: "grupo:minimo:1" },
+      { titulo: "3 produtos abaixo do mínimo", corpo: "Ração, Sal, Ureia", url: "/estoque", tag: "grupo:minimo:1", tipo: "estoqueMinimo" },
     ]);
   });
 
@@ -73,5 +73,28 @@ describe("rajadas", () => {
     const avisos = montarAvisos(fatos);
     expect(avisos).toHaveLength(5);
     expect(avisos[4].titulo).toBe("Mais 3 avisos");
+  });
+});
+
+describe("tipo do aviso na caixa", () => {
+  it("cada aviso leva o tipo do fato; o resumo dos excedentes fica com o mais restrito", () => {
+    const fatos = [
+      fato(1, { tipo: "estoque", autorId: 1 }),
+      fato(2, { tipo: "estoque", autorId: 2 }),
+      fato(3, { tipo: "estoque", autorId: 3 }),
+      fato(4, { tipo: "estoque", autorId: 4 }),
+      fato(5, { tipo: "financeiro", autorId: 5 }),
+      fato(6, { tipo: "estoque", autorId: 6 }),
+    ];
+    const avisos = montarAvisos(fatos);
+    expect(avisos.slice(0, 4).map((a) => a.tipo)).toEqual(["estoque", "estoque", "estoque", "estoque"]);
+    expect(avisos.at(-1)).toMatchObject({ titulo: "Mais 2 avisos", tipo: "financeiro" });
+  });
+
+  it("valores do financeiro só para quem vê valores", () => {
+    expect(podeVerTipo({ dono: false, areas: ["financeiro"], flags: ["verValores"] }, "financeiro")).toBe(true);
+    expect(podeVerTipo({ dono: false, areas: ["financeiro"], flags: [] }, "financeiro")).toBe(false);
+    expect(podeVerTipo({ dono: false, areas: ["financeiro"], flags: [] }, "estoque")).toBe(true);
+    expect(podeVerTipo({ dono: false, areas: [], flags: [] }, "estoqueMinimo")).toBe(false);
   });
 });

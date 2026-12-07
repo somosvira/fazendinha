@@ -245,7 +245,10 @@ export function AssistenteConsulta({
   const revisoes = useRef(new Map<string, number>());
   const filaSalvar = useRef<Promise<void>>(Promise.resolve());
   const historicoRequest = useRef<AbortController | null>(null);
-  const solicitacaoHistorico = useRef(0);
+  // Os contadores só valem para cliques depois da montagem: a página remonta a
+  // conversa ao trocar de sítio e não deve reabrir o histórico nem limpar de novo.
+  const solicitacaoHistorico = useRef(abrirHistoricoVersao);
+  const novaConversaPedida = useRef(novaConversaVersao);
   const validacaoEmCurso = useRef<Promise<void> | null>(null);
   const retomarDepoisDaValidacao = useRef<(() => void) | null>(null);
   const audio = useAudioAssistente(
@@ -849,7 +852,11 @@ export function AssistenteConsulta({
     }
   }
   useEffect(() => { if (perguntaInicial) { setInput(perguntaInicial); inputRef.current?.focus(); } }, [perguntaInicial]);
-  useEffect(() => { if (novaConversaVersao > 0) novaConversa(); }, [novaConversaVersao]);
+  useEffect(() => {
+    if (novaConversaVersao <= novaConversaPedida.current) return;
+    novaConversaPedida.current = novaConversaVersao;
+    novaConversa();
+  }, [novaConversaVersao]);
 
   // A saída com mensagem não enviada pergunta pelo diálogo do sistema, como nas demais telas.
   const [confirmarSaida, setConfirmarSaida] = useState(false);

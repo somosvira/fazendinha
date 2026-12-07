@@ -1,5 +1,5 @@
-/* Tela de Notificações do app do celular: liga o aviso neste aparelho e escolhe
- * o que avisar. Abre pela folha "Mais". */
+/* Configuração dos avisos do app do celular: liga o aviso neste aparelho e escolhe
+ * o que avisar. Abre pelo rodapé da lista do sininho (SininhoApp). */
 
 import { useEffect, useState } from "react";
 import { Bell, BellOff, Send } from "lucide-react";

@@ -24,13 +24,21 @@ export type Fato = {
 
 export type Destinatario = { id: number; dono: boolean; areas: string[]; flags: string[]; desligadas: string[] };
 export type Aviso = { titulo: string; corpo: string; url: string; tag: string };
+/** Aviso com o tipo do fato: a caixa do sininho filtra pelo tipo na leitura. */
+export type AvisoMontado = Aviso & { tipo: TipoNotificacao };
+
+/** Quem pode ver um tipo de aviso: valores do financeiro só para quem vê valores.
+ * Vale no envio e de novo na leitura da caixa, com as permissões de agora. */
+export function podeVerTipo(u: { dono: boolean; areas: string[]; flags: string[] }, tipo: TipoNotificacao): boolean {
+  if (tipo === "financeiro") return temArea(u, "financeiro") && temPermissao(u, "verValores");
+  return temArea(u, "financeiro") || temArea(u, "pecuaria");
+}
 
 /** Ninguém é avisado do que ele mesmo fez; valores só para quem vê valores. */
 export function podeReceber(u: Destinatario, fato: Fato): boolean {
   if (fato.autorId != null && fato.autorId === u.id) return false;
   if (u.desligadas.includes(fato.tipo)) return false;
-  if (fato.tipo === "financeiro") return temArea(u, "financeiro") && temPermissao(u, "verValores");
-  return temArea(u, "financeiro") || temArea(u, "pecuaria");
+  return podeVerTipo(u, fato.tipo);
 }
 
 const RAJADA = 3;
@@ -56,26 +64,26 @@ export function destinoDoAviso(fato: Fato, pessoa: { dono: boolean; abas: string
 }
 
 /** Junta os fatos de um destinatário: 3 ou mais do mesmo tipo e autor viram um aviso só. */
-export function montarAvisos(fatos: Fato[]): Aviso[] {
+export function montarAvisos(fatos: Fato[]): AvisoMontado[] {
   const grupos = new Map<string, Fato[]>();
   for (const f of fatos) {
     const origem = f.avulsoGastos ? `:avulsos:${f.avulsoGastos.propriedadeId}` : "";
     const k = f.tipo === "estoqueMinimo" ? f.tipo : `${f.tipo}:${f.autorId ?? "sistema"}${origem}`;
     grupos.set(k, [...(grupos.get(k) ?? []), f]);
   }
-  const avisos: Aviso[] = [];
+  const avisos: AvisoMontado[] = [];
   for (const grupo of grupos.values()) {
     const [primeiro] = grupo;
     if (grupo.length < RAJADA) {
-      for (const f of grupo) avisos.push({ titulo: f.titulo, corpo: f.corpo, url: f.url, tag: f.chave });
+      for (const f of grupo) avisos.push({ titulo: f.titulo, corpo: f.corpo, url: f.url, tag: f.chave, tipo: f.tipo });
       continue;
     }
     const quem = primeiro.autorNome ?? "O sistema";
     const tag = `grupo:${primeiro.chave}`;
     if (primeiro.tipo === "estoqueMinimo") {
-      avisos.push({ titulo: `${grupo.length} produtos abaixo do mínimo`, corpo: lista(grupo.map((f) => f.titulo.replace(/^Acabando: /, ""))), url: "/estoque", tag });
+      avisos.push({ titulo: `${grupo.length} produtos abaixo do mínimo`, corpo: lista(grupo.map((f) => f.titulo.replace(/^Acabando: /, ""))), url: "/estoque", tag, tipo: primeiro.tipo });
     } else if (primeiro.tipo === "estoque") {
-      avisos.push({ titulo: `${grupo.length} movimentações no estoque`, corpo: `${quem} registrou: ${lista(grupo.map((f) => f.titulo.replace(/^Estoque · /, "")))}`, url: "/estoque", tag });
+      avisos.push({ titulo: `${grupo.length} movimentações no estoque`, corpo: `${quem} registrou: ${lista(grupo.map((f) => f.titulo.replace(/^Estoque · /, "")))}`, url: "/estoque", tag, tipo: primeiro.tipo });
     } else {
       let destinoGrupo = "/financeiro/operacoes";
       if (primeiro.avulsoGastos) {
@@ -84,12 +92,14 @@ export function montarAvisos(fatos: Fato[]): Aviso[] {
         destino.searchParams.delete("lancamento");
         destinoGrupo = destino.pathname + destino.search;
       }
-      avisos.push({ titulo: `${grupo.length} lançamentos no financeiro`, corpo: `${quem} lançou: ${lista(grupo.map((f) => f.titulo))}`, url: destinoGrupo, tag });
+      avisos.push({ titulo: `${grupo.length} lançamentos no financeiro`, corpo: `${quem} lançou: ${lista(grupo.map((f) => f.titulo))}`, url: destinoGrupo, tag, tipo: primeiro.tipo });
     }
   }
   if (avisos.length <= MAX_AVISOS) return avisos;
   const resto = avisos.slice(MAX_AVISOS - 1);
-  return [...avisos.slice(0, MAX_AVISOS - 1), { titulo: `Mais ${resto.length} avisos`, corpo: lista(resto.map((a) => a.titulo)), url: "/financeiro", tag: `resto:${resto[0].tag}` }];
+  // O resumo leva os títulos de todos: fica com o tipo mais restrito entre eles.
+  const tipoResto: TipoNotificacao = resto.some((a) => a.tipo === "financeiro") ? "financeiro" : "estoque";
+  return [...avisos.slice(0, MAX_AVISOS - 1), { titulo: `Mais ${resto.length} avisos`, corpo: lista(resto.map((a) => a.titulo)), url: "/financeiro", tag: `resto:${resto[0].tag}`, tipo: tipoResto }];
 }
 
 const moedaFmt = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
