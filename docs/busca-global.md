@@ -2,6 +2,12 @@
 
 A busca global (`Ctrl/⌘ K` ou botão Buscar no Terrano no cabeçalho) reúne registros reais, páginas e atalhos dos domínios ativos. Os filtros Tudo, Registros, Páginas e Ações conservam o termo digitado. Quando os registros encontrados são de mais de uma família, uma segunda linha de mini abas (Todos, Animais, Reprodução, Sanidade, Leite, Nutrição, Financeiro, Estoque, Cadastros, Administração) mostra a contagem de cada família e restringe a lista a ela, sem páginas nem ações. Os registros aparecem agrupados nessa ordem, então o animal vem antes dos fatos e documentos ligados a ele. A família vem do `tipo` em `client/src/lib/searchIndex.ts`; programações seguem a aba de destino. Mudar o termo ou o filtro volta para Todos. O desenho aprovado está em `client/mockups/busca-global/index.html`; seus dados são ilustrativos e não provam disponibilidade.
 
+## Gastos e pagamentos por sítio
+
+O destino **Modo de operação financeira** abre a configuração do Financeiro. Cada compra continua acessível pela operação, e cada parcela, inclusive a entrada quitada, pelo compromisso. Pagamentos e recebimentos avulsos registrados sem conta abrem em Operações pela transação exata. O servidor filtra as contas bancárias pelo modo atual da propriedade também no consolidado. Os nomes opcionais de bancos são referências da configuração do sítio e podem ser consultados no pagamento correspondente.
+
+**Balanço** abre a consulta financeira de pagamentos e recebimentos no modo Gastos, com a permissão da aba de contas e de visualização de valores. No consolidado, esse destino aparece quando todos os sítios ativos usam Gastos. O banco de referência pode ser localizado no filtro do Balanço. Ele é um texto associado à baixa, sem uma ficha bancária própria na busca global.
+
 ## Busca exclusiva de animais
 
 O botão Buscar animal do cabeçalho e `Ctrl/⌘ Shift K` abrem um modal centralizado com a tabela do rebanho já carregada, mesmo sem termo. A consulta reutiliza `GET /api/pecuaria/rebanho/animais` com `situacao=TODOS`, `comContexto=true`, ordenação crescente por brinco e páginas de 20 animais. Não carrega o rebanho inteiro no navegador. A busca global `Ctrl/⌘ K` conserva seu catálogo, fontes, limites e endpoint anteriores; o parâmetro `tipos=animal` de `/api/busca` continua disponível, mas não alimenta esta tabela.
@@ -32,8 +38,8 @@ Ao mudar o termo, fechar a busca ou trocar sítio/usuário, respostas obsoletas 
 
 | Família | Resultados e navegação |
 |---|---|
-| Rebanho e genética | Animais e lotes abrem fichas; categorias do rebanho, raças e genitores abrem os cadastros filtrados; material genético conserva o link de consulta existente |
-| Financeiro | Operações e contas abrem detalhes; parceiros abrem ficha de leitura; compromissos abrem o detalhe na listagem sem restringir tipo/situação; categorias, grupos e centros abrem consultas filtradas; relatórios financeiros abrem a emissão |
+| Rebanho e genética | Animais e lotes abrem fichas. Categorias do rebanho, raças e genitores abrem os cadastros filtrados. A busca de materiais inclui identidades sem produto e aceita os nomes dos genitores e dos produtos vinculados. O resultado abre o material pelo ID. |
+| Financeiro | Operações e contas visíveis no modo atual do sítio abrem detalhes; parceiros abrem ficha de leitura; compromissos abrem o detalhe na listagem sem restringir tipo/situação; categorias, grupos e centros abrem consultas filtradas; relatórios financeiros abrem a emissão |
 | Estoque | Produto abre ficha; lote de produto abre movimentos filtrados por partida; movimento abre a rastreabilidade do fato |
 | Sanidade e reprodução | Ocorrências, aplicações e exames abrem o detalhe existente; tentativas abrem o histórico do animal; partos e visitas abrem fichas; programações abrem o núcleo sanitário ou reprodutivo correspondente; modelos e tipos abrem os cadastros filtrados |
 | Nutrição | Receitas abrem a versão em leitura; fechamentos abrem o detalhe preservado |
@@ -55,6 +61,8 @@ Registros operacionais usam o sítio persistido no fato. Animais usam a localiza
 Resultados trazem `caminho` completo, além de tipo, ID, rótulo, contexto, grupo e aba. A navegação conserva query/fragmento e passa pela guarda de alterações pendentes. Ao abrir um fato a partir do consolidado, o sítio do registro é selecionado dentro da mesma ação protegida, antes da montagem do destino. Recusar a guarda conserva sítio e URL anteriores. Consultas que recebem links atualizam o filtro/alvo também quando já estão abertas; voltar/avançar restaura o contexto. Essas conveniências não substituem a autorização dos endpoints de destino.
 
 ## Implementação e manutenção
+
+Na Pecuária, **Previsão de parto** abre a configuração de Reprodução para editar os parâmetros do sítio. A previsão individual e as revisões dependem da matriz, da gestação e da data consultada. Por isso, a busca do animal abre sua ficha e a revisão fica disponível na aba Reprodução.
 
 `client/src/lib/searchIndex.ts` é o catálogo de páginas/ações; `CommandPalette.tsx` apresenta a consulta e `App.tsx` integra a navegação protegida. As fontes de registros estão em `server/src/services/busca.consulta.ts`; `busca.ts` executa a leitura e monta os DTOs; a rota valida a entrada com Zod e resolve o escopo. SQL parametrizado normaliza texto no PostgreSQL e aplica os limites no servidor. Identificadores SQL dinâmicos vêm somente de constantes do catálogo, nunca da request. Não há mudança de schema, migration ou escrita de domínio nesta entrega.
 
@@ -88,6 +96,9 @@ Necessidades, decisões reprodutivas de atenção e regras versionadas de impact
 As configurações de Reprodução incluem destinos pesquisáveis para política e acompanhamento, itens/condutas da avaliação, alertas operacionais e regras sanitárias/impactos. O resultado abre a página administrativa correspondente, sob os gates de Configurações/Pecuária; seleção de sítio e escritas continuam validadas no servidor. Versões de política, catálogo e regras não ganham fonte autônoma de registros: são configurações preservadas consultadas no contexto do sítio, sem ficha individual navegável. Publicação e revisão retroativa não são comandos globais, pois exigem conferência contextual de seleção, versão e efeitos.
 
 A conferência de impactos sanitários, as decisões no detalhe de alerta e o registro de retirada física são ações contextuais dos registros já acessíveis. Não criam páginas autônomas na busca: abrir o alerta exato ou a ficha do animal conserva o sítio e apresenta somente as capacidades autorizadas pelo servidor.
+
+A situação sanitária de **Registrar tentativa** é calculada na ficha a partir do animal, da data e do procedimento. O seletor de touros internos usa o sítio da matriz na data da tentativa. Essas consultas ficam fora das fontes da busca por dependerem do contexto do formulário e da permissão de lançamento. As ocorrências, aplicações e fichas dos animais conservam seus destinos existentes.
+
 ### Assistente Terrano
 
 Conversas privadas e propostas temporárias de pesagem não são indexadas na busca global: pertencem ao usuário e ao recorte de permissões da conversa, não a uma página pública de registros. São retomadas pelo Histórico do próprio assistente. O catálogo inclui IA Terrano (`/assistente`), Radar (`/assistente?aba=radar`) e Metas (`/metas`), para usuários reais ativos. `/ia` e o legado continuam desativados. O antigo atalho `/assistente?aba=metas` é normalizado para `/metas`. A pesagem confirmada pertence à ficha exata do animal (`/pecuaria/rebanho/animais/:id`), que já é pesquisável por identificação e sítio. Pesagens individuais ainda não têm fonte específica na busca: o resultado do animal abre sua ficha e o histórico de peso, sem prometer localizar uma pesagem pelo texto do chat.
@@ -122,3 +133,7 @@ A carga de cadastros padrão não cria uma nova fonte de busca: referências ofi
 O exame de ECC do tipo de sistema responde ao nome original do catálogo e a “Escore de condição corporal (ECC)”; o resultado abre o exame exato, sob os gates e escopo existentes. No catálogo de tipos, `cadastroId` opcional limita a lista ao tipo encontrado; editar a busca remove esse filtro e URLs anteriores continuam válidas.
 
 O ECC informado na entrada do animal fica disponível na busca de exames após o cadastro avulso ou a confirmação da compra. A busca encontra o exame pelo tipo e pelo animal. Rascunhos de compra ainda não geram exames nem resultados de busca.
+
+Declarações de parto aparecem no histórico da ficha da matriz. A ficha da cria usa a identidade do registro para abrir o histórico correspondente. A busca global continua indexando o animal pelo cadastro e leva à ficha exata. Datas parciais, fontes e observações das declarações ficam na consulta da ficha, sob seu recorte de sítio.
+
+O diálogo **Detalhar parto** e os cards no cadastro da matriz representam itens do rascunho e ficam fora do catálogo. A seleção de crias consulta animais cadastrados pelo sítio do formulário. Depois de salvar, o vínculo é consultado na ficha da matriz ou da cria.

@@ -9,7 +9,9 @@ import { ResumoPesagensLote } from "./ResumoPesagensLote";
 // das outras fichas).
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, ArrowRightLeft, Calendar, TrendingUp, Users, Weight } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, Calendar, History, TrendingUp, Users, Weight } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import "./cadastros-operacionais.css";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import {
   buscarLote, buscarResumoLote, editarLote, listarAnimais, listarMovimentacoesDoLote, obterCatalogos, RebanhoApiError,
@@ -36,9 +38,12 @@ import { EsqueletoFicha } from "../../../components/Esqueleto";
 import { ICONES_TABELA } from "../../../components/iconesTabela";
 
 const ITENS_POR_PAGINA = 20;
-const SECOES_LOTE = [["resumo", "Resumo"], ["animais", "Animais"], ["baixas", "Baixas"], ["historico", "Movimentações"], ["sanidade", "Sanidade"], ["nutricao", "Nutrição"], ["alteracoes", "Alterações"]] as const;
+const SECOES_LOTE = [["resumo", "Resumo"], ["animais", "Animais"], ["baixas", "Baixas"], ["historico", "Movimentações"], ["sanidade", "Sanidade"], ["nutricao", "Nutrição"]] as const;
 type SecaoLote = typeof SECOES_LOTE[number][0];
+/** Link antigo da aba "Alterações" (#399): a auditoria de cadastro virou o modal "Histórico de alterações". */
+const HASH_ALTERACOES = "#lote-alteracoes";
 function secaoLoteDaUrl(): SecaoLote {
+  if (window.location.hash === HASH_ALTERACOES) return "resumo";
   const fragmento = window.location.hash.replace("#lote-", "");
   return SECOES_LOTE.find(([id]) => id === fragmento)?.[0] ?? "animais";
 }
@@ -57,8 +62,9 @@ type Movimentando = {
 
 export function DetalheLote({ id, podeLancar = true, onVoltar, rotuloVoltar = "Lotes" }: { id: string; podeLancar?: boolean; onVoltar: () => void; rotuloVoltar?: string }) {
   const [secaoAtiva, setSecaoAtiva] = useState<SecaoLote>(secaoLoteDaUrl);
+  const [historicoAberto, setHistoricoAberto] = useState(() => window.location.hash === HASH_ALTERACOES);
   useEffect(() => {
-    const restaurar = () => setSecaoAtiva(secaoLoteDaUrl());
+    const restaurar = () => { setSecaoAtiva(secaoLoteDaUrl()); if (window.location.hash === HASH_ALTERACOES) setHistoricoAberto(true); };
     window.addEventListener("hashchange", restaurar);
     window.addEventListener("popstate", restaurar);
     return () => { window.removeEventListener("hashchange", restaurar); window.removeEventListener("popstate", restaurar); };
@@ -93,7 +99,7 @@ export function DetalheLote({ id, podeLancar = true, onVoltar, rotuloVoltar = "L
   const [trazendo, setTrazendo] = useState(false);
   const [movimentando, setMovimentando] = useState<Movimentando>(null);
 
-  /* o lote é recarregado depois de toda escrita nele (editar, desativar…) — o painel "Alterações do lote" segue junto */
+  /* o lote é recarregado depois de toda escrita nele (editar, desativar…) — o "Histórico de alterações" segue junto */
   const [alteracoesToken, setAlteracoesToken] = useState(0);
   const carregarLote = useCallback(async () => { setLote(await buscarLote(id)); setAlteracoesToken((t) => t + 1); }, [id]);
   const carregarResumo = useCallback(async (periodo: PeriodoGmd) => { setResumo(await buscarResumoLote(id, { periodoDias: periodo })); }, [id]);
@@ -185,13 +191,17 @@ export function DetalheLote({ id, podeLancar = true, onVoltar, rotuloVoltar = "L
       eyebrow=""
       titulo={lote.nome}
       descricao={`${lote.propriedade.nome}${lote.observacao ? ` · ${lote.observacao}` : ""}`}
-      acao={podeLancar ? <div className="flex flex-wrap gap-2">
-        <Button secondary onClick={() => setTrazendo(true)}><ArrowRightLeft size={16} /> Trazer animais</Button>
-        <Button secondary onClick={() => setEditando(true)}>Editar lote</Button>
-        {lote.ativo
-          ? <Button secondary onClick={() => setConfirmandoDesativar(true)}>Desativar</Button>
-          : <Button secondary onClick={() => { void executarAcaoLote(() => editarLote(lote.id, { ativo: true }), () => undefined); }}>Reativar</Button>}
-      </div> : undefined}
+      acao={<div className="flex flex-wrap gap-2">
+        {/* Auditoria do cadastro do lote (#399): consulta de conferência, aberta a quem vê a ficha. */}
+        <Button secondary onClick={() => setHistoricoAberto(true)}><History size={16} aria-hidden /> Histórico de alterações</Button>
+        {podeLancar && <>
+          <Button secondary onClick={() => setTrazendo(true)}><ArrowRightLeft size={16} /> Trazer animais</Button>
+          <Button secondary onClick={() => setEditando(true)}>Editar lote</Button>
+          {lote.ativo
+            ? <Button secondary onClick={() => setConfirmandoDesativar(true)}>Desativar</Button>
+            : <Button secondary onClick={() => { void executarAcaoLote(() => editarLote(lote.id, { ativo: true }), () => undefined); }}>Reativar</Button>}
+        </>}
+      </div>}
     />
 
     <ErrorBox erro={erro ?? erroLote} />
@@ -272,12 +282,19 @@ export function DetalheLote({ id, podeLancar = true, onVoltar, rotuloVoltar = "L
     </Panel>
     </div>
 
-    <div id="lote-painel-alteracoes" role="tabpanel" aria-labelledby="lote-aba-alteracoes" hidden={secaoAtiva !== "alteracoes"}>
-    <Panel className="mt-6 overflow-hidden">
-      <span id="lote-alteracoes" />
-      <AlteracoesCadastro entidade="Lote" entidadeId={lote.id} recarregarToken={alteracoesToken} />
-    </Panel>
-    </div>
+    <Dialog open={historicoAberto} onOpenChange={(aberto) => {
+      setHistoricoAberto(aberto);
+      if (!aberto && window.location.hash === HASH_ALTERACOES) {
+        const url = new URL(window.location.href);
+        url.hash = "lote-resumo";
+        window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      }
+    }}>
+      <DialogContent className="cadastro-historico-dialog" aria-describedby={undefined}>
+        <DialogHeader><DialogTitle>Histórico de alterações · {lote.nome}</DialogTitle></DialogHeader>
+        <AlteracoesCadastro entidade="Lote" entidadeId={lote.id} recarregarToken={alteracoesToken} />
+      </DialogContent>
+    </Dialog>
 
     <div id="lote-painel-sanidade" role="tabpanel" aria-labelledby="lote-aba-sanidade" hidden={secaoAtiva !== "sanidade"}>
     <div id="lote-sanidade" style={{ scrollMarginTop: 120 }}><HistoricoSanitario loteId={lote.id} /><AgendaSanitaria loteId={lote.id} /></div>

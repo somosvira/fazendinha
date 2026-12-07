@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { alterarControle, esperarOpcoes, itensDoCampo, mudarCampo } from "@/lib/controles.fixture";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -753,4 +754,28 @@ it("avaliação contextual direta exige conferência da projeção antes de conf
       },
     ],
   });
+});
+
+it("conserva o rascunho da tentativa e grava a data revisada no atendimento da visita", async () => {
+  const dados = { tipo: "TE" as const, origem: "DOCUMENTADA" as const, materialId: "embriao", justificativaSemOrigem: "Guia da central de embriões" };
+  vi.mocked(reqV4).mockImplementation(async url => url.includes("/participantes/p/tarefa")
+    ? { origem: "REPRODUTIVA", tarefa: { id: "futura", animalId: "a", tipo: "TENTATIVA",
+      planejadoSnapshot: { etapa: { tentativaTipo: "TE" } } } }
+    : url.startsWith("/reproducao?") ? painelVazio : []);
+  const a: AtividadeVisita = { ...atividade, tipo: "TAREFA_IATF", participantes: [{
+    ...atividade.participantes[0], tarefaIatfId: "futura", rascunho: { realizadaEm: "2026-10-12", motivo: "Conferido na visita", dados },
+  }] };
+  render(<Transcricao visita={visita} atividade={a} podeLancar onMudou={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Detalhes · 100" }));
+  fireEvent.click(screen.getByRole("button", { name: "Preencher procedimento" }));
+  await screen.findByText("Procedimento reprodutivo pronto");
+  const formulario = vi.mocked(FormReproducao).mock.calls.at(-1)?.[0];
+  expect(formulario).toMatchObject({ dataInicial: "2026-10-12", tentativaRascunho: dados, animalInicialRotulo: "100" });
+
+  const registro = { ...dados, chave: "chave", animalId: "a", propriedadeId: visita.propriedadeId,
+    data: "2026-10-13", revisaoSanitaria: "revisao", cienciaSanitaria: true };
+  await act(async () => { await formulario?.onRegistrar?.(registro); });
+  expect(salvarRascunhoVisita).toHaveBeenCalledWith(visita.id, "p", visita.propriedadeId, expect.objectContaining({
+    realizadaEm: "2026-10-13", motivo: "Conferido na visita", dados: registro,
+  }), expect.any(Number));
 });

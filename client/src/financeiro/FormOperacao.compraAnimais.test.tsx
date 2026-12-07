@@ -73,7 +73,7 @@ const rascunhoCom = (formulario: Record<string, unknown>): RascunhoOperacao => (
   id: uid(8), versao: 2, updatedAt: "2026-09-07T12:00:00Z", documentos: [],
   dados: { formulario: {
     tipo: "COMPRA_ANIMAIS", condicao: "A_VISTA", descricao: "Garrotes do leilão", valorOperacao: "", itens: [], parceiroId: uid(1), categoriaId: "", centroCustoId: uid(9),
-    contaId: uid(1), formaPagamento: "PIX", data: DATA, valorAgora: "", parcelas: [], animais: [], unidadePrecoAnimal: "CABECA", valorLote: "", ...formulario,
+    contaId: uid(1), formaPagamento: "PIX", data: DATA, valorAgora: "", parcelas: [], animais: [], unidadePrecoAnimal: "CABECA", valorLote: "", categoriaAnimais: uid(5), ...formulario,
   } },
 });
 
@@ -258,6 +258,27 @@ describe("compra de animais: tela", () => {
     fireEvent.click(screen.getByLabelText("Editar animal ECC101"));
     const edicao = await screen.findByRole("dialog", { name: "Editar animal ECC101" });
     expect((await within(edicao).findByLabelText("Escore de condição corporal (ECC) opcional") as HTMLInputElement).value).toBe("3,25");
+  });
+
+  it("permite revisar um parto com mês conhecido em rascunho antigo da compra", async () => {
+    simularApi();
+    const anterior = animalForm(1, "101");
+    const partida = { id: uid(2), saldoAnterior: "INCLUIDO" as const, crias: [], referencia: "2024-11" };
+    anterior.cadastro = { ...anterior.cadastro!, dataNascimento: "2020-01-01", partosAntesDaEntrada: "2", partosDeclarados: [partida] };
+    anterior.payload = { ...anterior.payload!, dataNascimento: "2020-01-01", partosAntesDaEntrada: 2, partosDeclarados: [partida] };
+    montar(rascunhoCom({ animais: [anterior] }));
+    fireEvent.click(screen.getByLabelText("Editar animal 101"));
+    const card = await screen.findByRole("article", { name: /Parto declarado/ });
+    expect(within(card).getByText("11/2024")).toBeTruthy();
+    fireEvent.click(within(card).getByRole("button", { name: "Rever vínculo" }));
+    const parto = screen.getByRole("dialog", { name: "Rever parto anterior" });
+    expect(within(parto).getByLabelText("Referência")).toHaveProperty("value", "2024-11");
+    fireEvent.click(within(parto).getByRole("button", { name: "Aplicar alterações" }));
+    const cadastro = screen.getByRole("dialog", { name: "Editar animal 101" });
+    expect(within(cadastro).getByText("1 de 2 anteriores identificados")).toBeTruthy();
+    fireEvent.click(within(cadastro).getByRole("button", { name: "Adicionar à compra" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(cadastrarAnimal).not.toHaveBeenCalled();
   });
 
   it("recusa brinco repetido na mesma compra", async () => {
@@ -450,6 +471,48 @@ describe("compra de animais: envio e rascunho", () => {
     fireEvent.submit(container.querySelector("form")!);
     expect(await screen.findByText("Adicione ao menos um animal à compra.")).toBeTruthy();
     expect(api.chamadas.some((c) => c.url.endsWith("/confirmacao"))).toBe(false);
+  });
+
+  it("compra nova exige a categoria dos animais antes de enviar (#395)", async () => {
+    const api = simularApi();
+    const { container } = montar(rascunhoCom({ categoriaAnimais: "", animais: [animalForm(1, "101", { preco: "4500" })] }));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Adicionar animal" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.submit(container.querySelector("form")!);
+    expect(await screen.findByText("Escolha a categoria financeira dos animais.")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement?.id).toBe("campo-categoriaAnimais"));
+    expect(api.chamadas.some((c) => c.url.endsWith("/confirmacao"))).toBe(false);
+    expect(screen.queryByLabelText("Categoria do animal 101")).toBeNull();
+  });
+
+  it("compra nova já vem com Aquisição de animais quando a categoria padrão existe (#395)", async () => {
+    const api = simularApi();
+    const aquisicao = { id: uid(11), nome: "Aquisição de animais", ativo: true, ordem: 2, usoGenetico: false, grupo: { id: "g", nome: "Investimento", ativo: true, ordem: 6 } };
+    render(<FormOperacao config={{ ...config, categorias: [...config.categorias, aquisicao] }} rascunho={rascunhoCom({ categoriaAnimais: "", animais: [animalForm(1, "101", { preco: "4500" })] })} onSalvo={vi.fn()} />);
+    alterarDescricao();
+    await waitFor(() => expect(api.rascunhosSalvos().length).toBeGreaterThan(0), { timeout: 3000 });
+    const salvo = api.rascunhosSalvos().at(-1)!;
+    expect(salvo.dados.formulario.categoriaAnimais).toBe("");
+    expect(salvo.dados.operacao.itens[0].categoriaId).toBe(uid(11));
+    expect(screen.queryByText("Escolha a categoria financeira dos animais.")).toBeNull();
+  });
+
+  it("a categoria escolhida vale para todos os animais e a forma de preço vai no envio (#395)", async () => {
+    const api = simularApi();
+    montar(rascunhoCom({
+      unidadePrecoAnimal: "LOTE", valorLote: "100000",
+      animais: [animalForm(1, "101", { categoriaId: uid(6) }), animalForm(2, "102"), animalForm(3, "103")],
+      itens: [{ id: 50, categoriaId: uid(7), centroCustoId: "", produtoId: "", descricao: "Frete do caminhão", quantidade: "1", unidade: "un", modoValor: "UNITARIO", valorUnitario: "300", valorTotal: "" }],
+    }));
+    expect(screen.getByRole("status", { name: "Preço médio por animal" }).textContent).toContain(brl(33333.33));
+    alterarDescricao();
+    await waitFor(() => expect(api.rascunhosSalvos().length).toBeGreaterThan(0), { timeout: 3000 });
+    const salvo = api.rascunhosSalvos().at(-1)!;
+    expect(salvo.dados.formulario.categoriaAnimais).toBe(uid(5));
+    const { operacao } = salvo.dados;
+    expect(operacao.precoAnimais).toBe("LOTE");
+    expect(operacao.itens.slice(0, 3).map((item: { categoriaId: string }) => item.categoriaId)).toEqual([uid(5), uid(5), uid(5)]);
+    expect(operacao.itens.slice(0, 3).map((item: { valorTotal: string }) => item.valorTotal)).toEqual(["33333.33", "33333.33", "33333.34"]);
+    expect(operacao.itens[3]).toMatchObject({ descricao: "Frete do caminhão", categoriaId: uid(7) });
   });
 
   it("marca o animal recusado pela API e reabre o modal no campo", async () => {

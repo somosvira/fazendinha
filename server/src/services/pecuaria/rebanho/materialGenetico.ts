@@ -3,7 +3,8 @@ import { prisma } from "../../../db.js";
 import { FinanceiroError } from "../../financeiro/regras.js";
 import { listarSaldos } from "../../estoque/estoque.js";
 import { criarProdutoTx } from "../../estoque/produtos.js";
-import { auditar, RebanhoError, traduzirConflitoUnico, type DbPecuaria } from "./regras.js";
+import { produtoCompativel } from "./material-genetico.calc.js";
+import { auditar, RebanhoError, traduzirConflitoUnico, travarAnimais, type DbPecuaria } from "./regras.js";
 import type { CriarMaterialGeneticoInput, EditarMaterialGeneticoInput, ListarMaterialGeneticoQuery } from "./schemas.js";
 
 type TipoSemen = "CONVENCIONAL" | "SEXADO_FEMEA" | "SEXADO_MACHO";
@@ -14,12 +15,26 @@ export type GenitorMaterialDTO =
 
 export interface MaterialGeneticoDTO {
   id: string;
+  nome: string;
+  ativo: boolean;
   tipo: "SEMEN" | "EMBRIAO";
   tipoSemen: TipoSemen | null;
-  touro: GenitorMaterialDTO;
+  touro: GenitorMaterialDTO | null;
   doadora: GenitorMaterialDTO | null;
   observacao: string | null;
-  produto: { id: string; nome: string; unidade: string; ativo: boolean; categoriaNome: string | null };
+  produtos: ProdutoMaterialDTO[];
+  /** Produto da associação original ou único produto disponível, para leitores anteriores. */
+  produto: ProdutoMaterialDTO | null;
+  saldo: number | null;
+}
+
+interface ProdutoMaterialDTO {
+  id: string;
+  nome: string;
+  unidade: string;
+  ativo: boolean;
+  categoriaNome: string | null;
+  rastrearPartidas: boolean;
   /** Saldo no sítio consultado (null = produto ainda sem movimento no estoque). */
   saldo: number | null;
 }
@@ -35,8 +50,11 @@ const includeMaterial = {
   touroExterno: true,
   doadora: true,
   doadoraExterna: true,
-  produto: { include: { categoria: true } },
-} as const;
+  produtos: {
+    select: { id: true, nome: true, unidade: true, ativo: true, rastrearPartidas: true, categoria: { select: { nome: true } } },
+    orderBy: [{ nome: "asc" }, { id: "asc" }],
+  },
+} satisfies Prisma.MaterialGeneticoInclude;
 
 type MaterialComRelacoes = Prisma.MaterialGeneticoGetPayload<{ include: typeof includeMaterial }>;
 
@@ -46,20 +64,31 @@ function genitorDTO(animal: { id: string; nome: string | null; brinco: string } 
   return null;
 }
 
-function dto(m: MaterialComRelacoes, saldo: number | null): MaterialGeneticoDTO {
+function dto(m: MaterialComRelacoes, saldos?: Map<string, number>): MaterialGeneticoDTO {
+  const produtos = m.produtos.map(({ categoria, ...p }) => ({ ...p, categoriaNome: categoria?.nome ?? null, saldo: saldos?.get(p.id) ?? null }));
+  const produto = produtoCompativel(produtos, m.produtoId);
   return {
     id: m.id,
+    nome: m.nome,
+    ativo: m.ativo,
     tipo: m.tipo,
     tipoSemen: m.tipoSemen,
-    touro: genitorDTO(m.touro, m.touroExterno)!,
+    touro: genitorDTO(m.touro, m.touroExterno),
     doadora: genitorDTO(m.doadora, m.doadoraExterna),
     observacao: m.observacao,
-    produto: { id: m.produto.id, nome: m.produto.nome, unidade: m.produto.unidade, ativo: m.produto.ativo, categoriaNome: m.produto.categoria?.nome ?? null },
-    saldo,
+    produtos,
+    produto,
+    saldo: produto?.saldo ?? null,
   };
 }
 
 type RefGenitor = { tipo: "ANIMAL" | "EXTERNO"; id: string };
+
+async function travarGenitores(db: DbPecuaria, ...refs: (RefGenitor | null | undefined)[]) {
+  await travarAnimais(db, refs.flatMap(ref => ref?.tipo === "ANIMAL" ? [ref.id] : []));
+  const externos = refs.flatMap(ref => ref?.tipo === "EXTERNO" ? [ref.id] : []);
+  if (externos.length) await db.$queryRaw`SELECT id FROM pecuaria."GenitorExterno" WHERE id = ANY(${externos}::text[]) ORDER BY id FOR SHARE`;
+}
 
 /** Carrega o genitor e confere o sexo; devolve o nome usado para sugerir o nome do produto. */
 async function resolverGenitor(db: DbPecuaria, ref: RefGenitor, sexo: "F" | "M", campo: "touro" | "doadora"): Promise<string> {
@@ -77,8 +106,8 @@ async function resolverGenitor(db: DbPecuaria, ref: RefGenitor, sexo: "F" | "M",
   return g.nome;
 }
 
-export function nomeSugerido(tipo: "SEMEN" | "EMBRIAO", touro: string, doadora: string | null, tipoSemen: TipoSemen | null): string {
-  if (tipo === "EMBRIAO") return doadora ? `Embrião ${touro} × ${doadora}` : `Embrião ${touro}`;
+export function nomeSugerido(tipo: "SEMEN" | "EMBRIAO", touro: string | null, doadora: string | null, tipoSemen: TipoSemen | null): string {
+  if (tipo === "EMBRIAO") return `Embrião ${[touro, doadora].filter(Boolean).join(" × ")}`;
   return tipoSemen && tipoSemen !== "CONVENCIONAL" ? `Sêmen ${touro} (${ROTULO_SEMEN[tipoSemen]})` : `Sêmen ${touro}`;
 }
 
@@ -90,54 +119,60 @@ async function saldosGeneticos(propriedadeId: number | null, produtoIds: string[
 
 export async function listarMaterialGenetico(filtros: Partial<ListarMaterialGeneticoQuery> = {}, propriedadeId: number | null = null): Promise<MaterialGeneticoDTO[]> {
   const materiais = await prisma.materialGenetico.findMany({
-      where: {
-        ...(filtros.tipo ? { tipo: filtros.tipo } : {}),
-        ...(filtros.incluirInativos ? {} : { produto: { ativo: true } }),
-      },
-      include: includeMaterial,
-      orderBy: { produto: { nome: "asc" } },
-    });
-  const saldos = await saldosGeneticos(propriedadeId, materiais.map((m) => m.produtoId));
-  return materiais.map((m) => dto(m, saldos.get(m.produtoId) ?? null));
+    where: {
+      ...(filtros.tipo ? { tipo: filtros.tipo } : {}),
+      ...(filtros.incluirInativos ? {} : { ativo: true }),
+      ...(filtros.q ? { nome: { contains: filtros.q, mode: "insensitive" } } : {}),
+    },
+    include: { ...includeMaterial, produtos: { ...includeMaterial.produtos, where: filtros.incluirInativos ? {} : { ativo: true } } },
+    orderBy: [{ nome: "asc" }, { id: "asc" }],
+  });
+  const saldos = await saldosGeneticos(propriedadeId, materiais.flatMap((m) => m.produtos.map((p) => p.id)));
+  return materiais.map((m) => dto(m, saldos));
 }
 
 export async function criarMaterialGenetico(input: CriarMaterialGeneticoInput, usuarioId: number | null): Promise<MaterialGeneticoDTO> {
-  const tipoSemen = input.tipo === "SEMEN" ? (input.tipoSemen ?? "CONVENCIONAL") : null;
+  const tipoSemen = input.tipo === "SEMEN" ? (input.tipoSemen === undefined && input.produto ? "CONVENCIONAL" : input.tipoSemen ?? null) : null;
   try {
     const criado = await prisma.$transaction(async (tx) => {
-      const nomeTouro = await resolverGenitor(tx, input.touro, "M", "touro");
+      await travarGenitores(tx, input.touro, input.doadora);
+      const nomeTouro = input.touro ? await resolverGenitor(tx, input.touro, "M", "touro") : null;
       const nomeDoadora = input.doadora ? await resolverGenitor(tx, input.doadora, "F", "doadora") : null;
-
-      const categoria = await tx.categoria.findUnique({ where: { id: input.produto.categoriaId } });
-      if (!categoria || !categoria.ativo) throw new RebanhoError("VALIDACAO", "Categoria não encontrada ou inativa", "categoriaId");
-
-      const produto = await criarProdutoTx(tx, {
-        nome: input.produto.nome ?? nomeSugerido(input.tipo, nomeTouro, nomeDoadora, tipoSemen),
-        unidade: input.tipo === "SEMEN" ? "DOSE" : "UN",
-        categoriaId: categoria.id,
-        usoGenetico: true,
-        centroCustoIds: input.produto.centroCustoIds ?? [],
-        fornecedorIds: input.produto.fornecedorIds ?? [],
-      }, usuarioId);
-
-      const material = await tx.materialGenetico.create({
+      if (!input.nome && !input.produto?.nome && !nomeTouro && !nomeDoadora) throw new RebanhoError("VALIDACAO", "Informe o nome do material", "nome");
+      const nome = input.nome ?? input.produto?.nome ?? nomeSugerido(input.tipo, nomeTouro, nomeDoadora, tipoSemen);
+      const identidade = await tx.materialGenetico.create({
         data: {
+          nome,
           tipo: input.tipo,
           tipoSemen,
-          touroId: input.touro.tipo === "ANIMAL" ? input.touro.id : null,
-          touroExternoId: input.touro.tipo === "EXTERNO" ? input.touro.id : null,
+          touroId: input.touro?.tipo === "ANIMAL" ? input.touro.id : null,
+          touroExternoId: input.touro?.tipo === "EXTERNO" ? input.touro.id : null,
           doadoraId: input.doadora?.tipo === "ANIMAL" ? input.doadora.id : null,
           doadoraExternaId: input.doadora?.tipo === "EXTERNO" ? input.doadora.id : null,
-          produtoId: produto.id,
           observacao: input.observacao ?? null,
           criadoPorId: usuarioId,
         },
-        include: includeMaterial,
+        select: { id: true },
       });
+      if (input.produto) {
+        const categoria = await tx.categoria.findFirst({ where: { id: input.produto.categoriaId, ativo: true } });
+        if (!categoria) throw new RebanhoError("VALIDACAO", "Categoria não encontrada ou inativa", "categoriaId");
+        const produto = await criarProdutoTx(tx, {
+          nome: input.produto.nome ?? nome,
+          unidade: input.tipo === "SEMEN" ? "DOSE" : "UN",
+          categoriaId: categoria.id,
+          usoGenetico: true,
+          materialGeneticoId: identidade.id,
+          centroCustoIds: input.produto.centroCustoIds ?? [],
+          fornecedorIds: input.produto.fornecedorIds ?? [],
+        }, usuarioId);
+        await tx.materialGenetico.update({ where: identidade, data: { produtoId: produto.id } });
+      }
+      const material = await tx.materialGenetico.findUniqueOrThrow({ where: identidade, include: includeMaterial });
       await auditar(tx, { entidade: "MaterialGenetico", entidadeId: material.id, acao: "CADASTRO", usuarioId, depois: material });
       return material;
     });
-    return dto(criado, null);
+    return dto(criado);
   } catch (erro) {
     if (erro instanceof FinanceiroError) throw new RebanhoError(erro.code === "CONFLITO" ? "CONFLITO" : "VALIDACAO", erro.message, erro.campo);
     traduzirConflitoUnico(erro, { nome: "Já existe um produto com este nome — informe outro nome" });
@@ -146,9 +181,15 @@ export async function criarMaterialGenetico(input: CriarMaterialGeneticoInput, u
 
 export async function editarMaterialGenetico(id: string, input: EditarMaterialGeneticoInput, usuarioId: number | null): Promise<MaterialGeneticoDTO> {
   const atualizado = await prisma.$transaction(async (tx) => {
+    await travarGenitores(tx, input.touro, input.doadora);
+    await tx.$queryRaw`SELECT id FROM pecuaria."MaterialGenetico" WHERE id = ${id} FOR UPDATE`;
     const anterior = await tx.materialGenetico.findUnique({ where: { id } });
     if (!anterior) throw new RebanhoError("NAO_ENCONTRADO", "Material genético não encontrado");
     if (anterior.tipo === "EMBRIAO" && input.tipoSemen) throw new RebanhoError("VALIDACAO", "Tipo de sêmen só vale para sêmen", "tipoSemen");
+    if (input.touro) {
+      if (anterior.touroId || anterior.touroExternoId) throw new RebanhoError("CONFLITO", "Este material já tem touro registrado", "touro");
+      await resolverGenitor(tx, input.touro, "M", "touro");
+    }
     if (input.doadora) {
       if (anterior.tipo !== "EMBRIAO") throw new RebanhoError("VALIDACAO", "Doadora só vale para embrião", "doadora");
       if (anterior.doadoraId || anterior.doadoraExternaId) throw new RebanhoError("CONFLITO", "Este embrião já tem doadora registrada", "doadora");
@@ -157,7 +198,11 @@ export async function editarMaterialGenetico(id: string, input: EditarMaterialGe
     const material = await tx.materialGenetico.update({
       where: { id },
       data: {
-        ...(input.tipoSemen !== undefined && anterior.tipo === "SEMEN" ? { tipoSemen: input.tipoSemen ?? "CONVENCIONAL" } : {}),
+        nome: input.nome,
+        ativo: input.ativo,
+        tipoSemen: input.tipoSemen,
+        ...(input.touro?.tipo === "ANIMAL" ? { touroId: input.touro.id } : {}),
+        ...(input.touro?.tipo === "EXTERNO" ? { touroExternoId: input.touro.id } : {}),
         ...(input.doadora?.tipo === "ANIMAL" ? { doadoraId: input.doadora.id } : {}),
         ...(input.doadora?.tipo === "EXTERNO" ? { doadoraExternaId: input.doadora.id } : {}),
         ...(input.observacao !== undefined ? { observacao: input.observacao } : {}),
@@ -167,5 +212,5 @@ export async function editarMaterialGenetico(id: string, input: EditarMaterialGe
     await auditar(tx, { entidade: "MaterialGenetico", entidadeId: id, acao: "EDICAO", usuarioId, antes: anterior, depois: material });
     return material;
   });
-  return dto(atualizado, null);
+  return dto(atualizado);
 }

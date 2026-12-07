@@ -21,6 +21,7 @@ const produtoBaseSchema = z.object({
   nome: z.string().trim().min(2).max(80),
   unidade: z.nativeEnum(UnidadeMedida).default("UN"),
   usoGenetico: z.boolean().optional(),
+  materialGeneticoId: z.string().uuid("Selecione um material genético válido").nullable().optional(),
   usoSanitario: z.boolean().optional(),
   usoNutricional: z.boolean().optional(),
   rastrearPartidas: z.boolean().optional(),

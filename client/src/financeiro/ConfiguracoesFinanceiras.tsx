@@ -1,3 +1,8 @@
+import { contasVisiveis, modoFinanceiroVigente, revisaoFinanceira, usePrivacidadeFinanceira } from "./privacidadeFinanceira";
+import { ConfiguracaoModoFinanceiro } from "./ConfiguracaoModoFinanceiro";
+import { getPropriedadeAtiva } from "../propriedadeScope";
+import { possuiSitioComContas } from "./lib/modo-financeiro";
+import { Settings2 } from "lucide-react";
 import { InstituicaoFinanceira } from "./InstituicaoFinanceira";
 import { Dica } from "@/components/Dica";
 import { navegarPara } from "../router";
@@ -8,9 +13,10 @@ import { ListaCadastroFinanceiro } from "./ListaCadastroFinanceiro";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Building2, Package, Plus, Tags, Target, Users } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { atualizarGrupoCategoria, type GrupoCategoria, atualizarCategoria, atualizarCentroCusto, atualizarConta, atualizarParceiro, atualizarProduto, obterConfiguracoesFinanceiras, type Categoria, type CentroCusto, type Conta, type ConfiguracoesFinanceiras as Config, type Parceiro, type Produto } from "./novo-api";
+import { ApiError, atualizarGrupoCategoria, type GrupoCategoria, atualizarCategoria, atualizarCentroCusto, atualizarConta, atualizarParceiro, atualizarProduto, obterConfiguracoesFinanceiras, type Categoria, type CentroCusto, type Conta, type ContasSemelhantes, type ConfiguracoesFinanceiras as Config, type Parceiro, type Produto } from "./novo-api";
 import { AcoesLinha, brl, Button, type ColunaTabela, dataBR, ErrorBox, PageHeader, PaginaFinanceira, PaginaSemDados, Pill, SelectFiltro } from "./financeiro-ui";
 import { FormConta, TIPO_CONTA } from "./FormConta";
+import { ContaSemelhanteDialog } from "./ContaSemelhanteDialog";
 import { podeVerValoresFinanceiros } from "./permissoes";
 import { DetalheParceiroConsulta } from "./ContextoOperacao";
 import "./operacoes-consulta.css";
@@ -23,7 +29,7 @@ import { rotuloUnidade } from "../lib/unidades";
 import { FormProduto } from "./FormProduto";
 import { ICONES_TABELA } from "@/components/iconesTabela";
 
-type Aba = "contas" | "parceiros" | "produtos" | "categorias" | "grupos" | "centros";
+type Aba = "modo" | "contas" | "parceiros" | "produtos" | "categorias" | "grupos" | "centros";
 type EntidadePainel = "conta" | "parceiro" | "produto" | "categoria" | "grupo" | "centro";
 type Painel = { entidade: EntidadePainel; modo: "novo" } | { entidade: EntidadePainel; modo: "editar"; id: string } | null;
 type Confirmacao =
@@ -97,20 +103,31 @@ function mensagemDesativar(confirmacao: NonNullable<Confirmacao>) {
     : `${nome} deixa de aparecer em novas operações. Nenhum registro está ligado a este cadastro.`;
 }
 
-export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: permiteEditar = true }: { abaInicial?: Aba; podeEditar?: boolean }) {
-  const [config, setConfig] = useState<Config | null>(null);
+export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: permiteEditar = true, podeConfigurarModo = false }: { abaInicial?: Aba; podeEditar?: boolean; podeConfigurarModo?: boolean }) {
+  const privacidade = usePrivacidadeFinanceira();
+  const sitio = getPropriedadeAtiva();
+  const revisao = revisaoFinanceira(privacidade, sitio);
+  const [consulta, setConsulta] = useState<{ dados: Config; revisao: number } | null>(null);
+  const config = consulta && { ...consulta.dados, contas: contasVisiveis(consulta.dados.contas, privacidade, sitio, consulta.revisao) };
   const [erro, setErro] = useState<string | null>(null);
-  const [aba, setAba] = useState<Aba>(() => { const alvo = new URLSearchParams(window.location.search).get("aba"); return alvo === "parceiros" || alvo === "produtos" || alvo === "categorias" || alvo === "grupos" || alvo === "centros" ? alvo : abaInicial; });
+  const [abaPedida, setAba] = useState<Aba>(() => { const alvo = new URLSearchParams(window.location.search).get("aba"); return alvo === "modo" || alvo === "contas" || alvo === "parceiros" || alvo === "produtos" || alvo === "categorias" || alvo === "grupos" || alvo === "centros" ? alvo : abaInicial; });
   useEffect(() => {
-    const restaurar = () => { const p = new URLSearchParams(window.location.search); const a = p.get("aba"); if (["contas", "parceiros", "produtos", "categorias", "grupos", "centros"].includes(a ?? "")) setAba(a as Aba); setParceiroConsultaId(p.get("parceiro")); setFiltroCategoriaProduto(p.get("categoriaProduto") ?? ""); setPainel(null); };
+    const restaurar = () => { const p = new URLSearchParams(window.location.search); const a = p.get("aba"); if (["modo", "contas", "parceiros", "produtos", "categorias", "grupos", "centros"].includes(a ?? "")) setAba(a as Aba); setParceiroConsultaId(p.get("parceiro")); setFiltroCategoriaProduto(p.get("categoriaProduto") ?? ""); setPainel(null); setReativacao(null); };
     window.addEventListener("popstate", restaurar);
     return () => window.removeEventListener("popstate", restaurar);
   }, []);
+  const ids = sitio != null ? [sitio] : Object.keys(privacidade?.modos ?? {}).map(Number);
+  const mostraContas = privacidade
+    ? ids.some(id => modoFinanceiroVigente(privacidade, id) === "CONTAS")
+    : config == null || possuiSitioComContas(config, sitio);
+  const destinoContaNova = config?.propriedadeIdDestino ?? sitio;
+  const aba = !mostraContas && abaPedida === "contas" ? "modo" : abaPedida;
   const podeEditar = permiteEditar && (aba !== "contas" || podeVerValoresFinanceiros());
   const [painel, setPainel] = useState<Painel>(null);
   const [parceiroConsultaId, setParceiroConsultaId] = useState(() => new URLSearchParams(window.location.search).get("parceiro"));
   const fecharConsultaParceiro = () => { setParceiroConsultaId(null); const url = new URL(window.location.href); url.searchParams.delete("parceiro"); window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash); };
   const [confirmando, setConfirmando] = useState<Confirmacao>(null);
+  const [reativacao, setReativacao] = useState<{ id: string; conflito: ContasSemelhantes } | null>(null);
   const [processando, setProcessando] = useState(false);
   const [filtroFornecedor, setFiltroFornecedor] = useState("");
   const [filtroCentro, setFiltroCentro] = useState("");
@@ -126,8 +143,15 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
     catch (e) { setConfirmando(null); setErro(e instanceof Error ? e.message : String(e)); }
     finally { emCurso.current = false; setProcessando(false); }
   };
-  const carregar = useCallback(() => { setErro(null); return obterConfiguracoesFinanceiras().then(setConfig).catch((e) => setErro(e.message)); }, []);
-  useEffect(() => { carregar(); }, [carregar]);
+  const pedidos = useRef(0);
+  const carregar = useCallback(() => {
+    const pedido = ++pedidos.current;
+    setErro(null);
+    return obterConfiguracoesFinanceiras().then(dados => {
+      if (pedido === pedidos.current) setConsulta({ dados, revisao });
+    }).catch(e => { if (pedido === pedidos.current) setErro(e.message); });
+  }, [revisao]);
+  useEffect(() => { void carregar(); return () => { pedidos.current++; }; }, [carregar]);
 
   const edicaoProdutos = useRascunhoConsulta({ fornecedor: filtroFornecedor, centro: filtroCentro, uso: filtroUso }, { fornecedor: "", centro: "", uso: "" }, v => { setFiltroFornecedor(v.fornecedor); setFiltroCentro(v.centro); setFiltroUso(v.uso); });
   if (!config) return <PaginaSemDados titulo="Configurações financeiras" descricao="" label="Carregando configurações financeiras" erro={erro} onTentarNovamente={() => { void carregar(); }} />;
@@ -135,14 +159,29 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
   const trocarAba = (nova: Aba) => {
     const url = new URL(window.location.href); url.searchParams.set("aba", nova); url.searchParams.delete("busca"); url.searchParams.delete("parceiro"); url.searchParams.delete("categoriaProduto");
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-    setAba(nova); setParceiroConsultaId(null); setFiltroCategoriaProduto(""); setPainel(null); setConfirmando(null);
+    setAba(nova); setParceiroConsultaId(null); setFiltroCategoriaProduto(""); setPainel(null); setConfirmando(null); setReativacao(null);
   };
   const abrirNovo = (entidade: EntidadePainel) => { if (podeEditar && !emCurso.current) setPainel({ entidade, modo: "novo" }); };
   const editar = (entidade: EntidadePainel, item: { id: string }) => { if ((podeEditar || entidade === "produto") && !emCurso.current) setPainel({ entidade, modo: "editar", id: item.id }); };
+  const reativarConta = async (id: string, token?: string) => {
+    await executar(async () => {
+      try {
+        await atualizarConta(id, token ? { ativo: true, confirmacaoContaSemelhante: token } : { ativo: true });
+        setReativacao(null);
+      } catch (e) {
+        if (e instanceof ApiError && e.code === "CONTA_SEMELHANTE" && e.contasSemelhantes) {
+          setReativacao({ id, conflito: e.contasSemelhantes });
+        } else {
+          setReativacao(null);
+          throw e;
+        }
+      }
+    });
+  };
   const alternarConta = async (c: Conta) => {
     if (!podeEditar || emCurso.current) return;
     if (c.ativo) { setConfirmando({ tipo: "conta", item: c }); return; }
-    await executar(() => atualizarConta(c.id, { ativo: true }));
+    await reativarConta(c.id);
   };
   const alternarParceiro = async (p: Parceiro) => {
     if (!podeEditar || emCurso.current) return;
@@ -183,7 +222,7 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
   };
   const aoSalvar = async () => { setPainel(null); await carregar(); };
 
-  const contaSelecionada = painel?.entidade === "conta" && painel.modo === "editar" ? config.contas.find((c) => c.id === painel.id) ?? null : null;
+  const contaSelecionada = painel?.entidade === "conta" && painel.modo === "editar" ? consulta?.dados.contas.find((c) => c.id === painel.id) ?? null : null;
   const parceiroEmConsulta = parceiroConsultaId ? config.parceiros.find(p => p.id === parceiroConsultaId) : null;
   const parceiroSelecionado = painel?.entidade === "parceiro" && painel.modo === "editar" ? config.parceiros.find((p) => p.id === painel.id) ?? null : null;
   const produtosCadastro = config.produtosCadastro ?? config.produtos;
@@ -204,19 +243,21 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
     const categoriaOk = !filtroCategoriaProduto || (produto.categoriaId ?? produto.categoria?.id) === filtroCategoriaProduto;
     return fornecedorOk && centroOk && usoOk && categoriaOk;
   });
-  const acao = aba === "categorias"
+  const acao = aba === "modo" ? undefined : aba === "categorias"
     ? <Button disabled={processando} onClick={() => abrirNovo("categoria")}><Plus size={16} /> Nova categoria</Button>
     : aba === "grupos" ? <Button disabled={processando} onClick={() => abrirNovo("grupo")}><Plus size={16} /> Novo grupo</Button>
     : <Button disabled={processando} onClick={() => abrirNovo(aba === "contas" ? "conta" : aba === "parceiros" ? "parceiro" : aba === "produtos" ? "produto" : "centro")}><Plus size={16} /> {aba === "contas" ? "Nova conta" : aba === "parceiros" ? "Novo parceiro" : aba === "produtos" ? "Novo produto" : "Novo centro de custo"}</Button>;
 
+  const exibirConfirmacao = !!confirmando && (confirmando.tipo !== "conta" || config.contas.some(conta => conta.id === confirmando.item.id));
   return <PaginaFinanceira colorida><div className="financeiro-configuracoes">
     <PageHeader titulo="Configurações financeiras" acao={podeEditar ? acao : undefined} />
     <ErrorBox erro={erro} />
-    {!podeEditar && <p className="mt-4 rounded-lg border border-border bg-muted px-4 py-3 text-sm text-ink-3">Você tem acesso de consulta a estes cadastros.</p>}
+    {!(aba === "modo" ? podeConfigurarModo : podeEditar) && <p className="mt-4 rounded-lg border border-border bg-muted px-4 py-3 text-sm text-ink-3">Você tem acesso de consulta a estes cadastros.</p>}
     <Tabs value={aba} onValueChange={v => trocarAba(v as Aba)} className="min-w-0">
-      <TabsList aria-label="Cadastros financeiros" className="fin-abas grid h-auto group-data-[orientation=horizontal]/tabs:h-auto w-full grid-cols-2 gap-1 p-1 sm:grid-cols-3 xl:grid-cols-6">{([["contas", "Contas financeiras", Building2], ["parceiros", "Clientes e fornecedores", Users], ["produtos", "Produtos", Package], ["categorias", "Categorias", Tags], ["grupos", "Grupos de categorias", Tags], ["centros", "Centros de custo", Target]] as const).map(([k, label, Icon]) => <TabsTrigger key={k} value={k} onClick={() => trocarAba(k)} className="min-h-11 whitespace-normal px-3 text-left"><Icon size={16} strokeWidth={1.8} aria-hidden="true" />{label}</TabsTrigger>)}</TabsList>
+      <TabsList aria-label="Cadastros financeiros" className="fin-abas grid h-auto group-data-[orientation=horizontal]/tabs:h-auto w-full grid-cols-2 gap-1 p-1 sm:grid-cols-3 xl:grid-cols-6">{([["modo", "Modo de operação", Settings2], ["contas", "Contas financeiras", Building2], ["parceiros", "Clientes e fornecedores", Users], ["produtos", "Produtos", Package], ["categorias", "Categorias", Tags], ["grupos", "Grupos de categorias", Tags], ["centros", "Centros de custo", Target]] as const).filter(([k]) => k !== "contas" || mostraContas).map(([k, label, Icon]) => <TabsTrigger key={k} value={k} onClick={() => trocarAba(k)} className="min-h-11 whitespace-normal px-3 text-left"><Icon size={16} strokeWidth={1.8} aria-hidden="true" />{label}</TabsTrigger>)}</TabsList>
       <TabsContent value={aba}>
     <fieldset disabled={processando} aria-busy={processando} className="min-w-0">
+      {aba === "modo" && <ConfiguracaoModoFinanceiro podeEditar={podeConfigurarModo} onSalvo={() => { setAba("modo"); void carregar(); }} />}
       {aba === "contas" && <ListaCadastroFinanceiro parametroBusca="busca" key="contas" rotulo="Contas financeiras" icone={ICONES_TABELA.conta} itens={config.contas} colunas={colunasContas((c) => editar("conta", c), alternarConta).filter(coluna => podeEditar || !coluna.acoes)} onAbrir={podeEditar ? item => editar("conta", item) : undefined} />}
       {aba === "parceiros" && <ListaCadastroFinanceiro parametroBusca="busca" key="parceiros" rotulo="Clientes e fornecedores" icone={ICONES_TABELA.parceiro} itens={config.parceiros} camposLocais={[{chave:"papel",rotulo:"Papel do parceiro",tipo:"opcoes",obter:p=>papeisDoParceiro(p),opcoes:Object.entries(PAPEIS_PARCEIRO).map(([valor,texto])=>({valor,texto}))},{chave:"documento",naBarra:true,rotulo:"Documento",tipo:"texto",obter:p=>p.documento},{chave:"contato",naBarra:true,rotulo:"Contato",tipo:"texto",obter:p=>[p.telefone,p.email].filter(Boolean).join(" ")}]} colunas={colunasParceiros((p) => editar("parceiro", p), alternarParceiro).filter(coluna => podeEditar || !coluna.acoes)} onAbrir={podeEditar ? item => editar("parceiro", item) : undefined} termosDe={p => `${p.nome} ${p.documento ?? ""} ${p.email ?? ""} ${p.telefone ?? ""}`} />}
       {aba === "produtos" && <ListaCadastroFinanceiro parametroBusca="busca" key="produtos" rotulo="Produtos" icone={ICONES_TABELA.produto} rotuloBusca="Buscar produto" itens={produtosFiltrados} colunas={colunasProdutos((p) => editar("produto", p), alternarProduto, podeEditar)} onAbrir={p => editar("produto", p)} edicaoFiltros={edicaoProdutos} filtrosAdicionais={<><label className="fin-filtro-campo text-sm font-medium">Fornecedor<SelectFiltro rotulo="Filtrar por fornecedor" valor={edicaoProdutos.rascunho.fornecedor} onChange={v => edicaoProdutos.editar("fornecedor", v)} opcoes={[{ valor: "", texto: "Todos os fornecedores" }, { valor: "SEM", texto: "Sem fornecedor" }, ...config.parceiros.filter((p) => papeisDoParceiro(p).includes("FORNECEDOR")).map((p) => ({ valor: String(p.id), texto: p.nome }))]} className="fin-filtro-campo mt-1" /></label>
@@ -229,7 +270,15 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
       </TabsContent>
     </Tabs>
 
-    {painel?.entidade === "conta" && <FormConta key={chavePainel} aberto conta={contaSelecionada} ordemInicial={config.contas.reduce((maior, conta) => Math.max(maior, conta.ordem ?? 0), -1) + 1} onSalvo={aoSalvar} onFechar={() => setPainel(null)} />}
+    {painel?.entidade === "conta" && <FormConta key={chavePainel} aberto conta={contaSelecionada} destinoNovo={destinoContaNova} ordemInicial={config.contas.reduce((maior, conta) => Math.max(maior, conta.ordem ?? 0), -1) + 1} onSalvo={aoSalvar} onFechar={() => setPainel(null)} />}
+    {reativacao && config.contas.some(conta => conta.id === reativacao.id) && <ContaSemelhanteDialog
+      key={reativacao.conflito.token}
+      conflito={reativacao.conflito}
+      acao="Reativar"
+      salvando={processando}
+      onRevisar={() => setReativacao(null)}
+      onConfirmar={(token) => { void reativarConta(reativacao.id, token); }}
+    />}
     {parceiroEmConsulta && <DetalheParceiroConsulta parceiro={parceiroEmConsulta} onFechar={fecharConsultaParceiro} />}
     {painel?.entidade === "parceiro" && <FormParceiro key={chavePainel} aberto parceiro={parceiroSelecionado} onSalvo={aoSalvar} onFechar={() => setPainel(null)} />}
     {painel?.entidade === "produto" && <FormProduto key={chavePainel} somenteLeitura={!podeEditar} produto={produtoSelecionado} parceiros={config.parceiros} categorias={categorias} centros={config.centrosCusto} onSalvo={aoSalvar} onFechar={() => setPainel(null)} />}
@@ -238,7 +287,7 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
     {painel?.entidade === "centro" && <FormCentroCusto key={chavePainel} centro={centroSelecionado} ordemInicial={config.centrosCusto.reduce((maior, centro) => Math.max(maior, centro.ordem), -1) + 1} onSalvo={aoSalvar} onFechar={() => setPainel(null)} />}
 
     <ConfirmDialog
-      open={confirmando !== null}
+      open={exibirConfirmacao}
       title={confirmando ? `Desativar ${confirmando.item.nome}?` : ""}
       message={confirmando ? mensagemDesativar(confirmando) : ""}
       confirmLabel="Desativar"

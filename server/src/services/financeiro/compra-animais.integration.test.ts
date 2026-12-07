@@ -22,7 +22,7 @@ const sitios: number[] = [];
 const parceiros: string[] = [];
 const centros: string[] = [];
 const usuarios: number[] = [];
-let sitio: number, fornecedor: string, outroFornecedor: string, conta: string, centro: string, usuario: number;
+let sitio: number, fornecedor: string, outroFornecedor: string, conta: string, centro: string, categoria: string, usuario: number;
 let seq = 0;
 
 const brinco = () => `CA${RUN}${++seq}`;
@@ -30,7 +30,7 @@ const animal = (extra: Record<string, unknown> = {}) => ({
   brinco: brinco(), sexo: "F", dataNascimento: "2024-03-01", aptidao: "CORTE", pesoEntradaKg: 300, ...extra,
 });
 const itemAnimal = (pesoPago: number, precoKg: number, extra: Record<string, unknown> = {}) => ({
-  descricao: "Novilha", quantidade: pesoPago, unidade: "kg", valorTotal: Math.round(pesoPago * precoKg * 100) / 100, animal: animal(extra),
+  descricao: "Novilha", quantidade: pesoPago, unidade: "kg", valorTotal: Math.round(pesoPago * precoKg * 100) / 100, categoriaId: categoria, animal: animal(extra),
 });
 
 /** Entrada como o formulário a envia (e como o rascunho a guarda), antes do parse do schema. */
@@ -62,6 +62,7 @@ beforeAll(async () => {
   parceiros.push(fornecedor, outroFornecedor);
   conta = (await prisma.contaFinanceira.create({ data: { nome: `Banco ${RUN}`, tipo: "BANCO", propriedadeId: sitio, saldoAbertura: 100_000, dataSaldoAbertura: new Date("2026-01-01") } })).id;
   centro = (await prisma.centroCusto.create({ data: { nome: `Rebanho ${RUN}` } })).id; centros.push(centro);
+  categoria = (await prisma.categoria.create({ data: { nome: `Compra de animais ${RUN}` } })).id;
   usuario = (await prisma.usuario.create({ data: { nome: `Compra animais ${RUN}`, email: `compra-animais-${RUN}@example.invalid`, papel: "proprietario", abas: ["cadastros"], areas: ["financeiro", "pecuaria"], flags: ["lancar", "verValores"], status: "ATIVO" } })).id; usuarios.push(usuario);
 });
 
@@ -93,6 +94,7 @@ afterAll(async () => {
   await prisma.animal.deleteMany({ where: { id: animalId } });
   await prisma.contaFinanceira.deleteMany({ where: { propriedadeId } });
   await prisma.centroCusto.deleteMany({ where: { id: { in: centros } } });
+  if (categoria) await prisma.categoria.deleteMany({ where: { id: categoria } });
   await prisma.parceiroPapel.deleteMany({ where: { parceiroId: { in: parceiros } } });
   await prisma.parceiro.deleteMany({ where: { id: { in: parceiros } } });
   await prisma.propriedade.deleteMany({ where: { id: propriedadeId } });
@@ -134,9 +136,10 @@ comBanco("compra de animais — PostgreSQL", () => {
 
   it("confirma operação, itens, pagamento e animais no mesmo commit, sem estoque", async () => {
     const frete = { descricao: "Frete", quantidade: 1, unidade: "un", valorTotal: 300 };
-    const operacao = await criarOperacao(compra([itemAnimal(312.5, 12), itemAnimal(298, 12), frete]));
+    const operacao = await criarOperacao(compra([itemAnimal(312.5, 12), itemAnimal(298, 12), frete], { precoAnimais: "KG" }));
     const detalhe = await obterOperacao(operacao.id, sitio);
     expect(detalhe.tipo).toBe("COMPRA_ANIMAIS");
+    expect(detalhe.precoAnimais).toBe("KG");
     expect(detalhe.valorTotal.toString()).toBe("7626");
     expect(detalhe.movimentosEstoque).toEqual([]);
     expect(detalhe.transacoes).toHaveLength(1);
@@ -259,7 +262,7 @@ comBanco("compra de animais — PostgreSQL", () => {
   });
 
   it("compra de 200 animais (o limite) confirma e cadastra os 200 no mesmo commit", async () => {
-    const itens = Array.from({ length: 200 }, () => ({ descricao: "Novilha", quantidade: 1, unidade: "cab", valorTotal: 100, animal: animal() }));
+    const itens = Array.from({ length: 200 }, () => ({ descricao: "Novilha", quantidade: 1, unidade: "cab", valorTotal: 100, categoriaId: categoria, animal: animal() }));
     const operacao = await criarOperacao(compra(itens));
     const vinculados = (await prisma.itemOperacao.findMany({ where: { operacaoId: operacao.id, animalId: { not: null } }, select: { animalId: true } })).map((item) => item.animalId!);
     expect(vinculados).toHaveLength(200);

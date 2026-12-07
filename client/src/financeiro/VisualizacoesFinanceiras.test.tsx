@@ -167,8 +167,9 @@ describe("visualizações financeiras integradas", () => {
   });
 
   it("recarrega dashboard e compromissos após liquidar pela visão geral", async () => {
-    vi.mocked(listarCompromissos).mockResolvedValue([compromisso(1)]);
-    vi.mocked(obterDashboardFinanceiro).mockResolvedValue({ periodo: { inicio: "2026-09-01", fim: "2026-09-30" }, saldoGeral: "120", contas, realizado: { entradas: "120", saidas: "25", resultado: "95" }, fluxo: [], compromissos: { aPagar: "100", aReceber: "0" }, despesasPorCategoria: [], base: baseFinanceiraVazia(), proximosCompromissos: [compromisso(1)] });
+    const parcelaDoSitio = compromisso(1, { propriedadeId: 7, modoFinanceiro: "CONTAS" });
+    vi.mocked(listarCompromissos).mockResolvedValue([parcelaDoSitio]);
+    vi.mocked(obterDashboardFinanceiro).mockResolvedValue({ periodo: { inicio: "2026-09-01", fim: "2026-09-30" }, saldoGeral: "120", contas, realizado: { entradas: "120", saidas: "25", resultado: "95" }, fluxo: [], compromissos: { aPagar: "100", aReceber: "0" }, despesasPorCategoria: [], base: baseFinanceiraVazia(), proximosCompromissos: [parcelaDoSitio] });
     render(<VisaoGeralFinanceira onNav={vi.fn()} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Registrar pagamento" }));
@@ -176,7 +177,7 @@ describe("visualizações financeiras integradas", () => {
     fireEvent.click(screen.getByRole("option", { name: /Banco/ }));
     fireEvent.click(screen.getByRole("button", { name: "Confirmar liquidação" }));
 
-    await waitFor(() => expect(liquidarCompromisso).toHaveBeenCalledWith(uid(1), expect.objectContaining({ contaId: uid(1), valor: 100 })));
+    await waitFor(() => expect(liquidarCompromisso).toHaveBeenCalledWith(uid(1), expect.objectContaining({ contaId: uid(1), valor: 100, chave: expect.any(String) }), 7));
     await waitFor(() => expect(obterDashboardFinanceiro).toHaveBeenCalledTimes(2));
     expect(listarCompromissos).not.toHaveBeenCalled();
   });

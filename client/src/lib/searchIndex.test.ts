@@ -110,6 +110,7 @@ it("localiza o fluxo de automação e atendimento coletivo sem executar ações"
 it("encontra configurações de reprodução pelos destinos administrativos exatos", () => {
   const destinos = [
     ["modelos de protocolos reprodutivos", "/configuracoes/pecuaria/reproducao/protocolos"],
+    ["previsão de parto", "/configuracoes/pecuaria/reproducao/previsao-parto"],
     ["catálogo avaliação", "/configuracoes/pecuaria/reproducao/avaliacao"],
     ["alertas operacionais", "/configuracoes/pecuaria/reproducao/alertas"],
     ["impactos protocolos", "/configuracoes/pecuaria/reproducao/regras-sanitarias"],

@@ -1,4 +1,6 @@
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
 import { cn } from "@/lib/utils";
 import {
   Pagination, PaginationContent, PaginationEllipsis, PaginationItem,
@@ -19,6 +21,7 @@ export type PaginacaoTerranoProps = {
   onPorPagina?: (tamanho: number) => void;
   opcoesPorPagina?: readonly number[];
   idSelect?: string;
+  limiteOpcoes?: number;
   className?: string;
   carregando?: boolean;
   compacta?: boolean;
@@ -43,11 +46,13 @@ function numerosVisiveis(pagina: number, total: number, compacta: boolean): (num
 
 export function PaginacaoTerrano({
   pagina, totalPaginas, total, porPagina, rotulo, substantivo, onPagina, onPorPagina,
-  opcoesPorPagina = TAMANHOS_PAGINACAO, idSelect, className, carregando = false,
+  opcoesPorPagina = TAMANHOS_PAGINACAO, idSelect, limiteOpcoes = Infinity, className, carregando = false,
   compacta = false, ocultarControlesPaginaUnica = true, ocultarResumoPaginaUnica = false,
 }: PaginacaoTerranoProps) {
   const idGerado = useId();
   const idTamanho = idSelect ?? idGerado;
+  const idSalto = `${idTamanho}-salto`;
+  const salto = useRef<HTMLInputElement>(null);
   const paginas = Math.max(1, totalPaginas);
   const atual = Math.max(1, Math.min(pagina, paginas));
   const primeira = (atual - 1) * porPagina + 1;
@@ -56,6 +61,9 @@ export function PaginacaoTerrano({
     ? paginas > 1 || !ocultarResumoPaginaUnica
     : !ocultarControlesPaginaUnica;
   const mostrarControles = paginas > 1 || !ocultarControlesPaginaUnica;
+  useEffect(() => {
+    if (salto.current) salto.current.value = String(atual);
+  }, [atual]);
   if (!mostrarResumo && !mostrarControles && !onPorPagina) return null;
 
   const mover = (destino: number) => {
@@ -83,6 +91,16 @@ export function PaginacaoTerrano({
           </SelectContent>
         </Select>
       </div>}
+      {paginas > limiteOpcoes && <form className="flex items-center gap-2" onSubmit={evento => {
+        evento.preventDefault();
+        const destino = salto.current?.valueAsNumber;
+        if (destino !== undefined && Number.isSafeInteger(destino)) mover(destino);
+      }}>
+        <label className="sr-only" htmlFor={idSalto}>Ir para a página</label>
+        <Input id={idSalto} ref={salto} type="number" inputMode="numeric" min={1} max={paginas}
+          step={1} required defaultValue={atual} disabled={carregando} className="h-9 w-20" />
+        <Button variant="outline" type="submit" disabled={carregando}>Ir</Button>
+      </form>}
       {mostrarControles && <PaginationContent className={cn("ml-auto shrink-0", compacta && "gap-0")}>
         <PaginationItem>
           <PaginationPrevious mostrarTexto={!compacta} className={compacta ? "max-sm:size-9" : undefined} aria-label="Anterior" aria-disabled={carregando || atual === 1} onClick={() => mover(atual - 1)} />

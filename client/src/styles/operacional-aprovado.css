@@ -79,3 +79,25 @@
 /* A busca dentro de listas (cmdk) é parte do menu, não um campo: sem moldura nem anel de foco. */
 :root:has([data-design-operacional]) [cmdk-input-wrapper] input[data-slot=command-input][cmdk-input]{min-height:0;border:0;border-radius:0;background-color:transparent;box-shadow:none}
 :root:has([data-design-operacional]) [cmdk-input-wrapper] input[data-slot=command-input][cmdk-input]:focus-visible{outline:none;box-shadow:none}
+
+/* Escala aprovada das tabelas operacionais: cabeçalho 14px, células 15px, tags e notas 14px.
+   A escala densa de 13px (tabelas-operacionais.css) continua no Financeiro, que não recebe o marcador. */
+:root .app-main [data-design-operacional] table:not(.rg-tabela):is(.fin-tabela,.consulta-tabela,[data-slot=table]) > :is(thead,tbody,tfoot) > tr > th,
+:root .app-main [data-design-operacional] table:not(.rg-tabela):is(.fin-tabela,.consulta-tabela,[data-slot=table]) > :is(thead,tbody,tfoot) > tr > th :where(span,div,p,a,strong,button,label),
+:root:has([data-design-operacional]) :is([data-slot=dialog-content],[data-slot=sheet-content]) table:not(.rg-tabela):is(.fin-tabela,.consulta-tabela,[data-slot=table]) > :is(thead,tbody,tfoot) > tr > th,
+:root:has([data-design-operacional]) :is([data-slot=dialog-content],[data-slot=sheet-content]) table:not(.rg-tabela):is(.fin-tabela,.consulta-tabela,[data-slot=table]) > :is(thead,tbody,tfoot) > tr > th :where(span,div,p,a,strong,button,label){font-size:14px}
+:root .app-main [data-design-operacional] table:not(.rg-tabela):is(.fin-tabela,.consulta-tabela,[data-slot=table]) > :is(thead,tbody,tfoot) > tr > td,
+:root .app-main [data-design-operacional] table:not(.rg-tabela):is(.fin-tabela,.consulta-tabela,[data-slot=table]) > :is(thead,tbody,tfoot) > tr > td :where(span,div,p,a,strong,em,time,abbr,button,label,dl,dt,dd,h1,h2,h3,h4,h5,h6,code),
+:root:has([data-design-operacional]) :is([data-slot=dialog-content],[data-slot=sheet-content]) table:not(.rg-tabela):is(.fin-tabela,.consulta-tabela,[data-slot=table]) > :is(thead,tbody,tfoot) > tr > td,
+:root:has([data-design-operacional]) :is([data-slot=dialog-content],[data-slot=sheet-content]) table:not(.rg-tabela):is(.fin-tabela,.consulta-tabela,[data-slot=table]) > :is(thead,tbody,tfoot) > tr > td :where(span,div,p,a,strong,em,time,abbr,button,label,dl,dt,dd,h1,h2,h3,h4,h5,h6,code){font-size:15px}
+:root .app-main [data-design-operacional] table:not(.rg-tabela):is(.fin-tabela,.consulta-tabela,[data-slot=table]) td :is(small,.text-xs,.caption,.pec-estado,[class~="text-[10px]"],[class~="text-[11px]"],[class~="text-[12px]"],[class~="text-[13px]"]),
+:root:has([data-design-operacional]) :is([data-slot=dialog-content],[data-slot=sheet-content]) table:not(.rg-tabela):is(.fin-tabela,.consulta-tabela,[data-slot=table]) td :is(small,.text-xs,.caption,.pec-estado,[class~="text-[10px]"],[class~="text-[11px]"],[class~="text-[12px]"],[class~="text-[13px]"]){font-size:14px}
+
+/* Componentes de consulta compartilhados com o Financeiro: nas áreas operacionais, notas e alternadores ficam em 14px. */
+:root [data-design-operacional] :is(.destaque span,.consulta-criterio-info,.consulta-visual-alternador button,.consulta-visual-barra>span,.consulta-cronologia-data){font-size:14px}
+
+/* Controles com o mesmo raio: seletores com busca e áreas de texto acompanham campos e selects. */
+:root [data-design-operacional] :is(button[role=combobox],[data-slot=date-range-trigger],[data-slot=multi-select-control]),
+:root:has([data-design-operacional]) [data-slot=dialog-content] :is(button[role=combobox],textarea,[data-slot=date-range-trigger],[data-slot=multi-select-control]){border-radius:8px}
+:root [data-design-operacional] .fin-paginacao{font-size:14px}
+:root .app-main [data-design-operacional] table:not(.rg-tabela):is(.fin-tabela,.consulta-tabela,[data-slot=table]) td button[data-slot=button]{font-size:15px}

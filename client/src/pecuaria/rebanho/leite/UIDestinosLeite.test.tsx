@@ -13,6 +13,7 @@ import { DestinosLeite } from "./UIDestinosLeite";
 import { consultarLeite } from "./operacoes-api";
 import { setPropriedadeAtiva } from "../../../propriedadeScope";
 import type { DestinoLeiteDTO } from "./destinos-types";
+vi.mock("../components/responsaveis-api", () => ({ listarResponsaveis: vi.fn().mockResolvedValue({ itens: [] }) }));
 const tela = { ...screen,
   getByRole: (...args: Parameters<typeof screen.getByRole>) => screen.getAllByRole(...args)[0],
   findByRole: async (...args: Parameters<typeof screen.findByRole>) => (await screen.findAllByRole(...args))[0],

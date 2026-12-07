@@ -7,6 +7,14 @@ import { ColostragemBezerreiro } from './ColostragemBezerreiro';
 import { consultarBezerreiro } from './api';
 import { RebanhoApiError } from '../api';
 import type { Configuracao, ContextoBezerreiro, OrigemColostro, UnidadeColostro } from './types';
+vi.mock('../components/responsaveis-api', () => ({ listarResponsaveis: vi.fn().mockResolvedValue({ itens: [] }) }));
+
+/** Responsável de fora da fazenda (#404): escolhe a opção no campo e digita o nome. */
+async function responsavelDeFora(escopo: HTMLElement, nome: string) {
+  fireEvent.click(within(escopo).getByRole('combobox', { name: /^Respons[aá]vel/ }));
+  fireEvent.click(await screen.findByRole('option', { name: 'Pessoa de fora da fazenda…' }));
+  fireEvent.change(within(escopo).getByLabelText('Nome do responsável'), { target: { value: nome } });
+}
 vi.mock('./api',async()=>({...await vi.importActual<typeof import('./api')>('./api'),consultarBezerreiro:vi.fn()}));
 const config:Configuracao={vigente:{versao:1,brixReferencia:'25',percentualPesoColostro:'10'},coleiras:[],fases:[],perfis:[]};
 const contexto:ContextoBezerreiro={lotes:[],animais:[],partos:[{id:'parto',data:'2026-10-28',matrizId:'matriz',matriz:{brinco:'M01',nome:null},crias:[{id:'cria',animalId:'animal',animal:{brinco:'601',nome:'Lua'}}]}],tanques:[],posicoes:[],producoes:[],produtos:[{id:'insumo',nome:'Suplemento',unidade:'G'}],formatosExame:[]};
@@ -48,7 +56,7 @@ describe('Consumo parcial das embalagens de colostro',()=>{
     expect(volume.readOnly).toBe(false);expect(volume.max).toBe('2');
     fireEvent.change(volume,{target:{value:'1.5'}});
     await selecionarCriaNaUnidade(dialog);
-    fireEvent.change(within(dialog).getByLabelText('Responsável'),{target:{value:'Operadora'}});
+    await responsavelDeFora(dialog,'Operadora');
     fireEvent.click(within(dialog).getByRole('checkbox'));
     fireEvent.click(within(dialog).getByRole('button',{name:'Confirmar destinação'}));
     await waitFor(()=>expect(consultarBezerreiro).toHaveBeenCalledWith('/colostro/origens/origem-unidade/destinacoes',1,expect.objectContaining({unidadeId:'unidade',versaoEsperada:2,crias:[{criaId:'cria',quantidadeLitros:1.5,tipo:'DESCONGELADO'}],unidades:[]})));
@@ -60,7 +68,7 @@ describe('Consumo parcial das embalagens de colostro',()=>{
     expect(volume.readOnly).toBe(false);expect(volume.value).toBe('0.5');expect(volume.max).toBe('0.5');
     fireEvent.change(volume,{target:{value:'0.3'}});fireEvent.change(within(dialog).getByLabelText('Volume final medido (L)'),{target:{value:'0.32'}});
     await selecionarProduto("Insumo utilizado", "Suplemento");
-    fireEvent.change(within(dialog).getByLabelText('Quantidade do insumo (G)'),{target:{value:'10'}});fireEvent.change(within(dialog).getByLabelText('Responsável'),{target:{value:'Operadora'}});
+    fireEvent.change(within(dialog).getByLabelText('Quantidade do insumo (G)'),{target:{value:'10'}});await responsavelDeFora(dialog,'Operadora');
     fireEvent.click(within(dialog).getByRole('button',{name:'Registrar enriquecimento'}));
     await waitFor(()=>expect(consultarBezerreiro).toHaveBeenCalledWith('/colostro/enriquecimentos',1,expect.objectContaining({origens:[{origemId:'origem-retirada',versaoEsperada:2,quantidadeLitros:0.3,unidadeId:'retirada'}],volumeFinalLitros:0.32})));
   });
@@ -71,7 +79,7 @@ describe('Consumo parcial das embalagens de colostro',()=>{
     await waitFor(()=>expect(vi.mocked(consultarBezerreiro).mock.calls.some(([path])=>path.startsWith('/insumos/insumo/partidas?data='))).toBe(true));
     fireEvent.submit(dialog.querySelector('form')!);await screen.findByText('Selecione uma partida do insumo com saldo disponível nesta data.');
     await alterarControle(within(dialog).getByLabelText('Partida do insumo'),{target:{value:'partida'}});
-    fireEvent.change(within(dialog).getByLabelText('Volume final medido (L)'),{target:{value:'0.52'}});fireEvent.change(within(dialog).getByLabelText('Quantidade do insumo (G)'),{target:{value:'10'}});fireEvent.change(within(dialog).getByLabelText('Responsável'),{target:{value:'Operadora'}});fireEvent.click(within(dialog).getByRole('button',{name:'Registrar enriquecimento'}));
+    fireEvent.change(within(dialog).getByLabelText('Volume final medido (L)'),{target:{value:'0.52'}});fireEvent.change(within(dialog).getByLabelText('Quantidade do insumo (G)'),{target:{value:'10'}});await responsavelDeFora(dialog,'Operadora');fireEvent.click(within(dialog).getByRole('button',{name:'Registrar enriquecimento'}));
     await waitFor(()=>expect(consultarBezerreiro).toHaveBeenCalledWith('/colostro/enriquecimentos',1,expect.objectContaining({insumos:[expect.objectContaining({produtoId:'insumo',partidaId:'partida'})]})));
   });
 
@@ -84,7 +92,7 @@ describe('Consumo parcial das embalagens de colostro',()=>{
     const banco=await screen.findByRole('table',{name:'Banco de colostro'});fireEvent.click(within(banco).getByRole('button',{name:'Fornecer à cria'}));
     const dialog=await screen.findByRole('dialog',{name:'Fornecer colostro à cria'}),motivo=within(dialog).getByLabelText('Motivo da exceção Brix') as HTMLTextAreaElement;
     expect(motivo.required).toBe(caso.obrigatorio);expect(within(dialog).getByText(new RegExp(`Limite registrado: ≥ ${caso.limite}%`))).toBeTruthy();
-    await selecionarCriaNaUnidade(dialog);fireEvent.change(within(dialog).getByLabelText('Responsável'),{target:{value:'Operadora'}});
+    await selecionarCriaNaUnidade(dialog);await responsavelDeFora(dialog,'Operadora');
     if(caso.obrigatorio){fireEvent.submit(dialog.querySelector('form')!);await screen.findByText('Informe um motivo de pelo menos cinco caracteres para a exceção Brix.');}
     fireEvent.change(motivo,{target:{value:'Exceção registrada na data'}});fireEvent.click(within(dialog).getByRole('checkbox'));fireEvent.click(within(dialog).getByRole('button',{name:'Confirmar destinação'}));
     await waitFor(()=>expect(consultarBezerreiro).toHaveBeenCalledWith('/colostro/origens/origem-unidade/destinacoes',1,expect.objectContaining({excecaoBrix:{motivo:'Exceção registrada na data',responsavel:'Operadora'}})));
@@ -111,7 +119,7 @@ describe('fornecimento existente e seleção histórica',()=>{
    return base(path,sitio,body);
   });
  }
- async function abrirDestino(){montar();const lista=await screen.findByRole('table',{name:'Origens de colostro'});fireEvent.click(within(lista).getByRole('button',{name:'Destinar'}));const d=await screen.findByRole('dialog',{name:'Destinar colostro para cria / banco'});await alterarControle(within(d).getByLabelText('Cria destinatária'),{target:{value:'cria'}});fireEvent.change(within(d).getByLabelText('Responsável'),{target:{value:'Operadora'}});return d;}
+ async function abrirDestino(){montar();const lista=await screen.findByRole('table',{name:'Origens de colostro'});fireEvent.click(within(lista).getByRole('button',{name:'Destinar'}));const d=await screen.findByRole('dialog',{name:'Destinar colostro para cria / banco'});await alterarControle(within(d).getByLabelText('Cria destinatária'),{target:{value:'cria'}});await responsavelDeFora(d,'Operadora');return d;}
  it('vincula 4 L existentes sem mandar um segundo fornecimento e conserva horário desconhecido',async()=>{
   contextoHistorico();const d=await abrirDestino();await alterarControle(within(d).getByLabelText('Fornecimento'),{target:{value:'existente'}});
   await alterarControle(within(d).getByLabelText(/^Registro existente/),{target:{value:'fornecimento-4L'}});
@@ -126,14 +134,14 @@ describe('fornecimento existente e seleção histórica',()=>{
   expect(within(d).getByLabelText('Cria destinatária').textContent).toContain('601');
   fireEvent.change(within(d).getByLabelText('Data'),{target:{value:'01/10/2026'}});
   await within(d).findByText(/A seleção não está disponível/);
-  expect((within(d).getByLabelText('Responsável') as HTMLInputElement).value).toBe('Operadora');expect((within(d).getByLabelText('Fornecido à cria (L)') as HTMLInputElement).value).toBe('1.5');
+  expect((within(d).getByLabelText('Nome do responsável') as HTMLInputElement).value).toBe('Operadora');expect((within(d).getByLabelText('Fornecido à cria (L)') as HTMLInputElement).value).toBe('1.5');
   fireEvent.submit(d.querySelector('form')!);expect(vi.mocked(consultarBezerreiro).mock.calls.filter(([, ,b])=>b)).toHaveLength(0);
  });
  it('conflito atualiza e exige conferência sem apagar volume nem confirmar automaticamente',async()=>{
   contextoHistorico(true);const d=await abrirDestino();fireEvent.change(within(d).getByLabelText('Fornecido à cria (L)'),{target:{value:'1.5'}});fireEvent.submit(d.querySelector('form')!);
   await within(d).findByText('A origem mudou');fireEvent.click(within(d).getByRole('button',{name:'Atualizar contexto'}));await within(d).findByRole('button',{name:'Conferi as alterações'});
   expect(vi.mocked(consultarBezerreiro).mock.calls.filter(([, ,b])=>b)).toHaveLength(1);
-  expect((within(d).getByLabelText('Fornecido à cria (L)') as HTMLInputElement).value).toBe('1.5');expect((within(d).getByLabelText('Responsável') as HTMLInputElement).value).toBe('Operadora');
+  expect((within(d).getByLabelText('Fornecido à cria (L)') as HTMLInputElement).value).toBe('1.5');expect((within(d).getByLabelText('Nome do responsável') as HTMLInputElement).value).toBe('Operadora');
   fireEvent.submit(d.querySelector('form')!);expect(vi.mocked(consultarBezerreiro).mock.calls.filter(([, ,b])=>b)).toHaveLength(1);
   fireEvent.click(within(d).getByRole('button',{name:'Conferi as alterações'}));await waitFor(()=>expect(within(d).getByLabelText('Cria destinatária').textContent).toContain('601'));fireEvent.submit(d.querySelector('form')!);
   await waitFor(()=>expect(consultarBezerreiro).toHaveBeenCalledWith('/colostro/origens/origem-unidade/destinacoes',1,expect.objectContaining({versaoEsperada:3,crias:[{criaId:'cria',quantidadeLitros:1.5,tipo:'FRESCO'}]})));

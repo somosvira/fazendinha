@@ -503,7 +503,7 @@ export function OperacoesComerciaisLeite({
               />
             </SecaoDetalhesLeite>
           ))}
-          <SecaoDetalhesLeite titulo="Entregas e demonstrativos do comprador"><ComercialLeite podeLancar={podeLancar} podeFinanceiro={podeFinanceiro} contexto={{ de: o.inicio, ate: o.fim, parceiroId: o.parceiroId, parceiroNome: o.parceiroNome }} /></SecaoDetalhesLeite>
+          <SecaoDetalhesLeite titulo="Entregas e demonstrativos do comprador"><ComercialLeite podeLancar={podeLancar} podeFinanceiro={podeFinanceiro} contexto={{ de: o.inicio, ate: o.fim, parceiroId: o.parceiroId, parceiroNome: o.parceiroNome, propriedadeId: o.propriedadeId }} /></SecaoDetalhesLeite>
           {o.historicoFechamentos.length > 0 && (
             <SecaoDetalhesLeite  titulo={<>Versões do fechamento</>}>
 

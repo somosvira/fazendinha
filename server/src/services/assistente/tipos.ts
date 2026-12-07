@@ -53,6 +53,7 @@ export interface PropostaPesagem {
   anterior?: { data: string; pesoKg: number };
 }
 export interface ConteudoAssistente {
+  sitiosSaldoBancario?: number[];
   dados?: DadosResposta;
   proposta?: PropostaPesagem;
   modo: ModoResposta;

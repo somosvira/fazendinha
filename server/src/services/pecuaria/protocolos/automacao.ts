@@ -1,4 +1,5 @@
 import { reconciliarAlertasReprodutivosAnimalTx } from "../reproducao/alertas/produtor.js";
+import { fixarResponsavelDoAutor } from "../responsaveis/responsaveis.js";
 import { z } from "zod";
 import { revisaoRetroativaSchema } from "./automacao.schemas.js";
 import { Prisma } from "@prisma/client";
@@ -88,7 +89,8 @@ function comInstante(item: ItemExecucaoProtocolo, instante: Date, _data: string)
 
 /** Integrar na transação de início: nenhum job é criado se algum animal falhar. */
 export async function ativarAutomacaoTx(tx: Tx, entrada: unknown, usuarioId: number, agora = new Date()) {
-  const input = ativarAutomacaoSchema.parse(entrada);
+  const lido = ativarAutomacaoSchema.parse(entrada);
+  const input = { ...lido, itens: lido.itens.map(fixarResponsavelDoAutor) };
   await autorizarTx(tx, usuarioId);
   const contexto = await contextoTx(tx, input);
   validarDataAutomacao(contexto.programadaPara, agora);
@@ -165,7 +167,8 @@ export async function processarAutomacoes(agora = new Date()) {
 
 export const revisarAutomacaoSchema = ativarAutomacaoSchema.extend({ revisaoEsperada: z.number().int().nonnegative(), motivo: z.string().trim().min(5).max(1000) }).strict();
 export async function revisarAutomacao(id: string, entrada: unknown, usuarioId: number) {
-  const { motivo, revisaoEsperada, ...input } = revisarAutomacaoSchema.parse(entrada);
+  const { motivo, revisaoEsperada, ...lido } = revisarAutomacaoSchema.parse(entrada);
+  const input = { ...lido, itens: lido.itens.map(fixarResponsavelDoAutor) };
   return transacaoPecuaria(async tx => {
     const ator = await autorizarTx(tx, usuarioId);
     const contexto = await contextoTx(tx, input);

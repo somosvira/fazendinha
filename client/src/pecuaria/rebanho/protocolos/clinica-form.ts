@@ -1,17 +1,19 @@
+import { origemTentativaVazia, validarMaterialTentativa } from "../reproducao/origem-tentativa";
+import { RESPONSAVEL_VAZIO, comoResponsavel, responsavelParaPayload } from "../components/CampoResponsavel";
 import { dataHoraISO } from "../reproducao/CampoDataIatf";
 import type { TarefaOperacional } from "./api";
 import type { DadosClinicos, ItemClinico, EntradaClinica } from "./clinica-api";
 export function dadosClinicosIniciais(tarefa: TarefaOperacional): DadosClinicos {
   const p = tarefa.tarefaOrigem.planejadoSnapshot?.etapa;
   const tipoTentativa = p?.tentativaTipo ?? p?.planoTentativa?.tipo ?? "IA";
-  return { momento: "", responsavel: "", tipoExameId: p?.planoExame?.tipoExameId ?? p?.planoAvaliacao?.tipoExameId ?? tarefa.tarefaOrigem.parametros?.tipoExameId ?? "",
-    informarResultado: false, resultado: "", resultados: [], valorResultado: "", observacao: "", motivoDesvio: "", tipoTentativa, origem: tipoTentativa === "COBERTURA" ? "DOCUMENTADA" : "ESTOQUE", materialId: p?.planoTentativa?.materialId ?? "", partidaId: "", operacaoServicoId: "", quantidade: p?.planoTentativa?.quantidade ? String(p.planoTentativa.quantidade) : "", justificativaSemOrigem: "", cienciaValidadeDesconhecida: false, documentacaoExcepcional: false, motivoDocumentacaoExcepcional: "", touroId: "", touroExternoId: "", tentativaId: "", gestacaoId: "", sexoFetal: "", finalidade: p?.planoAvaliacao?.tipo ?? "DIAGNOSTICO", motivoVinculoDesconhecido: "", retornoEm: "", previsaoParto: "", cienciaSanitaria: false, cienciaRecalendarioLegado: false, reprodutorExterno: true };
+  return { ...origemTentativaVazia, momento: "", responsavel: RESPONSAVEL_VAZIO, tipoExameId: p?.planoExame?.tipoExameId ?? p?.planoAvaliacao?.tipoExameId ?? tarefa.tarefaOrigem.parametros?.tipoExameId ?? "",
+    informarResultado: false, resultado: "", resultados: [], valorResultado: "", observacao: "", motivoDesvio: "", tipoTentativa, origem: tipoTentativa === "COBERTURA" ? "DOCUMENTADA" : "ESTOQUE", materialId: p?.planoTentativa?.materialId ?? "", operacaoServicoId: "", quantidade: p?.planoTentativa?.quantidade ? String(p.planoTentativa.quantidade) : "", touroId: "", touroExternoId: "", tentativaId: "", gestacaoId: "", sexoFetal: "", finalidade: p?.planoAvaliacao?.tipo ?? "DIAGNOSTICO", motivoVinculoDesconhecido: "", retornoEm: "", previsaoParto: "", cienciaSanitaria: false, cienciaRecalendarioLegado: false, reprodutorExterno: true };
 }
 export function montarItemClinico(tarefa: TarefaOperacional, d: DadosClinicos): ItemClinico {
   const tipo = tarefa.tarefaOrigem.tipo;
   if (tipo !== "EXAME" && tipo !== "TENTATIVA" && tipo !== "AVALIACAO") throw new Error("Esta ação não possui formulário clínico compatível.");
   const item: ItemClinico = { tipo, tarefaId: tarefa.id, animalId: tarefa.animal.id, propriedadeId: tarefa.propriedadeId, data: d.momento.slice(0, 10), realizadaEm: dataHoraISO(d.momento),
-    ...(d.responsavel.trim() ? { responsavel: d.responsavel.trim() } : {}), ...(d.motivoDesvio.trim() ? { desvio: { motivo: d.motivoDesvio.trim() } } : {}),
+    ...responsavelParaPayload(comoResponsavel(d.responsavel)), ...(d.motivoDesvio.trim() ? { desvio: { motivo: d.motivoDesvio.trim() } } : {}),
     cienciaRecalendarioLegado: d.cienciaRecalendarioLegado };
   if (tipo === "EXAME") {
     if (!d.tipoExameId || !d.formato?.formatoExameHash) throw new Error(`Selecione o tipo e confira o formato do exame de ${tarefa.animal.brinco}.`);
@@ -25,12 +27,28 @@ export function montarItemClinico(tarefa: TarefaOperacional, d: DadosClinicos): 
       }
     }
   } else if (tipo === "TENTATIVA") {
-    if (d.tipoTentativa !== "COBERTURA" && d.quantidade && Number(d.quantidade) !== 1 && (d.motivoQuantidadeExcepcional?.trim().length ?? 0) < 5) throw new Error("Informe o motivo da quantidade excepcional (mínimo de 5 caracteres).");
-    Object.assign(item, { tipoTentativa: d.tipoTentativa, ...(d.motivoQuantidadeExcepcional?.trim() ? { motivoQuantidadeExcepcional: d.motivoQuantidadeExcepcional.trim() } : {}), origem: d.origem, cienciaSanitaria: d.cienciaSanitaria,
-      ...(d.tipoTentativa !== "COBERTURA" && d.materialId ? { materialId: d.materialId } : {}), ...(d.tipoTentativa === "COBERTURA" ? { touroId: d.touroId || undefined, touroExternoId: d.touroExternoId || undefined } : {}),
-      ...(d.tipoTentativa !== "COBERTURA" && d.quantidade ? { quantidade: d.quantidade } : {}), ...(d.tipoTentativa !== "COBERTURA" && d.origem === "ESTOQUE" && d.partidaId ? { partidaId: d.partidaId } : {}), ...(d.operacaoServicoId ? { operacaoServicoId: d.operacaoServicoId } : {}),
-      ...(d.justificativaSemOrigem.trim() ? { justificativaSemOrigem: d.justificativaSemOrigem.trim() } : {}), cienciaValidadeDesconhecida: d.cienciaValidadeDesconhecida,
-      documentacaoExcepcional: d.documentacaoExcepcional, ...(d.motivoDocumentacaoExcepcional.trim() ? { motivoDocumentacaoExcepcional: d.motivoDocumentacaoExcepcional.trim() } : {}), ...(d.observacao.trim() ? { observacao: d.observacao.trim() } : {}) });
+    const erroMaterial = validarMaterialTentativa(d.tipoTentativa, d.origem, d);
+    if (erroMaterial) throw new Error(`${tarefa.animal.brinco} · ${erroMaterial}`);
+    if (d.tipoTentativa === "COBERTURA" && !d.touroId && !d.touroExternoId) throw new Error(`Selecione o touro da cobertura de ${tarefa.animal.brinco}.`);
+    if (d.origem === "SERVICO" && !d.operacaoServicoId) throw new Error(`Selecione o serviço que forneceu o material de ${tarefa.animal.brinco}.`);
+    const usaEstoque = d.tipoTentativa !== "COBERTURA" && d.origem === "ESTOQUE";
+    Object.assign(item, {
+      tipoTentativa: d.tipoTentativa, origem: d.origem, cienciaSanitaria: d.cienciaSanitaria,
+      ...(d.tipoTentativa === "TE" && d.idadeEmbriaoDias ? { idadeEmbriaoDias: Number(d.idadeEmbriaoDias) } : {}),
+      ...(d.revisaoSanitaria ? { revisaoSanitaria: d.revisaoSanitaria } : {}),
+      ...(d.tipoTentativa !== "COBERTURA" && d.materialId ? { materialId: d.materialId } : {}),
+      ...(d.tipoTentativa === "COBERTURA" ? { touroId: d.touroId || undefined, touroExternoId: d.touroExternoId || undefined } : {}),
+      ...(usaEstoque ? {
+        produtoId: d.produtoId, quantidade: d.quantidade || "1", partidaId: d.partidaId || undefined,
+        motivoQuantidadeExcepcional: d.motivoQuantidadeExcepcional.trim() || undefined,
+        cienciaValidadeDesconhecida: d.cienciaValidadeDesconhecida,
+        documentacaoExcepcional: d.documentacaoExcepcional,
+        motivoDocumentacaoExcepcional: d.motivoDocumentacaoExcepcional.trim() || undefined,
+      } : {}),
+      ...(d.operacaoServicoId ? { operacaoServicoId: d.operacaoServicoId } : {}),
+      ...(d.origem === "DOCUMENTADA" ? { justificativaSemOrigem: d.justificativaSemOrigem.trim() } : {}),
+      ...(d.observacao.trim() ? { observacao: d.observacao.trim() } : {}),
+    });
   } else if (tipo === "AVALIACAO") {
     if (!d.resultado || d.resultado === "NAO_AVALIADO" && !(d.realizadoSemDG && d.avaliacaoContextual?.itens.some(i=>i.estado!=="NAO_AVALIADO"))) throw new Error(`Informe o resultado da avaliação de ${tarefa.animal.brinco}. Não atendimento exige justificativa própria na tarefa.`);
     if (!d.tipoExameId || !d.formato?.formatoExameHash) throw new Error(`Selecione o tipo e confira o formato da avaliação de ${tarefa.animal.brinco}.`);

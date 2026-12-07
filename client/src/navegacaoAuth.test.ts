@@ -93,3 +93,13 @@ it("autoriza destinos do tablet por ação e mantém o Financeiro fora do perfil
   expect(podeAcessarCaminho(revisor, tablet + "/aprovacao?envio=registro&sitio=2")).toBe(true);
   expect(podeAcessarCaminho(revisor, tablet + "/templates")).toBe(false);
 });
+
+it("protege o Balanço pela área, aba financeira e permissão de valores", () => {
+  const autorizado = { ...usuarioFinanceiro, abas: ["caixinha"], flags: ["verValores"] };
+  const caminho = "/financeiro/balanco?inicio=2026-12-01&fim=2026-12-31";
+  expect(podeAcessarCaminho(autorizado, caminho)).toBe(true);
+  expect(destinoDepoisDoLogin(caminho, autorizado)).toBe(caminho);
+  expect(podeAcessarCaminho({ ...autorizado, flags: [] }, caminho)).toBe(false);
+  expect(podeAcessarCaminho({ ...autorizado, abas: ["cadastros"] }, caminho)).toBe(false);
+  expect(podeAcessarCaminho({ ...autorizado, areas: ["pecuaria"] }, caminho)).toBe(false);
+});

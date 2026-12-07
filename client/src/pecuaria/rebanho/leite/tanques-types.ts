@@ -24,6 +24,8 @@ export interface MedicaoGeral {
   natureza: "COMERCIAL" | "NAO_COMERCIAL" | "COLOSTRO";
   animaisOrigem: string[];
   responsavel: string;
+  /** Pessoa da fazenda responsável (#404); nulo para alguém de fora ou registro antigo. */
+  responsavelUsuarioId?: number | null;
   observacao: string | null;
   versao: number;
   entradaId: string | null;

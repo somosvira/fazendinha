@@ -26,6 +26,12 @@ export const ROTULO_MES = (mes: string) => {
   return `${nomes[Number(m) - 1] ?? m}/${ano}`;
 };
 
+export function rotuloSaldoContas(dto: RelatorioGerencialDTO, rotuloCompleto: string) {
+  if (!dto.saldoContas?.somenteSitiosModoContas) return rotuloCompleto;
+  const sitios = dto.saldoContas.nomesSitiosComContas?.join(", ");
+  return sitios ? `Saldo dos sítios com contas · ${sitios}` : "Saldo dos sítios com contas";
+}
+
 type Celula = string | number | null | undefined;
 const numero = (n: number) => n.toFixed(2).replace(".", ",");
 const celula = (v: Celula) => (v == null ? '""' : `"${(typeof v === "number" ? numero(v) : String(v)).replaceAll('"', '""')}"`);
@@ -36,7 +42,11 @@ function tabelasDaSecao(id: SecaoId, dto: RelatorioGerencialDTO): string[][] | n
     case "resumo": {
       const r = dto.resumo;
       const rows: string[] = [linha("Indicador", "Valor")];
-      if (r.entradas != null) rows.push(linha("Entradas realizadas", r.entradas), linha("Saídas realizadas", r.saidas), linha("Resultado do período", r.resultado), linha("Saldo das contas no fim do período", r.saldoContasFinal), linha("Lançamentos realizados", String(r.nLancamentos ?? 0)));
+      if (r.entradas != null) {
+        rows.push(linha("Entradas realizadas", r.entradas), linha("Saídas realizadas", r.saidas), linha("Resultado do período", r.resultado));
+        if (r.saldoContasFinal != null) rows.push(linha(rotuloSaldoContas(dto, "Saldo das contas no fim do período"), r.saldoContasFinal));
+        rows.push(linha("Lançamentos realizados", String(r.nLancamentos ?? 0)));
+      }
       if (r.aPagar != null) rows.push(linha("Previsto — a pagar", r.aPagar), linha("Previsto — a receber", r.aReceber));
       return [rows];
     }

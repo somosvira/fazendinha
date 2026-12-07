@@ -14,6 +14,7 @@ describe("VENDA conhecida com custo do leite pendente", () => {
     const produtoId = id(1);
     const tx = {
       $executeRaw: vi.fn(),
+      propriedade: { findUnique: vi.fn(async () => ({ modoFinanceiro: "CONTAS", bancosReferencia: [] })) },
       periodoFinanceiro: { findUnique: vi.fn(async () => null) },
       parceiro: { findFirst: vi.fn(async () => ({ id: id(2), tipo: "CLIENTE", papeis: [] })) },
       produto: { findMany: vi.fn(async () => [{ id: produtoId, unidade: "L", ativo: true, rastrearPartidas: false, categoriaId: null, centrosCusto: [] }]) },

@@ -34,6 +34,7 @@ export type Gestacao = {
   sexoFetal?: string | null;
   previsaoParto?: string | null;
   tentativaId?: string | null;
+  temTentativaVinculada?: boolean;
   tipoEncerramento?:string|null;motivoEncerramento?:string|null;
   causaClinica?: { estado: "DESCONHECIDA" | "SUSPEITA" | "CONFIRMADA"; descricao?: string; evidencias?: string[] } | null;
 };
@@ -91,6 +92,7 @@ export type CamposParto = {
 export type AnimalReprodutivo = ContextoTemporalAnimal & {
   /** Presença de fatos, papéis, protocolos ou vínculos reprodutivos; não é liberação clínica. */
   temHistoricoReprodutivo?: boolean;
+  propriedadeId?: number | null;
   animalId: string;
   brinco: string;
   nome: string | null;
@@ -104,6 +106,9 @@ export type AnimalReprodutivo = ContextoTemporalAnimal & {
   motivosInclusao?: string[];
   partos: number;
   tentativasCiclo: number;
+  partosAntesDaEntrada?: number;
+  totalPartosHistorico?: number;
+  saldoSemDetalhe?: number;
   resumoAcompanhamento?: {
     dataReferencia: string;
     tentativas: number;
@@ -114,6 +119,7 @@ export type AnimalReprodutivo = ContextoTemporalAnimal & {
   restricoes: Restricao[];
 };
 export type FatoReprodutivo = CamposParto & {
+  idadeEmbriaoDias?: number | null;
   versao?: number;
   vinculosPesagem?: Array<{ id: string; sujeito: "MATRIZ" | "CRIA"; criaId: string | null; revogadoEm: string | null; pesagem: { id: string; data: string; pesoKg: number | string } }>;
   ocorrenciasRetencaoPlacenta?: Array<{ id: string; animalId: string; inicio: string; fim: string | null; status: string; doenca: { id: string; nome: string } }>;
@@ -136,6 +142,11 @@ export type FatoReprodutivo = CamposParto & {
   ciclo?: number;
   ordem?: number;
   gestacaoId?: string | null;
+  tentativaId?: string | null;
+  tentativaConfirmadaId?: string | null;
+  tentativaDesconhecida?: boolean;
+  previsaoPartoNaData?: string | null;
+  incluidoSaldoAnterior?: boolean;
   materialId?: string | null;
   propriedadeId?: number | null;
   quantidade?: string | number | null;
@@ -145,14 +156,18 @@ export type FatoReprodutivo = CamposParto & {
   valorProdutoAtribuido?: string | null;
   valorServicoAtribuido?: string | null;
   responsavel?: string | null;
+  /** Tentativa: pessoa da fazenda escolhida como responsável (#404); nulo para alguém de fora ou registro antigo. */
+  responsavelUsuarioId?: number | null;
   observacao?: string | null;
   criadoEm?: string;
   criadoPorId?: number | null;
   geneticaSnapshot?: {
-    mae?: { id: string; nome: string | null; externo: boolean };
-    pai?: { id: string; nome: string | null; externo: boolean };
+    mae?: { id: string; nome: string | null; brinco?: string; codigo?: string | null; externo: boolean };
+    pai?: { id: string; nome: string | null; brinco?: string; codigo?: string | null; externo: boolean };
     receptoraId?: string | null;
-    material?: { id: string; tipo: string; produtoId: string } | null;
+    receptora?: { id: string; brinco: string; nome?: string | null } | null;
+    justificativaSemOrigem?: string | null;
+    material?: { id: string; tipo: string; nome?: string; nomeProduto?: string | null; produtoId: string | null; partida?: { numero?: string; codigo?: string } | null } | null;
     ultimoPartoId?: string | null;
   };
   crias?: Array<{
@@ -215,10 +230,12 @@ export type SituacaoInicialInput = FatoBase & {
   aptaDesde?: string | null;
 };
 export type TentativaInput = FatoBase & {
+  idadeEmbriaoDias?: number;
   motivoQuantidadeExcepcional?: string;
   tipo: "IA" | "TE" | "COBERTURA";
   origem: "ESTOQUE" | "SERVICO" | "DOCUMENTADA";
   materialId?: string;
+  produtoId?: string;
   touroId?: string;
   touroExternoId?: string;
   quantidade?: number;
@@ -226,15 +243,20 @@ export type TentativaInput = FatoBase & {
   operacaoServicoId?: string;
   valorServicoAtribuido?: string;
   responsavel?: string;
+  /** Pessoa da fazenda responsável (#404); sem ela, `responsavel` é o nome de alguém de fora. */
+  responsavelUsuarioId?: number;
   observacao?: string;
   justificativaSemOrigem?: string;
   cienciaValidadeDesconhecida?: boolean;
   cienciaSanitaria?: boolean;
+  revisaoSanitaria?: string;
   documentacaoExcepcional?: boolean;
   motivoDocumentacaoExcepcional?: string;
 };
 export type AvaliacaoInput = FatoBase & CamposAvaliacaoContextual & {
+  revisaoPrevisao?: string;
   responsavel?: string | null;
+  responsavelUsuarioId?: number;
   demandaAcompanhamentoId?:string;
   formatoExameHash?: string;
   finalidade?: "DIAGNOSTICO" | "RECONFIRMACAO" | "SEXAGEM";
@@ -262,6 +284,7 @@ export type AvaliacaoInput = FatoBase & CamposAvaliacaoContextual & {
   motivoVinculoDesconhecido?: string;
 };
 export type CriaInput = {
+  animalExistenteId?: string;
   viva: boolean;
   sexo: "F" | "M";
   aptidao: Aptidao;
@@ -271,6 +294,11 @@ export type CriaInput = {
   pesoKg?: number;
 };
 export type PartoInput = FatoBase & CamposParto & {
+  previsaoPartoConferida?: string | null;
+  tentativaConfirmadaId?: string;
+  semTentativa?: true;
+  declaracaoId?: string;
+  declaracaoVersao?: number;
   escoreMatriz?: EscorePartoInput;
   gestacaoId?: string;
   tipo?: "NORMAL" | "DISTOCICO" | "ABORTO" | "NATIMORTO" | "NASCIMENTO";
@@ -284,9 +312,11 @@ export async function reqV4<T>(
   body?: object,
   method = "POST",
   propriedadeId?: number,
+  signal?: AbortSignal,
 ): Promise<T> {
   const resposta = await fetch(`/api/pecuaria/rebanho${path}`, {
     method: body ? method : "GET",
+    signal,
     headers: { ...comPropriedade(body ? { "content-type": "application/json" } : {}),
       ...(propriedadeId ? { "X-Propriedade-Id": String(propriedadeId) } : {}),
     },
@@ -307,8 +337,18 @@ export const obterReproducao = (animalId?: string, propriedadeId?: number) =>
     `/reproducao${animalId ? `?animalId=${encodeURIComponent(animalId)}` : ""}`,
     undefined, "GET", propriedadeId,
   );
+export type ParametrosPrevisaoParto = { duracaoGestacaoDias: number; idadeEmbriaoReferenciaDias: number };
+export const obterConfiguracaoPrevisaoParto = (propriedadeId: number, signal?: AbortSignal) =>
+  reqV4<ParametrosPrevisaoParto>("/reproducao/configuracao-previsao-parto", undefined, "GET", propriedadeId, signal);
+export const salvarConfiguracaoPrevisaoParto = (propriedadeId: number, parametros: ParametrosPrevisaoParto) =>
+  reqV4<ParametrosPrevisaoParto>("/reproducao/configuracao-previsao-parto", { ...parametros, propriedadeId }, "PUT", propriedadeId);
 export const registrarTentativa = (input: TentativaInput) =>
   reqV4<FatoReprodutivo>("/reproducao/tentativas", input);
+export type ReprodutorInterno = { id: string; brinco: string };
+export function listarReprodutoresInternos(animalId: string, data: string, propriedadeId: number, signal: AbortSignal) {
+  const query = new URLSearchParams({ animalId, data, propriedadeId: String(propriedadeId) });
+  return reqV4<ReprodutorInterno[]>(`/reproducao/tentativas/reprodutores-internos?${query}`, undefined, "GET", propriedadeId, signal);
+}
 export const registrarAvaliacao = (input: AvaliacaoInput) =>
   reqV4<FatoReprodutivo>("/reproducao/avaliacoes", input);
 export const registrarParto = (input: PartoInput) =>

@@ -1,3 +1,4 @@
+import { resolverResponsavelTx } from "../responsaveis/responsaveis.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../../db.js";
 import { auditar, hojeFazendaDate, RebanhoError, travarAnimais } from "../rebanho/regras.js";
@@ -101,7 +102,7 @@ export async function registrarQualidadeTx(tx: Prisma.TransactionClient, input: 
       const resultados = validarObservacoesExame(tipo.campos, input.resultados, input.resultados.length > 0);
       let exameAnimalId: string | null = null;
       if (input.sujeito.tipo === "ANIMAL") {
-        const dadosExame = { animalId: input.sujeito.animalId, propriedadeId: input.propriedadeId, tipoExameId: tipo.id, data: input.data, resultados: input.resultados, responsavel: input.responsavel };
+        const dadosExame = { animalId: input.sujeito.animalId, propriedadeId: input.propriedadeId, tipoExameId: tipo.id, data: input.data, resultados: input.resultados, responsavel: input.responsavel, responsavelUsuarioId: input.responsavelUsuarioId };
         const exame = historico ? await registrarExameTx(tx, dadosExame, usuarioId, true, historico) : await registrarExameTx(tx, dadosExame, usuarioId, true);
         exameAnimalId = exame.id;
         await tx.exameAnimal.update({ where: { id: exame.id }, data: { finalidades: ["QUALIDADE_LEITE"], finalidadePrincipal: "QUALIDADE_LEITE", anotacaoOriginal: input.anotacaoOriginal ?? null } });
@@ -117,7 +118,7 @@ export async function registrarQualidadeTx(tx: Prisma.TransactionClient, input: 
         dataRecebimentoLaudo: input.dataRecebimentoLaudo ? dia(input.dataRecebimentoLaudo) : null,
         origemColetiva: sujeito.tipo === "COLETIVO" ? sujeito.origem : null, entradaId: sujeito.tipo === "COLETIVO" ? sujeito.entradaId ?? null : null,
         formatoSnapshot: coletivo ? { nome: tipo.nome, tipoResultado: "MULTIPLO", versao: tipo.versaoFormato, campos: tipo.campos } : Prisma.DbNull,
-        realizacao: resultados.length ? "REALIZADO" : "COLETA_REGISTRADA", responsavel: input.responsavel, anotacaoOriginal: input.anotacaoOriginal,
+        realizacao: resultados.length ? "REALIZADO" : "COLETA_REGISTRADA", ...(await resolverResponsavelTx(tx, input)), anotacaoOriginal: input.anotacaoOriginal,
         criadoPorId: usuarioId, ...(coletivo ? { resultados: { create: resultados.map(r => ({ ...r, criadoPorId: usuarioId })) } } : {}),
       } });
       await auditar(tx, { entidade: "AmostraQualidadeLeite", entidadeId: criado.id, propriedadeId: input.propriedadeId,

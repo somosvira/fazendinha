@@ -1,3 +1,4 @@
+import { resolverResponsavelExigidoTx } from "../responsaveis/responsaveis.js";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { baixarLeiteTx, classificarEntradaLeiteTx, estornarBaixaLeiteTx, saldosOrigensLeiteTx, valoresMovimentosLeiteTx } from "../../estoque/leite.js";
@@ -246,7 +247,7 @@ export async function registrarRetiradaColostro(input: RetiradaColostroInput, us
       const lote = await tx.loteColostro.create({ data: { propriedadeId: dados.propriedadeId, partoId: parto.id, matrizId: parto.animalId,
         data, ocorridoEm: horario.ocorridoEm, horarioEstimado: horario.horarioEstimado, primeiraRetirada: dados.primeiraRetirada,
         quantidadeLitros: D(dados.quantidadeLitros), medicaoGeralId: medicaoId, entradaId, origemFisicaSnapshot: origemFisica,
-        chave: dados.chave, hash: hashDados(dados), responsavel: dados.responsavel, observacao: dados.observacao, criadoPorId: usuarioId } });
+        chave: dados.chave, hash: hashDados(dados), ...(await resolverResponsavelExigidoTx(tx, dados)), observacao: dados.observacao, criadoPorId: usuarioId } });
       await auditar(tx, { entidade: "LoteColostro", entidadeId: lote.id, animalId: parto.animalId, propriedadeId: dados.propriedadeId, usuarioId, acao: "REGISTRO", depois: lote });
       return { id: lote.id };
     });
@@ -317,7 +318,7 @@ export async function registrarBrixColostro(id: string, input: BrixColostroInput
       const amostra = await tx.amostraQualidadeLeite.create({ data: { propriedadeId: dados.propriedadeId, data,
         sujeito: "COLOSTRO", origemColostroId: origem.id, tipoExameId: formato.tipoExameId,
         formatoSnapshot: json({ nome: formato.tipoExame.nome, tipoResultado: "MULTIPLO", versao: formato.tipoExame.versaoFormato, campos, politicaBrix }),
-        realizacao: resultados.length ? "REALIZADO" : "COLETA_REGISTRADA", responsavel: dados.responsavel,
+        realizacao: resultados.length ? "REALIZADO" : "COLETA_REGISTRADA", ...(await resolverResponsavelExigidoTx(tx, dados)),
         anotacaoOriginal: dados.anotacaoOriginal, criadoPorId: usuarioId,
         resultados: { create: resultados.map(r => ({ ...r, criadoPorId: usuarioId })) } } });
       await tx.origemColostro.update({ where: { id, versao: dados.versaoEsperada }, data: { versao: { increment: 1 } } });
@@ -400,7 +401,7 @@ export async function destinarColostro(id: string, input: DestinacaoColostroInpu
       const custo = await custoRetiradaTx(tx, origem, dados.crias.reduce((s, c) => s.plus(c.quantidadeLitros), D(0)));
       const criado = await tx.destinacaoColostro.create({ data: { propriedadeId: dados.propriedadeId, origemId: origem.id, data,
         ocorridoEm: horario.ocorridoEm, horarioEstimado: horario.horarioEstimado, chave: dados.chave, hash: hashDados(dados),
-        responsavel: dados.responsavel, observacao: dados.observacao, criadoPorId: usuarioId } });
+        ...(await resolverResponsavelExigidoTx(tx, dados)), observacao: dados.observacao, criadoPorId: usuarioId } });
       const fornecimentosCriados: string[] = [];
       for (const cria of dados.crias) {
         const contexto = await conferirCriaTx(tx, cria.criaId, dados.propriedadeId, data, horario);
@@ -414,7 +415,7 @@ export async function destinarColostro(id: string, input: DestinacaoColostroInpu
         } else {
           fornecimentoId = (await registrarColostroTx(tx, { chave: randomUUID(), propriedadeId: dados.propriedadeId, criaId: cria.criaId,
             data: dados.data, ocorridoEm: dados.ocorridoEm, horarioEstimado: dados.horarioEstimado, quantidade: cria.quantidadeLitros,
-            unidade: "L", tipo: cria.tipo, forma: cria.forma, responsavel: dados.responsavel, observacao: dados.observacao }, usuarioId)).id;
+            unidade: "L", tipo: cria.tipo, forma: cria.forma, responsavel: dados.responsavel, responsavelUsuarioId: dados.responsavelUsuarioId, observacao: dados.observacao }, usuarioId)).id;
           fornecimentosCriados.push(fornecimentoId);
         }
         const movimento = await baixarOrigemTx(tx, origem, D(cria.quantidadeLitros), data, usuarioId, `Colostro à cria ${contexto.animalId}; destino ${criado.id}`);
@@ -477,7 +478,7 @@ export async function enriquecerColostro(input: EnriquecimentoColostroInput, usu
         if (entrada.unidadeId) await conferirUnidadeTx(tx, origem, entrada.unidadeId, data, horario.ocorridoEm);
       }
       const preparo = await tx.preparoColostro.create({ data: { propriedadeId: dados.propriedadeId, data, ocorridoEm: horario.ocorridoEm,
-        volumeFinalLitros: D(dados.volumeFinalLitros), chave: dados.chave, hash: hashDados(dados), responsavel: dados.responsavel,
+        volumeFinalLitros: D(dados.volumeFinalLitros), chave: dados.chave, hash: hashDados(dados), ...(await resolverResponsavelExigidoTx(tx, dados)),
         observacao: dados.observacao, snapshot: json({ custosOrigens, horarioEstimado: horario.horarioEstimado, insumosInformados: dados.insumos }), criadoPorId: usuarioId } });
       const atualizadas = new Set<string>();
       for (const entrada of dados.origens) {

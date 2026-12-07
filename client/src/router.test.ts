@@ -95,6 +95,8 @@ describe("roteamento da pecuária", () => {
     expect(isSubrotaFinanceira("relatorio", "/financeiro/relatorios")).toBe(false);
   });
   it("publica contas e extratos como uma área financeira própria", () => {
+    expect(tabToPath("balanco")).toBe("/financeiro/balanco");
+    expect(pathToTab("/financeiro/balanco")).toBe("balanco");
     expect(tabToPath("caixinha")).toBe("/financeiro/contas");
     expect(pathToTab("/financeiro/contas")).toBe("caixinha");
     expect(pathToTab("/caixinha")).toBe("caixinha");

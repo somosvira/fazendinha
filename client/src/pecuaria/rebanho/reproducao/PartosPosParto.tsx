@@ -1,3 +1,4 @@
+import { RegistrarPartoConferido } from "./RegistrarPartoConferido";
 import { PartosPrevistos } from "./PartosPrevistos";
 import { IdentificacaoReproducao, LinkReproducao } from "./ConsultaReproducaoUI";
 import { useFiltrosTabelaLocal } from "@/financeiro/useFiltrosTabelaLocal";
@@ -7,7 +8,7 @@ import { useEffect, useState } from "react";
 import { DateRangePicker } from "../../../components/DateRangePicker";
 import { Button, ErrorBox, Panel, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { formatBRDateISO } from "../../../lib/hoje";
-import { reqV4 } from "./api";
+import { obterReproducao, reqV4, type PainelReprodutivo } from "./api";
 import { type SnapshotRelatorioPartos } from "./RelatorioPartos";
 import { Paginacao } from "../ui";
 import { usePeriodoConsulta } from "./periodo-consulta";
@@ -15,7 +16,7 @@ import { EsqueletoTabela } from "../../../components/Esqueleto";
 import { ICONES_TABELA } from "../../../components/iconesTabela";
 
 /** `propriedadeId` null = Consolidado: partos de todos os sítios, com a coluna Sítio. */
-export function PartosPosParto({ propriedadeId }: { propriedadeId: number | null }) {
+export function PartosPosParto({ propriedadeId, podeLancar = false }: { propriedadeId: number | null; podeLancar?: boolean }) {
   const periodo = usePeriodoConsulta("partos");
   const [snapshot, setSnapshot] = useState<SnapshotRelatorioPartos | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -24,6 +25,17 @@ export function PartosPosParto({ propriedadeId }: { propriedadeId: number | null
   const [pagina,setPagina]=useState(()=>Math.max(1,Math.floor(Number(new URLSearchParams(window.location.search).get("partosPagina"))||1)));
   useEffect(()=>{const restaurar=()=>setPagina(Math.max(1,Math.floor(Number(new URLSearchParams(window.location.search).get("partosPagina"))||1)));window.addEventListener("popstate",restaurar);return()=>window.removeEventListener("popstate",restaurar);},[]);
   useEffect(()=>{const url=new URL(window.location.href);pagina>1?url.searchParams.set("partosPagina",String(pagina)):url.searchParams.delete("partosPagina");window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash);},[pagina]);
+  const [registro, setRegistro] = useState<{ sitio: number; painel: PainelReprodutivo; animalId?: string }>();
+  const [abrindo, setAbrindo] = useState(false);
+  const [erroRegistro, setErroRegistro] = useState("");
+  async function abrirRegistro() {
+    if (!propriedadeId || abrindo) return;
+    setAbrindo(true);
+    setErroRegistro("");
+    try { setRegistro({ sitio: propriedadeId, painel: await obterReproducao(undefined, propriedadeId) }); }
+    catch (e) { setErroRegistro(e instanceof Error ? e.message : "Não foi possível consultar as matrizes."); }
+    finally { setAbrindo(false); }
+  }
   const assinatura = `${propriedadeId}:${periodo.inicio}:${periodo.fim}`;
   const [consultaCarregada, setConsultaCarregada] = useState("");
   useEffect(() => {
@@ -48,8 +60,14 @@ export function PartosPosParto({ propriedadeId }: { propriedadeId: number | null
   const partos = consulta.filtrar(visivel?.partos ?? []).filter(p=>`${p.matriz.brinco} ${p.matriz.nome??""}`.toLocaleLowerCase("pt-BR").includes(busca.toLocaleLowerCase("pt-BR"))).sort((a, b) => b.data.localeCompare(a.data) || b.id.localeCompare(a.id));
   const paginas=Math.max(1,Math.ceil(partos.length/20)),atual=Math.min(pagina,paginas);
   return <div className="space-y-5">
-    {propriedadeId != null && <PartosPrevistos propriedadeId={propriedadeId}/>}
-    <section aria-label="Partos e pós-parto" className="space-y-4"><div className="repro-consulta-titulo"><h2>Partos e pós-parto</h2></div>
+    {propriedadeId != null && <PartosPrevistos key={`${propriedadeId}:${revisao}`} propriedadeId={propriedadeId}
+      onRegistrar={podeLancar ? (animalId, painel) => setRegistro({ sitio: propriedadeId, painel, animalId }) : undefined}/>}
+    <section aria-label="Partos e pós-parto" className="space-y-4"><div className="repro-consulta-titulo flex flex-wrap items-center justify-between gap-3"><h2>Partos e pós-parto</h2>
+      {podeLancar && propriedadeId != null && <Button disabled={abrindo} onClick={() => void abrirRegistro()}>{abrindo ? "Consultando matrizes…" : "Registrar parto"}</Button>}
+    </div>
+    <ErrorBox erro={erroRegistro} />
+    {registro && registro.sitio === propriedadeId && podeLancar && <RegistrarPartoConferido propriedadeId={registro.sitio} painel={registro.painel} animalInicial={registro.animalId}
+      onFechar={() => setRegistro(undefined)} onSalvo={() => { setRegistro(undefined); setRevisao(v => v + 1); }} />}
     <BarraConsulta campos={consulta.campos} edicaoFiltros={consulta.edicao} criterios={consulta.criterios} resumo={visivel ? <span>{partos.length} de {visivel.totalPartos} partos no período</span> : undefined}>
 
       <BuscaLista rotulo="Buscar matriz" placeholder="Brinco ou nome da matriz" valor={busca} onChange={buscar}/>

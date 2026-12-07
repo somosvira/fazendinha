@@ -2,14 +2,16 @@ import { preferirTabelas } from "@/lib/visualizacao.fixture";
 import { abrirFiltrosConsulta, alterarControle, alterarFiltroAdicional, aplicarFiltrosConsulta } from "../lib/controles.fixture";
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { ContasFinanceiras } from "./ContasFinanceiras";
-import { obterConfiguracoesFinanceiras, obterExtratoConta, obterExtratoGeral, transferir } from "./novo-api";
+import { EVENTO_CONFIGURACAO_GASTOS, obterCoberturaModosFinanceiros, obterConfiguracoesFinanceiras, obterExtratoConta, obterExtratoGeral, transferir } from "./novo-api";
+import { PrivacidadeFinanceiraContexto, useCoberturaFinanceira } from "./privacidadeFinanceira";
 import { uid } from "../lib/uid.fixture";
 
 vi.mock("./novo-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./novo-api")>()),
   obterConfiguracoesFinanceiras: vi.fn(),
+  obterCoberturaModosFinanceiros: vi.fn(),
   obterExtratoConta: vi.fn(),
   obterExtratoGeral: vi.fn().mockResolvedValue([]),
   transferir: vi.fn(),
@@ -260,3 +262,58 @@ it("retorna à aba do extrato com período e movimento preservados", async () =>
 
 // A consulta continua disponível em tabela; estes cenários verificam suas colunas e comandos.
 beforeEach(preferirTabelas);
+
+it("oculta o sítio alterado no Consolidado enquanto mantém o outro e ignora a resposta antiga", async () => {
+  const config = await obterConfiguracoesFinanceiras();
+  config.contas = config.contas.slice(0, 2).map((conta, indice) => ({ ...conta, propriedadeId: indice + 1 }));
+  config.contas[1].ultimaOperacao = { tipo: "PAGAMENTO", descricao: "Último pagamento cruzado", data: "2026-12-05", propriedadeId: 1 };
+  vi.mocked(obterConfiguracoesFinanceiras).mockResolvedValue(config);
+  const modosIniciais = { modosPorPropriedade: { 1: "CONTAS", 2: "CONTAS" } } as const;
+  const modosAtualizados = { modosPorPropriedade: { 1: "GASTOS", 2: "CONTAS" } } as const;
+  let responderAntiga!: (dados: typeof modosIniciais) => void;
+  let responderAtual!: (dados: typeof modosAtualizados) => void;
+  vi.mocked(obterCoberturaModosFinanceiros)
+    .mockResolvedValueOnce(modosIniciais)
+    .mockImplementationOnce(() => new Promise(resolve => { responderAntiga = resolve; }))
+    .mockImplementationOnce(() => new Promise(resolve => { responderAtual = resolve; }));
+
+  function Tela() {
+    const privacidade = useCoberturaFinanceira("usuario", 0);
+    return <PrivacidadeFinanceiraContexto.Provider value={privacidade}><ContasFinanceiras onNav={vi.fn()} /></PrivacidadeFinanceiraContexto.Provider>;
+  }
+
+  render(<Tela />);
+  const saldo = () => within(screen.getByRole("region", { name: "Saldo geral atual" }));
+  const contaA = () => screen.queryAllByRole("link", { name: "Ver conta Banco principal" })[0] ?? null;
+  const contaB = () => screen.queryAllByRole("link", { name: "Ver conta Caixa auxiliar" })[0] ?? null;
+  await waitFor(() => expect(contaA()).toBeTruthy());
+  expect(contaB()).toBeTruthy();
+  expect(saldo().getByText(/150,00/)).toBeTruthy();
+  expect(screen.queryAllByText("Último pagamento cruzado").length).toBeGreaterThan(0);
+
+  const secao = screen.getByRole("region", { name: "Contas" });
+  await alterarFiltroAdicional("Filtrar por instituição", "Banco A", secao);
+  expect(within(secao).getByText("Instituição: Banco A")).toBeTruthy();
+
+  // Uma consulta anterior à mudança pode concluir depois do aviso.
+  act(() => window.dispatchEvent(new CustomEvent(EVENTO_CONFIGURACAO_GASTOS, { detail: { propriedadeId: 1, modo: "CONTAS" } })));
+  act(() => window.dispatchEvent(new StorageEvent("storage", {
+    key: EVENTO_CONFIGURACAO_GASTOS,
+    newValue: JSON.stringify({ propriedadeId: 1, modo: "GASTOS" }),
+  })));
+  expect(contaA()).toBeNull();
+  expect(contaB()).toBeTruthy();
+  expect(saldo().getByText(/50,00/)).toBeTruthy();
+  expect(screen.queryAllByText("Último pagamento cruzado")).toHaveLength(0);
+  expect(within(secao).queryByText("Instituição: Banco A")).toBeNull();
+
+  await act(async () => responderAtual(modosAtualizados));
+  await act(async () => responderAntiga(modosIniciais));
+
+  expect(contaA()).toBeNull();
+  expect(contaB()).toBeTruthy();
+  expect(saldo().queryByText(/150,00/)).toBeNull();
+  expect(screen.queryAllByText("Último pagamento cruzado")).toHaveLength(0);
+  expect(saldo().getByText(/50,00/)).toBeTruthy();
+  expect(vi.mocked(obterCoberturaModosFinanceiros).mock.calls[1]?.[0]?.aborted).toBe(true);
+});

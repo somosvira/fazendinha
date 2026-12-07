@@ -11,6 +11,7 @@ import { recuperarRequisicaoTx, guardarRequisicaoTx } from "../requisicoes.js";
 import { prepararAplicacaoTx, criarAplicacaoTx, travarOrigensAplicacoesTx } from "../sanidade/aplicacoes.js";
 import { conferirConsumosExecucaoTx } from "../sanidade/execucao-etapas.js";
 import { prepararExecucaoTarefaTx, executarTarefaTx } from "../reproducao/iatf.js";
+import { produtosEstoqueTentativasTx } from "../reproducao/material-tentativa.js";
 import { exigeMotivoExecucao } from "../desvios.calc.js";
 import { execucaoProtocoloSchema, confirmarExecucaoProtocoloSchema, paginaExecucaoSchema, type ExecucaoProtocoloInput, type ItemExecucaoProtocolo, type FatoReciboProtocolo } from "./execucao.schemas.js";
 import { hashExecucaoProtocolo, paginaExecucao } from "./execucao.calc.js";
@@ -34,12 +35,12 @@ export async function travarOrigensExecucaoProtocoloTx(tx:Tx,itens:ItemExecucaoP
   await travarAnimais(tx,itens.map(i=>i.animalId));
   // A trava de valorização é a primeira trava de produto dos dois executores.
   // Uma visita com aplicação e IA precisa ordenar o conjunto das duas famílias.
-  if(aplicacoes.length&&clinicos.some(i=>i.tipo==="TENTATIVA"&&i.materialId)) {
-    const materiais=await tx.materialGenetico.findMany({where:{id:{in:clinicos.flatMap(i=>i.tipo==="TENTATIVA"&&i.materialId?[i.materialId]:[])}},select:{produtoId:true}});
-    await travarValorizacaoTx(tx,[...new Set([...aplicacoes.flatMap(i=>i.produtoId?[i.produtoId]:[]),...materiais.map(m=>m.produtoId)])].sort());
+  const produtosGeneticos=await produtosEstoqueTentativasTx(tx,clinicos.filter(i=>i.tipo==="TENTATIVA"));
+  if(aplicacoes.length&&produtosGeneticos.length) {
+    await travarValorizacaoTx(tx,[...aplicacoes.flatMap(i=>i.produtoId?[i.produtoId]:[]),...produtosGeneticos]);
   }
   await travarOrigensAplicacoesTx(tx,aplicacoes);
-  if(clinicos.length)await travarOrigensExecucaoClinicaTx(tx,clinicos,false);
+  if(clinicos.length)await travarOrigensExecucaoClinicaTx(tx,clinicos,produtosGeneticos,false);
   // Serviços também podem ser compartilhados entre ações/famílias na visita.
   const contextos=tarefas??await tx.tarefaProtocolo.findMany({where:{id:{in:itens.map(i=>i.tarefaId)}},select:{execucao:{select:{operacaoServicoId:true}}}});
   const servicos=[...new Set([...itens.flatMap(i=>"operacaoServicoId" in i&&i.operacaoServicoId?[i.operacaoServicoId]:[]),...contextos.flatMap(t=>t.execucao.operacaoServicoId?[t.execucao.operacaoServicoId]:[])])].sort();

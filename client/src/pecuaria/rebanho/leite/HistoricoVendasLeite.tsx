@@ -8,6 +8,7 @@ import type { ConfiguracoesFinanceiras } from "../../../financeiro/novo-api";
 import { consultarLeite, registrarLeite } from "./operacoes-api";
 import { formatarLitros } from "./modelo";
 import { DialogComercialLeite } from "./ComercialConsultaLeite";
+import { RecebimentoLeite, useRecebimentoLeite } from "./RecebimentoLeite";
 import { lerValorCorrecao, nomeEstadoVenda, type VendaLeiteHistorico, type VendasLeiteHistorico } from "./vendas-types";
 import "./operacoes.css";
 import { Empty } from "@/financeiro/financeiro-ui";
@@ -44,14 +45,14 @@ export function HistoricoVendasLeite({ produtoId, data, de, operacaoInicial, pro
         { chave: "comprador", titulo: "Comprador", celula: v => v.parceiroNome ?? "Comprador não informado" },
         { chave: "volume", titulo: "Retirado", alinhamento: "direita", celula: v => formatarLitros(Number(v.quantidadeLitros)) },
         { chave: "estado", titulo: "Situação", celula: v => nomeEstadoVenda(v.estadoFinanceiro) },
-        { chave: "acoes", titulo: "Ações", acoes: true, celula: v => <><Button variant="outline" onClick={() => { setSelecionada(v); setCorrigir(false); }}>Ver venda #{v.numero}</Button>{podeLancar && corrigivel(v) && <Button variant="outline" disabled={!config} onClick={() => { setSelecionada(v); setCorrigir(true); }}>Corrigir venda #{v.numero}</Button>}</> },
+        { chave: "acoes", titulo: "Ações", acoes: true, celula: v => <><Button variant="outline" onClick={() => { setSelecionada(v); setCorrigir(false); }}>Ver venda #{v.numero}</Button>{podeLancar && propriedadeId !== null && corrigivel(v) && <Button variant="outline" disabled={!config} onClick={() => { setSelecionada(v); setCorrigir(true); }}>Corrigir venda #{v.numero}</Button>}</> },
       ]} />
       {!linhas.length && <Empty>Nenhuma venda registrada para o filtro no período.</Empty>}
       <Paginacao pagina={pagina} totalPaginas={Math.max(1,Math.ceil(historico.total / historico.porPagina))} total={historico.total} porPagina={historico.porPagina} rotulo="Paginação de versões comerciais" substantivo="versões" idSelect="pagina-versoes-leite" onPagina={setPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} />
     </>}
     {aviso && <p role="status">{aviso}</p>}
     <DialogComercialLeite titulo={corrigir ? `Corrigir venda #${selecionada?.numero}` : `Venda #${selecionada?.numero}`} aberto={!!selecionada} onFechar={() => setSelecionada(null)}>
-      {selecionada && <>{corrigir && podeLancar && config && corrigivel(selecionada) ? <FormularioCorrecao key={`${selecionada.operacaoId}:${selecionada.versaoComercial}`} venda={selecionada} propriedadeId={propriedadeId} config={config} aoCancelar={() => setSelecionada(null)} aoSalvar={() => { setSelecionada(null); setAviso("Correção comercial confirmada. Os litros e a saída física única foram preservados."); setAtualizacao(r => r + 1); onMudou(); }} /> : <>
+      {selecionada && <>{corrigir && podeLancar && propriedadeId !== null && config && corrigivel(selecionada) ? <FormularioCorrecao key={`${propriedadeId}:${selecionada.operacaoId}:${selecionada.versaoComercial}`} venda={selecionada} propriedadeId={propriedadeId} config={config} aoCancelar={() => setSelecionada(null)} aoSalvar={() => { setSelecionada(null); setAviso("Correção comercial confirmada. Os litros e a saída física única foram preservados."); setAtualizacao(r => r + 1); onMudou(); }} /> : <>
         <dl className="leite-comercial-fatos"><div><dt>Valor total</dt><dd>{dinheiro(selecionada.valorTotal)}</dd></div><div><dt>Recebido confirmado</dt><dd>{dinheiro(selecionada.valorRecebidoConfirmado)}</dd></div><div><dt>Saída física preservada</dt><dd>{formatarLitros(Number(selecionada.quantidadeLitros))}</dd></div><div><dt>Estado financeiro</dt><dd>{nomeEstadoVenda(selecionada.estadoFinanceiro)}</dd></div></dl>
         {selecionada.motivoCorrecao && <p>Motivo registrado: {selecionada.motivoCorrecao}</p>}{selecionada.motivoBloqueio && <p>{selecionada.motivoBloqueio}</p>}
         {["RECEBIDA","PARCIAL"].includes(selecionada.estadoFinanceiro) && !selecionada.podeCorrigir && <p>A regularização dos recebimentos deve ser feita explicitamente no Financeiro. Esta tela não devolve dinheiro nem litros automaticamente.</p>}
@@ -68,7 +69,7 @@ export function FormularioCorrecao({
   aoSalvar,
 }: {
   venda: VendaLeiteHistorico;
-  propriedadeId: number | null;
+  propriedadeId: number;
   config: ConfiguracoesFinanceiras;
   aoCancelar: () => void;
   aoSalvar: () => void;
@@ -76,7 +77,7 @@ export function FormularioCorrecao({
   const [valor, setValor] = useState(venda.valorTotal);
   const [parceiro, setParceiro] = useState(venda.parceiroId ?? "");
   const [condicao, setCondicao] = useState("");
-  const [conta, setConta] = useState("");
+  const recebimento = useRecebimentoLeite(config, propriedadeId, condicao === "A_VISTA");
   const [vencimento, setVencimento] = useState("");
   const [categoria, setCategoria] = useState("");
   const [centro, setCentro] = useState("");
@@ -104,7 +105,7 @@ export function FormularioCorrecao({
       !parceiro ||
       motivo.trim().length < 5 ||
       !condicao ||
-      (condicao === "A_VISTA" ? !conta : !vencimento)
+      (condicao === "A_VISTA" ? !recebimento.vinculo : !vencimento)
     ) {
       setErro(
         "Informe comprador, motivo e a nova condição financeira completa.",
@@ -123,7 +124,7 @@ export function FormularioCorrecao({
         ...(centro ? { centroCustoId: centro } : {}),
         financeiro:
           condicao === "A_VISTA"
-            ? { condicao: "A_VISTA", contaId: conta }
+            ? { condicao: "A_VISTA", ...recebimento.vinculo }
             : {
                 condicao: "A_PRAZO",
                 parcelas: [{ valor: valorTotal, dataVencimento: vencimento }],
@@ -204,23 +205,7 @@ export function FormularioCorrecao({
             </SelectCampo>
           </label>
           {condicao === "A_VISTA" && (
-            <label>
-              Conta de recebimento
-              <SelectCampo disabled={salvando}
-                required
-                value={conta}
-                onValueChange={setConta}
-              >
-                <option value="">Selecione uma conta ativa</option>
-                {config.contas
-                  .filter((c) => c.ativo)
-                  .map((c) => (
-                    <option value={c.id} key={c.id}>
-                      {c.nome}
-                    </option>
-                  ))}
-              </SelectCampo>
-            </label>
+            <RecebimentoLeite recebimento={recebimento} rotulo="Conta de recebimento" disabled={salvando} />
           )}
           {condicao === "A_PRAZO" && (
             <label>
@@ -231,8 +216,9 @@ export function FormularioCorrecao({
         </div>
         {condicao === "A_VISTA" && (
           <p>
-            Recebido agora registra o recebimento do novo valor na conta
-            escolhida. Os litros do estoque permanecem iguais.
+            {recebimento.modo === "CONTAS"
+              ? "Recebido agora registra o novo valor na conta escolhida."
+              : "Recebido agora confirma o recebimento do novo valor."} Os litros do estoque permanecem iguais.
           </p>
         )}
         <div className="leite-form-inline">

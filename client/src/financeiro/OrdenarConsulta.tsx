@@ -54,7 +54,7 @@ export function ordenarColecao<T>(itens: readonly T[], campos: DefinicaoOrdenaca
   }).map(v => v.item);
 }
 export function useOrdenacaoTabela<T>(campos: DefinicaoOrdenacao<T>[], chave: string, aoMudar?: () => void) {
-  const ler = (): EstadoOrdenacao => { const p = new URLSearchParams(window.location.search); return { campo: p.get(`${chave}Campo`) ?? "", direcao: p.get(`${chave}Direcao`) === "desc" ? "desc" : "asc" }; };
+  const ler = (): EstadoOrdenacao => { const p = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search); return { campo: p.get(`${chave}Campo`) ?? "", direcao: p.get(`${chave}Direcao`) === "desc" ? "desc" : "asc" }; };
   const [estado, setEstado] = useState(ler);
   useEffect(() => { const atualizar = () => setEstado(ler()); window.addEventListener("popstate", atualizar); return () => window.removeEventListener("popstate", atualizar); }, [chave]);
   const mudar = (valor: EstadoOrdenacao) => { const campo = campos.some(c => c.chave === valor.campo) ? valor.campo : ""; const novo = { ...valor, campo }; setEstado(novo); const url = new URL(window.location.href); if (campo) { url.searchParams.set(`${chave}Campo`, campo); url.searchParams.set(`${chave}Direcao`, valor.direcao); } else { url.searchParams.delete(`${chave}Campo`); url.searchParams.delete(`${chave}Direcao`); } window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash); aoMudar?.(); };

@@ -1,6 +1,8 @@
 import "./form-produto.css";
+import { podeAcessarArea } from "../estoque/navegacao";
 import { AjudaCampo } from "@/components/Dica";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { SeletorMaterialCatalogo } from "@/pecuaria/rebanho/components/SeletorMaterialCatalogo";
 import { SelectCampo } from "./SelectCampo";
 import { Input } from "@/components/ui/input";
 import { type FormEvent, useEffect, useRef, useState } from "react";
@@ -95,6 +97,7 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
   const categorias = categoriasProp ?? categoriasCarregadas;
   const centros = centrosProp ?? centrosCarregados;
 
+  const [materialId, setMaterialId] = useState(produto?.materialGeneticoId ?? "");
   const [codigoReferencia, setCodigoReferencia] = useState(produto?.codigoReferencia ?? '');
   const [apresentacao, setApresentacao] = useState(produto?.apresentacao ?? '');
   const [observacao, setObservacao] = useState(produto?.observacao ?? '');
@@ -127,6 +130,7 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
   const [orientacaoUso, setOrientacaoUso] = useState(produto?.perfilSanitario?.orientacaoUso ?? "");
   const [tipoAplicacaoId, setTipoAplicacaoId] = useState(produto?.perfilSanitario?.tipoAplicacaoId ?? "");
   const [materiaSeca, setMateriaSeca] = useState(produto?.perfilNutricional?.materiaSecaPercentual ?? "");
+  const podeVerGenetica = podeAcessarArea("pecuaria");
   const [usos, setUsos] = useState({ usoGenetico: produto?.usoGenetico ?? false, usoSanitario: produto?.usoSanitario ?? false, usoNutricional: produto?.usoNutricional ?? false });
   const [rastrearPartidas, setRastrearPartidas] = useState(produto?.rastrearPartidas ?? false);
   const [centroCustoIds, setCentroCustoIds] = useState<string[]>(() => produto?.centroCustoIds ?? []);
@@ -180,6 +184,7 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
     if (nome.trim().length < 2) novosErros.nome = "Informe um nome com pelo menos 2 caracteres";
     if (minimo && Number(minimo) < 0) novosErros.minimoEstoque = "O estoque mínimo não pode ser negativo";
     if (!categoriaId) novosErros.categoriaId = "Produto precisa de uma categoria";
+    if (usos.usoGenetico && (!produto?.usoGenetico || produto?.materialGeneticoId) && !materialId) novosErros.materialGeneticoId = "Selecione o material genético.";
     const ms = materiaSeca.trim().replace(",", ".");
     if (usos.usoNutricional && ms && (!/^\d+(\.\d{1,2})?$/.test(ms) || Number(ms) < 0 || Number(ms) > 100)) novosErros.materiaSecaPercentual = "Informe a matéria seca entre 0% e 100%.";
     if (usos.usoSanitario) for (const [campo, destino, escolha, valor, permiteDesconhecida] of [
@@ -205,7 +210,10 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
       ...(adotado && origem.classificacaoTecnica === "catalogo" && classificacaoTecnicaId === efetivosBase.classificacaoTecnicaId ? {} : { classificacaoTecnicaId: classificacaoTecnicaId || null }),
       minimoEstoque: minimo === "" ? null : Number(minimo), categoriaId,
       centroCustoIds, fornecedorIds,
-      ...usos, ...(!produto ? { rastrearPartidas } : {}),
+      ...usos,
+      ...(podeVerGenetica && usos.usoGenetico && materialId ? { materialGeneticoId: materialId } : {}),
+      ...(podeVerGenetica && !usos.usoGenetico && produto?.materialGeneticoId ? { materialGeneticoId: null } : {}),
+      ...(!produto ? { rastrearPartidas } : {}),
       ...(usos.usoSanitario ? { perfilSanitario: { carenciaLeiteHoras: escolhaLeite === "SEM" ? 0 : escolhaLeite === "COM" ? Number(leite) : null, carenciaCarneHoras: escolhaCarne === "SEM" ? 0 : escolhaCarne === "COM" ? Number(carne) : null, viaPadrao: via || null, orientacaoUso: orientacaoUso.trim() || null, tipoAplicacaoId: tipoAplicacaoId || null } } : {}),
       ...(usos.usoNutricional ? { perfilNutricional: { materiaSecaPercentual: ms === "" ? null : Number(ms) } } : {}),
     };
@@ -280,13 +288,13 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
     setEfetivosBase({ apresentacao: item.apresentacao ?? "", fabricanteId: item.fabricante?.id ?? "", classificacaoTecnicaId: item.classificacaoTecnica?.id ?? "" });
     setOrigem(atual => referencia ? atual : { nome: "catalogo", apresentacao: "catalogo", fabricante: "catalogo", classificacaoTecnica: "catalogo" });
     setUsos(atuais => {
-      return { usoGenetico: !usosEditados.current.usoGenetico ? item.usoGenetico : atuais.usoGenetico, usoSanitario: !usosEditados.current.usoSanitario ? item.usoSanitario : atuais.usoSanitario, usoNutricional: !usosEditados.current.usoNutricional ? item.usoNutricional : atuais.usoNutricional };
+      return { usoGenetico: podeVerGenetica && !usosEditados.current.usoGenetico ? item.usoGenetico : atuais.usoGenetico, usoSanitario: !usosEditados.current.usoSanitario ? item.usoSanitario : atuais.usoSanitario, usoNutricional: !usosEditados.current.usoNutricional ? item.usoNutricional : atuais.usoNutricional };
     });
     setControlesAlterados(true);
   };
 
   const formId = "form-produto-financeiro";
-  return <PainelCadastro icon={Package} alteracoesExternas={controlesAlterados || JSON.stringify(centroCustoIds) !== JSON.stringify(produto?.centroCustoIds ?? []) || JSON.stringify(fornecedorIds) !== JSON.stringify(produto?.fornecedores?.map(f => f.id) ?? [])} bloqueado={salvando} aberto titulo={produto ? `${somenteLeitura ? "Consultar" : "Editar"} ${produto.nome}` : "Novo produto"} onFechar={() => { if (!emCurso.current) onFechar(); }}
+  return <PainelCadastro icon={Package} alteracoesExternas={controlesAlterados || materialId !== (produto?.materialGeneticoId ?? "") || JSON.stringify(centroCustoIds) !== JSON.stringify(produto?.centroCustoIds ?? []) || JSON.stringify(fornecedorIds) !== JSON.stringify(produto?.fornecedores?.map(f => f.id) ?? [])} bloqueado={salvando} aberto titulo={produto ? `${somenteLeitura ? "Consultar" : "Editar"} ${produto.nome}` : "Novo produto"} onFechar={() => { if (!emCurso.current) onFechar(); }}
     erroRodape={erroGeral || (Object.keys(erros).length ? `Revise os campos indicados para ${produto ? "salvar" : "criar"} o produto.` : null)}
     onOpenAutoFocus={produto || somenteLeitura || document.querySelector("[data-design-operacional]") ? undefined : (evento) => {
       const alvo = formulario.current?.querySelector<HTMLElement>("#produto-referencia");
@@ -344,11 +352,12 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
             contentClassName="z-[1200]"
             disabled={somenteLeitura}
             error={erros.usoGenetico || erros.usoSanitario || erros.usoNutricional}
-            options={TIPOS}
+            options={TIPOS.map(opcao => ({ ...opcao, disabled: opcao.value === "usoGenetico" && !podeVerGenetica }))}
             value={TIPOS.filter(({ value }) => usos[value]).map(({ value }) => value)}
             onValueChange={(selecionados) => {
               const novosUsos = { ...usos };
               for (const { value } of TIPOS) {
+                if (value === "usoGenetico" && !podeVerGenetica) continue;
                 const selecionado = selecionados.includes(value);
                 if (selecionado === usos[value]) continue;
                 novosUsos[value] = selecionado;
@@ -356,6 +365,7 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
                 limparErro(value);
               }
               if (!novosUsos.usoSanitario) for (const campo of ["carenciaLeiteHoras", "carenciaCarneHoras", "viaPadrao", "tipoAplicacaoId", "orientacaoUso"]) limparErro(campo);
+              if (!novosUsos.usoGenetico) limparErro("materialGeneticoId");
               if (!novosUsos.usoNutricional) limparErro("materiaSecaPercentual");
               setUsos(novosUsos);
               setControlesAlterados(true);
@@ -380,11 +390,12 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
           </div>
         </section>}
         {usos.usoNutricional && <div className="sm:col-span-2"><CampoFormulario id="produto-ms" rotulo="Matéria seca (%)" erro={erros.materiaSecaPercentual}>{(p) => <Input {...p} type="text" inputMode="decimal" value={materiaSeca} onChange={(e) => { setMateriaSeca(e.target.value); limparErro("materiaSecaPercentual"); }} className={classeInput} />}</CampoFormulario></div>}
-        {usos.usoGenetico && <div className="text-sm sm:col-span-2">
-          <h4 className="font-semibold">Identidade genética</h4>
-          {produto?.materialGeneticoId ? <LinkInterno href={`/pecuaria/rebanho/cadastros?aba=material-genetico&material=${encodeURIComponent(produto.materialGeneticoId)}`} area="pecuaria">Consultar material genético</LinkInterno>
-            : <div className="flex items-center gap-1 text-ink-3">Nenhum material genético vinculado <AjudaCampo rotulo="Ajuda: identidade genética" texto="A identidade permanece no cadastro de materiais genéticos." /></div>}
-        </div>}
+        {usos.usoGenetico && podeVerGenetica && <section aria-labelledby="produto-identidade-genetica" className="grid min-w-0 gap-2 text-sm sm:col-span-2">
+          <h4 id="produto-identidade-genetica" className="font-semibold">Identidade genética</h4>
+          <SeletorMaterialCatalogo valor={materialId} onChange={id => { setMaterialId(id); limparErro("materialGeneticoId"); }} somenteLeitura={somenteLeitura} erro={erros.materialGeneticoId} />
+          {produto?.materialGeneticoId && materialId === produto.materialGeneticoId &&
+            <LinkInterno href={`/pecuaria/rebanho/cadastros?aba=material-genetico&material=${encodeURIComponent(produto.materialGeneticoId)}`} area="pecuaria">Consultar material genético</LinkInterno>}
+        </section>}
         <div className="sm:col-span-2">
           <CampoFormulario id="produto-conservacao" rotulo="Conservação e armazenamento" erro={erros.conservacao}>{p => <textarea {...p} rows={2} maxLength={1000} value={conservacao} onChange={e => { setConservacao(e.target.value); limparErro("conservacao"); }} className={classeInput} />}</CampoFormulario>
         </div>

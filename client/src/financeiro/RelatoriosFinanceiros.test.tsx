@@ -63,7 +63,7 @@ describe("central de relatórios financeiros", () => {
     const botoes = within(tabela).getAllByRole("button",{name:"Baixar PDF"});
     expect(botoes).toHaveLength(1);
     fireEvent.click(botoes[0]);
-    await waitFor(() => expect(salvarPdfRelatorioFinanceiro).toHaveBeenCalledWith(relatorios[0]));
+    await waitFor(() => expect(salvarPdfRelatorioFinanceiro).toHaveBeenCalledWith(relatorios[0], expect.any(Function)));
     expect(window.location.pathname).toBe("/financeiro/relatorios");
   });
 

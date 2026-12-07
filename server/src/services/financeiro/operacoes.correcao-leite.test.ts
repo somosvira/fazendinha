@@ -19,6 +19,7 @@ function banco() {
     $executeRaw: vi.fn(), $queryRaw: vi.fn(async () => [{ id: id(1) }]),
     versaoComercialVendaLeite: { findUnique: vi.fn(async () => null), findFirst: vi.fn(async () => vinculo), create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({ id: id(9), ...data })) },
     periodoFinanceiro: { findUnique: vi.fn(async (): Promise<{ status: string } | null> => null) },
+    propriedade: { findUnique: vi.fn(async () => ({ modoFinanceiro: "CONTAS", bancosReferencia: [] })) },
     parceiro: { findFirst: vi.fn(async () => ({ id: id(3), tipo: "CLIENTE", papeis: [] })) },
     produto: { findMany: vi.fn(async () => [{ id: id(5), ativo: true, unidade: "L", rastrearPartidas: false, categoriaId: id(90), centrosCusto: [] }]) },
     centroCusto: { findMany: vi.fn(async (): Promise<{ id: string; nome: string }[]> => []) },

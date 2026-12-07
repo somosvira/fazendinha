@@ -1,3 +1,4 @@
+import { useVerificadorDownloadFinanceiro } from "./privacidadeFinanceira";
 import { useDescarteTrabalhoAtivo } from "./descarteTrabalhoAtivo";
 import { PageHeader } from "./financeiro-ui";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -144,6 +145,7 @@ export function NovoRelatorioFinanceiro({ cadastros, rascunho, onVoltar, onGerad
     }
   });
 
+  const verificarDownload = useVerificadorDownloadFinanceiro();
   const gerar = async () => {
     if (!podeGerar(config) || gerando) return;
     setErro(null); setGerando(true); cancelarTimer();
@@ -156,7 +158,7 @@ export function NovoRelatorioFinanceiro({ cadastros, rascunho, onVoltar, onGerad
       const relatorio = await gerarRelatorioFinanceiro(configRef.current, versaoRef.current);
       limparRascunhoRelatorioAtivo();
       let aviso: string | null = null;
-      try { await salvarPdfRelatorioFinanceiro(relatorio); }
+      try { await salvarPdfRelatorioFinanceiro(relatorio, verificarDownload(relatorio.propriedadeId)); }
       catch { aviso = `O relatório “${relatorio.nome}” foi gerado, mas o download não começou. Use “Baixar PDF” no histórico.`; }
       onGerado(relatorio, aviso);
     } catch (falha) {

@@ -64,6 +64,16 @@ it("referências conferidas abrem o item exato e herdam o acesso ao estoque", ()
   expect(fontesAutorizadas(usuario()).some(f => f.tipo === fonte.tipo)).toBe(false);
 });
 
+it("busca a identidade genética sem depender de produto e conserva o acesso da Pecuária", () => {
+  const fonte = fontesAutorizadas(usuario({ areas: ["pecuaria"] })).find(f => f.tipo === "material")!;
+  expect(fonte.consulta.sql).toContain("m.nome AS label");
+  expect(fonte.consulta.sql).toContain('LEFT JOIN LATERAL (SELECT string_agg(nome');
+  expect(fonte.consulta.sql).toContain('d.id = m."doadoraId"');
+  expect(fonte.caminho({ tipo: "material", id: "material-1", label: "Identidade", contexto: "", alvoId: "material-1", propriedadeId: null }))
+    .toBe("/configuracoes/pecuaria/genetica/material-genetico?material=material-1");
+  expect(fontesAutorizadas(usuario({ areas: ["financeiro"] })).some(f => f.tipo === "material")).toBe(false);
+});
+
 it("busca o exame ECC pelos nomes antigo e atual e abre o registro exato", () => {
   const fonte = fontesAutorizadas(usuario({ areas: ["pecuaria"] })).find(f => f.tipo === "exame")!;
   expect(fonte.consulta.sql).toContain("e.nome");
@@ -77,4 +87,15 @@ it("abre o tipo de exame de sistema com filtro exato e aceita os dois nomes", ()
   expect(fonte.consulta.sql).toContain("t.nome");
   expect(fonte.consulta.sql).toContain("Escore de condição corporal (ECC)");
   expect(fonte.caminho({ tipo: "tipo-exame", id: "tipo-1", label: "Escore de condição corporal (ECC)", contexto: "", alvoId: "tipo-1", propriedadeId: null })).toContain("cadastroId=tipo-1");
+});
+
+
+it("preserva o destino exato de um pagamento avulso e o escopo bancário do sítio", () => {
+  const fontes = fontesAutorizadas(usuario({ areas: ["financeiro"], abas: ["caixinha", "lancar"], flags: ["verValores"] }));
+  const avulso = fontes.find(f => f.tipo === "transacao-avulsa")!;
+  expect(avulso.caminho({ tipo: avulso.tipo, id: "tx-2", label: "", contexto: "", alvoId: "tx-2", propriedadeId: 2 }))
+    .toBe("/financeiro/operacoes?visao=avulsos&transacao=tx-2");
+  expect(avulso.consulta.sql).toContain('t."semMovimentoConta" AND t."operacaoId" IS NULL');
+  expect(fontes.find(f => f.tipo === "conta")?.consulta.sql).toContain('p."modoFinanceiro"');
+  expect(fontesAutorizadas(usuario({ areas: ["financeiro"], abas: ["lancar"] })).some(f => f.tipo === "transacao-avulsa")).toBe(false);
 });

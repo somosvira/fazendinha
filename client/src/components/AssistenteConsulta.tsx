@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
   AudioLines,
@@ -52,6 +52,7 @@ import {
   type MensagemSalva,
   type VisaoAssistente,
 } from "../api/assistente";
+import { EVENTO_CONFIGURACAO_GASTOS } from "../financeiro/novo-api";
 import { listarPropriedades, type PropriedadeDTO } from "../api/propriedades";
 import { getToken } from "../lib/auth";
 import { getPropriedadeAtiva } from "../propriedadeScope";
@@ -59,6 +60,7 @@ import { registrarGuardaNavegacao } from "../navegacaoGuardada";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { navegarPara } from "../router";
 import { prepararPrint } from "../lib/midia-assistente";
+import { pausarLocucaoTemporariamente, tocarLocucao } from "../lib/locucao-assistente";
 import { useAudioAssistente } from "./useAudioAssistente";
 import { useConversaVoz } from "./useConversaVoz";
 import { RespostaDados } from "./RespostaDados";
@@ -83,6 +85,7 @@ const mensagensPersistiveis = (mensagens: Mensagem[]): MensagemSalva[] =>
             fontes: resposta.fontes,
             consultadoEm: resposta.consultadoEm,
             escopo: resposta.escopo,
+            ...(resposta.provaHistorico ? { provaHistorico: resposta.provaHistorico } : {}),
           },
         }
       : {}),
@@ -130,7 +133,7 @@ export function AssistenteConsulta({
   const [sitio, setSitio] = useState<number | null>(getPropriedadeAtiva);
   const [sitios, setSitios] = useState<PropriedadeDTO[]>([]);
   const [config, setConfig] = useState<ConfiguracaoAssistente | null>(null);
-  const [carregandoConfig, setCarregandoConfig] = useState(false);
+  const [carregandoConfig, setCarregandoConfig] = useState(true);
   const [erroConfig, setErroConfig] = useState<string | null>(null);
   const [revisao, setRevisao] = useState(0);
   const [mensagens, setMensagens] = useState<Mensagem[]>([]);
@@ -164,6 +167,9 @@ export function AssistenteConsulta({
   const revisoes = useRef(new Map<string, number>());
   const filaSalvar = useRef<Promise<void>>(Promise.resolve());
   const historicoRequest = useRef<AbortController | null>(null);
+  const solicitacaoHistorico = useRef(0);
+  const validacaoEmCurso = useRef<Promise<void> | null>(null);
+  const retomarDepoisDaValidacao = useRef<(() => void) | null>(null);
   const audio = useAudioAssistente(
     aberto && ativo && !!config?.conversaDisponivel,
     (texto) => {
@@ -181,8 +187,10 @@ export function AssistenteConsulta({
     sitio,
   );
   const voz = useConversaVoz(
-    aberto && ativo && modoVoz && !!config?.conversaDisponivel && !carregandoConfig,
+    aberto && ativo && modoVoz && !!config?.conversaDisponivel,
     async (texto, signal) => {
+      await validacaoEmCurso.current;
+      signal.throwIfAborted();
       if (mensagens.length >= 100) throw new Error("Esta conversa atingiu 100 mensagens. Inicie uma nova; o histórico foi preservado.");
       setMensagens((m) => [
         ...m.map((item) => ({ ...item, cancelada: true })),
@@ -202,7 +210,9 @@ export function AssistenteConsulta({
           signal,
           sitio,
         );
-        if (!signal.aborted)
+        await validacaoEmCurso.current;
+        if (!signal.aborted) {
+          if (resposta.modo === "acesso_negado") conversaId.current = crypto.randomUUID();
           setMensagens((m) =>
             resposta.modo === "acesso_negado"
               ? []
@@ -210,10 +220,14 @@ export function AssistenteConsulta({
                   i === m.length - 1 ? { ...item, resposta } : item,
                 ),
           );
+        }
         return resposta;
       } catch (e) {
         if (!signal.aborted) {
-          if (acessoRevogado(e)) setMensagens([]);
+          if (acessoRevogado(e)) {
+            conversaId.current = crypto.randomUUID();
+            setMensagens([]);
+          }
           else
             setMensagens((ms) =>
               ms.map((item, i) =>
@@ -239,6 +253,7 @@ export function AssistenteConsulta({
   const bloqueado =
     ocupado || preparando || audio.ocupado || voz.ativa || ouvindo !== null;
   function cancelarPendentes() {
+    retomarDepoisDaValidacao.current = null;
     player.current?.pause();
     player.current = null;
     setOuvindo(null);
@@ -271,6 +286,7 @@ export function AssistenteConsulta({
   }
   function trocarSitio(id: number | null) {
     cancelarPendentes();
+    setCarregandoConfig(true);
     setSitio(id);
     setErroHistorico(null);
     setConfig(null);
@@ -304,30 +320,42 @@ export function AssistenteConsulta({
     },
     [],
   );
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!aberto || !ativo) return;
     const controller = new AbortController();
     setCarregandoConfig(true);
     setErroConfig(null);
-    obterConfiguracaoAssistente(controller.signal, sitio)
+    const verificacao = obterConfiguracaoAssistente(controller.signal, sitio)
       .then((c) => {
         if (!controller.signal.aborted) {
           const assinatura = JSON.stringify(c);
           if (configAnterior.current && configAnterior.current !== assinatura) {
+            cancelarPendentes();
+            snapshotsSalvos.current.clear();
+            conversaId.current = crypto.randomUUID();
             setMensagens([]);
+            setHistorico(null);
+            setErroHistorico(null);
             setAnexo(null);
             setInput("");
-            versao.current++;
           }
           configAnterior.current = assinatura;
           setConfig(c);
           if (!c.podeEditar) setModo("consultar");
+          retomarDepoisDaValidacao.current?.();
         }
       })
       .catch((e) => {
         if (!controller.signal.aborted) {
+          cancelarPendentes();
+          snapshotsSalvos.current.clear();
+          configAnterior.current = null;
+          conversaId.current = crypto.randomUUID();
           setConfig(null);
           setMensagens([]);
+          setHistorico(null);
+          setAnexo(null);
+          setInput("");
           setErroConfig(
             e instanceof Error
               ? e.message
@@ -336,8 +364,13 @@ export function AssistenteConsulta({
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setCarregandoConfig(false);
+        if (validacaoEmCurso.current === verificacao) validacaoEmCurso.current = null;
+        if (!controller.signal.aborted) {
+          retomarDepoisDaValidacao.current = null;
+          setCarregandoConfig(false);
+        }
       });
+    validacaoEmCurso.current = verificacao;
     listarPropriedades()
       .then((lista) => {
         if (!controller.signal.aborted) setSitios(lista.filter((s) => s.ativo));
@@ -351,11 +384,50 @@ export function AssistenteConsulta({
     return () => controller.abort();
   }, [aberto, ativo, sitio, revisao]);
   useEffect(() => {
+    if (!aberto || !ativo) return;
+    const revalidar = () => {
+      cancelarPendentes();
+      setCarregandoConfig(true);
+      setModoVoz(false);
+      setRevisao(atual => atual + 1);
+    };
+    const revalidarNoFoco = () => {
+      if (validacaoEmCurso.current) return;
+      const som = player.current;
+      const reproduzia = som && !som.paused;
+      if (reproduzia) pausarLocucaoTemporariamente(som);
+      const retomarVoz = voz.pausarLocucao();
+      retomarDepoisDaValidacao.current = () => {
+        if (reproduzia && player.current === som) void tocarLocucao(som).catch(() => {
+          if (player.current === som) {
+            player.current = null;
+            setOuvindo(null);
+            setErro("Não foi possível retomar a resposta.");
+          }
+        });
+        retomarVoz?.();
+      };
+      setCarregandoConfig(true);
+      setRevisao(atual => atual + 1);
+    };
+    const revalidarDeOutraAba = (evento: StorageEvent) => {
+      if (evento.key === EVENTO_CONFIGURACAO_GASTOS) revalidar();
+    };
+    window.addEventListener(EVENTO_CONFIGURACAO_GASTOS, revalidar);
+    window.addEventListener("storage", revalidarDeOutraAba);
+    window.addEventListener("focus", revalidarNoFoco);
+    return () => {
+      window.removeEventListener(EVENTO_CONFIGURACAO_GASTOS, revalidar);
+      window.removeEventListener("storage", revalidarDeOutraAba);
+      window.removeEventListener("focus", revalidarNoFoco);
+    };
+  }, [aberto, ativo, cancelarPendentes]);
+  useEffect(() => {
     if (aberto) fimRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [aberto, mensagens, ocupado]);
   useEffect(() => {
     if (
-      !config ||
+      !config || carregandoConfig ||
       ocupado ||
       !mensagens.length ||
       mensagens.some((m) => !m.resposta && !m.erro)
@@ -365,6 +437,7 @@ export function AssistenteConsulta({
     const id = conversaId.current;
     const identidade = getToken();
     const contexto = config.contextoHistorico;
+    const assinaturaConfig = JSON.stringify(config);
     const snapshot = mensagensPersistiveis(mensagens);
     const serializado = JSON.stringify(snapshot);
     if (snapshotsSalvos.current.get(id) === serializado) return;
@@ -382,7 +455,8 @@ export function AssistenteConsulta({
           },
         );
         revisoes.current.set(id, r.revisao);
-        snapshotsSalvos.current.set(id, serializado);
+        if (configAnterior.current === assinaturaConfig)
+          snapshotsSalvos.current.set(id, serializado);
         if (conversaId.current === id) setErroHistorico(null);
       })
       .catch((e) => {
@@ -394,7 +468,7 @@ export function AssistenteConsulta({
           );
       });
     // A fila conserva snapshots concluídos mesmo ao fechar, trocar sítio ou iniciar outra conversa.
-  }, [config, mensagens, ocupado, sitio]);
+  }, [config, carregandoConfig, mensagens, ocupado, sitio]);
   async function enviar(entrada: EntradaAssistente, pergunta: string) {
     if (mensagens.length >= 100) { setErro("Esta conversa atingiu 100 mensagens. Inicie uma nova; o histórico foi preservado."); return; }
     if (trava.current || bloqueado || !config || carregandoConfig) return;
@@ -416,7 +490,8 @@ export function AssistenteConsulta({
         controller.signal,
         sitio,
       );
-      if (!controller.signal.aborted)
+      if (!controller.signal.aborted) {
+        if (resposta.modo === "acesso_negado") conversaId.current = crypto.randomUUID();
         setMensagens((m) =>
           resposta.modo === "acesso_negado"
             ? [{ pergunta, resposta }]
@@ -424,9 +499,11 @@ export function AssistenteConsulta({
                 i === m.length - 1 ? { ...item, resposta } : item,
               ),
         );
+      }
     } catch (e) {
       if (!controller.signal.aborted) {
         if (acessoRevogado(e)) {
+          conversaId.current = crypto.randomUUID();
           setMensagens([]);
           setErro(e instanceof Error ? e.message : "Acesso revogado.");
         } else
@@ -528,6 +605,7 @@ export function AssistenteConsulta({
     }
   }
   async function abrirHistorico() {
+    if (!config || carregandoConfig) return;
     historicoRequest.current?.abort();
     const controller = new AbortController();
     historicoRequest.current = controller;
@@ -548,6 +626,8 @@ export function AssistenteConsulta({
     }
   }
   async function carregarConversa(id: string) {
+    if (!config || carregandoConfig) return;
+    historicoRequest.current?.abort();
     const controller = new AbortController();
     historicoRequest.current = controller;
     setCarregandoHistorico(true);
@@ -583,6 +663,7 @@ export function AssistenteConsulta({
     setOuvindo(indice);
     try {
       const r = await ouvirRespostaAssistente(token, controller.signal, sitio);
+      await validacaoEmCurso.current;
       if (controller.signal.aborted) return;
       const som = new Audio(r.audio);
       player.current = som;
@@ -595,7 +676,7 @@ export function AssistenteConsulta({
         setOuvindo(null);
         setErro("Não foi possível reproduzir a resposta.");
       };
-      await som.play();
+      await tocarLocucao(som);
     } catch (e) {
       if (!controller.signal.aborted) {
         setOuvindo(null);
@@ -658,7 +739,13 @@ export function AssistenteConsulta({
   }, [pagina, ativo, input, anexo, ocupado, audio.ocupado]);
   const responderSaida = (sair: boolean) => { setConfirmarSaida(false); resolverSaida.current?.(sair); resolverSaida.current = null; };
   useEffect(() => { if (!ativo) { cancelarPendentes(); setModoVoz(false); } }, [ativo]);
-  useEffect(() => { if (abrirHistoricoVersao > 0) { voz.encerrar(); setModoVoz(false); void abrirHistorico(); } }, [abrirHistoricoVersao]);
+  useEffect(() => {
+    if (!ativo || !config || carregandoConfig || abrirHistoricoVersao <= solicitacaoHistorico.current) return;
+    solicitacaoHistorico.current = abrirHistoricoVersao;
+    voz.encerrar();
+    setModoVoz(false);
+    void abrirHistorico();
+  }, [abrirHistoricoVersao, ativo, config, carregandoConfig]);
 
   const seletorModo = (
     <div
@@ -811,7 +898,7 @@ export function AssistenteConsulta({
               {erroHistorico}
             </p>
           )}
-          {historico && (
+          {!carregandoConfig && historico && (
             <section className="assistente-historico">
               <div>
                 <h3>Conversas anteriores</h3>
@@ -843,7 +930,7 @@ export function AssistenteConsulta({
               )}
             </section>
           )}
-          {!historico && (
+          {!carregandoConfig && !historico && (
             <>
               {modoVoz && (
                 <section className="assistente-voz">

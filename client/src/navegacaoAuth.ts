@@ -3,6 +3,7 @@ import { ABAS } from "./data/acessos";
 import type { UsuarioSessao } from "./lib/auth";
 import { areaDaTab, temAcessoArea, temAcessoEstoque } from "./lib/areas";
 import { pathToTab, tabToPath, normalizarRotaPecuaria } from "./router";
+import { modoAppAtivo, tabPermitidaNoApp } from "./lib/modoApp";
 
 export type RotaAuth =
   | { kind: "signin"; returnTo: string | null }
@@ -49,6 +50,8 @@ export function returnToInterna(raw: string | null | undefined): string | null {
 
 export function podeAcessarTab(usuario: UsuarioSessao, tab: Tab): boolean {
   const dono = !!usuario.dono;
+  // O app do celular mostra só Financeiro e Estoque, mesmo para o dono.
+  if (modoAppAtivo() && !tabPermitidaNoApp(tab)) return false;
   if (tab === "assistente" || tab === "metas") return usuario.id > 0 && usuario.status === "ATIVO";
   // Sítios é estrutura da fazenda (raramente muda): mesmo público de Acessos.
   if (tab === "acessos" || tab === "sitios") return dono || usuario.flags.includes("gerenciarAcessos");
@@ -59,6 +62,7 @@ export function podeAcessarTab(usuario: UsuarioSessao, tab: Tab): boolean {
   const area = areaDaTab(tab);
   if (area && !temAcessoArea(usuario.areas, area, dono)) return false;
   if (area === "financeiro") {
+    if (tab === "balanco") return dono || (usuario.abas.includes("caixinha") && usuario.flags.includes("verValores"));
     const abasFinanceiras = new Set(ABAS.map((aba) => aba.id));
     if (tab === "caixinha" && usuario.abas.includes("cadastros")) return true;
     return abasFinanceiras.has(tab) && usuario.abas.includes(tab);

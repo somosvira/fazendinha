@@ -1,5 +1,6 @@
 import { SeletorProdutoLocal } from "../../../estoque/SeletorProdutoLocal";
 import { BuscaLista } from "@/components/BuscaLista";
+import { CampoResponsavel, comoResponsavel, nomeResponsavel, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
 import { DatePicker } from "../../../components/DatePicker";
 import { Plus } from "lucide-react";
 import { ListaConsultaLeite } from "./ListaConsultaLeite";
@@ -44,6 +45,8 @@ interface RascunhoDestino {
   parcelas: ParcelaDestinoDraft[];
   declaracao: string;
   responsavel: string;
+  /** Responsável escolhido no campo (#404); rascunhos antigos só têm o nome. */
+  responsavelPessoa?: Responsavel;
   observacao: string;
 }
 const novoRascunho = (): RascunhoDestino => ({
@@ -498,7 +501,7 @@ function FormularioDestino({
               }
             : {}),
         })),
-        responsavel: rascunho.responsavel.trim() || null,
+        ...responsavelParaPayload(rascunho.responsavelPessoa ?? comoResponsavel(rascunho.responsavel)),
         observacao: rascunho.observacao.trim() || null,
       });
       confirmou.current = true;
@@ -814,14 +817,14 @@ function FormularioDestino({
           </p>
         )}
         <div className="leite-form-inline">
-          <label>
-            Responsável (opcional)
-            <input
-              value={rascunho.responsavel}
-              maxLength={160}
-              onChange={(e) => mudar({ responsavel: e.target.value })}
+          <div>
+            <CampoResponsavel
+              id="destino-leite-responsavel"
+              rotulo="Responsável"
+              valor={rascunho.responsavelPessoa ?? comoResponsavel(rascunho.responsavel)}
+              onChange={(v) => mudar({ responsavelPessoa: v, responsavel: nomeResponsavel(v) })}
             />
-          </label>
+          </div>
           <label>
             Observação (opcional)
             <textarea

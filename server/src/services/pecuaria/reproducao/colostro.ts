@@ -1,3 +1,4 @@
+import { resolverResponsavelCorrecaoTx, resolverResponsavelTx } from "../responsaveis/responsaveis.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../../db.js";
 import { RebanhoError, auditar, travarAnimais } from "../rebanho/regras.js";
@@ -51,7 +52,7 @@ export async function conferirCriaTx(tx: Prisma.TransactionClient, criaId: strin
 export async function registrarColostroTx(tx: Prisma.TransactionClient, input: FornecimentoColostroInput, usuarioId: number | null) {
   const dados = normalizarColostro(input, input.data);
   const { animalId } = await conferirCriaTx(tx, input.criaId, input.propriedadeId, dados.data, dados);
-  const salvo = await tx.fornecimentoColostro.create({ data: { criaId: input.criaId, propriedadeId: input.propriedadeId, ...dados, criadoPorId: usuarioId } });
+  const salvo = await tx.fornecimentoColostro.create({ data: { criaId: input.criaId, propriedadeId: input.propriedadeId, ...dados, ...(await resolverResponsavelTx(tx, input)), criadoPorId: usuarioId } });
   await auditar(tx, { entidade: "FornecimentoColostro", entidadeId: salvo.id, animalId, propriedadeId: input.propriedadeId, acao: "REGISTRO", usuarioId, depois: salvo });
   return salvo;
 }
@@ -81,7 +82,8 @@ export async function corrigirColostroTx(tx: Prisma.TransactionClient, id: strin
       if ((input.anular || alteraQuantidade || alteraData || alteraHorario) && await tx.alocacaoFornecimentoColostro.findFirst({ where: { fornecimentoId: id, ativo: true }, select: { id: true } }))
         throw new RebanhoError("CONFLITO", "O fornecimento está vinculado a uma origem do Bezerreiro; estorne a destinação antes de corrigir data, horário, quantidade ou anulação");
       if (!input.anular) await conferirCriaTx(tx, antes.criaId, input.propriedadeId, (dados as ReturnType<typeof normalizarColostro>).data, dados as ReturnType<typeof normalizarColostro>);
-      const salvo = await tx.fornecimentoColostro.update({ where: { id, versao: antes.versao }, data: { ...dados, versao: { increment: 1 } } });
+      const quem = !input.anular && ("responsavel" in input || "responsavelUsuarioId" in input) ? await resolverResponsavelCorrecaoTx(tx, input) : {};
+      const salvo = await tx.fornecimentoColostro.update({ where: { id, versao: antes.versao }, data: { ...dados, ...quem, versao: { increment: 1 } } });
       await auditar(tx, { entidade: "FornecimentoColostro", entidadeId: id, animalId: cria.animalId, propriedadeId: input.propriedadeId, acao: input.anular ? "ANULACAO" : "CORRECAO", usuarioId, antes, depois: { ...salvo, motivo: input.motivo } });
       return salvo;
     });

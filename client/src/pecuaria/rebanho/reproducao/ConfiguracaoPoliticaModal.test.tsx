@@ -8,12 +8,11 @@ import { criarPolitica, listarPoliticas, type PoliticaElegibilidade } from "./el
 vi.mock("./elegibilidade-api", () => ({ criarPolitica: vi.fn(), listarPoliticas: vi.fn() }));
 vi.mock("./api", () => ({ reqV4: vi.fn(async () => []) }));
 const politica: PoliticaElegibilidade = { id: "vigente", versao: 1, vigenteDesde: "2020-01-01", parametros: { versao: 1, metodologia: "IDEAGRI_IILB_BASE_V1", pevPrimiparasDias: 0, pevMultiparasDias: 60, aborto: "LIBERACAO_EXPLICITA", pevAposAbortoDias: null, descarte: "EXCLUIR", restricoes: "EXCLUIR", perdaGestacional: "EXIGE_LIBERACAO", papeisIncluidos: ["NENHUM"] } };
-beforeEach(() => { vi.mocked(listarPoliticas).mockResolvedValue([politica]); });
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+beforeEach(() => { vi.mocked(listarPoliticas).mockResolvedValue([politica]); vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} }); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
 it("edita os valores vigentes na página e protege o rascunho ao cancelar", async () => {
   render(<ConfiguracaoReprodutiva propriedadeId={7} podeLancar/>);
-  await screen.findByText(/Política vigente/);
-  expect(screen.getByText("0 dias")).toBeTruthy();
+  await screen.findByRole("region", { name: "Versões das regras de aptidão e indicadores" });
   expect(screen.getByLabelText("PEV após primeiro parto (dias)")).toHaveProperty("value", "0");
   const modal = screen.getByRole("region", { name: "Regras de aptidão e indicadores" });
   fireEvent.change(within(modal).getByLabelText("PEV após primeiro parto (dias)"), { target: { value: "42" } });
@@ -39,7 +38,7 @@ it("protege alteração feita por botão no acompanhamento e não descarta ao re
 
 it("recusar troca de sítio ou rota mantém a página e seus valores", async () => {
   render(<ConfiguracaoReprodutiva propriedadeId={7} podeLancar/>);
-  await screen.findByText(/Política vigente/);
+  await screen.findByRole("region", { name: "Versões das regras de aptidão e indicadores" });
   fireEvent.change(screen.getByLabelText("PEV após primeiro parto (dias)"), { target: { value: "42" } });
   const navegar = vi.fn();
   let saida: void | Promise<boolean> = undefined;
@@ -58,7 +57,7 @@ it("recusar troca de sítio ou rota mantém a página e seus valores", async () 
 it("falha ao salvar conserva os campos e a chave idempotente na nova tentativa", async () => {
   vi.mocked(criarPolitica).mockRejectedValueOnce(new Error("Falha temporária")).mockResolvedValueOnce(politica);
   render(<ConfiguracaoReprodutiva propriedadeId={7} podeLancar/>);
-  await screen.findByText(/Política vigente/);
+  await screen.findByRole("region", { name: "Versões das regras de aptidão e indicadores" });
   const formulario = screen.getByRole("region", { name: "Regras de aptidão e indicadores" });
   for (const [rotulo, value] of [["Vigente desde", "2026-10-30"], ["PEV após primeiro parto (dias)", "0"], ["PEV após demais partos (dias)", "60"], ["Após aborto", "LIBERACAO_EXPLICITA"], ["Matrizes em descarte", "EXCLUIR"], ["Restrições reprodutivas", "EXCLUIR"], ["Após perda gestacional", "EXIGE_LIBERACAO"], ["Motivo da alteração", "Revisão com o responsável"]]) fireEvent.change(within(formulario).getByLabelText(rotulo), { target: { value } });
   fireEvent.submit((screen.getByRole("button", { name: "Salvar alterações" }) as HTMLButtonElement).form!);

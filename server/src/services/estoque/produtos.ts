@@ -7,6 +7,7 @@ import { papeisDoParceiro } from "../financeiro/papeis.js";
 import { auditar, FinanceiroError, traduzirConflitoUnico, type DbFinanceiro } from "../financeiro/regras.js";
 import { CATEGORIA_OBRIGATORIA, type ProdutoInput, type ProdutoPatchInput } from "./produtos.schemas.js";
 import { travarUsosProduto } from "./usos.js";
+import { travarValorizacaoTx } from "./valorizacao.js";
 import { camposEfetivos, efeitoNomePatch, nomeCompletoCatalogo } from "./produtos-catalogo.calc.js";
 
 export const includeProduto = {
@@ -120,6 +121,28 @@ async function validarCatalogosProduto(tx: Prisma.TransactionClient, input: Prod
   }
 }
 
+async function validarMaterialProduto(tx: Prisma.TransactionClient, usoGenetico: boolean, materialId: string | null | undefined) {
+  if (!usoGenetico && !materialId) return;
+  if (!usoGenetico) throw new FinanceiroError("VALIDACAO", "Selecione o uso genético para vincular um material", "usoGenetico");
+  if (!materialId) throw new FinanceiroError("VALIDACAO", "Selecione um material genético para o produto", "materialGeneticoId");
+  await tx.$queryRaw`SELECT id FROM pecuaria."MaterialGenetico" WHERE id = ${materialId} FOR SHARE`;
+  if (!await tx.materialGenetico.findFirst({ where: { id: materialId, ativo: true }, select: { id: true } })) {
+    throw new FinanceiroError("VALIDACAO", "Selecione um material genético ativo", "materialGeneticoId");
+  }
+}
+
+async function validarTrocaMaterialProduto(tx: Prisma.TransactionClient, produtoId: string, legado: boolean) {
+  if (!legado) {
+    const usos = await Promise.all([
+      tx.movimentoEstoque.count({ where: { produtoId } }),
+      tx.itemOperacao.count({ where: { produtoId } }),
+      tx.etapaProtocolo.count({ where: { produtoId } }),
+    ]);
+    if (usos.every((quantidade) => quantidade === 0)) return;
+  }
+  throw new FinanceiroError("CONFLITO", "A identidade do produto está preservada no histórico. Cadastre outro produto para associar um material diferente.", "materialGeneticoId");
+}
+
 const USO_CAMPO = { genetico: "usoGenetico", sanitario: "usoSanitario", nutricional: "usoNutricional" } as const;
 
 export async function listarProdutos(f?: { uso?: keyof typeof USO_CAMPO; q?: string; ativo?: boolean; incluirInativos?: boolean; fabricanteId?: string; classificacaoTecnicaId?: string; principioAtivoId?: string }) {
@@ -192,6 +215,7 @@ export async function criarProdutoTx(tx: Prisma.TransactionClient, input: Produt
   if (produto.categoriaId) await tx.$queryRaw`SELECT "id" FROM public."Categoria" WHERE "id" = ${produto.categoriaId} FOR SHARE`;
   if (!await tx.categoria.findFirst({ where: { id: produto.categoriaId, ativo: true }, select: { id: true } })) throw new FinanceiroError("VALIDACAO", "Selecione uma categoria ativa", "categoriaId");
   await validarCatalogosProduto(tx, produto);
+  await validarMaterialProduto(tx, produto.usoGenetico ?? false, produto.materialGeneticoId);
   if (produto.usoSanitario) validarCarenciasPerfil(perfilSanitario);
   await validarFornecedores(tx, fornecedorIds, new Set());
   await validarCentrosCusto(tx, centroCustoIds, new Set());
@@ -218,11 +242,19 @@ export async function criarProdutoTx(tx: Prisma.TransactionClient, input: Produt
 export async function atualizarProduto(id: string, input: ProdutoPatchInput, usuarioId?: number | null) {
   try {
     return await prisma.$transaction(async (tx) => {
+      if (input.materialGeneticoId !== undefined) await travarValorizacaoTx(tx, [id]);
       await travarUsosProduto(tx, [id]);
-      const anterior = await tx.produto.findUnique({ where: { id }, include: includeProduto });
+      const anterior = await tx.produto.findUnique({ where: { id }, include: { ...includeProduto, materialGeneticoLegado: { select: { id: true } } } });
       if (!anterior) throw new FinanceiroError("NAO_ENCONTRADO", "Produto não encontrado");
       const { fornecedorIds, centroCustoIds, perfilSanitario, perfilNutricional, produto } = separarRelacoes(input);
       await validarCatalogosProduto(tx, produto, anterior);
+      const materialAnterior = anterior.materialGeneticoId ?? anterior.materialGeneticoLegado?.id ?? null;
+      const materialId = produto.materialGeneticoId === undefined ? materialAnterior : produto.materialGeneticoId;
+      const mudouMaterial = materialId !== materialAnterior;
+      const usoGenetico = produto.usoGenetico ?? anterior.usoGenetico;
+      if (mudouMaterial && materialAnterior) await validarTrocaMaterialProduto(tx, id, !!anterior.materialGeneticoLegado);
+      if (!usoGenetico && materialId) throw new FinanceiroError("CONFLITO", "O material vinculado exige uso genético", "usoGenetico");
+      if (mudouMaterial || (usoGenetico && !anterior.usoGenetico)) await validarMaterialProduto(tx, usoGenetico, materialId);
       if (input.restaurarNome && input.nome !== undefined) throw new FinanceiroError("VALIDACAO", "Informe um nome ou restaure o nome do catálogo, não os dois", "restaurarNome");
       if (input.restaurarNome && !anterior.produtoCatalogo) throw new FinanceiroError("VALIDACAO", "Somente produto do catálogo pode restaurar o nome", "restaurarNome");
       // Produto adotado: renomear marca nomeAlterado; restaurar volta ao nome do catálogo (null nos herdáveis restaura a herança).
@@ -244,7 +276,6 @@ export async function atualizarProduto(id: string, input: ProdutoPatchInput, usu
         validarCarenciasPerfil(perfilSanitario, anterior.perfilSanitarioProduto, anterior.usoSanitario);
       }
       const vinculos = [
-        ["usoGenetico", "material genético", () => tx.materialGenetico.count({ where: { produtoId: id } })],
         ["usoSanitario", "aplicações ou protocolos sanitários", async () => (await tx.aplicacaoProduto.count({ where: { produtoId: id } })) + (await tx.etapaProtocolo.count({ where: { produtoId: id } })) + (await tx.protocoloIatf.count({where:{etapas:{array_contains:[{planoAplicacao:{produtoId:id}}]}}}))],
         ["usoNutricional", "receitas ou fechamentos nutricionais", async () => (await tx.itemDieta.count({ where: { produtoId: id } })) + (await tx.itemFechamentoConsumo.count({ where: { produtoId: id } }))],
       ] as const;

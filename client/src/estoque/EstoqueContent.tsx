@@ -225,15 +225,25 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   const recarregarTudo = () => { saldos.recarregar(); movimentos.recarregar(); entradas.recarregar(); };
 
   const colunasSaldos: ColunaTabela<SaldoDTO>[] = [
-    { chave: "produto", titulo: "Produto", larguraMinima: 280, principal: true, celula: (s) => <span className="flex flex-wrap items-center gap-2"><strong className="break-words font-semibold"><a href={`/estoque/produtos/${s.produtoId}`} className="text-primary hover:underline">{s.nome}</a></strong>{s.materialGeneticoId && <LinkInterno href={hrefMaterialGenetico(s.materialGeneticoId)} area="pecuaria">Identidade genética</LinkInterno>}</span> },
-    { chave: "categoria", titulo: "Categoria / centro", larguraMinima: 180, larguraFlexivel: true, celula: (s) => <><div>{s.categoria?.nome ?? "Sem categoria"}</div><div className="text-xs text-ink-3">{s.centrosCusto.map((c) => c.nome).join(" · ") || "Sem centro"}</div></> },
-    { chave: "saldo", titulo: "Disponível", alinhamento: "direita", larguraMinima: 220, celula: (s) => <><strong className={s.saldo < 0 ? "text-destructive" : s.abaixoMinimo ? "text-[var(--fin-pendente)]" : ""}>{qtd(s.saldo)} {rotuloUnidade(s.unidade)}</strong>{!!s.consumoVirtual&&<p className="text-xs text-ink-3">Estimado: {qtd(s.saldoProjetado??s.saldo)} · {qtd(s.consumoVirtual)} em consumo virtual</p>}<div className={`text-xs ${s.abaixoMinimo ? "estoque-reposicao" : "text-ink-3"}`}>{s.abaixoMinimo && <><IconeAbaixoMinimo size={13} />Abaixo do mínimo · </>}Mín. {s.minimoEstoque != null ? `${qtd(s.minimoEstoque)} ${rotuloUnidade(s.unidade)}` : "não definido"}</div></> },
-    { chave: "valor", titulo: "Valor em estoque", alinhamento: "direita", larguraMinima: 160, celula: (s) => <><strong className="whitespace-nowrap font-semibold">{s.custoMedio != null ? brl(s.valor ?? 0) : "—"}</strong>{s.custoMedio != null && <div className="text-xs text-ink-3">Médio: {fmtMoneyExact(s.custoMedio)}</div>}</> },
-    ...(podeAjustar ? [{ chave: "acoes", titulo: "Ações", alinhamento: "esquerda" as const, larguraMinima: 90, acoes: true, celula: (s: SaldoDTO) => (
-      <div className="flex items-center justify-end gap-1">
-        {podeAjustar && <button type="button" onClick={() => abrirAjusteEstoque(s.produtoId)} aria-label={`Ajustar quantidade de ${s.nome}`} title="Ajustar quantidade" className="estoque-acao-produto rounded-lg p-2 text-ink-2 hover:bg-surface-2 hover:text-ink"><SlidersHorizontal size={16} /></button>}
+    { chave: "produto", titulo: "Produto", principal: true, larguraFlexivel: true, celula: (s) => (
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <div className="grid min-w-0 gap-0.5 leading-tight">
+          <strong className="break-words font-semibold"><a href={`/estoque/produtos/${s.produtoId}`} className="text-primary hover:underline">{s.nome}</a></strong>
+          {s.materialGeneticoId && <LinkInterno href={hrefMaterialGenetico(s.materialGeneticoId)} area="pecuaria">Identidade genética</LinkInterno>}
+        </div>
+        {podeAjustar && <button type="button" onClick={() => abrirAjusteEstoque(s.produtoId)} aria-label={`Ajustar quantidade de ${s.nome}`} title="Ajustar quantidade" className="estoque-acao-produto shrink-0 rounded-lg p-2 text-ink-2 hover:bg-surface-2"><SlidersHorizontal size={16} /></button>}
       </div>
-    ) }] : []),
+    ) },
+    { chave: "categoria", titulo: "Categoria / centro", larguraMinima: 180, larguraFlexivel: true, celula: (s) => <><div>{s.categoria?.nome ?? "Sem categoria"}</div><div className="text-xs text-ink-3">{s.centrosCusto.map((c) => c.nome).join(" · ") || "Sem centro"}</div></> },
+    { chave: "saldo", titulo: "Disponível", alinhamento: "direita", celula: (s) => <>
+      <strong className={s.saldo < 0 ? "text-destructive" : s.abaixoMinimo ? "text-[var(--fin-pendente)]" : ""}>{qtd(s.saldo)} {rotuloUnidade(s.unidade, s.saldo)}</strong>
+      {!!s.consumoVirtual && <p className="text-xs text-ink-3">Estimado: {qtd(s.saldoProjetado ?? s.saldo)} · {qtd(s.consumoVirtual)} em consumo virtual</p>}
+      {s.minimoEstoque != null && <div className={`text-xs ${s.abaixoMinimo ? "estoque-reposicao" : "text-ink-3"}`}>{s.abaixoMinimo && <><IconeAbaixoMinimo size={13} />Abaixo do mínimo · </>}Mín. {qtd(s.minimoEstoque)} {rotuloUnidade(s.unidade, s.minimoEstoque)}</div>}
+    </> },
+    ...(verValores ? [
+      { chave: "valor", titulo: "Valor em estoque", alinhamento: "direita" as const, celula: (s: SaldoDTO) => <strong>{s.valor != null && s.custoMedio != null ? brl(s.valor) : "—"}</strong> },
+      { chave: "medio", titulo: "Custo médio unitário", alinhamento: "direita" as const, celula: (s: SaldoDTO) => s.custoMedio != null ? fmtMoneyExact(s.custoMedio) : "—" },
+    ] : []),
   ];
 
   const tipoMovimento = (m: MovimentoDTO) => (

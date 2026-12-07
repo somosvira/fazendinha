@@ -192,7 +192,7 @@ export function CompromissosFinanceiros({ onNav, podeLancar = true }: { onNav: (
     </Panel></div>}
 
     {selecionado && <CompromissoDetalheDialog compromisso={selecionado} onClose={fecharDetalhe} onLiquidar={podeLancar ? c => { fecharDetalhe(); setPagando(c); } : undefined} />}
-    {podeLancar && pagando && <LiquidarCompromissoModal key={pagando.id} compromisso={pagando} contas={config?.contas ?? []} onClose={() => setPagando(null)} onLiquidado={() => carregar()} onErro={setErro} />}
+    {podeLancar && pagando && <LiquidarCompromissoModal key={pagando.id} compromisso={pagando} contas={config?.contas ?? []} cobertura={config ?? undefined} onClose={() => setPagando(null)} onLiquidado={() => carregar()} onErro={setErro} />}
     <ConfirmDialog
       open={novoCompromissoPendente != null}
       title={novoCompromissoPendente === "RECEBER" ? "Criar um novo valor a receber?" : "Criar um novo valor a pagar?"}

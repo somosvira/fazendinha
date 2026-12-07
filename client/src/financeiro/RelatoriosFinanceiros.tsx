@@ -1,3 +1,4 @@
+import { useVerificadorDownloadFinanceiro } from "./privacidadeFinanceira";
 import { useOrdenacaoTabela } from "./OrdenarConsulta";
 import { useFiltrosTabelaLocal } from "./useFiltrosTabelaLocal";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
@@ -122,7 +123,8 @@ export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: 
     setAviso(avisoDownload ?? `“${relatorio.nome}” foi gerado e o download do PDF começou.`);
     voltar();
   };
-  const baixar = (relatorio: RelatorioFinanceiro) => salvarPdfRelatorioFinanceiro(relatorio).catch((falha) => setErro(mensagem(falha)));
+  const verificarDownload = useVerificadorDownloadFinanceiro();
+  const baixar = (relatorio: RelatorioFinanceiro) => salvarPdfRelatorioFinanceiro(relatorio, verificarDownload(relatorio.propriedadeId)).catch((falha) => setErro(mensagem(falha)));
   const abrir = (relatorio: RelatorioFinanceiro) => ir(`/financeiro/relatorios/${relatorio.id}`, { tipo: "detalhe", id: relatorio.id });
 
   if (vista.tipo === "detalhe") return <RelatorioFinanceiroDetalhe id={vista.id} podeExportar={podeExportar} onVoltar={voltar} />;

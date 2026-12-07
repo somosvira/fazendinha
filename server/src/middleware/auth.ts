@@ -6,6 +6,7 @@ import crypto from "node:crypto";
 import { env } from "../env.js";
 import { prisma } from "../db.js";
 import { resolverSessao, type UsuarioContexto } from "../services/auth/sessao.js";
+import { comUsuario } from "../services/auth/contexto-usuario.js";
 import { aplicarPreset } from "../services/auth/papeis.js";
 
 function bearer(header: string | undefined): string | null {
@@ -33,14 +34,14 @@ export const authMiddleware: MiddlewareHandler = async (c, next) => {
   // como acesso de dono. Remover quando as contas reais estiverem de pé.
   if (env.SHARED_ACCESS_TOKEN && recebido && timingSafeMatch(recebido, env.SHARED_ACCESS_TOKEN)) {
     c.set("usuario", donoSintetico());
-    return next();
+    return comUsuario(donoSintetico(), next);
   }
 
   if (recebido) {
     const usuario = await resolverSessao(recebido);
     if (usuario) {
       c.set("usuario", usuario);
-      return next();
+      return comUsuario(usuario, next);
     }
   }
 
@@ -51,7 +52,7 @@ export const authMiddleware: MiddlewareHandler = async (c, next) => {
     if (total === 0) {
       if (env.NODE_ENV !== "production") {
         c.set("usuario", donoSintetico());
-        return next();
+        return comUsuario(donoSintetico(), next);
       }
       return c.json({ error: "Autenticação não configurada: nenhum usuário cadastrado. Rode o bootstrap do dono ou defina SHARED_ACCESS_TOKEN." }, 503);
     }

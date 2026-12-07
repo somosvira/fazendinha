@@ -8,9 +8,13 @@ import { reqProtocolo } from "./api";
 import { obterOpcoesClinicas, type EntradaClinica } from "./clinica-api";
 import type { TarefaOperacional } from "./api";
 import { mudarCampo } from "@/lib/controles.fixture";
+import { listarMaterialGenetico } from "../api";
+import { listarPartidasNutricionais } from "../nutricao/api";
+vi.mock("../api", async original => ({ ...await original<typeof import("../api")>(), listarMaterialGenetico: vi.fn() }));
+vi.mock("../nutricao/api", async original => ({ ...await original<typeof import("../nutricao/api")>(), listarPartidasNutricionais: vi.fn() }));
 vi.mock("./api", async original => ({ ...await original<typeof import("./api")>(), reqProtocolo: vi.fn() }));
 vi.mock("./clinica-api", async original => ({ ...await original<typeof import("./clinica-api")>(), obterOpcoesClinicas: vi.fn() }));
-vi.mock("../../../financeiro/PainelCadastro", () => ({ classeInput: "input", PainelCadastro: ({ titulo, children, rodape }: { titulo: string; children: ReactNode; rodape: ReactNode }) => <section><h2>{titulo}</h2>{children}{rodape}</section> }));
+vi.mock("../../../financeiro/PainelCadastro", async (original) => ({ ...await original<typeof import("../../../financeiro/PainelCadastro")>(), classeInput: "input", PainelCadastro: ({ titulo, children, rodape }: { titulo: string; children: ReactNode; rodape: ReactNode }) => <section><h2>{titulo}</h2>{children}{rodape}</section> }));
 const formato = { id: "exame", nome: "CCS", tipoResultado: "NUMERO" as const, unidade: "células", formatoExameHash: "b".repeat(64), versaoFormato: 1 };
 function tarefa(n: number): TarefaOperacional {
   const animal = { id: `a${n}`, brinco: `Brinco ${n}`, nome: null };
@@ -20,7 +24,7 @@ const tarefas = Array.from({ length: 11 }, (_, n) => tarefa(n + 1));
 function previa(entrada: EntradaClinica, pagina = 1) {
   return { fingerprint: "a".repeat(64), temDesvios: false, tarefas: { itens: entrada.itens.slice((pagina - 1) * 10, pagina * 10).map(i => ({ ...i, referencia: "SNAPSHOT_PLANEJADO", aferido: true, planejado: {}, realizado: {}, diferencas: [], motivo: null, motivoObrigatorio: false, carencia: null, inicioLegado: { exigeCiencia: false, total: 0 } })), total: entrada.itens.length, pagina, porPagina: 10 }, consumos: { itens: [], total: 0, pagina: 1, porPagina: 10 } };
 }
-beforeEach(() => { vi.resetAllMocks(); vi.mocked(obterOpcoesClinicas).mockResolvedValue({ itens: [formato], total: 1, pagina: 1, porPagina: 10 }); vi.mocked(reqProtocolo).mockImplementation(async (_path, _site, body) => previa(body as EntradaClinica)); });
+beforeEach(() => { vi.resetAllMocks(); vi.mocked(listarMaterialGenetico).mockResolvedValue([]); vi.mocked(listarPartidasNutricionais).mockResolvedValue([]); vi.mocked(obterOpcoesClinicas).mockResolvedValue({ itens: [formato], total: 1, pagina: 1, porPagina: 10 }); vi.mocked(reqProtocolo).mockImplementation(async (_path, _site, body) => previa(body as EntradaClinica)); });
 afterEach(cleanup);
 it("registra somente coleta com DIA sem inventar resultado nem horário", async () => {
   render(<EditorExecucaoClinica tarefas={[tarefas[0]]} reprodutivo={false} onFechar={vi.fn()} onSalvo={vi.fn()} />);
@@ -92,14 +96,17 @@ it.each([false, true])("cobertura documentada usa reprodutor sem baixa de estoqu
   } };
   render(<EditorExecucaoClinica tarefas={[t]} reprodutivo={false} onFechar={vi.fn()} onSalvo={vi.fn()} />);
   mudarCampo(screen.getByLabelText("Data do atendimento"), { target: { value: "2026-10-21" } });
-  if (!planejada) mudarCampo(screen.getByLabelText("Tipo de tentativa"), { target: { value: "COBERTURA" } });
-  expect(screen.getByLabelText("Tipo de tentativa")).toHaveProperty("value", "COBERTURA");
-  expect(screen.getByLabelText("Origem do material ou reprodutor")).toHaveProperty("value", "DOCUMENTADA");
-  mudarCampo(screen.getByLabelText("Justificativa da origem documentada"), { target: { value: "Cobertura comprovada no manejo" } });
+  if (!planejada) mudarCampo(screen.getByLabelText("Procedimento"), { target: { value: "COBERTURA" } });
+  expect(screen.getByLabelText("Procedimento").textContent).toContain("Cobertura");
+  expect(screen.getByLabelText("Origem do reprodutor").textContent).toContain("Origem documentada");
+  vi.mocked(obterOpcoesClinicas).mockResolvedValue({ itens: [{ id: "touro", nome: "Reprodutor externo 1" }], total: 1, pagina: 1, porPagina: 10 });
+  fireEvent.click(screen.getByRole("button", { name: "Selecionar reprodutor" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Usar Reprodutor externo 1" }));
+  mudarCampo(screen.getByLabelText("Descreva a origem"), { target: { value: "Cobertura comprovada no manejo" } });
   fireEvent.click(screen.getByRole("button", { name: "Conferir execução" }));
   await screen.findByRole("button", { name: "Confirmar conjunto" });
   const item = (vi.mocked(reqProtocolo).mock.calls[0][2] as EntradaClinica).itens[0];
-  expect(item).toMatchObject({ tipo: "TENTATIVA", tipoTentativa: "COBERTURA", origem: "DOCUMENTADA" });
+  expect(item).toMatchObject({ tipo: "TENTATIVA", tipoTentativa: "COBERTURA", origem: "DOCUMENTADA", touroExternoId: "touro" });
   expect(item).not.toHaveProperty("materialId"); expect(item).not.toHaveProperty("partidaId"); expect(item).not.toHaveProperty("quantidade");
 });
 it("conjunto inválido não abre formulário nem consulta catálogo", () => {
@@ -124,32 +131,60 @@ it("reavaliação exige vínculo explícito e conserva a demanda do exame anteri
   expect((vi.mocked(reqProtocolo).mock.calls[0][2] as EntradaClinica).itens[0]).toMatchObject({ tipo: "AVALIACAO", resultado: "INCONCLUSIVO", demandaAcompanhamentoId: "demanda", reavaliacao: true, tentativaId: "tentativa" });
 });
 
-it("hidratação do material planejado não cria exceções e todos herdam material e lote comuns", async () => {
-  const grupo:TarefaOperacional[] = tarefas.slice(0, 2).map(t => ({...t,tarefaOrigem:{...t.tarefaOrigem,tipo:"TENTATIVA",planejadoSnapshot:{etapa:{nome:"Tentativa planejada",tipo:"TENTATIVA",intervalo:0,unidade:"DIAS",planoTentativa:{tipo:"IA",materialId:"planejado",quantidade:1}},previstaEm:"2026-10-21",previsaoOriginal:"2026-10-21",inicioReferencia:"2026-10-21"}}}));
-  vi.mocked(obterOpcoesClinicas).mockImplementation(async (_t,_s,opcao,_pagina,_busca,selecionadoId) => ({itens:opcao === "MATERIAL" ? [{id:selecionadoId || "novo",nome:selecionadoId === "planejado" ? "Material planejado" : "Material novo"}] : [{id:"lote",nome:"Partida nova"}],total:1,pagina:1,porPagina:10}));
+it("herda produto e lote planejados e preserva desvio por animal sem liquidar a tarefa excluída", async () => {
+  const grupo: TarefaOperacional[] = tarefas.slice(0, 3).map(t => ({
+    ...t, tarefaOrigem: {
+      ...t.tarefaOrigem, tipo: "TENTATIVA", planejadoSnapshot: {
+        etapa: { nome: "Tentativa planejada", tipo: "TENTATIVA", intervalo: 0, unidade: "DIAS", planoTentativa: { tipo: "IA", materialId: "planejado", quantidade: 1 } },
+        previstaEm: "2026-10-21", previsaoOriginal: "2026-10-21", inicioReferencia: "2026-10-21",
+      },
+    },
+  }));
+  const produto = { id: "p", nome: "Sêmen do estoque", saldo: 5, unidade: "DOSE", categoriaNome: null, rastrearPartidas: true, ativo: true };
+  vi.mocked(listarMaterialGenetico).mockResolvedValue([{ id: "planejado", nome: "Material planejado", tipo: "SEMEN", ativo: true,
+    produtos: [produto], produto, saldo: 5, tipoSemen: null, touro: null, doadora: null, observacao: null }]);
+  vi.mocked(listarPartidasNutricionais).mockResolvedValue([{ id: "lote", codigo: "Partida 1", validade: "2027-10-04", saldo: "5", origemRastreio: "CADASTRADA" }]);
   render(<EditorExecucaoClinica tarefas={grupo} reprodutivo={false} onFechar={vi.fn()} onSalvo={vi.fn()} />);
-  await waitFor(()=>expect(screen.getAllByText(/material genético.*Material planejado/)).toHaveLength(1));
-  expect(screen.getAllByRole("button", { name: /Registro individual/ })).toHaveLength(2);
-  fireEvent.click(screen.getByRole("button",{name:"Selecionar material genético"}));
-  fireEvent.click(await screen.findByRole("button",{name:"Usar Material novo"}));
-  fireEvent.click(screen.getByRole("button",{name:"Selecionar lote do material"}));
-  fireEvent.click(await screen.findByRole("button",{name:"Usar Partida nova"}));
-  mudarCampo(screen.getByLabelText("Data do atendimento"),{target:{value:"2026-10-21"}});
-  fireEvent.click(screen.getByRole("button",{name:"Conferir execução"}));
-  await screen.findByRole("button",{name:"Confirmar conjunto"});
-  const entrada = vi.mocked(reqProtocolo).mock.calls.find(([p])=>p==="/execucoes/previa")![2] as EntradaClinica;
-  expect(entrada.itens.map(i=>({animalId:i.animalId,materialId:i.materialId,partidaId:i.partidaId}))).toEqual(grupo.map(t=>({animalId:t.animal.id,materialId:"novo",partidaId:"lote"})));
+  expect(await screen.findByText("Sêmen do estoque · saldo 5")).toBeTruthy();
+  fireEvent.click(await screen.findByRole("combobox", { name: "Lote de estoque" }));
+  fireEvent.click(await screen.findByRole("option", { name: /Partida 1/ }));
+  mudarCampo(screen.getByLabelText("Data do atendimento"), { target: { value: "2026-10-21" } });
+  fireEvent.click(screen.getByRole("button", { name: "Registro individual · Brinco 2" }));
+  fireEvent.click(screen.getByText("Informar desvio do atendimento · Brinco 2"));
+  mudarCampo(screen.getByLabelText("Motivo do desvio"), { target: { value: "Conforme atendimento individual" } });
+  mudarCampo(screen.getByLabelText("Observações · Brinco 2"), { target: { value: "Registro no curral" } });
+  fireEvent.click(screen.getByRole("button", { name: "Concluir edição individual" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Atendido · Brinco 3" }));
+  fireEvent.click(screen.getByRole("button", { name: "Conferir execução" }));
+  await screen.findByRole("button", { name: "Confirmar conjunto" });
+  const entrada = vi.mocked(reqProtocolo).mock.calls.find(([p]) => p === "/execucoes/previa")![2] as EntradaClinica;
+  expect(entrada.itens).toHaveLength(2);
+  expect(entrada.itens[0]).toMatchObject({ animalId: "a1", materialId: "planejado", produtoId: "p", partidaId: "lote" });
+  expect(entrada.itens[0]).not.toHaveProperty("desvio");
+  expect(entrada.itens[0]).not.toHaveProperty("observacao");
+  expect(entrada.itens[1]).toMatchObject({ animalId: "a2", materialId: "planejado", produtoId: "p", partidaId: "lote",
+    desvio: { motivo: "Conforme atendimento individual" }, observacao: "Registro no curral" });
 });
 
-it("TETF novo propõe TE e mantém material e quantidade para preenchimento no atendimento", async () => {
-  const t: TarefaOperacional = { ...tarefas[0], tarefaOrigem: { ...tarefas[0].tarefaOrigem, tipo: "TENTATIVA", planejadoSnapshot: { etapa: { nome: "Transferência", tipo: "TENTATIVA", tentativaTipo: "TE", intervalo: 17, unidade: "DIAS" }, previstaEm: "2026-10-21", previsaoOriginal: "2026-10-21", inicioReferencia: "2026-10-04" } } };
+it("TETF filtra o estoque por embrião e preserva uma unidade por receptora", async () => {
+  const t: TarefaOperacional = { ...tarefas[0], tarefaOrigem: { ...tarefas[0].tarefaOrigem, tipo: "TENTATIVA", planejadoSnapshot: {
+    etapa: { nome: "Transferência", tipo: "TENTATIVA", tentativaTipo: "TE", intervalo: 17, unidade: "DIAS" },
+    previstaEm: "2026-10-21", previsaoOriginal: "2026-10-21", inicioReferencia: "2026-10-04",
+  } } };
+  const produto = { id: "p", nome: "Embrião", saldo: 3, unidade: "UN", categoriaNome: null, rastrearPartidas: false, ativo: true };
+  vi.mocked(listarMaterialGenetico).mockResolvedValue([{ id: "m", nome: "Embrião", tipo: "EMBRIAO", ativo: true,
+    produtos: [produto], produto, saldo: 3, tipoSemen: null, touro: null, doadora: null, observacao: null }]);
   render(<EditorExecucaoClinica tarefas={[t]} reprodutivo={false} onFechar={vi.fn()} onSalvo={vi.fn()} />);
-  expect(screen.getByLabelText<HTMLSelectElement>("Tipo de tentativa").value).toBe("TE");
-  fireEvent.click(screen.getByRole("button", {name:"Quantidade excepcional ou registro histórico"}));
-  expect(screen.getByLabelText<HTMLInputElement>("Quantidade por animal").value).toBe("");
-  fireEvent.click(screen.getByRole("button", { name: "Selecionar material genético" }));
-  await waitFor(() => expect(obterOpcoesClinicas).toHaveBeenCalledWith(t.id, 7, "MATERIAL", 1, "", undefined, "", "TE", true));
-  expect(reqProtocolo).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("Procedimento").textContent).toContain("Transferência de embrião");
+  expect(listarMaterialGenetico).toHaveBeenCalledWith({ tipo: "EMBRIAO" }, 7);
+  fireEvent.click(await screen.findByRole("combobox", { name: "Produto do estoque" }));
+  fireEvent.click(await screen.findByRole("option", { name: "Embrião · saldo 3" }));
+  expect(screen.queryByRole("switch", { name: "Informar quantidade excepcional" })).toBeNull();
+  mudarCampo(screen.getByLabelText("Data do atendimento"), { target: { value: "2026-10-21" } });
+  fireEvent.click(screen.getByRole("button", { name: "Conferir execução" }));
+  await screen.findByRole("button", { name: "Confirmar conjunto" });
+  expect((vi.mocked(reqProtocolo).mock.calls.find(([path]) => path === "/execucoes/previa")![2] as EntradaClinica).itens[0])
+    .toMatchObject({ tipoTentativa: "TE", produtoId: "p", quantidade: "1" });
 });
 
 it("DG negativa registra decisão opcional e limpa indicação ao mudar resultado", async () => {

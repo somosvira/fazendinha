@@ -7,6 +7,8 @@ import { OrdenhasGerais } from "./OrdenhasGerais";
 import { consultarParcelas, contextoParcelas, salvarParcelas } from "./parcelas-api";
 import type { ConsultaParcelas, ContextoParcelas } from "./parcelas-types";
 import { chaveRascunhoOrdenha } from "./RegistroOrdenha";
+import { responsavelDeFora } from "../components/responsavel.fixture";
+vi.mock("../components/responsaveis-api", () => ({ listarResponsaveis: vi.fn().mockResolvedValue({ itens: [] }) }));
 vi.mock("./parcelas-api", () => ({ consultarParcelas: vi.fn(), contextoParcelas: vi.fn(), salvarParcelas: vi.fn(), confirmarParcelas: vi.fn() }));
 vi.mock("../../../propriedadeScope", () => ({ getPropriedadeAtiva: () => 1 }));
 vi.mock("../../../estoque/api", () => ({ listarProdutos: vi.fn(async () => []) }));
@@ -39,7 +41,7 @@ it("abre na consulta, distingue zero de ausência e mantém o período ao abrir 
   fireEvent.click(screen.getAllByRole("button", { name: /Editar registro|Consultar/ })[0]);
   await screen.findByLabelText("Data da ordenha");
   expect(new URLSearchParams(location.search).get("registroId")).toBe("s1");
-  fireEvent.click(screen.getByRole("button", { name: "Voltar à consulta" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await screen.findByText("Ordenhas");
   expect(new URLSearchParams(location.search).get("ordenhasInicio")).toBe("2026-10-01");
 });
@@ -61,12 +63,12 @@ it("conflito de versão conserva os campos e não confirma estoque", async () =>
   vi.mocked(salvarParcelas).mockRejectedValue(new Error("A parcela foi alterada por outra pessoa. Confira a versão."));
   render(<OrdenhasGerais podeLancar />);
   fireEvent.change(await screen.findByLabelText("Litros informados manualmente"), { target: { value: "25" } });
-  fireEvent.change(screen.getByLabelText("Responsável"), { target: { value: "Maria" } });
+  await responsavelDeFora("Maria");
   fireEvent.change(screen.getByLabelText("Identificação do recipiente"), { target: { value: "Balde segregado" } });
   fireEvent.click(screen.getByRole("button", { name: "Salvar ordenha" }));
   await screen.findByText("A parcela foi alterada por outra pessoa. Confira a versão.");
   expect((screen.getByLabelText("Litros informados manualmente") as HTMLInputElement).value).toBe("25");
-  expect((screen.getByLabelText("Responsável") as HTMLInputElement).value).toBe("Maria");
+  expect((screen.getByLabelText("Nome do responsável") as HTMLInputElement).value).toBe("Maria");
 });
 it("permite parcelas adicionais da mesma natureza e não abre restrições sem contexto", async () => {
   history.replaceState(null, "", "/?leiteModo=registro&rascunhoOrdenha=r1&dataOperacional=2026-10-24");
@@ -148,7 +150,7 @@ it("retoma página e tamanho ao abrir e voltar de um registro", async () => {
   await screen.findByText("13–24 de 30 ordenhas");
   fireEvent.click(screen.getAllByRole("button", { name: /Editar registro|Consultar/ })[0]);
   await screen.findByLabelText("Data da ordenha");
-  fireEvent.click(screen.getByRole("button", { name: "Voltar à consulta" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await screen.findByText("13–24 de 30 ordenhas");
   expect(new URLSearchParams(location.search).get("ordenhasTamanho")).toBe("12");
   expect(new URLSearchParams(location.search).get("paginaOrdenhas")).toBe("2");
@@ -185,7 +187,7 @@ it("retorna o foco ao acionador depois de fechar a ordenha em modal", async () =
   abrir.focus(); fireEvent.click(abrir);
   await screen.findByLabelText("Data da ordenha");
   expect(screen.getByRole("dialog").getAttribute("data-slot")).toBe("dialog-content");
-  fireEvent.click(screen.getByRole("button", {name:"Voltar à consulta"}));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await waitFor(()=>expect(document.activeElement).toBe(screen.getAllByRole("button", { name:/Editar registro|Consultar/ })[0]));
 });
 it("retorna ao botão de novo registro ao fechar sem descartar o rascunho local", async () => {
@@ -193,11 +195,11 @@ it("retorna ao botão de novo registro ao fechar sem descartar o rascunho local"
   await screen.findAllByText("Manhã");
   const novo=screen.getByRole("button",{name:"Registrar ordenha"});novo.focus();fireEvent.click(novo);
   await screen.findByLabelText("Data da ordenha");
-  fireEvent.click(screen.getByRole("button",{name:"Voltar à consulta"}));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await waitFor(()=>expect(document.activeElement).toBe(screen.getByRole("button",{name:"Registrar ordenha"})));
   const retomar=await screen.findByRole("button",{name:"Retomar rascunho"});retomar.focus();fireEvent.click(retomar);
   await screen.findByLabelText("Data da ordenha");
-  fireEvent.click(screen.getByRole("button",{name:"Voltar à consulta"}));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await waitFor(()=>expect(document.activeElement).toBe(screen.getByRole("button",{name:"Retomar rascunho"})));
 });
 

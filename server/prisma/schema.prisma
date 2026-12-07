@@ -97,6 +97,13 @@ enum StatusCompromisso {
   @@schema("public")
 }
 
+enum ModoFinanceiro {
+  CONTAS
+  GASTOS
+
+  @@schema("public")
+}
+
 enum TipoTransacaoFinanceira {
   PAGAMENTO
   RECEBIMENTO
@@ -233,6 +240,7 @@ model ContaFinanceira {
 }
 
 model Produto {
+  estadosMinimoEstoque EstadoMinimoEstoque[]
   insumosPreparoColostro InsumoPreparoColostro[]
   conferenciasSaldoLeite ConferenciaSaldoLeite[]
   programacoesRetiradaLeite ProgramacaoRetiradaLeite[]
@@ -271,7 +279,9 @@ model Produto {
   movimentos               MovimentoEstoque[]
   itensOperacao            ItemOperacao[]
   fornecedores             ProdutoFornecedor[]
-  materialGenetico         MaterialGenetico?
+  materialGeneticoId       String?
+  materialGenetico         MaterialGenetico?          @relation("ProdutosMaterialGenetico", fields: [materialGeneticoId], references: [id], onDelete: Restrict)
+  materialGeneticoLegado   MaterialGenetico?          @relation("ProdutoMaterialGeneticoLegado")
   createdAt                DateTime                  @default(now())
   updatedAt                DateTime                  @updatedAt
   partidaProdutos          PartidaProduto[]
@@ -282,6 +292,7 @@ model Produto {
   itemDietas               ItemDieta[]
   itemFechamentoConsumos   ItemFechamentoConsumo[]
 
+  @@index([materialGeneticoId])
   @@schema("public")
 }
 
@@ -387,6 +398,9 @@ model Operacao {
   TentativaReprodutiva     TentativaReprodutiva[]
   manejosPecuaria ManejoAnimal[]
   composicaoComercial Json?
+  // Compra de animais: como o preço foi combinado (CABECA | KG | ARROBA | LOTE). Nulo nas compras
+  // gravadas antes de existir; nesse caso a modalidade sai da unidade dos itens.
+  precoAnimais                String?
   categoriaNome               String?
   id                          String                       @id @default(uuid())
   // Número sequencial exibido ao usuário (OP-0042) e critério de ordem de registro.
@@ -543,6 +557,7 @@ model CompromissoFinanceiro {
   dataVencimento DateTime              @db.Date
   numeroParcela  Int?
   totalParcelas  Int?
+  parcelaImediata Boolean              @default(false)
   parceiro       Parceiro?             @relation(fields: [parceiroId], references: [id])
   parceiroId     String?
   liquidacoes    Liquidacao[]
@@ -564,6 +579,8 @@ model TransacaoFinanceira {
   data           DateTime                  @db.Date
   valorTotal     Decimal                   @db.Decimal(14, 2)
   formaPagamento FormaPagamento?
+  semMovimentoConta Boolean                @default(false)
+  bancoReferencia String?                  @db.VarChar(120)
   descricao      String?
   operacao       Operacao?                 @relation(fields: [operacaoId], references: [id])
   operacaoId     String?
@@ -661,12 +678,67 @@ model AuditoriaFinanceira {
 
   @@index([entidade, entidadeId])
   @@index([usuarioId, createdAt])
+  @@index([createdAt])
+  @@schema("public")
+}
+
+// Notificações no celular (Web Push do app instalado). Ver docs/app-celular.md.
+// Cada aparelho que aceitou as notificações vira uma inscrição.
+model InscricaoPush {
+  id          String    @id @default(uuid())
+  usuario     Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  usuarioId   Int
+  endpoint    String    @unique
+  p256dh      String
+  auth        String
+  userAgent   String?
+  falhas      Int       @default(0)
+  ultimoEnvio DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([usuarioId])
+  @@schema("public")
+}
+
+// Tipos de aviso que o usuário desligou (vale para todos os aparelhos dele).
+model PreferenciaNotificacao {
+  usuario    Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  usuarioId  Int      @id
+  desligadas String[] @default([])
+  updatedAt  DateTime @updatedAt
+
+  @@schema("public")
+}
+
+// Fato já avisado (ex.: "auditoria:<id>", "movimento:<id>"): o vigia relê uma
+// janela de minutos a cada rodada e só avisa o que ainda não está aqui.
+model AvisoNotificacao {
+  chave     String   @id
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@schema("public")
+}
+
+// Último estado conhecido do mínimo de estoque por produto e sítio: o aviso de
+// "acabando" sai uma vez, quando o saldo cruza o mínimo para baixo.
+model EstadoMinimoEstoque {
+  produto       Produto  @relation(fields: [produtoId], references: [id], onDelete: Cascade)
+  produtoId     String
+  propriedadeId Int
+  abaixo        Boolean
+  updatedAt     DateTime @updatedAt
+
+  @@id([produtoId, propriedadeId])
   @@schema("public")
 }
 
 // Sítio físico da fazenda-cliente (multi-propriedade). Default single-tenant: 1
 // linha (principal). O mesmo seam serve de base p/ multi-tenant (Organizacao) depois.
 model Propriedade {
+  configuracaoPrevisaoParto ConfiguracaoPrevisaoParto?
+  partosDeclarados PartoDeclarado[]
   enviosAplicacoesTablet EnvioAplicacoesTablet[]
   templatesAplicacoesTablet TemplateAplicacoesTablet[]
   catalogosAvaliacaoReprodutiva CatalogoAvaliacaoReprodutiva[]
@@ -729,6 +801,8 @@ model Propriedade {
   principal             Boolean                       @default(false) // a default quando não há filtro
   ativo                 Boolean                       @default(true)
   ordem                 Int                           @default(0)
+  modoFinanceiro        ModoFinanceiro                @default(CONTAS)
+  bancosReferencia      String[]                      @default([])
   basesValorizacao      BaseValorizacaoEstoque[]
   movimentosEstoque     MovimentoEstoque[]
   contasFinanceiras     ContaFinanceira[]
@@ -858,6 +932,7 @@ model MovimentoEstoque {
 
   @@index([produtoId, data])
   @@index([tipo, data])
+  @@index([createdAt])
   @@index([operacaoId])
   @@index([itemOperacaoId])
   @@index([propriedadeId])
@@ -947,6 +1022,8 @@ enum TipoToken {
 }
 
 model Usuario {
+  configuracoesPrevisaoParto ConfiguracaoPrevisaoParto[]
+  partosDeclarados PartoDeclarado[]
   enviosAplicacoesTablet EnvioAplicacoesTablet[] @relation("TabletAutor")
   revisoesAplicacoesTablet EnvioAplicacoesTablet[] @relation("TabletRevisor")
   templatesAplicacoesTablet TemplateAplicacoesTablet[]
@@ -963,6 +1040,22 @@ model Usuario {
   VinculoTarefaProtocolo           VinculoTarefaProtocolo[]
   VinculoPoliticaCiclo             VinculoPoliticaCiclo[]
   TentativaReprodutiva             TentativaReprodutiva[]
+  tentativasResponsavel            TentativaReprodutiva[]        @relation("TentativaResponsavel")
+  destinoInternoLeiteResponsavels DestinoInternoLeite[] @relation("DestinoInternoLeiteResponsavel")
+  retiradaInternaLeiteResponsavels RetiradaInternaLeite[] @relation("RetiradaInternaLeiteResponsavel")
+  conferenciaSaldoLeiteResponsavels ConferenciaSaldoLeite[] @relation("ConferenciaSaldoLeiteResponsavel")
+  medicaoGeralLeiteResponsavels MedicaoGeralLeite[] @relation("MedicaoGeralLeiteResponsavel")
+  fornecimentoColostroResponsavels FornecimentoColostro[] @relation("FornecimentoColostroResponsavel")
+  loteColostroResponsavels LoteColostro[] @relation("LoteColostroResponsavel")
+  preparoColostroResponsavels PreparoColostro[] @relation("PreparoColostroResponsavel")
+  destinacaoColostroResponsavels DestinacaoColostro[] @relation("DestinacaoColostroResponsavel")
+  ofertaBezerreiroResponsavels OfertaBezerreiro[] @relation("OfertaBezerreiroResponsavel")
+  amostraQualidadeResponsavels AmostraQualidadeLeite[] @relation("AmostraQualidadeResponsavel")
+  partoResponsavels PartoAnimal[] @relation("PartoResponsavel")
+  exameResponsavels ExameAnimal[] @relation("ExameResponsavel")
+  aplicacaoResponsavels AplicacaoProduto[] @relation("AplicacaoResponsavel")
+  manejoResponsavels ManejoAnimal[] @relation("ManejoResponsavel")
+  visitaResponsavels VisitaVeterinaria[] @relation("VisitaResponsavel")
   SnapshotRelatorioReprodutivo     SnapshotRelatorioReprodutivo[]
   SituacaoInicialReprodutiva       SituacaoInicialReprodutiva[]
   ResultadoExame                   ResultadoExame[]
@@ -1006,6 +1099,8 @@ model Usuario {
   movimentosEstoqueCriados MovimentoEstoque[]            @relation("MovimentoEstoqueCriador")
   auditoriasFinanceiras    AuditoriaFinanceira[]
   periodosFechados         PeriodoFinanceiro[]           @relation("PeriodoFechadoPor")
+  inscricoesPush           InscricaoPush[]
+  preferenciaNotificacao   PreferenciaNotificacao?
   createdAt                DateTime                      @default(now())
   updatedAt                DateTime                      @updatedAt
 
@@ -1166,6 +1261,8 @@ enum OrigemComposicao {
 // Quem o animal é: identidade estável. Onde está, para que serve e se teve baixa
 // vivem em tabelas de histórico próprias (Localizacao/Destino/Baixa).
 model Animal {
+  partosDeclarados PartoDeclarado[]
+  maternidadeDeclarada CriaPartoDeclarado?
   registrosGenealogicos RegistroGenealogicoAnimal[]
   controlesHistoricosLeite ControleHistoricoLeite[]
   participacoesBezerreiro ParticipacaoBezerreiro[]
@@ -1181,7 +1278,7 @@ model Animal {
   LactacaoAnimal                                             LactacaoAnimal[]
   GestacaoAnimal                                             GestacaoAnimal[]
   ExposicaoTouro                                             ExposicaoTouro[]
-  CriaParto                                                  CriaParto?
+  CriaParto                                                  CriaParto[]
   parcelasDestinoLeite ParcelaDestinoLeite[]
   participacoesProducaoLeite ParticipanteProducaoLeite[]
   participacoesConsumoDiario ParticipacaoConsumoDiario[]
@@ -1307,12 +1404,13 @@ model ComposicaoGenitorExterno {
   @@schema("pecuaria")
 }
 
-// Identidade genética de um produto do estoque (sêmen ou embrião). O produto diz quanto
-// tem, quanto custou e onde está; esta linha diz de quem é. Consumo (IA/TE) entra na v4.
+// Identidade genética que pode ser documentada sem estoque ou compartilhada por produtos.
 model MaterialGenetico {
   TentativaReprodutiva TentativaReprodutiva[]
   etapasProtocolos EtapaProtocolo[]
   id               String               @id @default(uuid())
+  nome             String
+  ativo            Boolean              @default(true)
   tipo             TipoMaterialGenetico
   tipoSemen        TipoSemen?
   touroId          String?
@@ -1323,8 +1421,10 @@ model MaterialGenetico {
   doadora          Animal?              @relation("MaterialDoadora", fields: [doadoraId], references: [id], onDelete: Restrict)
   doadoraExternaId String?
   doadoraExterna   GenitorExterno?      @relation("MaterialDoadoraExterna", fields: [doadoraExternaId], references: [id], onDelete: Restrict)
-  produtoId        String               @unique
-  produto          Produto              @relation(fields: [produtoId], references: [id])
+  produtos         Produto[]            @relation("ProdutosMaterialGenetico")
+  // Referência original dos materiais cadastrados no modelo de produto exclusivo.
+  produtoId        String?              @unique
+  produto          Produto?             @relation("ProdutoMaterialGeneticoLegado", fields: [produtoId], references: [id], onDelete: SetNull)
   observacao       String?
   criadoEm         DateTime             @default(now())
   criadoPorId      Int?
@@ -1335,6 +1435,7 @@ model MaterialGenetico {
   @@index([touroExternoId])
   @@index([doadoraId])
   @@index([doadoraExternaId])
+  @@index([ativo, nome])
   @@schema("pecuaria")
 }
 
@@ -1859,6 +1960,9 @@ model AplicacaoProduto {
   tipoAplicacao              TipoAplicacaoSanitaria? @relation(fields: [tipoAplicacaoId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   tipoAplicacaoNomeSnapshot  String?
   responsavel                String?
+  // Pessoa da fazenda escolhida como responsável (#404); `responsavel` guarda o nome no momento.
+  responsavelUsuarioId Int?
+  responsavelUsuario Usuario? @relation("AplicacaoResponsavel", fields: [responsavelUsuarioId], references: [id], onDelete: Restrict)
   estadoCarenciaLeite        String                  @default("NAO_INFORMADO")
   estadoCarenciaCarne        String                  @default("NAO_INFORMADO")
   justificativaCarenciaLeite String?
@@ -2262,6 +2366,9 @@ model ExameAnimal {
   resultadoOpcao          String?
   formatoSnapshot         Json
   responsavel             String?
+  // Pessoa da fazenda escolhida como responsável (#404); `responsavel` guarda o nome no momento.
+  responsavelUsuarioId Int?
+  responsavelUsuario Usuario? @relation("ExameResponsavel", fields: [responsavelUsuarioId], references: [id], onDelete: Restrict)
   status                  StatusFatoPecuariaV3 @default(VALIDO)
   origem                  String               @default("MANUAL")
   motivoAnulacao          String?
@@ -2344,6 +2451,9 @@ model ManejoAnimal {
   pesagemId      String?              @unique
   pesagem        Pesagem?             @relation(fields: [pesagemId], references: [id], onDelete: Restrict)
   responsavel    String?
+  // Pessoa da fazenda escolhida como responsável (#404); `responsavel` guarda o nome no momento.
+  responsavelUsuarioId Int?
+  responsavelUsuario Usuario? @relation("ManejoResponsavel", fields: [responsavelUsuarioId], references: [id], onDelete: Restrict)
   observacao     String?
   status         StatusFatoPecuariaV3 @default(VALIDO)
   motivoAnulacao String?
@@ -2573,6 +2683,7 @@ model RegraSanitariaReprodutiva {
 }
 
 model TentativaReprodutiva {
+  partosConfirmados PartoAnimal[]
   participacoesExplicitas VinculoTentativaParticipacao[]
   Animal_TentativaReprodutiva_touroIdToAnimal  Animal?                            @relation("TentativaReprodutiva_touroIdToAnimal", fields: [touroId], references: [id], onDelete: Restrict)
   GenitorExterno                               GenitorExterno?                    @relation(fields: [touroExternoId], references: [id], onDelete: Restrict)
@@ -2584,7 +2695,8 @@ model TentativaReprodutiva {
   Usuario                                      Usuario?                           @relation(fields: [criadoPorId], references: [id], onDelete: Restrict)
   Animal_TentativaReprodutiva_animalIdToAnimal Animal                             @relation("TentativaReprodutiva_animalIdToAnimal", fields: [animalId], references: [id])
   InterpretacaoReprodutiva                     InterpretacaoReprodutiva[]
-  GestacaoAnimal                               GestacaoAnimal?
+  GestacaoAnimal                               GestacaoAnimal? @relation("TentativaGestacao")
+  previsoesParto GestacaoAnimal[] @relation("TentativaPrevisaoParto")
   demandasAcompanhamento DemandaAcompanhamentoReprodutivo[]
   preparatoriosCusto VinculoPreparoTentativa[]
 
@@ -2618,20 +2730,26 @@ model TentativaReprodutiva {
   movimentoEstoqueId    String?              @unique
   valorProdutoAtribuido Decimal?             @db.Decimal(14, 2)
   valorServicoAtribuido Decimal?             @db.Decimal(14, 2)
+  idadeEmbriaoDias      Int?
   geneticaSnapshot      Json
   responsavel           String?
+  // Pessoa da fazenda escolhida como responsável (#404); nulo para alguém de fora ou registro antigo.
+  // `responsavel` guarda o nome no momento do registro.
+  responsavelUsuarioId  Int?
+  responsavelUsuario    Usuario?             @relation("TentativaResponsavel", fields: [responsavelUsuarioId], references: [id], onDelete: Restrict)
   observacao            String?
 
   @@index([animalId])
+  @@index([responsavelUsuarioId])
   @@unique([animalId, ciclo, ordem], map: "TentativaReprodutiva_ordem_ciclo")
   @@schema("pecuaria")
 }
 
 model GestacaoAnimal {
-  PartoAnimal              PartoAnimal?
+  partos                   PartoAnimal[]
   InterpretacaoReprodutiva InterpretacaoReprodutiva[]
   HistoricoPrevisaoParto   HistoricoPrevisaoParto[]
-  TentativaReprodutiva     TentativaReprodutiva?              @relation(fields: [tentativaId], references: [id], onDelete: Restrict)
+  TentativaReprodutiva     TentativaReprodutiva?              @relation("TentativaGestacao", fields: [tentativaId], references: [id], onDelete: Restrict)
   Propriedade              Propriedade?                       @relation(fields: [propriedadeId], references: [id], onDelete: Restrict)
   Usuario                  Usuario?                           @relation(fields: [criadoPorId], references: [id], onDelete: Restrict)
   Animal                   Animal                             @relation(fields: [animalId], references: [id])
@@ -2646,6 +2764,13 @@ model GestacaoAnimal {
   inicio             DateTime?            @db.Date
   confirmadaEm       DateTime             @db.Date
   previsaoParto      DateTime?            @db.Date
+  previsaoPartoOrigem OrigemPrevisaoParto?
+  previsaoPartoTentativaId String?
+  tentativaBasePrevisao TentativaReprodutiva? @relation("TentativaPrevisaoParto", fields: [previsaoPartoTentativaId], references: [id], onDelete: Restrict)
+  previsaoPartoDataBase DateTime? @db.Date
+  previsaoPartoDuracaoDias Int?
+  previsaoPartoIdadeEmbriaoDias Int?
+  previsaoPartoFonteIdadeEmbriao FonteIdadeEmbriaoPrevisao?
   sexoFetal          SexoBovino?
   encerradaEm        DateTime?            @db.Date
   motivoEncerramento String?
@@ -2655,6 +2780,33 @@ model GestacaoAnimal {
   criadoPorId        Int?
 
   @@index([animalId])
+  @@index([previsaoPartoTentativaId])
+  @@schema("pecuaria")
+}
+
+enum OrigemPrevisaoParto {
+  CALCULADA
+  INFORMADA
+
+  @@schema("pecuaria")
+}
+
+enum FonteIdadeEmbriaoPrevisao {
+  DOCUMENTADA
+  SITIO
+
+  @@schema("pecuaria")
+}
+
+model ConfiguracaoPrevisaoParto {
+  propriedadeId Int @id
+  propriedade Propriedade @relation(fields: [propriedadeId], references: [id], onDelete: Restrict)
+  duracaoGestacaoDias Int
+  idadeEmbriaoReferenciaDias Int
+  atualizadoEm DateTime @updatedAt
+  atualizadoPorId Int?
+  atualizadoPor Usuario? @relation(fields: [atualizadoPorId], references: [id], onDelete: Restrict)
+
   @@schema("pecuaria")
 }
 
@@ -2687,6 +2839,10 @@ view AvaliacaoReprodutiva {
 }
 
 model PartoAnimal {
+  tentativaConfirmadaId String?
+  tentativaDesconhecida Boolean @default(false)
+  tentativaConfirmada TentativaReprodutiva? @relation(fields: [tentativaConfirmadaId], references: [id], onDelete: Restrict)
+  declaracao PartoDeclarado?
   lotesColostro LoteColostro[]
   Propriedade                 Propriedade?          @relation(fields: [propriedadeId], references: [id], onDelete: Restrict)
   GestacaoAnimal              GestacaoAnimal?       @relation(fields: [gestacaoId], references: [id], onDelete: Restrict)
@@ -2719,23 +2875,31 @@ model PartoAnimal {
   anuladoEm             DateTime?
   criadoEm              DateTime             @default(now())
   criadoPorId           Int?
-  gestacaoId            String?              @unique
+  gestacaoId            String?
   tipo                  String
   responsavel           String?
+  // Pessoa da fazenda escolhida como responsável (#404); `responsavel` guarda o nome no momento.
+  responsavelUsuarioId Int?
+  responsavelUsuario Usuario? @relation("PartoResponsavel", fields: [responsavelUsuarioId], references: [id], onDelete: Restrict)
   observacao            String?
 
   @@index([animalId])
+  @@unique([id, status])
+  @@index([tentativaConfirmadaId])
+  @@index([gestacaoId])
   @@schema("pecuaria")
 }
 
 model CriaParto {
-  PartoAnimal           PartoAnimal            @relation(fields: [partoId], references: [id])
+  fichaPreexistente     Boolean               @default(false)
+  statusParto           StatusFatoPecuariaV3   @default(VALIDO)
+  PartoAnimal           PartoAnimal            @relation(fields: [partoId, statusParto], references: [id, status], onUpdate: Cascade, onDelete: Restrict)
   Animal                Animal?                @relation(fields: [animalId], references: [id], onDelete: Restrict)
   fornecimentosColostro FornecimentoColostro[]
   vinculosPesagem VinculoPesagemParto[]
   id               String         @id @default(uuid())
   partoId          String
-  animalId         String?        @unique
+  animalId         String?
   viva             Boolean
   sexo             SexoBovino
   aptidao          AptidaoAnimal?
@@ -2743,6 +2907,7 @@ model CriaParto {
   filiacaoSnapshot Json
 
   @@unique([partoId, ordem])
+  @@index([animalId])
   @@schema("pecuaria")
 }
 
@@ -2767,6 +2932,9 @@ model FornecimentoColostro {
   tipo String?
   forma String?
   responsavel String?
+  // Pessoa da fazenda escolhida como responsável (#404); `responsavel` guarda o nome no momento.
+  responsavelUsuarioId Int?
+  responsavelUsuario Usuario? @relation("FornecimentoColostroResponsavel", fields: [responsavelUsuarioId], references: [id], onDelete: Restrict)
   observacao String?
   status StatusFatoPecuariaV3 @default(VALIDO)
   versao Int @default(1)
@@ -3005,6 +3173,9 @@ model VisitaVeterinaria {
   data          DateTime  @db.Date
   nome          String
   responsavel   String?
+  // Pessoa da fazenda escolhida como responsável (#404); `responsavel` guarda o nome no momento.
+  responsavelUsuarioId Int?
+  responsavelUsuario Usuario? @relation("VisitaResponsavel", fields: [responsavelUsuarioId], references: [id], onDelete: Restrict)
   status        String    @default("ABERTA")
   encerradaEm   DateTime?
   criadoEm      DateTime  @default(now())
@@ -3678,6 +3849,9 @@ model DestinoInternoLeite {
   saldoOrigemAntes Decimal @db.Decimal(14, 3)
   saldoOrigemDepois Decimal @db.Decimal(14, 3)
   responsavel String?
+  // Pessoa da fazenda escolhida como responsável (#404); `responsavel` guarda o nome no momento.
+  responsavelUsuarioId Int?
+  responsavelUsuario Usuario? @relation("DestinoInternoLeiteResponsavel", fields: [responsavelUsuarioId], references: [id], onDelete: Restrict)
   observacao String?
   status String @default("CONFIRMADO")
   versao Int @default(1)
@@ -3788,6 +3962,9 @@ model AmostraQualidadeLeite {
   status StatusFatoPecuariaV3 @default(VALIDO)
   versao Int @default(1)
   responsavel String?
+  // Pessoa da fazenda escolhida como responsável (#404); `responsavel` guarda o nome no momento.
+  responsavelUsuarioId Int?
+  responsavelUsuario Usuario? @relation("AmostraQualidadeResponsavel", fields: [responsavelUsuarioId], references: [id], onDelete: Restrict)
   anotacaoOriginal String?
   motivoAnulacao String?
   anuladoEm DateTime?
@@ -3965,6 +4142,9 @@ model RetiradaInternaLeite {
   movimento MovimentoEstoque @relation("RetiradaInternaLeiteMovimento", fields: [movimentoId], references: [id])
   destino String
   responsavel String
+  // Pessoa da fazenda escolhida como responsável (#404); `responsavel` guarda o nome no momento.
+  responsavelUsuarioId Int?
+  responsavelUsuario Usuario? @relation("RetiradaInternaLeiteResponsavel", fields: [responsavelUsuarioId], references: [id], onDelete: Restrict)
   data DateTime @db.Date
   quantidadeLitros Decimal @db.Decimal(14,3)
   saldoOrigemAntes Decimal @db.Decimal(14,3)
@@ -4010,6 +4190,9 @@ model ConferenciaSaldoLeite {
   litrosObservados Decimal @db.Decimal(14,3)
   referencia String
   responsavel String
+  // Pessoa da fazenda escolhida como responsável (#404); `responsavel` guarda o nome no momento.
+  responsavelUsuarioId Int?
+  responsavelUsuario Usuario? @relation("ConferenciaSaldoLeiteResponsavel", fields: [responsavelUsuarioId], references: [id], onDelete: Restrict)
   versao Int
   motivoCorrecao String?
   criadoEm DateTime @default(now())
@@ -4228,6 +4411,9 @@ model MedicaoGeralLeite {
   natureza String
   animaisOrigem Json
   responsavel String
+  // Pessoa da fazenda escolhida como responsável (#404); `responsavel` guarda o nome no momento.
+  responsavelUsuarioId Int?
+  responsavelUsuario Usuario? @relation("MedicaoGeralLeiteResponsavel", fields: [responsavelUsuarioId], references: [id], onDelete: Restrict)
   observacao String?
   versao Int @default(1)
   criadoPorId Int?
@@ -4607,6 +4793,9 @@ model OfertaBezerreiro {
   chave String @unique
   hash String
   responsavel String?
+  // Pessoa da fazenda escolhida como responsável (#404); `responsavel` guarda o nome no momento.
+  responsavelUsuarioId Int?
+  responsavelUsuario Usuario? @relation("OfertaBezerreiroResponsavel", fields: [responsavelUsuarioId], references: [id], onDelete: Restrict)
   observacao String?
   motivoEstorno String?
   estornadoEm DateTime?
@@ -4656,6 +4845,9 @@ model LoteColostro {
   chave String @unique
   hash String
   responsavel String?
+  // Pessoa da fazenda escolhida como responsável (#404); `responsavel` guarda o nome no momento.
+  responsavelUsuarioId Int?
+  responsavelUsuario Usuario? @relation("LoteColostroResponsavel", fields: [responsavelUsuarioId], references: [id], onDelete: Restrict)
   observacao String?
   estornadoEm DateTime?
   estornadoPorId Int?
@@ -4705,6 +4897,9 @@ model PreparoColostro {
   chave String @unique
   hash String
   responsavel String
+  // Pessoa da fazenda escolhida como responsável (#404); `responsavel` guarda o nome no momento.
+  responsavelUsuarioId Int?
+  responsavelUsuario Usuario? @relation("PreparoColostroResponsavel", fields: [responsavelUsuarioId], references: [id], onDelete: Restrict)
   observacao String?
   snapshot Json?
   estornadoEm DateTime?
@@ -4849,6 +5044,9 @@ model DestinacaoColostro {
   ocorridoEm DateTime? @db.Timestamptz(3)
   horarioEstimado Boolean @default(false)
   responsavel String?
+  // Pessoa da fazenda escolhida como responsável (#404); `responsavel` guarda o nome no momento.
+  responsavelUsuarioId Int?
+  responsavelUsuario Usuario? @relation("DestinacaoColostroResponsavel", fields: [responsavelUsuarioId], references: [id], onDelete: Restrict)
   observacao String?
   snapshot Json?
   versao Int @default(1)
@@ -5270,5 +5468,41 @@ model TemplateAplicacoesTablet {
   autor Usuario @relation(fields: [autorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@id([propriedadeId, doencaId])
+  @@schema("pecuaria")
+}
+
+model PartoDeclarado {
+  id String @id @default(uuid())
+  versao Int @default(1)
+  animalId String
+  animal Animal @relation(fields: [animalId], references: [id], onDelete: Restrict)
+  propriedadeId Int
+  propriedade Propriedade @relation(fields: [propriedadeId], references: [id], onDelete: Restrict)
+  referencia String? @db.VarChar(10)
+  fonteData String
+  nascimentoEstimado Boolean @default(false)
+  saldoAnterior String
+  observacao String?
+  criadoEm DateTime @default(now())
+  criadoPorId Int?
+  criadoPor Usuario? @relation(fields: [criadoPorId], references: [id], onDelete: Restrict)
+  partoId String? @unique
+  parto PartoAnimal? @relation(fields: [partoId], references: [id], onDelete: Restrict)
+  crias CriaPartoDeclarado[]
+
+  @@index([animalId, referencia])
+  @@index([propriedadeId])
+  @@index([criadoPorId])
+  @@schema("pecuaria")
+}
+
+model CriaPartoDeclarado {
+  animalId String @id
+  cria Animal @relation(fields: [animalId], references: [id], onDelete: Restrict)
+  declaracaoId String
+  declaracao PartoDeclarado @relation(fields: [declaracaoId], references: [id], onDelete: Restrict)
+  maeGeneticaDeclarada Boolean @default(false)
+
+  @@index([declaracaoId])
   @@schema("pecuaria")
 }

@@ -255,7 +255,7 @@ banco("automação durável — fixtures isoladas por rollback", () => {
     const f = await fixture(tx);
     const produto = await tx.produto.create({ data: { nome: `Sêmen ${randomUUID()}`, unidade: "DOSE", usoGenetico: true } });
     const touro = await tx.genitorExterno.create({ data: { nome: `Touro ${randomUUID()}`, sexo: "M" } });
-    const material = await tx.materialGenetico.create({ data: { tipo: "SEMEN", produtoId: produto.id, touroExternoId: touro.id } });
+    const material = await tx.materialGenetico.create({ data: { nome: produto.nome, tipo: "SEMEN", produtoId: produto.id, touroExternoId: touro.id } });
     const input = tentativaSchema.parse({ chave: randomUUID(), animalId: f.animal.id, propriedadeId: f.sitio.id, data: "2026-10-01", tipo: "IA", materialId: material.id, origem: "DOCUMENTADA", quantidade: 2, justificativaSemOrigem: "Registro documental com consumo conhecido" });
     await expect(prepararTentativaTx(tx, input, f.usuario.id)).rejects.toThrow(/motivo/);
     expect(await tx.tentativaReprodutiva.count({ where: { animalId: f.animal.id } })).toBe(0);

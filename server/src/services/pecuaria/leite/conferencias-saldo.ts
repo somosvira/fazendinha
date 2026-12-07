@@ -1,3 +1,4 @@
+import { resolverResponsavelExigidoTx } from "../responsaveis/responsaveis.js";
 import type { ConferenciaSaldoLeite } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../../db.js";
@@ -24,7 +25,7 @@ export async function registrarConferenciaSaldoLeite(input: RegistrarConferencia
       const ultima = await tx.conferenciaSaldoLeite.findFirst({ where: { propriedadeId: dados.propriedadeId, produtoId: dados.produtoId, data }, orderBy: { versao: "desc" } });
       if ((ultima?.versao ?? 0) !== dados.versaoEsperada) throw new RebanhoError("CONFLITO", "A conferência física mudou; recarregue antes de registrar outra versão");
       const criada = await tx.conferenciaSaldoLeite.create({ data: { propriedadeId: dados.propriedadeId, produtoId: dados.produtoId, data,
-        litrosObservados: new Prisma.Decimal(dados.litrosObservados), referencia: dados.referencia, responsavel: dados.responsavel,
+        litrosObservados: new Prisma.Decimal(dados.litrosObservados), referencia: dados.referencia, ...(await resolverResponsavelExigidoTx(tx, dados)),
         versao: dados.versaoEsperada + 1, motivoCorrecao: dados.motivoCorrecao ?? null, criadoPorId: usuarioId } });
       await auditar(tx, { entidade: "ConferenciaSaldoLeite", entidadeId: criada.id, propriedadeId: dados.propriedadeId, usuarioId,
         acao: ultima ? "CORRECAO" : "OBSERVACAO_FISICA", antes: ultima, depois: criada });

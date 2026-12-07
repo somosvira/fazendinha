@@ -9,7 +9,7 @@
 .ficha-animal-geral h2,.ficha-animal-geral .secao-recolhivel-titulo{font-size:16px!important;line-height:1.5}
 .ficha-animal-geral .pec-icone{display:grid;place-items:center;flex-shrink:0}
 .ficha-animal-geral .ficha-animal-ilustracao{width:72px;height:72px}
-.ficha-botao-contorno{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:6px 12px;border:1px solid var(--border);border-radius:8px;background:var(--card);font-size:13px;font-weight:600}
+.ficha-botao-contorno{display:inline-flex;align-items:center;justify-content:center;min-height:var(--campo-altura);padding:6px 12px;border:1px solid var(--border);border-radius:8px;background:var(--card);font-size:15px;font-weight:600}
 .ficha-botao-contorno:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 .ficha-dialogo{padding:24px!important;max-height:90dvh;overflow:auto}
 @media(max-width:600px){.ficha-animal-geral .ficha-animal-ilustracao{width:72px;height:72px}.ficha-animal-geral .ficha-geral-secao>.secao-recolhivel-cabecalho{flex-wrap:wrap}.ficha-dialogo{padding:20px!important}}

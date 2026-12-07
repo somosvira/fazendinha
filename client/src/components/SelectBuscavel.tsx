@@ -83,12 +83,12 @@ export function SelectBuscavel<T extends OpcaoBuscavel>({ rotulo, valor, onChang
       <div className="relative">
         <PopoverTrigger asChild>
           <button ref={gatilho} id={id} type="button" role="combobox" aria-expanded={aberto} aria-haspopup="listbox" aria-invalid={erroCampo ? true : undefined} aria-describedby={erroCampo ? `${id}-erro` : undefined}
-            className={cn("flex min-h-10 w-full items-center justify-between gap-2 rounded-lg border bg-card px-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", temSelecao && limpavel ? "pr-16" : "pr-3", erroCampo ? "border-destructive" : "border-border")}>
+            className={cn("flex min-h-10 w-full items-center justify-between gap-2 rounded-lg border bg-card px-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", temSelecao && limpavel ? "pr-10" : "pr-3", erroCampo ? "border-destructive" : "border-border")}>
             <span className={cn("truncate", !nomeAtual && "text-ink-3")}>{nomeAtual ?? placeholder}</span>
             <Chevron className="ml-auto size-4 shrink-0 text-ink-3" aria-hidden="true" />
           </button>
         </PopoverTrigger>
-        {temSelecao && limpavel && <button type="button" aria-label={`Limpar ${rotulo}`} onClick={limpar} className="absolute right-9 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 hover:bg-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><X className="size-3.5" aria-hidden="true" /></button>}
+        {temSelecao && limpavel && <button type="button" aria-label={`Limpar ${rotulo}`} onClick={limpar} className="absolute right-1 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 hover:bg-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><X className="size-3.5" aria-hidden="true" /></button>}
       </div>
       <PopoverContent container={containerPopover} align="start" className={cn("w-[var(--radix-popover-trigger-width)] min-w-[280px] p-0", contentClassName)}>
         <Command shouldFilter={false}>

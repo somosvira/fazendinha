@@ -9,7 +9,7 @@
 .auditoria-fato-lastro:first-child{margin-top:0}
 .auditoria-fato-lastro dt{color:var(--muted-foreground)}
 .auditoria-fato-lastro dd{margin:0;font-weight:500}
-.auditoria-tag{display:inline-block;padding:1px 8px;border-radius:4px;font-size:13px;font-weight:600;background:var(--filter-bg,#e0efec);color:var(--primary)}
+.auditoria-tag{display:inline-block;padding:1px 8px;border-radius:4px;font-size:14px;font-weight:600;background:var(--filter-bg,#e0efec);color:var(--primary)}
 .auditoria-tag.neutra{background:var(--card);border:1px solid var(--border);color:var(--foreground)}
 .auditoria-historico h3{font-size:15px;font-weight:600;margin:0}
 .auditoria-historico h3 small{margin-left:8px;font-size:14px;font-weight:400;color:var(--muted-foreground)}

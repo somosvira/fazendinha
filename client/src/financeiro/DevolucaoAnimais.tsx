@@ -1,3 +1,7 @@
+import { CampoBancoReferencia } from "./CampoBancoReferencia";
+import { EstadoConsultaContas } from "./EstadoConsultaContas";
+import { useConfiguracaoLiquidacao, useContasParaLiquidacao } from "./useConfiguracaoLiquidacao";
+import { vinculoDaLiquidacao } from "./lib/modo-financeiro";
 // "Devolver cabeças" na ficha de uma compra de animais confirmada: o modal lista os animais da compra,
 // e a confirmação cria uma operação DEVOLUCAO ao mesmo fornecedor (um item `cab` por animal, com
 // `animalId`). Quem dá a baixa "Compra estornada" nos animais é o servidor, ao confirmar.
@@ -46,6 +50,7 @@ export function DevolucaoAnimais({ operacao, onFechar, onCriada }: {
   const [condicao, setCondicao] = useState<Condicao>("A_RECEBER");
   const [vencimento, setVencimento] = useState(emDias(30));
   const [contaId, setContaId] = useState("");
+  const [bancoReferencia, setBancoReferencia] = useState("");
   const [forma, setForma] = useState("PIX");
   const [descricaoDigitada, setDescricaoDigitada] = useState<string | null>(null);
   const [config, setConfig] = useState<ConfiguracoesFinanceiras | null>(null);
@@ -62,7 +67,9 @@ export function DevolucaoAnimais({ operacao, onFechar, onCriada }: {
     return () => { ativo = false; };
   }, []);
   // A devolução é lançada no sítio da compra, mesmo com a consulta em "Todos os sítios".
-  const contas = (config?.contas ?? []).filter((conta) => conta.ativo && (conta.propriedadeId == null || conta.propriedadeId === operacao.propriedadeId));
+  const { modo, bancos, erro: erroModo } = useConfiguracaoLiquidacao(config ?? {}, operacao.propriedadeId ?? null);
+  const consultaContas = useContasParaLiquidacao(config?.contas ?? [], operacao.propriedadeId ?? null, modo);
+  const contas = consultaContas.contas.filter((conta) => conta.ativo && (conta.propriedadeId == null || conta.propriedadeId === operacao.propriedadeId));
 
   const situacoes = new Map(itens.map((item) => [item.id, situacaoDoAnimal(item, operacao.id)]));
   const disponivel = (item: ItemOperacao) => { const s = situacoes.get(item.id); return s?.estado === "ATIVO"; }; // sem situação (perfil sem Pecuária) não é "Ativo"
@@ -79,7 +86,7 @@ export function DevolucaoAnimais({ operacao, onFechar, onCriada }: {
       categoriaId: item.categoriaId ?? null, centroCustoId: item.centroCustoId ?? null, estocavel: false,
     })),
     financeiro: condicao === "RECEBIDO"
-      ? { condicao: "A_VISTA", contaId, formaPagamento: forma }
+      ? { condicao: "A_VISTA", ...(modo ? vinculoDaLiquidacao(modo, contaId, bancoReferencia) : {}), formaPagamento: forma }
       : { condicao: "A_PRAZO", parcelas: [{ valor: deCentavos(totalCentavos), dataVencimento: vencimento }] },
   };
   const assinatura = JSON.stringify(payloadSemChave);
@@ -105,7 +112,9 @@ export function DevolucaoAnimais({ operacao, onFechar, onCriada }: {
     else if (data < dataCompra) geral = `A devolução não pode ser anterior à compra (${dataCompra.split("-").reverse().join("/")}).`;
     else if (descricao.trim() && descricao.trim().length < 2) geral = "A descrição precisa de ao menos 2 caracteres.";
     else if (!payloadSemChave.parceiroId) geral = "A compra não tem fornecedor; a devolução precisa do fornecedor da compra.";
-    else if (condicao === "RECEBIDO" && !contaId) geral = "Escolha a conta que recebeu o valor.";
+    else if (condicao === "RECEBIDO" && !modo) geral = "Aguarde a consulta do modo de operação do sítio.";
+    else if (condicao === "RECEBIDO" && modo === "CONTAS" && !contas.some(conta => conta.id === contaId)) geral = "Escolha a conta que recebeu o valor.";
+    else if (condicao === "RECEBIDO" && modo === "GASTOS" && bancoReferencia && !bancos.includes(bancoReferencia)) geral = "Escolha outro banco de referência ou selecione Nenhum informado.";
     else if (condicao === "A_RECEBER" && !vencimento) geral = "Informe o vencimento do valor a receber.";
     return { porAnimal, geral };
   };
@@ -145,7 +154,7 @@ export function DevolucaoAnimais({ operacao, onFechar, onCriada }: {
   >
     <div className="space-y-5 p-5 sm:p-6">
       <ErrorBox erro={erro} />
-      <ErrorBox erro={erroConfig} />
+      <ErrorBox erro={erroConfig ?? erroModo} />
       <fieldset>
         <legend className="mb-2 text-sm font-semibold text-ink">Animais da compra</legend>
         <ul aria-label="Animais da compra" className="space-y-2">{itens.map((item) => {
@@ -170,7 +179,10 @@ export function DevolucaoAnimais({ operacao, onFechar, onCriada }: {
         {condicao === "A_RECEBER"
           ? <label className="text-sm font-medium">Vencimento<DatePicker aria-label="Vencimento do valor a receber" required className="mt-1.5" value={vencimento} onChange={setVencimento} /></label>
           : <>
-            <label className="text-sm font-medium">Conta de recebimento *<SelectCampo aria-label="Conta de recebimento" className={SELECT} value={contaId} onValueChange={(valor) => { setContaId(valor); limparErros(); }}><option value="">{config ? "Selecione" : "Carregando contas…"}</option>{contas.map((conta) => <option key={conta.id} value={conta.id}>{conta.nome}</option>)}</SelectCampo></label>
+            {modo === "GASTOS" ? <CampoBancoReferencia bancos={bancos} valor={bancoReferencia} onChange={setBancoReferencia} disabled={salvando} /> : modo === "CONTAS" && <div>
+              <label className="text-sm font-medium">Conta de recebimento *<SelectCampo aria-label="Conta de recebimento" className={SELECT} disabled={salvando || consultaContas.carregando || !!consultaContas.erro} value={contaId} onValueChange={(valor) => { setContaId(valor); limparErros(); }}><option value="">{config ? "Selecione" : "Carregando contas…"}</option>{contas.map((conta) => <option key={conta.id} value={conta.id}>{conta.nome}</option>)}</SelectCampo></label>
+              <EstadoConsultaContas consulta={consultaContas} disabled={salvando} />
+            </div>}
             <label className="text-sm font-medium">Forma de recebimento<SelectCampo aria-label="Forma de recebimento" className={SELECT} value={forma} onValueChange={setForma}>{Object.entries(FORMAS_PAGAMENTO).map(([chave, rotulo]) => <option key={chave} value={chave}>{rotulo}</option>)}</SelectCampo></label>
           </>}
       </div>

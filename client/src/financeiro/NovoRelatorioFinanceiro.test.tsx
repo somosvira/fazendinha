@@ -172,7 +172,7 @@ describe("novo relatório financeiro", () => {
     fireEvent.click(screen.getByRole("button", { name: "Gerar relatório" }));
     await waitFor(() => expect(onGerado).toHaveBeenCalledWith(relatorio, null));
     expect(gerarRelatorioFinanceiro).toHaveBeenCalledWith(expect.objectContaining({ nome: "Pecuária — agosto", categoriaIds: [uid(3)], status: ["CONFIRMADA"] }), 4);
-    expect(salvarPdfRelatorioFinanceiro).toHaveBeenCalledWith(relatorio);
+    expect(salvarPdfRelatorioFinanceiro).toHaveBeenCalledWith(relatorio, expect.any(Function));
   });
 
   it("avisa quando o PDF foi gerado mas o download falhou", async () => {

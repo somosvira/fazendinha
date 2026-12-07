@@ -9,20 +9,20 @@
 .lote-cartao-acoes { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .lote-cartao-acoes button, .lote-composicao-vazia button { position: relative; z-index: 2; }
 .lote-cartao-corpo { display: grid; line-height: 1.35; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 14px; }
-.lote-cartao-total { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.lote-cartao-total { font-size:14px; font-weight: 600; margin-bottom: 4px; }
 .lote-composicao { display: grid; gap: 5px; }
-.lote-composicao li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 8px; font-size: 13px; }
+.lote-composicao li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 8px; font-size:14px; }
 .lote-composicao li > span { overflow-wrap: anywhere; }
 .lote-composicao strong { font-variant-numeric: tabular-nums; }
 .lote-composicao-barra { grid-column: 1 / -1; height: 5px; border-radius: 4px; background: var(--muted); overflow: hidden; }
 .lote-composicao-barra > span { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
-.lote-composicao-vazia { display: grid; justify-items: start; gap: 6px; font-size: 13px; color: var(--muted-foreground); }
+.lote-composicao-vazia { display: grid; justify-items: start; gap: 6px; font-size:14px; color: var(--muted-foreground); }
 .lote-medidas { display: grid; gap: 6px; align-content: start; border-left: 1px solid var(--border); padding-left: 12px; }
 .lote-medidas > div { display: grid; }
-.lote-medidas span { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted-foreground); }
+.lote-medidas span { display: flex; align-items: center; gap: 5px; font-size:14px; color: var(--muted-foreground); }
 .lote-medidas svg { flex-shrink: 0; }
 .lote-medidas strong { font-size: 15px; font-variant-numeric: tabular-nums; }
-.lote-medidas small { font-size: 12px; color: var(--muted-foreground); }
+.lote-medidas small { font-size:14px; color: var(--muted-foreground); }
 @container (min-width: 480px) {
   .lote-cartao-corpo { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .lote-medidas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

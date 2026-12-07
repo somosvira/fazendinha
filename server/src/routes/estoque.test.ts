@@ -221,6 +221,16 @@ describe("acesso de usuário só-financeiro aos cadastros do estoque", () => {
     const res = await appCom(soFinanceiro).request("/estoque/fornecedores");
     expect(res.status).toBe(200);
   });
+  it("apresenta o produto ao Financeiro e protege o vínculo de genética", async () => {
+    mocks.listarProdutos.mockResolvedValue([{ id: uid(1), materialGeneticoId: uid(2), usoGenetico: true }]);
+    const financeiro = appCom({ ...soFinanceiro, flags: ["lancar"] });
+    const pecuaria = appCom(comLancar);
+    expect(await (await financeiro.request("/estoque/produtos")).json()).toEqual([{ id: uid(1), materialGeneticoId: null, usoGenetico: true }]);
+    expect(await (await pecuaria.request("/estoque/produtos")).json()).toEqual([{ id: uid(1), materialGeneticoId: uid(2), usoGenetico: true }]);
+    const negado = await financeiro.request(`/estoque/produtos/${uid(1)}`, { method: "PATCH", headers: json, body: JSON.stringify({ materialGeneticoId: null }) });
+    expect(negado.status).toBe(403);
+    expect(mocks.atualizarProduto).not.toHaveBeenCalled();
+  });
 });
 
 describe("GET /estoque/fornecedores", () => {

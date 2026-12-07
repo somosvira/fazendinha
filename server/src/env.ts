@@ -85,6 +85,14 @@ const envSchema = z
     AUTH_RESET_RATE_WINDOW_MINUTES: z.coerce.number().int().positive().default(15),
     AUTH_RESET_MAX_PER_EMAIL: z.coerce.number().int().positive().default(3),
     AUTH_RESET_MAX_PER_IP: z.coerce.number().int().positive().default(10),
+
+    // --- Notificações no celular (Web Push do app instalado) ---
+    // O vigia roda no cron de cada minuto. Gere o par com `pnpm notificacoes:chaves`.
+    NOTIFICACOES_PUSH_ENABLED: z.enum(["true", "false"]).default("false").transform(v => v === "true"),
+    VAPID_PUBLIC_KEY: z.string().trim().optional(),
+    VAPID_PRIVATE_KEY: z.string().trim().optional(),
+    // Contato do remetente (mailto: ou https:). Vazio usa APP_BASE_URL quando for https.
+    VAPID_SUBJECT: z.string().trim().regex(/^(mailto:|https:\/\/)/, "VAPID_SUBJECT deve começar com mailto: ou https://").optional(),
   })
   .superRefine((v, ctx) => {
     if (v.AUTH_EMAIL_PROVIDER === "resend") {
@@ -95,6 +103,8 @@ const envSchema = z
       if (!v.APP_BASE_URL)
         ctx.addIssue({ code: "custom", path: ["APP_BASE_URL"], message: "obrigatório quando AUTH_EMAIL_PROVIDER=resend" });
     }
+    if (v.NOTIFICACOES_PUSH_ENABLED && (!v.VAPID_PUBLIC_KEY || !v.VAPID_PRIVATE_KEY))
+      ctx.addIssue({ code: "custom", path: ["VAPID_PRIVATE_KEY"], message: "VAPID_PUBLIC_KEY e VAPID_PRIVATE_KEY são obrigatórias quando NOTIFICACOES_PUSH_ENABLED=true" });
     if (v.NODE_ENV === "production" && v.AUTH_EMAIL_PROVIDER === "log") {
       ctx.addIssue({ code: "custom", path: ["AUTH_EMAIL_PROVIDER"], message: "log não pode ser usado em produção" });
     }

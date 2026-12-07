@@ -9,6 +9,8 @@ import {
 } from "@testing-library/react";
 import { ConferenciaSaldoLeite } from "./ConferenciaSaldoLeite";
 import { consultarLeite, registrarLeite } from "./operacoes-api";
+import { responsavelDeFora } from "../components/responsavel.fixture";
+vi.mock("../components/responsaveis-api", () => ({ listarResponsaveis: vi.fn().mockResolvedValue({ itens: [] }) }));
 vi.mock("./operacoes-api", () => ({
   consultarLeite: vi.fn(),
   registrarLeite: vi.fn(),
@@ -42,9 +44,7 @@ it("zero observado é explícito, usa sítio resolvido e registra só conferênc
   fireEvent.change(screen.getByLabelText("Referência da medição"), {
     target: { value: "Régua conferida no tanque" },
   });
-  fireEvent.change(screen.getByLabelText("Responsável pela conferência"), {
-    target: { value: "Responsável da fazenda" },
-  });
+  await responsavelDeFora("Responsável da fazenda", "Responsável pela conferência");
   fireEvent.click(
     screen.getByRole("button", {
       name: "Salvar conferência sem ajustar estoque",

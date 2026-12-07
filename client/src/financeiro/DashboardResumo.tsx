@@ -33,13 +33,14 @@ function ListaContas({ contas, onAbrir }: { contas: Conta[]; onAbrir: (conta: Co
   </li>)}</ul>;
 }
 
-export function ContasDisponibilidade({ contas, onAbrir, onAbrirConta }: { contas: Conta[]; onAbrir: () => void; onAbrirConta: (conta: Conta) => void }) {
+export function ContasDisponibilidade({ contas, onAbrir, onAbrirConta, coberturaParcial = false }: { contas: Conta[]; coberturaParcial?: boolean; onAbrir: () => void; onAbrirConta: (conta: Conta) => void }) {
   const incluidas = contas.filter(conta => conta.incluirNoSaldoGeral);
   const excluidas = contas.filter(conta => !conta.incluirNoSaldoGeral);
   const saldo = incluidas.reduce((total, conta) => total + Math.round(Number(conta.saldoAtual) * 100), 0) / 100;
   return <Card data-fin-tom="entrada" className="fin-painel h-full min-w-0 gap-0 overflow-hidden rounded-lg border-border py-0 shadow-none">
     <div className="fin-cabecalho flex items-center gap-3 p-4"><span className="fin-section-icon"><Landmark aria-hidden="true" /></span><div><h2 className="font-sans text-xl">Contas e disponibilidade</h2></div></div>
     <div className="px-4 pb-3"><p className="text-xs text-muted-foreground">Saldo disponível · {incluidas.length} {incluidas.length === 1 ? "conta incluída" : "contas incluídas"}</p><strong className={`text-2xl tabular-nums ${saldo < 0 ? "text-destructive" : "text-[var(--pos)]"}`}>{brl(saldo)}</strong></div>
+    {coberturaParcial && <p className="px-4 pb-3 text-xs text-muted-foreground">Saldos dos sítios que usam Contas e extratos.</p>}
     {incluidas.length ? <ListaContas contas={incluidas} onAbrir={onAbrirConta} /> : <Empty icone={Landmark}>Nenhuma conta incluída no saldo disponível.</Empty>}
     {!!excluidas.length && <Collapsible className="border-t border-border">
       <CollapsibleTrigger asChild><Button variant="ghost" className="h-auto w-full justify-between whitespace-normal rounded-none p-4 text-left">{excluidas.length} {excluidas.length === 1 ? "conta fora do saldo" : "contas fora do saldo"}<ChevronDown aria-hidden="true" /></Button></CollapsibleTrigger>

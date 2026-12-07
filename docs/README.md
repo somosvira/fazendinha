@@ -28,6 +28,7 @@ Os documentos reúnem propostas, descrições de implementação e decisões de 
 | [Painel gerencial](painel-gerencial.md) | Caixa, estoque, custos, nutrição, produção e cobertura |
 | [Busca global](busca-global.md) | Registros, páginas, ações, destinos, escopo, permissões e manutenção do catálogo |
 | [Assistente Terrano](assistente-consulta.md) | Conversa, pesagem com confirmação, Radar, gates e política de custo |
+| [App do celular](app-celular.md) | PWA com Financeiro e Estoque: entrada `/app`, recorte da navegação e instalação no celular |
 | [Metas](metas.md) | Página independente, indicadores, medições, etapas, histórico e permissões |
 
 ## Arquitetura, design e desenvolvimento

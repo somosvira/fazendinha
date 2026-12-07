@@ -1,10 +1,11 @@
 import { resolverProdutoIdTx, prefixarCampoErro } from "../../estoque/produtos-catalogo.js";
+import { resolverResponsavelTx } from "../responsaveis/responsaveis.js";
 import { demandaDispensada } from "./agenda-demanda.calc.js";
 import { tipoAplicacaoLegadaId } from "../sanidade/desvios.js";
 import { conferirImpactosTx, aplicarImpactosTx } from "./impactos.js";
 import { snapshotPrazosAdesaoTx } from "./prazos-protocolo.js";
 import { ocultarDataPendenteDiagnostico, referenciaDiagnosticoPendente } from "./prazo-tarefa.calc.js";
-import { quantidadePadraoTentativa, validarConsumoExcepcionalTentativa } from "./atendimento.calc.js";
+import { prepararMaterialTentativaTx } from "./material-tentativa.js";
 import { automacoesAdesaoSchema, revisaoRetroativaSchema } from "../protocolos/automacao.schemas.js";
 import { AvisoAptidaoProgramacao, conferirAptidaoParaAcaoTx } from "./elegibilidade.js";
 import { resolverTipoAplicacaoCadastroTx } from "../protocolos/cadastros-produtos.js";
@@ -97,7 +98,7 @@ async function congelarEtapasTx(
     ...resolvidas.flatMap((e) =>
       e.planoAplicacao?.produtoId ? [e.planoAplicacao.produtoId] : [],
     ),
-    ...materiais.map((m) => m.produtoId),
+    ...materiais.flatMap((m) => m.produtoId ? [m.produtoId] : []),
   ]);
   await travarTiposExame(tx, resolvidas.flatMap(e => e.planoAvaliacao ? [e.planoAvaliacao.tipoExameId ?? TIPO_EXAME_REPRODUTIVO] : e.planoExame ? [e.planoExame.tipoExameId] : []));
   const congeladas: EtapaFonte[] = [];
@@ -142,9 +143,9 @@ async function congelarEtapasTx(
     if (e.planoTentativa) {
       const m = materiais.find((m) => m.id === e.planoTentativa!.materialId);
       if (
-        !m ||
+        !m?.ativo ||
         m.tipo !== (e.planoTentativa.tipo === "IA" ? "SEMEN" : "EMBRIAO") ||
-        !m.produto.ativo ||
+        !m.produto?.ativo ||
         !m.produto.usoGenetico
       )
         erro(
@@ -692,6 +693,7 @@ export async function prepararExecucaoTarefaTx(
     await conferirDisponibilidadeTx(
       tx, participante.animalId, input.propriedadeId, dia(data), tentativaSchema.shape.tipo.parse(input.dados.tipo),
       input.dados.cienciaSanitaria === true,
+      { revisao: tentativaSchema.shape.revisaoSanitaria.parse(input.dados.revisaoSanitaria), obrigatoria: true },
     );
   else if (tarefa.tipo === "APLICACAO")
     await conferirDisponibilidadeTx(
@@ -753,10 +755,13 @@ export async function prepararExecucaoTarefaTx(
       .object({
         observacao: z.string().trim().max(1000).nullish(),
         responsavel: z.string().trim().max(160).nullish(),
+        responsavelUsuarioId: z.number().int().positive().nullish(),
       })
       .strict()
       .parse(Object.fromEntries(Object.entries(input.dados).filter(([k]) => k !== "cienciaSanitaria")));
   else erro("Tipo de tarefa desconhecido; revise a versão do protocolo");
+  // Manejo e retirada guardam o responsável no retrato da execução: pessoa da fazenda vira vínculo + nome do momento (#404).
+  if (["MANEJO", "RETIRADA"].includes(tarefa.tipo)) Object.assign(preparado, await resolverResponsavelTx(tx, preparado as { responsavel?: string | null; responsavelUsuarioId?: number | null }));
   const aplicacaoPreparada = tarefa.tipo === "APLICACAO" ? aplicacaoSchema.parse(preparado) : null;
   const impactoProtocolar = aplicacaoPreparada
     ? impactoConferido ?? await conferirImpactosTx(tx, {
@@ -778,11 +783,11 @@ export async function prepararExecucaoTarefaTx(
     }
   }
   // O padrão operacional deve participar da comparação e do snapshot, além do consumo.
-  const materialRealizado = tarefa.tipo === "TENTATIVA" && typeof preparado.materialId === "string"
-    ? await tx.materialGenetico.findUnique({ where: { id: preparado.materialId }, include: { produto: true } }) : null;
-  if (tarefa.tipo === "TENTATIVA" && materialRealizado) {
-    preparado.quantidade = quantidadePadraoTentativa(tentativaSchema.shape.tipo.parse(preparado.tipo), tentativaSchema.shape.quantidade.parse(preparado.quantidade), materialRealizado.produto.unidade);
-    validarConsumoExcepcionalTentativa(tentativaSchema.shape.tipo.parse(preparado.tipo), preparado.quantidade as number | null, materialRealizado.produto.unidade, typeof preparado.motivoQuantidadeExcepcional === "string" ? preparado.motivoQuantidadeExcepcional : undefined);
+  const materialRealizado = tarefa.tipo === "TENTATIVA"
+    ? await prepararMaterialTentativaTx(tx, tentativaSchema.parse(preparado)) : null;
+  if (materialRealizado?.material) {
+    preparado.materialId = materialRealizado.material.id;
+    preparado.quantidade = materialRealizado.quantidade?.toNumber() ?? null;
   }
   const desvio = compararExecucaoIatf(
     plano,
@@ -790,15 +795,15 @@ export async function prepararExecucaoTarefaTx(
     preparado,
   );
   const referenciasRealizadas: Record<string, unknown> = {};
-  if (tarefa.tipo === "TENTATIVA" && typeof preparado.materialId === "string") {
-    const m = materialRealizado;
-    if (m) {
+  if (materialRealizado?.material) {
+      const { material: m, produto } = materialRealizado;
       referenciasRealizadas.material = {
         id: m.id,
+        nome: m.nome,
         tipo: m.tipo,
-        produtoId: m.produtoId,
-        produtoNome: m.produto.nome,
-        unidade: m.produto.unidade,
+        produtoId: produto?.id ?? null,
+        produtoNome: produto?.nome ?? null,
+        unidade: produto?.unidade ?? null,
         touroId: m.touroId,
         touroExternoId: m.touroExternoId,
         doadoraId: m.doadoraId,
@@ -829,7 +834,6 @@ export async function prepararExecucaoTarefaTx(
               realizado: atual ?? null,
             });
         }
-    }
   }
   if (tarefa.tipo === "APLICACAO" && typeof preparado.produtoId === "string") {
     const p = await tx.produto.findUnique({

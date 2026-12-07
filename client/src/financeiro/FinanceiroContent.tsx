@@ -1,20 +1,53 @@
+import type { CoberturaModosFinanceiros } from "./novo-api";
 import "./financeiro-theme.css";
 import type { Tab } from "../components/Shell";
+import Balanco from "./Balanco";
 import { CompromissosFinanceiros } from "./CompromissosFinanceiros";
 import { ConfiguracoesFinanceiras } from "./ConfiguracoesFinanceiras";
 import { ContasFinanceiras } from "./ContasFinanceiras";
 import { OperacoesFinanceiras } from "./OperacoesFinanceiras";
 import { RelatoriosFinanceiros } from "./RelatoriosFinanceiros";
 import { VisaoGeralFinanceira } from "./VisaoGeralFinanceira";
-import { PageHeader, PaginaFinanceira } from "./financeiro-ui";
+import { PageHeader, PaginaFinanceira, PaginaSemDados } from "./financeiro-ui";
 
-function ConteudoFinanceiro({ tab, onNav, podeEditarCadastros = true, podeLancar = true, podeExportar = true, podeVerValores = true }: { tab: Tab; onNav: (tab: Tab) => void; podeEditarCadastros?: boolean; podeLancar?: boolean; podeExportar?: boolean; podeVerValores?: boolean }) {
-  if (!podeVerValores && ["dashboard", "gastos", "caixinha", "relatorio"].includes(tab)) return <PaginaFinanceira><PageHeader titulo={{ dashboard: "Visão geral financeira", gastos: "Compromissos", caixinha: "Contas e extratos", relatorio: "Relatórios" }[tab as "dashboard" | "gastos" | "caixinha" | "relatorio"]} /><section className="mt-5 rounded-xl border border-border bg-card p-6" role="status"><h2 className="text-lg font-semibold">Valores financeiros restritos</h2><p className="mt-2 text-sm text-muted-foreground">Seu perfil não tem permissão para consultar valores financeiros. As consultas operacionais de rebanho, sanidade, nutrição e estoque continuam disponíveis conforme suas áreas.</p></section></PaginaFinanceira>;
-  if (tab === "dashboard") return <VisaoGeralFinanceira onNav={onNav} podeLancar={podeLancar} />;
-  if (tab === "lancar") return <OperacoesFinanceiras podeLancar={podeLancar} />;
+type Props = {
+  tab: Tab;
+  onNav: (tab: Tab) => void;
+  propriedadeId?: number | null;
+  podeEditarCadastros?: boolean;
+  podeLancar?: boolean;
+  podeExportar?: boolean;
+  podeVerValores?: boolean;
+  podeConfigurarModo?: boolean;
+  podeAbrirOperacao?: boolean;
+  mostraContas?: boolean;
+  mostraBalanco?: boolean;
+  cobertura?: CoberturaModosFinanceiros | null;
+  erroCobertura?: string;
+  recarregarCobertura?: () => void;
+};
+
+const titulosRestritos: Partial<Record<Tab, string>> = {
+  dashboard: "Visão geral financeira", gastos: "Compromissos", caixinha: "Contas e extratos", balanco: "Balanço", relatorio: "Relatórios",
+};
+
+function ConteudoFinanceiro({
+  tab, onNav, propriedadeId = null, podeEditarCadastros = true, podeLancar = true, podeExportar = true,
+  podeVerValores = true, podeConfigurarModo = false, podeAbrirOperacao = false, mostraContas = true,
+  mostraBalanco = false, cobertura, erroCobertura, recarregarCobertura,
+}: Props) {
+  const tituloRestrito = titulosRestritos[tab];
+  if (!podeVerValores && tituloRestrito) return <PaginaFinanceira><PageHeader titulo={tituloRestrito} /><section className="mt-5 rounded-xl border border-border bg-card p-6" role="status"><h2 className="text-lg font-semibold">Valores financeiros restritos</h2><p className="mt-2 text-sm text-muted-foreground">Seu perfil não tem permissão para consultar valores financeiros. As consultas operacionais de rebanho, sanidade, nutrição e estoque continuam disponíveis conforme suas áreas.</p></section></PaginaFinanceira>;
+  if (tab === "balanco") {
+    if (!cobertura) return <PaginaSemDados titulo="Balanço" label="Carregando modo financeiro" erro={erroCobertura ?? ""} onTentarNovamente={recarregarCobertura} />;
+    if (!mostraBalanco) return <PaginaFinanceira><PageHeader titulo="Balanço" /><p role="status">Selecione um sítio que usa o modo Gastos para consultar o Balanço.</p></PaginaFinanceira>;
+    return <Balanco propriedadeId={propriedadeId} podeAbrirOperacao={podeAbrirOperacao} />;
+  }
+  if (tab === "dashboard") return <VisaoGeralFinanceira onNav={onNav} podeLancar={podeLancar} mostraContas={mostraContas} cobertura={cobertura ?? undefined} />;
+  if (tab === "lancar") return <OperacoesFinanceiras podeLancar={podeLancar} podeVerValores={podeVerValores} cobertura={cobertura} />;
   if (tab === "gastos") return <CompromissosFinanceiros onNav={onNav} podeLancar={podeLancar} />;
-  if (tab === "caixinha") return <ContasFinanceiras onNav={onNav} />;
-  if (tab === "cadastros" || tab === "plano") return <ConfiguracoesFinanceiras abaInicial={tab === "plano" ? "categorias" : "contas"} podeEditar={podeEditarCadastros} />;
+  if (tab === "caixinha") return <ContasFinanceiras onNav={onNav} mostraContas={mostraContas} mostraBalanco={mostraBalanco} erroCobertura={erroCobertura} recarregarCobertura={recarregarCobertura} />;
+  if (tab === "cadastros" || tab === "plano") return <ConfiguracoesFinanceiras abaInicial={tab === "plano" ? "categorias" : "contas"} podeEditar={podeEditarCadastros} podeConfigurarModo={podeConfigurarModo} />;
   return <RelatoriosFinanceiros podeExportar={podeExportar} />;
 }
 

@@ -33,7 +33,22 @@ it("abre somente as configurações de Reprodução e preserva o sítio nos dest
   expect(screen.getByRole("heading", {name:"Configurações da Reprodução"})).toBeTruthy();
   expect(screen.queryByRole("heading", {name:"Nutrição"})).toBeNull();
   const itens = screen.getAllByRole("link").filter(a => a.getAttribute("href")?.startsWith("/configuracoes/pecuaria/reproducao/"));
-  expect(itens).toHaveLength(6);
+  expect(itens).toHaveLength(7);
+  expect(screen.getByRole("link", { name: "Previsão de parto" }).getAttribute("href")).toBe("/configuracoes/pecuaria/reproducao/previsao-parto?sitio=7");
   expect(itens.every(a => a.getAttribute("href")?.endsWith("?sitio=7"))).toBe(true);
   expect(screen.getByRole("link", {name:"Voltar à Reprodução"}).getAttribute("href")).toBe("/pecuaria/reproducao?sitio=7");
+});
+
+it("abas gerais só na central; páginas internas mostram o caminho a partir de Configurações (#413)", async () => {
+  const { ConfiguracoesHub } = await import("./ConfiguracoesHub");
+  window.history.replaceState(null, "", "/configuracoes/pecuaria");
+  render(<ConfiguracoesHub tab="config" onNav={vi.fn()} isAdmin podePecuaria podeLancarPecuaria />);
+  expect(screen.getByRole("tablist", { name: "Áreas de configurações" })).toBeTruthy();
+  cleanup();
+  window.history.replaceState(null, "", "/configuracoes/pecuaria/reproducao?sitio=7");
+  render(<ConfiguracoesHub tab="config" onNav={vi.fn()} isAdmin podePecuaria podeLancarPecuaria />);
+  expect(screen.queryByRole("tablist", { name: "Áreas de configurações" })).toBeNull();
+  const caminho = screen.getByRole("navigation", { name: "Configurações da Reprodução" });
+  expect(within(caminho).getByRole("link", { name: "Configurações" }).getAttribute("href")).toBe("/configuracoes");
+  expect(within(caminho).getByRole("link", { name: "Pecuária" }).getAttribute("href")).toBe("/configuracoes/pecuaria?sitio=7");
 });

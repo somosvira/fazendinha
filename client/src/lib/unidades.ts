@@ -20,7 +20,8 @@ export const UNIDADES: Record<UnidadeMedida, { rotulo: string; nomeLongo: string
 
 export const UNIDADES_ORDENADAS: UnidadeMedida[] = ["UN", "KG", "G", "T", "L", "ML", "SC", "DOSE", "CX", "M", "HA"];
 
-export function rotuloUnidade(unidade: UnidadeMedida): string {
+export function rotuloUnidade(unidade: UnidadeMedida, quantidade?: number): string {
+  if (unidade === "DOSE" && quantidade != null && Math.abs(quantidade) !== 1) return "doses";
   return UNIDADES[unidade]?.rotulo ?? unidade;
 }
 

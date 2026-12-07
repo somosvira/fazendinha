@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { FormOperacao } from "./FormOperacao";
 import { setPropriedadeAtiva } from "../propriedadeScope";
-import type { ConfiguracoesFinanceiras } from "./novo-api";
+import type { ConfiguracoesFinanceiras, Operacao } from "./novo-api";
 import { enfileirarSalvamentoRascunho, estadoRascunhoAtivo, limparRascunhoAtivo } from "./rascunhoAtivo";
 import { uid } from "../lib/uid.fixture";
 import * as permissoes from "./permissoes";
@@ -1525,13 +1525,14 @@ describe("saldo da conta na operação", () => {
     expect(screen.queryByText(/Saldo atual:/)).toBeNull();
     expect(screen.queryByText(/deixará esta conta com saldo negativo/)).toBeNull();
   });
-  it("mostra saldo da propriedade principal sem header de sítio", async () => {
+  it("mostra apenas a conta do sítio ativo de destino quando a principal está inativa", async () => {
     setPropriedadeAtiva(null);
     vi.spyOn(permissoes, "podeVerValoresFinanceiros").mockReturnValue(true);
-    vi.stubGlobal("fetch", vi.fn(async (url: unknown) => ({ ok: true, json: async () => String(url).includes("/propriedades") ? [{ id: 1, nome: "Principal", principal: true, ativo: false }, { id: 2, nome: "Outra", principal: false, ativo: true }] : { existente: null } })));
-    render(<FormOperacao config={configSaldos} tipoInicial="SERVICO" onSalvo={vi.fn()} />);
-    await alterarControle(screen.getByLabelText("Conta financeira"), { target: { value: uid(3) } });
+    const contaAtiva = { ...configSaldos.contas[0], propriedadeId: 2, id: uid(25), nome: "Banco da fazenda ativa" };
+    render(<FormOperacao config={{ ...configSaldos, propriedadeIdDestino: 2, modosPorPropriedade: { 2: "CONTAS" }, contas: [...configSaldos.contas, contaAtiva] }} tipoInicial="SERVICO" onSalvo={vi.fn()} />);
+    await alterarControle(screen.getByLabelText("Conta financeira"), { target: { value: contaAtiva.id } });
     expect(await screen.findByText(/Saldo atual:/)).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Banco principal" })).toBeNull();
   });
   it("revisar conta volta ao seletor e preserva o rascunho", async () => {
     const fetchMock = vi.fn(async (url: unknown, init?: RequestInit) => {
@@ -1597,4 +1598,108 @@ describe("saldo da conta na operação", () => {
     expect(envios[2]).toMatchObject({ chave: envios[0].chave, versao: envios[0].versao, cienciaSaldoNegativo: "token-1" });
     expect(envios[3]).toMatchObject({ chave: envios[0].chave, versao: envios[0].versao, cienciaSaldoNegativo: "token-3" });
   });
+});
+
+it("registra entrada parcial de R$ 1.000 e duas parcelas de R$ 1.000 em Gastos sem conta financeira", async () => {
+  vi.spyOn(permissoes, "podeVerValoresFinanceiros").mockReturnValue(false);
+  const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
+    if (url.endsWith("/configuracao-gastos")) return { ok: true, json: async () => ({ modo: "GASTOS", bancos: ["Sicredi"], versao: "v1" }) };
+    return { ok: true, json: async () => ({ id: uid(88), numero: 88, documentos: [] }) };
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const onSalvo = vi.fn();
+  const configuracao = { ...config, contas: [], modosPorPropriedade: { 1: "GASTOS" as const } };
+  const { container } = render(<FormOperacao config={configuracao} tipoInicial="SERVICO" onSalvo={onSalvo} />);
+  await alterarControle(screen.getByLabelText("Descrição"), { target: { value: "Manutenção do resfriador" } });
+  await alterarControle(screen.getByLabelText("Valor total da operação"), { target: { value: "3000" } });
+  await alterarControle(screen.getByLabelText("Prestador de serviço"), { target: { value: uid(1) } });
+  await alterarControle(screen.getByLabelText("Condição financeira"), { target: { value: "PARCIAL" } });
+  await alterarControle(await screen.findByLabelText("Banco (opcional)"), { target: { value: "Sicredi" } });
+  await alterarControle(screen.getByLabelText("Valor liquidado na operação"), { target: { value: "1000" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Parcela$/ }));
+  await alterarControle(screen.getByLabelText("Valor da parcela 2"), { target: { value: "1000" } });
+  await alterarControle(screen.getByLabelText("Valor da parcela 3"), { target: { value: "1000" } });
+  expect(screen.queryByLabelText("Conta financeira")).toBeNull();
+  expect(screen.queryByText(/Saldo atual:/)).toBeNull();
+  fireEvent.submit(container.querySelector("form")!);
+  await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
+  const chamada = fetchMock.mock.calls.find(([url, init]) => url === "/api/financeiro/operacoes" && init?.method === "POST");
+  const { financeiro } = JSON.parse(String(chamada?.[1]?.body));
+  expect(new Headers(chamada?.[1]?.headers).get("X-Propriedade-Id")).toBe("1");
+  expect(financeiro).toEqual({
+    condicao: "PARCIAL", bancoReferencia: "Sicredi", formaPagamento: "PIX", valorPago: "1000",
+    parcelas: [expect.objectContaining({ valor: "1000" }), expect.objectContaining({ valor: "1000" })],
+  });
+}, 15000);
+
+const configGastos = { ...config, contas: [], modosPorPropriedade: { 8: "GASTOS" as const } };
+const retornoOperacaoGastos = { id: uid(88), numero: 88, documentos: [] };
+
+it("preserva o banco salvo no rascunho durante carga e erro e exige uma escolha ao confirmar remoção", async () => {
+  let recusarCatalogo!: (falha: Error) => void;
+  const catalogoInicial = new Promise<never>((_, reject) => { recusarCatalogo = reject; });
+  let carregamentos = 0;
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith("/configuracao-gastos")) return ++carregamentos === 1
+      ? catalogoInicial
+      : { ok: true, json: async () => ({ modo: "GASTOS", bancos: [], versao: "v1" }) };
+    if (url.endsWith("/rascunho") && init?.method === "PUT") return { ok: true, json: async () => ({ id: uid(7), dados: {}, versao: 2, documentos: [] }) };
+    return { ok: true, json: async () => retornoOperacaoGastos };
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const onSalvo = vi.fn();
+  const { container } = render(<FormOperacao config={configGastos} rascunho={{ id: uid(7), versao: 1, updatedAt: "2026-10-01", documentos: [], dados: { formulario: {
+    tipo: "SERVICO", condicao: "A_VISTA", descricao: "Manutenção do resfriador", parceiroId: uid(1), valorOperacao: "1000", bancoReferencia: "Banco antigo",
+  } } }} onSalvo={onSalvo} />);
+  const banco = screen.getByRole("combobox", { name: "Banco (opcional)" });
+  const confirmar = () => fireEvent.submit(container.querySelector("form")!);
+  const deuBaixa = () => fetchMock.mock.calls.some(([url]) => url.endsWith("/rascunho/confirmacao"));
+  expect(banco.textContent).toContain("Banco antigo");
+  expect(banco.matches(":disabled")).toBe(true);
+  expect(screen.queryByText(/foi removido/)).toBeNull();
+  confirmar();
+  expect(deuBaixa()).toBe(false);
+
+  await act(async () => recusarCatalogo(new Error("Falha de conexão")));
+  await screen.findByText(/A referência atual foi preservada/);
+  expect(banco.textContent).toContain("Banco antigo");
+  expect(screen.queryByText(/foi removido/)).toBeNull();
+  confirmar();
+  expect(deuBaixa()).toBe(false);
+
+  fireEvent.click(screen.getByRole("button", { name: "Recarregar bancos de referência" }));
+  await screen.findByText(/O banco Banco antigo foi removido/);
+  expect(banco.getAttribute("aria-invalid")).toBe("true");
+  confirmar();
+  expect(deuBaixa()).toBe(false);
+  expect(document.activeElement).toBe(banco);
+  await alterarControle(banco, { target: { value: "" } });
+  confirmar();
+  await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
+  const salvamentos = fetchMock.mock.calls.filter(([url, init]) => url.endsWith("/rascunho") && init?.method === "PUT");
+  const { dados } = JSON.parse(String(salvamentos.at(-1)?.[1]?.body));
+  expect(dados.operacao.financeiro).not.toHaveProperty("bancoReferencia");
+  expect(dados.formulario.bancoReferencia).toBe("");
+});
+
+it("na correção permite substituir banco removido e conserva o nome na operação histórica", async () => {
+  const original: Operacao = {
+    id: uid(73), numero: 73, tipo: "SERVICO", status: "CANCELADA", data: "2026-10-01", descricao: "Manutenção de bomba",
+    valorTotal: "1000", parceiro: config.parceiros[0], propriedadeId: 8, itens: [], compromissos: [], documentos: [], movimentosEstoque: [],
+    transacoes: [{ id: uid(74), seq: 1, tipo: "PAGAMENTO", status: "REVERTIDA", data: "2026-10-01", valorTotal: "1000", formaPagamento: "PIX", bancoReferencia: "Banco antigo", semMovimentoConta: true, movimentos: [] }],
+  };
+  const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => url.endsWith("/configuracao-gastos")
+    ? { ok: true, json: async () => ({ modo: "GASTOS", bancos: ["Banco novo"], versao: "v1" }) }
+    : { ok: true, json: async () => retornoOperacaoGastos });
+  vi.stubGlobal("fetch", fetchMock);
+  const onSalvo = vi.fn();
+  const { container } = render(<FormOperacao config={configGastos} operacaoBase={original} onSalvo={onSalvo} />);
+  await screen.findByText(/O banco Banco antigo foi removido/);
+  const banco = screen.getByRole("combobox", { name: "Banco (opcional)" });
+  await alterarControle(banco, { target: { value: "Banco novo" } });
+  fireEvent.submit(container.querySelector("form")!);
+  await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
+  const chamada = fetchMock.mock.calls.find(([url, init]) => url === "/api/financeiro/operacoes" && init?.method === "POST");
+  expect(JSON.parse(String(chamada?.[1]?.body))).toMatchObject({ corrigeOperacaoId: original.id, financeiro: { bancoReferencia: "Banco novo" } });
+  expect(original.transacoes[0].bancoReferencia).toBe("Banco antigo");
 });
