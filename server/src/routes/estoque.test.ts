@@ -20,6 +20,13 @@ const mocks = vi.hoisted(() => ({
   obterUltimoPreco: vi.fn(),
   obterCustoMedio: vi.fn(),
   listarPartidas: vi.fn(),
+  obterConfiguracaoEstoque: vi.fn(),
+  alterarConfiguracaoEstoque: vi.fn(),
+}));
+vi.mock("../services/estoque/configuracao.js", async original => ({
+  ...await original<typeof import("../services/estoque/configuracao.js")>(),
+  obterConfiguracaoEstoque: mocks.obterConfiguracaoEstoque,
+  alterarConfiguracaoEstoque: mocks.alterarConfiguracaoEstoque,
 }));
 vi.mock("../services/estoque/partidas.js", async (importOriginal) => ({ ...(await importOriginal<typeof import("../services/estoque/partidas.js")>()), listarPartidas: mocks.listarPartidas }));
 
@@ -54,6 +61,7 @@ vi.mock("../services/financeiro/parceiros.js", () => ({ listarParceiros: mocks.l
 
 import { estoqueRouter } from "./estoque.js";
 import { exigeQualquerArea } from "../middleware/permissao.js";
+import { ConfiguracaoEstoqueConflito } from "../services/estoque/configuracao.js";
 
 const base = { id: 7, nome: "Peão", email: "p@x", papel: "OPERADOR", abas: [], areas: ["pecuaria"], status: "ATIVO", dono: false };
 const semLancar = { ...base, areas: ["pecuaria", "financeiro"], flags: ["verValores"] };
@@ -92,6 +100,39 @@ beforeEach(() => {
   mocks.listarCentrosCusto.mockResolvedValue([]);
   mocks.listarParceiros.mockResolvedValue([]);
   mocks.obterCustoMedio.mockResolvedValue(null);
+});
+
+describe("/estoque/configuracao", () => {
+  const atual = { modo: "POR_SITIO", versao: "1", impedimentos: [] };
+  const alteracao = { modo: "UNICO", versaoEsperada: "1" };
+  const administrador = { ...base, flags: ["gerenciarAcessos"] };
+
+  it("permite ler a configuração com qualquer área de Estoque", async () => {
+    mocks.obterConfiguracaoEstoque.mockResolvedValue(atual);
+    for (const usuario of [comLancar, soFinanceiro]) {
+      const resposta = await appCom(usuario).request("/estoque/configuracao");
+      expect(resposta.status).toBe(200);
+      expect(resposta.headers.get("Cache-Control")).toBe("no-store");
+      expect(await resposta.json()).toEqual(atual);
+    }
+    expect((await appCom({ ...base, areas: [] }).request("/estoque/configuracao")).status).toBe(403);
+  });
+
+  it("exige permissão administrativa para aplicar a configuração global", async () => {
+    const request = { method: "PATCH", headers: json, body: JSON.stringify(alteracao) };
+    expect((await appCom(comLancar).request("/estoque/configuracao", request)).status).toBe(403);
+    expect(mocks.alterarConfiguracaoEstoque).not.toHaveBeenCalled();
+    mocks.alterarConfiguracaoEstoque.mockResolvedValue({ modo: "UNICO", versao: "2", impedimentos: [] });
+    expect((await appCom(administrador).request("/estoque/configuracao", request)).status).toBe(200);
+    expect(mocks.alterarConfiguracaoEstoque).toHaveBeenCalledWith(alteracao, administrador.id);
+  });
+
+  it("devolve conflito com os impedimentos atualizados", async () => {
+    mocks.alterarConfiguracaoEstoque.mockRejectedValue(new ConfiguracaoEstoqueConflito("Movimentos existentes", ["MOVIMENTOS"]));
+    const resposta = await appCom(administrador).request("/estoque/configuracao", { method: "PATCH", headers: json, body: JSON.stringify(alteracao) });
+    expect(resposta.status).toBe(409);
+    expect(await resposta.json()).toEqual({ error: "Movimentos existentes", code: "CONFLITO", impedimentos: ["MOVIMENTOS"] });
+  });
 });
 
 describe("escritas exigem a flag lancar", () => {

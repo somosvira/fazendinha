@@ -144,7 +144,7 @@ async function cruzouMinimo(db: Db, produtoId: string, propriedadeId: number | n
   return atualizado[0]?.abaixo === true;
 }
 
-async function fatosMinimo(db: Db, movimentos: MovimentoNovo[]): Promise<Fato[]> {
+export async function fatosMinimo(db: Db, movimentos: { propriedadeId: number | null; estoqueUnico: boolean; produto: { id: string } }[]): Promise<Fato[]> {
   if (movimentos.length === 0) return [];
   const principal = await propriedadePrincipalId(db);
   const porEstoque = new Map<number | null, Set<string>>();

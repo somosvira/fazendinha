@@ -10,6 +10,7 @@ import { transferirEstoque } from "../services/estoque/transferencias.js";
 import { criarOperacao } from "../services/financeiro/operacoes.js";
 import { operacaoSchema } from "../services/financeiro/schemas.js";
 import { consultarEstoqueTx } from "../services/gerencial/estoque.js";
+import { fatosMinimo } from "../services/notificacoes/vigia.js";
 import { consumirEstoqueTx } from "../services/pecuaria/consumo.js";
 
 // A escolha de modo afeta a instalação inteira. Execute apenas no banco dedicado do CI.
@@ -19,7 +20,7 @@ suite("primeira operação da fazenda com estoque único", () => {
     const url = new URL(process.env.DATABASE_URL!);
     if (process.env.GITHUB_ACTIONS !== "true" || url.hostname !== "127.0.0.1" || url.pathname !== "/estoque_unico_ci")
       throw new Error("Use o ensaio de estoque único no CI");
-    const [banco] = await prisma.$queryRaw<{ nome: string }[]>`SELECT current_database() AS nome`;
+    const [banco] = await prisma.$queryRaw<{ nome: string }[]>`SELECT current_database()::text AS nome`;
     expect(banco.nome).toBe("estoque_unico_ci");
   });
 
@@ -72,7 +73,7 @@ suite("primeira operação da fazenda com estoque único", () => {
     const comprador = await prisma.propriedade.create({ data: { nome: "Comprador", modoFinanceiro: "GASTOS" } });
     const consumidor = await prisma.propriedade.create({ data: { nome: "Consumidor" } });
     const terceiro = await prisma.propriedade.create({ data: { nome: "Terceiro sítio" } });
-    const produto = await prisma.produto.create({ data: { nome: "Ração de teste", unidade: "KG",
+    const produto = await prisma.produto.create({ data: { nome: "Ração de teste", unidade: "KG", minimoEstoque: 90,
       categoria: { create: { nome: "Categoria da ração de teste" } } } });
     const fornecedor = await prisma.parceiro.create({ data: { nome: "Fornecedor do teste", papeis: { create: { papel: "FORNECEDOR" } } } });
     const inicial = await obterConfiguracaoEstoque();
@@ -101,6 +102,9 @@ suite("primeira operação da fazenda com estoque único", () => {
     }));
     const consumo = await consumir(consumidor.id, 20);
     expect(Number(consumo.valorProdutoAtribuido)).toBe(60);
+    const movimentosParaMinimo = [comprador.id, consumidor.id].map(propriedadeId => ({ propriedadeId, estoqueUnico: true, produto }));
+    expect(await fatosMinimo(prisma, movimentosParaMinimo)).toHaveLength(1);
+    expect(await fatosMinimo(prisma, movimentosParaMinimo)).toEqual([]);
     const movimentoId = consumo.movimentoEstoqueId!;
     expect(await prisma.movimentoEstoque.findUniqueOrThrow({ where: { id: movimentoId } }))
       .toMatchObject({ propriedadeId: consumidor.id, estoqueUnico: true });
@@ -113,9 +117,11 @@ suite("primeira operação da fazenda com estoque único", () => {
       quantidade: "1", data: "2026-07-02", motivo: "Transferência entre sítios" }, null)).rejects.toThrow(/único|compartilhado/i);
     await transacaoEstoque(tx => estornarMovimentoTx(tx, movimentoId, { data, propriedadeId: consumidor.id }));
     expect(await listarSaldos({ propriedadeId: terceiro.id, produtoIds: [produto.id] })).toMatchObject([{ saldo: 100, valor: 300 }]);
+    expect(await fatosMinimo(prisma, movimentosParaMinimo)).toEqual([]);
     expect(await prisma.transacaoFinanceira.count()).toBe(1);
     const concorrentes = await Promise.allSettled([consumir(consumidor.id, 70), consumir(terceiro.id, 70)]);
     expect(concorrentes.filter(c => c.status === "fulfilled")).toHaveLength(1);
+    expect(await fatosMinimo(prisma, movimentosParaMinimo)).toHaveLength(1);
     expect(await listarSaldos({ propriedadeId: null, produtoIds: [produto.id] })).toMatchObject([{ saldo: 30, valor: 90 }]);
   }, 30_000);
 });

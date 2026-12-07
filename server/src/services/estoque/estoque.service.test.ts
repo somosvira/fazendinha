@@ -132,7 +132,7 @@ describe("registrarMovimento", () => {
   it("baixa manual (AJUSTE negativo) de produto sem estoque no sítio é recusada", async () => {
     mocks.movFindFirst.mockResolvedValue(null); // nenhuma ENTRADA/AJUSTE positivo no sítio
     await expect(registrarMovimento({ produtoId: uid(3), tipo: "AJUSTE", data: "2026-01-10", quantidade: -2, observacao: "Perda no galpão", propriedadeId: 1 }))
-      .rejects.toMatchObject({ code: "VALIDACAO", message: "Este produto não tem entrada no estoque selecionado. Registre uma compra ou um inventário antes de dar baixa." });
+      .rejects.toMatchObject({ code: "VALIDACAO", message: expect.stringContaining("não tem estoque") });
     expect(mocks.movFindFirst.mock.calls[0][0].where).toMatchObject({ produtoId: uid(3), status: "CONFIRMADO", reversaoDeId: null });
     expect(mocks.opCreate).not.toHaveBeenCalled();
     expect(mocks.movCreate).not.toHaveBeenCalled();

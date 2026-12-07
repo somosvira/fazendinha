@@ -1,8 +1,7 @@
 import crypto from "node:crypto";
 import { transacaoEstoque } from "./transacao.js";
 import { Prisma } from "@prisma/client";
-import { prisma } from "../../db.js";
-import { EstoqueError, obterBaseCusto, statusSaldoEstoque } from "./estoque.js";
+import { EstoqueError, statusSaldoEstoque } from "./estoque.js";
 import { prepararPartidasTx, type SelecaoPartida } from "./partidas.js";
 import { auditar, exigirPeriodoAberto } from "../financeiro/regras.js";
 import { planejarSaidaTx, registrarSaidaValorizadaTx, registrarEntradaValorizadaTx, travarValorizacaoTx } from "./valorizacao.js";
@@ -27,7 +26,7 @@ export async function transferirEstoque(input: { chave: string; produtoId: strin
     }
     await travarValorizacaoTx(tx, [input.produtoId]);
     const modo = await modoEstoque(tx);
-    if (!input.modo && modo === "UNICO") throw new EstoqueError("CONFLITO", "A transferência de estoque entre sítios só está disponível no modo Por sítio.");
+    if (!input.modo && modo === "UNICO") throw new EstoqueError("CONFLITO", "O modo Único compartilha o saldo e dispensa transferências entre sítios.");
     const idsSitios = input.modo ? [input.origemId] : [input.origemId, input.destinoId];
     const sitios = await tx.propriedade.count({ where: { id: { in: idsSitios }, ativo: true } });
     if (sitios !== idsSitios.length) throw new EstoqueError("VALIDACAO", "Selecione sítios ativos");
