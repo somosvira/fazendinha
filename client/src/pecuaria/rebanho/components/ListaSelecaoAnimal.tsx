@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { Button } from "../../../financeiro/financeiro-ui";
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 
 export const ANIMAIS_POR_PAGINA = 6;
 
@@ -36,17 +36,14 @@ export function ListaSelecaoAnimal({ rotulo, colunas, itens, selecionado, onSele
   </div>;
 }
 
-export function PaginacaoSelecaoAnimal({ pagina, total, onMudar }: {
+export function PaginacaoSelecaoAnimal({ pagina, total, onMudar, rotulo = "Paginação de animais", substantivo }: {
   pagina: number;
   total: number;
   onMudar: (pagina: number) => void;
+  rotulo?: string;
+  substantivo?: string;
 }) {
   if (!total) return null;
-  return <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-    <span>{(pagina - 1) * ANIMAIS_POR_PAGINA + 1}–{Math.min(pagina * ANIMAIS_POR_PAGINA, total)} de {total}</span>
-    <div className="flex gap-2">
-      <Button type="button" secondary disabled={pagina === 1} onClick={() => onMudar(pagina - 1)}>Anterior</Button>
-      <Button type="button" secondary disabled={pagina * ANIMAIS_POR_PAGINA >= total} onClick={() => onMudar(pagina + 1)}>Próxima</Button>
-    </div>
-  </div>;
+  return <PaginacaoTerrano pagina={pagina} total={total} totalPaginas={Math.ceil(total / ANIMAIS_POR_PAGINA)}
+    porPagina={ANIMAIS_POR_PAGINA} rotulo={rotulo} substantivo={substantivo} onPagina={onMudar} />;
 }

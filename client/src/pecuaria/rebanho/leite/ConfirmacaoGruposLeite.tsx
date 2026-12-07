@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { SecaoDetalhesLeite } from "./SecaoDetalhesLeite";
@@ -79,6 +80,7 @@ function ConfirmarGrupo({
   const [motivo, setMotivo] = useState("");
   const [motivoParcial, setMotivoParcial] = useState("");
   const [busca, setBusca] = useState("");
+  const [porPagina, setPorPagina] = useState(10);
   const [pagina, setPagina] = useState(1);
   const linhas = folha.animais.flatMap((a) => {
     const medicao = a.medicoes.find((m) => m.posicaoId === sessao.posicaoId);
@@ -106,9 +108,9 @@ function ConfirmarGrupo({
       .toLocaleLowerCase("pt-BR")
       .includes(busca.toLocaleLowerCase("pt-BR")),
   );
-  const paginas = Math.max(1, Math.ceil(filtradas.length / 10));
+  const paginas = Math.max(1, Math.ceil(filtradas.length / porPagina));
   const paginaAtual = Math.min(pagina, paginas);
-  const visiveis = filtradas.slice((paginaAtual - 1) * 10, paginaAtual * 10);
+  const visiveis = filtradas.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina);
   const faltandoMetadados = linhas.some(
     (l) => l.medicao.confirmacaoEstoque === undefined,
   );
@@ -268,23 +270,7 @@ function ConfirmarGrupo({
           </Table>
         </div>
         {!visiveis.length && <Empty>Nenhum animal nesta busca.</Empty>}
-        <div className="leite-form-inline">
-          <Button variant="outline" type="button"
-            className="leite-secondary"
-            disabled={paginaAtual <= 1}
-            onClick={() => setPagina((p) => p - 1)}>
-            Animais anteriores de {sessao.nome}
-          </Button>
-          <span>
-            Página {paginaAtual} de {paginas}
-          </span>
-          <Button variant="outline" type="button"
-            className="leite-secondary"
-            disabled={paginaAtual >= paginas}
-            onClick={() => setPagina((p) => p + 1)}>
-            Próximos animais de {sessao.nome}
-          </Button>
-        </div>
+<PaginacaoTerrano pagina={paginaAtual} totalPaginas={Math.max(1, Math.ceil(filtradas.length / porPagina))} total={filtradas.length} porPagina={porPagina} rotulo="Paginação dos animais para confirmação" substantivo="animais" onPagina={setPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} />
         {podeLancar && (
           <>
             <p>

@@ -20,7 +20,7 @@ export async function reqProtocolo<T>(caminho: string, propriedadeId?: number, b
   return dados as T;
 }
 export const caminhoContexto = (contexto: ContextoProtocolo) => contexto.programacaoId ? `/programacoes/${encodeURIComponent(contexto.programacaoId)}` : `/participacoes/${encodeURIComponent(contexto.participacaoId!)}`;
-export function consultaProtocolo(filtros: Record<string, string | number | undefined>) { const params = new URLSearchParams(); Object.entries(filtros).forEach(([k, v]) => { if (v !== undefined && v !== "") params.set(k, String(v)); }); params.set("porPagina", "10"); return `?${params}`; }
+export function consultaProtocolo(filtros: Record<string, string | number | undefined>) { const params = new URLSearchParams(); Object.entries(filtros).forEach(([k, v]) => { if (v !== undefined && v !== "") params.set(k, String(v)); }); if (!params.has("porPagina")) params.set("porPagina", "10"); return `?${params}`; }
 export const obterCabecalhoProtocolo = (contexto: ContextoProtocolo, propriedadeId?: number) => reqProtocolo<CabecalhoProtocolo>(caminhoContexto(contexto), propriedadeId);
 export const obterMomentosProtocolo = (contexto: ContextoProtocolo, pagina: number, propriedadeId?: number) => reqProtocolo<PaginaProtocolo<MomentoProtocolo>>(`${caminhoContexto(contexto)}/momentos${consultaProtocolo({ pagina })}`, propriedadeId);
 export const obterEtapasProtocolo = (contexto: ContextoProtocolo, pagina: number, propriedadeId?: number, momentoId?: string, fase?: "EXECUCAO" | "RESULTADOS") => reqProtocolo<PaginaProtocolo<EtapaProtocolo>>(`${caminhoContexto(contexto)}/etapas${consultaProtocolo({ pagina, momentoId, fase })}`, propriedadeId);

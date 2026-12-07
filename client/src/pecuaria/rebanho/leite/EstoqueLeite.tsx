@@ -1,3 +1,4 @@
+import { SeletorProdutoLocal } from "../../../estoque/SeletorProdutoLocal";
 import { DatePicker } from "../../../components/DatePicker";
 import { Empty } from "@/financeiro/financeiro-ui";
 import { CabecalhoRotinaLeite } from "./CabecalhoRotinaLeite";
@@ -139,21 +140,7 @@ function DetalheEstoqueLeite({
       <div className="leite-form-inline">
         <label>
           Produto de leite
-          <SelectCampo
-            value={produto}
-            disabled={ocupado}
-            onValueChange={(valor) => {
-              setProduto(valor);
-              setAviso("");
-            }}
-          >
-            <option value="">Selecione o produto</option>
-            {produtos.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.nome}
-              </option>
-            ))}
-          </SelectCampo>
+          <SeletorProdutoLocal rotulo="Produto de leite" valor={produto} disabled={ocupado} opcoes={produtos} onChange={valor => { setProduto(valor); setAviso(""); }} />
         </label>
         <label>
           Dia da produção / retirada
@@ -501,10 +488,11 @@ const litrosResumo = (v: string | null) => formatarLitros(v === null ? null : Nu
 export function EstoqueLeite({ podeLancar, podeFinanceiro }: { podeLancar: boolean; podeFinanceiro: boolean }) {
   const sitio = getPropriedadeAtiva();
   const [dados, setDados] = useState<ResumoEstoque | null>(null), [erro, setErro] = useState("");
+  const [porPagina, setPorPagina] = useState(20);
   const [busca, setBusca] = useState(""), [pagina, setPagina] = useState(1), [revisao, setRevisao] = useState(0);
   const [selecionado, setSelecionado] = useState<ItemResumoEstoque | null>(null);
   const [confirmacao, setConfirmacao] = useState(false);
-  useEffect(() => { let ativo = true; setDados(null); setErro(""); void consultarLeite<ResumoEstoque>(`/estoque/resumo?${new URLSearchParams({ busca, pagina: String(pagina), porPagina: "20" })}`, sitio).then(r => { if (ativo) setDados(r); }).catch(e => { if (ativo) setErro(e instanceof Error ? e.message : "Não foi possível consultar o estoque."); }); return () => { ativo = false; }; }, [sitio, busca, pagina, revisao]);
+  useEffect(() => { let ativo = true; setDados(null); setErro(""); void consultarLeite<ResumoEstoque>(`/estoque/resumo?${new URLSearchParams({ busca, pagina: String(pagina), porPagina: String(porPagina) })}`, sitio).then(r => { if (ativo) setDados(r); }).catch(e => { if (ativo) setErro(e instanceof Error ? e.message : "Não foi possível consultar o estoque."); }); return () => { ativo = false; }; }, [sitio, busca, pagina, porPagina, revisao]);
   return <section className="leite-operacoes leite-consultas"><CabecalhoRotinaLeite titulo="Estoque de leite" rotuloAjuda="Sobre estoque de leite" acao={podeLancar && dados?.consolidado !== true ? <Button onClick={() => setConfirmacao(true)}><ClipboardCheck size={17} aria-hidden />Confirmar produção individual</Button> : undefined} />
     <BarraConsulta><BuscaLista rotulo="Buscar produto" placeholder="Buscar produto de leite" valor={busca} onChange={v => { setBusca(v); setPagina(1); }} /></BarraConsulta>
     {erro ? <p role="alert">{erro} <Button variant="outline" onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button></p> : !dados ? <p role="status">Consultando estoque…</p> : <>
@@ -517,7 +505,7 @@ export function EstoqueLeite({ podeLancar, podeFinanceiro }: { podeLancar: boole
         { chave: "comercial", titulo: "Comercial", alinhamento: "direita", celula: i => litrosResumo(i.comercial.quantidadeLitros) },
         { chave: "valor", titulo: "Valor", alinhamento: "direita", celula: i => i.estadoValor === "OCULTO" ? "Restrito" : i.valorTotal === null ? "Sem valor" : Number(i.valorTotal).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) },
         { chave: "acao", titulo: "Ações", celula: i => <Button variant="outline" onClick={() => setSelecionado(i)}>Ver origens</Button> },
-      ]} rodape={<Paginacao pagina={pagina} totalPaginas={Math.max(1, Math.ceil(dados.total / dados.porPagina))} total={dados.total} porPagina={dados.porPagina} rotulo="Paginação do estoque de leite" substantivo="produtos" idSelect="pagina-estoque-leite" onPagina={setPagina} />} />
+      ]} rodape={<Paginacao pagina={pagina} totalPaginas={Math.max(1, Math.ceil(dados.total / dados.porPagina))} total={dados.total} porPagina={dados.porPagina} rotulo="Paginação do estoque de leite" substantivo="produtos" idSelect="pagina-estoque-leite" onPagina={setPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} />} />
     </>}
     <Dialog open={!!selecionado || confirmacao} onOpenChange={v => { if (!v) { setSelecionado(null); setConfirmacao(false); setRevisao(r => r + 1); } }}><DialogContent className="leite-consulta-dialog" data-fin-scroll="conteudo" aria-describedby={undefined}><DialogHeader><DialogTitle>{confirmacao ? "Confirmar produção individual" : "Origens e operações"}</DialogTitle></DialogHeader>{(selecionado || confirmacao) && <DetalheEstoqueLeite key={selecionado ? `${selecionado.propriedadeId ?? ""}:${selecionado.produtoId}` : "confirmar"} produtoInicial={selecionado?.produtoId ?? ""} propriedadeId={selecionado?.propriedadeId} podeLancar={podeLancar} podeFinanceiro={podeFinanceiro} />}</DialogContent></Dialog>
   </section>;

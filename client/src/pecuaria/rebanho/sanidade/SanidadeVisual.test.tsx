@@ -33,6 +33,6 @@ describe("visões operacionais de Sanidade",()=>{
   fireEvent.click(screen.getByRole("checkbox",{name:"Selecionar tarefa de a"}));fireEvent.click(screen.getByRole("button",{name:"Executar selecionadas (1)"}));expect(executar.mock.calls[0][0].map((t:TarefaVisual)=>t.id)).toEqual(["a"]);
   expect(screen.getByRole("dialog",{name:/Vacinação/})).toBeTruthy();
   fireEvent.click(screen.getByRole("button",{name:"Fechar grupo"}));
-  const atrasos=screen.getByRole("region",{name:"Tarefas atrasadas"});fireEvent.click(within(atrasos).getByRole("button",{name:"Próxima página"}));await waitFor(()=>expect(req.mock.calls.some(c=>String(c[0]).includes("pagina=2"))).toBe(true));
+  const atrasos=screen.getByRole("region",{name:"Tarefas atrasadas"});fireEvent.click(within(atrasos).getByRole("button",{name:"Próxima"}));await waitFor(()=>expect(req.mock.calls.some(c=>String(c[0]).includes("pagina=2"))).toBe(true));
  });
 });

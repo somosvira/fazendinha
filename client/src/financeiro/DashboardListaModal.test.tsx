@@ -56,11 +56,11 @@ it("permite tentar novamente depois de falhar", async () => {
 it("pagina os lançamentos sem ocultar os demais", async () => {
   vi.mocked(listarLancamentosRealizados).mockResolvedValue(Array.from({ length: 16 }, (_, indice) => registro(15 - indice, "2026-10-01")));
   render(<DashboardListaModal tipo="recebimentos" {...props} />);
-  await screen.findByText("Lançamento 15");
-  expect(screen.getAllByRole("listitem")).toHaveLength(15);
+  const lista = within((await screen.findByText("Lançamento 15")).closest("ul")!);
+  expect(lista.getAllByRole("listitem")).toHaveLength(15);
   fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
-  expect(screen.getAllByRole("listitem")).toHaveLength(1);
-  expect(screen.getByText("Lançamento 0")).toBeTruthy();
+  expect(lista.getAllByRole("listitem")).toHaveLength(1);
+  expect(lista.getByText("Lançamento 0")).toBeTruthy();
 });
 
 it("separa a pagar de a receber e abre o compromisso dispensando a consulta de realizados", () => {

@@ -19,7 +19,6 @@ import { getPropriedadeAtiva } from "../propriedadeScope";
 
 export type TipoListaDashboard = "recebimentos" | "pagamentos" | "pagar" | "receber";
 const TITULOS = { recebimentos: "Últimos recebimentos", pagamentos: "Últimos pagamentos", pagar: "Compromissos a pagar", receber: "Compromissos a receber" };
-const POR_PAGINA = 15;
 
 type Consulta = { chave: string; revisao: number; dados: LancamentoRealizado[]; erro?: never } | { chave: string; erro: string; dados?: never; revisao?: never };
 
@@ -58,6 +57,7 @@ export function DashboardListaModal({ tipo, inicio, fim, pendentes, onClose }: {
   const [consulta, setConsulta] = useState<Consulta | null>(null);
   const [tentativa, setTentativa] = useState(0);
   const [pagina, setPagina] = useState(1);
+  const [porPagina, setPorPagina] = useState(15);
   const [selecionado, setSelecionado] = useState<Compromisso | null>(null);
   const realizado = tipo === "recebimentos" || tipo === "pagamentos";
   const podeVerValores = podeVerValoresFinanceiros();
@@ -80,7 +80,9 @@ export function DashboardListaModal({ tipo, inicio, fim, pendentes, onClose }: {
   const compromissos = pendentes.filter(item => item.tipo === (tipo === "pagar" ? "PAGAR" : "RECEBER")).sort((a, b) => a.dataVencimento.localeCompare(b.dataVencimento) || a.seq - b.seq);
   const relevantes = (atual?.dados ?? []).filter(item => item.campo === (tipo === "recebimentos" ? "entradas" : "saidas"));
   const total = realizado ? relevantes.length : compromissos.length;
-  const deslocamento = (pagina - 1) * POR_PAGINA;
+  const totalPaginas = Math.max(1, Math.ceil(total / porPagina));
+  const paginaAtual = Math.min(pagina, totalPaginas);
+  const deslocamento = (paginaAtual - 1) * porPagina;
 
   return <DialogFinanceiro titulo={TITULOS[tipo]} eyebrow={`${dataBR(inicio)} a ${dataBR(fim)}`} onClose={onClose} className="max-w-3xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
     <div className="min-h-0 overflow-y-auto p-4">
@@ -88,20 +90,20 @@ export function DashboardListaModal({ tipo, inicio, fim, pendentes, onClose }: {
         <p className="mb-3 text-xs text-muted-foreground">{realizado ? "Mais recentes primeiro · estornos deduzidos na data do registro · transferências excluídas" : "Ordenados por vencimento · saldo ainda pendente"}</p>
         {!total ? <p role="status" className="py-4">Nenhum item no período selecionado.</p> : <ul className="divide-y divide-border">
           {realizado
-            ? relevantes.slice(deslocamento, deslocamento + POR_PAGINA).map(item => {
+            ? relevantes.slice(deslocamento, deslocamento + porPagina).map(item => {
               const id = item.propriedadeId ?? sitio;
               const modo = modoFinanceiroVigente(privacidade, id);
               const atualizada = !privacidade || (modo != null && revisaoFinanceira(privacidade, id) <= (atual?.revisao ?? 0));
               return <LinhaRealizada key={item.id} item={item} inicio={inicio} fim={fim} referenciaVisivel={atualizada} contaVisivel={vinculoBancarioVigente(privacidade, id, item.conta?.propriedadeId ?? null, atual?.revisao ?? 0)} />;
             })
-            : compromissos.slice(deslocamento, deslocamento + POR_PAGINA).map(item => <li key={item.id}>
+            : compromissos.slice(deslocamento, deslocamento + porPagina).map(item => <li key={item.id}>
               <Button variant="ghost" className="h-auto w-full flex-col items-start gap-1 whitespace-normal px-0 py-3 text-left" onClick={() => setSelecionado(item)}>
                 <span className="flex w-full flex-wrap justify-between gap-2"><strong className="min-w-0 flex-1 break-words">{tituloCompromisso(item)}</strong><strong className="tabular-nums">{brl(item.saldoPendente)}</strong></span>
                 <span className={`text-xs ${item.vencido ? "text-destructive" : "text-muted-foreground"}`}>{dataBR(item.dataVencimento)} · {item.parceiro?.nome ?? "Sem parceiro"} · {item.vencido ? "Vencido" : item.status === "PARCIAL" ? "Parcial" : "Pendente"}</span>
               </Button>
             </li>)}
         </ul>}
-        {!!total && <Paginacao ocultarControlesPaginaUnica pagina={pagina} totalPaginas={Math.ceil(total / POR_PAGINA)} total={total} porPagina={POR_PAGINA} rotulo="Paginação dos itens" substantivo="itens" idSelect="pagina-dashboard-modal" onPagina={setPagina} />}
+        {!!total && <Paginacao ocultarControlesPaginaUnica pagina={paginaAtual} totalPaginas={totalPaginas} total={total} porPagina={porPagina} rotulo="Paginação dos itens" substantivo="itens" idSelect="pagina-dashboard-modal" onPagina={setPagina} onPorPagina={tamanho => { setPorPagina(tamanho); setPagina(1); }} />}
       </>}
     </div>
     {podeVerValores && selecionado && <CompromissoDetalheDialog compromisso={selecionado} onClose={() => setSelecionado(null)} />}

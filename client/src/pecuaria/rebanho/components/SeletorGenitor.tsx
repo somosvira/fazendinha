@@ -68,7 +68,7 @@ export function SeletorGenitor({ rotulo, sexo, valor, propriedadeId, retornoFoco
         selecionado={selecionado?.tipo === fonte ? selecionado.id : undefined}
         onSelecionar={id => setSelecionado(itens.find(item => item.id === id)?.valor ?? null)}
       />}
-      {!carregando && !erro && <PaginacaoSelecaoAnimal pagina={pagina} total={total} onMudar={setPagina} />}
+      {!carregando && !erro && <PaginacaoSelecaoAnimal pagina={pagina} total={total} onMudar={setPagina} rotulo="Paginação de genitores" substantivo="genitores" />}
     </div>
   </DialogFinanceiro>;
 }

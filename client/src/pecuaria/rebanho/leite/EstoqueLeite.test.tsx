@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { selecionarProduto } from "../../../estoque/seletor-produto.fixture";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { EstoqueLeite } from "./EstoqueLeite";
@@ -34,7 +35,5 @@ it("oferece a primeira confirmação individual mesmo sem estoque leiteiro", asy
   fireEvent.click(screen.getByRole("button", { name: "Confirmar produção individual" }));
   expect(screen.getByRole("dialog", { name: "Confirmar produção individual" })).toBeTruthy();
   expect(screen.getByLabelText("Dia da produção / retirada")).toBeTruthy();
-  HTMLElement.prototype.scrollIntoView = vi.fn();
-  fireEvent.click(screen.getByRole("combobox", { name: "Produto de leite" }));
-  await screen.findByRole("option", { name: "Produto sem produção" });
+  await selecionarProduto("Produto de leite", "Produto sem produção");
 });

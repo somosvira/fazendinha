@@ -1,3 +1,4 @@
+import { SeletorProdutoLocal } from "../../../estoque/SeletorProdutoLocal";
 import { BuscaLista } from "@/components/BuscaLista";
 import { CampoResponsavel, comoResponsavel, nomeResponsavel, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
 import { DatePicker } from "../../../components/DatePicker";
@@ -550,18 +551,7 @@ function FormularioDestino({
         <div className="leite-form-inline">
           <label>
             Produto de origem
-            <SelectCampo disabled={salvando}
-              required
-              value={rascunho.produto}
-              onValueChange={(valor) => mudar({ produto: valor, origem: null })}
-            >
-              <option value="">Selecione</option>
-              {produtos.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.nome}
-                </option>
-              ))}
-            </SelectCampo>
+            <SeletorProdutoLocal rotulo="Produto de origem" disabled={salvando} obrigatorio valor={rascunho.produto} opcoes={produtos} onChange={valor => mudar({ produto: valor, origem: null })} />
           </label>
           <label>
             Natureza declarada

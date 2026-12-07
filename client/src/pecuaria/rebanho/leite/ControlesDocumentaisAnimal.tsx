@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { useEffect, useState } from "react";
 import { FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -13,15 +14,16 @@ export function ControlesDocumentaisAnimal({ animalId, propriedadeId, recarregar
   const [periodo, setPeriodo] = useState(() => periodoProducao(366));
   const { dados, erro, carregando, tentarNovamente } = useHistoricoProdutivo(animalId, propriedadeId, periodo, recarregarToken, false);
   const [detalhe, setDetalhe] = useState<ControleHistoricoLeite | null>(null);
+  const [porPagina, setPorPagina] = useState(10);
   const [pagina, setPagina] = useState(1);
   useEffect(() => { setPagina(1); setDetalhe(null); }, [animalId, propriedadeId, periodo, recarregarToken]);
   const itens = dados?.controlesDocumentais ?? [];
-  const paginaAtual = Math.min(pagina, Math.max(1, Math.ceil(itens.length / 10)));
+  const paginaAtual = Math.min(pagina, Math.max(1, Math.ceil(itens.length / porPagina)));
   return <SecaoGeralAnimal id="controles-documentais-animal" titulo="Controles históricos" icon={FileText} className="producao-documentos">
     <div className="producao-barra"><strong>Controles documentais</strong><PeriodoProducao periodo={periodo} onChange={setPeriodo} rotulo="Período dos controles históricos"/></div>
     {propriedadeId == null ? <p>Selecione o sítio autorizado para consultar os controles históricos.</p> : <><ErrorBox erro={erro}/>{erro && <Button variant="outline" onClick={tentarNovamente}>Tentar novamente</Button>}{carregando && <p role="status">Consultando controles históricos…</p>}
-    {!erro && !carregando && (itens.length ? <><div className="producao-tabela" role="region" aria-label="Controles documentais" tabIndex={0}><table><thead><tr><th scope="col">Data</th><th scope="col">Total declarado</th><th scope="col">Unidade</th><th scope="col">Origem</th><th scope="col">Ações</th></tr></thead><tbody>{itens.slice((paginaAtual - 1) * 10, paginaAtual * 10).map(i => <tr key={i.id}><td>{dataSanitaria(i.inicio)}{i.fim !== i.inicio && <> a {dataSanitaria(i.fim)}</>}</td><td>{quantidade(i.total)}</td><td>{i.unidade === "KG" ? "kg" : "L"}</td><td>{i.origem.banco ?? "Não informada"}</td><td><Button onClick={() => setDetalhe(i)}>Ver origem</Button></td></tr>)}</tbody></table></div>
-    {itens.length > 10 && <nav className="historico-produtivo-paginas" aria-label="Páginas dos controles documentais"><span>Página {paginaAtual} · {itens.length} registros</span><Button variant="outline" disabled={paginaAtual === 1} onClick={() => setPagina(paginaAtual - 1)}>Anterior</Button><Button variant="outline" disabled={paginaAtual * 10 >= itens.length} onClick={() => setPagina(paginaAtual + 1)}>Próxima</Button></nav>}</> : <VazioProducao>Nenhum controle histórico no período</VazioProducao>)}</>}
+    {!erro && !carregando && (itens.length ? <><div className="producao-tabela" role="region" aria-label="Controles documentais" tabIndex={0}><table><thead><tr><th scope="col">Data</th><th scope="col">Total declarado</th><th scope="col">Unidade</th><th scope="col">Origem</th><th scope="col">Ações</th></tr></thead><tbody>{itens.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina).map(i => <tr key={i.id}><td>{dataSanitaria(i.inicio)}{i.fim !== i.inicio && <> a {dataSanitaria(i.fim)}</>}</td><td>{quantidade(i.total)}</td><td>{i.unidade === "KG" ? "kg" : "L"}</td><td>{i.origem.banco ?? "Não informada"}</td><td><Button onClick={() => setDetalhe(i)}>Ver origem</Button></td></tr>)}</tbody></table></div>
+    <PaginacaoTerrano pagina={paginaAtual} totalPaginas={Math.max(1, Math.ceil(itens.length / porPagina))} total={itens.length} porPagina={porPagina} rotulo="Páginas dos controles documentais" substantivo="registros" onPagina={setPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} /></> : <VazioProducao>Nenhum controle histórico no período</VazioProducao>)}</>}
     {detalhe && <DetalheProducao titulo="Origem e conferência" fechar={() => setDetalhe(null)}><dl className="producao-dados">
       <div><dt>Animal</dt><dd>{dados?.animal.brinco}{dados?.animal.nome ? ` · ${dados.animal.nome}` : ""}</dd></div>
       <div><dt>Período</dt><dd>{dataSanitaria(detalhe.inicio)} a {dataSanitaria(detalhe.fim)}</dd></div>

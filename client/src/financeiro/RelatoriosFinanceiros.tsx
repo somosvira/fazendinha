@@ -53,6 +53,7 @@ export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: 
   const [periodoEmissao, setPeriodoEmissao] = useState({ inicio: "", fim: "" });
   const [busca, setBusca] = useState("");
   const [pagina, setPagina] = useState(1);
+  const [porPagina, setPorPagina] = useState(15);
   const [confirmarNovo, setConfirmarNovo] = useState(false);
   const ordem = useOrdenacaoTabela<RelatorioFinanceiro>([{ chave: "nome", rotulo: "Relatório", tipo: "texto", obter: r => r.nome }, { chave: "gerado", rotulo: "Emissão", tipo: "data", obter: r => r.geradoEm }], "ordemRelatorios", () => setPagina(1));
   const consultaColunas = useFiltrosTabelaLocal<RelatorioFinanceiro>([
@@ -135,7 +136,7 @@ export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: 
 
   const relatoriosFiltrados = ordem.ordenar(consultaColunas.filtrar(relatorios).filter(r => { const dia = isoDate(new Date(r.geradoEm)); return normalizarBuscaFinanceira(`${r.nome} ${r.autor}`).includes(normalizarBuscaFinanceira(busca)) && (!periodoEmissao.inicio || dia >= periodoEmissao.inicio) && (!periodoEmissao.fim || dia <= periodoEmissao.fim); }));
   const variasPropriedades = new Set(relatorios.map((r) => r.propriedadeId)).size > 1;
-  const totalPaginas = Math.max(1, Math.ceil(relatoriosFiltrados.length / 15));
+  const totalPaginas = Math.max(1, Math.ceil(relatoriosFiltrados.length / porPagina));
   const paginaAtual = Math.min(pagina, totalPaginas);
   const colunas: ColunaTabela<RelatorioFinanceiro>[] = [
     { chave: "nome", titulo: "Relatório", principal: true, larguraMinima: 240, celula: (r) => <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><strong className="break-words">{r.nome}</strong>{r.status !== "CONCLUIDO" && <StatusPill status={r.status} />}{r.id === recente && <span className="text-[11px] font-semibold uppercase tracking-[.1em] text-green-800">Novo</span>}</div><div className="mt-0.5 text-xs text-ink-3">{recorte(r)}</div>{r.erro && <div className="mt-1 text-xs text-destructive">{r.erro}</div>}</div> },
@@ -162,8 +163,8 @@ export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: 
       </BarraConsulta>
       {relatoriosFiltrados.length === 0
         ? <Empty>{relatorios.length ? "Nenhum relatório emitido no período selecionado." : "Nenhum relatório foi gerado ainda."}</Empty>
-        : <TabelaFinanceira icone={FileText} ordenacao={ordem.controle} filtrosColunas={consultaColunas.colunas} rotulo="Relatórios gerados" colunas={colunas} compacta itens={relatoriosFiltrados.slice((paginaAtual - 1) * 15, paginaAtual * 15)} chaveDe={(r) => r.id} onAbrir={abrir} classeLinha={(r) => r.id === recente ? "bg-muted" : ""} />}
-      <Paginacao pagina={paginaAtual} totalPaginas={totalPaginas} total={relatoriosFiltrados.length} porPagina={15} rotulo="Paginação de relatórios" substantivo="relatórios" idSelect="pagina-relatorios" onPagina={setPagina} />
+        : <TabelaFinanceira icone={FileText} ordenacao={ordem.controle} filtrosColunas={consultaColunas.colunas} rotulo="Relatórios gerados" colunas={colunas} compacta itens={relatoriosFiltrados.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina)} chaveDe={(r) => r.id} onAbrir={abrir} classeLinha={(r) => r.id === recente ? "bg-muted" : ""} />}
+      <Paginacao pagina={paginaAtual} totalPaginas={totalPaginas} total={relatoriosFiltrados.length} porPagina={porPagina} rotulo="Paginação de relatórios" substantivo="relatórios" idSelect="pagina-relatorios" onPagina={setPagina} onPorPagina={tamanho => { setPorPagina(tamanho); setPagina(1); }} />
     </Panel>
     <ConfirmDialog
       open={confirmarNovo}

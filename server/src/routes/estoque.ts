@@ -132,7 +132,11 @@ export const estoqueRouter = new Hono()
     } catch(e) { const f=failCadastro(e); return c.json(f.body,f.status); }
   })
   .get("/estoque/produtos/busca", zValidator("query", buscaProdutosSchema), async c => {
-    try { const resultado = await catalogoProdutosSvc.buscarProdutos(c.req.valid("query")); return c.json({ ...resultado, meus: resultado.meus.map(p => apresentarGeneticaProduto(c, p)) }); }
+    try {
+      const resultado = await catalogoProdutosSvc.buscarProdutos(c.req.valid("query"));
+      if ("meus" in resultado) return c.json({ ...resultado, meus: resultado.meus.map(p => apresentarGeneticaProduto(c, p)) });
+      return c.json({ ...resultado, itens: resultado.itens.map(p => "materialGeneticoId" in p ? apresentarGeneticaProduto(c, p) : p) });
+    }
     catch(e) { const f=failCadastro(e); return c.json(f.body,f.status); }
   })
   .get("/estoque/tipos-aplicacao-sanitarios", zValidator("query", tiposAplicacaoProdutoQuerySchema), async c => c.json(await produtosSvc.listarTiposAplicacaoSanitarios(c.req.valid("query"))))

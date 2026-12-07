@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { AvisosAplicacoesTablet } from "./AvisosAplicacoesTablet";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
@@ -814,24 +815,7 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
                     : "Nenhum animal na população desta data. A ausência de registros não representa produção zero."}
                 </p>
               )}
-              <div className="leite-paginacao">
-                <span>
-                  {filtrados.length} animais · página{" "}
-                  {Math.min(pagina, paginas)} de {paginas}
-                </span>
-                <Button className="leite-icon"
-                  aria-label="Página anterior"
-                  disabled={pagina <= 1}
-                  onClick={() => filtrar(busca, pagina - 1)}>
-                  <ChevronLeft size={18} />
-                </Button>
-                <Button className="leite-icon"
-                  aria-label="Próxima página"
-                  disabled={pagina >= paginas}
-                  onClick={() => filtrar(busca, pagina + 1)}>
-                  <ChevronRight size={18} />
-                </Button>
-              </div>
+              <PaginacaoTerrano pagina={Math.min(pagina, paginas)} totalPaginas={Math.ceil((filtrados.length) / 10)} total={filtrados.length} porPagina={10} rotulo="Paginação de animais" substantivo="animais" onPagina={valor => filtrar(busca, valor)} compacta />
               {excluir.length > 0 && (
                 <div className="leite-aviso">
                   {excluir.length} exclusões aguardando salvar.{" "}
