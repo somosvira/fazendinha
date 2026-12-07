@@ -80,11 +80,11 @@ it("pagina o extrato depois de filtrar e volta à primeira página ao mudar o fi
   expect(tabela().queryByText("Lançamento 1")).toBeNull();
   fireEvent.change(screen.getByRole("searchbox", { name: "Buscar movimento" }), { target: { value: "LANÇAMENTO 31" } });
   expect(tabela().getByText("Lançamento 31")).toBeTruthy();
-  expect(screen.getByRole("navigation", { name: "Paginação do extrato geral" }).textContent).toContain("1–1 de 1");
+  expect(screen.queryByRole("navigation", { name: "Paginação do extrato geral" })).toBeNull();
   fireEvent.change(screen.getByRole("searchbox", { name: "Buscar movimento" }), { target: { value: "" } });
   await alterarFiltroAdicional("Filtrar por conta", uid(2), document.body);
   expect(tabela().getByText("Lançamento 31")).toBeTruthy();
-  expect(screen.getByRole("navigation", { name: "Paginação do extrato geral" }).textContent).toContain("1–1 de 1");
+  expect(screen.queryByRole("navigation", { name: "Paginação do extrato geral" })).toBeNull();
 });
 
 it("resume estorno e estornada com detalhes acessíveis sem acionar a linha", () => {

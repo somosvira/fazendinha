@@ -69,6 +69,9 @@ export function PaginacaoTerrano({
   useEffect(() => {
     if (salto.current) salto.current.value = String(atual);
   }, [atual]);
+  // Lista que cabe no menor tamanho de página não precisa de paginação nenhuma:
+  // nem contagem, nem seletor de itens por página.
+  if (paginas <= 1 && total <= Math.min(...opcoesPorPagina)) return null;
   if (!mostrarResumo && !mostrarControles && !mudarPorPagina) return null;
 
   const mover = (destino: number) => {

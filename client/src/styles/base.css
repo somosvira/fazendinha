@@ -1034,6 +1034,12 @@ body.no-scroll { overflow: hidden; }
 }
 
 @keyframes tw-spin { to { transform: rotate(360deg); } }
+/* Carregamento rápido não pisca: o esqueleto só aparece se a espera passar de
+ * 300ms. Até lá ele ocupa o espaço invisível, então nada pula quando os dados
+ * chegam. O leitor de tela continua avisando o carregamento desde o início. */
+@keyframes esqueleto-aparecer { from { opacity: 0; } to { opacity: 1; } }
+:is(.esqueleto, .fin-carregamento) { animation: esqueleto-aparecer 0.15s ease-out 0.3s both; }
+@media (prefers-reduced-motion: reduce) { :is(.esqueleto, .fin-carregamento) { animation-duration: 0.01s; } }
 @keyframes tractor-bob {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-1.5px); }

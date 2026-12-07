@@ -53,7 +53,7 @@ it("conserva deep links e detalhes, filtra período e mantém rascunho ao atuali
  fireEvent.click(within(secao("Tentativas reprodutivas")).getByRole("button", {name:/^Período do histórico reprodutivo/}));
  fireEvent.change(screen.getByLabelText("Data inicial"), { target: { value: "2020-09-10" } });
  fireEvent.click(screen.getByRole("button", {name:"Aplicar período"}));
- expect(screen.getByText("1–3 de 3 registros")).toBeTruthy();
+ expect(screen.queryByText(/\d de \d+ registros/)).toBeNull();
  expect(screen.getByText("Custos REPRODUCAO")).toBeTruthy();
  rerender(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar={true} recarregarToken={1}/>);
  await waitFor(() => expect(obterReproducao).toHaveBeenCalledTimes(2));
@@ -226,10 +226,10 @@ it("preserva filtros e páginas independentes de tentativas, partos e histórico
  expect(url.searchParams.get("tentativasPagina")).toBe("2");
  expect(url.searchParams.get("historicoTipos")).toBe("Situação inicial");
  expect(url.searchParams.get("partosInicio")).toBe("2019-01-01");
- expect(within(secao("Histórico reprodutivo")).getByText("1–1 de 1 registros")).toBeTruthy();
+ expect(within(secao("Histórico reprodutivo")).queryByText(/\d de \d+ registros/)).toBeNull();
  window.history.replaceState(null, "", "/?tentativasInicio=2020-09-10&partosInicio=2019-01-01&historicoTipos=Situa%C3%A7%C3%A3o+inicial#reproducao");
  fireEvent.popState(window);
- await waitFor(() => expect(within(secao("Tentativas reprodutivas")).getByText("1–3 de 3 registros")).toBeTruthy());
+ await waitFor(() => expect(within(secao("Tentativas reprodutivas")).queryByText(/\d de \d+ registros/)).toBeNull());
  url = new URL(window.location.href);
  expect(url.searchParams.get("historicoTipos")).toBe("Situação inicial");
  expect(url.searchParams.get("partosInicio")).toBe("2019-01-01");
@@ -242,7 +242,7 @@ it.each([["Tentativa", "Tentativas reprodutivas"], ["Parto", "Histórico de part
  vi.mocked(obterReproducao).mockResolvedValue(dados);
  render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar={false}/>);
  await screen.findByRole("heading", { name: titulo });
- expect(within(secao(titulo)).getByText(tipo === "Tentativa" ? "1–3 de 3 registros" : "1–1 de 1 registros")).toBeTruthy();
+ expect(within(secao(titulo)).queryByText(/\d de \d+ registros/)).toBeNull();
 });
 
 it("restaura período legado sem tipo nas tentativas e partos", async () => {

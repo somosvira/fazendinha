@@ -90,6 +90,10 @@ button.fin-lista-movel-corpo:focus-visible { outline: 2px solid var(--ring); out
 .fin-lista-movel .tabela-item-com-icone { gap: 8px; align-items: flex-start; }
 .fin-lista-movel .tabela-item-icone { width: 18px; height: 20px; border-radius: 0; background: none; }
 .fin-lista-movel .tabela-item-icone svg { width: 18px; height: 18px; }
+/* Link no título: a área de toque de 44px fica invisível em volta do texto,
+ * sem empurrar o nome para longe do ícone. */
+.fin-lista-movel-titulo a { min-height: 0; position: relative; }
+.fin-lista-movel-titulo a::after { content: ""; position: absolute; inset: calc(50% - var(--campo-altura, 44px) / 2) 0; }
 .fin-lista-movel-titulo-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
 .fin-lista-movel-consulta .fin-lista-movel-titulo-livre { font-size: 15px; line-height: 1.3; }
 :root :is(.app-main, .financeiro-colorido) .fin-lista-movel .fin-selo,

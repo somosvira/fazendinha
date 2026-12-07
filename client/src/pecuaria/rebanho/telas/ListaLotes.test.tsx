@@ -87,7 +87,7 @@ describe("Lotes do rebanho", () => {
     expect(within(tabela).getAllByRole("row")).toHaveLength(2);
     fireEvent.change(screen.getByLabelText("Buscar lote"), { target: { value: "Grupo 02" } });
     await waitFor(() => expect(within(tabela).getByText("Grupo 02")).toBeTruthy());
-    expect(within(paginacao).queryByRole("button", { name: "Anterior" })).toBeNull();
+    expect(paginacao.isConnected).toBe(false);
   });
 
   it("ajusta a página quando a recarga reduz a lista", async () => {
@@ -102,7 +102,7 @@ describe("Lotes do rebanho", () => {
     fireEvent.click(within(tabela).getByRole("button", { name: "Desativar Grupo 16" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Desativar" }));
     await waitFor(() => expect(within(tabela).getByText("Grupo 1")).toBeTruthy());
-    expect(within(paginacao).queryByRole("button", { name: "Anterior" })).toBeNull();
+    expect(paginacao.isConnected).toBe(false);
   });
 
   it("lista lotes com sítio, animais ativos e situação", async () => {

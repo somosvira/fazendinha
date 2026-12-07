@@ -24,7 +24,7 @@ describe("PaginacaoTerrano no app do celular", () => {
 
   it("fora do app mantém o seletor de itens por página", () => {
     definirModoAppParaTeste(false);
-    render(<PaginacaoTerrano {...base} pagina={1} totalPaginas={1} total={2} />);
+    render(<PaginacaoTerrano {...base} pagina={1} totalPaginas={3} total={25} />);
     expect(screen.queryAllByLabelText("Itens por página").length).toBeGreaterThan(0);
   });
 });
