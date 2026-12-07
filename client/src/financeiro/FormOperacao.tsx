@@ -195,12 +195,16 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
     const composicao = operacaoBase.composicaoComercial;
     return operacaoBase.itens.filter((item) => !item.animalId && (!composicao?.logistica || item.ordem <= composicao.itens.length)).map((item) => {
       const comercial = composicao?.itens.find((linha) => linha.ordem === item.ordem);
+      const valorTotal = comercial?.bruto ?? item.valorTotal;
+      const totalEmCentavos = paraCentavos(valorTotal);
+      const preservarTotal = item.unidade === UNIDADE_EMBALAGEM && totalEmCentavos !== null
+        && Math.round(Number(item.quantidade) * Number(item.valorUnitario) * 100) !== totalEmCentavos;
       return {
         elegivelDesconto: comercial?.elegivel, id: proximoId++, categoriaId: item.categoriaId ?? "", centroCustoId: item.centroCustoId ?? "",
         produtoId: item.produtoId ?? "", descricao: item.descricao, quantidade: item.quantidade, unidade: item.unidade,
         embalagem: item.embalagemSnapshot ? embalagemDoSnapshot(item.embalagemSnapshot) : undefined,
         partidas: Array.isArray(item.partidasSnapshot) ? item.partidasSnapshot.map(({ quantidadeEstoque: _quantidadeEstoque, ...partida }) => partida) : undefined,
-        modoValor: composicao ? "TOTAL" : "UNITARIO", valorUnitario: item.valorUnitario ?? "", valorTotal: comercial?.bruto ?? item.valorTotal ?? "",
+        modoValor: composicao || preservarTotal ? "TOTAL" : "UNITARIO", valorUnitario: item.valorUnitario ?? "", valorTotal: valorTotal ?? "",
       };
     });
   });
@@ -1427,6 +1431,7 @@ function ItensOperacao({ escolhasItens, propriedadeId, contextoTipo, compraAnima
       const unidadeBase = embalagem ? rotuloUnidade(embalagem.unidadeEstoque) : produto ? rotuloUnidade(produto.unidade) : item.unidade;
       const unidade = emEmbalagem ? rotuloEmbalagem(embalagem, Number(item.quantidade)) : unidadeBase;
       const nomeEmbalagem = rotuloEmbalagem(embalagem, 1);
+      const campoLargo = embalagem ? "text-sm font-medium min-[380px]:max-md:col-span-2" : "text-sm font-medium";
       const valorUnitario = emEmbalagem ? `Valor por ${nomeEmbalagem}` : "Valor unitário";
       const quantidade = emEmbalagem ? `Quantidade em ${rotuloEmbalagem(embalagem, 2)}` : "Quantidade";
       const conversao = conversaoDoItem(item);
@@ -1468,10 +1473,10 @@ function ItensOperacao({ escolhasItens, propriedadeId, contextoTipo, compraAnima
           A apresentação cadastrada mudou. <UiButton type="button" variant="link" className="px-0" onClick={() => atualizarItem(item.id, { embalagem: embalagemAtual })}>Usar apresentação atual</UiButton>
         </p>}
         <div className={`mt-4 grid md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1.1fr] ${embalagem ? "gap-3 min-[380px]:grid-cols-2 md:gap-4" : "gap-4"}`}>
-          <label className="text-sm font-medium">{quantidade} *<div className="mt-1.5 flex"><Input id={`campo-itens-${indiceApi}-quantidade`} aria-label={`${quantidade} do item ${indice + 1}`} aria-invalid={erroQuantidade || undefined} aria-describedby={erroQuantidade ? `erro-${campoQuantidade}` : conversao ? `conversao-${item.id}` : undefined} required min={emEmbalagem ? "1" : "0.001"} step={emEmbalagem ? "1" : "0.001"} type="number" className="min-w-0 flex-1 rounded-l-lg border border-input bg-card px-3 py-2.5 font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" value={item.quantidade} onChange={(e) => atualizarItem(item.id, { quantidade: e.target.value })} /><span aria-label={`Unidade do item ${indice + 1}`} className="inline-flex min-w-14 items-center justify-center rounded-r-lg border border-l-0 border-input bg-muted px-3 text-sm text-ink-3">{unidade || "un"}</span></div>
+          <label className={campoLargo}>{quantidade} *<div className="mt-1.5 flex"><Input id={`campo-itens-${indiceApi}-quantidade`} aria-label={`${quantidade} do item ${indice + 1}`} aria-invalid={erroQuantidade || undefined} aria-describedby={erroQuantidade ? `erro-${campoQuantidade}` : conversao ? `conversao-${item.id}` : undefined} required min={emEmbalagem ? "1" : "0.001"} step={emEmbalagem ? "1" : "0.001"} type="number" className="min-w-0 flex-1 rounded-l-lg border border-input bg-card px-3 py-2.5 font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" value={item.quantidade} onChange={(e) => atualizarItem(item.id, { quantidade: e.target.value })} /><span aria-label={`Unidade do item ${indice + 1}`} className="inline-flex min-w-14 items-center justify-center rounded-r-lg border border-l-0 border-input bg-muted px-3 text-sm text-ink-3">{unidade || "un"}</span></div>
             {erroQuantidade && <CampoErro id={`erro-${campoQuantidade}`}>{erroQuantidadeEmbalagem(item) ?? "Confira a quantidade do item."}</CampoErro>}
           </label>
-          <label className="text-sm font-medium">Base do valor<SelectCampo aria-label={`Base do valor do item ${indice + 1}`} className={SELECT} value={item.modoValor} onValueChange={(valor) => atualizarItem(item.id, { modoValor: valor as ModoValor })}><option value="UNITARIO">{valorUnitario}</option><option value="TOTAL">Valor total do item</option></SelectCampo></label>
+          <label className={campoLargo}>Base do valor<SelectCampo aria-label={`Base do valor do item ${indice + 1}`} className={SELECT} value={item.modoValor} onValueChange={(valor) => atualizarItem(item.id, { modoValor: valor as ModoValor })}><option value="UNITARIO">{valorUnitario}</option><option value="TOTAL">Valor total do item</option></SelectCampo></label>
           {item.modoValor === "UNITARIO" ? <label className="text-sm font-medium">{valorUnitario} *<Input aria-label={`${valorUnitario} do item ${indice + 1}`} required min="0" step="0.0001" type="number" className={CAMPO} value={item.valorUnitario} onChange={(e) => atualizarItem(item.id, { valorUnitario: e.target.value })} onBlur={(e) => atualizarItem(item.id, { valorUnitario: normalizarPreco(e.target.value) })} />{!ultimo && custoMedio != null && <span className="mt-1 block text-xs font-normal text-ink-3">Custo médio atual: {brlPreciso(custoMedio)}{emEmbalagem && `/${unidadeBase}`}</span>}</label> : <label className="text-sm font-medium">Valor total do item *<Input aria-label={`Valor total do item ${indice + 1}`} required min="0" step="0.01" type="number" className={CAMPO} value={item.valorTotal} onChange={(e) => atualizarItem(item.id, { valorTotal: e.target.value })} onBlur={(e) => atualizarItem(item.id, { valorTotal: normalizarMoeda(e.target.value) })} /></label>}
           <div className="self-end rounded-lg border border-border bg-card px-3 py-2.5 text-sm"><span className="text-ink-3">Total do item</span><strong className="float-right">{brl(totalItem(item))}</strong></div>
         </div>

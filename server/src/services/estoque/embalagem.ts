@@ -45,7 +45,8 @@ function quantidadeRepresentavel(valor: Prisma.Decimal) {
 
 /** Só aceita apresentações simples e completas. Concentração e volume de diluente não são conteúdo. */
 export function interpretarEmbalagem(apresentacao: string | null | undefined): ApresentacaoEmbalagem | null {
-  const simples = /^(Frasco(?:[- ]ampola)?|Fr\.|Ampola|Bisnaga|Sachê|Sache|Balde|Pote|Saco|Galão|Galao|Caixa|Tambor|Embalagem|Seringa|Bombona|Envelope|Barrica|Pacote)\s+(?:de\s+)?(\d+(?:[.,]\d+)?)\s*(ml|mililitros?|l|litros?|g|gramas?|kg|quilogramas?|doses?)$/i.exec(apresentacao?.trim() ?? "");
+  const textoApresentacao = apresentacao?.trim().replace(/^fr[.,]\s*(?=\d)/i, "Frasco ") ?? "";
+  const simples = /^(Frasco(?:[- ]ampola)?|Fr\.|Ampola|Bisnaga|Sachê|Sache|Balde|Pote|Saco|Galão|Galao|Caixa|Tambor|Embalagem|Seringa|Bombona|Envelope|Barrica|Pacote|Lata|Tubo|Cartucho|Flaconete|Injetor|Bujão)\s+(?:de\s+)?(\d+(?:[.,]\d+)?)\s*(ml|mililitros?|l|litros?|g|gramas?|kg|quilogramas?|doses?)$/i.exec(textoApresentacao);
   if (!simples) return null;
   // Uma grafia como 1.000 mL pode representar um ou mil mililitros.
   if (/^[1-9]\d{0,2}\.\d{3}$/.test(simples[2])) return null;

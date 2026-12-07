@@ -1,5 +1,6 @@
 import "./form-produto.css";
 import { podeAcessarArea } from "../estoque/navegacao";
+import { apresentacaoProduto } from "../estoque/embalagem";
 import { AjudaCampo } from "@/components/Dica";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { SeletorMaterialCatalogo } from "@/pecuaria/rebanho/components/SeletorMaterialCatalogo";
@@ -99,7 +100,7 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
 
   const [materialId, setMaterialId] = useState(produto?.materialGeneticoId ?? "");
   const [codigoReferencia, setCodigoReferencia] = useState(produto?.codigoReferencia ?? '');
-  const [apresentacao, setApresentacao] = useState(produto?.apresentacao ?? '');
+  const [apresentacao, setApresentacao] = useState(() => apresentacaoProduto(produto));
   const [observacao, setObservacao] = useState(produto?.observacao ?? '');
   const [conservacao, setConservacao] = useState(produto?.conservacao ?? '');
   const [fabricanteId, setFabricanteId] = useState(produto?.fabricanteId ?? produto?.fabricante?.id ?? '');
@@ -114,8 +115,8 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
   const [referencia, setReferencia] = useState<ProdutoEscolhido | null>(null);
   const servico = produto?.servico || (referencia?.tipo === "catalogo" && referencia.item?.servico);
   const adotado = !!produto?.produtoCatalogoId || !!referencia;
-  const [origem, setOrigem] = useState<Record<CampoHerdavel, "catalogo" | "fazenda">>(() => ({ nome: "fazenda", apresentacao: "fazenda", fabricante: "fazenda", classificacaoTecnica: "fazenda", ...produto?.origemCampos }));
-  const [efetivosBase, setEfetivosBase] = useState(() => ({ apresentacao: produto?.apresentacao ?? '', fabricanteId: produto?.fabricanteId ?? produto?.fabricante?.id ?? '', classificacaoTecnicaId: produto?.classificacaoTecnicaId ?? produto?.classificacaoTecnica?.id ?? '' }));
+  const [origem, setOrigem] = useState<Record<CampoHerdavel, "catalogo" | "fazenda">>(() => ({ nome: "fazenda", apresentacao: "fazenda", fabricante: "fazenda", classificacaoTecnica: "fazenda", ...produto?.origemCampos, ...(produto?.embalagemPropria && { apresentacao: "fazenda" }) }));
+  const [efetivosBase, setEfetivosBase] = useState(() => ({ apresentacao: apresentacaoProduto(produto), fabricanteId: produto?.fabricanteId ?? produto?.fabricante?.id ?? '', classificacaoTecnicaId: produto?.classificacaoTecnicaId ?? produto?.classificacaoTecnica?.id ?? '' }));
   const [restaurando, setRestaurando] = useState(false);
   const [nome, setNome] = useState(produto?.nome ?? "");
   const [unidade, setUnidade] = useState<UnidadeMedida>(produto?.unidade ?? "UN");
@@ -200,13 +201,25 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
     focarAoValidar.current = Object.keys(novosErros).length > 0;
     setErros(novosErros);
     if (focarAoValidar.current) return;
+    const textoApresentacao = apresentacao.trim();
+    const mudouApresentacao = textoApresentacao !== efetivosBase.apresentacao.trim();
+    let dadosApresentacao: Partial<ProdutoInput> = {};
+    if (produto && mudouApresentacao) {
+      if (!textoApresentacao && adotado) dadosApresentacao = { restaurarApresentacao: true };
+      else dadosApresentacao = {
+        apresentacao: textoApresentacao || null,
+        ...(!textoApresentacao && produto.embalagemPropria && { conteudoEmbalagem: null, unidadeConteudoEmbalagem: null, rotuloEmbalagem: null }),
+      };
+    } else if (!produto && (!adotado || origem.apresentacao === "fazenda" || mudouApresentacao)) {
+      dadosApresentacao = { apresentacao: textoApresentacao || null };
+    }
     const dados: ProdutoInput = {
       nome: nome.trim(), unidade,
       ...(!produto && referencia?.tipo === "catalogo" ? { produtoCatalogoId: referencia.produtoCatalogoId } : {}),
       codigoReferencia: codigoReferencia.trim() || null,
       observacao: observacao.trim() || null, conservacao: conservacao.trim() || null,
       // Campo herdado e não alterado fica fora do envio: gravá-lo copiaria o valor do catálogo e encerraria a herança.
-      ...(adotado && origem.apresentacao === "catalogo" && apresentacao === efetivosBase.apresentacao ? {} : { apresentacao: apresentacao.trim() || null }),
+      ...dadosApresentacao,
       ...(adotado && origem.fabricante === "catalogo" && fabricanteId === efetivosBase.fabricanteId ? {} : { fabricanteId: fabricanteId || null }),
       ...(adotado && origem.classificacaoTecnica === "catalogo" && classificacaoTecnicaId === efetivosBase.classificacaoTecnicaId ? {} : { classificacaoTecnicaId: classificacaoTecnicaId || null }),
       minimoEstoque: minimo === "" ? null : Number(minimo), categoriaId,
@@ -232,7 +245,7 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
     } finally { emCurso.current = false; setSalvando(false); }
   };
 
-  /** Restaurar grava `null` (ou `restaurarNome`) na hora; o painel continua aberto com o valor do catálogo. */
+  /** Restaura o campo na hora e mantém o painel aberto com o valor do catálogo. */
   const restaurar = async (campo: CampoHerdavel) => {
     if (!produto && referencia?.tipo === "catalogo" && referencia.item) {
       const item = referencia.item;
@@ -245,9 +258,9 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
     if (!produto || restaurando || emCurso.current) return;
     setRestaurando(true); setErroGeral("");
     try {
-      const salvo = await editarProduto(produto.id, campo === "nome" ? { restaurarNome: true } : campo === "apresentacao" ? { apresentacao: null } : campo === "fabricante" ? { fabricanteId: null } : { classificacaoTecnicaId: null });
-      setOrigem({ nome: "fazenda", apresentacao: "fazenda", fabricante: "fazenda", classificacaoTecnica: "fazenda", ...salvo.origemCampos });
-      const efetivos = { apresentacao: salvo.apresentacao ?? '', fabricanteId: salvo.fabricanteId ?? salvo.fabricante?.id ?? '', classificacaoTecnicaId: salvo.classificacaoTecnicaId ?? salvo.classificacaoTecnica?.id ?? '' };
+      const salvo = await editarProduto(produto.id, campo === "nome" ? { restaurarNome: true } : campo === "apresentacao" ? { restaurarApresentacao: true } : campo === "fabricante" ? { fabricanteId: null } : { classificacaoTecnicaId: null });
+      setOrigem({ nome: "fazenda", apresentacao: "fazenda", fabricante: "fazenda", classificacaoTecnica: "fazenda", ...salvo.origemCampos, ...(salvo.embalagemPropria && { apresentacao: "fazenda" }) });
+      const efetivos = { apresentacao: apresentacaoProduto(salvo), fabricanteId: salvo.fabricanteId ?? salvo.fabricante?.id ?? '', classificacaoTecnicaId: salvo.classificacaoTecnicaId ?? salvo.classificacaoTecnica?.id ?? '' };
       setEfetivosBase(efetivos);
       if (campo === "nome") setNome(salvo.nome);
       if (campo === "apresentacao") setApresentacao(efetivos.apresentacao);

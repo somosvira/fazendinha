@@ -16,6 +16,7 @@ import { conferirSaldoEstornoPartidasTx, idsGrupoPartidaTx, prepararPartidasTx }
 import { METODO_LEITE, valoresMovimentosLeiteTx } from "./leite.js";
 import { resolverProdutoIdTx } from "./produtos-catalogo.js";
 import { refinarProdutoOuCatalogo } from "./produtos-catalogo.schemas.js";
+import { exigirEstornoForaDoPredecessorTx } from "./estorno-embalagem.js";
 
 export class EstoqueError extends Error {
   constructor(public code: "NAO_ENCONTRADO" | "MES_FECHADO" | "ORIGEM_AUTOMATICA" | "CONFLITO" | "VALIDACAO", m: string, public campo?: string) {
@@ -582,6 +583,7 @@ export async function estornarMovimentoTx(
   if (mov.origem === "RECLASSIFICACAO_EMBALAGEM") {
     throw new EstoqueError("ORIGEM_AUTOMATICA", "Corrija a reclassificação de embalagem em conjunto, com a saída e a entrada correspondentes.");
   }
+  await exigirEstornoForaDoPredecessorTx(tx, mov.produtoId);
 
   if (mov.origem === "RETIRADA_LEITE") {
     throw new EstoqueError("ORIGEM_AUTOMATICA", "Retirada de leite não permite estorno genérico. Correção comercial não devolve litros ao estoque.");

@@ -111,10 +111,12 @@ export interface ProdutoInput {
   produtoCatalogoId?: string;
   materialGeneticoId?: string | null;
   codigoReferencia?: string | null; apresentacao?: string | null; observacao?: string | null; conservacao?: string | null; fabricanteId?: string | null; classificacaoTecnicaId?: string | null;
+  conteudoEmbalagem?: string | null; unidadeConteudoEmbalagem?: UnidadeMedida | null; rotuloEmbalagem?: string | null;
   usoGenetico?: boolean; usoSanitario?: boolean; usoNutricional?: boolean; rastrearPartidas?: boolean;
   nome: string; unidade: UnidadeMedida;
-  /** Produto adotado: volta ao nome do catálogo (apresentação, fabricante e classificação voltam com `null`). */
+  /** Produto adotado: restaura nome ou apresentação do catálogo. Fabricante e classificação voltam com `null`. */
   restaurarNome?: true;
+  restaurarApresentacao?: true;
   // Categoria obrigatória para classificação financeira. Se o produto entra no estoque quem decide é a operação.
   minimoEstoque?: number | null; ativo?: boolean; categoriaId: string; centroCustoIds?: string[]; fornecedorIds?: string[];
   perfilSanitario?: { carenciaLeiteHoras: number | null; carenciaCarneHoras: number | null; viaPadrao?: string | null; referenciaTecnica?: string | null; orientacaoUso?: string | null; tipoAplicacaoId?: string | null };

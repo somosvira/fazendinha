@@ -214,6 +214,20 @@ describe("estornarOperacao", () => {
     movimentosEstoque: [{ id: uid(30), status: "CONFIRMADO", tipo: "ENTRADA", produtoId: uid(4), quantidade: decimal("10"), custoUnitario: decimal("5"), valorTotal: decimal("50"), propriedadeId: 1, reversaoDeId: null, revertidoPor: null, alocacaoPartidaEstoques: [] }],
   };
 
+  it("bloqueia o cancelamento da venda que devolveria saldo ao cadastro anterior", async () => {
+    mocks.operacaoFindFirst.mockResolvedValue({ ...operacaoBase, tipo: "VENDA",
+      movimentosEstoque: [{ ...operacaoBase.movimentosEstoque[0], tipo: "SAIDA" }],
+    });
+    mocks.queryRaw.mockImplementation(async (sql: TemplateStringsArray) =>
+      sql.join("").includes("produto_tem_sucessor_embalagem_v1") ? [{ reclassificado: true }] : [{ id: uid(5) }]);
+    await expect(estornarOperacao(uid(5), "Estorno da venda", { propriedadeId: 1 }))
+      .rejects.toMatchObject({ code: "CONFLITO", message: expect.stringContaining("estoque reclassificado") });
+    expect(mocks.transacaoCreate).not.toHaveBeenCalled();
+    expect(mocks.movimentoEstoqueCreate).not.toHaveBeenCalled();
+    expect(mocks.compromissoUpdateMany).not.toHaveBeenCalled();
+    expect(mocks.operacaoUpdate).not.toHaveBeenCalled();
+  });
+
   it("bloqueia cancelamento genérico da substituta leiteira sem movimentos próprios", async () => {
     mocks.operacaoFindFirst.mockResolvedValue({ ...operacaoBase, tipo: "VENDA", movimentosEstoque: [], versaoComercialLeite: { retiradaId: uid(99), versao: 2 } });
     await expect(estornarOperacao(uid(5), "Correção de preço", { propriedadeId: 1, usuarioId: 1 })).rejects.toMatchObject({ code: "CONFLITO" });

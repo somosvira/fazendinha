@@ -365,6 +365,33 @@ describe("registro em embalagens", () => {
     expect([primeiro.value, segundo.value, primeiro.step]).toEqual(["1000", "1500", "0.001"]);
     expect((screen.getByLabelText("Validade do lote 1") as HTMLInputElement).value).toBe("01/03/2027");
   });
+
+  it("preserva o total gravado quando a correção em embalagens tem preço unitário arredondado", async () => {
+    const fetchMock = vi.fn(async (_url: unknown, _init?: RequestInit) => ({
+      ok: true, json: async () => ({ id: uid(31), documentos: [] }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const operacaoBase: Operacao = {
+      id: uid(30), numero: 30, tipo: "INVENTARIO_INICIAL", status: "CONFIRMADA", data: "2026-12-07", descricao: "Inventário de abertura",
+      valorTotal: "100", parceiro: null, transacoes: [], movimentosEstoque: [], compromissos: [], documentos: [],
+      itens: [{
+        id: uid(7), ordem: 1, descricao: frasco.nome, produtoId: frasco.id, estocavel: true, quantidade: "300", unidade: "embalagem",
+        valorTotal: "100", valorUnitario: "0.3333",
+        embalagemSnapshot: { versao: 1, conteudo: "500", unidadeEstoque: "ML", quantidadeEstoque: "150000", rotulo: "frasco" },
+      }],
+    };
+    const onSalvo = vi.fn();
+    render(<FormOperacao config={configFrasco} operacaoBase={operacaoBase} onSalvo={onSalvo} />);
+    expect((screen.getByLabelText("Valor total do item 1") as HTMLInputElement).value).toBe("100");
+    fireEvent.change(screen.getByLabelText("Referência do inventário ou origem"), { target: { value: "Folha do inventário" } });
+    fireEvent.change(screen.getByLabelText("Evidência do valor do inventário"), { target: { value: "Valor que consta na folha de contagem" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar operação" }));
+    await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
+    const post = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith("/financeiro/operacoes") && init?.method === "POST");
+    const item = JSON.parse(String(post?.[1]?.body)).itens[0];
+    expect(item).toMatchObject({ valorTotal: "100", quantidade: "300", unidade: "embalagem" });
+    expect(item).not.toHaveProperty("valorUnitario");
+  });
 });
 
 it("retry após resposta perdida repete chave e versão sem recriar o rascunho", async () => {

@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { describe, expect, it } from "vitest";
+import { prisma } from "../../db.js";
 import { exigirBancoIntegracaoPecuaria } from "../../lib/banco-pecuaria-integration.fixture.js";
+import { conflitoTransacaoValidada } from "../../lib/transacao-validada.js";
+import { criarEntradaValorizadaFixtureTx, criarSaidaValorizadaFixtureTx, limparMovimentosValorizadosFixtureTx } from "../../test/estoque-valorizado.fixture.js";
+import { estornarOperacao } from "../financeiro/operacoes.js";
+import { estornarMovimentoTx, listarMovimentos } from "./estoque.js";
 import { transacaoEstoque } from "./transacao.js";
 import {
   converterEmbalagemConferida, entradaRegularizacaoEmbalagem, regularizarEmbalagemTx, unidadeRegularizacaoEmbalagem,
@@ -86,6 +91,14 @@ testeComBanco.each([false, true])("reconcilia 4 frascos, 400 mL e R$ 408 no raz�
     const repetida = await regularizarEmbalagemTx(tx, aprovada, true, destino);
     expect(repetida).toMatchObject({ reenvio: true });
     const sucessor = await tx.produto.findUniqueOrThrow({ where: { produtoAnteriorEmbalagemId: produto.id } });
+    const movimentosReclassificados = await tx.movimentoEstoque.findMany({
+      where: { origem: "RECLASSIFICACAO_EMBALAGEM", produtoId: { in: [produto.id, sucessor.id] } },
+    });
+    expect(movimentosReclassificados.length).toBeGreaterThan(1);
+    for (const movimento of movimentosReclassificados) {
+      expect(movimento.observacao).toBe("Reclassificação de embalagem");
+      expect(movimento.evidenciaValor).toMatchObject({ referencia: dadosTecnicos.referencia });
+    }
     const atual = await coberturaSaldoTx(tx, sucessor.id, sitio.id, data);
     expect([atual.fisico.toString(), atual.valor.toString(), atual.completa]).toEqual(["400", "408", true]);
     expect((await coberturaSaldoTx(tx, produto.id, sitio.id, data)).fisico.isZero()).toBe(true);
@@ -108,4 +121,78 @@ testeComBanco.each([false, true])("reconcilia 4 frascos, 400 mL e R$ 408 no raz�
     await tx.$executeRaw`SET CONSTRAINTS ALL IMMEDIATE`;
     throw desfazerFixture;
   })).rejects.toBe(desfazerFixture);
+}, 30_000);
+
+testeComBanco("o corte invalida um estorno com snapshot anterior e impede devolver saldo ao predecessor", async () => {
+  exigirBancoIntegracaoPecuaria();
+  const data = new Date(new Date().toISOString().slice(0, 10));
+  const marca = randomUUID();
+  const { sitio, produto, venda, saida } = await transacaoEstoque(async tx => {
+    const sitio = await tx.propriedade.create({ data: { nome: `Estorno após reclassificação ${marca}` } });
+    const produto = await tx.produto.create({ data: { nome: `Frascos para estornar ${marca}`, unidade: "UN" } });
+    await travarValorizacaoTx(tx, [produto.id]);
+    await criarEntradaValorizadaFixtureTx(tx, { data: { propriedadeId: sitio.id, produtoId: produto.id, data,
+      quantidade: 5, custoUnitario: 102, valorTotal: 510, tipo: "ENTRADA", origem: "INVENTARIO_INICIAL" } });
+    const venda = await tx.operacao.create({ data: { propriedadeId: sitio.id, data, tipo: "VENDA", status: "CONFIRMADA",
+      descricao: "Venda anterior ao corte", valorTotal: 102 } });
+    const saida = await criarSaidaValorizadaFixtureTx(tx, { data: { propriedadeId: sitio.id, produtoId: produto.id,
+      operacaoId: venda.id, data, quantidade: 1, tipo: "SAIDA", origem: "CONSUMO_DIRETO" } }, []);
+    return { sitio, produto, venda, saida };
+  });
+  try {
+    const destino = "banco-ci-estoque";
+    const entrada = entradaRegularizacaoEmbalagem.parse({ ...dadosTecnicos, produtoId: produto.id, unidadeAnterior: "UN",
+      data: data.toISOString().slice(0, 10), nomeSucessor: `Frascos medidos em mL ${marca}`, unidadeConteudo: "ML", conteudo: "100",
+      saldos: [{ propriedadeId: sitio.id, quantidade: "4", valor: "408.00" }] });
+    const previa = await transacaoEstoque(tx => regularizarEmbalagemTx(tx, entrada, false, destino));
+    let sinalizarSnapshot!: () => void;
+    const snapshotAberto = new Promise<void>(resolve => { sinalizarSnapshot = resolve; });
+    let sinalizarCorte!: () => void;
+    const corteConfirmado = new Promise<void>(resolve => { sinalizarCorte = resolve; });
+    const estornoConcorrente = prisma.$transaction(async tx => {
+      await tx.produto.findUniqueOrThrow({ where: { id: produto.id } });
+      sinalizarSnapshot();
+      await corteConfirmado;
+      return estornarMovimentoTx(tx, saida.id);
+    }, { isolationLevel: "Serializable", timeout: 15_000 }).then(
+      () => ({ concluido: true } as const), erro => ({ concluido: false, erro } as const));
+    try {
+      await Promise.race([snapshotAberto, estornoConcorrente.then(resultado => {
+        throw resultado.concluido ? new Error("O estorno não aguardou o corte.") : resultado.erro;
+      })]);
+      await transacaoEstoque(tx => regularizarEmbalagemTx(tx, { ...entrada, revisaoEsperada: previa.revisao }, true, destino));
+    } finally {
+      sinalizarCorte();
+    }
+    const falhaConcorrente = await estornoConcorrente;
+    expect(!falhaConcorrente.concluido && conflitoTransacaoValidada(falhaConcorrente.erro)).toBe(true);
+    const bloqueio = { code: "CONFLITO", message: expect.stringContaining("estoque reclassificado") };
+    await expect(transacaoEstoque(tx => estornarMovimentoTx(tx, saida.id))).rejects.toMatchObject(bloqueio);
+    await expect(estornarOperacao(venda.id, "Devolução", { propriedadeId: sitio.id })).rejects.toMatchObject(bloqueio);
+    await expect(prisma.produto.update({ where: { id: produto.id }, data: { ativo: true } })).rejects.toThrow();
+    await expect(transacaoEstoque(async tx => {
+      await travarValorizacaoTx(tx, [produto.id]);
+      return tx.movimentoEstoque.create({ data: { produtoId: produto.id, propriedadeId: sitio.id, data,
+        tipo: "AJUSTE", origem: "AJUSTE_INVENTARIO", quantidade: 1 } });
+    })).rejects.toThrow();
+    expect(await prisma.movimentoEstoque.findUnique({ where: { reversaoDeId: saida.id } })).toBeNull();
+    expect((await prisma.operacao.findUniqueOrThrow({ where: { id: venda.id } })).status).toBe("CONFIRMADA");
+    const original = await prisma.movimentoEstoque.findUniqueOrThrow({ where: { id: saida.id } });
+    expect(original.status).toBe("CONFIRMADO");
+    expect(original.valorTotal?.toFixed(2)).toBe("102.00");
+    const historico = await listarMovimentos({ propriedadeId: sitio.id, produtoId: produto.id, origem: "RECLASSIFICACAO_EMBALAGEM" });
+    expect(historico.itens).toHaveLength(1);
+    expect(historico.itens[0].observacao).toBe("Reclassificação de embalagem");
+    expect(JSON.stringify(historico)).not.toContain(dadosTecnicos.referencia);
+  } finally {
+    await prisma.$transaction(async tx => {
+      const sucessor = await tx.produto.findUnique({ where: { produtoAnteriorEmbalagemId: produto.id }, select: { id: true } });
+      await limparMovimentosValorizadosFixtureTx(tx, [produto.id, ...(sucessor ? [sucessor.id] : [])]);
+      await tx.auditoriaFinanceira.deleteMany({ where: { entidade: "RegularizacaoEmbalagemProduto", entidadeId: produto.id } });
+      await tx.operacao.delete({ where: { id: venda.id } });
+      if (sucessor) await tx.produto.delete({ where: { id: sucessor.id } });
+      await tx.produto.delete({ where: { id: produto.id } });
+      await tx.propriedade.delete({ where: { id: sitio.id } });
+    });
+  }
 }, 30_000);

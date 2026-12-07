@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { prisma } from "../../db.js";
 import { exigirBancoIntegracaoPecuaria } from "../../lib/banco-pecuaria-integration.fixture.js";
-import { coberturaSaldoTx, planejarSaidaTx } from "../estoque/valorizacao.js";
+import { coberturaSaldoTx, planejarSaidaTx, registrarSaidaValorizadaTx } from "../estoque/valorizacao.js";
 import { confirmarRascunhoOperacao } from "./operacoes.js";
 import { operacaoSchema } from "./schemas.js";
 
@@ -44,6 +44,14 @@ comBanco("entrada por embalagem com saldo valorizado", () => {
       expect(compromissos.map(c => c.valorOriginal.toFixed(2))).toEqual(compra ? ["200.00"] : []);
       const retirada = await planejarSaidaTx(tx, { produtoId: produto.id, propriedadeId: sitio.id, data, quantidade: 25 });
       expect(retirada.valorTotal.toFixed(2)).toBe("2.00");
+      const consumo = await tx.movimentoEstoque.create({ data: {
+        produtoId: produto.id, propriedadeId: sitio.id, data, tipo: "SAIDA", origem: "AJUSTE_INVENTARIO",
+        quantidade: 25, custoUnitario: retirada.custoUnitario, valorTotal: retirada.valorTotal,
+      } });
+      await registrarSaidaValorizadaTx(tx, consumo.id, retirada);
+      const restante = await coberturaSaldoTx(tx, produto.id, sitio.id, data);
+      expect([restante.fisico.toString(), restante.valor.toFixed(2), restante.completa]).toEqual(["2475", "198.00", true]);
+      await tx.$executeRaw`SET CONSTRAINTS ALL IMMEDIATE`;
       throw encerrarFixture;
     }, { timeout: 30_000 })).rejects.toBe(encerrarFixture);
   });

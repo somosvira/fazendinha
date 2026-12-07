@@ -9,6 +9,7 @@ import { modoEstoque } from "../estoque/configuracao.js";
 import { EstoqueError, produtosComEstoque, statusSaldoEstoque } from "../estoque/estoque.js";
 import { descontarItens } from "../estoque/valorizacao.calc.js";
 import { planejarSaidaTx, registrarSaidaValorizadaTx, registrarEntradaValorizadaTx, registrarInversoValorizadoTx, travarValorizacaoTx } from "../estoque/valorizacao.js";
+import { exigirEstornoForaDoPredecessorTx } from "../estoque/estorno-embalagem.js";
 import { rotuloUnidade } from "../estoque/unidades.js";
 import { conferirSaldoEstornoPartidasTx, prepararPartidasTx } from "../estoque/partidas.js";
 import type { z } from "zod";
@@ -804,6 +805,9 @@ export async function estornarOperacao(id: string, motivo: string, contexto: Con
       throw new FinanceiroError("CONFLITO", "Esta operação financia uma tentativa reprodutiva válida ou com consumo mantido. Revise o vínculo na reprodução antes de cancelar o Serviço.");
     }
     await exigirPeriodoAberto(tx, operacao.propriedadeId, new Date());
+    const movimentosEstornaveis = operacao.movimentosEstoque.filter(item => item.status === "CONFIRMADO" && !item.reversaoDeId && !item.revertidoPor);
+    const produtosComEstorno = new Set(movimentosEstornaveis.map(movimento => movimento.produtoId));
+    for (const produtoId of produtosComEstorno) await exigirEstornoForaDoPredecessorTx(tx, produtoId);
     if (comAnimais) await estornarAnimaisTx(tx, operacao, motivo, contexto.usuarioId);
 
     const contasEstorno = await tx.movimentoConta.findMany({ where: { transacaoId: { in: operacao.transacoes.filter(t => t.status === "CONFIRMADA" && t.tipo !== "REVERSAO").map(t => t.id) } }, select: { contaId: true } });
@@ -811,7 +815,7 @@ export async function estornarOperacao(id: string, motivo: string, contexto: Con
     for (const transacao of operacao.transacoes.filter((item) => item.status === "CONFIRMADA" && item.tipo !== "REVERSAO")) {
       await estornarTransacaoTx(tx, transacao.id, `${PREFIXO_CANCELAMENTO_OPERACAO}${operacao.numero}: ${motivo}`, contexto);
     }
-    for (const movimento of operacao.movimentosEstoque.filter((item) => item.status === "CONFIRMADO" && !item.reversaoDeId && !item.revertidoPor)) {
+    for (const movimento of movimentosEstornaveis) {
       if (operacao.tipo === "TRANSFERENCIA_ESTOQUE" && movimento.propriedadeId != null) await exigirPeriodoAberto(tx, movimento.propriedadeId, new Date());
       if (operacao.tipo === "TRANSFERENCIA_ESTOQUE" && movimento.tipo === "ENTRADA") {
         // Transferências históricas permanecem vinculadas ao estoque do destino original.

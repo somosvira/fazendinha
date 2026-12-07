@@ -119,7 +119,7 @@ async function validarCentrosCusto(db: DbFinanceiro, centroCustoIds: string[], p
 }
 
 function separarRelacoes(input: ProdutoPatchInput) {
-  const { fornecedorIds, centroCustoIds, perfilSanitario, perfilNutricional, restaurarNome: _restaurarNome, ...produto } = input;
+  const { fornecedorIds, centroCustoIds, perfilSanitario, perfilNutricional, restaurarNome: _restaurarNome, restaurarApresentacao: _restaurarApresentacao, ...produto } = input;
   return { fornecedorIds, centroCustoIds, perfilSanitario, perfilNutricional, produto };
 }
 
@@ -282,7 +282,7 @@ export async function criarProdutoTx(tx: Prisma.TransactionClient, input: Produt
 export async function atualizarProduto(id: string, input: ProdutoPatchInput, usuarioId?: number | null) {
   try {
     return await prisma.$transaction(async (tx) => {
-      if (input.materialGeneticoId !== undefined || input.unidade !== undefined || input.apresentacao !== undefined ||
+      if (input.materialGeneticoId !== undefined || input.unidade !== undefined || input.apresentacao !== undefined || input.restaurarApresentacao ||
           input.conteudoEmbalagem !== undefined || input.unidadeConteudoEmbalagem !== undefined || input.rotuloEmbalagem !== undefined) {
         await travarValorizacaoTx(tx, [id]);
       }
@@ -291,9 +291,16 @@ export async function atualizarProduto(id: string, input: ProdutoPatchInput, usu
       if (!anterior) throw new FinanceiroError("NAO_ENCONTRADO", "Produto não encontrado");
       if (anterior.sucessorEmbalagem && input.ativo === true) throw new FinanceiroError("CONFLITO", "O estoque deste cadastro foi reclassificado. Use o produto que recebeu seu saldo.", "ativo");
       const { fornecedorIds, centroCustoIds, perfilSanitario, perfilNutricional, produto } = separarRelacoes(input);
-      const revisouApresentacao = produto.apresentacao !== undefined
-        && (produto.apresentacao === null || produto.apresentacao !== anterior.apresentacao);
-      if (revisouApresentacao && produto.conteudoEmbalagem === undefined && produto.unidadeConteudoEmbalagem === undefined && anterior.conteudoEmbalagem != null) {
+      const definiuEmbalagem = produto.conteudoEmbalagem !== undefined || produto.unidadeConteudoEmbalagem !== undefined;
+      if (input.restaurarApresentacao) {
+        if (!anterior.produtoCatalogo) throw new FinanceiroError("VALIDACAO", "Somente produto do catálogo pode restaurar a apresentação", "apresentacao");
+        if (produto.apresentacao != null || definiuEmbalagem || produto.rotuloEmbalagem !== undefined)
+          throw new FinanceiroError("VALIDACAO", "Escolha entre alterar a apresentação e restaurar a apresentação do catálogo", "apresentacao");
+        produto.apresentacao = null;
+      }
+      const mudouApresentacao = produto.apresentacao !== undefined
+        && (produto.apresentacao?.trim() || null) !== (anterior.apresentacao?.trim() || null);
+      if ((mudouApresentacao || input.restaurarApresentacao) && !definiuEmbalagem && anterior.conteudoEmbalagem != null) {
         produto.conteudoEmbalagem = null;
         produto.unidadeConteudoEmbalagem = null;
         produto.rotuloEmbalagem = null;

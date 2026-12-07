@@ -206,7 +206,7 @@ async function conferirSaldos(tx: Db, produto: ProdutoConferido, entrada: Entrad
 async function registrarMovimentos(tx: Db, entrada: Entrada, produtoId: string, sucessorId: string, data: Date, saldos: SaldoConferido[]) {
   const lotesNovos = new Map<string, string>();
   const evidenciaValor = { referencia: entrada.referencia, evidencia: entrada.evidencia, produtoId, sucessorId };
-  const observacao = `Reclassificação de embalagem: ${entrada.referencia}`;
+  const observacao = "Reclassificação de embalagem";
   const movimentos = [];
   for (const saldo of saldos) {
     const { propriedadeId } = saldo;

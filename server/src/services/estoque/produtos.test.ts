@@ -40,7 +40,7 @@ const base = { codigoReferencia: "REFERENCIA", apresentacao: "Saco", observacao:
 const fornecedor = { id: uid(7), nome: "Cooperativa", ativo: true, tipo: "FORNECEDOR", papeis: [{ papel: "FORNECEDOR" }] };
 const centro = { id: uid(4), nome: "Pecuária", ativo: true };
 
-import type { ProdutoInput } from "./produtos.schemas.js";
+import { patchProdutoSchema, type ProdutoInput } from "./produtos.schemas.js";
 
 const input = (over: Partial<ProdutoInput> = {}): ProdutoInput => ({
   nome: "Ração", unidade: "KG",
@@ -87,23 +87,40 @@ describe("cadastro de produtos (estoque)", () => {
     expect(mocks.produtoCreate).not.toHaveBeenCalled();
   });
   it.each([
-    { apresentacao: "Frasco 100 mL", conteudo: "100", origem: "fazenda" },
-    { apresentacao: null, conteudo: "250", origem: "catalogo" },
-  ])("reavalia o fator estruturado após editar ou restaurar a apresentação", async ({ apresentacao, conteudo, origem }) => {
+    { anteriorApresentacao: "Frasco 500 mL", patch: { apresentacao: "Frasco 100 mL" }, conteudo: "100", origem: "fazenda" },
+    { anteriorApresentacao: "Frasco 500 mL", patch: { apresentacao: null }, conteudo: "250", origem: "catalogo" },
+    { anteriorApresentacao: null, patch: { restaurarApresentacao: true }, conteudo: "250", origem: "catalogo" },
+  ])("reavalia o fator estruturado após editar ou restaurar a apresentação", async ({ anteriorApresentacao, patch, conteudo, origem }) => {
     const anterior = {
-      ...base, unidade: "ML", apresentacao: "Frasco 500 mL",
+      ...base, unidade: "ML", apresentacao: anteriorApresentacao,
       conteudoEmbalagem: new Prisma.Decimal(500), unidadeConteudoEmbalagem: "ML", rotuloEmbalagem: "Frasco",
       produtoCatalogo: { id: uid(9), nome: "Produto", ativo: true, apresentacao: "Frasco 250 mL", unidadeSugerida: "ML" },
       fornecedores: [], centrosCusto: [],
     };
     mocks.produtoFindUnique.mockResolvedValue(anterior);
     mocks.produtoUpdate.mockImplementation(async ({ data }) => ({ ...anterior, ...data }));
-    const dto = await atualizarProduto(uid(1), { apresentacao }, 9);
+    const dto = await atualizarProduto(uid(1), patchProdutoSchema.parse(patch), 9);
     expect(mocks.produtoUpdate).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ conteudoEmbalagem: null, unidadeConteudoEmbalagem: null, rotuloEmbalagem: null }),
     }));
     expect(dto).toMatchObject({ conteudoEmbalagem: conteudo, embalagem: { origem } });
   });
+  it.each([null, { id: uid(9), nome: "Produto", ativo: true, apresentacao: "Frasco 250 mL", unidadeSugerida: "ML" }])(
+    "preserva a embalagem estruturada ao salvar fornecedor com apresentação nula repetida", async (produtoCatalogo) => {
+      const anterior = {
+        ...base, unidade: "ML", apresentacao: null,
+        conteudoEmbalagem: new Prisma.Decimal(500), unidadeConteudoEmbalagem: "ML", rotuloEmbalagem: "Frasco",
+        produtoCatalogo, fornecedores: [], centrosCusto: [],
+      };
+      mocks.produtoFindUnique.mockResolvedValue(anterior);
+      mocks.produtoUpdate.mockImplementation(async ({ data }) => ({ ...anterior, ...data, fornecedores: [] }));
+      const dto = await atualizarProduto(uid(1), { apresentacao: null, fornecedorIds: [fornecedor.id] }, 9);
+      const { data } = mocks.produtoUpdate.mock.calls[0][0];
+      expect(data).toMatchObject({ fornecedores: { create: [{ fornecedorId: fornecedor.id }] } });
+      for (const campo of ["conteudoEmbalagem", "unidadeConteudoEmbalagem", "rotuloEmbalagem"]) expect(data).not.toHaveProperty(campo);
+      expect(dto).toMatchObject({ conteudoEmbalagem: "500", embalagem: { origem: "fazenda" } });
+    },
+  );
 
   it("ativar uso sanitário exige carências explícitas", async () => {
     await expect(atualizarProduto(uid(1), { usoSanitario: true }, 9)).rejects.toMatchObject({ code: "VALIDACAO", campo: "perfilSanitario.carenciaLeiteHoras" });

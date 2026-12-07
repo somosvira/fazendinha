@@ -48,11 +48,12 @@ export const produtoSchema = produtoBaseSchema.superRefine((produto, ctx) => {
 });
 export type ProdutoInput = z.infer<typeof produtoSchema>;
 
-// Produto adotado do catálogo: null em apresentacao/fabricanteId/classificacaoTecnicaId restaura a herança;
-// `restaurarNome` volta ao nome do catálogo (docs/produtos.md, Herança).
+// Produto adotado do catálogo: as ações explícitas restauram nome e apresentação.
+// Enviar null após apagar um valor existente continua compatível com versões antigas da interface.
 export const patchProdutoSchema = produtoBaseSchema.omit({ produtoCatalogoId: true }).partial().extend({
   ativo: z.boolean().optional(),
   restaurarNome: z.literal(true).optional(),
+  restaurarApresentacao: z.literal(true).optional(),
 });
 export type ProdutoPatchInput = z.infer<typeof patchProdutoSchema>;
 

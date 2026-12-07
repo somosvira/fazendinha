@@ -1,4 +1,5 @@
 import { ConsultaOperacional } from "@/components/ConsultaOperacional";
+import { apresentacaoProduto } from "./embalagem";
 import { useConfiguracaoEstoque } from "./useConfiguracaoEstoque";
 import { LinkInterno } from "@/components/LinkInterno";
 import { MovimentoEstoqueModal } from "./MovimentoEstoqueModal";
@@ -92,11 +93,11 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
     try { await renomearLoteProduto(renomeando, nome.trim()); setRenomeando(null); setRevisao((r) => r + 1); } catch (e) { setErro(e instanceof Error ? e.message : String(e)); } finally { enviandoNome.current = false; setSalvando(false); }
   }
   const produto = dados;
-  /** Volta um campo do produto adotado ao valor do catálogo (null / restaurarNome) e recarrega a ficha. */
+  /** Volta um campo do produto adotado ao valor do catálogo e recarrega a ficha. */
   async function restaurarCampo(campo: CampoHerdavel) {
     if (!podeEditar || restaurando) return; setRestaurando(true); setErro(null);
     try {
-      await editarProduto(produtoId, campo === "nome" ? { restaurarNome: true } : campo === "apresentacao" ? { apresentacao: null } : campo === "fabricante" ? { fabricanteId: null } : { classificacaoTecnicaId: null });
+      await editarProduto(produtoId, campo === "nome" ? { restaurarNome: true } : campo === "apresentacao" ? { restaurarApresentacao: true } : campo === "fabricante" ? { fabricanteId: null } : { classificacaoTecnicaId: null });
       setRevisao((r) => r + 1);
     } catch (e) { setErro(e instanceof Error ? e.message : String(e)); } finally { setRestaurando(false); }
   }
@@ -159,8 +160,8 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
         {produto.produtoCatalogoId && <section aria-labelledby="ficha-cadastro-catalogo" className="estoque-ficha-opcoes">
           <h3 id="ficha-cadastro-catalogo" className="text-sm font-semibold">Cadastro do catálogo</h3>
           <dl className="mt-3 grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
-            {([["nome", "Nome", produto.nome], ["apresentacao", "Apresentação", produto.apresentacao], ["fabricante", "Fabricante", produto.fabricante?.nome], ["classificacaoTecnica", "Classificação técnica", produto.classificacaoTecnica?.nome]] as [CampoHerdavel, string, string | null | undefined][]).map(([campo, rotulo, valor]) =>
-              <div key={campo} className="min-w-0"><dt className="text-ink-3">{rotulo}</dt><dd className="mt-1 break-words font-medium">{valor || "Não informado"}</dd><dd className="mt-1"><OrigemCampo campo={campo} origem={produto.origemCampos?.[campo] ?? "fazenda"} ocupado={restaurando} somenteLeitura={!podeEditar} onRestaurar={(c) => { void restaurarCampo(c); }} /></dd></div>)}
+            {([["nome", "Nome", produto.nome], ["apresentacao", "Apresentação", apresentacaoProduto(produto)], ["fabricante", "Fabricante", produto.fabricante?.nome], ["classificacaoTecnica", "Classificação técnica", produto.classificacaoTecnica?.nome]] as [CampoHerdavel, string, string | null | undefined][]).map(([campo, rotulo, valor]) =>
+              <div key={campo} className="min-w-0"><dt className="text-ink-3">{rotulo}</dt><dd className="mt-1 break-words font-medium">{valor || "Não informado"}</dd><dd className="mt-1"><OrigemCampo campo={campo} origem={campo === "apresentacao" && produto.embalagemPropria ? "fazenda" : produto.origemCampos?.[campo] ?? "fazenda"} ocupado={restaurando} somenteLeitura={!podeEditar} onRestaurar={(c) => { void restaurarCampo(c); }} /></dd></div>)}
             <div className="min-w-0 sm:col-span-2"><dt className="text-ink-3">Princípios ativos</dt><dd className="mt-1 break-words font-medium">{produto.principiosAtivos?.length ? produto.principiosAtivos.map((p) => p.nome).join(", ") : "Nenhum informado no catálogo"}</dd></div>
           </dl>
         </section>}

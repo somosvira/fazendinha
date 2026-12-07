@@ -61,6 +61,12 @@ const rotulos: Record<string, readonly [string, string]> = {
   barrica: ["barrica", "barricas"],
   bisnaga: ["bisnaga", "bisnagas"],
   bombona: ["bombona", "bombonas"],
+  bujão: ["bujão", "bujões"],
+  cartucho: ["cartucho", "cartuchos"],
+  flaconete: ["flaconete", "flaconetes"],
+  injetor: ["injetor", "injetores"],
+  lata: ["lata", "latas"],
+  tubo: ["tubo", "tubos"],
   caixa: ["caixa", "caixas"],
   envelope: ["envelope", "envelopes"],
   fr: ["frasco", "frascos"],
@@ -93,6 +99,12 @@ export function rotuloApresentacaoEmbalagem(embalagem: ApresentacaoEmbalagem): s
   const rotulo = embalagem.rotulo?.trim();
   const nome = (rotulo && rotulos[rotulo.toLocaleLowerCase("pt-BR")]?.[0]) || rotulo || "Embalagem";
   return `${nome.charAt(0).toLocaleUpperCase("pt-BR") + nome.slice(1)} de ${quantidadeFormatada(Number(embalagem.conteudo), embalagem.unidadeConteudo)}`;
+}
+
+export function apresentacaoProduto(produto?: { apresentacao?: string | null; embalagemPropria?: ApresentacaoEmbalagem | null; origemCampos?: { apresentacao: "fazenda" | "catalogo" } } | null): string {
+  if (produto?.embalagemPropria && (!produto.apresentacao || produto.origemCampos?.apresentacao === "catalogo"))
+    return rotuloApresentacaoEmbalagem(produto.embalagemPropria);
+  return produto?.apresentacao ?? "";
 }
 
 export function quantidadeEstoqueEmbalagem(quantidade: string, embalagem: EmbalagemConferida): number | null {

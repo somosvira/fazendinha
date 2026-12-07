@@ -14,6 +14,8 @@ describe("conteúdo das embalagens", () => {
   });
   it.each([
     ["Embalagem 2 kg", "G", "2000"], ["Seringa 3 g", "G", "3"], ["Bombona 20 l", "ML", "20000"],
+    ["Lata 2 kg", "G", "2000"], ["Tubo 500 ml", "ML", "500"], ["Cartucho 150 g", "G", "150"],
+    ["Injetor 10 ml", "ML", "10"], ["Fr.50 ml", "ML", "50"], ["Fr, 2,5 l", "ML", "2500"],
     ["Envelope 10 g", "G", "10"], ["Fr. 10 mililitros", "ML", "10"], ["Barrica 10 quilogramas", "G", "10000"],
   ])("reconhece a apresentação completa %s", (texto, unidade, conteudo) => {
     expect(interpretarEmbalagem(texto)).toMatchObject({ unidade, conteudo: new Prisma.Decimal(conteudo) });
