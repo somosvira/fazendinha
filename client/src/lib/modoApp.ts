@@ -16,6 +16,10 @@ export const ROTA_ENTRADA_APP = "/app";
 export const DESTINO_INICIAL_APP = "/financeiro";
 const CHAVE_SESSAO = "terrano:modo-app";
 const MANIFESTO = "/pwa/manifest.webmanifest";
+/** O tablet da sanidade é um segundo app instalável, com manifesto próprio. */
+export const ROTA_TABLET = "/pecuaria/sanidade/tablet";
+const MANIFESTO_TABLET = "/pwa/tablet.webmanifest";
+const CHAVE_SESSAO_TABLET = "terrano:janela-tablet";
 
 /** Abas que o app mostra: as do Financeiro, o Estoque e o assistente (recortado para os dois). */
 export const TABS_APP: ReadonlySet<Tab> = new Set<Tab>([
@@ -31,13 +35,18 @@ function janelaInstalada(): boolean {
   return (navigator as Navigator & { standalone?: boolean }).standalone === true;
 }
 
-function sessaoMarcada(): boolean {
-  try { return sessionStorage.getItem(CHAVE_SESSAO) === "1"; } catch { return false; }
+function sessaoMarcada(chave = CHAVE_SESSAO): boolean {
+  try { return sessionStorage.getItem(chave) === "1"; } catch { return false; }
 }
 
+export function caminhoDoTablet(caminho: string): boolean {
+  return caminho === ROTA_TABLET || caminho.startsWith(`${ROTA_TABLET}/`);
+}
+
+/** Uma janela instalada só é o app do celular se não for a do tablet. */
 export function modoAppAtivo(): boolean {
   if (typeof window === "undefined") return false;
-  if (ativo == null) ativo = sessaoMarcada() || janelaInstalada();
+  if (ativo == null) ativo = sessaoMarcada() || (janelaInstalada() && !sessaoMarcada(CHAVE_SESSAO_TABLET));
   return ativo;
 }
 
@@ -63,6 +72,11 @@ export function prepararModoApp(): void {
     ativo = true;
     window.history.replaceState(null, "", DESTINO_INICIAL_APP);
   }
+  // O app do tablet sempre abre na rota do tablet: a janela fica marcada para
+  // não virar o app do celular, que só mostra Financeiro e Estoque.
+  if (caminhoDoTablet(caminho) && janelaInstalada()) {
+    try { sessionStorage.setItem(CHAVE_SESSAO_TABLET, "1"); } catch { /* storage indisponível */ }
+  }
   if (!modoAppAtivo()) return;
   document.documentElement.dataset.modoApp = "";
   adicionarNoHead("link", { rel: "manifest", href: MANIFESTO });
@@ -83,4 +97,18 @@ function adicionarNoHead(tag: "link" | "meta", atributos: Record<string, string>
   const el = document.createElement(tag);
   for (const [nome, valor] of Object.entries(atributos)) el.setAttribute(nome, valor);
   document.head.appendChild(el);
+}
+
+/**
+ * Publica o manifesto do tablet enquanto a página do tablet está aberta, para o
+ * navegador oferecer "Instalar app" nela. Não substitui o manifesto do celular.
+ * Devolve a limpeza, para retirar o link ao sair da página.
+ */
+export function publicarManifestoTablet(): () => void {
+  if (typeof document === "undefined" || modoAppAtivo() || document.head.querySelector('link[rel="manifest"]')) return () => {};
+  const link = document.createElement("link");
+  link.setAttribute("rel", "manifest");
+  link.setAttribute("href", MANIFESTO_TABLET);
+  document.head.appendChild(link);
+  return () => link.remove();
 }
