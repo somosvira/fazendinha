@@ -12,7 +12,8 @@ import { CampoFormulario, classeInput, PainelCadastro } from "./PainelCadastro";
 import { papeisDoParceiro } from "./lib/parceiros";
 import { MultiSelect, type MultiSelectOption } from "@/components/MultiSelect";
 import { UNIDADES_ORDENADAS, rotuloUnidadeCompleto, type UnidadeMedida } from "../lib/unidades";
-import { PartidasProduto } from "../estoque/PartidasProduto";
+import { AJUDA_RASTREIO, PartidasProduto } from "../estoque/PartidasProduto";
+import { Checkbox } from "@/components/ui/checkbox";
 import { SelectBuscavel } from "../components/SelectBuscavel";
 import { SeletorProdutoCatalogo, type ProdutoEscolhido } from "../estoque/SeletorProdutoCatalogo";
 import { SeletorCatalogoProduto } from '../estoque/CatalogosProdutos';
@@ -21,7 +22,6 @@ import { Package } from "lucide-react";
 
 const TIPOS = [{ value: "usoGenetico", label: "Genético" }, { value: "usoSanitario", label: "Sanitário" }, { value: "usoNutricional", label: "Nutricional" }] as const;
 const AJUDA_REFERENCIA = "Selecione uma referência para preencher a identificação comercial ou deixe o campo vazio para cadastrar manualmente. Categoria, unidade, usos e demais complementos pertencem à fazenda.";
-const AJUDA_RASTREIO = "Entradas e saídas identificam o lote e a validade do produto. Depois de ativado, o controle não pode ser desligado.";
 
 type EscolhaCarencia = "" | "SEM" | "COM" | "DESCONHECIDA";
 function escolhaInicialCarencia(horas: number | null | undefined, legado: boolean): EscolhaCarencia {
@@ -407,12 +407,16 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
         </div>
         {!servico && <div className="sm:col-span-2">
           {produto ? <PartidasProduto configuracao produtoId={produto.id} rastreado={rastrearPartidas} onMudou={() => setRastrearPartidas(true)} />
-            : <CampoFormulario id="produto-rastrear" rotulo="Controlar lotes por validade" ajuda={AJUDA_RASTREIO} erro={erros.rastrearPartidas}>{(p) =>
-              <ToggleGroup {...p} type="single" role="radiogroup" value={rastrearPartidas ? "SIM" : "NAO"} disabled={somenteLeitura} onValueChange={v => { if (v) { setRastrearPartidas(v === "SIM"); limparErro("rastrearPartidas"); setControlesAlterados(true); } }} variant="outline" size="lg" className="produto-segmentos mt-1.5 w-full">
-                <ToggleGroupItem value="NAO">Não</ToggleGroupItem>
-                <ToggleGroupItem value="SIM">Sim</ToggleGroupItem>
-              </ToggleGroup>
-            }</CampoFormulario>}
+            : <section className="estoque-rastreio-config" aria-labelledby="produto-rastrear-titulo">
+              <h4 id="produto-rastrear-titulo">Lotes e validade</h4>
+              <label htmlFor="produto-rastrear" className="estoque-rastreio-opcao">
+                <Checkbox id="produto-rastrear" checked={rastrearPartidas} disabled={somenteLeitura} aria-describedby={`produto-rastrear-ajuda${erros.rastrearPartidas ? " produto-rastrear-erro" : ""}`} aria-invalid={!!erros.rastrearPartidas || undefined}
+                  onCheckedChange={v => { setRastrearPartidas(v === true); limparErro("rastrearPartidas"); setControlesAlterados(true); }} />
+                Controlar lotes por validade
+              </label>
+              <p id="produto-rastrear-ajuda" className="estoque-rastreio-estado">{AJUDA_RASTREIO}</p>
+              {erros.rastrearPartidas && <p id="produto-rastrear-erro" role="alert" className="text-sm text-destructive">{erros.rastrearPartidas}</p>}
+            </section>}
         </div>}
         <MultiSelect
           label="Centros de custo"
