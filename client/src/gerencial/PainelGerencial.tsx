@@ -131,6 +131,7 @@ export function PainelGerencial({ locationRevision = 0, propriedadeId, onPeriodo
       </div></section><section className="ger-secao" aria-labelledby="ger-posicao"><div className="ger-secao-titulo"><h2 id="ger-posicao">Posição atual da fazenda</h2></div><div className="ger-grade ger-grade-posicao">
         <BlocoPainel titulo={`Estoque atual em ${dados.estoque.estado === "DISPONIVEL" ? dataBR(dados.estoque.dados.data) : "data de referência"}`} bloco={dados.estoque} className="ger-estoque">{e => <>
           <p className="ger-valor">{dinheiro(e.valorConhecido)}</p>
+          {e.itens.some(i => i.propriedadeId === null) && <p className="ger-muted">Saldo compartilhado da fazenda</p>}
           <p>{contagem(new Set(e.itens.map(i => i.produtoId)).size,"produto","produtos")} · {e.gruposPendentes ? `${contagem(e.gruposPendentes,"grupo","grupos")} com valor pendente` : "sem valor pendente neste recorte"}.</p>
           {e.situacao === "PARCIAL" && <p className="ger-aviso">Valor parcial: há grupos com valor pendente.</p>}
           {e.situacao === "DESCONHECIDO" && <p className="ger-aviso">Valor não apurado: os grupos em estoque não têm valor conhecido.</p>}

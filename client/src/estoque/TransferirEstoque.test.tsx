@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
+import { selecionarProduto } from "./seletor-produto.fixture";
 import { alterarControle } from "../lib/controles.fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { uid } from "../lib/uid.fixture";
 import { TransferirEstoque } from "./TransferirEstoque";
-import { listarProdutos } from "./api";
+import { buscarPaginaProdutos } from "./api";
 import { listarPartidasNutricionais } from "../pecuaria/rebanho/nutricao/api";
-vi.mock("./api", () => ({ listarProdutos: vi.fn().mockResolvedValue([{ id: uid(1), nome: "Vacina", unidade: "ML", rastrearPartidas: false }]) }));
+vi.mock("./api", () => ({ buscarPaginaProdutos: vi.fn().mockResolvedValue({ itens: [{ id: uid(1), nome: "Vacina", unidade: "ML", rastrearPartidas: false }], pagina: 1, porPagina: 10, total: 1 }) }));
 vi.mock("../api/propriedades", () => ({ listarPropriedades: vi.fn().mockResolvedValue([{ id: 3, nome: "Rio Novo" }, { id: 4, nome: "Serra" }]) }));
 vi.mock("../pecuaria/rebanho/nutricao/api", () => ({ listarPartidasNutricionais: vi.fn().mockResolvedValue([]) }));
 vi.mock("../propriedadeScope", () => ({ getPropriedadeAtiva: () => 3, comPropriedade: (headers: unknown) => headers }));
@@ -16,8 +17,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
 async function preparar() {
   const onSalvo = vi.fn();
   render(<TransferirEstoque perda onSalvo={onSalvo} onFechar={vi.fn()} />);
-  await screen.findByRole("option", { hidden: true,  name: "Vacina" });
-  await alterarControle(screen.getByLabelText("Produto"), { target: { value: uid(1) } });
+  await selecionarProduto("Produto", "Vacina");
   await alterarControle(screen.getByRole("spinbutton", { name: "Quantidade (mL)" }), { target: { value: "2" } });
   return onSalvo;
 }
@@ -28,7 +28,7 @@ describe("perda de estoque", () => {
     for (const rotulo of ["Sítio de origem", "Produto", "Quantidade (mL)"]) expect(data.compareDocumentPosition(screen.getByLabelText(rotulo)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
   it("troca de origem não aplica resposta antiga e exige seleção dos lotes do novo sítio", async () => {
-    vi.mocked(listarProdutos).mockResolvedValueOnce([{ id: uid(1), nome: "Vacina", unidade: "ML", rastrearPartidas: true }]);
+    vi.mocked(buscarPaginaProdutos).mockResolvedValueOnce({ itens: [{ id: uid(1), nome: "Vacina", unidade: "ML", rastrearPartidas: true }], pagina: 1, porPagina: 10, total: 1 });
     let liberar!: (dados: Awaited<ReturnType<typeof listarPartidasNutricionais>>) => void;
     vi.mocked(listarPartidasNutricionais).mockImplementationOnce(() => new Promise((resolve) => { liberar = resolve; })).mockResolvedValueOnce([{ id: uid(12), codigo: "SERRA", nome: "Lote Serra", saldo: "5", validade: "2026-12-31" }] as Awaited<ReturnType<typeof listarPartidasNutricionais>>);
     const onSalvo = await preparar();
@@ -96,7 +96,7 @@ describe("perda de estoque", () => {
 it('Cancelar conserva o rascunho até confirmar o descarte', async () => {
   const fechar = vi.fn();
   render(<TransferirEstoque perda onSalvo={vi.fn()} onFechar={fechar}/>);
-  await screen.findByRole('option', {hidden:true, name:'Vacina'});
+  await screen.findByRole('button', {name:'Produto'});
   fireEvent.change(screen.getByLabelText('Motivo da perda'), {target:{value:'Embalagem danificada'}});
   fireEvent.click(screen.getByRole('button', {name:'Cancelar'}));
   expect(fechar).not.toHaveBeenCalled();

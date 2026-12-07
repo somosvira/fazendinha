@@ -161,7 +161,7 @@ describe("AuditoriaAnimal", () => {
     render(<AuditoriaAnimal id="animal-1" />);
     await screen.findByText(/Nenhum registro de auditoria neste período/);
     expect(screen.getByLabelText("Período")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Próxima" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Próxima" })).toBeNull();
   });
 
   it("mudança no token após escrita volta à página1", async () => {

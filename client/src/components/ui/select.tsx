@@ -8,6 +8,7 @@ import * as SelectPrimitive from "@radix-ui/react-select";
 import { Check, ChevronDown, ChevronUp, Search } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { normalizarBusca } from "@/lib/normalizarBusca";
 
 const Select = SelectPrimitive.Root;
 const SelectGroup = SelectPrimitive.Group;
@@ -19,18 +20,15 @@ function textoSelect(node: React.ReactNode): string {
   if (React.isValidElement<{ children?: React.ReactNode }>(node)) return textoSelect(node.props.children);
   return "";
 }
-function normalizarBuscaSelect(texto: string) {
-  return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").trim();
-}
 /** Filtra os itens renderizados, preservando grupos/fragmentos e valores do Root. */
 export function filtrarItensSelect(children: React.ReactNode, busca: string): React.ReactNode {
-  const termo = normalizarBuscaSelect(busca);
+  const termo = normalizarBusca(busca);
   // Normaliza as chaves também sem termo, evitando remontar a coleção e perder
   // o foco ao digitar a primeira letra ou ao limpar o campo.
   return React.Children.toArray(children).flatMap(child => {
     if (!React.isValidElement<{ children?: React.ReactNode; hidden?: boolean; style?: React.CSSProperties }>(child)) return [child];
     if (child.type === SelectItem) {
-      const oculto = child.props.hidden || !normalizarBuscaSelect(textoSelect(child.props.children)).includes(termo);
+      const oculto = child.props.hidden || !normalizarBusca(textoSelect(child.props.children)).includes(termo);
       // Mantém o Item montado: Radix conserva o rótulo selecionado e a opção
       // nativa do formulário mesmo quando ela não corresponde à busca.
       return [React.cloneElement(child, { hidden: oculto, style: { ...child.props.style, ...(oculto ? { display: "none" } : {}) } })];

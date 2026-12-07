@@ -178,9 +178,10 @@ describe("linha compacta no celular", () => {
     render(<Paginacao pagina={2} totalPaginas={6} total={53} porPagina={10} rotulo="Paginação" substantivo="acompanhamentos" idSelect="pg" onPagina={ir} />);
     const nav = screen.getByRole("navigation", { name: "Paginação" });
     expect(nav.textContent).toContain("11–20 de 53");
-    expect(nav.textContent).not.toContain("acompanhamentos");
-    fireEvent.click(screen.getByRole("button", { name: "Próxima página" }));
-    fireEvent.click(screen.getByRole("button", { name: "Página anterior" }));
+    // No modo compacto o substantivo só aparece com largura sobrando.
+    expect(screen.getByText("acompanhamentos", { exact: false }).className).toContain("hidden");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    fireEvent.click(screen.getByRole("button", { name: "Anterior" }));
     expect(ir.mock.calls).toEqual([[3], [1]]);
   });
 

@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { useEffect, useState, type ReactNode } from "react";
 import { Milk, ShieldCheck, Search, SlidersHorizontal, ChartLine, Table2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -44,6 +45,7 @@ export function HistoricoProdutivoLeite({ animalId, propriedadeId, recarregarTok
 }) {
   const visualizacao = useVisualizacaoConsulta("animalProducaoVisualizacao", "leite", "visual");
   const [periodo, setPeriodo] = useState(periodoProducao);
+  const [porPagina, setPorPagina] = useState(10);
   const [pagina, setPagina] = useState(1), [busca, setBusca] = useState(""), [situacao, setSituacao] = useState("todas"), [filtros, setFiltros] = useState(false);
   const [detalhe, setDetalhe] = useState<DiaHistoricoProdutivo | null>(null);
   const { dados, erro, carregando, tentarNovamente } = useHistoricoProdutivo(animalId, propriedadeId, periodo, recarregarToken);
@@ -53,8 +55,8 @@ export function HistoricoProdutivoLeite({ animalId, propriedadeId, recarregarTok
   const registros = dados?.itens.filter(d => normalizar(`${dataSanitaria(d.dataOperacional)} ${d.dataOperacional} ${situacaoDia(d)}`).includes(normalizar(busca.trim())) && (situacao === "todas" || situacaoDia(d) === situacao)) ?? [];
   const idsFiltrados = new Set(registros.map(d => d.participanteId));
   const pontos = resumo.pontos.filter(p => idsFiltrados.has(p.participanteId));
-  const paginaAtual = Math.min(pagina, Math.max(1, Math.ceil(registros.length / 10)));
-  const paginaItens = registros.slice((paginaAtual - 1) * 10, paginaAtual * 10);
+  const paginaAtual = Math.min(pagina, Math.max(1, Math.ceil(registros.length / porPagina)));
+  const paginaItens = registros.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina);
   const periodoPicker = <PeriodoProducao periodo={periodo} onChange={p => { setPeriodo(p); setPagina(1); }} rotulo="Período da produção"/>;
   const conteudo = <>
     <h3 className="producao-subtitulo">Aferições</h3>
@@ -83,7 +85,7 @@ export function HistoricoProdutivoLeite({ animalId, propriedadeId, recarregarTok
         { chave: "situacao", titulo: "Situação", resumo: true, celula: d => <span className="producao-situacao">{situacaoDia(d)}</span> },
         { chave: "acoes", titulo: "Ações", acoes: true, celula: d => <Button onClick={() => setDetalhe(d)}>Detalhes</Button> },
       ]} />
-      <nav className="historico-produtivo-paginas" aria-label="Páginas do histórico produtivo"><span>{registros.length} {registros.length === 1 ? "registro" : "registros"} · página {paginaAtual} de {Math.max(1, Math.ceil(registros.length / 10))}</span>{registros.length > 10 && <><Button variant="outline" disabled={paginaAtual === 1} onClick={() => setPagina(paginaAtual - 1)}>Anterior</Button><Button variant="outline" disabled={paginaAtual * 10 >= registros.length} onClick={() => setPagina(paginaAtual + 1)}>Próxima</Button></>}</nav></>}
+      <PaginacaoTerrano pagina={paginaAtual} totalPaginas={Math.max(1, Math.ceil(registros.length / porPagina))} total={registros.length} porPagina={porPagina} rotulo="Páginas do histórico produtivo" substantivo="registros" onPagina={setPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} /></>}
       <section className="producao-rotina"><h3>Controle individual</h3>
       <dl className="producao-ficha-rotina" role="group" aria-label="Rotina e cobertura do controle individual">
         {dados.controleIndividual && <>

@@ -58,6 +58,7 @@ function herancaDTO(produto: Prisma.ProdutoGetPayload<{ include: typeof includeP
 export function produtoDTO(produto: Prisma.ProdutoGetPayload<{ include: typeof includeProduto }>) {
   return {
     id: produto.id,
+    servico: produto.servico,
     codigoReferencia: produto.codigoReferencia ?? null,
     observacao: produto.observacao ?? null,
     conservacao: produto.conservacao ?? null,
@@ -145,8 +146,8 @@ async function validarTrocaMaterialProduto(tx: Prisma.TransactionClient, produto
 
 const USO_CAMPO = { genetico: "usoGenetico", sanitario: "usoSanitario", nutricional: "usoNutricional" } as const;
 
-export async function listarProdutos(f?: { uso?: keyof typeof USO_CAMPO; q?: string; ativo?: boolean; incluirInativos?: boolean; fabricanteId?: string; classificacaoTecnicaId?: string; principioAtivoId?: string }) {
-  const where: Prisma.ProdutoWhereInput = {};
+export async function listarProdutos(f?: { id?: string; uso?: keyof typeof USO_CAMPO; q?: string; ativo?: boolean; incluirInativos?: boolean; fabricanteId?: string; classificacaoTecnicaId?: string; principioAtivoId?: string }) {
+  const where: Prisma.ProdutoWhereInput = f?.id ? { id: f.id } : {};
   // Filtros pelo valor efetivo: próprio ou, se nulo, herdado do catálogo.
   const efetivo = (campo: "fabricanteId" | "classificacaoTecnicaId", id: string): Prisma.ProdutoWhereInput =>
     ({ OR: [{ [campo]: id }, { [campo]: null, produtoCatalogo: { [campo]: id } }] });
@@ -169,7 +170,13 @@ export async function listarProdutosCadastro() {
 export async function criarProduto(input: ProdutoInput, usuarioId?: number | null) {
   try {
     return await prisma.$transaction((tx) => criarProdutoTx(tx, input, usuarioId));
-  } catch (erro) { traduzirConflitoUnico(erro, { nome: "Já existe um produto com este nome" }); }
+  } catch (erro) {
+    if (input.produtoCatalogoId && erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === "P2002") {
+      const existente = await prisma.produto.findUnique({ where: { produtoCatalogoId: input.produtoCatalogoId }, select: { id: true } });
+      if (existente) throw new FinanceiroError("CONFLITO", "Esta referência já foi adotada. Consulte o produto existente.", "produtoCatalogoId");
+    }
+    traduzirConflitoUnico(erro, { nome: "Já existe um produto com este nome", produtoCatalogoId: "Esta referência já foi adotada. Consulte o produto existente." });
+  }
 }
 
 async function validarTipoAplicacaoPerfil(tx: Prisma.TransactionClient, tipoAplicacaoId: string | null | undefined, anterior?: string | null) {
@@ -193,14 +200,31 @@ function validarCarenciasPerfil(
   }
 }
 
+function validarCadastroServico(servico: boolean, produto: ProdutoPatchInput) {
+  if (servico && (produto.rastrearPartidas || produto.minimoEstoque != null || produto.usoGenetico || produto.usoNutricional || produto.usoSanitario))
+    throw new FinanceiroError("VALIDACAO", "Serviços admitem cadastro comercial. Lotes, estoque mínimo e usos pecuários exigem um produto físico.");
+}
+
 /** Cria o produto dentro de uma transação já aberta (ex.: material genético cria o produto junto). */
 export async function criarProdutoTx(tx: Prisma.TransactionClient, input: ProdutoInput, usuarioId?: number | null) {
-  const { fornecedorIds = [], centroCustoIds = [], perfilSanitario, perfilNutricional, produto } = separarRelacoes(input);
+  const { produtoCatalogoId, ...campos } = input;
+  const { fornecedorIds = [], centroCustoIds = [], perfilSanitario, perfilNutricional, produto } = separarRelacoes(campos);
+  let nomeAlterado = false;
+  let servico = false;
+  if (produtoCatalogoId) {
+    await tx.$queryRaw`SELECT "id" FROM public."ProdutoCatalogo" WHERE "id" = ${produtoCatalogoId}::uuid FOR SHARE`;
+    const referencia = await tx.produtoCatalogo.findUnique({ where: { id: produtoCatalogoId } });
+    if (!referencia?.ativo) throw new FinanceiroError("VALIDACAO", "Selecione uma referência ativa do catálogo", "produtoCatalogoId");
+    if (await tx.produto.findUnique({ where: { produtoCatalogoId } })) throw new FinanceiroError("CONFLITO", "Esta referência já foi adotada. Consulte o produto existente.", "produtoCatalogoId");
+    servico = referencia.servico;
+    nomeAlterado = input.nome !== nomeCompletoCatalogo(referencia);
+  }
+  validarCadastroServico(servico, produto);
+  if (produto.categoriaId == null) throw new FinanceiroError("VALIDACAO", CATEGORIA_OBRIGATORIA, "categoriaId");
+  if (produto.categoriaId) await tx.$queryRaw`SELECT "id" FROM public."Categoria" WHERE "id" = ${produto.categoriaId} FOR SHARE`;
+  if (!await tx.categoria.findFirst({ where: { id: produto.categoriaId, ativo: true }, select: { id: true } })) throw new FinanceiroError("VALIDACAO", "Selecione uma categoria ativa", "categoriaId");
   await validarCatalogosProduto(tx, produto);
   await validarMaterialProduto(tx, produto.usoGenetico ?? false, produto.materialGeneticoId);
-  if (produto.categoriaId == null) {
-    throw new FinanceiroError("VALIDACAO", CATEGORIA_OBRIGATORIA, "categoriaId");
-  }
   if (produto.usoSanitario) validarCarenciasPerfil(perfilSanitario);
   await validarFornecedores(tx, fornecedorIds, new Set());
   await validarCentrosCusto(tx, centroCustoIds, new Set());
@@ -210,6 +234,7 @@ export async function criarProdutoTx(tx: Prisma.TransactionClient, input: Produt
   const criado = await tx.produto.create({
     data: {
       ...produto,
+      ...(produtoCatalogoId ? { produtoCatalogoId, nomeAlterado, servico } : {}),
       nome: input.nome, unidade: input.unidade,
       ...(perfilSanitario ? { perfilSanitarioProduto: { create: perfilSanitario } } : {}),
       ...(perfilNutricional ? { perfilNutricionalProduto: { create: perfilNutricional } } : {}),
@@ -231,6 +256,7 @@ export async function atualizarProduto(id: string, input: ProdutoPatchInput, usu
       const anterior = await tx.produto.findUnique({ where: { id }, include: { ...includeProduto, materialGeneticoLegado: { select: { id: true } } } });
       if (!anterior) throw new FinanceiroError("NAO_ENCONTRADO", "Produto não encontrado");
       const { fornecedorIds, centroCustoIds, perfilSanitario, perfilNutricional, produto } = separarRelacoes(input);
+      validarCadastroServico(anterior.servico, produto);
       await validarCatalogosProduto(tx, produto, anterior);
       const materialAnterior = anterior.materialGeneticoId ?? anterior.materialGeneticoLegado?.id ?? null;
       const materialId = produto.materialGeneticoId === undefined ? materialAnterior : produto.materialGeneticoId;

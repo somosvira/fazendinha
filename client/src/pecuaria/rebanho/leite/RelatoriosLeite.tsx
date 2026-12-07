@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { PainelCadastro } from "@/financeiro/PainelCadastro";
 import { useBuscaUrl } from "../../../lib/useBuscaUrl";
 import {BarraRelatorio,AcoesRelatorio} from "../../relatorios/ConsultaRelatorioUI";
@@ -391,23 +392,7 @@ export function RelatoriosLeite({
           ) : (
             <Empty>Nenhum relatório emitido neste sítio.</Empty>
           )}
-          <div className="leite-form-inline">
-            <Button variant="outline" className="leite-secondary"
-              disabled={pagina === 1}
-              onClick={() => setPagina((p) => p - 1)}>
-              Emissões anteriores
-            </Button>
-            <span>Página {pagina}</span>
-            <Button variant="outline" className="leite-secondary"
-              disabled={pagina * lista.tamanho >= lista.total}
-              onClick={() => setPagina((p) => p + 1)}>
-              Próximas emissões
-            </Button>
-            <Button variant="outline" className="leite-secondary"
-              onClick={() => setRevisao((r) => r + 1)}>
-              Atualizar lista de emissões
-            </Button>
-          </div>
+          <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil(lista.total / lista.tamanho)} total={lista.total} porPagina={lista.tamanho} rotulo="Paginação de emissões" substantivo="emissões" onPagina={setPagina} />
         </section>
       )}</DialogContent></Dialog>
       {emissao && (
@@ -612,23 +597,7 @@ function PaginasPreservadas({
   total: number;
   onChange: (n: number) => void;
 }) {
-  return total > 50 ? (
-    <div className="leite-form-inline">
-      <Button variant="outline" className="leite-secondary"
-        disabled={pagina === 1}
-        onClick={() => onChange(pagina - 1)}>
-        {titulo} anteriores
-      </Button>
-      <span>
-        Página {pagina} de {Math.ceil(total / 50)}
-      </span>
-      <Button variant="outline" className="leite-secondary"
-        disabled={pagina * 50 >= total}
-        onClick={() => onChange(pagina + 1)}>
-        Próximos registros de {titulo.toLowerCase()}
-      </Button>
-    </div>
-  ) : null;
+  return total > 50 ? <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil(total / 50)} total={total} porPagina={50} rotulo={`Paginação de ${titulo}`} substantivo="registros" onPagina={onChange} /> : null;
 }
 
 function ComercialPreservado({

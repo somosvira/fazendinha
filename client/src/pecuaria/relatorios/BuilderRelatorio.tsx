@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogFooter} from "@/components/ui/dialog";
 import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import {PeriodoRelatorio,AcoesRelatorio} from "./ConsultaRelatorioUI";
@@ -11,7 +12,6 @@ import{Checkbox}from'@/components/ui/checkbox';
 import{Badge}from'@/components/ui/badge';
 import{SelectCampo}from'@/financeiro/SelectCampo';
 import{AjudaCampo}from'@/components/Dica';
-import{Table,TableHeader,TableRow,TableHead,TableBody,TableCell}from'@/components/ui/table';
 import{ArrowLeft,ArrowRight,Search,BookmarkPlus,Check,Columns3,RotateCcw,FileText}from'lucide-react';
 import{getUsuario}from'@/lib/auth';
 import{getHojeISO}from'@/lib/hoje';
@@ -31,6 +31,7 @@ export function BuilderRelatorio({propriedadeId,podeExportar,voltar,fonteInicial
  const chave=`terrano:relatorios:modelos:v1:${getUsuario()?.id??'transicao'}:${propriedadeId}`;
  const[modelos,setModelos]=useState(()=>lerModelos(chave)),[avisoModelo,setAvisoModelo]=useState('');
  const[periodoInicial]=useState(()=>{const p=new URLSearchParams(window.location.search),inicio=p.get('inicio')??'',fim=p.get('fim')??'';return dataValida(inicio)&&dataValida(fim)&&inicio<=fim&&fim<=getHojeISO()?{inicio,fim}:(ehFonteAcompanhamento(fonteInicial)||ehFonteOperacional(fonteInicial))?periodoPadrao('indicadores'):{inicio:`${getHojeISO().slice(0,7)}-01`,fim:getHojeISO()}});
+ const [porPagina, setPorPagina] = useState(12);
  const[inicio,setInicio]=useState(periodoInicial.inicio),[fim,setFim]=useState(periodoInicial.fim),[periodo,setPeriodo]=useState({inicio,fim}),[pagina,setPagina]=useState(1),[revisao,setRevisao]=useState(0);
  const[dados,setDados]=useState<(ResultadoBuilder&{chave:string})|null>(null),[erro,setErro]=useState(''),[carregando,setCarregando]=useState(false);
  const def=definicaoOperacional(tema);
@@ -38,9 +39,9 @@ export function BuilderRelatorio({propriedadeId,podeExportar,voltar,fonteInicial
  const contextoPendente=!!def?.contexto&&!contexto;
  const contextoConsulta=def?.contexto==='animal'?{animalId:contexto||undefined}:def?.contexto==='lote'?{loteId:contexto||undefined}:{};
  const opcoesContexto={...contextoConsulta,...filtros.config};
- const assinatura=JSON.stringify([propriedadeId,tema,periodo,pagina,opcoesContexto]);
+ const assinatura=JSON.stringify([propriedadeId,tema,periodo,pagina,opcoesContexto,porPagina]);
  useEffect(()=>{setModelos(lerModelos(chave));setSalvo(false)},[chave]);
- useEffect(()=>{let ativo=true;if(contextoPendente){setCarregando(false);setDados(null);setErro('');return()=>{ativo=false}}setCarregando(true);setDados(null);setErro('');void consultarFonte(tema,propriedadeId,def?.referencia==='DATA'?periodo.fim:periodo.inicio,periodo.fim,pagina,opcoesContexto).then(r=>{if(ativo)setDados({...r,chave:assinatura})}).catch(e=>{if(ativo)setErro(e instanceof Error?e.message:'Não foi possível consultar o relatório.')}).finally(()=>{if(ativo)setCarregando(false)});return()=>{ativo=false}},[assinatura,revisao,contextoPendente]);
+ useEffect(()=>{let ativo=true;if(contextoPendente){setCarregando(false);setDados(null);setErro('');return()=>{ativo=false}}setCarregando(true);setDados(null);setErro('');void consultarFonte(tema,propriedadeId,def?.referencia==='DATA'?periodo.fim:periodo.inicio,periodo.fim,pagina,opcoesContexto,porPagina).then(r=>{if(ativo)setDados({...r,chave:assinatura})}).catch(e=>{if(ativo)setErro(e instanceof Error?e.message:'Não foi possível consultar o relatório.')}).finally(()=>{if(ativo)setCarregando(false)});return()=>{ativo=false}},[assinatura,revisao,contextoPendente]);
  const resultado=dados?.chave===assinatura?dados:null;
  const [periodoAberto,setPeriodoAberto]=useState(false),[ordemAberta,setOrdemAberta]=useState(false),[configuracaoAberta,setConfiguracaoAberta]=useState(false);
  const fonte=fontesRelatorio[tema],selecionados=campos.map(id=>fonte.campos.find(c=>c.id===id)!).filter(Boolean);
@@ -64,7 +65,7 @@ export function BuilderRelatorio({propriedadeId,podeExportar,voltar,fonteInicial
  <section className="builder-previa"><div className="hidden print:block rel-identificacao-impressao">Sítio {propriedadeId} · {def?.referencia==='ATUAL'?'Posição atual':def?.referencia==='DATA'?periodo.fim.split('-').reverse().join('/'): `${periodo.inicio.split('-').reverse().join('/')} a ${periodo.fim.split('-').reverse().join('/')}`}</div><header><div><h2>{nome.trim()||'Relatório sem nome'}</h2></div><div className="builder-previa-acoes">{podeExportar&&<AcoesRelatorio imprimir={()=>window.print()} rotuloImprimir="Imprimir resultado exibido" impressaoDesabilitada={!resultado||!campos.length} acoes={[{rotulo:resultado?.paginado?'Exportar página em CSV':'Exportar resultado em CSV',executar:baixar,desabilitado:!resultado||!campos.length}]}/>}<div className="modo"></div></div></header>
  <div className="builder-resumo">{resultado&&<><strong>{ordenadas.length} registros exibidos{resultado.paginado?' nesta página':''}</strong><span>{campos.length} campos</span>{resultado.paginado&&<span>{resultado.total} registros na consulta</span>}</>}{!!resultado?.avisos?.length&&<AjudaCampo rotulo="Cobertura e limites do resultado" texto={resultado.avisos.join(' ')}/>}</div>
  {contextoPendente?<div className="builder-vazio"><h3>Selecione {def?.contexto==='animal'?'um animal':'um lote'} para consultar</h3></div>:carregando?<EsqueletoTabela label="Carregando relatório" className="p-5"/>:erro?<div role="alert" className="space-y-3 p-5"><p>{erro}</p><Button variant="outline" onClick={()=>setRevisao(v=>v+1)}>Tentar novamente</Button></div>:!campos.length?<div className="builder-vazio"><Columns3 size={28}/><h3>Quais dados você quer ver?</h3></div>:!ordenadas.length?<div className="builder-vazio"><FileText size={28}/><h3>Nenhum registro neste recorte</h3></div>:<TabelaFinanceira<{ l: (typeof ordenadas)[number]; i: number }> compacta rotulo="Prévia do relatório personalizado" itens={ordenadas.map((l,i)=>({l,i}))} chaveDe={({l,i})=>`${l.id??'registro'}:${l.campo??''}:${i}`} colunas={selecionados.map((c,j)=>({chave:c.id,titulo:c.unidade?`${c.nome} (${c.unidade})`:c.nome,cabecalho:<>{c.nome}{c.unidade&&<small> ({c.unidade})</small>}</>,principal:j===0,celula:({l})=>formatarCelula(l[c.id],c.unidade)}))} />}
- <footer>{resultado?.paginado&&<div className="flex gap-2"><Button size="sm" variant="outline" disabled={pagina<=1||carregando} onClick={()=>setPagina(v=>v-1)}>Anterior</Button><span>Página {pagina}</span><Button size="sm" variant="outline" disabled={pagina*resultado.porPagina>=resultado.total||carregando} onClick={()=>setPagina(v=>v+1)}>Próxima</Button></div>}</footer></section>
+ <footer>{resultado?.paginado&&<PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil(resultado.total / resultado.porPagina)} total={resultado.total} porPagina={resultado.porPagina} rotulo="Paginação da prévia do relatório" substantivo="registros" onPagina={setPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} />}</footer></section>
 
  <Dialog open={ordemAberta} onOpenChange={setOrdemAberta}><DialogContent className="rel-detalhe-dialog" aria-describedby={undefined}><DialogHeader><DialogTitle>Campos e ordem de exibição</DialogTitle></DialogHeader> <section className="builder-ordem"><header><Button size="sm" variant="ghost" onClick={()=>{setCampos([...fonte.padrao]);setSalvo(false)}}><RotateCcw size={14}/>Restaurar</Button></header><div className="builder-chips">{selecionados.map((c,i)=><div key={c.id}><span>{c.nome}</span><Button size="icon" variant="ghost" disabled={i===0} aria-label={`Mover ${c.nome} para antes`} onClick={()=>mover(i,-1)}><ArrowLeft size={12}/></Button><Button size="icon" variant="ghost" disabled={i===campos.length-1} aria-label={`Mover ${c.nome} para depois`} onClick={()=>mover(i,1)}><ArrowRight size={12}/></Button></div>)}</div></section><Button onClick={()=>setOrdemAberta(false)}>Concluir organização</Button></DialogContent></Dialog>
  </div></div></div>

@@ -61,7 +61,10 @@ async function montar(aba: "contas" | "parceiros" | "produtos" | "categorias" | 
   render(<ConfiguracoesFinanceiras />);
   await screen.findAllByText("Banco principal");
   if (aba === "parceiros") fireEvent.click(screen.getByRole("tab", { name: /Clientes e fornecedores/ }));
-  if (aba === "produtos") fireEvent.click(screen.getByRole("tab", { name: /^Produtos$/ }));
+  if (aba === "produtos") {
+    fireEvent.click(screen.getByRole("tab", { name: /^Produtos$/ }));
+    await screen.findByRole("textbox", { name: "Buscar produto" });
+  }
   if (aba === "categorias") fireEvent.click(screen.getByRole("tab", { name: /^Categorias$/ }));
   if (aba === "centros") fireEvent.click(screen.getByRole("tab", { name: /Centros de custo/ }));
 }
@@ -383,6 +386,13 @@ describe("ConfiguracoesFinanceiras — contas", () => {
 });
 
 describe("ConfiguracoesFinanceiras — produtos", () => {
+  it("consulta produtos somente ao entrar na aba de cadastro", async () => {
+    await montar("produtos");
+    expect(obterConfiguracoesFinanceiras).toHaveBeenNthCalledWith(1, undefined, undefined, "nenhum");
+    expect(obterConfiguracoesFinanceiras).toHaveBeenNthCalledWith(2, undefined, undefined, "cadastro");
+    expect(obterConfiguracoesFinanceiras).toHaveBeenCalledTimes(2);
+  });
+
   it("abre a edição pelo nome/linha e mantém Ver no estoque como navegação separada", async () => {
     await montar("produtos");
     const tabela = screen.getByRole("table", { name: "Produtos" });

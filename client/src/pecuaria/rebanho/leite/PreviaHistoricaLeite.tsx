@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { DatePicker } from "../../../components/DatePicker";
 import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { FileSearch } from "lucide-react";
@@ -59,6 +60,7 @@ export function PreviaHistoricaLeite({ podeLancar }: { podeLancar: boolean }) {
   const [previa, setPrevia] = useState<Previa | null>(null),
     [erro, setErro] = useState(""),
     [ocupado, setOcupado] = useState(false),
+    [porPagina, setPorPagina] = useState(20),
     [pagina, setPagina] = useState(1);
   const geracao = useRef(0),
     trava = useRef(false);
@@ -238,7 +240,7 @@ export function PreviaHistoricaLeite({ podeLancar }: { podeLancar: boolean }) {
             conciliados; esta prévia não os apaga nem os repete.
           </p>
           <div className="leite-tabela-scroll">
-                        <TabelaFinanceira compacta rotulo="Conferência por registro de origem" itens={previa.linhas.slice((pagina-1)*20,pagina*20)} chaveDe={(l) => l.linha} colunas={[
+                        <TabelaFinanceira compacta rotulo="Conferência por registro de origem" itens={previa.linhas.slice((pagina - 1) * porPagina, pagina * porPagina)} chaveDe={(l) => l.linha} colunas={[
               { chave: "linha", titulo: "Linha", resumo: true, larguraMinima: 80, celula: (l) => <>{l.linha}
                         <small>{l.origemId}</small></> },
               { chave: "animaleorden", titulo: "Animal e ordenha", principal: true, celula: (l) => <>{l.brinco} · {l.ordenha}</> },
@@ -251,19 +253,7 @@ export function PreviaHistoricaLeite({ podeLancar }: { podeLancar: boolean }) {
                         )}</> },
             ]} />
           </div>
-          <div className="leite-form-inline">
-            <Button variant="outline" className="leite-secondary"
-              disabled={pagina === 1}
-              onClick={() => setPagina((p) => p - 1)}>
-              Linhas anteriores
-            </Button>
-            <span>Página {pagina}</span>
-            <Button variant="outline" className="leite-secondary"
-              disabled={pagina * 20 >= previa.linhas.length}
-              onClick={() => setPagina((p) => p + 1)}>
-              Próximas linhas
-            </Button>
-          </div>
+          <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil(previa.linhas.length / porPagina)} total={previa.linhas.length} porPagina={porPagina} rotulo="Paginação das linhas da prévia" substantivo="linhas" onPagina={setPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} />
           <ul>
             {previa.avisos.map((a) => (
               <li key={a}>{a}</li>

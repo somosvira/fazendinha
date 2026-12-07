@@ -3,13 +3,12 @@ import { FiltroColunaConsulta, type FiltrosColunas } from "./FiltroColunaConsult
 import "./barra-consulta.css";
 import "./tabela-movel.css";
 import { useTelaPequena } from "./useTelaPequena";
-import { SelectCampo } from "./SelectCampo";
+import { PaginacaoTerrano, type PaginacaoTerranoProps } from "@/components/PaginacaoTerrano";
 import { getHoje, getHojeISO } from "../lib/hoje";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button as ShadcnButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, TableCaption, TableFooter } from "@/components/ui/table";
 import { SkeletonListaFinanceira } from "./CarregamentoFinanceiro";
 import "./cores-financeiro.css";
@@ -17,7 +16,7 @@ import { Fragment, forwardRef, useEffect, useRef, useState, type CSSProperties }
 import type { LucideIcon, LucideProps } from "lucide-react";
 import type { ComponentType } from "react";
 type IconeItem = ComponentType<Pick<LucideProps, "size" | "aria-hidden">>;
-import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, Inbox, LoaderCircle, Pencil, Power, PowerOff, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronRight, Inbox, LoaderCircle, Pencil, Power, PowerOff, X } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export const brl = (valor: string | number | null | undefined) => valor == null ? "—" : new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(valor));
@@ -123,40 +122,10 @@ export function Metric({ label, valor, detalhe, icon: Icon, tone = "default", to
   return <Panel tom={tom} className={`@container ${compacto ? "p-3" : "p-5"} ${tom ? "fin-indicador" : ""}`}><div className="flex items-start justify-between gap-4"><div className="@container min-w-0 flex-1"><div className="text-[11px] font-semibold uppercase tracking-[.12em] text-ink-3">{label}</div><div className={`${compacto ? "mt-1" : "mt-3"} whitespace-nowrap font-sans leading-none tracking-tight tabular-nums ${tom ? "fin-valor" : "text-ink"}`} style={tamanhoValorDestaque(valor, 12, 28)}>{valor}</div></div><div className={`fin-metric-icone shrink-0 rounded-lg p-2.5 @max-[240px]:hidden ${iconTone}`}><Icon size={18} /></div></div>{detalhe && <div className={`${compacto ? "mt-2" : "mt-3"} break-words text-xs text-ink-3`}>{detalhe}</div>}</Panel>;
 }
 
-/* Rodapé de paginação das tabelas: intervalo exibido, Anterior/Próxima e salto
- * direto por página. `substantivo` completa "1–15 de N …" (ex.: "operações"). */
-export function Paginacao({ pagina, totalPaginas, total, porPagina, rotulo, substantivo, idSelect, onPagina, limiteOpcoes = Infinity, ocultarControlesPaginaUnica = true, ocultarResumoPaginaUnica = false }: {
-  pagina: number; totalPaginas: number; total: number; porPagina: number; ocultarControlesPaginaUnica?: boolean;
-  /** Acima deste limite, permite digitar o número em vez de montar uma opção por página. */ limiteOpcoes?: number;
-  /** a consulta já informa a contagem em outro lugar: com uma página só, não repete "1–N de N". */ ocultarResumoPaginaUnica?: boolean;
-  /** aria-label da <nav> */ rotulo: string; substantivo: string; idSelect: string;
-  onPagina: (pagina: number) => void;
-}) {
-  const salto = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (salto.current) salto.current.value = String(pagina);
-  }, [pagina]);
-  // No celular, contagem, setas e página cabem numa linha só.
+/** Rodapé das listas operacionais. No celular, contagem, setas e página cabem numa linha só. */
+export function Paginacao({ className, compacta, ...props }: PaginacaoTerranoProps) {
   const pequena = useTelaPequena(639);
-  if ((total === 0 || ocultarResumoPaginaUnica) && totalPaginas <= 1) return null;
-  return <nav aria-label={rotulo} data-compacta={pequena || undefined} className={`fin-paginacao flex items-center justify-between border-t border-border text-sm ${pequena ? "gap-2 px-3 py-2" : "flex-wrap gap-3 px-4 py-3"}`}>
-    <span className="text-ink-3">{(total ? (pagina - 1) * porPagina + 1 : 0).toLocaleString("pt-BR")}–{Math.min(pagina * porPagina, total).toLocaleString("pt-BR")} de {total.toLocaleString("pt-BR")}{pequena ? "" : ` ${substantivo}`}</span>
-    {(!ocultarControlesPaginaUnica || totalPaginas > 1) && <div className="flex items-center gap-2">
-      <Button secondary disabled={pagina === 1} onClick={() => onPagina(pagina - 1)} aria-label={pequena ? "Página anterior" : undefined} className={pequena ? "fin-paginacao-seta" : ""}>{pequena ? <ChevronLeft size={18} aria-hidden /> : "Anterior"}</Button>
-      <label className="sr-only" htmlFor={idSelect}>Ir para a página</label>
-      {totalPaginas > limiteOpcoes ? <form className="flex min-w-0 items-center gap-1" onSubmit={evento => {
-        evento.preventDefault();
-        const destino = salto.current?.valueAsNumber;
-        if (destino !== undefined && Number.isSafeInteger(destino) && destino >= 1 && destino <= totalPaginas) onPagina(destino);
-      }}>
-        <Input id={idSelect} ref={salto} type="number" inputMode="numeric" min={1} max={totalPaginas} step={1} required defaultValue={pagina} className="h-10 w-20 min-w-0" />
-        <Button secondary type="submit">Ir</Button>
-      </form> : <SelectCampo id={idSelect} aria-label="Ir para a página" value={pagina} onValueChange={valor => onPagina(Number(valor))} className="h-10 rounded-lg border border-border bg-card px-2 text-sm">
-        {Array.from({ length: totalPaginas }, (_, indice) => <option key={indice + 1} value={indice + 1}>{pequena ? "" : "Página "}{indice + 1} de {totalPaginas}</option>)}
-      </SelectCampo>}
-      <Button secondary disabled={pagina === totalPaginas} onClick={() => onPagina(pagina + 1)} aria-label={pequena ? "Próxima página" : undefined} className={pequena ? "fin-paginacao-seta" : ""}>{pequena ? <ChevronRight size={18} aria-hidden /> : "Próxima"}</Button>
-    </div>}
-  </nav>;
+  return <PaginacaoTerrano {...props} compacta={compacta ?? pequena} className={`fin-paginacao border-t border-border ${pequena ? "px-3 py-2" : "px-4 py-3"} ${className ?? ""}`} />;
 }
 
 /* Filtro de listagem no padrão visual do app (Radix Select estilizado), no

@@ -1,10 +1,10 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import{useState}from'react';
 import{Button}from'@/components/ui/button';
 import{Badge}from'@/components/ui/badge';
 import{BuscaLista}from'@/components/BuscaLista';
 import{Dialog,DialogContent,DialogHeader,DialogTitle}from'@/components/ui/dialog';
 import{Tabs,TabsList,TabsTrigger,TabsContent}from'@/components/ui/tabs';
-import{Table,TableHeader,TableHead,TableBody,TableRow,TableCell}from'@/components/ui/table';
 import type{PartoRelatorio,SnapshotRelatorioPartos}from'../rebanho/reproducao/RelatorioPartos';
 import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import{formatarCelula}from'./catalogo';
@@ -12,14 +12,15 @@ import{rotuloRelatorio}from'./fontes';
 import{formatBRDateISO}from'@/lib/hoje';
 import{textoPreservado,registro}from'../rebanho/reproducao/folha-regras';
 export function PartosVisual({snapshot:s}:{snapshot:SnapshotRelatorioPartos}){
+ const [porPagina, setPorPagina] = useState(8);
  const [busca,setBusca]=useState(''),[selecionado,setSelecionado]=useState<PartoRelatorio|null>(null),[pagina,setPagina]=useState(1);
  const filtrados=[...s.partos].reverse().filter(p=>`${p.matriz.brinco} ${p.matriz.nome??''}`.toLowerCase().includes(busca.toLowerCase()));
- const atual=Math.min(pagina,Math.max(1,Math.ceil(filtrados.length/8))),itens=filtrados.slice((atual-1)*8,atual*8);
+ const atual=Math.min(pagina,Math.max(1,Math.ceil(filtrados.length/porPagina))),itens=filtrados.slice((atual-1)*porPagina,atual*porPagina);
  const vivas=s.partos.reduce((n,p)=>n+p.crias.filter(c=>c.viva).length,0),semVida=s.partos.reduce((n,p)=>n+p.crias.filter(c=>!c.viva).length,0);
  const animal=(p:PartoRelatorio)=>`${p.matriz.brinco}${p.matriz.nome?` · ${p.matriz.nome}`:''}`;
  return <><div className="rel-resumo"><div><span>Partos no período</span><strong>{s.totalPartos}</strong></div><div><span>Crias vivas</span><strong>{vivas}</strong></div><div><span>Crias sem vida</span><strong>{semVida}</strong></div><div><span>Abortos</span><strong>{s.partos.filter(p=>p.desfecho==='ABORTO').length}</strong></div></div><div className="rel-leitura"><BuscaLista rotulo="Buscar matriz" placeholder="Buscar matriz ou brinco" valor={busca} onChange={v=>{setBusca(v);setPagina(1)}}/></div>
  {!filtrados.length?<p className="p-5">{s.partos.length?'Nenhuma matriz corresponde à busca.':'Nenhum parto válido neste período.'}</p>:<TabelaFinanceira compacta rotulo="Partos do período" itens={itens} chaveDe={p=>p.id} colunas={[{chave:'matriz',titulo:'Matriz',principal:true,larguraMinima:180,celula:p=>animal(p)},{chave:'data',titulo:'Data do parto',resumo:true,celula:p=>formatBRDateISO(p.data)},{chave:'desfecho',titulo:'Desfecho',celula:p=>rotuloRelatorio(p.desfecho)??'Não informado'},{chave:'crias',titulo:'Crias',alinhamento:'direita',valor:false,celula:p=>p.crias.length},{chave:'consulta',titulo:'Consulta',acoes:true,celula:p=><Button size="sm" variant="outline" onClick={()=>setSelecionado(p)}>Ver detalhes</Button>}]} />}
- <footer className="rel-rodape"><span>{filtrados.length} partos encontrados</span>{filtrados.length>8&&<div><Button size="sm" variant="outline" disabled={atual===1} onClick={()=>setPagina(atual-1)}>Anterior</Button><span>Página {atual} de {Math.ceil(filtrados.length/8)}</span><Button size="sm" variant="outline" disabled={atual*8>=filtrados.length} onClick={()=>setPagina(atual+1)}>Próxima</Button></div>}</footer>
+ <footer className="rel-rodape"><PaginacaoTerrano pagina={atual} totalPaginas={Math.ceil(filtrados.length / porPagina)} total={filtrados.length} porPagina={porPagina} rotulo="Paginação dos partos do relatório" substantivo="partos" onPagina={setPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} /></footer>
  <Dialog open={!!selecionado} onOpenChange={v=>{if(!v)setSelecionado(null)}}><DialogContent className="rel-detalhe-dialog rel-parto-detalhe" aria-describedby={undefined}><DialogHeader><DialogTitle>{selecionado&&animal(selecionado)}</DialogTitle></DialogHeader><div className="rel-detalhe-corpo">{selecionado&&<DetalheParto p={selecionado}/>}</div></DialogContent></Dialog></>;
 }
 function DetalheParto({p}:{p:PartoRelatorio}){

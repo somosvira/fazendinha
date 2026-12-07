@@ -62,13 +62,13 @@ describe("planner da visita", () => {
     expect(vi.mocked(carregarPreviaCompleta)).toHaveBeenCalledWith(1, "2026-10-14", grupo(1).grupo);
     fireEvent.click(screen.getByRole("button", { name: "Filtros" }));
     fireEvent.click(screen.getByLabelText("Somente com atenção"));
-    expect(screen.queryByText("0 resultados · 1 animais no grupo · 1 incluídos")).toBeNull();
+    expect(screen.queryByText("Nenhum animal corresponde aos filtros.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     fireEvent.click(screen.getByRole("button", { name: "Filtros" }));
     expect((screen.getByLabelText("Somente com atenção") as HTMLInputElement).checked).toBe(false);
     fireEvent.click(screen.getByLabelText("Somente com atenção"));
     fireEvent.click(screen.getByRole("button", { name: "Aplicar filtros" }));
-    expect(screen.getByText("0 resultados · 1 animais no grupo · 1 incluídos")).toBeTruthy();
+    expect(screen.getByText("Nenhum animal corresponde aos filtros.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Filtros" }));
     fireEvent.click(screen.getByLabelText("Somente com atenção"));
     fireEvent.click(screen.getByRole("button", { name: "Aplicar filtros" }));

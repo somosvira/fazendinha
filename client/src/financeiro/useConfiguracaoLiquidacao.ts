@@ -67,7 +67,7 @@ export function useContasParaLiquidacao(contas: Conta[], sitio: number | null, m
   useEffect(() => {
     if (!consultar) return;
     const controle = new AbortController();
-    obterConfiguracoesFinanceiras(sitio, controle.signal).then(dados => {
+    obterConfiguracoesFinanceiras(sitio, controle.signal, "nenhum").then(dados => {
       if (!Array.isArray(dados.contas)) throw new Error("Resposta inválida ao consultar contas financeiras");
       if (!controle.signal.aborted) setConsulta({ sitio, usuario, revisao, tentativa, contas: dados.contas, erro: null });
     }).catch(() => {

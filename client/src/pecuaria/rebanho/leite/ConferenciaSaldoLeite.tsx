@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { AjudaCampo } from "@/components/Dica";
 import { CampoResponsavel, RESPONSAVEL_VAZIO, nomeResponsavel, responsavelParaPayload, type Responsavel, podeEscolherResponsavel } from "../components/CampoResponsavel";
 import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
@@ -217,19 +218,7 @@ export function ConferenciaSaldoLeite({
             { chave: "responsavel", titulo: "Responsável", celula: c => c.responsavel },
             { chave: "referencia", titulo: "Referência e motivo", larguraFlexivel: true, celula: c => <>{c.referencia}{c.motivoCorrecao && <small className="block">{c.motivoCorrecao}</small>}</> },
           ]} />
-          <div className="leite-form-inline">
-            <Button variant="outline" className="leite-secondary"
-              disabled={pagina === 1}
-              onClick={() => setPagina((p) => p - 1)}>
-              Conferências anteriores
-            </Button>
-            <span>Página {pagina}</span>
-            <Button variant="outline" className="leite-secondary"
-              disabled={pagina * lista.tamanho >= lista.total}
-              onClick={() => setPagina((p) => p + 1)}>
-              Próximas conferências
-            </Button>
-          </div>
+          <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil(lista.total / lista.tamanho)} total={lista.total} porPagina={lista.tamanho} rotulo="Paginação de conferências" substantivo="conferências" onPagina={setPagina} />
         </>
       )}
     </SecaoDetalhesLeite>

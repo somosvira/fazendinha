@@ -21,7 +21,7 @@ export function MovimentoEstoqueModal({ movimentoId, propriedadeId, unidade, onF
   const [movimento, setMovimento] = useState<MovimentoDTO | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const carregar = useCallback(async () => {
-    const pagina = await listarMovimentos({ movimentoId, propriedadeId: propriedadeId ?? undefined });
+    const pagina = await listarMovimentos({ movimentoId, propriedadeId });
     if (!pagina.itens[0]) throw new Error("Movimento não encontrado neste sítio.");
     return pagina.itens[0];
   }, [movimentoId, propriedadeId]);

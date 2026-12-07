@@ -1,4 +1,6 @@
 import { Empty, TabelaFinanceira } from "@/financeiro/financeiro-ui";
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
+import { SeletorProdutoLocal } from "../../../estoque/SeletorProdutoLocal";
 import { DatePicker } from "../../../components/DatePicker";
 import { Button } from "@/components/ui/button";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
@@ -105,7 +107,7 @@ export function OperacoesComerciaisLeite({
     let atual = true;
     setConfig(null);
     if (podeFinanceiro)
-      void obterConfiguracoesFinanceiras()
+      void obterConfiguracoesFinanceiras(undefined, undefined, "nenhum")
         .then((c) => {
           if (atual) setConfig(c);
         })
@@ -303,27 +305,7 @@ export function OperacoesComerciaisLeite({
         ]} />
       </div>
       {dados && (
-        <div className="leite-form-inline">
-          <Button variant="outline" type="button"
-            className="leite-secondary"
-            disabled={pagina === 1}
-            onClick={() => {
-              setPagina((p) => p - 1);
-              setSelecionada(null);
-            }}>
-            Anteriores
-          </Button>
-          <span>Página {pagina}</span>
-          <Button variant="outline" type="button"
-            className="leite-secondary"
-            disabled={pagina * dados.porPagina >= dados.total}
-            onClick={() => {
-              setPagina((p) => p + 1);
-              setSelecionada(null);
-            }}>
-            Próximas
-          </Button>
-        </div>
+        <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil(dados.total / dados.porPagina)} total={dados.total} porPagina={dados.porPagina} rotulo="Paginação de operações comerciais" substantivo="operações comerciais" onPagina={valor => { setPagina(valor); setSelecionada(null); }} />
       )}
       </>}{o && (
         <section aria-label={`Detalhe ${o.referencia}`}>
@@ -379,18 +361,7 @@ export function OperacoesComerciaisLeite({
                 <div className="leite-form-inline">
                   <label>
                     Produto de leite
-                    <SelectCampo disabled={ocupado}
-                      required
-                      value={produto}
-                      onValueChange={setProduto}
-                    >
-                      <option value="">Selecione</option>
-                      {cadastros?.produtos.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.nome}
-                        </option>
-                      ))}
-                    </SelectCampo>
+                    <SeletorProdutoLocal rotulo="Produto de leite" disabled={ocupado} obrigatorio valor={produto} opcoes={cadastros?.produtos ?? []} onChange={setProduto} />
                   </label>
                   <label>
                     Data real da retirada

@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { DetalheProducao, VazioProducao } from "./ProducaoAnimalUI";
 import { Button } from "@/components/ui/button";
 import { DateRangePicker, dateFromIso, isoDate } from "@/components/DateRangePicker";
@@ -114,25 +115,7 @@ export function QualidadeAnimalLeite({
                 <div><strong>{a.formatoSnapshot.nome}</strong><span> — {situacaoAmostra(a)}</span></div>
                 <Button onClick={() => setSelecionada(a)}>Detalhes</Button>
               </article>)}
-              {dados.total > dados.tamanho && <nav className="historico-produtivo-paginas" aria-label="Páginas das análises individuais">
-                <Button
-                  variant="outline"
-                  type="button"
-                  disabled={pagina === 1}
-                  onClick={() => setPagina((p) => p - 1)}
-                >
-                  Análises anteriores
-                </Button>
-                <span>Página {pagina}</span>
-                <Button
-                  variant="outline"
-                  type="button"
-                  disabled={pagina * dados.tamanho >= dados.total}
-                  onClick={() => setPagina((p) => p + 1)}
-                >
-                  Próximas análises
-                </Button>
-              </nav>}
+              <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil(dados.total / dados.tamanho)} total={dados.total} porPagina={dados.tamanho} rotulo="Paginação das análises individuais" substantivo="análises" onPagina={setPagina} />
             </>
           )}
         </>
