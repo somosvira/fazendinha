@@ -20,7 +20,7 @@ function abrirPreparatorios() {
   fireEvent(details, new Event("toggle"));
 }
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   vi.mocked(obterCustos).mockResolvedValue(dados());
   vi.mocked(obterPreparatorios).mockResolvedValue({ itens: [candidato("h")],total:1,pagina:1,porPagina:10 });
   vi.mocked(escreverCustos).mockResolvedValue({});
@@ -49,7 +49,7 @@ describe("rascunhos dos editores de custos", () => {
     fireEvent.click(within(screen.getByRole("navigation", { name: "Páginas dos componentes" })).getByRole("button", { name: "Próxima" }));
     await screen.findByText("Consultando custos…");
     expect(screen.queryByLabelText("Fato a classificar")).toBeNull();
-    await act(async () => resolver(dados()));
+    await act(async () => resolver({ ...dados(), pagina: 2, totalComponentes: 26 }));
     expect(screen.getByLabelText("Fato a classificar").textContent).toContain("Tentativa IA");
     expect(screen.getByLabelText("Finalidade gerencial").textContent).toContain("Sanidade");
     expect(screen.getByLabelText("Preparatório")).toHaveProperty("value", "APLICACAO:h");

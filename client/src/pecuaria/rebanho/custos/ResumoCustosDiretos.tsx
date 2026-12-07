@@ -92,7 +92,7 @@ export function ResumoCustosDiretos({ mostrarMediaPorTentativa=false, dados, aoM
       </table>
     </div>}
     {!dados.componentes.length && dados.totalComponentes > 0 && <p>Nenhum componente nesta página.</p>}
-    {(!mostrarMediaPorTentativa||!dados.procedimentos)&&dados.totalComponentes > dados.limite && <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil((dados.totalComponentes) / dados.limite)} total={dados.totalComponentes} porPagina={dados.limite} rotulo="Paginação de componentes" substantivo="componentes" onPagina={aoMudarPagina} />}
+    {(!mostrarMediaPorTentativa||!dados.procedimentos)&&dados.totalComponentes > dados.limite && <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil((dados.totalComponentes) / dados.limite)} total={dados.totalComponentes} porPagina={dados.limite} rotulo="Páginas dos componentes" substantivo="componentes" onPagina={aoMudarPagina} />}
     {(dados.atribuicoesPaginadas?.total || dados.atribuicoesPreparos.some(a => a.aAtribuir)) && !tentativaId && <section className="custos-preparos" aria-label="Preparatórios a atribuir">
       <header><h4>Preparatórios a atribuir </h4><span>{dados.atribuicoesPaginadas?.total ?? dados.atribuicoesPreparos.filter(a => a.aAtribuir).length} registros</span></header>
       <dl className="custos-preparos-linhas">{dados.atribuicoesPreparos.filter(a => a.aAtribuir).map(a => <div key={`${a.tipo}:${a.fonteId}`}>

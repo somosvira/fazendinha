@@ -36,7 +36,9 @@ it("mantém confirmação indisponível enquanto saldo comercial não é confiá
   expect((screen.getByRole("button",{name:"Confirmar retirada e venda"}) as HTMLButtonElement).disabled).toBe(true);expect(registrarLeite).not.toHaveBeenCalled();
 });
 it("troca de sítio descarta a referência anterior e permite receber sem banco", async () => {
-  vi.mocked(consultarLeite).mockResolvedValue({ comercial: { confiavel: true, quantidadeLitros: "100", motivoNaoAferivel: null } });
+  vi.mocked(consultarLeite).mockImplementation(async (_caminho, sitio) => ({
+    comercial: { confiavel: true, quantidadeLitros: sitio === 2 ? "50" : "100", motivoNaoAferivel: null },
+  }));
   vi.mocked(registrarLeite).mockResolvedValue({});
   vi.mocked(obterConfiguracaoGastos).mockImplementation(async sitio => ({ versao: "v1", modo: "GASTOS", bancos: sitio === 2 ? ["Banco Dois"] : ["Banco Três"] }));
   const props = {
@@ -44,7 +46,8 @@ it("troca de sítio descarta a referência anterior e permite receber sem banco"
     produtos: [{ id: "leite", nome: "Leite" }], onSalvar: vi.fn(), onCancelar: vi.fn(),
   };
   const tela = render(<NovaVendaAvulsaLeite sitio={2} {...props} />);
-  mudarCampo(screen.getByLabelText("Produto de leite"), { target: { value: "leite" } });
+  await selecionarProduto("Produto de leite", "Leite");
+  await screen.findByText("Disponível para venda: 50 L.");
   mudarCampo(screen.getByLabelText("Comprador"), { target: { value: "p" } });
   fireEvent.change(screen.getByLabelText("Litros retirados"), { target: { value: "10" } });
   fireEvent.change(screen.getByLabelText("Valor total acordado (R$)"), { target: { value: "25" } });
@@ -55,6 +58,7 @@ it("troca de sítio descarta a referência anterior e permite receber sem banco"
 
   tela.rerender(<NovaVendaAvulsaLeite sitio={3} {...props} />);
   await screen.findByText("Disponível para venda: 100 L.");
+  expect(consultarLeite).toHaveBeenLastCalledWith("/estoque?produtoId=leite", 3);
   expect(screen.getByLabelText("Banco (opcional)").textContent).toContain("Nenhum informado");
   expect(screen.queryByText("Banco Dois")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Confirmar retirada e venda" }));
