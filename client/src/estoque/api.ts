@@ -34,6 +34,15 @@ function qs(f?: object): string {
   return s ? `?${s}` : "";
 }
 
+export type ModoEstoque = "POR_SITIO" | "UNICO";
+export type ConfiguracaoEstoqueDTO = { modo: ModoEstoque; versao: string; impedimentos: string[] };
+
+export const obterConfiguracaoEstoque = (signal?: AbortSignal) =>
+  req<ConfiguracaoEstoqueDTO>("/estoque/configuracao", { signal }, null);
+
+export const salvarConfiguracaoEstoque = (modo: ModoEstoque, versaoEsperada: string) =>
+  req<ConfiguracaoEstoqueDTO>("/estoque/configuracao", { method: "PATCH", body: JSON.stringify({ modo, versaoEsperada }) }, null);
+
 // ── Estoque: saldos + movimentos ───────────────────────────
 export interface SaldoDTO { usoGenetico?: boolean; usoSanitario?: boolean; usoNutricional?: boolean; produtoId: string; nome: string; materialGeneticoId: string | null; categoria: { id: string; nome: string; usoGenetico: boolean } | null; unidade: UnidadeMedida; centrosCusto: { id: string; nome: string }[]; saldo: number; consumoVirtual?: number; saldoProjetado?: number;
   /** Média ponderada das entradas valorizadas no sítio; null sem base (nenhuma compra/inventário com valor). */
@@ -58,10 +67,10 @@ export interface MovimentoDTO { id: string; propriedadeId?: number | null; seq: 
 export interface MovimentoInput { produtoId?: string; produtoCatalogoId?: string; categoriaId?: string; tipo: "AJUSTE"; data: string; quantidade: number; custoUnitario?: number; observacao?: string; centroCustoId?: string; }
 export interface MovimentoResult { id: string; operacaoId: string; }
 
-export const listarSaldos = (f?: { centroCustoId?: string; propriedadeId?: number }) => req<SaldoDTO[]>(`/estoque/saldos${qs(f?.centroCustoId ? { centroCustoId: f.centroCustoId } : undefined)}`, undefined, f?.propriedadeId);
+export const listarSaldos = (f?: { centroCustoId?: string; propriedadeId?: number | null }) => req<SaldoDTO[]>(`/estoque/saldos${qs(f?.centroCustoId ? { centroCustoId: f.centroCustoId } : undefined)}`, undefined, f?.propriedadeId);
 export type FiltroMovimentos = {
   movimentoId?: string; produtoId?: string; partidaId?: string; tipo?: string; q?: string; origem?: string;
-  propriedadeId?: number;
+  propriedadeId?: number | null;
   centroCustoId?: string;
   de?: string; ate?: string; pagina?: number; porPagina?: number;
 };
@@ -72,7 +81,7 @@ export const registrarMovimento = (p: MovimentoInput) => req<MovimentoResult>(`/
 // Descarta uma resposta que chegou depois de o filtro/parâmetro já ter mudado
 // (ou o hook ter desmontado) — sem isso, uma busca sem filtro que só termina
 // depois de uma busca já filtrada sobrescreveria a lista filtrada.
-export function useSaldos(f?: { centroCustoId?: string; propriedadeId?: number }) {
+export function useSaldos(f?: { centroCustoId?: string; propriedadeId?: number | null }) {
   const [data, setData] = useState<SaldoDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);

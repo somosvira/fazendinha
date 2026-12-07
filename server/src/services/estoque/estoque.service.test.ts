@@ -21,8 +21,10 @@ const mocks = vi.hoisted(() => ({
   queryRaw: vi.fn(),
   transaction: vi.fn(),
   propriedadePrincipalId: vi.fn(),
+  modoEstoque: vi.fn(),
 }));
 
+vi.mock("./configuracao.js", async original => ({ ...await original<typeof import("./configuracao.js")>(), modoEstoque: mocks.modoEstoque }));
 vi.mock("./valorizacao.js", async original => ({ ...await original<typeof import("./valorizacao.js")>(), travarValorizacaoTx: vi.fn(), saldosBasesTx: mocks.saldosValor, planejarSaidaTx: mocks.planoValor, registrarEntradaValorizadaTx: mocks.registrarEntradaValor, registrarSaidaValorizadaTx: mocks.registrarSaidaValor, registrarInversoValorizadoTx: vi.fn() }));
 vi.mock("../../db.js", () => ({ prisma: {
   $transaction: mocks.transaction,
@@ -67,6 +69,7 @@ beforeEach(() => {
   mocks.auditCreate.mockResolvedValue({});
   mocks.queryRaw.mockResolvedValue([]);
   mocks.propriedadePrincipalId.mockResolvedValue(1);
+  mocks.modoEstoque.mockResolvedValue("POR_SITIO");
   mocks.movGroupBy.mockResolvedValue([]);
   mocks.movFindFirst.mockResolvedValue({ id: uid(1) }); // por padrão o produto tem estoque no sítio
 });
@@ -129,7 +132,7 @@ describe("registrarMovimento", () => {
   it("baixa manual (AJUSTE negativo) de produto sem estoque no sítio é recusada", async () => {
     mocks.movFindFirst.mockResolvedValue(null); // nenhuma ENTRADA/AJUSTE positivo no sítio
     await expect(registrarMovimento({ produtoId: uid(3), tipo: "AJUSTE", data: "2026-01-10", quantidade: -2, observacao: "Perda no galpão", propriedadeId: 1 }))
-      .rejects.toMatchObject({ code: "VALIDACAO", message: "Este produto não tem estoque neste sítio — registre uma compra ou um inventário antes de dar baixa" });
+      .rejects.toMatchObject({ code: "VALIDACAO", message: "Este produto não tem entrada no estoque selecionado. Registre uma compra ou um inventário antes de dar baixa." });
     expect(mocks.movFindFirst.mock.calls[0][0].where).toMatchObject({ produtoId: uid(3), status: "CONFIRMADO", reversaoDeId: null });
     expect(mocks.opCreate).not.toHaveBeenCalled();
     expect(mocks.movCreate).not.toHaveBeenCalled();
@@ -242,7 +245,7 @@ describe("produtoTemEstoque / produtosComEstoque", () => {
   });
 
   // Avaliador mínimo do `where` sobre linhas em memória — prova o filtro, não só a forma.
-  type Linha = { produtoId: string; tipo: string; quantidade: number; status: string; reversaoDeId: string | null; propriedadeId: number | null };
+  type Linha = { estoqueUnico?: boolean; produtoId: string; tipo: string; quantidade: number; status: string; reversaoDeId: string | null; propriedadeId: number | null };
   const casa = (w: any, m: Linha): boolean => Object.entries(w).every(([k, v]: [string, any]) => {
     if (k === "AND") return v.every((x: any) => casa(x, m));
     if (k === "OR") return v.some((x: any) => casa(x, m));
@@ -279,6 +282,13 @@ describe("produtoTemEstoque / produtosComEstoque", () => {
     expect(await produtoTemEstoque({ movimentoEstoque: db } as never, uid(3), 2)).toBe(false);
   });
 
+  it("a entrada do outro sítio abastece o mesmo produto no modo Único", async () => {
+    mocks.modoEstoque.mockResolvedValue("UNICO");
+    const db = bancoCom([linha("ENTRADA", 5, { propriedadeId: 9, estoqueUnico: true })]);
+    expect(await produtoTemEstoque({ movimentoEstoque: db } as never, uid(3), 2)).toBe(true);
+    expect([...await produtosComEstoque({ movimentoEstoque: db } as never, [uid(3)], 2)]).toEqual([uid(3)]);
+  });
+
   it("em lote devolve só os produtos com entrada no sítio", async () => {
     const groupBy = vi.fn().mockResolvedValue([{ produtoId: uid(4) }]);
     const r = await produtosComEstoque({ movimentoEstoque: { groupBy } } as never, [uid(3), uid(4), uid(4)], 2);
@@ -295,6 +305,16 @@ describe("listarSaldos", () => {
     await listarSaldos({ propriedadeId: 2 });
     expect(mocks.produtoFindMany.mock.calls[0][0].where).toEqual({ ativo: true, movimentos: { some: { propriedadeId: 2 } } });
     expect(mocks.produtoFindMany.mock.calls[0][0].include.movimentos.where).toEqual({ status: { in: ["CONFIRMADO", "REVERTIDO"] }, propriedadeId: 2 });
+  });
+
+  it("saldo físico de um sítio selecionado usa o estoque da fazenda; histórico usa o sítio do fato", async () => {
+    mocks.modoEstoque.mockResolvedValue("UNICO");
+    mocks.produtoFindMany.mockResolvedValue([]);
+    mocks.movFindMany.mockResolvedValue([]);
+    await listarSaldos({ propriedadeId: 2 });
+    expect(mocks.produtoFindMany.mock.calls[0][0].include.movimentos.where).toEqual({ status: { in: ["CONFIRMADO", "REVERTIDO"] }, estoqueUnico: true });
+    await listarMovimentos({ propriedadeId: 2 });
+    expect(mocks.movFindMany.mock.calls[0][0].where.AND).toContainEqual({ propriedadeId: 2 });
   });
 
   it("sítio principal inclui movimentos sem propriedade (existência e saldo)", async () => {

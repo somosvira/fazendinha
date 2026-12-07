@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
- tx: { $executeRaw: vi.fn(), lote: { findFirst: vi.fn() }, centroCusto: { findFirst: vi.fn() }, vigenciaDietaLote: { findFirst: vi.fn() }, localizacaoAnimal: { findMany: vi.fn() },
+ tx: { $executeRaw: vi.fn(), $queryRaw: vi.fn(), lote: { findFirst: vi.fn() }, centroCusto: { findFirst: vi.fn() }, vigenciaDietaLote: { findFirst: vi.fn() }, localizacaoAnimal: { findMany: vi.fn() },
  entradaProducaoLeite: { findFirst: vi.fn(), findMany: vi.fn() }, fechamentoConsumo: { create: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
  itemFechamentoConsumo: { create: vi.fn() }, fornecimentoNutricionalLeite: { create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn() },
  requisicaoPecuaria: { findUnique: vi.fn(), create: vi.fn() }, auditoriaPecuaria: { create: vi.fn() } },
@@ -14,13 +14,14 @@ vi.mock("../../estoque/leite.js", () => ({ saldosOrigensLeiteTx: m.saldo, baixar
 vi.mock("../../estoque/valorizacao.js", () => ({ travarValorizacaoTx: m.travar, planejarSaidaTx: m.generico, registrarSaidaValorizadaTx: vi.fn() }));
 vi.mock("../../financeiro/regras.js", async original => ({ ...await original<typeof import("../../financeiro/regras.js")>(), exigirPeriodoAberto: m.periodo }));
 vi.mock("./referencias.js", () => ({ aplicarReferenciaProvisoriaTx: m.provisorio }));
-import { consultarFornecimentosNutricionaisTx } from "./nutricao.js";
+import { consultarFornecimentosNutricionaisTx, previaLeiteNutricionalTx } from "./nutricao.js";
 import { confirmarConsumo, estornarFechamento } from "../nutricao/consumo.js";
 const d = (v: string | number) => new Prisma.Decimal(v);
 const produtos = ["leite-com", "leite-nc"];
 const input = { chave: "chave", loteId: "lote", propriedadeId: 1, inicio: "2026-10-01", fim: "2026-10-01", itens: [{ produtoId: produtos[0], quantidadeConfirmada: 60, modoEstoque: "BAIXA_ESTOQUE" as const, origensLeite: ["com", "nc"] }] };
 beforeEach(() => {
  vi.resetAllMocks(); m.requisicoes.clear();
+ m.tx.$queryRaw.mockResolvedValue([{ modo: "POR_SITIO" }]);
  m.tx.requisicaoPecuaria.findUnique.mockImplementation(async ({where}) => m.requisicoes.get(where.chave) ?? null);
  m.tx.requisicaoPecuaria.create.mockImplementation(async ({data}) => { m.requisicoes.set(data.chave,data); return data; });
  m.tx.lote.findFirst.mockResolvedValue({ id: "lote", nome: "Bezerreiro", centroCustoId: "centro" });
@@ -54,6 +55,21 @@ describe("dieta confirmada com leite V5", () => {
  it("recusa origem de outro sítio ou saldo que mudou antes da confirmação", async () => {
   await expect(confirmarConsumo({ ...input, itens: [{ ...input.itens[0], origensLeite: ["outro-sitio"] }] },1)).rejects.toThrow("origens");
   expect(m.baixar).not.toHaveBeenCalled();
+ });
+ it("em estoque único, identifica o leite de outro sítio e oferece zero sem origem no sítio do consumo", async () => {
+  m.tx.$queryRaw.mockResolvedValue([{ modo: "UNICO" }]);
+  m.tx.entradaProducaoLeite.findFirst.mockImplementation(async ({ where }) =>
+    where.movimento.propriedadeId == null ? { id: "ordenha-do-sitio-1" } : null);
+  const previa = await previaLeiteNutricionalTx(m.tx as unknown as Prisma.TransactionClient, produtos[0], 2, new Date(input.fim), d(60));
+  expect(previa).toMatchObject({ quantidadeDisponivelLitros: "0.000", origens: [], custoPrevisto: null });
+
+  await expect(confirmarConsumo({ ...input, propriedadeId: 2 }, 1)).rejects.toThrow("produção leiteira V5 comprovada neste sítio");
+
+  expect(m.tx.entradaProducaoLeite.findFirst).toHaveBeenCalledWith({
+    where: { movimento: { produtoId: produtos[0], propriedadeId: 2 } }, select: { id: true },
+  });
+  expect(m.baixar).not.toHaveBeenCalled();
+  expect(m.generico).not.toHaveBeenCalled();
  });
  it("50 L disponíveis não viram 60, mas ajuste efetivo de 50 exige motivo e conserva previsão 60", async () => {
   m.saldo.mockImplementation(async (_tx, produtoId) => [{ entradaId: produtoId===produtos[0]?"com":"nc", natureza: produtoId===produtos[0]?"COMERCIAL":"NAO_COMERCIAL", quantidade: d(produtoId===produtos[0]?10:40), valor: null, data: "2026-10-01", ordem:1 }]);

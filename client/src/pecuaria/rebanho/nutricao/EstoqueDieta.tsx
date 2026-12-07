@@ -14,14 +14,14 @@ const qtd = (n: number) => quantidadeNutricional(String(Math.round(n * 1000) / 1
 /** Ingredientes da dieta vigente com o saldo do sítio e por quantos dias ele cobre todos os lotes que usam o produto. */
 export function EstoqueDieta({ resumo }: { resumo: ResumoNutricional }) {
   const consulta = useConsulta(useCallback(async () => {
-    // A demanda de cada produto soma todos os lotes do sítio, não só este.
+    // A cobertura considera todos os lotes que usam o saldo do produto.
     const visao = await consultarVisaoNutricional();
     const doSitio = visao.lotes.filter(l => l.lote.propriedadeId === resumo.lote.propriedadeId);
-    return (await consultarCobertura(doSitio.some(l => l.lote.id === resumo.lote.id) ? doSitio : [...doSitio, resumo])).get(resumo.lote.id) ?? null;
+    return (await consultarCobertura(doSitio.some(l => l.lote.id === resumo.lote.id) ? doSitio : [...doSitio, resumo], visao.lotes)).get(resumo.lote.id) ?? null;
   }, [resumo]));
   if (!resumo.vigente) return null;
   const c = consulta.dados;
-  const compartilhado = c?.ingredientes.some(i => i.consumoSitioDia > i.consumoLoteDia);
+  const compartilhado = c?.ingredientes.some(i => i.consumoEstoqueDia > i.consumoLoteDia);
   return <Panel className="nutricao-estoque-dieta">
     <div className="nutricao-card-cabecalho">
       <div>
@@ -37,8 +37,8 @@ export function EstoqueDieta({ resumo }: { resumo: ResumoNutricional }) {
       : <TabelaFinanceira icone={ICONES_TABELA.ingrediente} compacta rotulo="Estoque dos ingredientes da dieta" itens={c.ingredientes} chaveDe={i => i.produtoId} colunas={[
         { chave: "produto", titulo: "Ingrediente", principal: true, celula: (i: CoberturaIngrediente) => <LinkInterno area="estoque" href={hrefProdutoEstoque(i.produtoId)}>{i.nome}</LinkInterno> },
         { chave: "lote", titulo: "Consumo do lote", alinhamento: "direita", celula: (i: CoberturaIngrediente) => `${qtd(i.consumoLoteDia)} ${un(i.unidade)}/dia` },
-        ...(compartilhado ? [{ chave: "sitio", titulo: "Todos os lotes", alinhamento: "direita" as const, celula: (i: CoberturaIngrediente) => `${qtd(i.consumoSitioDia)} ${un(i.unidade)}/dia` }] : []),
-        { chave: "saldo", titulo: "Saldo no sítio", alinhamento: "direita", celula: (i: CoberturaIngrediente) => `${qtd(i.saldo)} ${un(i.unidade)}` },
+        ...(compartilhado ? [{ chave: "sitio", titulo: "Todos os lotes", alinhamento: "direita" as const, celula: (i: CoberturaIngrediente) => `${qtd(i.consumoEstoqueDia)} ${un(i.unidade)}/dia` }] : []),
+        { chave: "saldo", titulo: c.ingredientes[0]?.propriedadeId == null ? "Saldo da fazenda" : "Saldo no sítio", alinhamento: "direita", celula: (i: CoberturaIngrediente) => `${qtd(i.saldo)} ${un(i.unidade)}` },
         { chave: "dias", titulo: "Cobre", alinhamento: "direita", celula: (i: CoberturaIngrediente) => <><span className={i.dias != null && i.dias < DIAS_ATENCAO ? "nutricao-alerta-texto" : undefined}>{textoCobertura(i.dias)}</span>{i.vencendo > 0 && <p className="nutricao-secundario nutricao-alerta-texto">{qtd(i.vencendo)} {un(i.unidade)} vencem antes do uso</p>}{i.proximaValidade && <p className="nutricao-secundario">Validade mais próxima {formatarDataBR(i.proximaValidade)}</p>}</> },
       ]} />}
   </Panel>;

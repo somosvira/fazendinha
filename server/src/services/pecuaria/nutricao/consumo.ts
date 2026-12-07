@@ -7,12 +7,11 @@ import { Prisma, UnidadeMedida } from "@prisma/client";
 import { prisma } from "../../../db.js";
 import { RebanhoError, auditar, hojeFazendaDate, travarAnimais } from "../rebanho/regras.js";
 import { calcularAnimalDias } from "./animalDias.calc.js";
-import { obterBaseCusto, statusSaldoEstoque, estornarMovimentoTx } from "../../estoque/estoque.js";
-import { valorSaidaDaBase } from "../../estoque/estoque.calc.js";
+import { estornarMovimentoTx } from "../../estoque/estoque.js";
+import { obterSaldo } from "../consumo.js";
 import { planejarSaidaTx, previaRetroatividadeTx, registrarSaidaValorizadaTx, travarValorizacaoTx } from "../../estoque/valorizacao.js";
 import { prepararPartidasTx, type SelecaoPartida } from "../../estoque/partidas.js";
 import { exigirPeriodoAberto } from "../../financeiro/regras.js";
-import { propriedadePrincipalId } from "../../propriedade.js";
 import { converterQuantidade } from "../../estoque/unidades.js";
 import { calcularAtribuicao } from "./atribuicao.calc.js";
 import type { PaginaNutricao } from "./schemas.js";
@@ -58,14 +57,13 @@ async function previaConsumoTx(tx: Prisma.TransactionClient, input: Omit<Fechame
       let materiaSecaKg: string | null = null;
       const unidade = Object.values(UnidadeMedida).find((u) => u === i.unidade);
       if (unidade && i.materiaSecaPercentual != null) try { materiaSecaKg = converterQuantidade(i.quantidadePrevista, unidade, "KG").mul(i.materiaSecaPercentual).div(100).toString(); } catch { /* Volume sem densidade não é convertido em massa. */ }
-      let custoPrevisto: string | null = null;
-      if (!i.rastrearPartidas && i.quantidadePrevista.gt(0)) {
+      const leite = i.unidade === "L" ? await previaLeiteNutricionalTx(tx, i.produtoId, input.propriedadeId, c.fim, i.quantidadePrevista) : null;
+      let custoPrevisto = leite?.custoPrevisto ?? null;
+      if (!leite && !i.rastrearPartidas && i.quantidadePrevista.gt(0)) {
         try { custoPrevisto = (await planejarSaidaTx(tx, { produtoId: i.produtoId, propriedadeId: input.propriedadeId, data: c.fim, quantidade: i.quantidadePrevista })).valorTotal.toString(); }
         catch (e) { if (!(e instanceof Error) || !["ValorizacaoError","FinanceiroError"].includes(e.constructor.name)) throw e; }
       }
-      const leite = i.unidade === "L" ? await previaLeiteNutricionalTx(tx, i.produtoId, input.propriedadeId, c.fim, i.quantidadePrevista) : null;
-      if (leite) custoPrevisto = leite.custoPrevisto;
-      return { ...i, leite, quantidadeCabecaDia: i.quantidadeCabecaDia.toString(), quantidadePrevista: i.quantidadePrevista.toString(), materiaSecaPercentual: i.materiaSecaPercentual?.toString() ?? null, materiaSecaKg, saldo: leite?.quantidadeDisponivelLitros ?? (await saldoProduto(tx, i.produtoId, input.propriedadeId)).toString(), custoPrevisto };
+      return { ...i, leite, quantidadeCabecaDia: i.quantidadeCabecaDia.toString(), quantidadePrevista: i.quantidadePrevista.toString(), materiaSecaPercentual: i.materiaSecaPercentual?.toString() ?? null, materiaSecaKg, saldo: leite?.quantidadeDisponivelLitros ?? (await obterSaldo(tx, i.produtoId, input.propriedadeId)).toString(), custoPrevisto };
     }));
     const ofertasBezerreiro = await ofertasSobrepostasTx(tx, input.propriedadeId, c.inicio, c.fim, c.localizacoes);
     return { ofertasBezerreiro, orientacaoLeiteBezerreiro: ofertasBezerreiro.length ? "Há ofertas de leite já registradas para animais neste período. Concilie esses fatos; confirme zero justificado na parcela leiteira e mantenha os demais ingredientes. Novo consumo adicional deve ser registrado explicitamente no Bezerreiro." : null, loteId: c.lote.id, vigenciaId: c.vigencia.id, dieta: { nome: c.vigencia.dieta.nome, versao: c.vigencia.dieta.versao },
@@ -76,13 +74,6 @@ async function previaConsumoTx(tx: Prisma.TransactionClient, input: Omit<Fechame
 
 export async function previaConsumo(input: Omit<FechamentoInput, "itens">) {
   return prisma.$transaction((tx) => previaConsumoTx(tx, input));
-}
-
-async function saldoProduto(tx: Prisma.TransactionClient, produtoId: string, propriedadeId: number) {
-  const principal = await propriedadePrincipalId();
-  const movimentos = await tx.movimentoEstoque.findMany({ where: { produtoId, status: statusSaldoEstoque,
-    ...(propriedadeId === principal ? { OR: [{ propriedadeId }, { propriedadeId: null }] } : { propriedadeId }) }, select: { tipo: true, quantidade: true } });
-  return movimentos.reduce((saldo, m) => m.tipo === "SAIDA" ? saldo.minus(m.quantidade) : saldo.plus(m.quantidade), decimal(0));
 }
 
 /** Lote com dieta de leite produzido na fazenda no período: fecha por período mesmo depois de adotar o diário ou mensal. */
@@ -144,7 +135,7 @@ export async function confirmarConsumoTx(tx: Prisma.TransactionClient, input: Fe
         situacaoCusto = leiteBaixado.custoProducao == null ? "NAO_APURADO" : "CONHECIDO";
       } else if (informado.modoEstoque === "BAIXA_ESTOQUE" && quantidade.gt(0)) {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pec-produto:${input.propriedadeId}:${previsto.produtoId}`}))`;
-        if ((await saldoProduto(tx, previsto.produtoId, input.propriedadeId)).lt(quantidade)) {
+        if ((await obterSaldo(tx, previsto.produtoId, input.propriedadeId)).lt(quantidade)) {
           throw new RebanhoError("CONFLITO", `Saldo insuficiente para ${previsto.nome}`);
         }
         const distribuicao = await prepararPartidasTx(tx, { produtoId: previsto.produtoId, rastrearPartidas: previsto.rastrearPartidas,

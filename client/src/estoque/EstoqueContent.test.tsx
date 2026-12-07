@@ -10,7 +10,7 @@ vi.mock("../financeiro/FormProduto", () => ({ FormProduto: () => null }));
 
 import { EstoqueContent } from "./EstoqueContent";
 
-type Dados = { saldos?: unknown[]; movimentos?: unknown[]; entradas?: unknown[] };
+type Dados = { saldos?: unknown[]; movimentos?: unknown[]; entradas?: unknown[]; modo?: "POR_SITIO" | "UNICO" };
 
 // Espiona o `fetch` global (o `req()` de estoque/api.ts passa por ele) em vez de
 // mockar o módulo — `useSaldos` chama `listarSaldos` como identificador local
@@ -18,7 +18,8 @@ type Dados = { saldos?: unknown[]; movimentos?: unknown[]; entradas?: unknown[] 
 function mockFetch(d: Dados = {}) {
   const pagina = (itens: unknown[]) => ({ itens, total: itens.length });
   return vi.fn((url: string, _init?: RequestInit) => {
-    const body = /\/estoque\/saldos/.test(url) ? d.saldos ?? []
+    const body = url === "/api/estoque/configuracao" ? { modo: d.modo ?? "POR_SITIO", versao: "1", impedimentos: [] }
+      : /\/estoque\/saldos/.test(url) ? d.saldos ?? []
       : /\/estoque\/movimentos\?tipo=ENTRADA/.test(url) ? pagina(d.entradas ?? [])
       : /\/estoque\/movimentos/.test(url) ? pagina(d.movimentos ?? [])
       : [];

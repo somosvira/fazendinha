@@ -24,6 +24,7 @@ const D = (valor: Prisma.Decimal.Value) => new Prisma.Decimal(valor);
 const data = new Date("2026-10-16");
 const criarTx = () => ({
   $executeRaw: vi.fn(async () => 0),
+  $queryRaw: vi.fn().mockResolvedValue([{ modo: "POR_SITIO" }]),
   produto: { findUniqueOrThrow: vi.fn().mockResolvedValue({ id: "produto", rastrearPartidas: false }) },
   baseValorizacaoEstoque: {
     findMany: vi.fn().mockResolvedValue([]), findFirst: vi.fn().mockResolvedValue(null), count: vi.fn().mockResolvedValue(0),
@@ -87,8 +88,9 @@ describe("contraprovas independentes do serviço de valorização, sem banco", (
   it("trava cada produto uma única vez em ordem estável", async () => {
     const tx = criarTx();
     await travarValorizacaoTx(banco(tx), ["b", "a", "b"]);
-    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
-    const chamada = tx.$executeRaw.mock.calls[0] as unknown[];
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(2);
+    expect(tx.$executeRaw.mock.calls[0]).toEqual([expect.arrayContaining([expect.stringContaining("travar_modo_estoque")])]);
+    const chamada = tx.$executeRaw.mock.calls[1] as unknown[];
     expect(chamada[1]).toEqual(expect.arrayContaining(["valorizacao-estoque:a", "valorizacao-estoque:b"]));
     expect(chamada[1]).toHaveLength(2);
     expect((chamada[0] as string[]).join("?")).toMatch(/SELECT DISTINCT hashtext\(k\).*ORDER BY h/);
@@ -117,6 +119,23 @@ describe("contraprovas independentes do serviço de valorização, sem banco", (
     const resultado = await planejarSaidaTx(banco(tx), { produtoId: "produto", propriedadeId: 1, data, quantidade: "2" });
     expect(resultado.valorTotal.toFixed(2)).toBe("105.00");
     expect(resultado.parcelas.map(p => [p.baseId, p.quantidade.toString(), p.valorTotal.toFixed(2)])).toEqual([["origem", "2", "105.00"]]);
+  });
+
+  it("retira do FIFO compartilhado e confere o período financeiro do sítio do fato", async () => {
+    const tx = criarTx();
+    tx.$queryRaw.mockResolvedValue([{ modo: "UNICO" }]);
+    configurarSaldo(tx, [base("aquisicao-no-sitio-1", "10", "100")], [movimento("10")]);
+    const resultado = await planejarSaidaTx(banco(tx), { produtoId: "produto", propriedadeId: 2, data, quantidade: D("4") });
+    expect(resultado.valorTotal.toString()).toBe("40");
+    expect(exigirPeriodoAberto).toHaveBeenCalledWith(tx, 2, data);
+    for (const [consulta] of tx.baseValorizacaoEstoque.findMany.mock.calls) {
+      expect(consulta.where).toMatchObject({ estoqueUnico: true });
+      expect(consulta.where).not.toHaveProperty("propriedadeId");
+    }
+    for (const [consulta] of tx.movimentoEstoque.findMany.mock.calls) {
+      expect(consulta.where).toMatchObject({ estoqueUnico: true });
+      expect(consulta.where).not.toHaveProperty("propriedadeId");
+    }
   });
 
   it("grupos divergentes não se compensam só porque o saldo total do produto fecha", async () => {

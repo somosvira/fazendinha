@@ -1,14 +1,26 @@
 import { Prisma } from "@prisma/client";
 import { baixarLeiteTx, estornarBaixaLeiteTx, saldosOrigensLeiteTx, valoresMovimentosLeiteTx } from "../../estoque/leite.js";
+import { modoEstoque } from "../../estoque/configuracao.js";
 import { travarValorizacaoTx } from "../../estoque/valorizacao.js";
 import { calcularAtribuicao } from "../nutricao/atribuicao.calc.js";
 import { RebanhoError } from "../rebanho/regras.js";
 import { planejarFornecimentoLeite } from "./nutricao.calc.js";
 import { aplicarReferenciaProvisoriaTx } from "./referencias.js";
 
-/** O ingrediente só entra no adaptador quando possui lastro próprio de produção V5; litros genéricos não bastam. */
-export async function ingredienteLeiteProducaoTx(tx: Prisma.TransactionClient, produtoId: string, propriedadeId: number) {
+async function ingredienteLeiteDoSitioTx(tx: Prisma.TransactionClient, produtoId: string, propriedadeId: number) {
   return !!await tx.entradaProducaoLeite.findFirst({ where: { movimento: { produtoId, propriedadeId } }, select: { id: true } });
+}
+
+async function origemIngredienteLeiteTx(tx: Prisma.TransactionClient, produtoId: string, propriedadeId: number) {
+  if (await ingredienteLeiteDoSitioTx(tx, produtoId, propriedadeId)) return "DO_SITIO";
+  if (await modoEstoque(tx) !== "UNICO") return null;
+  const producao = await tx.entradaProducaoLeite.findFirst({ where: { movimento: { produtoId } }, select: { id: true } });
+  return producao ? "DE_OUTRO_SITIO" : null;
+}
+
+/** Reconhece leite V5 no estoque único e conserva a exigência de origem local na retirada. */
+export async function ingredienteLeiteProducaoTx(tx: Prisma.TransactionClient, produtoId: string, propriedadeId: number) {
+  return (await origemIngredienteLeiteTx(tx, produtoId, propriedadeId)) !== null;
 }
 export async function origensNutricionaisLeiteTx(tx: Prisma.TransactionClient, propriedadeId: number, data: Date, travar = false) {
   const entradas = await tx.entradaProducaoLeite.findMany({ where: { status: "CONFIRMADA", movimento: { propriedadeId, status: "CONFIRMADO", data: { lte: data }, produto: { ativo: true, unidade: "L", rastrearPartidas: false } } },
@@ -24,8 +36,9 @@ export async function origensNutricionaisLeiteTx(tx: Prisma.TransactionClient, p
   return origens;
 }
 export async function previaLeiteNutricionalTx(tx: Prisma.TransactionClient, produtoId: string, propriedadeId: number, data: Date, quantidade: Prisma.Decimal) {
-  if (!await ingredienteLeiteProducaoTx(tx, produtoId, propriedadeId)) return null;
-  const origens = await origensNutricionaisLeiteTx(tx, propriedadeId, data);
+  const origem = await origemIngredienteLeiteTx(tx, produtoId, propriedadeId);
+  if (!origem) return null;
+  const origens = origem === "DO_SITIO" ? await origensNutricionaisLeiteTx(tx, propriedadeId, data) : [];
   const disponivel = origens.reduce((s,o) => s.plus(o.quantidade), new Prisma.Decimal(0));
   const efetivo = Prisma.Decimal.min(quantidade, disponivel);
   const plano = efetivo.gt(0) ? planejarFornecimentoLeite(origens, efetivo) : null;
@@ -35,7 +48,7 @@ export async function previaLeiteNutricionalTx(tx: Prisma.TransactionClient, pro
     composicaoPrevista: plano?.parcelas.map(o => ({ entradaId: o.entradaId, natureza: o.natureza, quantidadeLitros: o.quantidade.toFixed(3) })) ?? [] };
 }
 export async function baixarLeiteNutricionalTx(tx: Prisma.TransactionClient, input: { produtoId: string; propriedadeId: number; data: Date; quantidade: Prisma.Decimal; entradaIds: string[]; usuarioId: number | null; observacao: string }) {
-  if (!await ingredienteLeiteProducaoTx(tx, input.produtoId, input.propriedadeId)) throw new RebanhoError("VALIDACAO", "O ingrediente não tem produção leiteira V5 comprovada neste sítio");
+  if (!await ingredienteLeiteDoSitioTx(tx, input.produtoId, input.propriedadeId)) throw new RebanhoError("VALIDACAO", "O ingrediente não tem produção leiteira V5 comprovada neste sítio");
   const origens = await origensNutricionaisLeiteTx(tx, input.propriedadeId, input.data, true);
   if (!input.entradaIds.length || new Set(input.entradaIds).size !== input.entradaIds.length || input.entradaIds.some(id => !origens.some(o => o.entradaId === id)))
     throw new RebanhoError("CONFLITO", "Confira as origens de leite disponíveis neste sítio e data");

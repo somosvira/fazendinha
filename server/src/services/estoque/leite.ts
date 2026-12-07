@@ -105,7 +105,7 @@ export async function baixarLeiteTx(tx: Prisma.TransactionClient, input: {
   if (input.data > hojeFazendaDate()) throw new ValorizacaoError("VALIDACAO", "Não confirme consumo futuro de leite");
   await travarValorizacaoTx(tx, [input.produtoId]);
   await exigirPeriodoAberto(tx, input.propriedadeId, input.data);
-  const previa = await previaRetroatividadeTx(tx, input.produtoId, input.propriedadeId, input.data);
+  const previa = await previaRetroatividadeTx(tx, input.produtoId, input.propriedadeId, input.data, undefined, { porSitioFato: true });
   if (!previa.permitido) throw new ValorizacaoError("CONFLITO", previa.motivo!);
   const plano = await planejarBaixaLeiteTx(tx, { ...input, finalidade: input.origem === "PERDA" ? "DESCARTE" : "CONSUMO" });
   const movimento = await tx.movimentoEstoque.create({ data: { produtoId: input.produtoId, propriedadeId: input.propriedadeId,
