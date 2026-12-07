@@ -6,6 +6,7 @@ import { propriedadePrincipalId } from "../propriedade.js";
 import { modoEstoque } from "./configuracao.js";
 import { resolverApresentacaoEmbalagem } from "./embalagem.js";
 import { saldoPartidaTx } from "./partidas.js";
+import { transacaoEstoque } from "./transacao.js";
 import { converterQuantidade, mesmaBase } from "./unidades.js";
 import { travarUsosProduto } from "./usos.js";
 import {
@@ -250,7 +251,8 @@ export async function regularizarEmbalagemTx(tx: Db, entrada: Entrada, aplicar: 
   const { produtoId, revisaoEsperada, ...manifesto } = entrada;
   const solicitacaoHash = createHash("sha256").update(JSON.stringify({ produtoId, manifesto, destino })).digest("hex");
   await travarValorizacaoTx(tx, [produtoId]);
-  await travarUsosProduto(tx, [produtoId]);
+  const anterior = await tx.produto.findUniqueOrThrow({ where: { id: produtoId }, select: { produtoCatalogoId: true } });
+  await travarUsosProduto(tx, anterior.produtoCatalogoId ? [produtoId, anterior.produtoCatalogoId] : [produtoId]);
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pec-produto:${produtoId}`}))`;
   const auditoria = await tx.auditoriaFinanceira.findFirst({ where: { entidade: ENTIDADE, entidadeId: produtoId }, orderBy: { createdAt: "desc" } });
   const estadoAnterior = auditoria?.estadoPosterior as { revisao?: string; solicitacaoHash?: string } | null;
@@ -329,4 +331,10 @@ export async function regularizarEmbalagemTx(tx: Db, entrada: Entrada, aplicar: 
   const depois = { ...resultado, revisao, solicitacaoHash, sucesso: true, sucessorId, movimentos, manifesto };
   await auditar(tx, { entidade: ENTIDADE, entidadeId: produtoId, acao, motivo: entrada.referencia, usuarioId: entrada.usuarioId, antes: produto, depois });
   return depois;
+}
+
+export function regularizarEmbalagem(entrada: Entrada, aplicar: boolean, destino: string) {
+  // A conferência lê o estado confirmado pelos escritores que terminaram
+  // enquanto esta transação aguardava as travas de estoque e de uso.
+  return transacaoEstoque(tx => regularizarEmbalagemTx(tx, entrada, aplicar, destino), Prisma.TransactionIsolationLevel.ReadCommitted);
 }

@@ -91,19 +91,20 @@ export function rotuloEmbalagem(embalagem: ApresentacaoEmbalagem | undefined, qu
   return quantidade === 1 ? nome?.[0] ?? "embalagem" : nome?.[1] ?? "embalagens";
 }
 
-function quantidadeFormatada(valor: number, unidade: UnidadeMedida) {
-  return `${valor.toLocaleString("pt-BR", { maximumFractionDigits: 3 })} ${rotuloUnidade(unidade, valor)}`;
+function quantidadeFormatada(valor: number, unidade: UnidadeMedida, agruparMilhares = true) {
+  return `${valor.toLocaleString("pt-BR", { maximumFractionDigits: 3, useGrouping: agruparMilhares })} ${rotuloUnidade(unidade, valor)}`;
 }
 
-export function rotuloApresentacaoEmbalagem(embalagem: ApresentacaoEmbalagem): string {
+export function rotuloApresentacaoEmbalagem(embalagem: ApresentacaoEmbalagem, agruparMilhares = true): string {
   const rotulo = embalagem.rotulo?.trim();
   const nome = (rotulo && rotulos[rotulo.toLocaleLowerCase("pt-BR")]?.[0]) || rotulo || "Embalagem";
-  return `${nome.charAt(0).toLocaleUpperCase("pt-BR") + nome.slice(1)} de ${quantidadeFormatada(Number(embalagem.conteudo), embalagem.unidadeConteudo)}`;
+  return `${nome.charAt(0).toLocaleUpperCase("pt-BR") + nome.slice(1)} de ${quantidadeFormatada(Number(embalagem.conteudo), embalagem.unidadeConteudo, agruparMilhares)}`;
 }
 
 export function apresentacaoProduto(produto?: { apresentacao?: string | null; embalagemPropria?: ApresentacaoEmbalagem | null; origemCampos?: { apresentacao: "fazenda" | "catalogo" } } | null): string {
   if (produto?.embalagemPropria && (!produto.apresentacao || produto.origemCampos?.apresentacao === "catalogo"))
-    return rotuloApresentacaoEmbalagem(produto.embalagemPropria);
+    // O campo editável usa texto que também pode ser interpretado como apresentação pelo servidor.
+    return rotuloApresentacaoEmbalagem(produto.embalagemPropria, false);
   return produto?.apresentacao ?? "";
 }
 

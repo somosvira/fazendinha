@@ -196,9 +196,8 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
     return operacaoBase.itens.filter((item) => !item.animalId && (!composicao?.logistica || item.ordem <= composicao.itens.length)).map((item) => {
       const comercial = composicao?.itens.find((linha) => linha.ordem === item.ordem);
       const valorTotal = comercial?.bruto ?? item.valorTotal;
-      const totalEmCentavos = paraCentavos(valorTotal);
-      const preservarTotal = item.unidade === UNIDADE_EMBALAGEM && totalEmCentavos !== null
-        && Math.round(Number(item.quantidade) * Number(item.valorUnitario) * 100) !== totalEmCentavos;
+      // O preço unitário das embalagens pode ter sido derivado do total e arredondado.
+      const preservarTotal = item.unidade === UNIDADE_EMBALAGEM && valorTotal != null;
       return {
         elegivelDesconto: comercial?.elegivel, id: proximoId++, categoriaId: item.categoriaId ?? "", centroCustoId: item.centroCustoId ?? "",
         produtoId: item.produtoId ?? "", descricao: item.descricao, quantidade: item.quantidade, unidade: item.unidade,

@@ -347,10 +347,10 @@ it('no modo somente leitura não oferece salvar nem cadastro de catálogo', () =
 
 it("mostra a apresentação estruturada do produto manual e a preserva ao salvar outra informação", async () => {
   vi.clearAllMocks();
-  const produto = { ...produtoCriado, unidade: "ML" as const, apresentacao: null, embalagemPropria: { conteudo: "500", unidadeConteudo: "ML" as const, rotulo: "Frasco" } };
+  const produto = { ...produtoCriado, unidade: "ML" as const, apresentacao: null, embalagemPropria: { conteudo: "1500", unidadeConteudo: "ML" as const, rotulo: "Frasco" } };
   mocks.editarProduto.mockResolvedValue(produto);
   render(<FormProduto produto={produto} categorias={categorias} centros={[]} parceiros={[]} onSalvo={vi.fn()} onFechar={vi.fn()} />);
-  expect((screen.getByLabelText("Apresentação") as HTMLInputElement).value).toBe("Frasco de 500 mL");
+  expect((screen.getByLabelText("Apresentação") as HTMLInputElement).value).toBe("Frasco de 1500 mL");
   fireEvent.change(screen.getByLabelText("Nome do produto", { exact: false }), { target: { value: "Produto renomeado" } });
   fireEvent.click(screen.getByRole("button", { name: "Salvar produto" }));
   await waitFor(() => expect(mocks.editarProduto).toHaveBeenCalledOnce());

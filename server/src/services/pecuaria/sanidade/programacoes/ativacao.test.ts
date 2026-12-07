@@ -22,7 +22,14 @@ describe("ativação exige reavaliar a cobertura",()=>{it("invalida checkpoint d
  await ativarProgramacao("p",1,{revisao:previa.revisao,chavePrevia:previa.chavePrevia},9,new Date("2026-10-28T12:00:00Z"));
  expect(m.auditar).toHaveBeenCalledOnce();expect(m.auditar.mock.calls[0][0]).toBe(prisma);expect(m.auditar.mock.calls[0][1]).toMatchObject({usuarioId:9,acao:"ATIVACAO_CONFERIDA",entidadeId:"p"});
  const primeiraTrava=trava.mock.calls[0][0];
- expect(escrita).toHaveBeenCalledOnce();expect(trava).toHaveBeenCalledTimes(2);expect(("strings" in primeiraTrava?primeiraTrava.strings:primeiraTrava).join(" ")).toContain("pg_advisory_xact_lock");expect(String(trava.mock.calls[1][0])).toContain("avaliacao-alertas-sanidade");
+ const travaProduto = trava.mock.calls.find(([, chave]) => chave === "produto-usos:produto");
+ const indiceTravaLinha = trava.mock.calls.findIndex(([sql]) => String(sql).includes("FOR SHARE"));
+ expect(escrita).toHaveBeenCalledOnce();
+ expect(("strings" in primeiraTrava?primeiraTrava.strings:primeiraTrava).join(" ")).toContain("pg_advisory_xact_lock");
+ expect(travaProduto).toBeDefined();
+ expect(indiceTravaLinha).toBeGreaterThan(0);
+ expect(trava.mock.invocationCallOrder[indiceTravaLinha]).toBeLessThan(escrita.mock.invocationCallOrder[0]);
+ expect(String(trava.mock.calls.at(-1)?.[0])).toContain("avaliacao-alertas-sanidade");
  expect(sinal).toHaveBeenCalledWith(expect.objectContaining({update:expect.objectContaining({estado:"DESATUALIZADO",diaCoberto:null,cursor:null,versao:{increment:1}})}));
  expect(escrita.mock.invocationCallOrder[0]).toBeLessThan(sinal.mock.invocationCallOrder[0]);
 });});

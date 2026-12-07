@@ -33,6 +33,19 @@ it("encontra produto local sem exigir acentos", () => {
   fireEvent.change(screen.getByRole("searchbox", { name: "Buscar produto" }), { target: { value: "solucao" } });
   expect(screen.getByRole("radio", { name: /Solução/ })).toBeTruthy();
 });
+it("mostra a embalagem própria que será usada na entrada quando a apresentação textual vem do catálogo", async () => {
+  const adotado = {
+    ...local, unidade: "ML" as const, apresentacao: "Frasco 250 mL",
+    embalagemPropria: { conteudo: "500", unidadeConteudo: "ML" as const, rotulo: "Frasco" },
+    origemCampos: { nome: "catalogo", apresentacao: "catalogo", fabricante: "catalogo", classificacaoTecnica: "catalogo" } as const,
+  };
+  vi.mocked(buscarPaginaProdutos).mockResolvedValue({ itens: [adotado], total: 1, pagina: 1, porPagina: 10 });
+  render(<SeletorProdutoCatalogo rotulo="Produto" value={null} destino="estoque" onChange={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Produto" }));
+  fireEvent.click(await screen.findByRole("radio", { name: /Produto local.*Frasco de 500 mL/ }));
+  expect(within(screen.getByRole("region", { name: "Resumo do produto selecionado" })).getByText("Frasco de 500 mL")).toBeTruthy();
+  expect(screen.queryByText("Frasco 250 mL")).toBeNull();
+});
 it("confirma explicitamente o catálogo e conserva busca ao trocar de aba", async () => {
   const mudou = vi.fn(); render(<Montado aoMudar={mudou} />); fireEvent.click(screen.getByRole("button", { name: "Produto do item 1" }));
   fireEvent.change(screen.getByRole("searchbox", { name: "Buscar produto" }), { target: { value: "ref" } });

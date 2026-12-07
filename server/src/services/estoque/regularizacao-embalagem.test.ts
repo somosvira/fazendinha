@@ -9,7 +9,7 @@ import { estornarOperacao } from "../financeiro/operacoes.js";
 import { estornarMovimentoTx, listarMovimentos } from "./estoque.js";
 import { transacaoEstoque } from "./transacao.js";
 import {
-  converterEmbalagemConferida, entradaRegularizacaoEmbalagem, regularizarEmbalagemTx, unidadeRegularizacaoEmbalagem,
+  converterEmbalagemConferida, entradaRegularizacaoEmbalagem, regularizarEmbalagem, regularizarEmbalagemTx, unidadeRegularizacaoEmbalagem,
 } from "./regularizacao-embalagem.js";
 import { coberturaSaldoTx, planejarSaidaTx, registrarEntradaValorizadaTx, travarValorizacaoTx } from "./valorizacao.js";
 
@@ -47,6 +47,12 @@ describe("regularização de embalagem", () => {
 });
 
 const testeComBanco = process.env.PECUARIA_DB_INTEGRATION === "1" ? it : it.skip;
+function sinalDeTransacao() {
+  let sinalizar!: () => void;
+  const esperar = new Promise<void>(resolve => { sinalizar = resolve; });
+  return { esperar, sinalizar };
+}
+
 testeComBanco.each([false, true])("reconcilia 4 frascos, 400 mL e R$ 408 no razão do estoque (lote: %s)", async rastrearPartidas => {
   exigirBancoIntegracaoPecuaria();
   const desfazerFixture = new Error("Fim da fixture, reverter a transação.");
@@ -127,42 +133,63 @@ testeComBanco("o corte invalida um estorno com snapshot anterior e impede devolv
   exigirBancoIntegracaoPecuaria();
   const data = new Date(new Date().toISOString().slice(0, 10));
   const marca = randomUUID();
-  const { sitio, produto, venda, saida } = await transacaoEstoque(async tx => {
+  const { sitio, produto, venda, saida, outraSaida } = await transacaoEstoque(async tx => {
     const sitio = await tx.propriedade.create({ data: { nome: `Estorno após reclassificação ${marca}` } });
     const produto = await tx.produto.create({ data: { nome: `Frascos para estornar ${marca}`, unidade: "UN" } });
     await travarValorizacaoTx(tx, [produto.id]);
     await criarEntradaValorizadaFixtureTx(tx, { data: { propriedadeId: sitio.id, produtoId: produto.id, data,
-      quantidade: 5, custoUnitario: 102, valorTotal: 510, tipo: "ENTRADA", origem: "INVENTARIO_INICIAL" } });
+      quantidade: 6, custoUnitario: 102, valorTotal: 612, tipo: "ENTRADA", origem: "INVENTARIO_INICIAL" } });
     const venda = await tx.operacao.create({ data: { propriedadeId: sitio.id, data, tipo: "VENDA", status: "CONFIRMADA",
       descricao: "Venda anterior ao corte", valorTotal: 102 } });
     const saida = await criarSaidaValorizadaFixtureTx(tx, { data: { propriedadeId: sitio.id, produtoId: produto.id,
       operacaoId: venda.id, data, quantidade: 1, tipo: "SAIDA", origem: "CONSUMO_DIRETO" } }, []);
-    return { sitio, produto, venda, saida };
+    const outraSaida = await criarSaidaValorizadaFixtureTx(tx, { data: {
+      propriedadeId: sitio.id, produtoId: produto.id, data, quantidade: 1, tipo: "SAIDA", origem: "CONSUMO_DIRETO",
+    } }, []);
+    return { sitio, produto, venda, saida, outraSaida };
   });
   try {
     const destino = "banco-ci-estoque";
     const entrada = entradaRegularizacaoEmbalagem.parse({ ...dadosTecnicos, produtoId: produto.id, unidadeAnterior: "UN",
       data: data.toISOString().slice(0, 10), nomeSucessor: `Frascos medidos em mL ${marca}`, unidadeConteudo: "ML", conteudo: "100",
       saldos: [{ propriedadeId: sitio.id, quantidade: "4", valor: "408.00" }] });
-    const previa = await transacaoEstoque(tx => regularizarEmbalagemTx(tx, entrada, false, destino));
-    let sinalizarSnapshot!: () => void;
-    const snapshotAberto = new Promise<void>(resolve => { sinalizarSnapshot = resolve; });
-    let sinalizarCorte!: () => void;
-    const corteConfirmado = new Promise<void>(resolve => { sinalizarCorte = resolve; });
+    const primeiraPrevia = await regularizarEmbalagem(entrada, false, destino);
+    const estoqueLido = sinalDeTransacao();
+    const estornoConfirmado = sinalDeTransacao();
+    const tentativaComPreviaAntiga = transacaoEstoque(async tx => {
+      expect((await coberturaSaldoTx(tx, produto.id, sitio.id, data)).fisico.toString()).toBe("4");
+      estoqueLido.sinalizar();
+      await estornoConfirmado.esperar;
+      return regularizarEmbalagemTx(tx, { ...entrada, revisaoEsperada: primeiraPrevia.revisao }, true, destino);
+    }, Prisma.TransactionIsolationLevel.ReadCommitted).then(() => null, erro => erro);
+    try {
+      await Promise.race([estoqueLido.esperar, tentativaComPreviaAntiga.then(erro => { throw erro; })]);
+      await transacaoEstoque(tx => estornarMovimentoTx(tx, outraSaida.id), Prisma.TransactionIsolationLevel.ReadCommitted);
+    } finally {
+      estornoConfirmado.sinalizar();
+    }
+    expect(await tentativaComPreviaAntiga).toMatchObject({ message: expect.stringContaining("saldo valorizado") });
+    expect(await prisma.produto.findUnique({ where: { produtoAnteriorEmbalagemId: produto.id } })).toBeNull();
+    await transacaoEstoque(tx => criarSaidaValorizadaFixtureTx(tx, { data: {
+      propriedadeId: sitio.id, produtoId: produto.id, data, quantidade: 1, tipo: "SAIDA", origem: "CONSUMO_DIRETO",
+    } }, []));
+    const previa = await regularizarEmbalagem(entrada, false, destino);
+    const snapshotAberto = sinalDeTransacao();
+    const corteConfirmado = sinalDeTransacao();
     const estornoConcorrente = prisma.$transaction(async tx => {
       await tx.produto.findUniqueOrThrow({ where: { id: produto.id } });
-      sinalizarSnapshot();
-      await corteConfirmado;
+      snapshotAberto.sinalizar();
+      await corteConfirmado.esperar;
       return estornarMovimentoTx(tx, saida.id);
     }, { isolationLevel: "Serializable", timeout: 15_000 }).then(
       () => ({ concluido: true } as const), erro => ({ concluido: false, erro } as const));
     try {
-      await Promise.race([snapshotAberto, estornoConcorrente.then(resultado => {
+      await Promise.race([snapshotAberto.esperar, estornoConcorrente.then(resultado => {
         throw resultado.concluido ? new Error("O estorno não aguardou o corte.") : resultado.erro;
       })]);
-      await transacaoEstoque(tx => regularizarEmbalagemTx(tx, { ...entrada, revisaoEsperada: previa.revisao }, true, destino));
+      await regularizarEmbalagem({ ...entrada, revisaoEsperada: previa.revisao }, true, destino);
     } finally {
-      sinalizarCorte();
+      corteConfirmado.sinalizar();
     }
     const falhaConcorrente = await estornoConcorrente;
     expect(!falhaConcorrente.concluido && conflitoTransacaoValidada(falhaConcorrente.erro)).toBe(true);
@@ -170,6 +197,7 @@ testeComBanco("o corte invalida um estorno com snapshot anterior e impede devolv
     await expect(transacaoEstoque(tx => estornarMovimentoTx(tx, saida.id))).rejects.toMatchObject(bloqueio);
     await expect(estornarOperacao(venda.id, "Devolução", { propriedadeId: sitio.id })).rejects.toMatchObject(bloqueio);
     await expect(prisma.produto.update({ where: { id: produto.id }, data: { ativo: true } })).rejects.toThrow();
+    await expect(prisma.produto.update({ where: { id: produto.id }, data: { unidade: "ML" } })).rejects.toThrow();
     await expect(transacaoEstoque(async tx => {
       await travarValorizacaoTx(tx, [produto.id]);
       return tx.movimentoEstoque.create({ data: { produtoId: produto.id, propriedadeId: sitio.id, data,

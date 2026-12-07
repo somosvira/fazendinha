@@ -41,10 +41,10 @@ CREATE FUNCTION public.proteger_reativacao_produto_reclassificado_v1() RETURNS t
 LANGUAGE plpgsql
 AS $$
 BEGIN
-  IF NEW.ativo AND NOT OLD.ativo AND EXISTS (
+  IF (NEW.ativo AND NOT OLD.ativo OR NEW.unidade IS DISTINCT FROM OLD.unidade) AND EXISTS (
     SELECT 1 FROM public."Produto" WHERE "produtoAnteriorEmbalagemId" = NEW.id
   ) THEN
-    RAISE EXCEPTION 'O estoque deste cadastro foi reclassificado. Use o produto que recebeu seu saldo.'
+    RAISE EXCEPTION 'O cadastro anterior conserva sua unidade e situação histórica. Use o produto que recebeu seu saldo.'
       USING ERRCODE = '23514', CONSTRAINT = 'Produto_reativacao_predecessor_embalagem';
   END IF;
   RETURN NEW;
@@ -52,7 +52,7 @@ END;
 $$;
 
 CREATE TRIGGER "Produto_reativacao_predecessor_embalagem"
-BEFORE UPDATE OF ativo ON public."Produto"
+BEFORE UPDATE OF ativo, unidade ON public."Produto"
 FOR EACH ROW EXECUTE FUNCTION public.proteger_reativacao_produto_reclassificado_v1();
 
 COMMIT;

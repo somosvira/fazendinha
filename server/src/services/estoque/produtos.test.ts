@@ -266,6 +266,18 @@ describe("troca de unidade com movimento/dieta registrados", () => {
     expect(mocks.produtoUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ unidade: "SC" }) }));
   });
 
+  it("protege unidade e situação histórica do predecessor mesmo sem movimentos nem itens financeiros", async () => {
+    mocks.produtoFindUnique.mockResolvedValue({ ...base, ativo: false, unidade: "UN", fornecedores: [], centrosCusto: [],
+      sucessorEmbalagem: { id: uid(20), nome: "Ração em gramas" } });
+    await expect(atualizarProduto(uid(1), { unidade: "G" }, 9)).rejects.toMatchObject({ code: "CONFLITO", campo: "unidade" });
+    await expect(atualizarProduto(uid(1), { ativo: true }, 9)).rejects.toMatchObject({ code: "CONFLITO", campo: "ativo" });
+    expect(mocks.movimentoCount).not.toHaveBeenCalled();
+    expect(mocks.produtoUpdate).not.toHaveBeenCalled();
+
+    await atualizarProduto(uid(1), { nome: "Ração anterior", unidade: "UN" }, 9);
+    expect(mocks.produtoUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ nome: "Ração anterior", unidade: "UN" }) }));
+  });
+
   it("produto com movimento de estoque não pode trocar de unidade", async () => {
     mocks.produtoFindUnique.mockResolvedValue({ ...base, unidade: "KG", fornecedores: [], centrosCusto: [] });
     mocks.movimentoCount.mockResolvedValue(3);

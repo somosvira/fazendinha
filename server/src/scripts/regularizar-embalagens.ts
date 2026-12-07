@@ -2,8 +2,7 @@ import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { env } from "../env.js";
-import { diagnosticarEmbalagensTx, entradaRegularizacaoEmbalagem, regularizarEmbalagemTx } from "../services/estoque/regularizacao-embalagem.js";
-import { transacaoEstoque } from "../services/estoque/transacao.js";
+import { diagnosticarEmbalagensTx, entradaRegularizacaoEmbalagem, regularizarEmbalagem } from "../services/estoque/regularizacao-embalagem.js";
 
 async function executar() {
   const [modo, arquivo, ...extras] = process.argv.slice(2);
@@ -30,7 +29,7 @@ async function executar() {
   const manifestoAplicavel = [];
   for (const entrada of manifesto) {
     try {
-      const resultado = await transacaoEstoque(tx => regularizarEmbalagemTx(tx, entrada, modo === "--aplicar", destino));
+      const resultado = await regularizarEmbalagem(entrada, modo === "--aplicar", destino);
       resultados.push(resultado);
       if (modo === "--prever") manifestoAplicavel.push({ ...entrada, revisaoEsperada: resultado.revisao });
     } catch (erro) {
