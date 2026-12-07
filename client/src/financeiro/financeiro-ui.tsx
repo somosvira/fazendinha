@@ -361,7 +361,9 @@ function ListaMovelColunas<T>({ colunas, principal, itens, chaveDe, onAbrir, pod
     const selos = conteudos(noTitulo, item);
     const botoes = conteudos(acoes, item);
     const inicio = conteudos(antes, item);
-    const comIcone = !!(iconeDe?.(item) ?? icone);
+    // No celular, só o ícone que distingue itens (iconeDe) aparece; o mesmo ícone
+    // repetido em toda linha só tomaria espaço do texto.
+    const comIcone = !!iconeDe?.(item);
     const painel = detalhe ? detalhe.conteudo(item) : null;
     const comDetalhe = temConteudo(painel);
     const aberto = comDetalhe && estadoDetalhe.aberto(item);
@@ -373,7 +375,7 @@ function ListaMovelColunas<T>({ colunas, principal, itens, chaveDe, onAbrir, pod
       {inicio.length > 0 && <div className="fin-lista-movel-inicio">{inicio.map(({ c, conteudo }) => <div key={c.chave}>{conteudo}</div>)}</div>}
       <div className="fin-lista-movel-corpo" data-abre={abre || undefined} data-com-icone={comIcone || undefined}
         {...(abre ? { onClick: () => onAbrir!(item), tabIndex: 0, onKeyDown: (e: React.KeyboardEvent) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onAbrir!(item); } } } : {})}>
-        <div className="fin-lista-movel-titulo fin-lista-movel-titulo-livre"><ComIconeItem item={item} icone={icone} iconeDe={iconeDe}>{selos.length > 0 ? <div className="fin-lista-movel-titulo-linha"><div className="min-w-0">{principal.celula(item)}</div>{selos.map(({ c, conteudo }) => <span key={c.chave} className="fin-lista-movel-selo">{conteudo}</span>)}</div> : principal.celula(item)}</ComIconeItem></div>
+        <div className="fin-lista-movel-titulo fin-lista-movel-titulo-livre"><ComIconeItem item={item} iconeDe={iconeDe}>{selos.length > 0 ? <div className="fin-lista-movel-titulo-linha"><div className="min-w-0">{principal.celula(item)}</div>{selos.map(({ c, conteudo }) => <span key={c.chave} className="fin-lista-movel-selo">{conteudo}</span>)}</div> : principal.celula(item)}</ComIconeItem></div>
         {comValor ? <div className="fin-lista-movel-valor">{conteudoValor}</div> : blocoBotoes}
         {linhaResumo.length > 0 && <p className="fin-lista-movel-resumo">{linhaResumo.map(({ c, conteudo }, i) => <Fragment key={c.chave}>{i > 0 && <span aria-hidden="true"> · </span>}<span>{conteudo}</span></Fragment>)}</p>}
         {pares.length > 0 && (editavel
