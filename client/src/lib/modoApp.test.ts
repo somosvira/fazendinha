@@ -44,12 +44,12 @@ describe("modo app do celular", () => {
     expect(document.head.querySelector('link[rel="manifest"]')?.getAttribute("href")).toBe("/pwa/manifest.webmanifest");
   });
 
-  it("libera só Financeiro, Estoque e o assistente recortado, mesmo para o dono", () => {
+  it("libera só a consulta do Financeiro (sem configurações nem formulários de criação), do Estoque e o assistente recortado, mesmo para o dono", () => {
     definirModoAppParaTeste(true);
-    for (const caminho of ["/financeiro", "/financeiro/operacoes/nova", "/financeiro/contas", "/financeiro/balanco", "/financeiro/relatorios", "/financeiro/configuracoes", "/estoque", "/estoque/produtos/abc", "/assistente"]) {
+    for (const caminho of ["/financeiro", "/financeiro/operacoes", "/financeiro/contas", "/financeiro/balanco", "/financeiro/relatorios", "/estoque", "/estoque/produtos/abc", "/assistente"]) {
       expect(podeAcessarCaminho(dono, caminho), caminho).toBe(true);
     }
-    for (const caminho of ["/pecuaria/rebanho", "/leiloes/arremates", "/gerencial", "/metas", "/configuracoes", "/acessos", "/configuracoes/sitios", "/configuracoes/pecuaria/rebanho/categorias"]) {
+    for (const caminho of ["/financeiro/configuracoes", "/financeiro/configuracoes/categorias", "/financeiro/operacoes/nova", "/financeiro/relatorios/novo", "/pecuaria/rebanho", "/leiloes/arremates", "/gerencial", "/metas", "/configuracoes", "/acessos", "/configuracoes/sitios", "/configuracoes/pecuaria/rebanho/categorias"]) {
       expect(podeAcessarCaminho(dono, caminho), caminho).toBe(false);
     }
     expect(paginaInicialAutorizada(dono)).toBe("/financeiro");

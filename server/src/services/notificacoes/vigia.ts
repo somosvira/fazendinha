@@ -8,7 +8,7 @@ import { listarSaldos } from "../estoque/estoque.js";
 import { rotuloUnidade } from "../estoque/unidades.js";
 import { propriedadePrincipalId } from "../propriedade.js";
 import {
-  destinoDoAviso, montarAvisos, moeda, podeReceber, quantidade,
+  destinoComFoco, destinoDoAviso, montarAvisos, moeda, podeReceber, quantidade,
   ROTULO_OPERACAO, ROTULO_ORIGEM_ESTOQUE, ROTULO_TRANSACAO,
   type Aviso, type Destinatario, type Fato,
 } from "./mensagens.js";
@@ -68,8 +68,8 @@ async function fatosFinanceiro(db: Db, desde: Date, jaAvisados: (chaves: string[
       const sobre = o.descricao || o.parceiro?.nome;
       const rotulo = ROTULO_OPERACAO[o.tipo] ?? "Operação";
       fatos.push(r.acao === "CANCELADA"
-        ? { ...base, titulo: `${rotulo} cancelada · ${moeda(o.valorTotal)}`, corpo: `${quem} cancelou a operação #${o.numero}${sobre ? `: ${sobre}` : ""}`, url: `/financeiro/operacoes/${o.id}` }
-        : { ...base, titulo: `${rotulo} · ${moeda(o.valorTotal)}`, corpo: `${quem} lançou a operação #${o.numero}${sobre ? `: ${sobre}` : ""}`, url: `/financeiro/operacoes/${o.id}` });
+        ? { ...base, titulo: `${rotulo} cancelada · ${moeda(o.valorTotal)}`, corpo: `${quem} cancelou a operação #${o.numero}${sobre ? `: ${sobre}` : ""}`, url: destinoComFoco(`/financeiro/operacoes/${o.id}`, "operacao") }
+        : { ...base, titulo: `${rotulo} · ${moeda(o.valorTotal)}`, corpo: `${quem} lançou a operação #${o.numero}${sobre ? `: ${sobre}` : ""}`, url: destinoComFoco(`/financeiro/operacoes/${o.id}`, "operacao") });
     } else if (r.entidade === "CompromissoFinanceiro") {
       const c = comp.get(r.entidadeId);
       if (!c) continue;
@@ -80,7 +80,7 @@ async function fatosFinanceiro(db: Db, desde: Date, jaAvisados: (chaves: string[
         ...base,
         titulo: `${c.tipo === "RECEBER" ? "Recebimento" : "Pagamento"}${depois.valor != null ? ` · ${moeda(depois.valor)}` : ""}`,
         corpo: `${quem} ${c.tipo === "RECEBER" ? "recebeu" : "pagou"} a operação #${c.operacao.numero}${parcela}${sobre ? `: ${sobre}` : ""}`,
-        url: `/financeiro/operacoes/${c.operacao.id}`,
+        url: destinoComFoco(`/financeiro/operacoes/${c.operacao.id}`, `compromisso-${c.id}`),
       });
     } else {
       const t = tr.get(r.entidadeId);
@@ -93,7 +93,7 @@ async function fatosFinanceiro(db: Db, desde: Date, jaAvisados: (chaves: string[
         titulo: `${rotulo} · ${moeda(t.valorTotal)}`,
         corpo: `${quem} ${verbo} ${r.acao === "ESTORNADA" ? "um lançamento" : rotulo.toLowerCase()}${sobre ? `: ${sobre}` : ""}`,
         ...(!t.operacaoId && t.semMovimentoConta ? { avulsoGastos: { id: t.id, propriedadeId: t.propriedadeId, permiteBalanco: t.propriedade.ativo && t.propriedade.modoFinanceiro === "GASTOS" } } : {}),
-        url: t.operacaoId ? `/financeiro/operacoes/${t.operacaoId}` : "/financeiro/contas",
+        url: t.operacaoId ? destinoComFoco(`/financeiro/operacoes/${t.operacaoId}`, `transacao-${t.id}`) : "/financeiro/contas",
       });
     }
   }
@@ -128,7 +128,7 @@ function fatosEstoque(movimentos: MovimentoNovo[], avisados: Set<string>): Fato[
         autorNome: autor,
         titulo: `Estoque · ${m.produto.nome}`,
         corpo: `${autor ?? "Alguém"} registrou ${sentido} de ${quantidade(m.quantidade.abs(), rotuloUnidade(m.produto.unidade))}${origem ? ` (${origem})` : ""}`,
-        url: `/estoque/produtos/${m.produto.id}`,
+        url: destinoComFoco(`/estoque/produtos/${m.produto.id}`, `movimento-${m.id}`, { aba: "movimentos" }),
       };
     });
 }
@@ -170,7 +170,7 @@ export async function fatosMinimo(db: Db, movimentos: { propriedadeId: number | 
         autorNome: null,
         titulo: `Acabando: ${s.nome}${sitio ? ` (${sitio})` : ""}`,
         corpo: `Restam ${quantidade(s.saldo, rotuloUnidade(s.unidade))}; o mínimo é ${quantidade(s.minimoEstoque, rotuloUnidade(s.unidade))}`,
-        url: `/estoque/produtos/${s.produtoId}`,
+        url: destinoComFoco(`/estoque/produtos/${s.produtoId}`, "saldo"),
       });
     }
   }

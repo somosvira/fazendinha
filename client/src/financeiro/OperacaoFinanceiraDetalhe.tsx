@@ -5,6 +5,8 @@ import "./operacao-detalhe.css";
 import { ROTULO_UNIDADE_PRECO } from "./lib/compra-animais";
 import { PageHeader, TabelaFinanceira } from "./financeiro-ui";
 import { podeVerValoresFinanceiros } from "./permissoes";
+import { modoAppAtivo } from "../lib/modoApp";
+import { useFocoDaUrl } from "../lib/focoDaUrl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, ArrowUpDown, ChevronRight, CalendarDays, Tag, Building2, Layers, CircleAlert, Download, FilePenLine, FileText, LoaderCircle, Package, Paperclip, Stethoscope } from "lucide-react";
 import { anexarDocumentoOperacao, estornarOperacao, estornarTransacao, obterOperacao, type ConfiguracoesFinanceiras, type CoberturaModosFinanceiros, type DocumentoFinanceiro, type ItemOperacao, type Compromisso, type Operacao, type TransacaoOperacao, type TransferenciaOperacao, type PontaTransferencia } from "./novo-api";
@@ -116,6 +118,8 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
   const podeLancar = permiteLancar && podeVerValores;
   const valorVisivel = (valor: Parameters<typeof brl>[0]) => brl(podeVerValores ? valor : null);
   const [registro, setOperacao] = useState<Operacao | null>(null);
+  // Aviso do celular: `?foco=` destaca a operação, a parcela ou a transação.
+  useFocoDaUrl(!!registro);
   const privacidade = usePrivacidadeFinanceira();
   const revisaoAtual = revisaoFinanceira(privacidade);
   const revisaoEscopo = useRef(0);
@@ -274,10 +278,10 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
         {operacao.corrigeOperacao && <Button variant="ghost" onClick={() => onAbrir(operacao.corrigeOperacao!.id)} className="mt-2 h-auto whitespace-normal p-0 text-xs font-semibold text-primary">Correção da {codigoOperacao(operacao.corrigeOperacao.numero)}</Button>}
         {operacao.correcoes?.map(correcao => <Button variant="ghost" key={correcao.id} onClick={() => onAbrir(correcao.id)} className="mt-2 h-auto whitespace-normal p-0 block text-xs font-semibold text-primary">Corrigida pela {codigoOperacao(correcao.numero)}</Button>)}
       </PageHeader>
-      <div className="fin-ficha-resumo">
+      <div className="fin-ficha-resumo" data-ancora="operacao">
         <dl className="fin-ficha-metadados">
           <div><dt>Tipo de operação</dt><dd><Package size={18} aria-hidden />{TIPO_OPERACAO[operacao.tipo]}</dd></div>
-          <div><dt>Parceiro</dt><dd><Building2 size={18} aria-hidden />{operacao.parceiro ? <a href={`/financeiro/configuracoes?${new URLSearchParams({ aba: "parceiros", parceiro: operacao.parceiro.id })}`}>{operacao.parceiro.nome}</a> : "Sem parceiro"}</dd></div>
+          <div><dt>Parceiro</dt><dd><Building2 size={18} aria-hidden />{operacao.parceiro ? modoAppAtivo() ? operacao.parceiro.nome : <a href={`/financeiro/configuracoes?${new URLSearchParams({ aba: "parceiros", parceiro: operacao.parceiro.id })}`}>{operacao.parceiro.nome}</a> : "Sem parceiro"}</dd></div>
           {precoCombinado && <div><dt>Preço combinado</dt><dd><Tag size={18} aria-hidden />{precoCombinado}</dd></div>}
           {operacao.centroCusto?.nome && <div><dt>{algumItemComCentroProprio ? "Centro padrão" : "Centro de custo"}</dt><dd><Layers size={18} aria-hidden />{operacao.centroCusto.nome}</dd></div>}
           <div><dt>Categoria</dt><dd><Tag size={18} aria-hidden />{operacao.categoriaNome ?? (() => { const doItens = [...new Set(operacao.itens.map(i => i.categoriaNome).filter(Boolean))]; return doItens.length === 1 ? doItens[0] : doItens.length > 1 ? `${doItens.length} categorias nos itens` : "Sem categoria"; })()}</dd></div>
@@ -317,7 +321,7 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
             : gastouSemConta ? numero : parcial || cancelado ? "Valor da parcela" : receber ? "A receber" : "A pagar";
           const restante = compromisso.saldoExigivel ?? (cancelado ? null : compromisso.saldoPendente);
           const valor = gastouSemConta || parcial || cancelado ? compromisso.valorOriginal : compromisso.saldoExigivel;
-          return <button type="button" key={compromisso.id} className="fin-ficha-parcela" data-situacao={compromisso.status} data-tipo={compromisso.tipo} onClick={() => setCompromissoAberto(compromisso)}>
+          return <button type="button" key={compromisso.id} data-ancora={`compromisso-${compromisso.id}`} className="fin-ficha-parcela" data-situacao={compromisso.status} data-tipo={compromisso.tipo} onClick={() => setCompromissoAberto(compromisso)}>
             <span className="fin-ficha-parcela-resumo">
               <span><span className="fin-ficha-parcela-tipo">{titulo}</span><strong className="fin-ficha-parcela-valor">{valorVisivel(valor)}</strong></span>
               <StatusDetalhe status={compromisso.status} rotulo={gastouSemConta && compromisso.status === "LIQUIDADO" ? receber ? "Recebida" : "Paga" : undefined} />
@@ -341,7 +345,7 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
       </section>}
 
       {operacao.transacoes.length > 0 && <section data-fin-tom="info" className="fin-operacao-secao min-w-0"><h2 className="flex items-center gap-3 text-base font-semibold text-ink"><span className="fin-section-icon"><ArrowUpDown aria-hidden /></span>Histórico financeiro<span className="fin-ficha-contagem" aria-hidden>{operacao.transacoes.length}</span></h2>
-        <TabelaFinanceira rotulo="Transações da operação" itens={operacao.transacoes} chaveDe={t => t.id} compacta colunas={[
+        <TabelaFinanceira rotulo="Transações da operação" itens={operacao.transacoes} chaveDe={t => t.id} ancoraDe={t => `transacao-${t.id}`} compacta colunas={[
           { chave: "transacao", titulo: "Transação", principal: true, larguraMinima: 150, celula: t => <strong>{t.tipo === "PAGAMENTO" ? "Pagamento" : t.tipo === "RECEBIMENTO" ? "Recebimento" : t.tipo === "REVERSAO" ? "Estorno" : TIPOS_TRANSACAO[t.tipo] ?? t.tipo} #{t.seq}</strong> },
           { chave: "data", titulo: "Data", larguraMinima: 110, celula: t => dataBR(t.data ?? operacao.data) },
           { chave: "forma", titulo: "Forma", larguraMinima: 120, celula: t => t.formaPagamento ? FORMAS_PAGAMENTO[t.formaPagamento] ?? t.formaPagamento : "—" },

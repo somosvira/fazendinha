@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { destinoDoAviso, montarAvisos, moeda, podeReceber, podeVerTipo, type Destinatario, type Fato } from "./mensagens.js";
+import { destinoComFoco, destinoDoAviso, montarAvisos, moeda, podeReceber, podeVerTipo, type Destinatario, type Fato } from "./mensagens.js";
 
 const marco: Destinatario = { id: 1, dono: true, areas: [], flags: [], desligadas: [] };
 const fato = (n: number, extra: Partial<Fato> = {}): Fato => ({
@@ -97,4 +97,9 @@ describe("tipo do aviso na caixa", () => {
     expect(podeVerTipo({ dono: false, areas: ["financeiro"], flags: [] }, "estoque")).toBe(true);
     expect(podeVerTipo({ dono: false, areas: [], flags: [] }, "estoqueMinimo")).toBe(false);
   });
+});
+
+it("abre a tela do aviso com o item em foco", () => {
+  expect(destinoComFoco("/financeiro/operacoes/abc", "compromisso-9")).toBe("/financeiro/operacoes/abc?foco=compromisso-9");
+  expect(destinoComFoco("/estoque/produtos/p1", "movimento-3", { aba: "movimentos" })).toBe("/estoque/produtos/p1?aba=movimentos&foco=movimento-3");
 });
