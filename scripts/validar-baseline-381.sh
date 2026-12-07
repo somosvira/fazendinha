@@ -114,3 +114,51 @@ fi
 grep -F "Identidade de raça conflitante" "$base/conflito.log" > /dev/null
 dump_dados "$url_antiga" > "$base/depois-conflito.sql"
 diff -u "$base/antes-conflito.sql" "$base/depois-conflito.sql"
+
+# A expansão pública deve aceitar o mesmo legado que a carga original e preservar
+# integralmente as referências e vínculos já instalados, inclusive os do DADOS777.
+expansao=server/prisma/migrations/20261207190000_expansao_catalogo_publico/migration.sql
+psql "$url_antiga" -v ON_ERROR_STOP=1 <<'SQL'
+UPDATE public."Produto" p
+SET "produtoCatalogoId" = c.id, "nomeAlterado" = true
+FROM public."ProdutoCatalogo" c
+WHERE p.id='fixture-produto' AND c.fonte='IDEAGRI_DADOS000' AND c."codigoOrigem"='1000';
+SQL
+test "$(psql "$url_antiga" -XAt -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM public."Produto" WHERE id = '\''fixture-produto'\'' AND "produtoCatalogoId" IS NOT NULL')" = 1
+snapshot_protegido > "$base/protegido-antes-expansao"
+snapshot_catalogo "$url_antiga" "(to_jsonb(t) - 'servico')::text" | LC_ALL=C sort > "$base/catalogo-antes-expansao"
+
+psql "$url_antiga" -v ON_ERROR_STOP=1 -f "$expansao" > /dev/null
+psql "$url_antiga" -v ON_ERROR_STOP=1 <<'SQL'
+DO $catalogo$
+BEGIN
+ IF (SELECT count(*) FROM public."ProdutoCatalogo" WHERE fonte='IDEAGRI_DADOS000' AND ativo) <> 10120
+ OR (SELECT count(*) FROM public."ProdutoCatalogo" WHERE fonte='IDEAGRI_DADOS777' AND ativo) <> 7
+ OR (SELECT count(*) FROM public."ProdutoCatalogo" WHERE fonte='IDEAGRI_DADOS000' AND servico) <> 1
+ OR NOT EXISTS (SELECT 1 FROM public."ProdutoCatalogo" WHERE fonte='IDEAGRI_DADOS000'
+   AND "codigoOrigem"='11123' AND servico AND nome='Agenda macro' AND "unidadeSugerida"='UN')
+ OR (SELECT count(*) FROM public."ProdutoCatalogoPrincipioAtivo" l
+     JOIN public."ProdutoCatalogo" p ON p.id=l."produtoCatalogoId"
+     WHERE p.fonte='IDEAGRI_DADOS000' AND p."versaoCatalogo"=2) <> 8394
+ OR NOT EXISTS (
+   SELECT 1 FROM public."ProdutoCatalogo" p
+   JOIN public."FabricanteProduto" f ON f.id=p."fabricanteId"
+   JOIN public."ClassificacaoTecnicaProduto" c ON c.id=p."classificacaoTecnicaId"
+   JOIN public."ProdutoCatalogoPrincipioAtivo" l ON l."produtoCatalogoId"=p.id
+   JOIN public."PrincipioAtivo" a ON a.id=l."principioAtivoId"
+   WHERE p.fonte='IDEAGRI_DADOS000' AND p."codigoOrigem"='3578' AND p.apresentacao='Balde 20 l'
+     AND c.nome='Adjuvantes/Inseticidas' AND a."codigoOrigem"='561'
+ )
+ THEN RAISE EXCEPTION 'Expansão pública do catálogo incompleta ou divergente'; END IF;
+END
+$catalogo$;
+SQL
+snapshot_protegido > "$base/protegido-depois-expansao"
+diff -u "$base/protegido-antes-expansao" "$base/protegido-depois-expansao"
+snapshot_catalogo "$url_antiga" "(to_jsonb(t) - 'servico')::text" | LC_ALL=C sort > "$base/catalogo-depois-expansao"
+LC_ALL=C comm -23 "$base/catalogo-antes-expansao" "$base/catalogo-depois-expansao" > "$base/catalogo-alterado"
+test ! -s "$base/catalogo-alterado"
+snapshot_catalogo "$url_antiga" 'to_jsonb(t)::text' > "$base/catalogo-expansao-antes-repeticao"
+psql "$url_antiga" -v ON_ERROR_STOP=1 -f "$expansao" > /dev/null
+snapshot_catalogo "$url_antiga" 'to_jsonb(t)::text' > "$base/catalogo-expansao-depois-repeticao"
+diff -u "$base/catalogo-expansao-antes-repeticao" "$base/catalogo-expansao-depois-repeticao"

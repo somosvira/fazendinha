@@ -5,7 +5,7 @@ import { FormProduto } from "../financeiro/FormProduto";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { DialogoSelecaoProdutos } from "./DialogoSelecaoProdutos";
 import { Button } from "../financeiro/financeiro-ui";
-import { buscarPaginaProdutos, type ItemCatalogoBusca, type ProdutoDTO, type UsoProduto } from "./api";
+import { buscarPaginaProdutos, type ItemCatalogoBusca, type ProdutoDTO, type UsoProduto, type DestinoSelecaoProduto } from "./api";
 import type { UnidadeMedida } from "../lib/unidades";
 
 export type ProdutoLocal = Pick<ProdutoDTO, "id" | "nome"> & Partial<ProdutoDTO>;
@@ -19,9 +19,9 @@ export const escolherProduto = (produto: ProdutoLocal): ProdutoEscolhido => ({ t
 export const escolherCatalogo = (item: ItemCatalogoBusca): ProdutoEscolhido => ({ tipo: "catalogo", produtoCatalogoId: item.id, nomeCompleto: item.nomeCompleto, unidadeSugerida: item.unidadeSugerida, categoriaSugeridaId: item.categoriaSugeridaId, conteudoEmbalagem: item.conteudoEmbalagem, rotuloEmbalagem: item.rotuloEmbalagem, fabricante: item.fabricante?.nome ?? null, item });
 export const nomeEscolhido = (v: ProdutoEscolhido) => (v.tipo === "produto" ? v.nome : v.nomeCompleto);
 
-export function SeletorProdutoCatalogo({ id, rotulo, value, onChange, uso, somenteMeus = false, somenteCatalogo = false, obrigatorio = false, disabled = false, invalido = false, propriedadeId, placeholder = "Selecionar produto", descricaoId, onCadastrado, permitirCadastro = false, limpavel = true, contexto, produtosPermitidos, abertoInicial = false, aoFechar, retornoFoco, abaInicial }: {
+export function SeletorProdutoCatalogo({ id, rotulo, value, onChange, uso, destino, somenteMeus = false, somenteCatalogo = false, obrigatorio = false, disabled = false, invalido = false, propriedadeId, placeholder = "Selecionar produto", descricaoId, onCadastrado, permitirCadastro = false, limpavel = true, contexto, produtosPermitidos, abertoInicial = false, aoFechar, retornoFoco, abaInicial }: {
   id?: string; rotulo: string; value: ProdutoEscolhido | null; onChange: (valor: ProdutoEscolhido | null) => void;
-  abertoInicial?: boolean; aoFechar?: () => void; retornoFoco?: RefObject<HTMLButtonElement>; abaInicial?: "meus" | "catalogo"; contexto?: string; produtosPermitidos?: ProdutoLocal[]; uso?: UsoProduto; somenteMeus?: boolean; somenteCatalogo?: boolean; obrigatorio?: boolean; disabled?: boolean; invalido?: boolean; propriedadeId?: number; placeholder?: string; descricaoId?: string; permitirCadastro?: boolean; limpavel?: boolean; onCadastrado?: (produto: ProdutoDTO) => void;
+  abertoInicial?: boolean; aoFechar?: () => void; retornoFoco?: RefObject<HTMLButtonElement>; abaInicial?: "meus" | "catalogo"; contexto?: string; produtosPermitidos?: ProdutoLocal[]; uso?: UsoProduto; destino?: DestinoSelecaoProduto; somenteMeus?: boolean; somenteCatalogo?: boolean; obrigatorio?: boolean; disabled?: boolean; invalido?: boolean; propriedadeId?: number; placeholder?: string; descricaoId?: string; permitirCadastro?: boolean; limpavel?: boolean; onCadastrado?: (produto: ProdutoDTO) => void;
 }) {
   const gerado = useId(), campoId = id ?? `produto-${gerado}`;
   const gatilho = useRef<HTMLButtonElement>(null);
@@ -47,9 +47,9 @@ export function SeletorProdutoCatalogo({ id, rotulo, value, onChange, uso, somen
       const paginaEfetiva = Math.min(pagina, Math.max(1, Math.ceil(itens.length / porPagina)));
       setDados({ itens: itens.slice((paginaEfetiva - 1) * porPagina, paginaEfetiva * porPagina), total: itens.length, pagina: paginaEfetiva, porPagina }); setCarregando(false); return () => controle.abort();
     }
-    const timer = window.setTimeout(() => buscarPaginaProdutos({ q: busca || undefined, uso, origem: aba, pagina, porPagina }, { propriedadeId, signal: controle.signal }).then(d => { if (!controle.signal.aborted) setDados(d); }).catch(e => { if (!controle.signal.aborted) setErro(e instanceof Error ? e.message : String(e)); }).finally(() => { if (!controle.signal.aborted) setCarregando(false); }), 200);
+    const timer = window.setTimeout(() => buscarPaginaProdutos({ q: busca || undefined, uso, destino, origem: aba, pagina, porPagina }, { propriedadeId, signal: controle.signal }).then(d => { if (!controle.signal.aborted) setDados(d); }).catch(e => { if (!controle.signal.aborted) setErro(e instanceof Error ? e.message : String(e)); }).finally(() => { if (!controle.signal.aborted) setCarregando(false); }), 200);
     return () => { clearTimeout(timer); controle.abort(); };
-  }, [aberto, busca, aba, pagina, uso, propriedadeId, tentativa, produtosPermitidos, porPagina]);
+  }, [aberto, busca, aba, pagina, uso, destino, propriedadeId, tentativa, produtosPermitidos, porPagina]);
   useEffect(() => {
     if (!aberto || value?.tipo !== "catalogo" || value.item || itemDetalhe) return;
     let vivo = true;

@@ -240,6 +240,7 @@ model ContaFinanceira {
 }
 
 model Produto {
+  servico Boolean @default(false)
   estadoMinimoFazenda EstadoMinimoEstoqueFazenda?
   estadosMinimoEstoque EstadoMinimoEstoque[]
   insumosPreparoColostro InsumoPreparoColostro[]
@@ -5416,6 +5417,7 @@ model ProdutoCatalogo {
   usoSanitario Boolean @default(false)
   usoNutricional Boolean @default(false)
   usoGenetico Boolean @default(false)
+  servico Boolean @default(false)
   ativo Boolean @default(true)
   versaoCatalogo Int
   atualizadoEm DateTime @default(now()) @db.Timestamptz(3)

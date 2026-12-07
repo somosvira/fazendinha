@@ -58,6 +58,7 @@ function herancaDTO(produto: Prisma.ProdutoGetPayload<{ include: typeof includeP
 export function produtoDTO(produto: Prisma.ProdutoGetPayload<{ include: typeof includeProduto }>) {
   return {
     id: produto.id,
+    servico: produto.servico,
     codigoReferencia: produto.codigoReferencia ?? null,
     observacao: produto.observacao ?? null,
     conservacao: produto.conservacao ?? null,
@@ -145,8 +146,8 @@ async function validarTrocaMaterialProduto(tx: Prisma.TransactionClient, produto
 
 const USO_CAMPO = { genetico: "usoGenetico", sanitario: "usoSanitario", nutricional: "usoNutricional" } as const;
 
-export async function listarProdutos(f?: { uso?: keyof typeof USO_CAMPO; q?: string; ativo?: boolean; incluirInativos?: boolean; fabricanteId?: string; classificacaoTecnicaId?: string; principioAtivoId?: string }) {
-  const where: Prisma.ProdutoWhereInput = {};
+export async function listarProdutos(f?: { id?: string; uso?: keyof typeof USO_CAMPO; q?: string; ativo?: boolean; incluirInativos?: boolean; fabricanteId?: string; classificacaoTecnicaId?: string; principioAtivoId?: string }) {
+  const where: Prisma.ProdutoWhereInput = f?.id ? { id: f.id } : {};
   // Filtros pelo valor efetivo: próprio ou, se nulo, herdado do catálogo.
   const efetivo = (campo: "fabricanteId" | "classificacaoTecnicaId", id: string): Prisma.ProdutoWhereInput =>
     ({ OR: [{ [campo]: id }, { [campo]: null, produtoCatalogo: { [campo]: id } }] });
@@ -204,11 +205,13 @@ export async function criarProdutoTx(tx: Prisma.TransactionClient, input: Produt
   const { produtoCatalogoId, ...campos } = input;
   const { fornecedorIds = [], centroCustoIds = [], perfilSanitario, perfilNutricional, produto } = separarRelacoes(campos);
   let nomeAlterado = false;
+  let servico = false;
   if (produtoCatalogoId) {
     await tx.$queryRaw`SELECT "id" FROM public."ProdutoCatalogo" WHERE "id" = ${produtoCatalogoId}::uuid FOR SHARE`;
     const referencia = await tx.produtoCatalogo.findUnique({ where: { id: produtoCatalogoId } });
     if (!referencia?.ativo) throw new FinanceiroError("VALIDACAO", "Selecione uma referência ativa do catálogo", "produtoCatalogoId");
     if (await tx.produto.findUnique({ where: { produtoCatalogoId } })) throw new FinanceiroError("CONFLITO", "Esta referência já foi adotada. Consulte o produto existente.", "produtoCatalogoId");
+    servico = referencia.servico;
     nomeAlterado = input.nome !== nomeCompletoCatalogo(referencia);
   }
   if (produto.categoriaId == null) throw new FinanceiroError("VALIDACAO", CATEGORIA_OBRIGATORIA, "categoriaId");
@@ -225,7 +228,7 @@ export async function criarProdutoTx(tx: Prisma.TransactionClient, input: Produt
   const criado = await tx.produto.create({
     data: {
       ...produto,
-      ...(produtoCatalogoId ? { produtoCatalogoId, nomeAlterado } : {}),
+      ...(produtoCatalogoId ? { produtoCatalogoId, nomeAlterado, servico } : {}),
       nome: input.nome, unidade: input.unidade,
       ...(perfilSanitario ? { perfilSanitarioProduto: { create: perfilSanitario } } : {}),
       ...(perfilNutricional ? { perfilNutricionalProduto: { create: perfilNutricional } } : {}),

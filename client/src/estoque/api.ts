@@ -121,10 +121,11 @@ export interface ProdutoInput {
 }
 export type TipoAplicacaoSanitariaProduto = { id: string; nome: string; ativo: boolean };
 export const listarTiposAplicacaoSanitarios = (f: { pagina: number; porPagina?: number; busca?: string; selecionadoId?: string }) => req<{ itens: TipoAplicacaoSanitariaProduto[]; total: number; pagina: number; porPagina: number }>(`/estoque/tipos-aplicacao-sanitarios${qs({ ...f, porPagina: 10 })}`);
-export const listarProdutos = (f?: { uso?: UsoProduto; q?: string; ativo?: boolean; fabricanteId?: string; classificacaoTecnicaId?: string; principioAtivoId?: string }, propriedadeId?: number) => req<ProdutoDTO[]>(`/estoque/produtos${qs(f)}`, undefined, propriedadeId);
+export const listarProdutos = (f?: { id?: string; uso?: UsoProduto; q?: string; ativo?: boolean; fabricanteId?: string; classificacaoTecnicaId?: string; principioAtivoId?: string }, propriedadeId?: number) => req<ProdutoDTO[]>(`/estoque/produtos${qs(f)}`, undefined, propriedadeId);
 
 /** Item do catálogo do sistema ainda não adotado, como o seletor unificado o recebe. */
 export type ItemCatalogoBusca = {
+  servico?: boolean;
   id: string; nome: string; apresentacao: string | null; nomeCompleto: string;
   fabricante: { id: string; nome: string } | null; classificacaoTecnica: { id: string; nome: string } | null;
   conteudoEmbalagem?: string | null; rotuloEmbalagem?: string | null;
@@ -134,7 +135,8 @@ export type ItemCatalogoBusca = {
 export type BuscaProdutosDTO = { meus: ProdutoDTO[]; catalogo: ItemCatalogoBusca[] };
 export const buscarProdutosUnificado = (f: { q?: string; uso?: UsoProduto; limite?: number }, opcoes?: { propriedadeId?: number; signal?: AbortSignal }) =>
   req<BuscaProdutosDTO>(`/estoque/produtos/busca${qs(f)}`, { signal: opcoes?.signal }, opcoes?.propriedadeId);
-export const buscarPaginaProdutos = (f: { q?: string; uso?: UsoProduto; origem: "meus" | "catalogo"; pagina: number; porPagina: number }, opcoes?: { propriedadeId?: number; signal?: AbortSignal }) =>
+export type DestinoSelecaoProduto = "estoque" | "consumo_direto";
+export const buscarPaginaProdutos = (f: { destino?: DestinoSelecaoProduto; q?: string; uso?: UsoProduto; origem: "meus" | "catalogo"; pagina: number; porPagina: number }, opcoes?: { propriedadeId?: number; signal?: AbortSignal }) =>
   req<{ itens: (ProdutoDTO | ItemCatalogoBusca)[]; total: number; pagina: number; porPagina: number }>(`/estoque/produtos/busca${qs(f)}`, { signal: opcoes?.signal }, opcoes?.propriedadeId);
 export const criarProduto = (p: ProdutoInput) => req<ProdutoDTO>(`/estoque/produtos`, { method: "POST", body: JSON.stringify(p) });
 export const editarProduto = (id: string, p: Partial<ProdutoInput>) => req<ProdutoDTO>(`/estoque/produtos/${id}`, { method: "PATCH", body: JSON.stringify(p) });

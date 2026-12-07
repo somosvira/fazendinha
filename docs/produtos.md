@@ -27,6 +27,7 @@ Tabelas do catálogo em `public`. A aplicação só as lê: não há rota nem se
 | `FabricanteProduto` | `id`, `codigoOrigem`, `nome`, `nomeNormalizado` único, `ativo` |
 | `ClassificacaoTecnicaProduto` | `id`, `codigoOrigem`, `nome`, `nomeNormalizado` único, `ativo` |
 | `PrincipioAtivo` | `id`, `codigoOrigem`, `nome`, `nomeNormalizado` único, `ativo` |
+| `ProdutoCatalogo.servico` | Identifica referência de serviço para operação financeira sem movimentação de estoque |
 | `ProdutoCatalogoPrincipioAtivo` | `produtoCatalogoId`, `principioAtivoId`, `ordem`. Lista simples, sem concentração e sem versão |
 
 Acréscimos em `Produto`:
@@ -73,7 +74,18 @@ A linha da operação mostra a categoria antes de salvar:
 
 A migration `20261124170100_cadastros_padrao` provisiona em transação as 2.583 referências finais e seus fabricantes, classificações, princípios e curadorias documentais. As fontes versionadas permanecem em `scripts/catalogo-produtos/` e no histórico do repositório; o arquivo FDB não integra o repositório. A carga reutiliza identidades existentes sem alterar seus campos, status, IDs ou vínculos e não cria produtos operacionais. Conflitos de identidade interrompem a transação. Uma nova execução direta não deve alterar registros já instalados; testes de CI verificam a reaplicação e os conflitos.
 
-Evoluções futuras do catálogo exigem migration própria, revisão das referências e preservação dos produtos adotados e fatos históricos. A aplicação só consulta o catálogo; adoção operacional continua pelo fluxo da fazenda.
+A migration `20261207190000_expansao_catalogo_publico` completa a fonte pública com 7.544 chaves, sendo 7.543 de classes fora do recorte anterior e o serviço Agenda macro (código 11123). A instalação padrão passa a ter 10.120 referências do DADOS000 e conserva as sete referências históricas já instaladas do DADOS777. As referências entram por `(fonte, codigoOrigem)`, inclusive quando o nome se repete. Na expansão, os códigos 1093 e 1094 de fabricante têm o mesmo nome “Buckman Laboratórios Ltda.” e apontam para o cadastro único 1093. As apresentações disponíveis vêm do nome na origem. A unidade sugerida é UN segundo o cadastro de origem. Os vínculos com princípios ativos preservam a ordem da origem. Essas referências entram sem perfil sanitário, nutricional ou genético. O serviço tem `servico = true` e é usado como item não estocável. A expansão preserva dados e vínculos já instalados, incluindo bulas, apresentações e produtos adotados.
+
+Para reproduzir o SQL a partir do DADOS000.FDB conferido, execute a extração em cópia de leitura e gere o arquivo de migration:
+
+```sh
+node scripts/extract-ideagri-products.mjs /caminho/DADOS000.FDB /caminho/extracao
+node scripts/catalogo-produtos/gerar-expansao-publica.mjs /caminho/extracao/ideagri-produtos.json /caminho/migration.sql
+```
+
+O SHA-256 do FDB é `f58ea3cd3e4e4a8bfb7d686a51c0123b9def9cc8ae39d3545f8cddcbb0f249b7`. O gerador verifica a fonte e as contagens antes de gravar. A equivalência da baseline no CI cobre a expansão e a repetição sobre um banco de ensaio.
+
+Evoluções futuras do catálogo exigem migration própria, revisão das referências e preservação dos produtos adotados e fatos históricos. A aplicação só consulta o catálogo. A adoção operacional continua pelo fluxo da fazenda.
 
 ## Interface
 

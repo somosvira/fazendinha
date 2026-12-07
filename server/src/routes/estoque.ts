@@ -236,8 +236,8 @@ export const estoqueRouter = new Hono()
     } catch (e) { const { status, body } = e instanceof FinanceiroError ? failCadastro(e) : fail(e); return c.json(body, status); }
   })
   .get("/estoque/produtos", zValidator("query", produtosQuerySchema), async (c) => {
-    const { uso, q, ativo, fabricanteId, classificacaoTecnicaId, principioAtivoId } = c.req.valid("query");
-    const produtos = await produtosSvc.listarProdutos({ uso, q, ativo: parseAtivo(ativo), fabricanteId, classificacaoTecnicaId, principioAtivoId, incluirInativos: true });
+    const { id, uso, q, ativo, fabricanteId, classificacaoTecnicaId, principioAtivoId } = c.req.valid("query");
+    const produtos = await produtosSvc.listarProdutos({ id, uso, q, ativo: parseAtivo(ativo), fabricanteId, classificacaoTecnicaId, principioAtivoId, incluirInativos: true });
     return c.json(produtos.map(p => apresentarGeneticaProduto(c, p)));
   })
   .patch("/estoque/partidas/:id", exigePermissao("lancar"), validarProduto(z.object({ nome: nomeLoteSchema }).strict()), async (c) => {

@@ -32,6 +32,7 @@ export async function transferirEstoque(input: { chave: string; produtoId: strin
     if (sitios !== idsSitios.length) throw new EstoqueError("VALIDACAO", "Selecione sítios ativos");
     for (const sitio of idsSitios.sort((a, b) => a - b)) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pec-produto:${sitio}:${input.produtoId}`}))`;
     const produto = await tx.produto.findFirst({ where: { id: input.produtoId, ativo: true } });
+    if (produto?.servico) throw new EstoqueError("VALIDACAO", "Serviço não movimenta estoque físico.");
     const quantidade = new Prisma.Decimal(input.quantidade);
     if (!produto || !quantidade.isFinite() || quantidade.lte(0) || quantidade.decimalPlaces() > 3) throw new EstoqueError("VALIDACAO", "Produto ou quantidade inválida");
     const data = new Date(input.data + "T00:00:00Z");

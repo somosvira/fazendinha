@@ -81,7 +81,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   async function abrirEdicao() {
     setErro(null); setSalvando(true);
     try {
-      const p = (await listarProdutos()).find((p) => p.id === produtoId);
+      const [p] = await listarProdutos({ id: produtoId });
       if (!p) throw new Error("Produto não encontrado. Atualize a ficha.");
       setProdutoEdicao(p); setEditando(true);
     } catch (e) { setErro(e instanceof Error ? e.message : String(e)); } finally { setSalvando(false); }

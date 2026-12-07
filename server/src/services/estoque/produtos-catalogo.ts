@@ -55,6 +55,7 @@ function resumoCatalogo(item: ItemResumo, categorias: CategoriaUso[]) {
     nomeCompleto: nomeCompletoCatalogo(item),
     fabricante: item.fabricante ? { id: item.fabricante.id, nome: item.fabricante.nome } : null,
     classificacaoTecnica: item.classificacaoTecnica ? { id: item.classificacaoTecnica.id, nome: item.classificacaoTecnica.nome } : null,
+    servico: item.servico,
     unidadeSugerida: item.unidadeSugerida,
     conteudoEmbalagem: item.conteudoEmbalagem?.toString() ?? null,
     rotuloEmbalagem: item.rotuloEmbalagem ?? null,
@@ -122,8 +123,8 @@ export async function detalheCatalogo(id: string) {
 /** Busca dos seletores: Meus produtos (ativos) e itens ativos do catálogo ainda não adotados. */
 export async function buscarProdutos(input: BuscaProdutos) {
   const uso = input.uso ? { [USO_CAMPO[input.uso]]: true } : {};
-  const meusWhere: Prisma.ProdutoWhereInput = { ativo: true, ...uso, ...inicioDePalavra("nome", input.q ?? "", { insensitive: true }) };
-  const catalogoWhere: Prisma.ProdutoCatalogoWhereInput = { ativo: true, produtoDaFazenda: { is: null }, ...uso, ...filtroBusca(input.q) };
+  const meusWhere: Prisma.ProdutoWhereInput = { ativo: true, ...(input.destino === "estoque" ? { servico: false } : {}), ...uso, ...inicioDePalavra("nome", input.q ?? "", { insensitive: true }) };
+  const catalogoWhere: Prisma.ProdutoCatalogoWhereInput = { ativo: true, ...(input.destino ? { servico: input.destino === "consumo_direto" } : {}), produtoDaFazenda: { is: null }, ...uso, ...filtroBusca(input.q) };
   if (input.origem) {
     const porPagina = input.porPagina ?? 10;
     return prisma.$transaction(async (tx) => {
@@ -171,8 +172,8 @@ export async function adotarProdutoCatalogoTx(tx: Db, produtoCatalogoId: string,
   const nome = nomeCompletoCatalogo(item);
   const unidade = sugestoes.unidade ?? item.unidadeSugerida;
   const inseridos = await tx.$queryRaw<{ id: string }[]>`
-    INSERT INTO public."Produto" ("id", "nome", "unidade", "categoriaId", "usoSanitario", "usoNutricional", "usoGenetico", "produtoCatalogoId", "nomeAlterado", "updatedAt")
-    VALUES (${randomUUID()}, ${nome}, ${unidade}::"UnidadeMedida", ${categoriaId}, ${item.usoSanitario}, ${item.usoNutricional}, ${item.usoGenetico}, ${produtoCatalogoId}::uuid, false, now())
+    INSERT INTO public."Produto" ("id", "nome", "unidade", "categoriaId", "usoSanitario", "usoNutricional", "usoGenetico", "produtoCatalogoId", "servico", "nomeAlterado", "updatedAt")
+    VALUES (${randomUUID()}, ${nome}, ${unidade}::"UnidadeMedida", ${categoriaId}, ${item.usoSanitario}, ${item.usoNutricional}, ${item.usoGenetico}, ${produtoCatalogoId}::uuid, ${item.servico}, false, now())
     ON CONFLICT DO NOTHING
     RETURNING "id"`;
   if (inseridos.length) {
