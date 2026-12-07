@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import {BarraRelatorio,PeriodoRelatorio,AcoesRelatorio} from "./ConsultaRelatorioUI";
 import {DatePicker} from "@/components/DatePicker";
 import {PainelFiltrosRelatorio} from './PainelFiltrosRelatorio';
@@ -27,21 +28,22 @@ export function RelatoriosComplementares({propriedadeId,fonte,selecionar,persona
  const filtros=useFiltrosRelatorio(fonte,propriedadeId);
  const [consulta,setConsulta]=useState(()=>({inicio:periodoUrl.inicio,fim:periodoUrl.fim,opcoes:{} as OpcoesAcompanhamento}));
  const [dados,setDados]=useState<(ResultadoBuilder&{chave:string})|null>(null),[erro,setErro]=useState(''),[ocupado,setOcupado]=useState(true),[revisao,setRevisao]=useState(0);
+ const [porPagina, setPorPagina] = useState(12);
  const [busca,setBusca]=useState(''),[pagina,setPagina]=useState(1),[dialogo,setDialogo]=useState(false);
  const [selecao,setSelecao]=useState<{fonte:FonteAcompanhamento;ids:string[]}|null>(null);
  const opcoes={...consulta.opcoes,...filtros.config};
  const comFiltros=Object.keys(filtros.config).length>0;
- const assinatura=JSON.stringify([propriedadeId,fonte,consulta,opcoes,comFiltros?pagina:1]);
+ const assinatura=JSON.stringify([propriedadeId,fonte,consulta,opcoes,comFiltros?pagina:1,porPagina]);
  const definicao=fontesAcompanhamento[fonte];
  const campos=selecao?.fonte===fonte?selecao.ids:definicao.padrao;
  const selecionados=definicao.campos.filter(c=>campos.includes(c.id));
  const resultado=dados?.chave===assinatura?dados:null;
  useEffect(()=>{setInicio(periodoUrl.inicio);setFim(periodoUrl.fim);setConsulta(v=>v.inicio===periodoUrl.inicio&&v.fim===periodoUrl.fim?v:{...v,inicio:periodoUrl.inicio,fim:periodoUrl.fim});setPagina(1)},[periodoUrl.inicio,periodoUrl.fim]);
- useEffect(()=>{let ativo=true;setOcupado(true);setErro('');setDados(null);void consultarFonte(fonte,propriedadeId,consulta.inicio,consulta.fim,comFiltros?pagina:1,opcoes).then(r=>{if(ativo)setDados({...r,chave:assinatura})}).catch(e=>{if(ativo)setErro(e instanceof Error?e.message:'Não foi possível consultar o relatório.')}).finally(()=>{if(ativo)setOcupado(false)});return()=>{ativo=false}},[assinatura,revisao]);
+ useEffect(()=>{let ativo=true;setOcupado(true);setErro('');setDados(null);void consultarFonte(fonte,propriedadeId,consulta.inicio,consulta.fim,comFiltros?pagina:1,opcoes,porPagina).then(r=>{if(ativo)setDados({...r,chave:assinatura})}).catch(e=>{if(ativo)setErro(e instanceof Error?e.message:'Não foi possível consultar o relatório.')}).finally(()=>{if(ativo)setOcupado(false)});return()=>{ativo=false}},[assinatura,revisao]);
  useEffect(()=>{setBusca('');setPagina(1);setDialogo(false)},[fonte,propriedadeId]);
  const linhas=(resultado?.linhas??[]).filter(l=>String(l.animal??'').toLocaleLowerCase('pt-BR').includes(busca.toLocaleLowerCase('pt-BR')));
  const paginado=resultado?.paginado??false;
- const totalPaginas=Math.max(1,Math.ceil((paginado?resultado?.total??0:linhas.length)/12)),paginaAtual=Math.min(pagina,totalPaginas),exibidas=paginado?linhas:linhas.slice((paginaAtual-1)*12,paginaAtual*12);
+ const totalPaginas=Math.max(1,Math.ceil((paginado?resultado?.total??0:linhas.length)/porPagina)),paginaAtual=Math.min(pagina,totalPaginas),exibidas=paginado?linhas:linhas.slice((paginaAtual-1)*porPagina,paginaAtual*porPagina);
  const exportavel=!!resultado&&!!campos.length&&!ocupado&&!erro;
  function baixar(){if(!podeExportar||!exportavel)return;const url=URL.createObjectURL(new Blob([csvPersonalizado(selecionados,linhas)],{type:'text/csv;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download=`${fonte}-${consulta.inicio}-${consulta.fim}${paginado?`-pagina-${paginaAtual}`:''}.csv`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
  const [periodoAberto,setPeriodoAberto]=useState(false);
@@ -54,6 +56,6 @@ export function RelatoriosComplementares({propriedadeId,fonte,selecionar,persona
  {!!resultado?.avisos?.length&&<div className="rel-complementar-avisos"><AjudaCampo rotulo="Pendências e cobertura da consulta" texto={resultado.avisos.join(' ')}/>Cobertura parcial</div>}
  <div className="rel-leitura"><label className="rel-complementar-busca"><Search size={16}/><Input aria-label={paginado?'Buscar nesta página':'Buscar animal ou brinco'} placeholder={paginado?'Buscar nesta página':'Buscar animal ou brinco'} value={busca} onChange={e=>{setBusca(e.target.value);setPagina(1)}}/></label><div className="rel-modo"></div></div>
  {!campos.length?<div className="rel-complementar-estado">Selecione ao menos uma variável.</div>:!linhas.length?<div className="rel-complementar-estado"><h3>Nenhum registro neste recorte</h3><Button variant="outline" size="sm" onClick={()=>busca?setBusca(''):setPeriodoAberto(true)}>{busca?'Limpar busca':'Ajustar período'}</Button></div>:<Table containerLabel={definicao.nome}><TableHeader><TableRow>{selecionados.map(c=><TableHead key={c.id}>{c.nome}{c.unidade&&` (${c.unidade})`}<AjudaCampo rotulo={`Sobre ${c.nome}`} texto={c.ajuda}/></TableHead>)}</TableRow></TableHeader><TableBody>{exibidas.map(l=><TableRow key={String(l.id)}>{selecionados.map(c=><TableCell key={c.id}>{mostrar(c.id,l[c.id],c.unidade)}</TableCell>)}</TableRow>)}</TableBody></Table>}
- <footer className="rel-rodape"><span>{linhas.length} registros{paginado?` nesta página · ${resultado?.total??0} na consulta`:''}{busca?` de ${resultado?.total??0}`:''}</span>{totalPaginas>1&&<div><Button size="sm" variant="outline" disabled={paginaAtual<=1} onClick={()=>setPagina(paginaAtual-1)}>Anterior</Button><span>Página {paginaAtual} de {totalPaginas}</span><Button size="sm" variant="outline" disabled={paginaAtual>=totalPaginas} onClick={()=>setPagina(paginaAtual+1)}>Próxima</Button></div>}</footer></>}
+ <footer className="rel-rodape"><span>{linhas.length} registros{paginado?` nesta página · ${resultado?.total??0} na consulta`:''}{busca?` de ${resultado?.total??0}`:''}</span><PaginacaoTerrano pagina={paginaAtual} totalPaginas={totalPaginas} total={paginado ? resultado?.total ?? 0 : linhas.length} porPagina={porPagina} rotulo="Paginação dos registros do relatório" substantivo="registros" onPagina={setPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} /></footer></>}
  </section><Dialog open={dialogo} onOpenChange={setDialogo}><DialogContent className="rel-detalhe-dialog" aria-describedby={undefined}><DialogHeader><DialogTitle>Variáveis de {definicao.nome}</DialogTitle></DialogHeader><div className="rel-complementar-campos">{definicao.campos.map(c=><label key={c.id}><Checkbox checked={campos.includes(c.id)} onCheckedChange={v=>setSelecao({fonte,ids:v?[...campos,c.id]:campos.filter(id=>id!==c.id)})}/><span>{c.nome}{c.unidade&&` (${c.unidade})`}</span><AjudaCampo rotulo={`Ajuda de ${c.nome}`} texto={c.ajuda}/></label>)}</div><Button onClick={()=>setDialogo(false)}>Concluir seleção</Button></DialogContent></Dialog></div>;
 }

@@ -31,6 +31,27 @@ beforeEach(() => {
 });
 
 describe("GET /estoque/produtos/busca", () => {
+  it.each([false, true])("protege o vínculo genético nas respostas paginadas e agrupadas (paginada=%s)", async (paginada) => {
+    const produto = { id: uid(1), nome: "Sêmen", materialGeneticoId: uid(2) };
+    const resposta = paginada ? { itens: [produto], total: 1, pagina: 1, porPagina: 10 } : { meus: [produto], catalogo: [] };
+    mocks.buscarProdutos.mockResolvedValue(resposta);
+    const url = `/estoque/produtos/busca${paginada ? "?origem=meus&pagina=1&porPagina=10" : ""}`;
+    const semPecuaria = await appCom({ ...base, areas: ["financeiro"] }).request(url);
+    expect(semPecuaria.status).toBe(200);
+    const corpo = await semPecuaria.json();
+    expect((paginada ? corpo.itens : corpo.meus)[0].materialGeneticoId).toBeNull();
+    const comPecuaria = await appCom(base).request(url);
+    expect(comPecuaria.status).toBe(200);
+    const autorizado = await comPecuaria.json();
+    expect((paginada ? autorizado.itens : autorizado.meus)[0].materialGeneticoId).toBe(uid(2));
+  });
+  it("preserva o formato da página do catálogo sem campos genéticos", async () => {
+    const resposta = { itens: [{ id: uid(3), nome: "Sal mineral" }], total: 1, pagina: 1, porPagina: 10 };
+    mocks.buscarProdutos.mockResolvedValue(resposta);
+    const r = await appCom({ ...base, areas: ["financeiro"] }).request("/estoque/produtos/busca?origem=catalogo&pagina=1&porPagina=10");
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual(resposta);
+  });
   it("repassa q, uso e limite padrão 10 ao serviço", async () => {
     mocks.buscarProdutos.mockResolvedValue({ meus: [], catalogo: [] });
     const r = await appCom(base).request("/estoque/produtos/busca?q=ivermec&uso=sanitario");

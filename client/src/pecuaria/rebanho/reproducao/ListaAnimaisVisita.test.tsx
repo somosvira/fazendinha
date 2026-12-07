@@ -43,7 +43,7 @@ describe("Lista individual da seleção livre", () => {
     expect(screen.getAllByRole("button", { name: /^Abrir atendimento de / })).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Abrir atendimento de 023 · Ágata" }).getAttribute("aria-current")).toBe("true");
     rerender(<ListaAnimaisVisita {...props} />);
-    expect(within(screen.getByRole("list")).getAllByRole("button").map(b => b.textContent?.slice(0, 3))).toEqual(["023", "005"]);
+    expect(within(screen.getByRole("list", { name: "Animais para atendimento individual" })).getAllByRole("button").map(b => b.textContent?.slice(0, 3))).toEqual(["023", "005"]);
   });
   it("distingue busca vazia de seleção vazia e não interpreta status desconhecido como atendimento", () => {
     const props = { animais: [{ ...animais[0], status: "NOVO_ESTADO" }], busca: "", onBusca: vi.fn(), onAbrir: vi.fn() };
@@ -59,9 +59,9 @@ describe("Lista individual da seleção livre", () => {
 it("mantém onze animais no rascunho com dez visíveis por página", () => {
   const onAbrir = vi.fn();
   render(<ListaAnimaisVisita animais={Array.from({ length: 11 }, (_, i) => ({ id: `p${i}`, animalId: `a${i}`, brinco: String(i + 1), status: "PENDENTE" }))} busca="" onBusca={vi.fn()} onAbrir={onAbrir} />);
-  expect(within(screen.getByRole("list")).getAllByRole("listitem")).toHaveLength(10);
+  expect(within(screen.getByRole("list", { name: "Animais para atendimento individual" })).getAllByRole("listitem")).toHaveLength(10);
   fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
-  expect(within(screen.getByRole("list")).getAllByRole("listitem")).toHaveLength(1);
+  expect(within(screen.getByRole("list", { name: "Animais para atendimento individual" })).getAllByRole("listitem")).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Abrir atendimento de 11" }));
   expect(onAbrir).toHaveBeenCalledWith("p10");
 });

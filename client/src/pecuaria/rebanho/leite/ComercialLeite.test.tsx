@@ -283,9 +283,9 @@ describe("comercial do leite", () => {
     mudarCampo(screen.getByLabelText("Vínculo da entrega"), {
       target: { value: "NOVA_VENDA" },
     });
-    mudarCampo(screen.getByLabelText("Produto de leite"), {
-      target: { value: "leite" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Produto de leite" }));
+    fireEvent.click(await screen.findByRole("radio", { name: /Leite/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar seleção" }));
     mudarCampo(screen.getByLabelText("Volume expedido (L)"), {
       target: { value: "100" },
     });
@@ -734,7 +734,7 @@ describe("comercial do leite", () => {
 
 it("documentos abertos no detalhe usam comprador e período da operação", async () => {
   render(<ComercialLeite podeLancar={false} podeFinanceiro contexto={{ de: "2026-09-01", ate: "2026-09-30", parceiroId: "p", parceiroNome: "Comprador real" }} />);
-  await waitFor(() => expect(consultarLeite).toHaveBeenCalledWith("/comercial/entregas?de=2026-09-01&ate=2026-09-30&pagina=1&parceiroId=p", 2));
-  expect(consultarLeite).toHaveBeenCalledWith("/comercial/demonstrativos?de=2026-09-01&ate=2026-09-30&pagina=1&parceiroId=p", 2);
+  await waitFor(() => expect(consultarLeite).toHaveBeenCalledWith("/comercial/entregas?de=2026-09-01&ate=2026-09-30&pagina=1&porPagina=20&parceiroId=p", 2));
+  expect(consultarLeite).toHaveBeenCalledWith("/comercial/demonstrativos?de=2026-09-01&ate=2026-09-30&pagina=1&porPagina=20&parceiroId=p", 2);
   expect(fetchMock).not.toHaveBeenCalled();
 });

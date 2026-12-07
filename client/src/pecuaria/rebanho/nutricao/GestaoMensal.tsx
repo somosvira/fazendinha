@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { un } from "./quantidades";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Empty, ErrorBox, hoje, Pill } from "../../../financeiro/financeiro-ui";
@@ -210,25 +211,7 @@ export function GestaoMensal({
                     </Button>
                   </article>
                 ))}
-              {total > 10 && <div className="mensal-acoes">
-                <Button
-                  secondary
-                  disabled={pagina === 1}
-                  onClick={() => setPagina((p) => p - 1)}
-                >
-                  Anterior
-                </Button>
-                <span>
-                  Página {pagina} · {total} meses
-                </span>
-                <Button
-                  secondary
-                  disabled={pagina * 10 >= total}
-                  onClick={() => setPagina((p) => p + 1)}
-                >
-                  Próxima
-                </Button>
-              </div>}
+              {total > 10 && <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil((total) / 10)} total={total} porPagina={10} rotulo="Paginação de meses" substantivo="meses" onPagina={setPagina} />}
             </section>
           )}
         </>

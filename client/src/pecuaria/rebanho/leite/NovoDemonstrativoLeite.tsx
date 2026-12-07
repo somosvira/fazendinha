@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { DatePicker } from "../../../components/DatePicker";
 import { AjudaCampo } from "@/components/Dica";
 import { Button } from "@/components/ui/button";
@@ -477,25 +478,7 @@ export function NovoDemonstrativoLeite({
             {!entregas.itens.length && (
               <p>Nenhuma entrega disponível no período para este comprador.</p>
             )}
-            <div className="leite-form-inline">
-              <Button variant="outline"
-                type="button"
-                className="leite-secondary"
-                disabled={pagina <= 1}
-                onClick={() => setPagina((p) => p - 1)}
-              >
-                Entregas anteriores para alocar
-              </Button>
-              <span>Página {pagina}</span>
-              <Button variant="outline"
-                type="button"
-                className="leite-secondary"
-                disabled={pagina * entregas.porPagina >= entregas.total}
-                onClick={() => setPagina((p) => p + 1)}
-              >
-                Próximas entregas para alocar
-              </Button>
-            </div>
+            <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil(entregas.total / entregas.porPagina)} total={entregas.total} porPagina={entregas.porPagina} rotulo="Paginação de entregas para alocar" substantivo="entregas para alocar" onPagina={setPagina} />
           </>
         )}
         {alocacoes.map((a, i) => (

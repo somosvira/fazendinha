@@ -34,6 +34,15 @@ function qs(f?: object): string {
   return s ? `?${s}` : "";
 }
 
+export type ModoEstoque = "POR_SITIO" | "UNICO";
+export type ConfiguracaoEstoqueDTO = { modo: ModoEstoque; versao: string; impedimentos: string[] };
+
+export const obterConfiguracaoEstoque = (signal?: AbortSignal) =>
+  req<ConfiguracaoEstoqueDTO>("/estoque/configuracao", { signal }, null);
+
+export const salvarConfiguracaoEstoque = (modo: ModoEstoque, versaoEsperada: string) =>
+  req<ConfiguracaoEstoqueDTO>("/estoque/configuracao", { method: "PATCH", body: JSON.stringify({ modo, versaoEsperada }) }, null);
+
 // ── Estoque: saldos + movimentos ───────────────────────────
 export interface SaldoDTO { usoGenetico?: boolean; usoSanitario?: boolean; usoNutricional?: boolean; produtoId: string; nome: string; materialGeneticoId: string | null; categoria: { id: string; nome: string; usoGenetico: boolean } | null; unidade: UnidadeMedida; centrosCusto: { id: string; nome: string }[]; saldo: number; consumoVirtual?: number; saldoProjetado?: number;
   /** Média ponderada das entradas valorizadas no sítio; null sem base (nenhuma compra/inventário com valor). */
@@ -58,10 +67,10 @@ export interface MovimentoDTO { id: string; propriedadeId?: number | null; seq: 
 export interface MovimentoInput { produtoId?: string; produtoCatalogoId?: string; categoriaId?: string; tipo: "AJUSTE"; data: string; quantidade: number; custoUnitario?: number; observacao?: string; centroCustoId?: string; }
 export interface MovimentoResult { id: string; operacaoId: string; }
 
-export const listarSaldos = (f?: { centroCustoId?: string; propriedadeId?: number }) => req<SaldoDTO[]>(`/estoque/saldos${qs(f?.centroCustoId ? { centroCustoId: f.centroCustoId } : undefined)}`, undefined, f?.propriedadeId);
+export const listarSaldos = (f?: { centroCustoId?: string; propriedadeId?: number | null }) => req<SaldoDTO[]>(`/estoque/saldos${qs(f?.centroCustoId ? { centroCustoId: f.centroCustoId } : undefined)}`, undefined, f?.propriedadeId);
 export type FiltroMovimentos = {
   movimentoId?: string; produtoId?: string; partidaId?: string; tipo?: string; q?: string; origem?: string;
-  propriedadeId?: number;
+  propriedadeId?: number | null;
   centroCustoId?: string;
   de?: string; ate?: string; pagina?: number; porPagina?: number;
 };
@@ -72,7 +81,7 @@ export const registrarMovimento = (p: MovimentoInput) => req<MovimentoResult>(`/
 // Descarta uma resposta que chegou depois de o filtro/parâmetro já ter mudado
 // (ou o hook ter desmontado) — sem isso, uma busca sem filtro que só termina
 // depois de uma busca já filtrada sobrescreveria a lista filtrada.
-export function useSaldos(f?: { centroCustoId?: string; propriedadeId?: number }) {
+export function useSaldos(f?: { centroCustoId?: string; propriedadeId?: number | null }) {
   const [data, setData] = useState<SaldoDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
@@ -98,6 +107,7 @@ export function useSaldos(f?: { centroCustoId?: string; propriedadeId?: number }
 export type ProdutoDTO = Produto;
 export type UsoProduto = "genetico" | "sanitario" | "nutricional";
 export interface ProdutoInput {
+  produtoCatalogoId?: string;
   materialGeneticoId?: string | null;
   codigoReferencia?: string | null; apresentacao?: string | null; observacao?: string | null; conservacao?: string | null; fabricanteId?: string | null; classificacaoTecnicaId?: string | null;
   usoGenetico?: boolean; usoSanitario?: boolean; usoNutricional?: boolean; rastrearPartidas?: boolean;
@@ -111,10 +121,11 @@ export interface ProdutoInput {
 }
 export type TipoAplicacaoSanitariaProduto = { id: string; nome: string; ativo: boolean };
 export const listarTiposAplicacaoSanitarios = (f: { pagina: number; porPagina?: number; busca?: string; selecionadoId?: string }) => req<{ itens: TipoAplicacaoSanitariaProduto[]; total: number; pagina: number; porPagina: number }>(`/estoque/tipos-aplicacao-sanitarios${qs({ ...f, porPagina: 10 })}`);
-export const listarProdutos = (f?: { uso?: UsoProduto; q?: string; ativo?: boolean; fabricanteId?: string; classificacaoTecnicaId?: string; principioAtivoId?: string }, propriedadeId?: number) => req<ProdutoDTO[]>(`/estoque/produtos${qs(f)}`, undefined, propriedadeId);
+export const listarProdutos = (f?: { id?: string; uso?: UsoProduto; q?: string; ativo?: boolean; fabricanteId?: string; classificacaoTecnicaId?: string; principioAtivoId?: string }, propriedadeId?: number) => req<ProdutoDTO[]>(`/estoque/produtos${qs(f)}`, undefined, propriedadeId);
 
 /** Item do catálogo do sistema ainda não adotado, como o seletor unificado o recebe. */
 export type ItemCatalogoBusca = {
+  servico?: boolean;
   id: string; nome: string; apresentacao: string | null; nomeCompleto: string;
   fabricante: { id: string; nome: string } | null; classificacaoTecnica: { id: string; nome: string } | null;
   conteudoEmbalagem?: string | null; rotuloEmbalagem?: string | null;
@@ -124,6 +135,9 @@ export type ItemCatalogoBusca = {
 export type BuscaProdutosDTO = { meus: ProdutoDTO[]; catalogo: ItemCatalogoBusca[] };
 export const buscarProdutosUnificado = (f: { q?: string; uso?: UsoProduto; limite?: number }, opcoes?: { propriedadeId?: number; signal?: AbortSignal }) =>
   req<BuscaProdutosDTO>(`/estoque/produtos/busca${qs(f)}`, { signal: opcoes?.signal }, opcoes?.propriedadeId);
+export type DestinoSelecaoProduto = "estoque" | "consumo_direto";
+export const buscarPaginaProdutos = (f: { destino?: DestinoSelecaoProduto; q?: string; uso?: UsoProduto; origem: "meus" | "catalogo"; pagina: number; porPagina: number }, opcoes?: { propriedadeId?: number; signal?: AbortSignal }) =>
+  req<{ itens: (ProdutoDTO | ItemCatalogoBusca)[]; total: number; pagina: number; porPagina: number }>(`/estoque/produtos/busca${qs(f)}`, { signal: opcoes?.signal }, opcoes?.propriedadeId);
 export const criarProduto = (p: ProdutoInput) => req<ProdutoDTO>(`/estoque/produtos`, { method: "POST", body: JSON.stringify(p) });
 export const editarProduto = (id: string, p: Partial<ProdutoInput>) => req<ProdutoDTO>(`/estoque/produtos/${id}`, { method: "PATCH", body: JSON.stringify(p) });
 

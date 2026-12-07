@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import "../protocolos/protocolos.css";
 import { AtendimentoParticipacaoAnimal } from "../protocolos/AtendimentoParticipacaoAnimal";
 import { ParticipacoesIndividuais } from "../protocolos/ParticipacoesIndividuais";
@@ -21,6 +22,6 @@ export function RodadasAnimal({ animalId, revisao, propriedadeId, podeLancar = f
       <header><h3>{r.nome} · {r.protocolo.nome} · v{r.protocolo.versao}</h3><LinkInterno area="pecuaria" aparencia="botao-primario" href={`/pecuaria/rebanho/sanidade?aba=agenda&visaoAgenda=rodadas&rodadaId=${encodeURIComponent(r.id)}&animalId=${encodeURIComponent(animalId)}`}>Ver protocolo</LinkInterno></header>
       <div className="protocolo-sanitario-dados"><p><CalendarDays size={20} aria-hidden /><span>Início de referência<br /><strong>{dataSanitaria(r.inicioReferencia)}</strong></span></p></div>
       <AtendimentoParticipacaoAnimal programacaoId={r.id} animalId={animalId} propriedadeId={propriedadeId??r.propriedadeId} podeLancar={podeLancar} aoSalvar={aoSalvar}/>
-    </article>)}{rodadas.total > rodadas.porPagina && <div className="flex gap-2"><Button secondary disabled={pagina === 1} onClick={() => setPagina((p) => p - 1)}>Anterior</Button><span>Página {pagina}</span><Button secondary disabled={pagina * rodadas.porPagina >= rodadas.total} onClick={() => setPagina((p) => p + 1)}>Próxima</Button></div>}</div>}
+    </article>)}{rodadas.total > rodadas.porPagina && <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil((rodadas.total) / rodadas.porPagina)} total={rodadas.total} porPagina={rodadas.porPagina} rotulo="Paginação de rodadas" substantivo="rodadas" onPagina={setPagina} />}</div>}
   </SecaoGeralAnimal>;
 }

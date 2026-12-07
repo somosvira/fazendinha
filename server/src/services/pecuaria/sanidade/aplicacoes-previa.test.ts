@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 
 const mocks = vi.hoisted(() => ({
   tx: { tarefaProtocolo: { findFirst: vi.fn(), findUnique: vi.fn() }, finalidadeAnimal: { findFirst: vi.fn() }, tipoAplicacaoSanitaria: { findFirst: vi.fn() }, produto: { findUnique: vi.fn() },
-    movimentoEstoque: { findMany: vi.fn(), create: vi.fn() }, aplicacaoProduto: { create: vi.fn() }, $executeRaw: vi.fn() },
+    movimentoEstoque: { findMany: vi.fn(), create: vi.fn() }, aplicacaoProduto: { create: vi.fn() }, $executeRaw: vi.fn(), $queryRaw: vi.fn() },
   conferir: vi.fn(), travar: vi.fn(), auditar: vi.fn(), periodo: vi.fn(), base: vi.fn(), partida: vi.fn(), saldoPartida: vi.fn(),
   conferirImpactos: vi.fn(), aplicarImpactos: vi.fn(),
 }));
@@ -22,6 +22,7 @@ import { prepararAplicacaoTx, criarAplicacaoTx, travarOrigensAplicacoesTx, type 
 const input: AplicacaoInput = { animalId: "animal", propriedadeId: 2, tarefaId: "tarefa", data: "2026-10-05", aplicadaEm: "2026-10-05T12:00:00Z", produtoId: "produto", nomeProdutoAplicado: "Vacina", tipoAplicacaoId: "tipo", dose: "0.1", unidadeDose: "ML", via: "Subcutânea", origemInsumo: "BAIXA_ESTOQUE", partidaId: "partida", estadoCarenciaLeite: "INFORMADO", estadoCarenciaCarne: "INFORMADO", carenciaLeiteHoras: 0, carenciaCarneHoras: 0 };
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.tx.$queryRaw.mockResolvedValue([{ modo: "POR_SITIO" }]);
   mocks.conferirImpactos.mockImplementation(async (_tx, entrada) => ({ versao: 1, entrada, itens: [], dispositivos: [], exigeConfirmacao: false, revisao: "a".repeat(64) }));
   mocks.tx.tarefaProtocolo.findFirst.mockResolvedValue({ id: "tarefa" });
   mocks.tx.tarefaProtocolo.findUnique.mockResolvedValue({ id: "tarefa", etapaId: "etapa", previstaPara: new Date("2026-10-05"),
@@ -69,6 +70,22 @@ describe("preparação compartilhada da aplicação", () => {
     expect(mocks.auditar).toHaveBeenCalledWith(mocks.tx, expect.objectContaining({ depois: expect.objectContaining({ via: "Subcutânea", desvioProtocoloSnapshot: fato.desvioProtocoloSnapshot }) }));
     expect(mocks.conferirImpactos).toHaveBeenCalledWith(mocks.tx, { origem: "PROCEDIMENTO", animalId: input.animalId, propriedadeId: input.propriedadeId, data: input.data, tipoAplicacaoId: input.tipoAplicacaoId }, undefined);
     expect(mocks.aplicarImpactos).toHaveBeenCalledWith(mocks.tx, expect.objectContaining({ entrada: expect.objectContaining({ animalId: input.animalId }) }), { tipo: "AplicacaoProduto", id: fato.id }, undefined, 7);
+  });
+  it("consulta o estoque único na aplicação sem trocar o sítio do animal ou do movimento", async () => {
+    mocks.tx.$queryRaw.mockResolvedValue([{ modo: "UNICO" }]);
+
+    const fato = await criarAplicacaoTx(tx(), input, 7);
+
+    expect(fato).toMatchObject({ propriedadeId: 2, movimentoEstoqueId: "movimento" });
+    expect(mocks.tx.movimentoEstoque.findMany).toHaveBeenCalledWith({
+      where: { produtoId: "produto", status: {}, metodoValorizacao: { not: "LEITE_FIFO_V1" }, estoqueUnico: true },
+      select: { tipo: true, quantidade: true },
+    });
+    expect(mocks.saldoPartida).toHaveBeenCalledWith(mocks.tx, "partida", 2);
+    expect(mocks.tx.movimentoEstoque.create).toHaveBeenCalledWith({ data: expect.objectContaining({
+      propriedadeId: 2, produtoId: "produto", tipo: "SAIDA", origem: "SANIDADE",
+    }) });
+    expect(mocks.periodo).toHaveBeenCalledWith(mocks.tx, 2, new Date(input.data));
   });
   it("recusa dose desviada sem motivo antes de consumir estoque", async () => {
     await expect(criarAplicacaoTx(tx(), { ...input, dose: "0.2" }, 7)).rejects.toMatchObject({ campo: "desvio.motivo" });

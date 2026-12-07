@@ -1,3 +1,4 @@
+import { PaginacaoSequencial } from "@/components/PaginacaoSequencial";
 import { nomeExame } from "./nomeExame";
 import { CampoResponsavel, RESPONSAVEL_VAZIO, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
 import { AplicacoesTablet } from "./AplicacoesTablet";
@@ -1003,33 +1004,7 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
             </>
           )}
           {aba !== "agenda" && !carenciasIndividuais && (pagina > 1 || (aba === "ocorrencias" ? ocorrencias.length : aba === "exames" ? exames.length : aba === "carencias" ? carencias.length : aplicacoes.length) >= 50) &&
-            <div className="flex items-center justify-end gap-3 border-t border-border p-4">
-              <Button
-                secondary
-                disabled={pagina === 1}
-                onClick={() => setPagina((p) => p - 1)}
-              >
-                Anterior
-              </Button>
-              <span>Página {pagina}</span>
-              <Button
-                secondary
-                disabled={
-                  (aba === "ocorrencias"
-
-
-                      ? ocorrencias.length
-                      : aba === "exames"
-                        ? exames.length
-                        : aba === "carencias"
-                          ? carencias.length
-                          : aplicacoes.length) < 50
-                }
-                onClick={() => setPagina((p) => p + 1)}
-              >
-                Próxima
-              </Button>
-            </div>
+            <PaginacaoSequencial pagina={pagina} temProxima={(aba === "ocorrencias" ? ocorrencias.length : aba === "exames" ? exames.length : aba === "carencias" ? carencias.length : aplicacoes.length) >= 50} onPagina={setPagina} rotulo="Paginação dos registros sanitários" />
           }
         </>
       </Panel>

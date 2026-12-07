@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { PaginacaoTerrano } from '@/components/PaginacaoTerrano';
 import { PainelCadastro } from '@/financeiro/PainelCadastro';
 import { consultarBezerreiro } from './api';
 import { RebanhoApiError } from '../api';
@@ -106,4 +107,12 @@ export function ModalBezerreiro({titulo, aoFechar, children, ocupado = false, er
   </PainelCadastro>;
 }
 export function ColeiraBadge({nome, cor}: {nome?: string | null; cor?: string | null}) {return <span className="bez-coleira">{cor && <i style={{backgroundColor: cor}} aria-hidden />}{nome ?? 'Sem coleira'}</span>;}
-export function PaginacaoBezerreiro({pagina, total, tamanho = 20, mudar}: {pagina: number; total: number; tamanho?: number; mudar: (pagina: number) => void}) {return total > tamanho ? <nav className="bez-paginacao" aria-label="Paginação"><Button type="button" variant="outline" disabled={pagina===1} onClick={() => mudar(pagina-1)}>Anterior</Button><span>Página {pagina} de {Math.ceil(total/tamanho)}</span><Button type="button" variant="outline" disabled={pagina*tamanho>=total} onClick={() => mudar(pagina+1)}>Próxima</Button></nav> : null;}
+export function PaginacaoBezerreiro({ pagina, total, tamanho = 20, mudar, mudarTamanho, opcoesPorPagina }: {
+  pagina: number; total: number; tamanho?: number; mudar: (pagina: number) => void;
+  mudarTamanho?: (tamanho: number) => void; opcoesPorPagina?: readonly number[];
+}) {
+  if (total <= tamanho && !mudarTamanho) return null;
+  return <PaginacaoTerrano pagina={pagina} total={total} totalPaginas={Math.ceil(total / tamanho)}
+    porPagina={tamanho} onPagina={mudar} onPorPagina={mudarTamanho} opcoesPorPagina={opcoesPorPagina}
+    rotulo="Paginação" substantivo="registros" className="bez-paginacao" />;
+}

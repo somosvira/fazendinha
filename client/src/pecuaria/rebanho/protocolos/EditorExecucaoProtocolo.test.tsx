@@ -27,9 +27,9 @@ describe("editor comum de execução",()=>{
     render(<EditorExecucaoProtocolo tarefas={tarefas} reprodutivo={false} onFechar={vi.fn()} onSalvo={vi.fn()}/>);
     fireEvent.click(screen.getByRole("button",{name:"Conferir execução"}));
     await screen.findByRole("button",{name:"Confirmar conjunto"});
-    expect(screen.getAllByRole("listitem")).toHaveLength(10);
+    expect(screen.getAllByRole("listitem").filter(item => !item.closest("nav"))).toHaveLength(10);
     fireEvent.click(screen.getByRole("button",{name:"Próxima"}));
-    await waitFor(()=>expect(screen.getAllByRole("listitem")).toHaveLength(4));
+    await waitFor(()=>expect(screen.getAllByRole("listitem").filter(item => !item.closest("nav"))).toHaveLength(4));
     expect(m.req.mock.calls[1][2].itens).toHaveLength(14);
     expect(m.req.mock.calls[1][0]).toBe("/execucoes/previa?pagina=2&porPagina=10");
   });

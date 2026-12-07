@@ -121,3 +121,11 @@ it("encontra configurações de reprodução pelos destinos administrativos exat
   expect(modelos?.acao).not.toBe(true);
   expect(modelos?.exigeLancamento).not.toBe(true);
 });
+
+it("encontra o controle de estoque da fazenda no destino de configurações financeiras", () => {
+  const resultado = buscar(COMANDOS, "estoque único").find(c => c.id === "config-estoque-fazenda");
+  expect(resultado).toMatchObject({
+    tab: "cadastros",
+    caminho: "/financeiro/configuracoes?aba=modo#estoque-da-fazenda",
+  });
+});

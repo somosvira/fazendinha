@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { AjudaCampo } from "@/components/Dica";
 import { CampoResponsavel, RESPONSAVEL_VAZIO, nomeResponsavel, responsavelParaPayload, type Responsavel, podeEscolherResponsavel } from "../components/CampoResponsavel";
 import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
@@ -237,19 +238,7 @@ export function ConferenciaSaldoLeite({
               </TableBody>
             </Table>
           </div>
-          <div className="leite-form-inline">
-            <Button variant="outline" className="leite-secondary"
-              disabled={pagina === 1}
-              onClick={() => setPagina((p) => p - 1)}>
-              Conferências anteriores
-            </Button>
-            <span>Página {pagina}</span>
-            <Button variant="outline" className="leite-secondary"
-              disabled={pagina * lista.tamanho >= lista.total}
-              onClick={() => setPagina((p) => p + 1)}>
-              Próximas conferências
-            </Button>
-          </div>
+          <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil(lista.total / lista.tamanho)} total={lista.total} porPagina={lista.tamanho} rotulo="Paginação de conferências" substantivo="conferências" onPagina={setPagina} />
         </>
       )}
     </SecaoDetalhesLeite>

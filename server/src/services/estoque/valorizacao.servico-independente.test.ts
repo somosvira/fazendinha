@@ -24,13 +24,14 @@ const D = (valor: Prisma.Decimal.Value) => new Prisma.Decimal(valor);
 const data = new Date("2026-10-16");
 const criarTx = () => ({
   $executeRaw: vi.fn(async () => 0),
+  $queryRaw: vi.fn().mockResolvedValue([{ modo: "POR_SITIO" }]),
   produto: { findUniqueOrThrow: vi.fn().mockResolvedValue({ id: "produto", rastrearPartidas: false }) },
   baseValorizacaoEstoque: {
     findMany: vi.fn().mockResolvedValue([]), findFirst: vi.fn().mockResolvedValue(null), count: vi.fn().mockResolvedValue(0),
     create: vi.fn().mockImplementation(async ({ data: dados }) => ({ id: `destino-${dados.partidaId ?? "fifo"}`, ...dados })),
   },
   movimentoEstoque: {
-    findMany: vi.fn().mockResolvedValue([]), findUniqueOrThrow: vi.fn(), update: vi.fn().mockResolvedValue({}),
+    findMany: vi.fn().mockResolvedValue([]), findFirst: vi.fn().mockResolvedValue(null), findUniqueOrThrow: vi.fn(), update: vi.fn().mockResolvedValue({}),
   },
   parcelaValorizacaoEstoque: { create: vi.fn().mockResolvedValue({}), createMany: vi.fn().mockResolvedValue({ count: 1 }), count: vi.fn().mockResolvedValue(0) },
   partidaProduto: {
@@ -87,8 +88,9 @@ describe("contraprovas independentes do serviço de valorização, sem banco", (
   it("trava cada produto uma única vez em ordem estável", async () => {
     const tx = criarTx();
     await travarValorizacaoTx(banco(tx), ["b", "a", "b"]);
-    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
-    const chamada = tx.$executeRaw.mock.calls[0] as unknown[];
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(2);
+    expect(tx.$executeRaw.mock.calls[0]).toEqual([expect.arrayContaining([expect.stringContaining("travar_modo_estoque")])]);
+    const chamada = tx.$executeRaw.mock.calls[1] as unknown[];
     expect(chamada[1]).toEqual(expect.arrayContaining(["valorizacao-estoque:a", "valorizacao-estoque:b"]));
     expect(chamada[1]).toHaveLength(2);
     expect((chamada[0] as string[]).join("?")).toMatch(/SELECT DISTINCT hashtext\(k\).*ORDER BY h/);
@@ -117,6 +119,65 @@ describe("contraprovas independentes do serviço de valorização, sem banco", (
     const resultado = await planejarSaidaTx(banco(tx), { produtoId: "produto", propriedadeId: 1, data, quantidade: "2" });
     expect(resultado.valorTotal.toFixed(2)).toBe("105.00");
     expect(resultado.parcelas.map(p => [p.baseId, p.quantidade.toString(), p.valorTotal.toFixed(2)])).toEqual([["origem", "2", "105.00"]]);
+  });
+
+  it("retira do FIFO compartilhado e confere o período financeiro do sítio do fato", async () => {
+    const tx = criarTx();
+    tx.$queryRaw.mockResolvedValue([{ modo: "UNICO" }]);
+    configurarSaldo(tx, [base("aquisicao-no-sitio-1", "10", "100")], [movimento("10")]);
+    const resultado = await planejarSaidaTx(banco(tx), { produtoId: "produto", propriedadeId: 2, data, quantidade: D("4") });
+    expect(resultado.valorTotal.toString()).toBe("40");
+    expect(exigirPeriodoAberto).toHaveBeenCalledWith(tx, 2, data);
+    for (const [consulta] of tx.baseValorizacaoEstoque.findMany.mock.calls) {
+      expect(consulta.where).toMatchObject({ estoqueUnico: true });
+      expect(consulta.where).not.toHaveProperty("propriedadeId");
+    }
+    for (const [consulta] of tx.movimentoEstoque.findMany.mock.calls) {
+      expect(consulta.where).toMatchObject({ estoqueUnico: true });
+      expect(consulta.where).not.toHaveProperty("propriedadeId");
+    }
+  });
+
+  it("recusa diagnosticar e abrir valorização comum para leite V5 de outro sítio no estoque único", async () => {
+    const tx = criarTx(); contexto.tx = tx;
+    tx.$queryRaw.mockResolvedValue([{ modo: "UNICO" }]);
+    tx.movimentoEstoque.findFirst.mockResolvedValue({ id: "leite-v5-do-sitio-1" });
+
+    await expect(diagnosticarValorizacaoTx(banco(tx), "produto", 2, data)).rejects.toThrow("Use o fluxo de leite no sítio da origem");
+    await expect(abrirValorizacao({ chave: "abertura", produtoId: "produto", propriedadeId: 2, data: "2026-10-16", revisao: "a".repeat(64),
+      motivo: "Contagem do estoque", evidencia: "Registro sem origem leiteira", bases: [{ quantidade: "10", valor: "100.00", referencia: "Contagem" }] }, 1))
+      .rejects.toThrow("Use o fluxo de leite no sítio da origem");
+
+    expect(tx.movimentoEstoque.findFirst).toHaveBeenCalledWith({ where: {
+      produtoId: "produto", estoqueUnico: true, metodoValorizacao: "LEITE_FIFO_V1", entradaProducaoLeite: { isNot: null },
+    }, select: { id: true } });
+    expect(tx.baseValorizacaoEstoque.create).not.toHaveBeenCalled();
+  });
+
+  it("recusa baixa, ajuste negativo ou perda genérica de leite V5 mesmo com base comum conciliada em quantidade", async () => {
+    const tx = criarTx();
+    tx.$queryRaw.mockResolvedValue([{ modo: "UNICO" }]);
+    const leite = { ...movimento("10"), origem: "PRODUCAO", metodoValorizacao: "LEITE_FIFO_V1" };
+    configurarSaldo(tx, [base("base-invalida", "10", "100")], [leite]);
+
+    // Baixas, ajustes negativos e perdas usam o mesmo planejamento físico.
+    await expect(planejarSaidaTx(banco(tx), { produtoId: "produto", propriedadeId: 2, data, quantidade: "1" }))
+      .rejects.toThrow("Use o fluxo de leite no sítio da origem");
+    expect(tx.parcelaValorizacaoEstoque.createMany).not.toHaveBeenCalled();
+    expect(tx.movimentoEstoque.update).not.toHaveBeenCalled();
+  });
+
+  it("recusa criar base comum na entrada de ajuste para produto de leite V5", async () => {
+    const tx = criarTx();
+    tx.$queryRaw.mockResolvedValue([{ modo: "UNICO" }]);
+    configurarSaldo(tx, [], [{ ...movimento("10"), id: "leite", origem: "PRODUCAO", metodoValorizacao: "LEITE_FIFO_V1" }]);
+
+    await expect(registrarEntradaValorizadaTx(banco(tx), {
+      ...movimento("1"), tipo: "AJUSTE", origem: "AJUSTE_INVENTARIO", propriedadeId: 2,
+    } as unknown as MovimentoEstoque, [])).rejects.toThrow("Use o fluxo de leite no sítio da origem");
+
+    expect(tx.baseValorizacaoEstoque.create).not.toHaveBeenCalled();
+    expect(tx.parcelaValorizacaoEstoque.create).not.toHaveBeenCalled();
   });
 
   it("grupos divergentes não se compensam só porque o saldo total do produto fecha", async () => {

@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { nomeExame, camposExameParaExibicao } from "../sanidade/nomeExame";
 import { CampoResponsavel, nomeResponsavel, responsavelDoRegistro, type Responsavel, podeEscolherResponsavel } from "../components/CampoResponsavel";
 import { AvaliacaoContextualVisita, limparCamposContextuais } from "./AvaliacaoContextualVisita";
@@ -395,11 +396,7 @@ export function Transcricao({
   function paginacaoAtendimento() {
     if(livre)return null;
     const total = paginada ? paginaParticipantes?.total ?? 0 : itens.length;
-    const paginas = Math.max(1, Math.ceil(total / 10));
-    return <nav aria-label="Paginação dos participantes" className="visita-paginacao">
-      <span>{total ? (pagina - 1) * 10 + 1 : 0}–{Math.min(pagina * 10, total)} de {total} participantes filtrados · 10 por página</span>
-      <div className="flex items-center gap-2"><Button secondary disabled={pagina <= 1} onClick={() => setPagina(p => Math.max(1, p - 1))}>Anterior</Button><span>Página {pagina} de {paginas}</span><Button secondary disabled={pagina >= paginas} onClick={() => setPagina(p => Math.min(paginas, p + 1))}>Próxima</Button></div>
-    </nav>;
+    return <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil((total) / 10)} total={total} porPagina={10} rotulo="Paginação de participantes" substantivo="participantes" onPagina={setPagina} />;
   }
   async function selecionarPendentes() {
     if(ocupado)return; setOcupado(true); setErro(null);
@@ -1036,7 +1033,7 @@ export function Transcricao({
       </dl>}
       <div className="visita-mensagens">
         <ErrorBox erro={revisao.length ? null : erro} />
-        {recibo && <section className="grid gap-3 rounded-lg border border-border p-3" aria-label="Recibo da confirmação"><h3 className="font-semibold">{recibo.total} participantes confirmados em conjunto</h3><ul>{recibo.itens.map(p=><li key={p.id}>{p.snapshot.brinco ?? p.animalId} · {p.status === "CONFIRMADO" ? "Atendido" : p.status === "ADIADO" ? "Adiado" : p.status === "NAO_ATENDIDO" ? "Não atendido" : p.status}<a className="ml-2 underline" href={`/pecuaria/rebanho/animais/${encodeURIComponent(p.animalId)}?sitio=${visita.propriedadeId}${p.snapshot.execucaoProtocolo?.fatoId ? `&fatoId=${encodeURIComponent(p.snapshot.execucaoProtocolo.fatoId)}` : ""}#${atividade.tipo.includes("SANITAR") ? "sanidade" : "reproducao"}`}>Abrir ficha do animal</a></li>)}</ul>{recibo.total>10&&<div className="flex gap-3"><Button secondary disabled={ocupado||recibo.pagina<=1} onClick={()=>void paginarRecibo(recibo.pagina-1)}>Recibo anterior</Button><span>Página {recibo.pagina} de {Math.ceil(recibo.total/10)}</span><Button secondary disabled={ocupado||recibo.pagina*10>=recibo.total} onClick={()=>void paginarRecibo(recibo.pagina+1)}>Próximo recibo</Button></div>}</section>}
+        {recibo && <section className="grid gap-3 rounded-lg border border-border p-3" aria-label="Recibo da confirmação"><h3 className="font-semibold">{recibo.total} participantes confirmados em conjunto</h3><ul aria-label="Participantes confirmados">{recibo.itens.map(p=><li key={p.id}>{p.snapshot.brinco ?? p.animalId} · {p.status === "CONFIRMADO" ? "Atendido" : p.status === "ADIADO" ? "Adiado" : p.status === "NAO_ATENDIDO" ? "Não atendido" : p.status}<a className="ml-2 underline" href={`/pecuaria/rebanho/animais/${encodeURIComponent(p.animalId)}?sitio=${visita.propriedadeId}${p.snapshot.execucaoProtocolo?.fatoId ? `&fatoId=${encodeURIComponent(p.snapshot.execucaoProtocolo.fatoId)}` : ""}#${atividade.tipo.includes("SANITAR") ? "sanidade" : "reproducao"}`}>Abrir ficha do animal</a></li>)}</ul>{recibo.total>10&&<PaginacaoTerrano pagina={recibo.pagina} totalPaginas={Math.ceil(recibo.total / 10)} total={recibo.total} porPagina={10} rotulo="Paginação dos participantes confirmados" substantivo="participantes" onPagina={valor => void paginarRecibo(valor)} carregando={ocupado} />}</section>}
         {avisoConfirmacao && <p role="status" className="mb-3 text-sm">{avisoConfirmacao}</p>}
         {totalParticipantes > 100 && <p className="text-sm mb-3">
           A lista completa está preservada. Cada confirmação registra até 100 animais em conjunto;
@@ -1058,11 +1055,11 @@ export function Transcricao({
                 </li>
               ))}
             </ul>
-            {(previaConferencia.total ?? 0) > 10 && <div className="flex flex-wrap gap-3"><p>Página {previaConferencia.pagina ?? 1} de {Math.ceil((previaConferencia.total ?? 0) / 10)} · {previaConferencia.totalComAlteracoes ?? 0} animais com contexto alterado.</p><Button secondary disabled={ocupado || (previaConferencia.pagina ?? 1) <= 1} onClick={() => void paginarPrevia((previaConferencia.pagina ?? 1) - 1)}>Contexto anterior</Button><Button secondary disabled={ocupado || (previaConferencia.pagina ?? 1) * 10 >= (previaConferencia.total ?? 0)} onClick={() => void paginarPrevia((previaConferencia.pagina ?? 1) + 1)}>Próximo contexto</Button></div>}
+            {(previaConferencia.total ?? 0) > 10 && <div><span>{previaConferencia.totalComAlteracoes ?? 0} animais com contexto alterado.</span><PaginacaoTerrano pagina={previaConferencia.pagina ?? 1} totalPaginas={Math.ceil((previaConferencia.total ?? 0) / 10)} total={previaConferencia.total ?? 0} porPagina={10} rotulo="Paginação de participantes da prévia" substantivo="participantes da prévia" onPagina={valor => void paginarPrevia(valor, previaConferencia.execucaoProtocolos?.paginaConsumos ?? 1)} carregando={ocupado} /></div>}
             {previaConferencia.participantes.filter(p=>p.avaliacaoContextual).map(p=><section key={p.participanteId} className="grid gap-3 border-t border-border pt-4"><h3 className="font-semibold">Avaliação · {atividade.participantes.find(a=>a.id===p.participanteId)?.snapshot.brinco??"Animal selecionado"}</h3>{p.avaliacaoContextual?.estado==="CONFERIDA"?<PreviaAvaliacaoContextual dados={p.avaliacaoContextual}/>:p.avaliacaoContextual?.estado==="DADOS_PENDENTES"?<ErrorBox erro={p.avaliacaoContextual.erro}/>:null}</section>)}
             {previaConferencia.execucaoProtocolos?.avaliacoes?.map(a=><section className="grid gap-3 border-t border-border pt-4" key={a.tarefaId}><h3 className="font-semibold">Avaliação da etapa · {atividade.participantes.find(p=>p.animalId===a.animalId)?.snapshot.brinco??"Animal selecionado"}</h3><PreviaAvaliacaoContextual dados={a}/></section>)}
             {previaConferencia.execucaoProtocolos && <div><p>{previaConferencia.execucaoProtocolos.estado === "CONFERIDA" ? "Procedimentos conferidos no servidor." : previaConferencia.execucaoProtocolos.erro}</p>{previaConferencia.execucaoProtocolos.consumos?.map((c, i) => <p key={i}>{c.produtoNome ?? "Material"}: {c.quantidade} {c.unidade}</p>)}{(previaConferencia.execucaoProtocolos.totalConsumos ?? 0) > 10 && <p>Materiais: página {previaConferencia.execucaoProtocolos.paginaConsumos ?? 1} de {Math.ceil((previaConferencia.execucaoProtocolos.totalConsumos ?? 0) / 10)}.</p>}</div>}
-            {(previaConferencia.execucaoProtocolos?.totalConsumos ?? 0) > 10 && <div className="flex gap-3"><Button secondary disabled={ocupado || (previaConferencia.execucaoProtocolos?.paginaConsumos ?? 1) <= 1} onClick={() => void paginarPrevia(previaConferencia.pagina ?? 1, (previaConferencia.execucaoProtocolos?.paginaConsumos ?? 1) - 1)}>Materiais anteriores</Button><Button secondary disabled={ocupado || (previaConferencia.execucaoProtocolos?.paginaConsumos ?? 1) * 10 >= (previaConferencia.execucaoProtocolos?.totalConsumos ?? 0)} onClick={() => void paginarPrevia(previaConferencia.pagina ?? 1, (previaConferencia.execucaoProtocolos?.paginaConsumos ?? 1) + 1)}>Próximos materiais</Button></div>}
+            {(previaConferencia.execucaoProtocolos?.totalConsumos ?? 0) > 10 && <PaginacaoTerrano pagina={previaConferencia.execucaoProtocolos?.paginaConsumos ?? 1} totalPaginas={Math.ceil((previaConferencia.execucaoProtocolos?.totalConsumos ?? 0) / 10)} total={previaConferencia.execucaoProtocolos?.totalConsumos ?? 0} porPagina={10} rotulo="Paginação de materiais da prévia" substantivo="materiais da prévia" onPagina={valor => void paginarPrevia(previaConferencia.pagina ?? 1, valor)} carregando={ocupado} />}
             <ConfirmacaoCiencia
               id={`visita-ciencia-${atividade.id}`}
               checked={cienciaAlteracoes}
@@ -1088,7 +1085,7 @@ export function Transcricao({
               </li>;
             })}
           </ul>}
-          {revisao.length > 10 && <div className="flex gap-3"><Button secondary disabled={paginaRevisao === 1} onClick={() => setPaginaRevisao(p => p - 1)}>Anterior</Button><span>Página {paginaRevisao} de {Math.ceil(revisao.length / 10)}</span><Button secondary disabled={paginaRevisao * 10 >= revisao.length} onClick={() => setPaginaRevisao(p => p + 1)}>Próxima</Button></div>}
+          {revisao.length > 10 && <PaginacaoTerrano pagina={paginaRevisao} totalPaginas={Math.ceil((revisao.length) / 10)} total={revisao.length} porPagina={10} rotulo="Paginação de itens da revisão" substantivo="itens da revisão" onPagina={setPaginaRevisao} carregando={ocupado} />}
           
         </PainelCadastro>}
         {indicadosIatf.length > 0 && podeLancar && <div className="mb-4 flex flex-wrap items-center gap-3 text-sm">

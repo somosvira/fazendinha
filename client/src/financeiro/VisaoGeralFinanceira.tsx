@@ -88,7 +88,7 @@ export function VisaoGeralFinanceira({ onNav, podeLancar = true, mostraContas = 
     // Falha aqui não deve poluir o erro/"Tentar novamente" do painel principal:
     // config só alimenta o filtro de categorias e a lista de contas do modal
     // de liquidação, ambos com um estado próprio para se degradar sem o dado.
-    obterConfiguracoesFinanceiras().then(cfg => { if (vigente) setConfig(cfg); }).catch(e => { if (vigente) setErroConfig(e instanceof Error ? e.message : String(e)); });
+    obterConfiguracoesFinanceiras(undefined, undefined, "nenhum").then(cfg => { if (vigente) setConfig(cfg); }).catch(e => { if (vigente) setErroConfig(e instanceof Error ? e.message : String(e)); });
     return () => { vigente = false; };
   }, []);
   const dadosAtuais = (periodoDados === `${inicioPeriodo}/${fimPeriodo}` || carregando) ? dados : null;

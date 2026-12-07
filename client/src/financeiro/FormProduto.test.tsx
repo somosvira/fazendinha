@@ -1,7 +1,8 @@
 import { alterarControle } from "../lib/controles.fixture";
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { listarMaterialGenetico } from "@/pecuaria/rebanho/api";
 import { FormProduto } from "./FormProduto";
 import { uid } from "../lib/uid.fixture";
 
@@ -10,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   listarCategorias: vi.fn(),
   listarCentrosCusto: vi.fn(),
   listarTiposAplicacaoSanitarios: vi.fn(),
+  buscarPaginaProdutos: vi.fn(),
   criarProduto: vi.fn(),
   editarProduto: vi.fn(),
 }));
@@ -20,11 +22,15 @@ vi.mock("../estoque/api", async (importOriginal) => ({
   listarCategorias: mocks.listarCategorias,
   listarCentrosCusto: mocks.listarCentrosCusto,
   listarTiposAplicacaoSanitarios: mocks.listarTiposAplicacaoSanitarios,
+  buscarPaginaProdutos: mocks.buscarPaginaProdutos,
   criarProduto: mocks.criarProduto,
   editarProduto: mocks.editarProduto,
 }));
 
+vi.mock("@/pecuaria/rebanho/api", async original => ({ ...await original<typeof import("@/pecuaria/rebanho/api")>(), listarMaterialGenetico: vi.fn() }));
+
 beforeEach(() => {
+  vi.mocked(listarMaterialGenetico).mockResolvedValue([]);
   mocks.listarTiposAplicacaoSanitarios.mockResolvedValue({ itens: [{ id: uid(77), nome: "Hormônio", ativo: true }], total: 1, pagina: 1, porPagina: 10 });
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   Element.prototype.scrollIntoView = vi.fn();
@@ -41,12 +47,20 @@ const produtoCriado = {
   centroCustoIds: [], centrosCusto: [], fornecedores: [],
 };
 
+async function selecionarUso(nome: string) {
+  const tipos = screen.getByRole("button", { name: "Tipos de uso" });
+  fireEvent.click(tipos);
+  fireEvent.click(await screen.findByRole("option", { name: nome }));
+  fireEvent.click(tipos);
+  await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Tipos de uso"));
+}
+
 describe("tipos de uso e validação dos perfis", () => {
   it("envia a remoção explícita da identidade ao desmarcar o uso genético", async () => {
     const produto = { ...produtoCriado, usoGenetico: true, materialGeneticoId: uid(89) };
     mocks.editarProduto.mockResolvedValue(produto);
     render(<FormProduto produto={produto} categorias={categorias} centros={[]} parceiros={[]} onSalvo={vi.fn()} onFechar={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Genético" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remover Genético" }));
     fireEvent.click(screen.getByRole("button", { name: "Salvar produto" }));
     await waitFor(() => expect(mocks.editarProduto).toHaveBeenCalledWith(produto.id, expect.objectContaining({ usoGenetico: false, materialGeneticoId: null })));
   });
@@ -68,22 +82,22 @@ describe("tipos de uso e validação dos perfis", () => {
     render(<FormProduto produto={null} categorias={categorias} centros={[]} parceiros={[]} onSalvo={vi.fn()} onFechar={vi.fn()} />);
     await alterarControle(screen.getByLabelText("Nome do produto"), { target: { value: "Produto de teste" } });
     await alterarControle(screen.getByLabelText("Categoria"), { target: { value: uid(11) } });
-    fireEvent.click(screen.getByLabelText("Nutricional"));
+    await selecionarUso("Nutricional");
   };
   it.each(["-1", "101", "abc", "90,255"])("recusa MS %s no campo e mantém o formulário", async (valor) => {
     await montar(); await alterarControle(screen.getByLabelText("Matéria seca (%)"), { target: { value: valor } });
     fireEvent.click(screen.getByRole("button", { name: "Criar produto" }));
     expect(await screen.findByText("Informe a matéria seca entre 0% e 100%.")).toBeTruthy();
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Matéria seca (%)")));
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Matéria seca (%)"));
     expect(mocks.criarProduto).not.toHaveBeenCalled();
     expect((screen.getByLabelText("Nome do produto") as HTMLInputElement).value).toBe("Produto de teste");
   });
   it.each([["0", 0], ["100", 100], ["90,25", 90.25], ["", null]])("aceita MS %s preservando o significado", async (valor, esperado) => {
     await montar(); await alterarControle(screen.getByLabelText("Matéria seca (%)"), { target: { value: valor } });
-    fireEvent.click(screen.getByLabelText("Sanitário"));
+    await selecionarUso("Sanitário");
     fireEvent.click(screen.getByRole("radio", { name: "Sem carência de leite (0 horas)" }));
     fireEvent.click(screen.getByRole("radio", { name: "Sem carência de carne (0 horas)" }));
-    await alterarControle(screen.getByLabelText("Controlar lotes por validade"), { target: { value: "SIM" } });
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Controlar lotes por validade" })).getByRole("radio", { name: "Sim" }));
     fireEvent.click(screen.getByRole("button", { name: "Criar produto" }));
     await waitFor(() => expect(mocks.criarProduto).toHaveBeenCalledWith(expect.objectContaining({ usoNutricional: true, usoSanitario: true, rastrearPartidas: true, perfilNutricional: { materiaSecaPercentual: esperado } })));
   });
@@ -138,6 +152,25 @@ describe("FormProduto sem props", () => {
 
     expect(await screen.findByText("Produto precisa de uma categoria")).toBeTruthy();
     expect(mocks.criarProduto).not.toHaveBeenCalled();
+  });
+
+  it("foca o primeiro campo inválido a cada envio e mantém o foco ao corrigir", async () => {
+    render(<FormProduto produto={null} categorias={categorias} centros={[]} parceiros={[]} onSalvo={vi.fn()} onFechar={vi.fn()} />);
+    const enviar = screen.getByRole("button", { name: "Criar produto" });
+    const nome = screen.getByLabelText("Nome do produto");
+    const categoria = screen.getByLabelText("Categoria");
+
+    fireEvent.click(enviar);
+    await waitFor(() => expect(document.activeElement?.id).toBe(nome.id));
+    expect(nome.getAttribute("aria-invalid")).toBe("true");
+    expect(categoria.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByText("Revise os campos indicados para criar o produto.")).toBeTruthy();
+    fireEvent.change(nome, { target: { value: "Produto revisado" } });
+    expect(document.activeElement?.id).toBe(nome.id);
+    expect(nome.getAttribute("aria-invalid")).toBe("false");
+
+    fireEvent.click(enviar);
+    await waitFor(() => expect(document.activeElement?.id).toBe(categoria.id));
   });
 
   it("mostra erro visível quando o carregamento falha", async () => {
@@ -200,6 +233,29 @@ describe("proteção dos vínculos ao fechar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar editando" }));
     expect(screen.getByRole("button", { name: `Remover ${opcao}` })).toBeTruthy();
   });
+
+  it("protege o rascunho ao cancelar após alternar apenas o controle de lotes", async () => {
+    const fechar = vi.fn();
+    render(<FormProduto produto={null} parceiros={[]} categorias={categorias} centros={[]} onSalvo={vi.fn()} onFechar={fechar} />);
+    const lotes = within(screen.getByRole("radiogroup", { name: "Controlar lotes por validade" }));
+    fireEvent.click(lotes.getByRole("radio", { name: "Sim" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(await screen.findByRole("heading", { name: "Descartar alterações?" })).toBeTruthy();
+    expect(fechar).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar editando" }));
+    expect(lotes.getByRole("radio", { name: "Sim", checked: true })).toBeTruthy();
+  });
+
+  it("protege o rascunho ao cancelar após selecionar apenas um tipo de uso", async () => {
+    const fechar = vi.fn();
+    render(<FormProduto produto={null} parceiros={[]} categorias={categorias} centros={[]} onSalvo={vi.fn()} onFechar={fechar} />);
+    await selecionarUso("Genético");
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(await screen.findByRole("heading", { name: "Descartar alterações?" })).toBeTruthy();
+    expect(fechar).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar editando" }));
+    expect(screen.getByRole("button", { name: "Remover Genético" })).toBeTruthy();
+  });
 });
 
 it("configura tipo padrão e orientação opcionais no produto compartilhado", async () => {
@@ -208,12 +264,12 @@ it("configura tipo padrão e orientação opcionais no produto compartilhado", a
   render(<FormProduto produto={null} categorias={categorias} centros={[]} parceiros={[]} onSalvo={vi.fn()} onFechar={vi.fn()} />);
   await alterarControle(screen.getByLabelText("Nome do produto"), { target: { value: "Produto sanitário" } });
   await alterarControle(screen.getByLabelText("Categoria"), { target: { value: uid(11) } });
-  fireEvent.click(screen.getByLabelText("Sanitário"));
+  await selecionarUso("Sanitário");
   fireEvent.click(screen.getByRole("radio", { name: "Sem carência de leite (0 horas)" }));
   fireEvent.click(screen.getByRole("radio", { name: "Sem carência de carne (0 horas)" }));
-  fireEvent.click(screen.getByRole("combobox", { name: "Tipo de aplicação padrão (opcional)" }));
+  fireEvent.click(screen.getByRole("combobox", { name: "Tipo de aplicação padrão" }));
   fireEvent.click(await screen.findByRole("option", { name: "Hormônio" }));
-  fireEvent.change(screen.getByLabelText("Orientação de uso (opcional)"), { target: { value: "Conferir o rótulo do produto" } });
+  fireEvent.change(screen.getByLabelText("Orientação de uso"), { target: { value: "Conferir o rótulo do produto" } });
   fireEvent.click(screen.getByRole("button", { name: "Criar produto" }));
   await waitFor(() => expect(mocks.criarProduto).toHaveBeenCalledWith(expect.objectContaining({ perfilSanitario: expect.objectContaining({ tipoAplicacaoId: uid(77), orientacaoUso: "Conferir o rótulo do produto", viaPadrao: null }) })));
 });
@@ -225,7 +281,7 @@ describe("carência explícita do produto sanitário", () => {
     render(<FormProduto produto={null} categorias={categorias} centros={[]} parceiros={[]} onSalvo={vi.fn()} onFechar={vi.fn()} />);
     await alterarControle(screen.getByLabelText("Nome do produto"), { target: { value: "Produto sanitário" } });
     await alterarControle(screen.getByLabelText("Categoria"), { target: { value: uid(11) } });
-    fireEvent.click(screen.getByLabelText("Sanitário"));
+    await selecionarUso("Sanitário");
   };
   it("exige escolher separadamente leite e carne sem presumir zero", async () => {
     await novoSanitario();
@@ -233,7 +289,7 @@ describe("carência explícita do produto sanitário", () => {
     expect(await screen.findByText("Escolha a carência de leite.")).toBeTruthy();
     expect(screen.getByText("Escolha a carência de carne.")).toBeTruthy();
     expect(mocks.criarProduto).not.toHaveBeenCalled();
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("radio", { name: "Sem carência de leite (0 horas)" })));
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Sem carência de leite (0 horas)"));
     fireEvent.click(screen.getByRole("radio", { name: "Sem carência de leite (0 horas)" }));
     fireEvent.click(screen.getByRole("button", { name: "Criar produto" }));
     expect(mocks.criarProduto).not.toHaveBeenCalled();
@@ -263,7 +319,7 @@ describe("carência explícita do produto sanitário", () => {
     const produto = { ...produtoCriado, unidade: "ML" as const, usoSanitario: true, perfilSanitario: { carenciaLeiteHoras: null, carenciaCarneHoras: 0, viaPadrao: null, referenciaTecnica: null } };
     mocks.editarProduto.mockResolvedValue(produto);
     render(<FormProduto produto={produto} categorias={categorias} centros={[]} parceiros={[]} onSalvo={vi.fn()} onFechar={vi.fn()} />);
-    expect((screen.getByRole("radio", { name: "Não informado para leite (legado)" }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole("radio", { name: "Não informado para leite (legado)", checked: true })).toBeTruthy();
     expect(screen.queryByRole("radio", { name: "Não informado para carne (legado)" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Salvar produto" }));
     await waitFor(() => expect(mocks.editarProduto).toHaveBeenCalledWith(produto.id, expect.objectContaining({ perfilSanitario: expect.objectContaining({ carenciaLeiteHoras: null, carenciaCarneHoras: 0 }) })));
@@ -289,6 +345,14 @@ it('no modo somente leitura não oferece salvar nem cadastro de catálogo', () =
   expect(screen.queryByRole('button', { name: /Cadastrar (fabricante|classificação técnica)/ })).toBeNull();
 });
 
+it("identifica o tipo de aplicação em consulta sem abrir o seletor", async () => {
+  const produto = { ...produtoCriado, unidade: "ML" as const, usoSanitario: true, perfilSanitario: { carenciaLeiteHoras: 0, carenciaCarneHoras: 0, tipoAplicacaoId: uid(77), viaPadrao: null, referenciaTecnica: null } };
+  render(<FormProduto produto={produto} categorias={categorias} centros={[]} parceiros={[]} somenteLeitura onSalvo={vi.fn()} onFechar={vi.fn()} />);
+  expect(screen.getByText("Tipo de aplicação padrão")).toBeTruthy();
+  expect(await screen.findByText("Hormônio")).toBeTruthy();
+  expect(screen.queryByRole("combobox", { name: "Tipo de aplicação padrão" })).toBeNull();
+});
+
 describe("produto adotado do catálogo", () => {
   const adotado = {
     ...produtoCriado, unidade: "G" as const, produtoCatalogoId: uid(500), nomeAlterado: true,
@@ -300,14 +364,16 @@ describe("produto adotado do catálogo", () => {
   beforeEach(() => { vi.clearAllMocks(); });
   const montar = (extra: Partial<Parameters<typeof FormProduto>[0]> = {}) => render(<FormProduto produto={adotado} categorias={categorias} centros={[]} parceiros={[]} onSalvo={vi.fn()} onFechar={vi.fn()} {...extra} />);
 
-  it("marca a origem de cada campo e mostra os princípios ativos somente leitura", () => {
+  it("mostra o campo alterado e apresenta os princípios ativos sem edição", () => {
     montar();
     const origens = Array.from(document.querySelectorAll("[data-origem]")).map((e) => [e.getAttribute("data-origem"), e.textContent]);
-    expect(origens).toEqual([["fazenda", "Alterado pela fazendaRestaurar"], ["catalogo", "Do catálogo"], ["catalogo", "Do catálogo"], ["catalogo", "Do catálogo"]]);
+    expect(origens).toEqual([["fazenda", "Alterado pela fazendaRestaurar"]]);
+    expect(screen.queryByText("Do catálogo")).toBeNull();
     const secao = screen.getByRole("region", { name: "Princípios ativos" });
     expect(secao.textContent).toContain("Amoxicilina");
     expect(secao.textContent).toContain("Colistina");
-    expect(secao.querySelector("input, button")).toBeNull();
+    expect(secao.querySelector("input")).toBeNull();
+    expect(within(secao).getAllByRole("button").map(botao => botao.getAttribute("aria-label"))).toEqual(["Ajuda: princípios ativos"]);
   });
 
   it("produto manual não mostra marcas nem princípios ativos", () => {
@@ -357,4 +423,29 @@ describe("produto adotado do catálogo", () => {
     expect(screen.getByText("Alterado pela fazenda")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Restaurar/ })).toBeNull();
   });
+});
+
+it("referência preenche herança e mantém complementos editados até salvar", async () => {
+  const referencia = { id: uid(500), nome: "Referência", nomeCompleto: "Referência (frasco)", apresentacao: "frasco", fabricante: { id: uid(501), nome: "Fabricante" }, classificacaoTecnica: null, unidadeSugerida: "ML", categoriaSugeridaId: null, usoGenetico: false, usoSanitario: false, usoNutricional: true };
+  mocks.buscarPaginaProdutos.mockResolvedValue({ itens: [referencia], total: 1, pagina: 1, porPagina: 10 });
+  mocks.criarProduto.mockClear().mockResolvedValue(produtoCriado);
+  render(<FormProduto produto={null} categorias={categorias} centros={[]} parceiros={[]} onSalvo={vi.fn()} onFechar={vi.fn()} />);
+  await alterarControle(screen.getByLabelText("Categoria"), { target: { value: uid(11) } });
+  await alterarControle(screen.getByLabelText("Unidade"), { target: { value: "KG" } });
+  await alterarControle(screen.getByLabelText("Código de referência"), { target: { value: "PRÓPRIO" } });
+  vi.mocked(listarMaterialGenetico).mockResolvedValue([{ id: uid(89), nome: "Sêmen de referência", ativo: true } as Awaited<ReturnType<typeof listarMaterialGenetico>>[number]]);
+  await selecionarUso("Genético");
+  fireEvent.click(screen.getByRole("combobox", { name: "Material genético do catálogo" }));
+  fireEvent.click(await screen.findByRole("option", { name: "Sêmen de referência" }));
+  fireEvent.click(screen.getByRole("button", { name: "Referência do catálogo" }));
+  fireEvent.click(await screen.findByRole("radio", { name: /Referência/ }));
+  expect(mocks.criarProduto).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar seleção" }));
+  expect((screen.getByLabelText("Nome do produto") as HTMLInputElement).value).toBe("Referência (frasco)");
+  expect(screen.queryByText("Do catálogo")).toBeNull();
+  expect(screen.getByRole("button", { name: "Remover Genético" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Remover Nutricional" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Criar produto" }));
+  await waitFor(() => expect(mocks.criarProduto).toHaveBeenCalledWith(expect.objectContaining({ produtoCatalogoId: uid(500), unidade: "KG", codigoReferencia: "PRÓPRIO", usoGenetico: true, materialGeneticoId: uid(89), usoNutricional: true })));
+  expect(mocks.criarProduto.mock.calls[0][0]).not.toHaveProperty("fabricanteId");
 });

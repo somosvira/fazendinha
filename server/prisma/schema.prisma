@@ -240,6 +240,8 @@ model ContaFinanceira {
 }
 
 model Produto {
+  servico Boolean @default(false)
+  estadoMinimoFazenda EstadoMinimoEstoqueFazenda?
   estadosMinimoEstoque EstadoMinimoEstoque[]
   insumosPreparoColostro InsumoPreparoColostro[]
   conferenciasSaldoLeite ConferenciaSaldoLeite[]
@@ -723,6 +725,31 @@ model AvisoNotificacao {
 
 // Último estado conhecido do mínimo de estoque por produto e sítio: o aviso de
 // "acabando" sai uma vez, quando o saldo cruza o mínimo para baixo.
+enum ModoEstoque {
+  POR_SITIO
+  UNICO
+
+  @@schema("public")
+}
+
+// Configuração da fazenda, compartilhada pelos sítios da instalação.
+model ConfiguracaoEstoque {
+  id     Int         @id @default(1)
+  modo   ModoEstoque @default(POR_SITIO)
+  versao Int         @default(1)
+
+  @@schema("public")
+}
+
+model EstadoMinimoEstoqueFazenda {
+  produto   Produto  @relation(fields: [produtoId], references: [id], onDelete: Cascade)
+  produtoId String   @id
+  abaixo    Boolean
+  updatedAt DateTime @updatedAt
+
+  @@schema("public")
+}
+
 model EstadoMinimoEstoque {
   produto       Produto  @relation(fields: [produtoId], references: [id], onDelete: Cascade)
   produtoId     String
@@ -903,7 +930,9 @@ model MovimentoEstoque {
   operacaoId              String?
   itemOperacao            ItemOperacao?            @relation(fields: [itemOperacaoId], references: [id])
   itemOperacaoId          String?
-  // Escopo de propriedade (estoque físico é por sítio). Nullable + default principal.
+  // Sítio do fato. Null representa um movimento legado do sítio principal.
+  // O marcador do estoque compartilhado é selado no INSERT por trigger.
+  estoqueUnico            Boolean                  @default(false)
   propriedade             Propriedade?             @relation(fields: [propriedadeId], references: [id])
   propriedadeId           Int?
   criadoPor               Usuario?                 @relation("MovimentoEstoqueCriador", fields: [criadoPorId], references: [id])
@@ -931,6 +960,7 @@ model MovimentoEstoque {
   retiradaOperacaoLeite RetiradaOperacaoLeite?
 
   @@index([produtoId, data])
+  @@index([estoqueUnico, produtoId, data])
   @@index([tipo, data])
   @@index([createdAt])
   @@index([operacaoId])
@@ -3361,6 +3391,8 @@ model BaseValorizacaoEstoque {
   id String @id @default(uuid())
   produtoId String
   produto Produto @relation(fields: [produtoId], references: [id], onUpdate: NoAction)
+  // Sítio de origem/abertura da base. O estoque físico pode ser compartilhado.
+  estoqueUnico Boolean @default(false)
   propriedadeId Int
   propriedade Propriedade @relation(fields: [propriedadeId], references: [id], onUpdate: NoAction)
   partidaId String?
@@ -3381,6 +3413,7 @@ model BaseValorizacaoEstoque {
   parcelas ParcelaValorizacaoEstoque[]
 
   @@index([produtoId, propriedadeId])
+  @@index([estoqueUnico, produtoId])
   @@index([origemMovimentoId])
   @@schema("public")
 }
@@ -5384,6 +5417,7 @@ model ProdutoCatalogo {
   usoSanitario Boolean @default(false)
   usoNutricional Boolean @default(false)
   usoGenetico Boolean @default(false)
+  servico Boolean @default(false)
   ativo Boolean @default(true)
   versaoCatalogo Int
   atualizadoEm DateTime @default(now()) @db.Timestamptz(3)
