@@ -49,7 +49,10 @@ export function UsoProdutoDietas({ produtoId, propriedadeId, saldo, unidade }: {
   const variosSitios = new Set(usos.map(u => u.propriedadeId)).size > 1;
   return <section className="produto-ficha-dietas">
     <header><h3><Leaf size={16} aria-hidden />Uso nas dietas</h3>
-      {usos.length > 0 && <p>As dietas vigentes consomem <strong>{qtd(porDia)} {unidade}/dia</strong>{dias != null && <>; o saldo exibido dá para <strong className={dias < DIAS_ATENCAO ? "text-destructive" : undefined}>{textoCobertura(dias)}</strong></>}.</p>}
+      {usos.length > 0 && <dl className="produto-ficha-dietas-numeros">
+        <div><dt>Consumo das dietas</dt><dd>{qtd(porDia)} {unidade}/dia</dd></div>
+        {dias != null && <div><dt>O saldo dá para</dt><dd className={dias < DIAS_ATENCAO ? "text-destructive" : undefined}>{textoCobertura(dias)}</dd></div>}
+      </dl>}
       {leitePorSitio && <ul className="mt-2 space-y-1 text-sm text-ink-3" aria-label="Cobertura pelo leite elegível no sítio">
         {leitePorSitio.map(([propriedadeId, local]) => {
           const cobertura = diasDeCobertura(local.saldo, local.porDia);
@@ -61,11 +64,11 @@ export function UsoProdutoDietas({ produtoId, propriedadeId, saldo, unidade }: {
     </header>
     {consulta.carregando ? <EsqueletoTabela label="Carregando uso nas dietas" colunas={4} linhas={2} /> : consulta.erro ? <p role="alert" className="text-sm">Não foi possível consultar as dietas agora.</p> :
       <ConsultaOperacional icone={ICONES_TABELA.lote} rotulo="Lotes de animais que usam o produto" itens={usos} chaveDe={u => u.loteId} colunas={[
-        { chave: "lote", titulo: "Lote de animais", principal: true, celula: (u: Uso) => <><LinkNutricional className="font-medium text-primary underline-offset-4 hover:underline" href={rotaNutricao({ loteId: u.loteId, propriedadeId: propriedadeId === null ? String(u.propriedadeId) : undefined })}>{u.lote}</LinkNutricional>{variosSitios && <p className="text-xs text-ink-3">{u.sitio}</p>}</> },
+        { chave: "lote", titulo: "Lote de animais", principal: true, celula: (u: Uso) => <><LinkNutricional href={rotaNutricao({ loteId: u.loteId, propriedadeId: propriedadeId === null ? String(u.propriedadeId) : undefined })}>{u.lote}</LinkNutricional>{variosSitios && <p className="text-xs text-ink-3">{u.sitio}</p>}</> },
         { chave: "receita", titulo: "Receita", celula: (u: Uso) => `${u.receita} · v${u.versao}` },
         { chave: "cabeca", titulo: "Por cabeça/dia", alinhamento: "direita", celula: (u: Uso) => `${qtd(u.porCabeca)} ${unidade}` },
         { chave: "animais", titulo: "Animais", alinhamento: "direita", celula: (u: Uso) => u.animais },
-        { chave: "dia", titulo: "Consumo por dia", alinhamento: "direita", celula: (u: Uso) => `${qtd(u.porDia)} ${unidade}` },
+        { chave: "dia", titulo: "Consumo por dia", alinhamento: "direita", valor: true, celula: (u: Uso) => `${qtd(u.porDia)} ${unidade}` },
       ]} />}
   </section>;
 }
