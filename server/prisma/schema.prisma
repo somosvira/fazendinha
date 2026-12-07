@@ -97,6 +97,13 @@ enum StatusCompromisso {
   @@schema("public")
 }
 
+enum ModoFinanceiro {
+  CONTAS
+  GASTOS
+
+  @@schema("public")
+}
+
 enum TipoTransacaoFinanceira {
   PAGAMENTO
   RECEBIMENTO
@@ -550,6 +557,7 @@ model CompromissoFinanceiro {
   dataVencimento DateTime              @db.Date
   numeroParcela  Int?
   totalParcelas  Int?
+  parcelaImediata Boolean              @default(false)
   parceiro       Parceiro?             @relation(fields: [parceiroId], references: [id])
   parceiroId     String?
   liquidacoes    Liquidacao[]
@@ -571,6 +579,8 @@ model TransacaoFinanceira {
   data           DateTime                  @db.Date
   valorTotal     Decimal                   @db.Decimal(14, 2)
   formaPagamento FormaPagamento?
+  semMovimentoConta Boolean                @default(false)
+  bancoReferencia String?                  @db.VarChar(120)
   descricao      String?
   operacao       Operacao?                 @relation(fields: [operacaoId], references: [id])
   operacaoId     String?
@@ -791,6 +801,8 @@ model Propriedade {
   principal             Boolean                       @default(false) // a default quando não há filtro
   ativo                 Boolean                       @default(true)
   ordem                 Int                           @default(0)
+  modoFinanceiro        ModoFinanceiro                @default(CONTAS)
+  bancosReferencia      String[]                      @default([])
   basesValorizacao      BaseValorizacaoEstoque[]
   movimentosEstoque     MovimentoEstoque[]
   contasFinanceiras     ContaFinanceira[]

@@ -28,6 +28,7 @@ export interface DadosResposta {
 }
 export interface RespostaAssistente {
   locucao?: string;
+  provaHistorico?: string;
   dados?: DadosResposta;
   proposta?: {
     token: string;

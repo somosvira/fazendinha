@@ -11,7 +11,7 @@ import { SEM_VINCULO } from "../../lib/ids.js";
 import { getStorage } from "../../lib/storage.js";
 import { gerarRelatorioGerencial } from "../relatorio-gerencial.js";
 import { FinanceiroError } from "./regras.js";
-import { comporItens, descreverFiltros, type SnapshotRelatorio } from "./relatorios.calc.js";
+import { comporItens, descreverFiltros, type SnapshotRelatorio, type SnapshotRelatorioEmitido } from "./relatorios.calc.js";
 import { gerarPdfRelatorio } from "./relatorios.pdf.js";
 import { TIPOS_RELATORIO, type ConfiguracaoRelatorioFinanceiro, type RascunhoConfiguracaoRelatorio } from "./relatorios.schemas.js";
 import { hashConfirmacao } from "./idempotencia.js";
@@ -27,7 +27,35 @@ const camposLista = {
 type RelatorioLista = Prisma.RelatorioFinanceiroGetPayload<{ select: typeof camposLista }>;
 
 // O autor exibido é o nome registrado na emissão, não o nome atual do usuário.
-const mapear = ({ propriedade, autorNome, ...relatorio }: RelatorioLista) => ({ ...relatorio, autor: autorNome, propriedade: propriedade.nome });
+const mapear = ({ id, nome, status, parametros, propriedadeId, autorNome, geradoEm, concluidoEm, erro, propriedade }: RelatorioLista) =>
+  ({ id, nome, status, parametros, propriedadeId, autor: autorNome, geradoEm, concluidoEm, erro, propriedade: propriedade.nome });
+
+function objetoJson(valor: Prisma.JsonValue | undefined): valor is Prisma.JsonObject {
+  return valor != null && typeof valor === "object" && !Array.isArray(valor);
+}
+
+function ocultarSaldos<T extends SnapshotRelatorioEmitido>(snapshot: T): T {
+  return {
+    ...snapshot,
+    dadosBancariosOcultos: true,
+    gerencial: {
+      ...snapshot.gerencial,
+      resumo: { ...snapshot.gerencial.resumo, saldoContasFinal: null },
+      saldoContas: null,
+    },
+  };
+}
+
+function snapshotNoModoGastos(valor: Prisma.JsonValue): SnapshotRelatorioEmitido {
+  if (!objetoJson(valor) || (valor.versao !== 1 && valor.versao !== 2) || !objetoJson(valor.gerencial) || !objetoJson(valor.gerencial.resumo)) {
+    throw new FinanceiroError("CONFLITO", "Este formato de relatório não tem uma visualização compatível com o modo Gastos");
+  }
+
+  const snapshot = valor as unknown as SnapshotRelatorioEmitido;
+  const geradoEmGastos = snapshot.versao === 2 && snapshot.gerencial.meta?.modoFinanceiro === "GASTOS"
+    && snapshot.gerencial.resumo.saldoContasFinal === null && snapshot.gerencial.saldoContas === null;
+  return geradoEmGastos ? snapshot : ocultarSaldos(snapshot);
+}
 
 export async function listarRelatorios(propriedadeId: number | null) {
   const relatorios = await prisma.relatorioFinanceiro.findMany({
@@ -41,11 +69,16 @@ export async function listarRelatorios(propriedadeId: number | null) {
 export async function obterRelatorio(id: string, propriedadeId: number | null) {
   const relatorio = await prisma.relatorioFinanceiro.findFirst({
     where: { id, ...(propriedadeId != null ? { propriedadeId } : {}) },
-    select: { ...camposLista, snapshot: true },
+    select: { ...camposLista, snapshot: true, propriedade: { select: { nome: true, modoFinanceiro: true } } },
   });
   if (!relatorio) throw new FinanceiroError("NAO_ENCONTRADO", "Relatório não encontrado");
-  const { snapshot, ...resto } = relatorio;
-  return { ...mapear(resto), snapshot: snapshot as unknown as SnapshotRelatorio | null };
+  const { snapshot, propriedade } = relatorio;
+  return {
+    ...mapear(relatorio),
+    snapshot: snapshot !== null && propriedade.modoFinanceiro === "GASTOS"
+      ? snapshotNoModoGastos(snapshot)
+      : snapshot as unknown as SnapshotRelatorioEmitido | null,
+  };
 }
 
 export const obterRascunho = (propriedadeId: number, usuarioId: number) =>
@@ -160,8 +193,17 @@ export async function gerarRelatorio(propriedadeId: number, usuario: { id: numbe
 }
 
 export async function baixarRelatorio(id: string, propriedadeId: number | null) {
-  const relatorio = await prisma.relatorioFinanceiro.findFirst({ where: { id, status: "CONCLUIDO", ...(propriedadeId != null ? { propriedadeId } : {}) } });
+  const relatorio = await prisma.relatorioFinanceiro.findFirst({
+    where: { id, status: "CONCLUIDO", ...(propriedadeId != null ? { propriedadeId } : {}) },
+    select: { nome: true, storageKey: true, snapshot: true, propriedade: { select: { modoFinanceiro: true } } },
+  });
   if (!relatorio?.storageKey) throw new FinanceiroError("NAO_ENCONTRADO", "Relatório não encontrado");
-  const nome = `${relatorio.nome.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").trim() || "relatorio"}.pdf`;
-  return { nome, buffer: await (await getStorage()).getObjectBuffer({ key: relatorio.storageKey }) };
+  const nome = relatorio.nome.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").trim() || "relatorio";
+  if (relatorio.propriedade.modoFinanceiro === "GASTOS") {
+    const snapshot = snapshotNoModoGastos(relatorio.snapshot);
+    if (snapshot.dadosBancariosOcultos) {
+      return { nome: `${nome} - modo Gastos.pdf`, buffer: gerarPdfRelatorio(snapshot) };
+    }
+  }
+  return { nome: `${nome}.pdf`, buffer: await (await getStorage()).getObjectBuffer({ key: relatorio.storageKey }) };
 }

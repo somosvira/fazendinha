@@ -46,6 +46,7 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
   { id: "fin-dashboard", tab: "dashboard", label: "Visão geral", grupo: "Financeiro", sinonimos: ["dashboard", "painel", "início", "home", "executivo"], descricao: "Resultados, saldos e compromissos do período" },
   { id: "fin-gastos", tab: "gastos", label: "Compromissos", grupo: "Financeiro", sinonimos: ["gastos", "despesa", "despesas", "custo", "custos", "saída", "saídas", "lançamentos", "notas"], descricao: "Valores a pagar e a receber" },
   { id: "fin-lancar", tab: "lancar", label: "Operações", grupo: "Financeiro", sinonimos: ["lançar", "lançamento", "registrar", "entrada", "receita", "saída", "nova nota", "nova operação"], descricao: "Fatos de negócio e seus efeitos financeiros e físicos" },
+  { id: "fin-balanco", tab: "balanco", label: "Balanço", grupo: "Financeiro", sinonimos: ["resultado de caixa", "recebimentos", "pagamentos", "banco de referência"], descricao: "Recebido, pago e resultado de caixa no modo Gastos", exigeValores: true },
   { id: "fin-caixinha", tab: "caixinha", label: "Contas e extratos", grupo: "Financeiro", sinonimos: ["caixinha", "fundo fixo", "dinheiro", "troco", "caixa pequeno", "vale"], descricao: "Saldos e movimentos das contas" },
   // "fin-plano"/"fin-ia" removidos: abas Categorias e IA financeira ocultas até
   // terem backend real (ver data/acessos.ts).
@@ -105,6 +106,7 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
   { id: "nutricao-receitas", tab: "pec-nutricao", label: "Receitas nutricionais", grupo: "Pecuária", caminho: "/pecuaria/nutricao?aba=receitas", sinonimos: ["dietas", "ingredientes", "ração"] },
   { id: "nutricao-fechamentos", tab: "pec-nutricao", label: "Fechamentos nutricionais", grupo: "Pecuária", caminho: "/pecuaria/nutricao?aba=fechamentos", sinonimos: ["consumo", "conferência", "nutrição"] },
   ...[
+    ["modo", "Modo de operação financeira", "gastos contas banco referência pagamentos configuração"],
     ["parceiros", "Clientes e fornecedores", "parceiros documento contato"], ["categorias", "Categorias financeiras", "classificação plano de contas"],
     ["centros", "Centros de custo", "centro gerencial"], ["grupos", "Grupos de categorias", "grupo financeiro"], ["produtos", "Cadastro de produtos", "insumos"],
   ].map(([aba, label, termos]) => ({ id: `cadastro-${aba}`, tab: "cadastros" as Tab, label, grupo: "Financeiro" as GrupoComando, caminho: `/financeiro/configuracoes?aba=${aba}`, sinonimos: termos.split(" ") })),
@@ -229,7 +231,7 @@ const FAMILIA_POR_TIPO: Record<string, FamiliaRegistro> = {
   ocorrencia: "Sanidade", aplicacao: "Sanidade", exame: "Sanidade",
   "producao-leite": "Leite", "amostra-leite": "Leite", "coleta-leite": "Leite", "venda-leite": "Leite", "emissao-leite": "Leite", tanque: "Leite",
   dieta: "Nutrição", "fechamento-nutricao": "Nutrição",
-  operacao: "Financeiro", conta: "Financeiro", compromisso: "Financeiro", "relatorio-financeiro": "Financeiro", documento: "Financeiro", parceiro: "Financeiro",
+  "transacao-avulsa": "Financeiro", operacao: "Financeiro", conta: "Financeiro", compromisso: "Financeiro", "relatorio-financeiro": "Financeiro", documento: "Financeiro", parceiro: "Financeiro",
   produto: "Estoque", partida: "Estoque", "movimento-estoque": "Estoque",
   categoria: "Cadastros", centro: "Cadastros", grupo: "Cadastros", protocolo: "Cadastros", genitor: "Cadastros", raca: "Cadastros",
   "categoria-animal": "Cadastros", doenca: "Cadastros", "tipo-exame": "Cadastros", "tipo-aplicacao": "Cadastros", material: "Cadastros",

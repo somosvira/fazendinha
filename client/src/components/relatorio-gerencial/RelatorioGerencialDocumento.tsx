@@ -4,7 +4,7 @@
 import { forwardRef, type ReactNode } from "react";
 import { TerranoSymbol } from "../TerranoLogo";
 import { fmtMoneyExact } from "../charts";
-import { ROTULO_ATIVIDADE, ROTULO_MES, ROTULO_REGIME, ROTULO_TIPO } from "./export";
+import { rotuloSaldoContas, ROTULO_ATIVIDADE, ROTULO_MES, ROTULO_REGIME, ROTULO_TIPO } from "./export";
 import { rotuloSecao, secoesVisiveis } from "./template";
 import type { BlocoCompromisso, RelatorioGerencialDTO, SecaoId, TemplateRelatorio } from "./types";
 
@@ -63,10 +63,10 @@ function renderSecao(id: SecaoId, dto: RelatorioGerencialDTO): ReactNode {
               <Kpi rotulo="Entradas realizadas" valor={money(r.entradas)} />
               <Kpi rotulo="Saídas realizadas" valor={money(r.saidas ?? 0)} />
               <Kpi rotulo="Resultado do período" valor={money(r.resultado ?? 0)} className={sinal(r.resultado ?? 0)} />
-              <Kpi rotulo="Saldo das contas no fim do período" valor={money(r.saldoContasFinal ?? 0)} />
+              {r.saldoContasFinal != null && <Kpi rotulo={rotuloSaldoContas(dto, "Saldo das contas no fim do período")} valor={money(r.saldoContasFinal)} />}
             </div>
           )}
-          {r.entradas != null && <p className="rg-nota">{r.nLancamentos ?? 0} lançamentos realizados no período. Saldo derivado exclusivamente dos movimentos liquidados das contas.</p>}
+          {r.entradas != null && <p className="rg-nota">{r.nLancamentos ?? 0} lançamentos realizados no período.</p>}
           {r.aPagar != null && (
             <div className="rg-kpis rg-kpis-previsto">
               <Kpi rotulo="Previsto — a pagar" valor={money(r.aPagar)} />
@@ -82,6 +82,7 @@ function renderSecao(id: SecaoId, dto: RelatorioGerencialDTO): ReactNode {
       if (!s) return null;
       return (
         <Secao id={id} regime="Realizado">
+          {s.somenteSitiosModoContas && <p className="rg-nota">{rotuloSaldoContas(dto, "Saldo das contas")}</p>}
           {s.contas.length === 0 ? <Vazio /> : (
             <table className="rg-tabela">
               <thead><tr><th>Conta</th><th>Banco</th><th className="num">Saldo inicial</th><th className="num">Entradas</th><th className="num">Saídas</th><th className="num">Saldo final</th></tr></thead>

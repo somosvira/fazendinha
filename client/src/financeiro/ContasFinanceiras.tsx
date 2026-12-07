@@ -1,3 +1,5 @@
+import { contasVisiveis, revisaoFinanceira, usePrivacidadeFinanceira, vinculoBancarioVigente } from "./privacidadeFinanceira";
+import { getPropriedadeAtiva } from "../propriedadeScope";
 import { DatePicker } from "../components/DatePicker";
 import { useOrdenacaoTabela } from "./OrdenarConsulta";
 import "./contas-consulta.css";
@@ -15,7 +17,7 @@ import { SelectCampo } from "./SelectCampo";
 import { Input } from "@/components/ui/input";
 import { PeriodoFinanceiroControl } from "./PeriodoFinanceiroControl";
 import { periodoDoAnoAtual, periodoInicial } from "./lib/periodo";
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, Info, Settings2, Wallet, Landmark, List, ChartNoAxesCombined } from "lucide-react";
 import { ExtratoGeral, FILTROS_EXTRATO_GERAL_INICIAIS, type FiltrosExtratoGeral } from "./ExtratoGeral";
 import { navegarPara, parseContaFinanceiraId } from "../router";
@@ -49,8 +51,28 @@ const COLUNAS_EXTRATO: ColunaTabela<MovimentoConta>[] = [
   { chave: "saida", titulo: "Saída", alinhamento: "direita", larguraMinima: 120, celula: (m) => <span className="whitespace-nowrap font-semibold text-[var(--fin-saida)]">{m.direcao === "SAIDA" ? brl(m.valor) : "—"}</span> },
 ];
 
-export function ContasFinanceiras({ onNav }: { onNav: (tab: Tab) => void }) {
-  const [config, setConfig] = useState<ConfiguracoesFinanceiras | null>(null); const [contaId, setContaId] = useState(() => parseContaFinanceiraId(window.location.pathname)); const selecionada = config?.contas.find(c => c.id === contaId) ?? null; const [carregandoExtrato, setCarregandoExtrato] = useState(false); const [erroExtrato, setErroExtrato] = useState<string | null>(null); const [extrato, setExtrato] = useState<MovimentoConta[]>([]); const [erro, setErro] = useState<string | null>(null); const [transferindo, setTransferindo] = useState(false); const [origemId, setOrigemId] = useState(""); const [destinoId, setDestinoId] = useState(""); const [valor, setValor] = useState("");
+export function ContasFinanceiras({ onNav, mostraContas = true, mostraBalanco = false, erroCobertura, recarregarCobertura }: {
+  onNav: (tab: Tab) => void; mostraContas?: boolean; mostraBalanco?: boolean; erroCobertura?: string; recarregarCobertura?: () => void;
+}) {
+  const privacidade = usePrivacidadeFinanceira();
+  const sitio = getPropriedadeAtiva();
+  const revisao = revisaoFinanceira(privacidade);
+  const [consulta, setConsulta] = useState<{ dados: ConfiguracoesFinanceiras; revisao: number } | null>(null);
+  const config = useMemo(() => consulta && ({
+    ...consulta.dados,
+    contas: contasVisiveis(consulta.dados.contas, privacidade, sitio, consulta.revisao).map(conta => ({
+      ...conta,
+      ultimaOperacao: conta.ultimaOperacao && vinculoBancarioVigente(privacidade,
+        conta.ultimaOperacao.propriedadeId ?? null, conta.propriedadeId ?? sitio, consulta.revisao,
+      ) ? conta.ultimaOperacao : null,
+    })),
+  }), [consulta, privacidade, sitio]);
+  const [contaId, setContaId] = useState(() => parseContaFinanceiraId(window.location.pathname)); const selecionada = config?.contas.find(c => c.id === contaId) ?? null; const [carregandoExtrato, setCarregandoExtrato] = useState(false); const [erroExtrato, setErroExtrato] = useState<string | null>(null); const [consultaExtratoConta, setConsultaExtratoConta] = useState<{ id: string; revisao: number; dados: MovimentoConta[] } | null>(null);
+  const extrato = useMemo(() => selecionada && consultaExtratoConta?.id === selecionada.id
+    ? consultaExtratoConta.dados.filter(movimento => vinculoBancarioVigente(privacidade,
+      movimento.transacao.propriedadeId ?? null, selecionada.propriedadeId ?? sitio, consultaExtratoConta.revisao,
+    ))
+    : [], [consultaExtratoConta, privacidade, selecionada, sitio]); const [erro, setErro] = useState<string | null>(null); const [transferindo, setTransferindo] = useState(false); const [origemId, setOrigemId] = useState(""); const [destinoId, setDestinoId] = useState(""); const [valor, setValor] = useState("");
   const [dataTransferencia, setDataTransferencia] = useState(hoje);
   const transferenciaEmCurso = useRef(false);
   const [registrandoTransferencia, setRegistrandoTransferencia] = useState(false);
@@ -60,7 +82,13 @@ export function ContasFinanceiras({ onNav }: { onNav: (tab: Tab) => void }) {
   const [paginaExtrato, setPaginaExtrato] = useState(1);
   const [movimentoAlvo, setMovimentoAlvo] = useState(() => window.location.hash.slice(1));
   const [buscaConta, setBuscaConta] = useState(""); const [tipoConta, setTipoConta] = useState(""); const [instituicaoConta, setInstituicaoConta] = useState(""); const [statusConta, setStatusConta] = useState("");
-  const [movimentosGerais, setMovimentosGerais] = useState<MovimentoGeral[]>([]);
+  const [consultaExtratoGeral, setConsultaExtratoGeral] = useState<{ revisao: number; dados: MovimentoGeral[] } | null>(null);
+  const movimentosGerais = useMemo(() => (consultaExtratoGeral?.dados ?? []).filter(movimento => vinculoBancarioVigente(
+    privacidade, movimento.transacao.propriedadeId ?? null, movimento.conta.propriedadeId ?? null, consultaExtratoGeral?.revisao ?? 0,
+  )), [consultaExtratoGeral, privacidade]);
+  const temExtrato = contaId == null ? movimentosGerais.length > 0 : extrato.length > 0;
+  const carregandoExtratoVazio = carregandoExtrato && !temExtrato;
+  const erroExtratoVazio = temExtrato ? null : erroExtrato;
   const [filtrosExtratoGeral, setFiltrosExtratoGeral] = useState<FiltrosExtratoGeral>(() => ({ ...FILTROS_EXTRATO_GERAL_INICIAIS, natureza: ["recebimentos", "pagamentos"].includes(new URLSearchParams(window.location.search).get("natureza") ?? "") ? new URLSearchParams(window.location.search).get("natureza")! : undefined, ...periodoInicial(periodoDoAnoAtual(), { permitirVazio: true }) }));
   const [periodoConta, setPeriodoConta] = useState(() => periodoInicial(periodoDoAnoAtual(), { permitirVazio: true }));
   const [buscaExtrato,setBuscaExtrato] = useState("");
@@ -82,8 +110,15 @@ export function ContasFinanceiras({ onNav }: { onNav: (tab: Tab) => void }) {
     const indice = extratoFiltrado.findIndex(m => `movimento-${m.id}` === movimentoAlvo);
     if (indice >= 0) setPaginaExtrato(Math.floor(indice / 15) + 1);
   }, [extrato, carregandoExtrato, movimentoAlvo, periodoConta.inicio, periodoConta.fim]);
-  const carregar = useCallback(() => { setErro(null); return obterConfiguracoesFinanceiras().then((cfg) => { setConfig(cfg); }).catch((e) => setErro(e.message)); }, []);
-  useEffect(() => { carregar(); }, [carregar]);
+  const pedidoConfig = useRef(0);
+  const carregar = useCallback(() => {
+    const pedido = ++pedidoConfig.current;
+    setErro(null);
+    return obterConfiguracoesFinanceiras().then(dados => {
+      if (pedido === pedidoConfig.current) setConsulta({ dados, revisao });
+    }).catch(e => { if (pedido === pedidoConfig.current) setErro(e.message); });
+  }, [revisao]);
+  useEffect(() => { void carregar(); return () => { pedidoConfig.current++; }; }, [carregar]);
   useEffect(() => { const atualizar = () => { setAba(abaDaUrl()); setContaId(parseContaFinanceiraId(window.location.pathname)); setMovimentoAlvo(window.location.hash.slice(1)); const periodo = periodoInicial(periodoDoAnoAtual(), { permitirVazio: true }); if (parseContaFinanceiraId(window.location.pathname)) setPeriodoConta(periodo); else setFiltrosExtratoGeral(atual => ({ ...atual, ...periodo, natureza: ["recebimentos", "pagamentos"].includes(new URLSearchParams(window.location.search).get("natureza") ?? "") ? new URLSearchParams(window.location.search).get("natureza")! : undefined })); }; window.addEventListener("popstate", atualizar); return () => window.removeEventListener("popstate", atualizar); }, []);
   const urlConta = (id: string | null, movimentoId?: string) => {
     const periodo = contaId == null ? filtrosExtratoGeral : periodoConta;
@@ -105,17 +140,18 @@ export function ContasFinanceiras({ onNav }: { onNav: (tab: Tab) => void }) {
   };
   const navegar = (id: string | null, movimentoId?: string) => navegarPara(urlConta(id, movimentoId));
 
+  const contaConsultavel = contaId != null && consulta?.dados.contas.some(conta => conta.id === contaId) && !!selecionada;
   useEffect(() => {
+    if (!consulta || (contaId != null && !contaConsultavel)) { setCarregandoExtrato(false); return; }
     let vigente = true;
-    setExtrato([]); setMovimentosGerais([]); setErroExtrato(null);
-    setCarregandoExtrato(!!config && (contaId == null || !!selecionada));
-    if (!config || (contaId != null && !selecionada)) return;
-    const consulta = contaId == null
-      ? obterExtratoGeral().then(movimentos => { if (vigente) setMovimentosGerais(movimentos); })
-      : obterExtratoConta(contaId).then(movimentos => { if (vigente) setExtrato(movimentos); });
-    consulta.catch(e => { if (vigente) setErroExtrato(e.message); }).finally(() => { if (vigente) setCarregandoExtrato(false); });
+    setErroExtrato(null);
+    setCarregandoExtrato(true);
+    const pedido = contaId == null
+      ? obterExtratoGeral().then(dados => { if (vigente) setConsultaExtratoGeral({ dados, revisao }); })
+      : obterExtratoConta(contaId).then(dados => { if (vigente) setConsultaExtratoConta({ id: contaId, dados, revisao }); });
+    pedido.catch(e => { if (vigente) setErroExtrato(e.message); }).finally(() => { if (vigente) setCarregandoExtrato(false); });
     return () => { vigente = false; };
-  }, [config, contaId]);
+  }, [consulta, contaId, contaConsultavel, revisao]);
   useEffect(() => {
     if (carregandoExtrato || !extrato.length) return;
     const hash = movimentoAlvo;
@@ -123,13 +159,24 @@ export function ContasFinanceiras({ onNav }: { onNav: (tab: Tab) => void }) {
     const alvo = Array.from(document.querySelectorAll<HTMLElement>(`[data-ancora="${hash}"]`)).find(el => el.getClientRects().length > 0);
     if (alvo) { alvo.scrollIntoView({ behavior: "smooth", block: "center" }); alvo.tabIndex = -1; alvo.focus({ preventScroll: true }); }
   }, [extrato, carregandoExtrato, paginaAtualExtrato, movimentoAlvo, periodoConta.inicio, periodoConta.fim]);
-  const filtrosAvancados = useRascunhoConsulta({instituicao:instituicaoConta,tipo:tipoConta,status:statusConta},{instituicao:"",tipo:"",status:""},v=>{setInstituicaoConta(v.instituicao);setTipoConta(v.tipo);setStatusConta(v.status);});
+  const instituicaoVisivel = instituicaoConta === "__sem__" || config?.contas.some(conta => conta.instituicao === instituicaoConta) ? instituicaoConta : "";
+  const instituicaoExtrato = filtrosExtratoGeral.instituicao;
+  const filtrosVisiveis = { ...filtrosExtratoGeral,
+    conta: config?.contas.some(conta => conta.id === filtrosExtratoGeral.conta) ? filtrosExtratoGeral.conta : "",
+    instituicao: instituicaoExtrato === "__sem__" || config?.contas.some(conta => conta.instituicao === instituicaoExtrato) ? instituicaoExtrato : "",
+  };
+  const filtrosAvancados = useRascunhoConsulta({instituicao:instituicaoVisivel,tipo:tipoConta,status:statusConta},{instituicao:"",tipo:"",status:""},v=>{setInstituicaoConta(v.instituicao);setTipoConta(v.tipo);setStatusConta(v.status);});
   const camposContas: CampoConsulta[] = [
-    {chave:"instituicao",ativo:!!instituicaoConta,limpar:()=>filtrosAvancados.editar("instituicao",""),conteudo:<CampoFiltro rotulo="Instituição"><SelectCampo aria-label="Filtrar por instituição" value={filtrosAvancados.rascunho.instituicao} onValueChange={v=>filtrosAvancados.editar("instituicao",v)}><option value="">Todas as instituições</option>{Array.from(new Set((config?.contas??[]).map(c=>c.instituicao).filter((i):i is string=>!!i))).sort().map(i=><option key={i} value={i}>{i}</option>)}<option value="__sem__">Sem instituição</option></SelectCampo></CampoFiltro>},
+    {chave:"instituicao",ativo:!!instituicaoVisivel,limpar:()=>filtrosAvancados.editar("instituicao",""),conteudo:<CampoFiltro rotulo="Instituição"><SelectCampo aria-label="Filtrar por instituição" value={filtrosAvancados.rascunho.instituicao} onValueChange={v=>filtrosAvancados.editar("instituicao",v)}><option value="">Todas as instituições</option>{Array.from(new Set((config?.contas??[]).map(c=>c.instituicao).filter((i):i is string=>!!i))).sort().map(i=><option key={i} value={i}>{i}</option>)}<option value="__sem__">Sem instituição</option></SelectCampo></CampoFiltro>},
     {chave:"tipo",ativo:!!tipoConta,limpar:()=>filtrosAvancados.editar("tipo",""),conteudo:<CampoFiltro rotulo="Tipo de conta"><SelectCampo aria-label="Filtrar tipo de conta" value={filtrosAvancados.rascunho.tipo} onValueChange={v=>filtrosAvancados.editar("tipo",v)}><option value="">Todos os tipos</option>{Object.entries(TIPO_CONTA).map(([valor,texto])=><option key={valor} value={valor}>{texto}</option>)}</SelectCampo></CampoFiltro>},
     {chave:"situacao",colunas:[],ativo:!!statusConta,limpar:()=>filtrosAvancados.editar("status",""),conteudo:<CampoFiltro rotulo="Situação"><SelectCampo aria-label="Filtrar situação da conta" value={filtrosAvancados.rascunho.status} onValueChange={v=>filtrosAvancados.editar("status",v)}><option value="">Todas as situações</option><option value="ATIVA">Ativas</option><option value="INATIVA">Inativas</option></SelectCampo></CampoFiltro>},
   ];
+  if (!mostraContas) {
+    if (privacidade?.verificando || erroCobertura || privacidade?.pendentes.length) return <PaginaSemDados titulo="Contas e extratos" label="Consultando modo financeiro" erro={erroCobertura ?? null} onTentarNovamente={recarregarCobertura} />;
+    return <PaginaFinanceira><PageHeader titulo="Contas e extratos" /><p role="status">Contas e extratos estão disponíveis nos sítios que usam o modo Contas e extratos.</p>{transferindo && <p role="status">A transferência em edição está preservada nesta tela.</p>}{mostraBalanco && <Button secondary className="mt-3" onClick={() => onNav("balanco")}>Abrir balanço</Button>}</PaginaFinanceira>;
+  }
   if (!config) return <PaginaSemDados titulo="Contas e extratos" label="Carregando contas" erro={erro} onTentarNovamente={() => { void carregar(); }} />;
+  const coberturaParcial = Object.values(privacidade?.modos ?? config.modosPorPropriedade ?? {}).includes("GASTOS");
   const contasDoSaldo = config.contas.filter(c => c.ativo && c.incluirNoSaldoGeral);
   const saldoGeral = somarSaldos(contasDoSaldo);
   const instituicoes = Array.from(new Set(config.contas.map(c => c.instituicao).filter((i): i is string => !!i))).sort();
@@ -137,7 +184,7 @@ export function ContasFinanceiras({ onNav }: { onNav: (tab: Tab) => void }) {
     const termo = buscaConta.trim().toLocaleLowerCase("pt-BR");
     const correspondeBusca = !termo || [c.nome, c.instituicao, c.identificacao].some(valor => valor?.toLocaleLowerCase("pt-BR").includes(termo));
     return correspondeBusca && (!tipoConta || c.tipo === tipoConta)
-      && (!instituicaoConta || (instituicaoConta === "__sem__" ? !c.instituicao : c.instituicao === instituicaoConta))
+      && (!instituicaoVisivel || (instituicaoVisivel === "__sem__" ? !c.instituicao : c.instituicao === instituicaoVisivel))
       && (!statusConta || (statusConta === "ATIVA" ? c.ativo : !c.ativo));
   });
   const contasFiltradas = ordemContas.ordenar(contasBase);
@@ -147,7 +194,7 @@ export function ContasFinanceiras({ onNav }: { onNav: (tab: Tab) => void }) {
   const origem = config.contas.find(c => String(c.id) === origemId && c.ativo);
   const destino = config.contas.find(c => String(c.id) === destinoId && c.ativo);
   const valorTransferencia = Number(valor);
-  const transferenciaValida = !!origem && !!destino && origem.id !== destino.id && Number.isFinite(valorTransferencia) && valorTransferencia > 0 && !!dataTransferencia && dataTransferencia <= hoje();
+  const transferenciaValida = !!origem && !!destino && origem.id !== destino.id && origem.propriedadeId === destino.propriedadeId && Number.isFinite(valorTransferencia) && valorTransferencia > 0 && !!dataTransferencia && dataTransferencia <= hoje();
   const impactoSaldoGeral = transferenciaValida ? Math.round(valorTransferencia * 100) * (Number(destino.incluirNoSaldoGeral) - Number(origem.incluirNoSaldoGeral)) / 100 : 0;
   const registrarTransferencia = async (e: FormEvent) => {
     e.preventDefault();
@@ -156,7 +203,7 @@ export function ContasFinanceiras({ onNav }: { onNav: (tab: Tab) => void }) {
     setRegistrandoTransferencia(true);
     setErro(null);
     try {
-      await transferir({ contaOrigemId: origem.id, contaDestinoId: destino.id, valor: valorTransferencia, data: dataTransferencia, descricao: "Transferência entre contas" });
+      await transferir({ contaOrigemId: origem.id, contaDestinoId: destino.id, valor: valorTransferencia, data: dataTransferencia, descricao: "Transferência entre contas", ...(origem.propriedadeId != null ? { propriedadeId: origem.propriedadeId } : {}) });
       setTransferindo(false); setOrigemId(""); setDestinoId(""); setValor(""); setDataTransferencia(hoje());
       await carregar();
     } catch (e) {
@@ -176,7 +223,7 @@ export function ContasFinanceiras({ onNav }: { onNav: (tab: Tab) => void }) {
       <section className="contas-saldo-geral" aria-label="Saldo geral atual">
         <span className="contas-saldo-icone"><Wallet size={26} aria-hidden="true" strokeWidth={1.7} /></span>
         <div className="contas-saldo-valor"><span>Saldo geral atual</span><strong className={saldoGeral < 0 ? "text-destructive" : undefined}>{brl(saldoGeral)}</strong></div>
-        <div className="contas-saldo-escopo"><strong>{contasDoSaldo.length} {contasDoSaldo.length === 1 ? "conta ativa incluída" : "contas ativas incluídas"}</strong></div>
+        <div className="contas-saldo-escopo"><strong>{contasDoSaldo.length} {contasDoSaldo.length === 1 ? "conta ativa incluída" : "contas ativas incluídas"}</strong>{coberturaParcial && <p>Sítios que usam Contas e extratos.</p>}</div>
       </section>
       <Tabs className="contas-consulta" value={aba} onValueChange={mudarAba}>
         <TabsList aria-label="Consultas de contas">
@@ -186,7 +233,7 @@ export function ContasFinanceiras({ onNav }: { onNav: (tab: Tab) => void }) {
         </TabsList>
         <TabsContent value="contas" forceMount hidden={aba !== "contas"}>
       <section aria-label="Contas">
-      <Panel tom="info" className="fin-painel mt-4 overflow-hidden"><BarraConsulta ordenacao={ordemContas.controle} campos={camposContas} edicaoFiltros={filtrosAvancados} criterios={[...(instituicaoConta?[{id:"instituicao",rotulo:`Instituição: ${instituicaoConta==="__sem__"?"Sem instituição":instituicaoConta}`,limpar:()=>setInstituicaoConta("")}]:[]),...(tipoConta?[{id:"tipo",rotulo:TIPO_CONTA[tipoConta as keyof typeof TIPO_CONTA]??tipoConta,limpar:()=>setTipoConta("")}]:[]),...(statusConta?[{id:"status",rotulo:statusConta==="ATIVA"?"Ativas":"Inativas",limpar:()=>setStatusConta("")}]:[])]} onLimpar={()=>{setInstituicaoConta("");setTipoConta("");setStatusConta("");setBuscaConta("");}}><BuscaLista rotulo="Buscar conta" placeholder="Buscar por nome, instituição ou identificação" valor={buscaConta} onChange={setBuscaConta}/></BarraConsulta><div className="consulta-visual-barra"><span>{contasFiltradas.length} contas na consulta</span></div>{contasFiltradas.length ? <>{<TabelaFinanceira iconeDe={c => c.tipo === "CAIXA" ? Wallet : Landmark} ordenacao={ordemContas.controle} filtrosColunas={filtrosDasColunas(camposContas,filtrosAvancados)} compacta barraRolagemSuperior onAbrir={c => navegar(c.id)} rotulo="Contas financeiras" itens={contasFiltradas.slice((paginaAtualContas - 1) * 15, paginaAtualContas * 15)} chaveDe={c => c.id} colunas={[
+      <Panel tom="info" className="fin-painel mt-4 overflow-hidden"><BarraConsulta ordenacao={ordemContas.controle} campos={camposContas} edicaoFiltros={filtrosAvancados} criterios={[...(instituicaoVisivel?[{id:"instituicao",rotulo:`Instituição: ${instituicaoVisivel==="__sem__"?"Sem instituição":instituicaoVisivel}`,limpar:()=>setInstituicaoConta("")}]:[]),...(tipoConta?[{id:"tipo",rotulo:TIPO_CONTA[tipoConta as keyof typeof TIPO_CONTA]??tipoConta,limpar:()=>setTipoConta("")}]:[]),...(statusConta?[{id:"status",rotulo:statusConta==="ATIVA"?"Ativas":"Inativas",limpar:()=>setStatusConta("")}]:[])]} onLimpar={()=>{setInstituicaoConta("");setTipoConta("");setStatusConta("");setBuscaConta("");}}><BuscaLista rotulo="Buscar conta" placeholder="Buscar por nome, instituição ou identificação" valor={buscaConta} onChange={setBuscaConta}/></BarraConsulta><div className="consulta-visual-barra"><span>{contasFiltradas.length} contas na consulta</span></div>{contasFiltradas.length ? <>{<TabelaFinanceira iconeDe={c => c.tipo === "CAIXA" ? Wallet : Landmark} ordenacao={ordemContas.controle} filtrosColunas={filtrosDasColunas(camposContas,filtrosAvancados)} compacta barraRolagemSuperior onAbrir={c => navegar(c.id)} rotulo="Contas financeiras" itens={contasFiltradas.slice((paginaAtualContas - 1) * 15, paginaAtualContas * 15)} chaveDe={c => c.id} colunas={[
         { chave: "nome", titulo: "Conta", principal: true, larguraMinima: 240, celula: c => <><ShadcnButton asChild variant="link" className="h-auto justify-start whitespace-normal p-0 text-left font-semibold"><a href={urlConta(c.id)} aria-label={`Ver conta ${c.nome}`} onClick={e => { e.stopPropagation(); if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); navegar(c.id); } }}>{c.nome}</a></ShadcnButton>{(!c.ativo || !c.incluirNoSaldoGeral) && <div className="mt-1 text-xs text-ink-3">{!c.ativo ? "Inativa" : "Fora do saldo geral"}</div>}</> },
         { chave: "tipo", titulo: "Tipo", alinhamento: "centro", larguraMinima: 120, celula: c => <Pill tone="neutral">{TIPO_CONTA[c.tipo]}</Pill> },
         { chave: "instituicao", titulo: "Instituição", larguraMinima: 130, celula: c => c.instituicao || "—" },
@@ -200,24 +247,24 @@ export function ContasFinanceiras({ onNav }: { onNav: (tab: Tab) => void }) {
         </TabsContent>
         <TabsContent value="analise" forceMount hidden={aba !== "analise"}>
       <section className="min-w-0" aria-label="Fluxo consolidado">
-        <FluxoContasFinanceiras key="consolidado" movimentos={movimentosGerais} consolidado periodo={periodoFluxo} carregando={carregandoExtrato} erro={erroExtrato} escopo="Todas as contas da fazenda; inclui contas fora do saldo geral" />
+        <FluxoContasFinanceiras key="consolidado" movimentos={movimentosGerais} consolidado periodo={periodoFluxo} carregando={carregandoExtratoVazio} erro={erroExtratoVazio} escopo="Todas as contas da fazenda; inclui contas fora do saldo geral" />
       </section>
         </TabsContent>
         <TabsContent value="extrato" forceMount hidden={aba !== "extrato"}>
-      <ExtratoGeral controles={<div className="extrato-periodo text-sm font-medium"><PeriodoFinanceiroControl showIcon inicio={filtrosExtratoGeral.inicio} fim={filtrosExtratoGeral.fim} allowAll label="Período do extrato geral" onChange={periodo => setFiltrosExtratoGeral(atual => ({ ...atual, ...periodo }))} /></div>} contas={config.contas} movimentos={movimentosGerais} filtros={filtrosExtratoGeral} onChangeFiltros={setFiltrosExtratoGeral} carregando={carregandoExtrato} erro={erroExtrato} onAbrir={(m) => { setPeriodoConta({ inicio: filtrosExtratoGeral.inicio, fim: filtrosExtratoGeral.fim }); navegar(m.contaId, m.id); }} />
+      <ExtratoGeral controles={<div className="extrato-periodo text-sm font-medium"><PeriodoFinanceiroControl showIcon inicio={filtrosExtratoGeral.inicio} fim={filtrosExtratoGeral.fim} allowAll label="Período do extrato geral" onChange={periodo => setFiltrosExtratoGeral(atual => ({ ...atual, ...periodo }))} /></div>} contas={config.contas} movimentos={movimentosGerais} filtros={filtrosVisiveis} onChangeFiltros={setFiltrosExtratoGeral} carregando={carregandoExtratoVazio} erro={erroExtratoVazio} onAbrir={(m) => { setPeriodoConta({ inicio: filtrosExtratoGeral.inicio, fim: filtrosExtratoGeral.fim }); navegar(m.contaId, m.id); }} />
         </TabsContent>
       </Tabs>
     </>}
     {contaId != null && !selecionada && <Empty>Esta conta não está disponível na fazenda selecionada.</Empty>}
     {selecionada && <div className="mt-3 flex flex-wrap items-center gap-3"><PeriodoFinanceiroControl inicio={periodoConta.inicio} fim={periodoConta.fim} allowAll label="Período do extrato da conta" onChange={setPeriodoConta} /></div>}
-    {selecionada && <FluxoContasFinanceiras key={selecionada.id} movimentos={extrato} periodo={periodoConta} carregando={carregandoExtrato} erro={erroExtrato} escopo={selecionada.nome} />}
+    {selecionada && <FluxoContasFinanceiras key={selecionada.id} movimentos={extrato} periodo={periodoConta} carregando={carregandoExtratoVazio} erro={erroExtratoVazio} escopo={selecionada.nome} />}
     {selecionada && <Panel tom="entrada" className="fin-painel mt-4 overflow-hidden"><div className="fin-cabecalho flex flex-wrap items-center justify-between gap-3 border-b border-border p-4"><div className="min-w-0 flex-[1_1_260px]"><h2 className="break-words text-xl font-semibold">Extrato</h2><p className="mt-1 break-words text-xs text-ink-3">Abertura em {dataBR(selecionada.dataSaldoAbertura)} com {brl(selecionada.saldoAbertura)}</p></div><div className="min-w-0"><div className="text-xs text-ink-3">Saldo atual da conta</div><div data-fin-tom={Number(selecionada.saldoAtual) < 0 ? "alerta" : "entrada"} className="fin-valor mt-1 whitespace-nowrap tabular-nums font-sans text-3xl">{brl(selecionada.saldoAtual)}</div>{!selecionada.incluirNoSaldoGeral && <p className="mt-1 text-xs text-ink-3">Não incluída no saldo geral</p>}</div><Pill tone={selecionada.ativo ? "green" : "neutral"}>{selecionada.ativo ? "Ativa" : "Inativa"}</Pill></div>
       <dl className="grid gap-3 border-b border-border p-4 sm:grid-cols-2 lg:grid-cols-4">{([
         ["Tipo", TIPO_CONTA[selecionada.tipo]], ["Instituição", selecionada.instituicao], ["Identificação", selecionada.identificacao], ["Tipo bancário", selecionada.tipoBancario ? TIPO_BANCARIO[selecionada.tipoBancario] ?? selecionada.tipoBancario : null], ["Agência", selecionada.agencia], ["Número da conta", selecionada.numeroConta], ["Dígito", selecionada.digito], ["Titular", selecionada.titular], ["Local", selecionada.local], ["Responsável", selecionada.responsavel], ["Incluída no saldo geral", selecionada.ativo && selecionada.incluirNoSaldoGeral ? "Sim" : "Não"], ["Observações", selecionada.observacoes],
       ] as const).map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-xs text-ink-3">{label}</dt><dd className="mt-1 whitespace-pre-wrap break-words text-sm font-medium">{value || "—"}</dd></div>)}</dl>
       <ErrorBox erro={erroExtrato} />
       <BarraConsulta ordenacao={ordemExtrato.controle} campos={consultaExtrato.campos} edicaoFiltros={consultaExtrato.edicao} erroFiltros={consultaExtrato.erro} criterios={consultaExtrato.criterios}><BuscaLista rotulo="Buscar movimento da conta" placeholder="Descrição ou parceiro" valor={buscaExtrato} onChange={v=>{setBuscaExtrato(v);setPaginaExtrato(1);}}/></BarraConsulta>
-      {carregandoExtrato ? <SkeletonListaFinanceira label="Carregando extrato" /> : erroExtrato ? <p className="p-5">Não foi possível carregar o extrato.</p> : extratoFiltrado.length ? <><TabelaFinanceira iconeDe={(m) => m.direcao === "ENTRADA" ? ICONES_TABELA.movimentoEntrada : ICONES_TABELA.movimentoSaida} ordenacao={ordemExtrato.controle} filtrosColunas={consultaExtrato.colunas} compacta barraRolagemSuperior rotulo={`Extrato de ${selecionada.nome}`} itens={extratoFiltrado.slice((paginaAtualExtrato - 1) * 15, paginaAtualExtrato * 15)} colunas={COLUNAS_EXTRATO} chaveDe={(m) => m.id} ancoraDe={m => `movimento-${m.id}`} classeLinha={(m) => `${window.location.hash === `#movimento-${m.id}` ? "bg-muted ring-1 ring-inset ring-primary" : ""}`} /><Paginacao ocultarControlesPaginaUnica pagina={paginaAtualExtrato} totalPaginas={totalPaginasExtrato} total={extratoFiltrado.length} porPagina={15} rotulo="Paginação do extrato da conta" substantivo="movimentos" idSelect="pagina-extrato-conta" onPagina={setPaginaExtrato} /></> : <Empty>Nenhum movimento desta conta no período selecionado.</Empty>}
+      {carregandoExtratoVazio ? <SkeletonListaFinanceira label="Carregando extrato" /> : erroExtratoVazio ? <p className="p-5">Não foi possível carregar o extrato.</p> : extratoFiltrado.length ? <><TabelaFinanceira iconeDe={(m) => m.direcao === "ENTRADA" ? ICONES_TABELA.movimentoEntrada : ICONES_TABELA.movimentoSaida} ordenacao={ordemExtrato.controle} filtrosColunas={consultaExtrato.colunas} compacta barraRolagemSuperior rotulo={`Extrato de ${selecionada.nome}`} itens={extratoFiltrado.slice((paginaAtualExtrato - 1) * 15, paginaAtualExtrato * 15)} colunas={COLUNAS_EXTRATO} chaveDe={(m) => m.id} ancoraDe={m => `movimento-${m.id}`} classeLinha={(m) => `${window.location.hash === `#movimento-${m.id}` ? "bg-muted ring-1 ring-inset ring-primary" : ""}`} /><Paginacao ocultarControlesPaginaUnica pagina={paginaAtualExtrato} totalPaginas={totalPaginasExtrato} total={extratoFiltrado.length} porPagina={15} rotulo="Paginação do extrato da conta" substantivo="movimentos" idSelect="pagina-extrato-conta" onPagina={setPaginaExtrato} /></> : <Empty>Nenhum movimento desta conta no período selecionado.</Empty>}
     </Panel>}
 
     {transferindo && <DialogFinanceiro icon={ArrowLeftRight} titulo="Nova transferência" eyebrow="Entre contas próprias" onClose={fecharTransferencia} rodape={<div className="flex flex-col gap-2 sm:flex-row sm:justify-end"><Button secondary disabled={registrandoTransferencia} onClick={fecharTransferencia}>Cancelar</Button><Button form="form-transferencia-financeira" type="submit" carregando={registrandoTransferencia} disabled={registrandoTransferencia || !transferenciaValida}>{registrandoTransferencia ? "Registrando…" : "Registrar transferência"}</Button></div>}><form id="form-transferencia-financeira" onSubmit={registrarTransferencia} className="p-5"><ErrorBox erro={erro} /><div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-medium">Conta de origem<SelectCampo required disabled={registrandoTransferencia} value={origemId} onValueChange={(valor) => { setOrigemId(valor); if (valor === destinoId) setDestinoId(""); }} className="mt-1.5 w-full rounded-lg border border-border bg-card p-2.5 font-normal"><option value="">Selecione</option>{config.contas.filter((c) => c.ativo).map((c) => <option key={c.id} value={c.id}>{c.nome} · {brl(c.saldoAtual)}</option>)}</SelectCampo></label><label className="text-sm font-medium">Conta de destino<SelectCampo required disabled={registrandoTransferencia} value={destinoId} onValueChange={(valor) => setDestinoId(valor)} className="mt-1.5 w-full rounded-lg border border-border bg-card p-2.5 font-normal"><option value="">Selecione</option>{config.contas.filter((c) => c.ativo && String(c.id) !== origemId).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</SelectCampo></label><label className="text-sm font-medium sm:col-span-2">Valor<Input required disabled={registrandoTransferencia} min="0.01" step="0.01" type="number" value={valor} onChange={(e) => setValor(e.target.value)} className="mt-1.5 w-full rounded-lg border border-border p-2.5 font-normal" /></label><label className="text-sm font-medium sm:col-span-2">Data da transferência<DatePicker aria-label="Data da transferência" disabled={registrandoTransferencia} required max={hoje()} value={dataTransferencia} onChange={setDataTransferencia} className="mt-1.5" /></label></div><div className="mt-5 flex items-start gap-3 rounded-lg bg-[var(--fin-positive-bg)] p-4 text-sm text-primary"><Info aria-hidden="true" size={18} strokeWidth={1.8} className="mt-0.5 shrink-0" /><div><strong className="tabular-nums">{transferenciaValida ? `Impacto no saldo geral: ${brl(impactoSaldoGeral)}` : "Selecione as contas e informe o valor para revisar o impacto."}</strong></div></div></form></DialogFinanceiro>}

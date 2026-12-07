@@ -8,7 +8,7 @@ import { listarSaldos } from "../estoque/estoque.js";
 import { rotuloUnidade } from "../estoque/unidades.js";
 import { propriedadePrincipalId } from "../propriedade.js";
 import {
-  montarAvisos, moeda, podeReceber, quantidade,
+  destinoDoAviso, montarAvisos, moeda, podeReceber, quantidade,
   ROTULO_OPERACAO, ROTULO_ORIGEM_ESTOQUE, ROTULO_TRANSACAO,
   type Aviso, type Destinatario, type Fato,
 } from "./mensagens.js";
@@ -49,7 +49,7 @@ async function fatosFinanceiro(db: Db, desde: Date, jaAvisados: (chaves: string[
   const [operacoes, compromissos, transacoes] = await Promise.all([
     db.operacao.findMany({ where: { id: { in: idsDe("Operacao") } }, select: { id: true, numero: true, tipo: true, valorTotal: true, descricao: true, parceiro: { select: { nome: true } } } }),
     db.compromissoFinanceiro.findMany({ where: { id: { in: idsDe("CompromissoFinanceiro") } }, select: { id: true, tipo: true, numeroParcela: true, totalParcelas: true, operacao: { select: { id: true, numero: true, descricao: true, parceiro: { select: { nome: true } } } } } }),
-    db.transacaoFinanceira.findMany({ where: { id: { in: idsDe("TransacaoFinanceira") } }, select: { id: true, tipo: true, valorTotal: true, descricao: true, operacaoId: true, parceiro: { select: { nome: true } } } }),
+    db.transacaoFinanceira.findMany({ where: { id: { in: idsDe("TransacaoFinanceira") } }, select: { id: true, tipo: true, valorTotal: true, descricao: true, operacaoId: true, semMovimentoConta: true, propriedadeId: true, propriedade: { select: { ativo: true, modoFinanceiro: true } }, parceiro: { select: { nome: true } } } }),
   ]);
   const op = new Map(operacoes.map((o) => [o.id, o]));
   const comp = new Map(compromissos.map((c) => [c.id, c]));
@@ -90,6 +90,7 @@ async function fatosFinanceiro(db: Db, desde: Date, jaAvisados: (chaves: string[
         ...base,
         titulo: `${rotulo} · ${moeda(t.valorTotal)}`,
         corpo: `${quem} ${verbo} ${r.acao === "ESTORNADA" ? "um lançamento" : rotulo.toLowerCase()}${sobre ? `: ${sobre}` : ""}`,
+        ...(!t.operacaoId && t.semMovimentoConta ? { avulsoGastos: { id: t.id, propriedadeId: t.propriedadeId, permiteBalanco: t.propriedade.ativo && t.propriedade.modoFinanceiro === "GASTOS" } } : {}),
         url: t.operacaoId ? `/financeiro/operacoes/${t.operacaoId}` : "/financeiro/contas",
       });
     }
@@ -184,16 +185,16 @@ async function reservar(db: Db, chaves: string[]): Promise<Set<string>> {
   return new Set(linhas.map((l) => l.chave));
 }
 
-async function destinatarios(db: Db): Promise<(Destinatario & { inscricoes: { id: string; endpoint: string; p256dh: string; auth: string }[] })[]> {
+async function destinatarios(db: Db): Promise<(Destinatario & { abas: string[]; inscricoes: { id: string; endpoint: string; p256dh: string; auth: string }[] })[]> {
   const usuarios = await db.usuario.findMany({
     where: { status: "ATIVO", inscricoesPush: { some: {} } },
     select: {
-      id: true, dono: true, areas: true, flags: true,
+      id: true, dono: true, areas: true, flags: true, abas: true,
       preferenciaNotificacao: { select: { desligadas: true } },
       inscricoesPush: { select: { id: true, endpoint: true, p256dh: true, auth: true } },
     },
   });
-  return usuarios.map((u) => ({ id: u.id, dono: u.dono, areas: u.areas, flags: u.flags, desligadas: u.preferenciaNotificacao?.desligadas ?? [], inscricoes: u.inscricoesPush }));
+  return usuarios.map((u) => ({ id: u.id, dono: u.dono, areas: u.areas, flags: u.flags, abas: u.abas, desligadas: u.preferenciaNotificacao?.desligadas ?? [], inscricoes: u.inscricoesPush }));
 }
 
 /** Envia para todos os aparelhos do usuário; apaga a inscrição que o aparelho desfez. */
@@ -255,7 +256,7 @@ export async function processarNotificacoes(agora = new Date(), opcoes: { db?: D
   let avisos = 0;
   let enviados = 0;
   for (const pessoa of pessoas) {
-    const lista = montarAvisos(fatos.filter((f) => podeReceber(pessoa, f)));
+    const lista = montarAvisos(fatos.filter(f => podeReceber(pessoa, f)).map(f => destinoDoAviso(f, pessoa)).filter(f => f !== null));
     if (lista.length === 0) continue;
     avisos += lista.length;
     enviados += await enviarParaAparelhos(db, pessoa.inscricoes, lista, chaves, opcoes.enviar);

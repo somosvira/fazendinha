@@ -25,6 +25,7 @@ const ABAS_PRINCIPAIS: ItemApp[] = [
 
 const ITENS_MAIS: ItemApp[] = [
   { id: "caixinha", label: "Contas e extratos", icone: Wallet },
+  { id: "balanco", label: "Balanço", icone: Wallet },
   { id: "relatorio", label: "Relatórios", icone: FileText },
   { id: "cadastros", label: "Configurações financeiras", icone: Settings, ativoEm: ["plano"] },
 ];

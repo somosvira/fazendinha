@@ -11,3 +11,9 @@ export function tituloCompromisso(compromisso: DadosTituloCompromisso) {
     ? `(${compromisso.numeroParcela}/${compromisso.totalParcelas}) ${tituloBase}`
     : tituloBase;
 }
+
+
+export function compromissoEmAberto(c: { status: string; saldoExigivel?: string | null; saldoPendente: string | null }) {
+  const saldo = c.saldoExigivel ?? c.saldoPendente;
+  return (c.status === "PENDENTE" || c.status === "PARCIAL") && (saldo == null || Number(saldo) > 0);
+}

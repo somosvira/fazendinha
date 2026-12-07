@@ -1,9 +1,12 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
-import { ratearTransacao, incluirClassificacao } from "./classificacao.js";
+import { ratearTransacao } from "./classificacao.js";
+import { TIPOS_DESPESA } from "./relatorios.calc.js";
 import { dinheiro } from "./regras.js";
 import { listarCompromissos } from "./operacoes.js";
 import { movimentoRealizado } from "./dashboard.calc.js";
+import { consultarLancamentosRealizados } from "./lancamentos-realizados.js";
+import { temPropriedadeComContas } from "./configuracao-gastos.js";
 import { resumoSaldos } from "./contas.js";
 import { SEM_VINCULO } from "../../lib/ids.js";
 
@@ -44,18 +47,15 @@ export async function obterDashboard(propriedadeId: number | null, inicio: Date,
   const whereOperacao = { ...escopo, data };
   const whereTransacao = { ...escopo, data };
   const [saldos, movimentos, compromissos, estadosOperacoes, volumePorTipo, comEstoque, semParceiro, semEfeitos, transacoes] = await Promise.all([
-    resumoSaldos(propriedadeId),
-    prisma.movimentoConta.findMany({
-      where: { transacao: whereTransacao },
-      include: { transacao: { include: { reversaoDe: { select: { tipo: true } }, operacao: { include: incluirClassificacao } } } },
-    }),
+    temPropriedadeComContas(propriedadeId).then(async disponivel => disponivel ? await resumoSaldos(propriedadeId) : { contas: [], saldoGeral: null }),
+    consultarLancamentosRealizados(prisma, propriedadeId, inicio, fim),
     listarCompromissos(propriedadeId, { inicio, fim }),
     prisma.operacao.groupBy({ by: ["status"], where: whereOperacao, _count: true }),
     prisma.operacao.groupBy({ by: ["tipo"], where: { ...whereOperacao, status: "CONFIRMADA" }, _sum: { valorTotal: true }, _count: true }),
     prisma.operacao.count({ where: { ...whereOperacao, movimentosEstoque: { some: {} } } }),
     prisma.operacao.count({ where: { ...whereOperacao, parceiroId: null } }),
     prisma.operacao.count({ where: { ...whereOperacao, compromissos: { none: {} }, transacoes: { none: {} }, movimentosEstoque: { none: {} } } }),
-    prisma.transacaoFinanceira.findMany({ where: whereTransacao, select: { id: true, seq: true, tipo: true, status: true, operacaoId: true, reversaoDe: { select: { tipo: true } }, _count: { select: { movimentos: true, liquidacoes: true } } } }),
+    prisma.transacaoFinanceira.findMany({ where: whereTransacao, select: { id: true, seq: true, tipo: true, status: true, semMovimentoConta: true, operacaoId: true, reversaoDe: { select: { tipo: true } }, _count: { select: { movimentos: true, liquidacoes: true } } } }),
   ]);
   let entradas = dinheiro(0); let saidas = dinheiro(0);
   const porCategoria = new Map<string, { categoriaId: string | null; categoria: string; valor: Prisma.Decimal }>();
@@ -79,8 +79,11 @@ export async function obterDashboard(propriedadeId: number | null, inicio: Date,
   const estados = (registros: { status: string }[]) => registros.reduce<Record<string, number>>((acc, registro) => { acc[registro.status] = (acc[registro.status] ?? 0) + 1; return acc; }, {});
   const porTipo = volumePorTipo.filter(t => t._sum.valorTotal?.gt(0)).map(t => ({ tipo: t.tipo, valor: dinheiro(t._sum.valorTotal!) })).sort((a, b) => b.valor.comparedTo(a.valor));
   const transferenciaIncompleta = (t: typeof transacoes[number]) => (t.tipo === "TRANSFERENCIA" || t.reversaoDe?.tipo === "TRANSFERENCIA") && t._count.movimentos !== 2;
+  const semMovimentoEsperado = (t: typeof transacoes[number]) => !t.semMovimentoConta && t._count.movimentos === 0;
+  const bancarios = movimentos.filter(m => !m.transacao.semMovimentoConta);
   return {
     periodo: { inicio, fim }, saldoGeral: saldos.saldoGeral, contas: saldos.contas,
+    gastosContratados: porTipo.filter(t => TIPOS_DESPESA.includes(t.tipo)).reduce((soma, t) => soma.plus(t.valor), dinheiro(0)),
     realizado: { entradas, saidas, resultado: dinheiro(entradas.minus(saidas)) },
     fluxo: serieFluxo(movimentos, inicio, fim),
     compromissos: { aPagar: pendente("PAGAR"), aReceber: pendente("RECEBER") },
@@ -89,11 +92,11 @@ export async function obterDashboard(propriedadeId: number | null, inicio: Date,
     base: {
       operacoes: { total: estadosOperacoes.reduce((s, o) => s + o._count, 0), estados: Object.fromEntries(estadosOperacoes.map(o => [o.status, o._count])), comEstoque, semParceiro, semEfeitos },
       compromissos: { total: compromissos.length, estados: estados(compromissos) },
-      transacoes: { total: transacoes.length, estados: estados(transacoes), estornos: transacoes.filter(t => t.tipo === "REVERSAO").length, avulsas: transacoes.filter(t => t.operacaoId == null).length, comLiquidacao: transacoes.filter(t => t._count.liquidacoes > 0).length, semMovimentos: transacoes.filter(t => t._count.movimentos === 0).length, transferenciasIncompletas: transacoes.filter(transferenciaIncompleta).length },
-      movimentos: { total: movimentos.length, confirmados: movimentos.filter(m => m.transacao.status === "CONFIRMADA" && m.transacao.tipo !== "REVERSAO").length, revertidos: movimentos.filter(m => m.transacao.status === "REVERTIDA").length, estornos: movimentos.filter(m => m.transacao.tipo === "REVERSAO").length },
+      transacoes: { total: transacoes.length, estados: estados(transacoes), estornos: transacoes.filter(t => t.tipo === "REVERSAO").length, avulsas: transacoes.filter(t => t.operacaoId == null).length, comLiquidacao: transacoes.filter(t => t._count.liquidacoes > 0).length, semMovimentos: transacoes.filter(semMovimentoEsperado).length, transferenciasIncompletas: transacoes.filter(transferenciaIncompleta).length },
+      movimentos: { total: bancarios.length, confirmados: bancarios.filter(m => m.transacao.status === "CONFIRMADA" && m.transacao.tipo !== "REVERSAO").length, revertidos: bancarios.filter(m => m.transacao.status === "REVERTIDA").length, estornos: bancarios.filter(m => m.transacao.tipo === "REVERSAO").length },
       volumeEconomico: dinheiro(porTipo.reduce((s, t) => s.plus(t.valor), dinheiro(0))),
       porTipo,
-      vinculosAusentes: transacoes.filter(t => t._count.movimentos === 0 || transferenciaIncompleta(t)).slice(0, 20).map(t => ({ transacaoId: t.id, transacaoSeq: t.seq, operacaoId: t.operacaoId, motivo: t._count.movimentos === 0 ? "Sem movimento de conta" : "Transferência sem as duas pontas" })),
+      vinculosAusentes: transacoes.filter(t => semMovimentoEsperado(t) || transferenciaIncompleta(t)).slice(0, 20).map(t => ({ transacaoId: t.id, transacaoSeq: t.seq, operacaoId: t.operacaoId, motivo: t._count.movimentos === 0 ? "Sem movimento de conta" : "Transferência sem as duas pontas" })),
     },
   };
 }

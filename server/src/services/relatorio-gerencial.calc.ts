@@ -6,8 +6,8 @@
  *   - previsto   = ABERTO, não estornado (compromissos), por dataVencimento;
  *   - transferências identificadas pela transação movem saldo de conta mas não
  *     entram em entradas/saídas/resultado — mesma regra do Dashboard;
- *   - estornos e LIQUIDADO_PARCIAL nunca entram em totais; aparecem só em
- *     "operações por tipo" para auditoria.
+ *   - a análise recebe estornos como linhas negativas na natureza original;
+ *     a auditoria recebe a marca do evento de estorno e o valor absoluto.
  * Somas acumulam em centavos inteiros para não acumular erro de ponto flutuante.
  */
 import { SEM_VINCULO } from "../lib/ids.js";
@@ -194,7 +194,7 @@ export function agregarPrevisto(linhas: LinhaLancamento[], hoje: string): Previs
 }
 
 export interface ContaEntrada { id: string; nome: string; banco: string | null; saldoInicial: number }
-export interface MovimentoAnterior { contaBancariaId: string | null; natureza: Natureza; total: number }
+export interface MovimentoAgregado { contaBancariaId: string | null; natureza: Natureza; total: number }
 export interface SaldoConta { id: string; nome: string; banco: string | null; saldoInicial: number; entradas: number; saidas: number; saldoFinal: number }
 export interface SaldoContasAgregado { contas: SaldoConta[]; total: { saldoInicial: number; entradas: number; saidas: number; saldoFinal: number } }
 
@@ -203,10 +203,8 @@ export interface SaldoContasAgregado { contas: SaldoConta[]; total: { saldoInici
  *  Inclui transferências — elas movem dinheiro de verdade entre contas. */
 export function agregarSaldoContas(
   contas: ContaEntrada[],
-  anteriores: MovimentoAnterior[],
-  linhas: LinhaLancamento[],
-  inicio: string,
-  fim: string,
+  anteriores: MovimentoAgregado[],
+  noPeriodo: MovimentoAgregado[],
 ): SaldoContasAgregado {
   const acc = new Map<string, { inicial: number; entradas: number; saidas: number }>();
   for (const c of contas) acc.set(c.id, { inicial: cents(c.saldoInicial), entradas: 0, saidas: 0 });
@@ -215,12 +213,12 @@ export function agregarSaldoContas(
     const a = acc.get(m.contaBancariaId);
     if (a) a.inicial += m.natureza === "CREDITO" ? cents(m.total) : -cents(m.total);
   }
-  for (const l of linhas) {
-    if (l.contaBancariaId == null || !ehLiquidadoValido(l) || !noPeriodo(l.dataLiquidacao, inicio, fim)) continue;
-    const a = acc.get(l.contaBancariaId);
+  for (const m of noPeriodo) {
+    if (m.contaBancariaId == null) continue;
+    const a = acc.get(m.contaBancariaId);
     if (!a) continue;
-    if (l.natureza === "CREDITO") a.entradas += cents(l.valor);
-    else a.saidas += cents(l.valor);
+    if (m.natureza === "CREDITO") a.entradas += cents(m.total);
+    else a.saidas += cents(m.total);
   }
   const out = contas.map((c): SaldoConta => {
     const a = acc.get(c.id)!;

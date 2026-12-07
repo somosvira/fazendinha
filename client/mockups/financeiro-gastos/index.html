@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modo Gastos · Terrano</title>
+<link rel="stylesheet" href="../../src/styles/cooperativa-theme.css">
+<style>
+@font-face{font-family:"Public Sans";src:url("../../public/fonts/public-sans/public-sans-latin-wght-normal.woff2") format("woff2");font-weight:100 900;font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;background:var(--background);color:var(--foreground);font:14px/1.48 var(--sans)}
+[hidden]{display:none!important}
+a{color:var(--primary);text-underline-offset:3px}
+button,input,select{font:inherit}
+button,input,select{min-height:40px;border:1px solid var(--campo-linha-forte);border-radius:6px;background:var(--card);color:inherit;padding:7px 11px}
+button{cursor:pointer;font-weight:650}
+button:hover{background:var(--muted)}
+button.primary{background:var(--primary);border-color:var(--primary);color:white}
+button.primary:hover{background:var(--fin-primary-hover)}
+button:disabled{cursor:default;opacity:.6}
+:focus-visible{outline:3px solid var(--campo-ouro);outline-offset:2px}
+header{min-height:58px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 24px;background:#173633;color:white}
+.brand{display:flex;gap:9px;align-items:center;font-size:18px;font-weight:750}
+header small{color:#dbeae5}
+.shell{display:grid;grid-template-columns:218px minmax(0,1fr);min-height:calc(100dvh - 58px)}
+aside{background:var(--fin-sidebar);padding:20px 12px}
+aside strong{display:block;margin:22px 10px 7px}
+#sitio{width:100%}
+nav{display:grid;gap:3px}
+nav a{color:inherit;text-decoration:none;border-radius:6px;padding:9px 10px}
+nav a[aria-current="page"]{background:var(--fin-sidebar-selected);color:white;font-weight:650}
+nav a:not([aria-current]):hover{background:var(--fin-nav-hover)}
+main{max-width:1330px;padding:24px min(3vw,32px) 36px;width:100%}
+h1,h2,h3,p,dl,dd{margin:0}
+h1{font-size:24px;letter-spacing:-.025em;line-height:1.2}
+h2{font-size:18px;font-weight:700}
+h3{font-size:15px}
+small,.muted{color:var(--campo-tinta-2)}
+.title,.between,.actions,.tabs{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.title{margin:0 0 22px}
+.title p{margin-top:5px}
+.panel{background:var(--card);border:1px solid var(--border);border-radius:8px}
+.pad{padding:18px}
+.stack{display:grid;gap:14px}
+.gap{margin-top:15px}
+.tabs{justify-content:start;gap:16px;border-bottom:1px solid var(--border);margin-bottom:18px}
+.tabs button{color:var(--campo-tinta-2);background:transparent;border:0;border-radius:0;border-bottom:2px solid transparent}
+.tabs button[aria-selected="true"]{border-color:var(--primary);color:var(--primary)}
+label{display:grid;gap:5px;font-weight:600;min-width:0}
+input,select{width:100%;font-weight:400}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.comp{display:grid;grid-template-columns:minmax(0,1fr) minmax(190px,280px);gap:16px;align-items:start}
+.actions{justify-content:flex-end}
+.totals{margin-top:11px;display:grid;gap:9px}
+.totals div{display:flex;justify-content:space-between;gap:10px}
+.totals dd,td.num{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:650}
+.num{text-align:right}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;text-align:left}
+th,td{padding:10px 13px;border-bottom:1px solid var(--border)}
+th{background:var(--fin-table-header);color:var(--fin-table-heading);font-size:13px}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover{background:var(--muted)}
+.tag{background:var(--fin-warning-bg);color:var(--campo-atencao);border-radius:4px;padding:3px 7px;font-size:12px;font-weight:700;white-space:nowrap}
+.tag.pago{background:var(--fin-positive-bg);color:#2e5b37}
+.info{padding:12px 14px;background:var(--muted);border:1px solid var(--border);border-radius:6px}
+.notice{margin-bottom:15px;color:var(--campo-tinta-2)}
+dialog{width:min(510px,calc(100% - 28px));max-height:calc(100dvh - 28px);border:1px solid var(--border);border-radius:8px;padding:0;color:inherit;box-shadow:var(--fin-dialog-shadow)}
+dialog::backdrop{background:var(--fin-overlay)}
+dialog footer{border-top:1px solid var(--border);padding:13px 18px}
+dialog input[type="file"]{padding:6px;min-width:0}
+@media(max-width:860px){.comp{grid-template-columns:1fr}}
+@media(max-width:660px){.shell{grid-template-columns:minmax(0,1fr)}aside{padding:10px 14px}aside strong{display:none}nav{display:flex;overflow:auto;margin-top:7px}nav a{white-space:nowrap}main{padding:18px 14px 24px}header{padding:8px 14px}h1{font-size:22px}button,input,select{min-height:44px}.pad{padding:14px}th,td{padding:9px 10px}.title{margin-bottom:16px}}
+@media(max-width:370px){.cols{grid-template-columns:1fr}}
+</style>
+</head>
+<body class="financeiro-content">
+<header><div class="brand"><svg aria-hidden="true" width="30" height="30" viewBox="0 0 100 100" fill="none"><path d="M12 70 Q34 42 50 60 T90 54" stroke="#E8DCC4" stroke-width="4.4" stroke-linecap="round"/><path d="M12 82 Q40 60 58 74 T90 70" stroke="#E8DCC4" stroke-width="3.78" stroke-linecap="round" opacity=".36"/><circle cx="70" cy="32" r="9" fill="#B89A5C"/></svg>Terrano</div><small>Mockup interativo · dados de exemplo</small></header>
+<div class="shell">
+<aside>
+<label for="sitio">Sítio</label><select id="sitio"><option value="boa">Boa Esperança</option><option value="vale">Vale Verde</option><option value="consolidado">Consolidado</option></select>
+<strong>Financeiro</strong>
+<nav aria-label="Financeiro">
+<a href="#operacoes" data-tab="operacoes">Operações</a><a href="#compromissos" data-tab="compromissos">Compromissos</a><a href="#contas" data-tab="contas" data-bancario>Contas e extratos</a><a href="#configuracoes" data-tab="configuracoes">Configurações</a>
+</nav>
+</aside>
+<main>
+<div id="aviso" class="info notice" role="status" hidden></div>
+
+<section id="configuracoes" data-pagina>
+<div class="title"><h1>Configurações financeiras</h1></div>
+<div class="tabs" role="tablist" aria-label="Configurações financeiras"><button type="button" role="tab" aria-selected="true">Modo de operação</button><button type="button" role="tab" aria-selected="false" data-bancario data-contas>Contas financeiras</button></div>
+<form id="form-config" class="panel pad stack">
+<div><h2>Modo de operação do sítio</h2><p class="muted">Esta configuração vale para os lançamentos deste sítio.</p></div>
+<label>Modo de operação<select id="modo"><option value="GASTOS">Gastos</option><option value="CONTAS">Contas e extratos</option></select></label>
+<p id="explicacao" class="info"></p>
+<label id="nomes-bancos">Bancos de referência <input id="lista-bancos" value="Sicredi, Banco do Brasil" aria-describedby="ajuda-bancos"><small id="ajuda-bancos">Separe os nomes por vírgula. A indicação do banco é opcional em cada lançamento.</small></label>
+<div class="actions"><button type="submit" class="primary">Salvar configuração</button></div>
+</form>
+<p id="config-consolidado" class="info" hidden>Selecione um sítio para consultar ou alterar o modo de operação.</p>
+</section>
+
+<section id="operacoes" data-pagina>
+<div class="title"><div><h1>Operações</h1></div><button class="primary" type="button" data-ir="nova" data-escrita>Nova operação</button></div>
+<div class="panel">
+<div class="between pad"><label>Buscar operação<input id="buscar" type="search" placeholder="Descrição ou parceiro"></label></div>
+<div class="table-wrap"><table><thead><tr><th>Operação</th><th>Data</th><th>Situação</th><th class="num">Total</th></tr></thead><tbody id="linhas-operacoes"></tbody></table></div>
+</div>
+</section>
+
+<section id="nova" data-pagina>
+<div class="title"><div><a href="#operacoes">Operações</a><h1>Nova operação</h1></div></div>
+<form id="form-operacao" class="comp">
+<div class="panel pad stack">
+<h2>Dados da operação</h2>
+<div class="cols"><label>Tipo<select id="tipo"><option>Despesa operacional</option><option>Compra para estoque</option><option>Saída avulsa</option><option>Entrada avulsa</option><option>Venda de leite</option></select></label><label>Data<input id="data-op" type="date" value="2026-12-04" required></label></div>
+<label>Descrição<input id="descricao" value="Manutenção do resfriador" required></label>
+<div class="cols"><label>Parceiro<input id="parceiro" value="Refrigeração Vale"></label><label>Valor total<input id="total" type="number" value="3000" min=".01" step=".01" required></label></div>
+<h2 class="gap">Pagamento</h2>
+<label>Condição<select id="condicao"><option value="AVISTA">À vista</option><option value="PARCIAL" selected>Parcial</option><option value="PRAZO">A prazo</option></select></label>
+<div id="campos-imediatos" class="cols">
+<label>Forma de pagamento<select id="forma"><option>PIX</option><option>Transferência</option><option>Dinheiro</option><option>Boleto</option><option>Cartão</option></select></label>
+<label data-referencia>Banco (opcional)<select class="banco"></select></label>
+<label data-conta-campo>Conta financeira<select id="conta"><option>Sicredi · Conta corrente</option><option>Caixa</option></select></label>
+</div>
+<label id="campo-imediato"><span id="rotulo-imediato">Pago agora</span><input id="imediato" type="number" value="1000" min=".01" step=".01"></label>
+<div id="grupo-parcelas" class="stack gap">
+<div class="between"><h3>Parcelas futuras</h3><button id="gerar" type="button">Gerar parcelas</button></div>
+<div id="campos-parcelas" class="stack"></div>
+</div>
+<label>Nota fiscal (opcional)<input id="nota" type="file"></label>
+<div class="actions"><button type="button" data-ir="operacoes">Voltar</button><button class="primary">Confirmar operação</button></div>
+</div>
+<aside class="panel pad"><h2>Resumo da operação</h2><dl class="totals"><div><dt>Total</dt><dd id="prev-total"></dd></div><div><dt>Pago agora</dt><dd id="prev-pago"></dd></div><div><dt>A pagar</dt><dd id="prev-falta"></dd></div></dl></aside>
+</form>
+</section>
+
+<section id="ficha" data-pagina>
+<div class="title"><div><a href="#operacoes">Operações</a><h1 id="titulo-ficha"></h1><p class="muted" id="meta-ficha"></p></div><span class="tag pago">Confirmada</span></div>
+<div class="comp">
+<section class="panel">
+<div class="pad"><h2>Pagamentos e parcelas</h2></div>
+<div class="table-wrap"><table><thead><tr><th>Registro</th><th>Data</th><th>Situação</th><th class="num">Valor</th><th> </th></tr></thead><tbody id="hist-pagamentos"></tbody></table></div>
+</section>
+<div class="stack"><section class="panel pad"><h2>Resumo financeiro</h2><dl class="totals" id="resumo-ficha"></dl></section><section class="panel pad stack"><h2>Documentos</h2><div id="documentos" class="muted"></div><label>Anexar documento<input id="adicionar-nota" type="file"></label></section></div>
+</div>
+</section>
+
+<section id="compromissos" data-pagina>
+<div class="title"><h1>Compromissos</h1></div>
+<div class="panel">
+<div class="pad"><h2>A pagar</h2></div>
+<div class="table-wrap"><table><thead><tr><th>Compromisso</th><th>Vencimento</th><th>Situação</th><th class="num">A pagar</th><th> </th></tr></thead><tbody id="linhas-compromissos"></tbody></table></div>
+</div>
+</section>
+
+<section id="contas" data-pagina>
+<div class="title"><h1>Contas e extratos</h1></div>
+<div class="panel pad"><h2>Conta corrente · Vale Verde</h2><p>Saldo atual <strong>R$ 14.800,00</strong></p></div>
+</section>
+</main>
+</div>
+
+<dialog id="dialogo-pagamento" aria-labelledby="titulo-dialogo">
+<form id="form-pagamento">
+<div class="pad stack">
+<h2 id="titulo-dialogo">Registrar pagamento</h2>
+<div class="info"><strong id="parcela-titulo"></strong><p id="parcela-resumo" class="muted"></p></div>
+<div class="cols"><label>Valor<input id="valor-parcela" type="number" min=".01" step=".01" required></label><label>Data do pagamento<input id="data-pagamento" type="date" value="2026-12-04" required></label></div>
+<div class="cols"><label>Forma de pagamento<select id="forma-parcela"><option>PIX</option><option>Transferência</option><option>Dinheiro</option></select></label><label data-referencia>Banco (opcional)<select id="banco-parcela" class="banco"></select></label><label data-conta-campo>Conta financeira<select><option>Sicredi · Conta corrente</option></select></label></div>
+<label>Nota fiscal (opcional)<input id="nota-parcela" type="file"></label>
+</div>
+<footer class="actions"><button type="button" id="cancelar-pagamento">Cancelar</button><button type="submit" class="primary">Confirmar pagamento</button></footer>
+</form>
+</dialog>
+<dialog id="dialogo-estorno" aria-labelledby="titulo-estorno">
+<form id="form-estorno">
+<div class="pad stack"><h2 id="titulo-estorno">Estornar pagamento</h2><p>O pagamento será estornado e seguirá disponível no histórico.</p><label>Motivo<input id="motivo" required></label></div>
+<footer class="actions"><button type="button" id="cancelar-estorno">Cancelar</button><button type="submit" class="primary">Confirmar estorno</button></footer>
+</form>
+</dialog>
+<script>
+const el = (id) => document.getElementById(id);
+const brl = (valor) => new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(valor);
+const data = (valor) => valor.split("-").reverse().join("/");
+const config = {
+  boa: {modo:"GASTOS", bancos:["Sicredi","Banco do Brasil"]},
+  vale: {modo:"CONTAS", bancos:[]}
+};
+const pendentes = () => [{vencimento:"2027-01-04",valor:1000},{vencimento:"2027-02-04",valor:1000}];
+const exemplo = {
+  sitio:"boa",tipo:"Despesa operacional",descricao:"Manutenção do resfriador",
+  parceiro:"Refrigeração Vale",data:"2026-12-04",total:3000,documentos:["NF 481.pdf"],
+  pagamentos:[{valor:1000,data:"2026-12-04",banco:"Sicredi",forma:"PIX",parcela:null}], parcelas:pendentes()
+};
+let operacao = exemplo;
+let selecionada = null;
+let estorno = null;
+const modoAtual = () => config[el("sitio").value]?.modo;
+const contexto = () => !modoAtual() || el("sitio").value === operacao.sitio;
+const falta = (parcela) => Math.max(0, parcela.valor - operacao.pagamentos.filter((p) => p.parcela === parcela && !p.estornado).reduce((acc,p)=>acc+p.valor,0));
+const totalPago = () => operacao.pagamentos.filter((p)=>!p.estornado).reduce((acc,p)=>acc+p.valor,0);
+const mostrarAviso = (mensagem) => {el("aviso").textContent = mensagem; el("aviso").hidden = !mensagem;};
+const informar = (texto) => { location.hash = texto; };
+const resumo = (rotulos) => rotulos.map(([rotulo,valor])=>"<div><dt>"+rotulo+"</dt><dd>"+brl(valor)+"</dd></div>").join("");
+const celula = (linha, texto, classe) => {const td=linha.insertCell();if(classe)td.className=classe;td.textContent=texto;return td;};
+const acao = (pai, rotulo, fn) => {const button = document.createElement("button");button.type="button";button.textContent=rotulo;button.addEventListener("click",fn);pai.append(button);return button;};
+function desenhar() {
+  const escolhido = location.hash.slice(1) || "configuracoes";
+  let pagina = document.querySelector('[data-pagina][id="'+ CSS.escape(escolhido) +'"]')?.id || "configuracoes";
+  if ((pagina==="contas" && modoAtual()==="GASTOS") || (pagina==="nova" && !modoAtual()) || (pagina==="ficha" && !contexto())) pagina="operacoes";
+  document.querySelectorAll("[data-pagina]").forEach(s=>s.hidden=s.id!==pagina);
+  document.querySelectorAll("nav a").forEach(a=>{if(a.dataset.tab===pagina || (a.dataset.tab==="operacoes" && ["nova","ficha"].includes(pagina)))a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");});
+  document.querySelectorAll("[data-bancario]").forEach(x=>x.hidden=modoAtual()==="GASTOS" || (x.hasAttribute("data-contas")&&!modoAtual()));
+  document.querySelectorAll("[data-escrita]").forEach(x=>x.hidden=!modoAtual());
+  document.querySelectorAll("[data-referencia]").forEach(x=>x.hidden=modoAtual()!=="GASTOS");
+  document.querySelectorAll("[data-conta-campo]").forEach(x=>x.hidden=modoAtual()!=="CONTAS");
+  const configAtual=config[el("sitio").value];
+  el("form-config").hidden=!configAtual;
+  el("config-consolidado").hidden=!!configAtual;
+  if(configAtual){
+    el("modo").value=configAtual.modo;
+    el("lista-bancos").value=configAtual.bancos.join(", ");
+    editarModo();
+  }
+  document.querySelectorAll(".banco").forEach(select=>{
+    const anterior=select.value;
+    select.replaceChildren(new Option("Nenhum informado",""),...(configAtual?.bancos ?? []).map(banco=>new Option(banco,banco)));
+    select.value=[...select.options].some(o=>o.value===anterior)?anterior:"";
+  });
+  listarOperacoes();
+  listarCompromissos();
+  if(pagina==="ficha")desenharFicha();
+}
+function editarModo(){
+  const gastos = el("modo").value==="GASTOS";
+  el("nomes-bancos").hidden=!gastos;
+  el("explicacao").textContent = gastos ? "Registre pagamentos, recebimentos e parcelas e informe o nome do banco quando quiser." : "Acompanhe saldos, extratos e movimentações nas contas financeiras cadastradas.";
+}
+function listarOperacoes(){
+  const tbody=el("linhas-operacoes");
+  tbody.replaceChildren();
+  const termo=el("buscar").value.trim().toLowerCase();
+  if(contexto() && [operacao.descricao,operacao.parceiro].some(x=>x.toLowerCase().includes(termo))){
+    const linha = tbody.insertRow();
+    const link=document.createElement("a");
+    link.href="#ficha";
+    link.textContent=operacao.descricao;
+    celula(linha,"").append(link);
+    celula(linha,data(operacao.data));
+    celula(linha,"Confirmada");
+    celula(linha,brl(operacao.total),"num");
+  }else celula(tbody.insertRow(),"Nenhuma operação encontrada.").colSpan=4;
+}
+function listarCompromissos(){
+  const tbody=el("linhas-compromissos");
+  tbody.replaceChildren();
+  if(contexto()) operacao.parcelas.forEach((parcela,indice)=>{
+    const linha=tbody.insertRow();
+    celula(linha,operacao.descricao+" · "+(indice+1)+"/"+operacao.parcelas.length);
+    celula(linha,data(parcela.vencimento));celula(linha,falta(parcela)===0?"Pago":falta(parcela)<parcela.valor?"Parcial":"Pendente");
+    celula(linha,brl(falta(parcela)),"num");
+    const opcoes=celula(linha,"");
+    if(modoAtual() && falta(parcela)>0)acao(opcoes,"Registrar pagamento",()=>abrirParcela(parcela));
+    else acao(opcoes,"Ver operação",()=>informar("ficha"));
+  });
+  if(!tbody.children.length)celula(tbody.insertRow(),"Nenhum compromisso encontrado.").colSpan=5;
+}
+function desenharFicha(){
+  el("titulo-ficha").textContent=operacao.descricao;
+  el("meta-ficha").textContent=[operacao.tipo,operacao.parceiro,data(operacao.data)].filter(Boolean).join(" · ");
+  el("resumo-ficha").innerHTML=resumo([["Total",operacao.total],["Pago",totalPago()],["A pagar",operacao.total-totalPago()]]);
+  const tbody=el("hist-pagamentos");
+  tbody.replaceChildren();
+  operacao.pagamentos.forEach((p)=>{
+    const linha=tbody.insertRow();
+    celula(linha,[p.parcela?"Pagamento da parcela":"Parcela 1/"+(operacao.parcelas.length+1)+" · Paga na operação",p.forma,p.banco].filter(Boolean).join(" · "));
+    celula(linha,data(p.data));
+    celula(linha,p.estornado?"Estornado":"Pago");
+    celula(linha,brl(p.valor),"num");
+    const botao=celula(linha,"");
+    if(!p.estornado && modoAtual())acao(botao,"Estornar",()=>{estorno=p;el("motivo").value="";el("dialogo-estorno").showModal();});
+  });
+  operacao.parcelas.forEach((parcela,indice)=>{
+    const linha=tbody.insertRow();
+    const imediata=operacao.pagamentos.some(p=>p.parcela===null)?1:0;
+    celula(linha,"Parcela "+(indice+1+imediata)+"/"+(operacao.parcelas.length+imediata));celula(linha,data(parcela.vencimento));celula(linha,falta(parcela)===0?"Pago":falta(parcela)<parcela.valor?"Parcial":"Pendente");
+    celula(linha,brl(parcela.valor),"num");
+    const botao=celula(linha,""); if(modoAtual() && falta(parcela)>0)acao(botao,"Registrar pagamento",()=>abrirParcela(parcela));
+  });
+  el("documentos").textContent=operacao.documentos.join(" · ")||"Nenhum documento anexado.";
+}
+function atualizarPrevia(){
+  const condicao=el("condicao").value;
+  const total=Number(el("total").value);
+  const agora=condicao==="AVISTA"?total:condicao==="PARCIAL"?Number(el("imediato").value):0;
+  el("campos-imediatos").hidden=condicao==="PRAZO";
+  el("campo-imediato").hidden=condicao!=="PARCIAL";
+  el("grupo-parcelas").hidden=condicao==="AVISTA";
+  const offset=condicao==="PARCIAL"?1:0;
+  const futuras=[...el("campos-parcelas").children];
+  el("rotulo-imediato").textContent="Valor da parcela 1/"+(futuras.length+1)+" paga na operação";
+  futuras.forEach((linha,indice)=>{
+    linha.querySelector("[data-numero]").textContent="Valor da parcela "+(indice+1+offset)+"/"+(futuras.length+offset);
+    linha.querySelector("[data-data]").textContent="Vencimento da parcela "+(indice+1+offset);
+  });
+  el("prev-total").textContent=brl(total);
+  el("prev-pago").textContent=brl(agora);
+  el("prev-falta").textContent=brl(total-agora);
+  return {condicao,total,agora};
+}
+function montarParcelas(parcelas){
+  const campos=el("campos-parcelas");
+  campos.replaceChildren();
+  parcelas.forEach((parcela,indice)=>{
+    const linha=document.createElement("div");
+    linha.className="cols";
+    linha.innerHTML='<label><span data-numero></span><input type="number" min=".01" step=".01" data-valor></label><label><span data-data></span><input type="date" data-vencimento></label>';
+    linha.querySelector("[data-valor]").value=parcela.valor;
+    linha.querySelector("[data-vencimento]").value=parcela.vencimento;
+    campos.append(linha);
+  });
+  atualizarPrevia();
+}
+function abrirParcela(parcela) {
+  selecionada=parcela;
+  el("parcela-titulo").textContent=operacao.descricao;
+  el("parcela-resumo").textContent=brl(falta(parcela))+" a pagar · Vencimento em "+data(parcela.vencimento);
+  el("valor-parcela").value=falta(parcela);
+  el("valor-parcela").max=falta(parcela);
+  el("banco-parcela").value="";
+  el("nota-parcela").value="";
+  el("dialogo-pagamento").showModal();
+}
+document.querySelectorAll("[data-ir]").forEach(b=>b.addEventListener("click",()=>informar(b.dataset.ir)));
+document.querySelector("[data-contas]").addEventListener("click",()=>informar("contas"));
+el("sitio").addEventListener("change",()=>{mostrarAviso("");desenhar();});
+el("buscar").addEventListener("input",listarOperacoes);
+el("modo").addEventListener("change",editarModo);
+el("form-config").addEventListener("submit",(e)=>{
+  e.preventDefault();
+  config[el("sitio").value]={modo:el("modo").value,bancos:[...new Set(el("lista-bancos").value.split(",").map(s=>s.trim()).filter(Boolean))]};
+  mostrarAviso("Configuração salva para "+el("sitio").selectedOptions[0].text+".");
+  desenhar();
+});
+el("form-operacao").addEventListener("input",atualizarPrevia);
+el("gerar").addEventListener("click",()=>{
+  const {total,agora}=atualizarPrevia();
+  const primeira=Math.round((total-agora)*50)/100;
+  montarParcelas(pendentes().map((p,i)=>({...p,valor:i===0?primeira:Math.round((total-agora-primeira)*100)/100})));
+});
+el("form-operacao").addEventListener("submit",(e)=>{
+  e.preventDefault();
+  const {condicao,total,agora}=atualizarPrevia();
+  const parcelas=condicao==="AVISTA"?[]:[...el("campos-parcelas").children].map(row=>({valor:Number(row.querySelector("[data-valor]").value),vencimento:row.querySelector("[data-vencimento]").value}));
+  if((condicao==="PARCIAL" && (agora<=0 || agora>=total)) || Math.round((agora+parcelas.reduce((acc,p)=>acc+p.valor,0)-total)*100)!==0 || parcelas.some(p=>p.valor<=0||!p.vencimento)){
+    mostrarAviso("Confira o valor pago agora. A soma do pagamento e das parcelas deve corresponder ao total."); return;
+  }
+  const banco = modoAtual()==="GASTOS"?document.querySelector("#campos-imediatos .banco").value:null;
+  operacao={sitio:el("sitio").value,descricao:el("descricao").value,parceiro:el("parceiro").value,data:el("data-op").value,tipo:el("tipo").value,total,parcelas,pagamentos:agora?[{valor:agora,data:el("data-op").value,banco,forma:el("forma").value,parcela:null}]:[],documentos:el("nota").files[0]?[el("nota").files[0].name]:[]};
+  mostrarAviso("Operação registrada."); informar("ficha");
+});
+el("form-pagamento").addEventListener("submit",e=>{
+  e.preventDefault();
+  const banco=modoAtual()==="GASTOS"?el("banco-parcela").value:null;
+  operacao.pagamentos.push({valor:Number(el("valor-parcela").value),data:el("data-pagamento").value,forma:el("forma-parcela").value,banco,parcela:selecionada});
+  if(el("nota-parcela").files[0])operacao.documentos.push(el("nota-parcela").files[0].name);
+  el("dialogo-pagamento").close();
+  mostrarAviso("Pagamento registrado."); desenhar();
+});
+el("form-estorno").addEventListener("submit",e=>{
+  e.preventDefault();
+  estorno.estornado=true;
+  el("dialogo-estorno").close();
+  mostrarAviso("Pagamento estornado."); desenhar();
+});
+el("adicionar-nota").addEventListener("change",e=>{if(e.target.files[0]){operacao.documentos.push(e.target.files[0].name);desenharFicha();}});
+el("cancelar-pagamento").addEventListener("click",()=>el("dialogo-pagamento").close());
+el("cancelar-estorno").addEventListener("click",()=>el("dialogo-estorno").close());
+window.addEventListener("hashchange",desenhar);
+montarParcelas(pendentes());atualizarPrevia();desenhar();
+</script>
+</body>
+</html>

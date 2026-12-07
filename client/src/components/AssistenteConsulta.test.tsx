@@ -11,6 +11,7 @@ import {
 import { AssistenteConsulta } from "./AssistenteConsulta";
 import * as api from "../api/assistente";
 import { prepararPrint } from "../lib/midia-assistente";
+import { EVENTO_CONFIGURACAO_GASTOS } from "../financeiro/novo-api";
 import { navegarPara } from "../router";
 vi.mock("../api/assistente", () => ({
   consultarAssistente: vi.fn(),
@@ -250,6 +251,77 @@ it("reabre conversa salva sem reativar proposta antiga", async () => {
   expect(
     screen.queryByRole("button", { name: "Gravar pesagem" }),
   ).toBeNull();
+});
+it.each(["mesma aba", "outra aba"])("troca para Gastos na %s retira título e descarta a leitura antiga pendente", async (origem) => {
+  const segredo = "Saldo do Banco privado de R$ 999,00";
+  vi.mocked(api.listarConversasAssistente).mockResolvedValueOnce([
+    { id: "saldo", titulo: segredo, atualizadoEm: "2026-11-02" },
+  ]);
+  let concluir!: (r: Awaited<ReturnType<typeof api.obterConversaAssistente>>) => void;
+  vi.mocked(api.obterConversaAssistente).mockReturnValueOnce(new Promise(resolve => { concluir = resolve; }));
+  await abrir();
+  fireEvent.click(screen.getByRole("button", { name: "Histórico de conversas" }));
+  fireEvent.click(await screen.findByRole("button", { name: new RegExp(segredo.replace("$", "\\$")) }));
+  await waitFor(() => expect(api.obterConversaAssistente).toHaveBeenCalled());
+  const leituraAntiga = vi.mocked(api.obterConversaAssistente).mock.calls[0][1];
+  vi.mocked(api.obterConfiguracaoAssistente).mockResolvedValueOnce({
+    ...config, contextoHistorico: "gastos", consultas: ["resumo"],
+  });
+  fireEvent(window, origem === "mesma aba" ? new Event(EVENTO_CONFIGURACAO_GASTOS) : new StorageEvent("storage", {
+    key: EVENTO_CONFIGURACAO_GASTOS, newValue: JSON.stringify({ propriedadeId: 1, modo: "GASTOS" }),
+  }));
+  expect(screen.queryByText(segredo)).toBeNull();
+  expect(leituraAntiga.aborted).toBe(true);
+  await act(async () => concluir({ revisao: 1, mensagens: [{ pergunta: segredo, resposta }] }));
+  expect(screen.queryByText(segredo)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Saldo atual" })).toBeNull();
+  perguntar("Quais foram as despesas?");
+  await screen.findByText(resposta.resposta);
+  await waitFor(() => expect(api.salvarConversaAssistente).toHaveBeenCalled());
+  expect(vi.mocked(api.salvarConversaAssistente).mock.calls.at(-1)?.[4]).toMatchObject({ contextoHistorico: "gastos", versaoBase: 0 });
+});
+
+it("mudança de cobertura no foco remove saldo aberto, preserva o id antigo no servidor e não reutiliza seu contexto", async () => {
+  const segredo = "Banco privado, R$ 999,00";
+  vi.mocked(api.listarConversasAssistente).mockResolvedValueOnce([
+    { id: "saldo", titulo: "Conversa bancária", atualizadoEm: "2026-11-02" },
+  ]);
+  vi.mocked(api.obterConversaAssistente).mockResolvedValueOnce({
+    revisao: 3, mensagens: [{ pergunta: segredo, resposta: { ...resposta, resposta: "Saldo guardado" } }],
+  });
+  await abrir();
+  fireEvent.click(screen.getByRole("button", { name: "Histórico de conversas" }));
+  fireEvent.click(await screen.findByRole("button", { name: /Conversa bancária/ }));
+  await screen.findByText(segredo);
+  vi.mocked(api.obterConfiguracaoAssistente).mockResolvedValueOnce({
+    ...config, contextoHistorico: "gastos", consultas: ["resumo", "saldo"],
+  });
+  fireEvent(window, new Event("focus"));
+  expect(screen.queryByText(segredo)).toBeNull();
+  await screen.findByRole("button", { name: "Resumo do mês" });
+  perguntar("E agosto?");
+  await waitFor(() => expect(api.consultarAssistente).toHaveBeenLastCalledWith(
+    expect.objectContaining({ pergunta: "E agosto?", historico: [] }), expect.any(AbortSignal), null,
+  ));
+  await waitFor(() => expect(api.salvarConversaAssistente).toHaveBeenCalled());
+  expect(vi.mocked(api.salvarConversaAssistente).mock.calls.at(-1)?.[0]).not.toBe("saldo");
+});
+
+it("voltar ao foco mantém a pergunta em andamento e só mostra resposta após confirmar a mesma configuração", async () => {
+  let concluirPergunta!: (valor: api.RespostaAssistente) => void;
+  let concluirRevalidacao!: (valor: api.ConfiguracaoAssistente) => void;
+  vi.mocked(api.consultarAssistente).mockReturnValueOnce(new Promise(resolve => { concluirPergunta = resolve; }));
+  await abrir();
+  perguntar("Quanto gastamos no mês?");
+  const signal = vi.mocked(api.consultarAssistente).mock.calls.at(-1)?.[1];
+  vi.mocked(api.obterConfiguracaoAssistente).mockReturnValueOnce(new Promise(resolve => { concluirRevalidacao = resolve; }));
+  fireEvent(window, new Event("focus"));
+  expect(signal?.aborted).toBe(false);
+  await act(async () => concluirPergunta(resposta));
+  expect(screen.queryByText(resposta.resposta)).toBeNull();
+  await act(async () => concluirRevalidacao(config));
+  await screen.findByText(resposta.resposta);
+  expect(screen.queryByText("Solicitação interrompida. Envie novamente para continuar.")).toBeNull();
 });
 it("desmontar aborta consulta e ignora retorno tardio", async () => {
   let concluir!: (r: api.RespostaAssistente) => void;

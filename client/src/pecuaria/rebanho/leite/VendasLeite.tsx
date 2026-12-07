@@ -29,6 +29,7 @@ export function VendasLeite({ podeLancar, podeFinanceiro }: { podeLancar: boolea
   const [selecionada, setSelecionada] = useState<string | null>(() => new URLSearchParams(location.search).get("operacaoLeiteId"));
   const [nova, setNova] = useState(() => new URLSearchParams(location.search).get("novaOperacaoLeite") === "1"), [avulsa, setAvulsa] = useState(false), [historico, setHistorico] = useState<VendaUnificada | null>(null), [documentos, setDocumentos] = useState(() => { const q = new URLSearchParams(location.search); return q.get("leiteSecao") === "comercial" || q.get("vendasVisao") === "documentos"; }), [aviso, setAviso] = useState("");
   const { de, ate, comprador, busca, situacao, modalidade } = filtros;
+  const sitioDaConsulta = sitio ?? dados?.propriedadeId ?? null;
   const filtrosIniciais = filtrosComerciaisIniciais();
   const consultaAlterada = !!(comprador || busca || situacao || modalidade || de !== filtrosIniciais.de || ate !== filtrosIniciais.ate);
   const ultimoSitio = useRef(sitio);
@@ -92,14 +93,14 @@ export function VendasLeite({ podeLancar, podeFinanceiro }: { podeLancar: boolea
     <DialogComercialLeite titulo={nova ? "Nova operação por período" : "Detalhe da operação"} aberto={!!selecionada || nova} onFechar={fecharDetalhe}>
       <OperacoesComerciaisLeite key={nova ? "nova" : selecionada!} integrado operacaoId={selecionada} iniciarNova={nova} podeLancar={podeLancar && dados?.consolidado !== true} podeFinanceiro={podeFinanceiro} onMudou={id => { setRevisao(r => r + 1); setSelecionada(id); setNova(false); const url = new URL(location.href); url.searchParams.delete("novaOperacaoLeite"); if (id) url.searchParams.set("operacaoLeiteId", id); history.replaceState(null,"",url); }} />
     </DialogComercialLeite>
-    {avulsa && podeFinanceiro && podeLancar && (config
-      ? <NovaVendaAvulsaLeite sitio={dados?.propriedadeId ?? sitio} config={config} produtos={cadastros.produtos} onCancelar={() => setAvulsa(false)} onSalvar={() => { setAvulsa(false); setRevisao(r => r + 1); setAviso("Retirada e venda registradas. Acompanhe o recebimento no Financeiro."); }} />
+    {avulsa && podeFinanceiro && podeLancar && !dados?.consolidado && (config && sitioDaConsulta !== null
+      ? <NovaVendaAvulsaLeite key={sitioDaConsulta} sitio={sitioDaConsulta} config={config} produtos={cadastros.produtos} onCancelar={() => setAvulsa(false)} onSalvar={() => { setAvulsa(false); setRevisao(r => r + 1); setAviso("Retirada e venda registradas. Acompanhe o recebimento no Financeiro."); }} />
       : <DialogComercialLeite titulo="Venda avulsa" aberto onFechar={() => setAvulsa(false)}>
           <EsqueletoFormulario label="Carregando cadastros financeiros" />
         </DialogComercialLeite>)}
     <DialogComercialLeite titulo={historico?.referencia ?? "Venda avulsa"} aberto={!!historico} onFechar={() => setHistorico(null)}>
       {historico && <><dl className="leite-comercial-fatos"><div><dt>Comprador</dt><dd>{historico.parceiroNome ?? "Não informado"}</dd></div><div><dt>Data</dt><dd>{dataPt(historico.data)}</dd></div><div><dt>Retirado</dt><dd>{formatarLitros(Number(historico.quantidadeLitros))}</dd></div><div><dt>Situação</dt><dd>{situacoes[historico.situacao] ?? historico.situacao}</dd></div></dl>
-        {podeFinanceiro ? <HistoricoVendasLeite produtoId="" data={historico.data} de={historico.data} propriedadeId={dados?.propriedadeId ?? sitio} config={config} podeLancar={podeLancar} revisao={revisao} onMudou={() => { setHistorico(null); setRevisao(r => r + 1); setAviso("Correção comercial confirmada. Os litros e a saída física única foram preservados."); }} operacaoInicial={historico.operacaoId ?? undefined} /> : <p>Valores e correções comerciais exigem acesso ao Financeiro.</p>}</>}
+        {podeFinanceiro ? <HistoricoVendasLeite produtoId="" data={historico.data} de={historico.data} propriedadeId={historico.propriedadeId ?? sitioDaConsulta} config={config} podeLancar={podeLancar} revisao={revisao} onMudou={() => { setHistorico(null); setRevisao(r => r + 1); setAviso("Correção comercial confirmada. Os litros e a saída física única foram preservados."); }} operacaoInicial={historico.operacaoId ?? undefined} /> : <p>Valores e correções comerciais exigem acesso ao Financeiro.</p>}</>}
     </DialogComercialLeite>
     <DialogComercialLeite titulo="Entregas e demonstrativos" aberto={documentos} onFechar={() => { setDocumentos(false); const url = new URL(location.href); url.searchParams.delete("vendasVisao"); url.searchParams.set("leiteSecao", "vendas"); history.replaceState(null,"",url); }}><ComercialLeite podeLancar={podeLancar} podeFinanceiro={podeFinanceiro} /></DialogComercialLeite>
   </section>;

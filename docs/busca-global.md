@@ -2,6 +2,12 @@
 
 A busca global (`Ctrl/⌘ K` ou botão Buscar no Terrano no cabeçalho) reúne registros reais, páginas e atalhos dos domínios ativos. Os filtros Tudo, Registros, Páginas e Ações conservam o termo digitado. Quando os registros encontrados são de mais de uma família, uma segunda linha de mini abas (Todos, Animais, Reprodução, Sanidade, Leite, Nutrição, Financeiro, Estoque, Cadastros, Administração) mostra a contagem de cada família e restringe a lista a ela, sem páginas nem ações. Os registros aparecem agrupados nessa ordem, então o animal vem antes dos fatos e documentos ligados a ele. A família vem do `tipo` em `client/src/lib/searchIndex.ts`; programações seguem a aba de destino. Mudar o termo ou o filtro volta para Todos. O desenho aprovado está em `client/mockups/busca-global/index.html`; seus dados são ilustrativos e não provam disponibilidade.
 
+## Gastos e pagamentos por sítio
+
+O destino **Modo de operação financeira** abre a configuração do Financeiro. Cada compra continua acessível pela operação, e cada parcela, inclusive a entrada quitada, pelo compromisso. Pagamentos e recebimentos avulsos registrados sem conta abrem em Operações pela transação exata. O servidor filtra as contas bancárias pelo modo atual da propriedade também no consolidado. Os nomes opcionais de bancos são referências da configuração do sítio e podem ser consultados no pagamento correspondente.
+
+**Balanço** abre a consulta financeira de pagamentos e recebimentos no modo Gastos, com a permissão da aba de contas e de visualização de valores. No consolidado, esse destino aparece quando todos os sítios ativos usam Gastos. O banco de referência pode ser localizado no filtro do Balanço. Ele é um texto associado à baixa, sem uma ficha bancária própria na busca global.
+
 ## Busca exclusiva de animais
 
 O botão Buscar animal do cabeçalho e `Ctrl/⌘ Shift K` abrem um modal centralizado com a tabela do rebanho já carregada, mesmo sem termo. A consulta reutiliza `GET /api/pecuaria/rebanho/animais` com `situacao=TODOS`, `comContexto=true`, ordenação crescente por brinco e páginas de 20 animais. Não carrega o rebanho inteiro no navegador. A busca global `Ctrl/⌘ K` conserva seu catálogo, fontes, limites e endpoint anteriores; o parâmetro `tipos=animal` de `/api/busca` continua disponível, mas não alimenta esta tabela.
@@ -33,7 +39,7 @@ Ao mudar o termo, fechar a busca ou trocar sítio/usuário, respostas obsoletas 
 | Família | Resultados e navegação |
 |---|---|
 | Rebanho e genética | Animais e lotes abrem fichas. Categorias do rebanho, raças e genitores abrem os cadastros filtrados. A busca de materiais inclui identidades sem produto e aceita os nomes dos genitores e dos produtos vinculados. O resultado abre o material pelo ID. |
-| Financeiro | Operações e contas abrem detalhes; parceiros abrem ficha de leitura; compromissos abrem o detalhe na listagem sem restringir tipo/situação; categorias, grupos e centros abrem consultas filtradas; relatórios financeiros abrem a emissão |
+| Financeiro | Operações e contas visíveis no modo atual do sítio abrem detalhes; parceiros abrem ficha de leitura; compromissos abrem o detalhe na listagem sem restringir tipo/situação; categorias, grupos e centros abrem consultas filtradas; relatórios financeiros abrem a emissão |
 | Estoque | Produto abre ficha; lote de produto abre movimentos filtrados por partida; movimento abre a rastreabilidade do fato |
 | Sanidade e reprodução | Ocorrências, aplicações e exames abrem o detalhe existente; tentativas abrem o histórico do animal; partos e visitas abrem fichas; programações abrem o núcleo sanitário ou reprodutivo correspondente; modelos e tipos abrem os cadastros filtrados |
 | Nutrição | Receitas abrem a versão em leitura; fechamentos abrem o detalhe preservado |

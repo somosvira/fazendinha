@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { baseFinanceiraVazia } from "./dashboard.fixture";
 import { VisaoGeralFinanceira } from "./VisaoGeralFinanceira";
-import { descartarRascunhoOperacao, obterRascunhoOperacao } from "./novo-api";
+import { descartarRascunhoOperacao, listarLancamentosRealizados, obterRascunhoOperacao } from "./novo-api";
 import { uid } from "../lib/uid.fixture";
 
 vi.mock("./novo-api", () => ({
@@ -12,6 +12,7 @@ vi.mock("./novo-api", () => ({
     realizado: { entradas: "0", saidas: "0", resultado: "0" }, fluxo: [], compromissos: { aPagar: "0", aReceber: "0" }, despesasPorCategoria: [], base: baseFinanceiraVazia(), proximosCompromissos: [],
   }),
   listarCompromissos: vi.fn().mockResolvedValue([]),
+  listarLancamentosRealizados: vi.fn().mockResolvedValue([]),
   obterConfiguracoesFinanceiras: vi.fn().mockResolvedValue({ contas: [], parceiros: [], categorias: [], centrosCusto: [], produtos: [] }),
   listarOperacoes: vi.fn().mockResolvedValue([]),
   obterAnaliseCategorias: vi.fn().mockResolvedValue({ total: "0", categorias: [], linhas: [] }),
@@ -150,4 +151,12 @@ it("integra os indicadores aos painéis e abre lista sem navegar", async () => {
   fireEvent.click(pagar);
   expect(await screen.findByRole("dialog", { name: "Compromissos a pagar" })).toBeTruthy();
   expect(window.location.pathname).toBe(caminho);
+});
+
+it.each(["CONTAS", "GASTOS"] as const)("abre o mesmo detalhe de pagamentos com as datas do painel em %s", async modo => {
+  window.history.replaceState(null, "", "/financeiro?inicio=2026-10-01&fim=2026-10-31");
+  render(<VisaoGeralFinanceira onNav={vi.fn()} mostraContas={modo === "CONTAS"} cobertura={{ modosPorPropriedade: { 2: modo } }} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Ver pagamentos" }));
+  expect(await screen.findByRole("dialog", { name: "Últimos pagamentos" })).toBeTruthy();
+  expect(listarLancamentosRealizados).toHaveBeenCalledWith("2026-10-01", "2026-10-31");
 });

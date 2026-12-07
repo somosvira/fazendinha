@@ -2,12 +2,17 @@ import { refinarProdutoOuCatalogo } from "../estoque/produtos-catalogo.schemas.j
 import { z } from "zod";
 import { animalCompraSchema } from "../pecuaria/rebanho/schemas.js";
 import { UNIDADE_ITEM_ANIMAL } from "./compra-animais.calc.js";
+import { chaveNomeBanco, normalizarNomeBanco } from "./configuracao-gastos.js";
+import { valorEmCentavos } from "./regras.js";
 
 const dataIso = z.coerce.date();
 // Mensagens em português: estas chegam direto ao usuário (o primeiro issue do
 // zod vira o `error` da resposta 422), então o texto padrão em inglês
 // ("Number must be greater than 0") não pode vazar para a tela.
 const valorPositivo = z.coerce.number({ invalid_type_error: "Informe um valor numérico válido" }).positive("Informe um valor maior que zero");
+const mensagemCentavos = "Informe um valor com até duas casas decimais";
+const valorFinanceiroPositivo = valorPositivo.refine(valorEmCentavos, mensagemCentavos);
+const propriedadeIdOpcional = z.number().int().positive().max(2_147_483_647).optional();
 const saldoAberturaSchema = z.union([z.number(), z.string().trim().min(1)]).pipe(z.coerce.number().finite().min(-999999999999.99).max(999999999999.99));
 const dataAberturaSchema = z.union([z.string().trim().min(1), z.date()]).pipe(z.coerce.date());
 
@@ -37,6 +42,22 @@ const tipoParceiroSchema = z.enum(["CLIENTE", "FORNECEDOR", "AMBOS", "FUNCIONARI
 export const formaPagamentoSchema = z.enum([
   "PIX", "TRANSFERENCIA_BANCARIA", "BOLETO", "DINHEIRO", "CARTAO", "CHEQUE", "DEBITO_AUTOMATICO", "OUTRO",
 ]);
+const bancoReferenciaSchema = z.string().transform(normalizarNomeBanco).pipe(
+  z.string().min(1, "Informe o nome do banco").max(120, "O nome do banco aceita até 120 caracteres"),
+);
+const camposVinculoFinanceiro = {
+  contaId: z.string().uuid().optional(),
+  bancoReferencia: bancoReferenciaSchema.optional(),
+};
+
+export const configuracaoGastosSchema = z.object({
+  versaoEsperada: z.string().regex(/^[a-f0-9]{64}$/, "Reabra a configuração do sítio antes de salvar"),
+  modo: z.enum(["CONTAS", "GASTOS"]),
+  bancos: z.array(bancoReferenciaSchema).max(100, "Informe até 100 bancos de referência")
+    .refine(bancos => new Set(bancos.map(chaveNomeBanco)).size === bancos.length, "Remova os nomes de banco repetidos")
+    .optional(),
+}).strict();
+
 const camposConta = {
   confirmacaoContaSemelhante: z.string().max(128, "Confirmação de conta semelhante inválida").optional(),
   tipoBancario: z.enum(["CORRENTE", "POUPANCA", "PAGAMENTO"]).nullable().optional(),
@@ -70,7 +91,7 @@ export const contaSchema = z.object({
   saldoAbertura: saldoAberturaSchema,
   dataSaldoAbertura: dataAberturaSchema,
   incluirNoSaldoGeral: z.boolean().default(true),
-  propriedadeId: z.number().int().positive().optional(),
+  propriedadeId: propriedadeIdOpcional,
 });
 
 /* PATCH declarado campo a campo (sem defaults) para que um PATCH só de `ativo`
@@ -166,7 +187,7 @@ export const itemOperacaoSchema = z.object({
   .superRefine(refinarProdutoOuCatalogo({ obrigatorio: false }));
 
 const parcelaSchema = z.object({
-  valor: z.coerce.number({ invalid_type_error: "Informe um valor numérico válido para a parcela" }).positive("Nenhuma parcela pode ficar sem valor. Informe um valor maior que zero ou remova a parcela."),
+  valor: z.coerce.number({ invalid_type_error: "Informe um valor numérico válido para a parcela" }).positive("Nenhuma parcela pode ficar sem valor. Informe um valor maior que zero ou remova a parcela.").refine(valorEmCentavos, mensagemCentavos),
   dataVencimento: z.coerce.date({ errorMap: () => ({ message: "Informe a data de vencimento de todas as parcelas" }) }),
 });
 
@@ -181,7 +202,7 @@ export const simulacaoParcelasSchema = z.object({
   ...composicaoCompra,
   itens: z.array(z.object({ quantidade: valorPositivo, elegivelDesconto: z.boolean().optional(), valorUnitario: z.coerce.number().nonnegative().optional(), valorTotal: z.coerce.number().positive().optional() }).refine((item) => item.valorUnitario !== undefined || item.valorTotal !== undefined, { message: "Informe o valor unitário ou total do item" })).default([]),
   valorTotal: z.coerce.number().positive().optional(),
-  valorPagoAgora: z.coerce.number().nonnegative().optional(),
+  valorPagoAgora: z.coerce.number().nonnegative().refine(valorEmCentavos, mensagemCentavos).optional(),
   quantidadeParcelas: z.number().int().min(1).max(360),
   frequencia: z.enum(["SEMANAL", "MENSAL"]),
   primeiroVencimento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -207,14 +228,14 @@ export const operacaoSchema = z.object({
   corrigeOperacaoId: z.string().uuid().optional(),
   /** Compra de animais: como o preço foi combinado. LOTE grava os itens por cabeça com o rateio do total. */
   precoAnimais: z.enum(["CABECA", "KG", "ARROBA", "LOTE"]).optional(),
-  propriedadeId: z.number().int().positive().optional(),
+  propriedadeId: propriedadeIdOpcional,
   itens: z.array(itemOperacaoSchema).default([]),
   financeiro: z.discriminatedUnion("condicao", [
     z.object({ condicao: z.literal("SEM_EFEITO_FINANCEIRO") }),
-    z.object({ condicao: z.literal("A_VISTA"), contaId: z.string().uuid(), formaPagamento: formaPagamentoSchema.optional() }),
+    z.object({ condicao: z.literal("A_VISTA"), ...camposVinculoFinanceiro, formaPagamento: formaPagamentoSchema.optional() }),
     z.object({ condicao: z.literal("A_PRAZO"), parcelas: z.array(parcelaSchema).min(1) }),
     z.object({
-      condicao: z.literal("PARCIAL"), contaId: z.string().uuid(), valorPago: valorPositivo,
+      condicao: z.literal("PARCIAL"), ...camposVinculoFinanceiro, valorPago: valorFinanceiroPositivo,
       formaPagamento: formaPagamentoSchema.optional(), parcelas: z.array(parcelaSchema).min(1),
     }),
   ]),
@@ -300,8 +321,9 @@ function validarItensAnimais(input: { tipo: string; corrigeOperacaoId?: string; 
 }
 
 export const liquidacaoSchema = z.object({
-  contaId: z.string().uuid(),
-  valor: valorPositivo,
+  ...camposVinculoFinanceiro,
+  chave: z.string().uuid().optional(),
+  valor: valorFinanceiroPositivo,
   data: dataIso,
   formaPagamento: formaPagamentoSchema.optional(),
   descricao: z.string().trim().max(240).optional(),
@@ -313,18 +335,19 @@ export const transferenciaSchema = z.object({
   valor: valorPositivo,
   data: dataIso,
   descricao: z.string().trim().max(240).optional(),
-  propriedadeId: z.number().int().positive().optional(),
+  propriedadeId: propriedadeIdOpcional,
 });
 
 export const transacaoAvulsaSchema = z.object({
+  chave: z.string().uuid().optional(),
   tipo: z.enum(["PAGAMENTO", "RECEBIMENTO", "APORTE", "RETIRADA", "AJUSTE"]),
-  contaId: z.string().uuid(),
-  valor: valorPositivo,
+  ...camposVinculoFinanceiro,
+  valor: valorFinanceiroPositivo,
   data: dataIso,
   descricao: z.string().trim().min(2).max(240),
   parceiroId: z.string().uuid().optional(),
   formaPagamento: formaPagamentoSchema.optional(),
-  propriedadeId: z.number().int().positive().optional(),
+  propriedadeId: propriedadeIdOpcional,
 });
 
 export const estornoSchema = z.object({ motivo: z.string().trim().min(5).max(300) });

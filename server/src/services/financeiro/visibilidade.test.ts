@@ -18,6 +18,11 @@ describe("contratos de visibilidade financeira", () => {
     const r = mascararDto(original, valoresOperacao);
     expect(JSON.stringify(r)).not.toContain("987.65");
     expect(r).toMatchObject({ id: "op", numero: 42, tipo, valorTotal: null, itens: [{ quantidade: "3.500", ordem: 1 }], compromissos: [{ totalParcelas: 7 }], resumoCancelamento: { documentosPreservados: 2, estoque: [{ quantidade: "3.500" }] } });
+    expect(r).toMatchObject({
+      transacoes: [{ id: "tx", movimentos: [] }],
+      compromissos: [{ id: "c", liquidacoes: [{ transacao: { id: "tx", movimentos: [] } }] }],
+      resumoCancelamento: { transacoes: [{ id: "tx", movimentos: [] }], impactosPorConta: [] },
+    });
     expect(original.valorTotal.toFixed(2)).toBe("987.65");
   });
   it("contas e transações usam contratos próprios e não mascaram nomes arbitrários", () => {
