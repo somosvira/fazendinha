@@ -20,6 +20,10 @@
   gap: var(--espaco-indicadores);
 }
 
+/* Abas de alturas diferentes (Contas é curta): sem um mínimo de uma tela, a
+   página encolhe ao trocar de aba, o navegador puxa a rolagem e tudo pula. */
+.dashboard-secoes { min-height: calc(100dvh - var(--header-h)); }
+
 .dashboard-secoes .fin-abas[data-slot="tabs-list"] {
   display: grid;
   grid-auto-flow: column;
