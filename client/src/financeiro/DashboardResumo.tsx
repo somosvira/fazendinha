@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import type { Compromisso, Conta } from "./novo-api";
 import { navegarPara } from "../router";
-import { brl, Empty, type TomFinanceiro } from "./financeiro-ui";
+import { brl, Empty, tamanhoValorDestaque, type TomFinanceiro } from "./financeiro-ui";
 
 export function resumoVencidos(itens: Compromisso[], tipo: Compromisso["tipo"]) {
   const vencidos = itens.filter(item => item.vencido && item.tipo === tipo);
@@ -18,7 +18,7 @@ export function IndicadorFinanceiro({ label, valor, detalhe, icon: Icon, alerta 
 }) {
   const card = <Card data-fin-tom={tom} className={`fin-indicador dashboard-indicador w-full text-left h-full @container min-w-0 gap-1 rounded-lg border-border p-3 shadow-none ${href || onClick ? "" : className}`}>
     <div className="flex items-center gap-2 text-sm text-muted-foreground"><Icon size={16} aria-hidden="true" />{label}{(href || onClick) && <ChevronRight className="ml-auto" size={14} aria-hidden="true" />}</div>
-    <strong className="whitespace-nowrap font-sans text-[clamp(18px,10cqw,26px)] leading-tight tabular-nums">{brl(valor)}</strong>
+    <strong className="whitespace-nowrap font-sans leading-tight tabular-nums" style={tamanhoValorDestaque(brl(valor), 12, 26)}>{brl(valor)}</strong>
     <p className={`text-xs ${alerta ? "text-destructive" : "text-muted-foreground"}`}>{detalhe}</p>
   </Card>;
   return onClick ? <Button variant="ghost" aria-label={`Ver ${label.toLocaleLowerCase("pt-BR")}`} onClick={onClick} className={`h-auto min-w-0 w-full whitespace-normal p-0 text-left ${className}`}>{card}</Button> : href ? <a href={href} aria-label={`Ver ${label.toLocaleLowerCase("pt-BR")}`} className={`min-w-0 rounded-lg outline-none transition hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring ${className}`} onClick={event => { if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); navegarPara(href); } }}>{card}</a> : card;
