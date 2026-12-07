@@ -19,6 +19,7 @@ describe("resolução do sítio principal na transação", () => {
   it.each([7, 8])("saldo do sítio %s consulta o mesmo snapshot, incluindo legado só na principal", async propriedadeId => {
     const movimentos = vi.fn().mockResolvedValue([]), alocacoes = vi.fn().mockResolvedValue([]);
     const tx = {
+      $queryRaw: vi.fn().mockResolvedValue([{ modo: "POR_SITIO" }]),
       propriedade: { findFirst: vi.fn().mockResolvedValue({ id: 7 }) },
       movimentoEstoque: { findMany: movimentos },
       alocacaoPartidaEstoque: { findMany: alocacoes },
@@ -26,7 +27,10 @@ describe("resolução do sítio principal na transação", () => {
     } as unknown as Prisma.TransactionClient;
     const escopo = propriedadeId === 7 ? { OR: [{ propriedadeId }, { propriedadeId: null }] } : { propriedadeId };
     expect((await obterSaldo(tx, "produto", propriedadeId)).toString()).toBe("0");
-    expect(movimentos).toHaveBeenCalledWith({ where: expect.objectContaining(escopo) });
+    expect(movimentos).toHaveBeenCalledWith({
+      select: { tipo: true, quantidade: true },
+      where: expect.objectContaining({ ...escopo, metodoValorizacao: { not: "LEITE_FIFO_V1" } }),
+    });
     expect((await obterSaldo(tx, "produto", propriedadeId, "lote")).toString()).toBe("0");
     expect(alocacoes).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ movimentoEstoque: expect.objectContaining(escopo) }) }));
   });
