@@ -62,6 +62,14 @@ Os retratos do dia e as assinaturas do Radar do app são guardados à parte dos 
 
 O ícone abre o app em tela cheia, já no Financeiro.
 
+### App do tablet da sanidade
+
+O tablet do curral instala um segundo app, separado do app do celular. A página `/pecuaria/sanidade/tablet` publica um manifesto próprio (`/pwa/tablet.webmanifest`), que abre direto nessa página, em tela cheia e sem travar a orientação.
+
+**Android (Chrome):** abra `https://<endereço do ambiente>/pecuaria/sanidade/tablet`, entre e use **⋮ → Instalar app**. O ícone "Terrano Tablet" abre nas aplicações do tablet; Aprovação e Templates ficam no mesmo app para quem tem a permissão.
+
+A janela instalada do tablet não liga o recorte do app do celular: ela segue as permissões normais do usuário.
+
 ## Notificações
 
 O app instalado recebe avisos no celular (Web Push, sem custo e sem a Apple). No iPhone, exige iOS 16.4 ou mais novo e o app aberto pelo ícone da Tela de Início.

@@ -4,6 +4,7 @@ import { ConteudoReferenciaMedicamento, PendenciasMedicamento, type ConferenciaB
 import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { rotuloUnidade, type UnidadeMedida } from "@/lib/unidades";
 import { useEffect, useRef, useState } from "react";
+import { publicarManifestoTablet } from "../../../lib/modoApp";
 import { Info, MapPin, Plus, Stethoscope, X } from "lucide-react";
 import { SubTabs } from "@/components/SubTabs";
 import { lerSitioTablet, MemorizarSitioTablet } from "./SitioTablet";
@@ -52,6 +53,8 @@ const postar = <T,>(rota: string, dados: unknown, sitio: number) => reqSanidade<
 const entrada = "tablet-aplicacao-input";
 
 export function AplicacoesTablet({ sitio: sitioGlobal, caminho }: { sitio: number | null; caminho: string }) {
+  // Permite instalar esta página como app próprio do tablet.
+  useEffect(() => publicarManifestoTablet(), []);
   const usuario = getUsuario();
   const { data: propriedades, loading } = usePropriedades();
   const [sitioLocal, setSitioLocal] = useState<number | null>(() => lerSitioTablet(usuario?.id));
