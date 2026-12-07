@@ -65,7 +65,7 @@ export function PaginacaoTerrano({
   return (
     <Pagination aria-label={rotulo} className={cn("@container items-center justify-between gap-x-3 gap-y-2 text-sm tabular-nums", compacta ? "flex-nowrap gap-x-2" : "flex-wrap", className)}>
       {mostrarResumo && <span className={cn("whitespace-nowrap text-ink-3", compacta && "text-xs")} aria-live={carregando ? "off" : "polite"}>
-        {total ? `${primeira.toLocaleString("pt-BR")}–${ultima.toLocaleString("pt-BR")} de ${total.toLocaleString("pt-BR")}` : "0"}{substantivo && <span className={compacta ? "hidden @[640px]:inline" : undefined}>{` ${substantivo}`}</span>}
+        {total ? `${primeira.toLocaleString("pt-BR")}–${ultima.toLocaleString("pt-BR")} de ${total.toLocaleString("pt-BR")}` : "0"}{substantivo && (compacta ? <span className="hidden @[640px]:inline">{` ${substantivo}`}</span> : ` ${substantivo}`)}
       </span>}
       {onPorPagina && <div className="flex shrink-0 items-center gap-2">
         <label htmlFor={idTamanho} className={cn("text-xs font-medium", compacta && "sr-only @[640px]:not-sr-only")}>Itens por página</label>

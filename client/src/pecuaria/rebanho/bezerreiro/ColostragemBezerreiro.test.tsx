@@ -122,7 +122,7 @@ describe('fornecimento existente e seleção histórica',()=>{
  });
  it('preserva seleção por ID ao paginar além de 100 e valores ao invalidá-la em outra data',async()=>{
   contextoHistorico();const d=await abrirDestino();fireEvent.change(within(d).getByLabelText('Fornecido à cria (L)'),{target:{value:'1.5'}});
-  for(let pagina=2;pagina<=7;pagina++){fireEvent.click(within(d).getByRole('button',{name:'Próxima'}));await waitFor(()=>expect(within(d).getByText(`Página ${pagina} de 7`)).toBeTruthy());}
+  for(let pagina=2;pagina<=7;pagina++){fireEvent.click(within(d).getByRole('button',{name:'Próxima'}));await waitFor(()=>expect(within(d).getByRole('button',{name:`Página ${pagina}`,current:'page'})).toBeTruthy());}
   expect(within(d).getByLabelText('Cria destinatária').textContent).toContain('601');
   fireEvent.change(within(d).getByLabelText('Data'),{target:{value:'01/10/2026'}});
   await within(d).findByText(/A seleção não está disponível/);

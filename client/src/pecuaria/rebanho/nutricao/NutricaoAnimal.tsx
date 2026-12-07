@@ -24,7 +24,8 @@ export function NutricaoAnimal({ animalId, recarregarToken = 0 }: { animalId: st
   useEffect(() => { setPagina(1); setItens([]); }, [animalId, recarregarToken]);
   useEffect(() => {
     let vivo = true; setCarregando(true); setErro(null);
-    consultarConsumoAnimal(animalId, pagina, limite).then((r) => { if (vivo) { setItens(r.itens); setTotal(r.total); setValores(r.verValores); } })
+    const consulta = limite === undefined ? consultarConsumoAnimal(animalId, pagina) : consultarConsumoAnimal(animalId, pagina, limite);
+    consulta.then((r) => { if (vivo) { setItens(r.itens); setTotal(r.total); setValores(r.verValores); } })
       .catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)); })
       .finally(() => { if (vivo) setCarregando(false); });
     return () => { vivo = false; };

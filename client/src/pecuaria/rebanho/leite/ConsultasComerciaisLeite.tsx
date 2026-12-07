@@ -39,14 +39,14 @@ export function ConsultasComerciaisLeite({ tipo, podeLancar = false }: { tipo: "
     let ativa = true; setDados(null); setErro("");
     if (!de || !ate || de > ate) { setErro("Informe início e fim válidos."); return; }
     preservarFiltrosComerciais(tipo, filtros);
-    const q = new URLSearchParams({ de, ate, pagina: String(pagina), porPagina: String(porPagina), ...(comprador ? { parceiroId: comprador } : {}), ...(busca ? { busca } : {}), ...(situacao ? { situacao: situacao === "Preço pendente" ? "PRECO_PENDENTE" : "FECHADA" } : {}) });
+    const q = new URLSearchParams({ de, ate, pagina: String(pagina), ...(porPagina !== 20 ? { porPagina: String(porPagina) } : {}), ...(comprador ? { parceiroId: comprador } : {}), ...(busca ? { busca } : {}), ...(situacao ? { situacao: situacao === "Preço pendente" ? "PRECO_PENDENTE" : "FECHADA" } : {}) });
     void consultarLeite<Lista>(`/comercial/consultas/${tipo}?${q}`, sitio).then(r => { if (ativa) setDados(r); }).catch(e => { if (ativa) setErro(e instanceof Error ? e.message : "Falha na consulta"); });
     return () => { ativa = false; };
   }, [tipo, sitio, de, ate, comprador, busca, situacao, pagina, porPagina, revisao]);
   useEffect(() => {
     if (!registrar) return;
     let ativa = true; setOperacoes([]);
-    void consultarLeite<{ itens: typeof operacoes; total: number }>(`/comercial/vendas-unificadas?${new URLSearchParams({ de, ate, modalidade: "PERIODO", situacao: "ABERTA", pagina: String(paginaOperacoes), porPagina: String(porPaginaOperacoes) })}`, sitio)
+    void consultarLeite<{ itens: typeof operacoes; total: number }>(`/comercial/vendas-unificadas?${new URLSearchParams({ de, ate, modalidade: "PERIODO", situacao: "ABERTA", pagina: String(paginaOperacoes), ...(porPaginaOperacoes !== 20 ? { porPagina: String(porPaginaOperacoes) } : {}) })}`, sitio)
       .then(r => { if (ativa) { setOperacoes(r.itens); setTotalOperacoes(r.total); } }).catch(e => { if (ativa) setErro(e instanceof Error ? e.message : "Não foi possível consultar operações abertas."); });
     return () => { ativa = false; };
   }, [registrar, sitio, de, ate, paginaOperacoes, porPaginaOperacoes]);

@@ -22,7 +22,7 @@ export function NutricaoLote({ loteId, podeLancar, vista }: { loteId: string; pr
   const [pagina, setPagina] = useState(1);
   const [limite, setLimite] = useState<number>();
   const consulta = useConsulta(useCallback(() => consultarResumoNutricional(loteId), [loteId]));
-  const historico = useConsulta(useCallback(() => listarVigencias(loteId, pagina, limite), [loteId, pagina, limite]));
+  const historico = useConsulta(useCallback(() => limite === undefined ? listarVigencias(loteId, pagina) : listarVigencias(loteId, pagina, limite), [loteId, pagina, limite]));
   const r = consulta.dados;
   const completa = vista === "lotes";
   const escrever = podeLancar && r?.lote.ativo;
