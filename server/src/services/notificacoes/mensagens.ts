@@ -23,6 +23,12 @@ export type Fato = {
 };
 
 export type Destinatario = { id: number; dono: boolean; areas: string[]; flags: string[]; desligadas: string[] };
+/** Endereço da tela do aviso com o item em foco: o cliente rola até ele e
+ * mostra o anel de foco (client/src/lib/focoDaUrl.ts). */
+export function destinoComFoco(caminho: string, foco: string, extra: Record<string, string> = {}): string {
+  return `${caminho}?${new URLSearchParams({ ...extra, foco })}`;
+}
+
 export type Aviso = { titulo: string; corpo: string; url: string; tag: string };
 /** Aviso com o tipo do fato: a caixa do sininho filtra pelo tipo na leitura. */
 export type AvisoMontado = Aviso & { tipo: TipoNotificacao };

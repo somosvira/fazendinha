@@ -4,7 +4,7 @@
  * sistema; aqui muda apenas como se navega entre elas no celular. */
 
 import { useState } from "react";
-import { ArrowLeftRight, Boxes, CalendarClock, ChevronRight, FileText, Home, MoreHorizontal, Search, Settings, Sparkles, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Boxes, CalendarClock, ChevronRight, FileText, Home, MoreHorizontal, Search, Sparkles, Wallet, type LucideIcon } from "lucide-react";
 import type { Tab } from "./Shell";
 import { AppFarmPicker } from "./FarmPicker";
 import { UserPicker } from "./Header";
@@ -28,7 +28,6 @@ const ITENS_MAIS: ItemApp[] = [
   { id: "caixinha", label: "Contas e extratos", icone: Wallet },
   { id: "balanco", label: "Balanço", icone: Wallet },
   { id: "relatorio", label: "Relatórios", icone: FileText },
-  { id: "cadastros", label: "Configurações financeiras", icone: Settings, ativoEm: ["plano"] },
 ];
 
 export function TopoApp({ user, propAtiva, onTrocarProp, onAbrirBusca, onSair }: {

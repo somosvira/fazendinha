@@ -24,6 +24,8 @@ import { destinoDoMovimento, podeAcessarArea, podeAjustarEstoque, abrirAjusteEst
 import { ROTULO_ORIGEM } from "./rotulos";
 import { obterProdutoEstoque, editarProduto, listarProdutos, listarLotesProduto, listarMovimentosProduto, listarOrigensProduto, renomearLoteProduto, type LoteProdutoDTO, type MovimentoDTO, type OrigemProdutoDTO, type ProdutoDTO, type ProdutoEstoqueDTO, type PaginaLotesProduto, type PaginaMovimentos, type PaginaOrigensProduto } from "./api";
 import { EsqueletoFicha } from "../components/Esqueleto";
+import { modoAppAtivo, somenteConsulta } from "../lib/modoApp";
+import { useFocoDaUrl } from "../lib/focoDaUrl";
 import { ICONES_TABELA } from "../components/iconesTabela";
 
 type Aba = "resumo" | "lotes" | "movimentos" | "origens";
@@ -36,7 +38,12 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   const sitioHistorico = estoqueUnico ? filtroSitio === "todos" ? undefined : Number(filtroSitio) || sitioId : sitioId;
   const [sitios, setSitios] = useState<PropriedadeDTO[]>([]);
   const [dados, setDados] = useState<ProdutoEstoqueDTO | null>(null);
-  const [aba, setAba] = useState<Aba>(() => new URLSearchParams(location.search).has("partidaId") ? "movimentos" : "resumo");
+  const [aba, setAba] = useState<Aba>(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.has("partidaId")) return "movimentos";
+    const pedida = params.get("aba");
+    return pedida === "lotes" || pedida === "movimentos" || pedida === "origens" ? pedida : "resumo";
+  });
   const [porPagina, setPorPagina] = useState(15);
   const [pagina, setPagina] = useState(1);
   const [partidaId, setPartidaId] = useState(() => new URLSearchParams(location.search).get("partidaId") ?? "");
@@ -52,6 +59,8 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   }, []);
   const [lotes, setLotes] = useState<PaginaLotesProduto | null>(null);
   const [movimentos, setMovimentos] = useState<PaginaMovimentos | null>(null);
+  // Aviso do celular: `?foco=` destaca o movimento ou o saldo do produto.
+  useFocoDaUrl(!!dados && (aba !== "movimentos" || !!movimentos));
   const [origens, setOrigens] = useState<PaginaOrigensProduto | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -65,7 +74,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   const enviandoNome = useRef(false);
   const [restaurando, setRestaurando] = useState(false);
   const usuario = getUsuario();
-  const podeEditar = !usuario || !!usuario.dono || usuario.flags.includes("lancar");
+  const podeEditar = !somenteConsulta() && (!usuario || !!usuario.dono || usuario.flags.includes("lancar"));
   useEffect(() => { let vivo = true; listarPropriedades({ incluirInativos: true }).then((s) => { if (vivo) setSitios(s); }).catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)); }); return () => { vivo = false; }; }, []);
   useEffect(() => {
     let vivo = true; setCarregando(true); setErro(null); setDados(null); setLotes(null); setMovimentos(null); setOrigens(null);
@@ -132,7 +141,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
     ...(estoqueUnico ? [colunaSitio] : []),
     { chave: "fornecedor", titulo: "Fornecedor", principal: true, celula: o => <strong>{o.fornecedor ?? "Sem fornecedor"}</strong> },
     { chave: "quantidade", titulo: "Quantidade", alinhamento: "direita", celula: o => <span className="tabular-nums">{Number(o.quantidade).toLocaleString("pt-BR", { maximumFractionDigits: 3 })} {unidade}</span> },
-    { chave: "vinculos", titulo: "Documentos de origem", celula: o => <div className="flex flex-wrap gap-x-4 gap-y-2">{o.operacaoId && podeAcessarArea("financeiro") && <a href={`/financeiro/operacoes/${o.operacaoId}`} className="font-medium text-primary underline underline-offset-4 hover:decoration-2">Compra {o.operacaoNumero ? `OP-${String(o.operacaoNumero).padStart(4, "0")}` : "de origem"}</a>}{o.fornecedorId && podeAcessarArea("financeiro") && <a href={`/financeiro/configuracoes?aba=parceiros&parceiroId=${o.fornecedorId}`} className="font-medium text-primary underline underline-offset-4 hover:decoration-2">Consultar fornecedor</a>}</div> },
+    { chave: "vinculos", titulo: "Documentos de origem", celula: o => <div className="flex flex-wrap gap-x-4 gap-y-2">{o.operacaoId && podeAcessarArea("financeiro") && <a href={`/financeiro/operacoes/${o.operacaoId}`} className="font-medium text-primary underline underline-offset-4 hover:decoration-2">Compra {o.operacaoNumero ? `OP-${String(o.operacaoNumero).padStart(4, "0")}` : "de origem"}</a>}{o.fornecedorId && podeAcessarArea("financeiro") && !modoAppAtivo() && <a href={`/financeiro/configuracoes?aba=parceiros&parceiroId=${o.fornecedorId}`} className="font-medium text-primary underline underline-offset-4 hover:decoration-2">Consultar fornecedor</a>}</div> },
   ];
   return <PaginaFinanceira><div className="produto-ficha estoque-content">
     <nav className="fin-breadcrumb" aria-label="Navegação estrutural"><a href="/estoque" onClick={e => { if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); navegarPara("/estoque"); } }}>Estoque</a><span aria-hidden="true">/</span><span aria-current="page">{produto?.nome ?? "Ficha do produto"}</span></nav>
@@ -150,7 +159,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
       {aba === "resumo" && <Panel className="mt-5 overflow-hidden">
         <div className="estoque-secao-cabecalho"><span className="fin-section-icon"><Package aria-hidden="true" /></span><h2 className="h2">Saldo {estoqueUnico ? "da fazenda" : sitioId ? `em ${sitios.find(s => s.id === sitioId)?.nome ?? "sítio selecionado"}` : "consolidado"}</h2></div>
         <div className="estoque-ficha-resumo">
-          <div className="produto-ficha-disponivel"><span className="text-sm text-muted-foreground">Disponível</span><p className="estoque-ficha-saldo tabular-nums">{Number(dados.saldo).toLocaleString("pt-BR", { maximumFractionDigits: 3 })} {unidade}</p><p className="mt-2 text-sm text-ink-3">{produto.rastrearPartidas ? "Controle de lotes por validade ativo" : "Sem controle de lotes por validade"}</p>{!podeEditar && <p className="mt-3 text-sm text-ink-3">Você tem acesso de consulta.</p>}</div>
+          <div className="produto-ficha-disponivel" data-ancora="saldo"><span className="text-sm text-muted-foreground">Disponível</span><p className="estoque-ficha-saldo tabular-nums">{Number(dados.saldo).toLocaleString("pt-BR", { maximumFractionDigits: 3 })} {unidade}</p><p className="mt-2 text-sm text-ink-3">{produto.rastrearPartidas ? "Controle de lotes por validade ativo" : "Sem controle de lotes por validade"}</p>{!podeEditar && !somenteConsulta() && <p className="mt-3 text-sm text-ink-3">Você tem acesso de consulta.</p>}</div>
           <dl className="estoque-ficha-dados"><div><dt>Lotes com saldo</dt><dd>{dados.lotesComSaldo} <small>de {dados.totalLotes} cadastrados</small></dd></div><div><dt>Categoria</dt><dd>{produto.categoria?.nome ?? produto.categoriaNome ?? "Sem categoria"}</dd></div>{dados.custoMedio != null && <><div><dt>Custo médio</dt><dd>{brl(dados.custoMedio)}</dd></div><div><dt>Valor em estoque</dt><dd>{brl(dados.valor ?? 0)}</dd></div></>}</dl>
         </div>
         {produto.produtoCatalogoId && <section aria-labelledby="ficha-cadastro-catalogo" className="estoque-ficha-opcoes">
@@ -169,7 +178,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
 
         {vazio ? <Empty><p>Nenhum {aba === "lotes" ? "lote" : aba === "origens" ? "recebimento" : "movimento"} neste escopo.</p><div className="mt-3 flex flex-wrap justify-center gap-3">{!produto.servico && podeAjustarEstoque() && <a href="/financeiro/operacoes/nova?tipo=COMPRA_ESTOQUE" className="font-medium text-primary underline underline-offset-4 hover:decoration-2">Registrar primeira entrada</a>}<a href="/estoque" className="font-medium text-primary underline underline-offset-4 hover:decoration-2">Consultar Estoque</a></div></Empty>
           : aba === "lotes" && lotes ? <ConsultaOperacional icone={ICONES_TABELA.estoque} rotulo="Lotes do produto" itens={lotes.itens} colunas={colunasLotes} chaveDe={l => l.id} />
-          : aba === "movimentos" && movimentos ? <ConsultaOperacional iconeDe={m => m.tipo === "ENTRADA" ? ICONES_TABELA.movimentoEntrada : m.tipo === "SAIDA" ? ICONES_TABELA.movimentoSaida : ICONES_TABELA.movimentoTroca} rotulo="Movimentos do produto" itens={movimentos.itens} colunas={colunasMovimentos} chaveDe={m => m.id} onAbrir={setMovimentoAberto} />
+          : aba === "movimentos" && movimentos ? <ConsultaOperacional iconeDe={m => m.tipo === "ENTRADA" ? ICONES_TABELA.movimentoEntrada : m.tipo === "SAIDA" ? ICONES_TABELA.movimentoSaida : ICONES_TABELA.movimentoTroca} rotulo="Movimentos do produto" itens={movimentos.itens} colunas={colunasMovimentos} chaveDe={m => m.id} ancoraDe={m => `movimento-${m.id}`} onAbrir={setMovimentoAberto} />
           : aba === "origens" && origens ? <ConsultaOperacional icone={ICONES_TABELA.movimentoEntrada} rotulo="Origens das entradas" itens={origens.itens} colunas={colunasOrigens} chaveDe={o => o.id} /> : null}
         {total > 0 && <Paginacao pagina={pagina} totalPaginas={Math.max(1, Math.ceil(total / porPagina))} total={total} porPagina={porPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} rotulo="Paginação da ficha" substantivo="itens" idSelect="pagina-ficha-produto" onPagina={setPagina} />}
       </Panel>}
