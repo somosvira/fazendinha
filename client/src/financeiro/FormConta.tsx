@@ -14,6 +14,7 @@ import { formatarValorMonetario, validarConta, valorMonetario, type ErrosCampo }
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Building2 } from "lucide-react";
 import { EscolhaSitio } from "@/components/EscolhaSitio";
+import { RegistrandoEm, rotuloComSitio } from "@/components/RegistrandoEm";
 import { getPropriedadeAtiva } from "@/propriedadeScope";
 import { usePropriedadesConhecidas } from "@/api/propriedadesConhecidas";
 import { ContaSemelhanteDialog } from "./ContaSemelhanteDialog";
@@ -35,6 +36,7 @@ export function FormConta({ conta: contaAtual, aberto, ordemInicial = 0, destino
   const [sitio, setSitio] = useState(() => conta?.propriedadeId ?? (pedirSitio ? null : destinoNovo));
   const precisaSitio = pedirSitio && sitio == null;
   const nomeSitio = sitiosConhecidos.find((p) => p.id === sitio)?.nome;
+  const sitioVisivel = !conta && sitiosConhecidos.length >= 2 ? nomeSitio ?? null : null;
   const modo = modoFinanceiroVigente(privacidade, sitio);
   const revisao = revisaoFinanceira(privacidade, sitio);
   const [revisaoInicial, setRevisaoInicial] = useState(revisao);
@@ -116,7 +118,7 @@ export function FormConta({ conta: contaAtual, aberto, ordemInicial = 0, destino
   const formId = "form-conta";
   const titulo = !podeEditar && !precisaSitio ? "Cadastro de conta" : conta ? `Editar ${conta.nome}` : "Nova conta";
   return <><PainelCadastro alteracoesExternas={alterado} erroRodape={podeEditar ? mensagem : undefined} icon={Building2} bloqueado={bloqueado} aberto={aberto} titulo={titulo} onFechar={() => { if (!emCurso.current) onFechar(); }}
-    rodape={fechar => <><Button secondary onClick={podeEditar ? onFechar : fechar} disabled={bloqueado}>{podeEditar || precisaSitio ? "Cancelar" : "Fechar"}</Button>{podeEditar && <Button type="submit" form={formId} disabled={bloqueado} carregando={salvando}>{salvando ? "Salvando…" : conta ? "Salvar conta" : "Criar conta"}</Button>}</>}>
+    rodape={fechar => <><Button secondary onClick={podeEditar ? onFechar : fechar} disabled={bloqueado}>{podeEditar || precisaSitio ? "Cancelar" : "Fechar"}</Button>{podeEditar && <Button type="submit" form={formId} disabled={bloqueado} carregando={salvando}>{salvando ? "Salvando…" : conta ? "Salvar conta" : rotuloComSitio("Criar conta", sitioVisivel)}</Button>}</>}>
     {precisaSitio && <EscolhaSitio pergunta="Em qual sítio fica esta conta?" sitios={sitiosConhecidos} onEscolher={escolherSitio} />}
     {!precisaSitio && !podeEditar && <p role="status">{privacidade?.erro ?? (modo === "GASTOS" ? "O sítio usa o modo Gastos. Os dados preenchidos estão preservados enquanto este formulário estiver aberto." : "Consultando o modo financeiro do sítio…")}</p>}
     {!precisaSitio && podeEditar &&
@@ -126,7 +128,7 @@ export function FormConta({ conta: contaAtual, aberto, ordemInicial = 0, destino
       <fieldset disabled={bloqueado} className="grid gap-5">
       <section className="grid gap-4">
         <h3 className="text-sm font-semibold text-ink">Identificação da conta</h3>
-        {!conta && nomeSitio && sitiosConhecidos.length >= 2 && <p data-testid="sitio-conta" className="text-sm text-ink-3">Sítio: <strong className="font-semibold text-ink">{nomeSitio}</strong>{pedirSitio ? "" : " · para trocar, use o seletor de sítio"}</p>}
+        {sitioVisivel && <RegistrandoEm nome={sitioVisivel} testId="sitio-conta" />}
       <CampoFormulario id="conta-nome" rotulo="Nome de exibição" obrigatorio erro={erros.nome}>{(p) => <Input {...p} required maxLength={80} value={nome} onChange={(e) => setNome(e.target.value)} className={classeInput} />}</CampoFormulario>
       <CampoFormulario id="conta-tipo" rotulo="Tipo" obrigatorio>{(p) => <Select key={String(bloqueado)} disabled={bloqueado} value={tipo} onValueChange={(v) => setTipo(v as TipoConta)}><SelectTrigger id={p.id} aria-label={p["aria-label"]} aria-invalid={p["aria-invalid"]} aria-describedby={p["aria-describedby"]} className={`${classeInput} flex`}><SelectValue /></SelectTrigger><SelectContent className="z-[1200]">{(Object.keys(TIPO_CONTA) as TipoConta[]).map((t) => <SelectItem key={t} value={t}>{TIPO_CONTA[t]}</SelectItem>)}</SelectContent></Select>}</CampoFormulario>
       {tipo !== "CAIXA" && <CampoFormulario id="conta-instituicao" rotulo="Instituição" obrigatorio erro={erros.instituicao || erros.instituicaoIspb}>

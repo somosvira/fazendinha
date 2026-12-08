@@ -32,6 +32,7 @@ import "./styles/campo.css";
 import { setPropriedadeAtiva, getPropriedadeAtiva, EVENTO_PEDIR_SITIO, EVENTO_SITIO_TROCADO } from "./propriedadeScope";
 import { EscopoSitioTopo } from "./components/FarmPicker";
 import { AvisoTrocaSitio } from "./components/AvisoTrocaSitio";
+import { EscolhaSitioGravacao } from "./components/EscolhaSitioGravacao";
 import { executarComGuardaNavegacao } from "./navegacaoGuardada";
 import { parseProdutoEstoqueId } from "./router";
 import { CommandPalette } from "./components/CommandPalette";
@@ -763,6 +764,7 @@ export function App() {
         </div>
       </main>
       <AvisoTrocaSitio />
+      <EscolhaSitioGravacao />
       {modoAppAtivo() && <AbasApp atual={tab} podeVer={tabDisponivel} onNav={navegarTab} />}
       <CommandPalette
         key={`busca:${usuario.id}:${propAtiva ?? "all"}`}

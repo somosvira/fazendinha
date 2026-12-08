@@ -4,6 +4,7 @@ import { SelectCampo } from "@/financeiro/SelectCampo";
 // Mesmo padrão de client/src/financeiro/FormCadastrosGerenciais.tsx.
 
 import { Layers } from "lucide-react";
+import { rotuloComSitio } from "../../../components/RegistrandoEm";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { listarCentrosCusto, type CentroCusto } from "../../../estoque/api";
 import { criarLote, editarLote, RebanhoApiError } from "../api";
@@ -56,7 +57,7 @@ export function FormLote({ lote, propriedades, propriedadeInicialId, onSalvo, on
 
   const formId = "form-lote";
   return <PainelCadastro compacto aberto icon={Layers} titulo={lote ? `Editar ${lote.nome}` : "Novo lote"} onFechar={() => { if (!emCurso.current) onFechar(); }}
-    rodape={<><Button secondary onClick={onFechar} disabled={salvando}>Cancelar</Button><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : lote ? "Salvar lote" : "Criar lote"}</Button></>}>
+    rodape={<><Button secondary onClick={onFechar} disabled={salvando}>Cancelar</Button><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : lote ? "Salvar lote" : rotuloComSitio("Criar lote", propriedades.length >= 2 ? propriedades.find((p) => String(p.id) === propriedadeId)?.nome : null)}</Button></>}>
     <form data-pec-formulario id={formId} onSubmit={submeter} className="grid gap-4" noValidate>
       <ErrorBox erro={erroGeral} />
       <CampoFormulario id="lote-nome" rotulo="Nome do lote" obrigatorio erro={erros.nome}>{(p) => <input {...p} required maxLength={120} value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Lote 1 — Recria" className={classeInput} />}</CampoFormulario>

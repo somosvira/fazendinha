@@ -22,6 +22,7 @@ describe("conta nova e o sítio", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retiro" }));
     expect(screen.getByLabelText("Nome de exibição")).toBeTruthy();
     expect(screen.getByTestId("sitio-conta").textContent).toContain("Retiro");
+    expect(screen.getByRole("button", { name: "Criar conta · Retiro" })).toBeTruthy();
   });
 
   it("com um sítio ativo vai direto aos campos", () => {
