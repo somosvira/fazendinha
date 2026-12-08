@@ -168,7 +168,9 @@ export function DetalheLote({ id, podeLancar = true, onVoltar, rotuloVoltar = "L
   const totalPaginasBaixados = Math.max(1, Math.ceil(totalBaixados / porPaginaBaixados));
 
   const COLUNAS_ANIMAIS: ColunaTabela<AnimalResumo>[] = [
-    ...(podeLancar ? [{ chave: "selecionar", titulo: "", larguraMinima: 44, acoes: true, celula: (item: AnimalResumo) => <label className="flex items-center" onClick={(e: React.MouseEvent) => e.stopPropagation()}><input type="checkbox" aria-label={`Selecionar ${item.brinco}`} checked={selecionados.has(item.id)} onChange={() => alternarSelecao(item)} /></label> }] as ColunaTabela<AnimalResumo>[] : []),
+    ...(podeLancar ? [{ chave: "selecionar", titulo: "", larguraMinima: 44, acoes: true,
+      cabecalho: <input type="checkbox" aria-label="Selecionar todos os animais desta página" checked={todosDaPaginaSelecionados} onChange={alternarSelecaoTodos} />,
+      celula: (item: AnimalResumo) => <label className="flex items-center" onClick={(e: React.MouseEvent) => e.stopPropagation()}><input type="checkbox" aria-label={`Selecionar ${item.brinco}`} checked={selecionados.has(item.id)} onChange={() => alternarSelecao(item)} /></label> }] as ColunaTabela<AnimalResumo>[] : []),
     { chave: "brinco", titulo: "Brinco", larguraMinima: 140, principal: true, celula: (item) => <><strong className="break-words">{item.brinco}</strong>{item.nome && <div className="mt-1 text-sm text-ink-3">{item.nome}</div>}</> },
     { chave: "categoria", titulo: "Categoria / perfil", larguraMinima: 150, celula: (item) => <><CategoriaPill categoria={item.categoria} categoriaOrigem={item.categoriaOrigem} categoriaCalculada={item.categoriaCalculada} /><div className="mt-1 text-sm text-ink-3">{rotuloSexo(item.sexo)} · {formatarIdade(item.idadeMeses)}</div></> },
     { chave: "papel", titulo: "Finalidade/Papel", larguraMinima: 140, celula: (item) => <>{rotuloAptidao(item.aptidao)}{item.papelReprodutivo && item.papelReprodutivo !== "NENHUM" ? ` · ${rotuloPapelReprodutivo(item.papelReprodutivo)}` : ""}</> },
@@ -244,12 +246,10 @@ export function DetalheLote({ id, podeLancar = true, onVoltar, rotuloVoltar = "L
     <div id="lote-painel-animais" role="tabpanel" aria-labelledby="lote-aba-animais" hidden={secaoAtiva !== "animais"}>
     <Panel className="mt-6 overflow-hidden">
       <span id="lote-animais" />
-      {podeLancar && animais.length > 0 && <div className="flex flex-wrap items-center justify-end gap-3 border-b border-border p-4 text-sm">
-        <label className="flex items-center gap-2 font-medium"><input type="checkbox" aria-label="Selecionar todos os animais desta página" checked={todosDaPaginaSelecionados} onChange={alternarSelecaoTodos} /> Selecionar todos</label>
-        {selecionados.size > 0 && <><span className="text-ink-3">{selecionados.size} selecionado{selecionados.size === 1 ? "" : "s"}</span>
-          <Button secondary onClick={() => setSelecionados(new Map())}>Limpar seleção</Button>
-          <Button onClick={() => setMovimentando({ animais: [...selecionados.values()] })}>Movimentar selecionados ({selecionados.size})</Button>
-        </>}
+      {podeLancar && selecionados.size > 0 && <div className="flex flex-wrap items-center justify-end gap-3 border-b border-border p-4 text-sm">
+        <span className="text-ink-3">{selecionados.size} selecionado{selecionados.size === 1 ? "" : "s"}</span>
+        <Button secondary onClick={() => setSelecionados(new Map())}>Limpar seleção</Button>
+        <Button onClick={() => setMovimentando({ animais: [...selecionados.values()] })}>Movimentar selecionados ({selecionados.size})</Button>
       </div>}
       {animais.length ? <>
         <ConsultaOperacional icone={ICONES_TABELA.animal} rotulo="Animais do lote" itens={animais} colunas={COLUNAS_ANIMAIS} chaveDe={(item) => item.id} onAbrir={(item) => navegarPara(linkFichaAnimal(item.id))} />
