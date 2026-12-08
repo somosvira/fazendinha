@@ -129,6 +129,15 @@ function tamanhoEmbalagem(conteudo: number, unidade: UnidadeMedida) {
   return maior && conteudo >= 1000 && Number.isInteger(conteudo / 1000) ? quantidadeFormatada(conteudo / 1000, maior) : quantidadeFormatada(conteudo, unidade);
 }
 
+/** Embalagem em que o produto é contado, ex.: "Frasco de 100 mL". Só peso e volume, como a equivalência. */
+export function unidadeDeContagem(embalagem: EmbalagemItem | undefined): string | null {
+  if (!embalagem) return null;
+  const unidade = UNIDADES[embalagem.unidadeEstoque];
+  if (!unidade || !BASES_COM_EQUIVALENCIA.has(unidade.base) || !(Number(embalagem.conteudoEstoque) > 0)) return null;
+  const rotulo = `${rotuloEmbalagem(embalagem, 1)} de ${tamanhoEmbalagem(Number(embalagem.conteudo), embalagem.unidadeConteudo)}`;
+  return rotulo.charAt(0).toLocaleUpperCase("pt-BR") + rotulo.slice(1);
+}
+
 /**
  * Leitura do saldo na embalagem usada para contar o produto. Só peso e volume;
  * peças, saldo zero/negativo ou produto sem embalagem resolvida não têm equivalência.

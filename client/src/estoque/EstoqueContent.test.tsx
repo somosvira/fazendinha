@@ -49,7 +49,7 @@ async function selecionarFiltro(rotulo: string, opcao: string) {
   if(lateral){fireEvent.click(within(lateral).getByRole("button",{name:"Aplicar filtros"})); await waitFor(()=>expect(screen.queryByRole("dialog",{name:"Filtros"})).toBeNull());}
 }
 
-const resumoEstoque = () => within(document.querySelector<HTMLElement>(".estoque-destaques")!);
+const resumoEstoque = () => within(document.querySelector<HTMLElement>(".estoque-indicadores")!);
 function mostrarMovimentos() { fireEvent.mouseDown(screen.getByRole("tab", { name: "Movimentações" })); }
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); setPropriedadeAtiva(null); window.history.replaceState({}, "", "/"); });
@@ -142,7 +142,7 @@ describe("EstoqueContent — filtro inicial vindo do módulo", () => {
 
   it("não mostra custo vaca/dia nem vacas em lactação (só dados de estoque)", async () => {
     render(<EstoqueContent />);
-    await resumoEstoque().findByText("valor em estoque");
+    await resumoEstoque().findByText("Valor em estoque");
     expect(screen.queryByText(/custo vaca/i)).toBeNull();
     expect(screen.queryByText(/vacas em lacta/i)).toBeNull();
     expect((fetch as unknown as ReturnType<typeof mockFetch>).mock.calls.some(([url]) => /custo-vaca-dia/.test(String(url)))).toBe(false);
@@ -177,7 +177,7 @@ describe("EstoqueContent — saldos e custo médio", () => {
   it("card Valor em estoque soma o valor dos saldos listados", async () => {
     vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({}), saldo({ produtoId: 2, nome: "Sal", valor: 10.5 })] }));
     render(<EstoqueContent />);
-    const card = (await resumoEstoque().findByText("valor em estoque")).closest("ul")!;
+    const card = (await resumoEstoque().findByText("Valor em estoque")).closest<HTMLElement>(".dashboard-indicador")!;
     expect(card.textContent?.replace(/\u00a0/g, " ")).toContain("R$ 100,50");
     expect(within(card).queryByText(/produtos? com movimento/)).toBeNull();
   });
@@ -185,7 +185,7 @@ describe("EstoqueContent — saldos e custo médio", () => {
   it("não carrega a antiga consulta geral de lotes dos produtos", async () => {
     const fetchMock = fetch as unknown as ReturnType<typeof mockFetch>;
     render(<EstoqueContent />);
-    await resumoEstoque().findByText("valor em estoque");
+    await resumoEstoque().findByText("Valor em estoque");
     expect(screen.queryByRole("heading", { name: "Lotes dos produtos" })).toBeNull();
     expect(fetchMock.mock.calls.some(([url]) => /\/pecuaria\/nutricao\/partidas|\/estoque\/produtos.*lotes/.test(String(url)))).toBe(false);
   });
@@ -193,7 +193,7 @@ describe("EstoqueContent — saldos e custo médio", () => {
   it("card Valor em estoque ignora valores negativos e avisa (com filtro) os produtos com saldo negativo", async () => {
     vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({}), saldo({ produtoId: 2, nome: "Sal", saldo: -3, valor: -20 })] }));
     render(<EstoqueContent />);
-    const card = (await resumoEstoque().findByText("valor em estoque")).closest("ul")!;
+    const card = (await resumoEstoque().findByText("Valor em estoque")).closest<HTMLElement>(".dashboard-indicador")!;
     expect(card.textContent?.replace(/\u00a0/g, " ")).toContain("R$ 90,00");
     const tabela = () => within(screen.getByRole("table", { name: "Saldos de estoque" }));
     expect(tabela().getByText("Ração")).toBeTruthy();
@@ -205,7 +205,7 @@ describe("EstoqueContent — saldos e custo médio", () => {
     expect(tabela().getByText("Sal")).toBeTruthy();
   });
 
-  it("Disponível mostra a equivalência na embalagem de contagem; peças e saldo negativo ficam só na quantidade", async () => {
+  it("Unidade mostra a embalagem de contagem e a equivalência do saldo fica na dica", async () => {
     const frasco = { conteudoEmbalagem: "1", rotuloEmbalagem: "Frasco", embalagem: { conteudo: "1000", unidadeConteudo: "ML", rotulo: "Frasco" } };
     vi.stubGlobal("fetch", mockFetch({ saldos: [
       saldo({ nome: "Ração", conteudoEmbalagem: "25", rotuloEmbalagem: "Saco", embalagem: { conteudo: "25", unidadeConteudo: "KG", rotulo: "Saco" }, saldo: 100 }),
@@ -216,26 +216,31 @@ describe("EstoqueContent — saldos e custo médio", () => {
     ] }));
     render(<EstoqueContent />);
     const tabela = within(await screen.findByRole("table", { name: "Saldos de estoque" }));
-    await tabela.findByText("equivalente a 4 sacos de 25 kg");
-    expect(tabela.getByText("frasco de 1 L")).toBeTruthy();
-    expect(tabela.getByText("equivalente a 4 frascos de 1 L")).toBeTruthy();
-    expect(document.querySelectorAll(".estoque-equivalencia")).toHaveLength(3);
+    await tabela.findByText("Saco de 25 kg");
+    expect(tabela.getByLabelText("Saco de 25 kg. Equivalente a 4 sacos de 25 kg")).toBeTruthy();
+    expect(tabela.getByLabelText("Frasco de 1 L. Equivalente a 4 frascos de 1 L")).toBeTruthy();
+    // Saldo fracionado ou negativo mostra só a embalagem, sem dica; peças ficam na unidade base.
+    expect(tabela.getAllByText("Frasco de 1 L")).toHaveLength(3);
+    expect(document.querySelectorAll(".estoque-unidade-dica")).toHaveLength(2);
+    expect(document.querySelectorAll(".estoque-equivalencia")).toHaveLength(0);
+    fireEvent.mouseEnter(tabela.getByLabelText("Saco de 25 kg. Equivalente a 4 sacos de 25 kg"));
+    expect(await screen.findByRole("tooltip")).toHaveProperty("textContent", "Equivalente a 4 sacos de 25 kg");
   });
 
   it("sem saldo negativo não mostra o aviso", async () => {
     vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({})] }));
     render(<EstoqueContent />);
-    await resumoEstoque().findByText("valor em estoque");
+    await resumoEstoque().findByText("Valor em estoque");
     expect(screen.queryByText(/saldo negativo/)).toBeNull();
   });
 
   it("reúne valor e produtos com saldo positivo e mostra entradas sem colapso", async () => {
     vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({}), saldo({ produtoId: 2, nome: "Sal", saldo: 0, valor: 0 })] }));
     render(<EstoqueContent />);
-    const card = (await resumoEstoque().findByText("produto em estoque")).closest("li")!;
-    expect(card.textContent).toBe("1produto em estoque");
+    const card = (await resumoEstoque().findByText("Produtos em estoque")).closest<HTMLElement>(".dashboard-indicador")!;
+    expect(card.textContent).toBe("Produtos em estoque1de 2 produtos acompanhados");
     expect(within(card).queryByText(/^de \d+ produtos? com movimento/)).toBeNull();
-    expect(resumoEstoque().getByText("valor em estoque")).toBeTruthy();
+    expect(resumoEstoque().getByText("Valor em estoque")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Últimas entradas" })).toBeNull();
     mostrarMovimentos();
     expect(screen.getByText("Últimas entradas").closest("details")).toBeNull();
@@ -481,7 +486,7 @@ it("atalho de reposição seleciona Produtos e preserva os filtros ao alternar a
   await screen.findByRole("table", { name: "Saldos de estoque" });
   mostrarMovimentos();
   expect(new URLSearchParams(window.location.search).get("aba")).toBe("movimentacoes");
-  fireEvent.click(screen.getByRole("button", { name: "1 abaixo do mínimo" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ver abaixo do mínimo" }));
   expect(screen.getByRole("tab", { name: /^Produtos/ }).getAttribute("aria-selected")).toBe("true");
   const tabela = within(screen.getByRole("table", { name: "Saldos de estoque" }));
   expect(tabela.getByText("Ração")).toBeTruthy();
@@ -490,7 +495,7 @@ it("atalho de reposição seleciona Produtos e preserva os filtros ao alternar a
   mostrarMovimentos();
   fireEvent.mouseDown(screen.getByRole("tab", { name: /^Produtos/ }));
   expect((screen.getByLabelText("Buscar produto") as HTMLInputElement).value).toBe("Ração");
-  expect(screen.getByRole("button", { name: "1 abaixo do mínimo" }).getAttribute("aria-pressed")).toBe("true");
+  expect(within(screen.getByRole("table", { name: "Saldos de estoque" })).queryByText("Sal")).toBeNull();
 });
 
 it("não apresenta valor desconhecido como zero e acompanha a aba no histórico", async () => {
@@ -544,7 +549,7 @@ describe("EstoqueContent — Estoque único", () => {
     vi.stubGlobal("fetch", mockFetch({ modo: "UNICO", saldos: [saldo({})], movimentos: [mov({ origem: "TRANSFERENCIA", propriedadeId: 1 })] }));
     window.history.replaceState(null, "", "/estoque?aba=movimentacoes");
     render(<EstoqueContent />);
-    await screen.findByText("Saldo da fazenda compartilhado por todos os sítios.");
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => url === "/api/estoque/configuracao")).toBe(true));
     fireEvent.pointerDown(screen.getByRole("button", { name: "Movimentar estoque" }), { button: 0, ctrlKey: false });
     expect(await screen.findByRole("menuitem", { name: "Ajustar quantidade" })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Registrar perda" })).toBeTruthy();

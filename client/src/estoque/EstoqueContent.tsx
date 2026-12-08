@@ -18,15 +18,16 @@ import { useRascunhoConsulta } from "@/financeiro/useRascunhoConsulta";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
 import "./estoque-theme.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Package, PackagePlus, Plus, Search, TriangleAlert, History, ArrowLeftRight, ChevronDown } from "lucide-react";
-import { AjudaCampo } from "@/components/Dica";
+import { BookOpen, Package, PackagePlus, Plus, Search, TriangleAlert, Wallet, History, ArrowLeftRight, ChevronDown } from "lucide-react";
+import { IndicadorFinanceiro } from "../financeiro/DashboardResumo";
+import "../financeiro/dashboard-grid.css";
 import { LinkInterno } from "../components/LinkInterno";
 import { rotuloUnidade, type UnidadeMedida } from "../lib/unidades";
 import { embalagemDoItem } from "./embalagem";
-import { EquivalenciaSaldo } from "./EquivalenciaSaldo";
+import { UnidadeContagem } from "./EquivalenciaSaldo";
 import { iconeDoProduto } from "./iconeProduto";
 import { fmtMoneyExact } from "@/components/charts";
-import { brl, Button, type ColunaTabela, dataBR, Empty, ErrorBox, PageHeader, PaginaFinanceira, Paginacao, Panel, Pill, SelectFiltro, TabelaFinanceira, Destaques } from "../financeiro/financeiro-ui";
+import { brl, Button, type ColunaTabela, dataBR, Empty, ErrorBox, PageHeader, PaginaFinanceira, Paginacao, Panel, Pill, SelectFiltro, TabelaFinanceira } from "../financeiro/financeiro-ui";
 import { TransferirEstoque } from "./TransferirEstoque";
 import { MovimentoEstoqueModal } from "./MovimentoEstoqueModal";
 import { FormProduto } from "../financeiro/FormProduto";
@@ -254,10 +255,10 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
     { chave: "centro", titulo: "Centro de custo", larguraMinima: 170, celula: (s) => s.centrosCusto.map((c) => c.nome).join(", ") || <span className="text-ink-3">Sem centro</span> },
     { chave: "saldo", titulo: "Disponível", alinhamento: "direita", celula: (s) => <>
       <strong className={s.saldo < 0 ? "text-destructive" : s.abaixoMinimo ? "text-[var(--fin-pendente)]" : ""}>{qtd(s.saldo)} {rotuloUnidade(s.unidade, s.saldo)}</strong>
-      <EquivalenciaSaldo saldo={s.saldo} embalagem={embalagemDoItem(s, s.unidade)} />
       {!!s.consumoVirtual && <p className="text-xs text-ink-3">Estimado: {qtd(s.saldoProjetado ?? s.saldo)} · {qtd(s.consumoVirtual)} em consumo virtual</p>}
       {s.minimoEstoque != null && <div className={`text-xs ${s.abaixoMinimo ? "estoque-reposicao" : "text-ink-3"}`}>{s.abaixoMinimo && <><IconeAbaixoMinimo size={13} />Abaixo do mínimo · </>}Mín. {qtd(s.minimoEstoque)} {rotuloUnidade(s.unidade, s.minimoEstoque)}</div>}
     </> },
+    { chave: "unidade", titulo: "Unidade", larguraMinima: 170, celula: (s) => <UnidadeContagem saldo={s.saldo} unidade={s.unidade} embalagem={embalagemDoItem(s, s.unidade)} /> },
     ...(colunaSitio.mostrar && (saldos.data ?? []).some((s) => s.porSitio) ? [
       { chave: "sitios", titulo: "Por sítio", larguraMinima: 240, celula: (s: SaldoDTO) => s.porSitio?.length
         ? <ul className="grid gap-0.5 text-sm">{s.porSitio.map((p) => <li key={p.propriedadeId} className="flex justify-between gap-3 whitespace-nowrap"><span className="text-ink-3">{colunaSitio.nome(p.propriedadeId)}</span><span className="tabular-nums">{qtd(p.saldo)} {rotuloUnidade(s.unidade, p.saldo)}</span></li>)}</ul>
@@ -326,29 +327,22 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   ];
   return <PaginaFinanceira>
     <PageHeader eyebrow="" titulo={titulo ?? "Estoque"} acao={acao} />
-    {estoqueUnico && <p className="mt-2 text-sm text-ink-3">Saldo da fazenda compartilhado por todos os sítios.</p>}
     {avisoFiltro && <p className="mt-4 text-sm text-amber-800">{avisoFiltro}</p>}
     {produtoCriado && <p role="status" className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-muted px-4 py-3 text-sm"><span><strong>{produtoCriado}</strong> cadastrado. Ele aparece com saldo depois da primeira entrada.</span><LinkInterno area="financeiro" href="/financeiro/operacoes/nova?tipo=COMPRA_ESTOQUE">Registrar a primeira entrada</LinkInterno><button type="button" className="ml-auto text-ink-3 hover:text-ink" onClick={() => setProdutoCriado(null)}>Fechar</button></p>}
     <ErrorBox erro={erroCentros ? `Erro ao carregar centros de custo: ${erroCentros}` : null} />
 
-    <Destaques className="estoque-destaques" itens={[
-      { chave: "produtos", valor: saldos.loading ? "…" : nEmEstoque, rotulo: nEmEstoque === 1 ? "produto em estoque" : "produtos em estoque" },
-      ...(nAbaixoMin > 0 ? [{
-        chave: "abaixo", valor: nAbaixoMin, rotulo: "abaixo do mínimo", tom: "alerta" as const, ariaLabel: `${nAbaixoMin} abaixo do mínimo`,
-        detalheId: "estoque-prioridade-reposicao", pressionado: soAbaixoMin,
-        onClick: () => { setSoAbaixoMin(!soAbaixoMin); setSoNegativos(false); mudarAba("produtos"); },
-        detalhe: prioridadeReposicao ? <>{prioridadeReposicao.nome}{prioridadeReposicao.minimoEstoque != null ? ` · faltam ${qtd(Math.max(0, prioridadeReposicao.minimoEstoque - prioridadeReposicao.saldo))} ${rotuloUnidade(prioridadeReposicao.unidade)}` : ` · saldo ${qtd(prioridadeReposicao.saldo)} ${rotuloUnidade(prioridadeReposicao.unidade)}`}</> : "Ver produtos para reposição",
-      }] : []),
-      ...(nNegativos > 0 ? [{
-        chave: "negativos", valor: nNegativos, rotulo: "com saldo negativo", tom: "alerta" as const, pressionado: soNegativos,
-        onClick: () => { setSoNegativos(!soNegativos); setSoAbaixoMin(false); mudarAba("produtos"); },
-      }] : []),
-      {
-        chave: "valor", valor: saldos.loading ? "—" : saldos.erro ? "Indisponível" : valoresPendentes > 0 && valoresConhecidos === 0 ? "Indisponível" : brl(valorTotal),
-        rotulo: <>{valoresPendentes > 0 && valoresConhecidos > 0 ? "valor conhecido (parcial)" : "valor em estoque"}<AjudaCampo rotulo="Como o valor é calculado" texto={`O valor corresponde ao saldo monetário remanescente. Grupos rastreados usam média do saldo; produtos sem rastreio usam aquisições mais antigas. Valores desconhecidos ficam separados.${valoresPendentes > 0 && valoresConhecidos > 0 ? ` Hoje ${valoresPendentes} produto(s) estão sem valor disponível, então o total conhecido é parcial.` : ""}`} /></>,
-        detalhe: valoresPendentes > 0 && valoresConhecidos > 0 ? `${valoresPendentes} sem valor disponível` : undefined,
-      },
-    ]} />
+    <div className="dashboard-indicadores estoque-indicadores">
+      <IndicadorFinanceiro label="Produtos em estoque" icon={Package}
+        valorFormatado={saldos.loading ? "…" : String(nEmEstoque)}
+        detalhe={saldos.loading ? "Carregando" : `de ${saldos.data.length} ${saldos.data.length === 1 ? "produto acompanhado" : "produtos acompanhados"}`} />
+      <IndicadorFinanceiro label={valoresPendentes > 0 && valoresConhecidos > 0 ? "Valor conhecido (parcial)" : "Valor em estoque"} icon={Wallet} tom="neutro"
+        valorFormatado={saldos.loading ? "…" : saldos.erro || (valoresPendentes > 0 && valoresConhecidos === 0) ? "Indisponível" : brl(valorTotal)}
+        detalhe={valoresPendentes > 0 ? `${valoresPendentes} sem valor disponível` : "Saldo valorizado dos produtos"} />
+      <IndicadorFinanceiro label="Abaixo do mínimo" icon={TriangleAlert} tom={nAbaixoMin > 0 || nNegativos > 0 ? "pendente" : "neutro"}
+        valorFormatado={saldos.loading ? "…" : String(nAbaixoMin)} alerta={nNegativos > 0}
+        onClick={nAbaixoMin > 0 ? () => { setSoAbaixoMin(!soAbaixoMin); setSoNegativos(false); mudarAba("produtos"); } : undefined}
+        detalhe={prioridadeReposicao ? `${prioridadeReposicao.nome}${prioridadeReposicao.minimoEstoque != null && prioridadeReposicao.saldo >= 0 ? ` · faltam ${qtd(Math.max(0, prioridadeReposicao.minimoEstoque - prioridadeReposicao.saldo))} ${rotuloUnidade(prioridadeReposicao.unidade)}` : ` · saldo ${qtd(prioridadeReposicao.saldo)} ${rotuloUnidade(prioridadeReposicao.unidade)}`}` : "Nenhum produto no limite"} />
+    </div>
     <Tabs className="estoque-consulta-abas" value={aba} onValueChange={mudarAba}>
       <TabsList aria-label="Consultas de estoque"><TabsTrigger value="produtos"><Package aria-hidden="true" />Produtos{saldos.data.length > 0 ? ` (${saldos.data.length})` : ""}</TabsTrigger><TabsTrigger value="movimentacoes"><History aria-hidden="true" />Movimentações</TabsTrigger><TabsTrigger value="catalogo"><BookOpen aria-hidden="true" />Catálogo</TabsTrigger></TabsList>
       {catalogo && <TabsContent value="catalogo"><CatalogoProdutos /></TabsContent>}
