@@ -78,7 +78,7 @@ export function HistoricoProdutivoLeite({ animalId, propriedadeId, recarregarTok
     {!carregando && !erro && dados && <>
       {!registros.length ? <VazioProducao>{busca || situacao !== "todas" ? "Nenhuma aferição corresponde aos filtros" : <>Nenhuma aferição no período</>}</VazioProducao>
       : visualizacao.modo === "visual" ? pontos.length ? <EvolucaoProducaoIndividual pontos={pontos}/> : <VazioProducao>Nenhum volume conhecido para o gráfico. Consulte os registros na tabela.</VazioProducao>
-      : <><TabelaFinanceira compacta rotulo="Aferições do animal" itens={paginaItens} chaveDe={d => d.participanteId} colunas={[
+      : <><TabelaFinanceira compacta rotulo="Aferições do animal" itens={paginaItens} chaveDe={d => d.participanteId} onAbrir={setDetalhe} colunas={[
         { chave: "data", titulo: "Data", principal: true, celula: d => <strong>{dataSanitaria(d.dataOperacional)}</strong> },
         { chave: "volume", titulo: "Volume conhecido", alinhamento: "direita", celula: d => formatarLitros(d.totais.litros) },
         { chave: "del", titulo: "DEL", resumo: true, celula: d => d.del === null ? "DEL não informado" : `${d.del} dias` },

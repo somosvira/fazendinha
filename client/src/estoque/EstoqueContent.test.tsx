@@ -171,7 +171,7 @@ describe("EstoqueContent — saldos e custo médio", () => {
     expect(celulas.join(" ")).toContain("R$ 90,00");
     const sal = within(tabela).getByText("Sal").closest("tr")!;
     expect(sal.querySelector('[data-fin-coluna="valor"]')?.textContent).toBe("—");
-    expect(screen.getByRole("columnheader", { name: "Valor em estoque" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Valor" })).toBeTruthy();
   });
 
   it("card Valor em estoque soma o valor dos saldos listados", async () => {
