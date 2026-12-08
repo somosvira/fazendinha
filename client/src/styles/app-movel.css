@@ -389,6 +389,9 @@ html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados
 html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-fontes { border-top: 1px solid var(--border); }
 html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-fonte { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 14px; font-size: 15px; font-weight: 600; color: var(--primary); cursor: pointer; }
 html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-fonte + .resposta-fonte { border-top: 1px solid var(--border); }
+/* Fonte da internet: o domínio, discreto, e o ícone de "abre fora do app". */
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) a.resposta-fonte { font-weight: 500; color: var(--muted-foreground); text-decoration: none; }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-fonte-web { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-fonte:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 html[data-modo-app] .pagina-ia-app .assistente-resumo { display: flex; width: 100%; align-items: center; gap: 10px; margin-top: 8px; padding: 10px 10px 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); text-align: left; cursor: pointer; }
 html[data-modo-app] .pagina-ia-app .assistente-resumo:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -510,3 +513,9 @@ html[data-modo-app] .app-movel-caixa-texto > span { font: 400 15px/1.35 var(--sa
 html[data-modo-app] .app-movel-caixa-texto small { font: 400 13px/1.3 var(--sans); color: var(--ink-mute); }
 html[data-modo-app] .app-movel-caixa-vazia { margin: 0; padding: 12px 20px 20px; font: 400 15px/1.4 var(--sans); color: var(--ink-mute); }
 html[data-modo-app] .app-movel-caixa-rodape { border-top: 1px solid var(--border); padding-top: 8px !important; }
+
+/* Foto na conversa do app: câmera à esquerda do campo, prévia e a foto enviada em miniatura. */
+html[data-modo-app] .pagina-ia-app .assistente-foto { flex: none; width: 44px; height: 44px; border-radius: 999px; color: var(--muted-foreground); }
+html[data-modo-app] .pagina-ia-app .assistente-foto svg { width: 22px; height: 22px; }
+.assistente-foto-menu [role="menuitem"] { min-height: 44px; gap: 10px; font-size: 16px; }
+html[data-modo-app] .pagina-ia-app .assistente-foto-enviada { display: block; max-width: 180px; max-height: 180px; margin: 6px 0 0 auto; border-radius: 12px; object-fit: cover; }

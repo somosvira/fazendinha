@@ -1,12 +1,14 @@
 import { beforeEach, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ create: vi.fn(), executar: vi.fn(), ferramentas: [] as { type: string; name: string }[], env: { OPENAI_API_KEY: "unit-key", OPENAI_MODEL: "unit-model", OPENAI_APP_MODEL: "unit-app-model" } }));
+const mocks = vi.hoisted(() => ({ create: vi.fn(), executar: vi.fn(), ferramentas: [] as { type: string; name: string }[], env: { OPENAI_API_KEY: "unit-key", OPENAI_MODEL: "unit-model", OPENAI_APP_MODEL: "unit-app-model", OPENAI_APP_BUSCA_WEB: false } }));
 vi.mock("../../env.js", () => ({ env: mocks.env }));
+vi.mock("../../db.js", () => ({ prisma: { propriedade: { findMany: async () => [{ nome: "Boa Vista", principal: true }, { nome: "Santa Rita", principal: false }] } } }));
+vi.mock("../estoque/configuracao.js", () => ({ modoEstoque: async () => "UNICO" }));
 vi.mock("openai", () => ({ default: class { responses = { create: mocks.create }; } }));
 vi.mock("./registro.js", () => ({ executarFerramenta: mocks.executar, ferramentasDisponiveis: () => mocks.ferramentas }));
 import { responderPergunta, perguntaAssistenteSchema } from "./agente.js";
 import type { ContextoAssistente } from "./tipos.js";
 const ctx: ContextoAssistente = { usuario: { id: 1, nome: "NOME-SECRETO", email: "EMAIL-SECRETO", dono: true, status: "ATIVO", papel: "proprietario", flags: [], areas: [], abas: [] }, propriedadeId: 4, nomeEscopo: "Sítio", agora: new Date("2026-10-14T12:00:00Z") };
-beforeEach(() => { vi.clearAllMocks(); mocks.ferramentas = []; mocks.env.OPENAI_API_KEY = "unit-key"; mocks.env.OPENAI_MODEL = "unit-model"; mocks.env.OPENAI_APP_MODEL = "unit-app-model"; });
+beforeEach(() => { vi.clearAllMocks(); mocks.ferramentas = []; mocks.env.OPENAI_API_KEY = "unit-key"; mocks.env.OPENAI_MODEL = "unit-model"; mocks.env.OPENAI_APP_MODEL = "unit-app-model"; mocks.env.OPENAI_APP_BUSCA_WEB = false; });
 it("interpreta só pergunta/contexto e devolve resposta do serviço, nunca prosa do modelo", async () => {
   mocks.create.mockResolvedValue({ status: "completed", output: [{ type: "function_call", name: "consultar_financeiro", arguments: '{"visao":"resumo","inicio":"2026-09-01","fim":"2026-09-30"}' }, { type: "message", content: "VALOR-INVENTADO" }] });
   mocks.executar.mockResolvedValue({ modo: "dados", resposta: "VALOR-REAL", fontes: [] });
@@ -72,16 +74,19 @@ it("no app, a IA busca os dados, faz a conta e escreve a resposta", async () => 
   const r = await responderPergunta({ pergunta: "Quanto tempo dura a silagem?", historico: [] }, { ...ctx, canal: "app" });
   const [primeira, segunda] = mocks.create.mock.calls.map((c) => c[0]);
   const instrucoes = primeira.instructions as string;
-  expect(instrucoes).toMatch(/SOMENTE sobre o Financeiro e o Estoque/);
-  expect(instrucoes).toMatch(/fazer contas/);
+  expect(instrucoes).toMatch(/qualquer assunto/);
+  expect(instrucoes).toMatch(/Faça as contas/);
   expect(instrucoes).toMatch(/Nunca invente números/);
-  expect(instrucoes).toMatch(/Rebanho, animais, produção de leite em litros/);
-  expect(instrucoes).toMatch(/venda ou retorno do leite/);
-  expect(instrucoes).not.toMatch(/preparar_pesagem|acesso_negado/);
+  expect(instrucoes).toMatch(/Na Pecuária: litros de leite/);
+  expect(instrucoes).toMatch(/venda do leite/);
+  expect(instrucoes).toContain("Boa Vista (principal), Santa Rita");
+  expect(instrucoes).toContain("O estoque é único da fazenda");
+  expect(instrucoes).toMatch(/não tem acesso à internet/);
+  expect(instrucoes).not.toMatch(/preparar_pesagem|acesso_negado|fora_do_contexto/);
   expect(instrucoes).toContain("2026-10-14 (quarta-feira)");
   expect(instrucoes).toContain("esta semana = 2026-10-14 a 2026-10-18; semana que vem = 2026-10-19 a 2026-10-25; próximos 7 dias = 2026-10-14 a 2026-10-20");
   expect(primeira).toMatchObject({ model: "unit-app-model", store: false, tool_choice: "auto" });
-  expect(primeira.input[0]).toEqual({ role: "user", content: JSON.stringify({ perguntasAnteriores: [], perguntaAtual: "Quanto tempo dura a silagem?", paginaAtual: null }) });
+  expect(primeira.input[0]).toEqual({ role: "user", content: [{ type: "input_text", text: JSON.stringify({ perguntasAnteriores: [], perguntaAtual: "Quanto tempo dura a silagem?", paginaAtual: null }) }] });
   expect(mocks.executar).toHaveBeenCalledWith("consultar_estoque", { visao: "movimentos", produto: "silagem", inicio: null, fim: null }, expect.objectContaining({ canal: "app", modo: "consultar" }));
   expect(segunda.input).toEqual(expect.arrayContaining([
     expect.objectContaining({ type: "function_call", call_id: "c1", name: "consultar_estoque" }),
@@ -93,14 +98,41 @@ it("no app, a IA não pode escolher acesso negado nem recusas genéricas", async
   mocks.ferramentas = ["consultar_financeiro", "consultar_estoque", "fora_do_contexto", "acesso_negado", "consulta_indisponivel", "esclarecer_consulta"].map((name) => ({ type: "function", name }));
   mocks.create.mockResolvedValue(texto("ok"));
   await responderPergunta({ pergunta: "Quanto deu o leite?", historico: [] }, { ...ctx, canal: "app" });
-  expect(mocks.create.mock.calls[0][0].tools.map((t: { name: string }) => t.name)).toEqual(["consultar_financeiro", "consultar_estoque", "fora_do_contexto"]);
+  expect(mocks.create.mock.calls[0][0].tools.map((t: { name: string }) => t.name)).toEqual(["consultar_financeiro", "consultar_estoque"]);
 });
-it("no app, fora do contexto encerra com a resposta pronta da ferramenta", async () => {
-  mocks.create.mockResolvedValue({ status: "completed", output: [chamada("fora_do_contexto", {})], output_text: "" });
-  mocks.executar.mockResolvedValue({ modo: "fora_escopo", resposta: "Só Financeiro e Estoque.", fontes: [] });
+it("no app, a conversa é aberta: assunto geral responde em texto, sem recusa", async () => {
+  mocks.create.mockResolvedValue(texto("A mastite é uma inflamação do úbere."));
+  const r = await responderPergunta({ pergunta: "O que é mastite?", historico: [] }, { ...ctx, canal: "app" });
+  expect(r).toEqual({ modo: "dados", resposta: "A mastite é uma inflamação do úbere.", fontes: [] });
+  expect(mocks.executar).not.toHaveBeenCalled();
+});
+it("no app, a busca na internet entra como ferramenta e as páginas citadas viram fontes", async () => {
+  mocks.env.OPENAI_APP_BUSCA_WEB = true;
+  mocks.ferramentas = [{ type: "function", name: "consultar_pecuaria" }];
+  const citacao = (url: string, title: string) => ({ type: "url_citation", url, title, start_index: 0, end_index: 1 });
+  mocks.create.mockResolvedValue({
+    status: "completed",
+    output: [
+      { type: "web_search_call", id: "ws1", status: "completed" },
+      { type: "message", content: [{ type: "output_text", text: "x", annotations: [citacao("https://www.cepea.org.br/leite?utm_source=openai", "Cepea · Leite"), citacao("https://www.cepea.org.br/leite", "Cepea · Leite"), citacao("http://inseguro.test", "x")] }] },
+    ],
+    output_text: "O leite ao produtor ficou em R$ 2,50/L em novembro ([cepea.org.br](https://www.cepea.org.br/leite)).",
+  });
+  const r = await responderPergunta({ pergunta: "Quanto está o leite?", historico: [] }, { ...ctx, canal: "app" });
+  const enviado = mocks.create.mock.calls[0][0];
+  expect(enviado.tools).toContainEqual(expect.objectContaining({ type: "web_search", user_location: expect.objectContaining({ country: "BR" }) }));
+  expect(enviado.instructions).toMatch(/INTERNET: use a busca na web/);
+  expect(r.resposta).toBe("O leite ao produtor ficou em R$ 2,50/L em novembro.");
+  expect(r.fontes).toEqual([{ titulo: "Cepea · Leite", url: "https://www.cepea.org.br/leite" }]);
+});
+it("no app, a pecuária volta para a IA como as outras consultas de dados", async () => {
+  mocks.create
+    .mockResolvedValueOnce({ status: "completed", output: [chamada("consultar_pecuaria", { visao: "femeas" })], output_text: "" })
+    .mockResolvedValueOnce(texto("Tem 12 vacas prenhes."));
+  mocks.executar.mockResolvedValue({ modo: "dados", resposta: "prenhes: 12", fontes: [] });
   const r = await responderPergunta({ pergunta: "Quantas vacas prenhas?", historico: [] }, { ...ctx, canal: "app" });
-  expect(r.modo).toBe("fora_escopo");
-  expect(mocks.create).toHaveBeenCalledTimes(1);
+  expect(mocks.create.mock.calls[1][0].input).toContainEqual({ type: "function_call_output", call_id: "c1", output: "prenhes: 12" });
+  expect(r.resposta).toBe("Tem 12 vacas prenhes.");
 });
 it("no app, erro de validação volta para a IA corrigir e a prova de saldo acompanha a resposta", async () => {
   mocks.create
@@ -129,10 +161,24 @@ it("no app, a última rodada obriga a responder e sem texto falha", async () => 
   mocks.create.mockResolvedValue({ status: "completed", output: [chamada("consultar_estoque", { visao: "saldo", produto: null, inicio: null, fim: null })], output_text: "" });
   mocks.executar.mockResolvedValue({ modo: "dados", resposta: "x", fontes: [] });
   await expect(responderPergunta({ pergunta: "Pergunta", historico: [] }, { ...ctx, canal: "app" })).rejects.toMatchObject({ code: "INDISPONIVEL" });
-  expect(mocks.create).toHaveBeenCalledTimes(4);
-  expect(mocks.create.mock.calls[3][0].tool_choice).toBe("none");
+  expect(mocks.create).toHaveBeenCalledTimes(6);
+  expect(mocks.create.mock.calls[5][0].tool_choice).toBe("none");
 });
-it.each([{ modo: "editar" as const }, { imagem: "data:image/png;base64,AAAA" }])("no app, recusa editar e anexos antes de chamar o provedor (%o)", async (extra) => {
+it("no app, a foto vai junto da pergunta atual para a IA olhar", async () => {
+  const foto = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XTKsAAAAASUVORK5CYII=";
+  mocks.create.mockResolvedValue(texto("Parece uma vaca com o úbere inchado."));
+  const r = await responderPergunta({ pergunta: "O que essa vaca tem?", historico: ["Pergunta anterior"], imagem: foto }, { ...ctx, canal: "app" });
+  const enviado = mocks.create.mock.calls[0][0];
+  expect(enviado.input[0].content).toContainEqual({ type: "input_image", image_url: foto, detail: "auto" });
+  expect(enviado.input[0].content[0].text).toContain('"foto":"anexada"');
+  expect(enviado.instructions).toMatch(/FOTO: quando vier uma foto/);
+  expect(r.resposta).toBe("Parece uma vaca com o úbere inchado.");
+});
+it("no app, foto inválida é barrada antes de chamar o provedor", async () => {
+  await expect(responderPergunta({ pergunta: "oi", historico: [], imagem: "data:image/png;base64,AAAA" }, { ...ctx, canal: "app" })).rejects.toMatchObject({ code: "VALIDACAO" });
+  expect(mocks.create).not.toHaveBeenCalled();
+});
+it.each([{ modo: "editar" as const }, { documento: { nome: "a.pdf", dataUrl: "data:application/pdf;base64,JVBERi0xLjQ=" } }])("no app, recusa editar e PDF antes de chamar o provedor (%o)", async (extra) => {
   await expect(responderPergunta({ pergunta: "Pergunta", historico: [], ...extra }, { ...ctx, canal: "app" })).rejects.toMatchObject({ code: "VALIDACAO" });
   expect(mocks.create).not.toHaveBeenCalled();
 });

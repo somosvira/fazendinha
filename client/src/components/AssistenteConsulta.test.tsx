@@ -477,7 +477,7 @@ it("no app, oferece só quatro perguntas do Financeiro e do Estoque, sem Editar,
   }
   expect(screen.queryByText("Guias de uso")).toBeNull();
   expect(screen.queryByText("Áudio e privacidade")).toBeNull();
-  expect(screen.getByPlaceholderText("Escreva sua pergunta")).toBeTruthy();
+  expect(screen.getByPlaceholderText("Pergunte o que quiser")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Abaixo do mínimo" }));
   await waitFor(() => expect(vi.mocked(api.consultarAssistente).mock.calls[0]?.[0]).toEqual(
     { consultaEstoque: { visao: "abaixo_minimo", produto: null, inicio: null, fim: null } },
@@ -502,6 +502,38 @@ it("no app, pergunta igual a uma consulta pronta e os atalhos respondem sem a IA
   await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).disabled).toBe(false));
   perguntar("Quanto gastei com diesel?");
   await waitFor(() => expect(chamadas[2]?.[0]).toMatchObject({ pergunta: "Quanto gastei com diesel?" }));
+});
+it("no app, a página da internet citada abre fora do app e a tela do Terrano continua com Abrir", async () => {
+  vi.mocked(api.obterConfiguracaoAssistente).mockResolvedValue({ ...config, podeEditar: false });
+  vi.mocked(api.consultarAssistente).mockResolvedValue({ ...resposta, resposta: "O leite está em R$ 2,50/L.", fontes: [
+    { titulo: "Visão geral financeira", url: "/financeiro" },
+    { titulo: "Cepea · Leite ao produtor", url: "https://www.cepea.org.br/leite" },
+  ] });
+  render(<AssistenteConsulta pagina app />);
+  await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).disabled).toBe(false));
+  perguntar("Quanto está o leite?");
+  const web = await screen.findByRole("link", { name: /Fonte na internet: Cepea/ });
+  expect(web.getAttribute("href")).toBe("https://www.cepea.org.br/leite");
+  expect(web.getAttribute("target")).toBe("_blank");
+  expect(web.getAttribute("rel")).toBe("noopener noreferrer");
+  expect(web.textContent).toContain("Fonte: cepea.org.br");
+  expect(screen.getByRole("button", { name: "Abrir Visão geral financeira" })).toBeTruthy();
+});
+it("no app, a câmera oferece tirar foto ou escolher da galeria e a foto vai na pergunta", async () => {
+  vi.mocked(api.obterConfiguracaoAssistente).mockResolvedValue({ ...config, podeEditar: false });
+  vi.mocked(api.consultarAssistente).mockResolvedValue({ ...resposta, resposta: "Parece carrapato.", fontes: [] });
+  vi.mocked(prepararPrint).mockResolvedValue("data:image/jpeg;base64,fixture");
+  render(<AssistenteConsulta pagina app />);
+  await waitFor(() => expect((screen.getByRole("button", { name: "Mandar uma foto" }) as HTMLButtonElement).disabled).toBe(false));
+  const camera = screen.getByLabelText("Tirar foto") as HTMLInputElement;
+  expect(camera.getAttribute("capture")).toBe("environment");
+  expect(camera.accept).toBe("image/*");
+  expect((screen.getByLabelText("Escolher foto da galeria") as HTMLInputElement).getAttribute("capture")).toBeNull();
+  fireEvent.change(camera, { target: { files: [new File(["x"], "IMG_0001.HEIC", { type: "image/heic" })] } });
+  await screen.findByAltText("Prévia da foto");
+  fireEvent.click(screen.getByRole("button", { name: "Enviar pergunta" }));
+  await waitFor(() => expect(vi.mocked(api.consultarAssistente).mock.calls[0]?.[0]).toMatchObject({ pergunta: "O que você vê nesta foto?", imagem: "data:image/jpeg;base64,fixture" }));
+  expect(await screen.findByAltText("Foto enviada")).toBeTruthy();
 });
 it("no app, mostra o microfone com o campo vazio e Enviar quando há texto", async () => {
   const mediaDevices = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");

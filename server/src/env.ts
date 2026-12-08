@@ -44,6 +44,10 @@ const envSchema = z
     OPENAI_MODEL: z.string().trim().min(1).default("gpt-5-nano"),
     /** Assistente do app do celular: busca os dados, faz contas e escreve a resposta. */
     OPENAI_APP_MODEL: z.string().trim().min(1).default("gpt-5-mini"),
+    /** Busca na internet da IA do app (ferramenta web_search da OpenAI, cobrada por busca). */
+    // Conexão só-leitura da consulta livre da IA (papel terrano_ia). Ausente = sem consulta livre.
+    DATABASE_IA_URL: z.string().url().optional(),
+    OPENAI_APP_BUSCA_WEB: z.enum(["true", "false"]).default("true").transform(v => v === "true"),
     OPENAI_TRANSCRIBE_MODEL: z.string().trim().min(1).default("gpt-4o-mini-transcribe"),
     OPENAI_SPEECH_MODEL: z.literal("gpt-4o-mini-tts").default("gpt-4o-mini-tts"),
     // Novo chat de leitura. Não reativa o bot/WhatsApp suspensos.
