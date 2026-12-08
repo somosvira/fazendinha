@@ -5,6 +5,7 @@ const banco = vi.hoisted(() => {
     $executeRaw: vi.fn(),
     $queryRaw: vi.fn(),
     configuracaoEstoque: { update: vi.fn() },
+    propriedade: { findMany: vi.fn(), updateMany: vi.fn() },
     auditoriaFinanceira: { create: vi.fn() },
   };
   return { tx, $transaction: vi.fn((executar: (entrada: typeof tx) => unknown) => executar(tx)) };
@@ -19,6 +20,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   banco.tx.$queryRaw.mockResolvedValue([{ modo: "POR_SITIO", versao: "1", impedimentos: [] }]);
   banco.tx.configuracaoEstoque.update.mockResolvedValue({ modo: "UNICO", versao: 2 });
+  banco.tx.propriedade.findMany.mockResolvedValue([]);
 });
 
 describe("configuração de estoque da fazenda", () => {
@@ -33,6 +35,21 @@ describe("configuração de estoque da fazenda", () => {
     expect(banco.tx.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(banco.tx.$queryRaw.mock.invocationCallOrder[0]);
     expect(banco.tx.configuracaoEstoque.update).toHaveBeenCalledWith({ where: { id: 1 }, data: { modo: "UNICO", versao: { increment: 1 } } });
     expect(banco.tx.auditoriaFinanceira.create).toHaveBeenCalledWith({ data: expect.objectContaining({ acao: "MODO_ESTOQUE_ATUALIZADO", usuarioId: 42 }) });
+  });
+
+  it("ao ativar o estoque único passa os sítios em Contas para o modo Gastos e audita cada um", async () => {
+    banco.tx.propriedade.findMany.mockResolvedValue([{ id: 2, bancosReferencia: [] }, { id: 3, bancosReferencia: ["Sicredi"] }]);
+    await alterarConfiguracaoEstoque(entrada, 42);
+    expect(banco.tx.propriedade.updateMany).toHaveBeenCalledWith({ where: { id: { in: [2, 3] } }, data: { modoFinanceiro: "GASTOS" } });
+    expect(banco.tx.auditoriaFinanceira.create).toHaveBeenCalledWith({ data: expect.objectContaining({ entidade: "Propriedade", entidadeId: "3", acao: "CONFIGURACAO_FINANCEIRA_ATUALIZADA" }) });
+  });
+
+  it("voltar ao estoque por sítio não mexe no modo financeiro", async () => {
+    banco.tx.$queryRaw.mockResolvedValue([{ modo: "UNICO", versao: "1", impedimentos: [] }]);
+    banco.tx.configuracaoEstoque.update.mockResolvedValue({ modo: "POR_SITIO", versao: 2 });
+    await alterarConfiguracaoEstoque({ modo: "POR_SITIO", versaoEsperada: "1" }, 42);
+    expect(banco.tx.propriedade.findMany).not.toHaveBeenCalled();
+    expect(banco.tx.propriedade.updateMany).not.toHaveBeenCalled();
   });
 
   it.each([

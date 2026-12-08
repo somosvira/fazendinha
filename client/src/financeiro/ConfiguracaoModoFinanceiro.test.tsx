@@ -104,7 +104,7 @@ it("preserva a edição em conflito e exige comparação antes de salvar sobre a
   expect(atualizarConfiguracaoGastos).toHaveBeenLastCalledWith({ modo: "GASTOS", bancos: ["Sicredi", "Inter"], versaoEsperada: "v2" }, 25);
 });
 
-it("com estoque único configura o modo da fazenda sem pedir sítio e salva em todos", async () => {
+it("com estoque único fixa o modo Gastos na fazenda, sem pedir sítio, e salva em todos", async () => {
   estoque.modo = "UNICO";
   vi.mocked(obterConfiguracaoGastos).mockImplementation(async (id) => id === 14
     ? { versao: "a", modo: "CONTAS", bancos: [] }
@@ -117,8 +117,9 @@ it("com estoque único configura o modo da fazenda sem pedir sítio e salva em t
   const atual = await screen.findByRole("list", { name: "Modo atual de cada sítio" });
   expect(within(atual).getByText("Vale Verde").parentElement?.textContent).toContain("Gastos");
   const modo = await screen.findByRole("combobox", { name: "Modo de operação" });
-  fireEvent.click(modo);
-  fireEvent.click(within(await screen.findByRole("listbox")).getByRole("option", { name: "Gastos" }));
+  expect(modo.hasAttribute("disabled") || modo.getAttribute("aria-disabled") === "true" || modo.hasAttribute("data-disabled")).toBe(true);
+  expect(modo.textContent).toContain("Gastos");
+  expect(screen.getByTestId("modo-gastos-estoque-unico").textContent).toBe("O estoque único usa o modo Gastos em todos os sítios.");
   fireEvent.click(screen.getByRole("button", { name: "Salvar configuração" }));
   await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
   expect(atualizarConfiguracaoGastos).toHaveBeenCalledWith(expect.objectContaining({ modo: "GASTOS", versaoEsperada: "a" }), 14);

@@ -141,8 +141,15 @@ async function fixarPrincipalUnica(id: number) {
 
 export async function criarPropriedade(input: PropriedadeInput): Promise<PropriedadeDTO> {
   if (await prisma.propriedade.findUnique({ where: { nome: input.nome } })) throw new PropriedadeError("NOME_DUPLICADO", `propriedade ${input.nome} já existe`);
-  const p = await prisma.propriedade.create({
-    data: { nome: input.nome, apelido: input.apelido, cidade: input.cidade, uf: input.uf?.toUpperCase(), principal: input.principal ?? false, ativo: input.ativo ?? true, ordem: input.ordem ?? 0 },
+  const p = await prisma.$transaction(async tx => {
+    // Com o estoque único o sítio novo já nasce no modo Gastos, como os demais.
+    const [{ modo }] = await tx.$queryRaw<{ modo: string }[]>`SELECT public.ler_modo_estoque_bloqueado()::text AS modo`;
+    return tx.propriedade.create({
+      data: {
+        nome: input.nome, apelido: input.apelido, cidade: input.cidade, uf: input.uf?.toUpperCase(), principal: input.principal ?? false,
+        ativo: input.ativo ?? true, ordem: input.ordem ?? 0, ...(modo === "UNICO" ? { modoFinanceiro: "GASTOS" as const } : {}),
+      },
+    });
   });
   if (input.principal) await fixarPrincipalUnica(p.id);
   return dto(p);
