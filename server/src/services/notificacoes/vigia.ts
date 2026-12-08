@@ -128,7 +128,7 @@ function fatosEstoque(movimentos: MovimentoNovo[], avisados: Set<string>): Fato[
         autorNome: autor,
         titulo: `Estoque · ${m.produto.nome}`,
         corpo: `${autor ?? "Alguém"} registrou ${sentido} de ${quantidade(m.quantidade.abs(), rotuloUnidade(m.produto.unidade))}${origem ? ` (${origem})` : ""}`,
-        url: destinoComFoco(`/estoque/produtos/${m.produto.id}`, `movimento-${m.id}`, { aba: "movimentos" }),
+        url: destinoComFoco(`/estoque/produtos/${m.produto.id}`, `movimento-${m.id}`),
       };
     });
 }
