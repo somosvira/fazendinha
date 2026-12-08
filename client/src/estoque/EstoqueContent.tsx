@@ -248,7 +248,8 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
         {podeAjustar && <button type="button" onClick={() => abrirAjusteEstoque(s.produtoId)} aria-label={`Ajustar quantidade de ${s.nome}`} title="Ajustar quantidade" className="estoque-acao-produto shrink-0 rounded-lg p-2 text-ink-2 hover:bg-surface-2"><SlidersHorizontal size={16} /></button>}
       </div>
     ) },
-    { chave: "categoria", titulo: "Categoria / centro", larguraMinima: 180, larguraFlexivel: true, celula: (s) => <><div>{s.categoria?.nome ?? "Sem categoria"}</div><div className="text-xs text-ink-3">{s.centrosCusto.map((c) => c.nome).join(" · ") || "Sem centro"}</div></> },
+    { chave: "categoria", titulo: "Categoria", larguraMinima: 230, celula: (s) => s.categoria?.nome ?? <span className="text-ink-3">Sem categoria</span> },
+    { chave: "centro", titulo: "Centro de custo", larguraMinima: 170, celula: (s) => s.centrosCusto.map((c) => c.nome).join(", ") || <span className="text-ink-3">Sem centro</span> },
     { chave: "saldo", titulo: "Disponível", alinhamento: "direita", celula: (s) => <>
       <strong className={s.saldo < 0 ? "text-destructive" : s.abaixoMinimo ? "text-[var(--fin-pendente)]" : ""}>{qtd(s.saldo)} {rotuloUnidade(s.unidade, s.saldo)}</strong>
       {!!s.consumoVirtual && <p className="text-xs text-ink-3">Estimado: {qtd(s.saldoProjetado ?? s.saldo)} · {qtd(s.consumoVirtual)} em consumo virtual</p>}
