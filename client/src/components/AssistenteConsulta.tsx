@@ -10,6 +10,8 @@ import {
   FileText,
   History,
   ImagePlus,
+  Camera,
+  Images,
   Loader2,
   MapPin,
   MessageCircle,
@@ -21,6 +23,7 @@ import {
   Square,
   Volume2,
   X,
+  ExternalLink,
 } from "lucide-react";
 import { Button } from "./ui/button";
 import { Textarea } from "./ui/textarea";
@@ -194,7 +197,7 @@ export function AssistenteConsulta({
   onAbrirFonte, pagina = false, perguntaInicial, novaConversaVersao = 0, abrirHistoricoVersao = 0, ativo = true, app = false,
 }: {
   onAbrirFonte?: (url: string, sitio: number | null) => void; pagina?: boolean; perguntaInicial?: string; novaConversaVersao?: number; abrirHistoricoVersao?: number; ativo?: boolean;
-  /** App do celular: só Financeiro e Estoque, sem modo editar e sem anexos. */
+  /** App do celular: conversa aberta com os dados da fazenda, sem modo editar e sem anexos. */
   app?: boolean;
 } = {}) {
   const [aberto, setAberto] = useState(pagina);
@@ -237,6 +240,8 @@ export function AssistenteConsulta({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const arquivoRef = useRef<HTMLInputElement>(null);
   const audioRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const galeriaRef = useRef<HTMLInputElement>(null);
   const fimRef = useRef<HTMLDivElement>(null);
   const player = useRef<HTMLAudioElement | null>(null);
   const [ouvindo, setOuvindo] = useState<number | null>(null);
@@ -615,7 +620,7 @@ export function AssistenteConsulta({
   function enviarPergunta() {
     const pergunta =
       input.trim() ||
-      (anexo ? "Explique este documento ou tela no contexto do Terrano." : "");
+      (anexo ? (app ? "O que você vê nesta foto?" : "Explique este documento ou tela no contexto do Terrano.") : "");
     const pronta = app && !anexo && modo === "consultar" && config ? consultaProntaPara(config, pergunta) : undefined;
     if (pronta) {
       void enviar(pronta.entrada, pronta.pergunta);
@@ -640,7 +645,11 @@ export function AssistenteConsulta({
     );
   }
   async function anexar(arquivo: File) {
-    if (app) return;
+    // No app só entram fotos (câmera, galeria ou colar); PDF e áudio ficam no computador.
+    if (app && !arquivo.type.startsWith("image/") && !/\.(heic|heif)$/i.test(arquivo.name)) {
+      setErro("No app, mande uma foto (tirada na hora ou da galeria).");
+      return;
+    }
     if (bloqueado || !config?.conversaDisponivel || carregandoConfig) return;
     if (
       arquivo.type.startsWith("audio/") ||
@@ -679,9 +688,9 @@ export function AssistenteConsulta({
           reader.readAsDataURL(arquivo);
         });
       } else {
-        if (!/^image\/(png|jpeg|webp)$/.test(arquivo.type))
+        if (!/^image\/(png|jpeg|webp|heic|heif)$/.test(arquivo.type) && !/\.(heic|heif)$/i.test(arquivo.name))
           throw new Error(
-            "Use PDF, imagem PNG/JPEG/WebP ou áudio. Outros documentos ainda não são aceitos.",
+            app ? "Use uma foto (JPG, PNG, WebP ou do iPhone)." : "Use PDF, imagem PNG/JPEG/WebP ou áudio. Outros documentos ainda não são aceitos.",
           );
         dataUrl = await prepararPrint(arquivo);
       }
@@ -924,7 +933,13 @@ export function AssistenteConsulta({
   function respostaApp(resposta: RespostaAssistente) {
     const rodape = resposta.fontes.length > 0 && (
       <div className="resposta-fontes">
-        {resposta.fontes.map((f) => (
+        {resposta.fontes.map((f) => /^https:\/\//.test(f.url) ? (
+          // Página da internet citada pela IA: abre fora do app, sem levar a sessão.
+          <a key={f.url} className="resposta-fonte" href={f.url} target="_blank" rel="noopener noreferrer" aria-label={`Fonte na internet: ${f.titulo} (abre fora do app)`}>
+            <span className="resposta-fonte-web">Fonte: {dominio(f.url)}</span>
+            <ExternalLink size={16} aria-hidden />
+          </a>
+        ) : (
           <button
             type="button"
             key={f.url}
@@ -1254,7 +1269,9 @@ export function AssistenteConsulta({
                 {mensagens.map((m, i) => (
                   <div key={i}>
                     <p className="assistente-pergunta">{m.pergunta}</p>
-                    {m.anexo && (
+                    {m.anexo && app && m.anexo.tipo === "imagem" ? (
+                      <img className="assistente-foto-enviada" src={m.anexo.dataUrl} alt="Foto enviada" />
+                    ) : m.anexo && (
                       <p className="assistente-anexo-enviado">
                         <Paperclip size={14} />
                         {m.anexo.nome}
@@ -1412,7 +1429,7 @@ export function AssistenteConsulta({
             {anexo && (
               <div className="assistente-previa">
                 {anexo.tipo === "imagem" ? (
-                  <img src={anexo.dataUrl} alt="Prévia do print" />
+                  <img src={anexo.dataUrl} alt={app ? "Prévia da foto" : "Prévia do print"} />
                 ) : (
                   <FileText size={28} />
                 )}
@@ -1463,6 +1480,30 @@ export function AssistenteConsulta({
                   onParar={audio.parar}
                 />
               ) : (<>
+              {app && <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="assistente-foto"
+                    aria-label="Mandar uma foto"
+                    disabled={!config?.conversaDisponivel || bloqueado || carregandoConfig || preparando}
+                  >
+                    <Camera size={22} aria-hidden />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" side="top" className="assistente-foto-menu">
+                  <DropdownMenuItem onSelect={() => cameraRef.current?.click()}>
+                    <Camera size={18} aria-hidden />
+                    Tirar foto
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => galeriaRef.current?.click()}>
+                    <Images size={18} aria-hidden />
+                    Escolher da galeria
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>}
               <label htmlFor="pergunta-assistente" className="sr-only">
                 Sua pergunta sobre o Terrano
               </label>
@@ -1479,7 +1520,7 @@ export function AssistenteConsulta({
                   modo === "editar"
                     ? "Ex.: registrar 450 kg para o brinco 1058 hoje…"
                     : app
-                      ? "Escreva sua pergunta"
+                      ? "Pergunte o que quiser"
                       : "Pergunte sobre sua fazenda ou sobre o Terrano…"
                 }
                 onChange={(e) => setInput(e.target.value)}
@@ -1599,6 +1640,34 @@ export function AssistenteConsulta({
                 if (arquivo) void anexar(arquivo);
               }}
             />
+            {app && <>
+              {/* capture abre direto a câmera traseira; a galeria usa o seletor de fotos do aparelho. */}
+              <input
+                type="file"
+                ref={cameraRef}
+                accept="image/*"
+                capture="environment"
+                aria-label="Tirar foto"
+                hidden
+                onChange={(e) => {
+                  const arquivo = e.target.files?.[0];
+                  e.target.value = "";
+                  if (arquivo) void anexar(arquivo);
+                }}
+              />
+              <input
+                type="file"
+                ref={galeriaRef}
+                accept="image/*"
+                aria-label="Escolher foto da galeria"
+                hidden
+                onChange={(e) => {
+                  const arquivo = e.target.files?.[0];
+                  e.target.value = "";
+                  if (arquivo) void anexar(arquivo);
+                }}
+              />
+            </>}
             <input
               type="file"
               ref={audioRef}
@@ -1666,6 +1735,11 @@ export function AssistenteConsulta({
 }
 
 /** App: resposta anterior em uma linha (assunto e número principal); abre no diálogo. */
+/** Endereço curto da página citada (sem "www."), para o rodapé da resposta. */
+function dominio(url: string) {
+  try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; }
+}
+
 function ResumoResposta({ resposta, onAbrir }: { resposta: RespostaAssistente; onAbrir: () => void }) {
   const titulo = resposta.dados?.titulo ?? resposta.resposta.split("\n")[0];
   const numero = resposta.dados?.numeros.find((n) => n.destaque) ?? resposta.dados?.numeros[0];

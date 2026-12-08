@@ -55,7 +55,8 @@ const resposta = z.object({
         url: z
           .string()
           .max(500)
-          .regex(/^\/(?!\/)/),
+          // Tela do Terrano ou página da internet citada pela IA do app.
+          .regex(/^(\/(?!\/)|https:\/\/)/),
         periodo: z.object({ inicio: z.string(), fim: z.string() }).optional(),
       }),
     )

@@ -126,7 +126,8 @@ export function AppFarmPicker({ propAtiva, onTrocarProp }: {
   propAtiva: number | null;
   onTrocarProp: (id: number | null) => void;
 }) {
-  const { data: props } = usePropriedades();
+  // A escolha fica guardada ao fechar o app: um sítio que deixou de existir volta para Todos.
+  const props = useValidarSitioGuardado(propAtiva, onTrocarProp);
   const ativos = props.filter((p) => p.ativo);
   const consolidado = propAtiva == null && ativos.length >= 2;
   const rotulo = rotuloEscopo(ativos, propAtiva);

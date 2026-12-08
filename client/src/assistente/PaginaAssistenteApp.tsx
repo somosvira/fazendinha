@@ -1,6 +1,6 @@
-/* Assistente do app do celular: a mesma conversa e o mesmo Radar da IA Terrano,
- * recortados para Financeiro e Estoque. O recorte vale no servidor (cabeçalho do
- * canal app); aqui some o que não cabe no app: modo editar, anexos e o painel Hoje. */
+/* Assistente do app do celular: a mesma conversa e o mesmo Radar da IA Terrano.
+ * No canal app (cabeçalho do servidor) a conversa é aberta, com os dados da fazenda
+ * e busca na internet; aqui some o que não cabe no app: modo editar, anexos e o painel Hoje. */
 import { useState } from "react";
 import { History, Plus } from "lucide-react";
 import { AssistenteConsulta } from "../components/AssistenteConsulta";
