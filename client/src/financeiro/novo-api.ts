@@ -74,7 +74,7 @@ export type ContaBase = { id: string; nome: string; tipo: TipoConta; instituicao
 export type Conta = ContaBase & DadosConta & { saldoAtual: string | null; temMovimentos: boolean; ultimaOperacao?: { data: string; descricao: string | null; tipo: string; propriedadeId?: number } | null };
 export type ParceiroBase = { id: string; nome: string; documento: string | null; tipo: TipoParceiro; telefone: string | null; email: string | null; ativo: boolean };
 export type Parceiro = ParceiroBase & DadosParceiro & { referencias: number };
-export type ContaInput = { nome: string; tipo: TipoConta; instituicao?: string | null; instituicaoIspb?: string | null; identificacao?: string | null; saldoAbertura: number; dataSaldoAbertura: string; incluirNoSaldoGeral: boolean };
+export type ContaInput = { propriedadeId?: number; nome: string; tipo: TipoConta; instituicao?: string | null; instituicaoIspb?: string | null; identificacao?: string | null; saldoAbertura: number; dataSaldoAbertura: string; incluirNoSaldoGeral: boolean };
 export type ContaPatch = Partial<ContaInput> & DadosConta & { ativo?: boolean };
 export type ParceiroInput = DadosParceiro & { nome: string; documento?: string | null; tipo?: TipoParceiro; telefone?: string | null; email?: string | null };
 export type ParceiroPatch = Partial<ParceiroInput> & { ativo?: boolean };
@@ -439,7 +439,7 @@ export const criarTransacaoAvulsa = (input: TransacaoAvulsaInput, propriedadeId?
 }, propriedadeId);
 type ConfirmacaoContaSemelhante = { confirmacaoContaSemelhante?: string };
 export const criarConta = (input: ContaInput & DadosConta & ConfirmacaoContaSemelhante) => req<Conta>("/financeiro/contas", { method: "POST", body: JSON.stringify(input) });
-export const atualizarConta = (id: string, input: ContaPatch & ConfirmacaoContaSemelhante) => req<Conta>(`/financeiro/contas/${id}`, { method: "PATCH", body: JSON.stringify(input) });
+export const atualizarConta = (id: string, input: ContaPatch & ConfirmacaoContaSemelhante, propriedadeId?: number | null) => req<Conta>(`/financeiro/contas/${id}`, { method: "PATCH", body: JSON.stringify(input) }, propriedadeId ?? undefined);
 export const criarParceiro = (input: ParceiroInput) => req<Parceiro>("/financeiro/parceiros", { method: "POST", body: JSON.stringify(input) });
 export const atualizarParceiro = (id: string, input: ParceiroPatch) => req<Parceiro>(`/financeiro/parceiros/${id}`, { method: "PATCH", body: JSON.stringify(input) });
 export type CategoriaInput = { grupoId: string; nome: string; ordem?: number; usoGenetico?: boolean; usoSanitario?: boolean; usoNutricional?: boolean };

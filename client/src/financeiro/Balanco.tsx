@@ -1,6 +1,6 @@
 import { chaveNomeBanco } from "./lib/bancoReferencia";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { ArrowDownLeft, ArrowLeft, ArrowLeftRight, ArrowUpRight, List } from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronRight, List } from "lucide-react";
 import { BuscaLista } from "../components/BuscaLista";
 import { ChartTypeControl, EntradaSaidaChart, type ChartType } from "../components/charts";
 import { Button } from "../components/ui/button";
@@ -216,7 +216,11 @@ function DetalheBalanco({ id, propriedadeId, foco, podeAbrirOperacao, colunas }:
   }, [id, linkVoltar, operacaoId]);
   const item = dados?.lancamento;
   const entrada = item?.campo === "entradas";
-  const voltar = <div className="balanco-voltar"><Button asChild variant="outline"><a href={linkVoltar} onClick={navegarPeloLink}><ArrowLeft size={16} aria-hidden />Voltar ao balanço</a></Button></div>;
+  const voltar = <nav aria-label="Navegação estrutural" className="fin-breadcrumb mb-4"><ol className="flex flex-wrap items-center gap-2 text-sm">
+    <li><a href="/financeiro" onClick={navegarPeloLink}>Financeiro</a></li><li aria-hidden="true"><ChevronRight size={14} /></li>
+    <li><a href={linkVoltar} onClick={navegarPeloLink}>Balanço</a></li><li aria-hidden="true"><ChevronRight size={14} /></li>
+    <li aria-current="page">{item ? tituloLancamento(item) : "Lançamento"}</li>
+  </ol></nav>;
 
   if (operacaoId || (podeAbrirOperacao && !dados && !erro)) {
     return <>{voltar}<SkeletonListaFinanceira label="Carregando lançamento" /></>;

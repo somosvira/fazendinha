@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import { useColunaSitio } from "../components/colunaSitio";
 import { ChevronDown, ChevronRight, Landmark, ClipboardCheck } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -25,9 +26,10 @@ export function IndicadorFinanceiro({ label, valor, detalhe, icon: Icon, alerta 
 }
 
 function ListaContas({ contas, onAbrir }: { contas: Conta[]; onAbrir: (conta: Conta) => void }) {
+  const colunaSitio = useColunaSitio();
   return <ul className="divide-y divide-border">{contas.map(conta => <li key={conta.id}>
     <Button variant="ghost" onClick={() => onAbrir(conta)} className="h-auto w-full justify-between gap-3 whitespace-normal rounded-none px-4 py-3 text-left">
-      <span className="flex min-w-0 items-center gap-2">{conta.tipo === "BANCO" ? <Landmark aria-hidden="true" /> : <ClipboardCheck aria-hidden="true" />}<span className="min-w-0 break-words">{conta.nome}</span></span>
+      <span className="flex min-w-0 items-center gap-2">{conta.tipo === "BANCO" ? <Landmark aria-hidden="true" /> : <ClipboardCheck aria-hidden="true" />}<span className="min-w-0 break-words">{conta.nome}{colunaSitio.mostrar && conta.propriedadeId != null && <span className="block text-sm font-normal text-muted-foreground">{colunaSitio.nome(conta.propriedadeId)}</span>}</span></span>
       <strong className={`shrink-0 tabular-nums ${Number(conta.saldoAtual) < 0 ? "text-destructive" : "fin-valor"}`}>{brl(conta.saldoAtual)}</strong>
     </Button>
   </li>)}</ul>;

@@ -68,10 +68,6 @@
   color: var(--fin-entrada, var(--pos));
 }
 
-.balanco-voltar {
-  margin-bottom: .5rem;
-}
-
 .balanco-detalhe {
   padding: 1rem;
 }

@@ -312,12 +312,13 @@ function RevisaoMensal({
     }));
   return (
     <section>
-      <Button
-        secondary
-        onClick={() => navegarPara("/pecuaria/nutricao?aba=fechamentos")}
-      >
-        Voltar aos meses
-      </Button>
+      <nav className="nutricao-breadcrumb" aria-label="Navegação">
+        <LinkNutricional href={rotaNutricao()}>Nutrição</LinkNutricional>
+        <span aria-hidden="true">/</span>
+        <LinkNutricional href={rotaNutricao({ aba: "fechamentos" })}>Fechamentos</LinkNutricional>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">{mes.loteNome} · {mesPorExtenso(mes.competencia)}</span>
+      </nav>
       <h2>
         {mes.loteNome} · {mesPorExtenso(mes.competencia)}
       </h2>

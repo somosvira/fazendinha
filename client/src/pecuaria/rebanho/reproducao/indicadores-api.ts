@@ -227,7 +227,7 @@ export function exportarIndicadoresCsv(
   }
   linhas.push(
     [],
-    ["Sítio", snapshot.filtros.propriedadeId ?? "Consolidado"],
+    ["Sítio", snapshot.filtros.propriedadeId ?? "Todos os sítios"],
     ["Filtros preservados", JSON.stringify(snapshot.filtros)],
     [
       "Componentes do denominador",

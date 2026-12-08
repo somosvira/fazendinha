@@ -103,7 +103,7 @@ function tabelasDaSecao(id: SecaoId, dto: RelatorioGerencialDTO): string[][] | n
 }
 
 export function relatorioGerencialParaCsv(dto: RelatorioGerencialDTO, template: TemplateRelatorio): string {
-  const blocos: string[] = [linha(template.titulo, dto.meta.propriedade?.nome ?? "Consolidado", `${dto.meta.periodo.inicio} a ${dto.meta.periodo.fim}`, `Regime: ${ROTULO_REGIME[dto.meta.regime]}`)];
+  const blocos: string[] = [linha(template.titulo, dto.meta.propriedade?.nome ?? "Todos os sítios", `${dto.meta.periodo.inicio} a ${dto.meta.periodo.fim}`, `Regime: ${ROTULO_REGIME[dto.meta.regime]}`)];
   if (template.subtitulo) blocos.push(linha(template.subtitulo));
   blocos.push(linha(`Gerado em ${dto.meta.geradoEm}`));
   for (const id of secoesVisiveis(template, dto.meta.regime)) {

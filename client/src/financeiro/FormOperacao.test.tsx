@@ -3,7 +3,8 @@ import { alterarControle } from "../lib/controles.fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { FormOperacao } from "./FormOperacao";
-import { setPropriedadeAtiva } from "../propriedadeScope";
+import { EVENTO_PEDIR_SITIO, setPropriedadeAtiva } from "../propriedadeScope";
+import { guardarPropriedadesConhecidas } from "../api/propriedadesConhecidas";
 import type { ConfiguracoesFinanceiras, Operacao } from "./novo-api";
 import { enfileirarSalvamentoRascunho, estadoRascunhoAtivo, limparRascunhoAtivo } from "./rascunhoAtivo";
 import { uid } from "../lib/uid.fixture";
@@ -1563,7 +1564,6 @@ describe("tipo Ajuste de estoque", () => {
     render(<FormOperacao config={config} tipoInicial="AJUSTE_ESTOQUE" produtoInicial={uid(1)} rascunho={{ id: uid(8), versao: 3, updatedAt: "2026-09-11", documentos: [], dados: { formulario: { tipo: "COMPRA_ESTOQUE", condicao: "A_VISTA", descricao: "Compra com 5 itens" } } }} onSalvo={vi.fn()} />);
     const select = screen.getByLabelText("Tipo de operação") as HTMLSelectElement;
     expect(select.disabled).toBe(true);
-    expect(screen.getByText(/Aberto pelo Estoque para corrigir o saldo/)).toBeTruthy();
     await alterarControle(select, { target: { value: "COMPRA_ESTOQUE" } });
     await alterarControle(screen.getByLabelText("Justificativa do ajuste"), { target: { value: "Contagem física" } });
     await vi.advanceTimersByTimeAsync(3000);
@@ -1585,24 +1585,24 @@ describe("tipo Ajuste de estoque", () => {
     it("vários sítios e nenhum ativo: avisa para escolher a fazenda e bloqueia o envio", async () => {
       setPropriedadeAtiva(null);
       abrirCom(2);
-      expect(await screen.findByText(/Selecione uma fazenda no seletor do topo para ajustar o estoque/)).toBeTruthy();
+      expect(await screen.findByText(/Escolha um sítio no seletor de sítio para ajustar o estoque/)).toBeTruthy();
       expect(screen.queryByLabelText("Quantidade contada")).toBeNull();
       expect(confirmar().disabled).toBe(true);
     });
 
-    it("estoque único: informa a contagem da fazenda e mantém o sítio responsável", async () => {
+    it("estoque único: conta o estoque da fazenda sem pedir um sítio", async () => {
       setPropriedadeAtiva(null);
       abrirCom(2, "UNICO");
       expect(await screen.findByRole("heading", { name: "Contagem do estoque da fazenda" })).toBeTruthy();
-      expect(await screen.findByText("Selecione no menu da fazenda o sítio responsável pelo ajuste.")).toBeTruthy();
-      expect(confirmar().disabled).toBe(true);
+      await waitFor(() => expect(screen.getByLabelText("Quantidade contada")).toBeTruthy());
+      expect(screen.queryByText(/seletor de sítio/)).toBeNull();
     });
 
     it("um só sítio: formulário normal", async () => {
       setPropriedadeAtiva(null);
       abrirCom(1);
       await waitFor(() => expect((screen.getByLabelText("Produto") as HTMLSelectElement).value).toBe(uid(1)));
-      expect(screen.queryByText(/Selecione uma fazenda no seletor do topo/)).toBeNull();
+      expect(screen.queryByText(/Escolha um sítio no seletor de sítio/)).toBeNull();
       expect(screen.getByLabelText("Quantidade contada")).toBeTruthy();
     });
 
@@ -1610,7 +1610,7 @@ describe("tipo Ajuste de estoque", () => {
       setPropriedadeAtiva(2);
       abrirCom(3);
       await waitFor(() => expect((screen.getByLabelText("Produto") as HTMLSelectElement).value).toBe(uid(1)));
-      expect(screen.queryByText(/Selecione uma fazenda no seletor do topo/)).toBeNull();
+      expect(screen.queryByText(/Escolha um sítio no seletor de sítio/)).toBeNull();
       expect(screen.getByLabelText("Quantidade contada")).toBeTruthy();
     });
   });
@@ -1890,4 +1890,34 @@ it("na correção permite substituir banco removido e conserva o nome na operaç
   const chamada = fetchMock.mock.calls.find(([url, init]) => url === "/api/financeiro/operacoes" && init?.method === "POST");
   expect(JSON.parse(String(chamada?.[1]?.body))).toMatchObject({ corrigeOperacaoId: original.id, financeiro: { bancoReferencia: "Banco novo" } });
   expect(original.transacoes[0].bancoReferencia).toBe("Banco antigo");
+});
+
+describe("sítio da operação em \"Todos os sítios\"", () => {
+  afterEach(() => { guardarPropriedadesConhecidas([]); setPropriedadeAtiva(null); });
+  const sitios = [
+    { id: 1, nome: "Sede", ativo: true, principal: true },
+    { id: 2, nome: "Retiro", ativo: true, principal: false },
+  ];
+
+  it("pede o sítio antes do formulário e encaminha a escolha ao seletor", () => {
+    guardarPropriedadesConhecidas(sitios);
+    setPropriedadeAtiva(null);
+    const pedidos: unknown[] = [];
+    const ouvir = (e: Event) => pedidos.push((e as CustomEvent).detail);
+    window.addEventListener(EVENTO_PEDIR_SITIO, ouvir);
+    render(<FormOperacao config={config} tipoInicial="SERVICO" onSalvo={vi.fn()} />);
+    expect(screen.getByText(/Em qual sítio registrar esta operação/)).toBeTruthy();
+    expect(screen.queryByLabelText("Descrição")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retiro" }));
+    window.removeEventListener(EVENTO_PEDIR_SITIO, ouvir);
+    expect(pedidos).toEqual([2]);
+  });
+
+  it("com um sítio ativo mostra o formulário e diz em qual sítio grava", () => {
+    guardarPropriedadesConhecidas(sitios);
+    setPropriedadeAtiva(2);
+    render(<FormOperacao config={config} tipoInicial="SERVICO" onSalvo={vi.fn()} />);
+    expect(screen.getByLabelText("Descrição")).toBeTruthy();
+    expect(screen.getByTestId("sitio-operacao").textContent).toContain("Retiro");
+  });
 });

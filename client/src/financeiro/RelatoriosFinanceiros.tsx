@@ -60,7 +60,7 @@ export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: 
   const consultaColunas = useFiltrosTabelaLocal<RelatorioFinanceiro>([
     { chave: "nome", naBarra: true, rotulo: "Relatório", tipo: "texto", obter: r => r.nome },
     { chave: "autor", naBarra: true, rotulo: "Autor", tipo: "texto", obter: r => r.autor },
-    { chave: "propriedade", rotulo: "Propriedade", tipo: "texto", obter: r => r.propriedade },
+    { chave: "propriedade", rotulo: "Sítio", tipo: "texto", obter: r => r.propriedade },
     { chave: "gerado", naBarra: true, rotulo: "Gerado em", tipo: "data", obter: r => isoDate(new Date(r.geradoEm)) },
   ], () => setPagina(1));
 
@@ -142,7 +142,7 @@ export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: 
   const colunas: ColunaTabela<RelatorioFinanceiro>[] = [
     { chave: "nome", titulo: "Relatório", principal: true, larguraMinima: 240, celula: (r) => <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><strong className="break-words">{r.nome}</strong>{r.status !== "CONCLUIDO" && <StatusPill status={r.status} />}{r.id === recente && <span className="text-[11px] font-semibold uppercase tracking-[.1em] text-green-800">Novo</span>}</div><div className="mt-0.5 text-xs text-ink-3">{recorte(r)}</div>{r.erro && <div className="mt-1 text-xs text-destructive">{r.erro}</div>}</div> },
     { chave: "periodo", titulo: "Período", larguraMinima: 190, celula: (r) => <span className="whitespace-nowrap">{dataCurta(r.parametros.dataInicio)} a {dataCurta(r.parametros.dataFim)}</span> },
-    ...(variasPropriedades ? [{ chave: "propriedade", titulo: "Propriedade", larguraMinima: 150, celula: (r: RelatorioFinanceiro) => r.propriedade }] : []),
+    ...(variasPropriedades ? [{ chave: "propriedade", titulo: "Sítio", larguraMinima: 150, celula: (r: RelatorioFinanceiro) => r.propriedade }] : []),
     { chave: "gerado", titulo: "Gerado em", larguraMinima: 140, celula: (r) => <span className="whitespace-nowrap">{dataHora(r.geradoEm)}</span> },
     { chave: "autor", titulo: "Autor", larguraMinima: 140, celula: (r) => r.autor },
     { chave: "acoes", titulo: "", alinhamento: "direita", larguraMinima: podeExportar ? 170 : 60, acoes: true, celula: (r) => <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>{podeExportar && r.status === "CONCLUIDO" && <Button secondary onClick={() => void baixar(r)}><Download size={16} strokeWidth={1.8} aria-hidden="true" /> Baixar PDF</Button>}<ChevronRight size={16} className="hidden text-ink-3 md:inline" aria-hidden="true" /></div> },

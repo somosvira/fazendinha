@@ -109,6 +109,7 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
   const sitio = getPropriedadeAtiva();
   const revisao = revisaoFinanceira(privacidade, sitio);
   const [consulta, setConsulta] = useState<{ dados: Config; revisao: number; comProdutos: boolean } | null>(null);
+  const [revisaoEstoque, setRevisaoEstoque] = useState(0);
   const config = consulta && { ...consulta.dados, contas: contasVisiveis(consulta.dados.contas, privacidade, sitio, consulta.revisao) };
   const [erro, setErro] = useState<string | null>(null);
   const [abaPedida, setAba] = useState<Aba>(() => { const alvo = new URLSearchParams(window.location.search).get("aba"); return alvo === "modo" || alvo === "contas" || alvo === "parceiros" || alvo === "produtos" || alvo === "categorias" || alvo === "grupos" || alvo === "centros" ? alvo : abaInicial; });
@@ -165,10 +166,12 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
   };
   const abrirNovo = (entidade: EntidadePainel) => { if (podeEditar && !emCurso.current) setPainel({ entidade, modo: "novo" }); };
   const editar = (entidade: EntidadePainel, item: { id: string }) => { if ((podeEditar || entidade === "produto") && !emCurso.current) setPainel({ entidade, modo: "editar", id: item.id }); };
+  // A conta grava no próprio sítio, também quando a tela está em "Todos os sítios".
+  const sitioDaConta = (id: string) => consulta?.dados.contas.find((c) => c.id === id)?.propriedadeId;
   const reativarConta = async (id: string, token?: string) => {
     await executar(async () => {
       try {
-        await atualizarConta(id, token ? { ativo: true, confirmacaoContaSemelhante: token } : { ativo: true });
+        await atualizarConta(id, token ? { ativo: true, confirmacaoContaSemelhante: token } : { ativo: true }, sitioDaConta(id));
         setReativacao(null);
       } catch (e) {
         if (e instanceof ApiError && e.code === "CONTA_SEMELHANTE" && e.contasSemelhantes) {
@@ -213,7 +216,7 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
   const confirmarDesativacao = async () => {
     if (!confirmando) return;
     await executar(async () => {
-      if (confirmando.tipo === "conta") await atualizarConta(confirmando.item.id, { ativo: false });
+      if (confirmando.tipo === "conta") await atualizarConta(confirmando.item.id, { ativo: false }, sitioDaConta(confirmando.item.id));
       else if (confirmando.tipo === "parceiro") await atualizarParceiro(confirmando.item.id, { ativo: false });
       else if (confirmando.tipo === "categoria") await atualizarCategoria(confirmando.item.id, { ativo: false });
       else if (confirmando.tipo === "grupo") await atualizarGrupoCategoria(confirmando.item.id, { ativo: false });
@@ -260,8 +263,8 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
       <TabsContent value={aba}>
     <fieldset disabled={processando} aria-busy={processando} className="min-w-0">
       {aba === "modo" && <div className="grid gap-4">
-        <ConfiguracaoEstoqueFazenda podeEditar={podeConfigurarModo} />
-        <ConfiguracaoModoFinanceiro podeEditar={podeConfigurarModo} onSalvo={() => { setAba("modo"); void carregar(); }} />
+        <ConfiguracaoEstoqueFazenda podeEditar={podeConfigurarModo} onSalvo={() => setRevisaoEstoque(r => r + 1)} />
+        <ConfiguracaoModoFinanceiro podeEditar={podeConfigurarModo} revisaoEstoque={revisaoEstoque} onSalvo={() => { setAba("modo"); void carregar(); }} />
       </div>}
       {aba === "contas" && <ListaCadastroFinanceiro parametroBusca="busca" key="contas" rotulo="Contas financeiras" icone={ICONES_TABELA.conta} itens={config.contas} colunas={colunasContas((c) => editar("conta", c), alternarConta).filter(coluna => podeEditar || !coluna.acoes)} onAbrir={podeEditar ? item => editar("conta", item) : undefined} />}
       {aba === "parceiros" && <ListaCadastroFinanceiro parametroBusca="busca" key="parceiros" rotulo="Clientes e fornecedores" icone={ICONES_TABELA.parceiro} itens={config.parceiros} camposLocais={[{chave:"papel",rotulo:"Papel do parceiro",tipo:"opcoes",obter:p=>papeisDoParceiro(p),opcoes:Object.entries(PAPEIS_PARCEIRO).map(([valor,texto])=>({valor,texto}))},{chave:"documento",naBarra:true,rotulo:"Documento",tipo:"texto",obter:p=>p.documento},{chave:"contato",naBarra:true,rotulo:"Contato",tipo:"texto",obter:p=>[p.telefone,p.email].filter(Boolean).join(" ")}]} colunas={colunasParceiros((p) => editar("parceiro", p), alternarParceiro).filter(coluna => podeEditar || !coluna.acoes)} onAbrir={podeEditar ? item => editar("parceiro", item) : undefined} termosDe={p => `${p.nome} ${p.documento ?? ""} ${p.email ?? ""} ${p.telefone ?? ""}`} />}

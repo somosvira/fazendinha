@@ -10,12 +10,14 @@ import { navegarPara } from "../router";
 import { CalendarCheck } from "lucide-react";
 import { brl, dataBR, Empty, TabelaFinanceira } from "./financeiro-ui";
 import { tituloCompromisso } from "./lib/compromissos";
+import { useColunaSitio } from "../components/colunaSitio";
 import type { Compromisso } from "./novo-api";
 
 export function DashboardCompromissos({ itens, href, onLiquidar, resumo, integrado = false }: {
   itens: Compromisso[]; href: string; resumo?: ReactNode; integrado?: boolean; onLiquidar?: (item: Compromisso) => void;
 }) {
   const pequena = useTelaPequena();
+  const colunaSitio = useColunaSitio();
   const [selecionado, setSelecionado] = useState<Compromisso | null>(null);
   const vencidos = itens.filter(item => item.vencido);
   const hoje = getHojeISO();
@@ -36,10 +38,10 @@ export function DashboardCompromissos({ itens, href, onLiquidar, resumo, integra
       </div>
       {grupos.map(grupo => <TabsContent key={grupo.id} value={grupo.id} className="m-0">
         {grupo.itens.length ? pequena ? <ul aria-label="Compromissos prioritários" className="max-h-72 divide-y divide-border overflow-y-auto overscroll-contain">{grupo.itens.map(item => <li key={item.id} data-fin-tom={item.vencido ? "alerta" : item.tipo === "RECEBER" ? "entrada" : "saida"} className="fin-linha">
-          <Button type="button" variant="ghost" onClick={() => setSelecionado(item)} className="h-auto w-full flex-col items-start gap-1 whitespace-normal rounded-none p-3 text-left"><strong className="line-clamp-2 break-words">{tituloCompromisso(item)}</strong><span className="text-xs text-muted-foreground">{item.parceiro?.nome ?? "Sem parceiro"}</span><span className="flex w-full flex-wrap items-center justify-between gap-2 text-sm"><time dateTime={item.dataVencimento}>{dataBR(item.dataVencimento)}</time><strong className="fin-valor tabular-nums">{brl(item.saldoPendente)}</strong></span></Button>
+          <Button type="button" variant="ghost" onClick={() => setSelecionado(item)} className="h-auto w-full flex-col items-start gap-1 whitespace-normal rounded-none p-3 text-left"><strong className="line-clamp-2 break-words">{tituloCompromisso(item)}</strong><span className="text-xs text-muted-foreground">{item.parceiro?.nome ?? "Sem parceiro"}{colunaSitio.mostrar && ` · ${colunaSitio.nome(item.propriedadeId)}`}</span><span className="flex w-full flex-wrap items-center justify-between gap-2 text-sm"><time dateTime={item.dataVencimento}>{dataBR(item.dataVencimento)}</time><strong className="fin-valor tabular-nums">{brl(item.saldoPendente)}</strong></span></Button>
           {onLiquidar && <div className="flex justify-end px-3 pb-2"><Button size="sm" variant="outline" aria-label={item.tipo === "PAGAR" ? "Registrar pagamento" : "Registrar recebimento"} onClick={() => onLiquidar(item)}>{item.tipo === "PAGAR" ? "Pagar" : "Receber"}</Button></div>}
         </li>)}</ul> : <TabelaFinanceira compacta rotulo="Compromissos do período" itens={grupo.itens.slice(0, 5)} chaveDe={item => item.id} classeLinha={() => "fin-linha"} colunas={[
-          { chave: "descricao", titulo: "Descrição", principal: true, larguraMinima: 200, celula: item => <div className="max-w-48"><span className="block truncate font-semibold" title={tituloCompromisso(item)}>{tituloCompromisso(item)}</span><p className="mt-1 truncate text-muted-foreground" title={item.parceiro?.nome}>{item.parceiro?.nome ?? "Sem parceiro"}</p></div> },
+          { chave: "descricao", titulo: "Descrição", principal: true, larguraMinima: 200, celula: item => <div className="max-w-48"><span className="block truncate font-semibold" title={tituloCompromisso(item)}>{tituloCompromisso(item)}</span><p className="mt-1 truncate text-muted-foreground" title={item.parceiro?.nome}>{item.parceiro?.nome ?? "Sem parceiro"}{colunaSitio.mostrar && ` · ${colunaSitio.nome(item.propriedadeId)}`}</p></div> },
           { chave: "vencimento", titulo: "Vencimento", resumo: true, celula: item => <><span className="block">{dataBR(item.dataVencimento)}</span>{item.vencido && <Badge variant="outline" className="mt-1 border-destructive/20 bg-destructive/10 text-destructive">Vencido</Badge>}</> },
           { chave: "valor", titulo: "Valor", alinhamento: "direita", celula: item => <span className={`font-semibold tabular-nums ${item.tipo === "RECEBER" ? "text-[var(--fin-entrada)]" : "text-[var(--fin-saida)]"}`}>{brl(item.saldoPendente)}</span> },
           ...(onLiquidar ? [{ chave: "acao", titulo: "Ação", acoes: true, celula: (item: (typeof grupo.itens)[number]) => <Button variant="link" className="px-2" aria-label={item.tipo === "PAGAR" ? "Registrar pagamento" : "Registrar recebimento"} onClick={() => onLiquidar(item)}>{item.tipo === "PAGAR" ? "Pagar" : "Receber"}</Button> }] : []),

@@ -153,7 +153,7 @@ export function Visitas({ podeLancar }: { podeLancar: boolean }) {
       <ErrorBox erro={erro}/>{carregando && <EsqueletoTabela label="Carregando visitas" />}
       {!carregando && !erro && <ConsultaVisitas visitas={lista} propriedades={propriedades} podeLancar={podeLancar} sitioSelecionado={!!getPropriedadeAtiva()} onAbrir={id => { navegarPara(`/pecuaria/visitas/${encodeURIComponent(id)}`); setRota(parseRotaVisita(window.location.pathname, window.location.search)!); }}/>}
     </> : rota.tipo === "nova" ? <>
-      <ErrorBox erro={erro}/>{sitioCadastro == null ? <><PageHeader titulo="Nova visita" acao={<Button secondary onClick={voltarLista}>Voltar às visitas</Button>} /><Empty>Selecione um sítio na barra lateral para criar a visita.</Empty></> : <EntradaVisita ocupado={ocupado} podeLancar={podeLancar} onVoltar={voltarLista} onContinuar={modo=>void executar(async()=>{
+      <ErrorBox erro={erro}/>{sitioCadastro == null ? <><PageHeader titulo="Nova visita" acao={<Button secondary onClick={voltarLista}>Voltar às visitas</Button>} /><Empty>Escolha um sítio no seletor de sítio para criar a visita.</Empty></> : <EntradaVisita ocupado={ocupado} podeLancar={podeLancar} onVoltar={voltarLista} onContinuar={modo=>void executar(async()=>{
         const dados={propriedadeId:propDaVisita(),data,nome,...responsavelParaPayload(responsavel)};
         const conteudo=JSON.stringify(dados);if(criacaoRef.current?.conteudo!==conteudo)criacaoRef.current={conteudo,chave:crypto.randomUUID()};
         const v=await criarVisita({...dados,chave:criacaoRef.current!.chave});

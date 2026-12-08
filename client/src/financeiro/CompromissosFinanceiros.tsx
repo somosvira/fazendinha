@@ -1,4 +1,5 @@
 import { limparCachePendenteContexto } from "./cacheCadastroAnimal";
+import { useColunaSitio } from "../components/colunaSitio";
 import { useOrdenacaoTabela } from "./OrdenarConsulta";
 import "./compromissos-consulta.css";
 import { useFiltrosTabelaLocal } from "./useFiltrosTabelaLocal";
@@ -136,6 +137,7 @@ export function CompromissosFinanceiros({ onNav, podeLancar = true }: { onNav: (
     { chave: "vencidos", colunas: [], ativo: soVencidos, limpar: () => edicaoSituacao.editar("soVencidos", false), conteudo: <label className="flex items-center gap-2"><Checkbox aria-label="Mostrar somente vencidos" checked={edicaoSituacao.rascunho.soVencidos} onCheckedChange={v => edicaoSituacao.editar("soVencidos", v === true)} />Somente vencidos</label> },
   ];
   const campos = [...camposSituacao, ...consultaColunas.campos];
+  const colunaSitio = useColunaSitio();
   const ordem = useOrdenacaoTabela<Compromisso>([{ chave: "vencimento", rotulo: "Vencimento", tipo: "data", obter: c => c.dataVencimento }, { chave: "original", rotulo: "Valor original", tipo: "numero", obter: c => c.valorOriginal }, { chave: "valor", rotulo: "Saldo pendente", tipo: "numero", obter: c => c.status === "CANCELADO" ? "0" : c.saldoPendente }], "ordemCompromissos", () => setPagina(1));
   const listaBase = consultaColunas.filtrar(itens)
     .filter(c => !situacoes.length || situacoes.includes(c.tipo))
@@ -209,6 +211,7 @@ export function CompromissosFinanceiros({ onNav, podeLancar = true }: { onNav: (
       {lista.length ? <>
         <TabelaFinanceira iconeDe={c => c.tipo === "RECEBER" ? ICONES_TABELA.receber : ICONES_TABELA.pagar} ordenacao={ordem.controle} filtrosColunas={filtrosDasColunas(campos, edicao, consultaColunas.erro)} compacta rotulo="Compromissos financeiros" itens={lista.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina)} chaveDe={c => c.id} onAbrir={setSelecionado} classeLinha={c => c.vencido ? "compromisso-vencido" : ""} movel={linhaMovelCompromisso(podeLancar, setPagando)} colunas={[
           { chave: "descricao", titulo: "Compromisso", principal: true, larguraMinima: 240, larguraFlexivel: true, celula: c => <><strong>{tituloCompromisso(c)}</strong><div className="mt-1 text-xs text-ink-3"><LinkOperacaoFinanceira id={c.operacao.id} numero={c.operacao.numero} /></div></> },
+          ...(colunaSitio.mostrar ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 140, celula: (c: Compromisso) => <span className="break-words text-ink-2">{colunaSitio.nome(c.propriedadeId)}</span> }] : []),
           { chave: "parceiro", titulo: "Parceiro", larguraMinima: 180, celula: c => <ParceiroOperacao parceiro={c.parceiro} /> },
           { chave: "vencimento", titulo: "Vencimento", larguraMinima: 135, celula: c => <div className={c.vencido ? "compromisso-vencimento-atrasado" : ""}><time dateTime={c.dataVencimento}>{dataBR(c.dataVencimento)}</time>{c.vencido && <span className="compromisso-atraso"><CircleAlert size={14} aria-hidden />Vencido</span>}</div> },
           { chave: "status", titulo: "Situação", larguraMinima: 110, celula: c => <StatusPill status={c.status} /> },

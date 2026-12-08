@@ -19,5 +19,5 @@ it('em Consolidado mostra a coluna Sítio e pede sítio para relatório por anim
  expect(vi.mocked(consultarFonte).mock.calls.at(-1)?.[1]).toBeNull();
  cleanup();
  render(<CatalogoRelatorios propriedadeId={null} fonte="custos" selecionar={vi.fn()} personalizar={vi.fn()} podeExportar={false}/>);
- expect(await screen.findByText(/escolha um sítio na barra lateral/)).toBeTruthy();
+ expect(await screen.findByText(/escolha um sítio no seletor de sítio/)).toBeTruthy();
 });

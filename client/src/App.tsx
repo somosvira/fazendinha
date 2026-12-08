@@ -29,7 +29,9 @@ import "./styles/tabelas-operacionais.css";
 import "./styles/operacional-aprovado.css";
 import "./styles/tabela-padrao.css";
 import "./styles/campo.css";
-import { setPropriedadeAtiva, getPropriedadeAtiva } from "./propriedadeScope";
+import { setPropriedadeAtiva, getPropriedadeAtiva, EVENTO_PEDIR_SITIO, EVENTO_SITIO_TROCADO } from "./propriedadeScope";
+import { EscopoSitioTopo } from "./components/FarmPicker";
+import { AvisoTrocaSitio } from "./components/AvisoTrocaSitio";
 import { executarComGuardaNavegacao } from "./navegacaoGuardada";
 import { parseProdutoEstoqueId } from "./router";
 import { CommandPalette } from "./components/CommandPalette";
@@ -217,8 +219,10 @@ export function App() {
         else url.searchParams.set("propriedadeId", String(id));
         window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
       }
+      const mudou = id !== getPropriedadeAtiva();
       setPropriedadeAtiva(id);
       setPropAtiva(id);
+      if (mudou) window.dispatchEvent(new CustomEvent(EVENTO_SITIO_TROCADO, { detail: id }));
       if(tabAtual.current==="gerencial") setDeepLinkFiltros(atual=>{
         const filtros={...(atual?.tab==="gerencial"?atual.filtros:{})};
         if(id==null)delete filtros.propriedadeId;else filtros.propriedadeId=String(id);
@@ -226,6 +230,14 @@ export function App() {
       });
     }, "troca-sitio");
   };
+  // Telas fora da árvore do shell (ex.: aviso "Escolha um sítio") pedem a troca por evento.
+  const trocarPropriedadeRef = useRef(trocarPropriedade);
+  trocarPropriedadeRef.current = trocarPropriedade;
+  useEffect(() => {
+    const ouvir = (e: Event) => trocarPropriedadeRef.current((e as CustomEvent<number | null>).detail ?? null);
+    window.addEventListener(EVENTO_PEDIR_SITIO, ouvir);
+    return () => window.removeEventListener(EVENTO_PEDIR_SITIO, ouvir);
+  }, []);
 
   // Deep-link da IA (chat): filtros aplicados numa tela via query string
   // (ex.: /gastos?status=vencidas). Inicializa da URL no load/reload.
@@ -741,6 +753,8 @@ export function App() {
         onBuscarAnimal={podeAcessarCaminho(usuario, "/pecuaria/rebanho/animais") ? () => { setModoBusca("animais"); setBuscaAberta(true); } : undefined}
         onAcessos={!modoAppAtivo() && (effectiveUser.dono || effectiveUser.flags.includes("gerenciarAcessos")) ? () => navegarTab("acessos") : undefined}
         onSair={onSair}
+        escopoSitio={<EscopoSitioTopo propAtiva={propAtiva} onTrocarProp={trocarPropriedade} onGerenciar={isAdmin && !modoAppAtivo() ? () => navegarTab("sitios") : undefined}
+          global={tab === "sitios" || tab === "acessos" || tab === "plano" || (tab === "config" && !window.location.pathname.startsWith("/configuracoes/pecuaria"))} />}
       />
       </>}
       <main id="main-content" className="app-main" {...(mobileOpen ? { inert: "" } : {})}>
@@ -748,10 +762,11 @@ export function App() {
           <LimiteCarregamentoArea contexto={`${tab}:${propAtiva ?? "all"}`}><Suspense fallback={<div className="shell-wide pagina-financeira"><EsqueletoPagina label="Carregando área" /></div>}>{conteudo}</Suspense></LimiteCarregamentoArea>
         </div>
       </main>
+      <AvisoTrocaSitio />
       {modoAppAtivo() && <AbasApp atual={tab} podeVer={tabDisponivel} onNav={navegarTab} />}
       <CommandPalette
         key={`busca:${usuario.id}:${propAtiva ?? "all"}`}
-        escopo={propAtiva == null ? "Consolidado · Todos os sítios" : "Sítio selecionado"}
+        escopo={propAtiva == null ? "Todos os sítios" : "Sítio selecionado"}
         propriedadeId={propAtiva}
         podeLancar={podeLancarNaSessao(effectiveUser)}
         podeVerValores={podeVerValores}

@@ -174,7 +174,7 @@ export function Reproducao({ podeLancar, onSelecionarSitio }: { podeLancar: bool
     const cabecalho = <PageHeader titulo="Programar protocolo" acao={<Button secondary onClick={voltar}>Voltar</Button>}/>;
     return <PaginaFinanceira><ConsultaPorSitio cabecalhoAviso={cabecalho}>{sitioId =>
       sitioIndicado && sitioIndicado !== sitioId
-        ? <>{cabecalho}<p>Selecione na barra lateral o sítio dos animais indicados para preparar a programação.</p></>
+        ? <>{cabecalho}<p>Escolha no seletor de sítio o sítio dos animais indicados para preparar a programação.</p></>
         : <ConteudoReproducao secao="programacoes" propriedadeId={sitioId} podeLancar={podeLancar} paginaProgramacao solicitarProgramacao onCancelarProgramacao={voltar}/>
     }</ConsultaPorSitio></PaginaFinanceira>;
   }

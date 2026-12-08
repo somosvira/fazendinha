@@ -64,9 +64,10 @@ function servidor(usuario: UsuarioSessao) {
   });
 }
 
-function entrarComo(usuario: UsuarioSessao) {
+function entrarComo(usuario: UsuarioSessao, sitio?: number) {
   vi.stubGlobal("fetch", servidor(usuario));
   setSessao("token-de-teste", usuario);
+  if (sitio != null) setPropriedadeAtiva(sitio);
   render(<App />);
 }
 
@@ -151,7 +152,7 @@ describe("App — trabalho ativo", () => {
     entrarComo(usuarioBase);
     await screen.findByRole("button", { name: "Continuar rascunho: Compra de ração" });
 
-    fireEvent.keyDown(screen.getByRole("button", { name: "Propriedade / sítio ativo" }), { key: "Enter" });
+    fireEvent.keyDown(await screen.findByRole("button", { name: /^Sítio ativo:/ }), { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name: /Retiro/ }));
 
     expect(await screen.findByRole("button", { name: "Continuar rascunho: Vacinas do retiro" })).toBeTruthy();
@@ -187,7 +188,8 @@ it.each([false, true])("Voltar preserva uma alteração isolada de tipo até con
     });
   }
   history.replaceState(null, "", consulta);
-  entrarComo({ ...usuarioBase, flags: ["lancar"] });
+  // Com dois sítios em "Todos os sítios", a Nova operação pede o sítio antes do formulário.
+  entrarComo({ ...usuarioBase, flags: ["lancar"] }, 1);
   await act(async () => { await import("./financeiro/FinanceiroContent"); });
   fireEvent.click(await screen.findByRole("button", { name: "Nova operação" }));
   await screen.findByRole("heading", { name: "Nova operação" });

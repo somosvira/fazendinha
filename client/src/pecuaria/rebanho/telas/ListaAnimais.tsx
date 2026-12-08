@@ -420,7 +420,9 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, podeLancar = true, v
     </div> },
   ];
   // sem permissão de lançar: sem seleção em massa e sem ações de linha
-  const principais = pesagem ? ["selecionar", "brinco", "lote", "categoria", "situacao"] : ["selecionar", "brinco", "categoria", "lote", "situacao", "acoes"];
+  // Em Todos os sítios, o sítio de cada animal entra nas colunas principais.
+  const comSitio = sitioGlobal == null && (catalogos?.propriedades.length ?? 0) >= 2 ? ["sitio"] : [];
+  const principais = pesagem ? ["selecionar", "brinco", ...comSitio, "lote", "categoria", "situacao"] : ["selecionar", "brinco", "categoria", ...comSitio, "lote", "situacao", "acoes"];
   const colunasVisiveis = mostrarColunasAdicionais ? COLUNAS_TODAS : principais.flatMap((chave) => COLUNAS_TODAS.filter((c) => c.chave === chave));
   const exibirSituacao = !pesagem || mostrarColunasAdicionais || situacao !== "ATIVO" || multiplos.situacoes.some(s => s !== "ATIVO") || itens.some(item => item.situacao !== "ATIVO");
   const colunasContexto = colunasVisiveis.filter(c => c.chave !== "situacao" || exibirSituacao);

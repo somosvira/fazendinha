@@ -55,6 +55,33 @@
 }
 .app-header-animal:hover { background: var(--accent); }
 .app-header-perfil { flex: none; margin-inline-start: auto; }
+/* Escopo de sítio da página: sempre à vista, também com a barra lateral recolhida ou no ☰. */
+.app-header-escopo {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: var(--campo-altura);
+  margin-inline-start: auto;
+  padding-inline: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 14px;
+  cursor: pointer;
+}
+.app-header-escopo + .app-header-perfil { margin-inline-start: 0; }
+.app-header-escopo:hover { background: var(--accent); }
+.app-header-escopo:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.app-header-escopo svg { flex: none; color: var(--primary); }
+.app-header-escopo strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.app-header-escopo-rotulo { color: var(--muted-foreground); white-space: nowrap; }
+.app-header-escopo[data-consolidado] { background: var(--muted); }
+.app-header-escopo--global { cursor: default; color: var(--muted-foreground); background: transparent; border-style: dashed; }
+.app-header-escopo--global:hover { background: transparent; }
+.app-header-escopo--global svg { color: var(--muted-foreground); }
 @media (max-width: 900px) {
   .app-header { margin-left: 0; gap: 6px; }
   .app-header-busca kbd, .app-header-animal span { display: none; }
@@ -67,4 +94,6 @@
   .app-header-busca span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .app-header-perfil .group { padding-inline: 2px; }
   .app-header .consulta-visual-alternador > button > span:last-child { display: inline; }
+  .app-header-escopo { padding-inline: 8px; max-width: 40vw; }
+  .app-header-escopo-rotulo, .app-header-escopo--global span { display: none; }
 }

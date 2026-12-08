@@ -85,7 +85,7 @@ describe("entrada independente de visitas",()=>{
   mocks.propriedades.push({ id: 2, nome: "Arrendado", ativo: true });
   window.history.replaceState({}, "", "/pecuaria/visitas/nova");
   render(<Visitas podeLancar />);
-  expect(await screen.findByText("Selecione um sítio na barra lateral para criar a visita.")).toBeTruthy();
+  expect(await screen.findByText("Escolha um sítio no seletor de sítio para criar a visita.")).toBeTruthy();
   expect(screen.queryByLabelText("Nome da visita")).toBeNull();
   expect(criarVisita).not.toHaveBeenCalled();
  });

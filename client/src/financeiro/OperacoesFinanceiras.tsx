@@ -32,6 +32,7 @@ import { codigoOperacao } from "../estoque/navegacao";
 import { navegarPara } from "../router";
 import { CaminhoOperacoes } from "./CaminhoOperacoes";
 import { linkOperacaoFinanceira, validarRetornoInterno } from "./navegacao";
+import { useColunaSitio } from "../components/colunaSitio";
 import { brl, Button, type ColunaTabela, dataBR, Empty, ErrorBox, PageHeader, PaginaCarregando, PaginaFinanceira, Paginacao, Panel, StatusPill, TabelaFinanceira, TIPO_OPERACAO } from "./financeiro-ui";
 
 /** Devolução também liga animais, mas retira do rebanho em vez de cadastrar. */
@@ -87,6 +88,7 @@ export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true,
   const [busca, setBusca] = useState(""); const [status, setStatus] = useState("TODOS"); const [tipo, setTipo] = useState("TODOS"); const [efeito, setEfeito] = useState<EfeitoFiltro>(efeitoInicial); const [inicio, setInicio] = useState(() => periodoInicial({ inicio: inicioMes(), fim: hojeLocal() }).inicio); const [fim, setFim] = useState(() => periodoInicial({ inicio: inicioMes(), fim: hojeLocal() }).fim);
   const [pagina, setPagina] = useState(1);
   const [porPagina, setPorPagina] = useState(15);
+  const colunaSitio = useColunaSitio();
   const ordem = useOrdenacaoTabela<Operacao>([{ chave: "data", rotulo: "Data", tipo: "data", obter: o => o.data }, { chave: "operacao", rotulo: "Número da operação", tipo: "numero", obter: o => o.numero }, ...(podeRascunho ? [{ chave: "valor", rotulo: "Valor", tipo: "numero" as const, obter: (o: Operacao) => o.valorTotal }] : [])], "ordemOperacoes", () => setPagina(1));
   const [parceiroId, setParceiroId] = useState("TODOS");
   const [minimo, setMinimo] = useState("");
@@ -173,7 +175,10 @@ export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true,
     if (campo === "data" || campo === "operacao" || (campo === "valor" && !podeVerValoresFinanceiros())) return coluna;
     return { ...coluna, cabecalho: <FiltroColunaOperacoes titulo={coluna.titulo} ativo={ativos[campo]} iniciar={edicaoFiltros.iniciar} aplicar={edicaoFiltros.aplicar} limpar={() => { const novos = limparCampoOperacoes(edicaoFiltros.rascunho, campo); for (const chave of Object.keys(novos) as (keyof FiltrosOperacoes)[]) edicaoFiltros.editar(chave, novos[chave]); }} erro={erroFiltros}><CamposFiltroOperacoes campo={campo} valores={edicaoFiltros.rascunho} editar={edicaoFiltros.editar} parceiros={parceiros} limiteValor={limiteValor} podeVerValores={podeVerValoresFinanceiros()} compacto /></FiltroColunaOperacoes> };
   });
-  const colunas: ColunaTabela<Operacao>[] = podeLancar && podeGerenciarProcedimentosServico() && operacoesDaPagina.some(op => op.tipo === "SERVICO" && op.status === "CONFIRMADA" && op.propriedadeId) ? [...colunasFiltradas, { chave: "acoes", titulo: "", larguraMinima: 48, acoes: true, celula: op => op.tipo === "SERVICO" && op.status === "CONFIRMADA" && op.propriedadeId ? <DropdownMenu><DropdownMenuTrigger asChild><UiButton type="button" variant="ghost" size="icon" aria-label={`Ações ${codigoOperacao(op.numero)}`} onClick={evento => evento.stopPropagation()}><MoreHorizontal /></UiButton></DropdownMenuTrigger><DropdownMenuContent><DropdownMenuItem onClick={evento => evento.stopPropagation()} onSelect={() => setServicoGerenciado(op)}>Gerenciar procedimentos</DropdownMenuItem></DropdownMenuContent></DropdownMenu> : null }] : colunasFiltradas;
+  const colunasComSitio: ColunaTabela<Operacao>[] = colunaSitio.mostrar
+    ? [...colunasFiltradas.slice(0, 2), { chave: "sitio", titulo: "Sítio", larguraMinima: 140, celula: (operacao) => <span className="break-words text-ink-2">{colunaSitio.nome(operacao.propriedadeId)}</span> }, ...colunasFiltradas.slice(2)]
+    : colunasFiltradas;
+  const colunas: ColunaTabela<Operacao>[] = podeLancar && podeGerenciarProcedimentosServico() && operacoesDaPagina.some(op => op.tipo === "SERVICO" && op.status === "CONFIRMADA" && op.propriedadeId) ? [...colunasComSitio, { chave: "acoes", titulo: "", larguraMinima: 48, acoes: true, celula: op => op.tipo === "SERVICO" && op.status === "CONFIRMADA" && op.propriedadeId ? <DropdownMenu><DropdownMenuTrigger asChild><UiButton type="button" variant="ghost" size="icon" aria-label={`Ações ${codigoOperacao(op.numero)}`} onClick={evento => evento.stopPropagation()}><MoreHorizontal /></UiButton></DropdownMenuTrigger><DropdownMenuContent><DropdownMenuItem onClick={evento => evento.stopPropagation()} onSelect={() => setServicoGerenciado(op)}>Gerenciar procedimentos</DropdownMenuItem></DropdownMenuContent></DropdownMenu> : null }] : colunasComSitio;
   useEffect(() => { if (pagina !== paginaAtual) setPagina(paginaAtual); }, [pagina, paginaAtual]);
   const abrirDetalhe = (id: string, substituirFormulario = false) => {
     const origem = retorno ?? (window.location.pathname === "/financeiro/operacoes" ? window.location.pathname + window.location.search : null);
