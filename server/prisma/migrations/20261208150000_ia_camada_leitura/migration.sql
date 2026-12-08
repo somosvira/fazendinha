@@ -252,7 +252,10 @@ CREATE OR REPLACE VIEW ia.movimentos_estoque WITH (security_barrier = true) AS
 
 -- ── Parceiros (fornecedores, clientes, funcionários) ─────────────────────────
 CREATE OR REPLACE VIEW ia.parceiros WITH (security_barrier = true) AS
-  SELECT p.id, p.nome, p."nomeFantasia" AS nome_fantasia, p.tipo::text AS tipo, p.telefone, p.email, p."pessoaContato" AS contato,
+  SELECT p.id, p.nome, p."nomeFantasia" AS nome_fantasia, p.tipo::text AS tipo,
+    -- Contato só com o Financeiro, como no cadastro de parceiros.
+    CASE WHEN e.financeiro THEN p.telefone END AS telefone, CASE WHEN e.financeiro THEN p.email END AS email,
+    CASE WHEN e.financeiro THEN p."pessoaContato" END AS contato,
     p.cidade, p.uf, p.ativo
   FROM public."Parceiro" p JOIN ia_interno.escopo_atual e ON (e.estoque OR e.financeiro OR e.pecuaria);
 

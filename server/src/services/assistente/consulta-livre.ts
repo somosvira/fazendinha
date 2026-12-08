@@ -18,7 +18,7 @@ import { prisma } from "../../db.js";
 import { env } from "../../env.js";
 import { temArea, temPermissao } from "../auth/papeis.js";
 import { propriedadePrincipalId } from "../propriedade.js";
-import { podeConsultarEstoque } from "./estoque.js";
+import { podeConsultarEstoque, podeVerValores } from "./estoque.js";
 import type { ContextoAssistente, ConteudoAssistente, FerramentaAssistente } from "./tipos.js";
 
 const MAX_LINHAS = 200;
@@ -56,7 +56,7 @@ const VISOES: Record<string, { area: "pecuaria" | "estoque" | "financeiro" | "ge
   alertas: { area: "pecuaria", sobre: "pendências abertas de sanidade e reprodução, com prazo" },
   produtos: { area: "estoque", sobre: "produtos do estoque com saldo atual, mínimo e valor em estoque" },
   movimentos_estoque: { area: "estoque", sobre: "entradas e saídas do estoque (tipo ENTRADA, SAIDA, AJUSTE; saída com quantidade e valor negativos; origem COMPRA, CONSUMO_DIRETO, APLICACAO, SANIDADE, NUTRICAO, REPRODUCAO, PERDA, PRODUCAO, RETIRADA_LEITE…)" },
-  parceiros: { area: "geral", sobre: "fornecedores, clientes e funcionários (tipo CLIENTE, FORNECEDOR, AMBOS, FUNCIONARIO, PROPRIETARIO, OUTRO)" },
+  parceiros: { area: "geral", sobre: "fornecedores, clientes e funcionários (contato só para quem tem o Financeiro; tipo CLIENTE, FORNECEDOR, AMBOS, FUNCIONARIO, PROPRIETARIO, OUTRO)" },
   lancamentos: { area: "financeiro", sobre: "lançamentos confirmados (o fato: compra, venda, serviço), por categoria e centro de custo; tipo COMPRA_ESTOQUE, COMPRA_CONSUMO_DIRETO, SERVICO, COMPRA_ANIMAIS = gastos; VENDA = receita; APORTE, RETIRADA, TRANSFERENCIA_FINANCEIRA, AJUSTE_ESTOQUE, TRANSFERENCIA_ESTOQUE, INVENTARIO_INICIAL, BONIFICACAO, DEVOLUCAO, PRODUCAO não são gasto nem receita" },
   itens_lancamento: { area: "financeiro", sobre: "itens de cada lançamento (produto, quantidade, preço, animal)" },
   contas_pagar_receber: { area: "financeiro", sobre: "parcelas a pagar e a receber (tipo PAGAR ou RECEBER; status PENDENTE, PARCIAL, LIQUIDADO), com vencimento, pago e em aberto" },
@@ -68,7 +68,8 @@ const VISOES: Record<string, { area: "pecuaria" | "estoque" | "financeiro" | "ge
 /** O que o usuário pode ver. Só restringe: o recorte é o mesmo das ferramentas prontas. */
 export function escopoDoUsuario(ctx: ContextoAssistente) {
   const u = ctx.usuario;
-  const valores = temPermissao(u, "verValores");
+  // Mesma regra das telas e da consulta pronta: valores exigem o Financeiro e ver valores.
+  const valores = podeVerValores(ctx);
   return {
     pecuaria: temArea(u, "pecuaria"),
     estoque: podeConsultarEstoque(ctx),

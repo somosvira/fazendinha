@@ -29,7 +29,7 @@ export function podeConsultarEstoque(ctx: ContextoAssistente) {
   return temArea(ctx.usuario, "financeiro") || temArea(ctx.usuario, "pecuaria");
 }
 /** Custos do estoque seguem a regra da tela: Financeiro com permissão de ver valores. */
-function podeVerValores(ctx: ContextoAssistente) {
+export function podeVerValores(ctx: ContextoAssistente) {
   return temArea(ctx.usuario, "financeiro") && temPermissao(ctx.usuario, "verValores");
 }
 
