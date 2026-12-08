@@ -1,4 +1,6 @@
-import { Syringe, Wallet } from "lucide-react";
+import { Milk, Syringe, Tag, Wallet } from "lucide-react";
+import { IndicadorFinanceiro } from "@/financeiro/DashboardResumo";
+import "@/financeiro/dashboard-grid.css";
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/DatePicker';
@@ -41,18 +43,12 @@ export function CustosBezerreiro({sitio,params,mudar,revisao,aoSelecionarSitio}:
     </header>
     <EstadoConsulta {...consulta} carregando={!dados}>
       {dados && <>
-        <dl className="bez-indicadores">
-          <div><dt>Alimentação · custo conhecido</dt><dd>{valor(dados.alimentacao.custoConhecido)}</dd></div>
-          <div>
-            <dt>Custo completo</dt><dd>{valor(dados.custoCompleto)}</dd>
-            {!oculto && dados.alimentacao.pendencias > 0 &&
-              <small className="bez-subtexto">{coberturaRegistro(dados.alimentacao.pendencias)} de alimentação</small>}
-          </div>
-          <div>
-            <dt>Referência comercial do leite</dt><dd>{valor(dados.alimentacao.referenciaR07)}</dd>
-            <small className="bez-subtexto">Valor separado do custo da alimentação</small>
-          </div>
-        </dl>
+        <div className="dashboard-indicadores bez-cards">
+          <IndicadorFinanceiro label="Alimentação · custo conhecido" valorFormatado={valor(dados.alimentacao.custoConhecido)} icon={Milk} tom="saida" />
+          <IndicadorFinanceiro label="Custo completo" valorFormatado={valor(dados.custoCompleto)} icon={Wallet} tom="saida"
+            detalhe={!oculto && dados.alimentacao.pendencias > 0 ? `${coberturaRegistro(dados.alimentacao.pendencias)} de alimentação` : undefined} />
+          <IndicadorFinanceiro label="Referência comercial do leite" valorFormatado={valor(dados.alimentacao.referenciaR07)} icon={Tag} tom="neutro" detalhe="Valor separado do custo da alimentação" />
+        </div>
         <section>
           <h3>Componentes de custo</h3>
           <ListaBezerreiro icone={ICONES_TABELA.valor} rotulo="Componentes de custo do bezerreiro" itens={[

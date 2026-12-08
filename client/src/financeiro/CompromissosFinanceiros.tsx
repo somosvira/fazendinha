@@ -2,6 +2,8 @@ import { limparCachePendenteContexto } from "./cacheCadastroAnimal";
 import { useColunaSitio } from "../components/colunaSitio";
 import { useOrdenacaoTabela } from "./OrdenarConsulta";
 import "./compromissos-consulta.css";
+import "./dashboard-grid.css";
+import { IndicadorFinanceiro } from "./DashboardResumo";
 import { useFiltrosTabelaLocal } from "./useFiltrosTabelaLocal";
 import { useRascunhoConsulta } from "./useRascunhoConsulta";
 import { filtrosDasColunas, type CampoConsulta } from "./FiltroColunaConsulta";
@@ -20,7 +22,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, CalendarDays, CircleAlert, Search, X } from "lucide-react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { descartarRascunhoOperacao, listarCompromissos, obterConfiguracoesFinanceiras, obterRascunhoOperacao, type Compromisso, type ConfiguracoesFinanceiras } from "./novo-api";
-import { brl, Button, dataBR, Empty, ErrorBox, mesAtual, Metric, PageHeader, PaginaCarregando, PaginaFinanceira, Panel, Pill, StatusPill, Paginacao, TabelaFinanceira, type LinhaMovel } from "./financeiro-ui";
+import { brl, Button, dataBR, Empty, ErrorBox, mesAtual, PageHeader, PaginaCarregando, PaginaFinanceira, Panel, Pill, StatusPill, Paginacao, TabelaFinanceira, type LinhaMovel } from "./financeiro-ui";
 import { getHojeISO } from "../lib/hoje";
 import type { Tab } from "../components/Shell";
 import { abrirRotaNovaOperacao } from "../router";
@@ -191,11 +193,11 @@ export function CompromissosFinanceiros({ onNav, podeLancar = true }: { onNav: (
     {erro && <Button secondary onClick={() => { void carregar(); }}>Tentar novamente</Button>}
     {carregando && <AtualizandoFinanceiro />}
     {!erro && <div aria-busy={carregando} {...(carregando ? { inert: "" } : {})}>
-    <div className="compromissos-indicadores">
-      <div className="compromissos-indicador"><button className="compromissos-card-acionador" type="button" aria-label="Ver compromissos a pagar" aria-pressed={situacoes.length === 1 && situacoes[0] === "PAGAR" && !soVencidos} onClick={() => selecionarCard("PAGAR")} /><Metric compacto tom="pendente" label="A pagar" valor={brl(somarPendentes(itens, "PAGAR"))} detalhe="Saldo pendente" icon={ArrowUpRight} /></div>
-      <div className="compromissos-indicador"><button className="compromissos-card-acionador" type="button" aria-label="Ver compromissos a receber" aria-pressed={situacoes.length === 1 && situacoes[0] === "RECEBER" && !soVencidos} onClick={() => selecionarCard("RECEBER")} /><Metric compacto tom="entrada" label="A receber" valor={brl(somarPendentes(itens, "RECEBER"))} detalhe="Saldo pendente" icon={ArrowDownLeft} /></div>
-      <div className="compromissos-indicador compromissos-indicador-vencidos"><button className="compromissos-card-acionador" type="button" aria-label="Ver compromissos vencidos" aria-pressed={soVencidos} onClick={() => selecionarCard("VENCIDOS")} /><Metric compacto tom="alerta" label="Vencidos" valor={String(itens.filter(c => c.vencido).length)} detalhe="Com saldo pendente" icon={CalendarDays} tone="red" /></div>
-    </div>
+    <div className="dashboard-indicadores compromissos-indicadores">
+            <IndicadorFinanceiro label="A pagar" valorFormatado={brl(somarPendentes(itens, "PAGAR"))} detalhe="Saldo pendente" icon={ArrowUpRight} tom="pendente" ativo={situacoes.length === 1 && situacoes[0] === "PAGAR" && !soVencidos} onClick={() => selecionarCard("PAGAR")} />
+            <IndicadorFinanceiro label="A receber" valorFormatado={brl(somarPendentes(itens, "RECEBER"))} detalhe="Saldo pendente" icon={ArrowDownLeft} tom="entrada" ativo={situacoes.length === 1 && situacoes[0] === "RECEBER" && !soVencidos} onClick={() => selecionarCard("RECEBER")} />
+            <IndicadorFinanceiro label="Vencidos" valorFormatado={String(itens.filter(c => c.vencido).length)} detalhe="Com saldo pendente" icon={CalendarDays} tom="alerta" ativo={soVencidos} onClick={() => selecionarCard("VENCIDOS")} />
+          </div>
     <Panel tom="pendente" className="fin-painel compromissos-consulta mt-4 overflow-hidden">
       <div className="compromissos-controles">
         <div role="group" aria-label="Tipo de compromisso" className="compromissos-tipos">{(["PAGAR", "RECEBER"] as const).map(tipo => <ShadcnButton key={tipo} variant={situacoes.length === 1 && situacoes.includes(tipo) ? "default" : "ghost"} aria-pressed={situacoes.length === 1 && situacoes.includes(tipo)} onClick={() => selecionarTipo([tipo])}>{tipo === "PAGAR" ? "A pagar" : "A receber"}</ShadcnButton>)}</div>

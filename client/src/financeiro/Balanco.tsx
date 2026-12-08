@@ -12,7 +12,7 @@ import {
 } from "./balanco-calculos";
 import { BarraConsulta } from "./BarraConsulta";
 import { SkeletonListaFinanceira } from "./CarregamentoFinanceiro";
-import { brl, CabecalhoTabela, dataBR, Empty, ErrorBox, Metric, PageHeader, PaginaFinanceira, Paginacao, Panel, TabelaFinanceira, type ColunaTabela } from "./financeiro-ui";
+import { brl, CabecalhoTabela, dataBR, Empty, ErrorBox, PageHeader, PaginaFinanceira, Paginacao, Panel, TabelaFinanceira, type ColunaTabela } from "./financeiro-ui";
 import { filtrosDasColunas, type CampoConsulta } from "./FiltroColunaConsulta";
 import { TIPOS_TRANSACAO } from "./lib/parceiros";
 import { periodoInicial } from "./lib/periodo";
@@ -322,11 +322,10 @@ function ListaBalanco({ propriedadeId, podeAbrirOperacao, colunas, estado, edita
     {filtros.secao}
     {erro ? <ConsultaComFalha erro={erro} tentar={tentar} /> : !resumo ?
       <SkeletonListaFinanceira label="Carregando lançamentos do balanço" /> : <>
-        <div className="balanco-totais" aria-label="Totais do período" aria-live="polite">
-          <Metric compacto label="Recebido" valor={formatarTotalBalanco(recebido)} tom="entrada" icon={ArrowDownLeft} />
-          <Metric compacto label="Pago" valor={formatarTotalBalanco(pago)} tom="saida" icon={ArrowUpRight} />
-          <Metric compacto label="Resultado de caixa" valor={formatarTotalBalanco(resultadoCaixa, true)}
-            tom={resultadoCaixa < 0n ? "alerta" : "info"} icon={ArrowLeftRight} />
+        <div className="dashboard-indicadores balanco-indicadores balanco-totais" aria-label="Totais do período" aria-live="polite">
+          <IndicadorFinanceiro label="Recebido" valorFormatado={formatarTotalBalanco(recebido)} tom="entrada" icon={ArrowDownLeft} />
+          <IndicadorFinanceiro label="Pago" valorFormatado={formatarTotalBalanco(pago)} tom="saida" icon={ArrowUpRight} />
+          <IndicadorFinanceiro label="Resultado de caixa" valorFormatado={formatarTotalBalanco(resultadoCaixa, true)} tom={resultadoCaixa < 0n ? "alerta" : "info"} icon={ArrowLeftRight} />
         </div>
         {!!serie.length && <Panel className="fin-painel balanco-grafico">
           <div className="balanco-grafico-head">

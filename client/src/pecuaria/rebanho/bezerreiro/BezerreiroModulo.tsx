@@ -26,7 +26,7 @@ export function BezerreiroModulo({podeLancar,onSelecionarSitio}: {podeLancar:boo
   const consulta=useConsultaBezerreiro<Configuracao>('/configuracoes',sitio,revisao);
   function mudar(valores:Record<string,string>){const nova=new URL(location.href);for(const[k,v]of Object.entries(valores))if(v)nova.searchParams.set(k,v);else nova.searchParams.delete(k);void executarComGuardaNavegacao(()=>navegarPara(nova.pathname+nova.search));}
   function selecionar(id:string){void executarComGuardaNavegacao(()=>navegarPara(`/pecuaria/bezerreiro?aba=${id}`));}
-  return <div className="bezerreiro bez-modulo"><PageHeader titulo="Bezerreiro" acao={animalId?<div className="bez-acoes"><Button variant="outline" onClick={()=>selecionar('animais')}><ArrowLeft size={16} aria-hidden/>Animais</Button></div>:undefined}/><SubTabs variant="financeiro" ariaLabel="Rotinas do bezerreiro" tabs={rotinas} active={animalId?'animais':aba} onSelect={selecionar}/><div className="bez-superficie">
+  return <div className="bezerreiro bez-modulo"><PageHeader titulo="Bezerreiro" acao={animalId?<div className="bez-acoes"><Button variant="outline" onClick={()=>selecionar('animais')}><ArrowLeft size={16} aria-hidden/>Animais</Button></div>:undefined}/><SubTabs variant="financeiro" ariaLabel="Rotinas do bezerreiro" tabs={rotinas} active={animalId?'animais':aba} onSelect={selecionar}/><div className="bez-superficie" data-aberta={sitio!=null&&!animalId&&aba==='alimentacao'||undefined}>
     {sitio==null&&!animalId&&CONSOLIDAVEIS.includes(aba)
       // Consolidado (2+ sítios): Animais, Sanidade e Custos consultam todos os sítios; operação (Alimentação, Colostragem) segue por sítio.
       // Com um único sítio, o shell recebe esse sítio e a aba abre normalmente.
