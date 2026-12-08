@@ -1913,6 +1913,19 @@ describe("sítio da operação em \"Todos os sítios\"", () => {
     expect(pedidos).toEqual([2]);
   });
 
+  it("rascunho vazio do sítio padrão não dispensa a escolha; com conteúdo, retoma no sítio dele", () => {
+    guardarPropriedadesConhecidas(sitios);
+    setPropriedadeAtiva(null);
+    const vazio = { id: uid(7), versao: 1, updatedAt: "2026-12-08", documentos: [], propriedadeId: 1, dados: { operacao: { tipo: "COMPRA_ESTOQUE", itens: [{ descricao: "", quantidade: "1" }] } } };
+    const { unmount } = render(<FormOperacao config={config} rascunho={vazio as never} onSalvo={vi.fn()} />);
+    expect(screen.getByText(/Em qual sítio registrar esta operação/)).toBeTruthy();
+    unmount();
+    const preenchido = { ...vazio, dados: { operacao: { tipo: "COMPRA_ESTOQUE", descricao: "Compra de ração", itens: [] } } };
+    render(<FormOperacao config={config} rascunho={preenchido as never} onSalvo={vi.fn()} />);
+    expect(screen.queryByText(/Em qual sítio registrar esta operação/)).toBeNull();
+    expect(screen.getByTestId("sitio-operacao").textContent).toContain("Sede");
+  });
+
   it("com um sítio ativo mostra o formulário e diz em qual sítio grava", () => {
     guardarPropriedadesConhecidas(sitios);
     setPropriedadeAtiva(2);

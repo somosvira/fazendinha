@@ -47,6 +47,7 @@ import { navegarPara } from "../router";
 import { CaminhoOperacoes } from "./CaminhoOperacoes";
 import { codigoOperacao } from "../estoque/navegacao";
 import { RegistrandoEm, rotuloComSitio } from "../components/RegistrandoEm";
+import { rascunhoTemConteudo } from "./lib/rascunho";
 
 type Condicao = "A_VISTA" | "A_PRAZO" | "PARCIAL" | "SEM_EFEITO_FINANCEIRO";
 type ModoValor = "UNITARIO" | "TOTAL";
@@ -363,8 +364,10 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
   // Só pede o sítio quando o formulário abriu sem nenhum: trocar para "Todos os sítios"
   // no meio do preenchimento não troca o formulário pela escolha.
   const [abriuSemSitio] = useState(() => getPropriedadeAtiva() == null);
+  // Em "Todos os sítios" o rascunho vem do sítio padrão: só um rascunho com conteúdo (trabalho a
+  // retomar, com o sítio na faixa) dispensa a escolha. Vazio, abriria nesse sítio sem a pessoa ver.
   const escolherSitioOperacao = abriuSemSitio && sitiosDaFazenda.length >= 2 && sitioAtivoId == null
-    && !operacaoBase && !rascunho && !recuperacaoInicial && !atalhoAjuste && !modoCorrecao;
+    && !operacaoBase && !rascunhoTemConteudo(rascunho) && !recuperacaoInicial && !atalhoAjuste && !modoCorrecao;
   const semDestinoAtivo = !operacaoBase && (configOriginal.propriedadeIdDestino === null
     || (destinoInicial != null && configOriginal.modosPorPropriedade != null && !(destinoInicial in configOriginal.modosPorPropriedade)));
   useEffect(() => {

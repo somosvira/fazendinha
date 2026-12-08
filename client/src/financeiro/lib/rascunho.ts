@@ -51,6 +51,19 @@ export function resumoRascunho(rascunho: Pick<RascunhoOperacao, "dados" | "updat
   };
 }
 
+/** O rascunho tem algo que a pessoa preencheu (descrição, item, valor ou parceiro)? Um rascunho
+ *  só com os padrões do formulário não conta como trabalho a retomar. */
+export function rascunhoTemConteudo(rascunho: Pick<RascunhoOperacao, "dados" | "updatedAt"> | null | undefined): boolean {
+  if (!rascunho) return false;
+  const operacao = registro(rascunho.dados?.operacao);
+  const formulario = registro(rascunho.dados?.formulario);
+  const itens = Array.isArray(operacao?.itens) ? operacao.itens.map(registro).filter((item): item is Registro => !!item) : [];
+  const resumo = resumoRascunho(rascunho);
+  return resumo.titulo !== "Nova operação" || valorDoRascunho(operacao, formulario) > 0
+    || !!texto(operacao?.parceiroId) || !!texto(formulario?.parceiroId)
+    || itens.some((item) => !!texto(item.produtoId) || !!texto(item.produtoCatalogoId));
+}
+
 const inicioDoDia = (instante: number) => { const dia = new Date(instante); dia.setHours(0, 0, 0, 0); return dia.getTime(); };
 
 /** Quando o rascunho foi salvo, em linguagem de gente: "agora", "há 5 min", "ontem"… */
