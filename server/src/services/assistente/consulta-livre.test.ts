@@ -23,6 +23,8 @@ describe("consulta livre", () => {
   it("escopo segue a área e as permissões do usuário", () => {
     expect(escopoDoUsuario(ctx({ dono: true }))).toEqual({ pecuaria: true, estoque: true, financeiro: true, valores: true });
     expect(escopoDoUsuario(ctx({ areas: ["pecuaria"] }))).toEqual({ pecuaria: true, estoque: true, financeiro: false, valores: false });
+    // Ver valores sem a área Financeiro não libera valores (regra das telas).
+    expect(escopoDoUsuario(ctx({ areas: ["pecuaria"], flags: ["verValores"] }))).toMatchObject({ valores: false });
     // Financeiro sem ver salários fica de fora, como na consulta pronta.
     expect(escopoDoUsuario(ctx({ areas: ["financeiro"], abas: ["dashboard"], flags: ["verValores"] }))).toMatchObject({ financeiro: false, valores: true });
     expect(escopoDoUsuario(ctx({ areas: ["financeiro"], abas: ["dashboard"], flags: ["verValores", "verSalarios"] }))).toMatchObject({ financeiro: true });
