@@ -78,11 +78,11 @@ it("sem sítio e com um único sítio ativo, entrega esse sítio ao shell sem mo
 it("no consolidado com vários sítios orienta a escolha pela sidebar sem assumir um sítio",async()=>{
  history.replaceState(null,"","/pecuaria/leite?leiteSecao=historico");vi.mocked(listarPropriedades).mockResolvedValueOnce([{id:7,nome:"Principal",principal:true,ativo:true},{id:8,nome:"Outro",principal:false,ativo:true}] as never);
  escopoModulo.id=null;const selecionar=vi.fn();render(<LeiteModulo podeLancar podeFinanceiro onSelecionarSitio={selecionar}/>);
- await screen.findByRole("heading",{name:"Escolha um sítio na barra lateral"});
+ await screen.findByRole("heading",{name:"Escolha um sítio"});
  expect(selecionar).not.toHaveBeenCalled();expect(screen.queryByText(/Consulta de produção com/)).toBeNull();
 });
 it("no consolidado a Produção abre com os dados de todos os sítios, sem pedir sítio",()=>{
  escopoModulo.id=null;const selecionar=vi.fn();render(<LeiteModulo podeLancar podeFinanceiro podeExportar onSelecionarSitio={selecionar}/>);
  expect(screen.getByText("Consulta de produção com exportação")).toBeTruthy();
- expect(screen.queryByRole("heading",{name:"Escolha um sítio na barra lateral"})).toBeNull();expect(selecionar).not.toHaveBeenCalled();
+ expect(screen.queryByRole("heading",{name:"Escolha um sítio"})).toBeNull();expect(selecionar).not.toHaveBeenCalled();
 });

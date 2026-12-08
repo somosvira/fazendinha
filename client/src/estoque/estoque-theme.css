@@ -121,3 +121,6 @@
 .produto-ficha .produto-ficha-consumo-duracao{text-align:right;padding-left:20px;border-left:1px solid color-mix(in srgb,var(--primary) 18%,transparent)}
 .produto-ficha .produto-ficha-consumo-rotulo{font-size:14px;color:var(--muted-foreground)}
 @media(max-width:700px){.produto-ficha .produto-ficha-consumo{grid-template-columns:auto minmax(0,1fr);margin:0 16px 16px}.produto-ficha .produto-ficha-consumo-duracao{grid-column:1 / -1;text-align:left;padding-left:0;padding-top:12px;border-left:0;border-top:1px solid color-mix(in srgb,var(--primary) 18%,transparent)}}
+
+/* Resumo com os mesmos cards da Visão geral do Financeiro. */
+.estoque-indicadores{--espaco-indicadores:12px;margin-top:16px}

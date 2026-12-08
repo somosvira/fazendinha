@@ -141,8 +141,15 @@ async function fixarPrincipalUnica(id: number) {
 
 export async function criarPropriedade(input: PropriedadeInput): Promise<PropriedadeDTO> {
   if (await prisma.propriedade.findUnique({ where: { nome: input.nome } })) throw new PropriedadeError("NOME_DUPLICADO", `propriedade ${input.nome} já existe`);
-  const p = await prisma.propriedade.create({
-    data: { nome: input.nome, apelido: input.apelido, cidade: input.cidade, uf: input.uf?.toUpperCase(), principal: input.principal ?? false, ativo: input.ativo ?? true, ordem: input.ordem ?? 0 },
+  const p = await prisma.$transaction(async tx => {
+    // Com o estoque único o sítio novo já nasce no modo Gastos, como os demais.
+    const [{ modo }] = await tx.$queryRaw<{ modo: string }[]>`SELECT public.ler_modo_estoque_bloqueado()::text AS modo`;
+    return tx.propriedade.create({
+      data: {
+        nome: input.nome, apelido: input.apelido, cidade: input.cidade, uf: input.uf?.toUpperCase(), principal: input.principal ?? false,
+        ativo: input.ativo ?? true, ordem: input.ordem ?? 0, ...(modo === "UNICO" ? { modoFinanceiro: "GASTOS" as const } : {}),
+      },
+    });
   });
   if (input.principal) await fixarPrincipalUnica(p.id);
   return dto(p);
@@ -161,16 +168,39 @@ export async function editarPropriedade(id: number, input: PropriedadeInput): Pr
   return dto(p);
 }
 
-// Escopo de ESCRITA: id explícito no payload → header/query (site ativo) → principal.
+export const MENSAGEM_SITIO_OBRIGATORIO = "Escolha um sítio no seletor de sítio antes de registrar.";
+
+/** Leituras (GET/HEAD) podem cair num sítio padrão; gravações nunca adivinham o sítio. */
+const ehGravacao = (c: Context) => !["GET", "HEAD", "OPTIONS"].includes(c.req.method.toUpperCase());
+
+/**
+ * Sem sítio informado: com um único sítio ativo ele é o destino; com dois ou mais, a gravação
+ * é recusada em vez de cair no sítio principal sem o usuário ver. Sem sítio ativo (fazenda
+ * ainda sem cadastro), mantém o principal para não travar a fundação.
+ */
+async function sitioUnicoOuRecusa(c: Context): Promise<number | null> {
+  const ativos = await prisma.propriedade.findMany({ where: { ativo: true }, select: { id: true }, take: 2 });
+  if (ativos.length === 1) return ativos[0].id;
+  if (ativos.length >= 2 && ehGravacao(c)) throw new PropriedadeError("ESCOPO_INVALIDO", MENSAGEM_SITIO_OBRIGATORIO);
+  return null;
+}
+
+// Escopo de ESCRITA: id explícito no payload → header/query (sítio ativo) → único sítio ativo.
+// Com dois ou mais sítios ativos e nenhum informado, gravações são recusadas
+// (ESCOPO_INVALIDO). "PREFERIR_ATIVO" é para documentos do próprio usuário (rascunho da Nova
+// operação, relatórios financeiros), que seguem
+// o sítio padrão para continuar aparecendo em "Todos os sítios".
 export async function resolverEscopoEscrita(c: Context, explicitoId?: number | null, destino?: "ATIVO" | "PREFERIR_ATIVO"): Promise<number> {
   const raw = c.req.header("X-Propriedade-Id") ?? c.req.query("propriedadeId");
   const id = explicitoId ?? (raw ? parseEscopoIdHeader(raw) : null);
+  if (destino === "PREFERIR_ATIVO") return id ?? await propriedadeAtivaPadraoId() ?? propriedadePrincipalId();
   if (destino === "ATIVO") {
-    const ativo = id == null ? await propriedadeAtivaPadraoId() : (await prisma.propriedade.findFirst({ where: { id, ativo: true }, select: { id: true } }))?.id;
+    const ativo = id == null
+      ? await sitioUnicoOuRecusa(c) ?? await propriedadeAtivaPadraoId()
+      : (await prisma.propriedade.findFirst({ where: { id, ativo: true }, select: { id: true } }))?.id;
     if (ativo == null) throw new PropriedadeError("ESCOPO_INVALIDO", "Selecione um sítio ativo para continuar");
     return ativo;
   }
   if (id != null) return id;
-  if (destino === "PREFERIR_ATIVO") return await propriedadeAtivaPadraoId() ?? propriedadePrincipalId();
-  return propriedadePrincipalId();
+  return await sitioUnicoOuRecusa(c) ?? propriedadePrincipalId();
 }

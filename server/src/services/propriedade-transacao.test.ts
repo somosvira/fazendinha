@@ -46,6 +46,8 @@ it("usa o único sítio ativo na leitura mesmo quando a principal foi inativada"
 
 it("usa um sítio ativo para novas operações e preserva a principal histórica", async () => {
   propriedadePadrao.mockResolvedValueOnce({ id: 27 }).mockResolvedValueOnce({ id: 1 }).mockResolvedValueOnce({ id: 31 });
+  // Leituras sem sítio, com dois sítios ativos, continuam caindo no padrão.
+  ativos.mockResolvedValueOnce([{ id: 27 }, { id: 28 }]).mockResolvedValueOnce([{ id: 27 }, { id: 28 }]);
   const app = new Hono()
     .get("/operacao", async c => c.json(await resolverEscopoEscrita(c, undefined, "ATIVO")))
     .get("/historico", async c => c.json(await resolverEscopoEscrita(c)));
@@ -58,6 +60,7 @@ it("usa um sítio ativo para novas operações e preserva a principal histórica
 
 it("recusa continuar uma nova gravação quando o sítio fixado foi inativado ou não há sítio ativo", async () => {
   propriedadePadrao.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+  ativos.mockResolvedValueOnce([]);
   const erros: unknown[] = [];
   const app = new Hono()
     .get("/operacao", async c => c.json(await resolverEscopoEscrita(c, undefined, "ATIVO")))
@@ -66,4 +69,35 @@ it("recusa continuar uma nova gravação quando o sítio fixado foi inativado ou
   expect(propriedadePadrao).toHaveBeenCalledWith({ where: { id: 27, ativo: true }, select: { id: true } });
   expect((await app.request("/operacao")).status).toBe(422);
   expect(erros).toEqual(Array.from({ length: 2 }, () => expect.objectContaining({ code: "ESCOPO_INVALIDO", message: "Selecione um sítio ativo para continuar" })));
+});
+
+describe("gravação sem sítio informado", () => {
+  const app = () => new Hono()
+    .post("/operacao", async c => c.json(await resolverEscopoEscrita(c, undefined, "ATIVO")))
+    .post("/registro", async c => c.json(await resolverEscopoEscrita(c)))
+    .put("/rascunho", async c => c.json(await resolverEscopoEscrita(c, undefined, "PREFERIR_ATIVO")))
+    .onError((erro, c) => c.json({ code: (erro as { code?: string }).code, error: erro.message }, 422));
+
+  it.each(["/operacao", "/registro"])("com dois sítios ativos recusa %s em vez de cair na principal", async (rota) => {
+    ativos.mockResolvedValueOnce([{ id: 27 }, { id: 28 }]);
+    const resposta = await app().request(rota, { method: "POST" });
+    expect(resposta.status).toBe(422);
+    expect(await resposta.json()).toEqual({ code: "ESCOPO_INVALIDO", error: "Escolha um sítio no seletor de sítio antes de registrar." });
+  });
+
+  it.each(["/operacao", "/registro"])("com um único sítio ativo grava nele em %s", async (rota) => {
+    ativos.mockResolvedValueOnce([{ id: 28 }]);
+    expect(await (await app().request(rota, { method: "POST" })).json()).toBe(28);
+  });
+
+  it("com o sítio no cabeçalho grava nele sem consultar os demais", async () => {
+    ativos.mockClear();
+    expect(await (await app().request("/registro", { method: "POST", headers: { "X-Propriedade-Id": "28" } })).json()).toBe(28);
+    expect(ativos).not.toHaveBeenCalled();
+  });
+
+  it("o rascunho pessoal continua no sítio padrão", async () => {
+    propriedadePadrao.mockResolvedValueOnce({ id: 27 });
+    expect(await (await app().request("/rascunho", { method: "PUT" })).json()).toBe(27);
+  });
 });

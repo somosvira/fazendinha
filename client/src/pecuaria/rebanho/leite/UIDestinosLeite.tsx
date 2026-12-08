@@ -171,7 +171,7 @@ export function DestinosLeite({ podeLancar: podeLancarPerfil, aoMudou }: { podeL
           }}
         />
       ) : consolidado && podeLancarPerfil ? (
-        <p className="text-sm text-ink-3">Para registrar um fornecimento, escolha um sítio na barra lateral.</p>
+        <p className="text-sm text-ink-3">Para registrar um fornecimento, escolha um sítio no seletor de sítio.</p>
       ) : !podeLancar ? (
         <p>
           Acesso de consulta. Os destinos registrados permanecem disponíveis no

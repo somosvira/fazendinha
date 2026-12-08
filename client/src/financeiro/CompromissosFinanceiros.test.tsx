@@ -133,7 +133,7 @@ it("combina situações e filtra vencimentos somente na listagem, mantendo os ca
   ]);
   const { container } = render(<CompromissosFinanceiros onNav={vi.fn()} podeLancar={false} />);
   const tabela = within(await screen.findByRole("table", { name: "Compromissos financeiros" }));
-  const cards = [...container.querySelectorAll("section.fin-indicador")].map(c => c.textContent);
+  const cards = [...container.querySelectorAll(".compromissos-indicadores .fin-indicador")].map(c => c.textContent);
   expect(cards).toHaveLength(3);
   expect(cards[0]).toContain("300,00");
   expect(cards[1]).toContain("70,00");
@@ -151,7 +151,7 @@ it("combina situações e filtra vencimentos somente na listagem, mantendo os ca
   fireEvent.click(screen.getByRole("button", { name: /Período de vencimento/ }));
   fireEvent.click(screen.getByRole("button", { name: "Todo o período" }));
   expect(tabela.getByText("Custeio outubro")).toBeTruthy();
-  expect([...container.querySelectorAll("section.fin-indicador")].map(c => c.textContent)).toEqual(cards);
+  expect([...container.querySelectorAll(".compromissos-indicadores .fin-indicador")].map(c => c.textContent)).toEqual(cards);
   expect(listarCompromissos).toHaveBeenCalledTimes(1);
 });
 
@@ -204,12 +204,12 @@ it("sincroniza cards e seletor de tipo, sem somar entradas e saídas", async () 
   const tabela = within(await screen.findByRole("table", { name: "Compromissos financeiros" }));
   expect(tabela.queryByText("Receita atrasada")).toBeNull();
   expect(tabela.queryByText("Despesa cancelada")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Ver compromissos a receber" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ver a receber" }));
   expect(screen.getByRole("button", { name: "A receber" }).getAttribute("aria-pressed")).toBe("true");
   expect(tabela.getByText("Receita atrasada")).toBeTruthy();
   expect(tabela.queryByText("Despesa atrasada")).toBeNull();
   expect(screen.getByText("Total a receber").parentElement?.textContent).toContain("70,00");
-  fireEvent.click(screen.getByRole("button", { name: "Ver compromissos a pagar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ver a pagar" }));
   expect(screen.getByRole("button", { name: "A pagar" }).getAttribute("aria-pressed")).toBe("true");
   expect(tabela.getByText("Despesa futura")).toBeTruthy();
   expect(screen.getByText("Total a pagar").parentElement?.textContent).toContain("300,00");
@@ -220,7 +220,7 @@ it("o card de vencidos filtra os dois tipos e mantém os totais separados", asyn
   vi.mocked(listarCompromissos).mockResolvedValue(compromissosSelecao);
   render(<CompromissosFinanceiros onNav={vi.fn()} podeLancar={false} />);
   const tabela = within(await screen.findByRole("table", { name: "Compromissos financeiros" }));
-  fireEvent.click(screen.getByRole("button", { name: "Ver compromissos vencidos" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ver vencidos" }));
   expect(tabela.getByText("Despesa atrasada")).toBeTruthy();
   expect(tabela.getByText("Receita atrasada")).toBeTruthy();
   expect(tabela.queryByText("Despesa futura")).toBeNull();

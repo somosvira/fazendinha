@@ -1,18 +1,4 @@
-.compromissos-indicadores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
-.compromissos-indicador { position: relative; min-width: 0; border-radius: 10px; }
-.compromissos-card-acionador { position: absolute; inset: 0; z-index: 1; width: 100%; border-radius: inherit; cursor: pointer; }
-.compromissos-card-acionador:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
-:root .compromissos-indicadores .fin-indicador { height: 100%; border-radius: 10px; transition: background-color 120ms, border-color 120ms; }
-:root .compromissos-indicador:has(> button:hover) .fin-indicador { background: var(--fin-filter-bg); border-color: var(--fin-filter-border); }
-:root .compromissos-indicador:has(> button[aria-pressed=true]) .fin-indicador { background: var(--card); border-color: var(--primary); }
-:root .compromissos-indicador:first-child .fin-metric-icone { background: var(--fin-warning-bg); }
-:root .compromissos-indicador:first-child .fin-metric-icone svg { color: var(--warn); }
-:root .compromissos-indicador:nth-child(2) .fin-metric-icone { background: var(--fin-positive-bg); }
-:root .compromissos-indicador:nth-child(2) .fin-metric-icone svg { color: var(--fin-status-positive-text); }
-:root .financeiro-colorido .compromissos-indicadores .compromissos-indicador-vencidos .fin-indicador { border-color: var(--campo-atraso-linha); background: var(--card); }
-:root .financeiro-colorido .compromissos-indicadores .compromissos-indicador-vencidos .fin-metric-icone { background: var(--fin-status-danger-bg); }
-:root .financeiro-colorido .compromissos-indicadores .compromissos-indicador-vencidos .fin-metric-icone svg { color: var(--fin-status-danger-text); }
-:root .financeiro-colorido .compromissos-indicadores .compromissos-indicador-vencidos:has(> button:is(:hover,[aria-pressed=true])) .fin-indicador { background: var(--fin-danger-bg); border-color: var(--fin-status-danger-text); }
+.compromissos-indicadores { --espaco-indicadores: 12px; margin-top: 16px; }
 .compromissos-controles { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 18px; border-bottom: 1px solid var(--border); }
 .compromissos-tipos { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
 .compromissos-tipos > button { min-width: 110px; }
@@ -36,8 +22,6 @@
 :root .compromissos-consulta .fin-lista-movel-item.compromisso-vencido { background: var(--fin-danger-bg); }
 .compromissos-consulta .fin-tabela [data-fin-acoes] button { font-size: 13px; padding-inline: 12px; }
 @media (max-width: 700px) {
-  .compromissos-indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .compromissos-indicador:last-child { grid-column: 1 / -1; }
   .compromissos-controles { padding: 16px; }
   .compromissos-tipos { flex: 1; }
   .compromissos-tipos > button { flex: 1; min-width: 0; }

@@ -143,7 +143,7 @@ export function ResumoCustoModelo({
             )
           ) : (
             <>
-              <p>{dados.componentesPendentes} componentes não apurados · {dados.escopo?.tipo === "CONSOLIDADO" ? "Consolidado" : "Sítio selecionado"}</p>
+              <p>{dados.componentesPendentes} componentes não apurados · {dados.escopo?.tipo === "CONSOLIDADO" ? "Todos os sítios" : "Sítio selecionado"}</p>
               <div className="protocolo-tabela-padrao">
                 <TabelaFinanceira compacta rotulo="Referências do modelo" itens={dados.referencias.itens.map((r, i) => ({ r, i }))} chaveDe={({ r, i }) => `${r.descricao}:${r.natureza}:${i}`} colunas={[
                   { chave: "procedimento", titulo: "Procedimento", principal: true, larguraMinima: 200, celula: ({ r }) => r.descricao },

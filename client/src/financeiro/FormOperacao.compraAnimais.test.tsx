@@ -547,7 +547,7 @@ describe("compra de animais: envio e rascunho", () => {
     ]);
     simularApi();
     montar();
-    expect(await screen.findByText(/Selecione uma fazenda no seletor do topo/)).toBeTruthy();
+    expect(await screen.findByText(/Escolha um sítio no seletor de sítio/)).toBeTruthy();
     expect((screen.getByRole("button", { name: "Adicionar animal" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

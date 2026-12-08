@@ -38,6 +38,19 @@ export async function travarConfiguracaoEstoqueTx(tx: Pick<Prisma.TransactionCli
   await tx.$executeRaw`SELECT public.travar_modo_estoque()`;
 }
 
+/** Com o estoque único a fazenda opera como uma só: o financeiro de todo sítio usa o modo Gastos. */
+async function passarSitiosParaGastos(tx: Prisma.TransactionClient, usuarioId: number | null) {
+  const emContas = await tx.propriedade.findMany({ where: { modoFinanceiro: "CONTAS" }, select: { id: true, bancosReferencia: true }, orderBy: { id: "asc" } });
+  if (!emContas.length) return;
+  await tx.propriedade.updateMany({ where: { id: { in: emContas.map(sitio => sitio.id) } }, data: { modoFinanceiro: "GASTOS" } });
+  for (const sitio of emContas) {
+    await auditar(tx, {
+      entidade: "Propriedade", entidadeId: String(sitio.id), acao: "CONFIGURACAO_FINANCEIRA_ATUALIZADA", usuarioId,
+      antes: { modo: "CONTAS", bancos: sitio.bancosReferencia }, depois: { modo: "GASTOS", bancos: sitio.bancosReferencia },
+    });
+  }
+}
+
 export function alterarConfiguracaoEstoque(input: z.infer<typeof configuracaoEstoqueSchema>, usuarioId: number | null) {
   return prisma.$transaction(async tx => {
     await tx.$executeRaw`SELECT id FROM public."ConfiguracaoEstoque" WHERE id=1 FOR NO KEY UPDATE`;
@@ -53,6 +66,7 @@ export function alterarConfiguracaoEstoque(input: z.infer<typeof configuracaoEst
     const gravada = await tx.configuracaoEstoque.update({ where: { id: 1 }, data: { modo: input.modo, versao: { increment: 1 } } });
     const depois = { modo: gravada.modo, versao: String(gravada.versao), impedimentos: [] };
     await auditar(tx, { entidade: "ConfiguracaoEstoque", entidadeId: "1", acao: "MODO_ESTOQUE_ATUALIZADO", usuarioId, antes, depois });
+    if (gravada.modo === "UNICO") await passarSitiosParaGastos(tx, usuarioId);
     return depois;
   }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
 }

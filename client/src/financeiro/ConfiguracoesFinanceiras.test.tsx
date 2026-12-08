@@ -165,7 +165,7 @@ describe("ConfiguracoesFinanceiras — contas", () => {
     const modal = within(await screen.findByRole("dialog", { name: "Conta semelhante encontrada" }));
     fireEvent.click(modal.getByRole("switch"));
     fireEvent.click(modal.getByRole("button", { name: "Reativar mesmo assim" }));
-    await waitFor(() => expect(atualizarConta).toHaveBeenLastCalledWith(uid(2), { ativo: true, confirmacaoContaSemelhante: "reativacao" }));
+    await waitFor(() => expect(atualizarConta).toHaveBeenLastCalledWith(uid(2), { ativo: true, confirmacaoContaSemelhante: "reativacao" }, undefined));
   });
 
   it("mantém o nome livre no rascunho e remove o ISPB anterior ao salvar", async () => {
@@ -189,7 +189,7 @@ describe("ConfiguracoesFinanceiras — contas", () => {
     fireEvent.click(aviso.getByRole("button", { name: "Continuar editando" }));
     expect(campo.value).toBe("Cooperativa de teste");
     fireEvent.click(within(painel).getByRole("button", { name: "Salvar conta" }));
-    await waitFor(() => expect(atualizarConta).toHaveBeenCalledWith(uid(1), expect.objectContaining({ instituicao: "Cooperativa de teste", instituicaoIspb: null })));
+    await waitFor(() => expect(atualizarConta).toHaveBeenCalledWith(uid(1), expect.objectContaining({ instituicao: "Cooperativa de teste", instituicaoIspb: null }), undefined));
   });
 
   it("mostra instituição em coluna e deixa o valor de abertura apenas nos detalhes", async () => {
@@ -352,7 +352,7 @@ describe("ConfiguracoesFinanceiras — contas", () => {
     expect(within(painel).getByText(/já possui movimentos/)).toBeTruthy();
     await alterarControle(within(painel).getByLabelText("Nome de exibição"), { target: { value: "Banco BB" } });
     fireEvent.click(within(painel).getByRole("button", { name: "Salvar conta" }));
-    await waitFor(() => expect(atualizarConta).toHaveBeenCalledWith(uid(1), { nome: "Banco BB" }));
+    await waitFor(() => expect(atualizarConta).toHaveBeenCalledWith(uid(1), { nome: "Banco BB" }, undefined));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
@@ -372,15 +372,15 @@ describe("ConfiguracoesFinanceiras — contas", () => {
   it("desativar pede confirmação e reativar não", async () => {
     await montar();
     fireEvent.click(primeiro("button", "Reativar Gaveta"));
-    await waitFor(() => expect(atualizarConta).toHaveBeenCalledWith(uid(2), { ativo: true }));
+    await waitFor(() => expect(atualizarConta).toHaveBeenCalledWith(uid(2), { ativo: true }, undefined));
     expect(screen.queryByRole("heading", { name: /Desativar/ })).toBeNull();
 
     fireEvent.click(primeiro("button", "Desativar Banco principal"));
     expect(await screen.findByRole("heading", { name: "Desativar Banco principal?" })).toBeTruthy();
     expect(screen.getByText(/extrato e todos os movimentos continuam/)).toBeTruthy();
-    expect(atualizarConta).not.toHaveBeenCalledWith(uid(1), { ativo: false });
+    expect(atualizarConta).not.toHaveBeenCalledWith(uid(1), { ativo: false }, undefined);
     fireEvent.click(screen.getByRole("button", { name: "Desativar" }));
-    await waitFor(() => expect(atualizarConta).toHaveBeenCalledWith(uid(1), { ativo: false }));
+    await waitFor(() => expect(atualizarConta).toHaveBeenCalledWith(uid(1), { ativo: false }, undefined));
     await waitFor(() => expect(obterConfiguracoesFinanceiras).toHaveBeenCalledTimes(3));
   });
 });

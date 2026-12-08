@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { SELECT } from "@/financeiro/CamposOperacao";
 import { ErrorBox, Panel } from "@/financeiro/financeiro-ui";
 import { SelectCampo } from "@/financeiro/SelectCampo";
+import { EVENTO_CONFIGURACAO_GASTOS } from "@/financeiro/novo-api";
 import { ApiError, salvarConfiguracaoEstoque, type ModoEstoque } from "./api";
 import { useConfiguracaoEstoque } from "./useConfiguracaoEstoque";
 
@@ -38,6 +39,8 @@ export function ConfiguracaoEstoqueFazenda({ podeEditar, onSalvo }: { podeEditar
     try {
       const atualizado = await salvarConfiguracaoEstoque(modo, dados.versao);
       setDados(atualizado);
+      // O estoque único passa todos os sítios para o modo Gastos: o app reconfere os modos.
+      if (atualizado.modo === "UNICO") window.dispatchEvent(new CustomEvent(EVENTO_CONFIGURACAO_GASTOS));
       onSalvo?.();
       setEscolha(null);
       toast.success(atualizado.modo === "UNICO" ? "Estoque único ativado para todos os sítios." : "Estoque por sítio ativado.");
@@ -93,7 +96,7 @@ export function ConfiguracaoEstoqueFazenda({ podeEditar, onSalvo }: { podeEditar
       title={unico ? "Usar estoque único em todos os sítios?" : "Separar o estoque por sítio?"}
       message={<div className="space-y-3">
         <p>{unico ? "Todos os sítios passarão a usar um saldo comum por produto." : "Cada sítio passará a controlar seus próprios saldos."}</p>
-        <p>{unico ? "O modo de operação passa a valer para a fazenda toda." : "Cada operação continua vinculada ao seu sítio e ao modo de operação escolhido nele."}</p>
+        <p>{unico ? "O financeiro de todos os sítios passa a usar o modo Gastos." : "Cada operação continua vinculada ao seu sítio e ao modo de operação escolhido nele."}</p>
         <p>Depois da primeira movimentação de estoque, esta escolha fica bloqueada.</p>
       </div>}
       cancelLabel="Voltar"

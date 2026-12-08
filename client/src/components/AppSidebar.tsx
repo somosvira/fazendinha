@@ -20,7 +20,6 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { TerranoSymbol } from "./TerranoLogo";
 import { VacaIcon } from "./icons/VacaIcon";
 import { BezerroIcon } from "./icons/BezerroIcon";
-import { SidebarFarmPicker } from "./FarmPicker";
 import { temAcessoArea, temAcessoEstoque } from "@/lib/areas";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { quandoSalvo, type ResumoRascunho } from "@/financeiro/lib/rascunho";
@@ -368,9 +367,6 @@ export function AppSidebar({
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} className="h-[18px] w-[18px]" aria-hidden><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>{colapsada ? <path d="m13 9 3 3-3 3"/> : <path d="m16 9-3 3 3 3"/>}</svg>
             </Button>
           </div>
-        </div>
-        <div className="mt-3.5 min-[901px]:max-[1101px]:mt-1.5 [.side-collapsed_&]:mt-1.5">
-          <SidebarFarmPicker propAtiva={propAtiva} onTrocarProp={onTrocarProp} onGerenciar={isAdmin ? () => nav("sitios") : undefined} />
         </div>
       </div>
     </div>

@@ -1,7 +1,8 @@
-import { Syringe, Wallet } from "lucide-react";
+import { Milk, Syringe, Tag, Wallet } from "lucide-react";
+import { IndicadorFinanceiro } from "@/financeiro/DashboardResumo";
+import "@/financeiro/dashboard-grid.css";
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { DatePicker } from '@/components/DatePicker';
 import { BuscaLista } from '@/components/BuscaLista';
 import { BarraConsulta } from '@/financeiro/BarraConsulta';
 import { PeriodoFinanceiroControl } from '@/financeiro/PeriodoFinanceiroControl';
@@ -17,7 +18,6 @@ import { dinheiro, litros } from './modelo';
 import { EstadoConsulta, ModalBezerreiro, PaginacaoBezerreiro, useConsultaBezerreiro } from './ui';
 import type { CustoBezerreiro, FatoSanidade, Pagina, Participacao } from './types';
 import { ICONES_TABELA } from "../../../components/iconesTabela";
-export function PeriodoBezerreiro({params,mudar}: {params:URLSearchParams;mudar:(v:Record<string,string>)=>void}) {return <div className="bez-contexto"><label>De<DatePicker value={params.get('de')??''} onChange={v=>mudar({de:v,pagina:''})}/></label><label>Até<DatePicker value={params.get('ate')??''} onChange={v=>mudar({ate:v,pagina:''})}/></label></div>;}
 /** Em Consolidado, abrir um bezerro passa a sidebar para o sítio dele, como na aba Animais. */
 function abrirBezerro(animalId:string,propriedadeId:number|undefined,aoSelecionarSitio?:(id:number)=>void){if(aoSelecionarSitio&&propriedadeId!=null)aoSelecionarSitio(propriedadeId);navegarPara(`/pecuaria/bezerreiro/animais/${animalId}`);}
 export function CustosBezerreiro({sitio,params,mudar,revisao,aoSelecionarSitio}: {aoSelecionarSitio?:(id:number)=>void;sitio:number|null;params:URLSearchParams;mudar:(v:Record<string,string>)=>void;revisao:number}) {
@@ -37,22 +37,17 @@ export function CustosBezerreiro({sitio,params,mudar,revisao,aoSelecionarSitio}:
           {oculto ? 'Valores ocultos por permissão' : dados.cobertura === 'COMPLETA' ? 'Cobertura completa' : 'Cobertura parcial'}
         </span>}
       </div>
-      <PeriodoBezerreiro params={params} mudar={mudar} />
+      <PeriodoFinanceiroControl inicio={params.get('de') ?? ''} fim={params.get('ate') ?? ''}
+        allowAll showIcon label="Período" onChange={({ inicio, fim }) => mudar({ de: inicio, ate: fim, pagina: '' })} />
     </header>
     <EstadoConsulta {...consulta} carregando={!dados}>
       {dados && <>
-        <dl className="bez-indicadores">
-          <div><dt>Alimentação · custo conhecido</dt><dd>{valor(dados.alimentacao.custoConhecido)}</dd></div>
-          <div>
-            <dt>Custo completo</dt><dd>{valor(dados.custoCompleto)}</dd>
-            {!oculto && dados.alimentacao.pendencias > 0 &&
-              <small className="bez-subtexto">{coberturaRegistro(dados.alimentacao.pendencias)} de alimentação</small>}
-          </div>
-          <div>
-            <dt>Referência comercial do leite</dt><dd>{valor(dados.alimentacao.referenciaR07)}</dd>
-            <small className="bez-subtexto">Valor separado do custo da alimentação</small>
-          </div>
-        </dl>
+        <div className="dashboard-indicadores bez-cards">
+          <IndicadorFinanceiro label="Alimentação · custo conhecido" valorFormatado={valor(dados.alimentacao.custoConhecido)} icon={Milk} tom="saida" />
+          <IndicadorFinanceiro label="Custo completo" valorFormatado={valor(dados.custoCompleto)} icon={Wallet} tom="saida"
+            detalhe={!oculto && dados.alimentacao.pendencias > 0 ? `${coberturaRegistro(dados.alimentacao.pendencias)} de alimentação` : undefined} />
+          <IndicadorFinanceiro label="Referência comercial do leite" valorFormatado={valor(dados.alimentacao.referenciaR07)} icon={Tag} tom="neutro" detalhe="Valor separado do custo da alimentação" />
+        </div>
         <section>
           <h3>Componentes de custo</h3>
           <ListaBezerreiro icone={ICONES_TABELA.valor} rotulo="Componentes de custo do bezerreiro" itens={[

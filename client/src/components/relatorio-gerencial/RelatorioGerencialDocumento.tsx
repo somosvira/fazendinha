@@ -210,7 +210,7 @@ function renderSecao(id: SecaoId, dto: RelatorioGerencialDTO): ReactNode {
 
 export const RelatorioGerencialDocumento = forwardRef<HTMLDivElement, { dto: RelatorioGerencialDTO; template: TemplateRelatorio }>(
   function RelatorioGerencialDocumento({ dto, template }, ref) {
-    const escopo = dto.meta.propriedade?.nome ?? "Consolidado (todas as propriedades)";
+    const escopo = dto.meta.propriedade?.nome ?? "Todos os sítios";
     const periodo = `${dataBR(dto.meta.periodo.inicio)} a ${dataBR(dto.meta.periodo.fim)}`;
     const regime = `Regime: ${ROTULO_REGIME[dto.meta.regime]}`;
     return (

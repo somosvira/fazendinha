@@ -4,3 +4,4 @@
 .escolher-sitio-sidebar>button{margin-top:6px}
 .escolher-sitio-simbolo{height:48px;width:48px;display:grid;place-items:center;background:var(--muted);color:var(--muted-foreground);border-radius:12px}
 @media(max-width:700px){.escolher-sitio-sidebar{padding:28px 8px;min-height:200px}}
+.escolher-sitio-opcoes{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:6px}

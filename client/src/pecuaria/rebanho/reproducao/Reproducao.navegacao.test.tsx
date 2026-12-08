@@ -64,14 +64,14 @@ it.each([["partos", "Partos do sítio"], ["indicadores", "Indicadores do sítio"
   window.history.replaceState(null, "", `/pecuaria/reproducao?rotina=${rotina}`);
   render(<Reproducao podeLancar />);
   expect((await screen.findByText(new RegExp(texto))).textContent?.trim()).toBe(texto);
-  expect(screen.queryByRole("heading", { name: "Escolha um sítio na barra lateral" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Escolha um sítio" })).toBeNull();
   expect(screen.queryByLabelText("Sítio da consulta")).toBeNull();
 });
 it("consolidado orienta a escolha do sítio pela sidebar nas rotinas de operação", async () => {
   setPropriedadeAtiva(null);
   window.history.replaceState(null, "", "/pecuaria/reproducao?rotina=geral");
   render(<Reproducao podeLancar />);
-  await screen.findByRole("heading", { name: "Escolha um sítio na barra lateral" });
+  await screen.findByRole("heading", { name: "Escolha um sítio" });
   expect(screen.queryByText(/Visão geral operacional/)).toBeNull();
   expect(obterReproducao).not.toHaveBeenCalled();
 });

@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import { useColunaSitio } from "../components/colunaSitio";
 import { ChevronDown, ChevronRight, Landmark, ClipboardCheck } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,21 +14,23 @@ export function resumoVencidos(itens: Compromisso[], tipo: Compromisso["tipo"]) 
   return `Vencido: ${brl(centavos / 100)} · ${vencidos.length} ${vencidos.length === 1 ? "item" : "itens"}`;
 }
 
-export function IndicadorFinanceiro({ label, valor, detalhe, icon: Icon, alerta = false, href, onClick, tom = "info", className = "" }: {
-  label: string; valor: string; detalhe: string; icon: LucideIcon; alerta?: boolean; href?: string; onClick?: () => void; tom?: TomFinanceiro; className?: string;
+export function IndicadorFinanceiro({ label, valor, valorFormatado, detalhe, icon: Icon, alerta = false, href, onClick, tom = "info", className = "", ativo }: {
+  ativo?: boolean; label: string; valor?: string; valorFormatado?: string; detalhe?: string; icon: LucideIcon; alerta?: boolean; href?: string; onClick?: () => void; tom?: TomFinanceiro; className?: string;
 }) {
-  const card = <Card data-fin-tom={tom} className={`fin-indicador dashboard-indicador w-full text-left h-full @container min-w-0 gap-1 rounded-lg border-border p-3 shadow-none ${href || onClick ? "" : className}`}>
+  const texto = valorFormatado ?? brl(valor);
+  const card = <Card data-fin-tom={tom} className={`fin-indicador dashboard-indicador w-full text-left h-full @container min-w-0 gap-1 rounded-lg border-border p-3 shadow-none ${ativo ? "border-primary" : ""} ${href || onClick ? "" : className}`}>
     <div className="flex items-center gap-2 text-sm text-muted-foreground"><Icon size={16} aria-hidden="true" />{label}{(href || onClick) && <ChevronRight className="ml-auto" size={14} aria-hidden="true" />}</div>
-    <strong className="whitespace-nowrap font-sans leading-tight tabular-nums" style={tamanhoValorDestaque(brl(valor), 12, 26)}>{brl(valor)}</strong>
-    <p className={`text-xs ${alerta ? "text-destructive" : "text-muted-foreground"}`}>{detalhe}</p>
+    <strong className="whitespace-nowrap font-sans leading-tight tabular-nums" style={tamanhoValorDestaque(texto, 12, 26)}>{texto}</strong>
+    {detalhe && <p className={`text-xs ${alerta ? "text-destructive" : "text-muted-foreground"}`}>{detalhe}</p>}
   </Card>;
-  return onClick ? <Button variant="ghost" aria-label={`Ver ${label.toLocaleLowerCase("pt-BR")}`} onClick={onClick} className={`h-auto min-w-0 w-full whitespace-normal p-0 text-left ${className}`}>{card}</Button> : href ? <a href={href} aria-label={`Ver ${label.toLocaleLowerCase("pt-BR")}`} className={`min-w-0 rounded-lg outline-none transition hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring ${className}`} onClick={event => { if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); navegarPara(href); } }}>{card}</a> : card;
+  return onClick ? <Button variant="ghost" aria-label={`Ver ${label.toLocaleLowerCase("pt-BR")}`} aria-pressed={ativo} onClick={onClick} className={`h-auto min-w-0 w-full whitespace-normal p-0 text-left ${className}`}>{card}</Button> : href ? <a href={href} aria-label={`Ver ${label.toLocaleLowerCase("pt-BR")}`} className={`min-w-0 rounded-lg outline-none transition hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring ${className}`} onClick={event => { if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); navegarPara(href); } }}>{card}</a> : card;
 }
 
 function ListaContas({ contas, onAbrir }: { contas: Conta[]; onAbrir: (conta: Conta) => void }) {
+  const colunaSitio = useColunaSitio();
   return <ul className="divide-y divide-border">{contas.map(conta => <li key={conta.id}>
     <Button variant="ghost" onClick={() => onAbrir(conta)} className="h-auto w-full justify-between gap-3 whitespace-normal rounded-none px-4 py-3 text-left">
-      <span className="flex min-w-0 items-center gap-2">{conta.tipo === "BANCO" ? <Landmark aria-hidden="true" /> : <ClipboardCheck aria-hidden="true" />}<span className="min-w-0 break-words">{conta.nome}</span></span>
+      <span className="flex min-w-0 items-center gap-2">{conta.tipo === "BANCO" ? <Landmark aria-hidden="true" /> : <ClipboardCheck aria-hidden="true" />}<span className="min-w-0 break-words">{conta.nome}{colunaSitio.mostrar && conta.propriedadeId != null && <span className="block text-sm font-normal text-muted-foreground">{colunaSitio.nome(conta.propriedadeId)}</span>}</span></span>
       <strong className={`shrink-0 tabular-nums ${Number(conta.saldoAtual) < 0 ? "text-destructive" : "fin-valor"}`}>{brl(conta.saldoAtual)}</strong>
     </Button>
   </li>)}</ul>;

@@ -8,7 +8,7 @@ import { useBuscaUrl } from "../lib/useBuscaUrl";
  * As CONSTANTES de UI (ABAS/FLAGS/PAPEIS) continuam vindo de data/acessos. */
 
 import { useEffect, useState } from "react";
-import { Check, Circle, CircleCheck, Search, ShieldCheck, UserPlus, Users, TriangleAlert } from "lucide-react";
+import { Check, Circle, CircleCheck, Mail, Search, ShieldCheck, UserCheck, UserPlus, UserX, Users, TriangleAlert } from "lucide-react";
 import "./acessos.css";
 import { ABAS, AREAS, FLAGS, PAPEIS } from "../data/acessos";
 import {
@@ -21,7 +21,9 @@ import {
 import type { UsuarioSessao } from "../lib/auth";
 import { useToast } from "./Toast";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { Button, Destaques, Modal, PaginaFinanceira } from "../financeiro/financeiro-ui";
+import { Button, Modal, PaginaFinanceira } from "../financeiro/financeiro-ui";
+import { IndicadorFinanceiro } from "../financeiro/DashboardResumo";
+import "../financeiro/dashboard-grid.css";
 import { EsqueletoTabela } from "./Esqueleto";
 
 /* validação simples de email (suficiente p/ feedback antes do envio real) */
@@ -492,6 +494,7 @@ export function Acessos() {
   const sel = users.find((u) => u.id === selId) ?? null;
   const ativos = users.filter((u) => u.status === "ATIVO").length;
   const pendentes = users.filter((u) => u.status === "PENDENTE").length;
+  const inativos = users.filter((u) => u.status === "INATIVO").length;
 
   const updateUser = async (next: UsuarioSessao) => {
     if (salvando) return;
@@ -557,11 +560,18 @@ export function Acessos() {
       )}
       <div className="acessos-layout mt-5">
         <section className="acessos-equipe" aria-label="Equipe e convidados">
-          <div className="acessos-equipe-cabecalho">
-            <div className="acessos-equipe-titulo"><h2><Users size={18} aria-hidden="true" />Equipe e convidados</h2><Button onClick={() => setShowInvite(true)}><UserPlus size={16} /> Convidar pessoa</Button></div>
-            {carregando ? <p>Consultando acessos…</p> : <Destaques itens={[{valor:ativos,rotulo:ativos===1?"ativo":"ativos"},{valor:pendentes,rotulo:pendentes===1?"convite pendente":"convites pendentes",tom:pendentes>0?"alerta":undefined}]}/>}
+          <div className="acessos-topo">
+            <h2><Users size={18} aria-hidden="true" />Equipe e convidados</h2>
+            <Button onClick={() => setShowInvite(true)}><UserPlus size={16} /> Convidar pessoa</Button>
+          </div>
+          <div className="dashboard-indicadores acessos-indicadores">
+            <IndicadorFinanceiro label="Ativos" icon={UserCheck} tom="neutro" valorFormatado={carregando ? "…" : String(ativos)} />
+            <IndicadorFinanceiro label="Convites pendentes" icon={Mail} tom={pendentes > 0 ? "pendente" : "neutro"} valorFormatado={carregando ? "…" : String(pendentes)} />
+            <IndicadorFinanceiro label="Inativos" icon={UserX} tom="neutro" valorFormatado={carregando ? "…" : String(inativos)} />
+          </div>
+          <div className="acessos-barra">
             <label className="acessos-busca"><Search size={16} aria-hidden="true" /><input type="search" aria-label="Buscar pessoa" placeholder="Buscar nome ou e-mail" value={busca} onChange={e => setBusca(e.target.value)} /></label>
-            <div className="acessos-status-filtros" aria-label="Filtrar pessoas por situação">{[["", "Todos"], ["ATIVO", "Ativos"], ["PENDENTE", "Pendentes"], ["INATIVO", "Inativos"]].map(([valor, texto]) => <button type="button" key={valor} aria-pressed={statusFiltro === valor} onClick={() => setStatusFiltro(valor)}>{texto}</button>)}</div>
+            <div className="acessos-status-filtros" role="group" aria-label="Filtrar pessoas por situação">{[["", "Todos"], ["ATIVO", "Ativos"], ["PENDENTE", "Pendentes"], ["INATIVO", "Inativos"]].map(([valor, texto]) => <button type="button" key={valor} aria-pressed={statusFiltro === valor} onClick={() => setStatusFiltro(valor)}>{texto}</button>)}</div>
           </div>
           {carregando ? <EsqueletoTabela label="Carregando pessoas" className="p-5" /> : erroCarga ? <div className="p-5 text-sm" role="alert"><p>{erroCarga}</p><Button secondary className="mt-3" onClick={() => setRevisao(v => v + 1)}>Tentar novamente</Button></div> : usersVisiveis.length === 0 ? (
             <div className="px-[18px] py-[22px] text-[13px] text-ink-3">{users.length ? "Nenhuma pessoa encontrada. Ajuste a busca ou a situação." : "Ninguém por aqui ainda. Convide a primeira pessoa."}</div>

@@ -1,9 +1,3 @@
-.balanco-totais {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: .65rem;
-}
-
 .balanco-totais,
 .balanco-grafico,
 .balanco-tabela,
@@ -68,10 +62,6 @@
   color: var(--fin-entrada, var(--pos));
 }
 
-.balanco-voltar {
-  margin-bottom: .5rem;
-}
-
 .balanco-detalhe {
   padding: 1rem;
 }
@@ -117,26 +107,13 @@
     height: 150px;
   }
 
-  .balanco-totais {
-    gap: .4rem;
-    text-align: center;
-  }
-
-  .balanco-totais .fin-metric-icone {
-    display: none;
-  }
 }
 
 @media (max-width: 440px) {
-  .balanco-totais {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .balanco-totais > :last-child {
-    grid-column: 1 / -1;
-  }
-
   .balanco-tabela .fin-tabela :is(th, td) {
     padding-inline: 8px;
   }
 }
+
+/* Cards do detalhe do lançamento: os mesmos da Visão geral. */
+.balanco-indicadores { --espaco-indicadores: 12px; margin-top: 12px; }
