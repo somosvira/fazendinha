@@ -205,6 +205,23 @@ describe("EstoqueContent — saldos e custo médio", () => {
     expect(tabela().getByText("Sal")).toBeTruthy();
   });
 
+  it("Disponível mostra a equivalência na embalagem de contagem; peças e saldo negativo ficam só na quantidade", async () => {
+    const frasco = { conteudoEmbalagem: "1", rotuloEmbalagem: "Frasco", embalagem: { conteudo: "1000", unidadeConteudo: "ML", rotulo: "Frasco" } };
+    vi.stubGlobal("fetch", mockFetch({ saldos: [
+      saldo({ nome: "Ração", conteudoEmbalagem: "25", rotuloEmbalagem: "Saco", embalagem: { conteudo: "25", unidadeConteudo: "KG", rotulo: "Saco" }, saldo: 100 }),
+      saldo({ produtoId: 2, nome: "Soro", unidade: "L", saldo: 3.75, ...frasco }),
+      saldo({ produtoId: 3, nome: "Soro B", unidade: "L", saldo: 4, ...frasco }),
+      saldo({ produtoId: 4, nome: "Ocitocina", unidade: "L", saldo: -1, valor: 0, ...frasco }),
+      saldo({ produtoId: 5, nome: "Seringa", unidade: "UN", saldo: 47, conteudoEmbalagem: null, embalagem: null }),
+    ] }));
+    render(<EstoqueContent />);
+    const tabela = within(await screen.findByRole("table", { name: "Saldos de estoque" }));
+    await tabela.findByText("equivalente a 4 sacos de 25 kg");
+    expect(tabela.getByText("frasco de 1 L")).toBeTruthy();
+    expect(tabela.getByText("equivalente a 4 frascos de 1 L")).toBeTruthy();
+    expect(document.querySelectorAll(".estoque-equivalencia")).toHaveLength(3);
+  });
+
   it("sem saldo negativo não mostra o aviso", async () => {
     vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({})] }));
     render(<EstoqueContent />);
@@ -226,13 +243,13 @@ describe("EstoqueContent — saldos e custo médio", () => {
     expect(screen.queryByText("Produtos sem custo apurado")).toBeNull();
   });
 
-  it("a tabela de saldos não tem botão de editar produto", async () => {
+  it("a tabela de saldos não tem botões de editar nem de ajustar na linha", async () => {
     vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({})] }));
     sessao(["financeiro"], ["lancar"]);
     render(<EstoqueContent />);
     await screen.findByRole("table", { name: "Saldos de estoque" });
     expect(screen.queryByRole("button", { name: /^Editar/ })).toBeNull();
-    expect(screen.getAllByRole("button", { name: "Ajustar quantidade de Ração" }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: /^Ajustar quantidade de/ })).toBeNull();
   });
 
   it("produto abaixo do mínimo mostra aviso textual junto à quantidade", async () => {
@@ -421,17 +438,6 @@ describe("EstoqueContent — histórico ligado à origem", () => {
 });
 
 describe("EstoqueContent — atalho Ajustar quantidade", () => {
-  it("abre Nova operação já com tipo=AJUSTE_ESTOQUE e o produto", async () => {
-    const prod33 = uid(33);
-    vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({ produtoId: prod33 })] }));
-    render(<EstoqueContent />);
-    const tabela = within(await screen.findByRole("table", { name: "Saldos de estoque" }));
-    fireEvent.click(tabela.getByRole("button", { name: "Ajustar quantidade de Ração" }));
-    expect(window.location.pathname).toBe("/financeiro/operacoes/nova");
-    expect(new URLSearchParams(window.location.search).get("tipo")).toBe("AJUSTE_ESTOQUE");
-    expect(new URLSearchParams(window.location.search).get("produto")).toBe(prod33);
-  });
-
   it("botão do cabeçalho abre o ajuste sem produto", async () => {
     render(<EstoqueContent />);
     fireEvent.pointerDown(await screen.findByRole("button", { name: "Movimentar estoque" }), { button: 0, ctrlKey: false });
@@ -444,7 +450,7 @@ describe("EstoqueContent — atalho Ajustar quantidade", () => {
     vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({})] }));
     render(<EstoqueContent />);
     await screen.findByRole("table", { name: "Saldos de estoque" });
-    expect(screen.queryByRole("button", { name: /Ajustar quantidade/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Movimentar estoque" })).toBeNull();
   });
 
   it("some para quem tem a área financeiro mas não a permissão lancar", async () => {
@@ -452,7 +458,7 @@ describe("EstoqueContent — atalho Ajustar quantidade", () => {
     vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({})] }));
     render(<EstoqueContent />);
     await screen.findByRole("table", { name: "Saldos de estoque" });
-    expect(screen.queryByRole("button", { name: /Ajustar quantidade/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Movimentar estoque" })).toBeNull();
   });
 
   it("aparece com a área financeiro + lancar, e para o dono", async () => {
@@ -460,12 +466,12 @@ describe("EstoqueContent — atalho Ajustar quantidade", () => {
     vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({})] }));
     render(<EstoqueContent />);
     await screen.findByRole("table", { name: "Saldos de estoque" });
-    expect(screen.getAllByRole("button", { name: /Ajustar quantidade/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "Movimentar estoque" }).length).toBeGreaterThan(0);
     cleanup();
     sessao([], [], true);
     render(<EstoqueContent />);
     await screen.findByRole("table", { name: "Saldos de estoque" });
-    expect(screen.getAllByRole("button", { name: /Ajustar quantidade/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "Movimentar estoque" }).length).toBeGreaterThan(0);
   });
 });
 

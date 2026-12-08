@@ -44,7 +44,6 @@
 .estoque-consulta-abas > [data-slot="tabs-content"][hidden] { display: none; }
 .estoque-consulta-abas > [data-slot="tabs-content"] > section:first-child { margin-top: 0; }
 .estoque-content .estoque-reposicao { display: flex; justify-content: flex-end; align-items: center; gap: 4px; color: var(--warn); margin-top: 4px; }
-.estoque-content .estoque-acao-produto { border: 1px solid var(--border); background: var(--card); }
 .estoque-menu-acoes { min-width: 210px; border-radius: 10px; }
 .estoque-menu-acoes [role="menuitem"] { min-height: 40px; padding: 10px 12px; border-radius: 6px; }
 @media (max-width: 600px) {
@@ -55,7 +54,7 @@
 
 .estoque-form-secao{display:grid;gap:16px}.estoque-form-secao+section{border-top:1px solid var(--border);padding-top:24px;margin-top:6px}.estoque-form-secao h2{font-size:16px;font-weight:700}.estoque-form-campos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.estoque-form-campos>label{display:grid;align-content:start;gap:7px;min-width:0;font-size:14px}.estoque-form-campos>label:first-child:last-child,.estoque-form-campos>label:nth-child(3){grid-column:1 / -1}.estoque-movimento-aviso{font-size:14px;line-height:1.6;background:var(--muted);padding:14px 16px;border-radius:10px}.produto-ficha .estoque-ficha-resumo{grid-template-columns:minmax(200px,.7fr) minmax(0,1.3fr);gap:32px;padding:28px}.produto-ficha .estoque-ficha-dados{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}.produto-ficha .estoque-ficha-dados dd{font-size:18px;font-weight:650}.produto-ficha .estoque-ficha-dados small{display:block;margin-top:5px;font-size:14px;font-weight:400;color:var(--muted-foreground)}.produto-ficha .estoque-ficha-saldo{font-size:38px;margin-top:4px}.produto-ficha-rastreio{padding:22px 28px;border-top:1px solid var(--border)}.produto-ficha-rastreio h3{font-size:15px;font-weight:650;margin-bottom:14px}.produto-ficha-rastreio>div{display:flex;flex-wrap:wrap;gap:12px}@media(max-width:700px){.produto-ficha .estoque-ficha-resumo{grid-template-columns:minmax(0,1fr);padding:20px;gap:24px}.produto-ficha-rastreio{padding:20px}.estoque-form-campos{grid-template-columns:minmax(0,1fr)}}
 
-.estoque-valorizacao{margin-top:24px;padding:24px;border:1px solid var(--border);border-radius:14px;background:var(--card)}.estoque-valorizacao>h3{font-size:18px;display:flex;align-items:center;gap:8px}.estoque-valorizacao>label{max-width:260px}.estoque-grupos-valor{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:20px;margin-block:24px}.estoque-grupos-valor>li{padding:18px;background:var(--muted);border-radius:12px}.estoque-grupos-valor h4,.estoque-abertura-valor>h4{font-size:16px;font-weight:700;margin-bottom:14px}.estoque-grupos-valor dl{display:grid;grid-template-columns:1fr 1fr;gap:14px;font-size:14px}.estoque-grupos-valor dl>div:last-child{grid-column:1 / -1}.estoque-grupos-valor dt{color:var(--muted-foreground)}.estoque-grupos-valor dd{margin-top:4px;font-weight:600}.estoque-grupos-valor p{margin-top:16px;font-size:14px;color:var(--muted-foreground)}.estoque-abertura-valor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;max-width:860px;border-top:1px solid var(--border);padding-top:24px}.estoque-abertura-valor>h4,.estoque-abertura-valor>fieldset,.estoque-abertura-valor>label:first-of-type,.estoque-abertura-valor>label:has(textarea),.estoque-abertura-valor>button{grid-column:1 / -1}.estoque-abertura-valor>button{justify-self:end}.estoque-abertura-valor>label{display:grid;gap:7px}.estoque-rastreio-config{display:grid;gap:10px;justify-items:start}.estoque-rastreio-config>*{max-width:100%}.estoque-rastreio-config>h4{font-size:15px;font-weight:650}.estoque-rastreio-estado{font-size:14px;line-height:1.45;color:var(--muted-foreground);max-width:60ch}.estoque-rastreio-config>details,.estoque-rastreio-config>.text-sm{justify-self:stretch}.estoque-rastreio-opcao{display:inline-flex;align-items:center;gap:10px;min-height:var(--campo-altura,44px);font-size:14px;font-weight:500;cursor:pointer}.estoque-rastreio-opcao+.estoque-rastreio-estado{margin-top:-10px;padding-left:26px}.estoque-identificar-lote{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:18px}.estoque-identificar-lote>p,.estoque-identificar-lote>button,.estoque-identificar-lote>div:last-of-type{grid-column:1 / -1}@media(max-width:650px){.estoque-valorizacao{padding:18px}.estoque-abertura-valor,.estoque-identificar-lote{grid-template-columns:minmax(0,1fr)}}
+.estoque-valorizacao{margin-top:24px;padding:24px;border:1px solid var(--border);border-radius:14px;background:var(--card)}.estoque-valorizacao-cabecalho{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px}.estoque-valorizacao-cabecalho>h3{font-size:18px;align-self:center}.estoque-valorizacao-cabecalho>label{width:min(100%,220px)}.estoque-grupos-valor{margin-block:20px 24px;border:1px solid var(--border);border-radius:12px;overflow:hidden}.estoque-abertura-valor>h4{font-size:16px;font-weight:700;margin-bottom:14px}.estoque-abertura-valor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;max-width:860px;border-top:1px solid var(--border);padding-top:24px}.estoque-abertura-valor>h4,.estoque-abertura-valor>fieldset,.estoque-abertura-valor>label:first-of-type,.estoque-abertura-valor>label:has(textarea),.estoque-abertura-valor>button{grid-column:1 / -1}.estoque-abertura-valor>button{justify-self:end}.estoque-abertura-valor>label{display:grid;gap:7px}.estoque-rastreio-config{display:grid;gap:10px;justify-items:start}.estoque-rastreio-config>*{max-width:100%}.estoque-rastreio-config>h4{font-size:15px;font-weight:650}.estoque-rastreio-estado{font-size:14px;line-height:1.45;color:var(--muted-foreground);max-width:60ch}.estoque-rastreio-config>details,.estoque-rastreio-config>.text-sm{justify-self:stretch}.estoque-rastreio-opcao{display:inline-flex;align-items:center;gap:10px;min-height:var(--campo-altura,44px);font-size:14px;font-weight:500;cursor:pointer}.estoque-rastreio-opcao+.estoque-rastreio-estado{margin-top:-10px;padding-left:26px}.estoque-identificar-lote{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:18px}.estoque-identificar-lote>p,.estoque-identificar-lote>button,.estoque-identificar-lote>div:last-of-type{grid-column:1 / -1}@media(max-width:650px){.estoque-valorizacao{padding:18px}.estoque-abertura-valor,.estoque-identificar-lote{grid-template-columns:minmax(0,1fr)}}
 
 /* Uma faixa de contexto e atenção; a consulta começa logo após as abas. */
 :root [data-design-operacional].estoque-content .estoque-resumo-consulta { padding: 14px 18px; gap: 12px 20px; margin-top: 16px; margin-bottom: 16px; }
@@ -80,3 +79,45 @@
 .produto-ficha-dietas-numeros dt{font-size:13px;color:var(--muted-foreground)}
 .produto-ficha-dietas-numeros dd{margin:2px 0 0;font-size:18px;font-weight:650;color:var(--foreground);font-variant-numeric:tabular-nums}
 @media(max-width:700px){.produto-ficha-dietas>header{padding:20px 20px 12px}}
+/* Ficha do produto: resumo em duas colunas, histórico e validades. */
+.produto-ficha .produto-ficha-grade{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:20px;margin-top:20px;align-items:start}
+.produto-ficha .produto-ficha-coluna{display:grid;gap:20px;align-content:start;min-width:0}
+.produto-ficha .produto-ficha-secao-titulo{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:1px solid var(--border)}
+.produto-ficha .produto-ficha-ritmo{display:grid;gap:4px;margin-top:16px;font-size:14px;color:var(--muted-foreground)}
+.produto-ficha .produto-ficha-ritmo strong{font-size:16px;font-weight:600;color:var(--fin-heading)}
+.produto-ficha .produto-ficha-vazio{padding:24px 20px;font-size:15px;color:var(--muted-foreground)}
+.produto-ficha .produto-ficha-recentes{width:100%;border-collapse:collapse}
+.produto-ficha .produto-ficha-recentes th{padding:10px 20px;font-size:14px;font-weight:600;text-align:left;color:var(--muted-foreground);border-bottom:1px solid var(--border);white-space:nowrap}
+.produto-ficha .produto-ficha-recentes td{padding:12px 20px;font-size:15px;border-bottom:1px solid var(--border);vertical-align:top}
+.produto-ficha .produto-ficha-recentes tbody tr{cursor:pointer}
+.produto-ficha .produto-ficha-recentes tbody tr:hover{background:var(--muted)}
+.produto-ficha .produto-ficha-recentes tr:last-child td{border-bottom:0}
+.produto-ficha .produto-ficha-recentes .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.produto-ficha .produto-ficha-abrir{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+.produto-ficha .produto-ficha-abrir:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:4px}
+.produto-ficha .produto-ficha-sub{display:block;margin-top:2px;font-size:14px;color:var(--muted-foreground)}
+.produto-ficha .produto-ficha-rodape{display:flex;justify-content:flex-end;padding:12px 20px;border-top:1px solid var(--border)}
+.produto-ficha .produto-ficha-cadastro{display:grid;gap:16px;margin:0;padding:16px 20px 20px}
+.produto-ficha .produto-ficha-cadastro dt{font-size:14px;color:var(--muted-foreground)}
+.produto-ficha .produto-ficha-cadastro dd{margin-top:4px}
+.produto-ficha .produto-ficha-controle{display:grid;gap:12px;padding:16px 20px 20px}
+.produto-ficha .produto-ficha-controle p{font-size:15px;line-height:1.5;color:var(--muted-foreground)}
+.produto-ficha .produto-ficha-filtros{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:1px solid var(--border)}
+.produto-ficha .produto-ficha-lotes{display:grid;gap:2px;font-size:14px}
+.produto-ficha .produto-ficha-sem-controle{display:grid;gap:12px;justify-items:start;padding:24px 20px;max-width:720px}
+.produto-ficha .produto-ficha-sem-controle>p{font-size:15px;line-height:1.5;color:var(--muted-foreground)}
+@media(max-width:900px){.produto-ficha .produto-ficha-grade{grid-template-columns:minmax(0,1fr)}.produto-ficha .produto-ficha-opcional{display:none}.produto-ficha .produto-ficha-recentes th,.produto-ficha .produto-ficha-recentes td{padding-left:14px;padding-right:14px}}
+.produto-ficha .produto-ficha-validades{list-style:none;margin:0;padding:0}
+.produto-ficha .produto-ficha-validades li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--border);font-size:15px}
+.produto-ficha .produto-ficha-validades li:last-child{border-bottom:0}
+.produto-ficha .produto-ficha-equivalencia{margin-top:6px;font-size:16px;color:var(--muted-foreground)}
+.produto-ficha .produto-ficha-validade-saldo{text-align:right}
+.produto-ficha .produto-ficha-filtro-lote{padding:8px 20px}
+.produto-ficha .produto-ficha-consumo{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:16px;margin:0 20px 20px;padding:16px 20px;border-radius:8px;background:color-mix(in srgb,var(--primary) 7%,var(--card));border:1px solid color-mix(in srgb,var(--primary) 18%,transparent)}
+.produto-ficha .produto-ficha-consumo-icone{display:grid;place-items:center;width:44px;height:44px;border-radius:999px;background:var(--primary);color:var(--primary-foreground)}
+.produto-ficha .produto-ficha-consumo-icone svg{width:20px;height:20px}
+.produto-ficha .produto-ficha-consumo-saida,.produto-ficha .produto-ficha-consumo-duracao{display:grid;gap:2px;min-width:0}
+.produto-ficha .produto-ficha-consumo strong{font-size:22px;font-weight:700;line-height:1.2;color:var(--fin-heading)}
+.produto-ficha .produto-ficha-consumo-duracao{text-align:right;padding-left:20px;border-left:1px solid color-mix(in srgb,var(--primary) 18%,transparent)}
+.produto-ficha .produto-ficha-consumo-rotulo{font-size:14px;color:var(--muted-foreground)}
+@media(max-width:700px){.produto-ficha .produto-ficha-consumo{grid-template-columns:auto minmax(0,1fr);margin:0 16px 16px}.produto-ficha .produto-ficha-consumo-duracao{grid-column:1 / -1;text-align:left;padding-left:0;padding-top:12px;border-left:0;border-top:1px solid color-mix(in srgb,var(--primary) 18%,transparent)}}

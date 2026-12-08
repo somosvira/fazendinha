@@ -1,6 +1,7 @@
 import { CatalogoProdutos, SeletorCatalogoProduto } from "./CatalogosProdutos";
 // Abas antigas dos cadastros auxiliares (fabricantes, classificações, princípios ativos) abrem o Catálogo.
 const ABAS_CATALOGO = new Set(["catalogo", "fabricantes", "classificacoes-tecnicas", "principios-ativos"]);
+import { useColunaSitio } from "../components/colunaSitio";
 import { getUsuario } from "../lib/auth";
 import { usePropriedades } from "@/api/propriedades";
 import { useConfiguracaoEstoque } from "./useConfiguracaoEstoque";
@@ -17,10 +18,13 @@ import { useRascunhoConsulta } from "@/financeiro/useRascunhoConsulta";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
 import "./estoque-theme.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Package, PackagePlus, Plus, Search, SlidersHorizontal, TriangleAlert, History, ArrowLeftRight, ChevronDown } from "lucide-react";
+import { BookOpen, Package, PackagePlus, Plus, Search, TriangleAlert, History, ArrowLeftRight, ChevronDown } from "lucide-react";
 import { AjudaCampo } from "@/components/Dica";
 import { LinkInterno } from "../components/LinkInterno";
 import { rotuloUnidade, type UnidadeMedida } from "../lib/unidades";
+import { embalagemDoItem } from "./embalagem";
+import { EquivalenciaSaldo } from "./EquivalenciaSaldo";
+import { iconeDoProduto } from "./iconeProduto";
 import { fmtMoneyExact } from "@/components/charts";
 import { brl, Button, type ColunaTabela, dataBR, Empty, ErrorBox, PageHeader, PaginaFinanceira, Paginacao, Panel, Pill, SelectFiltro, TabelaFinanceira, Destaques } from "../financeiro/financeiro-ui";
 import { TransferirEstoque } from "./TransferirEstoque";
@@ -238,23 +242,27 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
 
   const recarregarTudo = () => { saldos.recarregar(); movimentos.recarregar(); entradas.recarregar(); };
 
+  const colunaSitio = useColunaSitio();
   const colunasSaldos: ColunaTabela<SaldoDTO>[] = [
     { chave: "produto", titulo: "Produto", principal: true, larguraFlexivel: true, celula: (s) => (
-      <div className="flex min-w-0 items-center justify-between gap-2">
-        <div className="grid min-w-0 gap-0.5 leading-tight">
-          <strong className="break-words font-semibold"><a href={`/estoque/produtos/${s.produtoId}`} className="text-primary hover:underline">{s.nome}</a></strong>
-          {s.materialGeneticoId && <LinkInterno href={hrefMaterialGenetico(s.materialGeneticoId)} area="pecuaria">Identidade genética</LinkInterno>}
-        </div>
-        {podeAjustar && <button type="button" onClick={() => abrirAjusteEstoque(s.produtoId)} aria-label={`Ajustar quantidade de ${s.nome}`} title="Ajustar quantidade" className="estoque-acao-produto shrink-0 rounded-lg p-2 text-ink-2 hover:bg-surface-2"><SlidersHorizontal size={16} /></button>}
+      <div className="grid min-w-0 gap-0.5 leading-tight">
+        <strong className="break-words font-semibold"><a href={`/estoque/produtos/${s.produtoId}`} className="text-primary hover:underline">{s.nome}</a></strong>
+        {s.materialGeneticoId && <LinkInterno href={hrefMaterialGenetico(s.materialGeneticoId)} area="pecuaria">Identidade genética</LinkInterno>}
       </div>
     ) },
     { chave: "categoria", titulo: "Categoria", larguraMinima: 230, celula: (s) => s.categoria?.nome ?? <span className="text-ink-3">Sem categoria</span> },
     { chave: "centro", titulo: "Centro de custo", larguraMinima: 170, celula: (s) => s.centrosCusto.map((c) => c.nome).join(", ") || <span className="text-ink-3">Sem centro</span> },
     { chave: "saldo", titulo: "Disponível", alinhamento: "direita", celula: (s) => <>
       <strong className={s.saldo < 0 ? "text-destructive" : s.abaixoMinimo ? "text-[var(--fin-pendente)]" : ""}>{qtd(s.saldo)} {rotuloUnidade(s.unidade, s.saldo)}</strong>
+      <EquivalenciaSaldo saldo={s.saldo} embalagem={embalagemDoItem(s, s.unidade)} />
       {!!s.consumoVirtual && <p className="text-xs text-ink-3">Estimado: {qtd(s.saldoProjetado ?? s.saldo)} · {qtd(s.consumoVirtual)} em consumo virtual</p>}
       {s.minimoEstoque != null && <div className={`text-xs ${s.abaixoMinimo ? "estoque-reposicao" : "text-ink-3"}`}>{s.abaixoMinimo && <><IconeAbaixoMinimo size={13} />Abaixo do mínimo · </>}Mín. {qtd(s.minimoEstoque)} {rotuloUnidade(s.unidade, s.minimoEstoque)}</div>}
     </> },
+    ...(colunaSitio.mostrar && (saldos.data ?? []).some((s) => s.porSitio) ? [
+      { chave: "sitios", titulo: "Por sítio", larguraMinima: 240, celula: (s: SaldoDTO) => s.porSitio?.length
+        ? <ul className="grid gap-0.5 text-sm">{s.porSitio.map((p) => <li key={p.propriedadeId} className="flex justify-between gap-3 whitespace-nowrap"><span className="text-ink-3">{colunaSitio.nome(p.propriedadeId)}</span><span className="tabular-nums">{qtd(p.saldo)} {rotuloUnidade(s.unidade, p.saldo)}</span></li>)}</ul>
+        : <span className="text-ink-3">—</span> },
+    ] : []),
     ...(verValores ? [
       { chave: "valor", titulo: "Valor em estoque", alinhamento: "direita" as const, celula: (s: SaldoDTO) => <strong>{s.valor != null && s.custoMedio != null ? brl(s.valor) : "—"}</strong> },
       { chave: "medio", titulo: "Custo médio unitário", alinhamento: "direita" as const, celula: (s: SaldoDTO) => s.custoMedio != null ? fmtMoneyExact(s.custoMedio) : "—" },
@@ -365,7 +373,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
           : saldos.data.length === 0 ? <Empty>Nenhum produto com movimento de estoque.</Empty>
           : saldosVisiveis.length === 0 ? <Empty>{filtrosAtivos ? "Nenhum produto bate com a busca." : "Nenhum produto para exibir."}</Empty>
           : <>
-              {<TabelaFinanceira icone={Package} ordenacao={ordenacaoSaldos.controle} compacta filtrosColunas={filtrosDasColunas(camposSaldos, edicaoCompletaSaldos, consultaSaldos.erro)} rotulo="Saldos de estoque" itens={saldosDaPagina} colunas={colunasSaldos} chaveDe={(s) => s.produtoId} classeLinha={s => s.saldo < 0 ? "bg-[color:var(--fin-danger-bg)]/40" : s.abaixoMinimo ? "bg-amber-50/40" : ""} />}
+              {<TabelaFinanceira iconeDe={iconeDoProduto} ordenacao={ordenacaoSaldos.controle} compacta filtrosColunas={filtrosDasColunas(camposSaldos, edicaoCompletaSaldos, consultaSaldos.erro)} rotulo="Saldos de estoque" itens={saldosDaPagina} colunas={colunasSaldos} chaveDe={(s) => s.produtoId} classeLinha={s => s.saldo < 0 ? "bg-[color:var(--fin-danger-bg)]/40" : s.abaixoMinimo ? "bg-amber-50/40" : ""} />}
               <Paginacao pagina={paginaSaldosAtual} totalPaginas={totalPaginasSaldos} total={saldosVisiveis.length} porPagina={porPaginaSaldos} onPorPagina={valor => { setPorPaginaSaldos(valor); setPaginaSaldos(1); }} rotulo="Paginação de saldos" substantivo={saldosVisiveis.length === 1 ? "produto" : "produtos"} idSelect="pagina-saldos" onPagina={setPaginaSaldos} />
             </>}
       </div>

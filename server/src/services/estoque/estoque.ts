@@ -17,6 +17,7 @@ import { METODO_LEITE, valoresMovimentosLeiteTx } from "./leite.js";
 import { resolverProdutoIdTx } from "./produtos-catalogo.js";
 import { refinarProdutoOuCatalogo } from "./produtos-catalogo.schemas.js";
 import { exigirEstornoForaDoPredecessorTx } from "./estorno-embalagem.js";
+import { embalagemDTO, resolverEmbalagemProduto } from "./embalagem.js";
 
 export class EstoqueError extends Error {
   constructor(public code: "NAO_ENCONTRADO" | "MES_FECHADO" | "ORIGEM_AUTOMATICA" | "CONFLITO" | "VALIDACAO", m: string, public campo?: string) {
@@ -246,9 +247,12 @@ async function listarSaldosTx(db:Prisma.TransactionClient,f?: { centroCustoId?: 
       centrosCusto: { include: { centroCusto: true } },
       categoria: true,
       materialGenetico: { select: { id: true } },
+      // Mesma apresentação que a compra e o inventário usam para converter embalagens.
+      produtoCatalogo: { select: { apresentacao: true, conteudoEmbalagem: true, rotuloEmbalagem: true, unidadeSugerida: true, servico: true } },
     },
   });
   const bases = await obterBasesCusto(db, produtos.map((p) => p.id), f?.propriedadeId ?? null);
+  const separarPorSitio = propriedadeId == null && (await modoEstoque(db)) !== "UNICO";
   const previstos = ambienteNutricao.NUTRICAO_MENSAL_ENABLED ? await db.itemConsumoDiario.groupBy({by:["produtoId"],where:{produtoId:{in:produtos.map(p=>p.id)},dia:{situacao:{not:"EFETIVADO"},mes:{revisadoEm:null,configuracao:{modelo:"PROVISORIO"},...escopoProvisao}}},_sum:{prevista:true}}) : [];
   const linhas = produtos.map((p) => {
     const movs: MovIn[] = p.movimentos.map((m) => ({
@@ -258,6 +262,14 @@ async function listarSaldosTx(db:Prisma.TransactionClient,f?: { centroCustoId?: 
       data: iso(m.data),
     }));
     const { saldo } = saldoProduto(movs);
+    // Todos os sítios com estoque por sítio: quanto de cada sítio compõe o saldo somado.
+    const porSitio = separarPorSitio ? [...p.movimentos.reduce((grupos, m) => {
+      if (m.propriedadeId == null) return grupos;
+      const lista = grupos.get(m.propriedadeId) ?? [];
+      lista.push({ tipo: m.tipo, quantidade: Number(m.quantidade), valorTotal: Number(m.valorTotal), data: iso(m.data) });
+      return grupos.set(m.propriedadeId, lista);
+    }, new Map<number, MovIn[]>())].map(([sitioId, lista]) => ({ propriedadeId: sitioId, saldo: saldoProduto(lista).saldo }))
+      .filter((s) => s.saldo !== 0).sort((a, b) => a.propriedadeId - b.propriedadeId) : undefined;
     const base = bases.get(p.id) ?? null;
     const conhecido = base != null && base.quantidade.eq(saldo);
     const custo = conhecido ? custoMedioDaBase(base) : null; // só exibição (4 casas)
@@ -283,6 +295,8 @@ async function listarSaldosTx(db:Prisma.TransactionClient,f?: { centroCustoId?: 
       valor,
       minimoEstoque: minimo,
       abaixoMinimo: minimo != null && saldo < minimo,
+      ...embalagemDTO(resolverEmbalagemProduto(p)),
+      ...(porSitio ? { porSitio } : {}),
     };
   });
   if (f?.centroCustoId === SEM_VINCULO) return linhas.filter((l) => l.centrosCusto.length === 0);

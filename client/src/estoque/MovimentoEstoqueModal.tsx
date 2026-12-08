@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { CODIGO_GERADO } from "./historicoProduto";
 import { Package } from "lucide-react";
 import { DialogFinanceiro } from "../financeiro/DialogFinanceiro";
 import { brl, dataBR, ErrorBox, Pill } from "../financeiro/financeiro-ui";
@@ -13,8 +14,6 @@ const ORIGEM: Record<OrigemMovimento, string> = {
   SANIDADE: "Sanidade", NUTRICAO: "Nutrição", IDENTIFICACAO_PARTIDA: "Identificação de lote", REPRODUCAO: "Reprodução", RETIRADA_LEITE: "Retirada de leite",
 };
 const TIPO = { ENTRADA: "Entrada", SAIDA: "Saída", AJUSTE: "Ajuste" } as const;
-/** Código criado pelo sistema (LOTE-<uuid>): não ajuda a identificar o lote, a validade sim. */
-const CODIGO_GERADO = /^LOTE-[0-9a-f-]{36}$/i;
 const qtd = (n: number | string) => Number(n).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 
 /** Detalhe de um movimento de estoque sem sair da tela de origem: o que entrou ou saiu, de quais lotes de estoque e por quanto. */
