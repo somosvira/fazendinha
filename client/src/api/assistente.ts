@@ -86,6 +86,8 @@ export type EntradaAssistente =
   | {
       pergunta: string;
       historico: string[];
+      /** Só no app: a última resposta, para entender "sim", "e essas?". */
+      respostaAnterior?: string;
       pagina: string;
       modo?: "consultar" | "editar";
       documento?: { nome: string; dataUrl: string };

@@ -393,11 +393,12 @@ html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-fonte
 html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) a.resposta-fonte { font-weight: 500; color: var(--muted-foreground); text-decoration: none; }
 html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-fonte-web { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-fonte:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-html[data-modo-app] .pagina-ia-app .assistente-resumo { display: flex; width: 100%; align-items: center; gap: 10px; margin-top: 8px; padding: 10px 10px 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); text-align: left; cursor: pointer; }
+html[data-modo-app] .pagina-ia-app .assistente-resumo { display: flex; flex-direction: column; width: 100%; align-items: stretch; gap: 6px; margin-top: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); text-align: left; cursor: pointer; }
 html[data-modo-app] .pagina-ia-app .assistente-resumo:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 html[data-modo-app] .pagina-ia-app .assistente-resumo-titulo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; }
 html[data-modo-app] .pagina-ia-app .assistente-resumo-valor { flex: none; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
-html[data-modo-app] .pagina-ia-app .assistente-resumo > svg { flex: none; color: var(--muted-foreground); }
+html[data-modo-app] .pagina-ia-app .assistente-resumo-linha { display: flex; align-items: center; gap: 10px; min-width: 0; }
+html[data-modo-app] .pagina-ia-app .assistente-resumo-acao { align-self: flex-start; font-size: 14px; font-weight: 600; color: var(--primary); }
 html[data-modo-app] .assistente-detalhe-app .resposta-dados[data-compacto] { margin-top: 4px; }
 
 /* Radar no app: sem o bloco "De onde vem esta leitura"; cada leitura já tem o atalho para conferir. */
