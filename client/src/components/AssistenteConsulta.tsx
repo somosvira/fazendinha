@@ -1,3 +1,4 @@
+import { TextoResposta, textoSemMarcacao } from "./TextoResposta";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
@@ -964,7 +965,7 @@ export function AssistenteConsulta({
       <RespostaDados dados={resposta.dados} compacto rodape={rodape} />
     ) : (
       <article className="resposta-dados resposta-texto" data-compacto>
-        <p>{resposta.resposta}</p>
+        <TextoResposta texto={resposta.resposta} />
         {rodape}
       </article>
     );
@@ -1223,6 +1224,7 @@ export function AssistenteConsulta({
                       ? "O que você quer registrar?"
                       : "Como posso ajudar?"}
                   </h3>
+                  {app && config.conversaDisponivel && <p>Pergunte do seu jeito sobre contas, estoque, leite ou rebanho. Toque no microfone para falar.</p>}
                   {!app && (
                     <p>
                       {modo === "editar"
@@ -1232,7 +1234,8 @@ export function AssistenteConsulta({
                   )}
                   {modo === "consultar" && (
                     <>
-                      <div className="assistente-sugestoes">
+                      {/* No app a conversa é livre: as perguntas prontas só aparecem sem a IA. */}
+                      {(!app || !config.conversaDisponivel) && <div className="assistente-sugestoes">
                         {sugestoesIniciais(config, app).map((c) => (
                           <Button
                             key={c.chave}
@@ -1244,7 +1247,7 @@ export function AssistenteConsulta({
                             {c.titulo}
                           </Button>
                         ))}
-                      </div>
+                      </div>}
                       {!app && <details className="assistente-guias">
                         <summary>
                           <BookOpen size={16} />
@@ -1295,7 +1298,7 @@ export function AssistenteConsulta({
                           <MessageCircle size={16} />
                           Terrano
                         </div>
-                        {m.resposta.dados ? <RespostaDados dados={m.resposta.dados} /> : <p>{m.resposta.resposta}</p>}
+                        {m.resposta.dados ? <RespostaDados dados={m.resposta.dados} /> : <TextoResposta texto={m.resposta.resposta} />}
                         {m.resposta.proposta &&
                           !m.cancelada &&
                           modo === "editar" && (
@@ -1630,7 +1633,7 @@ export function AssistenteConsulta({
               </div>
               </>)}
             </div>
-            {pagina && config && !carregandoConfig && !modoVoz && mensagens.length > 0 && <div className="assistente-atalhos" aria-label="Mensagens sugeridas">
+            {pagina && config && !carregandoConfig && !modoVoz && mensagens.length > 0 && (!app || !config.conversaDisponivel) && <div className="assistente-atalhos" aria-label="Mensagens sugeridas">
           {atalhosRapidos(config, app, mensagens.at(-1)?.entrada).map(c => <Button key={c.chave} variant="outline" size="sm" disabled={bloqueado} onClick={() => { setModo("consultar"); if (app) { void enviar(c.entrada, c.pergunta); return; } setInput(c.pergunta); inputRef.current?.focus(); }}>{c.titulo}</Button>)}
           {config.podeEditar && <Button variant="outline" size="sm" disabled={bloqueado} onClick={() => { mudarModo("editar"); setInput("Quero registrar uma pesagem de rotina."); inputRef.current?.focus(); }}>Registrar pesagem</Button>}
           {!app && <Button variant="outline" size="sm" disabled={bloqueado} onClick={() => { setInput("Como posso usar o Terrano?"); inputRef.current?.focus(); }}>Ajuda com o Terrano</Button>}
@@ -1748,7 +1751,7 @@ function dominio(url: string) {
 }
 
 function ResumoResposta({ resposta, onAbrir }: { resposta: RespostaAssistente; onAbrir: () => void }) {
-  const titulo = resposta.dados?.titulo ?? resposta.resposta.split("\n")[0];
+  const titulo = resposta.dados?.titulo ?? textoSemMarcacao(resposta.resposta.split("\n").find((l) => l.trim()) ?? "");
   const numero = resposta.dados?.numeros.find((n) => n.destaque) ?? resposta.dados?.numeros[0];
   return (
     <button type="button" className="assistente-resumo" aria-label={`Ver resposta completa: ${titulo}`} onClick={onAbrir}>

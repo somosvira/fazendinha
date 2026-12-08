@@ -330,6 +330,7 @@ html[data-modo-app] .pagina-ia-app .assistente-pagina .assistente-cabecalho { pa
 html[data-modo-app] .pagina-ia-app .assistente-pagina .assistente-corpo { padding: 20px 0 16px; }
 html[data-modo-app] .pagina-ia-app .assistente-pagina .assistente-boas-vindas { margin: 0; padding: 0; }
 html[data-modo-app] .pagina-ia-app .assistente-boas-vindas h3 { font-size: 22px; line-height: 1.3; }
+html[data-modo-app] .pagina-ia-app .assistente-boas-vindas p { margin-top: 6px; font-size: 16px; line-height: 1.45; color: var(--muted-foreground); }
 html[data-modo-app] .pagina-ia-app .assistente-sugestoes { margin-top: 16px; gap: 8px; }
 html[data-modo-app] .pagina-ia-app :is(.assistente-sugestoes, .assistente-atalhos) button { min-height: 40px; padding: 0 16px; border-radius: 999px; font-size: 15px; font-weight: 500; }
 html[data-modo-app] .pagina-ia-app .assistente-mensagens { font-size: 16px; line-height: 1.5; }
@@ -376,7 +377,7 @@ html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados
 html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados[data-compacto] .resposta-dados-numeros > div { padding: 8px 14px; }
 html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados[data-compacto] .resposta-dados-numeros dd { font-size: 20px; }
 html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados[data-compacto] .resposta-dados-leitura { margin: 10px 14px 0; font-size: 14px; }
-html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-texto > p { padding: 12px 14px; font-size: 15px; line-height: 1.5; white-space: pre-line; }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-texto > :is(p, .resposta-texto-formatado) { padding: 12px 14px; font-size: 15px; line-height: 1.5; }
 html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados-lista ul { margin: 0; padding: 0; list-style: none; }
 html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados-lista li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 14px; }
 html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados-lista li:first-child { border-top: 0; }
