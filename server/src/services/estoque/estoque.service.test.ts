@@ -343,6 +343,26 @@ describe("listarSaldos", () => {
   const mov = (tipo: string, quantidade: string, valorTotal: string) => ({ tipo, quantidade: new Prisma.Decimal(quantidade), valorTotal: new Prisma.Decimal(valorTotal), data: new Date("2026-01-10") });
   const produtoMl = (movimentos: unknown[], materialGenetico: { id: string } | null = null) => ({ id: uid(3), nome: "Ivermectina", unidade: "ML", minimoEstoque: null, categoria: null, centrosCusto: [], materialGenetico, movimentos });
 
+  it("traz a embalagem de contagem resolvida como a compra usa, sem tocar no saldo", async () => {
+    const soro = { ...produtoMl([mov("ENTRADA", "4", "36"), mov("SAIDA", "0.25", "2.25")]), id: uid(3), nome: "Soro", unidade: "L", apresentacao: "Frasco de 1 L", produtoCatalogo: null };
+    const racao = { ...produtoMl([mov("ENTRADA", "100", "400")]), id: uid(4), nome: "Ração", unidade: "KG", produtoCatalogo: { apresentacao: null, conteudoEmbalagem: new Prisma.Decimal(25), rotuloEmbalagem: "Saco", unidadeSugerida: "KG", servico: false } };
+    const seringa = { ...produtoMl([mov("ENTRADA", "47", "47")]), id: uid(5), nome: "Seringa", unidade: "UN", produtoCatalogo: null };
+    mocks.produtoFindMany.mockResolvedValue([soro, racao, seringa]);
+    const linhas = await listarSaldos({ propriedadeId: 2 });
+    expect(mocks.produtoFindMany.mock.calls[0][0].include.produtoCatalogo).toBeTruthy();
+    expect(linhas[0]).toMatchObject({ saldo: 3.75, conteudoEmbalagem: "1", rotuloEmbalagem: "Frasco", embalagem: { conteudo: "1000", unidadeConteudo: "ML", rotulo: "Frasco", origem: "fazenda" } });
+    expect(linhas[1]).toMatchObject({ saldo: 100, conteudoEmbalagem: "25", embalagem: { conteudo: "25", unidadeConteudo: "KG", rotulo: "Saco", origem: "catalogo" } });
+    expect(linhas[2]).toMatchObject({ saldo: 47, conteudoEmbalagem: null, embalagem: null });
+  });
+
+  it("no consolidado por sítio a embalagem acompanha o saldo somado e o de cada sítio", async () => {
+    const soro = { ...produtoMl([]), unidade: "L", apresentacao: "Frasco de 1 L", produtoCatalogo: null,
+      movimentos: [{ ...mov("ENTRADA", "4", "36"), propriedadeId: 1 }, { ...mov("ENTRADA", "2", "18"), propriedadeId: 2 }, { ...mov("SAIDA", "0.5", "4.5"), propriedadeId: 2 }] };
+    mocks.produtoFindMany.mockResolvedValue([soro]);
+    const [linha] = await listarSaldos({ propriedadeId: null });
+    expect(linha).toMatchObject({ saldo: 5.5, conteudoEmbalagem: "1", porSitio: [{ propriedadeId: 1, saldo: 4 }, { propriedadeId: 2, saldo: 1.5 }] });
+  });
+
   it("expõe o vínculo do produto com a identidade genética somente quando permitido", async () => {
     mocks.produtoFindMany.mockResolvedValue([produtoMl([], { id: uid(8) })]);
     expect((await listarSaldos({ propriedadeId: 1 }))[0].materialGeneticoId).toBe(uid(8));

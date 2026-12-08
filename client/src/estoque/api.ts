@@ -45,7 +45,9 @@ export const salvarConfiguracaoEstoque = (modo: ModoEstoque, versaoEsperada: str
   req<ConfiguracaoEstoqueDTO>("/estoque/configuracao", { method: "PATCH", body: JSON.stringify({ modo, versaoEsperada }) }, null);
 
 // ── Estoque: saldos + movimentos ───────────────────────────
-export interface SaldoDTO { usoGenetico?: boolean; usoSanitario?: boolean; usoNutricional?: boolean; produtoId: string; nome: string; materialGeneticoId: string | null; categoria: { id: string; nome: string; usoGenetico: boolean } | null; unidade: UnidadeMedida; centrosCusto: { id: string; nome: string }[]; saldo: number; consumoVirtual?: number; saldoProjetado?: number;
+export interface SaldoDTO { usoGenetico?: boolean; usoSanitario?: boolean; usoNutricional?: boolean; produtoId: string; nome: string; materialGeneticoId: string | null; categoria: { id: string; nome: string; usoGenetico: boolean } | null; unidade: UnidadeMedida; centrosCusto: { id: string; nome: string }[]; saldo: number; /** Todos os sítios com estoque por sítio: saldo de cada sítio. */ porSitio?: { propriedadeId: number; saldo: number }[]; consumoVirtual?: number; saldoProjetado?: number;
+  /** Embalagem de contagem resolvida no servidor (mesma da compra); só leitura. */
+  conteudoEmbalagem?: string | null; rotuloEmbalagem?: string | null; embalagem?: ApresentacaoEmbalagem | null;
   /** Média ponderada das entradas valorizadas no sítio; null sem base (nenhuma compra/inventário com valor). */
   custoMedio: number | null;
   /** saldo × custoMedio (0 quando custoMedio é null). */
@@ -157,7 +159,7 @@ export type PaginaOrigensProduto = { itens: OrigemProdutoDTO[]; total: number; p
 export const obterProdutoEstoque = (id: string, propriedadeId?: number) => req<ProdutoEstoqueDTO>(`/estoque/produtos/${id}`, undefined, propriedadeId ?? null);
 export const listarLotesProduto = (id: string, filtros: { propriedadeId?: number; pagina?: number; porPagina?: number }) => req<PaginaLotesProduto>(`/estoque/produtos/${id}/lotes${qs(filtros)}`, undefined, filtros.propriedadeId ?? null);
 export const listarOrigensProduto = (id: string, filtros: { propriedadeId?: number; partidaId?: string; pagina?: number; porPagina?: number }) => req<PaginaOrigensProduto>(`/estoque/produtos/${id}/origens${qs(filtros)}`, undefined, filtros.propriedadeId ?? null);
-export const listarMovimentosProduto = (id: string, filtros: { propriedadeId?: number; partidaId?: string; pagina?: number; porPagina?: number }) => req<PaginaMovimentos>(`/estoque/produtos/${id}/movimentos${qs(filtros)}`, undefined, filtros.propriedadeId ?? null);
+export const listarMovimentosProduto = (id: string, filtros: { propriedadeId?: number; partidaId?: string; tipo?: MovimentoDTO["tipo"]; origem?: string; q?: string; de?: string; ate?: string; pagina?: number; porPagina?: number }) => req<PaginaMovimentos>(`/estoque/produtos/${id}/movimentos${qs(filtros)}`, undefined, filtros.propriedadeId ?? null);
 export const renomearLoteProduto = (id: string, nome: string) => req<LoteProdutoDTO>(`/estoque/partidas/${id}`, { method: "PATCH", body: JSON.stringify({ nome }) });
 export const previaLoteProduto = (id: string, validade: string | null) => req<{ existente: LoteProdutoDTO | null }>(`/estoque/produtos/${id}/lotes/previa${qs({ validade: validade ?? "nao-informada" })}`, undefined, null);
 

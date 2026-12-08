@@ -1,4 +1,4 @@
-import { rotuloUnidade, type UnidadeMedida } from "../lib/unidades";
+import { rotuloUnidade, UNIDADES, type UnidadeMedida } from "../lib/unidades";
 
 export const UNIDADE_EMBALAGEM = "embalagem";
 
@@ -119,4 +119,31 @@ export function descreverConversaoEmbalagem(quantidade: string, embalagem: Embal
   if (total == null) return null;
   const unidades = Number(quantidade);
   return `${unidades.toLocaleString("pt-BR")} ${rotuloEmbalagem(embalagem, unidades)} × ${quantidadeFormatada(Number(embalagem.conteudo), embalagem.unidadeConteudo)} = ${quantidadeFormatada(total, embalagem.unidadeEstoque)}`;
+}
+
+const BASES_COM_EQUIVALENCIA = new Set(["KG", "L"]);
+
+/** A apresentação interpretada guarda "Frasco de 1 L" como 1000 mL; a leitura volta para L/kg quando é exata. */
+function tamanhoEmbalagem(conteudo: number, unidade: UnidadeMedida) {
+  const maior = unidade === "ML" ? "L" : unidade === "G" ? "KG" : null;
+  return maior && conteudo >= 1000 && Number.isInteger(conteudo / 1000) ? quantidadeFormatada(conteudo / 1000, maior) : quantidadeFormatada(conteudo, unidade);
+}
+
+/**
+ * Leitura do saldo na embalagem usada para contar o produto. Só peso e volume;
+ * peças, saldo zero/negativo ou produto sem embalagem resolvida não têm equivalência.
+ */
+export function equivalenciaEmbalagem(saldo: number | string, embalagem: EmbalagemItem | undefined): string | null {
+  if (!embalagem) return null;
+  const unidade = UNIDADES[embalagem.unidadeEstoque];
+  if (!unidade || !BASES_COM_EQUIVALENCIA.has(unidade.base)) return null;
+  const saldoMilesimos = Math.round(Number(saldo) * 1000);
+  const conteudoMilesimos = Math.round(Number(embalagem.conteudoEstoque) * 1000);
+  if (!(saldoMilesimos > 0) || !(conteudoMilesimos > 0)) return null;
+  const tamanho = tamanhoEmbalagem(Number(embalagem.conteudo), embalagem.unidadeConteudo);
+  if (saldoMilesimos % conteudoMilesimos === 0) {
+    const inteiras = saldoMilesimos / conteudoMilesimos;
+    return `equivalente a ${inteiras.toLocaleString("pt-BR")} ${rotuloEmbalagem(embalagem, inteiras)} de ${tamanho}`;
+  }
+  return `${rotuloEmbalagem(embalagem, 1)} de ${tamanho}`;
 }

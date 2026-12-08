@@ -18,7 +18,7 @@ async function preparar(dados = diagnostico(), podeEditar = true) {
   vi.mocked(consultarValorizacao).mockResolvedValue(dados);
   const onSalvo = vi.fn();
   render(<ValorizacaoProduto produtoId="produto" propriedadeId={2} podeEditar={podeEditar} onSalvo={onSalvo} />);
-  await screen.findByRole("listitem");
+  await screen.findByRole("table", { name: "Valor do saldo por lote" });
   if (podeEditar && dados.grupos.some(g => g.estadoValor === "DESCONHECIDO")) alterar("Saldo a regularizar", "sem-rastreio");
   return onSalvo;
 }
@@ -74,7 +74,7 @@ describe("abertura documentada do estoque — contraprovas da interface", () => 
   it("mostra zero conhecido sem abrir formulário ou chamá-lo de desconhecido", async () => {
     const dados = diagnostico(); dados.grupos[0] = { ...dados.grupos[0], estadoValor: "CONHECIDO", valor: "0.00", quantidadeValorizada: "2" };
     await preparar(dados);
-    expect(screen.getByRole("list").textContent).toMatch(/R\$\s*0,00/);
+    expect(screen.getByRole("table", { name: "Valor do saldo por lote" }).textContent).toMatch(/R\$\s*0,00/);
     expect(screen.queryByText(/Valor desconhecido — abertura necessária/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Confirmar abertura documentada" })).toBeNull();
   });
@@ -133,9 +133,9 @@ it("troca de produto e sítio ignora diagnóstico lento anterior", async () => {
   vi.mocked(consultarValorizacao).mockImplementationOnce(() => new Promise(resolve => { resolver = resolve; })).mockResolvedValueOnce(diagnostico({ produtoId: "B", propriedadeId: 3, grupos: [{ ...diagnostico().grupos[0], grupoNome: "Grupo exclusivo B" }] }));
   const { rerender } = render(<ValorizacaoProduto produtoId="A" propriedadeId={2} podeEditar onSalvo={vi.fn()} />);
   rerender(<ValorizacaoProduto produtoId="B" propriedadeId={3} podeEditar onSalvo={vi.fn()} />);
-  await screen.findByRole("heading", { name: "Grupo exclusivo B" });
+  await screen.findAllByText("Grupo exclusivo B");
   await act(async () => resolver(diagnostico({ grupos: [{ ...diagnostico().grupos[0], grupoNome: "Grupo antigo A" }] })));
   expect(screen.queryByText(/Grupo antigo A/)).toBeNull();
-  expect(screen.getByRole("heading", { name: "Grupo exclusivo B" })).toBeTruthy();
+  expect(screen.getAllByText("Grupo exclusivo B").length).toBeGreaterThan(0);
   expect(abrirValorEstoque).not.toHaveBeenCalled();
 });

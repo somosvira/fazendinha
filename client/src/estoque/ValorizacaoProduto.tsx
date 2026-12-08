@@ -3,11 +3,14 @@ import "./estoque-theme.css";
 import { AjudaCampo } from "@/components/Dica";
 import { useEffect, useRef, useState } from "react";
 import { abrirValorEstoque, consultarValorizacao, type DiagnosticoValorizacao } from "./api";
-import { Button, brl, ErrorBox } from "../financeiro/financeiro-ui";
+import { Button, brl, dataBR, ErrorBox, TabelaFinanceira, type ColunaTabela } from "../financeiro/financeiro-ui";
+import { formatarQuantidade } from "./historicoProduto";
 import { classeInput } from "../financeiro/PainelCadastro";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 const hoje = () => new Date().toISOString().slice(0,10);
-export function ValorizacaoProduto({ produtoId, propriedadeId, podeEditar, onSalvo }: { produtoId: string; propriedadeId: number; podeEditar: boolean; onSalvo: () => void }) {
+type GrupoValor = DiagnosticoValorizacao["grupos"][number];
+
+export function ValorizacaoProduto({ produtoId, propriedadeId, podeEditar, onSalvo, unidade = "" }: { produtoId: string; propriedadeId: number; podeEditar: boolean; onSalvo: () => void; unidade?: string }) {
   const [data, setData] = useState(hoje);
   const [dados, setDados] = useState<DiagnosticoValorizacao | null>(null);
   const [grupo, setGrupo] = useState("");
@@ -37,12 +40,13 @@ export function ValorizacaoProduto({ produtoId, propriedadeId, podeEditar, onSal
     } catch (e) { setErro(e instanceof Error ? e.message : String(e)); } finally { setOcupado(false); }
   }
   return <section className="estoque-valorizacao" aria-label="Valorização do estoque">
-    <h3 className="font-semibold">Valor do saldo e abertura documentada</h3>
-
-    <label className="mt-3 block text-sm">Data de corte<DatePicker className="mt-1.5" aria-label="Data de corte" max={hoje()} value={data} disabled={ocupado} onChange={setData} /></label>
+    <div className="estoque-valorizacao-cabecalho">
+      <h3 className="font-semibold">Valor do saldo e abertura documentada</h3>
+      <label className="text-sm">Data de corte<DatePicker className="mt-1.5" aria-label="Data de corte" max={hoje()} value={data} disabled={ocupado} onChange={setData} /></label>
+    </div>
     <ErrorBox erro={erro} />
     {!dados && !erro && <p role="status" className="text-sm">Conferindo a valorização…</p>}
-    {dados && <ul className="estoque-grupos-valor">{dados.grupos.map(g => <li key={g.partidaId ?? "sem-rastreio"}><h4>{g.grupoNome}</h4><dl><div><dt>Saldo</dt><dd>{g.quantidade}</dd></div><div><dt>Validade</dt><dd>{g.validade ?? "Não informada"}</dd></div><div><dt>Valor do saldo</dt><dd>{g.estadoValor === "CONHECIDO" ? brl(g.valor) : "Valor desconhecido — abertura necessária"}</dd></div></dl><p>{g.metodo === "MEDIA_SALDO_V1" ? "Média do saldo do grupo" : "Aquisições mais antigas"}</p></li>)}</ul>}
+    {dados && <div className="estoque-grupos-valor"><TabelaFinanceira rotulo="Valor do saldo por lote" itens={dados.grupos} chaveDe={g => g.partidaId ?? "sem-rastreio"} colunas={colunasGrupos(unidade)} /></div>}
     {dados && !dados.retroatividade.permitido && <p role="status" className="text-sm">{dados.retroatividade.motivo}</p>}
     {podeEditar && pendentes.length > 0 && <form className="estoque-abertura-valor" onSubmit={e => { e.preventDefault(); void confirmar(); }}>
       <h4>Abertura documentada</h4><label className="text-sm">Saldo a regularizar<SelectCampo required className={classeInput} value={grupo} disabled={ocupado} onValueChange={(escolha) => { setGrupo(escolha); const g=pendentes.find(g => (g.partidaId ?? "sem-rastreio") === escolha); setOrigens([{id:crypto.randomUUID(),quantidade:g?.quantidade ?? "",valor:"",disponivelDesde:data,referencia:""}]); chave.current=crypto.randomUUID(); }}><option value="">Selecione</option>{pendentes.map((g) => <option key={g.partidaId ?? "sem-rastreio"} value={g.partidaId ?? "sem-rastreio"}>{g.grupoNome} · validade {g.validade ?? "não informada"} · {g.quantidade} disponíveis</option>)}</SelectCampo></label>
@@ -66,4 +70,14 @@ export function ValorizacaoProduto({ produtoId, propriedadeId, podeEditar, onSal
       <Button type="submit" carregando={ocupado} disabled={ocupado || !selecionado || !dados?.retroatividade.permitido}>Confirmar abertura documentada</Button>
     </form>}
   </section>;
+}
+
+function colunasGrupos(unidade: string): ColunaTabela<GrupoValor>[] {
+  return [
+    { chave: "lote", titulo: "Lote", principal: true, larguraFlexivel: true, celula: g => <strong>{g.grupoNome}</strong> },
+    { chave: "validade", titulo: "Validade", celula: g => g.validade ? dataBR(g.validade) : <span className="text-ink-3">Não informada</span> },
+    { chave: "saldo", titulo: "Saldo", alinhamento: "direita", celula: g => <span className="tabular-nums">{formatarQuantidade(g.quantidade)}{unidade && ` ${unidade}`}</span> },
+    { chave: "valor", titulo: "Valor do saldo", alinhamento: "direita", celula: g => g.estadoValor === "CONHECIDO" ? <strong className="tabular-nums">{brl(g.valor)}</strong> : <span className="text-[var(--fin-pendente)]">Valor desconhecido — abertura necessária</span> },
+    { chave: "metodo", titulo: "Método", celula: g => g.metodo === "MEDIA_SALDO_V1" ? "Média do saldo do grupo" : "Aquisições mais antigas" },
+  ];
 }

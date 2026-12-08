@@ -3,10 +3,10 @@ import { alterarControle } from "../lib/controles.fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ProdutoEstoqueDetalhe } from "./ProdutoEstoqueDetalhe";
-import { obterConfiguracaoEstoque, obterProdutoEstoque, editarProduto, listarLotesProduto, listarMovimentosProduto, listarOrigensProduto, listarProdutos, renomearLoteProduto } from "./api";
+import { obterConfiguracaoEstoque, obterProdutoEstoque, editarProduto, listarLotesProduto, listarMovimentosProduto, listarProdutos, renomearLoteProduto } from "./api";
 import { getUsuario } from "../lib/auth";
 import { setPropriedadeAtiva } from "../propriedadeScope";
-vi.mock("./api", async (original) => ({ ...(await original<typeof import("./api")>()), obterConfiguracaoEstoque: vi.fn(), obterProdutoEstoque: vi.fn(), editarProduto: vi.fn(), listarProdutos: vi.fn(), listarLotesProduto: vi.fn(), listarMovimentosProduto: vi.fn(), listarOrigensProduto: vi.fn(), renomearLoteProduto: vi.fn() }));
+vi.mock("./api", async (original) => ({ ...(await original<typeof import("./api")>()), obterConfiguracaoEstoque: vi.fn(), obterProdutoEstoque: vi.fn(), editarProduto: vi.fn(), listarProdutos: vi.fn(), listarLotesProduto: vi.fn(), listarMovimentosProduto: vi.fn(), renomearLoteProduto: vi.fn() }));
 vi.mock("../api/propriedades", () => ({ listarPropriedades: vi.fn().mockResolvedValue([{ id: 1, nome: "Fazenda Rio Novo", ativo: true }, { id: 2, nome: "Sítio Novo", ativo: true }]) }));
 vi.mock("../lib/auth", async (original) => ({ ...(await original<typeof import("../lib/auth")>()), getUsuario: vi.fn() }));
 vi.mock("../financeiro/FormProduto", async (original) => ({ ...(await original<typeof import("../financeiro/FormProduto")>()), FormProduto: ({ somenteLeitura }: { somenteLeitura?: boolean }) => <div role="dialog" aria-label="Cadastro do produto">{somenteLeitura ? "Cadastro somente leitura" : "Cadastro editável"}</div> }));
@@ -21,7 +21,6 @@ beforeEach(() => {
   vi.mocked(listarProdutos).mockResolvedValue([produto]);
   vi.mocked(listarLotesProduto).mockResolvedValue({ itens: [lote], total: 16, pagina: 1, porPagina: 15 });
   vi.mocked(listarMovimentosProduto).mockResolvedValue({ itens: [], total: 0 });
-  vi.mocked(listarOrigensProduto).mockResolvedValue({ itens: [], total: 0, pagina: 1, porPagina: 15 });
   vi.mocked(renomearLoteProduto).mockResolvedValue(lote);
 });
 afterEach(cleanup);
@@ -41,17 +40,19 @@ describe("ficha do produto", () => {
     vi.mocked(obterProdutoEstoque).mockResolvedValueOnce(adotado as never);
     vi.mocked(editarProduto).mockResolvedValue(adotado as never);
     render(<ProdutoEstoqueDetalhe produtoId="p" />);
-    const secao = await screen.findByRole("region", { name: "Cadastro do catálogo" });
+    const secao = await screen.findByRole("region", { name: "Cadastro" });
     expect(within(secao).getByText("Amoxicilina, Colistina")).toBeTruthy();
     expect(Array.from(secao.querySelectorAll("[data-origem]")).map((e) => e.getAttribute("data-origem"))).toEqual(["fazenda", "catalogo", "fazenda", "catalogo"]);
     fireEvent.click(within(secao).getByRole("button", { name: "Restaurar fabricante do catálogo" }));
     await waitFor(() => expect(editarProduto).toHaveBeenCalledWith("p", { fabricanteId: null }));
     await waitFor(() => expect(obterProdutoEstoque).toHaveBeenCalledTimes(2));
   });
-  it("produto manual não mostra o bloco do catálogo", async () => {
+  it("produto manual mostra o cadastro sem origem do catálogo", async () => {
     render(<ProdutoEstoqueDetalhe produtoId="p" />);
     await screen.findByText("Saldo consolidado");
-    expect(screen.queryByRole("region", { name: "Cadastro do catálogo" })).toBeNull();
+    const secao = await screen.findByRole("region", { name: "Cadastro" });
+    expect(secao.querySelectorAll("[data-origem]").length).toBe(0);
+    expect(within(secao).queryByText("Princípios ativos")).toBeNull();
   });
   it("permite restaurar do catálogo a apresentação que está só na embalagem estruturada", async () => {
     const adotado = {
@@ -72,8 +73,7 @@ describe("ficha do produto", () => {
     vi.mocked(renomearLoteProduto).mockImplementationOnce(() => new Promise((_, reject) => { recusar = reject; }));
     render(<ProdutoEstoqueDetalhe produtoId="p" />);
     await screen.findByText("Saldo consolidado");
-    fireEvent.click(screen.getByRole("tab", { name: "Lotes" }));
-    await screen.findByRole("table", { name: "Lotes do produto" });
+    await screen.findByRole("table", { name: "Saldo por validade" });
     fireEvent.pointerDown(screen.getAllByRole("button", { name: "Ações do lote Vence dezembro" })[0], { button: 0, ctrlKey: false });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Renomear lote" }));
     const nome = screen.getByLabelText("Novo nome");
@@ -90,24 +90,35 @@ describe("ficha do produto", () => {
   it("monta o resumo consolidado sem criar estoque", async () => {
     render(<ProdutoEstoqueDetalhe produtoId="p" />);
     await screen.findByText("Saldo consolidado");
-    expect(screen.getByText("25 kg")).toBeTruthy();
+    expect(document.querySelector(".estoque-ficha-saldo")?.textContent).toBe("25 kg");
     expect(screen.queryByText(/Custo médio:/)).toBeNull();
     expect(screen.queryByLabelText("Sítio da ficha")).toBeNull();
   });
-  it("pagina lotes e abre origens filtradas por lote", async () => {
+  it("mostra o saldo e cada validade também na embalagem de contagem", async () => {
+    const saco = { conteudoEmbalagem: "25", rotuloEmbalagem: "Saco", embalagem: { conteudo: "25", unidadeConteudo: "KG" as const, rotulo: "Saco" } };
+    vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...produto, ...saco, saldo: "37.5" });
+    vi.mocked(listarLotesProduto).mockResolvedValue({ itens: [lote, { ...lote, id: "l2", nome: "Vence março", validade: "2027-03-31", saldo: "12.5" }], total: 2, pagina: 1, porPagina: 15 });
+    render(<ProdutoEstoqueDetalhe produtoId="p" />);
+    await screen.findByText("Saldo consolidado");
+    expect(document.querySelector(".produto-ficha-equivalencia")?.textContent).toBe("saco de 25 kg");
+    const tabela = within(await screen.findByRole("table", { name: "Saldo por validade" }));
+    expect(tabela.getAllByText("equivalente a 1 saco de 25 kg").length).toBeGreaterThan(0);
+  });
+
+  it("pagina validades e abre as movimentações do Resumo filtradas pelo lote", async () => {
     render(<ProdutoEstoqueDetalhe produtoId="p" />); await screen.findByText("Saldo consolidado");
-    fireEvent.click(screen.getByRole("tab", { name: "Lotes" }));
-    await screen.findByRole("table", { name: "Lotes do produto" });
+    await screen.findByRole("table", { name: "Saldo por validade" });
     fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
     await waitFor(() => expect(listarLotesProduto).toHaveBeenLastCalledWith("p", expect.objectContaining({ pagina: 2 })));
     fireEvent.pointerDown((await screen.findAllByRole("button", { name: "Ações do lote Vence dezembro" }))[0], { button: 0, ctrlKey: false });
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Ver origens" }));
-    await waitFor(() => expect(listarOrigensProduto).toHaveBeenLastCalledWith("p", expect.objectContaining({ partidaId: "l", pagina: 1 })));
-    await screen.findByText("Nenhum recebimento neste escopo.");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Ver movimentações" }));
+    await waitFor(() => expect(listarMovimentosProduto).toHaveBeenCalledWith("p", expect.objectContaining({ partidaId: "l", pagina: 1 })));
+    await screen.findByText("Nenhum movimento neste escopo.");
+    expect(screen.queryByRole("tab")).toBeNull();
   });
   it("renomeia por ação explícita auditada", async () => {
     render(<ProdutoEstoqueDetalhe produtoId="p" />); await screen.findByText("Saldo consolidado");
-    fireEvent.click(screen.getByRole("tab", { name: "Lotes" })); await screen.findByRole("table", { name: "Lotes do produto" });
+    await screen.findByRole("table", { name: "Saldo por validade" });
     fireEvent.pointerDown(screen.getAllByRole("button", { name: "Ações do lote Vence dezembro" })[0], { button: 0, ctrlKey: false });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Renomear lote" }));
     await alterarControle(screen.getByLabelText("Novo nome"), { target: { value: "Lote dezembro" } });
@@ -119,10 +130,9 @@ describe("ficha do produto", () => {
     render(<ProdutoEstoqueDetalhe produtoId="p" />);
     await screen.findByText("Saldo consolidado");
     expect(within(screen.getByRole("navigation", { name: "Navegação estrutural" })).getByRole("link", { name: "Estoque" }).getAttribute("href")).toBe("/estoque");
-    fireEvent.click(screen.getByRole("tab", { name: "Movimentos" }));
-    const tabela = within(await screen.findByRole("table", { name: "Movimentos do produto" }));
+    const tabela = within(await screen.findByRole("table", { name: "Movimentações do produto" }));
     expect(tabela.getByText("Estornado")).toBeTruthy();
-    expect(tabela.getByText("2 kg")).toBeTruthy();
+    expect(tabela.getByText("−2 kg")).toBeTruthy();
   });
   it("oferece nova tentativa quando a ficha falha", async () => {
     vi.mocked(obterProdutoEstoque).mockRejectedValueOnce(new Error("Não conseguimos carregar."));
@@ -135,15 +145,50 @@ describe("ficha do produto", () => {
     render(<ProdutoEstoqueDetalhe produtoId="p" />); await screen.findByText("Saldo consolidado");
     expect(screen.queryByRole("button", { name: "Editar produto" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Ajustar quantidade" })).toBeNull();
-    fireEvent.click(screen.getByRole("tab", { name: "Lotes" })); await screen.findByRole("table", { name: "Lotes do produto" });
+    await screen.findByRole("table", { name: "Saldo por validade" });
     expect(screen.queryByRole("button", { name: "Renomear lote" })).toBeNull();
   });
-  it("liga origens à compra e ao fornecedor quando o Financeiro está permitido", async () => {
-    vi.mocked(listarOrigensProduto).mockResolvedValue({ total: 1, pagina: 1, porPagina: 15, itens: [{ id: "e", movimentoId: "e", seq: 1, data: "2026-10-02", propriedadeId: 1, origem: "COMPRA", status: "CONFIRMADO", quantidade: "25", custoUnitario: null, valorTotal: null, fornecedor: "Cooperativa", fornecedorId: "f", operacaoId: "op", operacaoNumero: 5, partidas: [] }] });
+  it("as movimentações reúnem entradas com fornecedor e compra e buscam pela barra padrão", async () => {
+    vi.mocked(listarMovimentosProduto).mockResolvedValue({ total: 1, itens: [{ id: "e", seq: 1, produtoId: "p", produto: "Ração", materialGeneticoId: null, centrosCusto: [], tipo: "ENTRADA", origem: "COMPRA", status: "CONFIRMADO", reversaoDeId: null, data: "2026-10-02", quantidade: 25, custoUnitario: 4, valorTotal: 100, fornecedor: "Cooperativa", observacao: null, operacaoId: "op", operacaoNumero: 5, vinculo: null }] });
     render(<ProdutoEstoqueDetalhe produtoId="p" />); await screen.findByText("Saldo consolidado");
-    fireEvent.click(screen.getByRole("tab", { name: "Origens das entradas" }));
-    expect((await screen.findAllByRole("link", { name: "Compra OP-0005" }))[0].getAttribute("href")).toBe("/financeiro/operacoes/op");
-    expect(screen.getAllByRole("link", { name: "Consultar fornecedor" })[0].getAttribute("href")).toBe("/financeiro/configuracoes?aba=parceiros&parceiroId=f");
+    const tabela = within(await screen.findByRole("table", { name: "Movimentações do produto" }));
+    expect(tabela.getAllByText("Cooperativa").length).toBeGreaterThan(0);
+    expect(tabela.getAllByRole("link", { name: "Compra OP-0005" })[0].getAttribute("href")).toBe("/financeiro/operacoes/op");
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar movimento" }), { target: { value: "Coop" } });
+    await waitFor(() => expect(listarMovimentosProduto).toHaveBeenLastCalledWith("p", expect.objectContaining({ q: "Coop", pagina: 1 })));
+    expect(screen.getByRole("button", { name: /Filtros/ })).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Filtrar histórico por sítio" })).toBeNull();
+  });
+  it("links antigos de movimentos e origens abrem o Resumo com as movimentações", async () => {
+    history.replaceState(null, "", "/estoque/produtos/p?aba=origens");
+    render(<ProdutoEstoqueDetalhe produtoId="p" />);
+    await screen.findByText("Nenhum movimento neste escopo.");
+    expect(screen.queryByRole("tab")).toBeNull();
+  });
+  it("produto sem controle por validade mostra a ativação na seção Validades", async () => {
+    setPropriedadeAtiva(1);
+    vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...produto, rastrearPartidas: false });
+    render(<ProdutoEstoqueDetalhe produtoId="p" />); await screen.findByText(/Saldo em/);
+    await screen.findByRole("heading", { name: "Validades" });
+    expect(screen.getByText("Sem controle por validade")).toBeTruthy();
+    expect(screen.queryByRole("table", { name: "Saldo por validade" })).toBeNull();
+    expect(screen.getByText("Controle avançado")).toBeTruthy();
+  });
+  it("resumo destaca o consumo dos últimos 30 dias e lista as movimentações na tabela padrão", async () => {
+    const saida = { id: "s", seq: 2, produtoId: "p", produto: "Ração", materialGeneticoId: null, centrosCusto: [], tipo: "SAIDA" as const, origem: "NUTRICAO" as const, status: "CONFIRMADO" as const, reversaoDeId: null, data: "2026-12-01", quantidade: 15, custoUnitario: null, valorTotal: null, fornecedor: null, observacao: null, operacaoId: null, operacaoNumero: null, vinculo: null };
+    vi.mocked(listarMovimentosProduto).mockResolvedValue({ total: 1, itens: [saida] });
+    render(<ProdutoEstoqueDetalhe produtoId="p" />);
+    const consumo = within(await screen.findByLabelText("Consumo recente"));
+    expect(await consumo.findByText("15 kg")).toBeTruthy();
+    expect(consumo.getByText("50 dias")).toBeTruthy();
+    expect(consumo.getByText("de estoque no ritmo atual")).toBeTruthy();
+    const movimentos = within(await screen.findByRole("table", { name: "Movimentações do produto" }));
+    expect(movimentos.getAllByText("−15 kg").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Última entrada")).toBeNull();
+    expect(listarMovimentosProduto).toHaveBeenCalledWith("p", expect.objectContaining({ tipo: "SAIDA", porPagina: 100, de: expect.any(String) }));
+    const validades = within(await screen.findByRole("table", { name: "Saldo por validade" }));
+    expect(validades.getAllByText("31/12/2026").length).toBeGreaterThan(0);
+    expect(validades.getAllByText("Vence dezembro").length).toBeGreaterThan(0);
   });
 });
 
@@ -163,19 +208,16 @@ it("consulta abre cadastro em somente leitura e conserva histórico e saldo", as
   fireEvent.click(screen.getByRole("button", { name: "Consultar cadastro" }));
   expect(await screen.findByText("Cadastro somente leitura")).toBeTruthy();
   expect(screen.queryByText("Cadastro editável")).toBeNull();
-  expect(screen.getByText("25 kg")).toBeTruthy();
+  expect(document.querySelector(".estoque-ficha-saldo")?.textContent).toBe("25 kg");
 });
 
-it("apresenta saldo da fazenda e filtra somente o histórico pelo sítio escolhido", async () => {
+it("apresenta saldo da fazenda e filtra as movimentações pelo sítio da barra lateral, sem seletor próprio", async () => {
   setPropriedadeAtiva(1);
   vi.mocked(obterConfiguracaoEstoque).mockResolvedValue({ modo: "UNICO", versao: "2", impedimentos: [] });
   render(<ProdutoEstoqueDetalhe produtoId="p" />);
   expect(await screen.findByRole("heading", { name: "Saldo da fazenda" })).toBeTruthy();
   expect(obterProdutoEstoque).toHaveBeenLastCalledWith("p", undefined);
-  fireEvent.click(screen.getByRole("tab", { name: "Movimentos" }));
-  const filtro = await screen.findByRole("combobox", { name: "Filtrar histórico por sítio" });
-  fireEvent.click(filtro);
-  fireEvent.click(await screen.findByRole("option", { name: "Sítio Novo" }));
-  await waitFor(() => expect(listarMovimentosProduto).toHaveBeenLastCalledWith("p", expect.objectContaining({ propriedadeId: 2 })));
+  await waitFor(() => expect(listarMovimentosProduto).toHaveBeenCalledWith("p", expect.objectContaining({ propriedadeId: 1 })));
+  expect(screen.queryByRole("combobox", { name: "Filtrar histórico por sítio" })).toBeNull();
   expect(obterProdutoEstoque).toHaveBeenLastCalledWith("p", undefined);
 });

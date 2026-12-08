@@ -17,7 +17,7 @@ const ROTULOS_IMPEDIMENTOS: Record<string, string> = {
   APLICACOES_PENDENTES: "Há aplicações pendentes vinculadas ao estoque.",
 };
 
-export function ConfiguracaoEstoqueFazenda({ podeEditar }: { podeEditar: boolean }) {
+export function ConfiguracaoEstoqueFazenda({ podeEditar, onSalvo }: { podeEditar: boolean; onSalvo?: () => void }) {
   const { dados, setDados, erro, carregando, recarregar } = useConfiguracaoEstoque();
   const [escolha, setEscolha] = useState<ModoEstoque | null>(null);
   const [confirmando, setConfirmando] = useState(false);
@@ -38,6 +38,7 @@ export function ConfiguracaoEstoqueFazenda({ podeEditar }: { podeEditar: boolean
     try {
       const atualizado = await salvarConfiguracaoEstoque(modo, dados.versao);
       setDados(atualizado);
+      onSalvo?.();
       setEscolha(null);
       toast.success(atualizado.modo === "UNICO" ? "Estoque único ativado para todos os sítios." : "Estoque por sítio ativado.");
     } catch (falha) {
@@ -92,7 +93,7 @@ export function ConfiguracaoEstoqueFazenda({ podeEditar }: { podeEditar: boolean
       title={unico ? "Usar estoque único em todos os sítios?" : "Separar o estoque por sítio?"}
       message={<div className="space-y-3">
         <p>{unico ? "Todos os sítios passarão a usar um saldo comum por produto." : "Cada sítio passará a controlar seus próprios saldos."}</p>
-        <p>Cada operação continua vinculada ao seu sítio e ao modo financeiro escolhido nele.</p>
+        <p>{unico ? "O modo de operação passa a valer para a fazenda toda." : "Cada operação continua vinculada ao seu sítio e ao modo de operação escolhido nele."}</p>
         <p>Depois da primeira movimentação de estoque, esta escolha fica bloqueada.</p>
       </div>}
       cancelLabel="Voltar"

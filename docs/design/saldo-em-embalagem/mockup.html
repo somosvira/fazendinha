@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup — Saldo também na embalagem de contagem</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--primary:#006f68;--accent:#009c91;--canvas:#f7f8fa;--surface:#fff;--heading:#203c39;--muted:#526863;--border:#dfe7e5;--control:#7a928d;--soft:#eef5f4;--amber:#8a5a00;--amber-bg:#fff4dc;--red:#a1302a;--red-bg:#fdecea;--green:#1d6b3a;--green-bg:#e6f4ea}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Public Sans","Helvetica Neue",Arial,sans-serif;font-size:16px;color:var(--heading);background:var(--canvas)}
+  .nota-mockup{background:#203c39;color:#fff;font-size:14px;padding:10px 24px;line-height:1.5}
+  .pagina{max-width:1180px;margin:0 auto;padding:24px}
+  h1{font-size:24px;font-weight:700;margin:0}
+  h2{font-size:18px;font-weight:700;margin:0}
+  .bloco-mockup{margin-top:36px}
+  .bloco-mockup > h2{margin-bottom:12px}
+  .bloco-mockup > p{margin:0 0 14px;color:var(--muted);font-size:15px;max-width:72ch}
+  .painel{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+  .secao-titulo{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--border)}
+  table{width:100%;border-collapse:collapse}
+  th{font-size:14px;font-weight:600;color:var(--muted);text-align:left;padding:10px 20px;border-bottom:1px solid var(--border);white-space:nowrap}
+  td{font-size:15px;padding:12px 20px;border-bottom:1px solid var(--border);vertical-align:top}
+  tr:last-child td{border-bottom:0}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  td.num strong{white-space:nowrap}
+  .xs{font-size:14px;color:var(--muted);margin:2px 0 0}
+  /* a novidade */
+  .equiv{font-size:14px;color:var(--muted);margin:2px 0 0;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .novo{outline:2px dashed var(--accent);outline-offset:3px;border-radius:4px}
+  .alerta-txt{color:var(--amber)}
+  .vermelho{color:var(--red)}
+  .pill{display:inline-block;font-size:14px;padding:1px 8px;border-radius:4px;white-space:nowrap}
+  .pill.ambar{background:var(--amber-bg);color:var(--amber)}.pill.verde{background:var(--green-bg);color:var(--green)}
+  /* ficha */
+  .grade{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:20px;align-items:start}
+  .saldo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:28px;padding:24px 20px}
+  .rotulo{font-size:14px;color:var(--muted)}
+  .grande{font-size:44px;font-weight:700;line-height:1.1;margin:6px 0 0;font-variant-numeric:tabular-nums}
+  .grande-equiv{font-size:16px;color:var(--muted);margin:6px 0 0;font-variant-numeric:tabular-nums}
+  .metricas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 24px;margin:0}
+  .metricas dd{margin:4px 0 0;font-size:18px;font-weight:650}
+  .metricas dd small{display:block;font-size:14px;font-weight:400;color:var(--muted);margin-top:2px}
+  .consumo{display:flex;justify-content:space-between;gap:16px;padding:14px 20px;border-top:1px solid var(--border);background:var(--soft)}
+  .consumo strong{display:block}
+  .validades{list-style:none;margin:0;padding:0}
+  .validades li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:start;padding:12px 20px;border-bottom:1px solid var(--border)}
+  .validades li:last-child{border-bottom:0}
+  .validades .qtd{text-align:right;font-variant-numeric:tabular-nums}
+  .sub{display:block;font-size:14px;color:var(--muted);margin-top:2px}
+  /* casos */
+  .casos{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+  .caso{background:#fff;border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+  .caso .rotulo{display:block;margin-bottom:6px}
+  .caso strong{font-size:18px;font-variant-numeric:tabular-nums}
+  /* celular */
+  .lado{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+  .celular{width:375px;max-width:100%;border:1px solid var(--border);border-radius:24px;background:var(--canvas);padding:16px 12px}
+  .celular .cartao{background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+  .cartao .titulo{font-weight:600}
+  .cartao dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:10px 0 0;font-size:15px}
+  .cartao dt{color:var(--muted);font-size:14px}
+  .cartao dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+  .celular .saldo{grid-template-columns:1fr;gap:16px;padding:18px 16px}
+  .celular .grande{font-size:36px}
+  .celular .consumo{padding:12px 16px}
+  .celular .validades li{padding:12px 16px}
+  @media(max-width:900px){.grade{grid-template-columns:minmax(0,1fr)}.saldo{grid-template-columns:minmax(0,1fr)}th,td{padding-left:14px;padding-right:14px}}
+</style>
+</head>
+<body>
+<div class="nota-mockup"><b>Prévia para aprovação.</b> Contorno tracejado = o que entra. A quantidade na unidade de estoque segue sendo o número principal; a linha de embalagem é leitura derivada do cadastro (nada é recadastrado nem movimentado). A compra continua mostrando o fato: “Entraram 4 frascos de 1 L”.</div>
+<main class="pagina">
+  <h1>Saldo também na embalagem de contagem</h1>
+
+  <section class="bloco-mockup">
+    <h2>1. Lista de Estoque — desktop</h2>
+    <p>A equivalência entra na coluna Disponível, logo abaixo da quantidade, acima do mínimo. Peças, saldo zero/negativo e produto sem embalagem cadastrada ficam como hoje.</p>
+    <div class="painel">
+      <table>
+        <thead><tr><th>Produto</th><th>Categoria</th><th>Centro de custo</th><th class="num">Disponível</th><th class="num">Valor em estoque</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Soro fisiológico 0,9%</strong></td><td>Medicamentos</td><td>Sanidade</td>
+            <td class="num"><strong>4 L</strong><p class="equiv novo">equivalente a 4 frascos de 1 L</p><p class="xs">Mín. 2 L</p></td><td class="num"><strong>R$ 38,00</strong></td></tr>
+          <tr><td><strong>Soro glicosado 5%</strong></td><td>Medicamentos</td><td>Sanidade</td>
+            <td class="num"><strong>3,75 L</strong><p class="equiv novo">frasco de 1 L</p></td><td class="num"><strong>R$ 33,75</strong></td></tr>
+          <tr><td><strong>Ração inicial bezerras</strong></td><td>Nutrição</td><td>Bezerreiro</td>
+            <td class="num"><strong>100 kg</strong><p class="equiv novo">equivalente a 4 sacos de 25 kg</p></td><td class="num"><strong>R$ 412,00</strong></td></tr>
+          <tr><td><strong>Seringa descartável 10 mL</strong></td><td>Materiais</td><td>Sanidade</td>
+            <td class="num"><strong>47 unidades</strong></td><td class="num"><strong>R$ 32,90</strong></td></tr>
+          <tr><td><strong>Ocitocina 10 UI/mL</strong></td><td>Medicamentos</td><td>Sanidade</td>
+            <td class="num"><strong class="vermelho">-20 mL</strong></td><td class="num"><strong>—</strong></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="bloco-mockup">
+    <h2>2. Ficha do produto — Resumo (desktop)</h2>
+    <p>No card de saldo, a equivalência fica sob o número grande. Em produtos rastreados, cada validade traz a própria leitura sob a quantidade do lote — calculada sobre o saldo daquele lote.</p>
+    <div class="grade">
+      <div class="painel">
+        <div class="secao-titulo"><h2>Saldo · Sítio Boa Vista</h2></div>
+        <div class="saldo">
+          <div><span class="rotulo">Disponível</span><p class="grande">3,75 L</p><p class="grande-equiv novo">frasco de 1 L</p></div>
+          <dl class="metricas"><div><dt class="rotulo">Valor em estoque</dt><dd>R$ 33,75</dd></div><div><dt class="rotulo">Custo médio</dt><dd>R$ 9,00<small>por L</small></dd></div></dl>
+        </div>
+        <div class="consumo"><div><strong>0,25 L</strong><span class="rotulo">saiu nos últimos 30 dias</span></div><div style="text-align:right"><strong>Mais de um ano</strong><span class="rotulo">de estoque no ritmo atual</span></div></div>
+      </div>
+      <div class="painel">
+        <div class="secao-titulo"><h2>Próximas validades</h2></div>
+        <ul class="validades">
+          <li><span><strong>15/01/2027</strong><span class="sub">Lote 2311A</span></span><span class="pill ambar">Vence em 38 dias</span><span class="qtd"><strong>1,75 L</strong><span class="sub novo">frasco de 1 L</span></span></li>
+          <li><span><strong>30/06/2027</strong><span class="sub">Lote 2405C</span></span><span class="pill verde">No prazo</span><span class="qtd"><strong>2 L</strong><span class="sub novo">equivalente a 2 frascos de 1 L</span></span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="bloco-mockup">
+    <h2>3. Celular</h2>
+    <p>Mesma ordem: quantidade primeiro, equivalência logo abaixo, no cartão da lista e no card de saldo da ficha.</p>
+    <div class="lado">
+      <div class="celular">
+        <div class="cartao"><div class="titulo">Soro glicosado 5%</div>
+          <dl><dt>Disponível</dt><dd><strong>3,75 L</strong><span class="sub novo">frasco de 1 L</span></dd><dt>Categoria</dt><dd>Medicamentos</dd><dt>Valor</dt><dd>R$ 33,75</dd></dl></div>
+        <div class="cartao"><div class="titulo">Ração inicial bezerras</div>
+          <dl><dt>Disponível</dt><dd><strong>100 kg</strong><span class="sub novo">equivalente a 4 sacos de 25 kg</span></dd><dt>Categoria</dt><dd>Nutrição</dd><dt>Valor</dt><dd>R$ 412,00</dd></dl></div>
+        <div class="cartao"><div class="titulo">Seringa descartável 10 mL</div>
+          <dl><dt>Disponível</dt><dd><strong>47 unidades</strong></dd><dt>Categoria</dt><dd>Materiais</dd><dt>Valor</dt><dd>R$ 32,90</dd></dl></div>
+      </div>
+      <div class="celular">
+        <div class="painel">
+          <div class="secao-titulo"><h2>Saldo</h2></div>
+          <div class="saldo"><div><span class="rotulo">Disponível</span><p class="grande">3,75 L</p><p class="grande-equiv novo">frasco de 1 L</p></div>
+            <dl class="metricas"><div><dt class="rotulo">Valor em estoque</dt><dd>R$ 33,75</dd></div><div><dt class="rotulo">Custo médio</dt><dd>R$ 9,00<small>por L</small></dd></div></dl></div>
+        </div>
+        <div class="painel" style="margin-top:12px">
+          <div class="secao-titulo"><h2>Próximas validades</h2></div>
+          <ul class="validades"><li><span><strong>15/01/2027</strong><span class="sub">Lote 2311A</span></span><span></span><span class="qtd"><strong>1,75 L</strong><span class="sub novo">frasco de 1 L</span></span></li></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="bloco-mockup">
+    <h2>4. Regras de leitura (casos do helper)</h2>
+    <div class="casos">
+      <div class="caso"><span class="rotulo">Entrada de 4 frascos de 1 L</span><strong>4 L</strong><p class="equiv">equivalente a 4 frascos de 1 L</p></div>
+      <div class="caso"><span class="rotulo">Depois de usar 250 mL</span><strong>3,75 L</strong><p class="equiv">frasco de 1 L</p></div>
+      <div class="caso"><span class="rotulo">Estoque em mL, frasco de 500 mL</span><strong>1.500 mL</strong><p class="equiv">equivalente a 3 frascos de 500 mL</p></div>
+      <div class="caso"><span class="rotulo">Sacos de 25 kg</span><strong>100 kg</strong><p class="equiv">equivalente a 4 sacos de 25 kg</p></div>
+      <div class="caso"><span class="rotulo">Peças</span><strong>47 unidades</strong><p class="equiv">sem equivalência</p></div>
+      <div class="caso"><span class="rotulo">Saldo zero, negativo ou sem embalagem cadastrada</span><strong>0 L</strong><p class="equiv">só a quantidade</p></div>
+    </div>
+  </section>
+</main>
+</body>
+</html>
