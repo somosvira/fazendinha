@@ -345,6 +345,19 @@ it('no modo somente leitura não oferece salvar nem cadastro de catálogo', () =
   expect(screen.queryByRole('button', { name: /Cadastrar (fabricante|classificação técnica)/ })).toBeNull();
 });
 
+it("mostra a apresentação estruturada do produto manual e a preserva ao salvar outra informação", async () => {
+  vi.clearAllMocks();
+  const produto = { ...produtoCriado, unidade: "ML" as const, apresentacao: null, embalagemPropria: { conteudo: "1500", unidadeConteudo: "ML" as const, rotulo: "Frasco" } };
+  mocks.editarProduto.mockResolvedValue(produto);
+  render(<FormProduto produto={produto} categorias={categorias} centros={[]} parceiros={[]} onSalvo={vi.fn()} onFechar={vi.fn()} />);
+  expect((screen.getByLabelText("Apresentação") as HTMLInputElement).value).toBe("Frasco de 1500 mL");
+  fireEvent.change(screen.getByLabelText("Nome do produto", { exact: false }), { target: { value: "Produto renomeado" } });
+  fireEvent.click(screen.getByRole("button", { name: "Salvar produto" }));
+  await waitFor(() => expect(mocks.editarProduto).toHaveBeenCalledOnce());
+  expect(mocks.editarProduto.mock.calls[0][1]).not.toHaveProperty("apresentacao");
+  expect(mocks.editarProduto.mock.calls[0][1]).not.toHaveProperty("conteudoEmbalagem");
+});
+
 it("identifica o tipo de aplicação em consulta sem abrir o seletor", async () => {
   const produto = { ...produtoCriado, unidade: "ML" as const, usoSanitario: true, perfilSanitario: { carenciaLeiteHoras: 0, carenciaCarneHoras: 0, tipoAplicacaoId: uid(77), viaPadrao: null, referenciaTecnica: null } };
   render(<FormProduto produto={produto} categorias={categorias} centros={[]} parceiros={[]} somenteLeitura onSalvo={vi.fn()} onFechar={vi.fn()} />);
@@ -396,14 +409,28 @@ describe("produto adotado do catálogo", () => {
     expect(onFechar).not.toHaveBeenCalled();
   });
 
-  it("Restaurar apresentação alterada envia null; conflito de nome ao restaurar mostra a mensagem", async () => {
+  it("Restaurar apresentação alterada explicita a restauração e mostra um eventual erro", async () => {
     const alterada = { ...adotado, origemCampos: { ...adotado.origemCampos, apresentacao: "fazenda" as const } };
     mocks.editarProduto.mockRejectedValueOnce(new Error("Já existe um produto chamado “Biomox 20% PS (sachê 100 g)”."));
     montar({ produto: alterada });
     fireEvent.click(screen.getAllByRole("button", { name: /Restaurar/ })[1]);
-    await waitFor(() => expect(mocks.editarProduto).toHaveBeenCalledWith(adotado.id, { apresentacao: null }));
+    await waitFor(() => expect(mocks.editarProduto).toHaveBeenCalledWith(adotado.id, { restaurarApresentacao: true }));
     expect((await screen.findAllByRole("alert")).some((a) => a.textContent?.includes("Já existe um produto chamado"))).toBe(true);
     expect(screen.getAllByRole("button", { name: /Restaurar/ })).toHaveLength(2);
+  });
+  it("preserva a apresentação local estruturada sem texto e permite restaurar a apresentação do catálogo", async () => {
+    const local = { ...adotado, embalagemPropria: { conteudo: "500", unidadeConteudo: "G" as const, rotulo: "Sachê" } };
+    const campo = () => screen.getByLabelText("Apresentação") as HTMLInputElement;
+    mocks.editarProduto.mockResolvedValueOnce(local).mockResolvedValueOnce(adotado);
+    montar({ produto: local });
+    expect(campo().value).toBe("Sachê de 500 g");
+    fireEvent.click(screen.getByRole("button", { name: "Salvar produto" }));
+    await waitFor(() => expect(mocks.editarProduto).toHaveBeenCalledTimes(1));
+    expect(mocks.editarProduto.mock.calls[0][1]).not.toHaveProperty("apresentacao");
+    expect(mocks.editarProduto.mock.calls[0][1]).not.toHaveProperty("restaurarApresentacao");
+    fireEvent.click(screen.getByRole("button", { name: "Restaurar apresentação do catálogo" }));
+    await waitFor(() => expect(mocks.editarProduto).toHaveBeenLastCalledWith(adotado.id, { restaurarApresentacao: true }));
+    await waitFor(() => expect(campo().value).toBe(adotado.apresentacao));
   });
 
   it("salvar sem mexer nos campos herdados não os envia (a herança é preservada); alterar um deles envia o valor", async () => {

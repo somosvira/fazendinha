@@ -39,6 +39,7 @@ import { atualizarDocumentosRascunho, concluirEdicaoRascunho, contextoEdicaoRasc
 import { listarSaldos, obterCustoMedio, obterUltimoPreco, type SaldoDTO, type UltimoPrecoDTO } from "../estoque/api";
 import { useConfiguracaoEstoque } from "../estoque/useConfiguracaoEstoque";
 import { SeletorProdutoCatalogo, type ProdutoEscolhido } from "../estoque/SeletorProdutoCatalogo";
+import { UNIDADE_EMBALAGEM, descreverConversaoEmbalagem, embalagemDoItem, embalagemDoSnapshot, mesmaEmbalagem, quantidadeEstoqueEmbalagem, rotuloApresentacaoEmbalagem, rotuloEmbalagem, type EmbalagemItem } from "../estoque/embalagem";
 import { rotuloUnidade } from "../lib/unidades";
 import { navegarPara } from "../router";
 import { CaminhoOperacoes } from "./CaminhoOperacoes";
@@ -48,7 +49,8 @@ type Condicao = "A_VISTA" | "A_PRAZO" | "PARCIAL" | "SEM_EFEITO_FINANCEIRO";
 type ModoValor = "UNITARIO" | "TOTAL";
 
 const TIPOS_COM_CATALOGO = new Set(["COMPRA_CONSUMO_DIRETO", "COMPRA_ESTOQUE", "INVENTARIO_INICIAL", "BONIFICACAO"]);
-type ItemForm = { /** Item do catálogo escolhido no seletor: adotado como produto da fazenda ao confirmar (docs/produtos.md, Adoção). */ produtoCatalogoId?: string; servico?: boolean; catalogoNome?: string; elegivelDesconto?: boolean; categoriaId: string; centroCustoId: string; id: number; produtoId: string; descricao: string; quantidade: string; unidade: string; modoValor: ModoValor; valorUnitario: string; valorTotal: string; partidas?: DistribuicaoPartida[] };
+const TIPOS_COM_EMBALAGEM = new Set(["COMPRA_ESTOQUE", "INVENTARIO_INICIAL"]);
+type ItemForm = { /** Item do catálogo escolhido no seletor: adotado como produto da fazenda ao confirmar (docs/produtos.md, Adoção). */ produtoCatalogoId?: string; servico?: boolean; catalogoNome?: string; elegivelDesconto?: boolean; categoriaId: string; centroCustoId: string; id: number; produtoId: string; descricao: string; quantidade: string; unidade: string; embalagem?: EmbalagemItem; modoValor: ModoValor; valorUnitario: string; valorTotal: string; partidas?: DistribuicaoPartida[] };
 type ParcelaForm = { id: number; valor: string; vencimento: string };
 type AnexoForm = { id: number; arquivo: File; tipo: string; numero: string };
 type AnexoPendente = AnexoForm & { erro: string };
@@ -118,6 +120,42 @@ const novaParcela = (indice = 0): ParcelaForm => ({ id: proximoId++, valor: "", 
 const totalItem = (item: ItemForm) => item.modoValor === "TOTAL" ? Number(item.valorTotal || 0) : Number(item.quantidade || 0) * Number(item.valorUnitario || 0);
 const parceiroLabel = (tipo: string) => tipo === "VENDA" ? "Cliente" : tipo === "SERVICO" ? "Prestador de serviço" : tipo === "DEVOLUCAO" ? "Fornecedor da devolução" : "Fornecedor ou parceiro";
 
+function conversaoDoItem(item: ItemForm) {
+  if (item.unidade !== UNIDADE_EMBALAGEM || !item.embalagem) return null;
+  return descreverConversaoEmbalagem(item.quantidade, item.embalagem, quantidadeEstoqueEmbalagem(item.quantidade, item.embalagem));
+}
+
+function erroQuantidadeEmbalagem(item: ItemForm) {
+  if (item.unidade !== UNIDADE_EMBALAGEM) return null;
+  if (!item.embalagem) return "Selecione uma apresentação com conteúdo para registrar em embalagens.";
+  if (!Number.isInteger(Number(item.quantidade)) || Number(item.quantidade) < 1) return "Informe uma quantidade inteira e positiva de embalagens.";
+  return quantidadeEstoqueEmbalagem(item.quantidade, item.embalagem) === null ? "O conteúdo total excede o limite de quantidade do estoque." : null;
+}
+
+function trocarMedidaItem(item: ItemForm, emEmbalagem: boolean): ItemForm {
+  if (!item.embalagem || emEmbalagem === (item.unidade === UNIDADE_EMBALAGEM)) return item;
+  const fator = Number(item.embalagem.conteudoEstoque);
+  const converter = (valor: string) => {
+    if (!valor) return "";
+    const convertido = emEmbalagem ? Math.round(Number(valor) * 1000) / Math.round(fator * 1000) : Number(valor) * fator;
+    if (emEmbalagem && !Number.isInteger(convertido)) return "";
+    return String(Number(convertido.toFixed(3)));
+  };
+  const quantidade = converter(item.quantidade);
+  const valorUnitario = item.valorUnitario ? normalizarPreco(Number(item.valorUnitario) * (emEmbalagem ? fator : 1 / fator)) : "";
+  // Conserva o total monetário se o preço convertido não couber em quatro casas decimais.
+  const preservarTotal = item.modoValor === "UNITARIO" && !!item.valorUnitario
+    && Math.round(totalItem(item) * 100) !== Math.round(Number(quantidade) * Number(valorUnitario) * 100);
+  return {
+    ...item,
+    unidade: emEmbalagem ? UNIDADE_EMBALAGEM : rotuloUnidade(item.embalagem.unidadeEstoque),
+    quantidade,
+    valorUnitario,
+    ...(preservarTotal ? { modoValor: "TOTAL", valorTotal: normalizarMoeda(String(totalItem(item))) } : {}),
+    partidas: item.partidas?.map((partida) => ({ ...partida, quantidade: converter(partida.quantidade) })),
+  };
+}
+
 export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebido = null, condicaoInicial, tipoInicial, produtoInicial, arremateSimulado = false, operacaoBase = null, onCorrecaoConfirmada, onSalvo }: { config: ConfiguracoesFinanceiras; rascunho?: RascunhoOperacao | null; condicaoInicial?: Condicao; tipoInicial?: string; /** Produto pré-selecionado no tipo Ajuste de estoque (atalho da tela de Estoque). */ produtoInicial?: string; arremateSimulado?: boolean; operacaoBase?: Operacao | null; onCorrecaoConfirmada?: (operacao: Pick<Operacao, "id">) => void; onSalvo: (operacao: Pick<Operacao, "id">) => void }) {
   const [escolhasItens, setEscolhasItens] = useState<Record<number, ProdutoEscolhido>>({});
   const [produtosSelecionados, setProdutosSelecionados] = useState<ConfiguracoesFinanceiras["produtos"]>([]);
@@ -148,9 +186,27 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
   // `itens` sem `centroCustoId` (campo ausente, não ""): normaliza na
   // hidratação pra manter os <SelectCampo> controlados e a validação de "item não
   // estocável sem centro efetivo" consistente com o fluxo de edição manual.
-  const [itens, setItens] = useState<ItemForm[]>(() => inicial?.itens
-    ? inicial.itens.map((item) => ({ ...item, centroCustoId: item.centroCustoId ?? "" }))
-    : (operacaoBase?.itens.length ? operacaoBase.itens.filter(item => !item.animalId && (!operacaoBase.composicaoComercial?.logistica || item.ordem <= operacaoBase.composicaoComercial.itens.length)).map((item) => ({ elegivelDesconto: operacaoBase.composicaoComercial?.itens.find(p => p.ordem === item.ordem)?.elegivel, id: proximoId++, categoriaId: String(item.categoriaId ?? ""), centroCustoId: String(item.centroCustoId ?? ""), produtoId: item.produtoId ? String(item.produtoId) : "", descricao: item.descricao, quantidade: item.quantidade, unidade: item.unidade, modoValor: operacaoBase.composicaoComercial ? "TOTAL" : "UNITARIO", valorUnitario: item.valorUnitario ?? "", valorTotal: operacaoBase.composicaoComercial?.itens.find(p => p.ordem === item.ordem)?.bruto ?? item.valorTotal ?? "" })) : (inicial?.tipo ?? tipoInicial) === "COMPRA_ANIMAIS" ? [] : [novoItem()]));
+  const [itens, setItens] = useState<ItemForm[]>(() => {
+    if (inicial?.itens) {
+      proximoId = Math.max(proximoId, ...inicial.itens.map((item) => item.id + 1));
+      return inicial.itens.map((item) => ({ ...item, centroCustoId: item.centroCustoId ?? "" }));
+    }
+    if (!operacaoBase?.itens.length) return tipoInicial === "COMPRA_ANIMAIS" ? [] : [novoItem()];
+    const composicao = operacaoBase.composicaoComercial;
+    return operacaoBase.itens.filter((item) => !item.animalId && (!composicao?.logistica || item.ordem <= composicao.itens.length)).map((item) => {
+      const comercial = composicao?.itens.find((linha) => linha.ordem === item.ordem);
+      const valorTotal = comercial?.bruto ?? item.valorTotal;
+      // O preço unitário das embalagens pode ter sido derivado do total e arredondado.
+      const preservarTotal = item.unidade === UNIDADE_EMBALAGEM && valorTotal != null;
+      return {
+        elegivelDesconto: comercial?.elegivel, id: proximoId++, categoriaId: item.categoriaId ?? "", centroCustoId: item.centroCustoId ?? "",
+        produtoId: item.produtoId ?? "", descricao: item.descricao, quantidade: item.quantidade, unidade: item.unidade,
+        embalagem: item.embalagemSnapshot ? embalagemDoSnapshot(item.embalagemSnapshot) : undefined,
+        partidas: Array.isArray(item.partidasSnapshot) ? item.partidasSnapshot.map(({ quantidadeEstoque: _quantidadeEstoque, ...partida }) => partida) : undefined,
+        modoValor: composicao || preservarTotal ? "TOTAL" : "UNITARIO", valorUnitario: item.valorUnitario ?? "", valorTotal: valorTotal ?? "",
+      };
+    });
+  });
   const [animais, setAnimais] = useState<AnimalCompraForm[]>(() => inicial?.animais ?? animaisOriginais?.animais ?? (arremateSimulado ? [animalArremateSimulado()] : []));
   const [unidadePrecoAnimal, setUnidadePrecoAnimal] = useState<UnidadePrecoAnimal>(inicial?.unidadePrecoAnimal ?? animaisOriginais?.unidade ?? "CABECA");
   const [valorLote, setValorLote] = useState(inicial?.valorLote ?? animaisOriginais?.valorLote ?? "");
@@ -486,7 +542,10 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
       itens: comItens ? [...itensAnimais, ...itens.map((item) => {
         const produto = config.produtos.find((produtoAtual) => produtoAtual.id === item.produtoId);
         const centroEfetivo = porItem ? item.centroCustoId : "";
-        return { elegivelDesconto: item.elegivelDesconto, categoriaId: item.categoriaId || null, centroCustoId: centroEfetivo || null, produtoId: ehCompraAnimais ? undefined : item.produtoId || undefined, produtoCatalogoId: ehCompraAnimais ? undefined : item.produtoCatalogoId || undefined, descricao: item.descricao.trim(), quantidade: item.quantidade, unidade: item.unidade || (produto ? rotuloUnidade(produto.unidade) : "un"), ...(item.modoValor === "TOTAL" ? { valorTotal: item.valorTotal } : { valorUnitario: item.valorUnitario }), partidas: ehCompraAnimais ? undefined : item.partidas, estocavel: movimentaEstoque && (!!item.produtoId || !!item.produtoCatalogoId) };
+        const embalagemConferida = item.unidade === UNIDADE_EMBALAGEM && item.embalagem && {
+          conteudoEstoque: item.embalagem.conteudoEstoque, unidadeEstoque: item.embalagem.unidadeEstoque,
+        };
+        return { elegivelDesconto: item.elegivelDesconto, categoriaId: item.categoriaId || null, centroCustoId: centroEfetivo || null, produtoId: ehCompraAnimais ? undefined : item.produtoId || undefined, produtoCatalogoId: ehCompraAnimais ? undefined : item.produtoCatalogoId || undefined, descricao: item.descricao.trim(), quantidade: item.quantidade, unidade: item.unidade || (produto ? rotuloUnidade(produto.unidade) : "un"), ...(embalagemConferida ? { embalagemConferida } : {}), ...(item.modoValor === "TOTAL" ? { valorTotal: item.valorTotal } : { valorUnitario: item.valorUnitario }), partidas: ehCompraAnimais ? undefined : item.partidas, estocavel: movimentaEstoque && (!!item.produtoId || !!item.produtoCatalogoId) };
       })] : [], financeiro,
     };
   }, [animais, valoresAnimais, unidadePrecoAnimal, categoriaAnimaisEfetiva, ehCompraAnimais, categoriaId, centroCustoId, porItem, comItens, condicao, config.produtos, contaId, bancoReferencia, modoRascunho, data, descricao, formaPagamento, itens, movimentaEstoque, operacaoBase?.id, parceiroId, parcelas, tipo, valorAgora, valorOperacao, referenciaValor, evidenciaValor, compraComComposicao, descontoComercial, logisticaValor, logisticaCategoriaId, logisticaCentroId]);
@@ -625,7 +684,12 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
     setItens((atuais) => atuais.map((item) => item.id === id ? { ...item, ...patch } : item));
     limparCampoInvalido(`item-${id}`);
     const indice = itens.findIndex((item) => item.id === id);
-    if (erroPartidas?.campo.startsWith(`itens.${indice}.partidas`) && ("partidas" in patch || "quantidade" in patch || "produtoId" in patch)) {
+    const prefixo = `itens.${indice + (ehCompraAnimais ? animais.length : 0)}.`;
+    if (("quantidade" in patch || "embalagem" in patch || "unidade" in patch) && campoInvalido?.startsWith(prefixo)
+      && /\.(quantidade|unidade|embalagemConferida)(\.|$)/.test(campoInvalido)) {
+      setCampoInvalido(null); setErroConfirmacao(null); setErro(null);
+    }
+    if (erroPartidas?.campo.startsWith(`${prefixo}partidas`) && ("partidas" in patch || "quantidade" in patch || "produtoId" in patch)) {
       setErroPartidas(null); setErroConfirmacao(null); setErro(null); setCampoInvalido(null);
     }
   };
@@ -674,7 +738,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
   // momento da chamada: o campo só é sobrescrito se, quando a resposta chegar,
   // ele ainda estiver vazio ou com o valor da última sugestão aplicada — nunca
   // um valor que o usuário tenha digitado nesse meio-tempo.
-  const buscarSugestaoPreco = (itemId: number, produtoId: string, parceiroBusca: string, valorAntesDaBusca: string, sugestaoAnterior?: { produtoId: string; valor: string }) => {
+  const buscarSugestaoPreco = (itemId: number, produtoId: string, parceiroBusca: string, valorAntesDaBusca: string, embalagem?: EmbalagemItem, sugestaoAnterior?: { produtoId: string; valor: string }) => {
     if (!podeRascunho || !SUGERE_ULTIMO_PRECO.has(tipo)) return;
     obterUltimoPreco(produtoId, parceiroBusca || undefined).then((ultimo) => {
       if (!ultimo?.valorUnitario) {
@@ -686,12 +750,19 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
         }).catch(() => { /* apoio opcional: falha de rede não bloqueia o formulário */ });
         return;
       }
-      const valorFormatado = normalizarPreco(ultimo.valorUnitario);
+      const preco = embalagem
+        ? ultimo.embalagemConferida && mesmaEmbalagem(embalagem, ultimo.embalagemConferida) ? ultimo.valorUnitarioEmbalagem : undefined
+        : ultimo.valorUnitario;
+      const valorFormatado = normalizarPreco(preco ?? "");
       const podeSobrescrever = valorAntesDaBusca === "" || (sugestaoAnterior?.produtoId === produtoId && valorAntesDaBusca === sugestaoAnterior.valor);
-      if (podeSobrescrever) {
+      if (podeSobrescrever && valorFormatado) {
         // Segunda checagem (contra o valor atual, não o capturado) cobre o caso
         // raro de o usuário digitar algo entre o início e o fim desta busca.
-        setItens((atuais) => atuais.map((item) => item.id === itemId && item.produtoId === produtoId && item.valorUnitario === valorAntesDaBusca ? { ...item, valorUnitario: valorFormatado } : item));
+        setItens((atuais) => atuais.map((item) => {
+          const pacoteAtual = item.unidade === UNIDADE_EMBALAGEM ? item.embalagem : undefined;
+          const mesmaMedida = embalagem ? pacoteAtual && mesmaEmbalagem(pacoteAtual, embalagem) : !pacoteAtual;
+          return item.id === itemId && item.produtoId === produtoId && item.valorUnitario === valorAntesDaBusca && mesmaMedida ? { ...item, valorUnitario: valorFormatado } : item;
+        }));
       }
       setUltimosPrecos((atuais) => ({ ...atuais, [itemId]: { ...ultimo, produtoId } }));
       setCustosMedios(({ [itemId]: _descartado, ...resto }) => resto);
@@ -699,26 +770,41 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
     }).catch(() => { /* sugestão é opcional: falha de rede não bloqueia o preenchimento */ });
   };
   const alterarProduto = (id: number, produtoId: string, selecionado?: ConfiguracoesFinanceiras["produtos"][number]) => {
-    const produto = config.produtos.find((item) => item.id === produtoId) ?? selecionado;
+    const anterior = itens.find((item) => item.id === id);
+    const produto = selecionado ?? config.produtos.find((item) => item.id === produtoId);
     const categoria = categorias.find((c) => c.id === produto?.categoriaId);
-    atualizarItem(id, produto ? { servico: produto.servico, partidas: undefined, produtoCatalogoId: undefined, catalogoNome: undefined, produtoId, descricao: produto.nome, unidade: rotuloUnidade(produto.unidade), valorUnitario: "", categoriaId: String(categoria?.id ?? ""), centroCustoId: centroUnicoDoProduto(produtoId, produto) } : { servico: undefined, partidas: undefined, produtoCatalogoId: undefined, catalogoNome: undefined, produtoId, categoriaId: "", centroCustoId: "" });
+    const embalagem = produto ? embalagemDoItem(produto, produto.unidade) : undefined;
+    const usarEmbalagem = Boolean(embalagem && TIPOS_COM_EMBALAGEM.has(tipo));
+    if (anterior?.produtoId === produtoId && produto && (embalagem || anterior.embalagem)) {
+      atualizarItem(id, embalagem ? { embalagem } : { ...trocarMedidaItem(anterior, false), embalagem: undefined, unidade: rotuloUnidade(produto.unidade) });
+      return;
+    }
+    atualizarItem(id, produto ? { servico: produto.servico, partidas: undefined, produtoCatalogoId: undefined, catalogoNome: undefined, produtoId, descricao: produto.nome, embalagem, unidade: usarEmbalagem ? UNIDADE_EMBALAGEM : rotuloUnidade(produto.unidade), valorUnitario: "", categoriaId: String(categoria?.id ?? ""), centroCustoId: centroUnicoDoProduto(produtoId, produto) } : { servico: undefined, partidas: undefined, produtoCatalogoId: undefined, catalogoNome: undefined, produtoId, embalagem: undefined, unidade: "un", categoriaId: "", centroCustoId: "" });
     setConflitosCatalogo(({ [id]: _conflito, ...resto }) => resto);
     setUltimosPrecos(({ [id]: _descartado, ...resto }) => resto);
     setCustosMedios(({ [id]: _descartado, ...resto }) => resto);
     setSugestaoValor(({ [id]: _descartado, ...resto }) => resto);
     if (!produto) return;
-    buscarSugestaoPreco(id, produtoId, parceiroId, "");
+    buscarSugestaoPreco(id, produtoId, parceiroId, "", usarEmbalagem ? embalagem : undefined);
   };
   /** Seletor unificado: produto da fazenda segue o fluxo de sempre; item do catálogo preenche a linha como um produto, sem diálogo. */
   const escolherProdutoItem = (id: number, escolha: ProdutoEscolhido | null) => {
     setEscolhasItens(atuais => { const copia = { ...atuais }; if (escolha) copia[id] = escolha; else delete copia[id]; return copia; });
     if (!escolha) return alterarProduto(id, "");
     if (escolha.tipo === "produto") {
-      if (escolha.produto && !config.produtos.some(p => p.id === escolha.produtoId)) setProdutosSelecionados(atuais => [...atuais.filter(p => p.id !== escolha.produtoId), escolha.produto!]);
+      if (escolha.produto) setProdutosSelecionados(atuais => [...atuais.filter(p => p.id !== escolha.produtoId), escolha.produto!]);
       return alterarProduto(id, escolha.produtoId, escolha.produto);
     }
     const categoria = categorias.find((c) => c.id === escolha.categoriaSugeridaId);
-    atualizarItem(id, { servico: escolha.item?.servico, partidas: undefined, produtoId: "", produtoCatalogoId: escolha.produtoCatalogoId, catalogoNome: escolha.nomeCompleto, descricao: escolha.nomeCompleto, unidade: rotuloUnidade(escolha.unidadeSugerida), valorUnitario: "", categoriaId: categoria ? String(categoria.id) : "", centroCustoId: "" });
+    const aceitaEmbalagem = TIPOS_COM_EMBALAGEM.has(tipo);
+    const embalagem = (aceitaEmbalagem ? escolha.item?.embalagemParaEntrada : null) ?? embalagemDoItem(escolha.item ?? escolha, escolha.unidadeSugerida);
+    const usarEmbalagem = embalagem && aceitaEmbalagem;
+    const anterior = itens.find((item) => item.id === id);
+    if (anterior?.produtoCatalogoId === escolha.produtoCatalogoId) {
+      atualizarItem(id, embalagem ? { embalagem } : { ...trocarMedidaItem(anterior, false), embalagem: undefined, unidade: rotuloUnidade(escolha.unidadeSugerida) });
+      return;
+    }
+    atualizarItem(id, { servico: escolha.item?.servico, partidas: undefined, produtoId: "", produtoCatalogoId: escolha.produtoCatalogoId, catalogoNome: escolha.nomeCompleto, descricao: escolha.nomeCompleto, embalagem, unidade: usarEmbalagem ? UNIDADE_EMBALAGEM : rotuloUnidade(escolha.unidadeSugerida), valorUnitario: "", categoriaId: categoria ? String(categoria.id) : "", centroCustoId: "" });
     setUltimosPrecos(({ [id]: _descartado, ...resto }) => resto);
     setCustosMedios(({ [id]: _descartado, ...resto }) => resto);
     setSugestaoValor(({ [id]: _descartado, ...resto }) => resto);
@@ -730,7 +816,10 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
     setErro(null); setErroConfirmacao(null); setCampoInvalido(null);
     const conhecido = config.produtos.some((p) => p.id === existente.id);
     if (conhecido) alterarProduto(id, existente.id);
-    else atualizarItem(id, { servico: undefined, partidas: undefined, produtoCatalogoId: undefined, catalogoNome: undefined, produtoId: existente.id, descricao: existente.nome });
+    else {
+      const anterior = itens.find((item) => item.id === id);
+      atualizarItem(id, { ...(anterior ? trocarMedidaItem(anterior, false) : {}), servico: undefined, partidas: undefined, produtoCatalogoId: undefined, catalogoNome: undefined, produtoId: existente.id, embalagem: undefined, descricao: existente.nome });
+    }
   };
   // O fornecedor da operação mudou depois que algum item já tinha uma sugestão
   // de preço: refaz a busca para o novo fornecedor. Só reage à troca do
@@ -741,20 +830,21 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
       if (!item.produtoId) return;
       const sugestao = sugestaoValor[item.id];
       if (!sugestao || sugestao.produtoId !== item.produtoId || sugestao.parceiroId === parceiroId) return;
-      buscarSugestaoPreco(item.id, item.produtoId, parceiroId, item.valorUnitario, sugestao);
+      buscarSugestaoPreco(item.id, item.produtoId, parceiroId, item.valorUnitario, item.unidade === UNIDADE_EMBALAGEM ? item.embalagem : undefined, sugestao);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parceiroId]);
   const alterarTipo = (novoTipo: string) => {
     if (atalhoAjuste || modoCorrecao) return;
     setTipo(novoTipo);
+    if (!TIPOS_COM_EMBALAGEM.has(novoTipo)) setItens((atuais) => atuais.map((item) => trocarMedidaItem(item, false)));
     // O catálogo depende do tipo de operação (docs/produtos.md, Adoção): ao sair desses tipos o item volta a ser escolhido.
     if (!TIPOS_COM_CATALOGO.has(novoTipo) && itens.some((item) => item.produtoCatalogoId)) {
-      setItens((atuais) => atuais.map((item) => item.produtoCatalogoId ? { ...item, servico: undefined, partidas: undefined, produtoCatalogoId: undefined, catalogoNome: undefined, produtoId: "", descricao: "", valorUnitario: "", categoriaId: "", centroCustoId: "" } : item));
+      setItens((atuais) => atuais.map((item) => item.produtoCatalogoId ? { ...item, servico: undefined, partidas: undefined, produtoCatalogoId: undefined, catalogoNome: undefined, produtoId: "", embalagem: undefined, unidade: "un", descricao: "", valorUnitario: "", categoriaId: "", centroCustoId: "" } : item));
       setConflitosCatalogo({});
     }
     // A compra de animais não começa com um item em branco (os animais vêm do modal); as demais precisam de ao menos um.
-    if (novoTipo === "COMPRA_ANIMAIS") setItens((atuais) => atuais.filter((item) => item.descricao.trim() || item.valorUnitario || item.valorTotal).map((item) => ({ ...item, produtoId: "", produtoCatalogoId: undefined, catalogoNome: undefined, partidas: undefined })));
+    if (novoTipo === "COMPRA_ANIMAIS") setItens((atuais) => atuais.filter((item) => item.descricao.trim() || item.valorUnitario || item.valorTotal).map((item) => ({ ...item, produtoId: "", produtoCatalogoId: undefined, catalogoNome: undefined, embalagem: undefined, partidas: undefined })));
     else setItens((atuais) => atuais.length ? atuais : [novoItem()]);
     setErrosAnimais({});
     if (parceiroSelecionado && !parceiroCompativel(parceiroSelecionado, novoTipo)) {
@@ -825,7 +915,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
   },{});
   if (logisticaPayload) { const nome=config.centrosCusto.find(c=>c.id===(logisticaCentroId||centroCustoId))?.nome ?? "Sem centro"; centrosResumo[nome]=(centrosResumo[nome]??0)+Math.round(Number(logisticaValor)*100); }
   const resumoCentros = comItens && porItem ? Object.entries(centrosResumo) : [];
-  const itensValidos = !comItens || itens.every((item) => item.descricao.trim() && Number(item.quantidade) > 0 && (!movimentaEstoque || item.produtoId || item.produtoCatalogoId) && (!item.produtoCatalogoId || item.categoriaId));
+  const itensValidos = !comItens || itens.every((item) => item.descricao.trim() && Number(item.quantidade) > 0 && !erroQuantidadeEmbalagem(item) && (!movimentaEstoque || item.produtoId || item.produtoCatalogoId) && (!item.produtoCatalogoId || item.categoriaId));
   const totalParcelasEmCentavos = somarParcelas(parcelas);
   const somaParcelasConfere = condicao === "A_PRAZO" ? parcelas.length > 0 && totalParcelasEmCentavos === paraCentavos(totalFinanceiro.toFixed(2))
     : condicao === "PARCIAL" ? realizadoAgora > 0 && saldoFuturoFinanceiro > 0 && parcelas.length > 0 && totalParcelasEmCentavos === paraCentavos(saldoFuturoFinanceiro.toFixed(2)) : true;
@@ -897,6 +987,10 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
   };
   const mapearCampo = (campo: string) => {
     const partida = campo.match(/^(itens\.\d+\.partidas|partidas)(?:\.(\d+))?/);
+    const embalagem = campo.match(/^itens\.(\d+)\.(?:embalagemConferida|unidade)(?:\.|$)/);
+    if (embalagem) return { campo, elementId: `campo-itens-${embalagem[1]}-unidade` };
+    const quantidade = campo.match(/^itens\.(\d+)\.quantidade$/);
+    if (quantidade) return { campo, elementId: `campo-itens-${quantidade[1]}-quantidade` };
     return partida ? { campo, elementId: `campo-${partida[1]}${partida[2] === undefined ? "" : `.${partida[2]}`}` } : mapearCampoCentro(campo);
   };
   useEffect(() => {
@@ -942,8 +1036,11 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
         const indiceAnimalSemCentro = animais.findIndex((animal) => !(centroEfetivoAnimal(animal) || centroCustoId));
         if (indiceAnimalSemCentro !== -1) return mapearCampoCentro(`itens.${indiceAnimalSemCentro}.centroCustoId`);
       }
-      const itemInvalido = itens.find((item) => !item.descricao.trim() || !(Number(item.quantidade) > 0) || (movimentaEstoque && !item.produtoId && !item.produtoCatalogoId) || (!!item.produtoCatalogoId && !item.categoriaId));
-      if (itemInvalido) return { campo: `item-${itemInvalido.id}`, elementId: `item-${itemInvalido.id}` };
+      for (const [indice, item] of itens.entries()) {
+        if (!item.descricao.trim() || (item.unidade !== UNIDADE_EMBALAGEM && !(Number(item.quantidade) > 0)) || (movimentaEstoque && !item.produtoId && !item.produtoCatalogoId) || (!!item.produtoCatalogoId && !item.categoriaId))
+          return { campo: `item-${item.id}`, elementId: `item-${item.id}` };
+        if (erroQuantidadeEmbalagem(item)) return mapearCampo(`itens.${indice + (ehCompraAnimais ? animais.length : 0)}.quantidade`);
+      }
       const indiceCentroInvalido = itens.findIndex((item, i) => itemCentroInvalido(i, item));
       if (indiceCentroInvalido !== -1) return mapearCampoCentro(`itens.${indiceCentroInvalido + (ehCompraAnimais ? animais.length : 0)}.centroCustoId`);
     } else if (permiteFinanceiro && !(total > 0)) {
@@ -1001,13 +1098,13 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
     setErrosAnimais({});
     setSalvando(true);
     try {
-      const conferir = (partidas: DistribuicaoPartida[], quantidade: number, saida: boolean, campo: string) => {
-        try { conferirDistribuicaoPartidas(partidas, quantidade, saida); }
+      const conferir = (partidas: DistribuicaoPartida[], quantidade: number, saida: boolean, campo: string, emEmbalagens = false) => {
+        try { conferirDistribuicaoPartidas(partidas, quantidade, saida, emEmbalagens); }
         catch (falha) { if (falha instanceof ErroDistribuicaoPartidas) falha.campo = `${campo}${falha.campo ? `.${falha.campo}` : ""}`; throw falha; }
       };
       if (ehAjuste && saldoProduto && config.produtos.find((p) => p.id === ajusteProdutoId)?.rastrearPartidas && diferencaMilesimos) conferir(partidasAjuste, diferencaMilesimos / 1000, diferencaMilesimos < 0, "partidas");
       if (movimentaEstoque && !ehAjuste) for (const [indice, item] of itens.entries()) {
-        if (config.produtos.find((p) => p.id === item.produtoId)?.rastrearPartidas) conferir(item.partidas ?? [], Number(item.quantidade), tipo === "VENDA" || tipo === "DEVOLUCAO", `itens.${indice}.partidas`);
+        if (config.produtos.find((p) => p.id === item.produtoId)?.rastrearPartidas) conferir(item.partidas ?? [], Number(item.quantidade), tipo === "VENDA" || tipo === "DEVOLUCAO", `itens.${indice}.partidas`, item.unidade === UNIDADE_EMBALAGEM);
       }
       if (ehAjuste && saldoProduto) {
         const resultado = await registrarAjusteEstoque({ produtoId: saldoProduto.produtoId, quantidadeContada: contadaMilesimos / 1000, saldoEsperado: Math.round(saldoProduto.saldo * 1000) / 1000, observacao: descricao.trim(), centroCustoId: centroCustoId || undefined, ...(partidasAjuste.length ? { partidas: partidasAjuste.map((p) => ({ ...p, quantidade: Number(p.quantidade) * (diferencaMilesimos! < 0 ? -1 : 1) })) } : {}) });
@@ -1254,7 +1351,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
           onSalvar={(id, dados) => { setAnimais((atuais) => atuais.map((animal) => animal.id === id ? { ...animal, ...dados } : animal)); setErrosAnimais({}); limparCampoInvalido(`animal-${id}`); }}
           onAtualizar={(id, patch) => { setAnimais((atuais) => atuais.map((animal) => animal.id === id ? { ...animal, ...patch } : animal)); setErrosAnimais(({ [animais.findIndex((animal) => animal.id === id)]: _descartado, ...resto }) => resto); }}
           onRemover={(id) => { if (contextoCache) removerCacheAnimal(chaveCacheAnimal(contextoCache, rascunhoCacheId, `edicao:${id}`)); setAnimais((atuais) => atuais.filter((animal) => animal.id !== id)); setErrosAnimais({}); limparCampoInvalido(`animal-${id}`); }}
-        />}<ItensOperacao escolhasItens={escolhasItens} propriedadeId={sitioAtivoId ?? undefined} contextoTipo={({ COMPRA_ESTOQUE: "Compra para estoque", INVENTARIO_INICIAL: "Inventário inicial", BONIFICACAO: "Bonificação", VENDA: "Venda" } as Record<string, string>)[tipo] ?? "Operação"} compraAnimais={ehCompraAnimais} deslocamento={ehCompraAnimais ? animais.length : 0} dataFato={data} itens={itens} setItens={alterarListaItens} config={config} ultimosPrecos={ultimosPrecos} custosMedios={custosMedios} movimentaEstoque={movimentaEstoque} saidaEstoque={tipo === "VENDA" || tipo === "DEVOLUCAO"} atualizarItem={atualizarItem} alterarProduto={alterarProduto} escolherProdutoItem={escolherProdutoItem} usarProdutoExistente={usarProdutoExistente} conflitosCatalogo={conflitosCatalogo} aceitaCatalogo={TIPOS_COM_CATALOGO.has(tipo)} itemInvalidoId={itemInvalidoId} porItem={porItem} centroCustoOperacao={centroCustoId} campoInvalido={campoInvalido} limparCampoInvalido={limparCampoInvalido} erroPartidas={erroPartidas} /></> :<section><h3 className="mb-3 flex items-center gap-3 text-sm font-semibold text-ink"><span className="fin-section-icon fin-form-icon"><ArrowUpDown aria-hidden /></span>Valor do serviço</h3><label className="block max-w-xs text-sm font-medium">Valor total *<Input id="campo-valorOperacao" aria-label="Valor total da operação" aria-invalid={campoInvalido === "valorOperacao" || undefined} aria-describedby={campoInvalido === "valorOperacao" ? "erro-valorOperacao" : undefined} required min="0.01" step="0.01" type="number" className={CAMPO + classeCampoErro("valorOperacao")} value={valorOperacao} onChange={(e) => { setValorOperacao(e.target.value); limparCampoInvalido("valorOperacao"); }} onBlur={(e) => setValorOperacao(normalizarMoeda(e.target.value))} />{campoInvalido === "valorOperacao" && <CampoErro id="erro-valorOperacao">Informe um valor total maior que zero.</CampoErro>}</label></section>}
+        />}<ItensOperacao escolhasItens={escolhasItens} propriedadeId={sitioAtivoId ?? undefined} contextoTipo={({ COMPRA_ESTOQUE: "Compra para estoque", INVENTARIO_INICIAL: "Inventário inicial", BONIFICACAO: "Bonificação", VENDA: "Venda" } as Record<string, string>)[tipo] ?? "Operação"} compraAnimais={ehCompraAnimais} deslocamento={ehCompraAnimais ? animais.length : 0} dataFato={data} itens={itens} setItens={alterarListaItens} config={config} ultimosPrecos={ultimosPrecos} custosMedios={custosMedios} movimentaEstoque={movimentaEstoque} saidaEstoque={tipo === "VENDA" || tipo === "DEVOLUCAO"} atualizarItem={atualizarItem} permiteEmbalagem={TIPOS_COM_EMBALAGEM.has(tipo)} escolherProdutoItem={escolherProdutoItem} usarProdutoExistente={usarProdutoExistente} conflitosCatalogo={conflitosCatalogo} aceitaCatalogo={TIPOS_COM_CATALOGO.has(tipo)} itemInvalidoId={itemInvalidoId} porItem={porItem} centroCustoOperacao={centroCustoId} campoInvalido={campoInvalido} limparCampoInvalido={limparCampoInvalido} erroPartidas={erroPartidas} /></> :<section><h3 className="mb-3 flex items-center gap-3 text-sm font-semibold text-ink"><span className="fin-section-icon fin-form-icon"><ArrowUpDown aria-hidden /></span>Valor do serviço</h3><label className="block max-w-xs text-sm font-medium">Valor total *<Input id="campo-valorOperacao" aria-label="Valor total da operação" aria-invalid={campoInvalido === "valorOperacao" || undefined} aria-describedby={campoInvalido === "valorOperacao" ? "erro-valorOperacao" : undefined} required min="0.01" step="0.01" type="number" className={CAMPO + classeCampoErro("valorOperacao")} value={valorOperacao} onChange={(e) => { setValorOperacao(e.target.value); limparCampoInvalido("valorOperacao"); }} onBlur={(e) => setValorOperacao(normalizarMoeda(e.target.value))} />{campoInvalido === "valorOperacao" && <CampoErro id="erro-valorOperacao">Informe um valor total maior que zero.</CampoErro>}</label></section>}
         {["INVENTARIO_INICIAL", "BONIFICACAO", "PRODUCAO"].includes(tipo) && <section className="grid gap-3 rounded-lg border border-border p-4"><h3 className="font-semibold">Evidência do valor disponibilizado</h3><p className="text-sm text-ink-3">Informe o valor comprovado nos itens, inclusive zero quando documentado. Este registro não cria uma compra ou pagamento.</p><label className="text-sm">Referência do inventário ou origem<Input aria-label="Referência do inventário ou origem" required minLength={2} maxLength={200} value={referenciaValor} onChange={e=>setReferenciaValor(e.target.value)} /></label><label className="text-sm">Evidência do valor do inventário<Textarea aria-label="Evidência do valor do inventário" required minLength={5} maxLength={2000} value={evidenciaValor} onChange={e=>setEvidenciaValor(e.target.value)} /></label></section>}
         {compraComComposicao && <section aria-label="Desconto e frete da nota" className="fin-criacao-extras grid items-start gap-4">
           <div className="grid min-w-0 gap-3 rounded-lg border border-border p-4">
@@ -1294,7 +1391,7 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
           <p className="flex items-center gap-2 text-sm font-semibold"><CircleAlert size={16} className="shrink-0 text-[var(--warn)]" aria-hidden />{ehAjuste && ajusteSemDiferenca ? "Nenhum ajuste necessário" : "Campos pendentes"}</p>
           {ehAjuste && ajusteSemDiferenca ? <p className="mt-1 text-xs text-ink-3">A quantidade contada é igual ao saldo atual.</p> :
             <ul aria-label="Campos pendentes" className="mt-2 list-disc space-y-1 pl-5 text-xs text-ink-3">{pendencias.map(item => <li key={item}>{item}</li>)}</ul>}
-        </div>}{(podeConfirmar || temPreviaParcial) && <div data-previa={podeConfirmar ? "pronta" : "estimativa"}>{!podeConfirmar && <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-xs font-medium text-ink-3">Estimativa · pode mudar até completar os campos pendentes</p>}<><div className="mt-3 text-3xl font-semibold tabular-nums text-primary">{ehAjuste ? (diferencaMilesimos === null ? "—" : `${fmtDiferenca(diferencaMilesimos / 1000)} ${unidadeAjuste}`) : !podeConfirmar && !(total > 0) ? <span className="text-ink-3">—</span> : brl(total)}</div>{ehAjuste && <div className="mt-1 text-xs text-ink-3">Diferença de estoque</div>}{comItens && <div className="mt-3 border-y border-border py-3"><div className="mb-3 flex items-center gap-2 text-xs font-semibold text-primary"><span className="fin-section-icon fin-form-icon"><Package aria-hidden /></span>Itens da operação</div><div className="space-y-2">{ehCompraAnimais && animais.map((animal, indice) => { const valor = valoresAnimais[indice]; return <div key={`animal-${animal.id}`} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 text-xs leading-4"><div className="min-w-0"><div className="truncate font-medium text-ink">Animal {animal.resumo.brinco}</div><div className="text-ink-3">{valor ? `${Number(valor.quantidade).toLocaleString("pt-BR", { maximumFractionDigits: 3 })} ${valor.unidade}` : "Preço pendente"}</div></div><strong className="self-center whitespace-nowrap text-ink">{brl((valor?.centavos ?? 0) / 100)}</strong></div>; })}{itens.map((item) => { const produto = config.produtos.find((produtoAtual) => produtoAtual.id === item.produtoId); return <div key={item.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 text-xs leading-4"><div className="min-w-0"><div className="truncate font-medium text-ink">{produto?.nome || item.descricao || "Produto não selecionado"}</div><div className="text-ink-3">{Number(item.quantidade || 0).toLocaleString("pt-BR")} {produto ? rotuloUnidade(produto.unidade) : (item.unidade || "un")}</div></div><strong className="self-center whitespace-nowrap text-ink">{brl(totalItem(item))}</strong></div>; })}</div></div>}<div className={ehAjuste ? "hidden" : "mt-4 flex flex-wrap gap-3 text-xs"}><div className="space-y-2"><p className="flex items-center gap-2 font-semibold text-ink-3"><span className="fin-section-icon fin-form-icon"><ChartPie aria-hidden /></span>Valores por categoria</p>{resumoCategorias.map(([nome, centavos]) => <div key={nome} className="flex justify-between gap-3"><span>{nome}</span><strong>{brl(centavos / 100)}</strong></div>)}</div>{porItem && resumoCentros.length > 0 && <div className="space-y-2"><p className="font-semibold text-ink-3">Valores por centro de custo</p>{resumoCentros.map(([nome, centavos]) => <div key={nome} className="flex justify-between gap-3"><span>{nome}</span><strong>{brl(centavos / 100)}</strong></div>)}</div>}</div>{(podeConfirmar || total > 0) && <section aria-label="Efeitos ao confirmar" className="mt-4 space-y-2 border-t border-border pt-3"><h3 className="text-xs font-semibold text-primary">{podeConfirmar ? "Efeitos ao confirmar" : "Efeitos previstos"}</h3>{mostraSaldo && saldoProjetado !== null && <div className="space-y-1 text-xs"><p className="font-semibold text-ink">{contaSelecionada?.nome}</p><p className="flex justify-between gap-3"><span>Saldo atual</span><strong>{brl(Number(saldoConta))}</strong></p><p className="flex justify-between gap-3"><span>Pagamento agora</span><strong>{brl(pagamentoAgora)}</strong></p><p className={`flex justify-between gap-3 ${saldoProjetado < 0 ? "text-[var(--warn)]" : ""}`}><span>Saldo após pagamento</span><strong>{brl(saldoProjetado)}</strong></p></div>}{compraComComposicao && (Number(logisticaValor) > 0 || Number(descontoComercial) > 0) && <ReviewLine>{ehCompraAnimais ? "Animais e itens" : "Produtos"} {brl(composicaoCompra.liquidos.reduce((s,v)=>s+v,0))}{Number(descontoComercial) > 0 && <> já com desconto de {brl(Number(descontoComercial))}</>}{Number(logisticaValor) > 0 && <>; frete {brl(Number(logisticaValor))} como despesa separada</>}.</ReviewLine>}{ehCompraAnimais && <><ReviewLine tone="brown"><strong>Rebanho</strong> · {modoCorrecao ? <>Manter {animais.length} {animais.length === 1 ? "animal" : "animais"} da compra original (reativa os que estavam baixados pelo estorno).</> : animais.length > 0 ? <>Cadastrar {animais.length} {animais.length === 1 ? "animal" : "animais"} no Rebanho{sitioCompra ? ` do sítio ${sitioCompra.nome}` : ""}, com origem comprado.</> : "Adicione os animais para ver o cadastro no Rebanho."}</ReviewLine><ReviewLine tone="brown">Nenhum movimento de estoque será gerado.</ReviewLine></>}{ehAjuste && <ReviewLine tone="brown"><strong>Estoque</strong> · {saldoProduto && diferencaMilesimos !== null && !ajusteSemDiferenca ? <>Gerar 1 movimento físico de ajuste em {saldoProduto.nome}: saldo de {fmtQuantidade(saldoProduto.saldo)} para {fmtQuantidade(contadaMilesimos / 1000)} {unidadeAjuste}.</> : diferencaMilesimos === null ? "Informe a quantidade contada para ver o efeito no estoque." : "Nenhum movimento físico de estoque será gerado: a quantidade contada é igual ao saldo."}</ReviewLine>}{movimentaEstoque && <ReviewLine tone="brown"><strong>Estoque</strong> · {tipo === "VENDA" || tipo === "DEVOLUCAO" ? "Movimenta o estoque dos produtos que já tiveram entrada nesta fazenda." : movimentosEstoque > 0 ? <>Gerar {movimentosEstoque} movimento{movimentosEstoque === 1 ? "" : "s"} físico{movimentosEstoque === 1 ? "" : "s"} de estoque.</> : "Nenhum movimento físico de estoque será gerado."}</ReviewLine>}{modoGastos ? resumoGastos : modoFinanceiro === "CONTAS" ? <>{condicao === "A_VISTA" && !mostraSaldo && <ReviewLine><strong>Conta financeira</strong> · Registrar {entradaFinanceira ? "recebimento" : "pagamento"} integral de {brl(total)}.</ReviewLine>}{condicao === "A_PRAZO" && <ReviewLine tone="amber"><strong>Compromissos</strong> · Criar {parcelas.length} compromisso{parcelas.length === 1 ? "" : "s"} {entradaFinanceira ? "a receber" : "a pagar"}, totalizando {brl(totalParcelas)}. O saldo não muda agora.</ReviewLine>}{condicao === "PARCIAL" && <>{!mostraSaldo && <ReviewLine><strong>Conta financeira</strong> · Registrar {entradaFinanceira ? "recebimento" : "pagamento"} de {brl(realizadoAgora)} agora.</ReviewLine>}<ReviewLine tone="amber"><strong>Compromissos</strong> · Criar {parcelas.length} compromisso{parcelas.length === 1 ? "" : "s"} para o saldo de {brl(totalParcelas)}.</ReviewLine></>}{condicao === "SEM_EFEITO_FINANCEIRO" && <ReviewLine tone="neutral">Nenhuma conta financeira ou compromisso será movimentado.</ReviewLine>}</> : null}{!ehAjuste && (anexos.length + documentosSalvos.length) > 0 && <ReviewLine tone="neutral">Anexar {anexos.length + documentosSalvos.length} documento{anexos.length + documentosSalvos.length === 1 ? "" : "s"} à operação.</ReviewLine>}</section>}</></div>}</div></CollapsibleContent></Collapsible><div data-testid="confirmacao-operacao" className="shrink-0 border-t border-border p-4">{erroConfirmacao && <div id="erro-confirmacao" ref={erroConfirmacaoRef} role="alert" tabIndex={-1} className="mb-3 rounded-lg border border-destructive/30 bg-[var(--fin-danger-bg)] p-3 text-sm text-destructive">{erroConfirmacao}</div>}<Button type="submit" carregando={salvando || anexosEnviando.length > 0} disabled={salvando || anexosEnviando.length > 0 || (ehAjuste ? ajusteSemDiferenca || ajusteBloqueado : semDestinoAtivo)} ariaDescribedby={[erroConfirmacao ? "erro-confirmacao" : null, !podeConfirmar ? "motivo-pendencia" : null].filter(Boolean).join(" ") || undefined} className="w-full ">{salvando ? "Confirmando…" : anexosEnviando.length ? "Anexando documento…" : ehAjuste ? "Confirmar ajuste" : "Confirmar operação"}</Button></div></aside>
+        </div>}{(podeConfirmar || temPreviaParcial) && <div data-previa={podeConfirmar ? "pronta" : "estimativa"}>{!podeConfirmar && <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-xs font-medium text-ink-3">Estimativa · pode mudar até completar os campos pendentes</p>}<><div className="mt-3 text-3xl font-semibold tabular-nums text-primary">{ehAjuste ? (diferencaMilesimos === null ? "—" : `${fmtDiferenca(diferencaMilesimos / 1000)} ${unidadeAjuste}`) : !podeConfirmar && !(total > 0) ? <span className="text-ink-3">—</span> : brl(total)}</div>{ehAjuste && <div className="mt-1 text-xs text-ink-3">Diferença de estoque</div>}{comItens && <div className="mt-3 border-y border-border py-3"><div className="mb-3 flex items-center gap-2 text-xs font-semibold text-primary"><span className="fin-section-icon fin-form-icon"><Package aria-hidden /></span>Itens da operação</div><div className="space-y-2">{ehCompraAnimais && animais.map((animal, indice) => { const valor = valoresAnimais[indice]; return <div key={`animal-${animal.id}`} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 text-xs leading-4"><div className="min-w-0"><div className="truncate font-medium text-ink">Animal {animal.resumo.brinco}</div><div className="text-ink-3">{valor ? `${Number(valor.quantidade).toLocaleString("pt-BR", { maximumFractionDigits: 3 })} ${valor.unidade}` : "Preço pendente"}</div></div><strong className="self-center whitespace-nowrap text-ink">{brl((valor?.centavos ?? 0) / 100)}</strong></div>; })}{itens.map((item) => { const produto = config.produtos.find((produtoAtual) => produtoAtual.id === item.produtoId); return <div key={item.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 text-xs leading-4"><div className="min-w-0"><div className="truncate font-medium text-ink">{produto?.nome || item.descricao || "Produto não selecionado"}</div><div className="text-ink-3">{conversaoDoItem(item) ?? `${fmtQuantidade(Number(item.quantidade || 0))} ${item.unidade === UNIDADE_EMBALAGEM ? rotuloEmbalagem(item.embalagem, Number(item.quantidade)) : produto ? rotuloUnidade(produto.unidade) : item.unidade || "un"}`}</div></div><strong className="self-center whitespace-nowrap text-ink">{brl(totalItem(item))}</strong></div>; })}</div></div>}<div className={ehAjuste ? "hidden" : "mt-4 flex flex-wrap gap-3 text-xs"}><div className="space-y-2"><p className="flex items-center gap-2 font-semibold text-ink-3"><span className="fin-section-icon fin-form-icon"><ChartPie aria-hidden /></span>Valores por categoria</p>{resumoCategorias.map(([nome, centavos]) => <div key={nome} className="flex justify-between gap-3"><span>{nome}</span><strong>{brl(centavos / 100)}</strong></div>)}</div>{porItem && resumoCentros.length > 0 && <div className="space-y-2"><p className="font-semibold text-ink-3">Valores por centro de custo</p>{resumoCentros.map(([nome, centavos]) => <div key={nome} className="flex justify-between gap-3"><span>{nome}</span><strong>{brl(centavos / 100)}</strong></div>)}</div>}</div>{(podeConfirmar || total > 0) && <section aria-label="Efeitos ao confirmar" className="mt-4 space-y-2 border-t border-border pt-3"><h3 className="text-xs font-semibold text-primary">{podeConfirmar ? "Efeitos ao confirmar" : "Efeitos previstos"}</h3>{mostraSaldo && saldoProjetado !== null && <div className="space-y-1 text-xs"><p className="font-semibold text-ink">{contaSelecionada?.nome}</p><p className="flex justify-between gap-3"><span>Saldo atual</span><strong>{brl(Number(saldoConta))}</strong></p><p className="flex justify-between gap-3"><span>Pagamento agora</span><strong>{brl(pagamentoAgora)}</strong></p><p className={`flex justify-between gap-3 ${saldoProjetado < 0 ? "text-[var(--warn)]" : ""}`}><span>Saldo após pagamento</span><strong>{brl(saldoProjetado)}</strong></p></div>}{compraComComposicao && (Number(logisticaValor) > 0 || Number(descontoComercial) > 0) && <ReviewLine>{ehCompraAnimais ? "Animais e itens" : "Produtos"} {brl(composicaoCompra.liquidos.reduce((s,v)=>s+v,0))}{Number(descontoComercial) > 0 && <> já com desconto de {brl(Number(descontoComercial))}</>}{Number(logisticaValor) > 0 && <>; frete {brl(Number(logisticaValor))} como despesa separada</>}.</ReviewLine>}{ehCompraAnimais && <><ReviewLine tone="brown"><strong>Rebanho</strong> · {modoCorrecao ? <>Manter {animais.length} {animais.length === 1 ? "animal" : "animais"} da compra original (reativa os que estavam baixados pelo estorno).</> : animais.length > 0 ? <>Cadastrar {animais.length} {animais.length === 1 ? "animal" : "animais"} no Rebanho{sitioCompra ? ` do sítio ${sitioCompra.nome}` : ""}, com origem comprado.</> : "Adicione os animais para ver o cadastro no Rebanho."}</ReviewLine><ReviewLine tone="brown">Nenhum movimento de estoque será gerado.</ReviewLine></>}{ehAjuste && <ReviewLine tone="brown"><strong>Estoque</strong> · {saldoProduto && diferencaMilesimos !== null && !ajusteSemDiferenca ? <>Gerar 1 movimento físico de ajuste em {saldoProduto.nome}: saldo de {fmtQuantidade(saldoProduto.saldo)} para {fmtQuantidade(contadaMilesimos / 1000)} {unidadeAjuste}.</> : diferencaMilesimos === null ? "Informe a quantidade contada para ver o efeito no estoque." : "Nenhum movimento físico de estoque será gerado: a quantidade contada é igual ao saldo."}</ReviewLine>}{movimentaEstoque && <ReviewLine tone="brown"><strong>Estoque</strong> · {tipo === "VENDA" || tipo === "DEVOLUCAO" ? "Movimenta o estoque dos produtos que já tiveram entrada nesta fazenda." : movimentosEstoque > 0 ? <>Gerar {movimentosEstoque} movimento{movimentosEstoque === 1 ? "" : "s"} físico{movimentosEstoque === 1 ? "" : "s"} de estoque.</> : "Nenhum movimento físico de estoque será gerado."}</ReviewLine>}{modoGastos ? resumoGastos : modoFinanceiro === "CONTAS" ? <>{condicao === "A_VISTA" && !mostraSaldo && <ReviewLine><strong>Conta financeira</strong> · Registrar {entradaFinanceira ? "recebimento" : "pagamento"} integral de {brl(total)}.</ReviewLine>}{condicao === "A_PRAZO" && <ReviewLine tone="amber"><strong>Compromissos</strong> · Criar {parcelas.length} compromisso{parcelas.length === 1 ? "" : "s"} {entradaFinanceira ? "a receber" : "a pagar"}, totalizando {brl(totalParcelas)}. O saldo não muda agora.</ReviewLine>}{condicao === "PARCIAL" && <>{!mostraSaldo && <ReviewLine><strong>Conta financeira</strong> · Registrar {entradaFinanceira ? "recebimento" : "pagamento"} de {brl(realizadoAgora)} agora.</ReviewLine>}<ReviewLine tone="amber"><strong>Compromissos</strong> · Criar {parcelas.length} compromisso{parcelas.length === 1 ? "" : "s"} para o saldo de {brl(totalParcelas)}.</ReviewLine></>}{condicao === "SEM_EFEITO_FINANCEIRO" && <ReviewLine tone="neutral">Nenhuma conta financeira ou compromisso será movimentado.</ReviewLine>}</> : null}{!ehAjuste && (anexos.length + documentosSalvos.length) > 0 && <ReviewLine tone="neutral">Anexar {anexos.length + documentosSalvos.length} documento{anexos.length + documentosSalvos.length === 1 ? "" : "s"} à operação.</ReviewLine>}</section>}</></div>}</div></CollapsibleContent></Collapsible><div data-testid="confirmacao-operacao" className="shrink-0 border-t border-border p-4">{erroConfirmacao && <div id="erro-confirmacao" ref={erroConfirmacaoRef} role="alert" tabIndex={-1} className="mb-3 rounded-lg border border-destructive/30 bg-[var(--fin-danger-bg)] p-3 text-sm text-destructive">{erroConfirmacao}</div>}<Button type="submit" carregando={salvando || anexosEnviando.length > 0} disabled={salvando || anexosEnviando.length > 0 || (ehAjuste ? ajusteSemDiferenca || ajusteBloqueado : semDestinoAtivo)} ariaDescribedby={[erroConfirmacao ? "erro-confirmacao" : null, !podeConfirmar ? "motivo-pendencia" : null].filter(Boolean).join(" ") || undefined} className="w-full ">{salvando ? "Confirmando…" : anexosEnviando.length ? "Anexando documento…" : ehAjuste ? "Confirmar ajuste" : "Confirmar operação"}</Button></div></aside>
     </form>
     <ConfirmDialog open={!!saldoConfirmacao && modoFinanceiro === "CONTAS"} focoInicial="cancelar" title="Saldo negativo na conta" cancelLabel="Revisar conta" confirmLabel="Confirmar com saldo negativo" processando={salvando} onCancel={() => { setSaldoConfirmacao(null); window.setTimeout(() => setFocoPendente({ campo: "contaId", elementId: "campo-contaId" }), 0); }} onConfirm={() => { if (saldoConfirmacao) void submit(undefined, saldoConfirmacao.token); }} message={saldoConfirmacao && <div className="space-y-2">{erroSaldo && <p role="alert" className="text-destructive">{erroSaldo}</p>}{saldoMudou && <p role="status">O saldo mudou. Confira os valores atualizados e confirme novamente.</p>}<p>{Number(saldoConfirmacao.saldoAtual) < 0 ? "Esta conta já está negativa. O pagamento reduzirá ainda mais o saldo." : "O pagamento deixará esta conta com saldo negativo."}</p><p><strong>Conta:</strong> {config.contas.find(c => c.id === saldoConfirmacao.contaId)?.nome}</p><p>Saldo atual: {brl(Number(saldoConfirmacao.saldoAtual))}</p><p>Pagamento agora: {brl(Number(saldoConfirmacao.valorPagamento))}</p><p>Saldo após pagamento: {brl(Number(saldoConfirmacao.saldoProjetado))}</p><p>Total da operação: {brl(totalFinanceiro)}</p></div>} />
     <ConfirmDialog open={acaoSaida != null} title="Sair sem registrar?" message="Este perfil não salva rascunhos financeiros. Os dados deste formulário serão perdidos ao sair." focoInicial="cancelar" confirmLabel="Sair sem registrar" cancelLabel="Continuar preenchendo" onConfirm={() => { setAcaoSaida(null); acaoSaida?.(); }} onCancel={() => setAcaoSaida(null)} />
@@ -1320,16 +1417,32 @@ export function FormOperacao({ config: configOriginal, rascunho: rascunhoRecebid
   </div>;
 }
 
-function ItensOperacao({ escolhasItens, propriedadeId, contextoTipo, compraAnimais, deslocamento, dataFato, itens, setItens, config, ultimosPrecos, custosMedios, movimentaEstoque, saidaEstoque, atualizarItem, alterarProduto, escolherProdutoItem, usarProdutoExistente, conflitosCatalogo, aceitaCatalogo, itemInvalidoId, porItem, centroCustoOperacao, campoInvalido, limparCampoInvalido, erroPartidas }: { escolhasItens: Record<number, ProdutoEscolhido>; propriedadeId?: number; contextoTipo: string; /** compra de animais: só despesas sem produto (frete, comissão, GTA); os animais ficam na seção própria */ compraAnimais: boolean; /** quantos animais vêm antes dos itens no envio (para o `itens.N` dos erros) */ deslocamento: number; escolherProdutoItem: (id: number, escolha: ProdutoEscolhido | null) => void; usarProdutoExistente: (id: number, existente: { id: string; nome: string }) => void; conflitosCatalogo: Record<number, { mensagem: string; produtoExistente: { id: string; nome: string } }>; aceitaCatalogo: boolean; erroPartidas: { campo: string; mensagem: string } | null; dataFato: string; itens: ItemForm[]; setItens: React.Dispatch<React.SetStateAction<ItemForm[]>>; config: ConfiguracoesFinanceiras; ultimosPrecos: Record<number, UltimoPrecoDTO & { produtoId: string }>; custosMedios: Record<number, number | null>; movimentaEstoque: boolean; saidaEstoque: boolean; atualizarItem: (id: number, patch: Partial<ItemForm>) => void; alterarProduto: (id: number, produtoId: string) => void; itemInvalidoId: number | null; porItem: boolean; centroCustoOperacao: string; campoInvalido: string | null; limparCampoInvalido: (campo: string) => void }) {
+function ItensOperacao({ escolhasItens, propriedadeId, contextoTipo, compraAnimais, deslocamento, dataFato, itens, setItens, config, ultimosPrecos, custosMedios, movimentaEstoque, saidaEstoque, atualizarItem, permiteEmbalagem, escolherProdutoItem, usarProdutoExistente, conflitosCatalogo, aceitaCatalogo, itemInvalidoId, porItem, centroCustoOperacao, campoInvalido, limparCampoInvalido, erroPartidas }: { escolhasItens: Record<number, ProdutoEscolhido>; propriedadeId?: number; contextoTipo: string; /** compra de animais: só despesas sem produto (frete, comissão, GTA); os animais ficam na seção própria */ compraAnimais: boolean; /** quantos animais vêm antes dos itens no envio (para o `itens.N` dos erros) */ deslocamento: number; escolherProdutoItem: (id: number, escolha: ProdutoEscolhido | null) => void; usarProdutoExistente: (id: number, existente: { id: string; nome: string }) => void; conflitosCatalogo: Record<number, { mensagem: string; produtoExistente: { id: string; nome: string } }>; aceitaCatalogo: boolean; erroPartidas: { campo: string; mensagem: string } | null; dataFato: string; itens: ItemForm[]; setItens: React.Dispatch<React.SetStateAction<ItemForm[]>>; config: ConfiguracoesFinanceiras; ultimosPrecos: Record<number, UltimoPrecoDTO & { produtoId: string }>; custosMedios: Record<number, number | null>; movimentaEstoque: boolean; saidaEstoque: boolean; atualizarItem: (id: number, patch: Partial<ItemForm>) => void; permiteEmbalagem: boolean; itemInvalidoId: number | null; porItem: boolean; centroCustoOperacao: string; campoInvalido: string | null; limparCampoInvalido: (campo: string) => void }) {
   return <section>
     <div className="mb-4 flex items-center justify-between gap-3"><div><h3 className="mb-3 flex items-center gap-3 text-sm font-semibold text-ink"><span className="fin-section-icon fin-form-icon"><Package aria-hidden /></span>{compraAnimais ? "Outros itens da compra" : "Itens da operação"}{compraAnimais && <AjudaCampo rotulo="Sobre os outros itens da compra" texto="Frete, comissão, GTA e outras despesas da compra, sem produto e sem estoque. Os animais ficam na seção acima." />}</h3>{!compraAnimais && <p className="mt-1 text-xs text-ink-3">Informe o valor unitário ou alterne para o valor total de cada item.</p>}</div><Button type="button" secondary onClick={() => setItens((atuais) => [...atuais, novoItem()])}><Plus size={15} /> Adicionar item</Button></div>
     <div className="space-y-3">{itens.map((item, indice) => {
       const produto = config.produtos.find((produtoAtual) => produtoAtual.id === item.produtoId);
-      const unidade = produto ? rotuloUnidade(produto.unidade) : item.unidade;
+      const escolhaGuardada = escolhasItens[item.id];
+      const dadosProduto = escolhaGuardada?.tipo === "produto" && escolhaGuardada.produtoId === item.produtoId ? escolhaGuardada.produto ?? produto : produto;
+      const embalagemAtual = dadosProduto && embalagemDoItem(dadosProduto, dadosProduto.unidade);
+      const embalagem = permiteEmbalagem ? item.embalagem ?? embalagemAtual : undefined;
+      const emEmbalagem = item.unidade === UNIDADE_EMBALAGEM;
+      const unidadeBase = embalagem ? rotuloUnidade(embalagem.unidadeEstoque) : produto ? rotuloUnidade(produto.unidade) : item.unidade;
+      const unidade = emEmbalagem ? rotuloEmbalagem(embalagem, Number(item.quantidade)) : unidadeBase;
+      const nomeEmbalagem = rotuloEmbalagem(embalagem, 1);
+      const campoLargo = embalagem ? "text-sm font-medium min-[380px]:max-md:col-span-2" : "text-sm font-medium";
+      const valorUnitario = emEmbalagem ? `Valor por ${nomeEmbalagem}` : "Valor unitário";
+      const quantidade = emEmbalagem ? `Quantidade em ${rotuloEmbalagem(embalagem, 2)}` : "Quantidade";
+      const conversao = conversaoDoItem(item);
+      const indiceApi = indice + deslocamento;
+      const campoUnidade = `itens.${indiceApi}.unidade`;
+      const campoQuantidade = `itens.${indiceApi}.quantidade`;
+      const erroMedida = campoInvalido && (campoInvalido === campoUnidade || campoInvalido.startsWith(`itens.${indiceApi}.embalagemConferida`));
+      const erroQuantidade = campoInvalido === campoQuantidade;
+      const fatorAlterado = emEmbalagem && embalagemAtual && item.embalagem && !mesmaEmbalagem(item.embalagem, embalagemAtual);
       const invalido = item.id === itemInvalidoId;
       const ultimo = ultimosPrecos[item.id]?.produtoId === item.produtoId ? ultimosPrecos[item.id] : null;
       const conflito = conflitosCatalogo[item.id];
-      const escolhaGuardada = escolhasItens[item.id];
       const valorProduto: ProdutoEscolhido | null = escolhaGuardada && (escolhaGuardada.tipo === "produto" ? escolhaGuardada.produtoId === item.produtoId : escolhaGuardada.produtoCatalogoId === item.produtoCatalogoId) ? escolhaGuardada : item.produtoCatalogoId ? { tipo: "catalogo", produtoCatalogoId: item.produtoCatalogoId, nomeCompleto: item.catalogoNome ?? item.descricao, unidadeSugerida: "UN", categoriaSugeridaId: null } : item.produtoId ? { tipo: "produto", produtoId: item.produtoId, nome: produto?.nome ?? item.descricao, produto } : null;
       const custoMedio = !ultimo && item.produtoId ? custosMedios[item.id] : undefined;
       const campoCentro = `itens.${indice + deslocamento}.centroCustoId`;
@@ -1339,20 +1452,35 @@ function ItensOperacao({ escolhasItens, propriedadeId, contextoTipo, compraAnima
         {invalido && <CampoErro className="mb-3">Preencha a descrição, a quantidade{movimentaEstoque ? " e o produto" : ""}{item.produtoCatalogoId && !item.categoriaId ? " e a categoria" : ""} deste item.</CampoErro>}
         {conflito && <div role="alert" className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-destructive/30 bg-[var(--fin-danger-bg)] p-3 text-sm text-destructive"><span className="min-w-0 flex-1 break-words">{conflito.mensagem}</span><Button type="button" secondary onClick={() => usarProdutoExistente(item.id, conflito.produtoExistente)}>Usar produto existente</Button></div>}
         <div className={`grid gap-4 ${compraAnimais ? "" : "md:grid-cols-[minmax(0,0.8fr)_minmax(0,2fr)]"}`}>
-          {!compraAnimais && <div className="text-sm font-medium"><label htmlFor={`item-${item.id}-produto`}>Produto{movimentaEstoque && " *"}</label><SeletorProdutoCatalogo id={`item-${item.id}-produto`} rotulo={`Produto do item ${indice + 1}`} contexto={`${contextoTipo} · Item ${indice + 1}`} propriedadeId={propriedadeId} permitirCadastro value={valorProduto} onChange={(escolha) => escolherProdutoItem(item.id, escolha)} somenteMeus={!aceitaCatalogo} destino={movimentaEstoque ? "estoque" : "consumo_direto"} produtosPermitidos={!aceitaCatalogo ? config.produtos : undefined} obrigatorio={movimentaEstoque} /></div>}
+          {!compraAnimais && <div className="text-sm font-medium"><label htmlFor={`item-${item.id}-produto`}>Produto{movimentaEstoque && " *"}</label><SeletorProdutoCatalogo id={`item-${item.id}-produto`} rotulo={`Produto do item ${indice + 1}`} contexto={`${contextoTipo} · Item ${indice + 1}`} propriedadeId={propriedadeId} permitirCadastro permitirReselecao={emEmbalagem} value={valorProduto} onChange={(escolha) => escolherProdutoItem(item.id, escolha)} somenteMeus={!aceitaCatalogo} destino={movimentaEstoque ? "estoque" : "consumo_direto"} produtosPermitidos={!aceitaCatalogo ? config.produtos : undefined} obrigatorio={movimentaEstoque} /></div>}
           <label className="text-sm font-medium">Descrição do item *<Input aria-label={`Descrição do item ${indice + 1}`} required className={CAMPO} value={item.descricao} onChange={(e) => atualizarItem(item.id, { descricao: e.target.value })} /></label>
         </div>
         <div className={`mt-4 grid gap-4 ${porItem ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
           <label className="text-sm font-medium">Categoria{item.produtoCatalogoId && " *"}<SelectCampo aria-label={`Categoria do item ${indice + 1}`} className={SELECT} value={item.categoriaId ?? ""} onValueChange={(valor) => atualizarItem(item.id, { categoriaId: valor })}><option value="">Sem categoria</option>{config.categorias.filter((c) => c.ativo).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</SelectCampo></label>
           {porItem && <label className="text-sm font-medium">Centro de custo<SelectCampo id={`campo-itens-${indice + deslocamento}-centroCustoId`} aria-label={`Centro de custo do item ${indice + 1}`} aria-invalid={centroInvalido || undefined} aria-describedby={centroInvalido ? `erro-${campoCentro}` : undefined} className={SELECT + (centroInvalido ? " border-destructive ring-2 ring-destructive/20" : "")} value={item.centroCustoId} onValueChange={(valor) => { atualizarItem(item.id, { centroCustoId: valor }); limparCampoInvalido(campoCentro); }}><option value="">Padrão da operação{centroCustoOperacao ? ` (${config.centrosCusto.find((c) => String(c.id) === centroCustoOperacao)?.nome ?? ""})` : ""}</option>{config.centrosCusto.filter((centro) => centro.ativo).map((centro) => <option key={centro.id} value={centro.id}>{centro.nome}</option>)}</SelectCampo>{centroInvalido && <CampoErro id={`erro-${campoCentro}`}>Informe o centro de custo deste item ou um centro padrão para a operação.</CampoErro>}</label>}
+          {embalagem && <label className="text-sm font-medium">Registrar quantidade em
+            <SelectCampo id={`campo-itens-${indiceApi}-unidade`} aria-label={`Registrar quantidade do item ${indice + 1} em`} aria-invalid={!!erroMedida || undefined}
+              aria-describedby={erroMedida ? `erro-${campoUnidade}` : undefined} className={SELECT} value={emEmbalagem ? UNIDADE_EMBALAGEM : "base"} pesquisavel={false}
+              onValueChange={(medida) => atualizarItem(item.id, trocarMedidaItem({ ...item, embalagem }, medida === UNIDADE_EMBALAGEM))}>
+              <option value={UNIDADE_EMBALAGEM}>{rotuloApresentacaoEmbalagem(embalagem)}</option>
+              <option value="base">Medida de estoque ({unidadeBase})</option>
+            </SelectCampo>
+            {erroMedida && <CampoErro id={`erro-${campoUnidade}`}>Confira a apresentação do produto ou registre na medida de estoque.</CampoErro>}
+          </label>}
         </div>
-        <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1.1fr]">
-          <label className="text-sm font-medium">Quantidade *<div className="mt-1.5 flex"><Input aria-label={`Quantidade do item ${indice + 1}`} required min="0.001" step="0.001" type="number" className="min-w-0 flex-1 rounded-l-lg border border-input bg-card px-3 py-2.5 font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" value={item.quantidade} onChange={(e) => atualizarItem(item.id, { quantidade: e.target.value })} /><span aria-label={`Unidade do item ${indice + 1}`} className="inline-flex min-w-14 items-center justify-center rounded-r-lg border border-l-0 border-input bg-muted px-3 text-sm text-ink-3">{unidade || "un"}</span></div></label>
-          <label className="text-sm font-medium">Base do valor<SelectCampo aria-label={`Base do valor do item ${indice + 1}`} className={SELECT} value={item.modoValor} onValueChange={(valor) => atualizarItem(item.id, { modoValor: valor as ModoValor })}><option value="UNITARIO">Valor unitário</option><option value="TOTAL">Valor total do item</option></SelectCampo></label>
-          {item.modoValor === "UNITARIO" ? <label className="text-sm font-medium">Valor unitário *<Input aria-label={`Valor unitário do item ${indice + 1}`} required min="0" step="0.0001" type="number" className={CAMPO} value={item.valorUnitario} onChange={(e) => atualizarItem(item.id, { valorUnitario: e.target.value })} onBlur={(e) => atualizarItem(item.id, { valorUnitario: normalizarPreco(e.target.value) })} />{!ultimo && custoMedio != null && <span className="mt-1 block text-xs font-normal text-ink-3">Custo médio atual: {brlPreciso(custoMedio)}</span>}</label> : <label className="text-sm font-medium">Valor total do item *<Input aria-label={`Valor total do item ${indice + 1}`} required min="0" step="0.01" type="number" className={CAMPO} value={item.valorTotal} onChange={(e) => atualizarItem(item.id, { valorTotal: e.target.value })} onBlur={(e) => atualizarItem(item.id, { valorTotal: normalizarMoeda(e.target.value) })} /></label>}
+        {fatorAlterado && <p className="mt-2 flex flex-wrap items-center gap-x-2 text-sm text-ink-3">
+          A apresentação cadastrada mudou. <UiButton type="button" variant="link" className="px-0" onClick={() => atualizarItem(item.id, { embalagem: embalagemAtual })}>Usar apresentação atual</UiButton>
+        </p>}
+        <div className={`mt-4 grid md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1.1fr] ${embalagem ? "gap-3 min-[380px]:grid-cols-2 md:gap-4" : "gap-4"}`}>
+          <label className={campoLargo}>{quantidade} *<div className="mt-1.5 flex"><Input id={`campo-itens-${indiceApi}-quantidade`} aria-label={`${quantidade} do item ${indice + 1}`} aria-invalid={erroQuantidade || undefined} aria-describedby={erroQuantidade ? `erro-${campoQuantidade}` : conversao ? `conversao-${item.id}` : undefined} required min={emEmbalagem ? "1" : "0.001"} step={emEmbalagem ? "1" : "0.001"} type="number" className="min-w-0 flex-1 rounded-l-lg border border-input bg-card px-3 py-2.5 font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" value={item.quantidade} onChange={(e) => atualizarItem(item.id, { quantidade: e.target.value })} /><span aria-label={`Unidade do item ${indice + 1}`} className="inline-flex min-w-14 items-center justify-center rounded-r-lg border border-l-0 border-input bg-muted px-3 text-sm text-ink-3">{unidade || "un"}</span></div>
+            {erroQuantidade && <CampoErro id={`erro-${campoQuantidade}`}>{erroQuantidadeEmbalagem(item) ?? "Confira a quantidade do item."}</CampoErro>}
+          </label>
+          <label className={campoLargo}>Base do valor<SelectCampo aria-label={`Base do valor do item ${indice + 1}`} className={SELECT} value={item.modoValor} onValueChange={(valor) => atualizarItem(item.id, { modoValor: valor as ModoValor })}><option value="UNITARIO">{valorUnitario}</option><option value="TOTAL">Valor total do item</option></SelectCampo></label>
+          {item.modoValor === "UNITARIO" ? <label className="text-sm font-medium">{valorUnitario} *<Input aria-label={`${valorUnitario} do item ${indice + 1}`} required min="0" step="0.0001" type="number" className={CAMPO} value={item.valorUnitario} onChange={(e) => atualizarItem(item.id, { valorUnitario: e.target.value })} onBlur={(e) => atualizarItem(item.id, { valorUnitario: normalizarPreco(e.target.value) })} />{!ultimo && custoMedio != null && <span className="mt-1 block text-xs font-normal text-ink-3">Custo médio atual: {brlPreciso(custoMedio)}{emEmbalagem && `/${unidadeBase}`}</span>}</label> : <label className="text-sm font-medium">Valor total do item *<Input aria-label={`Valor total do item ${indice + 1}`} required min="0" step="0.01" type="number" className={CAMPO} value={item.valorTotal} onChange={(e) => atualizarItem(item.id, { valorTotal: e.target.value })} onBlur={(e) => atualizarItem(item.id, { valorTotal: normalizarMoeda(e.target.value) })} /></label>}
           <div className="self-end rounded-lg border border-border bg-card px-3 py-2.5 text-sm"><span className="text-ink-3">Total do item</span><strong className="float-right">{brl(totalItem(item))}</strong></div>
         </div>
-        {movimentaEstoque && produto?.rastrearPartidas && <SelecaoPartidas produtoId={produto.id} dataFato={dataFato} quantidade={item.quantidade} unidade={produto.unidade} saida={saidaEstoque} valor={item.partidas ?? []} campo={`itens.${indice}.partidas`} erroValidacao={erroPartidas?.campo === `itens.${indice}.partidas` || erroPartidas?.campo.startsWith(`itens.${indice}.partidas.`) ? erroPartidas : undefined} onChange={(partidas) => atualizarItem(item.id, { partidas })} />}
+        {emEmbalagem && <output id={`conversao-${item.id}`} className="mt-2 block text-sm font-medium tabular-nums text-ink">{conversao && <>Entrada no estoque · {conversao}</>}</output>}
+        {movimentaEstoque && produto?.rastrearPartidas && <SelecaoPartidas produtoId={produto.id} dataFato={dataFato} quantidade={item.quantidade} unidade={emEmbalagem ? rotuloEmbalagem(embalagem, 2) : unidadeBase} quantidadeInteira={emEmbalagem} saida={saidaEstoque} valor={item.partidas ?? []} campo={`itens.${indice}.partidas`} erroValidacao={erroPartidas?.campo === `itens.${indice}.partidas` || erroPartidas?.campo.startsWith(`itens.${indice}.partidas.`) ? erroPartidas : undefined} onChange={(partidas) => atualizarItem(item.id, { partidas })} />}
       </div>;
     })}</div>
   </section>;

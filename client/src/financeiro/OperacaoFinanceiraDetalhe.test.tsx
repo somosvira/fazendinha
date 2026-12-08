@@ -56,6 +56,19 @@ const operacaoComResumo: Operacao = {
 };
 
 describe("OperacaoFinanceiraDetalhe", () => {
+  it("mostra a conversão gravada no item e mantém a medida física no movimento", async () => {
+    obterOperacao.mockResolvedValue({
+      ...operacao, transacoes: [],
+      itens: [{ ...operacao.itens[0], descricao: "Produto de teste", quantidade: "5", unidade: "embalagem",
+        embalagemSnapshot: { versao: 1, conteudo: "500", unidadeEstoque: "ML", quantidadeEstoque: "2500", rotulo: "frasco" } }],
+      movimentosEstoque: [{ ...operacao.movimentosEstoque[0], quantidade: "2500", produto: { id: uid(1), nome: "Produto de teste", unidade: "ML" } }],
+    });
+    render(<OperacaoFinanceiraDetalhe operacaoId={operacao.id} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
+    expect(await screen.findByText("5 frascos × 500 mL = 2.500 mL")).toBeTruthy();
+    expect(screen.getByText("5 frascos")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Entrada #1.*2\.500 mL/ })).toBeTruthy();
+  });
+
   it("permite retomar a nota na ficha da correção, usando o sítio vinculado à compra", async () => {
     vi.spyOn(escopo, "getPropriedadeAtiva").mockReturnValue(null);
     obterOperacao.mockResolvedValue({ ...operacao, propriedadeId: 8, corrigeOperacaoId: uid(5) });

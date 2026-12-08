@@ -160,6 +160,15 @@ const movBase = {
 };
 
 describe("estornarMovimentoTx", () => {
+  it.each([{ tipo: "SAIDA", quantidade: 5 }, { tipo: "ENTRADA", quantidade: 5 }, { tipo: "AJUSTE", quantidade: -5 }])("bloqueia alteração do cadastro anterior por estorno de $tipo", async ({ tipo, quantidade }) => {
+    mocks.movFindFirst.mockResolvedValue({ ...movBase, tipo, quantidade: new Prisma.Decimal(quantidade) });
+    mocks.queryRaw.mockImplementation(async (sql: TemplateStringsArray) =>
+      sql.join("").includes("produto_tem_sucessor_embalagem_v1") ? [{ reclassificado: true }] : []);
+    await expect(estornarMovimentoTx(tx() as never, uid(40))).rejects.toMatchObject({ code: "CONFLITO", message: expect.stringContaining("estoque reclassificado") });
+    expect(mocks.movCreate).not.toHaveBeenCalled();
+    expect(mocks.movUpdate).not.toHaveBeenCalled();
+    expect(mocks.auditCreate).not.toHaveBeenCalled();
+  });
   it("não checa origem — estorna APLICACAO quando chamado pelo domínio dono, invertendo SAIDA em ENTRADA", async () => {
     mocks.movFindFirst.mockResolvedValue({ ...movBase, tipo: "SAIDA", origem: "APLICACAO", operacaoId: null });
     const r = await estornarMovimentoTx(tx() as never, uid(40), { observacao: "Estorno: operação agrícola #9 excluída" });

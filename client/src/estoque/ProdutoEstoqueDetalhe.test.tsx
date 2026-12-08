@@ -53,6 +53,20 @@ describe("ficha do produto", () => {
     await screen.findByText("Saldo consolidado");
     expect(screen.queryByRole("region", { name: "Cadastro do catálogo" })).toBeNull();
   });
+  it("permite restaurar do catálogo a apresentação que está só na embalagem estruturada", async () => {
+    const adotado = {
+      ...produto, apresentacao: "Frasco 250 mL", produtoCatalogoId: "c1",
+      origemCampos: { nome: "catalogo", apresentacao: "catalogo", fabricante: "catalogo", classificacaoTecnica: "catalogo" } as const,
+    };
+    const local = { ...adotado, embalagemPropria: { conteudo: "500", unidadeConteudo: "ML" as const, rotulo: "Frasco" } };
+    vi.mocked(obterProdutoEstoque).mockResolvedValueOnce(local).mockResolvedValueOnce(adotado);
+    vi.mocked(editarProduto).mockResolvedValue(adotado);
+    render(<ProdutoEstoqueDetalhe produtoId="p" />);
+    expect(await screen.findByText("Frasco de 500 mL")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Restaurar apresentação do catálogo" }));
+    await waitFor(() => expect(editarProduto).toHaveBeenCalledWith("p", { restaurarApresentacao: true }));
+    expect(await screen.findByText("Frasco 250 mL")).toBeTruthy();
+  });
   it("preserva nome após 403 e bloqueia renomeações concorrentes", async () => {
     let recusar!: (erro: Error) => void;
     vi.mocked(renomearLoteProduto).mockImplementationOnce(() => new Promise((_, reject) => { recusar = reject; }));

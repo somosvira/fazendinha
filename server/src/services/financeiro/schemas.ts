@@ -1,4 +1,5 @@
 import { refinarProdutoOuCatalogo } from "../estoque/produtos-catalogo.schemas.js";
+import { aceitaEntradaPorEmbalagem, embalagemConferidaSchema } from "../estoque/embalagem.js";
 import { z } from "zod";
 import { animalCompraSchema } from "../pecuaria/rebanho/schemas.js";
 import { UNIDADE_ITEM_ANIMAL } from "./compra-animais.calc.js";
@@ -171,9 +172,10 @@ export const itemOperacaoSchema = z.object({
   descricao: z.string().trim().min(1).max(160),
   quantidade: valorPositivo,
   unidade: z.string().trim().min(1).max(20),
+  embalagemConferida: embalagemConferidaSchema.optional(),
   elegivelDesconto: z.boolean().optional(),
   valorUnitario: z.coerce.number().nonnegative().optional(),
-  valorTotal: z.coerce.number().positive().optional(),
+  valorTotal: z.coerce.number().nonnegative().optional(),
   estocavel: z.boolean().default(false),
   partidas: z.array(z.object({
     partidaId: z.string().uuid().optional(),
@@ -260,6 +262,14 @@ export const operacaoSchema = z.object({
   if (tiposSomenteFisicos.has(input.tipo) && input.financeiro.condicao !== "SEM_EFEITO_FINANCEIRO") {
     ctx.addIssue({ code: "custom", path: ["financeiro", "condicao"], message: "Este tipo de operação não gera movimentação financeira" });
   }
+  input.itens.forEach((item, indice) => {
+    if (item.valorTotal === 0 && input.tipo !== "INVENTARIO_INICIAL") {
+      ctx.addIssue({ code: "custom", path: ["itens", indice, "valorTotal"], message: "Informe um valor total maior que zero." });
+    }
+    if (item.embalagemConferida && (item.unidade !== "embalagem" || !aceitaEntradaPorEmbalagem(input.tipo))) {
+      ctx.addIssue({ code: "custom", path: ["itens", indice, "unidade"], message: "A conferência da embalagem é usada em compra para estoque ou inventário inicial." });
+    }
+  });
   validarItensAnimais(input, ctx);
 });
 

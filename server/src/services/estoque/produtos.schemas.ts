@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { UnidadeMedida } from "@prisma/client";
+import { conteudoEmbalagemSchema } from "./embalagem.js";
 
 // Limite compatível com Produto.minimoEstoque (Decimal(12,2))
 const MAX_PRODUTO_VALOR = 9_999_999_999.99;
@@ -14,6 +15,9 @@ const produtoBaseSchema = z.object({
   produtoCatalogoId: z.string().uuid().optional(),
   codigoReferencia: z.string().trim().max(80).nullable().optional(),
   apresentacao: z.string().trim().max(200).nullable().optional(),
+  conteudoEmbalagem: conteudoEmbalagemSchema.nullable().optional(),
+  unidadeConteudoEmbalagem: z.nativeEnum(UnidadeMedida).nullable().optional(),
+  rotuloEmbalagem: z.string().trim().min(1).max(80).nullable().optional(),
   observacao: z.string().trim().max(2000).nullable().optional(),
   conservacao: z.string().trim().max(1000).nullable().optional(),
   fabricanteId: z.string().uuid().transform(id => id.toLowerCase()).nullable().optional(),
@@ -44,11 +48,12 @@ export const produtoSchema = produtoBaseSchema.superRefine((produto, ctx) => {
 });
 export type ProdutoInput = z.infer<typeof produtoSchema>;
 
-// Produto adotado do catálogo: null em apresentacao/fabricanteId/classificacaoTecnicaId restaura a herança;
-// `restaurarNome` volta ao nome do catálogo (docs/produtos.md, Herança).
+// Produto adotado do catálogo: as ações explícitas restauram nome e apresentação.
+// Enviar null após apagar um valor existente continua compatível com versões antigas da interface.
 export const patchProdutoSchema = produtoBaseSchema.omit({ produtoCatalogoId: true }).partial().extend({
   ativo: z.boolean().optional(),
   restaurarNome: z.literal(true).optional(),
+  restaurarApresentacao: z.literal(true).optional(),
 });
 export type ProdutoPatchInput = z.infer<typeof patchProdutoSchema>;
 

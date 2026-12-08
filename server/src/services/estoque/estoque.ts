@@ -16,6 +16,7 @@ import { conferirSaldoEstornoPartidasTx, idsGrupoPartidaTx, prepararPartidasTx }
 import { METODO_LEITE, valoresMovimentosLeiteTx } from "./leite.js";
 import { resolverProdutoIdTx } from "./produtos-catalogo.js";
 import { refinarProdutoOuCatalogo } from "./produtos-catalogo.schemas.js";
+import { exigirEstornoForaDoPredecessorTx } from "./estorno-embalagem.js";
 
 export class EstoqueError extends Error {
   constructor(public code: "NAO_ENCONTRADO" | "MES_FECHADO" | "ORIGEM_AUTOMATICA" | "CONFLITO" | "VALIDACAO", m: string, public campo?: string) {
@@ -92,7 +93,7 @@ export async function consumoPorProduto(f: { propriedadeId: number | null; produ
   const [saidas, primeiros] = await Promise.all([
     prisma.movimentoEstoque.groupBy({
       by: ["produtoId"],
-      where: { AND: [sitio, { produtoId, tipo: "SAIDA", status: "CONFIRMADO", reversaoDeId: null, data: { gte: new Date(`${f.de}T00:00:00.000Z`) } }] },
+      where: { AND: [sitio, { produtoId, tipo: "SAIDA", origem: { not: "RECLASSIFICACAO_EMBALAGEM" }, status: "CONFIRMADO", reversaoDeId: null, data: { gte: new Date(`${f.de}T00:00:00.000Z`) } }] },
       _sum: { quantidade: true },
     }),
     prisma.movimentoEstoque.groupBy({
@@ -578,6 +579,11 @@ export async function estornarMovimentoTx(
   const alocacoes = mov.alocacaoPartidaEstoques ?? [];
   if (mov.revertidoPor || mov.status === "REVERTIDO") throw new EstoqueError("ORIGEM_AUTOMATICA", "movimento já estornado");
   if (mov.reversaoDeId != null) throw new EstoqueError("ORIGEM_AUTOMATICA", "um movimento de estorno não pode ser estornado novamente");
+
+  if (mov.origem === "RECLASSIFICACAO_EMBALAGEM") {
+    throw new EstoqueError("ORIGEM_AUTOMATICA", "Corrija a reclassificação de embalagem em conjunto, com a saída e a entrada correspondentes.");
+  }
+  await exigirEstornoForaDoPredecessorTx(tx, mov.produtoId);
 
   if (mov.origem === "RETIRADA_LEITE") {
     throw new EstoqueError("ORIGEM_AUTOMATICA", "Retirada de leite não permite estorno genérico. Correção comercial não devolve litros ao estoque.");

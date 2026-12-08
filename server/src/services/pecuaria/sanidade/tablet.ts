@@ -2,6 +2,7 @@ import { UnidadeMedida } from "@prisma/client";
 import { z } from "zod";
 import { filtroMovimentoEstoque } from "../../estoque/escopo.js";
 import { nomeCompletoCatalogo } from "../../estoque/produtos-catalogo.calc.js";
+import { travarUsosProduto } from "../../estoque/usos.js";
 import { prisma } from "../../../db.js";
 import { conferirAnimalNoFato } from "../fatos.js";
 import { RebanhoError, travarAnimais, auditar } from "../rebanho/regras.js";
@@ -77,6 +78,7 @@ export async function opcoesTablet(propriedadeId: number, revisao: boolean) {
 export async function salvarTemplate(input: z.infer<typeof templateSchema>, autorId: number) {
   const { propriedadeId, doencaId, produtoIds } = input;
   return transacaoPecuaria(async tx => {
+    await travarUsosProduto(tx, produtoIds);
     const doenca = await tx.doenca.findFirst({ where: { id: doencaId, ativo: true } });
     const [locais, referencias] = await Promise.all([
       tx.produto.findMany({ where: { ...produtoSanitario, id: { in: produtoIds } }, select: { id: true, unidade: true } }),
@@ -135,6 +137,7 @@ export async function enviarAplicacoes(input: z.infer<typeof envioSchema>, autor
       if (animal.sexo !== "F") throw new RebanhoError("VALIDACAO", "Selecione somente vacas");
     }
     const ids = input.itens.map(i => i.produtoId);
+    await travarUsosProduto(tx, ids);
     const locais = await tx.produto.findMany({ where: { ...produtoSanitario, OR: [{ id: { in: ids } }, { produtoCatalogoId: { in: ids } }] }, select: { id: true, nome: true, unidade: true, produtoCatalogoId: true } });
     const faltantes = ids.filter(id => !locais.some(p => p.id === id));
     const referencias = faltantes.length ? await tx.produtoCatalogo.findMany({ where: { ...produtoSanitario, id: { in: faltantes } }, select: { id: true, nome: true, apresentacao: true, unidadeSugerida: true } }) : [];
