@@ -1,10 +1,11 @@
 import { BuscaLista } from "@/components/BuscaLista";
 import { ConsultaOperacional } from "@/components/ConsultaOperacional";
 import { useEffect, useState, type ReactNode } from "react";
-import { CircleHelp } from "lucide-react";
+import { CalendarCheck, CircleHelp, ClipboardList, TriangleAlert } from "lucide-react";
+import { IndicadorFinanceiro } from "../../../financeiro/DashboardResumo";
+import "../../../financeiro/dashboard-grid.css";
 import {
   Button,
-  Destaques,
   Empty,
   ErrorBox,
   type ColunaTabela,
@@ -432,11 +433,16 @@ export function VisaoGeralReprodutiva({
   ];
   return (
     <div className="repro-visao-geral">
-      <Destaques itens={[
-        { valor: etapasHoje ? etapasHoje.reduce((total, etapa) => total + etapa.atendidos, 0) : "—", rotulo: "atendimentos nas etapas de hoje" },
-        { valor: execucoes ? execucoes.length : "—", rotulo: "protocolos e participações abertos" },
-        { valor: alertas?.cobertura.estado === "ATUALIZADA" ? alertas.totaisFiltrados.cuidados : "—", rotulo: alertas?.cobertura.estado === "ATUALIZADA" ? "cuidados em atenção" : "cuidados em atenção (a conferir)", tom: alertas?.cobertura.estado === "ATUALIZADA" && alertas.totaisFiltrados.cuidados > 0 ? "alerta" : undefined },
-      ]} />
+      <div className="dashboard-indicadores repro-visao-indicadores">
+        <IndicadorFinanceiro label="Atendimentos hoje" icon={CalendarCheck} tom="neutro"
+          valorFormatado={etapasHoje ? String(etapasHoje.reduce((total, etapa) => total + etapa.atendidos, 0)) : "—"} detalhe="Nas etapas de hoje" />
+        <IndicadorFinanceiro label="Protocolos abertos" icon={ClipboardList} tom="neutro"
+          valorFormatado={execucoes ? String(execucoes.length) : "—"} detalhe="Protocolos e participações" />
+        <IndicadorFinanceiro label="Cuidados em atenção" icon={TriangleAlert}
+          tom={alertas?.cobertura.estado === "ATUALIZADA" && alertas.totaisFiltrados.cuidados > 0 ? "pendente" : "neutro"}
+          valorFormatado={alertas?.cobertura.estado === "ATUALIZADA" ? String(alertas.totaisFiltrados.cuidados) : "—"}
+          detalhe={alertas?.cobertura.estado === "ATUALIZADA" ? undefined : "A conferir"} />
+      </div>
       <div className="repro-visao-secoes">
         <SecaoFicha
           className="repro-visao-painel"
@@ -465,9 +471,8 @@ export function VisaoGeralReprodutiva({
           )}
         </SecaoFicha>
         <SecaoFicha className="repro-visao-painel" titulo="Próximos" acoes={proximosFiltrados && <span className="repro-visao-resumo">{proximosFiltrados.length} {proximosFiltrados.length === 1 ? "cuidado" : "cuidados"}</span>}>
-          <BarraConsulta>
-            <BuscaLista rotulo="Buscar próximos cuidados" placeholder="Buscar protocolo ou cuidado" valor={busca} onChange={setBusca} />
-            <PeriodoFinanceiroControl
+          {/* O período fica visível ao lado da busca: é o recorte principal da lista. */}
+          <BarraConsulta acao={<PeriodoFinanceiroControl
               inicio={inicio}
               fim={fim}
               onChange={(p) => {
@@ -476,7 +481,9 @@ export function VisaoGeralReprodutiva({
               }}
               label="Período dos próximos cuidados"
               showIcon
-            />
+              futuro
+            />}>
+            <BuscaLista rotulo="Buscar próximos cuidados" placeholder="Buscar protocolo ou cuidado" valor={busca} onChange={setBusca} />
           </BarraConsulta>
           {!periodoValido ? (
             <p role="status">

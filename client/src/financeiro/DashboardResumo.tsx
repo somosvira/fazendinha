@@ -15,13 +15,13 @@ export function resumoVencidos(itens: Compromisso[], tipo: Compromisso["tipo"]) 
 }
 
 export function IndicadorFinanceiro({ label, valor, valorFormatado, detalhe, icon: Icon, alerta = false, href, onClick, tom = "info", className = "" }: {
-  label: string; valor?: string; valorFormatado?: string; detalhe: string; icon: LucideIcon; alerta?: boolean; href?: string; onClick?: () => void; tom?: TomFinanceiro; className?: string;
+  label: string; valor?: string; valorFormatado?: string; detalhe?: string; icon: LucideIcon; alerta?: boolean; href?: string; onClick?: () => void; tom?: TomFinanceiro; className?: string;
 }) {
   const texto = valorFormatado ?? brl(valor);
   const card = <Card data-fin-tom={tom} className={`fin-indicador dashboard-indicador w-full text-left h-full @container min-w-0 gap-1 rounded-lg border-border p-3 shadow-none ${href || onClick ? "" : className}`}>
     <div className="flex items-center gap-2 text-sm text-muted-foreground"><Icon size={16} aria-hidden="true" />{label}{(href || onClick) && <ChevronRight className="ml-auto" size={14} aria-hidden="true" />}</div>
     <strong className="whitespace-nowrap font-sans leading-tight tabular-nums" style={tamanhoValorDestaque(texto, 12, 26)}>{texto}</strong>
-    <p className={`text-xs ${alerta ? "text-destructive" : "text-muted-foreground"}`}>{detalhe}</p>
+    {detalhe && <p className={`text-xs ${alerta ? "text-destructive" : "text-muted-foreground"}`}>{detalhe}</p>}
   </Card>;
   return onClick ? <Button variant="ghost" aria-label={`Ver ${label.toLocaleLowerCase("pt-BR")}`} onClick={onClick} className={`h-auto min-w-0 w-full whitespace-normal p-0 text-left ${className}`}>{card}</Button> : href ? <a href={href} aria-label={`Ver ${label.toLocaleLowerCase("pt-BR")}`} className={`min-w-0 rounded-lg outline-none transition hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring ${className}`} onClick={event => { if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); navegarPara(href); } }}>{card}</a> : card;
 }

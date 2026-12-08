@@ -1,6 +1,6 @@
 import { chaveNomeBanco } from "./lib/bancoReferencia";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronRight, List } from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarClock, ChevronRight, Landmark, List, Receipt } from "lucide-react";
 import { BuscaLista } from "../components/BuscaLista";
 import { ChartTypeControl, EntradaSaidaChart, type ChartType } from "../components/charts";
 import { Button } from "../components/ui/button";
@@ -12,7 +12,7 @@ import {
 } from "./balanco-calculos";
 import { BarraConsulta } from "./BarraConsulta";
 import { SkeletonListaFinanceira } from "./CarregamentoFinanceiro";
-import { brl, CabecalhoTabela, dataBR, Destaques, Empty, ErrorBox, Metric, PageHeader, PaginaFinanceira, Paginacao, Panel, TabelaFinanceira, type ColunaTabela } from "./financeiro-ui";
+import { brl, CabecalhoTabela, dataBR, Empty, ErrorBox, Metric, PageHeader, PaginaFinanceira, Paginacao, Panel, TabelaFinanceira, type ColunaTabela } from "./financeiro-ui";
 import { filtrosDasColunas, type CampoConsulta } from "./FiltroColunaConsulta";
 import { TIPOS_TRANSACAO } from "./lib/parceiros";
 import { periodoInicial } from "./lib/periodo";
@@ -25,6 +25,8 @@ import { PeriodoFinanceiroControl } from "./PeriodoFinanceiroControl";
 import { SelectCampo } from "./SelectCampo";
 import { useRascunhoConsulta } from "./useRascunhoConsulta";
 import { useTelaPequena } from "./useTelaPequena";
+import { IndicadorFinanceiro } from "./DashboardResumo";
+import "./dashboard-grid.css";
 import "./balanco.css";
 
 const ROTA_BALANCO = "/financeiro/balanco";
@@ -234,23 +236,22 @@ function DetalheBalanco({ id, propriedadeId, foco, podeAbrirOperacao, colunas }:
     </div>
     {erro ? <ConsultaComFalha erro={erro} tentar={tentar} /> : !dados || !item ?
       <SkeletonListaFinanceira label="Carregando lançamento" /> : <>
-        <Panel className="fin-painel balanco-detalhe">
-          <Destaques itens={[
-            { rotulo: "Valor do lançamento", valor: <ValorLancamento item={item} /> },
-            { rotulo: "Banco", valor: bancoDoItem(item) },
-          ]} />
+        <div className="dashboard-indicadores balanco-indicadores">
+          <IndicadorFinanceiro label="Valor do lançamento" icon={efeitoLancamento(item) > 0 ? ArrowDownLeft : ArrowUpRight} tom={efeitoLancamento(item) > 0 ? "entrada" : "saida"}
+            valorFormatado={moedaComSinal(efeitoLancamento(item))} />
+          <IndicadorFinanceiro label="Banco" icon={Landmark} tom="neutro" valorFormatado={bancoDoItem(item)} />
+        </div>
+        {((item.descricao && item.descricao !== tituloLancamento(item)) || !!item.parcelas.length) && <Panel className="fin-painel balanco-detalhe">
           {item.descricao && item.descricao !== tituloLancamento(item) && <p className="balanco-descricao">{item.descricao}</p>}
           {!!item.parcelas.length && <dl className="balanco-parcelas">{item.parcelas.map(parcela =>
             <div key={parcela.id}><dt>{rotuloParcela(parcela)}</dt><dd>{brl(parcela.valorLiquidado)}{item.tipo === "REVERSAO" ? " estornados" : ""} de {brl(parcela.valorOriginal)}</dd></div>
           )}</dl>}
-        </Panel>
-        {operacao && <Panel className="fin-painel balanco-detalhe">
-          <Destaques itens={[
-            { rotulo: "Valor da operação", valor: brl(operacao.valorTotal) },
-            { rotulo: entrada ? "Recebido na operação" : "Pago na operação", valor: brl(operacao.valorRealizado) },
-            { rotulo: entrada ? "A receber" : "A pagar", valor: brl(operacao.saldoPendente) },
-          ]} />
         </Panel>}
+        {operacao && <div className="dashboard-indicadores balanco-indicadores">
+          <IndicadorFinanceiro label="Valor da operação" icon={Receipt} tom="neutro" valorFormatado={brl(operacao.valorTotal)} />
+          <IndicadorFinanceiro label={entrada ? "Recebido na operação" : "Pago na operação"} icon={entrada ? ArrowDownLeft : ArrowUpRight} tom={entrada ? "entrada" : "saida"} valorFormatado={brl(operacao.valorRealizado)} />
+          <IndicadorFinanceiro label={entrada ? "A receber" : "A pagar"} icon={CalendarClock} tom="pendente" valorFormatado={brl(operacao.saldoPendente)} />
+        </div>}
         <Panel className="fin-painel balanco-tabela">
           <CabecalhoTabela titulo={operacao ? "Lançamentos da operação" : "Histórico do lançamento avulso"} icon={List} />
           <TabelaFinanceira compacta movel={false} rotulo={operacao ? "Lançamentos da operação" : "Histórico do lançamento avulso"}

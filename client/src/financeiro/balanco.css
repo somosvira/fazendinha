@@ -136,3 +136,6 @@
     padding-inline: 8px;
   }
 }
+
+/* Cards do detalhe do lançamento: os mesmos da Visão geral. */
+.balanco-indicadores { --espaco-indicadores: 12px; margin-top: 12px; }
