@@ -23,6 +23,9 @@ describe.skipIf(process.env.IA_DB_INTEGRATION !== "1")("consulta livre no Postgr
     expect(await rodar("select count(*) as n from ia.animais", estoque)).toMatch(/\nn\n0$/);
     expect(await rodar("select count(*) as n from ia.lancamentos", estoque)).toMatch(/\nn\n0$/);
     expect(await rodar("select nome, valor_em_estoque from ia.produtos where valor_em_estoque is not null", estoque)).toMatch(/^Nenhuma linha/);
+    const pecuaria = await ctx({ areas: ["pecuaria"], flags: ["verValores"] });
+    expect(await rodar("select count(*) as n from ia.parceiros where telefone is not null or email is not null", pecuaria)).toMatch(/\nn\n0$/);
+    expect(await rodar("select count(*) as n from ia.tratamentos where custo is not null", pecuaria)).toMatch(/\nn\n0$/);
   });
 
   it("condição da IA não roda antes do filtro de escopo (security_barrier)", async () => {
