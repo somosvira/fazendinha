@@ -174,6 +174,13 @@ it("no app, a foto vai junto da pergunta atual para a IA olhar", async () => {
   expect(enviado.instructions).toMatch(/FOTO: quando vier uma foto/);
   expect(r.resposta).toBe("Parece uma vaca com o úbere inchado.");
 });
+it("no app, a última resposta vai junto para entender o \"sim\"", async () => {
+  mocks.create.mockResolvedValue(texto("DEV-008, DEV-009 e DEV-010."));
+  await responderPergunta({ pergunta: "sim", historico: ["Quantas vacas deram menos de 20 L?"], respostaAnterior: "Foram 3 vacas. Quer a lista?" }, { ...ctx, canal: "app" });
+  const enviado = mocks.create.mock.calls[0][0];
+  expect(JSON.parse(enviado.input[0].content[0].text)).toEqual({ perguntasAnteriores: ["Quantas vacas deram menos de 20 L?"], suaRespostaAnterior: "Foram 3 vacas. Quer a lista?", perguntaAtual: "sim", paginaAtual: null });
+  expect(enviado.instructions).toMatch(/sim = faça o que você ofereceu/);
+});
 it("no app, foto inválida é barrada antes de chamar o provedor", async () => {
   await expect(responderPergunta({ pergunta: "oi", historico: [], imagem: "data:image/png;base64,AAAA" }, { ...ctx, canal: "app" })).rejects.toMatchObject({ code: "VALIDACAO" });
   expect(mocks.create).not.toHaveBeenCalled();

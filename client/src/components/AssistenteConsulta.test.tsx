@@ -117,6 +117,28 @@ it("consulta e abre a fonte exata, removendo sugestões após começar", async (
   fireEvent.click(screen.getByRole("button", { name: "Conferir setembro" }));
   expect(navegarPara).toHaveBeenCalledWith(resposta.fontes[0].url);
 });
+it("no app, a última resposta vai junto da próxima pergunta", async () => {
+  render(<AssistenteConsulta pagina app />);
+  await screen.findByRole("button", { name: "Saldo atual" });
+  perguntar("Quantas vacas deram menos de 20 L?");
+  await screen.findByText(resposta.resposta);
+  perguntar("sim");
+  await waitFor(() =>
+    expect(api.consultarAssistente).toHaveBeenLastCalledWith(
+      expect.objectContaining({ pergunta: "sim", historico: ["Quantas vacas deram menos de 20 L?"], respostaAnterior: resposta.resposta }),
+      expect.any(AbortSignal),
+      null,
+    ),
+  );
+});
+it("fora do app, não reenvia respostas", async () => {
+  await abrir();
+  perguntar("Como ficou setembro?");
+  await screen.findByText(resposta.resposta);
+  perguntar("E agosto?");
+  await waitFor(() => expect(api.consultarAssistente).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(api.consultarAssistente).mock.lastCall![0]).not.toHaveProperty("respostaAnterior");
+});
 it("envia somente perguntas anteriores como contexto", async () => {
   await abrir();
   perguntar("Como ficou setembro?");
@@ -574,7 +596,7 @@ it("no app, só a última resposta fica aberta; as anteriores viram uma linha qu
   fireEvent.click(within(atalhos).getByRole("button", { name: "Abaixo do mínimo" }));
   await screen.findByText("Nenhum produto abaixo do mínimo.");
   expect(screen.queryByText("Banco Principal")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Abrir resposta: Saldo atual" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ver resposta completa: Saldo atual" }));
   const dialogo = await screen.findByRole("dialog");
   expect(within(dialogo).getByText("Qual é o saldo atual das contas?")).toBeTruthy();
   expect(within(dialogo).getByText("Banco Principal")).toBeTruthy();

@@ -79,6 +79,11 @@ type Mensagem = MensagemSalva & {
   entrada?: EntradaAssistente;
   cancelada?: boolean;
 };
+/** No app vai junto a última resposta, para a IA entender continuações ("sim", "e dessas?"). */
+const respostaAnteriorDe = (mensagens: Mensagem[]) => {
+  const texto = [...mensagens].reverse().find((m) => m.resposta?.resposta)?.resposta?.resposta;
+  return texto ? { respostaAnterior: texto.slice(0, 3000) } : {};
+};
 const mensagensPersistiveis = (mensagens: Mensagem[]): MensagemSalva[] =>
   mensagens.map(({ pergunta, resposta, erro }) => ({
     pergunta,
@@ -290,6 +295,7 @@ export function AssistenteConsulta({
               .filter((m) => m.resposta)
               .map((m) => m.pergunta)
               .slice(-6),
+            ...(app ? respostaAnteriorDe(mensagens) : {}),
             pagina: window.location.pathname,
             modo,
           },
@@ -634,6 +640,7 @@ export function AssistenteConsulta({
           .filter((m) => m.resposta)
           .map((m) => m.pergunta)
           .slice(-6),
+        ...(app ? respostaAnteriorDe(mensagens) : {}),
         pagina: window.location.pathname,
         modo,
         ...(anexo?.tipo === "imagem" ? { imagem: anexo.dataUrl } : {}),
@@ -1744,10 +1751,12 @@ function ResumoResposta({ resposta, onAbrir }: { resposta: RespostaAssistente; o
   const titulo = resposta.dados?.titulo ?? resposta.resposta.split("\n")[0];
   const numero = resposta.dados?.numeros.find((n) => n.destaque) ?? resposta.dados?.numeros[0];
   return (
-    <button type="button" className="assistente-resumo" aria-label={`Abrir resposta: ${titulo}`} onClick={onAbrir}>
-      <span className="assistente-resumo-titulo">{titulo}</span>
-      {numero && <span className="assistente-resumo-valor">{numero.valor}</span>}
-      <ChevronRight size={18} aria-hidden />
+    <button type="button" className="assistente-resumo" aria-label={`Ver resposta completa: ${titulo}`} onClick={onAbrir}>
+      <span className="assistente-resumo-linha">
+        <span className="assistente-resumo-titulo">{titulo}</span>
+        {numero && <span className="assistente-resumo-valor">{numero.valor}</span>}
+      </span>
+      <span className="assistente-resumo-acao">Ver resposta completa</span>
     </button>
   );
 }
