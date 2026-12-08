@@ -1361,10 +1361,12 @@ details[open] > summary:not(:has(svg))::before { transform: rotate(45deg); margi
 [data-slot="dialog-content"][data-rolagem="conteudo"] > :is([data-slot="dialog-header"],[data-slot="dialog-footer"]) { background-color: var(--card); }
 
 /* Item aberto por uma notificação (`?foco=`, lib/focoDaUrl.ts): anel de foco
-   por dentro da borda, para não ser cortado por listas com rolagem. Some
-   quando a pessoa toca em outro lugar. */
+   com folga em volta do bloco, para não encostar no texto. Linhas de tabela
+   e de lista levam o anel por dentro da borda, para não ser cortado pela
+   rolagem. Some quando a pessoa toca em outro lugar. */
 [data-foco-aviso] {
   outline: 3px solid var(--primary);
-  outline-offset: -3px;
+  outline-offset: 6px;
   border-radius: var(--radius, 8px);
 }
+:is(tr, li)[data-foco-aviso] { outline-offset: -3px; }
