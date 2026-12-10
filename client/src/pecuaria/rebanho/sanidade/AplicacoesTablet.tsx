@@ -5,7 +5,7 @@ import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { rotuloUnidade, type UnidadeMedida } from "@/lib/unidades";
 import { useEffect, useRef, useState } from "react";
 import { publicarManifestoTablet } from "../../../lib/modoApp";
-import { Info, MapPin, Plus, Stethoscope, X } from "lucide-react";
+import { Info, MapPin, Pencil, Pill, Plus, Stethoscope, X } from "lucide-react";
 import { SubTabs } from "@/components/SubTabs";
 import { lerSitioTablet, MemorizarSitioTablet } from "./SitioTablet";
 import { EmptyState } from "@/components/EmptyState";
@@ -14,6 +14,8 @@ import { AjustesTouchTablet } from "./AjustesTouchTablet";
 import { CampoNumericoTablet, numeroDigitadoTablet } from "./CampoNumericoTablet";
 import { HorarioAplicacao } from "./HorarioAplicacao";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/Toast";
+import { VacaIcon } from "@/components/icons/VacaIcon";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { getUsuario } from "@/lib/auth";
 import { navegarPara } from "@/router";
@@ -58,7 +60,8 @@ export function AplicacoesTablet({ sitio: sitioGlobal, caminho }: { sitio: numbe
   const usuario = getUsuario();
   const { data: propriedades, loading } = usePropriedades();
   const [sitioLocal, setSitioLocal] = useState<number | null>(() => lerSitioTablet(usuario?.id));
-  const preferido = sitioGlobal ?? sitioLocal ?? (propriedades.length === 1 ? propriedades[0].id : null);
+  // O tablet fica parado no sítio memorizado; só o dono o move, escolhendo um sítio no seletor do topo.
+  const preferido = (usuario?.dono ? sitioGlobal : null) ?? sitioLocal ?? sitioGlobal ?? (propriedades.length === 1 ? propriedades[0].id : null);
   const sitio = preferido && propriedades.some(p => p.id === preferido) ? preferido : null;
   const nomeSitio = propriedades.find(p => p.id === sitio)?.nome ?? "";
   const pode = (flag: string) => !!usuario && (usuario.dono || usuario.flags.includes(flag));
@@ -127,7 +130,7 @@ function Registro({ sitio, autor, nomeSitio }: { sitio: number; autor: string; n
   const [chave, setChave] = useState(() => crypto.randomUUID());
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState("");
-  const [aviso, setAviso] = useState("");
+  const toast = useToast();
   const catalogo = opcoes?.catalogo ?? [];
   const selecionados = Object.entries(itens).flatMap(([produtoId, quantidade]) => {
     const produto = catalogo.find(p => p.id === produtoId);
@@ -167,7 +170,7 @@ function Registro({ sitio, autor, nomeSitio }: { sitio: number; autor: string; n
     try {
       await postar("/tablet/envios", { id: chave, corrigeId: corrigindo?.id, propriedadeId: sitio, aplicadaEm: corrigindo?.aplicadaEm ?? aplicadaEm + ":00-03:00",
         animalIds: animais.map(a => a.id), itens: selecionados.map(({ produtoId, quantidade }) => ({ produtoId, quantidade })) }, sitio);
-      setAviso(`Envio recebido. A ordenha foi sinalizada para ${animais.length} ${animais.length === 1 ? "vaca" : "vacas"}.`);
+      toast.success("Envio recebido", `A ordenha foi sinalizada para ${animais.length} ${animais.length === 1 ? "vaca" : "vacas"}.`);
       if (corrigindo) setDevolvidos(atual => atual.filter(e => e.id !== corrigindo.id));
       setCorrigindo(undefined);
       setAnimais([]); setItens({}); limparBusca(); setEtapa(0); setChave(crypto.randomUUID()); setAplicadaEm(horarioLocal());
@@ -177,9 +180,7 @@ function Registro({ sitio, autor, nomeSitio }: { sitio: number; autor: string; n
   return <>
     <header className="tablet-registro-cabecalho">
       <div><h1>Registrar aplicações</h1><p className="tablet-secundario">{nomeSitio} · {autor}</p></div>
-      {etapa === 1 && <Button ref={gatilhoDoenca} type="button" variant="outline" disabled={!opcoes} onClick={() => { repetir(); setEscolhendoDoenca(true); }}><Stethoscope size={20} aria-hidden />Selecionar doença</Button>}
     </header>
-    {aviso && <p role="status" className="tablet-aviso">{aviso}</p>}
     {etapa === 0 && erroDevolvidos && <p role="alert">Não foi possível carregar os envios devolvidos. {erroDevolvidos}</p>}
     {etapa === 0 && devolvidos.length > 0 && <section className="tablet-bloco" aria-label="Devolvidos para correção">
       <h3>Devolvidos para correção</h3>
@@ -190,7 +191,7 @@ function Registro({ sitio, autor, nomeSitio }: { sitio: number; autor: string; n
         }}>Corrigir</Button></div>)}
     </section>}
     <ol className="tablet-etapas">{["Vacas", "Medicamentos", "Revisão"].map((nome, i) =>
-      <li key={nome} aria-current={i === etapa ? "step" : undefined}>{i + 1} <strong>{nome}</strong></li>)}</ol>
+      <li key={nome} aria-current={i === etapa ? "step" : undefined} data-concluida={i < etapa || undefined}><span className="tablet-etapa-numero">{i + 1}</span><strong>{nome}</strong></li>)}</ol>
     <section className="tablet-painel">
       {erro && <p role="alert" className="tablet-aviso">{erro}</p>}
       {etapa === 0 && <>
@@ -198,6 +199,12 @@ function Registro({ sitio, autor, nomeSitio }: { sitio: number; autor: string; n
           <Button variant="ghost" disabled={ocupado} aria-pressed={modo === "numero"} onClick={() => mudarModo("numero")}>Número</Button>
           <Button variant="ghost" disabled={ocupado} aria-pressed={modo === "nome"} onClick={() => mudarModo("nome")}>Nome</Button>
         </div></div>
+        {animais.length > 0 && <section className="tablet-vacas-selecionadas" aria-label="Vacas selecionadas">
+          <h3>Selecionadas <span>{animais.length}</span></h3>
+          <ul>{animais.map(a => <li key={a.id}><Button type="button" className="tablet-vaca-chip" aria-label={`Remover ${nomeAnimal(a)}`} onClick={() => setAnimais(atual => atual.filter(v => v.id !== a.id))}>
+            <strong>{a.brinco || a.nome || "Sem identificação"}</strong>{a.brinco && a.nome && <span>{a.nome}</span>}<X className="!size-4" aria-hidden />
+          </Button></li>)}</ul>
+        </section>}
         <form className="tablet-pilha" onSubmit={pesquisar}>
           {modo === "numero" ? <>
             <input id="tablet-busca-vaca" className={entrada} readOnly inputMode="none" value={termo} aria-label="Número da vaca" placeholder="Digite o número da vaca" />
@@ -208,43 +215,55 @@ function Registro({ sitio, autor, nomeSitio }: { sitio: number; autor: string; n
                   setTermo(t => tecla === "Limpar" ? "" : tecla === "Apagar" ? t.slice(0, -1) : (t + tecla).slice(0, 30));
                 }}>{tecla}</Button>)}
             </div>
-          </> : <input autoFocus id="tablet-busca-vaca" className={entrada} type="search" inputMode="search" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} enterKeyHint="search" value={termo} disabled={ocupado} onChange={e => { setTermo(e.target.value); setResultados(null); }} aria-label="Nome da vaca" placeholder="Digite o nome da vaca" maxLength={100} />}
+          </> : <input autoFocus id="tablet-busca-vaca" className={entrada} type="search" inputMode="search" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} enterKeyHint="search" value={termo} disabled={ocupado} onChange={e => { setTermo(e.target.value); setResultados(null); }} aria-label="Nome da vaca" placeholder="Digite o nome ou o brinco" maxLength={100} />}
           <Button type="submit" disabled={!termo.trim() || ocupado}>{ocupado ? "Pesquisando…" : "Pesquisar"}</Button>
         </form>
-        {resultados && (resultados.length ? <ul className="tablet-resultados">{resultados.map(a => <li key={a.id}><Button variant="outline" onClick={() => { setAnimais([...animais, a]); limparBusca(); }}>{nomeAnimal(a)} · Adicionar</Button></li>)}</ul> : <p role="status">Nenhuma vaca disponível para esta busca.</p>)}
-        {animais.length > 0 && <section className="tablet-vacas-selecionadas" aria-label="Vacas selecionadas"><h3>Vacas selecionadas <span>{animais.length}</span></h3>
-          <ul>{animais.map(a => <li key={a.id}><div><strong>{a.brinco || a.nome || "Sem identificação"}</strong>{a.brinco && a.nome && <p>{a.nome}</p>}</div><Button type="button" variant="outline" className="tablet-vaca-remover" aria-label={`Remover ${nomeAnimal(a)}`} onClick={() => setAnimais(atual => atual.filter(v => v.id !== a.id))}><X className="!size-5" aria-hidden /></Button></li>)}</ul>
-          <Button type="button" variant="outline" onClick={() => { limparBusca(); document.getElementById("tablet-busca-vaca")?.focus(); }}><Plus size={18} aria-hidden />Adicionar mais vacas</Button>
-        </section>}
-        <div className="tablet-acoes"><Button disabled={!animais.length || ocupado} onClick={() => { setErro(""); setAviso(""); setEtapa(1); }}>Próximo</Button></div>
+        {resultados && (resultados.length ? <ul className="tablet-resultados" aria-label="Vacas encontradas">{resultados.map(a => <li key={a.id}><Button type="button" variant="outline" className="tablet-resultado" aria-label={`Adicionar ${nomeAnimal(a)}`} onClick={() => { setAnimais([...animais, a]); const restantes = resultados.filter(r => r.id !== a.id); if (modo === "numero" || !restantes.length) limparBusca(); else setResultados(restantes); }}>
+          <span className="tablet-resultado-icone" aria-hidden><VacaIcon width={22} height={22} /></span><span className="tablet-resultado-id"><strong>{a.brinco || a.nome || "Sem identificação"}</strong>{a.brinco && a.nome && <span>{a.nome}</span>}</span><Plus className="!size-5" aria-hidden />
+        </Button></li>)}</ul> : <p role="status">Nenhuma vaca encontrada em {nomeSitio || "este sítio"}.</p>)}
+        <div className="tablet-acoes"><Button disabled={!animais.length || ocupado} onClick={() => { setErro(""); setEtapa(1); }}>Próximo</Button></div>
       </>}
       {etapa === 1 && <>
-        <h2>Medicamentos aplicados</h2><p className="tablet-secundario">{animais.map(nomeAnimal).join(" / ")}</p>
+        <div className="tablet-linha"><h2>Medicamentos aplicados</h2>
+          <Button ref={gatilhoDoenca} type="button" variant="outline" disabled={!opcoes} onClick={() => { repetir(); setEscolhendoDoenca(true); }}><Stethoscope size={20} aria-hidden />Selecionar doença</Button></div>
+        <ul className="tablet-vacas-resumo" aria-label="Vacas desta aplicação">{animais.map(a => <li key={a.id} title={nomeAnimal(a)}><VacaIcon width={16} height={16} aria-hidden /><strong>{a.brinco || a.nome || "Sem identificação"}</strong>{a.brinco && a.nome && <span>{a.nome}</span>}</li>)}</ul>
         {!opcoes ? erroOpcoes ? <><p role="alert">{erroOpcoes}</p><Button onClick={repetir}>Tentar novamente</Button></> : <p role="status">Carregando medicamentos…</p> :
           <form onSubmit={e => { e.preventDefault(); setEtapa(2); }} className="tablet-pilha">
+            {selecionados.length ? <ul className="tablet-medicamentos-selecionados" aria-label="Medicamentos selecionados">{selecionados.map(i => { const unidade = rotuloUnidade(i.unidade ?? "UN"); return <li key={i.produtoId} className="tablet-medicamento-selecionado">
+              <span className="tablet-medicamento-icone" aria-hidden><Pill size={20} /></span>
+              <div className="tablet-medicamento-identidade"><strong>{i.nome}</strong><Button className="tablet-medicamento-info" variant="ghost" type="button" aria-label={`Informações de ${i.nome}`} onClick={() => setMedicamentoAberto(catalogo.find(p => p.id === i.produtoId) ?? null)}><Info size={16} aria-hidden />Informações</Button></div>
+              <label className="tablet-medicamento-quantidade">Quantidade *<span className="tablet-campo-unidade"><CampoNumericoTablet className={entrada} rotulo={`Quantidade em ${unidade} de ${i.nome}`} required inteiro={["UN", "CX", "SC"].includes(i.unidade ?? "UN")} valor={itens[i.produtoId]} onChange={valor => setItens({ ...itens, [i.produtoId]: valor })} /><span aria-hidden>{unidade}</span></span></label>
+              <Button className="tablet-medicamento-remover" type="button" variant="ghost" aria-label={`Remover ${i.nome}`} onClick={() => setItens(Object.fromEntries(Object.entries(itens).filter(([id]) => id !== i.produtoId)))}><X size={18} aria-hidden /></Button>
+            </li>; })}</ul> : <p className="tablet-medicamentos-vazio"><Pill size={22} aria-hidden />Nenhum medicamento adicionado</p>}
             <SeletorMedicamentos produtos={catalogo} selecionados={itens} alterar={(id, marcado) => setItens(atual => marcado
               ? { ...atual, [id]: atual[id] ?? "" }
               : Object.fromEntries(Object.entries(atual).filter(([produtoId]) => produtoId !== id)))} />
-            {selecionados.map(i => <div key={i.produtoId} className="tablet-item tablet-medicamento-selecionado"><div className="tablet-medicamento-identidade"><strong>{i.nome}</strong><Button className="tablet-medicamento-info" variant="ghost" type="button" aria-label={`Informações de ${i.nome}`} onClick={() => setMedicamentoAberto(catalogo.find(p => p.id === i.produtoId) ?? null)}><Info size={16} aria-hidden />Informações</Button></div>
-              <label className="tablet-medicamento-quantidade">Qtd. ({rotuloUnidade(i.unidade ?? "UN")})<CampoNumericoTablet className={entrada} rotulo={`Quantidade em ${rotuloUnidade(i.unidade ?? "UN")} de ${i.nome}`} required inteiro={["UN", "CX", "SC"].includes(i.unidade ?? "UN")} valor={itens[i.produtoId]} onChange={valor => setItens({ ...itens, [i.produtoId]: valor })} /></label>
-              <Button className="tablet-medicamento-remover" type="button" variant="outline" aria-label={`Remover ${i.nome}`} onClick={() => setItens(Object.fromEntries(Object.entries(itens).filter(([id]) => id !== i.produtoId)))}><X size={18} aria-hidden /></Button>
-            </div>)}
             <div className="tablet-acoes"><Button variant="outline" type="button" onClick={() => { if (corrigindo) { setCorrigindo(undefined); setAnimais([]); setItens({}); } setEtapa(0); }}>{corrigindo ? "Cancelar correção" : "Voltar"}</Button><Button type="submit" disabled={!selecionados.length}>Revisar aplicações</Button></div>
           </form>}
       </>}
       {etapa === 2 && <form className="tablet-pilha" onSubmit={enviar}>
         <h2>Revisar aplicações</h2>
-        <p><strong>Vacas:</strong> {animais.map(nomeAnimal).join(" / ")}</p>
-        <h3>Medicamentos por vaca</h3><ListaItens itens={selecionados} />
-        {corrigindo ? <p>Aplicado em {dataHora(corrigindo.aplicadaEm)}</p> : <fieldset className="tablet-datahora">
+        <section className="tablet-revisao-bloco" aria-labelledby="tablet-revisao-vacas">
+          <div className="tablet-revisao-titulo"><h3 id="tablet-revisao-vacas">Vacas <span>{animais.length}</span></h3>
+            {!corrigindo && <Button type="button" variant="ghost" disabled={ocupado} onClick={() => setEtapa(0)}><Pencil size={16} aria-hidden />Alterar</Button>}</div>
+          <ul className="tablet-vacas-resumo" aria-label="Vacas desta aplicação">{animais.map(a => <li key={a.id} title={nomeAnimal(a)}><VacaIcon width={16} height={16} aria-hidden /><strong>{a.brinco || a.nome || "Sem identificação"}</strong>{a.brinco && a.nome && <span>{a.nome}</span>}</li>)}</ul>
+        </section>
+        <section className="tablet-revisao-bloco" aria-labelledby="tablet-revisao-medicamentos">
+          <div className="tablet-revisao-titulo"><h3 id="tablet-revisao-medicamentos">Medicamentos por vaca <span>{selecionados.length}</span></h3>
+            <Button type="button" variant="ghost" disabled={ocupado} onClick={() => setEtapa(1)}><Pencil size={16} aria-hidden />Alterar</Button></div>
+          <ul className="tablet-revisao-medicamentos">{selecionados.map(i => { const unidade = rotuloUnidade(i.unidade ?? "UN"); const qtd = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+            return <li key={i.produtoId}><span className="tablet-medicamento-icone" aria-hidden><Pill size={20} /></span><strong>{i.nome}</strong>
+              <span className="tablet-revisao-qtd"><b>{qtd(i.quantidade)} {unidade}</b>{animais.length > 1 && <small>{qtd(i.quantidade * animais.length)} {unidade} no total</small>}</span></li>; })}</ul>
+        </section>
+        {corrigindo ? <p className="tablet-revisao-bloco">Aplicado em {dataHora(corrigindo.aplicadaEm)}</p> : <div className="tablet-revisao-bloco"><fieldset className="tablet-datahora tablet-datahora-revisao">
           <legend><span className="tablet-datahora-titulo">Data e hora da aplicação<Button type="button" variant="ghost" onClick={() => setAplicadaEm(horarioLocal())}>Agora</Button></span></legend>
           <label onFocusCapture={e => { if (e.target instanceof HTMLInputElement) e.target.select(); }} onKeyDown={e => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) { e.preventDefault(); if (e.target.reportValidity()) e.currentTarget.parentElement?.querySelector<HTMLInputElement>('input[aria-label="Hora da aplicação"]')?.focus(); } }}>Data<DatePicker aria-label="Data da aplicação" popoverClassName="tablet-calendario" required max={horarioLocal().slice(0, 10)} value={aplicadaEm.split("T")[0]}
             onChange={valor => setAplicadaEm(`${valor}T${aplicadaEm.split("T")[1] ?? ""}`)} /></label>
           <label>Hora<HorarioAplicacao valor={aplicadaEm.split("T")[1] ?? ""}
             max={aplicadaEm.split("T")[0] === horarioLocal().slice(0, 10) ? horarioLocal().slice(11, 16) : undefined}
             onChange={valor => setAplicadaEm(`${aplicadaEm.split("T")[0]}T${valor}`)} /></label>
-        </fieldset>}
-        <div className="tablet-acoes"><Button type="button" variant="outline" disabled={ocupado} onClick={() => setEtapa(1)}>Voltar aos medicamentos</Button><Button type="submit" disabled={ocupado}>{ocupado ? "Enviando…" : "Enviar para revisão"}</Button></div>
+        </fieldset></div>}
+        <div className="tablet-acoes"><Button type="button" variant="outline" disabled={ocupado} onClick={() => setEtapa(1)}>Voltar</Button><Button type="submit" disabled={ocupado}>{ocupado ? "Enviando…" : "Enviar para revisão"}</Button></div>
       </form>}
     </section>
     <InformacoesMedicamento produto={medicamentoAberto} sitio={sitio} fechar={() => setMedicamentoAberto(null)} />
@@ -287,7 +306,7 @@ function Aprovacao({ sitio, nomeSitio }: { sitio: number; nomeSitio: string }) {
   const [erroDecisao, setErroDecisao] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [versao, atualizar] = useState(0);
-  const [aviso, setAviso] = useState("");
+  const toast = useToast();
   const id = new URLSearchParams(window.location.search).get("envio");
   const idPendente = aberto && !aberto.revisadoEm ? aberto.id : undefined;
 
@@ -332,7 +351,7 @@ function Aprovacao({ sitio, nomeSitio }: { sitio: number; nomeSitio: string }) {
         const c = dados(i.produtoId);
         return { produtoId: i.produtoId, partidaId: c.partidaId || null, cienciaValidadeDesconhecida: c.ciencia, carenciaLeiteHoras: prazo(c.leite), carenciaCarneHoras: prazo(c.carne) };
       }), impactos: impactos?.map(i => ({ animalId: i.animalId, confirmacao: { revisao: i.revisao, motivo: motivosImpacto[i.animalId] } })) }) }, sitio);
-      setAviso(devolvendo ? "Envio devolvido para correção." : "Aplicações aprovadas e estoque baixado.");
+      toast.success(devolvendo ? "Envio devolvido para correção" : "Aplicações aprovadas e estoque baixado");
       fechar(); atualizar(v => v + 1);
     } catch (e) {
       setErroDecisao(msg(e));
@@ -342,7 +361,6 @@ function Aprovacao({ sitio, nomeSitio }: { sitio: number; nomeSitio: string }) {
   const situacao = (e: Envio) => e.devolucao ? "Devolvidos" : e.revisadoEm ? "Aprovados" : "Pendentes";
   return <>
     <h1>Aprovação de aplicações</h1><p className="tablet-secundario">{nomeSitio}</p>
-    {aviso && <p role="status" className="tablet-aviso">{aviso}</p>}
     <section className="tablet-painel tablet-painel-fila">
       <div className="tablet-linha"><div className="tablet-seletor" role="group" aria-label="Situação do envio">
         {["Pendentes", "Aprovados", "Devolvidos"].map(v => <Button key={v} variant="ghost" aria-pressed={filtro === v} onClick={() => setFiltro(v)}>{v}</Button>)}
@@ -411,14 +429,14 @@ function Templates({ sitio, nomeSitio }: { sitio: number; nomeSitio: string }) {
   const [ids, setIds] = useState<string[]>([]);
   const [quantidades, setQuantidades] = useState<Record<string, string>>({});
   const [ocupado, setOcupado] = useState(false);
-  const [aviso, setAviso] = useState("");
+  const toast = useToast();
   const [erroGravacao, setErroGravacao] = useState("");
   async function salvar(e: React.FormEvent) {
-    e.preventDefault(); setOcupado(true); setAviso(""); setErroGravacao("");
+    e.preventDefault(); setOcupado(true); setErroGravacao("");
     try {
       const template = await postar<Opcoes["templates"][number]>("/tablet/templates", { propriedadeId: sitio, doencaId: doenca, produtoIds: ids, quantidades: Object.fromEntries(ids.filter(id => quantidades[id]?.trim()).map(id => [id, { quantidade: numeroDigitadoTablet(quantidades[id]), unidade: opcoes!.catalogo.find(p => p.id === id)!.unidade }])) }, sitio);
       setOpcoes(atual => atual && ({ ...atual, templates: [...atual.templates.filter(t => t.doencaId !== doenca), template] }));
-      setAviso(ids.length ? "Template salvo." : "Template removido.");
+      toast.success(ids.length ? "Template salvo" : "Template removido");
     } catch (e) { setErroGravacao(msg(e)); } finally { setOcupado(false); }
   }
   return <><h1>Templates por doença</h1><p className="tablet-secundario">{nomeSitio}</p><section className="tablet-painel">
@@ -426,7 +444,7 @@ function Templates({ sitio, nomeSitio }: { sitio: number; nomeSitio: string }) {
       <form onSubmit={salvar} className="tablet-pilha">
         <fieldset disabled={ocupado} className="tablet-pilha">
           <label>Doença<select className={entrada} required value={doenca} onChange={e => {
-            setDoenca(e.target.value); setIds(opcoes.templates.find(t => t.doencaId === e.target.value)?.produtoIds ?? []); setQuantidades(Object.fromEntries(Object.entries(opcoes.templates.find(t => t.doencaId === e.target.value)?.quantidades ?? {}).map(([id, q]) => [id, String(q.quantidade).replace(".", ",")]))); setAviso(""); setErroGravacao("");
+            setDoenca(e.target.value); setIds(opcoes.templates.find(t => t.doencaId === e.target.value)?.produtoIds ?? []); setQuantidades(Object.fromEntries(Object.entries(opcoes.templates.find(t => t.doencaId === e.target.value)?.quantidades ?? {}).map(([id, q]) => [id, String(q.quantidade).replace(".", ",")]))); setErroGravacao("");
           }}><option value="">Selecione a doença</option>{opcoes.doencas.map(d => <option key={d.id} value={d.id}>{d.nome}</option>)}</select></label>
           {doenca && <>
             <SeletorProdutosMultiplos corresponde={(nome, termo) => criarFiltroMedicamentos(termo)(nome)} opcoes={opcoes.catalogo} valor={ids} onChange={setIds} />
@@ -435,7 +453,7 @@ function Templates({ sitio, nomeSitio }: { sitio: number; nomeSitio: string }) {
           </>}
         </fieldset>
       </form>}
-    {aviso && <p role="status">{aviso}</p>}{erroGravacao && <p role="alert">{erroGravacao}</p>}
+    {erroGravacao && <p role="alert">{erroGravacao}</p>}
   </section></>;
 }
 

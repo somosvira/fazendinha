@@ -42,7 +42,7 @@ const diaDaFazenda = (data: Date) => new Intl.DateTimeFormat("en-CA", {timeZone:
 export async function buscarVacas(propriedadeId: number, modo: "numero" | "nome", termo: string) {
   return prisma.animal.findMany({
     where: { sexo: "F", localizacoes: { some: { propriedadeId, ate: null } },
-      ...(modo === "numero" ? { brinco: termo } : { nome: { contains: termo, mode: "insensitive" } }) },
+      ...(modo === "numero" ? { brinco: termo } : { OR: [{ nome: { contains: termo, mode: "insensitive" } }, { brinco: { contains: termo, mode: "insensitive" } }] }) },
     select: { id: true, nome: true, brinco: true }, orderBy: [{ nome: "asc" }, { id: "asc" }], take: 25,
   });
 }

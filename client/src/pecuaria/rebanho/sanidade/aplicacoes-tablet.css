@@ -1,17 +1,9 @@
 .tablet-aplicacao { max-width: 1180px; margin: 0 auto; padding: 24px clamp(20px, 3vw, 40px) 32px; color: var(--color-ink, #203c39); }
 .tablet-registro-cabecalho { max-width: 780px; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .tablet-registro-cabecalho > button { display: inline-flex; gap: 8px; flex-shrink: 0; }
-.tablet-medicamento-selecionado { display: grid; grid-template-columns: minmax(0, 1fr) 96px 44px; align-items: end; gap: 16px; padding: 16px 0; }
 .tablet-medicamento-identidade { min-width: 0; display: grid; justify-items: start; gap: 2px; }
 .tablet-medicamento-identidade strong { overflow-wrap: anywhere; }
 .tablet-aplicacao .tablet-medicamento-info { display: inline-flex; gap: 6px; padding: 0; font-size: 14px; color: #006f68; min-height: 44px; font-weight: 500; }
-.tablet-aplicacao .tablet-medicamento-quantidade { width: 96px; font-size:14px; }
-.tablet-aplicacao .tablet-medicamento-quantidade input { width: 96px; min-width: 0; }
-.tablet-aplicacao .tablet-medicamento-remover { width: 44px; height: 44px; padding: 0; margin-bottom: 0; color: #526863; }
-@media (max-width: 480px) {
-  .tablet-medicamento-selecionado { grid-template-columns: minmax(0, 1fr) 80px 44px; gap: 8px; }
-  .tablet-aplicacao .tablet-medicamento-quantidade, .tablet-aplicacao .tablet-medicamento-quantidade input { width: 80px; }
-}
 .tablet-aplicacao nav, .tablet-acoes, .tablet-seletor, .tablet-etapas { display: flex; flex-wrap: wrap; gap: 8px; }
 .tablet-aplicacao nav { margin-bottom: 20px; }
 .tablet-datahora { display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: 12px; padding: 0; margin: 0; min-width: 0; border: 0; }
@@ -55,9 +47,6 @@
 .tablet-aplicacao h2 { font-size: 22px; }
 .tablet-aplicacao h3 { font-size: 16px; }
 .tablet-secundario { color: #526863; margin: 4px 0 12px; }
-.tablet-etapas { margin: 12px 0 16px; }
-.tablet-etapas li { border-radius: 8px; padding: 8px 13px; background: #e1ebe8; color: var(--campo-tinta); }
-.tablet-etapas [aria-current], .tablet-aplicacao nav [aria-current] { background: #006f68; color: white; }
 .tablet-painel { max-width: 780px; display: grid; gap: 14px; padding: clamp(14px, 3vw, 24px); background: white; border: 1px solid #dfe7e5; border-radius: 16px; }
 .tablet-painel-fila { max-width: none; margin-top: 16px; }
 .tablet-linha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
@@ -124,21 +113,95 @@
   .tablet-aplicacao :is(input,select,textarea), .tablet-dialogo :is(input,select,textarea) { font-size: 16px; }
   .tablet-aplicacao button, .tablet-dialogo button { min-height: 48px; }
   .tablet-aplicacao .tablet-check, .tablet-dialogo .tablet-check { min-height: 48px; }
-  .tablet-medicamento-selecionado { grid-template-columns: minmax(0, 1fr) 96px 48px; }
-  .tablet-aplicacao .tablet-medicamento-remover { width: 48px; height: 48px; }
   .tablet-horario-abrir { width: 44px; }
 }
-@media (pointer: coarse) and (max-width: 480px) {
-  .tablet-medicamento-selecionado { grid-template-columns: minmax(0, 1fr) 80px 48px; }
+
+
+/* Etapas: número em círculo, etapa atual em petróleo e concluídas com contorno. */
+.tablet-aplicacao .tablet-etapas { gap: 6px; margin: 16px 0 18px; padding: 0; list-style: none; }
+.tablet-aplicacao .tablet-etapas li { display: inline-flex; align-items: center; gap: 10px; padding: 6px 14px 6px 6px; border-radius: 999px; background: white; border: 1px solid #dfe7e5; color: #526863; font-size: 15px; }
+.tablet-aplicacao .tablet-etapas strong { font-weight: 600; }
+.tablet-etapa-numero { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; background: #edf3f1; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tablet-aplicacao .tablet-etapas li[data-concluida] { color: #006f68; border-color: #b7d3cd; }
+.tablet-aplicacao .tablet-etapas li[data-concluida] .tablet-etapa-numero { background: #dceae5; }
+.tablet-aplicacao .tablet-etapas li[aria-current] { background: #006f68; border-color: #006f68; color: white; }
+.tablet-aplicacao .tablet-etapas li[aria-current] .tablet-etapa-numero { background: white; color: #006f68; }
+
+/* Vacas selecionadas: chips compactos com a cor do botão primário; tocar remove. */
+.tablet-vacas-selecionadas { display: grid; gap: 8px; margin: 0; padding: 0; background: none; border-radius: 0; }
+.tablet-vacas-selecionadas h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px !important; font-weight: 600 !important; color: #526863; }
+.tablet-vacas-selecionadas h3 span { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: #006f68; color: white; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tablet-vacas-selecionadas ul { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.tablet-vacas-selecionadas li { display: block; padding: 0; border: 0; }
+.tablet-aplicacao .tablet-vaca-chip { display: inline-flex; align-items: center; gap: 8px; height: auto; min-height: 44px; max-width: 100%; padding: 6px 10px 6px 14px; border-radius: 999px; font-size: 15px; }
+.tablet-vaca-chip strong { font-weight: 700; font-variant-numeric: tabular-nums; }
+.tablet-vaca-chip span { opacity: .82; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tablet-vaca-chip svg { margin-left: 2px; padding: 3px; box-sizing: content-box; border-radius: 999px; background: #ffffff2e; }
+
+/* Resultados da busca: blocos lado a lado, identificação em duas linhas. */
+.tablet-aplicacao .tablet-resultados { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; list-style: none; padding: 0; margin: 0; }
+.tablet-aplicacao .tablet-resultado { width: 100%; height: auto; min-height: 60px; justify-content: space-between; gap: 12px; padding: 8px 12px 8px 14px; text-align: left; white-space: normal; }
+.tablet-resultado-id { display: grid; min-width: 0; }
+.tablet-resultado-id strong { font-size: 16px; font-variant-numeric: tabular-nums; }
+.tablet-resultado-id span { font-size: 14px; font-weight: 400; color: #526863; overflow-wrap: anywhere; }
+.tablet-resultado svg { color: #006f68; flex-shrink: 0; }
+.tablet-aplicacao nav [aria-current] { background: #006f68; color: white; }
+@media (max-width: 480px) {
+  .tablet-aplicacao .tablet-etapas { flex-wrap: nowrap; }
+  .tablet-aplicacao .tablet-etapas li:not([aria-current]) { padding: 6px; }
+  .tablet-aplicacao .tablet-etapas li:not([aria-current]) strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+.tablet-aplicacao .tablet-resultado { justify-content: flex-start; padding-left: 10px; }
+.tablet-resultado-icone { display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: 999px; background: #edf5f2; color: #006f68; }
+.tablet-resultado .tablet-resultado-id { flex: 1; }
+
+/* Etapa Medicamentos: vacas em etiquetas claras e cada medicamento num bloco próprio. */
+.tablet-vacas-resumo { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: -4px 0 4px; }
+.tablet-vacas-resumo li { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 5px 12px 5px 8px; border-radius: 999px; background: #edf5f2; font-size: 14px; }
+.tablet-vacas-resumo svg { color: #006f68; flex-shrink: 0; }
+.tablet-vacas-resumo strong { font-variant-numeric: tabular-nums; }
+.tablet-vacas-resumo span { color: #526863; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tablet-medicamentos-selecionados { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.tablet-medicamento-selecionado { display: grid; grid-template-columns: 40px minmax(0, 1fr) 140px 44px; align-items: center; gap: 14px; padding: 12px 10px 12px 12px; border: 1px solid #dfe7e5; border-radius: 12px; background: #fbfdfc; }
+.tablet-medicamento-icone { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 999px; background: #edf5f2; color: #006f68; }
+.tablet-medicamento-identidade strong { font-size: 16px; line-height: 1.3; }
+.tablet-aplicacao .tablet-medicamento-info { min-height: 32px; height: 32px; }
+.tablet-aplicacao .tablet-medicamento-quantidade { width: 140px; gap: 4px; font-size: 14px; font-weight: 600; color: #526863; }
+.tablet-campo-unidade { position: relative; display: block; }
+.tablet-aplicacao .tablet-campo-unidade input { width: 100%; min-width: 0; padding-right: 44px; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; background: white; }
+.tablet-campo-unidade > span { position: absolute; right: 12px; top: 22px; transform: translateY(-50%); color: #526863; font-size: 14px; font-weight: 500; pointer-events: none; }
+.tablet-aplicacao .tablet-medicamento-remover { width: 44px; height: 44px; padding: 0; align-self: center; color: #526863; border-radius: 999px; }
+.tablet-aplicacao .tablet-medicamento-remover:hover { background: #f3e9e7; color: var(--destructive); }
+.tablet-medicamentos-vazio { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 88px; margin: 0; border: 1.5px dashed #c9d8d3; border-radius: 12px; color: #526863; }
+.tablet-medicamentos-vazio svg { color: #7a928d; }
+@media (pointer: coarse) {
+  .tablet-aplicacao .tablet-medicamento-remover { width: 48px; height: 48px; }
+  .tablet-campo-unidade > span { top: 24px; }
+}
+@media (max-width: 560px) {
+  .tablet-medicamento-selecionado { grid-template-columns: 40px minmax(0, 1fr) 44px; grid-template-areas: "icone nome remover" "qtd qtd qtd"; row-gap: 10px; }
+  .tablet-medicamento-selecionado .tablet-medicamento-icone { grid-area: icone; }
+  .tablet-medicamento-selecionado .tablet-medicamento-identidade { grid-area: nome; }
+  .tablet-aplicacao .tablet-medicamento-remover { grid-area: remover; }
+  .tablet-aplicacao .tablet-medicamento-quantidade { grid-area: qtd; width: 100%; }
 }
 
-.tablet-vacas-selecionadas { background: #edf5f2; border-radius: 12px; padding: 20px; margin-top: 8px; }
-.tablet-vacas-selecionadas h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
-.tablet-vacas-selecionadas h3 span { display: inline-grid; place-items: center; min-width: 28px; height: 28px; border-radius: 7px; background: #dceae5; font-size: 14px; }
-.tablet-vacas-selecionadas ul { list-style: none; padding: 0; margin: 0 0 16px; }
-.tablet-vacas-selecionadas li { display: grid; grid-template-columns: minmax(0,1fr) 48px; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid #d6e4de; }
-.tablet-vacas-selecionadas li:last-child { border-bottom: 0; }
-.tablet-vacas-selecionadas strong { font-size: 18px; font-variant-numeric: tabular-nums; }
-.tablet-vacas-selecionadas p { color: #526863; margin: 4px 0 0; font-size: 14px; overflow-wrap: anywhere; }
-.tablet-vacas-selecionadas .tablet-vaca-remover { width: 48px; height: 48px; padding: 0; border-radius: 8px; background: white; color: #526863; }
-.tablet-vacas-selecionadas > button { min-height: 48px; gap: 8px; }
+
+/* Etapa Revisão: blocos de conferência com atalho para alterar cada parte. */
+.tablet-revisao-bloco { display: grid; gap: 12px; padding: 16px; border: 1px solid #dfe7e5; border-radius: 12px; background: #fbfdfc; margin: 0; }
+.tablet-revisao-titulo { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tablet-aplicacao .tablet-revisao-titulo h3 { display: flex; align-items: center; gap: 8px; margin: 0; }
+.tablet-revisao-titulo h3 span { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: #006f68; color: white; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tablet-aplicacao .tablet-revisao-titulo button { gap: 6px; color: #006f68; font-size: 14px; }
+.tablet-revisao-bloco .tablet-vacas-resumo { margin: 0; }
+.tablet-revisao-medicamentos { display: grid; list-style: none; padding: 0; margin: 0; }
+.tablet-revisao-medicamentos li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #e6eeeb; }
+.tablet-revisao-medicamentos li:first-child { border-top: 0; padding-top: 0; }
+.tablet-revisao-medicamentos li:last-child { padding-bottom: 0; }
+.tablet-revisao-medicamentos strong { overflow-wrap: anywhere; }
+.tablet-revisao-qtd { display: grid; justify-items: end; text-align: right; }
+.tablet-revisao-qtd b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.tablet-revisao-qtd small { color: #526863; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tablet-aplicacao .tablet-datahora-revisao { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tablet-datahora-revisao legend { font-size: 16px; }
+@media (max-width: 480px) { .tablet-aplicacao .tablet-datahora-revisao { grid-template-columns: minmax(0, 1fr); } }
