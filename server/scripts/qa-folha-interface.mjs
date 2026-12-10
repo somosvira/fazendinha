@@ -8,7 +8,7 @@ import { criarSessao } from "../dist/services/auth/sessao.js";
 const destino = new URL(process.env.DATABASE_URL);
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 assert.equal(destino.hostname, "localhost");
-assert.equal(destino.pathname, "/fazendinha_test");
+assert.equal(destino.pathname, "/fazendinha_folha_ui_ci");
 
 const base = "http://127.0.0.1:41875";
 const navegador = await chromium.launch({ channel: "chrome", headless: true });

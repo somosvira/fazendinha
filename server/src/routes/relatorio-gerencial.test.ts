@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../services/relatorio-gerencial.js", () => ({ gerarRelatorioGerencial: mocks.gerar }));
 vi.mock("../services/propriedade.js", () => ({ resolverEscopoLeitura: mocks.escopo }));
 vi.mock("../middleware/permissao.js", () => ({
+  getUsuario: () => mocks.usuario && { ...mocks.usuario, areas: ["financeiro"], dono: false },
   exigePermissao: (flag: string) => async (c: { json: (b: unknown, s: number) => Response }, next: () => Promise<void>) => {
     if (!mocks.usuario) return c.json({ error: "não autenticado" }, 401);
     if (!mocks.usuario.flags.includes(flag)) return c.json({ error: "sem permissão" }, 403);
@@ -34,7 +35,7 @@ describe("GET /financeiro/relatorio-gerencial", () => {
   it("valida a query e gera no escopo ativo", async () => {
     const res = await relatorioGerencialRouter.request("/financeiro/relatorio-gerencial?inicio=2026-03-01&fim=2026-03-31&regime=realizado");
     expect(res.status).toBe(200);
-    expect(mocks.gerar).toHaveBeenCalledWith({ inicio: "2026-03-01", fim: "2026-03-31", regime: "realizado" }, 3);
+    expect(mocks.gerar).toHaveBeenCalledWith({ inicio: "2026-03-01", fim: "2026-03-31", regime: "realizado" }, 3, undefined, false);
   });
 
   it("recusa query inválida antes do service", async () => {
