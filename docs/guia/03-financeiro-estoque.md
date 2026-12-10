@@ -9,7 +9,7 @@ Em **Financeiro → Configurações financeiras → Modo de operação**, abra *
 
 Escolha o modelo antes de registrar a primeira entrada. O cadastro de produtos pode ser feito antes ou depois. O painel informa quando movimentos anteriores, bases de custo, partidas ou pendências de lançamento impedem a troca. Um saldo que voltou a zero conserva o histórico. Confira a escolha, salve e confirme na janela de revisão.
 
-Ao registrar uma perda ou corrigir a contagem no modo único, selecione o sítio responsável e informe a quantidade referente ao **estoque total da fazenda** no ajuste de contagem. O filtro de movimentações continua indicando onde cada fato ocorreu. O alerta de mínimo acompanha o saldo físico do produto no modelo escolhido.
+Ao corrigir a contagem no modo único, selecione o sítio responsável e informe a quantidade referente ao **estoque total da fazenda**. Para uma baixa manual, o próprio modo define a origem. No estoque único, a origem é a fazenda. No estoque por sítio, selecione o sítio de origem. O filtro de movimentações continua indicando onde cada fato ocorreu. O alerta de mínimo acompanha o saldo físico do produto no modelo escolhido.
 
 ## Produtos e usos
 
@@ -29,6 +29,18 @@ Saldo físico responde “quanto existe”; valor do saldo responde “qual valo
 Ao cadastrar um produto de uso genético, escolha o material do catálogo. A última opção do seletor permite cadastrar um material durante o preenchimento. Cada produto mantém seus próprios lotes e saldo. Para um produto genético já incorporado do catálogo comercial e ainda sem identidade, abra a edição do produto e vincule o material antes de usá-lo na reprodução.
 
 Uma aplicação não deve ser acompanhada de uma saída manual extra. Sua confirmação já produz o movimento vinculado quando a origem é estoque. Quando o material já veio de compra direta, identifique essa origem no lançamento.
+
+### Dar baixa em um produto
+
+Na lista de estoque, abra as ações do produto e escolha **Dar baixa**. A ficha do produto oferece a mesma ação.
+
+1. Escolha **Consumo interno** para material utilizado pela fazenda ou **Perda** para material vencido, avariado ou extraviado. No consumo, confira o centro de custo. Na perda, indique o motivo.
+2. Informe a data e a quantidade. Para um produto com embalagem cadastrada, escolha entre embalagens inteiras e a unidade do estoque. Por exemplo, um frasco de 1 L retira 1.000 mL.
+3. Para um produto rastreado, confira o lote e a validade. Quando houver vários lotes, distribua a quantidade conforme os lotes efetivamente utilizados ou descartados.
+4. Escreva a justificativa. Use **Vincular pessoa** se precisar identificar outra pessoa envolvida. A autoria do lançamento vem da sessão.
+5. Confira o saldo previsto no rodapé e confirme a baixa. O histórico do produto permite consultar os dados da retirada e registrar um estorno justificado em caso de erro.
+
+A baixa valoriza o material que saiu de estoque. O pagamento continua vinculado à compra original. Se a saída já foi registrada por um manejo, consulte o movimento desse manejo. Para retirar ou descartar leite com origem na produção, use o fluxo de leite do sítio da origem.
 
 ### Comprar ou contar por embalagem
 

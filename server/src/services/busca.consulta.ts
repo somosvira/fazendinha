@@ -131,7 +131,16 @@ export const FONTES_BUSCA: FonteBusca[] = [
     consulta: sql`SELECT t.id, concat('Consumo — ', l.nome, ' — ', to_char(t.inicio, 'DD/MM/YYYY')) AS label, concat_ws(' › ', 'Nutrição', p.nome) AS contexto, concat_ws(' ', l.nome, 'consumo fechamento', to_char(t.inicio, 'DD/MM/YYYY'), to_char(t.fim, 'DD/MM/YYYY')) AS texto, l.id AS "alvoId", t."propriedadeId" FROM pecuaria."FechamentoConsumo" t JOIN pecuaria."Lote" l ON l.id = t."loteId" JOIN public."Propriedade" p ON p.id = t."propriedadeId"`,
     caminho: r => `/pecuaria/nutricao?aba=fechamentos&fechamentoId=${r.id}` },
   { tipo: "movimento-estoque", grupo: "Movimentos de estoque", tab: "estoque", area: "estoque",
-    consulta: sql`SELECT m.id, concat('Movimento ', m.seq, ' — ', pr.nome) AS label, concat_ws(' › ', 'Estoque', p.nome, to_char(m.data, 'DD/MM/YYYY')) AS contexto, concat_ws(' ', m.seq::text, pr.nome, m.origem::text, m.observacao) AS texto, m.id AS "alvoId", m."propriedadeId" FROM public."MovimentoEstoque" m JOIN public."Produto" pr ON pr.id = m."produtoId" LEFT JOIN public."Propriedade" p ON p.id = m."propriedadeId"`,
+    consulta: sql`SELECT m.id, concat('Movimento ', m.seq, ' — ', pr.nome) AS label,
+      concat_ws(' › ', 'Estoque', CASE WHEN escopo.compartilhado THEN 'Estoque único' ELSE p.nome END, to_char(m.data, 'DD/MM/YYYY')) AS contexto,
+      concat_ws(' ', m.seq::text, pr.nome, m.origem::text, m.observacao, CASE WHEN baixa."movimentoId" IS NOT NULL THEN
+        concat_ws(' ', 'baixa manual', CASE WHEN m."reversaoDeId" IS NOT NULL THEN 'estorno' END,
+          COALESCE(baixa."motivoPerda"::text, 'consumo interno')) END) AS texto,
+      m.id AS "alvoId", CASE WHEN NOT escopo.compartilhado THEN m."propriedadeId" END AS "propriedadeId", escopo.compartilhado
+      FROM public."MovimentoEstoque" m JOIN public."Produto" pr ON pr.id = m."produtoId"
+      LEFT JOIN public."BaixaManualEstoque" baixa ON baixa."movimentoId" = COALESCE(m."reversaoDeId", m.id)
+      CROSS JOIN LATERAL (SELECT m."estoqueUnico" AND baixa."movimentoId" IS NOT NULL AS compartilhado) escopo
+      LEFT JOIN public."Propriedade" p ON p.id = m."propriedadeId"`,
     caminho: r => `/estoque?aba=movimentacoes&movimentoId=${r.id}` },
   { tipo: "documento", grupo: "Documentos financeiros", tab: "lancar", area: "financeiro", aba: "lancar", valores: true,
     consulta: sql`SELECT t.id, concat_ws(' — ', t.nome, t.numero) AS label, concat_ws(' › ', 'Documentos', p.nome) AS contexto, concat_ws(' ', t.nome, t.numero) AS texto, o.id AS "alvoId", o."propriedadeId" FROM public."DocumentoFinanceiro" t JOIN public."Operacao" o ON o.id = t."operacaoId" JOIN public."Propriedade" p ON p.id = o."propriedadeId"`,
@@ -196,10 +205,13 @@ export function montarConsultaBusca(q: string, fontes: FonteBusca[], propriedade
     const porTermos = Prisma.join(termos.map(t => sql`${normalizado(texto)} LIKE ${'%' + escaparTermoBusca(t) + '%'} ESCAPE '!'`), ' AND ');
     // Sem separadores, o termo inteiro também casa com identificadores escritos com hífen/espaço.
     const porCompacto = qCompacto.length >= 3 && /[a-z]/.test(qCompacto) && /\d/.test(qCompacto) ? sql` OR ${compacto(sql`b.texto`)} LIKE ${'%' + qCompacto + '%'}` : Prisma.empty;
+    const escopoDoSitio = f.tipo === "movimento-estoque"
+      ? sql`(b."propriedadeId" = ${propriedadeId} OR b.compartilhado)`
+      : sql`b."propriedadeId" = ${propriedadeId}`;
     return sql`(SELECT ${f.tipo}::text AS tipo, b.id, b.label, b.contexto, b."alvoId", b."propriedadeId", ${PRIORIDADE_FONTE[f.tipo] ?? 2}::integer AS prioridade,
     CASE WHEN ${Prisma.join(exato, ' OR ')} THEN 0 WHEN ${normalizado(sql`b.label`)} LIKE ${inteira + '%'} ESCAPE '!'${qCompacto.length >= 2 ? sql` OR ${compacto(sql`b.label`)} LIKE ${qCompacto + '%'}` : Prisma.empty} THEN 1 ELSE 2 END AS ordem
     FROM (${f.consulta}) b WHERE ((${porTermos})${porCompacto} OR b.id = ${q.trim()})
-    ${propriedadeId == null || f.global ? Prisma.empty : sql`AND b."propriedadeId" = ${propriedadeId}`}
+    ${propriedadeId == null || f.global ? Prisma.empty : sql`AND ${escopoDoSitio}`}
     ORDER BY ordem, b.label, b.id LIMIT ${limitePorFonte})`;
   });
   return sql`SELECT tipo, id, label, contexto, "alvoId", "propriedadeId" FROM (${Prisma.join(consultas, ' UNION ALL ')}) resultados ORDER BY ordem, prioridade, label, tipo, id LIMIT 120`;

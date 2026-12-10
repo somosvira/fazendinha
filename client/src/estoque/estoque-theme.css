@@ -124,3 +124,55 @@
 
 /* Resumo com os mesmos cards da Visão geral do Financeiro. */
 .estoque-indicadores{--espaco-indicadores:12px;margin-top:16px}
+
+:root [data-slot="dialog-content"].fin-cadastro-dialog.estoque-baixa-painel {
+  top: 0;
+  right: 0;
+  left: auto;
+  width: min(100%, 530px);
+  height: 100dvh;
+  max-width: 100%;
+  max-height: 100dvh;
+  translate: none;
+  border: 0;
+  border-inline-start: 1px solid var(--border);
+  border-radius: 0;
+}
+.estoque-baixa-painel [data-slot="dialog-header"],
+.estoque-baixa-painel [data-slot="dialog-footer"],
+.estoque-baixa-painel [data-slot="dialog-header"] + div {
+  padding-inline: clamp(16px, 4vw, 24px);
+}
+.estoque-baixa-painel [data-slot="dialog-header"] {
+  padding-inline-end: 52px;
+  gap: 3px;
+}
+.estoque-baixa-campos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.estoque-baixa-painel .estoque-baixa-tipo {
+  min-height: var(--campo-altura, 40px);
+  border-radius: 8px;
+  white-space: normal;
+}
+.estoque-baixa-painel .estoque-baixa-tipo[data-state="on"] {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--fin-positive-bg);
+}
+.estoque-baixa-aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin-block: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--fin-positive-bg);
+}
+@media (max-width: 370px) {
+  .estoque-baixa-campos { grid-template-columns: minmax(0, 1fr); }
+}

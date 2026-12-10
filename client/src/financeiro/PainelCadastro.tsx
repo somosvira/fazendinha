@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CircleAlert, type LucideIcon } from "lucide-react";
 import { AjudaCampo } from "@/components/Dica";
 
-export function PainelCadastro({ aberto, titulo, subtitulo, onFechar, children, rodape, largura = "sm:max-w-3xl", compacto = false, bloqueado = false, alteracoesExternas = false, rascunhoPersistido = false, camada = "padrao", erroRodape, mostrarFechar = true, className, onOpenAutoFocus }: {
+export function PainelCadastro({ aberto, titulo, subtitulo, onFechar, children, rodape, largura = "sm:max-w-3xl", compacto = false, bloqueado = false, alteracoesExternas = false, detectarAlteracoes = true, rascunhoPersistido = false, camada = "padrao", erroRodape, mostrarFechar = true, className, onOpenAutoFocus }: {
   erroRodape?: string | null;
   mostrarFechar?: boolean;
   className?: string;
@@ -21,6 +21,8 @@ export function PainelCadastro({ aberto, titulo, subtitulo, onFechar, children, 
   compacto?: boolean;
   bloqueado?: boolean;
   alteracoesExternas?: boolean;
+  /** Desative quando o chamador controla o rascunho completo, inclusive os valores preenchidos pela consulta. */
+  detectarAlteracoes?: boolean;
   rascunhoPersistido?: boolean;
   /** Mantido por compatibilidade e ignorado: o título do painel não leva ícone. */
   icon?: LucideIcon;
@@ -32,7 +34,7 @@ export function PainelCadastro({ aberto, titulo, subtitulo, onFechar, children, 
   const [confirmarSaida, setConfirmarSaida] = useState(false);
   const fechar = () => { if (bloqueado) return; if (!rascunhoPersistido && (alterado.current || alteracoesExternas)) setConfirmarSaida(true); else onFechar(); };
   const corpo = <div className="min-h-0 flex-1 overflow-y-auto p-4" onChangeCapture={(e) => {
-    if (e.target instanceof Element && !e.target.closest("[data-controle-de-exibicao]")) alterado.current = true;
+    if (detectarAlteracoes && e.target instanceof Element && !e.target.closest("[data-controle-de-exibicao]")) alterado.current = true;
   }}>{children}</div>;
   const confirmar = <ConfirmDialog camada={camada} open={confirmarSaida} title="Descartar alterações?" message="Os dados preenchidos não serão salvos." confirmLabel="Descartar alterações" cancelLabel="Continuar editando" tone="danger" processando={bloqueado} onConfirm={() => { if (!bloqueado) onFechar(); }} onCancel={() => setConfirmarSaida(false)} />;
   return <><Dialog open={aberto} onOpenChange={v => { if (!v) fechar(); }}>

@@ -51,8 +51,8 @@ export async function propriedadePrincipalId(db: Pick<Prisma.TransactionClient, 
 }
 
 /** Destino padrão de novas operações. Os fatos legados conservam a propriedade principal histórica. */
-export async function propriedadeAtivaPadraoId(): Promise<number | null> {
-  const propriedade = await prisma.propriedade.findFirst({
+export async function propriedadeAtivaPadraoId(db: Pick<Prisma.TransactionClient, "propriedade"> = prisma): Promise<number | null> {
+  const propriedade = await db.propriedade.findFirst({
     where: { ativo: true }, orderBy: [{ principal: "desc" }, { id: "asc" }], select: { id: true },
   });
   return propriedade?.id ?? null;

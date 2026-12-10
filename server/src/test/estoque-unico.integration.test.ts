@@ -4,7 +4,11 @@ import { Prisma } from "@prisma/client";
 import { beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "../db.js";
 import { alterarConfiguracaoEstoque, obterConfiguracaoEstoque } from "../services/estoque/configuracao.js";
-import { estornarMovimentoTx, listarSaldos } from "../services/estoque/estoque.js";
+import { estornarMovimentoTx, listarMovimentos, listarSaldos } from "../services/estoque/estoque.js";
+import { estornarBaixaManual, registrarBaixaManual } from "../services/estoque/baixas.js";
+import { baixaManualSchema } from "../services/estoque/baixas.schemas.js";
+import { listarPartidas, prepararPartidasTx } from "../services/estoque/partidas.js";
+import { registrarEntradaValorizadaTx, travarValorizacaoTx } from "../services/estoque/valorizacao.js";
 import { transacaoEstoque } from "../services/estoque/transacao.js";
 import { transferirEstoque } from "../services/estoque/transferencias.js";
 import { criarOperacao } from "../services/financeiro/operacoes.js";
@@ -12,6 +16,8 @@ import { operacaoSchema } from "../services/financeiro/schemas.js";
 import { consultarEstoqueTx } from "../services/gerencial/estoque.js";
 import { fatosMinimo } from "../services/notificacoes/vigia.js";
 import { consumirEstoqueTx } from "../services/pecuaria/consumo.js";
+import { hojeFazenda } from "../services/pecuaria/rebanho/regras.js";
+import { buscarEntidades } from "../services/busca.js";
 
 // A escolha de modo afeta a instalação inteira. Execute apenas no banco dedicado do CI.
 const suite = process.env.ESTOQUE_UNICO_CI === "1" ? describe : describe.skip;
@@ -158,4 +164,79 @@ suite("primeira operação da fazenda com estoque único", () => {
     const restante = await listarSaldos({ propriedadeId: a.id, produtoIds: [produto.id] });
     expect(restante).toMatchObject([{ saldo: 16, valor: 48 }]);
   }, 20_000);
+
+  it("baixa e estorna embalagens e lotes no estoque único sem atribuir a baixa ao sítio técnico", async () => {
+    expect(await obterConfiguracaoEstoque()).toMatchObject({ modo: "UNICO" });
+    const origem = await prisma.propriedade.create({ data: { nome: "Recebedor do produto da baixa manual" } });
+    const consulta = await prisma.propriedade.create({ data: { nome: "Consulta da baixa sem sítio" } });
+    const autor = await prisma.usuario.create({ data: {
+      nome: "Operadora da baixa", email: "baixa-manual-ci@example.invalid", papel: "operador",
+      areas: ["pecuaria"], flags: ["lancar"], abas: [], status: "ATIVO",
+    } });
+    const centro = await prisma.centroCusto.create({ data: { nome: "Centro da baixa manual" } });
+    const produto = await prisma.produto.create({ data: {
+      nome: "Insumo envasado da baixa manual", unidade: "ML", rastrearPartidas: true,
+      conteudoEmbalagem: 500, unidadeConteudoEmbalagem: "ML", rotuloEmbalagem: "Frasco",
+    } });
+    const data = hojeFazenda();
+    const dataEntrada = new Date(Date.parse(data) - 86_400_000);
+    await transacaoEstoque(async tx => {
+      await travarValorizacaoTx(tx, [produto.id]);
+      const partidas = await prepararPartidasTx(tx, {
+        produtoId: produto.id, propriedadeId: origem.id, data: dataEntrada, tipo: "ENTRADA", quantidade: new Prisma.Decimal(2000), rastrearPartidas: true,
+        partidas: [{ quantidade: 1000, validade: dataEntrada.toISOString().slice(0, 10) }, { quantidade: 1000, validade: null }],
+      });
+      const entrada = await tx.movimentoEstoque.create({ data: {
+        produtoId: produto.id, propriedadeId: origem.id, data: dataEntrada, tipo: "ENTRADA", origem: "COMPRA", quantidade: 2000, custoUnitario: 0.02, valorTotal: 40,
+        alocacaoPartidaEstoques: { create: partidas.map(p => ({ partidaId: p.partidaId, quantidade: p.quantidade })) },
+      } });
+      await registrarEntradaValorizadaTx(tx, entrada, partidas);
+    });
+    const lotes = await listarPartidas(produto.id, consulta.id);
+    const vencido = lotes.find(lote => lote.validade)!;
+    const desconhecido = lotes.find(lote => !lote.validade)!;
+    const entrada = baixaManualSchema.parse({
+      chave: crypto.randomUUID(), produtoId: produto.id, modo: "UNICO", tipo: "CONSUMO_INTERNO", data,
+      quantidade: "1", unidadeInformada: "EMBALAGEM", embalagemConferida: { conteudoEstoque: "500", unidadeEstoque: "ML" },
+      centroCustoId: centro.id, justificativa: "Insumo usado pela equipe", pessoaVinculada: "Pessoa que recebeu",
+      partidas: [{ partidaId: desconhecido.id, quantidade: "500", cienciaValidadeDesconhecida: true }],
+    });
+    const operacoesAnteriores = await prisma.operacao.count();
+    const transacoesAnteriores = await prisma.transacaoFinanceira.count();
+    await expect(registrarBaixaManual({ ...entrada, embalagemConferida: { conteudoEstoque: "501", unidadeEstoque: "ML" } }, autor))
+      .rejects.toMatchObject({ code: "CONFLITO", campo: "embalagemConferida" });
+    await expect(registrarBaixaManual({ ...entrada, quantidade: "0.5" }, autor))
+      .rejects.toMatchObject({ code: "VALIDACAO", campo: "quantidade" });
+    await expect(registrarBaixaManual({ ...entrada, partidas: [{ partidaId: vencido.id, quantidade: "500" }] }, autor)).rejects.toThrow(/vencido/i);
+    await expect(registrarBaixaManual({ ...entrada, partidas: [{ partidaId: desconhecido.id, quantidade: "500" }] }, autor)).rejects.toThrow(/ciência/i);
+    const [consumo, reenvio] = await Promise.all([registrarBaixaManual(entrada, autor), registrarBaixaManual(entrada, autor)]);
+    expect(consumo).toEqual(reenvio);
+    expect(consumo).toMatchObject({ quantidade: "500", saldoApos: "1500" });
+    const gravacao = await prisma.movimentoEstoque.findUniqueOrThrow({ where: { id: consumo.id } });
+    expect(gravacao).toMatchObject({ origem: "CONSUMO_DIRETO", estoqueUnico: true, operacaoId: null, centroCustoId: centro.id });
+    expect(Number(gravacao.valorTotal)).toBe(10);
+    expect((await listarMovimentos({ movimentoId: consumo.id, propriedadeId: consulta.id })).itens[0]).toMatchObject({
+      origem: "CONSUMO_INTERNO", propriedadeId: null, baixaManual: { pessoaVinculada: "Pessoa que recebeu", saldoApos: "1500" },
+    });
+    expect((await listarMovimentos({ produtoId: produto.id, propriedadeId: gravacao.propriedadeId })).itens.map(m => m.id)).not.toContain(consumo.id);
+    const resultados = await buscarEntidades("Insumo usado pela equipe", autor, consulta.id, ["movimento-estoque"]);
+    expect(resultados).toEqual([expect.objectContaining({ entidadeId: consumo.id, sublabel: expect.stringContaining("Estoque único"), caminho: `/estoque?aba=movimentacoes&movimentoId=${consumo.id}` })]);
+
+    const perda = await registrarBaixaManual(baixaManualSchema.parse({
+      chave: crypto.randomUUID(), produtoId: produto.id, modo: "UNICO", tipo: "PERDA", data,
+      quantidade: "150", unidadeInformada: "BASE", motivoPerda: "VENCIMENTO", justificativa: "Validade vencida conferida",
+      partidas: [{ partidaId: vencido.id, quantidade: "150" }],
+    }), autor);
+    expect(perda.saldoApos).toBe("1350");
+    const motivo = "Descarte anotado duas vezes";
+    const estorno = await estornarBaixaManual(perda.id, motivo, consulta.id, autor.id);
+    expect(await estornarBaixaManual(perda.id, motivo, null, autor.id)).toEqual(estorno);
+    const { itens } = await listarMovimentos({ produtoId: produto.id, origem: "PERDA", incluirBaixasDaFazenda: true, propriedadeId: consulta.id });
+    expect(itens[0]).toMatchObject({ id: perda.id, status: "REVERTIDO", propriedadeId: null, estorno, baixaManual: { motivoPerda: "VENCIMENTO" } });
+    const { itens: inversos } = await listarMovimentos({ movimentoId: estorno.id, propriedadeId: consulta.id });
+    expect(inversos[0]).toMatchObject({ propriedadeId: null, reversaoDeId: perda.id, tipo: "ENTRADA", valorTotal: 3 });
+    expect(await listarSaldos({ propriedadeId: consulta.id, produtoIds: [produto.id] })).toMatchObject([{ saldo: 1500, valor: 30 }]);
+    expect(await prisma.operacao.count()).toBe(operacoesAnteriores);
+    expect(await prisma.transacaoFinanceira.count()).toBe(transacoesAnteriores);
+  }, 30_000);
 });

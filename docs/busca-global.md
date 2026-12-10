@@ -56,7 +56,7 @@ Não são fontes autônomas: logs/auditoria, sessões/tokens, rascunhos privados
 
 O servidor resolve sessão e sítio antes da consulta e seleciona somente fontes autorizadas por área, aba, visibilidade de valores e gestão de acessos. Estoque é compartilhado entre Financeiro e Pecuária. Contas aceitam a equivalência existente da aba de cadastros. Consultas monetárias e documentos/relatórios financeiros exigem área Financeiro e `verValores`; dados administrativos exigem `gerenciarAcessos` ou dono. Não se retorna dinheiro, e-mail de usuário, snapshot ou conteúdo de laudo no DTO da busca. A pesquisa de e-mail administrativo serve à localização da ficha, sem expor esse campo no resultado.
 
-O atalho “Estoque da fazenda” abre a configuração de estoque na aba Modo de operação. No estoque único, a busca por movimentações continua usando o sítio do fato.
+O atalho “Estoque da fazenda” abre a configuração de estoque na aba Modo de operação. A busca por movimentações usa o sítio do fato. Baixas manuais lançadas no estoque único e seus estornos aparecem como **Estoque único** em todos os sítios. O resultado abre o movimento exato. As ações de baixa e estorno ficam junto ao produto ou ao movimento correspondente, que fornecem o contexto para confirmar o lançamento.
 
 Registros operacionais usam o sítio persistido no fato. Animais usam a localização de referência da ficha (aberta ou última conhecida); não são buscados em qualquer sítio por terem passado por ele. Cadastros compartilhados não recebem um filtro de saldo que ocultaria produtos sem estoque. Fatos sem sítio conhecido não são atribuídos ao sítio selecionado: só podem aparecer no consolidado. O texto de contexto identifica o sítio e, quando pertinente, a data.
 
