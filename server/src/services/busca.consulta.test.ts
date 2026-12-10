@@ -99,3 +99,13 @@ it("preserva o destino exato de um pagamento avulso e o escopo bancário do sít
   expect(fontes.find(f => f.tipo === "conta")?.consulta.sql).toContain('p."modoFinanceiro"');
   expect(fontesAutorizadas(usuario({ areas: ["financeiro"], abas: ["lancar"] })).some(f => f.tipo === "transacao-avulsa")).toBe(false);
 });
+
+it("separa ficha operacional e competência salarial e abre o sítio correto", () => {
+  const perfil = usuario({ areas: ["financeiro"], abas: ["pessoas", "gastos"], flags: ["verValores"] });
+  const fontes = fontesAutorizadas(perfil);
+  const linha = { tipo: "funcionario", id: "id", alvoId: "id", label: "Teste", contexto: "Pessoas", propriedadeId: 7 };
+  expect(fontes.find(f => f.tipo === "funcionario")?.caminho(linha)).toBe("/gestao/pessoas/id?propriedadeId=7");
+  expect(fontes.some(f => f.tipo === "folha-salarial")).toBe(false);
+  const folha = fontesAutorizadas({ ...perfil, flags: ["verValores","verSalarios"] }).find(f => f.tipo === "folha-salarial");
+  expect(folha?.caminho({ ...linha, alvoId: "2026-11" })).toBe("/financeiro/gastos-recorrentes?competencia=2026-11&propriedadeId=7");
+});

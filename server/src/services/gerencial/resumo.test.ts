@@ -60,7 +60,7 @@ describe("consulta gerencial", () => {
     const resultado = await obterResumoGerencial(financeiro, propriedadeId, inicio, fim, new Date("2026-10-19T02:59:59Z"));
     expect(tx.compromissoFinanceiro.findMany).toHaveBeenCalledWith({
       where: { tipo: "PAGAR", status: { in: ["PENDENTE", "PARCIAL"] }, ...(propriedadeId == null ? {} : { operacao: { propriedadeId } }) },
-      select: { tipo: true, status: true, dataVencimento: true, valorOriginal: true, liquidacoes: { select: { valor: true, transacao: { select: { status: true } } } } },
+      select: { tipo: true, status: true, dataVencimento: true, valorOriginal: true, liquidacoes: { where: { revogadoEm: null }, select: { valor: true, transacao: { select: { status: true } } } } },
     });
     expect(ordem).toEqual(["somente leitura", "compromissos"]);
     expect(mocks.transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: "RepeatableRead", timeout: 30000 });

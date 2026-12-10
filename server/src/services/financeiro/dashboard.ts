@@ -1,6 +1,7 @@
+import { classificarLancamentoRealizado } from "./classificacao.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
-import { ratearTransacao } from "./classificacao.js";
+import { operacaoSemFolha, transacaoSemDadosSalariais } from "./folha.regras.js";
 import { TIPOS_DESPESA } from "./relatorios.calc.js";
 import { dinheiro } from "./regras.js";
 import { listarCompromissos } from "./operacoes.js";
@@ -41,17 +42,17 @@ export function serieFluxo(movimentos: { direcao: string; valor: Prisma.Decimal;
   return [...pontos.values()];
 }
 
-export async function obterDashboard(propriedadeId: number | null, inicio: Date, fim: Date) {
+export async function obterDashboard(propriedadeId: number | null, inicio: Date, fim: Date, verSalarios = true) {
   const escopo = propriedadeId ? { propriedadeId } : {};
   const data = { gte: inicio, lte: fim };
-  const whereOperacao = { ...escopo, data };
-  const whereTransacao = { ...escopo, data };
+  const whereOperacao = { ...escopo, data, ...(!verSalarios ? operacaoSemFolha : {}) };
+  const whereTransacao = { ...escopo, data, ...(!verSalarios ? transacaoSemDadosSalariais : {}) };
   const [saldos, movimentos, compromissos, estadosOperacoes, volumePorTipo, comEstoque, semParceiro, semEfeitos, transacoes] = await Promise.all([
-    temPropriedadeComContas(propriedadeId).then(async disponivel => disponivel ? await resumoSaldos(propriedadeId) : { contas: [], saldoGeral: null }),
-    consultarLancamentosRealizados(prisma, propriedadeId, inicio, fim),
-    listarCompromissos(propriedadeId, { inicio, fim }),
+    temPropriedadeComContas(propriedadeId).then(async disponivel => disponivel ? await resumoSaldos(propriedadeId, verSalarios) : { contas: [], saldoGeral: null }),
+    consultarLancamentosRealizados(prisma, propriedadeId, inicio, fim, false, verSalarios),
+    listarCompromissos(propriedadeId, { inicio, fim }, verSalarios),
     prisma.operacao.groupBy({ by: ["status"], where: whereOperacao, _count: true }),
-    prisma.operacao.groupBy({ by: ["tipo"], where: { ...whereOperacao, status: "CONFIRMADA" }, _sum: { valorTotal: true }, _count: true }),
+    prisma.operacao.groupBy({ by: ["tipo"], where: { AND: [whereOperacao, { tipo: { not: "PAGAMENTO_FOLHA_SALARIAL" } }], status: "CONFIRMADA" }, _sum: { valorTotal: true }, _count: true }),
     prisma.operacao.count({ where: { ...whereOperacao, movimentosEstoque: { some: {} } } }),
     prisma.operacao.count({ where: { ...whereOperacao, parceiroId: null } }),
     prisma.operacao.count({ where: { ...whereOperacao, compromissos: { none: {} }, transacoes: { none: {} }, movimentosEstoque: { none: {} } } }),
@@ -62,7 +63,7 @@ export async function obterDashboard(propriedadeId: number | null, inicio: Date,
   const porCategoria = new Map<string, Categoria>();
   const receitaPorCategoria = new Map<string, Categoria>();
   const acumular = (mapa: Map<string, Categoria>, movimento: typeof movimentos[number], valor: Prisma.Decimal) => {
-    for (const parte of ratearTransacao(movimento.transacao.operacao, movimento.transacao.id, movimento.valor)) {
+    for (const parte of classificarLancamentoRealizado(movimento)) {
       // ratearTransacao já preserva a categoria original nos estornos.
       const chave = `${parte.categoriaId ?? SEM_VINCULO}:${parte.categoriaNome}`;
       const atual = mapa.get(chave) ?? { categoriaId: parte.categoriaId, categoria: parte.categoriaNome, valor: dinheiro(0) };

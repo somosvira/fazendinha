@@ -201,7 +201,9 @@ export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true,
   const continuarRascunho = () => abrirFormulario();
   const corrigir = (operacao: Operacao) => abrirFormulario(operacao);
 
-  const rotuloVoltar = retorno?.startsWith("/financeiro/balanco") ? "Voltar ao Balanço"
+  const rotuloVoltar = retorno?.startsWith("/financeiro/gastos-recorrentes") ? "Voltar para Gastos recorrentes"
+    : retorno?.startsWith("/gestao/pessoas/") ? "Voltar para Pessoas"
+    : retorno?.startsWith("/financeiro/balanco") ? "Voltar ao Balanço"
     : retorno?.startsWith("/pecuaria/rebanho/sanidade") ? "Voltar à Sanidade"
     : retorno?.startsWith("/estoque") ? "Voltar ao Estoque" : undefined;
   if (detalheId != null) return <OperacaoFinanceiraDetalhe operacaoId={detalheId} onVoltar={voltar} urlVoltar={retorno ?? "/financeiro/operacoes"} rotuloVoltar={rotuloVoltar} onAbrir={abrirDetalhe} onCorrigir={corrigir} podeLancar={podeLancar} cobertura={config ?? cobertura} config={config} />;

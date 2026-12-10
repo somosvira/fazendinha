@@ -35,7 +35,7 @@ export function HistoricoLiquidacoes({ compromisso, podeLancar, onEstornado, mos
   const processandoRef = useRef(false);
   const mostrarContas = podeVerValores && mostraDadosBancarios;
   const cancelado = compromisso.status === "CANCELADO";
-  const podeEstornar = podeVerValores && podeLancar && !cancelado;
+  const podeEstornar = podeVerValores && podeLancar && !cancelado && !compromisso.itemFolha && compromisso.operacao.tipo !== "FOLHA_SALARIAL";
   const receber = compromisso.tipo === "RECEBER";
   const restante = compromisso.saldoExigivel ?? (cancelado ? null : compromisso.saldoPendente);
   const usuario = getUsuario();
@@ -68,13 +68,13 @@ export function HistoricoLiquidacoes({ compromisso, podeLancar, onEstornado, mos
               {podeVerValores && <strong className="mr-2 tabular-nums">{brl(liquidacao.valor)}</strong>}
               <span className="text-ink-3">{dataBR(transacao.data)}{podeVerValores && ` · ${transacao.formaPagamento ? FORMAS_PAGAMENTO[transacao.formaPagamento] ?? transacao.formaPagamento : "Sem forma informada"}`}</span>
             </div>
-            <StatusPill status={transacao.status} />
+            <StatusPill status={liquidacao.revogadoEm ? "REVERTIDA" : transacao.status} />
           </div>
           {podeVerValores && mostraBancoReferencia && transacao.bancoReferencia && <p className="mt-2 text-xs text-ink-3">Banco de referência: {transacao.bancoReferencia}</p>}
           {mostrarContas && !!transacao.movimentos?.length && <div className="mt-3 space-y-1 text-ink-2">{transacao.movimentos.map(movimento => <div key={movimento.id}>{movimento.direcao === "ENTRADA" ? "Entrada" : "Saída"} em {movimento.conta.nome} · {brl(movimento.valor)}</div>)}</div>}
           <div className="mt-4 flex flex-wrap gap-2">
             {primeiroMovimento && <Button secondary onClick={() => navegarPara(`/financeiro/contas/${primeiroMovimento.contaId}#movimento-${primeiroMovimento.id}`)}>Ver movimentação</Button>}
-            {transacao.status === "CONFIRMADA" && podeEstornar && <Button danger onClick={() => setEstornando(transacao.id)}>Estornar {compromisso.tipo === "PAGAR" ? "pagamento" : "recebimento"}</Button>}
+            {!liquidacao.revogadoEm && transacao.status === "CONFIRMADA" && podeEstornar && <Button danger onClick={() => setEstornando(transacao.id)}>Estornar {compromisso.tipo === "PAGAR" ? "pagamento" : "recebimento"}</Button>}
           </div>
         </div>;
       }) : <p className="rounded-lg border border-dashed border-border p-4 text-sm text-ink-3">Esta parcela ainda não tem pagamento ou recebimento registrado.</p>}

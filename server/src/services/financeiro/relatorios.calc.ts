@@ -24,6 +24,7 @@ export const ROTULO_TIPO: Record<string, string> = {
   TRANSFERENCIA_FINANCEIRA: "Transferência", AJUSTE_ESTOQUE: "Ajuste de estoque",
   TRANSFERENCIA_ESTOQUE: "Transferência de estoque", INVENTARIO_INICIAL: "Inventário inicial",
   BONIFICACAO: "Bonificação", DEVOLUCAO: "Devolução", PRODUCAO: "Produção própria",
+  FOLHA_SALARIAL: "Folha salarial", PAGAMENTO_FOLHA_SALARIAL: "Pagamento de folha salarial",
 };
 export const ROTULO_STATUS: Record<string, string> = { CONFIRMADA: "Confirmada", CANCELADA: "Cancelada" };
 export const SEM_CATEGORIA = "Sem categoria";
@@ -97,7 +98,7 @@ export interface Composicao {
 }
 
 // Mesma base de "Compras e serviços" da análise por categoria.
-export const TIPOS_DESPESA: readonly string[] = ["COMPRA_ESTOQUE", "COMPRA_CONSUMO_DIRETO", "COMPRA_ANIMAIS", "SERVICO"];
+export const TIPOS_DESPESA: readonly string[] = ["COMPRA_ESTOQUE", "COMPRA_CONSUMO_DIRETO", "COMPRA_ANIMAIS", "SERVICO", "FOLHA_SALARIAL"];
 export const LIMITE_LINHAS_COMPOSICAO = 3000;
 
 const zero = () => new Prisma.Decimal(0);
@@ -117,7 +118,7 @@ export function comporItens(operacoes: OperacaoComposicao[], filtro?: FiltroRela
   const nomeCentro = (id: string | null, snapshot: string | null | undefined) => (id ? nomesCentro?.get(id) ?? snapshot ?? SEM_CENTRO : SEM_CENTRO);
   const linhas: LinhaComposicao[] = [];
   for (const operacao of operacoes) {
-    if (!operacaoPassa(filtro, operacao)) continue;
+    if (operacao.tipo === "PAGAMENTO_FOLHA_SALARIAL" || !operacaoPassa(filtro, operacao)) continue;
     // Centro efetivo da parte: o do item, senão o da operação.
     const centroOperacao = { centroCustoId: operacao.centroCustoId, centroCustoNome: operacao.centroCusto?.nome ?? null };
     const partes = operacao.itens.length

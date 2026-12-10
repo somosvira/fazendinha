@@ -1,9 +1,10 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../../db.js";
-import { ratearTransacao, incluirClassificacao, ratearCategorias, ratearCompromissos } from "./classificacao.js";
+import { classificarLancamentoRealizado, incluirClassificacao, ratearCategorias, ratearCompromissos } from "./classificacao.js";
 import { consultarLancamentosRealizados } from "./lancamentos-realizados.js";
 import { movimentoRealizado } from "./dashboard.calc.js";
+import { operacaoSemFolha } from "./folha.regras.js";
 import { SEM_VINCULO } from "../../lib/ids.js";
 
 const data = z.string({ required_error: "Informe as datas inicial e final" }).regex(/^\d{4}-\d{2}-\d{2}$/, "Use uma data válida").refine((v) => !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v, "Data inválida");
@@ -18,8 +19,8 @@ export type FiltroAnalise = z.infer<typeof analiseCategoriasSchema>;
 /** Valor do filtro como id da parte: `SEM_VINCULO` casa com `null`. */
 const idDoFiltro = (valor: string) => (valor === SEM_VINCULO ? null : valor);
 
-export async function analisarCategorias(filtro: FiltroAnalise, propriedadeId: number | null, autorizado = false) {
-  if (filtro.base === "pagamentos") return analisarPagamentos(filtro, propriedadeId, autorizado);
+export async function analisarCategorias(filtro: FiltroAnalise, propriedadeId: number | null, autorizado = false, verSalarios = true) {
+  if (filtro.base === "pagamentos") return analisarPagamentos(filtro, propriedadeId, autorizado, verSalarios);
   const periodo = { gte: new Date(filtro.inicio), lte: new Date(filtro.fim) };
   const centroFiltro = filtro.centroCustoId !== undefined ? idDoFiltro(filtro.centroCustoId) : undefined;
   const categoriaFiltro = filtro.categoriaId !== undefined ? idDoFiltro(filtro.categoriaId) : undefined;
@@ -29,11 +30,12 @@ export async function analisarCategorias(filtro: FiltroAnalise, propriedadeId: n
       // Pré-filtro por centro: a operação entra se ela OU algum item aponta o
       // centro; a fatia certa é escolhida abaixo pelo centro efetivo da parte.
       ...(centroFiltro !== undefined ? { OR: [{ centroCustoId: centroFiltro }, { itens: { some: { centroCustoId: centroFiltro } } }] } : {}),
-      tipo: { in: ["COMPRA_ESTOQUE", "COMPRA_CONSUMO_DIRETO", "COMPRA_ANIMAIS", "SERVICO"] },
+      ...(!verSalarios ? { AND: [operacaoSemFolha] } : {}),
+      tipo: { in: ["COMPRA_ESTOQUE", "COMPRA_CONSUMO_DIRETO", "COMPRA_ANIMAIS", "SERVICO", "FOLHA_SALARIAL"] },
       ...(filtro.base === "compras" ? { status: "CONFIRMADA", data: periodo }
         : { compromissos: { some: { status: { in: ["PENDENTE", "PARCIAL"] }, dataVencimento: periodo } } }),
     },
-    include: { ...incluirClassificacao, centroCusto: true, transacoes: { orderBy: { seq: "asc" } }, compromissos: { include: { liquidacoes: true } } },
+    include: { ...incluirClassificacao, centroCusto: true, transacoes: { orderBy: { seq: "asc" } } },
     orderBy: [{ data: "desc" }, { numero: "desc" }],
   });
   const linhas: { operacaoId: string | null; contaId?: string; movimentoId?: string; descricao: string | null; data: string; categoriaId: string | null; categoria: string; centroCusto: string; valor: string }[] = [];
@@ -67,13 +69,13 @@ export async function analisarCategorias(filtro: FiltroAnalise, propriedadeId: n
 }
 
 /** Mesma origem e rateio do dashboard, inclusive retiradas, avulsos e estornos. */
-async function analisarPagamentos(filtro: FiltroAnalise, propriedadeId: number | null, autorizado: boolean) {
+async function analisarPagamentos(filtro: FiltroAnalise, propriedadeId: number | null, autorizado: boolean, verSalarios: boolean) {
   const movimentos = await consultarLancamentosRealizados(prisma, propriedadeId,
-    new Date(`${filtro.inicio}T00:00:00Z`), new Date(`${filtro.fim}T23:59:59.999Z`), autorizado);
+    new Date(`${filtro.inicio}T00:00:00Z`), new Date(`${filtro.fim}T23:59:59.999Z`), autorizado, verSalarios);
   const linhas = movimentos.flatMap(movimento => {
     const realizado = movimentoRealizado(movimento);
     if (!realizado || realizado.campo !== "saidas") return [];
-    return ratearTransacao(movimento.transacao.operacao, movimento.transacao.id, movimento.valor)
+    return classificarLancamentoRealizado(movimento)
       .filter(parte => (filtro.categoriaId === undefined || parte.categoriaId === idDoFiltro(filtro.categoriaId)) && (filtro.centroCustoId === undefined || parte.centroCustoId === idDoFiltro(filtro.centroCustoId)))
       .map(parte => ({
         operacaoId: movimento.transacao.operacaoId, propriedadeId: movimento.transacao.propriedadeId, propriedadeIdConta: movimento.conta?.propriedadeId ?? null, contaId: movimento.contaId, movimentoId: movimento.movimentoId, transacaoId: movimento.transacaoId, semMovimentoConta: movimento.transacao.semMovimentoConta,

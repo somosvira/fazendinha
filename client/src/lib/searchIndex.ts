@@ -44,6 +44,8 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
   { id: "metas", tab: "metas", label: "Metas da fazenda", grupo: "Gestão", caminho: "/metas", sinonimos: ["objetivos", "progresso", "indicadores"], descricao: "Acompanhar e cadastrar metas" },
   // — Financeiro (grupo "Visão & gestão" / abas do ABAS) —
   { id: "fin-dashboard", tab: "dashboard", label: "Visão geral", grupo: "Financeiro", sinonimos: ["dashboard", "painel", "início", "home", "executivo"], descricao: "Resultados, saldos e compromissos do período" },
+  { id: "gestao-pessoas", tab: "pessoas", label: "Pessoas", grupo: "Financeiro", sinonimos: ["funcionários", "trabalhadores", "admissão", "equipe"] },
+  { id: "fin-recorrentes", tab: "recorrentes", label: "Gastos recorrentes", grupo: "Financeiro", exigeValores: true, sinonimos: ["folha salarial", "folha de pagamento", "pagamentos de pessoal"] },
   { id: "fin-gastos", tab: "gastos", label: "Compromissos", grupo: "Financeiro", sinonimos: ["gastos", "despesa", "despesas", "custo", "custos", "saída", "saídas", "lançamentos", "notas"], descricao: "Valores a pagar e a receber" },
   { id: "fin-lancar", tab: "lancar", label: "Operações", grupo: "Financeiro", sinonimos: ["lançar", "lançamento", "registrar", "entrada", "receita", "saída", "nova nota", "nova operação"], descricao: "Fatos de negócio e seus efeitos financeiros e físicos" },
   { id: "fin-balanco", tab: "balanco", label: "Balanço", grupo: "Financeiro", sinonimos: ["resultado de caixa", "recebimentos", "pagamentos", "banco de referência"], descricao: "Recebido, pago e resultado de caixa no modo Gastos", exigeValores: true },

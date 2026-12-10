@@ -1,0 +1,127 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GastosRecorrentesPage } from "./GastosRecorrentesPage";
+
+const folhaBase = {
+  id: "folha", competencia: "2026-11", operacaoId: "preparacao",
+  resumo: { devido: "7000.00", pago: "3400.00", emAberto: "3600.00" },
+  itens: [{
+    id: "carlos", vinculoId: "vinculo-carlos", nome: "Carlos Lima", compromissoId: "compromisso-carlos",
+    devido: "2400.00", pago: "800.00", emAberto: "1600.00", vencimento: "2026-11-30", situacao: "PARCIAL", operacoes: [],
+  }],
+  pagina: 1, porPagina: 1, total: 3,
+};
+const previaBase = {
+  itens: [
+    { itemId: "carlos", vinculoId: "vinculo-carlos", nome: "Carlos Lima", emAberto: "1600.00", valor: "1600.00" },
+    { itemId: "joana", vinculoId: "vinculo-joana", nome: "Joana Luz", emAberto: "2000.00", valor: "2000.00" },
+  ],
+  total: "3600.00",
+};
+const json = (dados: unknown, status = 200) => new Response(JSON.stringify(dados), { status });
+
+function abrir(folhaRetornada = folhaBase) {
+  const previa = vi.fn((itens: typeof previaBase.itens) => json(itens.length ? { itens: [previaBase.itens[0]], total: "1600.00" } : previaBase));
+  const pagar = vi.fn((_dados: unknown) => json({ operacaoId: "pagamento", numero: 103, valor: "3600.00", data: "2026-12-04", folhaId: "folha" }, 201));
+  const requisitar = vi.fn((destino: string, init?: RequestInit) => {
+    if (destino.startsWith("/api/financeiro/folha?")) return Promise.resolve(json({ folha: folhaRetornada, candidatos: [] }));
+    if (destino === "/api/financeiro/folha/folha/previa") return Promise.resolve(previa(JSON.parse(String(init?.body)).itens));
+    if (destino === "/api/financeiro/folha/folha/pagamentos") return Promise.resolve(pagar(JSON.parse(String(init?.body))));
+    if (destino.startsWith("/api/financeiro/folha/folha/operacoes")) return Promise.resolve(json({ itens: [], pagina: 1, porPagina: 25, total: 0 }));
+    if (destino === "/api/financeiro/configuracao-gastos") return Promise.resolve(json({ modo: "GASTOS", bancos: [], versao: "1" }));
+    return Promise.resolve(json([]));
+  });
+  vi.stubGlobal("fetch", requisitar);
+  render(<GastosRecorrentesPage propriedadeId={7} podeLancar podeAbrirOperacao onNav={vi.fn()} />);
+  return { previa, pagar, requisitar };
+}
+
+beforeEach(() => window.history.replaceState(null, "", "/financeiro/gastos-recorrentes?competencia=2026-11"));
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe("Gastos recorrentes", () => {
+  it("confirma o lote das várias páginas com uma saída e conserva a competência no link para a OP", async () => {
+    const { previa, pagar, requisitar } = abrir();
+    await screen.findByText("Falta pagar");
+    fireEvent.click(screen.getByRole("button", { name: "Baixar folha" }));
+    const modal = await screen.findByRole("dialog", { name: "Baixar folha" });
+    expect(await within(modal).findByText("Joana Luz")).toBeTruthy();
+    expect(previa).toHaveBeenCalledWith([]);
+    const confirmar = within(modal).getByRole("button", { name: "Confirmar operação" }) as HTMLButtonElement;
+    await waitFor(() => expect(confirmar.disabled).toBe(false));
+    fireEvent.click(confirmar);
+    await screen.findByText(/baixados na folha/);
+    expect(pagar).toHaveBeenCalledWith({
+      chave: expect.any(String),
+      itens: [{ itemId: "carlos", valor: "1600.00", saldoEsperado: "1600.00" }, { itemId: "joana", valor: "2000.00", saldoEsperado: "2000.00" }],
+      debitos: [{ data: expect.stringMatching(/^\d{4}-\d\d-\d\d$/), formaPagamento: "PIX", alocacoes: [{ itemId: "carlos", valor: "1600.00" }, { itemId: "joana", valor: "2000.00" }] }],
+    });
+    expect(requisitar).toHaveBeenCalledWith("/api/financeiro/folha/folha/pagamentos", expect.objectContaining({ headers: expect.objectContaining({ "X-Propriedade-Id": "7" }) }));
+    const href = screen.getByRole("link", { name: "Abrir OP-0103" }).getAttribute("href")!;
+    expect(new URL(href, window.location.href).searchParams.get("returnTo")).toBe("/financeiro/gastos-recorrentes?competencia=2026-11&propriedadeId=7");
+  }, 30_000);
+
+  it("exige nova conferência após saldo concorrente e preserva a chave quando a mesma confirmação é reenviada", async () => {
+    const { previa, pagar } = abrir();
+    pagar.mockImplementationOnce(() => json({ error: "Saldo alterado", code: "SALDO_ALTERADO", saldos: [{ itemId: "carlos", emAberto: "1500.00" }] }, 409))
+      .mockImplementationOnce(() => json({ error: "Tente novamente" }, 503));
+    previa.mockImplementationOnce(() => json(previaBase)).mockImplementationOnce(() => json({
+      total: "3500.00", itens: [{ ...previaBase.itens[0], valor: "1500.00", emAberto: "1500.00" }, previaBase.itens[1]],
+    }));
+    fireEvent.click(await screen.findByRole("button", { name: "Baixar folha" }));
+    const modal = await screen.findByRole("dialog");
+    const confirmar = within(modal).getByRole("button", { name: "Confirmar operação" }) as HTMLButtonElement;
+    await waitFor(() => expect(confirmar.disabled).toBe(false));
+    fireEvent.click(confirmar);
+    expect(await within(modal).findByText(/Carlos Lima · Em aberto/)).toBeTruthy();
+    expect(confirmar.disabled).toBe(true);
+    fireEvent.click(within(modal).getByRole("button", { name: "Revisar saldos" }));
+    await waitFor(() => expect(confirmar.disabled).toBe(false));
+    fireEvent.click(confirmar);
+    await within(modal).findByText("Tente novamente");
+    fireEvent.click(confirmar);
+    await screen.findByText(/baixados na folha/);
+    const [inicial, corrigida, repetida] = pagar.mock.calls.map(([dados]) => dados);
+    expect(inicial).not.toEqual(corrigida);
+    expect(repetida).toEqual(corrigida);
+    expect(corrigida).toMatchObject({ itens: expect.arrayContaining([{ itemId: "carlos", valor: "1500.00", saldoEsperado: "1500.00" }]) });
+  }, 30_000);
+
+  it("permite baixa individual parcial e descarta um diálogo cancelado sem registrar pagamento", async () => {
+    const { previa, pagar } = abrir();
+    const botao = await screen.findByRole("button", { name: "Baixar pagamento de Carlos Lima" });
+    fireEvent.click(botao);
+    let modal = await screen.findByRole("dialog", { name: "Registrar baixa individual" });
+    fireEvent.click(within(modal).getByRole("button", { name: "Cancelar" }));
+    expect(pagar).not.toHaveBeenCalled();
+    fireEvent.click(botao);
+    modal = await screen.findByRole("dialog", { name: "Registrar baixa individual" });
+    fireEvent.change(await within(modal).findByRole("textbox", { name: /Valor a baixar/ }), { target: { value: "100,00" } });
+    const confirmar = within(modal).getByRole("button", { name: "Confirmar operação" }) as HTMLButtonElement;
+    await waitFor(() => expect(confirmar.disabled).toBe(false));
+    fireEvent.click(confirmar);
+    await waitFor(() => expect(pagar).toHaveBeenCalledTimes(1));
+    expect(previa).toHaveBeenLastCalledWith([{ itemId: "carlos" }]);
+    expect(pagar).toHaveBeenCalledWith(expect.objectContaining({ itens: [{ itemId: "carlos", valor: "100.00", saldoEsperado: "1600.00" }] }));
+  }, 30_000);
+
+  it("inclui um vínculo que ficou de fora sem substituir a folha já preparada", async () => {
+    const vinculo = { vinculoId: "vinculo-novo", nome: "Lia Exemplo", funcao: "Ordenha", remuneracaoBase: "2150.00", unidade: "MES" };
+    const complementar = vi.fn((_dados: unknown) => json({ id: folhaBase.id, competencia: folhaBase.competencia }));
+    vi.stubGlobal("fetch", vi.fn((destino: string, init?: RequestInit) => {
+      if (destino.startsWith("/api/financeiro/folha?")) return Promise.resolve(json({ folha: folhaBase, candidatos: [vinculo] }));
+      if (destino === "/api/financeiro/folha/folha/itens") return Promise.resolve(complementar(JSON.parse(String(init?.body))));
+      return Promise.resolve(json({ itens: [], pagina: 1, porPagina: 25, total: 0 }));
+    }));
+    render(<GastosRecorrentesPage propriedadeId={7} podeLancar podeAbrirOperacao onNav={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Incluir funcionários" }));
+    const modal = await screen.findByRole("dialog", { name: "Incluir funcionários na folha" });
+    fireEvent.change(within(modal).getByRole("textbox", { name: "Valor líquido de Lia Exemplo" }), { target: { value: "1700,00" } });
+    fireEvent.click(within(modal).getByRole("button", { name: "Confirmar inclusão" }));
+    await waitFor(() => expect(complementar).toHaveBeenCalledWith({
+      chave: expect.any(String),
+      itens: [{ vinculoId: vinculo.vinculoId, devido: "1700.00", vencimento: "2026-11-30" }],
+    }));
+  }, 30_000);
+});

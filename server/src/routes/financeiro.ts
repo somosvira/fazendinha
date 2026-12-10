@@ -28,7 +28,7 @@ import { exigeAba, exigePermissao, getUsuario } from "../middleware/permissao.js
 import { prisma } from "../db.js";
 import { listarOrigemFinanceira } from "../services/pecuaria/sanidade/origem-financeira.js";
 import { temArea, temPermissao } from "../services/auth/papeis.js";
-import { apresentarValores, podeVerValores, valoresConta, valoresOperacao, valoresTransacao } from "../services/financeiro/visibilidade.js";
+import { apresentarValores, podeVerSalarios, podeVerValores, valoresConta, valoresOperacao, valoresTransacao } from "../services/financeiro/visibilidade.js";
 import { apresentarGeneticaProduto, exigirPecuariaParaVinculo } from "./produto-genetica.js";
 
 export const filtroPeriodoSchema = z.object({ inicio: z.string().date().optional(), fim: z.string().date().optional() }).refine(p => (!p.inicio && !p.fim) || (!!p.inicio && !!p.fim && p.inicio <= p.fim), { message: "Informe um intervalo válido, com início igual ou anterior ao fim." });
@@ -226,7 +226,7 @@ export const financeiroRouter = new Hono()
   .get("/financeiro/analise-categorias", exigePermissao("verValores"), zValidator("query", analiseCategoriasSchema, (resultado, c) => {
     if (!resultado.success) return c.json({ error: resultado.error.issues[0].message }, 422);
   }), async (c) => {
-    try { return c.json(await analisarCategorias(c.req.valid("query"), await resolverEscopoLeitura(c), podeVerValores(c))); }
+    try { return c.json(await analisarCategorias(c.req.valid("query"), await resolverEscopoLeitura(c), podeVerValores(c), podeVerSalarios(c))); }
     catch (e) { return falha(c, e); }
   })
   .get("/financeiro/lancamentos-realizados", exigePermissao("verValores"), validarRealizados, verificarAbaSeBalanco, async (c) => {
@@ -238,10 +238,10 @@ export const financeiroRouter = new Hono()
       if (visao === "balanco") {
         c.header("Cache-Control", "private, no-store");
         const sitio = resolverEscopoSidebar(c);
-        if (pagina !== undefined) return c.json(await consultarPaginaBalanco(sitio, de, ate, { ...filtros, pagina }));
-        return c.json(await listarLancamentosBalanco(sitio, de, ate));
+        if (pagina !== undefined) return c.json(await consultarPaginaBalanco(sitio, de, ate, { ...filtros, pagina }, podeVerSalarios(c)));
+        return c.json(await listarLancamentosBalanco(sitio, de, ate, podeVerSalarios(c)));
       }
-      return c.json(await listarRealizadosDoPeriodo(await resolverEscopoLeitura(c), de, ate, podeVerValores(c)));
+      return c.json(await listarRealizadosDoPeriodo(await resolverEscopoLeitura(c), de, ate, podeVerValores(c), podeVerSalarios(c)));
     } catch (e) { return falha(c, e); }
   })
   .get("/financeiro/lancamentos-realizados/:id", exigePermissao("verValores"), exigeAbaBalanco,
@@ -250,7 +250,7 @@ export const financeiroRouter = new Hono()
     }), async (c) => {
     c.header("Cache-Control", "private, no-store");
     try {
-      return c.json(await obterDetalheLancamentoBalanco(resolverEscopoSidebar(c), c.req.valid("param").id));
+      return c.json(await obterDetalheLancamentoBalanco(resolverEscopoSidebar(c), c.req.valid("param").id, podeVerSalarios(c)));
     } catch (e) { return falha(c, e); }
   })
   .get("/financeiro/dashboard", exigePermissao("verValores"), validarPeriodo, async (c) => {
@@ -258,10 +258,10 @@ export const financeiroRouter = new Hono()
     const periodo = c.req.valid("query");
     const inicio = periodo.inicio ? new Date(`${periodo.inicio}T00:00:00Z`) : new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth(), 1));
     const fim = periodo.fim ? new Date(`${periodo.fim}T23:59:59.999Z`) : new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth() + 1, 0, 23, 59, 59, 999));
-    try { return c.json(await obterDashboard(await resolverEscopoLeitura(c), inicio, fim)); }
+    try { return c.json(await obterDashboard(await resolverEscopoLeitura(c), inicio, fim, podeVerSalarios(c))); }
     catch (e) { return falha(c, e); }
   })
-  .get("/financeiro/contas", exigePermissao("verValores"), async (c) => c.json(await contas.listarContas(await resolverEscopoLeitura(c), c.req.query("inativas") === "true")))
+  .get("/financeiro/contas", exigePermissao("verValores"), async (c) => c.json(await contas.listarContas(await resolverEscopoLeitura(c), c.req.query("inativas") === "true", podeVerSalarios(c))))
   .post("/financeiro/contas", exigePermissao("lancar"), exigePermissao("verValores"), validarCadastro(contaSchema), async (c) => {
     try {
       const input = c.req.valid("json");
@@ -274,14 +274,14 @@ export const financeiroRouter = new Hono()
     catch (e) { return falha(c, e); }
   })
   .get("/financeiro/extrato-geral", exigePermissao("verValores"), async (c) => {
-    try { return c.json(await contas.listarExtratoGeral(await resolverEscopoLeitura(c))); }
+    try { return c.json(await contas.listarExtratoGeral(await resolverEscopoLeitura(c), podeVerSalarios(c))); }
     catch (e) { return falha(c, e); }
   })
   .get("/financeiro/contas/:id/extrato", exigePermissao("verValores"), async (c) => {
     try {
       const inicio = c.req.query("inicio") ? new Date(c.req.query("inicio")!) : undefined;
       const fim = c.req.query("fim") ? new Date(c.req.query("fim")!) : undefined;
-      return c.json(await contas.listarExtrato(c.req.param("id"), await resolverEscopoLeitura(c), inicio, fim));
+      return c.json(await contas.listarExtrato(c.req.param("id"), await resolverEscopoLeitura(c), inicio, fim, podeVerSalarios(c)));
     } catch (e) { return falha(c, e); }
   })
   .get("/financeiro/ceps", exigePermissao("lancar"), zValidator("query", z.object({ q: z.string().regex(/^\d{1,8}$/) })), async (c) => {
@@ -304,7 +304,7 @@ export const financeiroRouter = new Hono()
   .get("/financeiro/operacoes", async (c) => {
     const inicio = c.req.query("inicio") ? new Date(`${c.req.query("inicio")}T00:00:00`) : undefined;
     const fim = c.req.query("fim") ? new Date(`${c.req.query("fim")}T00:00:00`) : undefined;
-    const dados = await operacoes.listarOperacoes(await resolverEscopoLeitura(c), inicio, fim, podeVerValores(c));
+    const dados = await operacoes.listarOperacoes(await resolverEscopoLeitura(c), inicio, fim, podeVerValores(c), podeVerSalarios(c));
     return c.json(dados.map((operacao) => apresentarOperacao(c, operacao)));
   })
   .get("/financeiro/operacoes/rascunho", async (c) => {
@@ -368,7 +368,7 @@ export const financeiroRouter = new Hono()
   })
   .get("/financeiro/operacoes/:id", async (c) => {
     try {
-      const dados = await operacoes.obterOperacao(c.req.param("id"), await resolverEscopoLeitura(c), podeVerValores(c));
+      const dados = await operacoes.obterOperacao(c.req.param("id"), await resolverEscopoLeitura(c), podeVerValores(c), podeVerSalarios(c));
       return c.json(apresentarOperacao(c, ocultarSituacaoSemPecuaria(c, dados)));
     }
     catch (e) { return falha(c, e); }
@@ -398,30 +398,30 @@ export const financeiroRouter = new Hono()
       const animais = await operacoes.contarAnimaisOperacao(c.req.param("id"), propriedadeId);
       const semAcesso = exigirPecuariaParaAnimais(c, animais > 0);
       if (semAcesso) return semAcesso;
-      const cancelada = await operacoes.estornarOperacao(c.req.param("id"), c.req.valid("json").motivo, { propriedadeId, usuarioId: usuarioId(c) }, { animais });
-      const dados = await operacoes.obterOperacao(cancelada.id, propriedadeId, podeVerValores(c));
+      const cancelada = await operacoes.estornarOperacao(c.req.param("id"), c.req.valid("json").motivo, { propriedadeId, usuarioId: usuarioId(c) }, { animais, verSalarios: podeVerSalarios(c) });
+      const dados = await operacoes.obterOperacao(cancelada.id, propriedadeId, podeVerValores(c), podeVerSalarios(c));
       return c.json(apresentarOperacao(c, dados), 201);
     }
     catch (e) { return falha(c, e); }
   })
   .post("/financeiro/operacoes/:id/documentos/intencao", exigePermissao("lancar"), zValidator("json", uploadIntentSchema), async (c) => {
-    try { return c.json(await documentos.solicitarUploadOperacao(c.req.param("id"), await resolverEscopoEscrita(c), usuarioId(c), c.req.valid("json")), 201); }
+    try { return c.json(await documentos.solicitarUploadOperacao(c.req.param("id"), await resolverEscopoEscrita(c), usuarioId(c), c.req.valid("json"), podeVerSalarios(c)), 201); }
     catch (e) { return falha(c, e); }
   })
   .post("/financeiro/operacoes/:id/documentos/confirmacao-upload", exigePermissao("lancar"), zValidator("json", uploadConfirmacaoSchema), async (c) => {
-    try { return c.json(await documentos.confirmarUpload(c.req.valid("json").uploadToken, await resolverEscopoEscrita(c), usuarioId(c)), 201); }
+    try { return c.json(await documentos.confirmarUpload(c.req.valid("json").uploadToken, await resolverEscopoEscrita(c), usuarioId(c), podeVerSalarios(c)), 201); }
     catch (e) { return falha(c, e); }
   })
   .get("/financeiro/documentos/:id/download", exigePermissao("verValores"), async (c) => {
     try {
-      const documento = await documentos.obterDocumento(c.req.param("id"), await resolverEscopoEscrita(c));
+      const documento = await documentos.obterDocumento(c.req.param("id"), await resolverEscopoEscrita(c), podeVerSalarios(c));
       const storage = await getStorage();
       return c.redirect(await storage.getSignedDownloadUrl({ key: documento.storageKey!, filename: documento.nome }));
     } catch (e) { return falha(c, e); }
   })
   .get("/financeiro/compromissos", exigePermissao("verValores"), validarPeriodo, async (c) => {
     const periodo = c.req.valid("query");
-    return c.json(await operacoes.listarCompromissos(await resolverEscopoLeitura(c), periodo.inicio && periodo.fim ? { inicio: new Date(`${periodo.inicio}T00:00:00Z`), fim: new Date(`${periodo.fim}T23:59:59.999Z`) } : undefined));
+    return c.json(await operacoes.listarCompromissos(await resolverEscopoLeitura(c), periodo.inicio && periodo.fim ? { inicio: new Date(`${periodo.inicio}T00:00:00Z`), fim: new Date(`${periodo.fim}T23:59:59.999Z`) } : undefined, podeVerSalarios(c)));
   })
   .post("/financeiro/compromissos/:id/liquidacoes", exigePermissao("lancar"), exigePermissao("verValores"), validarCadastro(liquidacaoSchema), async (c) => {
     try { return c.json(await operacoes.liquidarCompromisso(c.req.param("id"), { ...c.req.valid("json"), propriedadeId: await resolverEscopoEscrita(c), usuarioId: usuarioId(c) }), 201); }
@@ -435,7 +435,7 @@ export const financeiroRouter = new Hono()
     } catch (e) { return falha(c, e); }
   })
   .get("/financeiro/transacoes", exigePermissao("verValores"), validarAvulsos, async (c) => {
-    try { return c.json(await operacoes.listarTransacoesAvulsasGastos(await resolverEscopoLeitura(c), c.req.valid("query"))); }
+    try { return c.json(await operacoes.listarTransacoesAvulsasGastos(await resolverEscopoLeitura(c), c.req.valid("query"), podeVerSalarios(c))); }
     catch (e) { return falha(c, e); }
   })
   .post("/financeiro/transacoes", exigePermissao("lancar"), validarCadastro(transacaoAvulsaSchema), async (c) => {
@@ -453,7 +453,7 @@ export const financeiroRouter = new Hono()
   .post("/financeiro/transacoes/:id/estorno", exigePermissao("lancar"), exigePermissao("verValores"), zValidator("json", estornoSchema), async (c) => {
     try {
       const propriedadeId = await resolverEscopoEscrita(c);
-      return c.json(apresentarValores(c, await operacoes.estornarTransacao(c.req.param("id"), c.req.valid("json").motivo, { propriedadeId, usuarioId: usuarioId(c) }), valoresTransacao), 201);
+      return c.json(apresentarValores(c, await operacoes.estornarTransacao(c.req.param("id"), c.req.valid("json").motivo, { propriedadeId, usuarioId: usuarioId(c), verSalarios: podeVerSalarios(c) }), valoresTransacao), 201);
     }
     catch (e) { return falha(c, e); }
   });

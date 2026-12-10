@@ -1,3 +1,4 @@
+import { operacaoSemFolha } from "./folha.regras.js";
 import crypto from "node:crypto";
 import { Prisma, type TipoDocumentoFinanceiro } from "@prisma/client";
 import { prisma } from "../../db.js";
@@ -140,8 +141,9 @@ export async function solicitarUploadOperacao(
   propriedadeId: number,
   usuarioId: number | null,
   input: SolicitarUpload,
+  verSalarios = true,
 ) {
-  const operacao = await prisma.operacao.findFirst({ where: { id: operacaoId, propriedadeId } });
+  const operacao = await prisma.operacao.findFirst({ where: { id: operacaoId, propriedadeId, ...(!verSalarios ? operacaoSemFolha : {}) } });
   if (!operacao) {
     throw new FinanceiroError("NAO_ENCONTRADO", "Operação não encontrada");
   }
@@ -163,7 +165,7 @@ export async function solicitarUploadRascunho(
   return criarIntent("rascunho", rascunhoId, propriedadeId, usuarioId, input);
 }
 
-export async function confirmarUpload(uploadToken: string, propriedadeId: number, usuarioId: number | null) {
+export async function confirmarUpload(uploadToken: string, propriedadeId: number, usuarioId: number | null, verSalarios = true) {
   let intent: UploadFinanceiro;
   try {
     intent = lerIntentUpload<DadosUploadFinanceiro>(uploadToken);
@@ -174,6 +176,10 @@ export async function confirmarUpload(uploadToken: string, propriedadeId: number
   if (intent.propriedadeId !== propriedadeId || intent.usuarioId !== usuarioId) {
     throw new FinanceiroError("NAO_ENCONTRADO", "Upload não encontrado");
   }
+
+  if (!verSalarios && intent.contexto === "operacao" && !await prisma.operacao.findFirst({
+    where: { id: intent.destinoId, propriedadeId, ...operacaoSemFolha }, select: { id: true },
+  })) throw new FinanceiroError("NAO_ENCONTRADO", "Upload não encontrado");
 
   const documentoExistente = () => conferirDocumentoExistente(intent.contexto, intent.destinoId, intent.sha256, intent.tipo, intent.numero);
   const anterior = await documentoExistente();
@@ -316,9 +322,9 @@ export async function atualizarDocumentoRascunho(id: string, rascunhoId: string,
   } });
 }
 
-export async function obterDocumento(id: string, propriedadeId: number) {
+export async function obterDocumento(id: string, propriedadeId: number, verSalarios = true) {
   const documento = await prisma.documentoFinanceiro.findFirst({
-    where: { id, operacao: { propriedadeId } },
+    where: { id, operacao: { propriedadeId, ...(!verSalarios ? operacaoSemFolha : {}) } },
   });
   if (!documento?.storageKey) throw new FinanceiroError("NAO_ENCONTRADO", "Documento não encontrado");
   return documento;

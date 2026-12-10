@@ -21,7 +21,7 @@ describe("custos no detalhe da perda", () => {
     const resposta = await app(areas, areas[0] === "financeiro" ? [] : ["verValores"]).request(`/financeiro/operacoes/${uid(4)}`);
     expect(resposta.status).toBe(200);
     expect(await resposta.json()).toMatchObject({ valorTotal: null, perdas: [{ ...perda, valorTotal: null, custoUnitario: null }], movimentosEstoque: [{ valorTotal: null, custoUnitario: null }], resumoCancelamento: dados.resumoCancelamento });
-    expect(mocks.obter).toHaveBeenCalledWith(uid(4), 3, false);
+    expect(mocks.obter).toHaveBeenCalledWith(uid(4), 3, false, false);
   });
   it("Financeiro e verValores recebem o custo congelado", async () => {
     const resposta = await app(["financeiro"], ["verValores"]).request(`/financeiro/operacoes/${uid(4)}`);
@@ -32,7 +32,7 @@ describe("custos no detalhe da perda", () => {
     mocks.listar.mockResolvedValue([listagem]);
     const resposta = await app(["financeiro"], []).request("/financeiro/operacoes");
     expect(await resposta.json()).toMatchObject([{ valorTotal: null, movimentosEstoque: [{ origem: "PERDA", quantidade: "2", valorTotal: null, custoUnitario: null }] }]);
-    expect(mocks.listar).toHaveBeenCalledWith(3, undefined, undefined, false);
+    expect(mocks.listar).toHaveBeenCalledWith(3, undefined, undefined, false, false);
   });
   it("lista operações conserva custo da perda quando ambas permissões estão presentes", async () => {
     const resposta = await app(["financeiro"], ["verValores"]).request("/financeiro/operacoes");
@@ -44,8 +44,8 @@ describe("custos no detalhe da perda", () => {
     if (!flags.includes("verValores")) { expect(resposta.status).toBe(403); expect(mocks.estornar).not.toHaveBeenCalled(); return; }
     expect(resposta.status).toBe(201);
     expect(await resposta.json()).toMatchObject({ status: "CANCELADA", valorTotal, perdas: [{ produtoNome: "Vacina", quantidade: "2", valorTotal, custoUnitario: valorTotal == null ? null : "4" }], movimentosEstoque: [{ valorTotal }, { valorTotal }] });
-    expect(mocks.estornar).toHaveBeenCalledWith(uid(4), "Perda lançada incorretamente", { propriedadeId: 3, usuarioId: 7 }, { animais: 0 });
-    expect(mocks.obter).toHaveBeenCalledWith(uid(4), 3, true);
+    expect(mocks.estornar).toHaveBeenCalledWith(uid(4), "Perda lançada incorretamente", { propriedadeId: 3, usuarioId: 7 }, { animais: 0, verSalarios: false });
+    expect(mocks.obter).toHaveBeenCalledWith(uid(4), 3, true, false);
   });
   it("não cancela nem relê a operação sem lancar", async () => {
     const resposta = await app(["financeiro"], ["verValores"]).request(`/financeiro/operacoes/${uid(4)}/estorno`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ motivo: "Perda lançada incorretamente" }) });

@@ -23,11 +23,11 @@ beforeEach(() => {
 describe("dashboard no período global", () => {
   it("usa o mesmo intervalo e propriedade em fatos, vencimentos, transações e movimentos", async () => {
     const dashboard = await obterDashboard(7, inicio, fim);
-    expect(mocks.movimentos).toHaveBeenCalledWith(expect.anything(), 7, inicio, fim);
+    expect(mocks.movimentos).toHaveBeenCalledWith(expect.anything(), 7, inicio, fim, false, true);
     expect(mocks.compromissos).toHaveBeenCalledWith(expect.objectContaining({ where: { operacao: { propriedadeId: 7 }, dataVencimento: { gte: inicio, lte: fim } } }));
-    expect(mocks.operacoes).toHaveBeenCalledWith(expect.objectContaining({ where: { propriedadeId: 7, data: { gte: inicio, lte: fim }, status: "CONFIRMADA" } }));
+    expect(mocks.operacoes).toHaveBeenCalledWith(expect.objectContaining({ where: { AND: [{ propriedadeId: 7, data: { gte: inicio, lte: fim } }, { tipo: { not: "PAGAMENTO_FOLHA_SALARIAL" } }], status: "CONFIRMADA" } }));
     expect(mocks.transacoes).toHaveBeenCalledWith(expect.objectContaining({ where: { propriedadeId: 7, data: { gte: inicio, lte: fim } } }));
-    expect(mocks.saldos).toHaveBeenCalledWith(7);
+    expect(mocks.saldos).toHaveBeenCalledWith(7, true);
     expect(dashboard.saldoGeral?.toString()).toBe("1234.56");
     expect(dashboard.despesasPorCategoria).toEqual([]);
     expect(dashboard.base.porTipo).toEqual([]);

@@ -24,6 +24,7 @@ import { navegarPara, parseContaFinanceiraId } from "../router";
 import type { Tab } from "../components/Shell";
 import { obterConfiguracoesFinanceiras, obterExtratoConta, obterExtratoGeral, transferir, type ConfiguracoesFinanceiras, type Conta, type MovimentoConta, type MovimentoGeral } from "./novo-api";
 import { brl, Button, type ColunaTabela, dataBR, Empty, ErrorBox, hoje, PageHeader, PaginaFinanceira, PaginaSemDados, Panel, Pill, Paginacao, TabelaFinanceira } from "./financeiro-ui";
+import { OperacoesConciliadasFolha } from "./folha/OperacoesConciliadasFolha";
 import { LinkOperacaoFinanceira } from "./LinkOperacaoFinanceira";
 import { FluxoContasFinanceiras } from "./FluxoContasFinanceiras";
 import { infoReversao } from "./lib/reversao";
@@ -47,7 +48,7 @@ const TIPO_BANCARIO: Record<string, string> = { CORRENTE: "Conta corrente", POUP
 const COLUNAS_EXTRATO: ColunaTabela<MovimentoConta>[] = [
   { chave: "data", titulo: "Data", alinhamento: "centro", larguraMinima: 110, celula: (m) => <span className="whitespace-nowrap text-ink-3">{dataBR(m.transacao.data)}</span> },
   { chave: "descricao", titulo: "Descrição", larguraMinima: 260, principal: true, celula: (m) => { const reversao = infoReversao(m.transacao); return <><strong className="break-words">{m.transacao.descricao || m.transacao.tipo}</strong>{m.transacao.status === "REVERTIDA" && <Pill tone="amber">Revertida</Pill>}<div className="mt-1 break-words text-xs text-ink-3">{m.transacao.formaPagamento?.replaceAll("_", " ") ?? "Movimento financeiro"}{m.transacao.parceiro ? ` · ${m.transacao.parceiro.nome}` : ""}</div>{reversao && <div className="mt-1 break-words text-xs font-medium text-[var(--fin-pendente)]">{reversao.detalhe}{reversao.operacaoId != null && reversao.operacaoNumero != null && <> · <LinkOperacaoFinanceira id={reversao.operacaoId} numero={reversao.operacaoNumero} /></>}</div>}</>; } },
-  { chave: "origem", titulo: "Origem", larguraMinima: 150, celula: (m) => m.transacao.operacao ? <LinkOperacaoFinanceira id={m.transacao.operacao.id} numero={m.transacao.operacao.numero} /> : <span className="whitespace-nowrap">Transação avulsa</span> },
+  { chave: "origem", titulo: "Origem", larguraMinima: 150, celula: m => <>{m.transacao.operacao ? <LinkOperacaoFinanceira id={m.transacao.operacao.id} numero={m.transacao.operacao.numero} /> : <span className="whitespace-nowrap">Transação avulsa</span>}<OperacoesConciliadasFolha itens={m.transacao.operacoesFolha} origem={m.transacao.operacao?.id} propriedadeId={m.transacao.propriedadeId} /></> },
   { chave: "entrada", titulo: "Entrada", alinhamento: "direita", larguraMinima: 120, celula: (m) => <span className="whitespace-nowrap font-semibold text-[var(--fin-entrada)]">{m.direcao === "ENTRADA" ? brl(m.valor) : "—"}</span> },
   { chave: "saida", titulo: "Saída", alinhamento: "direita", larguraMinima: 120, celula: (m) => <span className="whitespace-nowrap font-semibold text-[var(--fin-saida)]">{m.direcao === "SAIDA" ? brl(m.valor) : "—"}</span> },
 ];

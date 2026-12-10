@@ -6,7 +6,7 @@ import { LIMITE_MESES, REGIMES_RELATORIO, mesesEntreDatas } from "../relatorio-g
 // uma dimensão de composição do relatório.
 export const TIPOS_RELATORIO = [
   "COMPRA_ESTOQUE", "COMPRA_CONSUMO_DIRETO", "COMPRA_ANIMAIS", "SERVICO", "VENDA", "APORTE", "RETIRADA",
-  "AJUSTE_ESTOQUE", "TRANSFERENCIA_ESTOQUE", "INVENTARIO_INICIAL", "BONIFICACAO", "DEVOLUCAO", "PRODUCAO",
+  "AJUSTE_ESTOQUE", "TRANSFERENCIA_ESTOQUE", "INVENTARIO_INICIAL", "BONIFICACAO", "DEVOLUCAO", "PRODUCAO", "FOLHA_SALARIAL",
 ] as const;
 // Operações nascem CONFIRMADA (o rascunho vive em RascunhoOperacao) e só podem
 // passar a CANCELADA; RASCUNHO não existe como situação de uma operação.

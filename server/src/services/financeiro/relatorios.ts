@@ -10,6 +10,7 @@ import { env } from "../../env.js";
 import { SEM_VINCULO } from "../../lib/ids.js";
 import { getStorage } from "../../lib/storage.js";
 import { gerarRelatorioGerencial } from "../relatorio-gerencial.js";
+import { operacaoSemFolha } from "./folha.regras.js";
 import { FinanceiroError } from "./regras.js";
 import { comporItens, descreverFiltros, type SnapshotRelatorio, type SnapshotRelatorioEmitido } from "./relatorios.calc.js";
 import { gerarPdfRelatorio } from "./relatorios.pdf.js";
@@ -57,18 +58,18 @@ function snapshotNoModoGastos(valor: Prisma.JsonValue): SnapshotRelatorioEmitido
   return geradoEmGastos ? snapshot : ocultarSaldos(snapshot);
 }
 
-export async function listarRelatorios(propriedadeId: number | null) {
+export async function listarRelatorios(propriedadeId: number | null, verSalarios = true) {
   const relatorios = await prisma.relatorioFinanceiro.findMany({
-    where: propriedadeId != null ? { propriedadeId } : {},
+    where: { ...(propriedadeId != null ? { propriedadeId } : {}), ...(!verSalarios ? { contemDadosSalariais: false } : {}) },
     orderBy: [{ geradoEm: "desc" }, { id: "desc" }],
     select: camposLista,
   });
   return relatorios.map(mapear);
 }
 
-export async function obterRelatorio(id: string, propriedadeId: number | null) {
+export async function obterRelatorio(id: string, propriedadeId: number | null, verSalarios = true) {
   const relatorio = await prisma.relatorioFinanceiro.findFirst({
-    where: { id, ...(propriedadeId != null ? { propriedadeId } : {}) },
+    where: { id, ...(propriedadeId != null ? { propriedadeId } : {}), ...(!verSalarios ? { contemDadosSalariais: false } : {}) },
     select: { ...camposLista, snapshot: true, propriedade: { select: { nome: true, modoFinanceiro: true } } },
   });
   if (!relatorio) throw new FinanceiroError("NAO_ENCONTRADO", "Relatório não encontrado");
@@ -127,17 +128,17 @@ async function carregarCadastros(configuracao: ConfiguracaoRelatorioFinanceiro) 
   return { categorias, centrosCusto, parceiros, grupos };
 }
 
-export async function gerarRelatorio(propriedadeId: number, usuario: { id: number | null; nome: string }, configuracao: ConfiguracaoRelatorioFinanceiro, versaoRascunho?: number, idReenvio?: string) {
+export async function gerarRelatorio(propriedadeId: number, usuario: { id: number | null; nome: string }, configuracao: ConfiguracaoRelatorioFinanceiro, versaoRascunho?: number, idReenvio?: string, verSalarios = true) {
   const filtros = descreverFiltros(configuracao, await carregarCadastros(configuracao));
   // Chamadores internos podem retomar uma emissão interrompida sem duplicar o registro/PDF.
   // A interface mantém o comportamento anterior (uma emissão nova por pedido).
-  const existente = idReenvio ? await prisma.relatorioFinanceiro.findFirst({ where: { id: idReenvio }, include: { propriedade: { select: { nome: true } } } }) : null;
+  const existente = idReenvio ? await prisma.relatorioFinanceiro.findFirst({ where: { id: idReenvio, ...(!verSalarios ? { contemDadosSalariais: false } : {}) }, include: { propriedade: { select: { nome: true } } } }) : null;
   if (existente && (existente.propriedadeId !== propriedadeId || existente.autorId !== usuario.id || hashConfirmacao(existente.parametros) !== hashConfirmacao(configuracao))) {
     throw new FinanceiroError("CONFLITO", "Identificador de emissão utilizado com outro autor, sítio ou configuração.");
   }
   if (existente?.status === "CONCLUIDO") return mapear(existente);
   const criado = existente ?? await prisma.relatorioFinanceiro.create({
-    data: { ...(idReenvio ? { id: idReenvio } : {}), nome: configuracao.nome, parametros: json(configuracao), propriedadeId, autorId: usuario.id, autorNome: usuario.nome },
+    data: { ...(idReenvio ? { id: idReenvio } : {}), nome: configuracao.nome, parametros: json(configuracao), propriedadeId, contemDadosSalariais: verSalarios, autorId: usuario.id, autorNome: usuario.nome },
   });
   if (existente) await prisma.relatorioFinanceiro.update({ where: { id: existente.id }, data: { status: "PROCESSANDO", erro: null } });
   try {
@@ -153,10 +154,11 @@ export async function gerarRelatorio(propriedadeId: number, usuario: { id: numbe
       ],
     };
     const [gerencial, operacoes, centros] = await Promise.all([
-      gerarRelatorioGerencial({ inicio: configuracao.dataInicio, fim: configuracao.dataFim, regime: configuracao.regime }, propriedadeId, filtro),
+      gerarRelatorioGerencial({ inicio: configuracao.dataInicio, fim: configuracao.dataFim, regime: configuracao.regime }, propriedadeId, filtro, verSalarios),
       prisma.operacao.findMany({
         where: {
           propriedadeId,
+          ...(!verSalarios ? { AND: [operacaoSemFolha] } : {}),
           data: { gte: inicioDoDia(configuracao.dataInicio), lte: fimDoDia(configuracao.dataFim) },
           tipo: { in: configuracao.tipos.length ? configuracao.tipos : [...TIPOS_RELATORIO] },
           ...(configuracao.status.length ? { status: { in: configuracao.status } } : {}),
@@ -192,9 +194,9 @@ export async function gerarRelatorio(propriedadeId: number, usuario: { id: numbe
   }
 }
 
-export async function baixarRelatorio(id: string, propriedadeId: number | null) {
+export async function baixarRelatorio(id: string, propriedadeId: number | null, verSalarios = true) {
   const relatorio = await prisma.relatorioFinanceiro.findFirst({
-    where: { id, status: "CONCLUIDO", ...(propriedadeId != null ? { propriedadeId } : {}) },
+    where: { id, status: "CONCLUIDO", ...(propriedadeId != null ? { propriedadeId } : {}), ...(!verSalarios ? { contemDadosSalariais: false } : {}) },
     select: { nome: true, storageKey: true, snapshot: true, propriedade: { select: { modoFinanceiro: true } } },
   });
   if (!relatorio?.storageKey) throw new FinanceiroError("NAO_ENCONTRADO", "Relatório não encontrado");

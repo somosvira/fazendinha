@@ -143,3 +143,15 @@ Uma coleta de leite com preço pendente pode reduzir estoque antes de existir ve
 ### Identificar a instituição da conta
 
 No cadastro de uma conta bancária ou aplicação, digite o nome, o código ou o ISPB no campo **Instituição**. Selecione uma sugestão para associá-la ao catálogo ou mantenha o nome digitado. Contas anteriores mantêm o nome registrado; ao editar, é possível buscar e selecionar a instituição para associá-la ao catálogo. O caixa físico não exige instituição.
+
+## Pessoas e pagamento de folha
+
+Em **Gestão → Pessoas**, selecione o sítio para cadastrar um funcionário e seu vínculo. Registre a admissão e, quando disponível, a função e o valor combinado por mês ou diária. Ao mudar a remuneração, informe a data de vigência. Ao encerrar o vínculo, informe a data de saída para manter o histórico acessível.
+
+Para aproveitar o cadastro de uma planilha, abra a importação de Excel e confira as linhas na prévia. Revise as correspondências de nomes antes de confirmar. A importação registra o cadastro e a referência salarial. O valor líquido devido depende da conferência da folha do mês.
+
+Em **Gestão → Financeiro → Gastos recorrentes**, escolha o sítio e a competência. Prepare a folha com os trabalhadores participantes, os vencimentos e os valores devidos. O resumo mostra o total devido, quanto já foi pago e quanto falta. A competência identifica o mês de trabalho. A data do pagamento identifica quando houve saída de dinheiro.
+
+Para registrar um pagamento individual, abra a ação de baixa na linha do funcionário. Informe o valor que recebeu, inclusive quando for apenas parte do saldo. Para registrar todo o saldo, use **Baixar folha**, ao lado do seletor de mês. Confira os beneficiários, a data efetiva, a forma de pagamento e a origem do dinheiro no modal. Em **Contas**, selecione a conta movimentada. Em **Gastos**, use o banco de referência conforme o registro disponível.
+
+Cada confirmação gera uma OP de **Pagamento de folha salarial**. Abra a operação para consultar as baixas e os valores correspondentes. Se um débito já constar no Financeiro, confira o vínculo ao lançamento existente para preservar a saída única no extrato. Desfazer uma conciliação reabre a parcela da folha e conserva o débito anterior. O estorno de uma saída criada pelo pagamento registra o inverso e mantém o histórico.

@@ -1,0 +1,168 @@
+import { useCallback, useState } from "react";
+import { ArrowLeft, FileUp, Plus } from "lucide-react";
+import { Button as UiButton } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { BarraConsulta } from "../financeiro/BarraConsulta";
+import { brl, Button, CabecalhoTabela, dataBR, hoje, PageHeader, PaginaFinanceira, Panel, Pill, SelectFiltro, TabelaFinanceira } from "../financeiro/financeiro-ui";
+import { consultarHistoricoFolha } from "../financeiro/folha/api";
+import { abrirLink, competenciaPorExtenso, EstadoLeitura, LinkOperacaoFolha, PaginacaoFolha, useConsultaFolha } from "../financeiro/folha/ui";
+import type { Tab } from "../components/Shell";
+import { listarPessoas, obterPessoa, type Funcionario, type SituacaoPessoas, type Vinculo } from "./api";
+import { EditarPessoaDialog, type EdicaoPessoa } from "./EditarPessoaDialog";
+import { ImportarPessoasDialog } from "./ImportarPessoasDialog";
+
+const base = "/gestao/pessoas";
+const unidade = { MES: "mês", DIARIA: "diária" };
+const situacoes = [
+  { valor: "ATIVOS", texto: "Ativos" }, { valor: "SAIDOS", texto: "Com saída" }, { valor: "TODOS", texto: "Todos" },
+];
+
+function estaAtivo(vinculo: Vinculo) {
+  const data = hoje();
+  return vinculo.admissao <= data && (!vinculo.saida || vinculo.saida >= data);
+}
+
+function HistoricoVinculo({ vinculo, retorno, podeAbrirOperacao }: { vinculo: Vinculo; retorno: string; podeAbrirOperacao: boolean }) {
+  const [pagina, setPagina] = useState(1);
+  const consultar = useCallback((signal: AbortSignal) => consultarHistoricoFolha(vinculo.propriedadeId, vinculo.id, pagina, signal), [vinculo.id, vinculo.propriedadeId, pagina]);
+  const leitura = useConsultaFolha(consultar);
+  const dados = leitura.dados;
+
+  return <section className="border-t border-border">
+    <h3 className="px-5 pt-4 text-base font-semibold">Histórico de pagamentos</h3>
+    <EstadoLeitura {...leitura} />
+    {dados && <>
+      <TabelaFinanceira rotulo="Histórico de pagamentos" itens={dados.itens} chaveDe={item => item.folhaItemId} vazio="Nenhuma folha para este vínculo."
+        colunas={[
+          { chave: "competencia", titulo: "Competência", principal: true, larguraMinima: 155, larguraFlexivel: true, celula: item => competenciaPorExtenso(item.competencia) },
+          { chave: "devido", titulo: "Valor devido", alinhamento: "direita", celula: item => brl(item.devido) },
+          { chave: "pago", titulo: "Pago", alinhamento: "direita", celula: item => brl(item.pago) },
+          { chave: "aberto", titulo: "Em aberto", alinhamento: "direita", celula: item => brl(item.emAberto) },
+          { chave: "operacoes", titulo: "Operações", alinhamento: "direita", acoes: true, larguraMinima: 170, celula: item => <ul className="grid gap-2">
+            {item.operacoes.map(op => <li key={op.id} className="flex flex-wrap items-center justify-end gap-2">
+              <span>{dataBR(op.data)} · {brl(op.valor)}{op.status !== "CONFIRMADA" ? " · Estornada" : ""}</span>
+              {podeAbrirOperacao && <LinkOperacaoFolha id={op.id} numero={op.numero} retorno={retorno} sitio={vinculo.propriedadeId} />}
+            </li>)}
+          </ul> },
+        ]} />
+      <PaginacaoFolha dados={dados} rotulo="Páginas do histórico de pagamentos" onPagina={setPagina} />
+    </>}
+  </section>;
+}
+
+function FichaVinculo({ pessoa, vinculo, podeEditar, podeVerSalarios, podeVerFolha, podeAbrirOperacao, editar }: {
+  pessoa: Funcionario; vinculo: Vinculo; podeEditar: boolean; podeVerSalarios: boolean; podeVerFolha: boolean; podeAbrirOperacao: boolean; editar: (edicao: EdicaoPessoa) => void;
+}) {
+  const [historico, setHistorico] = useState(() => new URLSearchParams(window.location.search).get("pagamentos") === vinculo.id);
+  const [remuneracoes, setRemuneracoes] = useState(false);
+  const atual = vinculo.remuneracoes?.find(r => r.inicio <= hoje() && (!r.fim || r.fim >= hoje()));
+  return <Panel className="min-w-0">
+    <CabecalhoTabela titulo={vinculo.propriedadeNome} acao={<div className="flex flex-wrap items-center gap-2">
+      <Pill tone={estaAtivo(vinculo) ? "green" : "neutral"}>{estaAtivo(vinculo) ? "Ativo" : vinculo.admissao > hoje() ? "Admissão futura" : "Desligado"}</Pill>
+      {podeEditar && <Button secondary onClick={() => editar({ tipo: "editarVinculo", pessoa, vinculo })}>Editar vínculo</Button>}
+    </div>} />
+    <dl className="grid grid-cols-2 gap-4 border-t border-border p-5 text-sm sm:grid-cols-4">
+      <div><dt className="text-muted-foreground">Função</dt><dd className="font-semibold">{vinculo.funcao || "—"}</dd></div>
+      <div><dt className="text-muted-foreground">Admissão</dt><dd className="font-semibold">{dataBR(vinculo.admissao)}</dd></div>
+      <div><dt className="text-muted-foreground">Saída</dt><dd className="font-semibold">{vinculo.saida ? dataBR(vinculo.saida) : "—"}</dd></div>
+      {podeVerSalarios && vinculo.remuneracoes && <div><dt className="text-muted-foreground">Valor combinado vigente</dt>
+        <dd className="font-semibold">{atual ? `${brl(atual.valor)} por ${unidade[atual.unidade]}` : "—"}</dd>
+      </div>}
+    </dl>
+    {podeVerSalarios && vinculo.remuneracoes && <>
+      <div className="flex flex-wrap gap-2 border-t border-border p-4">
+        <Button secondary aria-expanded={remuneracoes} onClick={() => setRemuneracoes(v => !v)}>{remuneracoes ? "Ocultar vigências" : "Ver vigências"}</Button>
+        {podeVerFolha && <Button secondary aria-expanded={historico} onClick={() => setHistorico(v => !v)}>{historico ? "Ocultar pagamentos" : "Ver pagamentos"}</Button>}
+        {podeEditar && <Button secondary onClick={() => editar({ tipo: "remuneracao", pessoa, vinculo })}>Registrar remuneração</Button>}
+      </div>
+      {remuneracoes && <div className="border-t border-border">
+        <h3 className="px-5 pt-4 text-base font-semibold">Vigências de remuneração</h3>
+        <TabelaFinanceira rotulo="Vigências de remuneração" itens={vinculo.remuneracoes} chaveDe={r => r.id} vazio="Nenhuma remuneração registrada."
+          colunas={[
+            { chave: "inicio", titulo: "Início da vigência", principal: true, larguraFlexivel: true, celula: r => dataBR(r.inicio) },
+            { chave: "fim", titulo: "Fim da vigência", celula: r => r.fim ? dataBR(r.fim) : "—" },
+            { chave: "valor", titulo: "Valor combinado", alinhamento: "direita", celula: r => `${brl(r.valor)} por ${unidade[r.unidade]}` },
+          ]} />
+      </div>}
+      {podeVerFolha && historico && <HistoricoVinculo vinculo={vinculo} retorno={`${base}/${encodeURIComponent(pessoa.id)}?${new URLSearchParams({ propriedadeId: String(vinculo.propriedadeId), pagamentos: vinculo.id })}`} podeAbrirOperacao={podeAbrirOperacao} />}
+    </>}
+  </Panel>;
+}
+
+export function PessoasPage({ pessoaId, propriedadeId, podeVerSalarios, podeLancar, podeVerFolha, podeAbrirOperacao, onAbrirPessoa, onVoltarPessoas }: {
+  pessoaId?: string | null;
+  propriedadeId: number | null;
+  podeVerSalarios: boolean;
+  podeLancar: boolean;
+  podeVerFolha: boolean;
+  podeAbrirOperacao: boolean;
+  onAbrirPessoa: (id: string) => void;
+  onVoltarPessoas: () => void;
+  onNav: (tab: Tab) => void;
+}) {
+  const [busca, setBusca] = useState("");
+  const [situacao, setSituacao] = useState<SituacaoPessoas>("ATIVOS");
+  const [pagina, setPagina] = useState(1);
+  const [editor, setEditor] = useState<EdicaoPessoa | null>(null);
+  const [importando, setImportando] = useState(false);
+  const [sucesso, setSucesso] = useState("");
+  const consultarLista = useCallback((signal: AbortSignal) => listarPessoas(propriedadeId, busca.trim(), situacao, pagina, signal), [propriedadeId, busca, situacao, pagina]);
+  const consultarDetalhe = useCallback((signal: AbortSignal) => obterPessoa(propriedadeId, pessoaId!, signal), [propriedadeId, pessoaId]);
+  const lista = useConsultaFolha(consultarLista, !pessoaId);
+  const detalhe = useConsultaFolha(consultarDetalhe, !!pessoaId);
+  const pessoa = detalhe.dados;
+  const dados = lista.dados;
+  const podeEditar = podeLancar && propriedadeId != null && (pessoaId ? !!pessoa : dados?.podeLancar === true);
+
+  return <PaginaFinanceira>
+    {pessoaId ? <>
+      <UiButton asChild variant="ghost" className="mb-2 self-start"><a href={base} onClick={e => abrirLink(e, onVoltarPessoas)}><ArrowLeft aria-hidden />Voltar para Pessoas</a></UiButton>
+      <PageHeader titulo={pessoa?.nome ?? "Ficha da pessoa"} acao={pessoa && podeEditar && !pessoa.vinculos.some(v => v.propriedadeId === propriedadeId && !v.saida) &&
+        <Button onClick={() => setEditor({ tipo: "vinculo", pessoa })}><Plus size={16} aria-hidden />Novo vínculo</Button>} />
+      <EstadoLeitura {...detalhe} />
+      {pessoa && (pessoa.vinculos.length ? pessoa.vinculos.map(v => <FichaVinculo key={v.id} pessoa={pessoa} vinculo={v} podeEditar={podeEditar && v.propriedadeId === propriedadeId}
+        podeVerSalarios={podeVerSalarios} podeVerFolha={podeVerFolha} podeAbrirOperacao={podeAbrirOperacao} editar={setEditor} />)
+        : <Panel className="p-5 text-sm text-muted-foreground">Nenhum vínculo neste sítio.</Panel>)}
+    </> : <>
+      <PageHeader titulo="Pessoas" acao={podeEditar && <div className="flex flex-wrap gap-2">
+        {podeVerSalarios && dados?.podeVerSalarios && <Button secondary onClick={() => setImportando(true)}><FileUp size={16} aria-hidden />Importar Excel</Button>}
+        <Button onClick={() => setEditor({ tipo: "cadastro" })}><Plus size={16} aria-hidden />Nova pessoa</Button>
+      </div>} />
+      {!!sucesso && <p role="status" className="text-sm text-foreground">{sucesso}</p>}
+      {podeLancar && propriedadeId == null && <p className="text-sm text-muted-foreground">Selecione um sítio para cadastrar pessoas ou importar uma planilha.</p>}
+      <BarraConsulta>
+        <Input className="min-w-40 flex-1" type="search" aria-label="Buscar pessoas" placeholder="Buscar pessoas" value={busca} onChange={e => { setBusca(e.target.value); setPagina(1); }} />
+        <SelectFiltro rotulo="Situação" valor={situacao} opcoes={situacoes} onChange={valor => { setSituacao(valor as SituacaoPessoas); setPagina(1); }} />
+      </BarraConsulta>
+      <Panel>
+        <EstadoLeitura {...lista} />
+        {dados && <>
+          <TabelaFinanceira rotulo="Pessoas" itens={dados.itens} chaveDe={p => p.id} vazio="Nenhuma pessoa encontrada."
+            destinoDe={p => `${base}/${encodeURIComponent(p.id)}`} onAbrir={p => onAbrirPessoa(p.id)}
+            colunas={[
+              { chave: "nome", titulo: "Funcionário", principal: true, larguraFlexivel: true, larguraMinima: 175, celula: p => <strong>{p.nome}</strong> },
+              { chave: "funcao", titulo: "Função", larguraMinima: 155, celula: p => [...new Set(p.vinculos.map(v => v.funcao).filter(Boolean))].join(", ") || "—" },
+              { chave: "sitio", titulo: "Sítio", larguraMinima: 150, celula: p => [...new Set(p.vinculos.map(v => v.propriedadeNome))].join(", ") || "—" },
+              { chave: "situacao", titulo: "Situação", noTitulo: true, larguraMinima: 110, celula: p => p.vinculos.some(estaAtivo) ? <Pill tone="green">Ativo</Pill> : <Pill>Inativo</Pill> },
+              { chave: "acao", titulo: "Ação", acoes: true, alinhamento: "direita", larguraMinima: 110, celula: p => <UiButton variant="outline" asChild className="min-h-10">
+                <a href={`${base}/${encodeURIComponent(p.id)}`} onClick={e => { e.stopPropagation(); abrirLink(e, () => onAbrirPessoa(p.id)); }}>{`Ver ficha`}</a>
+              </UiButton> },
+            ]} />
+          <PaginacaoFolha dados={dados} rotulo="Páginas de pessoas" onPagina={setPagina} />
+        </>}
+      </Panel>
+    </>}
+    {editor && podeEditar && propriedadeId != null && <EditarPessoaDialog edicao={editor} sitio={propriedadeId} podeVerSalarios={podeVerSalarios && (pessoaId ? true : dados?.podeVerSalarios === true)}
+      onClose={() => setEditor(null)} onSalva={salva => {
+        setEditor(null);
+        if (editor.tipo === "cadastro") onAbrirPessoa(salva.id);
+        else detalhe.recarregar();
+      }} />}
+    {importando && podeEditar && propriedadeId != null && podeVerSalarios && dados?.podeVerSalarios &&
+      <ImportarPessoasDialog sitio={propriedadeId} onClose={() => setImportando(false)} onImportar={res => {
+        setImportando(false);
+        setSucesso(`Importação concluída. ${res.criados} criados, ${res.vinculados} vinculados e ${res.ignorados} ignorados.`);
+        lista.recarregar();
+      }} />}
+  </PaginaFinanceira>;
+}

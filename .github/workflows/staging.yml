@@ -89,6 +89,18 @@ jobs:
         run: pnpm --filter rionovo-server exec prisma migrate deploy
       - name: Testes (server)
         run: pnpm --filter rionovo-server exec vitest run $ALCANCE --passWithNoTests
+      - name: Folha na interface em desktop e celular (API e saldo reais)
+        run: |
+          NODE_ENV=test node server/dist/index.js > /tmp/folha-api.log 2>&1 &
+          api=$!
+          pnpm --filter rionovo-client exec vite preview --host 127.0.0.1 --port 41875 --strictPort > /tmp/folha-web.log 2>&1 &
+          web=$!
+          trap 'kill "$api" "$web" 2>/dev/null || true' EXIT
+          for tentativa in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:41875/ > /dev/null && curl --silent http://127.0.0.1:41873/api/health > /dev/null; then break; fi
+            sleep 1
+          done
+          NODE_ENV=test node server/scripts/qa-folha-interface.mjs
       - name: Testes da carga técnica V4
         run: pnpm --filter rionovo-server run test:import:pecuaria:v4 $ALCANCE --passWithNoTests
       - name: Testes da conciliação histórica STG

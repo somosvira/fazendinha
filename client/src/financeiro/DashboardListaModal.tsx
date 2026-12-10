@@ -9,6 +9,7 @@ import { CompromissoDetalheDialog } from "./CompromissoDetalheDialog";
 import { listarLancamentosRealizados, type Compromisso, type LancamentoRealizado } from "./novo-api";
 import { brl, dataBR, Paginacao } from "./financeiro-ui";
 import { tituloCompromisso } from "./lib/compromissos";
+import { OperacoesConciliadasFolha } from "./folha/OperacoesConciliadasFolha";
 import { LinkOperacaoFinanceira } from "./LinkOperacaoFinanceira";
 import { LinkConta } from "./HistoricoLiquidacoes";
 import { TIPOS_TRANSACAO } from "./lib/parceiros";
@@ -43,6 +44,7 @@ function LinhaRealizada({ item, inicio, fim, referenciaVisivel, contaVisivel }: 
         : conta.nome}</>}
     </p>
     {transacao.operacao && podeAbrirOperacao && <LinkOperacaoFinanceira id={transacao.operacao.id} numero={transacao.operacao.numero} />}
+    <OperacoesConciliadasFolha itens={transacao.operacoesFolha} origem={transacao.operacao?.id} propriedadeId={item.propriedadeId} />
     {avulso && <a className="text-sm text-primary underline" href={avulso} onClick={evento => {
       if (evento.button === 0 && !evento.ctrlKey && !evento.metaKey && !evento.shiftKey && !evento.altKey) {
         evento.preventDefault(); navegarPara(avulso);

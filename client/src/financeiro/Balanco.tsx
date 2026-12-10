@@ -17,6 +17,7 @@ import { filtrosDasColunas, type CampoConsulta } from "./FiltroColunaConsulta";
 import { TIPOS_TRANSACAO } from "./lib/parceiros";
 import { periodoInicial } from "./lib/periodo";
 import { periodoMes } from "./lib/relatorios";
+import { OperacoesConciliadasFolha } from "./folha/OperacoesConciliadasFolha";
 import { linkOperacaoFinanceira } from "./navegacao";
 import { listarLancamentosBalanco, obterDetalheLancamentoBalanco, type LancamentoBalanco, type OrdemBalanco } from "./novo-api";
 import type { CampoOrdenacao, ControleOrdenacao, EstadoOrdenacao } from "./OrdenarConsulta";
@@ -173,14 +174,14 @@ function ValorLancamento({ item }: { item: LancamentoBalanco }) {
 const COLUNAS: ColunaTabela<LancamentoBalanco>[] = [
   { chave: "data", titulo: "Data", larguraMinima: 90, celula: item => dataBR(item.data) },
   { chave: "operacao", titulo: "Lançamento", principal: true, larguraMinima: 165, larguraFlexivel: true, celula: item =>
-    <><strong>{tituloLancamento(item)}</strong><small className="balanco-sub">{descricaoLancamento(item)}</small></> },
+    <><strong>{tituloLancamento(item)}</strong><small className="balanco-sub">{descricaoLancamento(item)}</small><OperacoesConciliadasFolha itens={item.operacoesFolha} origem={item.operacao?.id} propriedadeId={item.propriedadeId} /></> },
   { chave: "banco", titulo: "Banco", larguraMinima: 120, celula: bancoDoItem },
   { chave: "valor", titulo: "Valor", alinhamento: "direita", larguraMinima: 122, celula: item => <ValorLancamento item={item} /> },
 ];
 
 const COLUNAS_CELULAR: ColunaTabela<LancamentoBalanco>[] = [
   { ...COLUNAS[1], larguraMinima: 115, celula: item =>
-    <><strong>{tituloLancamento(item)}</strong><small className="balanco-sub">{dataBR(item.data)} · {descricaoLancamento(item)}</small></> },
+    <><strong>{tituloLancamento(item)}</strong><small className="balanco-sub">{dataBR(item.data)} · {descricaoLancamento(item)}</small><OperacoesConciliadasFolha itens={item.operacoesFolha} origem={item.operacao?.id} propriedadeId={item.propriedadeId} /></> },
   { ...COLUNAS[3], larguraMinima: 108, celula: item =>
     <><ValorLancamento item={item} /><small className="balanco-sub">{bancoDoItem(item)}</small></> },
 ];
@@ -241,6 +242,7 @@ function DetalheBalanco({ id, propriedadeId, foco, podeAbrirOperacao, colunas }:
             valorFormatado={moedaComSinal(efeitoLancamento(item))} />
           <IndicadorFinanceiro label="Banco" icon={Landmark} tom="neutro" valorFormatado={bancoDoItem(item)} />
         </div>
+        <OperacoesConciliadasFolha itens={item.operacoesFolha} origem={item.operacao?.id} propriedadeId={item.propriedadeId} retorno={linkVoltar} />
         {((item.descricao && item.descricao !== tituloLancamento(item)) || !!item.parcelas.length) && <Panel className="fin-painel balanco-detalhe">
           {item.descricao && item.descricao !== tituloLancamento(item) && <p className="balanco-descricao">{item.descricao}</p>}
           {!!item.parcelas.length && <dl className="balanco-parcelas">{item.parcelas.map(parcela =>
