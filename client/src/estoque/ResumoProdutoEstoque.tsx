@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { caixasDisponiveis, rotuloCaixas } from "./retiradaCaixas";
+import { avaliarReposicaoEstoque, formatarQuantidadeReposicao } from "./reposicao";
 import { ArrowUpFromLine } from "lucide-react";
 import { brl, hoje, Panel, Pill } from "../financeiro/financeiro-ui";
 import { OrigemCampo, type CampoHerdavel } from "../financeiro/FormProduto";
@@ -49,6 +51,11 @@ export function ResumoProdutoEstoque({ produto, unidade, tituloSaldo, escopo, re
 
   const saldo = Number(produto.saldo);
   const embalagem = embalagemDoItem(produto, produto.unidade);
+  const fatorCaixa = produto.controlePorCaixa ? produto.fatorCaixa : null;
+  const caixas = fatorCaixa ? caixasDisponiveis(saldo, fatorCaixa) : null;
+  const semAbertura = produto.controlePorCaixa && produto.temMovimentacao === false;
+  const limites = { ...produto, minimoEstoque: produto.minimoEstoque == null ? null : Number(produto.minimoEstoque), avisoReposicao: produto.avisoReposicao == null ? null : Number(produto.avisoReposicao) };
+  const reposicao = produto.servico ? null : avaliarReposicaoEstoque(limites, saldo, produto.temMovimentacao ?? false);
   const IconeProduto = iconeDoProduto(produto);
   const ritmo = contexto?.saidasPeriodo;
   const duracao = ritmo && ritmo > 0 && saldo > 0 ? Math.round(saldo / (ritmo / DIAS_CONSUMO)) : null;
@@ -57,6 +64,7 @@ export function ResumoProdutoEstoque({ produto, unidade, tituloSaldo, escopo, re
     ["apresentacao", "Apresentação", apresentacaoProduto(produto)],
     ["fabricante", "Fabricante", produto.fabricante?.nome],
     ["classificacaoTecnica", "Classificação técnica", produto.classificacaoTecnica?.nome],
+    ...(produto.controlePorCaixa ? [[null, "Controle de estoque", "Por caixa"] as [null, string, string]] : []),
   ];
   const doCatalogo = !!produto.produtoCatalogoId;
 
@@ -64,14 +72,21 @@ export function ResumoProdutoEstoque({ produto, unidade, tituloSaldo, escopo, re
   <div className="produto-ficha-grade">
     <div className="produto-ficha-coluna">
       <Panel className="overflow-hidden">
-        <div className="estoque-secao-cabecalho"><span className="fin-section-icon"><IconeProduto aria-hidden="true" /></span><h2 className="h2">{tituloSaldo}</h2></div>
-        <div className="estoque-ficha-resumo">
+        <div className="estoque-secao-cabecalho estoque-ficha-saldo-cabecalho flex-wrap">
+          <div className="estoque-ficha-saldo-titulo"><span className="fin-section-icon"><IconeProduto aria-hidden="true" /></span><h2 className="h2">{tituloSaldo}</h2></div>
+          {reposicao ? <span className="ml-auto"><Pill tone={reposicao.situacao === "proximo" ? "amber" : "red"}>{reposicao.rotulo}</Pill></span>
+            : produto.controlePorCaixa && produto.temMovimentacao && limites.minimoEstoque != null && <span className="ml-auto"><Pill tone="green">Acima do mínimo</Pill></span>}
+        </div>
+        <div className={`estoque-ficha-resumo${produto.controlePorCaixa ? " estoque-ficha-resumo-caixas" : ""}`}>
           <div className="produto-ficha-disponivel" data-ancora="saldo">
-            <span className="text-sm text-muted-foreground">Disponível</span>
-            <p className="estoque-ficha-saldo tabular-nums">{formatarQuantidade(saldo)} {unidade}</p>
-            <EquivalenciaSaldo saldo={saldo} embalagem={embalagem} className="produto-ficha-equivalencia" tamanhoIcone={16} />
+            <span className="text-sm text-muted-foreground">{caixas == null ? "Disponível" : "Caixas disponíveis"}</span>
+            {semAbertura ? <p className="mt-1 font-semibold">Sem saldo inicial</p> : <p className="estoque-ficha-saldo tabular-nums">{caixas == null ? `${formatarQuantidade(saldo)} ${unidade}` : rotuloCaixas(caixas)}</p>}
+            {caixas == null ? <EquivalenciaSaldo saldo={saldo} embalagem={embalagem} className="produto-ficha-equivalencia" tamanhoIcone={16} />
+              : !semAbertura && fatorCaixa && produto.unidade !== "CX" && <p className="text-sm text-muted-foreground">Saldo de {formatarQuantidade(saldo)} {unidade} · {formatarQuantidade(fatorCaixa)} {unidade} por caixa</p>}
           </div>
           <dl className="estoque-ficha-dados">
+            {limites.minimoEstoque != null && <div><dt>Estoque mínimo</dt><dd>{formatarQuantidadeReposicao(limites.minimoEstoque, limites)}</dd></div>}
+            {limites.avisoReposicao != null && <div><dt>Aviso de reposição</dt><dd>Até {formatarQuantidadeReposicao(limites.avisoReposicao, limites)}</dd></div>}
             {produto.custoMedio != null && <><div><dt>Valor em estoque</dt><dd>{brl(produto.valor ?? 0)}</dd></div><div><dt>Custo médio</dt><dd>{brl(produto.custoMedio)}<small>por {unidade}</small></dd></div></>}
           </dl>
         </div>

@@ -51,8 +51,15 @@ export interface SaldoDTO { usoGenetico?: boolean; usoSanitario?: boolean; usoNu
   /** Média ponderada das entradas valorizadas no sítio; null sem base (nenhuma compra/inventário com valor). */
   custoMedio: number | null;
   /** saldo × custoMedio (0 quando custoMedio é null). */
-  valor: number | null; minimoEstoque: number | null; abaixoMinimo: boolean; }
-export type OrigemMovimento = "COMPRA" | "CONSUMO_DIRETO" | "TRANSFERENCIA" | "PRODUCAO" | "DEVOLUCAO" | "BONIFICACAO" | "INVENTARIO_INICIAL" | "PERDA" | "AJUSTE_INVENTARIO" | "APLICACAO" | "SANIDADE" | "NUTRICAO" | "IDENTIFICACAO_PARTIDA" | "REPRODUCAO" | "RETIRADA_LEITE" | "RECLASSIFICACAO_EMBALAGEM";
+  valor: number | null; minimoEstoque: number | null; abaixoMinimo: boolean;
+  apresentacao?: string | null;
+  controlePorCaixa?: boolean;
+  avisoReposicao?: number | null;
+  fatorCaixa?: string | null;
+  temMovimentacao?: boolean;
+  porSitioReposicao?: { propriedadeId: number; saldo: number }[];
+}
+export type OrigemMovimento = "COMPRA" | "CONSUMO_DIRETO" | "TRANSFERENCIA" | "PRODUCAO" | "DEVOLUCAO" | "BONIFICACAO" | "INVENTARIO_INICIAL" | "PERDA" | "AJUSTE_INVENTARIO" | "APLICACAO" | "SANIDADE" | "NUTRICAO" | "IDENTIFICACAO_PARTIDA" | "REPRODUCAO" | "RETIRADA_LEITE" | "RECLASSIFICACAO_EMBALAGEM" | "RETIRADA_CAIXA";
 export type VinculoMovimento =
   | { tipo: "TENTATIVA_REPRODUTIVA"; id: string; animalId: string }
   | { tipo: "APLICACAO_SANITARIA"; id: string; animalId: string }
@@ -60,6 +67,7 @@ export type VinculoMovimento =
   | { tipo: "FECHAMENTO_NUTRICIONAL"; id: string; loteId: string };
 export interface MovimentoDTO { id: string; propriedadeId?: number | null; seq: number; produtoId: string; produto: string; materialGeneticoId: string | null; centrosCusto: { id: string; nome: string }[]; tipo: "ENTRADA" | "SAIDA" | "AJUSTE"; origem: OrigemMovimento; status: "CONFIRMADO" | "REVERTIDO"; reversaoDeId: string | null; data: string; quantidade: number; custoUnitario: number | null; valorTotal: number | null; fornecedor: string | null; observacao: string | null;
   estorno?: { id: string } | null;
+  retiradaCaixa?: { quantidadeCaixas: number; fatorCaixa: string; saldoAnterior: string; saldo: string } | null;
   partidas?: { partidaId: string; codigo: string; validade: string | null; quantidade: string }[];
   /** Operação financeira de origem (compra, ajuste, inventário…); null nas saídas automáticas. */
   operacaoId: string | null;
@@ -69,6 +77,23 @@ export interface MovimentoDTO { id: string; propriedadeId?: number | null; seq: 
 /** `produtoId` ou `produtoCatalogoId` (adotado ao confirmar; `categoriaId` só junto do catálogo) — nunca os dois. */
 export interface MovimentoInput { produtoId?: string; produtoCatalogoId?: string; categoriaId?: string; tipo: "AJUSTE"; data: string; quantidade: number; custoUnitario?: number; observacao?: string; centroCustoId?: string; }
 export interface MovimentoResult { id: string; operacaoId: string; }
+export type RetiradaCaixasInput = {
+  produtoId: string;
+  quantidadeCaixas: number;
+  fatorCaixaConferido: string;
+  chaveIdempotencia: string;
+  propriedadeId?: number;
+  partidas?: { partidaId: string; quantidade: number; cienciaValidadeDesconhecida?: boolean }[];
+};
+export type RetiradaCaixasDTO = {
+  movimentoId: string;
+  quantidadeCaixas: number;
+  quantidadeEstoque: string;
+  saldoAnterior: string;
+  saldo: string;
+};
+export const registrarRetiradaCaixas = (input: RetiradaCaixasInput) =>
+  req<RetiradaCaixasDTO>("/estoque/retiradas-caixas", { method: "POST", body: JSON.stringify(input) }, input.propriedadeId ?? null);
 
 export const listarSaldos = (f?: { centroCustoId?: string; propriedadeId?: number | null }) => req<SaldoDTO[]>(`/estoque/saldos${qs(f?.centroCustoId ? { centroCustoId: f.centroCustoId } : undefined)}`, undefined, f?.propriedadeId);
 export type FiltroMovimentos = {
@@ -120,7 +145,7 @@ export interface ProdutoInput {
   restaurarNome?: true;
   restaurarApresentacao?: true;
   // Categoria obrigatória para classificação financeira. Se o produto entra no estoque quem decide é a operação.
-  minimoEstoque?: number | null; ativo?: boolean; categoriaId: string; centroCustoIds?: string[]; fornecedorIds?: string[];
+  minimoEstoque?: number | null; controlePorCaixa?: boolean; avisoReposicao?: number | null; ativo?: boolean; categoriaId: string; centroCustoIds?: string[]; fornecedorIds?: string[];
   perfilSanitario?: { carenciaLeiteHoras: number | null; carenciaCarneHoras: number | null; viaPadrao?: string | null; referenciaTecnica?: string | null; orientacaoUso?: string | null; tipoAplicacaoId?: string | null };
   perfilNutricional?: { materiaSecaPercentual: number | null };
 }
@@ -149,6 +174,7 @@ export const editarProduto = (id: string, p: Partial<ProdutoInput>) => req<Produ
 
 export type ProdutoEstoqueDTO = ProdutoDTO & {
   saldo: string; custoMedio: string | null; valor: string | null; propriedadeId: number | null; totalLotes: number; lotesComSaldo: number;
+  temMovimentacao?: boolean;
   produtoAnteriorEmbalagem?: { id: string; nome: string } | null;
   sucessorEmbalagem?: { id: string; nome: string } | null;
 };
@@ -156,10 +182,10 @@ export type LoteProdutoDTO = import("../pecuaria/rebanho/nutricao/api").PartidaN
 export type PaginaLotesProduto = { itens: LoteProdutoDTO[]; total: number; pagina: number; porPagina: number };
 export type OrigemProdutoDTO = { id: string; movimentoId: string; seq: number; data: string; propriedadeId: number | null; origem: OrigemMovimento; status: string; quantidade: string; quantidadeMovimento?: string; custoUnitario: string | null; valorTotal: string | null; valorTotalMovimento?: string | null; fornecedor: string | null; fornecedorId: string | null; operacaoId: string | null; operacaoNumero: number | null; partidas: Array<{ partidaId: string; lotePrincipalId: string; nome: string; codigo: string; validade: string | null; quantidade: string }> };
 export type PaginaOrigensProduto = { itens: OrigemProdutoDTO[]; total: number; pagina: number; porPagina: number };
-export const obterProdutoEstoque = (id: string, propriedadeId?: number) => req<ProdutoEstoqueDTO>(`/estoque/produtos/${id}`, undefined, propriedadeId ?? null);
+export const obterProdutoEstoque = (id: string, propriedadeId?: number) => req<ProdutoEstoqueDTO>(`/estoque/produtos/${id}`, { cache: "no-store" }, propriedadeId ?? null);
 export const listarLotesProduto = (id: string, filtros: { propriedadeId?: number; pagina?: number; porPagina?: number }) => req<PaginaLotesProduto>(`/estoque/produtos/${id}/lotes${qs(filtros)}`, undefined, filtros.propriedadeId ?? null);
 export const listarOrigensProduto = (id: string, filtros: { propriedadeId?: number; partidaId?: string; pagina?: number; porPagina?: number }) => req<PaginaOrigensProduto>(`/estoque/produtos/${id}/origens${qs(filtros)}`, undefined, filtros.propriedadeId ?? null);
-export const listarMovimentosProduto = (id: string, filtros: { propriedadeId?: number; partidaId?: string; tipo?: MovimentoDTO["tipo"]; origem?: string; q?: string; de?: string; ate?: string; pagina?: number; porPagina?: number }) => req<PaginaMovimentos>(`/estoque/produtos/${id}/movimentos${qs(filtros)}`, undefined, filtros.propriedadeId ?? null);
+export const listarMovimentosProduto = (id: string, filtros: { propriedadeId?: number; partidaId?: string; tipo?: MovimentoDTO["tipo"]; origem?: string; q?: string; de?: string; ate?: string; pagina?: number; porPagina?: number }) => req<PaginaMovimentos>(`/estoque/produtos/${id}/movimentos${qs(filtros)}`, { cache: "no-store" }, filtros.propriedadeId ?? null);
 export const renomearLoteProduto = (id: string, nome: string) => req<LoteProdutoDTO>(`/estoque/partidas/${id}`, { method: "PATCH", body: JSON.stringify({ nome }) });
 export const previaLoteProduto = (id: string, validade: string | null) => req<{ existente: LoteProdutoDTO | null }>(`/estoque/produtos/${id}/lotes/previa${qs({ validade: validade ?? "nao-informada" })}`, undefined, null);
 

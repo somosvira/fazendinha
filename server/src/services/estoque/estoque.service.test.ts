@@ -309,10 +309,12 @@ describe("produtoTemEstoque / produtosComEstoque", () => {
 });
 
 describe("listarSaldos", () => {
-  it("lista só produtos ativos com algum movimento no sítio (sem filtro de estocável)", async () => {
+  it("lista ativos com movimento no sítio ou configuração explícita de reposição", async () => {
     mocks.produtoFindMany.mockResolvedValue([]);
     await listarSaldos({ propriedadeId: 2 });
-    expect(mocks.produtoFindMany.mock.calls[0][0].where).toEqual({ ativo: true, movimentos: { some: { propriedadeId: 2 } } });
+    expect(mocks.produtoFindMany.mock.calls[0][0].where).toEqual({ ativo: true, OR: [
+      { movimentos: { some: { propriedadeId: 2 } } }, { servico: false, OR: [{ controlePorCaixa: true }, { avisoReposicao: { not: null } }] },
+    ] });
     expect(mocks.produtoFindMany.mock.calls[0][0].include.movimentos.where).toEqual({ status: { in: ["CONFIRMADO", "REVERTIDO"] }, propriedadeId: 2 });
   });
 
@@ -330,7 +332,7 @@ describe("listarSaldos", () => {
     mocks.produtoFindMany.mockResolvedValue([]);
     await listarSaldos({ propriedadeId: 1 });
     const principal = { OR: [{ propriedadeId: 1 }, { propriedadeId: null }] };
-    expect(mocks.produtoFindMany.mock.calls[0][0].where).toEqual({ ativo: true, movimentos: { some: principal } });
+    expect(mocks.produtoFindMany.mock.calls[0][0].where.OR).toContainEqual({ movimentos: { some: principal } });
     expect(mocks.produtoFindMany.mock.calls[0][0].include.movimentos.where).toEqual({ status: { in: ["CONFIRMADO", "REVERTIDO"] }, ...principal });
   });
 
@@ -342,6 +344,16 @@ describe("listarSaldos", () => {
 
   const mov = (tipo: string, quantidade: string, valorTotal: string) => ({ tipo, quantidade: new Prisma.Decimal(quantidade), valorTotal: new Prisma.Decimal(valorTotal), data: new Date("2026-01-10") });
   const produtoMl = (movimentos: unknown[], materialGenetico: { id: string } | null = null) => ({ id: uid(3), nome: "Ivermectina", unidade: "ML", minimoEstoque: null, categoria: null, centrosCusto: [], materialGenetico, movimentos });
+
+  it("distingue produto em caixa sem abertura de saldo que chegou a zero, inclusive no consolidado por sítio", async () => {
+    const cx = { unidade: "CX", controlePorCaixa: true, minimoEstoque: new Prisma.Decimal(2), avisoReposicao: new Prisma.Decimal(3) };
+    const semAbertura = { ...produtoMl([]), ...cx };
+    const zerado = { ...produtoMl([{ ...mov("ENTRADA", "2", "40"), propriedadeId: null }, { ...mov("SAIDA", "2", "40"), propriedadeId: 1 }]), ...cx, id: uid(5) };
+    mocks.produtoFindMany.mockResolvedValue([semAbertura, zerado]);
+    const [abertura, contado] = await listarSaldos({ propriedadeId: null });
+    expect(abertura).toMatchObject({ saldo: 0, fatorCaixa: "1", controlePorCaixa: true, avisoReposicao: 3, temMovimentacao: false, abaixoMinimo: false, porSitioReposicao: [] });
+    expect(contado).toMatchObject({ saldo: 0, fatorCaixa: "1", temMovimentacao: true, abaixoMinimo: true, porSitioReposicao: [{ propriedadeId: 1, saldo: 0 }] });
+  });
 
   it("traz a embalagem de contagem resolvida como a compra usa, sem tocar no saldo", async () => {
     const soro = { ...produtoMl([mov("ENTRADA", "4", "36"), mov("SAIDA", "0.25", "2.25")]), id: uid(3), nome: "Soro", unidade: "L", apresentacao: "Frasco de 1 L", produtoCatalogo: null };

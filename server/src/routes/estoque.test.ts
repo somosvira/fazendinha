@@ -6,6 +6,7 @@ import { uid } from "../lib/uid.fixture.js";
 const mocks = vi.hoisted(() => ({
   listarSaldos: vi.fn(),
   ajustarContagem: vi.fn(),
+  registrarRetiradaCaixa: vi.fn(),
   listarMovimentos: vi.fn(),
   registrarMovimento: vi.fn(),
   escrita: vi.fn(),
@@ -22,11 +23,13 @@ const mocks = vi.hoisted(() => ({
   listarPartidas: vi.fn(),
   obterConfiguracaoEstoque: vi.fn(),
   alterarConfiguracaoEstoque: vi.fn(),
+  modoEstoque: vi.fn(),
 }));
 vi.mock("../services/estoque/configuracao.js", async original => ({
   ...await original<typeof import("../services/estoque/configuracao.js")>(),
   obterConfiguracaoEstoque: mocks.obterConfiguracaoEstoque,
   alterarConfiguracaoEstoque: mocks.alterarConfiguracaoEstoque,
+  modoEstoque: mocks.modoEstoque,
 }));
 vi.mock("../services/estoque/partidas.js", async (importOriginal) => ({ ...(await importOriginal<typeof import("../services/estoque/partidas.js")>()), listarPartidas: mocks.listarPartidas }));
 
@@ -41,7 +44,12 @@ vi.mock("../services/estoque/estoque.js", async (importOriginal) => {
     obterCustoMedio: mocks.obterCustoMedio,
   };
 });
-vi.mock("../services/propriedade.js", () => ({ resolverEscopoLeitura: mocks.leitura, resolverEscopoEscrita: mocks.escrita }));
+vi.mock("../services/propriedade.js", async original => ({
+  ...await original<typeof import("../services/propriedade.js")>(), resolverEscopoLeitura: mocks.leitura, resolverEscopoEscrita: mocks.escrita,
+}));
+vi.mock("../services/estoque/retiradas-caixa.js", async original => ({
+  ...await original<typeof import("../services/estoque/retiradas-caixa.js")>(), registrarRetiradaCaixa: mocks.registrarRetiradaCaixa,
+}));
 vi.mock("../services/estoque/produtos.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("../services/estoque/produtos.js")>();
   return {
@@ -62,6 +70,7 @@ vi.mock("../services/financeiro/parceiros.js", () => ({ listarParceiros: mocks.l
 import { estoqueRouter } from "./estoque.js";
 import { exigeQualquerArea } from "../middleware/permissao.js";
 import { ConfiguracaoEstoqueConflito } from "../services/estoque/configuracao.js";
+import { PropriedadeError } from "../services/propriedade.js";
 
 const base = { id: 7, nome: "Peão", email: "p@x", papel: "OPERADOR", abas: [], areas: ["pecuaria"], status: "ATIVO", dono: false };
 const semLancar = { ...base, areas: ["pecuaria", "financeiro"], flags: ["verValores"] };
@@ -83,16 +92,19 @@ const json = { "content-type": "application/json" };
 const escritas = [
   { nome: "POST /estoque/ajustes", req: () => ["/estoque/ajustes", { method: "POST", headers: json, body: JSON.stringify({ produtoId: uid(1), quantidadeContada: 5, saldoEsperado: 10, observacao: "Contagem física" }) }] as const, svc: mocks.ajustarContagem },
   { nome: "POST /estoque/movimentos", req: () => ["/estoque/movimentos", { method: "POST", headers: json, body: JSON.stringify({ produtoId: uid(1), tipo: "AJUSTE", data: ontem, quantidade: -2, observacao: "Ajuste conferido" }) }] as const, svc: mocks.registrarMovimento },
+  { nome: "POST /estoque/retiradas-caixas", req: () => ["/estoque/retiradas-caixas", { method: "POST", headers: json, body: JSON.stringify({ produtoId: uid(1), quantidadeCaixas: 2, fatorCaixaConferido: "1", chaveIdempotencia: uid(2) }) }] as const, svc: mocks.registrarRetiradaCaixa },
 ];
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.leitura.mockResolvedValue(3);
   mocks.escrita.mockResolvedValue(3);
+  mocks.modoEstoque.mockResolvedValue("POR_SITIO");
   mocks.listarSaldos.mockResolvedValue([]);
   mocks.listarMovimentos.mockResolvedValue({ itens: [], total: 0 });
   mocks.ajustarContagem.mockResolvedValue({ id: uid(1), operacaoId: uid(2) });
   mocks.registrarMovimento.mockResolvedValue({ id: uid(1), operacaoId: uid(2) });
+  mocks.registrarRetiradaCaixa.mockResolvedValue({ movimentoId: uid(6), quantidadeCaixas: 2, quantidadeEstoque: "2", saldoAnterior: "3", saldo: "1" });
   mocks.listarProdutos.mockResolvedValue([]);
   mocks.criarProduto.mockResolvedValue({ id: uid(1) });
   mocks.atualizarProduto.mockResolvedValue({ id: uid(1) });
@@ -100,6 +112,35 @@ beforeEach(() => {
   mocks.listarCentrosCusto.mockResolvedValue([]);
   mocks.listarParceiros.mockResolvedValue([]);
   mocks.obterCustoMedio.mockResolvedValue(null);
+});
+
+it("retirada devolve apenas o recibo físico e usa o sítio resolvido, inclusive para operador sem valores", async () => {
+  const [, pedido] = escritas[2].req();
+  const resposta = await appCom(comLancar).request("/estoque/retiradas-caixas", pedido);
+  expect(resposta.status).toBe(201);
+  expect(await resposta.json()).toEqual({ movimentoId: uid(6), quantidadeCaixas: 2, quantidadeEstoque: "2", saldoAnterior: "3", saldo: "1" });
+  expect(mocks.registrarRetiradaCaixa).toHaveBeenCalledWith({ ...JSON.parse(pedido.body), propriedadeId: 3 }, 7);
+});
+
+it("a rota genérica de movimentos continua recusando saídas", async () => {
+  const resposta = await appCom(comLancar).request("/estoque/movimentos", { method: "POST", headers: json,
+    body: JSON.stringify({ produtoId: uid(1), tipo: "SAIDA", origem: "RETIRADA_CAIXA", data: ontem, quantidade: 2, observacao: "Retirada de caixas" }) });
+  expect(resposta.status).toBe(400);
+  expect(mocks.registrarMovimento).not.toHaveBeenCalled();
+  expect(mocks.registrarRetiradaCaixa).not.toHaveBeenCalled();
+});
+
+it("valida o sítio no modo por sítio e usa a preferência de sítio ativo no modo único", async () => {
+  const [url, pedido] = escritas[2].req();
+  mocks.escrita.mockRejectedValueOnce(new PropriedadeError("ESCOPO_INVALIDO", "Escolha um sítio antes de registrar."));
+  const recusada = await appCom(comLancar).request(url, pedido);
+  expect(recusada.status).toBe(422);
+  expect(await recusada.json()).toMatchObject({ code: "ESCOPO_INVALIDO", campo: "propriedadeId" });
+  expect(mocks.registrarRetiradaCaixa).not.toHaveBeenCalled();
+
+  mocks.modoEstoque.mockResolvedValueOnce("UNICO");
+  expect((await appCom(comLancar).request(url, pedido)).status).toBe(201);
+  expect(mocks.escrita.mock.calls.at(-1)?.slice(1)).toEqual([undefined, "PREFERIR_ATIVO"]);
 });
 
 describe("/estoque/configuracao", () => {

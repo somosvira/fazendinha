@@ -18,12 +18,13 @@ import { buscaProdutosSchema, consultaCatalogoProdutosSchema } from "../services
 import * as partidasSvc from "../services/estoque/partidas.js";
 import * as fichaSvc from "../services/estoque/ficha-produto.js";
 import { transferirEstoque } from "../services/estoque/transferencias.js";
+import { registrarRetiradaCaixa, retiradaCaixaSchema } from "../services/estoque/retiradas-caixa.js";
 import { perdaEstoqueSchema, transferenciaEstoqueSchema } from "../services/estoque/transferencias.schemas.js";
 import { produtoSchema, patchProdutoSchema, produtosQuerySchema, tiposAplicacaoProdutoQuerySchema } from "../services/estoque/produtos.schemas.js";
 import * as refSvc from "../services/estoque/referencias.js";
 import { listarParceiros } from "../services/financeiro/parceiros.js";
 import { FinanceiroError } from "../services/financeiro/regras.js";
-import { resolverEscopoLeitura, resolverEscopoEscrita } from "../services/propriedade.js";
+import { PropriedadeError, resolverEscopoLeitura, resolverEscopoEscrita } from "../services/propriedade.js";
 import { exigePermissao, getUsuario } from "../middleware/permissao.js";
 import { apresentarValores, valoresMovimentoEstoque } from "../services/financeiro/visibilidade.js";
 import { temArea, temPermissao } from "../services/auth/papeis.js";
@@ -177,6 +178,17 @@ export const estoqueRouter = new Hono()
       if (propriedadeId == null) throw new svc.EstoqueError("VALIDACAO", "Selecione uma fazenda para ajustar o estoque.");
       return c.json(await svc.ajustarContagem({ ...input, propriedadeId, usuarioId: usuarioId(c) }), 201);
     } catch (e) { const { status, body } = fail(e); return c.json(body, status); }
+  })
+  .post("/estoque/retiradas-caixas", exigePermissao("lancar"), validarProduto(retiradaCaixaSchema), async (c) => {
+    try {
+      const input = c.req.valid("json");
+      const propriedadeId = await sitioGravacaoEstoque(c, input.propriedadeId);
+      return c.json(await registrarRetiradaCaixa({ ...input, propriedadeId }, usuarioId(c)), 201);
+    } catch (erro) {
+      if (erro instanceof PropriedadeError) return c.json({ error: erro.message, code: erro.code, campo: "propriedadeId" }, 422);
+      const f = fail(erro);
+      return c.json(f.body, f.body.code === "VALIDACAO" ? 422 : f.status);
+    }
   })
   .post("/estoque/movimentos", exigePermissao("lancar"), zValidator("json", svc.movimentoSchema), async (c) => {
     try {

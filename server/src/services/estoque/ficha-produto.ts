@@ -20,7 +20,7 @@ export async function detalheProduto(produtoId: string, propriedadeId: number | 
   const custo = conhecido ? custoMedioDaBase(base) : null;
   const dto = produtoDTO(produto);
   return { ...dto, fornecedores: dto.fornecedores.map((f) => ({ ...f, id: financeiro ? f.id : null })), propriedadeId,
-    saldo: saldo.toString(), custoMedio: custo?.toString() ?? null,
+    saldo: saldo.toString(), temMovimentacao: movimentos.length > 0, custoMedio: custo?.toString() ?? null,
     valor: verValores ? (conhecido ? base.valor.toString() : saldo.isZero() ? "0" : null) : null,
     estadoValor: !verValores ? "OCULTO" : conhecido || saldo.isZero() ? "CONHECIDO" : "DESCONHECIDO",
     totalLotes: lotes.length, lotesComSaldo: lotes.filter((l) => new Prisma.Decimal(l.saldo).gt(0)).length };

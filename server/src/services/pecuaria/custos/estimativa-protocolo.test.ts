@@ -35,6 +35,7 @@ function preparar(parametros: Prisma.JsonValue, tipo:"APLICACAO"|"TENTATIVA"|"MA
     conteudoEmbalagem: null, unidadeConteudoEmbalagem: null, rotuloEmbalagem: null, produtoAnteriorEmbalagemId: null, catalogoOriginalEmbalagemId: null,
     id: "produto", nome: "Produto da fixture", unidade: "ML", ativo: true, categoriaId: null,
     usoGenetico: false, usoSanitario: true, usoNutricional: false, rastrearPartidas: false, minimoEstoque: null,
+    controlePorCaixa: false, avisoReposicao: null,
     createdAt: instante, updatedAt: instante,
   } satisfies Produto;
   vi.spyOn(prisma.tarefaProtocolo,"findMany").mockResolvedValue([tarefa]);

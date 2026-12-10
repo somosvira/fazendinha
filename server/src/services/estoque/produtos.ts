@@ -9,7 +9,7 @@ import { CATEGORIA_OBRIGATORIA, type ProdutoInput, type ProdutoPatchInput } from
 import { travarUsosProduto } from "./usos.js";
 import { travarValorizacaoTx } from "./valorizacao.js";
 import { camposEfetivos, efeitoNomePatch, nomeCompletoCatalogo } from "./produtos-catalogo.calc.js";
-import { conteudoEmbalagemSchema, embalagemConferidaSchema, embalagemDTO, resolverEmbalagemProduto } from "./embalagem.js";
+import { conteudoEmbalagemSchema, embalagemConferidaSchema, embalagemDTO, resolverEmbalagemProduto, resolverFatorCaixa } from "./embalagem.js";
 
 const incluirCatalogoProduto = {
   include: {
@@ -79,6 +79,9 @@ export function produtoDTO(produto: Prisma.ProdutoGetPayload<{ include: typeof i
     nome: produto.nome,
     unidade: produto.unidade,
     minimoEstoque: produto.minimoEstoque != null ? produto.minimoEstoque.toString() : null,
+    avisoReposicao: produto.avisoReposicao?.toString() ?? null,
+    controlePorCaixa: produto.controlePorCaixa === true,
+    fatorCaixa: resolverFatorCaixa(produto)?.toString() ?? null,
     categoriaId: produto.categoriaId ?? null,
     categoriaNome: produto.categoria?.nome ?? null,
     usoGenetico: produto.usoGenetico,
@@ -235,22 +238,56 @@ function validarCadastroEmbalagem(servico: boolean, produto: ProdutoPatchInput, 
     throw new FinanceiroError("VALIDACAO", "O conteúdo da embalagem precisa ser compatível com a unidade e a precisão de estoque do produto.", "unidadeConteudoEmbalagem");
 }
 
+function validarReposicaoProduto(
+  servico: boolean,
+  produto: ProdutoPatchInput,
+  referencia: Parameters<typeof resolverFatorCaixa>[0]["produtoCatalogo"],
+  anterior?: Prisma.ProdutoGetPayload<{ include: typeof includeProduto }>,
+) {
+  const controlePorCaixa = produto.controlePorCaixa ?? anterior?.controlePorCaixa ?? false;
+  const aviso = produto.avisoReposicao === undefined ? anterior?.avisoReposicao : produto.avisoReposicao;
+  const minimo = produto.minimoEstoque === undefined ? anterior?.minimoEstoque : produto.minimoEstoque;
+  if (aviso != null && servico) {
+    throw new FinanceiroError("VALIDACAO", "O aviso de reposição exige um produto físico.", "avisoReposicao");
+  }
+  if (aviso != null && minimo != null && new Prisma.Decimal(aviso).lt(new Prisma.Decimal(minimo).toDecimalPlaces(2))) {
+    throw new FinanceiroError("VALIDACAO", "O aviso de reposição deve ser igual ou maior que o estoque mínimo.", "avisoReposicao");
+  }
+  if (!controlePorCaixa) return;
+  const conteudo = produto.conteudoEmbalagem === undefined ? anterior?.conteudoEmbalagem : produto.conteudoEmbalagem;
+  const fator = resolverFatorCaixa({
+    servico,
+    unidade: produto.unidade ?? anterior?.unidade ?? "UN",
+    apresentacao: produto.apresentacao === undefined ? anterior?.apresentacao : produto.apresentacao,
+    conteudoEmbalagem: conteudo == null ? null : new Prisma.Decimal(conteudo),
+    unidadeConteudoEmbalagem: produto.unidadeConteudoEmbalagem === undefined ? anterior?.unidadeConteudoEmbalagem : produto.unidadeConteudoEmbalagem,
+    rotuloEmbalagem: produto.rotuloEmbalagem === undefined ? anterior?.rotuloEmbalagem : produto.rotuloEmbalagem,
+    produtoCatalogo: referencia,
+  });
+  if (fator == null) {
+    throw new FinanceiroError("VALIDACAO", "Para controlar por caixa, use a unidade Caixa ou configure o conteúdo e a unidade de uma embalagem com o rótulo Caixa.", "controlePorCaixa");
+  }
+}
+
 /** Cria o produto dentro de uma transação já aberta (ex.: material genético cria o produto junto). */
 export async function criarProdutoTx(tx: Prisma.TransactionClient, input: ProdutoInput, usuarioId?: number | null) {
   const { produtoCatalogoId, ...campos } = input;
   const { fornecedorIds = [], centroCustoIds = [], perfilSanitario, perfilNutricional, produto } = separarRelacoes(campos);
   let nomeAlterado = false;
   let servico = false;
+  let referencia: Parameters<typeof resolverFatorCaixa>[0]["produtoCatalogo"];
   if (produtoCatalogoId) {
     await tx.$queryRaw`SELECT "id" FROM public."ProdutoCatalogo" WHERE "id" = ${produtoCatalogoId}::uuid FOR SHARE`;
-    const referencia = await tx.produtoCatalogo.findUnique({ where: { id: produtoCatalogoId } });
-    if (!referencia?.ativo) throw new FinanceiroError("VALIDACAO", "Selecione uma referência ativa do catálogo", "produtoCatalogoId");
+    const item = await tx.produtoCatalogo.findUnique({ where: { id: produtoCatalogoId } });
+    if (!item?.ativo) throw new FinanceiroError("VALIDACAO", "Selecione uma referência ativa do catálogo", "produtoCatalogoId");
     if (await tx.produto.findUnique({ where: { produtoCatalogoId } })) throw new FinanceiroError("CONFLITO", "Esta referência já foi adotada. Consulte o produto existente.", "produtoCatalogoId");
-    servico = referencia.servico;
-    nomeAlterado = input.nome !== nomeCompletoCatalogo(referencia);
+    referencia = item;
+    servico = item.servico;
+    nomeAlterado = input.nome !== nomeCompletoCatalogo(item);
   }
   validarCadastroServico(servico, produto);
   validarCadastroEmbalagem(servico, produto);
+  validarReposicaoProduto(servico, produto, referencia);
   if (produto.categoriaId == null) throw new FinanceiroError("VALIDACAO", CATEGORIA_OBRIGATORIA, "categoriaId");
   if (produto.categoriaId) await tx.$queryRaw`SELECT "id" FROM public."Categoria" WHERE "id" = ${produto.categoriaId} FOR SHARE`;
   if (!await tx.categoria.findFirst({ where: { id: produto.categoriaId, ativo: true }, select: { id: true } })) throw new FinanceiroError("VALIDACAO", "Selecione uma categoria ativa", "categoriaId");
@@ -282,7 +319,7 @@ export async function criarProdutoTx(tx: Prisma.TransactionClient, input: Produt
 export async function atualizarProduto(id: string, input: ProdutoPatchInput, usuarioId?: number | null) {
   try {
     return await prisma.$transaction(async (tx) => {
-      if (input.materialGeneticoId !== undefined || input.unidade !== undefined || input.apresentacao !== undefined || input.restaurarApresentacao ||
+      if (input.materialGeneticoId !== undefined || input.unidade !== undefined || input.apresentacao !== undefined || input.restaurarApresentacao || input.controlePorCaixa !== undefined || input.ativo !== undefined ||
           input.conteudoEmbalagem !== undefined || input.unidadeConteudoEmbalagem !== undefined || input.rotuloEmbalagem !== undefined) {
         await travarValorizacaoTx(tx, [id]);
       }
@@ -310,6 +347,7 @@ export async function atualizarProduto(id: string, input: ProdutoPatchInput, usu
       }
       validarCadastroServico(anterior.servico, produto);
       validarCadastroEmbalagem(anterior.servico, produto, anterior);
+      validarReposicaoProduto(anterior.servico, produto, anterior.produtoCatalogo, anterior);
       await validarCatalogosProduto(tx, produto, anterior);
       const materialAnterior = anterior.materialGeneticoId ?? anterior.materialGeneticoLegado?.id ?? null;
       const materialId = produto.materialGeneticoId === undefined ? materialAnterior : produto.materialGeneticoId;

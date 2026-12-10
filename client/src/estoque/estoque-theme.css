@@ -39,6 +39,13 @@
 .estoque-resumo-alerta[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: 2px; }
 .estoque-resumo-negativo { color: var(--destructive); background: var(--fin-danger-bg); border-color: var(--campo-atraso-linha); }
 .estoque-consulta-abas > [role="tablist"] { max-width: 100%; overflow-x: auto; }
+@media (max-width: 900px) {
+  /* A rolagem da faixa revela a aba ativa; o último rótulo deve ficar legível até a borda. */
+  :root .app-main .estoque-consulta-abas > [role="tablist"].abas-pasta:has(> [role="tab"]:last-child[aria-selected="true"]) {
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+}
 .estoque-consulta-abas { min-width: 0; gap: 0; }
 .estoque-consulta-abas > [data-slot="tabs-content"] { min-width: 0; }
 .estoque-consulta-abas > [data-slot="tabs-content"][hidden] { display: none; }

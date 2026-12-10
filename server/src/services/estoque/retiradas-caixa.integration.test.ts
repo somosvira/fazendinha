@@ -1,0 +1,79 @@
+import { randomUUID } from "node:crypto";
+import { afterEach, describe, expect, it } from "vitest";
+import { prisma } from "../../db.js";
+import { exigirBancoIntegracaoPecuaria } from "../../lib/banco-pecuaria-integration.fixture.js";
+import { criarEntradaValorizadaFixture, limparMovimentosValorizadosFixtureTx } from "../../test/estoque-valorizado.fixture.js";
+import { listarMovimentos } from "./estoque.js";
+import { registrarRetiradaCaixa } from "./retiradas-caixa.js";
+import { transacaoEstoque } from "./transacao.js";
+
+const comBanco = process.env.PECUARIA_DB_INTEGRATION === "1" ? describe : describe.skip;
+const produtos: string[] = [];
+const sitios: number[] = [];
+
+async function prepararSaldo(quantidadeEstoque: string, custo: string, valor: string) {
+  exigirBancoIntegracaoPecuaria();
+  const produto = await prisma.produto.create({ data: {
+    nome: `Retirada por caixa ${randomUUID()}`, unidade: "UN", controlePorCaixa: true,
+    conteudoEmbalagem: 100, unidadeConteudoEmbalagem: "UN", rotuloEmbalagem: "Caixa",
+  } });
+  produtos.push(produto.id);
+  const sitio = await prisma.propriedade.create({ data: { nome: `Sítio retirada ${randomUUID()}` } });
+  sitios.push(sitio.id);
+  await criarEntradaValorizadaFixture({ data: { produtoId: produto.id, propriedadeId: sitio.id, tipo: "ENTRADA", origem: "INVENTARIO_INICIAL",
+    data: new Date("2026-01-01"), quantidade: quantidadeEstoque, custoUnitario: custo, valorTotal: valor } });
+  return { produtoId: produto.id, propriedadeId: sitio.id, quantidadeCaixas: 1, fatorCaixaConferido: "100", chaveIdempotencia: randomUUID() };
+}
+
+comBanco("retirada por caixa no razão", () => {
+  afterEach(async () => {
+    if (!produtos.length && !sitios.length) return;
+    await transacaoEstoque(async tx => {
+      await tx.retiradaCaixaEstoque.deleteMany({ where: { movimento: { produtoId: { in: produtos } } } });
+      await limparMovimentosValorizadosFixtureTx(tx, produtos);
+      await tx.produto.deleteMany({ where: { id: { in: produtos } } });
+      await tx.propriedade.deleteMany({ where: { id: { in: sitios } } });
+    });
+    produtos.length = 0;
+    sitios.length = 0;
+  });
+
+  it("confirma uma saída para reenvios concorrentes e mantém o recibo após alteração do fator", async () => {
+    const comando = await prepararSaldo("250.5", "2", "501");
+    const [a, b] = await Promise.all([registrarRetiradaCaixa(comando, null), registrarRetiradaCaixa(comando, null)]);
+    expect(a).toEqual(b);
+    expect(a).toMatchObject({ quantidadeCaixas: 1, quantidadeEstoque: "100", saldoAnterior: "250.5", saldo: "150.5" });
+    const movimento = await prisma.movimentoEstoque.findUniqueOrThrow({ where: { id: a.movimentoId }, include: { parcelasValorizacao: true } });
+    expect(movimento).toMatchObject({ tipo: "SAIDA", origem: "RETIRADA_CAIXA", metodoValorizacao: "FIFO_AQUISICAO_V1", operacaoId: null });
+    expect(movimento.quantidade.toString()).toBe("100");
+    expect(movimento.valorTotal?.toString()).toBe("200");
+    expect(movimento.parcelasValorizacao[0].quantidade.toString()).toBe("-100");
+    expect(await prisma.auditoriaFinanceira.count({ where: { entidade: "MovimentoEstoque", entidadeId: movimento.id, acao: "RETIRADA_CAIXA" } })).toBe(1);
+
+    await prisma.produto.update({ where: { id: comando.produtoId }, data: { conteudoEmbalagem: 50 } });
+    await expect(registrarRetiradaCaixa(comando, null)).resolves.toEqual(a);
+    const { itens } = await listarMovimentos({ movimentoId: movimento.id, propriedadeId: comando.propriedadeId });
+    expect(itens[0].retiradaCaixa).toEqual({ quantidadeCaixas: 1, fatorCaixa: "100", saldoAnterior: "250.5", saldo: "150.5" });
+  });
+
+  it("serializa chaves diferentes quando sobra somente uma caixa e não deixa gravações parciais", async () => {
+    const comando = await prepararSaldo("100", "2", "200");
+    const outro = { ...comando, chaveIdempotencia: randomUUID() };
+    const resultados = await Promise.allSettled([registrarRetiradaCaixa(comando, null), registrarRetiradaCaixa(outro, null)]);
+    expect(resultados).toEqual(expect.arrayContaining([
+      { status: "fulfilled", value: expect.objectContaining({ saldo: "0" }) },
+      { status: "rejected", reason: expect.objectContaining({ code: "CONFLITO", campo: "quantidadeCaixas" }) },
+    ]));
+    expect(await prisma.movimentoEstoque.count({ where: { produtoId: comando.produtoId, tipo: "SAIDA" } })).toBe(1);
+    expect(await prisma.retiradaCaixaEstoque.count({ where: { movimento: { produtoId: comando.produtoId } } })).toBe(1);
+  });
+
+  it("rejeita uma saída com origem de retirada por caixa e sem recibo conciliado", async () => {
+    const comando = await prepararSaldo("100", "2", "200");
+    await expect(transacaoEstoque(tx => tx.movimentoEstoque.create({ data: {
+      produtoId: comando.produtoId, propriedadeId: comando.propriedadeId, tipo: "SAIDA", origem: "RETIRADA_CAIXA",
+      data: new Date("2026-01-01"), quantidade: 100, custoUnitario: 2, valorTotal: 200,
+    } }))).rejects.toThrow(/retirada exige saída valorizada/);
+    expect(await prisma.movimentoEstoque.count({ where: { produtoId: comando.produtoId, tipo: "SAIDA" } })).toBe(0);
+  });
+});

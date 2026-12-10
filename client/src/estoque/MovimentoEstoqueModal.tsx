@@ -6,8 +6,10 @@ import { brl, dataBR, ErrorBox, Pill } from "../financeiro/financeiro-ui";
 import { LinkInterno } from "@/components/LinkInterno";
 import { EsqueletoFichaCorpo } from "../components/Esqueleto";
 import { listarMovimentos, type MovimentoDTO, type OrigemMovimento } from "./api";
+import { caixasDisponiveis, rotuloCaixas } from "./retiradaCaixas";
 
 const ORIGEM: Record<OrigemMovimento, string> = {
+  RETIRADA_CAIXA: "Retirada por caixa",
   RECLASSIFICACAO_EMBALAGEM: "Reclassificação de embalagem",
   COMPRA: "Compra", CONSUMO_DIRETO: "Consumo direto", TRANSFERENCIA: "Transferência entre sítios", PRODUCAO: "Produção", DEVOLUCAO: "Devolução",
   BONIFICACAO: "Bonificação", INVENTARIO_INICIAL: "Inventário inicial", PERDA: "Perda", AJUSTE_INVENTARIO: "Ajuste de inventário", APLICACAO: "Aplicação na lavoura",
@@ -43,6 +45,10 @@ export function MovimentoEstoqueModal({ movimentoId, propriedadeId, unidade, onF
           <div><dt className="text-xs text-ink-3">Custo unitário</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{brl(m.custoUnitario)}</dd></div>
           <div><dt className="text-xs text-ink-3">Valor total</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{brl(m.valorTotal)}</dd></div>
         </dl>
+        {m.retiradaCaixa && <dl className="grid grid-cols-2 gap-4 rounded-lg bg-muted p-3 text-sm">
+          <div><dt>Caixas antes da retirada</dt><dd className="font-semibold">{rotuloCaixas(caixasDisponiveis(m.retiradaCaixa.saldoAnterior, m.retiradaCaixa.fatorCaixa))}</dd></div>
+          <div><dt>Caixas após a retirada</dt><dd className="font-semibold">{rotuloCaixas(caixasDisponiveis(m.retiradaCaixa.saldo, m.retiradaCaixa.fatorCaixa))}</dd></div>
+        </dl>}
         <dl className="grid gap-x-6 gap-y-3 border-t border-border pt-4 text-sm sm:grid-cols-2">
           <div><dt className="text-ink-3">Situação</dt><dd className="mt-1"><Pill tone={m.status === "CONFIRMADO" ? "green" : "neutral"}>{m.status === "CONFIRMADO" ? "Confirmado" : "Revertido"}</Pill></dd></div>
           <div><dt className="text-ink-3">Origem</dt><dd className="mt-1 font-medium">{ORIGEM[m.origem] ?? m.origem}{m.operacaoNumero != null && ` · operação #${m.operacaoNumero}`}</dd></div>

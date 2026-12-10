@@ -24,3 +24,9 @@ describe("retorno financeiro", () => {
     expect(linkOperacaoFinanceira("op", valor)).toBe("/financeiro/operacoes/op");
   });
 });
+
+it("preserva o retorno do inventário para o recorte da ficha", () => {
+  const retorno = "/estoque/produtos/p1?origem=reposicao&filtro=agora&sitioProduto=2";
+  expect(validarRetornoInterno(retorno)).toBe(retorno);
+  expect(new URL(linkOperacaoFinanceira("op", retorno), "https://fazendinha.local").searchParams.get("returnTo")).toBe(retorno);
+});

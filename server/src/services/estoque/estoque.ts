@@ -17,7 +17,7 @@ import { METODO_LEITE, valoresMovimentosLeiteTx } from "./leite.js";
 import { resolverProdutoIdTx } from "./produtos-catalogo.js";
 import { refinarProdutoOuCatalogo } from "./produtos-catalogo.schemas.js";
 import { exigirEstornoForaDoPredecessorTx } from "./estorno-embalagem.js";
-import { embalagemDTO, resolverEmbalagemProduto } from "./embalagem.js";
+import { embalagemDTO, resolverEmbalagemProduto, resolverFatorCaixa, selecionarEmbalagemCatalogo } from "./embalagem.js";
 
 export class EstoqueError extends Error {
   constructor(public code: "NAO_ENCONTRADO" | "MES_FECHADO" | "ORIGEM_AUTOMATICA" | "CONFLITO" | "VALIDACAO", m: string, public campo?: string) {
@@ -230,17 +230,22 @@ export async function listarSaldos(f?:Parameters<typeof listarSaldosTx>[1]){
 }
 
 async function listarSaldosTx(db:Prisma.TransactionClient,f?: { centroCustoId?: string; propriedadeId?: number | null; uso?: keyof typeof USO_CAMPO; produtoIds?: string[]; materialGeneticoVisivel?: boolean }) {
-  // O cadastro só aparece no saldo após entrar no estoque ou na previsão.
   const propriedadeId = f?.propriedadeId ?? null;
   const modo = propriedadeId == null ? undefined : await modoEstoque(db);
   const estoque = await filtroMovimentoEstoque(db, propriedadeId, modo);
   const escopoProvisao = propriedadeId == null || modo === "UNICO" ? {} : { propriedadeId };
-  const presenca:Prisma.ProdutoWhereInput=ambienteNutricao.NUTRICAO_MENSAL_ENABLED?{OR:[{movimentos:{some:estoque}},{itensConsumoDiario:{some:{dia:{situacao:{not:"EFETIVADO"},mes:{configuracao:{modelo:"PROVISORIO"},...escopoProvisao}}}}}]}:{movimentos:{some:estoque}};
+  const presenca: Prisma.ProdutoWhereInput[] = [{ movimentos: { some: estoque } }];
+  if (ambienteNutricao.NUTRICAO_MENSAL_ENABLED) {
+    presenca.push({ itensConsumoDiario: { some: { dia: { situacao: { not: "EFETIVADO" }, mes: { configuracao: { modelo: "PROVISORIO" }, ...escopoProvisao } } } } });
+  }
+  // A configuração explícita de reposição também permite localizar a ficha para abrir o saldo.
+  if (!f?.produtoIds && !f?.uso) presenca.push({ servico: false, OR: [{ controlePorCaixa: true }, { avisoReposicao: { not: null } }] });
+  const comPresenca = presenca.length === 1 ? presenca[0] : { OR: presenca };
   const produtos = await db.produto.findMany({
     // com produtoIds, o chamador já sabe quais produtos quer: ignora ativo/uso
     where: f?.produtoIds
-      ? { id: { in: f.produtoIds }, ...presenca }
-      : { ativo: true, ...presenca, ...(f?.uso ? { [USO_CAMPO[f.uso]]: true } : {}) },
+      ? { id: { in: f.produtoIds }, ...comPresenca }
+      : { ativo: true, ...comPresenca, ...(f?.uso ? { [USO_CAMPO[f.uso]]: true } : {}) },
     orderBy: { nome: "asc" },
     include: {
       movimentos: { where: { status: statusSaldoEstoque, ...estoque } },
@@ -248,11 +253,12 @@ async function listarSaldosTx(db:Prisma.TransactionClient,f?: { centroCustoId?: 
       categoria: true,
       materialGenetico: { select: { id: true } },
       // Mesma apresentação que a compra e o inventário usam para converter embalagens.
-      produtoCatalogo: { select: { apresentacao: true, conteudoEmbalagem: true, rotuloEmbalagem: true, unidadeSugerida: true, servico: true } },
+      produtoCatalogo: { select: selecionarEmbalagemCatalogo },
     },
   });
   const bases = await obterBasesCusto(db, produtos.map((p) => p.id), f?.propriedadeId ?? null);
   const separarPorSitio = propriedadeId == null && (await modoEstoque(db)) !== "UNICO";
+  const principal = separarPorSitio && produtos.some(p => p.movimentos.some(m => m.propriedadeId == null)) ? await propriedadePrincipalId(db) : null;
   const previstos = ambienteNutricao.NUTRICAO_MENSAL_ENABLED ? await db.itemConsumoDiario.groupBy({by:["produtoId"],where:{produtoId:{in:produtos.map(p=>p.id)},dia:{situacao:{not:"EFETIVADO"},mes:{revisadoEm:null,configuracao:{modelo:"PROVISORIO"},...escopoProvisao}}},_sum:{prevista:true}}) : [];
   const linhas = produtos.map((p) => {
     const movs: MovIn[] = p.movimentos.map((m) => ({
@@ -263,13 +269,19 @@ async function listarSaldosTx(db:Prisma.TransactionClient,f?: { centroCustoId?: 
     }));
     const { saldo } = saldoProduto(movs);
     // Todos os sítios com estoque por sítio: quanto de cada sítio compõe o saldo somado.
-    const porSitio = separarPorSitio ? [...p.movimentos.reduce((grupos, m) => {
-      if (m.propriedadeId == null) return grupos;
-      const lista = grupos.get(m.propriedadeId) ?? [];
-      lista.push({ tipo: m.tipo, quantidade: Number(m.quantidade), valorTotal: Number(m.valorTotal), data: iso(m.data) });
-      return grupos.set(m.propriedadeId, lista);
-    }, new Map<number, MovIn[]>())].map(([sitioId, lista]) => ({ propriedadeId: sitioId, saldo: saldoProduto(lista).saldo }))
-      .filter((s) => s.saldo !== 0).sort((a, b) => a.propriedadeId - b.propriedadeId) : undefined;
+    const gruposSitios = new Map<number, MovIn[]>();
+    const legados: MovIn[] = [];
+    if (separarPorSitio) p.movimentos.forEach((m, indice) => {
+      if (m.propriedadeId == null) { legados.push(movs[indice]); return; }
+      const grupo = gruposSitios.get(m.propriedadeId) ?? [];
+      grupo.push(movs[indice]);
+      gruposSitios.set(m.propriedadeId, grupo);
+    });
+    const porSitio = [...gruposSitios].map(([id, lista]) => ({ propriedadeId: id, saldo: saldoProduto(lista).saldo }))
+      .filter(s => s.saldo !== 0).sort((a, b) => a.propriedadeId - b.propriedadeId);
+    if (principal != null && legados.length) gruposSitios.set(principal, [...(gruposSitios.get(principal) ?? []), ...legados]);
+    const porSitioReposicao = [...gruposSitios].map(([id, lista]) => ({ propriedadeId: id, saldo: saldoProduto(lista).saldo }))
+      .sort((a, b) => a.propriedadeId - b.propriedadeId);
     const base = bases.get(p.id) ?? null;
     const conhecido = base != null && base.quantidade.eq(saldo);
     const custo = conhecido ? custoMedioDaBase(base) : null; // só exibição (4 casas)
@@ -278,10 +290,13 @@ async function listarSaldosTx(db:Prisma.TransactionClient,f?: { centroCustoId?: 
     // saldo pelo custoMedio arredondado erraria até ~11% em produtos por g/mL.
     const valor = conhecido ? base.valor.toNumber() : saldo === 0 ? 0 : null;
     const minimo = p.minimoEstoque != null ? Number(p.minimoEstoque) : null;
+    const consumoVirtual = previstos.find(i => i.produtoId === p.id)?._sum.prevista ?? new Prisma.Decimal(0);
+    const temMovimentacao = p.movimentos.length > 0;
     return {
       produtoId: p.id,
       usoGenetico: p.usoGenetico, usoSanitario: p.usoSanitario, usoNutricional: p.usoNutricional,
       nome: p.nome,
+      apresentacao: p.apresentacao ?? p.produtoCatalogo?.apresentacao ?? null,
       materialGeneticoId: f?.materialGeneticoVisivel === false ? null : p.materialGenetico?.id ?? null,
       categoria: p.categoria
         ? { id: p.categoria.id, nome: p.categoria.nome, usoGenetico: p.categoria.usoGenetico }
@@ -289,14 +304,18 @@ async function listarSaldosTx(db:Prisma.TransactionClient,f?: { centroCustoId?: 
       unidade: p.unidade,
       centrosCusto: p.centrosCusto.map(({ centroCusto }) => ({ id: centroCusto.id, nome: centroCusto.nome })),
       saldo,
-      consumoVirtual:previstos.find(i=>i.produtoId===p.id)?._sum.prevista?.toNumber()??0,
-      saldoProjetado:new Prisma.Decimal(saldo).minus(previstos.find(i=>i.produtoId===p.id)?._sum.prevista??0).toNumber(),
+      consumoVirtual: consumoVirtual.toNumber(),
+      saldoProjetado: new Prisma.Decimal(saldo).minus(consumoVirtual).toNumber(),
       custoMedio: custo == null ? null : custo.toNumber(),
       valor,
       minimoEstoque: minimo,
-      abaixoMinimo: minimo != null && saldo < minimo,
+      avisoReposicao: p.avisoReposicao == null ? null : Number(p.avisoReposicao),
+      controlePorCaixa: p.controlePorCaixa === true,
+      fatorCaixa: resolverFatorCaixa(p)?.toString() ?? null,
+      temMovimentacao,
+      abaixoMinimo: (temMovimentacao || !consumoVirtual.isZero()) && minimo != null && saldo < minimo,
       ...embalagemDTO(resolverEmbalagemProduto(p)),
-      ...(porSitio ? { porSitio } : {}),
+      ...(separarPorSitio ? { porSitio, porSitioReposicao } : {}),
     };
   });
   if (f?.centroCustoId === SEM_VINCULO) return linhas.filter((l) => l.centrosCusto.length === 0);
@@ -372,6 +391,7 @@ export async function listarMovimentos(f?: FiltroMovimentos) {
         aplicacaoProduto: { select: { id: true, animalId: true } },
         itemFechamentoConsumo: { select: { fechamento: { select: { id: true, loteId: true } } } },
         parcelasValorizacao: { include: { base: { select: { partidaId: true } } } },
+        retiradaCaixa: { select: { quantidadeCaixas: true, fatorCaixa: true, saldoAnterior: true } },
         alocacaoPartidaEstoques: { include: { partida: { select: { codigo: true, nome: true, validade: true, lotePrincipalId: true, lotePrincipal: { select: { nome: true } } } } } },
       },
     }),
@@ -418,7 +438,13 @@ export async function listarMovimentos(f?: FiltroMovimentos) {
       materialGeneticoId: visiveis.pecuaria !== false ? m.produto.materialGenetico?.id ?? null : null,
       centrosCusto: m.produto.centrosCusto.map(({ centroCusto }) => ({ id: centroCusto.id, nome: centroCusto.nome })),
       tipo: m.tipo,
-      origem: m.origem, // COMPRA | CONSUMO_DIRETO | TRANSFERENCIA | PRODUCAO | DEVOLUCAO | BONIFICACAO | INVENTARIO_INICIAL | APLICACAO | PERDA | AJUSTE_INVENTARIO
+      origem: m.origem,
+      retiradaCaixa: m.retiradaCaixa ? {
+        quantidadeCaixas: m.retiradaCaixa.quantidadeCaixas,
+        fatorCaixa: m.retiradaCaixa.fatorCaixa.toString(),
+        saldoAnterior: m.retiradaCaixa.saldoAnterior.toString(),
+        saldo: m.retiradaCaixa.saldoAnterior.minus(m.quantidade).toString(),
+      } : null,
       status: m.status,
       reversaoDeId: m.reversaoDeId,
       estorno: m.revertidoPor ?? null,
@@ -601,6 +627,9 @@ export async function estornarMovimentoTx(
 
   if (mov.origem === "RETIRADA_LEITE") {
     throw new EstoqueError("ORIGEM_AUTOMATICA", "Retirada de leite não permite estorno genérico. Correção comercial não devolve litros ao estoque.");
+  }
+  if (mov.origem === "RETIRADA_CAIXA") {
+    throw new EstoqueError("ORIGEM_AUTOMATICA", "Para corrigir o estoque após uma retirada de caixas, use o ajuste de contagem com justificativa.");
   }
 
   if (mov.origem === "NUTRICAO" && mov.metodoValorizacao === "LEITE_FIFO_V1") {

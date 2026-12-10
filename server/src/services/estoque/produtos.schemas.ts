@@ -30,6 +30,8 @@ const produtoBaseSchema = z.object({
   usoNutricional: z.boolean().optional(),
   rastrearPartidas: z.boolean().optional(),
   minimoEstoque: z.number().nonnegative().max(MAX_PRODUTO_VALOR, "estoque mínimo muito alto").nullable().optional(),
+  avisoReposicao: z.number().nonnegative().max(MAX_PRODUTO_VALOR, "Aviso de reposição muito alto").multipleOf(0.01, "Informe até duas casas decimais").nullable().optional(),
+  controlePorCaixa: z.boolean().optional(),
   // Categoria define a classificação financeira; os usos pertencem ao Produto.
   categoriaId: z.string({ required_error: CATEGORIA_OBRIGATORIA, invalid_type_error: CATEGORIA_OBRIGATORIA }).uuid(CATEGORIA_OBRIGATORIA),
   centroCustoIds: idsSchema("Centros de custo").default([]),

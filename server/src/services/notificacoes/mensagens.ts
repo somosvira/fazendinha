@@ -143,6 +143,7 @@ export const ROTULO_TRANSACAO: Record<string, string> = {
 
 export const ROTULO_ORIGEM_ESTOQUE: Record<string, string> = {
   RETIRADA_LEITE: "retirada de leite",
+  RETIRADA_CAIXA: "retirada de caixas",
   COMPRA: "compra",
   CONSUMO_DIRETO: "consumo",
   TRANSFERENCIA: "transferência",

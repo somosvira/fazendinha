@@ -18,7 +18,7 @@ import { useRascunhoConsulta } from "@/financeiro/useRascunhoConsulta";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
 import "./estoque-theme.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Package, PackagePlus, Plus, Search, TriangleAlert, Wallet, History, ArrowLeftRight, ChevronDown } from "lucide-react";
+import { BookOpen, Package, PackagePlus, Plus, Search, ShoppingBasket, TriangleAlert, Wallet, History, ArrowLeftRight, ChevronDown, Info } from "lucide-react";
 import { IndicadorFinanceiro } from "../financeiro/DashboardResumo";
 import "../financeiro/dashboard-grid.css";
 import { LinkInterno } from "../components/LinkInterno";
@@ -33,7 +33,12 @@ import { MovimentoEstoqueModal } from "./MovimentoEstoqueModal";
 import { FormProduto } from "../financeiro/FormProduto";
 import { PeriodoFinanceiroControl } from "../financeiro/PeriodoFinanceiroControl";
 import { useSaldos, listarProdutos, listarMovimentos, listarCentrosCusto, type FiltroMovimentos, type MovimentoDTO, type OrigemMovimento, type SaldoDTO, type RefDTO } from "./api";
-import { abrirAjusteEstoque, destinoDoMovimento, podeAjustarEstoque } from "./navegacao";
+import {
+  abrirAjusteEstoque, destinoDoMovimento, hrefFichaDaReposicaoEstoque, hrefReposicaoEstoque,
+  lerRecorteReposicaoEstoque, podeAjustarEstoque,
+} from "./navegacao";
+import { ReposicaoEstoque } from "./ReposicaoEstoque";
+import { filtrarReposicao, listarReposicao } from "./reposicao";
 import { SEM_VINCULO } from "../lib/ids";
 import { ROTULO_ORIGEM } from "./rotulos";
 import { getPropriedadeAtiva } from "../propriedadeScope";
@@ -84,8 +89,8 @@ function useMovimentos(f: FiltroMovimentos, habilitada = true) {
 }
 
 export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { centroCustoIdInicial?: string | null; titulo?: string; avisoFiltro?: string } = {}) {
-  const { data: propriedades } = usePropriedades({ incluirInativos: true });
-  const { dados: configuracao, carregando: carregandoModo } = useConfiguracaoEstoque();
+  const { data: propriedades, loading: carregandoPropriedades } = usePropriedades({ incluirInativos: true });
+  const { dados: configuracao, carregando: carregandoModo, erro: erroModo, recarregar: recarregarModo } = useConfiguracaoEstoque();
   const estoqueUnico = configuracao?.modo === "UNICO";
   const verValores = podeVerValoresFinanceiros();
   const [produtoCriado, setProdutoCriado] = useState<string | null>(null);
@@ -118,10 +123,19 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   const catalogo = ABAS_CATALOGO.has(urlEstoque.get("aba") ?? "") ? "catalogo" : null;
   const usuario = getUsuario();
   const podeCadastrarProduto = !somenteConsulta() && (!usuario || !!usuario.dono || usuario.flags.includes("lancar"));
-  const aba = catalogo ?? (urlEstoque.get("aba") === "produtos" ? "produtos" : urlEstoque.get("aba") === "movimentacoes" || movimentoId ? "movimentacoes" : "produtos");
+  const abaPedida = urlEstoque.get("aba");
+  const aba = catalogo ?? (abaPedida === "reposicao" ? "reposicao" : abaPedida === "produtos" ? "produtos" : abaPedida === "movimentacoes" || movimentoId ? "movimentacoes" : "produtos");
+  const naReposicao = aba === "reposicao";
   const mudarAba = (valor: string) => {
-    if (valor !== "produtos" && valor !== "movimentacoes" && valor !== "catalogo") return;
+    if (valor !== "produtos" && valor !== "movimentacoes" && valor !== "catalogo" && valor !== "reposicao") return;
+    if (valor === "reposicao") {
+      navegarPara(hrefReposicaoEstoque());
+      return;
+    }
     const parametros = new URLSearchParams(window.location.search);
+    if (naReposicao) {
+      for (const campo of ["filtro", "produtoId", "propriedadeId", "pagina"]) parametros.delete(campo);
+    }
     parametros.set("aba", valor);
     navegarPara(`${window.location.pathname}?${parametros}${window.location.hash}`);
   };
@@ -141,13 +155,32 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   }
   // O menu `/estoque` começa sem filtro; atalhos podem informar um centro inicial.
   const [centroFiltro, setCentroFiltro] = useState(centroCustoIdInicial != null ? String(centroCustoIdInicial) : "");
-  const saldos = useSaldos({ ...(centroFiltro ? { centroCustoId: centroFiltro } : {}), ...(sitioEfetivo ? { propriedadeId: sitioEfetivo } : {}) });
+  const recorteReposicao = lerRecorteReposicaoEstoque(urlEstoque);
+  const sitioReposicao = estoqueUnico ? undefined : sitioEfetivo ?? recorteReposicao.propriedadeId;
+  const sitioDosSaldos = naReposicao ? sitioReposicao : sitioEfetivo;
+  const saldos = useSaldos({
+    ...(centroFiltro && !naReposicao ? { centroCustoId: centroFiltro } : {}),
+    ...(sitioDosSaldos ? { propriedadeId: sitioDosSaldos } : {}),
+  });
+  const ativos = propriedades.filter(p => p.ativo);
+  const sitioDaLinha = estoqueUnico ? undefined : sitioReposicao ?? (ativos.length === 1 ? ativos[0].id : undefined);
+  const nomeSitio = (id: number) => propriedades.find(p => p.id === id)?.nome ?? `Sítio ${id}`;
+  const escopoReposicao = estoqueUnico ? "Estoque único da fazenda" : sitioDaLinha ? nomeSitio(sitioDaLinha) : "Todos os sítios · Saldos por sítio";
+  const carregandoReposicao = saldos.loading || carregandoModo || carregandoPropriedades;
+  const erroReposicao = erroModo ?? saldos.erro;
+  const baseReposicao = {
+    filtro: recorteReposicao.filtro ?? "todos" as const,
+    produtoId: recorteReposicao.produtoId,
+    propriedadeId: estoqueUnico ? undefined : recorteReposicao.propriedadeId,
+  };
+  const reposicao = naReposicao ? listarReposicao(saldos.data, sitioDaLinha, nomeSitio, baseReposicao.produtoId) : [];
+  const produtoRecortado = baseReposicao.produtoId ? saldos.data.find(s => s.produtoId === baseReposicao.produtoId)?.nome ?? "Produto selecionado" : undefined;
   useEffect(() => {
-    if (!configuracao || !sitioHistorico || (movimentoId && (consolidado || estoqueUnico))) return;
+    if (naReposicao || !configuracao || !sitioHistorico || (movimentoId && (consolidado || estoqueUnico))) return;
     const params = new URLSearchParams(window.location.search);
     params.delete("propriedadeId");
     window.history.replaceState(null, "", `${window.location.pathname}${params.size ? `?${params}` : ""}${window.location.hash}`);
-  }, [configuracao, consolidado, estoqueUnico, movimentoId, sitioHistorico]);
+  }, [naReposicao, configuracao, consolidado, estoqueUnico, movimentoId, sitioHistorico]);
   // Histórico: filtros e paginação vão para o servidor (a lista cresce sem limite).
   const [buscaMov, setBuscaMov] = useState("");
   const [buscaMovAplicada, setBuscaMovAplicada] = useState("");
@@ -331,7 +364,18 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
     {produtoCriado && <p role="status" className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-muted px-4 py-3 text-sm"><span><strong>{produtoCriado}</strong> cadastrado. Ele aparece com saldo depois da primeira entrada.</span><LinkInterno area="financeiro" href="/financeiro/operacoes/nova?tipo=COMPRA_ESTOQUE">Registrar a primeira entrada</LinkInterno><button type="button" className="ml-auto text-ink-3 hover:text-ink" onClick={() => setProdutoCriado(null)}>Fechar</button></p>}
     <ErrorBox erro={erroCentros ? `Erro ao carregar centros de custo: ${erroCentros}` : null} />
 
-    <div className="dashboard-indicadores estoque-indicadores">
+    {naReposicao ? <div className="dashboard-indicadores estoque-indicadores">
+      <IndicadorFinanceiro label="Produtos na consulta" icon={Package}
+        valorFormatado={carregandoReposicao || erroReposicao ? "…" : String(new Set(reposicao.map(linha => linha.produto.produtoId)).size)} />
+      <IndicadorFinanceiro label="Repor agora" icon={TriangleAlert} tom="pendente"
+        href={hrefReposicaoEstoque({ ...baseReposicao, filtro: "agora" })}
+        valorFormatado={carregandoReposicao || erroReposicao ? "…" : String(filtrarReposicao(reposicao, "agora").length)}
+        detalhe="Saldo insuficiente ou mínimo atingido" />
+      <IndicadorFinanceiro label="Próximos do mínimo" icon={Info}
+        href={hrefReposicaoEstoque({ ...baseReposicao, filtro: "proximos" })}
+        valorFormatado={carregandoReposicao || erroReposicao ? "…" : String(filtrarReposicao(reposicao, "proximos").length)}
+        detalhe="Na faixa de aviso" />
+    </div> : <div className="dashboard-indicadores estoque-indicadores">
       <IndicadorFinanceiro label="Produtos em estoque" icon={Package}
         valorFormatado={saldos.loading ? "…" : String(nEmEstoque)}
         detalhe={saldos.loading ? "Carregando" : `de ${saldos.data.length} ${saldos.data.length === 1 ? "produto acompanhado" : "produtos acompanhados"}`} />
@@ -342,10 +386,20 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
         valorFormatado={saldos.loading ? "…" : String(nAbaixoMin)} alerta={nNegativos > 0}
         onClick={nAbaixoMin > 0 ? () => { setSoAbaixoMin(!soAbaixoMin); setSoNegativos(false); mudarAba("produtos"); } : undefined}
         detalhe={prioridadeReposicao ? `${prioridadeReposicao.nome}${prioridadeReposicao.minimoEstoque != null && prioridadeReposicao.saldo >= 0 ? ` · faltam ${qtd(Math.max(0, prioridadeReposicao.minimoEstoque - prioridadeReposicao.saldo))} ${rotuloUnidade(prioridadeReposicao.unidade)}` : ` · saldo ${qtd(prioridadeReposicao.saldo)} ${rotuloUnidade(prioridadeReposicao.unidade)}`}` : "Nenhum produto no limite"} />
-    </div>
+    </div>}
     <Tabs className="estoque-consulta-abas" value={aba} onValueChange={mudarAba}>
-      <TabsList aria-label="Consultas de estoque"><TabsTrigger value="produtos"><Package aria-hidden="true" />Produtos{saldos.data.length > 0 ? ` (${saldos.data.length})` : ""}</TabsTrigger><TabsTrigger value="movimentacoes"><History aria-hidden="true" />Movimentações</TabsTrigger><TabsTrigger value="catalogo"><BookOpen aria-hidden="true" />Catálogo</TabsTrigger></TabsList>
+      <TabsList aria-label="Consultas de estoque"><TabsTrigger value="produtos"><Package aria-hidden="true" />Produtos{saldos.data.length > 0 ? ` (${saldos.data.length})` : ""}</TabsTrigger><TabsTrigger value="movimentacoes"><History aria-hidden="true" />Movimentações</TabsTrigger><TabsTrigger value="catalogo"><BookOpen aria-hidden="true" />Catálogo</TabsTrigger><TabsTrigger value="reposicao"><ShoppingBasket aria-hidden="true" />Reposição</TabsTrigger></TabsList>
       {catalogo && <TabsContent value="catalogo"><CatalogoProdutos /></TabsContent>}
+      <TabsContent value="reposicao">
+        <ReposicaoEstoque linhas={reposicao} filtro={baseReposicao.filtro} pagina={recorteReposicao.pagina ?? 1}
+          escopo={escopoReposicao} produto={produtoRecortado} carregando={carregandoReposicao} erro={erroReposicao}
+          recarregar={erroModo ? recarregarModo : saldos.recarregar}
+          podeExportar={!usuario || !!usuario.dono || usuario.flags.includes("exportar")}
+          onFiltro={filtro => navegarPara(hrefReposicaoEstoque({ ...baseReposicao, filtro }))}
+          onPagina={pagina => navegarPara(hrefReposicaoEstoque({ ...baseReposicao, pagina }))}
+          destinoDaLinha={(linha, pagina) => hrefFichaDaReposicaoEstoque(linha.produto.produtoId, linha.propriedadeId, { ...baseReposicao, pagina })}
+          hrefTodosProdutos={baseReposicao.produtoId ? hrefReposicaoEstoque({ ...baseReposicao, produtoId: undefined }) : undefined} />
+      </TabsContent>
       <TabsContent value="produtos" forceMount hidden={aba !== "produtos"}>
 
     <section className="mt-6" aria-label="Saldos de estoque">

@@ -81,6 +81,21 @@ describe("cadastro de produtos (estoque)", () => {
       embalagemPropria: { conteudo: "500", unidadeConteudo: "G", rotulo: "Sachê" },
     });
   });
+  it("controla caixas com fator um ou via uma embalagem de caixa estruturada", async () => {
+    const caixa = await criarProduto(input({ unidade: "CX", controlePorCaixa: true, minimoEstoque: 2, avisoReposicao: 3 }), 9);
+    expect(caixa).toMatchObject({ controlePorCaixa: true, fatorCaixa: "1", minimoEstoque: "2", avisoReposicao: "3" });
+    const embalagem = await criarProduto(input({ unidade: "UN", controlePorCaixa: true, conteudoEmbalagem: "100", unidadeConteudoEmbalagem: "UN", rotuloEmbalagem: "Caixa" }), 9);
+    expect(embalagem).toMatchObject({ controlePorCaixa: true, fatorCaixa: "100", avisoReposicao: null });
+  });
+  it("exige embalagem de caixa estruturada e valida faixa de aviso no cadastro e na edição", async () => {
+    await expect(criarProduto(input({ controlePorCaixa: true, apresentacao: "Caixa de 5 KG" }), 9)).rejects.toMatchObject({ campo: "controlePorCaixa" });
+    await expect(criarProduto(input({ controlePorCaixa: true, conteudoEmbalagem: "5", unidadeConteudoEmbalagem: "KG", rotuloEmbalagem: "Saco" }), 9)).rejects.toMatchObject({ campo: "controlePorCaixa" });
+    await expect(criarProduto(input({ minimoEstoque: 2, avisoReposicao: 1 }), 9)).rejects.toMatchObject({ campo: "avisoReposicao" });
+    mocks.produtoFindUnique.mockResolvedValue({ ...base, avisoReposicao: new Prisma.Decimal(5), fornecedores: [], centrosCusto: [] });
+    await expect(atualizarProduto(uid(1), { minimoEstoque: 6 }, 9)).rejects.toMatchObject({ campo: "avisoReposicao" });
+    expect(mocks.produtoCreate).not.toHaveBeenCalled();
+    expect(mocks.produtoUpdate).not.toHaveBeenCalled();
+  });
   it("recusa cadastro estruturado incompleto ou incompatível com a unidade de estoque", async () => {
     await expect(criarProduto(input({ conteudoEmbalagem: "500" }), 9)).rejects.toMatchObject({ campo: "unidadeConteudoEmbalagem" });
     await expect(criarProduto(input({ conteudoEmbalagem: "500", unidadeConteudoEmbalagem: "ML" }), 9)).rejects.toMatchObject({ campo: "unidadeConteudoEmbalagem" });

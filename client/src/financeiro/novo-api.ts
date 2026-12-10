@@ -100,7 +100,7 @@ export type Produto = {
   perfilSanitario?: { carenciaLeiteHoras: number | null; carenciaCarneHoras: number | null; viaPadrao: string | null; referenciaTecnica: string | null; orientacaoUso?: string | null; tipoAplicacaoId?: string | null } | null;
   perfilNutricional?: { materiaSecaPercentual: string | null } | null;
   unidade: UnidadeMedida;
-  minimoEstoque?: string | null; ativo?: boolean;
+  minimoEstoque?: string | null; controlePorCaixa?: boolean; avisoReposicao?: string | null; fatorCaixa?: string | null; ativo?: boolean;
   categoriaId?: string | null; categoriaNome?: string | null;
   categoria?: ProdutoCategoria | null;
   centroCustoIds?: string[]; centrosCusto?: { id: string; nome: string; ativo: boolean }[];

@@ -29,6 +29,10 @@ type FonteCatalogo = {
   unidadeSugerida: UnidadeMedida;
   servico?: boolean;
 };
+export const selecionarEmbalagemCatalogo = {
+  apresentacao: true, conteudoEmbalagem: true, rotuloEmbalagem: true, unidadeSugerida: true, servico: true,
+} satisfies Prisma.ProdutoCatalogoSelect;
+
 type FonteProduto = {
   unidade: UnidadeMedida;
   apresentacao?: string | null;
@@ -89,6 +93,18 @@ export function resolverEmbalagemProduto(produto: FonteProduto) {
   const conteudoEstoque = converterQuantidade(apresentacao.conteudo, apresentacao.unidade, produto.unidade);
   if (!quantidadeRepresentavel(conteudoEstoque)) return null;
   return { ...apresentacao, conteudoEstoque, unidadeEstoque: produto.unidade };
+}
+
+/** Uma caixa na unidade de estoque ou uma embalagem de caixa conferida no cadastro. */
+export function resolverFatorCaixa(produto: FonteProduto): Prisma.Decimal | null {
+  if (produto.servico) return null;
+  if (produto.unidade === "CX") return new Prisma.Decimal(1);
+
+  const propria = produto.conteudoEmbalagem != null && produto.unidadeConteudoEmbalagem != null;
+  const catalogoEstruturado = produto.apresentacao == null && produto.produtoCatalogo?.conteudoEmbalagem != null;
+  if (!propria && !catalogoEstruturado) return null;
+  const embalagem = resolverEmbalagemProduto(produto);
+  return embalagem && /^(caixa|cx)$/i.test(embalagem.rotulo?.trim() ?? "") ? embalagem.conteudoEstoque : null;
 }
 
 export function embalagemDTO(embalagem: ReturnType<typeof resolverEmbalagemProduto>) {

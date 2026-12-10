@@ -3,13 +3,15 @@ import { alterarControle } from "../lib/controles.fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ProdutoEstoqueDetalhe } from "./ProdutoEstoqueDetalhe";
-import { obterConfiguracaoEstoque, obterProdutoEstoque, editarProduto, listarLotesProduto, listarMovimentosProduto, listarProdutos, renomearLoteProduto } from "./api";
+import { obterConfiguracaoEstoque, obterProdutoEstoque, editarProduto, listarLotesProduto, listarMovimentosProduto, listarProdutos, renomearLoteProduto, registrarRetiradaCaixas } from "./api";
 import { getUsuario } from "../lib/auth";
 import { setPropriedadeAtiva } from "../propriedadeScope";
-vi.mock("./api", async (original) => ({ ...(await original<typeof import("./api")>()), obterConfiguracaoEstoque: vi.fn(), obterProdutoEstoque: vi.fn(), editarProduto: vi.fn(), listarProdutos: vi.fn(), listarLotesProduto: vi.fn(), listarMovimentosProduto: vi.fn(), renomearLoteProduto: vi.fn() }));
+import { listarPartidasNutricionais } from "../pecuaria/rebanho/nutricao/api";
+vi.mock("./api", async (original) => ({ ...(await original<typeof import("./api")>()), obterConfiguracaoEstoque: vi.fn(), obterProdutoEstoque: vi.fn(), editarProduto: vi.fn(), listarProdutos: vi.fn(), listarLotesProduto: vi.fn(), listarMovimentosProduto: vi.fn(), renomearLoteProduto: vi.fn(), registrarRetiradaCaixas: vi.fn() }));
 vi.mock("../api/propriedades", () => ({ listarPropriedades: vi.fn().mockResolvedValue([{ id: 1, nome: "Fazenda Rio Novo", ativo: true }, { id: 2, nome: "Sítio Novo", ativo: true }]) }));
 vi.mock("../lib/auth", async (original) => ({ ...(await original<typeof import("../lib/auth")>()), getUsuario: vi.fn() }));
 vi.mock("../financeiro/FormProduto", async (original) => ({ ...(await original<typeof import("../financeiro/FormProduto")>()), FormProduto: ({ somenteLeitura }: { somenteLeitura?: boolean }) => <div role="dialog" aria-label="Cadastro do produto">{somenteLeitura ? "Cadastro somente leitura" : "Cadastro editável"}</div> }));
+vi.mock("../pecuaria/rebanho/nutricao/api", async (original) => ({ ...(await original<typeof import("../pecuaria/rebanho/nutricao/api")>()), listarPartidasNutricionais: vi.fn() }));
 vi.mock("./PartidasProduto", () => ({ PartidasProduto: () => <p>Controle avançado</p> }));
 const produto = { id: "p", nome: "Ração", unidade: "KG" as const, rastrearPartidas: true, saldo: "25", custoMedio: null, valor: null, propriedadeId: null, totalLotes: 1, lotesComSaldo: 1 };
 const lote = { id: "l", nome: "Vence dezembro", codigo: "AUTO", validade: "2026-12-31", saldo: "25", origemRastreio: "INFORMADA" };
@@ -220,4 +222,101 @@ it("apresenta saldo da fazenda e filtra as movimentações pelo sítio da barra 
   await waitFor(() => expect(listarMovimentosProduto).toHaveBeenCalledWith("p", expect.objectContaining({ propriedadeId: 1 })));
   expect(screen.queryByRole("combobox", { name: "Filtrar histórico por sítio" })).toBeNull();
   expect(obterProdutoEstoque).toHaveBeenLastCalledWith("p", undefined);
+});
+
+const luvas = { ...produto, nome: "Luvas de procedimento", unidade: "UN" as const, fatorCaixa: "100", saldo: "800", controlePorCaixa: true, temMovimentacao: true, rastrearPartidas: false };
+
+it("registra caixas inteiras uma única vez e atualiza saldo e histórico", async () => {
+  setPropriedadeAtiva(1);
+  vi.mocked(obterProdutoEstoque).mockResolvedValueOnce(luvas).mockResolvedValue({ ...luvas, saldo: "600" });
+  let efetivar!: (retirada: Awaited<ReturnType<typeof registrarRetiradaCaixas>>) => void;
+  vi.mocked(registrarRetiradaCaixas).mockImplementationOnce(() => new Promise(resolve => { efetivar = resolve; }));
+  render(<ProdutoEstoqueDetalhe produtoId="p" />);
+  const botao = await screen.findByRole("button", { name: "Registrar retirada" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByRole("button", { name: "Editar produto" })).toBeTruthy();
+  fireEvent.click(botao);
+  const dialogo = within(await screen.findByRole("dialog", { name: "Registrar retirada" }));
+  const quantidade = dialogo.getByLabelText("Quantas caixas você retirou?");
+  fireEvent.change(quantidade, { target: { value: "1.5" } });
+  expect(dialogo.getByText("Informe uma quantidade inteira e positiva de caixas.")).toBeTruthy();
+  expect(dialogo.getByRole("button", { name: "Confirmar retirada" })).toHaveProperty("disabled", true);
+  fireEvent.change(quantidade, { target: { value: "2" } });
+  expect(dialogo.getByText("8 caixas")).toBeTruthy();
+  expect(dialogo.getByText("6 caixas")).toBeTruthy();
+  expect(dialogo.getByText("Baixa de 200 un do estoque.")).toBeTruthy();
+  const formulario = quantidade.closest("form")!;
+  act(() => { fireEvent.submit(formulario); fireEvent.submit(formulario); });
+  expect(registrarRetiradaCaixas).toHaveBeenCalledTimes(1);
+  expect(registrarRetiradaCaixas).toHaveBeenCalledWith({ produtoId: "p", quantidadeCaixas: 2, fatorCaixaConferido: "100", chaveIdempotencia: expect.any(String), propriedadeId: 1, partidas: undefined });
+  expect(dialogo.getByRole("button", { name: "Registrando…" })).toHaveProperty("disabled", true);
+  expect(dialogo.getByRole("button", { name: "Cancelar" })).toHaveProperty("disabled", true);
+  await act(async () => efetivar({ movimentoId: "m", quantidadeCaixas: 2, quantidadeEstoque: "200", saldoAnterior: "800", saldo: "600" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(await screen.findByText("Retirada de 2 caixas registrada.")).toBeTruthy();
+  expect(await screen.findByText("6 caixas")).toBeTruthy();
+  expect(obterProdutoEstoque).toHaveBeenCalledTimes(2);
+  expect(listarMovimentosProduto).toHaveBeenCalledTimes(4);
+});
+
+it("reenvia a mesma chave após falha de conexão e permite cancelar", async () => {
+  setPropriedadeAtiva(1);
+  vi.mocked(obterProdutoEstoque).mockResolvedValue(luvas);
+  vi.mocked(registrarRetiradaCaixas).mockRejectedValueOnce(new Error("Conexão interrompida")).mockRejectedValueOnce(new Error("Sem resposta"));
+  render(<ProdutoEstoqueDetalhe produtoId="p" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Registrar retirada" }));
+  const dialogo = within(await screen.findByRole("dialog", { name: "Registrar retirada" }));
+  fireEvent.click(dialogo.getByRole("button", { name: "Confirmar retirada" }));
+  expect(await dialogo.findByText("Conexão interrompida")).toBeTruthy();
+  fireEvent.click(dialogo.getByRole("button", { name: "Confirmar retirada" }));
+  expect(await dialogo.findByText("Sem resposta")).toBeTruthy();
+  expect(vi.mocked(registrarRetiradaCaixas).mock.calls[1][0]).toEqual(vi.mocked(registrarRetiradaCaixas).mock.calls[0][0]);
+  fireEvent.click(dialogo.getByRole("button", { name: "Cancelar" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("leva o saldo sem abertura ao inventário e preserva o retorno à ficha", async () => {
+  setPropriedadeAtiva(1);
+  vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...luvas, saldo: "0", temMovimentacao: false });
+  render(<ProdutoEstoqueDetalhe produtoId="p" />);
+  const abrirInventario = await screen.findByRole("button", { name: "Registrar inventário inicial" });
+  expect(screen.queryByRole("link", { name: "Ver reposição" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Registrar retirada" })).toBeNull();
+  fireEvent.click(abrirInventario);
+  expect(location.pathname).toBe("/financeiro/operacoes/nova");
+  const parametros = new URLSearchParams(location.search);
+  expect(parametros.get("tipo")).toBe("INVENTARIO_INICIAL");
+  expect(parametros.get("produto")).toBe("p");
+  expect(parametros.get("returnTo")).toBe("/estoque/produtos/p");
+});
+
+it("distingue uma caixa indisponível e volta à consulta de reposição com o recorte da origem", async () => {
+  history.replaceState(null, "", "/estoque/produtos/p?origem=reposicao&filtro=agora&pagina=2&sitioProduto=2");
+  vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...luvas, saldo: "40" });
+  render(<ProdutoEstoqueDetalhe produtoId="p" />);
+  expect((await screen.findByRole("link", { name: "Ver reposição" })).getAttribute("href")).toBe("/estoque?aba=reposicao&produtoId=p&propriedadeId=2");
+  expect(screen.getByRole("link", { name: "Reposição" }).getAttribute("href")).toBe("/estoque?aba=reposicao&filtro=agora&pagina=2");
+  expect(screen.queryByRole("button", { name: "Registrar retirada" })).toBeNull();
+  expect(obterProdutoEstoque).toHaveBeenCalledWith("p", 2);
+});
+
+it("pede o lote da caixa e envia sua quantidade na unidade de estoque", async () => {
+  setPropriedadeAtiva(1);
+  vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...luvas, rastrearPartidas: true });
+  vi.mocked(listarPartidasNutricionais).mockResolvedValue([
+    { ...lote, validade: "2099-12-31", saldo: "700" },
+    { ...lote, id: "fracao", nome: "Somente unidades avulsas", saldo: "50" },
+  ]);
+  vi.mocked(registrarRetiradaCaixas).mockResolvedValueOnce({ movimentoId: "m", quantidadeCaixas: 1, quantidadeEstoque: "100", saldoAnterior: "800", saldo: "700" });
+  render(<ProdutoEstoqueDetalhe produtoId="p" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Registrar retirada" }));
+  const dialogo = within(await screen.findByRole("dialog", { name: "Registrar retirada" }));
+  const confirmar = dialogo.getByRole("button", { name: "Confirmar retirada" });
+  fireEvent.click(confirmar);
+  expect(await dialogo.findByText("Selecione o lote de cada quantidade.")).toBeTruthy();
+  expect(registrarRetiradaCaixas).not.toHaveBeenCalled();
+  expect(dialogo.queryByText(/Somente unidades avulsas/)).toBeNull();
+  fireEvent.click(await dialogo.findByRole("button", { name: "Usar este lote de estoque" }));
+  fireEvent.click(confirmar);
+  await waitFor(() => expect(registrarRetiradaCaixas).toHaveBeenCalledWith(expect.objectContaining({ partidas: [{ partidaId: "l", quantidade: 100, cienciaValidadeDesconhecida: false }] })));
 });

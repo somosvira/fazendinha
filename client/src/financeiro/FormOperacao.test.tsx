@@ -1934,3 +1934,15 @@ describe("sítio da operação em \"Todos os sítios\"", () => {
     expect(screen.getByTestId("sitio-operacao").textContent).toContain("Retiro");
   });
 });
+
+it("abre inventário inicial da ficha com produto escolhido sem aproveitar o rascunho financeiro", () => {
+  const retorno = `/estoque/produtos/${uid(1)}?origem=reposicao`;
+  render(<FormOperacao config={config} tipoInicial="INVENTARIO_INICIAL" produtoInicial={uid(1)} retornoEstoque={retorno}
+    rascunho={{ id: "outro", versao: 3, updatedAt: "2026-12-01", documentos: [], dados: { formulario: { tipo: "SERVICO", descricao: "Outro trabalho" } } }} onSalvo={vi.fn()} />);
+  expect(screen.getByRole("heading", { name: "Inventário inicial" })).toBeTruthy();
+  expect(screen.getByLabelText("Tipo de operação")).toHaveProperty("value", "INVENTARIO_INICIAL");
+  expect(screen.getByRole("combobox", { name: "Produto do item 1" })).toHaveProperty("value", uid(1));
+  expect(screen.getByLabelText("Descrição")).not.toHaveProperty("value", "Outro trabalho");
+  fireEvent.click(screen.getByRole("button", { name: "Voltar ao produto" }));
+  expect(location.pathname + location.search).toBe(retorno);
+});
