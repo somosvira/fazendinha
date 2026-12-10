@@ -150,8 +150,15 @@ export function Reproducao({ podeLancar, onSelecionarSitio }: { podeLancar: bool
       }}>Voltar às filas de manejo</Button>
       <ConteudoReproducao podeLancar={podeLancar} propriedadeId={propriedadeId ?? (Number(parametros.get("sitio")) || null)}/>
     </>;
-    // Consolidado (2+ sítios): Partos e Indicadores somam os sítios; as rotinas de operação seguem por sítio.
-    const consolidado = rotina === "partos" ? <PartosPosParto propriedadeId={null}/> : rotina === "indicadores" ? <IndicadoresReprodutivos propriedadeId={null} podeLancar={podeLancar} modo="painel"/> : undefined;
+    // Todos os sítios: as consultas juntam os sítios; registrar continua no sítio de cada animal ou protocolo.
+    const consolidado = <div key={`consolidado:${rotina}`} className="space-y-5">
+      {rotina === "geral" ? <VisaoGeralReprodutiva propriedadeId={null}/>
+        : rotina === "partos" ? <PartosPosParto propriedadeId={null}/>
+        : rotina === "indicadores" ? <IndicadoresReprodutivos propriedadeId={null} podeLancar={podeLancar} modo="painel"/>
+        : rotina === "agenda" ? <AcompanhamentoReprodutivo atualizacao="consolidado" podeLancar={podeLancar}/>
+        : rotina === "programacoes" ? <ConteudoReproducao propriedadeId={null} podeLancar={podeLancar} secao="programacoes"/>
+        : <ManejoReprodutivo propriedadeId={null} podeLancar={podeLancar}/>}
+    </div>;
     return <ConsultaPorSitio consolidado={consolidado}>{sitioId => <div key={`${sitioId}:${rotina}`} className="space-y-5">
       {rotina === "geral" ? <VisaoGeralReprodutiva propriedadeId={sitioId}/>
         : rotina === "partos" ? <PartosPosParto propriedadeId={sitioId} podeLancar={podeLancar}/>

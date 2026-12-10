@@ -1,5 +1,6 @@
 import { LembretesAutomaticos } from "./LembretesAutomaticos";
 import { Button } from "../../../components/ui/button";
+import { listarPropriedades } from "../../../api/propriedades";
 import { LinkReproducao } from "./ConsultaReproducaoUI";
 import { useFiltrosTabelaLocal } from "@/financeiro/useFiltrosTabelaLocal";
 import { BuscaLista } from "@/components/BuscaLista";
@@ -44,6 +45,15 @@ export function AcompanhamentoReprodutivo({
   podeLancar?: boolean;
 }) {
   const [diaAgenda, setDiaAgenda] = useState(() => new URLSearchParams(window.location.search).get("agendaDia") ?? "");
+  // Todos os sítios: os retornos vêm de todos os sítios; o nome identifica cada linha.
+  const consolidado = propriedadeId == null;
+  const [nomesSitios, setNomesSitios] = useState<Map<number, string>>(new Map());
+  useEffect(() => {
+    if (!consolidado) return;
+    let ativo = true;
+    void listarPropriedades().then(lista => { if (ativo) setNomesSitios(new Map(lista.map(p => [p.id, p.apelido || p.nome]))); }).catch(() => undefined);
+    return () => { ativo = false; };
+  }, [consolidado]);
   const [dados, setDados] = useState<SugestoesVisita | null>(null),
     [erro, setErro] = useState<string | null>(null),
     [carregando, setCarregando] = useState(true);
@@ -162,7 +172,7 @@ export function AcompanhamentoReprodutivo({
   function destino(r: NonNullable<SugestoesVisita["retornos"]>[number]) {
     const retorno = new URL(window.location.href);
     for (const [chave, valor] of Object.entries({ agendaInicio: inicio, agendaFim: fim, agendaOrdem: crescente ? "" : "desc", agendaPagina: pagina > 1 ? String(pagina) : "" })) valor ? retorno.searchParams.set(chave, valor) : retorno.searchParams.delete(chave);
-    const sitio = propriedadeId != null ? `&sitio=${propriedadeId}` : "";
+    const sitio = `&sitio=${propriedadeId ?? r.propriedadeId}`;
     return r.programacaoId
         ? `/pecuaria/reproducao/programacoes/${encodeURIComponent(r.programacaoId)}?retorno=${encodeURIComponent(retorno.pathname + retorno.search + retorno.hash)}${sitio}`
         : r.origem === "PREVISAO_PARTO" && !podeLancar
@@ -267,6 +277,7 @@ export function AcompanhamentoReprodutivo({
                   larguraFlexivel: true,
                   celula: (r) => origens[r.origem] ?? "Acompanhamento",
                 },
+                ...(consolidado ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 120, celula: (r: NonNullable<SugestoesVisita["retornos"]>[number]) => nomesSitios.get(r.propriedadeId) ?? "—" }] : []),
                 {
                   chave: "situacao",
                   titulo: "Situação",
@@ -284,7 +295,7 @@ export function AcompanhamentoReprodutivo({
                   acoes: true,
                   larguraMinima: 130,
                   celula: (r) => (
-                    <LinkReproducao botao href={destino(r)} sitio={propriedadeId}>Ver ação</LinkReproducao>
+                    <LinkReproducao botao href={destino(r)} sitio={propriedadeId ?? r.propriedadeId}>Ver ação</LinkReproducao>
                   ),
                 },
               ]}

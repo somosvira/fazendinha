@@ -39,4 +39,4 @@ describe('recorte e permissões',()=>{
  });
 });
 
-it('carências apresentam identificação do animal após autorizar a consulta',async()=>{mocks.carencia.mockResolvedValue({leite:{estado:'NENHUMA'},carne:{estado:'NENHUMA'},revisaoLeitePendente:false,revisaoAdministracaoPendente:false});mocks.animal.mockResolvedValue({brinco:'001',nome:'Camila'});const r=await consultarRelatoriosSanidadeLeite({...q,fonte:'carencias',animalId:'a'});expect(r?.linhas[0]).toMatchObject({animal:'001 · Camila',destino:'leite',data:q.fim})});
+it('carências apresentam identificação do animal após autorizar a consulta',async()=>{mocks.carencia.mockResolvedValue({leite:{estado:'NENHUMA'},carne:{estado:'NENHUMA'},revisaoLeitePendente:false,revisaoAdministracaoPendente:false});mocks.animal.mockResolvedValue({brinco:'001',nome:'Camila'});const r=await consultarRelatoriosSanidadeLeite({...q,fonte:'carencias',animalId:'a'});expect(r?.linhas[0]).toMatchObject({animal:'001 · Camila',destino:'Leite',estado:'NENHUMA',data:q.fim})});

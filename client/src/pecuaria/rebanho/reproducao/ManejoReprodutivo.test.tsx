@@ -12,6 +12,7 @@ import type { AcompanhamentoIndicadores } from "./IndicadoresAcompanhamento";
 import { navegarConsultaComSitio } from "./contexto-consulta";
 vi.mock("./elegibilidade-api", async original => ({ ...await original<typeof import("./elegibilidade-api")>(), consultarManejoAptidao: vi.fn() }));
 vi.mock("./api", () => ({ obterReproducao: vi.fn() }));
+vi.mock("../../../api/propriedades", () => ({ listarPropriedades: vi.fn().mockResolvedValue([{ id: 7, nome: "Sede", apelido: null, ordem: 1, ativo: true }, { id: 8, nome: "Retiro", apelido: null, ordem: 2, ativo: true }]) }));
 vi.mock("../api", () => ({ listarAnimais: vi.fn(), listarCategorias: vi.fn() }));
 vi.mock("./indicadores-api", () => ({ consultarIndicadores: vi.fn() }));
 vi.mock("./contexto-consulta", async original => ({ ...await original<typeof import("./contexto-consulta")>(), navegarConsultaComSitio: vi.fn() }));
@@ -120,11 +121,14 @@ it("ignora respostas do sítio anterior e permite repetir leitura após falha", 
   expect(obterReproducao).toHaveBeenLastCalledWith(undefined, 8);
   expect(consultarIndicadores).toHaveBeenLastCalledWith(expect.objectContaining({ propriedadeId: 8, corte: hoje }));
 });
-it("não faz consulta consolidada implícita e mantém ação de registro quando autorizada", async () => {
+it("Todos os sítios consulta cada sítio, mostra o sítio e não oferece registro; no sítio mantém a ação", async () => {
   const registrar = vi.fn();
-  const { rerender } = render(<ManejoReprodutivo podeLancar onRegistrarEvento={registrar}/>);
-  expect(obterReproducao).not.toHaveBeenCalled();
-  expect(screen.getByText("Selecione um sítio para consultar as filas de manejo.")).toBeTruthy();
+  const { rerender } = render(<ManejoReprodutivo propriedadeId={null} podeLancar onRegistrarEvento={registrar}/>);
+  await waitFor(() => expect(obterReproducao).toHaveBeenCalledWith(undefined, 8));
+  expect(obterReproducao).toHaveBeenCalledWith(undefined, 7);
+  expect((await screen.findAllByRole("columnheader", { name: "Sítio" })).length).toBeGreaterThan(0);
+  expect(screen.queryByRole("button", { name: "Registrar evento" })).toBeNull();
+  expect(screen.queryByText("Selecione um sítio para consultar as filas de manejo.")).toBeNull();
   rerender(<ManejoReprodutivo propriedadeId={7} podeLancar onRegistrarEvento={registrar}/>);
   await screen.findAllByText("V4-1");
   fireEvent.click(screen.getByRole("button", { name: "Registrar evento" })); expect(registrar).toHaveBeenCalledOnce();

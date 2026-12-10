@@ -67,13 +67,12 @@ it.each([["partos", "Partos do sítio"], ["indicadores", "Indicadores do sítio"
   expect(screen.queryByRole("heading", { name: "Escolha um sítio" })).toBeNull();
   expect(screen.queryByLabelText("Sítio da consulta")).toBeNull();
 });
-it("consolidado orienta a escolha do sítio pela sidebar nas rotinas de operação", async () => {
+it("Todos os sítios mostra a visão geral consolidada em vez de pedir um sítio", async () => {
   setPropriedadeAtiva(null);
   window.history.replaceState(null, "", "/pecuaria/reproducao?rotina=geral");
   render(<Reproducao podeLancar />);
-  await screen.findByRole("heading", { name: "Escolha um sítio" });
-  expect(screen.queryByText(/Visão geral operacional/)).toBeNull();
-  expect(obterReproducao).not.toHaveBeenCalled();
+  await screen.findByText("Visão geral operacional do sítio");
+  expect(screen.queryByRole("heading", { name: "Escolha um sítio" })).toBeNull();
 });
 it("elegibilidade individual recebe localização comprovada mesmo com outro sítio ativo", async () => {
   setPropriedadeAtiva(99);

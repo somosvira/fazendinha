@@ -190,22 +190,17 @@ export default function Metas({
         <div>
           <h1>Metas da fazenda</h1>
         </div>
-        {podeEditar && (
+        {/* Metas se criam por sítio: em Todos os sítios a lista é só consulta. */}
+        {podeEditar && propriedadeId !== null && (
           <Button
             onClick={() => setModal({ tipo: "definicao" })}
-            disabled={propriedadeId === null || carregando}
+            disabled={carregando}
           >
             <Plus size={17} />
             Nova meta
           </Button>
         )}
       </div>
-      {propriedadeId === null && (
-        <p className="metas-contexto">
-          Visão consolidada. Selecione um sítio para criar ou atualizar
-          metas.
-        </p>
-      )}
       {carregando ? (
         <div role="status" aria-label="Carregando metas" className="metas-lista">{[0, 1].map((n) => <Skeleton key={n} className="h-72 w-full rounded-xl" />)}</div>
       ) : erro ? (

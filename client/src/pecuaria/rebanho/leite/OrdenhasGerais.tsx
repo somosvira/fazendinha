@@ -14,7 +14,7 @@ import { CampoFiltro } from "@/financeiro/PainelFiltros";
 import { useRascunhoConsulta } from "@/financeiro/useRascunhoConsulta";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 import { CabecalhoTabela, Paginacao, Empty } from "@/financeiro/financeiro-ui";
-import { getPropriedadeAtiva } from "../../../propriedadeScope";
+import { EVENTO_SITIO_TROCADO, getPropriedadeAtiva, pedirTrocaSitio } from "../../../propriedadeScope";
 import { getUsuario } from "../../../lib/auth";
 import { consultarParcelas } from "./parcelas-api";
 import type { ConsultaParcelas, RegistroOrdenhaConsulta } from "./parcelas-types";
@@ -24,6 +24,7 @@ import { formatarDataBR } from "../lib/rotulos";
 import "./leite.css";
 import { EsqueletoTabela } from "../../../components/Esqueleto";
 
+const DIAS_POR_PAGINA = 7;
 const situacoes: Record<string, string> = { SEM_AFERICAO: "Sem aferição", PENDENTE_ESTOQUE: "Salva", PARCIAL_ESTOQUE: "Parcial no estoque", CONFIRMADA: "Confirmada" };
 export function OrdenhasGerais({ podeLancar, acoesContainer }: { podeLancar: boolean; acoesContainer?: HTMLElement | null }) {
   const sitio = getPropriedadeAtiva();
@@ -51,16 +52,16 @@ export function OrdenhasGerais({ podeLancar, acoesContainer }: { podeLancar: boo
   const busca = params.get("ordenhasBusca") ?? "";
   const situacao = params.get("ordenhasSituacao") ?? "";
   const natureza = params.get("ordenhasNatureza") ?? "";
-  const tamanhoParam = params.get("ordenhasTamanho") ?? "6";
-  const porPagina = ["6", "12", "20"].includes(tamanhoParam) ? Number(tamanhoParam) : 6;
+  // Cada página traz dias inteiros: o total do dia nunca fica partido entre páginas.
+  const porPagina = DIAS_POR_PAGINA;
   const paginaParam = Number(params.get("paginaOrdenhas") ?? 1);
   const pagina = Number.isInteger(paginaParam) && paginaParam > 0 ? paginaParam : 1;
   const filtros = useRascunhoConsulta({ inicio, fim, situacao, natureza }, { inicio: hoje, fim: hoje, situacao: "", natureza: "" }, v => atualizar({ ordenhasInicio: v.inicio, ordenhasFim: v.fim, ordenhasSituacao: v.situacao, ordenhasNatureza: v.natureza, paginaOrdenhas: null }));
   useEffect(() => {
-    if (sitio == null || modoRegistro) return;
+    if (modoRegistro) return;
     let ativo = true;
     setCarregando(true); setErro("");
-    void consultarParcelas(sitio, new URLSearchParams({ inicio, fim, pagina: String(pagina), porPagina: String(porPagina), ...(busca ? { busca } : {}), ...(situacao ? { situacao } : {}), ...(natureza ? { natureza } : {}) })).then(d => { if (ativo) { const ultimaPagina = Math.max(1, Math.ceil(d.total / d.porPagina)); if (pagina > ultimaPagina) atualizar({ paginaOrdenhas: String(ultimaPagina) }); else setLista(d); } }).catch(e => { if (ativo) setErro(e instanceof Error ? e.message : "Não foi possível consultar as ordenhas."); }).finally(() => { if (ativo) setCarregando(false); });
+    void consultarParcelas(sitio, new URLSearchParams({ inicio, fim, paginarPor: "dia", pagina: String(pagina), porPagina: String(porPagina), ...(busca ? { busca } : {}), ...(situacao ? { situacao } : {}), ...(natureza ? { natureza } : {}) })).then(d => { if (ativo) { const ultimaPagina = Math.max(1, Math.ceil((d.totalDias ?? d.total) / d.porPagina)); if (pagina > ultimaPagina) atualizar({ paginaOrdenhas: String(ultimaPagina) }); else setLista(d); } }).catch(e => { if (ativo) setErro(e instanceof Error ? e.message : "Não foi possível consultar as ordenhas."); }).finally(() => { if (ativo) setCarregando(false); });
     return () => { ativo = false; };
   }, [sitio, inicio, fim, pagina, porPagina, busca, situacao, natureza, revisao, modoRegistro]);
   useEffect(() => {
@@ -83,16 +84,26 @@ export function OrdenhasGerais({ podeLancar, acoesContainer }: { podeLancar: boo
     atualizar({ leiteModo: "registro", registroId: null, rascunhoOrdenha: id, dataOperacional: inicio === fim ? inicio : hoje, ordenha: null }, true);
   }
   function abrir(r: RegistroOrdenhaConsulta) {
+    // Em Consolidado o registro abre no sítio da própria linha: troca o sítio e só então abre.
+    if (sitio == null) {
+      if (r.propriedadeId == null) return;
+      const aoTrocar = (e: Event) => { window.removeEventListener(EVENTO_SITIO_TROCADO, aoTrocar); if ((e as CustomEvent<number | null>).detail === r.propriedadeId) abrirRegistro(r); };
+      window.addEventListener(EVENTO_SITIO_TROCADO, aoTrocar);
+      pedirTrocaSitio(r.propriedadeId);
+      return;
+    }
+    abrirRegistro(r);
+  }
+  function abrirRegistro(r: RegistroOrdenhaConsulta) {
     origemRegistro.current = r.id;
     const individual = r.fonteProducao === "INDIVIDUAL";
     atualizar({ leiteModo: individual ? "individual" : "registro", registroId: individual ? null : r.id, rascunhoOrdenha: null, dataOperacional: r.dataOperacional, ordenha: r.posicaoId }, true);
   }
-  if (sitio == null) return <div className="leite-page"><p>Selecione um sítio para consultar e registrar ordenhas.</p></div>;
-  if (modoRegistro) return <Dialog open onOpenChange={v => { if (!v && !registroOcupado) atualizar({ leiteModo: "geral", registroId: null, rascunhoOrdenha: null, dataOperacional: null, ordenha: null }); }}><DialogContent className="financeiro-colorido ordenha-registro-modal" onCloseAutoFocus={e => { e.preventDefault(); setDevolverFoco(true); }} aria-describedby="registro-ordenha-descricao" onEscapeKeyDown={e => { if (registroOcupado) e.preventDefault(); }} onPointerDownOutside={e => e.preventDefault()}><DialogHeader className="sr-only"><DialogTitle>Registro de ordenha</DialogTitle></DialogHeader><RegistroOrdenha aoOcupadoChange={setRegistroOcupado} key={`${sitio}:${params.get("registroId") || params.get("rascunhoOrdenha") || "novo"}`} sitio={sitio} podeLancar={podeLancar} registroId={params.get("registroId") ?? ""} rascunhoId={params.get("rascunhoOrdenha") ?? "novo"} /></DialogContent></Dialog>;
+  if (modoRegistro && sitio != null) return <Dialog open onOpenChange={v => { if (!v && !registroOcupado) atualizar({ leiteModo: "geral", registroId: null, rascunhoOrdenha: null, dataOperacional: null, ordenha: null }); }}><DialogContent className="financeiro-colorido ordenha-registro-modal" onCloseAutoFocus={e => { e.preventDefault(); setDevolverFoco(true); }} aria-describedby="registro-ordenha-descricao" onEscapeKeyDown={e => { if (registroOcupado) e.preventDefault(); }} onPointerDownOutside={e => e.preventDefault()}><DialogHeader className="sr-only"><DialogTitle>Registro de ordenha</DialogTitle></DialogHeader><RegistroOrdenha aoOcupadoChange={setRegistroOcupado} key={`${sitio}:${params.get("registroId") || params.get("rascunhoOrdenha") || "novo"}`} sitio={sitio} podeLancar={podeLancar} registroId={params.get("registroId") ?? ""} rascunhoId={params.get("rascunhoOrdenha") ?? "novo"} /></DialogContent></Dialog>;
   function litrosNatureza(r: RegistroOrdenhaConsulta, n: string) { const p = r.porNatureza.find(p => p.natureza === n); return p?.litros == null ? "—" : formatarLitros(p.litros); }
-  const acoesRegistro = <>{rascunhoRetomavel && (!rascunhoRetomavel.parcelas.length || rascunhoRetomavel.parcelas.some(p => !p.entradaId)) && <Button data-ordenha-registro="rascunho" variant="outline" onClick={() => { origemRegistro.current = "rascunho"; atualizar({ leiteModo: "registro", rascunhoOrdenha: ultimo, registroId: null, dataOperacional: rascunhoRetomavel.data }, true); }}>Retomar rascunho</Button>}{podeLancar && <Button data-ordenha-registro="novo" onClick={novo}><Plus size={18}/>Registrar ordenha</Button>}</>;
+  const acoesRegistro = <>{rascunhoRetomavel && (!rascunhoRetomavel.parcelas.length || rascunhoRetomavel.parcelas.some(p => !p.entradaId)) && <Button data-ordenha-registro="rascunho" variant="outline" onClick={() => { origemRegistro.current = "rascunho"; atualizar({ leiteModo: "registro", rascunhoOrdenha: ultimo, registroId: null, dataOperacional: rascunhoRetomavel.data }, true); }}>Retomar rascunho</Button>}{podeLancar && sitio != null && <Button data-ordenha-registro="novo" onClick={novo}><Plus size={18}/>Registrar ordenha</Button>}</>;
   return <div ref={consultaRef} tabIndex={-1} className="leite-page leite-ordenhas-consulta">
-    <AvisosAplicacoesTablet key={`${sitio}:${fim}`} sitio={sitio} data={fim} />
+    {sitio != null && <AvisosAplicacoesTablet key={`${sitio}:${fim}`} sitio={sitio} data={fim} />}
     {acoesContainer ? createPortal(<><DatePicker aria-label="Dia das ordenhas" value={inicio === fim ? inicio : ""} onChange={dia => { if (dia) atualizar({ordenhasInicio:dia,ordenhasFim:dia,paginaOrdenhas:null}); }} />{acoesRegistro}</>, acoesContainer) : <CabecalhoTabela titulo="Ordenhas" acao={acoesRegistro} />}
     <BarraConsulta edicaoFiltros={filtros} erroFiltros={filtros.rascunho.inicio > filtros.rascunho.fim ? "A data inicial deve ser igual ou anterior à final." : null} adicionais={<>
       <CampoFiltro rotulo="Data inicial"><DatePicker aria-label="Data inicial das ordenhas" value={filtros.rascunho.inicio} onChange={v => filtros.editar("inicio", v)} /></CampoFiltro>
@@ -106,8 +117,8 @@ export function OrdenhasGerais({ podeLancar, acoesContainer }: { podeLancar: boo
     </BarraConsulta>
     {carregando ? <EsqueletoTabela label="Carregando ordenhas" className="p-5" /> : erro ? <div role="alert" className="p-5">{erro}<Button variant="outline" onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button></div> : lista && <>
       {lista.resumo.sessoes > 0 && <><section className="ordenhas-visao-periodo" aria-label="Resumo das ordenhas"><div className="ordenhas-volume"><span><Milk size={20}/>{inicio === fim ? "Volume aferido no dia" : "Volume aferido no período"}</span><strong>{lista.resumo.totalLitros == null ? "Sem aferição" : formatarLitros(lista.resumo.totalLitros)}</strong><span>{lista.resumo.sessoes - lista.resumo.semAfericao} de {lista.resumo.sessoes} ordenhas com aferição</span></div><div className="ordenhas-distribuicao"><h3>Distribuição do volume aferido</h3><ComposicaoNaturezas itens={lista.resumo.porNatureza.filter(p => p.natureza !== "A_CLASSIFICAR" || p.litros != null)}/></div></section><div className="ordenhas-pendencias"><span><Clock3 size={18}/>{lista.resumo.semAfericao} sem aferição</span><span><ClipboardList size={18}/>{lista.resumo.pendentesEstoque} {lista.resumo.pendentesEstoque === 1 ? "pendente de estoque" : "pendentes de estoque"}</span></div></>}
-      {!lista.itens.length ? <Empty icone={Milk}><strong>Nenhuma ordenha neste período</strong>{podeLancar ? "Use Registrar ordenha para lançar a primeira do dia." : "As ordenhas registradas aparecem aqui."}</Empty> : <TabelaOrdenhasPorDia exibirDatas={inicio !== fim} itens={lista.itens} abrir={abrir} podeLancar={podeLancar}/>}
-      {lista.total > 0 && <Paginacao pagina={lista.pagina} totalPaginas={Math.max(1, Math.ceil(lista.total / lista.porPagina))} total={lista.total} porPagina={lista.porPagina} rotulo="Paginação de ordenhas" substantivo="ordenhas" idSelect="pagina-ordenhas" onPagina={p => atualizar({ paginaOrdenhas: String(p) })} opcoesPorPagina={[6, 12, 20]} onPorPagina={valor => atualizar({ ordenhasTamanho: String(valor), paginaOrdenhas: null })} />}
+      {!lista.itens.length ? <Empty icone={Milk}><strong>Nenhuma ordenha neste período</strong>{podeLancar && sitio != null ? "Use Registrar ordenha para lançar a primeira do dia." : "As ordenhas registradas aparecem aqui."}</Empty> : <TabelaOrdenhasPorDia exibirDatas={inicio !== fim} itens={lista.itens} abrir={abrir} podeLancar={podeLancar} consolidado={sitio == null}/>}
+      {lista.total > 0 && <Paginacao pagina={lista.pagina} totalPaginas={Math.max(1, Math.ceil((lista.totalDias ?? lista.total) / lista.porPagina))} total={lista.totalDias ?? lista.total} porPagina={lista.porPagina} rotulo="Paginação de ordenhas" substantivo="dias" onPagina={p => atualizar({ paginaOrdenhas: String(p) })} opcoesPorPagina={[DIAS_POR_PAGINA]} />}
     </>}
   </div>;
 }

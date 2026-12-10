@@ -20,7 +20,7 @@ import {consultarFonte,type ResultadoBuilder,type OpcoesAcompanhamento} from './
 import './complementares.css';
 import { Esqueleto, EsqueletoMetricasCorpo, EsqueletoTabelaCorpo } from "../../components/Esqueleto";
 
-type Props={propriedadeId:number;fonte:FonteAcompanhamento;selecionar:(fonte:FonteAcompanhamento)=>void;personalizar:()=>void;podeExportar:boolean};
+type Props={/** null = Todos os sítios. */propriedadeId:number|null;fonte:FonteAcompanhamento;selecionar:(fonte:FonteAcompanhamento)=>void;personalizar:()=>void;podeExportar:boolean};
 export function RelatoriosComplementares({propriedadeId,fonte,selecionar,personalizar,podeExportar}:Props){
  const periodoUrl=usePeriodoConsulta('indicadores');
  const inicioId=useId();
@@ -36,7 +36,7 @@ export function RelatoriosComplementares({propriedadeId,fonte,selecionar,persona
  const assinatura=JSON.stringify([propriedadeId,fonte,consulta,opcoes,comFiltros?pagina:1,porPagina]);
  const definicao=fontesAcompanhamento[fonte];
  const campos=selecao?.fonte===fonte?selecao.ids:definicao.padrao;
- const selecionados=definicao.campos.filter(c=>campos.includes(c.id));
+ const selecionados=[...(dados?.escopoConsolidado?[{id:'sitioConsulta',nome:'Sítio',grupo:'Identificação',ajuda:'Sítio de cada linha em Todos os sítios.'}]:[]),...definicao.campos.filter(c=>campos.includes(c.id))];
  const resultado=dados?.chave===assinatura?dados:null;
  useEffect(()=>{setInicio(periodoUrl.inicio);setFim(periodoUrl.fim);setConsulta(v=>v.inicio===periodoUrl.inicio&&v.fim===periodoUrl.fim?v:{...v,inicio:periodoUrl.inicio,fim:periodoUrl.fim});setPagina(1)},[periodoUrl.inicio,periodoUrl.fim]);
  useEffect(()=>{let ativo=true;setOcupado(true);setErro('');setDados(null);void consultarFonte(fonte,propriedadeId,consulta.inicio,consulta.fim,comFiltros?pagina:1,opcoes,porPagina).then(r=>{if(ativo)setDados({...r,chave:assinatura})}).catch(e=>{if(ativo)setErro(e instanceof Error?e.message:'Não foi possível consultar o relatório.')}).finally(()=>{if(ativo)setOcupado(false)});return()=>{ativo=false}},[assinatura,revisao]);

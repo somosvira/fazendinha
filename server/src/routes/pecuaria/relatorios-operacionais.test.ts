@@ -40,8 +40,13 @@ it('protege a busca histórica contra área ausente, sítio divergente e busca e
  expect((await app(['financeiro']).request('/animais-historicos')).status).toBe(403);
  expect((await app().request('/animais-historicos?propriedadeId=2')).status).toBe(403);
  expect((await app().request('/animais-historicos?busca='+ 'a'.repeat(101))).status).toBe(422);
- mocks.escopo.mockResolvedValue(null);expect((await app().request('/animais-historicos')).status).toBe(422);
  expect(mocks.animaisHistoricos).not.toHaveBeenCalled();
+});
+it('em Todos os sítios busca animais que passaram por qualquer sítio ativo',async()=>{
+ mocks.escopo.mockResolvedValue(null);mocks.animaisHistoricos.mockResolvedValue([]);
+ const r=await app().request('/animais-historicos?busca=42');
+ expect(r.status).toBe(200);expect(await r.json()).toEqual({propriedadeId:null,itens:[]});
+ expect(mocks.animaisHistoricos).toHaveBeenCalledWith({in:[1,2]},'42');
 });
 it('fornece campos autorizados e bloqueia critérios monetários antes da leitura',async()=>{
  const r=await app().request('/filtros?fonte=vendas');expect(r.status).toBe(200);

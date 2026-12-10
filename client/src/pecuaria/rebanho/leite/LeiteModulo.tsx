@@ -14,6 +14,7 @@ import { PreviaHistoricaLeite } from "./PreviaHistoricaLeite";
 import { OrdenhasGerais } from "./OrdenhasGerais";
 import { ConfiguracoesProducaoLeite } from "./ConfiguracoesProducaoLeite";
 import { Leite } from "./Leite";
+import { ControleIndividualConsolidado } from "./ControleIndividualConsolidado";
 import { ConsultasComerciaisLeite } from "./ConsultasComerciaisLeite";
 import { ConsultasProducaoLeite } from "./ConsultasProducaoLeite";
 import { EstoqueLeite } from "./EstoqueLeite";
@@ -62,6 +63,7 @@ export function LeiteModulo({ podeLancar, podeFinanceiro, podeExportar = false, 
     void executarComGuardaNavegacao(() => navegarPara(url.pathname + url.search + url.hash));
   }
   const operacional = consultas.some(c => c.id === secao);
+  const seletorModos = <SubTabs variant="financeiro" aparencia="segmentado" className="leite-modos" ariaLabel="Forma de aferição" tabs={[{ id: "geral", label: "Ordenhas registradas" }, { id: "individual", label: "Controle individual" }]} active={modo} onSelect={id => selecionar("ordenhas", id)} />;
   return <div className="leite-modulo leite-rotina-reformulada">
     <PageHeader titulo={secao === "configuracoes" ? "Configurações de produção" : secao === "relatorios" ? "Relatórios do leite" : secao === "historico" ? "Conferir importação" : "Leite"} acao={<div className="leite-cabecalho-acoes" data-rotina={secao}><div ref={setAcoesContainer} className="leite-modulo-acoes" />{operacional && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" aria-label="Ferramentas do leite"><Wrench size={16} aria-hidden /><span>Ferramentas</span><ChevronDown size={14} aria-hidden /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={() => selecionar("relatorios")}><FileText size={16} aria-hidden />Relatórios</DropdownMenuItem><DropdownMenuItem onSelect={() => selecionar("historico")}><FileSearch size={16} aria-hidden />Conferir importação</DropdownMenuItem></DropdownMenuContent></DropdownMenu>}<Button className="leite-configuracoes-acao" variant="outline" onClick={() => selecionar("configuracoes")} aria-label="Configurações de produção" title="Configurações de produção"><Settings2 size={16} aria-hidden /><span>Configurações</span></Button></div>} />
     <nav aria-label="Produção de leite" className="leite-navegacao leite-sete-rotinas">
@@ -78,12 +80,15 @@ export function LeiteModulo({ podeLancar, podeFinanceiro, podeExportar = false, 
           <div hidden={destinosAba!=="descarte"}><DescarteLeite podeLancar={podeLancar} aoMudou={()=>setRevisaoDestinos(v=>v+1)}/></div>
         </div></>
         : secao === "relatorios" ? <RelatoriosLeite podeExportar={podeExportar} podeFinanceiro={podeFinanceiro} />
-        : sitio == null ? <ExigeSitioDoShell onSelecionar={onSelecionarSitio}/>
+        : sitio == null && (secao === "historico" || secao === "configuracoes" || modo === "registro") ? <>
+          <ExigeSitioDoShell onSelecionar={onSelecionarSitio}/>
+        </>
         : secao === "historico" ? <PreviaHistoricaLeite podeLancar={podeLancar} />
         : secao === "programacao" ? <ProgramacaoRetirada podeLancar={podeLancar} />
         : secao === "configuracoes" ? <><ConfiguracoesProducaoLeite podeLancar={podeLancar} /><ProgramacaoRetirada podeLancar={podeLancar} /></>
+        : sitio == null ? <ExigeSitioDoShell onSelecionar={onSelecionarSitio} consolidado={<>{seletorModos}{modo === "individual" ? <ControleIndividualConsolidado acoesContainer={acoesContainer} /> : <OrdenhasGerais podeLancar={podeLancar} acoesContainer={acoesContainer} />}</>}/>
         : <>
-          {modo !== "registro" && <SubTabs variant="financeiro" aparencia="segmentado" className="leite-modos" ariaLabel="Forma de aferição" tabs={[{ id: "geral", label: "Ordenhas registradas" }, { id: "individual", label: "Controle individual" }]} active={modo} onSelect={id => selecionar("ordenhas", id)} />}
+          {modo !== "registro" && seletorModos}
           {modo === "individual" ? <Leite podeLancar={podeLancar} acoesContainer={acoesContainer} /> : <OrdenhasGerais podeLancar={podeLancar} acoesContainer={acoesContainer} />}
         </>}
     </div>

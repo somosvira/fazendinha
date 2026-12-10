@@ -23,6 +23,9 @@ it("consulta ordenhas por período com escopo do servidor e paginação validada
   expect(mocks.ordenhas).toHaveBeenLastCalledWith(3, expect.objectContaining({ inicio: "2026-10-01", fim: "2026-10-24", pagina: 1, porPagina: 10 }));
   expect((await app().request("/geral/consulta?inicio=2026-02-30&fim=2026-10-24")).status).toBe(422);
   expect((await app([], ["financeiro"]).request("/geral/consulta?inicio=2026-10-01&fim=2026-10-24")).status).toBe(403);
+  mocks.escopo.mockResolvedValue(null);
+  expect((await app().request("/geral/consulta?inicio=2026-10-01&fim=2026-10-24")).status).toBe(200);
+  expect(mocks.ordenhas).toHaveBeenLastCalledWith(null, expect.anything());
 });
 it("estoque aceita Consolidado e repassa a máscara financeira independentemente", async () => {
   expect((await app().request("/estoque/resumo")).status).toBe(200);
