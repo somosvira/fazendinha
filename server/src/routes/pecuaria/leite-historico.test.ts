@@ -27,7 +27,7 @@ it("é somente leitura e valida identidade antes de buscar fatos", async () => {
   expect(m.historico).not.toHaveBeenCalled();
 });
 
-it("agregados coletivos exigem sessão, área e sítio resolvido no servidor", async () => {
+it("agregados coletivos exigem sessão e área; sem sítio consultam todos os sítios", async () => {
   const caminho = "/controles-historicos/coletivos?inicio=2024-10-01&fim=2024-10-31&pagina=2&tamanho=5";
   m.coletivo.mockResolvedValue({ itens: [], total: 0 });
   expect((await app(false).request(caminho)).status).toBe(401);
@@ -35,7 +35,8 @@ it("agregados coletivos exigem sessão, área e sítio resolvido no servidor", a
   expect((await app().request(caminho)).status).toBe(200);
   expect(m.coletivo).toHaveBeenCalledWith(2, { inicio: "2024-10-01", fim: "2024-10-31", pagina: 2, tamanho: 5 });
   m.ler.mockResolvedValue(null);
-  expect((await app().request(caminho)).status).toBe(422);
+  expect((await app().request(caminho)).status).toBe(200);
+  expect(m.coletivo).toHaveBeenLastCalledWith(null, { inicio: "2024-10-01", fim: "2024-10-31", pagina: 2, tamanho: 5 });
 });
 it("consulta coletiva rejeita datas/paginação inválidas e escopo vindo da query", async () => {
   for (const query of ["", "inicio=2024-02-30&fim=2024-03-31", "inicio=2024-10-31&fim=2024-10-01", "inicio=2020-01-01&fim=2024-10-31", "inicio=2024-10-01&fim=2024-10-31&tamanho=101", "inicio=2024-10-01&fim=2024-10-31&propriedadeId=99"])

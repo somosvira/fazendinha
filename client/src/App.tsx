@@ -1,4 +1,4 @@
-import { modoDoSitio, possuiSitioComContas } from "./financeiro/lib/modo-financeiro";
+import { modoDoSitio, possuiSitioComContas, usaGastosEmAlgum } from "./financeiro/lib/modo-financeiro";
 import { erroPrivacidadeFinanceira, PrivacidadeFinanceiraContexto, useCoberturaFinanceira } from "./financeiro/privacidadeFinanceira";
 import { limparCachePendenteContexto } from "./financeiro/cacheCadastroAnimal";
 import { abrirNovoAnimal, contextoRebanhoAtual, validarRetornoRebanho } from "./pecuaria/rebanho/lib/navegacao";
@@ -518,7 +518,8 @@ export function App() {
     return { modosPorPropriedade };
   }, [privacidadeFinanceira, propAtiva]);
   const mostraContas = !!cobertura && possuiSitioComContas(cobertura, propAtiva);
-  const mostraBalanco = !!usuario && podeAcessarTab(usuario, "balanco") && !!cobertura && modoDoSitio(cobertura, propAtiva) === "GASTOS";
+  // Em Todos os sítios o Balanço junta os sítios que usam Gastos.
+  const mostraBalanco = !!usuario && podeAcessarTab(usuario, "balanco") && !!cobertura && (propAtiva == null ? usaGastosEmAlgum(cobertura) : modoDoSitio(cobertura, propAtiva) === "GASTOS");
   const canAccessTab = (id: Tab): boolean => !!usuario && podeAcessarTab(usuario, id);
   const tabDisponivel = (id: Tab): boolean => canAccessTab(id) && (id !== "caixinha" || mostraContas) && (id !== "balanco" || mostraBalanco);
 
@@ -532,11 +533,13 @@ export function App() {
   const visibleTabs = useMemo<NavTab[]>(() => {
     if (!effectiveUser || !hasArea("financeiro")) return [];
     return ABAS.flatMap((aba): NavTab[] => {
-      if (aba.id === "caixinha" && mostraBalanco) return [{ id: "balanco", label: "Balanço" }];
-      if (!effectiveUser.abas.includes(aba.id) || (aba.id === "caixinha" && !mostraContas)) return [];
-      return [{ id: aba.id as Tab, label: aba.label }];
+      // Balanço ocupa o lugar de Contas; em Todos os sítios com modos mistos, os dois aparecem.
+      const balanco: NavTab[] = aba.id === "caixinha" && mostraBalanco ? [{ id: "balanco", label: "Balanço" }] : [];
+      if (!effectiveUser.abas.includes(aba.id) || (aba.id === "caixinha" && !mostraContas)) return balanco;
+      if (aba.id === "caixinha" && mostraBalanco && propAtiva != null) return balanco;
+      return [...balanco, { id: aba.id as Tab, label: aba.label }];
     });
-  }, [effectiveUser, mostraContas, mostraBalanco]);
+  }, [effectiveUser, mostraContas, mostraBalanco, propAtiva]);
 
   // URL direta, histórico e deep links também respeitam a mesma matriz da sidebar.
   useEffect(() => {

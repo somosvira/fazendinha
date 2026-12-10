@@ -3,6 +3,7 @@ import { Prisma, type ControleHistoricoLeite } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../../../db.js";
 import { conferirSitioLeiteTx } from "./configuracoes.js";
+import { escopoSitiosTx } from "./escopo-consolidado.js";
 import { consultarControlesColetivosSchema, type ConsultaControlesColetivos } from "./historico.schemas.js";
 import type { ControleHistoricoLeiteDTO } from "./controle-historico.contratos.js";
 import { controleHistoricoLeiteSchema, resumirControleHistorico, type ControleHistoricoLeiteInput } from "./controle-historico.calc.js";
@@ -103,16 +104,19 @@ export async function consultarControlesHistoricosLeiteTx(tx:Prisma.TransactionC
  return registros.map(controleDocumentalDTO);
 }
 
-export async function consultarControlesColetivosLeiteTx(tx: Prisma.TransactionClient, propriedadeId: number, input: ConsultaControlesColetivos) {
+/** `propriedadeId` null = Consolidado: agregados de todos os sítios ativos, cada linha com o nome do sítio. */
+export async function consultarControlesColetivosLeiteTx(tx: Prisma.TransactionClient, propriedadeId: number | null, input: ConsultaControlesColetivos) {
  const filtro=consultarControlesColetivosSchema.parse(input);
- await conferirSitioLeiteTx(tx,propriedadeId);
- const where:Prisma.ControleHistoricoLeiteWhereInput={propriedadeId,contextoHistorico:"INTERNO",tipo:"AGREGADO_MENSAL",animalId:null,inicio:{lte:new Date(filtro.fim)},fim:{gte:new Date(filtro.inicio)}};
+ if(propriedadeId!=null) await conferirSitioLeiteTx(tx,propriedadeId);
+ const escopo=await escopoSitiosTx(tx,propriedadeId);
+ const where:Prisma.ControleHistoricoLeiteWhereInput={propriedadeId:escopo.propriedadeId,contextoHistorico:"INTERNO",tipo:"AGREGADO_MENSAL",animalId:null,inicio:{lte:new Date(filtro.fim)},fim:{gte:new Date(filtro.inicio)}};
  const [registros,total]=await Promise.all([
   tx.controleHistoricoLeite.findMany({where,orderBy:[{inicio:"desc"},{id:"asc"}],skip:(filtro.pagina-1)*filtro.tamanho,take:filtro.tamanho}),
   tx.controleHistoricoLeite.count({where}),
  ]);
- return {propriedadeId,periodo:{inicio:filtro.inicio,fim:filtro.fim},itens:registros.map(controleDocumentalDTO),total,pagina:filtro.pagina,tamanho:filtro.tamanho};
+ const itens=registros.map(r=>escopo.consolidado?{...controleDocumentalDTO(r),sitio:r.propriedadeId==null?null:escopo.nome(r.propriedadeId)}:controleDocumentalDTO(r));
+ return {propriedadeId,consolidado:escopo.consolidado,periodo:{inicio:filtro.inicio,fim:filtro.fim},itens,total,pagina:filtro.pagina,tamanho:filtro.tamanho};
 }
-export function consultarControlesColetivosLeite(propriedadeId:number,filtro:ConsultaControlesColetivos) {
+export function consultarControlesColetivosLeite(propriedadeId:number|null,filtro:ConsultaControlesColetivos) {
  return prisma.$transaction(tx=>consultarControlesColetivosLeiteTx(tx,propriedadeId,filtro),{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
 }

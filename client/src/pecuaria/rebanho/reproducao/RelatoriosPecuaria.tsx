@@ -25,8 +25,10 @@ export function RelatoriosPecuaria({ podeLancar,podeExportar=false,podeFinanceir
  function selecionarComplementar(v:FonteAcompanhamento){const url=new URL(window.location.href);url.searchParams.set('relatorio',v);navegarPara(url.pathname+url.search+url.hash)}
  function selecionarOperacional(v:FonteCatalogoId){const url=new URL(window.location.href);url.searchParams.set('relatorio',v);url.searchParams.delete('animalId');url.searchParams.delete('loteId');navegarPara(url.pathname+url.search+url.hash)}
  function abrirBuilder(){const url=new URL(window.location.href);url.searchParams.set('tipo','builder');url.searchParams.set('fonte',tipo==='catalogo'?operacional:relatorio);navegarPara(url.pathname+url.search+url.hash)}
- // Consolidado (2+ sítios): Catálogo, Partos, Indicadores e Leite juntam os sítios; Acompanhamento e "Montar relatório" seguem por sítio.
- const consolidado=tipo==='catalogo'?<CatalogoRelatorios key="catalogo:consolidado" propriedadeId={null} fonte={operacional} selecionar={selecionarOperacional} personalizar={abrirBuilder} podeExportar={podeExportar}/>
+ // Todos os sítios: todas as abas juntam os sítios (cada linha com o sítio).
+ const consolidado=tipo==='builder'?<BuilderRelatorio key={`builder:consolidado:${fonte}`} fonteInicial={fonte} propriedadeId={null} podeExportar={podeExportar} voltar={()=>selecionar(ehFonteCatalogo(fonte)?'catalogo':ehFonteAcompanhamento(fonte)?'acompanhamento':'partos')}/>
+  :tipo==='acompanhamento'?<RelatoriosComplementares key="complementares:consolidado" propriedadeId={null} fonte={relatorio} selecionar={selecionarComplementar} personalizar={abrirBuilder} podeExportar={podeExportar}/>
+  :tipo==='catalogo'?<CatalogoRelatorios key="catalogo:consolidado" propriedadeId={null} fonte={operacional} selecionar={selecionarOperacional} personalizar={abrirBuilder} podeExportar={podeExportar}/>
   :tipo==='partos'?<PartosPosParto propriedadeId={null}/>
   :tipo==='indicadores'?<IndicadoresReprodutivos propriedadeId={null} podeLancar={podeLancar} modo="painel"/>
   :tipo==='leite'?<RelatoriosLeite podeExportar={podeExportar} podeFinanceiro={podeFinanceiro}/>:undefined;

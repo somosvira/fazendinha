@@ -9,9 +9,9 @@ const quantidade = (valor: string | number | null, unidade: "L" | "KG") => valor
 
 const periodoDe = (item: ControleHistoricoLeite) => item.inicio === item.fim ? dataSanitaria(item.inicio) : `${dataSanitaria(item.inicio)} a ${dataSanitaria(item.fim)}`;
 
-export function ControlesHistoricosLeite({ itens, coletivo = false }: { itens: ControleHistoricoLeite[]; coletivo?: boolean }) {
+export function ControlesHistoricosLeite({ itens, coletivo = false, consolidado = false }: { itens: (ControleHistoricoLeite & { sitio?: string | null })[]; coletivo?: boolean; consolidado?: boolean }) {
   const id = useId();
-  const titulo = coletivo ? "Agregados históricos do sítio" : "Controles históricos do animal";
+  const titulo = coletivo ? (consolidado ? "Agregados históricos dos sítios" : "Agregados históricos do sítio") : "Controles históricos do animal";
   return <section className="controles-historicos-leite" data-vazio={!itens.length || undefined} aria-labelledby={id}>
     <header><h3 id={id}>{titulo}</h3></header>
     {itens.length === 0 ? <Empty>{coletivo ? "Nenhum agregado histórico no período." : "Nenhum controle histórico no período."}</Empty> : <>
@@ -25,6 +25,7 @@ export function ControlesHistoricosLeite({ itens, coletivo = false }: { itens: C
           </dl>, rotulo: item => `Ver origem e conferência de ${periodoDe(item)}` }}
         colunas={[
           { chave: "periodo", titulo: coletivo ? "Período e origem coletiva" : "Data do controle", principal: true, larguraMinima: 180, celula: item => <><time dateTime={item.inicio}>{periodoDe(item)}</time>{coletivo && <p>{item.origemColetiva ?? "Origem não informada"}</p>}</> },
+          ...(consolidado ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 130, celula: (item: ControleHistoricoLeite & { sitio?: string | null }) => item.sitio ?? "—" }] : []),
           { chave: "total", titulo: "Total registrado", alinhamento: "direita", larguraMinima: 140, celula: item => <span className="controles-historicos-total">{quantidade(item.total, item.unidade)}</span> },
           { chave: "parcelas", titulo: "Parcelas conhecidas", larguraFlexivel: true, larguraMinima: 220, celula: item => item.parcelas.length ? <ul aria-label={`Parcelas de ${periodoDe(item)}`}>{item.parcelas.map((parcela, i) => <li key={i}>
             <span>{parcela.rotulo ?? "Parcela sem rótulo"}: {quantidade(parcela.quantidade, item.unidade)}</span>

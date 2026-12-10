@@ -67,7 +67,7 @@ describe("autorização e escopo das rotas de qualidade do leite", () => {
   });
 });
 
-it("histórico por parâmetro valida período, exige sessão e resolve sítio sem valores financeiros", async () => {
+it("histórico por parâmetro valida período, exige sessão e, sem sítio, consulta todos os sítios", async () => {
   const path = "/parametros?campo=CPP&inicio=2026-10-01&fim=2026-10-21";
   m.parametros.mockResolvedValue({ itens: [], total: 0 });
   expect((await app({ autenticado: false }).request(path)).status).toBe(401);
@@ -76,7 +76,8 @@ it("histórico por parâmetro valida período, exige sessão e resolve sítio se
   expect(m.parametros).toHaveBeenCalledWith(2, { campo: "CPP", inicio: "2026-10-01", fim: "2026-10-21", pagina: 1, tamanho: 20 });
   expect((await app().request(path.replace("fim=2026-10-21", "fim=2026-09-01"))).status).toBe(422);
   m.leitura.mockResolvedValue(null);
-  expect((await app().request(path)).status).toBe(422);
+  expect((await app().request(path)).status).toBe(200);
+  expect(m.parametros).toHaveBeenLastCalledWith(null, { campo: "CPP", inicio: "2026-10-01", fim: "2026-10-21", pagina: 1, tamanho: 20 });
 });
 
 

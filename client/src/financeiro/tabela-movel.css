@@ -127,6 +127,16 @@ button.fin-lista-movel-corpo:focus-visible { outline: 2px solid var(--ring); out
 .fin-lista-movel-grupo { position: sticky; top: 0; z-index: 1; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--muted) 55%, var(--card)); font-size: 14px; }
 .fin-lista-movel-grupo span { color: var(--muted-foreground); font-size: 13px; text-align: end; }
 .fin-lista-movel-grupo + .fin-lista-movel { border-top: 0; }
+/* Segundo nível do agrupamento (ex.: sítio dentro do dia): mais leve que o título do grupo. */
+.fin-tabela .fin-subgrupo-linha > td { padding: 8px 16px 8px 44px; background: var(--card); border-top: 1px solid var(--border); }
+/* Sem display:flex na célula: ela precisa continuar table-cell para o colSpan valer. */
+.fin-subgrupo-titulo { color: var(--ink, var(--foreground)); font-size: 13px; }
+.fin-subgrupo-titulo strong { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; vertical-align: middle; }
+.fin-subgrupo-titulo span { margin-inline-start: 10px; color: var(--muted-foreground); font-weight: 400; }
+.fin-lista-movel-subgrupo { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 6px 12px 6px 20px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.fin-lista-movel-subgrupo strong { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.fin-lista-movel-subgrupo span { color: var(--muted-foreground); text-align: end; }
+.fin-lista-movel-subgrupo + .fin-lista-movel { border-top: 0; }
 
 /* Com detalhe: seta no começo da linha; o painel ocupa a largura toda. */
 .fin-detalhe-linha-titulo { display: flex; align-items: center; gap: 8px; min-width: 0; }

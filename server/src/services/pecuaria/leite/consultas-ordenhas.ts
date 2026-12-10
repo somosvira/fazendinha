@@ -5,6 +5,7 @@ import { RebanhoError } from "../rebanho/regras.js";
 import { linhasProducaoGeralTx } from "./producao-geral-consulta.js";
 import { folhaLeiteDTO } from "./producao.js";
 import { dataLeiteSchema } from "./schemas.js";
+import { escopoSitiosTx } from "./escopo-consolidado.js";
 
 export const consultaOrdenhasPeriodoSchema = z.object({
   inicio: dataLeiteSchema, fim: dataLeiteSchema,
@@ -15,6 +16,8 @@ export const consultaOrdenhasPeriodoSchema = z.object({
   natureza: z.enum(["COMERCIAL", "NAO_COMERCIAL", "COLOSTRO", "A_CLASSIFICAR"]).optional(),
   situacao: z.enum(["SEM_AFERICAO", "PENDENTE_ESTOQUE", "PARCIAL_ESTOQUE", "CONFIRMADA"]).optional(),
   posicaoId: z.string().uuid().optional(),
+  /** `dia`: cada página traz dias inteiros (porPagina = dias); o padrão pagina ordenha por ordenha. */
+  paginarPor: z.enum(["ordenha", "dia"]).default("ordenha"),
 }).strict().refine(v => v.inicio <= v.fim && Date.parse(v.fim) - Date.parse(v.inicio) < 366 * 86400000,
   "Consulte até 366 dias, com início anterior ao fim");
 export type ConsultaOrdenhasPeriodo = z.input<typeof consultaOrdenhasPeriodoSchema>;
@@ -27,10 +30,14 @@ const porNatureza = (parcelas: Parcela[]) => [...new Set(parcelas.map(p => p.nat
   natureza, litros: somar(parcelas.filter(p => p.natureza === natureza).map(p => p.litros)),
 }));
 
-/** Lista sessões existentes, sem criar folhas ao consultar ou inferir zeros para dias ausentes. */
-export async function consultarOrdenhasPeriodoTx(tx: Prisma.TransactionClient, propriedadeId: number, input: ConsultaOrdenhasPeriodo) {
+/**
+ * Lista sessões existentes, sem criar folhas ao consultar ou inferir zeros para dias ausentes.
+ * `propriedadeId` null = Consolidado: todos os sítios ativos, com o sítio em cada linha.
+ */
+export async function consultarOrdenhasPeriodoTx(tx: Prisma.TransactionClient, propriedadeId: number | null, input: ConsultaOrdenhasPeriodo) {
   const filtro = consultaOrdenhasPeriodoSchema.parse(input);
-  const where = { propriedadeId, dataOperacional: { gte: new Date(filtro.inicio), lte: new Date(filtro.fim) } };
+  const escopo = await escopoSitiosTx(tx, propriedadeId);
+  const where = { propriedadeId: escopo.propriedadeId, dataOperacional: { gte: new Date(filtro.inicio), lte: new Date(filtro.fim) } };
   const quantidade = await tx.medicaoLeite.count({ where: { sessao: { dia: where } } });
   if (quantidade > 50000) throw new RebanhoError("VALIDACAO", "Reduza o período: limite de 50 mil medições");
   const incluirEntrada = { movimento: { select: { produtoId: true, quantidade: true } }, classificacoes: { orderBy: { versao: "desc" as const }, take: 1 } };
@@ -64,7 +71,7 @@ export async function consultarOrdenhasPeriodoTx(tx: Prisma.TransactionClient, p
         : confirmadas.length ? "PARCIAL_ESTOQUE" as const : "PENDENTE_ESTOQUE" as const;
       if (filtro.situacao && filtro.situacao !== situacao) return [];
       if (busca && ![sessao.nome, folha.dataOperacional, ...parcelas.map(p => p.recipiente ?? "")].join(" ").toLocaleLowerCase("pt-BR").includes(busca)) return [];
-      return [{ id: sessao.id, diaId: dia.id, dataOperacional: folha.dataOperacional, posicaoId: sessao.posicaoId,
+      return [{ id: sessao.id, diaId: dia.id, propriedadeId: dia.propriedadeId, sitio: escopo.nome(dia.propriedadeId), dataOperacional: folha.dataOperacional, posicaoId: sessao.posicaoId,
         nome: sessao.nome, ordem: sessao.ordem, fonteProducao, litros: somar(parcelas.map(p => p.litros)),
         situacao, porNatureza: porNatureza(parcelas), parcelas }];
     });
@@ -74,10 +81,19 @@ export async function consultarOrdenhasPeriodoTx(tx: Prisma.TransactionClient, p
     pendentesEstoque: itens.filter(i => i.situacao === "PENDENTE_ESTOQUE" || i.situacao === "PARCIAL_ESTOQUE").length,
     porNatureza: porNatureza(itens.flatMap(i => i.parcelas)),
   };
-  return { propriedadeId, periodo: { inicio: filtro.inicio, fim: filtro.fim },
+  const periodo = { inicio: filtro.inicio, fim: filtro.fim };
+  if (filtro.paginarPor === "dia") {
+    // Dias inteiros por página: o total de cada dia nunca fica partido entre páginas.
+    const datas = [...new Set(itens.map(i => i.dataOperacional))];
+    const pagina = new Set(datas.slice((filtro.pagina - 1) * filtro.porPagina, filtro.pagina * filtro.porPagina));
+    return { propriedadeId, consolidado: escopo.consolidado, periodo, paginarPor: "dia" as const,
+      itens: itens.filter(i => pagina.has(i.dataOperacional)), total: itens.length, totalDias: datas.length,
+      pagina: filtro.pagina, porPagina: filtro.porPagina, resumo };
+  }
+  return { propriedadeId, consolidado: escopo.consolidado, periodo, paginarPor: "ordenha" as const,
     itens: itens.slice((filtro.pagina - 1) * filtro.porPagina, filtro.pagina * filtro.porPagina),
     total: itens.length, pagina: filtro.pagina, porPagina: filtro.porPagina, resumo };
 }
-export function consultarOrdenhasPeriodo(propriedadeId: number, input: ConsultaOrdenhasPeriodo) {
+export function consultarOrdenhasPeriodo(propriedadeId: number | null, input: ConsultaOrdenhasPeriodo) {
   return prisma.$transaction(tx => consultarOrdenhasPeriodoTx(tx, propriedadeId, input), { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
