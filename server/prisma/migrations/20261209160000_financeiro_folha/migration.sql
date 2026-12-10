@@ -62,10 +62,13 @@ BEGIN
     IF NOT EXISTS (
       SELECT 1 FROM public."FolhaSalarial" f
       JOIN public."VinculoFuncionario" v ON v.id = NEW."vinculoId"
+      JOIN public."Funcionario" pessoa ON pessoa.id = v."funcionarioId"
       JOIN public."CompromissoFinanceiro" c ON c.id = NEW."compromissoId"
       JOIN public."Operacao" o ON o.id = c."operacaoId"
       WHERE f.id = NEW."folhaId" AND f."propriedadeId" = v."propriedadeId"
         AND f."propriedadeId" = o."propriedadeId" AND c.tipo::text = 'PAGAR' AND c."valorOriginal" > 0
+        AND v.admissao < f.competencia + INTERVAL '1 month' AND (v.saida IS NULL OR v.saida >= f.competencia)
+        AND (o.id = f."operacaoId" OR (c."parceiroId" IS NOT NULL AND c."parceiroId" = pessoa."parceiroId"))
     ) THEN RAISE EXCEPTION 'O vínculo e a obrigação devem pertencer ao sítio da folha' USING ERRCODE = '23514'; END IF;
   END IF;
   RETURN NULL;
@@ -117,6 +120,20 @@ BEGIN
       SELECT SUM(l.valor) FROM public."Liquidacao" l WHERE l."transacaoId" = t.id AND l."revogadoEm" IS NULL
     )
   ) THEN RAISE EXCEPTION 'As alocações excedem o valor do débito' USING ERRCODE = '23514'; END IF;
+
+  IF TG_TABLE_NAME = 'Liquidacao' THEN
+    PERFORM 1 FROM public."CompromissoFinanceiro" c
+    JOIN public."ItemFolhaSalarial" i ON i."compromissoId" = c.id
+    WHERE c.id = NEW."compromissoId" FOR NO KEY UPDATE OF c;
+    IF FOUND AND EXISTS (
+      SELECT 1 FROM public."CompromissoFinanceiro" c
+      WHERE c.id = NEW."compromissoId" AND c."valorOriginal" < (
+        SELECT SUM(l.valor) FROM public."Liquidacao" l
+        JOIN public."TransacaoFinanceira" t ON t.id = l."transacaoId" AND t.status::text = 'CONFIRMADA'
+        WHERE l."compromissoId" = c.id AND l."revogadoEm" IS NULL
+      )
+    ) THEN RAISE EXCEPTION 'As liquidações excedem a obrigação da folha' USING ERRCODE = '23514'; END IF;
+  END IF;
 
   IF id_debito IS NULL THEN RETURN NULL; END IF;
   IF NOT EXISTS (

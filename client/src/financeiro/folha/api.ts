@@ -108,7 +108,7 @@ export const consultarPreviaPagamento = (sitio: number, folhaId: string, itens: 
   requisicaoComSitio<PreviaPagamento>(`${rotaFolha(folhaId)}/previa`, { method: "POST", body: JSON.stringify({ itens }), signal }, sitio);
 
 export const confirmarPagamentoFolha = (
-  sitio: number, folhaId: string, dados: { chave: string; itens: (Alocacao & { saldoEsperado: string })[]; debitos: DebitoPagamento[] },
+  sitio: number, folhaId: string, dados: { chave: string; folhaInteira?: boolean; itens: (Alocacao & { saldoEsperado: string })[]; debitos: DebitoPagamento[] },
 ) => requisicaoComSitio<PagamentoFolha>(`${rotaFolha(folhaId)}/pagamentos`, { method: "POST", body: JSON.stringify(dados) }, sitio);
 
 export const consultarDebitosFolha = (sitio: number, inicio: string, fim: string, signal?: AbortSignal) =>

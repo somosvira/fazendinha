@@ -8,6 +8,14 @@ export type EscopoFolha = { propriedadeId: number; usuarioId: number };
 export const porPaginaFolha = 15;
 export const dataFolha = (data: string) => new Date(`${data}T00:00:00Z`);
 export const diaFolha = (data: Date) => data.toISOString().slice(0, 10);
+const dataLocal = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" });
+
+export function conferirDatasPagamentoFolha(datas: readonly string[], agora = new Date()) {
+  const hoje = dataLocal.format(agora);
+  if (datas.some(data => data > hoje)) {
+    throw new FinanceiroError("VALIDACAO", "A data do pagamento da folha não pode ser futura");
+  }
+}
 
 export function mesFolha(competencia: string) {
   const inicio = dataFolha(`${competencia}-01`);

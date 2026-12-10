@@ -53,6 +53,7 @@ export function podeAcessarTab(usuario: UsuarioSessao, tab: Tab): boolean {
   // O app do celular mostra só Financeiro e Estoque, mesmo para o dono.
   if (modoAppAtivo() && !tabPermitidaNoApp(tab)) return false;
   if (tab === "assistente" || tab === "metas") return usuario.id > 0 && usuario.status === "ATIVO";
+  if ((tab === "recorrentes" || tab === "pessoas") && usuario.id <= 0) return false;
   // Sítios é estrutura da fazenda (raramente muda): mesmo público de Acessos.
   if (tab === "acessos" || tab === "sitios") return dono || usuario.flags.includes("gerenciarAcessos");
   if (tab === "config") return true;

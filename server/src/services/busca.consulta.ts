@@ -174,8 +174,9 @@ export const FONTES_BUSCA: FonteBusca[] = [
 ];
 
 export function fontesAutorizadas(u: UsuarioContexto): FonteBusca[] {
-  const podeVerSalarios = (u.dono || u.abas.includes("gastos")) && temPermissao(u, "verSalarios") && temPermissao(u, "verValores");
+  const podeVerSalarios = u.id > 0 && (u.dono || u.abas.includes("gastos")) && temPermissao(u, "verSalarios") && temPermissao(u, "verValores");
   return FONTES_BUSCA.filter(f => {
+    if (u.id <= 0 && (f.tipo === "funcionario" || f.tipo === "folha-salarial")) return false;
     if (f.flag && !temPermissao(u, f.flag)) return false;
     if (f.gestao && !temPermissao(u, "gerenciarAcessos")) return false;
     if (f.area === "estoque" ? !temArea(u, "pecuaria") && !temArea(u, "financeiro") : f.area && !temArea(u, f.area)) return false;

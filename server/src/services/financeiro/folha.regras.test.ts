@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { classificarLancamentoRealizado, ratearCompromissos } from "./classificacao.js";
 import { uid } from "../../lib/uid.fixture.js";
-import { conferirAlocacoes, mesFolha } from "./folha.regras.js";
+import { conferirAlocacoes, conferirDatasPagamentoFolha, mesFolha } from "./folha.regras.js";
 import { pagarFolhaSchema } from "./folha.schemas.js";
 import { valoresCompromisso, dinheiro } from "./regras.js";
 
@@ -30,6 +31,31 @@ describe("composição do pagamento de folha", () => {
     ] });
     expect(resultado.valorLiquidado.toFixed(2)).toBe("400.00");
     expect(resultado.saldoExigivel.toFixed(2)).toBe("600.00");
+  });
+
+  it("separa no caixa a parte conciliada, conservando o valor total do débito", () => {
+    const transacao = { id, tipo: "PAGAMENTO", operacao: null, debitosFolha: [{
+      valor: dinheiro(600), pagamento: { operacao: { categoriaId: uid(2), categoriaNome: "Salários" } },
+    }] };
+    expect(classificarLancamentoRealizado({ transacao, valor: dinheiro(1000) }).map(p => [p.categoriaNome, p.valor.toFixed(2)]))
+      .toEqual([["Salários", "600.00"], ["Sem categoria", "400.00"]]);
+  });
+
+  it("calcula parcela pendente liquidada parcialmente por uma OP executora", () => {
+    const parcelas = ratearCompromissos({
+      itens: [], transacoes: [], categoriaNome: "Salários", valorTotal: dinheiro(1000), compromissos: [{
+        seq: 1, id, status: "PARCIAL", valorOriginal: dinheiro(1000), liquidacoes: [
+          { transacaoId: uid(2), valor: dinheiro(400), transacao: { status: "CONFIRMADA" } },
+        ],
+      }],
+    });
+    expect(parcelas.get(id)?.[0].valor.toFixed(2)).toBe("600.00");
+  });
+
+  it("recusa data futura de pagamento no fuso da fazenda", () => {
+    const agora = new Date("2026-12-10T01:00:00Z"); // Ainda é dia 9 em São Paulo.
+    expect(() => conferirDatasPagamentoFolha(["2026-12-09"], agora)).not.toThrow();
+    expect(() => conferirDatasPagamentoFolha(["2026-12-09", "2026-12-10"], agora)).toThrow("não pode ser futura");
   });
 
   it("consulta a competência até o início do mês seguinte, em UTC", () => {

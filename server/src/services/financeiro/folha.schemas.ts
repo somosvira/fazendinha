@@ -37,7 +37,7 @@ export const previaFolhaSchema = z.object({
 }).refine(v => valoresUnicos(v.itens.map(i => i.itemId)), "Selecione cada item da folha uma vez");
 
 export const pagarFolhaSchema = z.object({
-  chave: uuid,
+  chave: uuid, folhaInteira: z.boolean().default(false),
   itens: z.array(linhas.extend({ saldoEsperado: valor })).min(1).max(limiteItens),
   debitos: z.array(z.object({
     data, contaId: uuid.optional(), bancoReferencia: z.string().trim().min(1).max(120).optional(),

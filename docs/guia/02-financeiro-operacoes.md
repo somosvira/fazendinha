@@ -150,7 +150,7 @@ Em **Gestão → Pessoas**, selecione o sítio para cadastrar um funcionário e 
 
 Para aproveitar o cadastro de uma planilha, abra a importação de Excel e confira as linhas na prévia. Revise as correspondências de nomes antes de confirmar. A importação registra o cadastro e a referência salarial. O valor líquido devido depende da conferência da folha do mês.
 
-Em **Gestão → Financeiro → Gastos recorrentes**, escolha o sítio e a competência. Prepare a folha com os trabalhadores participantes, os vencimentos e os valores devidos. O resumo mostra o total devido, quanto já foi pago e quanto falta. A competência identifica o mês de trabalho. A data do pagamento identifica quando houve saída de dinheiro.
+Em **Gestão → Financeiro → Gastos recorrentes**, escolha o sítio e a competência. Prepare a folha com os trabalhadores participantes, os vencimentos e os valores devidos. Se alguém ficou de fora, use **Incluir funcionários** na mesma competência. Os pagamentos registrados permanecem no histórico. O resumo mostra o total devido, quanto já foi pago e quanto falta. A competência identifica o mês de trabalho. A data do pagamento identifica quando houve saída de dinheiro.
 
 Para registrar um pagamento individual, abra a ação de baixa na linha do funcionário. Informe o valor que recebeu, inclusive quando for apenas parte do saldo. Para registrar todo o saldo, use **Baixar folha**, ao lado do seletor de mês. Confira os beneficiários, a data efetiva, a forma de pagamento e a origem do dinheiro no modal. Em **Contas**, selecione a conta movimentada. Em **Gastos**, use o banco de referência conforme o registro disponível.
 

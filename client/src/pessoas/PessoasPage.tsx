@@ -131,7 +131,7 @@ export function PessoasPage({ pessoaId, propriedadeId, podeVerSalarios, podeLanc
       {!!sucesso && <p role="status" className="text-sm text-foreground">{sucesso}</p>}
       {podeLancar && propriedadeId == null && <p className="text-sm text-muted-foreground">Selecione um sítio para cadastrar pessoas ou importar uma planilha.</p>}
       <BarraConsulta>
-        <Input className="min-w-40 flex-1" type="search" aria-label="Buscar pessoas" placeholder="Buscar pessoas" value={busca} onChange={e => { setBusca(e.target.value); setPagina(1); }} />
+        <Input className="min-w-40 flex-1" type="search" maxLength={100} aria-label="Buscar pessoas" placeholder="Buscar pessoas" value={busca} onChange={e => { setBusca(e.target.value); setPagina(1); }} />
         <SelectFiltro rotulo="Situação" valor={situacao} opcoes={situacoes} onChange={valor => { setSituacao(valor as SituacaoPessoas); setPagina(1); }} />
       </BarraConsulta>
       <Panel>

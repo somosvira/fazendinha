@@ -648,7 +648,6 @@ export async function liquidarCompromisso(compromissoId: string, input: Liquidac
     conferirCentavos(input.valor, "valor");
     const valor = exigirPositivo(input.valor);
     const { compromisso } = await compromissoParaLiquidar(tx, compromissoId, valor, input.propriedadeId);
-    await travarFinanceiroFolha(tx, compromisso.operacao.propriedadeId);
     await bloquearOperacao(tx, compromisso.operacaoId);
     const { restante } = await compromissoParaLiquidar(tx, compromissoId, valor, input.propriedadeId);
     const tipo = compromisso.tipo === "PAGAR" ? "PAGAMENTO" : "RECEBIMENTO";

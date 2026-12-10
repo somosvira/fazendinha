@@ -63,7 +63,9 @@ function OperacoesDaFolha({ folhaId, sitio, revisao, retorno, podeAbrir }: {
 }
 
 function resumoFolha(folha: Folha) {
-  if (Number(folha.resumo.emAberto) === 0) return <Pill tone="green">Paga</Pill>;
+  if (Number(folha.resumo.emAberto) === 0) {
+    return Number(folha.resumo.pago) >= Number(folha.resumo.devido) ? <Pill tone="green">Paga</Pill> : <Pill>Sem saldo em aberto</Pill>;
+  }
   if (Number(folha.resumo.pago) > 0) return <Pill tone="amber">Parcialmente paga</Pill>;
   return <Pill tone="amber">Em aberto</Pill>;
 }

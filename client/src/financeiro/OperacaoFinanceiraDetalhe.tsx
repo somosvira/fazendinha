@@ -213,6 +213,7 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
   const origemDaFolha = operacao.tipo === "FOLHA_SALARIAL";
   const operacaoDePagamentoFolha = operacao.tipo === "PAGAMENTO_FOLHA_SALARIAL";
   const pagamentoFolha = podeVerValores ? operacao.pagamentoFolha : null;
+  const historicoFinanceiro = pagamentoFolha ? operacao.transacoes.filter(t => t.tipo === "REVERSAO") : operacao.transacoes;
   const transacoesOriginais = resumoCancelamento ? resumoCancelamento.transacoes : operacao.transacoes.filter((item) => item.tipo !== "REVERSAO" && item.status === "CONFIRMADA");
   const valorFinanceiro = transacoesOriginais.reduce((soma, item) => soma + Number(item.valorTotal), 0);
   const modoDoRegistro = modoFinanceiroVigente(privacidade, sitioDaOperacao,
@@ -360,13 +361,13 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
         })}</div>
       </section>}
 
-      {operacao.transacoes.length > 0 && <section data-fin-tom="info" className="fin-operacao-secao min-w-0"><h2 className="flex items-center gap-3 text-base font-semibold text-ink"><span className="fin-section-icon"><ArrowUpDown aria-hidden /></span>Histórico financeiro<span className="fin-ficha-contagem" aria-hidden>{operacao.transacoes.length}</span></h2>
-        <TabelaFinanceira rotulo="Transações da operação" itens={operacao.transacoes} chaveDe={t => t.id} ancoraDe={t => `transacao-${t.id}`} compacta colunas={[
+      {historicoFinanceiro.length > 0 && <section data-fin-tom="info" className="fin-operacao-secao min-w-0"><h2 className="flex items-center gap-3 text-base font-semibold text-ink"><span className="fin-section-icon"><ArrowUpDown aria-hidden /></span>Histórico financeiro<span className="fin-ficha-contagem" aria-hidden>{historicoFinanceiro.length}</span></h2>
+        <TabelaFinanceira rotulo="Transações da operação" itens={historicoFinanceiro} chaveDe={t => t.id} ancoraDe={t => `transacao-${t.id}`} compacta colunas={[
           { chave: "transacao", titulo: "Transação", principal: true, larguraMinima: 150, celula: t => <strong>{t.tipo === "PAGAMENTO" ? "Pagamento" : t.tipo === "RECEBIMENTO" ? "Recebimento" : t.tipo === "REVERSAO" ? "Estorno" : TIPOS_TRANSACAO[t.tipo] ?? t.tipo} #{t.seq}</strong> },
           { chave: "data", titulo: "Data", larguraMinima: 110, celula: t => dataBR(t.data ?? operacao.data) },
           { chave: "forma", titulo: "Forma", larguraMinima: 120, celula: t => t.formaPagamento ? FORMAS_PAGAMENTO[t.formaPagamento] ?? t.formaPagamento : "—" },
-          ...(mostraDadosBancarios && operacao.transacoes.some(t => t.movimentos.length > 0) ? [{ chave: "conta", titulo: "Conta", larguraMinima: 160, celula: (t: TransacaoOperacao) => t.movimentos.length ? <span className="grid gap-1">{t.movimentos.map(movimento => <span key={movimento.id}>{movimento.direcao === "ENTRADA" ? "Entrada" : "Saída"} em <LinkConta contaId={movimento.contaId} movimentoId={movimento.id} nome={movimento.conta.nome} /></span>)}</span> : "—" }] : []),
-          ...(podeVerValores && dadosBancariosVigentes && operacao.transacoes.some(t => t.bancoReferencia) ? [{ chave: "banco", titulo: "Banco de referência", larguraMinima: 142, celula: (t: TransacaoOperacao) => t.bancoReferencia ?? "—" }] : []),
+          ...(mostraDadosBancarios && historicoFinanceiro.some(t => t.movimentos.length > 0) ? [{ chave: "conta", titulo: "Conta", larguraMinima: 160, celula: (t: TransacaoOperacao) => t.movimentos.length ? <span className="grid gap-1">{t.movimentos.map(movimento => <span key={movimento.id}>{movimento.direcao === "ENTRADA" ? "Entrada" : "Saída"} em <LinkConta contaId={movimento.contaId} movimentoId={movimento.id} nome={movimento.conta.nome} /></span>)}</span> : "—" }] : []),
+          ...(podeVerValores && dadosBancariosVigentes && historicoFinanceiro.some(t => t.bancoReferencia) ? [{ chave: "banco", titulo: "Banco de referência", larguraMinima: 142, celula: (t: TransacaoOperacao) => t.bancoReferencia ?? "—" }] : []),
           { chave: "situacao", titulo: "Situação", larguraMinima: 120, celula: t => <StatusDetalhe status={t.status} /> },
           { chave: "valor", titulo: "Valor", alinhamento: "direita", larguraMinima: 110, celula: t => <strong className="fin-valor">{valorVisivel(t.valorTotal)}</strong> },
           ...(podeLancar && !operacaoDePagamentoFolha && operacao.status === "CONFIRMADA" && operacao.transacoes.some(t => t.status === "CONFIRMADA" && ["PAGAMENTO", "RECEBIMENTO"].includes(t.tipo)) ? [{ chave: "acoes", titulo: "Ações", acoes: true, larguraMinima: 120, celula: (t: TransacaoOperacao) => t.status === "CONFIRMADA" && ["PAGAMENTO", "RECEBIMENTO"].includes(t.tipo) ? <Button variant="outline" disabled={salvando} aria-label={`Estornar ${t.tipo === "PAGAMENTO" ? "pagamento" : "recebimento"} #${t.seq}`} onClick={() => { setErro(null); setMotivoEstorno(""); setEstornando(t); }}>Estornar</Button> : null }] : []),

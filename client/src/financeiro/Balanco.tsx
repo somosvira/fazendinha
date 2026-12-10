@@ -174,14 +174,14 @@ function ValorLancamento({ item }: { item: LancamentoBalanco }) {
 const COLUNAS: ColunaTabela<LancamentoBalanco>[] = [
   { chave: "data", titulo: "Data", larguraMinima: 90, celula: item => dataBR(item.data) },
   { chave: "operacao", titulo: "Lançamento", principal: true, larguraMinima: 165, larguraFlexivel: true, celula: item =>
-    <><strong>{tituloLancamento(item)}</strong><small className="balanco-sub">{descricaoLancamento(item)}</small><OperacoesConciliadasFolha itens={item.operacoesFolha} origem={item.operacao?.id} propriedadeId={item.propriedadeId} /></> },
+    <><strong>{tituloLancamento(item)}</strong><small className="balanco-sub">{descricaoLancamento(item)}</small></> },
   { chave: "banco", titulo: "Banco", larguraMinima: 120, celula: bancoDoItem },
   { chave: "valor", titulo: "Valor", alinhamento: "direita", larguraMinima: 122, celula: item => <ValorLancamento item={item} /> },
 ];
 
 const COLUNAS_CELULAR: ColunaTabela<LancamentoBalanco>[] = [
   { ...COLUNAS[1], larguraMinima: 115, celula: item =>
-    <><strong>{tituloLancamento(item)}</strong><small className="balanco-sub">{dataBR(item.data)} · {descricaoLancamento(item)}</small><OperacoesConciliadasFolha itens={item.operacoesFolha} origem={item.operacao?.id} propriedadeId={item.propriedadeId} /></> },
+    <><strong>{tituloLancamento(item)}</strong><small className="balanco-sub">{dataBR(item.data)} · {descricaoLancamento(item)}</small></> },
   { ...COLUNAS[3], larguraMinima: 108, celula: item =>
     <><ValorLancamento item={item} /><small className="balanco-sub">{bancoDoItem(item)}</small></> },
 ];
@@ -242,7 +242,7 @@ function DetalheBalanco({ id, propriedadeId, foco, podeAbrirOperacao, colunas }:
             valorFormatado={moedaComSinal(efeitoLancamento(item))} />
           <IndicadorFinanceiro label="Banco" icon={Landmark} tom="neutro" valorFormatado={bancoDoItem(item)} />
         </div>
-        <OperacoesConciliadasFolha itens={item.operacoesFolha} origem={item.operacao?.id} propriedadeId={item.propriedadeId} retorno={linkVoltar} />
+        {podeAbrirOperacao && <OperacoesConciliadasFolha itens={item.operacoesFolha} origem={item.operacao?.id} propriedadeId={item.propriedadeId} retorno={linkVoltar} />}
         {((item.descricao && item.descricao !== tituloLancamento(item)) || !!item.parcelas.length) && <Panel className="fin-painel balanco-detalhe">
           {item.descricao && item.descricao !== tituloLancamento(item) && <p className="balanco-descricao">{item.descricao}</p>}
           {!!item.parcelas.length && <dl className="balanco-parcelas">{item.parcelas.map(parcela =>
@@ -361,7 +361,13 @@ export default function Balanco({ propriedadeId, podeAbrirOperacao }: {
   propriedadeId: number | null;
   podeAbrirOperacao: boolean;
 }) {
-  const colunas = useTelaPequena(620) ? COLUNAS_CELULAR : COLUNAS;
+  const base = useTelaPequena(620) ? COLUNAS_CELULAR : COLUNAS;
+  const colunas = podeAbrirOperacao ? base.map(coluna => coluna.chave === "operacao" ? {
+    ...coluna, celula: (item: LancamentoBalanco) => <>{coluna.celula(item)}
+      <OperacoesConciliadasFolha itens={item.operacoesFolha} origem={item.operacao?.id} propriedadeId={item.propriedadeId}
+        retorno={atualizarUrl({ linha: item.id, lancamento: null })} />
+    </>,
+  } : coluna) : base;
   const { estado, editar } = useEstadoBalanco();
   return <PaginaFinanceira colorida>
     {estado.lancamento ? <DetalheBalanco id={estado.lancamento} foco={estado.foco} propriedadeId={propriedadeId} podeAbrirOperacao={podeAbrirOperacao} colunas={colunas} /> :

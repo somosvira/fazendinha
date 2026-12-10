@@ -66,7 +66,12 @@ function filtroDeBusca(palavras: string[]) {
     to_char(periodo.data, 'YYYY-MM-DD'), to_char(periodo.data, 'DD/MM/YYYY'), to_char(periodo.data, 'DD-MM-YYYY'),
     periodo.seq,
     CASE WHEN periodo.numero_operacao IS NOT NULL THEN 'OP-' ||
-      lpad(periodo.numero_operacao::text, greatest(4, length(periodo.numero_operacao::text)), '0') END
+      lpad(periodo.numero_operacao::text, greatest(4, length(periodo.numero_operacao::text)), '0') END,
+    (
+      SELECT string_agg('OP-' || lpad(o.numero::text, greatest(4, length(o.numero::text)), '0') || ' ' || o.descricao, ' ')
+      FROM public."DebitoFolhaSalarial" d JOIN public."Operacao" o ON o.id = d."pagamentoId"
+      WHERE d."transacaoId" = periodo.origem_id AND d."revogadoEm" IS NULL
+    )
   )`);
   return Prisma.sql`LEFT JOIN public."Parceiro" parceiro_origem ON parceiro_origem.id = periodo.parceiro_origem_id
     LEFT JOIN public."Parceiro" parceiro_operacao ON parceiro_operacao.id = periodo.parceiro_operacao_id

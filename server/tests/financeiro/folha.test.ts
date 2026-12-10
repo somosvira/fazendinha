@@ -57,7 +57,7 @@ afterAll(async () => db?.$disconnect());
 
 async function preparar(nomes: string[], valores: number[]) {
   const vinculos = await Promise.all(nomes.map(nome => db.vinculoFuncionario.create({ data: {
-    propriedadeId, admissao: dados("2026-10-01"),
+    propriedade: { connect: { id: propriedadeId } }, admissao: dados("2026-10-01"),
     funcionario: { create: { nome, nomeNormalizado: nome.toLowerCase() } },
   } })));
   const payload = { competencia, chave: randomUUID(), itens: vinculos.map((v, i) => ({
@@ -91,7 +91,7 @@ describe("folha salarial por API e PostgreSQL", () => {
     expect((await rota(url, pagar([{ itemId: a.id, valor: 100, saldoEsperado: 1600 }]))).status).toBe(201);
     const previa = await rota(`${base}/${folha.id}/previa`, {});
     expect(await previa.json()).toMatchObject({ total: "3500.00", itens: [{ valor: "1500.00" }, { valor: "2000.00" }] });
-    const lote = pagar([{ itemId: a.id, valor: 1500, saldoEsperado: 1500 }, { itemId: b.id, valor: 2000, saldoEsperado: 2000 }]);
+    const lote = { ...pagar([{ itemId: a.id, valor: 1500, saldoEsperado: 1500 }, { itemId: b.id, valor: 2000, saldoEsperado: 2000 }]), folhaInteira: true };
     const [confirmado, repetido] = await Promise.all([rota(url, lote), rota(url, lote)]);
     expect([confirmado.status, repetido.status]).toEqual([201, 201]);
     const op = await confirmado.json() as { operacaoId: string };
@@ -120,9 +120,15 @@ describe("folha salarial por API e PostgreSQL", () => {
   it("complementa a folha sem repetir obrigações e rejeita vencimento desatualizado", async () => {
     const folha = await preparar(["Ana QA"], [600]);
     const [ana] = folha.itens;
-    expect((await rota(`${base}/${folha.id}/pagamentos`, pagar([{ itemId: ana.id, valor: 100, saldoEsperado: 600 }]))).status).toBe(201);
+    const urlPagamento = `${base}/${folha.id}/pagamentos`;
+    const parcial = pagar([{ itemId: ana.id, valor: 100, saldoEsperado: 600 }]);
+    const futuro = { ...parcial, debitos: [{ ...parcial.debitos[0], data: "9999-12-31" }] };
+    expect((await rota(urlPagamento, futuro)).status).toBe(422);
+    expect(await db.movimentoConta.count({ where: { contaId } })).toBe(0);
+    expect((await rota(urlPagamento, parcial)).status).toBe(201);
+    const loteAntesDoComplemento = { ...pagar([{ itemId: ana.id, valor: 500, saldoEsperado: 500 }]), folhaInteira: true };
     const vinculo = await db.vinculoFuncionario.create({ data: {
-      propriedadeId, admissao: dados("2026-10-30"), saida: dados("2026-10-31"),
+      propriedade: { connect: { id: propriedadeId } }, admissao: dados("2026-10-30"), saida: dados("2026-10-31"),
       funcionario: { create: { nome: "Bia QA", nomeNormalizado: "bia qa" } },
     } });
     expect(await rota(`${base}?competencia=${competencia}`).then(r => r.json())).toMatchObject({ candidatos: [{ vinculoId: vinculo.id }] });
@@ -131,6 +137,9 @@ describe("folha salarial por API e PostgreSQL", () => {
     const reenvio = { chave: randomUUID(), itens };
     const respostas = await Promise.all([rota(url, reenvio), rota(url, reenvio), rota(url, { ...reenvio, chave: randomUUID() })]);
     expect(respostas.map(r => r.status).sort()).toEqual([201, 201, 409]);
+    const conflitoLote = await rota(urlPagamento, loteAntesDoComplemento);
+    expect(conflitoLote.status).toBe(409);
+    expect(await conflitoLote.json()).toMatchObject({ code: "SALDO_ALTERADO", saldos: [{ emAberto: "500.00" }, { emAberto: "200.00" }] });
     const dto = await rota(`${base}?competencia=${competencia}`).then(r => r.json());
     expect(dto).toMatchObject({ candidatos: [], folha: {
       total: 2, resumo: { devido: "800.00", pago: "100.00", emAberto: "700.00" },

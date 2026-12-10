@@ -36,7 +36,9 @@ function falha(c: Context, erro: unknown) {
 
 const exigeSessaoReal: MiddlewareHandler = (c, next) => {
   const usuario = getUsuario(c);
-  return usuario && usuario.id > 0 ? next() : c.json({ error: "Entre com seu usuário para acessar a folha" }, 401);
+  if (!usuario || usuario.id <= 0) return c.json({ error: "Entre com seu usuário para acessar a folha" }, 401);
+  c.header("Cache-Control", "private, no-store");
+  return next();
 };
 
 const verFolha = [exigeSessaoReal, exigeArea("financeiro"), exigeAba("gastos"), exigePermissao("verValores"), exigePermissao("verSalarios")] as const;
@@ -44,8 +46,6 @@ const verFolha = [exigeSessaoReal, exigeArea("financeiro"), exigeAba("gastos"), 
 export const folhaRoutes = new Hono()
   .use("/financeiro/folha", ...verFolha)
   .use("/financeiro/folha/*", ...verFolha)
-  .use("/financeiro/folha", (c, next) => { c.header("Cache-Control", "private, no-store"); return next(); })
-  .use("/financeiro/folha/*", (c, next) => { c.header("Cache-Control", "private, no-store"); return next(); })
   .get("/financeiro/folha", validar("query", consultaFolhaSchema), async c => {
     try {
       const { competencia, pagina } = c.req.valid("query");

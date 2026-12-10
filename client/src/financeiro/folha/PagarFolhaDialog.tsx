@@ -39,6 +39,7 @@ export function PagarFolhaDialog({ sitio, folha, item, onClose, onPago }: {
   const consultarModo = useCallback((signal: AbortSignal) => obterConfiguracaoGastos(sitio, signal), [sitio]);
   const configuracao = useConsultaFolha(consultarModo);
   const modo = configuracao.dados?.modo;
+  const separados = registro === "SEPARADO";
   const consultarContas = useCallback((signal: AbortSignal) => obterConfiguracoesFinanceiras(sitio, signal, "nenhum"), [sitio]);
   const consultaContas = useConsultaFolha(consultarContas, modo === "CONTAS" && registro !== "CONCILIAR");
   const contas = consultaContas.dados?.contas.filter(c => c.ativo && (c.propriedadeId == null || c.propriedadeId === sitio)) ?? [];
@@ -56,10 +57,13 @@ export function PagarFolhaDialog({ sitio, folha, item, onClose, onPago }: {
   const origemValida = (origem: Saida) => !!origem.data && origem.data <= hoje() &&
     (modo === "CONTAS" ? contas.some(c => c.id === origem.contaId) : modo === "GASTOS" && (!origem.bancoReferencia || bancos.includes(origem.bancoReferencia)));
   const possuiOrigem = registro === "CONCILIAR" ? !!debito && (paraCentavos(debito.disponivel) ?? 0) >= valorCentavos
-    : registro === "SEPARADO" ? previa.dados?.itens.every(i => origemValida(origemPorPessoa(i.itemId))) : origemValida(origemGeral);
-  const podeConfirmar = !!previa.dados?.itens.length && !!modo && !!data && data <= hoje() && valorCentavos > 0 &&
+    : separados ? previa.dados?.itens.every(i => origemValida(origemPorPessoa(i.itemId))) : origemValida(origemGeral);
+  const podeConfirmar = !!previa.dados?.itens.length && !!modo && (separados || (!!data && data <= hoje())) && valorCentavos > 0 &&
     valorCentavos <= saldo && possuiOrigem && !divergencia;
   const fechar = () => { if (!gravacao.emCurso.current) onClose(); };
+  const rotuloData = separados ? "Data padrão do pagamento" : "Data do pagamento";
+  const rotuloConta = separados ? "Conta padrão" : "Conta de saída";
+  const rotuloForma = separados ? "Forma padrão de pagamento" : "Forma de pagamento";
 
   async function confirmar(e: FormEvent) {
     e.preventDefault();
@@ -73,7 +77,7 @@ export function PagarFolhaDialog({ sitio, folha, item, onClose, onPago }: {
     const saidas = registro === "SEPARADO"
       ? alocacoes.map(a => ({ ...origemNova(origemPorPessoa(a.itemId)), alocacoes: [a] }))
       : [{ ...(registro === "CONCILIAR" ? { data, transacaoId } : origemNova(origemGeral)), alocacoes }];
-    const dados = { itens, debitos: saidas };
+    const dados = { itens, debitos: saidas, ...(!item && { folhaInteira: true }) };
     const resultado = await gravacao.executar(() => confirmarPagamentoFolha(sitio, folha.id, {
       chave: gravacao.chavePara(dados), ...dados,
     }), erro => {
@@ -128,19 +132,19 @@ export function PagarFolhaDialog({ sitio, folha, item, onClose, onPago }: {
               aria-invalid={valorCentavos > saldo || undefined} aria-describedby={valorCentavos > saldo ? `${idForm}-valor-erro` : undefined} />
             {valorCentavos > saldo && <span id={`${idForm}-valor-erro`} className="text-destructive">O valor máximo disponível é {brl(deCentavos(saldo))}.</span>}
           </label>}
-          <label className="grid gap-1.5 text-sm font-medium">Data do pagamento *
-            <DatePicker aria-label="Data do pagamento" required max={hoje()} disabled={gravacao.ocupado} value={data} onChange={d => { setData(d); setTransacaoId(""); }} />
+          <label className="grid gap-1.5 text-sm font-medium">{rotuloData}{!separados && " *"}
+            <DatePicker aria-label={rotuloData} required={!separados} max={hoje()} disabled={gravacao.ocupado} value={data} onChange={d => { setData(d); setTransacaoId(""); }} />
           </label>
-          {registro !== "CONCILIAR" && <label className="grid gap-1.5 text-sm font-medium">Forma de pagamento *
-            <SelectCampo aria-label="Forma de pagamento" disabled={gravacao.ocupado} value={formaPagamento} onValueChange={setFormaPagamento}>
+          {registro !== "CONCILIAR" && <label className="grid gap-1.5 text-sm font-medium">{rotuloForma}{!separados && " *"}
+            <SelectCampo aria-label={rotuloForma} disabled={gravacao.ocupado} value={formaPagamento} onValueChange={setFormaPagamento}>
               {Object.entries(FORMAS_PAGAMENTO).map(([chave, nome]) => <option key={chave} value={chave}>{nome}</option>)}
             </SelectCampo>
           </label>}
           {registro !== "CONCILIAR" && modo === "CONTAS" && <div className="sm:col-span-2">
             <EstadoLeitura {...consultaContas} />
-            {consultaContas.dados && <label className="grid gap-1.5 text-sm font-medium">Conta de saída *
-              <SelectCampo aria-label="Conta de saída" required disabled={gravacao.ocupado || !contas.length} value={contaId} onValueChange={setContaId}>
-                <option value="" disabled>{contas.length ? "Selecione uma conta" : "Nenhuma conta ativa neste sítio"}</option>
+            {consultaContas.dados && <label className="grid gap-1.5 text-sm font-medium">{rotuloConta}{!separados && " *"}
+              <SelectCampo aria-label={rotuloConta} required={!separados} disabled={gravacao.ocupado || !contas.length} value={contaId} onValueChange={setContaId}>
+                <option value="" disabled={!separados || !contas.length}>{contas.length ? separados ? "Sem conta padrão" : "Selecione uma conta" : "Nenhuma conta ativa neste sítio"}</option>
                 {contas.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
               </SelectCampo>
             </label>}

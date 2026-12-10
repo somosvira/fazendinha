@@ -537,15 +537,15 @@ export function App() {
   // Abas visíveis do grupo Financeiro (sem "rebanho" e sem "acessos" — Acessos
   // tem entrada na área de Configurações e no menu autorizado do cabeçalho).
   const visibleTabs = useMemo<NavTab[]>(() => {
-    if (!effectiveUser || !hasArea("financeiro")) return [];
+    if (!usuario || !effectiveUser || !hasArea("financeiro")) return [];
     return ABAS.flatMap((aba): NavTab[] => {
-      if (aba.id === "pessoas") return podeAcessarTab(effectiveUser, "pessoas") ? [{ id: "pessoas", label: "Pessoas" }] : [];
-      if (aba.id === "gastos" && podeAcessarTab(effectiveUser, "recorrentes")) return [{ id: "gastos", label: "Compromissos" }, { id: "recorrentes", label: "Gastos recorrentes" }];
+      if (aba.id === "pessoas") return podeAcessarTab(usuario, "pessoas") ? [{ id: "pessoas", label: "Pessoas" }] : [];
+      if (aba.id === "gastos" && podeAcessarTab(usuario, "recorrentes")) return [{ id: "gastos", label: "Compromissos" }, { id: "recorrentes", label: "Gastos recorrentes" }];
       if (aba.id === "caixinha" && mostraBalanco) return [{ id: "balanco", label: "Balanço" }];
       if (!effectiveUser.abas.includes(aba.id) || (aba.id === "caixinha" && !mostraContas)) return [];
       return [{ id: aba.id as Tab, label: aba.label }];
     });
-  }, [effectiveUser, mostraContas, mostraBalanco]);
+  }, [usuario, effectiveUser, mostraContas, mostraBalanco]);
 
   // URL direta, histórico e deep links também respeitam a mesma matriz da sidebar.
   useEffect(() => {

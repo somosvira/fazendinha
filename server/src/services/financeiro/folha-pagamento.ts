@@ -3,7 +3,7 @@ import { prisma } from "../../db.js";
 import { transacaoValidada } from "../../lib/transacao-validada.js";
 import { lerConfiguracaoGastosTx, movimentosContaVisiveis, resolverVinculoFinanceiro } from "./configuracao-gastos.js";
 import { exigirFolha } from "./folha.js";
-import { conferirAlocacoes, dataFolha, diaFolha, porPaginaFolha, SaldoFolhaAlteradoError, somarValores, statusObrigacao, travarFinanceiroFolha, type EscopoFolha } from "./folha.regras.js";
+import { conferirAlocacoes, conferirDatasPagamentoFolha, dataFolha, diaFolha, porPaginaFolha, SaldoFolhaAlteradoError, somarValores, statusObrigacao, travarFinanceiroFolha, type EscopoFolha } from "./folha.regras.js";
 import type { PagarFolha, PreviaFolha } from "./folha.schemas.js";
 import { hashConfirmacao } from "./idempotencia.js";
 import { criarTransacaoFinanceira, estornarTransacaoTx, PREFIXO_CANCELAMENTO_OPERACAO } from "./operacoes.js";
@@ -116,6 +116,10 @@ export async function pagarFolha(contexto: EscopoFolha, folhaId: string, input: 
       return resultadoPagamento(await tx.operacao.findUniqueOrThrow({ where: { id: anterior.entidadeId, propriedadeId } }), folhaId);
     }
 
+    conferirDatasPagamentoFolha(input.debitos.map(d => d.data));
+    if (input.folhaInteira && input.itens.some(i => i.valor !== i.saldoEsperado)) {
+      throw new FinanceiroError("VALIDACAO", "A baixa da folha inteira precisa quitar os saldos conferidos");
+    }
     const ids = input.itens.map(i => i.itemId);
     const bloqueados = await tx.$queryRaw<{ id: string }[]>`
       SELECT c.id FROM public."CompromissoFinanceiro" c
@@ -123,9 +127,12 @@ export async function pagarFolha(contexto: EscopoFolha, folhaId: string, input: 
       WHERE i."folhaId" = ${folhaId} AND i.id IN (${Prisma.join(ids)})
       ORDER BY c.id FOR NO KEY UPDATE OF c`;
     if (bloqueados.length !== ids.length) throw new FinanceiroError("NAO_ENCONTRADO", "Um dos itens não pertence a esta folha");
-    const itens = new Map((await itensDaFolha(tx, folhaId, ids)).map(item => [item.id, item]));
-    const alterados = input.itens.filter(i => !itens.get(i.itemId)!.compromisso.saldoExigivel.eq(i.saldoEsperado));
-    if (alterados.length) throw new SaldoFolhaAlteradoError([...itens.values()].map(i => ({ itemId: i.id, emAberto: i.compromisso.saldoExigivel.toFixed(2) })));
+    const itens = new Map((await itensDaFolha(tx, folhaId, input.folhaInteira ? [] : ids)).map(item => [item.id, item]));
+    const mesmaSelecao = !input.folhaInteira || itens.size === ids.length;
+    const saldosIguais = input.itens.every(i => itens.get(i.itemId)?.compromisso.saldoExigivel.eq(i.saldoEsperado));
+    if (!mesmaSelecao || !saldosIguais) {
+      throw new SaldoFolhaAlteradoError([...itens.values()].map(i => ({ itemId: i.id, emAberto: i.compromisso.saldoExigivel.toFixed(2) })));
+    }
     if (input.itens.some(i => itens.get(i.itemId)!.compromisso.saldoExigivel.lt(i.valor))) {
       throw new FinanceiroError("VALIDACAO", "O pagamento excede o valor em aberto de um dos itens");
     }

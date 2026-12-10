@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import "../lib/controles.fixture";
 import { GastosRecorrentesPage } from "./GastosRecorrentesPage";
 
 const folhaBase = {
@@ -53,7 +54,7 @@ describe("Gastos recorrentes", () => {
     fireEvent.click(confirmar);
     await screen.findByText(/baixados na folha/);
     expect(pagar).toHaveBeenCalledWith({
-      chave: expect.any(String),
+      chave: expect.any(String), folhaInteira: true,
       itens: [{ itemId: "carlos", valor: "1600.00", saldoEsperado: "1600.00" }, { itemId: "joana", valor: "2000.00", saldoEsperado: "2000.00" }],
       debitos: [{ data: expect.stringMatching(/^\d{4}-\d\d-\d\d$/), formaPagamento: "PIX", alocacoes: [{ itemId: "carlos", valor: "1600.00" }, { itemId: "joana", valor: "2000.00" }] }],
     });

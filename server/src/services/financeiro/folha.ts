@@ -3,7 +3,7 @@ import { prisma } from "../../db.js";
 import { transacaoValidada } from "../../lib/transacao-validada.js";
 import { hashConfirmacao } from "./idempotencia.js";
 import { auditar, dinheiro, exigirPeriodoAberto, FinanceiroError, valoresCompromisso } from "./regras.js";
-import { dataFolha, diaFolha, mesFolha, porPaginaFolha, somarValores, statusObrigacao, travarFinanceiroFolha, valorDentroDaFaixa, type EscopoFolha } from "./folha.regras.js";
+import { dataFolha, diaFolha, mesFolha, porPaginaFolha, somarValores, statusObrigacao, tiposOperacaoFolha, travarFinanceiroFolha, valorDentroDaFaixa, type EscopoFolha } from "./folha.regras.js";
 import type { ComplementarFolha, CorrigirItemFolha, PrepararFolha } from "./folha.schemas.js";
 
 const liquidacoes = { include: { transacao: { select: { status: true } } } } as const;
@@ -133,7 +133,7 @@ export async function consultarObrigacoesFolha(propriedadeId: number, vinculoId:
   const itens = await prisma.compromissoFinanceiro.findMany({
     where: {
       parceiroId: vinculo.funcionario.parceiroId, tipo: "PAGAR", status: { not: "CANCELADO" },
-      itemFolha: { is: null }, operacao: { propriedadeId, status: "CONFIRMADA", tipo: "SERVICO" },
+      itemFolha: { is: null }, operacao: { propriedadeId, status: "CONFIRMADA", tipo: { notIn: [...tiposOperacaoFolha] } },
     },
     include: { ...compromisso.include, operacao: { select: { descricao: true } } }, orderBy: [{ dataVencimento: "desc" }, { seq: "desc" }], take: 100,
   });
@@ -146,11 +146,17 @@ export async function consultarObrigacoesFolha(propriedadeId: number, vinculoId:
 
 async function conferirObrigacoes(tx: Prisma.TransactionClient, contexto: EscopoFolha, input: ComplementarFolha) {
   const ids = input.itens.flatMap(item => item.compromissoId ? [item.compromissoId] : []);
-  const candidatas = ids.length ? await tx.compromissoFinanceiro.findMany({
+  if (!ids.length) return new Map<string, Prisma.CompromissoFinanceiroGetPayload<typeof compromisso>>();
+  // A liquidação genérica já serializa pela origem. Adotar a obrigação usa a mesma trava.
+  await tx.$queryRaw`
+    SELECT o.id FROM public."Operacao" o WHERE o."propriedadeId" = ${contexto.propriedadeId} AND EXISTS (
+      SELECT 1 FROM public."CompromissoFinanceiro" c WHERE c."operacaoId" = o.id AND c.id IN (${Prisma.join(ids)})
+    ) ORDER BY o.id FOR NO KEY UPDATE`;
+  const candidatas = await tx.compromissoFinanceiro.findMany({
     where: { id: { in: ids }, tipo: "PAGAR", status: { not: "CANCELADO" }, itemFolha: { is: null },
-      operacao: { propriedadeId: contexto.propriedadeId, status: "CONFIRMADA", tipo: "SERVICO" } },
+      operacao: { propriedadeId: contexto.propriedadeId, status: "CONFIRMADA", tipo: { notIn: [...tiposOperacaoFolha] } } },
     include: compromisso.include,
-  }) : [];
+  });
   return new Map(candidatas.map(c => [c.id, c]));
 }
 
