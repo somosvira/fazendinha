@@ -138,7 +138,10 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   const tituloSaldo = `Saldo ${estoqueUnico ? "da fazenda" : sitioId ? `em ${sitios.find(s => s.id === sitioId)?.nome ?? "sítio selecionado"}` : "consolidado"}`;
   const hojeISO = hoje();
   const podeAjustar = !!produto && !produto.servico && !produto.sucessorEmbalagem && podeAjustarEstoque() && (!!sitioId || estoqueUnico);
-  const saldoDisponivel = estoqueUnico || sitioId ? Number(produto?.saldo) > 0 : produto?.porSitio?.some(sitio => sitio.saldo > 0);
+  const origemDaFicha = sitioId ?? produto?.propriedadeId ?? undefined;
+  const saldoDisponivel = estoqueUnico || origemDaFicha != null
+    ? Number(produto?.saldo) > 0
+    : produto?.porSitio?.some(sitio => sitio.saldo > 0);
   const podeDarBaixa = !!configuracaoEstoque && !!produto && produto.ativo !== false && !produto.servico && !produto.sucessorEmbalagem
     && saldoDisponivel && podeDarBaixaEstoque();
   const recarregar = () => setRevisao(atual => atual + 1);
@@ -186,7 +189,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
     {renomeando && <DialogFinanceiro titulo="Renomear lote" eyebrow="" icon={Pencil} onClose={() => { if (!salvando) setRenomeando(null); }} rodape={<><Button secondary disabled={salvando} onClick={() => setRenomeando(null)}>Cancelar</Button><Button type="submit" form="renomear-lote" carregando={salvando} disabled={!nome.trim()}>Salvar nome</Button></>}>
       <form id="renomear-lote" className="grid gap-3 p-5" onSubmit={e => { e.preventDefault(); void salvarNome(); }}><ErrorBox erro={erro} /><div className="flex items-start gap-2"><label className="flex-1 text-sm">Novo nome<input required maxLength={160} className={classeInput} value={nome} onChange={e => setNome(e.target.value)} /></label></div></form>
     </DialogFinanceiro>}
-    {dandoBaixa && configuracaoEstoque && produto && <BaixaEstoque modo={configuracaoEstoque.modo} produtoInicial={produto} sitioInicial={sitioId}
+    {dandoBaixa && configuracaoEstoque && produto && <BaixaEstoque modo={configuracaoEstoque.modo} produtoInicial={produto} sitioInicial={origemDaFicha}
       onFechar={() => setDandoBaixa(false)} onSalvo={salva => { setDandoBaixa(false); setBaixaSalva(salva); recarregar(); }} />}
     {movimentoAberto && <MovimentoEstoqueModal movimentoId={movimentoAberto.id} propriedadeId={movimentoAberto.propriedadeId}
       unidade={unidade} nomeSitio={nomeSitio} onEstornado={() => { setBaixaSalva(null); recarregar(); }} onFechar={() => setMovimentoAberto(null)} />}

@@ -67,13 +67,14 @@ describe("baixa manual de estoque", () => {
   });
 
   it("impede o lançamento sem permissão de estoque ou sem conta real", async () => {
-    for (const [u, status] of [
+    const negados: Array<[typeof usuario, number]> = [
       [{ ...usuario, flags: [] }, 403],
       [{ ...usuario, areas: [] }, 403],
       [{ ...usuario, id: 0, dono: true }, 401],
-    ] as const) {
-      expect((await post("/estoque/baixas", consumo, { ...u })).status).toBe(status);
-      expect((await post(`/estoque/baixas/${uid(10)}/estornos`, { motivo: "Erro no lançamento" }, { ...u })).status).toBe(status);
+    ];
+    for (const [u, status] of negados) {
+      expect((await post("/estoque/baixas", consumo, u)).status).toBe(status);
+      expect((await post(`/estoque/baixas/${uid(10)}/estornos`, { motivo: "Erro no lançamento" }, u)).status).toBe(status);
     }
     expect(mocks.baixa).not.toHaveBeenCalled();
     expect(mocks.estorno).not.toHaveBeenCalled();

@@ -194,7 +194,7 @@ export type LoteProdutoDTO = import("../pecuaria/rebanho/nutricao/api").PartidaN
 export type PaginaLotesProduto = { itens: LoteProdutoDTO[]; total: number; pagina: number; porPagina: number };
 export type OrigemProdutoDTO = { id: string; movimentoId: string; seq: number; data: string; propriedadeId: number | null; origem: OrigemMovimento; status: string; quantidade: string; quantidadeMovimento?: string; custoUnitario: string | null; valorTotal: string | null; valorTotalMovimento?: string | null; fornecedor: string | null; fornecedorId: string | null; operacaoId: string | null; operacaoNumero: number | null; partidas: Array<{ partidaId: string; lotePrincipalId: string; nome: string; codigo: string; validade: string | null; quantidade: string }> };
 export type PaginaOrigensProduto = { itens: OrigemProdutoDTO[]; total: number; pagina: number; porPagina: number };
-export const obterProdutoEstoque = (id: string, propriedadeId?: number) => req<ProdutoEstoqueDTO>(`/estoque/produtos/${id}`, undefined, propriedadeId ?? null);
+export const obterProdutoEstoque = (id: string, propriedadeId?: number) => req<ProdutoEstoqueDTO>(`/estoque/produtos/${id}`, { cache: "no-store" }, propriedadeId ?? null);
 export const listarLotesProduto = (id: string, filtros: { propriedadeId?: number; pagina?: number; porPagina?: number }) => req<PaginaLotesProduto>(`/estoque/produtos/${id}/lotes${qs(filtros)}`, undefined, filtros.propriedadeId ?? null);
 export const listarOrigensProduto = (id: string, filtros: { propriedadeId?: number; partidaId?: string; pagina?: number; porPagina?: number }) => req<PaginaOrigensProduto>(`/estoque/produtos/${id}/origens${qs(filtros)}`, undefined, filtros.propriedadeId ?? null);
 export const listarMovimentosProduto = (id: string, filtros: { propriedadeId?: number; partidaId?: string; tipo?: MovimentoDTO["tipo"]; origem?: string; q?: string; de?: string; ate?: string; pagina?: number; porPagina?: number }) => req<PaginaMovimentos>(`/estoque/produtos/${id}/movimentos${qs(filtros)}`, undefined, filtros.propriedadeId ?? null);
@@ -253,4 +253,4 @@ export const abrirValorEstoque = (produtoId: string, input: { chave: string; pro
   bases: { partidaId: string | null; quantidade: string; valor: string; disponivelDesde: string; referencia: string }[] }) => req<{ salvo: boolean; reenvio: boolean }>(`/estoque/produtos/${produtoId}/valorizacao/abertura`, { method: "POST", body: JSON.stringify(input) }, input.propriedadeId);
 
 /** Grupos canônicos com saldo no escopo atual; aliases não são contados duas vezes. */
-export const listarPartidasProduto = (produtoId: string, propriedadeId?: number | null) => req<LoteProdutoDTO[]>(`/estoque/partidas${qs({ produtoId })}`, undefined, propriedadeId);
+export const listarPartidasProduto = (produtoId: string, propriedadeId?: number | null) => req<LoteProdutoDTO[]>(`/estoque/partidas${qs({ produtoId })}`, { cache: "no-store" }, propriedadeId);

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { UserRound } from "lucide-react";
 import { listarPropriedades, type PropriedadeDTO } from "@/api/propriedades";
 import { ConfirmacaoCiencia } from "@/components/ConfirmacaoCiencia";
-import { DatePicker } from "@/components/DatePicker";
+import { DatePicker, formatarDataDigitada } from "@/components/DatePicker";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { getUsuario } from "@/lib/auth";
 import { rotuloUnidade } from "@/lib/unidades";
@@ -51,6 +51,7 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
   const [centroEscolhido, setCentroEscolhido] = useState<string>();
   const [motivo, setMotivo] = useState<MotivoPerdaEstoque | "">("");
   const [data, setData] = useState(hoje);
+  const [dataDigitada, setDataDigitada] = useState<string>();
   const [quantidade, setQuantidade] = useState("1");
   const [unidadeEscolhida, setUnidadeEscolhida] = useState<typeof BASE | typeof EMBALAGEM>();
   const [revisarUnidade, setRevisarUnidade] = useState(false);
@@ -119,8 +120,9 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
   const embalagem = produto && embalagemDoItem(produto, produto.unidade);
   const unidade = produto ? rotuloUnidade(produto.unidade) : "";
   const unidadeInformada = embalagem ? unidadeEscolhida ?? EMBALAGEM : BASE;
-  const quantidadeBase = revisarUnidade ? null
-    : unidadeInformada === EMBALAGEM && embalagem ? quantidadeEstoqueEmbalagem(quantidade, embalagem) : lerQuantidade(quantidade);
+  const quantidadeDigitada = lerQuantidade(quantidade);
+  const quantidadeBase = revisarUnidade || quantidadeDigitada == null ? null
+    : unidadeInformada === EMBALAGEM && embalagem ? quantidadeEstoqueEmbalagem(quantidade, embalagem) : quantidadeDigitada;
   const conversao = unidadeInformada === EMBALAGEM && embalagem ? descreverConversaoEmbalagem(quantidade, embalagem, quantidadeBase) : null;
   const disponivel = contextoAtual ? Number(contextoAtual.produto.saldo) : null;
   const produtoBloqueado = !!contextoAtual?.produto && (contextoAtual.produto.ativo === false || contextoAtual.produto.servico || !!contextoAtual.produto.sucessorEmbalagem);
@@ -142,7 +144,8 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
   const erroConsulta = erroSitios ?? erroContexto ?? (!perda ? erroCentros : null);
   const origemPadrao = porSitio && sitios.some(sitio => sitio.id === sitioInicial) ? String(sitioInicial) : "";
   const alterado = quantidade !== "1" || tipo !== tipoInicial || (!!sitios.length && origem !== origemPadrao)
-    || !!escolha || data !== hoje() || unidadeEscolhida != null || motivo !== "" || centroEscolhido != null
+    || !!escolha || data !== hoje() || (dataDigitada != null && dataDigitada !== formatarDataDigitada(hoje()))
+    || unidadeEscolhida != null || motivo !== "" || centroEscolhido != null
     || !!lotesEscolhidos.length || cienciaUnicoLote || !!justificativa || !!pessoa;
 
   function limparErro(campo: string) {
@@ -157,6 +160,23 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
     setLotesEscolhidos([]);
     setCienciaUnicoLote(false);
     limparErro("partidas");
+  }
+
+  function campoLote(indice: number) {
+    const linha = linhas[indice];
+    return <CampoFormulario id={`baixa-lote-${indice}`} rotulo={linhas.length === 1 ? "Lote do produto" : `Lote ${indice + 1}`} obrigatorio
+      erro={erros[`partidas.${indice}.partidaId`]}>{props =>
+      <SelectCampo {...props} required className={classeInput} value={linha.partidaId ?? ""} onValueChange={id => {
+        setLotesEscolhidos(linhas.map((atual, posicao) => posicao === indice ? { quantidade: atual.quantidade, partidaId: id } : atual));
+        limparErro("partidas");
+      }}>
+        <option value="">Selecione o lote</option>
+        {lotes.map(lote => <option key={lote.id} value={lote.id}
+          disabled={linhas.some((outra, posicao) => posicao !== indice && outra.partidaId === lote.id)}>
+          {nomeLoteProduto(lote)} · {lote.validade ? dataBR(lote.validade) : "Sem validade"} · {formatarSaldo(lote.saldo)}
+        </option>)}
+      </SelectCampo>
+    }</CampoFormulario>;
   }
 
   function validarLotes(quantidadeTotal: number): DistribuicaoPartida[] {
@@ -269,7 +289,10 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
         <Button type="submit" form="form-baixa-estoque" carregando={salvando} disabled={!!erroConsulta || produtoBloqueado || (!!chaveContexto && !contextoAtual)}>Confirmar baixa</Button>
       </div>
     </div>}>
-    <form ref={foco.formulario} id="form-baixa-estoque" noValidate onSubmit={evento => { evento.preventDefault(); void confirmar(); }}>
+    <form ref={foco.formulario} id="form-baixa-estoque" noValidate onSubmit={evento => { evento.preventDefault(); void confirmar(); }}
+      onChange={evento => {
+        if (evento.target instanceof HTMLInputElement && evento.target.id === "baixa-data") setDataDigitada(evento.target.value);
+      }}>
       <fieldset disabled={salvando} className="grid gap-4">
         <ErrorBox erro={erroGravacao ?? erroConsulta ?? (produtoBloqueado ? "Este produto não está disponível para baixa." : null)} />
         {avisoAtualizacao && <p role="status" className="rounded-lg bg-muted p-3 text-sm">{avisoAtualizacao}</p>}
@@ -313,18 +336,14 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
         </div>
         <div className="estoque-baixa-campos">
           <CampoFormulario id="baixa-data" rotulo="Data da baixa" obrigatorio erro={erros.data}>{props =>
-            <DatePicker {...props} required max={hoje()} value={data} className="mt-1.5" onChange={valor => { setData(valor); limparLotes(); limparErro("data"); }} />
+            <DatePicker {...props} required max={hoje()} value={data} className="mt-1.5" onChange={valor => { setDataDigitada(undefined); setData(valor); limparLotes(); limparErro("data"); }} />
           }</CampoFormulario>
           {produto?.rastrearPartidas && contextoAtual && <div className="min-w-0">
             {loteUnico ? <div className="grid gap-1">
               <p className="font-medium">Lote do produto</p>
               <p className="break-words">{nomeLoteProduto(loteUnico)} <span className="text-sm text-ink-3">· {loteUnico.validade ? `Val. ${dataBR(loteUnico.validade)}` : "Validade não informada"}</span></p>
               <p className="text-sm text-ink-3">Único lote disponível</p>
-            </div> : lotes.length > 0 ? <CampoFormulario id="baixa-lote-0" rotulo={linhas.length === 1 ? "Lote do produto" : "Lote 1"} obrigatorio erro={erros["partidas.0.partidaId"]}>{props =>
-              <SelectCampo {...props} required className={classeInput} value={linhas[0].partidaId ?? ""} onValueChange={id => {
-                setLotesEscolhidos(linhas.map((linha, i) => i ? linha : { quantidade: linha.quantidade, partidaId: id })); limparErro("partidas");
-              }}><option value="">Selecione o lote</option>{lotes.map(lote => <option key={lote.id} value={lote.id}>{nomeLoteProduto(lote)} · {lote.validade ? dataBR(lote.validade) : "Sem validade"} · {formatarSaldo(lote.saldo)}</option>)}</SelectCampo>
-            }</CampoFormulario> : <p className="self-end text-sm text-destructive">Nenhum lote disponível para esta baixa.</p>}
+            </div> : lotes.length > 0 ? campoLote(0) : <p className="self-end text-sm text-destructive">Nenhum lote disponível para esta baixa.</p>}
           </div>}
         </div>
         {lotes.length > 0 && <div className="grid gap-3">
@@ -336,11 +355,7 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
               setLotesEscolhidos(linhas.map((atual, posicao) => posicao === indice ? nova : atual)); limparErro("partidas");
             }
             return <div key={indice} className="estoque-baixa-campos">
-              {indice > 0 && <CampoFormulario id={`baixa-lote-${indice}`} rotulo={`Lote ${indice + 1}`} obrigatorio erro={erros[`partidas.${indice}.partidaId`]}>{props =>
-                <SelectCampo {...props} required className={classeInput} value={linha.partidaId ?? ""} onValueChange={id => alterar({ quantidade: linha.quantidade, partidaId: id })}>
-                  <option value="">Selecione o lote</option>{lotes.map(candidato => <option key={candidato.id} value={candidato.id} disabled={linhas.some((outra, posicao) => posicao !== indice && outra.partidaId === candidato.id)}>{nomeLoteProduto(candidato)} · {candidato.validade ? dataBR(candidato.validade) : "Sem validade"} · {formatarSaldo(candidato.saldo)}</option>)}
-                </SelectCampo>
-              }</CampoFormulario>}
+              {indice > 0 && campoLote(indice)}
               {linhas.length > 1 && <CampoFormulario id={`baixa-lote-quantidade-${indice}`} rotulo={`Quantidade do lote ${indice + 1} (${unidade})`} obrigatorio erro={erros[`partidas.${indice}.quantidade`]}>{props =>
                 <input {...props} className={classeInput} type="number" min="0.001" step="0.001" required value={linha.quantidade} onChange={evento => alterar({ ...linha, quantidade: evento.target.value })} />
               }</CampoFormulario>}
@@ -352,7 +367,7 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
               }}>Remover lote {indice + 1}</Button>}
             </div>;
           })}
-          {lotes.length > linhas.length && <Button secondary className="justify-self-start" onClick={() => {
+          {Math.min(lotes.length, 100) > linhas.length && <Button secondary className="justify-self-start" onClick={() => {
             setLotesEscolhidos([...linhas, loteInicial]); limparErro("partidas");
           }}>{linhas.length === 1 ? "Dividir entre lotes" : "Adicionar outro lote"}</Button>}
           {linhas.length > 1 && <p className="text-sm text-ink-3">A soma dos lotes deve conferir com {quantidadeBase == null ? "a quantidade da baixa" : formatarSaldo(quantidadeBase)}.</p>}

@@ -40,7 +40,7 @@ Na lista de estoque, abra as ações do produto e escolha **Dar baixa**. A ficha
 4. Escreva a justificativa. Use **Vincular pessoa** se precisar identificar outra pessoa envolvida. A autoria do lançamento vem da sessão.
 5. Confira o saldo previsto no rodapé e confirme a baixa. O histórico do produto permite consultar os dados da retirada e registrar um estorno justificado em caso de erro.
 
-A baixa valoriza o material que saiu de estoque. O pagamento continua vinculado à compra original. Se a saída já foi registrada por um manejo, consulte o movimento desse manejo.
+A baixa valoriza o material que saiu de estoque. O pagamento continua vinculado à compra original. Se a saída já foi registrada por um manejo, consulte o movimento desse manejo. Para retirar ou descartar leite com origem na produção, use o fluxo de leite do sítio da origem.
 
 ### Comprar ou contar por embalagem
 

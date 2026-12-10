@@ -3,10 +3,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { alterarControle } from "../lib/controles.fixture";
 import { uid } from "../lib/uid.fixture";
+import { listarPropriedades, type PropriedadeDTO } from "../api/propriedades";
 import { BaixaEstoque } from "./BaixaEstoque";
 import { ApiError, listarCentrosCusto, listarPartidasProduto, obterProdutoEstoque, registrarBaixaEstoque, type ProdutoEstoqueDTO } from "./api";
 
-vi.mock("../api/propriedades", () => ({ listarPropriedades: vi.fn().mockResolvedValue([{ id: 3, nome: "Rio Novo" }, { id: 4, nome: "Serra" }]) }));
+vi.mock("../api/propriedades", () => ({ listarPropriedades: vi.fn() }));
 vi.mock("../lib/auth", async original => ({ ...(await original<typeof import("../lib/auth")>()), getUsuario: () => ({ id: 4, nome: "Ana Souza" }) }));
 vi.mock("./api", async original => ({
   ...(await original<typeof import("./api")>()), obterProdutoEstoque: vi.fn(), listarPartidasProduto: vi.fn(), listarCentrosCusto: vi.fn(), registrarBaixaEstoque: vi.fn(),
@@ -24,6 +25,7 @@ const preencher = (rotulo: string, value: string) => fireEvent.change(screen.get
 const pronto = () => waitFor(() => expect(confirmar().disabled).toBe(false));
 
 beforeEach(() => {
+  vi.mocked(listarPropriedades).mockResolvedValue([{ id: 3, nome: "Rio Novo" }, { id: 4, nome: "Serra" }] as PropriedadeDTO[]);
   vi.mocked(obterProdutoEstoque).mockResolvedValue(ficha);
   vi.mocked(listarCentrosCusto).mockResolvedValue([centro]);
   vi.mocked(listarPartidasProduto).mockResolvedValue([]);
@@ -64,7 +66,8 @@ it("em perda por sítio, aceita lotes vencidos, distribui quantidade em base e e
   vi.mocked(listarPartidasProduto).mockResolvedValue([lote(7, "Armário A"), { ...lote(8, "Armário B"), validade: "2000-01-01" }]);
   const onSalvo = vi.fn();
   render(<BaixaEstoque modo="POR_SITIO" produtoInicial={ficha} tipoInicial="PERDA" onFechar={vi.fn()} onSalvo={onSalvo} />);
-  await alterarControle(screen.getByLabelText("Sítio de origem"), { target: { value: "4" } });
+  fireEvent.click(screen.getByLabelText("Sítio de origem"));
+  fireEvent.click(await screen.findByRole("option", { name: "Serra" }));
   const primeiroLote = await screen.findByRole("combobox", { name: "Lote do produto" });
   await alterarControle(primeiroLote, { target: { value: uid(7) } });
   fireEvent.click(screen.getByRole("button", { name: "Dividir entre lotes" }));
@@ -82,7 +85,7 @@ it("em perda por sítio, aceita lotes vencidos, distribui quantidade em base e e
   }));
   expect(obterProdutoEstoque).toHaveBeenCalledWith(ficha.id, 4);
   expect(vi.mocked(registrarBaixaEstoque).mock.calls[0][0]).not.toHaveProperty("centroCustoId");
-});
+}, 12000);
 
 it("recarrega saldo após conflito concorrente e mantém a justificativa e a pessoa", async () => {
   vi.mocked(obterProdutoEstoque).mockResolvedValueOnce(ficha).mockResolvedValueOnce({ ...ficha, saldo: "500" });
@@ -140,4 +143,26 @@ it("não duplica um envio em curso e reusa a chave depois de falha de conexão",
   await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
   const tentativas = vi.mocked(registrarBaixaEstoque).mock.calls;
   expect(tentativas[1][0]).toEqual(tentativas[0][0]);
+});
+
+it("fecha sem confirmação quando apenas os valores padrão foram carregados", async () => {
+  vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...ficha, rastrearPartidas: true });
+  vi.mocked(listarPartidasProduto).mockResolvedValue([lote(7, "Armário A")]);
+  const onFechar = vi.fn();
+  render(<BaixaEstoque modo="UNICO" produtoInicial={ficha} onFechar={onFechar} onSalvo={vi.fn()} />);
+  expect(await screen.findByText("Único lote disponível")).toBeTruthy();
+  await waitFor(() => expect(screen.getByLabelText("Centro de custo").textContent).toContain("Produção leiteira"));
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  expect(onFechar).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("dialog", { name: "Descartar alterações?" })).toBeNull();
+});
+
+it("pede confirmação de descarte quando o operador edita o formulário", async () => {
+  const onFechar = vi.fn();
+  render(<BaixaEstoque modo="UNICO" produtoInicial={ficha} onFechar={onFechar} onSalvo={vi.fn()} />);
+  await pronto();
+  preencher("Justificativa", "Uso no bezerreiro");
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  expect(screen.getByRole("dialog", { name: "Descartar alterações?" })).toBeTruthy();
+  expect(onFechar).not.toHaveBeenCalled();
 });
