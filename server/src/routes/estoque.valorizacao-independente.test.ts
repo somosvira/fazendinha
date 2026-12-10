@@ -2,6 +2,11 @@ import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { uid } from "../lib/uid.fixture.js";
 
+vi.mock("../services/estoque/configuracao.js", async original => ({
+  ...await original<typeof import("../services/estoque/configuracao.js")>(),
+  modoEstoque: vi.fn().mockResolvedValue("POR_SITIO"),
+}));
+
 const mocks = vi.hoisted(() => ({ diagnosticar: vi.fn(), abrir: vi.fn(), leitura: vi.fn(), escrita: vi.fn(), obterOperacao: vi.fn(), listarOperacoes: vi.fn(), criarOperacao: vi.fn() }));
 vi.mock("../services/estoque/valorizacao.js", async original => ({
   ...await original<typeof import("../services/estoque/valorizacao.js")>(), diagnosticarValorizacao: mocks.diagnosticar, abrirValorizacao: mocks.abrir,

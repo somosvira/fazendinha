@@ -398,10 +398,13 @@ describe("listarMovimentos — origem para navegação", () => {
     const oculto = await listarMovimentos({ propriedadeId: 7, vinculosVisiveis: { pecuaria: false } });
     for (const m of oculto.itens) expect(m).toMatchObject({ vinculo: null, observacao: null });
   });
-  it("consulta pelo ID preserva o movimento revertido e aponta para seu inverso", async () => {
+  const baixaDaFazenda = { estoqueUnico: true, OR: [{ baixaManual: { isNot: null } }, { reversaoDe: { baixaManual: { isNot: null } } }] };
+  const manual = { OR: [{ baixaManual: { isNot: null } }, { reversaoDe: { baixaManual: { isNot: null } } }] };
+
+  it("consulta pelo ID preserva o movimento revertido e alcança baixas compartilhadas sem sítio", async () => {
     mocks.movFindMany.mockResolvedValue([{ ...base, id: uid(1), status: "REVERTIDO", revertidoPor: { id: uid(2) } }]);
     expect((await listarMovimentos({ movimentoId: uid(1), propriedadeId: 2 })).itens[0]).toMatchObject({ id: uid(1), status: "REVERTIDO", estorno: { id: uid(2) } });
-    expect(mocks.movFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: uid(1), status: { in: ["CONFIRMADO", "REVERTIDO"] }, AND: [{ propriedadeId: 2 }] } }));
+    expect(mocks.movFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: uid(1), status: { in: ["CONFIRMADO", "REVERTIDO"] }, AND: [{ OR: [{ propriedadeId: 2 }, baixaDaFazenda] }] } }));
   });
 
   it("expõe o vínculo genético no movimento apenas para quem pode ver pecuária", async () => {
@@ -413,9 +416,9 @@ describe("listarMovimentos — origem para navegação", () => {
   it("usa o mesmo escopo de sítio de listarSaldos (principal inclui movimento sem propriedade)", async () => {
     mocks.movFindMany.mockResolvedValue([]);
     await listarMovimentos({ propriedadeId: 1 });
-    expect(mocks.movFindMany.mock.calls[0][0].where).toEqual({ status: { in: ["CONFIRMADO", "REVERTIDO"] }, AND: [{ OR: [{ propriedadeId: 1 }, { propriedadeId: null }] }] });
+    expect(mocks.movFindMany.mock.calls[0][0].where).toEqual({ status: { in: ["CONFIRMADO", "REVERTIDO"] }, AND: [{ OR: [{ propriedadeId: 1 }, { propriedadeId: null }] }, { NOT: baixaDaFazenda }] });
     await listarMovimentos({ propriedadeId: 2, produtoId: uid(3) });
-    expect(mocks.movFindMany.mock.calls[1][0].where).toEqual({ status: { in: ["CONFIRMADO", "REVERTIDO"] }, produtoId: uid(3), AND: [{ propriedadeId: 2 }] });
+    expect(mocks.movFindMany.mock.calls[1][0].where).toEqual({ status: { in: ["CONFIRMADO", "REVERTIDO"] }, produtoId: uid(3), AND: [{ propriedadeId: 2 }, { NOT: baixaDaFazenda }] });
     await listarMovimentos({ propriedadeId: null });
     expect(mocks.movFindMany.mock.calls[2][0].where).toEqual({ status: { in: ["CONFIRMADO", "REVERTIDO"] }, AND: [{}] });
   });
@@ -441,7 +444,7 @@ describe("listarMovimentos — origem para navegação", () => {
     expect(chamada.take).toBe(15);
     expect(chamada.where.origem).toBe("COMPRA");
     expect(chamada.where.AND).toEqual(expect.arrayContaining([
-      { produto: { centrosCusto: { none: {} } } },
+      { OR: [{ ...manual, centroCustoId: null }, { NOT: manual, produto: { centrosCusto: { none: {} } } }] },
       { data: { gte: new Date("2026-09-01T00:00:00.000Z"), lte: new Date("2026-09-30T23:59:59.999Z") } },
       { OR: [
         { produto: { nome: { contains: "OP-0011", mode: "insensitive" } } },
@@ -452,13 +455,41 @@ describe("listarMovimentos — origem para navegação", () => {
     expect(mocks.movCount.mock.calls.at(-1)![0].where).toBe(chamada.where);
   });
 
-  it("centro específico filtra pelo vínculo do produto; busca comum não procura operação", async () => {
+  it("centro específico filtra pelo fato manual e conserva o filtro de produto para o histórico anterior", async () => {
     mocks.movFindMany.mockResolvedValue([]);
     await listarMovimentos({ propriedadeId: null, centroCustoId: uid(4), q: "Ração" });
     const { where } = mocks.movFindMany.mock.calls.at(-1)![0];
-    expect(where.AND).toEqual(expect.arrayContaining([{ produto: { centrosCusto: { some: { centroCustoId: uid(4) } } } }]));
-    const busca = where.AND.find((c: any) => c.OR);
-    expect(busca.OR).toHaveLength(2);
+    expect(where.AND).toContainEqual({ OR: [{ ...manual, centroCustoId: uid(4) }, { NOT: manual, produto: { centrosCusto: { some: { centroCustoId: uid(4) } } } }] });
+    expect(where.AND).toContainEqual({ OR: [
+      { produto: { nome: { contains: "Ração", mode: "insensitive" } } },
+      { operacao: { parceiro: { nome: { contains: "Ração", mode: "insensitive" } } } },
+    ] });
+  });
+
+  it("distingue consumo interno e direto no filtro e apresenta autoria sem o sítio técnico da baixa", async () => {
+    mocks.movFindMany.mockResolvedValue([{
+      ...base, id: uid(1), propriedadeId: 2, origem: "CONSUMO_DIRETO", estoqueUnico: true,
+      centroCustoId: uid(4), criadoPorId: 9, createdAt: new Date("2026-10-04T17:00:00Z"), observacao: "Uso interno de insumo",
+      baixaManual: {
+        quantidadeInformada: new Prisma.Decimal(1), unidadeInformada: "EMBALAGEM", unidadeEstoque: "KG",
+        conteudoEstoque: new Prisma.Decimal(2), rotuloEmbalagem: "Saco", registradoPorNome: "Operadora",
+        pessoaVinculada: "Pessoa vinculada", motivoPerda: null, centroCustoNome: "Produção", saldoApos: new Prisma.Decimal(12),
+      },
+    }]);
+    const { itens } = await listarMovimentos({ origem: "CONSUMO_INTERNO", propriedadeId: 3, incluirBaixasDaFazenda: true });
+    expect(mocks.movFindMany.mock.lastCall?.[0].where).toMatchObject({
+      AND: [{ OR: [{ propriedadeId: 3 }, baixaDaFazenda] }], origem: "CONSUMO_DIRETO", baixaManual: { isNot: null },
+    });
+    expect(itens[0]).toMatchObject({
+      origem: "CONSUMO_INTERNO", propriedadeId: null, centrosCusto: [{ id: uid(4), nome: "Produção" }],
+      baixaManual: {
+        tipo: "CONSUMO_INTERNO", justificativa: "Uso interno de insumo", pessoaVinculada: "Pessoa vinculada",
+        centroCusto: { id: uid(4), nome: "Produção" }, registradoPor: { id: 9, nome: "Operadora" }, saldoApos: "12",
+        registradoEm: "2026-10-04T17:00:00.000Z", embalagem: { conteudoEstoque: "2", rotulo: "Saco" }, modo: "UNICO",
+      },
+    });
+    await listarMovimentos({ origem: "CONSUMO_DIRETO", propriedadeId: 3 });
+    expect(mocks.movFindMany.mock.lastCall?.[0].where).toMatchObject({ origem: "CONSUMO_DIRETO", baixaManual: { is: null } });
   });
 });
 

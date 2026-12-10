@@ -18,12 +18,14 @@ import { buscaProdutosSchema, consultaCatalogoProdutosSchema } from "../services
 import * as partidasSvc from "../services/estoque/partidas.js";
 import * as fichaSvc from "../services/estoque/ficha-produto.js";
 import { transferirEstoque } from "../services/estoque/transferencias.js";
+import { estornarBaixaManual, registrarBaixaManual } from "../services/estoque/baixas.js";
+import { baixaManualSchema, estornoBaixaManualSchema } from "../services/estoque/baixas.schemas.js";
 import { perdaEstoqueSchema, transferenciaEstoqueSchema } from "../services/estoque/transferencias.schemas.js";
 import { produtoSchema, patchProdutoSchema, produtosQuerySchema, tiposAplicacaoProdutoQuerySchema } from "../services/estoque/produtos.schemas.js";
 import * as refSvc from "../services/estoque/referencias.js";
 import { listarParceiros } from "../services/financeiro/parceiros.js";
 import { FinanceiroError } from "../services/financeiro/regras.js";
-import { resolverEscopoLeitura, resolverEscopoEscrita } from "../services/propriedade.js";
+import { PropriedadeError, resolverEscopoLeitura, resolverEscopoEscrita, resolverEscopoSidebar } from "../services/propriedade.js";
 import { exigePermissao, getUsuario } from "../middleware/permissao.js";
 import { apresentarValores, valoresMovimentoEstoque } from "../services/financeiro/visibilidade.js";
 import { temArea, temPermissao } from "../services/auth/papeis.js";
@@ -34,7 +36,7 @@ type Status = 400 | 404 | 409 | 500;
 function fail(e: unknown): { status: Status; body: { error: string; code?: string; campo?: string; produtoExistente?: catalogoProdutosSvc.ProdutoExistente } } {
   if (conflitoTransacaoValidada(e)) return { status: 409, body: { error: "Os dados mudaram. Recarregue e confirme novamente.", code: "CONFLITO" } };
   if (e instanceof ValorizacaoError) return { status: e.code === "VALIDACAO" ? 400 : 409, body: { error: e.message, code: e.code } };
-  if (e instanceof FinanceiroError) return { status: e.code === "VALIDACAO" ? 400 : 409, body: { error: e.message, code: e.code, ...catalogoProdutosSvc.detalheErroProduto(e) } };
+  if (e instanceof FinanceiroError) return { status: e.code === "VALIDACAO" ? 400 : 409, body: { error: e.message, code: e.code, ...(e.campo ? { campo: e.campo } : {}), ...catalogoProdutosSvc.detalheErroProduto(e) } };
   if (e instanceof svc.EstoqueError) {
     const map = { NAO_ENCONTRADO: 404, MES_FECHADO: 409, ORIGEM_AUTOMATICA: 409, CONFLITO: 409, VALIDACAO: 400 } as const;
     // `code` deixa o cliente distinguir CONFLITO (saldo mudou) de MES_FECHADO, ambos 409.
@@ -64,7 +66,7 @@ const movimentosQuerySchema = z.object({
   propriedadeId: z.coerce.number().int().positive().optional(),
   tipo: z.enum(["ENTRADA", "SAIDA", "AJUSTE"]).optional(),
   q: z.string().trim().max(80).optional(),
-  origem: z.nativeEnum(OrigemMovimentoEstoque).optional(),
+  origem: z.nativeEnum(OrigemMovimentoEstoque).or(z.literal("CONSUMO_INTERNO")).optional(),
   centroCustoId: z.string().uuid().or(z.literal(SEM_VINCULO)).optional(),
   de: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   ate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -150,6 +152,26 @@ export const estoqueRouter = new Hono()
     catch(e) { const f=failCadastro(e); return c.json(f.body,f.status); }
   })
   .get("/estoque/tipos-aplicacao-sanitarios", zValidator("query", tiposAplicacaoProdutoQuerySchema), async c => c.json(await produtosSvc.listarTiposAplicacaoSanitarios(c.req.valid("query"))))
+  .post("/estoque/baixas", exigePermissao("lancar"), validarProduto(baixaManualSchema), async c => {
+    const autor = getUsuario(c);
+    if (!autor || autor.id <= 0) return c.json({ error: "Entre com uma conta de usuário para registrar a baixa", code: "NAO_AUTENTICADO" }, 401);
+    try {
+      return c.json(await registrarBaixaManual(c.req.valid("json"), { id: autor.id, nome: autor.nome }), 201);
+    } catch (e) { const f = fail(e); return c.json(f.body, f.status); }
+  })
+  .post("/estoque/baixas/:id/estornos", exigePermissao("lancar"), validarProduto(estornoBaixaManualSchema), async c => {
+    const autor = getUsuario(c);
+    if (!autor || autor.id <= 0) return c.json({ error: "Entre com uma conta de usuário para estornar a baixa", code: "NAO_AUTENTICADO" }, 401);
+    const id = z.string().uuid().safeParse(c.req.param("id"));
+    if (!id.success) return c.json({ error: "Baixa manual não encontrada", code: "NAO_ENCONTRADO" }, 404);
+    try {
+      const propriedadeId = resolverEscopoSidebar(c);
+      return c.json(await estornarBaixaManual(id.data, c.req.valid("json").motivo, propriedadeId, autor.id), 201);
+    } catch (e) {
+      if (e instanceof PropriedadeError) return c.json({ error: e.message, code: e.code }, 422);
+      const f = fail(e); return c.json(f.body, f.status);
+    }
+  })
   .post("/estoque/perdas", exigePermissao("lancar"), validarProduto(perdaEstoqueSchema), async (c) => {
     try { const body = c.req.valid("json"); const origemId = await sitioGravacaoEstoque(c, body.origemId); return c.json(await transferirEstoque({ ...body, origemId, destinoId: origemId, modo: "PERDA" }, usuarioId(c)), 201); } catch (e) { const f = fail(e); return c.json(f.body, f.status); }
   })
@@ -167,7 +189,8 @@ export const estoqueRouter = new Hono()
     // Vínculos sanitários/nutricionais só saem para quem tem acesso à pecuária.
     const u = getUsuario(c);
     const vinculosVisiveis = u ? { pecuaria: temArea(u, "pecuaria") } : undefined;
-    const movimentos = await svc.listarMovimentos({ movimentoId, produtoId, partidaId, tipo, q, origem, centroCustoId, de, ate, pagina, porPagina, propriedadeId: propriedadeId ?? await resolverEscopoLeitura(c), vinculosVisiveis });
+    const incluirBaixasDaFazenda = propriedadeId == null && !c.req.header("X-Propriedade-Id");
+    const movimentos = await svc.listarMovimentos({ movimentoId, produtoId, partidaId, tipo, q, origem, centroCustoId, de, ate, pagina, porPagina, propriedadeId: propriedadeId ?? await resolverEscopoLeitura(c), vinculosVisiveis, incluirBaixasDaFazenda });
     return c.json(apresentarMovimentos(c, movimentos));
   })
   .post("/estoque/ajustes", exigePermissao("lancar"), zValidator("json", svc.ajusteContagemSchema), async (c) => {
@@ -271,7 +294,7 @@ export const estoqueRouter = new Hono()
     catch (e) { const f = fail(e); return c.json(f.body, f.status); }
   })
   .get("/estoque/produtos/:id/movimentos", zValidator("query", movimentosQuerySchema), async (c) => {
-    try { const u = getUsuario(c); const resultado = await svc.listarMovimentos({ ...c.req.valid("query"), produtoId: c.req.param("id"), propriedadeId: await resolverEscopoLeitura(c), vinculosVisiveis: u ? { pecuaria: temArea(u, "pecuaria") } : undefined });
+    try { const u = getUsuario(c); const resultado = await svc.listarMovimentos({ ...c.req.valid("query"), produtoId: c.req.param("id"), propriedadeId: await resolverEscopoLeitura(c), incluirBaixasDaFazenda: true, vinculosVisiveis: u ? { pecuaria: temArea(u, "pecuaria") } : undefined });
       return c.json(apresentarMovimentos(c, resultado)); }
     catch (e) { const f = fail(e); return c.json(f.body, f.status); }
   })

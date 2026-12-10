@@ -2,11 +2,12 @@ import { ConsultaOperacional } from "@/components/ConsultaOperacional";
 import { useConfiguracaoEstoque } from "./useConfiguracaoEstoque";
 import { LinkInterno } from "@/components/LinkInterno";
 import { MovimentoEstoqueModal } from "./MovimentoEstoqueModal";
+import { BaixaEstoque, type BaixaSalva } from "./BaixaEstoque";
 import { UsoProdutoDietas } from "../pecuaria/rebanho/nutricao/UsoProdutoDietas";
 import { Button as BotaoMenu } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import "./estoque-theme.css";
-import { Pencil, SlidersHorizontal, MoreHorizontal } from "lucide-react";
+import { Pencil, SlidersHorizontal, MoreHorizontal, PackageMinus } from "lucide-react";
 import { DialogFinanceiro } from "../financeiro/DialogFinanceiro";
 import { navegarPara } from "../router";
 import { rotuloUnidade } from "../lib/unidades";
@@ -20,7 +21,7 @@ import { FormProduto, type CampoHerdavel } from "../financeiro/FormProduto";
 import { ValorizacaoProduto } from "./ValorizacaoProduto";
 import { PartidasProduto } from "./PartidasProduto";
 import { nomeLoteProduto } from "./SelecaoPartidas";
-import { podeAcessarArea, podeAjustarEstoque, abrirAjusteEstoque } from "./navegacao";
+import { podeAcessarArea, podeAjustarEstoque, podeDarBaixaEstoque, abrirAjusteEstoque } from "./navegacao";
 import { obterProdutoEstoque, editarProduto, listarProdutos, listarLotesProduto, renomearLoteProduto, type LoteProdutoDTO, type MovimentoDTO, type ProdutoDTO, type ProdutoEstoqueDTO, type PaginaLotesProduto } from "./api";
 import { EsqueletoFicha } from "../components/Esqueleto";
 import { somenteConsulta } from "../lib/modoApp";
@@ -63,7 +64,9 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   const [carregando, setCarregando] = useState(true);
   const [revisao, setRevisao] = useState(0);
   const [editando, setEditando] = useState(false);
-  const [movimentoAberto, setMovimentoAberto] = useState<MovimentoDTO | null>(null);
+  const [dandoBaixa, setDandoBaixa] = useState(false);
+  const [baixaSalva, setBaixaSalva] = useState<BaixaSalva | null>(null);
+  const [movimentoAberto, setMovimentoAberto] = useState<{ id: string; propriedadeId?: number | null } | null>(null);
   const [produtoEdicao, setProdutoEdicao] = useState<ProdutoDTO | null>(null);
   const [renomeando, setRenomeando] = useState<string | null>(null);
   const [nome, setNome] = useState("");
@@ -135,6 +138,10 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   const tituloSaldo = `Saldo ${estoqueUnico ? "da fazenda" : sitioId ? `em ${sitios.find(s => s.id === sitioId)?.nome ?? "sítio selecionado"}` : "consolidado"}`;
   const hojeISO = hoje();
   const podeAjustar = !!produto && !produto.servico && !produto.sucessorEmbalagem && podeAjustarEstoque() && (!!sitioId || estoqueUnico);
+  const saldoDisponivel = estoqueUnico || sitioId ? Number(produto?.saldo) > 0 : produto?.porSitio?.some(sitio => sitio.saldo > 0);
+  const podeDarBaixa = !!configuracaoEstoque && !!produto && produto.ativo !== false && !produto.servico && !produto.sucessorEmbalagem
+    && saldoDisponivel && podeDarBaixaEstoque();
+  const recarregar = () => setRevisao(atual => atual + 1);
 
   const colunasLotes: ColunaTabela<LoteProdutoDTO>[] = [
     { chave: "lote", titulo: "Lote", principal: true, celula: l => <strong>{nomeLoteProduto(l)}</strong> },
@@ -149,6 +156,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   return <PaginaFinanceira><div className="produto-ficha estoque-content">
     <nav className="fin-breadcrumb" aria-label="Navegação estrutural"><a href="/estoque" onClick={e => { if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); navegarPara("/estoque"); } }}>Estoque</a><span aria-hidden="true">/</span><span aria-current="page">{produto?.nome ?? "Ficha do produto"}</span></nav>
     <PageHeader eyebrow="" titulo={produto?.nome ?? "Ficha do produto"} acao={produto ? <div className="flex flex-wrap gap-2">
+      {podeDarBaixa && <Button onClick={() => setDandoBaixa(true)}><PackageMinus size={16} aria-hidden="true" />Dar baixa</Button>}
       {podeAjustar && <Button secondary onClick={() => { if (sitioId) onSelecionarSitio?.(sitioId); abrirAjusteEstoque(produto.id); }}><SlidersHorizontal size={16} />Ajustar quantidade</Button>}
       <Button secondary disabled={salvando} onClick={() => { void abrirEdicao(); }}><Pencil size={16} />{podeEditar ? "Editar produto" : "Consultar cadastro"}</Button>
     </div> : undefined} />
@@ -157,9 +165,12 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
     {produto?.usoGenetico && !produto.materialGeneticoId && podeAcessarArea("pecuaria") && <p className="text-sm text-ink-2">Material genético pendente. {podeEditar && <Button secondary onClick={() => { void abrirEdicao(); }}>Vincular material do catálogo</Button>}</p>}
 
     <ErrorBox erro={erro} />{erro && <Button secondary onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button>}
+    {baixaSalva && <p role="status" className="estoque-baixa-aviso"><span>{baixaSalva.aviso}</span>
+      <button type="button" className="font-medium text-primary hover:underline" onClick={() => setMovimentoAberto({ id: baixaSalva.id, propriedadeId: baixaSalva.origemId })}>Ver baixa registrada</button>
+    </p>}
     {carregando && !produto ? <EsqueletoFicha label="Carregando produto" className="mt-5" /> : produto && <>
       <ResumoProdutoEstoque produto={produto} unidade={unidade} tituloSaldo={tituloSaldo} escopo={sitioDoSaldo} revisao={revisao} podeEditar={podeEditar} restaurando={restaurando}
-        onRestaurar={c => { void restaurarCampo(c); }} onAbrirMovimento={setMovimentoAberto}
+        onRestaurar={c => { void restaurarCampo(c); }} onAbrirMovimento={(m: MovimentoDTO) => setMovimentoAberto({ id: m.id, propriedadeId: m.propriedadeId ?? (estoqueUnico ? null : sitioId) })}
         nomeSitio={nomeSitio} mostrarSitio={mostrarSitio} sitioMovimentos={sitioId}
         partidaId={partidaId} onLimparLote={() => filtrarLote("")} onMovimentosCarregados={() => setHistoricoCarregado(true)}
         validades={!produto.servico && (produto.rastrearPartidas || configuracaoValidade) ? <section ref={validadesRef} className="mt-5 scroll-mt-4" aria-labelledby="ficha-validades"><Panel className="overflow-hidden">
@@ -175,7 +186,10 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
     {renomeando && <DialogFinanceiro titulo="Renomear lote" eyebrow="" icon={Pencil} onClose={() => { if (!salvando) setRenomeando(null); }} rodape={<><Button secondary disabled={salvando} onClick={() => setRenomeando(null)}>Cancelar</Button><Button type="submit" form="renomear-lote" carregando={salvando} disabled={!nome.trim()}>Salvar nome</Button></>}>
       <form id="renomear-lote" className="grid gap-3 p-5" onSubmit={e => { e.preventDefault(); void salvarNome(); }}><ErrorBox erro={erro} /><div className="flex items-start gap-2"><label className="flex-1 text-sm">Novo nome<input required maxLength={160} className={classeInput} value={nome} onChange={e => setNome(e.target.value)} /></label></div></form>
     </DialogFinanceiro>}
-    {movimentoAberto && <MovimentoEstoqueModal movimentoId={movimentoAberto.id} propriedadeId={estoqueUnico ? movimentoAberto.propriedadeId ?? null : sitioId} unidade={unidade} onFechar={() => setMovimentoAberto(null)} />}
+    {dandoBaixa && configuracaoEstoque && produto && <BaixaEstoque modo={configuracaoEstoque.modo} produtoInicial={produto} sitioInicial={sitioId}
+      onFechar={() => setDandoBaixa(false)} onSalvo={salva => { setDandoBaixa(false); setBaixaSalva(salva); recarregar(); }} />}
+    {movimentoAberto && <MovimentoEstoqueModal movimentoId={movimentoAberto.id} propriedadeId={movimentoAberto.propriedadeId}
+      unidade={unidade} nomeSitio={nomeSitio} onEstornado={() => { setBaixaSalva(null); recarregar(); }} onFechar={() => setMovimentoAberto(null)} />}
     {editando && produtoEdicao && <FormProduto somenteLeitura={!podeEditar} produto={produtoEdicao} onSalvo={() => { setEditando(false); setRevisao(r => r + 1); }} onRestaurado={() => setRevisao(r => r + 1)} onFechar={() => setEditando(false)} />}
   </div></PaginaFinanceira>;
 }

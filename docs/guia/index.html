@@ -282,7 +282,7 @@
 <li><strong>Estoque único</strong> mantém um saldo por produto para toda a fazenda. Se São Francisco compra 100 kg de ração e Carlos Alves consome 20 kg, restam 80 kg nos dois sítios e no Consolidado. O movimento de compra pertence a São Francisco e o consumo a Carlos Alves. A compra conserva o valor total e suas parcelas quando o outro sítio consome a ração.</li>
 </ul>
 <p id="estoque-p2" class="searchable">Escolha o modelo antes de registrar a primeira entrada. O cadastro de produtos pode ser feito antes ou depois. O painel informa quando movimentos anteriores, bases de custo, partidas ou pendências de lançamento impedem a troca. Um saldo que voltou a zero conserva o histórico. Confira a escolha, salve e confirme na janela de revisão.</p>
-<p id="estoque-p3" class="searchable">Ao registrar uma perda ou corrigir a contagem no modo único, selecione o sítio responsável e informe a quantidade referente ao <strong>estoque total da fazenda</strong> no ajuste de contagem. O filtro de movimentações continua indicando onde cada fato ocorreu. O alerta de mínimo acompanha o saldo físico do produto no modelo escolhido.</p>
+<p id="estoque-p3" class="searchable">Ao corrigir a contagem no modo único, selecione o sítio responsável e informe a quantidade referente ao <strong>estoque total da fazenda</strong>. Para uma baixa manual, o próprio modo define a origem. No estoque único, a origem é a fazenda. No estoque por sítio, selecione o sítio de origem. O filtro de movimentações continua indicando onde cada fato ocorreu. O alerta de mínimo acompanha o saldo físico do produto no modelo escolhido.</p>
 <h3 id="estoque-produtos-e-usos" tabindex="-1">Produtos e usos</h3><p id="estoque-p4" class="searchable">Estoque acompanha quantidades com origem e destino justificáveis. O mesmo Produto pode ter uso sanitário, nutricional e genético; esses usos não criam estoques paralelos. Lote de animais agrupa o rebanho; partida/lote de produto identifica material e validade.</p>
 <p id="estoque-p5" class="searchable">Saldo físico responde “quanto existe”; valor do saldo responde “qual valor está comprovado no remanescente”. Preço de venda, valor da compra, custo do consumo e referência comercial têm propósitos diferentes.</p>
 <h3 id="estoque-rotina-de-entrada-e-saída" tabindex="-1">Rotina de entrada e saída</h3><ol>
@@ -295,81 +295,90 @@
 </ol>
 <p id="estoque-p6" class="searchable">Ao cadastrar um produto de uso genético, escolha o material do catálogo. A última opção do seletor permite cadastrar um material durante o preenchimento. Cada produto mantém seus próprios lotes e saldo. Para um produto genético já incorporado do catálogo comercial e ainda sem identidade, abra a edição do produto e vincule o material antes de usá-lo na reprodução.</p>
 <p id="estoque-p7" class="searchable">Uma aplicação não deve ser acompanhada de uma saída manual extra. Sua confirmação já produz o movimento vinculado quando a origem é estoque. Quando o material já veio de compra direta, identifique essa origem no lançamento.</p>
-<h4 id="estoque-comprar-ou-contar-por-embalagem" tabindex="-1">Comprar ou contar por embalagem</h4><p id="estoque-p8" class="searchable">Em <strong>Compra para estoque</strong> ou <strong>Inventário inicial</strong>, escolha o produto e a apresentação da embalagem. Informe quantas embalagens inteiras entraram e o valor de cada uma. Confira a quantidade convertida antes de salvar. Se a contagem já estiver em mL ou g, escolha essa unidade e digite a quantidade medida.</p>
+<h4 id="estoque-dar-baixa-em-um-produto" tabindex="-1">Dar baixa em um produto</h4><p id="estoque-p8" class="searchable">Na lista de estoque, abra as ações do produto e escolha <strong>Dar baixa</strong>. A ficha do produto oferece a mesma ação.</p>
+<ol>
+<li>Escolha <strong>Consumo interno</strong> para material utilizado pela fazenda ou <strong>Perda</strong> para material vencido, avariado ou extraviado. No consumo, confira o centro de custo. Na perda, indique o motivo.</li>
+<li>Informe a data e a quantidade. Para um produto com embalagem cadastrada, escolha entre embalagens inteiras e a unidade do estoque. Por exemplo, um frasco de 1 L retira 1.000 mL.</li>
+<li>Para um produto rastreado, confira o lote e a validade. Quando houver vários lotes, distribua a quantidade conforme os lotes efetivamente utilizados ou descartados.</li>
+<li>Escreva a justificativa. Use <strong>Vincular pessoa</strong> se precisar identificar outra pessoa envolvida. A autoria do lançamento vem da sessão.</li>
+<li>Confira o saldo previsto no rodapé e confirme a baixa. O histórico do produto permite consultar os dados da retirada e registrar um estorno justificado em caso de erro.</li>
+</ol>
+<p id="estoque-p9" class="searchable">A baixa valoriza o material que saiu de estoque. O pagamento continua vinculado à compra original. Se a saída já foi registrada por um manejo, consulte o movimento desse manejo.</p>
+<h4 id="estoque-comprar-ou-contar-por-embalagem" tabindex="-1">Comprar ou contar por embalagem</h4><p id="estoque-p10" class="searchable">Em <strong>Compra para estoque</strong> ou <strong>Inventário inicial</strong>, escolha o produto e a apresentação da embalagem. Informe quantas embalagens inteiras entraram e o valor de cada uma. Confira a quantidade convertida antes de salvar. Se a contagem já estiver em mL ou g, escolha essa unidade e digite a quantidade medida.</p>
 <div class="table-scroll" role="region" aria-label="Tabela de referência" tabindex="0"><table>
 <thead>
-<tr id="estoque-p9" class="searchable">
+<tr id="estoque-p11" class="searchable">
 <th>O que foi contado</th>
 <th>Entrada no estoque</th>
 <th>Valor da entrada</th>
 </tr>
 </thead>
-<tbody><tr id="estoque-p10" class="searchable">
+<tbody><tr id="estoque-p12" class="searchable">
 <td>5 frascos de 500 mL a R$ 40 por frasco</td>
 <td>2.500 mL</td>
 <td>R$ 200</td>
 </tr>
-<tr id="estoque-p11" class="searchable">
+<tr id="estoque-p13" class="searchable">
 <td>5 pacotes de 500 g a R$ 30 por pacote</td>
 <td>2.500 g</td>
 <td>R$ 150</td>
 </tr>
 </tbody></table></div>
-<p id="estoque-p12" class="searchable">A compra conserva o preço por embalagem. O inventário registra o valor da abertura. Depois, uma saída de 25 mL do primeiro produto deixa 2.475 mL em estoque. Para um material vendido por peça, como uma seringa vazia de 60 mL, registre as peças. Os 60 mL descrevem a capacidade da seringa.</p>
+<p id="estoque-p14" class="searchable">A compra conserva o preço por embalagem. O inventário registra o valor da abertura. Depois, uma saída de 25 mL do primeiro produto deixa 2.475 mL em estoque. Para um material vendido por peça, como uma seringa vazia de 60 mL, registre as peças. Os 60 mL descrevem a capacidade da seringa.</p>
 <h3 id="estoque-movimentos-e-rastreabilidade" tabindex="-1">Movimentos e rastreabilidade</h3><div class="table-scroll" role="region" aria-label="Tabela de referência" tabindex="0"><table>
 <thead>
-<tr id="estoque-p13" class="searchable">
+<tr id="estoque-p15" class="searchable">
 <th>Fato</th>
 <th>Quantidade</th>
 <th>Dinheiro e história</th>
 </tr>
 </thead>
-<tbody><tr id="estoque-p14" class="searchable">
+<tbody><tr id="estoque-p16" class="searchable">
 <td>Recebimento</td>
 <td>Entrada no estoque definido pela fazenda</td>
 <td>Valor e vínculo à compra; pagamento pode ocorrer depois</td>
 </tr>
-<tr id="estoque-p15" class="searchable">
+<tr id="estoque-p17" class="searchable">
 <td>Consumo operacional</td>
 <td>Saída vinculada ao fato</td>
 <td>Atribui custo; não cria outra despesa</td>
 </tr>
-<tr id="estoque-p16" class="searchable">
+<tr id="estoque-p18" class="searchable">
 <td>Transferência</td>
 <td>Saída na origem e entrada no destino</td>
 <td>Conserva quantidade, unidade, parcelas e valor; anula-se no consolidado</td>
 </tr>
-<tr id="estoque-p17" class="searchable">
+<tr id="estoque-p19" class="searchable">
 <td>Perda</td>
 <td>Saída justificada</td>
 <td>Distingue material perdido de material administrado</td>
 </tr>
-<tr id="estoque-p18" class="searchable">
+<tr id="estoque-p20" class="searchable">
 <td>Ajuste de contagem</td>
 <td>Diferença documentada</td>
 <td>Não substitui comprovação de preço nem corrige todos os fatos passados</td>
 </tr>
-<tr id="estoque-p19" class="searchable">
+<tr id="estoque-p21" class="searchable">
 <td>Estorno</td>
 <td>Movimento inverso</td>
 <td>Mantém original e vínculos; depende da disponibilidade e dos consumidores</td>
 </tr>
 </tbody></table></div>
-<p id="estoque-p20" class="searchable">Ao investigar uma diferença de saldo, consulte o movimento original e o eventual estorno.</p>
-<h3 id="estoque-partidas-e-validade" tabindex="-1">Partidas e validade</h3><p id="estoque-p21" class="searchable">Produto rastreado exige alocação das saídas por partida, unidade compatível e tratamento explícito da validade na data. Vencida, desconhecida e conhecida são condições distintas. Um alias de partida resolve para o grupo canônico; não pode ser contado como outro estoque.</p>
-<p id="estoque-p22" class="searchable">Ativar rastreio sobre saldo existente tem prévia e identificação das partidas. Redistribui a identificação do histórico, sem criar quantidade/valor adicional. Não se desliga rastreio apenas para contornar uma validação.</p>
-<h3 id="estoque-valor-do-saldo-e-custo-utilizado" tabindex="-1">Valor do saldo e custo utilizado</h3><p id="estoque-p23" class="searchable">Produto rastreado usa média do saldo remanescente do grupo de produto/validade no estoque físico selecionado pelo modelo da fazenda. Produto sem rastreio usa bases econômicas disponíveis em FIFO. Transferência conserva uma base de destino por parcela de origem; preços diferentes não são achatados numa média arbitrária.</p>
-<p id="estoque-p24" class="searchable">Exemplo: dez unidades a R$ 40 e dez a R$ 65 no mesmo grupo formam 20 unidades e R$ 1.050. Consumir duas atribui R$ 105, deixando 18 unidades e R$ 945. Uma compra posterior não altera os R$ 105 daquele uso.</p>
-<p id="estoque-p25" class="searchable">O total monetário é autoritativo; o custo unitário arredondado é apresentação. A última saída absorve o resíduo de centavos. A conservação precisa fechar: abertura + entradas + ajustes líquidos = saídas líquidas + saldo final, em quantidade e valor.</p>
-<p id="estoque-p26" class="searchable">Saldo histórico sem preço não recebe custo inventado. A abertura documentada exige quantidade correspondente, valor, referência, evidência, motivo e conferência de versão. Não cria compra, pagamento ou custo histórico novo. Quantidade zero, custo zero comprovado e custo desconhecido são diferentes.</p>
-<h3 id="estoque-como-conferir-o-estoque-de-leite" tabindex="-1">Como conferir o estoque de leite</h3><p id="estoque-p27" class="searchable">Leite pode entrar fisicamente com custo produtivo ainda pendente, quando há uma origem leiteira comprovada. Essa exceção exige origem leiteira e alocações comprovadas; não relaxa a regra para os demais produtos.</p>
-<p id="estoque-p28" class="searchable">Produzir 1.000 L, vender 600 L, fornecer 100 L e guardar 300 L conserva a quantidade. Uma apuração documentada posterior de R$ 1.500 atribui R$ 900 à venda, R$ 150 ao fornecimento e R$ 450 ao saldo. Não lança outra despesa ou recebimento. Histórico e versões da apuração permanecem consultáveis.</p>
-<p id="estoque-p29" class="searchable">No leite, o saldo comercial é uma parte do físico: 50 L comerciais + 10 L de colostro = 60 L físicos, mas apenas 50 L candidatos à venda. Encerrar a carência do animal hoje não torna comercial o leite produzido durante a restrição.</p>
-<h3 id="estoque-interface-e-interpretação" tabindex="-1">Interface e interpretação</h3><p id="estoque-p30" class="searchable">Produtos e Movimentações têm consultas próprias. Produtos oferece cartões/tabela, saldo, mínimo e valor conhecido; não soma kg, litros e unidades como uma única quantidade. Reposição compara saldo com mínimo cadastrado e não prevê dias até faltar sem uma base de consumo.</p>
-<p id="estoque-p31" class="searchable">Validades consideram grupos com saldo positivo. Ausência de grupos não prova validade conhecida. O detalhe abre as origens, movimentos e valorização; links para fatos de Pecuária conservam o contexto. Transferir, ajustar e perder são comandos distintos.</p>
-<p id="estoque-p32" class="searchable">Estoque Leite é um recorte da mesma base. Mesmo com estoque único, a retirada operacional do leite e do colostro considera as origens elegíveis do sítio e a finalidade registrada. Ordenhas ainda sem confirmação aparecem na produção, mas não no saldo disponível. O tanque registrado na ordenha identifica o recipiente de origem; o sistema não promete saber em qual tanque está cada sobra hoje.</p>
-<h3 id="estoque-limites-e-correções" tabindex="-1">Limites e correções</h3><p id="estoque-p33" class="searchable">Não existe motor geral de recálculo retroativo do estoque. Entrada com consumidores, período fechado e classificação restritiva exigem regularização explícita. Corrigir um lançamento não pode devolver material que foi realmente utilizado ou descartado.</p>
-<p id="estoque-p34" class="searchable">O produto leiteiro atual deve ser ativo, em litros, sem rastreio por partida e dedicado ao percurso leiteiro. Misturar métodos/históricos ou usar transferência/ajuste genérico para resolver um saldo leiteiro não reconciliado não é um percurso suportado automaticamente.</p>
+<p id="estoque-p22" class="searchable">Ao investigar uma diferença de saldo, consulte o movimento original e o eventual estorno.</p>
+<h3 id="estoque-partidas-e-validade" tabindex="-1">Partidas e validade</h3><p id="estoque-p23" class="searchable">Produto rastreado exige alocação das saídas por partida, unidade compatível e tratamento explícito da validade na data. Vencida, desconhecida e conhecida são condições distintas. Um alias de partida resolve para o grupo canônico; não pode ser contado como outro estoque.</p>
+<p id="estoque-p24" class="searchable">Ativar rastreio sobre saldo existente tem prévia e identificação das partidas. Redistribui a identificação do histórico, sem criar quantidade/valor adicional. Não se desliga rastreio apenas para contornar uma validação.</p>
+<h3 id="estoque-valor-do-saldo-e-custo-utilizado" tabindex="-1">Valor do saldo e custo utilizado</h3><p id="estoque-p25" class="searchable">Produto rastreado usa média do saldo remanescente do grupo de produto/validade no estoque físico selecionado pelo modelo da fazenda. Produto sem rastreio usa bases econômicas disponíveis em FIFO. Transferência conserva uma base de destino por parcela de origem; preços diferentes não são achatados numa média arbitrária.</p>
+<p id="estoque-p26" class="searchable">Exemplo: dez unidades a R$ 40 e dez a R$ 65 no mesmo grupo formam 20 unidades e R$ 1.050. Consumir duas atribui R$ 105, deixando 18 unidades e R$ 945. Uma compra posterior não altera os R$ 105 daquele uso.</p>
+<p id="estoque-p27" class="searchable">O total monetário é autoritativo; o custo unitário arredondado é apresentação. A última saída absorve o resíduo de centavos. A conservação precisa fechar: abertura + entradas + ajustes líquidos = saídas líquidas + saldo final, em quantidade e valor.</p>
+<p id="estoque-p28" class="searchable">Saldo histórico sem preço não recebe custo inventado. A abertura documentada exige quantidade correspondente, valor, referência, evidência, motivo e conferência de versão. Não cria compra, pagamento ou custo histórico novo. Quantidade zero, custo zero comprovado e custo desconhecido são diferentes.</p>
+<h3 id="estoque-como-conferir-o-estoque-de-leite" tabindex="-1">Como conferir o estoque de leite</h3><p id="estoque-p29" class="searchable">Leite pode entrar fisicamente com custo produtivo ainda pendente, quando há uma origem leiteira comprovada. Essa exceção exige origem leiteira e alocações comprovadas; não relaxa a regra para os demais produtos.</p>
+<p id="estoque-p30" class="searchable">Produzir 1.000 L, vender 600 L, fornecer 100 L e guardar 300 L conserva a quantidade. Uma apuração documentada posterior de R$ 1.500 atribui R$ 900 à venda, R$ 150 ao fornecimento e R$ 450 ao saldo. Não lança outra despesa ou recebimento. Histórico e versões da apuração permanecem consultáveis.</p>
+<p id="estoque-p31" class="searchable">No leite, o saldo comercial é uma parte do físico: 50 L comerciais + 10 L de colostro = 60 L físicos, mas apenas 50 L candidatos à venda. Encerrar a carência do animal hoje não torna comercial o leite produzido durante a restrição.</p>
+<h3 id="estoque-interface-e-interpretação" tabindex="-1">Interface e interpretação</h3><p id="estoque-p32" class="searchable">Produtos e Movimentações têm consultas próprias. Produtos oferece cartões/tabela, saldo, mínimo e valor conhecido; não soma kg, litros e unidades como uma única quantidade. Reposição compara saldo com mínimo cadastrado e não prevê dias até faltar sem uma base de consumo.</p>
+<p id="estoque-p33" class="searchable">Validades consideram grupos com saldo positivo. Ausência de grupos não prova validade conhecida. O detalhe abre as origens, movimentos e valorização; links para fatos de Pecuária conservam o contexto. Transferir, ajustar e perder são comandos distintos.</p>
+<p id="estoque-p34" class="searchable">Estoque Leite é um recorte da mesma base. Mesmo com estoque único, a retirada operacional do leite e do colostro considera as origens elegíveis do sítio e a finalidade registrada. Ordenhas ainda sem confirmação aparecem na produção, mas não no saldo disponível. O tanque registrado na ordenha identifica o recipiente de origem; o sistema não promete saber em qual tanque está cada sobra hoje.</p>
+<h3 id="estoque-limites-e-correções" tabindex="-1">Limites e correções</h3><p id="estoque-p35" class="searchable">Não existe motor geral de recálculo retroativo do estoque. Entrada com consumidores, período fechado e classificação restritiva exigem regularização explícita. Corrigir um lançamento não pode devolver material que foi realmente utilizado ou descartado.</p>
+<p id="estoque-p36" class="searchable">O produto leiteiro atual deve ser ativo, em litros, sem rastreio por partida e dedicado ao percurso leiteiro. Misturar métodos/históricos ou usar transferência/ajuste genérico para resolver um saldo leiteiro não reconciliado não é um percurso suportado automaticamente.</p>
 </article>
 <article data-chapter="rebanho" aria-labelledby="rebanho"><header class="chapter-head"><p class="eyebrow">Pecuária · 04</p><h2 id="rebanho" tabindex="-1">Pecuária · Rebanho</h2></header><h3 id="rebanho-conceito-identidade-estável-contexto-histórico" tabindex="-1">Conceito: identidade estável, contexto histórico</h3><p id="rebanho-p1" class="searchable">Animal é a identidade permanente. Categoria, finalidade, sítio, lote, papel reprodutivo e atividade são dimensões separadas. A ficha deve responder quem é o animal e o que era verdadeiro na data consultada, sem reclassificar todo o passado pela situação de hoje.</p>
 <p id="rebanho-p2" class="searchable">O brinco é identificação de uso; o ID preserva os vínculos. Uma cria sem brinco definitivo pode receber identificação provisória explícita e ser completada depois, conservando a mesma identidade e história.</p>

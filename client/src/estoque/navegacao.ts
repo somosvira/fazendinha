@@ -44,3 +44,10 @@ export function podeAjustarEstoque(): boolean {
   if (!u) return true;
   return podeAcessarArea("financeiro") && (!!u.dono || u.flags.includes("lancar"));
 }
+
+export function podeDarBaixaEstoque(): boolean {
+  if (somenteConsulta()) return false;
+  const usuario = getUsuario();
+  return !!usuario && usuario.id > 0 && (usuario.dono || usuario.flags.includes("lancar"))
+    && (podeAcessarArea("financeiro") || podeAcessarArea("pecuaria"));
+}
