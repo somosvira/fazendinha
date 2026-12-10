@@ -149,6 +149,16 @@ describe("histórico por parâmetro", () => {
     expect(r.itens[0].formato.versao).toBe(1);
     expect(r.itens[3].unidade).toBeNull();
   });
+  it("sem sítio consulta todos os sítios ativos e separa a série de cada sítio", async () => {
+    m.tx.propriedade.findMany.mockResolvedValue([{ id: 1, nome: "Sede" }, { id: 2, nome: "Retiro" }]);
+    const a = amostra();
+    m.tx.amostraQualidadeLeite.findMany.mockResolvedValue([a, { ...a, id: uid(12), propriedadeId: 2 }]);
+    m.tx.amostraQualidadeLeite.count.mockResolvedValue(2);
+    const r = await consultarParametrosQualidade(null, { ...filtro, pagina: 1, tamanho: 20 });
+    expect(m.tx.amostraQualidadeLeite.count).toHaveBeenCalledWith({ where: expect.objectContaining({ propriedadeId: { in: [1, 2] } }) });
+    expect(r).toMatchObject({ consolidado: true, itens: [{ sitio: "Sede" }, { sitio: "Retiro" }] });
+    expect(r.itens[0].serie).not.toBe(r.itens[1].serie);
+  });
 });
 
 

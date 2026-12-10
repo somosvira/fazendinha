@@ -29,3 +29,9 @@ export function transacaoImediataDaOperacao(operacao: Pick<Operacao, "compromiss
     && (imediata ? idsDaEntrada.has(item.id) : !idsDeBaixas.has(item.id)),
   ).sort((a, b) => a.seq - b.seq)[0];
 }
+
+/** Algum sítio ativo usa o modo Gastos (base do Balanço em Todos os sítios). */
+export function usaGastosEmAlgum(config: CoberturaModosFinanceiros): boolean {
+  const modos = config.modosPorPropriedade;
+  return !!modos && Object.values(modos).includes("GASTOS");
+}

@@ -20,6 +20,7 @@ import { classeInput, PainelCadastro } from "../../../financeiro/PainelCadastro"
 import { formatBRDateISO, getHojeISO } from "../../../lib/hoje";
 import { Paginacao } from "../ui";
 import { obterReproducao } from "./api";
+import { listarPropriedades } from "../../../api/propriedades";
 import { consultarIndicadores } from "./indicadores-api";
 import { consultarManejoAptidao, descreverMotivo } from "./elegibilidade-api";
 
@@ -35,11 +36,37 @@ const FILAS = [
   { id: "aptidao", titulo: "Aptidão avaliada", descricao: "Aptidão para protocolos e tentativas, considerando o exame e as restrições vigentes.", Icone: Venus },
   { id: "pendencias", titulo: "Pendências de dados", descricao: "Evidências que precisam de conferência para aplicar as regras selecionadas.", Icone: ClipboardList },
 ] as const;
-type DadosManejo = { propriedadeId: number; hoje: string; filas: Record<FilaManejo, LinhaManejo[]> };
+type LinhaComSitio = LinhaManejo & { sitio?: { id: number; nome: string } };
+type DadosManejo = { propriedadeId: number | null; hoje: string; filas: Record<FilaManejo, LinhaComSitio[]>; falhas: string[] };
+async function carregarFilasSitio(propriedadeId: number, hoje: string, ativo: () => boolean) {
+  const [painel, snapshot, animais, categorias, aptidao] = await Promise.all([
+    obterReproducao(undefined, propriedadeId),
+    consultarIndicadores({ propriedadeId, inicio: hoje, fim: hoje, corte: hoje, deslocamentoTeDias: 7 }),
+    carregarAnimaisManejo(propriedadeId, ativo),
+    listarCategorias(),
+    consultarManejoAptidao(propriedadeId, hoje),
+  ]);
+  if (!snapshot.acompanhamento) throw new Error("A consulta não trouxe a fila de manejo. Tente novamente ou consulte os animais e ciclos.");
+  return incorporarAptidaoManejo(montarFilasManejo(painel, snapshot.acompanhamento, animais, hoje, categorias.itens), aptidao.itens, animais, hoje);
+}
+/** Todos os sítios: as filas de cada sítio ativo, juntas e com o sítio de cada animal. */
+async function carregarFilasConsolidadas(hoje: string, ativo: () => boolean) {
+  const sitios = (await listarPropriedades()).filter(p => p.ativo !== false).sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome, "pt-BR"));
+  const respostas = await Promise.allSettled(sitios.map(s => carregarFilasSitio(s.id, hoje, ativo)));
+  const filas = {} as Record<FilaManejo, LinhaComSitio[]>;
+  respostas.forEach((r, i) => {
+    if (r.status !== "fulfilled") return;
+    const sitio = { id: sitios[i].id, nome: sitios[i].apelido || sitios[i].nome };
+    for (const [fila, linhas] of Object.entries(r.value) as [FilaManejo, LinhaManejo[]][]) filas[fila] = [...(filas[fila] ?? []), ...linhas.map(l => ({ ...l, sitio }))];
+  });
+  if (sitios.length && respostas.every(r => r.status === "rejected")) throw (respostas[0] as PromiseRejectedResult).reason;
+  return { filas, falhas: respostas.flatMap((r, i) => r.status === "rejected" ? [sitios[i].apelido || sitios[i].nome] : []) };
+}
 export function ManejoReprodutivo({ propriedadeId, podeLancar, onRegistrarEvento, recarregarToken = 0 }: {
-  propriedadeId?: number; podeLancar: boolean; onRegistrarEvento?: () => void; onConsultarHistorico?: () => void; recarregarToken?: number;
+  /** null = Todos os sítios (consulta, sem lançamento). */
+  propriedadeId?: number | null; podeLancar: boolean; onRegistrarEvento?: () => void; onConsultarHistorico?: () => void; recarregarToken?: number;
 }) {
-  const [detalhe, setDetalhe] = useState<LinhaManejo | null>(null);
+  const [detalhe, setDetalhe] = useState<LinhaComSitio | null>(null);
   const [consulta, setConsulta] = useState(lerConsultaManejo);
   const [dados, setDados] = useState<DadosManejo | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -54,22 +81,15 @@ export function ManejoReprodutivo({ propriedadeId, podeLancar, onRegistrarEvento
   useEffect(() => {
     let ativo = true;
     setDados(null); setErro(null); setCarregando(true);
-  if (!propriedadeId) { setCarregando(false); return; }
-    void Promise.all([
-      obterReproducao(undefined, propriedadeId),
-      consultarIndicadores({ propriedadeId, inicio: hoje, fim: hoje, corte: hoje, deslocamentoTeDias: 7 }),
-      carregarAnimaisManejo(propriedadeId, () => ativo),
-      listarCategorias(),
-      consultarManejoAptidao(propriedadeId, hoje),
-    ]).then(([painel, snapshot, animais, categorias, aptidao]) => {
-      if (!ativo) return;
-      if (!snapshot.acompanhamento) throw new Error("A consulta não trouxe a fila de manejo. Tente novamente ou consulte os animais e ciclos.");
-      setDados({ propriedadeId, hoje, filas: incorporarAptidaoManejo(montarFilasManejo(painel, snapshot.acompanhamento, animais, hoje, categorias.itens), aptidao.itens, animais, hoje) });
-    }).catch(e => { if (ativo) setErro(e instanceof Error ? e.message : "Não foi possível carregar o manejo."); })
+    const sitio = propriedadeId ?? null;
+    void (sitio == null ? carregarFilasConsolidadas(hoje, () => ativo) : carregarFilasSitio(sitio, hoje, () => ativo).then(filas => ({ filas, falhas: [] as string[] })))
+      .then(({ filas, falhas }) => { if (ativo) setDados({ propriedadeId: sitio, hoje, filas, falhas }); })
+      .catch(e => { if (ativo) setErro(e instanceof Error ? e.message : "Não foi possível carregar o manejo."); })
       .finally(() => { if (ativo) setCarregando(false); });
     return () => { ativo = false; };
   }, [propriedadeId, hoje, tentativa, recarregarToken]);
-  const visivel = dados && dados.propriedadeId === propriedadeId && dados.hoje === hoje ? dados : null;
+  const consolidado = propriedadeId == null;
+  const visivel = dados && dados.propriedadeId === (propriedadeId ?? null) && dados.hoje === hoje ? dados : null;
   const filas = visivel?.filas;
   const filtradas = Object.fromEntries(FILAS.map(f => [f.id, filtrarManejo(filas?.[f.id] ?? [], consulta)])) as Record<FilaManejo, LinhaManejo[]>;
   const atual = FILAS.find(f => f.id === consulta.fila);
@@ -105,34 +125,35 @@ export function ManejoReprodutivo({ propriedadeId, podeLancar, onRegistrarEvento
     {chave:"ordem",colunas:[],ativo:consulta.ordem!=="maior-espera",limpar:()=>edicaoFiltros.editar("ordem","maior-espera"),conteudo:<CampoFiltro rotulo="Ordenar por"><SelectCampo aria-label="Ordenar animais" value={edicaoFiltros.rascunho.ordem} onValueChange={v=>edicaoFiltros.editar("ordem",v as ConsultaManejo["ordem"])}><option value="maior-espera">Maior espera</option><option value="menor-espera">Menor espera</option><option value="animal">Identificação do animal · A–Z</option><option value="animal-desc">Identificação do animal · Z–A</option></SelectCampo></CampoFiltro>},
   ];
   const ordenacao: ControleOrdenacao = { campo: consulta.ordem.startsWith("animal") ? "animal" : "espera", direcao: consulta.ordem === "menor-espera" || consulta.ordem === "animal" ? "asc" : "desc", campos: [{chave:"espera",rotulo:"Espera",tipo:"numero"},{chave:"animal",rotulo:"Animal",tipo:"texto"}], mudar: v=>mudar({ordem:v.campo==="animal"?(v.direcao==="asc"?"animal":"animal-desc"):(v.direcao==="asc"?"menor-espera":"maior-espera")}), restaurar:()=>mudar({ordem:"maior-espera"}) };
-  if (!propriedadeId) return <p className="rounded-xl border p-5">Selecione um sítio para consultar as filas de manejo.</p>;
   return <section className="manejo-v4 space-y-5" aria-label="Manejo reprodutivo">
     <ErrorBox erro={erro}/>
+    {visivel && visivel.falhas.length > 0 && <ErrorBox erro={`Não foi possível consultar: ${visivel.falhas.join(", ")}.`}/>}
     {erro && <Button variant="outline" onClick={() => setTentativa(v => v + 1)}>Tentar novamente</Button>}
     {visivel && filtradas.pendencias.length > 0 && <aside className="reproducao-pendencias"><TriangleAlert aria-hidden size={20}/><div><strong>{filtradas.pendencias.length} animais com pendências de dados</strong><p>Situação reprodutiva e aptidão são acompanhadas em conjunto. Um animal pode ter mais de um acompanhamento.</p></div><Button variant="outline" onClick={() => mudar({ fila: "pendencias" })}>Revisar pendências</Button></aside>}
 
     <Panel className="overflow-hidden">
       <header>
 
-        <BarraConsulta ordenacao={ordenacao} campos={campos} edicaoFiltros={edicaoFiltros} acao={onRegistrarEvento && podeLancar ? <Button onClick={onRegistrarEvento}><Plus size={18}/>Registrar evento</Button> : undefined} criterios={[...(consulta.fila!=="manejo"?[{id:"fila",rotulo:atual?.titulo??"Todas as filas",limpar:()=>mudar({fila:"manejo"})}]:[]),...(consulta.lote?[{id:"lote",rotulo:`Lote: ${lotes.find(l=>l.id===consulta.lote)?.nome??"Sem lote informado"}`,limpar:()=>mudar({lote:""})}]:[]),...(consulta.ordem!=="maior-espera"?[{id:"ordem",rotulo:`Ordenação: ${consulta.ordem.startsWith("animal")?`Identificação (${consulta.ordem==="animal"?"A–Z":"Z–A"})`:"Menor espera"}`,limpar:()=>mudar({ordem:"maior-espera"})}]:[])]}><label className="fin-filtro-busca relative"><Search aria-hidden size={18} className="pointer-events-none absolute left-3 top-3.5 text-muted-foreground"/><Input aria-label="Buscar animal" placeholder="Buscar animal" className={`${classeInput} pl-10`} value={consulta.busca} onChange={e=>mudar({busca:e.target.value})}/></label><label className="min-w-56 text-sm">Fila de manejo<SelectCampo aria-label="Fila de manejo" value={consulta.fila} onValueChange={v => mudar({ fila: v as ConsultaManejo["fila"] })}><option value="manejo">Avaliações e serviços</option><option value="todas">Todas as filas</option>{FILAS.map(f => <option key={f.id} value={f.id}>{f.titulo}</option>)}</SelectCampo></label></BarraConsulta>
+        <BarraConsulta ordenacao={ordenacao} campos={campos} edicaoFiltros={edicaoFiltros} acao={onRegistrarEvento && podeLancar && !consolidado ? <Button onClick={onRegistrarEvento}><Plus size={18}/>Registrar evento</Button> : undefined} criterios={[...(consulta.fila!=="manejo"?[{id:"fila",rotulo:atual?.titulo??"Todas as filas",limpar:()=>mudar({fila:"manejo"})}]:[]),...(consulta.lote?[{id:"lote",rotulo:`Lote: ${lotes.find(l=>l.id===consulta.lote)?.nome??"Sem lote informado"}`,limpar:()=>mudar({lote:""})}]:[]),...(consulta.ordem!=="maior-espera"?[{id:"ordem",rotulo:`Ordenação: ${consulta.ordem.startsWith("animal")?`Identificação (${consulta.ordem==="animal"?"A–Z":"Z–A"})`:"Menor espera"}`,limpar:()=>mudar({ordem:"maior-espera"})}]:[])]}><label className="fin-filtro-busca relative"><Search aria-hidden size={18} className="pointer-events-none absolute left-3 top-3.5 text-muted-foreground"/><Input aria-label="Buscar animal" placeholder="Buscar animal" className={`${classeInput} pl-10`} value={consulta.busca} onChange={e=>mudar({busca:e.target.value})}/></label><label className="min-w-56 text-sm">Fila de manejo<SelectCampo aria-label="Fila de manejo" value={consulta.fila} onValueChange={v => mudar({ fila: v as ConsultaManejo["fila"] })}><option value="manejo">Avaliações e serviços</option><option value="todas">Todas as filas</option>{FILAS.map(f => <option key={f.id} value={f.id}>{f.titulo}</option>)}</SelectCampo></label></BarraConsulta>
       </header>
       {carregando && <EsqueletoTabela label="Carregando filas de manejo" className="p-5" />}
       {visivel && <>
         <div className="repro-consulta-titulo"><div><h2>Filas de manejo <span>{linhas.length} animais</span></h2><p>{atual?.descricao ?? (consulta.fila === "manejo" ? "Avaliações, agendamentos, retornos e serviços. Contagem de animais únicos nas filas exibidas." : "Todas as filas. Um animal pode ter mais de um acompanhamento; cada animal é contado uma vez.")}</p></div></div>
         <TabelaFinanceira icone={IconeVaca} filtrosColunas={filtrosDasColunas(campos,edicaoFiltros)} rotulo={atual?.titulo ?? "Animais e acompanhamentos"} itens={linhas.slice((pagina - 1) * consulta.tamanho, pagina * consulta.tamanho)} chaveDe={a => a.animalId} onAbrir={setDetalhe} colunas={[
-          { chave: "animal", titulo: "Animal", principal: true, larguraMinima: 160, celula: a => <IdentificacaoReproducao id={a.animalId} brinco={a.brinco} nome={a.nome} sitio={propriedadeId}/> },
+          { chave: "animal", titulo: "Animal", principal: true, larguraMinima: 160, celula: (a: LinhaComSitio) => <IdentificacaoReproducao id={a.animalId} brinco={a.brinco} nome={a.nome} sitio={a.sitio?.id ?? propriedadeId ?? undefined}/> },
+          ...(consolidado ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 120, celula: (a: LinhaComSitio) => a.sitio?.nome ?? "—" }] : []),
           { chave: "lote", titulo: "Lote", larguraMinima: 110, celula: a => a.lote?.nome ?? "Não informado" },
           { chave: "data", titulo: "Data de referência", celula: a => a.data ? <div>{formatBRDateISO(a.data)}<p className="text-sm text-muted-foreground">{prazo(a)}</p></div> : "Não comprovada" },
           { chave: "situacao", titulo: "Fila de manejo", celula: a => <div><span>{filasDe(a.animalId)[0]?.titulo ?? "Conferência necessária"}</span>{filasDe(a.animalId).length > 1 && <span className="block text-sm text-muted-foreground">+{filasDe(a.animalId).length - 1} acompanhamentos</span>}</div> },
           { chave: "situacaoReprodutiva", titulo: "Situação reprodutiva", celula: a => rotuloSituacao(a) },
           { chave: "aptidao", titulo: "Aptidão", celula: a => rotuloAptidao(a) },
           { chave: "motivo", titulo: "Acompanhamento e pendências", larguraMinima: 240, celula: a => filaDe(a.animalId) === "pendencias" ? <ul className="space-y-1 text-sm">{a.motivos.map(m => <li key={m}>{descreverMotivo(m)}</li>)}</ul> : detalhesDiagnostico(a) ?? "—" },
-          { chave: "acao", titulo: "Ação", acoes: true, celula: a => <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={() => setDetalhe(a)}>Ver acompanhamento</Button><LinkReproducao botao sitio={propriedadeId} href={`/pecuaria/rebanho/animais/${a.animalId}#reproducao`}>Abrir ficha</LinkReproducao>{a.visitas?.map(v => <LinkReproducao key={v.id} botao sitio={propriedadeId} href={`/pecuaria/visitas/${v.id}`}>{v.nome}</LinkReproducao>)}</div> },
+          { chave: "acao", titulo: "Ação", acoes: true, celula: (a: LinhaComSitio) => <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={() => setDetalhe(a)}>Ver acompanhamento</Button><LinkReproducao botao sitio={a.sitio?.id ?? propriedadeId ?? undefined} href={`/pecuaria/rebanho/animais/${a.animalId}#reproducao`}>Abrir ficha</LinkReproducao>{a.visitas?.map(v => <LinkReproducao key={v.id} botao sitio={a.sitio?.id ?? propriedadeId ?? undefined} href={`/pecuaria/visitas/${v.id}`}>{v.nome}</LinkReproducao>)}</div> },
         ]}/>
         <div className="flex flex-wrap items-center justify-end border-t border-border px-4 pt-3"><label className="text-sm">Animais por página <SelectCampo className="ml-2" aria-label="Animais por página" value={String(consulta.tamanho)} onValueChange={v => mudar({ tamanho: Number(v) })}>{[4,10,25,50].map(n => <option key={n} value={n}>{n} por página</option>)}</SelectCampo></label></div>
         <Paginacao paginaAtual={pagina} totalPaginas={paginas} totalItens={linhas.length} itensPorPagina={consulta.tamanho} onPaginaChange={pagina => mudar({ pagina })} rotulo="animais" idSelect="pagina-manejo"/>
       </>}
     </Panel>
-    {detalhe && <PainelCadastro icon={ClipboardList} aberto titulo={`Acompanhamento · ${detalhe.brinco}`} onFechar={() => setDetalhe(null)} rodape={<Button variant="outline" onClick={() => setDetalhe(null)}>Fechar</Button>}><div className="grid gap-4"><p>{filasDe(detalhe.animalId).map(f => f.titulo).join(" · ")}</p><p>{detalhe.data ? formatBRDateISO(detalhe.data) : "Data não comprovada"} · {prazo(detalhe)}</p>{detalhesDiagnostico(detalhe)}{detalhe.motivos.length > 0 && <ul className="list-inside list-disc">{detalhe.motivos.map(m => <li key={m}>{descreverMotivo(m)}</li>)}</ul>}<LinkReproducao botao sitio={propriedadeId} href={`/pecuaria/rebanho/animais/${detalhe.animalId}#reproducao`}>Abrir ficha do animal</LinkReproducao></div></PainelCadastro>}
+    {detalhe && <PainelCadastro icon={ClipboardList} aberto titulo={`Acompanhamento · ${detalhe.brinco}`} onFechar={() => setDetalhe(null)} rodape={<Button variant="outline" onClick={() => setDetalhe(null)}>Fechar</Button>}><div className="grid gap-4"><p>{filasDe(detalhe.animalId).map(f => f.titulo).join(" · ")}</p><p>{detalhe.data ? formatBRDateISO(detalhe.data) : "Data não comprovada"} · {prazo(detalhe)}</p>{detalhesDiagnostico(detalhe)}{detalhe.motivos.length > 0 && <ul className="list-inside list-disc">{detalhe.motivos.map(m => <li key={m}>{descreverMotivo(m)}</li>)}</ul>}<LinkReproducao botao sitio={(detalhe as LinhaComSitio).sitio?.id ?? propriedadeId ?? undefined} href={`/pecuaria/rebanho/animais/${detalhe.animalId}#reproducao`}>Abrir ficha do animal</LinkReproducao></div></PainelCadastro>}
   </section>;
 }

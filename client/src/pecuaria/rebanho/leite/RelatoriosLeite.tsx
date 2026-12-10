@@ -327,8 +327,7 @@ export function RelatoriosLeite({
         {rotulo:'Emissões anteriores',executar:()=>setHistoricoAberto(true),icone:<History size={16}/>},
         ...(emissao?[{rotulo:'Voltar à consulta atual',executar:()=>setEmissao(null)}]:[]),
       ]}/>}><Card className="rel-periodo-compacto"><CalendarDays size={19} aria-hidden/><strong>{dataPt(emissao?.snapshot.filtros.inicio??periodoAtual.inicio)} a {dataPt(emissao?.snapshot.filtros.fim??periodoAtual.fim)}</strong><Button variant="outline" size="sm" onClick={()=>setFiltrosAbertos(true)}><SlidersHorizontal size={15}/>Período e emissão</Button></Card>{emissao&&<Badge variant="outline">Emissão preservada</Badge>}</BarraRelatorio>
-      {!emissao && sitioRelatorio!=null && <ResumoRelatorioLeite key={`${sitioRelatorio}:${periodoAtual.inicio}:${periodoAtual.fim}`} propriedadeId={sitioRelatorio} inicio={periodoAtual.inicio} fim={periodoAtual.fim}/>}
-      {!emissao && lista?.consolidado && <p className="text-sm text-ink-3">O relatório do período é calculado por sítio: escolha um sítio no seletor de sítio. As emissões de todos os sítios estão em “Emissões anteriores”.</p>}
+      {!emissao && (sitioRelatorio!=null || lista?.consolidado) && <ResumoRelatorioLeite key={`${sitioRelatorio}:${periodoAtual.inicio}:${periodoAtual.fim}`} propriedadeId={sitioRelatorio} inicio={periodoAtual.inicio} fim={periodoAtual.fim}/>}
       <PainelCadastro aberto={filtrosAbertos} titulo="Período e emissão de leite"
         onFechar={() => setFiltrosAbertos(false)} bloqueado={ocupado} rascunhoPersistido
         largura="sm:max-w-5xl"

@@ -83,9 +83,7 @@ export function ConsultasProducaoLeite({ podeExportar: _podeExportar = false }: 
         { chave: "situacao", titulo: "Situação", celula: s => s.completa ? "Completa" : s.litros == null ? "Sem registro" : `Parcial · ${s.pendentes} pendentes` },
       ]} />
     </section>}
-    {!periodoInvalido && (dados?.consolidado
-      ? <p className="leite-producao-escopo text-sm text-ink-3">Agregados históricos são por sítio: escolha um sítio no seletor de sítio para consultá-los.</p>
-      : <HistoricoColetivoLeite key={`${sitio}:${inicio}:${fim}`} propriedadeId={sitio} inicio={inicio} fim={fim} />)}
+    {!periodoInvalido && <HistoricoColetivoLeite key={`${sitio}:${inicio}:${fim}`} propriedadeId={sitio} inicio={inicio} fim={fim} />}
     {!periodoInvalido && <CustosLeite periodo={{ inicio, fim, natureza }} />}
   </section>;
 }

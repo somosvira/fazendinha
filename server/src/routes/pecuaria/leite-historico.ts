@@ -12,7 +12,7 @@ export const leiteHistoricoRouter = new Hono().use("*", exigeArea("pecuaria"))
   .get("/controles-historicos/coletivos", zValidator("query", consultarControlesColetivosSchema, (r,c)=>!r.success?c.json({error:r.error.issues[0].message,code:"VALIDACAO"},422):undefined), async c=>{
     try {
       const propriedadeId=await resolverEscopoLeitura(c);
-      if(propriedadeId===null) throw new RebanhoError("VALIDACAO","Selecione um sítio para consultar os agregados históricos");
+      // Consolidado (null): agregados de todos os sítios ativos.
       return c.json(await consultarControlesColetivosLeite(propriedadeId,c.req.valid("query")));
     } catch(erro) {
       if(erro instanceof RebanhoError || erro instanceof PropriedadeError) return c.json({error:erro.message,code:erro.code},erro.code==="NAO_ENCONTRADO"?404:erro.code==="VALIDACAO"?422:409);

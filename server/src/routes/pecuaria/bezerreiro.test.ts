@@ -46,10 +46,14 @@ describe('contrato público Bezerreiro',()=>{
 
 });
 
-it('em Consolidado lista participantes de todos os sítios ativos e mantém Alimentação por sítio',async()=>{
+it('em Consolidado lista participantes, ofertas e colostro de todos os sítios ativos; previsão segue por sítio',async()=>{
  vi.mocked(resolverEscopoLeitura).mockResolvedValueOnce(null);
  expect((await app().request('/participantes')).status).toBe(200);
  expect(listarParticipantes).toHaveBeenLastCalledWith({in:[7,8]},expect.anything());
  vi.mocked(resolverEscopoLeitura).mockResolvedValueOnce(null);
- expect((await app().request('/ofertas')).status).toBe(422);
+ expect((await app().request('/ofertas')).status).toBe(200);
+ expect(consultarOfertas).toHaveBeenLastCalledWith({in:[7,8]},expect.anything(),false);
+ for(const caminho of ['/colostro/origens','/colostro/retiradas']){vi.mocked(resolverEscopoLeitura).mockResolvedValueOnce(null);expect((await app().request(caminho)).status).toBe(200);}
+ vi.mocked(resolverEscopoLeitura).mockResolvedValueOnce(null);
+ expect((await app().request('/previsao?data=2026-10-01')).status).toBe(422);
 });

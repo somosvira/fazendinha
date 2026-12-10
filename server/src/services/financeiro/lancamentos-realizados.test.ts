@@ -255,7 +255,7 @@ describe("Balanço para sítios em Gastos", () => {
   });
 
   it.each([
-    { escopo: null, sitios: [{ id: 1, modoFinanceiro: "GASTOS" }, { id: 2, modoFinanceiro: "CONTAS" }] },
+    { escopo: null, sitios: [{ id: 2, modoFinanceiro: "CONTAS" }] },
     { escopo: 2, sitios: [{ id: 2, modoFinanceiro: "CONTAS" }] },
     { escopo: 2, sitios: [] },
   ])("recusa o Balanço antes de consultar lançamentos do escopo incompatível", async ({ escopo, sitios }) => {
@@ -268,6 +268,17 @@ describe("Balanço para sítios em Gastos", () => {
     expect($queryRaw).not.toHaveBeenCalled();
     expect(transacaoFinanceira.findMany).not.toHaveBeenCalled();
     expect(transacaoFinanceira.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("em Todos os sítios com modos mistos consulta só os sítios em Gastos", async () => {
+    const { propriedade, transacaoFinanceira } = consultasSemBanco();
+    propriedade.findMany.mockResolvedValue([{ id: 1, modoFinanceiro: "GASTOS" }, { id: 2, modoFinanceiro: "CONTAS" }]);
+    transacaoFinanceira.findMany.mockResolvedValue([]);
+
+    await expect(listarLancamentosBalanco(null, inicio, fim)).resolves.toEqual([]);
+    const where = transacaoFinanceira.findMany.mock.calls[0][0].where;
+    expect(where.propriedade).toEqual({ ativo: true, modoFinanceiro: "GASTOS" });
+    expect(where.propriedadeId).toBeUndefined();
   });
 
   it("calcula a ficha do estorno com todo o histórico da operação no sítio do fato", async () => {

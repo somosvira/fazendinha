@@ -72,6 +72,20 @@ describe('Bezerreiro em Consolidado',()=>{
     fireEvent.click(screen.getByRole('button',{name:'B-2 · Bezerra 2'}));
     expect(selecionar).toHaveBeenCalledWith(2);
   });
+  it('Alimentação em Consolidado lista os fornecimentos de todos os sítios, sem registrar, e abre no sítio da linha',async()=>{
+    setPropriedadeAtiva(null);history.replaceState(null,'','/pecuaria/bezerreiro?aba=alimentacao&data=2026-10-05');
+    vi.mocked(listarPropriedades).mockResolvedValue([{id:1,nome:'Sede',ativo:true},{id:2,nome:'Arrendado',ativo:true}] as never);
+    vi.mocked(consultarBezerreiro).mockImplementation(async()=>({itens:[{id:'o1',data:'2026-10-05',ocorridoEm:null,status:'CONFIRMADO',versao:1,perfilId:'p',ofertaProgramadaId:null,responsavel:'',observacao:null,grupos:[{quantidadeLitros:'4',custoProducao:null}],propriedadeId:2,sitio:'Arrendado'}],total:1,pagina:1,porPagina:20}));
+    const pedido=vi.fn();window.addEventListener('terrano:pedir-sitio',pedido as EventListener);
+    render(<BezerreiroModulo podeLancar/>);
+    expect(await screen.findByText('Arrendado')).toBeTruthy();
+    expect(screen.queryByRole('button',{name:'Registrar fornecimento'})).toBeNull();
+    expect(screen.queryByRole('heading',{name:'Escolha um sítio'})).toBeNull();
+    expect(vi.mocked(consultarBezerreiro).mock.calls.every(([path,sitio])=>path.startsWith('/ofertas')&&sitio===null)).toBe(true);
+    fireEvent.click(screen.getByRole('button',{name:'Abrir no sítio'}));
+    window.removeEventListener('terrano:pedir-sitio',pedido as EventListener);
+    expect((pedido.mock.calls[0][0] as CustomEvent<number>).detail).toBe(2);
+  });
   it('com um único sítio entrega o sítio ao shell em vez de consolidar',async()=>{
     setPropriedadeAtiva(null);history.replaceState(null,'','/pecuaria/bezerreiro?aba=animais');
     vi.mocked(listarPropriedades).mockResolvedValue([{id:1,nome:'Sede',ativo:true}] as never);

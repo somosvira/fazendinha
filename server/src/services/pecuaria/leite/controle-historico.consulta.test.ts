@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { beforeEach, expect, it, vi } from "vitest";
 import { consultarControlesColetivosLeiteTx, consultarControlesHistoricosLeiteTx } from "./controle-historico.js";
 
-const db = { propriedade: { findUnique: vi.fn() }, controleHistoricoLeite: { findMany: vi.fn(), count: vi.fn() } };
+const db = { propriedade: { findUnique: vi.fn(), findMany: vi.fn() }, controleHistoricoLeite: { findMany: vi.fn(), count: vi.fn() } };
 // Fronteira de persistência; a leitura não tem métodos de escrita disponíveis.
 const tx = db as unknown as Prisma.TransactionClient;
 const documento = {
@@ -57,4 +57,13 @@ it("leitura aceita o fim futuro usado pela Produção e conserva o período cons
   const r = await consultarControlesColetivosLeiteTx(tx, 2, { inicio: "2099-01-01", fim: "2099-01-31", pagina: 1, tamanho: 20 });
   expect(r.periodo).toEqual({ inicio: "2099-01-01", fim: "2099-01-31" });
   expect(db.controleHistoricoLeite.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ inicio: { lte: new Date("2099-01-31") }, fim: { gte: new Date("2099-01-01") } }) }));
+});
+
+it("coletivo consolidado (sem sítio) junta os sítios ativos e identifica o sítio de cada agregado", async () => {
+  db.propriedade.findMany.mockResolvedValue([{ id: 2, nome: "Sede" }, { id: 3, nome: "Retiro" }]);
+  db.controleHistoricoLeite.findMany.mockResolvedValue([{ ...documento, animalId: null, tipo: "AGREGADO_MENSAL", propriedadeId: 3 }]);
+  const r = await consultarControlesColetivosLeiteTx(tx, null, { inicio: "2024-10-01", fim: "2024-10-31", pagina: 1, tamanho: 20 });
+  expect(db.propriedade.findUnique).not.toHaveBeenCalled();
+  expect(db.controleHistoricoLeite.count).toHaveBeenCalledWith({ where: expect.objectContaining({ propriedadeId: { in: [2, 3] } }) });
+  expect(r).toMatchObject({ propriedadeId: null, consolidado: true, itens: [{ sitio: "Retiro" }] });
 });

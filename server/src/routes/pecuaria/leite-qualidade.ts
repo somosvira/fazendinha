@@ -45,7 +45,7 @@ export const leiteQualidadeRouter = new Hono().use("*", exigeArea("pecuaria"))
     try { return c.json(await listarOrigensQualidade(await sitio(c), c.req.valid("query"))); } catch (e) { return falha(c, e); }
   })
   .get("/parametros", query(consultarParametrosQualidadeSchema), async c => {
-    try { return c.json(await consultarParametrosQualidade(await sitio(c), c.req.valid("query"))); } catch (e) { return falha(c, e); }
+    try { return c.json(await consultarParametrosQualidade(await resolverEscopoLeitura(c), c.req.valid("query"))); } catch (e) { return falha(c, e); }
   })
   .get("/amostras", query(consultarQualidadeSchema), async c => {
     try { return c.json(await listarAmostrasQualidade(await resolverEscopoLeitura(c), c.req.valid("query"))); } catch (e) { return falha(c, e); }

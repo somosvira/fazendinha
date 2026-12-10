@@ -196,19 +196,22 @@ export async function listarOrigensQualidade(propriedadeId: number, input: { dat
 }
 
 /** Uma linha por amostra e parâmetro vigente; data laboratorial não é inferida de criadoEm. */
-export async function consultarParametrosQualidade(propriedadeId: number, input: ConsultaParametrosQualidade) {
+/** `propriedadeId` null = Consolidado: resultados de todos os sítios ativos; cada sítio forma a sua própria série. */
+export async function consultarParametrosQualidade(propriedadeId: number | null, input: ConsultaParametrosQualidade) {
   const filtro = consultarParametrosQualidadeSchema.parse(input);
   const resultado = { campo: filtro.campo, vigente: true };
-  const where: Prisma.AmostraQualidadeLeiteWhereInput = {
-    propriedadeId, status: "VALIDO", data: { gte: dia(filtro.inicio), lte: dia(filtro.fim) },
+  const filtroBase = (sitios: number | { in: number[] }): Prisma.AmostraQualidadeLeiteWhereInput => ({
+    propriedadeId: sitios, status: "VALIDO", data: { gte: dia(filtro.inicio), lte: dia(filtro.fim) },
     ...(filtro.tipoExameId ? { tipoExameId: filtro.tipoExameId } : {}),
     ...(filtro.sujeito ? { sujeito: filtro.sujeito } : {}),
     OR: [
       { exameAnimalId: null, resultados: { some: resultado } },
       { exameAnimal: { status: "VALIDO", resultados: { some: resultado } } },
     ],
-  };
+  });
   return prisma.$transaction(async tx => {
+    const escopo = await escopoSitiosTx(tx, propriedadeId);
+    const where = filtroBase(escopo.propriedadeId);
     const [amostras, total] = await Promise.all([
       tx.amostraQualidadeLeite.findMany({ where, include: incluirAmostra,
         orderBy: [{ data: "desc" }, { criadoEm: "desc" }, { id: "desc" }],
@@ -221,12 +224,12 @@ export async function consultarParametrosQualidade(propriedadeId: number, input:
       if (!r || !campo) throw new RebanhoError("CONFLITO", "Resultado incompatível com o formato preservado da amostra");
       // Mesmo nome/código não comprova método equivalente: preservar identidade e snapshot completos.
       const serie = hashDados({ tipoExameId: a.tipoExameId, formato: a.formatoSnapshot,
-        campo: filtro.campo, unidade: r.unidade, sujeito: a.sujeito });
+        campo: filtro.campo, unidade: r.unidade, sujeito: a.sujeito, ...(escopo.consolidado ? { propriedadeId: a.propriedadeId } : {}) });
       return { amostraId: a.id, dataAmostra: a.data, registradoEm: r.criadoEm,
         dataResultadoLaboratorial: a.dataResultadoLaboratorial, dataRecebimentoLaudo: a.dataRecebimentoLaudo, sujeito: a.sujeito, animal: a.animal,
         campo: r.campo, tipo: campo.tipo, rotulo: campo.rotulo ?? campo.codigo, valor: r.valor, unidade: r.unidade,
         formato: { id: a.tipoExameId, nome: a.formatoSnapshot.nome, versao: a.formatoSnapshot.versao },
-        serie, versaoAmostra: a.versao };
+        serie, versaoAmostra: a.versao, ...(escopo.consolidado ? { sitio: escopo.nome(a.propriedadeId) } : {}) };
     });
     const itens = montar(amostras);
     // A série é do recorte completo, nunca somente da página. Um recorte muito
@@ -235,7 +238,7 @@ export async function consultarParametrosQualidade(propriedadeId: number, input:
     const serieItens = filtro.incluirSerie ? serieCompleta ? montar(await tx.amostraQualidadeLeite.findMany({
       where, include: incluirAmostra, orderBy: [{ data: "asc" }, { criadoEm: "asc" }, { id: "asc" }], skip: 0, take: 2000,
     })) : [] : undefined;
-    return { propriedadeId, periodo: { inicio: filtro.inicio, fim: filtro.fim }, campo: filtro.campo,
+    return { propriedadeId, consolidado: escopo.consolidado, periodo: { inicio: filtro.inicio, fim: filtro.fim }, campo: filtro.campo,
       itens, total, pagina: filtro.pagina, tamanho: filtro.tamanho,
       ...(filtro.incluirSerie ? { serieCompleta, serieItens } : {}) };
 

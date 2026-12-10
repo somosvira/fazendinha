@@ -40,7 +40,7 @@ function ConteudoFinanceiro({
   if (!podeVerValores && tituloRestrito) return <PaginaFinanceira><PageHeader titulo={tituloRestrito} /><section className="mt-5 rounded-xl border border-border bg-card p-6" role="status"><h2 className="text-lg font-semibold">Valores financeiros restritos</h2><p className="mt-2 text-sm text-muted-foreground">Seu perfil não tem permissão para consultar valores financeiros. As consultas operacionais de rebanho, sanidade, nutrição e estoque continuam disponíveis conforme suas áreas.</p></section></PaginaFinanceira>;
   if (tab === "balanco") {
     if (!cobertura) return <PaginaSemDados titulo="Balanço" label="Carregando modo financeiro" erro={erroCobertura ?? ""} onTentarNovamente={recarregarCobertura} />;
-    if (!mostraBalanco) return <PaginaFinanceira><PageHeader titulo="Balanço" /><p role="status">Selecione um sítio que usa o modo Gastos para consultar o Balanço.</p></PaginaFinanceira>;
+    if (!mostraBalanco) return <PaginaFinanceira><PageHeader titulo="Balanço" /><p role="status">{propriedadeId == null ? "Nenhum sítio usa o modo Gastos." : "Este sítio não usa o modo Gastos."}</p></PaginaFinanceira>;
     return <Balanco propriedadeId={propriedadeId} podeAbrirOperacao={podeAbrirOperacao} />;
   }
   if (tab === "dashboard") return <VisaoGeralFinanceira onNav={onNav} podeLancar={podeLancar} mostraContas={mostraContas} cobertura={cobertura ?? undefined} />;
