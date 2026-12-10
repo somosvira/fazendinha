@@ -34,7 +34,7 @@ function falha(c: Context, erro: unknown) {
   return c.json({ error: "Erro ao processar a folha salarial" }, 500);
 }
 
-const exigeSessaoReal: MiddlewareHandler = (c, next) => {
+const exigeSessaoReal: MiddlewareHandler = async (c, next) => {
   const usuario = getUsuario(c);
   if (!usuario || usuario.id <= 0) return c.json({ error: "Entre com seu usuário para acessar a folha" }, 401);
   c.header("Cache-Control", "private, no-store");

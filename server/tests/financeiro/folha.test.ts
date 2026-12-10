@@ -153,6 +153,36 @@ describe("folha salarial por API e PostgreSQL", () => {
     expect((await db.compromissoFinanceiro.findUniqueOrThrow({ where: { id: ana.compromissoId } })).dataVencimento).toEqual(dados("2026-11-10"));
   });
 
+  it("vincula uma obrigação anterior conservando seu pagamento e sua origem", async () => {
+    const pessoa = await db.funcionario.create({ data: {
+      nome: "Ana QA", nomeNormalizado: "ana qa", parceiro: { create: { nome: "Ana QA", tipo: "FUNCIONARIO" } },
+    } });
+    const vinculo = await db.vinculoFuncionario.create({ data: { propriedadeId, funcionarioId: pessoa.id, admissao: dados("2026-10-01") } });
+    const origem = await db.operacao.create({ data: {
+      propriedadeId, tipo: "SERVICO", status: "CONFIRMADA", data: dados("2026-10-01"), valorTotal: 600, parceiroId: pessoa.parceiroId,
+    } });
+    const anterior = await db.compromissoFinanceiro.create({ data: {
+      operacaoId: origem.id, tipo: "PAGAR", valorOriginal: 600, dataVencimento: dados(diaPagamento), parceiroId: pessoa.parceiroId,
+    } });
+    const liquidacao = await rota(`/financeiro/compromissos/${anterior.id}/liquidacoes`, { valor: 200, data: diaPagamento, contaId });
+    expect(liquidacao.status).toBe(201);
+    const resposta = await rota(`${base}/preparacao`, { competencia, chave: randomUUID(), itens: [{
+      vinculoId: vinculo.id, compromissoId: anterior.id, devido: 600, vencimento: diaPagamento,
+    }] });
+    expect(resposta.status).toBe(201);
+    const folha = await resposta.json() as { id: string; operacaoId: string };
+    const resumo = await rota(`${base}?competencia=${competencia}`).then(r => r.json());
+    expect(resumo).toMatchObject({ folha: {
+      resumo: { devido: "600.00", pago: "200.00", emAberto: "400.00" },
+      itens: [{ compromissoId: anterior.id }],
+    } });
+    expect(await db.compromissoFinanceiro.count({ where: { operacaoId: folha.operacaoId } })).toBe(0);
+    expect((await db.compromissoFinanceiro.findUniqueOrThrow({ where: { id: anterior.id } })).operacaoId).toBe(origem.id);
+    expect(await db.movimentoConta.count({ where: { contaId } })).toBe(1);
+    const legado = await rota(`/financeiro/compromissos/${anterior.id}/liquidacoes`, { valor: 10, data: diaPagamento, contaId });
+    expect(legado.status).toBe(409);
+  });
+
   it("concilia apenas o residual de um débito e desfaz a baixa sem devolver dinheiro", async () => {
     const folha = await preparar(["Ana QA", "Bruna QA"], [600, 600]);
     const avulso = await db.transacaoFinanceira.create({ data: {
@@ -182,6 +212,30 @@ describe("folha salarial por API e PostgreSQL", () => {
     expect(await db.liquidacao.findFirst({ where: { compromissoId: compromisso.id } })).toMatchObject({ revogadoEm: null });
     const resumo = await rota(`${base}?competencia=${competencia}`).then(r => r.json());
     expect(resumo).toMatchObject({ folha: { resumo: { pago: "0.00", emAberto: "1200.00" } } });
+  });
+
+  it("prepara 25 funcionários, baixa débitos distintos em uma OP e estorna o lote", async () => {
+    const nomes = Array.from({ length: 25 }, (_, i) => `Pessoa QA ${String(i + 1).padStart(2, "0")}`);
+    const folha = await preparar(nomes, nomes.map(() => 80));
+    expect(folha.itens).toHaveLength(15);
+    const previa = await rota(`${base}/${folha.id}/previa`, {}).then(r => r.json()) as { itens: { itemId: string; valor: string; emAberto: string }[]; total: string };
+    expect(previa.itens).toHaveLength(25);
+    expect(previa.total).toBe("2000.00");
+    const itens = previa.itens.map(i => ({ itemId: i.itemId, valor: i.valor, saldoEsperado: i.emAberto }));
+    const payload = {
+      chave: randomUUID(), folhaInteira: true, itens, debitos: itens.map(i => ({
+        data: diaPagamento, contaId, formaPagamento: "PIX", alocacoes: [{ itemId: i.itemId, valor: i.valor }],
+      })),
+    };
+    const resposta = await rota(`${base}/${folha.id}/pagamentos`, payload);
+    expect(resposta.status).toBe(201);
+    const operacao = await resposta.json() as { operacaoId: string; valor: string };
+    expect(operacao.valor).toBe("2000.00");
+    expect(await db.movimentoConta.count({ where: { contaId, direcao: "SAIDA" } })).toBe(25);
+    expect(await db.compromissoFinanceiro.count({ where: { operacaoId: folha.operacaoId, status: "LIQUIDADO" } })).toBe(25);
+    expect((await rota(`/financeiro/operacoes/${operacao.operacaoId}/estorno`, { motivo: "Estorno do lote conferido" })).status).toBe(201);
+    expect(await db.movimentoConta.count({ where: { contaId, direcao: "ENTRADA" } })).toBe(25);
+    expect(await db.compromissoFinanceiro.count({ where: { operacaoId: folha.operacaoId, status: "PENDENTE" } })).toBe(25);
   });
 
   it("evita que duas prévias antigas liquidem o mesmo item e registra Balanço em Gastos sem movimento", async () => {

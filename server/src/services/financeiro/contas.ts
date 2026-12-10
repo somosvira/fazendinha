@@ -1,4 +1,4 @@
-import { tiposOperacaoFolha, transacaoSemDadosSalariais } from "./folha.regras.js";
+import { transacaoSemDadosSalariais } from "./folha.regras.js";
 import instituicoes from "./dados/instituicoes.json" with { type: "json" };
 import { travarContasSaldo } from "./saldo-negativo.js";
 import { Prisma } from "@prisma/client";
@@ -23,27 +23,27 @@ function comResumo<T extends { saldoAbertura: Prisma.Decimal }>(conta: T, movime
 }
 
 export async function listarContas(propriedadeId?: number | null, incluirInativas = false, verSalarios = true) {
-  const referencias = verSalarios ? {} : {
-    debitosFolha: { select: { id: true }, take: 1 },
-    operacao: { select: { tipo: true, compromissos: { where: { itemFolha: { isNot: null } }, take: 1, select: { id: true } } } },
-  } as const;
   const contas = await prisma.contaFinanceira.findMany({
     where: { propriedade: propriedadeComContas, ...(propriedadeId ? { propriedadeId } : {}), ...(!incluirInativas ? { ativo: true } : {}) },
     include: {
       movimentos: {
-        select: { direcao: true, valor: true, transacao: { select: { ...referencias, data: true, descricao: true, tipo: true, propriedadeId: true, propriedade: { select: { modoFinanceiro: true } } } } },
+        select: { direcao: true, valor: true, transacao: { select: { id: true, data: true, descricao: true, tipo: true, propriedadeId: true, propriedade: { select: { modoFinanceiro: true } } } } },
         orderBy: [{ transacao: { data: "desc" } }, { seq: "desc" }],
       },
     },
     orderBy: [{ ativo: "desc" }, { ordem: "asc" }, { nome: "asc" }],
   });
-  return contas.map(({ movimentos, ...conta }) => {
-    // O saldo da conta autorizada segue o razão inteiro. Somente o vínculo descritivo depende dos dois sítios.
-    const ultima = movimentos.find(m => m.transacao?.propriedade.modoFinanceiro === "CONTAS")?.transacao;
-    const salario = !verSalarios && ultima && (
-      ultima.debitosFolha?.length || tiposOperacaoFolha.some(tipo => tipo === ultima.operacao?.tipo) || ultima.operacao?.compromissos.length
-    );
-    const ultimaOperacao = ultima && !salario ? { descricao: ultima.descricao, data: ultima.data, tipo: ultima.tipo, propriedadeId: ultima.propriedadeId } : null;
+  // O saldo usa todos os movimentos. A descrição do último movimento depende do
+  // escopo bancário e das permissões, inclusive para estornos e conciliações.
+  const ultimas = contas.map(c => c.movimentos.find(m => m.transacao?.propriedade.modoFinanceiro === "CONTAS")?.transacao);
+  const ids = ultimas.flatMap(t => t ? [t.id] : []);
+  const permitidas = !verSalarios && ids.length ? new Set((await prisma.transacaoFinanceira.findMany({
+    where: { id: { in: ids }, ...transacaoSemDadosSalariais }, select: { id: true },
+  })).map(t => t.id)) : null;
+  return contas.map(({ movimentos, ...conta }, indice) => {
+    const ultima = ultimas[indice];
+    const ultimaOperacao = ultima && (!permitidas || permitidas.has(ultima.id))
+      ? { descricao: ultima.descricao, data: ultima.data, tipo: ultima.tipo, propriedadeId: ultima.propriedadeId } : null;
     return { ...comResumo(conta, movimentos), ultimaOperacao };
   });
 }

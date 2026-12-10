@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type StatusCompromisso } from "@prisma/client";
 import type { PagarFolha } from "./folha.schemas.js";
 import { dinheiro, FinanceiroError } from "./regras.js";
 
@@ -6,6 +6,7 @@ export const tiposOperacaoFolha = ["FOLHA_SALARIAL", "PAGAMENTO_FOLHA_SALARIAL"]
 
 export type EscopoFolha = { propriedadeId: number; usuarioId: number };
 export const porPaginaFolha = 15;
+export const timeoutEscritaFolha = 30_000;
 export const dataFolha = (data: string) => new Date(`${data}T00:00:00Z`);
 export const diaFolha = (data: Date) => data.toISOString().slice(0, 10);
 const dataLocal = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -26,6 +27,13 @@ export function mesFolha(competencia: string) {
 
 export function statusObrigacao(devido: Prisma.Decimal, pago: Prisma.Decimal) {
   return pago.isZero() ? "PENDENTE" : pago.lt(devido) ? "PARCIAL" : "LIQUIDADO";
+}
+
+export async function atualizarSituacaoCompromissos(tx: Prisma.TransactionClient, atualizacoes: { id: string; status: StatusCompromisso }[]) {
+  for (const status of ["PENDENTE", "PARCIAL", "LIQUIDADO"] as const) {
+    const ids = atualizacoes.filter(item => item.status === status).map(item => item.id);
+    if (ids.length) await tx.compromissoFinanceiro.updateMany({ where: { id: { in: ids } }, data: { status } });
+  }
 }
 
 export function somarValores(valores: Iterable<Prisma.Decimal>) {

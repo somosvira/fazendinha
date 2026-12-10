@@ -3,7 +3,7 @@ import { prisma } from "../../db.js";
 import { transacaoValidada } from "../../lib/transacao-validada.js";
 import { lerConfiguracaoGastosTx, movimentosContaVisiveis, resolverVinculoFinanceiro } from "./configuracao-gastos.js";
 import { exigirFolha } from "./folha.js";
-import { conferirAlocacoes, conferirDatasPagamentoFolha, dataFolha, diaFolha, porPaginaFolha, SaldoFolhaAlteradoError, somarValores, statusObrigacao, travarFinanceiroFolha, type EscopoFolha } from "./folha.regras.js";
+import { atualizarSituacaoCompromissos, conferirAlocacoes, conferirDatasPagamentoFolha, dataFolha, diaFolha, porPaginaFolha, SaldoFolhaAlteradoError, somarValores, statusObrigacao, timeoutEscritaFolha, travarFinanceiroFolha, type EscopoFolha } from "./folha.regras.js";
 import type { PagarFolha, PreviaFolha } from "./folha.schemas.js";
 import { hashConfirmacao } from "./idempotencia.js";
 import { criarTransacaoFinanceira, estornarTransacaoTx, PREFIXO_CANCELAMENTO_OPERACAO } from "./operacoes.js";
@@ -161,27 +161,29 @@ export async function pagarFolha(contexto: EscopoFolha, folhaId: string, input: 
       valorTotal: alocacoes.total, propriedadeId, criadoPorId: usuarioId, descricao: "Pagamento de folha salarial",
     } });
     await tx.pagamentoFolhaSalarial.create({ data: { operacaoId: operacao.id, folhaId } });
+    const ligacoes: Prisma.DebitoFolhaSalarialCreateManyInput[] = [];
+    const liquidacoes: Prisma.LiquidacaoCreateManyInput[] = [];
     for (const { debito, existente, vinculo } of plano) {
       const transacao = vinculo ? await criarTransacaoFinanceira(tx, {
         propriedadeId, usuarioId, operacaoId: operacao.id, tipo: "PAGAMENTO", valor: debito.total, data: dataFolha(debito.data),
         descricao: operacao.descricao ?? undefined, formaPagamento: debito.formaPagamento, vinculo,
       }) : existente!;
-      const ligacao = await tx.debitoFolhaSalarial.create({ data: {
-        pagamentoId: operacao.id, transacaoId: transacao.id, valor: debito.total, conciliado: !!existente,
-      } });
-      await tx.liquidacao.createMany({ data: debito.alocacoes.map(a => ({
+      const ligacao = { id: crypto.randomUUID(), pagamentoId: operacao.id, transacaoId: transacao.id, valor: debito.total, conciliado: !!existente };
+      ligacoes.push(ligacao);
+      liquidacoes.push(...debito.alocacoes.map(a => ({
         compromissoId: itens.get(a.itemId)!.compromissoId, transacaoId: transacao.id, valor: dinheiro(a.valor), debitoFolhaId: ligacao.id,
-      })) });
-      await auditar(tx, { entidade: "DebitoFolhaSalarial", entidadeId: ligacao.id, acao: existente ? "CONCILIADO" : "REGISTRADO", usuarioId, depois: ligacao });
+      })));
     }
-    for (const i of input.itens) {
+    await tx.debitoFolhaSalarial.createMany({ data: ligacoes });
+    await tx.liquidacao.createMany({ data: liquidacoes });
+    await atualizarSituacaoCompromissos(tx, input.itens.map(i => {
       const c = itens.get(i.itemId)!.compromisso;
-      await tx.compromissoFinanceiro.update({ where: { id: c.id }, data: { status: statusObrigacao(c.valorOriginal, c.valorLiquidado.plus(i.valor)) } });
-    }
+      return { id: c.id, status: statusObrigacao(c.valorOriginal, c.valorLiquidado.plus(i.valor)) };
+    }));
     await auditar(tx, { entidade: "PagamentoFolhaSalarial", entidadeId: operacao.id, acao: "CONFIRMADO", usuarioId,
-      depois: { folhaId, propriedadeId, valor: alocacoes.total, chave: input.chave, intencao } });
+      depois: { folhaId, propriedadeId, valor: alocacoes.total, chave: input.chave, intencao, debitos: ligacoes } });
     return resultadoPagamento(operacao, folhaId);
-  });
+  }, { timeout: timeoutEscritaFolha });
 }
 
 export async function apresentarPagamentoFolha(operacaoId: string) {
@@ -252,12 +254,10 @@ export async function estornarPagamentoFolhaTx(tx: Prisma.TransactionClient, ope
     for (const liquidacao of debito.liquidacoes) compromissos.add(liquidacao.compromissoId);
   }
   const origens = await tx.compromissoFinanceiro.findMany({ where: { id: { in: [...compromissos] } }, include: incluirLiquidacoes });
-  for (const c of origens) {
+  await atualizarSituacaoCompromissos(tx, origens.filter(c => c.status !== "CANCELADO").map(c => {
     const { valorLiquidado } = valoresCompromisso(c);
-    if (c.status !== "CANCELADO") await tx.compromissoFinanceiro.update({
-      where: { id: c.id }, data: { status: statusObrigacao(c.valorOriginal, valorLiquidado) },
-    });
-  }
+    return { id: c.id, status: statusObrigacao(c.valorOriginal, valorLiquidado) };
+  }));
   const cancelada = await tx.operacao.update({ where: { id: operacao.id }, data: { status: "CANCELADA" } });
   await auditar(tx, { entidade: "Operacao", entidadeId: operacao.id, acao: "CANCELADA", motivo, usuarioId: contexto.usuarioId, antes: pagamento, depois: cancelada });
   return cancelada;

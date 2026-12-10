@@ -26,7 +26,7 @@ import { unidadePorRotulo } from "../estoque/produtos-catalogo.calc.js";
 import { exigirModoContas, lerConfiguracaoGastosTx, movimentosContaVisiveis, operacoesBancarias, podeExporVinculoBancario, resolverVinculoFinanceiro } from "./configuracao-gastos.js";
 
 import { apresentarPagamentoFolha, estornarPagamentoFolhaTx } from "./folha-pagamento.js";
-import { operacaoSemFolha, transacaoSemDadosSalariais, travarFinanceiroFolha } from "./folha.regras.js";
+import { operacaoSemFolha, timeoutEscritaFolha, transacaoSemDadosSalariais, travarFinanceiroFolha } from "./folha.regras.js";
 
 type OperacaoInput = z.infer<typeof operacaoSchema> & { propriedadeId: number; usuarioId?: number | null };
 type LiquidacaoInput = z.infer<typeof liquidacaoSchema> & { usuarioId?: number | null; propriedadeId?: number };
@@ -769,7 +769,7 @@ export async function estornarTransacaoTx(tx: Prisma.TransactionClient, id: stri
       })) } } : {}),
     }, include: { movimentos: movimentosContaVisiveis } });
     await tx.transacaoFinanceira.update({ where: { id }, data: { status: "REVERTIDA" } });
-    const compromissoIds = [...new Set(original.liquidacoes.map((item) => item.compromissoId))];
+    const compromissoIds = pelaFolha ? [] : [...new Set(original.liquidacoes.map((item) => item.compromissoId))];
     for (const compromissoId of compromissoIds) {
       const compromisso = await tx.compromissoFinanceiro.findUniqueOrThrow({ where: { id: compromissoId }, include: { liquidacoes: { include: { transacao: true } } } });
       const pago = compromisso.liquidacoes.filter(liquidacaoConfirmada).reduce((soma, item) => soma.plus(item.valor), new Prisma.Decimal(0));
@@ -795,7 +795,8 @@ export async function estornarTransacao(id: string, motivo: string, contexto: Co
 export async function estornarOperacao(id: string, motivo: string, contexto: ContextoEstorno, opcoes: { animais?: number; verSalarios?: boolean } = {}) {
   const animais = opcoes.animais ?? await contarAnimaisOperacao(id, contexto.propriedadeId);
   const comAnimais = animais > 0;
-  const executarTransacao: typeof transacaoValidada = comAnimais ? (executar) => transacaoPecuaria(executar, { timeout: timeoutTransacaoAnimais(animais) }) : transacaoValidada;
+  const executarTransacao: typeof transacaoValidada = comAnimais ? (executar) => transacaoPecuaria(executar, { timeout: timeoutTransacaoAnimais(animais) })
+    : (executar) => transacaoValidada(executar, { timeout: timeoutEscritaFolha });
   return executarTransacao(async (tx) => {
     const produtos = await tx.movimentoEstoque.findMany({ where: { operacaoId: id }, select: { produtoId: true } });
     await travarValorizacaoTx(tx, produtos.map(p => p.produtoId));
@@ -891,6 +892,10 @@ function apresentarTransacoesOperacao(operacao: Prisma.OperacaoGetPayload<{ incl
     })),
   };
 }
+
+const vinculoFolhaCompromisso = {
+  select: { folha: { select: { competencia: true, propriedadeId: true } } },
+} as const;
 
 const includeOperacao = Prisma.validator<Prisma.OperacaoInclude>()({
   propriedade: { select: { modoFinanceiro: true } },

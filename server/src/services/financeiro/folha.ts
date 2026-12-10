@@ -3,7 +3,7 @@ import { prisma } from "../../db.js";
 import { transacaoValidada } from "../../lib/transacao-validada.js";
 import { hashConfirmacao } from "./idempotencia.js";
 import { auditar, dinheiro, exigirPeriodoAberto, FinanceiroError, valoresCompromisso } from "./regras.js";
-import { dataFolha, diaFolha, mesFolha, porPaginaFolha, somarValores, statusObrigacao, tiposOperacaoFolha, travarFinanceiroFolha, valorDentroDaFaixa, type EscopoFolha } from "./folha.regras.js";
+import { dataFolha, diaFolha, mesFolha, porPaginaFolha, somarValores, statusObrigacao, timeoutEscritaFolha, tiposOperacaoFolha, travarFinanceiroFolha, valorDentroDaFaixa, type EscopoFolha } from "./folha.regras.js";
 import type { ComplementarFolha, CorrigirItemFolha, PrepararFolha } from "./folha.schemas.js";
 
 const liquidacoes = { include: { transacao: { select: { status: true } } } } as const;
@@ -224,19 +224,24 @@ function registrarItensFolha(contexto: EscopoFolha, input: ComplementarFolha, de
       } });
       folha = await tx.folhaSalarial.create({ data: { propriedadeId, competencia: inicio, operacaoId: operacao.id } });
     }
+    const obrigacoes: Prisma.CompromissoFinanceiroCreateManyInput[] = [];
+    const itensDaFolha: Prisma.ItemFolhaSalarialCreateManyInput[] = [];
     for (const item of itens) {
-      const compromissoId = item.compromissoId ?? (await tx.compromissoFinanceiro.create({ data: {
-        operacaoId: folha.operacaoId, tipo: "PAGAR", valorOriginal: dinheiro(item.devido),
+      const compromissoId = item.compromissoId ?? crypto.randomUUID();
+      if (!item.compromissoId) obrigacoes.push({
+        id: compromissoId, operacaoId: folha.operacaoId, tipo: "PAGAR", valorOriginal: dinheiro(item.devido),
         dataVencimento: dataFolha(item.vencimento), parceiroId: item.vinculo.funcionario.parceiroId,
-      }, select: { id: true } })).id;
-      await tx.itemFolhaSalarial.create({ data: {
+      });
+      itensDaFolha.push({
         folhaId: folha.id, vinculoId: item.vinculoId, compromissoId, nome: item.vinculo.funcionario.nome, funcao: item.vinculo.funcao,
-      } });
+      });
     }
+    if (obrigacoes.length) await tx.compromissoFinanceiro.createMany({ data: obrigacoes });
+    await tx.itemFolhaSalarial.createMany({ data: itensDaFolha });
     await auditar(tx, { entidade: "FolhaSalarial", entidadeId: folha.id, acao: anterior ? "COMPLEMENTADA" : "PREPARADA", usuarioId,
       depois: { chave: input.chave, intencao, propriedadeId, competencia, operacaoId: folha.operacaoId, vinculos: vinculosAdicionados } });
     return respostaFolha(folha);
-  });
+  }, { timeout: timeoutEscritaFolha });
 }
 
 export async function corrigirItemFolha(contexto: EscopoFolha, folhaId: string, itemId: string, input: CorrigirItemFolha) {

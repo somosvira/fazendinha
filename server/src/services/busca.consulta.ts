@@ -85,6 +85,7 @@ export const FONTES_BUSCA: FonteBusca[] = [
     caminho: r => `/financeiro/compromissos?compromisso=${r.id}&situacao=todos&status=todos` },
   { tipo: "relatorio-financeiro", grupo: "Relatórios financeiros", tab: "relatorio", area: "financeiro", aba: "relatorio", valores: true,
     consulta: sql`SELECT t.id, t.nome AS label, concat_ws(' › ', 'Relatórios', p.nome) AS contexto, concat_ws(' ', t.nome) AS texto, t.id AS "alvoId", t."propriedadeId" FROM public."RelatorioFinanceiro" t JOIN public."Propriedade" p ON p.id = t."propriedadeId"`,
+    filtroSemSalarios: sql`WHERE NOT t."contemDadosSalariais"`,
     caminho: r => `/financeiro/relatorios/${r.id}` },
   { tipo: "visita", grupo: "Visitas veterinárias", tab: "pec-visitas", area: "pecuaria",
     consulta: sql`SELECT t.id, t.nome AS label, concat_ws(' › ', 'Visitas', p.nome, to_char(t.data, 'DD/MM/YYYY')) AS contexto, concat_ws(' ', t.nome, t.responsavel, to_char(t.data, 'DD/MM/YYYY')) AS texto, t.id AS "alvoId", t."propriedadeId" FROM pecuaria."VisitaVeterinaria" t JOIN public."Propriedade" p ON p.id = t."propriedadeId"`,

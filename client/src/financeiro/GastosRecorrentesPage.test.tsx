@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import "../lib/controles.fixture";
+import { mudarCampo } from "../lib/controles.fixture";
 import { GastosRecorrentesPage } from "./GastosRecorrentesPage";
 
 const folhaBase = {
@@ -22,15 +22,19 @@ const previaBase = {
 };
 const json = (dados: unknown, status = 200) => new Response(JSON.stringify(dados), { status });
 
-function abrir(folhaRetornada = folhaBase) {
+function abrir(modo: "CONTAS" | "GASTOS" = "GASTOS") {
   const previa = vi.fn((itens: typeof previaBase.itens) => json(itens.length ? { itens: [previaBase.itens[0]], total: "1600.00" } : previaBase));
   const pagar = vi.fn((_dados: unknown) => json({ operacaoId: "pagamento", numero: 103, valor: "3600.00", data: "2026-12-04", folhaId: "folha" }, 201));
   const requisitar = vi.fn((destino: string, init?: RequestInit) => {
-    if (destino.startsWith("/api/financeiro/folha?")) return Promise.resolve(json({ folha: folhaRetornada, candidatos: [] }));
+    if (destino.startsWith("/api/financeiro/folha?")) return Promise.resolve(json({ folha: folhaBase, candidatos: [] }));
     if (destino === "/api/financeiro/folha/folha/previa") return Promise.resolve(previa(JSON.parse(String(init?.body)).itens));
     if (destino === "/api/financeiro/folha/folha/pagamentos") return Promise.resolve(pagar(JSON.parse(String(init?.body))));
     if (destino.startsWith("/api/financeiro/folha/folha/operacoes")) return Promise.resolve(json({ itens: [], pagina: 1, porPagina: 25, total: 0 }));
-    if (destino === "/api/financeiro/configuracao-gastos") return Promise.resolve(json({ modo: "GASTOS", bancos: [], versao: "1" }));
+    if (destino === "/api/financeiro/configuracao-gastos") return Promise.resolve(json({ modo, bancos: [], versao: "1" }));
+    if (destino === "/api/financeiro/configuracoes?produtos=nenhum") return Promise.resolve(json({ contas: [
+      { id: "conta-a", nome: "Conta A", ativo: true, propriedadeId: 7 },
+      { id: "conta-b", nome: "Conta B", ativo: true, propriedadeId: 7 },
+    ] }));
     return Promise.resolve(json([]));
   });
   vi.stubGlobal("fetch", requisitar);
@@ -123,6 +127,31 @@ describe("Gastos recorrentes", () => {
     await waitFor(() => expect(complementar).toHaveBeenCalledWith({
       chave: expect.any(String),
       itens: [{ vinculoId: vinculo.vinculoId, devido: "1700.00", vencimento: "2026-11-30" }],
+    }));
+  }, 30_000);
+
+  it("confirma débitos com contas individuais sem obrigar uma conta padrão", async () => {
+    const { pagar } = abrir("CONTAS");
+    fireEvent.click(await screen.findByRole("button", { name: "Baixar folha" }));
+    const modal = await screen.findByRole("dialog");
+    await within(modal).findByRole("combobox", { name: "Conta de saída" });
+    mudarCampo(within(modal).getByRole("combobox", { name: "Registro da saída" }), { target: { value: "SEPARADO" } });
+    expect(await within(modal).findByRole("combobox", { name: "Conta padrão" })).toBeTruthy();
+    fireEvent.click(within(modal).getByRole("button", { name: "Ajustar débito de Carlos Lima" }));
+    mudarCampo(within(modal).getByRole("combobox", { name: "Conta de saída de Carlos Lima" }), { target: { value: "conta-a" } });
+    fireEvent.click(within(modal).getByRole("button", { name: "Ajustar débito de Joana Luz" }));
+    mudarCampo(within(modal).getByRole("combobox", { name: "Conta de saída de Joana Luz" }), { target: { value: "conta-b" } });
+
+    const confirmar = within(modal).getByRole("button", { name: "Confirmar operação" }) as HTMLButtonElement;
+    expect(confirmar.form?.checkValidity()).toBe(true);
+    fireEvent.click(confirmar);
+    await waitFor(() => expect(pagar).toHaveBeenCalledTimes(1));
+    expect(pagar).toHaveBeenCalledWith(expect.objectContaining({
+      folhaInteira: true,
+      debitos: [
+        expect.objectContaining({ contaId: "conta-a", alocacoes: [{ itemId: "carlos", valor: "1600.00" }] }),
+        expect.objectContaining({ contaId: "conta-b", alocacoes: [{ itemId: "joana", valor: "2000.00" }] }),
+      ],
     }));
   }, 30_000);
 });

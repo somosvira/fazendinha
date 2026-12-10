@@ -55,7 +55,7 @@ export async function obterDashboard(propriedadeId: number | null, inicio: Date,
     prisma.operacao.groupBy({ by: ["tipo"], where: { AND: [whereOperacao, { tipo: { not: "PAGAMENTO_FOLHA_SALARIAL" } }], status: "CONFIRMADA" }, _sum: { valorTotal: true }, _count: true }),
     prisma.operacao.count({ where: { ...whereOperacao, movimentosEstoque: { some: {} } } }),
     prisma.operacao.count({ where: { ...whereOperacao, parceiroId: null } }),
-    prisma.operacao.count({ where: { ...whereOperacao, compromissos: { none: {} }, transacoes: { none: {} }, movimentosEstoque: { none: {} } } }),
+    prisma.operacao.count({ where: { ...whereOperacao, compromissos: { none: {} }, transacoes: { none: {} }, movimentosEstoque: { none: {} }, pagamentoFolha: { is: null } } }),
     prisma.transacaoFinanceira.findMany({ where: whereTransacao, select: { id: true, seq: true, tipo: true, status: true, semMovimentoConta: true, operacaoId: true, reversaoDe: { select: { tipo: true } }, _count: { select: { movimentos: true, liquidacoes: true } } } }),
   ]);
   let entradas = dinheiro(0); let saidas = dinheiro(0);
