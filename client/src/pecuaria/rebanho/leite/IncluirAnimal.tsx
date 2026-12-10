@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
@@ -59,12 +60,9 @@ export function IncluirAnimal({
         if (!aberto) aoFechar();
       }}
     >
-      <DialogContent className="leite-config">
+      <DialogContent className="leite-config" aria-describedby={undefined}>
         <DialogTitle>Incluir animal no dia</DialogTitle>
-        <DialogDescription>
-          Consulte fêmeas com finalidade Leite comprovada neste sítio na data
-          operacional. Lactação ausente fica pendente de conciliação.
-        </DialogDescription>
+        
         <label>
           Nome ou brinco
           <Input
@@ -118,25 +116,7 @@ export function IncluirAnimal({
                 </p>
               ))}
             </div>
-            <div className="leite-config-acoes">
-              <Button
-                className="leite-button"
-                disabled={pagina <= 1}
-                onClick={() => setPagina((p) => p - 1)}
-              >
-                Anterior
-              </Button>
-              <span className="leite-muted">Página {pagina}</span>
-              <Button
-                className="leite-button"
-                disabled={
-                  !resultado || pagina * resultado.porPagina >= resultado.total
-                }
-                onClick={() => setPagina((p) => p + 1)}
-              >
-                Próxima
-              </Button>
-            </div>
+            {resultado && <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil(resultado.total / resultado.porPagina)} total={resultado.total} porPagina={resultado.porPagina} rotulo="Paginação de animais" substantivo="animais" onPagina={setPagina} />}
           </>
         )}
       </DialogContent>

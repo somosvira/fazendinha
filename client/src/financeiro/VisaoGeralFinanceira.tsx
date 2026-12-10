@@ -1,13 +1,15 @@
-import { AjudaCampo } from "@/components/Dica";
+import { contasVisiveis, revisaoFinanceira, usePrivacidadeFinanceira } from "./privacidadeFinanceira";
+import { getPropriedadeAtiva } from "../propriedadeScope";
+import { limparCachePendenteContexto } from "./cacheCadastroAnimal";
 import { AtualizandoFinanceiro } from "./CarregamentoFinanceiro";
 import { useTelaPequena } from "./useTelaPequena";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import "./dashboard-grid.css";
 import { useEffect, useState } from "react";
-import { ArrowDownLeft, ArrowDownRight, ArrowUpRight, ArrowUpDown, CalendarDays, Plus } from "lucide-react";
+import { ArrowDownLeft, ArrowDownRight, ArrowUpRight, ArrowUpDown, CalendarDays, Plus, ClipboardCheck } from "lucide-react";
 import type { Tab } from "../components/Shell";
 import { AnaliseCategorias } from "./AnaliseCategorias";
-import { descartarRascunhoOperacao, obterConfiguracoesFinanceiras, obterDashboardFinanceiro, obterRascunhoOperacao, type Compromisso, type ConfiguracoesFinanceiras, type DashboardFinanceiro } from "./novo-api";
+import { descartarRascunhoOperacao, obterConfiguracoesFinanceiras, obterDashboardFinanceiro, obterRascunhoOperacao, type CoberturaModosFinanceiros, type Compromisso, type ConfiguracoesFinanceiras, type DashboardFinanceiro } from "./novo-api";
 import { brl, Empty, ErrorBox, mesAtual, PageHeader, PaginaCarregando, PaginaFinanceira } from "./financeiro-ui";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { abrirRotaNovaOperacao, navegarPara } from "../router";
@@ -22,7 +24,11 @@ import { ChartTypeControl, EntradaSaidaChart, type ChartType } from "../componen
 import { PeriodoFinanceiroControl } from "./PeriodoFinanceiroControl";
 import { periodoDoAnoAtual, periodoInicial } from "./lib/periodo";
 
-export function VisaoGeralFinanceira({ onNav, podeLancar = true }: { onNav: (tab: Tab) => void; podeLancar?: boolean }) {
+export function VisaoGeralFinanceira({ onNav, podeLancar = true, mostraContas = true, cobertura }: { onNav: (tab: Tab) => void; podeLancar?: boolean; mostraContas?: boolean; cobertura?: CoberturaModosFinanceiros }) {
+  const privacidade = usePrivacidadeFinanceira();
+  const sitio = getPropriedadeAtiva();
+  const revisaoModo = revisaoFinanceira(privacidade, sitio);
+  const [revisaoDados, setRevisaoDados] = useState(0);
   const [inicioPeriodo, setInicioPeriodo] = useState(() => periodoInicial(periodoDoAnoAtual()).inicio);
   const [fimPeriodo, setFimPeriodo] = useState(() => periodoInicial(periodoDoAnoAtual()).fim);
   const [dados, setDados] = useState<DashboardFinanceiro | null>(null);
@@ -56,13 +62,13 @@ export function VisaoGeralFinanceira({ onNav, podeLancar = true }: { onNav: (tab
     setPreparando(true); setErro(null);
     try {
       if (await obterRascunhoOperacao()) setSubstituirRascunho(true);
-      else abrirFormulario();
+      else { limparCachePendenteContexto(); abrirFormulario(); }
     } catch (e) { setErro(e instanceof Error ? e.message : String(e)); }
     finally { setPreparando(false); }
   };
   const descartarEIniciar = async () => {
     setPreparando(true); setErro(null);
-    try { await descartarRascunhoOperacao(); setSubstituirRascunho(false); abrirFormulario(); }
+    try { await descartarRascunhoOperacao(); limparCachePendenteContexto(); setSubstituirRascunho(false); abrirFormulario(); }
     catch (e) { setErro(e instanceof Error ? e.message : String(e)); }
     finally { setPreparando(false); }
   };
@@ -72,17 +78,17 @@ export function VisaoGeralFinanceira({ onNav, podeLancar = true }: { onNav: (tab
     let vigente = true;
     setCarregando(true); setErro(null);
     obterDashboardFinanceiro(inicioPeriodo, fimPeriodo)
-      .then(d => { if (vigente) { setDados(d); setPeriodoDados(`${inicioPeriodo}/${fimPeriodo}`); } })
+      .then(d => { if (vigente) { setDados(d); setRevisaoDados(revisaoModo); setPeriodoDados(`${inicioPeriodo}/${fimPeriodo}`); } })
       .catch(e => { if (vigente) setErro(e.message); })
       .finally(() => { if (vigente) setCarregando(false); });
     return () => { vigente = false; };
-  }, [inicioPeriodo, fimPeriodo, revisao]);
+  }, [inicioPeriodo, fimPeriodo, revisao, revisaoModo]);
   useEffect(() => {
     let vigente = true;
     // Falha aqui não deve poluir o erro/"Tentar novamente" do painel principal:
     // config só alimenta o filtro de categorias e a lista de contas do modal
     // de liquidação, ambos com um estado próprio para se degradar sem o dado.
-    obterConfiguracoesFinanceiras().then(cfg => { if (vigente) setConfig(cfg); }).catch(e => { if (vigente) setErroConfig(e instanceof Error ? e.message : String(e)); });
+    obterConfiguracoesFinanceiras(undefined, undefined, "nenhum").then(cfg => { if (vigente) setConfig(cfg); }).catch(e => { if (vigente) setErroConfig(e instanceof Error ? e.message : String(e)); });
     return () => { vigente = false; };
   }, []);
   const dadosAtuais = (periodoDados === `${inicioPeriodo}/${fimPeriodo}` || carregando) ? dados : null;
@@ -95,14 +101,17 @@ export function VisaoGeralFinanceira({ onNav, podeLancar = true }: { onNav: (tab
   const hrefCompromissos = `/financeiro/compromissos?${new URLSearchParams({ inicio: inicioPeriodo, fim: fimPeriodo })}`;
   if (!periodoDados && carregando && !erro) return <PaginaCarregando label="Carregando financeiro" estrutura="dashboard" />;
 
+  const incluiGastos = Object.values((cobertura ?? config)?.modosPorPropriedade ?? {}).includes("GASTOS") || dadosAtuais?.saldoGeral === null;
+  const contasAtuais = contasVisiveis(dadosAtuais?.contas ?? [], privacidade, sitio, revisaoDados);
+  const contasDisponiveis = mostraContas && dadosAtuais?.saldoGeral !== null;
+  const atualizandoModo = revisaoDados !== revisaoModo;
   const painelAgenda = dadosAtuais && (<DashboardCompromissos integrado resumo={<div className="grid grid-cols-2 gap-2"><IndicadorFinanceiro label="A pagar" valor={dadosAtuais.compromissos.aPagar} detalhe={resumoVencidos(pendentes, "PAGAR")} alerta={pendentes.some(item => item.vencido && item.tipo === "PAGAR")} icon={ArrowUpRight} onClick={() => setListaAberta("pagar")} /><IndicadorFinanceiro label="A receber" valor={dadosAtuais.compromissos.aReceber} detalhe={resumoVencidos(pendentes, "RECEBER")} alerta={pendentes.some(item => item.vencido && item.tipo === "RECEBER")} icon={ArrowDownLeft} onClick={() => setListaAberta("receber")} /></div>} itens={pendentes} href={hrefCompromissos} onLiquidar={podeLancar ? setLiquidando : undefined} />);
   const painelCalendario = dadosAtuais && <DashboardCalendario integrado itens={pendentes} href={hrefCompromissos} mes={mesCalendario} onChangeMes={setMesCalendario} onLiquidar={podeLancar ? setLiquidando : undefined} />;
-  const painelCompromissos = dadosAtuais && <Card className="fin-painel dashboard-compromissos min-w-0 gap-0 overflow-hidden rounded-lg py-0 shadow-none"><h2 className="flex items-center gap-2 px-4 pt-4"><span className="fin-section-icon"><CalendarDays aria-hidden="true" /></span>Compromissos</h2><div className="grid min-w-0 items-start lg:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)]">{painelAgenda}{painelCalendario}</div></Card>;
-  const painelContas = dadosAtuais && (<ContasDisponibilidade contas={dadosAtuais.contas} onAbrirConta={conta => navegarPara(`/financeiro/contas/${conta.id}?${new URLSearchParams({ inicio: inicioPeriodo, fim: fimPeriodo })}`)} onAbrir={() => onNav("caixinha")} />);
+  const painelCompromissos = dadosAtuais && <Card className="fin-painel dashboard-compromissos min-w-0 gap-0 overflow-hidden rounded-lg py-0 shadow-none"><h2 className="flex items-center gap-2 px-4 pt-4"><span className="fin-section-icon"><CalendarDays aria-hidden="true" /></span>Compromissos</h2><div className="grid min-w-0 items-start min-[1680px]:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">{painelAgenda}{painelCalendario}</div></Card>;
+  const painelContas = contasDisponiveis && dadosAtuais && (<ContasDisponibilidade contas={contasAtuais} coberturaParcial={incluiGastos} onAbrirConta={conta => navegarPara(`/financeiro/contas/${conta.id}?${new URLSearchParams({ inicio: inicioPeriodo, fim: fimPeriodo })}`)} onAbrir={() => onNav("caixinha")} />);
   const painelFluxo = dadosAtuais && (<Card data-fin-tom="info" className="fin-painel min-w-0 gap-0 overflow-hidden rounded-lg border-border py-0 shadow-none">
-          <div className="fin-cabecalho flex flex-wrap items-center justify-between gap-2 p-4 pb-2"><div className="flex items-center gap-3"><span className="fin-section-icon"><ArrowUpDown aria-hidden="true" /></span><div><h2 className="font-serif text-xl">Recebimentos e pagamentos<AjudaCampo rotulo="Ajuda: leitura do fluxo de caixa" texto={tipoGraficoFluxo === "line" ? "Acumulado no período" : "Realizado por dia ou mês"} /></h2></div></div><div className="flex flex-wrap items-center gap-3"><ChartTypeControl value={tipoGraficoFluxo} onChange={setTipoGraficoFluxo} label="Tipo do gráfico de receitas e despesas" />          <div className="dashboard-resultado flex flex-col items-end gap-0 border-l border-border pl-3"><span className="text-xs text-muted-foreground">Resultado de caixa</span><strong className={`font-serif text-2xl tabular-nums ${Number(dadosAtuais.realizado.resultado) < 0 ? "text-destructive" : "text-[var(--pos)]"}`}>{Number(dadosAtuais.realizado.resultado) > 0 ? "+" : ""}{brl(dadosAtuais.realizado.resultado)}</strong><p className="sr-only">Recebimentos − pagamentos · inclui aportes e retiradas</p></div></div></div>
+          <div className="fin-cabecalho flex flex-wrap items-center justify-between gap-2 p-4 pb-2"><div className="flex items-center gap-3"><span className="fin-section-icon"><ArrowUpDown aria-hidden="true" /></span><div><h2 className="font-sans text-xl">Recebimentos e pagamentos</h2></div></div><div className="flex flex-wrap items-center gap-3"><ChartTypeControl value={tipoGraficoFluxo} onChange={setTipoGraficoFluxo} label="Tipo do gráfico de receitas e despesas" />          <div className="dashboard-resultado flex flex-col items-end gap-0 border-l border-border pl-3"><span className="text-xs text-muted-foreground">{incluiGastos ? "Resultado dos pagamentos e recebimentos" : "Resultado de caixa"}</span><strong className={`font-sans text-2xl tabular-nums ${Number(dadosAtuais.realizado.resultado) < 0 ? "text-destructive" : "text-[var(--pos)]"}`}>{Number(dadosAtuais.realizado.resultado) > 0 ? "+" : ""}{brl(dadosAtuais.realizado.resultado)}</strong><p className="sr-only">{incluiGastos ? "Recebimentos menos pagamentos" : "Recebimentos − pagamentos · inclui aportes e retiradas"}</p></div></div></div>
 
-          <div className="grid grid-cols-2 gap-2 px-4 pb-2"><IndicadorFinanceiro label="Recebimentos" valor={dadosAtuais.realizado.entradas} detalhe="Realizados no período" icon={ArrowUpRight} onClick={() => setListaAberta("recebimentos")} /><IndicadorFinanceiro label="Pagamentos" valor={dadosAtuais.realizado.saidas} detalhe="Realizados no período" icon={ArrowDownRight} onClick={() => setListaAberta("pagamentos")} /></div>
           {dadosAtuais.fluxo.some(ponto => Number(ponto.entradas) !== 0 || Number(ponto.saidas) !== 0)
             ? <div className="p-3"><EntradaSaidaChart compacto tipo={tipoGraficoFluxo} data={dadosAtuais.fluxo.map(ponto => ({ data: ponto.data, entradas: Number(ponto.entradas), saidas: Number(ponto.saidas) }))} /></div>
             : <Empty>Nenhum recebimento ou pagamento realizado no período.</Empty>}
@@ -110,35 +119,44 @@ export function VisaoGeralFinanceira({ onNav, podeLancar = true }: { onNav: (tab
   const painelCategorias = dadosAtuais && (<AnaliseCategorias compacto inicio={inicioPeriodo} fim={fimPeriodo} despesas={dadosAtuais.despesasPorCategoria} categorias={config?.categorias ?? []} />);
 
   return <PaginaFinanceira colorida><div className="dashboard-financeiro">
-    <PageHeader titulo="Visão geral financeira" descricao="Seu caixa, compromissos e movimentações em um só lugar." extra={<PeriodoFinanceiroControl inicio={inicioPeriodo} fim={fimPeriodo} onChange={periodo => { setInicioPeriodo(periodo.inicio); setFimPeriodo(periodo.fim); setMesCalendario(periodo.inicio.slice(0, 7)); }} />} acao={podeLancar && <Button disabled={preparando} onClick={() => { void iniciarNovaOperacao(); }}><Plus />Nova operação</Button>} />
+    <PageHeader titulo="Visão geral financeira" extra={<PeriodoFinanceiroControl inicio={inicioPeriodo} fim={fimPeriodo} onChange={periodo => { setInicioPeriodo(periodo.inicio); setFimPeriodo(periodo.fim); setMesCalendario(periodo.inicio.slice(0, 7)); }} />} acao={podeLancar && <Button disabled={preparando} onClick={() => { void iniciarNovaOperacao(); }}><Plus />Nova operação</Button>} />
     <ErrorBox erro={erro} />
-    {(carregando || (!dadosAtuais && !erro)) && <div className="mt-3"><AtualizandoFinanceiro label="Atualizando… Os dados anteriores permanecem visíveis." /></div>}
+    {(carregando || (!dadosAtuais && !erro)) && <div className="mt-3"><AtualizandoFinanceiro label={atualizandoModo ? "Atualizando dados financeiros…" : "Atualizando… Os dados anteriores permanecem visíveis."} /></div>}
     {erro && !dadosAtuais && <Button variant="outline" onClick={() => setRevisao(value => value + 1)}>Tentar novamente</Button>}
-    {dadosAtuais && <div aria-busy={carregando} {...(carregando ? { inert: "" } : {})}>
-      {pequena ? <Tabs defaultValue="agenda" className="mt-3 min-w-0">
-        <TabsList aria-label="Seções da visão geral" className="fin-abas grid h-auto w-full grid-cols-3"><TabsTrigger value="agenda">Agenda</TabsTrigger><TabsTrigger value="analises">Análises</TabsTrigger><TabsTrigger value="contas">Contas</TabsTrigger></TabsList>
+    {dadosAtuais && <div className="dashboard-conteudo" aria-busy={carregando} {...(carregando && !atualizandoModo ? { inert: "" } : {})}>
+      <div className="dashboard-indicadores">
+        {incluiGastos && dadosAtuais.gastosContratados != null && <IndicadorFinanceiro label="Gastos contratados" valor={dadosAtuais.gastosContratados} detalhe="Compras e serviços confirmados no período" icon={ClipboardCheck} tom="saida" className="dashboard-gastos" />}
+        <IndicadorFinanceiro label="Recebimentos" valor={dadosAtuais.realizado.entradas} detalhe="Realizados no período" icon={ArrowUpRight} onClick={() => setListaAberta("recebimentos")} />
+        <IndicadorFinanceiro label="Pagamentos" valor={dadosAtuais.realizado.saidas} detalhe="Realizados no período" icon={ArrowDownRight} onClick={() => setListaAberta("pagamentos")} />
+      </div>
+      {pequena ? <Tabs defaultValue="agenda" className="dashboard-secoes min-w-0">
+        <TabsList variant="default" aria-label="Seções da visão geral" className="fin-abas w-full">
+          <TabsTrigger value="agenda">Agenda</TabsTrigger>
+          <TabsTrigger value="analises">Análises</TabsTrigger>
+          {contasDisponiveis && <TabsTrigger value="contas">Contas</TabsTrigger>}
+        </TabsList>
         <TabsContent value="agenda">{painelCompromissos}</TabsContent>
-        <TabsContent value="analises">      <div className="mt-4 grid min-w-0 gap-4 lg:grid-cols-2">
-        {painelFluxo}
-        {painelCategorias}
-      </div>
-</TabsContent>
-        <TabsContent value="contas">{painelContas}</TabsContent>
+        <TabsContent value="analises">
+          <div className="dashboard-analises grid min-w-0">
+            {painelFluxo}
+            {painelCategorias}
+          </div>
+        </TabsContent>
+        {contasDisponiveis && <TabsContent value="contas">{painelContas}</TabsContent>}
       </Tabs> : <>
-      <div className="dashboard-principal mt-4 grid min-w-0 items-stretch gap-4 lg:grid-cols-[minmax(280px,1fr)_minmax(0,2.2fr)]">
-        {painelContas}
-        {painelFluxo}
-      </div>
-      <div className="dashboard-analises mt-4 grid min-w-0 gap-4">
-        {painelCompromissos}
-        {painelCategorias}
-      </div>
-</>}
+        <div className={`dashboard-principal grid min-w-0 items-stretch ${contasDisponiveis ? "lg:grid-cols-[minmax(280px,1fr)_minmax(0,2.2fr)]" : ""}`}>
+          {painelContas}
+          {painelFluxo}
+        </div>
+        <div className="dashboard-analises grid min-w-0">
+          {painelCompromissos}
+          {painelCategorias}
+        </div>
+      </>}
       <ErrorBox erro={erroConfig} />
-
     </div>}
     {listaAberta && <DashboardListaModal tipo={listaAberta} inicio={inicioPeriodo} fim={fimPeriodo} pendentes={pendentes} onClose={() => setListaAberta(null)} />}
-    {podeLancar && liquidando && <LiquidarCompromissoModal key={liquidando.id} compromisso={liquidando} contas={config?.contas ?? []} onClose={() => setLiquidando(null)} onLiquidado={recarregar} onErro={setErro} />}
+    {podeLancar && liquidando && <LiquidarCompromissoModal key={liquidando.id} compromisso={liquidando} contas={config?.contas ?? []} cobertura={config ?? undefined} onClose={() => setLiquidando(null)} onLiquidado={recarregar} onErro={setErro} />}
     <ConfirmDialog
       open={substituirRascunho}
       title="Criar uma nova operação?"

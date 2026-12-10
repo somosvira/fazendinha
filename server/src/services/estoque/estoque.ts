@@ -6,12 +6,18 @@ import { z } from "zod";
 import { saldoProduto, custoMedioDaBase, valorSaidaDaBase, ORIGENS_CUSTO_MEDIO, type BaseCusto, type MovIn } from "./estoque.calc.js";
 import { auditar } from "../financeiro/regras.js";
 import { propriedadePrincipalId, escopoPadraoLeitura } from "../propriedade.js";
+import { filtroMovimentoEstoque, filtroMovimentoPorSitioFato } from "./escopo.js";
+import { modoEstoque } from "./configuracao.js";
 import { resolverCentroSaida } from "./centro.calc.js";
 import { rotuloUnidade } from "./unidades.js";
 import { SEM_VINCULO } from "../../lib/ids.js";
 import { planejarSaidaTx, registrarEntradaValorizadaTx, registrarSaidaValorizadaTx, registrarInversoValorizadoTx, saldosBasesTx, travarValorizacaoTx, ValorizacaoError } from "./valorizacao.js";
 import { conferirSaldoEstornoPartidasTx, idsGrupoPartidaTx, prepararPartidasTx } from "./partidas.js";
 import { METODO_LEITE, valoresMovimentosLeiteTx } from "./leite.js";
+import { resolverProdutoIdTx } from "./produtos-catalogo.js";
+import { refinarProdutoOuCatalogo } from "./produtos-catalogo.schemas.js";
+import { exigirEstornoForaDoPredecessorTx } from "./estorno-embalagem.js";
+import { embalagemDTO, resolverEmbalagemProduto } from "./embalagem.js";
 
 export class EstoqueError extends Error {
   constructor(public code: "NAO_ENCONTRADO" | "MES_FECHADO" | "ORIGEM_AUTOMATICA" | "CONFLITO" | "VALIDACAO", m: string, public campo?: string) {
@@ -37,7 +43,11 @@ const distribuicaoPartidasSchema = z.array(z.object({
 
 export const movimentoSchema = z
   .object({
-    produtoId: z.string().uuid(),
+    // Produto da fazenda ou item do catálogo, adotado ao confirmar o ajuste (docs/produtos.md, Adoção).
+    produtoId: z.string().uuid().optional(),
+    produtoCatalogoId: z.string().uuid().optional(),
+    // Categoria do Produto criado na adoção; sem ela, vale a sugestão do catálogo.
+    categoriaId: z.string().uuid().optional(),
     // Entradas e saídas nascem de operações financeiras ou eventos operacionais; aqui só ajuste de inventário.
     tipo: z.literal("AJUSTE"),
     data: naoFutura,
@@ -54,8 +64,10 @@ export const movimentoSchema = z
   // AJUSTE aceita negativa (correção de saldo) mas nunca zero.
   .superRefine((v, ctx) => {
     if (v.quantidade === 0) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "quantidade não pode ser zero", path: ["quantidade"] });
+    refinarProdutoOuCatalogo({ obrigatorio: true, campoCategoriaAdocao: "categoriaId" })(v, ctx);
   });
 export type MovimentoInput = z.infer<typeof movimentoSchema>;
+type MovimentoTxInput = Omit<MovimentoInput, "produtoId" | "produtoCatalogoId" | "categoriaId"> & { produtoId: string };
 
 export const ajusteContagemSchema = z.object({
   produtoId: z.string().uuid(),
@@ -69,41 +81,68 @@ export const ajusteContagemSchema = z.object({
 
 type DbCusto = Pick<Prisma.TransactionClient, "$queryRaw">;
 
-// Escopo de sítio do custo médio: movimento sem propriedade pertence à principal
-// (mesma convenção do resto do estoque). null = consolidado (todas as propriedades).
-async function filtroSitioCusto(propriedadeId: number | null): Promise<Prisma.MovimentoEstoqueWhereInput> {
-  if (propriedadeId == null) return {};
-  const principal = await propriedadePrincipalId();
-  return propriedadeId === principal ? { OR: [{ propriedadeId }, { propriedadeId: null }] } : { propriedadeId };
+type DbTemEstoque = Pick<Prisma.TransactionClient, "movimentoEstoque" | "propriedade" | "$queryRaw">;
+
+/** Consumo de cada produto no sítio desde `de` (inclusive): saídas confirmadas,
+ * sem as estornadas nem os inversos de estorno. Também devolve a data do primeiro
+ * movimento do produto no sítio, para a média não contar dias antes de ele existir. */
+export async function consumoPorProduto(f: { propriedadeId: number | null; produtoIds: string[]; de: string }) {
+  if (!f.produtoIds.length) return new Map<string, { consumo: number; primeiroMovimento: string | null }>();
+  // Mesmo escopo do saldo (listarSaldos): estoque único ou por sítio.
+  const sitio = await filtroMovimentoEstoque(prisma, f.propriedadeId);
+  const produtoId = { in: f.produtoIds };
+  const [saidas, primeiros] = await Promise.all([
+    prisma.movimentoEstoque.groupBy({
+      by: ["produtoId"],
+      where: { AND: [sitio, { produtoId, tipo: "SAIDA", origem: { not: "RECLASSIFICACAO_EMBALAGEM" }, status: "CONFIRMADO", reversaoDeId: null, data: { gte: new Date(`${f.de}T00:00:00.000Z`) } }] },
+      _sum: { quantidade: true },
+    }),
+    prisma.movimentoEstoque.groupBy({
+      by: ["produtoId"],
+      where: { AND: [sitio, { produtoId, status: statusSaldoEstoque }] },
+      _min: { data: true },
+    }),
+  ]);
+  return new Map(f.produtoIds.map((id) => [id, {
+    consumo: saidas.find((s) => s.produtoId === id)?._sum.quantidade?.toNumber() ?? 0,
+    primeiroMovimento: primeiros.find((p) => p.produtoId === id)?._min.data?.toISOString().slice(0, 10) ?? null,
+  }]));
 }
 
-type DbTemEstoque = Pick<Prisma.TransactionClient, "movimentoEstoque">;
+/** Totais de entradas, saídas e ajustes por produto num período, sem estornados
+ * nem inversos de estorno: o movimento líquido que de fato aconteceu. */
+export async function totaisMovimentosPorProduto(f: { propriedadeId: number | null; q?: string; de: string; ate: string }) {
+  // Mesmo escopo da lista de movimentações (listarMovimentos).
+  const sitio = await filtroMovimentoPorSitioFato(prisma, f.propriedadeId);
+  const termo = f.q?.trim();
+  return prisma.movimentoEstoque.groupBy({
+    by: ["produtoId", "tipo"],
+    where: { AND: [sitio, {
+      status: "CONFIRMADO", reversaoDeId: null,
+      data: { gte: new Date(`${f.de}T00:00:00.000Z`), lte: new Date(`${f.ate}T23:59:59.999Z`) },
+      ...(termo ? { produto: { nome: { contains: termo, mode: "insensitive" as const } } } : {}),
+    }] },
+    _sum: { quantidade: true },
+    _count: { _all: true },
+  });
+}
 
-// "O produto tem estoque neste sítio" = existe ao menos uma ENTRADA ou um AJUSTE
-// POSITIVO CONFIRMADO (não estornado e que não seja ele mesmo um estorno) do
-// produto no sítio. AJUSTE negativo é baixa manual — não põe o produto no
-// estoque. Não é atributo do produto: quem põe um produto no estoque é a
-// operação (compra para estoque, inventário, bonificação, produção, ajuste).
-// Mesmo escopo de sítio do custo médio (movimento sem propriedade = principal;
-// propriedadeId null = consolidado, qualquer sítio). O sítio vai num AND porque
-// o escopo da principal também é um OR.
-// Atenção: isto decide só o que PODE ser baixado (aplicação agrícola, venda);
-// a lista de saldos (listarSaldos) continua mostrando qualquer produto com
-// movimento no sítio.
-async function filtroTemEstoque(propriedadeId: number | null): Promise<Prisma.MovimentoEstoqueWhereInput> {
+// A existência de uma entrada ativa permite tentar a baixa. O lastro e a
+// quantidade disponível são conferidos depois pelo motor de valorização.
+async function filtroTemEstoque(db: DbTemEstoque, propriedadeId: number | null): Promise<Prisma.MovimentoEstoqueWhereInput> {
   return {
     status: "CONFIRMADO",
     reversaoDeId: null,
     AND: [
       { OR: [{ tipo: "ENTRADA" }, { tipo: "AJUSTE", quantidade: { gt: 0 } }] },
-      await filtroSitioCusto(propriedadeId),
+      await filtroMovimentoEstoque(db, propriedadeId),
     ],
   };
 }
 
 /** Baixas automáticas (aplicação agrícola) só consomem produto que tem estoque no sítio. */
 export async function produtoTemEstoque(db: DbTemEstoque, produtoId: string, propriedadeId: number | null): Promise<boolean> {
-  const mov = await db.movimentoEstoque.findFirst({ where: { produtoId, ...(await filtroTemEstoque(propriedadeId)) }, select: { id: true } });
+  const mov = await db.movimentoEstoque.findFirst({ where: { produtoId, ...(await filtroTemEstoque(db, propriedadeId)) }, select: { id: true } });
   return mov != null;
 }
 
@@ -111,7 +150,7 @@ export async function produtoTemEstoque(db: DbTemEstoque, produtoId: string, pro
 export async function produtosComEstoque(db: DbTemEstoque, produtoIds: string[], propriedadeId: number | null): Promise<Set<string>> {
   const ids = [...new Set(produtoIds)];
   if (ids.length === 0) return new Set();
-  const grupos = await db.movimentoEstoque.groupBy({ by: ["produtoId"], where: { produtoId: { in: ids }, ...(await filtroTemEstoque(propriedadeId)) } });
+  const grupos = await db.movimentoEstoque.groupBy({ by: ["produtoId"], where: { produtoId: { in: ids }, ...(await filtroTemEstoque(db, propriedadeId)) } });
   return new Set(grupos.map((g) => g.produtoId));
 }
 
@@ -122,6 +161,7 @@ export async function obterBasesCusto(db: DbCusto, produtoIds: string[], proprie
   // Aberturas entram uma vez por base; parcelas são agregadas no banco, sem
   // transportar o histórico inteiro em cada atualização da lista de estoque.
   const bases = await db.$queryRaw<{ produtoId: string; quantidade: Prisma.Decimal; valor: Prisma.Decimal }[]>(Prisma.sql`
+    WITH modo AS (SELECT modo='UNICO' AS unico FROM public."ConfiguracaoEstoque" WHERE id=1)
     SELECT valor_base."produtoId", SUM(valor_base.quantidade) AS quantidade, SUM(valor_base.valor) AS valor FROM (
     SELECT b."produtoId", b."quantidadeAbertura" + COALESCE(p.quantidade, 0) AS quantidade,
       b."valorAbertura" + COALESCE(p.valor, 0) AS valor
@@ -131,7 +171,7 @@ export async function obterBasesCusto(db: DbCusto, produtoIds: string[], proprie
       FROM "public"."ParcelaValorizacaoEstoque" parcela WHERE parcela."baseId" = b.id) p ON true
     WHERE b."produtoId" IN (${Prisma.join([...new Set(produtoIds)])})
       AND b.metodo = CASE WHEN produto."rastrearPartidas" THEN 'MEDIA_SALDO_V1' ELSE 'FIFO_AQUISICAO_V1' END
-      ${propriedadeId == null ? Prisma.empty : Prisma.sql`AND b."propriedadeId" = ${propriedadeId}`}
+      ${propriedadeId == null ? Prisma.empty : Prisma.sql`AND CASE WHEN (SELECT unico FROM modo) THEN b."estoqueUnico" ELSE b."propriedadeId" = ${propriedadeId} END`}
     UNION ALL
     SELECT m."produtoId", m.quantidade-COALESCE(consumos.quantidade,0) AS quantidade,
       ap."valorTotal"-COALESCE(consumos.valor,0) AS valor
@@ -144,13 +184,13 @@ export async function obterBasesCusto(db: DbCusto, produtoIds: string[], proprie
       WHERE a."entradaId"=e.id AND sm.status='CONFIRMADO' AND sm."reversaoDeId" IS NULL) consumos ON true
     WHERE e.status='CONFIRMADA' AND m.status='CONFIRMADO' AND m."produtoId" IN (${Prisma.join([...new Set(produtoIds)])})
       AND COALESCE(consumos.pendente,false)=false
-      ${propriedadeId == null ? Prisma.empty : Prisma.sql`AND m."propriedadeId" = ${propriedadeId}`}
+      ${propriedadeId == null ? Prisma.empty : Prisma.sql`AND CASE WHEN (SELECT unico FROM modo) THEN m."estoqueUnico" ELSE m."propriedadeId" = ${propriedadeId} END`}
     ) valor_base
     WHERE NOT EXISTS (
       SELECT 1 FROM pecuaria."EntradaProducaoLeite" pendente
       JOIN public."MovimentoEstoque" mp ON mp.id=pendente."movimentoId"
       WHERE pendente.status='CONFIRMADA' AND mp.status='CONFIRMADO' AND mp."produtoId"=valor_base."produtoId"
-        ${propriedadeId == null ? Prisma.empty : Prisma.sql`AND mp."propriedadeId" = ${propriedadeId}`}
+        ${propriedadeId == null ? Prisma.empty : Prisma.sql`AND CASE WHEN (SELECT unico FROM modo) THEN mp."estoqueUnico" ELSE mp."propriedadeId" = ${propriedadeId} END`}
         AND NOT EXISTS (SELECT 1 FROM pecuaria."ApuracaoValorLeite" ap WHERE ap."entradaId"=pendente.id)
         AND mp.quantidade > COALESCE((SELECT SUM(a.quantidade) FROM pecuaria."AlocacaoLeiteEstoque" a
           JOIN public."MovimentoEstoque" sm ON sm.id=a."movimentoId"
@@ -190,27 +230,30 @@ export async function listarSaldos(f?:Parameters<typeof listarSaldosTx>[1]){
 }
 
 async function listarSaldosTx(db:Prisma.TransactionClient,f?: { centroCustoId?: string; propriedadeId?: number | null; uso?: keyof typeof USO_CAMPO; produtoIds?: string[]; materialGeneticoVisivel?: boolean }) {
-  // O estoque lista os produtos ativos que já tiveram movimento no sítio (qualquer
-  // status) — o produto entra no estoque pela operação, não pelo cadastro.
-  // Movimento sem propriedade conta como da principal (mesmo escopo do custo médio).
-  const sitio = await filtroSitioCusto(f?.propriedadeId ?? null);
-  const presenca:Prisma.ProdutoWhereInput=ambienteNutricao.NUTRICAO_MENSAL_ENABLED?{OR:[{movimentos:{some:sitio}},{itensConsumoDiario:{some:{dia:{situacao:{not:"EFETIVADO"},mes:{configuracao:{modelo:"PROVISORIO"},...(f?.propriedadeId==null?{}:{propriedadeId:f.propriedadeId})}}}}}]}:{movimentos:{some:sitio}};
+  // O cadastro só aparece no saldo após entrar no estoque ou na previsão.
+  const propriedadeId = f?.propriedadeId ?? null;
+  const modo = propriedadeId == null ? undefined : await modoEstoque(db);
+  const estoque = await filtroMovimentoEstoque(db, propriedadeId, modo);
+  const escopoProvisao = propriedadeId == null || modo === "UNICO" ? {} : { propriedadeId };
+  const presenca:Prisma.ProdutoWhereInput=ambienteNutricao.NUTRICAO_MENSAL_ENABLED?{OR:[{movimentos:{some:estoque}},{itensConsumoDiario:{some:{dia:{situacao:{not:"EFETIVADO"},mes:{configuracao:{modelo:"PROVISORIO"},...escopoProvisao}}}}}]}:{movimentos:{some:estoque}};
   const produtos = await db.produto.findMany({
     // com produtoIds, o chamador já sabe quais produtos quer: ignora ativo/uso
     where: f?.produtoIds
       ? { id: { in: f.produtoIds }, ...presenca }
       : { ativo: true, ...presenca, ...(f?.uso ? { [USO_CAMPO[f.uso]]: true } : {}) },
     orderBy: { nome: "asc" },
-    // Saldo por sítio: com filtro, só os movimentos daquela propriedade contam.
     include: {
-      movimentos: { where: { status: statusSaldoEstoque, ...sitio } },
+      movimentos: { where: { status: statusSaldoEstoque, ...estoque } },
       centrosCusto: { include: { centroCusto: true } },
       categoria: true,
       materialGenetico: { select: { id: true } },
+      // Mesma apresentação que a compra e o inventário usam para converter embalagens.
+      produtoCatalogo: { select: { apresentacao: true, conteudoEmbalagem: true, rotuloEmbalagem: true, unidadeSugerida: true, servico: true } },
     },
   });
   const bases = await obterBasesCusto(db, produtos.map((p) => p.id), f?.propriedadeId ?? null);
-  const previstos = ambienteNutricao.NUTRICAO_MENSAL_ENABLED ? await db.itemConsumoDiario.groupBy({by:["produtoId"],where:{produtoId:{in:produtos.map(p=>p.id)},dia:{situacao:{not:"EFETIVADO"},mes:{revisadoEm:null,configuracao:{modelo:"PROVISORIO"},...(f?.propriedadeId==null?{}:{propriedadeId:f.propriedadeId})}}},_sum:{prevista:true}}) : [];
+  const separarPorSitio = propriedadeId == null && (await modoEstoque(db)) !== "UNICO";
+  const previstos = ambienteNutricao.NUTRICAO_MENSAL_ENABLED ? await db.itemConsumoDiario.groupBy({by:["produtoId"],where:{produtoId:{in:produtos.map(p=>p.id)},dia:{situacao:{not:"EFETIVADO"},mes:{revisadoEm:null,configuracao:{modelo:"PROVISORIO"},...escopoProvisao}}},_sum:{prevista:true}}) : [];
   const linhas = produtos.map((p) => {
     const movs: MovIn[] = p.movimentos.map((m) => ({
       tipo: m.tipo,
@@ -219,6 +262,14 @@ async function listarSaldosTx(db:Prisma.TransactionClient,f?: { centroCustoId?: 
       data: iso(m.data),
     }));
     const { saldo } = saldoProduto(movs);
+    // Todos os sítios com estoque por sítio: quanto de cada sítio compõe o saldo somado.
+    const porSitio = separarPorSitio ? [...p.movimentos.reduce((grupos, m) => {
+      if (m.propriedadeId == null) return grupos;
+      const lista = grupos.get(m.propriedadeId) ?? [];
+      lista.push({ tipo: m.tipo, quantidade: Number(m.quantidade), valorTotal: Number(m.valorTotal), data: iso(m.data) });
+      return grupos.set(m.propriedadeId, lista);
+    }, new Map<number, MovIn[]>())].map(([sitioId, lista]) => ({ propriedadeId: sitioId, saldo: saldoProduto(lista).saldo }))
+      .filter((s) => s.saldo !== 0).sort((a, b) => a.propriedadeId - b.propriedadeId) : undefined;
     const base = bases.get(p.id) ?? null;
     const conhecido = base != null && base.quantidade.eq(saldo);
     const custo = conhecido ? custoMedioDaBase(base) : null; // só exibição (4 casas)
@@ -244,6 +295,8 @@ async function listarSaldosTx(db:Prisma.TransactionClient,f?: { centroCustoId?: 
       valor,
       minimoEstoque: minimo,
       abaixoMinimo: minimo != null && saldo < minimo,
+      ...embalagemDTO(resolverEmbalagemProduto(p)),
+      ...(porSitio ? { porSitio } : {}),
     };
   });
   if (f?.centroCustoId === SEM_VINCULO) return linhas.filter((l) => l.centrosCusto.length === 0);
@@ -278,8 +331,7 @@ export async function listarMovimentos(f?: FiltroMovimentos) {
   const pagina = f?.pagina ?? 1;
   const porPagina = f?.porPagina ?? 15;
   const and: Prisma.MovimentoEstoqueWhereInput[] = [
-    // Mesmo escopo de sítio de listarSaldos: na principal, movimento sem propriedade também aparece.
-    await filtroSitioCusto(f?.propriedadeId ?? null),
+    await filtroMovimentoPorSitioFato(prisma, f?.propriedadeId ?? null),
   ];
   const where: Prisma.MovimentoEstoqueWhereInput = { status: statusSaldoEstoque, AND: and };
   const idsGrupo = f?.partidaId ? await idsGrupoPartidaTx(prisma, f.partidaId) : null;
@@ -401,23 +453,29 @@ export async function registrarMovimento(input: MovimentoInput & { usuarioId?: n
   const propriedadeId = input.propriedadeId ?? (await propriedadePrincipalId()); // sítio ativo ou principal
 
   return transacaoValidada(async (tx) => {
-    const resultado = await registrarMovimentoTx(tx, input, propriedadeId, input.usuarioId);
+    const { produtoCatalogoId, categoriaId, ...dados } = input;
+    const produtoId = await resolverProdutoIdTx(tx, { produtoId: input.produtoId, produtoCatalogoId, categoriaId }, input.usuarioId);
+    const resultado = await registrarMovimentoTx(tx, { ...dados, produtoId }, propriedadeId, input.usuarioId);
     await auditar(tx, { entidade: "Operacao", entidadeId: resultado.operacaoId, acao: "AJUSTE_MANUAL", usuarioId: input.usuarioId, motivo: input.observacao,
-      depois: { produtoId: input.produtoId, propriedadeId, quantidade: input.quantidade, data: input.data, centroCustoId: input.centroCustoId ?? null, movimentoId: resultado.id } });
-    return resultado;
+      depois: { produtoId, propriedadeId, quantidade: input.quantidade, data: input.data, centroCustoId: input.centroCustoId ?? null, movimentoId: resultado.id } });
+    return { ...resultado, produtoId };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }
 
-async function registrarMovimentoTx(tx: Prisma.TransactionClient, input: MovimentoInput, propriedadeId: number, usuarioId?: number | null) {
+async function registrarMovimentoTx(tx: Prisma.TransactionClient, input: MovimentoTxInput, propriedadeId: number, usuarioId?: number | null) {
     await travarValorizacaoTx(tx, [input.produtoId]);
     const produto = await tx.produto.findUnique({ where: { id: input.produtoId }, include: { centrosCusto: { select: { centroCustoId: true } } } });
     if (!produto) throw new EstoqueError("NAO_ENCONTRADO", "produto não encontrado");
+    if (produto.servico) throw new EstoqueError("VALIDACAO", "Serviço não movimenta estoque físico.");
     if (input.centroCustoId != null && !(await tx.centroCusto.findFirst({ where: { id: input.centroCustoId, ativo: true } }))) throw new EstoqueError("NAO_ENCONTRADO", "centro de custo não encontrado");
     const centroCustoId = resolverCentroSaida({ produtoCentroIds: produto.centrosCusto.map((cc) => cc.centroCustoId), contextoCentroId: input.centroCustoId });
     const distribuicao = await prepararPartidasTx(tx, { produtoId: produto.id, rastrearPartidas: produto.rastrearPartidas,
       propriedadeId, tipo: "AJUSTE", quantidade: new Prisma.Decimal(input.quantidade), partidas: input.partidas });
     const negativo = input.quantidade < 0;
-    if (negativo && !(await produtoTemEstoque(tx, produto.id, propriedadeId))) throw new EstoqueError("VALIDACAO", "Este produto não tem estoque neste sítio — registre uma compra ou um inventário antes de dar baixa");
+    if (negativo && !(await produtoTemEstoque(tx, produto.id, propriedadeId))) {
+      const local = (await modoEstoque(tx)) === "UNICO" ? "na fazenda" : "neste sítio";
+      throw new EstoqueError("VALIDACAO", `Este produto não tem estoque ${local}. Registre uma compra ou um inventário primeiro.`);
+    }
     const plano = negativo ? await planejarSaidaTx(tx, { produtoId: produto.id, propriedadeId, quantidade: new Prisma.Decimal(input.quantidade).abs(), data: new Date(input.data), partidas: distribuicao.map(p => ({ ...p, quantidade: p.quantidade.abs() })) }) : null;
     let planoEntrada: import("./valorizacao.js").PlanoSaida | undefined;
     let valorTotal: Prisma.Decimal;
@@ -450,9 +508,6 @@ async function registrarMovimentoTx(tx: Prisma.TransactionClient, input: Movimen
       throw new EstoqueError("ORIGEM_AUTOMATICA", "Entradas e saídas devem nascer de uma operação financeira ou de um evento operacional; aqui só é permitido ajuste justificado de inventário");
     }
     if (await mesFechado(tx, propriedadeId, data)) throw new EstoqueError("MES_FECHADO", "período financeiro fechado");
-    // Baixa manual só de produto que já entrou no estoque do sítio — senão o
-    // saldo nasceria negativo de um produto que a fazenda nunca estocou.
-
     const operacao = await tx.operacao.create({ data: {
       tipo: "AJUSTE_ESTOQUE", status: "CONFIRMADA", data, descricao: input.observacao,
       valorTotal: valorTotal.abs(), propriedadeId, criadoPorId: usuarioId ?? null,
@@ -489,10 +544,10 @@ export async function ajustarContagem(input: z.infer<typeof ajusteContagemSchema
   if (propriedadeId == null) throw new EstoqueError("VALIDACAO", "Selecione uma fazenda para ajustar o estoque.");
   try {
     return await transacaoValidada(async tx => {
+      await travarValorizacaoTx(tx, [input.produtoId]);
       const produto = await tx.produto.findFirst({ where: { id: input.produtoId, ativo: true } });
       if (!produto) throw new EstoqueError("NAO_ENCONTRADO", "Produto ativo não encontrado");
-      // Mesmo escopo de sítio de listarSaldos (sem propriedade = principal), senão o saldo esperado da tela nunca casaria.
-      const movimentos = await tx.movimentoEstoque.findMany({ where: { produtoId: input.produtoId, status: statusSaldoEstoque, ...(await filtroSitioCusto(propriedadeId)) }, select: { tipo: true, quantidade: true } });
+      const movimentos = await tx.movimentoEstoque.findMany({ where: { produtoId: input.produtoId, status: statusSaldoEstoque, ...(await filtroMovimentoEstoque(tx, propriedadeId)) }, select: { tipo: true, quantidade: true } });
       const saldo = movimentos.reduce((total, m) => m.tipo === "SAIDA" ? total.minus(m.quantidade) : total.plus(m.quantidade), new Prisma.Decimal(0)).toDecimalPlaces(3);
       if (!saldo.equals(new Prisma.Decimal(input.saldoEsperado).toDecimalPlaces(3))) throw new EstoqueError("CONFLITO", "O estoque mudou desde a consulta. Atualize o saldo e confira a diferença antes de confirmar.");
       const delta = new Prisma.Decimal(input.quantidadeContada).minus(saldo);
@@ -538,6 +593,11 @@ export async function estornarMovimentoTx(
   const alocacoes = mov.alocacaoPartidaEstoques ?? [];
   if (mov.revertidoPor || mov.status === "REVERTIDO") throw new EstoqueError("ORIGEM_AUTOMATICA", "movimento já estornado");
   if (mov.reversaoDeId != null) throw new EstoqueError("ORIGEM_AUTOMATICA", "um movimento de estorno não pode ser estornado novamente");
+
+  if (mov.origem === "RECLASSIFICACAO_EMBALAGEM") {
+    throw new EstoqueError("ORIGEM_AUTOMATICA", "Corrija a reclassificação de embalagem em conjunto, com a saída e a entrada correspondentes.");
+  }
+  await exigirEstornoForaDoPredecessorTx(tx, mov.produtoId);
 
   if (mov.origem === "RETIRADA_LEITE") {
     throw new EstoqueError("ORIGEM_AUTOMATICA", "Retirada de leite não permite estorno genérico. Correção comercial não devolve litros ao estoque.");

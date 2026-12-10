@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { baseFinanceiraVazia } from "./dashboard.fixture";
 import { VisaoGeralFinanceira } from "./VisaoGeralFinanceira";
-import { descartarRascunhoOperacao, obterRascunhoOperacao } from "./novo-api";
+import { descartarRascunhoOperacao, listarLancamentosRealizados, obterRascunhoOperacao } from "./novo-api";
 import { uid } from "../lib/uid.fixture";
 
 vi.mock("./novo-api", () => ({
@@ -12,6 +12,7 @@ vi.mock("./novo-api", () => ({
     realizado: { entradas: "0", saidas: "0", resultado: "0" }, fluxo: [], compromissos: { aPagar: "0", aReceber: "0" }, despesasPorCategoria: [], base: baseFinanceiraVazia(), proximosCompromissos: [],
   }),
   listarCompromissos: vi.fn().mockResolvedValue([]),
+  listarLancamentosRealizados: vi.fn().mockResolvedValue([]),
   obterConfiguracoesFinanceiras: vi.fn().mockResolvedValue({ contas: [], parceiros: [], categorias: [], centrosCusto: [], produtos: [] }),
   listarOperacoes: vi.fn().mockResolvedValue([]),
   obterAnaliseCategorias: vi.fn().mockResolvedValue({ total: "0", categorias: [], linhas: [] }),
@@ -141,13 +142,42 @@ describe("Visão geral — grid operacional", () => {
   });
 });
 
-it("integra os indicadores aos painéis e abre lista sem navegar", async () => {
+it("reúne os indicadores realizados no topo e abre a lista de compromissos sem navegar", async () => {
   render(<VisaoGeralFinanceira onNav={vi.fn()} />);
   const pagar = await screen.findByRole("button", { name: "Ver a pagar" });
   expect(screen.getAllByText(/^Saldo disponível ·/)).toHaveLength(1);
-  expect(screen.getByRole("button", { name: "Ver recebimentos" }).closest(".fin-painel")?.textContent).toContain("Recebimentos e pagamentos");
+  const recebimentos = screen.getByRole("button", { name: "Ver recebimentos" });
+  const pagamentos = screen.getByRole("button", { name: "Ver pagamentos" });
+  const resumo = recebimentos.parentElement;
+  expect(resumo).toBe(pagamentos.parentElement);
+  expect(recebimentos.compareDocumentPosition(screen.getByRole("heading", { name: "Recebimentos e pagamentos" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const caminho = window.location.pathname;
   fireEvent.click(pagar);
   expect(await screen.findByRole("dialog", { name: "Compromissos a pagar" })).toBeTruthy();
   expect(window.location.pathname).toBe(caminho);
+});
+
+it.each(["CONTAS", "GASTOS"] as const)("abre o mesmo detalhe de pagamentos com as datas do painel em %s", async modo => {
+  window.history.replaceState(null, "", "/financeiro?inicio=2026-10-01&fim=2026-10-31");
+  render(<VisaoGeralFinanceira onNav={vi.fn()} mostraContas={modo === "CONTAS"} cobertura={{ modosPorPropriedade: { 2: modo } }} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Ver pagamentos" }));
+  expect(await screen.findByRole("dialog", { name: "Últimos pagamentos" })).toBeTruthy();
+  expect(listarLancamentosRealizados).toHaveBeenCalledWith("2026-10-01", "2026-10-31");
+});
+
+
+it.each([true, false])("exibe somente as abas disponíveis no celular (Contas: %s)", async mostraContas => {
+  const largura = window.innerWidth;
+  window.innerWidth = 390;
+  try {
+    render(<VisaoGeralFinanceira onNav={vi.fn()} podeLancar={false} mostraContas={mostraContas} />);
+    const abas = within(await screen.findByRole("tablist", { name: "Seções da visão geral" }));
+    expect(abas.getAllByRole("tab").map(aba => aba.textContent)).toEqual(mostraContas ? ["Agenda", "Análises", "Contas"] : ["Agenda", "Análises"]);
+    expect(screen.queryByRole("button", { name: "Nova operação" })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Período:/ })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Ver recebimentos" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Ver pagamentos" })).toHaveLength(1);
+  } finally {
+    window.innerWidth = largura;
+  }
 });

@@ -1,11 +1,16 @@
+import { AjudaCampo } from "../../../components/Dica";
+import { ParametroOpcional } from "../../../components/ParametroOpcional";
+import { DatePicker } from "../../../components/DatePicker";
+import { Empty } from "@/financeiro/financeiro-ui";
 import { CriteriosAptidaoFormulario, ResumoCriteriosAptidao, grupoCriteriosVazio } from "./CriteriosAptidaoFormulario";
 import { ModalPolitica } from "./ModalPolitica";
 import { getHojeISO } from "../../../lib/hoje";
-import { AjudaCampo } from "../../../components/Dica";
 import { ConfiguracaoAcompanhamento } from "./ConfiguracaoAcompanhamento";
+import { VersoesPolitica } from "./VersoesPolitica";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
+import { Checkbox } from "../../../components/ui/checkbox";
 import {
   criarPolitica,
   listarPoliticas,
@@ -13,6 +18,8 @@ import {
   type PapelElegibilidade,
   type PoliticaElegibilidade,
 } from "./elegibilidade-api";
+import { EsqueletoFormulario } from "../../../components/Esqueleto";
+import { SelectCampo } from "@/financeiro/SelectCampo";
 export function ConfiguracaoReprodutiva({
   propriedadeId,
   podeLancar,
@@ -21,6 +28,7 @@ export function ConfiguracaoReprodutiva({
   podeLancar: boolean;
 }) {
   const [formularioAberto, setFormularioAberto] = useState(false);
+  const [edicao, setEdicao] = useState(0);
   const [carregando, setCarregando] = useState(true);
   const [vacas, setVacas] = useState(grupoCriteriosVazio);
   const [novilhas, setNovilhas] = useState(grupoCriteriosVazio);
@@ -52,7 +60,7 @@ export function ConfiguracaoReprodutiva({
     limparFormulario();
     void listarPoliticas(propriedadeId)
       .then((v) => {
-        if (ativo) setPoliticas(v);
+        if (ativo) { setPoliticas(v); preencherFormulario(politicaAtual(v)); }
       })
       .catch((e) => {
         if (ativo) setErro(e.message);
@@ -73,7 +81,22 @@ export function ConfiguracaoReprodutiva({
     setPapeis([]); setVacas(grupoCriteriosVazio()); setNovilhas(grupoCriteriosVazio()); setDiasAvaliacao(null); setMotivoVersao("");
     chave.current = null;
   }
-  function fecharFormulario() { setFormularioAberto(false); limparFormulario(); setErro(""); }
+  function preencherFormulario(p?: PoliticaElegibilidade) {
+    limparFormulario();
+    setVigencia(getHojeISO());
+    if (p) {
+      const v = p.parametros;
+      setPrimiparas(String(v.pevPrimiparasDias)); setMultiparas(String(v.pevMultiparasDias));
+      setAborto(v.aborto); setPevAborto(v.pevAposAbortoDias == null ? "" : String(v.pevAposAbortoDias));
+      setDescarte(v.descarte); setRestricoes(v.restricoes); setPerda(v.perdaGestacional); setPapeis([...v.papeisIncluidos]);
+      if (v.criteriosAptidao) { setVacas(v.criteriosAptidao.vacas); setNovilhas(v.criteriosAptidao.novilhas); setDiasAvaliacao(v.criteriosAptidao.diasAvaliacaoPosParto); }
+    }
+    setFormularioAberto(true); setEdicao(e => e + 1);
+  }
+  function politicaAtual(lista: PoliticaElegibilidade[]) {
+    return [...lista].filter(p => p.vigenteDesde.slice(0,10) <= getHojeISO()).sort((a,b) => b.vigenteDesde.localeCompare(a.vigenteDesde) || b.versao-a.versao)[0];
+  }
+  function fecharFormulario() { preencherFormulario(vigente); setErro(""); }
   async function salvar(e: FormEvent) {
     e.preventDefault();
     if (ocupado) return;
@@ -107,10 +130,9 @@ export function ConfiguracaoReprodutiva({
       const lista = await listarPoliticas(propriedadeId);
       if (ref.current === propriedadeId) {
         setPoliticas(lista);
-        setFormularioAberto(false);
-        limparFormulario();
+        preencherFormulario(politicaAtual(lista));
         setMensagem(
-          "Nova versão registrada. Os ciclos já vinculados conservam sua política.",
+          "Alterações salvas. Os ciclos já vinculados conservam sua política.",
         );
       }
     } catch (e) {
@@ -128,10 +150,6 @@ export function ConfiguracaoReprodutiva({
   const politicasOrdenadas = [...politicas].sort((a, b) => Number(b.id === vigente?.id) - Number(a.id === vigente?.id) || b.vigenteDesde.localeCompare(a.vigenteDesde) || b.versao - a.versao);
   return (
     <section className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold">Elegibilidade reprodutiva <AjudaCampo rotulo="Ajuda sobre elegibilidade reprodutiva" texto="Defina o período de espera voluntário (PEV) e as regras da fazenda. Os valores devem ser escolhidos com o responsável pelo manejo."/></h2>
-        {podeLancar && <Button type="button" onClick={() => setFormularioAberto(true)}>Nova versão da política</Button>}
-      </div>
       {erro && !formularioAberto && (
         <p role="alert" className="rounded border border-destructive p-3">
           {erro}
@@ -139,96 +157,19 @@ export function ConfiguracaoReprodutiva({
       )}
       {mensagem && <p role="status">{mensagem}</p>}
 
-      <div className="space-y-3">
-        <h3 className="font-semibold">Versões preservadas</h3>
-        {carregando && <p role="status">Carregando política…</p>}
-        {!carregando && !erro && !politicas.length && <p>Nenhuma política registrada neste sítio.</p>}
-        {politicasOrdenadas.map((p) => (
-          <details key={p.id} open={p.id === vigente?.id} className="rounded-xl border bg-card p-4">
-            <summary className="cursor-pointer font-medium">
-              {p.id === vigente?.id && "Política vigente · "}Versão {p.versao} · vigente desde{" "}
-              {p.vigenteDesde.slice(0, 10).split("-").reverse().join("/")}
-            </summary>
-            <dl className="mt-3 grid gap-2 sm:grid-cols-2">
-              <div>
-                <dt>PEV primeiro parto</dt>
-                <dd>{p.parametros.pevPrimiparasDias} dias</dd>
-              </div>
-              <div>
-                <dt>PEV demais partos</dt>
-                <dd>{p.parametros.pevMultiparasDias} dias</dd>
-              </div>
-              <div>
-                <dt>Aborto</dt>
-                <dd>
-                  {p.parametros.aborto === "PEV_CONFIGURADO"
-                    ? `${p.parametros.pevAposAbortoDias} dias de PEV`
-                    : "Liberação individual"}
-                </dd>
-              </div>
-              <div>
-                <dt>Descarte</dt>
-                <dd>
-                  {p.parametros.descarte === "EXCLUIR" ? "Excluir" : "Incluir"}
-                </dd>
-              </div>
-              <div>
-                <dt>Restrições</dt>
-                <dd>
-                  {p.parametros.restricoes === "EXCLUIR"
-                    ? "Excluir enquanto vigentes"
-                    : "Apenas alertar"}
-                </dd>
-              </div>
-              <div>
-                <dt>Perda gestacional</dt>
-                <dd>
-                  {p.parametros.perdaGestacional === "EXIGE_LIBERACAO"
-                    ? "Exigir liberação"
-                    : "Retomar ciclo"}
-                </dd>
-              </div>
-              <div>
-                <dt>Papéis incluídos</dt>
-                <dd>
-                  {p.parametros.papeisIncluidos
-                    .map((v) =>
-                      v === "NENHUM"
-                        ? "Nenhum"
-                        : v === "DOADORA"
-                          ? "Doadora"
-                          : "Receptora",
-                    )
-                    .join(", ")}
-                </dd>
-              </div>
-            </dl>
-            {p.parametros.criteriosAptidao && <div className="mt-4 space-y-3 border-t pt-3"><p>{p.parametros.criteriosAptidao.diasAvaliacaoPosParto === null ? "Sem disparo por dias pós-parto." : `Avaliação devida após ${p.parametros.criteriosAptidao.diasAvaliacaoPosParto} dias de parto comprovado.`}</p><ResumoCriteriosAptidao titulo="Vacas" valor={p.parametros.criteriosAptidao.vacas}/><ResumoCriteriosAptidao titulo="Novilhas" valor={p.parametros.criteriosAptidao.novilhas}/><p className="text-sm">Critérios indicam necessidade de avaliação; liberação exige toque apto e decisão individual.</p></div>}
-            <p className="mt-3 text-sm text-muted-foreground">
-              Base IDEAGRI/IILB — política de critérios {p.parametros.versao === 2 ? "com avaliação e decisão explícitas" : "histórica"}
-            </p>
-          </details>
-        ))}
-      </div>
-      {podeLancar && formularioAberto && (
-        <ModalPolitica aberto titulo="Nova versão da política" onFechar={fecharFormulario} bloqueado={ocupado} largura="sm:max-w-5xl" rodape={fechar => <><Button type="button" variant="outline" disabled={ocupado} onClick={fechar}>Cancelar</Button><Button form="nova-politica-reprodutiva" type="submit" disabled={ocupado}>{ocupado ? "Registrando…" : "Registrar versão da política"}</Button></>}>
+      {podeLancar && !carregando && formularioAberto && (
+        <ModalPolitica emPagina key={edicao} aberto titulo="Regras de aptidão e indicadores" onFechar={fecharFormulario} bloqueado={ocupado} largura="sm:max-w-5xl" rodape={fechar => <><Button type="button" variant="outline" disabled={ocupado} onClick={fechar}>Cancelar</Button><Button form="nova-politica-reprodutiva" type="submit" disabled={ocupado}>{ocupado ? "Salvando…" : "Salvar alterações"}</Button></>}>
         {erro && <p role="alert" className="mb-4 text-destructive">{erro}</p>}
         <form id="nova-politica-reprodutiva"
           onSubmit={salvar}
           className="space-y-4"
         >
           <fieldset disabled={ocupado} className="space-y-4 min-w-0">
-          <p className="text-sm">Registrar nova versão <AjudaCampo rotulo="Ajuda sobre versões da política" texto="Cada ciclo conserva a versão aplicável ao seu início. Consultar um animal não cria vínculos. Ciclos antigos exigem associação explícita na ficha do animal."/></p>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <label>
               Vigente desde
-              <Input
-                required
-                type="date"
-                value={vigencia}
-                onChange={(e) => setVigencia(e.target.value)}
-              />
+              <DatePicker required value={vigencia} onChange={(valor) => setVigencia(valor)} />
             </label>
             <label>
               PEV após primeiro parto (dias)
@@ -258,7 +199,7 @@ export function ConfiguracaoReprodutiva({
               mudar={setAborto}
               opcoes={[
                 ["PEV_CONFIGURADO", "Cumprir PEV específico"],
-                ["LIBERACAO_EXPLICITA", "Exigir liberação individual"],
+                ["LIBERACAO_EXPLICITA", "Exigir avaliação individual"],
               ]}
             />
             {aborto === "PEV_CONFIGURADO" && (
@@ -297,22 +238,22 @@ export function ConfiguracaoReprodutiva({
               valor={perda}
               mudar={setPerda}
               opcoes={[
-                ["EXIGE_LIBERACAO", "Exigir nova liberação"],
+                ["EXIGE_LIBERACAO", "Exigir nova avaliação"],
                 ["RETOMAR_CICLO", "Retomar regras do ciclo"],
               ]}
             />
           </div>
           <div className="border-t pt-5">
-            <h3 className="text-lg font-semibold">Critérios de avaliação reprodutiva</h3>
-            <p className="mt-1 text-sm text-muted-foreground">Somente critérios selecionados exigem evidência. Quando combinados, todos precisam ser atendidos. Avaliação devida não agenda nem determina aptidão.</p>
-            <label className="my-3 flex items-center gap-2"><input type="checkbox" checked={diasAvaliacao !== null} onChange={e => setDiasAvaliacao(e.target.checked ? 45 : null)}/>Solicitar avaliação após parto comprovado</label>
-            {diasAvaliacao !== null && <label>Dias após parto comprovado<Input required type="number" min={0} max={2000} value={diasAvaliacao} onChange={e => setDiasAvaliacao(Number(e.target.value))}/><span className="text-sm text-muted-foreground">Referência: 45 dias. Ajuste explicitamente com o responsável pelo manejo.</span></label>}
+            <h4 className="text-base font-semibold">Critérios de avaliação reprodutiva</h4>
+            <div className="mt-3"><ParametroOpcional id="criterio-avaliacao-pos-parto" rotulo="Solicitar avaliação após parto comprovado" rotuloCampo="Dias após parto comprovado" unidade="dias" min={0} max={2000}
+              ativo={diasAvaliacao !== null} onAtivo={ligado => setDiasAvaliacao(ligado ? 45 : null)}
+              valor={diasAvaliacao === null || Number.isNaN(diasAvaliacao) ? "" : String(diasAvaliacao)} onValor={texto => setDiasAvaliacao(texto === "" ? Number.NaN : Number(texto))}
+              ajuda="Referência: 45 dias." /></div>
             <div className="mt-5 grid gap-8 lg:grid-cols-2"><CriteriosAptidaoFormulario titulo="Vacas" valor={vacas} onChange={setVacas}/><CriteriosAptidaoFormulario titulo="Novilhas" valor={novilhas} onChange={setNovilhas}/></div>
-            <p className="mt-3 text-sm text-muted-foreground">Sem critérios de disparo, o agendamento continua manual. Pesos sem precisão informada não são aceitos como medida.</p>
-            <label className="mt-4 block">Motivo da nova versão<Input required minLength={5} maxLength={1000} value={motivoVersao} onChange={e => setMotivoVersao(e.target.value)}/></label>
+            <label className="mt-4 block">Motivo da alteração<Input required minLength={5} maxLength={1000} value={motivoVersao} onChange={e => setMotivoVersao(e.target.value)}/></label>
           </div>
           <fieldset>
-            <legend className="mb-2">Papéis incluídos na elegibilidade <AjudaCampo rotulo="Ajuda sobre a elegibilidade de novilhas" texto="Novilhas dependem da situação inicial com “apta desde” ou de liberação individual. Idade e DEL não liberam automaticamente."/></legend>
+            <legend className="mb-2 text-base font-semibold">Papéis incluídos nos indicadores</legend>
             {(
               [
                 ["NENHUM", "Nenhum"],
@@ -320,11 +261,10 @@ export function ConfiguracaoReprodutiva({
                 ["RECEPTORA", "Receptora"],
               ] as const
             ).map(([id, nome]) => (
-              <label className="mr-5 inline-flex gap-2" key={id}>
-                <input
-                  type="checkbox"
+              <label className="mr-5 inline-flex min-h-6 items-center gap-2" key={id}>
+                <Checkbox
                   checked={papeis.includes(id)}
-                  onChange={() =>
+                  onCheckedChange={() =>
                     setPapeis(
                       papeis.includes(id)
                         ? papeis.filter((p) => p !== id)
@@ -341,6 +281,10 @@ export function ConfiguracaoReprodutiva({
         </form>
         </ModalPolitica>
       )}
+      {carregando && <EsqueletoFormulario label="Carregando política" />}
+      {!carregando && !erro && !politicas.length && <Empty>Nenhuma política registrada neste sítio.</Empty>}
+      {!carregando && vigente && (!formularioAberto || !podeLancar) && <ResumoPolitica p={vigente} />}
+      {!carregando && politicasOrdenadas.length > 0 && <VersoesPolitica titulo="Versões das regras de aptidão e indicadores" versoes={politicasOrdenadas} vigenteId={vigente?.id} />}
       <ConfiguracaoAcompanhamento propriedadeId={propriedadeId} podeLancar={podeLancar}/>
     </section>
   );
@@ -359,10 +303,10 @@ function Escolha({
   return (
     <label>
       {rotulo}
-      <select
+      <SelectCampo
         required
         value={valor}
-        onChange={(e) => mudar(e.target.value)}
+        onValueChange={(valor) => mudar(valor)}
         className="h-10 w-full rounded-md border bg-background px-3"
       >
         <option value="">Selecione a regra</option>
@@ -371,7 +315,71 @@ function Escolha({
             {t}
           </option>
         ))}
-      </select>
+      </SelectCampo>
     </label>
   );
+}
+
+function ResumoPolitica({ p }: { p: PoliticaElegibilidade }) {
+  return <section aria-label="Política vigente" className="rounded-lg border border-border bg-card p-4">
+    <h4 className="text-base font-semibold">Política vigente · versão {p.versao} · desde {p.vigenteDesde.slice(0, 10).split("-").reverse().join("/")}</h4>
+      <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+        <div>
+          <dt className="text-sm text-ink-3">PEV primeiro parto</dt>
+          <dd className="font-medium">{p.parametros.pevPrimiparasDias} dias</dd>
+        </div>
+        <div>
+          <dt className="text-sm text-ink-3">PEV demais partos</dt>
+          <dd className="font-medium">{p.parametros.pevMultiparasDias} dias</dd>
+        </div>
+        <div>
+          <dt className="text-sm text-ink-3">Aborto</dt>
+          <dd className="font-medium">
+            {p.parametros.aborto === "PEV_CONFIGURADO"
+              ? `${p.parametros.pevAposAbortoDias} dias de PEV`
+              : "Avaliação individual (regra histórica)"}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-sm text-ink-3">Descarte</dt>
+          <dd className="font-medium">
+            {p.parametros.descarte === "EXCLUIR" ? "Excluir" : "Incluir"}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-sm text-ink-3">Restrições</dt>
+          <dd className="font-medium">
+            {p.parametros.restricoes === "EXCLUIR"
+              ? "Excluir enquanto vigentes"
+              : "Apenas alertar"}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-sm text-ink-3">Perda gestacional</dt>
+          <dd className="font-medium">
+            {p.parametros.perdaGestacional === "EXIGE_LIBERACAO"
+              ? "Exigir avaliação individual (regra histórica)"
+              : "Retomar ciclo"}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-sm text-ink-3">Papéis incluídos</dt>
+          <dd className="font-medium">
+            {p.parametros.papeisIncluidos
+              .map((v) =>
+                v === "NENHUM"
+                  ? "Nenhum"
+                  : v === "DOADORA"
+                    ? "Doadora"
+                    : "Receptora",
+              )
+              .join(", ")}
+          </dd>
+        </div>
+      </dl>
+      {p.parametros.criteriosAptidao && <div className="mt-4 space-y-3 border-t pt-3"><p>{p.parametros.criteriosAptidao.diasAvaliacaoPosParto === null ? "Sem disparo por dias pós-parto." : `Avaliação devida após ${p.parametros.criteriosAptidao.diasAvaliacaoPosParto} dias de parto comprovado.`}</p><ResumoCriteriosAptidao titulo="Vacas" valor={p.parametros.criteriosAptidao.vacas}/><ResumoCriteriosAptidao titulo="Novilhas" valor={p.parametros.criteriosAptidao.novilhas}/></div>}
+      <p className="mt-3 text-sm text-muted-foreground">
+        Base IDEAGRI/IILB — política de critérios {p.parametros.versao === 2 ? "com critérios de aviso" : "histórica"}
+      </p>
+  </section>;
 }

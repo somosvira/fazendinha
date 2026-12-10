@@ -1,11 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { createElement as h } from "react";
-import { cleanup, render, screen, fireEvent } from "@testing-library/react";
+import { createElement as h, useState } from "react";
+import { cleanup, render, screen, fireEvent, within } from "@testing-library/react";
 import { Header } from "./Header";
 import type { User } from "../data/acessos";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.removeItem("terrano:consultas:sessao:visualizacao-global");
+  localStorage.removeItem("terrano:consultas:u1:visualizacao-global");
+});
 
 const proprietario: User = {
   id: "u1",
@@ -71,8 +75,28 @@ describe("Header", () => {
   it("chama onAbrirBusca ao clicar no gatilho de busca", () => {
     const props = baseProps();
     render(h(Header, props));
-    fireEvent.click(screen.getByLabelText("Pesquisar páginas e recursos"));
+    fireEvent.click(screen.getByRole("button", { name: "Buscar no Terrano" }));
     expect(props.onAbrirBusca).toHaveBeenCalledTimes(1);
+  });
+
+  it("expõe a busca como botão de diálogo e oferece o atalho de animais", () => {
+    const props = { ...baseProps(), onBuscarAnimal: vi.fn() };
+    render(h(Header, props));
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(screen.getByRole("button", { name: "Buscar no Terrano" }).getAttribute("aria-haspopup")).toBe("dialog");
+    fireEvent.click(screen.getByRole("button", { name: "Buscar animal" }));
+    expect(props.onBuscarAnimal).toHaveBeenCalledOnce();
+  });
+
+  it("mantém Acessos restrito a quem pode gerenciar usuários", async () => {
+    const props = { ...baseProps(), onAcessos: vi.fn() };
+    const { rerender } = render(h(Header, props));
+    fireEvent.pointerDown(screen.getByLabelText("Menu da conta"), { button: 0 });
+    expect(await screen.findByRole("menu")).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Acessos" })).toBeNull();
+    rerender(h(Header, { ...props, user: { ...props.user, dono: true } }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Acessos" }));
+    expect(props.onAcessos).toHaveBeenCalledOnce();
   });
 
   it("chama onMobileToggle ao clicar no burger", () => {
@@ -82,3 +106,13 @@ describe("Header", () => {
     expect(props.onMobileToggle).toHaveBeenCalledWith(true);
   });
 });
+
+describe("Cabeçalho sem alternador de visualização", () => {
+  it("não oferece Cartões/Tabela no cabeçalho", () => {
+    render(h(Header, baseProps()));
+    expect(screen.queryByRole("group", { name: "Visualização da tela" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cartões" })).toBeNull();
+  });
+});
+
+

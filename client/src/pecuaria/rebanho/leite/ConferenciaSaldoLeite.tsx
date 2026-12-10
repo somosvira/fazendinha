@@ -1,5 +1,7 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { AjudaCampo } from "@/components/Dica";
-import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import { CampoResponsavel, RESPONSAVEL_VAZIO, nomeResponsavel, responsavelParaPayload, type Responsavel, podeEscolherResponsavel } from "../components/CampoResponsavel";
+import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { Button } from "@/components/ui/button";
 import { SecaoDetalhesLeite } from "./SecaoDetalhesLeite";
 import { useEffect, useRef, useState } from "react";
@@ -40,7 +42,7 @@ export function ConferenciaSaldoLeite({
     [revisao, setRevisao] = useState(0);
   const [litros, setLitros] = useState(""),
     [referencia, setReferencia] = useState(""),
-    [responsavel, setResponsavel] = useState(""),
+    [responsavel, setResponsavel] = useState<Responsavel>(RESPONSAVEL_VAZIO),
     [motivo, setMotivo] = useState("");
   const [erro, setErro] = useState(""),
     [aviso, setAviso] = useState(""),
@@ -51,7 +53,7 @@ export function ConferenciaSaldoLeite({
     setPagina(1);
     setLitros("");
     setReferencia("");
-    setResponsavel("");
+    setResponsavel(RESPONSAVEL_VAZIO);
     setMotivo("");
     setAviso("");
   }, [produtoId, data, propriedadeId]);
@@ -106,7 +108,7 @@ export function ConferenciaSaldoLeite({
         data,
         litrosObservados: volume,
         referencia,
-        responsavel,
+        ...responsavelParaPayload(responsavel),
         versaoEsperada: atual?.versao ?? 0,
         ...(atual ? { motivoCorrecao: motivo } : {}),
       });
@@ -130,7 +132,7 @@ export function ConferenciaSaldoLeite({
     }
   }
   return (
-    <SecaoDetalhesLeite  titulo={<>Conferência física do tanque em {data}</>} acoes={<AjudaCampo rotulo="Sobre a conferência física" texto={"Informe o volume realmente observado para este produto no encerramento do dia. A conferência não cria entrada, saída nem ajuste no estoque. A comparação com o razão fica preservada ao emitir o relatório."} />}>
+    <SecaoDetalhesLeite  titulo={<>Conferência física do tanque em {data}</>}>
 
 
       {atual ? (
@@ -177,16 +179,9 @@ export function ConferenciaSaldoLeite({
                   onChange={(e) => setReferencia(e.target.value)}
                 />
               </label>
-              <label>
-                Responsável pela conferência
-                <input
-                  required
-                  minLength={2}
-                  maxLength={160}
-                  value={responsavel}
-                  onChange={(e) => setResponsavel(e.target.value)}
-                />
-              </label>
+              <div>
+                <CampoResponsavel id="conferencia-leite-responsavel" rotulo="Responsável pela conferência" obrigatorio valor={responsavel} onChange={setResponsavel} />
+              </div>
             </div>
             {atual && (
               <label>
@@ -205,7 +200,7 @@ export function ConferenciaSaldoLeite({
                 !lista ||
                 volume === null ||
                 referencia.trim().length < 3 ||
-                responsavel.trim().length < 2 ||
+                (podeEscolherResponsavel() && responsavel.tipo !== "usuario" && nomeResponsavel(responsavel).length < 2) ||
                 (!!atual && motivo.trim().length < 5)
               }>
               Salvar conferência sem ajustar estoque
@@ -217,45 +212,13 @@ export function ConferenciaSaldoLeite({
       {aviso && <p role="status">{aviso}</p>}
       {lista && (
         <>
-          <div className="leite-tabela-scroll">
-            <Table semContainer>
-              <TableCaption>Histórico de conferências da data</TableCaption>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Versão</TableHead>
-                  <TableHead>Volume observado</TableHead>
-                  <TableHead>Responsável</TableHead>
-                  <TableHead>Referência e motivo</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {lista.itens.map((c) => (
-                  <TableRow key={c.id}>
-                    <TableCell>{c.versao}</TableCell>
-                    <TableCell>{formatarLitros(c.litrosObservados)}</TableCell>
-                    <TableCell>{c.responsavel}</TableCell>
-                    <TableCell>
-                      {c.referencia}
-                      {c.motivoCorrecao && <small>{c.motivoCorrecao}</small>}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-          <div className="leite-form-inline">
-            <Button variant="outline" className="leite-secondary"
-              disabled={pagina === 1}
-              onClick={() => setPagina((p) => p - 1)}>
-              Conferências anteriores
-            </Button>
-            <span>Página {pagina}</span>
-            <Button variant="outline" className="leite-secondary"
-              disabled={pagina * lista.tamanho >= lista.total}
-              onClick={() => setPagina((p) => p + 1)}>
-              Próximas conferências
-            </Button>
-          </div>
+          <TabelaFinanceira compacta rotulo="Histórico de conferências da data" itens={lista.itens} chaveDe={c => c.id} colunas={[
+            { chave: "versao", titulo: "Versão", principal: true, larguraMinima: 90, celula: c => `Versão ${c.versao}` },
+            { chave: "volume", titulo: "Volume observado", alinhamento: "direita", celula: c => formatarLitros(c.litrosObservados) },
+            { chave: "responsavel", titulo: "Responsável", celula: c => c.responsavel },
+            { chave: "referencia", titulo: "Referência e motivo", larguraFlexivel: true, celula: c => <>{c.referencia}{c.motivoCorrecao && <small className="block">{c.motivoCorrecao}</small>}</> },
+          ]} />
+          <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil(lista.total / lista.tamanho)} total={lista.total} porPagina={lista.tamanho} rotulo="Paginação de conferências" substantivo="conferências" onPagina={setPagina} />
         </>
       )}
     </SecaoDetalhesLeite>

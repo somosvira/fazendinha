@@ -1,3 +1,4 @@
+vi.mock("./alertas/produtor.js",()=>({reconciliarAlertasReprodutivosAnimalTx:vi.fn()}));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../sanidade/alertas/protocolos.js",()=>({reconciliarParticipacaoAlertaTx:vi.fn()}));
 import type { Prisma } from "@prisma/client";
@@ -9,7 +10,9 @@ vi.mock("../../../db.js", () => ({ prisma: new Proxy({}, { get: (_alvo, campo) =
   : Reflect.get(banco.tx, campo) }) }));
 vi.mock("../fatos.js", () => ({ conferirAnimalNoFato: vi.fn(async () => ({ sexo: "F" })) }));
 import { executarTarefaTx } from "./iatf.js";
-import { confirmarAtividadeTx, contextoAnimalVisitaTx } from "./visitas.js";
+import { atualizarPrevisao, prepararAvaliacaoTx, preverPartoPorTentativa } from "./registros.js";
+import { avaliacaoSchema } from "./schemas.js";
+import { confirmarAtividadeTx, contextoAnimalVisitaTx, previaAtividade } from "./visitas.js";
 import { TIPO_EXAME_REPRODUTIVO } from "../exames/evidencia-reprodutiva.js";
 import { confirmacaoVisitaSchema } from "./schemas.js";
 import { anularFato, previaAnulacao } from "./correcoes.js";
@@ -26,7 +29,7 @@ type Exame = {
 };
 function fixture() {
   const exames: Exame[] = [];
-  const gestacao = { id: gestacaoId, animalId, propriedadeId: 7, status: "VALIDO", confirmadaEm: dia("2026-01-01"), encerradaEm: null, tentativaId: null, sexoFetal: null };
+  const gestacao = { HistoricoPrevisaoParto: [], previsaoParto: null, id: gestacaoId, animalId, propriedadeId: 7, status: "VALIDO", confirmadaEm: dia("2026-01-01"), encerradaEm: null, tentativaId: null, sexoFetal: null };
   const demandas = [1, 2].map(n => ({ id: n === 1 ? demanda1 : demanda2, animalId, propriedadeOrigemId: 7,
     finalidade: "RECONFIRMACAO", ocorrencia: n, tentativaId: null, gestacaoId, tentativa: null, gestacao,
     tarefaId: n === 1 ? tarefa1 : tarefa2, dataReferencia: dia("2026-01-01"), previstaPara: dia(n === 1 ? "2026-01-10" : "2026-01-20"),
@@ -94,7 +97,14 @@ function fixture() {
     tarefaIatf: { findUnique: vi.fn(async () => tarefa), findUniqueOrThrow: vi.fn(async () => ({...tarefa,avaliacaoId:exames.find(e=>e.tarefaId===tarefa.id)?.interpretacao.id??null})), findMany: vi.fn().mockResolvedValue([]) },
     participacaoProtocolo: { findFirst: vi.fn().mockResolvedValue(participacaoComum), findUniqueOrThrow: vi.fn().mockResolvedValue(participacaoComum) },
     participanteIatf: { findUniqueOrThrow: vi.fn().mockResolvedValue(participacao) }, programacaoIatf: { findFirst: vi.fn().mockResolvedValue(programa) },
-    tarefaProtocolo: { findFirst: vi.fn(async ({ where }) => ({ id: where.OR[0].id })),findMany:vi.fn(async()=>[tarefaComum()]),
+    tarefaProtocolo: { findFirst: vi.fn(async ({ where }) => ({ id: where.OR[0].id })),
+      findMany: vi.fn(async ({ where }: Prisma.TarefaProtocoloFindManyArgs) => {
+        const etapa = where?.etapa;
+        const configuracao = etapa && "configuracao" in etapa ? etapa.configuracao : undefined;
+        if (configuracao && "path" in configuracao && Array.isArray(configuracao.path)
+          && ["referenciaPrazoDiagnostico", "referenciaPrazoReconfirmacao"].includes(String(configuracao.path[0])) && configuracao.equals === true) return [];
+        return [tarefaComum()];
+      }),
       findUniqueOrThrow: vi.fn(async () => tarefaComum()),
       update: vi.fn(async ({ data: atualizacao }) => { Object.assign(tarefa, atualizacao); return tarefa; }) },
     vinculoTarefaProtocolo: { findMany: vi.fn().mockResolvedValue([]), updateMany: vi.fn(), create: vi.fn(async ({ data: entrada }) => entrada) },
@@ -107,11 +117,117 @@ function fixture() {
       create: vi.fn(async ({ data: entrada }) => { requisicoes.set(entrada.chave, structuredClone(entrada)); return entrada; }) },
   };
   banco.tx = db as unknown as Prisma.TransactionClient;
-  return { tx: banco.tx, db, demandas, exames, participante, visita, atividade, gestacao };
+  return { tx: banco.tx, db, demandas, exames, participante, visita, atividade, gestacao, tarefa };
 }
 beforeEach(() => { vi.clearAllMocks(); });
 
 describe("ocorrência de acompanhamento na execução real da tarefa e da visita", () => {
+  it("prevê DG de TE na visita e invalida a conferência quando o prazo do sítio muda", async () => {
+    const f = fixture();
+    f.atividade.tipo = "AVALIACAO_REPRODUTIVA";
+    const tentativa = { id: uid(40), tipo: "TE", data: dia("2026-01-01"), animalId, propriedadeId: 7, participacoesExplicitas: [] };
+    const configuracao = vi.fn().mockResolvedValue(null);
+    Object.assign(f.participante, { tarefaId: null, rascunho: { resultado: "POSITIVO", tentativaId: tentativa.id } });
+    f.db.gestacaoAnimal.findMany.mockResolvedValue([]);
+    Object.assign(f.db.tentativaReprodutiva, { findFirst: vi.fn().mockResolvedValue(tentativa) });
+    Object.assign(f.db.partoAnimal, { count: vi.fn().mockResolvedValue(0) });
+    Object.assign(f.db.demandaAcompanhamentoReprodutivo, { findFirst: vi.fn().mockResolvedValue(null) });
+    Object.assign(f.db, { configuracaoPrevisaoParto: { findUnique: configuracao }, politicaAcompanhamentoReprodutivo: { findFirst: vi.fn().mockResolvedValue(null) } });
+    f.participante.snapshot = await contextoAnimalVisitaTx(f.tx, animalId, 7, dia(data));
+    const previa = await previaAtividade(f.visita.id, f.atividade.id, 7);
+    expect(previa.itens[0]).toMatchObject({ avaliacaoContextual: { estado: "CONFERIDA", exame: { previsao: { previsaoParto: dia("2026-10-04"), previsaoPartoDuracaoDias: 283 } } } });
+    configuracao.mockResolvedValue({ duracaoGestacaoDias: 280, idadeEmbriaoReferenciaDias: 7 });
+    const input = confirmacaoVisitaSchema.parse({ chave: uid(42), propriedadeId: 7, fingerprintPrevia: previa.fingerprint,
+      itens: [{ participanteId: f.participante.id, versaoRascunho: 0 }] });
+    await expect(confirmarAtividadeTx(f.tx, f.visita.id, f.atividade.id, input, 7)).rejects.toMatchObject({ campo: "fingerprintPrevia" });
+    expect(f.exames).toHaveLength(0);
+  });
+  it("preserva data anterior, nova, motivo e autor e rejeita uma revisão feita sobre valor vencido", async () => {
+    const f = fixture();
+    const inicial = dia("2026-12-09"), nova = dia("2026-12-11");
+    f.db.gestacaoAnimal.findFirst.mockResolvedValue({ ...f.gestacao, previsaoParto: inicial });
+    Object.assign(f.db.gestacaoAnimal, {
+      findUnique: vi.fn().mockResolvedValue({ animalId }),
+      update: vi.fn().mockResolvedValue({ ...f.gestacao, previsaoParto: nova }),
+    });
+    const create = vi.fn(({ data: revisao }) => Promise.resolve(revisao));
+    Object.assign(f.db, { historicoPrevisaoParto: { create } });
+    await atualizarPrevisao(gestacaoId, 7, "2026-12-11", "Reavaliação da veterinária", "CORRECAO", 17, "2026-12-09");
+    expect(create).toHaveBeenCalledWith({ data: { gestacaoId, previsaoAnterior: inicial, previsaoNova: nova,
+      motivo: "Reavaliação da veterinária", origem: "CORRECAO", criadoPorId: 17 } });
+    f.db.gestacaoAnimal.findFirst.mockResolvedValue({ ...f.gestacao, previsaoParto: nova });
+    await expect(atualizarPrevisao(gestacaoId, 7, "2026-12-13", "Outra reavaliação", "CORRECAO", 18, "2026-12-09"))
+      .rejects.toMatchObject({ code: "CONFLITO", campo: "previsaoAnteriorConferida" });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    ["IA", "2026-03-01", null, "2026-12-09", null],
+    ["TE", "2026-03-08", null, "2026-12-09", "SITIO"],
+    ["TE", "2026-03-08", 8, "2026-12-08", "DOCUMENTADA"],
+  ] as const)("usa a mesma previsão na prévia e no DG de %s e detecta mudança no sítio", async (tipo, base, idadeEmbriaoDias, prevista, fonte) => {
+    const f = fixture();
+    const tentativa = { id: uid(40), tipo, data: dia(base), idadeEmbriaoDias, animalId, propriedadeId: 7 };
+    const parametros = vi.fn().mockResolvedValue(null);
+    f.db.gestacaoAnimal.findMany.mockResolvedValue([]);
+    Object.assign(f.db.tentativaReprodutiva, { findFirst: vi.fn().mockResolvedValue(tentativa) });
+    Object.assign(f.db.partoAnimal, { count: vi.fn().mockResolvedValue(0) });
+    Object.assign(f.db, { configuracaoPrevisaoParto: { findUnique: parametros } });
+    const input = avaliacaoSchema.parse({ chave: uid(41), data: "2026-04-01", animalId, propriedadeId: 7, resultado: "POSITIVO", tentativaId: tentativa.id });
+    const previa = await preverPartoPorTentativa(animalId, 7, tentativa.id, input.data);
+    expect(previa).toMatchObject({ previsaoParto: dia(prevista), previsaoPartoOrigem: "CALCULADA", previsaoPartoFonteIdadeEmbriao: fonte });
+    const preparada = await prepararAvaliacaoTx(f.tx, { ...input, revisaoPrevisao: previa.revisaoPrevisao }, 7);
+    expect(preparada.previsao).toMatchObject({ previsaoParto: previa.previsaoParto, previsaoPartoDataBase: tentativa.data });
+    parametros.mockResolvedValue({ duracaoGestacaoDias: 280, idadeEmbriaoReferenciaDias: 8 });
+    const revalidar = prepararAvaliacaoTx(f.tx, { ...input, revisaoPrevisao: previa.revisaoPrevisao }, 7);
+    if (tipo === "TE") {
+      await expect(revalidar).rejects.toMatchObject({ code: "CONFLITO", campo: "revisaoPrevisao" });
+    } else {
+      expect((await revalidar).previsao).toEqual(preparada.previsao);
+      expect(parametros).not.toHaveBeenCalled();
+    }
+    const informada = await prepararAvaliacaoTx(f.tx, { ...input, previsaoParto: "2026-12-15" }, 7);
+    expect(informada.previsao).toMatchObject({ previsaoPartoOrigem: "CALCULADA", previsaoParto: dia(tipo === "IA" ? prevista : "2026-12-05"), previsaoPartoDuracaoDias: tipo === "IA" ? 283 : 280 });
+  });
+  it.each(["referenciaPrazoDiagnostico", "referenciaPrazoReconfirmacao"])("recusa executar tarefa com referência factual %s pendente", async marcador => {
+    const f=fixture();
+    Object.assign(f.tarefa,{previsaoPendente:true,planejadoSnapshot:{...f.tarefa.planejadoSnapshot,etapa:{...f.tarefa.planejadoSnapshot.etapa,[marcador]:true}}});
+    await expect(executarTarefaTx(f.tx,tarefa2,{chave:uid(33),propriedadeId:7,realizadaEm:data,dados:{resultado:"RECONFIRMACAO",gestacaoId}},7)).rejects.toThrow("aguarda o fato de referência");
+    expect(f.exames).toHaveLength(0);
+  });
+  it.each(["referenciaPrazoDiagnostico", "referenciaPrazoReconfirmacao"])("recusa %s com data manual preservada após perda da tentativa", async marcador => {
+    const f=fixture();
+    Object.assign(f.tarefa,{previsaoPendente:false,planejadoSnapshot:{...f.tarefa.planejadoSnapshot,etapa:{...f.tarefa.planejadoSnapshot.etapa,[marcador]:true}}});
+    Object.assign(f.db.tentativaReprodutiva,{findFirst:vi.fn().mockResolvedValue(null)});
+    await expect(executarTarefaTx(f.tx,tarefa2,{chave:uid(34),propriedadeId:7,realizadaEm:data,dados:{resultado:"RECONFIRMACAO",gestacaoId}},7)).rejects.toThrow("aguarda o fato de referência");
+    expect(f.exames).toHaveLength(0);
+  });
+  it("recusa DG anterior ou divergente da tentativa factual da participação", async () => {
+    const f=fixture();
+    Object.assign(f.tarefa,{previsaoPendente:false,planejadoSnapshot:{...f.tarefa.planejadoSnapshot,etapa:{...f.tarefa.planejadoSnapshot.etapa,referenciaPrazoDiagnostico:true,planoAvaliacao:{tipo:"DIAGNOSTICO"}}}});
+    const tentativa={id:uid(40),animalId,status:"VALIDO",tipo:"IA",tarefaId:uid(41),data:dia("2026-01-26"),propriedadeId:7,tarefa:{execucaoId:uid(7)},participacoesExplicitas:[]};
+    Object.assign(f.db.tentativaReprodutiva,{findFirst:vi.fn().mockResolvedValue(tentativa)});
+    Object.assign(f.db.partoAnimal,{findFirst:vi.fn().mockResolvedValue(null)});
+    const entrada={chave:uid(42),propriedadeId:7,realizadaEm:data,dados:{resultado:"NEGATIVO"}};
+    await expect(executarTarefaTx(f.tx,tarefa2,entrada,7)).rejects.toThrow("não pode anteceder");
+    tentativa.data=dia("2026-01-20");
+    await expect(executarTarefaTx(f.tx,tarefa2,{...entrada,dados:{...entrada.dados,tentativaId:uid(43)}},7)).rejects.toThrow("diverge da tentativa");
+    await expect(executarTarefaTx(f.tx,tarefa2,entrada,7)).rejects.toThrow("A demanda diverge da tentativa");
+    expect(f.exames).toHaveLength(0);
+  });
+  it("reconfirmação negativa exige encerramento documentado, sem criar perda", async () => {
+    const f=fixture();
+    const catalogo={id:uid(30),versao:1,tipoExameId:TIPO_EXAME_REPRODUTIVO,itens:[{codigo:"RECONF",rotulo:"Reconfirmação",tipo:"RECONFIRMACAO",contextos:["GESTACAO_CONHECIDA"]}],condutas:[]};
+    Object.assign(f.db,{catalogoAvaliacaoReprodutiva:{findFirst:vi.fn().mockResolvedValue(catalogo)}});
+    const input=avaliacaoSchema.parse({chave:uid(31),animalId,propriedadeId:7,data,tipoExameId:TIPO_EXAME_REPRODUTIVO,gestacaoId,resultado:"NEGATIVO",finalidade:"RECONFIRMACAO",avaliacaoContextual:{catalogoId:catalogo.id,itens:[{codigo:"RECONF",estado:"CONCLUSIVO"}],condutas:[]}});
+    await expect(prepararAvaliacaoTx(f.tx,input,7)).rejects.toThrow(/gestação nesta data/);
+    const encerrada={...f.gestacao,encerradaEm:dia(data),tipoEncerramento:"PERDA"};
+    f.db.gestacaoAnimal.findFirst.mockResolvedValueOnce(encerrada).mockResolvedValueOnce(null);
+    const preparada=await prepararAvaliacaoTx(f.tx,input,7);
+    expect(preparada.contexto?.itens[0].estado).toBe("CONCLUSIVO");
+    expect(preparada.evidencia).toMatchObject({finalidade:"RECONFIRMACAO",resultados:[expect.objectContaining({campo:"CONCLUSAO_GESTACIONAL",valor:"NEGATIVO"})]});
+    expect(preparada.gestacaoCriada).toBe(false);
+    expect(f.db.exameAnimal.create).not.toHaveBeenCalled();
+  });
   it("grava a demanda da tarefa2 no exame e mantém a primeira ocorrência pendente", async () => {
     const f = fixture();
     await executarTarefaTx(f.tx, tarefa2, { chave: uid(20), propriedadeId: 7, realizadaEm: data, dados: { resultado: "RECONFIRMACAO", gestacaoId } }, 7);
@@ -132,6 +248,16 @@ describe("ocorrência de acompanhamento na execução real da tarefa e da visita
     expect(f.demandas.map(d => [d.id, d.estado])).toEqual([[demanda1, "PENDENTE"], [demanda2, "RESOLVIDA"]]);
     expect(f.participante).toMatchObject({ status: "CONFIRMADO", versaoRascunho: 1 });
     expect(f.db.auditoriaPecuaria.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ entidade: "ParticipanteVisita", usuarioId: 7 }) }));
+  });
+  it("veda gravar atribuição financeira herdada de um rascunho de visita sem a permissão existente", async () => {
+    const f = fixture();
+    f.participante.rascunho = { realizadaEm: data, dados: { tipo: "IA", valorServicoAtribuido: 0 } };
+    const input = confirmacaoVisitaSchema.parse({
+      chave: uid(44), propriedadeId: 7, itens: [{ participanteId: f.participante.id, versaoRascunho: 0 }],
+    });
+    await expect(confirmarAtividadeTx(f.tx, f.visita.id, f.atividade.id, input, 7, false)).rejects.toThrow(/Sem permissão/);
+    expect(f.db.participanteVisita.update).not.toHaveBeenCalled();
+    expect(f.db.requisicaoPecuaria.create).not.toHaveBeenCalled();
   });
   it("recusa trocar a ocorrência vinculada à tarefa antes de criar um exame", async () => {
     const f = fixture();

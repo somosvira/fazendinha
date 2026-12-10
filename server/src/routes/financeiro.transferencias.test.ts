@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { uid } from "../lib/uid.fixture.js";
 const mocks = vi.hoisted(() => ({ obter: vi.fn(), listar: vi.fn(), estornar: vi.fn(), leitura: vi.fn(), escrita: vi.fn() }));
-vi.mock("../services/financeiro/operacoes.js", () => ({ obterOperacao: mocks.obter, listarOperacoes: mocks.listar, estornarOperacao: mocks.estornar }));
+vi.mock("../services/financeiro/operacoes.js", () => ({ envolveAnimais: () => false, contarAnimaisOperacao: async () => 0, obterOperacao: mocks.obter, listarOperacoes: mocks.listar, estornarOperacao: mocks.estornar }));
 vi.mock("../services/propriedade.js", () => ({ resolverEscopoLeitura: mocks.leitura, resolverEscopoEscrita: mocks.escrita }));
 import { financeiroRouter } from "./financeiro.js";
 const dados = {
@@ -17,7 +17,7 @@ describe("visibilidade do valor da transferência", () => {
     const resposta = await app(areas, flags).request(`/financeiro/operacoes/${uid(4)}`);
     expect(resposta.status).toBe(200);
     expect(await resposta.json()).toMatchObject({ valorTotal: null, transferencias: [{ ...dados.transferencias[0], valorTotal: null, custoUnitario: null }], movimentosEstoque: [{ custoUnitario: null, valorTotal: null }, { custoUnitario: null, valorTotal: null }], resumoCancelamento: dados.resumoCancelamento });
-    expect(mocks.obter).toHaveBeenCalledWith(uid(4), 3);
+    expect(mocks.obter).toHaveBeenCalledWith(uid(4), 3, false);
   });
   it("conserva o valor congelado com Financeiro/verValores", async () => {
     expect(await (await app(["financeiro"], ["verValores"]).request(`/financeiro/operacoes/${uid(4)}`)).json()).toEqual(dados);

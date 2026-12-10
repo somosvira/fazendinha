@@ -50,7 +50,7 @@ jobs:
       - uses: pnpm/action-setup@v4 # lê packageManager (pnpm@10.7.1) do package.json
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Prisma Client é necessário pro tsc build (não conecta ao banco).
@@ -58,7 +58,7 @@ jobs:
       - name: Build (server + client)
         run: pnpm -r run build
       - name: Testes do transformador da carga da pecuária (scripts/*.test.mjs)
-        run: node --test scripts/*.test.mjs server/scripts/consolidacao-sitios-local/modelo.test.mjs server/scripts/bezerreiro-localizacao/modelo.test.mjs
+        run: node --test scripts/*.test.mjs server/scripts/preflight-deploy.test.mjs server/scripts/consolidacao-sitios-local/modelo.test.mjs server/scripts/bezerreiro-localizacao/modelo.test.mjs
       - name: Verificar contratos da carga e seed unificada
         run: |
           pnpm --filter rionovo-server run import:pecuaria:v4:typecheck
@@ -122,7 +122,7 @@ jobs:
       - uses: pnpm/action-setup@v4 # lê packageManager (pnpm@10.7.1) do package.json
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter rionovo-server exec prisma generate
@@ -132,6 +132,38 @@ jobs:
       # temporário que ele mesmo cria antes de rodar a bateria.
       - name: Bateria de invariantes do financeiro (banco real)
         run: pnpm --filter rionovo-server run test:financeiro:integration
+
+  equivalencia-baseline:
+    name: equivalência da baseline e upgrade
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter rionovo-server exec prisma generate
+      - run: scripts/validar-baseline-381.sh
+      - name: Atualizar estoque com histórico e validar a primeira compra compartilhada
+        run: scripts/validar-estoque-unico.sh
 
   seed-unificada:
     name: baseline + seed unificada (retomada e idempotência)
@@ -164,7 +196,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter rionovo-server exec prisma generate
@@ -195,10 +227,12 @@ jobs:
           pnpm --filter rionovo-server run seed
           node --env-file=server/.env server/scripts/fingerprint-seed.mjs > /tmp/seed-depois.json
           diff -u /tmp/seed-antes.json /tmp/seed-depois.json
+      - name: Verificar retomada e concorrência da carga operacional de catálogo
+        run: python3 server/prisma/import-stg/catalogo-operacional/testar_local.py --ci
 
   deploy:
     name: deploy (${{ github.ref_name == 'main' && 'producao' || 'staging' }})
-    needs: [ci, financeiro-integration, seed-unificada]
+    needs: [ci, financeiro-integration, seed-unificada, equivalencia-baseline]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -210,7 +244,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter rionovo-server exec prisma generate

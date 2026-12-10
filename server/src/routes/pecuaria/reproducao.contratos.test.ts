@@ -3,11 +3,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { exigeArea } from "../../middleware/permissao.js";
 import { uid } from "../../lib/uid.fixture.js";
 
-const mocks = vi.hoisted(() => ({ leitura: vi.fn(), escrita: vi.fn(), painel: vi.fn(), tentativa: vi.fn(), avaliacao: vi.fn(), detalheVisita: vi.fn(), confirmar: vi.fn(), programacoes: vi.fn(), programar: vi.fn(), iniciar: vi.fn(), reprogramar: vi.fn(), executar: vi.fn(), agenda: vi.fn(), previaPlanner: vi.fn(), tarefaVisita: vi.fn(), emitir: vi.fn(), obterEmissao: vi.fn(), indicadores: vi.fn(), partos: vi.fn(), manejoAptidao: vi.fn(), pesoSecagem: vi.fn(), encerrarLactacao: vi.fn() }));
+const mocks = vi.hoisted(() => ({ catalogo:vi.fn(), criarCatalogo:vi.fn(), obterContexto:vi.fn(), previaAvaliacao:vi.fn(), leitura: vi.fn(), escrita: vi.fn(), painel: vi.fn(), tentativa: vi.fn(), avaliacao: vi.fn(), detalheVisita: vi.fn(), sugestoes: vi.fn(), confirmar: vi.fn(), programacoes: vi.fn(), programar: vi.fn(), iniciar: vi.fn(), reprogramar: vi.fn(), executar: vi.fn(), agenda: vi.fn(), previaPlanner: vi.fn(), tarefaVisita: vi.fn(), emitir: vi.fn(), obterEmissao: vi.fn(), indicadores: vi.fn(), partos: vi.fn(), manejoAptidao: vi.fn(), pesoSecagem: vi.fn(), encerrarLactacao: vi.fn() }));
+const configuracaoPrevisao = vi.hoisted(() => ({ obter: vi.fn(), salvar: vi.fn() }));
+vi.mock("../../services/pecuaria/reproducao/previsao-parto.js", async original => ({
+  ...await original<typeof import("../../services/pecuaria/reproducao/previsao-parto.js")>(),
+  obterConfiguracaoPrevisaoPartoTx: configuracaoPrevisao.obter,
+  salvarConfiguracaoPrevisaoParto: configuracaoPrevisao.salvar,
+}));
+vi.mock("../../services/pecuaria/reproducao/avaliacao-contextual.js", async original => ({ ...await original<typeof import("../../services/pecuaria/reproducao/avaliacao-contextual.js")>(), catalogoAvaliacao:mocks.catalogo, criarCatalogoAvaliacao:mocks.criarCatalogo, obterAvaliacaoContextual:mocks.obterContexto }));
 vi.mock("../../services/pecuaria/reproducao/manejo-aptidao.js", () => ({ consultarManejoAptidao: mocks.manejoAptidao }));
 vi.mock("../../services/propriedade.js", async original => ({ ...await original<typeof import("../../services/propriedade.js")>(), resolverEscopoLeitura: mocks.leitura, resolverEscopoEscrita: mocks.escrita }));
-vi.mock("../../services/pecuaria/reproducao/registros.js", async original => ({ ...await original<typeof import("../../services/pecuaria/reproducao/registros.js")>(), painelReproducao: mocks.painel, criarTentativa: mocks.tentativa, criarAvaliacao: mocks.avaliacao, encerrarLactacao: mocks.encerrarLactacao }));
-vi.mock("../../services/pecuaria/reproducao/visitas.js", async original => ({ ...await original<typeof import("../../services/pecuaria/reproducao/visitas.js")>(), detalheVisita: mocks.detalheVisita, confirmarAtividade: mocks.confirmar, tarefaParticipanteVisita: mocks.tarefaVisita }));
+vi.mock("../../services/pecuaria/reproducao/registros.js", async original => ({ ...await original<typeof import("../../services/pecuaria/reproducao/registros.js")>(), painelReproducao: mocks.painel, criarTentativa: mocks.tentativa, criarAvaliacao: mocks.avaliacao, previaAvaliacaoContextual: mocks.previaAvaliacao, encerrarLactacao: mocks.encerrarLactacao }));
+vi.mock("../../services/pecuaria/reproducao/visitas.js", async original => ({ ...await original<typeof import("../../services/pecuaria/reproducao/visitas.js")>(), detalheVisita: mocks.detalheVisita, sugestoesVisita: mocks.sugestoes, confirmarAtividade: mocks.confirmar, tarefaParticipanteVisita: mocks.tarefaVisita }));
 vi.mock("../../services/pecuaria/reproducao/iatf.js", async original => ({ ...await original<typeof import("../../services/pecuaria/reproducao/iatf.js")>(), listarProgramacoes: mocks.programacoes, criarProgramacao: mocks.programar, iniciarParticipante: mocks.iniciar, reprogramarTarefa: mocks.reprogramar, executarTarefa: mocks.executar }));
 vi.mock("../../services/pecuaria/reproducao/planner.js", async original => ({ ...await original<typeof import("../../services/pecuaria/reproducao/planner.js")>(), consultarAgenda: mocks.agenda, previaGrupoPlanner: mocks.previaPlanner }));
 vi.mock("../../services/pecuaria/reproducao/emissoes-relatorios.js", async original => ({ ...await original<typeof import("../../services/pecuaria/reproducao/emissoes-relatorios.js")>(), criarEmissaoReprodutiva: mocks.emitir, obterEmissaoReprodutiva: mocks.obterEmissao }));
@@ -18,7 +25,7 @@ import { rebanhoRouter } from "./rebanho.js";
 import { PropriedadeError } from "../../services/propriedade.js";
 import { RebanhoError } from "../../services/pecuaria/rebanho/regras.js";
 
-const usuario = { id: 7, dono: false, areas: ["pecuaria"], flags: ["lancar"], abas: [] };
+const usuario: { id: number; dono: boolean; areas: string[]; flags: string[]; abas: string[] } = { id: 7, dono: false, areas: ["pecuaria"], flags: ["lancar"], abas: [] };
 const app = (u: typeof usuario | null = usuario) => new Hono().use("*", async (c, next) => { if (u) c.set("usuario" as never, u as never); await next(); }).use("*", exigeArea("pecuaria")).route("/", rebanhoRouter);
 const json = { "content-type": "application/json" };
 const base = { chave: uid(1), animalId: uid(2), propriedadeId: 2, data: "2026-10-01" };
@@ -32,6 +39,55 @@ beforeEach(() => {
 });
 
 describe("V4: autorização e exposição de custos", () => {
+  it("consulta e configura a previsão de parto por sítio com autorização e autoria", async () => {
+    const rota = "/reproducao/configuracao-previsao-parto";
+    const leitura = app({ ...usuario, flags: [] });
+    const padrao = { duracaoGestacaoDias: 283, idadeEmbriaoReferenciaDias: 7 };
+    configuracaoPrevisao.obter.mockResolvedValue(padrao);
+    const resposta = await leitura.request(rota);
+    expect(resposta.status).toBe(200);
+    expect(await resposta.json()).toEqual(padrao);
+    expect(configuracaoPrevisao.obter).toHaveBeenCalledWith(expect.anything(), 2);
+
+    const parametros = { duracaoGestacaoDias: 280, idadeEmbriaoReferenciaDias: 8 };
+    const escrita = (corpo: typeof parametros) => ({
+      method: "PUT", headers: json, body: JSON.stringify({ propriedadeId: 9, ...corpo }),
+    });
+    expect((await leitura.request(rota, escrita(parametros))).status).toBe(403);
+    const rejeicao = await app().request(rota, escrita({ ...parametros, idadeEmbriaoReferenciaDias: 280 }));
+    expect(rejeicao.status).toBe(422);
+    expect(await rejeicao.json()).toMatchObject({ campo: "idadeEmbriaoReferenciaDias" });
+    expect(configuracaoPrevisao.salvar).not.toHaveBeenCalled();
+
+    mocks.escrita.mockResolvedValueOnce(9);
+    configuracaoPrevisao.salvar.mockResolvedValueOnce(parametros);
+    expect((await app().request(rota, escrita(parametros))).status).toBe(200);
+    expect(mocks.escrita).toHaveBeenCalledWith(expect.anything(), 9);
+    expect(configuracaoPrevisao.salvar).toHaveBeenCalledWith(9, parametros, 7);
+  });
+
+  it("protege catálogo e prévia e aplica escopo e autoria", async () => {
+    const dados = { ...base, tipoExameId:uid(3), resultado:"NAO_AVALIADO", avaliacaoContextual:{catalogoId:uid(4),itens:[],condutas:[]} };
+    const cat = { chave:uid(1), propriedadeId:2, tipoExameId:uid(3), versaoEsperada:0, itens:[{codigo:"APTIDAO",rotulo:"Aptidão",tipo:"APTIDAO",contextos:["NOVILHA"]}], condutas:[] };
+    for (const [rota,corpo] of [["/reproducao/avaliacoes/contexto/catalogo",cat],["/reproducao/avaliacoes/contexto/previa",dados]] as const)
+      expect((await app({...usuario,flags:[]}).request(rota,{method:"POST",headers:json,body:JSON.stringify(corpo)})).status).toBe(403);
+    mocks.catalogo.mockResolvedValue({catalogo:null,sugeridos:[]});
+    expect((await app().request("/reproducao/avaliacoes/contexto/catalogo?contexto=NOVILHA")).status).toBe(200);
+    expect(mocks.catalogo).toHaveBeenCalledWith(2,"NOVILHA");
+    mocks.obterContexto.mockResolvedValue({id:uid(5)});
+    expect((await app().request(`/reproducao/avaliacoes/${uid(5)}/contexto`)).status).toBe(200);
+    expect(mocks.obterContexto).toHaveBeenCalledWith(uid(5),2);
+    mocks.criarCatalogo.mockResolvedValue({id:uid(4)});
+    expect((await app().request("/reproducao/avaliacoes/contexto/catalogo",{method:"POST",headers:json,body:JSON.stringify(cat)})).status).toBe(403);
+    expect((await app({...usuario,id:0,dono:true}).request("/reproducao/avaliacoes/contexto/catalogo",{method:"POST",headers:json,body:JSON.stringify(cat)})).status).toBe(403);
+    expect(mocks.criarCatalogo).not.toHaveBeenCalled();
+    expect((await app({...usuario,abas:["cadastros"]}).request("/reproducao/avaliacoes/contexto/catalogo",{method:"POST",headers:json,body:JSON.stringify(cat)})).status).toBe(201);
+    expect(mocks.criarCatalogo).toHaveBeenCalledWith(expect.objectContaining({propriedadeId:2}),7);
+    mocks.previaAvaliacao.mockResolvedValue({revisao:"a".repeat(64)});
+    expect((await app().request("/reproducao/avaliacoes/contexto/previa",{method:"POST",headers:json,body:JSON.stringify(dados)})).status).toBe(200);
+    expect(mocks.previaAvaliacao).toHaveBeenCalledWith(expect.objectContaining({propriedadeId:2}),7);
+  });
+
   it("exige sessão e área, inclusive nas consultas", async () => {
     expect((await app(null).request("/reproducao")).status).toBe(401);
     expect((await app({ ...usuario, areas: ["estoque"] }).request("/reproducao")).status).toBe(403);
@@ -227,4 +283,84 @@ it("consulta filas de aptidão no sítio autorizado, sem exigir lançamento e co
   expect(resposta.status).toBe(200);
   expect(mocks.manejoAptidao).toHaveBeenCalledWith(2, "2026-10-29");
   expect((await app().request("/reproducao/filas-aptidao?data=invalida")).status).toBe(422);
+});
+
+it.each([
+  ["lista", "/reproducao/programacoes", undefined],
+  ["detalhe", `/reproducao/programacoes/${uid(4)}`, uid(4)],
+  ["participações", `/reproducao/participacoes?animalId=${uid(2)}`, undefined],
+] as const)("%s protege referências financeiras do modelo e mantém dados operacionais", async (_nome, caminho, programacaoId) => {
+  const referencia = { servico: { valorUnitario: "123.45", unidade: "POR_ATENDIMENTO", origem: "Tabela", data: "2026-01-01" } };
+  const registro = { id: uid(4), propriedadeId: 2, protocolo: { id: uid(5), etapas: [{ nome: "Aplicação", planoAplicacao: { dose: "2", unidadeDose: "ML" }, referenciasCusto: referencia }] }, participantes: [{ animalId: uid(2), tarefas: [{ planejadoSnapshot: { etapa: { referenciasCusto: referencia, nome: "Dose" } }, realizadoSnapshot: { resultado: "POSITIVO", valorServicoAtribuido: "30" } }] }] };
+  mocks.programacoes.mockResolvedValue([registro]);
+  for (const [u, financeiro] of [[usuario, false], [usuarioFinanceiro, true]] as const) {
+    const resposta = await app(u).request(caminho);
+    expect(resposta.status).toBe(200);
+    const corpo = await resposta.json();
+    const item = programacaoId ? corpo : corpo[0];
+    expect(item).toMatchObject({ id: uid(4), protocolo: { etapas: [{ nome: "Aplicação", planoAplicacao: { dose: "2", unidadeDose: "ML" } }] }, participantes: [{ animalId: uid(2), tarefas: [{ planejadoSnapshot: { etapa: { nome: "Dose" } }, realizadoSnapshot: { resultado: "POSITIVO", valorServicoAtribuido: "30" } }] }] });
+    expect(JSON.stringify(item).includes("123.45")).toBe(financeiro);
+    expect("referenciasCusto" in item.protocolo.etapas[0]).toBe(financeiro);
+    expect("referenciasCusto" in item.participantes[0].tarefas[0].planejadoSnapshot.etapa).toBe(financeiro);
+  }
+  if (_nome === "participações") expect(mocks.programacoes).toHaveBeenCalledWith(2, undefined, uid(2));
+  else if (programacaoId) expect(mocks.programacoes).toHaveBeenCalledWith(2, programacaoId);
+  else expect(mocks.programacoes).toHaveBeenCalledWith(2);
+});
+
+it("protege o planejamento de tarefa reprodutiva na visita sem alterar a sanitária", async () => {
+  const tarefa = { id: uid(5), planejadoSnapshot: { etapa: { nome: "Aplicação", referenciasCusto: { servico: { valorUnitario: "123.45" } } } }, quantidade: "2" };
+  const caminho = `/visitas/${uid(1)}/participantes/${uid(2)}/tarefa`;
+  for (const origem of ["REPRODUTIVA", "SANITARIA"] as const) for (const [u, podeVer] of [[usuario, false], [usuarioFinanceiro, true]] as const) {
+    mocks.tarefaVisita.mockResolvedValue({ origem, tarefa });
+    const resposta = await app(u).request(caminho);
+    expect(resposta.status).toBe(200);
+    const corpo = await resposta.json();
+    expect(corpo.tarefa).toMatchObject({ id: uid(5), quantidade: "2", planejadoSnapshot: { etapa: { nome: "Aplicação" } } });
+    expect(JSON.stringify(corpo).includes("123.45")).toBe(origem === "SANITARIA" || podeVer);
+  }
+});
+
+it.each([
+  ["reprogramação", "reprogramacao", { propriedadeId: 2, previstaEm: "2026-10-01", motivo: "Agenda revisada pela equipe" }, mocks.reprogramar],
+  ["execução", "execucao", { chave: uid(1), propriedadeId: 2, realizadaEm: "2026-10-01", dados: {} }, mocks.executar],
+] as const)("%s de tarefa reprodutiva protege referência e preserva snapshot", async (_descricao, acao, entrada, servico) => {
+  servico.mockResolvedValue({ id: uid(4), planejadoSnapshot: { etapa: { nome: "IA", referenciasCusto: { servico: { valorUnitario: "123.45" } } } } });
+  for (const [u, financeiro] of [[usuario, false], [usuarioFinanceiro, true]] as const) {
+    const resposta = await app(u).request(`/reproducao/tarefas-iatf/${uid(4)}/${acao}`, { method: "POST", headers: json, body: JSON.stringify(entrada) });
+    expect(resposta.status).toBe(200);
+    const corpo = await resposta.json();
+    expect(corpo).toMatchObject({ id: uid(4), planejadoSnapshot: { etapa: { nome: "IA" } } });
+    expect(JSON.stringify(corpo).includes("123.45")).toBe(financeiro);
+  }
+});
+
+it("visita oculta apenas a referência do snapshot reprodutivo para quem não vê valores", async () => {
+  const referencia = { servico: { valorUnitario: "123.45" } };
+  const tarefaPlanejada = (origem: string) => ({ origem, tarefa: { planejadoSnapshot: { etapa: { nome: "Dose", referenciasCusto: referencia } } } });
+  mocks.detalheVisita.mockResolvedValue({ atividades: [{ participantes: [{ snapshot: { tarefaPlanejada: tarefaPlanejada("REPRODUTIVA") } }, { snapshot: { tarefaPlanejada: tarefaPlanejada("SANITARIA") } }] }] });
+  for (const [u, autorizado] of [[usuario, false], [usuarioFinanceiro, true]] as const) {
+    const resposta = await app(u).request(`/visitas/${uid(5)}`);
+    expect(resposta.status).toBe(200);
+    const itens = (await resposta.json()).atividades[0].participantes;
+    const repro = itens[0].snapshot.tarefaPlanejada.tarefa.planejadoSnapshot.etapa;
+    const sanitaria = itens[1].snapshot.tarefaPlanejada.tarefa.planejadoSnapshot.etapa;
+    expect(repro.nome).toBe("Dose");
+    expect("referenciasCusto" in repro).toBe(autorizado);
+    expect(sanitaria.referenciasCusto).toEqual(referencia);
+  }
+});
+
+it("sugestões da visita protegem versões e tarefas reprodutivas sem ocultar a parte sanitária", async () => {
+  const referencia = { servico: { valorUnitario: "123.45" } };
+  mocks.sugestoes.mockResolvedValue({ protocolosIatf: [{ etapas: [{ referenciasCusto: referencia }] }], tarefasIatf: [{ planejadoSnapshot: { etapa: { referenciasCusto: referencia, nome: "IA" } } }], protocolosSanitarios: [{ etapas: [{ referenciasCusto: referencia }] }] });
+  for (const [u, autorizado] of [[usuario, false], [usuarioFinanceiro, true]] as const) {
+    const resposta = await app(u).request("/visitas/sugestoes?data=2026-10-01");
+    expect(resposta.status).toBe(200);
+    const corpo = await resposta.json();
+    expect("referenciasCusto" in corpo.protocolosIatf[0].etapas[0]).toBe(autorizado);
+    expect("referenciasCusto" in corpo.tarefasIatf[0].planejadoSnapshot.etapa).toBe(autorizado);
+    expect(corpo.tarefasIatf[0].planejadoSnapshot.etapa.nome).toBe("IA");
+    expect(corpo.protocolosSanitarios[0].etapas[0].referenciasCusto).toEqual(referencia);
+  }
 });

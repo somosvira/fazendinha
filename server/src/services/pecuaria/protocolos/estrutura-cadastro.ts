@@ -1,3 +1,4 @@
+import { nomeExameApresentacao } from "../sanidade/nome-exame.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../../db.js";
 import { RebanhoError } from "../rebanho/regras.js";
@@ -5,9 +6,9 @@ import { consultaAcoesCadastroSchema } from "./cadastros.schemas.js";
 
 const procedimentoSelect = {
   id: true, nome: true, tipo: true, diaRelativo: true, unidadeIntervalo: true,
-  configuracao: true, dose: true, unidade: true, via: true, tipoAplicacaoNomeSnapshot: true,
+  configuracao: true, dose: true, unidade: true, via: true, tipoAplicacaoNomeSnapshot: true, tipoExameId: true,
   produto: { select: { nome: true } }, tipoExame: { select: { nome: true } },
-  material: { select: { produto: { select: { nome: true, unidade: true } } } },
+  material: { select: { nome: true, produto: { select: { nome: true, unidade: true } } } },
 } as const;
 type Procedimento = Prisma.EtapaProtocoloGetPayload<{ select: typeof procedimentoSelect }>;
 const objeto = (value: Prisma.JsonValue | undefined): Prisma.JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value : {};
@@ -20,19 +21,23 @@ export function apresentarProcedimentoCadastro(e: Procedimento) {
   const tipoTentativa = texto(c.tentativaTipo) ?? texto(tentativa.tipo);
   const procedimento = e.tipo === "APLICACAO" ? (c.subtipo === "INSERCAO_DISPOSITIVO" ? "Inserção de dispositivo" : "Aplicação de produto")
     : e.tipo === "RETIRADA" ? "Retirada de dispositivo"
-    : e.tipo === "TENTATIVA" ? (tipoTentativa === "TE" ? "Transferência de embrião" : tipoTentativa === "IA" ? "Inseminação artificial" : "Tentativa reprodutiva")
+    : e.tipo === "TENTATIVA" ? (tipoTentativa === "TE" ? "Transferência de embrião" : tipoTentativa === "IA" ? "Inseminação artificial" : tipoTentativa === "COBERTURA" ? "Cobertura observada" : "Tentativa reprodutiva")
     : e.tipo === "EXAME" || e.tipo === "AVALIACAO" ? "Exame / diagnóstico" : "Manejo cadastrado";
+  const nomeExame = texto(exame.nome) ?? e.tipoExame?.nome ?? null;
   return { id: e.id, nome: e.nome, procedimento,
+    ...(c.referenciaPrazoReconfirmacao === true ? { referenciaPrazoReconfirmacao: true as const } : {}),
+    ...(c.referenciaPrazoDiagnostico === true ? { referenciaPrazoDiagnostico: true as const } : {}),
     intervalo: typeof c.intervalo === "number" ? c.intervalo : e.diaRelativo,
     unidadeIntervalo: texto(c.unidade) ?? e.unidadeIntervalo,
     referencia: e.tipo === "APLICACAO" ? texto(produto.nome) ?? texto(produtoSnapshot.nome) ?? e.produto?.nome ?? null
-      : e.tipo === "EXAME" || e.tipo === "AVALIACAO" ? texto(exame.nome) ?? e.tipoExame?.nome ?? null
-      : e.tipo === "TENTATIVA" ? texto(material.produtoNome) ?? texto(material.nome) ?? texto(objeto(material.produto).nome) ?? e.material?.produto.nome ?? null : null,
-    definirMaterialNoAtendimento: e.tipo === "TENTATIVA" && !e.material && !Object.keys(tentativa).length,
+      : e.tipo === "EXAME" || e.tipo === "AVALIACAO" ? nomeExame ? nomeExameApresentacao(e.tipoExameId, nomeExame) : null
+      : e.tipo === "TENTATIVA" && tipoTentativa === "COBERTURA" ? "Reprodutor definido no atendimento"
+      : e.tipo === "TENTATIVA" ? texto(material.produtoNome) ?? texto(material.nome) ?? texto(objeto(material.produto).nome) ?? e.material?.produto?.nome ?? e.material?.nome ?? null : null,
+    definirMaterialNoAtendimento: e.tipo === "TENTATIVA" && tipoTentativa !== "COBERTURA" && !e.material && !Object.keys(tentativa).length,
     quantidade: e.tipo === "APLICACAO" ? texto(aplicacao.dose) ?? e.dose?.toString() ?? null
       : e.tipo === "TENTATIVA" && typeof tentativa.quantidade === "number" ? String(tentativa.quantidade) : null,
     unidadeQuantidade: e.tipo === "APLICACAO" ? texto(aplicacao.unidadeDose) ?? e.unidade
-      : e.tipo === "TENTATIVA" && Object.keys(tentativa).length ? texto(material.unidade) ?? e.material?.produto.unidade ?? null : null,
+      : e.tipo === "TENTATIVA" && Object.keys(tentativa).length ? texto(material.unidade) ?? e.material?.produto?.unidade ?? null : null,
     via: texto(aplicacao.via) ?? e.via ?? texto(produto.viaPadrao) ?? texto(produtoSnapshot.viaPadrao),
     orientacaoUso: texto(produto.orientacaoUso) ?? texto(produtoSnapshot.orientacaoUso),
   };

@@ -22,7 +22,7 @@
 .acessos-perfil-resumo > small { width: 100%; margin-left: 28px; color: var(--muted-foreground); font-size: 11px; }
 .acessos-editor button[aria-pressed] { border-radius: 8px; }
 .acessos-editor button[aria-pressed]:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
-.acessos-revogacao { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 20px; background: #fff8f6; color: var(--destructive); }
+.acessos-revogacao { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 20px; background: var(--card); color: var(--destructive); }
 .acessos-revogacao p { flex: 1; font-size: 13px; }
 .acessos-revogacao small { display: block; margin-top: 4px; font-size: 12px; color: var(--muted-foreground); }
 @media(max-width:1000px) { .acessos-layout { grid-template-columns: minmax(0,1fr); } .acessos-pessoas { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); } .acessos-pessoa { border-right: 1px solid var(--border); } }
@@ -43,3 +43,12 @@
  .acessos-status-filtros { gap: 4px; }
  :root [data-design-operacional] .acessos-status-filtros button { padding-inline: 10px; min-height: 44px; }
 }
+.acessos-equipe-titulo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-width: 0; }
+
+/* Cabeçalho do diretório: título e ação, cards da Visão geral, depois busca e situação numa linha. */
+.acessos-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.acessos-topo h2 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 18px; font-weight: 600; }
+.acessos-indicadores { --espaco-indicadores: 12px; margin-top: 16px; }
+.acessos-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 16px 0; }
+.acessos-barra .acessos-busca { flex: 1 1 280px; background: var(--card); }
+.acessos-barra .acessos-status-filtros { margin-top: 0; }

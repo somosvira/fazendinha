@@ -1,10 +1,11 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { useEffect, useState, type ReactNode } from "react";
 import { Milk, ShieldCheck, Search, SlidersHorizontal, ChartLine, Table2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AjudaCampo } from "@/components/Dica";
 import { useVisualizacaoConsulta } from "@/components/VisualizacaoConsulta";
-import { ErrorBox } from "../../../financeiro/financeiro-ui";
+import { ErrorBox, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { navegarPara } from "../../../router";
 import { SecaoGeralAnimal } from "../components/SecaoGeralAnimal";
 import { LactacaoIndividual, type LactacaoIndividualProps } from "../reproducao/LactacaoIndividual";
@@ -17,6 +18,7 @@ import { PeriodoProducao, VazioProducao } from "./ProducaoAnimalUI";
 import { AfericaoAnimalDetalhe } from "./AfericaoAnimalDetalhe";
 import type { DiaHistoricoProdutivo, ContextoCarenciaLeite } from "./historico-types";
 import "./historico-produtivo.css";
+import { SelectCampo } from "@/financeiro/SelectCampo";
 
 const situacaoDia = (d: DiaHistoricoProdutivo) => d.excluidoEm ? "Excluída" : d.totais.completa ? "Completa" : "Parcial";
 const normalizar = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -32,7 +34,7 @@ function ContextoCarencia({ contexto, animalId }: { contexto: ContextoCarenciaLe
       : `Prazo registrado até ${dataHoraSanitaria(prazo.ate)}${prazo.precisaoAproximada ? " (data aproximada)" : ""}.` : "Carência não informada.";
   }
   return <section id="carencia-producao-leite" aria-label="Carência do leite" className="producao-carencia-faixa">
-    <div><h3><ShieldCheck size={20} aria-hidden="true"/>Carência do leite<AjudaCampo rotulo="Sobre carência do leite" texto="Destino registrado separadamente; esta consulta não confirma descarte nem aptidão sanitária."/></h3><p>{texto}</p></div>
+    <div><h3><ShieldCheck size={20} aria-hidden="true"/>Carência do leite</h3><p>{texto}</p></div>
     <span>Referência: {dataSanitaria(contexto.dataReferencia)}</span>
     <Button variant="outline" onClick={() => navegarPara(`/pecuaria/rebanho/animais/${animalId}#sanidade`)}>Conferir Sanidade</Button>
   </section>;
@@ -41,8 +43,9 @@ export function HistoricoProdutivoLeite({ animalId, propriedadeId, recarregarTok
   animalId: string; propriedadeId: number | null; recarregarToken?: number;
   lactacao?: Omit<LactacaoIndividualProps, "animalId" | "recarregarToken" | "compor">;
 }) {
-  const visualizacao = useVisualizacaoConsulta("animalProducaoVisualizacao", "leite");
+  const visualizacao = useVisualizacaoConsulta("animalProducaoVisualizacao", "leite", "visual");
   const [periodo, setPeriodo] = useState(periodoProducao);
+  const [porPagina, setPorPagina] = useState(10);
   const [pagina, setPagina] = useState(1), [busca, setBusca] = useState(""), [situacao, setSituacao] = useState("todas"), [filtros, setFiltros] = useState(false);
   const [detalhe, setDetalhe] = useState<DiaHistoricoProdutivo | null>(null);
   const { dados, erro, carregando, tentarNovamente } = useHistoricoProdutivo(animalId, propriedadeId, periodo, recarregarToken);
@@ -52,8 +55,8 @@ export function HistoricoProdutivoLeite({ animalId, propriedadeId, recarregarTok
   const registros = dados?.itens.filter(d => normalizar(`${dataSanitaria(d.dataOperacional)} ${d.dataOperacional} ${situacaoDia(d)}`).includes(normalizar(busca.trim())) && (situacao === "todas" || situacaoDia(d) === situacao)) ?? [];
   const idsFiltrados = new Set(registros.map(d => d.participanteId));
   const pontos = resumo.pontos.filter(p => idsFiltrados.has(p.participanteId));
-  const paginaAtual = Math.min(pagina, Math.max(1, Math.ceil(registros.length / 10)));
-  const paginaItens = registros.slice((paginaAtual - 1) * 10, paginaAtual * 10);
+  const paginaAtual = Math.min(pagina, Math.max(1, Math.ceil(registros.length / porPagina)));
+  const paginaItens = registros.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina);
   const periodoPicker = <PeriodoProducao periodo={periodo} onChange={p => { setPeriodo(p); setPagina(1); }} rotulo="Período da produção"/>;
   const conteudo = <>
     <h3 className="producao-subtitulo">Aferições</h3>
@@ -71,20 +74,26 @@ export function HistoricoProdutivoLeite({ animalId, propriedadeId, recarregarTok
       {periodoPicker}<Button variant="outline" aria-expanded={filtros} onClick={() => setFiltros(v => !v)}><SlidersHorizontal size={16}/>Filtros{situacao !== "todas" && " · 1"}</Button>
       <div className="producao-alternador" role="group" aria-label="Apresentação das aferições"><Button variant={visualizacao.modo === "visual" ? "default" : "outline"} aria-pressed={visualizacao.modo === "visual"} onClick={() => visualizacao.mudar("visual")}><ChartLine size={16}/>Gráfico</Button><Button variant={visualizacao.modo === "tabela" ? "default" : "outline"} aria-pressed={visualizacao.modo === "tabela"} onClick={() => visualizacao.mudar("tabela")}><Table2 size={16}/>Tabela</Button></div>
     </div>
-    {filtros && <div className="producao-filtros"><label>Situação<select value={situacao} onChange={e => { setSituacao(e.target.value); setPagina(1); visualizacao.mudar("tabela"); }}><option value="todas">Todas</option><option value="Completa">Completas</option><option value="Parcial">Parciais</option><option value="Excluída">Excluídas</option></select></label><Button variant="outline" onClick={() => { setSituacao("todas"); setBusca(""); setPagina(1); }}>Limpar filtros</Button></div>}
+    {filtros && <div className="producao-filtros"><label>Situação<SelectCampo value={situacao} onValueChange={(valor) => { setSituacao(valor); setPagina(1); visualizacao.mudar("tabela"); }}><option value="todas">Todas</option><option value="Completa">Completas</option><option value="Parcial">Parciais</option><option value="Excluída">Excluídas</option></SelectCampo></label><Button variant="outline" onClick={() => { setSituacao("todas"); setBusca(""); setPagina(1); }}>Limpar filtros</Button></div>}
     {!carregando && !erro && dados && <>
-      {!registros.length ? <VazioProducao>{busca || situacao !== "todas" ? "Nenhuma aferição corresponde aos filtros" : <>Nenhuma aferição no período<AjudaCampo rotulo="Sobre ausência de aferições" texto="Sem registros não significa produção zero nem secagem."/></>}</VazioProducao>
+      {!registros.length ? <VazioProducao>{busca || situacao !== "todas" ? "Nenhuma aferição corresponde aos filtros" : <>Nenhuma aferição no período</>}</VazioProducao>
       : visualizacao.modo === "visual" ? pontos.length ? <EvolucaoProducaoIndividual pontos={pontos}/> : <VazioProducao>Nenhum volume conhecido para o gráfico. Consulte os registros na tabela.</VazioProducao>
-      : <><div className="producao-tabela" role="region" aria-label="Aferições do animal" tabIndex={0}><table><caption className="sr-only">Aferições do animal</caption><thead><tr><th scope="col">Data</th><th scope="col">Volume conhecido</th><th scope="col">DEL</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead><tbody>{paginaItens.map(d => <tr key={d.participanteId}><td><strong>{dataSanitaria(d.dataOperacional)}</strong></td><td>{formatarLitros(d.totais.litros)}</td><td>{d.del === null ? "Não informado" : `${d.del} dias`}</td><td><span className="producao-situacao">{situacaoDia(d)}</span></td><td><Button onClick={() => setDetalhe(d)}>Detalhes</Button></td></tr>)}</tbody></table></div>
-      <nav className="historico-produtivo-paginas" aria-label="Páginas do histórico produtivo"><span>{registros.length} {registros.length === 1 ? "registro" : "registros"} · página {paginaAtual} de {Math.max(1, Math.ceil(registros.length / 10))}</span>{registros.length > 10 && <><Button variant="outline" disabled={paginaAtual === 1} onClick={() => setPagina(paginaAtual - 1)}>Anterior</Button><Button variant="outline" disabled={paginaAtual * 10 >= registros.length} onClick={() => setPagina(paginaAtual + 1)}>Próxima</Button></>}</nav></>}
+      : <><TabelaFinanceira compacta rotulo="Aferições do animal" itens={paginaItens} chaveDe={d => d.participanteId} onAbrir={setDetalhe} colunas={[
+        { chave: "data", titulo: "Data", principal: true, celula: d => <strong>{dataSanitaria(d.dataOperacional)}</strong> },
+        { chave: "volume", titulo: "Volume conhecido", alinhamento: "direita", celula: d => formatarLitros(d.totais.litros) },
+        { chave: "del", titulo: "DEL", resumo: true, celula: d => d.del === null ? "DEL não informado" : `${d.del} dias` },
+        { chave: "situacao", titulo: "Situação", resumo: true, celula: d => <span className="producao-situacao">{situacaoDia(d)}</span> },
+        { chave: "acoes", titulo: "Ações", acoes: true, celula: d => <Button onClick={() => setDetalhe(d)}>Detalhes</Button> },
+      ]} />
+      <PaginacaoTerrano pagina={paginaAtual} totalPaginas={Math.max(1, Math.ceil(registros.length / porPagina))} total={registros.length} porPagina={porPagina} rotulo="Páginas do histórico produtivo" substantivo="registros" onPagina={setPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} /></>}
       <section className="producao-rotina"><h3>Controle individual</h3>
       <dl className="producao-ficha-rotina" role="group" aria-label="Rotina e cobertura do controle individual">
         {dados.controleIndividual && <>
-          <div><dt>Intervalo individual<AjudaCampo rotulo="Sobre o intervalo individual" texto="Controles extras são permitidos. Dias entre aferições não são estimados."/></dt><dd>A cada {dados.controleIndividual.quantidade} {dados.controleIndividual.unidade === "MESES" ? dados.controleIndividual.quantidade === 1 ? "mês" : "meses" : dados.controleIndividual.quantidade === 1 ? "dia" : "dias"}</dd></div>
-          <div><dt>Última aferição até {dataSanitaria(dados.periodo.fim)}<AjudaCampo rotulo="Sobre a última aferição da rotina" texto="Último controle individual conhecido até o fim do filtro, mesmo anterior ao início do período, sem participações excluídas."/></dt><dd>{dados.controleIndividual.ultimaAfericao ? dataSanitaria(dados.controleIndividual.ultimaAfericao) : "Não registrada"}</dd></div>
+          <div><dt>Intervalo individual</dt><dd>A cada {dados.controleIndividual.quantidade} {dados.controleIndividual.unidade === "MESES" ? dados.controleIndividual.quantidade === 1 ? "mês" : "meses" : dados.controleIndividual.quantidade === 1 ? "dia" : "dias"}</dd></div>
+          <div><dt>Última aferição até {dataSanitaria(dados.periodo.fim)}</dt><dd>{dados.controleIndividual.ultimaAfericao ? dataSanitaria(dados.controleIndividual.ultimaAfericao) : "Não registrada"}</dd></div>
           <div><dt>Próxima referência<AjudaCampo rotulo="Sobre a próxima referência" texto="Data de referência calculada pelo intervalo configurado a partir do último controle, sem criar aferição ou estimar litros."/></dt><dd>{dados.controleIndividual.proximaAfericao ? dataSanitaria(dados.controleIndividual.proximaAfericao) : "Aguarda a primeira aferição"}</dd></div>
         </>}
-        <div><dt>Dias com participação registrada<AjudaCampo rotulo="Sobre a cobertura do período" texto="Dias com participação ativa em todo o recorte, inclusive pendentes. Não certifica volume conhecido para todas as ordenhas."/></dt><dd>{dados.coberturaPeriodo.diasComRegistro} de {dados.coberturaPeriodo.diasCalendario} dias</dd></div>
+        <div><dt>Dias com participação registrada</dt><dd>{dados.coberturaPeriodo.diasComRegistro} de {dados.coberturaPeriodo.diasCalendario} dias</dd></div>
       </dl>
       </section><ContextoCarencia contexto={dados.carenciaLeite} animalId={animalId}/>
     </>}

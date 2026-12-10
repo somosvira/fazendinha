@@ -5,6 +5,8 @@ import type { Tab } from "../components/Shell";
 export type GrupoComando =
   | "Financeiro"
   | "Pecuária"
+  | "Gestão"
+  | "IA Terrano"
   | "Administração"
   | "Ações";
 
@@ -37,10 +39,14 @@ export interface ResultadoBusca {
 // Labels REAIS (mesmos do AppSidebar). O AppSidebar relabela "plano"→"Categorias";
 // replicamos aqui para o usuário achar pelos dois nomes.
 const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
+  { id: "assistente", tab: "assistente", label: "IA Terrano", grupo: "IA Terrano", caminho: "/assistente", sinonimos: ["assistente", "chat", "conversa", "inteligência artificial"], descricao: "Conversar sobre os dados e o uso do Terrano" },
+  { id: "assistente-radar", tab: "assistente", label: "Radar da fazenda", grupo: "IA Terrano", caminho: "/assistente?aba=radar", sinonimos: ["insights", "análise diária", "avisos"], descricao: "Análises e avisos das áreas autorizadas" },
+  { id: "metas", tab: "metas", label: "Metas da fazenda", grupo: "Gestão", caminho: "/metas", sinonimos: ["objetivos", "progresso", "indicadores"], descricao: "Acompanhar e cadastrar metas" },
   // — Financeiro (grupo "Visão & gestão" / abas do ABAS) —
   { id: "fin-dashboard", tab: "dashboard", label: "Visão geral", grupo: "Financeiro", sinonimos: ["dashboard", "painel", "início", "home", "executivo"], descricao: "Resultados, saldos e compromissos do período" },
   { id: "fin-gastos", tab: "gastos", label: "Compromissos", grupo: "Financeiro", sinonimos: ["gastos", "despesa", "despesas", "custo", "custos", "saída", "saídas", "lançamentos", "notas"], descricao: "Valores a pagar e a receber" },
   { id: "fin-lancar", tab: "lancar", label: "Operações", grupo: "Financeiro", sinonimos: ["lançar", "lançamento", "registrar", "entrada", "receita", "saída", "nova nota", "nova operação"], descricao: "Fatos de negócio e seus efeitos financeiros e físicos" },
+  { id: "fin-balanco", tab: "balanco", label: "Balanço", grupo: "Financeiro", sinonimos: ["resultado de caixa", "recebimentos", "pagamentos", "banco de referência"], descricao: "Recebido, pago e resultado de caixa no modo Gastos", exigeValores: true },
   { id: "fin-caixinha", tab: "caixinha", label: "Contas e extratos", grupo: "Financeiro", sinonimos: ["caixinha", "fundo fixo", "dinheiro", "troco", "caixa pequeno", "vale"], descricao: "Saldos e movimentos das contas" },
   // "fin-plano"/"fin-ia" removidos: abas Categorias e IA financeira ocultas até
   // terem backend real (ver data/acessos.ts).
@@ -88,8 +94,8 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
     ["configuracoes", "Configurações de produção", "tanques recipientes ordenha posições vigência"],
   ].map(([secao, label, termos]) => ({ id: `leite-${secao}`, tab: "pec-leite" as Tab, label, grupo: "Pecuária" as GrupoComando, caminho: `/pecuaria/leite?leiteSecao=${secao}`, sinonimos: termos.split(" ") })),
   ...[
-    ["ciclos", "Manejo reprodutivo", "tentativas avaliação gestação inseminação cobertura"],
-    ["programacoes", "Programações de protocolos", "iatf rodadas tarefas agenda"],
+    ["ciclos", "Manejo reprodutivo", "tentativas avaliação gestação inseminação cobertura diagnóstico DG"],
+    ["programacoes", "Programações de protocolos", "iatf rodadas tarefas agenda etapas automação atendimento coletivo"],
     ["partos", "Partos", "nascimentos crias aborto natimorto"],
     ["indicadores", "Indicadores reprodutivos", "fertilidade concepção iep"],
   ].map(([rotina, label, termos]) => ({ id: `repro-${rotina}`, tab: "pec-reproducao" as Tab, label, grupo: "Pecuária" as GrupoComando, caminho: `/pecuaria/reproducao?rotina=${rotina}`, sinonimos: termos.split(" ") })),
@@ -99,7 +105,9 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
   ].map(([aba, label, termos]) => ({ id: `sanidade-${aba}`, tab: "pec-sanidade" as Tab, label, grupo: "Pecuária" as GrupoComando, caminho: `/pecuaria/sanidade?aba=${aba}`, sinonimos: termos.split(" ") })),
   { id: "nutricao-receitas", tab: "pec-nutricao", label: "Receitas nutricionais", grupo: "Pecuária", caminho: "/pecuaria/nutricao?aba=receitas", sinonimos: ["dietas", "ingredientes", "ração"] },
   { id: "nutricao-fechamentos", tab: "pec-nutricao", label: "Fechamentos nutricionais", grupo: "Pecuária", caminho: "/pecuaria/nutricao?aba=fechamentos", sinonimos: ["consumo", "conferência", "nutrição"] },
+  { id: "config-estoque-fazenda", tab: "cadastros", label: "Estoque da fazenda", grupo: "Financeiro", caminho: "/financeiro/configuracoes?aba=modo#estoque-da-fazenda", sinonimos: ["controle de estoque", "estoque único", "saldo compartilhado", "estoque por sítio"] },
   ...[
+    ["modo", "Modo de operação financeira", "gastos contas banco referência pagamentos configuração"],
     ["parceiros", "Clientes e fornecedores", "parceiros documento contato"], ["categorias", "Categorias financeiras", "classificação plano de contas"],
     ["centros", "Centros de custo", "centro gerencial"], ["grupos", "Grupos de categorias", "grupo financeiro"], ["produtos", "Cadastro de produtos", "insumos"],
   ].map(([aba, label, termos]) => ({ id: `cadastro-${aba}`, tab: "cadastros" as Tab, label, grupo: "Financeiro" as GrupoComando, caminho: `/financeiro/configuracoes?aba=${aba}`, sinonimos: termos.split(" ") })),
@@ -109,11 +117,19 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
     ["genetica/material-genetico", "Material genético", "sêmen embriões doadoras touros genética"],
     ["sanidade/protocolos", "Protocolos sanitários", "modelos etapas versão"], ["sanidade/doencas", "Doenças", "sanidade diagnósticos"],
     ["sanidade/tipos-exame", "Tipos de exame", "formatos resultados sanidade"], ["sanidade/tipos-aplicacao", "Tipos de aplicação", "vacinas medicamentos sanidade"],
-    ["reproducao/politica", "Política reprodutiva", "reprodução elegibilidade"],
+    ["reproducao/protocolos", "Modelos de protocolos reprodutivos", "reprodução protocolos modelos IATF TETF etapas"],
+    ["reproducao/previsao-parto", "Previsão de parto", "configuração parâmetros duração gestação idade embrião transferência"],
+    ["reproducao/politica", "Política reprodutiva e acompanhamento", "reprodução aptidão idade peso PEV prazo diagnóstico reconfirmação"],
+    ["reproducao/avaliacao", "Campos e encaminhamentos da avaliação", "reprodução catálogo avaliação exame útero ovários conduta"],
+    ["reproducao/alertas", "Alertas operacionais da reprodução", "reprodução prazo atenção avaliação encaminhamento preparo"],
+    ["reproducao/regras-sanitarias", "Regras sanitárias e impactos em protocolos", "reprodução doença procedimento bloqueio retirada impacto"],
   ].map(([rota, label, termos]) => ({ id: `config-pec-${rota}`, tab: "config" as Tab, label, grupo: "Pecuária" as GrupoComando, caminho: `/configuracoes/pecuaria/${rota}`, sinonimos: termos.split(" ") })),
   { id: "acao-nova-operacao", tab: "lancar", label: "Nova operação", grupo: "Ações", acao: true, exigeLancamento: true, caminho: "/financeiro/operacoes/nova", sinonimos: ["registrar compra", "registrar venda", "lançar despesa"] },
   { id: "acao-nova-visita", tab: "pec-visitas", label: "Planejar visita", grupo: "Ações", acao: true, exigeLancamento: true, caminho: "/pecuaria/visitas/nova", sinonimos: ["nova visita", "veterinário"] },
 
+  { id: "tablet-registro", tab: "pec-sanidade", label: "Registrar aplicações no tablet", grupo: "Pecuária", caminho: "/pecuaria/sanidade/tablet", sinonimos: ["medicamentos", "tratamento", "vacas"] },
+  { id: "tablet-aprovacao", tab: "pec-sanidade", label: "Aprovação de aplicações do tablet", grupo: "Pecuária", caminho: "/pecuaria/sanidade/tablet/aprovacao", sinonimos: ["conferir", "pendentes"] },
+  { id: "tablet-templates", tab: "pec-sanidade", label: "Templates por doença no tablet", grupo: "Pecuária", caminho: "/pecuaria/sanidade/tablet/templates", sinonimos: ["modelo", "medicamentos"] },
 ];
 
 export const COMANDOS: Comando[] = comandosBase.map(c => ({ ...c,
@@ -203,4 +219,33 @@ export function buscar(comandos: Comando[], q: string): Comando[] {
   });
 
   return candidatos.slice(0, 24).map(({ c }) => c);
+}
+
+// ── Famílias de registros (mini abas da busca global) ───────────────────────
+// Agrupa os `tipo` devolvidos pelo servidor em famílias de leitura. A ordem é a
+// de exibição: o animal vem antes dos fatos e documentos ligados a ele.
+export const FAMILIAS_REGISTRO = ["Animais", "Reprodução", "Sanidade", "Leite", "Nutrição", "Financeiro", "Estoque", "Cadastros", "Administração", "Outros"] as const;
+export type FamiliaRegistro = typeof FAMILIAS_REGISTRO[number];
+const FAMILIA_POR_TIPO: Record<string, FamiliaRegistro> = {
+  animal: "Animais", lote: "Animais",
+  tentativa: "Reprodução", parto: "Reprodução", visita: "Reprodução",
+  ocorrencia: "Sanidade", aplicacao: "Sanidade", exame: "Sanidade",
+  "producao-leite": "Leite", "amostra-leite": "Leite", "coleta-leite": "Leite", "venda-leite": "Leite", "emissao-leite": "Leite", tanque: "Leite",
+  dieta: "Nutrição", "fechamento-nutricao": "Nutrição",
+  "transacao-avulsa": "Financeiro", operacao: "Financeiro", conta: "Financeiro", compromisso: "Financeiro", "relatorio-financeiro": "Financeiro", documento: "Financeiro", parceiro: "Financeiro",
+  produto: "Estoque", partida: "Estoque", "movimento-estoque": "Estoque",
+  categoria: "Cadastros", centro: "Cadastros", grupo: "Cadastros", protocolo: "Cadastros", genitor: "Cadastros", raca: "Cadastros",
+  "categoria-animal": "Cadastros", doenca: "Cadastros", "tipo-exame": "Cadastros", "tipo-aplicacao": "Cadastros", material: "Cadastros",
+  sitio: "Administração", usuario: "Administração",
+};
+/** Família de um registro; programações seguem a aba de destino (sanitária ou reprodutiva). */
+export function familiaDoRegistro(r: Pick<ResultadoBusca, "tipo" | "tab">): FamiliaRegistro {
+  if (r.tipo === "programacao") return r.tab === "pec-sanidade" ? "Sanidade" : "Reprodução";
+  return FAMILIA_POR_TIPO[r.tipo] ?? "Outros";
+}
+/** Registros agrupados por família, na ordem de FAMILIAS_REGISTRO, preservando a ordem do servidor dentro de cada uma. */
+export function agruparPorFamilia(itens: ResultadoBusca[]): { familia: FamiliaRegistro; itens: ResultadoBusca[] }[] {
+  const mapa = new Map<FamiliaRegistro, ResultadoBusca[]>();
+  for (const r of itens) { const f = familiaDoRegistro(r); mapa.set(f, [...(mapa.get(f) ?? []), r]); }
+  return FAMILIAS_REGISTRO.filter(f => mapa.has(f)).map(f => ({ familia: f, itens: mapa.get(f)! }));
 }

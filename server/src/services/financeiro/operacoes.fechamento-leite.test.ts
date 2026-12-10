@@ -8,6 +8,7 @@ const id = (n: number) =>
 it("executor financeiro fecha coletas prévias com recebível e nenhuma nova saída", async () => {
   const tx = {
     $executeRaw: vi.fn(),
+    propriedade: { findUnique: vi.fn(async () => ({ modoFinanceiro: "GASTOS", bancosReferencia: ["Banco Minas"] })) },
     periodoFinanceiro: { findUnique: vi.fn(async () => null) },
     parceiro: {
       findFirst: vi.fn(async () => ({ tipo: "CLIENTE", papeis: [] })),
@@ -24,7 +25,7 @@ it("executor financeiro fecha coletas prévias com recebível e nenhuma nova sa�
     },
     movimentoEstoque: { groupBy: vi.fn(async () => []), create: vi.fn() },
     compromissoFinanceiro: { create: vi.fn() },
-    transacaoFinanceira: { create: vi.fn() },
+    transacaoFinanceira: { create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({ id: id(9), ...data })) },
     auditoriaFinanceira: {
       findFirst: vi.fn(async () => null),
       create: vi.fn(),
@@ -91,4 +92,18 @@ it("executor financeiro fecha coletas prévias com recebível e nenhuma nova sa�
     ),
   ).rejects.toThrow(/retiradas existentes/);
   expect(tx.operacao.create).toHaveBeenCalledTimes(1);
+
+  await criarFechamentoPeriodoLeiteTx(
+    tx as unknown as Prisma.TransactionClient,
+    { ...input, financeiro: { condicao: "A_VISTA", bancoReferencia: "Banco Minas" } },
+    id(1),
+  );
+  const [{ data: transacao }] = tx.transacaoFinanceira.create.mock.calls[0];
+  expect(transacao).toMatchObject({ tipo: "RECEBIMENTO", semMovimentoConta: true, bancoReferencia: "Banco Minas" });
+  expect(transacao).not.toHaveProperty("movimentos");
+  expect(tx.compromissoFinanceiro.create).toHaveBeenLastCalledWith({ data: expect.objectContaining({
+    tipo: "RECEBER", status: "LIQUIDADO", parcelaImediata: true, numeroParcela: 1, totalParcelas: 1,
+    liquidacoes: { create: { transacaoId: id(9), valor: new Prisma.Decimal(625) } },
+  }) });
+  expect(tx.movimentoEstoque.create).not.toHaveBeenCalled();
 });

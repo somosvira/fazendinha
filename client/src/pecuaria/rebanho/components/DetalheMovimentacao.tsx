@@ -4,14 +4,14 @@
 // partir de uma linha de HistoricoMovimentacoes (Lotes · Histórico e DetalheLote).
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader } from "../../../components/Loading";
 import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
-import { Button, ErrorBox, Pill } from "../../../financeiro/financeiro-ui";
+import { Button, ErrorBox, Pill, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { buscarMovimentacao, RebanhoApiError } from "../api";
 import type { MovimentacaoDetalhe } from "../types";
 import { formatarDataBR } from "../lib/rotulos";
 import { navegarPara } from "../../../router";
 import { ConfirmarDesfazerMovimentacao } from "./ConfirmarDesfazerMovimentacao";
+import { EsqueletoFicha } from "../../../components/Esqueleto";
 
 function rotuloDestino(mov: MovimentacaoDetalhe): string {
   return mov.destino.lote ? `${mov.destino.lote.nome} (${mov.destino.propriedade.nome})` : mov.destino.propriedade.nome;
@@ -54,10 +54,10 @@ export function DetalheMovimentacao({ id, podeLancar = true, onFechar, onMudou }
     navegarPara(`/pecuaria/rebanho/animais/${animalId}`);
   };
 
-  return <DialogFinanceiro titulo="Movimentação" eyebrow="Rebanho" className="sm:max-w-3xl" onClose={onFechar}
+  return <DialogFinanceiro titulo="Movimentação" eyebrow="" className="sm:max-w-3xl" onClose={onFechar}
       rodape={<Button secondary onClick={onFechar}>Fechar</Button>}>
       <div className="p-5"><ErrorBox erro={erro} />
-      {carregando && !mov ? <Loader label="Carregando movimentação" /> : mov && <div className="grid gap-5">
+      {carregando && !mov ? <EsqueletoFicha label="Carregando movimentação" /> : mov && <div className="grid gap-5">
         <div className="rounded-xl border border-border p-4 text-sm">
           <div className="flex flex-wrap items-center gap-2">
             {mov.direcao && <Pill tone={mov.direcao === "ENTRADA" ? "green" : "amber"}>{mov.direcao === "ENTRADA" ? "Entrada" : "Saída"}</Pill>}
@@ -67,27 +67,17 @@ export function DetalheMovimentacao({ id, podeLancar = true, onFechar, onMudou }
           <p className="mt-2 break-words">{mov.origens.length ? mov.origens.join(", ") : "Origem não identificada"} → {rotuloDestino(mov)}</p>
           {mov.motivo && <p className="mt-1 break-words text-ink-3">Motivo: {mov.motivo}</p>}
           <p className="mt-1 text-sm text-ink-3">{mov.criadoPor ?? "Sistema"} · {formatarDataBR(mov.criadoEm)}</p>
-          {mov.desfeitaEm && <p className="mt-1 text-sm font-medium text-red-700">Desfeita em {formatarDataBR(mov.desfeitaEm)}{mov.desfeitaMotivo ? ` · ${mov.desfeitaMotivo}` : ""}</p>}
+          {mov.desfeitaEm && <p className="mt-1 text-sm font-medium text-destructive">Desfeita em {formatarDataBR(mov.desfeitaEm)}{mov.desfeitaMotivo ? ` · ${mov.desfeitaMotivo}` : ""}</p>}
           {podeLancar && mov.podeDesfazer && <div className="mt-3"><Button secondary onClick={() => setDesfazendo(true)}>Desfazer movimentação</Button></div>}
         </div>
 
         <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full text-left text-sm consulta-tabela">
-            <thead className="bg-[#f4f2e9] text-sm uppercase tracking-[.08em] text-ink-3">
-              <tr><th className="p-3 font-semibold">Animal</th><th className="p-3 font-semibold">Categoria</th><th className="p-3 font-semibold">Veio de</th><th className="p-3 font-semibold">Situação</th></tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {mov.animais.map((a) => {
-                const situacao = ROTULO_SITUACAO_ANIMAL[a.situacao] ?? { texto: a.situacao, tone: "neutral" as const };
-                return <tr key={a.animalId}>
-                  <td className="p-3"><button type="button" onClick={() => abrirAnimal(a.animalId)} className="break-words font-semibold text-mast hover:underline">{a.brinco}{a.nome ? ` · ${a.nome}` : ""}</button></td>
-                  <td className="p-3">{a.categoria?.nome ?? "Sem categoria"}</td>
-                  <td className="p-3">{a.origem ?? "—"}</td>
-                  <td className="p-3"><Pill tone={situacao.tone}>{situacao.texto}</Pill></td>
-                </tr>;
-              })}
-            </tbody>
-          </table>
+          <TabelaFinanceira compacta rotulo="Animais da movimentação" itens={mov.animais.map((a) => ({ a, situacao: ROTULO_SITUACAO_ANIMAL[a.situacao] ?? { texto: a.situacao, tone: "neutral" as const } }))} chaveDe={({ a }) => a.animalId} colunas={[
+    { chave: "animal", titulo: "Animal", principal: true, larguraMinima: 200, celula: ({ a }) => <><button type="button" onClick={() => abrirAnimal(a.animalId)} className="break-words font-semibold text-mast hover:underline">{a.brinco}{a.nome ? ` · ${a.nome}` : ""}</button></> },
+    { chave: "categoria", titulo: "Categoria", resumo: true, celula: ({ a }) => <>{a.categoria?.nome ?? "Sem categoria"}</> },
+    { chave: "origem", titulo: "Veio de", celula: ({ a }) => <>{a.origem ?? "—"}</> },
+    { chave: "situacao", titulo: "Situação", noTitulo: true, celula: ({ situacao }) => <><Pill tone={situacao.tone}>{situacao.texto}</Pill></> },
+  ]} />
         </div>
       </div>}
 

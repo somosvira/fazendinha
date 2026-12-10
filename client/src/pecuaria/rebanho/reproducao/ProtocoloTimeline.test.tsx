@@ -15,10 +15,20 @@ it("mostra atraso somente quando calendário e início efetivo são conhecidos",
 });
 it("preserva início e datas de cada participação sem data agregada", () => {
  const { rerender } = render(<ProtocoloTimeline participante={participante}/>);
- expect(screen.getByText("01/01/2020 · horário não informado")).toBeTruthy();
+ expect(screen.getByText("01/01/2020")).toBeTruthy();
  expect(screen.getByText("Atrasada")).toBeTruthy();
  rerender(<ProtocoloTimeline participante={{...participante,inicioEfetivo:"2020-03-01",tarefas:[{...tarefa,previstaEm:"2020-03-02",realizadaEm:"2020-03-03",precisaoRealizacao:"DIA"}]}}/>);
- expect(screen.queryByText("01/01/2020 · horário não informado")).toBeNull();
- expect(screen.getByText("01/03/2020 · horário não informado")).toBeTruthy();
- expect(screen.getByText("03/03/2020 · horário não informado")).toBeTruthy();
+ expect(screen.queryByText("01/01/2020")).toBeNull();
+ expect(screen.getByText("01/03/2020")).toBeTruthy();
+ expect(screen.getByText("03/03/2020")).toBeTruthy();
+});
+it("distingue os eventos reprodutivos pendentes de horário de referência desconhecido", () => {
+ const pendente = {...tarefa, previsaoPendente:true, planejadoSnapshot:{ etapa:{ nome:"DG", tipo:"AVALIACAO" as const, intervalo:0, unidade:"DIAS" as const, referenciaPrazoDiagnostico:true }, previstaEm:"2020-01-02", previsaoOriginal:"2020-01-02", inicioReferencia:"2020-01-01" }};
+ const {rerender} = render(<ProtocoloTimeline participante={{...participante,tarefas:[pendente]}}/>);
+ expect(screen.getByText("Aguardando tentativa")).toBeTruthy();
+ const reconfirmacao = {...pendente, planejadoSnapshot:{...pendente.planejadoSnapshot, etapa:{ ...pendente.planejadoSnapshot.etapa, nome:"Reconfirmação", referenciaPrazoDiagnostico:undefined, referenciaPrazoReconfirmacao:true }}};
+ rerender(<ProtocoloTimeline participante={{...participante,tarefas:[reconfirmacao]}}/>);
+ expect(screen.getByText("Aguardando primeiro DG positivo")).toBeTruthy();
+ rerender(<ProtocoloTimeline participante={{...participante,tarefas:[{...pendente,planejadoSnapshot:null}]}}/>);
+ expect(screen.getByText("Horário de referência desconhecido")).toBeTruthy();
 });

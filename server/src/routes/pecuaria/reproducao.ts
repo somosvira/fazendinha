@@ -1,3 +1,16 @@
+import {
+  configuracaoPrevisaoPartoSchema,
+  obterConfiguracaoPrevisaoPartoTx,
+  salvarConfiguracaoPrevisaoParto,
+} from "../../services/pecuaria/reproducao/previsao-parto.js";
+import { declararParto, listarPartosDeclarados, revisarPartoDeclarado, consultarNascimentosDaMaeTx } from "../../services/pecuaria/reproducao/maternidade.js";
+import { partoDeclaradoSchema } from "../../services/pecuaria/reproducao/maternidade.schemas.js";
+import { mascararReferenciasModelo } from "../../services/pecuaria/protocolos/mascarar-referencias.js";
+import { detalheErroProduto } from "../../services/estoque/produtos-catalogo.js";
+import { consultarIndicadoresConsolidado, emitirRelatorioPartosConsolidado } from "../../services/pecuaria/reproducao/indicadores-consolidado.js";
+import * as avaliacaoContextual from "../../services/pecuaria/reproducao/avaliacao-contextual.js";
+import { criarCatalogoAvaliacaoSchema } from "../../services/pecuaria/reproducao/avaliacao-contextual.schemas.js";
+import { automacoesAdesaoSchema, revisaoRetroativaSchema } from "../../services/pecuaria/protocolos/automacao.schemas.js";
 import { consultarManejoAptidao } from "../../services/pecuaria/reproducao/manejo-aptidao.js";
 import { encerramentoLactacaoSchema, manterPesoSecagemSchema, pesoSecagemSchema } from "../../services/pecuaria/reproducao/peso-secagem.schemas.js";
 import { manterPesoSecagem } from "../../services/pecuaria/reproducao/peso-secagem.js";
@@ -17,7 +30,7 @@ import { consultarIndicadoresReprodutivos } from "../../services/pecuaria/reprod
 import { emitirRelatorioPartos, periodoRelatorioPartosSchema } from "../../services/pecuaria/reproducao/relatorio-partos.js";
 import * as colostro from "../../services/pecuaria/reproducao/colostro.js";
 import { fornecimentoColostroSchema, correcaoColostroSchema } from "../../services/pecuaria/reproducao/colostro.schemas.js";
-import { correcaoPartoAmpliadaSchema } from "../../services/pecuaria/reproducao/partos.schemas.js";
+import { adicionarEscorePartoSchema, correcaoPartoAmpliadaSchema } from "../../services/pecuaria/reproducao/partos.schemas.js";
 import * as exames from "../../services/pecuaria/sanidade/exames.js";
 import { camposExameSchema } from "../../services/pecuaria/exames/formatos.js";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
@@ -25,8 +38,9 @@ import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
-import { getUsuario } from "../../middleware/permissao.js";
-import { podeConsultarCustosPecuaria, podeVerValoresFinanceiros } from "../../services/pecuaria/custos/permissoes.js";
+import { temPermissao } from "../../services/auth/papeis.js";
+import { exigeArea, exigePermissao, getUsuario } from "../../middleware/permissao.js";
+import { AtribuicaoFinanceiraNaoAutorizada, contemAlteracaoFinanceira, podeConsultarCustosPecuaria, podeVerValoresFinanceiros } from "../../services/pecuaria/custos/permissoes.js";
 import { PropriedadeError } from "../../services/propriedade.js";
 import { resolverEscopoEscrita, resolverEscopoLeitura } from "./escopo-custos.js";
 import { FinanceiroError } from "../../services/financeiro/regras.js";
@@ -35,6 +49,9 @@ import { conferirAnimalNoFato } from "../../services/pecuaria/fatos.js";
 import { conflitoTransacaoPecuaria } from "../../services/pecuaria/transacao.js";
 import * as s from "../../services/pecuaria/reproducao/schemas.js";
 import * as registros from "../../services/pecuaria/reproducao/registros.js";
+import { ConflitoSanitario } from "../../services/pecuaria/reproducao/alertas-sanitarios.js";
+import { consultarSituacaoSanitariaTentativa } from "../../services/pecuaria/reproducao/situacao-sanitaria.js";
+import { listarReprodutoresInternos } from "../../services/pecuaria/reproducao/reprodutores-internos.js";
 import * as correcoes from "../../services/pecuaria/reproducao/correcoes.js";
 import * as iatf from "../../services/pecuaria/reproducao/iatf.js";
 import { lactacaoHistoricaSchema, registrarLactacaoHistorica } from "../../services/pecuaria/reproducao/lactacoes.js";
@@ -64,7 +81,17 @@ export function apresentarV4<T>(c: Context, resultado: T): T {
     c.get("sitioCustosPecuaria") as number | null | undefined,
   );
 }
+function protegerReferenciasModelo<T>(c: Context, resultado: T): T {
+  return mascararReferenciasModelo(resultado, podeVerValoresFinanceiros(getUsuario(c)));
+}
+export function apresentarModeloV4<T>(c: Context, resultado: T): T {
+  return apresentarV4(c, protegerReferenciasModelo(c, resultado));
+}
 export function falhaV4(c: Context, e: unknown) {
+  if (e instanceof AtribuicaoFinanceiraNaoAutorizada)
+    return c.json({ error: e.message, code: "SEM_PERMISSAO" }, 403);
+  if (e instanceof ConflitoSanitario)
+    return c.json({ error: e.message, code: e.codigoSanitario, campo: e.campo }, 409);
   if (e instanceof ValorizacaoError) return c.json({ error: e.message, code: e.code }, e.code === "VALIDACAO" ? 422 : 409);
   if (e instanceof z.ZodError)
     return c.json(
@@ -77,7 +104,7 @@ export function falhaV4(c: Context, e: unknown) {
     );
   if (e instanceof RebanhoError || e instanceof FinanceiroError)
     return c.json(
-      { error: e.message, code: e.code, campo: e.campo },
+      { error: e.message, code: e.code, campo: e.campo, ...detalheErroProduto(e) },
       e.code === "NAO_ENCONTRADO" ? 404 : e.code === "VALIDACAO" ? 422 : 409,
     );
   if (e instanceof PropriedadeError)
@@ -118,23 +145,9 @@ export const protegerCustosV4: MiddlewareHandler = async (c, next) => {
     } catch {
       return next();
     }
-    const contemValor = (v: unknown): boolean =>
-      !!v &&
-      typeof v === "object" &&
-      (Array.isArray(v)
-        ? v.some(contemValor)
-        : Object.entries(v).some(
-            ([k, x]) =>
-              [
-                "valorServicoAtribuido",
-                "valorProdutoAtribuido",
-                "valorTotal",
-                "custoUnitario",
-              ].includes(k) || contemValor(x),
-          ));
     const u = getUsuario(c);
     if (
-      contemValor(corpo) &&
+      contemAlteracaoFinanceira(corpo) &&
       !podeVerValoresFinanceiros(u)
     )
       return c.json(
@@ -149,6 +162,62 @@ export const protegerCustosV4: MiddlewareHandler = async (c, next) => {
 };
 export const reproducaoRouter = new Hono()
   .use("*", protegerCustosV4)
+  .get("/configuracao-previsao-parto", async c => {
+    try {
+      const propriedadeId = s.sitio.parse(await resolverEscopoLeitura(c));
+      return c.json(await obterConfiguracaoPrevisaoPartoTx(prisma, propriedadeId));
+    } catch (e) { return falhaV4(c, e); }
+  })
+  .put("/configuracao-previsao-parto", validarV4(configuracaoPrevisaoPartoSchema), async c => {
+    try {
+      const { propriedadeId, ...parametros } = c.req.valid("json");
+      const sitio = await resolverEscopoEscrita(c, propriedadeId);
+      return c.json(await salvarConfiguracaoPrevisaoParto(sitio, parametros, usuarioV4(c)));
+    } catch (e) { return falhaV4(c, e); }
+  })
+  .get("/animais/:animalId/previsao-parto", async c => {
+    try {
+      return c.json(await registros.consultarPrevisaoAnimal(s.uuid.parse(c.req.param("animalId")), s.sitio.parse(await resolverEscopoLeitura(c)), s.data.parse(c.req.query("data"))));
+    } catch (e) { return falhaV4(c, e); }
+  })
+  .get("/previsao-por-tentativa", async c => {
+    try {
+      const { animalId, tentativaId, data } = z.object({ animalId: s.uuid, tentativaId: s.uuid, data: s.data }).parse(c.req.query());
+      return c.json(await registros.preverPartoPorTentativa(animalId, s.sitio.parse(await resolverEscopoLeitura(c)), tentativaId, data));
+    } catch (e) { return falhaV4(c, e); }
+  })
+  .get("/partos/contexto", async c => {
+    try {
+      const { animalId, data } = z.object({ animalId: s.uuid, data: z.string().date() }).parse(c.req.query());
+      return c.json(await registros.consultarVinculoParto(animalId, s.sitio.parse(await resolverEscopoLeitura(c)), data));
+    } catch (e) { return falhaV4(c, e); }
+  })
+  .get("/maternidade/:animalId/nascimentos", async c => {
+    try {
+      const nascimento = z.string().date().parse(c.req.query("nascimento"));
+      return c.json(await consultarNascimentosDaMaeTx(prisma, s.uuid.parse(c.req.param("animalId")), s.sitio.parse(await resolverEscopoLeitura(c)), nascimento));
+    } catch (e) { return falhaV4(c, e); }
+  })
+  .get("/maternidade/:animalId", async c => {
+    try {
+      return c.json(await listarPartosDeclarados(s.uuid.parse(c.req.param("animalId")), await resolverEscopoLeitura(c)));
+    } catch (e) { return falhaV4(c, e); }
+  })
+  .post("/maternidade/:animalId", validarV4(partoDeclaradoSchema.extend({ propriedadeId: s.sitio })), async c => {
+    try {
+      const { propriedadeId, ...parto } = c.req.valid("json");
+      return c.json(await declararParto(s.uuid.parse(c.req.param("animalId")), await resolverEscopoEscrita(c, propriedadeId), parto, usuarioV4(c)), 201);
+    } catch (e) { return falhaV4(c, e); }
+  })
+  .patch("/maternidade/:animalId", validarV4(partoDeclaradoSchema.extend({
+    propriedadeId: s.sitio, versao: z.number().int().positive(), motivo: z.string().trim().min(5).max(500),
+  })), async c => {
+    try {
+      const { propriedadeId, versao, motivo, ...parto } = c.req.valid("json");
+      return c.json(await revisarPartoDeclarado(s.uuid.parse(c.req.param("animalId")),
+        await resolverEscopoEscrita(c, propriedadeId), parto, usuarioV4(c), { versao, motivo }));
+    } catch (e) { return falhaV4(c, e); }
+  })
   .get("/partos/:id", async c => { try { return c.json(apresentarV4(c, await obterPartoOperacional(s.uuid.parse(c.req.param("id")), s.sitio.parse(await resolverEscopoLeitura(c))))); } catch(e) { return falhaV4(c,e); } })
   .get("/biblioteca",c=>{try{return c.json(listarBibliotecaReprodutiva(z.string().max(200).parse(c.req.query("busca")??"")));}catch(e){return falhaV4(c,e);}})
   .post("/biblioteca/:id/copiar",validarV4(copiarReferenciaSchema),async c=>{try{const b=c.req.valid("json");return c.json(await copiarReferenciaReprodutiva(c.req.param("id"),{...b,propriedadeId:await resolverEscopoEscrita(c,b.propriedadeId)},usuarioV4(c)),201);}catch(e){return falhaV4(c,e);}})
@@ -157,6 +226,8 @@ export const reproducaoRouter = new Hono()
   .get("/acompanhamento",async c=>{try{const {propriedadeId:_sitio,...consulta}=c.req.query();return c.json(await acompanhamento.listarAcompanhamentosPaginados(s.sitio.parse(await resolverEscopoLeitura(c)),consulta));}catch(e){return falhaV4(c,e);}})
   .post("/acompanhamento/adocao/previa",validarV4(acompanhamentoSchemas.previaAdocaoAcompanhamentoSchema),async c=>{try{const b=c.req.valid("json");return c.json(await acompanhamento.previaAdocaoAcompanhamento({...b,propriedadeId:await resolverEscopoEscrita(c,b.propriedadeId)}));}catch(e){return falhaV4(c,e);}})
   .post("/acompanhamento/adocao",validarV4(acompanhamentoSchemas.adotarAcompanhamentoSchema),async c=>{try{const b=c.req.valid("json");return c.json(await acompanhamento.adotarAcompanhamento({...b,propriedadeId:await resolverEscopoEscrita(c,b.propriedadeId)},usuarioV4(c)));}catch(e){return falhaV4(c,e);}})
+  .post("/acompanhamento/prazos/previa",validarV4(acompanhamentoSchemas.previaRevisaoPrazosSchema),async c=>{try{const b=c.req.valid("json");return c.json(await acompanhamento.previaRevisaoPrazos({...b,propriedadeId:await resolverEscopoEscrita(c,b.propriedadeId)}));}catch(e){return falhaV4(c,e);}})
+  .post("/acompanhamento/prazos/revisao",validarV4(acompanhamentoSchemas.revisarPrazosSchema),async c=>{try{const b=c.req.valid("json");const ator=usuarioV4(c);if(!ator)return c.json({error:"Sessão de usuário necessária para revisar prazos",code:"SEM_PERMISSAO"},403);return c.json(await acompanhamento.revisarPrazos({...b,propriedadeId:await resolverEscopoEscrita(c,b.propriedadeId)},ator));}catch(e){return falhaV4(c,e);}})
   .get("/colostro", async (c) => {
     try {
       const criaId = s.uuid.parse(c.req.query("criaId"));
@@ -303,6 +374,44 @@ export const reproducaoRouter = new Hono()
       return falhaV4(c, e);
     }
   })
+  .get("/tentativas/situacao-sanitaria", exigeArea("pecuaria"), exigePermissao("lancar"), async (c) => {
+    c.header("Cache-Control", "no-store");
+    try {
+      const entrada = s.situacaoSanitariaTentativaSchema.parse(c.req.query());
+      const resultado = await consultarSituacaoSanitariaTentativa(entrada, usuarioV4(c) !== null);
+      return c.json(resultado);
+    } catch (e) {
+      return falhaV4(c, e);
+    }
+  })
+  .get("/tentativas/reprodutores-internos", exigeArea("pecuaria"), exigePermissao("lancar"), async (c) => {
+    c.header("Cache-Control", "no-store");
+    try {
+      const entrada = s.reprodutoresInternosQuerySchema.parse(c.req.query());
+      return c.json(await listarReprodutoresInternos(entrada));
+    } catch (e) {
+      return falhaV4(c, e);
+    }
+  })
+  .get("/avaliacoes/contexto/catalogo", async c => {
+    try {
+      const propriedadeId = s.sitio.parse(await resolverEscopoLeitura(c));
+      const contexto = z.enum(["NOVILHA", "APOS_TENTATIVA", "GESTACAO_CONHECIDA", "OUTRO"]).optional().parse(c.req.query("contexto"));
+      return c.json(await avaliacaoContextual.catalogoAvaliacao(propriedadeId, contexto));
+    } catch (e) { return falhaV4(c, e); }
+  })
+  .get("/avaliacoes/:id/contexto", async c => {
+    try { return c.json(await avaliacaoContextual.obterAvaliacaoContextual(s.uuid.parse(c.req.param("id")), s.sitio.parse(await resolverEscopoLeitura(c)))); }
+    catch (e) { return falhaV4(c, e); }
+  })
+  .post("/avaliacoes/contexto/catalogo", validarV4(criarCatalogoAvaliacaoSchema), async c => {
+    try { const usuario = getUsuario(c); if (!usuario || usuario.id < 1 || !temPermissao(usuario, "lancar") || (!usuario.dono && !usuario.abas.includes("cadastros"))) return c.json({ error: "Gerenciar catálogo exige sessão de usuário, cadastro e permissão para lançar", code: "SEM_PERMISSAO" }, 403); const b = c.req.valid("json"); return c.json(await avaliacaoContextual.criarCatalogoAvaliacao({ ...b, propriedadeId: await resolverEscopoEscrita(c, b.propriedadeId) }, usuarioV4(c)), 201); }
+    catch (e) { return falhaV4(c, e); }
+  })
+  .post("/avaliacoes/contexto/previa", validarV4(s.avaliacaoSchema), async c => {
+    try { const b = c.req.valid("json"); return c.json(await registros.previaAvaliacaoContextual({ ...b, propriedadeId: await resolverEscopoEscrita(c, b.propriedadeId) }, usuarioV4(c))); }
+    catch (e) { return falhaV4(c, e); }
+  })
   .post("/avaliacoes", validarV4(s.avaliacaoSchema), async (c) => {
     try {
       const b = c.req.valid("json");
@@ -406,7 +515,7 @@ export const reproducaoRouter = new Hono()
     try {
       await resolverEscopoLeitura(c);
       return c.json(
-        apresentarV4(
+        apresentarModeloV4(
           c,
           await iatf.listarProtocolos(),
         ),
@@ -418,8 +527,9 @@ export const reproducaoRouter = new Hono()
   .post("/protocolos", validarV4(s.protocoloSchema), async (c) => {
     try {
       await resolverEscopoLeitura(c);
+      if (!podeVerValoresFinanceiros(getUsuario(c)) && c.req.valid("json").etapas.some(e => e.referenciasCusto)) return c.json({ error: "Permissão financeira para editar valores necessária", code: "SEM_PERMISSAO" }, 403);
       return c.json(
-        await iatf.criarProtocolo(c.req.valid("json"), usuarioV4(c)),
+        apresentarModeloV4(c, await iatf.criarProtocolo(c.req.valid("json"), usuarioV4(c))),
         201,
       );
     } catch (e) {
@@ -427,11 +537,11 @@ export const reproducaoRouter = new Hono()
     }
   })
   .patch("/protocolos/:id", validarV4(s.protocoloSchema), async c => {
-    try { await resolverEscopoLeitura(c); return c.json(await iatf.editarProtocolo(z.string().uuid().parse(c.req.param("id")), c.req.valid("json"), usuarioV4(c))); }
+    try { await resolverEscopoLeitura(c); if (!podeVerValoresFinanceiros(getUsuario(c)) && c.req.valid("json").etapas.some(e => e.referenciasCusto)) return c.json({ error: "Permissão financeira para editar valores necessária", code: "SEM_PERMISSAO" }, 403); return c.json(apresentarModeloV4(c, await iatf.editarProtocolo(z.string().uuid().parse(c.req.param("id")), c.req.valid("json"), usuarioV4(c), podeVerValoresFinanceiros(getUsuario(c))))); }
     catch (e) { return falhaV4(c, e); }
   })
   .post("/protocolos/:id/publicar", async c => {
-    try { await resolverEscopoLeitura(c); return c.json(await iatf.publicarProtocolo(z.string().uuid().parse(c.req.param("id")), usuarioV4(c))); }
+    try { await resolverEscopoLeitura(c); return c.json(apresentarModeloV4(c, await iatf.publicarProtocolo(z.string().uuid().parse(c.req.param("id")), usuarioV4(c)))); }
     catch (e) { return falhaV4(c, e); }
   })
   .post("/protocolos/:id/inativar", async c => {
@@ -442,13 +552,13 @@ export const reproducaoRouter = new Hono()
     try {
       const animalId = z.string().uuid().parse(c.req.query("animalId"));
       const propriedadeId = await resolverEscopoLeitura(c);
-      return c.json(apresentarV4(c, await iatf.listarProgramacoes(propriedadeId, undefined, animalId)));
+      return c.json(apresentarModeloV4(c, await iatf.listarProgramacoes(propriedadeId, undefined, animalId)));
     } catch (e) { return falhaV4(c, e); }
   })
   .get("/programacoes", async (c) => {
     try {
       return c.json(
-        apresentarV4(
+        apresentarModeloV4(
           c,
           await iatf.listarProgramacoes(await resolverEscopoLeitura(c)),
         ),
@@ -470,7 +580,7 @@ export const reproducaoRouter = new Hono()
           "NAO_ENCONTRADO",
           "Programação não encontrada neste sítio",
         );
-      return c.json(apresentarV4(c, item));
+      return c.json(apresentarModeloV4(c, item));
     } catch (e) {
       return falhaV4(c, e);
     }
@@ -478,6 +588,7 @@ export const reproducaoRouter = new Hono()
   .post("/programacoes", validarV4(s.programacaoSchema), async (c) => {
     try {
       const b = c.req.valid("json");
+      if (b.automacoes?.some(i => i.dados.valorServicoAtribuido != null) && !podeVerValoresFinanceiros(getUsuario(c) ?? null)) return c.json({ error: "Permissão financeira para editar valores necessária", code: "SEM_PERMISSAO" }, 403);
       return c.json(
         await iatf.criarProgramacao(
           {
@@ -554,13 +665,13 @@ export const reproducaoRouter = new Hono()
       try {
         const b = c.req.valid("json");
         return c.json(
-          await iatf.reprogramarTarefa(
+          protegerReferenciasModelo(c, await iatf.reprogramarTarefa(
             c.req.param("id"),
             await resolverEscopoEscrita(c, b.propriedadeId),
             b.previstaEm,
             b.motivo,
             usuarioV4(c),
-          ),
+          )),
         );
       } catch (e) {
         return falhaV4(c, e);
@@ -571,7 +682,7 @@ export const reproducaoRouter = new Hono()
     try {
       const b = c.req.valid("json");
       return c.json(
-        apresentarV4(
+        apresentarModeloV4(
           c,
           await iatf.executarTarefa(
             c.req.param("id"),
@@ -652,6 +763,7 @@ reproducaoRouter.post(
       .object({
         propriedadeId: s.sitio,
         previsaoParto: s.data.nullable(),
+        previsaoAnteriorConferida: s.data.nullish(),
         motivo: s.motivo,
         origem: z
           .enum(["INFORMADA", "AVALIACAO", "CORRECAO"])
@@ -670,6 +782,7 @@ reproducaoRouter.post(
           b.motivo,
           b.origem,
           usuarioV4(c),
+          b.previsaoAnteriorConferida,
         ),
       );
     } catch (e) {
@@ -740,6 +853,7 @@ reproducaoRouter.post(
       .object({
         propriedadeId: s.sitio,
         chave: s.uuid,
+        automacoes: automacoesAdesaoSchema.optional(), revisaoRetroativa: revisaoRetroativaSchema.optional(),
         cienciaSanitaria: z.boolean().optional(),
         animais: z
           .array(
@@ -758,6 +872,7 @@ reproducaoRouter.post(
   async (c) => {
     try {
       const b = c.req.valid("json");
+      if (b.automacoes?.some(i => i.dados.valorServicoAtribuido != null) && !podeVerValoresFinanceiros(getUsuario(c) ?? null)) return c.json({ error: "Permissão financeira para editar valores necessária", code: "SEM_PERMISSAO" }, 403);
       return c.json(
         await iatf.adicionarParticipantes(
           c.req.param("id"),
@@ -774,6 +889,14 @@ reproducaoRouter.post(
     }
   },
 );
+reproducaoRouter.post("/partos/:id/escore", validarV4(adicionarEscorePartoSchema), async c => {
+  try {
+    const b = c.req.valid("json");
+    const ator = usuarioV4(c);
+    if (!ator) return c.json({ error: "Sessão de usuário necessária para registrar escore", code: "SEM_PERMISSAO" }, 403);
+    return c.json(apresentarV4(c, await registros.adicionarEscoreParto(s.uuid.parse(c.req.param("id")), { ...b, propriedadeId: await resolverEscopoEscrita(c, b.propriedadeId) }, ator)), 201);
+  } catch (e) { return falhaV4(c, e); }
+});
 reproducaoRouter.post(
   "/partos/:id/correcao",
   validarV4(correcaoPartoAmpliadaSchema),
@@ -862,7 +985,7 @@ reproducaoRouter.get("/alertas-sanitarios", async c => {
 });
 
 reproducaoRouter.post("/tarefas-iatf/:id/regularizacao",validarV4(s.regularizacaoSchema),async c=>{
-  try{const b=c.req.valid("json");return c.json(apresentarV4(c,await iatf.regularizarTarefa(c.req.param("id"),{...b,propriedadeId:await resolverEscopoEscrita(c,b.propriedadeId)},usuarioV4(c))));}catch(e){return falhaV4(c,e);}
+  try{const b=c.req.valid("json");return c.json(apresentarModeloV4(c,await iatf.regularizarTarefa(c.req.param("id"),{...b,propriedadeId:await resolverEscopoEscrita(c,b.propriedadeId)},usuarioV4(c))));}catch(e){return falhaV4(c,e);}
 });
 
 reproducaoRouter.get("/tarefas-iatf/:id/substitutos", async c => {
@@ -904,13 +1027,18 @@ reproducaoRouter.get("/animais/:id/elegibilidade", async c => {
   catch(e) { return falhaV4(c,e); }
 });
 reproducaoRouter.get("/indicadores", async c => {
-  try { const b=consultaIndicadoresSchema.parse({ ...c.req.query(), propriedadeId: await resolverEscopoLeitura(c) });
+  try { const escopo=await resolverEscopoLeitura(c);
+    // Consolidado: contagens somadas por sítio e taxas recalculadas.
+    if(escopo===null){ const { propriedadeId: _ignorado, ...query } = c.req.query(); return c.json(await consultarIndicadoresConsolidado(query)); }
+    const b=consultaIndicadoresSchema.parse({ ...c.req.query(), propriedadeId: escopo });
     return c.json(await consultarIndicadoresReprodutivos(b)); }
   catch(e) { return falhaV4(c,e); }
 });
 reproducaoRouter.get("/relatorios/partos", async c => {
   try { const b=periodoRelatorioPartosSchema.parse({inicio:c.req.query("inicio"),fim:c.req.query("fim")});
-    return c.json(await emitirRelatorioPartos({ ...b, propriedadeId:s.sitio.parse(await resolverEscopoLeitura(c)) })); }
+    const escopo=await resolverEscopoLeitura(c);
+    // Consolidado: partos de todos os sítios ativos, com o sítio de cada linha.
+    return c.json(escopo===null ? await emitirRelatorioPartosConsolidado(b) : await emitirRelatorioPartos({ ...b, propriedadeId:s.sitio.parse(escopo) })); }
   catch(e) { return falhaV4(c,e); }
 });
 reproducaoRouter.get("/relatorios/emissoes", async c => {

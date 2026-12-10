@@ -16,11 +16,14 @@ import { ASSISTENTE_ATIVO } from "./featureFlags";
 // Fonte única dos caminhos canônicos; Record<Tab, string> obriga toda aba nova
 // a declarar sua URL e permite validar subrotas sem listas paralelas.
 const PATH_BY_TAB: Record<Tab, string> = {
+  metas: "/metas",
+  assistente: "/assistente",
   gerencial: "/gerencial",
   dashboard: "/financeiro",
   gastos: "/financeiro/compromissos",
   lancar: "/financeiro/operacoes",
   caixinha: "/financeiro/contas",
+  balanco: "/financeiro/balanco",
   plano: "/financeiro/configuracoes/categorias",
   ia: "/ia",
   relatorio: "/financeiro/relatorios",
@@ -67,6 +70,7 @@ export const DEFAULT_TAB: Tab = "dashboard";
 export function normalizarRotaPecuaria(caminho: string): string {
   const url = new URL(caminho, "https://terrano.internal");
   const path = url.pathname.replace(/\/$/, "").toLowerCase();
+  if (path === "/assistente" && url.searchParams.get("aba") === "metas") { url.pathname = "/metas"; url.searchParams.delete("aba"); }
   if (path === "/pecuaria/reproducao" && url.searchParams.get("rotina") === "configuracao") {
     url.pathname = "/configuracoes/pecuaria/reproducao/politica";
     url.searchParams.delete("rotina");
@@ -136,7 +140,15 @@ export function urlEtapaVisita(id: string, etapa: EtapaVisita, opcoes: { grupo?:
 
 /** Atualiza a URL e notifica o roteador leve da aplicação. */
 export function navegarPara(pathname: string): void {
+  const anterior = window.location.pathname;
   window.history.pushState(null, "", normalizarRotaPecuaria(pathname));
+  // Outra tela começa no topo: sem isso ela herdava a rolagem da anterior e abria com o
+  // cabeçalho fora de vista. Filtros na mesma tela e âncoras (#) mantêm a posição; o
+  // voltar do navegador segue a restauração dele.
+  if (window.location.pathname !== anterior && !window.location.hash) {
+    const raiz = document.scrollingElement ?? document.documentElement;
+    raiz.scrollTop = 0;
+  }
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 

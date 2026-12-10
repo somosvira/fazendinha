@@ -1,0 +1,16 @@
+.produto-segmentos > button {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 2.5rem;
+  padding-block: 0.25rem;
+  white-space: normal;
+}
+
+.produto-segmentos > button[data-state="on"] {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.produto-segmentos[aria-invalid="true"] > button {
+  border-color: var(--destructive);
+}

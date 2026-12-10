@@ -1,5 +1,9 @@
+import { limparCachePendenteContexto } from "./cacheCadastroAnimal";
+import { useColunaSitio } from "../components/colunaSitio";
 import { useOrdenacaoTabela } from "./OrdenarConsulta";
 import "./compromissos-consulta.css";
+import "./dashboard-grid.css";
+import { IndicadorFinanceiro } from "./DashboardResumo";
 import { useFiltrosTabelaLocal } from "./useFiltrosTabelaLocal";
 import { useRascunhoConsulta } from "./useRascunhoConsulta";
 import { filtrosDasColunas, type CampoConsulta } from "./FiltroColunaConsulta";
@@ -18,7 +22,8 @@ import { useCallback, useEffect, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, CalendarDays, CircleAlert, Search, X } from "lucide-react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { descartarRascunhoOperacao, listarCompromissos, obterConfiguracoesFinanceiras, obterRascunhoOperacao, type Compromisso, type ConfiguracoesFinanceiras } from "./novo-api";
-import { brl, Button, dataBR, Empty, ErrorBox, mesAtual, Metric, PageHeader, PaginaCarregando, PaginaFinanceira, Panel, StatusPill, Paginacao, TabelaFinanceira } from "./financeiro-ui";
+import { brl, Button, dataBR, Empty, ErrorBox, mesAtual, PageHeader, PaginaCarregando, PaginaFinanceira, Panel, Pill, StatusPill, Paginacao, TabelaFinanceira, type LinhaMovel } from "./financeiro-ui";
+import { getHojeISO } from "../lib/hoje";
 import type { Tab } from "../components/Shell";
 import { abrirRotaNovaOperacao } from "../router";
 import { tituloCompromisso } from "./lib/compromissos";
@@ -28,6 +33,7 @@ import { LiquidarCompromissoModal } from "./LiquidarCompromissoModal";
 import { deCentavos, paraCentavos } from "./lib/parcelas";
 import { ParceiroOperacao } from "./ContextoOperacao";
 import { codigoOperacao } from "../estoque/navegacao";
+import { ICONES_TABELA } from "@/components/iconesTabela";
 
 const SITUACOES_COMPROMISSO = ["PENDENTE", "PARCIAL", "LIQUIDADO", "CANCELADO"];
 function criteriosIniciaisCompromissos() {
@@ -38,6 +44,35 @@ function criteriosIniciaisCompromissos() {
     tipos: situacao === "todos" ? [] : [situacao === "receber" ? "RECEBER" : "PAGAR"],
     status: status === "todos" || (!status && situacao === "todos") ? [] : status ? status.split(",").filter(s => SITUACOES_COMPROMISSO.includes(s)) : ["PENDENTE", "PARCIAL"],
     vencidos: query.get("vencidos") === "1",
+  };
+}
+
+/** Data curta do selo no celular: dia/mês no ano corrente, com o ano nos demais. */
+function dataSelo(iso: string) {
+  const data = dataBR(iso);
+  return iso.slice(0, 4) === getHojeISO().slice(0, 4) ? data.slice(0, 5) : data;
+}
+
+/** Vencimento e situação num selo só, para a linha compacta do celular. */
+function SeloCompromisso({ compromisso: c }: { compromisso: Compromisso }) {
+  if (!["PENDENTE", "PARCIAL"].includes(c.status)) return <StatusPill status={c.status} />;
+  const prazo = `${c.vencido ? "vencido em" : "vence em"} ${dataSelo(c.dataVencimento)}`;
+  const texto = c.status === "PARCIAL" ? `Parcial · ${prazo}` : prazo.charAt(0).toUpperCase() + prazo.slice(1);
+  return c.vencido
+    ? <Pill tone="red"><CircleAlert size={13} aria-hidden className="mr-1" />{texto}</Pill>
+    : <Pill tone="amber">{texto}</Pill>;
+}
+
+function linhaMovelCompromisso(podeLancar: boolean, pagar: (c: Compromisso) => void): LinhaMovel<Compromisso> {
+  return {
+    titulo: c => tituloCompromisso(c),
+    valor: c => <span className={c.vencido ? "compromisso-saldo-vencido" : ""}>{brl(c.status === "CANCELADO" ? "0" : c.saldoPendente)}</span>,
+    detalhe: c => c.parceiro?.nome ?? "Sem parceiro",
+    complemento: c => c.status !== "CANCELADO" && c.valorOriginal != null && Number(c.valorOriginal) !== Number(c.saldoPendente ?? 0) ? `de ${brl(c.valorOriginal)}` : null,
+    estado: c => <SeloCompromisso compromisso={c} />,
+    acao: podeLancar ? c => ["PENDENTE", "PARCIAL"].includes(c.status)
+      ? <ShadcnButton variant="outline" aria-label={c.tipo === "PAGAR" ? "Registrar pagamento" : "Registrar recebimento"} onClick={() => pagar(c)}>{c.tipo === "PAGAR" ? "Pagar" : "Receber"}</ShadcnButton>
+      : null : undefined,
   };
 }
 
@@ -62,6 +97,7 @@ export function CompromissosFinanceiros({ onNav, podeLancar = true }: { onNav: (
     return () => window.removeEventListener("popstate", sincronizar);
   }, []);
   const [pagina, setPagina] = useState(1);
+  const [porPagina, setPorPagina] = useState(15);
   const [selecionado, setSelecionado] = useState<Compromisso | null>(null);
   useEffect(() => {
     const alvo = new URLSearchParams(window.location.search).get("compromisso");
@@ -86,7 +122,7 @@ export function CompromissosFinanceiros({ onNav, podeLancar = true }: { onNav: (
   const [novoCompromissoPendente, setNovoCompromissoPendente] = useState<"PAGAR" | "RECEBER" | null>(null); const [preparando, setPreparando] = useState(false);
   const carregar = useCallback(async (vigente: () => boolean = () => true) => {
     setCarregando(true); setErro(null);
-    try { const [c, cfg] = await Promise.all([listarCompromissos(), podeLancar ? obterConfiguracoesFinanceiras() : Promise.resolve(null)]); if (vigente()) { setItens(c); setConfig(cfg); } }
+    try { const [c, cfg] = await Promise.all([listarCompromissos(), podeLancar ? obterConfiguracoesFinanceiras(undefined, undefined, "nenhum") : Promise.resolve(null)]); if (vigente()) { setItens(c); setConfig(cfg); } }
     catch (e) { if (vigente()) { setItens([]); setErro(e instanceof Error ? e.message : String(e)); } }
     finally { if (vigente()) { setCarregando(false); setCarregou(true); } }
   }, [podeLancar]);
@@ -103,6 +139,7 @@ export function CompromissosFinanceiros({ onNav, podeLancar = true }: { onNav: (
     { chave: "vencidos", colunas: [], ativo: soVencidos, limpar: () => edicaoSituacao.editar("soVencidos", false), conteudo: <label className="flex items-center gap-2"><Checkbox aria-label="Mostrar somente vencidos" checked={edicaoSituacao.rascunho.soVencidos} onCheckedChange={v => edicaoSituacao.editar("soVencidos", v === true)} />Somente vencidos</label> },
   ];
   const campos = [...camposSituacao, ...consultaColunas.campos];
+  const colunaSitio = useColunaSitio();
   const ordem = useOrdenacaoTabela<Compromisso>([{ chave: "vencimento", rotulo: "Vencimento", tipo: "data", obter: c => c.dataVencimento }, { chave: "original", rotulo: "Valor original", tipo: "numero", obter: c => c.valorOriginal }, { chave: "valor", rotulo: "Saldo pendente", tipo: "numero", obter: c => c.status === "CANCELADO" ? "0" : c.saldoPendente }], "ordemCompromissos", () => setPagina(1));
   const listaBase = consultaColunas.filtrar(itens)
     .filter(c => !situacoes.length || situacoes.includes(c.tipo))
@@ -111,7 +148,7 @@ export function CompromissosFinanceiros({ onNav, podeLancar = true }: { onNav: (
     .filter((c) => !soVencidos || c.vencido)
     .filter(c => normalizarBuscaFinanceira(`${tituloCompromisso(c)} ${c.parceiro?.nome ?? ""} ${codigoOperacao(c.operacao.numero)}`).includes(normalizarBuscaFinanceira(busca)));
   const lista = ordem.ordenar(listaBase);
-  const totalPaginas = Math.max(1, Math.ceil(lista.length / 15));
+  const totalPaginas = Math.max(1, Math.ceil(lista.length / porPagina));
   const paginaAtual = Math.min(pagina, totalPaginas);
   const itensNaVisao = visao === "calendario" ? lista.filter(c => c.dataVencimento.startsWith(mes)) : lista;
   const somarPendentes = (colecao: Compromisso[], tipo: "PAGAR" | "RECEBER") => {
@@ -124,7 +161,7 @@ export function CompromissosFinanceiros({ onNav, podeLancar = true }: { onNav: (
   const selecionarCard = (tipo: "PAGAR" | "RECEBER" | "VENCIDOS") => { selecionarTipo(tipo === "VENCIDOS" ? [] : [tipo]); setStatus(["PENDENTE", "PARCIAL"]); setSoVencidos(tipo === "VENCIDOS"); setPagina(1); };
   const resumoTotal = <div className="compromissos-totais">{tiposExibidos.map(tipo => <div key={tipo}><span>{tipo === "PAGAR" ? "Total a pagar" : "Total a receber"}</span><strong>{brl(totais[tipo])}</strong></div>)}</div>;
 
-  const criarCompromisso = (tipo: "PAGAR" | "RECEBER") => { abrirRotaNovaOperacao(tipo); onNav("lancar"); };
+  const criarCompromisso = (tipo: "PAGAR" | "RECEBER") => { limparCachePendenteContexto(); abrirRotaNovaOperacao(tipo); onNav("lancar"); };
   const verRascunhoAtual = () => {
     setNovoCompromissoPendente(null);
     abrirRotaNovaOperacao();
@@ -151,16 +188,16 @@ export function CompromissosFinanceiros({ onNav, podeLancar = true }: { onNav: (
   if (carregando && !carregou && !erro) return <PaginaCarregando label="Carregando compromissos" />;
 
   return <PaginaFinanceira colorida>
-    <PageHeader eyebrow="" titulo="Compromissos" descricao="Acompanhe vencimentos, valores pendentes e registre pagamentos e recebimentos." acao={podeLancar ? <div className="flex flex-wrap gap-2"><Button secondary disabled={preparando} onClick={() => { void prepararNovoCompromisso("RECEBER"); }}>Criar a receber</Button><Button disabled={preparando} onClick={() => { void prepararNovoCompromisso("PAGAR"); }}>Criar a pagar</Button></div> : undefined} />
+    <PageHeader eyebrow="" titulo="Compromissos" acao={podeLancar ? <div className="flex flex-wrap gap-2"><Button secondary disabled={preparando} onClick={() => { void prepararNovoCompromisso("RECEBER"); }}>Criar a receber</Button><Button disabled={preparando} onClick={() => { void prepararNovoCompromisso("PAGAR"); }}>Criar a pagar</Button></div> : undefined} />
     <ErrorBox erro={erro} />
     {erro && <Button secondary onClick={() => { void carregar(); }}>Tentar novamente</Button>}
     {carregando && <AtualizandoFinanceiro />}
     {!erro && <div aria-busy={carregando} {...(carregando ? { inert: "" } : {})}>
-    <div className="compromissos-indicadores">
-      <div className="compromissos-indicador"><button className="compromissos-card-acionador" type="button" aria-label="Ver compromissos a pagar" aria-pressed={situacoes.length === 1 && situacoes[0] === "PAGAR" && !soVencidos} onClick={() => selecionarCard("PAGAR")} /><Metric compacto tom="pendente" label="A pagar" valor={brl(somarPendentes(itens, "PAGAR"))} detalhe="Saldo pendente" icon={ArrowUpRight} /></div>
-      <div className="compromissos-indicador"><button className="compromissos-card-acionador" type="button" aria-label="Ver compromissos a receber" aria-pressed={situacoes.length === 1 && situacoes[0] === "RECEBER" && !soVencidos} onClick={() => selecionarCard("RECEBER")} /><Metric compacto tom="entrada" label="A receber" valor={brl(somarPendentes(itens, "RECEBER"))} detalhe="Saldo pendente" icon={ArrowDownLeft} /></div>
-      <div className="compromissos-indicador compromissos-indicador-vencidos"><button className="compromissos-card-acionador" type="button" aria-label="Ver compromissos vencidos" aria-pressed={soVencidos} onClick={() => selecionarCard("VENCIDOS")} /><Metric compacto tom="alerta" label="Vencidos" valor={String(itens.filter(c => c.vencido).length)} detalhe="Com saldo pendente" icon={CalendarDays} tone="red" /></div>
-    </div>
+    <div className="dashboard-indicadores compromissos-indicadores">
+            <IndicadorFinanceiro label="A pagar" valorFormatado={brl(somarPendentes(itens, "PAGAR"))} detalhe="Saldo pendente" icon={ArrowUpRight} tom="pendente" ativo={situacoes.length === 1 && situacoes[0] === "PAGAR" && !soVencidos} onClick={() => selecionarCard("PAGAR")} />
+            <IndicadorFinanceiro label="A receber" valorFormatado={brl(somarPendentes(itens, "RECEBER"))} detalhe="Saldo pendente" icon={ArrowDownLeft} tom="entrada" ativo={situacoes.length === 1 && situacoes[0] === "RECEBER" && !soVencidos} onClick={() => selecionarCard("RECEBER")} />
+            <IndicadorFinanceiro label="Vencidos" valorFormatado={String(itens.filter(c => c.vencido).length)} detalhe="Com saldo pendente" icon={CalendarDays} tom="alerta" ativo={soVencidos} onClick={() => selecionarCard("VENCIDOS")} />
+          </div>
     <Panel tom="pendente" className="fin-painel compromissos-consulta mt-4 overflow-hidden">
       <div className="compromissos-controles">
         <div role="group" aria-label="Tipo de compromisso" className="compromissos-tipos">{(["PAGAR", "RECEBER"] as const).map(tipo => <ShadcnButton key={tipo} variant={situacoes.length === 1 && situacoes.includes(tipo) ? "default" : "ghost"} aria-pressed={situacoes.length === 1 && situacoes.includes(tipo)} onClick={() => selecionarTipo([tipo])}>{tipo === "PAGAR" ? "A pagar" : "A receber"}</ShadcnButton>)}</div>
@@ -174,8 +211,9 @@ export function CompromissosFinanceiros({ onNav, podeLancar = true }: { onNav: (
       </BarraConsulta>
       {visao === "calendario" ? <CalendarioCompromissos itens={lista} mes={mes} onChangeMes={setMes} onLiquidar={podeLancar ? setPagando : undefined} /> : <>
       {lista.length ? <>
-        <TabelaFinanceira ordenacao={ordem.controle} filtrosColunas={filtrosDasColunas(campos, edicao, consultaColunas.erro)} compacta cartaoComLinks rotulo="Compromissos financeiros" itens={lista.slice((paginaAtual - 1) * 15, paginaAtual * 15)} chaveDe={c => c.id} onAbrir={setSelecionado} classeLinha={c => c.vencido ? "compromisso-vencido" : ""} colunas={[
+        <TabelaFinanceira iconeDe={c => c.tipo === "RECEBER" ? ICONES_TABELA.receber : ICONES_TABELA.pagar} ordenacao={ordem.controle} filtrosColunas={filtrosDasColunas(campos, edicao, consultaColunas.erro)} compacta rotulo="Compromissos financeiros" itens={lista.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina)} chaveDe={c => c.id} onAbrir={setSelecionado} classeLinha={c => c.vencido ? "compromisso-vencido" : ""} movel={linhaMovelCompromisso(podeLancar, setPagando)} colunas={[
           { chave: "descricao", titulo: "Compromisso", principal: true, larguraMinima: 240, larguraFlexivel: true, celula: c => <><strong>{tituloCompromisso(c)}</strong><div className="mt-1 text-xs text-ink-3"><LinkOperacaoFinanceira id={c.operacao.id} numero={c.operacao.numero} /></div></> },
+          ...(colunaSitio.mostrar ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 140, celula: (c: Compromisso) => <span className="break-words text-ink-2">{colunaSitio.nome(c.propriedadeId)}</span> }] : []),
           { chave: "parceiro", titulo: "Parceiro", larguraMinima: 180, celula: c => <ParceiroOperacao parceiro={c.parceiro} /> },
           { chave: "vencimento", titulo: "Vencimento", larguraMinima: 135, celula: c => <div className={c.vencido ? "compromisso-vencimento-atrasado" : ""}><time dateTime={c.dataVencimento}>{dataBR(c.dataVencimento)}</time>{c.vencido && <span className="compromisso-atraso"><CircleAlert size={14} aria-hidden />Vencido</span>}</div> },
           { chave: "status", titulo: "Situação", larguraMinima: 110, celula: c => <StatusPill status={c.status} /> },
@@ -183,13 +221,13 @@ export function CompromissosFinanceiros({ onNav, podeLancar = true }: { onNav: (
           { chave: "valor", titulo: "Saldo pendente", alinhamento: "direita", larguraMinima: 145, celula: c => <strong className={`whitespace-nowrap ${c.vencido ? "compromisso-saldo-vencido" : ""}`}>{brl(c.status === "CANCELADO" ? "0" : c.saldoPendente)}</strong> },
           ...(podeLancar ? [{ chave: "acao", titulo: "Ação", acoes: true, larguraMinima: 170, celula: (c: Compromisso) => ["PENDENTE", "PARCIAL"].includes(c.status) ? <ShadcnButton variant="outline" className="w-full md:w-auto" onClick={e => { e.stopPropagation(); setPagando(c); }}>{c.tipo === "PAGAR" ? "Registrar pagamento" : "Registrar recebimento"}</ShadcnButton> : null }] : []),
         ]} />
-        <div className="compromissos-rodape"><Paginacao pagina={paginaAtual} totalPaginas={totalPaginas} total={lista.length} porPagina={15} rotulo="Paginação dos compromissos" substantivo="compromissos" idSelect="pagina-compromissos" onPagina={setPagina} /><div className="compromissos-totais">{tiposExibidos.map(tipo => <div key={tipo}><span>{tiposExibidos.length === 1 ? "Total pendente" : tipo === "PAGAR" ? "A pagar" : "A receber"}</span><strong>{brl(totais[tipo])}</strong></div>)}</div></div>
+        <div className="compromissos-rodape"><Paginacao pagina={paginaAtual} totalPaginas={totalPaginas} total={lista.length} porPagina={porPagina} rotulo="Paginação dos compromissos" substantivo="compromissos" idSelect="pagina-compromissos" onPagina={setPagina} onPorPagina={tamanho => { setPorPagina(tamanho); setPagina(1); }} /><div className="compromissos-totais">{tiposExibidos.map(tipo => <div key={tipo}><span>{tiposExibidos.length === 1 ? "Total pendente" : tipo === "PAGAR" ? "A pagar" : "A receber"}</span><strong>{brl(totais[tipo])}</strong></div>)}</div></div>
       </> : <Empty>Nenhum compromisso nesta visão. Ajuste a busca ou os filtros.</Empty>}
       </>}
     </Panel></div>}
 
     {selecionado && <CompromissoDetalheDialog compromisso={selecionado} onClose={fecharDetalhe} onLiquidar={podeLancar ? c => { fecharDetalhe(); setPagando(c); } : undefined} />}
-    {podeLancar && pagando && <LiquidarCompromissoModal key={pagando.id} compromisso={pagando} contas={config?.contas ?? []} onClose={() => setPagando(null)} onLiquidado={() => carregar()} onErro={setErro} />}
+    {podeLancar && pagando && <LiquidarCompromissoModal key={pagando.id} compromisso={pagando} contas={config?.contas ?? []} cobertura={config ?? undefined} onClose={() => setPagando(null)} onLiquidado={() => carregar()} onErro={setErro} />}
     <ConfirmDialog
       open={novoCompromissoPendente != null}
       title={novoCompromissoPendente === "RECEBER" ? "Criar um novo valor a receber?" : "Criar um novo valor a pagar?"}

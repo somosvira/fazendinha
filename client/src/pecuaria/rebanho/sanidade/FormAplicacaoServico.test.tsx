@@ -1,12 +1,13 @@
+import { previaImpactosTeste } from "./impactos.fixture";
 // @vitest-environment jsdom
 import { EditorExecucaoProtocolo } from "../protocolos/EditorExecucaoProtocolo";
 import { reqProtocolo, type TarefaOperacional } from "../protocolos/api";
 import { alterarControle } from "../../../lib/controles.fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { FormAplicacaoServico } from "./FormAplicacaoServico";
 import { listarComprasDiretas, listarServicos, reqSanidade } from "./api";
-import { listarProdutos } from "../../../estoque/api";
+import { buscarPaginaProdutos, listarCategorias, listarProdutos } from "../../../estoque/api";
 import { listarPartidasNutricionais } from "../nutricao/api";
 import { buscarFichaAnimal } from "../api";
 import { getPropriedadeAtiva, setPropriedadeAtiva } from "../../../propriedadeScope";
@@ -17,16 +18,37 @@ vi.mock("./api", () => ({
   listarTiposAplicacao: vi.fn().mockResolvedValue([{ id: "tipo", nome: "Tratamento personalizado", ativo: true }, { id: "inativo", nome: "Inativo", ativo: false }]),
   listarComprasDiretas: vi.fn().mockResolvedValue([]), reqSanidade: vi.fn().mockResolvedValue([]), registrarAplicacao: vi.fn(),
 }));
-vi.mock("../../../estoque/api", () => ({ listarProdutos: vi.fn().mockResolvedValue([{ id: "produto", nome: "Medicamento teste", unidade: "ML", usoSanitario: true, rastrearPartidas: false, perfilSanitario: { carenciaLeiteHoras: 0, carenciaCarneHoras: 48 } }]) }));
+const { ITEM_CATALOGO } = vi.hoisted(() => ({ ITEM_CATALOGO: { id: "catalogo-1", nome: "Biomox 20% PS", apresentacao: "sachê 100 g", nomeCompleto: "Biomox 20% PS (sachê 100 g)", fabricante: { id: "fab", nome: "Vetbrands" }, classificacaoTecnica: null, unidadeSugerida: "G", categoriaSugeridaId: "categoria-sanitaria", usoSanitario: true, usoNutricional: false, usoGenetico: false } }));
+vi.mock("../../../estoque/api", () => ({
+  listarCategorias: vi.fn().mockResolvedValue([
+    { id: "cat-geral", nome: "Administrativo", ativo: true, ordem: 0, usoSanitario: false },
+    { id: "cat-off", nome: "Sanidade antiga", ativo: false, ordem: 0, usoSanitario: true },
+    { id: "cat-san", nome: "Sanidade", ativo: true, ordem: 5, usoSanitario: true },
+  ]),
+  listarProdutos: vi.fn().mockResolvedValue([{ id: "produto", nome: "Medicamento teste", unidade: "ML", usoSanitario: true, rastrearPartidas: false, perfilSanitario: { carenciaLeiteHoras: 0, carenciaCarneHoras: 48 } }]),
+  buscarPaginaProdutos: vi.fn(async ({ origem }) => ({ itens: origem === "meus" ? [{ id: "produto", nome: "Medicamento teste", unidade: "ML", usoSanitario: true }] : [ITEM_CATALOGO], total: 1, pagina: 1, porPagina: 10 })),
+  buscarProdutosUnificado: vi.fn().mockResolvedValue({ meus: [{ id: "produto", nome: "Medicamento teste", unidade: "ML", usoSanitario: true }], catalogo: [ITEM_CATALOGO] }),
+}));
 vi.mock("../nutricao/api", () => ({ listarPartidasNutricionais: vi.fn().mockResolvedValue([]) }));
 vi.mock("../api", () => ({ buscarFichaAnimal: vi.fn().mockResolvedValue({ sexo: "F", aptidao: "LEITE" }) }));
 vi.mock("../../../components/DatePicker", () => ({ DatePicker: ({ value, onChange, ...p }: { value: string; onChange: (v: string) => void }) => <input {...p} type="date" value={value} onChange={(e) => onChange(e.target.value)} /> }));
 afterEach(() => { cleanup(); setPropriedadeAtiva(null); });
 beforeEach(() => { vi.clearAllMocks(); vi.mocked(reqSanidade).mockResolvedValue([]); });
 
+async function escolherEstoque() {
+  fireEvent.click(screen.getByRole("button", { name: /Medicamento do estoque/ }));
+  fireEvent.click(await screen.findByRole("radio", { name: /Medicamento teste/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar seleção" }));
+}
+async function escolherCatalogo() {
+  fireEvent.click(screen.getByRole("button", { name: /Produto cadastrado/ }));
+  fireEvent.click(screen.getByRole("tab", { name: "Catálogo" }));
+  fireEvent.click(await screen.findByRole("radio", { name: /Biomox/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar seleção" }));
+}
 async function preencher() {
   await alterarControle(screen.getByLabelText(/Tipo de aplicação/), { target: { value: "tipo" } });
-  await alterarControle(screen.getByLabelText(/Medicamento do estoque/), { target: { value: "produto" } });
+  await escolherEstoque();
   await alterarControle(screen.getByLabelText(/^Quantidade aplicada$/), { target: { value: "10" } });
   await alterarControle(screen.getByLabelText(/^Data/), { target: { value: "2026-09-10" } });
   await alterarControle(screen.getByLabelText(/Hora/), { target: { value: "10:00" } });
@@ -53,7 +75,7 @@ describe("aplicação sanitária V3", () => {
     await preencher();
     await screen.findByText(/Lote do sítio A · saldo/);
     expect(listarPartidasNutricionais).toHaveBeenLastCalledWith("produto", 1);
-    await alterarControle(screen.getByLabelText(/Lote do Produto/), { target: { value: "lote-a" } }); submeter();
+    await alterarControle(screen.getByLabelText(/Lote de estoque/), { target: { value: "lote-a" } }); submeter();
     await waitFor(() => expect(cargaAplicacao()).toMatchObject({ propriedadeId: 1, itens: [{ propriedadeId: 1, partidaId: "lote-a", data: "2026-09-10" }] }));
     expect(getPropriedadeAtiva()).toBe(2);
   });
@@ -86,7 +108,7 @@ describe("aplicação sanitária V3", () => {
     await waitFor(() => expect(botao()).toHaveProperty("disabled", false));
     expect(envios()[2].chave).not.toBe(envios()[0].chave);
     expect(envios()[2].itens[0].dose).toBe("7");
-    expect(screen.getByLabelText(/Medicamento do estoque/)).toHaveProperty("value", "produto");
+    expect(screen.getByRole("button", { name: /Medicamento do estoque/ }).textContent).toContain("Medicamento teste");
     expect(onSalvo).not.toHaveBeenCalled();
   });
   it("aplica estoque sem Serviço com prazo zero informado e confirmação idempotente", async () => {
@@ -94,7 +116,7 @@ describe("aplicação sanitária V3", () => {
     await screen.findByRole("option", { hidden: true, name: "Tratamento personalizado" });
     expect(screen.queryByText("Inativo")).toBeNull();
     await alterarControle(screen.getByLabelText(/Tipo de aplicação/), { target: { value: "tipo" } });
-    await alterarControle(screen.getByLabelText(/Medicamento do estoque/), { target: { value: "produto" } });
+    await escolherEstoque();
     await alterarControle(screen.getByLabelText(/Quantidade aplicada/), { target: { value: "10" } });
     await alterarControle(screen.getByLabelText(/^Data/), { target: { value: "2026-09-10" } });
     await alterarControle(screen.getByLabelText(/Hora/), { target: { value: "10:00" } });
@@ -179,10 +201,80 @@ describe("aplicação sanitária V3", () => {
     await alterarControle(screen.getByLabelText(/Origem do medicamento/), { target: { value: "INCLUSO_SERVICO" } });
     expect(screen.getByLabelText(/Medicamento utilizado/)).toHaveProperty("value", "");
     expect(screen.getByLabelText(/^Leite$/)).toHaveProperty("value", "NAO_INFORMADO");
-    await alterarControle(screen.getByLabelText(/Produto cadastrado/), { target: { value: "produto" } });
+    fireEvent.click(screen.getByRole("button", { name: /Produto cadastrado/ }));
+    fireEvent.click(await screen.findByRole("radio", { name: /Medicamento teste/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar seleção" }));
     expect(screen.queryByLabelText(/Medicamento utilizado/)).toBeNull();
-    await alterarControle(screen.getByLabelText(/Produto cadastrado/), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: /Produto cadastrado/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Limpar seleção" }));
     expect(screen.getByLabelText(/Medicamento utilizado/)).toHaveProperty("value", "");
+  });
+  it("item do catálogo no insumo incluso preenche unidade, sem diálogo, e envia produtoCatalogoId sem produtoId", async () => {
+    render(<FormAplicacaoServico animalId="animal" propriedadeId={1} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    await screen.findByRole("option", { hidden: true, name: "Tratamento personalizado" }); await preencher();
+    await alterarControle(screen.getByLabelText(/Origem do medicamento/), { target: { value: "INCLUSO_SERVICO" } });
+    await alterarControle(screen.getByLabelText(/Serviço/), { target: { value: "servico" } });
+    await escolherCatalogo();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1); // só o formulário: nenhum diálogo extra
+    expect(screen.queryByLabelText(/Medicamento utilizado/)).toBeNull();
+    expect(screen.getByLabelText(/Unidade/)).toHaveProperty("value", expect.stringMatching(/G/i));
+    submeter();
+    await waitFor(() => expect(cargaAplicacao().itens[0]).toMatchObject({ produtoCatalogoId: "catalogo-1", categoriaId: "categoria-sanitaria", nomeProdutoAplicado: "Biomox 20% PS (sachê 100 g)", origemInsumo: "INCLUSO_SERVICO" }));
+    expect(cargaAplicacao().itens[0].produtoId).toBeUndefined();
+  });
+  it("item do catálogo sem categoria sugerida exige categoria ativa (uso sanitário primeiro) e a envia como categoriaId", async () => {
+    vi.mocked(buscarPaginaProdutos).mockResolvedValue({ itens: [{ ...ITEM_CATALOGO, categoriaSugeridaId: null }], total: 1, pagina: 1, porPagina: 10 } as never);
+    try {
+      render(<FormAplicacaoServico animalId="animal" propriedadeId={1} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+      await screen.findByRole("option", { hidden: true, name: "Tratamento personalizado" }); await preencher();
+      await alterarControle(screen.getByLabelText(/Origem do medicamento/), { target: { value: "INCLUSO_SERVICO" } });
+      await alterarControle(screen.getByLabelText(/Serviço/), { target: { value: "servico" } });
+      expect(screen.queryByLabelText(/Categoria do produto novo/)).toBeNull();
+      await escolherCatalogo();
+      await screen.findByRole("combobox", { name: /Categoria do produto novo/ });
+      await screen.findByRole("option", { hidden: true, name: "Administrativo" });
+      const nomes = screen.getAllByRole("option", { hidden: true }).map((o) => o.textContent ?? "");
+      expect(nomes.filter((n) => ["Sanidade", "Administrativo", "Sanidade antiga"].includes(n))).toEqual(["Sanidade", "Administrativo"]);
+      submeter();
+      await waitFor(() => expect(document.getElementById("san-categoria-adocao-erro")?.textContent).toContain("Selecione a categoria"));
+      expect(vi.mocked(reqSanidade).mock.calls.some(([path]) => path === "/aplicacoes/coletivas")).toBe(false);
+      await alterarControle(screen.getByRole("combobox", { name: /Categoria do produto novo/ }), { target: { value: "cat-san" } });
+      submeter();
+      await waitFor(() => expect(cargaAplicacao().itens[0]).toMatchObject({ produtoCatalogoId: "catalogo-1", categoriaId: "cat-san" }));
+    } finally { vi.mocked(buscarPaginaProdutos).mockImplementation(async ({ origem }) => ({ itens: origem === "meus" ? [{ id: "produto", nome: "Medicamento teste", unidade: "ML", usoSanitario: true }] : [ITEM_CATALOGO], total: 1, pagina: 1, porPagina: 10 }) as never); }
+  });
+  it("com categoria sugerida não pede categoria nem lista categorias", async () => {
+    render(<FormAplicacaoServico animalId="animal" propriedadeId={1} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    await screen.findByRole("option", { hidden: true, name: "Tratamento personalizado" });
+    await alterarControle(screen.getByLabelText(/Origem do medicamento/), { target: { value: "INCLUSO_SERVICO" } });
+    await escolherCatalogo();
+    expect(screen.queryByLabelText(/Categoria do produto novo/)).toBeNull();
+    expect(listarCategorias).not.toHaveBeenCalled();
+  });
+  it.each([["tarefa com desvio", true], ["tarefa conforme o planejamento", false]])("%s: o seletor oferece só Meus produtos", async (_n, comDesvio) => {
+    render(<FormAplicacaoServico animalId="animal" propriedadeId={1} tarefa={{ id: "tarefa", produtoId: "produto", tipoAplicacaoId: "tipo", dose: "5", unidade: "ML" }} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    await screen.findByRole("option", { hidden: true, name: "Tratamento personalizado" });
+    if (comDesvio) fireEvent.click(screen.getByRole("button", { name: "Registrar desvio" }));
+    await alterarControle(screen.getByLabelText(/Origem do medicamento/), { target: { value: "INCLUSO_SERVICO" } });
+    const seletor = screen.getByRole("button", { name: /Produto cadastrado/ });
+    if (!comDesvio) { expect(seletor).toHaveProperty("disabled", true); return; }
+    fireEvent.click(seletor);
+    await screen.findByRole("radio", { name: /Medicamento teste/ });
+    expect(screen.queryByRole("tab", { name: "Catálogo" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: /Biomox/ })).toBeNull();
+  });
+  it("conflito de nome na adoção mostra a mensagem e 'Usar produto existente' troca para o produto da fazenda", async () => {
+    vi.mocked(reqSanidade).mockImplementation(async (path) => { if (path === "/aplicacoes/coletivas") throw Object.assign(new Error("Já existe um produto da fazenda chamado “Biomox”."), { campo: "itens.0.produtoCatalogoId", code: "CONFLITO", produtoExistente: { id: "produto", nome: "Medicamento teste" } }); return []; });
+    render(<FormAplicacaoServico animalId="animal" propriedadeId={1} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    await screen.findByRole("option", { hidden: true, name: "Tratamento personalizado" }); await preencher();
+    await alterarControle(screen.getByLabelText(/Origem do medicamento/), { target: { value: "INCLUSO_SERVICO" } });
+    await alterarControle(screen.getByLabelText(/Serviço/), { target: { value: "servico" } });
+    await escolherCatalogo();
+    submeter();
+    fireEvent.click(await screen.findByRole("button", { name: "Usar produto existente" }));
+    expect(screen.queryByRole("button", { name: "Usar produto existente" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Produto cadastrado/ }).textContent).toContain("Medicamento teste");
+    expect(screen.queryByLabelText(/Medicamento utilizado/)).toBeNull();
   });
   it("compra direta deriva o nome do item e apaga vínculo ao trocar origem", async () => {
     vi.mocked(listarComprasDiretas).mockResolvedValueOnce([{ id: "compra", produtoId: "produto", disponivel: "50", unidade: "ML", produto: { nome: "Medicamento comprado" }, operacao: { numero: 3, data: "2026-09-01" } }]);
@@ -202,7 +294,7 @@ describe("aplicação sanitária V3", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/^Quantidade aplicada$/)));
     expect(document.getElementById("san-dose-erro")?.textContent).toContain("Saldo de estoque insuficiente");
     expect(screen.getByLabelText(/^Quantidade aplicada$/)).toHaveProperty("value", "10");
-    expect(screen.getByLabelText(/Medicamento do estoque/)).toHaveProperty("value", "produto");
+    expect(screen.getByRole("button", { name: /Medicamento do estoque/ }).textContent).toContain("Medicamento teste");
   });
   it("erro coletivo foca carência sempre visível e mantém quantidades revisadas enquanto dados comuns são corrigidos", async () => {
     vi.mocked(reqSanidade).mockImplementation(async (path) => { if (path === "/aplicacoes/coletivas") throw Object.assign(new Error("Informe o prazo em horas inteiras"), { campo: "itens.1.carenciaLeiteHoras" }); return []; });
@@ -224,10 +316,10 @@ describe("aplicação sanitária V3", () => {
     vi.mocked(reqSanidade).mockImplementation(async (path) => { if (path === "/aplicacoes/coletivas") throw Object.assign(new Error("Saldo do lote insuficiente neste sítio"), { campo: "itens.0.partidaId" }); return []; });
     render(<FormAplicacaoServico animalId="animal" propriedadeId={1} animais={[{ id: "a", brinco: "RN01", propriedadeId: 1 }]} onFechar={vi.fn()} onSalvo={vi.fn()} />);
     await screen.findByRole("option", { hidden: true, name: "Tratamento personalizado" }); await preencher(); await screen.findByText(/A · saldo/);
-    await alterarControle(screen.getByLabelText(/Lote do Produto/), { target: { value: "lote" } }); submeter(); submeter();
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/Lote do Produto/)));
+    await alterarControle(screen.getByLabelText(/Lote de estoque/), { target: { value: "lote" } }); submeter(); submeter();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/Lote de estoque/)));
     expect(screen.getByLabelText(/Quantidade aplicada em RN01/)).toHaveProperty("value", "10");
-    expect(screen.getByLabelText(/Lote do Produto/)).toHaveProperty("value", "lote");
+    expect(screen.getByLabelText(/Lote de estoque/)).toHaveProperty("value", "lote");
   });
 });
 it("devolve a aplicação criada para atualizar a ficha e abrir o fato salvo", async () => {
@@ -243,7 +335,7 @@ it("aplicação coordenada pela IATF não solicita outra hora nem fabrica aplica
   render(<FormAplicacaoServico animalId="animal" propriedadeId={1} momentoIatf="2026-09-10" dataInicial="2026-09-10" onRegistrar={registrar} onFechar={vi.fn()} onSalvo={vi.fn()} />);
   await screen.findByRole("option", { hidden: true, name: "Tratamento personalizado" });
   await alterarControle(screen.getByLabelText(/Tipo de aplicação/), {target:{value:"tipo"}});
-  await alterarControle(screen.getByLabelText(/Medicamento do estoque/), {target:{value:"produto"}});
+  await escolherEstoque();
   await alterarControle(screen.getByLabelText(/^Quantidade aplicada$/), {target:{value:"2"}});
   const hora=screen.getByLabelText(/Horário não informado na IATF/) as HTMLInputElement;
   expect(hora.required).toBe(false);expect(hora.disabled).toBe(true);expect(hora.value).toBe("");
@@ -260,7 +352,7 @@ it("preenche parâmetros da visita sem criar vínculo sanitário e conserva sít
     parametrosIniciais={{ produtoId: "produto", tipoAplicacaoId: "tipo", dose: "2.5", unidade: "ML", via: "IM" }}
     onRegistrar={registrar} onFechar={vi.fn()} onSalvo={vi.fn()} />);
   await screen.findByRole("option", { hidden: true, name: "Tratamento personalizado" });
-  expect(screen.getByLabelText(/Medicamento do estoque/)).toHaveProperty("value", "produto");
+  expect(screen.getByRole("button", { name: /Medicamento do estoque/ }).textContent).toContain("Medicamento teste");
   expect(screen.getByLabelText(/^Quantidade aplicada$/)).toHaveProperty("value", "2.5");
   submeter();
   await waitFor(() => expect(registrar).toHaveBeenCalledWith(expect.objectContaining({ propriedadeId: 7, dose: "2.5", produtoId: "produto", via: "IM", aplicadaEm: "2026-10-14T12:00:00.000Z" })));
@@ -317,4 +409,15 @@ it("coletivo sem tarefa entrega os itens conferidos ao adaptador sem POST intern
  await waitFor(()=>expect(conferir).toHaveBeenCalledTimes(1));
  expect(conferir.mock.calls[0][0]).toMatchObject([{animalId:'a',produtoId:'produto',dose:'10'},{animalId:'b',produtoId:'produto',dose:'10'}]);
  expect(vi.mocked(reqSanidade).mock.calls.some(([path])=>path==='/aplicacoes/coletivas')).toBe(false);
+});
+
+it("aplicação coordenada só entrega fato e hash após conferir impacto explícito", async () => {
+  vi.mocked(reqSanidade).mockImplementation(async (path, init) => path === "/impactos-protocolares/previa" ? previaImpactosTeste(JSON.parse(String(init?.body))) : []);
+  const registrar = vi.fn().mockResolvedValue(undefined);
+  render(<FormAplicacaoServico animalId="animal" propriedadeId={1} onRegistrar={registrar} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+  await screen.findByRole("option", { hidden: true, name: "Tratamento personalizado" }); await preencher(); submeter();
+  await screen.findByText("Preparo autorizado · v2"); expect(registrar).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Motivo da confirmação"), { target: { value: "Confirmado com responsável" } });
+  fireEvent.click(screen.getByLabelText(/Conferi as participações/)); fireEvent.click(screen.getByRole("button", { name: "Confirmar dados e impactos" }));
+  await waitFor(() => expect(registrar).toHaveBeenCalledWith(expect.objectContaining({ animalId: "animal", propriedadeId: 1, chave: expect.any(String), impacto: { revisao: "a".repeat(64), motivo: "Confirmado com responsável" } })));
 });

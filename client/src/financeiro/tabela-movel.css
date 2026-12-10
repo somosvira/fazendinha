@@ -1,0 +1,173 @@
+/* Linha compacta das tabelas financeiras no celular (TabelaFinanceira com `movel`).
+ * Título e valor na primeira linha, detalhe e complemento na segunda, estado e
+ * ação embaixo. O corpo abre o item; a ação fica por cima, fora dele, para não
+ * aninhar botões. */
+.fin-lista-movel { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
+.fin-lista-movel-item { position: relative; border-bottom: 1px solid var(--border); }
+.fin-lista-movel-item:last-child { border-bottom: 0; }
+
+.fin-lista-movel-corpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  row-gap: 4px;
+  align-items: baseline;
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+button.fin-lista-movel-corpo { cursor: pointer; }
+button.fin-lista-movel-corpo:active { background: var(--muted); }
+button.fin-lista-movel-corpo:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+
+.fin-lista-movel-titulo {
+  grid-column: 1;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  color: var(--ink, var(--foreground));
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.fin-lista-movel-valor {
+  grid-column: 2;
+  grid-row: 1;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+.fin-lista-movel-detalhe { grid-column: 1; min-width: 0; color: var(--muted-foreground); font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.fin-lista-movel-complemento { grid-column: 2; color: var(--muted-foreground); font-size: 13px; font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
+.fin-lista-movel-estado { grid-column: 1 / -1; display: flex; align-items: center; min-width: 0; margin-top: 4px; }
+/* Reserva a faixa da ação: o selo não passa por baixo do botão. */
+.fin-lista-movel-item[data-com-acao] .fin-lista-movel-estado { min-height: 44px; padding-inline-end: 112px; }
+
+.fin-lista-movel-acao { position: absolute; z-index: 1; inset-inline-end: 12px; bottom: 12px; }
+.fin-lista-movel-acao :is(button, a) { min-height: 44px; }
+
+/* Linha montada das colunas (ListaMovelColunas). */
+.fin-lista-movel-corpo[data-abre] { cursor: pointer; }
+.fin-lista-movel-corpo[data-abre]:active { background: var(--muted); }
+.fin-lista-movel-corpo[data-abre]:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+/* O título pode trazer subtítulo e selos da célula: não corta em duas linhas. */
+.fin-lista-movel-titulo-livre { display: block; overflow: visible; -webkit-line-clamp: none; min-width: 0; overflow-wrap: anywhere; }
+.fin-lista-movel-campos {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: fit-content(42%) minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 4px;
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.fin-lista-movel-campo { display: contents; }
+.fin-lista-movel-campo dt { color: var(--muted-foreground); font-size: 13px; }
+.fin-lista-movel-campo dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.fin-lista-movel-campo[data-sem-rotulo] dd { grid-column: 1 / -1; }
+.fin-lista-movel-controles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; }
+.fin-lista-movel-controles:empty { display: none; }
+.fin-lista-movel-rodape { display: grid; gap: 4px; margin: 0; padding: 12px; border-top: 1px solid var(--border); background: var(--muted); font-size: 14px; }
+.fin-lista-movel-rodape > div { display: flex; justify-content: space-between; gap: 12px; }
+.fin-lista-movel-rodape dt { color: var(--muted-foreground); }
+.fin-lista-movel-rodape dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; text-align: end; }
+.fin-lista-movel-item[data-com-inicio] { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+.fin-lista-movel-inicio { display: flex; align-items: flex-start; padding: 12px 0 0 12px; }
+.fin-lista-movel-inicio input[type="checkbox"] { width: 20px; height: 20px; margin: 0; }
+
+/* Densidade da linha montada das colunas: ícone sem moldura, botão na linha do
+ * título (ou do último campo, quando há valor), selo pequeno e folgas curtas. */
+.fin-lista-movel-consulta .fin-lista-movel-corpo { padding: 8px 12px 10px; row-gap: 2px; align-items: center; }
+.fin-lista-movel-consulta .fin-lista-movel-corpo[data-com-icone] { --fin-lista-recuo: 26px; }
+.fin-lista-movel .tabela-item-com-icone { gap: 8px; align-items: flex-start; }
+.fin-lista-movel .tabela-item-icone { width: 18px; height: 20px; border-radius: 0; background: none; }
+.fin-lista-movel .tabela-item-icone svg { width: 18px; height: 18px; }
+/* Link no título: a área de toque de 44px fica invisível em volta do texto,
+ * sem empurrar o nome para longe do ícone. */
+.fin-lista-movel-titulo a { min-height: 0; position: relative; }
+.fin-lista-movel-titulo a::after { content: ""; position: absolute; inset: calc(50% - var(--campo-altura, 44px) / 2) 0; }
+.fin-lista-movel-titulo-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.fin-lista-movel-consulta .fin-lista-movel-titulo-livre { font-size: 15px; line-height: 1.3; }
+:root :is(.app-main, .financeiro-colorido) .fin-lista-movel .fin-selo,
+.fin-lista-movel .fin-selo { padding: 2px 7px; font-size: 12px; line-height: 18px; border-radius: 5px; }
+.fin-lista-movel-resumo { grid-column: 1 / -1; margin: 0; padding-inline-start: var(--fin-lista-recuo, 0); color: var(--muted-foreground); font-size: 13.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.fin-lista-movel-consulta .fin-lista-movel-campos { row-gap: 2px; margin-top: 2px; padding-inline-start: var(--fin-lista-recuo, 0); font-size: 13.5px; }
+.fin-lista-movel-campos[data-ao-lado] { grid-column: 1; }
+.fin-lista-movel-acoes-linha { grid-column: 2; grid-row: 1; display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.fin-lista-movel-acoes-linha.fin-lista-movel-acoes-fim { grid-row: auto; align-self: end; }
+/* A coluna de ações não toma a largura do título; com vários botões, eles vão
+ * para uma linha própria no fim do item, alinhados ao texto. */
+.fin-lista-movel-consulta .fin-lista-movel-corpo { grid-template-columns: minmax(0, 1fr) fit-content(55%); }
+.fin-lista-movel-acoes-linha { flex-wrap: wrap; }
+.fin-lista-movel-acoes-linha:has(:is(button, a) ~ :is(button, a)) { order: 10; grid-column: 1 / -1; grid-row: auto; justify-content: flex-start; margin-top: 6px; padding-inline-start: var(--fin-lista-recuo, 0); }
+.fin-lista-movel-acoes-linha[data-linha-propria] { grid-column: 1 / -1; justify-content: flex-start; margin-top: 6px; padding-inline-start: var(--fin-lista-recuo, 0); }
+.fin-lista-movel-corpo:has(> .fin-lista-movel-acoes-linha :is(button, a) ~ :is(button, a)) .fin-lista-movel-campos[data-ao-lado] { grid-column: 1 / -1; }
+/* O botão desenha 32px, mas a área de toque continua com 44px. */
+.fin-lista-movel-consulta .fin-lista-movel-acoes-linha :is(button, a) { position: relative; min-height: 32px; height: 32px; padding-inline: 10px; font-size: 13px; }
+.fin-lista-movel-consulta .fin-lista-movel-acoes-linha :is(button, a)::after { content: ""; position: absolute; inset: -6px 0; }
+.fin-lista-movel-acoes-linha input[type="checkbox"] { width: 20px; height: 20px; }
+
+/* Paginação compacta no celular: setas quadradas e a página no meio. */
+.fin-paginacao[data-compacta] .fin-paginacao-seta { width: 40px; min-width: 40px; padding: 0; }
+
+/* ---------- variações da tabela padrão ---------- */
+/* Agrupada: título do grupo com resumo à direita. */
+.fin-tabela .fin-grupo-linha > td { padding: 10px 16px; background: color-mix(in srgb, var(--muted) 55%, var(--card)); }
+.fin-grupo-titulo { color: var(--ink, var(--foreground)); }
+.fin-grupo-titulo strong { font-weight: 700; }
+.fin-grupo-titulo span { margin-inline-start: 10px; color: var(--muted-foreground); font-size: 13px; font-weight: 400; }
+.fin-lista-movel-grupo { position: sticky; top: 0; z-index: 1; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--muted) 55%, var(--card)); font-size: 14px; }
+.fin-lista-movel-grupo span { color: var(--muted-foreground); font-size: 13px; text-align: end; }
+.fin-lista-movel-grupo + .fin-lista-movel { border-top: 0; }
+
+/* Com detalhe: seta no começo da linha; o painel ocupa a largura toda. */
+.fin-detalhe-linha-titulo { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fin-detalhe-alternar { display: inline-grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--muted-foreground); cursor: pointer; }
+.fin-detalhe-alternar:hover { background: var(--muted); color: var(--foreground); }
+.fin-detalhe-alternar:focus-visible, .fin-lista-movel-alternar:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.fin-detalhe-espaco { display: inline-block; flex-shrink: 0; width: 28px; }
+.fin-detalhe-seta { transition: transform .15s ease; }
+[aria-expanded="true"] > .fin-detalhe-seta { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .fin-detalhe-seta { transition: none; } }
+.fin-tabela .fin-detalhe-painel-linha > td { padding: 4px 16px 16px 52px; border-top: 0; background: color-mix(in srgb, var(--muted) 45%, var(--card)); }
+.fin-tabela tr[data-detalhe-aberto] > td { background: color-mix(in srgb, var(--muted) 45%, var(--card)); }
+.fin-lista-movel-alternar { grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; gap: 4px; min-height: 36px; margin-inline-start: calc(var(--fin-lista-recuo, 0px) - 4px); padding: 0 4px; border: 0; background: none; color: var(--primary); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.fin-lista-movel-detalhe-painel { padding: 0 12px 12px calc(12px + var(--fin-lista-recuo, 0px)); font-size: 14px; }
+
+/* Editável: no celular cada campo tem o rótulo em cima e a largura toda. */
+.fin-lista-movel-formulario { grid-column: 1 / -1; display: grid; gap: 10px; margin-top: 6px; padding-inline-start: var(--fin-lista-recuo, 0); cursor: auto; }
+.fin-lista-movel-campo-form { display: grid; gap: 4px; min-width: 0; }
+.fin-lista-movel-rotulo-form { color: var(--muted-foreground); font-size: 13px; }
+.fin-lista-movel-campo-form :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea, button[role="combobox"]) { width: 100%; min-height: 44px; font-size: 16px; }
+
+/* Sem resultados: a mensagem fica no lugar das linhas. */
+.fin-tabela .fin-tabela-vazia > td { border-top: 0; }
+.fin-tabela .fin-tabela-vazia .fin-vazio, .fin-lista-movel-vazia .fin-vazio { margin: 0; border: 0; border-radius: 0; }
+
+/* Documento: folha para papel/PDF. Linhas finas, sem fundo nem clique; no
+ * celular a folha rola de lado dentro do próprio quadro. */
+.fin-documento-titulo { margin-bottom: 10px; }
+.fin-documento .fin-tabela-desktop { border-top: 0; }
+.fin-tabela[data-fin-documento] thead { position: static; background: transparent; }
+.fin-tabela[data-fin-documento] thead th { border-bottom: 1.5px solid currentColor; color: var(--foreground); letter-spacing: 0; text-transform: none; font-size: 12.5px; }
+.fin-tabela[data-fin-documento] td { border-color: var(--border); font-size: 12.5px; }
+.fin-tabela[data-fin-documento] tbody tr:hover { background: transparent; }
+@media print {
+  .fin-documento .fin-tabela-desktop { overflow: visible; }
+  .fin-tabela[data-fin-documento] { min-width: 0 !important; }
+  .fin-tabela[data-fin-documento] tr { break-inside: avoid; }
+}
+
+/* Linha sem ação própria abre pelo link da coluna principal (abrirPeloPrincipal):
+ * só ganha o cursor e o realce quando esse link existe. */
+.fin-tabela tr[data-abre-principal]:has(> [data-fin-principal] :is(a[href], button:not(:disabled))),
+.fin-lista-movel-corpo[data-abre-principal]:has(.fin-lista-movel-titulo :is(a[href], button:not(:disabled))) { cursor: pointer; }
+.fin-tabela tr[data-abre-principal]:has(> [data-fin-principal] :is(a[href], button:not(:disabled))):hover { background-color: var(--muted); }

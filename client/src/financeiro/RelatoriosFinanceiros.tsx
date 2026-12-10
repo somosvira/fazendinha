@@ -1,5 +1,4 @@
-import { AlternarVisualizacaoConsulta, useVisualizacaoConsulta } from "@/components/VisualizacaoConsulta";
-import { CartaoConsulta, FatoConsulta } from "@/components/ConsultaVisual";
+import { useVerificadorDownloadFinanceiro } from "./privacidadeFinanceira";
 import { useOrdenacaoTabela } from "./OrdenarConsulta";
 import { useFiltrosTabelaLocal } from "./useFiltrosTabelaLocal";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
@@ -17,6 +16,7 @@ import { Button, Empty, ErrorBox, PageHeader, PaginaFinanceira, PaginaSemDados, 
 import { dataCurta } from "./lib/relatorios";
 import { NovoRelatorioFinanceiro } from "./NovoRelatorioFinanceiro";
 import { RelatorioFinanceiroDetalhe } from "./RelatorioFinanceiroDetalhe";
+import { somenteConsulta } from "../lib/modoApp";
 
 type Vista = { tipo: "lista" } | { tipo: "novo" } | { tipo: "detalhe"; id: string };
 const vistaDaUrl = (pathname: string): Vista => {
@@ -29,18 +29,18 @@ const dataHora = (valor: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle
 const DESCRICAO = "Central dos relatórios emitidos: cada um preserva o recorte, o autor e o PDF gerado.";
 
 function recorte(r: RelatorioFinanceiro) {
-  const p = r.parametros;
+  // Relatórios antigos guardam `classificacoes`; os novos guardam `grupoIds`.
+  const p = r.parametros as typeof r.parametros & { classificacoes?: string[] };
   const partes = [
     p.tipos?.length ? `${p.tipos.length} tipo${p.tipos.length > 1 ? "s" : ""}` : null,
     p.centroCustoIds?.length ? `${p.centroCustoIds.length} centro${p.centroCustoIds.length > 1 ? "s" : ""}` : null,
     p.categoriaIds?.length ? `${p.categoriaIds.length} categoria${p.categoriaIds.length > 1 ? "s" : ""}` : null,
-    p.classificacoes?.length ? p.classificacoes.map((c) => c === "CUSTEIO" ? "custeio" : c === "INVESTIMENTO" ? "investimento" : "não classificadas").join(" + ") : null,
+    p.grupoIds?.length ? `${p.grupoIds.length} grupo${p.grupoIds.length > 1 ? "s" : ""}` : p.classificacoes?.length ? p.classificacoes.map((c) => c === "CUSTEIO" ? "custeio" : c === "INVESTIMENTO" ? "investimento" : "não classificadas").join(" + ") : null,
   ].filter(Boolean);
   return partes.length ? partes.join(" · ") : "Sem filtros";
 }
 
 export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: boolean }) {
-  const visual = useVisualizacaoConsulta("visualRelatorios");
   const trabalho = useRascunhoRelatorioAtivo();
   const [vista, setVista] = useState<Vista>(() => typeof window === "undefined" ? { tipo: "lista" } : vistaDaUrl(window.location.pathname));
   const [relatorios, setRelatorios] = useState<RelatorioFinanceiro[] | null>(null);
@@ -54,12 +54,13 @@ export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: 
   const [periodoEmissao, setPeriodoEmissao] = useState({ inicio: "", fim: "" });
   const [busca, setBusca] = useState("");
   const [pagina, setPagina] = useState(1);
+  const [porPagina, setPorPagina] = useState(15);
   const [confirmarNovo, setConfirmarNovo] = useState(false);
   const ordem = useOrdenacaoTabela<RelatorioFinanceiro>([{ chave: "nome", rotulo: "Relatório", tipo: "texto", obter: r => r.nome }, { chave: "gerado", rotulo: "Emissão", tipo: "data", obter: r => r.geradoEm }], "ordemRelatorios", () => setPagina(1));
   const consultaColunas = useFiltrosTabelaLocal<RelatorioFinanceiro>([
     { chave: "nome", naBarra: true, rotulo: "Relatório", tipo: "texto", obter: r => r.nome },
     { chave: "autor", naBarra: true, rotulo: "Autor", tipo: "texto", obter: r => r.autor },
-    { chave: "propriedade", rotulo: "Propriedade", tipo: "texto", obter: r => r.propriedade },
+    { chave: "propriedade", rotulo: "Sítio", tipo: "texto", obter: r => r.propriedade },
     { chave: "gerado", naBarra: true, rotulo: "Gerado em", tipo: "data", obter: r => isoDate(new Date(r.geradoEm)) },
   ], () => setPagina(1));
 
@@ -70,7 +71,7 @@ export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: 
     setErro(null); setAtualizando(true);
     try {
       const [lista, dados, draft] = await Promise.all([
-        listarRelatoriosFinanceiros(), obterConfiguracoesFinanceiras(),
+        listarRelatoriosFinanceiros(), obterConfiguracoesFinanceiras(undefined, undefined, "nenhum"),
         podeExportar ? obterRascunhoRelatorioFinanceiro() : Promise.resolve(null),
       ]);
       setRelatorios(lista); setCadastros(dados);
@@ -123,7 +124,8 @@ export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: 
     setAviso(avisoDownload ?? `“${relatorio.nome}” foi gerado e o download do PDF começou.`);
     voltar();
   };
-  const baixar = (relatorio: RelatorioFinanceiro) => salvarPdfRelatorioFinanceiro(relatorio).catch((falha) => setErro(mensagem(falha)));
+  const verificarDownload = useVerificadorDownloadFinanceiro();
+  const baixar = (relatorio: RelatorioFinanceiro) => salvarPdfRelatorioFinanceiro(relatorio, verificarDownload(relatorio.propriedadeId)).catch((falha) => setErro(mensagem(falha)));
   const abrir = (relatorio: RelatorioFinanceiro) => ir(`/financeiro/relatorios/${relatorio.id}`, { tipo: "detalhe", id: relatorio.id });
 
   if (vista.tipo === "detalhe") return <RelatorioFinanceiroDetalhe id={vista.id} podeExportar={podeExportar} onVoltar={voltar} />;
@@ -135,23 +137,24 @@ export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: 
 
   const relatoriosFiltrados = ordem.ordenar(consultaColunas.filtrar(relatorios).filter(r => { const dia = isoDate(new Date(r.geradoEm)); return normalizarBuscaFinanceira(`${r.nome} ${r.autor}`).includes(normalizarBuscaFinanceira(busca)) && (!periodoEmissao.inicio || dia >= periodoEmissao.inicio) && (!periodoEmissao.fim || dia <= periodoEmissao.fim); }));
   const variasPropriedades = new Set(relatorios.map((r) => r.propriedadeId)).size > 1;
-  const totalPaginas = Math.max(1, Math.ceil(relatoriosFiltrados.length / 15));
+  const totalPaginas = Math.max(1, Math.ceil(relatoriosFiltrados.length / porPagina));
   const paginaAtual = Math.min(pagina, totalPaginas);
   const colunas: ColunaTabela<RelatorioFinanceiro>[] = [
-    { chave: "nome", titulo: "Relatório", principal: true, larguraMinima: 240, celula: (r) => <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><strong className="break-words">{r.nome}</strong>{r.status !== "CONCLUIDO" && <StatusPill status={r.status} />}{r.id === recente && <span className="text-[11px] font-semibold uppercase tracking-[.1em] text-green-800">Novo</span>}</div><div className="mt-0.5 text-xs text-ink-3">{recorte(r)}</div>{r.erro && <div className="mt-1 text-xs text-red-700">{r.erro}</div>}</div> },
+    { chave: "nome", titulo: "Relatório", principal: true, larguraMinima: 240, celula: (r) => <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><strong className="break-words">{r.nome}</strong>{r.status !== "CONCLUIDO" && <StatusPill status={r.status} />}{r.id === recente && <span className="text-[11px] font-semibold uppercase tracking-[.1em] text-green-800">Novo</span>}</div><div className="mt-0.5 text-xs text-ink-3">{recorte(r)}</div>{r.erro && <div className="mt-1 text-xs text-destructive">{r.erro}</div>}</div> },
     { chave: "periodo", titulo: "Período", larguraMinima: 190, celula: (r) => <span className="whitespace-nowrap">{dataCurta(r.parametros.dataInicio)} a {dataCurta(r.parametros.dataFim)}</span> },
-    ...(variasPropriedades ? [{ chave: "propriedade", titulo: "Propriedade", larguraMinima: 150, celula: (r: RelatorioFinanceiro) => r.propriedade }] : []),
+    ...(variasPropriedades ? [{ chave: "propriedade", titulo: "Sítio", larguraMinima: 150, celula: (r: RelatorioFinanceiro) => r.propriedade }] : []),
     { chave: "gerado", titulo: "Gerado em", larguraMinima: 140, celula: (r) => <span className="whitespace-nowrap">{dataHora(r.geradoEm)}</span> },
     { chave: "autor", titulo: "Autor", larguraMinima: 140, celula: (r) => r.autor },
     { chave: "acoes", titulo: "", alinhamento: "direita", larguraMinima: podeExportar ? 170 : 60, acoes: true, celula: (r) => <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>{podeExportar && r.status === "CONCLUIDO" && <Button secondary onClick={() => void baixar(r)}><Download size={16} strokeWidth={1.8} aria-hidden="true" /> Baixar PDF</Button>}<ChevronRight size={16} className="hidden text-ink-3 md:inline" aria-hidden="true" /></div> },
   ];
-  const acoes = podeExportar ? <div className="flex flex-wrap gap-2">
+  // No app do celular os relatórios são só para consultar e baixar.
+  const acoes = podeExportar && !somenteConsulta() ? <div className="flex flex-wrap gap-2">
     {(rascunho || trabalho.recuperacao) && <Button secondary onClick={() => void abrirNovo(true)}><FileText size={16} strokeWidth={1.8} aria-hidden="true" /> Continuar rascunho</Button>}
     <Button disabled={iniciando} onClick={pedirNovo} carregando={iniciando}>{!iniciando && <FileText size={16} strokeWidth={1.8} aria-hidden="true" />} {iniciando ? "Iniciando…" : "Novo relatório"}</Button>
   </div> : undefined;
 
   return <PaginaFinanceira colorida>
-    <PageHeader eyebrow="" titulo="Relatórios financeiros" descricao="Consulte relatórios gerados ou prepare uma análise por período e sítio." acao={acoes} />
+    <PageHeader eyebrow="" titulo="Relatórios financeiros" acao={acoes} />
     <ErrorBox erro={erro} />
     {erro && <Button secondary disabled={atualizando} onClick={() => void carregar()}>Tentar novamente</Button>}
     {aviso && <div role="status" className="mt-4 rounded-lg border border-[color-mix(in_srgb,var(--pos)_30%,var(--card))] bg-[var(--fin-positive-bg)] p-4 text-sm text-[var(--pos)]">{aviso}</div>}
@@ -160,11 +163,10 @@ export function RelatoriosFinanceiros({ podeExportar = true }: { podeExportar?: 
         <label className="fin-filtro-busca text-sm font-medium">Buscar relatório<span className="relative mt-1 block"><Search size={18} strokeWidth={1.8} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" /><Input aria-label="Buscar relatório" placeholder="Nome ou autor…" value={busca} onChange={e => { setBusca(e.target.value); setPagina(1); }} className="pl-10" /></span></label>
         <div className="fin-filtro-controle"><PeriodoFinanceiroControl inicio={periodoEmissao.inicio} fim={periodoEmissao.fim} allowAll label="Período de emissão" onChange={periodo => { setPeriodoEmissao(periodo); setPagina(1); }} /></div>
       </BarraConsulta>
-      <div className="consulta-visual-barra"><span>{relatoriosFiltrados.length} relatórios</span><AlternarVisualizacaoConsulta {...visual} rotulo="Visualização dos relatórios" /></div>
       {relatoriosFiltrados.length === 0
         ? <Empty>{relatorios.length ? "Nenhum relatório emitido no período selecionado." : "Nenhum relatório foi gerado ainda."}</Empty>
-        : visual.modo === "visual" ? <div className="consulta-entidades" style={{ gridTemplateColumns: "1fr" }}>{relatoriosFiltrados.slice((paginaAtual - 1) * 15, paginaAtual * 15).map(r => <CartaoConsulta key={r.id} titulo={r.nome} detalhe={recorte(r)} icon={FileText} onAbrir={() => abrir(r)} status={<StatusPill status={r.status} />} acoes={podeExportar && r.status === "CONCLUIDO" ? <Button secondary onClick={() => void baixar(r)}><Download size={16} aria-hidden /> Baixar PDF</Button> : undefined}><div className="consulta-fatos"><FatoConsulta rotulo="Sítio">{r.propriedade}</FatoConsulta><FatoConsulta rotulo="Período do relatório">{dataCurta(r.parametros.dataInicio)} a {dataCurta(r.parametros.dataFim)}</FatoConsulta><FatoConsulta rotulo="Gerado em">{dataHora(r.geradoEm)}</FatoConsulta><FatoConsulta rotulo="Autor">{r.autor}</FatoConsulta></div>{r.erro && <p className="mt-3 text-sm text-red-700">{r.erro}</p>}</CartaoConsulta>)}</div> : <TabelaFinanceira ordenacao={ordem.controle} filtrosColunas={consultaColunas.colunas} rotulo="Relatórios gerados" colunas={colunas} compacta itens={relatoriosFiltrados.slice((paginaAtual - 1) * 15, paginaAtual * 15)} chaveDe={(r) => r.id} onAbrir={abrir} classeLinha={(r) => r.id === recente ? "bg-muted" : ""} />}
-      <Paginacao pagina={paginaAtual} totalPaginas={totalPaginas} total={relatoriosFiltrados.length} porPagina={15} rotulo="Paginação de relatórios" substantivo="relatórios" idSelect="pagina-relatorios" onPagina={setPagina} />
+        : <TabelaFinanceira icone={FileText} ordenacao={ordem.controle} filtrosColunas={consultaColunas.colunas} rotulo="Relatórios gerados" colunas={colunas} compacta itens={relatoriosFiltrados.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina)} chaveDe={(r) => r.id} onAbrir={abrir} classeLinha={(r) => r.id === recente ? "bg-muted" : ""} />}
+      <Paginacao pagina={paginaAtual} totalPaginas={totalPaginas} total={relatoriosFiltrados.length} porPagina={porPagina} rotulo="Paginação de relatórios" substantivo="relatórios" idSelect="pagina-relatorios" onPagina={setPagina} onPorPagina={tamanho => { setPorPagina(tamanho); setPagina(1); }} />
     </Panel>
     <ConfirmDialog
       open={confirmarNovo}

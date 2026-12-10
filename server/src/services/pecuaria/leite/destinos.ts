@@ -1,3 +1,5 @@
+import { resolverResponsavelTx } from "../responsaveis/responsaveis.js";
+import { escopoSitiosTx } from "./escopo-consolidado.js";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../../db.js";
@@ -90,15 +92,18 @@ export async function listarCriasDestino(propriedadeId: number, dataTexto: strin
         .map(f => ({ id: f.id, data: f.data.toISOString().slice(0, 10), quantidadeLitros: f.quantidadeLitros?.toNumber() ?? null })) }; }), total, pagina, porPagina: 10 };
   });
 }
-export async function listarDestinos(propriedadeId: number, filtro: ConsultaDestinosLeite) {
-  const where: Prisma.DestinoInternoLeiteWhereInput = { propriedadeId,
+/** `escopoId` null = Consolidado: destinos de todos os sítios ativos, com o nome do sítio. */
+export async function listarDestinos(escopoId: number | null, filtro: ConsultaDestinosLeite) {
+  const escopo = await escopoSitiosTx(prisma as unknown as Prisma.TransactionClient, escopoId);
+  const where: Prisma.DestinoInternoLeiteWhereInput = { propriedadeId: escopo.propriedadeId,
     ...(filtro.de || filtro.ate ? { data: { ...(filtro.de ? { gte: new Date(`${filtro.de}T00:00:00Z`) } : {}), ...(filtro.ate ? { lte: new Date(`${filtro.ate}T00:00:00Z`) } : {}) } } : {}),
-    ...(filtro.animalId ? { parcelas: { some: { animalId: filtro.animalId } } } : {}) };
+    ...(filtro.animalId ? { parcelas: { some: { animalId: filtro.animalId } } } : {}),
+    ...(filtro.busca ? { OR: [{ responsavel: { contains: filtro.busca, mode: "insensitive" } }, { observacao: { contains: filtro.busca, mode: "insensitive" } }, { parcelas: { some: { animal: { OR: [{ brinco: { contains: filtro.busca, mode: "insensitive" } }, { nome: { contains: filtro.busca, mode: "insensitive" } }] } } } }] } : {}) };
   const [itens, total] = await Promise.all([
     prisma.destinoInternoLeite.findMany({ where, include: incluirDestino, orderBy: [{ data: "desc" }, { criadoEm: "desc" }], skip: (filtro.pagina - 1) * 20, take: 20 }),
     prisma.destinoInternoLeite.count({ where }),
   ]);
-  return { itens: itens.map(destinoLeiteDTO), total, pagina: filtro.pagina, porPagina: 20 };
+  return { consolidado: escopo.consolidado, itens: itens.map(d => ({ ...destinoLeiteDTO(d), ...(escopo.consolidado ? { sitio: escopo.nome(d.propriedadeId) } : {}) })), total, pagina: filtro.pagina, porPagina: 20 };
 }
 export async function consultarDestino(id: string, propriedadeId: number) {
   const destino = await prisma.destinoInternoLeite.findFirst({ where: { id, propriedadeId }, include: incluirDestino });
@@ -151,13 +156,14 @@ export async function registrarDestinoInterno(input: DestinoInternoLeiteInput, u
         await classificarEntradaLeiteTx(tx, { entradaId: entrada.id, natureza: input.natureza === "COLOSTRO" ? "COLOSTRO" : "NAO_COMERCIAL",
           motivo: input.declaracaoOrigem }, { propriedadeId: input.propriedadeId, usuarioId });
       }
+      const quemDestino = await resolverResponsavelTx(tx, input);
       const parcelas = [];
       for (const parcela of input.parcelas) {
         let fornecimentoColostroId = parcela.fornecimentoColostroId ?? null;
         let criadoNoDestino = false;
         if (input.natureza === "COLOSTRO" && !fornecimentoColostroId) {
           const fornecimento = await registrarColostroTx(tx, { chave: randomUUID(), propriedadeId: input.propriedadeId,
-            criaId: parcela.criaId!, data: input.data, quantidade: parcela.quantidadeLitros, unidade: "L", responsavel: input.responsavel,
+            criaId: parcela.criaId!, data: input.data, quantidade: parcela.quantidadeLitros, unidade: "L", ...quemDestino,
             observacao: input.observacao }, usuarioId);
           fornecimentoColostroId = fornecimento.id; criadoNoDestino = true;
         }
@@ -168,7 +174,7 @@ export async function registrarDestinoInterno(input: DestinoInternoLeiteInput, u
         observacao: `Alimentação interna: ${input.natureza}. ${input.declaracaoOrigem}` });
       const destino = await tx.destinoInternoLeite.create({ data: { chave: input.chave, propriedadeId: input.propriedadeId, entradaId: entrada.id,
         movimentoId: movimento.id, data, natureza: input.natureza, declaracaoOrigem: input.declaracaoOrigem, ...quantidades,
-        responsavel: input.responsavel ?? null, observacao: input.observacao ?? null, criadoPorId: usuarioId, parcelas: { create: parcelas } }, include: incluirDestino });
+        ...quemDestino, observacao: input.observacao ?? null, criadoPorId: usuarioId, parcelas: { create: parcelas } }, include: incluirDestino });
       const dto = destinoLeiteDTO(destino);
       await auditar(tx, { entidade: "DestinoInternoLeite", entidadeId: destino.id, propriedadeId: input.propriedadeId, usuarioId, acao: "CONFIRMACAO", depois: dto });
       for (const parcela of dto.parcelas) await auditar(tx, { entidade: "ParcelaDestinoLeite", entidadeId: parcela.id, animalId: parcela.animalId,

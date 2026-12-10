@@ -1,3 +1,4 @@
+import { EvolucaoEcc } from "./EvolucaoEcc";
 // Seção "Peso e ganho" da ficha do animal: indicadores de peso/GMD (com o seletor de
 // período), o gráfico de evolução do peso e a tabela de pesagens
 // (GMD desde a anterior, observação, editar/excluir).
@@ -12,11 +13,12 @@ import { SeletorPeriodoGmd } from "./SeletorPeriodoGmd";
 import { Paginacao, CardFicha } from "../ui";
 import { GraficoPeso, ROTULO_TIPO_PESAGEM } from "./GraficoPeso";
 import { formatarGmd, inicioJanelaGmd, pesoCompativelIndicador, rotuloContextoPeso, rotuloOrigemPesagem, rotuloPrecisaoPeso } from "../lib/peso";
-import { hoje } from "../../../financeiro/financeiro-ui";
+import { hoje, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { formatarDataBR } from "../lib/rotulos";
 import type { AnimalFicha, HistoricoPesagem, PeriodoGmd, Pesagem } from "../types";
 
 import "./peso-ficha.css";
+import { Empty } from "@/financeiro/financeiro-ui";
 
 const avisoDemonstracao = "Cenário sintético de desenvolvimento. Animais, doses, resultados e intervalos fictícios; não são recomendação clínica.";
 function observacaoVisivel(texto: string | null | undefined) { return texto?.replaceAll(avisoDemonstracao, "").trim() ?? ""; }
@@ -68,35 +70,37 @@ export function PesoEGanho({ animal, periodo, onPeriodoChange, podeLancar, onEdi
       </dl>
       {mesmaBase && <AjudaCampo rotulo="Como foi calculado o GMD" texto={`O ganho médio diário considera a diferença de peso entre as pesagens de ${formatarDataBR(datasDaBase[0])} e ${formatarDataBR(datasDaBase[1])}, dividida pelo intervalo de ${peso.gmdPeriodo.dias} dias. Como há apenas duas pesagens, GMD recente e GMD desde a entrada usam esses mesmos registros.`}/>}
     </div>
-    {semBaseConjunta ? <div className="peso-sem-dados ficha-peso-aviso" role="status"><Scale size={28} aria-hidden="true"/><div><h3>Pesagens insuficientes para a curva e o GMD do período</h3><p>São necessárias pelo menos duas pesagens compatíveis em datas diferentes.</p>{historicoPesagens.filter(p => p.data.slice(0, 10) <= limite).length >= 2 && <p>Escolha um período maior para consultar outras pesagens.</p>}</div></div> : <>
+    {semBaseConjunta ? <div role="status">
+      <Empty>
+        <h3>Pesagens insuficientes</h3>
+        <p>O período precisa ter pelo menos 2 pesagens compatíveis em datas diferentes.</p>
+        {historicoPesagens.filter(p => p.data.slice(0, 10) <= limite).length >= 2 && <p>Escolha um período maior para consultar outras pesagens.</p>}
+      </Empty>
+    </div> : <>
       {peso.gmdPeriodo.valor == null && <p role="status" className="ficha-peso-aviso-gmd">Pesagens insuficientes para o GMD do período. Pesos estimados, informados ou externos podem aparecer no gráfico sem formar uma base válida para o indicador.</p>}
       <GraficoPeso historicoPesagens={historicoPesagens} desde={desde} ate={limite}/>
     </>}
     </CardFicha>
       <CardFicha icon={Weight} titulo="Últimas pesagens">
-      {historicoPesagens.length ? <div className="ficha-pesagens-rolagem" role="region" aria-label="Últimas pesagens" tabIndex={0}><table data-tabela-operacional className="ficha-pesagens-tabela consulta-tabela">
-        <caption className="sr-only">Últimas pesagens do animal</caption>
-        <thead><tr><th scope="col">Data</th><th scope="col">Peso</th><th scope="col">Tipo</th><th scope="col">GMD desde a anterior</th><th scope="col">Ações</th></tr></thead>
-        <tbody>{historicoPesagens.slice((paginaAtual-1)*5,paginaAtual*5).map((pesagem, indice) => <tr key={pesagem.id} aria-label={`Pesagem de ${formatarDataBR(pesagem.data)}`}>
-          <td><time dateTime={pesagem.data.slice(0, 10)}>{formatarDataBR(pesagem.data)}</time></td>
-          <td><strong className="whitespace-nowrap">{pesagem.pesoKg.toLocaleString("pt-BR")} kg</strong></td>
-          <td><span>{ROTULO_TIPO_PESAGEM[pesagem.tipo] ?? pesagem.tipo}</span>
+      {historicoPesagens.length ? <div className="ficha-pesagens-rolagem" role="region" aria-label="Últimas pesagens" tabIndex={0}><TabelaFinanceira compacta rotulo="Últimas pesagens do animal" rotuloLinha={({ pesagem }) => `Pesagem de ${formatarDataBR(pesagem.data)}`} itens={historicoPesagens.slice((paginaAtual-1)*5,paginaAtual*5).map((pesagem, indice) => ({ pesagem, indice }))} chaveDe={({ pesagem }) => pesagem.id} onAbrir={({ pesagem }) => setPesagemAberta(pesagem)} colunas={[
+    { chave: "data", titulo: "Data", principal: true, celula: ({ pesagem }) => <><time dateTime={pesagem.data.slice(0, 10)}>{formatarDataBR(pesagem.data)}</time></> },
+    { chave: "peso", titulo: "Peso", alinhamento: "direita", celula: ({ pesagem }) => <><strong className="whitespace-nowrap">{pesagem.pesoKg.toLocaleString("pt-BR")} kg</strong></> },
+    { chave: "tipo", titulo: "Tipo", larguraMinima: 180, celula: ({ pesagem }) => <><span>{ROTULO_TIPO_PESAGEM[pesagem.tipo] ?? pesagem.tipo}</span>
             {!pesoCompativelIndicador(pesagem) && <span className="ficha-pesagens-limites"><Badge variant="outline">{rotuloPrecisaoPeso(pesagem.precisao)}</Badge>{pesagem.contextoHistorico === "EXTERNO" && <Badge variant="outline">Externo</Badge>}</span>}
             {observacaoVisivel(pesagem.observacao) && <p className="ficha-pesagens-observacao">{observacaoVisivel(pesagem.observacao)}</p>}
-            {pesagem.referenciaHistorica && <p className="ficha-pesagens-observacao">Reconciliação auditada para corrigir este registro histórico.</p>}
-          </td>
-          <td className="whitespace-nowrap">{gmdEntre(pesagem, historicoPesagens[(paginaAtual-1)*5 + indice + 1])}</td>
-          <td><div className="ficha-pesagens-acoes">
+            {pesagem.referenciaHistorica && <p className="ficha-pesagens-observacao">Reconciliação auditada para corrigir este registro histórico.</p>}</> },
+    { chave: "gmd", titulo: "GMD desde a anterior", resumo: true, larguraMinima: 150, celula: ({ pesagem, indice }) => <>{gmdEntre(pesagem, historicoPesagens[(paginaAtual-1)*5 + indice + 1])}</> },
+    { chave: "acoes", titulo: "Ações", acoes: true, celula: ({ pesagem }) => <><div className="ficha-pesagens-acoes">
             <Button variant="outline" size="sm" aria-label={`Detalhes da pesagem de ${formatarDataBR(pesagem.data)}`} onClick={() => setPesagemAberta(pesagem)}><Info size={16} aria-hidden/>Detalhes</Button>
             {podeLancar && !pesagem.referenciaHistorica && <>
               <Button variant="outline" size="icon" aria-label={`Editar pesagem de ${formatarDataBR(pesagem.data)}`} onClick={() => onEditarPesagem({ id: pesagem.id, animalId: animal.id, data: pesagem.data, pesoKg: pesagem.pesoKg, tipo: pesagem.tipo as Pesagem["tipo"], origem: pesagem.origem as Pesagem["origem"], observacao: pesagem.observacao })}><Pencil size={16} /></Button>
               <Button variant="outline" size="icon" className="text-destructive hover:text-destructive" aria-label={`Excluir pesagem de ${formatarDataBR(pesagem.data)}`} onClick={() => onExcluirPesagem({ id: pesagem.id, animalId: animal.id, data: pesagem.data, pesoKg: pesagem.pesoKg, tipo: pesagem.tipo as Pesagem["tipo"], origem: pesagem.origem as Pesagem["origem"] })}><Trash2 size={16} /></Button>
             </>}
-          </div></td>
-        </tr>)}</tbody>
-      </table></div> : <p className="text-sm text-ink-3">Nenhuma pesagem registrada.</p>}
+          </div></> },
+  ]} /></div> : <Empty>Nenhuma pesagem registrada.</Empty>}
       {historicoPesagens.length > 5 && <Paginacao paginaAtual={paginaAtual} totalPaginas={totalPaginas} totalItens={historicoPesagens.length} itensPorPagina={5} onPaginaChange={setPagina} rotulo="pesagens" idSelect="pagina-pesagens-animal"/>}
       </CardFicha>
+      <EvolucaoEcc historico={animal.historicoEcc}/>
     <Dialog open={!!pesagemAberta} onOpenChange={aberto => { if (!aberto) setPesagemAberta(null); }}>
       <DialogContent aria-describedby={undefined} className="max-w-xl max-h-[85vh] overflow-y-auto gap-6 p-6">
         <DialogHeader><DialogTitle>Detalhes da pesagem</DialogTitle></DialogHeader>

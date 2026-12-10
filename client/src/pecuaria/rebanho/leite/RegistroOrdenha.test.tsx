@@ -7,13 +7,15 @@ import { contextoParcelas, salvarParcelas, confirmarParcelas } from "./parcelas-
 import { listarProdutos } from "../../../estoque/api";
 import { novaParcela, parcelaSalva } from "./registro-parcelas-modelo";
 import type { ContextoParcelas, ParcelaOrdenha } from "./parcelas-types";
+import { responsavelDeFora } from "../components/responsavel.fixture";
+vi.mock("../components/responsaveis-api", () => ({ listarResponsaveis: vi.fn().mockResolvedValue({ itens: [] }) }));
 vi.mock("./parcelas-api", () => ({ contextoParcelas: vi.fn(), salvarParcelas: vi.fn(), confirmarParcelas: vi.fn() }));
 vi.mock("../../../estoque/api", () => ({ listarProdutos: vi.fn() }));
 vi.mock("@/financeiro/SelectCampo", () => ({ SelectCampo: ({ onValueChange, ...props }: SelectHTMLAttributes<HTMLSelectElement> & { onValueChange: (v: string) => void }) => <select {...props} onChange={e => onValueChange(e.target.value)} /> }));
 const medicao: ParcelaOrdenha = { id: "m1", sessaoId: "s1", tanque: null, recipiente: "Balde segregado", litros: 25, reguaMm: 10, origemLitros: "MANUAL", natureza: "NAO_COMERCIAL", animaisOrigem: [], responsavel: "Maria", observacao: null, versao: 1, entradaId: null, declaracaoDireta: { justificativa: "Origem declarada diretamente em campo" }, primeiraOrdenhaColostro: null, criterioColostroSnapshot: null };
 function contexto(medicoes: ParcelaOrdenha[]): ContextoParcelas { return { configuracao: { id: "c1", propriedadeId: 1, vigenteDesde: "2026-10-01", inicial: false, fonteProducao: "GERAL", ordenhas: [{ posicaoId: "manha", nome: "Manhã", ordem: 1 }] }, sessoes: [{ id: "s1", posicaoId: "manha", nome: "Manhã", ordem: 1 }], medicoes, tanques: [], animais: [], origensAutomaticas: [], contexto: { carencias: [], partos: [], origensColostro: [], criterioColostro: null } }; }
 function armazenar(parcelas = [parcelaSalva(medicao)], alterado = false, id = "s1") { sessionStorage.setItem(chaveRascunhoOrdenha(1, id), JSON.stringify({ data: "2026-10-24", posicao: "manha", parcelas, alterado, ...(id === "s1" ? { registroId: "s1" } : {}), contextoData: "2026-10-24" })); }
-function abrir(id = "s1") { return render(<RegistroOrdenha sitio={1} podeLancar registroId={id === "s1" ? "s1" : ""} rascunhoId={id} aoVoltar={vi.fn()} />); }
+function abrir(id = "s1") { return render(<RegistroOrdenha sitio={1} podeLancar registroId={id === "s1" ? "s1" : ""} rascunhoId={id} />); }
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); history.replaceState(null, "", "/?dataOperacional=2026-10-24&ordenha=manha"); vi.mocked(contextoParcelas).mockResolvedValue(contexto([medicao])); vi.mocked(listarProdutos).mockResolvedValue([{ id: "p1", nome: "Leite interno", unidade: "L", ativo: true, rastrearPartidas: false }]); HTMLElement.prototype.scrollIntoView = vi.fn(); });
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 it("reabre cache limpo após anulação com versão atual e parcelas de outro operador", async () => {
@@ -59,7 +61,9 @@ for (const existente of [false, true]) it(`confirma parcela ${existente ? "edita
   abrir(existente ? "s1" : "novo");
   fireEvent.click(await screen.findByRole("button", { name: "Conferir entrada no estoque" }));
   await waitFor(() => expect((screen.getByLabelText("Produto da parcela 1") as HTMLSelectElement).disabled).toBe(false));
-  fireEvent.change(screen.getByLabelText("Produto da parcela 1"), { target: { value: "p1" } });
+  fireEvent.click(screen.getByRole("button", { name: "Produto da parcela 1" }));
+  fireEvent.click(await screen.findByRole("radio", { name: /Leite interno/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar seleção" }));
   fireEvent.change(screen.getByLabelText("Motivo da natureza"), { target: { value: "Natureza e segregação conferidas" } });
   fireEvent.click(screen.getByLabelText("Conferi a segregação física, os animais, os produtos e a natureza de cada parcela."));
   fireEvent.click(screen.getByRole("button", { name: "Confirmar parcelas" }));
@@ -114,7 +118,9 @@ it("salva, reabre e confirma primeira ordenha própria sem convertê-la em decla
   fireEvent.click(screen.getByRole("button", { name: "Concluir conferência" }));
   fireEvent.click(screen.getByRole("button", { name: "Conferir entrada no estoque" }));
   await waitFor(() => expect((screen.getByLabelText("Produto da parcela 1") as HTMLSelectElement).disabled).toBe(false));
-  fireEvent.change(screen.getByLabelText("Produto da parcela 1"), { target: { value: "p1" } });
+  fireEvent.click(screen.getByRole("button", { name: "Produto da parcela 1" }));
+  fireEvent.click(await screen.findByRole("radio", { name: /Leite interno/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar seleção" }));
   fireEvent.change(screen.getByLabelText("Motivo da natureza"), { target: { value: "Primeira ordenha após parto conferida" } });
   fireEvent.click(screen.getByLabelText("Conferi a segregação física, os animais, os produtos e a natureza de cada parcela."));
   fireEvent.click(screen.getByRole("button", { name: "Confirmar parcelas" }));
@@ -131,13 +137,13 @@ it("recupera conflito por ação explícita: cancelar conserva 33 L e confirmar 
   await screen.findByRole("dialog", { name: "Usar versão do servidor?" });
   fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
   expect((screen.getByLabelText("Litros informados manualmente") as HTMLInputElement).value).toBe("33");
-  expect((screen.getByLabelText("Responsável") as HTMLInputElement).value).toBe("Ana local");
+  expect((screen.getByLabelText("Nome do responsável") as HTMLInputElement).value).toBe("Ana local");
   expect(contextoParcelas).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button", { name: "Usar versão do servidor" }));
   const dialogo = await screen.findByRole("dialog", { name: "Usar versão do servidor?" });
   fireEvent.click(within(dialogo).getByRole("button", { name: "Usar versão do servidor" }));
   await waitFor(() => expect((screen.getByLabelText("Litros informados manualmente") as HTMLInputElement).value).toBe("40"));
-  expect((screen.getByLabelText("Responsável") as HTMLInputElement).value).toBe("Maria servidor");
+  expect((screen.getByLabelText("Nome do responsável") as HTMLInputElement).value).toBe("Maria servidor");
   expect(screen.queryByText("Alterações no servidor")).toBeNull();
   const cache = JSON.parse(sessionStorage.getItem(chaveRascunhoOrdenha(1, "s1"))!);
   expect(cache).toMatchObject({ alterado: false, parcelas: [expect.objectContaining({ versao: 2, litros: "40" })] });
@@ -217,7 +223,7 @@ it("consulta origem confirmada como fatos legíveis preservando volume, régua, 
   vi.mocked(contextoParcelas).mockResolvedValue(contexto([confirmada]));
   armazenar([parcelaSalva(confirmada)]);
   abrir();
-  const resumo = await screen.findByRole("article", { name: "Origem 1 confirmada de Descarte" });
+  const resumo = await screen.findByRole("article", { name: "Origem 1 confirmada de Não comercial" });
   expect(within(resumo).getByText("25,125 L")).toBeTruthy();
   expect(within(resumo).getByText("0 mm")).toBeTruthy();
   expect(within(resumo).getByText("Maria")).toBeTruthy();
@@ -235,17 +241,17 @@ it("adiciona e salva outra origem na ordenha confirmada sem reenviar a parcela j
   vi.mocked(salvarParcelas).mockResolvedValue({ sessaoId: "s1", parcelas: [{ ...medicao, id: "m-nova", recipiente: "Novo balde", litros: 12, responsavel: "Ana", declaracaoDireta: { justificativa: "Origem separada conferida" } }] });
   armazenar([parcelaSalva(confirmada)]);
   abrir();
-  await screen.findByRole("article", { name: "Origem 1 confirmada de Descarte" });
-  const grupo = screen.getByRole("region", { name: "Parcelas de Descarte" });
+  await screen.findByRole("article", { name: "Origem 1 confirmada de Não comercial" });
+  const grupo = screen.getByRole("region", { name: "Parcelas de Não comercial" });
   fireEvent.click(within(grupo).getByRole("button", { name: "Incluir outra origem" }));
   fireEvent.change(screen.getByLabelText("Identificação do recipiente"), { target: { value: "Novo balde" } });
   fireEvent.change(screen.getByLabelText("Litros informados manualmente"), { target: { value: "12" } });
-  fireEvent.change(screen.getByLabelText("Responsável"), { target: { value: "Ana" } });
+  await responsavelDeFora("Ana");
   fireEvent.change(screen.getByLabelText("Justificativa do registro direto"), { target: { value: "Origem separada conferida" } });
   fireEvent.click(screen.getByRole("button", { name: "Salvar ordenha" }));
   await screen.findByText("Ordenha salva. A entrada no estoque permanece pendente.");
   expect(salvarParcelas).toHaveBeenCalledWith(1, "2026-10-24", "manha", [expect.objectContaining({ recipiente: "Novo balde", litros: 12, responsavel: "Ana", versaoEsperada: 0 })]);
-  expect(within(screen.getByRole("article", { name: "Origem 1 confirmada de Descarte" })).getByText("25 L")).toBeTruthy();
+  expect(within(screen.getByRole("article", { name: "Origem 1 confirmada de Não comercial" })).getByText("25 L")).toBeTruthy();
 });
 
 it("mantém tanque versionado, régua ausente e alerta sanitário na consulta da origem confirmada", async () => {

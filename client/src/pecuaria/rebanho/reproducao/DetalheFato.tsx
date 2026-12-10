@@ -1,3 +1,4 @@
+import { nomeExame, camposExameParaExibicao } from "../sanidade/nomeExame";
 import { CustosDiretos } from "../custos/CustosDiretos";
 import { ColostroCria } from "./ColostroCria";
 import { nomeCampoExame } from "../sanidade/CamposExame";
@@ -9,6 +10,9 @@ import { AnularFato } from "./AnularFato";
 import { Button, brl, Modal, Pill } from "../../../financeiro/financeiro-ui";
 import { navegarPara } from "../../../router";
 import type { FatoReprodutivo } from "./api";
+import { rotulosReprodutivos } from "./HistoricoReprodutivo";
+
+const origens: Record<string, string> = { ESTOQUE: "Estoque do sítio", DOCUMENTADA: "Origem documentada", SERVICO: "Incluído em serviço", MANUAL: "Registro manual" };
 export function DetalheFato({
   fato,
   onFechar,
@@ -21,6 +25,7 @@ export function DetalheFato({
   onMudou: () => void;
 }) {
   const [corrigindo, setCorrigindo] = useState(false);
+  const [custosAbertos, setCustosAbertos] = useState(false);
   const [anulando, setAnulando] = useState(false);
   const usuario = getUsuario();
   const podeFinanceiro =
@@ -28,7 +33,16 @@ export function DetalheFato({
   const podeVerValores =
     podeFinanceiro &&
     (!!usuario?.dono || !!usuario?.flags.includes("verValores"));
+  const origem = fato.origemMaterial ?? fato.origem;
+  const procedimento = fato.tipo ?? fato.resultado;
   const snapshot = fato.geneticaSnapshot;
+  const usouEstoque = fato.origemMaterial === "ESTOQUE" || !!fato.movimentoEstoqueId;
+  const rotuloGenitor = (g: NonNullable<typeof snapshot>["pai"], ausente: string) =>
+    g?.nome || g?.brinco || g?.codigo || (g?.id ? (g.externo ? "Genitor externo" : "Animal da fazenda") : ausente);
+  if (custosAbertos && fato.propriedadeId != null && podeVerValores)
+    return <Modal titulo="Custos da tentativa" eyebrow="" width="max-w-4xl" onClose={() => setCustosAbertos(false)}>
+      <div className="min-w-0 p-4"><CustosDiretos tentativaId={fato.id} propriedadeId={fato.propriedadeId} podeLancar={podeLancar} /></div>
+    </Modal>;
   if (corrigindo)
     return (
       <CorrigirFato
@@ -63,16 +77,37 @@ export function DetalheFato({
   return (
     <Modal
       titulo={`${fato.grupo} · ${fato.data.slice(0, 10).split("-").reverse().join("/")}`}
-      eyebrow="Histórico reprodutivo"
+      width="max-w-3xl"
+      eyebrow=""
       onClose={onFechar}
     >
       <div className="p-5 space-y-4">
-        <Pill>{fato.status ?? "Registrado"}</Pill>
-        {fato.exame && <section className="rounded-lg border border-border p-4"><h3 className="font-semibold">{fato.exame.formatoSnapshot.nome ?? "Exame reprodutivo"}</h3><p className="text-sm">Finalidades: {fato.exame.finalidades.map(f => ({DIAGNOSTICO:"Diagnóstico",RECONFIRMACAO:"Reconfirmação",SEXAGEM:"Sexagem"} as Record<string,string>)[f] ?? f).join(" · ")}</p><p className="text-sm">{fato.exame.realizacao === "NAO_REALIZADO" ? "Exame não realizado" : "Exame realizado"}</p><dl className="grid gap-3 mt-3">{fato.exame.resultados.map(r => { const campo=fato.exame?.formatoSnapshot.campos?.find(c => c.codigo===r.campo); const rotulos:Record<string,string>={POSITIVO:"Gestação confirmada",NEGATIVO:"Gestação não confirmada",INCONCLUSIVO:"Inconclusivo",M:"Macho",F:"Fêmea"}; return <div key={r.campo}><dt className="text-sm text-ink-3">{nomeCampoExame(campo ?? {codigo:r.campo})}</dt><dd>{typeof r.valor === "boolean" ? r.valor ? "Sim" : "Não" : ["CONCLUSAO_GESTACIONAL","SEXO_FETAL"].includes(r.campo) ? rotulos[String(r.valor)] ?? String(r.valor) : String(r.valor)}{r.unidade ? ` ${r.unidade}` : ""}</dd></div>; })}</dl></section>}
-        <dl className="grid grid-cols-2 gap-4 text-sm">
+        <Pill>{fato.status === "VALIDO" ? "Válido" : rotulosReprodutivos[fato.status ?? ""] ?? fato.status ?? "Registrado"}</Pill>
+        {snapshot && <section className="grid min-w-0 gap-3 rounded-lg border border-border bg-surface-2 p-4">
+          <h3 className="font-semibold">Genética na data da tentativa</h3>
+          <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+            {[
+              ["Material do catálogo", snapshot.material?.nome ?? (!usouEstoque ? snapshot.material?.nomeProduto : null)],
+              ["Produto utilizado", usouEstoque ? snapshot.material?.nomeProduto : null],
+              ["Pai genético", rotuloGenitor(snapshot.pai, "Não informado")],
+              ["Mãe genética", rotuloGenitor(snapshot.mae, "Não informada")],
+              ["Receptora", snapshot.receptora?.brinco || (snapshot.receptoraId === fato.animalId ? "Animal desta ficha" : null)],
+              ["Origem documentada", snapshot.justificativaSemOrigem],
+            ].filter(([, valor]) => valor).map(([rotulo, valor]) => <div key={rotulo} className="min-w-0 break-words"><dt className="text-ink-3">{rotulo}</dt><dd>{valor}</dd></div>)}
+          </dl>
+        </section>}
+        {fato.grupo === "Parto" && fato.tentativaConfirmadaId && <Button type="button" secondary onClick={() => {
+          const url = new URL(window.location.href);
+          url.searchParams.delete("fatoId");
+          url.searchParams.set("tentativaId", fato.tentativaConfirmadaId!);
+          navegarPara(`/pecuaria/rebanho/animais/${fato.animalId}${url.search}#reproducao`);
+        }}>Abrir tentativa vinculada</Button>}
+        {fato.exame && <section className="rounded-lg border border-border p-4"><h3 className="font-semibold">{nomeExame(fato.exame.tipoExameId, fato.exame.formatoSnapshot.nome ?? "Exame reprodutivo")}</h3><p className="text-sm">Finalidades: {fato.exame.finalidades.map(f => ({APTIDAO_REPRODUTIVA:"Aptidão",DIAGNOSTICO:"Diagnóstico",RECONFIRMACAO:"Reconfirmação",SEXAGEM:"Sexagem"} as Record<string,string>)[f] ?? f).join(" · ")}</p><p className="text-sm">{fato.exame.realizacao === "NAO_REALIZADO" ? "Exame não realizado" : "Exame realizado"}</p><dl className="grid gap-3 mt-3">{fato.exame.resultados.map(r => { const campo=camposExameParaExibicao(fato.exame?.tipoExameId, fato.exame?.formatoSnapshot.campos ?? []).find(c => c.codigo===r.campo); const rotulos:Record<string,string>={POSITIVO:"Gestação confirmada",NEGATIVO:"Gestação não confirmada",INCONCLUSIVO:"Inconclusivo",M:"Macho",F:"Fêmea"}; return <div key={r.campo}><dt className="text-sm text-ink-3">{nomeCampoExame(campo ?? {codigo:r.campo})}</dt><dd>{typeof r.valor === "boolean" ? r.valor ? "Sim" : "Não" : ["CONCLUSAO_GESTACIONAL","SEXO_FETAL"].includes(r.campo) ? rotulos[String(r.valor)] ?? String(r.valor) : String(r.valor)}{r.unidade ? ` ${r.unidade}` : ""}</dd></div>; })}</dl></section>}
+        {fato.resultadoAptidao && <section><h3>Aptidão no exame</h3><p>{({ APTO: "Apta", NAO_APTO: "Não apta", INCONCLUSIVO: "Inconclusiva" } as Record<string,string>)[fato.resultadoAptidao]}</p>{fato.retornoAptidaoEm && <p>Retorno de aptidão: {fato.retornoAptidaoEm.slice(0,10).split("-").reverse().join("/")}</p>}</section>}
+        <dl className="grid grid-cols-1 gap-4 break-words text-sm sm:grid-cols-2">
           <div>
             <dt className="text-ink-3">Procedimento / resultado</dt>
-            <dd>{fato.tipo ?? fato.resultado ?? "—"}</dd>
+            <dd>{procedimento ? rotulosReprodutivos[procedimento] ?? procedimento : "—"}</dd>
           </div>
           <div>
             <dt className="text-ink-3">Ordem registrada da tentativa</dt>
@@ -82,7 +117,7 @@ export function DetalheFato({
           </div>
           <div>
             <dt className="text-ink-3">Origem do material</dt>
-            <dd>{fato.origemMaterial ?? fato.origem ?? "—"}</dd>
+            <dd>{origem ? origens[origem] ?? origem : "—"}</dd>
           </div>
           <div>
             <dt className="text-ink-3">Quantidade</dt>
@@ -90,10 +125,11 @@ export function DetalheFato({
           </div>
           <div>
             <dt className="text-ink-3">Responsável</dt>
-            <dd>{fato.responsavel ?? "Não informado"}</dd>
+            {/* Sem vínculo com uma pessoa da fazenda, o nome é o que foi digitado (alguém de fora ou registro anterior, #404). */}
+            <dd>{fato.responsavel ? <>{fato.responsavel}{fato.responsavelUsuarioId == null && <span className="ml-1.5 rounded-full bg-muted px-2 text-xs text-ink-3">nome informado</span>}</> : "Não informado"}</dd>
           </div>
           <div>
-            <dt className="text-ink-3">Registro / autoria</dt>
+            <dt className="text-ink-3">Lançado por</dt>
             <dd>
               {fato.criadoEm?.slice(0, 10) ?? "—"} ·{" "}
               {fato.criadoPorId == null
@@ -114,36 +150,16 @@ export function DetalheFato({
             </div>
           )}
         </dl>
-        {fato.grupo === "Tentativa" && fato.propriedadeId != null && <CustosDiretos key={fato.id} tentativaId={fato.id} propriedadeId={fato.propriedadeId} podeLancar={podeLancar} />}
+        {fato.grupo === "Tentativa" && fato.propriedadeId != null && podeVerValores && <Button secondary onClick={() => setCustosAbertos(true)}>Consultar composição dos custos</Button>}
         {fato.grupo === "Parto" && <section className="grid gap-3 rounded-lg border border-border p-4"><h3 className="font-semibold">Parto e pós-parto</h3><dl className="grid grid-cols-2 gap-3 text-sm">{[
           ["Desfecho", fato.desfecho ?? (fato.tipo === "ABORTO" ? "Aborto" : fato.tipo === "NORMAL" || fato.tipo === "DISTOCICO" || fato.tipo === "NATIMORTO" ? "Nascimento" : "Não informado")],
           ["Horário", fato.ocorridoEm ? `${new Date(fato.ocorridoEm).toLocaleTimeString("pt-BR", {hour:"2-digit",minute:"2-digit"})}${fato.horarioEstimado ? " · estimado" : ""}` : "Não informado"],
           ["Parto induzido", fato.induzido == null ? "Não informado" : fato.induzido ? "Sim" : "Não"],
           ["Dificuldade", fato.dificuldade == null ? "Não informada" : fato.dificuldade ? "Sim" : "Não"],
           ["Assistência", fato.assistenciaDescricao || "Não informada"],
+          ["Grau de RP", fato.grauRetencaoPlacenta == null ? "Não informado" : String(fato.grauRetencaoPlacenta)],
           ["Retenção de placenta", fato.retencaoPlacenta == null ? "Não informada" : fato.retencaoPlacenta ? "Sim" : "Não"],
-        ].map(([rotulo,valor])=><div key={rotulo}><dt className="text-ink-3">{rotulo}</dt><dd>{valor}</dd></div>)}</dl>{fato.vinculosPesagem?.filter(v=>!v.revogadoEm).map(v=><p key={v.id} className="text-sm">{v.sujeito === "MATRIZ" ? "Peso da matriz" : "Peso da cria"}: {v.pesagem.pesoKg} kg · pesagem em {v.pesagem.data.slice(0,10).split("-").reverse().join("/")}</p>)}{fato.examesPosParto?.map(exame=><div key={exame.id} className="text-sm rounded border border-border p-2"><p>Escore corporal · {exame.data.slice(0,10)} · {exame.status}</p><dl className="grid grid-cols-2 gap-2">{exame.resultados.map(r=><div key={r.campo}><dt className="text-ink-3">{({ESCORE:"Escore",ESCALA_MIN:"Mínimo da escala",ESCALA_MAX:"Máximo da escala",ESCALA_DESCRICAO:"Escala"} as Record<string,string>)[r.campo]??r.campo}</dt><dd>{String(r.valor)}</dd></div>)}</dl></div>)}{fato.ocorrenciasRetencaoPlacenta?.map(o=><p key={o.id} className="text-sm">Ocorrência vinculada: {o.doenca.nome}</p>)}</section>}
-        {snapshot && (
-          <section className="border-t border-border pt-4">
-            <h3 className="font-semibold text-sm">
-              Genética preservada na data do fato
-            </h3>
-            <p className="text-sm mt-2">
-              Mãe genética:{" "}
-              {snapshot.mae?.nome ??
-                (snapshot.mae ? "Animal interno" : "Não informada")}{" "}
-              · Pai genético:{" "}
-              {snapshot.pai?.nome ??
-                (snapshot.pai ? "Animal interno" : "Não informado")}
-            </p>
-            {snapshot.receptoraId && (
-              <p className="text-sm">
-                Receptora: animal da tentativa. A receptora não substitui a
-                doadora na filiação.
-              </p>
-            )}
-          </section>
-        )}
+        ].map(([rotulo,valor])=><div key={rotulo}><dt className="text-ink-3">{rotulo}</dt><dd>{valor}</dd></div>)}</dl>{fato.vinculosPesagem?.filter(v=>!v.revogadoEm).map(v=><p key={v.id} className="text-sm">{v.sujeito === "MATRIZ" ? "Peso da matriz" : "Peso da cria"}: {v.pesagem.pesoKg} kg · pesagem em {v.pesagem.data.slice(0,10).split("-").reverse().join("/")}</p>)}{fato.examesPosParto?.map(exame=><div key={exame.id} className="text-sm rounded border border-border p-2"><p>Escore de condição corporal (ECC) · {exame.data.slice(0,10)} · {exame.status}</p><dl className="grid grid-cols-2 gap-2">{exame.resultados.map(r=><div key={r.campo}><dt className="text-ink-3">{({ESCORE:"Escore",ESCALA_MIN:"Mínimo da escala",ESCALA_MAX:"Máximo da escala",ESCALA_DESCRICAO:"Escala"} as Record<string,string>)[r.campo]??r.campo}</dt><dd>{String(r.valor)}</dd></div>)}</dl></div>)}{fato.ocorrenciasRetencaoPlacenta?.map(o=><p key={o.id} className="text-sm">Ocorrência vinculada: {o.doenca.nome}</p>)}</section>}
         <p className="text-sm">
           {fato.motivo ??
             fato.observacao ??
@@ -168,7 +184,7 @@ export function DetalheFato({
           </div>
         ))}
         <div className="flex flex-wrap gap-2">
-          {snapshot?.material?.produtoId && (
+          {usouEstoque && snapshot?.material?.produtoId && (
             <Button
               secondary
               onClick={() =>

@@ -20,7 +20,7 @@ vi.mock("../../lib/storage.js", () => ({ getStorage: vi.fn(async () => ({ putObj
 vi.mock("../../env.js", () => ({ env: { STORAGE_NAMESPACE: "test" } }));
 vi.mock("../relatorio-gerencial.js", () => ({ gerarRelatorioGerencial: mocks.gerencial }));
 
-import { baixarRelatorio, gerarRelatorio, listarRelatorios, salvarRascunho } from "./relatorios.js";
+import { baixarRelatorio, gerarRelatorio, listarRelatorios, obterRelatorio, salvarRascunho } from "./relatorios.js";
 import { configuracaoRelatorioFinanceiroSchema } from "./relatorios.schemas.js";
 
 const config = configuracaoRelatorioFinanceiroSchema.parse({ nome: "Pecuária — setembro", dataInicio: "2026-09-01", dataFim: "2026-09-30", status: ["CONFIRMADA"], centroCustoIds: [uid(1)], categoriaIds: [uid(3)] });
@@ -30,7 +30,25 @@ const gerencialVazio = {
   saldoContas: null, entradasSaidas: null, resultado: null, compromissos: null, categorias: null, operacoes: [],
   rastreabilidade: { totalLancamentos: 0, estornados: 0, comDocumento: 0, semDocumento: 0, comNotaFiscal: 0, semNotaFiscal: 0, semCentroCusto: 0, mesesFechados: [], mesesAbertos: [] },
 };
-const linhaLista = { id: uid(5), nome: config.nome, status: "CONCLUIDO", parametros: config, propriedadeId: 7, autorNome: "Rafael", geradoEm: new Date("2026-09-14T12:00:00Z"), concluidoEm: new Date(), erro: null, propriedade: { nome: "Fazenda Rio Novo" } };
+const linhaLista = { id: uid(5), nome: config.nome, status: "CONCLUIDO", parametros: config, propriedadeId: 7, autorNome: "Rafael", geradoEm: new Date("2026-09-14T12:00:00Z"), concluidoEm: new Date(), erro: null, propriedade: { nome: "Fazenda Rio Novo", modoFinanceiro: "CONTAS" } };
+const emGastos = { ...linhaLista.propriedade, modoFinanceiro: "GASTOS" };
+const storageKey = `test/relatorios-financeiros/7/${uid(5)}.pdf`;
+const saldoAntigo = { saldoInicial: 52123, entradas: 0, saidas: 123, saldoFinal: 52000 };
+const snapshotAntigo = {
+  versao: 2,
+  nome: config.nome,
+  geradoEm: linhaLista.geradoEm.toISOString(),
+  autor: linhaLista.autorNome,
+  propriedade: gerencialVazio.meta.propriedade,
+  configuracao: config,
+  filtros: { tipos: [], status: [], centrosCusto: [], categorias: [] },
+  gerencial: {
+    ...gerencialVazio,
+    resumo: { ...gerencialVazio.resumo, saidas: 123, saldoContasFinal: saldoAntigo.saldoFinal },
+    saldoContas: { contas: [{ ...saldoAntigo, id: uid(9), nome: "Conta histórica", banco: "Banco histórico" }], total: saldoAntigo },
+  },
+  composicao: { linhas: [], totalLinhas: 0, truncado: false, porTipo: [], despesas: { total: "123.00", porGrupo: [], porCategoria: [], porCentro: [] } },
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -60,9 +78,11 @@ describe("geração de relatório financeiro", () => {
   });
 
   it("não reemite nem sobrescreve emissão interna já concluída", async () => {
-    mocks.relatorio.findFirst.mockResolvedValue({ ...linhaLista, autorId: 2 });
-    await gerarRelatorio(7, { id: 2, nome: 'Rafael' }, config, undefined, uid(5));
+    mocks.relatorio.findFirst.mockResolvedValue({ ...linhaLista, autorId: 2, propriedade: emGastos, snapshot: snapshotAntigo, storageKey });
+    const resultado = await gerarRelatorio(7, { id: 2, nome: 'Rafael' }, config, undefined, uid(5));
     expect(mocks.relatorio.create).not.toHaveBeenCalled(); expect(mocks.putObject).not.toHaveBeenCalled();
+    expect(resultado).not.toHaveProperty("snapshot");
+    expect(resultado).not.toHaveProperty("storageKey");
   });
 
   it("recusa reaproveitar emissão de outro autor", async () => {
@@ -74,12 +94,12 @@ describe("geração de relatório financeiro", () => {
     const r = await gerarRelatorio(7, { id: 2, nome: "Rafael" }, config, 1);
 
     expect(mocks.relatorio.create).toHaveBeenCalledWith({ data: expect.objectContaining({ propriedadeId: 7, autorId: 2, autorNome: "Rafael", parametros: config }) });
-    expect(mocks.gerencial).toHaveBeenCalledWith({ inicio: "2026-09-01", fim: "2026-09-30", regime: "ambos" }, 7, config);
+    expect(mocks.gerencial).toHaveBeenCalledWith({ inicio: "2026-09-01", fim: "2026-09-30", regime: "ambos" }, 7, { ...config, categoriasDosGrupos: [] });
     expect(mocks.operacao.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ propriedadeId: 7, status: { in: ["CONFIRMADA"] } }) }));
     expect(mocks.putObject).toHaveBeenCalledWith(expect.objectContaining({ key: `test/relatorios-financeiros/7/${uid(5)}.pdf`, contentType: "application/pdf" }));
     expect(mocks.putObject.mock.calls[0][0].body.subarray(0, 8).toString()).toBe("%PDF-1.4");
     const arquivoLocal = mocks.putObject.mock.calls[0][0];
-    mocks.relatorio.findFirst.mockResolvedValueOnce({ nome: config.nome, storageKey: arquivoLocal.key });
+    mocks.relatorio.findFirst.mockResolvedValueOnce({ nome: config.nome, storageKey: arquivoLocal.key, propriedade: linhaLista.propriedade });
     mocks.getObjectBuffer.mockResolvedValueOnce(arquivoLocal.body);
     const download = await baixarRelatorio(r.id, 7);
     expect(download.buffer).toEqual(arquivoLocal.body);
@@ -148,13 +168,82 @@ describe("histórico e download", () => {
   it("não baixa relatório de outra propriedade", async () => {
     mocks.relatorio.findFirst.mockResolvedValue(null);
     await expect(baixarRelatorio(uid(5), 8)).rejects.toMatchObject({ code: "NAO_ENCONTRADO" });
-    expect(mocks.relatorio.findFirst).toHaveBeenCalledWith({ where: { id: uid(5), status: "CONCLUIDO", propriedadeId: 8 } });
+    expect(mocks.relatorio.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: uid(5), status: "CONCLUIDO", propriedadeId: 8 } }));
     expect(mocks.getObjectBuffer).not.toHaveBeenCalled();
   });
 
   it("devolve o arquivo com nome seguro", async () => {
-    mocks.relatorio.findFirst.mockResolvedValue({ nome: "Fechamento 09/2026", storageKey: "relatorios-financeiros/7/5.pdf" });
+    mocks.relatorio.findFirst.mockResolvedValue({ nome: "Fechamento 09/2026", storageKey, propriedade: linhaLista.propriedade });
     mocks.getObjectBuffer.mockResolvedValue(Buffer.from("%PDF"));
     expect(await baixarRelatorio(uid(5), 7)).toMatchObject({ nome: "Fechamento 09 2026.pdf" });
+  });
+
+  it.each([7, null])("oculta as contas no histórico de sítio em Gastos no escopo %s", async (escopo) => {
+    mocks.relatorio.findFirst.mockResolvedValue({ ...linhaLista, propriedade: emGastos, snapshot: snapshotAntigo, storageKey });
+    const relatorio = await obterRelatorio(uid(5), escopo);
+    expect(relatorio.snapshot).toMatchObject({
+      dadosBancariosOcultos: true, gerencial: { resumo: { saidas: 123, saldoContasFinal: null }, saldoContas: null },
+    });
+    expect(JSON.stringify(relatorio)).not.toContain("Banco histórico");
+
+    const download = await baixarRelatorio(uid(5), escopo);
+    expect(download.nome).toContain(" - modo Gastos.pdf");
+    const pdf = download.buffer.toString("latin1");
+    expect(pdf).toContain("consulta no modo Gastos");
+    expect(pdf).not.toContain("Conta hist");
+    expect(pdf).not.toContain("Saldo final das contas");
+    expect(mocks.getObjectBuffer).not.toHaveBeenCalled();
+    expect(mocks.putObject).not.toHaveBeenCalled();
+    expect(mocks.relatorio.update).not.toHaveBeenCalled();
+    expect(snapshotAntigo.gerencial.resumo.saldoContasFinal).toBe(52000);
+  });
+
+  it("oferece uma cópia derivada de relatório v1, preservando a classificação da emissão", async () => {
+    const snapshot = {
+      ...snapshotAntigo,
+      versao: 1,
+      filtros: { ...snapshotAntigo.filtros, classificacoes: ["Custeio"] },
+      composicao: {
+        ...snapshotAntigo.composicao,
+        totalLinhas: 1,
+        linhas: [{
+          operacaoId: 15, data: "2026-09-05", tipo: "SERVICO", status: "CONFIRMADA", descricao: "Manutenção",
+          item: null, quantidade: null, unidade: null, categoria: "Manutenção", centroCusto: "Pecuária", classificacao: "CUSTEIO", valor: "123.00",
+        }],
+        despesas: { total: "123.00", custeio: "123.00", investimento: "0.00", semClassificacao: "0.00", porCategoria: [], porCentro: [] },
+      },
+    };
+    mocks.relatorio.findFirst.mockResolvedValue({ ...linhaLista, propriedade: emGastos, snapshot, storageKey });
+    expect((await obterRelatorio(uid(5), null)).snapshot).toMatchObject({ versao: 1, dadosBancariosOcultos: true });
+    const { buffer } = await baixarRelatorio(uid(5), null);
+    const pdf = buffer.toString("latin1");
+    expect(pdf).toContain("Custeio");
+    expect(pdf).toContain("OP-0015");
+    expect(pdf).not.toContain("Conta hist");
+    expect(mocks.getObjectBuffer).not.toHaveBeenCalled();
+    expect(mocks.putObject).not.toHaveBeenCalled();
+  });
+
+  it("baixa o PDF original se a emissão já foi feita no modo Gastos", async () => {
+    const snapshot = {
+      ...snapshotAntigo,
+      gerencial: {
+        ...gerencialVazio,
+        meta: { ...gerencialVazio.meta, modoFinanceiro: "GASTOS" },
+        resumo: { ...gerencialVazio.resumo, saldoContasFinal: null },
+      },
+    };
+    mocks.relatorio.findFirst.mockResolvedValue({ ...linhaLista, propriedade: emGastos, snapshot, storageKey });
+    mocks.getObjectBuffer.mockResolvedValueOnce(Buffer.from("%PDF Gastos"));
+    expect((await obterRelatorio(uid(5), 7)).snapshot).toEqual(snapshot);
+    expect(await baixarRelatorio(uid(5), 7)).toMatchObject({ nome: `${config.nome}.pdf`, buffer: Buffer.from("%PDF Gastos") });
+    expect(mocks.getObjectBuffer).toHaveBeenCalledWith({ key: storageKey });
+  });
+
+  it("bloqueia a visualização e o PDF de formato desconhecido no modo Gastos", async () => {
+    mocks.relatorio.findFirst.mockResolvedValue({ ...linhaLista, propriedade: emGastos, snapshot: { ...snapshotAntigo, versao: 99 }, storageKey });
+    await expect(obterRelatorio(uid(5), null)).rejects.toMatchObject({ code: "CONFLITO" });
+    await expect(baixarRelatorio(uid(5), null)).rejects.toMatchObject({ code: "CONFLITO" });
+    expect(mocks.getObjectBuffer).not.toHaveBeenCalled();
   });
 });

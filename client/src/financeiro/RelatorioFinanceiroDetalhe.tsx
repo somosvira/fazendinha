@@ -1,3 +1,4 @@
+import { erroPrivacidadeFinanceira, modoFinanceiroVigente, revisaoFinanceira, usePrivacidadeFinanceira, useVerificadorDownloadFinanceiro } from "./privacidadeFinanceira";
 import { OrdenarConsulta, useOrdenacaoTabela } from "./OrdenarConsulta";
 import "./relatorio-detalhe.css";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -7,22 +8,22 @@ import { Button as Botao } from "@/components/ui/button";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, ChartNoAxesColumn, Download, FileText, Info, Layers, List, Maximize, Minus, Plus, X } from "lucide-react";
 import { RelatorioGerencialDocumento } from "../components/relatorio-gerencial/RelatorioGerencialDocumento";
+import { rotuloSaldoContas } from "../components/relatorio-gerencial/export";
 import { templatePadrao } from "../components/relatorio-gerencial/template";
 import { obterRelatorioFinanceiro, salvarPdfRelatorioFinanceiro, type LinhaComposicaoRelatorio, type RelatorioFinanceiroDetalhe as Detalhe } from "./novo-api";
-import { brl, Button, ErrorBox, PageHeader, PaginaFinanceira, PaginaSemDados, Panel, StatusPill, Paginacao, TabelaFinanceira, TIPO_OPERACAO, type ColunaTabela } from "./financeiro-ui";
+import { brl, Button, ErrorBox, PageHeader, PaginaFinanceira, PaginaSemDados, Panel, StatusPill, Paginacao, TabelaFinanceira, TIPO_OPERACAO, type ColunaTabela, Empty } from "./financeiro-ui";
 import { dataCurta, REGIMES_RELATORIO } from "./lib/relatorios";
 import { GraficosCaixaRelatorio, PizzaComprasRelatorio } from "./RelatorioFinanceiroGraficos";
 import { RelatorioFinanceiroAnalises } from "./RelatorioFinanceiroAnalises";
 import { codigoOperacao } from "../estoque/navegacao";
+import { ICONES_TABELA } from "../components/iconesTabela";
 
 function OperacaoDaLinha({ linha }: { linha: LinhaComposicaoRelatorio }) {
   if (linha.operacaoNumero != null) return <>{codigoOperacao(linha.operacaoNumero)}</>;
   return null;
 }
 
-const POR_PAGINA = 15;
 const dataHora = (valor: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(valor));
-const CLASSIFICACAO: Record<string, string> = { CUSTEIO: "Custeio", INVESTIMENTO: "Investimento" };
 
 type LinhaIndexada = LinhaComposicaoRelatorio & { indice: number };
 const colunasItens: ColunaTabela<LinhaIndexada>[] = [
@@ -32,7 +33,7 @@ const colunasItens: ColunaTabela<LinhaIndexada>[] = [
   { chave: "quantidade", titulo: "Quantidade", alinhamento: "direita", larguraMinima: 110, celula: (l) => l.quantidade ? <span className="whitespace-nowrap">{l.quantidade}{l.unidade ? ` ${l.unidade}` : ""}</span> : "—" },
   { chave: "categoria", titulo: "Categoria", larguraMinima: 150, celula: (l) => l.categoria },
   { chave: "centro", titulo: "Centro de custo", larguraMinima: 150, celula: (l) => l.centroCusto },
-  { chave: "classificacao", titulo: "Classificação", larguraMinima: 120, celula: (l) => l.classificacao ? <span className="relatorio-item-classificacao">{CLASSIFICACAO[l.classificacao] ?? l.classificacao}</span> : "—" },
+  { chave: "grupo", titulo: "Grupo", larguraMinima: 120, celula: (l) => l.grupo ? <span className="relatorio-item-grupo">{l.grupo}</span> : "—" },
   { chave: "valor", titulo: "Valor", alinhamento: "direita", celula: (l) => <strong className="whitespace-nowrap">{brl(l.valor)}</strong> },
 ];
 
@@ -53,9 +54,18 @@ function InformacaoRelatorio({ titulo, children }: { titulo: string; children: R
 }
 
 export function RelatorioFinanceiroDetalhe({ id, podeExportar, onVoltar }: { id: string; podeExportar: boolean; onVoltar: () => void }) {
-  const [dados, setDados] = useState<Detalhe | null>(null);
+  const privacidade = usePrivacidadeFinanceira();
+  const verificarDownload = useVerificadorDownloadFinanceiro();
+  const [consulta, setConsulta] = useState<{ id: string; revisao: number; dados: Detalhe } | null>(null);
+  const dados = consulta?.id === id ? consulta.dados : null;
+  const revisao = revisaoFinanceira(privacidade, dados?.propriedadeId);
+  const revisaoAtual = revisaoFinanceira(privacidade);
+  const revisaoPedido = useRef(revisaoAtual);
+  revisaoPedido.current = revisaoAtual;
+  const atualizar = !dados ? 0 : revisao > (consulta?.revisao ?? 0) ? revisao : 0;
   const [erro, setErro] = useState<string | null>(null);
   const [pagina, setPagina] = useState(1);
+  const [porPagina, setPorPagina] = useState(15);
   const ordemItens = useOrdenacaoTabela<LinhaIndexada>([{chave:"data",rotulo:"Data",tipo:"data",obter:l=>l.data},{chave:"valor",rotulo:"Valor",tipo:"numero",obter:l=>l.valor},{chave:"quantidade",rotulo:"Quantidade (unidade do item)",tipo:"numero",obter:l=>l.quantidade}], "ordemItensRelatorio",()=>setPagina(1));
   const [secaoAnalise, setSecaoAnalise] = useState<string | null>(null);
   const [aba, setAba] = useState<AbaRelatorio>(abaDaUrl);
@@ -67,17 +77,30 @@ export function RelatorioFinanceiroDetalhe({ id, podeExportar, onVoltar }: { id:
     navegarPara(`${window.location.pathname}?${parametros}`);
   };
   useEffect(() => {
+    if (dados && !atualizar) return;
     let atual = true;
-    setDados(null); setErro(null); setPagina(1); setAba(abaDaUrl());
-    obterRelatorioFinanceiro(id).then((d) => { if (atual) setDados(d); }).catch((e) => { if (atual) setErro(e instanceof Error ? e.message : String(e)); });
+    const revisaoDaConsulta = revisaoPedido.current;
+    setErro(null);
+    obterRelatorioFinanceiro(id).then(dados => { if (atual) setConsulta({ id, revisao: revisaoDaConsulta, dados }); }).catch(e => { if (atual) setErro(e instanceof Error ? e.message : String(e)); });
     return () => { atual = false; };
-  }, [id]);
+  }, [id, atualizar]);
+  useEffect(() => { setPagina(1); setAba(abaDaUrl()); }, [id]);
 
-  if (!dados) return <PaginaSemDados titulo="Relatório financeiro" descricao="Relatório emitido e preservado no histórico." label="Carregando relatório" erro={erro} />;
-  const snapshot = dados.snapshot;
+  const modoVigente = dados ? modoFinanceiroVigente(privacidade, dados.propriedadeId) : undefined;
+  if (!dados || (privacidade && (!modoVigente || atualizar))) return <PaginaSemDados titulo="Relatório financeiro" label="Carregando relatório" erro={erro ?? erroPrivacidadeFinanceira(privacidade, dados?.propriedadeId) ?? null} />;
+  const original = dados.snapshot;
+  const snapshot = original && modoVigente === "GASTOS" ? {
+    ...original,
+    dadosBancariosOcultos: true as const,
+    gerencial: {
+      ...original.gerencial,
+      saldoContas: null,
+      resumo: { ...original.gerencial.resumo, saldoContasFinal: null },
+    },
+  } : original;
   const linhas = ordemItens.ordenar(snapshot?.composicao.linhas.map((linha, indice) => ({ ...linha, indice })) ?? []);
   const periodo = `${dataCurta(dados.parametros.dataInicio)} a ${dataCurta(dados.parametros.dataFim)}`;
-  const baixar = () => salvarPdfRelatorioFinanceiro(dados).catch((e) => setErro(e instanceof Error ? e.message : String(e)));
+  const baixar = () => salvarPdfRelatorioFinanceiro(dados, verificarDownload(dados.propriedadeId)).catch((e) => setErro(e instanceof Error ? e.message : String(e)));
   const acao = <div className="flex flex-wrap gap-2">{podeExportar && dados.status === "CONCLUIDO" && <Button onClick={() => void baixar()}><Download size={16} strokeWidth={1.8} aria-hidden="true" /> Baixar PDF</Button>}</div>;
 
   const criterios = snapshot ? ([
@@ -86,14 +109,13 @@ export function RelatorioFinanceiroDetalhe({ id, podeExportar, onVoltar }: { id:
     ["Centros de custo", snapshot.filtros.centrosCusto],
     ["Parceiros", snapshot.filtros.parceiros ?? []],
     ["Categorias", snapshot.filtros.categorias],
-    ["Classificação", snapshot.filtros.classificacoes],
+    ["Grupos de categorias", snapshot.filtros.grupos],
   ] as const).filter(([, valores]) => valores.length > 0) : [];
   const leitura = snapshot ? REGIMES_RELATORIO.find(r => r.id === snapshot.configuracao.regime)?.rotulo ?? snapshot.configuracao.regime : "";
   return <PaginaFinanceira colorida>
     <nav className="fin-breadcrumb" aria-label="Caminho da página"><ol className="flex flex-wrap items-center gap-2"><li><a href="/financeiro" onClick={e => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); navegarPara("/financeiro"); } }}>Financeiro</a></li><li className="flex items-center gap-2"><span aria-hidden="true">/</span><a href="/financeiro/relatorios" onClick={e => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); onVoltar(); } }}>Relatórios</a></li><li className="flex min-w-0 items-center gap-2" aria-current="page"><span aria-hidden="true">/</span>{dados.nome}</li></ol></nav>
     <PageHeader eyebrow="" titulo={dados.nome} descricao={<span className="relatorio-metadados"><span>{dados.propriedade} · {periodo}</span><span className="relatorio-data-emissao">Emitido em {dataHora(dados.geradoEm)}</span><StatusPill status={dados.status} /><InformacaoRelatorio titulo="Informações do relatório">
       <dl className="relatorio-criterios"><div><dt>Gerado por</dt><dd>{dados.autor}</dd></div><div><dt>Emissão</dt><dd>{dataHora(dados.geradoEm)}</dd></div>{dados.concluidoEm && <div><dt>Conclusão</dt><dd>{dataHora(dados.concluidoEm)}</dd></div>}{snapshot && <div><dt>Leitura</dt><dd>{leitura}</dd></div>}</dl>
-      <p className="relatorio-info-texto">Os dados deste relatório foram preservados na emissão.</p>
       {criterios.length > 0 && <section className="relatorio-info-filtros"><h3>Filtros utilizados</h3><dl className="relatorio-criterios">{criterios.map(([rotulo, valores]) => <div key={rotulo}><dt>{rotulo}</dt><dd>{valores.join(", ")}</dd></div>)}</dl></section>}
     </InformacaoRelatorio></span>} acao={acao} />
     <ErrorBox erro={erro} />
@@ -108,45 +130,45 @@ export function RelatorioFinanceiroDetalhe({ id, podeExportar, onVoltar }: { id:
         <TabsContent value="resumo">
           <Panel className="relatorio-resumo">
             <section className="relatorio-caixa" aria-label="Caixa no período">
-              <h2>Caixa no período<InformacaoRelatorio titulo="Caixa no período"><p>Entradas e saídas realizadas no período. O resultado do caixa é a diferença entre elas e não representa lucro; entradas podem incluir aportes. O saldo final inclui a abertura e todas as contas históricas da fazenda, inclusive inativas e fora do saldo geral, sem os filtros de operações.</p></InformacaoRelatorio></h2>
+              <h2>{snapshot.gerencial.meta.modoFinanceiro === "GASTOS" ? "Pagamentos e recebimentos no período" : "Caixa no período"}</h2>
               <div className="relatorio-caixa-valores">{([
-                ["Resultado do caixa", snapshot.gerencial.resumo.resultado],
+                [snapshot.gerencial.meta.modoFinanceiro === "GASTOS" ? "Resultado do período" : "Resultado do caixa", snapshot.gerencial.resumo.resultado],
                 ["Entradas realizadas", snapshot.gerencial.resumo.entradas],
                 ["Saídas realizadas", snapshot.gerencial.resumo.saidas],
-                ["Saldo final das contas", snapshot.gerencial.resumo.saldoContasFinal],
-              ] as const).map(([titulo, valor]) => <section className={`relatorio-indicador${titulo === "Resultado do caixa" ? " relatorio-indicador-destaque" : ""}`} aria-label={titulo} key={titulo}><h3>{titulo}</h3><strong>{valor == null ? "—" : brl(valor)}</strong>{valor == null && <p className="relatorio-indisponivel">Não incluído nesta leitura</p>}</section>)}</div>
+                ...(!snapshot.dadosBancariosOcultos && snapshot.gerencial.meta.modoFinanceiro !== "GASTOS" && snapshot.gerencial.resumo.saldoContasFinal != null ? [[rotuloSaldoContas(snapshot.gerencial, "Saldo final das contas"), snapshot.gerencial.resumo.saldoContasFinal] as const] : []),
+              ] as const).map(([titulo, valor]) => <section className={`relatorio-indicador${titulo.startsWith("Resultado") ? " relatorio-indicador-destaque" : ""}`} aria-label={titulo} key={titulo}><h3>{titulo}</h3><strong>{valor == null ? "—" : brl(valor)}</strong>{valor == null && <p className="relatorio-indisponivel">Não incluído nesta leitura</p>}</section>)}</div>
             </section>
             {(snapshot.gerencial.resumo.aPagar != null || snapshot.gerencial.resumo.aReceber != null) && <div className="relatorio-compromissos-resumo">
-              <h2>Compromissos<InformacaoRelatorio titulo="Compromissos"><p>Valores em aberto com vencimento no período, na posição salva na emissão. Não compõem o resultado do caixa nem o saldo das contas.</p></InformacaoRelatorio></h2>
+              <h2>Compromissos</h2>
               {snapshot.gerencial.resumo.aPagar != null && <section aria-label="A pagar"><span>A pagar</span><strong>{brl(snapshot.gerencial.resumo.aPagar)}</strong></section>}
               {snapshot.gerencial.resumo.aReceber != null && <section aria-label="A receber"><span>A receber</span><strong>{brl(snapshot.gerencial.resumo.aReceber)}</strong></section>}
               {snapshot.gerencial.compromissos && <button className="relatorio-atalho" onClick={() => { setSecaoAnalise("compromissos"); mudarAba("analises"); }}>Ver compromissos<ArrowRight size={15} aria-hidden="true" /></button>}
             </div>}
             <GraficosCaixaRelatorio dto={snapshot.gerencial} informacao={(titulo, texto) => <InformacaoRelatorio titulo={titulo}><p>{texto}</p></InformacaoRelatorio>} />
             <div className="relatorio-compras">
-              <section aria-label="Compras e serviços" className="relatorio-indicador"><h2>Compras e serviços<InformacaoRelatorio titulo="Compras e serviços"><p>Itens confirmados, pela data da operação. Custeio e investimento compõem este valor.</p></InformacaoRelatorio></h2><strong>{brl(snapshot.composicao.despesas.total)}</strong>
-                <dl className="relatorio-classificacao"><div><dt>Custeio</dt><dd>{brl(snapshot.composicao.despesas.custeio)}</dd></div><div><dt>Investimento</dt><dd>{brl(snapshot.composicao.despesas.investimento)}</dd></div>{Number(snapshot.composicao.despesas.semClassificacao) !== 0 && <div><dt>Não classificada</dt><dd>{brl(snapshot.composicao.despesas.semClassificacao)}</dd></div>}</dl>
+              <section aria-label="Compras e serviços" className="relatorio-indicador"><h2>Compras e serviços</h2><strong>{brl(snapshot.composicao.despesas.total)}</strong>
+                <dl className="relatorio-grupos">{snapshot.composicao.despesas.porGrupo.map((grupo) => <div key={grupo.nome}><dt>{grupo.nome}</dt><dd>{brl(grupo.total)}</dd></div>)}</dl>
                 <button className="relatorio-atalho" onClick={() => { setSecaoAnalise("compras"); mudarAba("analises"); }}>Ver análise por categoria<ArrowRight size={15} aria-hidden="true" /></button>
               </section>
               <PizzaComprasRelatorio titulo="Compras por categoria" grupos={snapshot.composicao.despesas.porCategoria} />
               <PizzaComprasRelatorio centro titulo="Compras por centro de custo" grupos={snapshot.composicao.despesas.porCentro} />
             </div>
             <div className={`relatorio-tabelas-resumo${snapshot.gerencial.saldoContas ? "" : " relatorio-tabelas-resumo-unica"}`}>
-            {snapshot.gerencial.saldoContas && <section className="relatorio-saldos-resumo" aria-label="Saldo por conta"><div className="relatorio-secao-titulo"><h2>Saldo por conta</h2></div>
-              {snapshot.gerencial.saldoContas.contas.length ? <TabelaFinanceira compacta larguraMinimaParaTabela={420} rotulo="Saldo por conta" itens={snapshot.gerencial.saldoContas.contas} chaveDe={c => c.id} colunas={[
+            {!snapshot.dadosBancariosOcultos && snapshot.gerencial.meta.modoFinanceiro !== "GASTOS" && snapshot.gerencial.saldoContas && <section className="relatorio-saldos-resumo" aria-label="Saldo por conta"><div className="relatorio-secao-titulo"><h2>Saldo por conta</h2>{snapshot.gerencial.saldoContas.somenteSitiosModoContas && <p className="text-sm text-ink-3">{rotuloSaldoContas(snapshot.gerencial, "Saldo das contas")}</p>}</div>
+              {snapshot.gerencial.saldoContas.contas.length ? <TabelaFinanceira icone={ICONES_TABELA.conta} compacta rotulo="Saldo por conta" itens={snapshot.gerencial.saldoContas.contas} chaveDe={c => c.id} colunas={[
                 { chave: "conta", titulo: "Conta", principal: true, larguraMinima: 110, celula: c => c.nome },
                 { chave: "inicial", titulo: "Saldo inicial", larguraMinima: 95, alinhamento: "direita", celula: c => brl(c.saldoInicial) },
                 { chave: "entradas", titulo: "Entradas", larguraMinima: 95, alinhamento: "direita", celula: c => brl(c.entradas) },
                 { chave: "saidas", titulo: "Saídas", larguraMinima: 95, alinhamento: "direita", celula: c => brl(c.saidas) },
                 { chave: "final", titulo: "Saldo final", larguraMinima: 95, alinhamento: "direita", celula: c => <strong>{brl(c.saldoFinal)}</strong> },
-              ]} /> : <p className="relatorio-vazio">Nenhuma conta salva nesta emissão.</p>}
+              ]} /> : <Empty>Nenhuma conta salva nesta emissão.</Empty>}
             </section>}
-            <section className="relatorio-operacoes" aria-label="Operações no período"><div className="relatorio-secao-titulo"><h2>Operações no período<InformacaoRelatorio titulo="Operações no período"><p>Quantidade e valor das operações agrupados por tipo, conforme o relatório emitido. Esses valores não representam o saldo das contas.</p></InformacaoRelatorio></h2><div className="relatorio-secao-acoes"><span>{snapshot.composicao.porTipo.reduce((total, tipo) => total + tipo.operacoes, 0)} operações</span><button className="relatorio-atalho" onClick={() => mudarAba("itens")}>Ver itens<ArrowRight size={15} aria-hidden="true" /></button></div></div>
-              {snapshot.composicao.porTipo.length ? <TabelaFinanceira compacta larguraMinimaParaTabela={420} rotulo="Operações por tipo" itens={snapshot.composicao.porTipo} chaveDe={t => t.tipo} colunas={[
+            <section className="relatorio-operacoes" aria-label="Operações no período"><div className="relatorio-secao-titulo"><h2>Operações no período</h2><div className="relatorio-secao-acoes"><span>{snapshot.composicao.porTipo.reduce((total, tipo) => total + tipo.operacoes, 0)} operações</span><button className="relatorio-atalho" onClick={() => mudarAba("itens")}>Ver itens<ArrowRight size={15} aria-hidden="true" /></button></div></div>
+              {snapshot.composicao.porTipo.length ? <TabelaFinanceira icone={ICONES_TABELA.operacao} compacta rotulo="Operações por tipo" itens={snapshot.composicao.porTipo} chaveDe={t => t.tipo} colunas={[
                 { chave: "tipo", titulo: "Tipo de operação", principal: true, celula: t => t.rotulo },
                 { chave: "quantidade", titulo: "Quantidade", alinhamento: "centro", celula: t => t.operacoes },
                 { chave: "valor", titulo: "Valor das operações", alinhamento: "direita", celula: t => brl(t.total) },
-              ]} /> : <p className="p-4 text-sm text-ink-3">Nenhuma operação no recorte.</p>}
+              ]} /> : <Empty>Nenhuma operação no recorte.</Empty>}
 
             </section>
             </div>
@@ -156,17 +178,17 @@ export function RelatorioFinanceiroDetalhe({ id, podeExportar, onVoltar }: { id:
           <Panel className="relatorio-analises"><RelatorioFinanceiroAnalises snapshot={snapshot} secaoDestino={secaoAnalise} onChegar={() => setSecaoAnalise(null)} informacao={(titulo, texto) => <InformacaoRelatorio titulo={titulo}><p>{texto}</p></InformacaoRelatorio>} /></Panel>
         </TabsContent>
         <TabsContent value="itens">
-      <Panel className="fin-painel relatorio-itens"><div className="relatorio-itens-cabecalho"><div><h2>Itens das operações</h2><p>Dados salvos na emissão</p></div><div className="relatorio-itens-contagem"><OrdenarConsulta controle={ordemItens.controle}/><span>{linhas.length} {linhas.length === 1 ? "item salvo" : "itens salvos"}</span><InformacaoRelatorio titulo="Itens das operações"><p>Uma linha por item de operação no recorte. Valores de tipos diferentes não representam um total de despesas ou o resultado do caixa.</p></InformacaoRelatorio></div></div>
+      <Panel className="fin-painel relatorio-itens"><div className="relatorio-itens-cabecalho"><div><h2>Itens das operações</h2></div><div className="relatorio-itens-contagem"><OrdenarConsulta controle={ordemItens.controle}/><span>{linhas.length} {linhas.length === 1 ? "item salvo" : "itens salvos"}</span></div></div>
         {snapshot.composicao.truncado && <p className="relatorio-itens-aviso" role="note">As primeiras {linhas.length} de {snapshot.composicao.totalLinhas} linhas ficaram salvas; os totais consideram todas.</p>}
         {snapshot.composicao.linhas.length
-          ? <TabelaFinanceira ordenacao={ordemItens.controle} compacta rotulo="Itens das operações" colunas={colunasItens} itens={linhas.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA)} chaveDe={(l) => l.indice} />
-          : <p className="p-3 text-sm text-ink-3">Nenhum item no recorte.</p>}
-        {linhas.length > 0 && <Paginacao pagina={pagina} totalPaginas={Math.max(1, Math.ceil(linhas.length / POR_PAGINA))} total={linhas.length} porPagina={POR_PAGINA} rotulo="Paginação dos itens do relatório" substantivo="itens salvos" idSelect="pagina-itens-relatorio" onPagina={setPagina} />}
+          ? <TabelaFinanceira icone={ICONES_TABELA.operacao} ordenacao={ordemItens.controle} compacta rotulo="Itens das operações" colunas={colunasItens} itens={linhas.slice((pagina - 1) * porPagina, pagina * porPagina)} chaveDe={(l) => l.indice} />
+          : <Empty>Nenhum item no recorte.</Empty>}
+        {linhas.length > 0 && <Paginacao pagina={pagina} totalPaginas={Math.max(1, Math.ceil(linhas.length / porPagina))} total={linhas.length} porPagina={porPagina} rotulo="Paginação dos itens do relatório" substantivo="itens salvos" idSelect="pagina-itens-relatorio" onPagina={setPagina} onPorPagina={tamanho => { setPorPagina(tamanho); setPagina(1); }} />}
       </Panel>
 
         </TabsContent>
         <TabsContent value="documento">
-      <PreviaDocumento informacao={<InformacaoRelatorio titulo="Prévia gerencial"><p>Prévia HTML dos dados salvos na emissão. Sua apresentação é independente do PDF exportado.</p><p>Pagamentos rateados pelas categorias dos itens, compromissos em aberto e saldo das contas (o saldo das contas nunca é filtrado).</p><p>O saldo histórico inclui todas as contas da fazenda, inclusive inativas e fora do saldo geral. A disponibilidade atual da visão geral considera somente contas ativas incluídas nesse total.</p></InformacaoRelatorio>}>
+      <PreviaDocumento>
         <RelatorioGerencialDocumento dto={snapshot.gerencial} template={{ ...templatePadrao(), titulo: dados.nome }} />
       </PreviaDocumento>
         </TabsContent>
@@ -175,7 +197,7 @@ export function RelatorioFinanceiroDetalhe({ id, podeExportar, onVoltar }: { id:
   </PaginaFinanceira>;
 }
 
-function PreviaDocumento({ children, informacao }: { children: ReactNode; informacao: ReactNode }) {
+function PreviaDocumento({ children, informacao }: { children: ReactNode; informacao?: ReactNode }) {
   const canvas = useRef<HTMLDivElement>(null);
   const [largura, setLargura] = useState(1008);
   const [zoomManual, setZoomManual] = useState<number | null>(null);

@@ -1,32 +1,31 @@
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, Moon, Sun, Sunset } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
+import { TabelaFinanceira } from '@/financeiro/financeiro-ui';
 import { formatarDataBR } from '../lib/rotulos';
 import { formatarLitros } from './modelo';
 import { situacaoOrdenha } from './visuais-leite';
 import type { RegistroOrdenhaConsulta } from './parcelas-types';
-import './tabela-ordenhas-dia.css';
+
+const NATUREZAS = [['COMERCIAL', 'Comercial'], ['NAO_COMERCIAL', 'Não comercial'], ['COLOSTRO', 'Colostro']] as const;
+const iconeOrdenha = (r: RegistroOrdenhaConsulta) => r.ordem === 1 ? Sun : r.ordem === 2 ? Sunset : Moon;
 
 export function TabelaOrdenhasPorDia({ itens, abrir, podeLancar, exibirDatas }: { itens: RegistroOrdenhaConsulta[]; abrir: (registro: RegistroOrdenhaConsulta) => void; podeLancar: boolean; exibirDatas?: boolean }) {
-  const grupos = new Map<string, RegistroOrdenhaConsulta[]>();
-  for (const registro of [...itens].sort((a, b) => b.dataOperacional.localeCompare(a.dataOperacional) || a.ordem - b.ordem)) {
-    const grupo = grupos.get(registro.dataOperacional) ?? [];
-    grupo.push(registro);
-    grupos.set(registro.dataOperacional, grupo);
-  }
-  const variosDias = exibirDatas ?? grupos.size > 1;
-  return <Table aria-label="Ordenhas registradas" className="ordenhas-por-dia" containerLabel="Ordenhas agrupadas por dia">
-    <TableHeader><TableRow>{['Ordenha', 'Comercial', 'Não comercial', 'Colostro', 'Total', 'Situação', 'Ação'].map((titulo, i) => <TableHead key={titulo} className={i > 0 && i < 5 ? 'numero' : ''}>{titulo}</TableHead>)}</TableRow></TableHeader>
-    {[...grupos].map(([data, registros]) => <TableBody key={data} aria-label={`Ordenhas de ${formatarDataBR(data)}`}>
-      {variosDias && <TableRow className="ordenhas-dia-titulo"><TableCell colSpan={7}><time dateTime={data}><CalendarDays size={17} aria-hidden /><strong>{formatarDataBR(data)}</strong></time></TableCell></TableRow>}
-      {registros.map(r => <TableRow key={r.id} className="ordenha-linha" onClick={() => abrir(r)}>
-        <TableCell><strong>{r.nome}</strong></TableCell>
-        {['COMERCIAL', 'NAO_COMERCIAL', 'COLOSTRO'].map(n => { const litros = r.porNatureza.find(p => p.natureza === n)?.litros; return <TableCell key={n} className="numero">{litros == null ? '—' : formatarLitros(litros)}</TableCell>; })}
-        <TableCell className="numero"><strong>{r.litros == null ? 'Não aferido' : formatarLitros(r.litros)}</strong></TableCell>
-        <TableCell><Badge variant="outline">{situacaoOrdenha(r)}</Badge></TableCell>
-        <TableCell><Button data-ordenha-registro={r.id} size="sm" variant="outline" aria-label={`${r.situacao === 'CONFIRMADA' || !podeLancar ? 'Consultar' : 'Editar registro'} ${r.nome} de ${formatarDataBR(data)}`} onClick={e => { e.stopPropagation(); abrir(r); }}>{r.situacao === 'CONFIRMADA' || !podeLancar ? 'Consultar' : 'Editar registro'}</Button></TableCell>
-      </TableRow>)}
-    </TableBody>)}
-  </Table>;
+  const ordenados = [...itens].sort((a, b) => b.dataOperacional.localeCompare(a.dataOperacional) || a.ordem - b.ordem);
+  const variosDias = exibirDatas ?? new Set(ordenados.map(r => r.dataOperacional)).size > 1;
+  const acao = (r: RegistroOrdenhaConsulta) => r.situacao === 'CONFIRMADA' || !podeLancar ? 'Consultar' : 'Editar registro';
+  return <TabelaFinanceira rotulo="Ordenhas registradas" itens={ordenados} chaveDe={r => r.id} onAbrir={abrir} iconeDe={iconeOrdenha}
+    grupos={variosDias ? {
+      de: r => r.dataOperacional,
+      rotulo: data => `Ordenhas de ${formatarDataBR(data)}`,
+      titulo: data => <time dateTime={data} className="inline-flex items-center gap-2"><CalendarDays size={17} aria-hidden />{formatarDataBR(data)}</time>,
+      resumo: (_, registros) => { const litros = registros.reduce((s, r) => s + (r.litros ?? 0), 0); return `${registros.length} ${registros.length === 1 ? 'ordenha' : 'ordenhas'} · ${formatarLitros(litros)}`; },
+    } : undefined}
+    colunas={[
+      { chave: 'ordenha', titulo: 'Ordenha', principal: true, larguraMinima: 160, celula: r => <strong>{r.nome}</strong> },
+      ...NATUREZAS.map(([natureza, titulo]) => ({ chave: natureza, titulo, alinhamento: 'direita' as const, larguraMinima: 110, celula: (r: RegistroOrdenhaConsulta) => { const litros = r.porNatureza.find(p => p.natureza === natureza)?.litros; return litros == null ? null : formatarLitros(litros); } })),
+      { chave: 'total', titulo: 'Total', alinhamento: 'direita', larguraMinima: 110, celula: r => <strong>{r.litros == null ? 'Não aferido' : formatarLitros(r.litros)}</strong> },
+      { chave: 'situacao', titulo: 'Situação', noTitulo: true, larguraMinima: 140, celula: r => <Badge variant="outline">{situacaoOrdenha(r)}</Badge> },
+      { chave: 'acao', titulo: 'Ação', acoes: true, larguraMinima: 150, celula: r => <Button data-ordenha-registro={r.id} size="sm" variant="outline" aria-label={`${acao(r)} ${r.nome} de ${formatarDataBR(r.dataOperacional)}`} onClick={e => { e.stopPropagation(); abrir(r); }}>{acao(r)}</Button> },
+    ]} />;
 }

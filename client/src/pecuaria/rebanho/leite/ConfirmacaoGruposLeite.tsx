@@ -1,9 +1,11 @@
-import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { Button } from "@/components/ui/button";
 import { SecaoDetalhesLeite } from "./SecaoDetalhesLeite";
 import { useState } from "react";
 import type { FolhaLeite } from "./types";
 import { formatarLitros } from "./modelo";
+import { Empty, TabelaFinanceira } from "@/financeiro/financeiro-ui";
+import { SelectCampo } from "@/financeiro/SelectCampo";
 export type NaturezaGrupoLeite = "COMERCIAL" | "COLOSTRO" | "NAO_COMERCIAL";
 export const nomeNaturezaGrupo = (natureza: string) =>
   (
@@ -77,6 +79,7 @@ function ConfirmarGrupo({
   const [motivo, setMotivo] = useState("");
   const [motivoParcial, setMotivoParcial] = useState("");
   const [busca, setBusca] = useState("");
+  const [porPagina, setPorPagina] = useState(10);
   const [pagina, setPagina] = useState(1);
   const linhas = folha.animais.flatMap((a) => {
     const medicao = a.medicoes.find((m) => m.posicaoId === sessao.posicaoId);
@@ -104,9 +107,9 @@ function ConfirmarGrupo({
       .toLocaleLowerCase("pt-BR")
       .includes(busca.toLocaleLowerCase("pt-BR")),
   );
-  const paginas = Math.max(1, Math.ceil(filtradas.length / 10));
+  const paginas = Math.max(1, Math.ceil(filtradas.length / porPagina));
   const paginaAtual = Math.min(pagina, paginas);
-  const visiveis = filtradas.slice((paginaAtual - 1) * 10, paginaAtual * 10);
+  const visiveis = filtradas.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina);
   const faltandoMetadados = linhas.some(
     (l) => l.medicao.confirmacaoEstoque === undefined,
   );
@@ -196,47 +199,30 @@ function ConfirmarGrupo({
             }}
           />
         </label>
-        <div className="leite-tabela-scroll">
-          <Table semContainer>
-            <TableCaption>Selecionar animais da ordenha {sessao.nome}</TableCaption>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Selecionar</TableHead>
-                <TableHead>Animal</TableHead>
-                <TableHead>Medição</TableHead>
-                <TableHead>Disponibilidade</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visiveis.map(({ animal: a, medicao: m }) => (
-                <TableRow key={a.animalId}>
-                  <TableCell>
-                    <input
-                      style={{ width: 24, minHeight: 24 }}
-                      type="checkbox"
-                      aria-label={`Selecionar ${a.nome || "animal"} em ${sessao.nome} · brinco ${a.brinco}`}
-                      disabled={!disponivel(m) || !podeLancar || ocupado}
-                      checked={
-                        !!m.id && selecionadas.includes(m.id) && disponivel(m)
-                      }
-                      onChange={(e) => {
-                        const id = m.id;
-                        if (id)
-                          setSelecionadas((atual) =>
-                            e.target.checked
-                              ? [...new Set([...atual, id])]
-                              : atual.filter((v) => v !== id),
-                          );
-                      }}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    {a.nome || a.brinco}
-                    <small>Brinco {a.brinco}</small>
-                  </TableCell>
-                  <TableCell>{formatarLitros(m.litros)}</TableCell>
-                  <TableCell>
-                    {m.confirmacaoEstoque ? (
+        <TabelaFinanceira compacta rotulo={`Selecionar animais da ordenha ${sessao.nome}`} itens={visiveis} chaveDe={({ animal: a }) => a.animalId} colunas={[
+          { chave: "selecionar", titulo: "Selecionar", acoes: true, alinhamento: "esquerda", larguraMinima: 90, celula: ({ animal: a, medicao: m }) => (
+            <input
+                        style={{ width: 24, minHeight: 24 }}
+                        type="checkbox"
+                        aria-label={`Selecionar ${a.nome || "animal"} em ${sessao.nome} · brinco ${a.brinco}`}
+                        disabled={!disponivel(m) || !podeLancar || ocupado}
+                        checked={
+                          !!m.id && selecionadas.includes(m.id) && disponivel(m)
+                        }
+                        onChange={(e) => {
+                          const id = m.id;
+                          if (id)
+                            setSelecionadas((atual) =>
+                              e.target.checked
+                                ? [...new Set([...atual, id])]
+                                : atual.filter((v) => v !== id),
+                            );
+                        }}
+                      />
+          ) },
+          { chave: "animal", titulo: "Animal", principal: true, celula: ({ animal: a }) => <>{a.nome || a.brinco}<small className="block">Brinco {a.brinco}</small></> },
+          { chave: "medicao", titulo: "Medição", alinhamento: "direita", celula: ({ medicao: m }) => formatarLitros(m.litros) },
+          { chave: "disponibilidade", titulo: "Disponibilidade", larguraFlexivel: true, celula: ({ medicao: m }) => (m.confirmacaoEstoque ? (
                       <>
                         Já confirmado ·{" "}
                         {nomeNaturezaGrupo(m.confirmacaoEstoque.natureza)}
@@ -258,31 +244,10 @@ function ConfirmarGrupo({
                       "Zero medido · sem volume para entrada"
                     ) : (
                       "Disponível para este grupo"
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-        {!visiveis.length && <p>Nenhum animal nesta busca.</p>}
-        <div className="leite-form-inline">
-          <Button variant="outline" type="button"
-            className="leite-secondary"
-            disabled={paginaAtual <= 1}
-            onClick={() => setPagina((p) => p - 1)}>
-            Animais anteriores de {sessao.nome}
-          </Button>
-          <span>
-            Página {paginaAtual} de {paginas}
-          </span>
-          <Button variant="outline" type="button"
-            className="leite-secondary"
-            disabled={paginaAtual >= paginas}
-            onClick={() => setPagina((p) => p + 1)}>
-            Próximos animais de {sessao.nome}
-          </Button>
-        </div>
+                    )) },
+        ]} />
+        {!visiveis.length && <Empty>Nenhum animal nesta busca.</Empty>}
+<PaginacaoTerrano pagina={paginaAtual} totalPaginas={Math.max(1, Math.ceil(filtradas.length / porPagina))} total={filtradas.length} porPagina={porPagina} rotulo="Paginação dos animais para confirmação" substantivo="animais" onPagina={setPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} />
         {podeLancar && (
           <>
             <p>
@@ -298,18 +263,18 @@ function ConfirmarGrupo({
             <div className="leite-form-inline">
               <label>
                 Natureza do grupo de {sessao.nome}
-                <select
+                <SelectCampo
                   required
                   value={natureza}
-                  onChange={(e) =>
-                    setNatureza(e.target.value as NaturezaGrupoLeite)
+                  onValueChange={(valor) =>
+                    setNatureza(valor as NaturezaGrupoLeite)
                   }
                 >
                   <option value="">Escolha a natureza</option>
                   <option value="COMERCIAL">Comercial</option>
                   <option value="COLOSTRO">Colostro</option>
                   <option value="NAO_COMERCIAL">Não comercial</option>
-                </select>
+                </SelectCampo>
               </label>
               <label>
                 Justificativa da natureza de {sessao.nome}

@@ -44,11 +44,11 @@ describe("histórico integrado e auditoria por identidade", () => {
     screen.getByRole("button", { name: "Ver auditoria" }).focus();
     fireEvent.click(screen.getByRole("button", { name: "Ver auditoria" }));
     const modal = await screen.findByRole("dialog");
-    await within(modal).findByText("21 registros · Página 1 de 2");
+    await within(modal).findByRole("button", { name: "Página 1", current: "page" }); expect(within(modal).getByText("21 registros")).toBeTruthy();
     expect(buscarAuditoriaAnimal).toHaveBeenLastCalledWith("animal-1", { entidade: "FinalidadeAnimal", entidadeId: "f1", page: 1, pageSize: 20 });
     expect(within(modal).getByText("Leite → Corte")).toBeTruthy();
     fireEvent.click(within(modal).getByRole("button", { name: "Próxima" }));
-    await within(modal).findByText("21 registros · Página 2 de 2");
+    await within(modal).findByRole("button", { name: "Página 2", current: "page" });
     expect(buscarAuditoriaAnimal).toHaveBeenLastCalledWith("animal-1", { entidade: "FinalidadeAnimal", entidadeId: "f1", page: 2, pageSize: 20 });
     fireEvent.keyDown(modal, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

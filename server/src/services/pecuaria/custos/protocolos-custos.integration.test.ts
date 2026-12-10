@@ -1,3 +1,5 @@
+import { limparAlertasReprodutivosFixtureTx } from "../../../test/alertas-reprodutivos.fixture.js";
+import { criarAptidaoFixture, limparAptidaoFixture } from "../../../test/aptidao-reprodutiva.fixture.js";
 import crypto from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "../../../db.js";
@@ -24,6 +26,8 @@ const referencias = (valorMaterial = "0.00", valorServico = "5.00"): Referencias
 // Apenas IDs próprios. Esta suíte não redefine estrutura, cria banco ou usa seed.
 afterAll(async () => {
   if (!sitios.length) return;
+  await limparAlertasReprodutivosFixtureTx(prisma, animais);
+  await limparAptidaoFixture(prisma, animais);
   await prisma.requisicaoPecuaria.deleteMany({ where: { propriedadeId: { in: sitios } } });
   await prisma.auditoriaPecuaria.deleteMany({ where: { OR: [{ propriedadeId: { in: sitios } }, { animalId: { in: animais } }, { entidadeId: { in: protocolos } }] } });
   await prisma.classificacaoCustoPecuaria.deleteMany({ where: { OR: [{ aplicacao: { animalId: { in: animais } } }, { manejo: { animalId: { in: animais } } }] } });
@@ -35,9 +39,9 @@ afterAll(async () => {
   await prisma.programacaoProtocolo.deleteMany({ where: { propriedadeId: { in: sitios } } });
   await prisma.protocolo.deleteMany({ where: { id: { in: protocolos } } });
   await prisma.operacao.deleteMany({ where: { propriedadeId: { in: sitios } } });
+  await prisma.produto.deleteMany({ where: { id: { in: produtos } } });
   await prisma.materialGenetico.deleteMany({ where: { id: { in: materiais } } });
   await prisma.genitorExterno.deleteMany({ where: { id: { in: genitores } } });
-  await prisma.produto.deleteMany({ where: { id: { in: produtos } } });
   await prisma.periodoReprodutivoAnimal.deleteMany({ where: { animalId: { in: animais } } });
   await prisma.finalidadeAnimal.deleteMany({ where: { animalId: { in: animais } } });
   await prisma.localizacaoAnimal.deleteMany({ where: { animalId: { in: animais } } });
@@ -52,7 +56,7 @@ async function base() {
 }
 async function animal(f: Awaited<ReturnType<typeof base>>, ordem = 0) {
   const a = await cadastrar(cadastrarAnimalSchema.parse({ brinco: `C10${f.run}${ordem}`, sexo: "F", origem: "COMPRADO", aptidao: "LEITE", dataNascimento: "2024-01-01", dataEntrada: "2026-08-01", propriedadeId: f.sitio.id }), null);
-  animais.push(a.id); return a;
+  animais.push(a.id); await criarAptidaoFixture(prisma, a.id, f.sitio.id, new Date("2026-08-01")); return a;
 }
 async function consultar(contexto: ContextoOperacao, sitio: number, filtro: Record<string, unknown> = {}) {
   return listarProcedimentosOperacao(contexto, sitio, consultaOperacaoSchema.parse(filtro), usuario);
@@ -86,7 +90,8 @@ banco("custos planejados e procedimentos protocolados — PostgreSQL local prese
   it("reprodutivo individual/coletivo congela os mesmos preços e nova versão conserva a estimativa anterior", async () => {
     const f = await base(), refs = referencias();
     const touro = await prisma.genitorExterno.create({ data: { nome: `Touro T10 ${f.run}`, sexo: "M" } }); genitores.push(touro.id);
-    const material = await prisma.materialGenetico.create({ data: { tipo: "SEMEN", produtoId: f.produto.id, touroExternoId: touro.id } }); materiais.push(material.id);
+    const material = await prisma.materialGenetico.create({ data: { nome: f.produto.nome, tipo: "SEMEN", produtoId: f.produto.id, touroExternoId: touro.id } }); materiais.push(material.id);
+    await prisma.produto.update({ where: { id: f.produto.id }, data: { materialGeneticoId: material.id } });
     const etapa = { nome: "IA planejada", tipo: "TENTATIVA", intervalo: 0, unidade: "DIAS", planoTentativa: { tipo: "IA", materialId: material.id, quantidade: 1 }, referenciasCusto: refs };
     const p = await criarReprodutivo(protocoloSchema.parse({ nome: `Reprodutivo T10 ${f.run}`, versao: 1, publicado: true, etapas: [etapa] }), null); protocolos.push(p.id);
     const a = await animal(f), b = await animal(f, 1);

@@ -142,7 +142,7 @@ describe("DetalheLote — animais do lote", () => {
   it("abre na consulta de animais e troca de seção preservando os links", async () => {
     await montar();
     const nav = screen.getByRole("tablist", { name: "Seções da ficha do lote" });
-    expect(within(nav).getAllByRole("tab")).toHaveLength(7);
+    expect(within(nav).getAllByRole("tab")).toHaveLength(6);
     expect(document.getElementById("lote-painel-animais")?.hidden).toBe(false);
     expect(document.getElementById("lote-painel-nutricao")?.hidden).toBe(true);
     fireEvent.click(within(nav).getByRole("tab", { name: "Nutrição" }));
@@ -238,7 +238,7 @@ describe("DetalheLote — alterações do lote", () => {
   it("expande uma entrada e mostra as alterações antes → depois", async () => {
     vi.mocked(listarAuditoriaCadastro).mockResolvedValue({ itens: [entradaAuditoria1], total: 1 });
     await montar();
-    fireEvent.click(screen.getByRole("tab", { name: "Alterações" }));
+    fireEvent.click(screen.getByRole("button", { name: "Histórico de alterações" }));
     const entrada = await screen.findByText("Editou o lote");
     expect(screen.queryByText("Lote Velho")).toBeNull();
     fireEvent.click(entrada);
@@ -252,12 +252,44 @@ describe("DetalheLote — alterações do lote", () => {
       return Promise.resolve({ itens: [entradaAuditoria1], total: 2 });
     });
     await montar();
-    fireEvent.click(screen.getByRole("tab", { name: "Alterações" }));
+    fireEvent.click(screen.getByRole("button", { name: "Histórico de alterações" }));
     await screen.findByText("Editou o lote");
     fireEvent.click(screen.getByRole("button", { name: "Carregar mais" }));
     await waitFor(() => expect(listarAuditoriaCadastro).toHaveBeenCalledWith("Lote", { entidadeId: "lote-1", page: 2, pageSize: 10 }));
     expect(await screen.findByText("Criou o lote")).toBeTruthy();
     expect(screen.getByText("Editou o lote")).toBeTruthy();
+  });
+});
+
+describe("DetalheLote — auditoria fora das abas (#399)", () => {
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("não tem mais a aba Alterações e abre o histórico em modal", async () => {
+    vi.mocked(listarAuditoriaCadastro).mockResolvedValue({ itens: [entradaAuditoria1], total: 1 });
+    await montar();
+    expect(screen.queryByRole("tab", { name: "Alterações" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Histórico de alterações" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Histórico de alterações · Lote 1" });
+    expect(await within(dialogo).findByText("Editou o lote")).toBeTruthy();
+  });
+
+  it("o link antigo #lote-alteracoes abre o Resumo com o histórico aberto e, ao fechar, volta para #lote-resumo", async () => {
+    vi.mocked(listarAuditoriaCadastro).mockResolvedValue({ itens: [entradaAuditoria1], total: 1 });
+    window.history.replaceState(null, "", "/pecuaria/rebanho/lotes/lote-1#lote-alteracoes");
+    render(<DetalheLote id="lote-1" onVoltar={vi.fn()} />, { wrapper: Wrapper });
+    expect(await screen.findByRole("dialog", { name: "Histórico de alterações · Lote 1" })).toBeTruthy();
+    // com o modal aberto, o resto da página fica fora da árvore acessível
+    expect(screen.getByRole("tab", { name: "Resumo", hidden: true }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(window.location.hash).toBe("#lote-resumo");
+  });
+
+  it("perfil de consulta vê o histórico, mas não as ações de lançamento", async () => {
+    render(<DetalheLote id="lote-1" podeLancar={false} onVoltar={vi.fn()} />, { wrapper: Wrapper });
+    await screen.findByRole("heading", { name: "Lote 1", level: 1 });
+    expect(screen.getByRole("button", { name: "Histórico de alterações" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Editar lote" })).toBeNull();
   });
 });
 

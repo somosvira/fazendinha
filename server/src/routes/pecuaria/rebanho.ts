@@ -1,3 +1,4 @@
+import { listarResponsaveis } from "../../services/pecuaria/responsaveis/responsaveis.js";
 import { leiteRetiradasInternasRouter } from "./leite-retiradas-internas.js";
 import { relatoriosOperacionaisRouter } from "./relatorios-operacionais.js";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
@@ -120,13 +121,18 @@ function validarQuery<T extends z.ZodTypeAny>(schema: T) {
  * depende do gate de área (`exigeArea("pecuaria")` em app.ts).
  */
 const exigirLancarParaEscrita: MiddlewareHandler = async (c, next) => {
-  if (c.req.method === "GET" || (c.req.method === "POST" && /\/(?:visitas\/selecoes|protocolos\/operacao\/participacoes)\/previa\/?$/.test(c.req.path))) return next();
+  if (c.req.method === "GET" || (c.req.method === "POST" && /\/(?:visitas\/selecoes\/previa|protocolos\/operacao\/(?:participacoes\/previa|modelos\/estimativa))\/?$/.test(c.req.path))) return next();
+  if (c.req.method === "POST" && /\/sanidade\/tablet\/(?:templates|envios(?:\/[^/]+\/revisao)?)\/?$/.test(c.req.path)) return next();
   return exigePermissao("lancar")(c, next);
 };
 
 export const rebanhoRouter = new Hono()
   .use("*", exigirLancarParaEscrita)
   .route('/relatorios',relatoriosOperacionaisRouter)
+  // Pessoas da fazenda que podem ser responsáveis por um procedimento (#404): só id e nome.
+  .get("/responsaveis", async (c) => {
+    try { return c.json({ itens: await listarResponsaveis() }); } catch (e) { return falha(c, e); }
+  })
   .get("/animais", zValidator("query", listarFiltrosSchema, (resultado, c) => {
     if (!resultado.success) {
       const erro = resultado.error.issues[0];

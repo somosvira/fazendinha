@@ -1,20 +1,13 @@
+import { SeletorProdutoLocal } from "../../../estoque/SeletorProdutoLocal";
 import "./programacao-retirada.css";
-import { AlternarVisualizacaoConsulta, useVisualizacaoConsulta } from "@/components/VisualizacaoConsulta";
-import { AjudaCampo } from "@/components/Dica";
 import { DatePicker } from "@/components/DatePicker";
 import { Input } from "@/components/ui/input";
-import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
 import { DialogConsultaLeite as SecaoDetalhesLeite } from "./DialogConsultaLeite";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { CalendarDays, Settings2 } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogDescription,
-} from "../../../components/ui/dialog";
+import { PainelCadastro } from "@/financeiro/PainelCadastro";
 import { listarProdutos, type ProdutoDTO } from "../../../estoque/api";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
 import { consultarLeite, registrarLeite } from "./operacoes-api";
@@ -32,6 +25,7 @@ import {
 } from "./programacao-types";
 import "./operacoes.css";
 import "./leite.css";
+import { Empty, TabelaFinanceira } from "@/financeiro/financeiro-ui";
 const dataPt = (data: string) =>
   new Date(`${data}T12:00:00Z`).toLocaleDateString("pt-BR", {
     timeZone: "America/Sao_Paulo",
@@ -42,7 +36,6 @@ const dataPt = (data: string) =>
   });
 export function ProgramacaoRetirada({ podeLancar, tituloPagina = false }: { podeLancar: boolean; tituloPagina?: boolean }) {
   const Titulo = tituloPagina ? "h1" : "h2";
-  const visualizacao = useVisualizacaoConsulta("previsaoColetaVisualizacao", "leite");
   const sitio = getPropriedadeAtiva();
   const [data, setData] = useState(hojeOperacional);
   const [dados, setDados] = useState<ConsultaProgramacaoDTO | null>(null);
@@ -58,6 +51,12 @@ export function ProgramacaoRetirada({ podeLancar, tituloPagina = false }: { pode
     setErro("");
     setCarregando(true);
     if (!dataValida(data)) {
+      setCarregando(false);
+      return;
+    }
+    // A programação é por sítio: no consolidado, só orienta a escolher um, sem consultar a API.
+    if (sitio == null) {
+      setErro("Selecione um sítio para consultar a programação de retirada");
       setCarregando(false);
       return;
     }
@@ -85,7 +84,7 @@ export function ProgramacaoRetirada({ podeLancar, tituloPagina = false }: { pode
   }, [data, sitio, revisao]);
   return (
     <section className="leite-operacoes leite-programacao-retirada">
-      <Titulo className="leite-titulo-secao">Rotina de coleta <AjudaCampo rotulo="Sobre a rotina de coleta" texto={"Configure a frequência e consulte as próximas previsões. A rotina não cria retirada, venda, alerta ou movimento automático."} /></Titulo>
+      <Titulo className="leite-titulo-secao">Rotina de coleta </Titulo>
 
       <div className="leite-form-inline">
         <label>
@@ -117,11 +116,11 @@ export function ProgramacaoRetirada({ podeLancar, tituloPagina = false }: { pode
               {dataPt(dados.vigente.vigenteDesde)}
             </p>
           ) : (
-            <p>Nenhuma programação vigente nesta data.</p>
+            <Empty>Nenhuma programação vigente nesta data.</Empty>
           )}
           {dados.meta && (
             <div>
-              <h2>Conferência da meta <AjudaCampo rotulo="Sobre a conferência da meta" texto={"A conferência usa o produto configurado neste sítio. Uma retirada parcial altera o saldo na próxima consulta. Não há alerta persistente ou retirada automática."} /></h2>
+              <h2>Conferência da meta </h2>
               <p>
                 {dados.meta.estado === "NAO_AFERIVEL"
                   ? "Meta não aferível"
@@ -150,34 +149,18 @@ export function ProgramacaoRetirada({ podeLancar, tituloPagina = false }: { pode
           <h2>
             <CalendarDays size={20} aria-hidden /> Próximos 14 dias · previsão
           </h2>
-          <div className="leite-lista-opcoes"><AlternarVisualizacaoConsulta modo={visualizacao.modo} mudar={visualizacao.mudar} rotulo="Visualização das previsões de coleta"/></div>
-          {dados.previsoes.length ? (visualizacao.modo === "visual" ? <ol className="leite-previsoes-grade" aria-label="Datas previstas de coleta">{dados.previsoes.map(p=><li key={p.data}><time dateTime={p.data}>{dataPt(p.data)}</time><span>{nomeProgramacao(dados.historico.find(h=>h.id===p.programacaoId)!)}</span><span>Previsão</span></li>)}</ol> : (
+          <div className="leite-lista-opcoes"></div>
+          {dados.previsoes.length ? ((
             <div className="leite-tabela-scroll">
-              <Table semContainer>
-                <TableCaption>Datas previstas de coleta</TableCaption>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Data</TableHead>
-                    <TableHead>Programação</TableHead>
-                    <TableHead>Natureza</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {dados.previsoes.map((p) => (
-                    <TableRow key={p.data}>
-                      <TableCell>{dataPt(p.data)}</TableCell>
-                      <TableCell>
-                        {nomeProgramacao(
+                            <TabelaFinanceira compacta rotulo="Datas previstas de coleta" itens={dados.previsoes} chaveDe={(p) => p.data} colunas={[
+                { chave: "data", titulo: "Data", principal: true, celula: (p) => <>{dataPt(p.data)}</> },
+                { chave: "programao", titulo: "Programação", celula: (p) => <>{nomeProgramacao(
                           dados.historico.find(
                             (h) => h.id === p.programacaoId,
                           )!,
-                        )}
-                      </TableCell>
-                      <TableCell>Previsão</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                        )}</> },
+                { chave: "natureza", titulo: "Natureza", celula: (_) => <>Previsão</> },
+              ]} />
             </div>
           )) : (
             <p>
@@ -192,27 +175,14 @@ export function ProgramacaoRetirada({ podeLancar, tituloPagina = false }: { pode
 
             {dados.historico.length ? (
               <div className="leite-tabela-scroll">
-                <Table semContainer>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Versão</TableHead>
-                      <TableHead>Vigência</TableHead>
-                      <TableHead>Regra</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {dados.historico.map((p) => (
-                      <TableRow key={p.id}>
-                        <TableCell>{p.versao}</TableCell>
-                        <TableCell>{dataPt(p.vigenteDesde)}</TableCell>
-                        <TableCell>{nomeProgramacao(p)}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                                <TabelaFinanceira compacta rotulo="Histórico da programação" itens={dados.historico} chaveDe={(p) => p.id} colunas={[
+                  { chave: "verso", titulo: "Versão", principal: true, celula: (p) => <>{p.versao}</> },
+                  { chave: "vigncia", titulo: "Vigência", celula: (p) => <>{dataPt(p.vigenteDesde)}</> },
+                  { chave: "regra", titulo: "Regra", larguraFlexivel: true, celula: (p) => <>{nomeProgramacao(p)}</> },
+                ]} />
               </div>
             ) : (
-              <p>Ainda não há versões registradas.</p>
+              <Empty>Ainda não há versões registradas.</Empty>
             )}
           </SecaoDetalhesLeite>
           {config && (
@@ -337,20 +307,18 @@ function ConfigurarRetirada({
       if (vivo.current) setSalvando(false);
     }
   }
+  const formId = useId();
   return (
-    <Dialog
-      open
-      onOpenChange={(aberto) => {
-        if (!aberto && !salvando) aoFechar();
-      }}
-    >
-      <DialogContent className="leite-config leite-operacoes">
-        <DialogTitle>Configurar rotina de coleta</DialogTitle>
-        <DialogDescription>
-          Escolha uma única regra. A nova vigência preserva as programações
-          anteriores e não registra retirada física.
-        </DialogDescription>
-        <form
+    <PainelCadastro aberto titulo="Configurar rotina de coleta" onFechar={aoFechar} bloqueado={salvando}
+      alteracoesExternas={vigencia !== minima || tipo !== (vigente?.tipo ?? "DIARIA") ||
+        dia !== (vigente?.diaSemana ?? 1) || dias.length !== (vigente?.diasSemana?.length ?? 0) ||
+        dias.some((d, i) => d !== vigente?.diasSemana?.[i]) || produto !== (vigente?.produtoId ?? "")}
+      rodape={fechar => <>
+        <Button variant="outline" type="button" disabled={salvando} onClick={fechar}>Cancelar</Button>
+        <Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : "Salvar rotina de coleta"}</Button>
+      </>}>
+        
+        <form id={formId} className="leite-operacoes"
           onSubmit={(e) => {
             e.preventDefault();
             void salvar();
@@ -422,18 +390,7 @@ function ConfigurarRetirada({
               <>
                 <label>
                   Produto de leite
-                  <SelectCampo disabled={salvando}
-                    required
-                    value={produto}
-                    onValueChange={setProduto}
-                  >
-                    <option value="">Selecione</option>
-                    {produtos.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.nome}
-                      </option>
-                    ))}
-                  </SelectCampo>
+                  <SeletorProdutoLocal rotulo="Produto de leite" disabled={salvando} obrigatorio valor={produto} opcoes={produtos} onChange={setProduto} />
                 </label>
                 {erroProdutos && (
                   <p role="alert">
@@ -454,24 +411,12 @@ function ConfigurarRetirada({
                     onChange={(e) => setMeta(e.target.value)}
                   />
                 </label>
-                <small>
-                  Saldo físico disponível do produto neste sítio. Produção
-                  acumulada não comprova disponibilidade.
-                </small>
+                
               </>
             )}
             {erro && <p role="alert">{erro}</p>}
-            <div className="leite-form-inline">
-              <Button variant="outline" type="button"
-                className="leite-secondary"
-                onClick={aoFechar}>
-                Cancelar
-              </Button>
-              <Button >{salvando ? "Salvando…" : "Salvar rotina de coleta"}</Button>
-            </div>
           </fieldset>
         </form>
-      </DialogContent>
-    </Dialog>
+    </PainelCadastro>
   );
 }

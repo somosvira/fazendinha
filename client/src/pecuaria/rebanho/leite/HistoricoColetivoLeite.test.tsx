@@ -19,7 +19,7 @@ it("exige sítio selecionado e consulta o mesmo intervalo sem natureza ou agrupa
 it("pagina no servidor e refaz a consulta ao mudar sítio/período", async () => {
   vi.mocked(consultarLeite).mockResolvedValue({ ...vazio, total: 30 });
   const { rerender } = render(<HistoricoColetivoLeite propriedadeId={2} inicio="2024-10-01" fim="2024-10-31" />);
-  fireEvent.click(await screen.findByRole("button", { name: "Próximos agregados" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Próxima" }));
   await waitFor(() => expect(consultarLeite).toHaveBeenCalledWith(expect.stringContaining("pagina=2"), 2));
   rerender(<HistoricoColetivoLeite propriedadeId={3} inicio="2024-09-01" fim="2024-09-30" />);
   await waitFor(() => expect(consultarLeite).toHaveBeenCalledWith("/controles-historicos/coletivos?inicio=2024-09-01&fim=2024-09-30&pagina=1&tamanho=20", 3));
@@ -40,5 +40,27 @@ it("ignora resposta anterior após trocar o sítio, sem repor documentos ou pagi
   rerender(<HistoricoColetivoLeite propriedadeId={3} inicio="2024-10-01" fim="2024-10-31" />);
   await screen.findByText("Nenhum agregado histórico no período.");
   await act(async () => { concluir({ ...vazio, total: 50 }); });
-  expect(screen.queryByRole("navigation", { name: "Páginas dos agregados históricos" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Próxima" })).toBeNull();
+});
+
+it("falha usa o erro padrão; reconsultar comunica o carregamento e limpa o erro", async () => {
+  vi.mocked(consultarLeite).mockRejectedValueOnce(new Error("Sítio não encontrado ou indisponível"));
+  render(<HistoricoColetivoLeite propriedadeId={1} inicio="2026-11-01" fim="2026-11-30" />);
+  const alerta = await screen.findByRole("alert");
+  expect(alerta.textContent).toBe("Sítio não encontrado ou indisponível");
+  expect(alerta.className).toContain("fin-erro");
+  fireEvent.click(screen.getByRole("button", { name: "Consultar agregados novamente" }));
+  expect(screen.getByRole("status").textContent).toContain("Consultando agregados históricos");
+  await screen.findByText("Nenhum agregado histórico no período.");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(consultarLeite).toHaveBeenCalledTimes(2);
+});
+
+it("se a falha persiste, o erro continua visível", async () => {
+  vi.mocked(consultarLeite).mockRejectedValue(new Error("Falha na consulta"));
+  render(<HistoricoColetivoLeite propriedadeId={1} inicio="2026-11-01" fim="2026-11-30" />);
+  await screen.findByRole("alert");
+  fireEvent.click(screen.getByRole("button", { name: "Consultar agregados novamente" }));
+  await waitFor(() => expect(consultarLeite).toHaveBeenCalledTimes(2));
+  expect((await screen.findByRole("alert")).textContent).toBe("Falha na consulta");
 });

@@ -1,6 +1,8 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
+import { DatePicker } from "../../../components/DatePicker";
+import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { AjudaCampo } from "@/components/Dica";
 import { Button } from "@/components/ui/button";
-import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { useEffect, useRef, useState } from "react";
 import type { ConfiguracoesFinanceiras } from "../../../financeiro/novo-api";
 import { consultarLeite, registrarLeite } from "./operacoes-api";
@@ -12,6 +14,7 @@ import {
   type PaginaComercial,
   type ComponenteDemonstrativo,
 } from "./comercial-types";
+import { SelectCampo } from "@/financeiro/SelectCampo";
 interface Alocacao {
   entrega: EntregaComercial;
   quantidade: string;
@@ -199,16 +202,16 @@ export function NovoDemonstrativoLeite({
       }}
     >
       <fieldset disabled={ocupado}>
-        <legend>Registrar demonstrativo do comprador <AjudaCampo rotulo="Sobre o demonstrativo do comprador" texto={"Este documento relaciona entregas e versões de vendas existentes. Não cria outra venda, baixa física ou recebimento."} /></legend>
+        <legend>Registrar demonstrativo do comprador </legend>
 
         <div className="leite-form-inline">
           <label>
             Comprador do demonstrativo
-            <select
+            <SelectCampo
               required
               value={parceiro}
-              onChange={(e) => {
-                setParceiro(e.target.value);
+              onValueChange={(valor) => {
+                setParceiro(valor);
                 setPagina(1);
               }}
             >
@@ -219,34 +222,21 @@ export function NovoDemonstrativoLeite({
                   {!p.ativo ? " (inativo · histórico)" : ""}
                 </option>
               ))}
-            </select>
+            </SelectCampo>
           </label>
           <label>
             Início comercial
-            <input
-              type="date"
-              required
-              max={fim}
-              value={inicio}
-              onChange={(e) => {
-                setInicio(e.target.value);
+            <DatePicker required max={fim} value={inicio} onChange={(valor) => {
+                setInicio(valor);
                 setPagina(1);
-              }}
-            />
+              }} />
           </label>
           <label>
             Fim comercial
-            <input
-              type="date"
-              required
-              min={inicio}
-              max={hojeOperacional()}
-              value={fim}
-              onChange={(e) => {
-                setFim(e.target.value);
+            <DatePicker required min={inicio} max={hojeOperacional()} value={fim} onChange={(valor) => {
+                setFim(valor);
                 setPagina(1);
-              }}
-            />
+              }} />
           </label>
           <label>
             Referência do demonstrativo
@@ -298,7 +288,7 @@ export function NovoDemonstrativoLeite({
           Pagamento vazio permanece desconhecido. O valor informado neste
           documento não confirma recebimento em conta.
         </small>
-        <h3>Composição informada <AjudaCampo rotulo="Sobre a composição do demonstrativo" texto={"Bônus, desconto, retenção e adiantamento são registrados separadamente. A composição é manual e não gera pagamentos ou descontos automáticos no Financeiro."} /></h3>
+        <h3>Composição informada </h3>
 
         {componentes.map((c, i) => (
           <div className="leite-form-inline" key={i}>
@@ -402,28 +392,13 @@ export function NovoDemonstrativoLeite({
         {entregas && (
           <>
             <div className="leite-tabela-scroll">
-              <Table semContainer>
-                <TableCaption>Entregas do comprador no período</TableCaption>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Entrega</TableHead>
-                    <TableHead>Volume para alocação</TableHead>
-                    <TableHead>Valor disponível</TableHead>
-                    <TableHead>Ação</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {entregas.itens.map((e) => (
-                    <TableRow key={e.id}>
-                      <TableCell>
-                        {e.referencia}
+                            <TabelaFinanceira compacta rotulo="Entregas do comprador no período" itens={entregas.itens} chaveDe={(e) => e.id} colunas={[
+                { chave: "entrega", titulo: "Entrega", principal: true, celula: (e) => <>{e.referencia}
                         <small>
                           {e.data.split("-").reverse().join("/")} · venda #
                           {e.numeroOperacao}
-                        </small>
-                      </TableCell>
-                      <TableCell>
-                        {e.aceitePendente ? (
+                        </small></> },
+                { chave: "volumeparaal", titulo: "Volume para alocação", alinhamento: "direita", celula: (e) => <>{e.aceitePendente ? (
                           <>
                             Aceite desconhecido
                             <small>
@@ -441,18 +416,14 @@ export function NovoDemonstrativoLeite({
                               ? null
                               : Number(e.quantidadeDisponivel),
                           )
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        {e.valorDisponivel === null
+                        )}</> },
+                { chave: "valordisponv", titulo: "Valor disponível", alinhamento: "direita", celula: (e) => <>{e.valorDisponivel === null
                           ? "Não disponível"
                           : Number(e.valorDisponivel).toLocaleString("pt-BR", {
                               style: "currency",
                               currency: "BRL",
-                            })}
-                      </TableCell>
-                      <TableCell>
-                        <Button variant="outline"
+                            })}</> },
+                { chave: "ao", titulo: "Ação", acoes: true, larguraMinima: 180, celula: (e) => <><Button variant="outline"
                           type="button"
                           className="leite-secondary"
                           disabled={
@@ -478,35 +449,13 @@ export function NovoDemonstrativoLeite({
                           }
                         >
                           Alocar {e.referencia}
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                        </Button></> },
+              ]} />
             </div>
             {!entregas.itens.length && (
               <p>Nenhuma entrega disponível no período para este comprador.</p>
             )}
-            <div className="leite-form-inline">
-              <Button variant="outline"
-                type="button"
-                className="leite-secondary"
-                disabled={pagina <= 1}
-                onClick={() => setPagina((p) => p - 1)}
-              >
-                Entregas anteriores para alocar
-              </Button>
-              <span>Página {pagina}</span>
-              <Button variant="outline"
-                type="button"
-                className="leite-secondary"
-                disabled={pagina * entregas.porPagina >= entregas.total}
-                onClick={() => setPagina((p) => p + 1)}
-              >
-                Próximas entregas para alocar
-              </Button>
-            </div>
+            <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil(entregas.total / entregas.porPagina)} total={entregas.total} porPagina={entregas.porPagina} rotulo="Paginação de entregas para alocar" substantivo="entregas para alocar" onPagina={setPagina} />
           </>
         )}
         {alocacoes.map((a, i) => (

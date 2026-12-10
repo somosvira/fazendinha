@@ -1,3 +1,6 @@
+import { getPropriedadeAtiva } from "../propriedadeScope";
+import { modoFinanceiroVigente, revisaoFinanceira, usePrivacidadeFinanceira, vinculoBancarioVigente } from "./privacidadeFinanceira";
+import { compromissoEmAberto } from "./lib/compromissos";
 import { useState, type ReactNode } from "react";
 import { ArrowUpRight, Building2, Package, Wallet, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -5,6 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Modal, StatusPill, brl, dataBR } from "./financeiro-ui";
 import { podeVerValoresFinanceiros } from "./permissoes";
 import { podeAcessarArea } from "../estoque/navegacao";
+import { UNIDADE_EMBALAGEM } from "../estoque/embalagem";
+import { rotuloUnidade } from "../lib/unidades";
+import { modoAppAtivo } from "../lib/modoApp";
+import { MovimentoEstoqueModal } from "../estoque/MovimentoEstoqueModal";
 import { PAPEIS_PARCEIRO, papeisDoParceiro } from "./lib/parceiros";
 import { formatarDocumento } from "./lib/validacao";
 import type { Operacao, Parceiro, ParceiroBase } from "./novo-api";
@@ -23,7 +30,7 @@ export function InformacoesParceiro({ parceiro }: { parceiro: ParceiroBase & Par
   </dl>;
 }
 export function DetalheParceiroConsulta({ parceiro, onFechar }: { parceiro: Parceiro; onFechar: () => void }) {
-  return <Modal titulo={parceiro.nome} eyebrow="Parceiro" onClose={onFechar}><div className="p-5"><InformacoesParceiro parceiro={parceiro} /></div></Modal>;
+  return <Modal titulo={parceiro.nome} eyebrow="" onClose={onFechar}><div className="p-5"><InformacoesParceiro parceiro={parceiro} /></div></Modal>;
 }
 function Contexto({ titulo, icone, acionador, children, classe = "", rotulo }: { titulo: string; icone: ReactNode; acionador: ReactNode; children: ReactNode; classe?: string; rotulo: string }) {
   const [aberto, setAberto] = useState(false);
@@ -42,41 +49,66 @@ export function ParceiroOperacao({ parceiro }: { parceiro: ParceiroBase | null }
   if (!parceiro) return <span>—</span>;
   return <Contexto titulo={parceiro.nome} icone={<Building2 size={18} aria-hidden />} acionador={parceiro.nome} rotulo={`Informações de ${parceiro.nome}`} classe="operacoes-parceiro-trigger">
     <InformacoesParceiro parceiro={parceiro} />
-    <LinkContexto href={`/financeiro/configuracoes?${new URLSearchParams({ aba: "parceiros", parceiro: parceiro.id })}`}>Ver cadastro do parceiro</LinkContexto>
+    {!modoAppAtivo() && <LinkContexto href={`/financeiro/configuracoes?${new URLSearchParams({ aba: "parceiros", parceiro: parceiro.id })}`}>Ver cadastro do parceiro</LinkContexto>}
   </Contexto>;
 }
-export function ImpactosOperacao({ operacao }: { operacao: Operacao }) {
+export function ImpactosOperacao({ operacao, revisaoDados = 0 }: { operacao: Operacao; revisaoDados?: number }) {
+  const privacidade = usePrivacidadeFinanceira();
+  const sitio = operacao.propriedadeId ?? getPropriedadeAtiva();
+  const modo = modoFinanceiroVigente(privacidade, sitio, operacao.modoFinanceiro);
   const verValores = podeVerValoresFinanceiros();
-  const transacoes = operacao.transacoes.filter(t => t.tipo !== "REVERSAO");
+  const transacoes = operacao.transacoes.filter(t => t.tipo !== "REVERSAO").map(transacao => {
+    const destino = transacao.propriedadeId ?? sitio;
+    const referenciaVigente = !privacidade || (modoFinanceiroVigente(privacidade, destino) != null && revisaoFinanceira(privacidade, destino) <= revisaoDados);
+    return {
+      ...transacao,
+      bancoReferencia: referenciaVigente ? transacao.bancoReferencia : null,
+      movimentos: transacao.movimentos?.filter(movimento => vinculoBancarioVigente(privacidade, destino, movimento.conta.propriedadeId ?? null, revisaoDados)),
+    };
+  });
   const temEstoque = operacao.movimentosEstoque.length > 0;
   const temCompromissos = operacao.compromissos.length > 0;
+  const animais = operacao.tipo === "DEVOLUCAO" ? [] : operacao.itens.filter(i => i.animalId);
+  const [movimentoAberto, setMovimentoAberto] = useState<{ id: string; unidade?: string } | null>(null);
   return <div className="fin-efeitos-operacao flex flex-wrap gap-1.5">
+    {movimentoAberto && <MovimentoEstoqueModal movimentoId={movimentoAberto.id} propriedadeId={operacao.propriedadeId} unidade={movimentoAberto.unidade} onFechar={() => setMovimentoAberto(null)} />}
     {temEstoque && <Contexto titulo="Movimentos de estoque" icone={<Package size={18} aria-hidden />} acionador="estoque" rotulo="Ver impacto no estoque" classe="operacoes-impacto-trigger">
-      <p>Esta operação registrou os movimentos abaixo. Entradas acrescentam unidades ao estoque e saídas retiram unidades.</p>
       <ul className="operacoes-contexto-lista">{operacao.movimentosEstoque.map(m => {
         const item = operacao.itens.find(i => i.produtoId === m.produtoId);
-        return <li key={m.id}><strong>{m.tipo === "ENTRADA" ? "Entrada" : m.tipo === "SAIDA" ? "Saída" : "Ajuste"} · {item?.descricao ?? "Produto vinculado"}</strong><span>{Number(m.quantidade).toLocaleString("pt-BR")} {item?.unidade ?? "unidades"} · <StatusPill status={m.status} /></span>
-          {podeAcessarArea("financeiro") && <a className="operacoes-contexto-destino" href={`/estoque?movimentoId=${encodeURIComponent(m.id)}`}>Ver movimento #{m.seq}<ArrowUpRight size={14} aria-hidden /></a>}
+        const unidadeEstoque = item?.embalagemSnapshot?.unidadeEstoque ?? m.produto?.unidade;
+        const unidade = unidadeEstoque ? rotuloUnidade(unidadeEstoque) : item?.unidade === UNIDADE_EMBALAGEM ? undefined : item?.unidade;
+        return <li key={m.id}><strong>{m.tipo === "ENTRADA" ? "Entrada" : m.tipo === "SAIDA" ? "Saída" : "Ajuste"} · {item?.descricao ?? m.produto?.nome ?? "Produto vinculado"}</strong><span>{Number(m.quantidade).toLocaleString("pt-BR")}{unidade ? ` ${unidade}` : ""} · <StatusPill status={m.status} /></span>
+          {podeAcessarArea("financeiro") && <button type="button" className="operacoes-contexto-destino" onClick={() => setMovimentoAberto({ id: m.id, unidade })}>Ver movimento #{m.seq}<ArrowUpRight size={14} aria-hidden /></button>}
         </li>;
       })}</ul>
+    </Contexto>}
+    {animais.length > 0 && <Contexto titulo="Animais cadastrados" icone={<Package size={18} aria-hidden />} acionador="animais" rotulo="Ver animais cadastrados" classe="operacoes-impacto-trigger">
+      <ul className="operacoes-contexto-lista">{animais.map(i => <li key={i.id}><strong>{i.animal ? [i.animal.brinco, i.animal.nome].filter(Boolean).join(" · ") : i.descricao}</strong></li>)}</ul>
     </Contexto>}
     {(["PAGAMENTO", "RECEBIMENTO", "TRANSFERENCIA"] as const).map(tipo => {
       const registros = transacoes.filter(t => t.tipo === tipo);
       if (!registros.length) return null;
+      const semConta = modo === "GASTOS" || registros.some(t => t.semMovimentoConta || (privacidade && !t.movimentos?.length));
       const titulo = tipo === "PAGAMENTO" ? "Pagamentos registrados" : tipo === "RECEBIMENTO" ? "Recebimentos registrados" : "Transferências entre contas";
       return <Contexto key={tipo} titulo={titulo} icone={<Wallet size={18} aria-hidden />} acionador={tipo === "PAGAMENTO" ? "pagamento" : tipo === "RECEBIMENTO" ? "recebimento" : "transferência"} rotulo={`Ver ${titulo.toLocaleLowerCase("pt-BR")}`} classe="operacoes-impacto-trigger">
-        <p>{tipo === "PAGAMENTO" ? "Pagamentos vinculados a esta operação. Cada saída foi registrada na conta indicada." : tipo === "RECEBIMENTO" ? "Recebimentos vinculados a esta operação. Cada entrada foi registrada na conta indicada." : "Transferências vinculadas a esta operação, com as contas de saída e entrada."}</p>
-        <ul className="operacoes-contexto-lista">{registros.map(t => <li key={t.id}><strong>{dataBR(t.data)}{verValores && t.valorTotal != null ? ` · ${brl(t.valorTotal)}` : ""}</strong><StatusPill status={t.status} />{t.revertidaPor && <span>Estorno registrado neste histórico.</span>}{t.movimentos?.map(m => <a key={m.id} className="operacoes-contexto-destino" href={`/financeiro/contas/${encodeURIComponent(m.contaId)}#movimento-${encodeURIComponent(m.id)}`}>{m.direcao === "ENTRADA" ? "Entrada" : "Saída"} · {m.conta.nome}<ArrowUpRight size={14} aria-hidden /></a>)}</li>)}</ul>
+        <p>{semConta ? `${titulo} nesta operação.` : tipo === "PAGAMENTO" ? "Pagamentos vinculados a esta operação. Cada saída foi registrada na conta indicada." : tipo === "RECEBIMENTO" ? "Recebimentos vinculados a esta operação. Cada entrada foi registrada na conta indicada." : "Transferências vinculadas a esta operação, com as contas de saída e entrada."}</p>
+        <ul className="operacoes-contexto-lista">{registros.map(t => <li key={t.id}><strong>{dataBR(t.data)}{verValores && t.valorTotal != null ? ` · ${brl(t.valorTotal)}` : ""}</strong><StatusPill status={t.status} />{t.revertidaPor && <span>Estorno registrado neste histórico.</span>}{verValores && t.bancoReferencia && <span>{t.bancoReferencia}</span>}{verValores && modo !== "GASTOS" && t.movimentos?.map(m => <a key={m.id} className="operacoes-contexto-destino" href={`/financeiro/contas/${encodeURIComponent(m.contaId)}#movimento-${encodeURIComponent(m.id)}`}>{m.direcao === "ENTRADA" ? "Entrada" : "Saída"} · {m.conta.nome}<ArrowUpRight size={14} aria-hidden /></a>)}</li>)}</ul>
       </Contexto>;
     })}
     {(["PAGAR", "RECEBER"] as const).map(tipo => {
       const parcelas = operacao.compromissos.filter(c => c.tipo === tipo);
       if (!parcelas.length) return null;
-      return <Contexto key={tipo} titulo={tipo === "PAGAR" ? "Contas a pagar" : "Contas a receber"} icone={<Wallet size={18} aria-hidden />} acionador={tipo === "PAGAR" ? "a pagar" : "a receber"} rotulo={tipo === "PAGAR" ? "Ver contas a pagar" : "Ver contas a receber"} classe="operacoes-impacto-trigger">
-        <p>Esta operação gerou {parcelas.length === 1 ? "o compromisso abaixo" : "os compromissos abaixo"}. O compromisso registra um valor a {tipo === "PAGAR" ? "pagar" : "receber"}; o dinheiro movimentado aparece nos {tipo === "PAGAR" ? "pagamentos" : "recebimentos"}.</p>
+      const pendente = parcelas.some(compromissoEmAberto);
+      const acao = tipo === "PAGAR" ? "a pagar" : "a receber";
+      const quitada = parcelas.every(c => c.status === "LIQUIDADO");
+      const cancelada = parcelas.every(c => c.status === "CANCELADO");
+      const etiqueta = pendente ? acao : quitada ? "quitada" : cancelada ? "cancelada" : "parcelas";
+      const titulo = pendente ? `Contas ${acao}` : quitada ? "Parcelas quitadas" : cancelada ? "Parcelas canceladas" : "Histórico das parcelas";
+      return <Contexto key={tipo} titulo={titulo} icone={<Wallet size={18} aria-hidden />} acionador={etiqueta} rotulo={`Ver ${titulo.toLocaleLowerCase("pt-BR")}`} classe="operacoes-impacto-trigger">
+        <p>{pendente ? `Esta operação tem saldo ${acao}. Confira a situação de cada parcela.` : "Histórico das parcelas desta operação."}</p>
         <ul className="operacoes-contexto-lista">{parcelas.map(c => <li key={c.id}><strong>{c.numeroParcela ? `Parcela ${c.numeroParcela}${c.totalParcelas ? ` de ${c.totalParcelas}` : ""}` : "Compromisso"}{verValores && c.valorOriginal != null ? ` · ${brl(c.valorOriginal)}` : ""}</strong><span>Vencimento {dataBR(c.dataVencimento)}</span><StatusPill status={c.status} /><LinkContexto href={`/financeiro/compromissos?${new URLSearchParams({ situacao: tipo === "PAGAR" ? "pagar" : "receber", compromisso: c.id })}`}>Ver compromisso</LinkContexto></li>)}</ul>
       </Contexto>;
     })}
-    {!temEstoque && !transacoes.length && !temCompromissos && <Contexto titulo="Sem impactos gerados" icone={<Wallet size={18} aria-hidden />} acionador="sem impactos" rotulo="Entender operação sem impactos" classe="operacoes-impacto-trigger"><p>Não há movimentos de estoque, pagamentos, recebimentos ou compromissos vinculados a esta operação.</p></Contexto>}
+    {!temEstoque && !transacoes.length && !temCompromissos && !animais.length && <Contexto titulo="Sem impactos gerados" icone={<Wallet size={18} aria-hidden />} acionador="sem impactos" rotulo="Entender operação sem impactos" classe="operacoes-impacto-trigger"><p>Não há movimentos de estoque, pagamentos, recebimentos ou compromissos vinculados a esta operação.</p></Contexto>}
   </div>;
 }

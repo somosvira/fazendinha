@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-import { abrirFiltrosConsulta, aplicarFiltrosConsulta } from "@/lib/controles.fixture";
-import { alterarControle } from "../../../lib/controles.fixture";
+import { abrirFiltrosConsulta, alterarControle, aplicarFiltrosConsulta } from "@/lib/controles.fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { FechamentosNutricao } from "./FechamentosNutricao";
@@ -21,32 +20,49 @@ describe("fechamentos gerais", () => {
   });
   it("consulta todos os lotes, pagina e aplica situação na consulta", async () => {
     render(<FechamentosNutricao />);
-    await screen.findByText(/Página 1 · 51 fechamentos/);
+    await screen.findByText(/1–25 de 51 fechamentos/);
     expect(api.listarFechamentos).toHaveBeenCalledWith(undefined, 1, undefined);
-    fireEvent.click(screen.getByRole("button", { name: "Mais fechamentos" }));
-    await screen.findByText(/Página 2 · 51 fechamentos/);
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByText(/26–50 de 51 fechamentos/);
     expect(api.listarFechamentos).toHaveBeenLastCalledWith(undefined, 2, undefined);
     expect(new URLSearchParams(window.location.search).get("paginaFechamentos")).toBe("2");
     await abrirFiltrosConsulta();
     await alterarControle(screen.getByLabelText("Situação do fechamento"), { target: { value: "ESTORNADO" } });
     await aplicarFiltrosConsulta();
-    await waitFor(() => expect(api.listarFechamentos).toHaveBeenLastCalledWith(undefined, 1, "ESTORNADO"));
+    await waitFor(() => expect(api.listarFechamentos).toHaveBeenCalledWith(undefined, 1, "ESTORNADO"));
   });
   it("restaura lote, situação e página por deep link", async () => {
     window.history.replaceState(null, "", "/pecuaria/nutricao?visualFechamentos=tabela&aba=fechamentos&filtroLoteId=lote&statusFechamento=CONFIRMADO&paginaFechamentos=2");
     render(<FechamentosNutricao />);
-    await screen.findByText(/Página 2 · 51 fechamentos/);
+    await screen.findByText(/26–50 de 51 fechamentos/);
     expect(api.listarFechamentos).toHaveBeenCalledWith("lote", 2, "CONFIRMADO");
   });
+  it("navega no calendário sem mudar o período, a página ou o formato da lista", async () => {
+    window.history.replaceState(null, "", "/pecuaria/nutricao?aba=fechamentos&visualFechamentos=tabela&fechamentosDe=2026-10-10&fechamentosAte=2026-10-20&paginaFechamentos=2");
+    render(<FechamentosNutricao />);
+    await screen.findByText(/26–50 de 51 fechamentos/);
+    const calendario = await screen.findByRole("region", { name: "Calendário dos fechamentos" });
+    fireEvent.click(within(calendario).getByRole("button", { name: "Próximo mês" }));
+
+    await waitFor(() => expect(api.listarFechamentos).toHaveBeenCalledWith(undefined, 1, undefined, { de: "2026-11-01", ate: "2026-11-30" }));
+    const params = new URLSearchParams(window.location.search);
+    expect(params.get("mesCalendarioFechamentos")).toBe("2026-11");
+    expect(params.get("fechamentosDe")).toBe("2026-10-10");
+    expect(params.get("fechamentosAte")).toBe("2026-10-20");
+    expect(params.get("paginaFechamentos")).toBe("2");
+    expect(params.get("visualFechamentos")).toBe("tabela");
+    expect(screen.getByText(/26–50 de 51 fechamentos/)).toBeTruthy();
+  });
+
   it("fixa o lote no seu detalhe e oferece recuperação de falha", async () => {
     vi.mocked(api.listarFechamentos).mockRejectedValueOnce(new Error("Falha de rede"));
     render(<FechamentosNutricao loteId="lote" />);
     await screen.findByText("Falha de rede");
     expect(screen.queryByLabelText("Lote")).toBeNull();
-    expect(screen.getByRole("link", { name: "Matrizes" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Todos os lotes" }).getAttribute("href")).toBe("/pecuaria/nutricao?aba=fechamentos");
+    expect(screen.getByRole("link", { name: "Ver fechamentos de todos os lotes" }).getAttribute("href")).toBe("/pecuaria/nutricao?aba=fechamentos");
+    vi.mocked(api.listarFechamentos).mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
-    await screen.findByText(/Página 1 · 51 fechamentos/);
-    expect(api.listarFechamentos).toHaveBeenLastCalledWith("lote", 1, undefined);
+    await screen.findByText(/1–25 de 51 fechamentos/);
+    expect(api.listarFechamentos).toHaveBeenCalledWith("lote", 1, undefined);
   });
 });

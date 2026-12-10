@@ -6,21 +6,23 @@ import { gerencialRouter } from "./routes/gerencial.js";
 // agnóstico de propósito: tanto index.ts (entrypoint Node, `@hono/node-server`)
 // quanto worker.ts (entrypoint Cloudflare Worker) importam o mesmo `app` daqui.
 import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { env } from "./env.js";
 import { comPrismaPorRequisicao } from "./db.js";
 import { authMiddleware } from "./middleware/auth.js";
 import { exigeArea, exigeQualquerArea } from "./middleware/permissao.js";
-import { categoriasRouter } from "./routes/categorias.js";
 import { financeiroRouter } from "./routes/financeiro.js";
 import { healthRouter } from "./routes/health.js";
 import { authPublicoRouter, authPrivadoRouter } from "./routes/auth.js";
 import { usuariosRouter } from "./routes/usuarios.js";
 import { canalRecuperacaoConfigurado } from "./services/auth/email.js";
 import { propriedadeRouter } from "./routes/propriedade.js";
+import { PropriedadeError } from "./services/propriedade.js";
 import { rebanhoRouter as pecuariaRebanhoRouter } from "./routes/pecuaria/rebanho.js";
 import { estoqueRouter } from "./routes/estoque.js";
+import { notificacoesRouter } from "./routes/notificacoes.js";
 import { relatorioGerencialRouter } from "./routes/relatorio-gerencial.js";
 import { relatoriosFinanceirosRouter } from "./routes/relatorios-financeiros.js";
 import { buscaRouter } from "./routes/busca.js";
@@ -29,6 +31,18 @@ import { whatsappRouter } from "./routes/whatsapp.js";
 import { ASSISTENTE_ATIVO, rotaDoAssistente } from "./featureFlags.js";
 
 export const app = new Hono();
+
+// Rede de segurança: uma rota que não trata o erro de sítio (ex.: gravação sem sítio com
+// vários sítios ativos) devolve a mensagem ao usuário em vez de um 500 genérico.
+app.onError((erro, c) => {
+  if (erro instanceof PropriedadeError) {
+    const status = erro.code === "NAO_ENCONTRADO" ? 404 : erro.code === "NOME_DUPLICADO" ? 409 : 422;
+    return c.json({ error: erro.message, code: erro.code }, status);
+  }
+  if (erro instanceof HTTPException) return erro.getResponse();
+  console.error(erro);
+  return c.text("Internal Server Error", 500);
+});
 
 // Precisa ser o PRIMEIRO middleware, antes até das rotas isentas de auth
 // (health, whatsapp): isola o cliente e o I/O do banco por contexto assíncrono
@@ -72,7 +86,7 @@ app.use("/api/*", authMiddleware);
 // Autorização por domínio: o frontend também esconde os módulos, mas este gate
 app.use("/api/pecuaria/rebanho/*", exigeArea("pecuaria"));
 for (const path of [
-  "/api/financeiro", "/api/financeiro/*", "/api/categorias", "/api/categorias/*",
+  "/api/financeiro", "/api/financeiro/*",
 ]) app.use(path, exigeArea("financeiro"));
 app.use("/api/estoque/*", exigeQualquerArea(["pecuaria", "financeiro"]));
 
@@ -80,7 +94,6 @@ app.use("/api/estoque/*", exigeQualquerArea(["pecuaria", "financeiro"]));
 app.route("/api", authPrivadoRouter);
 app.route("/api", usuariosRouter);
 app.route("/api", propriedadeRouter);
-app.route("/api", categoriasRouter);
 app.route("/api", financeiroRouter);
 app.route("/api", gerencialRouter);
 app.route("/api/pecuaria/rebanho/sanidade/programacoes", programacoesSanitariasRouter);
@@ -92,3 +105,4 @@ app.route("/api", relatorioGerencialRouter);
 app.route("/api", relatoriosFinanceirosRouter);
 app.route("/api", buscaRouter);
 app.route("/api", assistenteRouter);
+app.route("/api", notificacoesRouter);

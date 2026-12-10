@@ -13,8 +13,7 @@ export const ROTULO_ATIVIDADE: Record<string, string> = { leite: "Leite", cafe: 
 
 export const ROTULO_TIPO: Record<TipoOperacao, string> = {
   receita: "Receitas",
-  custeio: "Despesas de custeio",
-  investimento: "Investimentos",
+  despesa: "Despesas",
   transferencia: "Transferências entre contas",
   compromisso: "Compromissos em aberto",
   parcial: "Liquidações parciais",
@@ -27,6 +26,12 @@ export const ROTULO_MES = (mes: string) => {
   return `${nomes[Number(m) - 1] ?? m}/${ano}`;
 };
 
+export function rotuloSaldoContas(dto: RelatorioGerencialDTO, rotuloCompleto: string) {
+  if (!dto.saldoContas?.somenteSitiosModoContas) return rotuloCompleto;
+  const sitios = dto.saldoContas.nomesSitiosComContas?.join(", ");
+  return sitios ? `Saldo dos sítios com contas · ${sitios}` : "Saldo dos sítios com contas";
+}
+
 type Celula = string | number | null | undefined;
 const numero = (n: number) => n.toFixed(2).replace(".", ",");
 const celula = (v: Celula) => (v == null ? '""' : `"${(typeof v === "number" ? numero(v) : String(v)).replaceAll('"', '""')}"`);
@@ -37,7 +42,11 @@ function tabelasDaSecao(id: SecaoId, dto: RelatorioGerencialDTO): string[][] | n
     case "resumo": {
       const r = dto.resumo;
       const rows: string[] = [linha("Indicador", "Valor")];
-      if (r.entradas != null) rows.push(linha("Entradas realizadas", r.entradas), linha("Saídas realizadas", r.saidas), linha("Resultado do período", r.resultado), linha("Saldo das contas no fim do período", r.saldoContasFinal), linha("Lançamentos realizados", String(r.nLancamentos ?? 0)));
+      if (r.entradas != null) {
+        rows.push(linha("Entradas realizadas", r.entradas), linha("Saídas realizadas", r.saidas), linha("Resultado do período", r.resultado));
+        if (r.saldoContasFinal != null) rows.push(linha(rotuloSaldoContas(dto, "Saldo das contas no fim do período"), r.saldoContasFinal));
+        rows.push(linha("Lançamentos realizados", String(r.nLancamentos ?? 0)));
+      }
       if (r.aPagar != null) rows.push(linha("Previsto — a pagar", r.aPagar), linha("Previsto — a receber", r.aReceber));
       return [rows];
     }
@@ -55,9 +64,9 @@ function tabelasDaSecao(id: SecaoId, dto: RelatorioGerencialDTO): string[][] | n
       ]] : null;
     case "resultado":
       return dto.resultado ? [[
-        linha("Atividade", "Receita", "Custeio", "Investimento", "Resultado"),
-        ...dto.resultado.porAtividade.map((a) => linha(ROTULO_ATIVIDADE[a.atividade] ?? a.atividade, a.receita, a.custeio, a.investimento, a.resultado)),
-        linha("Total", dto.resultado.receita, dto.resultado.custeio, dto.resultado.investimento, dto.resultado.resultado),
+        linha("Atividade", "Receita", "Despesas", "Resultado"),
+        ...dto.resultado.porAtividade.map((a) => linha(ROTULO_ATIVIDADE[a.atividade] ?? a.atividade, a.receita, a.despesa, a.resultado)),
+        linha("Total", dto.resultado.receita, dto.resultado.despesa, dto.resultado.resultado),
       ]] : null;
     case "compromissos": {
       if (!dto.compromissos) return null;
@@ -94,7 +103,7 @@ function tabelasDaSecao(id: SecaoId, dto: RelatorioGerencialDTO): string[][] | n
 }
 
 export function relatorioGerencialParaCsv(dto: RelatorioGerencialDTO, template: TemplateRelatorio): string {
-  const blocos: string[] = [linha(template.titulo, dto.meta.propriedade?.nome ?? "Consolidado", `${dto.meta.periodo.inicio} a ${dto.meta.periodo.fim}`, `Regime: ${ROTULO_REGIME[dto.meta.regime]}`)];
+  const blocos: string[] = [linha(template.titulo, dto.meta.propriedade?.nome ?? "Todos os sítios", `${dto.meta.periodo.inicio} a ${dto.meta.periodo.fim}`, `Regime: ${ROTULO_REGIME[dto.meta.regime]}`)];
   if (template.subtitulo) blocos.push(linha(template.subtitulo));
   blocos.push(linha(`Gerado em ${dto.meta.geradoEm}`));
   for (const id of secoesVisiveis(template, dto.meta.regime)) {

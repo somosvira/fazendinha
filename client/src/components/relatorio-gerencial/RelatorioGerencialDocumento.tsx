@@ -2,9 +2,10 @@
  * fonte do PDF (html2pdf). Identidade Terrano: papel creme, Newsreader nos
  * títulos, DM Sans no corpo, latão nos eyebrows. Estilos em base.css (.rg-*). */
 import { forwardRef, type ReactNode } from "react";
+import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { TerranoSymbol } from "../TerranoLogo";
 import { fmtMoneyExact } from "../charts";
-import { ROTULO_ATIVIDADE, ROTULO_MES, ROTULO_REGIME, ROTULO_TIPO } from "./export";
+import { rotuloSaldoContas, ROTULO_ATIVIDADE, ROTULO_MES, ROTULO_REGIME, ROTULO_TIPO } from "./export";
 import { rotuloSecao, secoesVisiveis } from "./template";
 import type { BlocoCompromisso, RelatorioGerencialDTO, SecaoId, TemplateRelatorio } from "./types";
 
@@ -39,13 +40,14 @@ function TabelaCompromissos({ titulo, bloco }: { titulo: string; bloco: BlocoCom
     <div className="rg-bloco">
       <h3>{titulo} <small>{bloco.quantidade} {bloco.quantidade === 1 ? "título" : "títulos"} · vencido {money(bloco.vencido)} · a vencer {money(bloco.aVencer)}</small></h3>
       {bloco.itens.length === 0 ? <Vazio /> : (
-        <table className="rg-tabela">
-          <thead><tr><th>Descrição</th><th>Fornecedor/cliente</th><th>Categoria</th><th>Vencimento</th><th className="num">Valor</th><th>Situação</th></tr></thead>
-          <tbody>
-            {bloco.itens.map((i, indice) => <tr key={`${i.id}-${indice}`}><td>{i.descricao ?? "—"}</td><td>{i.fornecedor ?? "—"}</td><td>{i.categoria}</td><td className="rg-data">{dataBR(i.dataVencimento)}</td><td className="num">{money(i.valor)}</td><td>{i.vencido ? `Vencido há ${i.diasAtraso} d` : "A vencer"}</td></tr>)}
-          </tbody>
-          <tfoot><tr><td colSpan={4}>Total</td><td className="num">{money(bloco.total)}</td><td /></tr></tfoot>
-        </table>
+        <TabelaFinanceira documento rotulo={`Compromissos ${titulo.toLowerCase()}`} itens={bloco.itens.map((i, indice) => ({ i, indice }))} chaveDe={({ i, indice }) => `${i.id}-${indice}`} rodape={{ descricao: "Total", valor: money(bloco.total) }} colunas={[
+          { chave: "descricao", titulo: "Descrição", principal: true, celula: ({ i }) => i.descricao ?? "—" },
+          { chave: "parceiro", titulo: "Fornecedor/cliente", celula: ({ i }) => i.fornecedor ?? "—" },
+          { chave: "categoria", titulo: "Categoria", celula: ({ i }) => i.categoria },
+          { chave: "vencimento", titulo: "Vencimento", celula: ({ i }) => <span className="rg-data">{dataBR(i.dataVencimento)}</span> },
+          { chave: "valor", titulo: "Valor", alinhamento: "direita", celula: ({ i }) => money(i.valor) },
+          { chave: "situacao", titulo: "Situação", celula: ({ i }) => i.vencido ? `Vencido há ${i.diasAtraso} d` : "A vencer" },
+        ]} />
       )}
       {bloco.quantidade > bloco.itens.length && <p className="rg-nota">Lista limitada a {bloco.itens.length} títulos; os totais consideram todos os {bloco.quantidade}.</p>}
     </div>
@@ -63,10 +65,10 @@ function renderSecao(id: SecaoId, dto: RelatorioGerencialDTO): ReactNode {
               <Kpi rotulo="Entradas realizadas" valor={money(r.entradas)} />
               <Kpi rotulo="Saídas realizadas" valor={money(r.saidas ?? 0)} />
               <Kpi rotulo="Resultado do período" valor={money(r.resultado ?? 0)} className={sinal(r.resultado ?? 0)} />
-              <Kpi rotulo="Saldo das contas no fim do período" valor={money(r.saldoContasFinal ?? 0)} />
+              {r.saldoContasFinal != null && <Kpi rotulo={rotuloSaldoContas(dto, "Saldo das contas no fim do período")} valor={money(r.saldoContasFinal)} />}
             </div>
           )}
-          {r.entradas != null && <p className="rg-nota">{r.nLancamentos ?? 0} lançamentos realizados no período. Saldo derivado exclusivamente dos movimentos liquidados das contas.</p>}
+          {r.entradas != null && <p className="rg-nota">{r.nLancamentos ?? 0} lançamentos realizados no período.</p>}
           {r.aPagar != null && (
             <div className="rg-kpis rg-kpis-previsto">
               <Kpi rotulo="Previsto — a pagar" valor={money(r.aPagar)} />
@@ -82,12 +84,16 @@ function renderSecao(id: SecaoId, dto: RelatorioGerencialDTO): ReactNode {
       if (!s) return null;
       return (
         <Secao id={id} regime="Realizado">
+          {s.somenteSitiosModoContas && <p className="rg-nota">{rotuloSaldoContas(dto, "Saldo das contas")}</p>}
           {s.contas.length === 0 ? <Vazio /> : (
-            <table className="rg-tabela">
-              <thead><tr><th>Conta</th><th>Banco</th><th className="num">Saldo inicial</th><th className="num">Entradas</th><th className="num">Saídas</th><th className="num">Saldo final</th></tr></thead>
-              <tbody>{s.contas.map((c) => <tr key={c.id}><td>{c.nome}</td><td>{c.banco ?? "—"}</td><td className="num">{money(c.saldoInicial)}</td><td className="num">{money(c.entradas)}</td><td className="num">{money(c.saidas)}</td><td className={`num ${sinal(c.saldoFinal)}`}>{money(c.saldoFinal)}</td></tr>)}</tbody>
-              <tfoot><tr><td colSpan={2}>Total</td><td className="num">{money(s.total.saldoInicial)}</td><td className="num">{money(s.total.entradas)}</td><td className="num">{money(s.total.saidas)}</td><td className="num">{money(s.total.saldoFinal)}</td></tr></tfoot>
-            </table>
+            <TabelaFinanceira documento rotulo="Saldo das contas" itens={s.contas} chaveDe={(c) => c.id} rodape={{ conta: "Total", inicial: money(s.total.saldoInicial), entradas: money(s.total.entradas), saidas: money(s.total.saidas), final: money(s.total.saldoFinal) }} colunas={[
+              { chave: "conta", titulo: "Conta", principal: true, celula: (c) => c.nome },
+              { chave: "banco", titulo: "Banco", celula: (c) => c.banco ?? "—" },
+              { chave: "inicial", titulo: "Saldo inicial", alinhamento: "direita", celula: (c) => money(c.saldoInicial) },
+              { chave: "entradas", titulo: "Entradas", alinhamento: "direita", celula: (c) => money(c.entradas) },
+              { chave: "saidas", titulo: "Saídas", alinhamento: "direita", celula: (c) => money(c.saidas) },
+              { chave: "final", titulo: "Saldo final", alinhamento: "direita", celula: (c) => <span className={sinal(c.saldoFinal)}>{money(c.saldoFinal)}</span> },
+            ]} />
           )}
           <p className="rg-nota">Saldo inicial = saldo de abertura da conta + movimentos liquidados antes do período. Transferências entre contas movem saldo, mas não entram em entradas e saídas operacionais.</p>
         </Secao>
@@ -100,11 +106,12 @@ function renderSecao(id: SecaoId, dto: RelatorioGerencialDTO): ReactNode {
       return (
         <Secao id={id} regime="Realizado">
           {!temMovimento ? <Vazio /> : (
-            <table className="rg-tabela">
-              <thead><tr><th>Mês</th><th className="num">Entradas</th><th className="num">Saídas</th><th className="num">Resultado</th></tr></thead>
-              <tbody>{e.meses.map((m) => <tr key={m.mes}><td>{ROTULO_MES(m.mes)}</td><td className="num">{money(m.entradas)}</td><td className="num">{money(m.saidas)}</td><td className={`num ${sinal(m.resultado)}`}>{money(m.resultado)}</td></tr>)}</tbody>
-              <tfoot><tr><td>Total</td><td className="num">{money(e.total.entradas)}</td><td className="num">{money(e.total.saidas)}</td><td className={`num ${sinal(e.total.resultado)}`}>{money(e.total.resultado)}</td></tr></tfoot>
-            </table>
+            <TabelaFinanceira documento rotulo="Entradas e saídas por mês" itens={e.meses} chaveDe={(m) => m.mes} rodape={{ mes: "Total", entradas: money(e.total.entradas), saidas: money(e.total.saidas), resultado: <span className={sinal(e.total.resultado)}>{money(e.total.resultado)}</span> }} colunas={[
+              { chave: "mes", titulo: "Mês", principal: true, celula: (m) => ROTULO_MES(m.mes) },
+              { chave: "entradas", titulo: "Entradas", alinhamento: "direita", celula: (m) => money(m.entradas) },
+              { chave: "saidas", titulo: "Saídas", alinhamento: "direita", celula: (m) => money(m.saidas) },
+              { chave: "resultado", titulo: "Resultado", alinhamento: "direita", celula: (m) => <span className={sinal(m.resultado)}>{money(m.resultado)}</span> },
+            ]} />
           )}
         </Secao>
       );
@@ -114,12 +121,13 @@ function renderSecao(id: SecaoId, dto: RelatorioGerencialDTO): ReactNode {
       if (!r) return null;
       return (
         <Secao id={id} regime="Realizado">
-          {r.porAtividade.length === 0 || (r.receita === 0 && r.custeio === 0 && r.investimento === 0) ? <Vazio /> : (
-            <table className="rg-tabela">
-              <thead><tr><th>Atividade</th><th className="num">Receita</th><th className="num">Custeio</th><th className="num">Investimento</th><th className="num">Resultado</th></tr></thead>
-              <tbody>{r.porAtividade.map((a) => <tr key={a.atividade}><td>{ROTULO_ATIVIDADE[a.atividade] ?? a.atividade}</td><td className="num">{money(a.receita)}</td><td className="num">{money(a.custeio)}</td><td className="num">{money(a.investimento)}</td><td className={`num ${sinal(a.resultado)}`}>{money(a.resultado)}</td></tr>)}</tbody>
-              <tfoot><tr><td>Total</td><td className="num">{money(r.receita)}</td><td className="num">{money(r.custeio)}</td><td className="num">{money(r.investimento)}</td><td className={`num ${sinal(r.resultado)}`}>{money(r.resultado)}</td></tr></tfoot>
-            </table>
+          {r.porAtividade.length === 0 || (r.receita === 0 && r.despesa === 0) ? <Vazio /> : (
+            <TabelaFinanceira documento rotulo="Resultado por atividade" itens={r.porAtividade} chaveDe={(a) => a.atividade} rodape={{ atividade: "Total", receita: money(r.receita), despesa: money(r.despesa), resultado: <span className={sinal(r.resultado)}>{money(r.resultado)}</span> }} colunas={[
+              { chave: "atividade", titulo: "Atividade", principal: true, celula: (a) => ROTULO_ATIVIDADE[a.atividade] ?? a.atividade },
+              { chave: "receita", titulo: "Receita", alinhamento: "direita", celula: (a) => money(a.receita) },
+              { chave: "despesa", titulo: "Despesas", alinhamento: "direita", celula: (a) => money(a.despesa) },
+              { chave: "resultado", titulo: "Resultado", alinhamento: "direita", celula: (a) => <span className={sinal(a.resultado)}>{money(a.resultado)}</span> },
+            ]} />
           )}
         </Secao>
       );
@@ -143,19 +151,21 @@ function renderSecao(id: SecaoId, dto: RelatorioGerencialDTO): ReactNode {
           <div className="rg-bloco">
             <h3>Por categoria</h3>
             {c.itens.length === 0 ? <Vazio /> : (
-              <table className="rg-tabela">
-                <thead><tr><th>Categoria</th><th className="num">Total</th><th className="num">% das saídas</th></tr></thead>
-                <tbody>{c.itens.map((k) => <tr key={k.categoria}><td>{k.categoria}</td><td className="num">{money(k.total)}</td><td className="num">{k.pct.toLocaleString("pt-BR")}%</td></tr>)}</tbody>
-              </table>
+              <TabelaFinanceira documento rotulo="Saídas por categoria" itens={c.itens} chaveDe={(k) => k.categoria} colunas={[
+                { chave: "categoria", titulo: "Categoria", principal: true, celula: (k) => k.categoria },
+                { chave: "total", titulo: "Total", alinhamento: "direita", celula: (k) => money(k.total) },
+                { chave: "pct", titulo: "% das saídas", alinhamento: "direita", celula: (k) => `${k.pct.toLocaleString("pt-BR")}%` },
+              ]} />
             )}
           </div>
           <div className="rg-bloco">
             <h3>Por centro de custo</h3>
             {c.centros.length === 0 ? <Vazio /> : (
-              <table className="rg-tabela">
-                <thead><tr><th>Centro de custo</th><th className="num">Total</th><th className="num">% das saídas</th></tr></thead>
-                <tbody>{c.centros.map((k) => <tr key={k.centro}><td>{k.centro}</td><td className="num">{money(k.total)}</td><td className="num">{k.pct.toLocaleString("pt-BR")}%</td></tr>)}</tbody>
-              </table>
+              <TabelaFinanceira documento rotulo="Saídas por centro de custo" itens={c.centros} chaveDe={(k) => k.centro} colunas={[
+                { chave: "centro", titulo: "Centro de custo", principal: true, celula: (k) => k.centro },
+                { chave: "total", titulo: "Total", alinhamento: "direita", celula: (k) => money(k.total) },
+                { chave: "pct", titulo: "% das saídas", alinhamento: "direita", celula: (k) => `${k.pct.toLocaleString("pt-BR")}%` },
+              ]} />
             )}
           </div>
         </Secao>
@@ -166,10 +176,12 @@ function renderSecao(id: SecaoId, dto: RelatorioGerencialDTO): ReactNode {
       return (
         <Secao id={id} regime="Recorte">
           {comMovimento.length === 0 ? <Vazio /> : (
-            <table className="rg-tabela">
-              <thead><tr><th>Tipo</th><th className="num">Quantidade</th><th className="num">Valor</th><th>Entra nos totais</th></tr></thead>
-              <tbody>{comMovimento.map((o) => <tr key={o.tipo}><td>{ROTULO_TIPO[o.tipo]}</td><td className="num">{o.quantidade}</td><td className="num">{money(o.valor)}</td><td>{o.entraNoTotal ? "Sim" : "Não"}</td></tr>)}</tbody>
-            </table>
+            <TabelaFinanceira documento rotulo="Operações do período" itens={comMovimento} chaveDe={(o) => o.tipo} colunas={[
+              { chave: "tipo", titulo: "Tipo", principal: true, celula: (o) => ROTULO_TIPO[o.tipo] },
+              { chave: "quantidade", titulo: "Quantidade", alinhamento: "direita", celula: (o) => o.quantidade },
+              { chave: "valor", titulo: "Valor", alinhamento: "direita", celula: (o) => money(o.valor) },
+              { chave: "total", titulo: "Entra nos totais", celula: (o) => o.entraNoTotal ? "Sim" : "Não" },
+            ]} />
           )}
           <p className="rg-nota">Estornos, liquidações parciais, transferências e compromissos em aberto são listados para auditoria e não inflam os totais realizados.</p>
         </Secao>
@@ -198,7 +210,7 @@ function renderSecao(id: SecaoId, dto: RelatorioGerencialDTO): ReactNode {
 
 export const RelatorioGerencialDocumento = forwardRef<HTMLDivElement, { dto: RelatorioGerencialDTO; template: TemplateRelatorio }>(
   function RelatorioGerencialDocumento({ dto, template }, ref) {
-    const escopo = dto.meta.propriedade?.nome ?? "Consolidado (todas as propriedades)";
+    const escopo = dto.meta.propriedade?.nome ?? "Todos os sítios";
     const periodo = `${dataBR(dto.meta.periodo.inicio)} a ${dataBR(dto.meta.periodo.fim)}`;
     const regime = `Regime: ${ROTULO_REGIME[dto.meta.regime]}`;
     return (

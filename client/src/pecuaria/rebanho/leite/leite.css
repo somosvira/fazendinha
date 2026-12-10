@@ -46,7 +46,7 @@
   border: 0;
   background: transparent;
   font-size: 15px;
-  min-height: 34px;
+  min-height: var(--campo-altura);
   padding: 0 12px;
 }
 .leite-icon {
@@ -220,7 +220,7 @@
 .leite-valor input {
   padding-right: 27px !important;
 }
-.leite-table select {
+.leite-table-scroll select {
   font-size:14px;
   max-width: 155px;
   padding: 8px 6px;
@@ -534,7 +534,7 @@
 .leite-sessao small {
   line-height: 1.4;
 }
-.leite-table input[aria-invalid="true"] {
+.leite-table-scroll input[aria-invalid="true"] {
   border-color: var(--destructive);
   background: var(--fin-danger-bg);
 }
@@ -645,3 +645,6 @@
 .leite-page [data-estado="MEDIDO"][data-slot="select-trigger"] { background: var(--fin-status-positive-bg); color: var(--fin-status-positive-text); }
 .leite-page [data-estado="PENDENTE"][data-slot="select-trigger"] { background: var(--fin-warning-bg); color: var(--warn); }
 .leite-page [data-estado="NAO_ORDENHADO"][data-slot="select-trigger"] { background: var(--fin-tag-bg); color: var(--fin-tag-text); }
+
+.leite-aviso-aplicacoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; background: var(--accent); color: var(--warn); font-size: 14px; font-weight: 500; }
+.leite-aviso-aplicacoes a { margin-left: auto; color: var(--primary); }

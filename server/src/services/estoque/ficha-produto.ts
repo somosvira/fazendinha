@@ -1,22 +1,17 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
-import { propriedadePrincipalId } from "../propriedade.js";
+import { filtroMovimentoEstoque, filtroMovimentoPorSitioFato } from "./escopo.js";
 import { EstoqueError, obterBaseCusto, statusSaldoEstoque } from "./estoque.js";
 import { custoMedioDaBase, valorSaidaDaBase } from "./estoque.calc.js";
 import { idsGrupoPartidaTx, listarPartidas } from "./partidas.js";
 import { includeProduto, produtoDTO } from "./produtos.js";
 import { METODO_LEITE, valoresMovimentosLeiteTx } from "./leite.js";
 
-async function escopo(propriedadeId: number | null): Promise<Prisma.MovimentoEstoqueWhereInput> {
-  if (propriedadeId == null) return {};
-  return propriedadeId === await propriedadePrincipalId() ? { OR: [{ propriedadeId }, { propriedadeId: null }] } : { propriedadeId };
-}
-
 export async function detalheProduto(produtoId: string, propriedadeId: number | null, verValores: boolean, financeiro: boolean) {
   const produto = await prisma.produto.findUnique({ where: { id: produtoId }, include: includeProduto });
   if (!produto) throw new EstoqueError("NAO_ENCONTRADO", "Produto não encontrado");
   const [movimentos, base, lotes] = await Promise.all([
-    prisma.movimentoEstoque.findMany({ where: { produtoId, status: statusSaldoEstoque, ...await escopo(propriedadeId) }, select: { tipo: true, quantidade: true } }),
+    prisma.movimentoEstoque.findMany({ where: { produtoId, status: statusSaldoEstoque, ...await filtroMovimentoEstoque(prisma, propriedadeId) }, select: { tipo: true, quantidade: true } }),
     verValores ? obterBaseCusto(prisma, produtoId, propriedadeId) : Promise.resolve(null),
     listarPartidas(produtoId, propriedadeId),
   ]);
@@ -39,7 +34,7 @@ export async function lotesProduto(produtoId: string, propriedadeId: number | nu
 export async function origensProduto(produtoId: string, propriedadeId: number | null, filtros: { partidaId?: string; pagina: number; porPagina: number }, verValores: boolean, financeiro: boolean) {
   const idsGrupo = filtros.partidaId ? await idsGrupoPartidaTx(prisma, filtros.partidaId) : null;
   const where: Prisma.MovimentoEstoqueWhereInput = { produtoId, status: statusSaldoEstoque, reversaoDeId: null,
-    AND: [await escopo(propriedadeId), { OR: [{ tipo: "ENTRADA" }, { tipo: "AJUSTE", quantidade: { gt: 0 } }] }],
+    AND: [await filtroMovimentoPorSitioFato(prisma, propriedadeId), { OR: [{ tipo: "ENTRADA" }, { tipo: "AJUSTE", quantidade: { gt: 0 } }] }],
     ...(idsGrupo ? { alocacaoPartidaEstoques: { some: { partidaId: { in: idsGrupo } } } } : {}),
   };
   const [total, entradas] = await Promise.all([

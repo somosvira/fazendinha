@@ -1,3 +1,5 @@
+import type { PartoEntrada } from "./reproducao/IdentificarParto";
+import type { PartoInput } from "./reproducao/api";
 // Tipos que espelham os DTOs de server/src/services/pecuaria/rebanho/{mappers,schemas,animais,lotes,racas,motivos,painel}.ts.
 // Não inventar campos aqui sem conferir o contrato do backend primeiro.
 
@@ -9,7 +11,7 @@ export type Aptidao = "LEITE" | "CORTE" | "REPRODUCAO";
 export type PapelReprodutivo = "NENHUM" | "RECEPTORA" | "DOADORA";
 export type Origem = "NASCIDO" | "COMPRADO";
 export type Situacao = "ATIVO" | "BAIXADO";
-export type TipoBaixa = "VENDA" | "ABATE" | "MORTE" | "DOACAO" | "EXTRAVIO" | "NAO_DETERMINADO" | "CADASTRO_INDEVIDO";
+export type TipoBaixa = "VENDA" | "ABATE" | "MORTE" | "DOACAO" | "EXTRAVIO" | "NAO_DETERMINADO" | "CADASTRO_INDEVIDO" | "COMPRA_ESTORNADA";
 export type ClasseMotivoBaixa = "DESCARTE_VOLUNTARIO" | "DESCARTE_INVOLUNTARIO" | "MORTE";
 export type PeriodoGmd = 30 | 90 | 180 | 365 | "entrada";
 export type TipoPesagem = "NASCIMENTO" | "ENTRADA" | "DESMAMA" | "ROTINA" | "SAIDA" | "PARTO" | "SECAGEM";
@@ -39,6 +41,7 @@ export type AnimalResumo = {
   /** true quando idade/categoria foram calculadas na data da baixa (animal baixado) em vez de hoje */
   idadeNaBaixa: boolean;
   dataNascimento: string;
+  nascimentoEstimado?: boolean;
   dataEntrada: string;
   origem: Origem;
   propriedade: PropriedadeRef | null;
@@ -92,7 +95,7 @@ export type RegularizarBaixaHistoricaInput = {
   cienciaSanitaria?: boolean; justificativaSanitaria?: string | null;
 };
 export type RevisarClassificacaoBaixaInput = {
-  chave: string; tipo: Exclude<TipoBaixa, "NAO_DETERMINADO" | "CADASTRO_INDEVIDO">;
+  chave: string; tipo: Exclude<TipoBaixa, "NAO_DETERMINADO" | "CADASTRO_INDEVIDO" | "COMPRA_ESTORNADA">;
   motivoId?: string | null; evidencia: string; motivo: string;
   cienciaSanitaria?: boolean; justificativaSanitaria?: string | null;
 };
@@ -132,6 +135,7 @@ export type AnimalFicha = AnimalResumo & {
   historicoLocalizacoes: HistoricoLocalizacao[];
   historicoDestinos: HistoricoDestino[];
   historicoPapeisReprodutivos?: Array<{ id: string; tipo: string; inicio: string; fim: string | null; origem: string; revogado: boolean }>;
+  historicoEcc?: { id: string; data: string; valor: number | null; escalaMin: number | null; escalaMax: number | null; responsavel: string | null }[];
   historicoPesagens: HistoricoPesagem[];
   /** trocas manuais de categoria, mais recente primeiro */
   historicoCategoriasManuais: HistoricoCategoriaManual[];
@@ -139,6 +143,9 @@ export type AnimalFicha = AnimalResumo & {
   filiacao: { mae: FiliacaoLadoDTO | null; pai: FiliacaoLadoDTO | null };
   /** quantos filhos (como mãe ou pai) este animal tem registrados */
   filhosCount: number;
+  maternidadeRegistrada?: { matriz: { id: string; brinco: string; nome: string | null }; declarado: boolean; registroId: string } | null;
+  aquisicao?: { operacaoId: string; numero: number; data: string; status: string; parceiroNome: string | null } | null;
+  devolucao?: { operacaoId: string; numero: number; data: string } | null;
   baixa: BaixaAnimalResumo | null;
   peso: {
     ultimo: { kg: number; data: string } | null;
@@ -171,6 +178,7 @@ export type FiliacaoInput = {
 };
 
 export type CadastrarAnimalInput = {
+  chaveCadastro?: string;
   brinco: string;
   nome?: string | null;
   brincoEletronico?: string | null;
@@ -181,6 +189,10 @@ export type CadastrarAnimalInput = {
   origem: Origem;
   dataEntrada: string;
   partosAntesDaEntrada?: number;
+  partosDeclarados?: Omit<PartoEntrada, "identidades">[];
+  declaracaoOrigemId?: string;
+  partoOrigemId?: string;
+  partoNaEntrada?: Omit<PartoInput, "animalId" | "propriedadeId">;
   observacao?: string | null;
   propriedadeId: number;
   loteId?: string | null;
@@ -188,6 +200,7 @@ export type CadastrarAnimalInput = {
   papelReprodutivo?: PapelReprodutivo;
   composicao?: ComposicaoItemInput[];
   pesoEntradaKg?: number | null;
+  eccEntrada?: number | null;
 } & FiliacaoInput;
 
 export type CadastrarAnimalResultado = AnimalFicha & {
@@ -217,7 +230,7 @@ export type DefinirFiliacaoResultado = AnimalFicha & {
   avisos: Array<{ campo: string; mensagem: string }>;
   composicaoSugerida: ComposicaoSugerida | null;
 };
-export type FilhoResumo = { id: string; brinco: string; nome: string | null; sexo: Sexo; dataNascimento: string; situacao: Situacao };
+export type FilhoResumo = { id: string; brinco: string; nome: string | null; sexo: Sexo; dataNascimento: string; situacao: Situacao; relacao?: "MATRIZ_QUE_PARIU" };
 
 export type MovimentarInput = {
   animalIds: string[];
@@ -272,11 +285,19 @@ export type Pesagem = {
   observacao?: string | null;
 };
 
+export type SituacaoReprodutivaFiltro = "VAZIA" | "GESTANTE" | "AGUARDANDO_DIAGNOSTICO" | "APTA" | "DESCONHECIDA";
+export type SituacaoProdutivaFiltro = "LACTANTE" | "SECA" | "SEM_LACTACAO" | "NAO_INFORMADA";
 export type ListarFiltros = {
   comContexto?: boolean;
   propriedadeIds?: number[]; loteIds?: string[]; categoriaIds?: string[];
   sexos?: Sexo[]; origens?: Origem[]; racaIds?: string[]; aptidoes?: Aptidao[];
   papeisReprodutivos?: PapelReprodutivo[]; situacoes?: Situacao[];
+  /** situação reprodutiva calculada hoje (só fêmeas ativas) */
+  situacoesReprodutivas?: SituacaoReprodutivaFiltro[];
+  /** situação produtiva calculada hoje (só fêmeas ativas) */
+  situacoesProdutivas?: SituacaoProdutivaFiltro[];
+  /** brincos exatos (sem diferença de caixa), até 500 */
+  brincos?: string[];
   propriedadeId?: number;
   loteId?: string;
   /** exclui da lista os animais cuja localização aberta está neste lote (ex.: "Trazer animais") */
@@ -343,7 +364,15 @@ export type FiltrosAuditoriaAnimal = {
   busca?: string;
 };
 export type TransicaoFatoAnimal = { auditoriaId?: string; entidade: string; entidadeId: string; antes: Record<string, string | number | null> | null; depois: Record<string, string | number | null> | null };
+/** Lastro de um fato da ficha: autoria, datas e origem comprovada (cadastro/compra ou registro posterior). */
+export type LastroFatoAnimal = {
+  autorNome: string | null; dataFato: string | null; registradoEm: string | null;
+  origem: "CADASTRO" | "POSTERIOR" | "NAO_COMPROVADA";
+  compra: { operacaoId: string; numero: number; data: string; status: string; autorNome: string | null } | null;
+};
 export type ResultadoAuditoriaAnimal = {
+  /** Presente só na consulta de um fato específico. */
+  fato?: LastroFatoAnimal;
   transicoes?: TransicaoFatoAnimal[];
   itens: EntradaAuditoria[];
   total: number;
@@ -411,6 +440,7 @@ export type FiltrosMovimentacoes = {
   propriedadeId?: number;
   dataDe?: string;
   dataAte?: string;
+  busca?: string;
   animalId?: string;
   /** default true no servidor */
   incluirDesfeitas?: boolean;
@@ -458,7 +488,17 @@ export type Catalogos = {
 };
 
 /** GET /pecuaria/rebanho/painel — números da Visão geral. */
-export type EventoPainel = { tipo: "CADASTRO" | "BAIXA" | "ESTORNO"; animalId: string; brinco: string; data: string };
+export type EventoPainel = {
+  tipo: "CADASTRO" | "BAIXA" | "ESTORNO"; animalId: string; brinco: string; data: string;
+  /** Nome do animal, quando houver. */
+  nome?: string | null;
+  /** CADASTRO: nascido na fazenda ou comprado. */
+  origem?: "NASCIDO" | "COMPRADO";
+  /** BAIXA e ESTORNO: o tipo da saída. */
+  tipoBaixa?: TipoBaixa;
+  /** Sítio onde o fato aconteceu. */
+  sitio?: string | null;
+};
 export type PainelGeral = {
   ativos: number;
   /** `categoriaId` nulo = "Sem categoria" */
@@ -597,14 +637,27 @@ export type GenitorMaterialDTO =
   | { tipo: "ANIMAL"; id: string; nome: string | null; brinco: string }
   | { tipo: "EXTERNO"; id: string; nome: string; codigo: string | null };
 
+export type ProdutoMaterialGenetico = {
+  id: string;
+  nome: string;
+  unidade: string;
+  ativo: boolean;
+  categoriaNome: string | null;
+  rastrearPartidas: boolean;
+  saldo: number | null;
+};
+
 export type MaterialGeneticoDTO = {
+  nome: string;
+  ativo: boolean;
+  produtos: ProdutoMaterialGenetico[];
   id: string;
   tipo: TipoMaterialGenetico;
   tipoSemen: TipoSemen | null;
-  touro: GenitorMaterialDTO;
+  touro: GenitorMaterialDTO | null;
   doadora: GenitorMaterialDTO | null;
   observacao: string | null;
-  produto: { id: string; nome: string; unidade: string; ativo: boolean; categoriaNome: string | null };
+  produto: Pick<ProdutoMaterialGenetico, "id" | "nome" | "unidade" | "ativo" | "categoriaNome"> | null;
   /** saldo no sítio ativo; null = produto ainda sem movimento no estoque. */
   saldo: number | null;
 };
@@ -614,12 +667,13 @@ export type RefGenitorInput = { tipo: "ANIMAL" | "EXTERNO"; id: string };
 export type CriarMaterialGeneticoInput = {
   tipo: TipoMaterialGenetico;
   tipoSemen?: TipoSemen | null;
-  touro: RefGenitorInput;
+  nome?: string;
+  touro?: RefGenitorInput | null;
   doadora?: RefGenitorInput | null;
   observacao?: string | null;
-  produto: { nome?: string; categoriaId: string; centroCustoIds?: string[]; fornecedorIds?: string[] };
+  produto?: { nome?: string; categoriaId: string; centroCustoIds?: string[]; fornecedorIds?: string[] };
 };
 
-export type EditarMaterialGeneticoInput = Partial<{ tipoSemen: TipoSemen | null; doadora: RefGenitorInput; observacao: string | null }>;
+export type EditarMaterialGeneticoInput = Partial<{ nome: string; touro: RefGenitorInput; tipoSemen: TipoSemen | null; doadora: RefGenitorInput; observacao: string | null }>;
 
-export type ListarMaterialGeneticoQuery = { tipo?: TipoMaterialGenetico; incluirInativos?: boolean };
+export type ListarMaterialGeneticoQuery = { tipo?: TipoMaterialGenetico; q?: string; incluirInativos?: boolean };

@@ -10,11 +10,12 @@ import {
 import { HistoricoVendasLeite } from "./HistoricoVendasLeite";
 import { consultarLeite, registrarLeite } from "./operacoes-api";
 import { lerValorCorrecao, type VendaLeiteHistorico } from "./vendas-types";
-import type { ConfiguracoesFinanceiras } from "../../../financeiro/novo-api";
+import { obterConfiguracaoGastos, type ConfiguracoesFinanceiras } from "../../../financeiro/novo-api";
 vi.mock("./operacoes-api", () => ({
   consultarLeite: vi.fn(),
   registrarLeite: vi.fn(),
 }));
+vi.mock("../../../financeiro/novo-api", () => ({ obterConfiguracaoGastos: vi.fn() }));
 const venda: VendaLeiteHistorico = {
   operacaoId: "op1",
   numero: 10,
@@ -117,7 +118,7 @@ describe("Histórico comercial do leite", () => {
       screen.getByRole("heading", { name: "Vendas de leite do sítio" }),
     ).toBeTruthy();
     expect(consultarLeite).toHaveBeenCalledWith(
-      "/estoque/vendas?de=2026-10-01&ate=2026-10-19&pagina=1",
+      "/estoque/vendas?de=2026-10-01&ate=2026-10-19&pagina=1&porPagina=20",
       2,
     );
   });
@@ -231,6 +232,18 @@ describe("Histórico comercial do leite", () => {
       contaId: "conta",
     });
   });
+  it("permite corrigir venda com recebimento à vista sem conta nem banco no modo Gastos", async () => {
+    vi.mocked(obterConfiguracaoGastos).mockResolvedValue({ versao: "v1", modo: "GASTOS", bancos: [] });
+    render(<HistoricoVendasLeite {...props} config={{ ...config, modosPorPropriedade: { 2: "GASTOS" } }} />);
+    await preparar();
+    await escolher("Nova condição financeira", "Recebido agora");
+    expect(screen.getByLabelText("Banco (opcional)")).toBeTruthy();
+    expect(screen.queryByLabelText("Conta de recebimento")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar correção comercial" }));
+    await waitFor(() => expect(registrarLeite).toHaveBeenCalledWith("/estoque/vendas/correcoes", 2, expect.objectContaining({
+      financeiro: { condicao: "A_VISTA" },
+    })));
+  });
   it("ignora resposta de outro sítio e consulta o mês selecionado", async () => {
     let resolver: ((r: unknown) => void) | undefined;
     vi.mocked(consultarLeite)
@@ -253,7 +266,7 @@ describe("Histórico comercial do leite", () => {
       ).toBeNull(),
     );
     expect(consultarLeite).toHaveBeenCalledWith(
-      "/estoque/vendas?produtoId=produto&de=2026-10-01&ate=2026-10-19&pagina=1",
+      "/estoque/vendas?produtoId=produto&de=2026-10-01&ate=2026-10-19&pagina=1&porPagina=20",
       3,
     );
   });

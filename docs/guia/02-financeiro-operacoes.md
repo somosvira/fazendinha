@@ -6,6 +6,42 @@ Uma **operação** registra o negócio. Um **compromisso** registra o restante a
 
 Essas entidades são separadas porque suas datas e seus efeitos podem ser diferentes. Comprar hoje, receber amanhã e pagar no próximo mês é uma história coerente; o saldo bancário não deve mudar só porque existe uma obrigação.
 
+## Acompanhar gastos por sítio
+
+Em **Financeiro → Configurações → Modo de operação**, selecione o sítio. Quem tem permissão para gerenciar acessos pode escolher **Gastos** e cadastrar os nomes de banco que a equipe usa como referência. Digite um nome por vez. Ele aparece logo abaixo do campo. Use **Adicionar** ou Enter para escrever o próximo e o **×** para remover um nome. Clique em **Salvar configuração** para aplicar a lista ao sítio. O modo **Contas** é o padrão dos sítios existentes. Ao passar um sítio para **Gastos**, os saldos e os vínculos com contas desse sítio deixam de aparecer nas consultas. Os pagamentos, os recebimentos e o banco de referência informado na baixa continuam no histórico. Se uma transação antiga usou uma conta de outro sítio, o vínculo fica visível apenas quando ambos usam **Contas**. O saldo de uma conta autorizada continua considerando todos os seus movimentos.
+
+Se outra pessoa salvar uma alteração enquanto a configuração estiver aberta, use **Comparar com a configuração salva**. A tela conserva a sua edição e mostra o modo e os bancos que estão em vigor. Escolha **Usar configuração salva** para adotar a versão atual ou **Salvar minha edição** depois de conferir as diferenças.
+
+No modo Gastos, abra uma compra ou serviço, informe os itens e valores e anexe a nota fiscal à operação. A condição de pagamento define as parcelas e os vencimentos. Ao confirmar um valor pago, **Banco (opcional)** identifica a origem apenas daquele pagamento. Deixe em branco quando souber que houve pagamento e desconhecer o banco. O registro fica quitado do mesmo modo.
+
+No Consolidado com um único sítio ativo, as operações novas usam esse sítio, inclusive quando a sede está inativa. O modo financeiro, o rascunho e os documentos seguem o mesmo destino. Para escolher o destino entre vários sítios ativos, use o seletor no topo da tela.
+
+Na correção de uma compra, os novos anexos vão para a ficha da operação corrigida. Se um arquivo falhar após a confirmação, use **Reenviar documentos pendentes**. A correção já está registrada. Se você tiver saído da tela, abra a ficha da correção e escolha **Anexar nota fiscal**.
+
+Para uma compra de ração de R$ 3.000, com três parcelas iguais e a primeira paga no ato, informe R$ 1.000 no pagamento parcial e programe duas parcelas de R$ 1.000. A ficha identifica as três parcelas. Em **Compromissos**, abra a segunda para registrar o pagamento quando ele ocorrer.
+
+| Momento | Valor da compra | Pago acumulado | Falta pagar |
+|---|---:|---:|---:|
+| Confirmação com a primeira parcela paga | R$ 3.000 | R$ 1.000 | R$ 2.000 |
+| Pagamento da segunda parcela | R$ 3.000 | R$ 2.000 | R$ 1.000 |
+| Pagamento da última parcela | R$ 3.000 | R$ 3.000 | R$ 0 |
+
+O gasto entra na análise de compras pela data do negócio. Cada pagamento entra no realizado na sua própria data. Se a ração entrou em estoque, as baixas das parcelas mantêm a quantidade recebida. O estorno de uma liquidação reabre o valor correspondente no compromisso. Nas vendas, o mesmo percurso acompanha os valores recebidos e a receber.
+
+### Consultar o Balanço
+
+No modo **Gastos**, abra **Financeiro → Balanço**. No app instalado no celular, abra **Mais → Balanço**. Escolha o período e use **Filtros** para selecionar o banco de referência ou o tipo de lançamento. Grafias como **Sicoob** e **SICOOB** entram no mesmo filtro. Cada linha conserva o nome registrado no pagamento ou recebimento. **Sem banco informado** inclui os pagamentos e recebimentos cujo banco de referência ficou em branco. Quando o consolidado reúne modos diferentes, selecione um sítio em Gastos para consultar o Balanço.
+
+O **Resultado de caixa** é o valor recebido menos o valor pago no período. Numa venda de leite de R$ 5.000 com R$ 4.000 recebidos, entram R$ 4.000 no Balanço. O restante entra quando o laticínio pagar. O estorno reduz o total da mesma natureza na data em que ocorreu. O resultado de caixa e o lucro da atividade medem coisas diferentes. O cálculo do lucro depende também das receitas e dos custos atribuídos ao período.
+
+Use **Linhas** para acompanhar o acumulado e **Barras** para comparar os valores de cada dia ou mês. A tabela mostra 15 lançamentos por página. O gráfico e os totais consideram todos os lançamentos do período que atendem à busca e aos filtros. Você pode trocar de página para conferir os demais valores. Clique em um lançamento vinculado a uma operação para abrir a ficha completa. Use **Balanço** no topo da ficha para voltar à mesma linha com os filtros aplicados. Se o lançamento for avulso ou se o seu perfil só permitir consultar o Balanço, a linha abre o detalhe do lançamento.
+
+Uma parcela de R$ 1.000 com uma baixa de R$ 400 mostra quanto já foi pago e os R$ 600 a pagar. Na lista de operações, **quitada** indica que todas as parcelas foram liquidadas. Uma operação com saldo exigível aparece como **a pagar** ou **a receber**. No histórico da parcela, um estorno reabre o valor correspondente. Em **Visão geral**, abra **Pagamentos** ou **Recebimentos** para conferir os lançamentos do período, inclusive os registrados antes de uma troca de modo.
+
+O histórico conserva a data, o valor do pagamento e o banco de referência informado. Para ver o vínculo de uma baixa antiga com uma conta financeira, é preciso ter permissão de visualizar valores no Financeiro e os sítios da baixa e da conta precisam usar o modo **Contas**.
+
+Em **Operações → Pagamentos e recebimentos avulsos**, escolha o sítio ao registrar pelo Consolidado com vários sítios. O campo **Banco (opcional)** oferece os nomes do sítio escolhido. Se um banco usado em um rascunho for removido da configuração, selecione outro ou **Nenhum informado** antes de confirmar. O histórico dos pagamentos já registrados conserva o nome original.
+
 ## Tipos de operação e efeitos
 
 | Tipo | Uso | Efeito a conferir |
@@ -19,13 +55,16 @@ Essas entidades são separadas porque suas datas e seus efeitos podem ser difere
 | Transferência financeira | Circulação entre contas próprias | Duas pontas equivalentes; não cria receita ou despesa consolidada |
 | Inventário, bonificação e devolução | Origens físicas específicas | Conferir documentação, quantidade, valor e vínculo exigidos |
 | Ajuste e transferência de estoque | Regularização ou mudança física | Fluxo próprio de Estoque; não usar para simular compra/pagamento |
-| Produção de leite | Fato produtivo da V5 | Entrada pela Pecuária; não criar operação financeira fictícia de valor zero |
+| Compra de animais | Compra de animais com cadastro no Rebanho | Mesmos efeitos de uma compra; animais entram no Rebanho na confirmação; devolução de cabeças pela ficha da compra; correção pela ficha da compra cancelada |
+| Produção de leite | Volume produzido na ordenha | Entrada pela Pecuária; não criar operação financeira fictícia de valor zero |
 
-A presença de um identificador no enum técnico não significa que exista um formulário livre para qualquer combinação. O motor valida os efeitos permitidos por tipo; Leite usa seus próprios comandos para preservar a origem produtiva.
+Para registrar um frete ou outro serviço cadastrado como item da despesa, abra **Compra para consumo direto**. Escolha o serviço em **Meus produtos** ou procure a referência na aba **Catálogo**, informe o valor e o centro de custo. Na primeira utilização de uma referência, confira também a categoria. A confirmação registra o item financeiro e a condição de pagamento. O saldo físico do estoque permanece igual.
+
+Para confirmar leite produzido, abra **Pecuária → Leite** e confira a origem da produção.
 
 ## Exemplo completo: compra com pagamento parcial
 
-Considere uma compra de R$ 1.000, recebida integralmente, com R$ 300 pagos no ato.
+No modo **Contas**, considere uma compra de R$ 1.000, recebida integralmente, com R$ 300 pagos no ato.
 
 1. Cadastre fornecedor, itens, quantidade/unidade, classificação, sítio e datas.
 2. Informe recebimento físico e condição financeira real.
@@ -34,26 +73,44 @@ Considere uma compra de R$ 1.000, recebida integralmente, com R$ 300 pagos no at
 5. Ao pagar R$ 200 depois, liquide essa parcela. O compromisso passa a parcial e resta R$ 500.
 6. O pagamento final de R$ 500 liquida o compromisso. O estoque não recebe o produto novamente.
 
-Compra totalmente paga no ato não precisa criar compromisso para depois liquidá-lo artificialmente. Em pagamento a menor, o restante continua devido; a liquidação atual não possui abatimento automático do saldo.
+No modo Contas, uma compra totalmente paga no ato não precisa criar compromisso para depois liquidá-lo artificialmente. Em pagamento a menor, o restante continua devido; a liquidação atual não possui abatimento automático do saldo.
+
+Se a lista de contas falhar ao registrar um pagamento ou recebimento, use **Recarregar contas** na própria janela. O valor, a data, a forma de pagamento e a nota fiscal selecionada ficam preenchidos.
+
+## Conferir o saldo antes de pagar
+
+No modo **Contas**, em **Nova operação**, ao pagar uma compra ou serviço à vista ou em parte, selecione a **Conta financeira**. Com permissão para ver valores, confira o saldo atual da conta, o valor que sai agora e o saldo após o pagamento. No pagamento parcial, a projeção considera só a parcela paga no ato.
+
+Se o saldo projetado ficar negativo, use **Revisar conta** para voltar ao seletor com o formulário preenchido. Para prosseguir, clique em **Confirmar com saldo negativo**. A operação é gravada e sua ficha abre após a confirmação. Se o saldo mudar durante a conferência e a projeção continuar ou ficar negativa, confira os valores atualizados antes de confirmar.
+
+## Comprar animais ou devolver cabeças
+
+Na compra de animais, informe o fornecedor e os animais que entraram. Confira o sítio, a identificação das cabeças e a condição de pagamento antes de confirmar. Ao usar **Valor do lote**, confira a parcela atribuída a cada cabeça. O ECC opcional informado no cadastro de uma cabeça é registrado como exame de escala 1–5 na confirmação, na data de entrada; o rascunho não cria o exame.
+
+Se devolver parte da compra, abra a ficha da compra confirmada e escolha **Devolver cabeças**. Selecione os animais que saíram, confira quanto o fornecedor devolverá e informe se o valor já foi recebido ou se ficará a receber. A devolução registra a saída dessas cabeças e o crédito ou recebimento correspondente. Se a compra tiver saldo a pagar, confira esse compromisso separadamente.
 
 ## Estados e transições
 
 | Objeto | Estados | Transição e significado |
 |---|---|---|
-| Operação | `RASCUNHO`, `CONFIRMADA`, `CANCELADA` | Preparar não produz efeitos; confirmar produz os efeitos validados; cancelar conserva histórico |
-| Compromisso | `PENDENTE`, `PARCIAL`, `LIQUIDADO`, `CANCELADO` | Pagamentos/recebimentos alteram o saldo exigível; cancelado não é liquidado |
-| Transação | `CONFIRMADA`, `REVERTIDA` | A reversão gera o efeito inverso e conserva o original |
-| Período financeiro | `ABERTO`, `FECHADO` | Fechamento protege fatos; correção não pode contornar essa trava |
+| Operação | Rascunho, Confirmada, Cancelada | Preparar não produz efeitos; confirmar produz os efeitos validados; cancelar conserva histórico |
+| Compromisso | Pendente, Parcial, Liquidado, Cancelado | Pagamentos/recebimentos alteram o saldo exigível; cancelado não é liquidado |
+| Transação | Confirmada, Revertida | A reversão gera o efeito inverso e conserva o original |
+| Período financeiro | Aberto, Fechado | Fechamento protege fatos; correção não pode contornar essa trava |
 
 “Vencido” é uma condição da data e do saldo ainda devido, não prova de inadimplência definitiva nem um novo pagamento. Valor original e saldo pendente continuam separados. Um título cancelado pode mostrar saldo atual zero sem ter sido pago.
 
 ## Cadastros e classificação gerencial
 
-Contas representam os lugares onde o dinheiro circula. Parceiros podem ter papéis compatíveis com os negócios. Categoria classifica a operação ou o item; grupo organiza categorias; centro de custo identifica a destinação gerencial; custeio/investimento é outra classificação.
+No cadastro de parceiro, ative **Informar endereço** e digite ao menos cinco números para buscar endereços dos parceiros cadastrados; com os oito números, a consulta usa o ViaCEP. A busca parcial cobre apenas endereços já cadastrados. Ao escolher uma, revise logradouro, bairro, cidade e UF; número, complemento, referência e campos não informados pela consulta são preservados. Se não houver resultado ou a consulta falhar, preencha o endereço manualmente.
 
-O grupo vem da categoria, sem uma escolha independente na operação. Alterar o agrupamento atual pode mudar a organização de consultas futuras do histórico, mas não os valores dos fatos nem snapshots já emitidos. Campos ausentes não devem ser preenchidos por inferência do nome do fornecedor.
+A conta identifica onde o dinheiro circula. Em **Papéis do parceiro**, selecione um ou mais papéis conforme os negócios. Se o número informado também receber mensagens, ative **Este telefone possui WhatsApp** ao lado do telefone. Categoria classifica a operação ou o item; grupo organiza categorias; centro de custo identifica a destinação gerencial. Ao cadastrar uma categoria, escolha seu grupo. Categorias antigas sem grupo podem ser regularizadas no cadastro.
+
+O grupo vem da categoria, sem uma escolha independente na operação. Alterar o agrupamento atual pode mudar a organização de consultas futuras do histórico, mas não os valores dos fatos nem relatórios já emitidos. Campos ausentes não devem ser preenchidos por inferência do nome do fornecedor.
 
 Desconto comercial reduz os itens elegíveis, com distribuição que conserva centavos. Logística do fornecedor é item próprio, sem estoque, e não entra automaticamente no custo da dose. Cobrança de terceiro tem operação própria.
+
+Ao criar, corrigir os dados bancários ou reativar uma conta, confira o aviso **Conta semelhante encontrada** quando aparecer. O modal mostra a instituição, a agência, o número, o dígito informado e a situação de contas semelhantes no mesmo sítio. Use **Revisar dados** para voltar ao formulário preenchido. Se o cadastro for intencional, ligue a confirmação no modal e escolha a ação para continuar. Se as correspondências mudarem durante a revisão, faça uma nova conferência.
 
 ## Onde trabalhar
 
@@ -67,7 +124,7 @@ Busca, filtros e ordenação devem agir sobre o recorte completo autorizado ante
 
 Rascunhos permitem retomar o trabalho; sua exclusão é diferente de cancelar uma operação confirmada. A fila de gravação precisa terminar antes de descartar, para não recriar o rascunho. Correções de confirmados exigem motivo, análise das dependências e período aberto.
 
-Estornar um pagamento pode reabrir o saldo devido; não significa devolver fisicamente um produto. Cancelar uma compra já consumida exige tratar os consumidores, e não apenas ocultar a operação. Comprovantes e PDFs são privados no R2, sujeitos a autorização também no download.
+Estornar um pagamento pode reabrir o saldo devido; não significa devolver fisicamente um produto. Cancelar uma compra já consumida exige tratar os consumidores, e não apenas ocultar a operação. Comprovantes e PDFs são privados e só podem ser baixados com o acesso correspondente.
 
 ## Como interpretar relatórios
 
@@ -75,16 +132,14 @@ Estornar um pagamento pode reabrir o saldo devido; não significa devolver fisic
 
 Resultado de caixa não é lucro: pode incluir aporte e não contempla necessariamente depreciação, custos não registrados ou competência econômica completa. A linha acumulada do relatório é resultado de caixa acumulado, não uma série de saldos bancários mensais reconstruída.
 
-Linhas truncadas de um relatório não recompõem seu total; o snapshot pode conter agregados de um recorte maior. Valores ocultos ou desconhecidos continuam indisponíveis. Novas correções pedem nova emissão para aparecer no documento.
+Linhas truncadas de um relatório não recompõem seu total; o documento emitido pode conter agregados de um recorte maior. Valores ocultos ou desconhecidos continuam indisponíveis. Novas correções pedem nova emissão para aparecer no documento.
 
 ## Integração com Pecuária
 
 Um Serviço pode ser ligado a aplicações, exames, tentativas e procedimentos realizados, respeitando o total contratado e as atribuições explícitas. O vínculo não cria outro procedimento nem outra despesa. Custo de material e Serviço podem coexistir; material já incluído num pacote não deve ser contado de novo.
 
-Na V5, uma coleta de leite com preço pendente pode reduzir estoque antes de existir venda financeira. O fechamento comercial cria a venda e a obrigação/recebimento normal, sem reduzir novamente os litros. O capítulo Produção detalha esse percurso.
+Uma coleta de leite com preço pendente pode reduzir estoque antes de existir venda financeira. O fechamento comercial cria a venda e a obrigação/recebimento normal, sem reduzir novamente os litros. O capítulo Produção detalha esse percurso.
 
-## Implementação e verificações
+### Identificar a instituição da conta
 
-O fluxo HTTP principal está em `server/src/routes/financeiro.ts`; o motor em `server/src/services/financeiro/operacoes.ts`, as regras monetárias em `regras.ts` e a máscara de DTOs em `visibilidade.ts`. A interface está em `client/src/financeiro/`. O schema `public` contém Operacao, ItemOperacao, CompromissoFinanceiro, Liquidacao, TransacaoFinanceira, MovimentoConta, PeriodoFinanceiro e AuditoriaFinanceira.
-
-Os testes próximos dos serviços e `server/tests/financeiro/invariantes.test.ts` verificam efeitos e invariantes; as rotas têm testes próprios de visibilidade e escrita. Sua existência não atesta execução nesta revisão. Detalhes: [contrato financeiro](../financeiro-rebuild-contrato.md).
+No cadastro de uma conta bancária ou aplicação, digite o nome, o código ou o ISPB no campo **Instituição**. Selecione uma sugestão para associá-la ao catálogo ou mantenha o nome digitado. Contas anteriores mantêm o nome registrado; ao editar, é possível buscar e selecionar a instituição para associá-la ao catálogo. O caixa físico não exige instituição.

@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { PrivacidadeFinanceiraContexto } from "./privacidadeFinanceira";
 import { OperacaoFinanceiraDetalhe } from "./OperacaoFinanceiraDetalhe";
 import type { Operacao } from "./novo-api";
 import { uid } from "../lib/uid.fixture";
 import * as escopo from "../propriedadeScope";
+import { clearSessao, setSessao } from "../lib/auth";
 
-const { obterOperacao, estornarOperacao, estornarTransacao } = vi.hoisted(() => ({ obterOperacao: vi.fn(), estornarOperacao: vi.fn(), estornarTransacao: vi.fn() }));
-vi.mock("./novo-api", () => ({ obterOperacao, estornarOperacao, estornarTransacao }));
+const { anexarDocumentoOperacao, obterOperacao, estornarOperacao, estornarTransacao, obterConfiguracaoGastos, liquidarCompromisso } = vi.hoisted(() => ({ anexarDocumentoOperacao: vi.fn(), obterOperacao: vi.fn(), estornarOperacao: vi.fn(), estornarTransacao: vi.fn(), obterConfiguracaoGastos: vi.fn(), liquidarCompromisso: vi.fn() }));
+vi.mock("./novo-api", () => ({ anexarDocumentoOperacao, obterOperacao, estornarOperacao, estornarTransacao, obterConfiguracaoGastos, liquidarCompromisso }));
 
 const operacao = {
   id: uid(6), numero: 6, tipo: "COMPRA_ESTOQUE", status: "CONFIRMADA", data: "2026-09-02", descricao: "Compra de ração", valorTotal: "360",
@@ -17,7 +19,7 @@ const operacao = {
   compromissos: [], movimentosEstoque: [{ id: uid(1), seq: 1, tipo: "ENTRADA", status: "CONFIRMADO", quantidade: "30", valorTotal: "360", produtoId: uid(1) }], documentos: [],
 };
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); clearSessao(); vi.clearAllMocks(); vi.restoreAllMocks(); });
 beforeEach(() => { window.history.replaceState(null, "", `/financeiro/operacoes/${uid(6)}`); });
 
 const contaBanco = { id: uid(1), nome: "Banco principal" };
@@ -54,6 +56,34 @@ const operacaoComResumo: Operacao = {
 };
 
 describe("OperacaoFinanceiraDetalhe", () => {
+  it("mostra a conversão gravada no item e mantém a medida física no movimento", async () => {
+    obterOperacao.mockResolvedValue({
+      ...operacao, transacoes: [],
+      itens: [{ ...operacao.itens[0], descricao: "Produto de teste", quantidade: "5", unidade: "embalagem",
+        embalagemSnapshot: { versao: 1, conteudo: "500", unidadeEstoque: "ML", quantidadeEstoque: "2500", rotulo: "frasco" } }],
+      movimentosEstoque: [{ ...operacao.movimentosEstoque[0], quantidade: "2500", produto: { id: uid(1), nome: "Produto de teste", unidade: "ML" } }],
+    });
+    render(<OperacaoFinanceiraDetalhe operacaoId={operacao.id} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
+    expect(await screen.findByText("5 frascos × 500 mL = 2.500 mL")).toBeTruthy();
+    expect(screen.getByText("5 frascos")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Entrada #1.*2\.500 mL/ })).toBeTruthy();
+  });
+
+  it("permite retomar a nota na ficha da correção, usando o sítio vinculado à compra", async () => {
+    vi.spyOn(escopo, "getPropriedadeAtiva").mockReturnValue(null);
+    obterOperacao.mockResolvedValue({ ...operacao, propriedadeId: 8, corrigeOperacaoId: uid(5) });
+    const documento = { id: uid(88), nome: "nota-corrigida.pdf", tipo: "NOTA_FISCAL", numero: null };
+    anexarDocumentoOperacao.mockRejectedValueOnce(new Error("Armazenamento indisponível")).mockResolvedValueOnce(documento);
+    const onCorrigir = vi.fn();
+    render(<OperacaoFinanceiraDetalhe operacaoId={operacao.id} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={onCorrigir} />);
+    expect(await screen.findByRole("button", { name: "Anexar nota fiscal" })).toBeTruthy();
+    const arquivo = new File(["nota corrigida"], documento.nome, { type: "application/pdf" });
+    fireEvent.change(screen.getByLabelText("Arquivo da nota fiscal"), { target: { files: [arquivo] } });
+    fireEvent.click(await screen.findByRole("button", { name: "Reenviar nota fiscal" }));
+    expect((await screen.findByRole("link", { name: /nota-corrigida.pdf/ })).getAttribute("href")).toBe(`/api/financeiro/documentos/${documento.id}/download?propriedadeId=8`);
+    expect(anexarDocumentoOperacao.mock.calls).toEqual(Array.from({ length: 2 }, () => [operacao.id, { arquivo, tipo: "NOTA_FISCAL" }, 8]));
+    expect(onCorrigir).not.toHaveBeenCalled();
+  });
   it("preserva seções e links sem duplicar contagens e exibe categoria e data no topo", async () => {
     obterOperacao.mockResolvedValue(operacaoComResumo);
     render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
@@ -64,7 +94,7 @@ describe("OperacaoFinanceiraDetalhe", () => {
     expect(screen.queryByRole("link", { name: /Movimentos de estoque/ })).toBeNull();
     expect(screen.getByText("Categoria").closest("dl")?.textContent).toContain("Sem categoria");
     expect(document.getElementById("estoque-operacao")).not.toBeNull();
-    expect(screen.getByRole("link", { name: /Entrada #1/ }).getAttribute("href")).toBe(`/estoque?movimentoId=${uid(1)}`);
+    expect(screen.getByRole("button", { name: /Entrada #1/ })).toBeTruthy();
     expect(screen.getByText(/Data da operação:/).closest("time")?.getAttribute("dateTime")).toBe("2026-09-02");
   });
   it("conserva os preços restritos também na tabela e no total dos itens", async () => {
@@ -86,6 +116,38 @@ describe("OperacaoFinanceiraDetalhe", () => {
     expect(screen.getByText("Total dos itens").parentElement?.textContent?.replace(/\s/g, " ")).toContain("R$ 0,30");
     expect(screen.getByRole("link", { name: /Cooperativa/ }).getAttribute("href")).toContain(`parceiro=${uid(1)}`);
   });
+  it("leva o produto ao Estoque, integra o total à tabela e mostra o histórico financeiro em tabela", async () => {
+    obterOperacao.mockResolvedValue(operacao);
+    render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
+    const itens = await screen.findByRole("table", { name: "Itens da operação" });
+    expect(within(itens).getByRole("link", { name: "Ração" }).getAttribute("href")).toBe(`/estoque/produtos/${uid(1)}`);
+    expect(within(itens).getByText("Total dos itens")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Cooperativa" }).querySelector("svg")).toBeNull();
+    const historico = screen.getByRole("table", { name: "Transações da operação" });
+    expect(within(historico).getByText("Pagamento #1")).toBeTruthy();
+    expect(within(historico).getByText("Pix")).toBeTruthy();
+  });
+  it("a linha inteira do item abre a ficha do produto; frete sem produto não é clicável", async () => {
+    obterOperacao.mockResolvedValue({ ...operacao, itens: [...operacao.itens, { id: uid(9), ordem: 2, descricao: "Frete", quantidade: "1", unidade: "un", valorUnitario: "50", valorTotal: "50", estocavel: false, produtoId: null }] });
+    window.history.replaceState(null, "", "/financeiro/operacoes/x");
+    render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
+    const itens = await screen.findByRole("table", { name: "Itens da operação" });
+    const linhaFrete = within(itens).getByText("Frete").closest("tr")!;
+    expect(linhaFrete.getAttribute("tabindex")).toBeNull();
+    fireEvent.click(within(itens).getByText("30 kg").closest("tr")!);
+    expect(window.location.pathname).toBe(`/estoque/produtos/${uid(1)}`);
+  });
+  it("compra de animais por cabeça mostra um único valor por animal, com acesso à ficha", async () => {
+    obterOperacao.mockResolvedValue({ ...operacao, tipo: "COMPRA_ANIMAIS", transacoes: [], movimentosEstoque: [], itens: [
+      { id: uid(3), ordem: 1, descricao: "Brinco 101", quantidade: "1", unidade: "cab", valorUnitario: "3000", valorTotal: "3000", estocavel: false, produtoId: null, animalId: uid(7) },
+    ] });
+    render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
+    const itens = await screen.findByRole("table", { name: "Itens da operação" });
+    expect(within(itens).queryByRole("columnheader", { name: "Quantidade" })).toBeNull();
+    expect(within(itens).queryByRole("columnheader", { name: "Valor unitário" })).toBeNull();
+    expect(within(itens).getByRole("columnheader", { name: "Valor do animal" })).toBeTruthy();
+    expect(itens.textContent).not.toContain("1 cab");
+  });
   const transferencia = {
     ...operacao, tipo: "TRANSFERENCIA_ESTOQUE", descricao: "Reposição entre sítios", valorTotal: "24", itens: [], transacoes: [],
     transferencias: [{ produtoId: uid(1), produtoNome: "Vacina V3", quantidade: "2", unidade: "mL", motivo: "Reposição entre sítios", custoUnitario: "12", valorTotal: "24",
@@ -103,9 +165,6 @@ describe("OperacaoFinanceiraDetalhe", () => {
     expect(screen.getByRole("link", { name: "Entrada #32 · Confirmada" }).getAttribute("href")).toBe(`/estoque?movimentoId=${uid(32)}&propriedadeId=4`);
     expect(screen.queryByText("Deslocamentos de estoque")).toBeNull();
     expect(screen.getByRole("heading", { name: "Valor do estoque transferido" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Ajuda: transferência de estoque" }));
-    expect(screen.getByText(/Não gera pagamento nem nova despesa financeira/)).toBeTruthy();
-    fireEvent.mouseLeave(screen.getByRole("button", { name: "Ajuda: transferência de estoque" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancelar operação" }));
     const dialog = within(screen.getByRole("dialog", { name: "Cancelar operação" }));
     expect(dialog.getByText(/Reverter 1 deslocamento de estoque/)).toBeTruthy();
@@ -181,9 +240,6 @@ describe("OperacaoFinanceiraDetalhe", () => {
     expect(screen.getByText(/Vacina outubro · 1,5 mL · Validade 31\/12\/2026/)).toBeTruthy();
     expect(screen.getByText(/LEGADO · 0,5 mL · Validade não informada/)).toBeTruthy();
     expect(screen.queryByText(/Não classificada/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Ajuda: custo da perda" }));
-    expect(screen.getByText(/Não gera nova despesa financeira/)).toBeTruthy();
-    fireEvent.mouseLeave(screen.getByRole("button", { name: "Ajuda: custo da perda" }));
   });
   it("preserva contexto físico após cancelamento e mostra motivo antigo não informado, sem inventar custo", async () => {
     obterOperacao.mockResolvedValue({ ...operacao, status: "CANCELADA", tipo: "AJUSTE_ESTOQUE", descricao: "Perda antiga", valorTotal: null, itens: [], transacoes: [], perdas: [{
@@ -195,7 +251,7 @@ describe("OperacaoFinanceiraDetalhe", () => {
     expect(screen.getByText("Sítio: Sítio não registrado")).toBeTruthy();
     expect(screen.queryByText(/R\$/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Criar correção" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Estoque" }).getAttribute("href")).toBe("/estoque");
+    expect(screen.queryByRole("link", { name: "Estoque" })).toBeNull();
   });
   it("mantém a correção comum nas operações canceladas sem perda", async () => {
     obterOperacao.mockResolvedValue({ ...operacao, status: "CANCELADA", perdas: [] });
@@ -240,6 +296,71 @@ describe("OperacaoFinanceiraDetalhe", () => {
 });
 
 describe("OperacaoFinanceiraDetalhe — detalhe da parcela", () => {
+  it.each(["CONTAS", "GASTOS"] as const)("mostra o original, pago e restante no cartão parcial em %s", async modoFinanceiro => {
+    obterOperacao.mockResolvedValue({ ...operacaoComResumo, modoFinanceiro });
+    render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
+    await screen.findByRole("heading", { name: "Compromissos" });
+    const parcela = document.querySelector("button.fin-ficha-parcela[data-situacao=PARCIAL]")!;
+    const valores = parcela.textContent?.replace(/\s+/g, " ");
+    expect(valores).toContain("R$ 100,00");
+    expect(valores).toMatch(/Pago\s*R\$ 80,00/);
+    expect(valores).toMatch(/Restante a pagar\s*R\$ 20,00/);
+  });
+
+  it("usa Recebido para parcial a receber e mantém a ação de estorno", async () => {
+    const primeira = operacaoComResumo.compromissos[0];
+    const compromisso = { ...primeira, tipo: "RECEBER", liquidacoes: primeira.liquidacoes!.map(item => ({
+      ...item, transacao: { ...item.transacao, tipo: "RECEBIMENTO", movimentos: [], semMovimentoConta: true },
+    })) };
+    obterOperacao.mockResolvedValue({ ...operacaoComResumo, modoFinanceiro: "GASTOS", compromissos: [compromisso] });
+    render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
+    const cartao = (await screen.findByText("Parcela 1/2")).closest("button")!;
+    expect(cartao.textContent?.replace(/\s+/g, " ")).toMatch(/Recebido\s*R\$ 80,00/);
+    fireEvent.click(cartao);
+    const dialog = within(screen.getByRole("dialog", { name: "Detalhe da parcela" }));
+    expect(dialog.getByText("Recebido").nextElementSibling?.textContent).toMatch(/80,00/);
+    expect(dialog.getByText("Restante a receber").nextElementSibling?.textContent).toMatch(/20,00/);
+    expect(dialog.getByRole("button", { name: "Estornar recebimento" })).toBeTruthy();
+    expect(dialog.queryByRole("button", { name: "Ver movimentação" })).toBeNull();
+  });
+
+  it.each([
+    { tipo: "PAGAR", modoFinanceiro: "CONTAS", rotulo: "Restante a pagar" },
+    { tipo: "RECEBER", modoFinanceiro: "GASTOS", rotulo: "Restante a receber" },
+  ])("mostra o original da parcela cancelada e rotula zero como $rotulo", async ({ tipo, modoFinanceiro, rotulo }) => {
+    const parcela = {
+      ...operacaoComResumo.compromissos[0], tipo, status: "CANCELADO",
+      valorOriginal: "1000", valorLiquidado: "0", saldoPendente: "1000", saldoExigivel: "0", liquidacoes: [],
+    };
+    obterOperacao.mockResolvedValue({ ...operacaoComResumo, modoFinanceiro, status: "CANCELADA", compromissos: [parcela] });
+    render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
+    await screen.findByRole("heading", { name: "Compromissos" });
+    const cartao = document.querySelector("button.fin-ficha-parcela[data-situacao=CANCELADO]")!;
+    expect(within(cartao as HTMLElement).getAllByText("Cancelado")).toHaveLength(1);
+    expect(cartao.textContent?.replace(/\s+/g, " ")).toContain("R$ 1.000,00");
+    expect(cartao.textContent?.replace(/\s+/g, " ")).toContain(`${rotulo} R$ 0,00`);
+    fireEvent.click(cartao);
+    const dialog = within(screen.getByRole("dialog", { name: "Detalhe da parcela" }));
+    expect(dialog.getByText("Cancelado")).toBeTruthy();
+    expect(dialog.getByText("Valor da parcela").nextElementSibling?.textContent).toMatch(/1\.000,00/);
+    expect(dialog.getByText(rotulo).nextElementSibling?.textContent).toMatch(/R\$\s?0,00/);
+    expect(dialog.queryByRole("button", { name: /Estornar|Registrar/ })).toBeNull();
+  });
+
+  it("preserva o estado e a data da parcela e oculta valores e ações sem verValores", async () => {
+    setSessao("teste", { id: 12, nome: "Operador", email: "operador@example.test", papel: "operador", status: "ATIVO", dono: false, abas: ["lancar"], areas: ["financeiro"], flags: ["lancar"] });
+    obterOperacao.mockResolvedValue(operacaoComResumo);
+    render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
+    fireEvent.click((await screen.findByText(/\(1\/2\) Compra de ração/)).closest("button")!);
+    const dialog = within(screen.getByRole("dialog", { name: "Detalhe da parcela" }));
+    expect(dialog.getByText("Valores da parcela ocultos pelo seu perfil.")).toBeTruthy();
+    expect(dialog.getByText("05/09/2026")).toBeTruthy();
+    expect(dialog.queryByText(/R\$/)).toBeNull();
+    expect(dialog.queryByText(/Banco principal/)).toBeNull();
+    expect(dialog.queryByRole("button", { name: /Estornar|Registrar pagamento|Ver movimentação/ })).toBeNull();
+    expect(screen.queryByText(/R\$/)).toBeNull();
+  });
+
   it("mostra valor/pago/restante e o link da conta abre o movimento correspondente no extrato", async () => {
     obterOperacao.mockResolvedValue(operacaoComResumo);
     render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
@@ -250,7 +371,7 @@ describe("OperacaoFinanceiraDetalhe — detalhe da parcela", () => {
     const dialog = within(screen.getByRole("dialog", { name: "Detalhe da parcela" }));
     expect(semNbsp(dialog.getByText("Valor da parcela").nextElementSibling?.textContent)).toBe("R$ 100,00");
     expect(semNbsp(dialog.getByText("Pago").nextElementSibling?.textContent)).toBe("R$ 80,00");
-    expect(semNbsp(dialog.getByText("Restante").nextElementSibling?.textContent)).toBe("R$ 20,00");
+    expect(semNbsp(dialog.getByText("Restante a pagar").nextElementSibling?.textContent)).toBe("R$ 20,00");
 
     fireEvent.click(dialog.getByRole("button", { name: "Ver movimentação" }));
     expect(window.location.pathname + window.location.hash).toBe(`/financeiro/contas/${uid(1)}#movimento-${uid(9)}`);
@@ -267,7 +388,14 @@ describe("OperacaoFinanceiraDetalhe — detalhe da parcela", () => {
   });
 
   it("estorna a liquidação com motivo e fecha o detalhe após recarregar", async () => {
-    obterOperacao.mockResolvedValue(operacaoComResumo);
+    const [primeiro, segundo] = operacaoComResumo.compromissos;
+    const estornado = {
+      ...operacaoComResumo,
+      compromissos: [{ ...primeiro, status: "PENDENTE", valorLiquidado: "0", saldoPendente: "100", saldoExigivel: "100",
+        liquidacoes: primeiro.liquidacoes!.map(item => ({ ...item, transacao: { ...item.transacao, status: "REVERTIDA" } })),
+      }, segundo],
+    };
+    obterOperacao.mockResolvedValueOnce(operacaoComResumo).mockResolvedValueOnce(estornado);
     estornarTransacao.mockResolvedValue({});
     render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
     await screen.findByRole("heading", { name: "Compra de ração" });
@@ -283,6 +411,12 @@ describe("OperacaoFinanceiraDetalhe — detalhe da parcela", () => {
     await waitFor(() => expect(estornarTransacao).toHaveBeenCalledWith(uid(9), "Pagamento em duplicidade"));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Detalhe da parcela" })).toBeNull());
     expect(obterOperacao).toHaveBeenCalledTimes(2); // recarrega a operação após o estorno
+    fireEvent.click(screen.getByText(/\(1\/2\) Compra de ração/).closest("button")!);
+    const detalhe = within(screen.getByRole("dialog", { name: "Detalhe da parcela" }));
+    expect(detalhe.getByText("Pago").nextElementSibling?.textContent).toMatch(/0,00/);
+    expect(detalhe.getByText("Restante a pagar").nextElementSibling?.textContent).toMatch(/100,00/);
+    expect(detalhe.getByText("Revertida")).toBeTruthy();
+    expect(detalhe.queryByRole("button", { name: "Estornar pagamento" })).toBeNull();
   });
 
   it("sem permissão de lançar, não oferece a ação de estornar", async () => {
@@ -326,4 +460,44 @@ it("consolida a transação no histórico e preserva o link da movimentação", 
   expect(window.location.pathname).toBe(`/financeiro/contas/${contaBanco.id}`);
   expect(window.location.hash).toBe(`#movimento-${uid(9)}`);
   expect(screen.getByRole("button", { name: "Estornar pagamento #1" })).toBeTruthy();
+});
+
+it("registra pagamento a partir da ficha quando o DTO da parcela só traz o vínculo com a operação", async () => {
+  const [primeiro, segundo] = operacaoComResumo.compromissos.map(({ operacao: _operacao, parceiro: _parceiro, ...parcela }) => parcela);
+  obterOperacao.mockResolvedValue({ ...operacaoComResumo, propriedadeId: 21, modoFinanceiro: "GASTOS", compromissos: [primeiro, segundo] });
+  obterConfiguracaoGastos.mockResolvedValue({ modo: "GASTOS", bancos: ["Sicredi"] });
+  liquidarCompromisso.mockResolvedValue({});
+  const config = { modosPorPropriedade: { 21: "GASTOS" as const }, contas: [], categorias: [], centrosCusto: [], parceiros: [], produtos: [] };
+  render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} config={config} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
+  fireEvent.click((await screen.findByText("Parcela 2/2")).closest("button")!);
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Detalhe da parcela" })).getByRole("button", { name: "Registrar pagamento" }));
+  const modal = within(await screen.findByRole("dialog", { name: "Registrar pagamento" }));
+  expect(modal.getByText(/\(2\/2\) Compra de ração/)).toBeTruthy();
+  expect(modal.getByText("Cooperativa")).toBeTruthy();
+  expect(modal.queryByRole("combobox", { name: "Conta" })).toBeNull();
+  fireEvent.click(modal.getByRole("button", { name: "Confirmar pagamento" }));
+  await waitFor(() => expect(liquidarCompromisso).toHaveBeenCalledWith(segundo.id, expect.objectContaining({ valor: 100, chave: expect.any(String) }), 21));
+});
+
+it("remove o vínculo bancário cruzado da parcela aberta durante a mudança de modo do banco", async () => {
+  const parcela = operacaoComResumo.compromissos[0];
+  const liquidacoes = parcela.liquidacoes!.map(liquidacao => ({
+    ...liquidacao,
+    transacao: {
+      ...liquidacao.transacao, propriedadeId: 2,
+      movimentos: liquidacao.transacao.movimentos.map(movimento => ({ ...movimento, conta: { ...movimento.conta, propriedadeId: 1 } })),
+    },
+  }));
+  obterOperacao.mockResolvedValue({ ...operacaoComResumo, propriedadeId: 2, modoFinanceiro: "CONTAS", compromissos: [{ ...parcela, propriedadeId: 2, liquidacoes }] });
+  const tela = (pendentes: number[]) => <PrivacidadeFinanceiraContexto.Provider value={{
+    usuario: "usuario", modos: { 1: "CONTAS", 2: "CONTAS" }, verificando: false,
+    revisao: 0, revisoesPorSitio: {}, revisoesCatalogos: {}, pendentes, errosPorSitio: {},
+  }}><OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} /></PrivacidadeFinanceiraContexto.Provider>;
+  const visao = render(tela([]));
+  fireEvent.click((await screen.findByText("Valor da parcela")).closest("button")!);
+  const dialog = screen.getByRole("dialog", { name: "Detalhe da parcela" });
+  expect(within(dialog).getByText(/Saída em Banco principal/)).toBeTruthy();
+  visao.rerender(tela([1]));
+  expect(within(dialog).queryByText(/Banco principal/)).toBeNull();
+  expect(within(dialog).getByText("Pago")).toBeTruthy();
 });

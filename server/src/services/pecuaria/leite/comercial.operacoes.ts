@@ -188,6 +188,8 @@ export async function retirarOperacaoLeiteTx(
         input.produtoId,
         ctx.propriedadeId,
         data,
+        undefined,
+        { porSitioFato: true },
       );
       if (!previa.permitido) conflito(previa.motivo!);
       const plano = await planejarBaixaLeiteTx(tx, {
@@ -356,7 +358,7 @@ export async function fecharOperacaoLeiteTx(
           financeiro: input.financeiro,
           itens: [
             {
-              descricao: `Leite de ${dataDTO(o.inicio)} a ${dataDTO(o.fim)}`,
+              descricao: `Leite de ${dataDTO(o.inicio).split("-").reverse().join("/")} a ${dataDTO(o.fim).split("-").reverse().join("/")}`,
               quantidade: Number(calculo.volume),
               unidade: "L",
               valorTotal: Number(calculo.total),

@@ -5,6 +5,7 @@ import { uid } from "../../lib/uid.fixture.js";
 const mocks = vi.hoisted(() => ({
   transaction: vi.fn(), plano: vi.fn(), entradaValor: vi.fn(), saidaValor: vi.fn(),
   periodo: vi.fn(),
+  configuracao: vi.fn(),
   parceiro: vi.fn(),
   categoria: vi.fn(),
   centro: vi.fn(),
@@ -13,28 +14,38 @@ const mocks = vi.hoisted(() => ({
   operacaoFindUniqueOrThrow: vi.fn(),
   movimentoEstoqueCreate: vi.fn(),
   movimentoEstoqueFindMany: vi.fn(),
+  movimentoEstoqueFindFirst: vi.fn(),
+  configuracaoEstoque: vi.fn(),
   movimentoEstoqueGroupBy: vi.fn(),
   auditoriaCreate: vi.fn(),
+  compromissoCreate: vi.fn(),
+  transacaoCreate: vi.fn(),
 }));
 
 vi.mock("../estoque/valorizacao.js", () => ({ travarValorizacaoTx: vi.fn(), planejarSaidaTx: mocks.plano, registrarEntradaValorizadaTx: mocks.entradaValor, registrarSaidaValorizadaTx: mocks.saidaValor, registrarInversoValorizadoTx: vi.fn() }));
 vi.mock("../../db.js", () => {
   const tx = {
-      $executeRaw: vi.fn().mockResolvedValue(0),
+    $queryRaw: mocks.configuracaoEstoque,
+    $executeRaw: vi.fn().mockResolvedValue(0),
     periodoFinanceiro: { findUnique: mocks.periodo },
+    propriedade: { findUnique: mocks.configuracao, findFirst: vi.fn().mockResolvedValue({ id: 1 }) },
     parceiro: { findFirst: mocks.parceiro },
     categoria: { findFirst: mocks.categoria },
     centroCusto: { findMany: mocks.centro, findFirst: async ({ where }: { where: { id: string } }) => ({ id: where.id, nome: "Logística", ativo: true }) },
     produto: { findMany: mocks.produto },
     operacao: { create: mocks.operacaoCreate, findUniqueOrThrow: mocks.operacaoFindUniqueOrThrow },
-    movimentoEstoque: { create: mocks.movimentoEstoqueCreate, findMany: mocks.movimentoEstoqueFindMany, groupBy: mocks.movimentoEstoqueGroupBy },
+    movimentoEstoque: { create: mocks.movimentoEstoqueCreate, findMany: mocks.movimentoEstoqueFindMany, findFirst: mocks.movimentoEstoqueFindFirst, groupBy: mocks.movimentoEstoqueGroupBy },
     auditoriaFinanceira: { create: mocks.auditoriaCreate },
+    compromissoFinanceiro: { create: mocks.compromissoCreate },
+    transacaoFinanceira: { create: mocks.transacaoCreate },
   };
   mocks.transaction.mockImplementation(async (fn: (t: unknown) => unknown) => fn(tx));
   return { prisma: { $transaction: mocks.transaction, propriedade: { findFirst: vi.fn().mockResolvedValue({ id: 1 }) } } };
 });
 
 import { criarOperacao } from "./operacoes.js";
+import { consumirEstoqueTx } from "../pecuaria/consumo.js";
+import { prisma } from "../../db.js";
 
 // Item base de uma operação SERVICO (sem efeito de estoque) — usado nos
 // testes de validação de centro por item, que não precisam de produto.
@@ -58,6 +69,9 @@ beforeEach(() => {
   mocks.plano.mockResolvedValue({ metodo: "FIFO_AQUISICAO_V1", parcelas: [], valorTotal: new Prisma.Decimal(30), custoUnitario: new Prisma.Decimal(6) });
   mocks.movimentoEstoqueCreate.mockResolvedValue({ id: uid(900) });
   mocks.periodo.mockResolvedValue(null);
+  mocks.configuracaoEstoque.mockResolvedValue([{ modo: "POR_SITIO" }]);
+  mocks.movimentoEstoqueFindFirst.mockResolvedValue(null);
+  mocks.configuracao.mockResolvedValue({ modoFinanceiro: "CONTAS", bancosReferencia: [] });
   mocks.parceiro.mockResolvedValue(null);
   mocks.categoria.mockResolvedValue(null);
   mocks.centro.mockResolvedValue([]);
@@ -68,6 +82,43 @@ beforeEach(() => {
     ({ id: 99, itens: (data.itens as { create: unknown[] }).create.map((item, indice) => ({ id: 100 + indice, ...(item as object) })) }));
   mocks.operacaoFindUniqueOrThrow.mockImplementation(async () => ({ id: 99, itens: [], compromissos: [], transacoes: [], movimentosEstoque: [], documentos: [], parceiro: null }));
   mocks.auditoriaCreate.mockResolvedValue({});
+  mocks.transacaoCreate.mockResolvedValue({ id: uid(92) });
+});
+
+describe("parcela de entrada da operação em Gastos", () => {
+  const parcelas = [
+    { valor: 1000, dataVencimento: new Date("2026-10-10T00:00:00Z") },
+    { valor: 1000, dataVencimento: new Date("2026-11-10T00:00:00Z") },
+  ];
+  const operacao = {
+    ...baseServico, valorTotal: 3000, itens: [], parceiroId: uid(7),
+    financeiro: { condicao: "PARCIAL" as const, valorPago: 1000, bancoReferencia: "Banco Minas", parcelas },
+  };
+
+  beforeEach(() => {
+    mocks.configuracao.mockResolvedValue({ modoFinanceiro: "GASTOS", bancosReferencia: ["Banco Minas"] });
+    mocks.parceiro.mockResolvedValue({ id: uid(7), tipo: "FORNECEDOR", papeis: [{ papel: "PRESTADOR_SERVICO" }] });
+  });
+
+  it("vincula a entrada quitada à transação no mesmo lançamento e numera as parcelas futuras", async () => {
+    await criarOperacao(operacao, { origem: "direta" });
+    expect(mocks.transacaoCreate.mock.calls[0][0].data).toMatchObject({ operacaoId: 99, bancoReferencia: "Banco Minas", semMovimentoConta: true });
+    expect(mocks.transacaoCreate.mock.calls[0][0].data).not.toHaveProperty("movimentos");
+    expect(mocks.compromissoCreate.mock.calls.map(([{ data }]) => data)).toMatchObject([
+      { numeroParcela: 1, totalParcelas: 3, status: "LIQUIDADO", parcelaImediata: true, dataVencimento: baseServico.data,
+        liquidacoes: { create: { transacaoId: uid(92), valor: new Prisma.Decimal(1000) } } },
+      { numeroParcela: 2, totalParcelas: 3, dataVencimento: parcelas[0].dataVencimento, valorOriginal: new Prisma.Decimal(1000) },
+      { numeroParcela: 3, totalParcelas: 3, dataVencimento: parcelas[1].dataVencimento, valorOriginal: new Prisma.Decimal(1000) },
+    ]);
+  });
+
+  it("rejeita frações de centavo antes de gravar mesmo se a soma coincide", async () => {
+    await expect(criarOperacao({ ...operacao, financeiro: { ...operacao.financeiro, parcelas: [
+      { ...parcelas[0], valor: 1000.001 }, { ...parcelas[1], valor: 999.999 },
+    ] } })).rejects.toMatchObject({ code: "VALIDACAO", campo: "financeiro.parcelas.0.valor" });
+    expect(mocks.operacaoCreate).not.toHaveBeenCalled();
+    expect(mocks.compromissoCreate).not.toHaveBeenCalled();
+  });
 });
 
 describe("centro de custo efetivo do item — criarOperacao", () => {
@@ -310,5 +361,73 @@ describe("composição comercial da compra", () => {
   it("a rota alternativa financeira não pode reprecificar ajustes", async () => {
     await expect(criarOperacao({ ...baseServico, tipo: "AJUSTE_ESTOQUE", itens: [] })).rejects.toMatchObject({code:"VALIDACAO",campo:"tipo"});
     expect(mocks.operacaoCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe("estoque físico integrado às operações", () => {
+  it.each(["SANIDADE", "REPRODUCAO", "NUTRICAO"] as const)(
+    "compra no sítio A abastece %s no sítio B sem nova operação financeira",
+    async origem => {
+      mocks.configuracaoEstoque.mockResolvedValue([{ modo: "UNICO" }]);
+      const produto = { id: uid(42), unidade: "ML", ativo: true, rastrearPartidas: false, centrosCusto: [] };
+      mocks.produto.mockResolvedValue([produto]);
+      const quantidadeCompra = new Prisma.Decimal(50);
+      mocks.movimentoEstoqueCreate.mockResolvedValueOnce({ id: "compra" }).mockResolvedValueOnce({ id: "consumo" });
+      await criarOperacao({
+        ...baseServico, tipo: "COMPRA_ESTOQUE", propriedadeId: 1,
+        itens: [{ produtoId: produto.id, descricao: "Insumo", quantidade: 50, valorTotal: 300, unidade: "mL", estocavel: true }],
+      });
+      const [{ data: compra }] = mocks.movimentoEstoqueCreate.mock.calls[0];
+      expect(compra).toMatchObject({ produtoId: produto.id, propriedadeId: 1, tipo: "ENTRADA", quantidade: quantidadeCompra });
+      mocks.movimentoEstoqueFindMany.mockImplementation(async ({ where }) =>
+        where.estoqueUnico || where.propriedadeId === compra.propriedadeId ? [compra] : []);
+
+      const consumo = await prisma.$transaction(tx => consumirEstoqueTx(tx, {
+        produto, propriedadeId: 2, data: baseServico.data, quantidade: new Prisma.Decimal(5), origem,
+        campoQuantidade: "quantidade", observacao: "Consumo no sítio B", usuarioId: null,
+      }));
+
+      expect(consumo).toMatchObject({ movimentoEstoqueId: "consumo", valorProdutoAtribuido: new Prisma.Decimal(30) });
+      expect(mocks.movimentoEstoqueCreate.mock.calls[1][0].data).toMatchObject({
+        propriedadeId: 2, origem, tipo: "SAIDA", quantidade: new Prisma.Decimal(5), valorTotal: new Prisma.Decimal(30),
+      });
+      expect(mocks.operacaoCreate).toHaveBeenCalledOnce();
+      expect(mocks.transacaoCreate).not.toHaveBeenCalled();
+    },
+  );
+
+  it("reconhece a entrada em outro sítio para valorar uma venda no estoque único", async () => {
+    mocks.configuracaoEstoque.mockResolvedValue([{ modo: "UNICO" }]);
+    mocks.produto.mockResolvedValue([{ id: uid(42), unidade: "KG", ativo: true, rastrearPartidas: false, centrosCusto: [] }]);
+    mocks.movimentoEstoqueGroupBy.mockResolvedValue([{ produtoId: uid(42) }]);
+    await criarOperacao({
+      ...baseServico, tipo: "VENDA", propriedadeId: 2,
+      itens: [{ produtoId: uid(42), descricao: "Insumo comprado no sítio A", quantidade: 5, valorTotal: 70, unidade: "kg", estocavel: true }],
+    });
+
+    expect(mocks.movimentoEstoqueGroupBy).toHaveBeenCalledWith({ by: ["produtoId"], where: expect.objectContaining({
+      produtoId: { in: [uid(42)] },
+      AND: expect.arrayContaining([{ estoqueUnico: true }]),
+    }) });
+    expect(mocks.movimentoEstoqueCreate.mock.calls[0][0].data).toMatchObject({
+      propriedadeId: 2, tipo: "SAIDA", quantidade: new Prisma.Decimal(5), valorTotal: new Prisma.Decimal(30),
+    });
+  });
+
+  it("reserva a venda de produto de leite V5 ao fluxo com origens específicas em estoque único", async () => {
+    mocks.configuracaoEstoque.mockResolvedValue([{ modo: "UNICO" }]);
+    mocks.produto.mockResolvedValue([{ id: uid(42), unidade: "L", ativo: true, rastrearPartidas: false, centrosCusto: [] }]);
+    mocks.movimentoEstoqueFindFirst.mockResolvedValue({ produtoId: uid(42) });
+
+    await expect(criarOperacao({
+      ...baseServico, tipo: "VENDA", propriedadeId: 2,
+      itens: [{ produtoId: uid(42), descricao: "Leite V5", quantidade: 7, valorTotal: 14, unidade: "L", estocavel: true }],
+    })).rejects.toMatchObject({ code: "CONFLITO", campo: "itens.0.produtoId" });
+
+    expect(mocks.movimentoEstoqueFindFirst).toHaveBeenCalledWith({
+      where: { produtoId: { in: [uid(42)] }, metodoValorizacao: "LEITE_FIFO_V1" }, select: { produtoId: true },
+    });
+    expect(mocks.operacaoCreate).not.toHaveBeenCalled();
+    expect(mocks.movimentoEstoqueCreate).not.toHaveBeenCalled();
   });
 });

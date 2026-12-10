@@ -38,10 +38,11 @@ import { FormPesagem } from "../forms/FormPesagem";
 import { FormBaixa } from "../forms/FormBaixa";
 import { FormBaixaHistorica } from "../forms/FormBaixaHistorica";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
-import { Loader } from "../../../components/Loading";
-import { Button, ErrorBox, hoje, PageHeader, PaginaFinanceira, Pill } from "../../../financeiro/financeiro-ui";
+import { Button, ErrorBox, hoje, PageHeader, PaginaFinanceira, Pill, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
 import { navegarPara } from "../../../router";
+import { podeAcessarArea } from "../../../estoque/navegacao";
+import { linkOperacaoFinanceira } from "../../../financeiro/navegacao";
 import { PesoEGanho } from "../components/PesoEGanho";
 import { HistoricoBaixas } from "../components/HistoricoBaixas";
 import { QualidadeAnimalLeite } from "../leite/QualidadeAnimalLeite";
@@ -55,8 +56,11 @@ import { ControlesDocumentaisAnimal } from "../leite/ControlesDocumentaisAnimal"
 import { ReproducaoAnimal } from "../reproducao/Reproducao";
 import { StatusOperacionaisAnimal } from "../components/StatusOperacionaisAnimal";
 import { SinaisClinicosAnimal } from "../components/SinaisClinicosAnimal";
-import type { CarenciaAnimal } from "../sanidade/api";
+import { consultarCarencia, type CarenciaAnimal } from "../sanidade/api";
+import { obterReproducao } from "../reproducao/api";
 import { NutricaoAnimal } from "../nutricao/NutricaoAnimal";
+import { EsqueletoFicha, EsqueletoFichaCorpo } from "../../../components/Esqueleto";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const ABAS_FICHA = [["geral", "Geral"], ["producao", "Produção"], ["reproducao", "Reprodução"], ["sanidade", "Sanidade"], ["nutricao", "Nutrição"], ["bezerreiro", "Bezerreiro"], ["alertas", "Alertas"]] as const;
 const ICONES_FICHA = {geral: IdCard, producao: Milk, reproducao: GitBranch, sanidade: HeartPulse, nutricao: Leaf, bezerreiro: Baby, alertas: TriangleAlert, cadastro: IdCard};
@@ -81,6 +85,11 @@ function LadoFiliacao({ lado, vazio }: { lado: AnimalFicha["filiacao"]["mae"]; v
 
 /** Nome do lote como link para a página do lote — usado no cabeçalho e no histórico de localização.
  *  Nenhuma das duas linhas onde aparece tem `onClick` no `<tr>`/container, então não precisa de stopPropagation. */
+function LinkOperacao({ id, numero }: { id: string; numero: number }) {
+  if (!podeAcessarArea("financeiro")) return <>Operação #{numero}</>;
+  return <button type="button" onClick={() => navegarPara(linkOperacaoFinanceira(id))} className="break-words font-semibold text-mast hover:underline">Operação #{numero}</button>;
+}
+
 function LinkLote({ id, nome }: { id: string; nome: string }) {
   return <button type="button" onClick={() => navegarPara(linkFichaLote(id))} className="break-words font-semibold text-mast hover:underline">{nome}</button>;
 }
@@ -89,13 +98,17 @@ function LinkLote({ id, nome }: { id: string; nome: string }) {
 
 export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = "Animais" }: { id: string; onVoltar: () => void; podeLancar?: boolean; rotuloVoltar?: string }) {
   const [situacaoReprodutiva, setSituacaoReprodutiva] = useState<string | null>(null);
-  const visualHistorico = useVisualizacaoConsulta("visualHistoricoAnimal", "rebanho");
+  const visualHistorico = useVisualizacaoConsulta("visualHistoricoAnimal", "rebanho", "visual");
   const [carenciaResumo, setCarenciaResumo] = useState<CarenciaAnimal | null>(null);
   useEffect(() => { setSituacaoReprodutiva(null); setCarenciaResumo(null); }, [id]);
   const [identificandoCria,setIdentificandoCria]=useState(false);
   const sitioDaUrl = () => { const valor = Number(new URLSearchParams(window.location.search).get("sitio")); return Number.isSafeInteger(valor) && valor > 0 ? valor : undefined; };
   const [sitioConsulta, setSitioConsulta] = useState(sitioDaUrl);
   const [secaoAtiva, setSecaoAtiva] = useState(secaoDaUrl);
+  // Abas que não alimentam o cabeçalho só consultam o servidor depois de abertas uma vez.
+  const [abasAbertas, setAbasAbertas] = useState(() => new Set<string>([secaoAtiva]));
+  useEffect(() => { setAbasAbertas(atual => atual.has(secaoAtiva) ? atual : new Set(atual).add(secaoAtiva)); }, [secaoAtiva]);
+  useEffect(() => { setAbasAbertas(new Set([secaoAtiva])); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const selecionarSecao = (secao: string) => {
     const destino = destinoGeral(secao);
     setSecaoAtiva(["cadastro", "identificacao-genetica", "peso", "historico"].includes(destino) ? "geral" : secao);
@@ -242,14 +255,40 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
   // A mesma localização e o mesmo sítio explícito alimentam o indicador e a consulta completa.
   const localizacaoAtual = animal?.historicoLocalizacoes.find((l) => l.ate == null) ?? animal?.historicoLocalizacoes[0] ?? null;
   const propriedadeAlertas = sitioConsulta ?? localizacaoAtual?.propriedade?.id;
+  // O cabeçalho consulta só os resumos; as abas carregam o resto quando abertas.
+  const sitioResumo = sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null;
+  useEffect(() => {
+    if (!animal || animal.id !== id) return;
+    let vivo = true;
+    consultarCarencia(animal.id).then(c => { if (vivo) setCarenciaResumo(c); }).catch(() => { if (vivo) setCarenciaResumo(null); });
+    if (animal.sexo === "F") obterReproducao(animal.id, sitioResumo ?? undefined)
+      .then(p => { if (vivo) setSituacaoReprodutiva(p.animais.find(a => a.animalId === animal.id)?.situacao ?? null); })
+      .catch(() => { if (vivo) setSituacaoReprodutiva(null); });
+    return () => { vivo = false; };
+  }, [animal, id, sitioResumo, refreshToken]);
   const totalAlertas = useResumoAlertasAnimal(animal?.id === id ? animal.id : undefined, propriedadeAlertas, refreshToken);
+
+  // Enquanto a ficha chega, o esqueleto tem a mesma silhueta (trilha, cabeçalho, abas e
+  // corpo): a troca pelo conteúdo não pula a tela.
+  if (!animal && !indisponivel && !erro) return <PaginaFinanceira>
+    <nav aria-label="Navegação" className="pec-breadcrumb">{rotuloVoltar !== "Rebanho" && <><button type="button" onClick={() => navegarPara("/pecuaria/rebanho")}>Rebanho</button><span aria-hidden="true">/</span></>}<button type="button" onClick={onVoltar}>{rotuloVoltar}</button><span aria-hidden="true">/</span><Skeleton className="inline-block h-4 w-16 align-middle" /></nav>
+    <article className="pec-ficha ficha-v4 ficha-animal-geral" role="status" aria-live="polite" aria-busy="true" aria-label="Carregando animal">
+      <span className="sr-only">Carregando animal…</span>
+      <div className="ficha-animal-cabecalho" aria-hidden="true">
+        <img className="ficha-animal-ilustracao" src="/images/pecuaria/vaca.png" width={72} height={72} alt="" />
+        <div className="ficha-animal-identidade"><Skeleton className="h-6 w-56 max-w-full" /><div className="mt-2 flex flex-wrap gap-2"><Skeleton className="h-6 w-16 rounded-full" /><Skeleton className="h-6 w-14 rounded-full" /><Skeleton className="h-6 w-20 rounded-full" /></div></div>
+      </div>
+      <div aria-hidden="true" className="flex gap-5 overflow-hidden border-b border-border py-3">{[16, 20, 22, 18, 18, 16].map((l, i) => <Skeleton key={i} className="h-4 shrink-0" style={{ width: l * 4 }} />)}</div>
+      <div aria-hidden="true" className="mt-4"><EsqueletoFichaCorpo campos={8} /></div>
+    </article>
+  </PaginaFinanceira>;
 
   if (!animal) return <PaginaFinanceira><nav aria-label="Navegação" className="pec-breadcrumb"><button type="button" onClick={onVoltar}>{rotuloVoltar}</button></nav><PageHeader titulo="Animal" /><div className="rebanho-carregamento">
     {indisponivel ? <section className="mt-6 space-y-3 rounded-xl border border-border bg-card p-5" aria-labelledby="animal-indisponivel">
       <h1 id="animal-indisponivel" className="text-xl font-semibold">{getPropriedadeAtiva() == null ? "Animal não encontrado" : "Animal não disponível no sítio selecionado"}</h1>
-      <p className="text-ink-3">{getPropriedadeAtiva() == null ? "Volte à lista para localizar um animal disponível." : "Confira o sítio no seletor lateral ou volte à lista de animais deste sítio."}</p>
+      <p className="text-ink-3">{getPropriedadeAtiva() == null ? "Volte à lista para localizar um animal disponível." : "Confira o sítio no seletor de sítio ou volte à lista de animais deste sítio."}</p>
       <Button secondary onClick={onVoltar}><ArrowLeft size={17} aria-hidden="true"/>Voltar para {rotuloVoltar.toLocaleLowerCase("pt-BR")}</Button>
-    </section> : <><Button secondary onClick={onVoltar} className="mt-6"><ArrowLeft size={17} aria-hidden="true"/>Voltar para {rotuloVoltar.toLocaleLowerCase("pt-BR")}</Button><ErrorBox erro={erro}/>{!erro && <Loader label="Carregando animal"/>}</>}
+    </section> : <><ErrorBox erro={erro}/>{!erro && <EsqueletoFicha label="Carregando animal" campos={8} />}</>}
   </div></PaginaFinanceira>;
 
   const ativo = animal.situacao === "ATIVO";
@@ -333,14 +372,18 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
     <SubTabs ariaLabel="Seções da ficha" tabs={ABAS_FICHA.filter(([ancora]) => (ancora !== "bezerreiro" || !!bezerreiro.dados?.temHistorico) && (!["reproducao", "producao"].includes(ancora) || animal.sexo === "F")).map(([id, label]) => ({ id, label, icon: ICONES_FICHA[id] }))} active={secaoAtiva} onSelect={selecionarSecao} idDaAba={aba => `aba-${aba}`} idDoPainel={aba => `ficha-painel-${aba}`} />
     {secaoAtiva === "bezerreiro" && !bezerreiro.dados && <div className="p-5" role={bezerreiro.erro ? "alert" : "status"}>{bezerreiro.erro || "Consultando acompanhamento do bezerreiro…"}{bezerreiro.erro && <Button secondary onClick={bezerreiro.tentar}>Tentar novamente</Button>}</div>}
     {bezerreiro.dados?.temHistorico && sitioBezerreiro != null && <section id="ficha-painel-bezerreiro" role="tabpanel" aria-labelledby="aba-bezerreiro" hidden={secaoAtiva !== "bezerreiro"}>{<AcompanhamentoBezerreiro animalId={animal.id} sitio={sitioBezerreiro} podeLancar={podeLancar} revisao={refreshToken} embutido dadosIniciais={bezerreiro.dados}/>}</section>}
-    <section id="ficha-painel-alertas" role="tabpanel" aria-labelledby="aba-alertas" hidden={secaoAtiva !== "alertas"}><AlertasAnimal animalId={animal.id} propriedadeId={propriedadeAlertas} podeLancar={podeLancar} revisao={refreshToken}/></section>
+    <section id="ficha-painel-alertas" role="tabpanel" aria-labelledby="aba-alertas" hidden={secaoAtiva !== "alertas"}>{abasAbertas.has("alertas") && <AlertasAnimal animalId={animal.id} propriedadeId={propriedadeAlertas} podeLancar={podeLancar} revisao={refreshToken}/>}</section>
     <div id="ficha-painel-geral" role="tabpanel" aria-labelledby="aba-geral" hidden={secaoAtiva !== "geral"} className="ficha-geral">
       <SecaoGeralAnimal id="cadastro" icon={IdCard} titulo="Identificação" acao={podeLancar && ativo ? <Button secondary onClick={() => setEditandoDados(true)}>Editar dados</Button> : undefined}>
         <dl className="grid gap-4 sm:grid-cols-2">
           <DadoFicha icon={Nfc} rotulo="Brinco eletrônico">{animal.brincoEletronico ?? "—"}</DadoFicha>
           <DadoFicha icon={Hash} rotulo="SISBOV">{animal.sisbov ?? "—"}</DadoFicha>
           <DadoFicha icon={animal.sexo === "F" ? Venus : Mars} rotulo="Sexo">{animal.sexo === "F" ? "Fêmea" : "Macho"}</DadoFicha>
-          <DadoFicha icon={Home} rotulo="Origem">{animal.origem === "NASCIDO" ? "Nascido na propriedade" : "Comprado"}</DadoFicha>
+          <DadoFicha icon={Home} rotulo="Origem">{animal.origem === "NASCIDO" ? "Nascido na propriedade" : animal.aquisicao && podeAcessarArea("financeiro")
+            // Com vínculo à compra, "Comprado" abre a operação exata; sem acesso ao Financeiro, fica o texto.
+            ? <><button type="button" onClick={() => navegarPara(linkOperacaoFinanceira(animal.aquisicao!.operacaoId))} className="break-words font-semibold text-mast hover:underline" aria-label={`Comprado · abrir a operação #${animal.aquisicao.numero}`}>Comprado</button>{animal.aquisicao.status === "CANCELADA" ? " (compra cancelada)" : ""}</>
+            : <>Comprado{animal.aquisicao?.status === "CANCELADA" ? " (compra cancelada)" : ""}</>}</DadoFicha>
+          {animal.devolucao && <DadoFicha icon={ArchiveX} rotulo="Devolvido na"><LinkOperacao id={animal.devolucao.operacaoId} numero={animal.devolucao.numero} /></DadoFicha>}
           <DadoFicha icon={CalendarDays} rotulo="Nascimento">{formatarDataBR(animal.dataNascimento)}{animal.nascimentoEstimado ? " (estimado)" : ""}</DadoFicha>
           <DadoFicha icon={CalendarDays} rotulo={animal.idadeNaBaixa ? "Idade na baixa" : "Idade"}>{formatarIdade(animal.idadeMeses)}</DadoFicha>
           <DadoFicha icon={LogIn} rotulo="Entrada">{formatarDataBR(animal.dataEntrada)}</DadoFicha>
@@ -366,15 +409,24 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
           <div><dt className="text-sm text-ink-3">Mãe</dt><dd className="mt-1 text-sm"><LadoFiliacao lado={animal.filiacao.mae} vazio="Não informada" /></dd></div>
           <div><dt className="text-sm text-ink-3">Pai</dt><dd className="mt-1 text-sm"><LadoFiliacao lado={animal.filiacao.pai} vazio="Não informado" /></dd></div>
         </dl>
+        {animal.maternidadeRegistrada && <p className="mt-3 text-sm">
+          {animal.maternidadeRegistrada.declarado ? "Maternidade informada" : "Matriz que pariu"} ·{" "}
+          <button type="button" className="font-semibold text-mast underline" onClick={() => {
+            const { matriz, registroId } = animal.maternidadeRegistrada!;
+            const url = new URL(linkFichaAnimal(matriz.id), location.origin);
+            url.searchParams.set("fatoId", registroId);
+            navegarPara(url.pathname + url.search + "#reproducao");
+          }}>{animal.maternidadeRegistrada.matriz.brinco} {animal.maternidadeRegistrada.matriz.nome}</button>
+        </p>}
         {erroFilhos && <p role="alert">{erroFilhos}</p>}
         {animal.filhosCount > 0 && !filhos && !erroFilhos && <p role="status">Consultando filhos…</p>}
         {animal.filhosCount === 0 && <p className="mt-4 text-sm text-ink-3">Nenhum filho registrado.</p>}
         {filhos && filhos.length > 0 && <div className="mt-5 border-t border-border pt-4">
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-ink-3">Filhos ({filhos.length})</h3>
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-ink-3">{filhos.some(f => f.relacao) ? "Filhos e crias" : "Filhos"} ({filhos.length})</h3>
           <ul className="mt-3 space-y-2 text-sm">
             {filhos.map((f) => <li key={f.id} className="flex flex-wrap items-center justify-between gap-2">
               <button type="button" onClick={() => navegarPara(linkFichaAnimal(f.id))} className="break-words font-semibold text-mast hover:underline">{f.brinco}{f.nome ? ` — ${f.nome}` : ""}</button>
-              <span className="text-sm text-ink-3">{f.sexo === "F" ? "Fêmea" : "Macho"} · {formatarDataBR(f.dataNascimento)} · {rotuloSituacao(f.situacao)}</span>
+              <span className="text-sm text-ink-3">{f.sexo === "F" ? "Fêmea" : "Macho"} · {formatarDataBR(f.dataNascimento)} · {rotuloSituacao(f.situacao)}{f.relacao === "MATRIZ_QUE_PARIU" && " · vínculo com o parto"}</span>
             </li>)}
           </ul>
         </div>}
@@ -417,29 +469,34 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
         </div>
         {animal.historicoCategoriasManuais.length > 0 && <>
           <h3 className="mt-5 text-sm font-semibold uppercase tracking-wider text-ink-3">Trocas manuais</h3>
-          <div className="mt-2 overflow-x-auto"><table className="w-full text-left text-sm consulta-tabela"><thead className="text-ink-3"><tr><th className="py-1 pr-3 font-semibold">Período</th><th className="py-1 pr-3 font-semibold">Categoria</th><th className="py-1 pr-3 font-semibold">Motivo</th><th className="py-1 pr-3 font-semibold">Motivo do encerramento</th></tr></thead><tbody className="divide-y divide-border">{animal.historicoCategoriasManuais.map((h) => <tr key={h.id}><td className="py-1.5 pr-3 whitespace-nowrap">{formatarDataBR(h.desde)} – {h.ate ? formatarDataBR(h.ate) : "atual"}</td><td className="py-1.5 pr-3">{h.categoria.nome}</td><td className="py-1.5 pr-3 break-words">{h.motivo}</td><td className="py-1.5 pr-3 break-words">{h.motivoEncerramento ?? "—"}</td></tr>)}</tbody></table></div>
+          <div className="mt-2 overflow-x-auto"><TabelaFinanceira compacta rotulo="Histórico de categorias manuais" itens={animal.historicoCategoriasManuais} chaveDe={(h) => h.id} colunas={[
+  { chave: "periodo", titulo: "Período", principal: true, celula: (h) => <>{formatarDataBR(h.desde)} – {h.ate ? formatarDataBR(h.ate) : "atual"}</> },
+  { chave: "categoria", titulo: "Categoria", celula: (h) => <>{h.categoria.nome}</> },
+  { chave: "motivo", titulo: "Motivo", celula: (h) => <>{h.motivo}</> },
+  { chave: "motivodoence", titulo: "Motivo do encerramento", celula: (h) => <>{h.motivoEncerramento ?? "—"}</> },
+]} /></div>
         </>}
       </section>{podeLancar && ativo && <div className="flex flex-wrap gap-2"><Button onClick={() => {setCategoriaDetalhe(false);setAlterandoCategoria(true);}}>Alterar categoria</Button>{animal.categoriaOrigem === "MANUAL" && <Button secondary onClick={() => {setCategoriaDetalhe(false);setVoltandoAutomatico(true);}}>Voltar ao automático</Button>}</div>}</DialogContent></Dialog>
 <Dialog open={historicosDetalhe} onOpenChange={setHistoricosDetalhe}><DialogContent className="ficha-dialogo max-w-5xl" aria-describedby={undefined}><DialogHeader><DialogTitle>Histórico de movimentações</DialogTitle></DialogHeader>
-  <HistoricoMovimentacoes visualizacao="tabela" carregar={carregarMovimentacoes} mostrarDirecao podeLancar={podeLancar} recarregarToken={refreshToken} onAbrir={mov => setMovimentacaoAbertaId(mov.id)} onMudou={() => { void carregar(); }}/>
+  <HistoricoMovimentacoes carregar={carregarMovimentacoes} mostrarDirecao podeLancar={podeLancar} recarregarToken={refreshToken} onAbrir={mov => setMovimentacaoAbertaId(mov.id)} onMudou={() => { void carregar(); }}/>
 </DialogContent></Dialog>
 <Dialog open={baixasDetalhe} onOpenChange={setBaixasDetalhe}><DialogContent className="ficha-dialogo max-w-5xl" aria-describedby={undefined}><DialogHeader><DialogTitle>Baixa e autoria</DialogTitle></DialogHeader>
   <HistoricoBaixas historicoBaixas={animal.historicoBaixas} onRevisar={podeLancar ? baixa => { setBaixasDetalhe(false); setBaixaHistorica({ baixa }); } : undefined}/>
 </DialogContent></Dialog>
 <Dialog open={manejoDetalhe} onOpenChange={setManejoDetalhe}><DialogContent className="ficha-dialogo max-w-4xl" aria-describedby={undefined}><DialogHeader><DialogTitle>Desmama e castração</DialogTitle></DialogHeader><ManejoAnimal animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} localizacoes={animal.historicoLocalizacoes} baixaData={animal.baixa?.data ?? null} podeLancar={podeLancar} onSalvo={() => { void carregar(); }}/></DialogContent></Dialog>
       {animal.sexo === "F" && <section id="ficha-painel-producao" role="tabpanel" aria-labelledby="aba-producao" hidden={secaoAtiva !== "producao"}>
-        <div id="producao-leite">
+        {abasAbertas.has("producao") && <div id="producao-leite">
           <HistoricoProdutivoLeite animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} recarregarToken={refreshToken} lactacao={{ propriedadeId: sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null, podeLancar, onMudou: () => { void carregar(); } }} />
-        </div>
+        </div>}
         {secaoAtiva === "producao" && <QualidadeAnimalLeite key={animal.id} animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} recarregarToken={refreshToken} />}
         {secaoAtiva === "producao" && <ControlesDocumentaisAnimal key={`documentos-${animal.id}`} animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} recarregarToken={refreshToken} />}
       </section>}
-      {animal.sexo==="F"&&<section id="ficha-painel-reproducao" role="tabpanel" aria-labelledby="aba-reproducao" hidden={secaoAtiva !== "reproducao"} className="scroll-mt-6"><ReproducaoAnimal animalId={animal.id} propriedadeId={sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null} podeLancar={podeLancar} recarregarToken={refreshToken} onSituacao={setSituacaoReprodutiva} onMudou={() => { void carregar(); }} /></section>}
+      {animal.sexo==="F"&&<section id="ficha-painel-reproducao" role="tabpanel" aria-labelledby="aba-reproducao" hidden={secaoAtiva !== "reproducao"} className="scroll-mt-6">{abasAbertas.has("reproducao") && <ReproducaoAnimal animalId={animal.id} propriedadeId={sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null} podeLancar={podeLancar} recarregarToken={refreshToken} onMudou={() => { void carregar(); }} />}</section>}
       <section id="ficha-painel-sanidade" role="tabpanel" aria-labelledby="aba-sanidade" hidden={secaoAtiva !== "sanidade"} className="scroll-mt-6">
-      <SanidadeAnimal onCarencia={setCarenciaResumo} animalId={animal.id} propriedadeId={sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null} podeLancar={podeLancar} recarregarToken={refreshToken} onMudou={() => { void carregar(); }} />
+      {abasAbertas.has("sanidade") && <SanidadeAnimal animalId={animal.id} propriedadeId={sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null} podeLancar={podeLancar} recarregarToken={refreshToken} onMudou={() => { void carregar(); }} />}
       </section>
       <section id="ficha-painel-nutricao" role="tabpanel" aria-labelledby="aba-nutricao" hidden={secaoAtiva !== "nutricao"} className="scroll-mt-6">
-      <NutricaoAnimal animalId={animal.id} recarregarToken={refreshToken} />
+      {abasAbertas.has("nutricao") && <NutricaoAnimal animalId={animal.id} recarregarToken={refreshToken} />}
 
       </section>
     {identificandoCria && <IdentificarCria animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id??null} nomeInicial={animal.nome} onFechar={()=>setIdentificandoCria(false)} onSalvo={()=>{setIdentificandoCria(false);void carregar();}} />}
@@ -464,9 +521,9 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
     {estornandoBaixa && <ModalMotivo titulo="Estornar baixa" eyebrow={`Animal ${animal.brinco}`} labelManter="Manter baixa" labelConfirmar="Confirmar estorno" confirmando={emAcao} erro={erroAcao} onFechar={() => setEstornandoBaixa(false)} onConfirmar={(motivo) => { void executar(() => estornarBaixaAnimal(animal.id, { motivo }), () => setEstornandoBaixa(false)); }} />}
     {excluindoCadastro && <ModalMotivo titulo="Excluir cadastro" eyebrow={`Animal ${animal.brinco}`} impacto={<p>O animal receberá uma baixa do tipo "Cadastro indevido" e deixará de contar como ativo. Esta ação pode ser estornada depois, reabrindo o cadastro.</p>} labelManter="Manter cadastro" labelConfirmar="Excluir cadastro" confirmando={emAcao} erro={erroAcao} onFechar={() => setExcluindoCadastro(false)} onConfirmar={(motivo) => { void executar(() => darBaixaAnimal(animal.id, { data: hoje(), tipo: "CADASTRO_INDEVIDO", motivoId: null, observacao: motivo }), () => setExcluindoCadastro(false)); }} />}
 
-    <ConfirmDialog open={desfazendoLocalizacao} title="Desfazer última movimentação?" message={<>{erroAcao && <p className="mb-2 text-red-700">{erroAcao}</p>}<p>A localização atual será removida e a anterior será reaberta.</p></>} confirmLabel="Desfazer movimentação" cancelLabel="Manter" tone="danger" processando={emAcao} onCancel={() => setDesfazendoLocalizacao(false)} onConfirm={() => { void executar(() => desfazerLocalizacaoAnimal(animal.id), () => setDesfazendoLocalizacao(false)); }} />
-    <ConfirmDialog open={desfazendoDestino} title="Desfazer última mudança de finalidade?" message={<>{erroAcao && <p className="mb-2 text-red-700">{erroAcao}</p>}<p>A finalidade atual será removida e a anterior será reaberta.</p></>} confirmLabel="Desfazer mudança" cancelLabel="Manter" tone="danger" processando={emAcao} onCancel={() => setDesfazendoDestino(false)} onConfirm={() => { void executar(() => desfazerDestinoAnimal(animal.id), () => setDesfazendoDestino(false)); }} />
-    <ConfirmDialog open={!!excluindoPesagem} title="Excluir pesagem?" message={<>{erroAcao && <p className="mb-2 text-red-700">{erroAcao}</p>}<p>Esta pesagem será removida permanentemente do histórico do animal.</p></>} confirmLabel="Excluir pesagem" cancelLabel="Manter" tone="danger" processando={emAcao} onCancel={() => setExcluindoPesagem(null)} onConfirm={() => { void excluirPesagemConfirmada(); }} />
+    <ConfirmDialog open={desfazendoLocalizacao} title="Desfazer última movimentação?" message={<>{erroAcao && <p className="mb-2 text-destructive">{erroAcao}</p>}<p>A localização atual será removida e a anterior será reaberta.</p></>} confirmLabel="Desfazer movimentação" cancelLabel="Manter" tone="danger" processando={emAcao} onCancel={() => setDesfazendoLocalizacao(false)} onConfirm={() => { void executar(() => desfazerLocalizacaoAnimal(animal.id), () => setDesfazendoLocalizacao(false)); }} />
+    <ConfirmDialog open={desfazendoDestino} title="Desfazer última mudança de finalidade?" message={<>{erroAcao && <p className="mb-2 text-destructive">{erroAcao}</p>}<p>A finalidade atual será removida e a anterior será reaberta.</p></>} confirmLabel="Desfazer mudança" cancelLabel="Manter" tone="danger" processando={emAcao} onCancel={() => setDesfazendoDestino(false)} onConfirm={() => { void executar(() => desfazerDestinoAnimal(animal.id), () => setDesfazendoDestino(false)); }} />
+    <ConfirmDialog open={!!excluindoPesagem} title="Excluir pesagem?" message={<>{erroAcao && <p className="mb-2 text-destructive">{erroAcao}</p>}<p>Esta pesagem será removida permanentemente do histórico do animal.</p></>} confirmLabel="Excluir pesagem" cancelLabel="Manter" tone="danger" processando={emAcao} onCancel={() => setExcluindoPesagem(null)} onConfirm={() => { void excluirPesagemConfirmada(); }} />
 
     {movimentacaoAbertaId && <DetalheMovimentacao id={movimentacaoAbertaId} podeLancar={podeLancar} onFechar={() => setMovimentacaoAbertaId(null)} onMudou={() => { void carregar(); }} />}
 

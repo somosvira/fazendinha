@@ -1,8 +1,6 @@
-import { AjudaCampo } from "../../../components/Dica";
-import { AlternarVisualizacaoConsulta, useVisualizacaoConsulta } from "../../../components/VisualizacaoConsulta";
+import { LembretesAutomaticos } from "./LembretesAutomaticos";
 import { Button } from "../../../components/ui/button";
 import { LinkReproducao } from "./ConsultaReproducaoUI";
-import { CalendarioAgenda } from "./CalendarioAgenda";
 import { useFiltrosTabelaLocal } from "@/financeiro/useFiltrosTabelaLocal";
 import { BuscaLista } from "@/components/BuscaLista";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
@@ -19,6 +17,9 @@ import { Paginacao } from "../ui";
 import { obterSugestoesVisita, type SugestoesVisita } from "./visitas-api";
 import { dataValida } from "./periodo-consulta";
 import { navegarPara } from "../../../router";
+import { EsqueletoTabela } from "../../../components/Esqueleto";
+import { ICONES_TABELA } from "../../../components/iconesTabela";
+import { CalendarioAgenda } from "./CalendarioAgenda";
 const origens: Record<string, string> = {
   DIAGNOSTICO_PENDENTE: "Diagnóstico pendente",
   TENTATIVA: "Diagnóstico pendente",
@@ -42,7 +43,7 @@ export function AcompanhamentoReprodutivo({
   propriedadeId?: number;
   podeLancar?: boolean;
 }) {
-  const visual = useVisualizacaoConsulta("visualAgendaReproducao", "reproducao");
+  const [diaAgenda, setDiaAgenda] = useState(() => new URLSearchParams(window.location.search).get("agendaDia") ?? "");
   const [dados, setDados] = useState<SugestoesVisita | null>(null),
     [erro, setErro] = useState<string | null>(null),
     [carregando, setCarregando] = useState(true);
@@ -90,9 +91,10 @@ export function AcompanhamentoReprodutivo({
   }, [atualizacao, propriedadeId, revisao]);
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
-    ["agendaInicio", "agendaFim", "agendaOrdem", "agendaPagina"].forEach((k) =>
+    ["agendaInicio", "agendaFim", "agendaOrdem", "agendaPagina", "agendaDia"].forEach((k) =>
       p.delete(k),
     );
+    if (diaAgenda) p.set("agendaDia", diaAgenda);
     if (!crescente) p.set("agendaOrdem", "desc");
     if (pagina > 1) p.set("agendaPagina", String(pagina));
     if (inicio) p.set("agendaInicio", inicio);
@@ -102,10 +104,11 @@ export function AcompanhamentoReprodutivo({
       "",
       `${window.location.pathname}?${p}${window.location.hash}`,
     );
-  }, [inicio, fim, crescente, pagina]);
+  }, [inicio, fim, crescente, pagina, diaAgenda]);
   useEffect(() => {
     const restaurar = () => {
       const p = new URLSearchParams(window.location.search);
+      setDiaAgenda(p.get("agendaDia") ?? "");
       setInicio(p.get("agendaInicio") ?? "");
       setFim(p.get("agendaFim") ?? "");
       setPagina(Math.max(1, Math.floor(Number(p.get("agendaPagina")) || 1)));
@@ -132,7 +135,7 @@ export function AcompanhamentoReprodutivo({
     {chave:"origem",rotulo:"Origem",tipo:"opcoes",obter:r=>r.origem,opcoes:Object.entries(origens).map(([valor,texto])=>({valor,texto}))},
     {chave:"situacao",rotulo:"Situação",tipo:"opcoes",obter:r=>r.status,opcoes:Object.entries(situacoes).map(([valor,texto])=>({valor,texto}))},
   ],()=>setPagina(1));
-  const retornos = consulta.filtrar(dados?.retornos ?? []).filter(r=>{const a=animais.find(a=>a.animalId===r.animalId);return `${a?.brinco??""} ${a?.nome??""}`.toLocaleLowerCase("pt-BR").includes(busca.toLocaleLowerCase("pt-BR"));})
+  const retornosPeriodo = consulta.filtrar(dados?.retornos ?? []).filter(r=>{const a=animais.find(a=>a.animalId===r.animalId);return `${a?.brinco??""} ${a?.nome??""}`.toLocaleLowerCase("pt-BR").includes(busca.toLocaleLowerCase("pt-BR"));})
     .filter(
       (r) =>
         !invalido &&
@@ -152,7 +155,9 @@ export function AcompanhamentoReprodutivo({
         )
       );
     });
-  const totalPaginas = Math.max(1, Math.ceil(retornos.length / 10)),
+  const retornos = diaAgenda ? retornosPeriodo.filter(r => referenciaRetorno(r)?.slice(0, 10) === diaAgenda) : retornosPeriodo;
+  const totalLista = retornos.length;
+  const totalPaginas = Math.max(1, Math.ceil(totalLista / 10)),
     atual = Math.min(pagina, totalPaginas);
   function destino(r: NonNullable<SugestoesVisita["retornos"]>[number]) {
     const retorno = new URL(window.location.href);
@@ -167,7 +172,7 @@ export function AcompanhamentoReprodutivo({
   return (
     <Panel className="repro-agenda-superficie">
 
-      <div className="p-4 space-y-4">
+      <div className="p-4 space-y-4 max-sm:p-3 max-sm:space-y-3">
 
         <BarraConsulta campos={consulta.campos} edicaoFiltros={consulta.edicao} criterios={consulta.criterios}>
           <BuscaLista rotulo="Buscar animal na agenda" placeholder="Brinco ou nome" valor={busca} onChange={v=>{setBusca(v);setPagina(1);}}/>
@@ -219,14 +224,15 @@ export function AcompanhamentoReprodutivo({
             Tentar novamente
           </Button>
         )}
-        {carregando && <p role="status">Carregando acompanhamento…</p>}
+        {carregando && <EsqueletoTabela label="Carregando acompanhamento" />}
         {!carregando && !erro && dados && (
           <>
-            <div className="repro-consulta-titulo"><div><h2>Próximas atividades <AjudaCampo rotulo="Ajuda sobre a agenda reprodutiva" texto="Datas registradas e ações pendentes. Registros sem previsão ficam ao final; ausência de diagnóstico não significa resultado negativo."/> <span>{retornos.length} acompanhamentos</span></h2><p>Datas registradas, sem presumir resultado clínico.</p></div><AlternarVisualizacaoConsulta {...visual} visual="Calendário" rotulo="Visualização da agenda reprodutiva"/></div>
-            {visual.modo === "visual" ? <div className="repro-agenda-grade"><section aria-label="Lista de próximas atividades"><ol className="repro-agenda-lista">{retornos.slice((atual - 1) * 10, atual * 10).map(r => {
-              const a = animais.find(a => a.animalId === r.animalId);
-              return <li key={`${r.animalId}:${r.origem}:${r.origemId}`}><time>{r.status === "PREVISAO_PENDENTE" ? "Previsão a definir" : r.data ? r.origem === "TAREFA_IATF" ? horarioIatf(r.data, r.precisaoTemporal) : dataBR(r.data) : "Sem data informada"}</time><div><h3>{origens[r.origem] ?? "Acompanhamento"}</h3><p>{a ? `${a.brinco ?? "Sem brinco"}${a.nome ? ` · ${a.nome}` : ""}` : "Animal não identificado"}</p><Pill tone={r.status === "ATRASADO" ? "red" : "amber"}>{situacoes[r.status] ?? "A conferir"}</Pill></div><LinkReproducao botao href={destino(r)} sitio={propriedadeId}>Ver ação</LinkReproducao></li>;
-            })}</ol></section><CalendarioAgenda itens={retornos} dataDe={referenciaRetorno} chaveDe={r => `${r.animalId}:${r.origem}:${r.origemId}`} render={r => <div><strong>{origens[r.origem] ?? "Acompanhamento"}</strong><p>{animais.find(a => a.animalId === r.animalId)?.brinco ?? "Animal não identificado"}</p><LinkReproducao botao href={destino(r)} sitio={propriedadeId}>Abrir origem</LinkReproducao></div>}/></div> : <TabelaFinanceira visualizacao="tabela" filtrosColunas={consulta.colunas}
+            {propriedadeId != null && <LembretesAutomaticos propriedadeId={propriedadeId} data={diaAgenda || hoje()} />}
+            <div className="repro-consulta-titulo"><div><h2>Próximas atividades  <span>{retornos.length} acompanhamentos</span></h2></div></div>
+            {/* Calendário do mês ao lado da lista: escolher um dia filtra a tabela (a #421 mantém calendários). */}
+            <div className="repro-agenda-grade"><section aria-label="Lista de próximas atividades" className="min-w-0 max-sm:-mx-3">
+            {diaAgenda && <div className="mb-4 flex flex-wrap items-center gap-3"><strong>{dataBR(diaAgenda)}</strong><Button variant="outline" onClick={() => { setDiaAgenda(""); setPagina(1); }}>Ver todos os dias</Button></div>}
+            {<TabelaFinanceira icone={ICONES_TABELA.agenda} filtrosColunas={consulta.colunas}
               rotulo="Agenda reprodutiva"
               itens={retornos.slice((atual - 1) * 10, atual * 10)}
               chaveDe={(r) => `${r.animalId}:${r.origem}:${r.origemId}`}
@@ -234,6 +240,7 @@ export function AcompanhamentoReprodutivo({
                 {
                   chave: "data",
                   titulo: "Data prevista",
+                  resumo: true,
                   larguraMinima: 150,
                   celula: (r) =>
                     r.status === "PREVISAO_PENDENTE"
@@ -256,12 +263,14 @@ export function AcompanhamentoReprodutivo({
                 {
                   chave: "acao",
                   titulo: "Acompanhamento",
+                  resumo: true,
                   larguraFlexivel: true,
                   celula: (r) => origens[r.origem] ?? "Acompanhamento",
                 },
                 {
                   chave: "situacao",
                   titulo: "Situação",
+                  noTitulo: true,
                   larguraMinima: 160,
                   celula: (r) => (
                     <Pill tone={r.status === "ATRASADO" ? "red" : "amber"}>
@@ -289,12 +298,13 @@ export function AcompanhamentoReprodutivo({
             <Paginacao
               paginaAtual={atual}
               totalPaginas={totalPaginas}
-              totalItens={retornos.length}
+              totalItens={totalLista}
               itensPorPagina={10}
               onPaginaChange={setPagina}
               rotulo="acompanhamentos"
               idSelect="pagina-agenda-reprodutiva"
             />
+            </section><CalendarioAgenda itens={retornosPeriodo} dataSelecionada={diaAgenda} onSelecionarData={d => { setDiaAgenda(d); setPagina(1); }} dataDe={referenciaRetorno} chaveDe={r => `${r.animalId}:${r.origem}:${r.origemId}`} render={r => <div><strong>{origens[r.origem] ?? "Acompanhamento"}</strong><p>{animais.find(a => a.animalId === r.animalId)?.brinco ?? "Animal não identificado"}</p><LinkReproducao botao href={destino(r)} sitio={propriedadeId}>Abrir origem</LinkReproducao></div>}/></div>
           </>
         )}
         {podeLancar && (

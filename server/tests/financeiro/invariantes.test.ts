@@ -45,7 +45,7 @@ beforeEach(async () => {
   accountId = (await db.contaFinanceira.create({ data: { nome: "Banco QA", tipo: "BANCO", propriedadeId: pid, saldoAbertura: 1000, dataSaldoAbertura: data } })).id;
   partnerId = (await db.parceiro.create({ data: { nome: `Parceiro ${serial}`, papeis: { create: [{ papel: "FORNECEDOR" }, { papel: "CLIENTE" }] } } })).id;
   // Todo produto tem categoria; se ele entra no estoque quem decide é o tipo da operação.
-  productId = (await db.produto.create({ data: { nome: `Produto ${serial}`, unidade: "KG", categoria: { create: { nome: `Insumos QA ${serial}`, classificacao: "CUSTEIO" } } } })).id;
+  productId = (await db.produto.create({ data: { nome: `Produto ${serial}`, unidade: "KG", categoria: { create: { nome: `Insumos QA ${serial}` } } } })).id;
   // Consumo direto não vai para o estoque: o custo precisa de um centro.
   centroConsumoId = (await db.centroCusto.create({ data: { nome: `Consumo direto ${serial}` } })).id;
   userId = (await db.usuario.create({ data: { nome: "QA", email: `qa${serial}@example.test`, papel: "gestor", abas: [], flags: [] } })).id;
@@ -90,6 +90,157 @@ async function failAudit(action: () => Promise<unknown>) {
 }
 
 describe("#249 — regras reais Financeiro/Estoque", () => {
+  it("mantém o gasto, as três parcelas e o estoque quando os pagamentos dispensam conta", async () => {
+    const { alterarConfiguracaoGastos, obterConfiguracaoGastos } = await import("../../src/services/financeiro/configuracao-gastos.js");
+    const { obterDashboard } = await import("../../src/services/financeiro/dashboard.js");
+    const { analisarCategorias } = await import("../../src/services/financeiro/analise-categorias.js");
+    await alterarConfiguracaoGastos(pid, { versaoEsperada: (await obterConfiguracaoGastos(pid)).versao, modo: "GASTOS", bancos: ["Sicoob"] }, userId);
+    const base = input();
+    const compra = await ops.criarOperacao({
+      ...base, valorTotal: 3000, itens: [{ ...base.itens[0], valorUnitario: 300, valorTotal: 3000 }],
+      financeiro: { condicao: "PARCIAL", valorPago: 1000, parcelas: [
+        { valor: 1000, dataVencimento: new Date("2026-10-01") },
+        { valor: 1000, dataVencimento: new Date("2026-11-01") },
+      ] },
+    });
+    const parcelas = [...compra.compromissos].sort((a, b) => a.numeroParcela! - b.numeroParcela!);
+    expect(parcelas.map(p => [p.numeroParcela, p.totalParcelas, p.status, Number(p.valorOriginal)])).toEqual([
+      [1, 3, "LIQUIDADO", 1000], [2, 3, "PENDENTE", 1000], [3, 3, "PENDENTE", 1000],
+    ]);
+    expect(compra.transacoes).toHaveLength(1);
+    expect(compra.transacoes[0]).toMatchObject({ semMovimentoConta: true, bancoReferencia: null, movimentos: [] });
+    const resumo = async () => {
+      const d = await obterDashboard(pid, new Date("2026-09-01"), new Date("2026-11-30"));
+      expect(Number(d.gastosContratados)).toBe(3000);
+      return [Number(d.realizado.saidas), Number(d.compromissos.aPagar), d.saldoGeral, d.base.transacoes.semMovimentos];
+    };
+    expect(await resumo()).toEqual([1000, 2000, null, 0]);
+    const baixa = { propriedadeId: pid, usuarioId: userId, data: new Date("2026-10-01"), valor: 1000, bancoReferencia: "Sicoob", chave: uid(901) };
+    const segunda = await ops.liquidarCompromisso(parcelas[1].id, baixa);
+    expect((await ops.liquidarCompromisso(parcelas[1].id, baixa)).id).toBe(segunda.id);
+    expect(segunda.bancoReferencia).toBe("Sicoob");
+    expect(await resumo()).toEqual([2000, 1000, null, 0]);
+    await ops.liquidarCompromisso(parcelas[2].id, { propriedadeId: pid, usuarioId: userId, data: new Date("2026-11-01"), valor: 1000 });
+    expect(await resumo()).toEqual([3000, 0, null, 0]);
+    const periodo = { inicio: "2026-09-01", fim: "2026-11-30" };
+    expect((await analisarCategorias({ ...periodo, base: "compras" }, pid)).total).toBe("3000.00");
+    expect((await analisarCategorias({ ...periodo, base: "pagamentos" }, pid)).total).toBe("3000.00");
+    await alterarConfiguracaoGastos(pid, { versaoEsperada: (await obterConfiguracaoGastos(pid)).versao, modo: "CONTAS" }, userId);
+    const inversa = await ops.estornarTransacao(segunda.id, "Pagamento corrigido", { propriedadeId: pid, usuarioId: userId });
+    expect(inversa).toMatchObject({ semMovimentoConta: true, reversaoDeId: segunda.id, movimentos: [] });
+    expect(await db.compromissoFinanceiro.findUniqueOrThrow({ where: { id: parcelas[1].id } })).toMatchObject({ status: "PENDENTE" });
+    expect(await db.movimentoConta.count({ where: { transacao: { propriedadeId: pid } } })).toBe(0);
+    expect(await db.movimentoEstoque.count({ where: { operacaoId: compra.id } })).toBe(1);
+  });
+  it("serializa edições divergentes da mesma configuração e audita uma única gravação", async () => {
+    const { alterarConfiguracaoGastos, obterConfiguracaoGastos } = await import("../../src/services/financeiro/configuracao-gastos.js");
+    const { versao } = await obterConfiguracaoGastos(pid);
+    const proposta = { versaoEsperada: versao, modo: "GASTOS" as const, bancos: ["Sicoob"] };
+    const resultados = await Promise.allSettled([
+      alterarConfiguracaoGastos(pid, proposta, userId),
+      alterarConfiguracaoGastos(pid, { ...proposta, bancos: ["Sicredi"] }, userId),
+    ]);
+    expect(resultados.filter(item => item.status === "fulfilled")).toHaveLength(1);
+    expect(resultados.find(item => item.status === "rejected")).toMatchObject({ reason: { code: "CONFLITO" } });
+    const salva = await obterConfiguracaoGastos(pid);
+    await expect(alterarConfiguracaoGastos(pid, { ...proposta, bancos: salva.bancos }, userId)).resolves.toEqual(salva);
+    await expect(alterarConfiguracaoGastos(pid, { versaoEsperada: versao, modo: "CONTAS" }, userId)).rejects.toMatchObject({ code: "CONFLITO" });
+    expect(await db.auditoriaFinanceira.count({ where: { entidade: "Propriedade", entidadeId: String(pid), acao: "CONFIGURACAO_FINANCEIRA_ATUALIZADA" } })).toBe(1);
+  });
+  it("preserva o saldo integral de uma conta autorizada e oculta o vínculo de outro sítio em Gastos", async () => {
+    const { gerarRelatorioGerencial } = await import("../../src/services/relatorio-gerencial.js");
+    const outro = await db.propriedade.create({ data: { nome: "Sítio do pagamento histórico", modoFinanceiro: "CONTAS" } });
+    const transacao = await db.transacaoFinanceira.create({ data: {
+      tipo: "PAGAMENTO", propriedadeId: outro.id, data, valorTotal: 100, descricao: "Frete de outro sítio",
+      movimentos: { create: { contaId: accountId, direcao: "SAIDA", valor: 100 } },
+    } });
+    expect((await accounts.listarExtrato(accountId, pid)).map(m => m.transacaoId)).toContain(transacao.id);
+    await db.propriedade.update({ where: { id: outro.id }, data: { modoFinanceiro: "GASTOS" } });
+    expect(await accounts.listarExtrato(accountId, pid)).toEqual([]);
+    expect((await accounts.listarExtratoGeral(null)).some(m => m.transacaoId === transacao.id)).toBe(false);
+    const [conta] = await accounts.listarContas(pid);
+    expect(conta.ultimaOperacao).toBeNull();
+    expect(conta.saldoAtual.toNumber()).toBe(900);
+    const gerencial = await gerarRelatorioGerencial({ inicio: "2026-09-01", fim: "2026-09-30", regime: "realizado" }, pid);
+    expect(gerencial.resumo.saldoContasFinal).toBe(900);
+    expect(gerencial.resumo.saidas).toBe(0);
+  });
+
+  it("pagina o Balanço no PostgreSQL mantendo totais, série e filtros do período", async () => {
+    const { consultarPaginaBalanco } = await import("../../src/services/financeiro/lancamentos-realizados.js");
+    await db.propriedade.update({ where: { id: pid }, data: { modoFinanceiro: "GASTOS", bancosReferencia: ["Sicoob"] } });
+    const inicio = new Date("2026-09-01T00:00:00Z");
+    const fim = new Date("2026-09-30T23:59:59.999Z");
+    const pagamentos = Array.from({ length: 17 }, (_, i) => ({
+      tipo: "PAGAMENTO" as const, propriedadeId: pid, data: inicio, semMovimentoConta: true,
+      descricao: "Compra de ração", bancoReferencia: i % 2 ? "SICOOB" : "Sicoob", valorTotal: i + 1,
+    }));
+    await db.transacaoFinanceira.createMany({ data: [
+      ...pagamentos,
+      { tipo: "RECEBIMENTO", propriedadeId: pid, data: fim, semMovimentoConta: true, descricao: "Venda de leite", valorTotal: "200.35" },
+    ] });
+
+    const filtros = { busca: "racao", banco: "banco:Sicoob", ordem: "valor" as const, direcao: "desc" as const };
+    const primeira = await consultarPaginaBalanco(pid, inicio, fim, { ...filtros, pagina: 1 });
+    const segunda = await consultarPaginaBalanco(pid, inicio, fim, { ...filtros, pagina: 2 });
+    expect(primeira).toMatchObject({ total: 17, totalPeriodo: 18, porPagina: 15, pagina: 1 });
+    expect(primeira.bancos.map(chave => chave.toLowerCase()).sort()).toEqual(["banco:sicoob", "sem-banco"]);
+    expect(new Set(primeira.itens.map(item => item.bancoReferencia))).toEqual(new Set(["Sicoob", "SICOOB"]));
+    expect(primeira.itens).toHaveLength(15);
+    expect(segunda.itens.map(linha => Number(linha.valorRealizado))).toEqual([16, 17]);
+    expect(Number(primeira.totais.saidas)).toBe(153);
+    expect(Number(primeira.totais.entradas)).toBe(0);
+    expect(segunda.totais).toEqual(primeira.totais);
+    expect(segunda.serie).toEqual(primeira.serie);
+    expect(segunda.serie.reduce((soma, ponto) => soma + Number(ponto.saidas), 0)).toBe(153);
+    expect(new Set([...primeira.itens, ...segunda.itens].map(item => item.id)).size).toBe(17);
+
+    const foco = await consultarPaginaBalanco(pid, inicio, fim, { ...filtros, pagina: 1, linha: segunda.itens[1].id });
+    expect(foco.pagina).toBe(2);
+    expect(foco.itens.map(item => item.id)).toEqual(segunda.itens.map(item => item.id));
+    const ultimaLinhaDaPrimeira = primeira.itens[14].id;
+    await db.transacaoFinanceira.create({ data: { ...pagamentos[0], valorTotal: "0.50" } });
+    const deslocada = await consultarPaginaBalanco(pid, inicio, fim, { ...filtros, pagina: 1, linha: ultimaLinhaDaPrimeira });
+    expect(deslocada.pagina).toBe(2);
+    expect(deslocada.itens[0].id).toBe(ultimaLinhaDaPrimeira);
+    const somenteLeite = await consultarPaginaBalanco(pid, inicio, fim, { pagina: 2, banco: "sem-banco", tipo: "RECEBIMENTO" });
+    expect(somenteLeite).toMatchObject({ pagina: 1, total: 1 });
+    expect(Number(somenteLeite.totais.entradas)).toBe(200.35);
+    expect(Number(somenteLeite.totais.saidas)).toBe(0);
+  });
+  it("compra de animal paga no ato mantém a ficha do rebanho e o pagamento sem conta", async () => {
+    const { alterarConfiguracaoGastos, obterConfiguracaoGastos } = await import("../../src/services/financeiro/configuracao-gastos.js");
+    await alterarConfiguracaoGastos(pid, { versaoEsperada: (await obterConfiguracaoGastos(pid)).versao, modo: "GASTOS", bancos: [] }, userId);
+    const categoria = await db.categoria.create({ data: { nome: `Novilhas QA ${serial}` } });
+    const entrada = schema.operacaoSchema.parse({
+      tipo: "COMPRA_ANIMAIS", precoAnimais: "KG", data, descricao: "Compra de novilha", parceiroId: partnerId, centroCustoId: centroConsumoId,
+      itens: [{ descricao: "Novilha", quantidade: 300, unidade: "kg", valorTotal: 3000, categoriaId: categoria.id,
+        animal: { brinco: `QA-GASTOS-${serial}`, sexo: "F", dataNascimento: "2024-03-01", aptidao: "CORTE", pesoEntradaKg: 300 } }],
+      financeiro: { condicao: "A_VISTA" },
+    });
+    const compra = await ops.criarOperacao({ ...entrada, propriedadeId: pid, usuarioId: userId });
+    const ficha = await ops.obterOperacao(compra.id, pid);
+    expect(ficha.itens[0].animal?.brinco).toBe(`QA-GASTOS-${serial}`);
+    expect(ficha.movimentosEstoque).toHaveLength(0);
+    expect(ficha.transacoes).toHaveLength(1);
+    expect(ficha.transacoes[0]).toMatchObject({ semMovimentoConta: true, bancoReferencia: null, movimentos: [] });
+    expect(ficha.compromissos).toHaveLength(1);
+    expect(ficha.compromissos[0]).toMatchObject({ status: "LIQUIDADO", parcelaImediata: true });
+    expect(Number(ficha.compromissos[0].valorOriginal)).toBe(3000);
+  });
+  it("reenvios simultâneos de um pagamento avulso geram um único gasto e conservam lançamentos intencionais distintos", async () => {
+    const { alterarConfiguracaoGastos, obterConfiguracaoGastos } = await import("../../src/services/financeiro/configuracao-gastos.js");
+    await alterarConfiguracaoGastos(pid, { versaoEsperada: (await obterConfiguracaoGastos(pid)).versao, modo: "GASTOS", bancos: [] }, userId);
+    const avulso = { tipo: "PAGAMENTO" as const, propriedadeId: pid, usuarioId: userId, data, valor: 200, descricao: "Frete avulso", chave: uid(910) };
+    const [primeiro, repetido] = await Promise.all([ops.criarTransacaoAvulsa(avulso), ops.criarTransacaoAvulsa(avulso)]);
+    expect(repetido.id).toBe(primeiro.id);
+    await expect(ops.criarTransacaoAvulsa({ ...avulso, valor: 250 })).rejects.toThrow("Chave de reenvio");
+    expect((await ops.criarTransacaoAvulsa({ ...avulso, chave: uid(911) })).id).not.toBe(primeiro.id);
+    expect(await db.transacaoFinanceira.count({ where: { propriedadeId: pid, semMovimentoConta: true } })).toBe(2);
+    expect(await ops.listarTransacoesAvulsasGastos(pid, { pagina: 2, busca: "FRETE" })).toMatchObject({ itens: [], total: 2 });
+    const detalhe = await ops.listarTransacoesAvulsasGastos(pid, { pagina: 1, transacao: primeiro.id });
+    expect(detalhe).toMatchObject({ itens: [{ id: primeiro.id }], total: 1 });
+  });
   it("compra à vista cria entrada, pagamento e vínculos coerentes", async () => {
     await snapshot("antes");
     const op = await ops.criarOperacao(input("A_VISTA"));
@@ -226,38 +377,60 @@ describe("#249 — regras reais Financeiro/Estoque", () => {
     const op = await ops.criarOperacao(input()); await snapshot("compromisso de 100");
     const barrier = new pg.Client({ connectionString: process.env.DATABASE_URL });
     await barrier.connect();
-    const key = 2492026;
     let running: Promise<PromiseSettledResult<unknown>[]> | undefined;
+    let bloqueioAtivo = false;
     try {
-      await barrier.query("SELECT pg_advisory_lock($1)", [key]);
-      await db.$executeRawUnsafe(`CREATE FUNCTION qa249_barrier() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(${key}); RETURN NEW; END $$`);
-      await db.$executeRawUnsafe(`CREATE TRIGGER qa249_barrier BEFORE INSERT ON "TransacaoFinanceira" FOR EACH ROW EXECUTE FUNCTION qa249_barrier()`);
+      await barrier.query("BEGIN");
+      bloqueioAtivo = true;
+      await barrier.query('SELECT "id" FROM "Operacao" WHERE "id" = $1 FOR NO KEY UPDATE', [op.id]);
+      const backendId = (await barrier.query("SELECT pg_backend_pid() AS pid")).rows[0].pid;
       running = Promise.allSettled([pay(op.compromissos[0].id, 60), pay(op.compromissos[0].id, 60)]);
-      // Ambas já leram o restante quando chegam à inserção. A barreira força
-      // essa intercalação sem substituir nenhum serviço ou cliente por mock.
+      // A fila de tuple locks pode bloquear a segunda sessão pela primeira,
+      // não diretamente pela barreira. Percorremos toda a cadeia de bloqueios.
       let waiting = 0;
-      for (let attempt = 0; attempt < 60 && waiting < 2; attempt++) {
-        const result = await barrier.query("SELECT count(*)::int AS count FROM pg_locks WHERE locktype = 'advisory' AND objid = $1 AND NOT granted", [key]);
+      for (let attempt = 0; attempt < 300 && waiting < 2; attempt++) {
+        await barrier.query("SELECT pg_stat_clear_snapshot()");
+        const result = await barrier.query(`
+          WITH RECURSIVE bloqueados(pid) AS (
+            SELECT $1::integer
+            UNION
+            SELECT atividade.pid FROM pg_stat_activity atividade
+            JOIN bloqueados bloqueador ON bloqueador.pid = ANY(pg_blocking_pids(atividade.pid))
+            WHERE atividade.datname = current_database()
+          )
+          SELECT count(*)::int AS count FROM bloqueados
+          JOIN pg_stat_activity atividade USING (pid)
+          WHERE atividade.wait_event_type = 'Lock'
+            AND atividade.query LIKE '%FROM "Operacao"%FOR NO KEY UPDATE%'
+        `, [backendId]);
         waiting = result.rows[0].count;
         if (waiting < 2) await new Promise(resolve => setTimeout(resolve, 25));
       }
-      expect(waiting, "duas liquidações devem alcançar a barreira").toBe(2);
-      await barrier.query("SELECT pg_advisory_unlock($1)", [key]);
+      expect(waiting, "duas liquidações devem disputar a trava da operação").toBe(2);
+      const antes = await barrier.query(`SELECT
+        (SELECT count(*)::int FROM "TransacaoFinanceira" WHERE "operacaoId" = $1) AS transacoes,
+        (SELECT count(*)::int FROM "Liquidacao" WHERE "compromissoId" = $2) AS liquidacoes`, [op.id, op.compromissos[0].id]);
+      expect(antes.rows[0]).toEqual({ transacoes: 0, liquidacoes: 0 });
+      await barrier.query("COMMIT");
+      bloqueioAtivo = false;
       const outcomes = await running;
       const state = await snapshot("após concorrência");
       evidence.push({ caso: serial, outcomes: outcomes.map(o => o.status) });
       const paid = state.operacoes[0].compromissos[0].liquidacoes.reduce((total, l) => total + Number(l.valor), 0);
-      expect.soft(paid).toBeLessThanOrEqual(100);
+      expect.soft(paid).toBe(60);
+      expect.soft(state.operacoes[0].compromissos[0].liquidacoes).toHaveLength(1);
+      expect.soft(state.operacoes[0].transacoes).toHaveLength(1);
       expect.soft(state.saldoConta).toBe(940);
       expect(outcomes.filter(o => o.status === "fulfilled")).toHaveLength(1);
+      const rejeitados = outcomes.filter((o): o is PromiseRejectedResult => o.status === "rejected");
+      expect(rejeitados).toHaveLength(1);
+      expect(rejeitados[0].reason).toMatchObject({ code: "VALIDACAO", message: expect.stringContaining("excede o saldo restante") });
     } finally {
-      await barrier.query("SELECT pg_advisory_unlock_all()");
+      if (bloqueioAtivo) await barrier.query("ROLLBACK");
       await running;
-      await db.$executeRawUnsafe(`DROP TRIGGER IF EXISTS qa249_barrier ON "TransacaoFinanceira"`);
-      await db.$executeRawUnsafe(`DROP FUNCTION IF EXISTS qa249_barrier()`);
       await barrier.end();
     }
-  });
+  }, 20_000);
 
   it("contagem encontrada reduz, aumenta e zera o estoque sem dinheiro", async () => {
     await ops.criarOperacao(input("SEM_EFEITO_FINANCEIRO", "INVENTARIO_INICIAL"));
@@ -309,8 +482,8 @@ describe("categorias por item e relatórios", () => {
     const { analisarCategorias } = await import("../../src/services/financeiro/analise-categorias.js");
     const { obterDashboard } = await import("../../src/services/financeiro/dashboard.js");
     const { gerarRelatorioGerencial } = await import("../../src/services/relatorio-gerencial.js");
-    const silagem = await db.categoria.create({ data: { nome: `Silagem ${serial}`, classificacao: "CUSTEIO" } });
-    const vacina = await db.categoria.create({ data: { nome: `Vacinas ${serial}`, classificacao: "INVESTIMENTO" } });
+    const silagem = await db.categoria.create({ data: { nome: `Silagem ${serial}` } });
+    const vacina = await db.categoria.create({ data: { nome: `Vacinas ${serial}` } });
     const centro = await db.centroCusto.create({ data: { nome: `Pecuária ${serial}` } });
     await db.produto.update({ where: { id: productId }, data: { categoriaId: silagem.id, centrosCusto: { create: [{ centroCustoId: centro.id }] } } });
     const outro = await db.produto.create({ data: { nome: `Vacina ${serial}`, unidade: "UN", categoriaId: vacina.id } });
@@ -323,7 +496,7 @@ describe("categorias por item e relatórios", () => {
     expect(op.itens.map((i) => [i.centroCustoId, i.centroCustoNome])).toEqual([[centro.id, centro.nome], [null, null]]);
     expect(op.movimentosEstoque.map((m) => m.centroCustoId)).toEqual([centro.id, centro.id]);
     await db.produto.update({ where: { id: productId }, data: { categoriaId: vacina.id } });
-    await db.categoria.update({ where: { id: silagem.id }, data: { nome: `Renomeada ${serial}`, classificacao: "INVESTIMENTO", ativo: false } });
+    await db.categoria.update({ where: { id: silagem.id }, data: { nome: `Renomeada ${serial}`, ativo: false } });
     const filtro = { inicio: "2026-09-01", fim: "2026-11-30", base: "compras" as const, categoriaId: silagem.id };
     expect(await analisarCategorias(filtro, pid)).toMatchObject({ total: "800.00", categorias: [{ categoria: silagem.nome, valor: "800.00" }] });
     expect((await analisarCategorias({ ...filtro, centroCustoId: centro.id }, pid)).total).toBe("800.00");
@@ -347,7 +520,8 @@ describe("categorias por item e relatórios", () => {
     const relatorioEstornado = await gerarRelatorioGerencial({ inicio: filtro.inicio, fim: filtro.fim, regime: "ambos" }, pid);
     expect(relatorioEstornado.resumo.saidas).toBe(0);
     expect(relatorioEstornado.operacoes.find((o) => o.tipo === "estorno")).toMatchObject({ quantidade: 1, valor: 500 });
-    expect(relatorioEstornado.operacoes.find((o) => o.tipo === "custeio")).toMatchObject({ quantidade: 1, valor: 400 });
+    // Silagem (400) e vacina (100) não se separam mais por classificação: contam como uma despesa.
+    expect(relatorioEstornado.operacoes.find((o) => o.tipo === "despesa")).toMatchObject({ quantidade: 1, valor: 500 });
     await ops.estornarOperacao(op.id, "Cancelar teste misto", { propriedadeId: pid, usuarioId: userId });
     expect((await analisarCategorias(filtro, pid)).total).toBe("0.00");
     expect((await analisarCategorias({ ...filtro, base: "pendente" }, pid)).total).toBe("0.00");
@@ -367,7 +541,7 @@ describe("categorias por item e relatórios", () => {
     });
     expect(op.itens.map((i) => [i.descricao, i.centroCustoId, i.centroCustoNome])).toEqual([["A", x.id, x.nome], ["B", y.id, y.nome], ["C", null, null]]);
     const operacoes = await db.operacao.findMany({ where: { propriedadeId: pid }, include: { itens: true, centroCusto: { select: { nome: true } }, parceiro: { select: { nome: true } } } });
-    const semFiltro = { tipos: [] as never[], status: [] as never[], centroCustoIds: [], categoriaIds: [], classificacoes: [] as never[] };
+    const semFiltro = { tipos: [] as never[], status: [] as never[], centroCustoIds: [], categoriaIds: [] };
     const composicao = comporItens(operacoes, semFiltro);
     expect(composicao.despesas.porCentro.map((c) => [c.nome, c.total])).toEqual([[x.nome, "500.00"], [y.nome, "300.00"], [sede.nome, "200.00"]]);
     expect(comporItens(operacoes, { ...semFiltro, centroCustoIds: [y.id] }).linhas.map((l) => l.item)).toEqual(["B"]);
@@ -383,7 +557,7 @@ describe("categorias por item e relatórios", () => {
 
     // Caso positivo de centroCustoId: SEM_VINCULO — item estocável cujo produto tem 2 centros
     // fica sem centro efetivo (nem operação nem item definem um), então cai em SEM_VINCULO.
-    const insumos = await db.categoria.create({ data: { nome: `Insumos sem centro ${serial}`, classificacao: "CUSTEIO" } });
+    const insumos = await db.categoria.create({ data: { nome: `Insumos sem centro ${serial}` } });
     const produtoDoisCentros = await db.produto.create({ data: { nome: `Sem centro efetivo ${serial}`, unidade: "UN", categoriaId: insumos.id, centrosCusto: { create: [{ centroCustoId: x.id }, { centroCustoId: y.id }] } } });
     const semCentro = await ops.criarOperacao({ ...input("A_VISTA", "COMPRA_ESTOQUE"), valorTotal: 150, centroCustoId: undefined,
       itens: [{ produtoId: produtoDoisCentros.id, descricao: "Sem centro", quantidade: 1, unidade: "un", valorUnitario: 150, estocavel: true }],
@@ -391,7 +565,7 @@ describe("categorias por item e relatórios", () => {
     expect(semCentro.itens[0]).toMatchObject({ centroCustoId: null, centroCustoNome: null });
     const semCentroFiltro = await analisarCategorias({ ...filtro, centroCustoId: SEM_VINCULO }, pid);
     expect(semCentroFiltro.total).toBe("150.00");
-    expect(semCentroFiltro.linhas).toEqual([{ operacaoId: semCentro.id, descricao: semCentro.descricao, data: filtro.inicio, categoriaId: insumos.id, categoria: insumos.nome, centroCusto: "Sem centro de custo", classificacao: semCentro.itens[0].classificacao, valor: "150.00" }]);
+    expect(semCentroFiltro.linhas).toEqual([{ operacaoId: semCentro.id, descricao: semCentro.descricao, data: filtro.inicio, categoriaId: insumos.id, categoria: insumos.nome, centroCusto: "Sem centro de custo", valor: "150.00" }]);
     const gerencialZero = await gerarRelatorioGerencial({ inicio: filtro.inicio, fim: filtro.fim, regime: "realizado" }, pid, { ...semFiltro, centroCustoIds: [SEM_VINCULO] });
     expect(gerencialZero.categorias?.centros).toEqual([{ centro: "(Sem centro de custo)", total: 150, pct: 100 }]);
     expect((await analisarCategorias({ ...filtro, centroCustoId: x.id }, pid)).total).toBe("500.00");
@@ -439,10 +613,10 @@ describe("categorias por item e relatórios", () => {
       .toEqual([a.id, b.id, b.id, b.id]);
   });
 
-  it("serviço sem itens registra categoria e classificação e aceita item avulso sem categoria", async () => {
-    const categoria = await db.categoria.create({ data: { nome: `Serviços ${serial}`, classificacao: "CUSTEIO" } });
-    const op = await ops.criarOperacao({ ...input("A_VISTA", "SERVICO"), parceiroId: undefined, categoriaId: categoria.id, classificacao: "INVESTIMENTO" });
-    expect(op).toMatchObject({ categoriaNome: categoria.nome, classificacao: "INVESTIMENTO" });
+  it("serviço sem itens registra categoria e aceita item avulso sem categoria", async () => {
+    const categoria = await db.categoria.create({ data: { nome: `Serviços ${serial}` } });
+    const op = await ops.criarOperacao({ ...input("A_VISTA", "SERVICO"), parceiroId: undefined, categoriaId: categoria.id });
+    expect(op).toMatchObject({ categoriaNome: categoria.nome });
     // Item avulso não estocável precisa de um centro efetivo — aqui o da operação.
     const centro = await db.centroCusto.create({ data: { nome: `Sede ${serial}` } });
     const avulso = await ops.criarOperacao({ ...input("A_VISTA", "COMPRA_CONSUMO_DIRETO"), centroCustoId: centro.id, itens: [{ descricao: "Material sem cadastro", quantidade: 1, unidade: "un", valorUnitario: 100, estocavel: false }] });
@@ -457,7 +631,8 @@ describe("correções da revisão", () => {
     const filtro = { inicio: "2026-09-01", fim: "2026-11-30", base: "pagamentos" as const };
     const pagamento = await ops.criarTransacaoAvulsa({ tipo: "PAGAMENTO", propriedadeId: pid, contaId: accountId, data, valor: 100, descricao: "Frete avulso" });
     await ops.criarTransacaoAvulsa({ tipo: "RECEBIMENTO", propriedadeId: pid, contaId: accountId, data, valor: 75, descricao: "Recebimento avulso" });
-    expect(await analisarCategorias(filtro, pid)).toMatchObject({ total: "100.00", linhas: [{ operacaoId: null, contaId: accountId, movimentoId: pagamento.movimentos[0].id, categoria: "Sem categoria", valor: "100.00" }] });
+    expect(await analisarCategorias(filtro, pid, true)).toMatchObject({ total: "100.00", linhas: [{ operacaoId: null, contaId: accountId, movimentoId: pagamento.movimentos[0].id, categoria: "Sem categoria", valor: "100.00" }] });
+    expect(await analisarCategorias(filtro, pid)).toMatchObject({ total: "100.00", linhas: [{ contaId: null, movimentoId: null, propriedadeIdConta: null }] });
     expect((await analisarCategorias({ ...filtro, categoriaId: SEM_VINCULO, centroCustoId: SEM_VINCULO }, pid)).total).toBe("100.00");
     expect((await analisarCategorias({ ...filtro, categoriaId: uid(999999) }, pid)).total).toBe("0.00");
     expect((await analisarCategorias({ ...filtro, centroCustoId: uid(999999) }, pid)).total).toBe("0.00");
@@ -583,7 +758,7 @@ describe("correções da revisão", () => {
 
     await ops.estornarOperacao(segunda.id, "Compra lançada em duplicidade", { propriedadeId: pid, usuarioId: userId });
     expect(await linha()).toMatchObject({ saldo: 5, custoMedio: 5, valor: 25 });
-    expect((await db.movimentoEstoque.findUniqueOrThrow({ where: { id: venda.movimentosEstoque[0].id } })).valorTotal.toString()).toBe("25");
+    expect((await db.movimentoEstoque.findUniqueOrThrow({ where: { id: venda.movimentosEstoque[0].id } })).valorTotal?.toString()).toBe("25");
     await snapshot("FIFO histórico e saldo após estorno");
   });
 });

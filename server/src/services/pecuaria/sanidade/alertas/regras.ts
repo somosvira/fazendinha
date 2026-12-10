@@ -1,5 +1,6 @@
 import { travarConfiguracaoAlertaTx } from "./concorrencia.js";
 import { marcarReavaliacaoSanitariaTx } from "./cobertura.js";
+import { travarUsosProduto } from "../../../estoque/usos.js";
 import { idadeEmMeses, idadeNaFaixa } from "../../rebanho/categoria.calc.js";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
@@ -20,8 +21,9 @@ export async function criarRegra(input:RegraAlertaInput,autorId:number) {
   return prisma.$transaction(async tx=>{await validarDestino(tx,input);const regra=await tx.regraAlertaSanitario.create({data:{...input,dataFixa:input.dataFixa?dataCivil(input.dataFixa):null,vigencia:dataCivil(input.vigencia),criadoPorId:autorId}});await tx.revisaoRegraAlertaSanitario.create({data:{regraId:regra.id,revisao:1,dados:JSON.parse(JSON.stringify(regra)) as Prisma.InputJsonObject,motivo:"Cadastro inativo",autorId}});return regra;});
 }
 export const listarRegras=(propriedadeId:number|null)=>prisma.regraAlertaSanitario.findMany({where:propriedadeId==null?{}:{propriedadeIds:{has:propriedadeId}},orderBy:{nome:"asc"}});
-export async function basePreviaTx(tx:Prisma.TransactionClient,id:string,hoje:Date) {
+export async function basePreviaTx(tx:Prisma.TransactionClient,id:string,hoje:Date,travarProduto=false) {
  const regra=await tx.regraAlertaSanitario.findUnique({where:{id}});if(!regra)throw new RebanhoError("NAO_ENCONTRADO","Regra não encontrada");
+ if(travarProduto&&regra.produtoId)await travarUsosProduto(tx,[regra.produtoId]);
  const destino=regra.produtoId?await tx.produto.findUnique({where:{id:regra.produtoId},select:{id:true,nome:true,ativo:true,usoSanitario:true,perfilSanitarioProduto:{select:{id:true,atualizadoEm:true}}}}):await tx.protocolo.findUnique({where:{id:regra.protocoloId!},select:{id:true,nome:true,ativo:true,publicado:true,tipo:true,atualizadoEm:true}});
  const sitios=await tx.propriedade.findMany({where:{id:{in:regra.propriedadeIds}},select:{id:true,ativo:true}});
  const destinoDisponivel=!!destino?.ativo && (!("publicado" in destino)||destino.publicado) && (!("usoSanitario" in destino)||(destino.usoSanitario&&!!destino.perfilSanitarioProduto)) && sitios.length===regra.propriedadeIds.length && sitios.every(s=>s.ativo);
@@ -34,7 +36,7 @@ export async function previaRegra(id:string,pagina=1,tamanho=20,agora=new Date()
 export async function ativarRegraTx(tx:Prisma.TransactionClient,id:string,input:{base:string;revisao:number},autorId:number,agora=new Date()) {
  const hoje=dataCivil(diaCivil(agora));
  await travarConfiguracaoAlertaTx(tx, "regra", id);
- const p=await basePreviaTx(tx,id,hoje);
+ const p=await basePreviaTx(tx,id,hoje,true);
  if(p.regra.ativo){if(p.regra.revisao===input.revisao&&p.regra.baseAtivacao===input.base)return p.regra;throw new RebanhoError("CONFLITO","Regra já ativada em outra revisão");}
  if(p.regra.revisao!==input.revisao||p.base!==input.base)throw new RebanhoError("CONFLITO","O público ou a regra mudou. Confira uma nova prévia");
  if(!p.destinoDisponivel)throw new RebanhoError("VALIDACAO","Confira o destino sanitário e os sítios antes de ativar");

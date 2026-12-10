@@ -1,8 +1,7 @@
 import { beforeEach } from "vitest";
 import { preferirTabelas } from "@/lib/visualizacao.fixture";
 // @vitest-environment jsdom
-import { abrirFiltrosConsulta, aplicarFiltrosConsulta } from "@/lib/controles.fixture";
-import { alterarControle } from "../../../lib/controles.fixture";
+import { abrirFiltrosConsulta, alterarControle, aplicarFiltrosConsulta, esperarOpcoes, mudarCampo } from "@/lib/controles.fixture";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 const mocks = vi.hoisted(() => ({ req: vi.fn() }));
@@ -18,6 +17,28 @@ import { listarAnimais, buscarFichaAnimal } from "../api";
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.mocked(listarAnimais).mockResolvedValue({ itens: [] } as unknown as Awaited<ReturnType<typeof listarAnimais>>); window.history.replaceState(null, "", "/"); });
 describe("busca e atualização da Sanidade", () => {
+  it("links antigos de semana abrem a agenda por dia, sem alternar Lista/Semana", () => {
+    mocks.req.mockResolvedValue([]);
+    window.history.replaceState(null, "", "/pecuaria/sanidade?aba=agenda&visaoAgenda=tarefas&visualTarefas=visual&agendaSanitaria=semana&semanaSanitaria=2026-10-19");
+    render(<Sanidade podeLancar={false} />);
+
+    expect(screen.queryByRole("tab", { name: "Semana" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Lista" })).toBeNull();
+    expect(screen.queryByRole("group", { name: /Etapas dos próximos 14 dias/ })).toBeNull();
+    expect(screen.getByRole("tab", { name: /^Tarefas/ })).toBeTruthy();
+  });
+
+  it("agenda de tarefas vazia diferencia ausência de tarefas e recorte filtrado", async () => {
+    mocks.req.mockResolvedValue([]);
+    window.history.replaceState(null, "", "/pecuaria/sanidade?aba=agenda&visaoAgenda=tarefas");
+    render(<Sanidade podeLancar={false} />);
+    expect(await screen.findByText("Nenhuma tarefa planejada.")).toBeTruthy();
+    cleanup();
+    window.history.replaceState(null, "", "/pecuaria/sanidade?aba=agenda&visaoAgenda=tarefas&situacao=ATRASADA");
+    render(<Sanidade podeLancar={false} />);
+    expect(await screen.findByText("Nenhuma tarefa encontrada para os filtros atuais.")).toBeTruthy();
+  });
+
   it("limpa o filtro de doença do gráfico pelo modal somente após aplicar", async () => {
     mocks.req.mockResolvedValue([]);
     window.history.replaceState(null,"","/pecuaria/sanidade?aba=ocorrencias&doencaId=f42259e4-3872-4a27-9be0-740418d269db");
@@ -101,7 +122,7 @@ describe("busca e atualização da Sanidade", () => {
     expect(estado.closest("td")?.textContent).toContain("01/01/2020");
     expect(tabela.getByText("Ciclo de vacinação · Vacina")).toBeTruthy();
     expect(tabela.queryByRole("columnheader", { name: "Tipo" })).toBeNull();
-    expect(tabela.getByRole("button", { name: "Executar tarefa" }).closest("td")?.getAttribute("data-fin-coluna")).toBe("acoes");
+    expect(tabela.getByRole("button", { name: "Registrar execução" }).closest("td")?.getAttribute("data-fin-coluna")).toBe("acoes");
     expect(tabela.getByRole("button", { name: "Mais ações da tarefa de DEV-001 · Aurora" })).toBeTruthy();
   });
 
@@ -126,7 +147,7 @@ describe("busca e atualização da Sanidade", () => {
     render(<Sanidade podeLancar={false} />);
     const tabela = within(await screen.findByRole("table", { name: "Tarefas de protocolos" }));
     await tabela.findByText("Atrasada");
-    expect(tabela.queryByRole("button", { name: "Executar tarefa" })).toBeNull();
+    expect(tabela.queryByRole("button", { name: "Registrar execução" })).toBeNull();
     expect(tabela.queryByRole("button", { name: /Mais ações/ })).toBeNull();
   });
 
@@ -146,7 +167,7 @@ describe("busca e atualização da Sanidade", () => {
     expect(tabela.getByText("Finalidade alterada · conferir no histórico")).toBeTruthy();
     expect(tabela.queryByRole("columnheader", { name: "Orientação" })).toBeNull();
     expect(tabela.queryByText("O tratamento e seus lançamentos permanecem no histórico.")).toBeNull();
-    expect(screen.getAllByText("O tratamento e seus lançamentos permanecem no histórico.")).toHaveLength(1);
+    expect(screen.queryByText("O tratamento e seus lançamentos permanecem no histórico.")).toBeNull();
     expect(tabela.getByRole("link", { name: "DEV-001 · Aurora" }).getAttribute("href")).toBe("/pecuaria/sanidade?aba=carencias&animalId=um");
   });
   it("abre gerenciador sem filtro de animal e sem permissão de valores", async () => {
@@ -154,7 +175,8 @@ describe("busca e atualização da Sanidade", () => {
     mocks.req.mockResolvedValue([]);
     window.history.replaceState(null, "", "/pecuaria/rebanho/sanidade?visualTarefas=tabela&visualOcorrencias=tabela&aba=agenda");
     render(<Sanidade podeLancar />);
-    fireEvent.click(screen.getByRole("button", { name: "Gerenciar procedimentos" }));
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Gerenciar" }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Gerenciar procedimentos" }));
     await screen.findByText("Gerenciador aberto");
     fireEvent.click(screen.getByRole("button", { name: /Filtros/ }));
     expect(screen.getByRole("combobox", { name: "Animal" })).toHaveProperty("value", "");
@@ -171,8 +193,8 @@ describe("busca e atualização da Sanidade", () => {
     window.history.replaceState(null, "", "/pecuaria/rebanho/sanidade?visualTarefas=tabela&visualOcorrencias=tabela&aba=agenda");
     render(<FormFatoSanitario tipo="protocolo" animalInicial="animal" fixo onFechar={vi.fn()} onSalvo={vi.fn()} />);
     await screen.findByText(/Sítio na data: Sítio B/);
-    await screen.findByRole("option", { name: "Protocolo A · v1" });
-    fireEvent.change(screen.getByLabelText(/Protocolo publicado/), { target: { value: "A" } });
+    await esperarOpcoes(() => screen.getByLabelText(/Protocolo publicado/), o => o.some(i => i.texto === "Protocolo A · v1"));
+    mudarCampo(screen.getByLabelText(/Protocolo publicado/), { target: { value: "A" } });
     fireEvent.submit(document.getElementById("novo-fato-sanitario")!);
     const ciencia = await screen.findByRole("switch", { name: /Confirmo iniciar outro protocolo/ });
     fireEvent.click(ciencia);
@@ -265,5 +287,6 @@ it('abre Todos os cuidados pela URL sem substituir o calendário ou o contrato d
  expect(new URLSearchParams(window.location.search).get('visaoAgenda')).toBe('cuidados');
  fireEvent.click(screen.getByRole('tab',{name:'Tarefas'}));
  await waitFor(()=>expect(new URLSearchParams(window.location.search).get('visaoAgenda')).toBe('tarefas'));
- expect(screen.getByRole('button',{name:'Calendário sanitário'})).toBeTruthy();
+ fireEvent.pointerDown(screen.getByRole('button',{name:'Gerenciar'}),{button:0,ctrlKey:false,pointerType:"mouse"});
+ expect(await screen.findByRole('menuitem',{name:'Calendário sanitário'})).toBeTruthy();
 });

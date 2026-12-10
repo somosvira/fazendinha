@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { alterarControle } from "../../../lib/controles.fixture";
+import { alterarControle, esperarOpcoes, mudarCampo, opcoesDoCampo } from "../../../lib/controles.fixture";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CustosDiretos } from "./CustosDiretos";
@@ -20,7 +20,7 @@ function abrirPreparatorios() {
   fireEvent(details, new Event("toggle"));
 }
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   vi.mocked(obterCustos).mockResolvedValue(dados());
   vi.mocked(obterPreparatorios).mockResolvedValue({ itens: [candidato("h")],total:1,pagina:1,porPagina:10 });
   vi.mocked(escreverCustos).mockResolvedValue({});
@@ -30,12 +30,13 @@ afterEach(cleanup);
 describe("rascunhos dos editores de custos", () => {
   it("conserva classificação e parcelas durante a recarga do recorte, com a chave do retry", async () => {
     vi.mocked(escreverCustos).mockRejectedValueOnce(new Error("Revisão pendente"));
+    vi.mocked(obterCustos).mockResolvedValueOnce({ ...dados(), totalComponentes: 26 });
     render(<CustosDiretos tentativaId="t" propriedadeId={1} podeLancar />);
     await screen.findByRole("table", { name: "Componentes do custo direto registrado" });
     await alterarControle(screen.getByLabelText("Fato a classificar"), { target: { value: "TENTATIVA:t" } });
     await alterarControle(screen.getByLabelText("Finalidade gerencial"), { target: { value: "SANIDADE" } });
     abrirPreparatorios();
-    await screen.findByRole("option", { name: /Hormônio h/ });
+    await esperarOpcoes(() => screen.getByLabelText("Preparatório"), o => o.some(i => /Hormônio h/.test(i.texto)));
     await alterarControle(screen.getByLabelText("Preparatório"), { target: { value: "APLICACAO:h" } });
     await alterarControle(screen.getByLabelText("Atribuição"), { target: { value: "PARCELA" } });
     await alterarControle(screen.getByLabelText("Parcela do material (R$)"), { target: { value: "10.25" } });
@@ -45,13 +46,10 @@ describe("rascunhos dos editores de custos", () => {
     const primeiro = vi.mocked(escreverCustos).mock.calls[0];
     let resolver!: (valor: CustosDTO) => void;
     vi.mocked(obterCustos).mockImplementationOnce(() => new Promise(resolve => { resolver = resolve; }));
-    fireEvent.click(screen.getByRole("button", { name: "Personalizar período dos custos" }));
-    await alterarControle(screen.getByLabelText("Data inicial"), { target: { value: "2026-09-01" } });
-    await alterarControle(screen.getByLabelText("Data final"), { target: { value: "2026-10-18" } });
-    fireEvent.click(screen.getByRole("button", { name: "Aplicar período" }));
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Páginas dos componentes" })).getByRole("button", { name: "Próxima" }));
     await screen.findByText("Consultando custos…");
     expect(screen.queryByLabelText("Fato a classificar")).toBeNull();
-    await act(async () => resolver(dados()));
+    await act(async () => resolver({ ...dados(), pagina: 2, totalComponentes: 26 }));
     expect(screen.getByLabelText("Fato a classificar").textContent).toContain("Tentativa IA");
     expect(screen.getByLabelText("Finalidade gerencial").textContent).toContain("Sanidade");
     expect(screen.getByLabelText("Preparatório")).toHaveProperty("value", "APLICACAO:h");
@@ -73,10 +71,10 @@ describe("rascunhos dos editores de custos", () => {
     rerender(<CustosDiretos tentativaId="b" propriedadeId={2} podeLancar />);
     await screen.findByRole("table", { name: "Componentes do custo direto registrado" });
     abrirPreparatorios();
-    await screen.findByRole("option", { name: /Hormônio b/ });
+    await esperarOpcoes(() => screen.getByLabelText("Preparatório"), o => o.some(i => /Hormônio b/.test(i.texto)));
     await act(async () => rejeitar(new Error("Falha antiga")));
     expect(screen.queryByText("Falha antiga")).toBeNull();
-    expect(screen.getByRole("option", { name: /Hormônio b/ })).toBeTruthy();
+    expect(opcoesDoCampo(screen.getByLabelText("Preparatório")).some(t => /Hormônio b/.test(t))).toBe(true);
     expect(screen.getByLabelText("Preparatório")).toHaveProperty("value", "");
   });
 });

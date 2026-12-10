@@ -1,3 +1,4 @@
+import { nomeExame } from "./nomeExame";
 import { useState } from "react";
 import { History, HeartPulse, FlaskConical, Search } from "lucide-react";
 import { LinkInterno } from "../../../components/LinkInterno";
@@ -19,7 +20,7 @@ import {
   isoDate,
 } from "../../../components/DateRangePicker";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
-import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
+import { Button, ErrorBox, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { SecaoGeralAnimal } from "../components/SecaoGeralAnimal";
 import { dataRelativaFato } from "../lib/historicoAnimal";
 import { dataSanitaria, resultadoExameSanitario } from "./rotulos";
@@ -30,6 +31,7 @@ import {
   useColecaoFichaSanitaria,
 } from "./consultaFichaSanitaria";
 import "./ficha-sanitaria-consultas.css";
+import { EsqueletoTabela } from "../../../components/Esqueleto";
 export type PropsConsultaSanitaria = {
   animalId?: string;
   loteId?: string;
@@ -49,7 +51,8 @@ type Fato = Partial<ExameResultado> & {
   fim?: string | null;
   status?: string;
   doenca?: { nome: string };
-  tipoExame?: { nome: string };
+  tipoExameId?: string;
+  tipoExame?: { id?: string; nome: string };
 };
 const normalizar = (valor: string) =>
   valor
@@ -85,6 +88,7 @@ export function HistoricoSanitario({
   const visual = useVisualizacaoConsulta(
     "visualHistoricoSanitario",
     "pecuaria",
+    "visual",
   );
   const registros = [
     ...(ocorrencias.dados ?? []).map((f) => ({
@@ -92,6 +96,7 @@ export function HistoricoSanitario({
       tipo: "ocorrencia",
       data: f.inicio ?? "",
       nome: f.doenca?.nome ?? "Ocorrência",
+      nomeOriginal: f.doenca?.nome ?? "Ocorrência",
       situacao:
         f.status === "ANULADO" ? "Anulada" : f.fim ? "Encerrada" : "Aberta",
     })),
@@ -99,7 +104,8 @@ export function HistoricoSanitario({
       f,
       tipo: "exame",
       data: f.data ?? "",
-      nome: f.tipoExame?.nome ?? "Exame",
+      nome: nomeExame(f.tipoExameId ?? f.tipoExame?.id, f.tipoExame?.nome),
+      nomeOriginal: f.tipoExame?.nome ?? "Exame",
       situacao:
         f.status === "ANULADO"
           ? "Anulado"
@@ -118,7 +124,7 @@ export function HistoricoSanitario({
       (!tipo || r.tipo === tipo) &&
       (!de || r.data.slice(0, 10) >= de) &&
       (!ate || r.data.slice(0, 10) <= ate) &&
-      normalizar(`${r.nome} ${r.situacao}`).includes(normalizar(busca.trim())),
+      normalizar(`${r.nome} ${r.nomeOriginal} ${r.situacao}`).includes(normalizar(busca.trim())),
   );
   const paginacao = usePaginacaoLocal(
     filtrados,
@@ -214,7 +220,7 @@ export function HistoricoSanitario({
           Tentar novamente
         </Button>
       ) : carregando ? (
-        <p role="status">Carregando histórico…</p>
+        <EsqueletoTabela label="Carregando histórico" />
       ) : (
         <>
           {!filtrados.length ? (
@@ -251,33 +257,13 @@ export function HistoricoSanitario({
             />
           ) : (
             <div className="overflow-x-auto">
-              <table className="consulta-tabela w-full">
-                <thead>
-                  <tr>
-                    {["Data", "Tipo", "Registro", "Situação", "Ações"].map(
-                      (t) => (
-                        <th key={t}>{t}</th>
-                      ),
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {paginacao.itens.map((r) => (
-                    <tr key={`${r.tipo}:${r.f.id}`}>
-                      <td>
-                        {dataSanitaria(r.data)}
-                        <small className="block">
-                          {dataRelativaFato(r.data, referenciaCivil)}
-                        </small>
-                      </td>
-                      <td>{r.tipo === "exame" ? "Exame" : "Ocorrência"}</td>
-                      <td>{r.nome}</td>
-                      <td>{r.situacao}</td>
-                      <td>{detalhes(r)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <TabelaFinanceira compacta rotulo="Histórico sanitário" itens={paginacao.itens} chaveDe={(r) => `${r.tipo}:${r.f.id}`} colunas={[
+                { chave: "data", titulo: "Data", resumo: true, larguraMinima: 140, celula: (r) => <>{dataSanitaria(r.data)}<small className="block">{dataRelativaFato(r.data, referenciaCivil)}</small></> },
+                { chave: "tipo", titulo: "Tipo", celula: (r) => r.tipo === "exame" ? "Exame" : "Ocorrência" },
+                { chave: "registro", titulo: "Registro", principal: true, larguraMinima: 200, celula: (r) => r.nome },
+                { chave: "situacao", titulo: "Situação", celula: (r) => r.situacao },
+                { chave: "acoes", titulo: "Ações", acoes: true, celula: (r) => detalhes(r) },
+              ]} />
             </div>
           )}
           <PaginacaoLocal

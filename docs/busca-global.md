@@ -1,6 +1,26 @@
 # Busca global
 
-A busca global (`Ctrl/⌘ K` ou lupa da navegação) reúne registros reais, páginas e atalhos dos domínios ativos. Os filtros Tudo, Registros, Páginas e Ações conservam o termo digitado. O desenho aprovado está em `client/mockups/busca-global/index.html`; seus dados são ilustrativos e não provam disponibilidade.
+A busca global (`Ctrl/⌘ K` ou botão Buscar no Terrano no cabeçalho) reúne registros reais, páginas e atalhos dos domínios ativos. Os filtros Tudo, Registros, Páginas e Ações conservam o termo digitado. Quando os registros encontrados são de mais de uma família, uma segunda linha de mini abas (Todos, Animais, Reprodução, Sanidade, Leite, Nutrição, Financeiro, Estoque, Cadastros, Administração) mostra a contagem de cada família e restringe a lista a ela, sem páginas nem ações. Os registros aparecem agrupados nessa ordem, então o animal vem antes dos fatos e documentos ligados a ele. A família vem do `tipo` em `client/src/lib/searchIndex.ts`; programações seguem a aba de destino. Mudar o termo ou o filtro volta para Todos. O desenho aprovado está em `client/mockups/busca-global/index.html`; seus dados são ilustrativos e não provam disponibilidade.
+
+## Gastos e pagamentos por sítio
+
+O destino **Modo de operação financeira** abre a configuração do Financeiro. Cada compra continua acessível pela operação, e cada parcela, inclusive a entrada quitada, pelo compromisso. Pagamentos e recebimentos avulsos registrados sem conta abrem em Operações pela transação exata. O servidor filtra as contas bancárias pelo modo atual da propriedade também no consolidado. Os nomes opcionais de bancos são referências da configuração do sítio e podem ser consultados no pagamento correspondente.
+
+**Balanço** abre a consulta financeira de pagamentos e recebimentos no modo Gastos, com a permissão da aba de contas e de visualização de valores. No consolidado, esse destino aparece quando todos os sítios ativos usam Gastos. O banco de referência pode ser localizado no filtro do Balanço. Ele é um texto associado à baixa, sem uma ficha bancária própria na busca global.
+
+## Busca exclusiva de animais
+
+O botão Buscar animal do cabeçalho e `Ctrl/⌘ Shift K` abrem um modal centralizado com a tabela do rebanho já carregada, mesmo sem termo. A consulta reutiliza `GET /api/pecuaria/rebanho/animais` com `situacao=TODOS`, `comContexto=true`, ordenação crescente por brinco e páginas de 20 animais. Não carrega o rebanho inteiro no navegador. A busca global `Ctrl/⌘ K` conserva seu catálogo, fontes, limites e endpoint anteriores; o parâmetro `tipos=animal` de `/api/busca` continua disponível, mas não alimenta esta tabela.
+
+Os filtros principais são termo, situação (todos, ativos ou baixados), sexo e lote. Mais filtros abre um segundo modal centralizado, com rascunho próprio, para sítio, categoria, finalidade, raça na composição, origem, papel reprodutivo, idade mínima/máxima e tipo/período da baixa. Os catálogos e parâmetros são os já disponíveis no rebanho. Categoria também admite sem categoria ou definida manualmente, sem combinar parâmetros incompatíveis. O botão informa a quantidade de campos avançados aplicados. O sítio selecionado no shell é obrigatório para a consulta e não pode ser ampliado no modal; em Consolidado, o filtro restringe o recorte sem mudar a preferência do shell até abrir uma ficha. Aplicar uma troca de sítio limpa o lote. Aplicar confirma os campos de uma vez e retorna à primeira página; Cancelar, fechar pelo X ou Escape descartam o rascunho sem alterar a consulta. Limpar filtros limpa somente o rascunho, que ainda precisa ser aplicado. Escape fecha apenas o modal superior, com retorno do foco ao botão Mais filtros. A idade aceita inteiros de 0 a 600 meses e extremos inclusivos, com limite mínimo não superior ao máximo; datas de baixa devem ser reais e ordenadas. Os campos de baixa ficam desabilitados e são omitidos da consulta enquanto a situação principal for Ativos; valores anteriormente aplicados continuam disponíveis ao voltar a Todos ou Baixados. Alterar um filtro principal ou termo retorna à primeira página; o termo tem debounce de 200 ms. Fechar e reabrir limpa os filtros. A montagem da busca é segregada por usuário e sítio no App.
+
+As colunas são brinco/nome, situação, categoria, reprodução, produção, lote e sítio. Reprodução/produção vêm de `contextoCartao`, sem cálculo novo no cliente; ausência permanece não informada e machos mostram não se aplica. O rótulo produtivo reutiliza a regra existente de lactação: ausência de lactação conhecida não comprova secagem. Os identificadores adicionais e a filiação da referência IDEAGRI não viram colunas nesta entrega: não fazem parte do DTO resumido desta listagem. A identificação detalhada permanece na ficha.
+
+Clique na linha ou no brinco abre a ficha exata, com o sítio retornado e o contexto de retorno validado do rebanho. Setas navegam, Enter abre a ficha e Escape fecha. A seleção é anunciada ao leitor de tela; quando o foco já está numa linha, as setas movem também o foco. A entrada usa uma linha discreta de foco. A tabela tem rolagem própria e paginação compartilhada, mantendo os filtros e o fechamento utilizáveis em telas estreitas.
+
+Repetir o atalho do modo aberto fecha; o outro atalho troca entre lista de animais e busca global. Requisições são canceladas ao fechar, desmontar ou alterar o recorte; respostas atrasadas não repõem a lista anterior. Durante a digitação, resultados antigos deixam de poder abrir fichas. Carregamento, ausência e falha de rede são estados distintos, com nova tentativa para a consulta e para as opções dos filtros. O cliente confere a navegação, e as rotas do rebanho continuam autorizadas no servidor por sessão, área e escopo.
+
+Validação automatizada cobre carga inicial, paginação/filtros, debounce, respostas obsoletas, falha/retry, ausência, sítio do shell, restrição de acesso, reabertura e navegação por teclado, confirmação/cancelamento do rascunho avançado, categorias especiais e validação dos intervalos. A validação manual confere a lista real e a abertura da ficha no servidor local; testes unitários não substituem homologação do ambiente publicado.
 
 ## Comportamento
 
@@ -8,7 +28,9 @@ Páginas e ações vêm de um catálogo local e aparecem imediatamente. Registro
 
 A busca cobre nomes, identificações operacionais e referências declaradas por cada fonte: brinco, nome, identificação provisória, eletrônico, SISBOV e referência IDEAGRI nos animais; nome/documento/nome fantasia/contato nos parceiros; número/referência e descrição nas operações; códigos de lotes de produtos; códigos de genitores e siglas raciais, além dos nomes dos cadastros. Não procura indiscriminadamente em todo JSON, anexos ou valores monetários.
 
-Cada fonte devolve até seis registros; o conjunto tem limite de 120. Igualdade e prefixo têm prioridade sobre correspondência parcial, com desempate estável. A interface informa a limitação e permite refinar o termo. A busca não carrega tabelas completas no cliente nem cria índice persistido, sincronização ou dependência de IA.
+Também se compara a forma compacta, só com letras e dígitos: “dev001” encontra “DEV-001” e “DEV 001”. Essa comparação só entra em termos que misturam letras e dígitos, para não ampliar buscas de palavras.
+
+Cada fonte devolve até seis registros; o conjunto tem limite de 120. Igualdade e prefixo têm prioridade sobre correspondência parcial, com desempate estável. Conta como igualdade o identificador do rótulo (o trecho antes de “ — ”) ser igual ao termo, também na forma compacta; num termo só de dígitos, vale o número sem zeros à esquerda, então “35” iguala “DEV-035” e “OP-0035”. No mesmo nível de correspondência, animais vêm antes de lotes, e lotes antes das demais fontes. A interface informa a limitação e permite refinar o termo. A busca não carrega tabelas completas no cliente nem cria índice persistido, sincronização ou dependência de IA.
 
 Ao mudar o termo, fechar a busca ou trocar sítio/usuário, respostas obsoletas são descartadas e requisições pendentes são canceladas. Registros antigos não ficam selecionáveis enquanto outro termo é consultado. A primeira linha de registro passa a ser a seleção de teclado quando os dados chegam, evitando que páginas recebam prioridade por terem carregado antes. Setas selecionam, Enter abre, Escape fecha; foco e bloqueio do fundo usam o diálogo compartilhado. Falha de rede/HTTP/formato inválido oferece nova tentativa e não é apresentada como ausência; páginas locais continuam disponíveis.
 
@@ -16,8 +38,8 @@ Ao mudar o termo, fechar a busca ou trocar sítio/usuário, respostas obsoletas 
 
 | Família | Resultados e navegação |
 |---|---|
-| Rebanho e genética | Animais e lotes abrem fichas; categorias do rebanho, raças e genitores abrem os cadastros filtrados; material genético conserva o link de consulta existente |
-| Financeiro | Operações e contas abrem detalhes; parceiros abrem ficha de leitura; compromissos abrem o detalhe na listagem sem restringir tipo/situação; categorias, grupos e centros abrem consultas filtradas; relatórios financeiros abrem a emissão |
+| Rebanho e genética | Animais e lotes abrem fichas. Categorias do rebanho, raças e genitores abrem os cadastros filtrados. A busca de materiais inclui identidades sem produto e aceita os nomes dos genitores e dos produtos vinculados. O resultado abre o material pelo ID. |
+| Financeiro | Operações e contas visíveis no modo atual do sítio abrem detalhes; parceiros abrem ficha de leitura; compromissos abrem o detalhe na listagem sem restringir tipo/situação; categorias, grupos e centros abrem consultas filtradas; relatórios financeiros abrem a emissão |
 | Estoque | Produto abre ficha; lote de produto abre movimentos filtrados por partida; movimento abre a rastreabilidade do fato |
 | Sanidade e reprodução | Ocorrências, aplicações e exames abrem o detalhe existente; tentativas abrem o histórico do animal; partos e visitas abrem fichas; programações abrem o núcleo sanitário ou reprodutivo correspondente; modelos e tipos abrem os cadastros filtrados |
 | Nutrição | Receitas abrem a versão em leitura; fechamentos abrem o detalhe preservado |
@@ -34,11 +56,15 @@ Não são fontes autônomas: logs/auditoria, sessões/tokens, rascunhos privados
 
 O servidor resolve sessão e sítio antes da consulta e seleciona somente fontes autorizadas por área, aba, visibilidade de valores e gestão de acessos. Estoque é compartilhado entre Financeiro e Pecuária. Contas aceitam a equivalência existente da aba de cadastros. Consultas monetárias e documentos/relatórios financeiros exigem área Financeiro e `verValores`; dados administrativos exigem `gerenciarAcessos` ou dono. Não se retorna dinheiro, e-mail de usuário, snapshot ou conteúdo de laudo no DTO da busca. A pesquisa de e-mail administrativo serve à localização da ficha, sem expor esse campo no resultado.
 
+O atalho “Estoque da fazenda” abre a configuração de estoque na aba Modo de operação. No estoque único, a busca por movimentações continua usando o sítio do fato.
+
 Registros operacionais usam o sítio persistido no fato. Animais usam a localização de referência da ficha (aberta ou última conhecida); não são buscados em qualquer sítio por terem passado por ele. Cadastros compartilhados não recebem um filtro de saldo que ocultaria produtos sem estoque. Fatos sem sítio conhecido não são atribuídos ao sítio selecionado: só podem aparecer no consolidado. O texto de contexto identifica o sítio e, quando pertinente, a data.
 
 Resultados trazem `caminho` completo, além de tipo, ID, rótulo, contexto, grupo e aba. A navegação conserva query/fragmento e passa pela guarda de alterações pendentes. Ao abrir um fato a partir do consolidado, o sítio do registro é selecionado dentro da mesma ação protegida, antes da montagem do destino. Recusar a guarda conserva sítio e URL anteriores. Consultas que recebem links atualizam o filtro/alvo também quando já estão abertas; voltar/avançar restaura o contexto. Essas conveniências não substituem a autorização dos endpoints de destino.
 
 ## Implementação e manutenção
+
+Na Pecuária, **Previsão de parto** abre a configuração de Reprodução para editar os parâmetros do sítio. A previsão individual e as revisões dependem da matriz, da gestação e da data consultada. Por isso, a busca do animal abre sua ficha e a revisão fica disponível na aba Reprodução.
 
 `client/src/lib/searchIndex.ts` é o catálogo de páginas/ações; `CommandPalette.tsx` apresenta a consulta e `App.tsx` integra a navegação protegida. As fontes de registros estão em `server/src/services/busca.consulta.ts`; `busca.ts` executa a leitura e monta os DTOs; a rota valida a entrada com Zod e resolve o escopo. SQL parametrizado normaliza texto no PostgreSQL e aplica os limites no servidor. Identificadores SQL dinâmicos vêm somente de constantes do catálogo, nunca da request. Não há mudança de schema, migration ou escrita de domínio nesta entrega.
 
@@ -48,16 +74,70 @@ Sempre que mudar páginas, registros, fluxos, URLs/filtros ou permissões, revis
 
 Testes de servidor cobrem entrada, seleção prévia de fontes autorizadas, parâmetros SQL, escopo e contrato dos destinos. Testes de cliente cobrem catálogo, busca assíncrona, filtro de tipo, seleção por teclado, falha/repetição, restauração por URL, recepção de links e guarda de navegação. Consultas locais de conferência são somente de leitura no `fazendinha_seedatev3`, sem habilitar flags de integração, criar fixtures, aplicar migrations ou alterar o manifesto da seed. Validação no navegador e testes automatizados são evidências distintas; nenhuma marca de homologação de domínio é aprovada por esta mudança.
 
-A revisão visual de Animais/ficha/ordenhas/filas mantém o catálogo, os gates e os destinos existentes. O registro geral de ordenha continua consumindo `leiteModo=registro`, `registroId`, data operacional e ordenha; sua apresentação é modal, sem perder o período da consulta no retorno. Os cartões abrem o animal exato, sem substituir a navegação por uma ficha ilustrativa. O contexto adicional do cartão é dado de leitura da lista, não nova fonte autônoma da busca.
+A revisão visual de Animais/ficha/ordenhas/filas mantém o catálogo, os gates e os destinos existentes. O registro geral de ordenha continua consumindo `leiteModo=registro`, `registroId`, data operacional e ordenha; sua apresentação é modal, sem perder o período da consulta no retorno. Em Animais, a linha abre a ficha exata. O contexto adicional da lista pertence à leitura da consulta e não cria outra fonte de busca.
 
-O acabamento operacional geral conserva os destinos da busca. A seleção por `usuario` em Acessos abre o editor em modal; receitas, operações nutricionais e protocolos continuam consumindo suas URLs antes de apresentar o modal. Trocar a apresentação não autoriza abrir outro registro nem remover o retorno da consulta. Filtros e parâmetros persistentes continuam sujeitos aos testes de navegação existentes.
+O acabamento operacional geral conserva os destinos da busca. A seleção por `usuario` em Acessos abre o editor em modal. Receitas, operações nutricionais e protocolos consomem os parâmetros de suas URLs. O resultado **Modelos de protocolos reprodutivos** abre a consulta de Configurações; a rota dedicada do builder conserva parâmetros de edição, derivação e retorno em todas as fases. Procedimentos continuam sendo acessados pela versão do modelo. Filtros e parâmetros persistentes ficam cobertos pelos testes de navegação.
+
+Os prazos opcionais de DG e reconfirmação aparecem no contexto da versão do protocolo e, após a adesão, da participação e do acompanhamento. A busca localiza a versão e os registros principais. Esses destinos apresentam a referência factual e o prazo conforme as permissões e o sítio da consulta.
 
 A reformulação da composição operacional preserva as URLs, fontes e gates da busca. Cabeçalhos integrados do Leite, agrupamento das visitas, seleção superior dos relatórios e cartões de Sítios são apresentações dos mesmos destinos. O histórico dos cadastros é consultado em modal sob demanda; não há novo tipo de registro pesquisável introduzido por essa apresentação.
 
 A composição das consultas operacionais mantém os destinos existentes de políticas, exames, estoque e relatórios. A ação de resultado completo no cartão de exame abre o mesmo registro pelo handler de detalhe, sem criar uma nova entidade pesquisável. Formulários de nova versão em modal preservam a página de configuração alcançada pela busca. Alterações de espaçamento e resumo visual não modificam catálogo, fontes, gates ou parâmetros de navegação.
 
-A revisão de responsividade e densidade conserva o catálogo, as fontes, os gates e os destinos exatos. Sidebar, ações do catálogo de protocolos e cartões de animais usam os handlers anteriores; parâmetros de visualização, busca, paginação e retorno continuam reconhecidos. A retirada de medidas/datas dos cartões não remove campos pesquisáveis ou a informação da ficha e da tabela.
+A navegação a partir da busca conserva catálogo, fontes, gates e destinos exatos. Abrir a ficha usa a identidade do animal e preserva o contexto de retorno. A apresentação responsiva da lista mantém os campos pesquisáveis.
 
 A integração automática do Bezerreiro conserva a identidade do animal e os destinos de sua ficha. Participação é um intervalo contextual, não um segundo cadastro pesquisável; a regularização exige conferir lote e localização e não é executada pela busca. A página Bezerreiro permanece no catálogo sob o gate de Pecuária.
 
 O cancelamento de programação do Bezerreiro é uma ação contextual ao período na ficha exata do animal, acessível pelo destino já indexado. Não ganha comando global: exige conferir a fase, o intervalo e a versão da participação antes de escrever. Mantém os gates de Pecuária, lançamento e sítio; não altera URLs ou fontes de registros.
+
+A operação reprodutiva reconhece “automação”, “etapas” e “atendimento coletivo” no destino existente de Programações. Jobs e reversões são ações contextuais à participação e ao momento, não comandos globais de escrita: exigem conferir animal, fatos e efeitos antes de confirmar. As programações continuam abrindo seu registro exato; o novo layout e os modais não alteram os parâmetros desse destino.
+
+
+Necessidades, decisões reprodutivas de atenção e regras versionadas de impacto de procedimento não são fontes autônomas de registros na busca global: são projeções por tarefa/demanda/fato, com revisões que exigem revalidação no detalhe da central. Permanecem acessíveis pela ficha exata do animal e pela central comum filtrada por produtor/animal/sítio.
+
+As configurações de Reprodução incluem destinos pesquisáveis para política e acompanhamento, itens/condutas da avaliação, alertas operacionais e regras sanitárias/impactos. O resultado abre a página administrativa correspondente, sob os gates de Configurações/Pecuária; seleção de sítio e escritas continuam validadas no servidor. Versões de política, catálogo e regras não ganham fonte autônoma de registros: são configurações preservadas consultadas no contexto do sítio, sem ficha individual navegável. Publicação e revisão retroativa não são comandos globais, pois exigem conferência contextual de seleção, versão e efeitos.
+
+A conferência de impactos sanitários, as decisões no detalhe de alerta e o registro de retirada física são ações contextuais dos registros já acessíveis. Não criam páginas autônomas na busca: abrir o alerta exato ou a ficha do animal conserva o sítio e apresenta somente as capacidades autorizadas pelo servidor.
+
+A situação sanitária de **Registrar tentativa** é calculada na ficha a partir do animal, da data e do procedimento. O seletor de touros internos usa o sítio da matriz na data da tentativa. Essas consultas ficam fora das fontes da busca por dependerem do contexto do formulário e da permissão de lançamento. As ocorrências, aplicações e fichas dos animais conservam seus destinos existentes.
+
+### Assistente Terrano
+
+Conversas privadas e propostas temporárias de pesagem não são indexadas na busca global: pertencem ao usuário e ao recorte de permissões da conversa, não a uma página pública de registros. São retomadas pelo Histórico do próprio assistente. O catálogo inclui IA Terrano (`/assistente`), Radar (`/assistente?aba=radar`) e Metas (`/metas`), para usuários reais ativos. `/ia` e o legado continuam desativados. O antigo atalho `/assistente?aba=metas` é normalizado para `/metas`. A pesagem confirmada pertence à ficha exata do animal (`/pecuaria/rebanho/animais/:id`), que já é pesquisável por identificação e sítio. Pesagens individuais ainda não têm fonte específica na busca: o resultado do animal abre sua ficha e o histórico de peso, sem prometer localizar uma pesagem pelo texto do chat.
+
+
+Metas individuais e medições ainda não têm fonte de registros na busca: a projeção versionada e os gates conservadores por indicador precisam de integração própria antes de indexar títulos com segurança. Nesta versão, a busca abre a página Metas, onde a lista é filtrada no servidor; não promete abrir uma meta exata a partir de seu título. Snapshots privados do Radar também não são indexados. Fontes do Radar e das medições automáticas abrem as consultas operacionais já filtradas, respeitando sítio e guarda de navegação.
+
+Filtros salvos da seleção de participantes são critérios reutilizáveis por sítio. Eles são consultados pelo seletor da programação, que fornece o contexto de sítio e data necessário para aplicar a prévia.
+
+Eventos, lotes externos e vínculos do [piloto de leilões](pecuaria/leiloes.md) ficam fora da busca global enquanto o fluxo é interno e não possui destino navegável.
+
+A conferência simulada de arremate é exclusiva do desenvolvimento local. A compra e a ficha, depois de confirmadas, seguem os destinos de Operações e Rebanho já indexados.
+
+Os destinos Aplicações no tablet, Aprovação e Templates por doença respeitam
+as permissões específicas do tablet. Envios localizados por animal, produto,
+data ou autor abrem a conferência exata no sítio do registro e exigem permissão
+de revisão. Templates usam a busca da própria página por doença e medicamento,
+pois são configurações por sítio sem ficha individual. Envios devolvidos para
+o autor aparecem no tablet.
+
+Referências oficiais de medicamentos com informações confirmadas, inclusive parciais, são registros do catálogo
+compartilhado, pesquisáveis por nome, apresentação e fabricante. O resultado
+abre o modal exato em Estoque → Catálogo usando `referenciaCatalogo`, mantendo
+a busca `buscaCatalogo` e o escopo ativo. O gate é o de Estoque (Financeiro ou
+Pecuária). Produtos sem dados oficiais vinculados continuam disponíveis na consulta
+do Catálogo e exibem o motivo da pendência. Não geram resultado do tipo referência oficial apenas por possuírem pesquisa pendente ou links a conferir. Referências parciais são identificadas como tais no contexto do resultado e abrem o modal exato com seus campos e pendências.
+
+A busca global de produtos abre a ficha exata do Produto da fazenda. Referências de catálogo entram na fonte de medicamentos somente quando possuem orientação de bula; outras referências são consultáveis pelo seletor interno de produtos. O modal de seleção não possui rota própria.
+
+Uma reclassificação de embalagem mantém o cadastro anterior consultável pelo nome e pelos movimentos originais. A busca abre a ficha de cada Produto pelo seu ID, e as fichas se ligam pelo vínculo da reclassificação. Os novos movimentos seguem a fonte e o sítio de fato já usados pela busca de movimentações de Estoque.
+
+A carga de cadastros padrão não cria uma nova fonte de busca: referências oficiais continuam disponíveis pelo destino exato do catálogo descrito acima, raças são opções do filtro de animais, e doenças são opções nos fluxos de Sanidade, sem ficha individual pesquisável na busca global.
+
+O exame de ECC do tipo de sistema responde ao nome original do catálogo e a “Escore de condição corporal (ECC)”; o resultado abre o exame exato, sob os gates e escopo existentes. No catálogo de tipos, `cadastroId` opcional limita a lista ao tipo encontrado; editar a busca remove esse filtro e URLs anteriores continuam válidas.
+
+O ECC informado na entrada do animal fica disponível na busca de exames após o cadastro avulso ou a confirmação da compra. A busca encontra o exame pelo tipo e pelo animal. Rascunhos de compra ainda não geram exames nem resultados de busca.
+
+Declarações de parto aparecem no histórico da ficha da matriz. A ficha da cria usa a identidade do registro para abrir o histórico correspondente. A busca global continua indexando o animal pelo cadastro e leva à ficha exata. Datas parciais, fontes e observações das declarações ficam na consulta da ficha, sob seu recorte de sítio.
+
+O diálogo **Detalhar parto** e os cards no cadastro da matriz representam itens do rascunho e ficam fora do catálogo. A seleção de crias consulta animais cadastrados pelo sítio do formulário. Depois de salvar, o vínculo é consultado na ficha da matriz ou da cria.

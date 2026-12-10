@@ -4,7 +4,7 @@ import { alterarControle } from "../lib/controles.fixture";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { OperacoesFinanceiras } from "./OperacoesFinanceiras";
-import { descartarRascunhoOperacao, listarOperacoes, obterRascunhoOperacao } from "./novo-api";
+import { descartarRascunhoOperacao, listarOperacoes, obterConfiguracoesFinanceiras, obterRascunhoOperacao } from "./novo-api";
 import { limparRascunhoAtivo, prepararPublicacaoRascunho } from "./rascunhoAtivo";
 import { abrirRotaNovaOperacao } from "../router";
 import { uid } from "../lib/uid.fixture";
@@ -13,21 +13,29 @@ vi.mock("./permissoes", () => ({ podeVerValoresFinanceiros: vi.fn().mockReturnVa
 
 vi.mock("./novo-api", () => ({
   listarOperacoes: vi.fn().mockResolvedValue([]),
+  listarTransacoesAvulsas: vi.fn().mockResolvedValue({ itens: [], total: 0 }),
   obterConfiguracoesFinanceiras: vi.fn().mockResolvedValue({ contas: [], parceiros: [], categorias: [], centrosCusto: [], produtos: [] }),
   obterRascunhoOperacao: vi.fn(),
   descartarRascunhoOperacao: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("./FormOperacao", () => ({
-  FormOperacao: ({ rascunho, operacaoBase, tipoInicial, produtoInicial }: { rascunho: { versao: number } | null; operacaoBase: unknown; tipoInicial?: string; produtoInicial?: string }) => (
-    <div data-versao={rascunho?.versao}>{tipoInicial === "AJUSTE_ESTOQUE" ? `Formulário de ajuste do produto ${produtoInicial ?? "nenhum"}` : operacaoBase ? "Formulário de correção" : rascunho ? "Formulário com rascunho" : "Formulário novo"}</div>
+  FormOperacao: ({ rascunho, operacaoBase, tipoInicial, produtoInicial, onCorrecaoConfirmada }: { rascunho: { versao: number } | null; operacaoBase: unknown; tipoInicial?: string; produtoInicial?: string; onCorrecaoConfirmada: (operacao: { id: string }) => void }) => (
+    <><div data-versao={rascunho?.versao}>{tipoInicial === "AJUSTE_ESTOQUE" ? `Formulário de ajuste do produto ${produtoInicial ?? "nenhum"}` : operacaoBase ? "Formulário de correção" : rascunho ? "Formulário com rascunho" : "Formulário novo"}</div>
+      {operacaoBase != null && <button type="button" onClick={() => onCorrecaoConfirmada({ id: uid(13) })}>Confirmar e enviar nota</button>}</>
   ),
 }));
 
 vi.mock("./OperacaoFinanceiraDetalhe", () => ({
-  OperacaoFinanceiraDetalhe: ({ onCorrigir }: { onCorrigir: (operacao: unknown) => void }) => (
+  OperacaoFinanceiraDetalhe: ({ onCorrigir, onVoltar, urlVoltar, rotuloVoltar }: {
+    onCorrigir: (operacao: unknown) => void;
+    onVoltar: () => void;
+    urlVoltar: string;
+    rotuloVoltar?: string;
+  }) => <>
     <button type="button" onClick={() => onCorrigir({ id: uid(12), transacoes: [], compromissos: [], itens: [] })}>Corrigir</button>
-  ),
+    {rotuloVoltar && <a href={urlVoltar} onClick={evento => { evento.preventDefault(); onVoltar(); }}>{rotuloVoltar}</a>}
+  </>,
 }));
 
 const rascunho = { id: uid(8), versao: 2, updatedAt: "2026-09-07T12:00:00Z", documentos: [], dados: { formulario: { descricao: "Compra mensal" } } };
@@ -39,6 +47,35 @@ beforeEach(() => {
   // A API real publica o rascunho na store compartilhada; os dublês fazem o mesmo.
   vi.mocked(obterRascunhoOperacao).mockImplementation(async () => prepararPublicacaoRascunho("leitura")(rascunho));
   vi.mocked(descartarRascunhoOperacao).mockImplementation(async () => { prepararPublicacaoRascunho("escrita")(null); });
+});
+
+it("retorna à lista do Balanço pelo breadcrumb de um link antigo da operação", async () => {
+  const consulta = "/financeiro/balanco?banco=banco%3ASicoob&pagina=2&balancoOrdemCampo=valor";
+  const filtros = new URLSearchParams({ returnTo: `${consulta}&lancamento=l1&linha=original` });
+  window.history.replaceState(null, "", `/financeiro/operacoes/${uid(12)}?${filtros}`);
+  render(<OperacoesFinanceiras podeLancar={false} />);
+
+  const voltar = await screen.findByRole("link", { name: "Voltar ao Balanço" });
+  expect(voltar.getAttribute("href")).toBe(`${consulta}&linha=original`);
+  fireEvent.click(voltar);
+  expect(window.location.pathname + window.location.search).toBe(`${consulta}&linha=original`);
+});
+
+it("voltar e avançar durante o envio da nota reabre a ficha da correção registrada", async () => {
+  const origem = `/financeiro/operacoes/${uid(12)}`;
+  const destino = `/financeiro/operacoes/${uid(13)}`;
+  window.history.replaceState(null, "", origem);
+  render(<OperacoesFinanceiras />);
+  fireEvent.click(await screen.findByRole("button", { name: "Corrigir" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Confirmar e enviar nota" }));
+  expect(window.location.pathname).toBe(destino);
+
+  act(() => window.history.back());
+  await waitFor(() => expect(window.location.pathname).toBe(origem));
+  await screen.findByRole("button", { name: "Corrigir" });
+  act(() => window.history.forward());
+  await waitFor(() => expect(window.location.pathname).toBe(destino));
+  expect(screen.queryByText("Formulário de correção")).toBeNull();
 });
 
 describe("OperacoesFinanceiras — rascunho", () => {
@@ -61,6 +98,9 @@ describe("OperacoesFinanceiras — rascunho", () => {
     render(<OperacoesFinanceiras />);
     fireEvent.click(await screen.findByRole("button", { name: "Continuar operação" }));
     expect(await screen.findByText("Formulário com rascunho")).toBeTruthy();
+    expect(obterConfiguracoesFinanceiras).toHaveBeenNthCalledWith(1, undefined, undefined, "nenhum");
+    expect(obterConfiguracoesFinanceiras).toHaveBeenNthCalledWith(2, undefined, undefined, "cadastro");
+    expect(obterRascunhoOperacao).toHaveBeenCalledOnce();
     expect(descartarRascunhoOperacao).not.toHaveBeenCalled();
   });
 
@@ -160,14 +200,24 @@ describe("OperacoesFinanceiras — paginação", () => {
     })) as never);
 
     render(<OperacoesFinanceiras />);
-    expect((await screen.findAllByText("Operação 15")).length).toBe(2);
+    expect((await screen.findAllByText("Operação 15")).length).toBe(1);
     expect(screen.queryAllByText("Operação 16")).toHaveLength(0);
     expect(screen.getByText("1–15 de 16 operações")).toBeTruthy();
 
-    await alterarControle(screen.getByLabelText("Ir para a página"), { target: { value: "2" } });
-    expect((await screen.findAllByText("Operação 16")).length).toBe(2);
+    fireEvent.click(screen.getByRole("button", { name: "Página 2" }));
+    expect((await screen.findAllByText("Operação 16")).length).toBe(1);
     expect(screen.queryAllByText("Operação 15")).toHaveLength(0);
     expect(screen.getByText("16–16 de 16 operações")).toBeTruthy();
+
+    await alterarControle(screen.getByRole("combobox", { name: "Itens por página" }), { target: { value: "10" } });
+    expect(screen.getByText("1–10 de 16 operações")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Página 1" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.queryAllByText("Operação 16")).toHaveLength(0);
+    expect(screen.queryAllByText("Operação 11")).toHaveLength(0);
+
+    await alterarControle(screen.getByRole("combobox", { name: "Itens por página" }), { target: { value: "15" } });
+    expect(screen.getByText("1–15 de 16 operações")).toBeTruthy();
+    expect(screen.getByText("Operação 15")).toBeTruthy();
   });
 });
 
@@ -300,3 +350,9 @@ describe("OperacoesFinanceiras — filtros das colunas e painel completo", () =>
 
 // A consulta continua disponível em tabela; estes cenários verificam suas colunas e comandos.
 beforeEach(preferirTabelas);
+
+it.each(["CONTAS", "GASTOS"] as const)("oferece novo avulso no consolidado com sede em %s e outro sítio em Gastos", async modoSede => {
+  window.history.replaceState(null, "", "/financeiro/operacoes?visao=avulsos");
+  render(<OperacoesFinanceiras cobertura={{ modosPorPropriedade: { 4: modoSede, 8: "GASTOS" } }} />);
+  expect(await screen.findByRole("button", { name: "Nova transação avulsa" })).toBeTruthy();
+});

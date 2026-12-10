@@ -1,11 +1,11 @@
+import { demandaDispensada } from "../reproducao/agenda-demanda.calc.js";
 import { Prisma } from "@prisma/client";
 import { RebanhoError } from "../rebanho/regras.js";
 import { obterSaldo } from "../consumo.js";
 import { travarValorizacaoTx } from "../../estoque/valorizacao.js";
 import { travarUsosProduto } from "../../estoque/usos.js";
-import { resolverLotePrincipalTx } from "../../estoque/partidas.js";
 import { prepararExameTx, registrarExameTx, travarTiposExame } from "../sanidade/exames.js";
-import { prepararTentativaTx, prepararAvaliacaoTx, criarAvaliacaoTx } from "../reproducao/registros.js";
+import { prepararTentativaTx, prepararAvaliacaoTx, criarAvaliacaoTx, resumirPreviaAvaliacaoTx } from "../reproducao/registros.js";
 import { prepararExecucaoTarefaTx, executarTarefaTx } from "../reproducao/iatf.js";
 import { tentativaSchema, avaliacaoSchema } from "../reproducao/schemas.js";
 import { anteriorIatf, lerDataIatf } from "../reproducao/horarios.calc.js";
@@ -31,8 +31,8 @@ export function entradaClinicaIatf(item: ItemExecucaoClinica) {
 
 async function prepararReavaliacaoTx(tx: Tx, item: Extract<ItemExecucaoClinica, {tipo:"AVALIACAO"}>, usuarioId: number|null) {
   if(!item.demandaAcompanhamentoId)throw new RebanhoError("VALIDACAO","Identifique a demanda da reavaliação","demandaAcompanhamentoId");
-  const demanda=await tx.demandaAcompanhamentoReprodutivo.findUnique({where:{id:item.demandaAcompanhamentoId}});
-  if(!demanda||demanda.tarefaId!==item.tarefaId||demanda.animalId!==item.animalId||demanda.estado!=="PENDENTE")
+  const demanda=await tx.demandaAcompanhamentoReprodutivo.findUnique({where:{id:item.demandaAcompanhamentoId},include:{decisaoOperacional:true}});
+  if(!demanda||demanda.tarefaId!==item.tarefaId||demanda.animalId!==item.animalId||demanda.estado!=="PENDENTE"||demandaDispensada(demanda))
     throw new RebanhoError("CONFLITO","A demanda não está pendente para esta tarefa e animal","demandaAcompanhamentoId");
   const regra=demanda.regraSnapshot as Record<string,unknown>;
   const esperados={finalidade:demanda.finalidade,tentativaId:demanda.tentativaId,gestacaoId:demanda.gestacaoId,tipoExameId:regra.tipoExameId};
@@ -49,9 +49,7 @@ async function prepararReavaliacaoTx(tx: Tx, item: Extract<ItemExecucaoClinica, 
 }
 
 /** O coordenador trava todos os animais antes de adquirir estas origens ordenadas. */
-export async function travarOrigensExecucaoClinicaTx(tx: Tx, itens: ItemExecucaoClinica[], incluirServicos = true) {
-  const materiais = await tx.materialGenetico.findMany({ where: { id: { in: itens.flatMap(i => i.tipo === "TENTATIVA" && i.materialId ? [i.materialId] : []) } }, select: { produtoId: true } });
-  const produtos = [...new Set(materiais.map(m => m.produtoId))].sort();
+export async function travarOrigensExecucaoClinicaTx(tx: Tx, itens: ItemExecucaoClinica[], produtos: string[], incluirServicos = true) {
   await travarValorizacaoTx(tx, produtos);
   await travarUsosProduto(tx, produtos);
   for (const produtoId of produtos) {
@@ -72,10 +70,12 @@ export async function prepararExecucaoClinicaTx(tx: Tx, entrada: ItemExecucaoCli
   const tarefa = await tx.tarefaProtocolo.findUniqueOrThrow({ where: { id: item.tarefaId }, include: { execucao: { include: { protocolo: true } } } });
   if (tarefa.execucao.animalId !== item.animalId || tarefa.execucao.propriedadeId !== item.propriedadeId)
     throw new RebanhoError("NAO_ENCONTRADO", "Tarefa não encontrada para o animal e sítio");
+  if(tarefa.execucao.bloqueadaEm)throw new RebanhoError("CONFLITO","Participação bloqueada por impacto; registre revisão explícita antes de executar");
   if(item.tipo==="AVALIACAO"&&item.reavaliacao){
     const preparada=await prepararReavaliacaoTx(tx,item,usuarioId);
+    const avaliacaoContextual=preparada.preparada.contexto?await resumirPreviaAvaliacaoTx(tx,preparada.input,preparada.preparada):null;
     return {desvio:{aferido:true,diferencas:[],referencia:"DEMANDA_ACOMPANHAMENTO",motivo:item.desvio?.motivo??null,motivoObrigatorio:false,planejado:preparada.demanda.regraSnapshot,realizado:preparada.input},
-      dadosFingerprint:preparada,inicioLegado:{exigeCiencia:false,total:0},consumo:null};
+      dadosFingerprint:{preparada,avaliacaoContextual},avaliacaoContextual,inicioLegado:{exigeCiencia:false,total:0},consumo:null};
   }
   if (item.tipo === "EXAME" && tarefa.execucao.protocolo.tipo !== "REPRODUTIVO") {
     const preparada = await prepararExameTx(tx, item, usuarioId, true);
@@ -83,25 +83,31 @@ export async function prepararExecucaoClinicaTx(tx: Tx, entrada: ItemExecucaoCli
   }
   const reprodutiva = await prepararExecucaoTarefaTx(tx, item.tarefaId, entradaClinicaIatf(item), usuarioId);
   let dadosFingerprint: unknown = reprodutiva.preparado;
+  let avaliacaoContextual: Awaited<ReturnType<typeof resumirPreviaAvaliacaoTx>> | null = null;
   let consumo: Consumo | null = null;
   if (item.tipo === "TENTATIVA") {
     const preparada = await prepararTentativaTx(tx, tentativaSchema.parse(reprodutiva.preparado), usuarioId);
-    dadosFingerprint = preparada.dadosCriacao;
-    if (item.origem === "ESTOQUE" && preparada.material && preparada.quantidade) {
-      const partida = item.partidaId ? await resolverLotePrincipalTx(tx, item.partidaId, preparada.material.produtoId) : null;
-      consumo = { produtoId: preparada.material.produtoId, partidaId: partida?.id ?? null, itemCompraDiretaId: null,
-        unidade: preparada.material.produto.unidade, quantidade: preparada.quantidade.toString(), produtoNome: preparada.material.produto.nome,
+    dadosFingerprint = {
+      ...preparada.dadosCriacao,
+      ...(preparada.revisaoSanitaria ? { revisaoSanitaria: preparada.revisaoSanitaria } : {}),
+    };
+    const { produto, quantidade, partida } = preparada;
+    if (produto && quantidade) {
+      consumo = { produtoId: produto.id, partidaId: partida?.id ?? null, itemCompraDiretaId: null,
+        unidade: produto.unidade, quantidade: quantidade.toString(), produtoNome: produto.nome,
         partidaNome: partida?.nome ?? partida?.codigo ?? null, partidaValidade: partida?.validade?.toISOString().slice(0, 10) ?? null };
     }
   } else if (item.tipo === "AVALIACAO") {
-    const preparada = await prepararAvaliacaoTx(tx, avaliacaoSchema.parse(reprodutiva.preparado), usuarioId);
-    dadosFingerprint = { ...preparada, plano: reprodutiva.plano };
+    const inputAvaliacao = avaliacaoSchema.parse(reprodutiva.preparado);
+    const preparada = await prepararAvaliacaoTx(tx, inputAvaliacao, usuarioId);
+    avaliacaoContextual = preparada.contexto ? await resumirPreviaAvaliacaoTx(tx, inputAvaliacao, preparada) : null;
+    dadosFingerprint = { ...preparada, plano: reprodutiva.plano, avaliacaoContextual };
   } else dadosFingerprint = (await prepararExameTx(tx, { ...item, data: reprodutiva.data, tarefaId: undefined }, usuarioId, true)).dadosCriacao;
   return { desvio: { ...reprodutiva.desvio, referencia: reprodutiva.plano ? "SNAPSHOT_PLANEJADO" : "LEGADO_SEM_SNAPSHOT",
     motivo: item.desvio?.motivo ?? null, motivoObrigatorio: exigeMotivoExecucao(reprodutiva.desvio),
     planejado: reprodutiva.plano?.etapa ?? {}, realizado: reprodutiva.preparado },
     dadosFingerprint: { dados: dadosFingerprint, plano: reprodutiva.plano, impactos: reprodutiva.impactosInicio },
-    inicioLegado: { exigeCiencia: reprodutiva.impactosInicio.itens.length > 0, total: reprodutiva.impactosInicio.itens.length }, consumo };
+    inicioLegado: { exigeCiencia: reprodutiva.impactosInicio.itens.length > 0, total: reprodutiva.impactosInicio.itens.length }, consumo, avaliacaoContextual };
 }
 
 export async function conferirConsumosExecucaoClinicaTx(tx: Tx, itens: ItemExecucaoClinica[], preparados: Array<{ consumo?: Consumo | null }>) {

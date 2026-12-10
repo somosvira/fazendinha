@@ -1,3 +1,5 @@
+import { partoEntradaSchema } from "../reproducao/partos.schemas.js";
+import { partoDeclaradoSchema } from "../reproducao/maternidade.schemas.js";
 import { z } from "zod";
 import { hojeFazenda } from "./regras.js";
 
@@ -44,6 +46,7 @@ export const filiacaoSchema = filiacaoCamposSchema.superRefine(exigirLadoUnico);
 export type FiliacaoInput = z.infer<typeof filiacaoSchema>;
 
 export const cadastrarAnimalSchema = z.object({
+  chaveCadastro: z.string().uuid().optional(),
   brinco: z.string().trim().min(1).max(40),
   nome: z.string().trim().max(120).nullable().optional(),
   brincoEletronico: z.string().trim().max(40).nullable().optional(),
@@ -54,6 +57,10 @@ export const cadastrarAnimalSchema = z.object({
   origem: z.enum(["NASCIDO", "COMPRADO"]),
   dataEntrada: dataNaoFutura,
   partosAntesDaEntrada: z.number().int().min(0).optional().default(0),
+  partoOrigemId: z.string().uuid().optional(),
+  declaracaoOrigemId: z.string().uuid().optional(),
+  partoNaEntrada: partoEntradaSchema.optional(),
+  partosDeclarados: z.array(partoDeclaradoSchema.extend({ saldoAnterior: z.literal("INCLUIDO") })).max(50).optional(),
   observacao: z.string().trim().max(500).nullable().optional(),
   propriedadeId: propriedadeIdObrigatorio,
   loteId: z.string().uuid().nullable().optional(),
@@ -61,8 +68,19 @@ export const cadastrarAnimalSchema = z.object({
   papelReprodutivo: z.enum(["NENHUM", "RECEPTORA", "DOADORA"]).optional(),
   composicao: z.array(composicaoItemSchema).optional().default([]),
   pesoEntradaKg: pesoKgSchema.nullable().optional(),
+  eccEntrada: z.number().finite().min(1).max(5).nullable().optional(),
 }).merge(filiacaoCamposSchema).superRefine(exigirLadoUnico);
 export type CadastrarAnimalInput = z.infer<typeof cadastrarAnimalSchema>;
+
+/**
+ * Animal cadastrado por uma compra: origem COMPRADO e sítio vêm da operação; a data de entrada
+ * padrão é a data da compra. Os demais dados seguem o cadastro comum e depois só mudam na ficha.
+ */
+export const animalCompraSchema = cadastrarAnimalSchema.innerType()
+  .omit({ origem: true, propriedadeId: true, dataEntrada: true, partoNaEntrada: true, chaveCadastro: true })
+  .extend({ dataEntrada: dataNaoFutura.optional() })
+  .superRefine(exigirLadoUnico);
+export type AnimalCompraInput = z.infer<typeof animalCompraSchema>;
 
 export const editarAnimalSchema = z.object({
   brinco: z.string().trim().min(1).max(40).optional(),
@@ -165,6 +183,8 @@ export const listarMovimentacoesSchema = z.object({
   animalId: z.string().uuid().optional(),
   dataDe: z.string().date().optional(),
   dataAte: z.string().date().optional(),
+  /** texto livre: motivo, lote ou sítio de origem/destino, brinco ou nome do animal */
+  busca: z.string().trim().max(100).optional(),
   incluirDesfeitas: z.enum(["true", "false"]).optional().default("true").transform((v) => v === "true"),
   page: z.coerce.number().int().min(1).optional().default(1),
   pageSize: z.coerce.number().int().min(1).max(100).optional().default(20),
@@ -257,6 +277,12 @@ export const listarFiltrosSchema = z.object({
   aptidoes: listaQuery(z.enum(["LEITE", "CORTE", "REPRODUCAO"])),
   papeisReprodutivos: listaQuery(z.enum(["NENHUM", "RECEPTORA", "DOADORA"])),
   situacoes: listaQuery(z.enum(["ATIVO", "BAIXADO"])),
+  /** situação reprodutiva calculada hoje (fêmeas ativas); mesma regra da ficha */
+  situacoesReprodutivas: listaQuery(z.enum(["VAZIA", "GESTANTE", "AGUARDANDO_DIAGNOSTICO", "APTA", "DESCONHECIDA"])),
+  /** situação produtiva calculada hoje (fêmeas ativas); mesma regra da ficha */
+  situacoesProdutivas: listaQuery(z.enum(["LACTANTE", "SECA", "SEM_LACTACAO", "NAO_INFORMADA"])),
+  /** brincos exatos, sem diferença de caixa — lista digitada/colada na seleção de animais */
+  brincos: z.preprocess(v => typeof v === "string" ? [v] : v, z.array(z.string().trim().min(1).max(60)).min(1).max(500).transform(v => [...new Set(v)])).optional(),
   propriedadeId: propriedadeIdOpcional,
   loteId: z.string().uuid().optional(),
   /** exclui da lista os animais cuja localização aberta está neste lote (ex.: "Trazer animais") */
@@ -462,14 +488,16 @@ export type DefinirFiliacaoInput = z.infer<typeof definirFiliacaoSchema>;
 export const preverComposicaoSchema = filiacaoCamposSchema.extend({ dataNascimento: dataNaoFutura }).superRefine(exigirLadoUnico);
 
 
-// ---------- genética (v2): material genético (sêmen/embrião como produto do estoque) ----------
+// ---------- genética: identidades de sêmen e embrião ----------
 
 const refGenitorSchema = z.object({ tipo: z.enum(["ANIMAL", "EXTERNO"]), id: z.string().uuid() });
+const nomeMaterialSchema = z.string().trim().min(2, "Informe o nome do material").max(120);
 
 export const criarMaterialGeneticoSchema = z.object({
+  nome: nomeMaterialSchema.optional(),
   tipo: z.enum(["SEMEN", "EMBRIAO"]),
   tipoSemen: z.enum(["CONVENCIONAL", "SEXADO_FEMEA", "SEXADO_MACHO"]).nullable().optional(),
-  touro: refGenitorSchema,
+  touro: refGenitorSchema.nullable().optional(),
   doadora: refGenitorSchema.nullable().optional(),
   observacao: z.string().trim().max(500).nullable().optional(),
   produto: z.object({
@@ -477,15 +505,19 @@ export const criarMaterialGeneticoSchema = z.object({
     categoriaId: z.string().uuid(),
     centroCustoIds: z.array(z.string().uuid()).optional(),
     fornecedorIds: z.array(z.string().uuid()).optional(),
-  }),
+  }).optional(),
 }).superRefine((v, ctx) => {
+  if (!v.nome && !v.produto?.nome && !v.touro && !v.doadora) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["nome"], message: "Informe o nome do material" });
   if (v.tipo === "SEMEN" && v.doadora) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["doadora"], message: "Sêmen não tem doadora" });
   if (v.tipo === "EMBRIAO" && v.tipoSemen) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["tipoSemen"], message: "Tipo de sêmen só vale para sêmen" });
 });
 export type CriarMaterialGeneticoInput = z.infer<typeof criarMaterialGeneticoSchema>;
 
 export const editarMaterialGeneticoSchema = z.object({
+  nome: nomeMaterialSchema.optional(),
+  ativo: z.boolean().optional(),
   tipoSemen: z.enum(["CONVENCIONAL", "SEXADO_FEMEA", "SEXADO_MACHO"]).nullable().optional(),
+  touro: refGenitorSchema.optional(),
   doadora: refGenitorSchema.optional(),
   observacao: z.string().trim().max(500).nullable().optional(),
 });
@@ -493,6 +525,7 @@ export type EditarMaterialGeneticoInput = z.infer<typeof editarMaterialGeneticoS
 
 export const listarMaterialGeneticoQuerySchema = z.object({
   tipo: z.enum(["SEMEN", "EMBRIAO"]).optional(),
+  q: z.string().trim().max(120).optional(),
   incluirInativos: z.enum(["true", "false"]).optional().transform((v) => v === "true"),
 });
 export type ListarMaterialGeneticoQuery = z.infer<typeof listarMaterialGeneticoQuerySchema>;

@@ -1,3 +1,5 @@
+import { limparAlertasReprodutivosFixtureTx } from "../../../test/alertas-reprodutivos.fixture.js";
+import { criarAptidaoFixture, limparAptidaoFixture } from "../../../test/aptidao-reprodutiva.fixture.js";
 import * as iatf from "../reproducao/iatf.js";
 import { protocoloSchema, programacaoSchema } from "../reproducao/schemas.js";
 import { obterCabecalhoOperacao } from "./operacao.js";
@@ -21,6 +23,8 @@ const antes = (dias: number) => new Date(Date.parse(hojeFazenda()) - dias * 86_4
 // tabelas globais ou fixtures de outra suíte; o coordenador executa esta suíte.
 afterAll(async () => {
   if (!sitios.length) return;
+  await limparAlertasReprodutivosFixtureTx(prisma, animais);
+  await limparAptidaoFixture(prisma, animais);
   await prisma.requisicaoPecuaria.deleteMany({ where: { propriedadeId: { in: sitios } } });
   await prisma.auditoriaPecuaria.deleteMany({ where: { OR: [{ propriedadeId: { in: sitios } }, { animalId: { in: animais } }, { entidadeId: { in: protocolos } }] } });
   await prisma.vinculoTarefaProtocolo.deleteMany({ where: { tarefa: { execucao: { animalId: { in: animais } } } } });
@@ -30,6 +34,7 @@ afterAll(async () => {
   await prisma.participacaoProtocolo.deleteMany({ where: { animalId: { in: animais } } });
   await prisma.programacaoProtocolo.deleteMany({ where: { propriedadeId: { in: sitios } } });
   await prisma.protocolo.deleteMany({ where: { id: { in: protocolos } } });
+  await prisma.produto.updateMany({ where: { id: { in: produtos } }, data: { materialGeneticoId: null } });
   await prisma.materialGenetico.deleteMany({ where: { id: { in: materiais } } });
   await prisma.genitorExterno.deleteMany({ where: { id: { in: genitores } } });
   await prisma.produto.deleteMany({ where: { id: { in: produtos } } });
@@ -52,7 +57,7 @@ async function fixture(quantidade: number, saldo: number) {
   const programacao = await prisma.programacaoProtocolo.create({ data: { protocoloId: protocolo.id, propriedadeId: sitio.id, nome: `Grupo teste ${run}`, inicioReferencia: new Date(antes(2)) } });
   const itens: Array<Extract<ExecucaoProtocoloInput["itens"][number],{tipo:"APLICACAO"}>> = [];
   for (let n = 0; n < quantidade; n++) {
-    const animal = await cadastrar(cadastrarAnimalSchema.parse({ brinco: `AC${run}${n}`, sexo: "F", origem: "COMPRADO", aptidao: "LEITE", dataNascimento: "2024-01-01", dataEntrada: "2026-08-01", propriedadeId: sitio.id }), null); animais.push(animal.id);
+    const animal = await cadastrar(cadastrarAnimalSchema.parse({ brinco: `AC${run}${n}`, sexo: "F", origem: "COMPRADO", aptidao: "LEITE", dataNascimento: "2024-01-01", dataEntrada: "2026-08-01", propriedadeId: sitio.id }), null); animais.push(animal.id); await criarAptidaoFixture(prisma, animal.id, sitio.id, new Date("2026-08-01"));
     const inicio = { chave: crypto.randomUUID(), animalId: animal.id, propriedadeId: sitio.id, protocoloId: protocolo.id, inicio: antes(2) };
     const participacao = await iniciarExecucao(inicio, null);
     expect(participacao.tarefas.map(t => t.etapaId)).toEqual(protocolo.etapas.map(e => e.id));
@@ -138,7 +143,7 @@ banco("execução comum de ações no PostgreSQL", () => {
     const run=crypto.randomUUID().slice(0,8);
     const produtoGenetico=await prisma.produto.create({data:{nome:`Sêmen ações ${run}`,usoGenetico:true}});produtos.push(produtoGenetico.id);
     const touro=await prisma.genitorExterno.create({data:{nome:`Touro ações ${run}`,sexo:"M"}});genitores.push(touro.id);
-    const material=await prisma.materialGenetico.create({data:{tipo:"SEMEN",produtoId:produtoGenetico.id,touroExternoId:touro.id}});materiais.push(material.id);
+    const material=await prisma.materialGenetico.create({data:{nome:produtoGenetico.nome,tipo:"SEMEN",produtoId:produtoGenetico.id,touroExternoId:touro.id}});materiais.push(material.id);
     const protocolo=await iatf.criarProtocolo(protocoloSchema.parse({nome:`Reprodutivo ações ${run}`,versao:1,publicado:true,etapas:[
       {nome:"Aplicação D0",tipo:"APLICACAO",momento:{nome:"D0",ordem:1},subtipo:"INSERCAO_DISPOSITIVO",intervalo:0,unidade:"DIAS",planoAplicacao:{produtoId:f.produto.id,dose:"2",unidadeDose:"ML"}},
       {nome:"Tentativa planejada",tipo:"TENTATIVA",momento:{nome:"D10",ordem:2},intervalo:10,unidade:"DIAS",planoTentativa:{tipo:"IA",materialId:material.id,quantidade:1}},

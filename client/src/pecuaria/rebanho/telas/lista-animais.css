@@ -1,6 +1,4 @@
-.pecuaria-content .animais-pagina-refinada .fin-cabecalho-pagina { margin-bottom: 14px; }
 .pecuaria-content .animais-pagina-refinada .fin-cabecalho-pagina .h1 { font-size: var(--fin-titulo-pagina, 24px); }
-.pecuaria-content .animais-pagina-refinada .fin-cabecalho-descricao { margin-top: 5px; font-size: 14px; }
 .pecuaria-content .animais-pagina-refinada > .mt-5 { margin-top: 12px; }
 .pecuaria-content .animais-resumo-visual { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 0; margin-block: 8px; border: 0; border-radius: 0; background: transparent; }
 .pecuaria-content .animais-indicadores { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; }
@@ -59,7 +57,7 @@ body:has(.animais-pagina-refinada) [aria-label="Abrir assistente do Terrano"] sv
 .pecuaria-content .animais-indicador:hover { background: var(--muted); }
 .pecuaria-content .animais-indicador:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .pecuaria-content .animais-indicador:disabled { cursor: wait; }
-.pecuaria-content .animais-tooltip-composicao { min-width: 190px; max-width: 280px; padding: 12px 14px; background: var(--card); color: var(--foreground); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 28px #20382f24; font-size:14px; }
+.pecuaria-content .animais-tooltip-composicao { min-width: 190px; max-width: 280px; padding: 12px 14px; background: var(--card); color: var(--foreground); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 28px color-mix(in srgb, var(--fin-heading) 14%, transparent); font-size:14px; }
 .pecuaria-content .animais-tooltip-composicao header { display: flex; justify-content: flex-start; gap: 8px; }
 .pecuaria-content .animais-tooltip-composicao i { width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; }
 .pecuaria-content .animais-tooltip-composicao p { margin-top: 5px; }
@@ -68,28 +66,10 @@ body:has(.animais-pagina-refinada) [aria-label="Abrir assistente do Terrano"] sv
 .pecuaria-content .animais-filtros-e-selecao { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .pecuaria-content .animais-selecionar-todos { display: inline-flex; align-items: center; gap: 7px; padding: 5px 2px; font-size:14px; color: var(--muted-foreground); white-space: nowrap; cursor: pointer; }
 .pecuaria-content .animais-selecionar-todos:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
-.animais-cartoes.consulta-entidades { grid-template-columns: repeat(auto-fill, minmax(min(100%, 265px), 1fr)); gap: 12px; padding: 16px; }
-.animais-cartoes .animal-cartao { padding: 14px; border-radius: 12px; box-shadow: none; display: flex; flex-direction: column; }
-.animais-cartoes .animal-cartao-selecionado { background: var(--accent); outline-color: var(--primary); }
-.animais-cartoes .animal-cartao > header { gap: 8px; align-items: center; }
-.animais-cartoes .animal-cartao h3 { font-size: 15px; }
-.animais-cartoes .animal-cartao .consulta-entidade-detalhe { margin-top: 2px; }
-.animais-cartoes .animal-cartao > header label { min-width: 28px; min-height: 36px; }
-.animais-cartoes .animal-cartao .consulta-entidade-conteudo { margin-top: 8px; }
-.animal-cartao-categoria { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 112px; }
-.animal-cartao-categoria > span { max-width: 100%; flex-wrap: wrap; justify-content: flex-end; }
-.animal-cartao-categoria > span > span { white-space: normal; overflow-wrap: anywhere; }
-.animais-cartoes .animal-cartao .consulta-entidade-status { flex-shrink: 1; }
-.pecuaria-content .animais-cartoes .animal-cartao .consulta-entidade-link { min-height: 24px; }
-.pecuaria-content .animais-cartoes .animal-cartao footer button { min-height: 32px; min-width: 32px; padding: 6px; }
+
 .pecuaria-content .animais-selecionar-todos input.animal-checkbox { min-height: 18px; height: 18px; padding: 0; }
-.animais-cartoes .animal-cartao .consulta-fatos { gap: 8px; padding-top: 8px; }
-.animais-cartoes .animal-cartao .consulta-fatos.mt-3 { margin-top: 8px; }
-.animais-cartoes .animal-cartao .consulta-fato > span { margin-bottom: 3px; }
-.animais-cartoes .animal-cartao .consulta-fato strong { font-size: 16px; }
-.animais-cartoes .animal-cartao .consulta-fato small { margin-top: 2px; }
-.animais-cartoes .animal-cartao footer { border: 0; padding-top: 4px; margin-top: auto; }
-.animal-checkbox { appearance: none; position: relative; display: inline-grid; place-content: center; width: 18px; height: 18px; flex-shrink: 0; border: 1.5px solid var(--control-border, #7a928d); border-radius: 4px; background: var(--card); cursor: pointer; vertical-align: middle; }
+
+.animal-checkbox { appearance: none; position: relative; display: inline-grid; place-content: center; width: 18px; height: 18px; flex-shrink: 0; border: 1.5px solid var(--fin-control-border); border-radius: 4px; background: var(--card); cursor: pointer; vertical-align: middle; }
 .animal-checkbox:checked, .animal-checkbox:indeterminate { background: var(--primary); border-color: var(--primary); }
 .animal-checkbox:checked::after { content: ""; width: 9px; height: 5px; border-left: 2px solid white; border-bottom: 2px solid white; transform: translateY(-1px) rotate(-45deg); }
 .animal-checkbox:indeterminate::after { content: ""; width: 10px; height: 2px; background: white; transform: none; border: 0; }
@@ -100,7 +80,68 @@ body:has(.animais-pagina-refinada) [aria-label="Abrir assistente do Terrano"] sv
 @media (max-width:900px) { .pecuaria-content .animais-pagina-refinada .fin-cabecalho-pagina .h1 { font-size:var(--fin-titulo-pagina-movel,22px); } }
 
 /* A consulta usa a mesma paleta das tabelas e filtros compartilhados. */
-:root [data-design-operacional] .animais-pagina-refinada .fin-tabela th{background:var(--fin-table-header);color:var(--fin-table-heading);border-bottom-color:var(--fin-table-rule)}
+:root [data-design-operacional] .animais-pagina-refinada .fin-tabela th{border-bottom-color:var(--fin-table-rule)}
 
 :root .app-main .fin-tabela .animal-ajuda-celula { display:inline-flex; align-items:center; min-width:44px; min-height:44px; padding:0; background:transparent; color:inherit; cursor:help; border-radius:6px; }
 .animal-ajuda-celula:focus-visible { outline:2px solid var(--ring); outline-offset:2px; }
+
+.animais-identidade-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 6px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.animais-brinco-linha {
+  border-radius: 5px;
+  padding: 2px 6px;
+  background: var(--fin-tag-bg);
+  color: var(--fin-tag-text);
+  font-variant-numeric: tabular-nums;
+}
+.animais-selecao-linha {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  min-width: 34px;
+  cursor: pointer;
+}
+:root .pecuaria-content .animais-pagina-refinada .fin-tabela[data-fin-compacta] :is(th,td) { padding-block: 6px; }
+.animais-lista-compacta { margin: 0; padding: 0; list-style: none; }
+.animais-lista-compacta li { display: flex; align-items: stretch; border-top: 1px solid var(--border); }
+.animais-lista-compacta li[data-selecionado="true"] { background: var(--accent); }
+.animais-lista-compacta .animais-selecao-linha { flex: 0 0 44px; }
+.animais-abrir-linha {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 14px;
+  text-align: start;
+  cursor: pointer;
+}
+.animais-selecao-linha + .animais-abrir-linha { padding-inline-start: 0; }
+.animais-abrir-linha:hover { background: var(--muted); }
+.animais-abrir-linha:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.animais-abrir-linha > svg { flex: none; color: var(--primary); }
+.animais-contexto-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  margin-top: 2px;
+  font-size:14px;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+.animais-contexto-linha > span + span:not(.fin-selo)::before { content: "·"; margin-inline-end: 6px; }
+@media (max-width: 900px) {
+  :root .pecuaria-content .animais-pagina-refinada .rebanho-filtros-principais > :first-child { flex-basis: 100%; }
+  :root .pecuaria-content .animais-pagina-refinada .rebanho-filtros-principais input { font-size: 16px; }
+}

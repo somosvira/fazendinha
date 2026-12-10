@@ -175,6 +175,7 @@ export function mapearContextoProdutivoFicha(contexto: ContextoProdutivoFicha): 
 }
 
 export interface AnimalFicha extends AnimalResumo {
+  historicoEcc?: import("../reproducao/escore-corporal.calc.js").EscoreCorporalFicha[];
   contextoProdutivo?: ContextoProdutivoFicha | null;
   historicoPapeisReprodutivos?: Array<{ id: string; tipo: string; inicio: string; fim: string | null; origem: string; revogado: boolean }>;
   brincoEletronico: string | null;
@@ -196,6 +197,11 @@ export interface AnimalFicha extends AnimalResumo {
   filiacao: { mae: FiliacaoLadoDTO | null; pai: FiliacaoLadoDTO | null };
   /** quantos filhos (como mãe ou pai) este animal tem registrados */
   filhosCount: number;
+  maternidadeRegistrada?: { matriz: { id: string; brinco: string; nome: string | null }; declarado: boolean; registroId: string } | null;
+  /** compra confirmada ou cancelada mais recente do animal (sem valores monetários) */
+  aquisicao?: { operacaoId: string; numero: number; data: string; status: string; parceiroNome: string | null } | null;
+  /** devolução confirmada ao vendedor */
+  devolucao?: { operacaoId: string; numero: number; data: string } | null;
 }
 
 export interface PainelRebanho {

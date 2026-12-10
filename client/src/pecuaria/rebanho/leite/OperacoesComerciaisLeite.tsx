@@ -1,5 +1,7 @@
-import { AjudaCampo } from "@/components/Dica";
-import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import { Empty, TabelaFinanceira } from "@/financeiro/financeiro-ui";
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
+import { SeletorProdutoLocal } from "../../../estoque/SeletorProdutoLocal";
+import { DatePicker } from "../../../components/DatePicker";
 import { Button } from "@/components/ui/button";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
 import { DialogConsultaLeite as SecaoDetalhesLeite } from "./DialogConsultaLeite";
@@ -75,7 +77,8 @@ export function OperacoesComerciaisLeite({
       return;
     }
     void Promise.all([
-      consultarLeite<typeof dados>(
+      // No modo integrado só o detalhe é exibido: a lista do período não é consultada.
+      integrado ? Promise.resolve(null) : consultarLeite<typeof dados>(
         `/comercial/operacoes?${new URLSearchParams({ de, ate, pagina: String(pagina) })}`,
         sitio,
       ),
@@ -104,7 +107,7 @@ export function OperacoesComerciaisLeite({
     let atual = true;
     setConfig(null);
     if (podeFinanceiro)
-      void obterConfiguracoesFinanceiras()
+      void obterConfiguracoesFinanceiras(undefined, undefined, "nenhum")
         .then((c) => {
           if (atual) setConfig(c);
         })
@@ -125,12 +128,12 @@ export function OperacoesComerciaisLeite({
   useEffect(() => {
     let ativa = true;
     setDetalheExterno(null);
-    if (!selecionada || !dados || dados.itens.some(o => o.id === selecionada)) return;
+    if (!selecionada || (!integrado && !dados) || dados?.itens.some(o => o.id === selecionada)) return;
     void consultarLeite<OperacaoComercialLeiteDTO>(`/comercial/operacoes/${selecionada}`, sitio)
       .then(o => { if (ativa) setDetalheExterno(o); })
       .catch(e => { if (ativa) setErro(e instanceof Error ? e.message : "Não foi possível abrir a operação selecionada"); });
     return () => { ativa = false; };
-  }, [selecionada, dados, sitio]);
+  }, [selecionada, dados, sitio, integrado]);
   const o = dados?.itens.find((o) => o.id === selecionada) ?? detalheExterno,
     escopo = sitio ?? dados?.propriedadeId ?? null;
   function atualizar(id: string | null = selecionada) {
@@ -173,32 +176,24 @@ export function OperacoesComerciaisLeite({
       className="leite-operacoes"
       aria-label="Operações comerciais de leite"
     >
-      {!integrado && <><h2 className="leite-titulo-secao">Operações de leite <AjudaCampo rotulo="Sobre as operações comerciais de leite" texto={"Reúna as coletas de um comprador no período. Registre a retirada com preço pendente e confira o acordo antes de fechar a venda."} /></h2>
+      {!integrado && <><h2 className="leite-titulo-secao">Operações de leite </h2>
 
       <div className="leite-form-inline">
         <label>
           Período inicial
-          <input
-            type="date"
-            value={de}
-            onChange={(e) => {
-              setDe(e.target.value);
+          <DatePicker value={de} onChange={(valor) => {
+              setDe(valor);
               setPagina(1);
               setAcao(null);
-            }}
-          />
+            }} />
         </label>
         <label>
           Período final
-          <input
-            type="date"
-            value={ate}
-            onChange={(e) => {
-              setAte(e.target.value);
+          <DatePicker value={ate} onChange={(valor) => {
+              setAte(valor);
               setPagina(1);
               setAcao(null);
-            }}
-          />
+            }} />
         </label>
         <Button variant="outline" type="button"
           className="leite-secondary"
@@ -249,22 +244,11 @@ export function OperacoesComerciaisLeite({
               </label>
               <label>
                 Início
-                <input
-                  required
-                  type="date"
-                  value={inicio}
-                  onChange={(e) => setInicio(e.target.value)}
-                />
+                <DatePicker required value={inicio} onChange={(valor) => setInicio(valor)} />
               </label>
               <label>
                 Fim
-                <input
-                  required
-                  type="date"
-                  value={fim}
-                  min={inicio}
-                  onChange={(e) => setFim(e.target.value)}
-                />
+                <DatePicker required value={fim} min={inicio} onChange={(valor) => setFim(valor)} />
               </label>
               <label>
                 Referência
@@ -289,10 +273,7 @@ export function OperacoesComerciaisLeite({
         </form>
       )}
       {!integrado && <>{dados && !dados.itens.length && (
-        <p>
-          Nenhuma operação neste período. Abra uma operação para registrar as
-          coletas com preço pendente.
-        </p>
+        <Empty><strong>Nenhuma operação neste período</strong><p>Abra uma operação para registrar as coletas com preço pendente.</p></Empty>
       )}
       <div
         className="leite-tabela-scroll"
@@ -300,75 +281,31 @@ export function OperacoesComerciaisLeite({
         tabIndex={0}
         aria-label="Operações de leite por comprador e período"
       >
-        <Table semContainer>
-          <TableCaption>Compradores e períodos</TableCaption>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Operação</TableHead>
-              <TableHead>Período</TableHead>
-              <TableHead>Retirado</TableHead>
-              <TableHead>Situação</TableHead>
-              <TableHead>Ação</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {dados?.itens.map((l) => (
-              <TableRow key={l.id}>
-                <TableCell>
-                  {l.referencia}
+                <TabelaFinanceira compacta rotulo="Compradores e períodos" itens={dados?.itens ?? []} chaveDe={(l) => l.id} colunas={[
+          { chave: "operao", titulo: "Operação", principal: true, celula: (l) => <>{l.referencia}
                   <small>
                     {l.parceiroNome} · {l.id}
-                  </small>
-                </TableCell>
-                <TableCell>
-                  {dataPt(l.inicio)} a {dataPt(l.fim)}
-                </TableCell>
-                <TableCell>{formatarLitros(Number(l.retiradoLitros))}</TableCell>
-                <TableCell>
-                  {l.status === "ABERTA"
+                  </small></> },
+          { chave: "perodo", titulo: "Período", resumo: true, celula: (l) => <>{dataPt(l.inicio)} a {dataPt(l.fim)}</> },
+          { chave: "retirado", titulo: "Retirado", alinhamento: "direita", celula: (l) => <>{formatarLitros(Number(l.retiradoLitros))}</> },
+          { chave: "situao", titulo: "Situação", noTitulo: true, celula: (l) => <>{l.status === "ABERTA"
                     ? "Aberta · preço pendente"
                     : "Fechada"}
                   {l.fechamento?.valorTotal && (
                     <small>{moeda(l.fechamento.valorTotal)}</small>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <Button variant="outline" className="leite-secondary"
+                  )}</> },
+          { chave: "ao", titulo: "Ação", acoes: true, celula: (l) => <><Button variant="outline" className="leite-secondary"
                     type="button"
                     onClick={() => {
                       setSelecionada(l.id);
                       setAcao(null);
                     }}>
                     Ver {l.referencia}
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+                  </Button></> },
+        ]} />
       </div>
       {dados && (
-        <div className="leite-form-inline">
-          <Button variant="outline" type="button"
-            className="leite-secondary"
-            disabled={pagina === 1}
-            onClick={() => {
-              setPagina((p) => p - 1);
-              setSelecionada(null);
-            }}>
-            Anteriores
-          </Button>
-          <span>Página {pagina}</span>
-          <Button variant="outline" type="button"
-            className="leite-secondary"
-            disabled={pagina * dados.porPagina >= dados.total}
-            onClick={() => {
-              setPagina((p) => p + 1);
-              setSelecionada(null);
-            }}>
-            Próximas
-          </Button>
-        </div>
+        <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil(dados.total / dados.porPagina)} total={dados.total} porPagina={dados.porPagina} rotulo="Paginação de operações comerciais" substantivo="operações comerciais" onPagina={valor => { setPagina(valor); setSelecionada(null); }} />
       )}
       </>}{o && (
         <section aria-label={`Detalhe ${o.referencia}`}>
@@ -424,31 +361,13 @@ export function OperacoesComerciaisLeite({
                 <div className="leite-form-inline">
                   <label>
                     Produto de leite
-                    <SelectCampo disabled={ocupado}
-                      required
-                      value={produto}
-                      onValueChange={setProduto}
-                    >
-                      <option value="">Selecione</option>
-                      {cadastros?.produtos.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.nome}
-                        </option>
-                      ))}
-                    </SelectCampo>
+                    <SeletorProdutoLocal rotulo="Produto de leite" disabled={ocupado} obrigatorio valor={produto} opcoes={cadastros?.produtos ?? []} onChange={setProduto} />
                   </label>
                   <label>
                     Data real da retirada
-                    <input
-                      required
-                      type="date"
-                      min={o.inicio}
-                      max={
+                    <DatePicker required min={o.inicio} max={
                         o.fim < hojeOperacional() ? o.fim : hojeOperacional()
-                      }
-                      value={data}
-                      onChange={(e) => setData(e.target.value)}
-                    />
+                      } value={data} onChange={(valor) => setData(valor)} />
                   </label>
                   <label>
                     Litros retirados
@@ -559,7 +478,7 @@ export function OperacoesComerciaisLeite({
               />
             </SecaoDetalhesLeite>
           ))}
-          <SecaoDetalhesLeite titulo="Entregas e demonstrativos do comprador"><ComercialLeite podeLancar={podeLancar} podeFinanceiro={podeFinanceiro} contexto={{ de: o.inicio, ate: o.fim, parceiroId: o.parceiroId, parceiroNome: o.parceiroNome }} /></SecaoDetalhesLeite>
+          <SecaoDetalhesLeite titulo="Entregas e demonstrativos do comprador"><ComercialLeite podeLancar={podeLancar} podeFinanceiro={podeFinanceiro} contexto={{ de: o.inicio, ate: o.fim, parceiroId: o.parceiroId, parceiroNome: o.parceiroNome, propriedadeId: o.propriedadeId }} /></SecaoDetalhesLeite>
           {o.historicoFechamentos.length > 0 && (
             <SecaoDetalhesLeite  titulo={<>Versões do fechamento</>}>
 

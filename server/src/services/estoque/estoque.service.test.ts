@@ -21,8 +21,10 @@ const mocks = vi.hoisted(() => ({
   queryRaw: vi.fn(),
   transaction: vi.fn(),
   propriedadePrincipalId: vi.fn(),
+  modoEstoque: vi.fn(),
 }));
 
+vi.mock("./configuracao.js", async original => ({ ...await original<typeof import("./configuracao.js")>(), modoEstoque: mocks.modoEstoque }));
 vi.mock("./valorizacao.js", async original => ({ ...await original<typeof import("./valorizacao.js")>(), travarValorizacaoTx: vi.fn(), saldosBasesTx: mocks.saldosValor, planejarSaidaTx: mocks.planoValor, registrarEntradaValorizadaTx: mocks.registrarEntradaValor, registrarSaidaValorizadaTx: mocks.registrarSaidaValor, registrarInversoValorizadoTx: vi.fn() }));
 vi.mock("../../db.js", () => ({ prisma: {
   $transaction: mocks.transaction,
@@ -67,6 +69,7 @@ beforeEach(() => {
   mocks.auditCreate.mockResolvedValue({});
   mocks.queryRaw.mockResolvedValue([]);
   mocks.propriedadePrincipalId.mockResolvedValue(1);
+  mocks.modoEstoque.mockResolvedValue("POR_SITIO");
   mocks.movGroupBy.mockResolvedValue([]);
   mocks.movFindFirst.mockResolvedValue({ id: uid(1) }); // por padrão o produto tem estoque no sítio
 });
@@ -129,7 +132,7 @@ describe("registrarMovimento", () => {
   it("baixa manual (AJUSTE negativo) de produto sem estoque no sítio é recusada", async () => {
     mocks.movFindFirst.mockResolvedValue(null); // nenhuma ENTRADA/AJUSTE positivo no sítio
     await expect(registrarMovimento({ produtoId: uid(3), tipo: "AJUSTE", data: "2026-01-10", quantidade: -2, observacao: "Perda no galpão", propriedadeId: 1 }))
-      .rejects.toMatchObject({ code: "VALIDACAO", message: "Este produto não tem estoque neste sítio — registre uma compra ou um inventário antes de dar baixa" });
+      .rejects.toMatchObject({ code: "VALIDACAO", message: expect.stringContaining("não tem estoque") });
     expect(mocks.movFindFirst.mock.calls[0][0].where).toMatchObject({ produtoId: uid(3), status: "CONFIRMADO", reversaoDeId: null });
     expect(mocks.opCreate).not.toHaveBeenCalled();
     expect(mocks.movCreate).not.toHaveBeenCalled();
@@ -157,6 +160,15 @@ const movBase = {
 };
 
 describe("estornarMovimentoTx", () => {
+  it.each([{ tipo: "SAIDA", quantidade: 5 }, { tipo: "ENTRADA", quantidade: 5 }, { tipo: "AJUSTE", quantidade: -5 }])("bloqueia alteração do cadastro anterior por estorno de $tipo", async ({ tipo, quantidade }) => {
+    mocks.movFindFirst.mockResolvedValue({ ...movBase, tipo, quantidade: new Prisma.Decimal(quantidade) });
+    mocks.queryRaw.mockImplementation(async (sql: TemplateStringsArray) =>
+      sql.join("").includes("produto_tem_sucessor_embalagem_v1") ? [{ reclassificado: true }] : []);
+    await expect(estornarMovimentoTx(tx() as never, uid(40))).rejects.toMatchObject({ code: "CONFLITO", message: expect.stringContaining("estoque reclassificado") });
+    expect(mocks.movCreate).not.toHaveBeenCalled();
+    expect(mocks.movUpdate).not.toHaveBeenCalled();
+    expect(mocks.auditCreate).not.toHaveBeenCalled();
+  });
   it("não checa origem — estorna APLICACAO quando chamado pelo domínio dono, invertendo SAIDA em ENTRADA", async () => {
     mocks.movFindFirst.mockResolvedValue({ ...movBase, tipo: "SAIDA", origem: "APLICACAO", operacaoId: null });
     const r = await estornarMovimentoTx(tx() as never, uid(40), { observacao: "Estorno: operação agrícola #9 excluída" });
@@ -242,7 +254,7 @@ describe("produtoTemEstoque / produtosComEstoque", () => {
   });
 
   // Avaliador mínimo do `where` sobre linhas em memória — prova o filtro, não só a forma.
-  type Linha = { produtoId: string; tipo: string; quantidade: number; status: string; reversaoDeId: string | null; propriedadeId: number | null };
+  type Linha = { estoqueUnico?: boolean; produtoId: string; tipo: string; quantidade: number; status: string; reversaoDeId: string | null; propriedadeId: number | null };
   const casa = (w: any, m: Linha): boolean => Object.entries(w).every(([k, v]: [string, any]) => {
     if (k === "AND") return v.every((x: any) => casa(x, m));
     if (k === "OR") return v.some((x: any) => casa(x, m));
@@ -279,6 +291,13 @@ describe("produtoTemEstoque / produtosComEstoque", () => {
     expect(await produtoTemEstoque({ movimentoEstoque: db } as never, uid(3), 2)).toBe(false);
   });
 
+  it("a entrada do outro sítio abastece o mesmo produto no modo Único", async () => {
+    mocks.modoEstoque.mockResolvedValue("UNICO");
+    const db = bancoCom([linha("ENTRADA", 5, { propriedadeId: 9, estoqueUnico: true })]);
+    expect(await produtoTemEstoque({ movimentoEstoque: db } as never, uid(3), 2)).toBe(true);
+    expect([...await produtosComEstoque({ movimentoEstoque: db } as never, [uid(3)], 2)]).toEqual([uid(3)]);
+  });
+
   it("em lote devolve só os produtos com entrada no sítio", async () => {
     const groupBy = vi.fn().mockResolvedValue([{ produtoId: uid(4) }]);
     const r = await produtosComEstoque({ movimentoEstoque: { groupBy } } as never, [uid(3), uid(4), uid(4)], 2);
@@ -297,6 +316,16 @@ describe("listarSaldos", () => {
     expect(mocks.produtoFindMany.mock.calls[0][0].include.movimentos.where).toEqual({ status: { in: ["CONFIRMADO", "REVERTIDO"] }, propriedadeId: 2 });
   });
 
+  it("saldo físico de um sítio selecionado usa o estoque da fazenda; histórico usa o sítio do fato", async () => {
+    mocks.modoEstoque.mockResolvedValue("UNICO");
+    mocks.produtoFindMany.mockResolvedValue([]);
+    mocks.movFindMany.mockResolvedValue([]);
+    await listarSaldos({ propriedadeId: 2 });
+    expect(mocks.produtoFindMany.mock.calls[0][0].include.movimentos.where).toEqual({ status: { in: ["CONFIRMADO", "REVERTIDO"] }, estoqueUnico: true });
+    await listarMovimentos({ propriedadeId: 2 });
+    expect(mocks.movFindMany.mock.calls[0][0].where.AND).toContainEqual({ propriedadeId: 2 });
+  });
+
   it("sítio principal inclui movimentos sem propriedade (existência e saldo)", async () => {
     mocks.produtoFindMany.mockResolvedValue([]);
     await listarSaldos({ propriedadeId: 1 });
@@ -313,6 +342,26 @@ describe("listarSaldos", () => {
 
   const mov = (tipo: string, quantidade: string, valorTotal: string) => ({ tipo, quantidade: new Prisma.Decimal(quantidade), valorTotal: new Prisma.Decimal(valorTotal), data: new Date("2026-01-10") });
   const produtoMl = (movimentos: unknown[], materialGenetico: { id: string } | null = null) => ({ id: uid(3), nome: "Ivermectina", unidade: "ML", minimoEstoque: null, categoria: null, centrosCusto: [], materialGenetico, movimentos });
+
+  it("traz a embalagem de contagem resolvida como a compra usa, sem tocar no saldo", async () => {
+    const soro = { ...produtoMl([mov("ENTRADA", "4", "36"), mov("SAIDA", "0.25", "2.25")]), id: uid(3), nome: "Soro", unidade: "L", apresentacao: "Frasco de 1 L", produtoCatalogo: null };
+    const racao = { ...produtoMl([mov("ENTRADA", "100", "400")]), id: uid(4), nome: "Ração", unidade: "KG", produtoCatalogo: { apresentacao: null, conteudoEmbalagem: new Prisma.Decimal(25), rotuloEmbalagem: "Saco", unidadeSugerida: "KG", servico: false } };
+    const seringa = { ...produtoMl([mov("ENTRADA", "47", "47")]), id: uid(5), nome: "Seringa", unidade: "UN", produtoCatalogo: null };
+    mocks.produtoFindMany.mockResolvedValue([soro, racao, seringa]);
+    const linhas = await listarSaldos({ propriedadeId: 2 });
+    expect(mocks.produtoFindMany.mock.calls[0][0].include.produtoCatalogo).toBeTruthy();
+    expect(linhas[0]).toMatchObject({ saldo: 3.75, conteudoEmbalagem: "1", rotuloEmbalagem: "Frasco", embalagem: { conteudo: "1000", unidadeConteudo: "ML", rotulo: "Frasco", origem: "fazenda" } });
+    expect(linhas[1]).toMatchObject({ saldo: 100, conteudoEmbalagem: "25", embalagem: { conteudo: "25", unidadeConteudo: "KG", rotulo: "Saco", origem: "catalogo" } });
+    expect(linhas[2]).toMatchObject({ saldo: 47, conteudoEmbalagem: null, embalagem: null });
+  });
+
+  it("no consolidado por sítio a embalagem acompanha o saldo somado e o de cada sítio", async () => {
+    const soro = { ...produtoMl([]), unidade: "L", apresentacao: "Frasco de 1 L", produtoCatalogo: null,
+      movimentos: [{ ...mov("ENTRADA", "4", "36"), propriedadeId: 1 }, { ...mov("ENTRADA", "2", "18"), propriedadeId: 2 }, { ...mov("SAIDA", "0.5", "4.5"), propriedadeId: 2 }] };
+    mocks.produtoFindMany.mockResolvedValue([soro]);
+    const [linha] = await listarSaldos({ propriedadeId: null });
+    expect(linha).toMatchObject({ saldo: 5.5, conteudoEmbalagem: "1", porSitio: [{ propriedadeId: 1, saldo: 4 }, { propriedadeId: 2, saldo: 1.5 }] });
+  });
 
   it("expõe o vínculo do produto com a identidade genética somente quando permitido", async () => {
     mocks.produtoFindMany.mockResolvedValue([produtoMl([], { id: uid(8) })]);

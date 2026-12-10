@@ -1,3 +1,4 @@
+import type { Context } from "hono";
 import { conflitoTransacaoValidada } from "../lib/transacao-validada.js";
 import { diagnosticarValorizacao, abrirValorizacao } from "../services/estoque/valorizacao.js";
 import { consultaValorizacaoSchema, aberturaValorizacaoSchema } from "../services/estoque/valorizacao.schemas.js";
@@ -8,7 +9,12 @@ import { z } from "zod";
 import { OrigemMovimentoEstoque } from "@prisma/client";
 import { prisma } from "../db.js";
 import * as svc from "../services/estoque/estoque.js";
+import { alterarConfiguracaoEstoque, configuracaoEstoqueSchema, ConfiguracaoEstoqueConflito, modoEstoque, obterConfiguracaoEstoque } from "../services/estoque/configuracao.js";
 import * as produtosSvc from "../services/estoque/produtos.js";
+import * as catalogosSvc from "../services/estoque/catalogos.js";
+import { consultaCatalogoSchema } from "../services/estoque/catalogos.schemas.js";
+import * as catalogoProdutosSvc from "../services/estoque/produtos-catalogo.js";
+import { buscaProdutosSchema, consultaCatalogoProdutosSchema } from "../services/estoque/produtos-catalogo.schemas.js";
 import * as partidasSvc from "../services/estoque/partidas.js";
 import * as fichaSvc from "../services/estoque/ficha-produto.js";
 import { transferirEstoque } from "../services/estoque/transferencias.js";
@@ -22,12 +28,13 @@ import { exigePermissao, getUsuario } from "../middleware/permissao.js";
 import { apresentarValores, valoresMovimentoEstoque } from "../services/financeiro/visibilidade.js";
 import { temArea, temPermissao } from "../services/auth/papeis.js";
 import { SEM_VINCULO } from "../lib/ids.js";
+import { apresentarGeneticaProduto, exigirPecuariaParaVinculo } from "./produto-genetica.js";
 
 type Status = 400 | 404 | 409 | 500;
-function fail(e: unknown): { status: Status; body: { error: string; code?: string; campo?: string } } {
+function fail(e: unknown): { status: Status; body: { error: string; code?: string; campo?: string; produtoExistente?: catalogoProdutosSvc.ProdutoExistente } } {
   if (conflitoTransacaoValidada(e)) return { status: 409, body: { error: "Os dados mudaram. Recarregue e confirme novamente.", code: "CONFLITO" } };
   if (e instanceof ValorizacaoError) return { status: e.code === "VALIDACAO" ? 400 : 409, body: { error: e.message, code: e.code } };
-  if (e instanceof FinanceiroError) return { status: e.code === "VALIDACAO" ? 400 : 409, body: { error: e.message, code: e.code } };
+  if (e instanceof FinanceiroError) return { status: e.code === "VALIDACAO" ? 400 : 409, body: { error: e.message, code: e.code, ...catalogoProdutosSvc.detalheErroProduto(e) } };
   if (e instanceof svc.EstoqueError) {
     const map = { NAO_ENCONTRADO: 404, MES_FECHADO: 409, ORIGEM_AUTOMATICA: 409, CONFLITO: 409, VALIDACAO: 400 } as const;
     // `code` deixa o cliente distinguir CONFLITO (saldo mudou) de MES_FECHADO, ambos 409.
@@ -39,10 +46,10 @@ function fail(e: unknown): { status: Status; body: { error: string; code?: strin
 
 // Mapeamento de erro dos cadastros de referência (produto) para status HTTP —
 // essas rotas ficam sob o gate mais amplo de /api/estoque/*: pecuária ou financeiro.
-function failCadastro(e: unknown): { status: 400 | 404 | 409 | 500; body: { error: string; campo?: string } } {
+function failCadastro(e: unknown): { status: 400 | 404 | 409 | 500; body: { error: string; campo?: string; produtoExistente?: catalogoProdutosSvc.ProdutoExistente } } {
   if (e instanceof FinanceiroError) {
     const map = { VALIDACAO: 400, NAO_ENCONTRADO: 404, CONFLITO: 409, PERIODO_FECHADO: 409, SALDO_INSUFICIENTE: 409, JA_REVERTIDO: 409 } as const;
-    return { status: map[e.code], body: { error: e.message, ...(e.campo ? { campo: e.campo } : {}) } };
+    return { status: map[e.code], body: { error: e.message, ...(e.campo ? { campo: e.campo } : {}), ...catalogoProdutosSvc.detalheErroProduto(e) } };
   }
   console.error("[estoque/cadastros]", e);
   return { status: 500, body: { error: "Erro inesperado ao processar. Tente novamente." } };
@@ -87,11 +94,64 @@ function validarProduto<T extends z.ZodTypeAny>(schema: T) {
   });
 }
 
-// Leituras ficam só com o gate de área (app.ts); escritas exigem a flag `lancar`.
+// O estoque usa o gate de área de app.ts e uma permissão específica por escrita.
+// Estoque unificado: produto e saldo valem para todos os sítios, então a gravação não
+// exige escolher um sítio. O fato guarda o sítio informado ou o sítio padrão. Por sítio,
+// vale a regra geral: sem sítio informado e com vários sítios ativos, a gravação é recusada.
+async function sitioGravacaoEstoque(c: Context, explicito?: number | null): Promise<number> {
+  return await modoEstoque() === "UNICO"
+    ? resolverEscopoEscrita(c, explicito, "PREFERIR_ATIVO")
+    : resolverEscopoEscrita(c, explicito);
+}
+
 export const estoqueRouter = new Hono()
+  .get("/estoque/configuracao", async c => {
+    c.header("Cache-Control", "no-store");
+    return c.json(await obterConfiguracaoEstoque());
+  })
+  .patch("/estoque/configuracao", exigePermissao("gerenciarAcessos"), validarProduto(configuracaoEstoqueSchema), async c => {
+    c.header("Cache-Control", "no-store");
+    try {
+      return c.json(await alterarConfiguracaoEstoque(c.req.valid("json"), usuarioId(c)));
+    } catch (erro) {
+      if (erro instanceof ConfiguracaoEstoqueConflito) {
+        return c.json({ error: erro.message, code: "CONFLITO", impedimentos: erro.impedimentos }, 409);
+      }
+      const f = fail(erro);
+      return c.json(f.body, f.status);
+    }
+  })
+  .get("/estoque/fabricantes", zValidator("query", consultaCatalogoSchema), async c => {
+    try { return c.json(await catalogosSvc.listarFabricantes(c.req.valid("query"))); } catch(e) { const f=failCadastro(e); return c.json(f.body,f.status); }
+  })
+  .get("/estoque/classificacoes-tecnicas", zValidator("query", consultaCatalogoSchema), async c => {
+    try { return c.json(await catalogosSvc.listarClassificacoesTecnicas(c.req.valid("query"))); } catch(e) { const f=failCadastro(e); return c.json(f.body,f.status); }
+  })
+  .get("/estoque/principios-ativos", zValidator("query", consultaCatalogoSchema), async c => {
+    try { return c.json(await catalogosSvc.listarPrincipiosAtivos(c.req.valid("query"))); } catch(e) { const f=failCadastro(e); return c.json(f.body,f.status); }
+  })
+
+  // Catálogo de produtos do sistema (somente leitura) e busca unificada dos seletores (docs/produtos.md, API).
+  .get("/estoque/catalogo", zValidator("query", consultaCatalogoProdutosSchema), async c => {
+    try { return c.json(await catalogoProdutosSvc.listarCatalogo(c.req.valid("query"))); } catch(e) { const f=failCadastro(e); return c.json(f.body,f.status); }
+  })
+  .get("/estoque/catalogo/:id", async c => {
+    try {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json({ error: "Item do catálogo não encontrado" }, 404);
+      return c.json(await catalogoProdutosSvc.detalheCatalogo(c.req.param("id")));
+    } catch(e) { const f=failCadastro(e); return c.json(f.body,f.status); }
+  })
+  .get("/estoque/produtos/busca", zValidator("query", buscaProdutosSchema), async c => {
+    try {
+      const resultado = await catalogoProdutosSvc.buscarProdutos(c.req.valid("query"));
+      if ("meus" in resultado) return c.json({ ...resultado, meus: resultado.meus.map(p => apresentarGeneticaProduto(c, p)) });
+      return c.json({ ...resultado, itens: resultado.itens.map(p => "materialGeneticoId" in p ? apresentarGeneticaProduto(c, p) : p) });
+    }
+    catch(e) { const f=failCadastro(e); return c.json(f.body,f.status); }
+  })
   .get("/estoque/tipos-aplicacao-sanitarios", zValidator("query", tiposAplicacaoProdutoQuerySchema), async c => c.json(await produtosSvc.listarTiposAplicacaoSanitarios(c.req.valid("query"))))
   .post("/estoque/perdas", exigePermissao("lancar"), validarProduto(perdaEstoqueSchema), async (c) => {
-    try { const body = c.req.valid("json"); const origemId = await resolverEscopoEscrita(c, body.origemId); return c.json(await transferirEstoque({ ...body, origemId, destinoId: origemId, modo: "PERDA" }, usuarioId(c)), 201); } catch (e) { const f = fail(e); return c.json(f.body, f.status); }
+    try { const body = c.req.valid("json"); const origemId = await sitioGravacaoEstoque(c, body.origemId); return c.json(await transferirEstoque({ ...body, origemId, destinoId: origemId, modo: "PERDA" }, usuarioId(c)), 201); } catch (e) { const f = fail(e); return c.json(f.body, f.status); }
   })
   .post("/estoque/transferencias", exigePermissao("lancar"), validarProduto(transferenciaEstoqueSchema), async (c) => {
     try { const body = c.req.valid("json"); const origemId = await resolverEscopoEscrita(c, body.origemId); const destinoId = await resolverEscopoEscrita(c, body.destinoId); return c.json(await transferirEstoque({ ...body, origemId, destinoId }, usuarioId(c)), 201); } catch (e) { const f = fail(e); return c.json(f.body, f.status); }
@@ -113,7 +173,7 @@ export const estoqueRouter = new Hono()
   .post("/estoque/ajustes", exigePermissao("lancar"), zValidator("json", svc.ajusteContagemSchema), async (c) => {
     try {
       const input = c.req.valid("json");
-      const propriedadeId = await resolverEscopoEscrita(c, input.propriedadeId ?? null);
+      const propriedadeId = await sitioGravacaoEstoque(c, input.propriedadeId ?? null);
       if (propriedadeId == null) throw new svc.EstoqueError("VALIDACAO", "Selecione uma fazenda para ajustar o estoque.");
       return c.json(await svc.ajustarContagem({ ...input, propriedadeId, usuarioId: usuarioId(c) }), 201);
     } catch (e) { const { status, body } = fail(e); return c.json(body, status); }
@@ -121,7 +181,7 @@ export const estoqueRouter = new Hono()
   .post("/estoque/movimentos", exigePermissao("lancar"), zValidator("json", svc.movimentoSchema), async (c) => {
     try {
       const input = c.req.valid("json");
-      const propriedadeId = await resolverEscopoEscrita(c, input.propriedadeId ?? null);
+      const propriedadeId = await sitioGravacaoEstoque(c, input.propriedadeId ?? null);
       return c.json(apresentarValores(c, await svc.registrarMovimento({ ...input, propriedadeId, usuarioId: usuarioId(c) }), valoresMovimentoEstoque), 201);
     }
     catch (e) { const { status, body } = fail(e); return c.json(body, status); }
@@ -134,6 +194,18 @@ export const estoqueRouter = new Hono()
     try {
       const propriedadeId = c.req.valid("query").propriedadeId ?? await resolverEscopoLeitura(c);
       return c.json(await partidasSvc.listarPartidas(c.req.valid("query").produtoId, propriedadeId));
+    } catch (e) { const { status, body } = fail(e); return c.json(body, status); }
+  })
+  // Vários produtos numa só consulta: a cobertura da Nutrição precisava de uma chamada por ingrediente.
+  .get("/estoque/partidas/lote", zValidator("query", z.object({
+    produtoIds: z.string().transform((v) => [...new Set(v.split(",").filter(Boolean))]).pipe(z.array(z.string().uuid()).min(1).max(50)),
+    propriedadeId: z.coerce.number().int().positive().optional(),
+  })), async (c) => {
+    try {
+      const { produtoIds, propriedadeId: informado } = c.req.valid("query");
+      const propriedadeId = informado ?? await resolverEscopoLeitura(c);
+      const listas = await Promise.all(produtoIds.map((id) => partidasSvc.listarPartidas(id, propriedadeId)));
+      return c.json(Object.fromEntries(produtoIds.map((id, i) => [id, listas[i]])));
     } catch (e) { const { status, body } = fail(e); return c.json(body, status); }
   })
   .get("/estoque/produtos/:id/valorizacao", zValidator("query", consultaValorizacaoSchema), async c => {
@@ -151,7 +223,7 @@ export const estoqueRouter = new Hono()
     try {
       if (!z.string().uuid().safeParse(c.req.param("id")).success) throw new svc.EstoqueError("VALIDACAO", "Produto inválido");
       const input = c.req.valid("json");
-      const propriedadeId = await resolverEscopoEscrita(c, input.propriedadeId ?? null);
+      const propriedadeId = await sitioGravacaoEstoque(c, input.propriedadeId ?? null);
       return c.json(await abrirValorizacao({ ...input, produtoId: c.req.param("id"), propriedadeId }, usuarioId(c)), 201);
     } catch (e) { const f = fail(e); return c.json(f.body, f.status); }
   })
@@ -169,20 +241,21 @@ export const estoqueRouter = new Hono()
   })
   .post("/estoque/produtos/:id/identificar-legado", exigePermissao("lancar"), validarProduto(z.object({ chave: z.string().uuid("Atualize a confirmação e tente novamente"), codigo: z.string().trim().min(1, "Informe a referência histórica").max(100, "A referência aceita até 100 caracteres").optional(), nome: nomeLoteSchema.optional(), validade: validadeLoteSchema.nullable(), quantidade: z.string().regex(/^\d+(\.\d{1,3})?$/, "Informe uma quantidade com até três casas decimais"), motivo: z.string().trim().min(5, "Explique a identificação em pelo menos cinco caracteres").max(500, "A justificativa aceita até 500 caracteres"), data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Informe uma data válida") })), async (c) => {
     try { if (!z.string().uuid().safeParse(c.req.param("id")).success) throw new svc.EstoqueError("VALIDACAO", "Produto inválido");
-      const propriedadeId = await resolverEscopoEscrita(c);
+      const propriedadeId = await sitioGravacaoEstoque(c);
       return c.json(await partidasSvc.identificarLegado({ ...c.req.valid("json"), produtoId: c.req.param("id"), propriedadeId }, usuarioId(c)), 201);
     } catch (e) { const { status, body } = e instanceof FinanceiroError ? failCadastro(e) : fail(e); return c.json(body, status); }
   })
   .get("/estoque/produtos", zValidator("query", produtosQuerySchema), async (c) => {
-    const { uso, q, ativo } = c.req.valid("query");
-    return c.json(await produtosSvc.listarProdutos({ uso, q, ativo: parseAtivo(ativo), incluirInativos: true }));
+    const { id, uso, q, ativo, fabricanteId, classificacaoTecnicaId, principioAtivoId } = c.req.valid("query");
+    const produtos = await produtosSvc.listarProdutos({ id, uso, q, ativo: parseAtivo(ativo), fabricanteId, classificacaoTecnicaId, principioAtivoId, incluirInativos: true });
+    return c.json(produtos.map(p => apresentarGeneticaProduto(c, p)));
   })
   .patch("/estoque/partidas/:id", exigePermissao("lancar"), validarProduto(z.object({ nome: nomeLoteSchema }).strict()), async (c) => {
     try { return c.json(await partidasSvc.renomearLote(c.req.param("id"), c.req.valid("json").nome, usuarioId(c))); }
     catch (e) { const f = fail(e); return c.json(f.body, f.status); }
   })
   .get("/estoque/produtos/:id", async (c) => {
-    try { const u = getUsuario(c); return c.json(await fichaSvc.detalheProduto(c.req.param("id"), await resolverEscopoLeitura(c), podeVerCustos(c), u ? temArea(u, "financeiro") : true)); }
+    try { const u = getUsuario(c); return c.json(apresentarGeneticaProduto(c, await fichaSvc.detalheProduto(c.req.param("id"), await resolverEscopoLeitura(c), podeVerCustos(c), u ? temArea(u, "financeiro") : true))); }
     catch (e) { const f = fail(e); return c.json(f.body, f.status); }
   })
   .get("/estoque/produtos/:id/lotes", zValidator("query", paginaProdutoSchema), async (c) => {
@@ -216,11 +289,17 @@ export const estoqueRouter = new Hono()
     return c.json({ custoMedio: custoMedio ? custoMedio.toNumber() : null });
   })
   .post("/estoque/produtos", exigePermissao("lancar"), validarProduto(produtoSchema), async (c) => {
-    try { return c.json(await produtosSvc.criarProduto(c.req.valid("json"), usuarioId(c)), 201); }
+    const input = c.req.valid("json");
+    const negado = exigirPecuariaParaVinculo(c, input.materialGeneticoId ?? undefined);
+    if (negado) return negado;
+    try { return c.json(apresentarGeneticaProduto(c, await produtosSvc.criarProduto(input, usuarioId(c))), 201); }
     catch (e) { const { status, body } = failCadastro(e); return c.json(body, status); }
   })
   .patch("/estoque/produtos/:id", exigePermissao("lancar"), validarProduto(patchProdutoSchema), async (c) => {
-    try { return c.json(await produtosSvc.atualizarProduto(c.req.param("id"), c.req.valid("json"), usuarioId(c))); }
+    const input = c.req.valid("json");
+    const negado = exigirPecuariaParaVinculo(c, input.materialGeneticoId);
+    if (negado) return negado;
+    try { return c.json(apresentarGeneticaProduto(c, await produtosSvc.atualizarProduto(c.req.param("id"), input, usuarioId(c)))); }
     catch (e) { const { status, body } = failCadastro(e); return c.json(body, status); }
   })
 

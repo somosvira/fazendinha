@@ -1,0 +1,523 @@
+/* App do celular (modo app): topo compacto, barra de abas e tabelas em cartões.
+ * Tudo aqui vale só com `html[data-modo-app]`, ligado por lib/modoApp.ts. */
+
+html[data-modo-app] {
+  --app-movel-verde: #006f68;
+  --app-movel-abas-h: 64px;
+  --app-movel-topo-h: 56px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Faixa atrás do relógio e da bateria no app em tela cheia: nada rola por baixo
+   deles (login, telas sem o topo do app). */
+html[data-modo-app] body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 45;
+  height: env(safe-area-inset-top);
+  background: var(--card);
+  pointer-events: none;
+}
+
+/* ---------- topo ---------- */
+html[data-modo-app] .app-movel-topo {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: calc(var(--app-movel-topo-h) + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 8px 0 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+}
+html[data-modo-app] .app-movel-sitio {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  margin-inline-end: auto;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font: 600 16px/1.2 var(--sans);
+  cursor: pointer;
+}
+html[data-modo-app] .app-movel-sitio > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-modo-app] .app-movel-sitio > svg:first-child { flex: none; color: var(--app-movel-verde); }
+html[data-modo-app] .app-movel-icone {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+html[data-modo-app] :is(.app-movel-sitio, .app-movel-icone):active { background: var(--muted); }
+html[data-modo-app] :is(.app-movel-sitio, .app-movel-icone, .app-movel-aba):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* ---------- conteúdo ---------- */
+html[data-modo-app] .app-main {
+  margin-left: 0;
+  padding-bottom: calc(var(--app-movel-abas-h) + env(safe-area-inset-bottom) + 16px);
+}
+/* No celular comum a página reserva 56px para o botão flutuante do menu, que o app não tem. */
+html[data-modo-app] :is(.financeiro-content, .estoque-content, .cooperativa-content) .pagina-financeira {
+  padding-top: 16px;
+}
+html[data-modo-app] .app-main :is(.shell, .shell-wide) { padding-top: 16px; }
+/* A barra de abas já diz onde se está em Operações; o caminho só ocuparia o topo.
+   Os caminhos das telas de detalhe ficam: são o "voltar" delas no app. */
+html[data-modo-app] .fin-caminho-operacoes { display: none; }
+
+/* ---------- barra de abas ---------- */
+html[data-modo-app] .app-movel-abas {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 40;
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  height: calc(var(--app-movel-abas-h) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+html[data-modo-app] .app-movel-aba {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 6px 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-mute);
+  font: 600 11px/1.1 var(--sans);
+  cursor: pointer;
+}
+html[data-modo-app] .app-movel-aba > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-modo-app] .app-movel-aba[aria-current="page"] { color: var(--app-movel-verde); }
+
+/* ---------- folha "Mais" ---------- */
+html[data-modo-app] .app-movel-mais {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+html[data-modo-app] .app-movel-mais-titulo {
+  padding: 18px 20px 8px;
+  font: 600 18px/1.2 var(--sans);
+  color: var(--ink);
+}
+html[data-modo-app] .app-movel-mais ul { margin: 0; padding: 0 8px 12px; list-style: none; }
+html[data-modo-app] .app-movel-mais li button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font: 500 16px/1.2 var(--sans);
+  text-align: start;
+  cursor: pointer;
+}
+html[data-modo-app] .app-movel-mais li button > span { flex: 1; }
+html[data-modo-app] .app-movel-mais li button > svg:last-child { color: var(--ink-mute); }
+html[data-modo-app] .app-movel-mais li button[aria-current="page"] { color: var(--app-movel-verde); background: var(--muted); }
+html[data-modo-app] .app-movel-mais li button:active { background: var(--muted); }
+
+/* ---------- notificações ---------- */
+html[data-modo-app] .app-movel-notificacoes { max-height: 88dvh; overflow-y: auto; }
+html[data-modo-app] .app-movel-notificacoes-texto {
+  margin: 0;
+  padding: 0 20px 12px;
+  color: var(--ink-mute);
+  font: 400 14px/1.4 var(--sans);
+}
+html[data-modo-app] .app-movel-notificacoes-corpo { display: grid; gap: 16px; padding: 4px 16px 20px; }
+html[data-modo-app] .app-movel-notificacoes-aviso {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--muted);
+  color: var(--ink);
+  font: 400 15px/1.4 var(--sans);
+}
+html[data-modo-app] .app-movel-notificacoes-acoes { display: grid; gap: 8px; }
+html[data-modo-app] .app-movel-botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font: 600 16px/1.2 var(--sans);
+  cursor: pointer;
+}
+html[data-modo-app] .app-movel-botao-principal { border-color: var(--app-movel-verde); background: var(--app-movel-verde); color: #fff; }
+html[data-modo-app] .app-movel-botao-discreto { border-color: transparent; background: transparent; color: var(--ink-mute); }
+html[data-modo-app] .app-movel-botao:disabled { opacity: .6; cursor: default; }
+html[data-modo-app] .app-movel-botao:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+html[data-modo-app] .app-movel-notificacoes-tipos { margin: 0; padding: 0; border: 0; min-width: 0; }
+html[data-modo-app] .app-movel-notificacoes-tipos legend {
+  padding: 0 4px 6px;
+  color: var(--ink-mute);
+  font: 600 13px/1.2 var(--sans);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+html[data-modo-app] .app-movel-notificacoes-tipos label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+html[data-modo-app] .app-movel-notificacoes-tipos label > span { display: grid; flex: 1; gap: 2px; min-width: 0; }
+html[data-modo-app] .app-movel-notificacoes-tipos strong { color: var(--ink); font: 500 16px/1.25 var(--sans); }
+html[data-modo-app] .app-movel-notificacoes-tipos small { color: var(--ink-mute); font: 400 13px/1.35 var(--sans); }
+/* Interruptor no estilo do iPhone, a partir do checkbox nativo (role="switch"). */
+html[data-modo-app] .app-movel-notificacoes-tipos input[role="switch"] {
+  position: relative;
+  flex: none;
+  width: 51px;
+  height: 31px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--border);
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  transition: background-color .2s;
+}
+html[data-modo-app] .app-movel-notificacoes-tipos input[role="switch"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 4px rgb(0 0 0 / .2);
+  transition: transform .2s;
+}
+html[data-modo-app] .app-movel-notificacoes-tipos input[role="switch"]:checked { background: var(--app-movel-verde); }
+html[data-modo-app] .app-movel-notificacoes-tipos input[role="switch"]:checked::after { transform: translateX(20px); }
+html[data-modo-app] .app-movel-notificacoes-tipos input[role="switch"]:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+html[data-modo-app] .app-movel-notificacoes-tipos:disabled input[role="switch"] { opacity: .6; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-modo-app] .app-movel-notificacoes-tipos input[role="switch"],
+  html[data-modo-app] .app-movel-notificacoes-tipos input[role="switch"]::after { transition: none; }
+}
+html[data-modo-app] .app-movel-notificacoes-msg { margin: 0; color: var(--app-movel-verde); font: 500 14px/1.4 var(--sans); }
+html[data-modo-app] .app-movel-notificacoes-msg.is-erro { color: var(--destructive, #b42318); }
+
+/* ---------- tabelas em cartões ----------
+ * lib/tabelasEmCartoes.ts copia o título de cada coluna para `data-rotulo` das
+ * células. A primeira célula vira o título do cartão; as demais, linhas
+ * "rótulo · valor". O cabeçalho continua no DOM para leitores de tela. */
+@media (max-width: 760px) {
+  html[data-modo-app] .app-main table[data-cartoes] { display: block; width: 100%; min-width: 0 !important; }
+  html[data-modo-app] .app-main table[data-cartoes] > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  html[data-modo-app] .app-main table[data-cartoes] > :is(tbody, tfoot) { display: block; }
+  html[data-modo-app] .app-main table[data-cartoes] > :is(tbody, tfoot) > tr {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  /* Grade de duas colunas: rótulo à esquerda; o conteúdo da célula, mesmo com
+     vários elementos (nome + número), empilha à direita. */
+  html[data-modo-app] .app-main table[data-cartoes] > :is(tbody, tfoot) > tr > :is(td, th) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    column-gap: 12px;
+    row-gap: 2px;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    /* Sem vão entre as células: o fundo de destaque da linha (ex.: vencido) fica contínuo. */
+    padding: 4px 16px !important;
+    border: 0 !important;
+    text-align: end;
+    white-space: normal;
+  }
+  html[data-modo-app] .app-main table[data-cartoes] > :is(tbody, tfoot) > tr > :is(td, th)[data-rotulo]::before {
+    content: attr(data-rotulo);
+    grid-row: 1 / span 6;
+    max-width: 18ch;
+    color: var(--ink-mute);
+    font-size: 13px;
+    font-weight: 500;
+    text-align: start;
+  }
+  html[data-modo-app] .app-main table[data-cartoes] > :is(tbody, tfoot) > tr > :is(td, th)[data-rotulo] > * { grid-column: 2; justify-self: end; }
+  html[data-modo-app] .app-main table[data-cartoes] > :is(tbody, tfoot) > tr > :is(td, th):first-child {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    text-align: start;
+    font-weight: 600;
+  }
+  html[data-modo-app] .app-main table[data-cartoes] > :is(tbody, tfoot) > tr > :is(td, th):first-child > * { grid-column: 1; justify-self: start; }
+  html[data-modo-app] .app-main table[data-cartoes] > :is(tbody, tfoot) > tr > :is(td, th):first-child::before { content: none; }
+  html[data-modo-app] .app-main table[data-cartoes] > :is(tbody, tfoot) > tr > :is(td, th):first-child { padding-top: 14px !important; }
+  html[data-modo-app] .app-main table[data-cartoes] > :is(tbody, tfoot) > tr > :is(td, th):last-child { padding-bottom: 14px !important; }
+  html[data-modo-app] .app-main table[data-cartoes] > :is(tbody, tfoot) > tr > :is(td, th):empty { display: none; }
+  /* Linha única de estado (vazio, carregando) ocupa o cartão inteiro. */
+  html[data-modo-app] .app-main table[data-cartoes] > tbody > tr > td[colspan] { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; }
+  html[data-modo-app] .app-main table[data-cartoes] > tbody > tr > td[colspan]::before { content: none; }
+  /* O contêiner rolável da tabela não precisa mais de rolagem lateral. */
+  html[data-modo-app] .app-main :has(> table[data-cartoes]) { overflow-x: visible; }
+}
+
+/* Assistente no app: o topo do app já ocupa o lugar do menu flutuante, então a
+ * página sobe; a conversa ocupa a altura entre o topo e a barra de abas. */
+html[data-modo-app] .pagina-ia-app { padding: 12px 16px 0; }
+html[data-modo-app] .pagina-ia-app .pagina-ia-cabecalho { align-items: center; flex-wrap: nowrap; min-height: 40px; margin-bottom: 4px; }
+html[data-modo-app] .pagina-ia-app .assistente-consulta.assistente-pagina { height: calc(100dvh - var(--app-movel-topo-h) - var(--app-movel-abas-h) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 136px); min-height: 380px; }
+
+/* Conversa enxuta para leitura fácil: a saudação encosta nas abas, quatro
+ * sugestões curtas, respostas em letra maior e só o campo e o botão Enviar. */
+html[data-modo-app] .pagina-ia-app .assistente-pagina .assistente-cabecalho { padding: 0; }
+html[data-modo-app] .pagina-ia-app .assistente-pagina .assistente-corpo { padding: 20px 0 16px; }
+html[data-modo-app] .pagina-ia-app .assistente-pagina .assistente-boas-vindas { margin: 0; padding: 0; }
+html[data-modo-app] .pagina-ia-app .assistente-boas-vindas h3 { font-size: 22px; line-height: 1.3; }
+html[data-modo-app] .pagina-ia-app .assistente-boas-vindas p { margin-top: 6px; font-size: 16px; line-height: 1.45; color: var(--muted-foreground); }
+html[data-modo-app] .pagina-ia-app .assistente-sugestoes { margin-top: 16px; gap: 8px; }
+html[data-modo-app] .pagina-ia-app :is(.assistente-sugestoes, .assistente-atalhos) button { min-height: 40px; padding: 0 16px; border-radius: 999px; font-size: 15px; font-weight: 500; }
+html[data-modo-app] .pagina-ia-app .assistente-mensagens { font-size: 16px; line-height: 1.5; }
+html[data-modo-app] .pagina-ia-app .assistente-pagina .assistente-rodape { padding: 8px 0 12px; }
+html[data-modo-app] .pagina-ia-app .assistente-compositor { display: flex; align-items: flex-end; gap: 8px; padding: 6px; border-radius: 26px; }
+html[data-modo-app] .pagina-ia-app .assistente-consulta .assistente-compositor textarea { flex: 1; min-height: 44px; max-height: 132px; padding: 10px 6px 10px 12px; border: 0; font-size: 17px; line-height: 1.4; resize: none; }
+html[data-modo-app] .pagina-ia-app .assistente-ferramentas { flex: none; margin: 0; }
+html[data-modo-app] .pagina-ia-app .assistente-enviar { width: 44px; height: 44px; border-radius: 999px; }
+
+/* Microfone no lugar do Enviar com o campo vazio; durante a gravação, a barra
+ * mostra o estado em texto e ondas que seguem o volume da voz. */
+html[data-modo-app] .pagina-ia-app .assistente-microfone { width: 44px; height: 44px; border-radius: 999px; }
+html[data-modo-app] .pagina-ia-app .gravacao-voz { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; min-height: 44px; }
+html[data-modo-app] .pagina-ia-app .gravacao-voz-cancelar { flex: none; width: 44px; height: 44px; border-radius: 999px; color: var(--muted-foreground); }
+html[data-modo-app] .pagina-ia-app .gravacao-voz-estado { flex: none; display: inline-flex; align-items: center; gap: 6px; min-width: 6.4em; font-size: 16px; font-weight: 600; color: var(--muted-foreground); }
+html[data-modo-app] .pagina-ia-app .gravacao-voz-estado::before { content: ""; width: 9px; height: 9px; border-radius: 999px; background: #c2410c; }
+html[data-modo-app] .pagina-ia-app .gravacao-voz[data-falando] .gravacao-voz-estado { color: var(--primary); }
+html[data-modo-app] .pagina-ia-app .gravacao-voz-ondas { display: flex; flex: 1; align-items: center; justify-content: flex-end; gap: 3px; min-width: 0; height: 30px; overflow: hidden; }
+html[data-modo-app] .pagina-ia-app .gravacao-voz-ondas > span { flex: none; width: 3px; height: 100%; border-radius: 999px; background: var(--muted-foreground); opacity: .45; transform: scaleY(.15); transition: transform 90ms linear, background-color 200ms, opacity 200ms; }
+html[data-modo-app] .pagina-ia-app .gravacao-voz[data-falando] .gravacao-voz-ondas > span { background: var(--primary); opacity: 1; }
+html[data-modo-app] .pagina-ia-app .gravacao-voz-tempo { flex: none; font-size: 15px; font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
+html[data-modo-app] .pagina-ia-app .gravacao-voz-parar { flex: none; width: 44px; height: 44px; border-radius: 999px; }
+/* Sem leitura de volume (navegador sem Web Audio), as ondas pulsam só para indicar a gravação. */
+html[data-modo-app] .pagina-ia-app .gravacao-voz[data-sem-nivel] .gravacao-voz-ondas > span { animation: gravacao-voz-pulso 1.2s ease-in-out infinite; animation-delay: calc(var(--i, 0) * 40ms); }
+@keyframes gravacao-voz-pulso { 0%, 100% { transform: scaleY(.2); } 50% { transform: scaleY(.6); } }
+@media (prefers-reduced-motion: reduce) {
+  html[data-modo-app] .pagina-ia-app .gravacao-voz-ondas > span { transition: none; }
+  html[data-modo-app] .pagina-ia-app .gravacao-voz[data-sem-nivel] .gravacao-voz-ondas > span { animation: none; transform: scaleY(.4); }
+  html[data-modo-app] .pagina-ia-app .gravacao-voz-estado::before { animation: none; }
+}
+
+/* Respostas do app: a última aberta num cartão só (números, lista de uma linha por
+ * item e o atalho "Abrir …" no rodapé); as anteriores viram uma linha que abre o
+ * diálogo. Tudo um pouco menor para caber mais na tela. */
+html[data-modo-app] .pagina-ia-app .assistente-mensagens > div + div { margin-top: 16px; }
+html[data-modo-app] .pagina-ia-app .assistente-pergunta { padding: 8px 12px; font-size: 15px; }
+html[data-modo-app] .pagina-ia-app .assistente-resposta { margin-top: 8px; padding: 0; }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados[data-compacto] { margin-top: 0; padding-bottom: 0; border-radius: 12px; }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados[data-compacto]:not(:has(.resposta-fontes, .resposta-dados-lista)) { padding-bottom: 12px; }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados[data-compacto] > header { padding: 12px 14px 0; }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados[data-compacto] h3 { font-size: 15px; }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados[data-compacto] > header p { font-size: 13px; }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados[data-compacto] .resposta-dados-numeros { margin-top: 10px; }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados[data-compacto] .resposta-dados-numeros > div { padding: 8px 14px; }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados[data-compacto] .resposta-dados-numeros dd { font-size: 20px; }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados[data-compacto] .resposta-dados-leitura { margin: 10px 14px 0; font-size: 14px; }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-texto > :is(p, .resposta-texto-formatado) { padding: 12px 14px; font-size: 15px; line-height: 1.5; }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados-lista ul { margin: 0; padding: 0; list-style: none; }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados-lista li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 14px; }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados-lista li:first-child { border-top: 0; }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados-lista-texto { min-width: 0; overflow-wrap: anywhere; }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados-lista-texto small { display: block; margin-top: 1px; font-size: 12px; color: var(--muted-foreground); }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados-lista-valor { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados-lista li.atraso .resposta-dados-lista-texto { color: var(--campo-atraso, #8d3931); }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados-lista .resposta-dados-nota { padding: 6px 14px 8px; }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-dados-numeros + .resposta-dados-lista li:first-child { border-top: 0; }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-fontes { border-top: 1px solid var(--border); }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-fonte { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 14px; font-size: 15px; font-weight: 600; color: var(--primary); cursor: pointer; }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-fonte + .resposta-fonte { border-top: 1px solid var(--border); }
+/* Fonte da internet: o domínio, discreto, e o ícone de "abre fora do app". */
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) a.resposta-fonte { font-weight: 500; color: var(--muted-foreground); text-decoration: none; }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-fonte-web { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-modo-app] :is(.pagina-ia-app, .assistente-detalhe-app) .resposta-fonte:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+html[data-modo-app] .pagina-ia-app .assistente-resumo { display: flex; flex-direction: column; width: 100%; align-items: stretch; gap: 6px; margin-top: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); text-align: left; cursor: pointer; }
+html[data-modo-app] .pagina-ia-app .assistente-resumo:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+html[data-modo-app] .pagina-ia-app .assistente-resumo-titulo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; }
+html[data-modo-app] .pagina-ia-app .assistente-resumo-valor { flex: none; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+html[data-modo-app] .pagina-ia-app .assistente-resumo-linha { display: flex; align-items: center; gap: 10px; min-width: 0; }
+html[data-modo-app] .pagina-ia-app .assistente-resumo-acao { align-self: flex-start; font-size: 14px; font-weight: 600; color: var(--primary); }
+html[data-modo-app] .assistente-detalhe-app .resposta-dados[data-compacto] { margin-top: 4px; }
+
+/* Radar no app: sem o bloco "De onde vem esta leitura"; cada leitura já tem o atalho para conferir. */
+html[data-modo-app] .ia-radar-cobertura { display: none; }
+
+/* Conversa no app: as mensagens somem aos poucos nas bordas da rolagem, em vez de
+   aparecerem fatiadas sob as abas e sobre o campo. O padding cobre a faixa do
+   esmaecimento, então no topo e no fim da conversa nada fica apagado. */
+html[data-modo-app] .pagina-ia-app .assistente-pagina .assistente-corpo {
+  padding: 24px 0 20px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 calc(100% - 20px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 calc(100% - 20px), transparent 100%);
+}
+
+/* ---------- cabeçalho, ações e números compactos ----------
+ * No celular, cada card e cada botão empilhado gastava uma linha inteira antes
+ * da lista. No app, o título divide a linha com as ações quando cabem; senão as
+ * ações ficam juntas numa linha logo abaixo. Os números ficam dois por linha. */
+html[data-modo-app] .fin-cabecalho-pagina { flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+html[data-modo-app] :is(.financeiro-content, .estoque-content, .cooperativa-content) .fin-cabecalho-pagina { margin-bottom: 12px; }
+html[data-modo-app] .fin-cabecalho-pagina > .fin-cabecalho-identidade { flex: 0 1 auto; }
+/* As ações ocupam o resto da linha: ao lado do título, ou a linha de baixo inteira. */
+html[data-modo-app] .fin-cabecalho-pagina .fin-cabecalho-comandos { flex: 1 1 auto; max-width: 100%; flex-wrap: nowrap; }
+html[data-modo-app] .fin-cabecalho-pagina :is(.fin-cabecalho-acoes, .fin-cabecalho-acoes > div) { flex: 1 1 auto; flex-wrap: nowrap; }
+html[data-modo-app] .fin-cabecalho-pagina .fin-cabecalho-acoes :is(button, a) { flex: 1 1 auto; white-space: nowrap; padding-inline: 12px; }
+
+html[data-modo-app] .destaques {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 0;
+}
+html[data-modo-app] .destaque { min-width: 0; padding: 8px 12px; }
+html[data-modo-app] .destaque[data-acao] { padding: 0; }
+html[data-modo-app] .destaque-acao { padding: 8px 12px; }
+html[data-modo-app] .destaque:last-child:nth-child(odd) { grid-column: 1 / -1; }
+html[data-modo-app] .destaque strong { font-size: 20px; overflow-wrap: anywhere; }
+html[data-modo-app] .destaque small { max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Visão geral: Recebimentos e Pagamentos lado a lado; Gastos contratados na linha toda. */
+html[data-modo-app] .dashboard-financeiro .dashboard-indicadores {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+html[data-modo-app] .dashboard-financeiro .dashboard-gastos { grid-column: 1 / -1; }
+html[data-modo-app] .dashboard-financeiro .dashboard-indicador { padding: 10px 8px; }
+html[data-modo-app] .dashboard-financeiro .dashboard-indicador > strong { font-size: 20px; }
+
+/* ---------- barra das tabelas ----------
+ * Duas linhas: busca com o botão de ordenar (só o ícone) ao lado; depois o
+ * período e Filtros dividindo a linha. */
+html[data-modo-app] .consulta-linha { padding: 12px; gap: 8px; }
+/* Operações e Compromissos usam grade no celular; no app a barra é sempre flex. */
+html[data-modo-app] .consulta-controles { display: flex; flex-wrap: wrap; gap: 8px; }
+html[data-modo-app] .consulta-controles > * { order: 2; flex: 1 1 auto; width: auto; min-width: 0; max-width: 100%; }
+html[data-modo-app] .consulta-controles > :is(.fin-filtro-busca, .consulta-busca, .busca-lista, label:has(input[type="search"], input[aria-label^="Buscar"], input[placeholder^="Buscar"])) {
+  order: 0;
+  flex: 1 1 calc(100% - 60px);
+  width: auto;
+  min-width: 0;
+  max-width: none;
+}
+html[data-modo-app] .consulta-controles > .consulta-ordenar {
+  order: 1;
+  flex: 0 0 44px;
+  width: 44px;
+  padding: 0;
+  gap: 0;
+  font-size: 0;
+}
+html[data-modo-app] .consulta-controles > .consulta-ordenar > svg:last-child { display: none; }
+html[data-modo-app] .consulta-controles > .consulta-mais-filtros { order: 3; flex: 0 0 auto; width: auto; margin-left: 0; }
+html[data-modo-app] .consulta-controles > .sr-only { order: 4; flex: none; }
+/* Sem período nem outros campos, Filtros sobe para a linha da busca.
+ * (:has não aceita outro :has dentro, por isso a busca vai só pelas classes.) */
+html[data-modo-app] .consulta-controles:not(:has(> :not(.fin-filtro-busca, .consulta-busca, .busca-lista, .consulta-ordenar, .consulta-mais-filtros, .sr-only))) { flex-wrap: nowrap; }
+html[data-modo-app] .consulta-controles:not(:has(> :not(.fin-filtro-busca, .consulta-busca, .busca-lista, .consulta-ordenar, .consulta-mais-filtros, .sr-only))) > :is(.fin-filtro-busca, .consulta-busca, .busca-lista, label:has(input[type="search"])) { flex: 1 1 0; }
+/* Nessa linha única, Filtros também fica só com o ícone (o nome segue para leitores de tela). */
+html[data-modo-app] .consulta-controles:not(:has(> :not(.fin-filtro-busca, .consulta-busca, .busca-lista, .consulta-ordenar, .consulta-mais-filtros, .sr-only))) > .consulta-mais-filtros { flex: 0 0 auto; min-width: 44px; padding: 0 12px; gap: 4px; font-size: 0; }
+html[data-modo-app] .consulta-controles:not(:has(> :not(.fin-filtro-busca, .consulta-busca, .busca-lista, .consulta-ordenar, .consulta-mais-filtros, .sr-only))) > .consulta-mais-filtros > span { font-size: 13px; }
+/* A contagem "N itens na consulta" sai; a faixa só fica se tiver outro controle
+ * (ex.: Linha do tempo / Tabela). */
+html[data-modo-app] .consulta-visual-barra > span { display: none; }
+html[data-modo-app] .consulta-visual-barra:not(:has(> :not(span))) { display: none; }
+
+/* ---------- sininho ---------- */
+html[data-modo-app] .app-movel-sininho { position: relative; }
+html[data-modo-app] .app-movel-sininho-numero {
+  position: absolute;
+  top: 4px;
+  left: 23px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border: 2px solid var(--card);
+  border-radius: 9px;
+  background: var(--destructive);
+  color: #fff;
+  font: 700 11px/14px var(--sans);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  box-sizing: content-box;
+  pointer-events: none;
+}
+html[data-modo-app] .app-movel-caixa { max-height: 85dvh; }
+html[data-modo-app] .app-movel-caixa-lista { overflow-y: auto; overscroll-behavior: contain; }
+html[data-modo-app] .app-movel-caixa-lista li button { align-items: flex-start; min-height: 0; padding: 12px; text-align: left; }
+html[data-modo-app] .app-movel-caixa-lista li button[data-nova] { background: var(--accent); }
+html[data-modo-app] .app-movel-caixa-lista li button > svg { margin-top: 2px; flex: none; color: var(--ink-mute); }
+html[data-modo-app] .app-movel-caixa-texto { display: grid; flex: 1; gap: 2px; min-width: 0; }
+html[data-modo-app] .app-movel-caixa-texto strong { font: 600 16px/1.3 var(--sans); color: var(--ink); }
+html[data-modo-app] .app-movel-caixa-texto > span { font: 400 15px/1.35 var(--sans); color: var(--ink); overflow-wrap: anywhere; }
+html[data-modo-app] .app-movel-caixa-texto small { font: 400 13px/1.3 var(--sans); color: var(--ink-mute); }
+html[data-modo-app] .app-movel-caixa-vazia { margin: 0; padding: 12px 20px 20px; font: 400 15px/1.4 var(--sans); color: var(--ink-mute); }
+html[data-modo-app] .app-movel-caixa-rodape { border-top: 1px solid var(--border); padding-top: 8px !important; }
+
+/* Foto na conversa do app: câmera à esquerda do campo, prévia e a foto enviada em miniatura. */
+html[data-modo-app] .pagina-ia-app .assistente-foto { flex: none; width: 44px; height: 44px; border-radius: 999px; color: var(--muted-foreground); }
+html[data-modo-app] .pagina-ia-app .assistente-foto svg { width: 22px; height: 22px; }
+.assistente-foto-menu [role="menuitem"] { min-height: 44px; gap: 10px; font-size: 16px; }
+html[data-modo-app] .pagina-ia-app .assistente-foto-enviada { display: block; max-width: 180px; max-height: 180px; margin: 6px 0 0 auto; border-radius: 12px; object-fit: cover; }

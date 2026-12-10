@@ -9,7 +9,7 @@ const m=vi.hoisted(()=>({req:vi.fn(),erro:vi.fn(),itens:[] as AplicacaoInput[]})
 vi.mock("./api",async original=>({...await original<typeof import("./api")>(),reqProtocolo:m.req}));
 vi.mock("../sanidade/FormAplicacaoServico",()=>({FormAplicacaoServico:({onConferirConjunto,conteudoExtra,rotuloSubmeter}:{onConferirConjunto:(itens:AplicacaoInput[])=>Promise<void>;conteudoExtra:ReactNode;rotuloSubmeter:string})=><section>{conteudoExtra}<button onClick={()=>{void onConferirConjunto(m.itens).catch(m.erro);}}>{rotuloSubmeter}</button></section>}));
 vi.mock("../sanidade/PreviaExecucao",()=>({ConferenciaExecucao:({previa}:{previa:{itens:Array<{animalId:string}>}})=><ul aria-label="Conferência">{previa.itens.map(i=><li key={i.animalId}>{i.animalId}</li>)}</ul>}));
-vi.mock("../../../financeiro/PainelCadastro",()=>({PainelCadastro:({titulo,children,rodape}:{titulo:string;children:ReactNode;rodape:ReactNode})=><section><h2>{titulo}</h2>{children}{rodape}</section>,classeInput:"input"}));
+vi.mock("../../../financeiro/PainelCadastro", async (original) => ({ ...await original<typeof import("../../../financeiro/PainelCadastro")>(),PainelCadastro:({titulo,children,rodape}:{titulo:string;children:ReactNode;rodape:ReactNode})=><section><h2>{titulo}</h2>{children}{rodape}</section>,classeInput:"input"}));
 function tarefa(n:number):TarefaOperacional {
   const animal={id:`animal-${n}`,brinco:`Brinco ${n}`,nome:null};
   const execucao={animalId:animal.id,propriedadeId:7,animal,protocolo:{nome:"Vacinação",versao:1}};
@@ -27,9 +27,9 @@ describe("editor comum de execução",()=>{
     render(<EditorExecucaoProtocolo tarefas={tarefas} reprodutivo={false} onFechar={vi.fn()} onSalvo={vi.fn()}/>);
     fireEvent.click(screen.getByRole("button",{name:"Conferir execução"}));
     await screen.findByRole("button",{name:"Confirmar conjunto"});
-    expect(screen.getAllByRole("listitem")).toHaveLength(10);
+    expect(screen.getAllByRole("listitem").filter(item => !item.closest("nav"))).toHaveLength(10);
     fireEvent.click(screen.getByRole("button",{name:"Próxima"}));
-    await waitFor(()=>expect(screen.getAllByRole("listitem")).toHaveLength(4));
+    await waitFor(()=>expect(screen.getAllByRole("listitem").filter(item => !item.closest("nav"))).toHaveLength(4));
     expect(m.req.mock.calls[1][2].itens).toHaveLength(14);
     expect(m.req.mock.calls[1][0]).toBe("/execucoes/previa?pagina=2&porPagina=10");
   });

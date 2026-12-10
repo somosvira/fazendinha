@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import { Prisma } from "@prisma/client";
+import { env } from "../../env.js";
 import { FinanceiroError } from "./regras.js";
+import { movimentosContaVisiveis } from "./configuracao-gastos.js";
 
 function ordenar(valor: unknown): unknown {
   if (Array.isArray(valor)) return valor.map(ordenar);
@@ -12,8 +14,20 @@ export function hashConfirmacao(valor: unknown) {
   return crypto.createHash("sha256").update(JSON.stringify(ordenar(JSON.parse(JSON.stringify(valor))))).digest("hex");
 }
 
+export function assinarConfirmacao(escopo: string, dados: unknown) {
+  return crypto.createHmac("sha256", env.JWT_SECRET).update(`fazendinha:${escopo}:v1:${hashConfirmacao(dados)}`).digest("hex");
+}
+
+export function conferirAssinaturaConfirmacao(assinatura: string, token?: string) {
+  return !!token && /^[a-f0-9]{64}$/.test(token) && crypto.timingSafeEqual(Buffer.from(token, "hex"), Buffer.from(assinatura, "hex"));
+}
+
 export const versaoComercialLeitePublica = { id: true, retiradaId: true, versao: true, motivo: true, criadoEm: true } as const;
-export const includeOperacaoConfirmada = { itens: true, compromissos: true, transacoes: { include: { movimentos: true } }, movimentosEstoque: true,
+export const compromissosConfirmados = {
+  orderBy: [{ numeroParcela: "asc" }, { seq: "asc" }],
+  include: { liquidacoes: { include: { transacao: true } } },
+} as const satisfies Prisma.OperacaoInclude["compromissos"];
+export const includeOperacaoConfirmada = { itens: true, compromissos: compromissosConfirmados, transacoes: { include: { movimentos: movimentosContaVisiveis } }, movimentosEstoque: true,
   versaoComercialLeite: { select: versaoComercialLeitePublica },
   documentos: { select: { id: true, tipo: true, nome: true, numero: true, mimeType: true, tamanhoBytes: true, createdAt: true } }, parceiro: true } as const;
 

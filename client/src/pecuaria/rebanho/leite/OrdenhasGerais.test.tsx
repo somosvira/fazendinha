@@ -7,6 +7,8 @@ import { OrdenhasGerais } from "./OrdenhasGerais";
 import { consultarParcelas, contextoParcelas, salvarParcelas } from "./parcelas-api";
 import type { ConsultaParcelas, ContextoParcelas } from "./parcelas-types";
 import { chaveRascunhoOrdenha } from "./RegistroOrdenha";
+import { responsavelDeFora } from "../components/responsavel.fixture";
+vi.mock("../components/responsaveis-api", () => ({ listarResponsaveis: vi.fn().mockResolvedValue({ itens: [] }) }));
 vi.mock("./parcelas-api", () => ({ consultarParcelas: vi.fn(), contextoParcelas: vi.fn(), salvarParcelas: vi.fn(), confirmarParcelas: vi.fn() }));
 vi.mock("../../../propriedadeScope", () => ({ getPropriedadeAtiva: () => 1 }));
 vi.mock("../../../estoque/api", () => ({ listarProdutos: vi.fn(async () => []) }));
@@ -36,10 +38,10 @@ it("abre na consulta, distingue zero de ausência e mantém o período ao abrir 
   await screen.findAllByText("Manhã");
   expect(screen.queryByLabelText("Data da ordenha")).toBeNull();
   expect(screen.getAllByText("0 L").length).toBeGreaterThan(0);
-  fireEvent.click(screen.getAllByRole("button", { name: "Continuar confirmação" })[0]);
+  fireEvent.click(screen.getAllByRole("button", { name: /Editar registro|Consultar/ })[0]);
   await screen.findByLabelText("Data da ordenha");
   expect(new URLSearchParams(location.search).get("registroId")).toBe("s1");
-  fireEvent.click(screen.getByRole("button", { name: "Voltar à consulta" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await screen.findByText("Ordenhas");
   expect(new URLSearchParams(location.search).get("ordenhasInicio")).toBe("2026-10-01");
 });
@@ -61,12 +63,12 @@ it("conflito de versão conserva os campos e não confirma estoque", async () =>
   vi.mocked(salvarParcelas).mockRejectedValue(new Error("A parcela foi alterada por outra pessoa. Confira a versão."));
   render(<OrdenhasGerais podeLancar />);
   fireEvent.change(await screen.findByLabelText("Litros informados manualmente"), { target: { value: "25" } });
-  fireEvent.change(screen.getByLabelText("Responsável"), { target: { value: "Maria" } });
+  await responsavelDeFora("Maria");
   fireEvent.change(screen.getByLabelText("Identificação do recipiente"), { target: { value: "Balde segregado" } });
   fireEvent.click(screen.getByRole("button", { name: "Salvar ordenha" }));
   await screen.findByText("A parcela foi alterada por outra pessoa. Confira a versão.");
   expect((screen.getByLabelText("Litros informados manualmente") as HTMLInputElement).value).toBe("25");
-  expect((screen.getByLabelText("Responsável") as HTMLInputElement).value).toBe("Maria");
+  expect((screen.getByLabelText("Nome do responsável") as HTMLInputElement).value).toBe("Maria");
 });
 it("permite parcelas adicionais da mesma natureza e não abre restrições sem contexto", async () => {
   history.replaceState(null, "", "/?leiteModo=registro&rascunhoOrdenha=r1&dataOperacional=2026-10-24");
@@ -93,7 +95,7 @@ it("consulta classificação pendente como estado separado das três naturezas",
 it("encaminha sessão individual ao controle individual preservando data, ordenha e filtros", async () => {
   vi.mocked(consultarParcelas).mockResolvedValue({ ...lista, itens: [{ ...lista.itens[0], fonteProducao: "INDIVIDUAL", litros: 117 }] });
   render(<OrdenhasGerais podeLancar />);
-  fireEvent.click((await screen.findAllByRole("button", { name: "Continuar confirmação" }))[0]);
+  fireEvent.click((await screen.findAllByRole("button", { name: /Editar registro|Consultar/ }))[0]);
   const params = new URLSearchParams(location.search);
   expect(params.get("leiteModo")).toBe("individual");
   expect(params.get("dataOperacional")).toBe("2026-10-24");
@@ -117,10 +119,10 @@ it("consulta seis por padrão e muda tamanho explicitamente sem perder filtros o
   render(<OrdenhasGerais podeLancar={false} />);
   await screen.findByText("1–6 de 30 ordenhas");
   expect(vi.mocked(consultarParcelas).mock.lastCall?.[1].get("porPagina")).toBe("6");
-  expect(screen.getAllByRole("listitem")).toHaveLength(6);
+  expect(screen.getAllByRole("button", { name: /Editar registro|Consultar/ })).toHaveLength(6);
   fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
   await screen.findByText("7–12 de 30 ordenhas");
-  await selecionarCampoLeite("Ordenhas por página", "12");
+  await selecionarCampoLeite("Itens por página", "12");
   await screen.findByText("1–12 de 30 ordenhas");
   const query = vi.mocked(consultarParcelas).mock.lastCall?.[1];
   expect(query?.get("pagina")).toBe("1");
@@ -129,31 +131,26 @@ it("consulta seis por padrão e muda tamanho explicitamente sem perder filtros o
   expect(query?.get("natureza")).toBe("COMERCIAL");
   expect(new URLSearchParams(location.search).get("ordenhasTamanho")).toBe("12");
   expect(new URLSearchParams(location.search).get("paginaOrdenhas")).toBeNull();
-  const chamadas = vi.mocked(consultarParcelas).mock.calls.length;
-  fireEvent.click(screen.getByRole("button", { name: "Tabela" }));
   expect(screen.getByRole("table", { name: "Ordenhas registradas" })).toBeTruthy();
-  expect(vi.mocked(consultarParcelas)).toHaveBeenCalledTimes(chamadas);
-  expect(new URLSearchParams(location.search).get("ordenhasTamanho")).toBe("12");
-  fireEvent.click(screen.getByRole("button", { name: "Cartões" }));
-  expect(screen.getAllByRole("listitem")).toHaveLength(12);
+  expect(screen.getAllByRole("button", { name: /Editar registro|Consultar/ })).toHaveLength(12);
 });
 it.each(["6", "12", "20", "0", "7", "abc"])("valida tamanho vindo da URL: %s", async tamanho => {
   paginarFixtures();
   history.replaceState(null, "", `/?ordenhasTamanho=${tamanho}`);
   render(<OrdenhasGerais podeLancar={false} />);
-  await screen.findByRole("list", { name: "Ordenhas registradas" });
+  await screen.findByRole("table", { name: "Ordenhas registradas" });
   const esperado = ["6", "12", "20"].includes(tamanho) ? tamanho : "6";
   expect(vi.mocked(consultarParcelas).mock.lastCall?.[1].get("porPagina")).toBe(esperado);
-  expect(screen.getByRole("combobox", { name: "Ordenhas por página" }).textContent).toContain(esperado);
+  expect(screen.getByRole("combobox", { name: "Itens por página" }).textContent).toContain(esperado);
 });
 it("retoma página e tamanho ao abrir e voltar de um registro", async () => {
   paginarFixtures();
   history.replaceState(null, "", "/?leiteModo=geral&ordenhasInicio=2026-10-01&ordenhasFim=2026-10-24&ordenhasTamanho=12&paginaOrdenhas=2");
   render(<OrdenhasGerais podeLancar />);
   await screen.findByText("13–24 de 30 ordenhas");
-  fireEvent.click(screen.getAllByRole("button", { name: "Continuar confirmação" })[0]);
+  fireEvent.click(screen.getAllByRole("button", { name: /Editar registro|Consultar/ })[0]);
   await screen.findByLabelText("Data da ordenha");
-  fireEvent.click(screen.getByRole("button", { name: "Voltar à consulta" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await screen.findByText("13–24 de 30 ordenhas");
   expect(new URLSearchParams(location.search).get("ordenhasTamanho")).toBe("12");
   expect(new URLSearchParams(location.search).get("paginaOrdenhas")).toBe("2");
@@ -166,7 +163,7 @@ it("reconsulta a última página válida quando a página da URL excede os resul
   await screen.findByText("13–13 de 13 ordenhas");
   expect(new URLSearchParams(location.search).get("paginaOrdenhas")).toBe("3");
   expect(vi.mocked(consultarParcelas).mock.lastCall?.[1].get("pagina")).toBe("3");
-  expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  expect(screen.getAllByRole("button", { name: /Editar registro|Consultar/ })).toHaveLength(1);
 });
 
 it("mostra o dia atual como abertura padrão sem criar um filtro removível", async () => {
@@ -186,23 +183,23 @@ it("remover período personalizado volta ao dia atual e retira o chip", async ()
 });
 it("retorna o foco ao acionador depois de fechar a ordenha em modal", async () => {
   render(<OrdenhasGerais podeLancar />);
-  const abrir = (await screen.findAllByRole("button", { name: "Continuar confirmação" }))[0];
+  const abrir = (await screen.findAllByRole("button", { name: /Editar registro|Consultar/ }))[0];
   abrir.focus(); fireEvent.click(abrir);
   await screen.findByLabelText("Data da ordenha");
   expect(screen.getByRole("dialog").getAttribute("data-slot")).toBe("dialog-content");
-  fireEvent.click(screen.getByRole("button", {name:"Voltar à consulta"}));
-  await waitFor(()=>expect(document.activeElement).toBe(screen.getAllByRole("button", { name:"Continuar confirmação" })[0]));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+  await waitFor(()=>expect(document.activeElement).toBe(screen.getAllByRole("button", { name:/Editar registro|Consultar/ })[0]));
 });
 it("retorna ao botão de novo registro ao fechar sem descartar o rascunho local", async () => {
   render(<OrdenhasGerais podeLancar />);
   await screen.findAllByText("Manhã");
   const novo=screen.getByRole("button",{name:"Registrar ordenha"});novo.focus();fireEvent.click(novo);
   await screen.findByLabelText("Data da ordenha");
-  fireEvent.click(screen.getByRole("button",{name:"Voltar à consulta"}));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await waitFor(()=>expect(document.activeElement).toBe(screen.getByRole("button",{name:"Registrar ordenha"})));
   const retomar=await screen.findByRole("button",{name:"Retomar rascunho"});retomar.focus();fireEvent.click(retomar);
   await screen.findByLabelText("Data da ordenha");
-  fireEvent.click(screen.getByRole("button",{name:"Voltar à consulta"}));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await waitFor(()=>expect(document.activeElement).toBe(screen.getByRole("button",{name:"Retomar rascunho"})));
 });
 
@@ -214,4 +211,19 @@ it("reúne data e registro no cabeçalho do módulo sem duplicar ações na cons
  expect(destino.querySelector('input[aria-label="Dia das ordenhas"]')).not.toBeNull();
  expect(screen.queryByRole("heading", {name:"Ordenhas"})).toBeNull();
  unmount(); destino.remove();
+});
+it("período sem ordenhas não mostra o resumo vazio, só o estado vazio da lista", async () => {
+  vi.mocked(consultarParcelas).mockResolvedValue({ ...lista, total: 0, itens: [], resumo: { totalLitros: null, sessoes: 0, semAfericao: 0, pendentesEstoque: 0, porNatureza: [] } });
+  render(<OrdenhasGerais podeLancar />);
+  await screen.findByText("Nenhuma ordenha neste período");
+  expect(screen.queryByLabelText("Resumo das ordenhas")).toBeNull();
+  expect(screen.queryByText(/0 de 0 ordenhas/)).toBeNull();
+  expect(screen.queryByText("Não informado")).toBeNull();
+});
+it("ordenhas sem aferição mostram Sem aferição no volume, sem confundir com zero", async () => {
+  vi.mocked(consultarParcelas).mockResolvedValue({ ...lista, resumo: { totalLitros: null, sessoes: 1, semAfericao: 1, pendentesEstoque: 0, porNatureza: [] } });
+  render(<OrdenhasGerais podeLancar />);
+  const resumo = await screen.findByLabelText("Resumo das ordenhas");
+  expect(resumo.textContent).toContain("Sem aferição");
+  expect(resumo.textContent).toContain("0 de 1 ordenhas com aferição");
 });

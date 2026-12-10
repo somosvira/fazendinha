@@ -1,3 +1,9 @@
+import { criarPartoTx } from "../reproducao/registros.js";
+import { partoAmpliadoSchema } from "../reproducao/partos.schemas.js";
+import { operacaoIdempotenteTx } from "../reproducao/operacoes.js";
+import { travarVinculosDoCadastroTx, contarSaldoIdentificadoTx, gravarPartoDeclaradoTx, vincularCriaAoRelatoTx, vincularCriaAoPartoTx } from "../reproducao/maternidade.js";
+import { registrarEccEntradaTx } from "./ecc-entrada.js";
+import { lerEscoreCorporal, TIPO_EXAME_ESCORE_CORPORAL } from "../reproducao/escore-corporal.calc.js";
 import { sincronizarLocalizacoesBezerreiroTx } from '../bezerreiro/localizacao.js';
 import { completarContextoCartoes } from "./contexto-cartao.js";
 import { reavaliarContinuidadeAnimalTx } from "../sanidade/alertas/continuidade.js";
@@ -305,7 +311,17 @@ async function rotularComposicaoCalculada(db: DbPecuaria, itens: FracaoRaca[] | 
 
 // ---------- cadastrar ----------
 
-export async function cadastrar(input: CadastrarAnimalInput, usuarioId: number | null, contextoTecnico?: { nascimentoHistorico: true }): Promise<AnimalResumo & { avisos: Array<{ campo: string; mensagem: string }> }> {
+/**
+ * Cadastro dentro de uma transação já aberta: usado pelo cadastro avulso e pela compra de
+ * animais, que precisa criar operação e animais no mesmo commit. Leituras de validação usam
+ * a própria transação para enxergar o mesmo estado que a escrita.
+ */
+export async function cadastrarTx(
+  tx: Prisma.TransactionClient,
+  input: CadastrarAnimalInput,
+  usuarioId: number | null,
+  contextoTecnico?: { nascimentoHistorico: true; identidadeIdeagri?: { id: string; ideagriId: number } },
+): Promise<{ animal: { id: string; brinco: string }; avisos: Array<{ campo: string; mensagem: string }> }> {
   // A exceção existe apenas para preparação técnica de históricos/seeds; não é campo da API.
   if (input.origem === "NASCIDO" && !contextoTecnico?.nascimentoHistorico) throw new RebanhoError("VALIDACAO", "Registre o parto da matriz para cadastrar as crias nascidas na fazenda", "origem");
   const erosDatas = validarDatasAnimal({ dataNascimento: input.dataNascimento, dataEntrada: input.dataEntrada, origem: input.origem });
@@ -324,14 +340,15 @@ export async function cadastrar(input: CadastrarAnimalInput, usuarioId: number |
     if (errosComposicao.length) throw new RebanhoError("VALIDACAO", errosComposicao[0].mensagem, errosComposicao[0].campo);
   }
 
-  const propriedade = await prisma.propriedade.findFirst({ where: { id: input.propriedadeId, ativo: true } });
+  await travarVinculosDoCadastroTx(tx, input.propriedadeId, [input]);
+  const propriedade = await tx.propriedade.findFirst({ where: { id: input.propriedadeId, ativo: true } });
   if (!propriedade) throw new RebanhoError("NAO_ENCONTRADO", "Propriedade não encontrada ou inativa", "propriedadeId");
 
   // filiação (v2 · Genética): validada antes da transação — o animal ainda não existe, então o
   // "ciclo" não pode ocorrer (nenhum descendente aponta pra um id que ainda não foi gerado).
   const temFiliacao = input.maeId != null || input.paiId != null || input.maeExternaId != null || input.paiExternoId != null;
   const filiacaoResolvida = temFiliacao
-    ? await resolverFiliacao(prisma, { id: crypto.randomUUID(), dataNascimento: new Date(input.dataNascimento) }, input)
+    ? await resolverFiliacao(tx, { id: crypto.randomUUID(), dataNascimento: new Date(input.dataNascimento) }, input)
     : null;
   const composicaoSugeridaCadastro = filiacaoResolvida ? composicaoDosGenitores(filiacaoResolvida.maeComposicao, filiacaoResolvida.paiComposicao) : null;
   const herdadaCadastro = composicaoSugeridaCadastro ?? [];
@@ -339,19 +356,20 @@ export async function cadastrar(input: CadastrarAnimalInput, usuarioId: number |
   if (input.composicao.length) {
     const herdadas = new Set(herdadaCadastro.map((c) => c.sigla));
     const racaIds = [...new Set(input.composicao.map((c) => c.racaId))];
-    const encontradas = await prisma.raca.findMany({ where: { id: { in: racaIds } }, select: { id: true, ativo: true } });
+    const encontradas = await tx.raca.findMany({ where: { id: { in: racaIds } }, select: { id: true, ativo: true } });
     if (encontradas.length !== racaIds.length || encontradas.some((r) => !r.ativo && !herdadas.has(r.id))) {
       throw new RebanhoError("NAO_ENCONTRADO", "Raça da composição não encontrada ou inativa", "composicao");
     }
   }
 
   // animal novo (id ainda não existe): não há trava de animal; lote antes do brinco (ordem em regras.ts)
-  const criado = await transacaoPecuaria(async (tx) => {
+  const criado = await (async () => {
     if (input.loteId) await travarLoteAtivo(tx, input.loteId, input.propriedadeId);
     await exigirBrincoLivre(tx, input.brinco, input.propriedadeId);
 
     const animal = await tx.animal.create({
       data: {
+        ...contextoTecnico?.identidadeIdeagri,
         brinco: input.brinco,
         nome: input.nome ?? null,
         brincoEletronico: input.brincoEletronico ?? null,
@@ -404,12 +422,43 @@ export async function cadastrar(input: CadastrarAnimalInput, usuarioId: number |
 
     await auditar(tx, { entidade: "Animal", entidadeId: animal.id, animalId: animal.id, acao: "CADASTRO", usuarioId, depois: { ...animal, propriedadeId: input.propriedadeId, loteId: input.loteId ?? null } });
 
+    if (input.declaracaoOrigemId || input.partoOrigemId) {
+      if (!animal.maeId) throw new RebanhoError("VALIDACAO", "Informe a mãe do parto selecionado.", "maeId");
+      if (input.declaracaoOrigemId && input.partoOrigemId) throw new RebanhoError("VALIDACAO", "Escolha um único vínculo de nascimento.");
+      if (input.declaracaoOrigemId) await vincularCriaAoRelatoTx(tx, animal.id, animal.maeId, input.propriedadeId, input.declaracaoOrigemId, usuarioId);
+      else if (input.partoOrigemId) await vincularCriaAoPartoTx(tx, animal.id, animal.maeId, input.propriedadeId, input.partoOrigemId, usuarioId);
+    }
+    const declaracoes = input.partosDeclarados ?? [];
+    if (declaracoes.length) {
+      for (const parto of declaracoes) await gravarPartoDeclaradoTx(tx, animal.id, input.propriedadeId, parto, usuarioId);
+    }
     await sincronizarLocalizacoesBezerreiroTx(tx, [animal.id], usuarioId, [], "INICIAIS");
     await reavaliarContinuidadeAnimalTx(tx, animal.id, usuarioId, "CADASTRO");
     return animal;
-  });
+  })();
 
-  return buscarFicha(criado.id, null).then((f) => ({ ...f, avisos: filiacaoResolvida?.avisos ?? [] }) as AnimalResumo & { avisos: Array<{ campo: string; mensagem: string }> });
+  return { animal: { id: criado.id, brinco: criado.brinco }, avisos: filiacaoResolvida?.avisos ?? [] };
+}
+
+export function cadastrarAnimalComEventosTx(tx: Prisma.TransactionClient, input: CadastrarAnimalInput, usuarioId: number | null, contextoTecnico?: { nascimentoHistorico: true }) {
+  async function gravar() {
+    const resultado = await cadastrarTx(tx, input, usuarioId, contextoTecnico);
+    if (input.partoNaEntrada) {
+      const parto = partoAmpliadoSchema.safeParse({ ...input.partoNaEntrada, animalId: resultado.animal.id, propriedadeId: input.propriedadeId, semTentativa: true });
+      if (!parto.success) throw new RebanhoError("VALIDACAO", parto.error.issues[0].message, "partosAntesDaEntrada");
+      await criarPartoTx(tx, parto.data, usuarioId);
+    }
+    if (input.eccEntrada != null) await registrarEccEntradaTx(tx, { animalId: resultado.animal.id, propriedadeId: input.propriedadeId, data: input.dataEntrada, valor: input.eccEntrada }, usuarioId);
+    return resultado;
+  }
+  return input.chaveCadastro
+    ? operacaoIdempotenteTx(tx, { ...input, chave: input.chaveCadastro }, usuarioId, "CADASTRO_ANIMAL", gravar)
+    : gravar();
+}
+
+export async function cadastrar(input: CadastrarAnimalInput, usuarioId: number | null, contextoTecnico?: { nascimentoHistorico: true }): Promise<AnimalResumo & { avisos: Array<{ campo: string; mensagem: string }> }> {
+  const { animal, avisos } = await transacaoPecuaria(tx => cadastrarAnimalComEventosTx(tx, input, usuarioId, contextoTecnico));
+  return buscarFicha(animal.id, input.propriedadeId).then((f) => ({ ...f, avisos }) as AnimalResumo & { avisos: Array<{ campo: string; mensagem: string }> });
 }
 
 // ---------- editar (só campos fixos) ----------
@@ -474,6 +523,18 @@ export async function editar(id: string, input: EditarAnimalInput, usuarioId: nu
       if (ajuste.erros.length) throw new RebanhoError("VALIDACAO", ajuste.erros[0].mensagem, ajuste.erros[0].campo);
     }
 
+    if (mudaDatas || input.partosAntesDaEntrada !== undefined || input.sexo === "M") {
+      const relatos = await tx.partoDeclarado.findMany({ where: { animalId: id }, select: { referencia: true, saldoAnterior: true } });
+      const limite = input.partosAntesDaEntrada ?? animal.partosAntesDaEntrada;
+      const entrada = entradaNova.toISOString().slice(0, 10);
+      const nascimento = nascimentoNovo.toISOString().slice(0, 10);
+      if (relatos.length && input.sexo === "M") throw new RebanhoError("CONFLITO", "A matriz tem partos declarados.", "sexo");
+      if (limite < animal.partosAntesDaEntrada && await contarSaldoIdentificadoTx(tx, id) > limite)
+        throw new RebanhoError("CONFLITO", "O saldo é menor que os partos anteriores identificados.", "partosAntesDaEntrada");
+      if (relatos.some(r => r.referencia && (r.referencia < nascimento.slice(0, r.referencia.length) || r.referencia === nascimento ||
+        (r.saldoAnterior === "INCLUIDO" && r.referencia >= entrada))))
+        throw new RebanhoError("CONFLITO", "As novas datas divergem do histórico de partos.", "dataEntrada");
+    }
     if (input.dataNascimento != null && nascimentoNovo.getTime() !== animal.dataNascimento.getTime()) {
       // mexendo na filiação junto, os genitores são validados por resolverFiliacao com a data nova
       const mexeFiliacao = input.maeId !== undefined || input.maeExternaId !== undefined || input.paiId !== undefined || input.paiExternoId !== undefined;
@@ -722,6 +783,30 @@ export async function definirFiliacao(
   return { ...ficha, avisos, composicaoSugerida: null };
 }
 
+/** Acrescenta a genética comprovada ao vínculo sem substituir genitores existentes. */
+export async function completarGenitoresDoVinculoTx(
+  tx: Prisma.TransactionClient, animal: Awaited<ReturnType<typeof exigirAnimal>>,
+  acrescentar: Pick<DefinirFiliacaoInput, "maeId" | "maeExternaId" | "paiId" | "paiExternoId">,
+  propriedadeId: number, usuarioId: number | null,
+) {
+  const antes = { maeId: animal.maeId, maeExternaId: animal.maeExternaId, paiId: animal.paiId, paiExternoId: animal.paiExternoId };
+  const propostos = { ...antes, ...acrescentar };
+  if (propostos.maeId === antes.maeId && propostos.maeExternaId === antes.maeExternaId &&
+      propostos.paiId === antes.paiId && propostos.paiExternoId === antes.paiExternoId) return;
+  const resolvida = await resolverFiliacao(tx, animal, propostos, animal);
+  const sugerida = composicaoDosGenitores(resolvida.maeComposicao, resolvida.paiComposicao);
+  if (sugerida) {
+    const atual = await tx.composicaoRacial.findMany({ where: { animalId: animal.id } });
+    if (atual.some(c => c.origem === "INFORMADA")) {
+      exigirHerdanca(atual.map(c => ({ sigla: c.racaId, fracao64: c.fracao64 })), sugerida);
+    }
+  }
+  await tx.animal.update({ where: { id: animal.id }, data: propostos });
+  await aplicarComposicaoCalculada(tx, animal.id, sugerida, usuarioId);
+  await auditar(tx, { entidade: "Animal", entidadeId: animal.id, animalId: animal.id, propriedadeId,
+    acao: "FILIACAO", usuarioId, antes, depois: propostos });
+}
+
 /** Composição que os genitores atuais do animal sugerem — sem gravar nada. */
 export async function composicaoSugerida(animalId: string, escopo: number | null = null): Promise<{ itens: Array<{ racaId: string; sigla: string; fracao64: number }>; rotulo: string } | null> {
   await exigirNoEscopo(prisma, animalId, escopo);
@@ -741,13 +826,23 @@ export interface FilhoResumo {
   sexo: "F" | "M";
   dataNascimento: string;
   situacao: "ATIVO" | "BAIXADO";
+  relacao?: "MATRIZ_QUE_PARIU";
 }
 
-/** Filhos do animal (como mãe ou pai), pela filiação registrada — não pela ficha genealógica dele. */
+function filhosECriasDe(animalId: string, escopo: number | null): Prisma.AnimalWhereInput {
+  const local = escopo == null ? {} : { propriedadeId: escopo };
+  return { OR: [
+    { maeId: animalId }, { paiId: animalId },
+    { CriaParto: { some: { PartoAnimal: { ...local, animalId, status: "VALIDO" } } } },
+    { maternidadeDeclarada: { declaracao: { ...local, animalId, OR: [{ partoId: null }, { parto: { status: "ANULADO" } }] } } },
+  ] };
+}
+
+/** Crias da matriz e filhos do animal por filiação registrada. */
 export async function listarFilhos(animalId: string, escopo: number | null = null): Promise<FilhoResumo[]> {
   await exigirNoEscopo(prisma, animalId, escopo);
   const filhos = await prisma.animal.findMany({
-    where: { OR: [{ maeId: animalId }, { paiId: animalId }] },
+    where: filhosECriasDe(animalId, escopo),
     orderBy: { dataNascimento: "desc" },
   });
   const baixas = await prisma.baixaAnimal.findMany({ where: { animalId: { in: filhos.map((f) => f.id) }, estornadaEm: null }, select: { animalId: true } });
@@ -756,6 +851,7 @@ export async function listarFilhos(animalId: string, escopo: number | null = nul
     id: f.id, brinco: f.brinco, nome: f.nome, sexo: f.sexo,
     dataNascimento: f.dataNascimento.toISOString().slice(0, 10),
     situacao: baixados.has(f.id) ? "BAIXADO" : "ATIVO",
+    ...(f.maeId !== animalId && f.paiId !== animalId ? { relacao: "MATRIZ_QUE_PARIU" as const } : {}),
   }));
 }
 
@@ -808,6 +904,21 @@ export async function removerCategoriaManual(animalId: string, input: RemoverCat
 
 // ---------- ficha ----------
 
+async function obterMaternidadeFicha(animalId: string, escopo: number | null) {
+  const local = escopo == null ? {} : { propriedadeId: escopo };
+  const identificacao = { id: true, brinco: true, nome: true } as const;
+  const clinico = await prisma.criaParto.findFirst({
+    where: { animalId, PartoAnimal: { ...local, status: "VALIDO" } },
+    select: { PartoAnimal: { select: { id: true, animal: { select: identificacao } } } },
+  });
+  if (clinico) return { matriz: clinico.PartoAnimal.animal, declarado: false, registroId: clinico.PartoAnimal.id };
+  const relato = await prisma.criaPartoDeclarado.findFirst({
+    where: { animalId, declaracao: local },
+    select: { declaracao: { select: { id: true, animal: { select: identificacao } } } },
+  });
+  return relato ? { matriz: relato.declaracao.animal, declarado: true, registroId: relato.declaracao.id } : null;
+}
+
 export async function buscarFicha(id: string, propriedadeEscopo: number | null, periodoDias: number | null = 90): Promise<AnimalFicha> {
   const animal = await prisma.animal.findUnique({ where: { id }, include: { partos: SELECT_PARTOS_CATEGORIA } });
   if (!animal) throw new RebanhoError("NAO_ENCONTRADO", "Animal não encontrado");
@@ -827,10 +938,22 @@ export async function buscarFicha(id: string, propriedadeEscopo: number | null, 
     prisma.periodoReprodutivoAnimal.findMany({ where: { animalId: id } }),
   ]);
 
-  const [mae, pai, filhosCount] = await Promise.all([
+  const [mae, pai, filhosCount, itemCompra, itemDevolucao, maternidadeRegistrada] = await Promise.all([
     fichaFiliacaoLado(prisma, animal.maeId, animal.maeExternaId),
     fichaFiliacaoLado(prisma, animal.paiId, animal.paiExternoId),
-    prisma.animal.count({ where: { OR: [{ maeId: id }, { paiId: id }] } }),
+    prisma.animal.count({ where: filhosECriasDe(id, propriedadeEscopo) }),
+    prisma.itemOperacao.findFirst({
+      where: { animalId: id, operacao: { tipo: "COMPRA_ANIMAIS", status: { in: ["CONFIRMADA", "CANCELADA"] } } },
+      select: { operacao: { select: { id: true, numero: true, data: true, status: true, parceiro: { select: { nome: true } } } } },
+      // A compra vigente (CONFIRMADA) vem antes de uma original cancelada pela correção.
+      orderBy: [{ operacao: { status: "asc" } }, { operacao: { data: "desc" } }, { operacao: { numero: "desc" } }],
+    }),
+    prisma.itemOperacao.findFirst({
+      where: { animalId: id, operacao: { tipo: "DEVOLUCAO", status: "CONFIRMADA" } },
+      select: { operacao: { select: { id: true, numero: true, data: true } } },
+      orderBy: [{ operacao: { data: "desc" } }, { operacao: { numero: "desc" } }],
+    }),
+    obterMaternidadeFicha(id, propriedadeEscopo),
   ]);
 
   const locAtual = localizacoes.find((l) => l.ate == null) ?? null;
@@ -844,6 +967,10 @@ export async function buscarFicha(id: string, propriedadeEscopo: number | null, 
   const baixaAtual = baixas.find((s) => s.estornadaEm == null) ?? null;
   // baixado: idade/categoria contam até a data da baixa, não até hoje (K5)
   const hoje = baixaAtual ? baixaAtual.data : hojeFazendaDate();
+  const examesEcc = await prisma.exameAnimal.findMany({ where: { animalId: id, status: "VALIDO", data: { lte: hoje },
+    ...(propriedadeEscopo != null ? { propriedadeId: propriedadeEscopo } : {}), OR: [{ finalidadePrincipal: { in: ["ESCORE_CORPORAL", "ECC"] } }, { tipoExameId: TIPO_EXAME_ESCORE_CORPORAL }] },
+    include: { resultados: { where: { vigente: true } } }, orderBy: [{ data: "asc" }, { id: "asc" }] });
+  const historicoEcc = examesEcc.map(lerEscoreCorporal);
   const pesos = pesagens.map(p => ({ ...p, pesoKg: Number(p.pesoKg) }));
   const pesagensIndicadores = pesagensParaIndicadores(pesos, hoje);
   const ultimoPeso = pesagensIndicadores.at(-1) ?? null;
@@ -916,6 +1043,7 @@ export async function buscarFicha(id: string, propriedadeEscopo: number | null, 
       id: m.id, categoria: m.categoria, desde: m.desde.toISOString().slice(0, 10), ate: m.ate ? m.ate.toISOString().slice(0, 10) : null,
       motivo: m.motivo, motivoEncerramento: m.motivoEncerramento,
     })),
+    historicoEcc,
     historicoPesagens: pesagens.map((p) => ({ id: p.id, data: p.data.toISOString().slice(0, 10), pesoKg: Number(p.pesoKg), tipo: p.tipo, origem: p.origem, observacao: p.observacao, precisao: p.precisao, contextoHistorico: p.contextoHistorico, propriedadeId: p.propriedadeId, referenciaHistorica: p.referenciaHistorica })),
     baixa: baixaAtual ? {
       id: baixaAtual.id, data: baixaAtual.data.toISOString().slice(0, 10), tipo: baixaAtual.tipo,
@@ -937,6 +1065,9 @@ export async function buscarFicha(id: string, propriedadeEscopo: number | null, 
     peso,
     filiacao: { mae, pai },
     filhosCount,
+    maternidadeRegistrada,
+    aquisicao: itemCompra ? { operacaoId: itemCompra.operacao.id, numero: itemCompra.operacao.numero, data: itemCompra.operacao.data.toISOString().slice(0, 10), status: itemCompra.operacao.status, parceiroNome: itemCompra.operacao.parceiro?.nome ?? null } : null,
+    devolucao: itemDevolucao ? { operacaoId: itemDevolucao.operacao.id, numero: itemDevolucao.operacao.numero, data: itemDevolucao.operacao.data.toISOString().slice(0, 10) } : null,
   };
 }
 
@@ -1145,8 +1276,22 @@ export async function listar(filtros: ListarEntrada, propriedadeEscopo: number |
       ] } : {},
       // "Trazer animais": exclui quem já está com a localização aberta neste lote (U1)
       filtros.excluirLoteId ? { NOT: { localizacoes: { some: { ate: null, loteId: filtros.excluirLoteId } } } } : {},
+      filtros.brincos?.length ? { OR: filtros.brincos.map(brinco => ({ brinco: { equals: brinco, mode: "insensitive" as const } })) } : {},
     ],
   };
+  // Situações reprodutiva/produtiva são calculadas, não colunas: resolvidas sobre o conjunto já filtrado
+  // (fêmeas ativas, como nos cartões) antes de paginar, para total e páginas refletirem o filtro.
+  if (filtros.situacoesReprodutivas?.length || filtros.situacoesProdutivas?.length) {
+    const candidatos = await prisma.animal.findMany({ where: { AND: [where, { sexo: "F" }, { baixas: { none: { estornadaEm: null } } }] }, select: { id: true } });
+    const contextos = await obterContextosAnimaisNaDataTx(prisma, candidatos.map(c => c.id), hoje);
+    const ids = candidatos.filter(({ id }) => {
+      const contexto = contextos.get(id);
+      if (!contexto) return false;
+      return (!filtros.situacoesReprodutivas?.length || filtros.situacoesReprodutivas.includes(contexto.situacaoReprodutiva as never))
+        && (!filtros.situacoesProdutivas?.length || filtros.situacoesProdutivas.includes(contexto.situacaoProdutiva as never));
+    }).map(c => c.id);
+    (where.AND as Prisma.AnimalWhereInput[]).push({ id: { in: ids } });
+  }
 
   async function consultarPagina() {
     const ordenar = filtros.ordenar ?? "brinco";
@@ -1192,7 +1337,7 @@ export async function listar(filtros: ListarEntrada, propriedadeEscopo: number |
     situacao: a.baixas.length ? "BAIXADO" : "ATIVO",
   }));
 
-  const itens = pagina.map((a) => resumoDe(a, regras, hoje));
+  const itens = pagina.map((a) => ({ ...resumoDe(a, regras, hoje), nascimentoEstimado: a.nascimentoEstimado }));
   if (filtros.comContexto) {
     const contextos = await completarContextoCartoes(prisma, itens, hoje, propriedadeEscopo ?? filtros.propriedadeId ?? null);
     for (const item of itens) { const contexto = contextos.get(item.id); if (contexto) item.contextoCartao = contexto; }
@@ -1586,7 +1731,11 @@ export async function registrarBaixaTx(
   const { carenciaAnimalTx } = await import("../sanidade/aplicacoes.js");
   const carencias = await carenciaAnimalTx(tx, animalId, input.data);
   await conferirFatosNaBaixa(tx, animalId, new Date(input.data));
-  if (input.tipo === "CADASTRO_INDEVIDO") await conferirCadastroIndevidoSemFatosTx(tx, animalId);
+  if (input.tipo === "CADASTRO_INDEVIDO") {
+    await conferirCadastroIndevidoSemFatosTx(tx, animalId);
+    const compra = await tx.itemOperacao.findFirst({ where: { animalId, operacao: { tipo: "COMPRA_ANIMAIS", status: "CONFIRMADA" } }, select: { operacao: { select: { numero: true } } } });
+    if (compra) throw new RebanhoError("CONFLITO", `Animal da compra #${compra.operacao.numero}: estorne a compra ou registre a devolução no Financeiro.`, "tipo");
+  }
   const fimDia = new Date(`${input.data}T00:00:00-03:00`);
   const restricoes = [carencias.leite, carencias.carne].filter((p) => p.estado === "NAO_INFORMADO" || (p.estado === "CONHECIDO" && p.ate > fimDia));
   if (["VENDA", "ABATE", "NAO_DETERMINADO"].includes(input.tipo) && restricoes.length && (!input.cienciaSanitaria || !input.justificativaSanitaria?.trim())) throw new RebanhoError("VALIDACAO", "Há carência vigente ou desconhecida. Confirme ciência e justifique a baixa", "justificativaSanitaria");
@@ -1646,12 +1795,24 @@ export async function darBaixa(input: BaixaInput & { animalId: string }, usuario
 
 export async function estornarBaixa(animalId: string, input: EstornoBaixaInput, usuarioId: number | null, escopo: number | null = null): Promise<AnimalResumo> {
   await exigirNoEscopo(prisma, animalId, escopo);
+  await transacaoPecuaria((tx) => estornarBaixaTx(tx, animalId, input, usuarioId));
+  return buscarFicha(animalId, null).then((f) => f as AnimalResumo);
+}
 
-  await transacaoPecuaria(async (tx) => {
+/**
+ * Reabre a baixa ativa do animal. A baixa `COMPRA_ESTORNADA` nasce do estorno da compra ou da
+ * devolução e só é desfeita pela operação financeira (`origemOperacao`), para o dinheiro e o
+ * rebanho não divergirem.
+ */
+export async function estornarBaixaTx(tx: Prisma.TransactionClient, animalId: string, input: EstornoBaixaInput, usuarioId: number | null, origemOperacao = false) {
     await travarAnimais(tx, [animalId]);
     const animal = await exigirAnimal(tx, animalId);
     const baixa = await baixaAberta(tx, animalId);
     if (!baixa) throw new RebanhoError("JA_ESTORNADA", "Não há baixa ativa para estornar (ou já foi estornada)");
+    if (baixa.tipo === "COMPRA_ESTORNADA" && !origemOperacao)
+      throw new RebanhoError("CONFLITO", "Esta baixa veio da compra ou devolução do animal. Estorne a devolução ou corrija a compra no Financeiro.", "tipo");
+    if (baixa.tipo !== "COMPRA_ESTORNADA" && origemOperacao)
+      throw new RebanhoError("CONFLITO", "A baixa ativa do animal não veio da compra ou devolução; regularize-a no Rebanho antes.", "tipo");
 
     const [localAberta, destAberto] = await Promise.all([localizacaoAberta(tx, animalId), destinoAberto(tx, animalId)]);
     const plano = planejar(() => planejarEstornoBaixa({
@@ -1681,9 +1842,7 @@ export async function estornarBaixa(animalId: string, input: EstornoBaixaInput, 
     await sincronizarLocalizacoesBezerreiroTx(tx, [animalId], usuarioId, locaisAntes);
     await reavaliarContinuidadeAnimalTx(tx, animalId, usuarioId, "ESTORNO_BAIXA");
     await auditar(tx, { entidade: "BaixaAnimal", entidadeId: baixa.id, animalId, acao: "ESTORNO", usuarioId, antes: baixa, depois: atualizada });
-  });
-
-  return buscarFicha(animalId, null).then((f) => f as AnimalResumo);
+    return atualizada;
 }
 
 // ---------- pesagem ----------

@@ -3,22 +3,35 @@
 
 import { ResumoAlertas } from "../alertas/ResumoAlertas";
 import { useEffect, useState } from "react";
-import { ArrowDownRight, ArrowUpRight, LayoutDashboard, ChartNoAxesCombined, ChevronRight, Heart, MapPin, Plus, RotateCcw } from "lucide-react";
+import { Baby, Beef, Gift, HandCoins, HeartCrack, LogOut, SearchX, ShoppingBag, ChartNoAxesCombined, ChevronRight, Heart, MapPin, Plus, RotateCcw } from "lucide-react";
 import { obterPainelRebanho } from "../api";
-import type { PainelGeral, TipoBaixa } from "../types";
+import type { EventoPainel, PainelGeral, TipoBaixa } from "../types";
 import { formatarDataBR, rotuloClasseMotivo, rotuloTipoBaixa } from "../lib/rotulos";
 import { navegarPara } from "../../../router";
 import { Button, Empty, emDias, ErrorBox, PageHeader, PaginaFinanceira, Panel } from "../../../financeiro/financeiro-ui";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
 import { NavRebanho } from "./NavRebanho";
-import { linkFichaAnimal, linkNovoAnimal } from "../lib/navegacao";
+import { abrirNovoAnimal, linkFichaAnimal } from "../lib/navegacao";
 import { CORES_REBANHO, percentualRebanho } from "../components/GraficosRebanho";
 import "./visao-geral.css";
+import { EsqueletoPainel } from "../../../components/Esqueleto";
+import { Destaques } from "@/financeiro/financeiro-ui";
 
 const URL_ANIMAIS = "/pecuaria/rebanho/animais";
 
-const ROTULO_EVENTO: Record<string, string> = { CADASTRO: "Cadastro", BAIXA: "Baixa", ESTORNO: "Estorno de baixa" };
-const ICONE_EVENTO = { CADASTRO: ArrowUpRight, BAIXA: ArrowDownRight, ESTORNO: RotateCcw };
+type TomEvento = "entrada" | "saida" | "perda" | "estorno";
+const ICONE_SAIDA: Partial<Record<TipoBaixa, typeof LogOut>> = { VENDA: HandCoins, ABATE: Beef, MORTE: HeartCrack, DOACAO: Gift, EXTRAVIO: SearchX };
+const PERDAS: TipoBaixa[] = ["MORTE", "EXTRAVIO"];
+
+/** O que aconteceu com o animal, em ícone, cor e texto: entrada (nascimento/compra), saída pelo tipo da baixa ou baixa desfeita. */
+function descreverEvento(evento: EventoPainel): { Icone: typeof LogOut; tom: TomEvento; fato: string } {
+  if (evento.tipo === "CADASTRO") return evento.origem === "COMPRADO"
+    ? { Icone: ShoppingBag, tom: "entrada", fato: "Compra" }
+    : evento.origem === "NASCIDO" ? { Icone: Baby, tom: "entrada", fato: "Nascimento" } : { Icone: Plus, tom: "entrada", fato: "Entrada no rebanho" };
+  const saida = evento.tipoBaixa ? rotuloTipoBaixa(evento.tipoBaixa) : null;
+  if (evento.tipo === "ESTORNO") return { Icone: RotateCcw, tom: "estorno", fato: saida ? `${saida} desfeita` : "Baixa desfeita" };
+  return { Icone: (evento.tipoBaixa && ICONE_SAIDA[evento.tipoBaixa]) || LogOut, tom: evento.tipoBaixa && PERDAS.includes(evento.tipoBaixa) ? "perda" : "saida", fato: saida ?? "Saída do rebanho" };
+}
 
 const PERIODOS_BAIXAS = [
   { valor: 30, rotulo: "30 dias" },
@@ -107,15 +120,15 @@ export function VisaoGeral({ podeLancar = true }: { podeLancar?: boolean }) {
   const hrefTipoBaixa = (tipo: TipoBaixa) => filtrosAnimais({ situacao: "BAIXADO", tipoBaixa: tipo, baixaDe: emDias(-(painel?.periodoDias ?? 30)) });
 
   return <PaginaFinanceira><div className="pec-painel-rebanho">
-    <PageHeader titulo={<span className="rotina-titulo"><span><LayoutDashboard aria-hidden/></span>Rebanho</span>} acao={podeLancar ? <Button onClick={() => navegarPara(linkNovoAnimal())}><Plus size={16} /> Novo animal</Button> : undefined} />
+    <PageHeader titulo="Rebanho" acao={podeLancar ? <Button onClick={abrirNovoAnimal}><Plus size={16} /> Novo animal</Button> : undefined} />
     <NavRebanho ativa="visao-geral" />
     <ErrorBox erro={erro} />
-    {carregando && <div className="rebanho-carregamento" role="status">Carregando rebanho…</div>}
+    {carregando && <EsqueletoPainel label="Carregando rebanho" />}
     <ResumoAlertas />
     {painel && <>
       <div className="pec-panorama-grid"><div className="pec-panorama-principal">
         <Panel className="min-w-0 overflow-hidden">
-          <div className="pec-grafico-cabecalho"><div><h2 className="font-serif text-xl">Composição do rebanho</h2></div><button type="button" className="pec-consulta-ativos" onClick={() => navegarPara(filtrosAnimais({ situacao: "ATIVO" }))}><ChartNoAxesCombined aria-hidden="true" size={18} /> Ver animais <ChevronRight aria-hidden="true" size={14} /></button></div>
+          <div className="pec-grafico-cabecalho"><div><h2 className="font-sans text-xl">Composição do rebanho</h2></div><button type="button" className="pec-consulta-ativos" onClick={() => navegarPara(filtrosAnimais({ situacao: "ATIVO" }))}><ChartNoAxesCombined aria-hidden="true" size={18} /> Ver animais <ChevronRight aria-hidden="true" size={14} /></button></div>
           {categorias.length && painel.ativos > 0 ? <div className="pec-composicao-corpo">
             <div className="pec-efetivo"><strong>{painel.ativos.toLocaleString("pt-BR")}</strong><span>animais ativos</span><span className="pec-efetivo-femeas">{painel.femeasAtivas.toLocaleString("pt-BR")} fêmeas ativas</span></div>
             <div className="pec-legenda-categorias">{categorias.map((c) => <LinhaClicavel key={`${c.categoriaId ?? "sem-categoria"}-${c.sexo ?? "todos"}`} href={filtrosAnimais(c.categoriaId ? { categoriaId: c.categoriaId, sexo: c.sexo ?? undefined } : { semCategoria: true, sexo: c.sexo ?? undefined })} className="pec-categoria-linha">
@@ -129,8 +142,8 @@ export function VisaoGeral({ podeLancar = true }: { podeLancar?: boolean }) {
 
       <Panel className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-5">
-          <div><h2 className="font-serif text-xl">Baixas no período</h2><p className="mt-1 text-sm text-ink-3">{totalBaixas} {totalBaixas === 1 ? "baixa" : "baixas"} · últimos {painel.periodoDias} dias{carregandoBaixas ? " · atualizando…" : ""}</p></div>
-          <div role="group" aria-label="Período das baixas" className="inline-flex overflow-hidden rounded-lg border border-border bg-white p-0.5">
+          <div><h2 className="font-sans text-xl">Baixas no período</h2><Destaques itens={[{ valor: totalBaixas, rotulo: `${totalBaixas === 1 ? "baixa" : "baixas"} nos últimos ${painel.periodoDias} dias${carregandoBaixas ? " · atualizando…" : ""}` }]} /></div>
+          <div role="group" aria-label="Período das baixas" className="inline-flex overflow-hidden rounded-lg border border-border bg-card p-0.5">
             {PERIODOS_BAIXAS.map(({ valor, rotulo }) => <button
               key={valor}
               type="button"
@@ -152,7 +165,7 @@ export function VisaoGeral({ podeLancar = true }: { podeLancar?: boolean }) {
 
       </div><div className="pec-panorama-contexto">
         {consolidado && <Panel className="min-w-0 overflow-hidden">
-          <div className="pec-grafico-cabecalho"><div><h2 className="font-serif text-xl">Por sítio</h2></div><MapPin aria-hidden="true" size={20} /></div>
+          <div className="pec-grafico-cabecalho"><div><h2 className="font-sans text-xl">Por sítio</h2></div><MapPin aria-hidden="true" size={20} /></div>
           {painel.porSitio.length ? <div className="pec-sitios-corpo">
             {painel.porSitio.map((s, indice) => <LinhaClicavel key={s.propriedadeId ?? "sem-sitio"} href={filtrosAnimais({ propriedadeId: s.propriedadeId ?? undefined })} className="pec-sitio-linha">
               <div className="flex items-center justify-between gap-3 text-sm"><span className="min-w-0 break-words font-medium">{s.nome}</span><strong>{s.qtd} <span className="pec-participacao">animais</span></strong></div>
@@ -163,10 +176,11 @@ export function VisaoGeral({ podeLancar = true }: { podeLancar?: boolean }) {
           </div> : <Empty>Nenhum animal ativo.</Empty>}
         </Panel>}
       <Panel className="overflow-hidden">
-        <div className="pec-eventos-cabecalho flex items-center justify-between gap-3 border-b border-border p-5"><div><h2 className="font-serif text-xl">Atividade recente</h2></div></div>
+        <div className="pec-eventos-cabecalho flex items-center justify-between gap-3 border-b border-border p-5"><div><h2 className="font-sans text-xl">Atividade recente</h2></div></div>
         {painel.ultimosEventos.length ? <ol className="pec-eventos">{painel.ultimosEventos.slice(0, 4).map((evento, indice) => {
-          const Icone = ICONE_EVENTO[evento.tipo];
-          return <li key={`${evento.animalId}-${indice}`}><button type="button" onClick={() => navegarPara(linkFichaAnimal(evento.animalId))} className="pec-painel-link pec-evento-linha"><span aria-hidden="true" className={`pec-evento-icone pec-evento-${evento.tipo.toLowerCase()}`}><Icone size={18} /></span><span className="min-w-0 flex-1"><strong className="block break-words">{evento.brinco}</strong><span className="pec-participacao">{ROTULO_EVENTO[evento.tipo]}</span></span><span className="shrink-0 text-sm text-ink-3">{formatarDataBR(evento.data)}</span><ChevronRight aria-hidden="true" size={14} /></button></li>;
+          const { Icone, tom, fato } = descreverEvento(evento);
+          const detalhe = [fato, consolidado ? evento.sitio : null].filter(Boolean).join(" · ");
+          return <li key={`${evento.animalId}-${indice}`}><button type="button" onClick={() => navegarPara(linkFichaAnimal(evento.animalId))} aria-label={`${evento.brinco}${evento.nome ? ` ${evento.nome}` : ""}: ${detalhe}, ${formatarDataBR(evento.data)}. Abrir ficha do animal`} className="pec-painel-link pec-evento-linha"><span aria-hidden="true" className={`pec-evento-icone pec-evento-${tom}`}><Icone size={18} /></span><span className="min-w-0 flex-1"><strong className="block break-words">{evento.brinco}{evento.nome && <span className="pec-evento-nome"> {evento.nome}</span>}</strong><span className="pec-participacao">{detalhe}</span></span><span className="shrink-0 text-sm text-ink-3">{formatarDataBR(evento.data)}</span><ChevronRight aria-hidden="true" size={14} /></button></li>;
         })}</ol> : <Empty>Nenhum evento recente.</Empty>}
       </Panel>
       </div></div>

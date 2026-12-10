@@ -1,14 +1,15 @@
 import { deslocarCalendario } from "../protocolos/calendario.calc.js";
 import type { EtapaIatf } from "./schemas.js";
 import { contarPartos } from "../rebanho/partos.calc.js";
+import { diaIatf } from "./horarios.calc.js";
 
 export function calendarioIatf(inicio: Date, etapas: EtapaIatf[], precisao: "DIA" | "HORA" = "HORA") {
   return etapas.map((etapa, indice) => {
-    const previsaoPendente = precisao === "DIA" && (etapa.unidade === "HORAS" || !Number.isInteger(etapa.intervalo));
+    const previsaoPendente = !!(etapa.referenciaPrazoDiagnostico || etapa.referenciaPrazoReconfirmacao) || precisao === "DIA" && (etapa.unidade === "HORAS" || !Number.isInteger(etapa.intervalo));
     // Sem hora de referência, conservar apenas a data do início como referência.
     // Não converter 12h/36h em um dia de vencimento arbitrário.
-    const previstaEm = previsaoPendente ? inicio : deslocarCalendario(inicio, etapa.intervalo, etapa.unidade, precisao);
-    return { ...etapa, etapa: indice, previstaEm, precisaoTemporal: precisao, previsaoPendente };
+    const previstaEm = (etapa.referenciaPrazoDiagnostico || etapa.referenciaPrazoReconfirmacao) ? new Date(`${diaIatf(inicio, precisao)}T00:00:00Z`) : previsaoPendente ? inicio : deslocarCalendario(inicio, etapa.intervalo, etapa.unidade, precisao);
+    return { ...etapa, etapa: indice, previstaEm, precisaoTemporal: (etapa.referenciaPrazoDiagnostico || etapa.referenciaPrazoReconfirmacao) ? "DIA" as const : precisao, previsaoPendente };
   });
 }
 
@@ -76,7 +77,7 @@ export function situacaoReprodutiva(input: {
   // Uma situação de entrada não desfaz uma gestação operacional ainda aberta.
   if (input.gestacao?.status === "VALIDO" && !input.gestacao.encerradaEm) return "GESTANTE";
   const evidencias: Array<{ data: Date; situacao: string; prioridade: number }> = [];
-  if (input.inicial) evidencias.push({ ...input.inicial, prioridade: 0 });
+  if (input.inicial && ["VAZIA", "DESCONHECIDA"].includes(input.inicial.situacao)) evidencias.push({ ...input.inicial, prioridade: 0 });
   if (input.ultimaTentativa) evidencias.push({ ...input.ultimaTentativa, situacao: "AGUARDANDO_DIAGNOSTICO", prioridade: 1 });
   for (const avaliacao of input.avaliacoes ?? (input.ultimaAvaliacao ? [input.ultimaAvaliacao] : [])) {
     if (["POSITIVO", "RECONFIRMACAO", "SEXAGEM", "NEGATIVO"].includes(avaliacao.resultado)) {

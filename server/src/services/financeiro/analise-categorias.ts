@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../../db.js";
 import { ratearTransacao, incluirClassificacao, ratearCategorias, ratearCompromissos } from "./classificacao.js";
+import { consultarLancamentosRealizados } from "./lancamentos-realizados.js";
 import { movimentoRealizado } from "./dashboard.calc.js";
 import { SEM_VINCULO } from "../../lib/ids.js";
 
@@ -17,8 +18,8 @@ export type FiltroAnalise = z.infer<typeof analiseCategoriasSchema>;
 /** Valor do filtro como id da parte: `SEM_VINCULO` casa com `null`. */
 const idDoFiltro = (valor: string) => (valor === SEM_VINCULO ? null : valor);
 
-export async function analisarCategorias(filtro: FiltroAnalise, propriedadeId: number | null) {
-  if (filtro.base === "pagamentos") return analisarPagamentos(filtro, propriedadeId);
+export async function analisarCategorias(filtro: FiltroAnalise, propriedadeId: number | null, autorizado = false) {
+  if (filtro.base === "pagamentos") return analisarPagamentos(filtro, propriedadeId, autorizado);
   const periodo = { gte: new Date(filtro.inicio), lte: new Date(filtro.fim) };
   const centroFiltro = filtro.centroCustoId !== undefined ? idDoFiltro(filtro.centroCustoId) : undefined;
   const categoriaFiltro = filtro.categoriaId !== undefined ? idDoFiltro(filtro.categoriaId) : undefined;
@@ -28,21 +29,21 @@ export async function analisarCategorias(filtro: FiltroAnalise, propriedadeId: n
       // Pré-filtro por centro: a operação entra se ela OU algum item aponta o
       // centro; a fatia certa é escolhida abaixo pelo centro efetivo da parte.
       ...(centroFiltro !== undefined ? { OR: [{ centroCustoId: centroFiltro }, { itens: { some: { centroCustoId: centroFiltro } } }] } : {}),
-      tipo: { in: ["COMPRA_ESTOQUE", "COMPRA_CONSUMO_DIRETO", "SERVICO"] },
+      tipo: { in: ["COMPRA_ESTOQUE", "COMPRA_CONSUMO_DIRETO", "COMPRA_ANIMAIS", "SERVICO"] },
       ...(filtro.base === "compras" ? { status: "CONFIRMADA", data: periodo }
         : { compromissos: { some: { status: { in: ["PENDENTE", "PARCIAL"] }, dataVencimento: periodo } } }),
     },
     include: { ...incluirClassificacao, centroCusto: true, transacoes: { orderBy: { seq: "asc" } }, compromissos: { include: { liquidacoes: true } } },
     orderBy: [{ data: "desc" }, { numero: "desc" }],
   });
-  const linhas: { operacaoId: string | null; contaId?: string; movimentoId?: string; descricao: string | null; data: string; categoriaId: string | null; categoria: string; centroCusto: string; classificacao: string | null; valor: string }[] = [];
+  const linhas: { operacaoId: string | null; contaId?: string; movimentoId?: string; descricao: string | null; data: string; categoriaId: string | null; categoria: string; centroCusto: string; valor: string }[] = [];
   for (const op of operacoes) {
     const incluir = (partes: ReturnType<typeof ratearCategorias>, data: Date) => {
       for (const p of partes) {
         if (categoriaFiltro !== undefined && p.categoriaId !== categoriaFiltro) continue;
         if (centroFiltro !== undefined && p.centroCustoId !== centroFiltro) continue;
         if (p.valor.isZero()) continue;
-        linhas.push({ operacaoId: op.id, descricao: op.descricao, data: data.toISOString().slice(0, 10), categoriaId: p.categoriaId, categoria: p.categoriaNome, centroCusto: (p.centroCustoId ? p.centroCustoNome : null) ?? "Sem centro de custo", classificacao: p.classificacao, valor: p.valor.toFixed(2) });
+        linhas.push({ operacaoId: op.id, descricao: op.descricao, data: data.toISOString().slice(0, 10), categoriaId: p.categoriaId, categoria: p.categoriaNome, centroCusto: (p.centroCustoId ? p.centroCustoNome : null) ?? "Sem centro de custo", valor: p.valor.toFixed(2) });
       }
     };
     if (filtro.base === "compras") incluir(ratearCategorias(op, op.valorTotal), op.data);
@@ -66,22 +67,19 @@ export async function analisarCategorias(filtro: FiltroAnalise, propriedadeId: n
 }
 
 /** Mesma origem e rateio do dashboard, inclusive retiradas, avulsos e estornos. */
-async function analisarPagamentos(filtro: FiltroAnalise, propriedadeId: number | null) {
-  const movimentos = await prisma.movimentoConta.findMany({
-    where: { transacao: { ...(propriedadeId !== null ? { propriedadeId } : {}), data: { gte: new Date(`${filtro.inicio}T00:00:00Z`), lte: new Date(`${filtro.fim}T23:59:59.999Z`) } } },
-    include: { transacao: { include: { reversaoDe: { select: { tipo: true } }, operacao: { include: incluirClassificacao } } } },
-    orderBy: [{ transacao: { data: "desc" } }, { id: "asc" }],
-  });
+async function analisarPagamentos(filtro: FiltroAnalise, propriedadeId: number | null, autorizado: boolean) {
+  const movimentos = await consultarLancamentosRealizados(prisma, propriedadeId,
+    new Date(`${filtro.inicio}T00:00:00Z`), new Date(`${filtro.fim}T23:59:59.999Z`), autorizado);
   const linhas = movimentos.flatMap(movimento => {
     const realizado = movimentoRealizado(movimento);
     if (!realizado || realizado.campo !== "saidas") return [];
     return ratearTransacao(movimento.transacao.operacao, movimento.transacao.id, movimento.valor)
       .filter(parte => (filtro.categoriaId === undefined || parte.categoriaId === idDoFiltro(filtro.categoriaId)) && (filtro.centroCustoId === undefined || parte.centroCustoId === idDoFiltro(filtro.centroCustoId)))
       .map(parte => ({
-        operacaoId: movimento.transacao.operacaoId, contaId: movimento.contaId, movimentoId: movimento.id,
+        operacaoId: movimento.transacao.operacaoId, propriedadeId: movimento.transacao.propriedadeId, propriedadeIdConta: movimento.conta?.propriedadeId ?? null, contaId: movimento.contaId, movimentoId: movimento.movimentoId, transacaoId: movimento.transacaoId, semMovimentoConta: movimento.transacao.semMovimentoConta,
         descricao: movimento.transacao.descricao ?? movimento.transacao.operacao?.descricao ?? null,
         data: movimento.transacao.data.toISOString().slice(0, 10), categoriaId: parte.categoriaId,
-        categoria: parte.categoriaNome, centroCusto: parte.centroCustoNome ?? "Sem centro de custo", classificacao: parte.classificacao,
+        categoria: parte.categoriaNome, centroCusto: parte.centroCustoNome ?? "Sem centro de custo",
         valor: parte.valor.abs().mul(realizado.valor.isNegative() ? -1 : 1).toFixed(2),
       })).filter(parte => !new Prisma.Decimal(parte.valor).isZero());
   });

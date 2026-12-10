@@ -1,0 +1,119 @@
+.balanco-totais,
+.balanco-grafico,
+.balanco-tabela,
+.balanco-detalhe {
+  min-width: 0;
+  margin-top: 12px;
+}
+
+.balanco-consulta .consulta-barra {
+  padding-block: 10px;
+}
+
+.balanco-grafico {
+  padding: .9rem 1rem .4rem;
+}
+
+.balanco-grafico-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-bottom: .55rem;
+}
+
+.balanco-grafico-head h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.balanco-grafico [data-slot="chart"] {
+  min-width: 0;
+  height: 178px;
+}
+
+.balanco-totais + .balanco-grafico,
+.balanco-totais + div .balanco-tabela,
+.balanco-totais + [role="status"] + div .balanco-tabela {
+  margin-top: 16px;
+}
+
+.balanco-totais > * {
+  min-width: 0;
+}
+
+.balanco-sub {
+  display: block;
+  color: var(--ink-3);
+  font-size: .78rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.balanco-valor {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.balanco-entrada {
+  color: var(--fin-entrada, var(--pos));
+}
+
+.balanco-detalhe {
+  padding: 1rem;
+}
+
+.balanco-linha-selecionada {
+  background: var(--muted);
+  box-shadow: inset 3px 0 var(--primary);
+}
+
+.balanco-descricao,
+.balanco-parcelas {
+  margin-top: .7rem;
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+
+.balanco-parcelas > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem .65rem;
+}
+
+.balanco-parcelas dd {
+  margin: 0;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 620px) {
+  .balanco-grafico {
+    padding: .65rem .7rem .3rem;
+  }
+
+  .balanco-grafico-head h2 {
+    font-size: .94rem;
+  }
+
+  .balanco-grafico-head [role="radio"] {
+    min-height: 44px;
+  }
+
+  .balanco-grafico [data-slot="chart"] {
+    height: 150px;
+  }
+
+}
+
+@media (max-width: 440px) {
+  .balanco-tabela .fin-tabela :is(th, td) {
+    padding-inline: 8px;
+  }
+}
+
+/* Cards do detalhe do lançamento: os mesmos da Visão geral. */
+.balanco-indicadores { --espaco-indicadores: 12px; margin-top: 12px; }

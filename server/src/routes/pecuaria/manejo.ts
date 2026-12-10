@@ -36,7 +36,7 @@ export const manejoRouter = new Hono()
   })
   .post("/eventos", validar(z.object({ chave: uuid.optional(), animalId: uuid, propriedadeId: z.number().int().positive(), data,
     tipo: z.enum(["DESMAMA", "CASTRACAO"]), pesoKg: z.number().positive().max(99999.99).nullish(),
-    responsavel: z.string().trim().max(160).nullish(), observacao: z.string().trim().max(500).nullish() })), async (c) => {
+    responsavel: z.string().trim().max(160).nullish(), responsavelUsuarioId: z.number().int().positive().nullish(), observacao: z.string().trim().max(500).nullish() })), async (c) => {
     try { const body = c.req.valid("json"); const propriedadeId = await resolverEscopoEscrita(c, body.propriedadeId);
       return c.json(await manejo.registrarManejo({ ...body, propriedadeId }, getUsuario(c)?.id ?? null), 201); }
     catch (e) { return falha(c, e); }

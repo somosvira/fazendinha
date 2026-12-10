@@ -1,5 +1,5 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { DetalheProducao, VazioProducao } from "./ProducaoAnimalUI";
-import { AjudaCampo } from "@/components/Dica";
 import { Button } from "@/components/ui/button";
 import { DateRangePicker, dateFromIso, isoDate } from "@/components/DateRangePicker";
 import "./ordenhas-gerais.css";
@@ -13,6 +13,8 @@ import { FlaskConical } from "lucide-react";
 import type { AmostraQualidade } from "./qualidade-types";
 import "./operacoes.css";
 import "./historico-produtivo.css";
+import { EsqueletoTabela } from "../../../components/Esqueleto";
+import { TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 
 type Consulta = {
   itens: AmostraQualidade[];
@@ -80,7 +82,7 @@ export function QualidadeAnimalLeite({
       titulo="Qualidade do leite"
 
     >
-      <div className="producao-barra"><strong>Amostras individuais</strong>{<><AjudaCampo rotulo="Sobre as amostras individuais" texto="Coletas e resultados independem da frequência de medição de litros." />{propriedadeId != null ? <DateRangePicker anchor="right" allowAll triggerLabel="Período" triggerAriaLabel={!inicio && fim ? `Período das amostras: até ${dataSanitaria(fim)}` : "Período das amostras"} value={{ start: dateFromIso(inicio), end: dateFromIso(fim) }} onChange={({ start, end }) => {
+      <div className="producao-barra"><strong>Amostras individuais</strong>{<>{propriedadeId != null ? <DateRangePicker anchor="right" allowAll triggerLabel="Período" triggerAriaLabel={!inicio && fim ? `Período das amostras: até ${dataSanitaria(fim)}` : "Período das amostras"} value={{ start: dateFromIso(inicio), end: dateFromIso(fim) }} onChange={({ start, end }) => {
         setInicio(start ? isoDate(start) : "");
         setFim(end ? isoDate(end) : "");
         setPagina(1);
@@ -101,7 +103,7 @@ export function QualidadeAnimalLeite({
               </Button>
             </div>
           ) : !dados ? (
-            <p role="status">Carregando análises individuais…</p>
+            <EsqueletoTabela label="Carregando análises individuais" />
           ) : (
             <>
               {dados.itens.length > 0 && <p className="producao-ficha-nota">{dados.total} amostra(s) deste animal no período e sítio consultados.</p>}
@@ -113,25 +115,7 @@ export function QualidadeAnimalLeite({
                 <div><strong>{a.formatoSnapshot.nome}</strong><span> — {situacaoAmostra(a)}</span></div>
                 <Button onClick={() => setSelecionada(a)}>Detalhes</Button>
               </article>)}
-              {dados.total > dados.tamanho && <nav className="historico-produtivo-paginas" aria-label="Páginas das análises individuais">
-                <Button
-                  variant="outline"
-                  type="button"
-                  disabled={pagina === 1}
-                  onClick={() => setPagina((p) => p - 1)}
-                >
-                  Análises anteriores
-                </Button>
-                <span>Página {pagina}</span>
-                <Button
-                  variant="outline"
-                  type="button"
-                  disabled={pagina * dados.tamanho >= dados.total}
-                  onClick={() => setPagina((p) => p + 1)}
-                >
-                  Próximas análises
-                </Button>
-              </nav>}
+              <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil(dados.total / dados.tamanho)} total={dados.total} porPagina={dados.tamanho} rotulo="Paginação das análises individuais" substantivo="análises" onPagina={setPagina} />
             </>
           )}
         </>
@@ -140,10 +124,11 @@ export function QualidadeAnimalLeite({
         <section><h3>Amostra individual</h3><dl className="producao-dados"><div><dt>Animal</dt><dd>{selecionada.animal ? `${selecionada.animal.brinco}${selecionada.animal.nome ? ` · ${selecionada.animal.nome}` : ""}` : "Não informado"}</dd></div>
         <div><dt>Data de coleta</dt><dd>{dataSanitaria(selecionada.data)}</dd></div><div><dt>Formato</dt><dd>{selecionada.formatoSnapshot.nome}</dd></div><div><dt>Situação</dt><dd>{situacaoAmostra(selecionada)}</dd></div>
         <div><dt>Versão do registro</dt><dd>{selecionada.versao}</dd></div><div><dt>Responsável</dt><dd>{selecionada.responsavel ?? "Não informado"}</dd></div></dl><DatasQualidade {...selecionada}/></section>
-        <section><h3>Resultados</h3>{selecionada.resultados.length ? <div className="producao-tabela"><table><thead><tr><th>Parâmetro</th><th>Resultado</th><th>Unidade</th></tr></thead><tbody>{selecionada.resultados.map(r => {
-          const campo = selecionada.formatoSnapshot.campos.find(c => c.codigo === r.campo);
-          return <tr key={r.campo}><td>{campo?.rotulo || r.campo}</td><td>{typeof r.valor === "boolean" ? r.valor ? "Sim" : "Não" : r.valor}</td><td>{campo?.unidade ?? "—"}</td></tr>;
-        })}</tbody></table></div> : <VazioProducao>Aguardando resultado do laudo</VazioProducao>}</section>
+        <section><h3>Resultados</h3>{selecionada.resultados.length ? <TabelaFinanceira compacta rotulo="Resultados da amostra" itens={selecionada.resultados} chaveDe={r => r.campo} colunas={[
+          { chave: "parametro", titulo: "Parâmetro", principal: true, celula: r => { const campo = selecionada.formatoSnapshot.campos.find(c => c.codigo === r.campo); return campo?.rotulo || r.campo; } },
+          { chave: "resultado", titulo: "Resultado", alinhamento: "direita", celula: r => typeof r.valor === "boolean" ? r.valor ? "Sim" : "Não" : String(r.valor) },
+          { chave: "unidade", titulo: "Unidade", celula: r => selecionada.formatoSnapshot.campos.find(c => c.codigo === r.campo)?.unidade ?? "—" },
+        ]} /> : <VazioProducao>Aguardando resultado do laudo</VazioProducao>}</section>
         {selecionada.anotacaoOriginal && <section><h3>Observação</h3><p>{selecionada.anotacaoOriginal}</p></section>}
       </DetalheProducao>}
     </SecaoGeralAnimal>

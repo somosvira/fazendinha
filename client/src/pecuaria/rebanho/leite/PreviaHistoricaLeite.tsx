@@ -1,6 +1,8 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
+import { DatePicker } from "../../../components/DatePicker";
+import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { FileSearch } from "lucide-react";
 import { AjudaCampo } from "@/components/Dica";
-import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { useRef, useState } from "react";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
@@ -40,7 +42,7 @@ const rotulo = (s: string) =>
     NOVO_REGISTRO: "Novo registro para conferir",
     JA_REGISTRADO: "Já registrado",
     CONFLITO_EXISTENTE: "Conflito com registro existente",
-    DUPLICADO_NO_LOTE: "Repetido no lote",
+    DUPLICADO_NO_LOTE: "Repetido no arquivo",
     ANIMAL_NAO_CONCILIADO: "Animal não conciliado",
     CONTEXTO_INCOMPATIVEL: "Contexto histórico incompatível",
     ORDENHA_NAO_CONCILIADA: "Ordenha não conciliada",
@@ -58,6 +60,7 @@ export function PreviaHistoricaLeite({ podeLancar }: { podeLancar: boolean }) {
   const [previa, setPrevia] = useState<Previa | null>(null),
     [erro, setErro] = useState(""),
     [ocupado, setOcupado] = useState(false),
+    [porPagina, setPorPagina] = useState(20),
     [pagina, setPagina] = useState(1);
   const geracao = useRef(0),
     trava = useRef(false);
@@ -72,7 +75,7 @@ export function PreviaHistoricaLeite({ podeLancar }: { podeLancar: boolean }) {
     setArquivo("");
     setLinhas([]);
     if (file.size > 8 * 1024 * 1024) {
-      setErro("Prepare um arquivo de até 8 MB por lote.");
+      setErro("Prepare um arquivo de até 8 MB por importação.");
       return;
     }
     const atual = geracao.current;
@@ -85,7 +88,7 @@ export function PreviaHistoricaLeite({ podeLancar }: { podeLancar: boolean }) {
           : null;
       if (!Array.isArray(dados))
         throw new Error(
-          "O arquivo precisa conter as linhas de preparação do lote.",
+          "O arquivo precisa conter as linhas de preparação da importação.",
         );
       if (atual === geracao.current) {
         setLinhas(dados);
@@ -128,7 +131,7 @@ export function PreviaHistoricaLeite({ podeLancar }: { podeLancar: boolean }) {
   }
   return (
     <section className="leite-operacoes leite-importacao">
-      <h2 className="leite-titulo-secao"><FileSearch size={20} aria-hidden />Conferir importação de leite <AjudaCampo rotulo="Sobre a prévia da importação" texto={"Prepare o lote a partir dos registros reais da fazenda. Esta prévia compara animais, ordenhas, datas e medições existentes. Não importa registros nem movimenta leite, vendas ou dinheiro."} /></h2>
+      <h2 className="leite-titulo-secao"><FileSearch size={20} aria-hidden />Conferir importação de leite </h2>
 
       <ol className="leite-etapas-importacao" aria-label="Etapas da conferência"><li><b>1</b>Arquivo e origem</li><li><b>2</b>Validação de unidades</li><li><b>3</b>Prévia e pendências</li></ol>
       <form
@@ -138,34 +141,21 @@ export function PreviaHistoricaLeite({ podeLancar }: { podeLancar: boolean }) {
         }}
       >
         <fieldset disabled={ocupado || !podeLancar}>
-          <legend>Lote para conferência</legend>
+          <legend>Período da importação</legend>
           <div className="leite-form-inline">
             <label>
-              Início do lote
-              <input
-                type="date"
-                required
-                max={fim}
-                value={inicio}
-                onChange={(e) => {
-                  setInicio(e.target.value);
+              Primeiro dia
+              <DatePicker required max={fim} value={inicio} onChange={(valor) => {
+                  setInicio(valor);
                   invalidar();
-                }}
-              />
+                }} />
             </label>
             <label>
-              Fim do lote
-              <input
-                type="date"
-                required
-                min={inicio}
-                max={hojeOperacional()}
-                value={fim}
-                onChange={(e) => {
-                  setFim(e.target.value);
+              Último dia
+              <DatePicker required min={inicio} max={hojeOperacional()} value={fim} onChange={(valor) => {
+                  setFim(valor);
                   invalidar();
-                }}
-              />
+                }} />
             </label>
             <label>
               Arquivo de preparação (JSON)
@@ -217,11 +207,11 @@ export function PreviaHistoricaLeite({ podeLancar }: { podeLancar: boolean }) {
               !linhas.length ||
               referencia.trim().length < 5
             }>
-            {ocupado ? "Conferindo lote…" : "Conferir arquivo sem importar"}
+            {ocupado ? "Conferindo arquivo…" : "Conferir arquivo sem importar"}
           </Button>
         </fieldset>
       </form>
-      {!podeLancar && <p>Conferir lotes exige permissão de lançamento.</p>}
+      {!podeLancar && <p>Conferir importações exige permissão de lançamento.</p>}
       {erro && <p role="alert">{erro}</p>}
       {previa && (
         <>
@@ -250,56 +240,20 @@ export function PreviaHistoricaLeite({ podeLancar }: { podeLancar: boolean }) {
             conciliados; esta prévia não os apaga nem os repete.
           </p>
           <div className="leite-tabela-scroll">
-            <Table semContainer>
-              <TableCaption>Conferência por registro de origem</TableCaption>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Linha</TableHead>
-                  <TableHead>Animal e ordenha</TableHead>
-                  <TableHead>Data</TableHead>
-                  <TableHead>Litros</TableHead>
-                  <TableHead>Conferência</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {previa.linhas
-                  .slice((pagina - 1) * 20, pagina * 20)
-                  .map((l) => (
-                    <TableRow key={l.linha}>
-                      <TableCell>
-                        {l.linha}
-                        <small>{l.origemId}</small>
-                      </TableCell>
-                      <TableCell>
-                        {l.brinco} · {l.ordenha}
-                      </TableCell>
-                      <TableCell>{l.data}</TableCell>
-                      <TableCell>{formatarLitros(l.litros)}</TableCell>
-                      <TableCell>
-                        {rotulo(l.situacao)}
+                        <TabelaFinanceira compacta rotulo="Conferência por registro de origem" itens={previa.linhas.slice((pagina - 1) * porPagina, pagina * porPagina)} chaveDe={(l) => l.linha} colunas={[
+              { chave: "linha", titulo: "Linha", resumo: true, larguraMinima: 80, celula: (l) => <>{l.linha}
+                        <small>{l.origemId}</small></> },
+              { chave: "animaleorden", titulo: "Animal e ordenha", principal: true, celula: (l) => <>{l.brinco} · {l.ordenha}</> },
+              { chave: "data", titulo: "Data", resumo: true, celula: (l) => <>{l.data}</> },
+              { chave: "litros", titulo: "Litros", alinhamento: "direita", celula: (l) => <>{formatarLitros(l.litros)}</> },
+              { chave: "conferncia", titulo: "Conferência", larguraFlexivel: true, celula: (l) => <>{rotulo(l.situacao)}
                         <small>{l.motivo}</small>
                         {l.pendencias.length > 0 && (
                           <small>Lactação ainda não conciliada.</small>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-              </TableBody>
-            </Table>
+                        )}</> },
+            ]} />
           </div>
-          <div className="leite-form-inline">
-            <Button variant="outline" className="leite-secondary"
-              disabled={pagina === 1}
-              onClick={() => setPagina((p) => p - 1)}>
-              Linhas anteriores
-            </Button>
-            <span>Página {pagina}</span>
-            <Button variant="outline" className="leite-secondary"
-              disabled={pagina * 20 >= previa.linhas.length}
-              onClick={() => setPagina((p) => p + 1)}>
-              Próximas linhas
-            </Button>
-          </div>
+          <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil(previa.linhas.length / porPagina)} total={previa.linhas.length} porPagina={porPagina} rotulo="Paginação das linhas da prévia" substantivo="linhas" onPagina={setPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} />
           <ul>
             {previa.avisos.map((a) => (
               <li key={a}>{a}</li>

@@ -1,8 +1,19 @@
 # Financeiro · Estoque
 
-## Conceito: um estoque compartilhado
+## Escolher como a fazenda controla o estoque
 
-Estoque acompanha quantidades por produto e sítio, com origem e destino justificáveis. O mesmo Produto pode ter uso sanitário, nutricional e genético; esses usos não criam estoques paralelos. Lote de animais agrupa o rebanho; partida/lote de produto identifica material e validade.
+Em **Financeiro → Configurações financeiras → Modo de operação**, abra **Estoque da fazenda**. A configuração administrativa vale para todos os sítios e é independente da escolha de **Gastos** ou **Contas e extratos** de cada sítio.
+
+- **Por sítio** é o padrão. Cada sítio tem seu saldo e transfere produtos para abastecer outro sítio.
+- **Estoque único** mantém um saldo por produto para toda a fazenda. Se São Francisco compra 100 kg de ração e Carlos Alves consome 20 kg, restam 80 kg nos dois sítios e no Consolidado. O movimento de compra pertence a São Francisco e o consumo a Carlos Alves. A compra conserva o valor total e suas parcelas quando o outro sítio consome a ração.
+
+Escolha o modelo antes de registrar a primeira entrada. O cadastro de produtos pode ser feito antes ou depois. O painel informa quando movimentos anteriores, bases de custo, partidas ou pendências de lançamento impedem a troca. Um saldo que voltou a zero conserva o histórico. Confira a escolha, salve e confirme na janela de revisão.
+
+Ao registrar uma perda ou corrigir a contagem no modo único, selecione o sítio responsável e informe a quantidade referente ao **estoque total da fazenda** no ajuste de contagem. O filtro de movimentações continua indicando onde cada fato ocorreu. O alerta de mínimo acompanha o saldo físico do produto no modelo escolhido.
+
+## Produtos e usos
+
+Estoque acompanha quantidades com origem e destino justificáveis. O mesmo Produto pode ter uso sanitário, nutricional e genético; esses usos não criam estoques paralelos. Lote de animais agrupa o rebanho; partida/lote de produto identifica material e validade.
 
 Saldo físico responde “quanto existe”; valor do saldo responde “qual valor está comprovado no remanescente”. Preço de venda, valor da compra, custo do consumo e referência comercial têm propósitos diferentes.
 
@@ -11,24 +22,37 @@ Saldo físico responde “quanto existe”; valor do saldo responde “qual valo
 1. Cadastre o produto, unidade, usos e rastreio aplicável.
 2. Registre a origem física: recebimento de compra, inventário documentado ou produção confirmada.
 3. Se rastreado, identifique partidas e validade conforme a evidência disponível.
-4. Consulte saldo no sítio e na data relevantes.
+4. Consulte o saldo do estoque e a data relevantes.
 5. Consuma pelo fluxo que originou o uso: aplicação, reprodução, fechamento de dieta ou destino leiteiro.
 6. Para diferença de contagem, perda ou transferência, use o comando específico com motivo.
 
-Uma aplicação não deve ser acompanhada de uma saída manual extra. Sua confirmação já produz o movimento vinculado quando a origem é estoque. Compra direta/documentada tem contrato próprio e não autoriza fabricar uma entrada fictícia para depois consumi-la.
+Ao cadastrar um produto de uso genético, escolha o material do catálogo. A última opção do seletor permite cadastrar um material durante o preenchimento. Cada produto mantém seus próprios lotes e saldo. Para um produto genético já incorporado do catálogo comercial e ainda sem identidade, abra a edição do produto e vincule o material antes de usá-lo na reprodução.
+
+Uma aplicação não deve ser acompanhada de uma saída manual extra. Sua confirmação já produz o movimento vinculado quando a origem é estoque. Quando o material já veio de compra direta, identifique essa origem no lançamento.
+
+### Comprar ou contar por embalagem
+
+Em **Compra para estoque** ou **Inventário inicial**, escolha o produto e a apresentação da embalagem. Informe quantas embalagens inteiras entraram e o valor de cada uma. Confira a quantidade convertida antes de salvar. Se a contagem já estiver em mL ou g, escolha essa unidade e digite a quantidade medida.
+
+| O que foi contado | Entrada no estoque | Valor da entrada |
+|---|---|---|
+| 5 frascos de 500 mL a R$ 40 por frasco | 2.500 mL | R$ 200 |
+| 5 pacotes de 500 g a R$ 30 por pacote | 2.500 g | R$ 150 |
+
+A compra conserva o preço por embalagem. O inventário registra o valor da abertura. Depois, uma saída de 25 mL do primeiro produto deixa 2.475 mL em estoque. Para um material vendido por peça, como uma seringa vazia de 60 mL, registre as peças. Os 60 mL descrevem a capacidade da seringa.
 
 ## Movimentos e rastreabilidade
 
 | Fato | Quantidade | Dinheiro e história |
 |---|---|---|
-| Recebimento | Entrada no sítio | Valor e vínculo à compra; pagamento pode ocorrer depois |
+| Recebimento | Entrada no estoque definido pela fazenda | Valor e vínculo à compra; pagamento pode ocorrer depois |
 | Consumo operacional | Saída vinculada ao fato | Atribui custo; não cria outra despesa |
 | Transferência | Saída na origem e entrada no destino | Conserva quantidade, unidade, parcelas e valor; anula-se no consolidado |
 | Perda | Saída justificada | Distingue material perdido de material administrado |
 | Ajuste de contagem | Diferença documentada | Não substitui comprovação de preço nem corrige todos os fatos passados |
 | Estorno | Movimento inverso | Mantém original e vínculos; depende da disponibilidade e dos consumidores |
 
-O saldo deve considerar corretamente o original e a reversão. Filtrar indiscriminadamente apenas registros confirmados pode eliminar uma ponta e produzir um saldo falso.
+Ao investigar uma diferença de saldo, consulte o movimento original e o eventual estorno.
 
 ## Partidas e validade
 
@@ -38,7 +62,7 @@ Ativar rastreio sobre saldo existente tem prévia e identificação das partidas
 
 ## Valor do saldo e custo utilizado
 
-Produto rastreado usa média do saldo remanescente do grupo de produto/validade no sítio. Produto sem rastreio usa bases econômicas disponíveis em FIFO. Transferência conserva uma base de destino por parcela de origem; preços diferentes não são achatados numa média arbitrária.
+Produto rastreado usa média do saldo remanescente do grupo de produto/validade no estoque físico selecionado pelo modelo da fazenda. Produto sem rastreio usa bases econômicas disponíveis em FIFO. Transferência conserva uma base de destino por parcela de origem; preços diferentes não são achatados numa média arbitrária.
 
 Exemplo: dez unidades a R$ 40 e dez a R$ 65 no mesmo grupo formam 20 unidades e R$ 1.050. Consumir duas atribui R$ 105, deixando 18 unidades e R$ 945. Uma compra posterior não altera os R$ 105 daquele uso.
 
@@ -46,9 +70,9 @@ O total monetário é autoritativo; o custo unitário arredondado é apresentaç
 
 Saldo histórico sem preço não recebe custo inventado. A abertura documentada exige quantidade correspondente, valor, referência, evidência, motivo e conferência de versão. Não cria compra, pagamento ou custo histórico novo. Quantidade zero, custo zero comprovado e custo desconhecido são diferentes.
 
-## A exceção leiteira da V5
+## Como conferir o estoque de leite
 
-Leite pode entrar fisicamente com custo produtivo ainda pendente, pelo método restrito `LEITE_FIFO_V1`. Essa exceção exige origem leiteira e alocações comprovadas; não relaxa a regra para os demais produtos.
+Leite pode entrar fisicamente com custo produtivo ainda pendente, quando há uma origem leiteira comprovada. Essa exceção exige origem leiteira e alocações comprovadas; não relaxa a regra para os demais produtos.
 
 Produzir 1.000 L, vender 600 L, fornecer 100 L e guardar 300 L conserva a quantidade. Uma apuração documentada posterior de R$ 1.500 atribui R$ 900 à venda, R$ 150 ao fornecimento e R$ 450 ao saldo. Não lança outra despesa ou recebimento. Histórico e versões da apuração permanecem consultáveis.
 
@@ -60,16 +84,10 @@ Produtos e Movimentações têm consultas próprias. Produtos oferece cartões/t
 
 Validades consideram grupos com saldo positivo. Ausência de grupos não prova validade conhecida. O detalhe abre as origens, movimentos e valorização; links para fatos de Pecuária conservam o contexto. Transferir, ajustar e perder são comandos distintos.
 
-Estoque Leite é um recorte da mesma base. Ordenhas ainda sem confirmação aparecem na produção, mas não no saldo disponível. O tanque registrado na ordenha identifica o recipiente de origem; o sistema não promete saber em qual tanque está cada sobra hoje.
+Estoque Leite é um recorte da mesma base. Mesmo com estoque único, a retirada operacional do leite e do colostro considera as origens elegíveis do sítio e a finalidade registrada. Ordenhas ainda sem confirmação aparecem na produção, mas não no saldo disponível. O tanque registrado na ordenha identifica o recipiente de origem; o sistema não promete saber em qual tanque está cada sobra hoje.
 
 ## Limites e correções
 
 Não existe motor geral de recálculo retroativo do estoque. Entrada com consumidores, período fechado e classificação restritiva exigem regularização explícita. Corrigir um lançamento não pode devolver material que foi realmente utilizado ou descartado.
 
 O produto leiteiro atual deve ser ativo, em litros, sem rastreio por partida e dedicado ao percurso leiteiro. Misturar métodos/históricos ou usar transferência/ajuste genérico para resolver um saldo leiteiro não reconciliado não é um percurso suportado automaticamente.
-
-## Implementação e verificações
-
-Rotas: `server/src/routes/estoque.ts`; serviços: `server/src/services/estoque/estoque.ts` e `valorizacao.ts`; consumo pecuário: `server/src/services/pecuaria/consumo.ts`. Produto, MovimentoEstoque, PartidaProduto, AlocacaoPartidaEstoque, BaseValorizacaoEstoque e ParcelaValorizacaoEstoque ficam no schema `public`; origens/alocações lácteas ficam em `pecuaria` e apontam para os mesmos movimentos.
-
-Testes de valorização, perdas, transferências, integrações pecuárias e conservação leiteira acompanham os serviços. SQL protege compatibilidade, somas e histórico. Referências: [Financeiro/Estoque](../financeiro-rebuild-contrato.md) e [estoque do leite](../pecuaria/leite-decisoes-estoque.md).

@@ -2,15 +2,16 @@ import { Prisma } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  movimentos: vi.fn(), groupBy: vi.fn(), compromissos: vi.fn(), contas: vi.fn(), periodos: vi.fn(), propriedade: vi.fn(), centros: vi.fn(),
+  transacoes: vi.fn(), groupBy: vi.fn(), compromissos: vi.fn(), contas: vi.fn(), periodos: vi.fn(), propriedades: vi.fn(), centros: vi.fn(),
 }));
 
 vi.mock("../db.js", () => ({ prisma: {
-  movimentoConta: { findMany: mocks.movimentos, groupBy: mocks.groupBy },
+  transacaoFinanceira: { findMany: mocks.transacoes },
+  movimentoConta: { groupBy: mocks.groupBy },
   compromissoFinanceiro: { findMany: mocks.compromissos },
   contaFinanceira: { findMany: mocks.contas },
   periodoFinanceiro: { findMany: mocks.periodos },
-  propriedade: { findUnique: mocks.propriedade },
+  propriedade: { findMany: mocks.propriedades },
   centroCusto: { findMany: mocks.centros },
 } }));
 
@@ -20,31 +21,41 @@ import { uid } from "../lib/uid.fixture.js";
 
 const d = (v: string) => new Prisma.Decimal(v);
 const PECUARIA = uid(201), AGRONOMIA = uid(202), NUTRICAO = uid(303), BENFEITORIAS = uid(304), CONTA = uid(501);
-const semFiltro = { tipos: [], status: [], centroCustoIds: [], categoriaIds: [], classificacoes: [] };
+const semFiltro = { tipos: [], status: [], centroCustoIds: [], categoriaIds: [] };
 
 // Pagamento integral de uma compra mista (ração + mourões) e um pagamento avulso.
 const compraMista = {
   id: uid(1), numero: 1, tipo: "COMPRA_ESTOQUE", status: "CONFIRMADA", descricao: "Compra mista", valorTotal: d("1300"), centroCustoId: PECUARIA,
-  categoriaNome: null, classificacao: null, parceiro: null, documentos: [], centroCusto: { nome: "Pecuária" }, compromissos: [],
+  categoriaNome: null, parceiro: null, documentos: [], centroCusto: { nome: "Pecuária" }, compromissos: [],
   itens: [
-    { id: uid(21), ordem: 1, valorTotal: d("800"), categoriaId: NUTRICAO, categoriaNome: "Nutrição", classificacao: "CUSTEIO" },
-    { id: uid(22), ordem: 2, valorTotal: d("500"), categoriaId: BENFEITORIAS, categoriaNome: "Benfeitorias", classificacao: "INVESTIMENTO" },
+    { id: uid(21), ordem: 1, valorTotal: d("800"), categoriaId: NUTRICAO, categoriaNome: "Nutrição" },
+    { id: uid(22), ordem: 2, valorTotal: d("500"), categoriaId: BENFEITORIAS, categoriaNome: "Benfeitorias" },
   ],
   transacoes: [{ id: uid(10), seq: 10, tipo: "PAGAMENTO", valorTotal: d("1300"), reversaoDeId: null, status: "CONFIRMADA" }],
 };
-const movimento = (seq: number, transacao: object, valor: string) => ({ id: uid(seq), seq, contaId: CONTA, direcao: "SAIDA", valor: d(valor), transacao: { status: "CONFIRMADA", data: new Date("2026-09-05T00:00:00Z"), descricao: null, reversaoDe: null, parceiro: null, documentos: [], ...transacao } });
+const sitioContas = { id: 7, nome: "Fazenda Rio Novo", modoFinanceiro: "CONTAS" };
+const sitioGastos = { id: 8, nome: "Fazenda Cachoeira", modoFinanceiro: "GASTOS" };
+const transacao = (seq: number, campos: object, valor: string) => ({
+  id: uid(seq), seq, valorTotal: d(valor), status: "CONFIRMADA", tipo: "PAGAMENTO",
+  data: new Date("2026-09-05T00:00:00Z"), descricao: null, reversaoDe: null, parceiro: null, documentos: [],
+  operacao: null, propriedadeId: sitioContas.id, propriedade: sitioContas, semMovimentoConta: false,
+  movimentos: [{ id: uid(seq), seq, contaId: CONTA, direcao: "SAIDA", valor: d(valor), conta: { nome: "Banco", propriedade: sitioContas } }],
+  ...campos,
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.movimentos.mockResolvedValue([
-    movimento(100, { id: uid(10), seq: 10, tipo: "PAGAMENTO", operacao: compraMista }, "1300"),
-    movimento(101, { id: uid(11), seq: 11, tipo: "PAGAMENTO", descricao: "Frete avulso", operacao: null }, "200"),
+  mocks.transacoes.mockResolvedValue([
+    transacao(100, { id: uid(10), seq: 10, operacao: compraMista }, "1300"),
+    transacao(101, { id: uid(11), seq: 11, descricao: "Frete avulso" }, "200"),
   ]);
-  mocks.groupBy.mockResolvedValue([]);
+  mocks.groupBy.mockImplementation(async ({ where }) => where.transacao.data.lt ? [] : [
+    { contaId: CONTA, direcao: "SAIDA", _sum: { valor: d("1500") } },
+  ]);
   mocks.compromissos.mockResolvedValue([]);
   mocks.contas.mockResolvedValue([{ id: CONTA, nome: "Banco", instituicao: null, saldoAbertura: d("5000") }]);
   mocks.periodos.mockResolvedValue([]);
-  mocks.propriedade.mockResolvedValue({ id: 7, nome: "Fazenda Rio Novo" });
+  mocks.propriedades.mockResolvedValue([sitioContas]);
   mocks.centros.mockResolvedValue([{ id: PECUARIA, nome: "Pecuária" }, { id: AGRONOMIA, nome: "Agronomia" }]);
 });
 
@@ -58,7 +69,7 @@ describe("relatório gerencial com filtro de composição", () => {
       { categoria: "Benfeitorias", total: 500, pct: 33.33 },
       { categoria: "Sem categoria", total: 200, pct: 13.33 },
     ]);
-    expect(dto.resultado).toMatchObject({ custeio: 1000, investimento: 500 });
+    expect(dto.resultado).toMatchObject({ despesa: 1500 });
   });
 
   it("filtro de categoria mantém só a fatia pedida, mas não altera o saldo das contas", async () => {
@@ -82,11 +93,11 @@ describe("relatório gerencial com filtro de composição", () => {
     const mistaPorCentro = {
       ...compraMista,
       itens: [
-        { id: uid(21), ordem: 1, valorTotal: d("800"), categoriaId: NUTRICAO, categoriaNome: "Nutrição", classificacao: "CUSTEIO", centroCustoId: AGRONOMIA, centroCustoNome: "Agronomia" },
-        { id: uid(22), ordem: 2, valorTotal: d("500"), categoriaId: BENFEITORIAS, categoriaNome: "Benfeitorias", classificacao: "INVESTIMENTO", centroCustoId: null, centroCustoNome: null },
+        { id: uid(21), ordem: 1, valorTotal: d("800"), categoriaId: NUTRICAO, categoriaNome: "Nutrição", centroCustoId: AGRONOMIA, centroCustoNome: "Agronomia" },
+        { id: uid(22), ordem: 2, valorTotal: d("500"), categoriaId: BENFEITORIAS, categoriaNome: "Benfeitorias", centroCustoId: null, centroCustoNome: null },
       ],
     };
-    mocks.movimentos.mockResolvedValue([movimento(100, { id: uid(10), seq: 10, tipo: "PAGAMENTO", operacao: mistaPorCentro }, "1300")]);
+    mocks.transacoes.mockResolvedValue([transacao(100, { id: uid(10), seq: 10, operacao: mistaPorCentro }, "1300")]);
     const tudo = await gerarRelatorioGerencial(query, 7, semFiltro);
     expect(tudo.categorias?.centros.map((c) => [c.centro, c.total])).toEqual([["Agronomia", 800], ["Pecuária", 500]]);
     const agronomia = await gerarRelatorioGerencial(query, 7, { ...semFiltro, centroCustoIds: [AGRONOMIA] });
@@ -110,17 +121,133 @@ describe("relatório gerencial com filtro de composição", () => {
   });
 
   it("situação da operação não recorta o caixa: avulso e pagamento de operação cancelada seguem no realizado", async () => {
-    mocks.movimentos.mockResolvedValue([
-      movimento(100, { id: uid(10), seq: 10, tipo: "PAGAMENTO", status: "REVERTIDA", operacao: { ...compraMista, status: "CANCELADA" } }, "1300"),
-      movimento(101, { id: uid(11), seq: 11, tipo: "PAGAMENTO", descricao: "Frete avulso", operacao: null }, "200"),
+    mocks.transacoes.mockResolvedValue([
+      transacao(100, { id: uid(10), seq: 10, status: "REVERTIDA", operacao: { ...compraMista, status: "CANCELADA" } }, "1300"),
+      transacao(101, { id: uid(11), seq: 11, descricao: "Frete avulso" }, "200"),
     ]);
     const dto = await gerarRelatorioGerencial(query, 7, { ...semFiltro, status: ["CONFIRMADA"] });
     expect(dto.resumo.saidas).toBe(1500);
     expect(dto.resumo.saidas).toBe(dto.saldoContas!.total.saidas);
   });
 
-  it("filtro por classificação separa investimento", async () => {
-    const dto = await gerarRelatorioGerencial(query, 7, { ...semFiltro, classificacoes: ["INVESTIMENTO"] });
-    expect(dto.resultado).toMatchObject({ custeio: 0, investimento: 500 });
+  it("filtro por grupo recorta as categorias do grupo", async () => {
+    const dto = await gerarRelatorioGerencial(query, 7, { ...semFiltro, grupoIds: [uid(401)], categoriasDosGrupos: [BENFEITORIAS] });
+    expect(dto.resultado).toMatchObject({ despesa: 500 });
+  });
+});
+
+describe("relatório gerencial no modo Gastos", () => {
+  const lancamentoSemConta = { propriedadeId: sitioGastos.id, propriedade: sitioGastos, semMovimentoConta: true, movimentos: [] };
+
+  it("inclui pagamento sem conta ou banco uma vez, rateado entre os itens da operação", async () => {
+    mocks.propriedades.mockResolvedValue([sitioGastos]);
+    mocks.transacoes.mockResolvedValue([
+      transacao(10, { ...lancamentoSemConta, operacao: compraMista, bancoReferencia: null }, "1300"),
+    ]);
+
+    const dto = await gerarRelatorioGerencial(query, sitioGastos.id);
+    expect(dto.resumo).toMatchObject({ entradas: 0, saidas: 1300, nLancamentos: 1, saldoContasFinal: null });
+    expect(dto.saldoContas).toBeNull();
+    expect(dto.categorias?.itens.map(({ categoria, total }) => [categoria, total])).toEqual([
+      ["Nutrição", 800], ["Benfeitorias", 500],
+    ]);
+    expect(dto.rastreabilidade.totalLancamentos).toBe(1);
+    expect(mocks.contas).not.toHaveBeenCalled();
+    expect(mocks.groupBy).not.toHaveBeenCalled();
+  });
+
+  it("abate o estorno de pagamento sem conta na categoria original no mês seguinte", async () => {
+    const cancelada = { ...compraMista, status: "CANCELADA", transacoes: [
+      { ...compraMista.transacoes[0], status: "REVERTIDA" },
+      { id: uid(11), seq: 11, tipo: "REVERSAO", valorTotal: d("1300"), reversaoDeId: uid(10), status: "CONFIRMADA" },
+    ] };
+    mocks.propriedades.mockResolvedValue([sitioGastos]);
+    mocks.transacoes.mockResolvedValue([
+      transacao(10, { ...lancamentoSemConta, status: "REVERTIDA", operacao: cancelada }, "1300"),
+      transacao(11, { ...lancamentoSemConta, tipo: "REVERSAO", reversaoDe: { tipo: "PAGAMENTO" }, data: new Date("2026-10-01T00:00:00Z"), operacao: cancelada }, "1300"),
+    ]);
+
+    const dto = await gerarRelatorioGerencial({ ...query, fim: "2026-10-31" }, sitioGastos.id);
+    expect(dto.entradasSaidas?.meses).toEqual([
+      { mes: "2026-09", entradas: 0, saidas: 1300, resultado: -1300 },
+      { mes: "2026-10", entradas: 0, saidas: -1300, resultado: 1300 },
+    ]);
+    expect(dto.resumo).toMatchObject({ saidas: 0, nLancamentos: 2 });
+    expect(dto.operacoes.find((item) => item.tipo === "estorno")).toMatchObject({ quantidade: 1, valor: 1300 });
+    expect(dto.categorias?.itens.map(({ categoria, total }) => [categoria, total])).toEqual([
+      ["Nutrição", 0], ["Benfeitorias", 0],
+    ]);
+  });
+
+  it("soma realizados dos dois modos no consolidado e consulta somente saldos dos sítios em Contas", async () => {
+    mocks.propriedades.mockResolvedValue([sitioContas, sitioGastos]);
+    const contaAntiga = uid(502);
+    mocks.transacoes.mockResolvedValue([
+      transacao(100, {}, "200"),
+      transacao(101, { ...lancamentoSemConta }, "300"),
+      transacao(102, { propriedadeId: sitioGastos.id, propriedade: sitioGastos, movimentos: [
+        { id: uid(103), seq: 103, contaId: CONTA, direcao: "SAIDA", valor: d("100"), conta: { nome: "Banco", propriedade: sitioContas } },
+      ] }, "100"),
+      transacao(104, { movimentos: [
+        { id: uid(105), seq: 105, contaId: contaAntiga, direcao: "SAIDA", valor: d("75"), conta: { nome: "Banco oculto", propriedade: sitioGastos } },
+      ] }, "75"),
+    ]);
+
+    // A conta em Contas tem R$ 200 do próprio sítio e R$ 100 de um fato legado do outro sítio.
+    mocks.groupBy.mockImplementation(async ({ where }) => where.transacao.data.lt ? [] : [
+      { contaId: CONTA, direcao: "SAIDA", _sum: { valor: d("300") } },
+    ]);
+    const dto = await gerarRelatorioGerencial(query, null);
+    expect(dto.resumo).toMatchObject({ saidas: 675, saldoContasFinal: 4700 });
+    expect(dto.saldoContas).toMatchObject({
+      somenteSitiosModoContas: true, nomesSitiosComContas: [sitioContas.nome],
+      contas: [{ id: CONTA, saidas: 300 }],
+      total: { saidas: 300, saldoFinal: 4700 },
+    });
+    const escopoContas = { propriedadeId: { in: [sitioContas.id] }, propriedade: { modoFinanceiro: "CONTAS" } };
+    expect(mocks.contas).toHaveBeenCalledWith(expect.objectContaining({ where: escopoContas }));
+    expect(mocks.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { conta: escopoContas, transacao: { data: { lt: new Date("2026-09-01T00:00:00Z") } } } }));
+
+    mocks.propriedades.mockResolvedValue([sitioGastos]);
+    const semContas = await gerarRelatorioGerencial(query, null);
+    expect(semContas.saldoContas).toBeNull();
+    expect(semContas.resumo.saldoContasFinal).toBeNull();
+  });
+
+  it("apresenta saldo como indisponível quando o sítio ainda não tem contas cadastradas", async () => {
+    mocks.transacoes.mockResolvedValue([]);
+    mocks.contas.mockResolvedValue([]);
+    const dto = await gerarRelatorioGerencial(query, sitioContas.id);
+    expect(dto.resumo).toMatchObject({ saidas: 0, saldoContasFinal: null });
+    expect(dto.saldoContas).toBeNull();
+  });
+
+  it("filtra pagamentos avulsos e estornos pelo parceiro da transação", async () => {
+    const fornecedorA = uid(701);
+    const fornecedorB = uid(702);
+    const fornecedor = { parceiroId: fornecedorA, parceiro: { nome: "Fornecedor A" } };
+    mocks.propriedades.mockResolvedValue([sitioGastos]);
+    mocks.transacoes.mockResolvedValue([
+      transacao(20, { ...lancamentoSemConta, ...fornecedor, status: "REVERTIDA" }, "120"),
+      transacao(21, {
+        ...lancamentoSemConta, ...fornecedor, tipo: "REVERSAO", reversaoDe: { tipo: "PAGAMENTO" },
+        data: new Date("2026-10-01T00:00:00Z"),
+      }, "120"),
+      transacao(22, { ...lancamentoSemConta, ...fornecedor }, "10"),
+      transacao(23, { ...lancamentoSemConta, parceiroId: fornecedorB, parceiro: { nome: "Fornecedor B" } }, "50"),
+      transacao(24, { ...lancamentoSemConta, parceiroId: null }, "40"),
+    ]);
+
+    const somente = (parceiroId: string) => gerarRelatorioGerencial(
+      { ...query, fim: "2026-10-31" }, sitioGastos.id, { ...semFiltro, parceiroIds: [parceiroId] },
+    );
+    const [a, b, semParceiro] = await Promise.all([somente(fornecedorA), somente(fornecedorB), somente(SEM_VINCULO)]);
+    expect(a.resumo).toMatchObject({ saidas: 10, nLancamentos: 3 });
+    expect(a.entradasSaidas?.meses.map(mes => mes.saidas)).toEqual([130, -120]);
+    expect(a.operacoes.find(item => item.tipo === "estorno")).toMatchObject({ quantidade: 1, valor: 120 });
+    expect(b.resumo).toMatchObject({ saidas: 50, nLancamentos: 1 });
+    expect(semParceiro.resumo).toMatchObject({ saidas: 40, nLancamentos: 1 });
+    expect(b.rastreabilidade.estornados).toBe(0);
+    expect(semParceiro.rastreabilidade.estornados).toBe(0);
   });
 });

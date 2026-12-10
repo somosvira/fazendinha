@@ -8,6 +8,7 @@ import * as SelectPrimitive from "@radix-ui/react-select";
 import { Check, ChevronDown, ChevronUp, Search } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { normalizarBusca } from "@/lib/normalizarBusca";
 
 const Select = SelectPrimitive.Root;
 const SelectGroup = SelectPrimitive.Group;
@@ -19,18 +20,15 @@ function textoSelect(node: React.ReactNode): string {
   if (React.isValidElement<{ children?: React.ReactNode }>(node)) return textoSelect(node.props.children);
   return "";
 }
-function normalizarBuscaSelect(texto: string) {
-  return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").trim();
-}
 /** Filtra os itens renderizados, preservando grupos/fragmentos e valores do Root. */
 export function filtrarItensSelect(children: React.ReactNode, busca: string): React.ReactNode {
-  const termo = normalizarBuscaSelect(busca);
+  const termo = normalizarBusca(busca);
   // Normaliza as chaves também sem termo, evitando remontar a coleção e perder
   // o foco ao digitar a primeira letra ou ao limpar o campo.
   return React.Children.toArray(children).flatMap(child => {
     if (!React.isValidElement<{ children?: React.ReactNode; hidden?: boolean; style?: React.CSSProperties }>(child)) return [child];
     if (child.type === SelectItem) {
-      const oculto = child.props.hidden || !normalizarBuscaSelect(textoSelect(child.props.children)).includes(termo);
+      const oculto = child.props.hidden || !normalizarBusca(textoSelect(child.props.children)).includes(termo);
       // Mantém o Item montado: Radix conserva o rótulo selecionado e a opção
       // nativa do formulário mesmo quando ela não corresponde à busca.
       return [React.cloneElement(child, { hidden: oculto, style: { ...child.props.style, ...(oculto ? { display: "none" } : {}) } })];
@@ -55,7 +53,7 @@ const SelectTrigger = React.forwardRef<
     ref={ref}
     data-slot="select-trigger"
     className={cn(
-      "flex cursor-pointer items-center justify-between gap-2 border border-border bg-card px-2.5 py-[7px] font-sans text-[13px] font-medium text-foreground transition-colors hover:border-[color:var(--ink-3)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color:var(--leite)] data-[state=open]:border-mast data-[state=open]:ring-2 data-[state=open]:ring-[color:var(--leite)]/35 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
+      "flex cursor-pointer items-center justify-between gap-2 border border-border bg-card px-2.5 py-[7px] font-sans text-[13px] font-medium text-foreground data-[placeholder]:font-normal data-[placeholder]:text-muted-foreground transition-colors hover:border-[color:var(--ink-3)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color:var(--ring)] data-[state=open]:border-mast data-[state=open]:ring-2 data-[state=open]:ring-[color:var(--ring)]/35 disabled:cursor-not-allowed disabled:opacity-50 min-w-0 [&>span]:line-clamp-1 [&>span]:min-w-0 [&>svg]:shrink-0",
       className,
     )}
     {...props}
@@ -98,8 +96,8 @@ SelectScrollDownButton.displayName = SelectPrimitive.ScrollDownButton.displayNam
 
 const SelectContent = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content>
->(({ className, children, position = "popper", onCloseAutoFocus, onKeyDownCapture, ...props }, ref) => {
+  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content> & { pesquisavel?: boolean }
+>(({ pesquisavel = true, className, children, position = "popper", onCloseAutoFocus, onKeyDownCapture, ...props }, ref) => {
   const [busca, setBusca] = React.useState("");
   const contentRef = React.useRef<React.ElementRef<typeof SelectPrimitive.Content> | null>(null);
   const buscaRef = React.useRef<HTMLInputElement>(null);
@@ -123,7 +121,7 @@ const SelectContent = React.forwardRef<
       onCloseAutoFocus={event => { setBusca(""); onCloseAutoFocus?.(event); }}
       onKeyDownCapture={event => {
         onKeyDownCapture?.(event);
-        if (event.defaultPrevented || event.target === buscaRef.current) return;
+        if (!pesquisavel || event.defaultPrevented || event.target === buscaRef.current) return;
         if (event.key === "Tab" || (event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey && !event.altKey) || event.key === "Backspace") {
           event.preventDefault();
           event.stopPropagation();
@@ -133,7 +131,7 @@ const SelectContent = React.forwardRef<
         }
       }}
     >
-      <div className="flex items-center gap-2 border-b border-border bg-popover px-3 py-2">
+      {pesquisavel && <div className="flex items-center gap-2 border-b border-border bg-popover px-3 py-2">
         <Search size={15} className="shrink-0 text-muted-foreground" aria-hidden="true" />
         <input ref={buscaRef} type="search" aria-label="Buscar opções" placeholder="Buscar opção…" autoComplete="off" value={busca}
           onChange={event => setBusca(event.target.value)}
@@ -149,7 +147,7 @@ const SelectContent = React.forwardRef<
             }
           }}
           className="h-8 min-h-0 w-full min-w-0 rounded-md border-0 bg-transparent px-1 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring" />
-      </div>
+      </div>}
       <SelectScrollUpButton />
       <SelectPrimitive.Viewport
         className={cn(

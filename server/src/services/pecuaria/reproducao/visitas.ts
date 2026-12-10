@@ -1,3 +1,5 @@
+import { previsaoNaData, historicoTemporal } from "./leitura-previsao.js";
+import { resolverResponsavelTx } from "../responsaveis/responsaveis.js";
 import { permiteAvaliacaoAptidao } from "./elegibilidade.calc.js";
 import { obterElegibilidadesNaDataTx } from "./elegibilidade.js";
 import { registrarToqueAptidaoTx } from "./toque-aptidao.js";
@@ -21,6 +23,7 @@ import { resolverIdReprodutivoTx } from "../protocolos/reproducao.js";
 import { resolverPapelReprodutivo } from "../rebanho/papel-reprodutivo.calc.js";
 import { eventoRegularizacao, validarSubstitutoTx, substituirEvidenciaAplicacaoTx, listarSubstitutosTx, type RegularizacaoInput } from "./regularizacao.js";
 import { z } from "zod";
+import { AtribuicaoFinanceiraNaoAutorizada, contemAlteracaoFinanceira } from "../custos/permissoes.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../../db.js";
 import { auditar, RebanhoError, travarAnimais } from "../rebanho/regras.js";
@@ -29,7 +32,7 @@ import {
   criarAplicacaoTx,
   travarOrigensAplicacoesTx,
 } from "../sanidade/aplicacoes.js";
-import { aplicacaoSchema } from "../sanidade/aplicacoes.schemas.js";
+import { aplicacaoSemCatalogoSchema as aplicacaoSchema } from "../sanidade/aplicacoes.schemas.js";
 import { registrarExameTx } from "../sanidade/exames.js";
 import { iniciarExecucaoTx } from "../sanidade/protocolos.js";
 import { executarExameEtapaSchema } from "../sanidade/execucao-etapas.schemas.js";
@@ -42,7 +45,7 @@ import {
   dataOuHorario,
   type CriteriosVisita,
 } from "./schemas.js";
-import { criarAvaliacaoTx, dia, erro, obterEstadosReprodutivosTx } from "./registros.js";
+import { criarAvaliacaoTx, prepararAvaliacaoTx, resumirPreviaAvaliacaoTx, dia, erro, obterEstadosReprodutivosTx } from "./registros.js";
 import {
   contextoTarefaTx,
   executarTarefaTx,
@@ -51,6 +54,21 @@ import { avaliarCategoria } from "../rebanho/categoria.calc.js";
 import { hashDados, operacaoIdempotenteTx } from "./operacoes.js";
 const json = (v: unknown): Prisma.InputJsonValue =>
   JSON.parse(JSON.stringify(v));
+export function dadosAvaliacaoVisita(bruto: Record<string, unknown>, salvo: Record<string, unknown>, snapshot: Record<string, unknown>, animalId: string, propriedadeId: number, dataVisita: string, chave: string) {
+ if ((bruto.animalId && bruto.animalId !== animalId) || (bruto.propriedadeId && bruto.propriedadeId !== propriedadeId)) erro("Os dados não pertencem ao participante/sítio");
+ const dados: Record<string, unknown> = { ...bruto, chave, animalId, propriedadeId, data: (bruto.data as string | undefined) ?? dataVisita };
+ const acompanhamento=snapshot.acompanhamento as {id:string;finalidade:string;tentativaId:string|null;gestacaoId:string|null;regraSnapshot:Record<string,unknown>}|undefined;
+ if(acompanhamento){
+  if(dados.demandaAcompanhamentoId&&dados.demandaAcompanhamentoId!==acompanhamento.id)erro("A demanda do atendimento foi alterada; refaça a preparação");
+  Object.assign(dados,{demandaAcompanhamentoId:acompanhamento.id,finalidade:acompanhamento.finalidade,tentativaId:acompanhamento.tentativaId,gestacaoId:acompanhamento.gestacaoId});
+  if(acompanhamento.regraSnapshot.tipoExameId)dados.tipoExameId=acompanhamento.regraSnapshot.tipoExameId;
+ }
+ const tipoExameId=typeof dados.tipoExameId==="string"?dados.tipoExameId:TIPO_EXAME_REPRODUTIVO;
+ if(tipoExameId!==TIPO_EXAME_REPRODUTIVO&&(salvo.tipoExameId!==tipoExameId||typeof salvo.formatoExameHash!=="string"))erro("Salve e revise o rascunho deste tipo de exame antes de confirmar", "tipoExameId");
+ const { status: _status, dados: _procedimento, inicioEfetivo: _inicio, realizadaEm: _realizada, ...clinicos }=dados;
+ const preenchidos = Object.fromEntries(Object.entries(clinicos).filter(([, valor]) => valor !== ""));
+ return avaliacaoSchema.parse({ ...preenchidos, ...(salvo.tipoExameId===tipoExameId?{formatoExameHash:salvo.formatoExameHash}:{}) });
+}
 function chaveEventoVisita(chave:string,participanteId:string){const h=hashDados({chave,participanteId});return `${h.slice(0,8)}-${h.slice(8,12)}-4${h.slice(13,16)}-8${h.slice(17,20)}-${h.slice(20,32)}`;}
 async function visitaTx(
   tx: Prisma.TransactionClient,
@@ -80,7 +98,7 @@ export async function criarVisitaTx(tx: Prisma.TransactionClient, input: z.infer
   const { chave: _chave, ...dados } = input;
   const executar = async () => {
     const visita = await tx.visitaVeterinaria.create({
-      data: { ...dados, data: dia(input.data), criadoPorId: usuarioId },
+      data: { ...dados, ...(await resolverResponsavelTx(tx, input)), data: dia(input.data), criadoPorId: usuarioId },
     });
     await auditar(tx, {
       entidade: "VisitaVeterinaria", entidadeId: visita.id,
@@ -370,12 +388,13 @@ export async function confirmarAtividade(
   atividadeId: string,
   input: z.infer<typeof confirmacaoVisitaSchema>,
   usuarioId: number | null,
+  podeAtribuirValores = true,
 ) {
-  return transacaoPecuaria(tx => confirmarAtividadeTx(tx, id, atividadeId, input, usuarioId));
+  return transacaoPecuaria(tx => confirmarAtividadeTx(tx, id, atividadeId, input, usuarioId, podeAtribuirValores));
 }
 export async function confirmarAtividadeTx(
   tx: Prisma.TransactionClient, id: string, atividadeId: string,
-  input: z.infer<typeof confirmacaoVisitaSchema>, usuarioId: number | null,
+  input: z.infer<typeof confirmacaoVisitaSchema>, usuarioId: number | null, podeAtribuirValores = true,
 ) {
     const v = await visitaTx(tx, id, input.propriedadeId),
       atividade = await tx.atividadeVisita.findFirst({
@@ -406,7 +425,32 @@ export async function confirmarAtividadeTx(
       "CONFIRMACAO_VISITA",
       async () => {
         if (v.encerradaEm) erro("Visita encerrada não recebe confirmações");
-        if (input.cienciaAlteracoes) {
+        if (!podeAtribuirValores && input.itens.some(item =>
+          item.status === "CONFIRMADO" && contemAlteracaoFinanceira(
+            item.dados ?? participantes.find(p => p.id === item.participanteId)!.rascunho, false,
+          ),
+        )) throw new AtribuicaoFinanceiraNaoAutorizada();
+        const contextoAvaliacoes = input.itens.some(item => {
+          const participante = participantes.find(p => p.id === item.participanteId)!;
+          const bruto = item.dados ?? (participante.rascunho as Record<string,unknown>);
+          return item.status === "CONFIRMADO" && (!!bruto.avaliacaoContextual ||
+            (!!input.fingerprintPrevia && atividade.tipo === "AVALIACAO_REPRODUTIVA" && !participante.tarefaId && bruto.resultado === "POSITIVO"));
+        });
+        if (contextoAvaliacoes) for (const item of input.itens) {
+          const participante = participantes.find(p => p.id === item.participanteId)!;
+          const salvo = participante.rascunho as Record<string,unknown>;
+          if (item.status !== "CONFIRMADO" || !item.dados) continue;
+          if ((item.dados.avaliacaoContextual || salvo.avaliacaoContextual) && hashDados(item.dados) !== hashDados(salvo))
+            erro("Salve o rascunho contextual e gere nova prévia antes de confirmar", "fingerprintPrevia");
+          if (input.fingerprintPrevia && atividade.tipo === "AVALIACAO_REPRODUTIVA" && !participante.tarefaId &&
+              (item.dados.resultado === "POSITIVO" || salvo.resultado === "POSITIVO")) {
+            const normalizar = (dados: Record<string, unknown>) => dadosAvaliacaoVisita(dados, salvo, participante.snapshot as Record<string, unknown>,
+              participante.animalId, input.propriedadeId, v.data.toISOString().slice(0, 10), input.chave);
+            if (hashDados(normalizar(item.dados)) !== hashDados(normalizar(salvo)))
+              erro("Salve as alterações e confira novamente a previsão do diagnóstico.", "fingerprintPrevia");
+          }
+        }
+        if (input.cienciaAlteracoes || contextoAvaliacoes) {
           const atual = await previaAtividadeTx(
             tx,
             id,
@@ -524,21 +568,10 @@ export async function confirmarAtividadeTx(
               fatoTipo=atividade.tipo==="TAREFA_IATF"?"TarefaIatf":protocoloFeito.tipo==="APLICACAO"?"AplicacaoProduto":"ExameAnimal";
             } else if (atividade.tipo === "AVALIACAO_REPRODUTIVA") {
               const salvo = p.rascunho as Record<string, unknown>;
-              const acompanhamento=(p.snapshot as Record<string,unknown>).acompanhamento as {id:string;finalidade:string;tentativaId:string|null;gestacaoId:string|null;regraSnapshot:Record<string,unknown>}|undefined;
-              if(acompanhamento){
-                if(dados.demandaAcompanhamentoId&&dados.demandaAcompanhamentoId!==acompanhamento.id)erro("A demanda do atendimento foi alterada; refaça a preparação");
-                Object.assign(dados,{demandaAcompanhamentoId:acompanhamento.id,finalidade:acompanhamento.finalidade,tentativaId:acompanhamento.tentativaId,gestacaoId:acompanhamento.gestacaoId});
-                if(acompanhamento.regraSnapshot.tipoExameId)dados.tipoExameId=acompanhamento.regraSnapshot.tipoExameId;
-              }
-              const tipoExameId = typeof dados.tipoExameId === "string" ? dados.tipoExameId : TIPO_EXAME_REPRODUTIVO;
-              if (tipoExameId !== TIPO_EXAME_REPRODUTIVO && (salvo.tipoExameId !== tipoExameId || typeof salvo.formatoExameHash !== "string"))
-                erro("Salve e revise o rascunho deste tipo de exame antes de confirmar", "tipoExameId");
-              const { status: _status, dados: _procedimento, inicioEfetivo: _inicio, realizadaEm: _realizada, ...clinicos } = dados;
-              fato = await criarAvaliacaoTx(
-                tx,
-                avaliacaoSchema.parse({ ...clinicos, ...(salvo.tipoExameId === tipoExameId ? { formatoExameHash: salvo.formatoExameHash } : {}) }),
-                usuarioId,
-              );
+              const avaliacao = dadosAvaliacaoVisita(bruto, salvo, p.snapshot as Record<string,unknown>, p.animalId, input.propriedadeId, v.data.toISOString().slice(0,10), input.chave);
+              const preparada = avaliacao.avaliacaoContextual ? await prepararAvaliacaoTx(tx, avaliacao, usuarioId) : null;
+              const previa = preparada ? await resumirPreviaAvaliacaoTx(tx, avaliacao, preparada) : null;
+              fato = await criarAvaliacaoTx(tx, previa ? { ...avaliacao, revisaoContextual: previa.revisao } : avaliacao, usuarioId);
               fatoTipo = "AvaliacaoReprodutiva";
             } else if (atividade.tipo === "APLICACAO_SANITARIA") {
               fato = await criarAplicacaoTx(
@@ -565,7 +598,7 @@ export async function confirmarAtividadeTx(
               const exameInput = exameSchema.parse({ ...(aptidaoClinica ? dadosExame : camposExame), ...(p.tarefaId ? { tarefaId: p.tarefaId } : {}) });
               if (aptidaoClinica) {
                 const toque = registrarToqueAptidaoSchema.parse({ chave: input.chave, animalId: p.animalId, propriedadeId: v.propriedadeId,
-                  data: exameInput.data, resultado: exameInput.resultadoOpcao, responsavel: exameInput.responsavel, retornoEm,
+                  data: exameInput.data, resultado: exameInput.resultadoOpcao, responsavel: exameInput.responsavel, responsavelUsuarioId: exameInput.responsavelUsuarioId, retornoEm,
                   observacao: exameInput.observacao, ...(p.tarefaId ? { tarefaId: p.tarefaId } : {}) });
                 fato = await registrarToqueAptidaoTx(tx, toque, usuarioId);
               } else fato = await registrarExameTx(tx, exameInput, usuarioId);
@@ -833,11 +866,18 @@ export async function sugestoesVisita(
     },
     orderBy: { previstaEm: "asc" },
   });
+  // O identificador do núcleo é o mesmo exposto pela view de leitura IATF.
+  // Somente vínculos explícitos permitem agrupar a agenda; datas iguais não criam uma etapa.
+  const tarefasAgenda = tarefasIatf.length ? await prisma.tarefaProtocolo.findMany({
+    where: { id: { in: tarefasIatf.map(t => t.id) } },
+    select: { id: true, etapaId: true, execucaoId: true, etapa: { select: { nome: true, momento: { select: { id: true, nome: true } } } } },
+  }) : [];
+  const etapaAgendaPorTarefa = new Map(tarefasAgenda.map(t => [t.id, { etapaId: t.etapaId, etapaNome: t.etapa.nome, momentoId: t.etapa.momento?.id ?? null, momentoNome: t.etapa.momento?.nome ?? null, participacaoId: t.execucaoId }]));
   const cache = await carregarContextosVisitaTx(prisma, locais.map(l => l.animalId), dia(data));
   const candidatos: Array<Record<string, unknown>> = await Promise.all(locais.map(l => contextoAnimalVisitaTx(prisma, l.animalId, l.propriedadeId, dia(data), cache).then(a => ({ ...a, motivos: motivosCriterios(criterios), criterios }))));
   const [avaliacoesHistorico, gestacoesPrevistas, tentativasDiagnostico] = await Promise.all([
     prisma.avaliacaoReprodutiva.findMany({ where: { animalId: { in: locais.map(l => l.animalId) }, status: "VALIDO", data: { lte: dia(data) } }, orderBy: [{ data: "desc" }, { criadoEm: "desc" }] }),
-    prisma.gestacaoAnimal.findMany({ where: { animalId: { in: locais.map(l => l.animalId) }, status: "VALIDO", confirmadaEm: { lte: dia(data) }, OR: [{ encerradaEm: null }, { encerradaEm: { gt: dia(data) } }], previsaoParto: { not: null } } }),
+    prisma.gestacaoAnimal.findMany({ where: { animalId: { in: locais.map(l => l.animalId) }, status: "VALIDO", confirmadaEm: { lte: dia(data) }, OR: [{ encerradaEm: null }, { encerradaEm: { gt: dia(data) } }] }, include: { HistoricoPrevisaoParto: historicoTemporal } }),
     prisma.tentativaReprodutiva.findMany({where:{id:{in:candidatos.flatMap(a=>(a.ultimaTentativa as {id:string}|null)?.id ? [(a.ultimaTentativa as {id:string}).id] : [])}},select:{id:true,animalId:true,propriedadeId:true}}),
   ]);
   // Uma avaliação válida posterior substitui o retorno anterior do mesmo animal.
@@ -869,8 +909,11 @@ export async function sugestoesVisita(
     retornos: [
       ...tentativasDiagnostico.filter(t => candidatos.some(a => a.animalId === t.animalId && a.situacao === "AGUARDANDO_DIAGNOSTICO" && (a.ultimaTentativa as {id:string})?.id === t.id)).map(t => ({ origem: "TENTATIVA", origemConsultavel:propriedadeId == null || t.propriedadeId === propriedadeId, origemId:propriedadeId == null || t.propriedadeId === propriedadeId ? t.id : null, animalId:t.animalId, propriedadeId:locais.find(l=>l.animalId === t.animalId)!.propriedadeId, data:null, status:"AGUARDANDO_DIAGNOSTICO" })),
       ...avaliacoesRetorno.map(a => ({ origem: "AVALIACAO", origemConsultavel: propriedadeId == null || a.propriedadeId === propriedadeId, origemId: propriedadeId == null || a.propriedadeId === propriedadeId ? a.id : null, animalId: a.animalId, propriedadeId: locais.find(l => l.animalId === a.animalId)!.propriedadeId, data: a.retornoEm, status: a.retornoEm! < dia(data) ? "ATRASADO" : "PENDENTE" })),
-      ...tarefasIatf.map(t => ({ origem: "TAREFA_IATF", origemConsultavel: true, origemId: t.id, programacaoId: participantes.find(p => p.id === t.participanteId)?.programacaoId, animalId: participantes.find(p => p.id === t.participanteId)?.animalId, propriedadeId: programacoes.find(p => p.id === participantes.find(a => a.id === t.participanteId)?.programacaoId)?.propriedadeId, data: t.previstaEm, precisaoTemporal: t.precisaoTemporal, previsaoPendente: t.previsaoPendente, status: t.previsaoPendente ? "PREVISAO_PENDENTE" : diaIatf(t.previstaEm, t.precisaoTemporal) < data ? "ATRASADO" : "PENDENTE" })),
-      ...gestacoesPrevistas.map(g => ({ origem: "PREVISAO_PARTO", origemConsultavel: propriedadeId == null || g.propriedadeId === propriedadeId, origemId: propriedadeId == null || g.propriedadeId === propriedadeId ? g.id : null, animalId: g.animalId, propriedadeId: locais.find(l => l.animalId === g.animalId)!.propriedadeId, data: g.previsaoParto, status: "PREVISTO" })),
+      ...tarefasIatf.map(t => ({ ...etapaAgendaPorTarefa.get(t.id), programacaoNome: programacoes.find(g => g.id === participantes.find(p => p.id === t.participanteId)?.programacaoId)?.nome ?? null, origem: "TAREFA_IATF", origemConsultavel: true, origemId: t.id, programacaoId: participantes.find(p => p.id === t.participanteId)?.programacaoId, animalId: participantes.find(p => p.id === t.participanteId)?.animalId, propriedadeId: programacoes.find(p => p.id === participantes.find(a => a.id === t.participanteId)?.programacaoId)?.propriedadeId, data: t.previstaEm, precisaoTemporal: t.precisaoTemporal, previsaoPendente: t.previsaoPendente, status: t.previsaoPendente ? "PREVISAO_PENDENTE" : diaIatf(t.previstaEm, t.precisaoTemporal) < data ? "ATRASADO" : "PENDENTE" })),
+      ...gestacoesPrevistas.flatMap(g => {
+        const previsao = previsaoNaData(g, data);
+        return previsao ? [{ origem: "PREVISAO_PARTO", origemConsultavel: propriedadeId == null || g.propriedadeId === propriedadeId, origemId: propriedadeId == null || g.propriedadeId === propriedadeId ? g.id : null, animalId: g.animalId, propriedadeId: locais.find(l => l.animalId === g.animalId)!.propriedadeId, data: previsao, status: "PREVISTO" }] : [];
+      }),
     ],
   };
 }
@@ -919,21 +962,44 @@ async function previaAtividadeTx(
     where: { atividadeId, status: { not: "CONFIRMADO" },...(filtros.participanteIds?{id:{in:filtros.participanteIds}}:{}) },
     orderBy: { ordem: "asc" },
   });
-  const linhas = await Promise.all(
-    participantes.map(async (p) => ({
-      participanteId: p.id,
-      animalId: p.animalId,
-      ...(await compararSnapshotTx(tx, p, v.data, propriedadeId)),
-    })),
-  );
+  const avaliacoesComPrevia = participantes.filter(p => {
+    const dados = p.rascunho as Record<string, unknown>;
+    return !!dados.avaliacaoContextual || (atividade.tipo === "AVALIACAO_REPRODUTIVA" && !p.tarefaId && dados.resultado === "POSITIVO" &&
+      dados.status !== "ADIADO" && dados.status !== "NAO_ATENDIDO");
+  });
+  if (avaliacoesComPrevia.length) {
+    await travarAnimais(tx, participantes.map(p => p.animalId));
+    await travarTiposExame(tx, avaliacoesComPrevia.map(p => {
+      const tipo = (p.rascunho as Record<string, unknown>).tipoExameId;
+      return typeof tipo === "string" ? tipo : TIPO_EXAME_REPRODUTIVO;
+    }));
+  }
+  const idsAvaliacaoComPrevia = new Set(avaliacoesComPrevia.map(p => p.id));
+  const linhas = [];
+  for (const p of participantes) {
+    const linha = { participanteId:p.id, animalId:p.animalId, ...(await compararSnapshotTx(tx,p,v.data,propriedadeId)) };
+    const rascunho=p.rascunho as Record<string,unknown>;
+    if (atividade.tipo === "AVALIACAO_REPRODUTIVA" && !p.tarefaId && idsAvaliacaoComPrevia.has(p.id)) {
+      try {
+        const dados=dadosAvaliacaoVisita(rascunho,rascunho,p.snapshot as Record<string,unknown>,p.animalId,propriedadeId,v.data.toISOString().slice(0,10),p.id);
+        const preparada=await prepararAvaliacaoTx(tx,dados,null);
+        linhas.push({...linha,avaliacaoContextual:{estado:"CONFERIDA" as const,...await resumirPreviaAvaliacaoTx(tx,dados,preparada)}});
+      } catch(e) {
+        if(!(e instanceof RebanhoError)&&!(e instanceof z.ZodError))throw e;
+        linhas.push({...linha,avaliacaoContextual:{estado:"DADOS_PENDENTES" as const,erro:e instanceof z.ZodError?e.issues[0]?.message??"Complete a avaliação":e.message}});
+      }
+    } else linhas.push(linha);
+  }
+  const paginaAvaliacoes=Math.min(filtros.pagina,Math.max(1,Math.ceil(participantes.length/filtros.porPagina)));
+  const tarefasPagina=new Set(participantes.slice((paginaAvaliacoes-1)*filtros.porPagina,paginaAvaliacoes*filtros.porPagina).flatMap(p=>p.tarefaId?[p.tarefaId]:[]));
   const vinculados=participantes.filter(p=>p.tarefaId);
-  let execucaoProtocolos:{estado:"CONFERIDA"|"DADOS_PENDENTES";fingerprint?:string;consumos?:unknown[];totalConsumos?:number;paginaConsumos?:number;porPaginaConsumos?:number;erro?:string}|null=null;
+  let execucaoProtocolos:{estado:"CONFERIDA"|"DADOS_PENDENTES";fingerprint?:string;consumos?:unknown[];avaliacoes?:unknown[];totalConsumos?:number;paginaConsumos?:number;porPaginaConsumos?:number;erro?:string}|null=null;
   if(vinculados.length){
     try{
       if(vinculados.length>100)throw new RebanhoError("VALIDACAO","Escolha até cem participantes para uma confirmação única");
       const preparada=await prepararProtocolosVisitaTx(tx,atividade.tipo,vinculados.map(p=>({participanteId:p.id,animalId:p.animalId,tarefaId:p.tarefaId!,dados:p.rascunho as Record<string,unknown>})),propriedadeId,v.data.toISOString().slice(0,10));
       const totalConsumos=preparada?.consumos.length??0,paginaConsumos=Math.min(filtros.paginaConsumos,Math.max(1,Math.ceil(totalConsumos/10)));
-      execucaoProtocolos={estado:"CONFERIDA",fingerprint:preparada?.fingerprint,consumos:preparada?.consumos.slice((paginaConsumos-1)*10,paginaConsumos*10)??[],totalConsumos,paginaConsumos,porPaginaConsumos:10};
+      execucaoProtocolos={estado:"CONFERIDA",fingerprint:preparada?.fingerprint,consumos:preparada?.consumos.slice((paginaConsumos-1)*10,paginaConsumos*10)??[],avaliacoes:preparada?.preparados.flatMap(g=>g.preparada.itens.flatMap(i=>tarefasPagina.has(i.tarefaId) && "avaliacaoContextual" in i && i.avaliacaoContextual ? [{tarefaId:i.tarefaId,animalId:i.animalId,...i.avaliacaoContextual}] : []))??[],totalConsumos,paginaConsumos,porPaginaConsumos:10};
     }catch(e){if(!(e instanceof RebanhoError)&&!(e instanceof z.ZodError))throw e;execucaoProtocolos={estado:"DADOS_PENDENTES",erro:e instanceof z.ZodError?e.issues[0]?.message??"Complete os dados de execução":e.message};}
   }
   const total=linhas.length,pagina=Math.min(filtros.pagina,Math.max(1,Math.ceil(total/filtros.porPagina)));

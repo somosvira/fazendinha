@@ -4,7 +4,8 @@
   background-image: radial-gradient(ellipse 680px 360px at 100% 0%, var(--fin-canvas-sage), transparent 100%), linear-gradient(180deg, var(--fin-canvas-light), var(--fin-canvas-end));
   background-size: 100% 720px, 100% 100%;
   background-repeat: no-repeat;
-  min-height: 100dvh;
+  /* O cabeçalho fica acima do main: 100dvh inteiro criava rolagem mesmo com a página curta. */
+  min-height: calc(100dvh - var(--header-h));
 }
 @media print {
   .app-main:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) { background: white; }
@@ -61,14 +62,15 @@
 :root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido .tabular-nums { font-variant-numeric: tabular-nums; }
 :is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content) [data-slot="table-head"] { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 600; }
 :root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido :is([data-slot="dialog-title"], [data-slot="sheet-title"]) { font-family: var(--font-display); color: var(--fin-heading); font-size: 22px; font-weight: 750; line-height: 1.3; }
-:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content) :is(button,input,[data-slot="select-trigger"]):not(.h-auto):not([role="tab"]):not([type="checkbox"]):not([type="radio"]):not([role="radio"]):not([role="checkbox"]),
-:root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido :is(button,input,[data-slot="select-trigger"]):not(.h-auto):not([type="checkbox"]):not([type="radio"]):not([role="radio"]):not([role="checkbox"]) { min-height: 40px; }
-@media (max-width: 900px) { :is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content) .pagina-financeira { padding: 56px 16px 32px; } }
+:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content) :is(button,input,[data-slot="select-trigger"]):not(.h-auto):not([data-slot="toggle-group-item"]):not([role="tab"]):not([type="checkbox"]):not([type="radio"]):not([role="radio"]):not([role="checkbox"]),
+:root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido :is(button,input,[data-slot="select-trigger"]):not(.h-auto):not([data-slot="toggle-group-item"]):not([type="checkbox"]):not([type="radio"]):not([role="radio"]):not([role="checkbox"]) { min-height: 40px; }
+/* O botão do menu mora no cabeçalho fixo: o topo só precisa de uma folga curta. */
+@media (max-width: 900px) { :is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content) .pagina-financeira { padding: 16px 16px 32px; } }
 @media (max-width: 900px) {
   :is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content) .h1 { font-size: var(--fin-titulo-pagina-movel, 22px); }
   :is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content) .fin-cabecalho-pagina { margin-bottom: 16px; }
-  :is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content) :is(button,input,[data-slot="select-trigger"]):not(.h-auto):not([type="checkbox"]):not([type="radio"]):not([role="radio"]):not([role="checkbox"]),
-  :root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido :is(button,input,[data-slot="select-trigger"]):not(.h-auto):not([type="checkbox"]):not([type="radio"]):not([role="radio"]):not([role="checkbox"]) { min-height: 44px; }
+  :is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content) :is(button,input,[data-slot="select-trigger"]):not(.h-auto):not([data-slot="toggle-group-item"]):not([type="checkbox"]):not([type="radio"]):not([role="radio"]):not([role="checkbox"]),
+  :root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido :is(button,input,[data-slot="select-trigger"]):not(.h-auto):not([data-slot="toggle-group-item"]):not([type="checkbox"]):not([type="radio"]):not([role="radio"]):not([role="checkbox"]) { min-height: 44px; }
 }
 :is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content) .fin-form-icon,
 :root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido .fin-form-icon { width: 28px; height: 28px; }
@@ -136,17 +138,14 @@
 :root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) [data-slot="dialog-content"][data-fin-scroll="conteudo"] { overflow-y: auto; overflow-x: hidden; }
 :root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) [data-slot="dialog-content"] [data-slot="dialog-title"] { font-family: var(--font-display); color: var(--fin-heading); font-weight: 750; }
 :root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido :is(.fin-dialogo-cabecalho, .fin-modal-cabecalho, [data-slot="sheet-header"], [data-slot="dialog-header"].fin-cabecalho) { background: var(--card); border-bottom-color: var(--border); }
-:root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido :is(.fin-dialogo-rodape, [data-slot="sheet-footer"], [data-slot="dialog-footer"]) { background: var(--fin-surface-subtle); }
+:root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido :is(.fin-dialogo-rodape, [data-slot="sheet-footer"]) { background: var(--fin-surface-subtle); }
 :root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) [data-slot="dialog-content"] > [data-slot="dialog-header"] { background: var(--card); border-bottom-color: var(--border); }
-:root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) [data-slot="dialog-content"] > [data-slot="dialog-footer"] { background: var(--fin-surface-subtle); }
+:root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) [data-slot="dialog-content"] > [data-slot="dialog-footer"] { background: var(--card); }
 :root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido .fin-dialogo-cabecalho .fin-section-icon,
 :root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido :is([data-slot="sheet-header"], [data-slot="dialog-header"]) .fin-section-icon { background: var(--primary); color: var(--primary-foreground); }
 :root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido [data-slot="dialog-description"] { color: var(--muted-foreground); }
 @media (max-width: 1100px) {
   :is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content) .fin-criacao-layout { grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }
-}
-@media (max-width: 1023px) {
-  :is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content) .form-operacao.fin-criacao-layout { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 900px) {
   :is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content) .fin-criacao-layout { grid-template-columns: minmax(0, 1fr); }
@@ -183,7 +182,6 @@
 .fin-tabela-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
 .fin-tabela-acoes > button { width: auto; }
 .fin-filtros-barra [data-slot="multi-select-control"] { background: var(--card); min-height: 40px; }
-.fin-filtros-barra [data-slot="multi-select-control"] > span { background: var(--muted); border-color: var(--border); }
 .fin-tabela-filtros { padding: 16px; }
 /* Detalhe da operação: dados principais em linhas, sem cartões vazios altos. */
 .financeiro-content .fin-operacao-compacta .fin-cabecalho-contexto { display: block; }
@@ -224,3 +222,29 @@
 
 /* Pecuária ocupa a área útil; outros módulos conservam seu limite. */
 .pecuaria-content .pagina-financeira{max-width:none;width:100%;min-width:0}
+
+/* A prévia e os campos têm rolagens independentes quando há espaço para duas colunas. */
+.financeiro-colorido .form-operacao.fin-criacao-layout {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+@media (width > 900px), (width > 700px) and (height > 520px) {
+  .financeiro-colorido .form-operacao.fin-criacao-layout {
+    grid-template-columns: minmax(0, 1fr) clamp(244px, 25vw, 348px);
+    grid-template-rows: minmax(0, 1fr);
+    gap: clamp(12px, 1.4vw, 22px);
+  }
+  .form-operacao .fin-criacao-extras {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .form-operacao .fin-criacao-previa {
+    max-height: none;
+    flex: 1;
+  }
+  .form-operacao .fin-criacao-previa-gatilho {
+    display: none;
+  }
+  .form-operacao .fin-criacao-previa-conteudo[data-state="closed"] {
+    display: flex;
+  }
+}

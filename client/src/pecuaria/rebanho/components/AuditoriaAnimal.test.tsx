@@ -50,16 +50,18 @@ describe("AuditoriaAnimal", () => {
     expect((screen.getByLabelText("Período") as HTMLSelectElement).value).toBe("30");
   });
 
-  it("abre somente a entrada selecionada em modal com Campo/Antes/Depois e preserva null", async () => {
+  it("abre somente a entrada selecionada em modal e, sem valor anterior, mostra só o valor registrado", async () => {
     vi.mocked(buscarAuditoriaAnimal).mockResolvedValue(resposta([{ ...entrada(), alteracoes: [{ campo: "observacao", rotulo: "Observação", antes: null, depois: "Nova nota" }] }, entrada(2)]));
     render(<AuditoriaAnimal id="animal-1" />);
     await screen.findByText("Identificação 1");
     const botoes = screen.getAllByRole("button", { name: "Ver auditoria" });
     fireEvent.click(botoes[0]);
     expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(screen.getAllByRole("columnheader", { name: "Antes" })).toHaveLength(1);
-    expect(screen.getByRole("columnheader", { name: "Antes" })).toBeTruthy();
-    expect(screen.getByText("—")).toBeTruthy(); expect(screen.getByText("Nova nota")).toBeTruthy();
+    const modal = screen.getByRole("dialog");
+    expect(within(modal).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(modal).getByText("Observação")).toBeTruthy();
+    expect(within(modal).getByText("Nova nota")).toBeTruthy();
+    expect(within(modal).queryByText("—")).toBeNull();
   });
 
   it("autoria ausente não inventa Sistema e registro sem diff explica a limitação", async () => {
@@ -121,7 +123,7 @@ describe("AuditoriaAnimal", () => {
     await act(async () => antiga.resolver(resposta([entrada(2)], 25)));
     expect(screen.queryByText("Identificação 2")).toBeNull();
     expect(buscarAuditoriaAnimal).toHaveBeenLastCalledWith("animal-1", expect.objectContaining({ page: 1, eixo: "SANIDADE" }));
-    expect(screen.getByText("1–1 de 1 registros")).toBeTruthy();
+    expect(screen.queryByText(/\d de \d+ registros/)).toBeNull();
   });
 
   it("reconsulta a última página existente quando o total diminui entre páginas", async () => {
@@ -159,7 +161,7 @@ describe("AuditoriaAnimal", () => {
     render(<AuditoriaAnimal id="animal-1" />);
     await screen.findByText(/Nenhum registro de auditoria neste período/);
     expect(screen.getByLabelText("Período")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Próxima" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Próxima" })).toBeNull();
   });
 
   it("mudança no token após escrita volta à página1", async () => {

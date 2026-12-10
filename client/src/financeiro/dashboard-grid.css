@@ -1,6 +1,101 @@
 /* Composição da referência 03; as cores e superfícies vêm do tema financeiro. */
-.dashboard-financeiro { color: var(--foreground); font-family: var(--sans); }
-.dashboard-financeiro h1 { color: var(--fin-heading); font-size: 28px; line-height: 1.2; font-weight: 650; }
+.dashboard-financeiro {
+  --espaco-secoes: 20px;
+  --espaco-indicadores: 12px;
+  color: var(--foreground);
+  font-family: var(--sans);
+}
+
+.dashboard-financeiro > .fin-cabecalho-pagina { margin-bottom: var(--espaco-secoes); }
+.dashboard-conteudo { display: grid; grid-template-columns: minmax(0, 1fr); }
+.dashboard-conteudo,
+.dashboard-principal,
+.dashboard-analises,
+.dashboard-secoes { gap: var(--espaco-secoes); }
+
+.dashboard-indicadores {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--espaco-indicadores);
+}
+
+/* Abas de alturas diferentes (Contas é curta): sem um mínimo de uma tela, a
+   página encolhe ao trocar de aba, o navegador puxa a rolagem e tudo pula. */
+.dashboard-secoes { min-height: calc(100dvh - var(--header-h)); }
+
+.dashboard-secoes .fin-abas[data-slot="tabs-list"] {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
+@media (min-width: 1280px) {
+  .dashboard-financeiro {
+    --espaco-secoes: 24px;
+    --espaco-indicadores: 16px;
+  }
+}
+
+@media (max-width: 700px), (max-width: 900px) and (max-height: 520px) {
+  .dashboard-financeiro {
+    --espaco-secoes: 16px;
+    --espaco-indicadores: 8px;
+  }
+
+  .dashboard-financeiro > .fin-cabecalho-pagina {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    text-align: center;
+  }
+
+  .dashboard-financeiro > .fin-cabecalho-pagina .fin-cabecalho-comandos {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .dashboard-financeiro > .fin-cabecalho-pagina button {
+    width: 100%;
+    min-height: 44px;
+    padding-inline: 5px;
+  }
+
+  .dashboard-indicadores .dashboard-indicador { text-align: center; }
+  .dashboard-indicadores .dashboard-indicador > strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .dashboard-indicadores .dashboard-indicador > div { justify-content: center; }
+
+  .dashboard-indicadores button .dashboard-indicador > div {
+    position: relative;
+    padding-inline: 16px;
+  }
+
+  .dashboard-indicadores button .dashboard-indicador > div > svg:last-child {
+    position: absolute;
+    inset-inline-end: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .dashboard-indicadores {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard-gastos { grid-column: 1 / -1; }
+}
+
+@media (max-width: 430px) {
+  .dashboard-indicadores { grid-template-columns: minmax(0, 1fr); }
+}
+
+.dashboard-financeiro h1 { color: var(--fin-heading); font-size: var(--fin-titulo-pagina, 24px); line-height: 1.25; font-weight: 700; }
 .dashboard-financeiro h2 { font-size: 18px; line-height: 1.4; font-weight: 600; }
 .dashboard-financeiro .font-serif { font-family: var(--sans); }
 .dashboard-financeiro .dashboard-indicador > strong { color: var(--foreground); font-size: clamp(18px,9cqw,24px); font-weight: 650; }
@@ -16,19 +111,20 @@
 .dashboard-financeiro .dashboard-calendario td button:hover { background: var(--muted); }
 .dashboard-financeiro .dashboard-calendario [data-slot="badge"] { background: var(--card); }
 .dashboard-compromissos section { border-radius: 0; }
-@media (min-width: 1024px) {
-  .dashboard-compromissos .dashboard-agenda { border-left: 1px solid var(--border); }
+/* Lista e calendário só ficam lado a lado quando os dois cabem sem cortar colunas. */
+.dashboard-compromissos .dashboard-calendario { border-top: 1px solid var(--border); }
+@media (min-width: 1680px) {
+  .dashboard-compromissos .dashboard-calendario { border-top: 0; border-left: 1px solid var(--border); }
 }
 @media (max-width: 720px) { .dashboard-financeiro h1 { font-size: 24px; } }
 /* A grade do calendário cabe no painel integrado, sem uma tabela de 700px. */
-.dashboard-financeiro .dashboard-calendario .fin-evento { font-size: 10px; line-height: 1.25; padding: 4px; }
+.dashboard-financeiro .dashboard-calendario .fin-evento { font-size: 12px; line-height: 1.25; padding: 4px; }
 .dashboard-financeiro .dashboard-calendario .fin-evento span { font-weight: 400; }
 .dashboard-financeiro .dashboard-calendario .fin-evento span + span { margin-top: 2px; }
 .dashboard-financeiro .dashboard-calendario [role="region"] { padding: 0 16px 16px; }
 .dashboard-financeiro .dashboard-principal [data-slot="chart"] { height: 180px; }
-.dashboard-financeiro .dashboard-principal { margin-top: 8px; }
 .dashboard-financeiro .fin-cabecalho > div > p { margin-top: 2px; }
-.dashboard-financeiro .dashboard-calendario [data-slot="table-head"] { font-size: 10px; padding: 6px; }
-.dashboard-financeiro .dashboard-calendario time { font-size: 10px; }
+.dashboard-financeiro .dashboard-calendario [data-slot="table-head"] { font-size: 12px; padding: 6px; }
+.dashboard-financeiro .dashboard-calendario time { font-size: 12px; }
 .dashboard-financeiro .dashboard-calendario td { padding: 4px; }
 .dashboard-financeiro .dashboard-calendario td > div { min-height: 48px; }

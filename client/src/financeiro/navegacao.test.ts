@@ -8,6 +8,17 @@ describe("retorno financeiro", () => {
     expect(new URL(link, "https://fazendinha.local").searchParams.get("returnTo")).toBe(retorno);
     expect(validarRetornoInterno(retorno)).toBe(retorno);
   });
+  it.each([
+    ["lancamento=uuid", "uuid"],
+    ["lancamento=uuid&linha=original", "original"],
+    ["linha=uuid", "uuid"],
+  ])("retorna à lista do Balanço com foco a partir de %s", (origem, linha) => {
+    const consulta = "/financeiro/balanco?busca=leite&pagina=2&balancoOrdemCampo=valor";
+    const retorno = `${consulta}&${origem}`;
+    const lista = `${consulta}&linha=${linha}`;
+    expect(validarRetornoInterno(retorno)).toBe(lista);
+    expect(new URL(linkOperacaoFinanceira("op", retorno), "https://fazendinha.local").searchParams.get("returnTo")).toBe(lista);
+  });
   it.each(["https://externo.test", "//externo.test", "/\\externo.test", "/login", "/estoque\n"]) ("recusa retorno %s", (valor) => {
     expect(validarRetornoInterno(valor)).toBeNull();
     expect(linkOperacaoFinanceira("op", valor)).toBe("/financeiro/operacoes/op");

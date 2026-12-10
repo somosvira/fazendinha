@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ValorizacaoProduto } from "./ValorizacaoProduto";
 import { abrirValorEstoque, consultarValorizacao, type DiagnosticoValorizacao } from "./api";
+import { mudarCampo } from "@/lib/controles.fixture";
 
 vi.mock("./api", () => ({ abrirValorEstoque: vi.fn(), consultarValorizacao: vi.fn() }));
 const hoje = () => new Date().toISOString().slice(0, 10);
@@ -12,12 +13,12 @@ const diagnostico = (alteracoes: Partial<DiagnosticoValorizacao> = {}): Diagnost
     estadoValor: "DESCONHECIDO", valor: null, metodo: "FIFO_AQUISICAO_V1" }],
   retroatividade: { permitido: true, motivo: null }, legado: "Valor sem comprovação", ...alteracoes,
 });
-const alterar = (rotulo: string, valor: string) => fireEvent.change(screen.getByLabelText(rotulo), { target: { value: valor } });
+const alterar = (rotulo: string, valor: string) => mudarCampo(screen.getByLabelText(rotulo), { target: { value: valor } });
 async function preparar(dados = diagnostico(), podeEditar = true) {
   vi.mocked(consultarValorizacao).mockResolvedValue(dados);
   const onSalvo = vi.fn();
   render(<ValorizacaoProduto produtoId="produto" propriedadeId={2} podeEditar={podeEditar} onSalvo={onSalvo} />);
-  await screen.findByRole("listitem");
+  await screen.findByRole("table", { name: "Valor do saldo por lote" });
   if (podeEditar && dados.grupos.some(g => g.estadoValor === "DESCONHECIDO")) alterar("Saldo a regularizar", "sem-rastreio");
   return onSalvo;
 }
@@ -37,11 +38,11 @@ describe("abertura documentada do estoque — contraprovas da interface", () => 
     fireEvent.click(screen.getByRole("button", { name: "Acrescentar origem comprovada" }));
     const primeira = within(screen.getByRole("group", { name: "Origem 1" }));
     const segunda = within(screen.getByRole("group", { name: "Origem 2" }));
-    fireEvent.change(primeira.getByLabelText("Data original da aquisição ou inventário"), { target: { value: "2026-09-01" } });
-    fireEvent.change(segunda.getByLabelText("Quantidade da origem"), { target: { value: "1" } });
-    fireEvent.change(segunda.getByLabelText("Valor total da origem (R$)"), { target: { value: "65" } });
-    fireEvent.change(segunda.getByLabelText("Data original da aquisição ou inventário"), { target: { value: "2026-09-02" } });
-    fireEvent.change(segunda.getByLabelText("Referência da origem"), { target: { value: "Segunda aquisição comprovada" } });
+    mudarCampo(primeira.getByLabelText("Data original da aquisição ou inventário"), { target: { value: "2026-09-01" } });
+    mudarCampo(segunda.getByLabelText("Quantidade da origem"), { target: { value: "1" } });
+    mudarCampo(segunda.getByLabelText("Valor total da origem (R$)"), { target: { value: "65" } });
+    mudarCampo(segunda.getByLabelText("Data original da aquisição ou inventário"), { target: { value: "2026-09-02" } });
+    mudarCampo(segunda.getByLabelText("Referência da origem"), { target: { value: "Segunda aquisição comprovada" } });
     expect(screen.queryByText(/Confira as quantidades/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Confirmar abertura documentada" }));
     await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
@@ -73,7 +74,7 @@ describe("abertura documentada do estoque — contraprovas da interface", () => 
   it("mostra zero conhecido sem abrir formulário ou chamá-lo de desconhecido", async () => {
     const dados = diagnostico(); dados.grupos[0] = { ...dados.grupos[0], estadoValor: "CONHECIDO", valor: "0.00", quantidadeValorizada: "2" };
     await preparar(dados);
-    expect(screen.getByRole("list").textContent).toMatch(/R\$\s*0,00/);
+    expect(screen.getByRole("table", { name: "Valor do saldo por lote" }).textContent).toMatch(/R\$\s*0,00/);
     expect(screen.queryByText(/Valor desconhecido — abertura necessária/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Confirmar abertura documentada" })).toBeNull();
   });
@@ -132,9 +133,9 @@ it("troca de produto e sítio ignora diagnóstico lento anterior", async () => {
   vi.mocked(consultarValorizacao).mockImplementationOnce(() => new Promise(resolve => { resolver = resolve; })).mockResolvedValueOnce(diagnostico({ produtoId: "B", propriedadeId: 3, grupos: [{ ...diagnostico().grupos[0], grupoNome: "Grupo exclusivo B" }] }));
   const { rerender } = render(<ValorizacaoProduto produtoId="A" propriedadeId={2} podeEditar onSalvo={vi.fn()} />);
   rerender(<ValorizacaoProduto produtoId="B" propriedadeId={3} podeEditar onSalvo={vi.fn()} />);
-  await screen.findByRole("heading", { name: "Grupo exclusivo B" });
+  await screen.findAllByText("Grupo exclusivo B");
   await act(async () => resolver(diagnostico({ grupos: [{ ...diagnostico().grupos[0], grupoNome: "Grupo antigo A" }] })));
   expect(screen.queryByText(/Grupo antigo A/)).toBeNull();
-  expect(screen.getByRole("heading", { name: "Grupo exclusivo B" })).toBeTruthy();
+  expect(screen.getAllByText("Grupo exclusivo B").length).toBeGreaterThan(0);
   expect(abrirValorEstoque).not.toHaveBeenCalled();
 });

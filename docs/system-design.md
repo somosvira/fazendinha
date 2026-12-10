@@ -6,7 +6,7 @@ Este documento descreve o sistema implementado na `main` que integra a V5 (`b639
 
 ```mermaid
 flowchart LR
-  Pessoa[Funcionário ou gestor] --> UI[React e History API]
+  Pessoa[Pessoa que registra e analisa] --> UI[React e History API]
   UI --> API[Hono no mesmo Cloudflare Worker]
   API --> Auth[Sessão, área, ação e sítio]
   Auth --> Servicos[Serviços de domínio]
@@ -18,7 +18,7 @@ flowchart LR
   Leitura --> Servicos
 ```
 
-Node atende desenvolvimento/testes; produção usa exclusivamente Workers. O frontend usa `/api` relativo. `worker.ts` e `index.ts` compartilham `app.ts`, com adapters de banco apropriados. O assistente financeiro não envia resultados financeiros ao modelo nem executa escrita. Bot legado e WhatsApp estão suspensos.
+Node atende desenvolvimento/testes; produção usa exclusivamente Workers. O frontend usa `/api` relativo. `worker.ts` e `index.ts` compartilham `app.ts`, com adapters de banco apropriados. O interpretador do assistente não recebe resultados financeiros; a locução e a síntese opcional do Radar recebem apenas o conteúdo já autorizado em seus fluxos. Escrita do chat está restrita à pesagem individual preparada e confirmada. Metas é uma página independente, com diário imutável de definições e medições, sem substituir fatos operacionais. Bot legado e WhatsApp estão suspensos.
 
 ## Fronteiras funcionais
 
@@ -108,7 +108,7 @@ Parto/crias, tentativa/consumo e confirmação de conjunto leiteiro mantêm atom
 
 ## Persistência e SQL
 
-`public` contém Financeiro, Estoque, Auth e Sítios; `pecuaria` contém fatos e vínculos animais/leiteiros. A estrutura instalada pelo repositório parte de `server/prisma/migrations/20261025000000_base_unificada/migration.sql`. A cadeia anterior foi consolidada no merge V5 e permanece no Git. Evoluções posteriores são migrations incrementais; não se reescreve a baseline aplicada.
+`public` contém Financeiro, Estoque, Auth e Sítios; `pecuaria` contém fatos e vínculos animais/leiteiros. A estrutura instalada pelo repositório parte de `server/prisma/migrations/20261124170000_base_unificada/migration.sql`. A cadeia anterior foi consolidada no merge V5 e permanece no Git. Evoluções posteriores são migrations incrementais; não se reescreve a baseline aplicada.
 
 SQL complementa Prisma com CHECKs, FKs restritas, índices únicos parciais e triggers. Exemplos conferidos na baseline: proteção da identidade da sessão de leite; imutabilidade da entrada/emissão; validação da finalidade na origem; conservação de alocações e valor; proteção de versão de protocolo e snapshot de tarefa; vínculo imutável de qualidade no fechamento.
 

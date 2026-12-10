@@ -1,3 +1,8 @@
+import { modoDoSitio, possuiSitioComContas } from "./financeiro/lib/modo-financeiro";
+import { erroPrivacidadeFinanceira, PrivacidadeFinanceiraContexto, useCoberturaFinanceira } from "./financeiro/privacidadeFinanceira";
+import { limparCachePendenteContexto } from "./financeiro/cacheCadastroAnimal";
+import { abrirNovoAnimal, contextoRebanhoAtual, validarRetornoRebanho } from "./pecuaria/rebanho/lib/navegacao";
+import "./components/consulta-operacional.css";
 import { usaDesignOperacional } from "./lib/designOperacional";
 import { descartarTrabalhoAtivo, type TipoTrabalhoAtivo } from "./financeiro/descarteTrabalhoAtivo";
 /* Rio Novo — raiz.
@@ -6,9 +11,10 @@ import { descartarTrabalhoAtivo, type TipoTrabalhoAtivo } from "./financeiro/des
  * são mascarados quando o perfil não tem a flag verValores.
  */
 
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { type Tab, type NavTab } from "./components/Shell";
 import { abrirRotaNovaOperacao, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro, isSubrotaFinanceira, isSubrotaRebanho, tabToPath, pathToTab, DEFAULT_TAB, navegarPara, normalizarLocalizacaoPecuaria, normalizarRotaPecuaria, isSubrotaPecuaria } from "./router";
+import { Header } from "./components/Header";
 import { AppSidebar } from "./components/AppSidebar";
 import "./financeiro/financeiro-theme.css";
 import { descartarRascunhoOperacao, descartarRascunhoRelatorioFinanceiro, obterRascunhoOperacao, obterRascunhoRelatorioFinanceiro } from "./financeiro/novo-api";
@@ -19,15 +25,30 @@ import { resumoRascunhoRelatorio } from "./financeiro/lib/rascunho-relatorio";
 import "./pecuaria/pecuaria-theme.css";
 import "./pecuaria/pecuaria-refino.css";
 import "./styles/abas.css";
-import "./styles/identidade-rural.css";
 import "./styles/tabelas-operacionais.css";
 import "./styles/operacional-aprovado.css";
-import { setPropriedadeAtiva, getPropriedadeAtiva } from "./propriedadeScope";
+import "./styles/tabela-padrao.css";
+import "./styles/campo.css";
+import { setPropriedadeAtiva, getPropriedadeAtiva, EVENTO_PEDIR_SITIO, EVENTO_SITIO_TROCADO } from "./propriedadeScope";
+import { EscopoSitioTopo } from "./components/FarmPicker";
+import { AvisoTrocaSitio } from "./components/AvisoTrocaSitio";
+import { EscolhaSitioGravacao } from "./components/EscolhaSitioGravacao";
 import { executarComGuardaNavegacao } from "./navegacaoGuardada";
 import { parseProdutoEstoqueId } from "./router";
 import { CommandPalette } from "./components/CommandPalette";
-import { AssistenteConsulta } from "./components/AssistenteConsulta";
+const PaginaMetas = lazy(() => import("./assistente/PaginaMetas").then(m => ({ default: m.PaginaMetas })));
+const PaginaAssistenteApp = lazy(() => import("./assistente/PaginaAssistenteApp").then(m => ({ default: m.PaginaAssistenteApp })));
+const PaginaIATerrano = lazy(() => import("./assistente/PaginaIATerrano").then(m => ({ default: m.PaginaIATerrano })));
 import { ASSISTENTE_ATIVO } from "./featureFlags";
+import { modoAppAtivo, somenteConsulta } from "./lib/modoApp";
+
+/** Lança quem é dono ou tem a flag; no app do celular ninguém lança. */
+function podeLancarNaSessao(usuario: User): boolean {
+  return !somenteConsulta() && (!!usuario.dono || usuario.flags.includes("lancar"));
+}
+import { iniciarNotificacoes } from "./lib/notificacoesPush";
+import { observarTabelasEmCartoes } from "./lib/tabelasEmCartoes";
+import { AbasApp, TopoApp } from "./components/AppMovel";
 import { Login } from "./components/Login";
 import { DefinirSenha } from "./components/DefinirSenha";
 import { RecuperarSenha } from "./components/RecuperarSenha";
@@ -36,9 +57,10 @@ import { fetchMe, logout } from "./api/auth";
 import { destinoDepoisDoLogin, interpretarRotaAuth, paginaInicialAutorizada, podeAcessarCaminho, podeAcessarTab, urlSigninPara } from "./navegacaoAuth";
 import { ABAS, type User } from "./data/acessos";
 import { temAcessoArea, TODAS_AREAS } from "./lib/areas";
-import { BootSplash, Loader } from "./components/Loading";
+import { BootSplash } from "./components/Loading";
 import { TerranoIntro } from "./components/TerranoIntro";
 import { LimiteCarregamentoArea } from "./components/LimiteCarregamentoArea";
+import { EsqueletoPagina } from "./components/Esqueleto";
 
 // Declarações estáveis: mudar sítio/rota conserva os mesmos contratos de montagem.
 // O shell e os tokens ficam disponíveis enquanto o domínio é baixado.
@@ -69,10 +91,9 @@ const INTRO_SEEN_KEY = "terrano:intro:seen";
 const INTERVALO_MIN_RECARGA_RASCUNHO = 30_000;
 
 // Se a IA legada voltar explicitamente, não sobrepor o novo chat ao composer.
-const ABAS_CHAT = new Set<Tab>(["ia"]);
 
 function deveTocarIntro(tabInicial: Tab): boolean {
-  if (tabInicial !== "dashboard") return false;
+  if (tabInicial !== "dashboard" || modoAppAtivo()) return false;
   if (INTRO_MODE === "always") return true;
   try {
     const store = INTRO_MODE === "session" ? sessionStorage : localStorage;
@@ -108,6 +129,14 @@ function GatedTab({ user, abaLabel }: { user: User; abaLabel: string }) {
 
 
 
+
+/** Grava o sítio ativo na URL do painel administrativo sem criar entrada no histórico. */
+function fixarSitioNaUrlDoPainel(sitio: number | null) {
+  const url = new URL(window.location.href);
+  if (sitio == null) url.searchParams.delete("propriedadeId");
+  else url.searchParams.set("propriedadeId", String(sitio));
+  window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+}
 
 export function App() {
   // Atualiza o parser de rotas públicas após replaceState().
@@ -145,6 +174,7 @@ export function App() {
   );
   const [mobileOpen, setMobileOpen] = useState(false);
   const [buscaAberta, setBuscaAberta] = useState(false);
+  const [modoBusca, setModoBusca] = useState<"tudo" | "animais">("tudo");
   // Colapso manual da sidebar (trilho ícone-only) — persistido entre sessões.
   const [sideColapsada, setSideColapsada] = useState<boolean>(() => {
     try { return localStorage.getItem("side-collapsed") === "1"; } catch { return false; }
@@ -161,16 +191,22 @@ export function App() {
   // consolidado; com 1 sítio o seletor fica quase invisível (só o + discreto).
   const [propAtiva, setPropAtiva] = useState<number | null>(() => {
     const destino = pathToTab(window.location.pathname);
-    const recebeOrigemGerencial = destino != null && ["estoque", "pec-nutricao", "pec-reproducao", "pec-sanidade", "pec-leite", "pec-bezerreiro", "caixinha", "gastos"].includes(destino);
+    const recebeOrigemGerencial = destino != null && ["estoque", "pec-nutricao", "pec-reproducao", "pec-sanidade", "pec-leite", "pec-bezerreiro", "caixinha", "gastos", "balanco", "lancar"].includes(destino);
     if (destino !== "gerencial" && !recebeOrigemGerencial) return getPropriedadeAtiva();
     const raw=new URLSearchParams(window.location.search).get("propriedadeId");
     if(raw && /^\d+$/.test(raw) && Number(raw)>0 && Number(raw)<=2147483647) { setPropriedadeAtiva(Number(raw)); return Number(raw); }
-    if (destino === "gerencial") {
-      setPropriedadeAtiva(null);
-      return null;
-    }
+    // Painel sem sítio na URL (favorito, recarga) mantém o sítio ativo e o grava na URL,
+    // para que o link continue reproduzindo o mesmo escopo.
+    if (destino === "gerencial") fixarSitioNaUrlDoPainel(getPropriedadeAtiva());
     return getPropriedadeAtiva();
   });
+  const [areaMontada, setAreaMontada] = useState(() => ({ sitio: propAtiva, revisao: 0 }));
+  if (areaMontada.sitio !== propAtiva) {
+    // A navegação pode mudar a URL antes de a guarda aceitar a saída do editor.
+    // A área remonta somente em resposta à troca de sítio fora desse editor.
+    const noBuilder = /^\/configuracoes\/pecuaria\/reproducao\/protocolos\/novo\/?$/.test(window.location.pathname);
+    setAreaMontada({ sitio: propAtiva, revisao: areaMontada.revisao + (noBuilder ? 0 : 1) });
+  }
   const trocarPropriedade = (id: number | null) => {
     void executarComGuardaNavegacao(() => {
       if (id !== getPropriedadeAtiva() && /^\/pecuaria\/rebanho\/animais\/?$/.test(window.location.pathname)) {
@@ -184,15 +220,25 @@ export function App() {
         else url.searchParams.set("propriedadeId", String(id));
         window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
       }
+      const mudou = id !== getPropriedadeAtiva();
       setPropriedadeAtiva(id);
       setPropAtiva(id);
+      if (mudou) window.dispatchEvent(new CustomEvent(EVENTO_SITIO_TROCADO, { detail: id }));
       if(tabAtual.current==="gerencial") setDeepLinkFiltros(atual=>{
         const filtros={...(atual?.tab==="gerencial"?atual.filtros:{})};
         if(id==null)delete filtros.propriedadeId;else filtros.propriedadeId=String(id);
         return {tab:"gerencial",filtros};
       });
-    });
+    }, "troca-sitio");
   };
+  // Telas fora da árvore do shell (ex.: aviso "Escolha um sítio") pedem a troca por evento.
+  const trocarPropriedadeRef = useRef(trocarPropriedade);
+  trocarPropriedadeRef.current = trocarPropriedade;
+  useEffect(() => {
+    const ouvir = (e: Event) => trocarPropriedadeRef.current((e as CustomEvent<number | null>).detail ?? null);
+    window.addEventListener(EVENTO_PEDIR_SITIO, ouvir);
+    return () => window.removeEventListener(EVENTO_PEDIR_SITIO, ouvir);
+  }, []);
 
   // Deep-link da IA (chat): filtros aplicados numa tela via query string
   // (ex.: /gastos?status=vencidas). Inicializa da URL no load/reload.
@@ -274,6 +320,7 @@ export function App() {
   const abrirRascunhoAtivo = () => {
     void executarComGuardaNavegacao(() => {
       setDeepLinkFiltros(null);
+      if (rascunhoAtivo.conhecido && !rascunhoAtivo.rascunho && !rascunhoAtivo.recuperacao && !rascunhoAtivo.editando) limparCachePendenteContexto();
       abrirRotaNovaOperacao();
       setTab("lancar");
     });
@@ -304,12 +351,18 @@ export function App() {
     return () => { vivo = false; };
   }, []);
 
-  // atalho global ⌘K / Ctrl+K abre/fecha a command palette (Esc é tratado dentro dela)
+  // atalhos globais: ⌘K / Ctrl+K busca em tudo; ⌘⇧K / Ctrl+Shift+K busca só animais.
+  // Repetir o atalho do modo aberto fecha; o outro atalho troca de modo (Esc é tratado dentro dela).
+  const buscaRef = useRef({ aberta: false, modo: "tudo" as "tudo" | "animais" });
+  buscaRef.current = { aberta: buscaAberta, modo: modoBusca };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key.toLowerCase() === "k" || e.code === "KeyK")) {
         e.preventDefault();
-        setBuscaAberta((v) => !v);
+        const modo = e.shiftKey ? "animais" : "tudo";
+        const atual = buscaRef.current;
+        if (atual.aberta && atual.modo === modo) { setBuscaAberta(false); return; }
+        setModoBusca(modo); setBuscaAberta(true);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -392,16 +445,17 @@ export function App() {
       const t = pathToTab(window.location.pathname);
       const rawSitio = sp.get("propriedadeId");
       const sitioDaUrl = rawSitio && /^\d+$/.test(rawSitio) && Number(rawSitio)>0 && Number(rawSitio)<=2147483647 ? Number(rawSitio) : null;
-      const mudaSitioBezerreiro = t === "pec-bezerreiro" && sitioDaUrl != null && sitioDaUrl !== getPropriedadeAtiva();
+      const destinoComSitio = t === "pec-bezerreiro" || t === "pec-nutricao" || t === "lancar" || t === "balanco";
+      const mudaSitioDoDestino = destinoComSitio && sitioDaUrl != null && sitioDaUrl !== getPropriedadeAtiva();
       const atualizar = () => {
-        if(t === "gerencial" || (t === "pec-bezerreiro" && sitioDaUrl != null)) {
+        if((t === "gerencial" || destinoComSitio) && sitioDaUrl != null) {
           setPropriedadeAtiva(sitioDaUrl);setPropAtiva(sitioDaUrl);
-        }
+        } else if (t === "gerencial") fixarSitioNaUrlDoPainel(getPropriedadeAtiva());
         setTab(t ?? DEFAULT_TAB);
         setLocationRevision((valor) => valor + 1);
         setDeepLinkFiltros(t && [...sp.keys()].length && !isNovaOperacaoFinanceira(window.location.pathname) ? { tab: t, filtros: Object.fromEntries(sp.entries()) } : null);
       };
-      if ((t && t !== tabAtual.current) || mudaSitioBezerreiro) void executarComGuardaNavegacao(atualizar);
+      if ((t && t !== tabAtual.current) || mudaSitioDoDestino) void executarComGuardaNavegacao(atualizar);
       else atualizar();
     };
     window.addEventListener("popstate", onPop);
@@ -453,22 +507,47 @@ export function App() {
   const hasArea = (area: (typeof TODAS_AREAS)[number]) =>
     temAcessoArea(effectiveUser?.areas, area, !!effectiveUser?.dono);
 
+  const [revisaoCobertura, setRevisaoCobertura] = useState(0);
+  const usuarioFinanceiroId = effectiveUser && hasArea("financeiro") ? effectiveUser.id : null;
+  const privacidadeFinanceira = useCoberturaFinanceira(usuarioFinanceiroId, revisaoCobertura);
+  const cobertura = useMemo(() => {
+    if (!privacidadeFinanceira?.modos || privacidadeFinanceira.erro || privacidadeFinanceira.verificando) return null;
+    const modosPorPropriedade = Object.fromEntries(Object.entries(privacidadeFinanceira.modos).filter(([id]) =>
+      (propAtiva == null || Number(id) === propAtiva) && !privacidadeFinanceira.pendentes.includes(Number(id)),
+    ));
+    return { modosPorPropriedade };
+  }, [privacidadeFinanceira, propAtiva]);
+  const mostraContas = !!cobertura && possuiSitioComContas(cobertura, propAtiva);
+  const mostraBalanco = !!usuario && podeAcessarTab(usuario, "balanco") && !!cobertura && modoDoSitio(cobertura, propAtiva) === "GASTOS";
+  const canAccessTab = (id: Tab): boolean => !!usuario && podeAcessarTab(usuario, id);
+  const tabDisponivel = (id: Tab): boolean => canAccessTab(id) && (id !== "caixinha" || mostraContas) && (id !== "balanco" || mostraBalanco);
+
+  const caminhoDisponivel = (caminho: string): boolean => {
+    const destino = pathToTab(new URL(caminho, window.location.origin).pathname);
+    return !!usuario && !!destino && tabDisponivel(destino) && podeAcessarCaminho(usuario, caminho);
+  };
+
   // Abas visíveis do grupo Financeiro (sem "rebanho" e sem "acessos" — Acessos
-  // mora no rodapé da sidebar, renderizado via isAdmin pelo AppSidebar).
+  // tem entrada na área de Configurações e no menu autorizado do cabeçalho).
   const visibleTabs = useMemo<NavTab[]>(() => {
     if (!effectiveUser || !hasArea("financeiro")) return [];
-    return ABAS.filter((a) => effectiveUser.abas.includes(a.id)).map((a) => ({
-      id: a.id as Tab,
-      label: a.label,
-    }));
-  }, [effectiveUser]);
-
-  const canAccessTab = (id: Tab): boolean => !!usuario && podeAcessarTab(usuario, id);
+    return ABAS.flatMap((aba): NavTab[] => {
+      if (aba.id === "caixinha" && mostraBalanco) return [{ id: "balanco", label: "Balanço" }];
+      if (!effectiveUser.abas.includes(aba.id) || (aba.id === "caixinha" && !mostraContas)) return [];
+      return [{ id: aba.id as Tab, label: aba.label }];
+    });
+  }, [effectiveUser, mostraContas, mostraBalanco]);
 
   // URL direta, histórico e deep links também respeitam a mesma matriz da sidebar.
   useEffect(() => {
     if (!usuario || podeAcessarCaminho(usuario, window.location.pathname)) return;
-    setTab(pathToTab(paginaInicialAutorizada(usuario)) ?? DEFAULT_TAB);
+    // Troca a URL junto com a aba: só a aba deixava a tela presa no aviso de acesso
+    // quando a aba de destino já era a atual.
+    const destino = paginaInicialAutorizada(usuario);
+    window.history.replaceState(null, "", destino);
+    setDeepLinkFiltros(null);
+    setTab(pathToTab(destino) ?? DEFAULT_TAB);
+    setLocationRevision((valor) => valor + 1);
   }, [usuario, tab, locationRevision]);
 
   // Rascunho de operação do usuário no sítio ativo, oferecido como "Trabalho
@@ -478,7 +557,7 @@ export function App() {
   const rascunhoAtivo = useRascunhoAtivo();
   const rascunhoRelatorioAtivo = useRascunhoRelatorioAtivo();
   const podeVerValores = !!effectiveUser?.dono || !!effectiveUser?.flags.includes("verValores");
-  const podeVerRascunho = podeVerValores && (!!effectiveUser?.dono || !!effectiveUser?.flags.includes("lancar")) && visibleTabs.some((t) => t.id === "lancar");
+  const podeVerRascunho = podeVerValores && (!!effectiveUser && podeLancarNaSessao(effectiveUser)) && visibleTabs.some((t) => t.id === "lancar");
   const podeVerRascunhoRelatorio = podeVerValores && visibleTabs.some((t) => t.id === "relatorio") && (!!effectiveUser?.dono || !!effectiveUser?.flags.includes("exportar"));
   const usuarioId = usuario?.id ?? null;
   useEffect(() => {
@@ -530,6 +609,18 @@ export function App() {
 
   const canSee = (id: Tab) => visibleTabs.some((t) => t.id === id);
 
+  // App do celular: as tabelas do conteúdo viram cartões (ver lib/tabelasEmCartoes.ts).
+  const sessaoUsuarioId = token && usuario ? usuario.id : null;
+  useEffect(() => {
+    if (!modoAppAtivo() || sessaoUsuarioId == null) return;
+    const main = document.getElementById("main-content");
+    return main ? observarTabelasEmCartoes(main) : undefined;
+  }, [sessaoUsuarioId]);
+  useEffect(() => {
+    if (!modoAppAtivo() || sessaoUsuarioId == null) return;
+    return iniciarNotificacoes();
+  }, [sessaoUsuarioId]);
+
   if (authRoute?.kind === "invite" || authRoute?.kind === "reset-password") {
     return (
       <DefinirSenha
@@ -552,30 +643,43 @@ export function App() {
     return <Login onEntrar={(novoToken, u) => entrar(novoToken, u)} />;
   }
 
+  const abrirFonteAssistente = (caminho: string, sitio: number | null) => { void executarComGuardaNavegacao(() => {
+    if (!podeAcessarCaminho(usuario, caminho)) return;
+    const destino = new URL(caminho, window.location.origin);
+    const id = Number(destino.searchParams.get("propriedadeId"));
+    const escopo = Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : sitio;
+    setPropriedadeAtiva(escopo); setPropAtiva(escopo); setDeepLinkFiltros(null); navegarPara(caminho);
+  }); };
   const conteudo = !podeAcessarCaminho(usuario, window.location.pathname)
     ? <GatedTab user={effectiveUser} abaLabel="esta área" />
+    : tab === "metas"
+    ? <PaginaMetas propriedadeId={propAtiva} onAbrirFonte={abrirFonteAssistente} />
+    : tab === "assistente" && modoAppAtivo()
+    ? <PaginaAssistenteApp propriedadeId={propAtiva} onAbrirFonte={abrirFonteAssistente} />
+    : tab === "assistente"
+    ? <PaginaIATerrano propriedadeId={propAtiva} onAbrirFonte={abrirFonteAssistente} />
     : tab === "pec-rebanho" || tab === "pec-alertas"
-    ? <RebanhoContent podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} />
+    ? <RebanhoContent podeLancar={podeLancarNaSessao(effectiveUser)} />
     : tab === "pec-sanidade"
-    ? <Sanidade podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} />
+    ? <Sanidade podeLancar={podeLancarNaSessao(effectiveUser)} />
     : tab === "pec-reproducao"
-    ? <Reproducao podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} />
+    ? <Reproducao onSelecionarSitio={trocarPropriedade} podeLancar={podeLancarNaSessao(effectiveUser)} />
     : tab === "pec-relatorios"
-    ? <RelatoriosPecuaria podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} podeFinanceiro={!!effectiveUser.dono || ((effectiveUser.areas ?? []).includes("financeiro") && effectiveUser.flags.includes("verValores"))} podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} />
+    ? <RelatoriosPecuaria podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} podeFinanceiro={!!effectiveUser.dono || ((effectiveUser.areas ?? []).includes("financeiro") && effectiveUser.flags.includes("verValores"))} podeLancar={podeLancarNaSessao(effectiveUser)} />
     : tab === "pec-visitas"
-    ? <Visitas podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} />
+    ? <Visitas podeLancar={podeLancarNaSessao(effectiveUser)} />
     : tab === "pec-nutricao"
-    ? <Nutricao podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} />
+    ? <Nutricao podeLancar={podeLancarNaSessao(effectiveUser)} />
     : tab === "pec-bezerreiro"
-    ? <BezerreiroModulo key={propAtiva ?? "consolidado"} podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} />
+    ? <BezerreiroModulo key={propAtiva ?? "consolidado"} onSelecionarSitio={trocarPropriedade} podeLancar={podeLancarNaSessao(effectiveUser)} />
     : tab === "pec-leite"
-    ? <LeiteModulo onSelecionarSitio={trocarPropriedade} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} key={propAtiva ?? "consolidado"} podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} podeFinanceiro={!!effectiveUser.dono || ((effectiveUser.areas ?? []).includes("financeiro") && effectiveUser.flags.includes("verValores"))} />
+    ? <LeiteModulo onSelecionarSitio={trocarPropriedade} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} key={propAtiva ?? "consolidado"} podeLancar={podeLancarNaSessao(effectiveUser)} podeFinanceiro={!!effectiveUser.dono || ((effectiveUser.areas ?? []).includes("financeiro") && effectiveUser.flags.includes("verValores"))} />
     : tab === "gerencial"
     ? <PainelGerencial locationRevision={locationRevision} propriedadeId={propAtiva} onPeriodo={periodo=>setDeepLinkFiltros({tab:"gerencial",filtros:{...periodo,...(propAtiva==null?{}:{propriedadeId:String(propAtiva)})}})}/>
     : tab === "estoque"
     ? (parseProdutoEstoqueId(window.location.pathname) ? <ProdutoEstoqueDetalhe key={window.location.pathname} produtoId={parseProdutoEstoqueId(window.location.pathname)!} onSelecionarSitio={trocarPropriedade} /> : <EstoqueContent />)
-    : (["dashboard", "gastos", "lancar", "caixinha", "cadastros", "plano", "relatorio"] as Tab[]).includes(tab)
-    ? <FinanceiroContent tab={tab} onNav={navegarTab} podeVerValores={podeVerValores} podeEditarCadastros={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} />
+    : (["dashboard", "gastos", "lancar", "caixinha", "balanco", "cadastros", "plano", "relatorio"] as Tab[]).includes(tab)
+    ? <FinanceiroContent tab={tab} onNav={navegarTab} mostraContas={mostraContas} cobertura={cobertura} mostraBalanco={mostraBalanco} propriedadeId={propAtiva} erroCobertura={erroPrivacidadeFinanceira(privacidadeFinanceira, propAtiva)} recarregarCobertura={() => setRevisaoCobertura(v => v + 1)} podeAbrirOperacao={canAccessTab("lancar")} podeConfigurarModo={isAdmin} podeVerValores={podeVerValores} podeEditarCadastros={podeLancarNaSessao(effectiveUser)} podeLancar={podeLancarNaSessao(effectiveUser)} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} />
     : (
       <>
         {ASSISTENTE_ATIVO && tab === "ia" && (canSee("ia") ? <IA /> : <GatedTab user={effectiveUser} abaLabel="IA" />)}
@@ -587,7 +691,7 @@ export function App() {
             isAdmin={isAdmin}
             podeCategorias={canSee("plano")}
             podePecuaria={canAccessTab("pec-rebanho")}
-            podeLancarPecuaria={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")}
+            podeLancarPecuaria={podeLancarNaSessao(effectiveUser)}
             podeGerenciarAlertas={!!effectiveUser.dono || (effectiveUser.flags.includes("lancar") && effectiveUser.abas.includes("cadastros"))}
           />
         )}
@@ -607,24 +711,32 @@ export function App() {
           }}
         />
       )}
+    <Fragment key={usuario.id}>
+    <PrivacidadeFinanceiraContexto.Provider value={privacidadeFinanceira}>
     <div className={"app" + (sideColapsada ? " side-collapsed" : "")}>
       <a className="skip-link" href="#main-content">Ir para o conteúdo</a>
+      {modoAppAtivo() ? (
+        <TopoApp
+          user={effectiveUser}
+          propAtiva={propAtiva}
+          onTrocarProp={trocarPropriedade}
+          onAbrirBusca={() => { setModoBusca("tudo"); setBuscaAberta(true); }}
+          onSair={onSair}
+        />
+      ) : <>
       <AppSidebar
         current={tab}
         onNav={navegarTab}
         financeiro={visibleTabs}
-        isAdmin={isAdmin}
-        areas={effectiveUser.areas ?? [...TODAS_AREAS]}
+        isAdmin={isAdmin && !modoAppAtivo()}
+        areas={modoAppAtivo() ? ["financeiro"] : effectiveUser.areas ?? [...TODAS_AREAS]}
+        modoApp={modoAppAtivo()}
         mobileOpen={mobileOpen}
         onMobileToggle={setMobileOpen}
-        onAbrirBusca={() => setBuscaAberta(true)}
         propAtiva={propAtiva}
         onTrocarProp={trocarPropriedade}
-        user={effectiveUser}
         colapsada={sideColapsada}
         onToggleColapsar={toggleSidebar}
-        onAcessos={() => navegarTab("acessos")}
-        onSair={onSair}
         // O atalho só aparece depois de se saber se há rascunho, para o "+" não
         // piscar antes de o rascunho existente carregar.
         trabalhoAtivo={podeVerRascunho && (rascunhoAtivo.conhecido || !!rascunhoAtivo.recuperacao)
@@ -634,36 +746,53 @@ export function App() {
           ? { resumo: resumoRascunhoRelatorioAtivo, ativo: rascunhoRelatorioAtivo.editando, onAbrir: abrirRascunhoRelatorioAtivo, onExcluir: () => excluirTrabalho("relatorio") }
           : null}
       />
+      <Header
+        user={effectiveUser}
+        mobileOpen={mobileOpen}
+        onMobileToggle={setMobileOpen}
+        onAbrirBusca={() => { setModoBusca("tudo"); setBuscaAberta(true); }}
+        onBuscarAnimal={podeAcessarCaminho(usuario, "/pecuaria/rebanho/animais") ? () => { setModoBusca("animais"); setBuscaAberta(true); } : undefined}
+        onAcessos={!modoAppAtivo() && (effectiveUser.dono || effectiveUser.flags.includes("gerenciarAcessos")) ? () => navegarTab("acessos") : undefined}
+        onSair={onSair}
+        escopoSitio={<EscopoSitioTopo propAtiva={propAtiva} onTrocarProp={trocarPropriedade} onGerenciar={isAdmin && !modoAppAtivo() ? () => navegarTab("sitios") : undefined}
+          global={tab === "sitios" || tab === "acessos" || tab === "plano" || (tab === "config" && !window.location.pathname.startsWith("/configuracoes/pecuaria"))} />}
+      />
+      </>}
       <main id="main-content" className="app-main" {...(mobileOpen ? { inert: "" } : {})}>
-        <div key={propAtiva ?? "all"} data-design-operacional={usaDesignOperacional(tab, window.location.pathname) ? "" : undefined} className={tab.startsWith("pec-") || window.location.pathname.startsWith("/configuracoes/pecuaria") ? "pecuaria-content" : tab === "estoque" ? "estoque-content" : "cooperativa-content"} style={{ display: "contents" }}>
-          <LimiteCarregamentoArea contexto={`${tab}:${propAtiva ?? "all"}`}><Suspense fallback={<div className="shell-wide pagina-financeira"><Loader label="Carregando área…" /></div>}>{conteudo}</Suspense></LimiteCarregamentoArea>
+        <div key={areaMontada.revisao} data-design-operacional={usaDesignOperacional(tab, window.location.pathname) ? "" : undefined} className={tab.startsWith("pec-") || window.location.pathname.startsWith("/configuracoes/pecuaria") ? "pecuaria-content" : tab === "estoque" ? "estoque-content" : "cooperativa-content"} style={{ display: "contents" }}>
+          <LimiteCarregamentoArea contexto={`${tab}:${propAtiva ?? "all"}`}><Suspense fallback={<div className="shell-wide pagina-financeira"><EsqueletoPagina label="Carregando área" /></div>}>{conteudo}</Suspense></LimiteCarregamentoArea>
         </div>
       </main>
+      <AvisoTrocaSitio />
+      <EscolhaSitioGravacao />
+      {modoAppAtivo() && <AbasApp atual={tab} podeVer={tabDisponivel} onNav={navegarTab} />}
       <CommandPalette
         key={`busca:${usuario.id}:${propAtiva ?? "all"}`}
-        escopo={propAtiva == null ? "Consolidado · Todos os sítios" : "Sítio selecionado"}
-        podeLancar={!!effectiveUser.dono || effectiveUser.flags.includes("lancar")}
+        escopo={propAtiva == null ? "Todos os sítios" : "Sítio selecionado"}
+        propriedadeId={propAtiva}
+        podeLancar={podeLancarNaSessao(effectiveUser)}
         podeVerValores={podeVerValores}
-        podeVerCaminho={(caminho) => podeAcessarCaminho(usuario, caminho)}
+        podeVerCaminho={caminhoDisponivel}
         aberto={buscaAberta}
+        modo={modoBusca}
         onFechar={() => setBuscaAberta(false)}
         onNav={(t, _entidadeId, caminho) => {
           if (!caminho) { navegarTab(t); return; }
           void executarComGuardaNavegacao(() => {
-            if (!podeAcessarCaminho(usuario, caminho)) return;
+            if (!caminhoDisponivel(caminho)) return;
             const destino = new URL(caminho, window.location.origin);
             const sitio = Number(destino.searchParams.get("propriedadeId"));
             if (Number.isInteger(sitio) && sitio > 0 && sitio <= 2147483647) { setPropriedadeAtiva(sitio); setPropAtiva(sitio); }
             setDeepLinkFiltros(null);
-            navegarPara(caminho);
+            if (caminho === "/pecuaria/rebanho/animais/novo" && validarRetornoRebanho(contextoRebanhoAtual())) abrirNovoAnimal();
+            else navegarPara(caminho);
           });
         }}
-        podeVer={(t) => {
-          return canAccessTab(t);
-        }}
+        podeVer={tabDisponivel}
       />
-      {!ABAS_CHAT.has(tab) && <AssistenteConsulta key={`${token}:${usuario.id}:${propAtiva ?? "all"}:${JSON.stringify([usuario.areas, usuario.abas, usuario.flags, usuario.dono])}`} />}
     </div>
+    </PrivacidadeFinanceiraContexto.Provider>
+    </Fragment>
     </>
   );
 }

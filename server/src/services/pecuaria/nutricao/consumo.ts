@@ -2,17 +2,16 @@ import { paginaConsumoAnimal, apresentarConsumoDiario } from "./mensal.animal.js
 import { env } from "../../../env.js";
 import crypto from "node:crypto";
 import { operacaoIdempotenteTx } from "../reproducao/operacoes.js";
-import { baixarLeiteNutricionalTx, consultarFornecimentosNutricionaisTx, estornarLeiteNutricionalTx, ingredienteLeiteProducaoTx, previaLeiteNutricionalTx, registrarFornecimentoNutricionalTx } from "../leite/nutricao.js";
+import { baixarLeiteNutricionalTx, consultarFornecimentosNutricionaisTx, estornarLeiteNutricionalTx, mapearIngredientesLeiteTx, previaLeiteNutricionalTx, registrarFornecimentoNutricionalTx } from "../leite/nutricao.js";
 import { Prisma, UnidadeMedida } from "@prisma/client";
 import { prisma } from "../../../db.js";
-import { RebanhoError, auditar, travarAnimais } from "../rebanho/regras.js";
+import { RebanhoError, auditar, hojeFazendaDate, travarAnimais } from "../rebanho/regras.js";
 import { calcularAnimalDias } from "./animalDias.calc.js";
-import { obterBaseCusto, statusSaldoEstoque, estornarMovimentoTx } from "../../estoque/estoque.js";
-import { valorSaidaDaBase } from "../../estoque/estoque.calc.js";
-import { planejarSaidaTx, registrarSaidaValorizadaTx, travarValorizacaoTx } from "../../estoque/valorizacao.js";
+import { estornarMovimentoTx } from "../../estoque/estoque.js";
+import { obterSaldo } from "../consumo.js";
+import { planejarSaidaTx, previaRetroatividadeTx, registrarSaidaValorizadaTx, travarValorizacaoTx } from "../../estoque/valorizacao.js";
 import { prepararPartidasTx, type SelecaoPartida } from "../../estoque/partidas.js";
 import { exigirPeriodoAberto } from "../../financeiro/regras.js";
-import { propriedadePrincipalId } from "../../propriedade.js";
 import { converterQuantidade } from "../../estoque/unidades.js";
 import { calcularAtribuicao } from "./atribuicao.calc.js";
 import type { PaginaNutricao } from "./schemas.js";
@@ -54,18 +53,18 @@ async function contexto(tx: Prisma.TransactionClient, input: Pick<FechamentoInpu
 async function previaConsumoTx(tx: Prisma.TransactionClient, input: Omit<FechamentoInput, "itens">) {
     const c = await contexto(tx, input);
     const animais = await tx.animal.findMany({ where: { id: { in: c.participacao.participacoes.map((p) => p.animalId) } }, select: { id: true, brinco: true, nome: true } });
+    const ingredientesLeite = await mapearIngredientesLeiteTx(tx, c.itens.filter(i => i.unidade === "L").map(i => i.produtoId), input.propriedadeId);
     const itens = await Promise.all(c.itens.map(async (i) => {
       let materiaSecaKg: string | null = null;
       const unidade = Object.values(UnidadeMedida).find((u) => u === i.unidade);
       if (unidade && i.materiaSecaPercentual != null) try { materiaSecaKg = converterQuantidade(i.quantidadePrevista, unidade, "KG").mul(i.materiaSecaPercentual).div(100).toString(); } catch { /* Volume sem densidade não é convertido em massa. */ }
-      let custoPrevisto: string | null = null;
-      if (!i.rastrearPartidas && i.quantidadePrevista.gt(0)) {
+      const leite = i.unidade === "L" ? await previaLeiteNutricionalTx(tx, i.produtoId, input.propriedadeId, c.fim, i.quantidadePrevista, ingredientesLeite.get(i.produtoId) ?? null) : null;
+      let custoPrevisto = leite?.custoPrevisto ?? null;
+      if (!leite && !i.rastrearPartidas && i.quantidadePrevista.gt(0)) {
         try { custoPrevisto = (await planejarSaidaTx(tx, { produtoId: i.produtoId, propriedadeId: input.propriedadeId, data: c.fim, quantidade: i.quantidadePrevista })).valorTotal.toString(); }
         catch (e) { if (!(e instanceof Error) || !["ValorizacaoError","FinanceiroError"].includes(e.constructor.name)) throw e; }
       }
-      const leite = i.unidade === "L" ? await previaLeiteNutricionalTx(tx, i.produtoId, input.propriedadeId, c.fim, i.quantidadePrevista) : null;
-      if (leite) custoPrevisto = leite.custoPrevisto;
-      return { ...i, leite, quantidadeCabecaDia: i.quantidadeCabecaDia.toString(), quantidadePrevista: i.quantidadePrevista.toString(), materiaSecaPercentual: i.materiaSecaPercentual?.toString() ?? null, materiaSecaKg, saldo: leite?.quantidadeDisponivelLitros ?? (await saldoProduto(tx, i.produtoId, input.propriedadeId)).toString(), custoPrevisto };
+      return { ...i, leite, quantidadeCabecaDia: i.quantidadeCabecaDia.toString(), quantidadePrevista: i.quantidadePrevista.toString(), materiaSecaPercentual: i.materiaSecaPercentual?.toString() ?? null, materiaSecaKg, saldo: leite?.quantidadeDisponivelLitros ?? (await obterSaldo(tx, i.produtoId, input.propriedadeId)).toString(), custoPrevisto };
     }));
     const ofertasBezerreiro = await ofertasSobrepostasTx(tx, input.propriedadeId, c.inicio, c.fim, c.localizacoes);
     return { ofertasBezerreiro, orientacaoLeiteBezerreiro: ofertasBezerreiro.length ? "Há ofertas de leite já registradas para animais neste período. Concilie esses fatos; confirme zero justificado na parcela leiteira e mantenha os demais ingredientes. Novo consumo adicional deve ser registrado explicitamente no Bezerreiro." : null, loteId: c.lote.id, vigenciaId: c.vigencia.id, dieta: { nome: c.vigencia.dieta.nome, versao: c.vigencia.dieta.versao },
@@ -78,18 +77,17 @@ export async function previaConsumo(input: Omit<FechamentoInput, "itens">) {
   return prisma.$transaction((tx) => previaConsumoTx(tx, input));
 }
 
-async function saldoProduto(tx: Prisma.TransactionClient, produtoId: string, propriedadeId: number) {
-  const principal = await propriedadePrincipalId();
-  const movimentos = await tx.movimentoEstoque.findMany({ where: { produtoId, status: statusSaldoEstoque,
-    ...(propriedadeId === principal ? { OR: [{ propriedadeId }, { propriedadeId: null }] } : { propriedadeId }) }, select: { tipo: true, quantidade: true } });
-  return movimentos.reduce((saldo, m) => m.tipo === "SAIDA" ? saldo.minus(m.quantidade) : saldo.plus(m.quantidade), decimal(0));
+/** Lote com dieta de leite produzido na fazenda no período: fecha por período mesmo depois de adotar o diário ou mensal. */
+async function dietaComLeiteProprioTx(tx: Prisma.TransactionClient, loteId: string, propriedadeId: number, inicio: Date, fim: Date) {
+  const vigencias = await tx.vigenciaDietaLote.findMany({ where: { loteId, desde: { lte: fim }, OR: [{ ate: null }, { ate: { gt: inicio } }] }, select: { dieta: { select: { itens: { select: { produtoId: true, unidade: true } } } } } });
+  const produtos = vigencias.flatMap(v => v.dieta.itens.filter(i => i.unidade === "L").map(i => i.produtoId));
+  return (await mapearIngredientesLeiteTx(tx, produtos, propriedadeId)).size > 0;
 }
-
 export async function confirmarConsumoTx(tx: Prisma.TransactionClient, input: FechamentoInput, usuarioId: number | null) {
     // Mesma ordem de locks das ofertas e dos estornos.
     await travarAlimentacaoLeiteTx(tx, input.propriedadeId);
     // Leitura serializável do histórico, dentro da mesma transação da baixa.
-    if (env.NUTRICAO_MENSAL_ENABLED && await tx.configuracaoNutricao.findFirst({where:{propriedadeId:input.propriedadeId,desde:{lte:dia(input.fim)},OR:[{loteId:null},{loteId:input.loteId}]}})) throw new RebanhoError("CONFLITO", "Este período usa consumo diário; consulte o fechamento mensal");
+    if (env.NUTRICAO_MENSAL_ENABLED && await tx.configuracaoNutricao.findFirst({where:{propriedadeId:input.propriedadeId,desde:{lte:dia(input.fim)},OR:[{loteId:null},{loteId:input.loteId}]}}) && !await dietaComLeiteProprioTx(tx, input.loteId, input.propriedadeId, dia(input.inicio), dia(input.fim))) throw new RebanhoError("CONFLITO", "Este período usa consumo diário; consulte o fechamento mensal");
     const c = await contexto(tx, input);
     await travarAnimais(tx, c.participacao.participacoes.map((p) => p.animalId));
     const produtosLeite = await tx.entradaProducaoLeite.findMany({ where: { status: "CONFIRMADA", movimento: { propriedadeId: input.propriedadeId } }, select: { movimento: { select: { produtoId: true } } } });
@@ -99,12 +97,13 @@ export async function confirmarConsumoTx(tx: Prisma.TransactionClient, input: Fe
     if (input.itens.length !== c.itens.length || new Set(input.itens.map((i) => i.produtoId)).size !== input.itens.length) {
       throw new RebanhoError("VALIDACAO", "Confirme todos os ingredientes da dieta uma vez cada", "itens");
     }
+    const ingredientesLeite = await mapearIngredientesLeiteTx(tx, c.itens.filter(i => i.unidade === "L").map(i => i.produtoId), input.propriedadeId);
     const sobreposicoes = await ofertasSobrepostasTx(tx, input.propriedadeId, c.inicio, c.fim, c.localizacoes);
     // Recusar antes de criar qualquer fato: zero justificado permite fechar os outros ingredientes.
     if (sobreposicoes.length) for (const previsto of c.itens) {
       const informado = input.itens.find(i => i.produtoId === previsto.produtoId);
       const quantidade = informado?.quantidadeConfirmada == null ? previsto.quantidadePrevista : decimal(informado.quantidadeConfirmada);
-      if (quantidade.gt(0) && previsto.unidade === "L" && await ingredienteLeiteProducaoTx(tx, previsto.produtoId, input.propriedadeId)) {
+      if (quantidade.gt(0) && ingredientesLeite.has(previsto.produtoId)) {
         throw new RebanhoError("CONFLITO", `Há leite fornecido pelo Bezerreiro neste período (${[...new Set(sobreposicoes.map(o => o.data))].join(', ')}). Concilie as ofertas: informe zero justificado para o leite no fechamento e confirme os demais ingredientes. Registre novo consumo adicional explicitamente no Bezerreiro.`);
       }
     }
@@ -125,7 +124,7 @@ export async function confirmarConsumoTx(tx: Prisma.TransactionClient, input: Fe
       if (informado.modoEstoque === "SEM_BAIXA_JUSTIFICADA" && !informado.justificativaSemBaixa?.trim()) {
         throw new RebanhoError("VALIDACAO", "Explique por que não houve baixa de estoque", "justificativaSemBaixa");
       }
-      const leiteProducao = previsto.unidade === "L" && await ingredienteLeiteProducaoTx(tx, previsto.produtoId, input.propriedadeId);
+      const leiteProducao = ingredientesLeite.has(previsto.produtoId);
       if (leiteProducao && !input.chave) throw new RebanhoError("VALIDACAO", "A confirmação leiteira exige chave idempotente");
       if (!leiteProducao && informado.origensLeite) throw new RebanhoError("VALIDACAO", "Origens de leite só se aplicam ao ingrediente com produção V5 comprovada");
       let leiteBaixado: Awaited<ReturnType<typeof baixarLeiteNutricionalTx>> | null = null;
@@ -138,7 +137,7 @@ export async function confirmarConsumoTx(tx: Prisma.TransactionClient, input: Fe
         situacaoCusto = leiteBaixado.custoProducao == null ? "NAO_APURADO" : "CONHECIDO";
       } else if (informado.modoEstoque === "BAIXA_ESTOQUE" && quantidade.gt(0)) {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pec-produto:${input.propriedadeId}:${previsto.produtoId}`}))`;
-        if ((await saldoProduto(tx, previsto.produtoId, input.propriedadeId)).lt(quantidade)) {
+        if ((await obterSaldo(tx, previsto.produtoId, input.propriedadeId)).lt(quantidade)) {
           throw new RebanhoError("CONFLITO", `Saldo insuficiente para ${previsto.nome}`);
         }
         const distribuicao = await prepararPartidasTx(tx, { produtoId: previsto.produtoId, rastrearPartidas: previsto.rastrearPartidas,
@@ -148,7 +147,7 @@ export async function confirmarConsumoTx(tx: Prisma.TransactionClient, input: Fe
         const mov = await tx.movimentoEstoque.create({ data: { produtoId: previsto.produtoId, propriedadeId: input.propriedadeId,
           tipo: "SAIDA", origem: "NUTRICAO", data: c.fim, quantidade,
           custoUnitario: valores.custoUnitario, valorTotal: valores.valorTotal, centroCustoId: c.centroCustoId,
-          criadoPorId: usuarioId, observacao: `Consumo do lote ${c.lote.nome}: ${input.inicio} a ${input.fim}`,
+          criadoPorId: usuarioId, observacao: `Consumo do lote ${c.lote.nome}: ${input.inicio.split("-").reverse().join("/")} a ${input.fim.split("-").reverse().join("/")}`,
           ...(distribuicao.length ? { alocacaoPartidaEstoques: { create: distribuicao.map((p) => ({ partidaId: p.partidaId, quantidade: p.quantidade })) } } : {}),
         } });
         await registrarSaidaValorizadaTx(tx, mov.id, plano);
@@ -304,6 +303,11 @@ export async function consumoAnimal(animalId: string, propriedadeId: number | nu
   })) };
 }
 
+/** Último dia fechado (fechamentos confirmados) de cada lote do escopo, numa consulta só. */
+export async function ultimosFechamentos(propriedadeId: number | null) {
+  const grupos = await prisma.fechamentoConsumo.groupBy({ by: ["loteId"], where: { status: "CONFIRMADO", ...(propriedadeId == null ? {} : { propriedadeId }) }, _max: { fim: true } });
+  return Object.fromEntries(grupos.map(g => [g.loteId, g._max.fim?.toISOString().slice(0, 10) ?? null]));
+}
 export async function estornarFechamento(id: string, propriedadeId: number, motivo: string, usuarioId: number | null) {
   return transacaoPecuaria(async (tx) => {
     await travarAlimentacaoLeiteTx(tx, propriedadeId);
@@ -318,7 +322,11 @@ export async function estornarFechamento(id: string, propriedadeId: number, moti
     await travarValorizacaoTx(tx, [...new Set([...fechamento.itens.map(i => i.produtoId), ...produtosLeite.map(e => e.movimento.produtoId)])].sort());
     for (const item of fechamento.itens) {
       await estornarLeiteNutricionalTx(tx, item.id, propriedadeId, usuarioId, motivo);
-      if (item.movimentoEstoqueId) await estornarMovimentoTx(tx, item.movimentoEstoqueId, { propriedadeId, data: fechamento.fim, usuarioId, observacao: motivo });
+      if (!item.movimentoEstoqueId) continue;
+      // Devolve na data do fechamento; se o produto já se movimentou depois, devolve hoje,
+      // sem reescrever o custo das movimentações seguintes.
+      const naData = await previaRetroatividadeTx(tx, item.produtoId, propriedadeId, fechamento.fim, item.movimentoEstoqueId);
+      await estornarMovimentoTx(tx, item.movimentoEstoqueId, { propriedadeId, data: naData.permitido ? fechamento.fim : hojeFazendaDate(), usuarioId, observacao: motivo });
     }
     const salvo = await tx.fechamentoConsumo.update({ where: { id }, data: { status: "ESTORNADO", motivoEstorno: motivo, estornadoEm: new Date() } });
     await auditar(tx, { entidade: "FechamentoConsumo", entidadeId: id, propriedadeId, acao: "ESTORNO", usuarioId,

@@ -23,7 +23,14 @@ export class FinanceiroError extends Error {
 /** Traduz violação de unicidade do Prisma (P2002) em FinanceiroError CONFLITO apontando o campo. Relança o resto. */
 export function traduzirConflitoUnico(erro: unknown, mensagens: Record<string, string>): never {
   if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === "P2002") {
-    const alvos = (erro.meta?.target as string[] | undefined) ?? [];
+    const objeto = (valor: unknown): Record<string, unknown> | undefined =>
+      typeof valor === "object" && valor !== null ? valor as Record<string, unknown> : undefined;
+    // O adapter PostgreSQL informa os campos na causa, sem meta.target.
+    const causa = objeto(objeto(erro.meta?.driverAdapterError)?.cause);
+    const camposAdapter = causa?.kind === "UniqueConstraintViolation"
+      ? objeto(causa.constraint)?.fields : undefined;
+    const alvos = [erro.meta?.target, camposAdapter].flatMap((campos) =>
+      Array.isArray(campos) ? campos.filter((campo): campo is string => typeof campo === "string") : []);
     for (const [campo, mensagem] of Object.entries(mensagens)) {
       if (alvos.includes(campo)) throw new FinanceiroError("CONFLITO", mensagem, campo);
     }
@@ -32,6 +39,23 @@ export function traduzirConflitoUnico(erro: unknown, mensagens: Record<string, s
 }
 
 export const dinheiro = (valor: Prisma.Decimal.Value) => new Prisma.Decimal(valor).toDecimalPlaces(2);
+
+export function valoresCompromisso<T extends {
+  status: string;
+  valorOriginal: Prisma.Decimal;
+  liquidacoes: { valor: Prisma.Decimal; transacao: { status: string } }[];
+}>(compromisso: T) {
+  const valorLiquidado = compromisso.liquidacoes
+    .filter((item) => item.transacao.status === "CONFIRMADA")
+    .reduce((soma, item) => soma.plus(item.valor), new Prisma.Decimal(0));
+  const saldoPendente = compromisso.valorOriginal.minus(valorLiquidado);
+  return { ...compromisso, valorLiquidado, saldoPendente, saldoExigivel: compromisso.status === "CANCELADO" ? new Prisma.Decimal(0) : saldoPendente };
+}
+
+export function valorEmCentavos(valor: Prisma.Decimal.Value) {
+  const exato = new Prisma.Decimal(valor);
+  return exato.isFinite() && exato.equals(dinheiro(exato));
+}
 
 export function exigirPositivo(valor: Prisma.Decimal.Value, campo = "valor") {
   const decimal = dinheiro(valor);

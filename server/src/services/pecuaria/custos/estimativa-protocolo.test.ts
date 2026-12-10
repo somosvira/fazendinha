@@ -9,7 +9,7 @@ vi.mock("../../estoque/valorizacao.js", () => ({ saldosBasesTx: vi.fn() }));
 afterEach(()=>vi.restoreAllMocks());
 const instante = new Date("2026-10-20T00:00:00Z");
 const baseValorizada = {
-  id: "base", produtoId: "produto", propriedadeId: 1, partidaId: null, baseOrigemId: null, origemMovimentoId: null,
+  id: "base", produtoId: "produto", propriedadeId: 1, estoqueUnico: false, partidaId: null, baseOrigemId: null, origemMovimentoId: null,
   metodo: "FIFO_AQUISICAO_V1", disponivelDesde: instante, corteAbertura: instante, ordem: 1,
   quantidadeAbertura: new Prisma.Decimal(2), valorAbertura: new Prisma.Decimal(8), aberturaDocumentada: { referencia: "Inventário da fixture" },
   criadoEm: instante, parcelas: [], quantidade: new Prisma.Decimal(2), valor: new Prisma.Decimal(8),
@@ -25,12 +25,14 @@ function preparar(parametros: Prisma.JsonValue, tipo:"APLICACAO"|"TENTATIVA"|"MA
   } satisfies TarefaProtocolo;
   const tarefa = {...tarefaBase, etapa: {tipo,nome:"Ação planejada",produtoId:"produto",dose:new Prisma.Decimal(10),unidade:"ML",material:null},execucao:{animal:{id:"a",brinco:"A1",nome:null}}};
   const participacao = {
-    id: "p", protocoloId: "protocolo", animalId: "a", propriedadeId: 1, inicio: instante, inicioEfetivo: null,
+    id: "p", protocoloId: "protocolo", animalId: "a", propriedadeId: 1, inicio: instante, inicioEfetivo: null, acompanhamentoSnapshot: null, bloqueadaEm: null, motivoBloqueio: null, impactoSnapshot: null,
     origemCalendario: "REFERENCIA_PROGRAMADA", precisaoTemporal: "DIA", precisaoInicioEfetivo: null,
     legadoIatfId: null, referenciaExterna: null, rodadaId: null, ocorrenciaId: null, operacaoServicoId: null,
     canceladaEm: null, motivoCancelamento: null, valorServicoAtribuido: null, criadoEm: instante, criadoPorId: null,
   } satisfies ParticipacaoProtocolo;
   const produto = {
+    servico: false, codigoReferencia: null, apresentacao: null, observacao: null, conservacao: null, fabricanteId: null, classificacaoTecnicaId: null, produtoCatalogoId: null, materialGeneticoId: null, nomeAlterado: false,
+    conteudoEmbalagem: null, unidadeConteudoEmbalagem: null, rotuloEmbalagem: null, produtoAnteriorEmbalagemId: null, catalogoOriginalEmbalagemId: null,
     id: "produto", nome: "Produto da fixture", unidade: "ML", ativo: true, categoriaId: null,
     usoGenetico: false, usoSanitario: true, usoNutricional: false, rastrearPartidas: false, minimoEstoque: null,
     createdAt: instante, updatedAt: instante,

@@ -1,32 +1,47 @@
-import { AjudaCampo } from "../../../components/Dica";
+import { SeletorProdutoRemoto } from "../../../estoque/SeletorProdutoRemoto";
+import { listarPoliticasAcompanhamento, type PoliticaAcompanhamento } from "./acompanhamento-api";
+import { usePropriedades } from "../../../api/propriedades";
+import "./programar-protocolo.css";
+import { SeletorVersaoProtocolo } from "../protocolos/SeletorVersaoProtocolo";
+import { ConfirmDialog } from "../../../components/ConfirmDialog";
+import { registrarGuardaNavegacao, executarComGuardaNavegacao } from "../../../navegacaoGuardada";
+import { EscolhaModeloProgramacao } from "./EscolhaModeloProgramacao";
+import type { AnimalPlanner } from "./planner-api";
+import { SelecaoAnimaisProgramacao } from "./SelecaoAnimaisProgramacao";
+import { ListaProtocolosReprodutivos } from "./ListaProtocolosReprodutivos";
+import type { ComponentProps } from "react";
+import { DatasDiagnosticoIndividual } from "../protocolos/DatasDiagnosticoIndividual";
+import "../telas/ficha-geral.css";
+import { CalendarDays, Check, ClipboardList, Info, Users } from "lucide-react";
+import { descreverErroDisponibilidade } from "./elegibilidade-api";
+import { AvisosProgramacao, ImpedimentosProgramacao, TabelaParticipantesProgramacao, CalendarioProgramacao, ConsumoProgramacao, chaveAvisoAptidao, type GrupoPrevisto, type ConsumoPrevisto, type AvisoProgramacao, type AnimalProgramacao } from "./ConferenciaProgramacao";
+import { PreparacaoAutomacao, type PreparacaoAutomacaoEntrada, type RevisaoRetroativaAutomacao } from "../protocolos/PreparacaoAutomacao";
+import { useAcoesInicioProtocolo } from "../protocolos/useAcoesInicioProtocolo";
 import { ParticipacoesProgramacao } from "./ParticipacoesProgramacao";
 import { BarraConsulta } from "../../../financeiro/BarraConsulta";
 import { BuscaLista } from "../../../components/BuscaLista";
 import { CampoFiltro } from "../../../financeiro/PainelFiltros";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
 import { useRascunhoConsulta } from "../../../financeiro/useRascunhoConsulta";
-import { AlternarVisualizacaoConsulta, useVisualizacaoConsulta } from "../../../components/VisualizacaoConsulta";
-import { CartaoProtocoloReprodutivo, LinkReproducao } from "./ConsultaReproducaoUI";
 import { useConsultaCadastroProtocolos } from "../protocolos/useConsultaCadastroProtocolos";
 import { urlCadastroProtocolo } from "../protocolos/rotas-cadastro";
 import "../protocolos/protocolos.css";
-import { SeletorCatalogoProtocolo } from "../protocolos/SeletorCatalogoProtocolo";
+import { SelectBuscavel } from "../../../components/SelectBuscavel";
+import { opcoesProtocolo, detalheProdutoSanitario } from "../protocolos/opcoesProtocolo";
 import { type ReferenciasCustoCadastro } from "../protocolos/CamposReferenciasCusto";
 import { listarCadastrosProtocolos, type CadastroProtocoloMeta } from "../protocolos/cadastros-api";
 import { CatalogoModelosProtocolos } from "../protocolos/CatalogoModelosProtocolos";
 import { momentoParaCadastro, type MomentoCadastro, type SubtipoAplicacaoCadastro } from "../protocolos/CamposMomentoAcao";
-import { GestaoParticipantes } from "../protocolos/GestaoParticipantes";
+
 import { obterCabecalhoProtocolo, reqProtocolo, consultaProtocolo, type CabecalhoProtocolo, type TarefaOperacional } from "../protocolos/api";
-import { SeletorVersaoProtocolo } from "../protocolos/SeletorVersaoProtocolo";
 import { ListaRascunho } from "../protocolos/ListaRascunho";
-import { SecaoRecolhivel } from "../components/SecaoRecolhivel";
 import { OperacaoProtocolo } from "../protocolos/OperacaoProtocolo";
-import {BibliotecaReprodutiva} from "./BibliotecaReprodutiva";
-import { CampoDataIatf, dataHoraISO, horarioIatf, inputHorarioIatf } from "./CampoDataIatf";
+import { CampoDataIatf, dataHoraISO, horarioIatf } from "./CampoDataIatf";
 export { dataHoraISO, horarioIatf, inputHorarioIatf } from "./CampoDataIatf";
 import { navegarPara } from "../../../router";
 import { RegularizarOrigem, consumoMantidoUltimaAnulacao } from "./RegularizarOrigem";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { CampoErro } from "../../../financeiro/CamposOperacao";
 import {
   Button,
   ErrorBox,
@@ -43,9 +58,14 @@ import { Paginacao } from "../ui";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
 import { reqV4, type PainelReprodutivo, type AnimalReprodutivo } from "./api";
 import { type UnidadeMedida } from "../../../lib/unidades";
+import { EsqueletoFicha, EsqueletoTabela } from "../../../components/Esqueleto";
 export type EtapaIatf = {
   chaveEdicao?: string;
-  tentativaTipo?: "IA" | "TE";
+  intervaloPendente?: boolean;
+  referenciaPrazoDiagnostico?: boolean;
+  referenciaPrazoReconfirmacao?: boolean;
+  exameDgAlterado?: boolean;
+  tentativaTipo?: "IA" | "TE" | "COBERTURA";
   referenciasCusto?: ReferenciasCustoCadastro;
   ordem?: number;
   momento?: MomentoCadastro;
@@ -57,6 +77,9 @@ export type EtapaIatf = {
   orientacaoTemporal?: {versao:1;referencia:"INICIO_EFETIVO"|"ETAPA_ANTERIOR";intervaloHoras:number;toleranciaAntesMinutos:number;toleranciaDepoisMinutos:number;efeito:"ALERTA"};
   planoAplicacao?: {
     produtoId: string;
+    produtoCatalogoId?: string;
+    categoriaId?: string;
+    nomeProduto?: string;
     dose: string;
     unidadeDose: UnidadeMedida;
     via?: string | null;
@@ -75,15 +98,17 @@ export function etapaParaCadastro(e: EtapaIatf, contratoNovo = false): EtapaIatf
   return {
     referenciasCusto:e.referenciasCusto, nome: e.nome, tipo: e.tipo, intervalo: e.intervalo, unidade: e.unidade,
     ...(e.momento ? { momento: momentoParaCadastro(e.momento) } : {}),
+    ...(e.referenciaPrazoDiagnostico ? { referenciaPrazoDiagnostico: true } : {}),
+    ...(e.referenciaPrazoReconfirmacao ? { referenciaPrazoReconfirmacao: true } : {}),
     ...(e.tipo === "APLICACAO" && e.subtipo ? { subtipo: e.subtipo } : {}),
     ...(e.orientacaoTemporal ? {orientacaoTemporal:e.orientacaoTemporal} : {}),
-    ...(e.tipo === "APLICACAO" && e.planoAplicacao ? { planoAplicacao: { produtoId: e.planoAplicacao.produtoId, dose: e.planoAplicacao.dose, unidadeDose: e.planoAplicacao.unidadeDose, via: e.planoAplicacao.via, ...(e.planoAplicacao.tipoAplicacaoId ? { tipoAplicacaoId: e.planoAplicacao.tipoAplicacaoId } : {}) } } : {}),
+    ...(e.tipo === "APLICACAO" && e.planoAplicacao ? { planoAplicacao: { ...(e.planoAplicacao.produtoId ? { produtoId: e.planoAplicacao.produtoId } : { produtoCatalogoId: e.planoAplicacao.produtoCatalogoId, categoriaId: e.planoAplicacao.categoriaId }), dose: e.planoAplicacao.dose, unidadeDose: e.planoAplicacao.unidadeDose, via: e.planoAplicacao.via, ...(e.planoAplicacao.tipoAplicacaoId ? { tipoAplicacaoId: e.planoAplicacao.tipoAplicacaoId } : {}) } } : {}),
     ...(e.tipo === "TENTATIVA" && e.tentativaTipo && !e.planoTentativa ? { tentativaTipo: e.tentativaTipo } : {}),
     ...(e.tipo === "TENTATIVA" && contratoNovo ? { tentativaTipo: e.tentativaTipo ?? e.planoTentativa?.tipo } : {}),
     ...(e.tipo === "TENTATIVA" && !contratoNovo && e.planoTentativa ? { planoTentativa: { tipo: e.planoTentativa.tipo, materialId: e.planoTentativa.materialId, quantidade: e.planoTentativa.quantidade } } : {}),
     ...(e.tipo === "EXAME" && e.planoExame ? { planoExame: { tipoExameId: e.planoExame.tipoExameId } } : {}),
     ...(e.tipo === "AVALIACAO" && e.planoAvaliacao ? { planoAvaliacao: { tipoExameId: e.planoAvaliacao.tipoExameId, tipo: e.planoAvaliacao.tipo } } : {}),
-  };
+  } as EtapaIatf;
 }
 export type ProtocoloIatf = {
   id: string;
@@ -165,8 +190,10 @@ export const statusTarefaIatf = (t: TarefaIatf) =>
   t.historicoRegularizacao?.at(-1)?.acao === "ENCERRAR_SEM_SUBSTITUICAO" ? "Encerrada sem substituição" : t.realizadaEm ? "Realizada" : t.dispensadaEm ? "Dispensada" : "Pendente";
 export const statusParticipanteIatf = (p: ParticipanteIatf) =>
   p.encerradoEm ? "Encerrada" : p.inicioEfetivo ? "Iniciada" : "Prevista";
+type PreviaInicioColetivo = { protocolo:{nome:string;versao:number}; itens: Array<{id:string;nome:string;previstaPara:string|null;precisaoTemporal:"DIA"|"HORA"}>; total:number; pagina:number; porPagina:number; participantes:AnimalProgramacao[]; dataReferenciaContexto?:string; todosGrupos?:GrupoPrevisto[]; avisos:string[]; avisosAptidao?: AvisoProgramacao[]; grupos?: GrupoPrevisto[]; totalGrupos?: number; paginaGrupos?: number; consumoPrevisto?: ConsumoPrevisto; impedimentos?: { animalId: string; descricao: string; codigo: string }[] };
 export function Iatf({
-  programacaoId, onAbrirProgramacao, onFecharDetalhe,
+  programacaoId, onAbrirProgramacao, onFecharDetalhe, paginaProgramacao = false, onCancelarProgramacao,
+  solicitarProgramacao, onProgramacaoAberta, acaoProgramarNoCabecalho = false,
   animais = [],
   painel,
   modo = "operacao",
@@ -175,10 +202,15 @@ export function Iatf({
   animaisIndicadosInicialmente,
   propriedadeId,
 }: {
+  paginaProgramacao?: boolean;
+  onCancelarProgramacao?: () => void;
+  solicitarProgramacao?: boolean;
+  onProgramacaoAberta?: () => void;
+  acaoProgramarNoCabecalho?: boolean;
   programacaoId?: string;
   onAbrirProgramacao?: (id: string) => void;
   onFecharDetalhe?: () => void;
-  animais?: Array<Pick<AnimalReprodutivo, "animalId" | "brinco" | "nome">>;
+  animais?: Array<Pick<AnimalReprodutivo, "animalId" | "brinco" | "nome"> & Partial<Pick<AnimalReprodutivo, "restricoes">>>;
   animaisIndicadosInicialmente?: string[];
   propriedadeId?: number;
   painel?: PainelReprodutivo;
@@ -221,7 +253,6 @@ export function Iatf({
   useEffect(()=>{if(programacaoId||modo!=="operacao")return;const u=new URL(window.location.href);buscaProgramacao?u.searchParams.set("iatfBusca",buscaProgramacao):u.searchParams.delete("iatfBusca");paginaProgramacoes>1?u.searchParams.set("iatfPagina",String(paginaProgramacoes)):u.searchParams.delete("iatfPagina");window.history.replaceState(window.history.state,"",u.pathname+u.search+u.hash);},[buscaProgramacao,paginaProgramacoes,programacaoId,modo]);
   useEffect(()=>{const restaurar=()=>{const p=new URLSearchParams(window.location.search);setBuscaProgramacao(p.get("iatfBusca")??"");setPaginaProgramacoes(Math.max(1,Math.floor(Number(p.get("iatfPagina"))||1)));};window.addEventListener("popstate",restaurar);return()=>window.removeEventListener("popstate",restaurar);},[]);
   const filtradas = programacoes;
-  const visual = useVisualizacaoConsulta("visualProtocolosReproducao", "reproducao");
   const [criterios, setCriterios] = useState(() => ({ status: new URLSearchParams(window.location.search).get("iatfStatus") ?? "", ordem: new URLSearchParams(window.location.search).get("iatfOrdem") ?? "RECENTES" }));
   const edicaoProgramacoes = useRascunhoConsulta({ busca: buscaProgramacao, ...criterios }, { busca: "", status: "", ordem: "RECENTES" }, v => {
     setBuscaProgramacao(v.busca); setPaginaProgramacoes(1); setCriterios({ status: v.status, ordem: v.ordem });
@@ -254,14 +285,110 @@ export function Iatf({
     "programacao" | "participantes" | null
   >(null);
   const [ocupado, setOcupado] = useState(false);
+  const liberarSaidaProgramacao = useRef(false);
+  const programacaoAlterada = useRef(false);
+  const resolverSaida = useRef<((ok: boolean) => void) | null>(null);
+  const [confirmarSaida, setConfirmarSaida] = useState(false);
+  useEffect(() => {
+    if (!paginaProgramacao || !novo) return;
+    const remover = registrarGuardaNavegacao(() => {
+      if (liberarSaidaProgramacao.current) return Promise.resolve(true);
+      if (ocupado) return Promise.resolve(false);
+      if (!programacaoAlterada.current) return Promise.resolve(true);
+      return new Promise(resolve => { resolverSaida.current = resolve; setConfirmarSaida(true); });
+    });
+    const proteger = (e: BeforeUnloadEvent) => { if (!liberarSaidaProgramacao.current && (programacaoAlterada.current || ocupado)) { e.preventDefault(); e.returnValue = ""; } };
+    window.addEventListener("beforeunload", proteger);
+    return () => { remover(); window.removeEventListener("beforeunload", proteger); resolverSaida.current?.(false); resolverSaida.current = null; };
+  }, [paginaProgramacao, novo, ocupado]);
   const [nome, setNome] = useState("");
+  const [identificados, setIdentificados] = useState<Array<{animalId:string;brinco:string;nome:string|null;loteNome?:string|null;aviso?:string|null;aptidao?:string|null}>>(animais);
+  const receberIdentificados = useCallback((novos: AnimalPlanner[]) => setIdentificados(atuais => [...atuais.filter(a => !novos.some(n => n.animalId === a.animalId)), ...novos.map(a => ({ animalId: a.animalId, brinco: a.brinco ?? "Animal selecionado", nome: a.nome ?? null, loteNome: a.lote?.nome ?? null, aviso: a.impedimentoProgramacao ?? null, aptidao: a.aptidaoReprodutiva ?? null }))]), []);
+  const animaisConhecidos: typeof identificados = [...identificados, ...animais.filter(a => !identificados.some(x => x.animalId === a.animalId))];
   const [cienciaSanitaria, setCienciaSanitaria] = useState(false);
+  const [haImpedimentoSanitario, setHaImpedimentoSanitario] = useState(false);
   const [chaveProgramacao, setChaveProgramacao] = useState(() =>
     crypto.randomUUID(),
   );
+  const chavesEnvio = useRef(new Map<string, string>());
+  useEffect(() => { chavesEnvio.current.clear(); }, [contexto, novo]);
   const [protocoloId, setProtocoloId] = useState("");
+  const [modeloEscolhido, setModeloEscolhido] = useState<{nome:string;versao:number}|null>(null);
   const [inicio, setInicio] = useState("");
+  useEffect(() => {
+    setIdentificados(atuais => atuais.map(animal => ({ ...animal, aptidao: null, aviso: null })));
+  }, [inicio, sitioEfetivo]);
+  const [passo, setPasso] = useState(0);
+  const idIdentificacao = useId();
+  const [erroIdentificacao, setErroIdentificacao] = useState<{ campo: "nome" | "modelo" | "inicio"; mensagem?: string } | null>(null);
+  useEffect(() => {
+    if (ocupado || passo !== 0 || !erroIdentificacao) return;
+    const alvo = document.getElementById(`${idIdentificacao}-${erroIdentificacao.campo}`);
+    alvo?.scrollIntoView?.({ block: "nearest" });
+    alvo?.focus({ preventScroll: true });
+  }, [erroIdentificacao, idIdentificacao, ocupado, passo]);
+  const [passoLiberado, setPassoLiberado] = useState(0);
+  const operacaoProgramacao = useRef(false);
+  const [marcados, setMarcados] = useState<string[]>([]);
+  const [confirmarRetirada, setConfirmarRetirada] = useState(false);
+  const animaisMarcados = confirmarRetirada ? marcados.map(id => {
+    const animal = animaisConhecidos.find(item => item.animalId === id);
+    return { id, brinco: animal?.brinco ?? "Animal selecionado", nome: animal?.nome ?? null };
+  }) : [];
   const [selecionados, setSelecionados] = useState<string[]>([]);
+  const [retirados, setRetirados] = useState<string[]>([]);
+  const [ciencias, setCiencias] = useState<AvisoProgramacao[]>([]);
+  const receberCiencias = useCallback((avisos: AvisoProgramacao[]) => setCiencias(avisos), []);
+  useEffect(() => { setRetirados([]); setMarcados([]); setPasso(0); setErroIdentificacao(null); }, [sitioEfetivo, contexto, novo]);
+  useEffect(() => { setPassoLiberado(0); }, [contexto, novo, protocoloId, inicio]);
+  const [diagnosticosIndividuais,setDiagnosticosIndividuais]=useState<Record<string,string>>({});
+  programacaoAlterada.current = !!(nome || protocoloId || inicio || selecionados.length || Object.keys(diagnosticosIndividuais).length);
+  useEffect(()=>setDiagnosticosIndividuais({}),[contexto,novo]);
+  const modeloInicioId = novo === "participantes" ? detalhe?.protocolo.id ?? "" : novo ? protocoloId : "";
+  const modeloInicio = useAcoesInicioProtocolo(modeloInicioId, sitioEfetivo ?? undefined);
+  const [politicaDg, setPoliticaDg] = useState<PoliticaAcompanhamento | null | undefined>(undefined);
+  useEffect(() => { let ativo = true; setPoliticaDg(undefined); if (paginaProgramacao && novo && modeloInicioId && sitioEfetivo != null) void listarPoliticasAcompanhamento(sitioEfetivo).then(politicas => { if (ativo) { const hoje = new Date().toLocaleDateString("en-CA", {timeZone:"America/Sao_Paulo"}); setPoliticaDg(politicas.filter(p => p.vigenteDesde.slice(0,10) <= hoje).sort((a,b) => b.vigenteDesde.localeCompare(a.vigenteDesde))[0] ?? null); } }).catch(() => { if (ativo) setPoliticaDg(undefined); }); return () => { ativo = false; }; }, [paginaProgramacao, novo, modeloInicioId, sitioEfetivo]);
+  const regrasDg = modeloInicio.modelo?.configuracaoAcompanhamento?.regras.filter(r => r.finalidade === "DIAGNOSTICO") ?? [];
+  const prazosDg = (["IA", "TE", "COBERTURA"] as const).map(tipo => {
+    const regra = regrasDg.find(r => r.publico === tipo);
+    if (regra) return `${tipo}: ${regra.intervalo} dias (versão)`;
+    const sitio = politicaDg?.parametros;
+    const prazoSitio = sitio?.versao === 1 ? sitio.diagnostico?.diasAposTentativa : sitio?.regras.find(r => r.finalidade === "DIAGNOSTICO" && r.publico === tipo)?.intervalo;
+    return prazoSitio == null ? `${tipo}: sem prazo configurado` : `${tipo}: ${prazoSitio} dias (sítio)`;
+  });
+  const resumoDg = politicaDg === undefined && regrasDg.length < 3 ? `${prazosDg.join(" · ")}. Regra do sítio não consultada.` : `${prazosDg.join(" · ")}. O prazo é contado após a tentativa realizada.`;
+  const identidadePreparo = `${modeloInicioId}:${inicio}:${selecionados.join(",")}:${sitioEfetivo}`;
+  useEffect(() => {
+    setCiencias([]);
+    setPassoLiberado(anterior => Math.min(anterior, 1));
+  }, [identidadePreparo]);
+  const [preparo, setPreparo] = useState<{identidade:string;entradas:PreparacaoAutomacaoEntrada[];pronta:boolean;revisoes:RevisaoRetroativaAutomacao[]}|null>(null);
+  const temAutomaticas = modeloInicio.etapas?.some(e=>e.momento?.politicaExecucao==="AUTOMATICA_EXCECAO")??false;
+  const automacaoPronta = !temAutomaticas || preparo?.identidade===identidadePreparo && preparo.pronta;
+  const receberPreparo = useCallback((entradas:PreparacaoAutomacaoEntrada[],pronta:boolean,revisoes:RevisaoRetroativaAutomacao[]=[])=>{setPreparo({identidade:identidadePreparo,entradas,pronta,revisoes});},[identidadePreparo]);
+  const identidadeConferencia = JSON.stringify({ contexto, novo, nome, modeloInicioId, inicio, selecionados, diagnosticosIndividuais, cienciaSanitaria, preparo });
+  const identidadeConferenciaAtual = useRef(identidadeConferencia);
+  identidadeConferenciaAtual.current = identidadeConferencia;
+  const [conferenciaInicio, setConferenciaInicio] = useState<{identidade:string;dados:PreviaInicioColetivo; aguardaCiencia?: boolean}|null>(null);
+  useEffect(() => {
+    if (paginaProgramacao) setConferenciaInicio(null);
+  }, [paginaProgramacao, identidadePreparo]);
+  const conferenciaAtual = conferenciaInicio?.identidade === identidadeConferencia ? conferenciaInicio : null;
+  const previaInicio = conferenciaAtual?.dados ?? null;
+  async function conferirInicio(pagina=1) {
+    const identidade = identidadeConferencia;
+    const dados = await reqProtocolo<PreviaInicioColetivo>("/programacoes/previa", prop(), { propriedadeId: prop(), protocoloId: modeloInicioId, inicioReferencia: dataHoraISO(inicio), animaisIds: selecionados, cienciaSanitaria, ...(paginaProgramacao && novo === "programacao" ? { aptidaoComoAviso: true } : {}), pagina, porPagina:10 });
+    if (identidadeConferenciaAtual.current !== identidade) return false;
+    if (!dados?.protocolo || typeof dados.protocolo.nome !== "string" || !dados.protocolo.nome.trim() || !Number.isInteger(dados.protocolo.versao) || !Array.isArray(dados.itens) || !Array.isArray(dados.participantes) || !Array.isArray(dados.avisos)) {
+      setConferenciaInicio(null);
+      throw new Error("A conferência retornou dados incompletos. Seu rascunho foi preservado; tente conferir o calendário novamente.");
+    }
+    setHaImpedimentoSanitario((dados.impedimentos ?? []).some(item => /sanitári|sanitari/i.test(item.descricao)));
+    const chavesAvisos = new Set((dados.avisosAptidao ?? []).map(chaveAvisoAptidao));
+    setCiencias(atuais => atuais.filter(aviso => chavesAvisos.has(chaveAvisoAptidao(aviso))));
+    setConferenciaInicio({ identidade, dados });
+    return true;
+  }
   const [operacaoRevisao, setOperacaoRevisao] = useState(0);
   const [acao, setAcao] = useState<{
     tipo: "inicio" | "revisao" | "retirada";
@@ -315,6 +442,11 @@ export function Iatf({
       aberturaAtual.current++;
     };
   }, [carregar]);
+  useEffect(() => {
+    if (!solicitarProgramacao || !podeLancar || !sitioEfetivo || carregando || erroConsulta || modo !== "operacao" || programacaoId) return;
+    setNome(""); setNovo("programacao"); setChaveProgramacao(crypto.randomUUID()); setCienciaSanitaria(false);
+    onProgramacaoAberta?.();
+  }, [solicitarProgramacao, podeLancar, sitioEfetivo, carregando, erroConsulta, modo, programacaoId, onProgramacaoAberta]);
   const abrir = useCallback(
     async (id: string) => {
       if (contextoAtual.current !== contexto) return;
@@ -362,70 +494,185 @@ export function Iatf({
       window.removeEventListener("popstate", atualizar);
     };
   }, [abrir, programacaoId]);
-  const indicacaoAberta = useRef(false);
+  const idsIndicadosUrl = new URLSearchParams(window.location.search).get("acao") === "prepararIatf" ? new URLSearchParams(window.location.search).getAll("animalIndicado") : [];
+  const indicacaoIds = animaisIndicadosInicialmente ?? idsIndicadosUrl;
+  const chaveIndicacao = indicacaoIds.join(",");
+  const pedidoIndicacao = animaisIndicadosInicialmente ? `props:${chaveIndicacao}` : new URLSearchParams(window.location.search).get("pedidoPreparacao") ?? `url:${chaveIndicacao}`;
+  const indicacaoAberta = useRef<string | null>(null);
   useEffect(() => {
-    if (!animaisIndicadosInicialmente?.length || indicacaoAberta.current || !podeLancar) return;
-    indicacaoAberta.current = true;
-    setSelecionados([...new Set(animaisIndicadosInicialmente)].slice(0, 100));
+    if (!indicacaoIds.length || indicacaoAberta.current === pedidoIndicacao || !podeLancar || !sitioEfetivo) return;
+    indicacaoAberta.current = pedidoIndicacao;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("acao") === "prepararIatf") { url.searchParams.delete("acao"); url.searchParams.delete("animalIndicado"); url.searchParams.delete("pedidoPreparacao"); window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash); }
+    setSelecionados([...new Set(indicacaoIds)]);
     setNome("");
     setInicio("");
     setProtocoloId("");
     setCienciaSanitaria(false);
     setChaveProgramacao(crypto.randomUUID());
     setNovo("programacao");
-  }, [animaisIndicadosInicialmente, podeLancar]);
+  }, [chaveIndicacao, pedidoIndicacao, podeLancar, sitioEfetivo]);
   const prop = () => {
     const p = propriedadeId ?? getPropriedadeAtiva();
     if (!p) throw new Error("Selecione um sítio.");
     return p;
   };
-  const executar = async (fn: () => Promise<void>) => {
+  const executar = async (fn: () => Promise<void | boolean>) => {
     if (contextoAtual.current !== contexto) return;
     setOcupado(true);
     setErro(null);
     try {
-      await fn();
-      if (contextoAtual.current === contexto) { setOperacaoRevisao(v => v + 1); await onMudou?.(); }
+      const alterou = await fn();
+      if (alterou !== false && contextoAtual.current === contexto) { setOperacaoRevisao(v => v + 1); await onMudou?.(); }
     } catch (e) {
-      if (contextoAtual.current === contexto) setErro(e instanceof Error ? e.message : String(e));
+      if (contextoAtual.current === contexto) {
+        const mensagem = e instanceof Error ? e.message : String(e);
+        setErro(descreverErroDisponibilidade(mensagem));
+      }
     } finally {
       if (contextoAtual.current === contexto) setOcupado(false);
     }
+  };
+  const executarNaProgramacao = async (fn: () => Promise<void | boolean>) => {
+    if (ocupado || operacaoProgramacao.current) return;
+    operacaoProgramacao.current = true;
+    try {
+      await executar(fn);
+    } finally {
+      operacaoProgramacao.current = false;
+    }
+  };
+  const mudarPasso = (destino: number) => {
+    if (ocupado || operacaoProgramacao.current || destino === passo) return;
+    if (destino < passo) {
+      setErro(null);
+      setPasso(destino);
+      return;
+    }
+    const campoInicio = document.getElementById(`${idIdentificacao}-inicio`);
+    const dataInvalida = campoInicio instanceof HTMLInputElement && campoInicio.validity.customError;
+    const pendencia = nome.trim().length < 2
+      ? { campo: "nome", mensagem: nome.trim() ? "Informe um nome com pelo menos 2 caracteres." : "Informe o nome da programação." } as const
+      : !protocoloId ? { campo: "modelo", mensagem: "Selecione um modelo publicado." } as const
+      : dataInvalida ? { campo: "inicio" } as const
+      : !inicio ? { campo: "inicio", mensagem: "Informe a data de início prevista." } as const
+      : null;
+    if (pendencia) {
+      if (pendencia.campo === "inicio" && dataInvalida) campoInicio.checkValidity();
+      setErro(null);
+      setPasso(0);
+      setErroIdentificacao(pendencia);
+      return;
+    }
+    setErroIdentificacao(null);
+    if (!modeloInicio.etapas) {
+      setPasso(0);
+      return;
+    }
+    void executarNaProgramacao(async () => {
+      if (destino >= 2) {
+        if (!selecionados.length || !automacaoPronta) {
+          setPasso(1);
+          throw new Error(!selecionados.length ? "Selecione ao menos um animal." : "Conclua a preparação das etapas automáticas.");
+        }
+        if (!previaInicio && !await conferirInicio()) return false;
+      }
+      setPasso(destino);
+      setPassoLiberado(anterior => Math.max(anterior, destino));
+      return false;
+    });
+  };
+  const programacaoGuiada = paginaProgramacao && novo === "programacao";
+  const errosCampos = programacaoGuiada ? erroIdentificacao : null;
+  const limparErroIdentificacao = (campo: NonNullable<typeof erroIdentificacao>["campo"]) => {
+    setErroIdentificacao(atual => atual?.campo === campo ? null : atual);
+  };
+  const estrutura = programacaoGuiada && modeloInicio.etapas ? {
+    etapas: new Set(modeloInicio.etapas.map(chaveGrupoModelo)).size,
+    procedimentos: modeloInicio.etapas.length,
+  } : null;
+  const chavesCiencias = new Set(ciencias.map(chaveAvisoAptidao));
+  const avisosSemCiencia = previaInicio?.avisosAptidao?.some(aviso => !chavesCiencias.has(chaveAvisoAptidao(aviso)));
+  const enviarProgramacao = async () => {
+    if (paginaProgramacao && novo === "programacao" && passo !== 3) throw new Error("Conclua a conferência antes de confirmar.");
+    if (previaInicio?.impedimentos?.length || avisosSemCiencia) throw new Error("Revise os impedimentos e confirme ciência dos avisos antes de continuar.");
+    if(!modeloInicio.etapas || !automacaoPronta)throw new Error("Conclua a preparação das etapas automáticas antes de confirmar.");
+    if (!previaInicio) { if (paginaProgramacao && novo === "programacao") throw new Error("Confira novamente a programação antes de confirmar."); await conferirInicio(); return false; }
+    const cienciasCanonicas = (previaInicio.avisosAptidao ?? [])
+      .filter(aviso => chavesCiencias.has(chaveAvisoAptidao(aviso)))
+      .sort((a, b) => chaveAvisoAptidao(a).localeCompare(chaveAvisoAptidao(b)))
+      .map(({ animalId, descricao, motivos }) => ({ animalId, descricao, motivos: [...motivos].sort() }));
+    const identidadeEnvio = JSON.stringify({ contexto, novo, nome, modeloInicioId, inicio, selecionados, diagnosticosIndividuais, cienciaSanitaria, ciencias: cienciasCanonicas, preparo });
+    const chaveAtual = chavesEnvio.current.get(identidadeEnvio) ?? (chavesEnvio.current.size ? crypto.randomUUID() : chaveProgramacao);
+    chavesEnvio.current.set(identidadeEnvio, chaveAtual);
+    let programacaoCriada: { id: string } | undefined;
+    if (novo === "participantes" && detalhe)
+      await reqIatf(
+        `/reproducao/programacoes/${detalhe.id}/participantes`,
+        {
+          chave: chaveAtual,
+          propriedadeId: prop(),
+          cienciaSanitaria,
+          ...(temAutomaticas ? {automacoes:preparo!.entradas,revisaoRetroativa:preparo!.revisoes} : {}),
+          animais: selecionados.map((animalId) => ({
+            animalId,
+            inicioPrevisto: dataHoraISO(inicio),
+            ...(diagnosticosIndividuais[animalId]?{diagnosticoIndividualEm:diagnosticosIndividuais[animalId]}:{}),
+          })),
+        },
+      );
+    else try {
+      programacaoCriada = await reqIatf<{ id: string }>("/reproducao/programacoes", {
+        chave: chaveAtual,
+        propriedadeId: prop(),
+        nome,
+        cienciaSanitaria,
+        protocoloId,
+        ...(previaInicio.avisosAptidao?.length
+          ? { cienciaMotivosAptidao: cienciasCanonicas }
+          : {}),
+        ...(temAutomaticas ? {automacoes:preparo!.entradas,revisaoRetroativa:preparo!.revisoes} : {}),
+        inicioPrevisto: dataHoraISO(inicio),
+        animais: selecionados.map((animalId) => ({ animalId, ...(diagnosticosIndividuais[animalId]?{diagnosticoIndividualEm:diagnosticosIndividuais[animalId]}:{}) })),
+      });
+    } catch (erro) { if (erro instanceof Error && (("code" in erro && erro.code === "CONFLITO" && "campo" in erro && erro.campo === "cienciaMotivosAptidao") || erro.message.includes("Os avisos mudaram"))) { setCiencias([]); await conferirInicio(); } throw erro; }
+    if (contextoAtual.current !== contexto) return;
+    if (paginaProgramacao && !programacaoCriada?.id) throw new Error("A confirmação não retornou a identificação da programação. Confira a lista antes de tentar novamente.");
+    setNovo(null);
+    if (paginaProgramacao && programacaoCriada?.id) { liberarSaidaProgramacao.current = true; onAbrirProgramacao?.(programacaoCriada.id); return; }
+    await carregar();
+    if (detalhe) await abrir(detalhe.id);
   };
   const abrirCadastro = (p: CadastroProtocoloMeta, derivar: boolean) => {
     if (!ocupado) navegarPara(urlCadastroProtocolo("REPRODUTIVO", p.id, !derivar));
   };
   return (
     <div className="protocolos-pagina protocolos-superficie space-y-5">
-      <ErrorBox erro={erro} />
-      {modo !== "operacao" && <BibliotecaReprodutiva propriedadeId={sitioEfetivo} podeLancar={podeLancar} onCopiou={()=>void carregar()}/>}
-      {modo === "operacao" && !programacaoId && <Panel>
+      <ConfirmDialog open={confirmarSaida} title="Descartar programação?" message="A preparação ainda não foi salva." confirmLabel="Descartar" cancelLabel="Continuar editando" onConfirm={() => { setConfirmarSaida(false); resolverSaida.current?.(true); }} onCancel={() => { setConfirmarSaida(false); resolverSaida.current?.(false); }} />
+      {!paginaProgramacao && <ErrorBox erro={erro} />}
+      {modo === "operacao" && !programacaoId && !paginaProgramacao && <Panel>
+        <div className="repro-consulta-titulo"><h2 className="sr-only">Protocolos</h2><div className="flex gap-1" role="group" aria-label="Situação dos protocolos">
+          {[["", "Todos"], ["ABERTA", "Ativos"], ["ENCERRADA", "Histórico"]].map(([status, rotulo]) => <Button key={status} secondary={criterios.status !== status} aria-pressed={criterios.status === status} onClick={() => {
+            setCriterios(c => ({ ...c, status })); setPaginaProgramacoes(1);
+            const url = new URL(window.location.href);
+            status ? url.searchParams.set("iatfStatus", status) : url.searchParams.delete("iatfStatus");
+            window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+          }}>{rotulo}</Button>)}
+        </div></div>
         <BarraConsulta edicaoFiltros={edicaoProgramacoes} campos={[
           { chave: "busca", conteudo: <CampoFiltro rotulo="Protocolo ou grupo"><input className={classeInput} aria-label="Buscar programação no filtro" value={edicaoProgramacoes.rascunho.busca} onChange={e=>edicaoProgramacoes.editar("busca",e.target.value)}/></CampoFiltro> },
           { chave: "situacao", conteudo: <CampoFiltro rotulo="Situação"><SelectCampo value={edicaoProgramacoes.rascunho.status} onValueChange={v=>edicaoProgramacoes.editar("status",v)}><option value="">Todas</option><option value="ABERTA">Aberta</option><option value="ENCERRADA">Encerrada</option></SelectCampo></CampoFiltro> },
           { chave: "ordem", conteudo: <CampoFiltro rotulo="Ordenar por"><SelectCampo value={edicaoProgramacoes.rascunho.ordem} onValueChange={v=>edicaoProgramacoes.editar("ordem",v)}><option value="RECENTES">Mais recentes</option><option value="NOME">Nome do grupo</option></SelectCampo></CampoFiltro> },
         ].map(c=>({...c,ativo:false,limpar:edicaoProgramacoes.limpar}))} criterios={criterios.status?[{id:"status",rotulo:criterios.status==="ABERTA"?"Aberta":"Encerrada",limpar:()=>{setCriterios(c=>({...c,status:""}));setPaginaProgramacoes(1);const u=new URL(window.location.href);u.searchParams.delete("iatfStatus");window.history.replaceState(window.history.state,"",u.pathname+u.search+u.hash);}}]:[]} acao={<>
-          {podeLancar && <Button disabled={!sitioEfetivo || carregando || !!erroConsulta} onClick={() => { setNome(""); setNovo("programacao"); setChaveProgramacao(crypto.randomUUID()); setCienciaSanitaria(false); }}>Programar protocolo</Button>}
-          <AlternarVisualizacaoConsulta {...visual} rotulo="Visualização dos protocolos em acompanhamento"/>
+          {podeLancar && !acaoProgramarNoCabecalho && <Button disabled={!sitioEfetivo || carregando || !!erroConsulta} onClick={() => { setNome(""); setNovo("programacao"); setChaveProgramacao(crypto.randomUUID()); setCienciaSanitaria(false); }}>Programar protocolo</Button>}
         </>}><BuscaLista rotulo="Buscar programação" placeholder="Protocolo ou grupo" valor={buscaProgramacao} onChange={v=>{setBuscaProgramacao(v);setPaginaProgramacoes(1);}}/></BarraConsulta>
         <div className="space-y-3">
-          <div className="repro-consulta-titulo"><div><h2>Grupos programados</h2><p>Modelo versionado e participação individual preservados.</p></div></div>
-          {carregando && (
-            <p role="status" className="rounded-lg bg-muted p-3 text-sm">
-              {consultaVisivel
-                ? "Atualizando programações… Os dados confirmados continuam visíveis."
-                : "Carregando programações…"}
-            </p>
-          )}
+          {carregando && (consultaVisivel
+            ? <p role="status" className="rounded-lg bg-muted p-3 text-sm">Atualizando programações… Os dados confirmados continuam visíveis.</p>
+            : <EsqueletoTabela label="Carregando programações" />)}
           <ErrorBox erro={erroConsulta} />
           {erroConsulta && <Button secondary onClick={() => void carregar()}>Tentar novamente</Button>}
-          <>{visual.modo === "visual" ? <div className="reproducao-cartoes">{filtradas.map(p => <CartaoProtocoloReprodutivo key={p.id} grupo={p} sitio={sitioEfetivo ?? undefined} aoAbrir={() => onAbrirProgramacao ? onAbrirProgramacao(p.id) : void abrir(p.id)}/>)}</div> : <TabelaFinanceira visualizacao="tabela" rotulo="Programações IATF" itens={filtradas} chaveDe={p=>p.id} onAbrir={p => onAbrirProgramacao ? onAbrirProgramacao(p.id) : void abrir(p.id)} colunas={[
-            {chave:"nome",titulo:"Programação",principal:true,larguraMinima:200,larguraFlexivel:true,celula:p=><a href={`/pecuaria/reproducao/programacoes/${encodeURIComponent(p.id)}?retorno=${encodeURIComponent(window.location.pathname + window.location.search)}${sitioEfetivo ? `&sitio=${sitioEfetivo}` : ""}`} onClick={e => { if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); onAbrirProgramacao ? onAbrirProgramacao(p.id) : void abrir(p.id); } }}>{p.nome}</a>},
-            {chave:"inicio",titulo:"Início programado",larguraMinima:180,celula:p=>horarioIatf(p.inicioReferencia,p.precisaoTemporal)},
-            {chave:"participantes",titulo:"Participantes",larguraMinima:110,celula:p=>p.participantesTotal ?? "—"},
-            {chave:"situacao",titulo:"Situação",larguraMinima:120,celula:p=><Pill>{p.status==="ABERTA"?"Aberta":p.status==="ENCERRADA"?"Encerrada":"A conferir"}</Pill>},
-            {chave:"acao",titulo:"Ação",acoes:true,larguraMinima:140,celula:p=><LinkReproducao botao sitio={sitioEfetivo ?? undefined} href={`/pecuaria/reproducao/programacoes/${p.id}?retorno=${encodeURIComponent(window.location.pathname+window.location.search)}`} aoAbrir={() => onAbrirProgramacao ? onAbrirProgramacao(p.id) : void abrir(p.id)}>Abrir acompanhamento</LinkReproducao>},
-          ]}/>}</>
+          <ListaProtocolosReprodutivos itens={filtradas} sitio={sitioEfetivo ?? undefined} aoAbrir={id => onAbrirProgramacao ? onAbrirProgramacao(id) : void abrir(id)} />
           {(consultaVisivel?.total ?? 0)>10&&<Paginacao paginaAtual={paginaLista} totalPaginas={paginasProgramacoes} totalItens={consultaVisivel?.total ?? 0} itensPorPagina={10} onPaginaChange={setPaginaProgramacoes} rotulo="programações" idSelect="pagina-programacoes-iatf"/>}
           {!carregando && !erroConsulta && consultaVisivel && !!buscaProgramacao.trim() && !programacoes.length && <Empty>Nenhuma programação encontrada com esta busca. Ajuste os critérios para consultar outras programações.</Empty>}
           {!carregando &&
@@ -463,9 +710,9 @@ export function Iatf({
         </div>
       </Panel>}
       {modo === "operacao" && detalheAtual?.carregando && (
-        <p role="status" className="rounded-lg border bg-card p-4 text-sm">
-          {detalhe ? "Atualizando programação…" : "Carregando programação…"}
-        </p>
+        detalhe
+          ? <p role="status" className="rounded-lg border bg-card p-4 text-sm">Atualizando programação…</p>
+          : <EsqueletoFicha label="Carregando programação" />
       )}
       {modo === "operacao" && detalheAtual?.erro && (
         <div className="rounded-lg border bg-card p-4">
@@ -476,14 +723,36 @@ export function Iatf({
         </div>
       )}
       {modo === "operacao" && detalhe && (
-        <div className="repro-programacao-detalhe">
-          <header className="repro-programacao-identidade"><div><h2>{detalhe.nome}</h2><p>{detalhe.protocolo.nome} · versão {detalhe.protocolo.versao}</p><p>Início de referência: {horarioIatf(detalhe.inicioReferencia, detalhe.precisaoTemporal)}</p></div><Pill>{detalhe.status === "ABERTA" ? "Aberta" : detalhe.status === "ENCERRADA" ? "Encerrada" : "A conferir"}</Pill></header>
-          <dl className="repro-programacao-resumo"><div><dt>Participantes</dt><dd>{detalhe.participantesTotal ?? "Não informado"}</dd></div><div><dt>Procedimentos atendidos</dt><dd>{detalhe.contagens.atendidos}</dd></div><div><dt>Procedimentos pendentes</dt><dd>{detalhe.contagens.pendentes}</dd></div></dl>
-          <ParticipacoesProgramacao key={`${detalhe.id}:${sitioEfetivo}`} id={detalhe.id} propriedadeId={sitioEfetivo ?? undefined} revisao={operacaoRevisao}/>
-          {!onFecharDetalhe && <div className="mb-3 flex justify-end"><Button secondary onClick={() => { aberturaAtual.current++; setLeituraDetalhe(null); setDetalhe(null); }}>Fechar detalhes</Button></div>}
-          <OperacaoProtocolo programacaoId={detalhe.id} propriedadeId={sitioEfetivo ?? undefined} podeLancar={podeLancar} revisao={operacaoRevisao}
-            acoes={podeLancar && sitioEfetivo != null && detalhe.propriedadeId === sitioEfetivo && detalhe.status === "ABERTA" ? <Button secondary onClick={() => { setNovo("participantes"); setChaveProgramacao(crypto.randomUUID()); setInicio(""); setSelecionados([]); setCienciaSanitaria(false); }}>Adicionar ou reintegrar participantes</Button> : undefined}
-            gestao={<GestaoParticipantes key={`${detalhe.id}:${sitioEfetivo}`} id={detalhe.id} propriedadeId={sitioEfetivo ?? undefined} podeLancar={podeLancar && sitioEfetivo != null && detalhe.propriedadeId === sitioEfetivo} revisao={operacaoRevisao} aoRetirar={id => { setAcao({ tipo: "retirada", id }); setMotivo(""); }} />}
+        <div className="repro-programacao-detalhe pec-ficha ficha-v4 ficha-animal-geral">
+          <header className="ficha-animal-cabecalho">
+            <div className="ficha-animal-ilustracao bg-accent text-primary"><ClipboardList size={36} strokeWidth={1.6}/></div>
+            <div className="ficha-animal-identidade">
+              <h2 className="ficha-animal-identificacao">
+                <span className="ficha-animal-brinco">{detalhe.nome}</span>
+                <span className="ficha-animal-nome">{detalhe.protocolo.nome}</span>
+              </h2>
+              <ul className="col-span-full flex flex-wrap items-center gap-2" aria-label="Dados da programação">
+                <li><Pill>Versão {detalhe.protocolo.versao}</Pill></li>
+                <li><Pill>Início {horarioIatf(detalhe.inicioReferencia, detalhe.precisaoTemporal).replace(" · horário não informado", "")}</Pill></li>
+                <li><Pill>{detalhe.participantesTotal ?? "—"} {detalhe.participantesTotal === 1 ? "participante" : "participantes"}</Pill></li>
+                <li><Pill tone={detalhe.status === "ABERTA" ? "green" : "neutral"}>
+                  {detalhe.status === "ABERTA" ? "Em andamento" : detalhe.status === "ENCERRADA" ? "Encerrada" : "A conferir"}
+                </Pill></li>
+              </ul>
+            </div>
+          </header>
+
+          {!onFecharDetalhe && <div className="mb-3 flex justify-end"><Button secondary onClick={() => { void executarComGuardaNavegacao(() => { aberturaAtual.current++; setLeituraDetalhe(null); setDetalhe(null); }); }}>Fechar detalhes</Button></div>}
+          <OperacaoProtocolo aoRetirar={podeLancar && detalhe.status === "ABERTA" && detalhe.propriedadeId === sitioEfetivo ? id => { setAcao({tipo:"retirada",id}); setMotivo(""); } : undefined} ocultarCabecalho programacaoId={detalhe.id} propriedadeId={sitioEfetivo ?? undefined} podeLancar={podeLancar} revisao={operacaoRevisao}
+
+            gestao={<ParticipacoesProgramacao
+              podeRevisarBloqueio={podeLancar && sitioEfetivo != null && detalhe.propriedadeId === sitioEfetivo && detalhe.status === "ABERTA"}
+              aoRevisarBloqueio={() => {
+                setOperacaoRevisao(v => v + 1);
+                void Promise.all([abrir(detalhe.id), onMudou?.()]);
+              }}
+              acoes={podeLancar && sitioEfetivo != null && detalhe.propriedadeId === sitioEfetivo && detalhe.status === "ABERTA" ? <Button secondary onClick={() => { setNovo("participantes"); setChaveProgramacao(crypto.randomUUID()); setInicio(""); setSelecionados([]); setCienciaSanitaria(false); }}>Adicionar ou reintegrar participantes</Button> : undefined} key={`participacoes:${detalhe.id}:${sitioEfetivo}`} id={detalhe.id} propriedadeId={sitioEfetivo ?? undefined} revisao={operacaoRevisao} aoRetirar={podeLancar && detalhe.status === "ABERTA" && detalhe.propriedadeId === sitioEfetivo ? id => { setAcao({tipo:"retirada",id}); setMotivo(""); } : undefined}/>}
+
             aoSalvar={() => { setOperacaoRevisao(v => v + 1); void Promise.all([detalhe ? abrir(detalhe.id) : Promise.resolve(), onMudou?.()]); }}
             regularizacao={(t, aoSalvar) => t.propriedadeId ? <RegularizarOrigem path={`/reproducao/tarefas-iatf/${t.id}/regularizacao`} propriedadeId={t.tarefaOrigem.propriedadeRegularizacaoId ?? t.propriedadeId} consumoMantido={consumoMantidoUltimaAnulacao(t.tarefaOrigem.historicoRegularizacao)} onMudou={async () => { aoSalvar(); await onMudou?.(); }} /> : null}
           />
@@ -499,20 +768,32 @@ export function Iatf({
         onNovaVersao={p=>abrirCadastro(p,true)} onConcluir={p=>abrirCadastro(p,false)}
         onInativar={p=>void executar(async()=>{await reqIatf(`/reproducao/protocolos/${p.id}/inativar`,{});await carregar();})}/>}
       {novo && (
-        <PainelCadastro
+        <SuperficieProgramacao
+          pagina={programacaoGuiada}
+          passo={passo}
+          passoLiberado={passoLiberado}
+          onPasso={mudarPasso}
+          assunto={nome}
+          modelo={modeloEscolhido ? `${modeloEscolhido.nome} · versão ${modeloEscolhido.versao}` : "Modelo a selecionar"}
+          resumo={<dl className="programacao-resumo">
+            <div><dt>Sítio</dt><dd><NomeSitioProgramacao id={sitioEfetivo}/></dd></div>
+            <div><dt>Início previsto</dt><dd>{inicio ? horarioIatf(dataHoraISO(inicio), inicio.includes("T") ? "HORA" : "DIA").replace(" · horário não informado", "") : "Não definido"}</dd></div>
+            <div><dt>Participantes</dt><dd>{selecionados.length} {selecionados.length === 1 ? "animal" : "animais"}</dd></div>
+            {estrutura && <div><dt>Estrutura</dt><dd>{estrutura.etapas} {estrutura.etapas === 1 ? "etapa" : "etapas"} · {estrutura.procedimentos} {estrutura.procedimentos === 1 ? "procedimento" : "procedimentos"}</dd></div>}
+          </dl>}
           aberto
           largura="sm:max-w-3xl"
-          titulo="Nova programação IATF"
-          onFechar={() => setNovo(null)}
+          titulo={novo === "participantes" ? "Adicionar ou reintegrar participantes" : "Programar protocolo"}
+          onFechar={() => { if (paginaProgramacao) void executarComGuardaNavegacao(() => onCancelarProgramacao?.()); else setNovo(null); }}
           bloqueado={ocupado}
           rodape={
             <>
-              <Button secondary onClick={() => setNovo(null)}>
-                Cancelar
-              </Button>
-              <Button type="submit" form="novo-iatf" disabled={ocupado}>
-                Salvar
-              </Button>
+              {programacaoGuiada ? <>
+                <Button type="button" secondary disabled={ocupado} onClick={() => { if (passo > 0) mudarPasso(passo - 1); else void executarComGuardaNavegacao(() => onCancelarProgramacao?.()); }}>Voltar</Button>
+                {passo < 3
+                  ? <Button type="button" disabled={ocupado} onClick={() => mudarPasso(passo + 1)}>{passo === 0 ? "Ir para animais" : passo === 1 ? "Conferir insumos" : "Ir para conferência"}</Button>
+                  : <Button type="button" onClick={() => void executarNaProgramacao(enviarProgramacao)} disabled={ocupado || !previaInicio || !!previaInicio.impedimentos?.length || avisosSemCiencia}>Confirmar programação</Button>}
+              </> : <><Button secondary onClick={() => setNovo(null)}>Cancelar</Button>{previaInicio && <Button secondary disabled={ocupado} onClick={() => setConferenciaInicio(null)}>Editar preparação</Button>}<Button type="submit" form="novo-iatf" disabled={ocupado || !modeloInicio.etapas || !automacaoPronta || !selecionados.length || !!previaInicio?.impedimentos?.length}> {previaInicio ? "Confirmar programação" : "Conferir calendário"}</Button></>}
             </>
           }
         >
@@ -521,57 +802,49 @@ export function Iatf({
             className="grid gap-4"
             onSubmit={(e) => {
               e.preventDefault();
-              void executar(async () => {
-                if (novo === "participantes" && detalhe)
-                  await reqIatf(
-                    `/reproducao/programacoes/${detalhe.id}/participantes`,
-                    {
-                      chave: chaveProgramacao,
-                      propriedadeId: prop(),
-                      cienciaSanitaria,
-                      animais: selecionados.map((animalId) => ({
-                        animalId,
-                        inicioPrevisto: dataHoraISO(inicio),
-                      })),
-                    },
-                  );
-                else
-                  await reqIatf("/reproducao/programacoes", {
-                    chave: chaveProgramacao,
-                    propriedadeId: prop(),
-                    nome,
-                    cienciaSanitaria,
-                    protocoloId,
-                    inicioPrevisto: dataHoraISO(inicio),
-                    animais: selecionados.map((animalId) => ({ animalId })),
-                  });
-                if (contextoAtual.current !== contexto) return;
-                setNovo(null);
-                await carregar();
-                if (detalhe) await abrir(detalhe.id);
-              });
+              if (!programacaoGuiada) void executar(enviarProgramacao);
             }}
           >
             <ErrorBox erro={erro} />
+            <fieldset className={(!paginaProgramacao && previaInicio) || (paginaProgramacao && passo >= 2) ? "hidden" : "grid gap-4"} hidden={(!paginaProgramacao && !!previaInicio) || (paginaProgramacao && passo >= 2)} disabled={(!paginaProgramacao && !!previaInicio) || (paginaProgramacao && passo >= 2) || ocupado}>
+            <section hidden={paginaProgramacao && passo !== 0} className={paginaProgramacao ? "programacao-bloco programacao-identificacao" : "contents"}>
+            {paginaProgramacao && <h2>Identificação e calendário</h2>}
+            <div className={paginaProgramacao ? "programacao-campos" : "contents"}>
             {novo !== "participantes" && (
               <label className="text-sm">
                 Nome
                 <input
+                  id={programacaoGuiada ? `${idIdentificacao}-nome` : undefined}
+                  aria-label="Nome"
+                  aria-invalid={errosCampos?.campo === "nome" || undefined}
+                  aria-describedby={errosCampos?.campo === "nome" ? `${idIdentificacao}-nome-erro` : undefined}
                   className={classeInput}
                   required
                   minLength={2}
                   value={nome}
-                  onChange={(e) => setNome(e.target.value)}
+                  onChange={(e) => { setNome(e.target.value); limparErroIdentificacao("nome"); }}
                 />
+                {errosCampos?.campo === "nome" && <CampoErro id={`${idIdentificacao}-nome-erro`}>{errosCampos.mensagem}</CampoErro>}
               </label>
             )}
-            {(
-              <>
                 {novo !== "participantes" && (
-                  <SeletorVersaoProtocolo tipo="REPRODUTIVO" rotulo="Versão publicada" valor={protocoloId} propriedadeId={sitioEfetivo ?? undefined} onChange={setProtocoloId} />
+                  paginaProgramacao ? <EscolhaModeloProgramacao id={`${idIdentificacao}-modelo`}
+                    erroCampo={errosCampos?.campo === "modelo" ? errosCampos.mensagem : undefined}
+                    modeloAtual={modeloEscolhido} onEscolhido={setModeloEscolhido} valor={protocoloId} propriedadeId={sitioEfetivo ?? undefined}
+                    onChange={id => { setProtocoloId(id); setCienciaSanitaria(false); limparErroIdentificacao("modelo"); }} />
+                  : <SeletorVersaoProtocolo tipo="REPRODUTIVO" rotulo="Versão publicada" valor={protocoloId} propriedadeId={sitioEfetivo ?? undefined} onChange={setProtocoloId} />
                 )}
-                <CampoDataIatf rotulo="Início previsto" valor={inicio} onChange={setInicio} />
-                <label className="text-sm">
+                <CampoDataIatf rotulo="Início previsto" valor={inicio} id={programacaoGuiada ? `${idIdentificacao}-inicio` : undefined}
+                  erro={errosCampos?.campo === "inicio" ? errosCampos.mensagem : undefined}
+                  onChange={valor => { setInicio(valor); if (paginaProgramacao) { setCienciaSanitaria(false); limparErroIdentificacao("inicio"); } }}
+                  className={paginaProgramacao ? "programacao-data" : undefined} />
+                {modeloInicioId && !modeloInicio.etapas && !modeloInicio.erro && <p role="status">Carregando etapas da versão…</p>}
+                {paginaProgramacao && modeloInicio.etapas && <EstruturaModeloProgramacao key={modeloInicioId} etapas={modeloInicio.etapas}/>}
+                <ErrorBox erro={modeloInicio.erro}/>
+                {modeloInicio.erro && <Button secondary onClick={modeloInicio.recarregar}>Atualizar etapas</Button>}
+                </div></section>
+                <section hidden={paginaProgramacao && passo !== 1} className={paginaProgramacao ? "programacao-bloco" : "contents"}>
+                {(!paginaProgramacao || cienciaSanitaria || haImpedimentoSanitario || selecionados.some(id => animais.find(a => a.animalId === id)?.restricoes?.length) || /sanitári|sanitari/i.test(erro ?? "")) && <label className="text-sm">
                   <input
                     type="checkbox"
                     checked={cienciaSanitaria}
@@ -579,37 +852,96 @@ export function Iatf({
                   />{" "}
                   Confirmo ciência dos alertas sanitários configurados para
                   estes animais, quando aplicáveis.
-                </label>
-                {(animaisIndicadosInicialmente?.length ?? 0) > 100 && <p className="text-sm">
-                  A programação aceita até 100 animais. Revise este subconjunto; os demais indicados continuam disponíveis para outra programação.
-                </p>}
-                <p className="text-sm">
-                  Participantes: {selecionados.length}/100
-                </p>
-                <ListaRascunho itens={animais} rotulo="animais disponíveis" texto={a => `${a.brinco} ${a.nome ?? ""}`} renderizar={a => (
-                    <label key={a.animalId} className="text-sm">
-                      <input
-                        type="checkbox"
-                        checked={selecionados.includes(a.animalId)}
-                        disabled={
-                          !selecionados.includes(a.animalId) &&
-                          selecionados.length >= 100
-                        }
-                        onChange={(e) =>
-                          setSelecionados(
-                            e.target.checked
-                              ? [...selecionados, a.animalId]
-                              : selecionados.filter((id) => id !== a.animalId),
-                          )
-                        }
-                      />{" "}
-                      {a.brinco} {a.nome}
-                    </label>
-                  )} />
-              </>
-            )}
+                </label>}
+                {!paginaProgramacao && <p className="text-sm">Participantes: {selecionados.length}{novo === "participantes" ? "/100" : ""}</p>}
+                {!paginaProgramacao ? <ListaRascunho itens={animais} rotulo="animais disponíveis" texto={a => `${a.brinco} ${a.nome ?? ""}`} renderizar={a => <label key={a.animalId}><input type="checkbox" checked={selecionados.includes(a.animalId)} disabled={novo === "participantes" && !selecionados.includes(a.animalId) && selecionados.length >= 100} onChange={e => setSelecionados(e.target.checked ? [...selecionados, a.animalId] : selecionados.filter(id => id !== a.animalId))}/>{a.brinco} {a.nome}</label>}/> : <>
+                  <section className="grid gap-3" aria-label="Seleção de participantes">
+                    <header className="programacao-participantes-cabecalho">
+                      <h2>Animais selecionados</h2>
+                      {sitioEfetivo && <SelecaoAnimaisProgramacao key={sitioEfetivo} propriedadeId={sitioEfetivo}
+                        data={inicio.slice(0, 10)} inicio={inicio} selecionados={selecionados}
+                        onSelecionados={ids => { setSelecionados(ids); setCienciaSanitaria(false); setMarcados([]); setRetirados([]); }}
+                        onIdentificados={receberIdentificados} />}
+                    </header>
+                    {selecionados.length ? <>
+                      <TabelaParticipantesProgramacao animais={selecionados.map(id => {
+                        const animal = animaisConhecidos.find(item => item.animalId === id);
+                        return { id, brinco: animal?.brinco ?? "Animal selecionado", nome: animal?.nome ?? null, loteNome: animal?.loteNome, aviso: animal?.aviso, aptidao: animal?.aptidao };
+                      })} aptidaoCompacta marcados={marcados} onMarcar={setMarcados} />
+                      {!!marcados.length && <div><Button type="button" danger onClick={() => setConfirmarRetirada(true)}>Retirar marcados ({marcados.length})</Button></div>}
+                    </> : <p className="text-sm text-muted-foreground">Nenhum animal selecionado.</p>}
+                  </section>
+                  {(!sitioEfetivo || !inicio) && <p>Informe a data de início para consultar os animais no sítio.</p>}
+                </>}
+                {paginaProgramacao && !!retirados.length && <Button type="button" secondary onClick={() => { setSelecionados(ids => [...ids, ...retirados.filter(id => !ids.includes(id))]); setCienciaSanitaria(false); setRetirados([]); }}>Desfazer última retirada ({retirados.length})</Button>}
+                <ConfirmDialog open={confirmarRetirada} title="Retirar animais do grupo?" message={<div className="grid gap-3">
+                  <p>{marcados.length} {marcados.length === 1 ? "animal será retirado." : "animais serão retirados."}</p>
+                  <div className="max-h-[min(45dvh,24rem)] overflow-y-auto">
+                    <TabelaParticipantesProgramacao animais={animaisMarcados} compactaAviso />
+                  </div>
+                </div>} confirmLabel="Retirar" tone="danger" focoInicial="cancelar" onCancel={() => setConfirmarRetirada(false)} onConfirm={() => { setSelecionados(ids => ids.filter(id => !marcados.includes(id))); setCienciaSanitaria(false); setRetirados(marcados); setMarcados([]); setConfirmarRetirada(false); }}/>
+
+                {!paginaProgramacao && <DatasDiagnosticoIndividual animais={selecionados.map(id=>({id,brinco:animaisConhecidos.find(a=>a.animalId===id)?.brinco??"Animal selecionado",nome:animaisConhecidos.find(a=>a.animalId===id)?.nome}))} valores={diagnosticosIndividuais} onChange={(id,data)=>{setDiagnosticosIndividuais(v=>({...v,[id]:data}));setChaveProgramacao(crypto.randomUUID());}}/>}
+                {temAutomaticas && modeloInicio.etapas && sitioEfetivo != null && selecionados.length > 0 && <PreparacaoAutomacao protocoloId={modeloInicioId} etapas={modeloInicio.etapas} animais={selecionados.map(id=>({id,brinco:animaisConhecidos.find(a=>a.animalId===id)?.brinco??id}))} propriedadeId={sitioEfetivo} inicio={inicio} onChange={receberPreparo}/>}
+                </section>
+            </fieldset>
+            {paginaProgramacao && passo === 2 && previaInicio?.consumoPrevisto && <ConsumoProgramacao consumo={previaInicio.consumoPrevisto} total={selecionados.length}/>}
+            {previaInicio && (!paginaProgramacao || passo === 3) && <section className="programacao-conferencia" aria-label="Conferência do início coletivo">
+
+              {paginaProgramacao && <section className="programacao-bloco programacao-avisos-grupo" aria-label="Avisos do grupo">
+                <h3>Avisos do grupo</h3>
+                {!previaInicio.impedimentos?.length && !previaInicio.avisosAptidao?.length && <p>Nenhum aviso de aptidão para os animais selecionados.</p>}
+                <ImpedimentosProgramacao itens={previaInicio.impedimentos ?? []} animais={previaInicio.participantes}/>
+                <AvisosProgramacao aceitos={ciencias} avisos={previaInicio.avisosAptidao ?? []} animais={previaInicio.participantes} onCiencia={receberCiencias}/>
+                <aside className="programacao-conferencia-aviso"><div><p><strong>Diagnóstico de gestação (DG)</strong></p><p>{resumoDg} A data depende do registro da tentativa.</p></div></aside>
+                {(temAutomaticas || previaInicio.avisos.length > 0) && <aside className="programacao-conferencia-aviso" aria-label="Avisos da confirmação">
+                  <Info size={16} aria-hidden />
+                  <div>{temAutomaticas && <p>A confirmação autoriza as etapas automáticas e preserva a decisão registrada para as etapas vencidas.</p>}{previaInicio.avisos.map(aviso => <p key={aviso}>{aviso}</p>)}</div>
+                </aside>}
+              </section>}
+
+              <section className="programacao-bloco">
+                <header className="programacao-conferencia-cabecalho">
+                  <CalendarDays size={20} aria-hidden />
+                  <div>
+                    <h3>Calendário previsto</h3>
+                    <p>{novo === "participantes" ? "Inclusão no grupo" : nome}
+                      {!paginaProgramacao && <> · {previaInicio.protocolo.nome} · versão {previaInicio.protocolo.versao}</>}
+                    </p>
+                  </div>
+                  <span className="programacao-conferencia-total">{previaInicio.totalGrupos ?? previaInicio.total} {(previaInicio.totalGrupos ?? previaInicio.total) === 1 ? "etapa" : "etapas"} · {previaInicio.total} {previaInicio.total === 1 ? "procedimento" : "procedimentos"}</span>
+                </header>
+              <CalendarioProgramacao grupos={(paginaProgramacao ? previaInicio.todosGrupos : previaInicio.grupos) ?? previaInicio.itens.map(p => ({ id: p.id, nome: p.nome, legado: true, procedimentos: [p] }))} modo={id => { const revisoes = preparo?.revisoes.filter(r => r.etapaId === id) ?? []; return revisoes.length ? <span>{revisoes.map(r => <span className="block" key={`${r.animalId}:${r.etapaId}`}>{animaisConhecidos.find(a => a.animalId === r.animalId)?.brinco ?? "Animal selecionado"}: {r.decisao === "DISPENSAR" ? "Dispensa preparada" : "Registro manual"} · {r.motivo}</span>)}</span> : modeloInicio.etapas?.find(e => e.id === id)?.momento?.politicaExecucao === "AUTOMATICA_EXCECAO" ? "Execução automática" : "Confirmação obrigatória"; }}/>
+                {!paginaProgramacao && (previaInicio.totalGrupos ?? previaInicio.total) > 10 && <Paginacao paginaAtual={previaInicio.paginaGrupos ?? previaInicio.pagina} totalPaginas={Math.ceil((previaInicio.totalGrupos ?? previaInicio.total) / 10)}
+                  totalItens={previaInicio.totalGrupos ?? previaInicio.total} itensPorPagina={10}
+                  onPaginaChange={p => void executar(async () => { await conferirInicio(p); return false; })}
+                  rotulo="etapas previstas" idSelect="previa-coletiva-etapas" />}
+              </section>
+              <section className="programacao-bloco">
+                <header className="programacao-conferencia-cabecalho">
+                  <Users size={20} aria-hidden />
+                  <h3>Participantes</h3>
+                  <span className="programacao-conferencia-total">{previaInicio.participantes.length} {previaInicio.participantes.length === 1 ? "animal" : "animais"}</span>
+                </header>
+                {Object.entries(diagnosticosIndividuais).filter(([id]) => previaInicio.participantes.some(a => a.id === id)).map(([id, data]) => <p key={id}>DG individual legado · {previaInicio.participantes.find(a => a.id === id)?.brinco}: {data.split("-").reverse().join("/")}</p>)}
+                {paginaProgramacao && <p>Contexto em {previaInicio.dataReferenciaContexto?.split("-").reverse().join("/") ?? "data não informada"}.</p>}
+                <TabelaParticipantesProgramacao contexto={paginaProgramacao} animais={previaInicio.participantes.map(a => ({ ...a, aviso: previaInicio.avisosAptidao?.find(aviso => aviso.animalId === a.id)?.descricao ?? previaInicio.impedimentos?.find(item => item.animalId === a.id)?.descricao }))}/>
+              </section>
+              <div>{previaInicio.consumoPrevisto && <ConsumoProgramacao consumo={previaInicio.consumoPrevisto} total={selecionados.length}/>}</div>
+              {!paginaProgramacao && <div>
+              <ImpedimentosProgramacao itens={previaInicio.impedimentos ?? []} animais={previaInicio.participantes}/>
+              <AvisosProgramacao aceitos={ciencias} avisos={previaInicio.avisosAptidao ?? []} animais={previaInicio.participantes} onCiencia={receberCiencias}/>
+              </div>}
+              {!paginaProgramacao && (temAutomaticas || previaInicio.avisos.length > 0) && <aside className="programacao-conferencia-aviso" aria-label="Avisos da confirmação">
+                <Info size={16} aria-hidden />
+                <div>
+                  {temAutomaticas && <p>A confirmação autoriza as etapas automáticas e preserva a decisão registrada para as etapas vencidas.</p>}
+                  {previaInicio.avisos.map(aviso => <p key={aviso}>{aviso}</p>)}
+                </div>
+              </aside>}
+            </section>}
           </form>
-        </PainelCadastro>
+        </SuperficieProgramacao>
       )}
       {acao && (
         <PainelCadastro
@@ -677,10 +1009,7 @@ export function Iatf({
             )}
             {acao.tipo !== "inicio" && (
               <>
-                <p className="text-sm">
-                  Esta revisão altera somente a etapa selecionada. As demais
-                  datas exigem revisão individual.
-                </p>
+                
                 <label className="text-sm">
                   Motivo
                   <input
@@ -706,15 +1035,19 @@ export function PlanoEtapa({
   propriedadeId,
   contratoNovo,
   tipoDefinido,
+  bloquearTipoAvaliacao,
+  containerPopover,
   onChange,
 }: {
+  bloquearTipoAvaliacao?: boolean;
+  containerPopover?: HTMLElement | null;
   contratoNovo?: boolean;
   tipoDefinido?: boolean;
   etapa: EtapaIatf;
   propriedadeId?: number;
   onChange: (e: EtapaIatf) => void;
 }) {
-  if (etapa.tipo === "EXAME") return <SeletorCatalogoProtocolo propriedadeId={propriedadeId} origem="SANITARIO" opcao="TIPO_EXAME" rotulo="Exame sanitário planejado" valor={etapa.planoExame?.tipoExameId ?? ""} onChange={tipoExameId => onChange({ ...etapa, planoExame: tipoExameId ? { tipoExameId } : undefined })}/>;
+  if (etapa.tipo === "EXAME") return <SelectBuscavel containerPopover={containerPopover} contentClassName={containerPopover ? "z-[1350]" : undefined} buscar={opcoesProtocolo({ opcao: "TIPO_EXAME", origem: "SANITARIO", propriedadeId })} rotulo="Exame sanitário planejado" valor={etapa.planoExame?.tipoExameId ?? ""} onChange={tipoExameId => onChange({ ...etapa, planoExame: tipoExameId ? { tipoExameId } : undefined })}/>;
   if (etapa.tipo === "APLICACAO") {
     const p = etapa.planoAplicacao;
     const alterar = (
@@ -737,7 +1070,7 @@ export function PlanoEtapa({
           Informe os parâmetros definidos pelo responsável. Planejar não aplica
           nem consome estoque.
         </p>
-        <SeletorCatalogoProtocolo propriedadeId={propriedadeId} origem="SANITARIO" opcao="PRODUTO" rotulo="Produto planejado" valor={p?.produtoId ?? ""} onChange={(produtoId, produto) => produtoId ? alterar({ produtoId, dose: produtoId === p?.produtoId ? p.dose : "", unidadeDose: produtoId === p?.produtoId ? p.unidadeDose : (produto?.unidade ?? "ML") as UnidadeMedida, via: produtoId === p?.produtoId ? p.via : produto?.perfilSanitario?.viaPadrao ?? null, tipoAplicacaoId: produtoId === p?.produtoId ? p.tipoAplicacaoId : produto?.perfilSanitario?.tipoAplicacaoId ?? null }) : onChange({ ...etapa, planoAplicacao: undefined })}/>
+        <SeletorProdutoRemoto detalhe={detalheProdutoSanitario} chaveEscopo={propriedadeId} buscar={opcoesProtocolo({ opcao: "PRODUTO", origem: "SANITARIO", propriedadeId })} rotulo="Produto planejado" valor={p?.produtoId ?? ""} onChange={(produtoId, produto) => produtoId ? alterar({ produtoId, dose: produtoId === p?.produtoId ? p.dose : "", unidadeDose: produtoId === p?.produtoId ? p.unidadeDose : (produto?.unidade ?? "ML") as UnidadeMedida, via: produtoId === p?.produtoId ? p.via : produto?.perfilSanitario?.viaPadrao ?? null, tipoAplicacaoId: produtoId === p?.produtoId ? p.tipoAplicacaoId : produto?.perfilSanitario?.tipoAplicacaoId ?? null }) : onChange({ ...etapa, planoAplicacao: undefined })}/>
         <label>
           Dose planejada
           <input
@@ -758,7 +1091,7 @@ export function PlanoEtapa({
     );
   }
   if (etapa.tipo === "TENTATIVA") {
-    if (contratoNovo) return <div className="col-span-full grid gap-3">{!tipoDefinido && <label>Procedimento de reprodução<select required className={classeInput} value={etapa.tentativaTipo ?? etapa.planoTentativa?.tipo ?? ""} onChange={e => onChange({ ...etapa, tentativaTipo: e.target.value as "IA" | "TE", planoTentativa: undefined })}><option value="" disabled>Selecione o procedimento</option><option value="IA">Inseminação artificial</option><option value="TE">Transferência de embrião</option></select></label>}<p className="text-sm">Material genético e quantidade são obrigatórios no atendimento. Nenhum material é fixado neste modelo.</p></div>;
+    if (contratoNovo) return <div className="col-span-full grid gap-3">{!tipoDefinido && <label>Procedimento de reprodução<SelectCampo required className={classeInput} value={etapa.tentativaTipo ?? etapa.planoTentativa?.tipo ?? ""} onValueChange={(valor) => onChange({ ...etapa, tentativaTipo: valor as "IA" | "TE", planoTentativa: undefined })}><option value="" disabled>Selecione o procedimento</option><option value="IA">Inseminação artificial</option><option value="TE">Transferência de embrião</option></SelectCampo></label>}</div>;
     const p = etapa.planoTentativa;
     const alterar = (
       campos: Partial<NonNullable<EtapaIatf["planoTentativa"]>>,
@@ -776,18 +1109,18 @@ export function PlanoEtapa({
       <div className="col-span-full grid gap-3 sm:grid-cols-2">
         <label>
           Tentativa planejada
-          <select
+          <SelectCampo
             className={classeInput}
             value={p?.tipo ?? "IA"}
-            onChange={(e) =>
-              alterar({ tipo: e.target.value as "IA" | "TE", materialId: "" })
+            onValueChange={(valor) =>
+              alterar({ tipo: valor as "IA" | "TE", materialId: "" })
             }
           >
             <option value="IA">Inseminação artificial</option>
             <option value="TE">Transferência de embrião</option>
-          </select>
+          </SelectCampo>
         </label>
-        <SeletorCatalogoProtocolo propriedadeId={propriedadeId} origem="REPRODUTIVO" opcao="MATERIAL" tipoTentativa={p?.tipo ?? "IA"} rotulo="Material planejado" valor={p?.materialId ?? ""} onChange={materialId => materialId ? alterar({ materialId }) : onChange({ ...etapa, planoTentativa: undefined })}/>
+        <SelectBuscavel containerPopover={containerPopover} contentClassName={containerPopover ? "z-[1350]" : undefined} buscar={opcoesProtocolo({ opcao: "MATERIAL", origem: "REPRODUTIVO", tipoTentativa: p?.tipo ?? "IA", propriedadeId })} rotulo="Material planejado" valor={p?.materialId ?? ""} onChange={materialId => materialId ? alterar({ materialId }) : onChange({ ...etapa, planoTentativa: undefined })}/>
         <label>
           Quantidade planejada
           <input
@@ -806,20 +1139,20 @@ export function PlanoEtapa({
   if (etapa.tipo === "AVALIACAO")
     return (
       <div className="col-span-full grid gap-3">
-      <SeletorCatalogoProtocolo propriedadeId={propriedadeId} origem="REPRODUTIVO" opcao="TIPO_EXAME" rotulo="Tipo de exame reprodutivo" valor={etapa.planoAvaliacao?.tipoExameId ?? ""} onChange={tipoExameId => onChange({ ...etapa, planoAvaliacao: { tipo: etapa.planoAvaliacao?.tipo ?? "DIAGNOSTICO", tipoExameId: tipoExameId || undefined } })}/>
-      <p className="text-sm">Sem tipo definido, mantém a avaliação reprodutiva padrão de compatibilidade.</p>
+      <SelectBuscavel containerPopover={containerPopover} contentClassName={containerPopover ? "z-[1350]" : undefined} buscar={opcoesProtocolo({ opcao: "TIPO_EXAME", origem: "REPRODUTIVO", propriedadeId })} rotulo="Tipo de exame reprodutivo" valor={etapa.planoAvaliacao?.tipoExameId ?? ""} onChange={tipoExameId => onChange({ ...etapa, planoAvaliacao: { tipo: etapa.planoAvaliacao?.tipo ?? "DIAGNOSTICO", tipoExameId: tipoExameId || undefined } })}/>
       <label>
         Avaliação planejada
-        <select
+        <SelectCampo
           className={classeInput}
           value={etapa.planoAvaliacao?.tipo ?? ""}
-          onChange={(e) =>
+          disabled={bloquearTipoAvaliacao}
+          onValueChange={(valor) =>
             onChange({
               ...etapa,
-              planoAvaliacao: e.target.value
+              planoAvaliacao: valor
                 ? {
                     tipoExameId: etapa.planoAvaliacao?.tipoExameId,
-                    tipo: e.target.value as
+                    tipo: valor as
                       | "DIAGNOSTICO"
                       | "RECONFIRMACAO"
                       | "SEXAGEM",
@@ -836,17 +1169,84 @@ export function PlanoEtapa({
             Reconfirmação de gestação conhecida
           </option>
           <option value="SEXAGEM">Sexagem de gestação conhecida</option>
-        </select>
+        </SelectCampo>
       </label></div>
     );
-  return (
-    <p className="col-span-full text-sm">
-      A confirmação registra esta ação com horário e autoria. Não implica
-      aplicação de medicamento.
-    </p>
-  );
+  return null;
 }
 export function OrientacaoTemporalEtapa({etapa,onChange}:{etapa:EtapaIatf;onChange:(e:EtapaIatf)=>void}){
  const r=etapa.orientacaoTemporal;const mudar=(v:Partial<NonNullable<EtapaIatf["orientacaoTemporal"]>>)=>r&&onChange({...etapa,orientacaoTemporal:{...r,...v}});
- return <fieldset className="space-y-2 rounded border p-3"><legend>Orientação temporal desta etapa <AjudaCampo rotulo="Ajuda sobre orientação temporal" texto="Alerta apenas. Sem a hora da referência ou da execução, o intervalo fica não aferível. A orientação não altera as próximas etapas."/></legend><label className="flex gap-2"><input type="checkbox" checked={!!r} onChange={e=>onChange({...etapa,orientacaoTemporal:e.target.checked?{versao:1,efeito:"ALERTA",referencia:"INICIO_EFETIVO",intervaloHoras:etapa.unidade==="HORAS"?etapa.intervalo:etapa.intervalo*24,toleranciaAntesMinutos:0,toleranciaDepoisMinutos:0}:undefined})}/>Configurar alerta de intervalo</label>{r&&<><label>Referência<select className={classeInput} value={r.referencia} onChange={e=>mudar({referencia:e.target.value as typeof r.referencia})}><option value="INICIO_EFETIVO">Início efetivo</option><option value="ETAPA_ANTERIOR">Execução válida da etapa anterior</option></select></label>{([["intervaloHoras","Intervalo (horas)"],["toleranciaAntesMinutos","Tolerância antes (minutos)"],["toleranciaDepoisMinutos","Tolerância depois (minutos)"]] as const).map(([campo,label])=><label key={campo}>{label}<input className={classeInput} type="number" required min={0} step={campo==="intervaloHoras"?"any":1} value={r[campo]} onChange={e=>mudar({[campo]:Number(e.target.value)})}/></label>)}</>}</fieldset>;
+ return <fieldset className="space-y-2 rounded border p-3"><legend>Orientação temporal desta etapa </legend><label className="flex gap-2"><input type="checkbox" checked={!!r} onChange={e=>onChange({...etapa,orientacaoTemporal:e.target.checked?{versao:1,efeito:"ALERTA",referencia:"INICIO_EFETIVO",intervaloHoras:etapa.unidade==="HORAS"?etapa.intervalo:etapa.intervalo*24,toleranciaAntesMinutos:0,toleranciaDepoisMinutos:0}:undefined})}/>Configurar alerta de intervalo</label>{r&&<><label>Referência<SelectCampo className={classeInput} value={r.referencia} onValueChange={(valor) =>mudar({referencia:valor as typeof r.referencia})}><option value="INICIO_EFETIVO">Início efetivo</option><option value="ETAPA_ANTERIOR">Execução válida da etapa anterior</option></SelectCampo></label>{([["intervaloHoras","Intervalo (horas)"],["toleranciaAntesMinutos","Tolerância antes (minutos)"],["toleranciaDepoisMinutos","Tolerância depois (minutos)"]] as const).map(([campo,label])=><label key={campo}>{label}<input className={classeInput} type="number" required min={0} step={campo==="intervaloHoras"?"any":1} value={r[campo]} onChange={e=>mudar({[campo]:Number(e.target.value)})}/></label>)}</>}</fieldset>;
+}
+
+const passosProgramacao = ["Protocolo", "Animais", "Insumos", "Conferência"];
+
+function SuperficieProgramacao({ pagina, passo, passoLiberado, onPasso, assunto, modelo, resumo, ...props }: ComponentProps<typeof PainelCadastro> & {
+  pagina: boolean;
+  passo: number;
+  passoLiberado: number;
+  onPasso: (passo: number) => void;
+  assunto: string;
+  modelo: string;
+  resumo: import("react").ReactNode;
+}) {
+  const conteudo = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!pagina || !conteudo.current) return;
+    conteudo.current.scrollTop = 0;
+    conteudo.current.focus();
+  }, [pagina, passo]);
+  if (!pagina) return <PainelCadastro {...props} />;
+  return <section className="programar-protocolo" aria-label={props.titulo}>
+    <header className="programacao-cabecalho"><h1>{props.titulo}</h1></header>
+    <div className="programacao-moldura">
+      <nav aria-label="Etapas da programação">
+        <ol className="programacao-passos">
+          {passosProgramacao.map((nome, indice) => {
+            const atual = passo === indice;
+            const concluido = !atual && indice <= passoLiberado;
+            return <li key={nome} data-concluido={concluido || undefined}>
+              <button type="button" className="programacao-passo" aria-current={atual ? "step" : undefined}
+                disabled={props.bloqueado || indice > passoLiberado} onClick={() => onPasso(indice)}>
+                <span aria-hidden="true">{concluido ? <Check size={14} /> : indice + 1}</span>{nome}
+              </button>
+            </li>;
+          })}
+        </ol>
+      </nav>
+      <div className="programacao-layout">
+        <div ref={conteudo} tabIndex={-1} className="programacao-conteudo" role="region" aria-label={passosProgramacao[passo]}>{props.children}</div>
+        <aside className="programacao-revisao" aria-label="Resumo da programação">
+          <div className="programacao-revisao-corpo">
+            <h2>Resumo da programação</h2>
+            <h3 className="programacao-revisao-nome">{assunto.trim() || "Sem nome"}</h3>
+            <p className="programacao-revisao-modelo">{modelo}</p>
+            {resumo}
+          </div>
+          <div className="programacao-acoes">{typeof props.rodape === "function" ? props.rodape(props.onFechar) : props.rodape}</div>
+        </aside>
+      </div>
+    </div>
+  </section>;
+}
+
+function chaveGrupoModelo(etapa: EtapaIatf & { id: string }) {
+  return etapa.momento ? `momento:${etapa.momento.ordem}` : `acao:${etapa.id}`;
+}
+
+function EstruturaModeloProgramacao({ etapas }: { etapas: Array<EtapaIatf & { id: string }> }) {
+  const grupos = new Map<string, { nome: string; etapas: Array<EtapaIatf & { id: string }> }>();
+  for (const etapa of etapas) {
+    const chave = chaveGrupoModelo(etapa);
+    const grupo = grupos.get(chave) ?? { nome: etapa.momento?.nome ?? "Sem etapa agrupada", etapas: [] };
+    grupo.etapas.push(etapa); grupos.set(chave, grupo);
+  }
+  const [escolhida, setEscolhida] = useState("");
+  const grupo = grupos.get(escolhida) ?? grupos.values().next().value;
+  return <div className="col-span-full grid gap-3"><h3>Etapas da versão publicada</h3><div role="group" aria-label="Etapas do modelo" className="flex flex-wrap gap-2">{[...grupos].map(([id, item]) => <Button type="button" key={id} secondary={item !== grupo} aria-pressed={item === grupo} onClick={() => setEscolhida(id)}>{item.nome}</Button>)}</div>{grupo && <TabelaFinanceira compacta rotulo={`Procedimentos · ${grupo.nome}`} itens={grupo.etapas} chaveDe={e => e.id} colunas={[{chave:"procedimento",titulo:"Procedimento",principal:true,celula:e=>e.nome},{chave:"intervalo",titulo:"Intervalo",celula:e=>`${e.unidade === "HORAS" ? "H" : "D"}${e.intervalo}${e.momento?.horarioPadrao ? ` · ${e.momento.horarioPadrao}` : ""}`}]}/>}</div>;
+}
+
+function NomeSitioProgramacao({id}: {id: number | null}) {
+  const {data, loading} = usePropriedades();
+  return <>{data.find(sitio => sitio.id === id)?.nome ?? (loading ? "Consultando sítio…" : "Sítio selecionado")}</>;
 }

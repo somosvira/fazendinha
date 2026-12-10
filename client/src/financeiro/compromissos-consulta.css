@@ -1,18 +1,4 @@
-.compromissos-indicadores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
-.compromissos-indicador { position: relative; min-width: 0; border-radius: 10px; }
-.compromissos-card-acionador { position: absolute; inset: 0; z-index: 1; width: 100%; border-radius: inherit; cursor: pointer; }
-.compromissos-card-acionador:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
-:root .compromissos-indicadores .fin-indicador { height: 100%; border-radius: 10px; transition: background-color 120ms, border-color 120ms; }
-:root .compromissos-indicador:has(> button:hover) .fin-indicador { background: var(--fin-filter-bg); border-color: var(--fin-filter-border); }
-:root .compromissos-indicador:has(> button[aria-pressed=true]) .fin-indicador { background: var(--card); border-color: var(--primary); }
-:root .compromissos-indicador:first-child .fin-metric-icone { background: #fff2db; }
-:root .compromissos-indicador:first-child .fin-metric-icone svg { color: #805819; }
-:root .compromissos-indicador:nth-child(2) .fin-metric-icone { background: #e5f4e9; }
-:root .compromissos-indicador:nth-child(2) .fin-metric-icone svg { color: #246a36; }
-:root .financeiro-colorido .compromissos-indicadores .compromissos-indicador-vencidos .fin-indicador { border-color: #eac4c0; background: #fff8f7; }
-:root .financeiro-colorido .compromissos-indicadores .compromissos-indicador-vencidos .fin-metric-icone { background: #fce1df; }
-:root .financeiro-colorido .compromissos-indicadores .compromissos-indicador-vencidos .fin-metric-icone svg { color: #a3312a; }
-:root .financeiro-colorido .compromissos-indicadores .compromissos-indicador-vencidos:has(> button:is(:hover,[aria-pressed=true])) .fin-indicador { background: #fce9e7; border-color: #a3312a; }
+.compromissos-indicadores { --espaco-indicadores: 12px; margin-top: 16px; }
 .compromissos-controles { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 18px; border-bottom: 1px solid var(--border); }
 .compromissos-tipos { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
 .compromissos-tipos > button { min-width: 110px; }
@@ -28,17 +14,14 @@
 .compromissos-rodape > nav { flex: 1; border: 0; }
 .compromissos-rodape .compromissos-totais { margin-left: auto; }
 .compromissos-rodape .compromissos-totais strong { font-size: 16px; }
-.compromisso-vencimento-atrasado, .compromisso-saldo-vencido { color: #a3312a; }
+.compromisso-vencimento-atrasado, .compromisso-saldo-vencido { color: var(--fin-status-danger-text); }
 .compromisso-vencimento-atrasado > time { font-weight: 650; white-space: nowrap; }
 .compromisso-atraso { display: flex; align-items: center; gap: 5px; margin-top: 6px; font-size: 12px; font-weight: 600; }
-:root .compromissos-consulta .fin-tabela > tbody > tr.compromisso-vencido > td,
-:root .compromissos-consulta .fin-tabela-cartoes > li.compromisso-vencido { background: #fff5f3; }
-:root .compromissos-consulta .fin-tabela > tbody > tr.compromisso-vencido:is(:hover,:focus-within) > td,
-:root .compromissos-consulta .fin-tabela-cartoes > li.compromisso-vencido:is(:hover,:focus-within) { background: #fce5e1; }
+:root .compromissos-consulta .fin-tabela > tbody > tr.compromisso-vencido > td{ background: var(--fin-danger-bg); }
+:root .compromissos-consulta .fin-tabela > tbody > tr.compromisso-vencido:is(:hover,:focus-within) > td{ background: var(--fin-status-danger-bg); }
+:root .compromissos-consulta .fin-lista-movel-item.compromisso-vencido { background: var(--fin-danger-bg); }
 .compromissos-consulta .fin-tabela [data-fin-acoes] button { font-size: 13px; padding-inline: 12px; }
 @media (max-width: 700px) {
-  .compromissos-indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .compromissos-indicador:last-child { grid-column: 1 / -1; }
   .compromissos-controles { padding: 16px; }
   .compromissos-tipos { flex: 1; }
   .compromissos-tipos > button { flex: 1; min-width: 0; }
@@ -49,14 +32,38 @@
   .compromissos-rodape .compromissos-totais { margin: 0; padding: 0 16px 16px; }
 }
 
-:root .compromissos-consulta .fin-selo[data-fin-tom="info"] { background: #fff0d5; color: #805819; border-color: transparent; }
-@media (max-width: 700px) {
-  .compromissos-consulta .consulta-controles { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+:root .compromissos-consulta .fin-selo[data-fin-tom="info"] { background: var(--fin-warning-bg); color: var(--warn); border-color: transparent; }
+/* Celular: mesma arrumação da consulta de Operações — busca na linha inteira;
+   período, Filtros e Ordenar lado a lado, com o período quebrando em duas linhas
+   em vez de cortar o texto. */
+@media (max-width: 639px) {
+  .compromissos-consulta .consulta-controles {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1fr);
+    align-items: stretch;
+  }
   :root .compromissos-consulta .consulta-controles > .fin-filtro-busca { grid-column: 1 / -1; min-width: 0; margin-right: 0; }
-  .compromissos-consulta .consulta-controles > .fin-filtro-controle { grid-column: 1; min-width: 0; width: auto; }
-  .compromissos-consulta .consulta-controles > .consulta-mais-filtros { grid-column: 2; margin-left: 0; }
+  .compromissos-consulta .consulta-controles > .fin-filtro-controle { min-width: 0; width: auto; max-width: none; }
+  .compromissos-consulta .consulta-controles > button {
+    order: initial;
+    width: 100%;
+    height: auto;
+    min-height: 44px;
+    min-width: 0;
+    gap: 4px;
+    margin-left: 0;
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .compromissos-consulta .consulta-controles [data-slot="date-range-trigger"] { height: 100%; gap: 6px; padding-inline: 8px; font-size: 12px; white-space: normal; line-height: 1.2; }
+  .compromissos-consulta .consulta-controles [data-slot="date-range-trigger"] > .truncate {
+    overflow: visible;
+    white-space: normal;
+    text-align: left;
+  }
+  .compromissos-consulta .consulta-controles > .consulta-ordenar { height: auto; white-space: normal; line-height: 1.2; }
 }
-@media (max-width: 360px) {
-  .compromissos-consulta .consulta-controles { grid-template-columns: minmax(0, 1fr); }
-  .compromissos-consulta .consulta-controles > .consulta-mais-filtros { grid-column: 1; width: 100%; }
+@media (max-width: 359px) {
+  .compromissos-consulta .consulta-controles { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .compromissos-consulta .consulta-controles > .fin-filtro-controle { grid-column: 1 / -1; }
 }

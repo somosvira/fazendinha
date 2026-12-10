@@ -1,5 +1,4 @@
 import "./estoque-theme.css";
-import { AjudaCampo } from "@/components/Dica";
 import { useEffect, useState } from "react";
 import { comPropriedade, getPropriedadeAtiva } from "../propriedadeScope";
 import { Button, ErrorBox, hoje } from "../financeiro/financeiro-ui";
@@ -8,12 +7,15 @@ import { DatePicker } from "../components/DatePicker";
 import { listarPartidasNutricionais, type PartidaNutricional } from "../pecuaria/rebanho/nutricao/api";
 import { listarPropriedades, type PropriedadeDTO } from "../api/propriedades";
 
+/** Explicação mostrada antes de ativar: o aviso de que não dá para desligar precisa estar à vista. */
+export const AJUDA_RASTREIO = "Entradas e saídas passam a registrar lote e validade. Depois de ativado, não dá para desligar.";
+
 export function PartidasProduto({ produtoId, propriedadeId, rastreado, onMudou, configuracao = false }: { produtoId: string; propriedadeId?: number; rastreado: boolean; onMudou: () => void; configuracao?: boolean }) {
   const sitioId = propriedadeId ?? getPropriedadeAtiva() ?? undefined;
   const [partidas, setPartidas] = useState<PartidaNutricional[]>([]);
   const [sitios, setSitios] = useState<PropriedadeDTO[]>([]);
   const [ativo, setAtivo] = useState(rastreado);
-  const [previa, setPrevia] = useState<{ revisao: string; movimentosLegados: number; saldos: { propriedadeId: number; quantidade: string }[] } | null>(null);
+  const [previa, setPrevia] = useState<{ revisao: string; movimentosLegados: number; saldos: { propriedadeId: number | null; quantidade: string }[] } | null>(null);
   const [identificar, setIdentificar] = useState(false);
   const [nome, setNome] = useState("");
   const [validade, setValidade] = useState("");
@@ -38,12 +40,13 @@ export function PartidasProduto({ produtoId, propriedadeId, rastreado, onMudou, 
       else { setAtivo(true); setPrevia(null); setIdentificar(false); setRevisao((v) => v + 1); onMudou(); }
     } catch (e) { setErro(e instanceof Error ? e.message : String(e)); if (acao === "rastreio") setPrevia(null); } finally { setOcupado(false); }
   }
-  return <fieldset className="estoque-rastreio-config"><legend className="px-1 text-sm font-semibold">Lotes e validade</legend>
-    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={ativo || !!previa} disabled={ativo || ocupado} onChange={(e) => { if (e.target.checked) void solicitar("rastreio/previa"); else setPrevia(null); }} />Controlar lotes por validade</label>
-    <p className="text-xs text-ink-3">Opcional. Entradas e saídas passam a identificar o lote do produto. Depois de ativado, o controle não pode ser desligado.</p><ErrorBox erro={erro} />
-    {!ativo ? previa ? <><p className="text-sm">A ativação agrupará {previa.movimentosLegados} movimento(s) anteriores sem validade informada. Quantidade e valor totais serão preservados. Entradas e saídas passarão a identificar a validade. A ativação é permanente.</p>{previa.saldos.map((s) => <p key={s.propriedadeId} className="text-sm">{sitios.find((sitio) => sitio.id === s.propriedadeId)?.nome ?? "Sítio não localizado"}: {Number(s.quantidade).toLocaleString("pt-BR")} na unidade do Produto.</p>)}{previa.movimentosLegados === 0 && <p className="text-sm">Ainda não há movimentos. A ativação não cria lote vazio nem saldo.</p>}<div className="flex gap-2"><Button secondary disabled={ocupado} onClick={() => setPrevia(null)}>Cancelar</Button><Button disabled={ocupado} onClick={() => { void solicitar("rastreio"); }}>Confirmar ativação</Button></div></> : configuracao ? <p className="text-xs text-ink-3">Marque a opção para conferir o estoque existente antes de confirmar a ativação.</p> : <Button secondary disabled={ocupado} onClick={() => { void solicitar("rastreio/previa"); }}>Ativar controle de lotes por validade</Button>
-      : <><p className="text-sm">Controle de lotes por validade ativo.<AjudaCampo rotulo="Ajuda: cadastro de lotes" texto="O cadastro não dá entrada nem cria saldo." /></p>
-        {saldoSemValidade > 0 && sitioId && <details><summary className="cursor-pointer text-sm">Identificar estoque sem validade</summary><div className="estoque-identificar-lote"><p className="text-sm">Há {saldoSemValidade.toLocaleString("pt-BR")} sem validade informada. Identifique apenas a quantidade cuja validade foi conferida.</p><Button secondary onClick={() => setIdentificar((v) => !v)}>Identificar validade do estoque existente</Button>{identificar && <>
+  // Ativar é uma ação única e permanente: um botão leva à prévia; ativo, só o estado aparece.
+  return <section className="estoque-rastreio-config" aria-labelledby={`rastreio-titulo-${produtoId}`}>
+    <h4 id={`rastreio-titulo-${produtoId}`}>Lotes e validade</h4>
+    <p className="estoque-rastreio-estado">{ativo ? "Ativo: entradas e saídas registram lote e validade." : AJUDA_RASTREIO}</p>
+    <ErrorBox erro={erro} />
+    {!ativo ? previa ? <><p className="text-sm">A ativação agrupará {previa.movimentosLegados} movimento(s) anteriores sem validade informada. Quantidade e valor totais serão preservados. Entradas e saídas passarão a identificar a validade. A ativação é permanente.</p>{previa.saldos.map((s) => <p key={s.propriedadeId ?? "fazenda"} className="text-sm">{s.propriedadeId == null ? "Estoque da fazenda" : sitios.find((sitio) => sitio.id === s.propriedadeId)?.nome ?? "Sítio não localizado"}: {Number(s.quantidade).toLocaleString("pt-BR")} na unidade do Produto.</p>)}{previa.movimentosLegados === 0 && <p className="text-sm">Ainda não há movimentos. A ativação não cria lote vazio nem saldo.</p>}<div className="flex gap-2"><Button secondary disabled={ocupado} onClick={() => setPrevia(null)}>Cancelar</Button><Button disabled={ocupado} onClick={() => { void solicitar("rastreio"); }}>Confirmar ativação</Button></div></> : <Button secondary disabled={ocupado} onClick={() => { void solicitar("rastreio/previa"); }}>Ativar controle de lotes por validade</Button>
+      : <>{saldoSemValidade > 0 && sitioId && <details><summary className="cursor-pointer text-sm">Identificar estoque sem validade</summary><div className="estoque-identificar-lote"><p className="text-sm">Há {saldoSemValidade.toLocaleString("pt-BR")} sem validade informada. Identifique apenas a quantidade cuja validade foi conferida.</p><Button secondary onClick={() => setIdentificar((v) => !v)}>Identificar validade do estoque existente</Button>{identificar && <>
           <CampoFormulario id="legado-nome" rotulo="Nome do lote (opcional)">{(p) => <input {...p} maxLength={160} value={nome} onChange={(e) => setNome(e.target.value)} className={classeInput} />}</CampoFormulario>
           <CampoFormulario id="legado-validade" rotulo="Validade informada" obrigatorio>{(p) => <DatePicker {...p} required value={validade} onChange={setValidade} />}</CampoFormulario>
           <CampoFormulario id="legado-quantidade" rotulo="Quantidade na unidade do Produto">{(p) => <input {...p} type="number" min="0.001" max={saldoSemValidade} step="0.001" value={quantidade} onChange={(e) => setQuantidade(e.target.value)} className={classeInput} />}</CampoFormulario>
@@ -52,5 +55,5 @@ export function PartidasProduto({ produtoId, propriedadeId, rastreado, onMudou, 
         </>}</div></details>}
         {!configuracao && <a href={`/estoque/produtos/${produtoId}`} className="text-sm underline">Consultar lotes e movimentos no Estoque</a>}
       </>}
-  </fieldset>;
+  </section>;
 }

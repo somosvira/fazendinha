@@ -19,7 +19,16 @@ const mocks = vi.hoisted(() => ({
   listarParceiros: vi.fn(),
   obterUltimoPreco: vi.fn(),
   obterCustoMedio: vi.fn(),
+  listarPartidas: vi.fn(),
+  obterConfiguracaoEstoque: vi.fn(),
+  alterarConfiguracaoEstoque: vi.fn(),
 }));
+vi.mock("../services/estoque/configuracao.js", async original => ({
+  ...await original<typeof import("../services/estoque/configuracao.js")>(),
+  obterConfiguracaoEstoque: mocks.obterConfiguracaoEstoque,
+  alterarConfiguracaoEstoque: mocks.alterarConfiguracaoEstoque,
+}));
+vi.mock("../services/estoque/partidas.js", async (importOriginal) => ({ ...(await importOriginal<typeof import("../services/estoque/partidas.js")>()), listarPartidas: mocks.listarPartidas }));
 
 vi.mock("../services/estoque/estoque.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("../services/estoque/estoque.js")>();
@@ -52,6 +61,7 @@ vi.mock("../services/financeiro/parceiros.js", () => ({ listarParceiros: mocks.l
 
 import { estoqueRouter } from "./estoque.js";
 import { exigeQualquerArea } from "../middleware/permissao.js";
+import { ConfiguracaoEstoqueConflito } from "../services/estoque/configuracao.js";
 
 const base = { id: 7, nome: "Peão", email: "p@x", papel: "OPERADOR", abas: [], areas: ["pecuaria"], status: "ATIVO", dono: false };
 const semLancar = { ...base, areas: ["pecuaria", "financeiro"], flags: ["verValores"] };
@@ -90,6 +100,39 @@ beforeEach(() => {
   mocks.listarCentrosCusto.mockResolvedValue([]);
   mocks.listarParceiros.mockResolvedValue([]);
   mocks.obterCustoMedio.mockResolvedValue(null);
+});
+
+describe("/estoque/configuracao", () => {
+  const atual = { modo: "POR_SITIO", versao: "1", impedimentos: [] };
+  const alteracao = { modo: "UNICO", versaoEsperada: "1" };
+  const administrador = { ...base, flags: ["gerenciarAcessos"] };
+
+  it("permite ler a configuração com qualquer área de Estoque", async () => {
+    mocks.obterConfiguracaoEstoque.mockResolvedValue(atual);
+    for (const usuario of [comLancar, soFinanceiro]) {
+      const resposta = await appCom(usuario).request("/estoque/configuracao");
+      expect(resposta.status).toBe(200);
+      expect(resposta.headers.get("Cache-Control")).toBe("no-store");
+      expect(await resposta.json()).toEqual(atual);
+    }
+    expect((await appCom({ ...base, areas: [] }).request("/estoque/configuracao")).status).toBe(403);
+  });
+
+  it("exige permissão administrativa para aplicar a configuração global", async () => {
+    const request = { method: "PATCH", headers: json, body: JSON.stringify(alteracao) };
+    expect((await appCom(comLancar).request("/estoque/configuracao", request)).status).toBe(403);
+    expect(mocks.alterarConfiguracaoEstoque).not.toHaveBeenCalled();
+    mocks.alterarConfiguracaoEstoque.mockResolvedValue({ modo: "UNICO", versao: "2", impedimentos: [] });
+    expect((await appCom(administrador).request("/estoque/configuracao", request)).status).toBe(200);
+    expect(mocks.alterarConfiguracaoEstoque).toHaveBeenCalledWith(alteracao, administrador.id);
+  });
+
+  it("devolve conflito com os impedimentos atualizados", async () => {
+    mocks.alterarConfiguracaoEstoque.mockRejectedValue(new ConfiguracaoEstoqueConflito("Movimentos existentes", ["MOVIMENTOS"]));
+    const resposta = await appCom(administrador).request("/estoque/configuracao", { method: "PATCH", headers: json, body: JSON.stringify(alteracao) });
+    expect(resposta.status).toBe(409);
+    expect(await resposta.json()).toEqual({ error: "Movimentos existentes", code: "CONFLITO", impedimentos: ["MOVIMENTOS"] });
+  });
 });
 
 describe("escritas exigem a flag lancar", () => {
@@ -218,6 +261,16 @@ describe("acesso de usuário só-financeiro aos cadastros do estoque", () => {
   it("GET /estoque/fornecedores → 200", async () => {
     const res = await appCom(soFinanceiro).request("/estoque/fornecedores");
     expect(res.status).toBe(200);
+  });
+  it("apresenta o produto ao Financeiro e protege o vínculo de genética", async () => {
+    mocks.listarProdutos.mockResolvedValue([{ id: uid(1), materialGeneticoId: uid(2), usoGenetico: true }]);
+    const financeiro = appCom({ ...soFinanceiro, flags: ["lancar"] });
+    const pecuaria = appCom(comLancar);
+    expect(await (await financeiro.request("/estoque/produtos")).json()).toEqual([{ id: uid(1), materialGeneticoId: null, usoGenetico: true }]);
+    expect(await (await pecuaria.request("/estoque/produtos")).json()).toEqual([{ id: uid(1), materialGeneticoId: uid(2), usoGenetico: true }]);
+    const negado = await financeiro.request(`/estoque/produtos/${uid(1)}`, { method: "PATCH", headers: json, body: JSON.stringify({ materialGeneticoId: null }) });
+    expect(negado.status).toBe(403);
+    expect(mocks.atualizarProduto).not.toHaveBeenCalled();
   });
 });
 
@@ -366,4 +419,22 @@ it("catálogo sanitário do produto atende Financeiro sem expor fatos pecuários
   expect((await appCom(soFinanceiro).request("/estoque/tipos-aplicacao-sanitarios?porPagina=11")).status).toBe(400);
   expect((await appCom({ ...base, areas: [] }).request("/estoque/tipos-aplicacao-sanitarios")).status).toBe(403);
   expect(mocks.listarTiposAplicacaoSanitarios).not.toHaveBeenCalled();
+});
+
+describe("GET /estoque/partidas/lote", () => {
+  it("devolve as partidas de cada produto numa só resposta, no sítio informado", async () => {
+    mocks.listarPartidas.mockImplementation(async (produtoId: string) => [{ id: `p-${produtoId}`, saldo: "5" }]);
+    const resposta = await appCom(semLancar).request(`/estoque/partidas/lote?produtoIds=${uid(1)},${uid(2)},${uid(1)}&propriedadeId=4`);
+    expect(resposta.status).toBe(200);
+    expect(await resposta.json()).toEqual({ [uid(1)]: [{ id: `p-${uid(1)}`, saldo: "5" }], [uid(2)]: [{ id: `p-${uid(2)}`, saldo: "5" }] });
+    expect(mocks.listarPartidas).toHaveBeenCalledTimes(2);
+    expect(mocks.listarPartidas).toHaveBeenCalledWith(uid(2), 4);
+  });
+  it("sem sítio usa o escopo de leitura e recusa lista vazia ou inválida", async () => {
+    mocks.listarPartidas.mockResolvedValue([]);
+    expect((await appCom(semLancar).request(`/estoque/partidas/lote?produtoIds=${uid(1)}`)).status).toBe(200);
+    expect(mocks.listarPartidas).toHaveBeenCalledWith(uid(1), 3);
+    expect((await appCom(semLancar).request("/estoque/partidas/lote?produtoIds=")).status).toBe(400);
+    expect((await appCom(semLancar).request("/estoque/partidas/lote?produtoIds=nao-e-uuid")).status).toBe(400);
+  });
 });

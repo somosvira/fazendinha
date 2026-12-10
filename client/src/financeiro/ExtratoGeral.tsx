@@ -23,6 +23,7 @@ import type { Conta, MovimentoGeral } from "./novo-api";
 import { brl, dataBR, Empty, ErrorBox, Panel, Paginacao, TabelaFinanceira } from "./financeiro-ui";
 import { LinkOperacaoFinanceira } from "./LinkOperacaoFinanceira";
 import { infoReversao } from "./lib/reversao";
+import { TIPOS_TRANSACAO } from "./lib/parceiros";
 
 const CAMPO = "mt-1.5 w-full rounded-lg border border-border bg-card p-2.5 font-normal";
 
@@ -78,7 +79,7 @@ function MovimentacaoExtrato({ movimento, onAbrir, somenteSituacao = false }: { 
   const transacao = movimento.transacao;
   const reversao = infoReversao(transacao);
   const estornada = transacao.status === "REVERTIDA";
-  const titulo = reversao?.detalhe ?? transacao.descricao ?? transacao.tipo.replaceAll("_", " ");
+  const titulo = reversao?.detalhe ?? transacao.descricao ?? TIPOS_TRANSACAO[transacao.tipo] ?? transacao.tipo;
   const etiqueta = reversao ? "Estorno" : "Estornada";
   return <>
     <div className="extrato-movimentacao-titulo">
@@ -114,25 +115,26 @@ export function ExtratoGeral({ contas, movimentos, filtros, onChangeFiltros, car
   const visual = useVisualizacaoConsulta("visualExtrato");
   const { inicio, fim, conta, instituicao } = filtros;
   const [pagina, setPagina] = useState(1);
+  const [porPagina, setPorPagina] = useState(15);
   useEffect(() => setPagina(1), [inicio, fim, conta, instituicao, filtros.natureza, filtros.busca, filtros.minimo, filtros.maximo, movimentos]);
   const consulta = useFiltrosExtrato(contas,filtros,onChangeFiltros,Math.max(1,...movimentos.map(m=>Number(m.valor))));
   const intervaloInvalido = !!inicio && !!fim && inicio > fim;
   const ordem = useOrdenacaoTabela<typeof movimentos[number]>([{ chave: "data", rotulo: "Data", tipo: "data", obter: m => m.transacao.data }, { chave: "valor", rotulo: "Valor com sinal", tipo: "numero", obter: m => m.direcao === "SAIDA" ? `-${String(m.valor).replace(/^-/, "")}` : m.valor }], "ordemExtratoGeral", () => setPagina(1));
   const filtrados = ordem.ordenar(filtrarMovimentosExtratoGeral(movimentos, filtros));
-  const totalPaginas = Math.max(1, Math.ceil(filtrados.length / 15));
+  const totalPaginas = Math.max(1, Math.ceil(filtrados.length / porPagina));
   const paginaAtual = Math.min(pagina, totalPaginas);
   return <section id="extrato-geral" className="mt-6 min-w-0 scroll-mt-6" aria-label="Extrato geral">
     <Panel tom="info" className="fin-painel overflow-hidden">
       {!ocultarFiltros && <BarraConsulta ordenacao={ordem.controle} campos={consulta.campos} edicaoFiltros={consulta.edicao} erroFiltros={consulta.erro} criterios={consulta.criterios} onLimpar={()=>onChangeFiltros({...filtros,conta:"",instituicao:"",busca:"",minimo:"",maximo:""})}><BuscaLista rotulo="Buscar movimento" placeholder="Buscar descrição, conta ou parceiro" valor={filtros.busca??""} onChange={busca=>onChangeFiltros({...filtros,busca})}/>{controles}</BarraConsulta>}
       {filtros.natureza && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-4 text-sm"><span>{filtros.natureza === "recebimentos" ? "Recebimentos" : "Pagamentos"} realizados, líquidos de estornos · transferências excluídas</span><Button variant="link" onClick={() => onChangeFiltros({ ...filtros, natureza: undefined })}>Mostrar todas as movimentações</Button></div>}
-      {!ocultarFiltros && <div className="consulta-visual-barra"><span>Movimentações por data</span><AlternarVisualizacaoConsulta {...visual} visual="Linha do tempo" rotulo="Visualização do extrato" /></div>}
+      {!ocultarFiltros && <div className="consulta-visual-barra"><AlternarVisualizacaoConsulta {...visual} visual="Linha do tempo" rotulo="Visualização do extrato" /></div>}
       <ErrorBox erro={erro} />
-      {intervaloInvalido ? <p role="alert" className="p-3">A data final deve ser igual ou posterior à data inicial.</p> : carregando ? <SkeletonListaFinanceira label="Carregando extrato geral" /> : erro ? <p className="p-3">Não foi possível carregar as movimentações.</p> : filtrados.length ? <>{visual.modo === "visual" && !ocultarFiltros ? <LinhaTempoConsulta rotulo="Movimentações por data" itens={filtrados.slice((paginaAtual - 1) * 15, paginaAtual * 15)} dataDe={m => m.transacao.data} chaveDe={m => m.id} render={m => <CartaoConsulta titulo={infoReversao(m.transacao)?.detalhe ?? m.transacao.descricao ?? m.transacao.tipo.replaceAll("_", " ")} icon={m.transacao.tipo === "REVERSAO" ? Undo2 : m.transacao.tipo === "TRANSFERENCIA" ? ArrowLeftRight : m.direcao === "ENTRADA" ? ArrowDownLeft : ArrowUpRight} onAbrir={() => onAbrir(m)} status={m.transacao.status === "REVERTIDA" || infoReversao(m.transacao) ? <div className="consulta-entidade-acao"><MovimentacaoExtrato movimento={m} onAbrir={onAbrir} somenteSituacao /></div> : undefined}><div className="consulta-fatos"><FatoConsulta rotulo="Conta">{m.conta.nome}</FatoConsulta><FatoConsulta rotulo={m.transacao.tipo === "TRANSFERENCIA" ? "Transferência entre contas" : "Operação"}><div className="consulta-entidade-acao">{m.transacao.operacao ? <LinkOperacaoFinanceira id={m.transacao.operacao.id} numero={m.transacao.operacao.numero} /> : "Transação avulsa"}</div></FatoConsulta><FatoConsulta rotulo={m.direcao === "ENTRADA" ? "Entrada" : "Saída"}><strong style={{ color: m.direcao === "ENTRADA" ? "var(--primary)" : "var(--ink)" }}>{m.direcao === "ENTRADA" ? "+" : "−"}{brl(m.valor)}</strong></FatoConsulta></div></CartaoConsulta>} /> : <TabelaFinanceira ordenacao={ordem.controle} filtrosColunas={filtrosDasColunas(consulta.campos,consulta.edicao,consulta.erro)} cartaoComLinks compacta barraRolagemSuperior rotulo="Extrato geral" itens={filtrados.slice((paginaAtual - 1) * 15, paginaAtual * 15)} chaveDe={m => m.id} onAbrir={onAbrir} colunas={[
+      {intervaloInvalido ? <p role="alert" className="p-3">A data final deve ser igual ou posterior à data inicial.</p> : carregando ? <SkeletonListaFinanceira label="Carregando extrato geral" /> : erro ? <p className="p-3">Não foi possível carregar as movimentações.</p> : filtrados.length ? <>{visual.modo === "visual" && !ocultarFiltros ? <LinhaTempoConsulta rotulo="Movimentações por data" itens={filtrados.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina)} dataDe={m => m.transacao.data} chaveDe={m => m.id} render={m => <CartaoConsulta titulo={infoReversao(m.transacao)?.detalhe ?? m.transacao.descricao ?? TIPOS_TRANSACAO[m.transacao.tipo] ?? m.transacao.tipo} icon={m.transacao.tipo === "REVERSAO" ? Undo2 : m.transacao.tipo === "TRANSFERENCIA" ? ArrowLeftRight : m.direcao === "ENTRADA" ? ArrowDownLeft : ArrowUpRight} onAbrir={() => onAbrir(m)} status={m.transacao.status === "REVERTIDA" || infoReversao(m.transacao) ? <div className="consulta-entidade-acao"><MovimentacaoExtrato movimento={m} onAbrir={onAbrir} somenteSituacao /></div> : undefined}><div className="consulta-fatos"><FatoConsulta rotulo="Conta">{m.conta.nome}</FatoConsulta><FatoConsulta rotulo={m.transacao.tipo === "TRANSFERENCIA" ? "Transferência entre contas" : "Operação"}><div className="consulta-entidade-acao">{m.transacao.operacao ? <LinkOperacaoFinanceira id={m.transacao.operacao.id} numero={m.transacao.operacao.numero} /> : "Transação avulsa"}</div></FatoConsulta><FatoConsulta rotulo={m.direcao === "ENTRADA" ? "Entrada" : "Saída"}><strong style={{ color: m.direcao === "ENTRADA" ? "var(--primary)" : "var(--ink)" }}>{m.direcao === "ENTRADA" ? "+" : "−"}{brl(m.valor)}</strong></FatoConsulta></div></CartaoConsulta>} /> : <TabelaFinanceira iconeDe={m => m.transacao.tipo === "REVERSAO" ? Undo2 : m.transacao.tipo === "TRANSFERENCIA" ? ArrowLeftRight : m.direcao === "ENTRADA" ? ArrowDownLeft : ArrowUpRight} ordenacao={ordem.controle} filtrosColunas={filtrosDasColunas(consulta.campos,consulta.edicao,consulta.erro)} compacta barraRolagemSuperior rotulo="Extrato geral" itens={filtrados.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina)} chaveDe={m => m.id} onAbrir={onAbrir} colunas={[
         { chave: "data", titulo: "Data", alinhamento: "centro", larguraMinima: 110, celula: m => dataBR(m.transacao.data) },
         { chave: "descricao", titulo: "Movimentação", principal: true, larguraMinima: 260, celula: m => <MovimentacaoExtrato movimento={m} onAbrir={onAbrir} /> },
         { chave: "conta", titulo: "Conta", larguraMinima: 160, celula: m => m.conta.nome },
         { chave: "valor", titulo: "Valor", alinhamento: "direita", larguraMinima: 150, celula: m => <span className="whitespace-nowrap font-semibold" style={{ color: m.direcao === "ENTRADA" ? "var(--primary)" : "var(--ink)" }}><span className="sr-only">{m.direcao === "ENTRADA" ? "Entrada de " : "Saída de "}</span>{m.direcao === "ENTRADA" ? "+" : "−"}{brl(m.valor)}</span> },
-      ]} />}<Paginacao ocultarControlesPaginaUnica pagina={paginaAtual} totalPaginas={totalPaginas} total={filtrados.length} porPagina={15} rotulo="Paginação do extrato geral" substantivo="movimentos" idSelect="pagina-extrato-geral" onPagina={setPagina} /></> : <Empty>Nenhuma movimentação encontrada para os filtros selecionados.</Empty>}
+      ]} />}<Paginacao ocultarControlesPaginaUnica pagina={paginaAtual} totalPaginas={totalPaginas} total={filtrados.length} porPagina={porPagina} rotulo="Paginação do extrato geral" substantivo="movimentos" idSelect="pagina-extrato-geral" onPagina={setPagina} onPorPagina={tamanho => { setPorPagina(tamanho); setPagina(1); }} /></> : <Empty>Nenhuma movimentação encontrada para os filtros selecionados.</Empty>}
     </Panel>
   </section>;
 }

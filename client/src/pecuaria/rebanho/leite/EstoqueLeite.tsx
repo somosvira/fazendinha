@@ -1,14 +1,14 @@
+import { SeletorProdutoLocal } from "../../../estoque/SeletorProdutoLocal";
+import { DatePicker } from "../../../components/DatePicker";
+import { Empty, TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { CabecalhoRotinaLeite } from "./CabecalhoRotinaLeite";
-import { ClipboardCheck } from "lucide-react";
-import { ProdutoEstoqueVisual, ResumoEstoqueVisual } from "./VisuaisConsultaLeite";
-import { AjudaCampo } from "@/components/Dica";
+import { ClipboardCheck, Milk } from "lucide-react";
+import { ResumoEstoqueVisual } from "./VisuaisConsultaLeite";
 import { ListaConsultaLeite } from "./ListaConsultaLeite";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
 import { BarraConsulta } from "../../../financeiro/BarraConsulta";
 import { BuscaLista } from "../../../components/BuscaLista";
-import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import { DialogConsultaLeite as SecaoDetalhesLeite } from "./DialogConsultaLeite";
 import { Paginacao } from "../../../financeiro/financeiro-ui";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import "./consultas-leite.css";
@@ -30,12 +30,15 @@ function DetalheEstoqueLeite({
   podeLancar,
   podeFinanceiro,
   produtoInicial,
+  propriedadeId,
 }: {
   podeLancar: boolean;
   podeFinanceiro: boolean;
   produtoInicial: string;
+  /** Sítio da linha consultada; em Consolidado vem da própria linha, não da sidebar. */
+  propriedadeId?: number;
 }) {
-  const sitio = getPropriedadeAtiva();
+  const sitio = propriedadeId ?? getPropriedadeAtiva();
   const [produtos, setProdutos] = useState<ProdutoDTO[]>([]),
     [produto, setProduto] = useState(produtoInicial);
   const [data, setData] = useState(hojeOperacional),
@@ -133,38 +136,17 @@ function DetalheEstoqueLeite({
   const alvo = estoque?.origens.find((o) => o.entradaId === operacaoOrigem?.id);
   return (
     <section className="leite-operacoes">
-      <h2 className="leite-titulo-secao">Da ordenha ao estoque <AjudaCampo rotulo="Sobre a confirmação de estoque" texto={"Salvar a folha registra as medições. A confirmação de cada grupo dá entrada apenas nas medições selecionadas, uma única vez, com custo a apurar."} /></h2>
-
       <div className="leite-form-inline">
         <label>
           Produto de leite
-          <SelectCampo
-            value={produto}
-            disabled={ocupado}
-            onValueChange={(valor) => {
-              setProduto(valor);
-              setAviso("");
-            }}
-          >
-            <option value="">Selecione o produto</option>
-            {produtos.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.nome}
-              </option>
-            ))}
-          </SelectCampo>
+          <SeletorProdutoLocal rotulo="Produto de leite" valor={produto} disabled={ocupado} opcoes={produtos} onChange={valor => { setProduto(valor); setAviso(""); }} />
         </label>
         <label>
           Dia da produção / retirada
-          <input
-            type="date"
-            value={data}
-            disabled={ocupado}
-            onChange={(e) => {
-              setData(e.target.value);
+          <DatePicker value={data} disabled={ocupado} onChange={(valor) => {
+              setData(valor);
               setAviso("");
-            }}
-          />
+            }} />
         </label>
       </div>
       {!produtos.length && (
@@ -187,7 +169,7 @@ function DetalheEstoqueLeite({
               </dd>
             </div>
             <div>
-              <dt>Saldo comercial declarado</dt>
+              <dt>Saldo comercial</dt>
               <dd>
                 {estoque.comercial.confiavel &&
                 estoque.comercial.quantidadeLitros !== null
@@ -201,7 +183,7 @@ function DetalheEstoqueLeite({
                 {estoque.estadoValor === "OCULTO"
                   ? "Sem acesso a valores"
                   : estoque.estadoValor === "PENDENTE"
-                    ? "A apurar"
+                    ? "Sem valor"
                     : Number(estoque.valorTotal).toLocaleString("pt-BR", {
                         style: "currency",
                         currency: "BRL",
@@ -212,20 +194,20 @@ function DetalheEstoqueLeite({
           {!estoque.confiavel && (
             <p role="status">{estoque.motivoNaoAferivel}</p>
           )}
-          <h2>Confirmar grupos da produção do dia</h2>
-          <Button variant="outline" type="button"
-            className="leite-secondary"
-            disabled={ocupado}
-            onClick={() => setRevisao((r) => r + 1)}>
-            Atualizar conferência das medições
-          </Button>
-          {folha?.configuracao.fonteProducao === "GERAL" ? <p>A produção desta data é aferida nos tanques. Confirme as aferições em Ordenhas → Produção geral; o controle individual não cria outra entrada.</p> : !folha?.id ? (
-            <p>
-              A folha desse dia ainda não foi salva. Registre as medições em
-              Ordenhas.
-            </p>
-          ) : (
-            <>
+          {folha?.configuracao.fonteProducao !== "GERAL" && <>
+            <h2>Confirmar grupos da produção do dia</h2>
+            <Button variant="outline" type="button"
+              className="leite-secondary"
+              disabled={ocupado}
+              onClick={() => setRevisao((r) => r + 1)}>
+              Atualizar conferência das medições
+            </Button>
+            {!folha?.id ? (
+              <p>
+                A folha desse dia ainda não foi salva. Registre as medições em
+                Ordenhas.
+              </p>
+            ) : (
               <ConfirmacaoGruposLeite
                 folha={folha}
                 produtoId={produto}
@@ -234,55 +216,35 @@ function DetalheEstoqueLeite({
                 ocupado={ocupado}
                 executar={executar}
               />
-            </>
-          )}
-          <h2>Origens, natureza e apuração <AjudaCampo rotulo="Sobre a apuração do custo" texto={"O custo pode ser documentado depois da retirada. Apurar não altera os litros e não cria outra despesa."} /></h2>
+            )}
+          </>}
+          <h2>Origens</h2>
 
           {!estoque.origens.length ? (
-            <p>Nenhuma produção confirmada para este produto neste sítio.</p>
+            <Empty>Nenhuma produção confirmada para este produto neste sítio.</Empty>
           ) : (
-            <div className="leite-tabela-scroll">
-              <Table semContainer>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Data de origem</TableHead>
-                    <TableHead>Saldo da origem</TableHead>
-                    <TableHead>Natureza declarada</TableHead>
-                    <TableHead>Valor do saldo</TableHead>
-                    <TableHead>Ação</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {estoque.origens.map((o) => (
-                    <TableRow key={o.entradaId}>
-                      <TableCell>
-                        {o.data.slice(0, 10).split("-").reverse().join("/")} ·{" "}
-                        {o.nomeOrdenha}
-                      </TableCell>
-                      <TableCell>{formatarLitros(Number(o.quantidadeLitros))}</TableCell>
-                      <TableCell>
-                        {(
+            <TabelaFinanceira compacta rotulo="Origens do saldo de leite" itens={estoque.origens} chaveDe={(o) => o.entradaId} colunas={[
+              { chave: "datadeorigem", titulo: "Data de origem", principal: true, larguraMinima: 180, celula: (o) => <>{o.data.slice(0, 10).split("-").reverse().join("/")} ·{" "}
+                        {o.nomeOrdenha}</> },
+              { chave: "saldodaorige", titulo: "Saldo da origem", alinhamento: "direita", celula: (o) => <>{formatarLitros(Number(o.quantidadeLitros))}</> },
+              { chave: "natureza", titulo: "Natureza", resumo: true, celula: (o) => <>{(
                           {
                             NAO_INFORMADA: "A declarar",
                             COMERCIAL: "Comercial",
                             COLOSTRO: "Colostro",
-                            NAO_COMERCIAL: "Descarte",
+                            NAO_COMERCIAL: "Não comercial",
                           } as Record<string, string>
-                        )[o.natureza] ?? "A declarar"}
-                      </TableCell>
-                      <TableCell>
-                        {o.estadoValor === "OCULTO"
+                        )[o.natureza] ?? "A declarar"}</> },
+              { chave: "valordosaldo", titulo: "Valor do saldo", resumo: true, celula: (o) => <>{o.estadoValor === "OCULTO"
                           ? "Restrito"
                           : o.valorTotal === null
-                            ? "A apurar"
+                            ? "Sem valor"
                             : Number(o.valorTotal).toLocaleString("pt-BR", {
                                 style: "currency",
                                 currency: "BRL",
-                              })}
-                      </TableCell>
-                      <TableCell>
-                        {podeLancar && (
-                          <div className="leite-form-inline">
+                              })}</> },
+              { chave: "ao", titulo: "Ação", acoes: true, larguraMinima: 220, celula: (o) => <><div className="flex flex-wrap items-center gap-2">
+                        {podeLancar && (<>
                             {!["COLOSTRO", "NAO_COMERCIAL"].includes(
                               o.natureza,
                             ) && (
@@ -309,8 +271,7 @@ function DetalheEstoqueLeite({
                               }}>
                               Regularizar entrada
                             </Button>
-                          </div>
-                        )}
+                        </>)}
                         {podeFinanceiro && podeLancar && (
                           <Button variant="outline" className="leite-secondary"
                             disabled={ocupado}
@@ -324,12 +285,8 @@ function DetalheEstoqueLeite({
                               : "Apurar custo"}
                           </Button>
                         )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                        </div></> },
+            ]} />
           )}
           {alvo && operacaoOrigem && podeLancar && (
             <form
@@ -499,30 +456,31 @@ function DetalheEstoqueLeite({
   );
 }
 
-interface ItemResumoEstoque { produtoId: string; nome: string; quantidadeLitros: string | null; comercial: { quantidadeLitros: string | null }; classificacaoPendenteLitros?: string | null; custoPendenteLitros?: string | null; descarteLitros: string | null; colostroLitros: string | null; estadoValor: string; valorTotal: string | null; confiavel: boolean }
-interface ResumoEstoque { resumo: { classificacaoPendenteLitros?: string | null; custoPendenteLitros?: string | null; estadoValor?: string; quantidadeLitros: string | null; comercial: { quantidadeLitros: string | null }; descarteLitros: string | null; colostroLitros: string | null; produtosSemLastro: number }; itens: ItemResumoEstoque[]; total: number; pagina: number; porPagina: number }
+interface ItemResumoEstoque { produtoId: string; nome: string; propriedadeId?: number; sitio?: string; quantidadeLitros: string | null; comercial: { quantidadeLitros: string | null }; classificacaoPendenteLitros?: string | null; custoPendenteLitros?: string | null; descarteLitros: string | null; colostroLitros: string | null; estadoValor: string; valorTotal: string | null; confiavel: boolean }
+interface ResumoEstoque { consolidado?: boolean; resumo: { classificacaoPendenteLitros?: string | null; custoPendenteLitros?: string | null; estadoValor?: string; quantidadeLitros: string | null; comercial: { quantidadeLitros: string | null }; descarteLitros: string | null; colostroLitros: string | null; produtosSemLastro: number }; itens: ItemResumoEstoque[]; total: number; pagina: number; porPagina: number }
 const litrosResumo = (v: string | null) => formatarLitros(v === null ? null : Number(v));
 export function EstoqueLeite({ podeLancar, podeFinanceiro }: { podeLancar: boolean; podeFinanceiro: boolean }) {
   const sitio = getPropriedadeAtiva();
   const [dados, setDados] = useState<ResumoEstoque | null>(null), [erro, setErro] = useState("");
+  const [porPagina, setPorPagina] = useState(20);
   const [busca, setBusca] = useState(""), [pagina, setPagina] = useState(1), [revisao, setRevisao] = useState(0);
   const [selecionado, setSelecionado] = useState<ItemResumoEstoque | null>(null);
   const [confirmacao, setConfirmacao] = useState(false);
-  useEffect(() => { let ativo = true; setDados(null); setErro(""); void consultarLeite<ResumoEstoque>(`/estoque/resumo?${new URLSearchParams({ busca, pagina: String(pagina), porPagina: "20" })}`, sitio).then(r => { if (ativo) setDados(r); }).catch(e => { if (ativo) setErro(e instanceof Error ? e.message : "Não foi possível consultar o estoque."); }); return () => { ativo = false; }; }, [sitio, busca, pagina, revisao]);
-  return <section className="leite-operacoes leite-consultas"><CabecalhoRotinaLeite titulo="Estoque de leite" ajuda="Saldo das origens confirmadas, por produto." rotuloAjuda="Sobre estoque de leite" acao={podeLancar ? <Button onClick={() => setConfirmacao(true)}><ClipboardCheck size={17} aria-hidden />Confirmar produção individual</Button> : undefined} />
+  useEffect(() => { let ativo = true; setDados(null); setErro(""); void consultarLeite<ResumoEstoque>(`/estoque/resumo?${new URLSearchParams({ busca, pagina: String(pagina), porPagina: String(porPagina) })}`, sitio).then(r => { if (ativo) setDados(r); }).catch(e => { if (ativo) setErro(e instanceof Error ? e.message : "Não foi possível consultar o estoque."); }); return () => { ativo = false; }; }, [sitio, busca, pagina, porPagina, revisao]);
+  return <section className="leite-operacoes leite-consultas"><CabecalhoRotinaLeite titulo="Estoque de leite" rotuloAjuda="Sobre estoque de leite" acao={podeLancar && dados?.consolidado !== true ? <Button onClick={() => setConfirmacao(true)}><ClipboardCheck size={17} aria-hidden />Confirmar produção individual</Button> : undefined} />
     <BarraConsulta><BuscaLista rotulo="Buscar produto" placeholder="Buscar produto de leite" valor={busca} onChange={v => { setBusca(v); setPagina(1); }} /></BarraConsulta>
     {erro ? <p role="alert">{erro} <Button variant="outline" onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button></p> : !dados ? <p role="status">Consultando estoque…</p> : <>
       <ResumoEstoqueVisual resumo={dados.resumo}/>
       {dados.resumo.produtosSemLastro > 0 && <p role="status">Há produtos com saldo sem lastro conciliado.</p>}
-      <ListaConsultaLeite layout="linhas" renderizarVisual={i => <ProdutoEstoqueVisual item={i} abrir={() => setSelecionado(i)}/>} preferencia="estoqueLeiteVisualizacao" destaque="saldo" rotulo="Saldos de leite por produto" itens={dados.itens} chaveDe={i => i.produtoId} colunas={[
+      <ListaConsultaLeite icone={Milk} rotulo="Saldos de leite por produto" itens={dados.itens} chaveDe={i => `${i.propriedadeId ?? ""}:${i.produtoId}`} colunas={[
         { chave: "produto", titulo: "Produto", principal: true, celula: i => i.nome },
+        ...(dados.consolidado ? [{ chave: "sitio", titulo: "Sítio", celula: (i: ItemResumoEstoque) => i.sitio ?? "—" }] : []),
         { chave: "saldo", titulo: "Saldo físico", alinhamento: "direita", celula: i => litrosResumo(i.quantidadeLitros) },
         { chave: "comercial", titulo: "Comercial", alinhamento: "direita", celula: i => litrosResumo(i.comercial.quantidadeLitros) },
-        { chave: "valor", titulo: "Valor", alinhamento: "direita", celula: i => i.estadoValor === "OCULTO" ? "Restrito" : i.valorTotal === null ? "A apurar" : Number(i.valorTotal).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) },
+        { chave: "valor", titulo: "Valor", alinhamento: "direita", celula: i => i.estadoValor === "OCULTO" ? "Restrito" : i.valorTotal === null ? "Sem valor" : Number(i.valorTotal).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) },
         { chave: "acao", titulo: "Ações", celula: i => <Button variant="outline" onClick={() => setSelecionado(i)}>Ver origens</Button> },
-      ]} />
-      <Paginacao pagina={pagina} totalPaginas={Math.max(1, Math.ceil(dados.total / dados.porPagina))} total={dados.total} porPagina={dados.porPagina} rotulo="Paginação do estoque de leite" substantivo="produtos" idSelect="pagina-estoque-leite" onPagina={setPagina} />
+      ]} rodape={<Paginacao pagina={pagina} totalPaginas={Math.max(1, Math.ceil(dados.total / dados.porPagina))} total={dados.total} porPagina={dados.porPagina} rotulo="Paginação do estoque de leite" substantivo="produtos" idSelect="pagina-estoque-leite" onPagina={setPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} />} />
     </>}
-    <Dialog open={!!selecionado || confirmacao} onOpenChange={v => { if (!v) { setSelecionado(null); setConfirmacao(false); setRevisao(r => r + 1); } }}><DialogContent className="leite-consulta-dialog" data-fin-scroll="conteudo" aria-describedby={undefined}><DialogHeader><DialogTitle>{confirmacao ? "Confirmar produção individual" : `${selecionado?.nome} · origens e operações`}</DialogTitle></DialogHeader>{(selecionado || confirmacao) && <DetalheEstoqueLeite key={selecionado?.produtoId ?? "confirmar"} produtoInicial={selecionado?.produtoId ?? ""} podeLancar={podeLancar} podeFinanceiro={podeFinanceiro} />}</DialogContent></Dialog>
+    <Dialog open={!!selecionado || confirmacao} onOpenChange={v => { if (!v) { setSelecionado(null); setConfirmacao(false); setRevisao(r => r + 1); } }}><DialogContent className="leite-consulta-dialog" data-fin-scroll="conteudo" aria-describedby={undefined}><DialogHeader><DialogTitle>{confirmacao ? "Confirmar produção individual" : "Origens e operações"}</DialogTitle></DialogHeader>{(selecionado || confirmacao) && <DetalheEstoqueLeite key={selecionado ? `${selecionado.propriedadeId ?? ""}:${selecionado.produtoId}` : "confirmar"} produtoInicial={selecionado?.produtoId ?? ""} propriedadeId={selecionado?.propriedadeId} podeLancar={podeLancar} podeFinanceiro={podeFinanceiro} />}</DialogContent></Dialog>
   </section>;
 }

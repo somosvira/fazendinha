@@ -20,8 +20,7 @@ import type { CampoConsulta } from "@/financeiro/FiltroColunaConsulta";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Dna, FlaskConical, History, LogOut, Pencil, Plus, Tags, Users } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { Loader } from "@/components/Loading";
-import { AcoesLinha, Button, type ColunaTabela, Empty, ErrorBox, PageHeader, PaginaFinanceira, Panel, Pill, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
+import { AcoesLinha, Button, type ColunaTabela, Empty, ErrorBox, PageHeader, PaginaFinanceira, Panel, Pill } from "../../../financeiro/financeiro-ui";
 import { SubAbas } from "../ui";
 import { NavRebanho } from "./NavRebanho";
 import { AlteracoesCadastro } from "../components/AlteracoesCadastro";
@@ -34,9 +33,13 @@ import { rotuloClasseMotivo, rotuloSexo } from "../lib/rotulos";
 import { FormMotivoBaixa } from "../cadastros/FormMotivoBaixa";
 import { FormRaca } from "../cadastros/FormRaca";
 import { FormGenitor } from "../cadastros/FormGenitor";
+import { FormProduto } from "@/financeiro/FormProduto";
+import { podeAjustarEstoque } from "@/estoque/navegacao";
 import { FormMaterialGenetico } from "../cadastros/FormMaterialGenetico";
 import { FormCategoria, type DadosFormCategoria } from "../cadastros/FormCategoria";
 import { CadastrosSanitarios } from "../sanidade/CadastrosSanitarios";
+import { EsqueletoTabela } from "../../../components/Esqueleto";
+import { ICONES_TABELA } from "../../../components/iconesTabela";
 
 export type AbaCadastroRebanho = "categorias" | "racas" | "motivos" | "genitores" | "material-genetico" | "sanidade";
 type EntidadePainel = "raca" | "motivo" | "genitor" | "material";
@@ -115,20 +118,14 @@ function nomeGenitorMaterial(g: MaterialGeneticoDTO["touro"] | MaterialGeneticoD
 const ROTULO_TIPO_MATERIAL: Record<MaterialGeneticoDTO["tipo"], string> = { SEMEN: "Sêmen", EMBRIAO: "Embrião" };
 const ROTULO_TIPO_SEMEN: Record<string, string> = { CONVENCIONAL: "Convencional", SEXADO_FEMEA: "Sexado fêmea", SEXADO_MACHO: "Sexado macho" };
 
-function rotuloSaldoMaterial(m: MaterialGeneticoDTO): string {
-  if (m.saldo === null) return "Sem estoque";
-  const unidade = m.tipo === "EMBRIAO" ? (m.saldo === 1 ? "embrião" : "embriões") : (m.saldo === 1 ? "dose" : "doses");
-  return `${m.saldo} ${unidade}`;
-}
-
 const colunasMaterial = (editar: (m: MaterialGeneticoDTO) => void): ColunaTabela<MaterialGeneticoDTO>[] => [
-  { chave: "produto", titulo: "Produto", larguraMinima: 200, principal: true, celula: (m) => <strong className="break-words">{m.produto.nome}</strong> },
+  { chave: "material", titulo: "Material genético", larguraMinima: 200, principal: true, celula: (m) => <strong className="break-words">{m.nome}</strong> },
   { chave: "tipo", titulo: "Tipo", larguraMinima: 140, celula: (m) => <>{ROTULO_TIPO_MATERIAL[m.tipo]}{m.tipoSemen && <div className="text-sm text-ink-3">{ROTULO_TIPO_SEMEN[m.tipoSemen] ?? m.tipoSemen}</div>}</> },
   { chave: "touro", titulo: "Touro", larguraMinima: 150, celula: (m) => nomeGenitorMaterial(m.touro) },
   { chave: "doadora", titulo: "Doadora", larguraMinima: 150, celula: (m) => m.tipo === "EMBRIAO" && !m.doadora ? "Não informada" : nomeGenitorMaterial(m.doadora) },
-  { chave: "saldo", titulo: "Saldo", alinhamento: "direita", larguraMinima: 110, celula: (m) => rotuloSaldoMaterial(m) },
-  { chave: "situacao", titulo: "Situação", alinhamento: "direita", larguraMinima: 100, celula: (m) => <Pill tone={m.produto.ativo ? "green" : "neutral"}>{m.produto.ativo ? "Ativo" : "Inativo"}</Pill> },
-  { chave: "acoes", titulo: "Ações", alinhamento: "direita", larguraMinima: 90, acoes: true, celula: (m) => <div className="flex justify-end"><button type="button" onClick={(e) => { e.stopPropagation(); editar(m); }} title="Editar" aria-label={`Editar ${m.produto.nome}`} className="rounded-lg p-2 text-ink-2 hover:bg-surface-2 hover:text-ink"><Pencil size={16} /></button></div> },
+  { chave: "produtos", titulo: "Produtos vinculados", alinhamento: "direita", celula: (m) => m.produtos.length },
+  { chave: "situacao", titulo: "Situação", alinhamento: "direita", larguraMinima: 100, celula: (m) => <Pill tone={m.ativo ? "green" : "neutral"}>{m.ativo ? "Ativo" : "Inativo"}</Pill> },
+  { chave: "acoes", titulo: "Ações", alinhamento: "direita", larguraMinima: 90, acoes: true, celula: (m) => <div className="flex justify-end"><button type="button" onClick={(e) => { e.stopPropagation(); editar(m); }} title="Editar" aria-label={`Editar ${m.nome}`} className="rounded-lg p-2 text-ink-2 hover:bg-surface-2 hover:text-ink"><Pencil size={16} /></button></div> },
 ];
 
 function mensagemDesativar(confirmacao: NonNullable<Confirmacao>): string {
@@ -139,6 +136,7 @@ function mensagemDesativar(confirmacao: NonNullable<Confirmacao>): string {
 
 export function Cadastros({ podeLancar = true, cadastro, embutido = false }: { podeLancar?: boolean; cadastro?: AbaCadastroRebanho; embutido?: boolean }) {
   const parametrosIniciais = typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search);
+  const [novoProduto, setNovoProduto] = useState(false);
   const [materialInicial, setMaterialInicial] = useState(() => parametrosIniciais.get("material"));
   const abaInicial = parametrosIniciais.get("aba");
   const [aba, setAba] = useState<AbaCadastroRebanho>(cadastro ?? (abaInicial === "material-genetico" || materialInicial ? "material-genetico" : abaInicial === "genitores" ? "genitores" : "categorias"));
@@ -196,10 +194,10 @@ export function Cadastros({ podeLancar = true, cadastro, embutido = false }: { p
   }, [aba, carregarRacas, carregarMotivos, carregarGenitores, carregarMateriais, carregarCategorias]);
 
   useEffect(() => {
-    if (deepLinkConsumido.current || !materialInicial || materiais === null || !podeLancar) return;
+    if (deepLinkConsumido.current || !materialInicial || materiais === null) return;
     deepLinkConsumido.current = true;
-    if (materiais.some((material) => material.id === materialInicial)) setPainel({ entidade: "material", modo: "editar", id: materialInicial });
-    else setErro("Material genético não encontrado.");
+    if (!materiais.some((material) => material.id === materialInicial)) setErro("Material genético não encontrado.");
+    else if (podeLancar) setPainel({ entidade: "material", modo: "editar", id: materialInicial });
   }, [materialInicial, materiais, podeLancar]);
 
   /* sobe a cada escrita — o "Histórico de alterações" da sub-aba recarrega junto com a tabela */
@@ -329,7 +327,7 @@ export function Cadastros({ podeLancar = true, cadastro, embutido = false }: { p
     : aba === "categorias" ? <div className="flex flex-wrap gap-2"><Button secondary onClick={restaurarPadroes}>Restaurar padrões</Button><Button onClick={() => setPainelCategoria({ modo: "novo" })}><Plus size={16} /> Nova categoria</Button></div>
     : aba === "racas" ? <Button onClick={() => abrirNovo("raca")}><Plus size={16} /> Nova raça</Button>
     : aba === "genitores" ? <Button onClick={() => abrirNovo("genitor")}><Plus size={16} /> Novo genitor externo</Button>
-    : aba === "material-genetico" ? <Button onClick={() => abrirNovo("material")}><Plus size={16} /> Novo material genético</Button>
+    : aba === "material-genetico" ? <div className="flex flex-wrap gap-2">{podeAjustarEstoque() && <Button secondary onClick={() => setNovoProduto(true)}>Cadastrar produto</Button>}<Button onClick={() => abrirNovo("material")}><Plus size={16} /> Novo material genético</Button></div>
     : <Button onClick={() => abrirNovo("motivo")}><Plus size={16} /> Novo motivo de baixa</Button>;
 
   const carregando = (aba === "racas" && racas === null) || (aba === "motivos" && motivos === null) || (aba === "categorias" && categorias === null) || (aba === "genitores" && genitores === null) || (aba === "material-genetico" && materiais === null);
@@ -341,9 +339,8 @@ export function Cadastros({ podeLancar = true, cadastro, embutido = false }: { p
 
   const Moldura = embutido ? "section" : PaginaFinanceira;
   const titulo = { categorias: "Categorias de animais", racas: "Raças", motivos: "Motivos de baixa", genitores: "Genitores externos", "material-genetico": "Materiais genéticos", sanidade: "Sanidade" }[aba];
-  const IconeCadastro = { categorias: Tags, racas: Dna, motivos: LogOut, genitores: Users, "material-genetico": FlaskConical, sanidade: FlaskConical }[aba];
   return <Moldura>
-    <PageHeader titulo={<span className="rotina-titulo"><span><IconeCadastro aria-hidden/></span>{embutido ? titulo : "Cadastros"}</span>} acao={aba !== "sanidade" ? <div className="cadastro-acoes-cabecalho"><Button secondary onClick={() => setHistoricoAberto(true)}><History size={17} aria-hidden/>Histórico de alterações</Button>{acao}</div> : undefined} />
+    <PageHeader titulo={embutido ? titulo : "Cadastros"} acao={aba !== "sanidade" ? <div className="cadastro-acoes-cabecalho"><Button secondary onClick={() => setHistoricoAberto(true)}><History size={17} aria-hidden/>Histórico de alterações</Button>{acao}</div> : undefined} />
     {!embutido && <NavRebanho ativa="cadastros" />}
     <ErrorBox erro={painelCategoria ? null : erro} />
     {!embutido && <SubAbas abas={[
@@ -357,20 +354,20 @@ export function Cadastros({ podeLancar = true, cadastro, embutido = false }: { p
 
     {aba === "sanidade" && <CadastrosSanitarios podeLancar={podeLancar} />}
     {carregando
-      ? <div className="mt-5"><Loader label={`Carregando ${aba === "categorias" ? "categorias" : aba === "racas" ? "raças" : aba === "genitores" ? "genitores externos" : aba === "material-genetico" ? "material genético" : "motivos de baixa"}`} /></div>
+      ? <EsqueletoTabela label={`Carregando ${aba === "categorias" ? "categorias" : aba === "racas" ? "raças" : aba === "genitores" ? "genitores externos" : aba === "material-genetico" ? "material genético" : "motivos de baixa"}`} colunas={3} className="mt-5" />
       // os filtros ("Mostrar inativas/os") ficam fora do fieldset de escrita — quem só pode ver
       // continua podendo filtrar (K7); só a tabela (edição/ativação) é desabilitada sem podeLancar.
       : <>
         {aba === "categorias" && <>
           <section className="cadastro-regras-contexto" aria-label="Regras de classificação"><div><h2>Regras de classificação<AjudaCampo rotulo="Sobre as regras de classificação" texto="A primeira regra compatível define a categoria; a escolha manual na ficha tem prioridade até ser desfeita. Evite sobrepor faixas de idade e parto do mesmo sexo. Reordenar pode reclassificar animais: confira a simulação antes de confirmar. “Padrão” identifica regras do IDEAGRI."/></h2><p>A ordem define qual regra se aplica primeiro. Mudanças passam pela simulação antes de reclassificar animais.</p></div><dl><div><dt>Automáticas ativas</dt><dd>{(categorias ?? []).filter(c=>c.ativo&&c.automatica).length}</dd></div><div><dt>Somente manuais ativas</dt><dd>{(categorias ?? []).filter(c=>c.ativo&&!c.automatica).length}</dd></div></dl></section>
-          {sobrepostas.length > 0 && <div role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+          {sobrepostas.length > 0 && <div role="alert" className="mt-4 rounded-lg border border-destructive/30 bg-[color:var(--fin-danger-bg)] px-4 py-3 text-sm text-destructive">
             <strong>Regras sobrepostas:</strong> nesses casos só a primeira da ordem vale e a outra nunca é aplicada. Corrija a faixa de uma delas.
             <ul className="mt-1.5 list-disc pl-5">{sobrepostas.map((par) => <li key={`${par.a.id}-${par.b.id}`}>{par.mensagem}</li>)}</ul>
           </div>}
           {semCategoriaAtual > 0 && <div role="status" className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{semCategoriaAtual} {semCategoriaAtual === 1 ? "animal ativo" : "animais ativos"} sem categoria — nenhuma regra casou.</div>}
           <Panel className="mt-4 overflow-hidden">
             <fieldset disabled={bloqueado} aria-busy={bloqueado} className="min-w-0">
-              <TabelaConsultaLocal parametroBusca="busca" camposExternos={camposSituacao} edicaoExterna={edicaoSituacao} criteriosExternos={mostrarInativos?[{id:"inativos",rotulo:"Inclui inativos",limpar:()=>setMostrarInativos(false)}]:[]} buscarPor={c=>c.nome} definicoes={[{chave:"nome",rotulo:"Nome",tipo:"texto",obter:c=>c.nome},{chave:"regra",rotulo:"Regra / sexo",tipo:"texto",obter:c=>`${c.regra} ${rotuloSexo(c.sexo)}`} ]} rotulo="Categorias" itens={categoriasExibidas} colunas={colunasCategorias(categoriasExibidas, (c) => setPainelCategoria({ modo: "editar", categoria: c }), alternarCategoria, moverCategoria).filter(c=>podeLancar||!c.acoes)} chaveDe={(c) => c.id} onAbrir={podeLancar ? (c) => setPainelCategoria({ modo: "editar", categoria: c }) : undefined} classeLinha={(c) => !c.ativo ? "opacity-55" : ""} />
+              <TabelaConsultaLocal icone={ICONES_TABELA.categoria} cartoesNoCabecalho parametroBusca="busca" camposExternos={camposSituacao} edicaoExterna={edicaoSituacao} criteriosExternos={mostrarInativos?[{id:"inativos",rotulo:"Inclui inativos",limpar:()=>setMostrarInativos(false)}]:[]} buscarPor={c=>c.nome} definicoes={[{chave:"nome",rotulo:"Nome",tipo:"texto",obter:c=>c.nome},{chave:"regra",rotulo:"Regra / sexo",tipo:"texto",obter:c=>`${c.regra} ${rotuloSexo(c.sexo)}`} ]} rotulo="Categorias" itens={categoriasExibidas} colunas={colunasCategorias(categoriasExibidas, (c) => setPainelCategoria({ modo: "editar", categoria: c }), alternarCategoria, moverCategoria).filter(c=>podeLancar||!c.acoes)} chaveDe={(c) => c.id} onAbrir={podeLancar ? (c) => setPainelCategoria({ modo: "editar", categoria: c }) : undefined} classeLinha={(c) => !c.ativo ? "opacity-55" : ""} />
             </fieldset>
           </Panel>
         </>}
@@ -378,7 +375,7 @@ export function Cadastros({ podeLancar = true, cadastro, embutido = false }: { p
         {aba === "racas" && <>
           <Panel className="mt-5 overflow-hidden">
             <fieldset disabled={bloqueado} aria-busy={bloqueado} className="min-w-0">
-              <TabelaConsultaLocal parametroBusca="busca" camposExternos={camposSituacao} edicaoExterna={edicaoSituacao} criteriosExternos={mostrarInativos?[{id:"inativos",rotulo:"Inclui inativos",limpar:()=>setMostrarInativos(false)}]:[]} buscarPor={r=>`${r.nome} ${r.sigla}`} definicoes={[{chave:"raca",rotulo:"Raça",tipo:"texto",obter:r=>r.nome},{chave:"sigla",naBarra:true,rotulo:"Sigla",tipo:"texto",obter:r=>r.sigla},{chave:"tipo",rotulo:"Tipo",tipo:"opcoes",obter:r=>r.base?"BASE":"COMPOSTA",opcoes:[{valor:"BASE",texto:"Base"},{valor:"COMPOSTA",texto:"Composta"}]}]} rotulo="Raças" itens={racasExibidas} colunas={colunasRacas((r) => editar("raca", r), alternarRaca).filter(c=>podeLancar||!c.acoes)} chaveDe={(r) => r.id} onAbrir={podeLancar ? (r) => editar("raca", r) : undefined} classeLinha={(r) => !r.ativo ? "opacity-55" : ""} />
+              <TabelaConsultaLocal icone={ICONES_TABELA.genetica} cartoesNoCabecalho parametroBusca="busca" camposExternos={camposSituacao} edicaoExterna={edicaoSituacao} criteriosExternos={mostrarInativos?[{id:"inativos",rotulo:"Inclui inativos",limpar:()=>setMostrarInativos(false)}]:[]} buscarPor={r=>`${r.nome} ${r.sigla}`} definicoes={[{chave:"raca",rotulo:"Raça",tipo:"texto",obter:r=>r.nome},{chave:"sigla",naBarra:true,rotulo:"Sigla",tipo:"texto",obter:r=>r.sigla},{chave:"tipo",rotulo:"Tipo",tipo:"opcoes",obter:r=>r.base?"BASE":"COMPOSTA",opcoes:[{valor:"BASE",texto:"Base"},{valor:"COMPOSTA",texto:"Composta"}]}]} rotulo="Raças" itens={racasExibidas} colunas={colunasRacas((r) => editar("raca", r), alternarRaca).filter(c=>podeLancar||!c.acoes)} chaveDe={(r) => r.id} onAbrir={podeLancar ? (r) => editar("raca", r) : undefined} classeLinha={(r) => !r.ativo ? "opacity-55" : ""} />
             </fieldset>
           </Panel>
         </>}
@@ -386,7 +383,7 @@ export function Cadastros({ podeLancar = true, cadastro, embutido = false }: { p
         {aba === "motivos" && <>
           <Panel className="mt-5 overflow-hidden">
             <fieldset disabled={bloqueado} aria-busy={bloqueado} className="min-w-0">
-              <TabelaConsultaLocal parametroBusca="busca" camposExternos={camposSituacao} edicaoExterna={edicaoSituacao} criteriosExternos={mostrarInativos?[{id:"inativos",rotulo:"Inclui inativos",limpar:()=>setMostrarInativos(false)}]:[]} buscarPor={m=>`${m.nome} ${rotuloClasseMotivo(m.classe)}`} definicoes={[{chave:"motivo",rotulo:"Motivo",tipo:"texto",obter:m=>m.nome},{chave:"classe",rotulo:"Classe",tipo:"opcoes",obter:m=>m.classe,opcoes:ORDEM_CLASSE.map(valor=>({valor,texto:rotuloClasseMotivo(valor)}))}]} rotulo="Motivos de baixa" itens={motivosExibidos} colunas={colunasMotivos((m) => editar("motivo", m), alternarMotivo).filter(c=>podeLancar||!c.acoes)} chaveDe={(m) => m.id} onAbrir={podeLancar ? (m) => editar("motivo", m) : undefined} classeLinha={(m) => !m.ativo ? "opacity-55" : ""} />
+              <TabelaConsultaLocal icone={ICONES_TABELA.movimentoSaida} cartoesNoCabecalho parametroBusca="busca" camposExternos={camposSituacao} edicaoExterna={edicaoSituacao} criteriosExternos={mostrarInativos?[{id:"inativos",rotulo:"Inclui inativos",limpar:()=>setMostrarInativos(false)}]:[]} buscarPor={m=>`${m.nome} ${rotuloClasseMotivo(m.classe)}`} definicoes={[{chave:"motivo",rotulo:"Motivo",tipo:"texto",obter:m=>m.nome},{chave:"classe",rotulo:"Classe",tipo:"opcoes",obter:m=>m.classe,opcoes:ORDEM_CLASSE.map(valor=>({valor,texto:rotuloClasseMotivo(valor)}))}]} rotulo="Motivos de baixa" itens={motivosExibidos} colunas={colunasMotivos((m) => editar("motivo", m), alternarMotivo).filter(c=>podeLancar||!c.acoes)} chaveDe={(m) => m.id} onAbrir={podeLancar ? (m) => editar("motivo", m) : undefined} classeLinha={(m) => !m.ativo ? "opacity-55" : ""} />
             </fieldset>
           </Panel>
         </>}
@@ -394,17 +391,18 @@ export function Cadastros({ podeLancar = true, cadastro, embutido = false }: { p
         {aba === "genitores" && <>
           <Panel className="mt-5 overflow-hidden">
             <fieldset disabled={bloqueado} aria-busy={bloqueado} className="min-w-0">
-              <TabelaConsultaLocal parametroBusca="busca" camposExternos={camposSituacao} edicaoExterna={edicaoSituacao} criteriosExternos={mostrarInativos?[{id:"inativos",rotulo:"Inclui inativos",limpar:()=>setMostrarInativos(false)}]:[]} buscarPor={g=>`${g.nome} ${g.codigo??""} ${g.fornecedor??""}`} definicoes={[{chave:"nome",rotulo:"Nome / identificação",tipo:"texto",obter:g=>`${g.nome} ${g.codigo??""}`},{chave:"fornecedor",naBarra:true,rotulo:"Fornecedor",tipo:"texto",obter:g=>g.fornecedor},{chave:"composicao",rotulo:"Composição",tipo:"texto",obter:g=>g.composicaoRotulo}]} rotulo="Genitores externos" itens={genitores ?? []} colunas={colunasGenitores((g) => editar("genitor", g), alternarGenitor).filter(c=>podeLancar||!c.acoes)} chaveDe={(g) => g.id} onAbrir={podeLancar ? (g) => editar("genitor", g) : undefined} classeLinha={(g) => !g.ativo ? "opacity-55" : ""} />
+              <TabelaConsultaLocal icone={ICONES_TABELA.animal} cartoesNoCabecalho parametroBusca="busca" camposExternos={camposSituacao} edicaoExterna={edicaoSituacao} criteriosExternos={mostrarInativos?[{id:"inativos",rotulo:"Inclui inativos",limpar:()=>setMostrarInativos(false)}]:[]} buscarPor={g=>`${g.nome} ${g.codigo??""} ${g.fornecedor??""}`} definicoes={[{chave:"nome",rotulo:"Nome / identificação",tipo:"texto",obter:g=>`${g.nome} ${g.codigo??""}`},{chave:"fornecedor",naBarra:true,rotulo:"Fornecedor",tipo:"texto",obter:g=>g.fornecedor},{chave:"composicao",rotulo:"Composição",tipo:"texto",obter:g=>g.composicaoRotulo}]} rotulo="Genitores externos" itens={genitores ?? []} colunas={colunasGenitores((g) => editar("genitor", g), alternarGenitor).filter(c=>podeLancar||!c.acoes)} chaveDe={(g) => g.id} onAbrir={podeLancar ? (g) => editar("genitor", g) : undefined} classeLinha={(g) => !g.ativo ? "opacity-55" : ""} />
             </fieldset>
           </Panel>
         </>}
 
         {aba === "material-genetico" && <>
+          {materialInicial && !podeLancar && <Button secondary onClick={fecharMaterial}>Ver catálogo completo</Button>}
           <Panel className="mt-5 overflow-hidden">
             <fieldset disabled={bloqueado} aria-busy={bloqueado} className="min-w-0">
               {(materiais ?? []).length === 0
-                ? <Empty>Sêmen e embrião entram no estoque pela compra (Financeiro › Nova operação). Cadastre aqui de quem é o material.</Empty>
-                : <TabelaConsultaLocal parametroBusca="busca" camposExternos={camposSituacao} edicaoExterna={edicaoSituacao} criteriosExternos={mostrarInativos?[{id:"inativos",rotulo:"Inclui inativos",limpar:()=>setMostrarInativos(false)}]:[]} buscarPor={m=>`${m.produto.nome} ${nomeGenitorMaterial(m.touro)} ${nomeGenitorMaterial(m.doadora)}`} definicoes={[{chave:"produto",rotulo:"Produto",tipo:"texto",obter:m=>m.produto.nome},{chave:"tipo",rotulo:"Tipo",tipo:"opcoes",obter:m=>m.tipo,opcoes:Object.entries(ROTULO_TIPO_MATERIAL).map(([valor,texto])=>({valor,texto}))},{chave:"touro",naBarra:true,rotulo:"Touro",tipo:"texto",obter:m=>nomeGenitorMaterial(m.touro)},{chave:"doadora",naBarra:true,rotulo:"Doadora",tipo:"texto",obter:m=>nomeGenitorMaterial(m.doadora)}]} rotulo="Material genético" itens={materiais ?? []} colunas={colunasMaterial((m) => editar("material", m)).filter(c=>podeLancar||!c.acoes)} chaveDe={(m) => m.id} onAbrir={podeLancar ? (m) => editar("material", m) : undefined} classeLinha={(m) => !m.produto.ativo ? "opacity-55" : ""} />}
+                ? <Empty>Cadastre o primeiro sêmen ou embrião do catálogo.</Empty>
+                : <TabelaConsultaLocal icone={ICONES_TABELA.genetica} cartoesNoCabecalho parametroBusca="busca" camposExternos={camposSituacao} edicaoExterna={edicaoSituacao} criteriosExternos={mostrarInativos?[{id:"inativos",rotulo:"Inclui inativos",limpar:()=>setMostrarInativos(false)}]:[]} buscarPor={m=>`${m.nome} ${nomeGenitorMaterial(m.touro)} ${nomeGenitorMaterial(m.doadora)}`} definicoes={[{chave:"material",rotulo:"Material genético",tipo:"texto",obter:m=>m.nome},{chave:"tipo",rotulo:"Tipo",tipo:"opcoes",obter:m=>m.tipo,opcoes:Object.entries(ROTULO_TIPO_MATERIAL).map(([valor,texto])=>({valor,texto}))},{chave:"touro",naBarra:true,rotulo:"Touro",tipo:"texto",obter:m=>nomeGenitorMaterial(m.touro)},{chave:"doadora",naBarra:true,rotulo:"Doadora",tipo:"texto",obter:m=>nomeGenitorMaterial(m.doadora)}]} rotulo="Material genético" itens={materialInicial && !podeLancar ? (materiais ?? []).filter(m => m.id === materialInicial) : materiais ?? []} colunas={colunasMaterial((m) => editar("material", m)).filter(c=>podeLancar||!c.acoes)} chaveDe={(m) => m.id} onAbrir={podeLancar ? (m) => editar("material", m) : undefined} classeLinha={(m) => !m.ativo ? "opacity-55" : ""} />}
             </fieldset>
           </Panel>
         </>}
@@ -414,6 +412,7 @@ export function Cadastros({ podeLancar = true, cadastro, embutido = false }: { p
     {painel?.entidade === "raca" && <FormRaca key={chavePainel} raca={racaSelecionada} onSalvo={aoSalvar} onFechar={() => setPainel(null)} />}
     {painel?.entidade === "motivo" && <FormMotivoBaixa key={chavePainel} motivo={motivoSelecionado} onSalvo={aoSalvar} onFechar={() => setPainel(null)} />}
     {painel?.entidade === "genitor" && <FormGenitor key={chavePainel} genitor={genitorSelecionado} racas={racasCatalogo} onSalvo={aoSalvar} onFechar={() => setPainel(null)} />}
+    {novoProduto && <FormProduto produto={null} onFechar={() => setNovoProduto(false)} onSalvo={async () => { setNovoProduto(false); await recarregarAtual(); }} />}
     {painel?.entidade === "material" && <FormMaterialGenetico key={chavePainel} material={materialSelecionado} onSalvo={async () => { fecharMaterial(); await recarregarAtual(); }} onFechar={fecharMaterial} />}
     {painelCategoria && <FormCategoria key={chavePainelCategoria} categoria={categoriaSelecionada} salvando={simulando || aplicando} erro={erro} onSalvar={salvarCategoria} onFechar={() => { if (!simulando && !aplicando) setPainelCategoria(null); }} />}
 

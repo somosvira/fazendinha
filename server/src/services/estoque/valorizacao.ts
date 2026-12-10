@@ -4,6 +4,8 @@ import { prisma } from "../../db.js";
 import { propriedadePrincipalId } from "../propriedade.js";
 import { auditar, exigirPeriodoAberto } from "../financeiro/regras.js";
 import { transacaoEstoque } from "./transacao.js";
+import { travarConfiguracaoEstoqueTx } from "./configuracao.js";
+import { filtroBaseEstoque, filtroMovimentoEstoque, filtroMovimentoPorSitioFato } from "./escopo.js";
 import { repartirValor, valorizarSaida, ValorizacaoError, type MetodoValorizacao, type ParcelaSaida } from "./valorizacao.calc.js";
 
 export { ValorizacaoError } from "./valorizacao.calc.js";
@@ -11,16 +13,16 @@ const D = (v: Prisma.Decimal.Value) => new Prisma.Decimal(v);
 const dia = (d: Date) => d.toISOString().slice(0, 10);
 const estadosSaldo = { in: ["CONFIRMADO", "REVERTIDO"] as ("CONFIRMADO" | "REVERTIDO")[] };
 type Db = Prisma.TransactionClient;
+const conflitoValorizacaoLeite = () => new ValorizacaoError("CONFLITO", "Este produto tem origens de produção de leite. Use o fluxo de leite no sítio da origem para apurar valor, retirar ou descartar.");
 export type DistribuicaoValor = { partidaId: string; quantidade: Prisma.Decimal.Value };
 export type PlanoSaida = { metodo: MetodoValorizacao; parcelas: ParcelaSaida[]; valorTotal: Prisma.Decimal; custoUnitario: Prisma.Decimal };
 
 /** Trava comum a TODOS os gravadores antes de consultar bases ou saldo. */
 export async function travarValorizacaoTx(tx: Db, produtoIds: string[]) {
   const chaves = [...new Set(produtoIds)].map(id => `valorizacao-estoque:${id}`);
-  if (chaves.length) await tx.$executeRaw`SELECT pg_advisory_xact_lock(h) FROM (SELECT DISTINCT hashtext(k) AS h FROM unnest(${chaves}::text[]) AS k) chaves ORDER BY h`;
-}
-async function escopo(propriedadeId: number) {
-  return propriedadeId === await propriedadePrincipalId() ? { OR: [{ propriedadeId }, { propriedadeId: null }] } : { propriedadeId };
+  if (!chaves.length) return;
+  await travarConfiguracaoEstoqueTx(tx);
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(h) FROM (SELECT DISTINCT hashtext(k) AS h FROM unnest(${chaves}::text[]) AS k) chaves ORDER BY h`;
 }
 async function metodoProduto(tx: Db, produtoId: string): Promise<MetodoValorizacao> {
   const produto = await tx.produto.findUniqueOrThrow({ where: { id: produtoId }, select: { rastrearPartidas: true } });
@@ -37,36 +39,63 @@ async function grupos(tx: Db, distribuicao: DistribuicaoValor[]) {
 }
 export async function saldosBasesTx(tx: Db, produtoId: string, propriedadeId: number, data?: Date) {
   const metodo = await metodoProduto(tx, produtoId);
-  const bases = await tx.baseValorizacaoEstoque.findMany({ where: { produtoId, propriedadeId, metodo, ...(data ? { disponivelDesde: { lte: data }, OR: [{ corteAbertura: null }, { corteAbertura: { lte: data } }] } : {}) },
+  const bases = await tx.baseValorizacaoEstoque.findMany({ where: { produtoId, ...await filtroBaseEstoque(tx, propriedadeId), metodo, ...(data ? { disponivelDesde: { lte: data }, OR: [{ corteAbertura: null }, { corteAbertura: { lte: data } }] } : {}) },
     include: { parcelas: { orderBy: [{ ordem: "asc" }, { id: "asc" }], ...(data ? { where: { movimentoEstoque: { data: { lte: data } } } } : {}) } }, orderBy: [{ disponivelDesde: "asc" }, { ordem: "asc" }, { id: "asc" }] });
   return bases.map(b => ({ ...b, quantidade: b.parcelas.reduce((s, p) => s.plus(p.quantidade), b.quantidadeAbertura),
     valor: b.parcelas.reduce((s, p) => s.plus(p.valorTotal), b.valorAbertura) }));
 }
-async function saldoFisicoTx(tx: Db, produtoId: string, propriedadeId: number, partidaId?: string | null, excluirMovimentoId?: string, data?: Date) {
-  const movimentos = await tx.movimentoEstoque.findMany({ where: { produtoId, status: estadosSaldo, ...await escopo(propriedadeId), ...(data ? { data: { lte: data } } : {}), ...(excluirMovimentoId ? { id: { not: excluirMovimentoId } } : {}) },
+async function saldoFisicoTx(tx: Db, produtoId: string, propriedadeId: number, opcoes: {
+  partidaId?: string | null; excluirMovimentoId?: string; data?: Date; validarValorizacaoComum?: true;
+} = {}) {
+  const { partidaId, excluirMovimentoId, data, validarValorizacaoComum } = opcoes;
+  const escopo = await filtroMovimentoEstoque(tx, propriedadeId);
+  const movimentos = await tx.movimentoEstoque.findMany({ where: { produtoId, status: estadosSaldo, ...escopo, ...(data ? { data: { lte: data } } : {}), ...(excluirMovimentoId ? { id: { not: excluirMovimentoId } } : {}) },
     include: { alocacaoPartidaEstoques: { orderBy: [{ partidaId: "asc" }, { id: "asc" }], include: { partida: { select: { lotePrincipalId: true } } } } } });
+  if (validarValorizacaoComum && escopo.estoqueUnico === true && movimentos.some(m => m.metodoValorizacao === "LEITE_FIFO_V1"))
+    throw conflitoValorizacaoLeite();
   return movimentos.reduce((s, m) => {
     const qtd = partidaId == null ? m.quantidade : m.alocacaoPartidaEstoques.filter(a => (a.partida.lotePrincipalId ?? a.partidaId) === partidaId).reduce((t, a) => t.plus(a.quantidade), D(0));
     return s.plus(m.tipo === "SAIDA" ? qtd.negated() : qtd);
   }, D(0));
 }
+/** Cobertura física e valorizada no mesmo corte, incluindo grupos sem base. */
+export async function coberturaSaldoTx(tx: Db, produtoId: string, propriedadeId: number, data: Date) {
+  const produto = await tx.produto.findUniqueOrThrow({ where: { id: produtoId }, select: { rastrearPartidas: true } });
+  const bases = await saldosBasesTx(tx, produtoId, propriedadeId, data);
+  const fisico = await saldoFisicoTx(tx, produtoId, propriedadeId, { data });
+  const valorizado = bases.reduce((s, b) => s.plus(b.quantidade), D(0));
+  let completa = fisico.eq(valorizado);
+  if (produto.rastrearPartidas) {
+    const movimentos = await tx.movimentoEstoque.findMany({ where: { produtoId, status: estadosSaldo, ...await filtroMovimentoEstoque(tx, propriedadeId), data: { lte: data } }, include: { alocacaoPartidaEstoques: { include: { partida: { select: { lotePrincipalId: true } } } } } });
+    const ids = new Set([...bases.map(b => b.partidaId), ...movimentos.flatMap(m => m.alocacaoPartidaEstoques.map(a => a.partida.lotePrincipalId ?? a.partidaId))]);
+    for (const id of ids) {
+      if (id == null) { completa = false; continue; }
+      const quantidadeFisica = await saldoFisicoTx(tx, produtoId, propriedadeId, { partidaId: id, data });
+      if (quantidadeFisica.lt(0) || !quantidadeFisica.eq(bases.filter(b => b.partidaId === id).reduce((s, b) => s.plus(b.quantidade), D(0)))) completa = false;
+    }
+  }
+  return { fisico, completa, quantidade: valorizado, valor: bases.reduce((s, b) => s.plus(b.valor), D(0)) };
+}
 async function conferirLastroTx(tx: Db, produtoId: string, propriedadeId: number, excluirMovimentoId?: string) {
+  const fisico = await saldoFisicoTx(tx, produtoId, propriedadeId, { excluirMovimentoId, validarValorizacaoComum: true });
   const bases = await saldosBasesTx(tx, produtoId, propriedadeId);
-  const fisico = await saldoFisicoTx(tx, produtoId, propriedadeId, null, excluirMovimentoId);
   if (!fisico.eq(bases.reduce((s, b) => s.plus(b.quantidade), D(0))))
     throw new ValorizacaoError("SEM_LASTRO", "O saldo físico ainda não tem abertura de valor documentada. Confira a valorização na ficha do produto.");
   if (await metodoProduto(tx, produtoId) === "MEDIA_SALDO_V1") {
-    for (const base of bases) if (!base.quantidade.eq(await saldoFisicoTx(tx, produtoId, propriedadeId, base.partidaId, excluirMovimentoId)))
+    for (const base of bases) if (!base.quantidade.eq(await saldoFisicoTx(tx, produtoId, propriedadeId, { partidaId: base.partidaId, excluirMovimentoId })))
       throw new ValorizacaoError("SEM_LASTRO", "O saldo do grupo diverge da base de valor; regularize a abertura documentada");
   }
   return bases;
 }
-export async function previaRetroatividadeTx(tx: Db, produtoId: string, propriedadeId: number, data: Date, excluirMovimentoId?: string) {
-  const posteriores = await tx.movimentoEstoque.findMany({ where: { produtoId, ...await escopo(propriedadeId), status: estadosSaldo,
+export async function previaRetroatividadeTx(tx: Db, produtoId: string, propriedadeId: number, data: Date, excluirMovimentoId?: string, opcoes?: { porSitioFato: true }) {
+  const sitioFato = opcoes?.porSitioFato === true;
+  const escopo = sitioFato ? await filtroMovimentoPorSitioFato(tx, propriedadeId) : await filtroMovimentoEstoque(tx, propriedadeId);
+  const posteriores = await tx.movimentoEstoque.findMany({ where: { produtoId, ...escopo, status: estadosSaldo,
     data: { gt: data }, ...(excluirMovimentoId ? { id: { not: excluirMovimentoId } } : {}) }, select: { id: true, seq: true, data: true, origem: true }, orderBy: { seq: "asc" }, take: 20 });
-  const aberturasPosteriores = await tx.baseValorizacaoEstoque.count({ where: { produtoId, propriedadeId, corteAbertura: { gt: data }, aberturaDocumentada: { not: Prisma.DbNull } } });
+  const aberturasPosteriores = await tx.baseValorizacaoEstoque.count({ where: { produtoId, ...(sitioFato ? { propriedadeId } : await filtroBaseEstoque(tx, propriedadeId)), corteAbertura: { gt: data }, aberturaDocumentada: { not: Prisma.DbNull } } });
   return { permitido: posteriores.length === 0 && aberturasPosteriores === 0, posteriores, aberturasPosteriores,
-    motivo: posteriores.length || aberturasPosteriores ? "O registro antecede movimentos ou abertura já existentes. Regularize os dependentes; não há recálculo histórico automático." : null };
+    motivo: posteriores.length ? `Este produto já tem ${posteriores.length === 20 ? "20 ou mais movimentações" : posteriores.length === 1 ? "1 movimentação" : `${posteriores.length} movimentações`} depois desta data (a primeira em ${posteriores[0].data.toISOString().slice(0, 10).split("-").reverse().join("/")}). Um registro com data anterior mudaria o custo delas, e o sistema não recalcula o passado. Corrija com um ajuste de estoque na data de hoje.`
+      : aberturasPosteriores ? "Este produto teve a valorização aberta depois desta data. Um registro com data anterior mudaria essa base de custo, e o sistema não recalcula o passado. Corrija com um ajuste de estoque na data de hoje." : null };
 }
 async function conferirCronologiaTx(tx: Db, produtoId: string, propriedadeId: number, data: Date, excluir?: string) {
   const previa = await previaRetroatividadeTx(tx, produtoId, propriedadeId, data, excluir);
@@ -100,7 +129,7 @@ export async function registrarSaidaValorizadaTx(tx: Db, movimentoId: string, pl
 export async function registrarEntradaValorizadaTx(tx: Db, movimento: MovimentoEstoque, distribuicao: DistribuicaoValor[], origemPlano?: PlanoSaida) {
   if (movimento.valorTotal == null || movimento.custoUnitario == null)
     throw new ValorizacaoError("VALIDACAO", "Valor pendente é permitido somente pelo fluxo próprio de produção de leite");
-  const propriedadeId = movimento.propriedadeId ?? await propriedadePrincipalId();
+  const propriedadeId = movimento.propriedadeId ?? await propriedadePrincipalId(tx);
   if (["INVENTARIO_INICIAL", "BONIFICACAO", "PRODUCAO"].includes(movimento.origem)) {
     const evidencia = movimento.evidenciaValor as { referencia?: unknown; evidencia?: unknown } | null;
     if (!evidencia || typeof evidencia.referencia !== "string" || evidencia.referencia.trim().length < 2 || typeof evidencia.evidencia !== "string" || evidencia.evidencia.trim().length < 5)
@@ -128,7 +157,7 @@ export async function registrarEntradaValorizadaTx(tx: Db, movimento: MovimentoE
     if (!valores.reduce((s, v) => s.plus(v), D(0)).eq(movimento.valorTotal)) throw new ValorizacaoError("CONFLITO", "Parcelas transferidas não fecham o valor recebido");
   }
   for (const [ordem, p] of partes.entries()) {
-    let base = p.partidaId ? await tx.baseValorizacaoEstoque.findFirst({ where: { produtoId: movimento.produtoId, propriedadeId, partidaId: p.partidaId, metodo } }) : null;
+    let base = p.partidaId ? await tx.baseValorizacaoEstoque.findFirst({ where: { produtoId: movimento.produtoId, ...await filtroBaseEstoque(tx, propriedadeId), partidaId: p.partidaId, metodo } }) : null;
     if (!base) base = await tx.baseValorizacaoEstoque.create({ data: { produtoId: movimento.produtoId, propriedadeId, partidaId: p.partidaId,
       origemMovimentoId: movimento.id, metodo, disponivelDesde: movimento.data } });
     await tx.parcelaValorizacaoEstoque.create({ data: { movimentoEstoqueId: movimento.id, baseId: base.id, ordem, quantidade: p.quantidade, valorTotal: valores[ordem] } });
@@ -137,10 +166,10 @@ export async function registrarEntradaValorizadaTx(tx: Db, movimento: MovimentoE
 }
 export async function registrarInversoValorizadoTx(tx: Db, originalId: string, inversoId: string) {
   const original = await tx.movimentoEstoque.findUniqueOrThrow({ where: { id: originalId }, include: { parcelasValorizacao: { include: { base: true } } } });
-  const propriedadeId = original.propriedadeId ?? await propriedadePrincipalId();
+  const propriedadeId = original.propriedadeId ?? await propriedadePrincipalId(tx);
   await travarValorizacaoTx(tx, [original.produtoId]);
   if (original.metodoValorizacao === "LEGADO") {
-    if (await tx.baseValorizacaoEstoque.count({ where: { produtoId: original.produtoId, propriedadeId } }))
+    if (await tx.baseValorizacaoEstoque.count({ where: { produtoId: original.produtoId, ...await filtroBaseEstoque(tx, propriedadeId) } }))
       throw new ValorizacaoError("CONFLITO", "Movimento legado já abrangido pela abertura: a correção exige regularização documentada");
     return;
   }
@@ -156,13 +185,18 @@ export async function registrarInversoValorizadoTx(tx: Db, originalId: string, i
 
 export async function diagnosticarValorizacaoTx(tx: Db, produtoId: string, propriedadeId: number, data: Date) {
   const produto = await tx.produto.findUniqueOrThrow({ where: { id: produtoId }, select: { id: true, rastrearPartidas: true } });
-  const movimentos = await tx.movimentoEstoque.findMany({ where: { produtoId, ...await escopo(propriedadeId), status: estadosSaldo, data: { lte: data } }, orderBy: { seq: "asc" },
+  const escopo = await filtroMovimentoEstoque(tx, propriedadeId);
+  if (escopo.estoqueUnico === true && await tx.movimentoEstoque.findFirst({
+    where: { produtoId, estoqueUnico: true, metodoValorizacao: "LEITE_FIFO_V1", entradaProducaoLeite: { isNot: null } },
+    select: { id: true },
+  })) throw conflitoValorizacaoLeite();
+  const movimentos = await tx.movimentoEstoque.findMany({ where: { produtoId, ...escopo, status: estadosSaldo, data: { lte: data } }, orderBy: { seq: "asc" },
     include: { alocacaoPartidaEstoques: { orderBy: [{ partidaId: "asc" }, { id: "asc" }], include: { partida: { select: { lotePrincipalId: true } } } } } });
   const bases = await saldosBasesTx(tx, produtoId, propriedadeId, data);
   const idsGrupo = produto.rastrearPartidas ? [...new Set(movimentos.flatMap(m => m.alocacaoPartidaEstoques.map(a => a.partida.lotePrincipalId ?? a.partidaId)))] : [null];
   const gruposSaldo = await Promise.all(idsGrupo.map(async partidaId => {
     const partida = partidaId ? await tx.partidaProduto.findUnique({ where: { id: partidaId }, select: { nome: true, codigo: true, validade: true } }) : null;
-    const quantidade = await saldoFisicoTx(tx, produtoId, propriedadeId, partidaId, undefined, data);
+    const quantidade = await saldoFisicoTx(tx, produtoId, propriedadeId, { partidaId, data });
     const existentes = bases.filter(b => b.partidaId === partidaId);
     const quantidadeValorizada = existentes.reduce((s, b) => s.plus(b.quantidade), D(0));
     const conhecido = quantidade.eq(quantidadeValorizada);
@@ -201,10 +235,10 @@ export async function abrirValorizacao(input: { chave: string; produtoId: string
       const itens = porGrupo.get(partidaId) ?? []; itens.push(item); porGrupo.set(partidaId, itens);
     }
     for (const [partidaId, itens] of porGrupo) {
-      if (await tx.baseValorizacaoEstoque.count({ where: { produtoId: input.produtoId, propriedadeId: input.propriedadeId, metodo, partidaId } })) throw new ValorizacaoError("CONFLITO", "Grupo já tem abertura ou movimentos valorizados; não duplique o saldo");
+      if (await tx.baseValorizacaoEstoque.count({ where: { produtoId: input.produtoId, ...await filtroBaseEstoque(tx, input.propriedadeId), metodo, partidaId } })) throw new ValorizacaoError("CONFLITO", "Grupo já tem abertura ou movimentos valorizados; não duplique o saldo");
       if (metodo === "MEDIA_SALDO_V1" && itens.length !== 1) throw new ValorizacaoError("VALIDACAO", "Informe uma abertura por grupo");
       const quantidade = itens.reduce((s, i) => s.plus(i.quantidade), D(0));
-      if (!quantidade.gt(0) || !quantidade.eq(await saldoFisicoTx(tx, input.produtoId, input.propriedadeId, partidaId))) throw new ValorizacaoError("VALIDACAO", "A abertura deve corresponder exatamente ao saldo físico do grupo");
+      if (!quantidade.gt(0) || !quantidade.eq(await saldoFisicoTx(tx, input.produtoId, input.propriedadeId, { partidaId }))) throw new ValorizacaoError("VALIDACAO", "A abertura deve corresponder exatamente ao saldo físico do grupo");
       for (const item of [...itens].sort((a,b) => (a.disponivelDesde ?? input.data).localeCompare(b.disponivelDesde ?? input.data))) {
         const disponivel = new Date(`${item.disponivelDesde ?? input.data}T00:00:00Z`);
         if (disponivel > data) throw new ValorizacaoError("VALIDACAO", "Disponibilidade não pode ser posterior ao corte de abertura");

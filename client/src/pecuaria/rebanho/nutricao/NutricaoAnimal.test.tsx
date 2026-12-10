@@ -11,15 +11,15 @@ afterEach(cleanup);
 describe("nutrição individual", () => {
   it("mostra parcela, custo incompleto, dias e origem; permite paginar o histórico", async () => {
     render(<NutricaoAnimal animalId="animal" />);
-    await screen.findByRole("rowheader", { name: "Silagem" });
-    expect(screen.getByRole("cell", { name: "10 KG" })).toBeTruthy();
+    await screen.findByRole("cell", { name: "Silagem" });
+    expect(screen.getByRole("cell", { name: "10 kg" })).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "Média por dia" })).toBeTruthy();
     expect(screen.getByText(/cobertura incompleta/)).toBeTruthy();
     const link = screen.getByRole("link", { name: /Abrir fechamento do lote/ });
     expect(link.getAttribute("href")).toContain("fechamentoId=fechamento");
     expect(link.closest("header")).toBeTruthy();
     expect(screen.getByRole("heading", { name: /Ração · versão 1/ })).toBeTruthy();
-    expect(screen.getByRole("rowheader", { name: "Silagem" })).toBeTruthy();
+    expect(screen.getByRole("cell", { name: "Silagem" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Ração · versão 1/ })).toBeNull();
     fireEvent.click(screen.getByText("Próxima"));
     await waitFor(() => expect(consultarConsumoAnimal).toHaveBeenLastCalledWith("animal", 2));

@@ -73,14 +73,14 @@ export class RebanhoApiError extends Error {
   }
 }
 
-async function req<T>(path: string, init?: RequestInit, propriedadeId?: number): Promise<T> {
-  const resposta = await fetch(`/api/pecuaria/rebanho${path}`, {
-    ...init,
-    headers: { ...comPropriedade({
-      ...(init?.body ? { "content-type": "application/json" } : {}),
-      ...((init?.headers as Record<string, string>) ?? {}),
-    }), ...(propriedadeId ? { "X-Propriedade-Id": String(propriedadeId) } : {}) },
+async function req<T>(path: string, init?: RequestInit, propriedadeId?: number | null): Promise<T> {
+  const headers = comPropriedade({
+    ...(init?.body ? { "content-type": "application/json" } : {}),
+    ...((init?.headers as Record<string, string>) ?? {}),
   });
+  if (propriedadeId === null) delete headers["X-Propriedade-Id"];
+  else if (propriedadeId) headers["X-Propriedade-Id"] = String(propriedadeId);
+  const resposta = await fetch(`/api/pecuaria/rebanho${path}`, { ...init, headers });
   const corpo = await resposta.json().catch(() => ({}));
   if (!resposta.ok) throw new RebanhoApiError(corpo.error ?? `Erro HTTP ${resposta.status}`, resposta.status, corpo.code, corpo.campo);
   return corpo as T;
@@ -92,14 +92,14 @@ function comIncluirInativos(path: string, incluirInativos?: boolean): string {
 
 // ---------- animais ----------
 
-export const listarAnimais = (filtros: ListarFiltros, propriedadeId?: number) => {
+export const listarAnimais = (filtros: ListarFiltros, propriedadeId?: number, signal?: AbortSignal) => {
   const params = new URLSearchParams();
   for (const [chave, valor] of Object.entries(filtros)) {
     if (Array.isArray(valor)) valor.forEach(v => params.append(chave, String(v)));
     else if (valor !== undefined && valor !== null && valor !== "") params.set(chave, String(valor));
   }
   const query = params.toString();
-  return req<ListarResultado>(`/animais${query ? `?${query}` : ""}`, undefined, propriedadeId);
+  return req<ListarResultado>(`/animais${query ? `?${query}` : ""}`, { signal }, propriedadeId);
 };
 
 export const cadastrarAnimal = (input: CadastrarAnimalInput) =>
@@ -161,8 +161,8 @@ export const listarMaterialGenetico = (filtros: ListarMaterialGeneticoQuery = {}
   return req<MaterialGeneticoDTO[]>(`/material-genetico${query ? `?${query}` : ""}`, undefined, propriedadeId);
 };
 
-export const criarMaterialGenetico = (input: CriarMaterialGeneticoInput) =>
-  req<MaterialGeneticoDTO>("/material-genetico", { method: "POST", body: JSON.stringify(input) });
+export const criarMaterialGenetico = (input: CriarMaterialGeneticoInput, propriedadeId?: number) =>
+  req<MaterialGeneticoDTO>("/material-genetico", { method: "POST", body: JSON.stringify(input) }, propriedadeId);
 
 export const editarMaterialGenetico = (id: string, input: EditarMaterialGeneticoInput) =>
   req<MaterialGeneticoDTO>(`/material-genetico/${id}`, { method: "PATCH", body: JSON.stringify(input) });
@@ -218,7 +218,7 @@ export const excluirPesagem = (id: string) => req<{ ok: boolean }>(`/pesagens/${
 
 // ---------- lotes ----------
 
-export const listarLotes = (opts?: { incluirInativos?: boolean }, propriedadeId?: number) =>
+export const listarLotes = (opts?: { incluirInativos?: boolean }, propriedadeId?: number | null) =>
   req<Lote[]>(comIncluirInativos("/lotes", opts?.incluirInativos), undefined, propriedadeId);
 
 export const buscarLote = (id: string) => req<Lote>(`/lotes/${id}`);
@@ -290,8 +290,8 @@ export const editarMotivoBaixa = (id: string, input: EditarMotivoBaixaInput) =>
 
 // ---------- categorias configuráveis (Cadastros > Categorias) ----------
 
-export const listarCategorias = (opts?: { incluirInativos?: boolean }) =>
-  req<ListarCategoriasResultado>(comIncluirInativos("/categorias", opts?.incluirInativos));
+export const listarCategorias = (opts?: { incluirInativos?: boolean }, signal?: AbortSignal) =>
+  req<ListarCategoriasResultado>(comIncluirInativos("/categorias", opts?.incluirInativos), { signal });
 
 export const criarCategoria = (input: CriarCategoriaInput) =>
   req<CategoriaRef>("/categorias", { method: "POST", body: JSON.stringify(input) });
@@ -317,4 +317,4 @@ export const obterPainelRebanho = (opts?: { periodoDias?: number }) => {
   return req<PainelGeral>(`/painel${query ? `?${query}` : ""}`);
 };
 
-export const obterCatalogos = () => req<Catalogos>("/catalogos");
+export const obterCatalogos = (signal?: AbortSignal) => req<Catalogos>("/catalogos", { signal });

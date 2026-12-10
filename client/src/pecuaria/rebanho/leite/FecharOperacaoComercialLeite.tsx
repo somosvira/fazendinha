@@ -1,5 +1,6 @@
+import { DatePicker } from "../../../components/DatePicker";
+import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { Button } from "@/components/ui/button";
-import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { SelecaoQualidadeFechamento } from "./SelecaoQualidadeFechamento";
 import { useRef, useState } from "react";
 import type { ConfiguracoesFinanceiras } from "../../../financeiro/novo-api";
@@ -7,6 +8,8 @@ import type { OperacaoComercialLeiteDTO } from "./comercial-operacoes-types";
 import { registrarLeite } from "./operacoes-api";
 import { numeroComercial } from "./comercial-types";
 import { formatarLitros, hojeOperacional } from "./modelo";
+import { SelectCampo } from "@/financeiro/SelectCampo";
+import { RecebimentoLeite, useRecebimentoLeite } from "./RecebimentoLeite";
 export function FecharOperacaoComercialLeite({
   operacao: o,
   config,
@@ -26,10 +29,10 @@ export function FecharOperacaoComercialLeite({
     [centro, setCentro] = useState(""),
     [categoria, setCategoria] = useState(""),
     [condicao, setCondicao] = useState(""),
-    [conta, setConta] = useState(""),
     [vencimento, setVencimento] = useState(""),
     [erro, setErro] = useState(""),
     [ocupado, setOcupado] = useState(false);
+  const recebimento = useRecebimentoLeite(config, o.propriedadeId, condicao === "A_VISTA");
   const [amostras, setAmostras] = useState(() => (o.fechamento?.amostras ?? []).map(a => ({ amostraId: a.amostraId, versaoEsperada: a.versaoAmostra })));
   const [parcelas, setParcelas] = useState(() =>
       o.retiradas.map((r) => ({
@@ -75,7 +78,7 @@ export function FecharOperacaoComercialLeite({
       if (
         !centro ||
         !condicao ||
-        (condicao === "A_PRAZO" ? !vencimento : !conta)
+        (condicao === "A_PRAZO" ? !vencimento : !recebimento.vinculo)
       )
         throw new Error(
           "Complete centro, condição financeira e um acordo com valor positivo.",
@@ -130,7 +133,7 @@ export function FecharOperacaoComercialLeite({
                     },
                   ],
                 }
-              : { condicao: "A_VISTA", contaId: conta },
+              : { condicao: "A_VISTA", ...recebimento.vinculo },
         },
       );
       aoSalvar();
@@ -175,25 +178,10 @@ export function FecharOperacaoComercialLeite({
           tabIndex={0}
           aria-label="Reconhecimento por retirada do fechamento"
         >
-          <Table semContainer>
-            <TableCaption>Reconhecimento por retirada</TableCaption>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Coleta</TableHead>
-                <TableHead>Retirado</TableHead>
-                <TableHead>Reconhecido (L)</TableHead>
-                <TableHead>Justificativa de diferença</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {o.retiradas.map((r, i) => (
-                <TableRow key={r.id}>
-                  <TableCell>
-                    {r.data} · {r.referencia}
-                  </TableCell>
-                  <TableCell>{formatarLitros(Number(r.quantidadeLitros))}</TableCell>
-                  <TableCell>
-                    <label>
+                    <TabelaFinanceira compacta editavel rotulo="Reconhecimento por retirada" itens={o.retiradas.map((r, i) => ({ r, i }))} chaveDe={({ r }) => r.id} colunas={[
+            { chave: "coleta", titulo: "Coleta", principal: true, celula: ({ r }) => <>{r.data} · {r.referencia}</> },
+            { chave: "retirado", titulo: "Retirado", alinhamento: "direita", celula: ({ r }) => <>{formatarLitros(Number(r.quantidadeLitros))}</> },
+            { chave: "reconhecidol", titulo: "Reconhecido (L)", celula: ({ r, i }) => <><label>
                       Litros reconhecidos em {r.referencia}
                       <input
                         required
@@ -212,10 +200,8 @@ export function FecharOperacaoComercialLeite({
                           )
                         }
                       />
-                    </label>
-                  </TableCell>
-                  <TableCell>
-                    <label>
+                    </label></> },
+            { chave: "justificativa", titulo: "Justificativa de diferença", larguraFlexivel: true, celula: ({ r, i }) => <><label>
                       Diferença em {r.referencia}
                       <input
                         minLength={5}
@@ -231,25 +217,13 @@ export function FecharOperacaoComercialLeite({
                           )
                         }
                       />
-                    </label>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                    </label></> },
+          ]} />
         </div>
         <div className="leite-form-inline">
           <label>
             Data do fechamento
-            <input
-              required
-              type="date"
-              min={o.fim}
-              max={hojeOperacional()}
-              value={data}
-              disabled={!!o.fechamento}
-              onChange={(e) => setData(e.target.value)}
-            />
+            <DatePicker required min={o.fim} max={hojeOperacional()} value={data} disabled={!!o.fechamento} onChange={(valor) => setData(valor)} />
           </label>
           <label>
             Preço negociado por litro (R$)
@@ -290,10 +264,10 @@ export function FecharOperacaoComercialLeite({
           </label>
           <label>
             Centro de custo da receita
-            <select
+            <SelectCampo
               required
               value={centro}
-              onChange={(e) => setCentro(e.target.value)}
+              onValueChange={(valor) => setCentro(valor)}
             >
               <option value="">Selecione</option>
               {config.centrosCusto
@@ -303,13 +277,13 @@ export function FecharOperacaoComercialLeite({
                     {c.nome}
                   </option>
                 ))}
-            </select>
+            </SelectCampo>
           </label>
           <label>
             Categoria (opcional)
-            <select
+            <SelectCampo
               value={categoria}
-              onChange={(e) => setCategoria(e.target.value)}
+              onValueChange={(valor) => setCategoria(valor)}
             >
               <option value="">Sem categoria</option>
               {config.categorias
@@ -319,49 +293,28 @@ export function FecharOperacaoComercialLeite({
                     {c.nome}
                   </option>
                 ))}
-            </select>
+            </SelectCampo>
           </label>
           <label>
             Condição financeira
-            <select
+            <SelectCampo
               required
               value={condicao}
-              onChange={(e) => setCondicao(e.target.value)}
+              onValueChange={(valor) => setCondicao(valor)}
             >
               <option value="">Escolha explicitamente</option>
               <option value="A_PRAZO">A receber</option>
               <option value="A_VISTA">Recebido agora</option>
-            </select>
+            </SelectCampo>
           </label>
           {condicao === "A_PRAZO" && (
             <label>
               Vencimento
-              <input
-                required
-                type="date"
-                value={vencimento}
-                onChange={(e) => setVencimento(e.target.value)}
-              />
+              <DatePicker required value={vencimento} onChange={(valor) => setVencimento(valor)} />
             </label>
           )}
           {condicao === "A_VISTA" && (
-            <label>
-              Conta do recebimento
-              <select
-                required
-                value={conta}
-                onChange={(e) => setConta(e.target.value)}
-              >
-                <option value="">Selecione</option>
-                {config.contas
-                  .filter((c) => c.ativo)
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nome}
-                    </option>
-                  ))}
-              </select>
-            </label>
+            <RecebimentoLeite recebimento={recebimento} rotulo="Conta do recebimento" disabled={ocupado} />
           )}
         </div>
         {erro && <p role="alert">{erro}</p>}

@@ -192,10 +192,6 @@ it.each([true, false])("operações integrais e datas de qualidade preservam o r
   expect(screen.getByText("Preço pendente")).toBeTruthy(); expect(screen.getByText("Inativa")).toBeTruthy();
   expect(screen.getAllByText(/Resultado laboratorial: 15\/10\/2026/).length).toBe(2);
   expect(screen.getAllByText(/Recebimento do laudo: 16\/10\/2026/).length).toBe(2);
-  const ajudaPeriodo = screen.getByRole("button", { name: "Sobre o período comercial integral" });
-  fireEvent.focus(ajudaPeriodo);
-  expect(screen.getByText(/sem rateio diário/)).toBeTruthy();
-  fireEvent.blur(ajudaPeriodo);
   expect(screen.queryByText(/R\$\s*20,00/)!==null).toBe(autorizado);
   expect(screen.queryByText(/R\$\s*2,0000/)!==null).toBe(autorizado);
   expect(screen.queryByRole("columnheader", { name: "Valor integral da venda (BRL)" })!==null).toBe(autorizado);
@@ -218,4 +214,15 @@ it("abre emissão por link de busca sem criar nova emissão", async () => {
   expect(consultarLeite).toHaveBeenCalledWith("/relatorios/emissoes/emissao", null);
   expect(registrarLeite).not.toHaveBeenCalled();
   cleanup(); history.replaceState(null, "", "/");
+});
+it("em Consolidado lista emissões de todos os sítios com a coluna Sítio e não emite", async () => {
+  vi.mocked(consultarLeite).mockResolvedValue({ ...lista, propriedadeId: null, consolidado: true, itens: [{ ...lista.itens[0], sitio: "Arrendado" }] });
+  render(<RelatoriosLeite podeExportar podeFinanceiro={false} />);
+  fireEvent.click(screen.getByRole("button", { name: "Período e emissão" }));
+  await waitFor(() => expect(consultarLeite).toHaveBeenCalled());
+  expect(screen.queryByRole("button", { name: "Emitir relatório preservado" })).toBeNull();
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+  await acionarMenuRelatorio("Emissões anteriores");
+  expect(await screen.findByText("Arrendado")).toBeTruthy();
+  expect(screen.getByRole("columnheader", { name: "Sítio" })).toBeTruthy();
 });

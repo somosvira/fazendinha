@@ -16,6 +16,7 @@ const appBaseUrlSchema = z.string().trim().transform((valor, ctx) => {
 const envSchema = z
   .object({
     DATABASE_URL: z.string().url("DATABASE_URL ausente ou inválida — copie de server/.env.example"),
+    REPRODUCAO_AUTOMACAO_ENABLED: z.enum(["true", "false"]).default("false").transform(v => v === "true"),
     ALERTAS_CRON_ENABLED: z.enum(["true", "false"]).default("false").transform(v => v === "true"),
     PORT: z.coerce.number().int().positive().default(41873),
     JWT_SECRET: z.string().min(8).default("dev-secret-trocar-em-producao"),
@@ -32,6 +33,8 @@ const envSchema = z
     SHARED_ACCESS_TOKEN: z.string().min(16).optional(),
 
     NUTRICAO_MENSAL_ENABLED: z.enum(["true", "false"]).default("false").transform(v => v === "true"),
+    LEILOES_PROGRAMA_ENABLED: z.enum(["true", "false"]).default("false").transform(v => v === "true"),
+    LEILOES_ERURAL_ENABLED: z.enum(["true", "false"]).default("false").transform(v => v === "true"),
     NUTRICAO_AUTOMACAO_ENABLED: z.enum(["true", "false"]).default("false").transform(v => v === "true"),
 
     // --- OpenAI (provider único do app) ---
@@ -39,6 +42,12 @@ const envSchema = z
     // consultas rápidas e guias seguem reais; pergunta livre fica indisponível.
     OPENAI_API_KEY: z.string().optional(),
     OPENAI_MODEL: z.string().trim().min(1).default("gpt-5-nano"),
+    /** Assistente do app do celular: busca os dados, faz contas e escreve a resposta. */
+    OPENAI_APP_MODEL: z.string().trim().min(1).default("gpt-5-mini"),
+    /** Busca na internet da IA do app (ferramenta web_search da OpenAI, cobrada por busca). */
+    // Conexão só-leitura da consulta livre da IA (papel terrano_ia). Ausente = sem consulta livre.
+    DATABASE_IA_URL: z.string().url().optional(),
+    OPENAI_APP_BUSCA_WEB: z.enum(["true", "false"]).default("true").transform(v => v === "true"),
     OPENAI_TRANSCRIBE_MODEL: z.string().trim().min(1).default("gpt-4o-mini-transcribe"),
     OPENAI_SPEECH_MODEL: z.literal("gpt-4o-mini-tts").default("gpt-4o-mini-tts"),
     // Novo chat de leitura. Não reativa o bot/WhatsApp suspensos.
@@ -82,6 +91,14 @@ const envSchema = z
     AUTH_RESET_RATE_WINDOW_MINUTES: z.coerce.number().int().positive().default(15),
     AUTH_RESET_MAX_PER_EMAIL: z.coerce.number().int().positive().default(3),
     AUTH_RESET_MAX_PER_IP: z.coerce.number().int().positive().default(10),
+
+    // --- Notificações no celular (Web Push do app instalado) ---
+    // O vigia roda no cron de cada minuto. Gere o par com `pnpm notificacoes:chaves`.
+    NOTIFICACOES_PUSH_ENABLED: z.enum(["true", "false"]).default("false").transform(v => v === "true"),
+    VAPID_PUBLIC_KEY: z.string().trim().optional(),
+    VAPID_PRIVATE_KEY: z.string().trim().optional(),
+    // Contato do remetente (mailto: ou https:). Vazio usa APP_BASE_URL quando for https.
+    VAPID_SUBJECT: z.string().trim().regex(/^(mailto:|https:\/\/)/, "VAPID_SUBJECT deve começar com mailto: ou https://").optional(),
   })
   .superRefine((v, ctx) => {
     if (v.AUTH_EMAIL_PROVIDER === "resend") {
@@ -92,6 +109,8 @@ const envSchema = z
       if (!v.APP_BASE_URL)
         ctx.addIssue({ code: "custom", path: ["APP_BASE_URL"], message: "obrigatório quando AUTH_EMAIL_PROVIDER=resend" });
     }
+    if (v.NOTIFICACOES_PUSH_ENABLED && (!v.VAPID_PUBLIC_KEY || !v.VAPID_PRIVATE_KEY))
+      ctx.addIssue({ code: "custom", path: ["VAPID_PRIVATE_KEY"], message: "VAPID_PUBLIC_KEY e VAPID_PRIVATE_KEY são obrigatórias quando NOTIFICACOES_PUSH_ENABLED=true" });
     if (v.NODE_ENV === "production" && v.AUTH_EMAIL_PROVIDER === "log") {
       ctx.addIssue({ code: "custom", path: ["AUTH_EMAIL_PROVIDER"], message: "log não pode ser usado em produção" });
     }

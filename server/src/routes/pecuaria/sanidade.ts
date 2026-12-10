@@ -1,3 +1,9 @@
+import * as tablet from "../../services/pecuaria/sanidade/tablet.js";
+import type { Flag } from "../../services/auth/papeis.js";
+import { detalheErroProduto } from "../../services/estoque/produtos-catalogo.js";
+import { registrarRetiradaDispositivo, retiradaDispositivoAvulsaSchema, corrigirRetiradaDispositivo, corrigirRetiradaDispositivoSchema } from "../../services/pecuaria/reproducao/retirada-dispositivo.js";
+import { preverImpactos, revisarImpactoParticipacao } from "../../services/pecuaria/reproducao/impactos.js";
+import { previaImpactoSchema, confirmacaoImpactoSchema, revisarImpactoSchema } from "../../services/pecuaria/reproducao/impactos.schemas.js";
 import { AlertaError } from "../../services/alertas/erros.js";
 import { paginaSubstitutosTarefa } from "../../services/pecuaria/protocolos/substitutos.js";
 import { referenciasCustoSchema } from "../../services/pecuaria/custos/referencias-planejadas.js";
@@ -43,7 +49,7 @@ function falha(c: Context, e: unknown) {
   if (e instanceof z.ZodError) return c.json({ error: e.issues[0].message, code: "VALIDACAO", campo: e.issues[0].path.join(".") }, 422);
   if (e instanceof RebanhoError || e instanceof AlertaError || e instanceof FinanceiroError) {
     const status = e.code === "NAO_ENCONTRADO" ? 404 : e.code === "VALIDACAO" ? 422 : 409;
-    return c.json({ error: e.message, code: e.code, ...(e.campo ? { campo: e.campo } : {}) }, status);
+    return c.json({ error: e.message, code: e.code, ...(e.campo ? { campo: e.campo } : {}), ...detalheErroProduto(e) }, status);
   }
   if (conflitoTransacaoPecuaria(e) || (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) {
     return c.json({ error: "Os dados mudaram durante a confirmação. Recarregue e tente novamente.", code: "CONFLITO" }, 409);
@@ -67,9 +73,72 @@ const escopoDetalhe = async (c: Context) => {
 const ocultarCustos = <T extends { valorProdutoAtribuido: unknown; valorServicoAtribuido: unknown }>(item: T, c: Context): T =>
   podeConsultarCustos(c) ? item : { ...item, valorProdutoAtribuido: null, valorServicoAtribuido: null, ...("resumoCusto" in item ? { resumoCusto: null } : {}) };
 
+
+function rotaTablet(c: Context, flags: Flag[], executar: (usuario: NonNullable<ReturnType<typeof getUsuario>>) => Promise<Response>) {
+  const usuario = getUsuario(c);
+  if (!usuario || usuario.id < 1) return c.json({ error: "Entre com sua conta para usar o tablet" }, 401);
+  if (!temArea(usuario, "pecuaria") || !flags.some(flag => temPermissao(usuario, flag))) return c.json({ error: "Sem permissão para esta ação" }, 403);
+  return executar(usuario).catch(e => falha(c, e));
+}
+const flagsTablet: Flag[] = ["enviarAplicacoesTablet", "revisarAplicacoesTablet", "gerenciarTemplatesTablet"];
+const consultaTablet = z.object({ propriedadeId: z.coerce.number().int().positive() });
+
 export const sanidadeRouter = new Hono()
+  .get("/tablet/animais", zValidator("query", consultaTablet.extend({ modo: z.enum(["numero", "nome"]), termo: z.string().trim().min(1).max(100) })), c =>
+    rotaTablet(c, ["enviarAplicacoesTablet"], async () => {
+      const { propriedadeId, modo, termo } = c.req.valid("query");
+      return c.json(await tablet.buscarVacas(await resolverEscopoEscrita(c, propriedadeId), modo, termo));
+    }))
+  .get("/tablet/medicamentos/:id", zValidator("query", consultaTablet), c =>
+    rotaTablet(c, flagsTablet, async () => {
+      await resolverEscopoEscrita(c, c.req.valid("query").propriedadeId);
+      return c.json(await tablet.dadosMedicamento(uuid.parse(c.req.param("id"))));
+    }))
+  .get("/tablet/opcoes", zValidator("query", consultaTablet), c =>
+    rotaTablet(c, flagsTablet, async usuario => {
+      const sitio = await resolverEscopoEscrita(c, c.req.valid("query").propriedadeId);
+      return c.json(await tablet.opcoesTablet(sitio, temPermissao(usuario, "revisarAplicacoesTablet")));
+    }))
+  .post("/tablet/templates", validar(tablet.templateSchema), c =>
+    rotaTablet(c, ["gerenciarTemplatesTablet"], async usuario => {
+      const body = c.req.valid("json");
+      return c.json(await tablet.salvarTemplate({ ...body, propriedadeId: await resolverEscopoEscrita(c, body.propriedadeId) }, usuario.id));
+    }))
+  .get("/tablet/devolvidos", zValidator("query", consultaTablet), c =>
+    rotaTablet(c, ["enviarAplicacoesTablet"], async usuario =>
+      c.json(await tablet.listarDevolvidos(await resolverEscopoEscrita(c, c.req.valid("query").propriedadeId), usuario.id))))
+  .get("/tablet/envios", zValidator("query", consultaTablet.extend({ id: uuid.optional() })), c =>
+    rotaTablet(c, ["revisarAplicacoesTablet"], async () => {
+      const { propriedadeId, id } = c.req.valid("query");
+      return c.json(await tablet.listarEnvios(await resolverEscopoEscrita(c, propriedadeId), id));
+    }))
+  .post("/tablet/envios", validar(tablet.envioSchema), c =>
+    rotaTablet(c, ["enviarAplicacoesTablet"], async usuario => {
+      const body = c.req.valid("json");
+      return c.json(await tablet.enviarAplicacoes({ ...body, propriedadeId: await resolverEscopoEscrita(c, body.propriedadeId) }, usuario), 201);
+    }))
+  .get("/tablet/envios/:id/previa", zValidator("query", consultaTablet), c =>
+    rotaTablet(c, ["revisarAplicacoesTablet"], async () =>
+      c.json(await tablet.preverRevisaoEnvio(uuid.parse(c.req.param("id")), await resolverEscopoEscrita(c, c.req.valid("query").propriedadeId)))))
+  .post("/tablet/envios/:id/revisao", validar(tablet.decisaoSchema), c =>
+    rotaTablet(c, ["revisarAplicacoesTablet"], async usuario => {
+      const body = c.req.valid("json");
+      return c.json(await tablet.revisarEnvio(uuid.parse(c.req.param("id")), { ...body, propriedadeId: await resolverEscopoEscrita(c, body.propriedadeId) }, usuario));
+    }))
   .route("/", rodadasRouter)
   .route("/", execucaoEtapasRouter)
+  .post("/manejos/:id/correcao-retirada", validar(corrigirRetiradaDispositivoSchema), async c=>{
+    try{const u=getUsuario(c);if(!u||u.id<1)return c.json({error:"Correção física exige sessão real"},401);if(!temArea(u,"pecuaria")||!temPermissao(u,"lancar"))return c.json({error:"Sem permissão para lançar"},403);const body=c.req.valid("json");const propriedadeId=await resolverEscopoEscrita(c,body.propriedadeId);return c.json(await corrigirRetiradaDispositivo(uuid.parse(c.req.param("id")),{...body,propriedadeId},u.id));}catch(e){return falha(c,e);}
+  })
+  .post("/dispositivos/:id/retirada", validar(retiradaDispositivoAvulsaSchema), async c=>{
+    try{const u=getUsuario(c);if(!u||u.id<1)return c.json({error:"Retirada física exige sessão real"},401);if(!temArea(u,"pecuaria")||!temPermissao(u,"lancar"))return c.json({error:"Sem permissão para lançar"},403);const body=c.req.valid("json");const propriedadeId=await resolverEscopoEscrita(c,body.propriedadeId);return c.json(await registrarRetiradaDispositivo(uuid.parse(c.req.param("id")),{...body,propriedadeId},u.id),201);}catch(e){return falha(c,e);}
+  })
+  .post("/impactos-protocolares/previa", validar(previaImpactoSchema), async c=>{
+    try{const u=getUsuario(c);if(!u||u.id<1)return c.json({error:"Prévia de impactos exige sessão real"},401);if(!temArea(u,"pecuaria")||!temPermissao(u,"lancar"))return c.json({error:"Sem permissão para lançar"},403);const body=c.req.valid("json");const propriedadeId=await resolverEscopoEscrita(c,body.propriedadeId);return c.json(await preverImpactos({...body,propriedadeId}));}catch(e){return falha(c,e);}
+  })
+  .post("/participacoes/:id/revisao-impacto", validar(revisarImpactoSchema), async c=>{
+    try{const u=getUsuario(c);if(!u||u.id<1)return c.json({error:"Revisão de impacto exige sessão real"},401);if(!temArea(u,"pecuaria")||!temPermissao(u,"lancar"))return c.json({error:"Sem permissão para lançar"},403);const body=c.req.valid("json");const propriedadeId=await resolverEscopoEscrita(c,body.propriedadeId);return c.json(await revisarImpactoParticipacao(uuid.parse(c.req.param("id")),{...body,propriedadeId},u.id));}catch(e){return falha(c,e);}
+  })
   .get("/servicos/:id/procedimentos", async (c) => {
     try {
       const usuario = getUsuario(c);
@@ -139,7 +208,7 @@ export const sanidadeRouter = new Hono()
     try { const body = c.req.valid("json"); const propriedadeId = await resolverEscopoEscrita(c, body.propriedadeId);
       return c.json(await protocolos.iniciarExecucaoColetivo({ ...body, propriedadeId }, getUsuario(c)?.id ?? null), 201); } catch (e) { return falha(c, e); }
   })
-  .post("/exames/coletivos", validar(z.object({ chave: uuid, propriedadeId: z.number().int().positive(), itens: z.array(z.object({ animalId: uuid, propriedadeId: z.number().int().positive(), tipoExameId: uuid, data, ...vinculoAlertaExame, resultados: observacoesExameSchema.optional(), resultadoTexto: z.string().trim().max(1000).nullish(), resultadoNumero: z.number().finite().nullish(), resultadoOpcao: z.string().trim().max(100).nullish(), ocorrenciaId: uuid.nullish(), tarefaId: uuid.nullish(), responsavel: z.string().trim().max(160).nullish(), operacaoServicoId: uuid.nullish(), desvio }).strict()).min(1).max(100) }).strict()), async (c) => {
+  .post("/exames/coletivos", validar(z.object({ chave: uuid, propriedadeId: z.number().int().positive(), itens: z.array(z.object({ animalId: uuid, propriedadeId: z.number().int().positive(), tipoExameId: uuid, data, ...vinculoAlertaExame, resultados: observacoesExameSchema.optional(), resultadoTexto: z.string().trim().max(1000).nullish(), resultadoNumero: z.number().finite().nullish(), resultadoOpcao: z.string().trim().max(100).nullish(), ocorrenciaId: uuid.nullish(), tarefaId: uuid.nullish(), responsavel: z.string().trim().max(160).nullish(), responsavelUsuarioId: z.number().int().positive().nullish(), operacaoServicoId: uuid.nullish(), desvio }).strict()).min(1).max(100) }).strict()), async (c) => {
     try { const body = c.req.valid("json"); const propriedadeId = await resolverEscopoEscrita(c, body.propriedadeId);
       return c.json(await exames.registrarExameColetivo({ ...body, propriedadeId }, getUsuario(c)?.id ?? null), 201); } catch (e) { return falha(c, e); }
   })
@@ -205,9 +274,10 @@ export const sanidadeRouter = new Hono()
       return c.json(filtro.paginado === "true" ? await ocorrencias.listarOcorrenciasPaginadas(animalId, sitio, filtro) : await ocorrencias.listarOcorrencias(animalId, sitio, filtro));
     } catch (e) { return falha(c, e); }
   })
-  .post("/ocorrencias", validar(z.object({ animalId: uuid, propriedadeId: z.number().int().positive(), doencaId: uuid,
+  .post("/ocorrencias", validar(z.object({ chave:uuid.optional(), impacto:confirmacaoImpactoSchema.optional(), animalId: uuid, propriedadeId: z.number().int().positive(), doencaId: uuid,
     inicio: data, observacao: z.string().trim().max(500).nullish() })), async (c) => {
     try { const body = c.req.valid("json"); const propriedadeId = await resolverEscopoEscrita(c, body.propriedadeId);
+      if(body.impacto&&(!getUsuario(c)||getUsuario(c)!.id<1))return c.json({error:"Impactos exigem sessão real"},401);
       return c.json(await ocorrencias.criarOcorrencia({ ...body, propriedadeId }, getUsuario(c)?.id ?? null), 201); }
     catch (e) { return falha(c, e); }
   })
@@ -268,7 +338,7 @@ export const sanidadeRouter = new Hono()
   })
   .post("/exames", validar(z.object({ chave: uuid.optional(), animalId: uuid, propriedadeId: z.number().int().positive(), tipoExameId: uuid, data, ...vinculoAlertaExame,
     resultados: observacoesExameSchema.optional(), resultadoTexto: z.string().trim().max(1000).nullish(), resultadoNumero: z.number().finite().nullish(), resultadoOpcao: z.string().trim().max(100).nullish(),
-    responsavel: z.string().trim().max(160).nullish(), ocorrenciaId: uuid.nullish(), tarefaId: uuid.nullish(), operacaoServicoId: uuid.nullish(), desvio })), async (c) => {
+    responsavel: z.string().trim().max(160).nullish(), responsavelUsuarioId: z.number().int().positive().nullish(), ocorrenciaId: uuid.nullish(), tarefaId: uuid.nullish(), operacaoServicoId: uuid.nullish(), desvio })), async (c) => {
     try { const body = c.req.valid("json"); const propriedadeId = await resolverEscopoEscrita(c, body.propriedadeId);
       const salvo = await exames.registrarExame({ ...body, propriedadeId }, getUsuario(c)?.id ?? null);
       return c.json({ ...salvo, valorServicoAtribuido: podeConsultarCustos(c) ? salvo.valorServicoAtribuido : null }, 201); }

@@ -8,10 +8,10 @@
 
 import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { Loader } from "../../../components/Loading";
-import { Button, Empty, ErrorBox } from "../../../financeiro/financeiro-ui";
+import { Button, Empty, ErrorBox, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { listarAuditoriaCadastro, RebanhoApiError } from "../api";
 import type { EntidadeCadastro, EntradaAuditoria } from "../types";
+import { EsqueletoLista } from "../../../components/Esqueleto";
 
 const ITENS_POR_PAGINA = 10;
 
@@ -65,7 +65,7 @@ export function AlteracoesCadastro({ entidade, entidadeId, recarregarToken }: { 
     return novo;
   });
 
-  if (carregando) return <div className="p-6"><Loader label="Carregando alterações" /></div>;
+  if (carregando) return <EsqueletoLista label="Carregando alterações" className="p-6" />;
 
   return <>
     <ErrorBox erro={erro} />
@@ -88,13 +88,12 @@ export function AlteracoesCadastro({ entidade, entidadeId, recarregarToken }: { 
             </div>
             <span className="shrink-0 text-sm text-ink-3">{formatarDataHoraBR(entrada.em)}</span>
           </button>
-          {aberto && temAlteracoes && <div className="overflow-x-auto px-4 pb-4">
-            <table className="w-full text-left text-sm consulta-tabela">
-              <thead className="text-ink-3"><tr><th className="py-1 pr-3 font-semibold">Campo</th><th className="py-1 pr-3 font-semibold">Antes</th><th className="py-1 pr-3 font-semibold">Depois</th></tr></thead>
-              <tbody className="divide-y divide-border">
-                {entrada.alteracoes.map((alt) => <tr key={alt.campo}><td className="py-1.5 pr-3">{alt.rotulo}</td><td className="py-1.5 pr-3 break-words">{alt.antes ?? "—"}</td><td className="py-1.5 pr-3 break-words">{alt.depois ?? "—"}</td></tr>)}
-              </tbody>
-            </table>
+          {aberto && temAlteracoes && <div className="px-4 pb-4">
+                        <TabelaFinanceira compacta rotulo={`Alterações: ${entrada.resumo}`} itens={entrada.alteracoes} chaveDe={(alt) => alt.campo} colunas={[
+              { chave: "campo", titulo: "Campo", principal: true, celula: (alt) => <>{alt.rotulo}</> },
+              { chave: "antes", titulo: "Antes", celula: (alt) => <>{alt.antes ?? "—"}</> },
+              { chave: "depois", titulo: "Depois", celula: (alt) => <>{alt.depois ?? "—"}</> },
+            ]} />
           </div>}
         </div>;
       })}

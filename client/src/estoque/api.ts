@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { comPropriedade } from "../propriedadeScope";
 import { ApiError, type Categoria, type CentroCusto, type Parceiro, type Produto } from "../financeiro/novo-api";
 import type { UnidadeMedida } from "../lib/unidades";
+import type { ApresentacaoEmbalagem, EmbalagemConferida, EmbalagemItem } from "./embalagem";
 
 export { ApiError };
 // Tipos de referência do plano financeiro (categoria/centro de custo/parceiro) —
@@ -20,7 +21,7 @@ async function req<T>(path: string, init?: RequestInit, escopo?: number | null):
     let msg = `HTTP ${res.status}`;
     if (typeof b?.error === "string") msg = b.error;                                   // erro do service (ex.: número duplicado)
     else if (b?.error?.issues?.length) msg = b.error.issues.map((i: any) => i.message).join("; "); // ZodError do zValidator
-    throw new ApiError(msg, res.status, b?.code, b?.campo);
+    throw new ApiError(msg, res.status, b?.code, b?.campo, b?.produtoExistente);
   }
   return res.json();
 }
@@ -34,13 +35,24 @@ function qs(f?: object): string {
   return s ? `?${s}` : "";
 }
 
+export type ModoEstoque = "POR_SITIO" | "UNICO";
+export type ConfiguracaoEstoqueDTO = { modo: ModoEstoque; versao: string; impedimentos: string[] };
+
+export const obterConfiguracaoEstoque = (signal?: AbortSignal) =>
+  req<ConfiguracaoEstoqueDTO>("/estoque/configuracao", { signal }, null);
+
+export const salvarConfiguracaoEstoque = (modo: ModoEstoque, versaoEsperada: string) =>
+  req<ConfiguracaoEstoqueDTO>("/estoque/configuracao", { method: "PATCH", body: JSON.stringify({ modo, versaoEsperada }) }, null);
+
 // ── Estoque: saldos + movimentos ───────────────────────────
-export interface SaldoDTO { usoGenetico?: boolean; usoSanitario?: boolean; usoNutricional?: boolean; produtoId: string; nome: string; materialGeneticoId: string | null; categoria: { id: string; nome: string; usoGenetico: boolean } | null; unidade: UnidadeMedida; centrosCusto: { id: string; nome: string }[]; saldo: number; consumoVirtual?: number; saldoProjetado?: number;
+export interface SaldoDTO { usoGenetico?: boolean; usoSanitario?: boolean; usoNutricional?: boolean; produtoId: string; nome: string; materialGeneticoId: string | null; categoria: { id: string; nome: string; usoGenetico: boolean } | null; unidade: UnidadeMedida; centrosCusto: { id: string; nome: string }[]; saldo: number; /** Todos os sítios com estoque por sítio: saldo de cada sítio. */ porSitio?: { propriedadeId: number; saldo: number }[]; consumoVirtual?: number; saldoProjetado?: number;
+  /** Embalagem de contagem resolvida no servidor (mesma da compra); só leitura. */
+  conteudoEmbalagem?: string | null; rotuloEmbalagem?: string | null; embalagem?: ApresentacaoEmbalagem | null;
   /** Média ponderada das entradas valorizadas no sítio; null sem base (nenhuma compra/inventário com valor). */
   custoMedio: number | null;
   /** saldo × custoMedio (0 quando custoMedio é null). */
   valor: number | null; minimoEstoque: number | null; abaixoMinimo: boolean; }
-export type OrigemMovimento = "COMPRA" | "CONSUMO_DIRETO" | "TRANSFERENCIA" | "PRODUCAO" | "DEVOLUCAO" | "BONIFICACAO" | "INVENTARIO_INICIAL" | "PERDA" | "AJUSTE_INVENTARIO" | "APLICACAO" | "SANIDADE" | "NUTRICAO" | "IDENTIFICACAO_PARTIDA" | "REPRODUCAO" | "RETIRADA_LEITE";
+export type OrigemMovimento = "COMPRA" | "CONSUMO_DIRETO" | "TRANSFERENCIA" | "PRODUCAO" | "DEVOLUCAO" | "BONIFICACAO" | "INVENTARIO_INICIAL" | "PERDA" | "AJUSTE_INVENTARIO" | "APLICACAO" | "SANIDADE" | "NUTRICAO" | "IDENTIFICACAO_PARTIDA" | "REPRODUCAO" | "RETIRADA_LEITE" | "RECLASSIFICACAO_EMBALAGEM";
 export type VinculoMovimento =
   | { tipo: "TENTATIVA_REPRODUTIVA"; id: string; animalId: string }
   | { tipo: "APLICACAO_SANITARIA"; id: string; animalId: string }
@@ -54,13 +66,14 @@ export interface MovimentoDTO { id: string; propriedadeId?: number | null; seq: 
   operacaoNumero: number | null;
   /** Talhão de origem das saídas automáticas (aplicação agrícola); null nos demais. */
   vinculo: VinculoMovimento | null; }
-export interface MovimentoInput { produtoId: string; tipo: "AJUSTE"; data: string; quantidade: number; custoUnitario?: number; observacao?: string; centroCustoId?: string; }
+/** `produtoId` ou `produtoCatalogoId` (adotado ao confirmar; `categoriaId` só junto do catálogo) — nunca os dois. */
+export interface MovimentoInput { produtoId?: string; produtoCatalogoId?: string; categoriaId?: string; tipo: "AJUSTE"; data: string; quantidade: number; custoUnitario?: number; observacao?: string; centroCustoId?: string; }
 export interface MovimentoResult { id: string; operacaoId: string; }
 
-export const listarSaldos = (f?: { centroCustoId?: string; propriedadeId?: number }) => req<SaldoDTO[]>(`/estoque/saldos${qs(f?.centroCustoId ? { centroCustoId: f.centroCustoId } : undefined)}`, undefined, f?.propriedadeId);
+export const listarSaldos = (f?: { centroCustoId?: string; propriedadeId?: number | null }) => req<SaldoDTO[]>(`/estoque/saldos${qs(f?.centroCustoId ? { centroCustoId: f.centroCustoId } : undefined)}`, undefined, f?.propriedadeId);
 export type FiltroMovimentos = {
   movimentoId?: string; produtoId?: string; partidaId?: string; tipo?: string; q?: string; origem?: string;
-  propriedadeId?: number;
+  propriedadeId?: number | null;
   centroCustoId?: string;
   de?: string; ate?: string; pagina?: number; porPagina?: number;
 };
@@ -71,7 +84,7 @@ export const registrarMovimento = (p: MovimentoInput) => req<MovimentoResult>(`/
 // Descarta uma resposta que chegou depois de o filtro/parâmetro já ter mudado
 // (ou o hook ter desmontado) — sem isso, uma busca sem filtro que só termina
 // depois de uma busca já filtrada sobrescreveria a lista filtrada.
-export function useSaldos(f?: { centroCustoId?: string; propriedadeId?: number }) {
+export function useSaldos(f?: { centroCustoId?: string; propriedadeId?: number | null }) {
   const [data, setData] = useState<SaldoDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
@@ -97,8 +110,15 @@ export function useSaldos(f?: { centroCustoId?: string; propriedadeId?: number }
 export type ProdutoDTO = Produto;
 export type UsoProduto = "genetico" | "sanitario" | "nutricional";
 export interface ProdutoInput {
+  produtoCatalogoId?: string;
+  materialGeneticoId?: string | null;
+  codigoReferencia?: string | null; apresentacao?: string | null; observacao?: string | null; conservacao?: string | null; fabricanteId?: string | null; classificacaoTecnicaId?: string | null;
+  conteudoEmbalagem?: string | null; unidadeConteudoEmbalagem?: UnidadeMedida | null; rotuloEmbalagem?: string | null;
   usoGenetico?: boolean; usoSanitario?: boolean; usoNutricional?: boolean; rastrearPartidas?: boolean;
   nome: string; unidade: UnidadeMedida;
+  /** Produto adotado: restaura nome ou apresentação do catálogo. Fabricante e classificação voltam com `null`. */
+  restaurarNome?: true;
+  restaurarApresentacao?: true;
   // Categoria obrigatória para classificação financeira. Se o produto entra no estoque quem decide é a operação.
   minimoEstoque?: number | null; ativo?: boolean; categoriaId: string; centroCustoIds?: string[]; fornecedorIds?: string[];
   perfilSanitario?: { carenciaLeiteHoras: number | null; carenciaCarneHoras: number | null; viaPadrao?: string | null; referenciaTecnica?: string | null; orientacaoUso?: string | null; tipoAplicacaoId?: string | null };
@@ -106,11 +126,32 @@ export interface ProdutoInput {
 }
 export type TipoAplicacaoSanitariaProduto = { id: string; nome: string; ativo: boolean };
 export const listarTiposAplicacaoSanitarios = (f: { pagina: number; porPagina?: number; busca?: string; selecionadoId?: string }) => req<{ itens: TipoAplicacaoSanitariaProduto[]; total: number; pagina: number; porPagina: number }>(`/estoque/tipos-aplicacao-sanitarios${qs({ ...f, porPagina: 10 })}`);
-export const listarProdutos = (f?: { uso?: UsoProduto; q?: string; ativo?: boolean }, propriedadeId?: number) => req<ProdutoDTO[]>(`/estoque/produtos${qs(f)}`, undefined, propriedadeId);
+export const listarProdutos = (f?: { id?: string; uso?: UsoProduto; q?: string; ativo?: boolean; fabricanteId?: string; classificacaoTecnicaId?: string; principioAtivoId?: string }, propriedadeId?: number) => req<ProdutoDTO[]>(`/estoque/produtos${qs(f)}`, undefined, propriedadeId);
+
+/** Item do catálogo do sistema ainda não adotado, como o seletor unificado o recebe. */
+export type ItemCatalogoBusca = {
+  servico?: boolean;
+  id: string; nome: string; apresentacao: string | null; nomeCompleto: string;
+  fabricante: { id: string; nome: string } | null; classificacaoTecnica: { id: string; nome: string } | null;
+  conteudoEmbalagem?: string | null; rotuloEmbalagem?: string | null; embalagem?: ApresentacaoEmbalagem | null;
+  embalagemParaEntrada?: EmbalagemItem | null;
+  unidadeSugerida: UnidadeMedida; categoriaSugeridaId: string | null;
+  usoSanitario: boolean; usoNutricional: boolean; usoGenetico: boolean;
+};
+export type BuscaProdutosDTO = { meus: ProdutoDTO[]; catalogo: ItemCatalogoBusca[] };
+export const buscarProdutosUnificado = (f: { q?: string; uso?: UsoProduto; limite?: number }, opcoes?: { propriedadeId?: number; signal?: AbortSignal }) =>
+  req<BuscaProdutosDTO>(`/estoque/produtos/busca${qs(f)}`, { signal: opcoes?.signal }, opcoes?.propriedadeId);
+export type DestinoSelecaoProduto = "estoque" | "consumo_direto";
+export const buscarPaginaProdutos = (f: { destino?: DestinoSelecaoProduto; q?: string; uso?: UsoProduto; origem: "meus" | "catalogo"; pagina: number; porPagina: number }, opcoes?: { propriedadeId?: number; signal?: AbortSignal }) =>
+  req<{ itens: (ProdutoDTO | ItemCatalogoBusca)[]; total: number; pagina: number; porPagina: number }>(`/estoque/produtos/busca${qs(f)}`, { signal: opcoes?.signal }, opcoes?.propriedadeId);
 export const criarProduto = (p: ProdutoInput) => req<ProdutoDTO>(`/estoque/produtos`, { method: "POST", body: JSON.stringify(p) });
 export const editarProduto = (id: string, p: Partial<ProdutoInput>) => req<ProdutoDTO>(`/estoque/produtos/${id}`, { method: "PATCH", body: JSON.stringify(p) });
 
-export type ProdutoEstoqueDTO = ProdutoDTO & { saldo: string; custoMedio: string | null; valor: string | null; propriedadeId: number | null; totalLotes: number; lotesComSaldo: number };
+export type ProdutoEstoqueDTO = ProdutoDTO & {
+  saldo: string; custoMedio: string | null; valor: string | null; propriedadeId: number | null; totalLotes: number; lotesComSaldo: number;
+  produtoAnteriorEmbalagem?: { id: string; nome: string } | null;
+  sucessorEmbalagem?: { id: string; nome: string } | null;
+};
 export type LoteProdutoDTO = import("../pecuaria/rebanho/nutricao/api").PartidaNutricional;
 export type PaginaLotesProduto = { itens: LoteProdutoDTO[]; total: number; pagina: number; porPagina: number };
 export type OrigemProdutoDTO = { id: string; movimentoId: string; seq: number; data: string; propriedadeId: number | null; origem: OrigemMovimento; status: string; quantidade: string; quantidadeMovimento?: string; custoUnitario: string | null; valorTotal: string | null; valorTotalMovimento?: string | null; fornecedor: string | null; fornecedorId: string | null; operacaoId: string | null; operacaoNumero: number | null; partidas: Array<{ partidaId: string; lotePrincipalId: string; nome: string; codigo: string; validade: string | null; quantidade: string }> };
@@ -118,13 +159,13 @@ export type PaginaOrigensProduto = { itens: OrigemProdutoDTO[]; total: number; p
 export const obterProdutoEstoque = (id: string, propriedadeId?: number) => req<ProdutoEstoqueDTO>(`/estoque/produtos/${id}`, undefined, propriedadeId ?? null);
 export const listarLotesProduto = (id: string, filtros: { propriedadeId?: number; pagina?: number; porPagina?: number }) => req<PaginaLotesProduto>(`/estoque/produtos/${id}/lotes${qs(filtros)}`, undefined, filtros.propriedadeId ?? null);
 export const listarOrigensProduto = (id: string, filtros: { propriedadeId?: number; partidaId?: string; pagina?: number; porPagina?: number }) => req<PaginaOrigensProduto>(`/estoque/produtos/${id}/origens${qs(filtros)}`, undefined, filtros.propriedadeId ?? null);
-export const listarMovimentosProduto = (id: string, filtros: { propriedadeId?: number; partidaId?: string; pagina?: number; porPagina?: number }) => req<PaginaMovimentos>(`/estoque/produtos/${id}/movimentos${qs(filtros)}`, undefined, filtros.propriedadeId ?? null);
+export const listarMovimentosProduto = (id: string, filtros: { propriedadeId?: number; partidaId?: string; tipo?: MovimentoDTO["tipo"]; origem?: string; q?: string; de?: string; ate?: string; pagina?: number; porPagina?: number }) => req<PaginaMovimentos>(`/estoque/produtos/${id}/movimentos${qs(filtros)}`, undefined, filtros.propriedadeId ?? null);
 export const renomearLoteProduto = (id: string, nome: string) => req<LoteProdutoDTO>(`/estoque/partidas/${id}`, { method: "PATCH", body: JSON.stringify({ nome }) });
 export const previaLoteProduto = (id: string, validade: string | null) => req<{ existente: LoteProdutoDTO | null }>(`/estoque/produtos/${id}/lotes/previa${qs({ validade: validade ?? "nao-informada" })}`, undefined, null);
 
 // Sugestão de preço na compra: último item comprado (operação confirmada) do
 // produto, preferindo o fornecedor informado. null quando não há histórico.
-export interface UltimoPrecoDTO { valorUnitario: string; data: string; parceiro: { id: string; nome: string } | null }
+export interface UltimoPrecoDTO { valorUnitario: string; valorUnitarioEmbalagem?: string; embalagemConferida?: EmbalagemConferida; data: string; parceiro: { id: string; nome: string } | null }
 export const obterUltimoPreco = (produtoId: string, parceiroId?: string | null) =>
   req<UltimoPrecoDTO | null>(`/estoque/produtos/${produtoId}/ultimo-preco${qs({ parceiroId })}`);
 

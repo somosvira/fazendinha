@@ -1,6 +1,6 @@
 /* Dimensões comuns ao fluxo Rebanho: consulta, ficha e cadastro. */
 .rebanho-content {
-  --rebanho-controle: 40px;
+  --rebanho-controle: var(--campo-altura);
   --rebanho-espaco: 16px;
 }
 .rebanho-content .pagina-financeira { padding: 20px var(--gutter) 32px; }
@@ -15,9 +15,9 @@
 .rebanho-content :is(.fin-cabecalho-acoes button,.rebanho-filtros-principais button,[data-slot="select-trigger"]) { min-height: var(--rebanho-controle); }
 .rebanho-content :is(.rebanho-filtros-principais input,.pec-novo-animal input:not([type="checkbox"]),.pec-novo-animal [data-slot="select-trigger"]) { height: var(--rebanho-controle); }
 :is(.rebanho-content, .pecuaria-content) .historico-movimentacoes-acoes { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 6px; white-space: nowrap; }
-:is(.rebanho-content, .pecuaria-content) .historico-movimentacoes-acoes .historico-movimentacoes-acao { min-height: 32px !important; height: 32px; padding: 4px 10px; border-radius: 8px; font-size: 12px; }
+:is(.rebanho-content, .pecuaria-content) .historico-movimentacoes-acoes .historico-movimentacoes-acao { min-height: var(--campo-altura) !important; height: var(--campo-altura); padding: 4px 10px; border-radius: 8px; font-size:15px; }
 @media (max-width: 900px) {
-  :is(.rebanho-content, .pecuaria-content) .historico-movimentacoes-acoes .historico-movimentacoes-acao { min-height: 36px !important; height: 36px; }
+  :is(.rebanho-content, .pecuaria-content) .historico-movimentacoes-acoes .historico-movimentacoes-acao { min-height: var(--campo-altura) !important; height: var(--campo-altura); }
 }
 .rebanho-content [data-slot="financeiro-panel"] { border-radius: 12px; }
 .rebanho-carregamento { min-height: 240px; padding: 24px 0; color: var(--muted-foreground); font-size: 14px; }
@@ -46,7 +46,7 @@
 .rebanho-form-acoes { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px; padding: 16px 20px; border-top: 1px solid var(--border); }
 .rebanho-form-acoes > span { margin-right: auto; font-size: 14px; }
 @media (max-width: 900px) {
-  .rebanho-content { --rebanho-controle: 44px; }
+  .rebanho-content { --rebanho-controle: var(--campo-altura); }
   .rebanho-content .pagina-financeira { padding: 56px 16px 24px; }
   .rebanho-content .fin-abas { gap: 0 20px; }
   .rebanho-content .pec-lote-metricas { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -90,14 +90,14 @@
 .ficha-resumo dd:empty { display: none; }
 .ficha-baixa-resumo { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 12px; padding: 12px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--muted); font-size: 14px; }
 .ficha-baixa-resumo > svg { margin-top: 2px; flex-shrink: 0; }
-.ficha-baixa-resumo p { margin-top: 4px; color: var(--muted-foreground); font-size: 12px; }
+.ficha-baixa-resumo p { margin-top: 4px; color: var(--muted-foreground); font-size:14px; }
 .ficha-baixa-resumo button { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
 .ficha-gmd-cabecalho { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
 .ficha-gmd-leitura { display: flex; flex-wrap: wrap; gap: 12px 32px; }
-.ficha-gmd-leitura dt { color: var(--muted-foreground); font-size: 12px; }
+.ficha-gmd-leitura dt { color: var(--muted-foreground); font-size:14px; }
 .ficha-gmd-leitura dd { margin-top: 4px; font-size: 16px; font-variant-numeric: tabular-nums; }
 .ficha-gmd-leitura dd strong { font-size: 20px; font-weight: 600; }
-.ficha-gmd-leitura small { display: block; margin-top: 4px; color: var(--muted-foreground); font-size: 12px; }
+.ficha-gmd-leitura small { display: block; margin-top: 4px; color: var(--muted-foreground); font-size:14px; }
 .pecuaria-content .rebanho-content .ficha-v4 .pec-card-ficha > header { padding: 12px 16px; }
 .pecuaria-content .rebanho-content .ficha-v4 .pec-card-ficha > header + div { padding: 16px; }
 @media (max-width: 900px) {
@@ -134,7 +134,7 @@
 .rebanho-content .pec-novo-animal .pec-form-corpo > section + section { margin-top: 16px; }
 .rebanho-content .rebanho-origem-cadastro { padding: 12px 20px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
 .rebanho-content .pec-form-rodape { margin-top: 16px; padding: 16px 20px; border-radius: 10px; background: var(--card); }
-:root .app-main .rebanho-content .fin-tabela > tbody > tr > td { padding: 12px 16px; height: 64px; font-size: 13px; }
+:root .app-main .rebanho-content .fin-tabela > tbody > tr > td { padding: 12px 16px; height: 64px; font-size:14px; }
 .rebanho-content .fin-tabela > tbody > tr:has([role="link"]):hover { background: var(--accent); }
 .rebanho-content .ficha-v4 .ficha-resumo { padding: 16px 20px; margin-top: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
 .rebanho-content .ficha-v4 .ficha-resumo dd { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -150,7 +150,7 @@
 }
 .pecuaria-content .rebanho-content .ficha-v4 .ficha-resumo { padding: 16px 20px; margin: 0 0 16px; gap: 16px 40px; }
 .pecuaria-content .rebanho-content .ficha-v4 .ficha-resumo dd:first-of-type { font-size: 24px; font-weight: 600; }
-.pecuaria-content .rebanho-content .ficha-v4 .ficha-resumo dd + dd { font-size: 12px; font-weight: 400; }
+.pecuaria-content .rebanho-content .ficha-v4 .ficha-resumo dd + dd { font-size:14px; font-weight: 400; }
 
 /* Identidade, estados e ações compartilham a largura da ficha. */
 .pecuaria-content .rebanho-content .ficha-v4 > .ficha-animal-cabecalho {
@@ -190,18 +190,18 @@
 .ficha-animal-medidas { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .ficha-animal-metricas { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
 .ficha-animal-metrica { display: flex; align-items: baseline; gap: 9px; min-height: 36px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
-.ficha-animal-metrica dt { color: var(--muted-foreground); font-size: 12px; font-weight: 500; }
+.ficha-animal-metrica dt { color: var(--muted-foreground); font-size:14px; font-weight: 500; }
 .ficha-animal-metrica dd { margin: 0; color: var(--foreground); font-size: 16px; font-weight: 750; line-height: 1.25; font-variant-numeric: tabular-nums; }
-.ficha-animal-data-peso { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 7px 4px; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ficha-animal-data-peso { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 7px 4px; color: var(--muted-foreground); font-size:14px; font-variant-numeric: tabular-nums; }
 .ficha-animal-data-peso svg { flex-shrink: 0; }
-.ficha-animal-sem-pesagem { color: var(--muted-foreground); font-size: 12px; font-weight: 500; }
+.ficha-animal-sem-pesagem { color: var(--muted-foreground); font-size:14px; font-weight: 500; }
 @media (max-width: 600px) {
   .ficha-animal-medidas, .ficha-animal-metricas { gap: 6px; }
   .ficha-animal-metrica { gap: 7px; padding-inline: 9px; }
   .ficha-animal-data-peso { padding-inline: 3px; }
 }
 
-.ficha-gmd-calculo { flex-basis: 100%; color: var(--muted-foreground); font-size: 12px; }
+.ficha-gmd-calculo { flex-basis: 100%; color: var(--muted-foreground); font-size:14px; }
 .ficha-gmd-calculo summary { width: fit-content; color: var(--primary); cursor: pointer; }
 .ficha-gmd-calculo summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 .ficha-gmd-calculo p { max-width: 72ch; margin-top: 8px; line-height: 1.65; }

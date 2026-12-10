@@ -1,5 +1,6 @@
-import { selecionarCampoLeite } from "./select-campo-teste";
 // @vitest-environment jsdom
+import { selecionarProduto } from "../../../estoque/seletor-produto.fixture";
+import { selecionarCampoLeite } from "./select-campo-teste";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cleanup,
@@ -12,6 +13,7 @@ import { DestinosLeite } from "./UIDestinosLeite";
 import { consultarLeite } from "./operacoes-api";
 import { setPropriedadeAtiva } from "../../../propriedadeScope";
 import type { DestinoLeiteDTO } from "./destinos-types";
+vi.mock("../components/responsaveis-api", () => ({ listarResponsaveis: vi.fn().mockResolvedValue({ itens: [] }) }));
 const tela = { ...screen,
   getByRole: (...args: Parameters<typeof screen.getByRole>) => screen.getAllByRole(...args)[0],
   findByRole: async (...args: Parameters<typeof screen.findByRole>) => (await screen.findAllByRole(...args))[0],
@@ -119,7 +121,7 @@ beforeEach(() => {
   });
 });
 async function prepararOrigem() {
-  await selecionarCampoLeite("Produto de origem", "produto");
+  await selecionarProduto("Produto de origem", "Leite");
   await selecionarCampoLeite("Origem confirmada", "entrada");
   fireEvent.change(
     tela.getByLabelText("Declaração da origem e da prática registrada"),

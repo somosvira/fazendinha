@@ -9,10 +9,11 @@ comBanco('integração estoque/reprodução — somente banco descartável',()=>
   it('preserva tentativa, consumo e Serviço até a anulação, e conserva link histórico no inverso',async()=>{
     const token=randomUUID();
     const sitio=await prisma.propriedade.create({data:{nome:`Estoque reprodução ${token}`}});
-    const categoria=await prisma.categoria.create({data:{nome:`Genética reprodução ${token}`,classificacao:'CUSTEIO',usoGenetico:true}});
+    const categoria=await prisma.categoria.create({data:{nome:`Genética reprodução ${token}`,usoGenetico:true}});
     const produto=await prisma.produto.create({data:{nome:`Sêmen reprodução ${token}`,unidade:'DOSE',categoriaId:categoria.id,usoGenetico:true}});
     const touro=await prisma.genitorExterno.create({data:{nome:`Touro ${token}`,sexo:'M'}});
-    const material=await prisma.materialGenetico.create({data:{tipo:'SEMEN',produtoId:produto.id,touroExternoId:touro.id}});
+    const material=await prisma.materialGenetico.create({data:{nome:produto.nome,tipo:'SEMEN',produtoId:produto.id,touroExternoId:touro.id}});
+    await prisma.produto.update({where:{id:produto.id},data:{materialGeneticoId:material.id}});
     const animal=await prisma.animal.create({data:{brinco:`ER-${token}`,sexo:'F',origem:'COMPRADO',dataNascimento:new Date('2020-01-01'),dataEntrada:new Date('2024-01-01')}});
     const servico=await prisma.operacao.create({data:{tipo:'SERVICO',status:'CONFIRMADA',propriedadeId:sitio.id,data:new Date('2026-10-01'),valorTotal:50}});
     const movimento=await prisma.movimentoEstoque.create({data:{produtoId:produto.id,propriedadeId:sitio.id,data:new Date('2026-10-02'),tipo:'SAIDA',origem:'REPRODUCAO',quantidade:1,custoUnitario:10,valorTotal:10}});
