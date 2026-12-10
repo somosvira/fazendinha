@@ -83,6 +83,9 @@ try {
   const parcelas = await prisma.itemFolhaSalarial.findMany({ where: { folha: { propriedadeId: sitio.id } }, include: { compromisso: true } });
   assert.deepEqual(parcelas.map(p => p.compromisso.status), ["LIQUIDADO", "LIQUIDADO"]);
   console.log("Cadastro, preparação, baixa parcial no desktop e baixa em lote no celular conferidos na interface, operação e caixa.");
+} catch (erro) {
+  console.error("Página do cenário sintético:", pagina.url(), await pagina.locator("body").innerText().catch(() => ""));
+  throw erro;
 } finally {
   await navegador.close();
   await prisma.$disconnect();
