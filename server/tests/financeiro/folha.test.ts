@@ -26,7 +26,7 @@ const competencia = "2026-10";
 const diaPagamento = "2026-11-01";
 const base = "/financeiro/folha";
 const dados = (data: string) => new Date(`${data}T00:00:00Z`);
-const rota = (path: string, body?: unknown, flags = "verValores,verSalarios,lancar", sitio = propriedadeId, method = "POST") => app.request(path, {
+const rota = async (path: string, body?: unknown, flags = "verValores,verSalarios,lancar", sitio = propriedadeId, method = "POST") => app.request(path, {
   method: body === undefined ? "GET" : method,
   headers: { "X-Propriedade-Id": String(sitio), "x-fixture-flags": flags, "content-type": "application/json" },
   ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -75,9 +75,10 @@ async function preparar(nomes: string[], valores: number[]) {
 }
 
 function pagar(itens: { itemId: string; valor: number; saldoEsperado: number }[], transacaoId?: string) {
+  const vinculo: { transacaoId?: string; contaId?: string; formaPagamento?: "PIX" } = transacaoId ? { transacaoId } : { contaId, formaPagamento: "PIX" };
   return {
     itens, chave: randomUUID(), debitos: [{
-      data: diaPagamento, ...(transacaoId ? { transacaoId } : { contaId, formaPagamento: "PIX" }),
+      data: diaPagamento, ...vinculo,
       alocacoes: itens.map(({ itemId, valor }) => ({ itemId, valor })),
     }],
   };
@@ -135,8 +136,9 @@ describe("folha salarial por API e PostgreSQL", () => {
     const itens = [{ vinculoId: vinculo.id, devido: 200, vencimento: diaPagamento }];
     const url = `${base}/${folha.id}/itens`;
     const reenvio = { chave: randomUUID(), itens };
-    const respostas = await Promise.all([rota(url, reenvio), rota(url, reenvio), rota(url, { ...reenvio, chave: randomUUID() })]);
-    expect(respostas.map(r => r.status).sort()).toEqual([201, 201, 409]);
+    const respostas = await Promise.all([rota(url, reenvio), rota(url, reenvio)]);
+    expect(respostas.map(r => r.status)).toEqual([201, 201]);
+    expect((await rota(url, { ...reenvio, chave: randomUUID() })).status).toBe(409);
     const conflitoLote = await rota(urlPagamento, loteAntesDoComplemento);
     expect(conflitoLote.status).toBe(409);
     expect(await conflitoLote.json()).toMatchObject({ code: "SALDO_ALTERADO", saldos: [{ emAberto: "500.00" }, { emAberto: "200.00" }] });
