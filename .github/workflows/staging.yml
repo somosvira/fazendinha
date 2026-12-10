@@ -70,7 +70,7 @@ jobs:
           export DATABASE_URL=postgresql://ci:ci@localhost:5432/fazendinha_folha_ui_ci
           export DIRECT_URL="$DATABASE_URL"
           pnpm --filter rionovo-server exec prisma migrate deploy
-          NODE_ENV=test node server/dist/index.js > /tmp/folha-api.log 2>&1 &
+          (cd server && NODE_ENV=test exec node --import tsx src/index.ts) > /tmp/folha-api.log 2>&1 &
           api=$!
           pnpm --filter rionovo-client exec vite preview --host 127.0.0.1 --port 41875 --strictPort > /tmp/folha-web.log 2>&1 &
           web=$!
