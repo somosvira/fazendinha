@@ -2,6 +2,13 @@ import { describe, expect, it } from "vitest";
 import { linkOperacaoFinanceira, validarRetornoInterno } from "./navegacao";
 
 describe("retorno financeiro", () => {
+  it.each([
+    "/financeiro/gastos-recorrentes?competencia=2026-11&propriedadeId=2",
+    "/gestao/pessoas/pessoa-1?propriedadeId=2",
+  ])("preserva a origem da operação de folha em %s", retorno => {
+    const link = new URL(linkOperacaoFinanceira("op", retorno), "https://fazendinha.local");
+    expect(link.searchParams.get("returnTo")).toBe(retorno);
+  });
   it("preserva filtros, sítio e detalhe sanitário", () => {
     const retorno = "/pecuaria/rebanho/sanidade?aba=aplicacoes&buscaAnimal=Mimosa&propriedadeId=2&detalheTipo=aplicacao&detalheId=fato";
     const link = linkOperacaoFinanceira("op", retorno);

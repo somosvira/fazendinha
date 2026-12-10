@@ -49,7 +49,7 @@ export function ratearCategorias(operacao: OperacaoClassificada | null, valor: P
 export const incluirClassificacao = {
   itens: true,
   centroCusto: { select: { id: true, nome: true } },
-  compromissos: { include: { liquidacoes: true } },
+  compromissos: { include: { liquidacoes: { include: { transacao: { select: { status: true } } } } } },
   transacoes: { select: { id: true, seq: true, tipo: true, valorTotal: true, reversaoDeId: true, status: true } },
 } as const;
 
@@ -82,17 +82,50 @@ export function ratearTransacao(operacao: OperacaoComFluxo | null, transacaoId: 
 
 
 // Compromissos consomem o saldo dos itens na ordem de registro (`seq` crescente).
-type CompromissoRateio = { id: string; seq: number; status: string; valorOriginal: Prisma.Decimal; liquidacoes: { transacaoId: string; valor: Prisma.Decimal }[] };
+type CompromissoRateio = { id: string; seq: number; status: string; valorOriginal: Prisma.Decimal; liquidacoes: { transacaoId: string; valor: Prisma.Decimal; revogadoEm?: Date | null; transacao?: { status: string } }[] };
 export function ratearCompromissos(operacao: OperacaoComFluxo & { compromissos: CompromissoRateio[] }) {
   const fluxo = classificarFluxo(operacao);
   let saldo = fluxo.saldo;
   const resultado = new Map<string, ReturnType<typeof ratearCategorias>>();
   for (const c of [...operacao.compromissos].sort((a, b) => a.seq - b.seq)) {
     if (!["PENDENTE", "PARCIAL"].includes(c.status)) continue;
-    const pago = c.liquidacoes.filter((l) => operacao.transacoes.some((t) => t.id === l.transacaoId && t.status === "CONFIRMADA")).reduce((s, l) => s.plus(l.valor), new Prisma.Decimal(0));
+    const pago = c.liquidacoes.filter(l => !l.revogadoEm && (l.transacao
+      ? l.transacao.status === "CONFIRMADA"
+      : operacao.transacoes.some(t => t.id === l.transacaoId && t.status === "CONFIRMADA"))).reduce((s, l) => s.plus(l.valor), new Prisma.Decimal(0));
     const partes = ratearCategorias(operacao.itens.length ? { ...operacao, itens: saldo.map((p, i) => ({ ...p, ordem: i, valorTotal: p.valor })) } : operacao, c.valorOriginal.minus(pago));
     resultado.set(c.id, partes);
     saldo = saldo.map((p, i) => ({ ...p, valor: p.valor.minus(partes[i]?.valor ?? 0) }));
   }
   return resultado;
+}
+type DebitoClassificado = {
+  valor: Prisma.Decimal;
+  pagamento: { operacao: { categoriaId: string | null; categoriaNome: string | null } };
+};
+
+type TransacaoComDebitosFolha = {
+  id: string;
+  tipo: string;
+  operacao: OperacaoComFluxo | null;
+  debitosFolha?: DebitoClassificado[];
+  reversaoDe?: { debitosFolha?: DebitoClassificado[] } | null;
+};
+
+export function classificarLancamentoRealizado(
+  { transacao, valor }: { transacao: TransacaoComDebitosFolha; valor: Prisma.Decimal },
+  valorAssinado: Prisma.Decimal = valor,
+) {
+  const base = ratearTransacao(transacao.operacao, transacao.id, valorAssinado);
+  const debitos = transacao.reversaoDe?.debitosFolha ?? transacao.debitosFolha ?? [];
+  if (!debitos.length) return base;
+  const sinal = transacao.tipo === "REVERSAO" ? -1 : 1;
+  const parcelas = debitos.map(d => ({
+    categoriaId: d.pagamento.operacao.categoriaId,
+    categoriaNome: d.pagamento.operacao.categoriaNome ?? "Salários",
+    centroCustoId: null, centroCustoNome: null, valor: d.valor.mul(sinal),
+  }));
+  const saldo = valor.minus(debitos.reduce((soma, d) => soma.plus(d.valor), new Prisma.Decimal(0)));
+  if (saldo.lte(0)) return parcelas;
+  const restante = ratearCategorias({ itens: base.map((p, ordem) => ({ ...p, ordem, valorTotal: p.valor.abs() })) }, saldo.mul(sinal));
+  return [...parcelas, ...restante];
 }

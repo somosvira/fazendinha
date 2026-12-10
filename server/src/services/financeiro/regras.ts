@@ -40,13 +40,17 @@ export function traduzirConflitoUnico(erro: unknown, mensagens: Record<string, s
 
 export const dinheiro = (valor: Prisma.Decimal.Value) => new Prisma.Decimal(valor).toDecimalPlaces(2);
 
+export function liquidacaoConfirmada(item: { revogadoEm?: Date | null; transacao: { status: string } }) {
+  return !item.revogadoEm && item.transacao.status === "CONFIRMADA";
+}
+
 export function valoresCompromisso<T extends {
   status: string;
   valorOriginal: Prisma.Decimal;
-  liquidacoes: { valor: Prisma.Decimal; transacao: { status: string } }[];
+  liquidacoes: { valor: Prisma.Decimal; revogadoEm?: Date | null; transacao: { status: string } }[];
 }>(compromisso: T) {
   const valorLiquidado = compromisso.liquidacoes
-    .filter((item) => item.transacao.status === "CONFIRMADA")
+    .filter(liquidacaoConfirmada)
     .reduce((soma, item) => soma.plus(item.valor), new Prisma.Decimal(0));
   const saldoPendente = compromisso.valorOriginal.minus(valorLiquidado);
   return { ...compromisso, valorLiquidado, saldoPendente, saldoExigivel: compromisso.status === "CANCELADO" ? new Prisma.Decimal(0) : saldoPendente };

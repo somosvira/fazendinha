@@ -32,6 +32,7 @@ export const TIPO_OPERACAO: Record<string, string> = {
   SERVICO: "Serviço", VENDA: "Venda", APORTE: "Aporte", RETIRADA: "Retirada",
   TRANSFERENCIA_FINANCEIRA: "Transferência", AJUSTE_ESTOQUE: "Ajuste de estoque",
   TRANSFERENCIA_ESTOQUE: "Transferência de estoque", INVENTARIO_INICIAL: "Inventário inicial",
+  FOLHA_SALARIAL: "Folha salarial", PAGAMENTO_FOLHA_SALARIAL: "Pagamento de folha salarial",
   BONIFICACAO: "Bonificação", DEVOLUCAO: "Devolução", PRODUCAO: "Produção própria",
 };
 

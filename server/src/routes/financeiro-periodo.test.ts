@@ -30,13 +30,13 @@ beforeEach(() => {
 it.each(["dashboard", "compromissos"])("%s passa período inclusivo e escopo autorizado ao serviço", async route => {
   const response = await app.request(`/financeiro/${route}?inicio=2026-09-12&fim=2026-09-15`);
   expect(response.status).toBe(200);
-  if (route === "dashboard") expect(mocks.dashboard).toHaveBeenCalledWith(8, new Date("2026-09-12T00:00:00Z"), new Date("2026-09-15T23:59:59.999Z"));
-  else expect(mocks.compromissos).toHaveBeenCalledWith(8, { inicio: new Date("2026-09-12T00:00:00Z"), fim: new Date("2026-09-15T23:59:59.999Z") });
+  if (route === "dashboard") expect(mocks.dashboard).toHaveBeenCalledWith(8, new Date("2026-09-12T00:00:00Z"), new Date("2026-09-15T23:59:59.999Z"), false);
+  else expect(mocks.compromissos).toHaveBeenCalledWith(8, { inicio: new Date("2026-09-12T00:00:00Z"), fim: new Date("2026-09-15T23:59:59.999Z") }, false);
 });
 it("realizados usa o mesmo período inclusivo e escopo do painel", async () => {
   const response = await app.request("/financeiro/lancamentos-realizados?inicio=2026-09-12&fim=2026-09-15");
   expect(response.status).toBe(200);
-  expect(mocks.realizados).toHaveBeenCalledWith(8, new Date("2026-09-12T00:00:00Z"), new Date("2026-09-15T23:59:59.999Z"), true);
+  expect(mocks.realizados).toHaveBeenCalledWith(8, new Date("2026-09-12T00:00:00Z"), new Date("2026-09-15T23:59:59.999Z"), true, false);
 });
 it("protege realizados para usuário sem verValores", async () => {
   const response = await criarApp([]).request("/financeiro/lancamentos-realizados?inicio=2026-09-12&fim=2026-09-15");
@@ -49,11 +49,11 @@ it.each([null, 8])("consulta Balanço usando o escopo explícito do seletor (%s)
   const resultado = await api.request(urlBalanco, contexto);
   expect(resultado.status).toBe(200);
   expect(resultado.headers.get("Cache-Control")).toBe("private, no-store");
-  expect(mocks.balanco).toHaveBeenCalledWith(propriedadeId, new Date("2026-09-12T00:00:00Z"), new Date("2026-09-15T23:59:59.999Z"));
+  expect(mocks.balanco).toHaveBeenCalledWith(propriedadeId, new Date("2026-09-12T00:00:00Z"), new Date("2026-09-15T23:59:59.999Z"), false);
   const detalhe = await api.request(urlDetalheBalanco, contexto);
   expect(detalhe.status).toBe(200);
   expect(detalhe.headers.get("Cache-Control")).toBe("private, no-store");
-  expect(mocks.detalheBalanco).toHaveBeenCalledWith(propriedadeId, idBalanco);
+  expect(mocks.detalheBalanco).toHaveBeenCalledWith(propriedadeId, idBalanco, false);
   expect(mocks.leitura).not.toHaveBeenCalled();
   expect(mocks.realizados).not.toHaveBeenCalled();
 });
@@ -67,7 +67,7 @@ it("consulta somente a página do Balanço e preserva filtros, ordem e escopo", 
   expect(resposta.headers.get("Cache-Control")).toBe("private, no-store");
   expect(await resposta.json()).toEqual(pagina);
   expect(mocks.paginaBalanco).toHaveBeenCalledWith(8, new Date("2026-09-12T00:00:00Z"), new Date("2026-09-15T23:59:59.999Z"),
-    { pagina: 2, tipo: "PAGAMENTO", banco: "sem-banco", ordem: "valor", direcao: "desc", busca: "ração", linha: idBalanco });
+    { pagina: 2, tipo: "PAGAMENTO", banco: "sem-banco", ordem: "valor", direcao: "desc", busca: "ração", linha: idBalanco }, false);
   expect(mocks.balanco).not.toHaveBeenCalled();
 });
 it.each(["pagina=0", "pagina=1.5", "pagina=1&ordem=outra", "pagina=1&tipo=APORTE"])("recusa parâmetros de paginação inválidos (%s)", async consulta => {

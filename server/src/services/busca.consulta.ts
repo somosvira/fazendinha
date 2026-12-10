@@ -1,3 +1,4 @@
+import { sqlOperacaoSemFolha, sqlTransacaoSemFolha } from "./financeiro/folha.regras.js";
 import { Prisma } from "@prisma/client";
 import { temArea, temPermissao, type Area, type Flag } from "./auth/papeis.js";
 import type { UsuarioContexto } from "./auth/sessao.js";
@@ -5,7 +6,7 @@ import type { UsuarioContexto } from "./auth/sessao.js";
 export type LinhaBusca = { tipo: string; id: string; label: string; contexto: string; alvoId: string; propriedadeId: number | null };
 export type FonteBusca = {
   tipo: string; grupo: string; tab: string; area?: Area | "estoque"; aba?: string;
-  flag?: Flag; valores?: boolean; gestao?: boolean; global?: boolean; consulta: Prisma.Sql;
+  flag?: Flag; valores?: boolean; gestao?: boolean; global?: boolean; consulta: Prisma.Sql; filtroSemSalarios?: Prisma.Sql;
   caminho: (r: LinhaBusca) => string;
 };
 const sql = Prisma.sql;
@@ -23,6 +24,18 @@ function fatoAnimal(tipo: string, tabela: string, grupo: string, titulo: Prisma.
     consulta: sql`SELECT t.id, concat_ws(' — ', ${titulo}, a.brinco, a.nome) AS label, concat_ws(' › ', ${grupo}::text, p.nome, to_char(t.data, 'DD/MM/YYYY')) AS contexto, concat_ws(' ', ${titulo}, a.brinco, a.nome, to_char(t.data, 'DD/MM/YYYY')) AS texto, a.id AS "alvoId", t."propriedadeId" FROM ${Prisma.raw('pecuaria."' + tabela + '"')} t JOIN pecuaria."Animal" a ON a.id = t."animalId" LEFT JOIN public."Propriedade" p ON p.id = t."propriedadeId"`, caminho };
 }
 export const FONTES_BUSCA: FonteBusca[] = [
+  { tipo: "funcionario", grupo: "Pessoas", tab: "pessoas", area: "financeiro", aba: "pessoas",
+    consulta: sql`SELECT DISTINCT f.id, f.nome AS label, concat_ws(' › ', 'Pessoas', p.nome) AS contexto,
+      f.nome AS texto, f.id AS "alvoId", v."propriedadeId"
+      FROM public."Funcionario" f JOIN public."VinculoFuncionario" v ON v."funcionarioId" = f.id
+      JOIN public."Propriedade" p ON p.id = v."propriedadeId"`,
+    caminho: r => `/gestao/pessoas/${r.alvoId}?propriedadeId=${r.propriedadeId}` },
+  { tipo: "folha-salarial", grupo: "Folhas de pagamento", tab: "recorrentes", area: "financeiro", aba: "gastos", valores: true, flag: "verSalarios",
+    consulta: sql`SELECT f.id, concat('Folha de pagamento · ', to_char(f.competencia, 'MM/YYYY')) AS label, p.nome AS contexto,
+      concat_ws(' ', 'folha salarial pagamento', to_char(f.competencia, 'MM/YYYY'), p.nome) AS texto,
+      to_char(f.competencia, 'YYYY-MM') AS "alvoId", f."propriedadeId" FROM public."FolhaSalarial" f
+      JOIN public."Propriedade" p ON p.id = f."propriedadeId"`,
+    caminho: r => `/financeiro/gastos-recorrentes?competencia=${r.alvoId}&propriedadeId=${r.propriedadeId}` },
   { tipo: "referencia-medicamento", grupo: "Referências de medicamentos", tab: "estoque", area: "estoque", global: true,
     consulta: sql`SELECT p.id::text AS id, concat_ws(' — ', p.nome, p.apresentacao) AS label,
       concat_ws(' › ', CASE WHEN p."orientacaoBula"->>'versao' = '3' THEN 'Referência oficial parcial' ELSE 'Referência oficial' END, f.nome) AS contexto,
@@ -52,6 +65,7 @@ export const FONTES_BUSCA: FonteBusca[] = [
   cadastro("grupo", "GrupoCategoria", "Grupos de categorias", "/financeiro/configuracoes?aba=grupos", "financeiro"),
   { tipo: "operacao", grupo: "Operações", tab: "lancar", area: "financeiro", aba: "lancar",
     consulta: sql`SELECT o.id, concat('OP-', lpad(o.numero::text, greatest(4, length(o.numero::text)), '0'), ' — ', coalesce(nullif(o.descricao, ''), replace(o.tipo::text, '_', ' '))) AS label, concat_ws(' › ', 'Financeiro', p.nome, to_char(o.data, 'DD/MM/YYYY')) AS contexto, concat_ws(' ', o.descricao, o.numero::text, concat('OP-', lpad(o.numero::text, greatest(4, length(o.numero::text)), '0')), o.tipo::text, pa.nome) AS texto, o.id AS "alvoId", o."propriedadeId" FROM public."Operacao" o JOIN public."Propriedade" p ON p.id = o."propriedadeId" LEFT JOIN public."Parceiro" pa ON pa.id = o."parceiroId" WHERE o.status::text <> 'RASCUNHO'`,
+    filtroSemSalarios: sql`AND ${sqlOperacaoSemFolha(sql`o`)}`,
     caminho: r => `/financeiro/operacoes/${r.id}` },
   { tipo: "transacao-avulsa", grupo: "Pagamentos e recebimentos avulsos", tab: "lancar", area: "financeiro", aba: "lancar", valores: true,
     consulta: sql`SELECT t.id, concat('#', t.seq, ' — ', coalesce(nullif(t.descricao, ''), t.tipo::text)) AS label,
@@ -60,15 +74,18 @@ export const FONTES_BUSCA: FonteBusca[] = [
       FROM public."TransacaoFinanceira" t JOIN public."Propriedade" p ON p.id = t."propriedadeId"
       LEFT JOIN public."Parceiro" pa ON pa.id = t."parceiroId"
       WHERE t."semMovimentoConta" AND t."operacaoId" IS NULL`,
+    filtroSemSalarios: sql`AND ${sqlTransacaoSemFolha(sql`t`)}`,
     caminho: r => `/financeiro/operacoes?visao=avulsos&transacao=${encodeURIComponent(r.id)}` },
   { tipo: "conta", grupo: "Contas", tab: "caixinha", area: "financeiro", aba: "caixinha", valores: true,
     consulta: sql`SELECT t.id, t.nome AS label, concat_ws(' › ', 'Contas e extratos', p.nome) AS contexto, concat_ws(' ', t.nome, t.instituicao, t.identificacao) AS texto, t.id AS "alvoId", t."propriedadeId" FROM public."ContaFinanceira" t JOIN public."Propriedade" p ON p.id = t."propriedadeId" WHERE p."modoFinanceiro" = 'CONTAS'`,
     caminho: r => `/financeiro/contas/${r.id}` },
   { tipo: "compromisso", grupo: "Compromissos", tab: "gastos", area: "financeiro", aba: "gastos", valores: true,
     consulta: sql`SELECT c.id, concat('Compromisso ', c.seq, ' — ', coalesce(pa.nome, o.descricao, c.tipo::text)) AS label, concat_ws(' › ', 'Financeiro', p.nome, to_char(c."dataVencimento", 'DD/MM/YYYY')) AS contexto, concat_ws(' ', c.seq::text, o.descricao, pa.nome, c.tipo::text) AS texto, c.id AS "alvoId", o."propriedadeId" FROM public."CompromissoFinanceiro" c JOIN public."Operacao" o ON o.id = c."operacaoId" JOIN public."Propriedade" p ON p.id = o."propriedadeId" LEFT JOIN public."Parceiro" pa ON pa.id = c."parceiroId"`,
+    filtroSemSalarios: sql`WHERE ${sqlOperacaoSemFolha(sql`o`)}`,
     caminho: r => `/financeiro/compromissos?compromisso=${r.id}&situacao=todos&status=todos` },
   { tipo: "relatorio-financeiro", grupo: "Relatórios financeiros", tab: "relatorio", area: "financeiro", aba: "relatorio", valores: true,
     consulta: sql`SELECT t.id, t.nome AS label, concat_ws(' › ', 'Relatórios', p.nome) AS contexto, concat_ws(' ', t.nome) AS texto, t.id AS "alvoId", t."propriedadeId" FROM public."RelatorioFinanceiro" t JOIN public."Propriedade" p ON p.id = t."propriedadeId"`,
+    filtroSemSalarios: sql`WHERE NOT t."contemDadosSalariais"`,
     caminho: r => `/financeiro/relatorios/${r.id}` },
   { tipo: "visita", grupo: "Visitas veterinárias", tab: "pec-visitas", area: "pecuaria",
     consulta: sql`SELECT t.id, t.nome AS label, concat_ws(' › ', 'Visitas', p.nome, to_char(t.data, 'DD/MM/YYYY')) AS contexto, concat_ws(' ', t.nome, t.responsavel, to_char(t.data, 'DD/MM/YYYY')) AS texto, t.id AS "alvoId", t."propriedadeId" FROM pecuaria."VisitaVeterinaria" t JOIN public."Propriedade" p ON p.id = t."propriedadeId"`,
@@ -135,6 +152,7 @@ export const FONTES_BUSCA: FonteBusca[] = [
     caminho: r => `/estoque?aba=movimentacoes&movimentoId=${r.id}` },
   { tipo: "documento", grupo: "Documentos financeiros", tab: "lancar", area: "financeiro", aba: "lancar", valores: true,
     consulta: sql`SELECT t.id, concat_ws(' — ', t.nome, t.numero) AS label, concat_ws(' › ', 'Documentos', p.nome) AS contexto, concat_ws(' ', t.nome, t.numero) AS texto, o.id AS "alvoId", o."propriedadeId" FROM public."DocumentoFinanceiro" t JOIN public."Operacao" o ON o.id = t."operacaoId" JOIN public."Propriedade" p ON p.id = o."propriedadeId"`,
+    filtroSemSalarios: sql`WHERE ${sqlOperacaoSemFolha(sql`o`)}`,
     caminho: r => `/financeiro/operacoes/${r.alvoId}` },
   { tipo: "producao-leite", grupo: "Produção de leite", tab: "pec-leite", area: "pecuaria",
     consulta: sql`SELECT t.id, concat('Produção de leite — ', to_char(t."dataOperacional", 'DD/MM/YYYY')) AS label, concat_ws(' › ', 'Ordenhas', p.nome) AS contexto, concat_ws(' ', 'producao leite ordenhas', to_char(t."dataOperacional", 'DD/MM/YYYY'), to_char(t."dataOperacional", 'YYYY-MM-DD'), p.nome) AS texto, to_char(t."dataOperacional", 'YYYY-MM-DD') AS "alvoId", t."propriedadeId" FROM pecuaria."DiaProducaoLeite" t JOIN public."Propriedade" p ON p.id = t."propriedadeId"`,
@@ -157,14 +175,16 @@ export const FONTES_BUSCA: FonteBusca[] = [
 ];
 
 export function fontesAutorizadas(u: UsuarioContexto): FonteBusca[] {
+  const podeVerSalarios = u.id > 0 && (u.dono || u.abas.includes("gastos")) && temPermissao(u, "verSalarios") && temPermissao(u, "verValores");
   return FONTES_BUSCA.filter(f => {
+    if (u.id <= 0 && (f.tipo === "funcionario" || f.tipo === "folha-salarial")) return false;
     if (f.flag && !temPermissao(u, f.flag)) return false;
     if (f.gestao && !temPermissao(u, "gerenciarAcessos")) return false;
     if (f.area === "estoque" ? !temArea(u, "pecuaria") && !temArea(u, "financeiro") : f.area && !temArea(u, f.area)) return false;
     if (f.aba && !u.dono && !u.abas.includes(f.aba) && !(f.aba === "caixinha" && u.abas.includes("cadastros"))) return false;
     if (f.valores && (!temArea(u, "financeiro") || !temPermissao(u, "verValores"))) return false;
     return true;
-  });
+  }).map(f => !podeVerSalarios && f.filtroSemSalarios ? { ...f, consulta: sql`${f.consulta} ${f.filtroSemSalarios}` } : f);
 }
 export const normalizarTermoBusca = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 export const escaparTermoBusca = (s: string) => s.replace(/[!%_]/g, c => `!${c}`);

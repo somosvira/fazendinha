@@ -1,3 +1,4 @@
+import { transacaoSemDadosSalariais } from "./folha.regras.js";
 import instituicoes from "./dados/instituicoes.json" with { type: "json" };
 import { travarContasSaldo } from "./saldo-negativo.js";
 import { Prisma } from "@prisma/client";
@@ -21,27 +22,34 @@ function comResumo<T extends { saldoAbertura: Prisma.Decimal }>(conta: T, movime
   return { ...conta, saldoAtual, temMovimentos: movimentos.length > 0 };
 }
 
-export async function listarContas(propriedadeId?: number | null, incluirInativas = false) {
+export async function listarContas(propriedadeId?: number | null, incluirInativas = false, verSalarios = true) {
   const contas = await prisma.contaFinanceira.findMany({
     where: { propriedade: propriedadeComContas, ...(propriedadeId ? { propriedadeId } : {}), ...(!incluirInativas ? { ativo: true } : {}) },
     include: {
       movimentos: {
-        select: { direcao: true, valor: true, transacao: { select: { data: true, descricao: true, tipo: true, propriedadeId: true, propriedade: { select: { modoFinanceiro: true } } } } },
+        select: { direcao: true, valor: true, transacao: { select: { id: true, data: true, descricao: true, tipo: true, propriedadeId: true, propriedade: { select: { modoFinanceiro: true } } } } },
         orderBy: [{ transacao: { data: "desc" } }, { seq: "desc" }],
       },
     },
     orderBy: [{ ativo: "desc" }, { ordem: "asc" }, { nome: "asc" }],
   });
-  return contas.map(({ movimentos, ...conta }) => {
-    // O saldo da conta autorizada segue o razão inteiro. Somente o vínculo descritivo depende dos dois sítios.
-    const ultima = movimentos.find(m => m.transacao?.propriedade.modoFinanceiro === "CONTAS")?.transacao;
-    const ultimaOperacao = ultima ? { descricao: ultima.descricao, data: ultima.data, tipo: ultima.tipo, propriedadeId: ultima.propriedadeId } : null;
+  // O saldo usa todos os movimentos. A descrição do último movimento depende do
+  // escopo bancário e das permissões, inclusive para estornos e conciliações.
+  const ultimas = contas.map(c => c.movimentos.find(m => m.transacao?.propriedade.modoFinanceiro === "CONTAS")?.transacao);
+  const ids = ultimas.flatMap(t => t ? [t.id] : []);
+  const permitidas = !verSalarios && ids.length ? new Set((await prisma.transacaoFinanceira.findMany({
+    where: { id: { in: ids }, ...transacaoSemDadosSalariais }, select: { id: true },
+  })).map(t => t.id)) : null;
+  return contas.map(({ movimentos, ...conta }, indice) => {
+    const ultima = ultimas[indice];
+    const ultimaOperacao = ultima && (!permitidas || permitidas.has(ultima.id))
+      ? { descricao: ultima.descricao, data: ultima.data, tipo: ultima.tipo, propriedadeId: ultima.propriedadeId } : null;
     return { ...comResumo(conta, movimentos), ultimaOperacao };
   });
 }
 
-export async function resumoSaldos(propriedadeId?: number | null) {
-  const contas = await listarContas(propriedadeId);
+export async function resumoSaldos(propriedadeId?: number | null, verSalarios = true) {
+  const contas = await listarContas(propriedadeId, false, verSalarios);
   const consideradas = contas.filter((conta) => conta.incluirNoSaldoGeral);
   return {
     saldoGeral: consideradas.reduce((total, conta) => total.plus(conta.saldoAtual), new Prisma.Decimal(0)),
@@ -139,24 +147,48 @@ export async function atualizarConta(
   } catch (e) { traduzirConflitoUnico(e, CONFLITOS); }
 }
 
-export async function listarExtrato(contaId: string, propriedadeId: number | null, inicio?: Date, fim?: Date) {
+const operacoesFolhaNoExtrato = {
+  where: { revogadoEm: null },
+  select: { valor: true, pagamento: { select: { operacao: { select: { id: true, numero: true } } } } },
+} as const;
+
+type OperacaoFolhaExtrato = { valor: Prisma.Decimal; pagamento: { operacao: { id: string; numero: number } } };
+
+function mapearVinculosFolhaExtrato<T extends { transacao: { debitosFolha?: OperacaoFolhaExtrato[]; reversaoDe?: { debitosFolha?: OperacaoFolhaExtrato[] } | null } }>(movimento: T) {
+  const { debitosFolha, reversaoDe, ...transacao } = movimento.transacao;
+  const { debitosFolha: debitosOriginais, ...original } = reversaoDe ?? {};
+  return {
+    ...movimento,
+    transacao: {
+      ...transacao,
+      ...(reversaoDe !== undefined ? { reversaoDe: reversaoDe ? original : null } : {}),
+      operacoesFolha: (debitosOriginais ?? debitosFolha ?? []).map(d => ({ ...d.pagamento.operacao, valor: d.valor })),
+    },
+  };
+}
+
+export async function listarExtrato(contaId: string, propriedadeId: number | null, inicio?: Date, fim?: Date, verSalarios = true) {
   const contaVisivel = { id: contaId, propriedade: propriedadeComContas, ...(propriedadeId != null ? { propriedadeId } : {}) };
   const conta = await prisma.contaFinanceira.findFirst({ where: contaVisivel });
   if (!conta) throw new FinanceiroError("NAO_ENCONTRADO", "Conta financeira não encontrada");
-  return prisma.movimentoConta.findMany({
+  const movimentos = await prisma.movimentoConta.findMany({
     where: {
       contaId, conta: contaVisivel,
-      transacao: { ...movimentosContaVisiveis.where.transacao, ...(inicio || fim ? { data: { ...(inicio ? { gte: inicio } : {}), ...(fim ? { lte: fim } : {}) } } : {}) },
+      transacao: { ...movimentosContaVisiveis.where.transacao, ...(!verSalarios ? transacaoSemDadosSalariais : {}), ...(inicio || fim ? { data: { ...(inicio ? { gte: inicio } : {}), ...(fim ? { lte: fim } : {}) } } : {}) },
     },
-    include: { transacao: { include: { parceiro: true, operacao: true, reversaoDe: { select: { id: true, tipo: true, descricao: true, operacaoId: true } } } } },
+    include: { transacao: { include: { parceiro: true, operacao: true, debitosFolha: operacoesFolhaNoExtrato,
+      reversaoDe: { select: { id: true, tipo: true, descricao: true, operacaoId: true, debitosFolha: operacoesFolhaNoExtrato } } } } },
     orderBy: [{ transacao: { data: "desc" } }, { seq: "desc" }],
   });
+  return movimentos.map(mapearVinculosFolhaExtrato);
 }
 
-export async function listarExtratoGeral(propriedadeId: number | null) {
-  return prisma.movimentoConta.findMany({
-    where: { ...movimentosContaVisiveis.where, conta: { propriedade: propriedadeComContas, ...(propriedadeId != null ? { propriedadeId } : {}) } },
-    include: { conta: { select: { id: true, nome: true, instituicao: true, propriedadeId: true } }, transacao: { include: { parceiro: true, operacao: true, reversaoDe: { select: { id: true, tipo: true, descricao: true, operacaoId: true } } } } },
+export async function listarExtratoGeral(propriedadeId: number | null, verSalarios = true) {
+  const movimentos = await prisma.movimentoConta.findMany({
+    where: { ...movimentosContaVisiveis.where, ...(!verSalarios ? { transacao: { ...movimentosContaVisiveis.where.transacao, ...transacaoSemDadosSalariais } } : {}), conta: { propriedade: propriedadeComContas, ...(propriedadeId != null ? { propriedadeId } : {}) } },
+    include: { conta: { select: { id: true, nome: true, instituicao: true, propriedadeId: true } }, transacao: { include: { parceiro: true, operacao: true, debitosFolha: operacoesFolhaNoExtrato,
+      reversaoDe: { select: { id: true, tipo: true, descricao: true, operacaoId: true, debitosFolha: operacoesFolhaNoExtrato } } } } },
     orderBy: [{ transacao: { data: "desc" } }, { seq: "desc" }],
   });
+  return movimentos.map(mapearVinculosFolhaExtrato);
 }

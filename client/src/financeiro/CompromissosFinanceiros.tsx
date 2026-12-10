@@ -1,3 +1,4 @@
+import { LinkFolhaCompromisso } from "./LinkFolhaCompromisso";
 import { limparCachePendenteContexto } from "./cacheCadastroAnimal";
 import { useColunaSitio } from "../components/colunaSitio";
 import { useOrdenacaoTabela } from "./OrdenarConsulta";
@@ -70,7 +71,7 @@ function linhaMovelCompromisso(podeLancar: boolean, pagar: (c: Compromisso) => v
     detalhe: c => c.parceiro?.nome ?? "Sem parceiro",
     complemento: c => c.status !== "CANCELADO" && c.valorOriginal != null && Number(c.valorOriginal) !== Number(c.saldoPendente ?? 0) ? `de ${brl(c.valorOriginal)}` : null,
     estado: c => <SeloCompromisso compromisso={c} />,
-    acao: podeLancar ? c => ["PENDENTE", "PARCIAL"].includes(c.status)
+    acao: podeLancar ? c => c.itemFolha ? <LinkFolhaCompromisso item={c.itemFolha} /> : ["PENDENTE", "PARCIAL"].includes(c.status)
       ? <ShadcnButton variant="outline" aria-label={c.tipo === "PAGAR" ? "Registrar pagamento" : "Registrar recebimento"} onClick={() => pagar(c)}>{c.tipo === "PAGAR" ? "Pagar" : "Receber"}</ShadcnButton>
       : null : undefined,
   };
@@ -219,7 +220,7 @@ export function CompromissosFinanceiros({ onNav, podeLancar = true }: { onNav: (
           { chave: "status", titulo: "Situação", larguraMinima: 110, celula: c => <StatusPill status={c.status} /> },
           { chave: "original", titulo: "Valor original", alinhamento: "direita", larguraMinima: 130, celula: c => <span className="whitespace-nowrap">{brl(c.valorOriginal)}</span> },
           { chave: "valor", titulo: "Saldo pendente", alinhamento: "direita", larguraMinima: 145, celula: c => <strong className={`whitespace-nowrap ${c.vencido ? "compromisso-saldo-vencido" : ""}`}>{brl(c.status === "CANCELADO" ? "0" : c.saldoPendente)}</strong> },
-          ...(podeLancar ? [{ chave: "acao", titulo: "Ação", acoes: true, larguraMinima: 170, celula: (c: Compromisso) => ["PENDENTE", "PARCIAL"].includes(c.status) ? <ShadcnButton variant="outline" className="w-full md:w-auto" onClick={e => { e.stopPropagation(); setPagando(c); }}>{c.tipo === "PAGAR" ? "Registrar pagamento" : "Registrar recebimento"}</ShadcnButton> : null }] : []),
+          ...(podeLancar ? [{ chave: "acao", titulo: "Ação", acoes: true, larguraMinima: 170, celula: (c: Compromisso) => c.itemFolha ? <LinkFolhaCompromisso item={c.itemFolha} /> : ["PENDENTE", "PARCIAL"].includes(c.status) ? <ShadcnButton variant="outline" className="w-full md:w-auto" onClick={e => { e.stopPropagation(); setPagando(c); }}>{c.tipo === "PAGAR" ? "Registrar pagamento" : "Registrar recebimento"}</ShadcnButton> : null }] : []),
         ]} />
         <div className="compromissos-rodape"><Paginacao pagina={paginaAtual} totalPaginas={totalPaginas} total={lista.length} porPagina={porPagina} rotulo="Paginação dos compromissos" substantivo="compromissos" idSelect="pagina-compromissos" onPagina={setPagina} onPorPagina={tamanho => { setPorPagina(tamanho); setPagina(1); }} /><div className="compromissos-totais">{tiposExibidos.map(tipo => <div key={tipo}><span>{tiposExibidos.length === 1 ? "Total pendente" : tipo === "PAGAR" ? "A pagar" : "A receber"}</span><strong>{brl(totais[tipo])}</strong></div>)}</div></div>
       </> : <Empty>Nenhum compromisso nesta visão. Ajuste a busca ou os filtros.</Empty>}

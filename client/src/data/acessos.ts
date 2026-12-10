@@ -33,6 +33,7 @@ export const ABAS: Aba[] = [
   // "plano" (Categorias) e "ia" (IA financeira) ocultos até terem backend real —
   // as telas ainda usam dados mock. Reversível: reinserir aqui religa a aba.
   { id: "relatorio", label: "Relatórios", desc: "Central de relatórios de toda a fazenda" },
+  { id: "pessoas", label: "Pessoas", desc: "Cadastro e histórico de funcionários" },
 ];
 
 export const AREAS: Area[] = [
@@ -57,21 +58,21 @@ export const PAPEIS: Record<string, Papel> = {
   proprietario: {
     nome: "Proprietário",
     desc: "Acesso total. Gerencia quem entra e o que cada um vê.",
-    abas: ["dashboard", "gastos", "lancar", "caixinha", "cadastros", "relatorio"],
+    abas: ["pessoas", "dashboard", "gastos", "lancar", "caixinha", "cadastros", "relatorio"],
     areas: AREAS.map((a) => a.id),
     flags: ["verValores", "verSalarios", "lancar", "exportar", "gerenciarAcessos"],
   },
   secretaria: {
     nome: "Secretária / Administrativo",
     desc: "Opera o dia a dia: lança gastos e organiza categorias.",
-    abas: ["gastos", "lancar", "caixinha", "cadastros"],
+    abas: ["pessoas", "gastos", "lancar", "caixinha", "cadastros"],
     areas: ["financeiro"],
     flags: ["verValores", "verSalarios", "lancar"],
   },
   contador: {
     nome: "Contador / BPO",
     desc: "Lê e concilia. Exporta relatórios. Não lança no operacional.",
-    abas: ["dashboard", "gastos", "caixinha", "cadastros", "relatorio"],
+    abas: ["pessoas", "dashboard", "gastos", "caixinha", "cadastros", "relatorio"],
     areas: ["financeiro"],
     flags: ["verValores", "verSalarios", "exportar"],
   },

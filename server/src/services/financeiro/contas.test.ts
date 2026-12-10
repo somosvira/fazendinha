@@ -77,7 +77,9 @@ describe("contas financeiras", () => {
   });
 
   it("inclui a transação revertida (com id, tipo, descrição e operação) nos extratos individual e geral", async () => {
-    const transacao = { include: { parceiro: true, operacao: true, reversaoDe: { select: { id: true, tipo: true, descricao: true, operacaoId: true } } } };
+    const transacao = { include: expect.objectContaining({ parceiro: true, operacao: true, reversaoDe: {
+      select: expect.objectContaining({ id: true, tipo: true, descricao: true, operacaoId: true }),
+    } }) };
     await listarExtrato(uid(1), null);
     expect(mocks.movimentosFindMany).toHaveBeenLastCalledWith(expect.objectContaining({ include: { transacao } }));
     await listarExtratoGeral(null);

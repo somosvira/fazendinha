@@ -24,9 +24,9 @@ describe("perfis e escopo dos DTOs financeiros", () => {
     expect(detalhe.valorTotal).toBe(visivel ? "987.65" : null);
     expect(detalhe.itens[0].quantidade).toBe("2");
     expect(detalhe.itens[0].valorUnitario).toBe(visivel ? "987.65" : null);
-    expect(mocks.obter).toHaveBeenCalledWith(uid(1), 3, visivel);
+    expect(mocks.obter).toHaveBeenCalledWith(uid(1), 3, visivel, dono);
     expect((await (await api.request("/financeiro/operacoes")).json())[0].valorTotal).toBe(visivel ? "987.65" : null);
-    expect(mocks.listar).toHaveBeenCalledWith(3, undefined, undefined, visivel);
+    expect(mocks.listar).toHaveBeenCalledWith(3, undefined, undefined, visivel, dono);
   });
   it("exige destino para o avulso sem conta no consolidado e rejeita sítios divergentes", async () => {
     const entrada = { tipo: "PAGAMENTO", valor: 50, data: "2026-09-10", descricao: "Frete" };

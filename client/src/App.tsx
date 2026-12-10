@@ -13,7 +13,7 @@ import { descartarTrabalhoAtivo, type TipoTrabalhoAtivo } from "./financeiro/des
 
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { type Tab, type NavTab } from "./components/Shell";
-import { abrirRotaNovaOperacao, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro, isSubrotaFinanceira, isSubrotaRebanho, tabToPath, pathToTab, DEFAULT_TAB, navegarPara, normalizarLocalizacaoPecuaria, normalizarRotaPecuaria, isSubrotaPecuaria } from "./router";
+import { parsePessoaId, abrirRotaNovaOperacao, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro, isSubrotaFinanceira, isSubrotaRebanho, tabToPath, pathToTab, DEFAULT_TAB, navegarPara, normalizarLocalizacaoPecuaria, normalizarRotaPecuaria, isSubrotaPecuaria } from "./router";
 import { Header } from "./components/Header";
 import { AppSidebar } from "./components/AppSidebar";
 import "./financeiro/financeiro-theme.css";
@@ -66,6 +66,8 @@ import { EsqueletoPagina } from "./components/Esqueleto";
 // O shell e os tokens ficam disponíveis enquanto o domínio é baixado.
 const ConfiguracoesHub = lazy(() => import("./components/ConfiguracoesHub").then(m => ({ default: m.ConfiguracoesHub })));
 const IA = lazy(() => import("./components/IA").then(m => ({ default: m.IA })));
+const PessoasPage = lazy(() => import("./pessoas/PessoasPage").then(m => ({ default: m.PessoasPage })));
+const GastosRecorrentesPage = lazy(() => import("./financeiro/GastosRecorrentesPage").then(m => ({ default: m.GastosRecorrentesPage })));
 const FinanceiroContent = lazy(() => import("./financeiro/FinanceiroContent").then(m => ({ default: m.FinanceiroContent })));
 const RebanhoContent = lazy(() => import("./pecuaria/rebanho/RebanhoContent").then(m => ({ default: m.RebanhoContent })));
 const Sanidade = lazy(() => import("./pecuaria/rebanho/sanidade/Sanidade").then(m => ({ default: m.Sanidade })));
@@ -191,7 +193,7 @@ export function App() {
   // consolidado; com 1 sítio o seletor fica quase invisível (só o + discreto).
   const [propAtiva, setPropAtiva] = useState<number | null>(() => {
     const destino = pathToTab(window.location.pathname);
-    const recebeOrigemGerencial = destino != null && ["estoque", "pec-nutricao", "pec-reproducao", "pec-sanidade", "pec-leite", "pec-bezerreiro", "caixinha", "gastos", "balanco", "lancar"].includes(destino);
+    const recebeOrigemGerencial = destino != null && ["estoque", "pec-nutricao", "pec-reproducao", "pec-sanidade", "pec-leite", "pec-bezerreiro", "caixinha", "gastos", "balanco", "lancar", "pessoas", "recorrentes"].includes(destino);
     if (destino !== "gerencial" && !recebeOrigemGerencial) return getPropriedadeAtiva();
     const raw=new URLSearchParams(window.location.search).get("propriedadeId");
     if(raw && /^\d+$/.test(raw) && Number(raw)>0 && Number(raw)<=2147483647) { setPropriedadeAtiva(Number(raw)); return Number(raw); }
@@ -214,10 +216,15 @@ export function App() {
         url.searchParams.delete("page");
         window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
       }
-      if (tabAtual.current === "pec-bezerreiro") {
+      if (tabAtual.current === "pec-bezerreiro" || tabAtual.current === "recorrentes" || tabAtual.current === "pessoas") {
         const url = new URL(window.location.href);
         if (id == null) url.searchParams.delete("propriedadeId");
         else url.searchParams.set("propriedadeId", String(id));
+        if (tabAtual.current === "recorrentes" || tabAtual.current === "pessoas") {
+          url.searchParams.delete("sitio");
+          if (tabAtual.current === "pessoas" && id !== getPropriedadeAtiva()) url.pathname = tabToPath("pessoas");
+          setDeepLinkFiltros(url.searchParams.size ? { tab: tabAtual.current, filtros: Object.fromEntries(url.searchParams) } : null);
+        }
         window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
       }
       const mudou = id !== getPropriedadeAtiva();
@@ -445,7 +452,7 @@ export function App() {
       const t = pathToTab(window.location.pathname);
       const rawSitio = sp.get("propriedadeId");
       const sitioDaUrl = rawSitio && /^\d+$/.test(rawSitio) && Number(rawSitio)>0 && Number(rawSitio)<=2147483647 ? Number(rawSitio) : null;
-      const destinoComSitio = t === "pec-bezerreiro" || t === "pec-nutricao" || t === "lancar" || t === "balanco";
+      const destinoComSitio = t === "pec-bezerreiro" || t === "pec-nutricao" || t === "lancar" || t === "balanco" || t === "pessoas" || t === "recorrentes";
       const mudaSitioDoDestino = destinoComSitio && sitioDaUrl != null && sitioDaUrl !== getPropriedadeAtiva();
       const atualizar = () => {
         if((t === "gerencial" || destinoComSitio) && sitioDaUrl != null) {
@@ -530,13 +537,15 @@ export function App() {
   // Abas visíveis do grupo Financeiro (sem "rebanho" e sem "acessos" — Acessos
   // tem entrada na área de Configurações e no menu autorizado do cabeçalho).
   const visibleTabs = useMemo<NavTab[]>(() => {
-    if (!effectiveUser || !hasArea("financeiro")) return [];
+    if (!usuario || !effectiveUser || !hasArea("financeiro")) return [];
     return ABAS.flatMap((aba): NavTab[] => {
+      if (aba.id === "pessoas") return podeAcessarTab(usuario, "pessoas") ? [{ id: "pessoas", label: "Pessoas" }] : [];
+      if (aba.id === "gastos" && podeAcessarTab(usuario, "recorrentes")) return [{ id: "gastos", label: "Compromissos" }, { id: "recorrentes", label: "Gastos recorrentes" }];
       if (aba.id === "caixinha" && mostraBalanco) return [{ id: "balanco", label: "Balanço" }];
       if (!effectiveUser.abas.includes(aba.id) || (aba.id === "caixinha" && !mostraContas)) return [];
       return [{ id: aba.id as Tab, label: aba.label }];
     });
-  }, [effectiveUser, mostraContas, mostraBalanco]);
+  }, [usuario, effectiveUser, mostraContas, mostraBalanco]);
 
   // URL direta, histórico e deep links também respeitam a mesma matriz da sidebar.
   useEffect(() => {
@@ -678,6 +687,8 @@ export function App() {
     ? <PainelGerencial locationRevision={locationRevision} propriedadeId={propAtiva} onPeriodo={periodo=>setDeepLinkFiltros({tab:"gerencial",filtros:{...periodo,...(propAtiva==null?{}:{propriedadeId:String(propAtiva)})}})}/>
     : tab === "estoque"
     ? (parseProdutoEstoqueId(window.location.pathname) ? <ProdutoEstoqueDetalhe key={window.location.pathname} produtoId={parseProdutoEstoqueId(window.location.pathname)!} onSelecionarSitio={trocarPropriedade} /> : <EstoqueContent />)
+    : tab === "pessoas" ? <PessoasPage key={propAtiva ?? "todos"} propriedadeId={propAtiva} pessoaId={parsePessoaId(window.location.pathname)} onAbrirPessoa={id => navegarPara("/gestao/pessoas/" + encodeURIComponent(id))} onVoltarPessoas={() => navegarPara("/gestao/pessoas")} onNav={navegarTab} podeLancar={podeLancarNaSessao(effectiveUser)} podeVerFolha={canAccessTab("recorrentes")} podeVerSalarios={podeVerValores && (!!effectiveUser.dono || effectiveUser.flags.includes("verSalarios"))} podeAbrirOperacao={canAccessTab("lancar")} />
+    : tab === "recorrentes" ? <GastosRecorrentesPage key={propAtiva ?? "todos"} propriedadeId={propAtiva} onNav={navegarTab} podeLancar={podeLancarNaSessao(effectiveUser)} podeAbrirOperacao={canAccessTab("lancar")} />
     : (["dashboard", "gastos", "lancar", "caixinha", "balanco", "cadastros", "plano", "relatorio"] as Tab[]).includes(tab)
     ? <FinanceiroContent tab={tab} onNav={navegarTab} mostraContas={mostraContas} cobertura={cobertura} mostraBalanco={mostraBalanco} propriedadeId={propAtiva} erroCobertura={erroPrivacidadeFinanceira(privacidadeFinanceira, propAtiva)} recarregarCobertura={() => setRevisaoCobertura(v => v + 1)} podeAbrirOperacao={canAccessTab("lancar")} podeConfigurarModo={isAdmin} podeVerValores={podeVerValores} podeEditarCadastros={podeLancarNaSessao(effectiveUser)} podeLancar={podeLancarNaSessao(effectiveUser)} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} />
     : (

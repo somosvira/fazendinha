@@ -4,8 +4,8 @@
  * período, mais os saldos acumulados até a véspera nas contas visíveis.
  * Toda a aritmética fica em `relatorio-gerencial.calc.ts`.
  */
-import type { ModoFinanceiro, Prisma } from "@prisma/client";
-import { ratearCompromissos, ratearTransacao, incluirClassificacao } from "./financeiro/classificacao.js";
+import { type ModoFinanceiro, Prisma } from "@prisma/client";
+import { classificarLancamentoRealizado, ratearCompromissos, incluirClassificacao } from "./financeiro/classificacao.js";
 import { propriedadeComContas } from "./financeiro/configuracao-gastos.js";
 import { consultarLancamentosRealizados } from "./financeiro/lancamentos-realizados.js";
 import { prisma } from "../db.js";
@@ -23,6 +23,8 @@ import {
   type SaldoContasAgregado,
 } from "./relatorio-gerencial.calc.js";
 import type { RegimeRelatorio, RelatorioGerencialQuery } from "./relatorio-gerencial.schemas.js";
+import { operacaoSemFolha } from "./financeiro/folha.regras.js";
+import { liquidacaoConfirmada } from "./financeiro/regras.js";
 import { tituloCompromisso } from "./financeiro/titulos.js";
 import { filtroVazio, operacaoPassa, partePassa, type FiltroRelatorio } from "./financeiro/relatorios.calc.js";
 
@@ -62,7 +64,7 @@ const SEM_CENTRO_GERENCIAL = "(Sem centro de custo)";
  * O saldo gerencial soma todos os movimentos das contas autorizadas.
  * O realizado inclui o pagamento avulso e o de operação cancelada depois.
  * O estorno entra no período da data do estorno. */
-export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, propriedadeId: number | null, filtro?: FiltroRelatorio | null): Promise<RelatorioGerencialDTO> {
+export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, propriedadeId: number | null, filtro?: FiltroRelatorio | null, verSalarios = true): Promise<RelatorioGerencialDTO> {
   const { inicio, fim, regime } = query;
   const filtroCaixa = filtro ? { ...filtro, status: [] } : filtro;
   const escopo = propriedadeId != null ? { propriedadeId } : {};
@@ -72,9 +74,9 @@ export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, pr
   const querPrevisto = regime !== "realizado";
 
   const [lancamentos, compromissos, fechamentos, propriedades, centrosCusto] = await Promise.all([
-    querRealizado ? consultarLancamentosRealizados(prisma, propriedadeId, de, ate, true) : [],
+    querRealizado ? consultarLancamentosRealizados(prisma, propriedadeId, de, ate, true, verSalarios) : [],
     querPrevisto ? prisma.compromissoFinanceiro.findMany({
-      where: { status: { in: ["PENDENTE", "PARCIAL"] }, dataVencimento: { gte: de, lte: ate }, operacao: escopo },
+      where: { status: { in: ["PENDENTE", "PARCIAL"] }, dataVencimento: { gte: de, lte: ate }, operacao: { ...escopo, ...(!verSalarios ? operacaoSemFolha : {}) } },
       include: {
         parceiro: true,
         liquidacoes: { include: { transacao: true } },
@@ -92,7 +94,7 @@ export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, pr
   ]);
   const propriedade = propriedadeId != null ? propriedades[0] : undefined;
   const sitiosComContas = propriedades.filter((sitio) => sitio.modoFinanceiro === "CONTAS").map((sitio) => sitio.id);
-  const consultarSaldos = querRealizado && sitiosComContas.length > 0;
+  const consultarSaldos = verSalarios && querRealizado && sitiosComContas.length > 0;
   const escopoContas = { propriedadeId: { in: sitiosComContas }, propriedade: propriedadeComContas };
   // A conta visível traz seu saldo integral. O razão fornece somente os totais por direção,
   // sem vincular no relatório um lançamento histórico de outro sítio à conta.
@@ -153,7 +155,7 @@ export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, pr
   });
   const linhasPrevistas: LinhaLancamento[] = compromissos.map((compromisso) => {
     const documentos = [...compromisso.documentos, ...compromisso.operacao.documentos];
-    const liquidado = compromisso.liquidacoes.filter((l) => l.transacao.status === "CONFIRMADA").reduce((total, item) => total + toNum(item.valor), 0);
+    const liquidado = compromisso.liquidacoes.filter(liquidacaoConfirmada).reduce((total, item) => total + toNum(item.valor), 0);
     return {
       id: compromisso.id,
       seq: compromisso.seq,
@@ -175,9 +177,14 @@ export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, pr
   // categoria original como valor negativo, sem transformá-lo em receita.
   const linhasAnaliticas = linhasRealizadas.flatMap((linha, index) => {
     const { transacao } = lancamentos[index];
-    if (!operacaoPassa(filtroCaixa, transacao.operacao, transacao.parceiroId ?? transacao.operacao?.parceiroId)) return [];
     const reversao = transacao.tipo === "REVERSAO";
-    return ratearTransacao(transacao.operacao, transacao.id, linha.valor * (reversao ? -1 : 1)).filter((parte) => partePassa(filtroCaixa, parte)).map((parte) => ({
+    return classificarLancamentoRealizado(lancamentos[index], new Prisma.Decimal(linha.valor * (reversao ? -1 : 1)))
+      .filter(parte => {
+        const operacao = parte.categoriaNome === "Salários" && (transacao.debitosFolha?.length || transacao.reversaoDe?.debitosFolha?.length)
+          ? { tipo: "FOLHA_SALARIAL", status: "CONFIRMADA" }
+          : transacao.operacao;
+        return operacaoPassa(filtroCaixa, operacao, transacao.parceiroId ?? transacao.operacao?.parceiroId) && partePassa(filtroCaixa, parte);
+      }).map((parte) => ({
       ...linha, valor: parte.valor.toNumber(),
       natureza: reversao ? (linha.natureza === "CREDITO" ? "DEBITO" as const : "CREDITO" as const) : linha.natureza,
       ...linhaParte(parte),

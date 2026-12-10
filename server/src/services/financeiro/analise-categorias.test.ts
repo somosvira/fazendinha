@@ -20,7 +20,7 @@ it("reconcilia pagamentos avulsos, retiradas e estornos com o dashboard e inclui
   const resultado = await analisarCategorias({ inicio: "2026-10-08", fim: "2026-10-08", base: "pagamentos" }, 7);
   expect(resultado.total).toBe("105.15");
   expect(resultado.linhas.map(item => item.valor)).toEqual(["100.10", "25.05", "-20.00"]);
-  expect(findMany).toHaveBeenCalledWith(expect.anything(), 7, new Date("2026-10-08T00:00:00Z"), new Date("2026-10-08T23:59:59.999Z"), false);
+  expect(findMany).toHaveBeenCalledWith(expect.anything(), 7, new Date("2026-10-08T00:00:00Z"), new Date("2026-10-08T23:59:59.999Z"), false, true);
 });
 it("filtra categoria sem incluir valores avulsos em categorias vinculadas", async () => {
   findMany.mockResolvedValue([movimento("pagamento", "PAGAMENTO", "SAIDA", "100")]);

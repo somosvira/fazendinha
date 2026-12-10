@@ -16,6 +16,8 @@ import { ASSISTENTE_ATIVO } from "./featureFlags";
 // Fonte única dos caminhos canônicos; Record<Tab, string> obriga toda aba nova
 // a declarar sua URL e permite validar subrotas sem listas paralelas.
 const PATH_BY_TAB: Record<Tab, string> = {
+  pessoas: "/gestao/pessoas",
+  recorrentes: "/financeiro/gastos-recorrentes",
   metas: "/metas",
   assistente: "/assistente",
   gerencial: "/gerencial",
@@ -180,9 +182,15 @@ export function parseRelatorioFinanceiroId(pathname: string): string | null {
   return match && !isNovoRelatorioFinanceiro(pathname) ? match[1] : null;
 }
 
+export function parsePessoaId(pathname: string): string | null {
+  return /^\/gestao\/pessoas\/([a-z0-9-]+)\/?$/i.exec(pathname)?.[1] ?? null;
+}
+
 /** Subpáginas (detalhe, formulário) que a aba precisa manter na barra de endereço. */
 export function isSubrotaFinanceira(tab: Tab, pathname: string): boolean {
   if (tab === "lancar") return parseOperacaoFinanceiraId(pathname) != null || isNovaOperacaoFinanceira(pathname);
+  if (tab === "pessoas") return parsePessoaId(pathname) != null;
+  if (tab === "recorrentes") return pathname === tabToPath("recorrentes");
   if (tab === "caixinha") return parseContaFinanceiraId(pathname) != null;
   if (tab === "relatorio") return parseRelatorioFinanceiroId(pathname) != null || isNovoRelatorioFinanceiro(pathname);
   return false;
@@ -281,6 +289,7 @@ export function pathToTab(pathname: string): Tab | null {
   if (path.startsWith("/pecuaria/visitas/")) return "pec-visitas";
   if (path.startsWith("/pecuaria/bezerreiro/")) return "pec-bezerreiro";
   if (path.startsWith("/pecuaria/leite/")) return "pec-leite";
+  if (parsePessoaId(path) != null) return "pessoas";
   if (parseProdutoEstoqueId(path) != null) return "estoque";
   if (parseContaFinanceiraId(path) != null) return "caixinha";
   if (parseOperacaoFinanceiraId(path) != null) return "lancar";

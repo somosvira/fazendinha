@@ -332,7 +332,7 @@ export function AppSidebar({
 
   // IDs antigos de caixinha/categorias continuam aceitos por links históricos,
   // mas não aparecem como áreas financeiras independentes.
-  const DOBRADAS = new Set<Tab>(["plano"]);
+  const DOBRADAS = new Set<Tab>(["plano", "pessoas"]);
   const itensFinanceiros = financeiro.filter((t) => !DOBRADAS.has(t.id));
   // wrapper: clicar em qualquer aba fecha o drawer no mobile
   const nav = (t: Tab) => { onNav(t); onMobileToggle(false); };
@@ -384,6 +384,7 @@ export function AppSidebar({
           </div>
         </section>
       )}
+      {!modoApp && (itensFinanceiros.length > 0 || financeiro.some(t => t.id === "pessoas")) && <h2 className="px-2.5 py-2 text-xs font-semibold text-ink-3">Gestão</h2>}
       {itensFinanceiros.length > 0 && (
         <div className="flex flex-col gap-px">
           <GroupToggle id="financeiro" label="Financeiro" isOpen={!collapsedGroups.has("financeiro")} onToggle={() => toggleGroup("financeiro")} />
@@ -406,6 +407,7 @@ export function AppSidebar({
         </div>
       )}
 
+      {!modoApp && financeiro.some(t => t.id === "pessoas") && <Item id="pessoas" label="Pessoas" current={current} onNav={nav} />}
       {areasVisiveis.map((area) => {
         const isOpen = openExtras === area.id;
         const groupOpen = !collapsedGroups.has(area.id);

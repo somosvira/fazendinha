@@ -141,3 +141,7 @@ O ECC informado na entrada do animal fica disponível na busca de exames após o
 Declarações de parto aparecem no histórico da ficha da matriz. A ficha da cria usa a identidade do registro para abrir o histórico correspondente. A busca global continua indexando o animal pelo cadastro e leva à ficha exata. Datas parciais, fontes e observações das declarações ficam na consulta da ficha, sob seu recorte de sítio.
 
 O diálogo **Detalhar parto** e os cards no cadastro da matriz representam itens do rascunho e ficam fora do catálogo. A seleção de crias consulta animais cadastrados pelo sítio do formulário. Depois de salvar, o vínculo é consultado na ficha da matriz ou da cria.
+
+### Pessoas e gastos recorrentes
+
+A busca por funcionário abre a ficha individual no sítio do vínculo e exige acesso a Pessoas. A busca por folha abre a competência e o sítio em Gastos recorrentes e exige acesso a Compromissos, valores e salários. A prévia do Excel depende de um arquivo e das decisões de identificação de cada linha. As ações de baixa dependem dos saldos exibidos e da confirmação dentro do modal. Por isso essas ações ficam na tela de origem. Valores de salários e conteúdo dos arquivos ficam fora dos termos pesquisáveis.

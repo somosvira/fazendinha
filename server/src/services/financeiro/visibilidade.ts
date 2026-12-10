@@ -7,6 +7,11 @@ export function podeVerValores(c: Context) {
   return !!u && temArea(u, "financeiro") && temPermissao(u, "verValores");
 }
 
+export function podeVerSalarios(c: Context) {
+  const u = getUsuario(c);
+  return !!u && u.id > 0 && podeVerValores(c) && temPermissao(u, "verSalarios") && (u.dono || u.abas.includes("gastos"));
+}
+
 // Os contratos indicam os valores protegidos e as listas de vínculos bancários.
 // Quantidades, saldos físicos e a identidade dos fatos operacionais são preservados.
 type Contrato = { readonly [campo: string]: true | "listaVazia" | Contrato };
@@ -38,6 +43,7 @@ export const valoresOperacao = {
   valorTotal: true, composicaoComercial: true, itens: { valorUnitario: true, valorTotal: true, valorProdutoAtribuido: true, valorServicoAtribuido: true },
   compromissos: valoresCompromisso, transacoes: valoresTransacao, movimentosEstoque: valoresMovimentoEstoque,
   perdas: valoresMovimentoEstoque, transferencias: valoresMovimentoEstoque, procedimentosServico: { valor: true }, referenciaValor: true, evidenciaValor: true,
+  pagamentoFolha: true,
   procedimentosSanitarios: { aplicacoes: valoresProcedimento, exames: valoresProcedimento, execucoes: valoresProcedimento, protocolos: valoresProcedimento, tentativas: valoresProcedimento },
   resumoCancelamento: { compromissos: valoresCompromisso, transacoes: valoresTransacao, impactosPorConta: "listaVazia" },
 } as const;

@@ -1,0 +1,269 @@
+import { Prisma } from "@prisma/client";
+import type { z } from "zod";
+import { prisma } from "../../db.js";
+import { transacaoValidada } from "../../lib/transacao-validada.js";
+import { normalizarNomeCatalogo } from "../estoque/catalogos.js";
+import { hashConfirmacao } from "../financeiro/idempotencia.js";
+import { exigirPositivo } from "../financeiro/regras.js";
+import type { consultaPessoas, criarPessoaSchema, editarVinculoSchema, entradaVinculo, remuneracaoSchema } from "./schemas.js";
+import { dataBanco, diaISO, PessoasError } from "./entrada.js";
+export { PessoasError } from "./entrada.js";
+
+type Tx = Prisma.TransactionClient;
+export type EscritaPessoas = { propriedadeId: number; autorId: number };
+
+export const normalizarPessoa = normalizarNomeCatalogo;
+const propriedade = (propriedadeId: number | null) => propriedadeId == null ? {} : { propriedadeId };
+
+function vinculosDaPessoa(propriedadeId: number | null, podeVerSalarios: boolean) {
+  return {
+    select: {
+      id: true, nome: true, parceiroId: true,
+      vinculos: {
+        where: propriedade(propriedadeId),
+        orderBy: [{ admissao: "desc" }, { id: "asc" }],
+        select: {
+          id: true, propriedadeId: true, propriedade: { select: { nome: true } },
+          funcao: true, admissao: true, saida: true,
+          remuneracoes: podeVerSalarios ? {
+            select: { id: true, inicio: true, fim: true, valor: true, unidade: true },
+            orderBy: { inicio: "desc" },
+          } : false,
+        },
+      },
+    },
+  } satisfies Prisma.FuncionarioFindManyArgs;
+}
+
+type PessoaRegistro = Prisma.FuncionarioGetPayload<ReturnType<typeof vinculosDaPessoa>>;
+function apresentarPessoa(pessoa: PessoaRegistro, podeVerSalarios: boolean) {
+  return {
+    id: pessoa.id, nome: pessoa.nome, parceiroId: pessoa.parceiroId,
+    vinculos: pessoa.vinculos.map(vinculo => ({
+      id: vinculo.id, propriedadeId: vinculo.propriedadeId, propriedadeNome: vinculo.propriedade.nome,
+      funcao: vinculo.funcao, admissao: diaISO(vinculo.admissao), saida: vinculo.saida ? diaISO(vinculo.saida) : null,
+      remuneracoes: podeVerSalarios ? (vinculo.remuneracoes ?? []).map(versao => ({
+        id: versao.id, inicio: diaISO(versao.inicio), fim: versao.fim ? diaISO(versao.fim) : null,
+        valor: versao.valor.toFixed(2), unidade: versao.unidade,
+      })) : null,
+    })),
+  };
+}
+
+const formatoDiaLocal = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" });
+const paginaPessoas = 20;
+export async function listarPessoas(consulta: z.infer<typeof consultaPessoas>, propriedadeId: number | null, podeVerSalarios: boolean) {
+  const escopo = propriedade(propriedadeId);
+  const hoje = dataBanco(formatoDiaLocal.format(new Date()));
+  const ativo = { ...escopo, admissao: { lte: hoje }, OR: [{ saida: null }, { saida: { gte: hoje } }] };
+  const vinculos: Prisma.VinculoFuncionarioListRelationFilter = consulta.situacao === "ATIVOS" ? { some: ativo }
+    : consulta.situacao === "SAIDOS" ? { some: { ...escopo, saida: { lt: hoje } }, none: ativo }
+    : { some: escopo };
+  const where = { vinculos, AND: normalizarPessoa(consulta.q).split(" ").filter(Boolean).map(termo => ({
+    nomeNormalizado: { contains: termo.replace(/[\\%_]/g, "\\$&") },
+  })) } satisfies Prisma.FuncionarioWhereInput;
+  const [total, pessoas] = await prisma.$transaction([
+    prisma.funcionario.count({ where }),
+    prisma.funcionario.findMany({
+      ...vinculosDaPessoa(propriedadeId, podeVerSalarios), where, orderBy: [{ nomeNormalizado: "asc" }, { id: "asc" }],
+      skip: (consulta.pagina - 1) * paginaPessoas, take: paginaPessoas,
+    }),
+  ], { isolationLevel: "RepeatableRead" });
+  return { itens: pessoas.map(pessoa => apresentarPessoa(pessoa, podeVerSalarios)), total, pagina: consulta.pagina, porPagina: paginaPessoas };
+}
+
+export async function buscarPessoa(id: string, propriedadeId: number | null, podeVerSalarios: boolean) {
+  const pessoa = await prisma.funcionario.findFirst({
+    ...vinculosDaPessoa(propriedadeId, podeVerSalarios),
+    where: { id, vinculos: { some: propriedade(propriedadeId) } },
+  });
+  if (!pessoa) throw new PessoasError("NAO_ENCONTRADO", "Pessoa não encontrada neste sítio");
+  return apresentarPessoa(pessoa, podeVerSalarios);
+}
+
+export async function listarParceirosPessoa(q: string) {
+  const termos = normalizarPessoa(q).split(" ").filter(Boolean);
+  if (termos.join("").length < 2) return [];
+  return prisma.$queryRaw<{ id: string; nome: string }[]>`
+    SELECT p.id, p.nome
+    FROM public."Parceiro" p
+    WHERE p.ativo
+      AND ${Prisma.join(termos.map(termo => Prisma.sql`strpos(public.normalizar_nome_produto_v1(p.nome), ${termo}) > 0`), " AND ")}
+    ORDER BY p.nome, p.id LIMIT 20
+  `;
+}
+
+export async function escritaPessoas<R>(contexto: EscritaPessoas, executar: (tx: Tx) => Promise<R>) {
+  try {
+    return await transacaoValidada(async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pessoas:sitio:${contexto.propriedadeId}`}))`;
+      const sitios = await tx.$queryRaw<{ id: number }[]>`
+        SELECT id FROM public."Propriedade" WHERE id = ${contexto.propriedadeId} AND ativo FOR SHARE
+      `;
+      if (!sitios.length) throw new PessoasError("VALIDACAO", "Selecione um sítio ativo para continuar");
+      return executar(tx);
+    }, { timeout: 45_000 });
+  } catch (erro) {
+    if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === "P2002") {
+      throw new PessoasError("CONFLITO", "Outra alteração já registrou essa identidade ou vigência. Confira os dados atuais.");
+    }
+    throw erro;
+  }
+}
+
+export function auditarPessoa(tx: Tx, contexto: EscritaPessoas, registro: {
+  acao: string; entidadeId?: string; chave?: string; hash?: string; detalhes?: Prisma.InputJsonObject;
+}) {
+  return tx.registroPessoas.create({ data: { ...contexto, ...registro } });
+}
+
+export async function comReenvio<R extends Prisma.InputJsonObject, I extends { chave: string }>(tx: Tx, contexto: EscritaPessoas, acao: string,
+  input: I, executar: () => Promise<R>,
+) {
+  const hash = hashConfirmacao(input);
+  const existente = await tx.registroPessoas.findUnique({
+    where: { propriedadeId_autorId_chave: { ...contexto, chave: input.chave } },
+  });
+  if (existente) {
+    if (existente.hash !== hash || existente.acao !== acao) {
+      throw new PessoasError("CONFLITO", "Chave de reenvio usada com outros dados. Confira e confirme novamente.");
+    }
+    return existente.detalhes as R;
+  }
+  const resposta = await executar();
+  await auditarPessoa(tx, contexto, { acao, chave: input.chave, hash, detalhes: resposta });
+  return resposta;
+}
+
+export async function criarIdentidadeTx(tx: Tx, nome: string, parceiroId?: string | null) {
+  if (parceiroId) {
+    const parceiro = await tx.parceiro.findFirst({ where: { id: parceiroId, ativo: true }, select: { id: true, funcionario: { select: { id: true } } } });
+    if (!parceiro) throw new PessoasError("NAO_ENCONTRADO", "Parceiro não encontrado ou inativo", "parceiroId");
+    if (parceiro.funcionario) return parceiro.funcionario;
+  }
+  return tx.funcionario.create({ data: { nome, nomeNormalizado: normalizarPessoa(nome), parceiroId }, select: { id: true } });
+}
+
+async function exigirVinculoSemSobreposicao(tx: Tx, propriedadeId: number, funcionarioId: string,
+  admissao: Date, saida: Date | null, ignorarId?: string,
+) {
+  if (saida && saida < admissao) throw new PessoasError("VALIDACAO", "A saída deve ser na admissão ou depois dela", "saida");
+  const existente = await tx.vinculoFuncionario.findFirst({
+    where: {
+      propriedadeId, funcionarioId, id: ignorarId ? { not: ignorarId } : undefined,
+      admissao: saida ? { lte: saida } : undefined, OR: [{ saida: null }, { saida: { gte: admissao } }],
+    },
+    select: { id: true },
+  });
+  if (existente) throw new PessoasError("CONFLITO", "Já existe um vínculo desta pessoa no sítio durante o período informado");
+}
+
+type Entrada = Omit<z.infer<typeof entradaVinculo>, "chave">;
+export async function criarVinculoTx(tx: Tx, contexto: EscritaPessoas, funcionarioId: string, input: Entrada) {
+  const admissao = dataBanco(input.admissao);
+  const saida = input.saida ? dataBanco(input.saida) : null;
+  await exigirVinculoSemSobreposicao(tx, contexto.propriedadeId, funcionarioId, admissao, saida);
+  const vinculo = await tx.vinculoFuncionario.create({ data: {
+    funcionarioId, propriedadeId: contexto.propriedadeId, admissao, saida, funcao: input.funcao,
+    remuneracoes: input.valor && input.unidade ? {
+      create: { inicio: admissao, valor: exigirPositivo(input.valor), unidade: input.unidade },
+    } : undefined,
+  }, select: { id: true } });
+  await auditarPessoa(tx, contexto, { acao: "VINCULO_CRIADO", entidadeId: vinculo.id, detalhes: { funcionarioId } });
+  return vinculo;
+}
+
+export async function cadastrarPessoa(contexto: EscritaPessoas, input: z.infer<typeof criarPessoaSchema>, podeVerSalarios: boolean) {
+  const { id } = await escritaPessoas(contexto, tx => comReenvio(tx, contexto, "CADASTRO_CONFIRMADO", input, async () => {
+    const pessoa = await criarIdentidadeTx(tx, input.nome, input.parceiroId);
+    await criarVinculoTx(tx, contexto, pessoa.id, input);
+    return { id: pessoa.id };
+  }));
+  return buscarPessoa(id, contexto.propriedadeId, podeVerSalarios);
+}
+
+export async function adicionarVinculo(contexto: EscritaPessoas, funcionarioId: string,
+  input: z.infer<typeof entradaVinculo>, podeVerSalarios: boolean,
+) {
+  await escritaPessoas(contexto, tx => comReenvio(tx, contexto, "ENTRADA_CONFIRMADA", { ...input, funcionarioId }, async () => {
+    const pessoa = await tx.funcionario.findFirst({
+      where: { id: funcionarioId, vinculos: { some: { propriedadeId: contexto.propriedadeId } } }, select: { id: true },
+    });
+    if (!pessoa) throw new PessoasError("NAO_ENCONTRADO", "Pessoa não encontrada neste sítio");
+    return criarVinculoTx(tx, contexto, pessoa.id, input);
+  }));
+  return buscarPessoa(funcionarioId, contexto.propriedadeId, podeVerSalarios);
+}
+
+async function obterVinculoTx(tx: Tx, contexto: EscritaPessoas, funcionarioId: string, id: string) {
+  const vinculo = await tx.vinculoFuncionario.findFirst({
+    where: { id, funcionarioId, propriedadeId: contexto.propriedadeId },
+    select: { id: true, admissao: true, saida: true, funcao: true },
+  });
+  if (!vinculo) throw new PessoasError("NAO_ENCONTRADO", "Vínculo não encontrado neste sítio");
+  return vinculo;
+}
+
+export async function editarVinculo(contexto: EscritaPessoas, funcionarioId: string, id: string,
+  input: z.infer<typeof editarVinculoSchema>, podeVerSalarios: boolean,
+) {
+  await escritaPessoas(contexto, async tx => {
+    const vinculo = await obterVinculoTx(tx, contexto, funcionarioId, id);
+    const funcao = input.funcao === undefined ? vinculo.funcao : input.funcao;
+    const diaSaida = input.saida === undefined ? (vinculo.saida ? diaISO(vinculo.saida) : null) : input.saida;
+    if (funcao === vinculo.funcao && diaSaida === (vinculo.saida ? diaISO(vinculo.saida) : null)) return;
+    const saida = diaSaida ? dataBanco(diaSaida) : null;
+    await exigirVinculoSemSobreposicao(tx, contexto.propriedadeId, funcionarioId, vinculo.admissao, saida, id);
+    if (saida && await tx.remuneracaoFuncionario.count({ where: { vinculoId: id, inicio: { gt: saida } } })) {
+      throw new PessoasError("CONFLITO", "A saída informada é anterior a uma vigência já cadastrada. Confira as datas.", "saida");
+    }
+    await tx.vinculoFuncionario.update({ where: { id }, data: { funcao, saida } });
+    await auditarPessoa(tx, contexto, {
+      acao: "VINCULO_EDITADO", entidadeId: id,
+      detalhes: { anterior: { funcao: vinculo.funcao, saida: vinculo.saida ? diaISO(vinculo.saida) : null }, atual: { funcao, saida: diaSaida } },
+    });
+  });
+  return buscarPessoa(funcionarioId, contexto.propriedadeId, podeVerSalarios);
+}
+
+function diaAnterior(data: Date) {
+  const anterior = new Date(data);
+  anterior.setUTCDate(anterior.getUTCDate() - 1);
+  return anterior;
+}
+
+type Remuneracao = Omit<z.infer<typeof remuneracaoSchema>, "chave">;
+export async function novaRemuneracaoTx(tx: Tx, contexto: EscritaPessoas,
+  vinculo: { id: string; admissao: Date; saida: Date | null }, input: Remuneracao,
+) {
+  const inicio = dataBanco(input.inicio);
+  if (inicio < vinculo.admissao || (vinculo.saida && inicio > vinculo.saida)) {
+    throw new PessoasError("VALIDACAO", "A vigência precisa começar dentro do vínculo", "inicio");
+  }
+  const remuneracoes = await tx.remuneracaoFuncionario.findMany({
+    where: { vinculoId: vinculo.id }, select: { id: true, inicio: true, fim: true }, orderBy: { inicio: "asc" },
+  });
+  if (remuneracoes.some(v => v.inicio.getTime() === inicio.getTime())) {
+    throw new PessoasError("CONFLITO", "Já existe uma remuneração com esta data de início", "inicio");
+  }
+  const anterior = remuneracoes.filter(v => v.inicio < inicio).at(-1);
+  const seguinte = remuneracoes.find(v => v.inicio > inicio);
+  if (anterior && (!anterior.fim || anterior.fim >= inicio)) {
+    await tx.remuneracaoFuncionario.update({ where: { id: anterior.id }, data: { fim: diaAnterior(inicio) } });
+  }
+  const versao = await tx.remuneracaoFuncionario.create({ data: {
+    vinculoId: vinculo.id, inicio, fim: seguinte ? diaAnterior(seguinte.inicio) : null,
+    valor: exigirPositivo(input.valor), unidade: input.unidade,
+  }, select: { id: true } });
+  await auditarPessoa(tx, contexto, { acao: "REMUNERACAO_REGISTRADA", entidadeId: vinculo.id, detalhes: { remuneracaoId: versao.id } });
+  return versao;
+}
+
+export async function adicionarRemuneracao(contexto: EscritaPessoas, funcionarioId: string, vinculoId: string,
+  input: z.infer<typeof remuneracaoSchema>,
+) {
+  await escritaPessoas(contexto, tx => comReenvio(tx, contexto, "REMUNERACAO_CONFIRMADA", { ...input, funcionarioId, vinculoId },
+    async () => novaRemuneracaoTx(tx, contexto, await obterVinculoTx(tx, contexto, funcionarioId, vinculoId), input),
+  ));
+  return buscarPessoa(funcionarioId, contexto.propriedadeId, true);
+}

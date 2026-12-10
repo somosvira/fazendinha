@@ -53,6 +53,7 @@ export function podeAcessarTab(usuario: UsuarioSessao, tab: Tab): boolean {
   // O app do celular mostra só Financeiro e Estoque, mesmo para o dono.
   if (modoAppAtivo() && !tabPermitidaNoApp(tab)) return false;
   if (tab === "assistente" || tab === "metas") return usuario.id > 0 && usuario.status === "ATIVO";
+  if ((tab === "recorrentes" || tab === "pessoas") && usuario.id <= 0) return false;
   // Sítios é estrutura da fazenda (raramente muda): mesmo público de Acessos.
   if (tab === "acessos" || tab === "sitios") return dono || usuario.flags.includes("gerenciarAcessos");
   if (tab === "config") return true;
@@ -62,6 +63,8 @@ export function podeAcessarTab(usuario: UsuarioSessao, tab: Tab): boolean {
   const area = areaDaTab(tab);
   if (area && !temAcessoArea(usuario.areas, area, dono)) return false;
   if (area === "financeiro") {
+    if (tab === "recorrentes") return dono || (usuario.abas.includes("gastos") && usuario.flags.includes("verSalarios") && usuario.flags.includes("verValores"));
+    if (tab === "pessoas") return dono || usuario.abas.includes("pessoas");
     if (tab === "balanco") return dono || (usuario.abas.includes("caixinha") && usuario.flags.includes("verValores"));
     const abasFinanceiras = new Set(ABAS.map((aba) => aba.id));
     if (tab === "caixinha" && usuario.abas.includes("cadastros")) return true;

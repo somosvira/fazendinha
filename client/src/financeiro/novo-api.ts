@@ -125,8 +125,8 @@ export type ContaHistorico = { id: string; nome: string; propriedadeId?: number 
 export type ReferenciaReversao = { id: string; tipo: string; status: string; data: string; descricao: string | null };
 export type MovimentoOperacao = { id: string; seq: number; contaId: string; direcao: "ENTRADA" | "SAIDA"; valor: string | null; conta: ContaHistorico };
 export type TransacaoOperacao = { id: string; propriedadeId?: number; seq: number; tipo: string; status: string; data: string; valorTotal: string | null; formaPagamento: string | null; bancoReferencia?: string | null; semMovimentoConta?: boolean; movimentos: MovimentoOperacao[]; reversaoDe?: ReferenciaReversao | null; revertidaPor?: ReferenciaReversao | null; operacaoId?: string | null };
-export type Liquidacao = { id: string; valor: string | null; transacao: TransacaoOperacao };
-export type Compromisso = { id: string; seq: number; modoFinanceiro?: ModoFinanceiro; propriedadeId?: number; parcelaImediata?: boolean; tipo: "PAGAR" | "RECEBER"; status: string; valorOriginal: string | null; valorLiquidado: string | null; saldoPendente: string | null; saldoExigivel?: string | null; dataVencimento: string; numeroParcela: number | null; totalParcelas: number | null; vencido?: boolean; parceiro: ParceiroBase | null; operacao: { id: string; numero: number; tipo: string; descricao: string | null }; liquidacoes?: Liquidacao[] };
+export type Liquidacao = { id: string; valor: string | null; revogadoEm?: string | null; transacao: TransacaoOperacao };
+export type Compromisso = { itemFolha?: { folha: { competencia: string; propriedadeId: number } } | null; id: string; seq: number; modoFinanceiro?: ModoFinanceiro; propriedadeId?: number; parcelaImediata?: boolean; tipo: "PAGAR" | "RECEBER"; status: string; valorOriginal: string | null; valorLiquidado: string | null; saldoPendente: string | null; saldoExigivel?: string | null; dataVencimento: string; numeroParcela: number | null; totalParcelas: number | null; vencido?: boolean; parceiro: ParceiroBase | null; operacao: { id: string; numero: number; tipo: string; descricao: string | null }; liquidacoes?: Liquidacao[] };
 export type ItemOperacao = { categoriaId?: string | null; categoriaNome?: string | null; centroCustoId?: string | null; centroCustoNome?: string | null; id: string; ordem: number; descricao: string; quantidade: string; unidade: string; valorUnitario: string | null; valorTotal: string | null; estocavel: boolean; produtoId: string | null; animalId?: string | null; animal?: ItemAnimalOperacao | null; embalagemSnapshot?: EmbalagemSnapshot | null; partidasSnapshot?: (DistribuicaoPartida & { quantidadeEstoque?: string })[] | null };
 /** Animal de um item de compra/devolução, com onde ele está hoje (só no detalhe da operação). */
 export type ItemAnimalOperacao = { id: string; brinco: string; nome: string | null; sexo: "M" | "F"; rotuloComposicao: string; aptidao: string | null; situacao?: { baixa: { tipo: string; data: string } | null; devolucao: { id: string; numero: number } | null } };
@@ -140,8 +140,9 @@ export type RascunhoOperacao = { id: string; propriedadeId?: number; dados: { fo
 export type SimulacaoParcelas = { totalOperacao: string; valorPagoAgora: string; saldoAPrazo: string; parcelas: { valor: string; dataVencimento: string }[] };
 export type ResumoCancelamento = { compromissos: { id: string; numeroParcela: number | null; status: string; valorOriginal: string | null; valorLiquidado: string | null; saldoExigivel: string | null }[]; transacoes: { id: string; propriedadeId?: number; seq: number; tipo: string; data: string; valorTotal: string | null; movimentos: (MovimentoOperacao & { direcaoInversa: "ENTRADA" | "SAIDA" })[] }[]; estoque: { id: string; produtoId: string; produtoNome: string; quantidade: string; unidade: string; tipo: string }[]; impactosPorConta: { conta: ContaHistorico; entrada: string | null; saida: string | null }[]; documentosPreservados: number };
 export type ComposicaoComercial = { versao: number; descontoComercial: string; itens: { ordem: number; bruto: string; desconto: string; liquido: string; elegivel: boolean }[]; logistica: { valor: string; descricao: string; categoriaId?: string; centroCustoId?: string } | null };
-export type Operacao = { modoFinanceiro?: ModoFinanceiro; composicaoComercial?: ComposicaoComercial | null; /** Compra de animais: como o preço foi combinado; nulo nas compras anteriores ao registro. */ precoAnimais?: "CABECA" | "KG" | "ARROBA" | "LOTE" | null; propriedadeId?: number; procedimentosServico?: ProcedimentoServico[]; categoriaNome?: string | null; id: string; numero: number; tipo: string; status: string; data: string; descricao: string | null; valorTotal: string | null; parceiro: ParceiroBase | null; parceiroId?: string | null; categoriaId?: string | null; centroCustoId?: string | null; centroCusto?: { id: string; nome: string } | null; corrigeOperacaoId?: string | null; corrigeOperacao?: { id: string; numero: number; descricao: string | null } | null; correcoes?: { id: string; numero: number; descricao: string | null; status: string }[]; itens: ItemOperacao[]; compromissos: Compromisso[]; transacoes: TransacaoOperacao[]; movimentosEstoque: MovimentoEstoqueOperacao[]; perdas?: PerdaOperacao[]; transferencias?: TransferenciaOperacao[]; documentos: DocumentoFinanceiro[]; resumoCancelamento?: ResumoCancelamento };
-export type MovimentoConta = { id: string; seq: number; contaId?: string; direcao: "ENTRADA" | "SAIDA"; valor: string; transacao: { id: string; propriedadeId?: number; seq: number; tipo: string; status: string; data: string; descricao: string | null; formaPagamento: string | null; parceiro: ParceiroBase | null; operacao: { id: string; numero: number; descricao: string | null; tipo: string } | null; reversaoDe?: { id?: string; tipo: string; descricao?: string | null; operacaoId?: string | null } | null } };
+export type Operacao = { modoFinanceiro?: ModoFinanceiro; composicaoComercial?: ComposicaoComercial | null; /** Compra de animais: como o preço foi combinado; nulo nas compras anteriores ao registro. */ precoAnimais?: "CABECA" | "KG" | "ARROBA" | "LOTE" | null; propriedadeId?: number; procedimentosServico?: ProcedimentoServico[]; pagamentoFolha?: import("./folha/api").DetalhePagamentoFolha | null; categoriaNome?: string | null; id: string; numero: number; tipo: string; status: string; data: string; descricao: string | null; valorTotal: string | null; parceiro: ParceiroBase | null; parceiroId?: string | null; categoriaId?: string | null; centroCustoId?: string | null; centroCusto?: { id: string; nome: string } | null; corrigeOperacaoId?: string | null; corrigeOperacao?: { id: string; numero: number; descricao: string | null } | null; correcoes?: { id: string; numero: number; descricao: string | null; status: string }[]; itens: ItemOperacao[]; compromissos: Compromisso[]; transacoes: TransacaoOperacao[]; movimentosEstoque: MovimentoEstoqueOperacao[]; perdas?: PerdaOperacao[]; transferencias?: TransferenciaOperacao[]; documentos: DocumentoFinanceiro[]; resumoCancelamento?: ResumoCancelamento };
+export type OperacaoConciliadaFolha = { id: string; numero: number; valor: string };
+export type MovimentoConta = { id: string; seq: number; contaId?: string; direcao: "ENTRADA" | "SAIDA"; valor: string; transacao: { id: string; propriedadeId?: number; seq: number; tipo: string; status: string; data: string; descricao: string | null; formaPagamento: string | null; parceiro: ParceiroBase | null; operacao: { id: string; numero: number; descricao: string | null; tipo: string } | null; operacoesFolha?: OperacaoConciliadaFolha[]; reversaoDe?: { id?: string; tipo: string; descricao?: string | null; operacaoId?: string | null } | null } };
 export type BaseFinanceira = {
   operacoes: { total: number; estados: Record<string, number>; comEstoque: number; semParceiro: number; semEfeitos: number };
   compromissos: { total: number; estados: Record<string, number> };
@@ -192,11 +193,11 @@ export type ContasSemelhantes = {
 /** Erro da API financeira: `campo` indica o input ao qual a mensagem se refere. */
 export class ApiError extends Error {
   /** Conflito de nome na adoção de item do catálogo: o produto da fazenda que já usa o nome (docs/produtos.md, Adoção). */
-  constructor(message: string, public status: number, public code?: string, public campo?: string, public produtoExistente?: { id: string; nome: string }, public saldoNegativo?: SaldoNegativo, public contasSemelhantes?: ContasSemelhantes) { super(message); this.name = "ApiError"; }
+  constructor(message: string, public status: number, public code?: string, public campo?: string, public produtoExistente?: { id: string; nome: string }, public saldoNegativo?: SaldoNegativo, public contasSemelhantes?: ContasSemelhantes, public saldos?: { itemId: string; emAberto: string }[]) { super(message); this.name = "ApiError"; }
 }
 
 async function req<T>(path: string, init?: RequestInit, propriedadeId?: number | null): Promise<T> {
-  const headers = comPropriedade({ ...(init?.body ? { "content-type": "application/json" } : {}), ...((init?.headers as Record<string, string>) ?? {}) });
+  const headers = comPropriedade({ ...(init?.body && !(init.body instanceof FormData) ? { "content-type": "application/json" } : {}), ...((init?.headers as Record<string, string>) ?? {}) });
   if (propriedadeId === null) delete headers["X-Propriedade-Id"];
   else if (propriedadeId !== undefined) headers["X-Propriedade-Id"] = String(propriedadeId);
   const resposta = await fetch(`/api${path}`, {
@@ -208,9 +209,11 @@ async function req<T>(path: string, init?: RequestInit, propriedadeId?: number |
     throw new ApiError("Falha de conexão. Confira sua internet e tente novamente.", 0);
   });
   const corpo = await resposta.json().catch(() => ({}));
-  if (!resposta.ok) throw new ApiError(corpo.error ?? mensagemErroHttp(resposta.status), resposta.status, corpo.code, corpo.campo, corpo.produtoExistente, corpo.saldoNegativo, corpo.contasSemelhantes);
+  if (!resposta.ok) throw new ApiError(corpo.error ?? mensagemErroHttp(resposta.status), resposta.status, corpo.code, corpo.campo, corpo.produtoExistente, corpo.saldoNegativo, corpo.contasSemelhantes, corpo.saldos);
   return corpo as T;
 }
+
+export { req as requisicaoComSitio };
 
 export type SugestaoCep = { cep: string; logradouro?: string; bairro?: string; cidade?: string; uf?: string };
 export const buscarCep = (q: string, signal?: AbortSignal) => req<{ origem: "local" | "viacep"; sugestoes: SugestaoCep[] }>(`/financeiro/ceps?q=${encodeURIComponent(q)}`, { signal });
@@ -220,7 +223,7 @@ export type LancamentoRealizado = {
   id: string; seq: number; transacaoId: string; contaId: string | null; movimentoId: string | null;
   conta: { nome: string; propriedadeId?: number } | null;
   direcao: "ENTRADA" | "SAIDA"; valor: string; campo: "entradas" | "saidas"; valorRealizado: string;
-  transacao: { id: string; seq: number; data: string; tipo: string; status: string; descricao: string | null; bancoReferencia: string | null; semMovimentoConta?: boolean; parceiro: { nome: string } | null; operacao: { id: string; numero: number } | null; reversaoDe: { tipo: string } | null };
+  transacao: { id: string; seq: number; data: string; tipo: string; status: string; descricao: string | null; bancoReferencia: string | null; semMovimentoConta?: boolean; parceiro: { nome: string } | null; operacao: { id: string; numero: number } | null; operacoesFolha?: OperacaoConciliadaFolha[]; reversaoDe: { tipo: string } | null };
 };
 export const listarLancamentosRealizados = (inicio: string, fim: string) => req<LancamentoRealizado[]>(`/financeiro/lancamentos-realizados?${new URLSearchParams({ inicio, fim })}`);
 
@@ -241,6 +244,7 @@ export type LancamentoBalanco = {
   reversaoDeId: string | null;
   parcelas: { id: string; numeroParcela: number | null; totalParcelas: number | null; parcelaImediata: boolean; valorOriginal: string; valorLiquidado: string }[];
   operacao: OperacaoLancamentoBalanco | null;
+  operacoesFolha?: OperacaoConciliadaFolha[];
 };
 
 export type DetalheLancamentoBalanco = {

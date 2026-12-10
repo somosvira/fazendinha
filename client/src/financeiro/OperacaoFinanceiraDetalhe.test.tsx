@@ -501,3 +501,29 @@ it("remove o vínculo bancário cruzado da parcela aberta durante a mudança de 
   expect(within(dialog).queryByText(/Banco principal/)).toBeNull();
   expect(within(dialog).getByText("Pago")).toBeTruthy();
 });
+
+it("estorna a operação de folha conciliada pelo vínculo da baixa e preserva o débito original", async () => {
+  const pagamento = {
+    ...operacao, id: uid(33), numero: 33, tipo: "PAGAMENTO_FOLHA_SALARIAL", descricao: "Pagamento de folha salarial",
+    propriedadeId: 7, data: "2026-12-04", valorTotal: "600.00", itens: [], transacoes: [], movimentosEstoque: [],
+    pagamentoFolha: {
+      folhaId: uid(34), competencia: "2026-11",
+      baixas: [{ itemId: uid(35), vinculoId: uid(36), nome: "Maria Exemplo", valor: "600.00", transacaoId: uid(37), conciliado: true, ativo: true }],
+      debitos: [{ transacaoId: uid(37), data: "2026-12-04", valor: "600.00", contaId: null, contaNome: null,
+        bancoReferencia: null, formaPagamento: "PIX", conciliado: true, ativo: true }],
+    },
+  };
+  obterOperacao.mockResolvedValue(pagamento);
+  estornarOperacao.mockResolvedValue({ ...pagamento, status: "CANCELADA" });
+  render(<OperacaoFinanceiraDetalhe operacaoId={pagamento.id} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
+  const baixas = await screen.findByRole("table", { name: "Baixas por funcionário" });
+  expect(within(baixas).getByText("Maria Exemplo")).toBeTruthy();
+  expect(within(baixas).getByText("Débito conciliado")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Estornar pagamento de folha" }));
+  const dialogo = screen.getByRole("dialog", { name: "Estornar pagamento de folha" });
+  expect(within(dialogo).getByText(/permanecerão no extrato/)).toBeTruthy();
+  fireEvent.change(within(dialogo).getByRole("textbox", { name: "Motivo do estorno *" }), { target: { value: "Conciliação indevida" } });
+  fireEvent.click(within(dialogo).getByRole("button", { name: "Confirmar estorno" }));
+  await waitFor(() => expect(estornarOperacao).toHaveBeenCalledWith(pagamento.id, "Conciliação indevida", 7));
+  expect(estornarTransacao).not.toHaveBeenCalled();
+}, 30_000);

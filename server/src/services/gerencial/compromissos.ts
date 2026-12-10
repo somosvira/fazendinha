@@ -10,7 +10,7 @@ export async function consultarCompromissosTx(tx: Prisma.TransactionClient, prop
     },
     select: {
       tipo: true, status: true, dataVencimento: true, valorOriginal: true,
-      liquidacoes: { select: { valor: true, transacao: { select: { status: true } } } },
+      liquidacoes: { where: { revogadoEm: null }, select: { valor: true, transacao: { select: { status: true } } } },
     },
   });
   return calcularCompromissos(compromissos, hoje);

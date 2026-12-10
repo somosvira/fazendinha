@@ -4,11 +4,15 @@ import { POR_PAGINA_BALANCO, sqlPaginaBalanco, type OpcoesPaginaBalanco, type Re
 import { movimentoRealizado } from "./dashboard.calc.js";
 import { incluirClassificacao } from "./classificacao.js";
 import { chaveNomeBanco, listarModosFinanceiros, operacoesBancarias, podeExporVinculoBancario } from "./configuracao-gastos.js";
+import { transacaoSemDadosSalariais } from "./folha.regras.js";
 import { FinanceiroError, valoresCompromisso } from "./regras.js";
 
 const documentos = { select: { tipo: true, numero: true } } as const;
 const parceiro = { select: { nome: true } } as const;
 
+const alocacoesFolha = { where: { revogadoEm: null }, select: {
+  valor: true, pagamento: { select: { operacao: { select: { id: true, numero: true, categoriaId: true, categoriaNome: true } } } },
+} } as const;
 const origemDoLancamento = {
   propriedade: { select: { modoFinanceiro: true } },
   movimentos: {
@@ -18,7 +22,8 @@ const origemDoLancamento = {
     },
     orderBy: { seq: "asc" },
   },
-  reversaoDe: { select: { tipo: true } },
+  debitosFolha: alocacoesFolha,
+  reversaoDe: { select: { tipo: true, debitosFolha: alocacoesFolha } },
 } as const;
 
 const incluirOrigem = {
@@ -51,19 +56,19 @@ export function projetarLancamentos<T extends TransacaoParaRealizado>(transacao:
 }
 
 export async function consultarLancamentosRealizados(
-  tx: Pick<Prisma.TransactionClient, "transacaoFinanceira">, propriedadeId: number | null, inicio: Date, fim: Date, autorizado = false,
+  tx: Pick<Prisma.TransactionClient, "transacaoFinanceira">, propriedadeId: number | null, inicio: Date, fim: Date, autorizado = false, verSalarios = true,
 ) {
   const transacoes = await tx.transacaoFinanceira.findMany({
-    where: { ...(propriedadeId !== null ? { propriedadeId } : {}), data: { gte: inicio, lte: fim } },
+    where: { ...(propriedadeId !== null ? { propriedadeId } : {}), data: { gte: inicio, lte: fim }, ...(!verSalarios ? transacaoSemDadosSalariais : {}) },
     include: incluirOrigem,
     orderBy: [{ data: "desc" }, { seq: "asc" }],
   });
   return transacoes.flatMap(transacao => projetarLancamentos(transacao, autorizado));
 }
 
-export async function listarRealizadosDoPeriodo(propriedadeId: number | null, inicio: Date, fim: Date, autorizado = false) {
+export async function listarRealizadosDoPeriodo(propriedadeId: number | null, inicio: Date, fim: Date, autorizado = false, verSalarios = true) {
   const transacoes = await prisma.transacaoFinanceira.findMany({
-    where: { ...(propriedadeId != null ? { propriedadeId } : {}), data: { gte: inicio, lte: fim } },
+    where: { ...(propriedadeId != null ? { propriedadeId } : {}), data: { gte: inicio, lte: fim }, ...(!verSalarios ? transacaoSemDadosSalariais : {}) },
     include: { ...origemDoLancamento, parceiro, operacao: { select: { id: true, numero: true, descricao: true, parceiro } } },
     orderBy: [{ data: "desc" }, { seq: "desc" }],
   });
@@ -77,7 +82,9 @@ export async function listarRealizadosDoPeriodo(propriedadeId: number | null, in
       campo: realizado.campo, valorRealizado: realizado.valor,
       transacao: { id, seq, data, tipo, status, descricao: descricao ?? operacao?.descricao ?? null, bancoReferencia,
         parceiro: parceiro ?? operacao?.parceiro ?? null, reversaoDe, semMovimentoConta: transacao.semMovimentoConta,
-        operacao: operacao ? { id: operacao.id, numero: operacao.numero } : null },
+        operacao: operacao ? { id: operacao.id, numero: operacao.numero } : null,
+        operacoesFolha: (reversaoDe?.debitosFolha ?? transacao.debitosFolha ?? []).map(d => ({ id: d.pagamento.operacao.id, numero: d.pagamento.operacao.numero, valor: d.valor })),
+      },
     }];
   });
 }
@@ -95,10 +102,10 @@ const operacaoBalanco = {
 
 const origemBalanco = {
   id: true, tipo: true, descricao: true, bancoReferencia: true, propriedadeId: true, parceiro,
-  operacao: operacaoBalanco,
+  operacao: operacaoBalanco, debitosFolha: alocacoesFolha,
   liquidacoes: {
     select: {
-      valor: true,
+      valor: true, debitoFolhaId: true, revogadoEm: true,
       compromisso: {
         select: {
           id: true, operacaoId: true, numeroParcela: true, totalParcelas: true, parcelaImediata: true, valorOriginal: true,
@@ -125,13 +132,13 @@ async function exigirEscopoBalanco(tx: Prisma.TransactionClient, propriedadeId: 
   }
 }
 
-async function filtroBalanco(tx: Prisma.TransactionClient, propriedadeId: number | null): Promise<Prisma.TransacaoFinanceiraWhereInput> {
+async function filtroBalanco(tx: Prisma.TransactionClient, propriedadeId: number | null, verSalarios: boolean): Promise<Prisma.TransacaoFinanceiraWhereInput> {
   await exigirEscopoBalanco(tx, propriedadeId);
   return {
     ...(propriedadeId != null ? { propriedadeId } : {}),
     propriedade: { ativo: true, modoFinanceiro: "GASTOS" },
     // Um legado vinculado a conta sem movimento não chegou a movimentar caixa.
-    AND: [temRegistroRealizado],
+    AND: [temRegistroRealizado, ...(!verSalarios ? [transacaoSemDadosSalariais] : [])],
     OR: [
       { tipo: { in: [...tiposBalanco] } },
       { tipo: "REVERSAO", reversaoDe: { tipo: { in: [...tiposBalanco] }, ...temRegistroRealizado } },
@@ -151,8 +158,8 @@ function projetarBalanco(transacao: TransacaoBalanco) {
   if (!realizado) return null;
 
   const operacao = origem.operacao?.propriedadeId === transacao.propriedadeId ? origem.operacao : null;
-  const parcelas = origem.liquidacoes.flatMap(({ compromisso, valor }) => {
-    if (compromisso.operacaoId !== operacao?.id) return [];
+  const parcelas = origem.liquidacoes.flatMap(({ compromisso, valor, debitoFolhaId, revogadoEm }) => {
+    if (revogadoEm || (!debitoFolhaId && compromisso.operacaoId !== operacao?.id)) return [];
     const { id, numeroParcela, totalParcelas, parcelaImediata, valorOriginal } = compromisso;
     return [{ id, numeroParcela, totalParcelas, parcelaImediata, valorOriginal, valorLiquidado: valor }];
   });
@@ -163,13 +170,14 @@ function projetarBalanco(transacao: TransacaoBalanco) {
     descricao: transacao.descricao ?? origem.descricao ?? operacao?.descricao ?? null,
     bancoReferencia: origem.bancoReferencia, parceiro: origem.parceiro ?? operacao?.parceiro ?? null,
     reversaoDeId: transacao.reversaoDe?.id ?? null, parcelas,
+    operacoesFolha: (origem.debitosFolha ?? []).map(d => ({ id: d.pagamento.operacao.id, numero: d.pagamento.operacao.numero, valor: d.valor })),
     operacao: operacao ? { id: operacao.id, numero: operacao.numero, descricao: operacao.descricao, tipo: operacao.tipo, valorTotal: operacao.valorTotal } : null,
   };
 }
 
-export async function listarLancamentosBalanco(propriedadeId: number | null, inicio: Date, fim: Date) {
+export async function listarLancamentosBalanco(propriedadeId: number | null, inicio: Date, fim: Date, verSalarios = true) {
   return prisma.$transaction(async tx => {
-    const where = await filtroBalanco(tx, propriedadeId);
+    const where = await filtroBalanco(tx, propriedadeId, verSalarios);
     const transacoes = await tx.transacaoFinanceira.findMany({
       where: { ...where, data: { gte: inicio, lte: fim } }, select: selecaoBalanco, orderBy: ordemBalanco,
     });
@@ -178,11 +186,11 @@ export async function listarLancamentosBalanco(propriedadeId: number | null, ini
 }
 
 export async function consultarPaginaBalanco(
-  propriedadeId: number | null, inicio: Date, fim: Date, opcoes: OpcoesPaginaBalanco,
+  propriedadeId: number | null, inicio: Date, fim: Date, opcoes: OpcoesPaginaBalanco, verSalarios = true,
 ) {
   return prisma.$transaction(async tx => {
     await exigirEscopoBalanco(tx, propriedadeId);
-    const [{ ids, ...resumo }] = await tx.$queryRaw<ResumoPaginaBalanco[]>(sqlPaginaBalanco(propriedadeId, inicio, fim, opcoes));
+    const [{ ids, ...resumo }] = await tx.$queryRaw<ResumoPaginaBalanco[]>(sqlPaginaBalanco(propriedadeId, inicio, fim, opcoes, verSalarios));
     const selecionadas = ids.length ? await tx.transacaoFinanceira.findMany({
       where: { id: { in: ids } }, select: selecaoBalanco,
     }) : [];
@@ -202,9 +210,9 @@ export async function consultarPaginaBalanco(
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
 
-export async function obterDetalheLancamentoBalanco(propriedadeId: number | null, id: string) {
+export async function obterDetalheLancamentoBalanco(propriedadeId: number | null, id: string, verSalarios = true) {
   return prisma.$transaction(async tx => {
-    const where = await filtroBalanco(tx, propriedadeId);
+    const where = await filtroBalanco(tx, propriedadeId, verSalarios);
     const transacao = await tx.transacaoFinanceira.findFirst({ where: { ...where, id }, select: selecaoBalanco });
     const lancamento = transacao && projetarBalanco(transacao);
     if (!lancamento) throw new FinanceiroError("NAO_ENCONTRADO", "Lançamento não encontrado.");
@@ -229,7 +237,7 @@ export async function obterDetalheLancamentoBalanco(propriedadeId: number | null
       where: { operacaoId: operacao.id },
       select: {
         status: true, valorOriginal: true,
-        liquidacoes: { select: { valor: true, transacao: { select: { status: true } } } },
+        liquidacoes: { select: { valor: true, revogadoEm: true, transacao: { select: { status: true } } } },
       },
     });
     const valorRealizado = historico.reduce((total, linha) => total.plus(linha.valorRealizado), new Prisma.Decimal(0));

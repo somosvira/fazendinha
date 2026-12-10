@@ -103,3 +103,17 @@ it("protege o Balanço pela área, aba financeira e permissão de valores", () =
   expect(podeAcessarCaminho({ ...autorizado, abas: ["cadastros"] }, caminho)).toBe(false);
   expect(podeAcessarCaminho({ ...autorizado, areas: ["pecuaria"] }, caminho)).toBe(false);
 });
+
+describe("Pessoas e gastos recorrentes", () => {
+  it("abre a ficha com acesso a Pessoas e exige os dois direitos de valores na folha", () => {
+    const pessoa = { ...usuarioFinanceiro, abas: ["pessoas"] };
+    expect(podeAcessarCaminho(pessoa, "/gestao/pessoas/funcionario-1")).toBe(true);
+    expect(podeAcessarCaminho(usuarioFinanceiro, "/gestao/pessoas")).toBe(false);
+    for (const flags of [[], ["verValores"], ["verSalarios"]]) {
+      expect(podeAcessarTab({ ...usuarioFinanceiro, flags }, "recorrentes")).toBe(false);
+    }
+    const usuario = { ...usuarioFinanceiro, flags: ["verValores", "verSalarios"] };
+    expect(podeAcessarCaminho(usuario, "/financeiro/gastos-recorrentes")).toBe(true);
+    expect(podeAcessarTab({ ...usuario, areas: ["pecuaria"] }, "recorrentes")).toBe(false);
+  });
+});
