@@ -69,6 +69,11 @@ export function ResumoProdutoEstoque({ produto, unidade, tituloSaldo, escopo, re
     ...(produto.controlePorCaixa ? [[null, "Controle de estoque", "Por caixa"] as [null, string, string]] : []),
   ];
   const doCatalogo = !!produto.produtoCatalogoId;
+  const dadosSaldo = <>
+            {limites.minimoEstoque != null && <div><dt>Estoque mínimo{caixas != null && <AjudaCampo rotulo="Detalhes do estoque mínimo" texto={`Limite de ${quantidadeNaUnidade(limites.minimoEstoque)}. A reposição fica prioritária quando o saldo chega a esse limite ou fica abaixo dele.`} />}</dt><dd>{formatarQuantidadeReposicao(limites.minimoEstoque, limites)}</dd></div>}
+            {limites.avisoReposicao != null && <div><dt>Aviso de reposição{caixas != null && <AjudaCampo rotulo="Detalhes do aviso de reposição" texto={`A faixa de aviso vai até ${quantidadeNaUnidade(limites.avisoReposicao)}.`} />}</dt><dd>Até {formatarQuantidadeReposicao(limites.avisoReposicao, limites)}</dd></div>}
+            {produto.custoMedio != null && <><div><dt>Valor em estoque</dt><dd>{brl(produto.valor ?? 0)}</dd></div><div><dt>Custo médio</dt><dd>{brl(produto.custoMedio)}<small>por {unidade}</small></dd></div></>}
+  </>;
 
   return <>
   <div className="produto-ficha-grade">
@@ -79,21 +84,27 @@ export function ResumoProdutoEstoque({ produto, unidade, tituloSaldo, escopo, re
           {reposicao ? <span className="ml-auto"><Pill tone={reposicao.situacao === "proximo" ? "amber" : "red"}>{reposicao.rotulo}</Pill></span>
             : produto.controlePorCaixa && produto.temMovimentacao && limites.minimoEstoque != null && <span className="ml-auto"><Pill tone="green">Acima do mínimo</Pill></span>}
         </div>
-        <div className={`estoque-ficha-resumo${produto.controlePorCaixa ? " estoque-ficha-resumo-caixas" : ""}`}>
+        {caixas == null ? <dl className="estoque-ficha-resumo">
+          <div data-ancora="saldo">
+            <dt>Disponível</dt>
+            <dd>
+              <span className="estoque-ficha-saldo tabular-nums">{quantidadeNaUnidade(saldo)}</span>
+              <EquivalenciaSaldo saldo={saldo} embalagem={embalagem} className="produto-ficha-equivalencia" tamanhoIcone={16} />
+            </dd>
+          </div>
+          {dadosSaldo}
+        </dl> : <div className="estoque-ficha-resumo estoque-ficha-resumo-caixas">
           <div className="produto-ficha-disponivel" data-ancora="saldo">
-            <span className="text-sm text-muted-foreground">{caixas == null ? "Disponível" : "Caixas disponíveis"}
-              {caixas != null && !semAbertura && fatorCaixa && produto.unidade !== "CX" && <AjudaCampo rotulo="Detalhes das caixas disponíveis"
+            <span className="text-sm text-muted-foreground">Caixas disponíveis
+              {!semAbertura && fatorCaixa && produto.unidade !== "CX" && <AjudaCampo rotulo="Detalhes das caixas disponíveis"
                 texto={`Saldo de ${quantidadeNaUnidade(saldo)}. Cada caixa contém ${quantidadeNaUnidade(fatorCaixa)}.`} />}
             </span>
-            {semAbertura ? <p className="mt-1 font-semibold">Sem saldo inicial</p> : <p className="estoque-ficha-saldo tabular-nums">{caixas == null ? `${formatarQuantidade(saldo)} ${unidade}` : rotuloCaixas(caixas)}</p>}
-            {caixas == null ? <EquivalenciaSaldo saldo={saldo} embalagem={embalagem} className="produto-ficha-equivalencia" tamanhoIcone={16} /> : null}
+            {semAbertura ? <p className="mt-1 font-semibold">Sem saldo inicial</p> : <p className="estoque-ficha-saldo tabular-nums">{rotuloCaixas(caixas)}</p>}
           </div>
           <dl className="estoque-ficha-dados">
-            {limites.minimoEstoque != null && <div><dt>Estoque mínimo{caixas != null && <AjudaCampo rotulo="Detalhes do estoque mínimo" texto={`Limite de ${quantidadeNaUnidade(limites.minimoEstoque)}. A reposição fica prioritária quando o saldo chega a esse limite ou fica abaixo dele.`} />}</dt><dd>{formatarQuantidadeReposicao(limites.minimoEstoque, limites)}</dd></div>}
-            {limites.avisoReposicao != null && <div><dt>Aviso de reposição{caixas != null && <AjudaCampo rotulo="Detalhes do aviso de reposição" texto={`A faixa de aviso vai até ${quantidadeNaUnidade(limites.avisoReposicao)}.`} />}</dt><dd>Até {formatarQuantidadeReposicao(limites.avisoReposicao, limites)}</dd></div>}
-            {produto.custoMedio != null && <><div><dt>Valor em estoque</dt><dd>{brl(produto.valor ?? 0)}</dd></div><div><dt>Custo médio</dt><dd>{brl(produto.custoMedio)}<small>por {unidade}</small></dd></div></>}
+            {dadosSaldo}
           </dl>
-        </div>
+        </div>}
         {!produto.servico && <div className="produto-ficha-consumo" aria-label="Consumo recente">
           <span className="produto-ficha-consumo-icone"><ArrowUpFromLine aria-hidden="true" /></span>
           <div className="produto-ficha-consumo-saida">

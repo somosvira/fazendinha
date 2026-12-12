@@ -18,7 +18,7 @@ import { useRascunhoConsulta } from "@/financeiro/useRascunhoConsulta";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
 import "./estoque-theme.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Package, PackagePlus, Plus, Search, ShoppingBasket, TriangleAlert, Wallet, History, ArrowLeftRight, ChevronDown, Info } from "lucide-react";
+import { BookOpen, Package, PackageMinus, PackagePlus, Plus, Search, ShoppingBasket, TriangleAlert, Wallet, History, ArrowLeftRight, ChevronDown, MoreHorizontal, Info } from "lucide-react";
 import { IndicadorFinanceiro } from "../financeiro/DashboardResumo";
 import "../financeiro/dashboard-grid.css";
 import { LinkInterno } from "../components/LinkInterno";
@@ -29,13 +29,14 @@ import { iconeDoProduto } from "./iconeProduto";
 import { fmtMoneyExact } from "@/components/charts";
 import { brl, Button, type ColunaTabela, dataBR, Empty, ErrorBox, PageHeader, PaginaFinanceira, Paginacao, Panel, Pill, SelectFiltro, TabelaFinanceira } from "../financeiro/financeiro-ui";
 import { TransferirEstoque } from "./TransferirEstoque";
+import { BaixaEstoque, type BaixaSalva, type ProdutoInicialBaixa } from "./BaixaEstoque";
 import { MovimentoEstoqueModal } from "./MovimentoEstoqueModal";
 import { FormProduto } from "../financeiro/FormProduto";
 import { PeriodoFinanceiroControl } from "../financeiro/PeriodoFinanceiroControl";
 import { useSaldos, listarProdutos, listarMovimentos, listarCentrosCusto, type FiltroMovimentos, type MovimentoDTO, type OrigemMovimento, type SaldoDTO, type RefDTO } from "./api";
 import {
   abrirAjusteEstoque, destinoDoMovimento, hrefFichaDaReposicaoEstoque, hrefReposicaoEstoque,
-  lerRecorteReposicaoEstoque, podeAjustarEstoque,
+  lerRecorteReposicaoEstoque, podeAjustarEstoque, podeDarBaixaEstoque,
 } from "./navegacao";
 import { ReposicaoEstoque } from "./ReposicaoEstoque";
 import { filtrarReposicao, listarReposicao } from "./reposicao";
@@ -210,11 +211,13 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   useEffect(() => { setPaginaSaldos(1); }, [busca, centroFiltro, ordem, soAbaixoMin, soNegativos]);
   const [centros, setCentros] = useState<RefDTO[]>([]);
   const [erroCentros, setErroCentros] = useState<string | null>(null);
-  const [perdendo, setPerdendo] = useState(false);
+  const [baixa, setBaixa] = useState<{ produto?: ProdutoInicialBaixa; perda?: boolean } | null>(null);
+  const [baixaSalva, setBaixaSalva] = useState<BaixaSalva | null>(null);
   const [transferindo, setTransferindo] = useState(false);
   const [cadastrandoProduto, setCadastrandoProduto] = useState(false);
   // O ajuste é uma operação financeira: exige a área financeiro e a permissão `lancar`.
   const podeAjustar = podeAjustarEstoque();
+  const podeDarBaixa = !!configuracao && podeDarBaixaEstoque();
 
   useEffect(() => { listarCentrosCusto().then((cs) => { setCentros(cs); setErroCentros(null); }).catch((e) => setErroCentros(e instanceof Error ? e.message : String(e))); }, []);
 
@@ -301,6 +304,19 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
       { chave: "valor", titulo: "Valor", alinhamento: "direita" as const, celula: (s: SaldoDTO) => <strong>{s.valor != null && s.custoMedio != null ? brl(s.valor) : "—"}</strong> },
       { chave: "medio", titulo: "Custo médio", alinhamento: "direita" as const, celula: (s: SaldoDTO) => s.custoMedio != null ? fmtMoneyExact(s.custoMedio) : "—" },
     ] : []),
+    ...(podeDarBaixa ? [{ chave: "acoes", titulo: "Ações", acoes: true, alinhamento: "direita" as const, celula: (s: SaldoDTO) => {
+      if (s.saldo <= 0 && !s.porSitio?.some(sitio => sitio.saldo > 0)) return null;
+      return <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Botao type="button" size="icon" variant="ghost" aria-label={`Ações de ${s.nome}`} onClick={evento => evento.stopPropagation()}>
+            <MoreHorizontal size={18} aria-hidden="true" />
+          </Botao>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" onClick={evento => evento.stopPropagation()}>
+          <DropdownMenuItem onSelect={() => setBaixa({ produto: { id: s.produtoId, nome: s.nome, unidade: s.unidade, conteudoEmbalagem: s.conteudoEmbalagem, rotuloEmbalagem: s.rotuloEmbalagem, embalagem: s.embalagem } })}><PackageMinus size={16} aria-hidden="true" />Dar baixa</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>;
+    } }] : []),
   ];
 
   const tipoMovimento = (m: MovimentoDTO) => (
@@ -345,7 +361,11 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
 
   const filtrosAtivos = busca.trim() !== "" || soAbaixoMin || soNegativos;
   const acao = <div className="flex flex-wrap gap-2">
-    {podeAjustar && <DropdownMenu><DropdownMenuTrigger asChild><Botao variant="outline"><ArrowLeftRight size={16} aria-hidden="true" />Movimentar estoque<ChevronDown size={14} aria-hidden="true" /></Botao></DropdownMenuTrigger><DropdownMenuContent align="end" className="estoque-menu-acoes">{configuracao?.modo === "POR_SITIO" && <DropdownMenuItem onSelect={() => setTransferindo(true)}>Transferir estoque</DropdownMenuItem>}<DropdownMenuItem onSelect={() => abrirAjusteEstoque()}>Ajustar quantidade</DropdownMenuItem><DropdownMenuItem onSelect={() => setPerdendo(true)}>Registrar perda</DropdownMenuItem></DropdownMenuContent></DropdownMenu>}
+    {(podeAjustar || podeDarBaixa) && <DropdownMenu><DropdownMenuTrigger asChild><Botao variant="outline"><ArrowLeftRight size={16} aria-hidden="true" />Movimentar estoque<ChevronDown size={14} aria-hidden="true" /></Botao></DropdownMenuTrigger><DropdownMenuContent align="end" className="estoque-menu-acoes">
+      {podeAjustar && configuracao?.modo === "POR_SITIO" && <DropdownMenuItem onSelect={() => setTransferindo(true)}>Transferir estoque</DropdownMenuItem>}
+      {podeAjustar && <DropdownMenuItem onSelect={() => abrirAjusteEstoque()}>Ajustar quantidade</DropdownMenuItem>}
+      {podeDarBaixa && <DropdownMenuItem onSelect={() => setBaixa({ perda: true })}>Registrar perda</DropdownMenuItem>}
+    </DropdownMenuContent></DropdownMenu>}
     {podeCadastrarProduto && <Button onClick={() => setCadastrandoProduto(true)}><Plus size={16} /> Cadastrar produto</Button>}
   </div>;
 
@@ -362,6 +382,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
     <PageHeader eyebrow="" titulo={titulo ?? "Estoque"} acao={acao} />
     {avisoFiltro && <p className="mt-4 text-sm text-amber-800">{avisoFiltro}</p>}
     {produtoCriado && <p role="status" className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-muted px-4 py-3 text-sm"><span><strong>{produtoCriado}</strong> cadastrado. Ele aparece com saldo depois da primeira entrada.</span><LinkInterno area="financeiro" href="/financeiro/operacoes/nova?tipo=COMPRA_ESTOQUE">Registrar a primeira entrada</LinkInterno><button type="button" className="ml-auto text-ink-3 hover:text-ink" onClick={() => setProdutoCriado(null)}>Fechar</button></p>}
+    {baixaSalva && <p role="status" className="estoque-baixa-aviso"><span>{baixaSalva.aviso}</span><button type="button" className={LINK_MODAL} onClick={() => setMovimentoAberto({ id: baixaSalva.id, propriedadeId: baixaSalva.origemId, unidade: baixaSalva.unidade })}>Ver baixa registrada</button></p>}
     <ErrorBox erro={erroCentros ? `Erro ao carregar centros de custo: ${erroCentros}` : null} />
 
     {naReposicao ? <div className="dashboard-indicadores estoque-indicadores">
@@ -473,9 +494,12 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
       </TabsContent>
     </Tabs>
 
-    {perdendo && <TransferirEstoque perda estoqueUnico={estoqueUnico} onFechar={() => setPerdendo(false)} onSalvo={() => { setPerdendo(false); recarregarTudo(); }} />}
+    {baixa && configuracao && <BaixaEstoque modo={configuracao.modo} produtoInicial={baixa.produto} sitioInicial={sitioEfetivo}
+      tipoInicial={baixa.perda ? "PERDA" : "CONSUMO_INTERNO"} onFechar={() => setBaixa(null)}
+      onSalvo={salva => { setBaixa(null); setBaixaSalva(salva); recarregarTudo(); }} />}
     {transferindo && configuracao?.modo === "POR_SITIO" && <TransferirEstoque onFechar={() => setTransferindo(false)} onSalvo={() => { setTransferindo(false); recarregarTudo(); }} />}
     {cadastrandoProduto && podeCadastrarProduto && <FormProduto produto={null} onFechar={() => setCadastrandoProduto(false)} onSalvo={(salvo) => { setCadastrandoProduto(false); setProdutoCriado(salvo.nome); recarregarTudo(); }} />}
-    {movimentoAberto && <MovimentoEstoqueModal movimentoId={movimentoAberto.id} propriedadeId={movimentoAberto.propriedadeId} unidade={movimentoAberto.unidade} onFechar={() => setMovimentoAberto(null)} />}
+    {movimentoAberto && <MovimentoEstoqueModal movimentoId={movimentoAberto.id} propriedadeId={movimentoAberto.propriedadeId} unidade={movimentoAberto.unidade}
+      nomeSitio={id => propriedades.find(sitio => sitio.id === id)?.nome} onEstornado={() => { setBaixaSalva(null); recarregarTudo(); }} onFechar={() => setMovimentoAberto(null)} />}
   </PaginaFinanceira>;
 }

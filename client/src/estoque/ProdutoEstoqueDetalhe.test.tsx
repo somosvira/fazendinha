@@ -3,11 +3,11 @@ import { alterarControle } from "../lib/controles.fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ProdutoEstoqueDetalhe } from "./ProdutoEstoqueDetalhe";
-import { obterConfiguracaoEstoque, obterProdutoEstoque, editarProduto, listarLotesProduto, listarMovimentosProduto, listarProdutos, renomearLoteProduto, registrarRetiradaCaixas } from "./api";
+import { obterConfiguracaoEstoque, obterProdutoEstoque, editarProduto, listarCentrosCusto, listarLotesProduto, listarMovimentosProduto, listarProdutos, renomearLoteProduto, registrarRetiradaCaixas, registrarBaixaEstoque } from "./api";
 import { getUsuario } from "../lib/auth";
 import { setPropriedadeAtiva } from "../propriedadeScope";
 import { listarPartidasNutricionais } from "../pecuaria/rebanho/nutricao/api";
-vi.mock("./api", async (original) => ({ ...(await original<typeof import("./api")>()), obterConfiguracaoEstoque: vi.fn(), obterProdutoEstoque: vi.fn(), editarProduto: vi.fn(), listarProdutos: vi.fn(), listarLotesProduto: vi.fn(), listarMovimentosProduto: vi.fn(), renomearLoteProduto: vi.fn(), registrarRetiradaCaixas: vi.fn() }));
+vi.mock("./api", async (original) => ({ ...(await original<typeof import("./api")>()), obterConfiguracaoEstoque: vi.fn(), obterProdutoEstoque: vi.fn(), editarProduto: vi.fn(), listarProdutos: vi.fn(), listarCentrosCusto: vi.fn().mockResolvedValue([]), listarLotesProduto: vi.fn(), listarMovimentosProduto: vi.fn(), renomearLoteProduto: vi.fn(), registrarRetiradaCaixas: vi.fn(), registrarBaixaEstoque: vi.fn() }));
 vi.mock("../api/propriedades", () => ({ listarPropriedades: vi.fn().mockResolvedValue([{ id: 1, nome: "Fazenda Rio Novo", ativo: true }, { id: 2, nome: "Sítio Novo", ativo: true }]) }));
 vi.mock("../lib/auth", async (original) => ({ ...(await original<typeof import("../lib/auth")>()), getUsuario: vi.fn() }));
 vi.mock("../financeiro/FormProduto", async (original) => ({ ...(await original<typeof import("../financeiro/FormProduto")>()), FormProduto: ({ somenteLeitura }: { somenteLeitura?: boolean }) => <div role="dialog" aria-label="Cadastro do produto">{somenteLeitura ? "Cadastro somente leitura" : "Cadastro editável"}</div> }));
@@ -21,6 +21,7 @@ beforeEach(() => {
   vi.mocked(obterProdutoEstoque).mockResolvedValue(produto);
   vi.mocked(obterConfiguracaoEstoque).mockResolvedValue({ modo: "POR_SITIO", versao: "1", impedimentos: [] });
   vi.mocked(listarProdutos).mockResolvedValue([produto]);
+  vi.mocked(listarCentrosCusto).mockResolvedValue([]);
   vi.mocked(listarLotesProduto).mockResolvedValue({ itens: [lote], total: 16, pagina: 1, porPagina: 15 });
   vi.mocked(listarMovimentosProduto).mockResolvedValue({ itens: [], total: 0 });
   vi.mocked(renomearLoteProduto).mockResolvedValue(lote);
@@ -336,4 +337,72 @@ it("pede o lote da caixa e envia sua quantidade na unidade de estoque", async ()
   fireEvent.click(await dialogo.findByRole("button", { name: "Usar este lote de estoque" }));
   fireEvent.click(confirmar);
   await waitFor(() => expect(registrarRetiradaCaixas).toHaveBeenCalledWith(expect.objectContaining({ partidas: [{ partidaId: "l", quantidade: 100, cienciaValidadeDesconhecida: false }] })));
+});
+
+const operadorEstoque = { id: 1, nome: "Operador", email: "op@fazenda.test", papel: "OPERADOR", abas: [], areas: ["pecuaria"], flags: ["lancar"], status: "ATIVO", dono: false };
+
+it("oferece baixa com o sítio resolvido pela ficha quando a barra lateral está consolidada", async () => {
+  vi.mocked(getUsuario).mockReturnValue(operadorEstoque);
+  vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...produto, propriedadeId: 1, rastrearPartidas: false });
+  render(<ProdutoEstoqueDetalhe produtoId="p" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Dar baixa" }));
+  const painel = await screen.findByRole("dialog", { name: "Dar baixa" });
+  await waitFor(() => expect(within(painel).getByLabelText("Sítio de origem").textContent).toContain("Fazenda Rio Novo"));
+  expect(obterProdutoEstoque).toHaveBeenCalledWith("p", 1);
+});
+
+it.each([
+  { ativo: true, porSitio: [{ propriedadeId: 1, saldo: 5 }, { propriedadeId: 2, saldo: -10 }], disponivel: true },
+  { ativo: false, porSitio: [{ propriedadeId: 1, saldo: 5 }], disponivel: false },
+  { ativo: true, porSitio: [{ propriedadeId: 1, saldo: -5 }], disponivel: false },
+])("usa o saldo por sítio para oferecer a baixa consolidada ($disponivel)", async ({ ativo, porSitio, disponivel }) => {
+  vi.mocked(getUsuario).mockReturnValue(operadorEstoque);
+  vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...produto, saldo: "-5", ativo, porSitio });
+  render(<ProdutoEstoqueDetalhe produtoId="p" />);
+  await screen.findByRole("heading", { name: "Saldo consolidado" });
+  if (disponivel) expect(await screen.findByRole("button", { name: "Dar baixa" })).toBeTruthy();
+  else expect(screen.queryByRole("button", { name: "Dar baixa" })).toBeNull();
+});
+
+
+it("recarrega o saldo compartilhado entre retirada por caixa e baixa manual na mesma ficha", async () => {
+  vi.mocked(getUsuario).mockReturnValue(operadorEstoque);
+  vi.mocked(obterConfiguracaoEstoque).mockResolvedValue({ modo: "UNICO", versao: "1", impedimentos: [] });
+  const centro = { id: "producao", nome: "Produção leiteira", ativo: true } as Awaited<ReturnType<typeof listarCentrosCusto>>[number];
+  vi.mocked(listarCentrosCusto).mockResolvedValue([centro]);
+  let saldo = "800";
+  const ficha = { ...luvas, centroCustoIds: [centro.id] };
+  const movimentos: Awaited<ReturnType<typeof listarMovimentosProduto>>["itens"] = [];
+  vi.mocked(obterProdutoEstoque).mockImplementation(async () => ({ ...ficha, saldo }));
+  vi.mocked(listarMovimentosProduto).mockImplementation(async () => ({ itens: [...movimentos], total: movimentos.length }));
+  const saida = { data: "2026-12-12", tipo: "SAIDA", status: "CONFIRMADO", centrosCusto: [], quantidade: 200 };
+  vi.mocked(registrarRetiradaCaixas).mockImplementationOnce(async () => {
+    saldo = "600";
+    movimentos.unshift({ ...saida, id: "retirada", origem: "RETIRADA_CAIXA", retiradaCaixa: { quantidadeCaixas: 2, fatorCaixa: "100", saldoAnterior: "800", saldo } } as typeof movimentos[number]);
+    return { movimentoId: "retirada", quantidadeCaixas: 2, quantidadeEstoque: "200", saldoAnterior: "800", saldo };
+  });
+  vi.mocked(registrarBaixaEstoque).mockImplementationOnce(async () => {
+    saldo = "550";
+    movimentos.unshift({ ...saida, id: "baixa", origem: "CONSUMO_INTERNO", quantidade: 50 } as typeof movimentos[number]);
+    return { id: "baixa", quantidade: "50", saldoApos: saldo };
+  });
+
+  render(<ProdutoEstoqueDetalhe produtoId="p" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Registrar retirada" }));
+  const retirada = within(await screen.findByRole("dialog", { name: "Registrar retirada" }));
+  fireEvent.change(retirada.getByLabelText("Quantas caixas você retirou?"), { target: { value: "2" } });
+  fireEvent.click(retirada.getByRole("button", { name: "Confirmar retirada" }));
+  expect(await screen.findByText("−2 caixas")).toBeTruthy();
+
+  fireEvent.click(await screen.findByRole("button", { name: "Dar baixa" }));
+  const baixa = within(await screen.findByRole("dialog", { name: "Dar baixa" }));
+  fireEvent.change(baixa.getByRole("spinbutton", { name: /Quantidade/ }), { target: { value: "50" } });
+  fireEvent.change(baixa.getByLabelText("Justificativa"), { target: { value: "Consumo avulso na ordenha" } });
+  await waitFor(() => expect(baixa.getByRole("status", { name: "Saldo da fazenda após a baixa" }).textContent).toBe("600 un → 550 un"));
+  fireEvent.click(baixa.getByRole("button", { name: "Confirmar baixa" }));
+  expect(await screen.findByText("−50 un")).toBeTruthy();
+  expect(screen.getByText("−2 caixas")).toBeTruthy();
+  expect(document.querySelector(".estoque-ficha-saldo")?.textContent).toBe("5 caixas");
+  expect(registrarRetiradaCaixas).toHaveBeenCalledTimes(1);
+  expect(registrarBaixaEstoque).toHaveBeenCalledWith(expect.objectContaining({ unidadeInformada: "BASE", quantidade: "50" }));
 });

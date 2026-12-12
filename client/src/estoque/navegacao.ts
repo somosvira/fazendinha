@@ -100,3 +100,10 @@ export function lerSitioFichaReposicao(search: string): number | undefined {
   const params = new URLSearchParams(search);
   return params.get("origem") === "reposicao" ? inteiroPositivoDaUrl(params.get("sitioProduto")) : undefined;
 }
+
+export function podeDarBaixaEstoque(): boolean {
+  if (somenteConsulta()) return false;
+  const usuario = getUsuario();
+  return !!usuario && usuario.id > 0 && (usuario.dono || usuario.flags.includes("lancar"))
+    && (podeAcessarArea("financeiro") || podeAcessarArea("pecuaria"));
+}

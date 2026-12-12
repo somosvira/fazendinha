@@ -990,6 +990,7 @@ model MovimentoEstoque {
   versoesComerciaisLeite VersaoComercialVendaLeite[]
   retiradaOperacaoLeite RetiradaOperacaoLeite?
   retiradaCaixa           RetiradaCaixaEstoque?
+  baixaManual            BaixaManualEstoque?
 
   @@index([produtoId, data])
   @@index([estoqueUnico, produtoId, data])
@@ -1010,6 +1011,41 @@ model RetiradaCaixaEstoque {
   quantidadeCaixas   Int
   fatorCaixa        Decimal          @db.Decimal(12, 3)
   saldoAnterior     Decimal          @db.Decimal(18, 3)
+
+  @@schema("public")
+}
+
+enum UnidadeInformadaBaixaEstoque {
+  BASE
+  EMBALAGEM
+
+  @@schema("public")
+}
+
+enum MotivoPerdaEstoque {
+  VENCIMENTO
+  AVARIA
+  EXTRAVIO
+  OUTRO
+
+  @@schema("public")
+}
+
+model BaixaManualEstoque {
+  movimentoId          String                      @id
+  movimento            MovimentoEstoque            @relation(fields: [movimentoId], references: [id], onDelete: Restrict)
+  chave                String                      @unique @db.Uuid
+  revisao              String                      @db.VarChar(64)
+  quantidadeInformada  Decimal                     @db.Decimal(12, 3)
+  unidadeInformada     UnidadeInformadaBaixaEstoque
+  unidadeEstoque       UnidadeMedida
+  conteudoEstoque      Decimal?                    @db.Decimal(12, 3)
+  rotuloEmbalagem      String?
+  pessoaVinculada      String?                     @db.VarChar(160)
+  motivoPerda          MotivoPerdaEstoque?
+  registradoPorNome    String
+  centroCustoNome      String?
+  saldoApos            Decimal                     @db.Decimal(24, 3)
 
   @@schema("public")
 }
