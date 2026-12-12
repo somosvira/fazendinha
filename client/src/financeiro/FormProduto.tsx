@@ -68,9 +68,9 @@ export function OrigemCampo({ campo, origem, ocupado, somenteLeitura, onRestaura
  * (pecuária/financeiro). */
 const buscarTiposAplicacao = ({ busca, selecionadoId }: { busca: string; selecionadoId?: string }) => listarTiposAplicacaoSanitarios({ pagina: 1, busca, selecionadoId });
 
-export function FormProduto({ produto, parceiros: parceirosProp, categorias: categoriasProp, centros: centrosProp, onSalvo, onRestaurado, onFechar, somenteLeitura = false }: {
+export function FormProduto({ produto, parceiros: parceirosProp, categorias: categoriasProp, centros: centrosProp, onSalvo, onRestaurado, onRastreioMudou, propriedadeId, onFechar, somenteLeitura = false }: {
   produto: Produto | null; parceiros?: Parceiro[]; categorias?: Categoria[]; centros?: CentroCusto[];
-  onSalvo: (salvo: Produto) => Promise<void> | void; /** Depois de restaurar um campo herdado do catálogo (o painel continua aberto). */ onRestaurado?: (produto: Produto) => void; onFechar: () => void; somenteLeitura?: boolean;
+  onSalvo: (salvo: Produto) => Promise<void> | void; /** Depois de restaurar um campo herdado do catálogo (o painel continua aberto). */ onRestaurado?: (produto: Produto) => void; onRastreioMudou?: () => void; propriedadeId?: number; onFechar: () => void; somenteLeitura?: boolean;
 }) {
   const precisaCarregar = parceirosProp == null || categoriasProp == null || centrosProp == null;
   const [carregando, setCarregando] = useState(precisaCarregar);
@@ -475,7 +475,7 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
           <CampoFormulario id="produto-conservacao" rotulo="Conservação e armazenamento" erro={erros.conservacao}>{p => <textarea {...p} rows={2} maxLength={1000} value={conservacao} onChange={e => { setConservacao(e.target.value); limparErro("conservacao"); }} className={classeInput} />}</CampoFormulario>
         </div>
         {!servico && <div className="sm:col-span-2">
-          {produto ? <PartidasProduto configuracao produtoId={produto.id} rastreado={rastrearPartidas} onMudou={() => setRastrearPartidas(true)} />
+          {produto ? <PartidasProduto configuracao produtoId={produto.id} propriedadeId={propriedadeId} rastreado={rastrearPartidas} onMudou={() => { setRastrearPartidas(true); onRastreioMudou?.(); }} />
             : <section className="estoque-rastreio-config" aria-labelledby="produto-rastrear-titulo">
               <h4 id="produto-rastrear-titulo">Lotes e validade</h4>
               <label htmlFor="produto-rastrear" className="estoque-rastreio-opcao">

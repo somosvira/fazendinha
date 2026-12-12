@@ -26,6 +26,15 @@ describe("controle de lotes por validade", () => {
     await waitFor(() => expect(listarPartidasNutricionais).toHaveBeenCalled());
     expect(screen.queryByText("Identificar estoque sem validade")).toBeNull();
   });
+  it("atualiza o saldo sem validade após identificação pelo cadastro", async () => {
+    vi.mocked(listarPartidasNutricionais).mockResolvedValueOnce([{ id: "l", codigo: "LEGADO", nome: "Sem validade", validade: null, saldo: "4", origemRastreio: "LEGADO_NAO_IDENTIFICADO" }]);
+    const props = { produtoId: "p", propriedadeId: 2, rastreado: true, onMudou: vi.fn() };
+    const { rerender } = render(<PartidasProduto {...props} revisaoExterna={0} />);
+    await screen.findByText("Identificar estoque sem validade");
+    rerender(<PartidasProduto {...props} revisaoExterna={1} />);
+    await waitFor(() => expect(screen.queryByText("Identificar estoque sem validade")).toBeNull());
+    expect(listarPartidasNutricionais).toHaveBeenLastCalledWith("p", 2);
+  });
   it("identificação fica nas opções avançadas apenas com saldo desconhecido positivo", async () => {
     vi.mocked(listarPartidasNutricionais).mockResolvedValue([{ id: "l", codigo: "LEGADO", nome: "Sem validade", validade: null, saldo: "4", origemRastreio: "LEGADO_NAO_IDENTIFICADO" }]);
     render(<PartidasProduto produtoId="p" propriedadeId={2} rastreado onMudou={vi.fn()} />);

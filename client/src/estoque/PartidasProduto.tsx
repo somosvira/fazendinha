@@ -10,7 +10,7 @@ import { listarPropriedades, type PropriedadeDTO } from "../api/propriedades";
 /** Explicação mostrada antes de ativar: o aviso de que não dá para desligar precisa estar à vista. */
 export const AJUDA_RASTREIO = "Entradas e saídas passam a registrar lote e validade. Depois de ativado, não dá para desligar.";
 
-export function PartidasProduto({ produtoId, propriedadeId, rastreado, onMudou, configuracao = false }: { produtoId: string; propriedadeId?: number; rastreado: boolean; onMudou: () => void; configuracao?: boolean }) {
+export function PartidasProduto({ produtoId, propriedadeId, rastreado, onMudou, revisaoExterna, configuracao = false }: { produtoId: string; propriedadeId?: number; rastreado: boolean; onMudou: () => void; revisaoExterna?: number; configuracao?: boolean }) {
   const sitioId = propriedadeId ?? getPropriedadeAtiva() ?? undefined;
   const [partidas, setPartidas] = useState<PartidaNutricional[]>([]);
   const [sitios, setSitios] = useState<PropriedadeDTO[]>([]);
@@ -28,7 +28,7 @@ export function PartidasProduto({ produtoId, propriedadeId, rastreado, onMudou, 
   const saldoSemValidade = partidas.filter((p) => !p.validade).reduce((s, p) => s + Number(p.saldo), 0);
   useEffect(() => { setChave(crypto.randomUUID()); }, [nome, validade, quantidade, motivo]);
   useEffect(() => { let vivo = true; if (!ativo) listarPropriedades({ incluirInativos: true }).then((s) => { if (vivo) setSitios(s); }).catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)); }); return () => { vivo = false; }; }, [ativo]);
-  useEffect(() => { let vivo = true; if (ativo && sitioId) listarPartidasNutricionais(produtoId, sitioId).then((p) => { if (vivo) setPartidas(p); }).catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)); }); return () => { vivo = false; }; }, [produtoId, ativo, sitioId, revisao]);
+  useEffect(() => { let vivo = true; if (ativo && sitioId) listarPartidasNutricionais(produtoId, sitioId).then((p) => { if (vivo) setPartidas(p); }).catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)); }); return () => { vivo = false; }; }, [produtoId, ativo, sitioId, revisao, revisaoExterna]);
   async function solicitar(acao: "rastreio/previa" | "rastreio" | "identificar-legado") {
     if (ocupado) return; setOcupado(true); setErro(null);
     try {
@@ -37,7 +37,7 @@ export function PartidasProduto({ produtoId, propriedadeId, rastreado, onMudou, 
       const r = await fetch(`/api/estoque/produtos/${produtoId}/${acao}`, { method: acao === "rastreio/previa" ? "GET" : "POST", headers, ...(acao === "rastreio/previa" ? {} : { body: JSON.stringify(acao === "rastreio" ? { revisao: previa?.revisao } : { chave, nome: nome.trim() || undefined, validade, quantidade, motivo, data: hoje() }) }) });
       const d = await r.json(); if (!r.ok) throw new Error(d.error ?? "Não foi possível atualizar os lotes. Tente novamente.");
       if (acao === "rastreio/previa") setPrevia(d);
-      else { setAtivo(true); setPrevia(null); setIdentificar(false); setRevisao((v) => v + 1); onMudou(); }
+      else { setAtivo(true); setPrevia(null); setIdentificar(false); if (revisaoExterna == null) setRevisao((v) => v + 1); onMudou(); }
     } catch (e) { setErro(e instanceof Error ? e.message : String(e)); if (acao === "rastreio") setPrevia(null); } finally { setOcupado(false); }
   }
   // Ativar é uma ação única e permanente: um botão leva à prévia; ativo, só o estado aparece.

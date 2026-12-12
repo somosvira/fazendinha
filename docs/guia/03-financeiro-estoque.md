@@ -86,7 +86,7 @@ Ao investigar uma diferença de saldo, consulte o movimento original e o eventua
 
 Produto rastreado exige alocação das saídas por partida, unidade compatível e tratamento explícito da validade na data. Vencida, desconhecida e conhecida são condições distintas. Um alias de partida resolve para o grupo canônico; não pode ser contado como outro estoque.
 
-Ativar rastreio sobre saldo existente tem prévia e identificação das partidas. Redistribui a identificação do histórico, sem criar quantidade/valor adicional. Não se desliga rastreio apenas para contornar uma validação.
+A ficha só mostra **Validades** quando o controle de lotes está ativo, mesmo que ainda não haja lotes no sítio selecionado. Para ativar o controle em um produto já cadastrado, abra **Editar produto → Lotes e validade → Ativar controle de lotes por validade**. Confira a prévia antes de confirmar. A ativação é permanente e preserva a quantidade e o valor do saldo existente.
 
 ## Valor do saldo e custo utilizado
 

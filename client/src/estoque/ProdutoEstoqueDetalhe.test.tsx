@@ -10,7 +10,7 @@ import { listarPartidasNutricionais } from "../pecuaria/rebanho/nutricao/api";
 vi.mock("./api", async (original) => ({ ...(await original<typeof import("./api")>()), obterConfiguracaoEstoque: vi.fn(), obterProdutoEstoque: vi.fn(), editarProduto: vi.fn(), listarProdutos: vi.fn(), listarCentrosCusto: vi.fn().mockResolvedValue([]), listarLotesProduto: vi.fn(), listarMovimentosProduto: vi.fn(), renomearLoteProduto: vi.fn(), registrarRetiradaCaixas: vi.fn(), registrarBaixaEstoque: vi.fn() }));
 vi.mock("../api/propriedades", () => ({ listarPropriedades: vi.fn().mockResolvedValue([{ id: 1, nome: "Fazenda Rio Novo", ativo: true }, { id: 2, nome: "Sítio Novo", ativo: true }]) }));
 vi.mock("../lib/auth", async (original) => ({ ...(await original<typeof import("../lib/auth")>()), getUsuario: vi.fn() }));
-vi.mock("../financeiro/FormProduto", async (original) => ({ ...(await original<typeof import("../financeiro/FormProduto")>()), FormProduto: ({ somenteLeitura }: { somenteLeitura?: boolean }) => <div role="dialog" aria-label="Cadastro do produto">{somenteLeitura ? "Cadastro somente leitura" : "Cadastro editável"}</div> }));
+vi.mock("../financeiro/FormProduto", async (original) => ({ ...(await original<typeof import("../financeiro/FormProduto")>()), FormProduto: ({ somenteLeitura, onRastreioMudou, onFechar, propriedadeId }: { somenteLeitura?: boolean; onRastreioMudou?: () => void; onFechar: () => void; propriedadeId?: number }) => <div role="dialog" aria-label="Cadastro do produto">{somenteLeitura ? "Cadastro somente leitura" : "Cadastro editável"}<span>Sítio: {propriedadeId ?? "consolidado"}</span><button onClick={onRastreioMudou}>Simular ativação</button><button onClick={onFechar}>Fechar cadastro</button></div> }));
 vi.mock("../pecuaria/rebanho/nutricao/api", async (original) => ({ ...(await original<typeof import("../pecuaria/rebanho/nutricao/api")>()), listarPartidasNutricionais: vi.fn() }));
 vi.mock("./PartidasProduto", () => ({ PartidasProduto: () => <p>Controle avançado</p> }));
 const produto = { id: "p", nome: "Ração", unidade: "KG" as const, rastrearPartidas: true, saldo: "25", custoMedio: null, valor: null, propriedadeId: null, totalLotes: 1, lotesComSaldo: 1 };
@@ -168,14 +168,36 @@ describe("ficha do produto", () => {
     await screen.findByText("Nenhum movimento neste escopo.");
     expect(screen.queryByRole("tab")).toBeNull();
   });
-  it("produto sem controle por validade mostra a ativação na seção Validades", async () => {
+  it("oculta Validades quando o controle está desativado e mantém acesso à edição", async () => {
     setPropriedadeAtiva(1);
     vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...produto, rastrearPartidas: false });
     render(<ProdutoEstoqueDetalhe produtoId="p" />); await screen.findByText(/Saldo em/);
-    await screen.findByRole("heading", { name: "Validades" });
-    expect(screen.getByText("Sem controle por validade")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Validades" })).toBeNull();
     expect(screen.queryByRole("table", { name: "Saldo por validade" })).toBeNull();
+    expect(screen.queryByText("Controle avançado")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Editar produto" }));
+    expect(await screen.findByRole("dialog", { name: "Cadastro do produto" })).toBeTruthy();
+  });
+  it("mostra Validades e o estado vazio quando o controle está ativo sem lotes", async () => {
+    setPropriedadeAtiva(1);
+    vi.mocked(listarLotesProduto).mockResolvedValue({ itens: [], total: 0, pagina: 1, porPagina: 15 });
+    render(<ProdutoEstoqueDetalhe produtoId="p" />);
+    expect(await screen.findByRole("heading", { name: "Validades" })).toBeTruthy();
+    expect(await screen.findByText("Nenhum lote neste escopo.")).toBeTruthy();
     expect(screen.getByText("Controle avançado")).toBeTruthy();
+    expect(screen.queryByRole("table", { name: "Saldo por validade" })).toBeNull();
+  });
+  it("recarrega a ficha no mesmo sítio após ativação imediata e fechamento sem salvar", async () => {
+    history.replaceState(null, "", "/estoque/produtos/p?origem=reposicao&sitioProduto=2");
+    vi.mocked(obterProdutoEstoque).mockResolvedValueOnce({ ...produto, rastrearPartidas: false }).mockResolvedValue({ ...produto, rastrearPartidas: true });
+    render(<ProdutoEstoqueDetalhe produtoId="p" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Editar produto" }));
+    const dialogo = within(await screen.findByRole("dialog", { name: "Cadastro do produto" }));
+    expect(dialogo.getByText("Sítio: 2")).toBeTruthy();
+    fireEvent.click(dialogo.getByRole("button", { name: "Simular ativação" }));
+    fireEvent.click(dialogo.getByRole("button", { name: "Fechar cadastro" }));
+    expect(await screen.findByRole("heading", { name: "Validades" })).toBeTruthy();
+    expect(obterProdutoEstoque).toHaveBeenLastCalledWith("p", 2);
   });
   it("resumo destaca o consumo dos últimos 30 dias e lista as movimentações na tabela padrão", async () => {
     const saida = { id: "s", seq: 2, produtoId: "p", produto: "Ração", materialGeneticoId: null, centrosCusto: [], tipo: "SAIDA" as const, origem: "NUTRICAO" as const, status: "CONFIRMADO" as const, reversaoDeId: null, data: "2026-12-01", quantidade: 15, custoUnitario: null, valorTotal: null, fornecedor: null, observacao: null, operacaoId: null, operacaoNumero: null, vinculo: null };
@@ -235,6 +257,7 @@ it("mostra caixas registradas e mantém em unidades os lançamentos sem convers�
   });
   render(<ProdutoEstoqueDetalhe produtoId="p" />);
   const historico = within(await screen.findByRole("table", { name: "Movimentações do produto" }));
+  expect(within(screen.getByRole("region", { name: "Cadastro" })).queryByText("Controle de estoque")).toBeNull();
   expect(historico.getByText("+8 caixas")).toBeTruthy();
   expect(historico.getByText("+800 un")).toBeTruthy();
   expect(screen.queryByText(/Saldo de 800 un/)).toBeNull();

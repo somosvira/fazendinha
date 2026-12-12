@@ -66,7 +66,6 @@ export function ResumoProdutoEstoque({ produto, unidade, tituloSaldo, escopo, re
     ["apresentacao", "Apresentação", apresentacaoProduto(produto)],
     ["fabricante", "Fabricante", produto.fabricante?.nome],
     ["classificacaoTecnica", "Classificação técnica", produto.classificacaoTecnica?.nome],
-    ...(produto.controlePorCaixa ? [[null, "Controle de estoque", "Por caixa"] as [null, string, string]] : []),
   ];
   const doCatalogo = !!produto.produtoCatalogoId;
   const dadosSaldo = <>
