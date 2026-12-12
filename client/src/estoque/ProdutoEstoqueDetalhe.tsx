@@ -6,7 +6,7 @@ import { UsoProdutoDietas } from "../pecuaria/rebanho/nutricao/UsoProdutoDietas"
 import { Button as BotaoMenu } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import "./estoque-theme.css";
-import { Check, ClipboardList, PackageMinus, Pencil, SlidersHorizontal, MoreHorizontal } from "lucide-react";
+import { ClipboardList, PackageMinus, Pencil, SlidersHorizontal, MoreHorizontal } from "lucide-react";
 import { DialogFinanceiro } from "../financeiro/DialogFinanceiro";
 import { navegarPara } from "../router";
 import { rotuloUnidade } from "../lib/unidades";
@@ -31,7 +31,7 @@ import { embalagemDoItem } from "./embalagem";
 import { EquivalenciaSaldo } from "./EquivalenciaSaldo";
 import { formatarQuantidade, situacaoValidade } from "./historicoProduto";
 import { RetiradaCaixasModal } from "./RetiradaCaixasModal";
-import { caixasDisponiveis, rotuloCaixas } from "./retiradaCaixas";
+import { caixasDisponiveis } from "./retiradaCaixas";
 
 /** Links antigos com `?aba=lotes|validades` levam à seção Validades da página única. */
 const pedeValidades = () => { const aba = new URLSearchParams(location.search).get("aba"); return aba === "validades" || aba === "lotes"; };
@@ -67,7 +67,6 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   const [revisao, setRevisao] = useState(0);
   const [editando, setEditando] = useState(false);
   const [retiradaAberta, setRetiradaAberta] = useState(false);
-  const [retiradaSalva, setRetiradaSalva] = useState<RetiradaCaixasDTO | null>(null);
   const tentativaRetirada = useRef<{ assinatura: string; chave: string } | null>(null);
   const retornoRetirada = useRef<HTMLSpanElement>(null);
   const [movimentoAberto, setMovimentoAberto] = useState<MovimentoDTO | null>(null);
@@ -151,7 +150,6 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
 
   function salvarRetirada(retirada: RetiradaCaixasDTO) {
     setRetiradaAberta(false);
-    setRetiradaSalva(retirada);
     setDados(atual => atual ? { ...atual, saldo: retirada.saldo } : atual);
     setRevisao(atual => atual + 1);
     requestAnimationFrame(() => retornoRetirada.current?.focus());
@@ -171,7 +169,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
     <nav className="fin-breadcrumb" aria-label="Navegação estrutural"><a href={origemReposicao ?? "/estoque"} onClick={e => { if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); navegarPara(origemReposicao ?? "/estoque"); } }}>{origemReposicao ? "Reposição" : "Estoque"}</a><span aria-hidden="true">/</span><span aria-current="page">{produto?.nome ?? "Ficha do produto"}</span></nav>
     <PageHeader eyebrow="" titulo={<span ref={retornoRetirada} tabIndex={-1}>{produto?.nome ?? "Ficha do produto"}</span>} acao={produto ? <div className="produto-ficha-acoes flex flex-wrap gap-2">
       {podeOperarCaixas && produto.temMovimentacao === true && caixas != null && (caixas > 0
-        ? temEscopoCaixas && podeEditar && <Button secondary className="produto-ficha-retirada h-auto" disabled={carregando} onClick={() => { setRetiradaSalva(null); setRetiradaAberta(true); }}><PackageMinus size={16} aria-hidden />Registrar retirada</Button>
+        ? temEscopoCaixas && podeEditar && <Button secondary className="produto-ficha-retirada h-auto" disabled={carregando} onClick={() => setRetiradaAberta(true)}><PackageMinus size={16} aria-hidden />Registrar retirada</Button>
         : <LinkInterno area="estoque" href={hrefReposicao} aparencia="botao-secundario">Ver reposição</LinkInterno>)}
       {podeOperarCaixas && temEscopoCaixas && produto.temMovimentacao === false && podeAjustarEstoque() &&
         <Button secondary disabled={carregando} onClick={() => {
@@ -188,7 +186,6 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
     {produto?.produtoAnteriorEmbalagem && <p className="text-sm text-ink-2">Cadastro anterior <LinkInterno area="estoque" href={`/estoque/produtos/${produto.produtoAnteriorEmbalagem.id}`}>{produto.produtoAnteriorEmbalagem.nome}</LinkInterno>.</p>}
     {produto?.usoGenetico && !produto.materialGeneticoId && podeAcessarArea("pecuaria") && <p className="text-sm text-ink-2">Material genético pendente. {podeEditar && <Button secondary onClick={() => { void abrirEdicao(); }}>Vincular material do catálogo</Button>}</p>}
 
-    <div role="status" aria-live="polite">{retiradaSalva && <p className="mb-3 flex items-center gap-2 text-sm text-primary"><Check size={16} aria-hidden />Retirada de {rotuloCaixas(retiradaSalva.quantidadeCaixas)} registrada.</p>}</div>
     <ErrorBox erro={erro} />{erro && <Button secondary onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button>}
     {carregando && !produto ? <EsqueletoFicha label="Carregando produto" className="mt-5" /> : produto && <>
       <ResumoProdutoEstoque produto={produto} unidade={unidade} tituloSaldo={tituloSaldo} escopo={sitioDoSaldo} revisao={revisao} podeEditar={podeEditar} restaurando={restaurando}

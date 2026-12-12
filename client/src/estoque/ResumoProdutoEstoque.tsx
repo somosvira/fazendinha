@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { caixasDisponiveis, rotuloCaixas } from "./retiradaCaixas";
 import { avaliarReposicaoEstoque, formatarQuantidadeReposicao } from "./reposicao";
+import { AjudaCampo } from "@/components/Dica";
 import { ArrowUpFromLine } from "lucide-react";
 import { brl, hoje, Panel, Pill } from "../financeiro/financeiro-ui";
 import { OrigemCampo, type CampoHerdavel } from "../financeiro/FormProduto";
@@ -54,6 +55,7 @@ export function ResumoProdutoEstoque({ produto, unidade, tituloSaldo, escopo, re
   const fatorCaixa = produto.controlePorCaixa ? produto.fatorCaixa : null;
   const caixas = fatorCaixa ? caixasDisponiveis(saldo, fatorCaixa) : null;
   const semAbertura = produto.controlePorCaixa && produto.temMovimentacao === false;
+  const quantidadeNaUnidade = (valor: number | string) => `${formatarQuantidade(valor)} ${unidade}`;
   const limites = { ...produto, minimoEstoque: produto.minimoEstoque == null ? null : Number(produto.minimoEstoque), avisoReposicao: produto.avisoReposicao == null ? null : Number(produto.avisoReposicao) };
   const reposicao = produto.servico ? null : avaliarReposicaoEstoque(limites, saldo, produto.temMovimentacao ?? false);
   const IconeProduto = iconeDoProduto(produto);
@@ -79,14 +81,16 @@ export function ResumoProdutoEstoque({ produto, unidade, tituloSaldo, escopo, re
         </div>
         <div className={`estoque-ficha-resumo${produto.controlePorCaixa ? " estoque-ficha-resumo-caixas" : ""}`}>
           <div className="produto-ficha-disponivel" data-ancora="saldo">
-            <span className="text-sm text-muted-foreground">{caixas == null ? "Disponível" : "Caixas disponíveis"}</span>
+            <span className="text-sm text-muted-foreground">{caixas == null ? "Disponível" : "Caixas disponíveis"}
+              {caixas != null && !semAbertura && fatorCaixa && produto.unidade !== "CX" && <AjudaCampo rotulo="Detalhes das caixas disponíveis"
+                texto={`Saldo de ${quantidadeNaUnidade(saldo)}. Cada caixa contém ${quantidadeNaUnidade(fatorCaixa)}.`} />}
+            </span>
             {semAbertura ? <p className="mt-1 font-semibold">Sem saldo inicial</p> : <p className="estoque-ficha-saldo tabular-nums">{caixas == null ? `${formatarQuantidade(saldo)} ${unidade}` : rotuloCaixas(caixas)}</p>}
-            {caixas == null ? <EquivalenciaSaldo saldo={saldo} embalagem={embalagem} className="produto-ficha-equivalencia" tamanhoIcone={16} />
-              : !semAbertura && fatorCaixa && produto.unidade !== "CX" && <p className="text-sm text-muted-foreground">Saldo de {formatarQuantidade(saldo)} {unidade} · {formatarQuantidade(fatorCaixa)} {unidade} por caixa</p>}
+            {caixas == null ? <EquivalenciaSaldo saldo={saldo} embalagem={embalagem} className="produto-ficha-equivalencia" tamanhoIcone={16} /> : null}
           </div>
           <dl className="estoque-ficha-dados">
-            {limites.minimoEstoque != null && <div><dt>Estoque mínimo</dt><dd>{formatarQuantidadeReposicao(limites.minimoEstoque, limites)}</dd></div>}
-            {limites.avisoReposicao != null && <div><dt>Aviso de reposição</dt><dd>Até {formatarQuantidadeReposicao(limites.avisoReposicao, limites)}</dd></div>}
+            {limites.minimoEstoque != null && <div><dt>Estoque mínimo{caixas != null && <AjudaCampo rotulo="Detalhes do estoque mínimo" texto={`Limite de ${quantidadeNaUnidade(limites.minimoEstoque)}. A reposição fica prioritária quando o saldo chega a esse limite ou fica abaixo dele.`} />}</dt><dd>{formatarQuantidadeReposicao(limites.minimoEstoque, limites)}</dd></div>}
+            {limites.avisoReposicao != null && <div><dt>Aviso de reposição{caixas != null && <AjudaCampo rotulo="Detalhes do aviso de reposição" texto={`A faixa de aviso vai até ${quantidadeNaUnidade(limites.avisoReposicao)}.`} />}</dt><dd>Até {formatarQuantidadeReposicao(limites.avisoReposicao, limites)}</dd></div>}
             {produto.custoMedio != null && <><div><dt>Valor em estoque</dt><dd>{brl(produto.valor ?? 0)}</dd></div><div><dt>Custo médio</dt><dd>{brl(produto.custoMedio)}<small>por {unidade}</small></dd></div></>}
           </dl>
         </div>
@@ -98,7 +102,10 @@ export function ResumoProdutoEstoque({ produto, unidade, tituloSaldo, escopo, re
           </div>
           {ritmo != null && <div className="produto-ficha-consumo-duracao">
             <strong>{ritmo === 0 ? "Sem consumo" : duracao == null ? "Saldo esgotado" : duracao > 365 ? "Mais de um ano" : `${duracao.toLocaleString("pt-BR")} ${duracao === 1 ? "dia" : "dias"}`}</strong>
-            <span className="produto-ficha-consumo-rotulo">{ritmo === 0 ? `nos últimos ${DIAS_CONSUMO} dias` : duracao == null ? "para este ritmo" : "de estoque no ritmo atual"}</span>
+            <span className="produto-ficha-consumo-rotulo">{ritmo === 0 ? `nos últimos ${DIAS_CONSUMO} dias` : duracao == null ? "para este ritmo" : "de estoque no ritmo atual"}
+              {duracao != null && <AjudaCampo rotulo="Como é calculada a duração do estoque"
+                texto={`Dividimos o saldo atual pela média diária de saídas. A média é o total de saídas confirmadas no período de ${DIAS_CONSUMO} dias dividido por ${DIAS_CONSUMO}.`} />}
+            </span>
           </div>}
         </div>}
       </Panel>

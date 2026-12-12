@@ -432,6 +432,21 @@ describe("listarMovimentos — origem para navegação", () => {
     expect(mocks.movFindMany.mock.calls[2][0].where).toEqual({ status: { in: ["CONFIRMADO", "REVERTIDO"] }, AND: [{}] });
   });
 
+  it("expõe caixas apenas com a embalagem gravada na operação", async () => {
+    const entrada = { ...base, tipo: "ENTRADA", origem: "INVENTARIO_INICIAL", quantidade: new Prisma.Decimal(800) };
+    const embalagemSnapshot = { versao: 1, conteudo: "100", unidadeEstoque: "UN", quantidadeEstoque: "800", rotulo: "Caixa" };
+    mocks.movFindMany.mockResolvedValue([
+      { ...entrada, id: uid(1), itemOperacao: { embalagemSnapshot } },
+      { ...entrada, id: uid(2), itemOperacao: { embalagemSnapshot: null } },
+      { ...entrada, id: uid(3), itemOperacao: { embalagemSnapshot: { ...embalagemSnapshot, rotulo: "Pacote" } } },
+      { ...entrada, id: uid(4), quantidade: new Prisma.Decimal(400), itemOperacao: { embalagemSnapshot } },
+    ]);
+
+    const { itens } = await listarMovimentos();
+    expect(itens[0]).toMatchObject({ quantidade: 800, quantidadeCaixasLancadas: 8 });
+    for (const movimento of itens.slice(1)) expect(movimento.quantidadeCaixasLancadas).toBeUndefined();
+  });
+
   it("expõe operacaoId e nenhum vínculo quando o movimento nasceu de uma operação", async () => {
     mocks.movFindMany.mockResolvedValue([{ ...base, id: uid(1), tipo: "ENTRADA", origem: "COMPRA", operacaoId: uid(42), operacao: { numero: 42, parceiro: { nome: "Agro" } } }]);
     const { itens: [m] } = await listarMovimentos();

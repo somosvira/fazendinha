@@ -226,6 +226,23 @@ it("apresenta saldo da fazenda e filtra as movimentações pelo sítio da barra 
 
 const luvas = { ...produto, nome: "Luvas de procedimento", unidade: "UN" as const, fatorCaixa: "100", saldo: "800", controlePorCaixa: true, temMovimentacao: true, rastrearPartidas: false };
 
+it("mostra caixas registradas e mantém em unidades os lançamentos sem conversão de origem", async () => {
+  vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...luvas, minimoEstoque: "300", avisoReposicao: "600" });
+  const entrada = { id: "m1", data: "2026-12-12", tipo: "ENTRADA", origem: "INVENTARIO_INICIAL", status: "CONFIRMADO", quantidade: 800 } as const;
+  vi.mocked(listarMovimentosProduto).mockImplementation(async (_, filtro) => filtro.tipo === "SAIDA" ? { itens: [], total: 0 } : {
+    itens: [{ ...entrada, quantidadeCaixasLancadas: 8 }, { ...entrada, id: "m2" }] as never, total: 2,
+  });
+  render(<ProdutoEstoqueDetalhe produtoId="p" />);
+  const historico = within(await screen.findByRole("table", { name: "Movimentações do produto" }));
+  expect(historico.getByText("+8 caixas")).toBeTruthy();
+  expect(historico.getByText("+800 un")).toBeTruthy();
+  expect(screen.queryByText(/Saldo de 800 un/)).toBeNull();
+  fireEvent.mouseEnter(screen.getByRole("button", { name: "Detalhes das caixas disponíveis" }));
+  expect(await screen.findByText("Saldo de 800 un. Cada caixa contém 100 un.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Detalhes do estoque mínimo" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Detalhes do aviso de reposição" })).toBeTruthy();
+});
+
 it("registra caixas inteiras uma única vez e atualiza saldo e histórico", async () => {
   setPropriedadeAtiva(1);
   vi.mocked(obterProdutoEstoque).mockResolvedValueOnce(luvas).mockResolvedValue({ ...luvas, saldo: "600" });
@@ -253,7 +270,7 @@ it("registra caixas inteiras uma única vez e atualiza saldo e histórico", asyn
   expect(dialogo.getByRole("button", { name: "Cancelar" })).toHaveProperty("disabled", true);
   await act(async () => efetivar({ movimentoId: "m", quantidadeCaixas: 2, quantidadeEstoque: "200", saldoAnterior: "800", saldo: "600" }));
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(await screen.findByText("Retirada de 2 caixas registrada.")).toBeTruthy();
+  expect(screen.queryByText("Retirada de 2 caixas registrada.")).toBeNull();
   expect(await screen.findByText("6 caixas")).toBeTruthy();
   expect(obterProdutoEstoque).toHaveBeenCalledTimes(2);
   expect(listarMovimentosProduto).toHaveBeenCalledTimes(4);

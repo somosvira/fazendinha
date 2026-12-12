@@ -17,7 +17,7 @@ import { METODO_LEITE, valoresMovimentosLeiteTx } from "./leite.js";
 import { resolverProdutoIdTx } from "./produtos-catalogo.js";
 import { refinarProdutoOuCatalogo } from "./produtos-catalogo.schemas.js";
 import { exigirEstornoForaDoPredecessorTx } from "./estorno-embalagem.js";
-import { embalagemDTO, resolverEmbalagemProduto, resolverFatorCaixa, selecionarEmbalagemCatalogo } from "./embalagem.js";
+import { conteudoEmbalagemSchema, embalagemDTO, resolverEmbalagemProduto, resolverFatorCaixa, selecionarEmbalagemCatalogo } from "./embalagem.js";
 
 export class EstoqueError extends Error {
   constructor(public code: "NAO_ENCONTRADO" | "MES_FECHADO" | "ORIGEM_AUTOMATICA" | "CONFLITO" | "VALIDACAO", m: string, public campo?: string) {
@@ -345,6 +345,13 @@ function numeroOperacaoDaBusca(q: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
+const caixaLancadaSchema = z.object({
+  versao: z.literal(1),
+  conteudo: conteudoEmbalagemSchema,
+  rotulo: z.string().trim().regex(/^(caixa|cx)$/i),
+  quantidadeEstoque: conteudoEmbalagemSchema,
+});
+
 export async function listarMovimentos(f?: FiltroMovimentos) {
   const visiveis = f?.vinculosVisiveis ?? { pecuaria: true };
   const pagina = f?.pagina ?? 1;
@@ -391,6 +398,7 @@ export async function listarMovimentos(f?: FiltroMovimentos) {
         aplicacaoProduto: { select: { id: true, animalId: true } },
         itemFechamentoConsumo: { select: { fechamento: { select: { id: true, loteId: true } } } },
         parcelasValorizacao: { include: { base: { select: { partidaId: true } } } },
+        itemOperacao: { select: { embalagemSnapshot: true } },
         retiradaCaixa: { select: { quantidadeCaixas: true, fatorCaixa: true, saldoAnterior: true } },
         alocacaoPartidaEstoques: { include: { partida: { select: { codigo: true, nome: true, validade: true, lotePrincipalId: true, lotePrincipal: { select: { nome: true } } } } } },
       },
@@ -405,6 +413,12 @@ export async function listarMovimentos(f?: FiltroMovimentos) {
   const itens = ms.map((original) => {
     const m = valoresLeite.has(original.id) ? { ...original, ...valoresLeite.get(original.id)! } : original;
     const quantidadeConsulta = idsGrupo ? (m.alocacaoPartidaEstoques ?? []).filter((a) => idsGrupo.includes(a.partidaId)).reduce((s, a) => s.plus(a.quantidade), new Prisma.Decimal(0)) : m.quantidade;
+    const caixaLancada = caixaLancadaSchema.safeParse(m.itemOperacao?.embalagemSnapshot);
+    let quantidadeCaixasLancadas: number | undefined;
+    if (caixaLancada.success && m.quantidade.abs().eq(caixaLancada.data.quantidadeEstoque)) {
+      const fator = new Prisma.Decimal(caixaLancada.data.conteudo);
+      if (quantidadeConsulta.mod(fator).isZero()) quantidadeCaixasLancadas = quantidadeConsulta.div(fator).toNumber();
+    }
     // Apenas recorte de exibição do valor já gravado, sem recalcular o custo médio
     // nem atribuir um método de custeio independente ao lote.
     const parcelasDoGrupo = idsGrupo ? (m.parcelasValorizacao ?? []).filter(p => p.base.partidaId != null && idsGrupo.includes(p.base.partidaId)) : [];
@@ -450,6 +464,7 @@ export async function listarMovimentos(f?: FiltroMovimentos) {
       estorno: m.revertidoPor ?? null,
       data: iso(m.data),
       quantidade: Number(quantidadeConsulta),
+      ...(quantidadeCaixasLancadas === undefined ? {} : { quantidadeCaixasLancadas }),
       quantidadeMovimento: Number(m.quantidade),
       custoUnitario: m.custoUnitario == null ? null : Number(m.custoUnitario),
       metodoValorizacao: m.metodoValorizacao ?? "LEGADO",
