@@ -546,10 +546,11 @@ it.each(['financeiro', 'pecuaria'])('usuário de %s com lancar recebe cadastro d
 
 describe("EstoqueContent — Estoque único", () => {
   it("mantém ajuste e perda no menu, com transferências antigas no histórico", async () => {
+    sessao(["financeiro"], ["lancar"]);
     vi.stubGlobal("fetch", mockFetch({ modo: "UNICO", saldos: [saldo({})], movimentos: [mov({ origem: "TRANSFERENCIA", propriedadeId: 1 })] }));
     window.history.replaceState(null, "", "/estoque?aba=movimentacoes");
     render(<EstoqueContent />);
-    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => url === "/api/estoque/configuracao")).toBe(true));
+    await screen.findByRole("table", { name: "Histórico de movimentos" });
     fireEvent.pointerDown(screen.getByRole("button", { name: "Movimentar estoque" }), { button: 0, ctrlKey: false });
     expect(await screen.findByRole("menuitem", { name: "Ajustar quantidade" })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Registrar perda" })).toBeTruthy();
