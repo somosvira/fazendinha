@@ -1,4 +1,3 @@
-import { KeyRound } from "lucide-react";
 /* Tela "Definir senha" — usada em dois deep-links:
  *   /invite/<token>         → pessoa recém-convidada cria a primeira senha
  *   /reset-password/<token> → redefinição de senha (reset)
@@ -12,6 +11,8 @@ import { Label } from "@/components/ui/label";
 import { validarConvite, validarReset, aceitarConvite, redefinirSenha } from "../api/auth";
 import type { UsuarioSessao } from "../lib/auth";
 import { CampoSenha } from "./CampoSenha";
+import { EntradaAutenticacao, LinkAcesso } from "./auth/ControlesAutenticacao";
+import { LayoutAutenticacao } from "./auth/LayoutAutenticacao";
 
 export function DefinirSenha({
   modo,
@@ -60,6 +61,8 @@ export function DefinirSenha({
 
   const estado = validacao.contexto === contexto ? validacao.estado : "carregando";
   useEffect(() => { if (estado === "erro" || estado === "invalido") validacaoErroRef.current?.focus(); }, [estado]);
+  const senhaCurta = senha.length > 0 && senha.length < 8;
+  const senhasDivergentes = senha2.length > 0 && senha !== senha2;
   const podeEnviar = estado === "valido" && senha.length >= 8 && senha === senha2 && !enviando;
 
   const submeter = async (e: FormEvent) => {
@@ -82,75 +85,83 @@ export function DefinirSenha({
     }
   };
 
-  if (estado === "carregando" || estado === "erro") {
-    return <main data-design-operacional="" className="auth-operacional cooperativa-content financeiro-colorido grid min-h-screen place-items-center bg-background p-6"><section className="max-w-[380px] text-center text-[15px] text-ink-3">
-      {estado === "carregando" ? <p role="status">Verificando seu link… Aguarde antes de definir a senha.</p> : <><p ref={validacaoErroRef} tabIndex={-1} role="alert">Não foi possível verificar o link agora. Confira sua conexão e tente novamente.</p><Button className="mt-4" onClick={() => setTentativa((n) => n + 1)}>Tentar novamente</Button></>}
-    </section></main>;
-  }
-
-  if (estado === "invalido") {
-    return (
-      <main data-design-operacional="" className="auth-operacional cooperativa-content financeiro-colorido grid min-h-screen place-items-center bg-background p-6">
-        <div className="max-w-[380px] text-center text-[15px] text-ink-3">
-          <p ref={validacaoErroRef} tabIndex={-1} role="alert">Este link é inválido, expirou ou já foi utilizado.</p>
-          <a className="mt-4 inline-block font-semibold text-[color:var(--cafe)] hover:underline" href={modo === "senha" ? "/forgot-password" : "/signin"}>
-            {modo === "senha" ? "Solicitar nova recuperação" : "Voltar para entrar"}
-          </a>
-        </div>
-      </main>
-    );
-  }
+  const tituloFluxo = modo === "convite" ? "Criar sua senha" : "Redefinir senha";
 
   return (
-    <main data-design-operacional="" className="auth-operacional cooperativa-content financeiro-colorido grid min-h-screen place-items-center bg-background p-6">
-      <form
-        onSubmit={submeter}
-        className="flex w-full max-w-[380px] flex-col gap-2.5 rounded-[14px] border border-border bg-card px-[26px] py-7 shadow-[0_4px_20px_rgba(0,0,0,0.05)]"
-      >
-        <span className="auth-operacional-icone"><KeyRound size={29} aria-hidden/></span><h1 className="mb-1 text-[26px] font-semibold leading-[1.1] text-foreground">
-          {modo === "convite" ? "Criar sua senha" : "Redefinir senha"}
-        </h1>
-        {modo === "convite" && nome && (
-          <div className="mb-2 text-[13px] text-ink-3">Bem-vindo, {nome.split(" ")[0]}.</div>
-        )}
-        <Label htmlFor="ds-senha" className="mt-1 text-sm text-ink-3">
-          Nova senha
-        </Label>
-        <CampoSenha
-          id="ds-senha"
-          autoFocus
-          autoComplete="new-password"
-          maxLength={128}
-          required
-          disabled={enviando}
-          value={senha}
-          onChange={(e) => setSenha(e.target.value)}
-          className="rounded-[8px] bg-background text-[15px]"
-        />
-        <Label htmlFor="ds-senha2" className="mt-1 text-sm text-ink-3">
-          Repita a senha
-        </Label>
-        <CampoSenha
-          id="ds-senha2"
-          autoComplete="new-password"
-          maxLength={128}
-          required
-          disabled={enviando}
-          value={senha2}
-          onChange={(e) => setSenha2(e.target.value)}
-          className="rounded-[8px] bg-background text-[15px]"
-        />
-        {senha && senha.length < 8 && <div className="text-[12px] text-ink-3">Mínimo 8 caracteres.</div>}
-        {senha2 && senha !== senha2 && <div className="text-[12px] text-destructive">As senhas não coincidem.</div>}
-        {erro && <div ref={erroRef} tabIndex={-1} role="alert" className="text-[13px] text-destructive">{erro}</div>}
-        <Button
-          type="submit"
-          disabled={!podeEnviar}
-          className="mt-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90"
-        >
-          {enviando ? "Salvando…" : "Salvar e entrar"}
-        </Button>
-      </form>
-    </main>
+    <LayoutAutenticacao
+      titulo={estado === "invalido" ? "Link indisponível" : tituloFluxo}
+      retorno={<LinkAcesso destino="voltar" />}
+      descricao={estado === "valido" && modo === "convite" && nome ? `Bem-vindo, ${nome.split(" ")[0]}.` : undefined}
+    >
+      {estado === "carregando" && (
+        <div className="auth-estado">
+          <p role="status" className="auth-ajuda">Verificando seu link… Aguarde antes de definir a senha.</p>
+        </div>
+      )}
+      {estado === "erro" && (
+        <div className="auth-estado">
+          <p ref={validacaoErroRef} tabIndex={-1} role="alert" className="auth-erro">
+            Não foi possível verificar o link agora. Confira sua conexão e tente novamente.
+          </p>
+          <Button type="button" className="auth-acao" onClick={() => setTentativa((n) => n + 1)}>
+            Tentar novamente
+          </Button>
+        </div>
+      )}
+      {estado === "invalido" && (
+        <div className="auth-estado">
+          <p ref={validacaoErroRef} tabIndex={-1} role="alert" className="auth-erro">
+            Este link é inválido, expirou ou já foi utilizado.
+          </p>
+          {modo === "senha" && (
+            <a className="auth-acao" href="/forgot-password">Solicitar nova recuperação</a>
+          )}
+        </div>
+      )}
+      {estado === "valido" && (
+        <form onSubmit={submeter} className="auth-formulario">
+          <div className="auth-campo">
+            <Label htmlFor="ds-senha" className="auth-rotulo">Nova senha</Label>
+            <EntradaAutenticacao tipo="senha">
+              <CampoSenha
+                id="ds-senha"
+                autoFocus
+                autoComplete="new-password"
+                maxLength={128}
+                required
+                aria-describedby={senhaCurta ? "ds-senha-dica" : undefined}
+                disabled={enviando}
+                value={senha}
+                onChange={(e) => setSenha(e.target.value)}
+                className="auth-input"
+              />
+            </EntradaAutenticacao>
+            {senhaCurta && <p id="ds-senha-dica" className="auth-dica">Mínimo 8 caracteres.</p>}
+          </div>
+          <div className="auth-campo">
+            <Label htmlFor="ds-senha2" className="auth-rotulo">Repita a senha</Label>
+            <EntradaAutenticacao tipo="senha">
+              <CampoSenha
+                id="ds-senha2"
+                autoComplete="new-password"
+                maxLength={128}
+                required
+                aria-invalid={senhasDivergentes || undefined}
+                aria-describedby={senhasDivergentes ? "ds-senha2-erro" : undefined}
+                disabled={enviando}
+                value={senha2}
+                onChange={(e) => setSenha2(e.target.value)}
+                className="auth-input"
+              />
+            </EntradaAutenticacao>
+            {senhasDivergentes && <p id="ds-senha2-erro" className="auth-dica auth-dica-erro">As senhas não coincidem.</p>}
+          </div>
+          {erro && <div ref={erroRef} tabIndex={-1} role="alert" className="auth-erro">{erro}</div>}
+          <Button type="submit" disabled={!podeEnviar} className="auth-acao">
+            {enviando ? "Salvando…" : "Salvar e entrar"}
+          </Button>
+        </form>
+      )}
+    </LayoutAutenticacao>
   );
 }

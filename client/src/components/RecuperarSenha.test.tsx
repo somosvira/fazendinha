@@ -17,10 +17,14 @@ describe("RecuperarSenha", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<RecuperarSenha />);
 
+    const marca = screen.getByRole("img", { name: "Terrano" });
+    expect(screen.getByRole("heading", { name: "Recuperar senha" })).not.toBeNull();
     fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "CONTA.FIXTURE@example.test" } });
     fireEvent.click(screen.getByRole("button", { name: "Enviar link de recuperação" }));
 
-    expect(await screen.findByText(/resposta neutra/)).not.toBeNull();
+    expect(await screen.findByText(/resposta neutra/)).toBe(document.activeElement);
+    expect(screen.getByRole("heading", { name: "Confira seu e-mail" })).not.toBeNull();
+    expect(screen.getByRole("img", { name: "Terrano" })).toBe(marca);
     expect(fetchMock).toHaveBeenCalledWith("/api/auth/forgot-password", expect.objectContaining({
       method: "POST",
       body: JSON.stringify({ email: "conta.fixture@example.test" }),
