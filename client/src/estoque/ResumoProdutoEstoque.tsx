@@ -84,27 +84,22 @@ export function ResumoProdutoEstoque({ produto, unidade, tituloSaldo, escopo, re
           {reposicao ? <span className="ml-auto"><Pill tone={reposicao.situacao === "proximo" ? "amber" : "red"}>{reposicao.rotulo}</Pill></span>
             : produto.controlePorCaixa && produto.temMovimentacao && limites.minimoEstoque != null && <span className="ml-auto"><Pill tone="green">Acima do mínimo</Pill></span>}
         </div>
-        {caixas == null ? <dl className="estoque-ficha-resumo">
-          <div data-ancora="saldo">
+        <dl className={caixas == null ? "estoque-ficha-resumo" : "estoque-ficha-resumo estoque-ficha-resumo-caixas"}>
+          {caixas == null ? <div data-ancora="saldo">
             <dt>Disponível</dt>
             <dd>
               <span className="estoque-ficha-saldo tabular-nums">{quantidadeNaUnidade(saldo)}</span>
               <EquivalenciaSaldo saldo={saldo} embalagem={embalagem} className="produto-ficha-equivalencia" tamanhoIcone={16} />
             </dd>
-          </div>
-          {dadosSaldo}
-        </dl> : <div className="estoque-ficha-resumo estoque-ficha-resumo-caixas">
-          <div className="produto-ficha-disponivel" data-ancora="saldo">
-            <span className="text-sm text-muted-foreground">Caixas disponíveis
+          </div> : <div data-ancora="saldo">
+            <dt>Caixas disponíveis
               {!semAbertura && fatorCaixa && produto.unidade !== "CX" && <AjudaCampo rotulo="Detalhes das caixas disponíveis"
                 texto={`Saldo de ${quantidadeNaUnidade(saldo)}. Cada caixa contém ${quantidadeNaUnidade(fatorCaixa)}.`} />}
-            </span>
-            {semAbertura ? <p className="mt-1 font-semibold">Sem saldo inicial</p> : <p className="estoque-ficha-saldo tabular-nums">{rotuloCaixas(caixas)}</p>}
-          </div>
-          <dl className="estoque-ficha-dados">
-            {dadosSaldo}
-          </dl>
-        </div>}
+            </dt>
+            <dd className="estoque-ficha-saldo">{semAbertura ? "Sem saldo inicial" : rotuloCaixas(caixas)}</dd>
+          </div>}
+          {dadosSaldo}
+        </dl>
         {!produto.servico && <div className="produto-ficha-consumo" aria-label="Consumo recente">
           <span className="produto-ficha-consumo-icone"><ArrowUpFromLine aria-hidden="true" /></span>
           <div className="produto-ficha-consumo-saida">

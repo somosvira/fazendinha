@@ -365,7 +365,7 @@ it.each([
 });
 
 
-it("recarrega o saldo compartilhado entre retirada por caixa e baixa manual na mesma ficha", async () => {
+it("oferece apenas retirada por caixa e atualiza o saldo e o histórico", async () => {
   vi.mocked(getUsuario).mockReturnValue(operadorEstoque);
   vi.mocked(obterConfiguracaoEstoque).mockResolvedValue({ modo: "UNICO", versao: "1", impedimentos: [] });
   const centro = { id: "producao", nome: "Produção leiteira", ativo: true } as Awaited<ReturnType<typeof listarCentrosCusto>>[number];
@@ -387,12 +387,6 @@ it("recarrega o saldo compartilhado entre retirada por caixa e baixa manual na m
     movimentos.unshift({ ...dadosSaida, id: "retirada", seq: 2, origem: "RETIRADA_CAIXA", retiradaCaixa: { quantidadeCaixas: 2, fatorCaixa: "100", saldoAnterior: "800", saldo } });
     return { movimentoId: "retirada", quantidadeCaixas: 2, quantidadeEstoque: "200", saldoAnterior: "800", saldo };
   });
-  vi.mocked(registrarBaixaEstoque).mockImplementationOnce(async () => {
-    saldo = "550";
-    movimentos.unshift({ ...dadosSaida, id: "baixa", seq: 3, origem: "CONSUMO_INTERNO", quantidade: 50 });
-    return { id: "baixa", quantidade: "50", saldoApos: saldo };
-  });
-
   render(<ProdutoEstoqueDetalhe produtoId="p" />);
   fireEvent.click(await screen.findByRole("button", { name: "Registrar retirada" }));
   const retirada = within(await screen.findByRole("dialog", { name: "Registrar retirada" }));
@@ -400,15 +394,7 @@ it("recarrega o saldo compartilhado entre retirada por caixa e baixa manual na m
   fireEvent.click(retirada.getByRole("button", { name: "Confirmar retirada" }));
   expect(await screen.findByText("−2 caixas")).toBeTruthy();
 
-  fireEvent.click(await screen.findByRole("button", { name: "Dar baixa" }));
-  const baixa = within(await screen.findByRole("dialog", { name: "Dar baixa" }));
-  fireEvent.change(baixa.getByRole("spinbutton", { name: /Quantidade/ }), { target: { value: "50" } });
-  fireEvent.change(baixa.getByLabelText("Justificativa"), { target: { value: "Consumo avulso na ordenha" } });
-  await waitFor(() => expect(baixa.getByRole("status", { name: "Saldo da fazenda após a baixa" }).textContent).toBe("600 un → 550 un"));
-  fireEvent.click(baixa.getByRole("button", { name: "Confirmar baixa" }));
-  expect(await screen.findByText("−50 un")).toBeTruthy();
-  expect(screen.getByText("−2 caixas")).toBeTruthy();
-  expect(document.querySelector(".estoque-ficha-saldo")?.textContent).toBe("5 caixas");
+  expect(screen.queryByRole("button", { name: "Dar baixa" })).toBeNull();
+  expect(document.querySelector(".estoque-ficha-saldo")?.textContent).toBe("6 caixas");
   expect(registrarRetiradaCaixas).toHaveBeenCalledTimes(1);
-  expect(registrarBaixaEstoque).toHaveBeenCalledWith(expect.objectContaining({ unidadeInformada: "BASE", quantidade: "50" }));
 });

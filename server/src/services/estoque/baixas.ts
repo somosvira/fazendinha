@@ -80,6 +80,10 @@ export async function registrarBaixaManual(input: BaixaManualInput, autor: Autor
       if (!produto) throw new EstoqueError("NAO_ENCONTRADO", "Produto ativo não encontrado", "produtoId");
       if (produto.servico || produto.sucessorEmbalagem) throw new EstoqueError("VALIDACAO", "Selecione um produto ativo com controle de estoque físico", "produtoId");
 
+      if (produto.controlePorCaixa && input.tipo === "CONSUMO_INTERNO") {
+        throw new EstoqueError("VALIDACAO", "Use Registrar retirada na ficha do produto para retirar caixas.", "produtoId");
+      }
+
       const centro = input.centroCustoId == null ? null : await tx.centroCusto.findFirst({
         where: { id: input.centroCustoId, ativo: true }, select: { id: true, nome: true },
       });

@@ -35,6 +35,12 @@ beforeEach(() => {
 });
 
 describe("registrarBaixaManual", () => {
+  it("impede consumo manual de produto controlado por caixa", async () => {
+    tx.produto.findFirst.mockResolvedValueOnce({ ...produto, controlePorCaixa: true });
+    await expect(registrarBaixaManual(dados, autor)).rejects.toMatchObject({ code: "VALIDACAO", campo: "produtoId" });
+    expect(tx.movimentoEstoque.create).not.toHaveBeenCalled();
+  });
+
   it("consulta o período do sítio e da data do fato e recusa mês fechado antes de criar movimento", async () => {
     await expect(registrarBaixaManual(dados, autor)).rejects.toMatchObject({ code: "PERIODO_FECHADO" });
     expect(tx.periodoFinanceiro.findUnique).toHaveBeenCalledWith({ where: { propriedadeId_ano_mes: { propriedadeId, mes: 1, ano: 2026 } } });

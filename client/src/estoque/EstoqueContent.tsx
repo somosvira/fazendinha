@@ -305,6 +305,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
       { chave: "medio", titulo: "Custo médio", alinhamento: "direita" as const, celula: (s: SaldoDTO) => s.custoMedio != null ? fmtMoneyExact(s.custoMedio) : "—" },
     ] : []),
     ...(podeDarBaixa ? [{ chave: "acoes", titulo: "Ações", acoes: true, alinhamento: "direita" as const, celula: (s: SaldoDTO) => {
+      if (s.controlePorCaixa) return null;
       if (s.saldo <= 0 && !s.porSitio?.some(sitio => sitio.saldo > 0)) return null;
       return <DropdownMenu>
         <DropdownMenuTrigger asChild>

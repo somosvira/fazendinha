@@ -32,7 +32,7 @@ Uma aplicação não deve ser acompanhada de uma saída manual extra. Sua confir
 
 ### Dar baixa em um produto
 
-Na lista de estoque, abra as ações do produto e escolha **Dar baixa**. A ficha do produto oferece a mesma ação.
+Para produtos sem controle por caixa, na lista de estoque, abra as ações do produto e escolha **Dar baixa**. A ficha do produto oferece a mesma ação.
 
 1. Escolha **Consumo interno** para material utilizado pela fazenda ou **Perda** para material vencido, avariado ou extraviado. No consumo, confira o centro de custo. Na perda, indique o motivo.
 2. Informe a data e a quantidade. Para um produto com embalagem cadastrada, escolha entre embalagens inteiras e a unidade do estoque. Por exemplo, um frasco de 1 L retira 1.000 mL.
@@ -59,7 +59,7 @@ No cadastro do produto, ative **Controlar por caixa** para o material que a equi
 
 Na ficha, abra **Registrar retirada** ao pegar as caixas. Informe quantas saíram, confira o saldo previsto e confirme. Com 800 luvas em caixas de 100, a retirada de duas caixas deixa seis caixas disponíveis e registra a saída de 200 unidades nas movimentações. O registro é feito no momento da retirada. As pessoas podem usar as luvas daquela caixa durante o trabalho sem lançar cada uso.
 
-Use **Dar baixa** para registrar consumo interno ou perda com justificativa, inclusive de unidades avulsas da reserva. Os dois comandos descontam do mesmo saldo. Se duas caixas já saíram da reserva por **Registrar retirada**, o uso posterior das unidades dessas caixas já está coberto por aquela saída.
+Para produtos controlados por caixa, **Registrar retirada** é a única ação de consumo manual. Para registrar avaria ou outra perda da reserva, use **Estoque → Movimentar estoque → Registrar perda**.
 
 O primeiro abastecimento vem de uma entrada ou do inventário inicial. Se o produto tiver controle de partidas, confira os lotes usados na retirada. No estoque único, o sítio responsável identifica onde ocorreu o movimento e o saldo representa a reserva de toda a fazenda.
 

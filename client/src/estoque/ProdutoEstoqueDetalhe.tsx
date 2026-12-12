@@ -163,7 +163,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
     ? Number(produto?.saldo) > 0
     : produto?.porSitio?.some(sitio => sitio.saldo > 0);
   const podeDarBaixa = !!configuracaoEstoque && !!produto && produto.ativo !== false && !produto.servico && !produto.sucessorEmbalagem
-    && saldoDisponivel && podeDarBaixaEstoque();
+    && !produto.controlePorCaixa && saldoDisponivel && podeDarBaixaEstoque();
   const recarregar = () => setRevisao(atual => atual + 1);
 
   const colunasLotes: ColunaTabela<LoteProdutoDTO>[] = [
@@ -189,7 +189,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
           navegarPara(`/financeiro/operacoes/nova?${params}`);
         }}><ClipboardList size={16} aria-hidden />Registrar inventário inicial</Button>}
       <div className="produto-ficha-acoes-cadastro">
-        {podeDarBaixa && <Button secondary={!!podeOperarCaixas} disabled={carregando} onClick={() => setDandoBaixa(true)}><PackageMinus size={16} aria-hidden="true" />Dar baixa</Button>}
+        {podeDarBaixa && <Button disabled={carregando} onClick={() => setDandoBaixa(true)}><PackageMinus size={16} aria-hidden="true" />Dar baixa</Button>}
         {podeAjustar && <Button secondary onClick={() => { if (sitioId) onSelecionarSitio?.(sitioId); abrirAjusteEstoque(produto.id); }}><SlidersHorizontal size={16} />Ajustar quantidade</Button>}
         <Button secondary disabled={salvando} onClick={() => { void abrirEdicao(); }}><Pencil size={16} />{podeEditar ? "Editar produto" : "Consultar cadastro"}</Button>
       </div>

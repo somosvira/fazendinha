@@ -487,33 +487,35 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
               {erros.rastrearPartidas && <p id="produto-rastrear-erro" role="alert" className="text-sm text-destructive">{erros.rastrearPartidas}</p>}
             </section>}
         </div>}
-        <MultiSelect
-          label="Centros de custo"
-          rotuloFormulario
-          placeholder="Nenhum centro de custo"
-          searchPlaceholder="Buscar centro de custo…"
-          emptyText="Nenhum centro de custo cadastrado."
-          ajuda="Onde este produto costuma ser usado. Com um só centro, as operações e as baixas de estoque o preenchem sozinhas."
-          error={erros.centroCustoIds}
-          contentClassName="z-[1200]"
-          disabled={somenteLeitura}
-          options={opcoesCentros}
-          value={centroCustoIds}
-          onValueChange={v => { setCentroCustoIds(v); limparErro("centroCustoIds"); }}
-        />
-        <MultiSelect
-          label="Fornecedores do produto"
-          rotuloFormulario
-          placeholder="Nenhum fornecedor"
-          searchPlaceholder="Buscar fornecedor…"
-          emptyText="Nenhum parceiro com papel de fornecedor."
-          error={erros.fornecedorIds}
-          contentClassName="z-[1200]"
-          disabled={somenteLeitura}
-          options={opcoesFornecedores}
-          value={fornecedorIds}
-          onValueChange={v => { setFornecedorIds(v); limparErro("fornecedorIds"); }}
-        />
+        <div className="grid min-w-0 gap-4 sm:col-span-2 sm:grid-cols-2 sm:gap-y-0 sm:[&>div]:row-span-3 sm:[&>div]:grid sm:[&>div]:grid-rows-subgrid">
+          <MultiSelect
+            label="Centros de custo"
+            rotuloFormulario
+            placeholder="Nenhum centro de custo"
+            searchPlaceholder="Buscar centro de custo…"
+            emptyText="Nenhum centro de custo cadastrado."
+            ajuda="Onde este produto costuma ser usado. Com um só centro, as operações e as baixas de estoque o preenchem sozinhas."
+            error={erros.centroCustoIds}
+            contentClassName="z-[1200]"
+            disabled={somenteLeitura}
+            options={opcoesCentros}
+            value={centroCustoIds}
+            onValueChange={v => { setCentroCustoIds(v); limparErro("centroCustoIds"); }}
+          />
+          <MultiSelect
+            label="Fornecedores do produto"
+            rotuloFormulario
+            placeholder="Nenhum fornecedor"
+            searchPlaceholder="Buscar fornecedor…"
+            emptyText="Nenhum parceiro com papel de fornecedor."
+            error={erros.fornecedorIds}
+            contentClassName="z-[1200]"
+            disabled={somenteLeitura}
+            options={opcoesFornecedores}
+            value={fornecedorIds}
+            onValueChange={v => { setFornecedorIds(v); limparErro("fornecedorIds"); }}
+          />
+        </div>
       </section>
       </fieldset>
     </form>

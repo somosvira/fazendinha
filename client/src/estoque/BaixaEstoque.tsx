@@ -127,7 +127,8 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
     : unidadeInformada === EMBALAGEM && embalagem ? quantidadeEstoqueEmbalagem(quantidade, embalagem) : quantidadeDigitada;
   const conversao = unidadeInformada === EMBALAGEM && embalagem ? descreverConversaoEmbalagem(quantidade, embalagem, quantidadeBase) : null;
   const disponivel = contextoAtual ? Number(contextoAtual.produto.saldo) : null;
-  const produtoBloqueado = !!contextoAtual?.produto && (contextoAtual.produto.ativo === false || contextoAtual.produto.servico || !!contextoAtual.produto.sucessorEmbalagem);
+  const consumoPorCaixa = contextoAtual?.produto.controlePorCaixa && tipo === "CONSUMO_INTERNO";
+  const produtoBloqueado = consumoPorCaixa || !!contextoAtual?.produto && (contextoAtual.produto.ativo === false || contextoAtual.produto.servico || !!contextoAtual.produto.sucessorEmbalagem);
   const saldoInsuficiente = quantidadeBase != null && disponivel != null && quantidadeBase > disponivel;
   const formatarSaldo = (valor: number | string) => `${formatarQuantidade(valor)} ${unidade}`;
   const perda = tipo === "PERDA";
@@ -300,7 +301,7 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
         if (evento.target instanceof HTMLInputElement && evento.target.id === "baixa-data") setDataDigitada(evento.target.value);
       }}>
       <fieldset disabled={salvando} className="grid gap-4">
-        <ErrorBox erro={erroGravacao ?? erroConsulta ?? (produtoBloqueado ? "Este produto não está disponível para baixa." : null)} />
+        <ErrorBox erro={erroGravacao ?? erroConsulta ?? (consumoPorCaixa ? "Use Registrar retirada na ficha do produto para retirar caixas." : produtoBloqueado ? "Este produto não está disponível para baixa." : null)} />
         {avisoAtualizacao && <p role="status" className="rounded-lg bg-muted p-3 text-sm">{avisoAtualizacao}</p>}
         {erroConsulta && <Button secondary className="justify-self-start" onClick={() => setRevisao(atual => atual + 1)}>Tentar novamente</Button>}
         {!produtoInicial && <CampoFormulario id="baixa-produto" rotulo="Produto" obrigatorio erro={erros.produto}>{props =>
@@ -317,7 +318,7 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
               if (valor !== "CONSUMO_INTERNO" && valor !== "PERDA") return;
               setTipo(valor); limparLotes(); limparErro("motivoPerda"); limparErro("centroCustoId");
             }}>
-            <ToggleGroupItem value="CONSUMO_INTERNO">Consumo interno</ToggleGroupItem>
+            <ToggleGroupItem disabled={!!contextoAtual?.produto.controlePorCaixa} value="CONSUMO_INTERNO">Consumo interno</ToggleGroupItem>
             <ToggleGroupItem value="PERDA">Perda</ToggleGroupItem>
           </ToggleGroup>
         </div>

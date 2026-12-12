@@ -101,30 +101,4 @@
   }
 
   .estoque-ficha-saldo-titulo > .h2 { overflow-wrap: anywhere; }
-
-  .produto-ficha.estoque-content .estoque-ficha-resumo-caixas .estoque-ficha-saldo {
-    font-size: 1.75rem;
-    line-height: 1.2;
-  }
-
-  .produto-ficha.estoque-content .estoque-ficha-resumo-caixas .estoque-ficha-dados {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: .25rem .75rem;
-  }
-
-  .produto-ficha.estoque-content .estoque-ficha-resumo-caixas .estoque-ficha-dados > div {
-    display: grid;
-    grid-column: auto;
-    grid-row: span 2;
-    grid-template-rows: subgrid;
-    align-items: start;
-  }
-
-  .produto-ficha.estoque-content .estoque-ficha-resumo-caixas .estoque-ficha-dados dd {
-    margin: 0;
-    font-size: 1rem;
-    font-weight: 600;
-  }
-
-  .produto-ficha.estoque-content .estoque-ficha-resumo-caixas .estoque-ficha-dados > div + div + div { margin-top: .5rem; }
 }
