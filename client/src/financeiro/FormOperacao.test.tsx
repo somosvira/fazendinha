@@ -1488,6 +1488,21 @@ describe("tipo Ajuste de estoque", () => {
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/financeiro/operacoes"))).toBe(false);
   });
 
+  it("converte a contagem de embalagens apenas uma vez para a medida do ajuste", async () => {
+    const saco = { ...saldo(2.125)[0], unidadePrincipal: "EMBALAGEM", fatorCaixa: "2", rotuloEmbalagem: "Saco" };
+    const { fetchMock, onSalvo } = abrir({ saldos: [[saco]] });
+    await escolherProduto();
+    expect(screen.getByLabelText("Saldo atual").textContent).toBe("1 saco + 125 g");
+    await alterarControle(screen.getByLabelText("Quantidade contada"), { target: { value: "2" } });
+    expect(screen.getByRole("status", { name: "Diferença do ajuste" }).textContent).toContain("+1,875 kg");
+    await alterarControle(screen.getByLabelText("Justificativa do ajuste"), { target: { value: "Contagem de sacos" } });
+    fireEvent.click(confirmar());
+    await waitFor(() => expect(onSalvo).toHaveBeenCalled());
+    const chamadas = chamadasAjuste(fetchMock);
+    expect(chamadas).toHaveLength(1);
+    expect(JSON.parse(String(chamadas[0][1].body))).toMatchObject({ quantidadeContada: 4, saldoEsperado: 2.125 });
+  });
+
   it("justificativa com menos de 5 caracteres bloqueia o envio e destaca o campo", async () => {
     const { fetchMock, onSalvo } = abrir();
     await escolherProduto();

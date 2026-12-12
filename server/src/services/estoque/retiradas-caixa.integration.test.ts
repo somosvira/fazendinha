@@ -15,11 +15,11 @@ const produtos: string[] = [];
 const sitios: number[] = [];
 const autores: number[] = [];
 
-async function prepararSaldo(quantidadeEstoque: string, custo: string, valor: string) {
+async function prepararSaldo(quantidadeEstoque: string, custo: string, valor: string, unidade: "UN" | "ML" = "UN") {
   exigirBancoIntegracaoPecuaria();
   const produto = await prisma.produto.create({ data: {
-    nome: `Retirada por caixa ${randomUUID()}`, unidade: "UN", controlePorCaixa: true,
-    conteudoEmbalagem: 100, unidadeConteudoEmbalagem: "UN", rotuloEmbalagem: "Caixa",
+    nome: `Retirada por caixa ${randomUUID()}`, unidade, controlePorCaixa: true,
+    conteudoEmbalagem: 100, unidadeConteudoEmbalagem: unidade, rotuloEmbalagem: "Caixa",
   } });
   produtos.push(produto.id);
   const sitio = await prisma.propriedade.create({ data: { nome: `Sítio retirada ${randomUUID()}` } });
@@ -60,7 +60,9 @@ comBanco("retirada por caixa no razão", () => {
     await prisma.produto.update({ where: { id: comando.produtoId }, data: { conteudoEmbalagem: 50 } });
     await expect(registrarRetiradaCaixa(comando, null)).resolves.toEqual(a);
     const { itens } = await listarMovimentos({ movimentoId: movimento.id, propriedadeId: comando.propriedadeId });
-    expect(itens[0].retiradaCaixa).toEqual({ quantidadeCaixas: 1, fatorCaixa: "100", saldoAnterior: "250.5", saldo: "150.5" });
+    expect(itens[0].retiradaCaixa).toEqual({
+      quantidadeCaixas: 1, quantidadeBase: null, fatorCaixa: "100", rotuloEmbalagem: "Caixa", saldoAnterior: "250.5", saldo: "150.5",
+    });
   });
 
   it("serializa chaves diferentes quando sobra somente uma caixa e não deixa gravações parciais", async () => {
@@ -104,6 +106,33 @@ comBanco("retirada por caixa no razão", () => {
     await estornarBaixaManual(baixa.id, "Recontagem confirmou material intacto", comando.propriedadeId, autor.id);
     const ultima = await registrarRetiradaCaixa({ ...comando, quantidadeCaixas: 6, chaveIdempotencia: randomUUID() }, autor.id);
     expect(ultima).toMatchObject({ saldoAnterior: "600", saldo: "0" });
+  });
+
+  it("reverte uma retirada na unidade de estoque sem perder o recibo ou a valorização original", async () => {
+    const comando = await prepararSaldo("100", "2", "200", "ML");
+    const autor = await prisma.usuario.create({
+      data: { nome: "Operador da fixture", email: `${randomUUID()}@teste.invalid`, papel: "OPERADOR", abas: [], flags: ["lancar"] },
+      select: { id: true },
+    });
+    autores.push(autor.id);
+    await prisma.produto.update({ where: { id: comando.produtoId }, data: { permiteFracionamento: true } });
+    const pedido = { ...comando, quantidadeCaixas: undefined, quantidadeBase: "25.125" };
+    const retirada = await registrarRetiradaCaixa(pedido, autor.id);
+    const motivo = "Lançamento duplicado na retirada";
+    const [estorno, repetido] = await Promise.all([
+      estornarBaixaManual(retirada.movimentoId, motivo, comando.propriedadeId, autor.id),
+      estornarBaixaManual(retirada.movimentoId, motivo, comando.propriedadeId, autor.id),
+    ]);
+    expect(repetido).toEqual(estorno);
+    const { itens } = await listarMovimentos({ produtoId: comando.produtoId, propriedadeId: comando.propriedadeId });
+    expect(itens).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: retirada.movimentoId, status: "REVERTIDO", estorno, valorTotal: 50.25,
+        retiradaCaixa: { quantidadeCaixas: null, quantidadeBase: "25.125", fatorCaixa: "100", rotuloEmbalagem: "Caixa",
+          saldoAnterior: "100", saldo: "74.875" } }),
+      expect.objectContaining({ id: estorno.id, tipo: "ENTRADA", quantidade: 25.125, valorTotal: 50.25, reversaoDeId: retirada.movimentoId }),
+    ]));
+    await expect(registrarRetiradaCaixa(pedido, autor.id)).resolves.toEqual(retirada);
+    await expect(registrarRetiradaCaixa({ ...comando, chaveIdempotencia: randomUUID() }, autor.id)).resolves.toMatchObject({ saldo: "0" });
   });
 
   it("rejeita uma saída com origem de retirada por caixa e sem recibo conciliado", async () => {

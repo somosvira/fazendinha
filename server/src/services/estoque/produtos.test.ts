@@ -87,14 +87,61 @@ describe("cadastro de produtos (estoque)", () => {
     const embalagem = await criarProduto(input({ unidade: "UN", controlePorCaixa: true, conteudoEmbalagem: "100", unidadeConteudoEmbalagem: "UN", rotuloEmbalagem: "Caixa" }), 9);
     expect(embalagem).toMatchObject({ controlePorCaixa: true, fatorCaixa: "100", avisoReposicao: null });
   });
-  it("exige embalagem de caixa estruturada e valida faixa de aviso no cadastro e na edição", async () => {
+  it("exige embalagem conferida e valida faixa de aviso no cadastro e na edição", async () => {
     await expect(criarProduto(input({ controlePorCaixa: true, apresentacao: "Caixa de 5 KG" }), 9)).rejects.toMatchObject({ campo: "controlePorCaixa" });
-    await expect(criarProduto(input({ controlePorCaixa: true, conteudoEmbalagem: "5", unidadeConteudoEmbalagem: "KG", rotuloEmbalagem: "Saco" }), 9)).rejects.toMatchObject({ campo: "controlePorCaixa" });
+    await expect(criarProduto(input({ controlePorCaixa: true, apresentacao: "Saco de 5 KG" }), 9)).rejects.toMatchObject({ campo: "controlePorCaixa" });
     await expect(criarProduto(input({ minimoEstoque: 2, avisoReposicao: 1 }), 9)).rejects.toMatchObject({ campo: "avisoReposicao" });
     mocks.produtoFindUnique.mockResolvedValue({ ...base, avisoReposicao: new Prisma.Decimal(5), fornecedores: [], centrosCusto: [] });
     await expect(atualizarProduto(uid(1), { minimoEstoque: 6 }, 9)).rejects.toMatchObject({ campo: "avisoReposicao" });
     expect(mocks.produtoCreate).not.toHaveBeenCalled();
     expect(mocks.produtoUpdate).not.toHaveBeenCalled();
+  });
+  it("permite controlar e fracionar uma embalagem estruturada conferida", async () => {
+    const resultado = await criarProduto(input({
+      unidade: "ML", controlePorCaixa: true, unidadePrincipal: "BASE", permiteFracionamento: true,
+      conteudoEmbalagem: "500", unidadeConteudoEmbalagem: "ML", rotuloEmbalagem: "Frasco",
+    }), 9);
+    expect(resultado).toMatchObject({
+      unidade: "ML", controlePorCaixa: true, unidadePrincipal: "BASE", permiteFracionamento: true,
+      fatorCaixa: "500", rotuloRetirada: "Frasco", unidadeContagem: null,
+    });
+  });
+  it("conta frascos com unidade de estoque UN e fator um, sem presumir o conteúdo", async () => {
+    const resultado = await criarProduto(input({
+      unidade: "UN", controlePorCaixa: true, unidadePrincipal: "EMBALAGEM", unidadeContagem: "Frasco",
+    }), 9);
+    expect(resultado).toMatchObject({
+      unidade: "UN", unidadePrincipal: "EMBALAGEM", permiteFracionamento: false,
+      fatorCaixa: "1", rotuloRetirada: "Frasco", unidadeContagem: "Frasco", embalagem: null,
+    });
+  });
+  it("não permite conteúdo de uma unidade e meia em uma embalagem contada por peças", async () => {
+    await expect(criarProduto(input({
+      unidade: "UN", controlePorCaixa: true, conteudoEmbalagem: "1.5", unidadeConteudoEmbalagem: "UN",
+    }), 9)).rejects.toMatchObject({ campo: "conteudoEmbalagem" });
+    expect(mocks.produtoCreate).not.toHaveBeenCalled();
+  });
+  it("recusa fracionamento sem conteúdo conferido e denominação de contagem com conteúdo", async () => {
+    await expect(criarProduto(input({
+      unidade: "UN", controlePorCaixa: true, unidadeContagem: "Frasco", permiteFracionamento: true,
+    }), 9)).rejects.toMatchObject({ campo: "permiteFracionamento" });
+    await expect(criarProduto(input({
+      unidade: "UN", controlePorCaixa: true, unidadeContagem: "Frasco", conteudoEmbalagem: "12", unidadeConteudoEmbalagem: "UN",
+    }), 9)).rejects.toMatchObject({ campo: "unidadeContagem" });
+    expect(mocks.produtoCreate).not.toHaveBeenCalled();
+  });
+  it("aceita desativação pelo cliente anterior e desliga o fracionamento", async () => {
+    const anterior = {
+      ...base, controlePorCaixa: true, unidadePrincipal: "EMBALAGEM", permiteFracionamento: true,
+      conteudoEmbalagem: new Prisma.Decimal(5), unidadeConteudoEmbalagem: "KG", rotuloEmbalagem: "Saco",
+      fornecedores: [], centrosCusto: [],
+    };
+    mocks.produtoFindUnique.mockResolvedValue(anterior);
+    mocks.produtoUpdate.mockImplementation(async ({ data }) => ({ ...anterior, ...data }));
+    const resultado = await atualizarProduto(uid(1), { controlePorCaixa: false }, 9);
+    expect(resultado).toMatchObject({
+      controlePorCaixa: false, unidadePrincipal: "BASE", permiteFracionamento: false, fatorCaixa: "5",
+    });
   });
   it("recusa cadastro estruturado incompleto ou incompatível com a unidade de estoque", async () => {
     await expect(criarProduto(input({ conteudoEmbalagem: "500" }), 9)).rejects.toMatchObject({ campo: "unidadeConteudoEmbalagem" });

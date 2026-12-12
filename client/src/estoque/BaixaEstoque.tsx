@@ -301,7 +301,7 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
         if (evento.target instanceof HTMLInputElement && evento.target.id === "baixa-data") setDataDigitada(evento.target.value);
       }}>
       <fieldset disabled={salvando} className="grid gap-4">
-        <ErrorBox erro={erroGravacao ?? erroConsulta ?? (consumoPorCaixa ? "Use Registrar retirada na ficha do produto para retirar caixas." : produtoBloqueado ? "Este produto não está disponível para baixa." : null)} />
+        <ErrorBox erro={erroGravacao ?? erroConsulta ?? (consumoPorCaixa ? "Use Registrar retirada na ficha do produto para registrar o consumo." : produtoBloqueado ? "Este produto não está disponível para baixa." : null)} />
         {avisoAtualizacao && <p role="status" className="rounded-lg bg-muted p-3 text-sm">{avisoAtualizacao}</p>}
         {erroConsulta && <Button secondary className="justify-self-start" onClick={() => setRevisao(atual => atual + 1)}>Tentar novamente</Button>}
         {!produtoInicial && <CampoFormulario id="baixa-produto" rotulo="Produto" obrigatorio erro={erros.produto}>{props =>

@@ -1,7 +1,7 @@
 import type { MotivoPerdaEstoque, MovimentoDTO, OrigemMovimento } from "./api";
 
 export const ROTULO_ORIGEM: Record<OrigemMovimento, string> = {
-  RETIRADA_CAIXA: "Retirada por caixa",
+  RETIRADA_CAIXA: "Retirada",
   RECLASSIFICACAO_EMBALAGEM: "Reclassificação de embalagem",
   COMPRA: "Compra", CONSUMO_DIRETO: "Consumo direto", CONSUMO_INTERNO: "Consumo interno", TRANSFERENCIA: "Transferência", PRODUCAO: "Produção própria", DEVOLUCAO: "Devolução",
   BONIFICACAO: "Bonificação", INVENTARIO_INICIAL: "Inventário inicial", PERDA: "Perda",

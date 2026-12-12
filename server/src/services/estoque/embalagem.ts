@@ -43,6 +43,13 @@ type FonteProduto = {
   servico?: boolean;
 };
 
+type ControleEmbalagem = {
+  controlePorCaixa?: boolean;
+  unidadePrincipal?: string | null;
+  permiteFracionamento?: boolean;
+  unidadeContagem?: string | null;
+};
+
 function quantidadeRepresentavel(valor: Prisma.Decimal) {
   return valor.gt(0) && valor.decimalPlaces() <= 3 && valor.lte(MAX_QUANTIDADE_ESTOQUE);
 }
@@ -95,16 +102,44 @@ export function resolverEmbalagemProduto(produto: FonteProduto) {
   return { ...apresentacao, conteudoEstoque, unidadeEstoque: produto.unidade };
 }
 
-/** Uma caixa na unidade de estoque ou uma embalagem de caixa conferida no cadastro. */
-export function resolverFatorCaixa(produto: FonteProduto): Prisma.Decimal | null {
+export function resolverUnidadePrincipal(produto: ControleEmbalagem) {
+  if (produto.unidadePrincipal === "BASE" || produto.unidadePrincipal === "EMBALAGEM") return produto.unidadePrincipal;
+  return produto.controlePorCaixa ? "EMBALAGEM" : "BASE";
+}
+
+export function unidadeAceitaContagem(unidade: UnidadeMedida) {
+  return unidade === "UN" || unidade === "CX" || unidade === "SC";
+}
+
+export function resolverEmbalagemRetirada(produto: FonteProduto & ControleEmbalagem) {
   if (produto.servico) return null;
-  if (produto.unidade === "CX") return new Prisma.Decimal(1);
+  const rotuloNativo = produto.unidade === "CX" ? "Caixa" : produto.unidade === "SC" ? "Saco" : null;
+  const rotuloContagem = unidadeAceitaContagem(produto.unidade) ? produto.unidadeContagem?.trim() : null;
+  // A contagem legada por caixa sempre usou fator um quando a unidade já era CX.
+  if (rotuloContagem || (produto.unidade === "CX" && produto.unidadePrincipal == null)) {
+    return { fator: new Prisma.Decimal(1), rotulo: rotuloContagem || "Caixa", somenteEmbalagem: true };
+  }
 
   const propria = produto.conteudoEmbalagem != null && produto.unidadeConteudoEmbalagem != null;
   const catalogoEstruturado = produto.apresentacao == null && produto.produtoCatalogo?.conteudoEmbalagem != null;
-  if (!propria && !catalogoEstruturado) return null;
-  const embalagem = resolverEmbalagemProduto(produto);
-  return embalagem && /^(caixa|cx)$/i.test(embalagem.rotulo?.trim() ?? "") ? embalagem.conteudoEstoque : null;
+  if (propria || catalogoEstruturado) {
+    const embalagem = resolverEmbalagemProduto(produto);
+    return embalagem ? { fator: embalagem.conteudoEstoque, rotulo: embalagem.rotulo?.trim() || "Embalagem", somenteEmbalagem: false } : null;
+  }
+
+  return rotuloNativo ? { fator: new Prisma.Decimal(1), rotulo: rotuloNativo, somenteEmbalagem: true } : null;
+}
+
+export function controleEmbalagemDTO(produto: FonteProduto & ControleEmbalagem) {
+  const embalagem = resolverEmbalagemRetirada(produto);
+  return {
+    controlePorCaixa: produto.controlePorCaixa === true,
+    unidadePrincipal: resolverUnidadePrincipal(produto),
+    permiteFracionamento: produto.permiteFracionamento === true,
+    unidadeContagem: produto.unidadeContagem ?? null,
+    fatorCaixa: embalagem?.fator.toString() ?? null,
+    rotuloRetirada: embalagem?.rotulo ?? null,
+  };
 }
 
 export function embalagemDTO(embalagem: ReturnType<typeof resolverEmbalagemProduto>) {

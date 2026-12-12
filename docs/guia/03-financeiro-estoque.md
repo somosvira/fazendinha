@@ -32,7 +32,7 @@ Uma aplicação não deve ser acompanhada de uma saída manual extra. Sua confir
 
 ### Dar baixa em um produto
 
-Para produtos sem controle por caixa, na lista de estoque, abra as ações do produto e escolha **Dar baixa**. A ficha do produto oferece a mesma ação.
+Para produtos sem retirada por embalagem, na lista de estoque, abra as ações do produto e escolha **Dar baixa**. A ficha do produto oferece a mesma ação.
 
 1. Escolha **Consumo interno** para material utilizado pela fazenda ou **Perda** para material vencido, avariado ou extraviado. No consumo, confira o centro de custo. Na perda, indique o motivo.
 2. Informe a data e a quantidade. Para um produto com embalagem cadastrada, escolha entre embalagens inteiras e a unidade do estoque. Por exemplo, um frasco de 1 L retira 1.000 mL.
@@ -53,19 +53,22 @@ Em **Compra para estoque** ou **Inventário inicial**, escolha o produto e a apr
 
 A compra conserva o preço por embalagem. O inventário registra o valor da abertura. Depois, uma saída de 25 mL do primeiro produto deixa 2.475 mL em estoque. Para um material vendido por peça, como uma seringa vazia de 60 mL, registre as peças. Os 60 mL descrevem a capacidade da seringa.
 
-### Retirar caixas de material de uso livre
+### Registrar retirada por embalagem ou pela unidade de estoque
 
-No cadastro do produto, ative **Controlar por caixa** para o material que a equipe retira da reserva. Use um produto com unidade de estoque em caixas ou informe a apresentação da caixa, seu conteúdo e a unidade correspondente. Por exemplo, a luva pode continuar cadastrada em unidades, com 100 unidades por caixa.
+Em **Editar produto**, ative **Possui embalagem**. Se a equipe apenas conta embalagens, escolha a denominação e deixe o conteúdo em branco. Para usar uma equivalência, informe a unidade de estoque e o conteúdo de cada embalagem. Escolha a unidade principal para o saldo, o consumo e os limites de reposição.
 
-Na ficha, abra **Registrar retirada** ao pegar as caixas. Informe quantas saíram, confira o saldo previsto e confirme. Com 800 luvas em caixas de 100, a retirada de duas caixas deixa seis caixas disponíveis e registra a saída de 200 unidades nas movimentações. O registro é feito no momento da retirada. As pessoas podem usar as luvas daquela caixa durante o trabalho sem lançar cada uso.
+- **Luvas**. Cadastre 100 unidades por caixa e escolha a caixa como principal. Deixe a retirada fracionada desligada. Ao pegar duas das oito caixas, registre 2 em **Registrar retirada**. O saldo passa a seis caixas. A equipe não precisa lançar cada luva utilizada.
+- **Frasco de 100 mL**. Escolha mL como principal e ative **Permitir retirada fracionada**. Ao retirar 20 mL de 500 mL, sobram 480 mL, equivalentes a 4 frascos e 80 mL. A equivalência é matemática e não indica quantos frascos estão lacrados.
 
-Para produtos controlados por caixa, **Registrar retirada** é a única ação de consumo manual. Para registrar avaria ou outra perda da reserva, use **Estoque → Movimentar estoque → Registrar perda**.
+Na ficha, abra **Registrar retirada**, informe a quantidade e confira o saldo previsto. Para produtos rastreados, confira a distribuição sugerida entre os lotes com vencimento mais próximo e ajuste conforme o material retirado. Se o lote não tiver validade informada, selecione-o e confirme a ciência. Consulte a movimentação para conferir quanto saiu de cada lote ou estornar uma retirada incorreta com justificativa.
+
+Para registrar avaria ou outra perda da reserva, use **Estoque → Movimentar estoque → Registrar perda**. Se um manejo já registrou o consumo, não lance outra retirada.
 
 O primeiro abastecimento vem de uma entrada ou do inventário inicial. Se o produto tiver controle de partidas, confira os lotes usados na retirada. No estoque único, o sítio responsável identifica onde ocorreu o movimento e o saldo representa a reserva de toda a fazenda.
 
 ### Consultar o que precisa de reposição
 
-Abra **Estoque → Reposição**. A lista reúne materiais controlados por caixa e os demais produtos do estoque. **Repor agora** reúne saldos negativos, zerados após movimentação, abaixo do mínimo e no mínimo. Um material com apenas parte de uma caixa disponível também entra em **Repor agora**. **Próximos do mínimo** reúne os saldos positivos que chegaram à faixa de aviso configurada. Um produto ainda sem entrada ou movimentação não aparece como esgotado.
+Abra **Estoque → Reposição**. A lista reúne materiais com retirada por embalagem e os demais produtos do estoque. **Repor agora** reúne saldos negativos, zerados após movimentação, abaixo do mínimo e no mínimo. Se a retirada exige uma embalagem inteira e o saldo positivo é menor que uma embalagem, o produto também entra em **Repor agora**. Para produtos fracionáveis, valem os limites configurados. **Próximos do mínimo** reúne os saldos positivos que chegaram à faixa de aviso configurada. Um produto ainda sem entrada ou movimentação não aparece como esgotado.
 
 O motivo em cada linha explica por que o material entrou na lista. Abra o produto para conferir o saldo e os movimentos. No modo por sítio, confira o sítio da necessidade para planejar o abastecimento. Com permissão de exportação, **Baixar PDF** gera o relatório com o filtro da tela, as quantidades e o motivo de cada produto.
 

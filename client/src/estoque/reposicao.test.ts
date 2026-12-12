@@ -18,13 +18,19 @@ describe("Reposição de estoque", () => {
   it("distingue caixa parcial, saldo negativo e zero com histórico", () => {
     const produto = saldo({ minimoEstoque: null, avisoReposicao: null });
     expect(avaliarReposicaoEstoque(produto, 40, true)).toMatchObject({
-      rotulo: "Sem caixa inteira", disponivel: "0,4 caixas", motivo: "O saldo de 40 un é menor que uma caixa completa.",
+      rotulo: "Sem caixa inteira", disponivel: "40 un", motivo: "O saldo de 40 un é menor que uma embalagem completa.",
     });
-    expect(avaliarReposicaoEstoque(produto, -20, true)).toMatchObject({ situacao: "negativo", disponivel: "-0,2 caixas" });
+    expect(avaliarReposicaoEstoque(produto, -20, true)).toMatchObject({ situacao: "negativo", disponivel: "-20 un" });
     expect(avaliarReposicaoEstoque(produto, 0, true)).toMatchObject({ rotulo: "Sem caixas disponíveis", disponivel: "0 caixas", minimo: "Sem mínimo" });
     expect(avaliarReposicaoEstoque(produto, 0, false)).toBeNull();
-    expect(avaliarReposicaoEstoque(saldo({ fatorCaixa: "3" }), 4, true)?.disponivel).toBe("4 un");
+    expect(avaliarReposicaoEstoque(saldo({ fatorCaixa: "3" }), 4, true)?.disponivel).toBe("1 caixa + 1 un");
     expect(listarReposicao([saldo({ saldo: 0, temMovimentacao: undefined })], undefined, String)).toHaveLength(0);
+  });
+
+  it("mantém o saldo fracionável utilizável abaixo de uma embalagem", () => {
+    const produto = saldo({ unidade: "ML", unidadePrincipal: "BASE", permiteFracionamento: true, rotuloRetirada: "frasco", minimoEstoque: 20, avisoReposicao: 40 });
+    expect(avaliarReposicaoEstoque(produto, 80, true)).toBeNull();
+    expect(avaliarReposicaoEstoque(produto, 15, true)).toMatchObject({ situacao: "abaixo", disponivel: "15 mL" });
   });
 
   it("considera mínimo e limite do aviso em caixas ou na unidade física", () => {

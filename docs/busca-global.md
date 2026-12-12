@@ -144,4 +144,4 @@ O diálogo **Detalhar parto** e os cards no cadastro da matriz representam itens
 
 ## Reposição e retirada de caixas
 
-A página **Reposição de estoque** abre `/estoque?aba=reposicao`, com o acesso de leitura do Estoque. Cada necessidade de reposição é calculada a partir do saldo atual e dos limites do produto. O resultado pesquisável é a ficha do produto. A retirada fica disponível na ficha conforme o modo de controle, o escopo e a permissão de lançamento. Uma retirada confirmada também pode ser encontrada como movimentação de estoque, com o sítio e o vínculo ao fato. O PDF é uma exportação da consulta corrente.
+A página **Reposição de estoque** abre `/estoque?aba=reposicao`, com o acesso de leitura do Estoque. Cada necessidade de reposição é calculada a partir do saldo atual e dos limites do produto. O resultado pesquisável é a ficha do produto. A retirada fica disponível na ficha conforme o modo de controle, o escopo e a permissão de lançamento. Retiradas em embalagem ou na unidade de estoque e seus estornos aparecem na busca de movimentos, com o sítio do fato e acesso ao movimento exato. O PDF é uma exportação da consulta corrente.

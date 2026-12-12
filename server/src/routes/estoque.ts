@@ -162,9 +162,9 @@ export const estoqueRouter = new Hono()
   })
   .post("/estoque/baixas/:id/estornos", exigePermissao("lancar"), validarProduto(estornoBaixaManualSchema), async c => {
     const autor = getUsuario(c);
-    if (!autor || autor.id <= 0) return c.json({ error: "Entre com uma conta de usuário para estornar a baixa", code: "NAO_AUTENTICADO" }, 401);
+    if (!autor || autor.id <= 0) return c.json({ error: "Entre com uma conta de usuário para estornar a saída", code: "NAO_AUTENTICADO" }, 401);
     const id = z.string().uuid().safeParse(c.req.param("id"));
-    if (!id.success) return c.json({ error: "Baixa manual não encontrada", code: "NAO_ENCONTRADO" }, 404);
+    if (!id.success) return c.json({ error: "Baixa ou retirada não encontrada", code: "NAO_ENCONTRADO" }, 404);
     try {
       const propriedadeId = resolverEscopoSidebar(c);
       return c.json(await estornarBaixaManual(id.data, c.req.valid("json").motivo, propriedadeId, autor.id), 201);

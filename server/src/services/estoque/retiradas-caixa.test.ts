@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { uid } from "../../lib/uid.fixture.js";
 
@@ -58,11 +59,61 @@ describe("registrarRetiradaCaixa", () => {
   it("reapresenta o recibo original e rejeita trocar dados ou autor da mesma chave", async () => {
     await registrarRetiradaCaixa(input, 7);
     const dados = m.criarMovimento.mock.calls[0][0].data.retiradaCaixa.create;
-    m.consultaRecibo.mockResolvedValue({ ...dados, movimentoId: uid(3), movimento: { criadoPorId: 7, quantidade: D(200) } });
+    const hashLegado = createHash("sha256").update(JSON.stringify({
+      produtoId: input.produtoId, propriedadeId: input.propriedadeId, quantidadeCaixas: 2, fatorCaixa: "100", lotes: [],
+    })).digest("hex");
+    expect(dados.hashIntencao).toBe(hashLegado);
+    m.consultaRecibo.mockResolvedValue({
+      hashIntencao: hashLegado, quantidadeCaixas: 2, saldoAnterior: D("250.375"), movimentoId: uid(3),
+      quantidadeBase: null, rotuloEmbalagem: null, movimento: { criadoPorId: 7, quantidade: D(200) },
+    });
     await expect(registrarRetiradaCaixa({ ...input, fatorCaixaConferido: "100.000" }, 7)).resolves.toEqual(resultado);
     await expect(registrarRetiradaCaixa({ ...input, propriedadeId: 4 }, 7)).rejects.toMatchObject({ code: "CONFLITO", campo: "chaveIdempotencia" });
     await expect(registrarRetiradaCaixa(input, 8)).rejects.toMatchObject({ code: "CONFLITO", campo: "chaveIdempotencia" });
     expect(m.criarMovimento).toHaveBeenCalledTimes(1);
+  });
+
+  it("valoriza a fração e guarda fator e rótulo, com reenvio independente da configuração atual", async () => {
+    m.produto.mockResolvedValueOnce({ ...produto, unidade: "ML", unidadeConteudoEmbalagem: "ML", rotuloEmbalagem: "Frasco", permiteFracionamento: true, rastrearPartidas: true });
+    const partidas = [{ partidaId: uid(14), quantidade: 10.125, cienciaValidadeDesconhecida: true }];
+    m.partidas.mockResolvedValue(partidas);
+    const pedido = { ...input, quantidadeCaixas: undefined, quantidadeBase: "10.125", partidas };
+    const recibo = {
+      movimentoId: uid(3), quantidadeCaixas: null, quantidadeBase: "10.125", quantidadeEstoque: "10.125",
+      saldoAnterior: "250.375", saldo: "240.25",
+    };
+    await expect(registrarRetiradaCaixa(pedido, 7)).resolves.toEqual(recibo);
+    expect(m.partidas).toHaveBeenCalledWith(tx, expect.objectContaining({
+      quantidade: D("10.125"), partidas, rastrearPartidas: true, usuarioId: 7,
+    }));
+    expect(m.planejar).toHaveBeenCalledWith(tx, expect.objectContaining({ quantidade: D("10.125"), partidas }));
+    const dados = m.criarMovimento.mock.calls[0][0].data.retiradaCaixa.create;
+    expect(dados).toMatchObject({ quantidadeCaixas: null, quantidadeBase: D("10.125"), fatorCaixa: D(100), rotuloEmbalagem: "Frasco" });
+    m.consultaRecibo.mockResolvedValue({ ...dados, movimentoId: uid(3), movimento: { criadoPorId: 7, quantidade: D("10.125") } });
+    await expect(registrarRetiradaCaixa({ ...pedido, quantidadeBase: "010.125" }, 7)).resolves.toEqual(recibo);
+    await expect(registrarRetiradaCaixa(input, 7)).rejects.toMatchObject({ code: "CONFLITO", campo: "chaveIdempotencia" });
+    expect(m.criarMovimento).toHaveBeenCalledTimes(1);
+  });
+
+  it("recusa uso da unidade base sem fracionamento ou sem saldo disponível", async () => {
+    const pedido = { ...input, quantidadeCaixas: undefined, quantidadeBase: "251" };
+    await expect(registrarRetiradaCaixa(pedido, 7)).rejects.toMatchObject({ code: "CONFLITO", campo: "quantidadeBase" });
+    m.produto.mockResolvedValueOnce({ ...produto, permiteFracionamento: true });
+    await expect(registrarRetiradaCaixa(pedido, 7)).rejects.toMatchObject({ code: "CONFLITO", campo: "quantidadeBase" });
+    m.produto.mockResolvedValueOnce({ ...produto, unidade: "CX", permiteFracionamento: true });
+    await expect(registrarRetiradaCaixa({ ...pedido, fatorCaixaConferido: "1" }, 7)).rejects.toMatchObject({ code: "CONFLITO", campo: "quantidadeBase" });
+    expect(m.partidas).not.toHaveBeenCalled();
+    expect(m.criarMovimento).not.toHaveBeenCalled();
+  });
+
+  it("aceita unidades avulsas inteiras e recusa fração de unidade no total ou por lote", async () => {
+    m.produto.mockResolvedValue({ ...produto, permiteFracionamento: true, rastrearPartidas: true });
+    const pedido = { ...input, quantidadeCaixas: undefined, quantidadeBase: "2" };
+    await expect(registrarRetiradaCaixa({ ...pedido, quantidadeBase: "2.5" }, 7)).rejects.toMatchObject({ code: "VALIDACAO", campo: "quantidadeBase" });
+    const partidas = [{ partidaId: uid(14), quantidade: 1.5 }, { partidaId: uid(15), quantidade: 0.5 }];
+    await expect(registrarRetiradaCaixa({ ...pedido, partidas }, 7)).rejects.toMatchObject({ code: "VALIDACAO", campo: "partidas" });
+    expect(m.criarMovimento).not.toHaveBeenCalled();
+    await expect(registrarRetiradaCaixa({ ...pedido, partidas: [{ partidaId: uid(14), quantidade: 2 }] }, 7)).resolves.toMatchObject({ quantidadeBase: "2" });
   });
 
   it.each(["0", "-1", "199.999"])("recusa quantidade que não cabe no saldo de %s unidades", async saldo => {
@@ -100,7 +151,9 @@ describe("registrarRetiradaCaixa", () => {
 });
 
 describe("contrato da retirada por caixa", () => {
-  it.each([{ quantidadeCaixas: 0 }, { quantidadeCaixas: 1.5 }, { fatorCaixaConferido: "0" }, { data: "2026-12-09" }, { custoUnitario: 1 }, { partidas: [{ partidaId: uid(9), quantidade: -1 }] }])("recusa %j", mudanca => {
+  it.each([{ quantidadeCaixas: 0 }, { quantidadeCaixas: 1.5 }, { quantidadeCaixas: undefined }, { quantidadeBase: "1" },
+    { quantidadeCaixas: undefined, quantidadeBase: "0.0001" }, { quantidadeCaixas: undefined, quantidadeBase: "0" },
+    { fatorCaixaConferido: "0" }, { data: "2026-12-09" }, { custoUnitario: 1 }, { partidas: [{ partidaId: uid(9), quantidade: -1 }] }])("recusa %j", mudanca => {
     expect(retiradaCaixaSchema.safeParse({ ...input, ...mudanca }).success).toBe(false);
   });
 });

@@ -81,7 +81,7 @@ export async function registrarBaixaManual(input: BaixaManualInput, autor: Autor
       if (produto.servico || produto.sucessorEmbalagem) throw new EstoqueError("VALIDACAO", "Selecione um produto ativo com controle de estoque físico", "produtoId");
 
       if (produto.controlePorCaixa && input.tipo === "CONSUMO_INTERNO") {
-        throw new EstoqueError("VALIDACAO", "Use Registrar retirada na ficha do produto para retirar caixas.", "produtoId");
+        throw new EstoqueError("VALIDACAO", "Use Registrar retirada na ficha do produto para baixar o consumo.", "produtoId");
       }
 
       const centro = input.centroCustoId == null ? null : await tx.centroCusto.findFirst({
@@ -155,18 +155,22 @@ export function estornarBaixaManual(id: string, motivo: string, propriedadeId: n
   return transacaoEstoque(async tx => {
     const baixa = await tx.movimentoEstoque.findFirst({
       where: {
-        id, baixaManual: { isNot: null },
-        OR: [{ estoqueUnico: true }, ...(propriedadeId == null ? [] : [{ estoqueUnico: false, propriedadeId }])],
+        id,
+        AND: [
+          { OR: [{ baixaManual: { isNot: null } }, { retiradaCaixa: { isNot: null } }] },
+          { OR: [{ estoqueUnico: true }, ...(propriedadeId == null ? [] : [{ estoqueUnico: false, propriedadeId }])] },
+        ],
       },
-      select: { propriedadeId: true, revertidoPor: { select: { id: true, criadoPorId: true, observacao: true } } },
+      select: { origem: true, propriedadeId: true, revertidoPor: { select: { id: true, criadoPorId: true, observacao: true } } },
     });
-    if (!baixa || baixa.propriedadeId == null) throw new EstoqueError("NAO_ENCONTRADO", "Baixa manual não encontrada no estoque selecionado");
+    if (!baixa || baixa.propriedadeId == null) throw new EstoqueError("NAO_ENCONTRADO", "Baixa ou retirada não encontrada no estoque selecionado");
     if (baixa.revertidoPor) {
       if (baixa.revertidoPor.criadoPorId === autorId && baixa.revertidoPor.observacao === motivo) return { id: baixa.revertidoPor.id };
       throw new EstoqueError("CONFLITO", "Esta baixa já foi estornada");
     }
     const { inverso } = await estornarMovimentoTx(tx, id, {
       propriedadeId: baixa.propriedadeId, usuarioId: autorId, observacao: motivo, data: hojeFazendaDate(),
+      estornoDeRetirada: baixa.origem === "RETIRADA_CAIXA",
     });
     return { id: inverso.id };
   });

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { auditar, exigirPeriodoAberto } from "../financeiro/regras.js";
 import { propriedadePrincipalId } from "../propriedade.js";
 import { modoEstoque } from "./configuracao.js";
-import { resolverApresentacaoEmbalagem, resolverFatorCaixa } from "./embalagem.js";
+import { resolverApresentacaoEmbalagem, resolverEmbalagemRetirada } from "./embalagem.js";
 import { saldoPartidaTx } from "./partidas.js";
 import { transacaoEstoque } from "./transacao.js";
 import { converterQuantidade, mesmaBase } from "./unidades.js";
@@ -296,8 +296,8 @@ export async function regularizarEmbalagemTx(tx: Db, entrada: Entrada, aplicar: 
   const embalagem = {
     conteudoEmbalagem: conferida, unidadeConteudoEmbalagem: entrada.unidadeConteudo, rotuloEmbalagem: entrada.rotulo ?? null,
   };
-  exigir(!produto.controlePorCaixa || resolverFatorCaixa({ unidade, ...embalagem }),
-    "O produto controla por caixa. Identifique a nova embalagem conferida com o rótulo Caixa.");
+  exigir(!produto.controlePorCaixa || resolverEmbalagemRetirada({ unidade, ...embalagem }),
+    "Confira o conteúdo da nova embalagem na unidade de estoque.");
   const conciliacao = criarSucessor ? await conferirSaldos(tx, produto, entrada, data, fator) : null;
   const acao = criarSucessor ? "SUCESSOR_EMBALAGEM" : mudanca ? "UNIDADE_CONVERTIDA" : "EMBALAGEM_CONFIGURADA";
   const resultado = {
@@ -320,6 +320,7 @@ export async function regularizarEmbalagemTx(tx: Db, entrada: Entrada, aplicar: 
       nome: nomeSucessor!, produtoAnteriorEmbalagemId: produtoId, produtoCatalogoId: produto.produtoCatalogoId,
       nomeAlterado: !!produto.produtoCatalogoId, unidade, ativo: produto.ativo, minimoEstoque: saldoMinimo,
       avisoReposicao, controlePorCaixa: produto.controlePorCaixa,
+      unidadePrincipal: produto.unidadePrincipal, permiteFracionamento: produto.permiteFracionamento,
       categoriaId: produto.categoriaId, codigoReferencia: produto.codigoReferencia, apresentacao: produto.apresentacao,
       observacao: produto.observacao, conservacao: produto.conservacao, fabricanteId: produto.fabricanteId, classificacaoTecnicaId: produto.classificacaoTecnicaId,
       usoSanitario: produto.usoSanitario, usoNutricional: produto.usoNutricional, rastrearPartidas: produto.rastrearPartidas,
@@ -332,7 +333,7 @@ export async function regularizarEmbalagemTx(tx: Db, entrada: Entrada, aplicar: 
     sucessorId = sucessor.id;
     movimentos = await registrarMovimentos(tx, entrada, produtoId, sucessorId, data, conciliacao!.saldos);
   } else {
-    await tx.produto.update({ where: { id: produtoId }, data: { unidade, minimoEstoque: saldoMinimo, avisoReposicao, ...embalagem } });
+    await tx.produto.update({ where: { id: produtoId }, data: { unidade, minimoEstoque: saldoMinimo, avisoReposicao, unidadeContagem: null, ...embalagem } });
   }
   const depois = { ...resultado, revisao, solicitacaoHash, sucesso: true, sucessorId, movimentos, manifesto };
   await auditar(tx, { entidade: ENTIDADE, entidadeId: produtoId, acao, motivo: entrada.referencia, usuarioId: entrada.usuarioId, antes: produto, depois });

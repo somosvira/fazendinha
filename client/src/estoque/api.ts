@@ -3,6 +3,7 @@ import { comPropriedade } from "../propriedadeScope";
 import { ApiError, type Categoria, type CentroCusto, type Parceiro, type Produto } from "../financeiro/novo-api";
 import type { UnidadeMedida } from "../lib/unidades";
 import type { ApresentacaoEmbalagem, EmbalagemConferida, EmbalagemItem } from "./embalagem";
+import type { UnidadesProduto } from "./unidadesProduto";
 
 export { ApiError };
 // Tipos de referência do plano financeiro (categoria/centro de custo/parceiro) —
@@ -45,7 +46,7 @@ export const salvarConfiguracaoEstoque = (modo: ModoEstoque, versaoEsperada: str
   req<ConfiguracaoEstoqueDTO>("/estoque/configuracao", { method: "PATCH", body: JSON.stringify({ modo, versaoEsperada }) }, null);
 
 // ── Estoque: saldos + movimentos ───────────────────────────
-export interface SaldoDTO { usoGenetico?: boolean; usoSanitario?: boolean; usoNutricional?: boolean; produtoId: string; nome: string; materialGeneticoId: string | null; categoria: { id: string; nome: string; usoGenetico: boolean } | null; unidade: UnidadeMedida; centrosCusto: { id: string; nome: string }[]; saldo: number; /** Todos os sítios com estoque por sítio: saldo de cada sítio. */ porSitio?: { propriedadeId: number; saldo: number }[]; consumoVirtual?: number; saldoProjetado?: number;
+export interface SaldoDTO extends UnidadesProduto { usoGenetico?: boolean; usoSanitario?: boolean; usoNutricional?: boolean; produtoId: string; nome: string; materialGeneticoId: string | null; categoria: { id: string; nome: string; usoGenetico: boolean } | null; unidade: UnidadeMedida; centrosCusto: { id: string; nome: string }[]; saldo: number; /** Todos os sítios com estoque por sítio: saldo de cada sítio. */ porSitio?: { propriedadeId: number; saldo: number }[]; consumoVirtual?: number; saldoProjetado?: number;
   /** Embalagem de contagem resolvida no servidor (mesma da compra); só leitura. */
   conteudoEmbalagem?: string | null; rotuloEmbalagem?: string | null; embalagem?: ApresentacaoEmbalagem | null;
   /** Média ponderada das entradas valorizadas no sítio; null sem base (nenhuma compra/inventário com valor). */
@@ -56,6 +57,7 @@ export interface SaldoDTO { usoGenetico?: boolean; usoSanitario?: boolean; usoNu
   controlePorCaixa?: boolean;
   avisoReposicao?: number | null;
   fatorCaixa?: string | null;
+  rotuloRetirada?: string | null;
   temMovimentacao?: boolean;
   porSitioReposicao?: { propriedadeId: number; saldo: number }[];
 }
@@ -103,7 +105,8 @@ export type VinculoMovimento =
 export interface MovimentoDTO { id: string; propriedadeId?: number | null; seq: number; produtoId: string; produto: string; materialGeneticoId: string | null; centrosCusto: { id: string; nome: string }[]; tipo: "ENTRADA" | "SAIDA" | "AJUSTE"; origem: OrigemMovimento; status: "CONFIRMADO" | "REVERTIDO"; reversaoDeId: string | null; data: string; quantidade: number; custoUnitario: number | null; valorTotal: number | null; fornecedor: string | null; observacao: string | null;
   estorno?: { id: string } | null;
   quantidadeCaixasLancadas?: number;
-  retiradaCaixa?: { quantidadeCaixas: number; fatorCaixa: string; saldoAnterior: string; saldo: string } | null;
+  embalagemLancada?: { quantidade: number; rotulo: string | null };
+  retiradaCaixa?: { quantidadeCaixas: number | null; quantidadeBase?: string | null; rotuloEmbalagem?: string | null; fatorCaixa: string; saldoAnterior: string; saldo: string } | null;
   baixaManual?: BaixaManualDTO | null;
   estornoBaixaManual?: { registradoPor: BaixaManualDTO["registradoPor"]; registradoEm: string } | null;
   partidas?: { partidaId: string; codigo: string; nome?: string | null; validade: string | null; quantidade: string }[];
@@ -117,15 +120,15 @@ export interface MovimentoInput { produtoId?: string; produtoCatalogoId?: string
 export interface MovimentoResult { id: string; operacaoId: string; }
 export type RetiradaCaixasInput = {
   produtoId: string;
-  quantidadeCaixas: number;
   fatorCaixaConferido: string;
   chaveIdempotencia: string;
   propriedadeId?: number;
   partidas?: { partidaId: string; quantidade: number; cienciaValidadeDesconhecida?: boolean }[];
-};
+} & ({ quantidadeCaixas: number; quantidadeBase?: never } | { quantidadeBase: string; quantidadeCaixas?: never });
 export type RetiradaCaixasDTO = {
   movimentoId: string;
-  quantidadeCaixas: number;
+  quantidadeCaixas: number | null;
+  quantidadeBase?: string;
   quantidadeEstoque: string;
   saldoAnterior: string;
   saldo: string;
@@ -172,7 +175,7 @@ export function useSaldos(f?: { centroCustoId?: string; propriedadeId?: number |
 // `/estoque/produtos` e `/financeiro/produtos` são a mesma tabela e o mesmo service.
 export type ProdutoDTO = Produto;
 export type UsoProduto = "genetico" | "sanitario" | "nutricional";
-export interface ProdutoInput {
+export interface ProdutoInput extends UnidadesProduto {
   produtoCatalogoId?: string;
   materialGeneticoId?: string | null;
   codigoReferencia?: string | null; apresentacao?: string | null; observacao?: string | null; conservacao?: string | null; fabricanteId?: string | null; classificacaoTecnicaId?: string | null;

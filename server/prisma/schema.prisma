@@ -276,6 +276,9 @@ model Produto {
   minimoEstoque            Decimal?                  @db.Decimal(12, 2)
   avisoReposicao           Decimal?                  @db.Decimal(12, 2)
   controlePorCaixa         Boolean                   @default(false)
+  unidadePrincipal         String?
+  permiteFracionamento     Boolean                   @default(false)
+  unidadeContagem          String?
   ativo                    Boolean                   @default(true)
   // Mapeamento contábil (ponte com o financeiro): categoria padrão que o item
   // de operação herda ao escolher este produto (classificação vem da categoria).
@@ -1008,8 +1011,10 @@ model RetiradaCaixaEstoque {
   movimentoId       String           @unique
   movimento         MovimentoEstoque @relation(fields: [movimentoId], references: [id], onDelete: Restrict)
   hashIntencao       String           @db.Char(64)
-  quantidadeCaixas   Int
-  fatorCaixa        Decimal          @db.Decimal(12, 3)
+  quantidadeCaixas   Int?
+  quantidadeBase     Decimal?         @db.Decimal(12, 3)
+  fatorCaixa         Decimal          @db.Decimal(12, 3)
+  rotuloEmbalagem    String?
   saldoAnterior     Decimal          @db.Decimal(18, 3)
 
   @@schema("public")

@@ -341,7 +341,7 @@ it("distingue uma caixa indisponível e volta à consulta de reposição com o r
   expect(obterProdutoEstoque).toHaveBeenCalledWith("p", 2);
 });
 
-it("pede o lote da caixa e envia sua quantidade na unidade de estoque", async () => {
+it("sugere o lote da caixa e envia sua quantidade na unidade de estoque", async () => {
   setPropriedadeAtiva(1);
   vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...luvas, rastrearPartidas: true });
   vi.mocked(listarPartidasNutricionais).mockResolvedValue([
@@ -353,11 +353,9 @@ it("pede o lote da caixa e envia sua quantidade na unidade de estoque", async ()
   fireEvent.click(await screen.findByRole("button", { name: "Registrar retirada" }));
   const dialogo = within(await screen.findByRole("dialog", { name: "Registrar retirada" }));
   const confirmar = dialogo.getByRole("button", { name: "Confirmar retirada" });
-  fireEvent.click(confirmar);
-  expect(await dialogo.findByText("Selecione o lote de cada quantidade.")).toBeTruthy();
-  expect(registrarRetiradaCaixas).not.toHaveBeenCalled();
+  await dialogo.findByText("Distribuição por validade");
   expect(dialogo.queryByText(/Somente unidades avulsas/)).toBeNull();
-  fireEvent.click(await dialogo.findByRole("button", { name: "Usar este lote de estoque" }));
+  expect(dialogo.queryByRole("button", { name: "Usar este lote de estoque" })).toBeNull();
   fireEvent.click(confirmar);
   await waitFor(() => expect(registrarRetiradaCaixas).toHaveBeenCalledWith(expect.objectContaining({ partidas: [{ partidaId: "l", quantidade: 100, cienciaValidadeDesconhecida: false }] })));
 });
@@ -420,4 +418,28 @@ it("oferece apenas retirada por caixa e atualiza o saldo e o histórico", async 
   expect(screen.queryByRole("button", { name: "Dar baixa" })).toBeNull();
   expect(document.querySelector(".estoque-ficha-saldo")?.textContent).toBe("6 caixas");
   expect(registrarRetiradaCaixas).toHaveBeenCalledTimes(1);
+});
+
+it("retira em mL e reparte a saída entre validades elegíveis em ordem de vencimento", async () => {
+  setPropriedadeAtiva(1);
+  vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...luvas, unidade: "ML", saldo: "480", rotuloRetirada: "frasco", permiteFracionamento: true, unidadePrincipal: "BASE", rastrearPartidas: true });
+  vi.mocked(listarPartidasNutricionais).mockResolvedValue([
+    { ...lote, id: "depois", validade: "2099-12-31", saldo: "400" },
+    { ...lote, id: "vencido", validade: "2000-01-01", saldo: "50" },
+    { ...lote, id: "primeiro", validade: "2098-01-01", saldo: "80" },
+  ]);
+  vi.mocked(registrarRetiradaCaixas).mockResolvedValueOnce({ movimentoId: "m", quantidadeCaixas: null, quantidadeEstoque: "120", saldoAnterior: "480", saldo: "360" });
+  render(<ProdutoEstoqueDetalhe produtoId="p" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Registrar retirada" }));
+  const dialogo = within(await screen.findByRole("dialog", { name: "Registrar retirada" }));
+  fireEvent.change(dialogo.getByLabelText("Quantidade retirada (mL)"), { target: { value: "120" } });
+  expect(await dialogo.findByText("40 mL")).toBeTruthy();
+  fireEvent.click(dialogo.getByRole("button", { name: "Editar distribuição" }));
+  expect(await dialogo.findByLabelText("Quantidade do lote de estoque 2")).toHaveProperty("value", "40");
+  expect(dialogo.getByText("360 mL")).toBeTruthy();
+  fireEvent.click(dialogo.getByRole("button", { name: "Confirmar retirada" }));
+  await waitFor(() => expect(registrarRetiradaCaixas).toHaveBeenCalledWith(expect.objectContaining({ quantidadeBase: "120", partidas: [
+    { partidaId: "primeiro", quantidade: 80, cienciaValidadeDesconhecida: false },
+    { partidaId: "depois", quantidade: 40, cienciaValidadeDesconhecida: false },
+  ] })));
 });

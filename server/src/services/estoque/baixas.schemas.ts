@@ -2,7 +2,7 @@ import { z } from "zod";
 import { hojeFazenda } from "../pecuaria/rebanho/regras.js";
 import { embalagemConferidaSchema } from "./embalagem.js";
 
-const quantidadeBaixaSchema = z.string()
+export const quantidadeBaixaSchema = z.string()
   .regex(/^\d{1,9}(\.\d{1,3})?$/, "Informe uma quantidade positiva com até três casas decimais")
   .refine(valor => Number(valor) > 0, "A quantidade deve ser maior que zero");
 const justificativa = z.string({ required_error: "Informe a justificativa" })

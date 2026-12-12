@@ -7,6 +7,7 @@ import { removerCachesRascunhoUsuario } from "./cacheCadastroAnimal";
 import { prepararPublicacaoRascunhoRelatorio } from "./rascunhoRelatorioAtivo";
 import type { UnidadeMedida } from "../lib/unidades";
 import type { ApresentacaoEmbalagem, EmbalagemSnapshot } from "../estoque/embalagem";
+import type { UnidadesProduto } from "../estoque/unidadesProduto";
 import type { DistribuicaoPartida } from "../estoque/SelecaoPartidas";
 import { SEM_VINCULO } from "../lib/ids";
 import { reqSanidade } from "../pecuaria/rebanho/sanidade/api";
@@ -83,7 +84,7 @@ export type Categoria = { grupoId?: string | null; grupo?: GrupoCategoria | null
 export type CentroCusto = { id: string; nome: string; ativo: boolean; ordem: number; _count?: { operacoes: number; produtos: number } };
 // Categoria organiza o financeiro; os tipos de uso pertencem ao Produto.
 export type ProdutoCategoria = { id: string; nome: string; usoGenetico: boolean; usoSanitario?: boolean; usoNutricional?: boolean };
-export type Produto = {
+export type Produto = UnidadesProduto & {
   servico?: boolean;
   conteudoEmbalagem?: string | null; rotuloEmbalagem?: string | null; embalagem?: ApresentacaoEmbalagem | null;
   embalagemPropria?: ApresentacaoEmbalagem | null;
@@ -101,12 +102,13 @@ export type Produto = {
   perfilNutricional?: { materiaSecaPercentual: string | null } | null;
   unidade: UnidadeMedida;
   minimoEstoque?: string | null; controlePorCaixa?: boolean; avisoReposicao?: string | null; fatorCaixa?: string | null; ativo?: boolean;
+  rotuloRetirada?: string | null;
   categoriaId?: string | null; categoriaNome?: string | null;
   categoria?: ProdutoCategoria | null;
   centroCustoIds?: string[]; centrosCusto?: { id: string; nome: string; ativo: boolean }[];
   fornecedores?: { id: string; nome: string; ativo: boolean }[];
 };
-export type ProdutoInput = {
+export type ProdutoInput = UnidadesProduto & {
   usoGenetico?: boolean; usoSanitario?: boolean; usoNutricional?: boolean; rastrearPartidas?: boolean;
   perfilSanitario?: Produto["perfilSanitario"]; perfilNutricional?: { materiaSecaPercentual: number | null };
   nome: string; unidade: UnidadeMedida;

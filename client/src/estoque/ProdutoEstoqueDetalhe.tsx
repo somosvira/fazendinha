@@ -1,3 +1,4 @@
+import { quantidadePrincipal } from "./unidadesProduto";
 import { ConsultaOperacional } from "@/components/ConsultaOperacional";
 import { useConfiguracaoEstoque } from "./useConfiguracaoEstoque";
 import { LinkInterno } from "@/components/LinkInterno";
@@ -195,7 +196,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
     { chave: "lote", titulo: "Lote", principal: true, celula: l => <strong>{nomeLoteProduto(l)}</strong> },
     { chave: "validade", titulo: "Validade", celula: l => l.validade ? dataBR(l.validade) : <Pill tone="amber">Não informada</Pill> },
     { chave: "situacao", titulo: "Situação", celula: l => { const s = Number(l.saldo) > 0 ? situacaoValidade(l.validade, hojeISO) : null; return s ? <Pill tone={s.tom}>{s.texto}</Pill> : "—"; } },
-    { chave: "saldo", titulo: "Saldo", alinhamento: "direita", celula: l => <><strong className="tabular-nums">{formatarQuantidade(l.saldo)} {unidade}</strong><EquivalenciaSaldo saldo={l.saldo} embalagem={embalagem} /></> },
+    { chave: "saldo", titulo: "Saldo", alinhamento: "direita", celula: l => <><strong className="tabular-nums">{produto ? quantidadePrincipal(produto, l.saldo) : formatarQuantidade(l.saldo)}</strong>{!produto?.controlePorCaixa && <EquivalenciaSaldo saldo={l.saldo} embalagem={embalagem} />}</> },
     { chave: "acoes", titulo: "Ações", alinhamento: "direita", acoes: true, celula: l => <DropdownMenu><DropdownMenuTrigger asChild><BotaoMenu variant="outline" aria-label={`Ações do lote ${nomeLoteProduto(l)}`} className="gap-2 bg-card text-sm font-semibold"><MoreHorizontal size={16} />Ações</BotaoMenu></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={() => filtrarLote(l.id)}>Ver movimentações</DropdownMenuItem>{podeEditar && <DropdownMenuItem onSelect={() => { setRenomeando(l.id); setNome(l.nome || ""); }}>Renomear lote</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu> },
   ];
   const configuracaoValidade = produto && !produto.servico && !produto.sucessorEmbalagem && podeEditar && sitioId
@@ -204,7 +205,7 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   return <PaginaFinanceira><div className="produto-ficha estoque-content">
     <nav className="fin-breadcrumb" aria-label="Navegação estrutural"><a href={origemReposicao ?? "/estoque"} onClick={e => { if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); navegarPara(origemReposicao ?? "/estoque"); } }}>{origemReposicao ? "Reposição" : "Estoque"}</a><span aria-hidden="true">/</span><span aria-current="page">{produto?.nome ?? "Ficha do produto"}</span></nav>
     <PageHeader eyebrow="" titulo={<span ref={retornoRetirada} tabIndex={-1}>{produto?.nome ?? "Ficha do produto"}</span>} acao={produto ? <Tooltip.Provider delayDuration={200}><div className="produto-ficha-acoes">
-      {podeOperarCaixas && produto.temMovimentacao === true && caixas != null && (caixas > 0
+      {podeOperarCaixas && produto.temMovimentacao === true && caixas != null && (caixas > 0 || (produto.permiteFracionamento && Number(produto.saldo) > 0)
         ? temEscopoCaixas && podeEditar && <AcaoFicha icone={PackageMinus} rotulo="Registrar retirada" curto="Retirada" disabled={carregando} onClick={() => setRetiradaAberta(true)} />
         : <AcaoFicha icone={PackageSearch} rotulo="Ver reposição" curto="Reposição" href={hrefReposicao} />)}
       {podeOperarCaixas && temEscopoCaixas && produto.temMovimentacao === false && podeAjustarEstoque() &&

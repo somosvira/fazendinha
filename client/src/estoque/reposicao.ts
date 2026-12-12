@@ -1,5 +1,5 @@
 import type { SaldoDTO } from "./api";
-import { rotuloUnidade } from "../lib/unidades";
+import { quantidadePrincipal, nomeEmbalagem } from "./unidadesProduto";
 import type { FiltroReposicaoEstoque } from "./navegacao";
 
 export const FILTROS_REPOSICAO: ReadonlyArray<{ id: FiltroReposicaoEstoque; rotulo: string }> = [
@@ -10,25 +10,11 @@ export const FILTROS_REPOSICAO: ReadonlyArray<{ id: FiltroReposicaoEstoque; rotu
 
 type SituacaoReposicao = "negativo" | "zerado" | "semCaixaInteira" | "abaixo" | "minimo" | "proximo";
 
-const MILESIMOS = 1000;
-const formatoQuantidade = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 });
-
-type ControleDeCaixa = Pick<SaldoDTO, "controlePorCaixa" | "fatorCaixa" | "unidade">;
+type ControleDeCaixa = Pick<SaldoDTO, "controlePorCaixa" | "fatorCaixa" | "unidade" | "permiteFracionamento" | "unidadePrincipal" | "unidadeContagem" | "rotuloRetirada">;
 type ProdutoParaReposicao = ControleDeCaixa & Pick<SaldoDTO, "minimoEstoque" | "avisoReposicao">;
 
 export function formatarQuantidadeReposicao(valor: number, produto: ControleDeCaixa): string {
-  const milesimos = Math.round(valor * MILESIMOS);
-  const fator = Math.round(Number(produto.fatorCaixa) * MILESIMOS);
-  if (produto.controlePorCaixa && fator > 0 && Number.isFinite(fator)) {
-    const caixas = milesimos / fator;
-    const exibido = Math.round(caixas * MILESIMOS) / MILESIMOS;
-    // Frações que não cabem em três casas são exibidas na unidade exata de estoque.
-    if (Math.round(exibido * fator) === milesimos && (exibido !== 0 || milesimos === 0)) {
-      return `${formatoQuantidade.format(exibido)} ${Math.abs(exibido) === 1 ? "caixa" : "caixas"}`;
-    }
-  }
-  const quantidade = milesimos / MILESIMOS;
-  return `${formatoQuantidade.format(quantidade)} ${rotuloUnidade(produto.unidade, quantidade)}`;
+  return quantidadePrincipal(produto, valor);
 }
 
 const rotuloSituacao = {
@@ -76,10 +62,10 @@ export function avaliarReposicaoEstoque(produto: ProdutoParaReposicao, saldo: nu
     if (!temMovimentacao) return null;
     situacao = "zerado";
     motivo = "O saldo disponível chegou a zero.";
-  } else if (controlePorCaixa && Number.isFinite(fatorCaixa) && saldo < fatorCaixa) {
+  } else if (controlePorCaixa && !produto.permiteFracionamento && Number.isFinite(fatorCaixa) && saldo < fatorCaixa) {
     situacao = "semCaixaInteira";
     const saldoFisico = formatarQuantidadeReposicao(saldo, { unidade: produto.unidade });
-    motivo = `O saldo de ${saldoFisico} é menor que uma caixa completa.`;
+    motivo = `O saldo de ${saldoFisico} é menor que uma embalagem completa.`;
   } else if (minimoEstoque != null && saldo < minimoEstoque) {
     situacao = "abaixo";
     motivo = `${quantidade(minimoEstoque - saldo)} abaixo do mínimo definido.`;
@@ -96,7 +82,8 @@ export function avaliarReposicaoEstoque(produto: ProdutoParaReposicao, saldo: nu
   }
   return {
     situacao, motivo,
-    rotulo: controlePorCaixa && situacao === "zerado" ? "Sem caixas disponíveis"
+    rotulo: situacao === "semCaixaInteira" && nomeEmbalagem(produto) !== "caixa" ? "Sem embalagem inteira"
+      : controlePorCaixa && situacao === "zerado" && !produto.permiteFracionamento ? `Sem ${nomeEmbalagem(produto, 2)} disponíveis`
       : situacao === "proximo" && minimoEstoque == null ? "Na faixa de aviso"
       : rotuloSituacao[situacao],
     disponivel: quantidade(saldo),

@@ -72,7 +72,7 @@ export function gerarPdfReposicao({ itens, escopo, recorte, data = getHojeISO() 
   for (const item of itens) {
     const [produto, saldo, minimo, motivo] = colunas;
     const nomes = quebrar(item.produto.nome, produto.largura, 10, true);
-    const descricao = [item.produto.apresentacao, item.sitio, item.produto.controlePorCaixa && "Controle por caixa"].filter(Boolean).join("\n");
+    const descricao = [item.produto.apresentacao, item.sitio].filter(Boolean).join("\n");
     const detalhes = descricao ? quebrar(descricao, produto.largura, 9) : [];
     const quantidades = quebrar(item.disponivel, saldo.largura, 10, true);
     const minimos = quebrar(item.minimo, minimo.largura, 10);

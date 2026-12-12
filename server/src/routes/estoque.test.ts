@@ -122,6 +122,16 @@ it("retirada devolve apenas o recibo físico e usa o sítio resolvido, inclusive
   expect(mocks.registrarRetiradaCaixa).toHaveBeenCalledWith({ ...JSON.parse(pedido.body), propriedadeId: 3 }, 7);
 });
 
+it("aceita retirada na unidade de estoque e exige uma única forma de informar quantidade", async () => {
+  const [url, pedido] = escritas[2].req();
+  const dados = { produtoId: uid(1), quantidadeBase: "0.375", fatorCaixaConferido: "1", chaveIdempotencia: uid(2) };
+  const requisicao = (body: unknown) => appCom(comLancar).request(url, { ...pedido, body: JSON.stringify(body) });
+  expect((await requisicao(dados)).status).toBe(201);
+  expect(mocks.registrarRetiradaCaixa).toHaveBeenCalledWith({ ...dados, propriedadeId: 3 }, 7);
+  expect((await requisicao({ ...dados, quantidadeCaixas: 2 })).status).toBe(422);
+  expect(mocks.registrarRetiradaCaixa).toHaveBeenCalledTimes(1);
+});
+
 it("a rota genérica de movimentos continua recusando saídas", async () => {
   const resposta = await appCom(comLancar).request("/estoque/movimentos", { method: "POST", headers: json,
     body: JSON.stringify({ produtoId: uid(1), tipo: "SAIDA", origem: "RETIRADA_CAIXA", data: ontem, quantidade: 2, observacao: "Retirada de caixas" }) });

@@ -182,6 +182,26 @@ describe("estornarMovimentoTx", () => {
     expect(mocks.movCreate).not.toHaveBeenCalled();
     expect(mocks.movUpdate).not.toHaveBeenCalled();
   });
+  it("estorna retirada pelo fluxo autorizado, preservando quantidade, lote, custo, sítio e autoria", async () => {
+    const quantidade = new Prisma.Decimal("0.575");
+    const partidaId = uid(89);
+    const retirada = {
+      ...movBase, origem: "RETIRADA_CAIXA", tipo: "SAIDA", operacaoId: null, quantidade,
+      alocacaoPartidaEstoques: [{ partidaId, quantidade }],
+    };
+    mocks.movFindFirst.mockResolvedValue(retirada);
+    await expect(estornarMovimentoTx(tx() as never, uid(40))).rejects.toMatchObject({ code: "ORIGEM_AUTOMATICA" });
+    expect(mocks.movCreate).not.toHaveBeenCalled();
+    await estornarMovimentoTx(tx() as never, uid(40), {
+      estornoDeRetirada: true, propriedadeId: 1, usuarioId: 7, observacao: "Retirada conferida em duplicidade",
+    });
+    expect(mocks.movCreate).toHaveBeenCalledWith({ data: expect.objectContaining({
+      tipo: "ENTRADA", reversaoDeId: uid(40), quantidade, custoUnitario: retirada.custoUnitario, valorTotal: retirada.valorTotal,
+      propriedadeId: 1, centroCustoId: retirada.centroCustoId, criadoPorId: 7, observacao: "Retirada conferida em duplicidade",
+      alocacaoPartidaEstoques: { create: [{ partidaId, quantidade }] },
+    }) });
+    expect(mocks.movUpdate).toHaveBeenCalledWith({ where: { id: uid(40) }, data: { status: "REVERTIDO" } });
+  });
   it("exige estorno pela Nutrição para leite atribuído ao fechamento", async () => {
     mocks.movFindFirst.mockResolvedValue({ ...movBase, tipo: "SAIDA", origem: "NUTRICAO", metodoValorizacao: "LEITE_FIFO_V1", operacaoId: null });
     const db = { ...tx(), movimentoFornecimentoNutricionalLeite: { findUnique: vi.fn().mockResolvedValue({ id: uid(81) }) } };
@@ -435,7 +455,7 @@ describe("listarMovimentos — origem para navegação", () => {
     expect(mocks.movFindMany.mock.calls[2][0].where).toEqual({ status: { in: ["CONFIRMADO", "REVERTIDO"] }, AND: [{}] });
   });
 
-  it("expõe caixas apenas com a embalagem gravada na operação", async () => {
+  it("expõe embalagens usando o conteúdo e o rótulo gravados na operação", async () => {
     const entrada = { ...base, tipo: "ENTRADA", origem: "INVENTARIO_INICIAL", quantidade: new Prisma.Decimal(800) };
     const embalagemSnapshot = { versao: 1, conteudo: "100", unidadeEstoque: "UN", quantidadeEstoque: "800", rotulo: "Caixa" };
     mocks.movFindMany.mockResolvedValue([
@@ -446,8 +466,26 @@ describe("listarMovimentos — origem para navegação", () => {
     ]);
 
     const { itens } = await listarMovimentos();
-    expect(itens[0]).toMatchObject({ quantidade: 800, quantidadeCaixasLancadas: 8 });
+    expect(itens[0]).toMatchObject({ quantidade: 800, quantidadeCaixasLancadas: 8, embalagemLancada: { quantidade: 8, rotulo: "Caixa" } });
+    expect(itens[2].embalagemLancada).toEqual({ quantidade: 8, rotulo: "Pacote" });
+    expect(itens[1].embalagemLancada).toBeUndefined();
+    expect(itens[3].embalagemLancada).toBeUndefined();
     for (const movimento of itens.slice(1)) expect(movimento.quantidadeCaixasLancadas).toBeUndefined();
+  });
+
+  it("devolve a quantidade em base e o rótulo congelado em uma retirada fracionada", async () => {
+    mocks.movFindMany.mockResolvedValue([{
+      ...base, tipo: "SAIDA", origem: "RETIRADA_CAIXA", quantidade: new Prisma.Decimal(20),
+      retiradaCaixa: {
+        quantidadeCaixas: null, quantidadeBase: new Prisma.Decimal(20), fatorCaixa: new Prisma.Decimal(100),
+        rotuloEmbalagem: "Frasco", saldoAnterior: new Prisma.Decimal(200),
+      },
+    }]);
+    const { itens: [movimento] } = await listarMovimentos();
+    expect(movimento.retiradaCaixa).toEqual({
+      quantidadeCaixas: null, quantidadeBase: "20", fatorCaixa: "100", rotuloEmbalagem: "Frasco",
+      saldoAnterior: "200", saldo: "180",
+    });
   });
 
   it("expõe operacaoId e nenhum vínculo quando o movimento nasceu de uma operação", async () => {

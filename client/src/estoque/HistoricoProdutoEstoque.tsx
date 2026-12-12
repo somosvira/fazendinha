@@ -11,7 +11,7 @@ import { EsqueletoTabela } from "../components/Esqueleto";
 import { listarMovimentosProduto, type MovimentoDTO, type PaginaMovimentos, type ProdutoEstoqueDTO } from "./api";
 import { destinoDoMovimento, podeAcessarArea, podeAjustarEstoque } from "./navegacao";
 import { ROTULO_ORIGEM, rotuloOrigemMovimento } from "./rotulos";
-import { CODIGO_GERADO, PillTipoMovimento, quantidadeComSinal } from "./historicoProduto";
+import { CODIGO_GERADO, PillTipoMovimento, quantidadeLancada } from "./historicoProduto";
 
 type FiltroTipo = "" | MovimentoDTO["tipo"];
 const ROTULO_TIPO: Record<MovimentoDTO["tipo"], string> = { ENTRADA: "Entradas", SAIDA: "Saídas", AJUSTE: "Ajustes" };
@@ -66,12 +66,7 @@ export function HistoricoProdutoEstoque({ produto, unidade, propriedadeId, parti
     { chave: "fornecedor", titulo: "Fornecedor", celula: m => m.fornecedor ?? "—" },
     ...(produto.rastrearPartidas ? [{ chave: "lote", titulo: "Validade", celula: (m: MovimentoDTO) => m.partidas?.length ? <span className="produto-ficha-lotes">{m.partidas.map(p => <span key={p.partidaId}>{p.validade ? dataBR(p.validade) : "Não informada"}{(p.nome || !CODIGO_GERADO.test(p.codigo)) && <span className="produto-ficha-sub">{p.nome || p.codigo}</span>}</span>)}</span> : "—" }] : []),
     { chave: "quantidade", titulo: "Quantidade", alinhamento: "direita", celula: m => {
-      const caixasRetiradas = m.retiradaCaixa && (partidaId ? Math.round(m.quantidade * 1000) / Math.round(Number(m.retiradaCaixa.fatorCaixa) * 1000) : m.retiradaCaixa.quantidadeCaixas);
-      const caixas = caixasRetiradas ?? m.quantidadeCaixasLancadas ?? (produto.unidade === "CX" ? m.quantidade : undefined);
-      const quantidade = caixas != null && Number.isInteger(caixas) ? caixas : null;
-      const texto = quantidade == null
-        ? `${quantidadeComSinal(m)} ${unidade}`
-        : `${quantidadeComSinal({ tipo: m.tipo, quantidade })} ${Math.abs(quantidade) === 1 ? "caixa" : "caixas"}`;
+      const texto = quantidadeLancada(m, produto.unidadeContagem || unidade, !!partidaId);
       return <span className="tabular-nums">{texto}</span>;
     } },
     ...(dados?.itens.some(m => m.custoUnitario != null) ? [{ chave: "custo", titulo: "Custo unit.", alinhamento: "direita" as const, celula: (m: MovimentoDTO) => <span className="tabular-nums">{m.custoUnitario != null ? brl(m.custoUnitario) : "—"}</span> }] : []),

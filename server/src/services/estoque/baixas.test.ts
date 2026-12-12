@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { uid } from "../../lib/uid.fixture.js";
 import { baixaManualSchema } from "./baixas.schemas.js";
 
-const mocks = vi.hoisted(() => ({ transacao: vi.fn(), modo: vi.fn() }));
+const mocks = vi.hoisted(() => ({ transacao: vi.fn(), modo: vi.fn(), estornarMovimento: vi.fn() }));
 vi.mock("./transacao.js", () => ({ transacaoEstoque: mocks.transacao }));
 vi.mock("./configuracao.js", async original => ({ ...await original<typeof import("./configuracao.js")>(), modoEstoque: mocks.modo }));
-import { registrarBaixaManual } from "./baixas.js";
+vi.mock("./estoque.js", async original => ({ ...await original<typeof import("./estoque.js")>(), estornarMovimentoTx: mocks.estornarMovimento }));
+import { estornarBaixaManual, registrarBaixaManual } from "./baixas.js";
 
 const produto = { id: uid(1), ativo: true, rastrearPartidas: false, unidade: "ML", servico: false, apresentacao: "Frasco 500 ml" };
 const propriedadeId = 2;
@@ -23,7 +24,7 @@ const transacao = () => ({
   propriedade: { findFirst: vi.fn().mockResolvedValue({ id: propriedadeId }) },
   produto: { findFirst: vi.fn().mockResolvedValue(produto) },
   centroCusto: { findFirst: vi.fn().mockResolvedValue(centro) },
-  movimentoEstoque: { groupBy: vi.fn().mockResolvedValue([{ tipo: "ENTRADA", _sum: { quantidade: new Prisma.Decimal(1000) } }]), create: vi.fn() },
+  movimentoEstoque: { groupBy: vi.fn().mockResolvedValue([{ tipo: "ENTRADA", _sum: { quantidade: new Prisma.Decimal(1000) } }]), create: vi.fn(), findFirst: vi.fn() },
   periodoFinanceiro: { findUnique: vi.fn().mockResolvedValue({ status: "FECHADO" }) },
 });
 let tx: ReturnType<typeof transacao>;
@@ -63,5 +64,39 @@ describe("registrarBaixaManual", () => {
       ...dados, unidadeInformada: "EMBALAGEM", embalagemConferida: { conteudoEstoque: "100", unidadeEstoque: "ML" },
     }, autor)).rejects.toMatchObject({ code: "CONFLITO", campo: "embalagemConferida" });
     expect(tx.movimentoEstoque.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("estornarBaixaManual", () => {
+  const movimentoId = uid(6);
+  const inversoId = uid(8);
+  const motivo = "Retirada registrada em duplicidade";
+
+  it("só encaminha retiradas e baixas do escopo ao estorno", async () => {
+    tx.movimentoEstoque.findFirst.mockResolvedValueOnce({ origem: "RETIRADA_CAIXA", propriedadeId, revertidoPor: null });
+    mocks.estornarMovimento.mockResolvedValueOnce({ inverso: { id: inversoId } });
+    await expect(estornarBaixaManual(movimentoId, motivo, propriedadeId, autor.id)).resolves.toEqual({ id: inversoId });
+    expect(tx.movimentoEstoque.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: movimentoId, AND: [
+        { OR: [{ baixaManual: { isNot: null } }, { retiradaCaixa: { isNot: null } }] },
+        { OR: [{ estoqueUnico: true }, { estoqueUnico: false, propriedadeId }] },
+      ] },
+    }));
+    expect(mocks.estornarMovimento).toHaveBeenCalledWith(tx, movimentoId, expect.objectContaining({
+      estornoDeRetirada: true, propriedadeId, usuarioId: autor.id, observacao: motivo,
+    }));
+    tx.movimentoEstoque.findFirst.mockResolvedValueOnce(null);
+    await expect(estornarBaixaManual(movimentoId, motivo, 9, autor.id)).rejects.toMatchObject({ code: "NAO_ENCONTRADO" });
+    expect(mocks.estornarMovimento).toHaveBeenCalledTimes(1);
+  });
+
+  it("reapresenta o mesmo estorno e recusa repetir com outro motivo ou autor", async () => {
+    tx.movimentoEstoque.findFirst.mockResolvedValue({
+      origem: "RETIRADA_CAIXA", propriedadeId, revertidoPor: { id: inversoId, criadoPorId: autor.id, observacao: motivo },
+    });
+    await expect(estornarBaixaManual(movimentoId, motivo, propriedadeId, autor.id)).resolves.toEqual({ id: inversoId });
+    await expect(estornarBaixaManual(movimentoId, "Outra justificativa", propriedadeId, autor.id)).rejects.toMatchObject({ code: "CONFLITO" });
+    await expect(estornarBaixaManual(movimentoId, motivo, propriedadeId, 9)).rejects.toMatchObject({ code: "CONFLITO" });
+    expect(mocks.estornarMovimento).not.toHaveBeenCalled();
   });
 });

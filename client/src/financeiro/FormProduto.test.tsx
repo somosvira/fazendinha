@@ -477,23 +477,45 @@ it("referência preenche herança e mantém complementos editados até salvar", 
   expect(mocks.criarProduto.mock.calls[0][0]).not.toHaveProperty("fabricanteId");
 });
 
-it("confere a embalagem de caixas e salva mínimo e aviso na unidade do estoque", async () => {
+it("configura embalagem e converte os limites para a unidade de estoque", async () => {
   mocks.editarProduto.mockClear().mockResolvedValue(produtoCriado);
-  const luvas = { ...produtoCriado, nome: "Luvas (100 un por caixa)", unidade: "UN" as const, controlePorCaixa: false };
+  const luvas = { ...produtoCriado, nome: "Luvas", unidade: "UN" as const, controlePorCaixa: false };
   render(<FormProduto produto={luvas} categorias={categorias} centros={[]} parceiros={[]} onSalvo={vi.fn()} onFechar={vi.fn()} />);
-  fireEvent.click(screen.getByRole("switch", { name: "Controlar por caixa" }));
-  const conteudo = screen.getByLabelText("Conteúdo de uma caixa (un)");
-  expect(conteudo).toHaveProperty("value", "");
+  fireEvent.click(screen.getByRole("switch", { name: "Possui embalagem?" }));
+  fireEvent.change(screen.getByLabelText("Nome da embalagem"), { target: { value: "Caixa" } });
+  fireEvent.change(screen.getByLabelText("Conteúdo da embalagem (un)"), { target: { value: "100" } });
+  fireEvent.click(screen.getByRole("radio", { name: "Caixa" }));
+  fireEvent.change(screen.getByLabelText("Estoque mínimo (Caixa)"), { target: { value: "3" } });
+  fireEvent.change(screen.getByLabelText("Aviso de reposição (Caixa)"), { target: { value: "4" } });
   fireEvent.click(screen.getByRole("button", { name: "Salvar produto" }));
-  expect(await screen.findByText("Informe quantas unidades inteiras há em uma caixa.")).toBeTruthy();
-  expect(mocks.editarProduto).not.toHaveBeenCalled();
-  fireEvent.change(conteudo, { target: { value: "100" } });
-  fireEvent.change(screen.getByLabelText("Estoque mínimo (un)"), { target: { value: "300" } });
-  fireEvent.change(screen.getByLabelText("Aviso de reposição (un)"), { target: { value: "400" } });
-  expect(screen.getByText("Equivale a 3 caixas")).toBeTruthy();
-  expect(screen.getByText("Equivale a 4 caixas")).toBeTruthy();
+  await waitFor(() => expect(mocks.editarProduto).toHaveBeenCalledWith(luvas.id, expect.objectContaining({ controlePorCaixa: true, unidadePrincipal: "EMBALAGEM", permiteFracionamento: false, conteudoEmbalagem: "100", unidadeConteudoEmbalagem: "UN", rotuloEmbalagem: "Caixa", minimoEstoque: 300, avisoReposicao: 400 })));
+});
+
+it("salva frasco sem conteúdo como unidade de contagem", async () => {
+  mocks.editarProduto.mockClear().mockResolvedValue(produtoCriado);
+  render(<FormProduto produto={{ ...produtoCriado, unidade: "UN" }} categorias={categorias} centros={[]} parceiros={[]} onSalvo={vi.fn()} onFechar={vi.fn()} />);
+  fireEvent.click(screen.getByRole("switch", { name: "Possui embalagem?" }));
+  fireEvent.change(screen.getByLabelText("Nome da embalagem"), { target: { value: "Frasco" } });
   fireEvent.click(screen.getByRole("button", { name: "Salvar produto" }));
-  await waitFor(() => expect(mocks.editarProduto).toHaveBeenCalledWith(luvas.id, expect.objectContaining({ controlePorCaixa: true, conteudoEmbalagem: "100", unidadeConteudoEmbalagem: "UN", rotuloEmbalagem: "Caixa", minimoEstoque: 300, avisoReposicao: 400 })));
+  await waitFor(() => expect(mocks.editarProduto).toHaveBeenCalledWith(produtoCriado.id, expect.objectContaining({ controlePorCaixa: true, unidadeContagem: "Frasco", conteudoEmbalagem: null, permiteFracionamento: false })));
+});
+
+it("reabre unidade de contagem sem inventar conteúdo", async () => {
+  mocks.editarProduto.mockClear().mockResolvedValue(produtoCriado);
+  const produto = { ...produtoCriado, unidade: "UN" as const, controlePorCaixa: true, unidadeContagem: "Frasco", fatorCaixa: "1", conteudoEmbalagem: null };
+  render(<FormProduto produto={produto} categorias={categorias} centros={[]} parceiros={[]} onSalvo={vi.fn()} onFechar={vi.fn()} />);
+  expect((screen.getByLabelText("Conteúdo da embalagem (un)") as HTMLInputElement).value).toBe("");
+  fireEvent.click(screen.getByRole("button", { name: "Salvar produto" }));
+  await waitFor(() => expect(mocks.editarProduto).toHaveBeenCalledWith(produto.id, expect.objectContaining({ unidadeContagem: "Frasco" })));
+  expect(mocks.editarProduto.mock.calls[0][1]).not.toHaveProperty("conteudoEmbalagem");
+});
+
+it("preserva limites ao editar embalagem com divisão não exata", async () => {
+  mocks.editarProduto.mockClear().mockResolvedValue(produtoCriado);
+  const produto = { ...produtoCriado, unidade: "KG" as const, controlePorCaixa: true, unidadePrincipal: "EMBALAGEM" as const, rotuloEmbalagem: "Saco", conteudoEmbalagem: "3", minimoEstoque: "1.00", avisoReposicao: "2.00" };
+  render(<FormProduto produto={produto} categorias={categorias} centros={[]} parceiros={[]} onSalvo={vi.fn()} onFechar={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Salvar produto" }));
+  await waitFor(() => expect(mocks.editarProduto).toHaveBeenCalledWith(produto.id, expect.objectContaining({ minimoEstoque: 1, avisoReposicao: 2 })));
 });
 
 it("permite configurar aviso de reposição no produto convencional e valida a relação com o mínimo", async () => {

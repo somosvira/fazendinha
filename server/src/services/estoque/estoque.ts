@@ -17,7 +17,7 @@ import { METODO_LEITE, valoresMovimentosLeiteTx } from "./leite.js";
 import { resolverProdutoIdTx } from "./produtos-catalogo.js";
 import { refinarProdutoOuCatalogo } from "./produtos-catalogo.schemas.js";
 import { exigirEstornoForaDoPredecessorTx } from "./estorno-embalagem.js";
-import { conteudoEmbalagemSchema, embalagemDTO, resolverEmbalagemProduto, resolverFatorCaixa, selecionarEmbalagemCatalogo } from "./embalagem.js";
+import { conteudoEmbalagemSchema, controleEmbalagemDTO, embalagemDTO, resolverEmbalagemProduto, selecionarEmbalagemCatalogo } from "./embalagem.js";
 
 export class EstoqueError extends Error {
   constructor(public code: "NAO_ENCONTRADO" | "MES_FECHADO" | "ORIGEM_AUTOMATICA" | "CONFLITO" | "VALIDACAO", m: string, public campo?: string) {
@@ -310,8 +310,7 @@ async function listarSaldosTx(db:Prisma.TransactionClient,f?: { centroCustoId?: 
       valor,
       minimoEstoque: minimo,
       avisoReposicao: p.avisoReposicao == null ? null : Number(p.avisoReposicao),
-      controlePorCaixa: p.controlePorCaixa === true,
-      fatorCaixa: resolverFatorCaixa(p)?.toString() ?? null,
+      ...controleEmbalagemDTO(p),
       temMovimentacao,
       abaixoMinimo: (temMovimentacao || !consumoVirtual.isZero()) && minimo != null && saldo < minimo,
       ...embalagemDTO(resolverEmbalagemProduto(p)),
@@ -345,10 +344,10 @@ function numeroOperacaoDaBusca(q: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
-const caixaLancadaSchema = z.object({
+const embalagemLancadaSchema = z.object({
   versao: z.literal(1),
   conteudo: conteudoEmbalagemSchema,
-  rotulo: z.string().trim().regex(/^(caixa|cx)$/i),
+  rotulo: z.string().trim().min(1).nullable(),
   quantidadeEstoque: conteudoEmbalagemSchema,
 });
 
@@ -423,7 +422,7 @@ export async function listarMovimentos(f?: FiltroMovimentos) {
         itemFechamentoConsumo: { select: { fechamento: { select: { id: true, loteId: true } } } },
         parcelasValorizacao: { include: { base: { select: { partidaId: true } } } },
         itemOperacao: { select: { embalagemSnapshot: true } },
-        retiradaCaixa: { select: { quantidadeCaixas: true, fatorCaixa: true, saldoAnterior: true } },
+        retiradaCaixa: { select: { quantidadeCaixas: true, quantidadeBase: true, fatorCaixa: true, rotuloEmbalagem: true, saldoAnterior: true } },
         alocacaoPartidaEstoques: { include: { partida: { select: { codigo: true, nome: true, validade: true, lotePrincipalId: true, lotePrincipal: { select: { nome: true } } } } } },
       },
     }),
@@ -438,14 +437,15 @@ export async function listarMovimentos(f?: FiltroMovimentos) {
     const m = valoresLeite.has(original.id) ? { ...original, ...valoresLeite.get(original.id)! } : original;
     const quantidadeConsulta = idsGrupo ? (m.alocacaoPartidaEstoques ?? []).filter((a) => idsGrupo.includes(a.partidaId)).reduce((s, a) => s.plus(a.quantidade), new Prisma.Decimal(0)) : m.quantidade;
     const baixa = m.baixaManual;
-    const caixaLancada = caixaLancadaSchema.safeParse(m.itemOperacao?.embalagemSnapshot);
-    const fatorCaixaLancada = baixa?.unidadeInformada === "EMBALAGEM" && /^(caixa|cx)$/i.test(baixa.rotuloEmbalagem?.trim() ?? "")
-      ? baixa.conteudoEstoque
-      : caixaLancada.success && m.quantidade.abs().eq(caixaLancada.data.quantidadeEstoque)
-        ? new Prisma.Decimal(caixaLancada.data.conteudo)
+    const embalagemItem = embalagemLancadaSchema.safeParse(m.itemOperacao?.embalagemSnapshot);
+    const detalheEmbalagem = baixa?.unidadeInformada === "EMBALAGEM" && baixa.conteudoEstoque
+      ? { fator: baixa.conteudoEstoque, rotulo: baixa.rotuloEmbalagem }
+      : embalagemItem.success && m.quantidade.abs().eq(embalagemItem.data.quantidadeEstoque)
+        ? { fator: new Prisma.Decimal(embalagemItem.data.conteudo), rotulo: embalagemItem.data.rotulo }
         : null;
-    const quantidadeCaixasLancadas = fatorCaixaLancada?.gt(0) && quantidadeConsulta.mod(fatorCaixaLancada).isZero()
-      ? quantidadeConsulta.div(fatorCaixaLancada).toNumber() : undefined;
+    const embalagemLancada = detalheEmbalagem?.fator.gt(0) && quantidadeConsulta.mod(detalheEmbalagem.fator).isZero()
+      ? { quantidade: quantidadeConsulta.div(detalheEmbalagem.fator).toNumber(), rotulo: detalheEmbalagem.rotulo }
+      : null;
     // Apenas recorte de exibição do valor já gravado, sem recalcular o custo médio
     // nem atribuir um método de custeio independente ao lote.
     const parcelasDoGrupo = idsGrupo ? (m.parcelasValorizacao ?? []).filter(p => p.base.partidaId != null && idsGrupo.includes(p.base.partidaId)) : [];
@@ -486,6 +486,8 @@ export async function listarMovimentos(f?: FiltroMovimentos) {
       origem: baixa && m.origem === "CONSUMO_DIRETO" ? "CONSUMO_INTERNO" as const : m.origem,
       retiradaCaixa: m.retiradaCaixa ? {
         quantidadeCaixas: m.retiradaCaixa.quantidadeCaixas,
+        quantidadeBase: m.retiradaCaixa.quantidadeBase?.toString() ?? null,
+        rotuloEmbalagem: m.retiradaCaixa.rotuloEmbalagem ?? null,
         fatorCaixa: m.retiradaCaixa.fatorCaixa.toString(),
         saldoAnterior: m.retiradaCaixa.saldoAnterior.toString(),
         saldo: m.retiradaCaixa.saldoAnterior.minus(m.quantidade).toString(),
@@ -495,7 +497,9 @@ export async function listarMovimentos(f?: FiltroMovimentos) {
       estorno: m.revertidoPor ?? null,
       data: iso(m.data),
       quantidade: Number(quantidadeConsulta),
-      ...(quantidadeCaixasLancadas === undefined ? {} : { quantidadeCaixasLancadas }),
+      ...(embalagemLancada ? { embalagemLancada } : {}),
+      ...(embalagemLancada && /^(caixa|cx)$/i.test(embalagemLancada.rotulo?.trim() ?? "")
+        ? { quantidadeCaixasLancadas: embalagemLancada.quantidade } : {}),
       quantidadeMovimento: Number(m.quantidade),
       custoUnitario: m.custoUnitario == null ? null : Number(m.custoUnitario),
       metodoValorizacao: m.metodoValorizacao ?? "LEGADO",
@@ -663,7 +667,7 @@ export async function ajustarContagem(input: z.infer<typeof ajusteContagemSchema
 export async function estornarMovimentoTx(
   tx: Prisma.TransactionClient,
   movimentoId: string,
-  opts: { usuarioId?: number | null; observacao?: string; data?: Date; propriedadeId?: number | null } = {},
+  opts: { usuarioId?: number | null; observacao?: string; data?: Date; propriedadeId?: number | null; estornoDeRetirada?: boolean } = {},
 ) {
   const filtroPropriedade = opts.propriedadeId != null ? { propriedadeId: opts.propriedadeId } : {};
   const referencia = await tx.movimentoEstoque.findFirst({ where: { id: movimentoId, ...filtroPropriedade }, select: { operacaoId: true, produtoId: true } });
@@ -692,8 +696,8 @@ export async function estornarMovimentoTx(
   if (mov.origem === "RETIRADA_LEITE") {
     throw new EstoqueError("ORIGEM_AUTOMATICA", "Retirada de leite não permite estorno genérico. Correção comercial não devolve litros ao estoque.");
   }
-  if (mov.origem === "RETIRADA_CAIXA") {
-    throw new EstoqueError("ORIGEM_AUTOMATICA", "Para corrigir o estoque após uma retirada de caixas, use o ajuste de contagem com justificativa.");
+  if (mov.origem === "RETIRADA_CAIXA" && !opts.estornoDeRetirada) {
+    throw new EstoqueError("ORIGEM_AUTOMATICA", "Estorne a retirada no histórico do produto.");
   }
 
   if (mov.origem === "NUTRICAO" && mov.metodoValorizacao === "LEITE_FIFO_V1") {
