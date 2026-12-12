@@ -43,10 +43,10 @@ it("em estoque único, converte a embalagem e usa o único lote com justificativ
   expect(screen.getByText("4.000 mL → 3.000 mL")).toBeTruthy();
   expect(screen.getByText("Ana Souza")).toBeTruthy();
   fireEvent.click(confirmar());
-  expect(screen.getByText(/pelo menos 5 caracteres/)).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toMatch(/pelo menos 5 caracteres/);
   expect(registrarBaixaEstoque).not.toHaveBeenCalled();
   preencher("Justificativa", "  Uso no bezerreiro  ");
-  fireEvent.click(screen.getByRole("button", { name: /Vincular pessoa/ }));
+  fireEvent.click(screen.getByRole("switch", { name: /Vincular pessoa/ }));
   preencher("Pessoa vinculada", " Maria Lima ");
   fireEvent.click(confirmar());
   await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
@@ -59,6 +59,55 @@ it("em estoque único, converte a embalagem e usa o único lote com justificativ
   expect(enviado).not.toHaveProperty("origemId");
   expect(enviado).not.toHaveProperty("registradoPor");
   expect(listarPartidasProduto).toHaveBeenCalledWith(ficha.id, null);
+});
+
+it("mostra a unidade fixa no rótulo da quantidade antes de escolher o sítio", async () => {
+  const luva = { ...ficha, nome: "Luvas", unidade: "UN" as const, conteudoEmbalagem: null, embalagem: null };
+  render(<BaixaEstoque modo="POR_SITIO" produtoInicial={luva} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+  expect(screen.getByRole("spinbutton", { name: "Quantidade (un)" })).toBeTruthy();
+  expect(screen.queryByLabelText("Unidade")).toBeNull();
+  expect(screen.getByRole("status", { name: "Saldo após a baixa" }).textContent).toBe("Selecione o sítio");
+  await waitFor(() => expect(listarPropriedades).toHaveBeenCalledOnce());
+});
+
+it.each([["ML", "mL", "frasco"], ["G", "g", "sachê"]] as const)(
+  "permite baixar 20 na unidade %s de uma embalagem de 100",
+  async (unidade, rotuloUnidade, rotulo) => {
+    const produto = {
+      ...ficha, unidade, saldo: "100", conteudoEmbalagem: "100",
+      embalagem: { conteudo: "100", unidadeConteudo: unidade, rotulo },
+    };
+    vi.mocked(obterProdutoEstoque).mockResolvedValue(produto);
+    render(<BaixaEstoque modo="UNICO" produtoInicial={produto} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    await pronto();
+    await alterarControle(screen.getByLabelText("Unidade"), { target: { value: "BASE" } });
+    preencher("Quantidade", "20");
+    expect(screen.getByRole("status", { name: "Saldo da fazenda após a baixa" }).textContent)
+      .toBe(`100 ${rotuloUnidade} → 80 ${rotuloUnidade}`);
+    preencher("Justificativa", "Uso de parte da embalagem");
+    fireEvent.click(confirmar());
+    await waitFor(() => expect(registrarBaixaEstoque).toHaveBeenCalledOnce());
+    const enviado = vi.mocked(registrarBaixaEstoque).mock.calls[0][0];
+    expect(enviado).toMatchObject({ quantidade: "20", unidadeInformada: "BASE" });
+    expect(enviado).not.toHaveProperty("embalagemConferida");
+    expect(enviado).not.toHaveProperty("origemId");
+  },
+);
+
+it("repete o primeiro erro no rodapé e atualiza o aviso quando o campo é corrigido", async () => {
+  render(<BaixaEstoque modo="UNICO" produtoInicial={ficha} tipoInicial="PERDA" onFechar={vi.fn()} onSalvo={vi.fn()} />);
+  await pronto();
+  fireEvent.click(confirmar());
+
+  const rodape = confirmar().closest('[data-slot="dialog-footer"]');
+  expect(screen.getAllByRole("alert").map(alerta => alerta.textContent)).toContain("Selecione o motivo da perda.");
+  expect(rodape?.textContent).toContain("Selecione o motivo da perda.");
+  fireEvent.click(screen.getByLabelText("Motivo da perda"));
+  fireEvent.click(await screen.findByRole("option", { name: "Avaria" }));
+  expect(rodape?.textContent).not.toContain("Selecione o motivo da perda.");
+  expect(rodape?.textContent).toContain("Escreva uma justificativa");
+  preencher("Justificativa", "Frasco quebrado no transporte");
+  expect(rodape?.textContent).not.toContain("Escreva uma justificativa");
 });
 
 it("em perda por sítio, aceita lotes vencidos, distribui quantidade em base e envia o motivo e a origem explícita", async () => {
@@ -93,7 +142,7 @@ it("recarrega saldo após conflito concorrente e mantém a justificativa e a pes
   render(<BaixaEstoque modo="UNICO" produtoInicial={ficha} onFechar={vi.fn()} onSalvo={vi.fn()} />);
   await pronto();
   preencher("Justificativa", "Uso no bezerreiro");
-  fireEvent.click(screen.getByRole("button", { name: /Vincular pessoa/ }));
+  fireEvent.click(screen.getByRole("switch", { name: /Vincular pessoa/ }));
   preencher("Pessoa vinculada", "Maria Lima");
   fireEvent.click(confirmar());
   expect(await screen.findByText(/Confira os dados atualizados/)).toBeTruthy();
@@ -138,7 +187,7 @@ it("não duplica um envio em curso e reusa a chave depois de falha de conexão",
   fireEvent.click(confirmar());
   expect(registrarBaixaEstoque).toHaveBeenCalledOnce();
   await act(async () => rejeitar(new Error("Falha de conexão")));
-  expect(await screen.findByText("Falha de conexão")).toBeTruthy();
+  expect((await screen.findByRole("alert")).textContent).toBe("Falha de conexão");
   fireEvent.click(confirmar());
   await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
   const tentativas = vi.mocked(registrarBaixaEstoque).mock.calls;

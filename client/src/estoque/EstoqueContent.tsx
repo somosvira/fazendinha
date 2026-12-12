@@ -29,7 +29,7 @@ import { iconeDoProduto } from "./iconeProduto";
 import { fmtMoneyExact } from "@/components/charts";
 import { brl, Button, type ColunaTabela, dataBR, Empty, ErrorBox, PageHeader, PaginaFinanceira, Paginacao, Panel, Pill, SelectFiltro, TabelaFinanceira } from "../financeiro/financeiro-ui";
 import { TransferirEstoque } from "./TransferirEstoque";
-import { BaixaEstoque, type BaixaSalva } from "./BaixaEstoque";
+import { BaixaEstoque, type BaixaSalva, type ProdutoInicialBaixa } from "./BaixaEstoque";
 import { MovimentoEstoqueModal } from "./MovimentoEstoqueModal";
 import { FormProduto } from "../financeiro/FormProduto";
 import { PeriodoFinanceiroControl } from "../financeiro/PeriodoFinanceiroControl";
@@ -178,7 +178,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   useEffect(() => { setPaginaSaldos(1); }, [busca, centroFiltro, ordem, soAbaixoMin, soNegativos]);
   const [centros, setCentros] = useState<RefDTO[]>([]);
   const [erroCentros, setErroCentros] = useState<string | null>(null);
-  const [baixa, setBaixa] = useState<{ produto?: { id: string; nome: string }; perda?: boolean } | null>(null);
+  const [baixa, setBaixa] = useState<{ produto?: ProdutoInicialBaixa; perda?: boolean } | null>(null);
   const [baixaSalva, setBaixaSalva] = useState<BaixaSalva | null>(null);
   const [transferindo, setTransferindo] = useState(false);
   const [cadastrandoProduto, setCadastrandoProduto] = useState(false);
@@ -280,7 +280,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
           </Botao>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" onClick={evento => evento.stopPropagation()}>
-          <DropdownMenuItem onSelect={() => setBaixa({ produto: { id: s.produtoId, nome: s.nome } })}><PackageMinus size={16} aria-hidden="true" />Dar baixa</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setBaixa({ produto: { id: s.produtoId, nome: s.nome, unidade: s.unidade, conteudoEmbalagem: s.conteudoEmbalagem, rotuloEmbalagem: s.rotuloEmbalagem, embalagem: s.embalagem } })}><PackageMinus size={16} aria-hidden="true" />Dar baixa</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>;
     } }] : []),

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { UserRound } from "lucide-react";
+import { CircleAlert, UserRound } from "lucide-react";
 import { listarPropriedades, type PropriedadeDTO } from "@/api/propriedades";
 import { ConfirmacaoCiencia } from "@/components/ConfirmacaoCiencia";
 import { DatePicker, formatarDataDigitada } from "@/components/DatePicker";
@@ -20,7 +20,7 @@ import { ROTULO_MOTIVO_PERDA } from "./rotulos";
 import { conferirDistribuicaoPartidas, ErroDistribuicaoPartidas, nomeLoteProduto, type DistribuicaoPartida } from "./SelecaoPartidas";
 import { SeletorProdutoCatalogo, type ProdutoEscolhido } from "./SeletorProdutoCatalogo";
 
-type ProdutoInicial = { id: string; nome: string };
+export type ProdutoInicialBaixa = Pick<ProdutoEstoqueDTO, "id" | "nome" | "unidade" | "conteudoEmbalagem" | "rotuloEmbalagem" | "embalagem">;
 export type BaixaSalva = BaixaEstoqueResult & { origemId: number | null; aviso: string; unidade: string };
 type ContextoBaixa = { chave: string; produto: ProdutoEstoqueDTO; lotes: LoteProdutoDTO[] };
 const BASE = "BASE";
@@ -34,7 +34,7 @@ function lerQuantidade(valor: string): number | null {
 
 export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTERNO", sitioInicial, onFechar, onSalvo }: {
   modo: ModoEstoque;
-  produtoInicial?: ProdutoInicial;
+  produtoInicial?: ProdutoInicialBaixa;
   tipoInicial?: TipoBaixaEstoque;
   sitioInicial?: number;
   onFechar: () => void;
@@ -117,8 +117,10 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
   useEffect(() => { if (vincularPessoa) pessoaRef.current?.focus(); }, [vincularPessoa]);
 
   const produto = contextoAtual?.produto ?? (escolha?.tipo === "produto" ? escolha.produto : undefined);
-  const embalagem = produto && embalagemDoItem(produto, produto.unidade);
-  const unidade = produto ? rotuloUnidade(produto.unidade) : "";
+  const apresentacao = produto ?? produtoInicial;
+  const embalagem = apresentacao && embalagemDoItem(apresentacao, apresentacao.unidade);
+  const unidade = apresentacao ? rotuloUnidade(apresentacao.unidade) : "";
+  const escolherUnidade = !!embalagem || revisarUnidade;
   const unidadeInformada = embalagem ? unidadeEscolhida ?? EMBALAGEM : BASE;
   const quantidadeDigitada = lerQuantidade(quantidade);
   const quantidadeBase = revisarUnidade || quantidadeDigitada == null ? null
@@ -278,12 +280,16 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
     : `${formatarSaldo(disponivel)} → ${formatarSaldo(Math.round((disponivel - quantidadeBase) * 1000) / 1000)}`;
 
   return <PainelCadastro aberto titulo="Dar baixa" subtitulo={[nomeProduto, porSitio ? "Estoque por sítio" : "Estoque único"].filter(Boolean).join(" · ")}
-    onFechar={onFechar} bloqueado={salvando} detectarAlteracoes={false} alteracoesExternas={alterado} className="estoque-baixa-painel"
+    onFechar={onFechar} bloqueado={salvando} detectarAlteracoes={false} alteracoesExternas={alterado} largura="max-w-xl"
     rodape={fechar => <div className="grid w-full gap-3">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-muted px-3 py-2.5">
-        <span id="baixa-saldo-rotulo">Saldo após a baixa</span>
+        <span id="baixa-saldo-rotulo">{porSitio ? "Saldo após a baixa" : "Saldo da fazenda após a baixa"}</span>
         <output aria-labelledby="baixa-saldo-rotulo" className={`font-semibold tabular-nums ${saldoInsuficiente ? "text-destructive" : ""}`}>{previsao}</output>
       </div>
+      {foco.mensagem && <p aria-hidden="true" className="flex min-w-0 items-start gap-1.5 justify-self-end text-right text-xs leading-5 text-destructive">
+        <CircleAlert size={14} className="mt-[3px] shrink-0" aria-hidden />
+        <span className="min-w-0 break-words">{foco.mensagem}</span>
+      </p>}
       <div className="flex flex-wrap justify-end gap-2">
         <Button secondary disabled={salvando} onClick={fechar}>Cancelar</Button>
         <Button type="submit" form="form-baixa-estoque" carregando={salvando} disabled={!!erroConsulta || produtoBloqueado || (!!chaveContexto && !contextoAtual)}>Confirmar baixa</Button>
@@ -306,21 +312,22 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
         }</CampoFormulario>}
         <div>
           <p id="baixa-tipo" className="mb-1.5 font-medium">Tipo de baixa</p>
-          <ToggleGroup type="single" value={tipo} aria-labelledby="baixa-tipo" variant="outline" spacing={2} className="grid w-full grid-cols-2 gap-2"
+          <ToggleGroup type="single" value={tipo} aria-labelledby="baixa-tipo" variant="outline" size="lg" className="w-full [&>button]:flex-1 [&>button]:whitespace-normal [&>button[data-state=on]]:bg-primary [&>button[data-state=on]]:text-primary-foreground"
             onValueChange={valor => {
               if (valor !== "CONSUMO_INTERNO" && valor !== "PERDA") return;
               setTipo(valor); limparLotes(); limparErro("motivoPerda"); limparErro("centroCustoId");
             }}>
-            <ToggleGroupItem className="estoque-baixa-tipo" value="CONSUMO_INTERNO">Consumo interno</ToggleGroupItem>
-            <ToggleGroupItem className="estoque-baixa-tipo" value="PERDA">Perda</ToggleGroupItem>
+            <ToggleGroupItem value="CONSUMO_INTERNO">Consumo interno</ToggleGroupItem>
+            <ToggleGroupItem value="PERDA">Perda</ToggleGroupItem>
           </ToggleGroup>
         </div>
         <div className="estoque-baixa-campos">
-          <CampoFormulario id="baixa-quantidade" rotulo="Quantidade" obrigatorio erro={erros.quantidade}>{props =>
+          <CampoFormulario id="baixa-quantidade" rotulo={!escolherUnidade && unidade ? `Quantidade (${unidade})` : "Quantidade"}
+            obrigatorio erro={erros.quantidade}>{props =>
             <input {...props} required type="number" min={unidadeInformada === EMBALAGEM ? "1" : "0.001"} step={unidadeInformada === EMBALAGEM ? "1" : "0.001"}
               className={classeInput} value={quantidade} onChange={evento => { setQuantidade(evento.target.value); limparErro("quantidade"); limparErro("partidas"); }} />
           }</CampoFormulario>
-          <CampoFormulario id="baixa-unidade" rotulo="Unidade" obrigatorio={revisarUnidade} erro={erros.unidadeInformada}>{props => embalagem || revisarUnidade ?
+          {escolherUnidade && <CampoFormulario id="baixa-unidade" rotulo="Unidade" obrigatorio={revisarUnidade} erro={erros.unidadeInformada}>{props =>
             <SelectCampo {...props} className={classeInput} value={revisarUnidade ? "" : unidadeInformada} pesquisavel={false} onValueChange={valor => {
               if (valor !== EMBALAGEM && valor !== BASE) return;
               setUnidadeEscolhida(valor); setRevisarUnidade(false);
@@ -330,15 +337,14 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
               {embalagem && <option value={EMBALAGEM}>{rotuloApresentacaoEmbalagem(embalagem)}</option>}
               <option value={BASE}>{unidade}</option>
             </SelectCampo>
-            : <input {...props} readOnly className={classeInput} value={unidade || "—"} />
-          }</CampoFormulario>
+          }</CampoFormulario>}
           {conversao && <p className="col-span-full text-sm text-ink-3">{conversao}</p>}
-        </div>
-        <div className="estoque-baixa-campos">
-          <CampoFormulario id="baixa-data" rotulo="Data da baixa" obrigatorio erro={erros.data}>{props =>
-            <DatePicker {...props} required max={hoje()} value={data} className="mt-1.5" onChange={valor => { setDataDigitada(undefined); setData(valor); limparLotes(); limparErro("data"); }} />
-          }</CampoFormulario>
-          {produto?.rastrearPartidas && contextoAtual && <div className="min-w-0">
+          <div className={escolherUnidade && !contextoAtual?.produto.rastrearPartidas ? "col-span-full" : undefined}>
+            <CampoFormulario id="baixa-data" rotulo="Data da baixa" obrigatorio erro={erros.data}>{props =>
+              <DatePicker {...props} required max={hoje()} value={data} className="mt-1.5" onChange={valor => { setDataDigitada(undefined); setData(valor); limparLotes(); limparErro("data"); }} />
+            }</CampoFormulario>
+          </div>
+          {contextoAtual?.produto.rastrearPartidas && <div className={escolherUnidade ? "min-w-0" : "col-span-full min-w-0"}>
             {loteUnico ? <div className="grid gap-1">
               <p className="font-medium">Lote do produto</p>
               <p className="break-words">{nomeLoteProduto(loteUnico)} <span className="text-sm text-ink-3">· {loteUnico.validade ? `Val. ${dataBR(loteUnico.validade)}` : "Validade não informada"}</span></p>
@@ -396,10 +402,10 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
             onChange={evento => { setJustificativa(evento.target.value); limparErro("justificativa"); }} />
         }</CampoFormulario>
         <div className="grid gap-2">
-          <button type="button" aria-expanded={vincularPessoa} aria-controls="baixa-pessoa-campo" className="min-h-10 justify-self-start rounded-md text-left text-sm font-semibold text-primary hover:underline"
-            onClick={() => { setVincularPessoa(!vincularPessoa); if (vincularPessoa) { setPessoa(""); limparErro("pessoaVinculada"); } }}>
-            {vincularPessoa ? "Remover vínculo" : "Vincular pessoa (opcional)"}
-          </button>
+          <ConfirmacaoCiencia id="baixa-vincular-pessoa" centralizado checked={vincularPessoa} onChange={ativo => {
+            setVincularPessoa(ativo);
+            if (!ativo) { setPessoa(""); limparErro("pessoaVinculada"); }
+          }}>Vincular pessoa (opcional)</ConfirmacaoCiencia>
           <div id="baixa-pessoa-campo" hidden={!vincularPessoa}>
             {vincularPessoa && <CampoFormulario id="baixa-pessoa" rotulo="Pessoa vinculada" erro={erros.pessoaVinculada}>{props =>
               <input {...props} ref={pessoaRef} className={classeInput} maxLength={160} placeholder="Nome da pessoa" value={pessoa}

@@ -65,16 +65,25 @@ export function ResumoProdutoEstoque({ produto, unidade, tituloSaldo, escopo, re
     <div className="produto-ficha-coluna">
       <Panel className="overflow-hidden">
         <div className="estoque-secao-cabecalho"><span className="fin-section-icon"><IconeProduto aria-hidden="true" /></span><h2 className="h2">{tituloSaldo}</h2></div>
-        <div className="estoque-ficha-resumo">
-          <div className="produto-ficha-disponivel" data-ancora="saldo">
-            <span className="text-sm text-muted-foreground">Disponível</span>
-            <p className="estoque-ficha-saldo tabular-nums">{formatarQuantidade(saldo)} {unidade}</p>
-            <EquivalenciaSaldo saldo={saldo} embalagem={embalagem} className="produto-ficha-equivalencia" tamanhoIcone={16} />
+        <dl className="estoque-ficha-resumo">
+          <div data-ancora="saldo">
+            <dt>Disponível</dt>
+            <dd>
+              <span className="estoque-ficha-saldo">{formatarQuantidade(saldo)} {unidade}</span>
+              <EquivalenciaSaldo saldo={saldo} embalagem={embalagem} className="produto-ficha-equivalencia" tamanhoIcone={16} />
+            </dd>
           </div>
-          <dl className="estoque-ficha-dados">
-            {produto.custoMedio != null && <><div><dt>Valor em estoque</dt><dd>{brl(produto.valor ?? 0)}</dd></div><div><dt>Custo médio</dt><dd>{brl(produto.custoMedio)}<small>por {unidade}</small></dd></div></>}
-          </dl>
-        </div>
+          {produto.custoMedio != null && <>
+            <div>
+              <dt>Valor em estoque</dt>
+              <dd>{brl(produto.valor ?? 0)}</dd>
+            </div>
+            <div>
+              <dt>Custo médio</dt>
+              <dd>{brl(produto.custoMedio)}<small>por {unidade}</small></dd>
+            </div>
+          </>}
+        </dl>
         {!produto.servico && <div className="produto-ficha-consumo" aria-label="Consumo recente">
           <span className="produto-ficha-consumo-icone"><ArrowUpFromLine aria-hidden="true" /></span>
           <div className="produto-ficha-consumo-saida">

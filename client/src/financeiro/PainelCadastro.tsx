@@ -66,7 +66,7 @@ export function CampoFormulario({ id, rotulo, erro, ajuda, children, acaoAoLado,
   return <div className="text-sm font-medium">
     <span className="campo-formulario-rotulo inline-flex min-h-6 items-center gap-1"><label htmlFor={id}>{rotulo}{obrigatorio && <span aria-hidden="true"> *</span>}</label>{ajuda && <AjudaCampo texto={ajuda} rotulo={`Ajuda: ${rotulo}`} />}</span>
     {acaoAoLado ? <div className="grid items-center gap-3 sm:grid-cols-2 sm:gap-4">{controle}<div className="sm:mt-1.5">{acaoAoLado}</div></div> : controle}
-    {erro && <p id={`${id}-erro`} role="alert" className="mt-1 flex items-start gap-1.5 text-xs font-normal text-destructive"><CircleAlert size={14} className="mt-px shrink-0" aria-hidden />{erro}</p>}
+    {erro && <p id={`${id}-erro`} role="alert" className="mt-1 flex items-start gap-1.5 text-xs font-normal leading-5 text-destructive"><CircleAlert size={14} className="mt-[3px] shrink-0" aria-hidden />{erro}</p>}
     {ajuda && <p id={`${id}-ajuda`} className="sr-only">{ajuda}</p>}
   </div>;
 }
