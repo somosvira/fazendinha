@@ -212,3 +212,11 @@
 @media (max-width: 370px) {
   .estoque-baixa-campos { grid-template-columns: minmax(0, 1fr); }
 }
+
+.produto-genetica-conteudo { padding: 20px; }
+.produto-genetica-colunas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.produto-genetica-colunas > section + section { border-left: 1px solid var(--border); padding-left: 24px; }
+@media (max-width: 760px) {
+  .produto-genetica-colunas { grid-template-columns: minmax(0, 1fr); }
+  .produto-genetica-colunas > section + section { border-left: 0; border-top: 1px solid var(--border); padding: 20px 0 0; }
+}

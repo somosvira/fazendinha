@@ -8,12 +8,14 @@ import { custoMedioDaBase, valorSaidaDaBase } from "./estoque.calc.js";
 import { idsGrupoPartidaTx, listarPartidas } from "./partidas.js";
 import { includeProduto, produtoDTO } from "./produtos.js";
 import { METODO_LEITE, valoresMovimentosLeiteTx } from "./leite.js";
+import { consultarGeneticaProduto } from "./genetica-produto.js";
 
-export async function detalheProduto(produtoId: string, propriedadeId: number | null, verValores: boolean, financeiro: boolean) {
+export async function detalheProduto(produtoId: string, propriedadeId: number | null, verValores: boolean, financeiro: boolean, pecuaria = false) {
   const produto = await prisma.produto.findUnique({ where: { id: produtoId }, include: includeProduto });
   if (!produto) throw new EstoqueError("NAO_ENCONTRADO", "Produto não encontrado");
   const modo = await modoEstoque();
-  const [movimentos, base, lotes, sitios] = await Promise.all([
+  const materialGeneticoId = pecuaria ? produto.materialGenetico?.id ?? null : null;
+  const [movimentos, base, lotes, sitios, genetica] = await Promise.all([
     prisma.movimentoEstoque.findMany({
       where: { produtoId, status: statusSaldoEstoque, ...await filtroMovimentoEstoque(prisma, propriedadeId, modo) },
       select: { tipo: true, quantidade: true, propriedadeId: true },
@@ -21,6 +23,7 @@ export async function detalheProduto(produtoId: string, propriedadeId: number | 
     verValores ? obterBaseCusto(prisma, produtoId, propriedadeId) : Promise.resolve(null),
     listarPartidas(produtoId, propriedadeId),
     propriedadeId == null && modo === "POR_SITIO" ? prisma.propriedade.findMany({ where: { ativo: true }, select: { id: true }, orderBy: { id: "asc" } }) : null,
+    materialGeneticoId ? consultarGeneticaProduto(materialGeneticoId, propriedadeId) : null,
   ]);
   const saldosPorSitio = new Map<number, Prisma.Decimal>();
   const legado = sitios && movimentos.some(m => m.propriedadeId == null) ? await propriedadePrincipalId() : null;
@@ -37,7 +40,7 @@ export async function detalheProduto(produtoId: string, propriedadeId: number | 
   const conhecido = base != null && base.quantidade.eq(saldo);
   const custo = conhecido ? custoMedioDaBase(base) : null;
   const dto = produtoDTO(produto);
-  return { ...dto, fornecedores: dto.fornecedores.map((f) => ({ ...f, id: financeiro ? f.id : null })), propriedadeId,
+  return { ...dto, materialGeneticoId, genetica, fornecedores: dto.fornecedores.map((f) => ({ ...f, id: financeiro ? f.id : null })), propriedadeId,
     ...(porSitio ? { porSitio } : {}),
     saldo: saldo.toString(), temMovimentacao: movimentos.length > 0, custoMedio: custo?.toString() ?? null,
     valor: verValores ? (conhecido ? base.valor.toString() : saldo.isZero() ? "0" : null) : null,

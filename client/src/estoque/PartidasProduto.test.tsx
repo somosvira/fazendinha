@@ -12,17 +12,28 @@ describe("controle de lotes por validade", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ revisao: "r", movimentosLegados: 0, saldos: [] }) }));
     const onMudou = vi.fn();
     render(<PartidasProduto configuracao produtoId="p" propriedadeId={2} rastreado={false} onMudou={onMudou} />);
-    expect(screen.getByText(/Depois de ativado, não dá para desligar/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Ativar controle de lotes por validade" }));
+    expect(screen.getByRole("button", { name: "Ajuda: controlar lotes por validade" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("switch", { name: "Controlar lotes por validade" }));
     await screen.findByRole("button", { name: "Confirmar ativação" });
     expect(onMudou).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-    expect(screen.getByRole("button", { name: "Ativar controle de lotes por validade" })).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Controlar lotes por validade" })).toBeTruthy();
+  });
+  it("confirma a prévia antes de tornar o controle permanente", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ revisao: "r", movimentosLegados: 1, saldos: [{ propriedadeId: 2, quantidade: "20" }] }) }).mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+    vi.stubGlobal("fetch", fetchMock);
+    const onMudou = vi.fn();
+    render(<PartidasProduto configuracao produtoId="p" propriedadeId={2} rastreado={false} onMudou={onMudou} />);
+    fireEvent.click(screen.getByRole("switch", { name: "Controlar lotes por validade" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmar ativação" }));
+    await waitFor(() => expect(onMudou).toHaveBeenCalledOnce());
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ revisao: "r" });
+    expect((screen.getByRole("switch", { name: "Controlar lotes por validade" }) as HTMLInputElement).disabled).toBe(true);
   });
   it("ativo sem saldo não oferece identificação nem cria lote", async () => {
     render(<PartidasProduto produtoId="p" propriedadeId={2} rastreado onMudou={vi.fn()} />);
     expect(screen.getByText("Ativo: entradas e saídas registram lote e validade.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Ativar controle de lotes por validade" })).toBeNull();
+    expect((screen.getByRole("switch", { name: "Controlar lotes por validade" }) as HTMLInputElement).disabled).toBe(true);
     await waitFor(() => expect(listarPartidasNutricionais).toHaveBeenCalled());
     expect(screen.queryByText("Identificar estoque sem validade")).toBeNull();
   });
@@ -47,14 +58,14 @@ describe("controle de lotes por validade", () => {
   it("prévia da ativação mostra sítio cadastrado e preservação física", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ revisao: "r", movimentosLegados: 2, saldos: [{ propriedadeId: 2, quantidade: "20" }] }) }));
     render(<PartidasProduto produtoId="p" propriedadeId={2} rastreado={false} onMudou={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Ativar controle de lotes por validade" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Controlar lotes por validade" }));
     await screen.findByText(/Fazenda Rio Novo: 20/);
     expect(screen.getByText(/Quantidade e valor totais serão preservados/)).toBeTruthy();
   });
   it("prévia sem movimentos explicita ausência de saldo e lote vazio", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ revisao: "r", movimentosLegados: 0, saldos: [] }) }));
     render(<PartidasProduto produtoId="p" propriedadeId={2} rastreado={false} onMudou={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Ativar controle de lotes por validade" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Controlar lotes por validade" }));
     await screen.findByText(/A ativação não cria lote vazio nem saldo/);
   });
 });

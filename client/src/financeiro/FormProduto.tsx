@@ -14,7 +14,6 @@ import { papeisDoParceiro } from "./lib/parceiros";
 import { MultiSelect, type MultiSelectOption } from "@/components/MultiSelect";
 import { UNIDADES_ORDENADAS, rotuloUnidade, rotuloUnidadeCompleto, type UnidadeMedida } from "../lib/unidades";
 import { AJUDA_RASTREIO, PartidasProduto } from "../estoque/PartidasProduto";
-import { Checkbox } from "@/components/ui/checkbox";
 import { SelectBuscavel } from "../components/SelectBuscavel";
 import { SeletorProdutoCatalogo, type ProdutoEscolhido } from "../estoque/SeletorProdutoCatalogo";
 import { SeletorCatalogoProduto } from '../estoque/CatalogosProdutos';
@@ -504,13 +503,12 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
           {produto ? <PartidasProduto configuracao produtoId={produto.id} propriedadeId={propriedadeId} rastreado={rastrearPartidas} onMudou={() => { setRastrearPartidas(true); onRastreioMudou?.(); }} />
             : <section className="estoque-rastreio-config" aria-labelledby="produto-rastrear-titulo">
               <h4 id="produto-rastrear-titulo">Lotes e validade</h4>
-              <label htmlFor="produto-rastrear" className="estoque-rastreio-opcao">
-                <Checkbox id="produto-rastrear" checked={rastrearPartidas} disabled={somenteLeitura} aria-describedby={`produto-rastrear-ajuda${erros.rastrearPartidas ? " produto-rastrear-erro" : ""}`} aria-invalid={!!erros.rastrearPartidas || undefined}
-                  onCheckedChange={v => { setRastrearPartidas(v === true); limparErro("rastrearPartidas"); setControlesAlterados(true); }} />
-                Controlar lotes por validade
-              </label>
-              <p id="produto-rastrear-ajuda" className="estoque-rastreio-estado">{AJUDA_RASTREIO}</p>
-              {erros.rastrearPartidas && <p id="produto-rastrear-erro" role="alert" className="text-sm text-destructive">{erros.rastrearPartidas}</p>}
+              <div className="flex items-center gap-2">
+                <ConfirmacaoCiencia id="produto-rastrear" checked={rastrearPartidas} disabled={somenteLeitura} erro={erros.rastrearPartidas}
+                  onChange={v => { setRastrearPartidas(v); limparErro("rastrearPartidas"); setControlesAlterados(true); }}>Controlar lotes por validade</ConfirmacaoCiencia>
+                <AjudaCampo rotulo="Ajuda: controlar lotes por validade" texto={AJUDA_RASTREIO} />
+              </div>
+              {rastrearPartidas && <p className="estoque-rastreio-estado">Depois de salvar, não será possível desligar esse controle.</p>}
             </section>}
         </div>}
         <div className="grid min-w-0 gap-4 sm:col-span-2 sm:grid-cols-2 sm:gap-y-0 sm:[&>div]:row-span-3 sm:[&>div]:grid sm:[&>div]:grid-rows-subgrid">

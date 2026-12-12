@@ -31,7 +31,7 @@ import { exigePermissao, getUsuario } from "../middleware/permissao.js";
 import { apresentarValores, valoresMovimentoEstoque } from "../services/financeiro/visibilidade.js";
 import { temArea, temPermissao } from "../services/auth/papeis.js";
 import { SEM_VINCULO } from "../lib/ids.js";
-import { apresentarGeneticaProduto, exigirPecuariaParaVinculo } from "./produto-genetica.js";
+import { apresentarGeneticaProduto, exigirPecuariaParaVinculo, podeAcessarGenetica } from "./produto-genetica.js";
 
 type Status = 400 | 404 | 409 | 500;
 function fail(e: unknown): { status: Status; body: { error: string; code?: string; campo?: string; produtoExistente?: catalogoProdutosSvc.ProdutoExistente } } {
@@ -290,7 +290,11 @@ export const estoqueRouter = new Hono()
     catch (e) { const f = fail(e); return c.json(f.body, f.status); }
   })
   .get("/estoque/produtos/:id", async (c) => {
-    try { const u = getUsuario(c); return c.json(apresentarGeneticaProduto(c, await fichaSvc.detalheProduto(c.req.param("id"), await resolverEscopoLeitura(c), podeVerCustos(c), u ? temArea(u, "financeiro") : true))); }
+    try {
+      const u = getUsuario(c);
+      const propriedadeId = await resolverEscopoLeitura(c);
+      return c.json(await fichaSvc.detalheProduto(c.req.param("id"), propriedadeId, podeVerCustos(c), u ? temArea(u, "financeiro") : true, podeAcessarGenetica(c)));
+    }
     catch (e) { const f = fail(e); return c.json(f.body, f.status); }
   })
   .get("/estoque/produtos/:id/lotes", zValidator("query", paginaProdutoSchema), async (c) => {

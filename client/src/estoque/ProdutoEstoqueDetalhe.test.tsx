@@ -443,3 +443,63 @@ it("retira em mL e reparte a saída entre validades elegíveis em ordem de venci
     { partidaId: "depois", quantidade: 40, cienciaValidadeDesconhecida: false },
   ] })));
 });
+
+it("separa o tipo da origem e revela o fornecedor sem abrir a movimentação", async () => {
+  const fornecedor = "Fornecedor 1 - Fornecedor - a vista - dinheiro";
+  vi.mocked(listarMovimentosProduto).mockResolvedValue({ itens: (["ENTRADA", "SAIDA", "AJUSTE"] as const).map((tipo, i) => ({
+    id: String(i), data: "2026-12-05", tipo, origem: i === 0 ? "COMPRA" : "AJUSTE_INVENTARIO",
+    status: "CONFIRMADO", quantidade: 1, fornecedor: i === 0 ? fornecedor : null,
+  })) as never, total: 3 });
+  render(<ProdutoEstoqueDetalhe produtoId="p" />);
+  const tabela = within(await screen.findByRole("table", { name: "Movimentações do produto" }));
+  for (const name of ["Entrada", "Saída", "Ajuste"]) expect(tabela.getByRole("button", { name }).querySelector("svg")).toBeTruthy();
+  expect(tabela.getByText("Compra").closest("td")?.querySelector("svg")).toBeNull();
+  const alvo = tabela.getByRole("button", { name: fornecedor });
+  expect(alvo.querySelector(".truncate")).toBeTruthy();
+  fireEvent.mouseEnter(alvo);
+  await waitFor(() => expect(screen.getAllByText(fornecedor)).toHaveLength(2));
+  fireEvent.click(alvo);
+  expect(screen.queryByText("Movimento de estoque")).toBeNull();
+});
+
+const pais = {
+  touro: { animalId: "pai", nome: "Atlas", brinco: "G457-1" },
+  doadora: { animalId: "mae", nome: "Estrela", brinco: "G457-2" },
+};
+const embriao = { tipo: "EMBRIAO" as const, ...pais, composicao: [
+  { racaId: "ho", nome: "Holandês", sigla: "HO", fracao64: 32 }, { racaId: "je", nome: "Jersey", sigla: "JE", fracao64: 32 },
+] };
+
+it("apresenta a filiação do embrião e sua composição prevista", async () => {
+  vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...produto, usoGenetico: true, materialGeneticoId: "g", genetica: embriao });
+  render(<ProdutoEstoqueDetalhe produtoId="p" />);
+  await screen.findByText(/Estrela/);
+  expect(screen.getByText(/Atlas/)).toBeTruthy();
+  expect(screen.getByText(/Jersey/)).toBeTruthy();
+  expect(screen.getByText(/Holandês/)).toBeTruthy();
+  expect(screen.getAllByText(/50%/)).toHaveLength(2);
+});
+
+it("limita o sêmen ao touro mesmo com dados adicionais", async () => {
+  vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...produto, usoGenetico: true, materialGeneticoId: "g", genetica: { ...embriao, tipo: "SEMEN" } });
+  render(<ProdutoEstoqueDetalhe produtoId="p" />);
+  await screen.findByText(/Atlas/);
+  expect(screen.queryByText(/Estrela|Jersey|Composição racial/)).toBeNull();
+});
+
+it("oculta a genética sem acesso à Pecuária", async () => {
+  vi.mocked(getUsuario).mockReturnValue({ ...operadorEstoque, areas: ["financeiro"] });
+  vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...produto, usoGenetico: true, materialGeneticoId: "g", genetica: embriao });
+  render(<ProdutoEstoqueDetalhe produtoId="p" />);
+  await screen.findByRole("region", { name: "Cadastro" });
+  expect(screen.queryByText(/Atlas|Estrela|Genética/)).toBeNull();
+});
+
+it("mantém o genitor externo como texto e sinaliza a parcela desconhecida", async () => {
+  vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...produto, usoGenetico: true, materialGeneticoId: "g", genetica: {
+    ...embriao, touro: { animalId: null, brinco: null, nome: "Cometa" }, doadora: null, composicao: embriao.composicao.slice(0, 1),
+  } });
+  render(<ProdutoEstoqueDetalhe produtoId="p" />);
+  expect((await screen.findByText("Cometa")).closest("a,button")).toBeNull();
+  expect(screen.getByText(/sem raça informada/)).toBeTruthy();
+});

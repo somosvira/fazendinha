@@ -10,6 +10,8 @@ import { EquivalenciaSaldo } from "./EquivalenciaSaldo";
 import { iconeDoProduto } from "./iconeProduto";
 import { listarMovimentosProduto, type MovimentoDTO, type ProdutoEstoqueDTO } from "./api";
 import { formatarQuantidade } from "./historicoProduto";
+import { GeneticaProdutoEstoque } from "./GeneticaProdutoEstoque";
+import { podeAcessarArea } from "./navegacao";
 import { HistoricoProdutoEstoque } from "./HistoricoProdutoEstoque";
 
 const DIAS_CONSUMO = 30;
@@ -23,7 +25,7 @@ function diasAtras(dias: number) {
 }
 const valido = (m: MovimentoDTO) => m.status === "CONFIRMADO" && !m.reversaoDeId;
 
-/** Ficha do produto numa página: saldo e consumo, cadastro, validades (via `validades`) e movimentações. */
+/** Ficha do produto numa página: saldo e consumo, cadastro, genética, validades (via `validades`) e movimentações. */
 export function ResumoProdutoEstoque({ produto, unidade, tituloSaldo, escopo, revisao, podeEditar, restaurando, onRestaurar, validades, onAbrirMovimento, nomeSitio, mostrarSitio, sitioMovimentos, partidaId = "", onLimparLote, onMovimentosCarregados }: {
   produto: ProdutoEstoqueDTO; unidade: string; tituloSaldo: string; escopo: number | undefined; revisao: number; podeEditar: boolean; restaurando: boolean;
   onRestaurar: (campo: CampoHerdavel) => void; validades?: ReactNode; onAbrirMovimento: (m: MovimentoDTO) => void;
@@ -139,6 +141,7 @@ export function ResumoProdutoEstoque({ produto, unidade, tituloSaldo, escopo, re
 
     </div>
   </div>
+  {produto.materialGeneticoId && produto.genetica && podeAcessarArea("pecuaria") && <GeneticaProdutoEstoque genetica={produto.genetica} />}
   {validades}
   <section ref={movimentosRef} className="produto-ficha-movimentacoes mt-5 scroll-mt-4" aria-labelledby="ficha-movimentacoes"><Panel className="overflow-hidden">
     <div className="produto-ficha-secao-titulo"><h2 id="ficha-movimentacoes" className="h2">Movimentações</h2></div>

@@ -17,6 +17,10 @@ Estoque acompanha quantidades com origem e destino justificáveis. O mesmo Produ
 
 Saldo físico responde “quanto existe”; valor do saldo responde “qual valor está comprovado no remanescente”. Preço de venda, valor da compra, custo do consumo e referência comercial têm propósitos diferentes.
 
+Na ficha de um produto vinculado a material genético, quem tem acesso à Pecuária pode consultar **Genética**. Para sêmen, a ficha mostra somente o touro. Para embriões, mostra a doadora, o touro e a composição racial prevista a partir dos dados disponíveis. Selecione um animal do rebanho para abrir a ficha dele. Genitores externos aparecem como texto.
+
+Em **Movimentações**, a seta para baixo indica entrada, a seta para cima indica saída e as setas horizontais indicam ajuste. Para consultar o tipo ou o nome completo do fornecedor, passe o mouse, use o foco do teclado ou toque no campo.
+
 ## Rotina de entrada e saída
 
 1. Cadastre o produto, unidade, usos e rastreio aplicável.
@@ -89,7 +93,7 @@ Ao investigar uma diferença de saldo, consulte o movimento original e o eventua
 
 Produto rastreado exige alocação das saídas por partida, unidade compatível e tratamento explícito da validade na data. Vencida, desconhecida e conhecida são condições distintas. Um alias de partida resolve para o grupo canônico; não pode ser contado como outro estoque.
 
-A ficha só mostra **Validades** quando o controle de lotes está ativo, mesmo que ainda não haja lotes no sítio selecionado. Para ativar o controle em um produto já cadastrado, abra **Editar produto → Lotes e validade → Ativar controle de lotes por validade**. Confira a prévia antes de confirmar. A ativação é permanente e preserva a quantidade e o valor do saldo existente.
+A ficha só mostra **Validades** quando o controle de lotes está ativo, mesmo que ainda não haja lotes no sítio selecionado. Para ativar o controle em um produto já cadastrado, abra **Editar produto → Lotes e validade → Controlar lotes por validade**. Confira a prévia antes de confirmar. A ativação é permanente e preserva a quantidade e o valor do saldo existente.
 
 ## Valor do saldo e custo utilizado
 

@@ -70,7 +70,7 @@ describe("tipos de uso e validação dos perfis", () => {
     render(<FormProduto produto={produto} categorias={[...categorias, { ...categorias[0], id: uid(12), nome: "Nutrição" }]} centros={[]} parceiros={[]} onSalvo={vi.fn()} onFechar={vi.fn()} />);
     expect(screen.queryByLabelText(/Referência técnica/)).toBeNull();
     expect(screen.getByText("Ativo: entradas e saídas registram lote e validade.")).toBeTruthy();
-    expect(screen.queryByRole("checkbox", { name: "Controlar lotes por validade" })).toBeNull();
+    expect((screen.getByRole("switch", { name: "Controlar lotes por validade" }) as HTMLInputElement).disabled).toBe(true);
     await alterarControle(screen.getByLabelText("Categoria"), { target: { value: uid(12) } });
     fireEvent.click(screen.getByRole("button", { name: "Salvar produto" }));
     await waitFor(() => expect(mocks.editarProduto).toHaveBeenCalledWith(produto.id, expect.objectContaining({
@@ -98,7 +98,7 @@ describe("tipos de uso e validação dos perfis", () => {
     await selecionarUso("Sanitário");
     fireEvent.click(screen.getByRole("radio", { name: "Sem carência de leite (0 horas)" }));
     fireEvent.click(screen.getByRole("radio", { name: "Sem carência de carne (0 horas)" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Controlar lotes por validade" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Controlar lotes por validade" }));
     fireEvent.click(screen.getByRole("button", { name: "Criar produto" }));
     await waitFor(() => expect(mocks.criarProduto).toHaveBeenCalledWith(expect.objectContaining({ usoNutricional: true, usoSanitario: true, rastrearPartidas: true, perfilNutricional: { materiaSecaPercentual: esperado } })));
   });
@@ -238,12 +238,12 @@ describe("proteção dos vínculos ao fechar", () => {
   it("protege o rascunho ao cancelar após alternar apenas o controle de lotes", async () => {
     const fechar = vi.fn();
     render(<FormProduto produto={null} parceiros={[]} categorias={categorias} centros={[]} onSalvo={vi.fn()} onFechar={fechar} />);
-    fireEvent.click(screen.getByRole("checkbox", { name: "Controlar lotes por validade" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Controlar lotes por validade" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(await screen.findByRole("heading", { name: "Descartar alterações?" })).toBeTruthy();
     expect(fechar).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Continuar editando" }));
-    expect(screen.getByRole("checkbox", { name: "Controlar lotes por validade", checked: true })).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Controlar lotes por validade", checked: true })).toBeTruthy();
   });
 
   it("protege o rascunho ao cancelar após selecionar apenas um tipo de uso", async () => {

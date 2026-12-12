@@ -213,7 +213,11 @@ export const buscarPaginaProdutos = (f: { destino?: DestinoSelecaoProduto; q?: s
 export const criarProduto = (p: ProdutoInput) => req<ProdutoDTO>(`/estoque/produtos`, { method: "POST", body: JSON.stringify(p) });
 export const editarProduto = (id: string, p: Partial<ProdutoInput>) => req<ProdutoDTO>(`/estoque/produtos/${id}`, { method: "PATCH", body: JSON.stringify(p) });
 
+export type GenitorEstoqueDTO = { animalId: string | null; nome: string | null; brinco: string | null };
+export type GeneticaProdutoDTO = { tipo: "SEMEN" | "EMBRIAO"; touro: GenitorEstoqueDTO | null; doadora?: GenitorEstoqueDTO | null; composicao?: { racaId: string; nome: string; sigla: string; fracao64: number }[] };
+
 export type ProdutoEstoqueDTO = ProdutoDTO & {
+  genetica?: GeneticaProdutoDTO | null;
   saldo: string; custoMedio: string | null; valor: string | null; propriedadeId: number | null; totalLotes: number; lotesComSaldo: number;
   temMovimentacao?: boolean;
   porSitio?: SaldoDTO["porSitio"];
