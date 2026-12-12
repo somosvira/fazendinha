@@ -375,15 +375,21 @@ it("recarrega o saldo compartilhado entre retirada por caixa e baixa manual na m
   const movimentos: Awaited<ReturnType<typeof listarMovimentosProduto>>["itens"] = [];
   vi.mocked(obterProdutoEstoque).mockImplementation(async () => ({ ...ficha, saldo }));
   vi.mocked(listarMovimentosProduto).mockImplementation(async () => ({ itens: [...movimentos], total: movimentos.length }));
-  const saida = { data: "2026-12-12", tipo: "SAIDA", status: "CONFIRMADO", centrosCusto: [], quantidade: 200 };
+  const saida = {
+    produtoId: ficha.id, produto: ficha.nome, materialGeneticoId: null,
+    tipo: "SAIDA", status: "CONFIRMADO", reversaoDeId: null, data: "2026-12-12", quantidade: 200,
+    custoUnitario: null, valorTotal: null, fornecedor: null, observacao: null,
+    operacaoId: null, operacaoNumero: null, vinculo: null,
+  } as const;
+  const dadosSaida = { ...saida, centrosCusto: [] };
   vi.mocked(registrarRetiradaCaixas).mockImplementationOnce(async () => {
     saldo = "600";
-    movimentos.unshift({ ...saida, id: "retirada", origem: "RETIRADA_CAIXA", retiradaCaixa: { quantidadeCaixas: 2, fatorCaixa: "100", saldoAnterior: "800", saldo } } as typeof movimentos[number]);
+    movimentos.unshift({ ...dadosSaida, id: "retirada", seq: 2, origem: "RETIRADA_CAIXA", retiradaCaixa: { quantidadeCaixas: 2, fatorCaixa: "100", saldoAnterior: "800", saldo } });
     return { movimentoId: "retirada", quantidadeCaixas: 2, quantidadeEstoque: "200", saldoAnterior: "800", saldo };
   });
   vi.mocked(registrarBaixaEstoque).mockImplementationOnce(async () => {
     saldo = "550";
-    movimentos.unshift({ ...saida, id: "baixa", origem: "CONSUMO_INTERNO", quantidade: 50 } as typeof movimentos[number]);
+    movimentos.unshift({ ...dadosSaida, id: "baixa", seq: 3, origem: "CONSUMO_INTERNO", quantidade: 50 });
     return { id: "baixa", quantidade: "50", saldoApos: saldo };
   });
 
