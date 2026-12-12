@@ -317,7 +317,7 @@ export type VinculosVisiveis = { pecuaria?: boolean };
 export type FiltroMovimentos = {
   movimentoId?: string; produtoId?: string; partidaId?: string; tipo?: string; q?: string; origem?: string; centroCustoId?: string;
   de?: string; ate?: string; pagina?: number; porPagina?: number;
-  propriedadeId?: number | null; vinculosVisiveis?: VinculosVisiveis;
+  propriedadeId?: number | null; vinculosVisiveis?: VinculosVisiveis; incluirBaixasDaFazenda?: boolean;
 };
 
 // "OP-0011", "op-11" ou só "11" também procuram pelo número sequencial da operação de origem.
@@ -330,18 +330,39 @@ export async function listarMovimentos(f?: FiltroMovimentos) {
   const visiveis = f?.vinculosVisiveis ?? { pecuaria: true };
   const pagina = f?.pagina ?? 1;
   const porPagina = f?.porPagina ?? 15;
-  const and: Prisma.MovimentoEstoqueWhereInput[] = [
-    await filtroMovimentoPorSitioFato(prisma, f?.propriedadeId ?? null),
-  ];
+  const sitioFato = await filtroMovimentoPorSitioFato(prisma, f?.propriedadeId ?? null);
+  const baixaDaFazenda: Prisma.MovimentoEstoqueWhereInput = {
+    estoqueUnico: true, OR: [{ baixaManual: { isNot: null } }, { reversaoDe: { baixaManual: { isNot: null } } }],
+  };
+  const and: Prisma.MovimentoEstoqueWhereInput[] = [sitioFato];
+  if (f?.propriedadeId != null) {
+    // A baixa sem sítio aparece na ficha compartilhada e em links diretos;
+    // um filtro de sítio do histórico não atribui o movimento à âncora técnica.
+    if (f.movimentoId || f.incluirBaixasDaFazenda) and[0] = { OR: [sitioFato, baixaDaFazenda] };
+    else and.push({ NOT: baixaDaFazenda });
+  }
   const where: Prisma.MovimentoEstoqueWhereInput = { status: statusSaldoEstoque, AND: and };
   const idsGrupo = f?.partidaId ? await idsGrupoPartidaTx(prisma, f.partidaId) : null;
   if (f?.movimentoId) where.id = f.movimentoId;
   if (f?.produtoId) where.produtoId = f.produtoId;
   if (idsGrupo) where.alocacaoPartidaEstoques = { some: { partidaId: { in: idsGrupo } } };
   if (f?.tipo) where.tipo = f.tipo as TipoMovimento;
-  if (f?.origem) where.origem = f.origem as OrigemMovimentoEstoque;
-  if (f?.centroCustoId === SEM_VINCULO) and.push({ produto: { centrosCusto: { none: {} } } });
-  else if (f?.centroCustoId) and.push({ produto: { centrosCusto: { some: { centroCustoId: f.centroCustoId } } } });
+  if (f?.origem === "CONSUMO_INTERNO") {
+    where.origem = "CONSUMO_DIRETO";
+    where.baixaManual = { isNot: null };
+  } else if (f?.origem) {
+    where.origem = f.origem as OrigemMovimentoEstoque;
+    if (f.origem === "CONSUMO_DIRETO") where.baixaManual = { is: null };
+  }
+  if (f?.centroCustoId) {
+    const semCentro = f.centroCustoId === SEM_VINCULO;
+    const manual: Prisma.MovimentoEstoqueWhereInput = { OR: [{ baixaManual: { isNot: null } }, { reversaoDe: { baixaManual: { isNot: null } } }] };
+    const centrosCusto = semCentro ? { none: {} } : { some: { centroCustoId: f.centroCustoId } };
+    and.push({ OR: [
+      { ...manual, centroCustoId: semCentro ? null : f.centroCustoId },
+      { NOT: manual, produto: { centrosCusto } },
+    ] });
+  }
   if (f?.de || f?.ate) {
     and.push({ data: {
       ...(f.de ? { gte: new Date(`${f.de}T00:00:00.000Z`) } : {}),
@@ -368,6 +389,9 @@ export async function listarMovimentos(f?: FiltroMovimentos) {
         produto: { include: { centrosCusto: { include: { centroCusto: true } }, materialGenetico: { select: { id: true } } } },
         operacao: { include: { parceiro: true } },
         revertidoPor: { select: { id: true } },
+        baixaManual: { omit: { chave: true, revisao: true } },
+        reversaoDe: { select: { baixaManual: { select: { centroCustoNome: true } } } },
+        criadoPor: { select: { nome: true } },
         // Origem das saídas automáticas (sem operação financeira): um único join por relação, sem N+1.
         aplicacaoProduto: { select: { id: true, animalId: true } },
         itemFechamentoConsumo: { select: { fechamento: { select: { id: true, loteId: true } } } },
@@ -408,17 +432,22 @@ export async function listarMovimentos(f?: FiltroMovimentos) {
       if (visiveis.pecuaria !== false) vinculo = { tipo: "FECHAMENTO_NUTRICIONAL", id: m.itemFechamentoConsumo.fechamento.id, loteId: m.itemFechamentoConsumo.fechamento.loteId };
       else oculto = true;
     }
+    const baixa = m.baixaManual;
+    const baixaOriginal = m.reversaoDe?.baixaManual;
+    const centroDaBaixa = (baixa ?? baixaOriginal)?.centroCustoNome;
     return {
       id: m.id,
-      propriedadeId: m.propriedadeId,
+      propriedadeId: m.estoqueUnico && (baixa || baixaOriginal) ? null : m.propriedadeId,
       seq: m.seq,
       produtoId: m.produtoId,
       partidas: (m.alocacaoPartidaEstoques ?? []).filter((a) => !idsGrupo || idsGrupo.includes(a.partidaId)).map((a) => ({ partidaId: a.partidaId, lotePrincipalId: a.partida.lotePrincipalId ?? a.partidaId, nome: a.partida.lotePrincipal?.nome ?? a.partida.nome, codigo: a.partida.codigo, validade: a.partida.validade, quantidade: a.quantidade.toString() })),
       produto: m.produto.nome,
       materialGeneticoId: visiveis.pecuaria !== false ? m.produto.materialGenetico?.id ?? null : null,
-      centrosCusto: m.produto.centrosCusto.map(({ centroCusto }) => ({ id: centroCusto.id, nome: centroCusto.nome })),
+      centrosCusto: baixa || baixaOriginal
+        ? centroDaBaixa && m.centroCustoId ? [{ id: m.centroCustoId, nome: centroDaBaixa }] : []
+        : m.produto.centrosCusto.map(({ centroCusto }) => ({ id: centroCusto.id, nome: centroCusto.nome })),
       tipo: m.tipo,
-      origem: m.origem, // COMPRA | CONSUMO_DIRETO | TRANSFERENCIA | PRODUCAO | DEVOLUCAO | BONIFICACAO | INVENTARIO_INICIAL | APLICACAO | PERDA | AJUSTE_INVENTARIO
+      origem: baixa && m.origem === "CONSUMO_DIRETO" ? "CONSUMO_INTERNO" as const : m.origem,
       status: m.status,
       reversaoDeId: m.reversaoDeId,
       estorno: m.revertidoPor ?? null,
@@ -434,6 +463,24 @@ export async function listarMovimentos(f?: FiltroMovimentos) {
       /** Operação financeira de origem (compra, ajuste, inventário…); null nas saídas automáticas. */
       operacaoId: m.operacaoId ?? null,
       operacaoNumero: m.operacao?.numero ?? null,
+      baixaManual: baixa ? {
+        tipo: baixa.motivoPerda ? "PERDA" as const : "CONSUMO_INTERNO" as const,
+        quantidadeInformada: baixa.quantidadeInformada.toString(),
+        unidadeInformada: baixa.unidadeInformada,
+        unidadeEstoque: baixa.unidadeEstoque,
+        embalagem: baixa.conteudoEstoque ? { conteudoEstoque: baixa.conteudoEstoque.toString(), rotulo: baixa.rotuloEmbalagem } : null,
+        justificativa: m.observacao,
+        pessoaVinculada: baixa.pessoaVinculada,
+        motivoPerda: baixa.motivoPerda,
+        centroCusto: baixa.centroCustoNome ? { id: m.centroCustoId, nome: baixa.centroCustoNome } : null,
+        registradoPor: { id: m.criadoPorId, nome: baixa.registradoPorNome },
+        registradoEm: m.createdAt.toISOString(),
+        saldoApos: baixa.saldoApos.toString(),
+        modo: m.estoqueUnico ? "UNICO" as const : "POR_SITIO" as const,
+      } : null,
+      ...(baixaOriginal ? {
+        estornoBaixaManual: { registradoPor: m.criadoPor ? { id: m.criadoPorId, nome: m.criadoPor.nome } : null, registradoEm: m.createdAt.toISOString() },
+      } : {}),
       /** Talhão de origem das saídas automáticas (aplicação agrícola); null nos demais. */
       vinculo,
     };

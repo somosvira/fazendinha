@@ -4,6 +4,10 @@ import { uid } from "../lib/uid.fixture.js";
 const mocks = vi.hoisted(() => ({ transferir: vi.fn(), escrita: vi.fn() }));
 vi.mock("../services/estoque/transferencias.js", () => ({ transferirEstoque: mocks.transferir }));
 vi.mock("../services/propriedade.js", () => ({ resolverEscopoEscrita: mocks.escrita }));
+vi.mock("../services/estoque/configuracao.js", async original => ({
+  ...await original<typeof import("../services/estoque/configuracao.js")>(),
+  modoEstoque: vi.fn().mockResolvedValue("POR_SITIO"),
+}));
 import { estoqueRouter } from "./estoque.js";
 const usuario = { id: 7, dono: false, areas: ["pecuaria"], flags: ["lancar"], abas: [], status: "ATIVO" };
 function app() { return new Hono().use("*", async (c, next) => { c.set("usuario" as never, usuario as never); await next(); }).route("/", estoqueRouter); }
