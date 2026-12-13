@@ -5,7 +5,7 @@ import { listarModosFinanceiros } from "../financeiro/configuracao-gastos.js";
 import { listarContas } from "../financeiro/contas.js";
 import { listarCompromissos } from "../financeiro/operacoes.js";
 import { dinheiro } from "../financeiro/regras.js";
-import { temArea, temPermissao } from "../auth/papeis.js";
+import { podeVerDadosSalariais } from "../financeiro/visibilidade.js";
 import { RESPOSTA_ACESSO_NEGADO } from "./ajuda.js";
 import { AssistenteError, type ConteudoAssistente, type ContextoAssistente, type DadosResposta, type FerramentaAssistente } from "./tipos.js";
 
@@ -40,8 +40,7 @@ const moeda = (valor: Prisma.Decimal) => `R$ ${valor.toFixed(2).replace(/\B(?=(\
 export function podeConsultarFinanceiro(ctx: ContextoAssistente, visao: string) {
   const u = ctx.usuario;
   const aba = visao === "saldo" ? "caixinha" : ["pagar", "receber"].includes(visao) ? "gastos" : "dashboard";
-  return temArea(u, "financeiro") && (u.dono || u.abas.includes(aba))
-    && (["verValores", "verSalarios"] as const).every(flag => temPermissao(u, flag));
+  return podeVerDadosSalariais(u) && (u.dono || u.abas.includes(aba));
 }
 export const ORIENTACAO_SALDO_MODO_GASTOS = {
   modo: "esclarecimento", resposta: "O Financeiro deste escopo acompanha gastos e pagamentos. O saldo bancário fica fora desse controle.", fontes: [],

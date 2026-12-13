@@ -4,7 +4,7 @@ import {
   avaliarMeta,
   indicadoresPermitidos,
 } from "./regras.js";
-const usuario = { dono: false, areas: ["pecuaria"], flags: [], abas: [] };
+const usuario = { id: 1, dono: false, areas: ["pecuaria"], flags: [], abas: [] };
 const base = {
   titulo: "Leite",
   indicadorId: "leite_volume",
@@ -47,15 +47,16 @@ describe("metas — definição e ausência", () => {
         ...usuario,
         areas: ["financeiro"],
         flags: ["verValores", "verSalarios"],
-        abas: ["dashboard"],
+        abas: ["dashboard", "gastos"],
       }),
     ).toHaveLength(1);
   });
-  it("catálogo financeiro some quando qualquer flag de valores é revogada", () => {
+  it("catálogo financeiro exige conta real, as duas abas e ambas as flags de valores", () => {
     const financeiro = {
+      ...usuario,
       dono: false,
       areas: ["financeiro"],
-      abas: ["dashboard"],
+      abas: ["dashboard", "gastos"],
       flags: ["verValores", "verSalarios"],
     };
     for (const flag of financeiro.flags)
@@ -65,6 +66,9 @@ describe("metas — definição e ausência", () => {
           flags: financeiro.flags.filter((f) => f !== flag),
         }),
       ).toEqual([]);
+    for (const aba of financeiro.abas)
+      expect(indicadoresPermitidos({ ...financeiro, abas: financeiro.abas.filter(a => a !== aba) })).toEqual([]);
+    expect(indicadoresPermitidos({ ...financeiro, id: 0 }).map(i => i.id)).not.toContain("resultado_financeiro");
   });
   it("máximo e marco têm semântica própria", () => {
     expect(

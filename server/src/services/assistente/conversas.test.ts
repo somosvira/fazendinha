@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { beforeEach, expect, it, vi } from "vitest";
 vi.mock("../../env.js", () => ({ env: { JWT_SECRET: "segredo-unitario" } }));
 const m = vi.hoisted(() => ({ query: vi.fn(), exec: vi.fn(), sitios: vi.fn() }));
@@ -9,6 +10,7 @@ import { ferramentaFinanceiro } from "./financeiro.js";
 import {
   acessoHistorico,
   apresentarComProva,
+  contextoHistorico,
   conversaSchema,
   listarConversas,
   obterConversa,
@@ -52,6 +54,15 @@ it("conversa inexistente ou de outro acesso não retorna conteúdo e consulta é
   const args = m.query.mock.calls.at(-1)!;
   expect(args.slice(1, 4)).toEqual(["a", 4, 7]);
   expect(args[0].join("")).toContain('"permissoes"');
+});
+it("isola as conversas antigas de perfis que podiam consultar valores sem Gastos", () => {
+  const chaveAntiga = ({ id, dono, areas, abas, flags }: ContextoAssistente["usuario"]) => createHmac("sha256", "segredo-unitario")
+    .update(JSON.stringify([id, ctx.propriedadeId, dono, [...areas].sort(), [...flags].sort(), [...abas].sort()])).digest("hex");
+  const usuario = { ...ctx.usuario, areas: ["financeiro"], abas: ["dashboard", "caixinha"], flags: ["verValores", "verSalarios"] };
+  expect(contextoHistorico({ ...ctx, usuario })).not.toBe(chaveAntiga(usuario));
+  const autorizado = { ...usuario, abas: [...usuario.abas, "gastos"] };
+  expect(contextoHistorico({ ...ctx, usuario: autorizado })).toBe(chaveAntiga(autorizado));
+  expect(contextoHistorico(ctx)).toBe(chaveAntiga(ctx.usuario));
 });
 it("não aceita identidade no payload e não conserva tokens nem anexos", async () => {
   const input = {

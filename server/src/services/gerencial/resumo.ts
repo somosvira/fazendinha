@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
 import { temArea, temPermissao } from "../auth/papeis.js";
 import type { UsuarioContexto } from "../auth/sessao.js";
+import { podeVerDadosSalariais } from "../financeiro/visibilidade.js";
 import { propriedadePrincipalId } from "../propriedade.js";
 import { carregarFontesCustoTx } from "../pecuaria/custos/custos.js";
 import { componentesDaFonte, consolidarCustos, type FonteCusto } from "../pecuaria/custos/custos.calc.js";
@@ -15,7 +16,7 @@ export function permissoesGerencial(u:UsuarioContexto){
   const financeiro=temArea(u,"financeiro");const pecuaria=temArea(u,"pecuaria");const valores=financeiro&&temPermissao(u,"verValores");
   // Não existe marcação semântica de sigilo salarial nas categorias atuais.
   // Sem essa permissão, um total de caixa permite inferir valores protegidos.
-  const caixa=valores&&(u.dono||u.abas.includes("dashboard"))&&temPermissao(u,"verSalarios");
+  const caixa=podeVerDadosSalariais(u)&&(u.dono||u.abas.includes("dashboard"));
   return {acesso:pecuaria||(financeiro&&(u.dono||u.abas.includes("dashboard"))),caixa,estoque:valores,nutricao:pecuaria&&valores,custos:pecuaria&&valores,clinico:pecuaria};
 }
 /** Uma fonte sem recorte não pode desaparecer da cobertura do agregado. */
@@ -58,8 +59,8 @@ export async function obterResumoGerencial(u:UsuarioContexto,propriedadeId:numbe
       componentes:custosBase.componentes.map(c=>({...c,propriedadeId:c.tipoFonte==="NUTRICAO"?sitioNutricao.get(c.fonteId)!:sitioFonte.get(`${c.tipoFonte}:${c.fonteId}`)!}))}:null;
     const finalidades=["REPRODUCAO","SANIDADE","ROTINA",null].map(finalidade=>({finalidade:finalidade??"SEM_CLASSIFICACAO",...sinalizarLacunasNutricao(consolidarCustos(componentes.filter(c=>c.finalidade===finalidade)),nutricao?.lacunas.length??0)}));
     return {versao:"GERENCIAL_V1",corte:agora.toISOString(),periodo:{inicio:textoDia(inicio),fim:textoDia(fim)},escopo:{propriedadeId,sitios},
-      caixa:caixa?disponivel(caixa):bloqueado("Caixa exige Financeiro, aba Visão geral, valores, salários e investimentos. As categorias atuais não permitem separar sigilo salarial com segurança."),
-      compromissos:compromissos?disponivel(compromissos):bloqueado("Compromissos exigem Financeiro, aba Visão geral, valores, salários e investimentos. As categorias atuais não permitem separar sigilo salarial com segurança."),
+      caixa:caixa?disponivel(caixa):bloqueado("Caixa exige conta pessoal, Financeiro, abas Visão geral e Gastos, e acesso a valores e salários."),
+      compromissos:compromissos?disponivel(compromissos):bloqueado("Compromissos exigem conta pessoal, Financeiro, abas Visão geral e Gastos, e acesso a valores e salários."),
       estoque:estoque?disponivel(estoque):bloqueado("Estoque em valores exige Financeiro e ver valores."),
       nutricao:nutricao?disponivel(nutricao):bloqueado("Custos nutricionais exigem Pecuária, Financeiro e ver valores."),
       custos:custos?disponivel({...custos,finalidades}):bloqueado("Custos diretos exigem Pecuária, Financeiro e ver valores."),

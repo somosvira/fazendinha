@@ -89,6 +89,10 @@ export const conversaSchema = z
   .strict();
 export function contextoHistorico(ctx: ContextoAssistente) {
   const u = ctx.usuario;
+  // Esses perfis podiam persistir valores financeiros antes de Gastos ser exigido.
+  const mudouAcessoFinanceiro = !u.dono && u.areas.includes("financeiro")
+    && !u.abas.includes("gastos") && (u.abas.includes("dashboard") || u.abas.includes("caixinha"))
+    && u.flags.includes("verValores") && u.flags.includes("verSalarios");
   return createHmac("sha256", env.JWT_SECRET)
     .update(
       JSON.stringify([
@@ -99,6 +103,7 @@ export function contextoHistorico(ctx: ContextoAssistente) {
         [...u.flags].sort(),
         [...u.abas].sort(),
         ...(ctx.canal === "app" ? ["app"] : []),
+        ...(mudouAcessoFinanceiro ? ["gastos-obrigatorio"] : []),
       ]),
     )
     .digest("hex");

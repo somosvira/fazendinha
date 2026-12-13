@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 
 const qaDatabase = process.env.FINANCE_QA_DATABASE;
 const destino = new URL(process.env.DATABASE_URL ?? "postgresql://invalid/invalid");
@@ -82,6 +82,28 @@ function pagar(itens: { itemId: string; valor: number; saldoEsperado: number }[]
       alocacoes: itens.map(({ itemId, valor }) => ({ itemId, valor })),
     }],
   };
+}
+
+async function lerFolhaNaIa(preparacaoId: string, pagamentoId: string) {
+  const token = randomUUID();
+  return db.$transaction(async tx => {
+    await tx.$executeRaw`INSERT INTO ia_interno.escopo (token, propriedade_id, financeiro)
+      VALUES (${token}::uuid, ${propriedadeId}, true)`;
+    await tx.$queryRaw`SELECT set_config('ia.token', ${token}, true)`;
+    await tx.$executeRaw`SET LOCAL ROLE terrano_ia`;
+    const lancamentos = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM ia.lancamentos WHERE id IN (${preparacaoId}, ${pagamentoId})
+    `;
+    const [{ pago, aberto }] = await tx.$queryRaw<{ pago: Prisma.Decimal; aberto: Prisma.Decimal }[]>`
+      SELECT sum(c.pago) AS pago, sum(c.em_aberto) AS aberto
+      FROM ia.contas_pagar_receber c
+      JOIN ia.lancamentos l ON l.numero = c.lancamento
+      WHERE l.id = ${preparacaoId}
+    `;
+    await tx.$executeRaw`RESET ROLE`;
+    await tx.$executeRaw`DELETE FROM ia_interno.escopo WHERE token = ${token}::uuid`;
+    return { lancamentos, pago: pago.toFixed(2), aberto: aberto.toFixed(2) };
+  });
 }
 
 describe("folha salarial por API e PostgreSQL", () => {
@@ -311,6 +333,9 @@ describe("folha salarial por API e PostgreSQL", () => {
     const analise = await notas.analisarCategorias({ base: "pagamentos", inicio: diaPagamento, fim: diaPagamento }, propriedadeId);
     expect(analise.total).toBe("1000.00");
     expect(analise.categorias).toEqual(expect.arrayContaining([{ categoria: "Salários", valor: "600.00" }]));
+    await expect(lerFolhaNaIa(folha.operacaoId, op.operacaoId)).resolves.toEqual({
+      lancamentos: [{ id: folha.operacaoId }], pago: "600.00", aberto: "600.00",
+    });
     const fechado = await db.periodoFinanceiro.create({ data: { propriedadeId, ano: 2026, mes: 11, status: "FECHADO" } });
     const bloqueada = await rota(`/financeiro/operacoes/${op.operacaoId}/estorno`, { motivo: "Vínculo equivocado" });
     expect(bloqueada.status).toBe(409);
@@ -322,6 +347,9 @@ describe("folha salarial por API e PostgreSQL", () => {
     expect(await db.liquidacao.findFirst({ where: { compromissoId: compromisso.id } })).toMatchObject({ revogadoEm: null });
     const resumo = await rota(`${base}?competencia=${competencia}`).then(r => r.json());
     expect(resumo).toMatchObject({ folha: { resumo: { pago: "0.00", emAberto: "1200.00" } } });
+    await expect(lerFolhaNaIa(folha.operacaoId, op.operacaoId)).resolves.toEqual({
+      lancamentos: [{ id: folha.operacaoId }], pago: "0.00", aberto: "1200.00",
+    });
   });
 
   it("encontra um débito avulso mesmo após mais de 500 lançamentos sem saldo", async () => {
