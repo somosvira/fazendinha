@@ -13,6 +13,7 @@ import { ImportarPessoasDialog } from "./ImportarPessoasDialog";
 
 const base = "/gestao/pessoas";
 const unidade = { MES: "mês", DIARIA: "diária" };
+const dataLocal = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" });
 const situacoes = [
   { valor: "ATIVOS", texto: "Ativos" }, { valor: "SAIDOS", texto: "Com saída" }, { valor: "TODOS", texto: "Todos" },
 ];
@@ -34,7 +35,10 @@ function HistoricoVinculo({ vinculo, retorno, podeAbrirOperacao }: { vinculo: Vi
     {dados && <>
       <TabelaFinanceira rotulo="Histórico de pagamentos" itens={dados.itens} chaveDe={item => item.folhaItemId} vazio="Nenhuma folha para este vínculo."
         colunas={[
-          { chave: "competencia", titulo: "Competência", principal: true, larguraMinima: 155, larguraFlexivel: true, celula: item => competenciaPorExtenso(item.competencia) },
+          { chave: "competencia", titulo: "Competência", principal: true, larguraMinima: 155, larguraFlexivel: true, celula: item => <>
+            {competenciaPorExtenso(item.competencia)}
+            {item.retiradoEm && <p className="text-sm text-muted-foreground">Retirado em {dataLocal.format(new Date(item.retiradoEm))}</p>}
+          </> },
           { chave: "devido", titulo: "Valor devido", alinhamento: "direita", celula: item => brl(item.devido) },
           { chave: "pago", titulo: "Pago", alinhamento: "direita", celula: item => brl(item.pago) },
           { chave: "aberto", titulo: "Em aberto", alinhamento: "direita", celula: item => brl(item.emAberto) },
@@ -55,7 +59,8 @@ function FichaVinculo({ pessoa, vinculo, podeEditar, podeVerSalarios, podeVerFol
 }) {
   const [historico, setHistorico] = useState(() => new URLSearchParams(window.location.search).get("pagamentos") === vinculo.id);
   const [remuneracoes, setRemuneracoes] = useState(false);
-  const atual = vinculo.remuneracoes?.find(r => r.inicio <= hoje() && (!r.fim || r.fim >= hoje()));
+  const agora = hoje();
+  const atual = estaAtivo(vinculo) ? vinculo.remuneracoes?.find(r => r.inicio <= agora && (!r.fim || r.fim >= agora)) : undefined;
   return <Panel className="min-w-0">
     <CabecalhoTabela titulo={vinculo.propriedadeNome} acao={<div className="flex flex-wrap items-center gap-2">
       <Pill tone={estaAtivo(vinculo) ? "green" : "neutral"}>{estaAtivo(vinculo) ? "Ativo" : vinculo.admissao > hoje() ? "Admissão futura" : "Desligado"}</Pill>
@@ -153,7 +158,10 @@ export function PessoasPage({ pessoaId, propriedadeId, podeVerSalarios, podeLanc
       </Panel>
     </>}
     {editor && podeEditar && propriedadeId != null && <EditarPessoaDialog edicao={editor} sitio={propriedadeId} podeVerSalarios={podeVerSalarios && (pessoaId ? true : dados?.podeVerSalarios === true)}
-      onClose={() => setEditor(null)} onSalva={salva => {
+      onClose={() => {
+        if (editor.tipo === "editarVinculo") detalhe.recarregar();
+        setEditor(null);
+      }} onSalva={salva => {
         setEditor(null);
         if (editor.tipo === "cadastro") onAbrirPessoa(salva.id);
         else detalhe.recarregar();

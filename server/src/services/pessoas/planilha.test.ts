@@ -79,6 +79,7 @@ describe("sugestões de identidade", () => {
   it("considera caixa, acentos, omissão de nome intermediário e abreviações", () => {
     expect(correspondeNome("Amália Silva Santos", "AMALIA SILVA SANTOS")).toBe(true);
     expect(correspondeNome("Amália da Silva Santos", "A. Santos")).toBe(true);
+    expect(correspondeNome("A. Santos", "Amália da Silva Santos")).toBe(true);
     expect(correspondeNome("Amália Silva Santos", "Amália Santos")).toBe(true);
     expect(correspondeNome("Amália Silva Santos", "J. Santos")).toBe(false);
     expect(correspondeNome("Amália Silva Santos", "Santos")).toBe(false);

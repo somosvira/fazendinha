@@ -72,8 +72,13 @@ describe.runIf(habilitado)("Pessoas com PostgreSQL", () => {
       { inicio: "2026-03-01", fim: "2026-04-30", valor: "2400.00" },
       { inicio: "2026-02-01", fim: "2026-02-28", valor: "2300.00" },
     ]);
-    await expect(editarVinculo(contexto, pessoa.id, vinculoId, { saida: "2026-04-30" }, false)).rejects.toMatchObject({ code: "CONFLITO" });
-    await editarVinculo(contexto, pessoa.id, vinculoId, { saida: "2026-08-01" }, false);
+    await expect(editarVinculo(contexto, pessoa.id, vinculoId, { saida: "2026-04-30", anterior: { saida: null } }, false))
+      .rejects.toMatchObject({ code: "CONFLITO" });
+    await editarVinculo(contexto, pessoa.id, vinculoId, { saida: "2026-08-01", anterior: { saida: null } }, false);
+    await expect(editarVinculo(contexto, pessoa.id, vinculoId, { saida: "2026-08-03", anterior: { saida: null } }, false))
+      .rejects.toMatchObject({ code: "CONFLITO", message: expect.stringContaining("enquanto você editava") });
+    const resposta = await editarVinculo(contexto, pessoa.id, vinculoId, { funcao: "Manejo", anterior: { funcao: "Ordenha" } }, false);
+    expect(resposta.vinculos[0]).toMatchObject({ funcao: "Manejo", saida: "2026-08-01" });
     await expect(adicionarVinculo(contexto, pessoa.id, { admissao: "2026-08-01", chave: randomUUID() }, true))
       .rejects.toMatchObject({ code: "CONFLITO" });
     const readmitida = await adicionarVinculo(contexto, pessoa.id, { admissao: "2026-08-02", chave: randomUUID() }, true);
@@ -113,5 +118,31 @@ describe.runIf(habilitado)("Pessoas com PostgreSQL", () => {
     });
     expect(await prisma.operacao.count({ where: { propriedadeId } })).toBe(0);
     expect(await prisma.transacaoFinanceira.count({ where: { propriedadeId } })).toBe(0);
+  }, 30_000);
+
+  it("sugere o cadastro pelo nome do parceiro vinculado e impede duplicação por abreviação", async () => {
+    const { propriedadeId, autorId, sufixo } = await criarContexto();
+    const contexto = { propriedadeId, autorId };
+    const sobrenome = `Silva${sufixo.split("-")[0]}`;
+    const nome = `Amália Maria ${sobrenome}`;
+    const parceiro = await prisma.parceiro.create({ data: { nome, tipo: "FUNCIONARIO" } });
+    parceiros.push(parceiro.id);
+    const pessoa = await cadastrarPessoa(contexto, {
+      nome: "Apelido antigo", parceiroId: parceiro.id, admissao: "2026-01-15", chave: randomUUID(),
+    }, true);
+    const previa = await preverImportacao(contexto, arquivoPessoa(`A. ${sobrenome}`, "2026-01-15", 2200));
+    const linha = previa.linhas[0];
+    expect(linha).toMatchObject({ podeCriar: false, decisaoSugerida: null, sugestoes: [
+      { funcionarioId: pessoa.id, parceiroId: parceiro.id, nome: "Apelido antigo" },
+    ] });
+    const criar = confirmarImportacaoSchema.parse({
+      chave: randomUUID(), linhas: [{ ...linha, decisao: "CRIAR" }],
+    });
+    await expect(confirmarImportacao(contexto, criar)).rejects.toMatchObject({ code: "CONFLITO" });
+    const vincular = confirmarImportacaoSchema.parse({
+      chave: randomUUID(), linhas: [{ ...linha, decisao: "VINCULAR", funcionarioId: pessoa.id }],
+    });
+    await expect(confirmarImportacao(contexto, vincular)).resolves.toMatchObject({ vinculados: 1 });
+    expect(await prisma.vinculoFuncionario.count({ where: { propriedadeId } })).toBe(1);
   }, 30_000);
 });

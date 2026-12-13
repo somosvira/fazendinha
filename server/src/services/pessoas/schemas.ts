@@ -29,8 +29,13 @@ function validarEntradaVinculo(entrada: z.infer<typeof entradaVinculo>, ctx: z.R
 }
 export const criarPessoaSchema = entradaVinculo.extend({ nome: nomePessoa, parceiroId: idPessoa.nullish() }).superRefine(validarEntradaVinculo);
 export const criarVinculoSchema = entradaVinculo.superRefine(validarEntradaVinculo);
-export const editarVinculoSchema = z.object({ funcao, saida: dataPessoa.nullish() })
-  .refine(v => v.funcao !== undefined || v.saida !== undefined, "Informe a alteração do vínculo");
+const camposEditaveisVinculo = z.object({ funcao, saida: dataPessoa.nullish() });
+export const editarVinculoSchema = camposEditaveisVinculo.extend({ anterior: camposEditaveisVinculo })
+  .refine(v => v.funcao !== undefined || v.saida !== undefined, "Informe a alteração do vínculo")
+  .refine(v => (v.funcao !== undefined) === (v.anterior.funcao !== undefined)
+    && (v.saida !== undefined) === (v.anterior.saida !== undefined), {
+    path: ["anterior"], message: "Informe o valor anterior de cada campo alterado",
+  });
 export const remuneracaoSchema = z.object({
   inicio: dataPessoa,
   valor: valorPessoa,

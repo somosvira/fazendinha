@@ -35,6 +35,7 @@ export type LinhaImportacao = {
   valor: string | null;
   erros: string[];
   avisos?: string[];
+  podeCriar: boolean;
   sugestoes: SugestaoImportacao[];
   decisaoSugerida: DecisaoImportacao | null;
 };
@@ -64,7 +65,8 @@ export const criarPessoa = (sitio: number, dados: CriarFuncionario) =>
 export const adicionarVinculo = (sitio: number, id: string, dados: VinculoInput) =>
   requisicaoComSitio<Funcionario>(`${pessoa(id)}/vinculos`, { method: "POST", body: JSON.stringify(dados) }, sitio);
 
-export const atualizarVinculo = (sitio: number, id: string, vinculoId: string, dados: { funcao?: string | null; saida?: string | null }) =>
+type CamposEditaveisVinculo = Partial<Pick<Vinculo, "funcao" | "saida">>;
+export const atualizarVinculo = (sitio: number, id: string, vinculoId: string, dados: CamposEditaveisVinculo & { anterior: CamposEditaveisVinculo }) =>
   requisicaoComSitio<Funcionario>(vinculo(id, vinculoId), { method: "PATCH", body: JSON.stringify(dados) }, sitio);
 
 export const registrarRemuneracao = (sitio: number, id: string, vinculoId: string, dados: { inicio: string; valor: string; unidade: UnidadeRemuneracao; chave: string }) =>

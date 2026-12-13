@@ -94,7 +94,7 @@ export function ImportarPessoasDialog({ sitio, onClose, onImportar }: {
                 <option value="" disabled>Escolha uma ação</option>
                 {!linha.erros.length && <>
                   {linha.sugestoes.map((s, index) => <option key={index} value={`vincular-${index}`}>{`Vincular a ${rotuloSugestao(s)}`}</option>)}
-                  <option value="CRIAR">Criar pessoa</option>
+                  {linha.podeCriar && <option value="CRIAR">Criar pessoa</option>}
                 </>}
                 <option value="IGNORAR">Ignorar linha</option>
               </SelectCampo>

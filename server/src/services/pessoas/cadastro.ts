@@ -4,6 +4,7 @@ import { prisma } from "../../db.js";
 import { transacaoValidada } from "../../lib/transacao-validada.js";
 import { normalizarNomeCatalogo } from "../estoque/catalogos.js";
 import { hashConfirmacao } from "../financeiro/idempotencia.js";
+import { travarFinanceiroFolha } from "../financeiro/folha.regras.js";
 import { exigirPositivo } from "../financeiro/regras.js";
 import type { consultaPessoas, criarPessoaSchema, editarVinculoSchema, entradaVinculo, remuneracaoSchema } from "./schemas.js";
 import { dataBanco, diaISO, PessoasError } from "./entrada.js";
@@ -208,19 +209,35 @@ export async function editarVinculo(contexto: EscritaPessoas, funcionarioId: str
   input: z.infer<typeof editarVinculoSchema>, podeVerSalarios: boolean,
 ) {
   await escritaPessoas(contexto, async tx => {
+    if (input.saida !== undefined) await travarFinanceiroFolha(tx, contexto.propriedadeId);
     const vinculo = await obterVinculoTx(tx, contexto, funcionarioId, id);
-    const funcao = input.funcao === undefined ? vinculo.funcao : input.funcao;
-    const diaSaida = input.saida === undefined ? (vinculo.saida ? diaISO(vinculo.saida) : null) : input.saida;
-    if (funcao === vinculo.funcao && diaSaida === (vinculo.saida ? diaISO(vinculo.saida) : null)) return;
-    const saida = diaSaida ? dataBanco(diaSaida) : null;
-    await exigirVinculoSemSobreposicao(tx, contexto.propriedadeId, funcionarioId, vinculo.admissao, saida, id);
-    if (saida && await tx.remuneracaoFuncionario.count({ where: { vinculoId: id, inicio: { gt: saida } } })) {
-      throw new PessoasError("CONFLITO", "A saída informada é anterior a uma vigência já cadastrada. Confira as datas.", "saida");
+    const saidaAnterior = vinculo.saida ? diaISO(vinculo.saida) : null;
+    if ((input.funcao !== undefined && input.anterior.funcao !== vinculo.funcao)
+      || (input.saida !== undefined && input.anterior.saida !== saidaAnterior)) {
+      throw new PessoasError("CONFLITO", "O vínculo mudou enquanto você editava. Feche e reabra a edição para conferir os dados.");
     }
-    await tx.vinculoFuncionario.update({ where: { id }, data: { funcao, saida } });
+    const funcao = input.funcao === undefined ? vinculo.funcao : input.funcao;
+    const diaSaida = input.saida === undefined ? saidaAnterior : input.saida;
+    if (funcao === vinculo.funcao && diaSaida === saidaAnterior) return;
+    const saida = diaSaida ? dataBanco(diaSaida) : null;
+    if (diaSaida !== saidaAnterior) {
+      await exigirVinculoSemSobreposicao(tx, contexto.propriedadeId, funcionarioId, vinculo.admissao, saida, id);
+      if (saida && await tx.remuneracaoFuncionario.count({ where: { vinculoId: id, inicio: { gt: saida } } })) {
+        throw new PessoasError("CONFLITO", "A saída informada é anterior a uma vigência já cadastrada. Confira as datas.", "saida");
+      }
+      if (saida && await tx.itemFolhaSalarial.findFirst({
+        where: { vinculoId: id, retiradoEm: null, folha: { competencia: { gt: saida } } }, select: { id: true },
+      })) {
+        throw new PessoasError("CONFLITO", "A saída informada é anterior a uma competência com item ativo na folha.", "saida");
+      }
+    }
+    await tx.vinculoFuncionario.update({ where: { id }, data: {
+      ...(funcao !== vinculo.funcao ? { funcao } : {}),
+      ...(diaSaida !== saidaAnterior ? { saida } : {}),
+    } });
     await auditarPessoa(tx, contexto, {
       acao: "VINCULO_EDITADO", entidadeId: id,
-      detalhes: { anterior: { funcao: vinculo.funcao, saida: vinculo.saida ? diaISO(vinculo.saida) : null }, atual: { funcao, saida: diaSaida } },
+      detalhes: { anterior: { funcao: vinculo.funcao, saida: saidaAnterior }, atual: { funcao, saida: diaSaida } },
     });
   });
   return buscarPessoa(funcionarioId, contexto.propriedadeId, podeVerSalarios);

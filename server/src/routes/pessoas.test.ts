@@ -3,12 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { UsuarioContexto } from "../services/auth/sessao.js";
 
 const mocks = vi.hoisted(() => ({
-  listar: vi.fn(), buscar: vi.fn(), cadastrar: vi.fn(), prever: vi.fn(),
+  listar: vi.fn(), buscar: vi.fn(), cadastrar: vi.fn(), prever: vi.fn(), editar: vi.fn(),
   escopoLeitura: vi.fn(), escopoEscrita: vi.fn(),
 }));
 vi.mock("../services/pessoas/cadastro.js", async original => ({
   ...await original<typeof import("../services/pessoas/cadastro.js")>(),
   listarPessoas: mocks.listar, buscarPessoa: mocks.buscar, cadastrarPessoa: mocks.cadastrar,
+  editarVinculo: mocks.editar,
 }));
 vi.mock("../services/pessoas/importacao.js", async original => ({
   ...await original<typeof import("../services/pessoas/importacao.js")>(), preverImportacao: mocks.prever,
@@ -48,6 +49,7 @@ beforeEach(() => {
   mocks.escopoEscrita.mockResolvedValue(7);
   mocks.cadastrar.mockResolvedValue({ id });
   mocks.buscar.mockResolvedValue({ id });
+  mocks.editar.mockResolvedValue({ id });
   mocks.listar.mockResolvedValue({ itens: [], total: 0, pagina: 1, porPagina: 20 });
   mocks.prever.mockResolvedValue({ linhas: [], ignoradas: 0 });
 });
@@ -100,5 +102,18 @@ describe("API de Pessoas", () => {
     const resposta = await app().request(`/api/pessoas/${id}`);
     expect(resposta.status).toBe(404);
     expect(await resposta.json()).toEqual({ code: "NAO_ENCONTRADO", error: "Pessoa não encontrada neste sítio" });
+  });
+
+  it("exige o valor anterior para cada campo alterado e devolve 409 se a edição estiver desatualizada", async () => {
+    const servidor = app({ ...usuario, flags: ["lancar"] });
+    const editar = (dados: object) => servidor.request(`/api/pessoas/${id}/vinculos/${chave}`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(dados),
+    });
+    expect((await editar({ saida: "2026-01-12", anterior: {} })).status).toBe(422);
+    expect(mocks.editar).not.toHaveBeenCalled();
+    mocks.editar.mockRejectedValueOnce(new PessoasError("CONFLITO", "O vínculo mudou enquanto você editava."));
+    expect((await editar({ saida: "2026-01-12", anterior: { saida: null } })).status).toBe(409);
+    expect(mocks.editar).toHaveBeenCalledWith({ propriedadeId: 7, autorId: 57 }, id, chave,
+      { saida: "2026-01-12", anterior: { saida: null } }, false);
   });
 });

@@ -22,7 +22,7 @@ describe("Pessoas", () => {
     const linha = { id: "Dados:5", token: "a".repeat(64), aba: "Dados", linha: 5, nome: pessoa.nome, admissao: "2024-02-03", valor: "2850.00" };
     const fetcher = vi.fn((url: string, _init?: RequestInit) => {
       if (url.endsWith("/importacao/previa")) return Promise.resolve(json({ linhas: [{ ...linha, erros: [], avisos: ["O salário-base já registrado será preservado."],
-        sugestoes: [sugestao], decisaoSugerida: "VINCULAR" }], ignoradas: 2 }));
+        sugestoes: [sugestao], podeCriar: false, decisaoSugerida: "VINCULAR" }], ignoradas: 2 }));
       if (url.endsWith("/importacao/confirmacao")) return Promise.resolve(json({ criados: 0, vinculados: 1, ignorados: 0 }));
       return Promise.resolve(json({ itens: [pessoa], pagina: 1, porPagina: 25, total: 1, podeVerSalarios: true, podeLancar: true }));
     });
@@ -57,5 +57,42 @@ describe("Pessoas", () => {
     expect(screen.getByRole("table", { name: "Vigências de remuneração" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Ver pagamentos" })).toBeNull();
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("envia somente a mudança efetiva do vínculo e o valor anterior do campo", async () => {
+    const fetcher = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(json(pessoa)));
+    vi.stubGlobal("fetch", fetcher);
+    render(<PessoasPage {...argumentos} pessoaId={pessoa.id} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Editar vínculo" }));
+    const modal = screen.getByRole("dialog", { name: "Editar vínculo" });
+    const salvar = within(modal).getByRole("button", { name: "Salvar" }) as HTMLButtonElement;
+    expect(salvar.disabled).toBe(true);
+    fireEvent.change(within(modal).getByLabelText("Função"), { target: { value: "Manejo" } });
+    fireEvent.click(salvar);
+    const patch = fetcher.mock.calls.find(([, req]) => req?.method === "PATCH")?.[1];
+    expect(JSON.parse(String(patch?.body))).toEqual({ funcao: "Manejo", anterior: { funcao: "Ordenha" } });
+    expect(await screen.findByRole("button", { name: "Editar vínculo" })).toBeTruthy();
+  });
+
+  it("mantém o histórico de vigências e deixa de exibir remuneração vigente após a saída", async () => {
+    const saiu = { ...pessoa, vinculos: [{ ...pessoa.vinculos[0], saida: "2024-02-04" }] };
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json(saiu))));
+    render(<PessoasPage {...argumentos} pessoaId={pessoa.id} />);
+    expect(await screen.findByText("Desligado")).toBeTruthy();
+    expect(screen.queryByText("R$ 2.700,00 por mês")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ver vigências" }));
+    expect(screen.getByText("R$ 2.700,00 por mês")).toBeTruthy();
+  });
+
+  it("identifica os itens retirados no histórico salarial da pessoa", async () => {
+    vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(json(url.includes("/historico?") ? {
+      pagina: 1, porPagina: 20, total: 1, itens: [{
+        folhaItemId: "item-retirado", competencia: "2026-11", devido: "2200.00", pago: "0.00", emAberto: "0.00",
+        operacoes: [], retiradoEm: "2026-12-02T14:30:00.000Z", situacao: "RETIRADO",
+      }],
+    } : pessoa))));
+    render(<PessoasPage {...argumentos} pessoaId={pessoa.id} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Ver pagamentos" }));
+    expect(await screen.findByText("Retirado em 02/12/2026")).toBeTruthy();
   });
 });

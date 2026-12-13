@@ -65,10 +65,16 @@ export function EditarPessoaDialog({ edicao, sitio, podeVerSalarios, onClose, on
   const editando = edicao.tipo === "editarVinculo";
   const remuneracao = edicao.tipo === "remuneracao";
   const centavos = paraCentavos(valor);
+  const funcaoAtual = funcao.trim() || null;
+  const saidaAtual = saida || null;
+  const mudouFuncao = funcaoAtual !== vinculo?.funcao;
+  const mudouSaida = saidaAtual !== vinculo?.saida;
+  const semAlteracao = editando && !mudouFuncao && !mudouSaida;
 
   const fechar = () => { if (!gravacao.emCurso.current) onClose(); };
   async function salvar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (semAlteracao) return;
     if (valor && (centavos == null || centavos <= 0)) {
       gravacao.setErro("Informe um valor maior que zero com até duas casas decimais.");
       return;
@@ -79,7 +85,14 @@ export function EditarPessoaDialog({ edicao, sitio, podeVerSalarios, onClose, on
         return registrarRemuneracao(sitio, edicao.pessoa.id, edicao.vinculo.id, { ...dados, chave: gravacao.chavePara(dados) });
       }
       if (edicao.tipo === "editarVinculo") {
-        return atualizarVinculo(sitio, edicao.pessoa.id, edicao.vinculo.id, { funcao: funcao.trim() || null, saida: saida || null });
+        return atualizarVinculo(sitio, edicao.pessoa.id, edicao.vinculo.id, {
+          ...(mudouFuncao ? { funcao: funcaoAtual } : {}),
+          ...(mudouSaida ? { saida: saidaAtual } : {}),
+          anterior: {
+            ...(mudouFuncao ? { funcao: edicao.vinculo.funcao } : {}),
+            ...(mudouSaida ? { saida: edicao.vinculo.saida } : {}),
+          },
+        });
       }
       const vinculoNovo = { admissao, saida: saida || null, funcao: funcao.trim() || null,
         ...(podeVerSalarios && centavos ? { valor: deCentavos(centavos), unidade } : {}) };
@@ -92,7 +105,7 @@ export function EditarPessoaDialog({ edicao, sitio, podeVerSalarios, onClose, on
 
   return <DialogFinanceiro titulo={titulos[edicao.tipo]} onClose={fechar} rodape={<div className="flex flex-wrap justify-end gap-2">
     <Button secondary disabled={gravacao.ocupado} onClick={fechar}>Cancelar</Button>
-    <Button type="submit" form={idForm} carregando={gravacao.ocupado} disabled={remuneracao && (!inicio || !centavos)}>Salvar</Button>
+    <Button type="submit" form={idForm} carregando={gravacao.ocupado} disabled={semAlteracao || (remuneracao && (!inicio || !centavos))}>Salvar</Button>
   </div>}>
     <form id={idForm} onSubmit={salvar} className="space-y-4 p-5">
       <ErrorBox erro={gravacao.erro} />
