@@ -1,4 +1,7 @@
-import { ModalHistoriaCiclo, VinculoModalHistoria } from "./ModalHistoriaCiclo";
+import { VacaIcon } from "@/components/icons/VacaIcon";
+import { BezerroIcon } from "@/components/icons/BezerroIcon";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { PainelHistoria, ModalHistoriaCiclo, VinculoModalHistoria } from "./ModalHistoriaCiclo";
 import { DetalheCriaHistoria } from "./DetalheCriaHistoria";
 import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import { PainelCadastro, classeInput } from "../../../financeiro/PainelCadastro";
@@ -192,6 +195,8 @@ export function DetalheParto({
   const [acao, setAcao] = useState<"corrigir" | "anular" | null>(null);
   const [cadastroEscore, setCadastroEscore] = useState(false);
   const [criaAberta, setCriaAberta] = useState<CriaRelatorio | null>(null);
+  const [posPartoAberto, setPosPartoAberto] = useState(false);
+  useEffect(() => setPosPartoAberto(false), [id, propriedadeId]);
   const [ocorrenciaCria, setOcorrenciaCria] = useState<{ id: string; acionador: HTMLButtonElement } | null>(null);
   const [complemento, setComplemento] = useState<"peso" | "retencao" | undefined>();
   const [criaColostro, setCriaColostro] = useState<string | null>(null);
@@ -283,10 +288,9 @@ export function DetalheParto({
         <Button variant="outline" onClick={() => navegarPara(`/pecuaria/bezerreiro?aba=colostragem&propriedadeId=${propriedadeId}&partoId=${encodeURIComponent(p.id)}&novaRetirada=1`)}>Registrar retirada de colostro</Button>
         <Button variant="outline" onClick={() => {setComplemento(undefined);setAcao("corrigir");}}>Corrigir / completar parto</Button>
       </div>}
-      {p.status !== "VALIDO" && (
+      {!modal && p.status !== "VALIDO" && (
         <Pill tone="amber">Registro anulado · preservado no histórico</Pill>
       )}
-      {modal && avisoTentativa && <p className="text-sm text-ink-3">{avisoTentativa}</p>}
       <section className="repro-parto-clinica" aria-label="Desfecho e assistência"><h2>Desfecho e assistência</h2><dl className="repro-dados-grade">
         <div><dt>Desfecho</dt><dd>{texto(p.desfecho)} · {texto(p.tipo)}</dd></div>
         <div><dt>Crias</dt><dd>{p.crias.length} · {p.crias.filter(c => c.viva).length} vivas</dd></div>
@@ -397,11 +401,8 @@ export function DetalheParto({
               chave: "detalhes",
               titulo: "Detalhes",
               acoes: true,
-              celula: (f) => (
-                <details>
-                  <summary className="ficha-link-contorno cursor-pointer">
-                    Ver detalhes
-                  </summary>
+              celula: (f) => {
+                const dados = (
                   <dl className="mt-3 space-y-2">
                     <div>
                       <dt>Unidade informada originalmente</dt>
@@ -424,8 +425,10 @@ export function DetalheParto({
                       <dd>{texto(f.observacao)}</dd>
                     </div>
                   </dl>
-                </details>
-              ),
+                );
+                return modal ? <PainelHistoria titulo="Ver detalhes">{dados}</PainelHistoria>
+                  : <details><summary className="ficha-link-contorno cursor-pointer">Ver detalhes</summary>{dados}</details>;
+              },
             },
           ]}
         />
@@ -533,7 +536,31 @@ export function DetalheParto({
           motivo="Cria do parto" titulo={`Cria ${c.ordem}${identificacaoCria(c) ? ` · ${identificacaoCria(c)}` : ""}`}
           metadado={`${data} · ${c.viva ? "Viva" : "Sem vida"}`}
           onAbrir={acionador => setOcorrenciaCria({ id: c.id, acionador })}/>)}>
-        {clinica}
+        {avisoTentativa && <p className="text-sm text-ink-3">{avisoTentativa}</p>}
+        <Collapsible open={posPartoAberto} onOpenChange={setPosPartoAberto}>
+          <div className="historia-pares">
+            <article>
+              <small><VacaIcon aria-hidden="true"/>Matriz</small>
+              <strong>{animal}</strong>
+              <span>{p.assistenciaDescricao || "Assistência não informada"}</span>
+              <CollapsibleTrigger asChild>
+                <Button variant="outline">{posPartoAberto ? "Ocultar pós-parto" : "Ver pós-parto"}</Button>
+              </CollapsibleTrigger>
+            </article>
+            {p.crias.map(c => {
+              const peso = registro(c.filiacaoSnapshot).pesoKg;
+              return <article key={c.id}>
+                <small><BezerroIcon aria-hidden="true"/>{p.crias.length === 1 ? "Cria" : "Cria " + c.ordem}</small>
+                <strong>{identificacaoCria(c) || "Sem identificação"}</strong>
+                <span>{[texto(c.sexo), c.viva ? "Viva" : "Sem vida", peso == null ? null : texto(peso) + " kg"].filter(Boolean).join(" · ")}</span>
+                <Button onClick={e => setOcorrenciaCria({ id: c.id, acionador: e.currentTarget })}>
+                  Ver dados da cria
+                </Button>
+              </article>;
+            })}
+          </div>
+          <CollapsibleContent>{clinica}</CollapsibleContent>
+        </Collapsible>
       </ModalHistoriaCiclo>
       {operacoes}
       {cria && ocorrenciaCria && <DetalheCriaHistoria

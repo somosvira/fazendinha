@@ -9,10 +9,11 @@ type ConsultaHistorico = {
   inicio: string;
   fim: string;
   pagina: number;
-  tamanho: 5 | 10;
+  tamanho: 5 | 7 | 10;
+  recentesPrimeiro: boolean;
 };
 
-const sufixos = ["Ciclo", "Visual", "Busca", "Tipos", "Inicio", "Fim", "Pagina", "Tamanho"];
+const sufixos = ["Ciclo", "Visual", "Busca", "Tipos", "Inicio", "Fim", "Pagina", "Tamanho", "Ordem"];
 const prefixo = "historico";
 const legados = ["tentativas", "partos"];
 
@@ -23,16 +24,19 @@ function ler(p: URLSearchParams): ConsultaHistorico {
   const pagina = Number(p.get(fonte + "Pagina"));
   const tipos = p.getAll(fonte + "Tipos");
   const visual = p.get("historicoVisual");
-  const temFiltroLegado = !marcacao && (legado || sufixos.some(s => s !== "Visual" && p.has(prefixo + s)));
+  const tamanho = p.get(fonte + "Tamanho");
+  // URLs antigas omitiam o tamanho de 10. Gravar 7 explicitamente preserva sua paginação.
+  const acessoNovo = !legado && !sufixos.some(s => p.has(prefixo + s));
   return {
-    ciclo: p.get("historicoCiclo") ?? (temFiltroLegado ? TODOS_CICLOS : ""),
+    recentesPrimeiro: acessoNovo || p.get("historicoOrdem") === "recentes",
+    ciclo: p.get("historicoCiclo") ?? TODOS_CICLOS,
     visual: legado || visual === "tabela" ? "tabela" : visual === "linha" || visual === "visual" ? "linha" : null,
     busca: p.get("historicoBusca") ?? "",
     tipos: [...new Set(tipos.length ? tipos : legado === "partos" ? ["Parto"] : legado === "tentativas" ? ["Tentativa"] : [])],
     inicio: p.get(fonte + "Inicio") ?? "",
     fim: p.get(fonte + "Fim") ?? "",
     pagina: Number.isSafeInteger(pagina) && pagina > 0 ? pagina : 1,
-    tamanho: p.get(fonte + "Tamanho") === "5" ? 5 : 10,
+    tamanho: tamanho === "5" ? 5 : acessoNovo || tamanho === "7" ? 7 : 10,
   };
 }
 
@@ -55,7 +59,8 @@ export function useConsultaHistoricoAnimal() {
       ["Visual", proxima.visual === "linha" ? "visual" : proxima.visual],
       ["Busca", proxima.busca], ["Inicio", proxima.inicio], ["Fim", proxima.fim],
       ["Pagina", proxima.pagina > 1 ? String(proxima.pagina) : ""],
-      ["Tamanho", proxima.tamanho === 5 ? "5" : ""],
+      ["Ordem", proxima.recentesPrimeiro ? "recentes" : ""],
+      ["Tamanho", proxima.tamanho === 10 ? "" : String(proxima.tamanho)],
     ]) if (valor) p.set(prefixo + sufixo, valor);
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     setConsulta(proxima);

@@ -128,7 +128,7 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
   const [erroFilhos, setErroFilhos] = useState<string | null>(null);
   const [acoesAbertas, setAcoesAbertas] = useState(false);
   useEffect(() => {
-    if (!acoesAbertas) return;
+    if (!acoesAbertas || secaoAtiva === "reproducao") return;
     const trigger = document.getElementById("acoes-animal-trigger");
     const painel = document.getElementById("acoes-secundarias-animal");
     painel?.querySelector<HTMLButtonElement>("button")?.focus();
@@ -141,7 +141,8 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
     document.addEventListener("keydown", fechar);
     document.addEventListener("pointerdown", fora);
     return () => { document.removeEventListener("keydown", fechar); document.removeEventListener("pointerdown", fora); };
-  }, [acoesAbertas]);
+  }, [acoesAbertas, secaoAtiva]);
+  useEffect(() => setAcoesAbertas(false), [secaoAtiva, id]);
 
   const [animal, setAnimal] = useState<AnimalFicha | null>(null);
   useEffect(() => {
@@ -316,14 +317,7 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
   const composicaoOrdenada = [...animal.composicao].sort((a, b) => b.fracao64 - a.fracao64);
   const somaComposicao = animal.composicao.reduce((total, item) => total + item.fracao64, 0);
 
-  const acoesCabecalho = podeLancar && <div className="flex max-w-full flex-wrap gap-2 lg:max-w-[560px] lg:justify-end">
-          {ativo ? <>
-            {animal.identificacaoProvisoria && <Button secondary onClick={()=>setIdentificandoCria(true)}>Completar identificação</Button>}
-
-
-            <div className="relative ficha-animal-menu">
-              <button type="button" aria-expanded={acoesAbertas} id="acoes-animal-trigger" aria-controls={acoesAbertas ? "acoes-secundarias-animal" : undefined} onClick={() => setAcoesAbertas((abertas) => !abertas)} className="min-h-10 rounded-lg border border-border px-4 py-2 text-sm font-semibold hover:bg-surface-2">Mais ações</button>
-              {acoesAbertas && <div id="acoes-secundarias-animal" className="absolute right-0 z-20 mt-2 flex w-60 flex-col gap-2 rounded-lg border border-border bg-card p-3 shadow-lg">
+  const comandosAnimal = <>
                 <Button secondary onClick={() => { setAcoesAbertas(false); setMovimentando(true); }}>Movimentar</Button>
                 <Button secondary onClick={() => { setAcoesAbertas(false); setManejoDetalhe(true); }}>Desmama e castração</Button>
                 {secaoAtiva !== "geral" && <Button secondary onClick={() => { setAcoesAbertas(false); setPesagemForm({ modo: "novo" }); }}>Registrar pesagem</Button>}
@@ -338,6 +332,16 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
                 <Button secondary onClick={() => { setAcoesAbertas(false); setBaixaHistorica({}); }}>Regularizar baixa histórica</Button>
                 <Button danger onClick={() => { setAcoesAbertas(false); setDandoBaixa(true); }}>Dar baixa</Button>
                 <Button danger onClick={() => { setAcoesAbertas(false); setExcluindoCadastro(true); }}>Excluir cadastro</Button>
+  </>;
+  const acoesCabecalho = podeLancar && <div className="flex max-w-full flex-wrap gap-2 lg:max-w-[560px] lg:justify-end">
+          {ativo ? <>
+            {animal.identificacaoProvisoria && <Button secondary onClick={()=>setIdentificandoCria(true)}>Completar identificação</Button>}
+
+
+            <div className="relative ficha-animal-menu">
+              <button type="button" aria-expanded={acoesAbertas} id="acoes-animal-trigger" aria-controls={acoesAbertas ? "acoes-secundarias-animal" : undefined} onClick={() => setAcoesAbertas((abertas) => !abertas)} className={secaoAtiva === "reproducao" ? "repro-menu-principal" : "min-h-10 rounded-lg border border-border px-4 py-2 text-sm font-semibold hover:bg-surface-2"}>Mais ações</button>
+              {acoesAbertas && secaoAtiva !== "reproducao" && <div id="acoes-secundarias-animal" className="absolute right-0 z-20 mt-2 flex w-60 flex-col gap-2 rounded-lg border border-border bg-card p-3 shadow-lg">
+                {comandosAnimal}
               </div>}
             </div>
           </> : <Button onClick={() => { setErroAcao(null); setEstornandoBaixa(true); }}>Estornar baixa</Button>}
@@ -491,7 +495,11 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
         {secaoAtiva === "producao" && <QualidadeAnimalLeite key={animal.id} animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} recarregarToken={refreshToken} />}
         {secaoAtiva === "producao" && <ControlesDocumentaisAnimal key={`documentos-${animal.id}`} animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} recarregarToken={refreshToken} />}
       </section>}
-      {animal.sexo==="F"&&<section id="ficha-painel-reproducao" role="tabpanel" aria-labelledby="aba-reproducao" hidden={secaoAtiva !== "reproducao"} className="scroll-mt-6">{abasAbertas.has("reproducao") && <ReproducaoAnimal animalId={animal.id} identificacaoAnimal={[animal.brinco, animal.nome].filter(Boolean).join(" · ")} propriedadeId={sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null} podeLancar={podeLancar} recarregarToken={refreshToken} onMudou={() => { void carregar(); }} />}</section>}
+      {animal.sexo==="F"&&<section id="ficha-painel-reproducao" role="tabpanel" aria-labelledby="aba-reproducao" hidden={secaoAtiva !== "reproducao"} className="scroll-mt-6">{abasAbertas.has("reproducao") && <ReproducaoAnimal
+        menuFicha={acoesAbertas && ativo && podeLancar && secaoAtiva === "reproducao" ? {
+          acoes: comandosAnimal, fechar: () => setAcoesAbertas(false)
+        } : undefined}
+        animalId={animal.id} identificacaoAnimal={[animal.brinco, animal.nome].filter(Boolean).join(" · ")} propriedadeId={sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null} podeLancar={podeLancar} recarregarToken={refreshToken} onMudou={() => { void carregar(); }} />}</section>}
       <section id="ficha-painel-sanidade" role="tabpanel" aria-labelledby="aba-sanidade" hidden={secaoAtiva !== "sanidade"} className="scroll-mt-6">
       {abasAbertas.has("sanidade") && <SanidadeAnimal animalId={animal.id} propriedadeId={sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null} podeLancar={podeLancar} recarregarToken={refreshToken} onMudou={() => { void carregar(); }} />}
       </section>

@@ -5,8 +5,11 @@ import { DeclararPartoModal, DetalhePartoDeclarado } from "./PartosDeclarados";
 import { listarPartosDeclarados, type PartoDeclarado } from "./maternidade-api";
 import { abrirPreparacaoIatf } from "./preparar-iatf";
 import { Button } from "../../../components/ui/button";
-import { SubTabs } from "../../../components/SubTabs";
-import { MenuAcoesFicha } from "../components/MenuAcoesFicha";
+import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
+import { consultarElegibilidade, type ElegibilidadeNaData } from "./elegibilidade-api";
+import { FaseAtual } from "./FaseAtual";
+import { nomeAvaliacao } from "./CalendarioAvaliacoes";
+
 import { DetalheParto } from "./DetalheParto";
 import { listarDemandasAcompanhamento, type ResumoAcompanhamentos } from "./acompanhamento-api";
 import { FormParticipacaoIndividual } from "../protocolos/FormParticipacaoIndividual";
@@ -45,7 +48,7 @@ const abasSecundarias = [
 
 type AbaSecundaria = typeof abasSecundarias[number]["id"];
 
-export type ReproducaoIndividualProps = { animalId: string; identificacaoAnimal?: string; propriedadeId?: number | null; podeLancar: boolean; recarregarToken?: number; onSituacao?: (situacao: string | null) => void; onMudou?: () => void };
+export type ReproducaoIndividualProps = { menuFicha?: {acoes: React.ReactNode; fechar: () => void}; animalId: string; identificacaoAnimal?: string; propriedadeId?: number | null; podeLancar: boolean; recarregarToken?: number; onSituacao?: (situacao: string | null) => void; onMudou?: () => void };
 /** A identidade do contexto desmonta formulários e invalida leituras ao trocar animal/sítio. */
 export function ReproducaoIndividual(props: ReproducaoIndividualProps) {
   return <ConteudoReproducao key={`${props.animalId}:${props.propriedadeId ?? "consolidado"}`} {...props}/>;
@@ -75,9 +78,11 @@ function acionadorDoRegistro(chave: string) {
     .find(elemento => elemento.dataset.registro === chave) ?? null;
 }
 
-function ConteudoReproducao({ animalId, identificacaoAnimal, propriedadeId, podeLancar, recarregarToken = 0, onSituacao, onMudou }: ReproducaoIndividualProps) {
+function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propriedadeId, podeLancar, recarregarToken = 0, onSituacao, onMudou }: ReproducaoIndividualProps) {
   const [consultaHistorico, atualizarConsultaHistorico] = useConsultaHistoricoAnimal();
-  const [abaSecundaria, setAbaSecundaria] = useState<AbaSecundaria>("aptidao");
+  const [abaSecundaria, setAbaSecundaria] = useState<AbaSecundaria | "tentativas" | null>(null);
+  const [grupo, setGrupo] = useState("Reprodução");
+  useEffect(() => { if (!menuFicha) setGrupo("Reprodução"); }, [!!menuFicha]);
   const [revisaoProtocolos, setRevisaoProtocolos] = useState(0);
   const [iniciandoProtocolo, setIniciandoProtocolo] = useState(false);
   const [declarando, setDeclarando] = useState(false);
@@ -324,11 +329,70 @@ function ConteudoReproducao({ animalId, identificacaoAnimal, propriedadeId, pode
     : !resumo ? "Referência não informada" : null;
   const temGestacao = Boolean(gestacao || painel?.gestacoes?.some(g => g.animalId === animalId && g.tipoEncerramento === "PERDA"));
   const abas = abasSecundarias.filter(({ id }) => (id !== "custos" || propriedadeId != null) && (id !== "gestacao" || temGestacao));
-  const abaAtiva = abas.some(a => a.id === abaSecundaria) ? abaSecundaria : "aptidao";
-  const painelDaAba = (id: AbaSecundaria) => ({
-    id: `repro-secundaria-painel-${id}`, role: "tabpanel", hidden: abaAtiva !== id,
-    "aria-labelledby": `repro-secundaria-aba-${id}`, tabIndex: 0,
+  const consulta = abasSecundarias.find(a => a.id === abaSecundaria);
+  const abrirConsulta = (id: typeof abaSecundaria) => {
+    menuFicha?.fechar();
+    if (id !== "protocolos") setIniciandoProtocolo(false);
+    setAbaSecundaria(id);
+  };
+  const icones = { aptidao: Target, partos: Baby, intervalos: Clock, custos: CircleDollarSign, gestacao: HeartPulse, protocolos: ClipboardList };
+  const atalhos = abas.map(({id, label}) => {
+    const Icone = icones[id];
+    return <Button key={id} type="button" variant="outline" aria-label={label} onClick={() => abrirConsulta(id)}>
+      <Icone size={17} aria-hidden />{id === "aptidao" ? "Aptidão" : label}
+    </Button>;
   });
+  const iniciar = (tipo: AcaoReprodutiva) => {
+    menuFicha?.fechar();
+    setDemanda(null);
+    setAcao(tipo);
+  };
+  const vazia = animal?.situacao === "VAZIA";
+  const [elegibilidade, setElegibilidade] = useState<ElegibilidadeNaData | null>(null);
+  useEffect(() => {
+    setElegibilidade(null);
+    if (!vazia || propriedadeId == null) return;
+    let vigente = true;
+    void consultarElegibilidade(animalId, propriedadeId, hoje).then(dados => {
+      if (vigente && dados?.animalId === animalId && dados.propriedadeId === propriedadeId && dados.dataReferencia === hoje) {
+        setElegibilidade(dados);
+      }
+    }).catch(() => { if (vigente) setElegibilidade(null); });
+    return () => { vigente = false; };
+  }, [animalId, propriedadeId, hoje, vazia, painel]);
+  const apta = elegibilidade?.elegivel === true && elegibilidade.aptidao?.estado === "APTA";
+  const retornoAptidao = elegibilidade?.aptidao?.retornoEm;
+  const restrita = !!animal?.restricoes?.length || !!elegibilidade?.restricaoIds?.length;
+  const cuidado = gestacao ? fatosDemandas.find(f => f.previsto && f.demanda?.finalidade === "RECONFIRMACAO"
+    && (!f.demanda.gestacaoId || f.demanda.gestacaoId === gestacao.id)) : proximoRetorno;
+  const retorno = cuidado?.demanda;
+  const mostrarPrevisao = !!gestacao && !retorno;
+  const emProtocolo = !!protocoloAtual && !gestacao;
+  const aposParto = vazia && !apta && !emProtocolo && !restrita && referencia?.tipo === "PARTO"
+    && elegibilidade?.ciclo?.partoId && diaFato(elegibilidade.ciclo.inicioCiclo) === referencia.data
+    && resumo?.tentativas === 0 && !fatos.some(f => f.grupo === "Avaliação" && f.status === "VALIDO" && diaFato(f.data) > referencia.data);
+  const abrirProtocolo = () => {
+    if (protocoloAtual) navegarPara(urlParticipacaoReprodutiva(protocoloAtual, propriedadeId ?? protocoloAtual.propriedadeId ?? undefined,
+      etapaAtual?.etapaId ?? ultimaEtapaRealizada?.etapaId, etapaAtual?.tarefaId ?? ultimaEtapaRealizada?.tarefaId));
+  };
+  const proximo = retorno && cuidado
+    ? { manejo: nomeAvaliacao(retorno), data: retorno.previstaPara, acao: "Ver acompanhamento", onAcao: () => abrirFato(cuidado, document.activeElement as HTMLElement) }
+    : mostrarPrevisao
+    ? { manejo: "Previsão de parto", data: previsao, acao: "Ver gestação", onAcao: () => abrirConsulta("gestacao") }
+    : restrita
+    ? { manejo: "Restrição vigente", acao: "Ver restrições", onAcao: () => abrirConsulta("aptidao") }
+    : aguardando
+    ? { manejo: "Diagnóstico", acao: podeLancar ? "Registrar diagnóstico" : "Ver avaliações", onAcao: () => podeLancar ? iniciar("avaliacao") : abrirConsulta("aptidao") }
+    : emProtocolo && protocoloAtual
+    ? { manejo: etapaAtual?.nome ?? protocoloAtual.protocolo.nome, data: etapaAtual?.previstaPara, acao: "Ver protocolo", onAcao: abrirProtocolo }
+    : retornoAptidao && !apta
+    ? { manejo: "Retorno de aptidão", data: retornoAptidao, acao: "Consultar aptidão", onAcao: () => abrirConsulta("aptidao") }
+    : apta && podeLancar && resumoDemandas && !erroDemandas && !protocolos.carregando && !protocolos.erro
+    ? { manejo: "Sem manejo agendado", acao: "Registrar tentativa", onAcao: () => iniciar("tentativa") }
+    : animal?.situacao === "DESCONHECIDA" && podeLancar
+    ? { manejo: "Definir situação inicial", acao: "Registrar situação inicial", onAcao: () => iniciar("situacao") }
+    : { manejo: erroDemandas ? "Não consultado" : propriedadeId == null ? "Sítio não informado" : !resumoDemandas ? "Consultando…" : "Sem manejo agendado",
+        acao: "Consultar aptidão", onAcao: () => abrirConsulta("aptidao") };
   const registrosParto = [...fatos.filter(f => f.grupo === "Parto"), ...fatosDeclarados].sort((a, b) => b.data.localeCompare(a.data));
   const sitioFato = fato?.propriedadeId ?? propriedadeId;
   const partoOperacional = fato?.grupo === "Parto" && !fato.declarado && sitioFato != null
@@ -352,53 +416,17 @@ function ConteudoReproducao({ animalId, identificacaoAnimal, propriedadeId, pode
     <ErrorBox erro={erro}/>{erro && <Button variant="outline" onClick={() => void carregar()}>Tentar novamente</Button>}
     {carregando && <EsqueletoLista label="Carregando reprodução" />}
     {painel && <>
-      <section className="repro-situacao-atual" id="acompanhamento-reprodutivo" aria-labelledby="acompanhamento-reprodutivo-titulo">
-        <header>
-          <h2 id="acompanhamento-reprodutivo-titulo">Situação atual</h2>
-          {animal && <time dateTime={hoje}>{formatBRDateISO(hoje)}</time>}
-          {podeLancar && <div className="repro-acoes-situacao"><MenuAcoesFicha rotulo="Registrar" itens={[
-            ...(animal?.situacao === "VAZIA" ? [{ id: "tentativa", rotulo: "Registrar tentativa", onSelect: () => { setDemanda(null); setAcao("tentativa"); } }] : []),
-            { id: "situacao", rotulo: "Registrar situação inicial", onSelect: () => { setDemanda(null); setAcao("situacao"); } },
-          ]}/></div>}
-        </header>
-        {animal ? <dl className="repro-situacao-cartoes">
-          <div>
-            <dt>Situação reprodutiva</dt>
-            <dd>{rotulosReprodutivos[animal.situacao] ?? animal.situacao}</dd>
-            {detalheSituacao && <small>{detalheSituacao}</small>}
-            {gestacao && <div className="repro-situacao-previsao">
-              <span>Previsão de parto</span>
-              {sitioPartos && previsao ? <Button type="button" variant="ghost" className="repro-dado-acao" onClick={() => setConsultandoPrevisao(true)}>
-                {formatBRDateISO(previsao)}<ChevronRight aria-hidden="true"/>
-              </Button> : <strong>{previsao ? formatBRDateISO(previsao) : "Pendente"}</strong>}
-              <small>{leituraPrevisao?.texto ?? (gestacao.temTentativaVinculada || tentativaVinculadaId ? "Previsão pendente" : "Pendente · tentativa desconhecida")}</small>
-            </div>}
-          </div>
-          <div>
-            <dt>{resumo && !referencia && resumo.tentativas > 0 ? "Tentativas registradas" : "Tentativas neste ciclo"}</dt>
-            <dd>{!resumo ? "Contagem não informada" : !referencia && resumo.tentativas === 0 ? "Início não comprovado" : `${resumo.tentativas} ${resumo.tentativas === 1 ? "tentativa" : "tentativas"}`}</dd>
-            {detalheTentativas && <small>{detalheTentativas}</small>}
-          </div>
-          <div>
-            <dt>Partos da matriz</dt>
-            <dd>{totalPartos} {totalPartos === 1 ? "parto" : "partos"}</dd>
-            {ultimoParto && <small>Último em {formatBRDateISO(diaFato(ultimoParto))}</small>}
-          </div>
-          <div>
-            <dt>Próximo manejo</dt>
-            {proximoRetorno && proximaDemanda ? <>
-              <dd><Button type="button" variant="ghost" className="repro-dado-acao" onClick={e => abrirFato(proximoRetorno, e.currentTarget)}>{proximoRetorno.registro}</Button></dd>
-              <small>{proximaDemanda.previstaPara ? `Agendado para ${formatBRDateISO(diaFato(proximaDemanda.previstaPara))}` : "Sem data definida"}</small>
-            </> : protocoloAtual ? <>
-              <dd><Button type="button" variant="ghost" className="repro-dado-acao" onClick={() => navegarPara(
-                urlParticipacaoReprodutiva({ ...protocoloAtual, programacao: null }, propriedadeId ?? protocoloAtual.propriedadeId ?? undefined, etapaAtual?.etapaId ?? ultimaEtapaRealizada?.etapaId, etapaAtual?.tarefaId ?? ultimaEtapaRealizada?.tarefaId)
-              )}>{etapaAtual?.nome ?? protocoloAtual.protocolo.nome}</Button></dd>
-              <small>{etapaAtual ? [protocoloAtual.protocolo.nome, situacoesEtapa[etapaAtual.situacao], etapaAtual.previstaPara && formatBRDateISO(diaFato(etapaAtual.previstaPara))].filter(Boolean).join(" · ")
-                : `${protocoloAtual.fase.atendidas} de ${protocoloAtual.fase.total} etapas atendidas`}</small>
-            </> : <dd className="repro-manejo-sem-agenda">{erroDemandas ? "Não consultado" : propriedadeId == null ? "Sítio não informado" : !resumoDemandas ? "Consultando…" : "Sem manejo agendado"}</dd>}
-          </div>
-        </dl> : <p className="text-sm text-ink-3">Consulta histórica neste sítio; o animal não pertence ao efetivo atual.</p>}
-      </section>
+      <div className="repro-visao">
+        {animal ? <FaseAtual
+          situacao={rotulosReprodutivos[animal.situacao] ?? animal.situacao}
+          contexto={gestacao?.confirmadaEm ? "Desde " + formatBRDateISO(gestacao.confirmadaEm) : restrita ? "Com restrição" : emProtocolo ? "Em protocolo" : aposParto ? "Após o parto" : apta ? "Apta" : undefined}
+          fase={gestacao ? 2 : aguardando ? 1 : aposParto ? 3 : vazia ? 0 : null}
+          tentativas={resumo && (referencia || resumo.tentativas) ? resumo.tentativas : "—"}
+          partos={totalPartos ?? "—"} hoje={hoje} {...proximo} previsaoParto={mostrarPrevisao}
+          onPrevisao={mostrarPrevisao && sitioPartos && previsao ? () => setConsultandoPrevisao(true) : undefined}
+          onFase={fase => abrirConsulta(fase === 0 ? "aptidao" : fase === 1 ? "tentativas" : fase === 2 ? "gestacao" : "partos")}
+          onTentativas={() => abrirConsulta("tentativas")} onPartos={() => abrirConsulta("partos")}
+        /> : <p className="p-5">Consulta histórica neste sítio. O animal não pertence ao efetivo atual.</p>}
       <HistoricoReprodutivo historia={historia} consulta={consultaHistorico} atualizar={atualizarConsultaHistorico} onAbrir={abrirFato}
         avisos={<>
           <ErrorBox erro={erroDeclaracoes}/>
@@ -406,11 +434,26 @@ function ConteudoReproducao({ animalId, identificacaoAnimal, propriedadeId, pode
           {protocolos.erro && <p role="status">Histórico de protocolos não consultado. A opção de tentar novamente está em Protocolos reprodutivos.</p>}
           {protocolos.carregando && <p role="status">Consultando histórico de protocolos…</p>}
         </>}/>
-      <SubTabs className="repro-secoes-abas" ariaLabel="Seções de reprodução" tabs={abas}
-        active={abaAtiva} onSelect={setAbaSecundaria}
-        idDaAba={id => `repro-secundaria-aba-${id}`} idDoPainel={id => `repro-secundaria-painel-${id}`}/>
-      <div {...painelDaAba("aptidao")}>
+      </div>
+      <nav className="repro-atalhos" aria-label="Consultas da matriz">{atalhos}</nav>
+      {(consulta || abaSecundaria === "tentativas") && <DialogFinanceiro
+        titulo={consulta?.label ?? "Tentativas no ciclo"} eyebrow={identificacaoAnimal}
+        className="repro-consulta max-w-3xl" onClose={() => abrirConsulta(null)}>
+        <div className="repro-individual repro-conteudo">
+        {abaSecundaria === "tentativas" && <>
+          {!resumo && <p>Referência não informada</p>}
+          {resumo && !referencia && resumo.tentativas > 0 && <p>Tentativas registradas</p>}
+          <p>{!resumo ? "Contagem não informada" : !referencia && !resumo.tentativas ? "Início não comprovado" : detalheTentativas}</p>
+          {tentativasDesteCiclo.map(({fato:f,chave}) => <Button className="w-full justify-between" variant="outline" key={chave} onClick={e=>abrirFato(f,e.currentTarget)}>
+            {tituloMarco(f)} · {formatBRDateISO(diaFato(f.data))}<ChevronRight/>
+          </Button>)}
+          {resumo && resumo.tentativas > tentativasDesteCiclo.length && <p>Histórico parcial neste sítio.</p>}
+          {vazia && podeLancar && <Button onClick={()=>iniciar("tentativa")}>Registrar tentativa</Button>}
+          <Button variant="outline" onClick={()=>abrirConsulta("aptidao")}>Avaliações e retornos</Button>
+        </>}
+      {abaSecundaria === "aptidao" && <div>
         <SecaoReproducaoAnimal principal icon={Target} titulo="Aptidão e avaliações" id="aptidao-reprodutiva-animal" acao={podeLancar ? <Button onClick={() => {setDemanda(null);setAcao("avaliacao");}}>{aguardando || animal?.situacao === "DESCONHECIDA" ? "Registrar diagnóstico" : "Avaliação avulsa"}</Button> : undefined}>
+          {detalheSituacao && <p>{detalheSituacao}</p>}
           {animal && (propriedadeId != null ? <ElegibilidadeAnimal naFicha animalId={animalId} propriedadeId={propriedadeId} painel={painel} podeLancar={podeLancar} onMudou={() => void atualizar()}/> : <p>É necessário o sítio comprovado no histórico de localização.</p>)}
           <SecaoReproducaoAnimal titulo="Restrições reprodutivas" icon={HeartPulse} acao={podeLancar ? <Button onClick={() => {setDemanda(null);setAcao("restricao");}}>Registrar restrição</Button> : undefined}>
             <AcoesReprodutivas modo="restricoes" painel={painel} animalId={animalId} propriedadeId={propriedadeId ?? undefined} podeLancar={podeLancar} onMudou={atualizar}/>
@@ -418,12 +461,13 @@ function ConteudoReproducao({ animalId, identificacaoAnimal, propriedadeId, pode
           {erroDemandas && <div><p role="alert">Acompanhamentos não consultados: {erroDemandas}</p><Button variant="outline" onClick={() => setRevisaoDemandas(v => v + 1)}>Tentar consultar vínculos novamente</Button></div>}
           {animal && propriedadeId != null && <DemandasAcompanhamento naFicha resumo={resumoDemandas} proxima={proximaDemanda} animalId={animalId} propriedadeId={propriedadeId} painel={painel} podeLancar={podeLancar} atualizacao={recarregarToken} onMudou={atualizar} onAbrirDetalhe={abrirDemanda} onAvaliar={d => { setDemanda(d); setAcao("avaliacao"); }}/>}
         </SecaoReproducaoAnimal>
-      </div>
-      <div {...painelDaAba("partos")}>
+      </div>}
+      {abaSecundaria === "partos" && <div>
         <SecaoReproducaoAnimal principal id="partos-animal" icon={History} titulo="Partos e crias" acao={podeRegistrarParto ? <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => setDeclarando(true)}>Informar parto anterior</Button>
           <Button variant={gestacao ? "default" : "outline"} onClick={() => {setDemanda(null);setAcao("parto");}}>{gestacao || aguardando ? "Registrar parto" : "Registrar parto avulso"}</Button>
         </div> : undefined}>
+          {ultimoParto && <p>Último em {formatBRDateISO(diaFato(ultimoParto))}</p>}
           {!!saldoSemDetalhe && <p className="rounded bg-muted px-3 py-2 text-sm text-ink-3">Saldo anterior · {saldoSemDetalhe} {saldoSemDetalhe === 1 ? "parto sem detalhe" : "partos sem detalhe"}</p>}
           {registrosParto.length > 0
             ? <ul className="repro-partos-ficha">
@@ -434,28 +478,60 @@ function ConteudoReproducao({ animalId, identificacaoAnimal, propriedadeId, pode
             : !saldoSemDetalhe && <p>Nenhum parto informado para este animal.</p>}
           {temCriasParaIdentificar && <AcoesReprodutivas modo="crias" painel={painel} animalId={animalId} propriedadeId={propriedadeId ?? undefined} podeLancar={podeLancar} onMudou={atualizar}/>}
         </SecaoReproducaoAnimal>
-      </div>
-      <div {...painelDaAba("intervalos")}>
+      </div>}
+      {abaSecundaria === "intervalos" && <div>
         <SecaoReproducaoAnimal principal id="intervalos-reprodutivos-animal" titulo="Intervalos comprovados" icon={Clock}>
           {(painel.marcos?.intervalos ?? []).length ? <dl className="repro-metricas">{painel.marcos!.intervalos!.map(i => <div key={i.rotulo}><dt>{i.rotulo.replace(/primeiro serviço/gi, "primeira tentativa")}</dt><dd>{i.dias == null ? "Não aferido" : `${i.dias} dias`}</dd></div>)}</dl> : <p>Sem intervalos aferidos.</p>}
           {!!painel.marcos?.pendencias?.filter(p => p !== "Primeira liberação válida ainda não comprovada.").length && <div className="repro-pendencias"><h4>Informações a conferir</h4><ul>{painel.marcos.pendencias.filter(p => p !== "Primeira liberação válida ainda não comprovada.").map(p => <li key={p}>{p === "Não há início de ciclo comprovado." ? "Não há parto ou situação inicial que comprove o início do acompanhamento." : p}</li>)}</ul></div>}
         </SecaoReproducaoAnimal>
-      </div>
-      {temGestacao && <div {...painelDaAba("gestacao")}>
+      </div>}
+      {abaSecundaria === "gestacao" && !temGestacao && <>
+        <p>Sem gestação em andamento ou perda registrada neste histórico.</p>
+        <Button variant="outline" onClick={()=>abrirConsulta("tentativas")}>Consultar tentativas e diagnósticos</Button>
+      </>}
+      {abaSecundaria === "gestacao" && temGestacao && <div>
         <SecaoReproducaoAnimal principal id="gestacao-partos-animal" icon={Baby} titulo="Gestação">
+          {gestacao && <div className="repro-previsao">
+            <span>Previsão de parto</span>
+            {previsao && sitioPartos ? <Button variant="outline" onClick={()=>setConsultandoPrevisao(true)}>{formatBRDateISO(previsao)}<ChevronRight/></Button> : <strong>Pendente</strong>}
+            <small>{leituraPrevisao?.texto ?? (gestacao.temTentativaVinculada || tentativaVinculadaId ? "Previsão pendente" : "Pendente · tentativa desconhecida")}</small>
+          </div>}
           <AcoesReprodutivas modo="gestacao" painel={painel} animalId={animalId} propriedadeId={propriedadeId ?? undefined} podeLancar={podeLancar} previsaoNoResumo onMudou={atualizar}/>
         </SecaoReproducaoAnimal>
       </div>}
-      <div {...painelDaAba("protocolos")}>
+      {abaSecundaria === "protocolos" && <div>
         <SecaoReproducaoAnimal principal icon={ClipboardList} titulo="Protocolos reprodutivos" id="protocolos-reprodutivos-animal" acao={podeLancar && propriedadeId != null ? <Button onClick={() => setIniciandoProtocolo(true)}>Iniciar protocolo individual</Button> : undefined}>
           {iniciandoProtocolo && propriedadeId != null && <FormParticipacaoIndividual animalId={animalId} propriedadeId={propriedadeId} onFechar={() => setIniciandoProtocolo(false)} onSalvo={id => { setIniciandoProtocolo(false); navegarPara(urlParticipacaoReprodutiva({ id, programacao: null }, propriedadeId)); }} />}
           <ProtocolosReprodutivosAnimal animalId={animalId} propriedadeId={propriedadeId ?? undefined} podeLancar={podeLancar} aoSalvar={() => void atualizar()} revisao={recarregarToken + revisaoProtocolos} fonte={protocolos}/>
         </SecaoReproducaoAnimal>
-      </div>
-      {propriedadeId != null && <div {...painelDaAba("custos")}><SecaoReproducaoAnimal principal icon={CircleDollarSign} titulo="Custos diretos" id="custos-reproducao-animal"><CustosDiretos mediaPorTentativa mostrarTitulo={false} animalId={animalId} propriedadeId={propriedadeId} podeLancar={podeLancar} finalidadeInicial="REPRODUCAO"/></SecaoReproducaoAnimal></div>}
+      </div>}
+      {abaSecundaria === "custos" && propriedadeId != null && <div><SecaoReproducaoAnimal principal icon={CircleDollarSign} titulo="Custos diretos" id="custos-reproducao-animal"><CustosDiretos mediaPorTentativa mostrarTitulo={false} animalId={animalId} propriedadeId={propriedadeId} podeLancar={podeLancar} finalidadeInicial="REPRODUCAO"/></SecaoReproducaoAnimal></div>}
 
 
+        </div>
+      </DialogFinanceiro>}
     </>}
+    {menuFicha && podeLancar && <DialogFinanceiro titulo="Mais ações" eyebrow={identificacaoAnimal} onClose={menuFicha.fechar} className="max-w-2xl">
+      <div id="acoes-secundarias-animal" className="repro-comandos">
+        <div className="repro-grupos">{["Reprodução","Consultas","Animal"].map(nome =>
+          <Button key={nome} variant={grupo === nome ? "default" : "ghost"} aria-pressed={grupo===nome} onClick={()=>setGrupo(nome)}>{nome}</Button>)}</div>
+        <div className="repro-opcoes">
+          {grupo === "Animal" ? menuFicha.acoes : grupo === "Consultas" ? atalhos : !painel ? <p>Reprodução indisponível</p> : <>
+            <Button variant="outline" onClick={()=>abrirConsulta("aptidao")}>Aptidão e retornos</Button>
+            <Button variant="outline" onClick={()=>iniciar("avaliacao")}>{aguardando || animal?.situacao === "DESCONHECIDA" ? "Registrar diagnóstico" : "Avaliação avulsa"}</Button>
+            {vazia && <Button variant="outline" onClick={()=>iniciar("tentativa")}>Registrar tentativa</Button>}
+            <Button variant="outline" onClick={()=>iniciar("restricao")}>Registrar restrição</Button>
+            {propriedadeId != null && <Button variant="outline" onClick={()=>{abrirConsulta("protocolos");setIniciandoProtocolo(true);}}>Iniciar protocolo individual</Button>}
+            {temGestacao && <Button variant="outline" onClick={()=>abrirConsulta("gestacao")}>Gestação e perdas</Button>}
+            {podeRegistrarParto && <>
+              <Button variant="outline" onClick={()=>iniciar("parto")}>{gestacao || aguardando ? "Registrar parto" : "Registrar parto avulso"}</Button>
+              <Button variant="outline" onClick={()=>{menuFicha.fechar();setDeclarando(true);}}>Informar parto anterior</Button>
+            </>}
+            <Button variant="outline" onClick={()=>iniciar("situacao")}>Registrar situação inicial</Button>
+          </>}
+        </div>
+      </div>
+    </DialogFinanceiro>}
     {consultandoPrevisao && animal && gestacao && sitioPartos && <PrevisaoPartoModal
       key={gestacao.id} animalId={animalId} animal={[animal.brinco, animal.nome].filter(Boolean).join(" · ")} propriedadeId={sitioPartos}
       gestacaoId={gestacao.id} hoje={hoje}

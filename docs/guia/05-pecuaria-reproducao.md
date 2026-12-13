@@ -66,7 +66,7 @@ Em **Origem documentada**, escolha o material do catálogo e descreva sua proced
 
 Para registrar um diagnóstico positivo, abra a avaliação da mesma fêmea e selecione a tentativa correspondente. Confira a gestação na ficha e, ao registrar o parto, escolha essa gestação para recuperar a genética registrada na tentativa.
 
-Na ficha, abra **Registrar → Registrar tentativa** e escolha a data e o procedimento. Na cobertura, o campo **Touro** lista os machos do rebanho que estavam no mesmo sítio da matriz na data do fato, inclusive após uma transferência. A situação sanitária também usa esse sítio. O resumo dá prioridade a ocorrências ativas e mostra aplicações registradas naquele sítio. Os prazos de leite e carne consideram também aplicações anteriores à transferência, porque a carência acompanha o animal. Quando o procedimento tem apenas data e um prazo começa ou termina nesse dia, confira o prazo sem presumir a ordem dos fatos. Um recorte vazio significa que a consulta não encontrou registros, e a cobertura do histórico pode estar incompleta.
+Na ficha, abra **Mais ações → Reprodução → Registrar tentativa** e escolha a data e o procedimento. Na cobertura, o campo **Touro** lista os machos do rebanho que estavam no mesmo sítio da matriz na data do fato, inclusive após uma transferência. A situação sanitária também usa esse sítio. O resumo dá prioridade a ocorrências ativas e mostra aplicações registradas naquele sítio. Os prazos de leite e carne consideram também aplicações anteriores à transferência, porque a carência acompanha o animal. Quando o procedimento tem apenas data e um prazo começa ou termina nesse dia, confira o prazo sem presumir a ordem dos fatos. Um recorte vazio significa que a consulta não encontrou registros, e a cobertura do histórico pode estar incompleta.
 
 A regra sanitária vigente na configuração do sítio é aplicada às ocorrências válidas na data informada. Se houver aviso, confirme a ciência após a leitura. Se o sítio ou os avisos mudarem antes da confirmação, confira o resumo atualizado. Uma regra de bloqueio impede o registro. Use os prazos de carência para orientar a operação de leite e carne. A decisão reprodutiva segue as regras sanitárias e clínicas do procedimento.
 
@@ -78,7 +78,7 @@ O diagnóstico positivo cria ou confirma a gestação conforme o fluxo. Reconfir
 
 Ao confirmar um DG positivo com IA vinculada, o sistema soma **283 dias à data da inseminação**. Na TE, o padrão é **276 dias após a transferência** de um embrião D7. Em **Configurações → Pecuária → Reprodução → Previsão de parto**, escolha o sítio para ajustar o prazo após a TE e a idade embrionária de referência. Se a tentativa documentar outra idade, o cálculo considera a diferença. Por exemplo, um embrião D8 com a configuração padrão antecipa a previsão em um dia. A configuração vale para novos cálculos.
 
-Na **ficha do animal → Reprodução**, consulte a previsão em **Situação atual**. Abra a data para conferir a tentativa, o cálculo e as revisões históricas. Um DG sem tentativa comprovada pode deixar a previsão pendente.
+Na **ficha do animal → Reprodução**, consulte a previsão em **Fase atual** ou em **Gestação**. Abra a data para conferir a tentativa, o cálculo e as revisões históricas. Um DG sem tentativa comprovada pode deixar a previsão pendente.
 
 Na lista **Partos previstos** ou na aba **Partos e crias** da matriz, use **Registrar parto**. Na conferência, informe a data observada, confira a diferença em relação à previsão e confirme a tentativa da gestação antes de preencher **Parto e crias** e **Pós-parto**. Um parto observado antes ou depois da previsão conserva a data real. A previsão ultrapassada continua visível até o registro do desfecho.
 
@@ -149,10 +149,10 @@ Se a matriz mudou de sítio durante a gestação, é possível confirmar a tenta
 
 ## Consultar o histórico da matriz por ciclo
 
-Na ficha da matriz, abra **Reprodução**. Os cartões mostram a situação atual, as tentativas e os partos conhecidos. Consulte o protocolo e sua etapa para saber qual manejo acompanha esse animal. Ao selecionar um ciclo anterior, os cartões continuam mostrando a situação atual da matriz.
+Na ficha da matriz, abra **Reprodução**. Em **Fase atual**, confira a situação central, as tentativas do ciclo, os partos conhecidos e o próximo manejo. Selecione um arco para consultar os registros relacionados. O prazo considera a data de referência da ficha. O botão de informação explica as fases. Para lançar um evento, abra **Mais ações → Reprodução**.
 
-No cabeçalho de **História do ciclo**, use **Trocar ciclo** para escolher o período. Alterne entre **Linha do tempo** e **Tabela** no mesmo cabeçalho. Em uma inseminação, confira a origem do manejo, o material ou produto e a quantidade registrada. Abra a tentativa para consultar o registro completo. Quando a origem de um registro antigo estiver ausente, a ficha indica a incerteza.
+Em **Vida reprodutiva**, escolha toda a vida ou um ciclo no seletor. Use o calendário ao lado para delimitar datas. O período altera o histórico e mantém a situação atual da matriz. Em **Filtrar**, pesquise um evento, selecione tipos e escolha entre tabela e linha do tempo.
 
-Selecione uma linha para abrir o registro e ver sua síntese. Em um parto registrado, a primeira aba traz desfecho e crias. Em um parto declarado, ela mostra a fonte do relato. Abra **Registro** para consultar os dados de lançamento. Quando houver relações comprovadas, use **Vínculos** para abrir a tentativa, o exame, a gestação, a etapa de protocolo ou o retorno correspondente. Use **Voltar** para retornar ao registro anterior. **Fechar registro** devolve à ficha com o ciclo e os filtros selecionados.
+Selecione uma linha para consultar o registro completo. Em uma inseminação, confira a origem do manejo, material e quantidade. Em um parto, confira o desfecho, as crias e o pós-parto. Em um relato, confira a fonte. Expanda **Registro** para os dados de lançamento e **Vínculos** para relações comprovadas. Use **Voltar** para retornar ao registro anterior ou **Fechar registro** para retomar a consulta.
 
-Abaixo da história, selecione **Aptidão e restrições**, **Partos e crias**, **Intervalos**, **Custos diretos**, **Gestação** ou **Protocolos** para consultar o painel correspondente. As opções disponíveis dependem do contexto da ficha.
+Os atalhos **Aptidão**, **Partos e crias**, **Intervalos**, **Custos diretos**, **Gestação** e **Protocolos** abrem as consultas da matriz. As opções dependem dos dados, do sítio e das permissões.

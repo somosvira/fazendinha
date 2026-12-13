@@ -31,6 +31,7 @@ it("mantém origem, material, avaliação, crias e destino do manejo ao alternar
   ];
   window.history.replaceState(null, "", "/pecuaria/rebanho/animais/a?historicoCiclo=todos#reproducao");
   render(<Historico fatos={fatos} abrir={abrir}/>);
+  fireEvent.click(screen.getByRole("button", {name:"Opções do histórico"}));
   for (const modo of ["Linha do tempo", "Tabela"]) {
     fireEvent.click(screen.getByRole("button", { name: modo }));
     expect(screen.getByText("Ovsynch")).toBeTruthy();
@@ -68,10 +69,41 @@ it("restaura página, mantém o alvo e limita o tamanho de uma consulta legada",
  const acaoLinha = screen.getAllByRole("button", { name: "Ver parto" })[0];
  fireEvent.click(acaoLinha);
  expect(abrir).toHaveBeenLastCalledWith(expect.objectContaining({ id: "p10" }), acaoLinha);
+ fireEvent.click(screen.getByRole("button", {name:"Opções do histórico"}));
  fireEvent.click(screen.getByRole("button", {name:"Tabela"}));
  const tabela = within(screen.getByRole("table", {name:"Histórico reprodutivo"}));
  expect(tabela.getAllByRole("button", {name:"Ver parto"})).toHaveLength(10);
  const acaoTabela = tabela.getAllByRole("button", { name: "Ver parto" })[0];
  fireEvent.click(acaoTabela);
  expect(abrir).toHaveBeenLastCalledWith(expect.objectContaining({ id: "p10" }), acaoTabela);
+});
+
+it("abre toda a vida com sete eventos recentes e recupera a ordem e a página pela URL", () => {
+  const fatos = Array.from({length: 9}, (_,i) => ({
+    id: String(i), animalId:"a", grupo:"Parto", status:"VALIDO", data:"2026-10-0" + (i + 1),
+  }));
+  const {unmount}=render(<Historico fatos={fatos}/>);
+  expect(screen.getByRole("heading", {name:"Vida reprodutiva"})).toBeTruthy();
+  expect(screen.getByRole("combobox", {name:"Trocar ciclo"}).textContent).toContain("Toda a vida");
+  expect(screen.getAllByRole("columnheader").map(c=>c.textContent)).toEqual(["Data","Evento","Detalhe"]);
+  expect(screen.getAllByRole("button",{name:"Ver parto"})).toHaveLength(7);
+  expect(screen.getByTitle("09/10/2026")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button",{name:"Próxima"}));
+  const url = new URL(window.location.href);
+  expect(url.searchParams.get("historicoTamanho")).toBe("7");
+  expect(url.searchParams.get("historicoPagina")).toBe("2");
+  unmount();
+  render(<Historico fatos={fatos}/>);
+  expect(screen.getByTitle("01/10/2026")).toBeTruthy();
+  expect(screen.getByText("8–9 de 9 registros")).toBeTruthy();
+});
+
+it("preserva o ciclo atual vazio explícito de links anteriores", () => {
+  window.history.replaceState(null,"","/?historicoCiclo=#reproducao");
+  render(<Historico fatos={[
+    {id:"ia",animalId:"a",grupo:"Tentativa",tipo:"IA",data:"2026-10-01"},
+    {id:"parto",animalId:"a",grupo:"Parto",status:"VALIDO",data:"2026-11-02"},
+  ]}/>);
+  expect(screen.queryByRole("button",{name:"Ver tentativa"})).toBeNull();
+  expect(screen.getByRole("button",{name:"Ver parto"})).toBeTruthy();
 });

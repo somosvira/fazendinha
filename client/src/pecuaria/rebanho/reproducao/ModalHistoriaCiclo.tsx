@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, FileText, Link2, ClipboardList, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import { navegarPara } from "../../../router";
 import "./modal-historia-ciclo.css";
@@ -41,6 +41,23 @@ export function VinculoModalHistoria({ titulo, motivo, metadado, id, href, onAbr
     : <button className="modal-historia-vinculo" type="button" data-vinculo={id} onClick={e => onAbrir?.(e.currentTarget)}>{conteudo}</button>;
 }
 
+export function PainelHistoria({ titulo, icone: Icone = ClipboardList, aberto, aoAlterar, children }: {
+  titulo: string;
+  icone?: LucideIcon;
+  aberto?: boolean;
+  aoAlterar?: (aberto: boolean) => void;
+  children: ReactNode;
+}) {
+  return <Collapsible className="historia-painel" open={aberto} onOpenChange={aoAlterar}>
+    <CollapsibleTrigger type="button">
+      <Icone size={18} aria-hidden="true"/>
+      {titulo}
+      <span><ChevronDown size={17} aria-hidden="true"/></span>
+    </CollapsibleTrigger>
+    <CollapsibleContent>{children}</CollapsibleContent>
+  </Collapsible>;
+}
+
 export function ModalHistoriaCiclo({
   titulo, animal, sintese, complemento, acaoSintese, assunto, children, vinculos, registro, acoes, fechar,
   elevado = false, aoVoltar, retornoFoco,
@@ -66,6 +83,7 @@ export function ModalHistoriaCiclo({
   const selecionada = contexto?.aba ?? abaLocal;
   const aba = selecionada === "vinculos" && !temVinculos ? "assunto" : selecionada;
   const painel = useRef<HTMLDivElement>(null);
+  const selecionar = contexto?.selecionarAba ?? setAbaLocal;
   const foco = contexto?.focoVinculo;
   const voltar = aoVoltar ?? contexto?.voltar;
 
@@ -105,16 +123,15 @@ export function ModalHistoriaCiclo({
         <div><strong>{sintese}</strong>{complemento && <span>{complemento}</span>}</div>
         {acaoSintese}
       </div>
-      <Tabs value={aba} onValueChange={v => (contexto?.selecionarAba ?? setAbaLocal)(v as AbaHistoria)} className="modal-historia-abas">
-        <TabsList variant="line" aria-label="Seções do registro">
-          <TabsTrigger value="assunto">{assunto}</TabsTrigger>
-          {temVinculos && <TabsTrigger value="vinculos">Vínculos</TabsTrigger>}
-          <TabsTrigger value="registro">Registro</TabsTrigger>
-        </TabsList>
-        <TabsContent value="assunto">{children}</TabsContent>
-        {temVinculos && <TabsContent value="vinculos"><div ref={painel}>{contexto?.vinculos}{vinculos}</div></TabsContent>}
-        <TabsContent value="registro">{registro}</TabsContent>
-      </Tabs>
+      <section aria-label={assunto} className="modal-historia-assunto">{children}</section>
+      {temVinculos && <PainelHistoria titulo="Vínculos" icone={Link2} aberto={aba === "vinculos"}
+        aoAlterar={aberto => selecionar(aberto ? "vinculos" : "assunto")}>
+        <div ref={painel}>{contexto?.vinculos}{vinculos}</div>
+      </PainelHistoria>}
+      <PainelHistoria titulo="Registro" icone={FileText} aberto={aba === "registro"}
+        aoAlterar={aberto => selecionar(aberto ? "registro" : "assunto")}>
+        {registro}
+      </PainelHistoria>
     </div>
   </DialogFinanceiro>;
 }

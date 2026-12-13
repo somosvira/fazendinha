@@ -283,7 +283,7 @@ export function DetalheFato({
         <div className="flex flex-wrap items-center gap-2">{acoesRegistro}</div>
       </div>}
       vinculos={vinculos || undefined}>
-      {conteudo}
+      <div className="historia-dados-fato">{conteudo}</div>
     </ModalHistoriaCiclo>
     {custos && <DialogFinanceiro titulo="Custos da tentativa" onClose={() => setCustosAbertos(false)} elevado className="max-w-4xl z-[1220]">{custos}</DialogFinanceiro>}
     {correcao}{anulacao}

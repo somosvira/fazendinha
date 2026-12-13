@@ -69,6 +69,7 @@ const ROTULOS: Record<string, string> = {
   INCONCLUSIVO: "Inconclusivo",
 };
 export function ReproducaoAnimal({
+  menuFicha,
   animalId,
   identificacaoAnimal,
   podeLancar,
@@ -77,6 +78,7 @@ export function ReproducaoAnimal({
   onMudou,
   propriedadeId,
 }: {
+  menuFicha?: import("./ReproducaoIndividual").ReproducaoIndividualProps["menuFicha"];
   animalId: string;
   identificacaoAnimal?: string;
   propriedadeId?: number | null;
@@ -86,7 +88,7 @@ export function ReproducaoAnimal({
   onMudou?: () => void;
 }) {
   return (
-    <ReproducaoIndividual
+    <ReproducaoIndividual menuFicha={menuFicha}
       onSituacao={onSituacao}
       onMudou={onMudou}
       animalId={animalId}

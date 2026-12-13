@@ -109,7 +109,7 @@ it("abre a gêmea exata sem ficha e devolve o foco à ocorrência no parto", asy
   });
   render(<DetalheParto id="p" propriedadeId={1} emModal
     modal={{ titulo: "3º parto", data: "07/10/2026", fechar: vi.fn(), temTentativaNaFicha: false }}/>);
-  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Vínculos" }), { button: 0 });
+  fireEvent.click(await screen.findByRole("button", { name: "Vínculos" }));
   const segunda = screen.getByRole("button", { name: /Cria 2 · R-421/ });
   expect(segunda.getAttribute("data-vinculo")).toBe("cria-2");
   fireEvent.click(segunda);
@@ -119,7 +119,7 @@ it("abre a gêmea exata sem ficha e devolve o foco à ocorrência no parto", asy
   expect(cria.queryByRole("link", { name: "Ver ficha da cria" })).toBeNull();
   fireEvent.click(cria.getByRole("button", { name: "Voltar" }));
   await waitFor(() => expect(document.activeElement).toBe(segunda));
-  expect(screen.getByRole("tab", { name: "Vínculos" }).getAttribute("aria-selected")).toBe("true");
+  expect(screen.getByRole("button", { name: "Vínculos" }).getAttribute("aria-expanded")).toBe("true");
   fireEvent.click(screen.getByRole("button", { name: /Cria 1 · R-421/ }));
   const ficha = within(await screen.findByRole("dialog", { name: "Cria 1" })).getByRole<HTMLAnchorElement>("link", { name: "Ver ficha da cria" });
   const destino = new URL(ficha.href);
@@ -135,5 +135,23 @@ it.each([
   render(<DetalheParto id="p" propriedadeId={1} emModal
     modal={{ titulo: "Parto", data: "07/10/2026", fechar: vi.fn(), temTentativaNaFicha: false }}/>);
   expect(await screen.findByText(esperado)).toBeTruthy();
-  expect(screen.queryByRole("tab", { name: "Vínculos" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Vínculos" })).toBeNull();
+});
+
+it("abre o pós-parto e a cria diretamente da síntese e devolve o foco ao cartão", async () => {
+  vi.mocked(reqV4).mockResolvedValue(parto);
+  render(<DetalheParto id="p" propriedadeId={1} emModal podeLancar
+    modal={{ titulo: "3º parto", data: "07/10/2026", fechar: vi.fn(), temTentativaNaFicha: false }}/>);
+  const posParto = await screen.findByRole("button", { name: "Ver pós-parto" });
+  expect(posParto.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(posParto);
+  expect(screen.getByRole("button", { name: "Corrigir / completar parto" })).toBeTruthy();
+  const abrir = screen.getByRole("button", { name: "Ver dados da cria" });
+  fireEvent.click(abrir);
+  const detalhe = within(await screen.findByRole("dialog", { name: "Cria 1" }));
+  fireEvent.click(detalhe.getByRole("button", { name: "Voltar" }));
+  await waitFor(() => expect(document.activeElement).toBe(abrir));
+  expect(posParto.getAttribute("aria-expanded")).toBe("true");
+  fireEvent.click(posParto);
+  expect(screen.queryByRole("button", { name: "Corrigir / completar parto" })).toBeNull();
 });
