@@ -57,8 +57,10 @@ export function valoresCompromisso<T extends {
 }
 
 export function valorEmCentavos(valor: Prisma.Decimal.Value) {
+  // O Decimal do Worker rejeita esses valores no construtor e não tem isFinite().
+  if (/^[+-]?(?:NaN|Infinity)$/.test(String(valor))) return false;
   const exato = new Prisma.Decimal(valor);
-  return exato.isFinite() && exato.equals(dinheiro(exato));
+  return exato.equals(dinheiro(exato));
 }
 
 export function exigirPositivo(valor: Prisma.Decimal.Value, campo = "valor") {

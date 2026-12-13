@@ -143,7 +143,9 @@ export function classificarLancamentoRealizado(
   let inicioParte = new Prisma.Decimal(0);
   return partes.flatMap(parte => {
     const fimParte = inicioParte.plus(parte.valor.abs());
-    const recorte = Prisma.Decimal.min(fimParte, fimMovimento).minus(Prisma.Decimal.max(inicioParte, inicioMovimento));
+    const primeiroFim = fimParte.lt(fimMovimento) ? fimParte : fimMovimento;
+    const ultimoInicio = inicioParte.gt(inicioMovimento) ? inicioParte : inicioMovimento;
+    const recorte = primeiroFim.minus(ultimoInicio);
     inicioParte = fimParte;
     return recorte.gt(0) ? [{ ...parte, valor: recorte.mul(sinal) }] : [];
   });
