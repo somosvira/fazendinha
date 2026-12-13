@@ -28,9 +28,10 @@ const mensagemObrigacoes = "Cada vínculo ou compromisso pode aparecer uma vez";
 export const prepararFolhaSchema = preparoFolha.extend({ competencia: competenciaFolhaSchema }).refine(semObrigacoesRepetidas, mensagemObrigacoes);
 export const complementarFolhaSchema = preparoFolha.refine(semObrigacoesRepetidas, mensagemObrigacoes);
 
-export const corrigirItemFolhaSchema = z.object({
-  devido: valor, vencimento: data, devidoEsperado: valor, vencimentoEsperado: data, motivo: z.string().trim().min(5).max(500),
+export const retirarItemFolhaSchema = z.object({
+  devidoEsperado: valor, vencimentoEsperado: data, motivo: z.string().trim().min(5).max(500),
 });
+export const corrigirItemFolhaSchema = retirarItemFolhaSchema.extend({ devido: valor, vencimento: data });
 
 export const previaFolhaSchema = z.object({
   itens: z.array(linhas.extend({ valor: valor.optional() })).max(limiteItens).default([]),
@@ -53,5 +54,6 @@ export const pagarFolhaSchema = z.object({
 export type ComplementarFolha = z.infer<typeof complementarFolhaSchema>;
 export type PrepararFolha = z.infer<typeof prepararFolhaSchema>;
 export type CorrigirItemFolha = z.infer<typeof corrigirItemFolhaSchema>;
+export type RetirarItemFolha = z.infer<typeof retirarItemFolhaSchema>;
 export type PreviaFolha = z.infer<typeof previaFolhaSchema>;
 export type PagarFolha = z.infer<typeof pagarFolhaSchema>;

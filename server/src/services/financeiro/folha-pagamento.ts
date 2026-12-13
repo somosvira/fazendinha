@@ -19,7 +19,7 @@ const incluirPagamento = {
         include: { movimentos: { ...movimentosContaVisiveis, include: { conta: { select: { id: true, nome: true } } } } },
       },
       liquidacoes: {
-        include: { compromisso: { select: { itemFolha: { select: { id: true, nome: true, vinculoId: true } } } } },
+        include: { itemFolha: { select: { id: true, nome: true, vinculoId: true } } },
         orderBy: { compromisso: { seq: "asc" } },
       },
     },
@@ -29,11 +29,14 @@ const incluirPagamento = {
 
 async function itensDaFolha(tx: Prisma.TransactionClient, folhaId: string, ids: string[]) {
   const itens = await tx.itemFolhaSalarial.findMany({
-    where: { folhaId, ...(ids.length ? { id: { in: ids } } : { compromisso: { status: { in: ["PENDENTE", "PARCIAL"] } } }) },
+    where: { folhaId, retiradoEm: null, ...(ids.length ? { id: { in: ids } } : { compromisso: { status: { in: ["PENDENTE", "PARCIAL"] } } }) },
     include: { compromisso: { include: incluirLiquidacoes } }, orderBy: [{ nome: "asc" }, { id: "asc" }],
   });
   if (ids.length && itens.length !== ids.length) throw new FinanceiroError("NAO_ENCONTRADO", "Um dos itens não pertence a esta folha");
-  return itens.map(item => ({ ...item, compromisso: valoresCompromisso(item.compromisso) }));
+  return itens.map(item => {
+    if (!item.compromisso) throw new Error("Item ativo sem compromisso");
+    return { ...item, compromissoId: item.compromisso.id, compromisso: valoresCompromisso(item.compromisso) };
+  });
 }
 
 export async function previaPagamentoFolha(propriedadeId: number, folhaId: string, input: PreviaFolha) {
@@ -64,22 +67,36 @@ function disponivel(t: DebitoExistente) {
 const ondeDebitoDisponivel = {
   tipo: "PAGAMENTO", status: "CONFIRMADA",
   OR: [{ semMovimentoConta: true }, { movimentos: { some: { direcao: "SAIDA" } } }],
-  NOT: { operacao: { tipo: "PAGAMENTO_FOLHA_SALARIAL" } },
+  AND: [{ OR: [{ operacaoId: null }, { operacao: { tipo: { not: "PAGAMENTO_FOLHA_SALARIAL" } } }] }],
 } satisfies Prisma.TransacaoFinanceiraWhereInput;
 
 export async function consultarDebitosFolha(propriedadeId: number, inicio: string, fim: string) {
-  const itens = await prisma.transacaoFinanceira.findMany({
-    where: { ...ondeDebitoDisponivel, propriedadeId, data: { gte: dataFolha(inicio), lte: dataFolha(fim) } },
-    include: incluirDebito, orderBy: [{ data: "desc" }, { seq: "desc" }], take: 500,
-  });
-  return { itens: itens.flatMap(t => {
-    const saldo = disponivel(t);
-    if (saldo.lte(0)) return [];
-    const conta = t.movimentos[0]?.conta;
-    return [{ id: t.id, seq: t.seq, data: diaFolha(t.data), valor: t.valorTotal.toFixed(2),
-      disponivel: saldo.toFixed(2), contaId: conta?.id ?? null, contaNome: conta?.nome ?? null,
-      bancoReferencia: t.bancoReferencia, descricao: t.descricao, formaPagamento: t.formaPagamento }];
-  }) };
+  const limite = 500;
+  return prisma.$transaction(async tx => {
+    const candidatos = await tx.$queryRaw<{ id: string }[]>`
+      SELECT t.id FROM public."TransacaoFinanceira" t
+      LEFT JOIN public."Operacao" o ON o.id = t."operacaoId"
+      WHERE t."propriedadeId" = ${propriedadeId} AND t.data BETWEEN ${dataFolha(inicio)}::date AND ${dataFolha(fim)}::date
+        AND t.tipo = 'PAGAMENTO' AND t.status = 'CONFIRMADA'
+        AND o.tipo IS DISTINCT FROM 'PAGAMENTO_FOLHA_SALARIAL'
+        AND (t."semMovimentoConta" OR EXISTS (
+          SELECT 1 FROM public."MovimentoConta" m WHERE m."transacaoId" = t.id AND m.direcao = 'SAIDA'
+        ))
+        AND t."valorTotal" > COALESCE((
+          SELECT SUM(l.valor) FROM public."Liquidacao" l WHERE l."transacaoId" = t.id AND l."revogadoEm" IS NULL
+        ), 0)
+      ORDER BY t.data DESC, t.seq DESC LIMIT ${limite + 1}`;
+    const itens = await tx.transacaoFinanceira.findMany({
+      where: { id: { in: candidatos.slice(0, limite).map(t => t.id) } },
+      include: incluirDebito, orderBy: [{ data: "desc" }, { seq: "desc" }],
+    });
+    return { truncado: candidatos.length > limite, itens: itens.map(t => {
+      const conta = t.movimentos[0]?.conta;
+      return { id: t.id, seq: t.seq, data: diaFolha(t.data), valor: t.valorTotal.toFixed(2),
+        disponivel: disponivel(t).toFixed(2), contaId: conta?.id ?? null, contaNome: conta?.nome ?? null,
+        bancoReferencia: t.bancoReferencia, descricao: t.descricao, formaPagamento: t.formaPagamento };
+    }) };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
 
 async function debitosParaConciliar(tx: Prisma.TransactionClient, propriedadeId: number, ids: string[]) {
@@ -124,9 +141,9 @@ export async function pagarFolha(contexto: EscopoFolha, folhaId: string, input: 
     const bloqueados = await tx.$queryRaw<{ id: string }[]>`
       SELECT c.id FROM public."CompromissoFinanceiro" c
       JOIN public."ItemFolhaSalarial" i ON i."compromissoId" = c.id
-      WHERE i."folhaId" = ${folhaId} AND i.id IN (${Prisma.join(ids)})
+      WHERE i."folhaId" = ${folhaId} AND i."retiradoEm" IS NULL AND i.id IN (${Prisma.join(ids)})
       ORDER BY c.id FOR NO KEY UPDATE OF c`;
-    if (bloqueados.length !== ids.length) throw new FinanceiroError("NAO_ENCONTRADO", "Um dos itens não pertence a esta folha");
+    if (bloqueados.length !== ids.length && !input.folhaInteira) throw new FinanceiroError("NAO_ENCONTRADO", "Um dos itens ativos não pertence a esta folha");
     const itens = new Map((await itensDaFolha(tx, folhaId, input.folhaInteira ? [] : ids)).map(item => [item.id, item]));
     const mesmaSelecao = !input.folhaInteira || itens.size === ids.length;
     const saldosIguais = input.itens.every(i => itens.get(i.itemId)?.compromisso.saldoExigivel.eq(i.saldoEsperado));
@@ -171,7 +188,8 @@ export async function pagarFolha(contexto: EscopoFolha, folhaId: string, input: 
       const ligacao = { id: crypto.randomUUID(), pagamentoId: operacao.id, transacaoId: transacao.id, valor: debito.total, conciliado: !!existente };
       ligacoes.push(ligacao);
       liquidacoes.push(...debito.alocacoes.map(a => ({
-        compromissoId: itens.get(a.itemId)!.compromissoId, transacaoId: transacao.id, valor: dinheiro(a.valor), debitoFolhaId: ligacao.id,
+        compromissoId: itens.get(a.itemId)!.compromissoId, itemFolhaId: a.itemId, transacaoId: transacao.id,
+        valor: dinheiro(a.valor), debitoFolhaId: ligacao.id,
       })));
     }
     await tx.debitoFolhaSalarial.createMany({ data: ligacoes });
@@ -186,19 +204,19 @@ export async function pagarFolha(contexto: EscopoFolha, folhaId: string, input: 
   }, { timeout: timeoutEscritaFolha });
 }
 
-export async function apresentarPagamentoFolha(operacaoId: string) {
-  const p = await prisma.pagamentoFolhaSalarial.findUnique({ where: { operacaoId }, include: incluirPagamento });
+export async function apresentarPagamentoFolha(tx: Prisma.TransactionClient, operacaoId: string) {
+  const p = await tx.pagamentoFolhaSalarial.findUnique({ where: { operacaoId }, include: incluirPagamento });
   if (!p) return null;
   const ativo = (d: typeof p.debitos[number]) => !d.revogadoEm && d.transacao.status === "CONFIRMADA";
   return {
     folhaId: p.folha.id, competencia: diaFolha(p.folha.competencia).slice(0, 7),
     baixas: p.debitos.flatMap(debito => debito.liquidacoes.flatMap(liquidacao => {
-      const item = liquidacao.compromisso.itemFolha;
+      const item = liquidacao.itemFolha;
       return item ? [{ itemId: item.id, vinculoId: item.vinculoId, nome: item.nome, valor: liquidacao.valor.toFixed(2),
         transacaoId: debito.transacaoId, conciliado: debito.conciliado, ativo: ativo(debito) && !liquidacao.revogadoEm }] : [];
     })),
     debitos: p.debitos.map(d => ({
-      transacaoId: d.transacaoId, data: diaFolha(d.transacao.data), valor: d.valor.toFixed(2),
+      transacaoId: d.transacaoId, seq: d.transacao.seq, data: diaFolha(d.transacao.data), valor: d.valor.toFixed(2),
       contaId: d.transacao.movimentos[0]?.conta.id ?? null, contaNome: d.transacao.movimentos[0]?.conta.nome ?? null,
       bancoReferencia: d.transacao.bancoReferencia, formaPagamento: d.transacao.formaPagamento, conciliado: d.conciliado, ativo: ativo(d),
     })),
@@ -232,11 +250,15 @@ export async function estornarPagamentoFolhaTx(tx: Prisma.TransactionClient, ope
   motivo: string, contexto: { propriedadeId: number; usuarioId?: number | null },
 ) {
   const pagamento = await tx.pagamentoFolhaSalarial.findUniqueOrThrow({ where: { operacaoId: operacao.id },
-    include: { debitos: { include: { liquidacoes: true } } } });
+    include: { debitos: { include: { liquidacoes: true, transacao: { select: { data: true, status: true } } } } } });
   const agora = new Date();
   const compromissos = new Set<string>();
-  const debitos = [...pagamento.debitos].sort((a, b) => a.transacaoId.localeCompare(b.transacaoId));
+  const debitos = pagamento.debitos.filter(d => !d.revogadoEm && d.transacao.status === "CONFIRMADA")
+    .sort((a, b) => a.transacaoId.localeCompare(b.transacaoId));
   await exigirPeriodoAberto(tx, contexto.propriedadeId, agora);
+  const periodosConciliados = new Map(debitos.filter(d => d.conciliado)
+    .map(d => [diaFolha(d.transacao.data).slice(0, 7), d.transacao.data]));
+  for (const data of periodosConciliados.values()) await exigirPeriodoAberto(tx, contexto.propriedadeId, data);
   const movimentos = await tx.movimentoConta.findMany({
     where: { transacaoId: { in: debitos.filter(d => !d.conciliado).map(d => d.transacaoId) } }, select: { contaId: true },
   });

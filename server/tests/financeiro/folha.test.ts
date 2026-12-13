@@ -69,7 +69,7 @@ async function preparar(nomes: string[], valores: number[]) {
   expect(await segunda.json()).toMatchObject(folha);
   await expect(db.movimentoConta.count({ where: { contaId } })).resolves.toBe(0);
   const dto = await rota(`${base}?competencia=${competencia}`).then(r => r.json()) as {
-    folha: { itens: { id: string; nome: string; compromissoId: string }[] };
+    folha: { itens: { id: string; nome: string; vinculoId: string; compromissoId: string }[] };
   };
   return { ...folha, itens: dto.folha.itens };
 }
@@ -185,6 +185,108 @@ describe("folha salarial por API e PostgreSQL", () => {
     expect(legado.status).toBe(409);
   });
 
+  it("retira um item próprio depois do estorno, mantém a baixa antiga e permite preparar o vínculo novamente", async () => {
+    const folha = await preparar(["Ana QA", "Bruna QA"], [600, 800]);
+    const [item] = folha.itens;
+    const url = `${base}/${folha.id}/itens/${item.id}/retirada`;
+    const comando = { devidoEsperado: 600, vencimentoEsperado: diaPagamento, motivo: "Funcionária incluída em duplicidade" };
+    const folhaUrl = `${base}?competencia=${competencia}`;
+    const historico = `${base}/vinculos/${item.vinculoId}/historico`;
+    const pagamento = await rota(`${base}/${folha.id}/pagamentos`, pagar([{ itemId: item.id, valor: 100, saldoEsperado: 600 }]));
+    expect(pagamento.status).toBe(201);
+    const { operacaoId } = await pagamento.json() as { operacaoId: string };
+    expect((await rota(url, comando)).status).toBe(409);
+    expect((await rota(`/financeiro/operacoes/${operacaoId}/estorno`, { motivo: "Pagamento lançado na folha errada" })).status).toBe(201);
+    const fechar = await db.periodoFinanceiro.create({ data: { propriedadeId, ano: 2026, mes: 10, status: "FECHADO" } });
+    expect(await rota(url, comando).then(r => r.json())).toMatchObject({ code: "PERIODO_FECHADO" });
+    await db.periodoFinanceiro.update({ where: { id: fechar.id }, data: { status: "ABERTO" } });
+
+    const retirada = await rota(url, comando);
+    expect(retirada.status).toBe(200);
+    expect(await rota(url, comando).then(r => r.json())).toEqual(await retirada.json());
+    expect(await rota(folhaUrl).then(r => r.json())).toMatchObject({
+      folha: { total: 1, resumo: { devido: "800.00", pago: "0.00", emAberto: "800.00" } },
+      candidatos: [{ vinculoId: item.vinculoId }],
+    });
+    await expect(db.compromissoFinanceiro.findUnique({ where: { id: item.compromissoId } })).resolves.toMatchObject({ status: "CANCELADO" });
+    expect(await rota(historico).then(r => r.json())).toMatchObject({
+      itens: [{ folhaItemId: item.id, situacao: "RETIRADO", operacoes: [{ id: operacaoId, status: "CANCELADA", valor: "100.00" }] }],
+    });
+    const nova = await rota(`${base}/${folha.id}/itens`, { chave: randomUUID(), itens: [
+      { vinculoId: item.vinculoId, devido: 700, vencimento: diaPagamento },
+    ] });
+    expect(nova.status).toBe(201);
+    expect(await rota(`/financeiro/operacoes/${folha.operacaoId}`).then(r => r.json())).toMatchObject({
+      status: "CONFIRMADA", valorTotal: "1500", preparacaoFolha: { competencia, devido: "1500.00", pago: "0.00", emAberto: "1500.00" },
+    });
+    expect(await rota(`/financeiro/operacoes/${operacaoId}`).then(r => r.json())).toMatchObject({
+      pagamentoFolha: { baixas: [{ itemId: item.id, nome: "Ana QA", ativo: false }] },
+    });
+  });
+
+  it("retira compromisso externo conservando a OP e as baixas legadas, e mantém o histórico ao readotar", async () => {
+    const pessoa = await db.funcionario.create({ data: {
+      nome: "Ana QA", nomeNormalizado: "ana qa", parceiro: { create: { nome: "Ana QA", tipo: "FUNCIONARIO" } },
+    } });
+    const vinculo = await db.vinculoFuncionario.create({ data: { propriedadeId, funcionarioId: pessoa.id, admissao: dados("2026-10-01") } });
+    const origem = await db.operacao.create({ data: {
+      propriedadeId, tipo: "SERVICO", status: "CONFIRMADA", data: dados("2026-10-01"), valorTotal: 600, parceiroId: pessoa.parceiroId,
+    } });
+    const compromisso = await db.compromissoFinanceiro.create({ data: {
+      operacaoId: origem.id, tipo: "PAGAR", valorOriginal: 600, dataVencimento: dados(diaPagamento), parceiroId: pessoa.parceiroId,
+    } });
+    const registrarBaixaLegada = (valor: number) => rota(`/financeiro/compromissos/${compromisso.id}/liquidacoes`, { valor, data: diaPagamento, contaId });
+    expect((await registrarBaixaLegada(200)).status).toBe(201);
+    const selecao = [{ vinculoId: vinculo.id, compromissoId: compromisso.id, devido: 600, vencimento: diaPagamento }];
+    const preparo = await rota(`${base}/preparacao`, { competencia, chave: randomUUID(), itens: selecao });
+    expect(preparo.status).toBe(201);
+    const folha = await preparo.json() as { id: string; operacaoId: string };
+    const estadoFolha = async () => rota(`${base}?competencia=${competencia}`).then(r => r.json()) as Promise<{
+      folha: { itens: { id: string; pago: string; adotado: boolean; podeRetirar: boolean; operacoes: { id: string }[] }[] };
+    }>;
+    const [item] = (await estadoFolha()).folha.itens;
+    expect(item).toMatchObject({ pago: "200.00", adotado: true, podeRetirar: true });
+    const pagamento = await rota(`${base}/${folha.id}/pagamentos`, pagar([{ itemId: item.id, valor: 50, saldoEsperado: 400 }]));
+    expect(pagamento.status).toBe(201);
+    const { operacaoId } = await pagamento.json() as { operacaoId: string };
+    const retiradaUrl = `${base}/${folha.id}/itens/${item.id}/retirada`;
+    const comando = { devidoEsperado: 600, vencimentoEsperado: diaPagamento, motivo: "Compromisso externo vinculado por engano" };
+    expect((await rota(retiradaUrl, comando)).status).toBe(409);
+    expect((await rota(`/financeiro/operacoes/${operacaoId}/estorno`, { motivo: "Retirar folha gravada em duplicidade" })).status).toBe(201);
+    expect((await rota(retiradaUrl, comando)).status).toBe(200);
+    await expect(db.operacao.findUnique({ where: { id: origem.id } })).resolves.toMatchObject(origem);
+    expect((await db.compromissoFinanceiro.findUniqueOrThrow({ where: { id: compromisso.id } })).status).toBe("PARCIAL");
+    expect(await rota(`/financeiro/operacoes/${origem.id}`, undefined, "verValores").then(r => r.json())).toMatchObject({
+      compromissos: [{ liquidacoes: [{ valor: "200" }] }],
+    });
+    expect((await registrarBaixaLegada(10)).status).toBe(201);
+    const novo = await rota(`${base}/${folha.id}/itens`, { chave: randomUUID(), itens: selecao });
+    expect(novo.status).toBe(201);
+    const [novoItem] = (await estadoFolha()).folha.itens;
+    expect(novoItem).toMatchObject({ pago: "210.00", adotado: true, podeRetirar: true, operacoes: [{ id: origem.id }] });
+    expect(novoItem.id).not.toBe(item.id);
+    expect(await rota(`/financeiro/operacoes/${operacaoId}`).then(r => r.json())).toMatchObject({
+      pagamentoFolha: { baixas: [{ itemId: item.id, nome: "Ana QA", ativo: false }] },
+    });
+    expect((await rota(`${base}/${folha.id}/itens/${novoItem.id}/retirada`, comando)).status).toBe(200);
+    expect((await rota(`/financeiro/operacoes/${origem.id}/estorno`, { motivo: "Corrigir a operação na sua origem" })).status).toBe(201);
+  });
+
+  it("conserva o histórico no sítio inativo e impede saída anterior à competência ativa", async () => {
+    const folha = await preparar(["Ana QA"], [300]);
+    const [item] = folha.itens;
+    await expect(db.vinculoFuncionario.update({
+      where: { id: item.vinculoId }, data: { admissao: dados("2026-09-01"), saida: dados("2026-09-30") },
+    })).rejects.toThrow();
+    await db.propriedade.update({ where: { id: propriedadeId }, data: { ativo: false } });
+    expect(await rota(`${base}/vinculos/${item.vinculoId}/historico`).then(r => r.json())).toMatchObject({
+      itens: [{ folhaItemId: item.id, devido: "300.00", retiradoEm: null }],
+    });
+    expect((await rota(`${base}/${folha.id}/itens/${item.id}/retirada`, {
+      devidoEsperado: 300, vencimentoEsperado: diaPagamento, motivo: "Retirar vínculo incluído indevidamente",
+    })).status).toBe(422);
+  });
+
   it("concilia apenas o residual de um débito e desfaz a baixa sem devolver dinheiro", async () => {
     const folha = await preparar(["Ana QA", "Bruna QA"], [600, 600]);
     const avulso = await db.transacaoFinanceira.create({ data: {
@@ -209,12 +311,38 @@ describe("folha salarial por API e PostgreSQL", () => {
     const analise = await notas.analisarCategorias({ base: "pagamentos", inicio: diaPagamento, fim: diaPagamento }, propriedadeId);
     expect(analise.total).toBe("1000.00");
     expect(analise.categorias).toEqual(expect.arrayContaining([{ categoria: "Salários", valor: "600.00" }]));
+    const fechado = await db.periodoFinanceiro.create({ data: { propriedadeId, ano: 2026, mes: 11, status: "FECHADO" } });
+    const bloqueada = await rota(`/financeiro/operacoes/${op.operacaoId}/estorno`, { motivo: "Vínculo equivocado" });
+    expect(bloqueada.status).toBe(409);
+    expect(await bloqueada.json()).toMatchObject({ code: "PERIODO_FECHADO" });
+    expect(await db.debitoFolhaSalarial.findFirst({ where: { pagamentoId: op.operacaoId } })).toMatchObject({ revogadoEm: null });
+    await db.periodoFinanceiro.update({ where: { id: fechado.id }, data: { status: "ABERTO" } });
     expect((await rota(`/financeiro/operacoes/${op.operacaoId}/estorno`, { motivo: "Vínculo equivocado" })).status).toBe(201);
     expect(await db.movimentoConta.count({ where: { contaId } })).toBe(1);
     expect(await db.liquidacao.findFirst({ where: { compromissoId: compromisso.id } })).toMatchObject({ revogadoEm: null });
     const resumo = await rota(`${base}?competencia=${competencia}`).then(r => r.json());
     expect(resumo).toMatchObject({ folha: { resumo: { pago: "0.00", emAberto: "1200.00" } } });
   });
+
+  it("encontra um débito avulso mesmo após mais de 500 lançamentos sem saldo", async () => {
+    const origem = await db.operacao.create({ data: {
+      propriedadeId, tipo: "SERVICO", status: "CONFIRMADA", data: dados(diaPagamento), valorTotal: 501,
+    } });
+    const compromisso = await db.compromissoFinanceiro.create({ data: {
+      operacaoId: origem.id, tipo: "PAGAR", status: "LIQUIDADO", dataVencimento: dados(diaPagamento), valorOriginal: 501,
+    } });
+    const IDs = Array.from({ length: 501 }, () => randomUUID());
+    await db.transacaoFinanceira.createMany({ data: IDs.map(id => ({
+      id, propriedadeId, tipo: "PAGAMENTO", data: dados(diaPagamento), valorTotal: 1, semMovimentoConta: true, operacaoId: origem.id,
+    })) });
+    await db.liquidacao.createMany({ data: IDs.map(transacaoId => ({ compromissoId: compromisso.id, transacaoId, valor: 1 })) });
+    const avulso = await db.transacaoFinanceira.create({ data: {
+      propriedadeId, tipo: "PAGAMENTO", data: dados("2026-10-31"), valorTotal: 99, semMovimentoConta: true,
+    } });
+    expect(await rota(`${base}/debitos?inicio=2026-10-01&fim=${diaPagamento}`).then(r => r.json())).toMatchObject({
+      truncado: false, itens: [{ id: avulso.id, disponivel: "99.00" }],
+    });
+  }, 15_000);
 
   it("prepara 25 funcionários, baixa débitos distintos em uma OP e estorna o lote", async () => {
     const nomes = Array.from({ length: 25 }, (_, i) => `Pessoa QA ${String(i + 1).padStart(2, "0")}`);

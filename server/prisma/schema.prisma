@@ -577,7 +577,8 @@ model CompromissoFinanceiro {
   parceiro       Parceiro?             @relation(fields: [parceiroId], references: [id])
   parceiroId     String?
   liquidacoes    Liquidacao[]
-  itemFolha      ItemFolhaSalarial?
+  itemFolha      ItemFolhaSalarial?    @relation("CompromissoAtivoFolha")
+  itensFolhaRetirados ItemFolhaSalarial[] @relation("CompromissoRetiradoFolha")
   documentos     DocumentoFinanceiro[]
   createdAt      DateTime              @default(now())
   updatedAt      DateTime              @updatedAt
@@ -651,11 +652,14 @@ model Liquidacao {
 
   debitoFolha      DebitoFolhaSalarial? @relation(fields: [debitoFolhaId], references: [id], onDelete: Restrict)
   debitoFolhaId    String?
+  itemFolha        ItemFolhaSalarial?   @relation(fields: [itemFolhaId], references: [id], onDelete: Restrict)
+  itemFolhaId      String?
   revogadoEm       DateTime?
 
   @@unique([compromissoId, debitoFolhaId])
   @@index([compromissoId, transacaoId])
   @@index([debitoFolhaId])
+  @@index([itemFolhaId])
   @@index([transacaoId])
   @@schema("public")
 }
@@ -681,13 +685,19 @@ model ItemFolhaSalarial {
   folhaId       String
   vinculo       VinculoFuncionario     @relation(fields: [vinculoId], references: [id])
   vinculoId     String
-  compromisso   CompromissoFinanceiro  @relation(fields: [compromissoId], references: [id])
-  compromissoId String                @unique
+  compromisso   CompromissoFinanceiro? @relation("CompromissoAtivoFolha", fields: [compromissoId], references: [id], onDelete: Restrict)
+  compromissoId String?                @unique
+  compromissoRetirado CompromissoFinanceiro? @relation("CompromissoRetiradoFolha", fields: [compromissoRetiradoId], references: [id], onDelete: Restrict)
+  compromissoRetiradoId String?
+  retiradoEm    DateTime?
+  estadoRetirada Json?
+  liquidacoes   Liquidacao[]
   nome          String
   funcao        String?
 
-  @@unique([folhaId, vinculoId])
+  // A migration garante um item ativo por vínculo e competência.
   @@index([vinculoId, folhaId])
+  @@index([compromissoRetiradoId])
   @@schema("public")
 }
 

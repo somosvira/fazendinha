@@ -26,6 +26,7 @@ import { unidadePorRotulo } from "../estoque/produtos-catalogo.calc.js";
 import { exigirModoContas, lerConfiguracaoGastosTx, movimentosContaVisiveis, operacoesBancarias, podeExporVinculoBancario, resolverVinculoFinanceiro } from "./configuracao-gastos.js";
 
 import { apresentarPagamentoFolha, estornarPagamentoFolhaTx } from "./folha-pagamento.js";
+import { apresentarPreparacaoFolha } from "./folha.js";
 import { operacaoSemFolha, timeoutEscritaFolha, transacaoSemDadosSalariais, travarFinanceiroFolha } from "./folha.regras.js";
 
 type OperacaoInput = z.infer<typeof operacaoSchema> & { propriedadeId: number; usuarioId?: number | null };
@@ -881,12 +882,12 @@ function apresentarTransacaoOperacao(transacao: TransacaoOperacao, autorizado: b
       ? [{ ...movimento, conta: { id: conta.id, nome: conta.nome, propriedadeId: conta.propriedadeId } }] : []) };
 }
 
-function apresentarTransacoesOperacao(operacao: Prisma.OperacaoGetPayload<{ include: typeof includeOperacao }>, autorizado: boolean) {
+function apresentarTransacoesOperacao(operacao: Prisma.OperacaoGetPayload<{ include: typeof includeOperacao }>, autorizado: boolean, verSalarios: boolean) {
   return {
     transacoes: operacao.transacoes.map(transacao => apresentarTransacaoOperacao(transacao, autorizado)),
     compromissos: operacao.compromissos.map(compromisso => ({
       ...compromisso,
-      liquidacoes: compromisso.liquidacoes.map(liquidacao => ({
+      liquidacoes: compromisso.liquidacoes.filter(l => verSalarios || !l.itemFolhaId).map(liquidacao => ({
         ...liquidacao, transacao: apresentarTransacaoOperacao(liquidacao.transacao, autorizado),
       })),
     })),
@@ -1006,9 +1007,16 @@ function resumoCancelamento(operacao: Pick<Prisma.OperacaoGetPayload<{ include: 
 }
 
 export async function obterOperacao(id: string, propriedadeId?: number | null, autorizado = false, verSalarios = autorizado) {
-  const operacao = await prisma.operacao.findFirst({ where: { id, ...(propriedadeId ? { propriedadeId } : {}), ...(!verSalarios ? operacaoSemFolha : {}) }, include: includeOperacaoDetalhe });
-  if (!operacao) throw new FinanceiroError("NAO_ENCONTRADO", "Operação não encontrada");
-  const valoresLeite = await valoresMovimentosLeiteTx(prisma, operacao.movimentosEstoque.filter(m => m.metodoValorizacao === METODO_LEITE).map(m => m.id));
+  const { operacao, valoresLeite, pagamentoFolha, preparacaoFolha } = await prisma.$transaction(async tx => {
+    const operacao = await tx.operacao.findFirst({ where: {
+      id, ...(propriedadeId ? { propriedadeId } : {}), ...(!verSalarios ? operacaoSemFolha : {}),
+    }, include: includeOperacaoDetalhe });
+    if (!operacao) throw new FinanceiroError("NAO_ENCONTRADO", "Operação não encontrada");
+    const valoresLeite = await valoresMovimentosLeiteTx(tx, operacao.movimentosEstoque.filter(m => m.metodoValorizacao === METODO_LEITE).map(m => m.id));
+    const pagamentoFolha = verSalarios && operacao.tipo === "PAGAMENTO_FOLHA_SALARIAL" ? await apresentarPagamentoFolha(tx, operacao.id) : null;
+    const preparacaoFolha = verSalarios && operacao.tipo === "FOLHA_SALARIAL" ? await apresentarPreparacaoFolha(tx, operacao.id) : null;
+    return { operacao, valoresLeite, pagamentoFolha, preparacaoFolha };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   operacao.movimentosEstoque = operacao.movimentosEstoque.map(m => valoresLeite.has(m.id) ? { ...m, ...valoresLeite.get(m.id)! } : m);
   const perdas = operacao.movimentosEstoque.filter((m) => m.origem === "PERDA" && !m.reversaoDeId).map((m) => ({
     movimentoId: m.id, produtoId: m.produtoId, produtoNome: m.produto.nome,
@@ -1032,9 +1040,8 @@ export async function obterOperacao(id: string, propriedadeId?: number | null, a
     } : null,
   }));
   const { propriedade, ...dados } = operacao;
-  const financeiro = apresentarTransacoesOperacao(operacao, autorizado);
-  const pagamentoFolha = operacao.tipo === "PAGAMENTO_FOLHA_SALARIAL" ? await apresentarPagamentoFolha(operacao.id) : null;
-  return { ...dados, ...financeiro, pagamentoFolha, modoFinanceiro: propriedade.modoFinanceiro, itens, perdas, procedimentosServico, transferencias: detalheTransferencias(operacao.movimentosEstoque), compromissos: financeiro.compromissos.map(valoresCompromisso), resumoCancelamento: resumoCancelamento({ ...operacao, ...financeiro }) };
+  const financeiro = apresentarTransacoesOperacao(operacao, autorizado, verSalarios);
+  return { ...dados, ...financeiro, pagamentoFolha, preparacaoFolha, modoFinanceiro: propriedade.modoFinanceiro, itens, perdas, procedimentosServico, transferencias: detalheTransferencias(operacao.movimentosEstoque), compromissos: financeiro.compromissos.map(valoresCompromisso), resumoCancelamento: resumoCancelamento({ ...operacao, ...financeiro }) };
 }
 
 export async function listarOperacoes(propriedadeId?: number | null, inicio?: Date, fim?: Date, autorizado = false, verSalarios = autorizado) {
@@ -1046,7 +1053,7 @@ export async function listarOperacoes(propriedadeId?: number | null, inicio?: Da
   const valores = await valoresMovimentosLeiteTx(prisma, operacoes.flatMap(o => o.movimentosEstoque.filter(m => m.metodoValorizacao === METODO_LEITE).map(m => m.id)));
   return operacoes.map(operacao => {
     const { propriedade, ...dados } = operacao;
-    return { ...dados, ...apresentarTransacoesOperacao(operacao, autorizado), modoFinanceiro: propriedade.modoFinanceiro,
+    return { ...dados, ...apresentarTransacoesOperacao(operacao, autorizado, verSalarios), modoFinanceiro: propriedade.modoFinanceiro,
       movimentosEstoque: operacao.movimentosEstoque.map(m => valores.has(m.id) ? { ...m, ...valores.get(m.id)! } : m) };
   });
 }
@@ -1056,7 +1063,7 @@ export async function listarCompromissos(propriedadeId?: number | null, periodo?
     where: {
       ...(!verSalarios ? { itemFolha: { is: null }, operacao: { ...operacaoSemFolha, ...(propriedadeId ? { propriedadeId } : {}) } }
         : propriedadeId ? { operacao: { propriedadeId } } : {}), ...(periodo ? { dataVencimento: { gte: periodo.inicio, lte: periodo.fim } } : {}) },
-    include: { itemFolha: { select: { folha: { select: { competencia: true, propriedadeId: true } } } }, parceiro: true, operacao: { include: { propriedade: { select: { modoFinanceiro: true } } } }, liquidacoes: { include: { transacao: true } } },
+    include: { itemFolha: { select: { folha: { select: { competencia: true, propriedadeId: true } } } }, parceiro: true, operacao: { include: { propriedade: { select: { modoFinanceiro: true } } } }, liquidacoes: { ...(!verSalarios ? { where: { itemFolhaId: null } } : {}), include: { transacao: true } } },
     orderBy: [{ dataVencimento: "asc" }, { seq: "asc" }],
   });
   return compromissos.map((compromisso) => {

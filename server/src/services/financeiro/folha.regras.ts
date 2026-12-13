@@ -29,6 +29,41 @@ export function statusObrigacao(devido: Prisma.Decimal, pago: Prisma.Decimal) {
   return pago.isZero() ? "PENDENTE" : pago.lt(devido) ? "PARCIAL" : "LIQUIDADO";
 }
 
+type BaixaHistoricoFolha = {
+  id: string;
+  numero: number;
+  data: Date;
+  valor: Prisma.Decimal;
+  ativa: boolean;
+};
+
+export function agruparOperacoesHistoricoFolha(baixas: Iterable<BaixaHistoricoFolha>) {
+  const porOperacao = new Map<string, {
+    id: string; numero: number; dataAtiva: string; dataEstorno: string;
+    valorAtivo: Prisma.Decimal; valorEstornado: Prisma.Decimal;
+  }>();
+  for (const baixa of baixas) {
+    const operacao = porOperacao.get(baixa.id) ?? {
+      id: baixa.id, numero: baixa.numero, dataAtiva: "", dataEstorno: "",
+      valorAtivo: dinheiro(0), valorEstornado: dinheiro(0),
+    };
+    const data = diaFolha(baixa.data);
+    if (baixa.ativa) {
+      operacao.valorAtivo = operacao.valorAtivo.plus(baixa.valor);
+      if (operacao.dataAtiva < data) operacao.dataAtiva = data;
+    } else {
+      operacao.valorEstornado = operacao.valorEstornado.plus(baixa.valor);
+      if (operacao.dataEstorno < data) operacao.dataEstorno = data;
+    }
+    porOperacao.set(baixa.id, operacao);
+  }
+  return [...porOperacao.values()].sort((a, b) => b.numero - a.numero).map(op => ({
+    id: op.id, numero: op.numero, data: op.dataAtiva || op.dataEstorno,
+    valor: (op.dataAtiva ? op.valorAtivo : op.valorEstornado).toFixed(2), valorEstornado: op.valorEstornado.toFixed(2),
+    status: op.dataAtiva ? "CONFIRMADA" as const : "CANCELADA" as const,
+  }));
+}
+
 export async function atualizarSituacaoCompromissos(tx: Prisma.TransactionClient, atualizacoes: { id: string; status: StatusCompromisso }[]) {
   for (const status of ["PENDENTE", "PARCIAL", "LIQUIDADO"] as const) {
     const ids = atualizacoes.filter(item => item.status === status).map(item => item.id);

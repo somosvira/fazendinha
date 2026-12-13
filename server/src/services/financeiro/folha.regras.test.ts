@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { classificarLancamentoRealizado, ratearCompromissos } from "./classificacao.js";
 import { uid } from "../../lib/uid.fixture.js";
-import { conferirAlocacoes, conferirDatasPagamentoFolha, mesFolha } from "./folha.regras.js";
+import { agruparOperacoesHistoricoFolha, conferirAlocacoes, conferirDatasPagamentoFolha, mesFolha } from "./folha.regras.js";
 import { pagarFolhaSchema } from "./folha.schemas.js";
 import { valoresCompromisso, dinheiro } from "./regras.js";
 
@@ -31,6 +31,17 @@ describe("composição do pagamento de folha", () => {
     ] });
     expect(resultado.valorLiquidado.toFixed(2)).toBe("400.00");
     expect(resultado.saldoExigivel.toFixed(2)).toBe("600.00");
+  });
+
+  it("agrupa baixas ativas e estornadas pela OP sem depender da ordem das transações", () => {
+    const baixa = (data: string, valor: number, ativa: boolean) => ({ id, numero: 1, data: new Date(data), valor: dinheiro(valor), ativa });
+    const baixas = [baixa("2026-11-02", 100, true), baixa("2026-11-01", 50, true), baixa("2026-11-03", 200, false)];
+    const atual = [{ id, numero: 1, data: "2026-11-02", valor: "150.00", valorEstornado: "200.00", status: "CONFIRMADA" }];
+    expect(agruparOperacoesHistoricoFolha(baixas)).toEqual(atual);
+    expect(agruparOperacoesHistoricoFolha([...baixas].reverse())).toEqual(atual);
+    expect(agruparOperacoesHistoricoFolha(baixas.map(b => ({ ...b, ativa: false })))).toEqual([
+      { id, numero: 1, data: "2026-11-03", valor: "350.00", valorEstornado: "350.00", status: "CANCELADA" },
+    ]);
   });
 
   it("separa no caixa a parte conciliada, conservando o valor total do débito", () => {
