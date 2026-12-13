@@ -1500,7 +1500,64 @@ describe("tipo Ajuste de estoque", () => {
     await waitFor(() => expect(onSalvo).toHaveBeenCalled());
     const chamadas = chamadasAjuste(fetchMock);
     expect(chamadas).toHaveLength(1);
-    expect(JSON.parse(String(chamadas[0][1].body))).toMatchObject({ quantidadeContada: 4, saldoEsperado: 2.125 });
+    expect(JSON.parse(String(chamadas[0][1].body))).toMatchObject({ quantidadeContada: 4, saldoEsperado: 2.125, contagemEmbalagem: { quantidade: 2, unidade: "KG", fator: "2" } });
+  });
+
+  it("reconhece o lastro pela validade informada na contagem positiva, mesmo sem ID na linha", async () => {
+    const linha = { ...saldo(10)[0], validadesComLastroParaAjuste: ["2027-12-31"] };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url === "/api/estoque/configuracao") return modoPadrao;
+      if (url === "/api/estoque/saldos") return resposta(true, [linha]);
+      if (url.includes("/estoque/partidas?")) return resposta(true, []);
+      return resposta(true, { existente: null });
+    }));
+    render(<FormOperacao config={{ ...config, produtos: [{ ...config.produtos[0], rastrearPartidas: true }] }} tipoInicial="AJUSTE_ESTOQUE" onSalvo={vi.fn()} />);
+    await escolherProduto();
+    await alterarControle(screen.getByLabelText("Quantidade contada"), { target: { value: "11" } });
+    await alterarControle(screen.getByLabelText("Justificativa do ajuste"), { target: { value: "Contagem física" } });
+    await screen.findByText(/precisa de uma entrada documentada/);
+    fireEvent.click(screen.getByRole("switch", { name: "Informar validade" }));
+    const validade = await screen.findByLabelText("Validade do lote 1");
+    fireEvent.change(validade, { target: { value: "31/12/2027" } });
+    fireEvent.blur(validade);
+    await waitFor(() => expect(confirmar().disabled).toBe(false));
+    expect(screen.queryByText(/precisa de uma entrada documentada/)).toBeNull();
+    fireEvent.change(validade, { target: { value: "31/12/2028" } });
+    fireEvent.blur(validade);
+    await screen.findByText(/precisa de uma entrada documentada/);
+  });
+
+  it("não ajusta positivamente produto sem base de custo", async () => {
+    const semLastro = { ...saldo(1)[0], ajustePositivoTemLastro: false };
+    const { fetchMock } = abrir({ saldos: [[semLastro]] });
+    await escolherProduto();
+    await alterarControle(screen.getByLabelText("Quantidade contada"), { target: { value: "2" } });
+    await alterarControle(screen.getByLabelText("Justificativa do ajuste"), { target: { value: "Contagem física" } });
+    expect(screen.getByText(/precisa de uma entrada documentada/)).toBeTruthy();
+    fireEvent.click(confirmar());
+    expect(chamadasAjuste(fetchMock)).toHaveLength(0);
+    expect((screen.getByLabelText("Quantidade contada") as HTMLInputElement).value).toBe("2");
+  });
+
+  it("encaminha diferença e sítio e atualiza o saldo sem apagar a contagem", async () => {
+    setPropriedadeAtiva(2);
+    try {
+      const semLastro = { ...saldo(1)[0], ajustePositivoTemLastro: false };
+      const comLastro = { ...saldo(3)[0], ajustePositivoTemLastro: true };
+      abrir({ saldos: [[semLastro], [comLastro]] });
+      await escolherProduto();
+      await alterarControle(screen.getByLabelText("Quantidade contada"), { target: { value: "5" } });
+      const link = screen.getByRole("link", { name: /Registrar compra em outra aba/ });
+      const parametros = new URL(link.getAttribute("href")!, "http://localhost").searchParams;
+      expect(parametros.get("sitio")).toBe("2");
+      expect(parametros.get("quantidadeBase")).toBe("4");
+      expect(parametros.get("produto")).toBe(uid(1));
+      expect(screen.getByRole("link", { name: /Registrar inventário inicial em outra aba/ })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Atualizar saldo" }));
+      await waitFor(() => expect(screen.getByLabelText("Saldo atual").textContent).toContain("3"));
+      expect((screen.getByLabelText("Quantidade contada") as HTMLInputElement).value).toBe("5");
+      expect(screen.getByRole("status", { name: "Diferença do ajuste" }).textContent).toContain("+2");
+    } finally { setPropriedadeAtiva(null); }
   });
 
   it("justificativa com menos de 5 caracteres bloqueia o envio e destaca o campo", async () => {
@@ -1960,4 +2017,39 @@ it("abre inventário inicial da ficha com produto escolhido sem aproveitar o ras
   expect(screen.getByLabelText("Descrição")).not.toHaveProperty("value", "Outro trabalho");
   fireEvent.click(screen.getByRole("button", { name: "Voltar ao produto" }));
   expect(location.pathname + location.search).toBe(retorno);
+});
+
+
+it.each(["COMPRA_ESTOQUE", "INVENTARIO_INICIAL"])("pré-seleciona produto pelo ID na entrada %s", (tipo) => {
+  const produtos = [{ ...config.produtos[0], nome: "Mesmo nome" }, { ...config.produtos[0], id: uid(2), nome: "Mesmo nome" }];
+  render(<FormOperacao config={{ ...config, produtos }} tipoInicial={tipo} produtoInicial={uid(2)} onSalvo={vi.fn()} />);
+  expect((screen.getByLabelText("Produto do item 1") as HTMLSelectElement).value).toBe(uid(2));
+});
+
+it("impede compra fracionada de unidade de contagem sem conteúdo", async () => {
+  const produto = { ...config.produtos[0], unidade: "UN" as const, controlePorCaixa: true, unidadeContagem: "Frasco", fatorCaixa: "1" };
+  render(<FormOperacao config={{ ...config, produtos: [produto] }} tipoInicial="INVENTARIO_INICIAL" produtoInicial={produto.id} onSalvo={vi.fn()} />);
+  expect(screen.getByLabelText("Unidade do item 1").textContent).toMatch(/frasco/i);
+  fireEvent.change(screen.getByLabelText("Quantidade do item 1"), { target: { value: "1.5" } });
+  expect((screen.getByLabelText("Quantidade do item 1") as HTMLInputElement).step).toBe("1");
+});
+
+
+it("recusa atalho quando o sítio selecionado difere do sítio de origem", () => {
+  setPropriedadeAtiva(1);
+  try {
+    render(<FormOperacao config={{ ...config, propriedadeIdDestino: 1 }} tipoInicial="COMPRA_ESTOQUE" produtoInicial={uid(1)} quantidadeInicial="4" sitioEsperado={2} onSalvo={vi.fn()} />);
+    expect(screen.getByText(/sítio deste atalho é diferente/)).toBeTruthy();
+    expect(screen.queryByLabelText("Quantidade do item 1")).toBeNull();
+  } finally { setPropriedadeAtiva(null); }
+});
+
+it("abre entrada com a diferença em unidade base", () => {
+  setPropriedadeAtiva(2);
+  try {
+    const produto = { ...config.produtos[0], controlePorCaixa: true, unidadePrincipal: "EMBALAGEM" as const, conteudoEmbalagem: "10", rotuloEmbalagem: "Saco" };
+    render(<FormOperacao config={{ ...config, propriedadeIdDestino: 2, produtos: [produto] }} tipoInicial="COMPRA_ESTOQUE" produtoInicial={produto.id} quantidadeInicial="4" sitioEsperado={2} onSalvo={vi.fn()} />);
+    expect((screen.getByLabelText("Quantidade do item 1") as HTMLInputElement).value).toBe("4");
+    expect(screen.getByLabelText("Unidade do item 1").textContent).toMatch(/kg/i);
+  } finally { setPropriedadeAtiva(null); }
 });

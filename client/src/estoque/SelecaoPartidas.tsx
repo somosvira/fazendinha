@@ -46,7 +46,7 @@ export function sugerirPorValidade(lotes: Pick<PartidaNutricional, "id" | "valid
   return linhas;
 }
 
-export function SelecaoPartidas({ sugerirDistribuicao, rotuloEmbalagem, produtoId, propriedadeId, dataFato, quantidade, unidade, fatorCaixa, quantidadeInteira = false, saida, valor, onChange, campo = "partidas", erroValidacao, compacto = false, deEstoque = false }: { sugerirDistribuicao?: boolean; rotuloEmbalagem?: (n: number) => string; produtoId: string; propriedadeId?: number | null; dataFato?: string; quantidade?: string; unidade?: string; fatorCaixa?: string; quantidadeInteira?: boolean; saida: boolean; valor: DistribuicaoPartida[]; onChange: (p: DistribuicaoPartida[]) => void; campo?: string; erroValidacao?: { campo: string; mensagem: string }; compacto?: boolean; /** Nas telas do rebanho, "lote" também é o grupo de animais: qualifica como lote de estoque. */ deEstoque?: boolean }) {
+export function SelecaoPartidas({ somenteLotesElegiveis, sugerirDistribuicao, rotuloEmbalagem, produtoId, propriedadeId, dataFato, quantidade, unidade, fatorCaixa, quantidadeInteira = false, saida, valor, onChange, campo = "partidas", erroValidacao, compacto = false, deEstoque = false }: { somenteLotesElegiveis?: boolean; sugerirDistribuicao?: boolean; rotuloEmbalagem?: (n: number) => string; produtoId: string; propriedadeId?: number | null; dataFato?: string; quantidade?: string; unidade?: string; fatorCaixa?: string; quantidadeInteira?: boolean; saida: boolean; valor: DistribuicaoPartida[]; onChange: (p: DistribuicaoPartida[]) => void; campo?: string; erroValidacao?: { campo: string; mensagem: string }; compacto?: boolean; /** Nas telas do rebanho, "lote" também é o grupo de animais: qualifica como lote de estoque. */ deEstoque?: boolean }) {
   const lote = deEstoque ? "lote de estoque" : "lote", lotes = deEstoque ? "lotes de estoque" : "lotes";
   const Lote = lote[0].toUpperCase() + lote.slice(1), Lotes = lotes[0].toUpperCase() + lotes.slice(1);
   const [partidas, setPartidas] = useState<PartidaNutricional[]>([]);
@@ -85,7 +85,7 @@ export function SelecaoPartidas({ sugerirDistribuicao, rotuloEmbalagem, produtoI
     setEditandoDistribuicao(false);
     onChange(sugerirPorValidade(partidas, Number(quantidade), dataFato || hoje(), fatorCaixa));
   }, [sugerirDistribuicao, saida, partidas, carregando, quantidade, contextoCiencia, fatorCaixa, revisao, dataFato, onChange]);
-  const elegiveis = sugerirDistribuicao ? partidas.filter(p => Number(p.saldo) > 0 && (!p.validade || p.validade.slice(0, 10) >= (dataFato || hoje()))) : partidas;
+  const elegiveis = sugerirDistribuicao || somenteLotesElegiveis ? partidas.filter(p => Number(p.saldo) > 0 && (!p.validade || p.validade.slice(0, 10) >= (dataFato || hoje()))) : partidas;
   const lotesComSaldo = fatorCaixa ? elegiveis.filter(p => caixasDisponiveis(p.saldo, fatorCaixa) > 0) : elegiveis;
   const exibirEmbalagens = (n: number) => rotuloEmbalagem ? `${n.toLocaleString("pt-BR")} ${rotuloEmbalagem(n)}` : rotuloCaixas(n);
   const sugerida = lotesComSaldo.filter((p) => Number(p.saldo) > 0 && p.validade && p.validade.slice(0, 10) >= (dataFato || hoje())).sort((a, b) => (a.validade ?? "").localeCompare(b.validade ?? ""))[0];

@@ -6,7 +6,7 @@ import { LinkInterno } from "@/components/LinkInterno";
 import { rotuloUnidade } from "@/lib/unidades";
 import { EsqueletoFichaCorpo } from "../components/Esqueleto";
 import { estornarBaixaEstoque, listarMovimentos, type MovimentoDTO } from "./api";
-import { CODIGO_GERADO, formatarQuantidade, quantidadeLancada } from "./historicoProduto";
+import { CODIGO_GERADO, custoLancado, formatarQuantidade, quantidadeLancada } from "./historicoProduto";
 import { rotuloEmbalagem } from "./embalagem";
 import { ROTULO_MOTIVO_PERDA, rotuloOrigemMovimento } from "./rotulos";
 import { podeDarBaixaEstoque } from "./navegacao";
@@ -78,7 +78,7 @@ export function MovimentoEstoqueModal({ movimentoId, propriedadeId, unidade, nom
         {m && <>
           <dl className="grid gap-4 sm:grid-cols-3">
             <div><dt className="text-xs text-ink-3">Quantidade</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{quantidadeLancada(m, un)}</dd></div>
-            {(!autoria || m.custoUnitario != null) && <div><dt className="text-xs text-ink-3">Custo unitário</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{brl(m.custoUnitario)}</dd></div>}
+            {(!autoria || m.custoUnitario != null) && <div><dt className="text-xs text-ink-3">Custo unitário</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{custoLancado(m, un)}</dd></div>}
             {(!autoria || m.valorTotal != null) && <div><dt className="text-xs text-ink-3">Valor total</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{brl(m.valorTotal)}</dd></div>}
           </dl>
         {m.retiradaCaixa && <dl className="grid grid-cols-2 gap-4 rounded-lg bg-muted p-3 text-sm">

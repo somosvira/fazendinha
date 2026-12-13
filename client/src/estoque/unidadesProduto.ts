@@ -51,6 +51,10 @@ export function usaEmbalagemPrincipal(produto: ProdutoComUnidades): boolean {
   return principal === "EMBALAGEM" && fatorEmbalagem(produto) > 0;
 }
 
+export function exigeContagemInteira(produto: ProdutoComUnidades): boolean {
+  return !!rotuloContagem(produto) && fatorEmbalagem(produto) === 1;
+}
+
 export function temEmbalagemComConteudo(produto: ProdutoComUnidades): boolean {
   const fator = fatorEmbalagem(produto);
   return fator > 0 && (fator !== 1 || !rotuloContagem(produto));

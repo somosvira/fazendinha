@@ -531,3 +531,14 @@ it("permite configurar aviso de reposição no produto convencional e valida a r
   fireEvent.click(screen.getByRole("button", { name: "Salvar produto" }));
   await waitFor(() => expect(mocks.editarProduto).toHaveBeenCalledWith(produtoCriado.id, expect.objectContaining({ controlePorCaixa: false, minimoEstoque: 4, avisoReposicao: 5.25 })));
 });
+
+
+it("mostra limite não divisível na unidade base e preserva o valor ao salvar", async () => {
+  mocks.editarProduto.mockClear().mockResolvedValue(produtoCriado);
+  const produto = { ...produtoCriado, unidade: "UN" as const, controlePorCaixa: true, unidadePrincipal: "EMBALAGEM" as const, rotuloEmbalagem: "Caixa", conteudoEmbalagem: "30", minimoEstoque: "10.00", avisoReposicao: "20.00" };
+  render(<FormProduto produto={produto} categorias={categorias} centros={[]} parceiros={[]} onSalvo={vi.fn()} onFechar={vi.fn()} />);
+  expect((screen.getByLabelText("Estoque mínimo (un)") as HTMLInputElement).value).toBe("10.00");
+  expect((screen.getByLabelText("Aviso de reposição (un)") as HTMLInputElement).value).toBe("20.00");
+  fireEvent.click(screen.getByRole("button", { name: "Salvar produto" }));
+  await waitFor(() => expect(mocks.editarProduto).toHaveBeenCalledWith(produto.id, expect.objectContaining({ minimoEstoque: 10, avisoReposicao: 20 })));
+});

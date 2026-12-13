@@ -30,13 +30,33 @@ export function situacaoValidade(validade: string | null, hojeISO: string): { te
 }
 
 // Uma alteração na apresentação de hoje não deve reinterpretar um lançamento antigo.
-export function quantidadeLancada(m: MovimentoDTO, unidade = "", porLote = false, comSinal = true) {
+function medidaLancada(m: MovimentoDTO, porLote: boolean) {
   const retirada = m.retiradaCaixa;
   const quantidade = retirada?.quantidadeCaixas != null
     ? porLote ? Math.round(m.quantidade * 1000) / Math.round(Number(retirada.fatorCaixa) * 1000) : retirada.quantidadeCaixas
     : m.embalagemLancada?.quantidade ?? m.quantidadeCaixasLancadas;
-  const emEmbalagens = quantidade != null && Number.isInteger(quantidade);
-  const valor = emEmbalagens ? quantidade : m.quantidade;
-  const rotulo = emEmbalagens ? nomeRotuloEmbalagem(retirada?.rotuloEmbalagem ?? (m.embalagemLancada ? m.embalagemLancada.rotulo : "caixa"), Math.abs(valor), true) : unidade;
+  if (quantidade == null || !Number.isInteger(quantidade) || !quantidade) return null;
+  const rotulo = retirada?.rotuloEmbalagem ?? (m.embalagemLancada ? m.embalagemLancada.rotulo : "caixa");
+  return { quantidade, rotulo };
+}
+
+export function quantidadeLancada(m: MovimentoDTO, unidade = "", porLote = false, comSinal = true) {
+  const medida = medidaLancada(m, porLote);
+  const valor = medida?.quantidade ?? m.quantidade;
+  const rotulo = medida ? nomeRotuloEmbalagem(medida.rotulo, Math.abs(valor), true) : unidade;
   return [comSinal ? quantidadeComSinal({ tipo: m.tipo, quantidade: valor }) : formatarQuantidade(valor), rotulo].filter(Boolean).join(" ");
+}
+
+export const moedaCusto = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 4 });
+
+export function custoLancado(m: MovimentoDTO, unidade = "", porLote = false) {
+  if (m.custoUnitario == null) return "—";
+  const medida = medidaLancada(m, porLote);
+  if (medida && m.valorTotal != null) {
+    const custo = Math.abs(m.valorTotal / medida.quantidade);
+    return `${moedaCusto.format(custo)}/${nomeRotuloEmbalagem(medida.rotulo, 1, true)}`;
+  }
+  const custoBase = porLote && m.valorTotal != null && m.quantidade
+    ? Math.abs(m.valorTotal / m.quantidade) : m.custoUnitario;
+  return `${moedaCusto.format(custoBase)}/${unidade || "unidade base"}`;
 }

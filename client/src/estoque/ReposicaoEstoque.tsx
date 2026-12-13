@@ -27,7 +27,7 @@ const colunas: ColunaTabela<LinhaReposicao>[] = [
     chave: "disponivel",
     titulo: "Disponível",
     larguraMinima: 104,
-    celula: linha => <><strong className="tabular-nums">{linha.disponivel}</strong></>,
+    celula: linha => <><strong className="tabular-nums">{linha.disponivel}</strong>{linha.detalhesDisponibilidade.map(detalhe => <span className={estiloDetalhe} key={detalhe}>{detalhe}</span>)}</>,
   },
   {
     chave: "minimo",

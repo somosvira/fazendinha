@@ -7,12 +7,12 @@ import { BarraConsulta } from "../financeiro/BarraConsulta";
 import type { CampoConsulta } from "../financeiro/FiltroColunaConsulta";
 import { useRascunhoConsulta } from "../financeiro/useRascunhoConsulta";
 import { PeriodoFinanceiroControl } from "../financeiro/PeriodoFinanceiroControl";
-import { brl, Button, dataBR, Empty, ErrorBox, Paginacao, Pill, SelectFiltro, type ColunaTabela } from "../financeiro/financeiro-ui";
+import { Button, dataBR, Empty, ErrorBox, Paginacao, Pill, SelectFiltro, type ColunaTabela } from "../financeiro/financeiro-ui";
 import { EsqueletoTabela } from "../components/Esqueleto";
 import { listarMovimentosProduto, type MovimentoDTO, type PaginaMovimentos, type ProdutoEstoqueDTO } from "./api";
 import { destinoDoMovimento, podeAcessarArea, podeAjustarEstoque } from "./navegacao";
 import { ROTULO_ORIGEM, rotuloOrigemMovimento } from "./rotulos";
-import { CODIGO_GERADO, quantidadeLancada } from "./historicoProduto";
+import { CODIGO_GERADO, custoLancado, quantidadeLancada } from "./historicoProduto";
 
 const tiposMovimento = {
   ENTRADA: { rotulo: "Entrada", Icone: ICONES_TABELA.movimentoEntrada, cor: "text-green-700" },
@@ -85,7 +85,7 @@ export function HistoricoProdutoEstoque({ produto, unidade, propriedadeId, parti
       const texto = quantidadeLancada(m, produto.unidadeContagem || unidade, !!partidaId);
       return <span className="tabular-nums">{texto}</span>;
     } },
-    ...(dados?.itens.some(m => m.custoUnitario != null) ? [{ chave: "custo", titulo: "Custo unit.", alinhamento: "direita" as const, celula: (m: MovimentoDTO) => <span className="tabular-nums">{m.custoUnitario != null ? brl(m.custoUnitario) : "—"}</span> }] : []),
+    ...(dados?.itens.some(m => m.custoUnitario != null) ? [{ chave: "custo", titulo: "Custo unit.", alinhamento: "direita" as const, celula: (m: MovimentoDTO) => <span className="tabular-nums">{custoLancado(m, produto.unidadeContagem || unidade, !!partidaId)}</span> }] : []),
     { chave: "situacao", titulo: "Situação", celula: m => <Pill tone={m.status === "REVERTIDO" || m.reversaoDeId ? "red" : "green"}>{m.status === "REVERTIDO" ? "Estornado" : m.reversaoDeId ? "Estorno" : "Confirmado"}</Pill> },
     { chave: "vinculo", titulo: "Documento", celula: m => { const destino = destinoDoMovimento(m); return destino && podeAcessarArea(destino.area) ? <a href={destino.href} className={link} onClick={e => e.stopPropagation()}>{m.origem === "COMPRA" ? `Compra ${destino.rotulo}` : destino.rotulo}</a> : "—"; } },
   ];

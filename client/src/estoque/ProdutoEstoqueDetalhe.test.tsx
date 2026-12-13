@@ -201,6 +201,7 @@ describe("ficha do produto", () => {
   });
   it("resumo destaca o consumo dos últimos 30 dias e lista as movimentações na tabela padrão", async () => {
     const saida = { id: "s", seq: 2, produtoId: "p", produto: "Ração", materialGeneticoId: null, centrosCusto: [], tipo: "SAIDA" as const, origem: "NUTRICAO" as const, status: "CONFIRMADO" as const, reversaoDeId: null, data: "2026-12-01", quantidade: 15, custoUnitario: null, valorTotal: null, fornecedor: null, observacao: null, operacaoId: null, operacaoNumero: null, vinculo: null };
+    vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...produto, consumoOperacional30Dias: 15 });
     vi.mocked(listarMovimentosProduto).mockResolvedValue({ total: 1, itens: [saida] });
     render(<ProdutoEstoqueDetalhe produtoId="p" />);
     const consumo = within(await screen.findByLabelText("Consumo recente"));
@@ -210,7 +211,9 @@ describe("ficha do produto", () => {
     const movimentos = within(await screen.findByRole("table", { name: "Movimentações do produto" }));
     expect(movimentos.getAllByText("−15 kg").length).toBeGreaterThan(0);
     expect(screen.queryByText("Última entrada")).toBeNull();
-    expect(listarMovimentosProduto).toHaveBeenCalledWith("p", expect.objectContaining({ tipo: "SAIDA", porPagina: 100, de: expect.any(String) }));
+    expect(consumo.getByText("de consumo operacional nos últimos 30 dias")).toBeTruthy();
+    expect(listarMovimentosProduto).toHaveBeenCalledTimes(1);
+    expect(listarMovimentosProduto).toHaveBeenCalledWith("p", expect.objectContaining({ porPagina: 15 }));
     const validades = within(await screen.findByRole("table", { name: "Saldo por validade" }));
     expect(validades.getAllByText("31/12/2026").length).toBeGreaterThan(0);
     expect(validades.getAllByText("Vence dezembro").length).toBeGreaterThan(0);
@@ -249,10 +252,32 @@ it("apresenta saldo da fazenda e filtra as movimentações pelo sítio da barra 
 
 const luvas = { ...produto, nome: "Luvas de procedimento", unidade: "UN" as const, fatorCaixa: "100", saldo: "800", controlePorCaixa: true, temMovimentacao: true, rastrearPartidas: false };
 
+it("mostra que o produto sem embalagem ainda não recebeu entrada", async () => {
+  vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...produto, saldo: "0", saldoDisponivel: 0, temMovimentacao: false });
+  render(<ProdutoEstoqueDetalhe produtoId="p" />);
+  expect(await screen.findByText("Sem entrada")).toBeTruthy();
+});
+
+it("mantém o alerta de reposição no consolidado e mostra o saldo físico separado", async () => {
+  vi.mocked(obterProdutoEstoque).mockResolvedValue({
+    ...luvas, saldo: "600", saldoDisponivel: 500, saldoVencido: 100, minimoEstoque: "100",
+    porSitioReposicao: [
+      { propriedadeId: 1, saldo: 100, saldoDisponivel: 0, saldoVencido: 100 },
+      { propriedadeId: 2, saldo: 500, saldoDisponivel: 500 },
+    ],
+  });
+  render(<ProdutoEstoqueDetalhe produtoId="p" />);
+  expect(await screen.findByText("1 sítio precisa repor")).toBeTruthy();
+  expect(screen.getByText("5 caixas")).toBeTruthy();
+  expect(screen.getByText("Saldo físico: 600 un")).toBeTruthy();
+  expect(screen.getByText("Vencido: 100 un")).toBeTruthy();
+  expect(screen.queryByText("Acima do mínimo")).toBeNull();
+});
+
 it("mostra caixas registradas e mantém em unidades os lançamentos sem conversão de origem", async () => {
   vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...luvas, minimoEstoque: "300", avisoReposicao: "600" });
   const entrada = { id: "m1", data: "2026-12-12", tipo: "ENTRADA", origem: "INVENTARIO_INICIAL", status: "CONFIRMADO", quantidade: 800 } as const;
-  vi.mocked(listarMovimentosProduto).mockImplementation(async (_, filtro) => filtro.tipo === "SAIDA" ? { itens: [], total: 0 } : {
+  vi.mocked(listarMovimentosProduto).mockResolvedValue({
     itens: [{ ...entrada, quantidadeCaixasLancadas: 8 }, { ...entrada, id: "m2" }] as never, total: 2,
   });
   render(<ProdutoEstoqueDetalhe produtoId="p" />);
@@ -297,7 +322,7 @@ it("registra caixas inteiras uma única vez e atualiza saldo e histórico", asyn
   expect(screen.queryByText("Retirada de 2 caixas registrada.")).toBeNull();
   expect(await screen.findByText("6 caixas")).toBeTruthy();
   expect(obterProdutoEstoque).toHaveBeenCalledTimes(2);
-  expect(listarMovimentosProduto).toHaveBeenCalledTimes(4);
+  expect(listarMovimentosProduto).toHaveBeenCalledTimes(2);
 });
 
 it("reenvia a mesma chave após falha de conexão e permite cancelar", async () => {
@@ -502,4 +527,29 @@ it("mantém o genitor externo como texto e sinaliza a parcela desconhecida", asy
   render(<ProdutoEstoqueDetalhe produtoId="p" />);
   expect((await screen.findByText("Cometa")).closest("a,button")).toBeNull();
   expect(screen.getByText(/sem raça informada/)).toBeTruthy();
+});
+
+it("retira do sítio escolhido no consolidado e limita a retirada ao saldo elegível daquela origem", async () => {
+  vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...luvas, porSitioReposicao: [
+    { propriedadeId: 1, saldo: 500, saldoComCiencia: 400 },
+    { propriedadeId: 2, saldo: 300, saldoComCiencia: 100 },
+  ] });
+  vi.mocked(registrarRetiradaCaixas).mockResolvedValueOnce({ movimentoId: "m", quantidadeCaixas: 1, quantidadeEstoque: "100", saldoAnterior: "300", saldo: "200" });
+  render(<ProdutoEstoqueDetalhe produtoId="p" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Registrar retirada" }));
+  const dialogo = within(await screen.findByRole("dialog", { name: "Registrar retirada" }));
+  const confirmar = dialogo.getByRole("button", { name: "Confirmar retirada" });
+  expect(confirmar).toHaveProperty("disabled", true);
+  await alterarControle(dialogo.getByLabelText("Sítio de origem"), { target: { value: 2 } });
+  expect(dialogo.getByRole("button", { name: "Adicionar uma embalagem" })).toHaveProperty("disabled", true);
+  fireEvent.click(confirmar);
+  await waitFor(() => expect(registrarRetiradaCaixas).toHaveBeenCalledWith(expect.objectContaining({ propriedadeId: 2, quantidadeCaixas: 1 })));
+});
+
+it("não oferece retirada quando o físico não forma nenhuma embalagem elegível por lote", async () => {
+  setPropriedadeAtiva(1);
+  vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...luvas, saldo: "100", saldoComCiencia: 0, saldoDisponivel: 0 });
+  render(<ProdutoEstoqueDetalhe produtoId="p" />);
+  await screen.findByRole("link", { name: "Ver reposição" });
+  expect(screen.queryByRole("button", { name: "Registrar retirada" })).toBeNull();
 });

@@ -46,7 +46,20 @@ export const salvarConfiguracaoEstoque = (modo: ModoEstoque, versaoEsperada: str
   req<ConfiguracaoEstoqueDTO>("/estoque/configuracao", { method: "PATCH", body: JSON.stringify({ modo, versaoEsperada }) }, null);
 
 // ── Estoque: saldos + movimentos ───────────────────────────
-export interface SaldoDTO extends UnidadesProduto { usoGenetico?: boolean; usoSanitario?: boolean; usoNutricional?: boolean; produtoId: string; nome: string; materialGeneticoId: string | null; categoria: { id: string; nome: string; usoGenetico: boolean } | null; unidade: UnidadeMedida; centrosCusto: { id: string; nome: string }[]; saldo: number; /** Todos os sítios com estoque por sítio: saldo de cada sítio. */ porSitio?: { propriedadeId: number; saldo: number }[]; consumoVirtual?: number; saldoProjetado?: number;
+export interface DisponibilidadeDTO {
+  saldoParaContagem?: number;
+  saldoDisponivel?: number;
+  saldoComCiencia?: number;
+  embalagensDisponiveis?: number;
+  embalagensComCiencia?: number;
+  saldoVencido?: number;
+  saldoValidadeDesconhecida?: number;
+}
+interface ConferenciaAjusteDTO {
+  ajustePositivoTemLastro?: boolean;
+  validadesComLastroParaAjuste?: (string | null)[];
+}
+export interface SaldoDTO extends UnidadesProduto, DisponibilidadeDTO, ConferenciaAjusteDTO { usoGenetico?: boolean; usoSanitario?: boolean; usoNutricional?: boolean; produtoId: string; nome: string; materialGeneticoId: string | null; categoria: { id: string; nome: string; usoGenetico: boolean } | null; unidade: UnidadeMedida; centrosCusto: { id: string; nome: string }[]; saldo: number; /** Todos os sítios com estoque por sítio: saldo de cada sítio. */ porSitio?: { propriedadeId: number; saldo: number }[]; consumoVirtual?: number; saldoProjetado?: number;
   /** Embalagem de contagem resolvida no servidor (mesma da compra); só leitura. */
   conteudoEmbalagem?: string | null; rotuloEmbalagem?: string | null; embalagem?: ApresentacaoEmbalagem | null;
   /** Média ponderada das entradas valorizadas no sítio; null sem base (nenhuma compra/inventário com valor). */
@@ -59,7 +72,7 @@ export interface SaldoDTO extends UnidadesProduto { usoGenetico?: boolean; usoSa
   fatorCaixa?: string | null;
   rotuloRetirada?: string | null;
   temMovimentacao?: boolean;
-  porSitioReposicao?: { propriedadeId: number; saldo: number }[];
+  porSitioReposicao?: (DisponibilidadeDTO & { propriedadeId: number; saldo: number })[];
 }
 export type OrigemMovimento = "COMPRA" | "CONSUMO_DIRETO" | "TRANSFERENCIA" | "PRODUCAO" | "DEVOLUCAO" | "BONIFICACAO" | "INVENTARIO_INICIAL" | "PERDA" | "AJUSTE_INVENTARIO" | "APLICACAO" | "SANIDADE" | "NUTRICAO" | "IDENTIFICACAO_PARTIDA" | "REPRODUCAO" | "RETIRADA_LEITE" | "RECLASSIFICACAO_EMBALAGEM" | "RETIRADA_CAIXA" | "CONSUMO_INTERNO";
 export type TipoBaixaEstoque = "CONSUMO_INTERNO" | "PERDA";
@@ -216,7 +229,9 @@ export const editarProduto = (id: string, p: Partial<ProdutoInput>) => req<Produ
 export type GenitorEstoqueDTO = { animalId: string | null; nome: string | null; brinco: string | null };
 export type GeneticaProdutoDTO = { tipo: "SEMEN" | "EMBRIAO"; touro: GenitorEstoqueDTO | null; doadora?: GenitorEstoqueDTO | null; composicao?: { racaId: string; nome: string; sigla: string; fracao64: number }[] };
 
-export type ProdutoEstoqueDTO = ProdutoDTO & {
+export type ProdutoEstoqueDTO = ProdutoDTO & DisponibilidadeDTO & ConferenciaAjusteDTO & {
+  consumoOperacional30Dias?: number;
+  porSitioReposicao?: SaldoDTO["porSitioReposicao"];
   genetica?: GeneticaProdutoDTO | null;
   saldo: string; custoMedio: string | null; valor: string | null; propriedadeId: number | null; totalLotes: number; lotesComSaldo: number;
   temMovimentacao?: boolean;

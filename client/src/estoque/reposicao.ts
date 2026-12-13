@@ -1,5 +1,5 @@
-import type { SaldoDTO } from "./api";
-import { quantidadePrincipal, nomeEmbalagem } from "./unidadesProduto";
+import type { DisponibilidadeDTO, SaldoDTO } from "./api";
+import { quantidadePrincipal, quantidadeBaseProduto, nomeEmbalagem } from "./unidadesProduto";
 import type { FiltroReposicaoEstoque } from "./navegacao";
 
 export const FILTROS_REPOSICAO: ReadonlyArray<{ id: FiltroReposicaoEstoque; rotulo: string }> = [
@@ -37,6 +37,7 @@ const prioridade = {
 
 type AvaliacaoReposicao = {
   disponivel: string;
+  detalhesDisponibilidade: string[];
   minimo: string;
   situacao: SituacaoReposicao;
   rotulo: string;
@@ -49,23 +50,40 @@ export type LinhaReposicao = AvaliacaoReposicao & {
   sitio?: string;
 };
 
-export function avaliarReposicaoEstoque(produto: ProdutoParaReposicao, saldo: number, temMovimentacao: boolean): AvaliacaoReposicao | null {
+type SaldoParaReposicao = DisponibilidadeDTO & { saldo: number };
+
+export function detalhesDisponibilidadeEstoque(produto: ControleDeCaixa, saldos: SaldoParaReposicao): string[] {
+  const detalhes: string[] = [];
+  const disponivel = saldos.saldoDisponivel ?? saldos.saldo;
+  const quantidade = (valor: number) => quantidadeBaseProduto(produto, valor);
+  if (saldos.saldo !== disponivel) detalhes.push(`Saldo físico: ${quantidade(saldos.saldo)}`);
+  if (saldos.saldoVencido) detalhes.push(`Vencido: ${quantidade(saldos.saldoVencido)}`);
+  if (saldos.saldoValidadeDesconhecida) detalhes.push(`Validade desconhecida: ${quantidade(saldos.saldoValidadeDesconhecida)}`);
+  if (saldos.saldoComCiencia != null && saldos.saldoComCiencia > disponivel) {
+    detalhes.push(`Disponível com ciência: ${formatarQuantidadeReposicao(saldos.saldoComCiencia, produto)}`);
+  }
+  return detalhes;
+}
+
+export function avaliarReposicaoEstoque(produto: ProdutoParaReposicao, saldos: SaldoParaReposicao, temMovimentacao: boolean): AvaliacaoReposicao | null {
+  const saldo = saldos.saldoDisponivel ?? saldos.saldo;
+  const saldoFisico = saldos.saldoParaContagem ?? saldos.saldo;
   const { minimoEstoque, avisoReposicao, controlePorCaixa } = produto;
   const quantidade = (valor: number) => formatarQuantidadeReposicao(valor, produto);
   const fatorCaixa = Number(produto.fatorCaixa);
   let situacao: SituacaoReposicao;
   let motivo: string;
-  if (saldo < 0) {
+  if (saldoFisico < 0) {
     situacao = "negativo";
-    motivo = `O saldo está ${quantidade(-saldo)} abaixo de zero.`;
+    motivo = `O saldo está ${quantidade(-saldoFisico)} abaixo de zero.`;
+  } else if (controlePorCaixa && !produto.permiteFracionamento && fatorCaixa > 0 && saldo < fatorCaixa
+    && saldoFisico > (saldos.saldoVencido ?? 0) + (saldos.saldoValidadeDesconhecida ?? 0)) {
+    situacao = "semCaixaInteira";
+    motivo = "A quantidade disponível por lote não completa uma embalagem.";
   } else if (saldo === 0) {
     if (!temMovimentacao) return null;
     situacao = "zerado";
     motivo = "O saldo disponível chegou a zero.";
-  } else if (controlePorCaixa && !produto.permiteFracionamento && Number.isFinite(fatorCaixa) && saldo < fatorCaixa) {
-    situacao = "semCaixaInteira";
-    const saldoFisico = formatarQuantidadeReposicao(saldo, { unidade: produto.unidade });
-    motivo = `O saldo de ${saldoFisico} é menor que uma embalagem completa.`;
   } else if (minimoEstoque != null && saldo < minimoEstoque) {
     situacao = "abaixo";
     motivo = `${quantidade(minimoEstoque - saldo)} abaixo do mínimo definido.`;
@@ -82,6 +100,7 @@ export function avaliarReposicaoEstoque(produto: ProdutoParaReposicao, saldo: nu
   }
   return {
     situacao, motivo,
+    detalhesDisponibilidade: detalhesDisponibilidadeEstoque(produto, saldos),
     rotulo: situacao === "semCaixaInteira" && nomeEmbalagem(produto) !== "caixa" ? "Sem embalagem inteira"
       : controlePorCaixa && situacao === "zerado" && !produto.permiteFracionamento ? `Sem ${nomeEmbalagem(produto, 2)} disponíveis`
       : situacao === "proximo" && minimoEstoque == null ? "Na faixa de aviso"
@@ -89,6 +108,13 @@ export function avaliarReposicaoEstoque(produto: ProdutoParaReposicao, saldo: nu
     disponivel: quantidade(saldo),
     minimo: minimoEstoque == null ? "Sem mínimo" : quantidade(minimoEstoque),
   };
+}
+
+export function avaliarReposicaoPorSitio(produto: ProdutoParaReposicao, saldos: NonNullable<SaldoDTO["porSitioReposicao"]>) {
+  return saldos.flatMap(saldo => {
+    const avaliacao = avaliarReposicaoEstoque(produto, saldo, true);
+    return avaliacao ? [{ ...avaliacao, propriedadeId: saldo.propriedadeId }] : [];
+  });
 }
 
 export function listarReposicao(
@@ -102,12 +128,11 @@ export function listarReposicao(
     if (produtoId && produto.produtoId !== produtoId) continue;
     // No consolidado por sítio a soma esconderia um saldo baixo compensado por outro sítio.
     if (produto.porSitioReposicao) {
-      for (const saldo of produto.porSitioReposicao) {
-        const avaliacao = avaliarReposicaoEstoque(produto, saldo.saldo, true);
-        if (avaliacao) linhas.push({ ...avaliacao, produto, propriedadeId: saldo.propriedadeId, sitio: nomeSitio(saldo.propriedadeId) });
+      for (const avaliacao of avaliarReposicaoPorSitio(produto, produto.porSitioReposicao)) {
+        linhas.push({ ...avaliacao, produto, sitio: nomeSitio(avaliacao.propriedadeId) });
       }
     } else {
-      const avaliacao = avaliarReposicaoEstoque(produto, produto.saldo, produto.temMovimentacao ?? false);
+      const avaliacao = avaliarReposicaoEstoque(produto, produto, produto.temMovimentacao ?? false);
       if (avaliacao) linhas.push({ ...avaliacao, produto, propriedadeId });
     }
   }

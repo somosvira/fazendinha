@@ -5,7 +5,7 @@ import { ConfirmacaoCiencia } from "@/components/ConfirmacaoCiencia";
 import { DatePicker, formatarDataDigitada } from "@/components/DatePicker";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { getUsuario } from "@/lib/auth";
-import { rotuloUnidade } from "@/lib/unidades";
+import { exigeContagemInteira, nomeUnidadeBase } from "./unidadesProduto";
 import { Button, dataBR, ErrorBox, hoje } from "@/financeiro/financeiro-ui";
 import { CampoFormulario, classeInput, PainelCadastro, useErrosCadastro } from "@/financeiro/PainelCadastro";
 import { SelectCampo } from "@/financeiro/SelectCampo";
@@ -119,17 +119,19 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
   const produto = contextoAtual?.produto ?? (escolha?.tipo === "produto" ? escolha.produto : undefined);
   const apresentacao = produto ?? produtoInicial;
   const embalagem = apresentacao && embalagemDoItem(apresentacao, apresentacao.unidade);
-  const unidade = apresentacao ? rotuloUnidade(apresentacao.unidade) : "";
+  const unidade = apresentacao ? nomeUnidadeBase(apresentacao) : "";
   const escolherUnidade = !!embalagem || revisarUnidade;
   const unidadeInformada = embalagem ? unidadeEscolhida ?? EMBALAGEM : BASE;
+  const inteira = unidadeInformada === EMBALAGEM || !!apresentacao && exigeContagemInteira(apresentacao);
   const quantidadeDigitada = lerQuantidade(quantidade);
   const quantidadeBase = revisarUnidade || quantidadeDigitada == null ? null
     : unidadeInformada === EMBALAGEM && embalagem ? quantidadeEstoqueEmbalagem(quantidade, embalagem) : quantidadeDigitada;
   const conversao = unidadeInformada === EMBALAGEM && embalagem ? descreverConversaoEmbalagem(quantidade, embalagem, quantidadeBase) : null;
-  const disponivel = contextoAtual ? Number(contextoAtual.produto.saldo) : null;
+  const disponivel = contextoAtual ? contextoAtual.produto.saldoParaContagem ?? Number(contextoAtual.produto.saldo) : null;
+  const limite = tipo === "CONSUMO_INTERNO" && data === hoje() ? contextoAtual?.produto.saldoComCiencia ?? disponivel : disponivel;
   const consumoPorCaixa = contextoAtual?.produto.controlePorCaixa && tipo === "CONSUMO_INTERNO";
   const produtoBloqueado = consumoPorCaixa || !!contextoAtual?.produto && (contextoAtual.produto.ativo === false || contextoAtual.produto.servico || !!contextoAtual.produto.sucessorEmbalagem);
-  const saldoInsuficiente = quantidadeBase != null && disponivel != null && quantidadeBase > disponivel;
+  const saldoInsuficiente = quantidadeBase != null && limite != null && quantidadeBase > limite;
   const formatarSaldo = (valor: number | string) => `${formatarQuantidade(valor)} ${unidade}`;
   const perda = tipo === "PERDA";
   const lotes = (contextoAtual?.lotes ?? []).filter(lote => Number(lote.saldo) > 0
@@ -207,6 +209,7 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
     const falhas: Record<string, string> = {};
     if (!produtoId) falhas.produto = "Selecione o produto.";
     if (revisarUnidade) falhas.unidadeInformada = "Selecione a unidade para conferir a nova apresentação.";
+    else if (inteira && quantidadeDigitada != null && !Number.isInteger(quantidadeDigitada)) falhas.quantidade = "Informe uma quantidade inteira de embalagens.";
     else if (quantidadeBase == null) falhas.quantidade = unidadeInformada === EMBALAGEM ? "Informe uma quantidade inteira de embalagens." : "Informe uma quantidade positiva com até três casas decimais.";
     else if (saldoInsuficiente) falhas.quantidade = "A quantidade ultrapassa o saldo disponível.";
     if (!data) falhas.data = "Informe a data da baixa.";
@@ -325,7 +328,7 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
         <div className="estoque-baixa-campos">
           <CampoFormulario id="baixa-quantidade" rotulo={!escolherUnidade && unidade ? `Quantidade (${unidade})` : "Quantidade"}
             obrigatorio erro={erros.quantidade}>{props =>
-            <input {...props} required type="number" min={unidadeInformada === EMBALAGEM ? "1" : "0.001"} step={unidadeInformada === EMBALAGEM ? "1" : "0.001"}
+            <input {...props} required type="number" min={inteira ? "1" : "0.001"} step={inteira ? "1" : "0.001"}
               className={classeInput} value={quantidade} onChange={evento => { setQuantidade(evento.target.value); limparErro("quantidade"); limparErro("partidas"); }} />
           }</CampoFormulario>
           {escolherUnidade && <CampoFormulario id="baixa-unidade" rotulo="Unidade" obrigatorio={revisarUnidade} erro={erros.unidadeInformada}>{props =>

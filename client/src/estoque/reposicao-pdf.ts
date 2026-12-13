@@ -75,10 +75,11 @@ export function gerarPdfReposicao({ itens, escopo, recorte, data = getHojeISO() 
     const descricao = [item.produto.apresentacao, item.sitio].filter(Boolean).join("\n");
     const detalhes = descricao ? quebrar(descricao, produto.largura, 9) : [];
     const quantidades = quebrar(item.disponivel, saldo.largura, 10, true);
+    const detalhesSaldo = item.detalhesDisponibilidade.flatMap(detalhe => quebrar(detalhe, saldo.largura, 9));
     const minimos = quebrar(item.minimo, minimo.largura, 10);
     const rotulos = quebrar(item.rotulo, motivo.largura, 10, true);
     const motivos = quebrar(item.motivo, motivo.largura, 9);
-    const altura = Math.max(19, 6 + ENTRELINHA * Math.max(nomes.length + detalhes.length, quantidades.length, minimos.length, rotulos.length + motivos.length));
+    const altura = Math.max(19, 6 + ENTRELINHA * Math.max(nomes.length + detalhes.length, quantidades.length + detalhesSaldo.length, minimos.length, rotulos.length + motivos.length));
     if (y + altura > LIMITE_TABELA) { pdf.addPage(); cabecalho(); }
 
     function escrever(textos: string[], x: number, margem: number, negrito: boolean, tamanho: number) {
@@ -91,6 +92,7 @@ export function gerarPdfReposicao({ itens, escopo, recorte, data = getHojeISO() 
     escrever(nomes, produto.x, 0, true, 10);
     escrever(detalhes, produto.x, nomes.length, false, 9);
     escrever(quantidades, saldo.x, 0, true, 10);
+    escrever(detalhesSaldo, saldo.x, quantidades.length, false, 9);
     escrever(minimos, minimo.x, 0, false, 10);
     escrever(rotulos, motivo.x, 0, true, 10);
     escrever(motivos, motivo.x, rotulos.length, false, 9);

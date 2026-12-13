@@ -35,6 +35,25 @@ function multiplicarDecimais(a: string, b: string): string {
   return casas ? `${digitos.slice(0, -casas)}.${digitos.slice(-casas)}` : digitos;
 }
 
+// Só apresenta embalagens quando a divisão tem representação decimal exata.
+function dividirDecimalExato(valor: string, fator: string): string | null {
+  if (!/^\d+(?:\.\d+)?$/.test(valor) || !/^\d+(?:\.\d+)?$/.test(fator)) return null;
+  const [vi, vd = ""] = valor.split(".");
+  const [fi, fd = ""] = fator.split(".");
+  let numerador = BigInt(vi + vd) * 10n ** BigInt(fd.length);
+  const denominador = BigInt(fi + fd) * 10n ** BigInt(vd.length);
+  if (!denominador) return null;
+  let resultado = String(numerador / denominador);
+  numerador %= denominador;
+  if (numerador) resultado += ".";
+  for (let i = 0; numerador && i < 12; i++) {
+    numerador *= 10n;
+    resultado += String(numerador / denominador);
+    numerador %= denominador;
+  }
+  return numerador ? null : resultado;
+}
+
 type EscolhaCarencia = "" | "SEM" | "COM" | "DESCONHECIDA";
 function escolhaInicialCarencia(horas: number | null | undefined, legado: boolean): EscolhaCarencia {
   return horas == null ? (legado ? "DESCONHECIDA" : "") : horas === 0 ? "SEM" : "COM";
@@ -143,18 +162,21 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
   const [permiteFracionamento, setPermiteFracionamento] = useState(produto?.permiteFracionamento ?? false);
   const [textoMinimo, setTextoMinimo] = useState<string | null>(null);
   const [textoAviso, setTextoAviso] = useState<string | null>(null);
+  const [minimoEmBase, setMinimoEmBase] = useState(false);
+  const [avisoEmBase, setAvisoEmBase] = useState(false);
   const semConteudo = !conteudoCaixa.trim();
   const configuracaoUnidades = { unidade, controlePorCaixa, unidadePrincipal, conteudoEmbalagem: conteudoCaixa || null, rotuloEmbalagem: nomeEmbalagem, unidadeContagem: semConteudo && controlePorCaixa ? nomeEmbalagem : null };
   const fatorCaixa = controlePorCaixa ? fatorEmbalagem(configuracaoUnidades) : 0;
   const principalEmbalagem = controlePorCaixa && (semConteudo || unidadePrincipal === "EMBALAGEM") && fatorCaixa > 0;
   const unidadeEstoque = rotuloUnidade(unidade);
   const rotuloPrincipal = principalEmbalagem ? nomeEmbalagem || "embalagem" : unidadeEstoque;
-  const textoLimite = (valor: string, texto: string | null) => texto ?? (valor && principalEmbalagem ? String(Number(valor) / fatorCaixa) : valor);
-  const atualizarLimite = (valor: string, setBase: (v: string) => void, setTexto: (v: string | null) => void) => {
+  const usaBaseNoLimite = (valor: string, texto: string | null) => principalEmbalagem && texto === null && !!valor && dividirDecimalExato(valor, String(fatorCaixa)) === null;
+  const textoLimite = (valor: string, texto: string | null) => texto ?? (valor && principalEmbalagem ? dividirDecimalExato(valor, String(fatorCaixa)) ?? valor : valor);
+  const atualizarLimite = (valor: string, setBase: (v: string) => void, setTexto: (v: string | null) => void, emBase: boolean) => {
     setTexto(valor);
-    setBase(valor === "" ? "" : principalEmbalagem ? multiplicarDecimais(valor, String(fatorCaixa)).replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1") : valor);
+    setBase(valor === "" ? "" : principalEmbalagem && !emBase ? multiplicarDecimais(valor, String(fatorCaixa)).replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1") : valor);
   };
-  const limparTextosLimites = () => { setTextoMinimo(null); setTextoAviso(null); };
+  const limparTextosLimites = () => { setTextoMinimo(null); setTextoAviso(null); setMinimoEmBase(false); setAvisoEmBase(false); };
   const equivalenciaLimite = (valor: string) => {
     if (!controlePorCaixa || !valor) return null;
     const equivalencia = equivalenciaProduto(configuracaoUnidades, valor);
@@ -223,8 +245,8 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
     const novosErros: Record<string, string> = {};
     if (nome.trim().length > 80) novosErros.nome = "O nome da referência ultrapassa 80 caracteres. Edite o nome para criar o produto.";
     if (nome.trim().length < 2) novosErros.nome = "Informe um nome com pelo menos 2 caracteres";
-    if (!servico && minimo !== "" && !/^\d{1,10}(\.\d{1,2})?$/.test(minimo)) novosErros.minimoEstoque = "Informe uma quantidade na unidade de estoque com até duas casas decimais.";
-    if (!servico && avisoReposicao !== "" && !/^\d{1,10}(\.\d{1,2})?$/.test(avisoReposicao)) novosErros.avisoReposicao = "Informe uma quantidade a partir de zero, com até duas casas decimais.";
+    if (!servico && minimo !== "" && !/^\d{1,10}(\.\d{1,2})?$/.test(minimo)) novosErros.minimoEstoque = "Informe um valor que resulte em até duas casas decimais na unidade de estoque.";
+    if (!servico && avisoReposicao !== "" && !/^\d{1,10}(\.\d{1,2})?$/.test(avisoReposicao)) novosErros.avisoReposicao = "Informe um valor a partir de zero que resulte em até duas casas decimais na unidade de estoque.";
     if (!novosErros.avisoReposicao && minimo !== "" && avisoReposicao !== "" && Number(avisoReposicao) < Number(minimo)) novosErros.avisoReposicao = "O aviso de reposição precisa ser igual ou maior que o estoque mínimo.";
     if (!servico && controlePorCaixa && !nomeEmbalagem.trim()) novosErros.rotuloEmbalagem = "Informe o nome da embalagem.";
     if (!servico && controlePorCaixa && semConteudo && !["UN", "CX", "SC"].includes(unidade)) novosErros.conteudoEmbalagem = "Informe o conteúdo da embalagem para esta unidade.";
@@ -466,11 +488,11 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
             {!semConteudo && <div className="flex items-center gap-2"><ConfirmacaoCiencia id="produto-fracionamento" checked={permiteFracionamento} disabled={somenteLeitura} erro={erros.permiteFracionamento} onChange={v => { setPermiteFracionamento(v); setControlesAlterados(true); }}>Permitir retirada fracionada</ConfirmacaoCiencia><AjudaCampo rotulo="Ajuda: retirada fracionada" texto="Permite retirar parte de uma embalagem usando a unidade de estoque." /></div>}
           </>}
           <div className="grid min-w-0 content-start gap-1">
-            <CampoFormulario id="produto-minimo" rotulo={`Estoque mínimo (${rotuloPrincipal})`} ajuda="O produto entra em Repor agora quando o saldo chegar ao mínimo ou ficar abaixo dele." erro={erros.minimoEstoque}>{p => <Input {...p} type="number" min="0" step="any" value={textoLimite(minimo, textoMinimo)} onChange={e => { atualizarLimite(e.target.value, setMinimo, setTextoMinimo); limparErro("minimoEstoque"); limparErro("avisoReposicao"); }} className={classeInput} />}</CampoFormulario>
+            <CampoFormulario id="produto-minimo" rotulo={`Estoque mínimo (${minimoEmBase || usaBaseNoLimite(minimo, textoMinimo) ? unidadeEstoque : rotuloPrincipal})`} ajuda="O produto entra em Repor agora quando o saldo chegar ao mínimo ou ficar abaixo dele." erro={erros.minimoEstoque}>{p => <Input {...p} type="number" min="0" step="any" value={textoLimite(minimo, textoMinimo)} onChange={e => { const emBase = minimoEmBase || usaBaseNoLimite(minimo, textoMinimo); setMinimoEmBase(emBase); atualizarLimite(e.target.value, setMinimo, setTextoMinimo, emBase); limparErro("minimoEstoque"); limparErro("avisoReposicao"); }} className={classeInput} />}</CampoFormulario>
             {equivalenciaLimite(minimo)}
           </div>
           <div className="grid min-w-0 content-start gap-1">
-            <CampoFormulario id="produto-aviso-reposicao" rotulo={`Aviso de reposição (${rotuloPrincipal})`} ajuda="Opcional. Ao atingir este saldo, o produto aparece como próximo do mínimo na Reposição." erro={erros.avisoReposicao}>{p => <Input {...p} type="number" min="0" step="any" value={textoLimite(avisoReposicao, textoAviso)} onChange={e => { atualizarLimite(e.target.value, setAvisoReposicao, setTextoAviso); limparErro("avisoReposicao"); }} className={classeInput} />}</CampoFormulario>
+            <CampoFormulario id="produto-aviso-reposicao" rotulo={`Aviso de reposição (${avisoEmBase || usaBaseNoLimite(avisoReposicao, textoAviso) ? unidadeEstoque : rotuloPrincipal})`} ajuda="Opcional. Ao atingir este saldo, o produto aparece como próximo do mínimo na Reposição." erro={erros.avisoReposicao}>{p => <Input {...p} type="number" min="0" step="any" value={textoLimite(avisoReposicao, textoAviso)} onChange={e => { const emBase = avisoEmBase || usaBaseNoLimite(avisoReposicao, textoAviso); setAvisoEmBase(emBase); atualizarLimite(e.target.value, setAvisoReposicao, setTextoAviso, emBase); limparErro("avisoReposicao"); }} className={classeInput} />}</CampoFormulario>
             {equivalenciaLimite(avisoReposicao)}
           </div>
         </section>}
