@@ -2,8 +2,8 @@ import type { Tab } from "./components/Shell";
 import { ABAS } from "./data/acessos";
 import type { UsuarioSessao } from "./lib/auth";
 import { areaDaTab, temAcessoArea, temAcessoEstoque } from "./lib/areas";
-import { pathToTab, tabToPath, normalizarRotaPecuaria } from "./router";
-import { modoAppAtivo, tabPermitidaNoApp } from "./lib/modoApp";
+import { pathToTab, tabToPath, normalizarRotaPecuaria, isNovaOperacaoFinanceira, isNovoRelatorioFinanceiro } from "./router";
+import { modoAppAtivo, somenteConsulta, tabPermitidaNoApp } from "./lib/modoApp";
 
 export type RotaAuth =
   | { kind: "signin"; returnTo: string | null }
@@ -78,6 +78,8 @@ export function podeAcessarCaminho(usuario: UsuarioSessao, caminho: string): boo
     const flag = tablet[1] === "aprovacao" ? "revisarAplicacoesTablet" : tablet[1] === "templates" ? "gerenciarTemplatesTablet" : "enviarAplicacoesTablet";
     return usuario.id > 0 && podeAcessarTab(usuario, "pec-sanidade") && (!!usuario.dono || usuario.flags.includes(flag));
   }
+  // O app do celular é só de consulta: os formulários de criação não abrem nem por link.
+  if (somenteConsulta() && (isNovaOperacaoFinanceira(url.pathname) || isNovoRelatorioFinanceiro(url.pathname))) return false;
   return !!tab && podeAcessarTab(usuario, tab)
     && (!url.pathname.startsWith("/configuracoes/pecuaria") || podeAcessarTab(usuario, "pec-rebanho"));
 }

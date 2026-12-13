@@ -33,6 +33,11 @@ import {
 } from "../services/assistente/financeiro.js";
 import { executarFerramenta } from "../services/assistente/registro.js";
 import {
+  consultaEstoqueSchema,
+  podeConsultarEstoque,
+  VISOES_ESTOQUE,
+} from "../services/assistente/estoque.js";
+import {
   AssistenteError,
 } from "../services/assistente/tipos.js";
 import {
@@ -45,6 +50,7 @@ const entradaSchema = z.union([
   perguntaAssistenteSchema,
   z.object({ artigoId: z.string().min(1).max(80) }).strict(),
   z.object({ consulta: consultaFinanceiraSchema }).strict(),
+  z.object({ consultaEstoque: consultaEstoqueSchema }).strict(),
 ]);
 const limite = new LimiteFixo(12, 60_000);
 const visoes = [
@@ -80,7 +86,9 @@ export const assistenteRouter = new Hono()
       return c.json({
         contextoHistorico: acesso.chave,
         conversaDisponivel: !!env.OPENAI_API_KEY?.trim(),
-        podeEditar: podeEditarRebanho(ctx.usuario),
+        podeEditar: ctx.canal !== "app" && podeEditarRebanho(ctx.usuario),
+        // Consultas rápidas do Estoque existem só no app do celular.
+        consultasEstoque: ctx.canal === "app" && podeConsultarEstoque(ctx) ? VISOES_ESTOQUE : [],
         escopo: { propriedadeId: ctx.propriedadeId, nome: ctx.nomeEscopo },
         consultas: visoes.filter((visao) => visao === "saldo"
           ? acesso.permiteSaldo : podeConsultarFinanceiro(ctx, visao)),
@@ -172,7 +180,7 @@ export const assistenteRouter = new Hono()
     async (c) => {
       try {
         const ctx = { ...(await contexto(c)), modo: "editar" as const };
-        if (!podeEditarRebanho(ctx.usuario))
+        if (ctx.canal === "app" || !podeEditarRebanho(ctx.usuario))
           return c.json(
             { error: "Sem permissão para registrar pesagens." },
             403,
@@ -331,7 +339,13 @@ export const assistenteRouter = new Hono()
                   entrada.consulta,
                   ctx,
                 )
-              : await responderPergunta(entrada, ctx);
+              : "consultaEstoque" in entrada
+                ? await executarFerramenta(
+                    "consultar_estoque",
+                    entrada.consultaEstoque,
+                    ctx,
+                  )
+                : await responderPergunta(entrada, ctx);
         const acesso = await acessoHistorico(ctx);
         await conferirSaldoAtual(conteudo, ctx, acesso);
         return c.json({

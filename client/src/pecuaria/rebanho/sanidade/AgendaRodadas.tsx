@@ -12,6 +12,7 @@ import { Empty } from "../../../financeiro/financeiro-ui";
 import { classeInput, PainelCadastro } from "../../../financeiro/PainelCadastro";
 import { Paginacao } from "../ui";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
+import { useColunaSitio } from "../../../components/colunaSitio";
 import { reqSanidade } from "./api";
 import { FormRodada } from "./FormRodada";
 import { consultaRodadas, consultarRodada, listarParticipantesRodada, listarRodadas, removerParticipante, type PaginaSanitaria, type ParticipanteRodada, type RodadaSanitaria, type TarefaRodada } from "./rodadas-api";
@@ -23,6 +24,7 @@ const paginaUrl = (chave: string) => Math.max(1, Number(new URLSearchParams(wind
 
 export function AgendaRodadas({ filtrosColunas, filtrosUI, filtros, podeLancar, rodadaId, onAbrir, onExecutar, onAcao, recarregarToken }: { filtrosColunas?: FiltrosColunas; filtrosUI?: ReactNode | ((acao: ReactNode) => ReactNode); filtros: Record<string, string | number | undefined>; podeLancar: boolean; rodadaId: string; onAbrir: (id: string) => void; onExecutar: (tarefas: TarefaRodada[]) => void; onAcao: (acao: "adiar" | "dispensar" | "cancelar" | "consultar", tarefa: TarefaRodada) => void; recarregarToken: number }) {
   const visual = useVisualizacaoSanitaria("visualCiclos");
+  const colunaSitio = useColunaSitio();
   const [pagina, setPagina] = useState<PaginaSanitaria<RodadaSanitaria> | null>(null);
   const [criando, setCriando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -42,7 +44,7 @@ export function AgendaRodadas({ filtrosColunas, filtrosUI, filtros, podeLancar, 
       <div className="sanidade-ciclo-linha sanidade-ciclo-cabecalho text-sm text-ink-3"><span>Ciclo</span><span>Protocolo</span><span>{filtrosColunas?.data ? <FiltroColunaConsulta titulo="Início" {...filtrosColunas.data}/> : "Início"}</span><span>Participantes</span></div>
       {(pagina?.itens ?? []).map((r) => <div key={r.id}>
         <div role="button" tabIndex={0} aria-label={`Abrir ciclo ${r.nome}`} onClick={() => onAbrir(r.id)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onAbrir(r.id); } }} className={`sanidade-ciclo-linha sanidade-ciclo-clicavel ${rodadaId === r.id ? "sanidade-ciclo-ativo" : ""}`}>
-          <span className="font-medium">{r.nome}</span>
+          <span className="font-medium">{r.nome}{colunaSitio.mostrar && <small className="block text-sm font-normal text-ink-3">{colunaSitio.nome(r.propriedadeId)}</small>}</span>
           <span>{r.protocolo.nome} · v{r.protocolo.versao}</span><span>{dataSanitaria(r.inicioReferencia)}</span><span>{r.participantes ?? "—"} animais</span>
         </div>
       </div>)}

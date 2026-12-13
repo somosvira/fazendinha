@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { SidebarFarmPicker } from "./FarmPicker";
+import { EscopoSitioTopo } from "./FarmPicker";
 import { listarPropriedades, type PropriedadeDTO } from "../api/propriedades";
 
 vi.mock("../api/propriedades", async original => ({ ...await original<typeof import("../api/propriedades")>(), usePropriedades: vi.fn(), listarPropriedades: vi.fn() }));
@@ -15,7 +15,7 @@ beforeEach(() => {
   vi.mocked(usePropriedades).mockReturnValue({ data: ativos, loading: false, recarregar: vi.fn() });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
-const montar = (propAtiva: number | null, onTrocarProp = vi.fn()) => { render(<SidebarFarmPicker propAtiva={propAtiva} onTrocarProp={onTrocarProp} />); return onTrocarProp; };
+const montar = (propAtiva: number | null, onTrocarProp = vi.fn()) => { render(<EscopoSitioTopo propAtiva={propAtiva} onTrocarProp={onTrocarProp} />); return onTrocarProp; };
 
 it("sítio guardado que não existe mais volta para Consolidado", async () => {
   vi.mocked(listarPropriedades).mockResolvedValue(ativos);

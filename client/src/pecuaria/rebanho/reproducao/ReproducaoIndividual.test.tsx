@@ -74,7 +74,7 @@ it("conserva deep links e detalhes, filtra período e mantém rascunho ao atuali
  fireEvent.click(within(secao("História do ciclo")).getByRole("button", {name:/^Período do histórico reprodutivo/}));
  fireEvent.change(screen.getByLabelText("Data inicial"), { target: { value: "2020-09-10" } });
  fireEvent.click(screen.getByRole("button", {name:"Aplicar período"}));
- expect(screen.getByText("1–3 de 3 registros")).toBeTruthy();
+ expect(screen.queryByText(/\d de \d+ registros/)).toBeNull();
  expect(screen.getByText("Custos REPRODUCAO")).toBeTruthy();
  rerender(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar={true} recarregarToken={1}/>);
  await waitFor(() => expect(obterReproducao).toHaveBeenCalledTimes(2));

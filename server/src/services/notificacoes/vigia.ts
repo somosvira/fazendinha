@@ -8,7 +8,7 @@ import { listarSaldos } from "../estoque/estoque.js";
 import { rotuloUnidade } from "../estoque/unidades.js";
 import { propriedadePrincipalId } from "../propriedade.js";
 import {
-  destinoDoAviso, montarAvisos, moeda, podeReceber, quantidade,
+  destinoComFoco, destinoDoAviso, montarAvisos, moeda, podeReceber, quantidade,
   ROTULO_OPERACAO, ROTULO_ORIGEM_ESTOQUE, ROTULO_TRANSACAO,
   type Aviso, type Destinatario, type Fato,
 } from "./mensagens.js";
@@ -16,6 +16,8 @@ import { enviarPush, type ChavesVapid } from "./webpush.js";
 
 /** Janela relida a cada rodada: cobre transação demorada e rodada perdida do cron. */
 export const JANELA_MINUTOS = 15;
+/** A caixa do sininho guarda os avisos dos últimos dias. */
+export const DIAS_CAIXA = 30;
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -66,8 +68,8 @@ async function fatosFinanceiro(db: Db, desde: Date, jaAvisados: (chaves: string[
       const sobre = o.descricao || o.parceiro?.nome;
       const rotulo = ROTULO_OPERACAO[o.tipo] ?? "Operação";
       fatos.push(r.acao === "CANCELADA"
-        ? { ...base, titulo: `${rotulo} cancelada · ${moeda(o.valorTotal)}`, corpo: `${quem} cancelou a operação #${o.numero}${sobre ? `: ${sobre}` : ""}`, url: `/financeiro/operacoes/${o.id}` }
-        : { ...base, titulo: `${rotulo} · ${moeda(o.valorTotal)}`, corpo: `${quem} lançou a operação #${o.numero}${sobre ? `: ${sobre}` : ""}`, url: `/financeiro/operacoes/${o.id}` });
+        ? { ...base, titulo: `${rotulo} cancelada · ${moeda(o.valorTotal)}`, corpo: `${quem} cancelou a operação #${o.numero}${sobre ? `: ${sobre}` : ""}`, url: destinoComFoco(`/financeiro/operacoes/${o.id}`, "operacao") }
+        : { ...base, titulo: `${rotulo} · ${moeda(o.valorTotal)}`, corpo: `${quem} lançou a operação #${o.numero}${sobre ? `: ${sobre}` : ""}`, url: destinoComFoco(`/financeiro/operacoes/${o.id}`, "operacao") });
     } else if (r.entidade === "CompromissoFinanceiro") {
       const c = comp.get(r.entidadeId);
       if (!c) continue;
@@ -78,7 +80,7 @@ async function fatosFinanceiro(db: Db, desde: Date, jaAvisados: (chaves: string[
         ...base,
         titulo: `${c.tipo === "RECEBER" ? "Recebimento" : "Pagamento"}${depois.valor != null ? ` · ${moeda(depois.valor)}` : ""}`,
         corpo: `${quem} ${c.tipo === "RECEBER" ? "recebeu" : "pagou"} a operação #${c.operacao.numero}${parcela}${sobre ? `: ${sobre}` : ""}`,
-        url: `/financeiro/operacoes/${c.operacao.id}`,
+        url: destinoComFoco(`/financeiro/operacoes/${c.operacao.id}`, `compromisso-${c.id}`),
       });
     } else {
       const t = tr.get(r.entidadeId);
@@ -91,7 +93,7 @@ async function fatosFinanceiro(db: Db, desde: Date, jaAvisados: (chaves: string[
         titulo: `${rotulo} · ${moeda(t.valorTotal)}`,
         corpo: `${quem} ${verbo} ${r.acao === "ESTORNADA" ? "um lançamento" : rotulo.toLowerCase()}${sobre ? `: ${sobre}` : ""}`,
         ...(!t.operacaoId && t.semMovimentoConta ? { avulsoGastos: { id: t.id, propriedadeId: t.propriedadeId, permiteBalanco: t.propriedade.ativo && t.propriedade.modoFinanceiro === "GASTOS" } } : {}),
-        url: t.operacaoId ? `/financeiro/operacoes/${t.operacaoId}` : "/financeiro/contas",
+        url: t.operacaoId ? destinoComFoco(`/financeiro/operacoes/${t.operacaoId}`, `transacao-${t.id}`) : "/financeiro/contas",
       });
     }
   }
@@ -103,7 +105,7 @@ async function movimentosNovos(db: Db, desde: Date) {
     where: { createdAt: { gte: desde } },
     orderBy: { createdAt: "asc" },
     select: {
-      id: true, tipo: true, origem: true, quantidade: true, operacaoId: true, propriedadeId: true, criadoPorId: true, reversaoDeId: true,
+      id: true, tipo: true, origem: true, quantidade: true, operacaoId: true, propriedadeId: true, estoqueUnico: true, criadoPorId: true, reversaoDeId: true,
       produto: { select: { id: true, nome: true, unidade: true } },
       criadoPor: { select: { nome: true } },
     },
@@ -126,51 +128,49 @@ function fatosEstoque(movimentos: MovimentoNovo[], avisados: Set<string>): Fato[
         autorNome: autor,
         titulo: `Estoque · ${m.produto.nome}`,
         corpo: `${autor ?? "Alguém"} registrou ${sentido} de ${quantidade(m.quantidade.abs(), rotuloUnidade(m.produto.unidade))}${origem ? ` (${origem})` : ""}`,
-        url: `/estoque/produtos/${m.produto.id}`,
+        url: destinoComFoco(`/estoque/produtos/${m.produto.id}`, `movimento-${m.id}`),
       };
     });
 }
 
-/**
- * Produtos mexidos na janela: confere o saldo do sítio contra o mínimo. O aviso
- * sai só na virada para baixo; voltar para cima rearma o aviso.
- */
-async function fatosMinimo(db: Db, movimentos: MovimentoNovo[]): Promise<Fato[]> {
+/** Registra a mudança de faixa uma só vez, inclusive entre rodadas simultâneas do vigia. */
+async function cruzouMinimo(db: Db, produtoId: string, propriedadeId: number | null, abaixo: boolean) {
+  const tabela = propriedadeId === null ? Prisma.sql`"EstadoMinimoEstoqueFazenda"` : Prisma.sql`"EstadoMinimoEstoque"`;
+  const colunas = propriedadeId === null ? Prisma.sql`"produtoId"` : Prisma.sql`"produtoId", "propriedadeId"`;
+  const chaves = propriedadeId === null ? Prisma.sql`${produtoId}` : Prisma.sql`${produtoId}, ${propriedadeId}`;
+  const atualizado = await db.$queryRaw<{ abaixo: boolean }[]>(Prisma.sql`
+    INSERT INTO ${tabela} (${colunas}, "abaixo", "updatedAt") VALUES (${chaves}, ${abaixo}, now())
+    ON CONFLICT (${colunas}) DO UPDATE SET "abaixo" = EXCLUDED."abaixo", "updatedAt" = now()
+    WHERE ${tabela}."abaixo" <> EXCLUDED."abaixo"
+    RETURNING "abaixo"`);
+  return atualizado[0]?.abaixo === true;
+}
+
+export async function fatosMinimo(db: Db, movimentos: { propriedadeId: number | null; estoqueUnico: boolean; produto: { id: string } }[]): Promise<Fato[]> {
   if (movimentos.length === 0) return [];
   const principal = await propriedadePrincipalId(db);
-  const porSitio = new Map<number, Set<string>>();
+  const porEstoque = new Map<number | null, Set<string>>();
   for (const m of movimentos) {
-    const sitio = m.propriedadeId ?? principal;
-    porSitio.set(sitio, (porSitio.get(sitio) ?? new Set()).add(m.produto.id));
+    const sitio = m.estoqueUnico ? null : m.propriedadeId ?? principal;
+    const produtos = porEstoque.get(sitio) ?? new Set<string>();
+    produtos.add(m.produto.id);
+    porEstoque.set(sitio, produtos);
   }
-  const sitios = await db.propriedade.findMany({ where: { id: { in: [...porSitio.keys()] } }, select: { id: true, nome: true } });
-  const varios = (await db.propriedade.count()) > 1;
+  const sitios = await db.propriedade.findMany({ select: { id: true, nome: true } });
   const fatos: Fato[] = [];
-  for (const [propriedadeId, produtos] of porSitio) {
+  for (const [propriedadeId, produtos] of porEstoque) {
     const saldos = await listarSaldos({ propriedadeId, produtoIds: [...produtos] });
     for (const s of saldos) {
-      if (s.minimoEstoque == null) continue;
-      if (!s.abaixoMinimo) {
-        await db.$executeRaw`INSERT INTO "EstadoMinimoEstoque" ("produtoId", "propriedadeId", "abaixo", "updatedAt")
-          VALUES (${s.produtoId}, ${propriedadeId}, false, now())
-          ON CONFLICT ("produtoId", "propriedadeId") DO UPDATE SET "abaixo" = false, "updatedAt" = now() WHERE "EstadoMinimoEstoque"."abaixo" = true`;
-        continue;
-      }
-      // Só quem vira o estado para "abaixo" avisa: duas rodadas simultâneas não duplicam.
-      const virou = await db.$queryRaw<{ produtoId: string }[]>`INSERT INTO "EstadoMinimoEstoque" ("produtoId", "propriedadeId", "abaixo", "updatedAt")
-        VALUES (${s.produtoId}, ${propriedadeId}, true, now())
-        ON CONFLICT ("produtoId", "propriedadeId") DO UPDATE SET "abaixo" = true, "updatedAt" = now() WHERE "EstadoMinimoEstoque"."abaixo" = false
-        RETURNING "produtoId"`;
-      if (virou.length === 0) continue;
-      const sitio = sitios.find((p) => p.id === propriedadeId)?.nome;
+      if (s.minimoEstoque == null || !await cruzouMinimo(db, s.produtoId, propriedadeId, s.abaixoMinimo)) continue;
+      const sitio = sitios.length > 1 ? sitios.find((p) => p.id === propriedadeId)?.nome : undefined;
       fatos.push({
-        chave: `minimo:${s.produtoId}:${propriedadeId}:${Date.now()}`,
+        chave: `minimo:${s.produtoId}:${propriedadeId ?? "fazenda"}:${Date.now()}`,
         tipo: "estoqueMinimo",
         autorId: null,
         autorNome: null,
-        titulo: `Acabando: ${s.nome}${varios && sitio ? ` (${sitio})` : ""}`,
+        titulo: `Acabando: ${s.nome}${sitio ? ` (${sitio})` : ""}`,
         corpo: `Restam ${quantidade(s.saldo, rotuloUnidade(s.unidade))}; o mínimo é ${quantidade(s.minimoEstoque, rotuloUnidade(s.unidade))}`,
-        url: `/estoque/produtos/${s.produtoId}`,
+        url: destinoComFoco(`/estoque/produtos/${s.produtoId}`, "saldo"),
       });
     }
   }
@@ -187,7 +187,8 @@ async function reservar(db: Db, chaves: string[]): Promise<Set<string>> {
 
 async function destinatarios(db: Db): Promise<(Destinatario & { abas: string[]; inscricoes: { id: string; endpoint: string; p256dh: string; auth: string }[] })[]> {
   const usuarios = await db.usuario.findMany({
-    where: { status: "ATIVO", inscricoesPush: { some: {} } },
+    // Todos os ativos: a caixa do sininho vale com ou sem aparelho inscrito.
+    where: { status: "ATIVO" },
     select: {
       id: true, dono: true, areas: true, flags: true, abas: true,
       preferenciaNotificacao: { select: { desligadas: true } },
@@ -259,8 +260,10 @@ export async function processarNotificacoes(agora = new Date(), opcoes: { db?: D
     const lista = montarAvisos(fatos.filter(f => podeReceber(pessoa, f)).map(f => destinoDoAviso(f, pessoa)).filter(f => f !== null));
     if (lista.length === 0) continue;
     avisos += lista.length;
-    enviados += await enviarParaAparelhos(db, pessoa.inscricoes, lista, chaves, opcoes.enviar);
+    await db.notificacaoUsuario.createMany({ data: lista.map((a) => ({ usuarioId: pessoa.id, tipo: a.tipo, titulo: a.titulo, corpo: a.corpo, url: a.url, createdAt: agora })) });
+    if (pessoa.inscricoes.length > 0) enviados += await enviarParaAparelhos(db, pessoa.inscricoes, lista, chaves, opcoes.enviar);
   }
   await db.avisoNotificacao.deleteMany({ where: { createdAt: { lt: new Date(agora.getTime() - 2 * 24 * 3600_000) } } });
+  await db.notificacaoUsuario.deleteMany({ where: { createdAt: { lt: new Date(agora.getTime() - DIAS_CAIXA * 24 * 3600_000) } } });
   return { fatos: fatos.length, avisos, enviados };
 }

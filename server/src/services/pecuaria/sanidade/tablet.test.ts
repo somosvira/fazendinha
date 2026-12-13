@@ -6,16 +6,18 @@ const fx = vi.hoisted(() => {
   const aplicacao = vi.fn();
   const tx = {
     $executeRaw: vi.fn(),
+    $queryRaw: vi.fn(),
     envioAplicacoesTablet: { findUnique: vi.fn(), findFirst: vi.fn(), create: criar, update: atualizar },
     produto: { findMany: vi.fn() },
     produtoCatalogo: { findMany: vi.fn() },
-    doenca: { findFirst: vi.fn() },
-    templateAplicacoesTablet: { findUnique: vi.fn(), upsert: vi.fn() },
+    doenca: { findFirst: vi.fn(), findMany: vi.fn() },
+    partidaProduto: { findMany: vi.fn() },
+    templateAplicacoesTablet: { findUnique: vi.fn(), findMany: vi.fn(), upsert: vi.fn() },
     auditoriaPecuaria: { create: vi.fn() },
   };
   return { tx, criar, atualizar, aplicacao };
 });
-vi.mock("../../../db.js", () => ({ prisma: {} }));
+vi.mock("../../../db.js", () => ({ prisma: fx.tx }));
 vi.mock("../transacao.js", () => ({ transacaoPecuaria: (run: (tx: typeof fx.tx) => unknown) => run(fx.tx), timeoutTransacaoAnimais: () => 30_000 }));
 vi.mock("../fatos.js", () => ({ conferirAnimalNoFato: vi.fn(async () => ({ sexo: "F" })) }));
 vi.mock("../rebanho/regras.js", async importar => ({ ...(await importar<typeof import("../rebanho/regras.js")>()), travarAnimais: vi.fn() }));
@@ -24,7 +26,7 @@ vi.mock("../reproducao/impactos.js", () => ({
   conferirImpactosTx: vi.fn(async () => ({ itens: [] })), aplicarImpactosTx: vi.fn(), previaImpactosTx: vi.fn(),
 }));
 
-import { decisaoSchema, enviarAplicacoes, envioSchema, revisarEnvio, salvarTemplate, templateSchema } from "./tablet.js";
+import { decisaoSchema, enviarAplicacoes, envioSchema, revisarEnvio, salvarTemplate, templateSchema, opcoesTablet } from "./tablet.js";
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const autor = { id: 1, nome: "Operadora" };
@@ -59,6 +61,24 @@ describe("aplicações no tablet", () => {
     await enviarAplicacoes(envioSchema.parse(input), autor);
     expect(fx.criar).toHaveBeenCalledWith({ data: expect.objectContaining({ autorId: autor.id, autorNome: autor.nome, animalIds: input.animalIds, itens: guardado.itens }), select: { id: true } });
     expect(fx.aplicacao).not.toHaveBeenCalled();
+  });
+
+  it("busca os lotes do estoque único durante a revisão de uma aplicação em outro sítio", async () => {
+    fx.tx.$queryRaw.mockResolvedValue([{ modo: "UNICO" }]);
+    fx.tx.doenca.findMany.mockResolvedValue([]);
+    fx.tx.templateAplicacoesTablet.findMany.mockResolvedValue([]);
+    const lote = { id: uuid(18), produtoId: uuid(4), codigo: "Lote comprado no sítio A", validade: null };
+    fx.tx.partidaProduto.findMany.mockResolvedValue([lote]);
+
+    const opcoes = await opcoesTablet(input.propriedadeId, true);
+
+    expect(opcoes.partidas).toEqual([lote]);
+    expect(fx.tx.partidaProduto.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ alocacoes: { some: { movimentoEstoque: { estoqueUnico: true } } } }),
+    }));
+    expect(fx.tx.templateAplicacoesTablet.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { propriedadeId: input.propriedadeId },
+    }));
   });
 
   it("só na aprovação aplica a quantidade informada a cada combinação de vaca e produto", async () => {

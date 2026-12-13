@@ -1,12 +1,12 @@
 import { Prisma } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const f = vi.hoisted(() => ({ tx: null as unknown as Prisma.TransactionClient, participantes: vi.fn(), perfil: vi.fn(), config: vi.fn(), lock: vi.fn(), origens: vi.fn(), baixa: vi.fn(), referencia: vi.fn(), valores: vi.fn(), estorno: vi.fn(), periodo: vi.fn(), animal: vi.fn(), auditar: vi.fn(), travarAnimais: vi.fn(), ingrediente: vi.fn(), registrar: vi.fn(), valorizacao: vi.fn() }));
+const f = vi.hoisted(() => ({ tx: null as unknown as Prisma.TransactionClient, participantes: vi.fn(), perfil: vi.fn(), config: vi.fn(), lock: vi.fn(), origens: vi.fn(), baixa: vi.fn(), referencia: vi.fn(), valores: vi.fn(), estorno: vi.fn(), periodo: vi.fn(), animal: vi.fn(), auditar: vi.fn(), travarAnimais: vi.fn(), ingredientes: vi.fn(), registrar: vi.fn(), valorizacao: vi.fn() }));
 vi.mock('../../../db.js', () => ({ prisma: { $transaction: (executar: (tx: Prisma.TransactionClient) => unknown) => executar(f.tx) } }));
 vi.mock('../transacao.js', () => ({ transacaoPecuaria: (executar: (tx: Prisma.TransactionClient) => unknown) => executar(f.tx) }));
 vi.mock('../../financeiro/regras.js', () => ({ exigirPeriodoAberto: f.periodo }));
 vi.mock('../fatos.js', () => ({ conferirAnimalNoFato: f.animal }));
 vi.mock('../rebanho/regras.js', async original => ({ ...await original<typeof import('../rebanho/regras.js')>(), auditar: f.auditar, travarAnimais: f.travarAnimais, hojeFazendaDate: () => new Date('2026-10-28T00:00:00Z') }));
-vi.mock('../leite/nutricao.js', () => ({ origensNutricionaisLeiteTx: f.origens, baixarLeiteNutricionalTx: f.baixa, ingredienteLeiteProducaoTx: f.ingrediente, registrarFornecimentoNutricionalTx: f.registrar, estornarLeiteNutricionalTx: vi.fn(), consultarFornecimentosNutricionaisTx: vi.fn(), previaLeiteNutricionalTx: vi.fn() }));
+vi.mock('../leite/nutricao.js', () => ({ origensNutricionaisLeiteTx: f.origens, baixarLeiteNutricionalTx: f.baixa, mapearIngredientesLeiteTx: f.ingredientes, registrarFornecimentoNutricionalTx: f.registrar, estornarLeiteNutricionalTx: vi.fn(), consultarFornecimentosNutricionaisTx: vi.fn(), previaLeiteNutricionalTx: vi.fn() }));
 vi.mock('../leite/referencias.js', () => ({ aplicarReferenciaProvisoriaTx: f.referencia }));
 vi.mock('../../estoque/leite.js', () => ({ estornarBaixaLeiteTx: f.estorno, valoresMovimentosLeiteTx: f.valores }));
 vi.mock('./gestao.js', async original => ({ ...await original<typeof import('./gestao.js')>(), configuracaoTx: f.config, obterPerfilTx: f.perfil, participantesNaDataTx: f.participantes, travarPerfil: f.lock }));
@@ -31,7 +31,8 @@ beforeEach(() => {
   const requisicoes = new Map<string, unknown>();
   m.requisicaoPecuaria.findUnique.mockImplementation(async ({ where }) => requisicoes.get(where.chave) ?? null);
   m.requisicaoPecuaria.create.mockImplementation(async ({ data }) => { requisicoes.set(data.chave, data); return data; });
-  f.ingrediente.mockImplementation(async (_tx, produtoId) => produtoId === id(73));
+  f.ingredientes.mockImplementation(async (_tx, produtoIds: string[]) =>
+    new Map(produtoIds.filter(produtoId => produtoId === id(73)).map(produtoId => [produtoId, 'DO_SITIO'])));
   f.participantes.mockResolvedValue([participante(1)]);
   f.perfil.mockResolvedValue({ id: id(5), ativo: true, lote: { ativo: true } }); f.config.mockResolvedValue(null);
   f.origens.mockResolvedValue([{ entradaId: id(70), produtoId: id(71), produtoNome: 'Leite comercial', natureza: 'COMERCIAL', data: '2026-10-27', ordem: 0, quantidade: D(20) }, { entradaId: id(72), produtoId: id(73), produtoNome: 'Leite não comercial', natureza: 'NAO_COMERCIAL', data: '2026-10-28', ordem: 1, quantidade: D(20) }]);
@@ -193,6 +194,7 @@ describe('alimentação coletiva do bezerreiro', () => {
     it('oferta → fechamento: recusa parcela leiteira antes de criar; zero justificado conserva os demais ingredientes', async () => {
       preparar(); await confirmarOferta(await confirmar(1), 7);
       await expect(confirmarConsumo(fechamento(), 7)).rejects.toMatchObject({ code: 'CONFLITO' });
+      expect(f.ingredientes).toHaveBeenCalledWith(f.tx, [id(73)], 1);
       expect(m.fechamentoConsumo.create).not.toHaveBeenCalled(); expect(f.baixa).toHaveBeenCalledOnce();
       const resultado = await confirmarConsumo(fechamento(0), 7);
       expect(resultado.itens).toHaveLength(2); expect(resultado.itens[0].quantidadeConfirmada.toFixed(3)).toBe('0.000');

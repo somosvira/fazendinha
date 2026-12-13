@@ -1,4 +1,5 @@
 import { abrirRotaNovaOperacao } from "../router";
+import { somenteConsulta } from "../lib/modoApp";
 import type { MovimentoDTO } from "./api";
 import { temAcessoArea, type AreaId } from "../lib/areas";
 import { getUsuario } from "../lib/auth";
@@ -38,7 +39,15 @@ export function podeAcessarArea(area: AreaId): boolean {
  *  `lancar` — mesmo critério de `podeLancar` que o App passa ao FinanceiroContent
  *  (dono ou flag). Sem sessão gravada = acesso aberto, como em dev. */
 export function podeAjustarEstoque(): boolean {
+  if (somenteConsulta()) return false;
   const u = getUsuario();
   if (!u) return true;
   return podeAcessarArea("financeiro") && (!!u.dono || u.flags.includes("lancar"));
+}
+
+export function podeDarBaixaEstoque(): boolean {
+  if (somenteConsulta()) return false;
+  const usuario = getUsuario();
+  return !!usuario && usuario.id > 0 && (usuario.dono || usuario.flags.includes("lancar"))
+    && (podeAcessarArea("financeiro") || podeAcessarArea("pecuaria"));
 }

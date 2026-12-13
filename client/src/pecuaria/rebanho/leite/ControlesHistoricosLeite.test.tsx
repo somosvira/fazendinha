@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { ControlesHistoricosLeite } from "./ControlesHistoricosLeite";
 import type { ControleHistoricoLeite } from "./historico-types";
 afterEach(cleanup);
@@ -12,15 +12,18 @@ const documento: ControleHistoricoLeite = {
   origem: { banco: "IDEAGRI", chave: "CONTROLE:0001", evidencia: "Documento conferido pela fazenda" },
 };
 it("mostra documentos com parcelas, horas desconhecidas, fonte e declaração exata", () => {
-  const { container } = render(<ControlesHistoricosLeite itens={[documento]} />);
+  render(<ControlesHistoricosLeite itens={[documento]} />);
   expect(screen.getByRole("heading", { name: "Controles históricos do animal" })).toBeTruthy();
   expect(screen.getByText("22,4 L")).toBeTruthy();
   expect(screen.getByText("Manhã: 12,1 L")).toBeTruthy();
   expect(screen.getAllByText("Horário não informado")).toHaveLength(2);
   expect(screen.getByText(documento.referenciaUnidade)).toBeTruthy();
   expect(screen.queryByText(/Unidade comprovada/i)).toBeNull();
-  const detalhes = container.querySelector("details")!;
-  expect(detalhes.open).toBe(false);
+  const ver = screen.getByRole("button", { name: "Ver origem e conferência de 20/10/2024" });
+  expect(ver.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByText("IDEAGRI")).toBeNull();
+  fireEvent.click(ver);
+  const detalhes = document.getElementById(ver.getAttribute("aria-controls")!)!;
   expect(within(detalhes).getByText("IDEAGRI")).toBeTruthy();
   expect(within(detalhes).getByText("CONTROLE:0001")).toBeTruthy();
   expect(within(detalhes).getByText("Sem lactação comprovada")).toBeTruthy();

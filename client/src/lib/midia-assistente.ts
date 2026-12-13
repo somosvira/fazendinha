@@ -1,13 +1,17 @@
 const MAX_ORIGINAL_BYTES = 8 * 1024 * 1024;
+// Foto do celular (até 48 MP) chega grande; o canvas reduz para no máximo 1600 px antes de enviar.
+const MAX_FOTO_BYTES = 30 * 1024 * 1024;
 const MAX_PRINT_BYTES = 2 * 1024 * 1024;
 
 export async function prepararPrint(arquivo: File): Promise<string> {
-  if (!["image/png", "image/jpeg", "image/webp"].includes(arquivo.type) || arquivo.size > MAX_ORIGINAL_BYTES) throw new Error("Escolha um print PNG, JPG ou WebP de até 8 MB.");
+  // HEIC/HEIF: foto do iPhone; o Safari abre e o canvas converte para JPEG.
+  const heic = /^image\/hei[cf]$/.test(arquivo.type) || (!arquivo.type && /\.(heic|heif)$/i.test(arquivo.name));
+  if ((!["image/png", "image/jpeg", "image/webp"].includes(arquivo.type) && !heic) || arquivo.size > MAX_FOTO_BYTES) throw new Error("Escolha uma imagem JPG, PNG, WebP ou foto do iPhone de até 30 MB.");
   const url = URL.createObjectURL(arquivo);
   try {
     const imagem = new Image();
-    await new Promise<void>((resolve, reject) => { imagem.onload = () => resolve(); imagem.onerror = () => reject(new Error("Não foi possível abrir esse print.")); imagem.src = url; });
-    if (!imagem.naturalWidth || !imagem.naturalHeight || imagem.naturalWidth * imagem.naturalHeight > 40_000_000) throw new Error("Print muito grande. Recorte a área que deseja consultar.");
+    await new Promise<void>((resolve, reject) => { imagem.onload = () => resolve(); imagem.onerror = () => reject(new Error(heic ? "Este navegador não abre fotos HEIC. Tire a foto pelo app ou envie em JPG." : "Não foi possível abrir essa imagem.")); imagem.src = url; });
+    if (!imagem.naturalWidth || !imagem.naturalHeight || imagem.naturalWidth * imagem.naturalHeight > 60_000_000) throw new Error("Imagem muito grande. Recorte a área que deseja consultar.");
     const escala = Math.min(1, 1600 / Math.max(imagem.naturalWidth, imagem.naturalHeight));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(imagem.naturalWidth * escala)); canvas.height = Math.max(1, Math.round(imagem.naturalHeight * escala));

@@ -123,7 +123,7 @@ describe("AuditoriaAnimal", () => {
     await act(async () => antiga.resolver(resposta([entrada(2)], 25)));
     expect(screen.queryByText("Identificação 2")).toBeNull();
     expect(buscarAuditoriaAnimal).toHaveBeenLastCalledWith("animal-1", expect.objectContaining({ page: 1, eixo: "SANIDADE" }));
-    expect(screen.getByText("1–1 de 1 registros")).toBeTruthy();
+    expect(screen.queryByText(/\d de \d+ registros/)).toBeNull();
   });
 
   it("reconsulta a última página existente quando o total diminui entre páginas", async () => {
@@ -161,7 +161,7 @@ describe("AuditoriaAnimal", () => {
     render(<AuditoriaAnimal id="animal-1" />);
     await screen.findByText(/Nenhum registro de auditoria neste período/);
     expect(screen.getByLabelText("Período")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Próxima" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Próxima" })).toBeNull();
   });
 
   it("mudança no token após escrita volta à página1", async () => {

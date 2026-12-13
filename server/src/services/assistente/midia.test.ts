@@ -34,7 +34,7 @@ it("arquivo inválido e ausência de chave não chamam o provedor", async () => 
 });
 it("não inventa transcrição nem expõe erro cru do provedor", async () => {
   mocks.transcrever.mockResolvedValueOnce({ text: " " });
-  await expect(transcreverAudio(wav())).rejects.toMatchObject({ code: "VALIDACAO" });
+  await expect(transcreverAudio(wav())).rejects.toMatchObject({ code: "VALIDACAO", message: expect.stringContaining("Não ouvi nenhuma pergunta") });
   mocks.transcrever.mockRejectedValueOnce(new Error("SECRET-PROVIDER-DETAIL"));
   await expect(transcreverAudio(wav())).rejects.toThrow("Não foi possível transcrever");
   expect(mocks.transcrever).toHaveBeenCalledTimes(2);

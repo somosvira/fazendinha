@@ -58,20 +58,27 @@ export async function obterDashboard(propriedadeId: number | null, inicio: Date,
     prisma.transacaoFinanceira.findMany({ where: whereTransacao, select: { id: true, seq: true, tipo: true, status: true, semMovimentoConta: true, operacaoId: true, reversaoDe: { select: { tipo: true } }, _count: { select: { movimentos: true, liquidacoes: true } } } }),
   ]);
   let entradas = dinheiro(0); let saidas = dinheiro(0);
-  const porCategoria = new Map<string, { categoriaId: string | null; categoria: string; valor: Prisma.Decimal }>();
+  type Categoria = { categoriaId: string | null; categoria: string; valor: Prisma.Decimal };
+  const porCategoria = new Map<string, Categoria>();
+  const receitaPorCategoria = new Map<string, Categoria>();
+  const acumular = (mapa: Map<string, Categoria>, movimento: typeof movimentos[number], valor: Prisma.Decimal) => {
+    for (const parte of ratearTransacao(movimento.transacao.operacao, movimento.transacao.id, movimento.valor)) {
+      // ratearTransacao já preserva a categoria original nos estornos.
+      const chave = `${parte.categoriaId ?? SEM_VINCULO}:${parte.categoriaNome}`;
+      const atual = mapa.get(chave) ?? { categoriaId: parte.categoriaId, categoria: parte.categoriaNome, valor: dinheiro(0) };
+      atual.valor = dinheiro(atual.valor.plus(parte.valor.abs().mul(valor.isNegative() ? -1 : 1)));
+      mapa.set(chave, atual);
+    }
+  };
   for (const movimento of movimentos) {
     const realizado = movimentoRealizado(movimento);
     if (!realizado) continue;
-    if (realizado.campo === "entradas") entradas = dinheiro(entradas.plus(realizado.valor));
-    else {
+    if (realizado.campo === "entradas") {
+      entradas = dinheiro(entradas.plus(realizado.valor));
+      acumular(receitaPorCategoria, movimento, realizado.valor);
+    } else {
       saidas = dinheiro(saidas.plus(realizado.valor));
-      for (const parte of ratearTransacao(movimento.transacao.operacao, movimento.transacao.id, movimento.valor)) {
-        // ratearTransacao já preserva a categoria original nos estornos.
-        const chave = `${parte.categoriaId ?? SEM_VINCULO}:${parte.categoriaNome}`;
-        const atual = porCategoria.get(chave) ?? { categoriaId: parte.categoriaId, categoria: parte.categoriaNome, valor: dinheiro(0) };
-        atual.valor = dinheiro(atual.valor.plus(parte.valor.abs().mul(realizado.valor.isNegative() ? -1 : 1)));
-        porCategoria.set(chave, atual);
-      }
+      acumular(porCategoria, movimento, realizado.valor);
     }
   }
   const pendentes = compromissos.filter(c => ["PENDENTE", "PARCIAL"].includes(c.status));
@@ -89,6 +96,7 @@ export async function obterDashboard(propriedadeId: number | null, inicio: Date,
     compromissos: { aPagar: pendente("PAGAR"), aReceber: pendente("RECEBER") },
     proximosCompromissos: pendentes,
     despesasPorCategoria: [...porCategoria.values()].filter(c => !c.valor.isZero()).sort((a, b) => b.valor.comparedTo(a.valor)),
+    receitasPorCategoria: [...receitaPorCategoria.values()].filter(c => !c.valor.isZero()).sort((a, b) => b.valor.comparedTo(a.valor)),
     base: {
       operacoes: { total: estadosOperacoes.reduce((s, o) => s + o._count, 0), estados: Object.fromEntries(estadosOperacoes.map(o => [o.status, o._count])), comEstoque, semParceiro, semEfeitos },
       compromissos: { total: compromissos.length, estados: estados(compromissos) },

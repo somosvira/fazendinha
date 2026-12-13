@@ -60,15 +60,24 @@ export const post = <T>(path: string, body: unknown) => req<T>(path, { method: "
 export const listarProdutosNutricionais = () => req<ProdutoNutricional[]>("/estoque/produtos?uso=nutricional&ativo=true");
 export const listarCentrosNutricionais = () => req<CentroNutricional[]>("/estoque/centros-custo");
 export const listarPartidasNutricionais = (produtoId: string, propriedadeId?: number | null) => req<PartidaNutricional[]>(`/estoque/partidas?produtoId=${encodeURIComponent(produtoId)}${propriedadeId == null ? "" : `&propriedadeId=${propriedadeId}`}`, undefined, propriedadeId === null, propriedadeId ?? undefined);
-/** Partidas de vários produtos de um sítio numa só chamada. */
-export const listarPartidasPorProduto = (produtoIds: string[], propriedadeId: number) => req<Record<string, PartidaNutricional[]>>(`/estoque/partidas/lote?produtoIds=${produtoIds.map(encodeURIComponent).join(",")}&propriedadeId=${propriedadeId}`, undefined, false, propriedadeId);
+/** Partidas de vários ingredientes numa só chamada. */
+export const listarPartidasPorProduto = (produtoIds: string[], propriedadeId: number | null) =>
+  req<Record<string, PartidaNutricional[]>>(`/estoque/partidas/lote?produtoIds=${produtoIds.map(encodeURIComponent).join(",")}${propriedadeId == null ? "" : `&propriedadeId=${propriedadeId}`}`, undefined, propriedadeId === null, propriedadeId ?? undefined);
+export type EstoqueLeiteNutricional = {
+  produtoIds: string[];
+  itens: { produtoId: string; propriedadeId: number; saldo: number | null; valor: number | null }[];
+  produtosPorSitio: { propriedadeId: number; produtoIds: string[] }[];
+  saldosPorSitio: { propriedadeId: number; saldo: number | null; valor: number | null }[];
+};
+export const consultarEstoqueLeiteNutricional = () =>
+  compartilhada("estoque-leite-consolidado", () => req<EstoqueLeiteNutricional>("/pecuaria/rebanho/nutricao/estoque-leite", undefined, true));
 export const listarDietas = (): Promise<Dieta[]> => compartilhada("dietas", () => req<Dieta[]>("/pecuaria/rebanho/nutricao/dietas"));
 export const criarDieta = (body: { nome: string; itens: Array<{ produtoId: string; quantidadeCabecaDia: number }> }) =>
   post<Dieta>("/pecuaria/rebanho/nutricao/dietas", body);
 export const publicarDieta = (id: string) => post<Dieta>(`/pecuaria/rebanho/nutricao/dietas/${id}/publicacao`, {});
 export const editarDieta = (id: string, body: { nome: string; itens: Array<{ produtoId: string; quantidadeCabecaDia: number }> }) => req<Dieta>(`/pecuaria/rebanho/nutricao/dietas/${id}`, { method: "PATCH", body: JSON.stringify(body) });
 export const estornarConsumo = (id: string, body: { propriedadeId: number; motivo: string }) => post(`/pecuaria/rebanho/nutricao/consumo/fechamentos/${id}/estorno`, body);
-export const listarVigencias = (loteId: string, pagina = 1) => req<PaginaVigencias>(`/pecuaria/rebanho/nutricao/vigencias?loteId=${encodeURIComponent(loteId)}&pagina=${pagina}`);
+export const listarVigencias = (loteId: string, pagina = 1, limite?: number) => req<PaginaVigencias>(`/pecuaria/rebanho/nutricao/vigencias?loteId=${encodeURIComponent(loteId)}&pagina=${pagina}${limite ? `&limite=${limite}` : ""}`);
 export const atribuirDieta = (body: { loteId: string; propriedadeId: number; dietaId: string; desde: string }) =>
   post<Vigencia>("/pecuaria/rebanho/nutricao/vigencias", body);
 export const corrigirVigencia = (id: string, body: { propriedadeId: number; desde: string; motivo: string }) => post<Vigencia>(`/pecuaria/rebanho/nutricao/vigencias/${id}/correcao`, body);
@@ -78,9 +87,9 @@ export const confirmarConsumo = (body: { chave?: string; loteId: string; proprie
   itens: Array<{ origensLeite?: string[]; produtoId: string; quantidadeConfirmada: number; motivoAjuste?: string; modoEstoque: "BAIXA_ESTOQUE" | "SEM_BAIXA_JUSTIFICADA"; justificativaSemBaixa?: string;
     partidas?: Array<{ partidaId: string; quantidade: number; cienciaValidadeDesconhecida?: boolean }> }> }) =>
   post<Pick<Fechamento, "id" | "inicio" | "fim" | "animalDias" | "status">>("/pecuaria/rebanho/nutricao/consumo/confirmacao", body);
-const paginaFechamentos = async (loteId?: string, pagina = 1, status?: Fechamento["status"], periodo?: {de?:string;ate?:string}): Promise<Pagina<Fechamento>> => {
+const paginaFechamentos = async (loteId?: string, pagina = 1, status?: Fechamento["status"], periodo?: {de?:string;ate?:string}, limite?: number): Promise<Pagina<Fechamento>> => {
   const [resultado, lotes] = await Promise.all([
-    req<Pagina<Fechamento>>(`/pecuaria/rebanho/nutricao/consumo/fechamentos?${loteId ? `loteId=${encodeURIComponent(loteId)}&` : ""}pagina=${pagina}${status ? `&status=${status}` : ""}${periodo?.de ? `&de=${encodeURIComponent(periodo.de)}` : ""}${periodo?.ate ? `&ate=${encodeURIComponent(periodo.ate)}` : ""}`),
+    req<Pagina<Fechamento>>(`/pecuaria/rebanho/nutricao/consumo/fechamentos?${loteId ? `loteId=${encodeURIComponent(loteId)}&` : ""}pagina=${pagina}${limite ? `&limite=${limite}` : ""}${status ? `&status=${status}` : ""}${periodo?.de ? `&de=${encodeURIComponent(periodo.de)}` : ""}${periodo?.ate ? `&ate=${encodeURIComponent(periodo.ate)}` : ""}`),
     listarLotes({ incluirInativos: true }),
   ]);
   return { ...resultado, itens: resultado.itens.map((f) => ({ ...f, propriedade: f.propriedade ?? lotes.find((l) => l.id === f.lote.id)?.propriedade ?? { id: f.propriedadeId, nome: "Sítio do registro" } })) };
@@ -98,7 +107,7 @@ export const obterFechamento = async (id: string): Promise<Fechamento> => {
   return { ...fechamento, propriedade: lote.propriedade };
 };
 export type ConsumoAnimal = Omit<ParticipacaoConsumo, "itens"> & { origem?: "DIARIO"; mesId?: string; id: string; participacaoId?: string; inicio: string; fim: string; status: Fechamento["status"]; lote: Fechamento["lote"]; dieta: { nome:string; versao:number|null }; propriedadeId: number; itens: Array<ParcelaConsumo & { nome: string }> };
-export const consultarConsumoAnimal = (animalId: string, pagina = 1) => req<Pagina<ConsumoAnimal> & { verValores: boolean }>(`/pecuaria/rebanho/nutricao/consumo/animais/${encodeURIComponent(animalId)}?pagina=${pagina}`);
+export const consultarConsumoAnimal = (animalId: string, pagina = 1, limite?: number) => req<Pagina<ConsumoAnimal> & { verValores: boolean }>(`/pecuaria/rebanho/nutricao/consumo/animais/${encodeURIComponent(animalId)}?pagina=${pagina}${limite ? `&limite=${limite}` : ""}`);
 export const previaPeriodos = (body: Parameters<typeof previaConsumo>[0]) => post<{ revisao: string; periodos: Previa[]; lacunas: Array<{ inicio: string; fim: string }> }>("/pecuaria/rebanho/nutricao/consumo/periodos/previa", body);
 export const confirmarPeriodos = (body: { chave: string; revisao: string; loteId: string; propriedadeId: number; inicio: string; fim: string; centroCustoId?: string | null; periodos: Array<{ inicio: string; fim: string; itens: Parameters<typeof confirmarConsumo>[0]["itens"] }> }) => post("/pecuaria/rebanho/nutricao/consumo/periodos/confirmacao", body);
 
@@ -108,10 +117,11 @@ export type ResumoNutricional = { referenciaLeite?: ResumoReferenciaLeite | null
 export type VisaoNutricional = { lotes: ResumoNutricional[]; verValores: boolean };
 // Adaptação dos catálogos de leitura; a agregação histórica fica no servidor.
 type ResumosNutricionais = { verValores: boolean; lotes: Array<Omit<ResumoNutricional, "lote" | "verValores"> & { loteId: string }> };
-const consultarResumos = (loteId?: string) => req<ResumosNutricionais>(`/pecuaria/rebanho/nutricao/resumo${loteId ? `?loteId=${encodeURIComponent(loteId)}` : ""}`);
-export const consultarVisaoNutricional = (): Promise<VisaoNutricional> => compartilhada("visao", lerVisaoNutricional);
-async function lerVisaoNutricional(): Promise<VisaoNutricional> {
-  const [lotes, resumo] = await Promise.all([listarLotes(), consultarResumos()]);
+const consultarResumos = (loteId?: string, consolidado = false) => req<ResumosNutricionais>(`/pecuaria/rebanho/nutricao/resumo${loteId ? `?loteId=${encodeURIComponent(loteId)}` : ""}`, undefined, consolidado);
+export const consultarVisaoNutricional = (consolidado = false): Promise<VisaoNutricional> =>
+  compartilhada(consolidado ? "visao-consolidada" : "visao", () => lerVisaoNutricional(consolidado));
+async function lerVisaoNutricional(consolidado: boolean): Promise<VisaoNutricional> {
+  const [lotes, resumo] = await Promise.all([consolidado ? listarLotes(undefined, null) : listarLotes(), consultarResumos(undefined, consolidado)]);
   const porLote = new Map(resumo.lotes.map(r => [r.loteId, r]));
   return { verValores: resumo.verValores, lotes: lotes.filter(l => l.ativo && porLote.has(l.id)).map(lote => ({ ...porLote.get(lote.id)!, lote, verValores: resumo.verValores })) };
 }

@@ -64,8 +64,10 @@ export async function processarRadarDiario(agora=new Date()) {
  for(const a of assinaturas) {
   try {
    const u=await prisma.usuario.findUnique({where:{id:a.usuarioId}});if(!u||u.status!=='ATIVO')continue;
-   const ctx=await revalidarContexto({usuario:u,propriedadeId:a.propriedadeId,nomeEscopo:'',agora});
-   if(contextoHistorico(ctx)!==a.permissoes)continue;
+   const base=await revalidarContexto({usuario:u,propriedadeId:a.propriedadeId,nomeEscopo:'',agora});
+   // A assinatura guarda a chave do canal: o Radar do app (Financeiro e Estoque) também é preparado de manhã.
+   const ctx=[base,{...base,canal:'app' as const}].find(c=>contextoHistorico(c)===a.permissoes);
+   if(!ctx)continue;
    await obterRadar(ctx,false);
   }catch{/* Cada assinatura é isolada; detalhes não vão para logs. */}
  }

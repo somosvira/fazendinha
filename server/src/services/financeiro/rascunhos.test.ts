@@ -4,7 +4,7 @@ import { uid } from "../../lib/uid.fixture.js";
 const mocks = vi.hoisted(() => ({
   findUnique: vi.fn(), upsert: vi.fn(), delete: vi.fn(), transaction: vi.fn(),
   documentoUpdateMany: vi.fn(), operacaoFindUniqueOrThrow: vi.fn(), confirmarOperacao: vi.fn(),
-  deleteObject: vi.fn(),
+  deleteObject: vi.fn(), produtoFindFirst: vi.fn(), executeRaw: vi.fn(),
 }));
 
 vi.mock("../../db.js", () => ({ prisma: {
@@ -17,7 +17,15 @@ vi.mock("./operacoes.js", () => ({ envolveAnimais: () => false, confirmarRascunh
 import { confirmarRascunho, salvarRascunho } from "./rascunhos.js";
 
 describe("rascunho único de operação", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.produtoFindFirst.mockResolvedValue(null);
+    mocks.transaction.mockImplementation(callback => callback({
+      $executeRaw: mocks.executeRaw,
+      produto: { findFirst: mocks.produtoFindFirst },
+      rascunhoOperacao: { findUnique: mocks.findUnique, upsert: mocks.upsert },
+    }));
+  });
 
   it("faz upsert pela combinação propriedade e usuário", async () => {
     mocks.findUnique.mockResolvedValue(null);
@@ -31,6 +39,18 @@ describe("rascunho único de operação", () => {
   it("recusa sobrescrever uma versão mais nova", async () => {
     mocks.findUnique.mockResolvedValue({ versao: 4 });
     await expect(salvarRascunho({ propriedadeId: 7, usuarioId: 3, versao: 3, dados: {} })).rejects.toThrow("outra sessão");
+    expect(mocks.upsert).not.toHaveBeenCalled();
+  });
+
+  it("recusa autosave de rascunho aberto que ainda aponta ao predecessor", async () => {
+    mocks.produtoFindFirst.mockResolvedValue({ nome: "Cadastro anterior" });
+    await expect(salvarRascunho({ propriedadeId: 7, usuarioId: 3,
+      dados: { formulario: { itens: [{ produtoId: uid(1) }, { produtoId: "", produtoCatalogoId: uid(2) }] } },
+    })).rejects.toMatchObject({ code: "CONFLITO", message: expect.stringContaining("foi reclassificado") });
+    expect(mocks.produtoFindFirst).toHaveBeenCalledWith(expect.objectContaining({ where: {
+      id: { in: [uid(1), uid(2)] }, sucessorEmbalagem: { isNot: null },
+    } }));
+    expect(mocks.executeRaw).toHaveBeenCalled();
     expect(mocks.upsert).not.toHaveBeenCalled();
   });
 

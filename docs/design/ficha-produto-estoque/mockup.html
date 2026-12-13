@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup — Ficha do produto de estoque</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--primary:#006f68;--accent:#009c91;--canvas:#f7f8fa;--surface:#fff;--heading:#203c39;--muted:#526863;--border:#dfe7e5;--control:#7a928d;--soft:#eef5f4;--amber:#8a5a00;--amber-bg:#fff4dc;--red:#a1302a;--red-bg:#fdecea;--green:#1d6b3a;--green-bg:#e6f4ea}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Public Sans","Helvetica Neue",Arial,sans-serif;font-size:16px;color:var(--heading);background:var(--canvas)}
+  .nota-mockup{background:#203c39;color:#fff;font-size:14px;padding:10px 24px}
+  .nota-mockup b{font-weight:600}
+  .pagina{max-width:1180px;margin:0 auto;padding:24px}
+  .migalha{font-size:14px;color:var(--muted)}.migalha a{color:var(--primary);text-decoration:none}
+  .cabecalho{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-top:10px;flex-wrap:wrap}
+  h1{font-size:24px;font-weight:700;margin:0}
+  .tags{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+  .tag{font-size:14px;padding:2px 8px;border-radius:4px;background:var(--soft);color:var(--heading)}
+  .acoes{display:flex;gap:8px;flex-wrap:wrap}
+  .btn{height:40px;padding:0 14px;border-radius:8px;font:500 15px "Public Sans",sans-serif;border:1px solid var(--control);background:#fff;color:var(--heading);display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+  .btn.primario{background:var(--primary);border-color:var(--primary);color:#fff}
+  .btn.pequeno{height:36px;font-size:14px}
+  .abas{display:flex;gap:24px;border-bottom:1px solid var(--border);margin-top:20px}
+  .abas button{background:none;border:0;padding:10px 0;font:500 15px "Public Sans",sans-serif;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+  .abas button[aria-selected=true]{color:var(--heading);border-color:var(--primary);font-weight:600}
+  .painel{background:var(--surface);border:1px solid var(--border);border-radius:8px}
+  .grade{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:20px;margin-top:20px;align-items:stretch}
+  .coluna{display:grid;gap:20px;align-content:start}
+  .secao-titulo{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--border)}
+  h2{font-size:18px;font-weight:700;margin:0}
+  h3{font-size:16px;font-weight:700;margin:0}
+  .saldo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:28px;padding:24px 20px}
+  .rotulo{font-size:14px;color:var(--muted)}
+  .grande{font-size:44px;font-weight:700;line-height:1.1;margin:6px 0 0;font-variant-numeric:tabular-nums}
+  .grande small{font-size:20px;font-weight:600;color:var(--muted)}
+  .cobertura{margin-top:18px}
+  .barra{height:8px;border-radius:4px;background:var(--soft);margin-top:8px;overflow:hidden}
+  .barra i{display:block;height:100%;width:55%;background:var(--accent)}
+  .metricas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 24px;margin:0}
+  .metricas dd{margin:4px 0 0;font-size:18px;font-weight:650;font-variant-numeric:tabular-nums}
+  .metricas dd small{display:block;font-size:14px;font-weight:400;color:var(--muted);margin-top:2px}
+  table{width:100%;border-collapse:collapse}
+  th{font-size:14px;font-weight:600;color:var(--muted);text-align:left;padding:10px 20px;border-bottom:1px solid var(--border);white-space:nowrap}
+  td{font-size:15px;padding:12px 20px;border-bottom:1px solid var(--border);vertical-align:top}
+  tr:last-child td{border-bottom:0}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .sub{display:block;font-size:14px;color:var(--muted);margin-top:2px}
+  .pill{display:inline-block;font-size:14px;padding:1px 8px;border-radius:4px;white-space:nowrap}
+  .pill.verde{background:var(--green-bg);color:var(--green)}.pill.ambar{background:var(--amber-bg);color:var(--amber)}.pill.vermelho{background:var(--red-bg);color:var(--red)}.pill.neutro{background:var(--soft);color:var(--heading)}
+  a.link{color:var(--primary);font-weight:500;text-underline-offset:4px}
+  .rodape-secao{padding:12px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end}
+  .cadastro{padding:8px 20px 20px;margin:0;display:grid;gap:16px}
+  .cadastro dd{margin:4px 0 0;font-weight:500}
+  .cadastro .origem{font-size:14px;color:var(--muted)}
+  .controle{padding:20px;display:grid;gap:12px}
+  .controle p{margin:0;font-size:15px;color:var(--muted);line-height:1.5}
+  .alerta{display:flex;gap:12px;align-items:flex-start;padding:14px 20px;background:var(--amber-bg);border-radius:8px;color:var(--amber);font-size:15px;margin-top:16px}
+  .filtros{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+  .segmentado{display:inline-flex;border:1px solid var(--control);border-radius:8px;overflow:hidden}
+  .segmentado button{height:38px;padding:0 14px;border:0;border-right:1px solid var(--border);background:#fff;font:500 15px "Public Sans",sans-serif;color:var(--heading);cursor:pointer}
+  .segmentado button:last-child{border-right:0}
+  .segmentado button[aria-pressed=true]{background:var(--primary);color:#fff}
+  .escopo{font-size:14px;color:var(--muted)}
+  .paginacao{display:flex;justify-content:space-between;padding:12px 20px;border-top:1px solid var(--border);font-size:14px;color:var(--muted)}
+  .vazio{padding:40px 20px;text-align:center;display:grid;gap:12px;justify-items:center}
+  .vazio p{margin:0;color:var(--muted);max-width:520px;line-height:1.5}
+  .dietas{margin-top:20px}
+  .oculto{display:none}
+  .anotacao{font-size:13px;color:#7a4b00;background:#fff8e6;border:1px dashed #d9a400;border-radius:6px;padding:6px 10px;margin:8px 20px 0}
+  @media(max-width:900px){.grade{grid-template-columns:minmax(0,1fr)}.saldo{grid-template-columns:minmax(0,1fr)}.btn{height:44px}.ocultar-celular{display:none}th,td{padding-left:14px;padding-right:14px}}
+</style>
+</head>
+<body>
+<div class="nota-mockup"><b>Mockup para aprovação</b> — ficha do produto de estoque. Alterne as abas para ver as três telas. Saldo, custo e cadastro do Aliv V 50 ml; histórico e validades ilustrativos.</div>
+<div class="pagina">
+  <nav class="migalha"><a href="#">Estoque</a> / Aliv V 50 ml</nav>
+  <div class="cabecalho">
+    <div>
+      <h1>Aliv V 50 ml</h1>
+      <div class="tags"><span class="tag">Medicamentos veterinários</span><span class="tag">Frasco 50 ml</span><span class="tag">Cadastro do catálogo</span></div>
+    </div>
+    <div class="acoes"><button class="btn">Ajustar quantidade</button><button class="btn">Editar produto</button></div>
+  </div>
+
+  <div class="abas" role="tablist">
+    <button role="tab" aria-selected="true" data-aba="resumo">Resumo</button>
+    <button role="tab" aria-selected="false" data-aba="validades">Validades</button>
+    <button role="tab" aria-selected="false" data-aba="historico">Histórico</button>
+  </div>
+
+  <!-- RESUMO -->
+  <section data-tela="resumo">
+    <div class="grade">
+      <div class="coluna">
+        <div class="painel">
+          <div class="secao-titulo"><h2>Saldo da fazenda</h2><span class="escopo">Fazenda Rio Novo · todos os sítios</span></div>
+          <div class="saldo">
+            <div>
+              <span class="rotulo">Disponível</span>
+              <p class="grande">5 <small>un</small></p>
+              <div class="cobertura">
+                <span class="rotulo">Dura cerca de 50 dias no ritmo atual</span>
+                <div class="barra" aria-hidden="true"><i></i></div>
+                <span class="sub">3 un saíram nos últimos 30 dias</span>
+              </div>
+            </div>
+            <dl class="metricas">
+              <div><dt class="rotulo">Valor em estoque</dt><dd>R$ 193,50</dd></div>
+              <div><dt class="rotulo">Custo médio</dt><dd>R$ 38,70 <small>por un</small></dd></div>
+              <div><dt class="rotulo">Última entrada</dt><dd>10/11/2026 <small>8 un de Agropecuária Boa Vista</small></dd></div>
+              <div><dt class="rotulo">Última saída</dt><dd>02/12/2026 <small>1 un para Vaca 1432 Mimosa</small></dd></div>
+            </dl>
+          </div>
+        </div>
+
+        <div class="painel">
+          <div class="secao-titulo"><h2>Movimentações recentes</h2></div>
+          <table>
+            <thead><tr><th>Data</th><th>Movimento</th><th class="ocultar-celular">Fornecedor ou destino</th><th class="num">Quantidade</th></tr></thead>
+            <tbody>
+              <tr><td>02/12/2026</td><td><span class="pill ambar">Saída</span> Aplicação sanitária</td><td class="ocultar-celular">Vaca 1432 Mimosa</td><td class="num">−1 un</td></tr>
+              <tr><td>21/11/2026</td><td><span class="pill ambar">Saída</span> Aplicação sanitária</td><td class="ocultar-celular">Lote Recria 2</td><td class="num">−2 un</td></tr>
+              <tr><td>10/11/2026</td><td><span class="pill verde">Entrada</span> Compra</td><td class="ocultar-celular">Agropecuária Boa Vista</td><td class="num">+8 un</td></tr>
+            </tbody>
+          </table>
+          <div class="rodape-secao"><button class="btn pequeno" data-ir="historico">Ver histórico completo</button></div>
+        </div>
+      </div>
+
+      <div class="coluna">
+        <div class="painel">
+          <div class="secao-titulo"><h2>Cadastro</h2></div>
+          <dl class="cadastro">
+            <div><dt class="rotulo">Categoria</dt><dd>Medicamentos veterinários</dd></div>
+            <div><dt class="rotulo">Apresentação</dt><dd>Frasco 50 ml</dd><dd class="origem">Do catálogo</dd></div>
+            <div><dt class="rotulo">Fabricante</dt><dd>Ourofino</dd><dd class="origem">Do catálogo</dd></div>
+            <div><dt class="rotulo">Classificação técnica</dt><dd>Anti-inflamatório</dd><dd class="origem">Do catálogo</dd></div>
+            <div><dt class="rotulo">Princípios ativos</dt><dd>Flunixina meglumina</dd></div>
+          </dl>
+        </div>
+        <div class="painel">
+          <div class="secao-titulo"><h2>Controle por validade</h2><span class="pill neutro">Desligado</span></div>
+          <div class="controle">
+            <p>Entradas e saídas passam a registrar lote e validade, e a aba Validades mostra o que vence primeiro. Depois de ativado, não dá para desligar.</p>
+            <div><button class="btn" data-ir="validades">Ativar controle por validade</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="painel dietas">
+      <div class="secao-titulo"><h2>Uso nas dietas</h2></div>
+      <div class="vazio"><p>Este produto não entra em nenhuma dieta ativa.</p></div>
+    </div>
+  </section>
+
+  <!-- VALIDADES -->
+  <section data-tela="validades" class="oculto">
+    <div class="alerta"><span>Exemplo com controle ativo. Hoje o Aliv V 50 ml está sem controle por validade: a aba mostra o estado vazio abaixo da tabela.</span></div>
+    <div class="painel" style="margin-top:16px">
+      <div class="secao-titulo"><h2>Saldo por validade</h2><span class="escopo">Vence primeiro no topo</span></div>
+      <table>
+        <thead><tr><th>Lote</th><th>Validade</th><th>Situação</th><th class="num">Saldo</th><th class="num">Ações</th></tr></thead>
+        <tbody>
+          <tr><td><strong>L2309</strong></td><td>15/01/2027</td><td><span class="pill ambar">Vence em 38 dias</span></td><td class="num"><strong>2 un</strong></td><td class="num"><button class="btn pequeno">Ações</button></td></tr>
+          <tr><td><strong>L2402</strong></td><td>30/06/2027</td><td><span class="pill verde">No prazo</span></td><td class="num"><strong>3 un</strong></td><td class="num"><button class="btn pequeno">Ações</button></td></tr>
+          <tr><td><strong>Sem identificação</strong></td><td><span class="pill ambar">Não informada</span></td><td>—</td><td class="num"><strong>0 un</strong></td><td class="num"><button class="btn pequeno">Ações</button></td></tr>
+        </tbody>
+      </table>
+      <p class="anotacao">Ações do lote: Ver no histórico (abre Histórico filtrado pelo lote) · Renomear lote.</p>
+    </div>
+    <div class="painel" style="margin-top:20px">
+      <div class="vazio">
+        <h3>Controle por validade desligado</h3>
+        <p>Ative para registrar lote e validade em cada entrada e saída e acompanhar o que vence primeiro. Depois de ativado, não dá para desligar.</p>
+        <button class="btn primario">Ativar controle por validade</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- HISTÓRICO -->
+  <section data-tela="historico" class="oculto">
+    <div class="painel" style="margin-top:20px">
+      <div class="filtros">
+        <div class="segmentado" role="group" aria-label="Tipo de movimento">
+          <button aria-pressed="true">Todos</button><button aria-pressed="false">Entradas</button><button aria-pressed="false">Saídas</button><button aria-pressed="false">Ajustes</button>
+        </div>
+        <span class="escopo">Sítio: o selecionado na barra lateral</span>
+      </div>
+      <table>
+        <thead><tr><th>Data</th><th>Movimento</th><th>Fornecedor ou destino</th><th class="num">Quantidade</th><th class="num ocultar-celular">Custo unit.</th><th class="ocultar-celular">Situação</th><th>Documento</th></tr></thead>
+        <tbody>
+          <tr><td>02/12/2026</td><td><span class="pill ambar">Saída</span> Aplicação sanitária<span class="sub">São Francisco</span></td><td>Vaca 1432 Mimosa</td><td class="num">−1 un</td><td class="num ocultar-celular">R$ 38,70</td><td class="ocultar-celular"><span class="pill verde">Confirmado</span></td><td><a class="link" href="#">Tratamento</a></td></tr>
+          <tr><td>21/11/2026</td><td><span class="pill ambar">Saída</span> Aplicação sanitária<span class="sub">São Francisco</span></td><td>Lote Recria 2</td><td class="num">−2 un</td><td class="num ocultar-celular">R$ 38,70</td><td class="ocultar-celular"><span class="pill verde">Confirmado</span></td><td><a class="link" href="#">Tratamento</a></td></tr>
+          <tr><td>10/11/2026</td><td><span class="pill verde">Entrada</span> Compra<span class="sub">São Francisco</span></td><td>Agropecuária Boa Vista</td><td class="num">+8 un</td><td class="num ocultar-celular">R$ 38,70</td><td class="ocultar-celular"><span class="pill verde">Confirmado</span></td><td><a class="link" href="#">Compra OP-3690</a></td></tr>
+          <tr><td>03/11/2026</td><td><span class="pill neutro">Ajuste</span> Contagem<span class="sub">São Francisco</span></td><td>—</td><td class="num">−1 un</td><td class="num ocultar-celular">—</td><td class="ocultar-celular"><span class="pill vermelho">Estornado</span></td><td><a class="link" href="#">OP-3655</a></td></tr>
+        </tbody>
+      </table>
+      <p class="anotacao">Movimentos + Origens das entradas numa tabela só. Coluna Sítio só aparece com a fazenda consolidada na barra lateral. Lote/validade entra como linha de apoio quando o controle por validade estiver ativo. Clicar na linha abre o detalhe do movimento, como hoje.</p>
+      <div class="paginacao"><span>4 movimentos</span><span>Página 1 de 1</span></div>
+    </div>
+  </section>
+</div>
+<script>
+  const abas=[...document.querySelectorAll('[data-aba]')];
+  function ir(a){abas.forEach(b=>b.setAttribute('aria-selected',b.dataset.aba===a));document.querySelectorAll('[data-tela]').forEach(s=>s.classList.toggle('oculto',s.dataset.tela!==a));}
+  abas.forEach(b=>b.onclick=()=>ir(b.dataset.aba));
+  document.querySelectorAll('[data-ir]').forEach(b=>b.onclick=()=>ir(b.dataset.ir));
+  document.querySelectorAll('.segmentado button').forEach(b=>b.onclick=()=>document.querySelectorAll('.segmentado button').forEach(x=>x.setAttribute('aria-pressed',x===b)));
+</script>
+</body>
+</html>

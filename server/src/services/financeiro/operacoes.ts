@@ -1,13 +1,15 @@
 import { conferirSaldoNegativo, travarContasSaldo, type CienciaSaldo } from "./saldo-negativo.js";
-import { quantidadeDaEmbalagem } from "../estoque/embalagem.js";
+import { aceitaEntradaPorEmbalagem, quantidadeDaEmbalagem, resolverEmbalagemProduto } from "../estoque/embalagem.js";
 import { transacaoValidada } from "../../lib/transacao-validada.js";
 import { Prisma, type ItemOperacao, type DirecaoMovimentoConta, type TipoCompromisso, type TipoTransacaoFinanceira } from "@prisma/client";
 import { prisma } from "../../db.js";
 import { auditar, dinheiro, exigirContaAtiva, exigirParceiroAtivo, exigirPeriodoAberto, exigirPositivo, FinanceiroError, valorEmCentavos, valoresCompromisso } from "./regras.js";
 import { gerarParcelasFinanceiras, totalItensFinanceiros } from "./parcelas.calc.js";
-import { EstoqueError, obterBasesCusto, produtosComEstoque, statusSaldoEstoque } from "../estoque/estoque.js";
+import { modoEstoque } from "../estoque/configuracao.js";
+import { EstoqueError, produtosComEstoque, statusSaldoEstoque } from "../estoque/estoque.js";
 import { descontarItens } from "../estoque/valorizacao.calc.js";
 import { planejarSaidaTx, registrarSaidaValorizadaTx, registrarEntradaValorizadaTx, registrarInversoValorizadoTx, travarValorizacaoTx } from "../estoque/valorizacao.js";
+import { exigirEstornoForaDoPredecessorTx } from "../estoque/estorno-embalagem.js";
 import { rotuloUnidade } from "../estoque/unidades.js";
 import { conferirSaldoEstornoPartidasTx, prepararPartidasTx } from "../estoque/partidas.js";
 import type { z } from "zod";
@@ -42,6 +44,37 @@ function conferirFaixaComercial(valor: Prisma.Decimal): void {
 
 function conferirCentavos(valor: Prisma.Decimal.Value, campo: string) {
   if (!valorEmCentavos(valor)) throw new FinanceiroError("VALIDACAO", "Informe um valor com até duas casas decimais", campo);
+}
+
+function converterItemPorEmbalagem(item: OperacaoInput["itens"][number], produto: Parameters<typeof resolverEmbalagemProduto>[0], indice: number) {
+  const campo = `itens.${indice}`;
+  const embalagem = resolverEmbalagemProduto(produto);
+  if (item.embalagemConferida && (
+    !embalagem || item.embalagemConferida.unidadeEstoque !== embalagem.unidadeEstoque ||
+    !embalagem.conteudoEstoque.eq(item.embalagemConferida.conteudoEstoque)
+  )) throw new FinanceiroError("CONFLITO", "O conteúdo da embalagem mudou. Confira a quantidade a receber antes de confirmar.", `${campo}.unidade`);
+  if (!embalagem) throw new FinanceiroError("VALIDACAO", "Use a unidade de estoque ou cadastre uma apresentação de embalagem com conteúdo compatível.", `${campo}.unidade`);
+
+  const quantidadeEstoque = quantidadeDaEmbalagem(new Prisma.Decimal(item.quantidade), embalagem.conteudoEstoque, `${campo}.quantidade`);
+  const partidas = item.partidas?.map((lote, i) => ({
+    ...lote,
+    quantidade: quantidadeDaEmbalagem(new Prisma.Decimal(lote.quantidade), embalagem.conteudoEstoque, `${campo}.partidas.${i}.quantidade`).toString(),
+  }));
+  return {
+    conteudoEstoque: embalagem.conteudoEstoque,
+    quantidadeEstoque,
+    partidas,
+    snapshot: {
+      versao: 1,
+      conteudo: embalagem.conteudoEstoque.toString(),
+      unidadeEstoque: embalagem.unidadeEstoque,
+      quantidadeEstoque: quantidadeEstoque.toString(),
+      rotulo: embalagem.rotulo,
+      conteudoApresentacao: embalagem.conteudo.toString(),
+      unidadeApresentacao: embalagem.unidade,
+      origem: embalagem.origem,
+    },
+  };
 }
 
 const incluiEstoque = new Set(["COMPRA_ESTOQUE", "INVENTARIO_INICIAL", "BONIFICACAO", "PRODUCAO"]);
@@ -113,28 +146,31 @@ async function resolverCentros(tx: Prisma.TransactionClient, ids: string[], hist
 type EfeitoLeite = { modo: "RETIRAR"; produtoId: string; plano: PlanoBaixaLeite } | { modo: "RETIRADA_EXISTENTE"; produtoId: string; retiradaId: string } | { modo: "FECHAMENTO_PERIODO"; comercialId: string };
 /**
  * Itens com `produtoCatalogoId` adotam o item do catálogo na mesma transação (docs/produtos.md, Adoção):
- * unidade da linha (quando reconhecida) e categoria da própria linha, senão a sugerida.
- * Devolve os itens só com `produtoId`; o restante da operação não conhece o catálogo.
+ * a unidade da linha ou a da embalagem comprovada e a categoria da própria linha. Os campos
+ * sem escolha explícita recorrem ao catálogo. Os itens resolvidos passam a usar `produtoId`.
  */
-async function resolverProdutosItensTx(tx: Prisma.TransactionClient, itens: OperacaoInput["itens"], usuarioId?: number | null) {
+async function resolverProdutosItensTx(tx: Prisma.TransactionClient, { itens, tipo, usuarioId }: OperacaoInput) {
   const resolvidos: OperacaoInput["itens"] = [];
   for (const [indice, item] of itens.entries()) {
     const { produtoCatalogoId, ...resto } = item;
     if (!produtoCatalogoId) { resolvidos.push(resto); continue; }
     try {
-      const produtoId = await resolverProdutoIdTx(tx, { produtoId: item.produtoId, produtoCatalogoId, unidade: unidadePorRotulo(item.unidade), categoriaId: item.categoriaId }, usuarioId);
+      const produtoId = await resolverProdutoIdTx(tx, {
+        produtoId: item.produtoId, produtoCatalogoId, unidade: unidadePorRotulo(item.unidade), categoriaId: item.categoriaId,
+        porEmbalagem: item.unidade === "embalagem" && aceitaEntradaPorEmbalagem(tipo),
+      }, usuarioId);
       resolvidos.push({ ...resto, produtoId });
     } catch (erro) { throw prefixarCampoErro(erro, `itens.${indice}.`); }
   }
   return resolvidos;
 }
 
-/** Itens do catálogo só entram nos fluxos de entrada de estoque (docs/produtos.md, Adoção). */
-const TIPOS_QUE_ACEITAM_CATALOGO: readonly string[] = ["COMPRA_ESTOQUE", "INVENTARIO_INICIAL", "BONIFICACAO"];
+/** A compra para consumo direto também permite adotar referências de serviço. */
+const TIPOS_QUE_ACEITAM_CATALOGO: readonly string[] = ["COMPRA_ESTOQUE", "INVENTARIO_INICIAL", "BONIFICACAO", "COMPRA_CONSUMO_DIRETO"];
 function exigirCatalogoPermitido(entrada: OperacaoInput) {
   if (TIPOS_QUE_ACEITAM_CATALOGO.includes(entrada.tipo)) return;
   const indice = entrada.itens.findIndex((item) => item.produtoCatalogoId);
-  if (indice >= 0) throw new FinanceiroError("VALIDACAO", "Produto do catálogo só pode ser usado em compra de estoque, inventário inicial ou bonificação. Cadastre o produto na fazenda antes", `itens.${indice}.produtoCatalogoId`);
+  if (indice >= 0) throw new FinanceiroError("VALIDACAO", "Selecione um produto já cadastrado na fazenda para este tipo de operação", `itens.${indice}.produtoCatalogoId`);
 }
 
 async function criarOperacaoTx(tx: Prisma.TransactionClient, entrada: OperacaoInput, leite?: EfeitoLeite, ciencia?: CienciaSaldo) {
@@ -145,8 +181,8 @@ async function criarOperacaoTx(tx: Prisma.TransactionClient, entrada: OperacaoIn
     const reenvio = await conferirReenvioOperacaoTx(tx, input);
     if (reenvio) return reenvio;
     await exigirPeriodoAberto(tx, input.propriedadeId, input.data);
-    if (input.itens.some((item) => item.produtoCatalogoId)) input = { ...input, itens: await resolverProdutosItensTx(tx, input.itens, input.usuarioId) };
-    if (input.parceiroId) await exigirParceiroAtivo(tx, input.parceiroId, input.tipo);
+    if (input.itens.some((item) => item.produtoCatalogoId)) input = { ...input, itens: await resolverProdutosItensTx(tx, input) };
+    if (input.parceiroId && input.tipo !== "COMPRA_CONSUMO_DIRETO") await exigirParceiroAtivo(tx, input.parceiroId, input.tipo);
     let animaisOriginais: string[] = [];
     if (input.corrigeOperacaoId) {
       const original = await tx.operacao.findFirst({ where: { id: input.corrigeOperacaoId, propriedadeId: input.propriedadeId }, include: { versaoComercialLeite: true, fechamentoComercialLeite: true, itens: { where: { animalId: { not: null } }, select: { animalId: true } } } });
@@ -179,6 +215,17 @@ async function criarOperacaoTx(tx: Prisma.TransactionClient, entrada: OperacaoIn
       ? await tx.produto.findMany({ where: { id: { in: produtosIds }, ...(historicoComercial ? {} : { ativo: true }) }, include: { centrosCusto: { select: { centroCustoId: true } }, produtoCatalogo: true } })
       : [];
     const produtosPorId = new Map(produtos.map((produto) => [produto.id, produto]));
+    for (const [indice, item] of input.itens.entries()) {
+      const produto = item.produtoId ? produtosPorId.get(item.produtoId) : undefined;
+      if (entrada.tipo === "COMPRA_CONSUMO_DIRETO" && entrada.itens[indice].produtoCatalogoId && !produto?.servico)
+        throw new FinanceiroError("VALIDACAO", "Para consumo direto, escolha um produto da fazenda ou um serviço do catálogo.", `itens.${indice}.produtoCatalogoId`);
+      if (produto?.servico && incluiEstoque.has(input.tipo))
+        throw new FinanceiroError("VALIDACAO", "Para lançar um serviço, use compra para consumo direto.", `itens.${indice}.produtoId`);
+    }
+    if (input.parceiroId && input.tipo === "COMPRA_CONSUMO_DIRETO") {
+      const apenasServicos = input.itens.length > 0 && input.itens.every(item => item.produtoId && produtosPorId.get(item.produtoId)?.servico);
+      await exigirParceiroAtivo(tx, input.parceiroId, apenasServicos ? "SERVICO" : input.tipo);
+    }
     // Produto com exatamente um centro cadastrado o transmite ao item; com vários
     // (ou nenhum) o item fica sem centro próprio e herda o da operação.
     const centroUnicoDoProduto = (produto: (typeof produtos)[number] | undefined) =>
@@ -189,16 +236,23 @@ async function criarOperacaoTx(tx: Prisma.TransactionClient, entrada: OperacaoIn
     // bonificação, produção) e no ajuste, todo item com produto (ou marcado
     // estocável pelo cliente) é estocável; nos demais tipos nenhum é. O snapshot
     // ItemOperacao.estocavel grava essa decisão.
-    // Venda/devolução só retiram do estoque produto que já teve entrada no sítio
-    // (mesma regra das baixas automáticas): vender leite, bezerro ou café que
-    // nunca foi estocado não gera SAIDA a custo 0 nem saldo negativo — o item
-    // vira não estocável e segue a regra de centro de custo efetivo.
+    // Venda e devolução movimentam produtos com entrada no estoque físico aplicável.
     const temEfeitoEstoque = incluiEstoque.has(input.tipo) || retiraEstoque.has(input.tipo);
-    const retira = retiraEstoque.has(input.tipo);
-    const comEstoqueNoSitio = retira ? await produtosComEstoque(tx, produtosIds, input.propriedadeId) : null;
+    const produtosEmLitros = produtos.filter(p => p.unidade === "L").map(p => p.id);
+    if (temEfeitoEstoque && !leite && produtosEmLitros.length && await modoEstoque(tx) === "UNICO") {
+      const producaoLeite = await tx.movimentoEstoque.findFirst({
+        where: { produtoId: { in: produtosEmLitros }, metodoValorizacao: METODO_LEITE },
+        select: { produtoId: true },
+      });
+      if (producaoLeite) {
+        const indice = input.itens.findIndex(item => item.produtoId === producaoLeite.produtoId);
+        throw new FinanceiroError("CONFLITO", "Este produto tem origens de produção de leite. Registre a operação no fluxo de leite do sítio da origem.", `itens.${indice}.produtoId`);
+      }
+    }
+    const comEstoque = retiraEstoque.has(input.tipo) ? await produtosComEstoque(tx, produtosIds, input.propriedadeId) : null;
     const estocavelItens = input.itens.map((item) => {
       if (!temEfeitoEstoque) return false;
-      if (comEstoqueNoSitio && item.produtoId != null) return comEstoqueNoSitio.has(item.produtoId);
+      if (comEstoque && item.produtoId != null) return comEstoque.has(item.produtoId);
       return item.estocavel || item.produtoId != null;
     });
     const centros = await resolverCentros(tx, [input.centroCustoId ?? null, ...centrosItens].flatMap((id) => id ? [id] : []),
@@ -213,15 +267,20 @@ async function criarOperacaoTx(tx: Prisma.TransactionClient, entrada: OperacaoIn
         throw new FinanceiroError("VALIDACAO", "Informe o centro de custo deste item ou um centro padrão para a operação", `itens.${indice}.centroCustoId`);
       }
     });
-    input.itens.forEach((item, indice) => {
+    const conversoes = input.itens.map((item, indice) => {
       const produto = item.produtoId ? produtosPorId.get(item.produtoId) : undefined;
-      if (estocavelItens[indice] && produto && !(input.tipo === "COMPRA_ESTOQUE" && item.unidade === "embalagem" && produto.produtoCatalogo?.conteudoEmbalagem && produto.unidade === produto.produtoCatalogo.unidadeSugerida) && item.unidade.trim().toLocaleLowerCase() !== rotuloUnidade(produto.unidade).toLocaleLowerCase()) {
-        throw new FinanceiroError("VALIDACAO", `Informe a quantidade na unidade do produto (${rotuloUnidade(produto.unidade)}).`, `itens.${indice}.unidade`);
-      }
-      if (estocavelItens[indice] && (!item.produtoId || !produtosPorId.has(item.produtoId))) {
+      if (estocavelItens[indice] && !produto) {
         throw new FinanceiroError("VALIDACAO", `O item “${item.descricao}” movimenta estoque e precisa apontar para um produto ativo`);
       }
       if (!estocavelItens[indice] && item.partidas?.length) throw new FinanceiroError("VALIDACAO", "Lotes só podem ser informados para item que movimenta estoque");
+      if (item.unidade === "embalagem" && aceitaEntradaPorEmbalagem(input.tipo)) {
+        if (!produto || !estocavelItens[indice]) throw new FinanceiroError("VALIDACAO", "Selecione um produto para informar embalagens.", `itens.${indice}.produtoId`);
+        return converterItemPorEmbalagem(item, produto, indice);
+      }
+      if (estocavelItens[indice] && produto && item.unidade.trim().toLocaleLowerCase() !== rotuloUnidade(produto.unidade).toLocaleLowerCase()) {
+        throw new FinanceiroError("VALIDACAO", `Informe a quantidade na unidade do produto (${rotuloUnidade(produto.unidade)}).`, `itens.${indice}.unidade`);
+      }
+      return null;
     });
 
     const categorizar = async (categoriaId: string | null | undefined) => {
@@ -247,7 +306,7 @@ async function criarOperacaoTx(tx: Prisma.TransactionClient, entrada: OperacaoIn
         : centrosItens[indice] ? centros.get(centrosItens[indice]!) ?? null : null,
       descricao: item.descricao,
       quantidade: new Prisma.Decimal(item.quantidade),
-      ...(item.unidade === "embalagem" && estocavelItens[indice] ? { embalagemSnapshot: { versao: 1, conteudo: produtosPorId.get(item.produtoId!)!.produtoCatalogo!.conteudoEmbalagem!.toString(), unidadeEstoque: produtosPorId.get(item.produtoId!)!.unidade, quantidadeEstoque: quantidadeDaEmbalagem(new Prisma.Decimal(item.quantidade), produtosPorId.get(item.produtoId!)!.produtoCatalogo!.conteudoEmbalagem!).toString() } } : {}),
+      ...(conversoes[indice] ? { embalagemSnapshot: conversoes[indice].snapshot } : {}),
       unidade: item.unidade,
       // Quando o item vem por valor total, `valorTotal` é o campo autoritativo
       // (é ele que soma para o total da operação, nunca a reconstrução
@@ -340,16 +399,17 @@ async function criarOperacaoTx(tx: Prisma.TransactionClient, entrada: OperacaoIn
         : input.tipo === "BONIFICACAO" ? "BONIFICACAO" : input.tipo === "PRODUCAO" ? "PRODUCAO"
           : input.tipo === "DEVOLUCAO" ? "DEVOLUCAO" : "AJUSTE_INVENTARIO";
       const itensEstoque = operacao.itens.filter((item) => item.estocavel && item.produtoId);
-      // SAIDA (venda/devolução) baixa pelo custo médio do sítio, nunca pelo
-      // preço de venda; ENTRADA/AJUSTE valorizam pelo próprio item.
+      // A saída usa a valorização do estoque físico; a entrada usa o valor do próprio item.
       for (const item of itensEstoque) {
-        const entrada = input.itens[item.ordem - 1];
+        const indice = item.ordem - 1;
+        const entrada = input.itens[indice];
+        const conversao = conversoes[indice];
         const produto = produtosPorId.get(item.produtoId!)!;
-        const quantidadeEstoque = item.unidade === "embalagem" ? quantidadeDaEmbalagem(item.quantidade, produto.produtoCatalogo!.conteudoEmbalagem!) : item.quantidade;
+        const quantidadeEstoque = conversao?.quantidadeEstoque ?? item.quantidade;
         const distribuicao = await prepararPartidasTx(tx, {
           produtoId: produto.id, rastrearPartidas: produto.rastrearPartidas, propriedadeId: input.propriedadeId,
           tipo: tipoMovimento, data: input.data, quantidade: quantidadeEstoque,
-          partidas: entrada.partidas?.map(p => ({ ...p, quantidade: item.unidade === "embalagem" ? quantidadeDaEmbalagem(new Prisma.Decimal(p.quantidade), produto.produtoCatalogo!.conteudoEmbalagem!).toString() : p.quantidade })),
+          partidas: conversao?.partidas ?? entrada.partidas,
           usuarioId: input.usuarioId,
         }).catch((erro: unknown) => {
           if (erro instanceof EstoqueError && (erro.code === "VALIDACAO" || erro.code === "CONFLITO")) {
@@ -358,9 +418,11 @@ async function criarOperacaoTx(tx: Prisma.TransactionClient, entrada: OperacaoIn
           throw erro;
         });
         const planoLeite = leite?.modo === "RETIRAR" && leite.produtoId === produto.id ? leite.plano : null;
-        const plano = tipoMovimento === "SAIDA" && !planoLeite ? await planejarSaidaTx(tx, { produtoId: produto.id, propriedadeId: input.propriedadeId, data: input.data, quantidade: item.quantidade, partidas: distribuicao }) : null;
+        const plano = tipoMovimento === "SAIDA" && !planoLeite ? await planejarSaidaTx(tx, { produtoId: produto.id, propriedadeId: input.propriedadeId, data: input.data, quantidade: quantidadeEstoque, partidas: distribuicao }) : null;
         const valores = planoLeite ? { custoUnitario: planoLeite.valorTotal?.div(item.quantidade).toDecimalPlaces(4) ?? null, valorTotal: planoLeite.valorTotal }
-          : plano ? { custoUnitario: plano.custoUnitario, valorTotal: plano.valorTotal } : { custoUnitario: item.unidade === "embalagem" ? item.valorTotal.div(quantidadeEstoque).toDecimalPlaces(4) : item.valorUnitario, valorTotal: item.valorTotal };
+          : plano ? { custoUnitario: plano.custoUnitario, valorTotal: plano.valorTotal } : { custoUnitario: conversao ? item.valorTotal.div(quantidadeEstoque).toDecimalPlaces(4) : item.valorUnitario, valorTotal: item.valorTotal };
+        if (conversao && valores.custoUnitario?.gt("9999999999.9999"))
+          throw new FinanceiroError("VALIDACAO", "O custo por unidade de estoque excede a faixa permitida.", `itens.${indice}.valorUnitario`);
         const movimento = await tx.movimentoEstoque.create({ data: {
           produtoId: item.produtoId!, tipo: tipoMovimento, origem, data: input.data, quantidade: quantidadeEstoque,
           ...valores, ...(planoLeite ? { metodoValorizacao: METODO_LEITE } : {}), ...(input.documentacaoValor ? { evidenciaValor: { ...input.documentacaoValor, usuarioId: input.usuarioId ?? null, valorTotal: valores.valorTotal?.toFixed(2) ?? null } } : {}), operacaoId: operacao.id, itemOperacaoId: item.id,
@@ -373,7 +435,12 @@ async function criarOperacaoTx(tx: Prisma.TransactionClient, entrada: OperacaoIn
         else if (plano) await registrarSaidaValorizadaTx(tx, movimento.id, plano);
         else await registrarEntradaValorizadaTx(tx, movimento, distribuicao);
         if (distribuicao.length) await tx.itemOperacao.update({ where: { id: item.id }, data: {
-          partidasSnapshot: distribuicao.map((p) => ({ partidaId: p.partidaId, codigo: p.codigo, nome: p.nome, validade: p.validade?.toISOString().slice(0, 10) ?? null, quantidade: (item.unidade === "embalagem" ? p.quantidade.div(produto.produtoCatalogo!.conteudoEmbalagem!) : p.quantidade).toString(), cienciaValidadeDesconhecida: p.cienciaValidadeDesconhecida })),
+          partidasSnapshot: distribuicao.map((p) => ({
+            partidaId: p.partidaId, codigo: p.codigo, nome: p.nome, validade: p.validade?.toISOString().slice(0, 10) ?? null,
+            quantidade: (conversao ? p.quantidade.div(conversao.conteudoEstoque) : p.quantidade).toString(),
+            ...(conversao ? { quantidadeEstoque: p.quantidade.toString() } : {}),
+            cienciaValidadeDesconhecida: p.cienciaValidadeDesconhecida,
+          })),
         } });
       }
     }
@@ -738,6 +805,9 @@ export async function estornarOperacao(id: string, motivo: string, contexto: Con
       throw new FinanceiroError("CONFLITO", "Esta operação financia uma tentativa reprodutiva válida ou com consumo mantido. Revise o vínculo na reprodução antes de cancelar o Serviço.");
     }
     await exigirPeriodoAberto(tx, operacao.propriedadeId, new Date());
+    const movimentosEstornaveis = operacao.movimentosEstoque.filter(item => item.status === "CONFIRMADO" && !item.reversaoDeId && !item.revertidoPor);
+    const produtosComEstorno = new Set(movimentosEstornaveis.map(movimento => movimento.produtoId));
+    for (const produtoId of produtosComEstorno) await exigirEstornoForaDoPredecessorTx(tx, produtoId);
     if (comAnimais) await estornarAnimaisTx(tx, operacao, motivo, contexto.usuarioId);
 
     const contasEstorno = await tx.movimentoConta.findMany({ where: { transacaoId: { in: operacao.transacoes.filter(t => t.status === "CONFIRMADA" && t.tipo !== "REVERSAO").map(t => t.id) } }, select: { contaId: true } });
@@ -745,9 +815,10 @@ export async function estornarOperacao(id: string, motivo: string, contexto: Con
     for (const transacao of operacao.transacoes.filter((item) => item.status === "CONFIRMADA" && item.tipo !== "REVERSAO")) {
       await estornarTransacaoTx(tx, transacao.id, `${PREFIXO_CANCELAMENTO_OPERACAO}${operacao.numero}: ${motivo}`, contexto);
     }
-    for (const movimento of operacao.movimentosEstoque.filter((item) => item.status === "CONFIRMADO" && !item.reversaoDeId && !item.revertidoPor)) {
+    for (const movimento of movimentosEstornaveis) {
       if (operacao.tipo === "TRANSFERENCIA_ESTOQUE" && movimento.propriedadeId != null) await exigirPeriodoAberto(tx, movimento.propriedadeId, new Date());
       if (operacao.tipo === "TRANSFERENCIA_ESTOQUE" && movimento.tipo === "ENTRADA") {
+        // Transferências históricas permanecem vinculadas ao estoque do destino original.
         const saldoMovimentos = await tx.movimentoEstoque.findMany({ where: { produtoId: movimento.produtoId, propriedadeId: movimento.propriedadeId, status: statusSaldoEstoque }, select: { tipo: true, quantidade: true } });
         const saldo = saldoMovimentos.reduce((s, m) => m.tipo === "SAIDA" ? s.minus(m.quantidade) : s.plus(m.quantidade), new Prisma.Decimal(0));
         if (saldo.lt(movimento.quantidade)) throw new FinanceiroError("CONFLITO", "O estoque transferido já foi consumido no destino; reconcilie antes de cancelar.");

@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../../components/ui/button";
 import { ErrorBox } from "../../../financeiro/financeiro-ui";
@@ -239,25 +240,8 @@ export function RevisaoPrazosAcompanhamento({
                 {!itens.length && <p>Nenhuma necessidade pendente.</p>}
               </div>
             )}
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                variant="outline"
-                disabled={ocupado || pagina === 1}
-                onClick={() => setPagina((p) => p - 1)}
-              >
-                Página anterior
-              </Button>
-              <span>
-                Página {pagina} · {Object.keys(selecao).length} selecionadas
-              </span>
-              <Button
-                variant="outline"
-                disabled={ocupado || pagina * 10 >= total}
-                onClick={() => setPagina((p) => p + 1)}
-              >
-                Próxima página
-              </Button>
-            </div>
+            <span>{Object.keys(selecao).length} selecionadas</span>
+            <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil((total) / 10)} total={total} porPagina={10} rotulo="Paginação de necessidades" substantivo="necessidades" onPagina={setPagina} carregando={ocupado} compacta />
             <label>
               Motivo da revisão
               <textarea

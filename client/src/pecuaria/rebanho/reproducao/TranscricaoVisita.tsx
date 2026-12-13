@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { nomeExame, camposExameParaExibicao } from "../sanidade/nomeExame";
 import { CampoResponsavel, nomeResponsavel, responsavelDoRegistro, type Responsavel, podeEscolherResponsavel } from "../components/CampoResponsavel";
 import { AvaliacaoContextualVisita, limparCamposContextuais } from "./AvaliacaoContextualVisita";
@@ -26,8 +27,7 @@ import {
   Button,
   dataBR,
   ErrorBox,
-  Pill,
-} from "../../../financeiro/financeiro-ui";
+  Pill, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import {
   classeInput, PainelCadastro,
 } from "../../../financeiro/PainelCadastro";
@@ -64,7 +64,7 @@ import {
 import { Iatf } from "./Iatf";
 import { AcoesReprodutivas } from "./AcoesReprodutivas";
 import { FormReproducao } from "./FormReproducao";
-import { CabecalhoContextoVisita, CelulasContextoVisita, ContextoInlineVisita } from "./ContextoTabelaVisita";
+import { ContextoInlineVisita, colunasContextoVisita } from "./ContextoTabelaVisita";
 import { Empty } from "@/financeiro/financeiro-ui";
 import { EsqueletoFormulario } from "../../../components/Esqueleto";
 import { SelectCampo } from "@/financeiro/SelectCampo";
@@ -236,7 +236,7 @@ export function Transcricao({
     retornoIndividual.current={scroll:window.scrollY,rotulo:`Abrir atendimento de ${p.snapshot.brinco??p.ordem}${p.snapshot.nome?` · ${p.snapshot.nome}`:""}`};
     setValidarAtendimento(false);setErro(null);setIndividual(id);setRevisao([]);setDetalheId(null);
     const url=new URL(window.location.href);url.searchParams.set(prefixo+"animal",id);window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash);
-    if (!avaliacaoIndividual) requestAnimationFrame(()=>document.getElementById(`linha-${id}`)?.querySelector<HTMLElement>("input,select,button")?.focus());
+    if (!avaliacaoIndividual) requestAnimationFrame(()=>document.querySelector(`[data-ancora="linha-${id}"]`)?.querySelector<HTMLElement>("input,select,button")?.focus());
   };
   async function voltarListaIndividual(){
     if (fechandoIndividual.current) return;
@@ -388,18 +388,14 @@ export function Transcricao({
     const indice = itens.findIndex(p => p.id === focoPendencia);
     const paginaAlvo = indice >= 0 ? Math.floor(indice / 10) + 1 : pagina;
     if (!paginada && paginaAlvo !== pagina) { setPagina(paginaAlvo); return; }
-    const linha = document.getElementById(`linha-${focoPendencia}`);
+    const linha = document.querySelector(`[data-ancora="linha-${focoPendencia}"]`);
     linha?.querySelector<HTMLSelectElement>("select")?.focus();
     setFocoPendencia(null);
   }, [focoPendencia, pagina, itens]);
   function paginacaoAtendimento() {
     if(livre)return null;
     const total = paginada ? paginaParticipantes?.total ?? 0 : itens.length;
-    const paginas = Math.max(1, Math.ceil(total / 10));
-    return <nav aria-label="Paginação dos participantes" className="visita-paginacao">
-      <span>{total ? (pagina - 1) * 10 + 1 : 0}–{Math.min(pagina * 10, total)} de {total} participantes filtrados · 10 por página</span>
-      <div className="flex items-center gap-2"><Button secondary disabled={pagina <= 1} onClick={() => setPagina(p => Math.max(1, p - 1))}>Anterior</Button><span>Página {pagina} de {paginas}</span><Button secondary disabled={pagina >= paginas} onClick={() => setPagina(p => Math.min(paginas, p + 1))}>Próxima</Button></div>
-    </nav>;
+    return <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil((total) / 10)} total={total} porPagina={10} rotulo="Paginação de participantes" substantivo="participantes" onPagina={setPagina} />;
   }
   async function selecionarPendentes() {
     if(ocupado)return; setOcupado(true); setErro(null);
@@ -754,48 +750,40 @@ export function Transcricao({
   }
   function tabelaAvaliacao() {
     const editaveis = itens.filter(p => !confirmado(p));
-    return <div className="visita-tabela visita-tabela-atendimento" role="region" aria-label="Resultados dos animais" tabIndex={0}>
-      <table className="w-full text-sm consulta-tabela">
-        <caption className="sr-only">Avaliação coletiva na ordem da folha de campo</caption>
-        <thead className="sticky top-0 z-10 bg-card"><tr className="text-left border-y border-border">
-          <th className="p-3"><input type="checkbox" aria-label="Selecionar todos os participantes filtrados"
+    return <div className="visita-tabela-padrao visita-tabela-atendimento">
+      <TabelaFinanceira compacta rotulo="Avaliação coletiva na ordem da folha de campo" vazio="Nenhum participante com estes filtros." itens={itensPagina.map(p => {
+          const r = rascunhos[p.id] ?? {};
+          const bloqueado = !podeLancar || ocupado || confirmado(p);
+          const ausente = ["ADIADO", "NAO_ATENDIDO"].includes(r.status ?? "");
+          return { p, r, bloqueado, ausente };
+        })} chaveDe={({ p }) => p.id} ancoraDe={({ p }) => `linha-${p.id}`} colunas={[
+          { chave: "selecao", titulo: "Selecionar", cabecalho: <input type="checkbox" aria-label="Selecionar todos os participantes filtrados"
             disabled={!podeLancar || ocupado || !editaveis.length}
             checked={editaveis.length > 0 && editaveis.every(p => selecionados.includes(p.id))}
             onChange={e => setSelecionados(anteriores => e.target.checked
               ? [...new Set([...anteriores, ...editaveis.map(p => p.id)])]
-              : anteriores.filter(id => !editaveis.some(p => p.id === id)))} /></th>
-          <CabecalhoContextoVisita />
-          <th className="p-3">Resultado do atendimento</th><th className="p-3 text-right">Ações</th>
-        </tr></thead>
-        <tbody>{itensPagina.map(p => {
-          const r = rascunhos[p.id] ?? {};
-          const bloqueado = !podeLancar || ocupado || confirmado(p);
-          const ausente = ["ADIADO", "NAO_ATENDIDO"].includes(r.status ?? "");
-          return <Fragment key={p.id}>
-            <tr id={`linha-${p.id}`} className="border-b border-border align-top">
-              <td className="p-3"><input type="checkbox" aria-label={`Selecionar ${p.snapshot.brinco ?? p.ordem}`}
+              : anteriores.filter(id => !editaveis.some(p => p.id === id)))} />, acoes: true, alinhamento: "esquerda", larguraMinima: 48, celula: ({ p, bloqueado }) => <input type="checkbox" aria-label={`Selecionar ${p.snapshot.brinco ?? p.ordem}`}
                 disabled={bloqueado} checked={confirmado(p) || selecionados.includes(p.id)}
-                onChange={e => setSelecionados(anteriores => e.target.checked ? [...new Set([...anteriores, p.id])] : anteriores.filter(id => id !== p.id))} /></td>
-              <CelulasContextoVisita contexto={p.snapshot} dataReferencia={visita.data} compacto/>
-              <td className="visita-resultado"><fieldset disabled={bloqueado} onBlur={()=>void persistir(p)}>
+                onChange={e => setSelecionados(anteriores => e.target.checked ? [...new Set([...anteriores, p.id])] : anteriores.filter(id => id !== p.id))} /> },
+          ...colunasContextoVisita<{ p: ParticipanteVisita }>(({ p }) => p.snapshot, { dataReferencia: visita.data, compacto: true }),
+          { chave: "resultado", titulo: "Resultado do atendimento", larguraMinima: 220, celula: ({ p, r, bloqueado }) => <div className="visita-resultado"><fieldset disabled={bloqueado} onBlur={()=>void persistir(p)}>
                 {r.avaliacaoContextual?<span>{resultadoPrincipalVisita(atividade.tipo,p,r)??"Avaliação contextual em preenchimento"}</span>:<CamposAvaliacao secao="resultado" identificacao={p.snapshot.brinco ?? String(p.ordem)} dados={r}
                   administrativo={{status:r.status,onChange:valor=>acaoAtendimento(p,valor)}}
                   onChange={mudanca=>mudarAvaliacao(p,{...mudanca,status:"CONFIRMADO"})}/>}
-              </fieldset>{r.sexoFetal && <small>Sexo fetal: {r.sexoFetal === "F" ? "Fêmea" : "Macho"}</small>}{confirmado(p) && <small className="visita-confirmado">Confirmado</small>}</td>
-              <td className="p-3 min-w-36 space-y-2 text-right">
-                <button type="button" className="visita-link h-auto" aria-label={"Detalhes · " + (p.snapshot.brinco ?? p.ordem)} aria-haspopup="dialog" onClick={() => setDetalheId(p.id)}>Detalhes</button>
+              </fieldset>{r.sexoFetal && <small>Sexo fetal: {r.sexoFetal === "F" ? "Fêmea" : "Macho"}</small>}{confirmado(p) && <small className="visita-confirmado">Confirmado</small>}</div> },
+          { chave: "acoes", titulo: "Ações", acoes: true, larguraMinima: 150, celula: ({ p }) => <div className="grid justify-items-end gap-2"><button type="button" className="visita-link h-auto" aria-label={"Detalhes · " + (p.snapshot.brinco ?? p.ordem)} aria-haspopup="dialog" onClick={() => setDetalheId(p.id)}>Detalhes</button>
                 <p role="status" className="text-sm">{avisos[p.id]}</p>
-                {podeRegularizar && p.regularizacaoPendente && <RegularizarOrigem path={`/visitas/${visita.id}/participantes/${p.id}/regularizacao`} propriedadeId={visita.propriedadeId} reabrirPermitido={visita.status !== "ENCERRADA"} consumoMantido={consumoMantidoUltimaAnulacao(p.historicoRegularizacao)} onMudou={onMudou} />}
-              </td>
-            </tr>
-            {detalheId === p.id && !revisao.length && <PainelCadastro aberto={!preparar} titulo={"Detalhes · " + (p.snapshot.brinco ?? p.ordem)} rascunhoPersistido bloqueado={ocupado} onFechar={() => setDetalheId(null)} rodape={<Button secondary disabled={ocupado} onClick={() => setDetalheId(null)}>Fechar detalhes</Button>}>
+                {podeRegularizar && p.regularizacaoPendente && <RegularizarOrigem path={`/visitas/${visita.id}/participantes/${p.id}/regularizacao`} propriedadeId={visita.propriedadeId} reabrirPermitido={visita.status !== "ENCERRADA"} consumoMantido={consumoMantidoUltimaAnulacao(p.historicoRegularizacao)} onMudou={onMudou} />}</div> },
+        ]} />
+        {itensPagina.filter(p => p.id === detalheId).map(p => {
+          const r = rascunhos[p.id] ?? {};
+          const bloqueado = !podeLancar || ocupado || confirmado(p);
+          const ausente = ["ADIADO", "NAO_ATENDIDO"].includes(r.status ?? "");
+          return <Fragment key={p.id}>{true && !revisao.length && <PainelCadastro aberto={!preparar} titulo={"Detalhes · " + (p.snapshot.brinco ?? p.ordem)} rascunhoPersistido bloqueado={ocupado} onFechar={() => setDetalheId(null)} rodape={<Button secondary disabled={ocupado} onClick={() => setDetalheId(null)}>Fechar detalhes</Button>}>
               <ContextoInlineVisita contexto={p.snapshot} dataReferencia={visita.data} />
               {detalhesAvaliacao(p, r, bloqueado, ausente)}
-            </PainelCadastro>}
-          </Fragment>;
-        })}</tbody>
-      </table>
-      {!itens.length && <Empty>Nenhum participante com estes filtros.</Empty>}
+            </PainelCadastro>}</Fragment>;
+        })}
 
     </div>;
   }
@@ -1036,7 +1024,7 @@ export function Transcricao({
       </dl>}
       <div className="visita-mensagens">
         <ErrorBox erro={revisao.length ? null : erro} />
-        {recibo && <section className="grid gap-3 rounded-lg border border-border p-3" aria-label="Recibo da confirmação"><h3 className="font-semibold">{recibo.total} participantes confirmados em conjunto</h3><ul>{recibo.itens.map(p=><li key={p.id}>{p.snapshot.brinco ?? p.animalId} · {p.status === "CONFIRMADO" ? "Atendido" : p.status === "ADIADO" ? "Adiado" : p.status === "NAO_ATENDIDO" ? "Não atendido" : p.status}<a className="ml-2 underline" href={`/pecuaria/rebanho/animais/${encodeURIComponent(p.animalId)}?sitio=${visita.propriedadeId}${p.snapshot.execucaoProtocolo?.fatoId ? `&fatoId=${encodeURIComponent(p.snapshot.execucaoProtocolo.fatoId)}` : ""}#${atividade.tipo.includes("SANITAR") ? "sanidade" : "reproducao"}`}>Abrir ficha do animal</a></li>)}</ul>{recibo.total>10&&<div className="flex gap-3"><Button secondary disabled={ocupado||recibo.pagina<=1} onClick={()=>void paginarRecibo(recibo.pagina-1)}>Recibo anterior</Button><span>Página {recibo.pagina} de {Math.ceil(recibo.total/10)}</span><Button secondary disabled={ocupado||recibo.pagina*10>=recibo.total} onClick={()=>void paginarRecibo(recibo.pagina+1)}>Próximo recibo</Button></div>}</section>}
+        {recibo && <section className="grid gap-3 rounded-lg border border-border p-3" aria-label="Recibo da confirmação"><h3 className="font-semibold">{recibo.total} participantes confirmados em conjunto</h3><ul aria-label="Participantes confirmados">{recibo.itens.map(p=><li key={p.id}>{p.snapshot.brinco ?? p.animalId} · {p.status === "CONFIRMADO" ? "Atendido" : p.status === "ADIADO" ? "Adiado" : p.status === "NAO_ATENDIDO" ? "Não atendido" : p.status}<a className="ml-2 underline" href={`/pecuaria/rebanho/animais/${encodeURIComponent(p.animalId)}?sitio=${visita.propriedadeId}${p.snapshot.execucaoProtocolo?.fatoId ? `&fatoId=${encodeURIComponent(p.snapshot.execucaoProtocolo.fatoId)}` : ""}#${atividade.tipo.includes("SANITAR") ? "sanidade" : "reproducao"}`}>Abrir ficha do animal</a></li>)}</ul>{recibo.total>10&&<PaginacaoTerrano pagina={recibo.pagina} totalPaginas={Math.ceil(recibo.total / 10)} total={recibo.total} porPagina={10} rotulo="Paginação dos participantes confirmados" substantivo="participantes" onPagina={valor => void paginarRecibo(valor)} carregando={ocupado} />}</section>}
         {avisoConfirmacao && <p role="status" className="mb-3 text-sm">{avisoConfirmacao}</p>}
         {totalParticipantes > 100 && <p className="text-sm mb-3">
           A lista completa está preservada. Cada confirmação registra até 100 animais em conjunto;
@@ -1058,11 +1046,11 @@ export function Transcricao({
                 </li>
               ))}
             </ul>
-            {(previaConferencia.total ?? 0) > 10 && <div className="flex flex-wrap gap-3"><p>Página {previaConferencia.pagina ?? 1} de {Math.ceil((previaConferencia.total ?? 0) / 10)} · {previaConferencia.totalComAlteracoes ?? 0} animais com contexto alterado.</p><Button secondary disabled={ocupado || (previaConferencia.pagina ?? 1) <= 1} onClick={() => void paginarPrevia((previaConferencia.pagina ?? 1) - 1)}>Contexto anterior</Button><Button secondary disabled={ocupado || (previaConferencia.pagina ?? 1) * 10 >= (previaConferencia.total ?? 0)} onClick={() => void paginarPrevia((previaConferencia.pagina ?? 1) + 1)}>Próximo contexto</Button></div>}
+            {(previaConferencia.total ?? 0) > 10 && <div><span>{previaConferencia.totalComAlteracoes ?? 0} animais com contexto alterado.</span><PaginacaoTerrano pagina={previaConferencia.pagina ?? 1} totalPaginas={Math.ceil((previaConferencia.total ?? 0) / 10)} total={previaConferencia.total ?? 0} porPagina={10} rotulo="Paginação de participantes da prévia" substantivo="participantes da prévia" onPagina={valor => void paginarPrevia(valor, previaConferencia.execucaoProtocolos?.paginaConsumos ?? 1)} carregando={ocupado} /></div>}
             {previaConferencia.participantes.filter(p=>p.avaliacaoContextual).map(p=><section key={p.participanteId} className="grid gap-3 border-t border-border pt-4"><h3 className="font-semibold">Avaliação · {atividade.participantes.find(a=>a.id===p.participanteId)?.snapshot.brinco??"Animal selecionado"}</h3>{p.avaliacaoContextual?.estado==="CONFERIDA"?<PreviaAvaliacaoContextual dados={p.avaliacaoContextual}/>:p.avaliacaoContextual?.estado==="DADOS_PENDENTES"?<ErrorBox erro={p.avaliacaoContextual.erro}/>:null}</section>)}
             {previaConferencia.execucaoProtocolos?.avaliacoes?.map(a=><section className="grid gap-3 border-t border-border pt-4" key={a.tarefaId}><h3 className="font-semibold">Avaliação da etapa · {atividade.participantes.find(p=>p.animalId===a.animalId)?.snapshot.brinco??"Animal selecionado"}</h3><PreviaAvaliacaoContextual dados={a}/></section>)}
             {previaConferencia.execucaoProtocolos && <div><p>{previaConferencia.execucaoProtocolos.estado === "CONFERIDA" ? "Procedimentos conferidos no servidor." : previaConferencia.execucaoProtocolos.erro}</p>{previaConferencia.execucaoProtocolos.consumos?.map((c, i) => <p key={i}>{c.produtoNome ?? "Material"}: {c.quantidade} {c.unidade}</p>)}{(previaConferencia.execucaoProtocolos.totalConsumos ?? 0) > 10 && <p>Materiais: página {previaConferencia.execucaoProtocolos.paginaConsumos ?? 1} de {Math.ceil((previaConferencia.execucaoProtocolos.totalConsumos ?? 0) / 10)}.</p>}</div>}
-            {(previaConferencia.execucaoProtocolos?.totalConsumos ?? 0) > 10 && <div className="flex gap-3"><Button secondary disabled={ocupado || (previaConferencia.execucaoProtocolos?.paginaConsumos ?? 1) <= 1} onClick={() => void paginarPrevia(previaConferencia.pagina ?? 1, (previaConferencia.execucaoProtocolos?.paginaConsumos ?? 1) - 1)}>Materiais anteriores</Button><Button secondary disabled={ocupado || (previaConferencia.execucaoProtocolos?.paginaConsumos ?? 1) * 10 >= (previaConferencia.execucaoProtocolos?.totalConsumos ?? 0)} onClick={() => void paginarPrevia(previaConferencia.pagina ?? 1, (previaConferencia.execucaoProtocolos?.paginaConsumos ?? 1) + 1)}>Próximos materiais</Button></div>}
+            {(previaConferencia.execucaoProtocolos?.totalConsumos ?? 0) > 10 && <PaginacaoTerrano pagina={previaConferencia.execucaoProtocolos?.paginaConsumos ?? 1} totalPaginas={Math.ceil((previaConferencia.execucaoProtocolos?.totalConsumos ?? 0) / 10)} total={previaConferencia.execucaoProtocolos?.totalConsumos ?? 0} porPagina={10} rotulo="Paginação de materiais da prévia" substantivo="materiais da prévia" onPagina={valor => void paginarPrevia(previaConferencia.pagina ?? 1, valor)} carregando={ocupado} />}
             <ConfirmacaoCiencia
               id={`visita-ciencia-${atividade.id}`}
               checked={cienciaAlteracoes}
@@ -1088,7 +1076,7 @@ export function Transcricao({
               </li>;
             })}
           </ul>}
-          {revisao.length > 10 && <div className="flex gap-3"><Button secondary disabled={paginaRevisao === 1} onClick={() => setPaginaRevisao(p => p - 1)}>Anterior</Button><span>Página {paginaRevisao} de {Math.ceil(revisao.length / 10)}</span><Button secondary disabled={paginaRevisao * 10 >= revisao.length} onClick={() => setPaginaRevisao(p => p + 1)}>Próxima</Button></div>}
+          {revisao.length > 10 && <PaginacaoTerrano pagina={paginaRevisao} totalPaginas={Math.ceil((revisao.length) / 10)} total={revisao.length} porPagina={10} rotulo="Paginação de itens da revisão" substantivo="itens da revisão" onPagina={setPaginaRevisao} carregando={ocupado} />}
           
         </PainelCadastro>}
         {indicadosIatf.length > 0 && podeLancar && <div className="mb-4 flex flex-wrap items-center gap-3 text-sm">
@@ -1145,28 +1133,24 @@ export function Transcricao({
           : <p role="status" className="text-sm">Carregando atendimento…</p>}
       </PainelCadastro>}
       <div hidden={livre && (avaliacaoIndividual || !individual)}>
-      {atividade.tipo === "AVALIACAO_REPRODUTIVA" ? (avaliacaoIndividual ? null : tabelaAvaliacao()) : <div className="visita-tabela visita-tabela-atendimento" role="region" aria-label="Procedimentos dos animais" tabIndex={0}>
-        <table className="w-full text-sm consulta-tabela">
-          <thead className="sticky top-0 z-10 bg-card"><tr className="text-left border-y border-border">
-            <th className="p-3"><input type="checkbox" aria-label="Selecionar todos os participantes filtrados" disabled={!podeLancar || ocupado || !itens.some(p => !confirmado(p))} checked={itens.filter(p => !confirmado(p)).length > 0 && itens.filter(p => !confirmado(p)).every(p => selecionados.includes(p.id))} onChange={e => setSelecionados(prev => e.target.checked ? [...new Set([...prev, ...itens.filter(p => !confirmado(p)).map(p => p.id)])] : prev.filter(id => !itens.some(p => p.id === id)))} /></th><CabecalhoContextoVisita />
-            <th className="p-3">Resultado do atendimento</th><th className="p-3 text-right">Ações</th>
-          </tr></thead>
-          <tbody>{itensPagina.map(p => {
-            const r = rascunhos[p.id] ?? {};
+      {atividade.tipo === "AVALIACAO_REPRODUTIVA" ? (avaliacaoIndividual ? null : tabelaAvaliacao()) : <div className="visita-tabela-padrao visita-tabela-atendimento">
+        <TabelaFinanceira compacta rotulo="Procedimentos dos animais" vazio="Nenhum participante com estes filtros." itens={itensPagina.map(p => {
+          const r = rascunhos[p.id] ?? {};
             const bloqueado = !podeLancar || ocupado || confirmado(p);
-            return <Fragment key={p.id}>
-              <tr className="border-b border-border align-top" id={`linha-${p.id}`}>
-                <td className="p-3"><input type="checkbox" aria-label={`Selecionar ${p.snapshot.brinco ?? p.ordem}`} disabled={bloqueado} checked={confirmado(p) || selecionados.includes(p.id)} onChange={e => setSelecionados(e.target.checked ? [...new Set([...selecionados, p.id])] : selecionados.filter(id => id !== p.id))} /></td>
-                <CelulasContextoVisita contexto={p.snapshot} dataReferencia={visita.data} compacto/>
-                <td className="visita-resultado">{atividade.tipo === "TAREFA_IATF" && ehAvaliacaoTarefa(p) ? <fieldset disabled={bloqueado} onBlur={()=>void persistir(p)}>{r.dados?.avaliacaoContextual?<span>{resultadoPrincipalVisita(atividade.tipo,p,r)??"Avaliação contextual em preenchimento"}</span>:<CamposAvaliacao secao="resultado" identificacao={p.snapshot.brinco ?? String(p.ordem)} dados={r.dados ?? {}} administrativo={{status:r.status,onChange:valor=>acaoAtendimento(p,valor)}} onChange={mudanca=>atualizarDados(p,mudanca)}/>}</fieldset> : <SelectCampo aria-label={`Atendimento · ${p.snapshot.brinco ?? p.ordem}`} title={r.status === "CONFIRMADO" ? atividade.tipo === "INICIAR_IATF" ? "Início realizado" : "Procedimento realizado" : r.status === "ADIADO" ? "Adiado" : r.status === "NAO_ATENDIDO" ? "Não atendido" : "Selecionar resultado"} value={r.status ?? ""} disabled={bloqueado} onValueChange={(valor) =>{atualizar(p,"status",valor);setDetalheId(p.id);}} onBlur={()=>void persistir(p)}><option value="">Selecionar resultado</option><option value="CONFIRMADO">{atividade.tipo === "INICIAR_IATF" ? "Início realizado" : "Procedimento realizado"}</option><option value="ADIADO">Adiado</option><option value="NAO_ATENDIDO">Não atendido</option></SelectCampo>}{confirmado(p) && <small className="visita-confirmado">Confirmado</small>}</td>
-                <td className="p-3 min-w-36 space-y-2 text-right">
-                  <button type="button" className="visita-link h-auto" aria-label={"Detalhes · " + (p.snapshot.brinco ?? p.ordem)} aria-haspopup="dialog" onClick={() => setDetalheId(p.id)}>Detalhes</button>
+          return { p, r, bloqueado };
+        })} chaveDe={({ p }) => p.id} ancoraDe={({ p }) => `linha-${p.id}`} colunas={[
+          { chave: "selecao", titulo: "Selecionar", cabecalho: <input type="checkbox" aria-label="Selecionar todos os participantes filtrados" disabled={!podeLancar || ocupado || !itens.some(p => !confirmado(p))} checked={itens.filter(p => !confirmado(p)).length > 0 && itens.filter(p => !confirmado(p)).every(p => selecionados.includes(p.id))} onChange={e => setSelecionados(prev => e.target.checked ? [...new Set([...prev, ...itens.filter(p => !confirmado(p)).map(p => p.id)])] : prev.filter(id => !itens.some(p => p.id === id)))} />, acoes: true, alinhamento: "esquerda", larguraMinima: 48, celula: ({ p, bloqueado }) => <input type="checkbox" aria-label={`Selecionar ${p.snapshot.brinco ?? p.ordem}`} disabled={bloqueado} checked={confirmado(p) || selecionados.includes(p.id)} onChange={e => setSelecionados(e.target.checked ? [...new Set([...selecionados, p.id])] : selecionados.filter(id => id !== p.id))} /> },
+          ...colunasContextoVisita<{ p: ParticipanteVisita }>(({ p }) => p.snapshot, { dataReferencia: visita.data, compacto: true }),
+          { chave: "resultado", titulo: "Resultado do atendimento", larguraMinima: 220, celula: ({ p, r, bloqueado }) => <div className="visita-resultado">{atividade.tipo === "TAREFA_IATF" && ehAvaliacaoTarefa(p) ? <fieldset disabled={bloqueado} onBlur={()=>void persistir(p)}>{r.dados?.avaliacaoContextual?<span>{resultadoPrincipalVisita(atividade.tipo,p,r)??"Avaliação contextual em preenchimento"}</span>:<CamposAvaliacao secao="resultado" identificacao={p.snapshot.brinco ?? String(p.ordem)} dados={r.dados ?? {}} administrativo={{status:r.status,onChange:valor=>acaoAtendimento(p,valor)}} onChange={mudanca=>atualizarDados(p,mudanca)}/>}</fieldset> : <SelectCampo aria-label={`Atendimento · ${p.snapshot.brinco ?? p.ordem}`} title={r.status === "CONFIRMADO" ? atividade.tipo === "INICIAR_IATF" ? "Início realizado" : "Procedimento realizado" : r.status === "ADIADO" ? "Adiado" : r.status === "NAO_ATENDIDO" ? "Não atendido" : "Selecionar resultado"} value={r.status ?? ""} disabled={bloqueado} onValueChange={(valor) =>{atualizar(p,"status",valor);setDetalheId(p.id);}} onBlur={()=>void persistir(p)}><option value="">Selecionar resultado</option><option value="CONFIRMADO">{atividade.tipo === "INICIAR_IATF" ? "Início realizado" : "Procedimento realizado"}</option><option value="ADIADO">Adiado</option><option value="NAO_ATENDIDO">Não atendido</option></SelectCampo>}{confirmado(p) && <small className="visita-confirmado">Confirmado</small>}</div> },
+          { chave: "acoes", titulo: "Ações", acoes: true, larguraMinima: 150, celula: ({ p }) => <div className="grid justify-items-end gap-2"><button type="button" className="visita-link h-auto" aria-label={"Detalhes · " + (p.snapshot.brinco ?? p.ordem)} aria-haspopup="dialog" onClick={() => setDetalheId(p.id)}>Detalhes</button>
                   <p role="status" className="text-sm">{avisos[p.id]}</p>
                   {podeRegularizar && p.regularizacaoPendente && <RegularizarOrigem path={`/visitas/${visita.id}/participantes/${p.id}/regularizacao`} propriedadeId={visita.propriedadeId} reabrirPermitido={visita.status !== "ENCERRADA"} consumoMantido={consumoMantidoUltimaAnulacao(p.historicoRegularizacao)} onMudou={onMudou} />}
-                  {p.fatoId && <p className="text-sm text-ink-3">Fato registrado</p>}
-                </td>
-              </tr>
-              {detalheId === p.id && !revisao.length && <PainelCadastro aberto={!preparar} titulo={"Detalhes · " + (p.snapshot.brinco ?? p.ordem)} rascunhoPersistido bloqueado={ocupado} onFechar={() => setDetalheId(null)} rodape={<Button secondary disabled={ocupado} onClick={() => setDetalheId(null)}>Fechar detalhes</Button>}>
+                  {p.fatoId && <p className="text-sm text-ink-3">Fato registrado</p>}</div> },
+        ]} />
+        {itensPagina.filter(p => p.id === detalheId).map(p => {
+          const r = rascunhos[p.id] ?? {};
+            const bloqueado = !podeLancar || ocupado || confirmado(p);
+          return <Fragment key={p.id}>{true && !revisao.length && <PainelCadastro aberto={!preparar} titulo={"Detalhes · " + (p.snapshot.brinco ?? p.ordem)} rascunhoPersistido bloqueado={ocupado} onFechar={() => setDetalheId(null)} rodape={<Button secondary disabled={ocupado} onClick={() => setDetalheId(null)}>Fechar detalhes</Button>}>
                 <ContextoInlineVisita contexto={p.snapshot} dataReferencia={visita.data} />
                 <div className="grid gap-4 lg:grid-cols-2">
                   {atividade.tipo === "TAREFA_IATF" && ehAvaliacaoTarefa(p) && <>
@@ -1229,11 +1213,8 @@ export function Transcricao({
                   <label>Motivo de perda, correção, descarte ou pendência{input(p, "motivo", "Motivo de perda, correção, descarte ou pendência")}</label>
                   {podeLancar && !p.fatoId && <Button secondary disabled={ocupado} onClick={() => setRevisao([p.id])}>Conferir animal</Button>}
                 </div>
-              </PainelCadastro>}
-            </Fragment>;
-          })}</tbody>
-        </table>
-        {!itens.length && <Empty>Nenhum participante com estes filtros.</Empty>}
+              </PainelCadastro>}</Fragment>;
+        })}
       </div>}
       {paginacaoAtendimento()}
       </div>

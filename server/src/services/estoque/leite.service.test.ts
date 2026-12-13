@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { estornarBaixaLeiteTx, valoresMovimentosLeiteTx } from "./leite.js";
+import { estornarBaixaLeiteTx, planejarBaixaLeiteTx, valoresMovimentosLeiteTx } from "./leite.js";
 
 vi.mock("../../db.js", () => ({ prisma: {} }));
 
@@ -47,4 +47,22 @@ describe("data civil do estorno físico do leite", () => {
     await estornarBaixaLeiteTx(banco, { movimentoId: "saida", propriedadeId: 1, usuarioId: 9, motivo: "Estorno na data operacional informada", data });
     expect(tx.movimentoEstoque.create.mock.calls[0][0].data.data).toBe(data);
   });
+});
+
+it("só planeja baixa de leite com movimento e origem no sítio da retirada", async () => {
+  const tx = {
+    entradaProducaoLeite: { findMany: vi.fn(async () => []) },
+    movimentoEstoque: { findMany: vi.fn(async () => []) },
+  };
+  const data = new Date("2026-10-23");
+  await expect(planejarBaixaLeiteTx(tx as unknown as Prisma.TransactionClient, {
+    produtoId: "leite", propriedadeId: 2, data, quantidade: 10, finalidade: "CONSUMO",
+    entradaIds: ["ordenha-do-sitio-1"],
+  })).rejects.toThrow("Origem de leite não pertence a este produto, sítio ou data");
+  expect(tx.entradaProducaoLeite.findMany).toHaveBeenCalledWith(expect.objectContaining({
+    where: expect.objectContaining({ movimento: { produtoId: "leite", propriedadeId: 2, status: "CONFIRMADO", data: { lte: data } } }),
+  }));
+  expect(tx.movimentoEstoque.findMany).toHaveBeenCalledWith(expect.objectContaining({
+    where: expect.objectContaining({ produtoId: "leite", propriedadeId: 2, data: { lte: data } }),
+  }));
 });

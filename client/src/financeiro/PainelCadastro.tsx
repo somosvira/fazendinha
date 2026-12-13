@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CircleAlert, type LucideIcon } from "lucide-react";
 import { AjudaCampo } from "@/components/Dica";
 
-export function PainelCadastro({ aberto, titulo, subtitulo, onFechar, children, rodape, largura = "sm:max-w-3xl", compacto = false, bloqueado = false, alteracoesExternas = false, rascunhoPersistido = false, camada = "padrao", erroRodape, mostrarFechar = true, className, onOpenAutoFocus }: {
+export function PainelCadastro({ aberto, titulo, subtitulo, onFechar, children, rodape, largura = "sm:max-w-3xl", compacto = false, bloqueado = false, alteracoesExternas = false, detectarAlteracoes = true, rascunhoPersistido = false, camada = "padrao", erroRodape, mostrarFechar = true, className, onOpenAutoFocus }: {
   erroRodape?: string | null;
   mostrarFechar?: boolean;
   className?: string;
@@ -21,6 +21,8 @@ export function PainelCadastro({ aberto, titulo, subtitulo, onFechar, children, 
   compacto?: boolean;
   bloqueado?: boolean;
   alteracoesExternas?: boolean;
+  /** Desative quando o chamador controla o rascunho completo, inclusive os valores preenchidos pela consulta. */
+  detectarAlteracoes?: boolean;
   rascunhoPersistido?: boolean;
   /** Mantido por compatibilidade e ignorado: o título do painel não leva ícone. */
   icon?: LucideIcon;
@@ -32,7 +34,7 @@ export function PainelCadastro({ aberto, titulo, subtitulo, onFechar, children, 
   const [confirmarSaida, setConfirmarSaida] = useState(false);
   const fechar = () => { if (bloqueado) return; if (!rascunhoPersistido && (alterado.current || alteracoesExternas)) setConfirmarSaida(true); else onFechar(); };
   const corpo = <div className="min-h-0 flex-1 overflow-y-auto p-4" onChangeCapture={(e) => {
-    if (e.target instanceof Element && !e.target.closest("[data-controle-de-exibicao]")) alterado.current = true;
+    if (detectarAlteracoes && e.target instanceof Element && !e.target.closest("[data-controle-de-exibicao]")) alterado.current = true;
   }}>{children}</div>;
   const confirmar = <ConfirmDialog camada={camada} open={confirmarSaida} title="Descartar alterações?" message="Os dados preenchidos não serão salvos." confirmLabel="Descartar alterações" cancelLabel="Continuar editando" tone="danger" processando={bloqueado} onConfirm={() => { if (!bloqueado) onFechar(); }} onCancel={() => setConfirmarSaida(false)} />;
   return <><Dialog open={aberto} onOpenChange={v => { if (!v) fechar(); }}>
@@ -64,7 +66,7 @@ export function CampoFormulario({ id, rotulo, erro, ajuda, children, acaoAoLado,
   return <div className="text-sm font-medium">
     <span className="campo-formulario-rotulo inline-flex min-h-6 items-center gap-1"><label htmlFor={id}>{rotulo}{obrigatorio && <span aria-hidden="true"> *</span>}</label>{ajuda && <AjudaCampo texto={ajuda} rotulo={`Ajuda: ${rotulo}`} />}</span>
     {acaoAoLado ? <div className="grid items-center gap-3 sm:grid-cols-2 sm:gap-4">{controle}<div className="sm:mt-1.5">{acaoAoLado}</div></div> : controle}
-    {erro && <p id={`${id}-erro`} role="alert" className="mt-1 flex items-start gap-1.5 text-xs font-normal text-destructive"><CircleAlert size={14} className="mt-px shrink-0" aria-hidden />{erro}</p>}
+    {erro && <p id={`${id}-erro`} role="alert" className="mt-1 flex items-start gap-1.5 text-xs font-normal leading-5 text-destructive"><CircleAlert size={14} className="mt-[3px] shrink-0" aria-hidden />{erro}</p>}
     {ajuda && <p id={`${id}-ajuda`} className="sr-only">{ajuda}</p>}
   </div>;
 }

@@ -47,9 +47,9 @@ describe("nutrição do lote", () => {
     expect(within(document.querySelector(".lote-dieta-programada") as HTMLElement).getByText(/Dieta futura · v2/)).toBeTruthy();
     expect(screen.getByText("Em uso")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Trocar dieta" })).toBeNull();
-    fireEvent.click(screen.getByText("Mais dietas"));
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
     await waitFor(() => expect(api.listarVigencias).toHaveBeenLastCalledWith("lote", 2));
-    await screen.findByText(/Página 2 · 121 dietas/);
+    await screen.findByText("26–50 de 121 dietas");
     expect(screen.getByText(/379,50/)).toBeTruthy();
   });
   it("oculta os valores sem permissão financeira mesmo diante de um payload com valores", async () => {

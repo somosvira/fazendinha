@@ -35,7 +35,7 @@ export async function reqProtocolo<T>(caminho: string, propriedadeId?: number, b
   return dados as T;
 }
 export const caminhoContexto = (contexto: ContextoProtocolo) => contexto.programacaoId ? `/programacoes/${encodeURIComponent(contexto.programacaoId)}` : `/participacoes/${encodeURIComponent(contexto.participacaoId!)}`;
-export function consultaProtocolo(filtros: Record<string, string | number | undefined>) { const params = new URLSearchParams(); Object.entries(filtros).forEach(([k, v]) => { if (v !== undefined && v !== "") params.set(k, String(v)); }); params.set("porPagina", "10"); return `?${params}`; }
+export function consultaProtocolo(filtros: Record<string, string | number | undefined>) { const params = new URLSearchParams(); Object.entries(filtros).forEach(([k, v]) => { if (v !== undefined && v !== "") params.set(k, String(v)); }); if (!params.has("porPagina")) params.set("porPagina", "10"); return `?${params}`; }
 export const listarProtocolosAnimal = (animalId: string, propriedadeId: number | undefined, pagina: number, busca?: string, inicio?: string, fim?: string, participacaoId?: string) =>
   reqProtocolo<PaginaProtocolo<ParticipacaoFicha>>(`/ficha-animal${consultaProtocolo({ animalId, pagina, busca, inicio, fim, participacaoId })}`, propriedadeId);
 export const obterCabecalhoProtocolo = (contexto: ContextoProtocolo, propriedadeId?: number) => reqProtocolo<CabecalhoProtocolo>(caminhoContexto(contexto), propriedadeId);

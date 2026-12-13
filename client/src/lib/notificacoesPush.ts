@@ -78,6 +78,14 @@ export const salvarPreferencias = (desligadas: TipoNotificacao[]) =>
   api<SituacaoNotificacoes>("/notificacoes/preferencias", { method: "PUT", body: JSON.stringify({ desligadas }) });
 export const enviarTeste = () => api<{ enviados: number }>("/notificacoes/teste", { method: "POST" });
 
+/* Caixa do sininho: os avisos dos últimos dias e quantos ainda não foram vistos. */
+export type ItemCaixaNotificacoes = { id: string; titulo: string; corpo: string; url: string; createdAt: string; lida: boolean };
+export type CaixaNotificacoes = { novas: number; itens: ItemCaixaNotificacoes[] };
+/** Disparado quando chega um aviso com o app aberto: o sininho recarrega o número. */
+export const EVENTO_CAIXA = "terrano:caixa-notificacoes";
+export const obterCaixa = () => api<CaixaNotificacoes>("/notificacoes/caixa");
+export const marcarCaixaLida = () => api<{ marcadas: number }>("/notificacoes/caixa/lidas", { method: "POST" });
+
 export async function aparelhoInscrito(): Promise<boolean> {
   return (await inscricaoAtual()) != null && permissaoAtual() === "granted";
 }
@@ -123,6 +131,7 @@ export function iniciarNotificacoes(): () => void {
   const aoMensagem = (evento: MessageEvent) => {
     const dados = evento.data as { tipo?: string; url?: string } | null;
     if (dados?.tipo === "terrano:abrir" && typeof dados.url === "string" && dados.url.startsWith("/")) navegarPara(dados.url);
+    if (dados?.tipo === "terrano:nova-notificacao") window.dispatchEvent(new Event(EVENTO_CAIXA));
   };
   navigator.serviceWorker.addEventListener("message", aoMensagem);
   void (async () => {

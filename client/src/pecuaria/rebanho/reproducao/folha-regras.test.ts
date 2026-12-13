@@ -59,7 +59,7 @@ describe("folha de campo congelada", () => {
     expect(html).toContain("Critérios de inclusão não preservados");
     expect(html).toContain("Versão da emissão: não preservada");
     expect(html).toContain(">0</td>");
-    expect(html).toContain("Partos</th>");
+    expect(html).toContain(">Partos</span></th>");
     expect(html).toContain("Atividade extra");
     expect(html).toContain("Não informado");
     expect(JSON.stringify(snapshot)).toBe(antes);

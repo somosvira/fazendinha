@@ -8,7 +8,7 @@ import { ConfirmacaoCiencia } from "../../../components/ConfirmacaoCiencia";
 import { CampoErro } from "../../../financeiro/CamposOperacao";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { Button as BotaoIcone } from "../../../components/ui/button";
-import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
+import { Button, ErrorBox, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { classeInput } from "../../../financeiro/PainelCadastro";
 import { navegarPara } from "../../../router";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
@@ -493,7 +493,12 @@ export function PaginaCadastroProtocolo({ tipo, podeLancar }: { tipo: Tipo; pode
           </button>
         </div>
         <div id="protocolos-base" hidden={!baseAberta}>{baseAberta && <>
-          <label>Buscar protocolo-base<input type="search" className={classeInput} value={busca} onChange={e => { setBusca(e.target.value); setPagina(1); }} /></label><ErrorBox erro={erroLista} />{erroLista && <Button secondary type="button" onClick={() => setRevisao(v => v + 1)}>Tentar carregar bases novamente</Button>}{carregandoLista && <EsqueletoLista label="Carregando protocolos-base" />}{lista && <><div className="cadastro-protocolo-bases-rolagem" role="region" aria-label="Escolha de protocolo-base, com rolagem horizontal" tabIndex={0}><table className="consulta-tabela" aria-label="Protocolos-base"><thead><tr><th>Protocolo</th><th>Versão</th><th>Procedimentos</th><th><span className="sr-only">Escolher</span></th></tr></thead><tbody>{lista.itens.map(p => <tr key={p.id}><td>{p.nome}</td><td>v{p.versao}</td><td>{p.totalEtapas}</td><td><Button secondary type="button" aria-label={`Usar ${p.nome} v${p.versao} como base`} onClick={() => void usarBase(p.id)}>Usar como base</Button></td></tr>)}</tbody></table></div>{!lista.total && <Empty>Nenhum protocolo corresponde à busca. Você pode começar do zero.</Empty>}{lista.total > 10 && <Paginacao paginaAtual={lista.pagina} totalPaginas={Math.ceil(lista.total / 10)} totalItens={lista.total} itensPorPagina={10} onPaginaChange={setPagina} rotulo="protocolos-base" idSelect="pagina-protocolos-base" />}</>}</>}</div>
+          <label>Buscar protocolo-base<input type="search" className={classeInput} value={busca} onChange={e => { setBusca(e.target.value); setPagina(1); }} /></label><ErrorBox erro={erroLista} />{erroLista && <Button secondary type="button" onClick={() => setRevisao(v => v + 1)}>Tentar carregar bases novamente</Button>}{carregandoLista && <EsqueletoLista label="Carregando protocolos-base" />}{lista && <><div className="cadastro-protocolo-bases-rolagem" role="region" aria-label="Escolha de protocolo-base, com rolagem horizontal" tabIndex={0}><TabelaFinanceira compacta rotulo="Protocolos-base" itens={lista.itens} chaveDe={(p) => p.id} colunas={[
+  { chave: "protocolo", titulo: "Protocolo", principal: true, celula: (p) => <>{p.nome}</> },
+  { chave: "verso", titulo: "Versão", resumo: true, celula: (p) => <>v{p.versao}</> },
+  { chave: "procedimentos", titulo: "Procedimentos", resumo: true, celula: (p) => <>{p.totalEtapas}</> },
+  { chave: "escolher", titulo: "Escolher", acoes: true, celula: (p) => <><Button secondary type="button" aria-label={`Usar ${p.nome} v${p.versao} como base`} onClick={() => void usarBase(p.id)}>Usar como base</Button></> },
+]} /></div>{!lista.total && <Empty>Nenhum protocolo corresponde à busca. Você pode começar do zero.</Empty>}{lista.total > 10 && <Paginacao paginaAtual={lista.pagina} totalPaginas={Math.ceil(lista.total / 10)} totalItens={lista.total} itensPorPagina={10} onPaginaChange={setPagina} rotulo="protocolos-base" idSelect="pagina-protocolos-base" />}</>}</>}</div>
       </section>}
       {iniciado && <fieldset disabled={salvando} className="cadastro-protocolo-campos">
         <section><div className="cadastro-protocolo-origem"><div><h2>Origem do protocolo</h2><p>{origem ? `${origem.nome} · v${origem.versao}` : "Protocolo iniciado do zero"}</p>{origem && <p className="text-sm">{editarId ? "A gravação conclui o cadastro desta versão ainda não utilizada." : "As versões anteriores e seus atendimentos permanecem preservados."}</p>}</div>{!editarId && <Button secondary type="button" onClick={() => setConfirmar("origem")}>Trocar origem</Button>}</div></section>

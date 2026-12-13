@@ -13,6 +13,10 @@ import { CampoFormulario, classeInput, PainelCadastro, useErrosCadastro } from "
 import { formatarValorMonetario, validarConta, valorMonetario, type ErrosCampo } from "./lib/validacao";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Building2 } from "lucide-react";
+import { EscolhaSitio } from "@/components/EscolhaSitio";
+import { RegistrandoEm, rotuloComSitio } from "@/components/RegistrandoEm";
+import { getPropriedadeAtiva } from "@/propriedadeScope";
+import { usePropriedadesConhecidas } from "@/api/propriedadesConhecidas";
 import { ContaSemelhanteDialog } from "./ContaSemelhanteDialog";
 
 export const TIPO_CONTA: Record<TipoConta, string> = { BANCO: "Conta bancária", CAIXA: "Caixa físico", APLICACAO: "Aplicação financeira" };
@@ -25,10 +29,18 @@ export function FormConta({ conta: contaAtual, aberto, ordemInicial = 0, destino
   const privacidade = usePrivacidadeFinanceira();
   const [contaInicial] = useState(contaAtual);
   const conta = contaAtual ?? contaInicial;
-  const [sitio] = useState(() => conta?.propriedadeId ?? destinoNovo);
+  // Em "Todos os sítios", a conta nova pergunta o sítio antes dos campos: nunca cai no
+  // sítio principal sem o usuário ver.
+  const sitiosConhecidos = usePropriedadesConhecidas().filter((p) => p.ativo);
+  const [pedirSitio] = useState(() => !conta && getPropriedadeAtiva() == null && sitiosConhecidos.length >= 2);
+  const [sitio, setSitio] = useState(() => conta?.propriedadeId ?? (pedirSitio ? null : destinoNovo));
+  const precisaSitio = pedirSitio && sitio == null;
+  const nomeSitio = sitiosConhecidos.find((p) => p.id === sitio)?.nome;
+  const sitioVisivel = !conta && sitiosConhecidos.length >= 2 ? nomeSitio ?? null : null;
   const modo = modoFinanceiroVigente(privacidade, sitio);
   const revisao = revisaoFinanceira(privacidade, sitio);
-  const [revisaoInicial] = useState(revisao);
+  const [revisaoInicial, setRevisaoInicial] = useState(revisao);
+  const escolherSitio = (id: number) => { setSitio(id); setRevisaoInicial(revisaoFinanceira(privacidade, id)); };
   const podeEditar = !privacidade || modo === "CONTAS";
   const aberturaEditavel = !conta?.temMovimentos;
   const [nome, setNome] = useState(conta?.nome ?? "");
@@ -62,7 +74,7 @@ export function FormConta({ conta: contaAtual, aberto, ordemInicial = 0, destino
     const ispb = tipo === "CAIXA" ? null : texto(instituicaoIspb);
     const adicionais = { ...Object.fromEntries(Object.entries(extras).map(([k, v]) => [k, texto(v)])), tipoBancario: tipoBancario || null };
     if (!conta) {
-      const dados = { ...adicionais, nome: nome.trim(), tipo, instituicao: tipo === "CAIXA" ? null : texto(instituicao), instituicaoIspb: ispb, identificacao: texto(identificacao), saldoAbertura: valorMonetario(saldoInformado), dataSaldoAbertura, incluirNoSaldoGeral, ordem: ordemInicial };
+      const dados = { ...adicionais, ...(pedirSitio && sitio != null ? { propriedadeId: sitio } : {}), nome: nome.trim(), tipo, instituicao: tipo === "CAIXA" ? null : texto(instituicao), instituicaoIspb: ispb, identificacao: texto(identificacao), saldoAbertura: valorMonetario(saldoInformado), dataSaldoAbertura, incluirNoSaldoGeral, ordem: ordemInicial };
       await salvar((token) => criarConta(token ? { ...dados, confirmacaoContaSemelhante: token } : dados));
       return;
     }
@@ -78,7 +90,7 @@ export function FormConta({ conta: contaAtual, aberto, ordemInicial = 0, destino
       if (valorMonetario(saldoInformado) !== Number(conta.saldoAbertura)) patch.saldoAbertura = valorMonetario(saldoInformado);
       if (dataSaldoAbertura !== conta.dataSaldoAbertura.slice(0, 10)) patch.dataSaldoAbertura = dataSaldoAbertura;
     }
-    await salvar((token) => Object.keys(patch).length ? atualizarConta(conta.id, token ? { ...patch, confirmacaoContaSemelhante: token } : patch) : Promise.resolve());
+    await salvar((token) => Object.keys(patch).length ? atualizarConta(conta.id, token ? { ...patch, confirmacaoContaSemelhante: token } : patch, conta.propriedadeId) : Promise.resolve());
   };
 
   const salvar = async (gravar: (token?: string) => Promise<unknown>, token?: string) => {
@@ -104,17 +116,19 @@ export function FormConta({ conta: contaAtual, aberto, ordemInicial = 0, destino
   const valoresIniciais = useRef(valoresAtuais);
   const alterado = valoresIniciais.current !== valoresAtuais;
   const formId = "form-conta";
-  const titulo = !podeEditar ? "Cadastro de conta" : conta ? `Editar ${conta.nome}` : "Nova conta";
+  const titulo = !podeEditar && !precisaSitio ? "Cadastro de conta" : conta ? `Editar ${conta.nome}` : "Nova conta";
   return <><PainelCadastro alteracoesExternas={alterado} erroRodape={podeEditar ? mensagem : undefined} icon={Building2} bloqueado={bloqueado} aberto={aberto} titulo={titulo} onFechar={() => { if (!emCurso.current) onFechar(); }}
-    rodape={fechar => <><Button secondary onClick={podeEditar ? onFechar : fechar} disabled={bloqueado}>{podeEditar ? "Cancelar" : "Fechar"}</Button>{podeEditar && <Button type="submit" form={formId} disabled={bloqueado} carregando={salvando}>{salvando ? "Salvando…" : conta ? "Salvar conta" : "Criar conta"}</Button>}</>}>
-    {!podeEditar && <p role="status">{privacidade?.erro ?? (modo === "GASTOS" ? "O sítio usa o modo Gastos. Os dados preenchidos estão preservados enquanto este formulário estiver aberto." : "Consultando o modo financeiro do sítio…")}</p>}
-    {podeEditar &&
+    rodape={fechar => <><Button secondary onClick={podeEditar ? onFechar : fechar} disabled={bloqueado}>{podeEditar || precisaSitio ? "Cancelar" : "Fechar"}</Button>{podeEditar && <Button type="submit" form={formId} disabled={bloqueado} carregando={salvando}>{salvando ? "Salvando…" : conta ? "Salvar conta" : rotuloComSitio("Criar conta", sitioVisivel)}</Button>}</>}>
+    {precisaSitio && <EscolhaSitio pergunta="Em qual sítio fica esta conta?" sitios={sitiosConhecidos} onEscolher={escolherSitio} />}
+    {!precisaSitio && !podeEditar && <p role="status">{privacidade?.erro ?? (modo === "GASTOS" ? "O sítio usa o modo Gastos. Os dados preenchidos estão preservados enquanto este formulário estiver aberto." : "Consultando o modo financeiro do sítio…")}</p>}
+    {!precisaSitio && podeEditar &&
     <form ref={formulario} id={formId} onInvalidCapture={(event) => { const campo = event.target; if (campo instanceof HTMLInputElement && campo.id === "conta-data") setErros({ dataSaldoAbertura: campo.validationMessage }); }} onSubmit={submeter} noValidate className="grid gap-5">
       <ErrorBox erro={erroGeral} />
       {revisao !== revisaoInicial && <p role="status">O modo financeiro mudou. Revise os dados da conta antes de salvar.</p>}
       <fieldset disabled={bloqueado} className="grid gap-5">
       <section className="grid gap-4">
         <h3 className="text-sm font-semibold text-ink">Identificação da conta</h3>
+        {sitioVisivel && <RegistrandoEm nome={sitioVisivel} testId="sitio-conta" />}
       <CampoFormulario id="conta-nome" rotulo="Nome de exibição" obrigatorio erro={erros.nome}>{(p) => <Input {...p} required maxLength={80} value={nome} onChange={(e) => setNome(e.target.value)} className={classeInput} />}</CampoFormulario>
       <CampoFormulario id="conta-tipo" rotulo="Tipo" obrigatorio>{(p) => <Select key={String(bloqueado)} disabled={bloqueado} value={tipo} onValueChange={(v) => setTipo(v as TipoConta)}><SelectTrigger id={p.id} aria-label={p["aria-label"]} aria-invalid={p["aria-invalid"]} aria-describedby={p["aria-describedby"]} className={`${classeInput} flex`}><SelectValue /></SelectTrigger><SelectContent className="z-[1200]">{(Object.keys(TIPO_CONTA) as TipoConta[]).map((t) => <SelectItem key={t} value={t}>{TIPO_CONTA[t]}</SelectItem>)}</SelectContent></Select>}</CampoFormulario>
       {tipo !== "CAIXA" && <CampoFormulario id="conta-instituicao" rotulo="Instituição" obrigatorio erro={erros.instituicao || erros.instituicaoIspb}>

@@ -20,7 +20,7 @@ import {
   isoDate,
 } from "../../../components/DateRangePicker";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
-import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
+import { Button, ErrorBox, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { SecaoGeralAnimal } from "../components/SecaoGeralAnimal";
 import { dataRelativaFato } from "../lib/historicoAnimal";
 import { dataSanitaria, resultadoExameSanitario } from "./rotulos";
@@ -257,33 +257,13 @@ export function HistoricoSanitario({
             />
           ) : (
             <div className="overflow-x-auto">
-              <table className="consulta-tabela w-full">
-                <thead>
-                  <tr>
-                    {["Data", "Tipo", "Registro", "Situação", "Ações"].map(
-                      (t) => (
-                        <th key={t}>{t}</th>
-                      ),
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {paginacao.itens.map((r) => (
-                    <tr key={`${r.tipo}:${r.f.id}`}>
-                      <td>
-                        {dataSanitaria(r.data)}
-                        <small className="block">
-                          {dataRelativaFato(r.data, referenciaCivil)}
-                        </small>
-                      </td>
-                      <td>{r.tipo === "exame" ? "Exame" : "Ocorrência"}</td>
-                      <td>{r.nome}</td>
-                      <td>{r.situacao}</td>
-                      <td>{detalhes(r)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <TabelaFinanceira compacta rotulo="Histórico sanitário" itens={paginacao.itens} chaveDe={(r) => `${r.tipo}:${r.f.id}`} colunas={[
+                { chave: "data", titulo: "Data", resumo: true, larguraMinima: 140, celula: (r) => <>{dataSanitaria(r.data)}<small className="block">{dataRelativaFato(r.data, referenciaCivil)}</small></> },
+                { chave: "tipo", titulo: "Tipo", celula: (r) => r.tipo === "exame" ? "Exame" : "Ocorrência" },
+                { chave: "registro", titulo: "Registro", principal: true, larguraMinima: 200, celula: (r) => r.nome },
+                { chave: "situacao", titulo: "Situação", celula: (r) => r.situacao },
+                { chave: "acoes", titulo: "Ações", acoes: true, celula: (r) => detalhes(r) },
+              ]} />
             </div>
           )}
           <PaginacaoLocal

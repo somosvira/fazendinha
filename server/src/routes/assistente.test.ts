@@ -140,3 +140,20 @@ it("metas são independentes do gate da IA e continuam exigindo usuário real", 
  expect((await app.request("/metas/catalogo")).status).toBe(200);
  usuario = null; expect((await app.request("/metas/catalogo")).status).toBe(401);
 });
+it("no app, a configuração traz as consultas de estoque e esconde o modo editar", async () => {
+  usuario = { ...usuario!, dono: false, areas: ["financeiro", "pecuaria"], flags: ["lancar"], abas: [] };
+  const noApp = await (await app.request("/assistente/configuracao", { headers: { "x-terrano-canal": "app" } })).json();
+  expect(noApp).toMatchObject({ consultasEstoque: ["saldo", "abaixo_minimo", "movimentos", "previsao"], podeEditar: false });
+  const completo = await (await app.request("/assistente/configuracao")).json();
+  expect(completo.consultasEstoque).toEqual([]);
+});
+it("no app, a consulta rápida de estoque leva o canal até a ferramenta", async () => {
+  const consulta = { visao: "abaixo_minimo", produto: null, inicio: null, fim: null };
+  const r = await app.request("/assistente/consultar", { method: "POST", headers: { "content-type": "application/json", "x-terrano-canal": "app" }, body: JSON.stringify({ consultaEstoque: consulta }) });
+  expect(r.status).toBe(200);
+  expect(mocks.executar).toHaveBeenCalledWith("consultar_estoque", consulta, expect.objectContaining({ canal: "app" }));
+});
+it("no app, a confirmação de pesagem é recusada", async () => {
+  const r = await app.request("/assistente/confirmar", { method: "POST", headers: { "content-type": "application/json", "x-terrano-canal": "app" }, body: JSON.stringify({ token: "qualquer", modo: "editar" }) });
+  expect(r.status).toBe(403);
+});

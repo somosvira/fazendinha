@@ -18,9 +18,14 @@ function imagemFixture(largura = 2000, altura = 1000, corrompida = false) {
 }
 it("recusa tipo/tamanho de print antes de decodificar ou criar URL", async () => {
   const criar = vi.fn(); vi.stubGlobal("URL", { createObjectURL: criar });
-  await expect(prepararPrint(arquivo("image/svg+xml"))).rejects.toThrow("PNG, JPG ou WebP");
-  await expect(prepararPrint(arquivo("image/png", 8 * 1024 * 1024 + 1))).rejects.toThrow("8 MB");
+  await expect(prepararPrint(arquivo("image/svg+xml"))).rejects.toThrow("JPG, PNG, WebP");
+  await expect(prepararPrint(arquivo("image/png", 30 * 1024 * 1024 + 1))).rejects.toThrow("30 MB");
   expect(criar).not.toHaveBeenCalled();
+});
+it("aceita foto HEIC do iPhone e reencoda para JPEG", async () => {
+  const { drawImage } = imagemFixture(4032, 3024);
+  expect(await prepararPrint({ type: "image/heic", size: 4 * 1024 * 1024, name: "IMG_0001.HEIC" } as File)).toBe("data:image/jpeg;base64,fixture");
+  expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 1600, 1200);
 });
 it("reencoda print para JPEG reduzido e libera URL local", async () => {
   const { revogar, drawImage } = imagemFixture();

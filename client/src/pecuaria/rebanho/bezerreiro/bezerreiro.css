@@ -128,3 +128,18 @@ p.bez-estado:not([role]){margin:16px 0;padding:24px 20px;border:1px dashed var(-
 .bez-barra-contexto{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
 .bez-barra-contexto-filtros{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .bez-barra-contexto-filtros>*{min-width:200px}
+
+/* Contexto da alimentação: campos rotulados lado a lado, ação alinhada à base deles. */
+.bez-painel-operacional .bez-barra-contexto { align-items: flex-end; }
+.bez-campo-contexto { display: grid; gap: 6px; min-width: 200px; font-size: 14px; font-weight: 500; color: var(--ink-2, var(--foreground)); }
+.bez-cards { --espaco-indicadores: 12px; }
+.bez-painel-operacional .bez-barra-contexto-filtros { align-items: flex-start; }
+.bez-campo-contexto > button, .bez-painel-operacional .bez-barra-contexto > button { height: 44px; min-height: 44px; }
+
+/* Alimentação usa os painéis padrão: a caixa única do Bezerreiro some e cada bloco tem seu painel. */
+.bez-superficie[data-aberta] { background: none; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
+.bez-superficie[data-aberta] > .bez-painel-operacional { margin: 16px 0 0; }
+.bez-superficie[data-aberta] .bez-disponibilidade { border-inline-start: 1px solid var(--border); padding-inline-start: 0; }
+.bez-superficie[data-aberta] .bez-disponibilidade dl { padding: 0 16px 8px; }
+.bez-superficie[data-aberta] .bez-painel-secao { border-top: 1px solid var(--border); padding-top: 0; }
+.bez-superficie[data-aberta] .bez-painel-secao .fin-vazio { margin: 0 16px 16px; }

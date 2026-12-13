@@ -253,5 +253,5 @@ it("em Consolidado lista amostras com o sítio e não oferece registro nem resul
   expect(screen.queryByRole("button", { name: "Registrar amostra" })).toBeNull();
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Resultados" }));
   fireEvent.click(screen.getByRole("tab", { name: "Resultados" }));
-  expect(await tela.findByRole("heading", { name: "Escolha um sítio na barra lateral" })).toBeTruthy();
+  expect(await tela.findByRole("heading", { name: "Escolha um sítio" })).toBeTruthy();
 });

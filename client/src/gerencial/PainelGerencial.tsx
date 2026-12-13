@@ -2,7 +2,7 @@ import { DatePicker } from "../components/DatePicker";
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowRight, CalendarDays, CircleAlert, LockKeyhole, RefreshCw, LayoutDashboard, Wallet, ClipboardList, TrendingUp, Layers, Leaf, Scale, Package, Milk } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, CartesianGrid, Legend, ReferenceLine } from "recharts";
-import { Button, ErrorBox, PaginaFinanceira, brl, dataBR } from "../financeiro/financeiro-ui";
+import { Button, ErrorBox, PaginaFinanceira, brl, dataBR, TabelaFinanceira } from "../financeiro/financeiro-ui";
 import { Button as Botao } from "../components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "../components/ui/dialog";
 import { AjudaCampo } from "../components/Dica";
@@ -69,7 +69,7 @@ export function PainelGerencial({ locationRevision = 0, propriedadeId, onPeriodo
         <label>Fim<DatePicker required className="mt-1.5" value={edicao.fim} min={edicao.inicio} max={hojeGerencial()} onChange={(valor) => setEdicao(p => ({ ...p, fim: valor }))} /></label></div>
         <Button type="submit">Aplicar período</Button></form></DialogContent></Dialog><Button secondary type="button" disabled={carregando} onClick={() => setRevisao(r => r + 1)}><RefreshCw size={16} aria-hidden="true" />Atualizar</Button></div>
     </header>
-    <p className="ger-contexto">{dados ? <>{dados.escopo.propriedadeId == null ? "Todos os sítios · consolidado" : dados.escopo.sitios[0]?.nome ?? "Sítio selecionado"} <span>· {dataBR(dados.periodo.inicio)} a {dataBR(dados.periodo.fim)} · consulta em {new Date(dados.corte).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</span></> : "Selecione o sítio no menu da fazenda."}</p>
+    <p className="ger-contexto">{dados ? <>{dados.escopo.propriedadeId == null ? "Todos os sítios" : dados.escopo.sitios[0]?.nome ?? "Sítio selecionado"} <span>· {dataBR(dados.periodo.inicio)} a {dataBR(dados.periodo.fim)} · consulta em {new Date(dados.corte).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</span></> : "Selecione o sítio no menu da fazenda."}</p>
     <ErrorBox erro={erro} />{erro && <Button secondary onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button>}
     {carregando && <p role="status" className="ger-carregando">Consultando as fontes do painel…</p>}
     {dados && !carregando && <>
@@ -95,7 +95,7 @@ export function PainelGerencial({ locationRevision = 0, propriedadeId, onPeriodo
           
           {c.mensal.length ? <>
             {c.mensal.some(m => Number(m.entradas) !== 0 || Number(m.saidas) !== 0) ? <div className="ger-grafico" aria-hidden="true"><ResponsiveContainer width="100%" height="100%"><BarChart accessibilityLayer={false} data={c.mensal.map(m => ({...m, nome: `${mesBR(m.mes)}${m.incompleto ? "*" : ""}`, Recebido:Number(m.entradas), Pago:Number(m.saidas)}))} margin={{top:12,right:8,left:0,bottom:5}}><CartesianGrid vertical={false} stroke="var(--ger-borda)" /><XAxis dataKey="nome" tick={{fontSize:12}} interval="preserveStartEnd" /><YAxis width={76} tickFormatter={eixoMonetario} tick={{fontSize:12}} /><ReferenceLine y={0} stroke="var(--ger-suave)" /><Legend /><Bar dataKey="Recebido" fill="var(--ger-verde)" isAnimationActive={false} /><Bar dataKey="Pago" fill="var(--ger-saida)" isAnimationActive={false} /></BarChart></ResponsiveContainer></div> : <p className="ger-caixa-zerado">Entradas e saídas líquidas zeradas neste período.</p>}
-            <div className="ger-tabela" tabIndex={0} role="region" aria-label="Valores mensais do caixa"><table className="consulta-tabela"><caption>Caixa por mês · * mês parcial</caption><thead><tr><th scope="col">Mês</th><th scope="col">Recebido</th><th scope="col">Pago</th></tr></thead><tbody>{c.mensal.map(m => <tr key={m.mes}><th scope="row">{mesBR(m.mes)}{m.incompleto ? " · parcial" : ""}</th><td>{brl(m.entradas)}</td><td>{brl(m.saidas)}</td></tr>)}</tbody></table></div>
+            <div className="ger-tabela"><TabelaFinanceira compacta rotulo="Caixa por mês · * mês parcial" itens={c.mensal} chaveDe={m => m.mes} colunas={[{ chave: "mes", titulo: "Mês", principal: true, celula: m => <>{mesBR(m.mes)}{m.incompleto ? " · parcial" : ""}</> }, { chave: "recebido", titulo: "Recebido", alinhamento: "direita", valor: false, celula: m => brl(m.entradas) }, { chave: "pago", titulo: "Pago", alinhamento: "direita", valor: false, celula: m => brl(m.saidas) }]} /></div>
             {!c.fontes.length && <p className="ger-muted">Sem recebimentos ou pagamentos registrados neste período.</p>}
           </> : <Empty>Sem recebimentos ou pagamentos registrados neste período.</Empty>}
         </>}</BlocoPainel>
@@ -131,6 +131,7 @@ export function PainelGerencial({ locationRevision = 0, propriedadeId, onPeriodo
       </div></section><section className="ger-secao" aria-labelledby="ger-posicao"><div className="ger-secao-titulo"><h2 id="ger-posicao">Posição atual da fazenda</h2></div><div className="ger-grade ger-grade-posicao">
         <BlocoPainel titulo={`Estoque atual em ${dados.estoque.estado === "DISPONIVEL" ? dataBR(dados.estoque.dados.data) : "data de referência"}`} bloco={dados.estoque} className="ger-estoque">{e => <>
           <p className="ger-valor">{dinheiro(e.valorConhecido)}</p>
+          {e.itens.some(i => i.propriedadeId === null) && <p className="ger-muted">Saldo compartilhado da fazenda</p>}
           <p>{contagem(new Set(e.itens.map(i => i.produtoId)).size,"produto","produtos")} · {e.gruposPendentes ? `${contagem(e.gruposPendentes,"grupo","grupos")} com valor pendente` : "sem valor pendente neste recorte"}.</p>
           {e.situacao === "PARCIAL" && <p className="ger-aviso">Valor parcial: há grupos com valor pendente.</p>}
           {e.situacao === "DESCONHECIDO" && <p className="ger-aviso">Valor não apurado: os grupos em estoque não têm valor conhecido.</p>}

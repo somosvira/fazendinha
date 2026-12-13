@@ -14,10 +14,10 @@
 .busca-animais .busca-animais-mais{min-height:44px;height:44px;border-color:var(--filter-border,var(--border));background:var(--filter-bg,var(--accent));color:var(--primary);font-size:14px}
 
 .busca-animais-resultados{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:var(--muted-foreground) transparent}
-.busca-animais-resultados table{width:100%;min-width:1000px;border-collapse:collapse;font-size:14px;line-height:1.4;white-space:nowrap}
-.busca-animais-resultados :is(th,td){padding:14px 16px;border:0;border-bottom:1px solid var(--border);text-align:left}
-.busca-animais-resultados :is(th,td):first-child{padding-left:24px}
-.busca-animais-resultados th{position:sticky;top:0;z-index:1;background:var(--fin-table-header);color:var(--fin-table-heading);font-weight:600;font-size:14px}
+.busca-animais-resultados table:not(.fin-tabela){width:100%;min-width:1000px;border-collapse:collapse;font-size:14px;line-height:1.4;white-space:nowrap}
+.busca-animais-resultados table:not(.fin-tabela) :is(th,td){padding:14px 16px;border:0;border-bottom:1px solid var(--border);text-align:left}
+.busca-animais-resultados table:not(.fin-tabela) :is(th,td):first-child{padding-left:24px}
+.busca-animais-resultados table:not(.fin-tabela) th{position:sticky;top:0;z-index:1;background:var(--fin-table-header);color:var(--fin-table-heading);font-weight:600;font-size:14px}
 .busca-animais-resultados tbody tr{cursor:pointer}
 .busca-animais-resultados tbody tr:nth-child(even){background:var(--muted)}
 .busca-animais-resultados tbody tr:is(:hover,[data-selecionado]){background:var(--fin-table-hover,#edf5f3)}
@@ -84,3 +84,9 @@
 .busca-animal-historico li time{grid-column:2;grid-row:1/3;align-self:center;color:var(--muted-foreground);font-size:14px;font-variant-numeric:tabular-nums}
 .busca-animal-historico p{margin:0;font-size:14px;color:var(--muted-foreground)}
 @media(max-width:700px){.busca-animal-historico{grid-template-columns:1fr}}
+/* Linha destacada pelo teclado na tabela padrão e na lista do celular. */
+.busca-animais-resultados .fin-tabela tr.busca-animais-selecionada{background:color-mix(in srgb,var(--primary) 12%,var(--card))}
+.busca-animais-resultados .fin-tabela tr.busca-animais-selecionada>td:first-child{box-shadow:inset 3px 0 0 var(--primary)}
+.busca-animais-resultados .fin-lista-movel-item.busca-animais-selecionada{box-shadow:inset 3px 0 0 var(--primary)}
+.busca-animais-identidade button{padding:0;border:0;background:transparent;color:var(--primary);font:inherit;font-weight:650;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.busca-animais-identidade small{display:block;margin-top:3px;color:var(--muted-foreground);font-size:14px}

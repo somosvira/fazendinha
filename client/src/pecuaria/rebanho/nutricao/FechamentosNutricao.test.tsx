@@ -20,10 +20,10 @@ describe("fechamentos gerais", () => {
   });
   it("consulta todos os lotes, pagina e aplica situação na consulta", async () => {
     render(<FechamentosNutricao />);
-    await screen.findByText(/Página 1 · 51 fechamentos/);
+    await screen.findByText(/1–25 de 51 fechamentos/);
     expect(api.listarFechamentos).toHaveBeenCalledWith(undefined, 1, undefined);
-    fireEvent.click(screen.getByRole("button", { name: "Mais fechamentos" }));
-    await screen.findByText(/Página 2 · 51 fechamentos/);
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByText(/26–50 de 51 fechamentos/);
     expect(api.listarFechamentos).toHaveBeenLastCalledWith(undefined, 2, undefined);
     expect(new URLSearchParams(window.location.search).get("paginaFechamentos")).toBe("2");
     await abrirFiltrosConsulta();
@@ -34,13 +34,13 @@ describe("fechamentos gerais", () => {
   it("restaura lote, situação e página por deep link", async () => {
     window.history.replaceState(null, "", "/pecuaria/nutricao?visualFechamentos=tabela&aba=fechamentos&filtroLoteId=lote&statusFechamento=CONFIRMADO&paginaFechamentos=2");
     render(<FechamentosNutricao />);
-    await screen.findByText(/Página 2 · 51 fechamentos/);
+    await screen.findByText(/26–50 de 51 fechamentos/);
     expect(api.listarFechamentos).toHaveBeenCalledWith("lote", 2, "CONFIRMADO");
   });
   it("navega no calendário sem mudar o período, a página ou o formato da lista", async () => {
     window.history.replaceState(null, "", "/pecuaria/nutricao?aba=fechamentos&visualFechamentos=tabela&fechamentosDe=2026-10-10&fechamentosAte=2026-10-20&paginaFechamentos=2");
     render(<FechamentosNutricao />);
-    await screen.findByText(/Página 2 · 51 fechamentos/);
+    await screen.findByText(/26–50 de 51 fechamentos/);
     const calendario = await screen.findByRole("region", { name: "Calendário dos fechamentos" });
     fireEvent.click(within(calendario).getByRole("button", { name: "Próximo mês" }));
 
@@ -51,7 +51,7 @@ describe("fechamentos gerais", () => {
     expect(params.get("fechamentosAte")).toBe("2026-10-20");
     expect(params.get("paginaFechamentos")).toBe("2");
     expect(params.get("visualFechamentos")).toBe("tabela");
-    expect(screen.getByText(/Página 2 · 51 fechamentos/)).toBeTruthy();
+    expect(screen.getByText(/26–50 de 51 fechamentos/)).toBeTruthy();
   });
 
   it("fixa o lote no seu detalhe e oferece recuperação de falha", async () => {
@@ -62,7 +62,7 @@ describe("fechamentos gerais", () => {
     expect(screen.getByRole("link", { name: "Ver fechamentos de todos os lotes" }).getAttribute("href")).toBe("/pecuaria/nutricao?aba=fechamentos");
     vi.mocked(api.listarFechamentos).mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
-    await screen.findByText(/Página 1 · 51 fechamentos/);
+    await screen.findByText(/1–25 de 51 fechamentos/);
     expect(api.listarFechamentos).toHaveBeenCalledWith("lote", 1, undefined);
   });
 });

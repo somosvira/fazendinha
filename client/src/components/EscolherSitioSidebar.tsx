@@ -1,55 +1,38 @@
 import "./escolher-sitio-sidebar.css";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { MapPin } from "lucide-react";
+import { House, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { usePropriedadesConhecidas } from "../api/propriedadesConhecidas";
 import { listarPropriedades, type PropriedadeDTO } from "../api/propriedades";
-import { getPropriedadeAtiva } from "../propriedadeScope";
+import { getPropriedadeAtiva, pedirTrocaSitio } from "../propriedadeScope";
 import { ErrorBox, Empty } from "../financeiro/financeiro-ui";
 import { EsqueletoCampo } from "./Esqueleto";
 
-const SELETOR_SIDEBAR = '[aria-label="Propriedade / sítio ativo"]';
-
-const MENU_CELULAR = 'button[aria-label="Abrir menu"]';
+const SELETOR_SITIO = "button.app-header-escopo";
 const visivel = (el: HTMLElement | null | undefined): el is HTMLElement => !!el && el.getClientRects().length > 0;
-// Há um seletor na sidebar do desktop e outro no menu do celular: vale o que está à vista.
-const seletorVisivel = () => [...document.querySelectorAll<HTMLElement>(SELETOR_SIDEBAR)].find(el => visivel(el));
 
-/** Abre o seletor de sítio da sidebar (Radix abre no pointerdown). */
-function abrirGatilho(gatilho: HTMLElement) {
+/** Abre o seletor de sítio do topo (Radix abre no pointerdown). */
+function abrirSeletorDeSitio() {
+  const gatilho = [...document.querySelectorAll<HTMLElement>(SELETOR_SITIO)].find(el => visivel(el));
+  if (!gatilho) return;
   gatilho.focus();
   gatilho.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, pointerType: "mouse" }));
 }
 
-/**
- * No desktop o seletor está à vista; no celular a sidebar fica no menu ☰:
- * abre o menu e, quando o seletor aparecer, abre o seletor.
- */
-function abrirSeletorDaSidebar() {
-  const gatilho = seletorVisivel();
-  if (gatilho) { abrirGatilho(gatilho); return; }
-  const menu = document.querySelector<HTMLElement>(MENU_CELULAR);
-  if (!visivel(menu)) return;
-  menu.click();
-  // O menu desliza da esquerda: só abre o seletor quando ele parou dentro da tela,
-  // senão o clique cai durante a animação e o Radix fecha o seletor na hora.
-  let tentativas = 0, ultimoX = Number.NaN;
-  const esperar = () => {
-    const noMenu = seletorVisivel();
-    const x = noMenu ? noMenu.getBoundingClientRect().left : Number.NaN;
-    if (noMenu && x >= 0 && x === ultimoX) { abrirGatilho(noMenu); return; }
-    ultimoX = x;
-    if (++tentativas < 90) requestAnimationFrame(esperar);
-  };
-  requestAnimationFrame(esperar);
-}
-
-/** Aviso padrão quando a área exige um sítio e a sidebar está em Consolidado. */
-export function AvisoEscolherSitio() {
+/** Aviso padrão quando a área exige um sítio e a visão está em Todos os sítios.
+ *  A escolha acontece aqui mesmo (um botão por sítio); com muitos sítios, abre o seletor. */
+export function AvisoEscolherSitio({ sitios }: { sitios?: PropriedadeDTO[] } = {}) {
+  const conhecidos = usePropriedadesConhecidas();
+  const ativos = (sitios ?? conhecidos).filter(p => p.ativo !== false);
   return <section className="escolher-sitio-sidebar" aria-label="Escolha do sítio">
     <span className="escolher-sitio-simbolo"><MapPin size={24} aria-hidden /></span>
-    <h2>Escolha um sítio na barra lateral</h2>
+    <h2>Escolha um sítio</h2>
     <p>Esta área mostra um sítio por vez.</p>
-    <Button variant="outline" onClick={abrirSeletorDaSidebar}>Escolher sítio</Button>
+    {ativos.length >= 2 && ativos.length <= 6
+      ? <div className="escolher-sitio-opcoes" role="group" aria-label="Sítios">
+        {ativos.map(p => <Button key={p.id} variant="outline" onClick={() => pedirTrocaSitio(p.id)}><House size={16} aria-hidden />{p.nome}</Button>)}
+      </div>
+      : <Button variant="outline" onClick={abrirSeletorDeSitio}>Escolher sítio</Button>}
   </section>;
 }
 
@@ -86,7 +69,7 @@ export function ExigeSitioDoShell({ onSelecionar, consolidado }: { onSelecionar?
   useEffect(() => { if (unico) onSelecionar?.(unico.id); }, [unico, onSelecionar]);
   if (sitios === null || unico) return <EstadoSitios erro={erro} tentarNovamente={tentarNovamente} />;
   if (!sitios.length) return <Empty>Nenhum sítio ativo disponível para esta conta.</Empty>;
-  return consolidado ? <>{consolidado}</> : <AvisoEscolherSitio />;
+  return consolidado ? <>{consolidado}</> : <AvisoEscolherSitio sitios={sitios} />;
 }
 
 /**
@@ -105,6 +88,6 @@ export function ConsultaDoSitio({ children, cabecalho, cabecalhoAviso, consolida
     {sitios === null ? <EstadoSitios erro={erro} tentarNovamente={tentarNovamente} />
       : unico ? <div key={unico.id}>{children(unico.id)}</div>
       : !sitios.length ? <Empty>Nenhum sítio disponível para consulta.</Empty>
-      : consolidado ?? <>{cabecalhoAviso}<AvisoEscolherSitio /></>}
+      : consolidado ?? <>{cabecalhoAviso}<AvisoEscolherSitio sitios={sitios} /></>}
   </div>;
 }

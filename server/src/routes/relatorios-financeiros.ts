@@ -55,22 +55,22 @@ export const relatoriosFinanceirosRouter = new Hono()
     try {
       // O dono sintético da ponte de acesso não guarda rascunho, mas vê a central.
       const { id } = autor(c);
-      return c.json(id ? await relatorios.obterRascunho(await resolverEscopoEscrita(c), id) : null);
+      return c.json(id ? await relatorios.obterRascunho(await resolverEscopoEscrita(c, undefined, "PREFERIR_ATIVO"), id) : null);
     } catch (e) { return falha(c, e); }
   })
   .put("/financeiro/relatorios/rascunho", aba, exportar, validar("json", z.object({ configuracao: rascunhoRelatorioFinanceiroSchema, versao: z.number().int().positive().optional() })), async (c) => {
     try {
       const { configuracao, versao } = c.req.valid("json");
-      return c.json(await relatorios.salvarRascunho(await resolverEscopoEscrita(c), exigirUsuarioId(c), configuracao, versao));
+      return c.json(await relatorios.salvarRascunho(await resolverEscopoEscrita(c, undefined, "PREFERIR_ATIVO"), exigirUsuarioId(c), configuracao, versao));
     } catch (e) { return falha(c, e); }
   })
   .delete("/financeiro/relatorios/rascunho", aba, exportar, async (c) => {
-    try { await relatorios.descartarRascunho(await resolverEscopoEscrita(c), exigirUsuarioId(c)); return c.body(null, 204); } catch (e) { return falha(c, e); }
+    try { await relatorios.descartarRascunho(await resolverEscopoEscrita(c, undefined, "PREFERIR_ATIVO"), exigirUsuarioId(c)); return c.body(null, 204); } catch (e) { return falha(c, e); }
   })
   .post("/financeiro/relatorios", aba, exportar, validar("json", gerarRelatorioSchema), async (c) => {
     try {
       const { configuracao, versaoRascunho } = c.req.valid("json");
-      return c.json(await relatorios.gerarRelatorio(await resolverEscopoEscrita(c), autor(c), configuracao, versaoRascunho), 201);
+      return c.json(await relatorios.gerarRelatorio(await resolverEscopoEscrita(c, undefined, "PREFERIR_ATIVO"), autor(c), configuracao, versaoRascunho), 201);
     } catch (e) { return falha(c, e); }
   })
   .get("/financeiro/relatorios/:id", aba, async (c) => {

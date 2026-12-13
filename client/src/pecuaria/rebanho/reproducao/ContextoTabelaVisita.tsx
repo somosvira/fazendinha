@@ -1,5 +1,6 @@
 import { rotuloLactacao } from "../lib/lactacao";
 import type { ReactNode } from "react";
+import type { ColunaTabela } from "@/financeiro/financeiro-ui";
 
 /** Campos opcionais presentes nas prévias do planner e em snapshots de visita. */
 export type ContextoTabelaVisitaProps = {
@@ -118,4 +119,30 @@ export function ContextoInlineVisita({ contexto: c, dataReferencia }: { contexto
     <div><dt>Partos</dt><dd>{conhecido(c.partos)}</dd></div>
     <div><dt>RP</dt><dd>{rp(c)}</dd></div>
   </dl>;
+}
+
+type OrdemContexto = "BRINCO" | "DEL" | "DIAS_TENTATIVA";
+/** As mesmas nove colunas de contexto, para a tabela padrão (`TabelaFinanceira`). */
+export function colunasContextoVisita<T>(ler: (item: T) => ContextoTabelaVisitaProps, { dataReferencia, compacto = false, onOrdenar, ordem, desc, animalPrincipal = true }: {
+  dataReferencia?: string | ((item: T) => string | undefined); compacto?: boolean;
+  onOrdenar?: (campo: OrdemContexto) => void; ordem?: string; desc?: boolean; animalPrincipal?: boolean;
+} = {}): ColunaTabela<T>[] {
+  const ref = (item: T) => typeof dataReferencia === "function" ? dataReferencia(item) : dataReferencia;
+  const cabecalho = (titulo: string, campo: OrdemContexto) => onOrdenar ? <button type="button" className="visita-ordenar h-auto" onClick={() => onOrdenar(campo)} aria-label={`Ordenar por ${titulo}`}>{titulo}{ordem === campo ? desc ? " ↓" : " ↑" : ""}</button> : undefined;
+  const dias = (item: T) => { const c = ler(item); return c.diasTentativa ?? diasEntreDatas(ref(item), c.tentativa?.data); };
+  return [
+    { chave: "animal", titulo: "Animal", cabecalho: cabecalho("Animal", "BRINCO"), principal: animalPrincipal, larguraMinima: 160, celula: item => { const c = ler(item); const nome = [conhecido(c.brinco), c.nome].filter(Boolean).join(" · ") || "—"; return compacto ? <span className="contexto-visita-animal" title={nome}><strong>{conhecido(c.brinco)}</strong>{c.nome && <span>{c.nome}</span>}</span> : <span title={nome}>{nome}</span>; } },
+    { chave: "lote", titulo: "Lote", larguraMinima: 120, resumo: true, celula: item => { const c = ler(item); return <span className="contexto-visita-lote" title={c.lote?.nome ?? undefined}>{conhecido(c.lote?.nome)}</span>; } },
+    { chave: "categoria", titulo: "Categoria", larguraMinima: 110, resumo: true, celula: item => conhecido(ler(item).categoria?.nome) },
+    { chave: "situacao", titulo: "Situação", larguraMinima: 120, noTitulo: compacto, celula: item => { const c = ler(item); return compacto ? <span className={`visita-badge ${c.situacao === "GESTANTE" ? "verde" : c.situacao === "VAZIA" ? "" : "azul"}`}>{situacao(c)}</span> : situacao(c); } },
+    { chave: "del", titulo: "DEL", cabecalho: cabecalho("DEL", "DEL"), alinhamento: "direita", valor: false, larguraMinima: 72, celula: item => delPreservado(ler(item)) },
+    { chave: "tentativas", titulo: "Tentativas", alinhamento: "direita", valor: false, larguraMinima: 90, celula: item => conhecido(ler(item).tentativasCiclo) },
+    { chave: "diasTentativa", titulo: "Dias desde tentativa", cabecalho: cabecalho("Dias desde tentativa", "DIAS_TENTATIVA"), alinhamento: "direita", valor: false, larguraMinima: 110, celula: item => {
+      const c = ler(item); const d = dias(item); const tipo = tipoTentativa(c.tentativa?.tipo);
+      const detalhe = c.diasTentativa != null ? "Intervalo preservado" : d != null ? "Calculado entre datas preservadas" : "Sem intervalo informado";
+      return <span title={detalhe} aria-label={`${tipo ? `Dias desde ${tipo}` : "Dias desde tentativa"}: ${conhecido(d)}${tipo ? ` (${tipo})` : ""}`}>{conhecido(d)}</span>;
+    } },
+    { chave: "partos", titulo: "Partos", alinhamento: "direita", valor: false, larguraMinima: 72, celula: item => conhecido(ler(item).partos) },
+    { chave: "rp", titulo: "RP", larguraMinima: 90, celula: item => { const c = ler(item); return <span title={rp(c)}>{compacto && c.retencaoPlacenta == null ? "—" : rp(c)}</span>; } },
+  ];
 }

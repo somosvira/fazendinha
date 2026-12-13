@@ -1,13 +1,16 @@
-.produto-carencia-linha {
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) 180px;
-  align-items: end;
-  gap: 12px;
-  min-width: 0;
+.produto-segmentos > button {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 2.5rem;
+  padding-block: 0.25rem;
+  white-space: normal;
 }
-.produto-carencia-destino { display: flex; align-items: center; min-height: 40px; }
-.produto-carencia-linha > [role="alert"] { grid-column: 2 / -1; }
-@media (max-width: 639px) {
-  .produto-carencia-linha { grid-template-columns: 1fr; gap: 4px; }
-  .produto-carencia-linha > [role="alert"] { grid-column: 1; }
+
+.produto-segmentos > button[data-state="on"] {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.produto-segmentos[aria-invalid="true"] > button {
+  border-color: var(--destructive);
 }

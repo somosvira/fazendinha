@@ -14,6 +14,7 @@ import * as dietas from "../../services/pecuaria/nutricao/dietas.js";
 import { listarReferenciasDisponiveis, revisarReferenciaLeite } from "../../services/pecuaria/leite/referencias.js";
 import * as consumo from "../../services/pecuaria/nutricao/consumo.js";
 import { consultarCustoMedio } from "../../services/pecuaria/nutricao/custo-medio.js";
+import { consultarEstoqueLeiteNutricao } from "../../services/pecuaria/leite/estoque-nutricao.js";
 import { consultarResumo } from "../../services/pecuaria/nutricao/resumo.js";
 import { consultaFechamentosSchema, listaNutricaoSchema, paginaNutricaoSchema } from "../../services/pecuaria/nutricao/schemas.js";
 
@@ -41,6 +42,10 @@ export const nutricaoRouter = new Hono()
   })
   .get("/resumo", validarQuery(z.object({ loteId: uuid.optional() })), async c => {
     try { return c.json(await consultarResumo(c.req.valid("query").loteId, await resolverEscopoLeitura(c), verValores(c), verReferencias(c))); }
+    catch (e) { return falha(c, e); }
+  })
+  .get("/estoque-leite", async c => {
+    try { return c.json(await consultarEstoqueLeiteNutricao(await resolverEscopoLeitura(c), verValores(c))); }
     catch (e) { return falha(c, e); }
   })
   .get("/consumo/leite/:id/referencias", async c => {

@@ -5,6 +5,8 @@ import "./operacao-detalhe.css";
 import { ROTULO_UNIDADE_PRECO } from "./lib/compra-animais";
 import { PageHeader, TabelaFinanceira } from "./financeiro-ui";
 import { podeVerValoresFinanceiros } from "./permissoes";
+import { modoAppAtivo } from "../lib/modoApp";
+import { useFocoDaUrl } from "../lib/focoDaUrl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, ArrowUpDown, ChevronRight, CalendarDays, Tag, Building2, Layers, CircleAlert, Download, FilePenLine, FileText, LoaderCircle, Package, Paperclip, Stethoscope } from "lucide-react";
 import { anexarDocumentoOperacao, estornarOperacao, estornarTransacao, obterOperacao, type ConfiguracoesFinanceiras, type CoberturaModosFinanceiros, type DocumentoFinanceiro, type ItemOperacao, type Compromisso, type Operacao, type TransacaoOperacao, type TransferenciaOperacao, type PontaTransferencia } from "./novo-api";
@@ -19,6 +21,8 @@ import { deCentavos, paraCentavos } from "./lib/parcelas";
 import { HistoricoLiquidacoes, LinkConta } from "./HistoricoLiquidacoes";
 import { codigoOperacao, podeAcessarArea } from "../estoque/navegacao";
 import { VinculosPecuaria } from "./VinculosPecuaria";
+import { descreverConversaoEmbalagem, embalagemDoSnapshot, rotuloEmbalagem, UNIDADE_EMBALAGEM } from "../estoque/embalagem";
+import { rotuloUnidade } from "../lib/unidades";
 import { MovimentoEstoqueModal } from "../estoque/MovimentoEstoqueModal";
 import { navegarPara } from "../router";
 import { getPropriedadeAtiva } from "../propriedadeScope";
@@ -116,6 +120,8 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
   const podeLancar = permiteLancar && podeVerValores;
   const valorVisivel = (valor: Parameters<typeof brl>[0]) => brl(podeVerValores ? valor : null);
   const [registro, setOperacao] = useState<Operacao | null>(null);
+  // Aviso do celular: `?foco=` destaca a operação, a parcela ou a transação.
+  useFocoDaUrl(!!registro);
   const privacidade = usePrivacidadeFinanceira();
   const revisaoAtual = revisaoFinanceira(privacidade);
   const revisaoEscopo = useRef(0);
@@ -274,10 +280,10 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
         {operacao.corrigeOperacao && <Button variant="ghost" onClick={() => onAbrir(operacao.corrigeOperacao!.id)} className="mt-2 h-auto whitespace-normal p-0 text-xs font-semibold text-primary">Correção da {codigoOperacao(operacao.corrigeOperacao.numero)}</Button>}
         {operacao.correcoes?.map(correcao => <Button variant="ghost" key={correcao.id} onClick={() => onAbrir(correcao.id)} className="mt-2 h-auto whitespace-normal p-0 block text-xs font-semibold text-primary">Corrigida pela {codigoOperacao(correcao.numero)}</Button>)}
       </PageHeader>
-      <div className="fin-ficha-resumo">
+      <div className="fin-ficha-resumo" data-ancora="operacao">
         <dl className="fin-ficha-metadados">
           <div><dt>Tipo de operação</dt><dd><Package size={18} aria-hidden />{TIPO_OPERACAO[operacao.tipo]}</dd></div>
-          <div><dt>Parceiro</dt><dd><Building2 size={18} aria-hidden />{operacao.parceiro ? <a href={`/financeiro/configuracoes?${new URLSearchParams({ aba: "parceiros", parceiro: operacao.parceiro.id })}`}>{operacao.parceiro.nome}</a> : "Sem parceiro"}</dd></div>
+          <div><dt>Parceiro</dt><dd><Building2 size={18} aria-hidden />{operacao.parceiro ? modoAppAtivo() ? operacao.parceiro.nome : <a href={`/financeiro/configuracoes?${new URLSearchParams({ aba: "parceiros", parceiro: operacao.parceiro.id })}`}>{operacao.parceiro.nome}</a> : "Sem parceiro"}</dd></div>
           {precoCombinado && <div><dt>Preço combinado</dt><dd><Tag size={18} aria-hidden />{precoCombinado}</dd></div>}
           {operacao.centroCusto?.nome && <div><dt>{algumItemComCentroProprio ? "Centro padrão" : "Centro de custo"}</dt><dd><Layers size={18} aria-hidden />{operacao.centroCusto.nome}</dd></div>}
           <div><dt>Categoria</dt><dd><Tag size={18} aria-hidden />{operacao.categoriaNome ?? (() => { const doItens = [...new Set(operacao.itens.map(i => i.categoriaNome).filter(Boolean))]; return doItens.length === 1 ? doItens[0] : doItens.length > 1 ? `${doItens.length} categorias nos itens` : "Sem categoria"; })()}</dd></div>
@@ -296,13 +302,13 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
           {perda.lotes.length ? <ul className="space-y-2">{perda.lotes.map((lote, indice) => <li key={`${lote.id}-${indice}`} className="text-xs text-ink-3">Lote do produto: {lote.nome || lote.codigo} · {Number(lote.quantidade).toLocaleString("pt-BR")} {perda.unidade} · {lote.validade ? `Validade ${dataBR(lote.validade)}` : "Validade não informada"}</li>)}</ul> : <p className="text-xs text-ink-3">Sem lotes do produto vinculados.</p>}
         </div>) : operacao.itens.length ? <>
           <TabelaFinanceira icone={ICONES_TABELA.produto} rotulo="Itens da operação" itens={operacao.itens} chaveDe={item => item.id} podeAbrir={item => !!destinoItem(item)} onAbrir={item => { const destino = destinoItem(item); if (destino) navegarPara(destino); }} rodape={{ produto: "Total dos itens", total: valorVisivel(operacao.itens.every(item => item.valorTotal != null) ? deCentavos(operacao.itens.reduce((total, item) => total + (paraCentavos(item.valorTotal) ?? 0), 0)) : null) }} colunas={[
-            { chave: "produto", titulo: operacao.tipo === "COMPRA_ANIMAIS" || operacao.itens.some((item) => item.animalId) ? "Item" : "Produto", principal: true, larguraMinima: 180, larguraFlexivel: true, celula: item => <div><strong>{item.produtoId ? <a className="fin-ficha-item-link" href={`/estoque/produtos/${item.produtoId}`} onClick={evento => { evento.stopPropagation(); if (evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.button !== 0) return; evento.preventDefault(); navegarPara(`/estoque/produtos/${item.produtoId}`); }}>{item.descricao}</a> : item.animalId && podeAcessarArea("pecuaria") ? <a className="fin-ficha-item-link" href={linkFichaAnimal(item.animalId)} onClick={evento => { evento.stopPropagation(); if (evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.button !== 0) return; evento.preventDefault(); navegarPara(linkFichaAnimal(item.animalId!)); }}>{item.descricao}</a> : item.descricao}</strong><p className="fin-ficha-item-categoria">{item.categoriaNome ?? "Sem categoria"} · {item.centroCustoNome ?? operacao.centroCusto?.nome ?? "Sem centro"}{rateioLote && item.animalId ? " · valor rateado do lote" : ""}</p></div> },
+            { chave: "produto", titulo: operacao.tipo === "COMPRA_ANIMAIS" || operacao.itens.some((item) => item.animalId) ? "Item" : "Produto", principal: true, larguraMinima: 180, larguraFlexivel: true, celula: item => <div><strong>{item.produtoId ? <a className="fin-ficha-item-link" href={`/estoque/produtos/${item.produtoId}`} onClick={evento => { evento.stopPropagation(); if (evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.button !== 0) return; evento.preventDefault(); navegarPara(`/estoque/produtos/${item.produtoId}`); }}>{item.descricao}</a> : item.animalId && podeAcessarArea("pecuaria") ? <a className="fin-ficha-item-link" href={linkFichaAnimal(item.animalId)} onClick={evento => { evento.stopPropagation(); if (evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.button !== 0) return; evento.preventDefault(); navegarPara(linkFichaAnimal(item.animalId!)); }}>{item.descricao}</a> : item.descricao}</strong><p className="fin-ficha-item-categoria">{item.categoriaNome ?? "Sem categoria"} · {item.centroCustoNome ?? operacao.centroCusto?.nome ?? "Sem centro"}{rateioLote && item.animalId ? " · valor rateado do lote" : ""}</p>{item.embalagemSnapshot && <p className="mt-1 text-xs tabular-nums text-ink-3">{descreverConversaoEmbalagem(item.quantidade, embalagemDoSnapshot(item.embalagemSnapshot), Number(item.embalagemSnapshot.quantidadeEstoque))}</p>}</div> },
             ...(operacao.itens.some((item) => item.animal?.situacao) ? [{ chave: "situacao", titulo: "Situação do animal", larguraMinima: 190, celula: (item: ItemOperacao) => { const situacao = situacaoDoAnimal(item, operacao.id); if (!situacao) return null; return situacao.estado === "DEVOLVIDO" && situacao.devolucao.id !== operacao.id ? <Button variant="ghost" onClick={() => onAbrir(situacao.devolucao.id)} className="h-auto whitespace-normal p-0 text-xs font-semibold text-primary underline">{situacao.rotulo}</Button> : <span className="text-xs">{situacao.rotulo}</span>; } }] : []),
             // Mínimos enxutos: ao lado de Compromissos a caixa tem ~500px e a tabela deve caber sem rolagem.
             // Animal por cabeça: "1 cab" e valor unitário repetem o total; a linha mostra um único valor.
             ...(soAnimaisPorCabeca ? [] : [
-              { chave: "quantidade", titulo: "Quantidade", alinhamento: "direita" as const, larguraMinima: 96, celula: (item: ItemOperacao) => animalPorCabeca(item) ? "" : `${Number(item.quantidade).toLocaleString("pt-BR")} ${item.unidade}` },
-              { chave: "unitario", titulo: "Valor unitário", alinhamento: "direita" as const, larguraMinima: 112, celula: (item: ItemOperacao) => animalPorCabeca(item) ? "" : valorVisivel(item.valorUnitario) },
+              { chave: "quantidade", titulo: "Quantidade", alinhamento: "direita" as const, larguraMinima: 96, celula: (item: ItemOperacao) => animalPorCabeca(item) ? "" : `${Number(item.quantidade).toLocaleString("pt-BR")} ${item.unidade === UNIDADE_EMBALAGEM ? rotuloEmbalagem(item.embalagemSnapshot ? embalagemDoSnapshot(item.embalagemSnapshot) : undefined, Number(item.quantidade)) : item.unidade}` },
+              { chave: "unitario", titulo: "Valor unitário", alinhamento: "direita" as const, larguraMinima: 112, celula: (item: ItemOperacao) => animalPorCabeca(item) ? "" : <>{valorVisivel(item.valorUnitario)}{podeVerValores && item.valorUnitario != null && item.embalagemSnapshot && <span className="block text-xs text-ink-3">por {rotuloEmbalagem(embalagemDoSnapshot(item.embalagemSnapshot), 1)}</span>}</> },
             ]),
             { chave: "total", titulo: soAnimaisPorCabeca ? "Valor do animal" : "Total", alinhamento: "direita", larguraMinima: 104, celula: item => <strong>{valorVisivel(item.valorTotal)}</strong> },
           ]} />
@@ -317,7 +323,7 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
             : gastouSemConta ? numero : parcial || cancelado ? "Valor da parcela" : receber ? "A receber" : "A pagar";
           const restante = compromisso.saldoExigivel ?? (cancelado ? null : compromisso.saldoPendente);
           const valor = gastouSemConta || parcial || cancelado ? compromisso.valorOriginal : compromisso.saldoExigivel;
-          return <button type="button" key={compromisso.id} className="fin-ficha-parcela" data-situacao={compromisso.status} data-tipo={compromisso.tipo} onClick={() => setCompromissoAberto(compromisso)}>
+          return <button type="button" key={compromisso.id} data-ancora={`compromisso-${compromisso.id}`} className="fin-ficha-parcela" data-situacao={compromisso.status} data-tipo={compromisso.tipo} onClick={() => setCompromissoAberto(compromisso)}>
             <span className="fin-ficha-parcela-resumo">
               <span><span className="fin-ficha-parcela-tipo">{titulo}</span><strong className="fin-ficha-parcela-valor">{valorVisivel(valor)}</strong></span>
               <StatusDetalhe status={compromisso.status} rotulo={gastouSemConta && compromisso.status === "LIQUIDADO" ? receber ? "Recebida" : "Paga" : undefined} />
@@ -336,12 +342,15 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
       {!transferencia && operacao.movimentosEstoque.length > 0 && <section id="estoque-operacao" tabIndex={-1} className="fin-operacao-secao fin-ficha-estoque"><h2 className="flex items-center gap-3 text-base font-semibold"><span className="fin-section-icon"><Package aria-hidden /></span>Movimentos de estoque<span className="fin-ficha-contagem" aria-hidden>{operacao.movimentosEstoque.length}</span></h2>
         <div className="fin-ficha-movimentos">{operacao.movimentosEstoque.map(m => {
           const item = operacao.itens.find(i => i.produtoId === m.produtoId);
-          return <button type="button" key={m.id} onClick={() => setMovimentoAberto({ id: m.id, unidade: item?.unidade })} className="fin-ficha-movimento text-left"><Package size={22} aria-hidden /><span className="fin-ficha-movimento-produto"><strong>{m.tipo === "ENTRADA" ? "Entrada" : m.tipo === "SAIDA" ? "Saída" : "Ajuste"} #{m.seq}</strong><span>{Number(m.quantidade).toLocaleString("pt-BR")}{item ? ` ${item.unidade} · ${item.descricao}` : ""}</span></span><Badge variant="secondary" data-fin-tom={m.status === "CONFIRMADO" ? "entrada" : "neutro"} className="fin-selo">{m.status === "CONFIRMADO" ? "Confirmado" : m.status === "REVERTIDO" ? "Revertido" : m.status}</Badge><span className="fin-ficha-movimento-acao">Ver movimento<ArrowRight size={16} aria-hidden /></span></button>;
+          const unidadeEstoque = item?.embalagemSnapshot?.unidadeEstoque ?? m.produto?.unidade;
+          const unidade = unidadeEstoque ? rotuloUnidade(unidadeEstoque) : item?.unidade === UNIDADE_EMBALAGEM ? undefined : item?.unidade;
+          const produto = item?.descricao ?? m.produto?.nome;
+          return <button type="button" key={m.id} onClick={() => setMovimentoAberto({ id: m.id, unidade })} className="fin-ficha-movimento text-left"><Package size={22} aria-hidden /><span className="fin-ficha-movimento-produto"><strong>{m.tipo === "ENTRADA" ? "Entrada" : m.tipo === "SAIDA" ? "Saída" : "Ajuste"} #{m.seq}</strong><span>{Number(m.quantidade).toLocaleString("pt-BR")}{unidade && ` ${unidade}`}{produto && ` · ${produto}`}</span></span><Badge variant="secondary" data-fin-tom={m.status === "CONFIRMADO" ? "entrada" : "neutro"} className="fin-selo">{m.status === "CONFIRMADO" ? "Confirmado" : m.status === "REVERTIDO" ? "Revertido" : m.status}</Badge><span className="fin-ficha-movimento-acao">Ver movimento<ArrowRight size={16} aria-hidden /></span></button>;
         })}</div>
       </section>}
 
       {operacao.transacoes.length > 0 && <section data-fin-tom="info" className="fin-operacao-secao min-w-0"><h2 className="flex items-center gap-3 text-base font-semibold text-ink"><span className="fin-section-icon"><ArrowUpDown aria-hidden /></span>Histórico financeiro<span className="fin-ficha-contagem" aria-hidden>{operacao.transacoes.length}</span></h2>
-        <TabelaFinanceira rotulo="Transações da operação" itens={operacao.transacoes} chaveDe={t => t.id} compacta colunas={[
+        <TabelaFinanceira rotulo="Transações da operação" itens={operacao.transacoes} chaveDe={t => t.id} ancoraDe={t => `transacao-${t.id}`} compacta colunas={[
           { chave: "transacao", titulo: "Transação", principal: true, larguraMinima: 150, celula: t => <strong>{t.tipo === "PAGAMENTO" ? "Pagamento" : t.tipo === "RECEBIMENTO" ? "Recebimento" : t.tipo === "REVERSAO" ? "Estorno" : TIPOS_TRANSACAO[t.tipo] ?? t.tipo} #{t.seq}</strong> },
           { chave: "data", titulo: "Data", larguraMinima: 110, celula: t => dataBR(t.data ?? operacao.data) },
           { chave: "forma", titulo: "Forma", larguraMinima: 120, celula: t => t.formaPagamento ? FORMAS_PAGAMENTO[t.formaPagamento] ?? t.formaPagamento : "—" },

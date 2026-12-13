@@ -11,10 +11,10 @@ import { listarCatalogo, listarCatalogoProdutos, obterReferenciaCatalogo, type I
 import { ICONES_TABELA } from "../components/iconesTabela";
 
 /** Dropdown buscável de fabricante, classificação técnica ou princípio ativo (cadastros do catálogo do sistema, só leitura). */
-export function SeletorCatalogoProduto({ tipo, rotulo, valor, onChange, somenteLeitura }: { tipo: TipoCatalogo; rotulo: string; valor: string; onChange: (id: string, item?: ItemCatalogo) => void; somenteLeitura?: boolean }) {
+export function SeletorCatalogoProduto({ tipo, rotulo, valor, onChange, somenteLeitura, erroCampo }: { tipo: TipoCatalogo; rotulo: string; valor: string; onChange: (id: string, item?: ItemCatalogo) => void; somenteLeitura?: boolean; erroCampo?: string }) {
   const buscar = useCallback(({ busca, selecionadoId }: { busca: string; selecionadoId?: string }) => listarCatalogo(tipo, { busca, pagina: 1, porPagina: 50, selecionadoId, ...(selecionadoId ? {} : { ativo: true }) }), [tipo]);
   if (somenteLeitura && !valor) return <p className="text-sm">{rotulo}: Não informado</p>;
-  return <SelectBuscavel<ItemCatalogo> rotulo={rotulo} valor={valor} onChange={onChange} buscar={buscar} somenteLeitura={somenteLeitura} />;
+  return <SelectBuscavel<ItemCatalogo> rotulo={rotulo} valor={valor} onChange={onChange} buscar={buscar} somenteLeitura={somenteLeitura} erroCampo={erroCampo} />;
 }
 
 export const rotuloUsoCatalogo = (i: Pick<ItemCatalogoProduto, 'usoSanitario' | 'usoNutricional' | 'usoGenetico'>) =>
@@ -37,6 +37,7 @@ const lerNaFazenda = (p: URLSearchParams): NaFazendaCatalogo | '' => { const v =
 export function CatalogoProdutos() {
   const [referenciaId, setReferenciaId] = useState(() => new URLSearchParams(location.search).get("referenciaCatalogo"));
   const [referencia, setReferencia] = useState<ItemCatalogoProduto | null>(null);
+  const [porPagina, setPorPagina] = useState(POR_PAGINA);
   const [busca, setBusca] = useState(() => new URLSearchParams(location.search).get('buscaCatalogo') ?? ''), [pagina, setPagina] = useState(1), [revisao, setRevisao] = useState(0);
   const [uso, setUso] = useState<UsoCatalogo | ''>(() => lerUso(new URLSearchParams(location.search)));
   const [naFazenda, setNaFazenda] = useState<NaFazendaCatalogo | ''>(() => lerNaFazenda(new URLSearchParams(location.search)));
@@ -90,9 +91,9 @@ export function CatalogoProdutos() {
   }
   useEffect(() => {
     let vivo = true; setCarregando(true); setErro(null);
-    const timer = setTimeout(() => { listarCatalogoProdutos({ busca, pagina, porPagina: POR_PAGINA, uso: uso || undefined, naFazenda: naFazenda || undefined }).then(d => { if (vivo) setDados(d); }).catch(e => { if (vivo) setErro(e.message); }).finally(() => { if (vivo) setCarregando(false); }); }, 200);
+    const timer = setTimeout(() => { listarCatalogoProdutos({ busca, pagina, porPagina, uso: uso || undefined, naFazenda: naFazenda || undefined }).then(d => { if (vivo) setDados(d); }).catch(e => { if (vivo) setErro(e.message); }).finally(() => { if (vivo) setCarregando(false); }); }, 200);
     return () => { vivo = false; clearTimeout(timer); };
-  }, [busca, uso, naFazenda, pagina, revisao]);
+  }, [busca, uso, naFazenda, pagina, porPagina, revisao]);
   const filtrado = !!busca || criterios.length > 0;
   return <section className="mt-6 grid gap-4" aria-label="Catálogo de produtos">
     <Panel>
@@ -106,7 +107,7 @@ export function CatalogoProdutos() {
       ><BuscaLista rotulo="Buscar por produto ou fabricante" placeholder="Buscar por produto ou fabricante" valor={busca} onChange={valor => { setBusca(valor); setPagina(1); }} /></BarraConsulta>
       <ErrorBox erro={erro} />{erro && <Button secondary onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button>}
       {carregando ? <p role="status" className="p-4 text-sm text-ink-3">Carregando catálogo…</p> : !erro && (dados?.itens.length
-        ? <TabelaFinanceira icone={ICONES_TABELA.produto} itens={dados.itens} chaveDe={i => i.id} rotulo="Catálogo de produtos" colunas={[
+        ? <TabelaFinanceira icone={ICONES_TABELA.produto} itens={dados.itens} chaveDe={i => i.id} onAbrir={abrirReferencia} podeAbrir={i => !!(i.orientacaoBula || i.conferenciaBula)} rotulo="Catálogo de produtos" colunas={[
             { chave: 'produto', titulo: 'Produto', principal: true, celula: i => i.orientacaoBula || i.conferenciaBula ? <button type="button" className="text-left text-primary underline underline-offset-2" onClick={() => abrirReferencia(i)} aria-label={`Consultar informações de ${i.nomeCompleto}`}>{i.nomeCompleto}</button> : i.nomeCompleto },
             { chave: 'fabricante', titulo: 'Fabricante', celula: i => i.fabricante?.nome ?? '—' },
             { chave: 'classificacao', titulo: 'Classificação', celula: i => i.classificacaoTecnica?.nome ?? '—' },
@@ -114,7 +115,7 @@ export function CatalogoProdutos() {
             { chave: 'fazenda', titulo: 'Na fazenda', celula: situacaoNaFazenda },
           ]} />
         : <Empty><strong>Nenhum produto encontrado</strong><p>{filtrado ? 'Altere a busca ou os filtros.' : 'O catálogo do sistema ainda não tem produtos.'}</p></Empty>)}
-      {dados && !carregando && !erro && <Paginacao rotulo="Catálogo de produtos" substantivo="produtos" idSelect="pagina-catalogo" pagina={pagina} totalPaginas={Math.max(1, Math.ceil(dados.total / POR_PAGINA))} total={dados.total} porPagina={POR_PAGINA} onPagina={setPagina} />}
+      {dados && !carregando && !erro && <Paginacao rotulo="Catálogo de produtos" substantivo="produtos" idSelect="pagina-catalogo" pagina={pagina} totalPaginas={Math.max(1, Math.ceil(dados.total / porPagina))} total={dados.total} porPagina={porPagina} opcoesPorPagina={[10, 20, 50]} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} onPagina={setPagina} />}
     </Panel>
     <Dialog open={!!referencia} onOpenChange={aberto => { if (!aberto) fecharReferencia(); }}>
       <DialogContent className="max-h-[calc(100dvh-32px)] overflow-y-auto p-6 gap-5" aria-describedby={undefined}>

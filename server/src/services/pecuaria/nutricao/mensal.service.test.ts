@@ -34,7 +34,7 @@ const mocks = vi.hoisted(() => ({
   auditar: vi.fn(),
   periodo: vi.fn(),
 }));
-vi.mock("../leite/nutricao.js", () => ({ ingredienteLeiteProducaoTx: mocks.leite }));
+vi.mock("../leite/nutricao.js", () => ({ mapearIngredientesLeiteTx: mocks.leite }));
 vi.mock("../../../db.js", () => ({ prisma: mocks.tx }));
 vi.mock("../transacao.js", () => ({
   transacaoPecuaria: (f: (tx: unknown) => unknown) => f(mocks.tx),
@@ -127,6 +127,7 @@ function mes(modelo = "AUTOMATICO") {
 }
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.leite.mockResolvedValue(new Map());
   mocks.tx.mesNutricao.findFirst.mockResolvedValue(mes());
   mocks.tx.lote.findFirst.mockResolvedValue({
     id: "lote",
@@ -163,9 +164,9 @@ describe("confirmação mensal", () => {
     const vigencia = await mocks.tx.vigenciaDietaLote.findFirst();
     vigencia.dieta.itens[0].unidade = "L";
     vigencia.dieta.itens[0].produto.unidade = "L";
-    mocks.leite.mockResolvedValue(true);
+    mocks.leite.mockResolvedValue(new Map([["produto", "DO_SITIO"]]));
     await expect(confirmarMes("mes", 1, 1, pedido())).rejects.toThrow();
-    expect(mocks.leite).toHaveBeenCalledWith(mocks.tx, "produto", 1);
+    expect(mocks.leite).toHaveBeenCalledWith(mocks.tx, ["produto"], 1);
     expect(mocks.ajustar).not.toHaveBeenCalled();
   });
   it("recusa revisão obsoleta antes de movimentar estoque", async () => {

@@ -188,6 +188,8 @@ export async function retirarOperacaoLeiteTx(
         input.produtoId,
         ctx.propriedadeId,
         data,
+        undefined,
+        { porSitioFato: true },
       );
       if (!previa.permitido) conflito(previa.motivo!);
       const plano = await planejarBaixaLeiteTx(tx, {

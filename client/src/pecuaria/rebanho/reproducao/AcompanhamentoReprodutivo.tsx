@@ -172,7 +172,7 @@ export function AcompanhamentoReprodutivo({
   return (
     <Panel className="repro-agenda-superficie">
 
-      <div className="p-4 space-y-4">
+      <div className="p-4 space-y-4 max-sm:p-3 max-sm:space-y-3">
 
         <BarraConsulta campos={consulta.campos} edicaoFiltros={consulta.edicao} criterios={consulta.criterios}>
           <BuscaLista rotulo="Buscar animal na agenda" placeholder="Brinco ou nome" valor={busca} onChange={v=>{setBusca(v);setPagina(1);}}/>
@@ -230,7 +230,7 @@ export function AcompanhamentoReprodutivo({
             {propriedadeId != null && <LembretesAutomaticos propriedadeId={propriedadeId} data={diaAgenda || hoje()} />}
             <div className="repro-consulta-titulo"><div><h2>Próximas atividades  <span>{retornos.length} acompanhamentos</span></h2></div></div>
             {/* Calendário do mês ao lado da lista: escolher um dia filtra a tabela (a #421 mantém calendários). */}
-            <div className="repro-agenda-grade"><section aria-label="Lista de próximas atividades" className="min-w-0">
+            <div className="repro-agenda-grade"><section aria-label="Lista de próximas atividades" className="min-w-0 max-sm:-mx-3">
             {diaAgenda && <div className="mb-4 flex flex-wrap items-center gap-3"><strong>{dataBR(diaAgenda)}</strong><Button variant="outline" onClick={() => { setDiaAgenda(""); setPagina(1); }}>Ver todos os dias</Button></div>}
             {<TabelaFinanceira icone={ICONES_TABELA.agenda} filtrosColunas={consulta.colunas}
               rotulo="Agenda reprodutiva"
@@ -240,6 +240,7 @@ export function AcompanhamentoReprodutivo({
                 {
                   chave: "data",
                   titulo: "Data prevista",
+                  resumo: true,
                   larguraMinima: 150,
                   celula: (r) =>
                     r.status === "PREVISAO_PENDENTE"
@@ -262,12 +263,14 @@ export function AcompanhamentoReprodutivo({
                 {
                   chave: "acao",
                   titulo: "Acompanhamento",
+                  resumo: true,
                   larguraFlexivel: true,
                   celula: (r) => origens[r.origem] ?? "Acompanhamento",
                 },
                 {
                   chave: "situacao",
                   titulo: "Situação",
+                  noTitulo: true,
                   larguraMinima: 160,
                   celula: (r) => (
                     <Pill tone={r.status === "ATRASADO" ? "red" : "amber"}>

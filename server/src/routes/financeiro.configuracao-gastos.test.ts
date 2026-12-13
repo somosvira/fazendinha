@@ -3,12 +3,13 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { exigeArea } from "../middleware/permissao.js";
 import type { UsuarioContexto } from "../services/auth/sessao.js";
 
-const mocks = vi.hoisted(() => ({ findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn(), auditar: vi.fn(), executarSql: vi.fn() }));
+const mocks = vi.hoisted(() => ({ findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn(), auditar: vi.fn(), executarSql: vi.fn(), consultarSql: vi.fn() }));
 vi.mock("../db.js", () => {
   const tx = {
     propriedade: { findUnique: mocks.findUnique, findMany: mocks.findMany, update: mocks.update },
     auditoriaFinanceira: { create: mocks.auditar },
     $executeRaw: mocks.executarSql,
+    $queryRaw: mocks.consultarSql,
   };
   return { prisma: { ...tx, $transaction: async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx) } };
 });
@@ -37,6 +38,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.findMany.mockResolvedValue([{ id: 2 }, { id: 3 }]);
   mocks.findUnique.mockResolvedValue({ modoFinanceiro: "CONTAS", bancosReferencia: ["Banco Minas"] });
+  mocks.consultarSql.mockResolvedValue([{ modo: "POR_SITIO" }]);
 });
 
 it("leu o modo e os rótulos somente do sítio ativo escolhido", async () => {
@@ -82,4 +84,16 @@ it("edita, audita e preserva os rótulos quando o PATCH omite a lista", async ()
   expect(salva.versao).not.toBe(versaoEsperada);
   expect(mocks.update).toHaveBeenCalledWith({ where: { id: 3, ativo: true }, data: { modoFinanceiro: "GASTOS", bancosReferencia: ["Banco Minas"] } });
   expect(mocks.auditar).toHaveBeenCalledWith({ data: expect.objectContaining({ entidadeId: "3", usuarioId: 7, estadoPosterior: { modo: "GASTOS", bancos: ["Banco Minas"] } }) });
+});
+
+it("com o estoque único recusa voltar um sítio para Contas", async () => {
+  mocks.findUnique.mockResolvedValue({ modoFinanceiro: "GASTOS", bancosReferencia: [] });
+  mocks.consultarSql.mockResolvedValue([{ modo: "UNICO" }]);
+  const api = app({ ...operador, flags: ["lancar", "gerenciarAcessos"] });
+  const { versao: versaoEsperada } = await (await api.request(`${caminho}?propriedadeId=3`)).json() as { versao: string };
+  const resposta = await api.request(caminho, patch({ modo: "CONTAS", versaoEsperada }, 3));
+  expect(resposta.status).toBe(409);
+  expect(await resposta.json()).toMatchObject({ error: "Com o estoque único, todos os sítios usam o modo Gastos." });
+  expect(mocks.update).not.toHaveBeenCalled();
+  expect((await api.request(caminho, patch({ modo: "GASTOS", versaoEsperada, bancos: ["Sicredi"] }, 3))).status).toBe(200);
 });

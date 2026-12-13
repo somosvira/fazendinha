@@ -14,9 +14,11 @@ export const nomeLoteProduto = (p: Pick<PartidaNutricional, "nome" | "codigo" | 
 export class ErroDistribuicaoPartidas extends Error {
   constructor(mensagem: string, public campo = "") { super(mensagem); }
 }
-export function conferirDistribuicaoPartidas(valor: DistribuicaoPartida[], quantidade: number, saida: boolean) {
+export function conferirDistribuicaoPartidas(valor: DistribuicaoPartida[], quantidade: number, saida: boolean, quantidadeInteira = false) {
   const invalida = valor.findIndex((p) => !Number.isFinite(Number(p.quantidade)) || !(Number(p.quantidade) > 0));
   if (!valor.length || invalida >= 0) throw new ErroDistribuicaoPartidas("Informe a quantidade de cada lote.", `${Math.max(0, invalida)}.quantidade`);
+  const fracionada = quantidadeInteira ? valor.findIndex((p) => !Number.isInteger(Number(p.quantidade))) : -1;
+  if (fracionada >= 0) throw new ErroDistribuicaoPartidas("Informe uma quantidade inteira de embalagens para cada lote.", `${fracionada}.quantidade`);
   const soma = valor.reduce((s, p) => s + Number(p.quantidade), 0);
   if (Math.round(soma * 1000) !== Math.round(Math.abs(quantidade) * 1000)) throw new ErroDistribuicaoPartidas(`A soma dos lotes deve conferir com a quantidade do movimento: esperado ${Math.abs(quantidade).toLocaleString("pt-BR")}; soma informada ${soma.toLocaleString("pt-BR")}.`);
   const semLote = valor.findIndex((p) => !p.partidaId);
@@ -26,7 +28,7 @@ export function conferirDistribuicaoPartidas(valor: DistribuicaoPartida[], quant
   const semCiencia = valor.findIndex((p) => p.validade === null && !p.cienciaValidadeDesconhecida);
   if (saida && semCiencia >= 0) throw new ErroDistribuicaoPartidas("Confirme a ciência da validade não informada antes de continuar.", `${semCiencia}.cienciaValidadeDesconhecida`);
 }
-export function SelecaoPartidas({ produtoId, propriedadeId, dataFato, quantidade, unidade, saida, valor, onChange, campo = "partidas", erroValidacao, compacto = false, deEstoque = false }: { produtoId: string; propriedadeId?: number; dataFato?: string; quantidade?: string; unidade?: string; saida: boolean; valor: DistribuicaoPartida[]; onChange: (p: DistribuicaoPartida[]) => void; campo?: string; erroValidacao?: { campo: string; mensagem: string }; compacto?: boolean; /** Nas telas do rebanho, "lote" também é o grupo de animais: qualifica como lote de estoque. */ deEstoque?: boolean }) {
+export function SelecaoPartidas({ produtoId, propriedadeId, dataFato, quantidade, unidade, quantidadeInteira = false, saida, valor, onChange, campo = "partidas", erroValidacao, compacto = false, deEstoque = false }: { produtoId: string; propriedadeId?: number; dataFato?: string; quantidade?: string; unidade?: string; quantidadeInteira?: boolean; saida: boolean; valor: DistribuicaoPartida[]; onChange: (p: DistribuicaoPartida[]) => void; campo?: string; erroValidacao?: { campo: string; mensagem: string }; compacto?: boolean; /** Nas telas do rebanho, "lote" também é o grupo de animais: qualifica como lote de estoque. */ deEstoque?: boolean }) {
   const lote = deEstoque ? "lote de estoque" : "lote", lotes = deEstoque ? "lotes de estoque" : "lotes";
   const Lote = lote[0].toUpperCase() + lote.slice(1), Lotes = lotes[0].toUpperCase() + lotes.slice(1);
   const [partidas, setPartidas] = useState<PartidaNutricional[]>([]);
@@ -90,7 +92,7 @@ export function SelecaoPartidas({ produtoId, propriedadeId, dataFato, quantidade
             {!existente && <label className="text-sm">Nome do lote (opcional)<input aria-label={`Nome do lote ${i + 1}`} aria-invalid={erroValidacao?.campo === `${campo}.${i}.nome` || undefined} aria-describedby={erroValidacao?.campo === `${campo}.${i}.nome` ? `erro-${campo}` : undefined} maxLength={160} value={v.nome ?? ""} onChange={(e) => alterar(i, { nome: e.target.value.trim() ? e.target.value : undefined })} className={classeInput} /></label>}
             {v.validade !== undefined && v.validade !== "" && <p className="text-sm sm:col-span-2">{existente === undefined ? "Conferindo o lote desta validade…" : existente ? `Esta entrada será somada ao lote ${nomeLoteProduto(existente)}.` : "Esta entrada criará um lote para esta validade."}</p>}
           </>}
-        {!((compacto || !saida) && valor.length === 1 && quantidade != null) && <label className="text-sm">Quantidade {unidade && `(${unidade})`}<input aria-label={`Quantidade do ${lote} ${i + 1}`} aria-invalid={erroValidacao?.campo === `${campo}.${i}.quantidade` || undefined} aria-describedby={erroValidacao?.campo === `${campo}.${i}.quantidade` ? `erro-${campo}` : undefined} required type="number" min="0.001" step="0.001" readOnly={valor.length === 1 && quantidade != null} value={v.quantidade} onChange={(e) => alterar(i, { quantidade: e.target.value })} className={classeInput} /></label>}
+        {!((compacto || !saida) && valor.length === 1 && quantidade != null) && <label className="text-sm">Quantidade {unidade && `(${unidade})`}<input aria-label={`Quantidade do ${lote} ${i + 1}`} aria-invalid={erroValidacao?.campo === `${campo}.${i}.quantidade` || undefined} aria-describedby={erroValidacao?.campo === `${campo}.${i}.quantidade` ? `erro-${campo}` : undefined} required type="number" min={quantidadeInteira ? "1" : "0.001"} step={quantidadeInteira ? "1" : "0.001"} readOnly={valor.length === 1 && quantidade != null} value={v.quantidade} onChange={(e) => alterar(i, { quantidade: e.target.value })} className={classeInput} /></label>}
         {valor.length > 1 && <Button secondary onClick={() => onChange(valor.filter((_, j) => i !== j))}>Remover {lote}</Button>}
         {erroDeLinha === String(i) && erroValidacao?.campo !== `${campo}.${i}.cienciaValidadeDesconhecida` && mensagemErro}
       </div>;

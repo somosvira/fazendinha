@@ -1,5 +1,5 @@
 import { AjudaCampo } from "@/components/Dica";
-import { Table, TableCaption, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { SecaoDetalhesLeite } from "./SecaoDetalhesLeite";
 import {
   Bar,
@@ -70,33 +70,12 @@ export function RitmoLeite({ dias }: { dias: DiaRitmoLeite[] }) {
       </div>
       <SecaoDetalhesLeite  titulo={<>Conferir cobertura de cada dia</>}>
 
-        <div className="leite-tabela-scroll">
-          <Table semContainer>
-            <TableCaption>Produção e cobertura diárias</TableCaption>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Data</TableHead>
-                <TableHead>Litros conhecidos</TableHead>
-                <TableHead>Cobertura</TableHead>
-                <TableHead>Situação</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {dias.map((d) => (
-                <TableRow key={d.data}>
-                  <TableCell>{d.data.split("-").reverse().join("/")}</TableCell>
-                  <TableCell>{formatarLitros(d.litros)}</TableCell>
-                  <TableCell>
-                    {d.esperadas === null
-                      ? "Não informada"
-                      : `${d.resolvidas} de ${d.esperadas} resolvidas`}
-                  </TableCell>
-                  <TableCell>{rotulos[d.estado]}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <TabelaFinanceira compacta rotulo="Produção e cobertura diárias" itens={dias} chaveDe={d => d.data} colunas={[
+          { chave: "data", titulo: "Data", principal: true, celula: d => d.data.split("-").reverse().join("/") },
+          { chave: "litros", titulo: "Litros conhecidos", alinhamento: "direita", celula: d => formatarLitros(d.litros) },
+          { chave: "cobertura", titulo: "Cobertura", resumo: true, celula: d => d.esperadas === null ? "Cobertura não informada" : `${d.resolvidas} de ${d.esperadas} resolvidas` },
+          { chave: "situacao", titulo: "Situação", resumo: true, celula: d => rotulos[d.estado] },
+        ]} />
       </SecaoDetalhesLeite>
     </section>
   );

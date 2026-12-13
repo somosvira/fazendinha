@@ -1,10 +1,12 @@
-import { Milk } from "lucide-react";
+import { GlassWater, History, Hourglass, Milk, Tag } from "lucide-react";
+import { IndicadorFinanceiro } from "@/financeiro/DashboardResumo";
+import "@/financeiro/dashboard-grid.css";
 import { CampoResponsavel, RESPONSAVEL_VAZIO, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
 import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/DatePicker';
 import { SelectCampo } from '@/financeiro/SelectCampo';
-import { TabelaFinanceira, type ColunaTabela, Empty} from '@/financeiro/financeiro-ui';
+import { CabecalhoTabela, Panel, TabelaFinanceira, type ColunaTabela, Empty} from '@/financeiro/financeiro-ui';
 import { navegarPara } from '../../../router';
 import { hojeOperacional } from '../leite/modelo';
 import { consultaBezerreiro, consultarBezerreiro } from './api';
@@ -52,11 +54,12 @@ export function AlimentacaoBezerreiro({sitio,config,podeLancar,revisao,aoSalvar,
   return <div className="bez-painel-operacional">
     <div className="bez-barra-contexto">
       <div className="bez-barra-contexto-filtros">
-        <DatePicker value={data} aria-label="Data da alimentação" onChange={v => mudar({data:v,pagina:''})} />
-        <SelectCampo aria-label="Bezerreiro" value={perfil} onValueChange={v => mudar({perfil:v,pagina:''})}>
+        <div className="bez-campo-contexto"><span>Data</span><DatePicker value={data} aria-label="Data da alimentação" onChange={v => mudar({data:v,pagina:''})} /></div>
+        {/* Com um bezerreiro só no sítio, ele já vem escolhido: o seletor não teria o que trocar. */}
+        {config.perfis.length > 1 && <div className="bez-campo-contexto"><span>Bezerreiro</span><SelectCampo aria-label="Bezerreiro" value={perfil} onValueChange={v => mudar({perfil:v,pagina:''})}>
           <option value="">Todos os bezerreiros</option>
           {config.perfis.map(p => <option key={p.id} value={p.id}>{p.lote.nome}</option>)}
-        </SelectCampo>
+        </SelectCampo></div>}
       </div>
       {podeLancar && <Button disabled={!previsao || !perfil} onClick={() => previsao && setFornecer({sitio,perfilId:perfil,data,previsao})}>
         Registrar fornecimento
@@ -64,40 +67,33 @@ export function AlimentacaoBezerreiro({sitio,config,podeLancar,revisao,aoSalvar,
     </div>
     <EstadoConsulta {...consulta} carregando={!previsao}>
       {previsao && <>
-        <dl className="bez-indicadores">
-          <div><dt>Previsto no dia</dt><dd>{litros(previsao.totalPrevistoLitros)}</dd></div>
-          <div>
-            <dt>Fornecido</dt>
-            <dd>{litros(previsao.totalFornecidoLitros)}
-              {percentual !== null && <>
-                <progress aria-label="Progresso do fornecimento" aria-valuetext={`${percentual}% da previsão`} max={100} value={Math.min(percentual, 100)} />
-                <small className="bez-subtexto">{percentual}% da previsão</small>
-              </>}
-            </dd>
-          </div>
-          <div><dt>Restante previsto</dt><dd>{litros(previsao.grupos.reduce((n,g) => n + Number(g.restanteLitros), 0))}</dd></div>
-        </dl>
+        <div className="dashboard-indicadores bez-cards">
+          <IndicadorFinanceiro label="Previsto no dia" icon={Milk} tom="neutro" valorFormatado={litros(previsao.totalPrevistoLitros)} />
+          <IndicadorFinanceiro label="Fornecido" icon={GlassWater} tom={percentual !== null && percentual >= 100 ? "entrada" : "neutro"}
+            valorFormatado={litros(previsao.totalFornecidoLitros)} detalhe={percentual !== null ? `${percentual}% da previsão` : undefined} />
+          <IndicadorFinanceiro label="Restante previsto" icon={Hourglass} tom="neutro" valorFormatado={litros(previsao.grupos.reduce((n,g) => n + Number(g.restanteLitros), 0))} />
+        </div>
         {!previsao.previsaoCompleta && <p className="bez-aviso">Previsão parcial: {previsao.pendentes.length} animal(is) sem fase publicada ou localização comprovada.</p>}
         <div className="bez-painel-alimentacao">
-          <section aria-label="Previsão diária por coleira">
-            <h3>Previsão diária por coleira</h3>
+          <Panel className="overflow-hidden">
+            <CabecalhoTabela titulo="Previsão diária por coleira" icon={Tag} />
             {<TabelaFinanceira icone={ICONES_TABELA.coleira} rotulo="Previsão diária por coleira" itens={previsao.grupos}
                 chaveDe={chaveColeira} colunas={[{chave:'coleira',titulo:'Coleira',principal:true,celula:tituloColeira}, ...camposPrevisao]} />}
-          </section>
-          <section className="bez-disponibilidade">
-            <h3>Disponibilidade para as próximas ofertas</h3>
+          </Panel>
+          <Panel className="bez-disponibilidade overflow-hidden">
+            <CabecalhoTabela titulo="Disponibilidade para as próximas ofertas" icon={Milk} />
             <dl>{(['NAO_COMERCIAL', 'COMERCIAL'] as const).map(natureza => <div key={natureza}>
               <dt>{natureza === 'COMERCIAL' ? 'Leite comercial' : 'Leite de descarte'}</dt>
               <dd>{litros(previsao.origens.filter(o => o.natureza === natureza).reduce((s,o) => s + Number(o.quantidadeDisponivelLitros), 0))}</dd>
             </div>)}</dl>
-          </section>
+          </Panel>
         </div>
       </>}
     </EstadoConsulta>
-    <section className="bez-painel-secao"><div className="bez-sectionhead"><h3>Fornecimentos do dia</h3><Button variant="outline" onClick={()=>mudar({aba:'custos'})}>Consultar custos</Button></div><EstadoConsulta {...ofertas} carregando={!ofertas.dados}>{ofertas.dados&&(ofertas.dados.itens.length?<>{<TabelaFinanceira icone={ICONES_TABELA.leite} rotulo="Fornecimentos do dia" itens={ofertas.dados.itens} chaveDe={chaveOferta}
+    <Panel className="bez-painel-secao overflow-hidden"><CabecalhoTabela titulo="Fornecimentos do dia" icon={History} acao={<Button variant="outline" onClick={()=>mudar({aba:'custos'})}>Consultar custos</Button>} /><EstadoConsulta {...ofertas} carregando={!ofertas.dados}>{ofertas.dados&&(ofertas.dados.itens.length?<>{<TabelaFinanceira icone={ICONES_TABELA.leite} rotulo="Fornecimentos do dia" itens={ofertas.dados.itens} chaveDe={chaveOferta}
         colunas={[{chave:'oferta',titulo:'Oferta',principal:true,celula:tituloOferta}, ...camposOferta,
           {chave:'status',titulo:'Situação',celula:situacaoOferta},
-          {chave:'acao',titulo:'Ação',acoes:true,celula:o=>acaoEstorno(o)??'—'}]} />}<PaginacaoBezerreiro pagina={pagina} total={ofertas.dados.total} mudar={v=>mudar({pagina:String(v)})}/></>:<Empty icone={Milk}>Nenhum fornecimento registrado nesta data.</Empty>)}</EstadoConsulta></section>
+          {chave:'acao',titulo:'Ação',acoes:true,celula:o=>acaoEstorno(o)??'—'}]} />}<PaginacaoBezerreiro pagina={pagina} total={ofertas.dados.total} mudar={v=>mudar({pagina:String(v)})}/></>:<Empty icone={Milk}>Nenhum fornecimento registrado nesta data.</Empty>)}</EstadoConsulta></Panel>
     {fornecer&&<FormFornecimento {...fornecer} contextoAtivo={fornecer.sitio===sitio&&fornecer.perfilId===perfil&&fornecer.data===data} aoFechar={()=>setFornecer(null)} aoSalvar={()=>{setFornecer(null);aoSalvar();}}/>}
     {estornar&&<EstornoOferta sitio={sitio} oferta={estornar} aoFechar={()=>setEstornar(null)} aoSalvar={()=>{setEstornar(null);aoSalvar();}}/>}
   </div>;

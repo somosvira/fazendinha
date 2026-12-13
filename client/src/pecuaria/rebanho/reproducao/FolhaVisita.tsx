@@ -1,7 +1,8 @@
 import type { AtividadeVisita } from "./visitas-api";
 import { origemAtividadeVisita } from "./apresentacao-visita";
 import { ordenarParticipantes } from "./visitas-regras";
-import { CabecalhoContextoVisita, CelulasContextoVisita } from "./ContextoTabelaVisita";
+import { colunasContextoVisita } from "./ContextoTabelaVisita";
+import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { criteriosFolha, detalhesTarefaFolha, LEGENDA_FOLHA, motivosComunsFolha, motivosIndividuaisFolha } from "./folha-regras";
 
 export type SnapshotFolhaVisita = {
@@ -34,30 +35,12 @@ export function FolhaVisita({ snapshot }: { snapshot: SnapshotFolhaVisita }) {
             {criteriosFolha(atividade.contexto).map((linha, i) => <p key={i}>{linha}</p>)}
             {comuns.length > 0 && <p><strong>Motivos comuns:</strong> {comuns.join("; ")}</p>}
           </div>
-          <table className="w-full border-collapse text-xs">
-            <thead className="table-header-group">
-              <tr>
-                <th>Ordem</th>
-                <CabecalhoContextoVisita />
-                {incluirColuna && <th>Observação individual</th>}
-                <th>Resultado / anotações</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ordenarParticipantes(atividade.participantes).map((p) => {
-                const s = p.snapshot;
-                const individuais = motivosIndividuaisFolha(s, comuns);
-                return (
-                  <tr key={p.id} className="break-inside-avoid">
-                    <td>{p.ordem}</td>
-                    <CelulasContextoVisita contexto={s} dataReferencia={referencia} />
-                    {incluirColuna && <td>{individuais.join("; ") || "—"}</td>}
-                    <td className="h-16" />
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <TabelaFinanceira documento rotulo={`Folha de campo · ${atividade.nome || "Grupo sem nome preservado"}`} itens={ordenarParticipantes(atividade.participantes).map((p) => ({ p, individuais: motivosIndividuaisFolha(p.snapshot, comuns) }))} chaveDe={({ p }) => p.id} colunas={[
+            { chave: "ordem", titulo: "Ordem", larguraMinima: 56, celula: ({ p }) => p.ordem },
+            ...colunasContextoVisita<{ p: (typeof atividade.participantes)[number] }>(({ p }) => p.snapshot, { dataReferencia: referencia, animalPrincipal: false }),
+            ...(incluirColuna ? [{ chave: "observacao", titulo: "Observação individual", larguraMinima: 160, celula: ({ individuais }: { individuais: string[] }) => individuais.join("; ") || "—" }] : []),
+            { chave: "resultado", titulo: "Resultado / anotações", larguraMinima: 200, celula: () => <span className="block h-16" aria-hidden="true" /> },
+          ]} />
             </>;
           })()}
         </section>

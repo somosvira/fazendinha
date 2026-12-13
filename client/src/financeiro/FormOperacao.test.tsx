@@ -3,7 +3,8 @@ import { alterarControle } from "../lib/controles.fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { FormOperacao } from "./FormOperacao";
-import { setPropriedadeAtiva } from "../propriedadeScope";
+import { EVENTO_PEDIR_SITIO, setPropriedadeAtiva } from "../propriedadeScope";
+import { guardarPropriedadesConhecidas } from "../api/propriedadesConhecidas";
 import type { ConfiguracoesFinanceiras, Operacao } from "./novo-api";
 import { enfileirarSalvamentoRascunho, estadoRascunhoAtivo, limparRascunhoAtivo } from "./rascunhoAtivo";
 import { uid } from "../lib/uid.fixture";
@@ -12,6 +13,7 @@ import * as permissoes from "./permissoes";
 // O seletor unificado tem testes próprios (estoque/SeletorProdutoCatalogo.test.tsx); aqui um select simples escolhe o produto
 // (ids de produto da fazenda ou o item de catálogo CATALOGO_ITEM), para exercitar só a linha da operação.
 const CATALOGO_ITEM = { id: "00000000-0000-7000-8000-0000000000c1", nome: "Biomox 20% PS (sachê 100 g)", unidade: "KG", categoria: "00000000-0000-7000-8000-0000000000ca" };
+const CATALOGO_SACHE = { ...CATALOGO_ITEM, id: "00000000-0000-7000-8000-0000000000c2", nome: "Produto de teste (sachê 100 g)" };
 vi.mock("../estoque/SeletorProdutoCatalogo", async (importOriginal) => {
   const original = await importOriginal<typeof import("../estoque/SeletorProdutoCatalogo")>();
   const ids = [1, 2].map((n) => `00000000-0000-7000-8000-${String(n).padStart(12, "0")}`);
@@ -20,9 +22,14 @@ vi.mock("../estoque/SeletorProdutoCatalogo", async (importOriginal) => {
       const v = e.target.value;
       if (!v) return onChange(null);
       if (v === CATALOGO_ITEM.id) return onChange({ tipo: "catalogo", produtoCatalogoId: v, nomeCompleto: CATALOGO_ITEM.nome, unidadeSugerida: "KG", categoriaSugeridaId: CATALOGO_ITEM.categoria });
+      if (v === CATALOGO_SACHE.id) return onChange({ tipo: "catalogo", produtoCatalogoId: v, nomeCompleto: CATALOGO_SACHE.nome, unidadeSugerida: "UN", categoriaSugeridaId: CATALOGO_SACHE.categoria,
+        item: { id: v, nome: "Produto de teste", nomeCompleto: CATALOGO_SACHE.nome, apresentacao: "Sachê 100 g", fabricante: null, classificacaoTecnica: null,
+          usoSanitario: true, usoNutricional: false, usoGenetico: false, unidadeSugerida: "UN", categoriaSugeridaId: CATALOGO_SACHE.categoria,
+          embalagemParaEntrada: { conteudo: "100", unidadeConteudo: "G", rotulo: "sachê", conteudoEstoque: "100", unidadeEstoque: "G", origem: "catalogo" } },
+      });
       onChange({ tipo: "produto", produtoId: v, nome: v });
     }}>
-      <option value="">Selecione</option>{ids.map((v) => <option key={v} value={v}>{v}</option>)}<option value={CATALOGO_ITEM.id}>{CATALOGO_ITEM.nome}</option>
+      <option value="">Selecione</option>{ids.map((v) => <option key={v} value={v}>{v}</option>)}<option value={CATALOGO_ITEM.id}>{CATALOGO_ITEM.nome}</option><option value={CATALOGO_SACHE.id}>{CATALOGO_SACHE.nome}</option>
     </select>
   ) };
 });
@@ -77,6 +84,30 @@ it("operador sem valores confirma manualmente, mantém dados no403 e não usa ra
   responder({ ok: true, json: async () => ({ id: uid(88), numero: 88, documentos: [] }) });
   await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
   expect(fetchMock.mock.calls.every(([url]) => !String(url).includes("rascunho"))).toBe(true);
+});
+
+it("confirma a saída pelo caminho da página e segue o destino escolhido", async () => {
+  vi.spyOn(permissoes, "podeVerValoresFinanceiros").mockReturnValue(false);
+  const origem = window.location.pathname + window.location.search;
+  window.history.replaceState(null, "", "/financeiro/operacoes/nova");
+  try {
+    montar();
+    const fornecedor = screen.getByRole("combobox", { name: "Fornecedor ou parceiro" });
+    await alterarControle(fornecedor, { target: { value: uid(1) } });
+    const caminho = screen.getByRole("navigation", { name: "Navegação estrutural" });
+    expect(caminho.querySelector('[aria-current="page"]')?.textContent).toBe("Nova operação");
+
+    fireEvent.click(within(caminho).getByRole("link", { name: "Operações" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Continuar preenchendo" }));
+    expect(window.location.pathname).toBe("/financeiro/operacoes/nova");
+    expect(fornecedor.textContent).toContain("Fornecedor Rural");
+
+    fireEvent.click(within(caminho).getByRole("link", { name: "Financeiro" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sair sem registrar" }));
+    expect(window.location.pathname).toBe("/financeiro");
+  } finally {
+    window.history.replaceState(null, "", origem);
+  }
 });
 
 describe("altura disponível e foco nos painéis da operação", () => {
@@ -238,6 +269,133 @@ it("apresenta produto e quantidade antes dos lotes por validade na compra", asyn
   const validade = await screen.findByRole("switch", { name: "Informar validade" });
   expect(produto.compareDocumentPosition(validade) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByLabelText("Quantidade do item 1").compareDocumentPosition(validade) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+describe("registro em embalagens", () => {
+  const frasco = { id: uid(1), nome: "Produto de teste", unidade: "ML" as const, conteudoEmbalagem: "500", rotuloEmbalagem: "frasco" };
+  const configFrasco = { ...config, produtos: [frasco] };
+
+  it("confere a entrada em mL e envia quantidade de frascos e preço por frasco na compra", async () => {
+    const fetchMock = vi.fn(async (url: unknown, _init?: RequestInit) => {
+      if (String(url).endsWith("/rascunho/confirmacao")) return { ok: true, json: async () => ({ id: uid(20), documentos: [] }) };
+      if (String(url).endsWith("/rascunho")) return { ok: true, json: async () => ({ id: "draft", dados: {}, versao: 2, documentos: [] }) };
+      return { ok: true, json: async () => null };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const onSalvo = vi.fn();
+    render(<FormOperacao config={configFrasco} tipoInicial="COMPRA_ESTOQUE" onSalvo={onSalvo} />);
+    await alterarControle(screen.getByLabelText("Fornecedor ou parceiro"), { target: { value: uid(1) } });
+    await alterarControle(screen.getByLabelText("Conta financeira"), { target: { value: uid(1) } });
+    fireEvent.change(screen.getByLabelText("Descrição"), { target: { value: "Compra de frascos" } });
+    await alterarControle(screen.getByLabelText("Produto do item 1"), { target: { value: frasco.id } });
+    expect(screen.getByLabelText("Registrar quantidade do item 1 em").textContent).toContain("Frasco de 500 mL");
+    const quantidade = screen.getByLabelText("Quantidade em frascos do item 1") as HTMLInputElement;
+    fireEvent.change(screen.getByLabelText("Valor por frasco do item 1"), { target: { value: "30" } });
+    fireEvent.change(quantidade, { target: { value: "2.5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar operação" }));
+    expect(screen.getByText("Informe uma quantidade inteira e positiva de embalagens.")).toBeTruthy();
+    expect(document.activeElement).toBe(quantidade);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/confirmacao"))).toBe(false);
+
+    fireEvent.change(quantidade, { target: { value: "5" } });
+    expect(screen.getByText("Entrada no estoque · 5 frascos × 500 mL = 2.500 mL")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar operação" }));
+    await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
+    const gravado = fetchMock.mock.calls.filter(([url, init]) => String(url).endsWith("/rascunho") && init?.method === "PUT").at(-1);
+    expect(JSON.parse(String(gravado?.[1]?.body)).dados.operacao.itens[0]).toMatchObject({
+      unidade: "embalagem", quantidade: "5", valorUnitario: "30",
+      embalagemConferida: { conteudoEstoque: "500", unidadeEstoque: "ML" },
+    });
+  });
+
+  it("reabre o inventário em sachês de catálogo e permite lançar o conteúdo de uma embalagem aberta em g", async () => {
+    const categoria = { id: CATALOGO_SACHE.categoria, nome: "Sanidade", ativo: true, ordem: 0, usoGenetico: false };
+    const configCatalogo = { ...config, categorias: [categoria] };
+    const fetchMock = vi.fn(async (_url: unknown, _init?: RequestInit) => ({
+      ok: true, json: async () => ({ id: "draft", dados: {}, versao: 2, documentos: [] }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { unmount } = render(<FormOperacao config={configCatalogo} tipoInicial="INVENTARIO_INICIAL" onSalvo={vi.fn()} />);
+    await alterarControle(screen.getByLabelText("Produto do item 1"), { target: { value: CATALOGO_SACHE.id } });
+    fireEvent.change(screen.getByLabelText("Quantidade em sachês do item 1"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("Valor por sachê do item 1"), { target: { value: "12" } });
+    expect(screen.getByText("Entrada no estoque · 3 sachês × 100 g = 300 g")).toBeTruthy();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/financeiro/operacoes/rascunho", expect.objectContaining({ method: "PUT" })), { timeout: 2000 });
+    const gravado = fetchMock.mock.calls.filter(([url, init]) => String(url).endsWith("/rascunho") && init?.method === "PUT").at(-1);
+    const dados = JSON.parse(String(gravado?.[1]?.body)).dados;
+    expect(dados.operacao.itens[0]).toMatchObject({ produtoCatalogoId: CATALOGO_SACHE.id, unidade: "embalagem", quantidade: "3", valorUnitario: "12" });
+    unmount();
+    limparRascunhoAtivo();
+    render(<FormOperacao config={configCatalogo} rascunho={{ id: "draft", dados, versao: 2, documentos: [], updatedAt: "2026-12-07T12:00:00Z" }} onSalvo={vi.fn()} />);
+    expect(screen.getByText("Entrada no estoque · 3 sachês × 100 g = 300 g")).toBeTruthy();
+    await alterarControle(screen.getByLabelText("Registrar quantidade do item 1 em"), { target: { value: "base" } });
+    const campoQuantidade = screen.getByLabelText("Quantidade do item 1") as HTMLInputElement;
+    expect(campoQuantidade.value).toBe("300");
+    expect((screen.getByLabelText("Valor unitário do item 1") as HTMLInputElement).value).toBe("0.12");
+    fireEvent.change(campoQuantidade, { target: { value: "275.5" } });
+    expect(screen.queryByText(/Entrada no estoque ·/)).toBeNull();
+    expect(screen.getByLabelText("Unidade do item 1").textContent).toBe("g");
+    await waitFor(() => {
+      const novo = fetchMock.mock.calls.filter(([url, init]) => String(url).endsWith("/rascunho") && init?.method === "PUT").at(-1);
+      const item = JSON.parse(String(novo?.[1]?.body)).dados.operacao.itens[0];
+      expect(item).toMatchObject({ unidade: "g", quantidade: "275.5", valorUnitario: "0.12" });
+      expect(item.embalagemConferida).toBeUndefined();
+    }, { timeout: 2000 });
+  });
+
+  it("recupera lotes e conteúdo de uma operação salva e converte as quantidades ao trocar de medida", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: unknown) => ({ ok: true, json: async () => String(url).includes("/estoque/partidas?") ? [] : { existente: null } })));
+    const operacaoBase: Operacao = {
+      id: uid(21), numero: 21, tipo: "INVENTARIO_INICIAL", status: "CONFIRMADA", data: "2026-12-07", descricao: "Inventário de abertura",
+      valorTotal: "130", parceiro: null, transacoes: [], movimentosEstoque: [], compromissos: [], documentos: [],
+      itens: [{
+        id: uid(7), ordem: 1, descricao: frasco.nome, produtoId: frasco.id, estocavel: true, quantidade: "5", unidade: "embalagem",
+        valorTotal: "130", valorUnitario: "26",
+        embalagemSnapshot: { versao: 1, conteudo: "500", unidadeEstoque: "ML", quantidadeEstoque: "2500", rotulo: "frasco" },
+        partidasSnapshot: [
+          { partidaId: uid(2), validade: "2027-03-01", quantidade: "2", quantidadeEstoque: "1000" },
+          { partidaId: uid(3), validade: "2027-04-01", quantidade: "3", quantidadeEstoque: "1500" },
+        ],
+      }],
+    };
+    render(<FormOperacao config={{ ...config, produtos: [{ ...frasco, rastrearPartidas: true }] }} operacaoBase={operacaoBase} onSalvo={vi.fn()} />);
+    expect(screen.getByText("Entrada no estoque · 5 frascos × 500 mL = 2.500 mL")).toBeTruthy();
+    const [primeiro, segundo] = [1, 2].map((indice) => screen.getByLabelText(`Quantidade do lote ${indice}`) as HTMLInputElement);
+    expect([primeiro.value, segundo.value, primeiro.step]).toEqual(["2", "3", "1"]);
+    await alterarControle(screen.getByLabelText("Registrar quantidade do item 1 em"), { target: { value: "base" } });
+    expect([primeiro.value, segundo.value, primeiro.step]).toEqual(["1000", "1500", "0.001"]);
+    expect((screen.getByLabelText("Validade do lote 1") as HTMLInputElement).value).toBe("01/03/2027");
+  });
+
+  it.each([
+    { quantidade: "300", valorTotal: "100", valorUnitario: "0.3333", quantidadeEstoque: "150000" },
+    { quantidade: "101", valorTotal: "7.57", valorUnitario: "0.0750", quantidadeEstoque: "50500" },
+  ])("preserva o total gravado de $valorTotal ao corrigir um item em embalagens", async ({ quantidade, valorTotal, valorUnitario, quantidadeEstoque }) => {
+    const fetchMock = vi.fn(async (_url: unknown, _init?: RequestInit) => ({
+      ok: true, json: async () => ({ id: uid(31), documentos: [] }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const operacaoBase: Operacao = {
+      id: uid(30), numero: 30, tipo: "INVENTARIO_INICIAL", status: "CONFIRMADA", data: "2026-12-07", descricao: "Inventário de abertura",
+      valorTotal, parceiro: null, transacoes: [], movimentosEstoque: [], compromissos: [], documentos: [],
+      itens: [{
+        id: uid(7), ordem: 1, descricao: frasco.nome, produtoId: frasco.id, estocavel: true, quantidade, unidade: "embalagem",
+        valorTotal, valorUnitario,
+        embalagemSnapshot: { versao: 1, conteudo: "500", unidadeEstoque: "ML", quantidadeEstoque, rotulo: "frasco" },
+      }],
+    };
+    const onSalvo = vi.fn();
+    render(<FormOperacao config={configFrasco} operacaoBase={operacaoBase} onSalvo={onSalvo} />);
+    expect((screen.getByLabelText("Valor total do item 1") as HTMLInputElement).value).toBe(valorTotal);
+    fireEvent.change(screen.getByLabelText("Referência do inventário ou origem"), { target: { value: "Folha do inventário" } });
+    fireEvent.change(screen.getByLabelText("Evidência do valor do inventário"), { target: { value: "Valor que consta na folha de contagem" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar operação" }));
+    await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
+    const post = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith("/financeiro/operacoes") && init?.method === "POST");
+    const item = JSON.parse(String(post?.[1]?.body)).itens[0];
+    expect(item).toMatchObject({ valorTotal, quantidade, unidade: "embalagem" });
+    expect(item).not.toHaveProperty("valorUnitario");
+  });
 });
 
 it("retry após resposta perdida repete chave e versão sem recriar o rascunho", async () => {
@@ -521,8 +679,9 @@ describe("FormOperacao", () => {
 
   it("oferece documentos tipificados no próprio cadastro", () => {
     montar();
-    expect(screen.getByLabelText("Anexar documentos")).toBeTruthy();
-    expect(screen.getByText("PDF, XML, JPG, PNG ou WEBP, com até 10 MB por arquivo.")).toBeTruthy();
+    const campo = screen.getByLabelText("Anexar documentos");
+    expect(campo.getAttribute("accept")?.split(",")).toEqual(expect.arrayContaining([".pdf", ".xml", ".jpg", ".jpeg", ".png", ".webp"]));
+    expect(screen.queryByText("PDF, XML, JPG, PNG ou WEBP, com até 10 MB por arquivo.")).toBeNull();
   });
 });
 
@@ -1228,9 +1387,12 @@ describe("tipo Ajuste de estoque", () => {
   const saldo = (saldoAtual: number) => [{ produtoId: uid(1), nome: "Ração", categoria: null, unidade: "KG", centrosCusto: [], saldo: saldoAtual, custoMedio: 2, valor: 2 * saldoAtual, minimoEstoque: null, abaixoMinimo: false }];
   const resposta = (ok: boolean, corpo: unknown, status = ok ? 200 : 400) => ({ ok, status, json: async () => corpo });
 
-  function abrir({ saldos = [saldo(1)], ajuste = resposta(true, { id: uid(9), operacaoId: uid(33), saldoAnterior: 1, quantidadeContada: 1.005, diferenca: 0.005 }), produtoInicial }: { saldos?: ReturnType<typeof saldo>[]; ajuste?: ReturnType<typeof resposta>; produtoInicial?: string } = {}) {
+  const modoPadrao = resposta(true, { modo: "POR_SITIO", versao: "1", impedimentos: [] });
+
+  function abrir({ modo = async () => modoPadrao, saldos = [saldo(1)], ajuste = resposta(true, { id: uid(9), operacaoId: uid(33), saldoAnterior: 1, quantidadeContada: 1.005, diferenca: 0.005 }), produtoInicial }: { modo?: () => Promise<ReturnType<typeof resposta>>; saldos?: ReturnType<typeof saldo>[]; ajuste?: ReturnType<typeof resposta>; produtoInicial?: string } = {}) {
     let leitura = 0;
     const fetchMock = vi.fn(async (url: string) => {
+      if (url === "/api/estoque/configuracao") return modo();
       if (url === "/api/estoque/saldos") return resposta(true, saldos[Math.min(leitura++, saldos.length - 1)]);
       if (url === "/api/estoque/ajustes") return ajuste;
       return resposta(true, {});
@@ -1250,6 +1412,25 @@ describe("tipo Ajuste de estoque", () => {
     const select = await screen.findByLabelText("Produto");
     await alterarControle(select, { target: { value: uid(1) } });
   }
+
+  it("bloqueia o envio com saldo carregado até confirmar o controle de estoque", async () => {
+    let responder!: (r: ReturnType<typeof resposta>) => void;
+    const modo = vi.fn().mockReturnValueOnce(new Promise(resolve => { responder = resolve; })).mockResolvedValueOnce(modoPadrao);
+    const { fetchMock } = abrir({ modo });
+    await escolherProduto();
+    await alterarControle(screen.getByLabelText("Quantidade contada"), { target: { value: "2" } });
+    await alterarControle(screen.getByLabelText("Justificativa do ajuste"), { target: { value: "Contagem física" } });
+    expect(screen.getByLabelText("Saldo atual").textContent).toContain("kg");
+    expect(confirmar().disabled).toBe(true);
+    fireEvent.submit(confirmar().closest("form")!);
+    expect(chamadasAjuste(fetchMock)).toHaveLength(0);
+
+    responder(resposta(false, { error: "Falha na consulta do controle de estoque." }, 503));
+    fireEvent.click(await screen.findByRole("button", { name: "Atualizar controle de estoque" }));
+    await waitFor(() => expect(confirmar().disabled).toBe(false));
+    expect(modo).toHaveBeenCalledTimes(2);
+    expect(chamadasAjuste(fetchMock)).toHaveLength(0);
+  });
 
   it("troca o formulário: sem parceiro, conta, parcelas, data e itens", async () => {
     abrir();
@@ -1369,7 +1550,7 @@ describe("tipo Ajuste de estoque", () => {
   });
 
   it("aberto pelo atalho, ignora o conteúdo de um rascunho existente", async () => {
-    const fetchMock = vi.fn(async (url: string) => resposta(true, url === "/api/estoque/saldos" ? saldo(1) : {}));
+    const fetchMock = vi.fn(async (url: string) => url === "/api/estoque/configuracao" ? modoPadrao : resposta(true, url === "/api/estoque/saldos" ? saldo(1) : {}));
     vi.stubGlobal("fetch", fetchMock);
     render(<FormOperacao config={config} tipoInicial="AJUSTE_ESTOQUE" produtoInicial={uid(1)} rascunho={{ id: uid(8), versao: 1, updatedAt: "2026-09-11", documentos: [], dados: { formulario: { tipo: "SERVICO", condicao: "A_VISTA", descricao: "Manutenção", valorOperacao: "100", parceiroId: uid(1), contaId: uid(1), formaPagamento: "PIX", data: "2026-09-11" } } }} onSalvo={vi.fn()} />);
     expect((screen.getByLabelText("Tipo de operação") as HTMLSelectElement).value).toBe("AJUSTE_ESTOQUE");
@@ -1378,12 +1559,11 @@ describe("tipo Ajuste de estoque", () => {
 
   it("aberto pelo atalho, trava o tipo em Ajuste e nunca faz autosave do rascunho", async () => {
     vi.useFakeTimers();
-    const fetchMock = vi.fn(async (url: string) => resposta(true, url === "/api/estoque/saldos" ? saldo(1) : {}));
+    const fetchMock = vi.fn(async (url: string) => url === "/api/estoque/configuracao" ? modoPadrao : resposta(true, url === "/api/estoque/saldos" ? saldo(1) : {}));
     vi.stubGlobal("fetch", fetchMock);
     render(<FormOperacao config={config} tipoInicial="AJUSTE_ESTOQUE" produtoInicial={uid(1)} rascunho={{ id: uid(8), versao: 3, updatedAt: "2026-09-11", documentos: [], dados: { formulario: { tipo: "COMPRA_ESTOQUE", condicao: "A_VISTA", descricao: "Compra com 5 itens" } } }} onSalvo={vi.fn()} />);
     const select = screen.getByLabelText("Tipo de operação") as HTMLSelectElement;
     expect(select.disabled).toBe(true);
-    expect(screen.getByText(/Aberto pelo Estoque para corrigir o saldo/)).toBeTruthy();
     await alterarControle(select, { target: { value: "COMPRA_ESTOQUE" } });
     await alterarControle(screen.getByLabelText("Justificativa do ajuste"), { target: { value: "Contagem física" } });
     await vi.advanceTimersByTimeAsync(3000);
@@ -1395,8 +1575,8 @@ describe("tipo Ajuste de estoque", () => {
 
   describe("modo consolidado", () => {
     const sitios = (n: number) => Array.from({ length: n }, (_, i) => ({ id: i + 1, nome: `Sítio ${i + 1}`, apelido: null, cidade: null, uf: null, principal: i === 0, ativo: true, ordem: i }));
-    function abrirCom(nSitios: number) {
-      const fetchMock = vi.fn(async (url: string) => resposta(true, url === "/api/estoque/saldos" ? saldo(1) : url === "/api/propriedades" ? sitios(nSitios) : {}));
+    function abrirCom(nSitios: number, modo = "POR_SITIO") {
+      const fetchMock = vi.fn(async (url: string) => resposta(true, url === "/api/estoque/saldos" ? saldo(1) : url === "/api/propriedades" ? sitios(nSitios) : url === "/api/estoque/configuracao" ? { modo, versao: "1", impedimentos: [] } : {}));
       vi.stubGlobal("fetch", fetchMock);
       render(<FormOperacao config={config} tipoInicial="AJUSTE_ESTOQUE" produtoInicial={uid(1)} onSalvo={vi.fn()} />);
     }
@@ -1405,16 +1585,24 @@ describe("tipo Ajuste de estoque", () => {
     it("vários sítios e nenhum ativo: avisa para escolher a fazenda e bloqueia o envio", async () => {
       setPropriedadeAtiva(null);
       abrirCom(2);
-      expect(await screen.findByText(/Selecione uma fazenda no seletor do topo para ajustar o estoque/)).toBeTruthy();
+      expect(await screen.findByText(/Escolha um sítio no seletor de sítio para ajustar o estoque/)).toBeTruthy();
       expect(screen.queryByLabelText("Quantidade contada")).toBeNull();
       expect(confirmar().disabled).toBe(true);
+    });
+
+    it("estoque único: conta o estoque da fazenda sem pedir um sítio", async () => {
+      setPropriedadeAtiva(null);
+      abrirCom(2, "UNICO");
+      expect(await screen.findByRole("heading", { name: "Contagem do estoque da fazenda" })).toBeTruthy();
+      await waitFor(() => expect(screen.getByLabelText("Quantidade contada")).toBeTruthy());
+      expect(screen.queryByText(/seletor de sítio/)).toBeNull();
     });
 
     it("um só sítio: formulário normal", async () => {
       setPropriedadeAtiva(null);
       abrirCom(1);
       await waitFor(() => expect((screen.getByLabelText("Produto") as HTMLSelectElement).value).toBe(uid(1)));
-      expect(screen.queryByText(/Selecione uma fazenda no seletor do topo/)).toBeNull();
+      expect(screen.queryByText(/Escolha um sítio no seletor de sítio/)).toBeNull();
       expect(screen.getByLabelText("Quantidade contada")).toBeTruthy();
     });
 
@@ -1422,7 +1610,7 @@ describe("tipo Ajuste de estoque", () => {
       setPropriedadeAtiva(2);
       abrirCom(3);
       await waitFor(() => expect((screen.getByLabelText("Produto") as HTMLSelectElement).value).toBe(uid(1)));
-      expect(screen.queryByText(/Selecione uma fazenda no seletor do topo/)).toBeNull();
+      expect(screen.queryByText(/Escolha um sítio no seletor de sítio/)).toBeNull();
       expect(screen.getByLabelText("Quantidade contada")).toBeTruthy();
     });
   });
@@ -1702,4 +1890,47 @@ it("na correção permite substituir banco removido e conserva o nome na operaç
   const chamada = fetchMock.mock.calls.find(([url, init]) => url === "/api/financeiro/operacoes" && init?.method === "POST");
   expect(JSON.parse(String(chamada?.[1]?.body))).toMatchObject({ corrigeOperacaoId: original.id, financeiro: { bancoReferencia: "Banco novo" } });
   expect(original.transacoes[0].bancoReferencia).toBe("Banco antigo");
+});
+
+describe("sítio da operação em \"Todos os sítios\"", () => {
+  afterEach(() => { guardarPropriedadesConhecidas([]); setPropriedadeAtiva(null); });
+  const sitios = [
+    { id: 1, nome: "Sede", ativo: true, principal: true },
+    { id: 2, nome: "Retiro", ativo: true, principal: false },
+  ];
+
+  it("pede o sítio antes do formulário e encaminha a escolha ao seletor", () => {
+    guardarPropriedadesConhecidas(sitios);
+    setPropriedadeAtiva(null);
+    const pedidos: unknown[] = [];
+    const ouvir = (e: Event) => pedidos.push((e as CustomEvent).detail);
+    window.addEventListener(EVENTO_PEDIR_SITIO, ouvir);
+    render(<FormOperacao config={config} tipoInicial="SERVICO" onSalvo={vi.fn()} />);
+    expect(screen.getByText(/Em qual sítio registrar esta operação/)).toBeTruthy();
+    expect(screen.queryByLabelText("Descrição")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retiro" }));
+    window.removeEventListener(EVENTO_PEDIR_SITIO, ouvir);
+    expect(pedidos).toEqual([2]);
+  });
+
+  it("rascunho vazio do sítio padrão não dispensa a escolha; com conteúdo, retoma no sítio dele", () => {
+    guardarPropriedadesConhecidas(sitios);
+    setPropriedadeAtiva(null);
+    const vazio = { id: uid(7), versao: 1, updatedAt: "2026-12-08", documentos: [], propriedadeId: 1, dados: { operacao: { tipo: "COMPRA_ESTOQUE", itens: [{ descricao: "", quantidade: "1" }] } } };
+    const { unmount } = render(<FormOperacao config={config} rascunho={vazio as never} onSalvo={vi.fn()} />);
+    expect(screen.getByText(/Em qual sítio registrar esta operação/)).toBeTruthy();
+    unmount();
+    const preenchido = { ...vazio, dados: { operacao: { tipo: "COMPRA_ESTOQUE", descricao: "Compra de ração", itens: [] } } };
+    render(<FormOperacao config={config} rascunho={preenchido as never} onSalvo={vi.fn()} />);
+    expect(screen.queryByText(/Em qual sítio registrar esta operação/)).toBeNull();
+    expect(screen.getByTestId("sitio-operacao").textContent).toContain("Sede");
+  });
+
+  it("com um sítio ativo mostra o formulário e diz em qual sítio grava", () => {
+    guardarPropriedadesConhecidas(sitios);
+    setPropriedadeAtiva(2);
+    render(<FormOperacao config={config} tipoInicial="SERVICO" onSalvo={vi.fn()} />);
+    expect(screen.getByLabelText("Descrição")).toBeTruthy();
+    expect(screen.getByTestId("sitio-operacao").textContent).toContain("Retiro");
+  });
 });

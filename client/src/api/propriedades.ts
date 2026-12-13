@@ -2,6 +2,7 @@
 // Fala com /api/propriedades; o envelope padrão (auth + sítio ativo) vem de comPropriedade().
 import { useCallback, useEffect, useState } from "react";
 import { comPropriedade } from "../propriedadeScope";
+import { guardarPropriedadesConhecidas } from "./propriedadesConhecidas";
 
 export interface PropriedadeDTO { id: number; nome: string; apelido: string | null; cidade: string | null; uf: string | null; principal: boolean; ativo: boolean; ordem: number; }
 export interface PropriedadeInput { nome: string; apelido?: string; cidade?: string; uf?: string; principal?: boolean; ativo?: boolean; ordem?: number; }
@@ -30,7 +31,12 @@ async function escrever<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 export const listarPropriedades = (opts?: { incluirInativos?: boolean }) =>
-  req<PropriedadeDTO[]>(`/propriedades${opts?.incluirInativos ? "?incluirInativos=true" : ""}`);
+  req<PropriedadeDTO[]>(`/propriedades${opts?.incluirInativos ? "?incluirInativos=true" : ""}`).then((lista) => {
+    if (!opts?.incluirInativos && Array.isArray(lista)) guardarPropriedadesConhecidas(lista);
+    return lista;
+  });
+
+
 export const criarPropriedade = (p: PropriedadeInput) => escrever(() => req<PropriedadeDTO>(`/propriedades`, { method: "POST", body: JSON.stringify(p) }));
 export const editarPropriedade = (id: number, p: PropriedadeInput) => escrever(() => req<PropriedadeDTO>(`/propriedades/${id}`, { method: "PATCH", body: JSON.stringify(p) }));
 

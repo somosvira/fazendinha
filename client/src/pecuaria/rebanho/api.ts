@@ -73,14 +73,14 @@ export class RebanhoApiError extends Error {
   }
 }
 
-async function req<T>(path: string, init?: RequestInit, propriedadeId?: number): Promise<T> {
-  const resposta = await fetch(`/api/pecuaria/rebanho${path}`, {
-    ...init,
-    headers: { ...comPropriedade({
-      ...(init?.body ? { "content-type": "application/json" } : {}),
-      ...((init?.headers as Record<string, string>) ?? {}),
-    }), ...(propriedadeId ? { "X-Propriedade-Id": String(propriedadeId) } : {}) },
+async function req<T>(path: string, init?: RequestInit, propriedadeId?: number | null): Promise<T> {
+  const headers = comPropriedade({
+    ...(init?.body ? { "content-type": "application/json" } : {}),
+    ...((init?.headers as Record<string, string>) ?? {}),
   });
+  if (propriedadeId === null) delete headers["X-Propriedade-Id"];
+  else if (propriedadeId) headers["X-Propriedade-Id"] = String(propriedadeId);
+  const resposta = await fetch(`/api/pecuaria/rebanho${path}`, { ...init, headers });
   const corpo = await resposta.json().catch(() => ({}));
   if (!resposta.ok) throw new RebanhoApiError(corpo.error ?? `Erro HTTP ${resposta.status}`, resposta.status, corpo.code, corpo.campo);
   return corpo as T;
@@ -218,7 +218,7 @@ export const excluirPesagem = (id: string) => req<{ ok: boolean }>(`/pesagens/${
 
 // ---------- lotes ----------
 
-export const listarLotes = (opts?: { incluirInativos?: boolean }, propriedadeId?: number) =>
+export const listarLotes = (opts?: { incluirInativos?: boolean }, propriedadeId?: number | null) =>
   req<Lote[]>(comIncluirInativos("/lotes", opts?.incluirInativos), undefined, propriedadeId);
 
 export const buscarLote = (id: string) => req<Lote>(`/lotes/${id}`);

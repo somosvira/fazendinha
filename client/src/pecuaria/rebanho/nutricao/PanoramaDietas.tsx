@@ -1,7 +1,7 @@
 import { CustoMedioNutricao } from "./CustoMedioNutricao";
 import { ChevronRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { DIAS_ATENCAO, ingredientesEmFalta, textoCobertura, type CoberturaLote } from "./coberturaEstoque";
+import { DIAS_ATENCAO, ingredientesEmFalta, nomeEstoqueDoIngrediente, textoCobertura, type CoberturaLote } from "./coberturaEstoque";
 import type { ResumoNutricional } from "./api";
 import { custoTexto, LinkNutricional, rotaNutricao } from "./componentes";
 import { quantidadeNutricional, un } from "./quantidades";
@@ -28,10 +28,10 @@ export function PanoramaDietas({ lotes, situacao, filtrar, verValores = false, c
     </div>
     {lotes.some(r => r.vigente) && <div><dt>Estoque das dietas</dt>
       {cobertura === undefined ? <dd><Skeleton className="h-7 w-24" /></dd> : cobertura === null ? <dd>Indisponível</dd> : alerta ? <>
-        <dd className="dietas-resumo-valor dieta-cartao-alerta">{estoqueCurto
+        <dd className="dietas-resumo-valor dieta-cartao-alerta">{alerta.saldo == null ? "Disponibilidade não apurada" : estoqueCurto
           ? alerta.dias === 0 ? "Sem saldo" : `Estoque para ${textoCobertura(alerta.dias)}`
           : `${quantidadeNutricional(String(alerta.vencendo))} ${un(alerta.unidade)} ${alerta.vencendo === 1 ? "vence" : "vencem"} antes do uso`}</dd>
-        <dd>{alerta.nome}{faltas.length > 1 ? ` · e mais ${faltas.length - 1}` : ""}</dd>
+        <dd>{nomeEstoqueDoIngrediente(alerta)}{faltas.length > 1 ? ` · e mais ${faltas.length - 1}` : ""}</dd>
         <dd><LinkNutricional className="dietas-resumo-filtro" href={rotaNutricao({ aba: "alertas" })}>
           {faltas.length === 1 ? "Ver alerta" : "Ver alertas"} <ChevronRight size={14} aria-hidden />
         </LinkNutricional></dd>

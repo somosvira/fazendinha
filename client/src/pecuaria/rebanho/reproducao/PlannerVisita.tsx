@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { CalendarDays, MapPin, Settings2 } from "lucide-react";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
 import type { ReactNode } from "react";
@@ -8,14 +9,14 @@ import { descreverCondicaoPreservada } from "./folha-regras";
 import { revisaoGrupoPreparado } from "./revisao-preparada";
 import { EtapasVisita } from "./EtapasVisita";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, CabecalhoTabela, ErrorBox, Panel } from "../../../financeiro/financeiro-ui";
+import { Button, CabecalhoTabela, ErrorBox, Panel, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { getUsuario } from "../../../lib/auth";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
 import { navegarPara, urlEtapaVisita, type EtapaVisita } from "../../../router";
 import { RebanhoApiError } from "../api";
 import { SelecaoLivreVisita, InclusaoManualLivre, DefinirAtividadeLivre, type RascunhoAtividadeLivre } from "./SelecaoLivreVisita";
 import { criteriosVazios, validarCriterios } from "./EditorSelecaoVisita";
-import { CabecalhoContextoVisita, CelulasContextoVisita, ContextoInlineVisita, contarColunasContextoVisita } from "./ContextoTabelaVisita";
+import { ContextoInlineVisita, colunasContextoVisita } from "./ContextoTabelaVisita";
 import { carregarPreviaCompleta, chaveGrupo, consultarAgenda, incluirGrupo, previaGrupo, resumoRevisao, type CriteriosSelecao, type GrupoLivreInput, type GrupoPlanner, type GrupoRevisado, type JanelaPlanner, type PreviaPlanner } from "./planner-api";
 import { obterVisita, type Visita } from "./visitas-api";
 import { Empty } from "@/financeiro/financeiro-ui";
@@ -89,6 +90,7 @@ export function PlannerVisita({ visita, podeLancar, propriedadeNome, etapa = "pl
   const [revisao, setRevisao] = useState<GrupoRevisado | null>(null);
   const [revisoesPendentes, setRevisoesPendentes] = useState<ReferenciaPrevia[]>([]);
   const [desatualizados, setDesatualizados] = useState<ReferenciaPrevia[]>([]);
+  const [tamanhoPagina, setTamanhoPagina] = useState(15);
   const [pagina, setPagina] = useState(1), [busca, setBusca] = useState(""), [ordem, setOrdem] = useState<"BRINCO" | "DEL" | "DIAS_TENTATIVA">("BRINCO"), [desc, setDesc] = useState(false);
   const [filtrosRevisao, setFiltrosRevisao] = useState<FiltrosRevisao | null>(null);
   const [somenteIncompativeis, setSomenteIncompativeis] = useState(false);
@@ -378,7 +380,7 @@ export function PlannerVisita({ visita, podeLancar, propriedadeNome, etapa = "pl
       });
   }, [revisao, busca, filtroAtencao, ordem, desc, motivosComuns, livre, somenteIncompativeis]);
   const animalEmDetalhe = revisao?.previa.animais.find(a => a.animalId === animalContexto);
-  const tamanhoPagina = 15, totalPaginas = Math.max(1, Math.ceil(filtrados.length / tamanhoPagina));
+  const totalPaginas = Math.max(1, Math.ceil(filtrados.length / tamanhoPagina));
   const paginaAtual = Math.min(pagina, totalPaginas), paginaAnimais = filtrados.slice((paginaAtual - 1) * tamanhoPagina, paginaAtual * tamanhoPagina);
   function alterarOrdenacaoLivre(campo: "BRINCO" | "NOME" | "DEL" | "DIAS_TENTATIVA", direcao: "ASC" | "DESC") {
     if (!revisao || revisao.previa.grupo.grupo.origem !== "LIVRE") return;
@@ -394,7 +396,6 @@ export function PlannerVisita({ visita, podeLancar, propriedadeNome, etapa = "pl
     else { setOrdem(campo); setDesc(false); }
   };
   const jaPreparado = revisao && visita.atividades.find(a=>a.contexto?.grupoPlanner && chaveGrupo(a.contexto.grupoPlanner as GrupoPlanner["grupo"]) === chaveGrupo(revisao.previa.grupo.grupo));
-  const totalColunas = contarColunasContextoVisita() + 2;
 
   async function atualizarLivre(input: import("./planner-api").GrupoLivreInput, prepararAgora = false) {
     if (ocupado || revisaoPreparada) return;
@@ -490,7 +491,11 @@ export function PlannerVisita({ visita, podeLancar, propriedadeNome, etapa = "pl
             <label>Ordenar por<SelectCampo value={filtrosRevisao.ordem} disabled={!!revisaoPreparada || ocupado} onValueChange={valor => setFiltrosRevisao({ ...filtrosRevisao, ordem: valor as FiltrosRevisao["ordem"] })}><option value="BRINCO">Animal</option>{livre && <option value="NOME">Nome</option>}<option value="DEL">DEL</option><option value="DIAS_TENTATIVA">Dias desde tentativa</option></SelectCampo></label>
             <label>Direção<SelectCampo value={filtrosRevisao.desc ? "DESC" : "ASC"} disabled={!!revisaoPreparada || ocupado} onValueChange={valor => setFiltrosRevisao({ ...filtrosRevisao, desc: valor === "DESC" })}><option value="ASC">Crescente</option><option value="DESC">Decrescente</option></SelectCampo></label>
           </PainelFiltros>}</div></div>
-          <div className="visita-tabela visita-lista-revisao" role="region" aria-label="Animais do grupo, com contexto na data da visita" tabIndex={0}><table className="w-full consulta-tabela"><caption className="sr-only">Prévia completa do grupo {revisao.previa.grupo.nome}</caption><thead><tr><th scope="col" className="visita-coluna-selecao"><span className="sr-only">Incluir</span></th><CabecalhoContextoVisita onOrdenar={revisaoPreparada ? undefined : alternarOrdem} ordem={ordemVisual} desc={descVisual}/><th scope="col">Atenção</th></tr></thead><tbody>{paginaAnimais.map(a=><tr key={`${a.animalId}-${a.tarefaId ?? "animal"}`} className={revisao.excluidos.includes(a.animalId) ? "visita-excluido" : ""}><td className="visita-coluna-selecao"><input type="checkbox" aria-label={`Incluir ${a.brinco ?? a.animalId}`} checked={!revisao.excluidos.includes(a.animalId)} disabled={!podeLancar || ocupado || !!jaPreparado} onChange={e=>setRevisao({...revisao,excluidos:e.target.checked?revisao.excluidos.filter(id=>id!==a.animalId):[...new Set([...revisao.excluidos,a.animalId])]})}/></td><CelulasContextoVisita contexto={a} dataReferencia={data} compacto/><td className="visita-atencao"><Button secondary className={a.visitasAbertas.length ? "" : "visita-contexto-mobile"} onClick={() => setAnimalContexto(a.animalId)}>{a.visitasAbertas.length ? "Outra visita" : "Ver dados"}</Button>{a.motivos.filter(m=>!motivosComuns.includes(m)).map(m=><p key={m}>{m}</p>)}{!a.visitasAbertas.length && !a.motivos.some(m=>!motivosComuns.includes(m)) && "—"}</td></tr>)}{!paginaAnimais.length && <tr><td colSpan={totalColunas} className="visita-vazio">Nenhum animal corresponde aos filtros.</td></tr>}</tbody></table></div>
+          <div className="visita-tabela-padrao visita-lista-revisao"><TabelaFinanceira compacta rotulo={`Prévia completa do grupo ${revisao.previa.grupo.nome}`} vazio="Nenhum animal corresponde aos filtros." itens={paginaAnimais} chaveDe={a => `${a.animalId}-${a.tarefaId ?? "animal"}`} classeLinha={a => revisao.excluidos.includes(a.animalId) ? "visita-excluido" : ""} colunas={[
+            { chave: "incluir", titulo: "Incluir", cabecalho: <span className="sr-only">Incluir</span>, acoes: true, alinhamento: "esquerda", larguraMinima: 48, celula: a => <input type="checkbox" aria-label={`Incluir ${a.brinco ?? a.animalId}`} checked={!revisao.excluidos.includes(a.animalId)} disabled={!podeLancar || ocupado || !!jaPreparado} onChange={e=>setRevisao({...revisao,excluidos:e.target.checked?revisao.excluidos.filter(id=>id!==a.animalId):[...new Set([...revisao.excluidos,a.animalId])]})}/> },
+            ...colunasContextoVisita<(typeof paginaAnimais)[number]>(a => a, { dataReferencia: data, compacto: true, onOrdenar: revisaoPreparada ? undefined : alternarOrdem, ordem: ordemVisual, desc: descVisual }),
+            { chave: "atencao", titulo: "Atenção", larguraMinima: 160, celula: a => <div className="visita-atencao"><Button secondary className={a.visitasAbertas.length ? "" : "visita-contexto-mobile"} onClick={() => setAnimalContexto(a.animalId)}>{a.visitasAbertas.length ? "Outra visita" : "Ver dados"}</Button>{a.motivos.filter(m=>!motivosComuns.includes(m)).map(m=><p key={m}>{m}</p>)}{!a.visitasAbertas.length && !a.motivos.some(m=>!motivosComuns.includes(m)) && "—"}</div> },
+          ]} /></div>
           {animalEmDetalhe && <PainelCadastro aberto titulo={animalEmDetalhe.brinco ?? animalEmDetalhe.nome ?? "Dados do animal"}
             onFechar={() => setAnimalContexto(null)} rodape={<Button secondary onClick={() => setAnimalContexto(null)}>Fechar</Button>}>
             <ContextoInlineVisita contexto={animalEmDetalhe} dataReferencia={data} />
@@ -498,7 +503,10 @@ export function PlannerVisita({ visita, podeLancar, propriedadeNome, etapa = "pl
               <ul>{animalEmDetalhe.visitasAbertas.map(v => <li key={v.id}>{v.nome}</li>)}</ul>
             </section>}
           </PainelCadastro>}
-          <div className="visita-paginacao"><span>{filtrados.length ? `${(paginaAtual-1)*tamanhoPagina+1}–${Math.min(paginaAtual*tamanhoPagina,filtrados.length)} de ${filtrados.length}` : "0 resultados"} · {revisao.previa.total} animais no grupo · {revisao.previa.total - revisao.excluidos.length} incluídos</span><div><button className="visita-botao pequeno h-auto" disabled={paginaAtual===1} onClick={()=>setPagina(p=>p-1)}>Anterior</button><span>Página {paginaAtual} de {totalPaginas}</span><button className="visita-botao pequeno h-auto" disabled={paginaAtual>=totalPaginas} onClick={()=>setPagina(p=>p+1)}>Próxima</button></div></div>
+          <div className="grid gap-2">
+            <span className="text-sm text-ink-3">{revisao.previa.total} animais no grupo · {revisao.previa.total - revisao.excluidos.length} incluídos</span>
+            <PaginacaoTerrano pagina={paginaAtual} totalPaginas={totalPaginas} total={filtrados.length} porPagina={tamanhoPagina} rotulo="Paginação dos animais da visita" substantivo="animais" onPagina={setPagina} onPorPagina={valor => { setTamanhoPagina(valor); setPagina(1); }} />
+          </div>
           {livre && podeLancar && !jaPreparado && <InclusaoManualLivre visita={visita} revisao={revisao} bloqueado={ocupado} onRetirar={id=>{const g=revisao.previa.grupo.grupo;if(g.origem === "LIVRE") void atualizarLivre({...g,incluidosManualmente:g.incluidosManualmente.filter(a=>a!==id)});}} onIncluir={id=>{const g=revisao.previa.grupo.grupo; if(g.origem === "LIVRE") void atualizarLivre({...g,incluidosManualmente:[...new Set([...g.incluidosManualmente,id])]});}}/>}
 
         </section>

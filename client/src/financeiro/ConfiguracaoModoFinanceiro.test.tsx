@@ -11,7 +11,12 @@ vi.mock("../api/propriedades", () => ({
   usePropriedades: () => ({ data: [{ id: 14, nome: "Boa Esperança" }, { id: 25, nome: "Vale Verde" }], loading: false }),
 }));
 
-beforeEach(() => { HTMLElement.prototype.scrollIntoView = vi.fn(); vi.clearAllMocks(); });
+const estoque = vi.hoisted(() => ({ modo: "POR_SITIO" as "POR_SITIO" | "UNICO" }));
+vi.mock("../estoque/useConfiguracaoEstoque", () => ({
+  useConfiguracaoEstoque: () => ({ dados: { modo: estoque.modo, versao: "1", impedimentos: [] }, recarregar: vi.fn() }),
+}));
+
+beforeEach(() => { HTMLElement.prototype.scrollIntoView = vi.fn(); vi.clearAllMocks(); estoque.modo = "POR_SITIO"; });
 afterEach(cleanup);
 
 it("espera a seleção do sítio no consolidado e salva os nomes apenas na propriedade escolhida", async () => {
@@ -97,4 +102,26 @@ it("preserva a edição em conflito e exige comparação antes de salvar sobre a
   fireEvent.click(screen.getByRole("button", { name: "Salvar minha edição" }));
   await within(screen.getByRole("region", { name: "Notificações" })).findByText("Configuração salva para Vale Verde.");
   expect(atualizarConfiguracaoGastos).toHaveBeenLastCalledWith({ modo: "GASTOS", bancos: ["Sicredi", "Inter"], versaoEsperada: "v2" }, 25);
+});
+
+it("com estoque único fixa o modo Gastos na fazenda, sem pedir sítio, e salva em todos", async () => {
+  estoque.modo = "UNICO";
+  vi.mocked(obterConfiguracaoGastos).mockImplementation(async (id) => id === 14
+    ? { versao: "a", modo: "CONTAS", bancos: [] }
+    : { versao: "b", modo: "GASTOS", bancos: ["Sicredi"] });
+  vi.mocked(atualizarConfiguracaoGastos).mockResolvedValue({ versao: "c", modo: "CONTAS", bancos: [] });
+  const onSalvo = vi.fn();
+  render(<ConfiguracaoModoFinanceiro podeEditar onSalvo={onSalvo} />, { wrapper: ToastProvider });
+  expect(screen.getByRole("heading", { name: "Modo de operação da fazenda" })).toBeTruthy();
+  expect(screen.queryByRole("combobox", { name: "Sítio" })).toBeNull();
+  const atual = await screen.findByRole("list", { name: "Modo atual de cada sítio" });
+  expect(within(atual).getByText("Vale Verde").parentElement?.textContent).toContain("Gastos");
+  const modo = await screen.findByRole("combobox", { name: "Modo de operação" });
+  expect(modo.hasAttribute("disabled") || modo.getAttribute("aria-disabled") === "true" || modo.hasAttribute("data-disabled")).toBe(true);
+  expect(modo.textContent).toContain("Gastos");
+  expect(screen.getByTestId("modo-gastos-estoque-unico").textContent).toBe("O estoque único usa o modo Gastos em todos os sítios.");
+  fireEvent.click(screen.getByRole("button", { name: "Salvar configuração" }));
+  await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
+  expect(atualizarConfiguracaoGastos).toHaveBeenCalledWith(expect.objectContaining({ modo: "GASTOS", versaoEsperada: "a" }), 14);
+  expect(atualizarConfiguracaoGastos).toHaveBeenCalledWith(expect.objectContaining({ modo: "GASTOS", versaoEsperada: "b" }), 25);
 });

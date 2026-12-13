@@ -25,6 +25,9 @@ export async function contextoAssistente(
     propriedadeId,
     nomeEscopo: sitio?.nome ?? "Consolidado",
     agora: new Date(),
+    // O app do celular se identifica para receber o recorte de Financeiro e
+    // Estoque. É só restrição: sem o cabeçalho vale o acesso normal do usuário.
+    ...(c.req.header("x-terrano-canal") === "app" ? { canal: "app" as const } : {}),
   };
 }
 export function falhaAssistente(c: Parameters<typeof getUsuario>[0], erro: unknown) {

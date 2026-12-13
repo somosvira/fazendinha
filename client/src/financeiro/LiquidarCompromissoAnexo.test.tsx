@@ -204,7 +204,7 @@ it("recarrega as contas após falha transitória sem fechar a baixa ou perder a 
   fireEvent.click(screen.getByRole("button", { name: "Confirmar liquidação" }));
   await waitFor(() => expect(onLiquidado).toHaveBeenCalledTimes(1));
   expect(obterConfiguracoesFinanceiras).toHaveBeenCalledTimes(2);
-  expect(obterConfiguracoesFinanceiras).toHaveBeenLastCalledWith(12, expect.any(AbortSignal));
+  expect(obterConfiguracoesFinanceiras).toHaveBeenLastCalledWith(12, expect.any(AbortSignal), "nenhum");
   expect(anexarDocumentoOperacao).toHaveBeenCalledWith(compromisso.operacao.id, { arquivo: nota, tipo: "NOTA_FISCAL" }, 12);
   expect(liquidarCompromisso).toHaveBeenCalledWith(compromisso.id, expect.objectContaining({ contaId: contaAtual.id, valor: 23.5, data: "2026-09-02", formaPagamento: "BOLETO" }), 12);
 });

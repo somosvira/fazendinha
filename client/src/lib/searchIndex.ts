@@ -105,6 +105,7 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
   ].map(([aba, label, termos]) => ({ id: `sanidade-${aba}`, tab: "pec-sanidade" as Tab, label, grupo: "Pecuária" as GrupoComando, caminho: `/pecuaria/sanidade?aba=${aba}`, sinonimos: termos.split(" ") })),
   { id: "nutricao-receitas", tab: "pec-nutricao", label: "Receitas nutricionais", grupo: "Pecuária", caminho: "/pecuaria/nutricao?aba=receitas", sinonimos: ["dietas", "ingredientes", "ração"] },
   { id: "nutricao-fechamentos", tab: "pec-nutricao", label: "Fechamentos nutricionais", grupo: "Pecuária", caminho: "/pecuaria/nutricao?aba=fechamentos", sinonimos: ["consumo", "conferência", "nutrição"] },
+  { id: "config-estoque-fazenda", tab: "cadastros", label: "Estoque da fazenda", grupo: "Financeiro", caminho: "/financeiro/configuracoes?aba=modo#estoque-da-fazenda", sinonimos: ["controle de estoque", "estoque único", "saldo compartilhado", "estoque por sítio"] },
   ...[
     ["modo", "Modo de operação financeira", "gastos contas banco referência pagamentos configuração"],
     ["parceiros", "Clientes e fornecedores", "parceiros documento contato"], ["categorias", "Categorias financeiras", "classificação plano de contas"],

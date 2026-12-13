@@ -178,7 +178,8 @@ export function ListaLotes({ podeLancar = true, onAbrirLote }: { podeLancar?: bo
   useEffect(() => { if (lotes !== null) setPaginaLotes((pagina) => Math.min(pagina, totalPaginasLotes)); }, [totalPaginasLotes, lotes]);
   /* pré-seleciona o sítio ativo no seletor global (comPropriedade), quando houver, na criação de lote */
   const camposHistorico: CampoConsulta[] = [{chave:"origem",colunas:["origem","destino","situacao"],ativo:!!sitiosHistorico.length||!!lotesHistorico.length||mostrarDesfeitas,limpar:edicaoHistorico.limpar,conteudo: <><MultiSelect compacto label="Lotes da movimentação" contentClassName="z-[1300]" options={lotesDoSitioHistorico.map(l=>({value:l.id,label:l.nome}))} value={edicaoHistorico.rascunho.lotes} onValueChange={v=>edicaoHistorico.editar("lotes",v)}/><label><Checkbox checked={edicaoHistorico.rascunho.desfeitas} onCheckedChange={v=>edicaoHistorico.editar("desfeitas",v===true)}/>Incluir desfeitas</label></>}];
-  const propriedadeInicial = getPropriedadeAtiva() ?? sitiosAtivos[0]?.id ?? null;
+  // Em "Todos os sítios" com 2+ sítios, o sítio do lote novo é sempre escolhido pela pessoa.
+  const propriedadeInicial = getPropriedadeAtiva() ?? (sitiosAtivos.length === 1 ? sitiosAtivos[0].id : null);
 
   return <PaginaFinanceira>
     <PageHeader titulo="Rebanho" acao={podeLancar ? <div className="flex flex-wrap gap-2"><Button secondary onClick={() => setSelecionandoAnimais(true)}><ArrowRightLeft size={16} /> Movimentar animais</Button><Button onClick={abrirNovo}><Plus size={16} /> Novo lote</Button></div> : undefined} />

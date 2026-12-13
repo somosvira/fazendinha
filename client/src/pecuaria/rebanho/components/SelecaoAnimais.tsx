@@ -73,6 +73,7 @@ export function SelecaoAnimais({ excluirLoteId, sexo: sexoFixo, titulo = "Seleci
   const [filtros, setFiltros] = useState<Filtros>(FILTROS_VAZIOS);
   const [maisFiltros, setMaisFiltros] = useState(false);
   const [pagina, setPagina] = useState(1);
+  const [porPagina, setPorPagina] = useState(ITENS_POR_PAGINA);
   const [selecionados, setSelecionados] = useState<Map<string, AnimalResumo>>(() => new Map((inicial ?? []).map(a => [a.id, a])));
   const [carregandoTodos, setCarregandoTodos] = useState(false);
   const [textoBrincos, setTextoBrincos] = useState("");
@@ -102,12 +103,12 @@ export function SelecaoAnimais({ excluirLoteId, sexo: sexoFixo, titulo = "Seleci
   useEffect(() => {
     let vigente = true;
     setCarregando(true); setErro(null);
-    listarAnimais({ ...consulta, comContexto: true, page: pagina, pageSize: ITENS_POR_PAGINA })
+    listarAnimais({ ...consulta, comContexto: true, page: pagina, pageSize: porPagina })
       .then((resultado) => { if (vigente) { setItens(resultado.itens); setTotal(resultado.total); } })
       .catch((e) => { if (vigente) setErro(e instanceof Error ? e.message : String(e)); })
       .finally(() => { if (vigente) setCarregando(false); });
     return () => { vigente = false; };
-  }, [consulta, pagina]);
+  }, [consulta, pagina, porPagina]);
 
   // busca só dispara depois de 300 ms sem digitar
   useEffect(() => {
@@ -115,7 +116,7 @@ export function SelecaoAnimais({ excluirLoteId, sexo: sexoFixo, titulo = "Seleci
     return () => clearTimeout(t);
   }, [textoBusca, busca]);
 
-  const totalPaginas = Math.max(1, Math.ceil(total / ITENS_POR_PAGINA));
+  const totalPaginas = Math.max(1, Math.ceil(total / porPagina));
   const lotesDoSitio = useMemo(
     () => (catalogos?.lotes ?? []).filter((lote) => (!filtros.propriedadeId || String(lote.propriedadeId) === filtros.propriedadeId) && lote.id !== excluirLoteId),
     [catalogos, filtros.propriedadeId, excluirLoteId],
@@ -218,7 +219,7 @@ export function SelecaoAnimais({ excluirLoteId, sexo: sexoFixo, titulo = "Seleci
           </div>}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface-2 px-4 py-2.5 text-sm">
             {itens.length > 0 && <label className="flex items-center gap-2 font-medium"><input type="checkbox" aria-label="Selecionar todos da página" checked={todosDaPaginaSelecionados} onChange={alternarTodosDaPagina} /> Selecionar todos da página</label>}
-            {total > ITENS_POR_PAGINA && <button type="button" disabled={carregandoTodos || total > LIMITE_SELECAO_TOTAL} onClick={() => void selecionarTodosEncontrados()} className="font-medium text-primary underline-offset-2 hover:underline disabled:text-ink-3 disabled:no-underline"
+            {total > porPagina && <button type="button" disabled={carregandoTodos || total > LIMITE_SELECAO_TOTAL} onClick={() => void selecionarTodosEncontrados()} className="font-medium text-primary underline-offset-2 hover:underline disabled:text-ink-3 disabled:no-underline"
               title={total > LIMITE_SELECAO_TOTAL ? `Refine os filtros: até ${LIMITE_SELECAO_TOTAL} animais por vez` : undefined}>{carregandoTodos ? "Selecionando…" : `Selecionar os ${total} encontrados`}</button>}
             {algumFiltro && <button type="button" onClick={limparFiltros} className="text-ink-3 underline-offset-2 hover:underline">Limpar filtros</button>}
             {quantidade > 0 && <span className="text-ink-3 lg:hidden">{quantidade} {quantidade === 1 ? "animal selecionado" : "animais selecionados"} no total</span>}
@@ -229,7 +230,7 @@ export function SelecaoAnimais({ excluirLoteId, sexo: sexoFixo, titulo = "Seleci
               {itens.length > 0
                 ? <TabelaFinanceira icone={ICONES_TABELA.animal} rotulo="Animais" itens={itens} colunas={COLUNAS} chaveDe={(item) => item.id} onAbrir={(item) => alternar(item)} classeLinha={(item) => selecionados.has(item.id) ? "bg-[#eef1e9]" : ""} />
                 : <Empty>Nenhum animal nesta página.</Empty>}
-              <Paginacao paginaAtual={pagina} totalPaginas={totalPaginas} totalItens={total} itensPorPagina={ITENS_POR_PAGINA} onPaginaChange={setPagina} rotulo="animais" idSelect="pagina-seletor-animais" />
+              <Paginacao paginaAtual={pagina} totalPaginas={totalPaginas} totalItens={total} itensPorPagina={porPagina} onItensPorPaginaChange={valor => { setPorPagina(valor); setPagina(1); }} onPaginaChange={setPagina} rotulo="animais" idSelect="pagina-seletor-animais" />
             </> : <Empty>Nenhum animal ativo encontrado com os filtros selecionados.</Empty>}
         </div>}
       </div>

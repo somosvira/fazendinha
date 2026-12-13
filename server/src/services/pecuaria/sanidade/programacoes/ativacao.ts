@@ -6,10 +6,12 @@ import { hashConteudo } from "../../../alertas/publicacao.js";
 import { RebanhoError,auditar } from "../../rebanho/regras.js";
 import { diaCivil, dataCivil } from "../alertas/datas.calc.js";
 import { pendenciasAtivacao } from "./consulta.js";
+import { travarUsosProduto } from "../../../estoque/usos.js";
 import { elegivelProgramacao, janelaPublicavel } from "./elegibilidade.calc.js";
-async function previaTx(tx: Prisma.TransactionClient, id: string, propriedadeId: number, hoje: Date) {
+async function previaTx(tx: Prisma.TransactionClient, id: string, propriedadeId: number, hoje: Date, ativar = false) {
   const p = await tx.programacaoSanitaria.findFirst({ where: { id, propriedadeId } });
   if (!p) throw new RebanhoError("NAO_ENCONTRADO", "Programação não encontrada no sítio");
+  if (ativar && p.produtoId) await travarUsosProduto(tx, [p.produtoId]);
   const pendencias = pendenciasAtivacao(p);
   const regraEquivalente = p.regraEquivalenteId ? await tx.regraAlertaSanitario.findUnique({ where: { id: p.regraEquivalenteId } }) : null;
   if (p.regraEquivalenteId && (!regraEquivalente?.ativo || !regraEquivalente.propriedadeIds.includes(propriedadeId) || regraEquivalente.produtoId !== p.produtoId || p.recorrencia === "CAMPANHA_ANUAL")) pendencias.push("Equivalência com a regra de origem não está disponível");
@@ -30,7 +32,7 @@ export async function ativarProgramacao(id: string, propriedadeId: number, input
   if(!Number.isInteger(usuarioId)||usuarioId<1)throw new RebanhoError("VALIDACAO","A ativação exige uma pessoa autenticada");
   return prisma.$transaction(async tx => {
     await travarConfiguracaoAlertaTx(tx, "programacao", id);
-    const hoje = dataCivil(diaCivil(agora)); const previa = await previaTx(tx, id, propriedadeId, hoje);
+    const hoje = dataCivil(diaCivil(agora)); const previa = await previaTx(tx, id, propriedadeId, hoje, true);
     if (previa.revisao !== input.revisao || previa.chavePrevia !== input.chavePrevia) throw new RebanhoError("CONFLITO", "Os dados mudaram. Confira uma nova prévia");
     if (previa.pendencias.length) throw new RebanhoError("VALIDACAO", previa.pendencias.join("; "));
     if (previa.ativo) return { programacaoId: id, ativo: true, revisao: previa.revisao };

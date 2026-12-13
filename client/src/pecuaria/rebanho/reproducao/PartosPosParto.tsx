@@ -1,6 +1,7 @@
 import { RegistrarPartoConferido } from "./RegistrarPartoConferido";
 import { PartosPrevistos } from "./PartosPrevistos";
 import { IdentificacaoReproducao, LinkReproducao } from "./ConsultaReproducaoUI";
+import { navegarConsultaComSitio } from "./contexto-consulta";
 import { useFiltrosTabelaLocal } from "@/financeiro/useFiltrosTabelaLocal";
 import { BuscaLista } from "@/components/BuscaLista";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
@@ -80,7 +81,7 @@ export function PartosPosParto({ propriedadeId, podeLancar = false }: { propried
     {!carregando && !erro && visivel && <Panel>
 
       {!partos.length ? <div className="space-y-3 p-5"><p>{visivel.partos.length ? "Nenhum parto corresponde à busca ou aos filtros." : "Nenhum parto neste período."}</p>{visivel.partos.length ? <><p className="text-sm text-muted-foreground">Existem {visivel.totalPartos} partos no período selecionado.</p><Button secondary onClick={() => { buscar(""); consulta.edicao.limpar(); consulta.limpar(); }}>Limpar busca e filtros</Button></> : <p className="text-sm text-muted-foreground">Use o filtro de período para consultar outras datas.</p>}</div> : <TabelaFinanceira icone={ICONES_TABELA.parto} filtrosColunas={consulta.colunas}
-        rotulo="Partos realizados" itens={partos.slice((atual-1)*20,atual*20)} chaveDe={p => p.id} colunas={[
+        rotulo="Partos realizados" itens={partos.slice((atual-1)*20,atual*20)} chaveDe={p => p.id} onAbrir={p => navegarConsultaComSitio(`/pecuaria/reproducao/partos/${p.id}?retorno=${encodeURIComponent(window.location.pathname+window.location.search)}`, p.propriedadeId ?? propriedadeId ?? undefined)} colunas={[
           { chave: "data", titulo: "Data do parto", larguraMinima: 110, celula: p => formatBRDateISO(p.data) },
           { chave: "matriz", titulo: "Matriz", principal: true, larguraFlexivel: true, larguraMinima: 160, celula: p => <IdentificacaoReproducao id={p.matriz.id} brinco={p.matriz.brinco} nome={p.matriz.nome} sitio={p.propriedadeId ?? propriedadeId ?? undefined}/> },
           ...(propriedadeId == null ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 120, celula: (p: SnapshotRelatorioPartos["partos"][number]) => p.sitio ?? "—" }] : []),

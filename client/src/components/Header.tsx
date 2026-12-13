@@ -1,4 +1,5 @@
 import { Search } from "lucide-react";
+import type { ReactNode } from "react";
 import { VacaIcon } from "@/components/icons/VacaIcon";
 import "./app-header.css";
 import { cn } from "@/lib/utils";
@@ -99,8 +100,10 @@ export function UserPicker({ user, onPreferencias, onAcessos, onSair }: {
   );
 }
 
-export function Header({ user, mobileOpen, onMobileToggle, colapsada, onToggleColapsar, onAbrirBusca, onBuscarAnimal, onPreferencias, onAcessos, onSair }: {
+export function Header({ user, mobileOpen, onMobileToggle, colapsada, onToggleColapsar, onAbrirBusca, onBuscarAnimal, onPreferencias, onAcessos, onSair, escopoSitio }: {
   user: User;
+  /** Indicador do sítio ativo da página (ver EscopoSitioTopo). */
+  escopoSitio?: ReactNode;
   mobileOpen: boolean;
   onMobileToggle: (open: boolean) => void;
   colapsada?: boolean;
@@ -155,6 +158,7 @@ export function Header({ user, mobileOpen, onMobileToggle, colapsada, onToggleCo
           <span>Buscar animal</span>
         </button>
       )}
+      {escopoSitio}
       <div className="app-header-perfil">
         <UserPicker user={user} onPreferencias={onPreferencias} onAcessos={onAcessos} onSair={onSair} />
       </div>

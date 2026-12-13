@@ -11,7 +11,7 @@ it("consulta sob demanda, pagina10 no servidor e devolve escolha completa", asyn
   render(<SeletorClinico tarefaId="t" propriedadeId={7} opcao="MATERIAL" tipoTentativa="TE" rotulo="material" valor="" onChange={mudar} />);
   expect(obterOpcoesClinicas).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Selecionar material" }));
-  await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(10));
+  await waitFor(() => expect(screen.getAllByRole("listitem").filter(item => !item.closest("nav"))).toHaveLength(10));
   fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
   fireEvent.click(await screen.findByRole("button", { name: "Usar Material 11" }));
   expect(mudar).toHaveBeenCalledWith("11", { id: "11", nome: "Material 11" });

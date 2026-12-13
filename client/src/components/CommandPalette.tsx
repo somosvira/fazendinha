@@ -31,7 +31,7 @@ function eResultadoBusca(v: unknown): v is ResultadoBusca {
     && (r.caminho as string).startsWith("/") && !(r.caminho as string).startsWith("//");
 }
 
-function BuscaGlobal({ aberto, onFechar, onNav, podeVer, podeVerCaminho, podeLancar = true, podeVerValores = true, escopo = "Consolidado", propriedadeId = null, termoInicial = "" }: Props) {
+function BuscaGlobal({ aberto, onFechar, onNav, podeVer, podeVerCaminho, podeLancar = true, podeVerValores = true, escopo = "Todos os sítios", propriedadeId = null, termoInicial = "" }: Props) {
   const privacidade = usePrivacidadeFinanceira();
   const revisaoFinanceiro = revisaoFinanceira(privacidade, propriedadeId);
   const [nomeSitio, setNomeSitio] = useState<string | null>(null);
@@ -132,5 +132,5 @@ function BuscaGlobal({ aberto, onFechar, onNav, podeVer, podeVerCaminho, podeLan
 export function CommandPalette(props: Props) {
   if (props.modo !== "animais") return <BuscaGlobal {...props}/>;
   const podeConsultar = props.podeVer("pec-rebanho") && (!props.podeVerCaminho || props.podeVerCaminho("/pecuaria/rebanho/animais"));
-  return <BuscaAnimais aberto={props.aberto} escopo={props.escopo ?? "Consolidado"} podeConsultar={podeConsultar} podeVerCaminho={props.podeVerCaminho} onFechar={props.onFechar} onAbrir={(id,caminho) => { props.onNav("pec-rebanho",id,caminho); props.onFechar(); }}/>;
+  return <BuscaAnimais aberto={props.aberto} escopo={props.escopo ?? "Todos os sítios"} podeConsultar={podeConsultar} podeVerCaminho={props.podeVerCaminho} onFechar={props.onFechar} onAbrir={(id,caminho) => { props.onNav("pec-rebanho",id,caminho); props.onFechar(); }}/>;
 }

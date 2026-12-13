@@ -7,7 +7,8 @@ import { VisaoGeralNutricao } from "./VisaoGeralNutricao";
 import { consultarVisaoNutricional, type ResumoNutricional } from "./api";
 import { navegarPara } from "../../../router";
 
-vi.mock("./api", () => ({ consultarCustoMedio: vi.fn(async () => null), consultarVisaoNutricional: vi.fn() }));
+vi.mock("./api", () => ({ consultarCustoMedio: vi.fn(async () => null), consultarVisaoNutricional: vi.fn(), listarDietas: vi.fn(async () => []), listarPartidasPorProduto: vi.fn(async () => ({})) }));
+vi.mock("../../../estoque/api", () => ({ obterConfiguracaoEstoque: async () => ({ modo: "POR_SITIO" }), listarSaldos: async () => [] }));
 vi.mock("../../../router", () => ({ navegarPara: vi.fn() }));
 function lote(id: string, nome: string, animais: number, comDieta: boolean): ResumoNutricional {
   return { lote: { id, nome, propriedadeId: 1, propriedade: { id: 1, nome: "Principal" }, ativo: true, animaisAtivos: animais, observacao: null }, vigente: comDieta ? { id: "v", desde: "2026-09-01", ate: null, dieta: { id: "d", nome: "Dieta atual", versao: 1 } } : null, programada: null, verValores: true, custos: { custoConhecido: "379.50", custoPorAnimalDia: "6.90", animalDias: 55, fechamentos: 1, coberturaCustoCompleta: true } };

@@ -4,7 +4,7 @@ import { alterarControle } from "../lib/controles.fixture";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { OperacoesFinanceiras } from "./OperacoesFinanceiras";
-import { descartarRascunhoOperacao, listarOperacoes, obterRascunhoOperacao } from "./novo-api";
+import { descartarRascunhoOperacao, listarOperacoes, obterConfiguracoesFinanceiras, obterRascunhoOperacao } from "./novo-api";
 import { limparRascunhoAtivo, prepararPublicacaoRascunho } from "./rascunhoAtivo";
 import { abrirRotaNovaOperacao } from "../router";
 import { uid } from "../lib/uid.fixture";
@@ -98,6 +98,9 @@ describe("OperacoesFinanceiras — rascunho", () => {
     render(<OperacoesFinanceiras />);
     fireEvent.click(await screen.findByRole("button", { name: "Continuar operação" }));
     expect(await screen.findByText("Formulário com rascunho")).toBeTruthy();
+    expect(obterConfiguracoesFinanceiras).toHaveBeenNthCalledWith(1, undefined, undefined, "nenhum");
+    expect(obterConfiguracoesFinanceiras).toHaveBeenNthCalledWith(2, undefined, undefined, "cadastro");
+    expect(obterRascunhoOperacao).toHaveBeenCalledOnce();
     expect(descartarRascunhoOperacao).not.toHaveBeenCalled();
   });
 
@@ -201,10 +204,20 @@ describe("OperacoesFinanceiras — paginação", () => {
     expect(screen.queryAllByText("Operação 16")).toHaveLength(0);
     expect(screen.getByText("1–15 de 16 operações")).toBeTruthy();
 
-    await alterarControle(screen.getByLabelText("Ir para a página"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Página 2" }));
     expect((await screen.findAllByText("Operação 16")).length).toBe(1);
     expect(screen.queryAllByText("Operação 15")).toHaveLength(0);
     expect(screen.getByText("16–16 de 16 operações")).toBeTruthy();
+
+    await alterarControle(screen.getByRole("combobox", { name: "Itens por página" }), { target: { value: "10" } });
+    expect(screen.getByText("1–10 de 16 operações")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Página 1" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.queryAllByText("Operação 16")).toHaveLength(0);
+    expect(screen.queryAllByText("Operação 11")).toHaveLength(0);
+
+    await alterarControle(screen.getByRole("combobox", { name: "Itens por página" }), { target: { value: "15" } });
+    expect(screen.getByText("1–15 de 16 operações")).toBeTruthy();
+    expect(screen.getByText("Operação 15")).toBeTruthy();
   });
 });
 

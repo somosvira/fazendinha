@@ -1,4 +1,4 @@
-import { Empty } from "@/financeiro/financeiro-ui";
+import { Empty, TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import {CiclosIndicadoresVisuais} from "./CiclosIndicadoresVisuais";
 import { AjudaCampo } from "../../../components/Dica";
 import { useState } from "react";
@@ -208,38 +208,19 @@ export function IndicadoresAcompanhamento({
     );
   const linhas = (lista: LinhaEspera[]) => (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm consulta-tabela">
-        <thead>
-          <tr>
-            <th>Animal / início do ciclo</th>
-            <th>Liberação → serviço</th>
-            <th>Dias corridos</th>
-            <th>Outros intervalos</th>
-            <th>Repetições e restrições</th>
-          </tr>
-        </thead>
-        <tbody>
-          {lista.map((l) => (
-            <tr key={l.cicloId} className="border-t align-top">
-              <td className="p-2">
-                {animal(l.animalId)}
-                <p>{data(l.inicio)}</p>
-              </td>
-              <td className="p-2">
-                {data(l.primeiraLiberacao?.data)} →{" "}
+      <TabelaFinanceira compacta rotulo="Ciclos do período" vazio="Nenhum ciclo nesta população." itens={lista} chaveDe={(l) => l.cicloId} colunas={[
+    { chave: "animal", titulo: "Animal / início do ciclo", principal: true, larguraMinima: 180, celula: (l) => <>{animal(l.animalId)}
+                <p>{data(l.inicio)}</p></> },
+    { chave: "liberacao", titulo: "Liberação → serviço", larguraMinima: 180, celula: (l) => <>{data(l.primeiraLiberacao?.data)} →{" "}
                 {data(l.primeiroServico?.data)}
-                <p>{l.primeiroServico?.tipo ?? "Serviço ausente"}</p>
-              </td>
-              <td className="p-2">
-                {numero(l.diasLiberacaoServico)}
+                <p>{l.primeiroServico?.tipo ?? "Serviço ausente"}</p></> },
+    { chave: "dias", titulo: "Dias corridos", larguraMinima: 200, celula: (l) => <>{numero(l.diasLiberacaoServico)}
                 <p>
                   Espera observada: {numero(l.diasEsperaObservada)} até{" "}
                   {data(l.esperaObservadaAte)}
                 </p>
-                {l.saidaEm && <p>Saída: {data(l.saidaEm)}</p>}
-              </td>
-              <td className="p-2">
-                Parto → serviço: {numero(l.diasPartoServico)}
+                {l.saidaEm && <p>Saída: {data(l.saidaEm)}</p>}</> },
+    { chave: "intervalos", titulo: "Outros intervalos", larguraMinima: 220, celula: (l) => <>Parto → serviço: {numero(l.diasPartoServico)}
                 <br />
                 Fim PEV → serviço: {numero(l.diasFimPevServico)}
                 {l.antecipacoes.map((a) => (
@@ -247,10 +228,8 @@ export function IndicadoresAcompanhamento({
                     Serviço {a.dias} dias antes de {motivo(a.referencia)} (
                     {data(a.desde)})
                   </p>
-                ))}
-              </td>
-              <td className="p-2">
-                {l.repeticoes} repetições
+                ))}</> },
+    { chave: "repeticoes", titulo: "Repetições e restrições", larguraMinima: 220, celula: (l) => <>{l.repeticoes} repetições
                 {l.restricoesIntermediarias.map((r) => (
                   <p key={r.id}>
                     {data(r.inicio)} a {data(r.fim)} · {motivo(r.efeito)}
@@ -258,13 +237,8 @@ export function IndicadoresAcompanhamento({
                 ))}
                 {l.pendencias.map((p) => (
                   <p key={p}>{motivo(p)}</p>
-                ))}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {!lista.length && <Empty>Nenhum ciclo nesta população.</Empty>}
+                ))}</> },
+  ]} />
     </div>
   );
   return (
@@ -347,33 +321,17 @@ export function IndicadoresAcompanhamento({
             {d.espera.pendenciasFila.length + d.pendenciasOrigemCiclo.length})
           </h3>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm consulta-tabela">
-              <thead>
-                <tr>
-                  <th className="p-3">Animal</th>
-                  <th className="p-3">Motivo</th>
-                  <th className="p-3">Primeira liberação</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.espera.pendenciasFila.map((p) => (
-                  <tr className="border-t" key={p.linha.cicloId}>
-                    <td className="p-3">{animal(p.linha.animalId)}</td>
-                    <td className="p-3">{motivo(p.motivo)}</td>
-                    <td className="p-3">
-                      {data(p.linha.primeiraLiberacao?.data)}
-                    </td>
-                  </tr>
-                ))}
-                {d.pendenciasOrigemCiclo.map((p) => (
-                  <tr className="border-t" key={p.animalId}>
-                    <td className="p-3">{animal(p.animalId)}</td>
-                    <td className="p-3">{motivo(p.motivo)}</td>
-                    <td className="p-3">Origem do ciclo não comprovada</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <TabelaFinanceira compacta rotulo="Pendências fora da fila liberada"
+              itens={[
+                ...d.espera.pendenciasFila.map((p) => ({ chave: `fila:${p.linha.cicloId}`, animalId: p.linha.animalId, motivo: p.motivo, liberacao: data(p.linha.primeiraLiberacao?.data) })),
+                ...d.pendenciasOrigemCiclo.map((p) => ({ chave: `origem:${p.animalId}`, animalId: p.animalId, motivo: p.motivo, liberacao: "Origem do ciclo não comprovada" })),
+              ]}
+              chaveDe={(p) => p.chave}
+              colunas={[
+                { chave: "animal", titulo: "Animal", principal: true, celula: (p) => animal(p.animalId) },
+                { chave: "motivo", titulo: "Motivo", larguraMinima: 220, celula: (p) => motivo(p.motivo) },
+                { chave: "liberacao", titulo: "Primeira liberação", larguraMinima: 180, celula: (p) => p.liberacao },
+              ]} />
           </div>
           {d.espera.pendenciasFila.length + d.pendenciasOrigemCiclo.length ===
             0 && <Empty>Nenhuma pendência fora da fila nesta consulta.</Empty>}
@@ -383,42 +341,14 @@ export function IndicadoresAcompanhamento({
         <section className="space-y-3">
           <h3 className="font-semibold">Lacunas nas análises de desempenho</h3>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm consulta-tabela">
-              <thead>
-                <tr>
-                  <th className="p-3">Animal / referência</th>
-                  <th className="p-3">Análise</th>
-                  <th className="p-3">Motivos</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pendenciasAnaliticas
-                  .slice((paginaPendencias - 1) * 10, paginaPendencias * 10)
-                  .map((p) => (
-                    <tr key={p.id} className="border-t">
-                      <td className="p-3">
-                        {p.animalId
-                          ? animal(p.animalId)
-                          : "Identificação não preservada"}
-                        <p className="text-sm text-muted-foreground">
-                          {p.referencia}
-                        </p>
-                      </td>
-                      <td className="p-3">{p.origem}</td>
-                      <td className="p-3">
-                        {p.motivos.map(motivo).join("; ")}
-                      </td>
-                    </tr>
-                  ))}
-                {!pendenciasAnaliticas.length && (
-                  <tr>
-                    <td colSpan={3} className="p-3">
-                      Nenhuma lacuna individual nestas análises.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+            <TabelaFinanceira compacta rotulo="Lacunas individuais nas análises" vazio="Nenhuma lacuna individual nestas análises."
+              itens={pendenciasAnaliticas.slice((paginaPendencias - 1) * 10, paginaPendencias * 10)}
+              chaveDe={(p) => p.id}
+              colunas={[
+                { chave: "animal", titulo: "Animal / referência", principal: true, larguraMinima: 200, celula: (p) => <>{p.animalId ? animal(p.animalId) : "Identificação não preservada"}<p className="text-sm text-muted-foreground">{p.referencia}</p></> },
+                { chave: "analise", titulo: "Análise", celula: (p) => p.origem },
+                { chave: "motivos", titulo: "Motivos", larguraMinima: 240, celula: (p) => p.motivos.map(motivo).join("; ") },
+              ]} />
           </div>
           <Paginacao
             paginaAtual={paginaPendencias}

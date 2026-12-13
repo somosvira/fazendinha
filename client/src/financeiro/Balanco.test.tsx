@@ -243,7 +243,7 @@ it("mantém a ficha e o histórico para quem só pode consultar pelo Balanço", 
   expect(within(historico).getByText("01/11/2026")).toBeTruthy();
   expect(window.location.pathname).toBe("/financeiro/balanco");
   expect(screen.queryByRole("link", { name: /Abrir operação/ })).toBeNull();
-  fireEvent.click(screen.getByRole("link", { name: "Voltar ao balanço" }));
+  fireEvent.click(screen.getByRole("link", { name: "Balanço" }));
   const linhaAoVoltar = (await screen.findByText("Compra de ração")).closest("tr");
   expect(document.activeElement).toBe(linhaAoVoltar);
   expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("ração");

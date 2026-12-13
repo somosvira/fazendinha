@@ -35,7 +35,12 @@ export interface RespostaAssistente {
   escopo: { propriedadeId: number | null; nome: string };
 }
 // Identidade e sítio são resolvidos pelo servidor, nunca por argumentos da IA.
+/** "app": o app do celular, que só responde sobre Financeiro e Estoque. */
+export type CanalAssistente = "completo" | "app";
+export const canalDe = (ctx: Pick<ContextoAssistente, "canal">): CanalAssistente => ctx.canal ?? "completo";
 export interface ContextoAssistente {
+  /** Recorte do canal: só restringe, nunca concede acesso. */
+  canal?: "app";
   modo?: "consultar" | "editar";
   usuario: UsuarioContexto;
   propriedadeId: number | null;
@@ -64,6 +69,8 @@ export interface FerramentaAssistente {
   dominio: "financeiro" | "ajuda" | "sistema" | "estoque" | "rebanho";
   spec: FunctionTool;
   permitida: (ctx: ContextoAssistente) => boolean;
+  /** Canais em que a ferramenta existe. Ausente = só o assistente completo. */
+  canais?: readonly CanalAssistente[];
   executar: (
     args: unknown,
     ctx: ContextoAssistente,

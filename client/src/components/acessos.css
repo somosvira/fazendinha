@@ -44,3 +44,11 @@
  :root [data-design-operacional] .acessos-status-filtros button { padding-inline: 10px; min-height: 44px; }
 }
 .acessos-equipe-titulo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-width: 0; }
+
+/* Cabeçalho do diretório: título e ação, cards da Visão geral, depois busca e situação numa linha. */
+.acessos-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.acessos-topo h2 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 18px; font-weight: 600; }
+.acessos-indicadores { --espaco-indicadores: 12px; margin-top: 16px; }
+.acessos-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 16px 0; }
+.acessos-barra .acessos-busca { flex: 1 1 280px; background: var(--card); }
+.acessos-barra .acessos-status-filtros { margin-top: 0; }

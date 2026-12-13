@@ -58,6 +58,8 @@ Em **Operações → Pagamentos e recebimentos avulsos**, escolha o sítio ao re
 | Compra de animais | Compra de animais com cadastro no Rebanho | Mesmos efeitos de uma compra; animais entram no Rebanho na confirmação; devolução de cabeças pela ficha da compra; correção pela ficha da compra cancelada |
 | Produção de leite | Volume produzido na ordenha | Entrada pela Pecuária; não criar operação financeira fictícia de valor zero |
 
+Para registrar um frete ou outro serviço cadastrado como item da despesa, abra **Compra para consumo direto**. Escolha o serviço em **Meus produtos** ou procure a referência na aba **Catálogo**, informe o valor e o centro de custo. Na primeira utilização de uma referência, confira também a categoria. A confirmação registra o item financeiro e a condição de pagamento. O saldo físico do estoque permanece igual.
+
 Para confirmar leite produzido, abra **Pecuária → Leite** e confira a origem da produção.
 
 ## Exemplo completo: compra com pagamento parcial

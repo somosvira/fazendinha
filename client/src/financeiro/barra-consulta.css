@@ -98,3 +98,11 @@
 .destaque-acao:hover{filter:brightness(.97)}
 .destaque-acao[aria-pressed="true"]{outline:2px solid var(--primary);outline-offset:-2px}
 .destaque-acao:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+
+/* Celular: um recuo só em volta dos filtros. Dentro de um bloco que já tem
+ * recuo (p-4/p-5), a barra não soma o dela. */
+@media (max-width: 639px) {
+  :root [data-design-operacional] .consulta-barra.consulta-barra, .consulta-barra { padding-block: 0; }
+  .consulta-linha { padding: 12px; gap: 8px; }
+  :is(.p-4, .p-5) > .consulta-barra .consulta-linha { padding: 0 0 12px; }
+}

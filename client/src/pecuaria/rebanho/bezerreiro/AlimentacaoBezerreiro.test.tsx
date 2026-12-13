@@ -97,3 +97,16 @@ describe('Contrato de ofertas versionadas',()=>{
     expect(ofertaJaRealizada({...previsao,ofertasRealizadas:[{id:'realizada',data:previsao.data,ocorridoEm:null,ofertaProgramadaId:versaoId,versao:1}]},identidade)).toBe(true);
   });
 });
+
+describe('Seletor de bezerreiro',()=>{
+  const montar=(config:Configuracao)=>render(<AlimentacaoBezerreiro sitio={1} config={config} podeLancar revisao={0} aoSalvar={vi.fn()} params={new URLSearchParams('data=2026-10-28')} mudar={vi.fn()}/>);
+  it('com um bezerreiro só esconde o seletor e já libera o registro',async()=>{
+    montar(configuracao);
+    await waitFor(()=>expect((screen.getByRole('button',{name:'Registrar fornecimento'}) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByRole('combobox',{name:'Bezerreiro'})).toBeNull();
+  });
+  it('com mais de um bezerreiro mostra o seletor',()=>{
+    montar({...configuracao,perfis:[...configuracao.perfis,{id:'outro',loteId:'lote-2',ativo:true,lote:{id:'lote-2',nome:'Desmama'}}]} as Configuracao);
+    expect(screen.getByRole('combobox',{name:'Bezerreiro'})).toBeTruthy();
+  });
+});

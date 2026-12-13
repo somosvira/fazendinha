@@ -19,7 +19,7 @@ it("exige sítio selecionado e consulta o mesmo intervalo sem natureza ou agrupa
 it("pagina no servidor e refaz a consulta ao mudar sítio/período", async () => {
   vi.mocked(consultarLeite).mockResolvedValue({ ...vazio, total: 30 });
   const { rerender } = render(<HistoricoColetivoLeite propriedadeId={2} inicio="2024-10-01" fim="2024-10-31" />);
-  fireEvent.click(await screen.findByRole("button", { name: "Próximos agregados" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Próxima" }));
   await waitFor(() => expect(consultarLeite).toHaveBeenCalledWith(expect.stringContaining("pagina=2"), 2));
   rerender(<HistoricoColetivoLeite propriedadeId={3} inicio="2024-09-01" fim="2024-09-30" />);
   await waitFor(() => expect(consultarLeite).toHaveBeenCalledWith("/controles-historicos/coletivos?inicio=2024-09-01&fim=2024-09-30&pagina=1&tamanho=20", 3));
@@ -40,7 +40,7 @@ it("ignora resposta anterior após trocar o sítio, sem repor documentos ou pagi
   rerender(<HistoricoColetivoLeite propriedadeId={3} inicio="2024-10-01" fim="2024-10-31" />);
   await screen.findByText("Nenhum agregado histórico no período.");
   await act(async () => { concluir({ ...vazio, total: 50 }); });
-  expect(screen.queryByRole("navigation", { name: "Páginas dos agregados históricos" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Próxima" })).toBeNull();
 });
 
 it("falha usa o erro padrão; reconsultar comunica o carregamento e limpa o erro", async () => {

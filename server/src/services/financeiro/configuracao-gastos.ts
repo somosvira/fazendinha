@@ -5,6 +5,8 @@ import { prisma } from "../../db.js";
 import { auditar, FinanceiroError } from "./regras.js";
 import type { configuracaoGastosSchema } from "./schemas.js";
 
+export const MENSAGEM_GASTOS_COM_ESTOQUE_UNICO = "Com o estoque único, todos os sítios usam o modo Gastos.";
+
 export const propriedadeComContas = { modoFinanceiro: "CONTAS" } as const;
 export const movimentosContaVisiveis = {
   where: { conta: { propriedade: propriedadeComContas }, transacao: { propriedade: propriedadeComContas } },
@@ -71,9 +73,14 @@ export async function lerConfiguracaoGastosTx(tx: Prisma.TransactionClient, prop
 
 export async function alterarConfiguracaoGastos(propriedadeId: number, input: z.infer<typeof configuracaoGastosSchema>, usuarioId?: number | null) {
   return prisma.$transaction(async (tx) => {
+    // Mesma ordem de travas da troca do estoque (configuração antes do sítio).
+    const [{ modo: estoque }] = await tx.$queryRaw<{ modo: string }[]>`SELECT public.ler_modo_estoque_bloqueado()::text AS modo`;
     await tx.$executeRaw`SELECT id FROM public."Propriedade" WHERE id = ${propriedadeId} FOR NO KEY UPDATE`;
     const antes = await lerConfiguracao(propriedadeId, tx);
     const depois = { modo: input.modo, bancos: input.bancos ?? antes.bancos };
+    if (estoque === "UNICO" && depois.modo !== "GASTOS") {
+      throw new FinanceiroError("CONFLITO", MENSAGEM_GASTOS_COM_ESTOQUE_UNICO, "modo");
+    }
     const atual = comVersao(propriedadeId, antes);
     const proposta = comVersao(propriedadeId, depois);
     if (atual.versao === proposta.versao) return atual;

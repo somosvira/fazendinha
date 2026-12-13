@@ -24,7 +24,7 @@
 :is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content) :is(h1, .h1) { font-size: var(--fin-titulo-pagina, 24px); line-height: 1.25; }
 
 /* Nada em caixa alta com espaçamento: rótulos são frases, não etiquetas. */
-:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content, .sidebar-clara, .auth-operacional) :is(*, *::before, *::after),
+:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content, .sidebar-clara) :is(*, *::before, *::after),
 :root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) :is([data-slot="dialog-content"], [data-slot="sheet-content"]) :is(*, *::before, *::after) {
   text-transform: none !important;
   letter-spacing: normal !important;

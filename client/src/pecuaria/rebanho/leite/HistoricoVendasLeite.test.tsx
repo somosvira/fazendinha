@@ -118,7 +118,7 @@ describe("Histórico comercial do leite", () => {
       screen.getByRole("heading", { name: "Vendas de leite do sítio" }),
     ).toBeTruthy();
     expect(consultarLeite).toHaveBeenCalledWith(
-      "/estoque/vendas?de=2026-10-01&ate=2026-10-19&pagina=1",
+      "/estoque/vendas?de=2026-10-01&ate=2026-10-19&pagina=1&porPagina=20",
       2,
     );
   });
@@ -266,7 +266,7 @@ describe("Histórico comercial do leite", () => {
       ).toBeNull(),
     );
     expect(consultarLeite).toHaveBeenCalledWith(
-      "/estoque/vendas?produtoId=produto&de=2026-10-01&ate=2026-10-19&pagina=1",
+      "/estoque/vendas?produtoId=produto&de=2026-10-01&ate=2026-10-19&pagina=1&porPagina=20",
       3,
     );
   });

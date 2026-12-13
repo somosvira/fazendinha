@@ -124,3 +124,4 @@
   .repro-visao-painel .consulta-barra { overflow-x: auto; }
   .repro-visao-painel .consulta-linha { min-width: 460px; }
 }
+.repro-visao-indicadores { --espaco-indicadores: 12px; }

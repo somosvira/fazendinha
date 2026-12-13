@@ -4,24 +4,29 @@ import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ConsultaPorSitio } from "./ConsultaPorSitio";
 import { listarPropriedades } from "../../../api/propriedades";
-import { getPropriedadeAtiva, setPropriedadeAtiva } from "../../../propriedadeScope";
+import { EVENTO_PEDIR_SITIO, getPropriedadeAtiva, setPropriedadeAtiva } from "../../../propriedadeScope";
 vi.mock("../../../api/propriedades", () => ({ listarPropriedades: vi.fn() }));
 const sitio = (id: number, nome: string, ativo = true) => ({ id, nome, apelido: null, cidade: null, uf: null, principal: id === 7, ativo, ordem: id });
 beforeEach(() => { vi.resetAllMocks(); setPropriedadeAtiva(null); window.history.replaceState(null, "", "/pecuaria/reproducao?rotina=partos"); });
 afterEach(() => { cleanup(); setPropriedadeAtiva(null); });
-it("no consolidado com vários sítios orienta a escolha pela sidebar sem assumir um sítio", async () => {
+it("em Todos os sítios oferece os sítios para escolher ali mesmo, sem assumir um", async () => {
   vi.mocked(listarPropriedades).mockResolvedValue([sitio(7, "Escola"), sitio(8, "Destino")]);
+  const pedidos: (number | null)[] = [];
+  const ouvir = (e: Event) => pedidos.push((e as CustomEvent<number | null>).detail);
+  window.addEventListener(EVENTO_PEDIR_SITIO, ouvir);
   render(<ConsultaPorSitio>{id => <p>Dados {id}</p>}</ConsultaPorSitio>);
-  await screen.findByRole("heading", { name: "Escolha um sítio na barra lateral" });
+  await screen.findByRole("heading", { name: "Escolha um sítio" });
   expect(screen.queryByText(/Dados/)).toBeNull();
-  expect(screen.queryByRole("button", { name: /Escola/ })).toBeNull();
   expect(getPropriedadeAtiva()).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Destino" }));
+  expect(pedidos).toEqual([8]);
+  window.removeEventListener(EVENTO_PEDIR_SITIO, ouvir);
 });
 it("ignora sítio vindo do endereço: o escopo é só o da sidebar", async () => {
   window.history.replaceState(null, "", "/pecuaria/relatorios?sitio=8");
   vi.mocked(listarPropriedades).mockResolvedValue([sitio(7, "Escola"), sitio(8, "Destino")]);
   render(<ConsultaPorSitio>{id => <p>Dados {id}</p>}</ConsultaPorSitio>);
-  await screen.findByRole("heading", { name: "Escolha um sítio na barra lateral" });
+  await screen.findByRole("heading", { name: "Escolha um sítio" });
   expect(screen.queryByText("Dados 8")).toBeNull();
 });
 it("com um único sítio ativo consulta esse sítio direto", async () => {
@@ -54,26 +59,19 @@ it("trocar o sítio na sidebar descarta o estado da área do sítio anterior", (
 it("mostra o cabeçalho próprio só junto do aviso de escolher sítio", async () => {
   vi.mocked(listarPropriedades).mockResolvedValue([sitio(7, "Escola"), sitio(8, "Destino")]);
   render(<ConsultaPorSitio cabecalhoAviso={<h1>Programar protocolo</h1>}>{id => <p>Dados {id}</p>}</ConsultaPorSitio>);
-  await screen.findByRole("heading", { name: "Escolha um sítio na barra lateral" });
+  await screen.findByRole("heading", { name: "Escolha um sítio" });
   expect(screen.getByRole("heading", { name: "Programar protocolo" })).toBeTruthy();
 });
-it("no celular, Escolher sítio abre o menu e depois o seletor que está à vista", async () => {
-  vi.mocked(listarPropriedades).mockResolvedValue([sitio(7, "Escola"), sitio(8, "Destino")]);
+it("com muitos sítios, Escolher sítio abre o seletor de sítio do topo", async () => {
+  vi.mocked(listarPropriedades).mockResolvedValue(Array.from({ length: 7 }, (_, i) => sitio(i + 1, `Sítio ${i + 1}`)));
   // jsdom não faz layout: marca como visível só o que recebe data-visivel.
   const rects = vi.spyOn(HTMLElement.prototype, "getClientRects").mockImplementation(function (this: HTMLElement) { return (this.dataset.visivel ? [{}] : []) as unknown as DOMRectList; });
   const abriuSeletor = vi.fn();
-  function Casca() {
-    const [aberto, setAberto] = useState(false);
-    return <>
-      <button aria-label="Propriedade / sítio ativo">desktop escondido</button>
-      <button aria-label="Abrir menu" data-visivel="1" onClick={() => setAberto(true)}>☰</button>
-      {aberto && <button aria-label="Propriedade / sítio ativo" data-visivel="1" onPointerDown={abriuSeletor}>no menu</button>}
-      <ConsultaPorSitio>{id => <p>Dados {id}</p>}</ConsultaPorSitio>
-    </>;
-  }
-  render(<Casca />);
+  render(<>
+    <button className="app-header-escopo" data-visivel="1" onPointerDown={abriuSeletor}>Sítio ativo</button>
+    <ConsultaPorSitio>{id => <p>Dados {id}</p>}</ConsultaPorSitio>
+  </>);
   fireEvent.click(await screen.findByRole("button", { name: "Escolher sítio" }));
-  await vi.waitFor(() => expect(abriuSeletor).toHaveBeenCalledTimes(1));
-  expect(screen.getByText("no menu")).toBeTruthy();
+  expect(abriuSeletor).toHaveBeenCalledTimes(1);
   rects.mockRestore();
 });

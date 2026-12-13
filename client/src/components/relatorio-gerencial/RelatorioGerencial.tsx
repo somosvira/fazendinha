@@ -89,7 +89,7 @@ export function RelatorioGerencial({ onVoltar }: { onVoltar?: () => void }) {
           <label className="flex flex-col gap-1 text-xs text-ink-3">
             Propriedade
             <SelectCampo className="rounded-md border border-border bg-[color:var(--bg)] px-3 py-2 text-sm text-foreground" value={propriedadeId ?? ""} onValueChange={(valorSelecionado) => setPropriedadeId(valorSelecionado ? Number(valorSelecionado) : null)}>
-              <option value="">Consolidado</option>
+              <option value="">Todos os sítios</option>
               {ativas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
             </SelectCampo>
           </label>

@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { camposExameParaExibicao } from "./nomeExame";
 import { useEffect, useState } from "react";
 import "./detalhe-sanitario.css";
@@ -51,11 +52,7 @@ export function HistoricoExame({ exameId, propriedadeId, formato, tipoExameId }:
         <p className="sanitario-historico-motivo"><strong>Motivo:</strong> {a.motivo ?? "Não registrado"}</p>
       </article>)}
       {!dados.itens.length && <Empty>Nenhuma alteração registrada.</Empty>}
-      <nav aria-label="Páginas do histórico de alterações" className="sanitario-historico-paginacao">
-        {dados.total > dados.tamanho && <Button variant="outline" disabled={pagina === 1} onClick={() => setPagina(v => v - 1)}>Anterior</Button>}
-        <span>{dados.total > dados.tamanho ? `Página ${pagina} · ` : ""}{dados.total} {dados.total === 1 ? "alteração" : "alterações"}</span>
-        {dados.total > dados.tamanho && <Button variant="outline" disabled={pagina * dados.tamanho >= dados.total} onClick={() => setPagina(v => v + 1)}>Próxima</Button>}
-      </nav>
+      <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil((dados.total) / dados.tamanho)} total={dados.total} porPagina={dados.tamanho} rotulo="Paginação de alterações" substantivo="alterações" onPagina={setPagina} />
     </>}
   </section>;
 }

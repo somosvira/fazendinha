@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { AssistenteConsulta } from "./AssistenteConsulta";
 import * as api from "../api/assistente";
@@ -71,6 +72,8 @@ const proposta: api.RespostaAssistente = {
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  // A conversa aberta do app fica no sessionStorage; cada teste começa sem ela.
+  sessionStorage.clear();
   vi.mocked(api.obterConfiguracaoAssistente).mockResolvedValue(config);
   vi.mocked(api.consultarAssistente).mockResolvedValue(resposta);
   vi.mocked(api.salvarConversaAssistente).mockResolvedValue({
@@ -113,6 +116,28 @@ it("consulta e abre a fonte exata, removendo sugestões após começar", async (
   expect(screen.queryByRole("button", { name: "Resumo do mês" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Conferir setembro" }));
   expect(navegarPara).toHaveBeenCalledWith(resposta.fontes[0].url);
+});
+it("no app, a última resposta vai junto da próxima pergunta", async () => {
+  render(<AssistenteConsulta pagina app />);
+  await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).disabled).toBe(false));
+  perguntar("Quantas vacas deram menos de 20 L?");
+  await screen.findByText(resposta.resposta);
+  perguntar("sim");
+  await waitFor(() =>
+    expect(api.consultarAssistente).toHaveBeenLastCalledWith(
+      expect.objectContaining({ pergunta: "sim", historico: ["Quantas vacas deram menos de 20 L?"], respostaAnterior: resposta.resposta }),
+      expect.any(AbortSignal),
+      null,
+    ),
+  );
+});
+it("fora do app, não reenvia respostas", async () => {
+  await abrir();
+  perguntar("Como ficou setembro?");
+  await screen.findByText(resposta.resposta);
+  perguntar("E agosto?");
+  await waitFor(() => expect(api.consultarAssistente).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(api.consultarAssistente).mock.lastCall![0]).not.toHaveProperty("respostaAnterior");
 });
 it("envia somente perguntas anteriores como contexto", async () => {
   await abrir();
@@ -462,4 +487,158 @@ it("compara com a pesagem anterior e Corrigir devolve a mensagem para edição",
   expect(screen.queryByRole("button", { name: "Gravar pesagem" })).toBeNull();
   expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("Pese 1058 com 450 kg");
   expect(api.confirmarPesagemAssistente).not.toHaveBeenCalled();
+});
+it("no app, a conversa é livre: sem perguntas prontas, Editar, anexos, ditado nem guias", async () => {
+  vi.mocked(api.obterConfiguracaoAssistente).mockResolvedValue({ ...config, podeEditar: false, consultasEstoque: ["abaixo_minimo", "saldo", "movimentos"] });
+  render(<AssistenteConsulta pagina app />);
+  await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).disabled).toBe(false));
+  expect(document.querySelector(".assistente-sugestoes")).toBeNull();
+  for (const nome of ["Saldo atual", "Abaixo do mínimo", "Resumo do mês", "Anexar", "Editar", "Gravar áudio", "Conversar por voz"]) {
+    expect(screen.queryByRole("button", { name: nome }), nome).toBeNull();
+  }
+  expect(screen.queryByText("Guias de uso")).toBeNull();
+  expect(screen.queryByText("Áudio e privacidade")).toBeNull();
+  expect(screen.getByPlaceholderText("Pergunte o que quiser")).toBeTruthy();
+});
+it("no app sem a IA configurada, as quatro perguntas prontas continuam", async () => {
+  vi.mocked(api.obterConfiguracaoAssistente).mockResolvedValue({ ...config, conversaDisponivel: false, podeEditar: false, consultasEstoque: ["abaixo_minimo", "saldo", "movimentos"] });
+  render(<AssistenteConsulta pagina app />);
+  await screen.findByRole("button", { name: "Abaixo do mínimo" });
+  const sugestoes = [...document.querySelectorAll(".assistente-sugestoes button")].map((b) => b.textContent);
+  expect(sugestoes).toEqual(["Saldo atual", "Estoque atual", "Abaixo do mínimo"]);
+  fireEvent.click(screen.getByRole("button", { name: "Abaixo do mínimo" }));
+  await waitFor(() => expect(vi.mocked(api.consultarAssistente).mock.calls[0]?.[0]).toEqual(
+    { consultaEstoque: { visao: "abaixo_minimo", produto: null, inicio: null, fim: null } },
+  ));
+});
+it("no app, pergunta igual a uma consulta pronta responde sem a IA, sem atalhos depois; texto livre vai para a IA", async () => {
+  vi.mocked(api.obterConfiguracaoAssistente).mockResolvedValue({ ...config, podeEditar: false, consultasEstoque: ["abaixo_minimo"] });
+  render(<AssistenteConsulta pagina app />);
+  await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).disabled).toBe(false));
+  const chamadas = vi.mocked(api.consultarAssistente).mock.calls;
+  perguntar("  quais produtos estao abaixo do minimo ");
+  await waitFor(() => expect(chamadas[0]?.[0]).toEqual({ consultaEstoque: { visao: "abaixo_minimo", produto: null, inicio: null, fim: null } }));
+  await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).disabled).toBe(false));
+  expect(document.querySelector(".assistente-atalhos")).toBeNull();
+  perguntar("Quanto gastei com diesel?");
+  await waitFor(() => expect(chamadas[1]?.[0]).toMatchObject({ pergunta: "Quanto gastei com diesel?" }));
+});
+it("no app, a página da internet citada abre fora do app e a tela do Terrano continua com Abrir", async () => {
+  vi.mocked(api.obterConfiguracaoAssistente).mockResolvedValue({ ...config, podeEditar: false });
+  vi.mocked(api.consultarAssistente).mockResolvedValue({ ...resposta, resposta: "O leite está em R$ 2,50/L.", fontes: [
+    { titulo: "Visão geral financeira", url: "/financeiro" },
+    { titulo: "Cepea · Leite ao produtor", url: "https://www.cepea.org.br/leite" },
+  ] });
+  render(<AssistenteConsulta pagina app />);
+  await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).disabled).toBe(false));
+  perguntar("Quanto está o leite?");
+  const web = await screen.findByRole("link", { name: /Fonte na internet: Cepea/ });
+  expect(web.getAttribute("href")).toBe("https://www.cepea.org.br/leite");
+  expect(web.getAttribute("target")).toBe("_blank");
+  expect(web.getAttribute("rel")).toBe("noopener noreferrer");
+  expect(web.textContent).toContain("Fonte: cepea.org.br");
+  expect(screen.getByRole("button", { name: "Abrir Visão geral financeira" })).toBeTruthy();
+});
+it("no app, a câmera oferece tirar foto ou escolher da galeria e a foto vai na pergunta", async () => {
+  vi.mocked(api.obterConfiguracaoAssistente).mockResolvedValue({ ...config, podeEditar: false });
+  vi.mocked(api.consultarAssistente).mockResolvedValue({ ...resposta, resposta: "Parece carrapato.", fontes: [] });
+  vi.mocked(prepararPrint).mockResolvedValue("data:image/jpeg;base64,fixture");
+  render(<AssistenteConsulta pagina app />);
+  await waitFor(() => expect((screen.getByRole("button", { name: "Mandar uma foto" }) as HTMLButtonElement).disabled).toBe(false));
+  const camera = screen.getByLabelText("Tirar foto") as HTMLInputElement;
+  expect(camera.getAttribute("capture")).toBe("environment");
+  expect(camera.accept).toBe("image/*");
+  expect((screen.getByLabelText("Escolher foto da galeria") as HTMLInputElement).getAttribute("capture")).toBeNull();
+  fireEvent.change(camera, { target: { files: [new File(["x"], "IMG_0001.HEIC", { type: "image/heic" })] } });
+  await screen.findByAltText("Prévia da foto");
+  fireEvent.click(screen.getByRole("button", { name: "Enviar pergunta" }));
+  await waitFor(() => expect(vi.mocked(api.consultarAssistente).mock.calls[0]?.[0]).toMatchObject({ pergunta: "O que você vê nesta foto?", imagem: "data:image/jpeg;base64,fixture" }));
+  expect(await screen.findByAltText("Foto enviada")).toBeTruthy();
+});
+it("no app, mostra o microfone com o campo vazio e Enviar quando há texto", async () => {
+  const mediaDevices = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
+  vi.stubGlobal("MediaRecorder", class {});
+  Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: vi.fn() }, configurable: true });
+  try {
+    render(<AssistenteConsulta pagina app />);
+    await screen.findByRole("button", { name: "Falar a pergunta" });
+    expect(screen.queryByRole("button", { name: "Enviar pergunta" })).toBeNull();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Quanto devo?" } });
+    expect(screen.getByRole("button", { name: "Enviar pergunta" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Falar a pergunta" })).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+    if (mediaDevices) Object.defineProperty(navigator, "mediaDevices", mediaDevices);
+    else delete (navigator as { mediaDevices?: unknown }).mediaDevices;
+  }
+});
+it("no app, só a última resposta fica aberta; as anteriores viram uma linha que abre o diálogo, sem Ouvir, hora nem Copiar", async () => {
+  vi.mocked(api.obterConfiguracaoAssistente).mockResolvedValue({ ...config, podeEditar: false, consultasEstoque: ["abaixo_minimo"] });
+  vi.mocked(api.consultarAssistente)
+    .mockResolvedValueOnce({
+      ...resposta,
+      locucao: "Saldo geral de mil reais",
+      dados: { titulo: "Saldo atual", contexto: "Consolidado", numeros: [{ rotulo: "Saldo geral", valor: "R$ 1.000,00", destaque: true }], tabela: { colunas: [{ titulo: "Conta" }, { titulo: "Saldo", valor: true }], linhas: [{ celulas: ["Banco Principal", "R$ 1.000,00"] }] } },
+      fontes: [{ titulo: "Contas e extratos · saldo atual", url: "/financeiro/contas" }],
+    })
+    .mockResolvedValueOnce({ ...resposta, resposta: "Nenhum produto abaixo do mínimo.", fontes: [{ titulo: "Estoque · produtos abaixo do mínimo", url: "/estoque" }] });
+  const onAbrirFonte = vi.fn();
+  render(<AssistenteConsulta pagina app onAbrirFonte={onAbrirFonte} />);
+  await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).disabled).toBe(false));
+  perguntar("Qual é o saldo atual das contas?");
+  await screen.findByRole("button", { name: "Abrir Contas e extratos · saldo atual" });
+  expect(screen.getByText("Banco Principal")).toBeTruthy();
+  expect(document.querySelector(".resposta-dados table")).toBeNull();
+  for (const nome of ["Ouvir", "Copiar"]) expect(screen.queryByRole("button", { name: new RegExp(nome) })).toBeNull();
+  await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).disabled).toBe(false));
+  perguntar("Quais produtos estão abaixo do mínimo?");
+  await screen.findByText("Nenhum produto abaixo do mínimo.");
+  expect(screen.queryByText("Banco Principal")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Ver resposta completa: Saldo atual" }));
+  const dialogo = await screen.findByRole("dialog");
+  expect(within(dialogo).getByText("Qual é o saldo atual das contas?")).toBeTruthy();
+  expect(within(dialogo).getByText("Banco Principal")).toBeTruthy();
+  fireEvent.click(within(dialogo).getByRole("button", { name: "Abrir Contas e extratos · saldo atual" }));
+  expect(onAbrirFonte).toHaveBeenCalledWith("/financeiro/contas", config.escopo.propriedadeId);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+it("no app, a conversa aberta volta ao trocar de aba; nova conversa esquece", async () => {
+  const { unmount } = render(<AssistenteConsulta pagina app />);
+  await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).disabled).toBe(false));
+  perguntar("Qual é o saldo atual das contas?");
+  await waitFor(() => expect(api.salvarConversaAssistente).toHaveBeenCalled());
+  const id = vi.mocked(api.salvarConversaAssistente).mock.calls[0][0];
+  await waitFor(() => expect(sessionStorage.getItem("terrano:assistente-app:conversa")).toContain(id));
+  unmount();
+  vi.mocked(api.obterConversaAssistente).mockResolvedValue({ revisao: 1, mensagens: [{ pergunta: "Qual é o saldo atual das contas?", resposta }] });
+  render(<AssistenteConsulta pagina app />);
+  await screen.findByText("Qual é o saldo atual das contas?");
+  expect(vi.mocked(api.obterConversaAssistente).mock.calls[0][0]).toBe(id);
+  fireEvent.click(screen.getAllByRole("button", { name: "Nova conversa" })[0]);
+  expect(sessionStorage.getItem("terrano:assistente-app:conversa")).toBeNull();
+});
+it("tocar de novo no histórico fecha a lista", async () => {
+  render(<AssistenteConsulta pagina app />);
+  await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).disabled).toBe(false));
+  const botao = screen.getByRole("button", { name: "Histórico de conversas" });
+  fireEvent.click(botao);
+  await screen.findByText("Conversas anteriores");
+  expect(botao.getAttribute("aria-expanded")).toBe("true");
+  fireEvent.click(botao);
+  await waitFor(() => expect(screen.queryByText("Conversas anteriores")).toBeNull());
+  expect(botao.getAttribute("aria-expanded")).toBe("false");
+});
+
+it("trocar para outra aba não interrompe a pergunta em curso", async () => {
+  let responder: (r: api.RespostaAssistente) => void = () => {};
+  vi.mocked(api.consultarAssistente).mockImplementation(() => new Promise((r) => { responder = r; }));
+  const { rerender } = render(<AssistenteConsulta pagina ativo />);
+  await screen.findByRole("button", { name: "Resumo do mês" });
+  perguntar("oi");
+  await waitFor(() => expect(api.consultarAssistente).toHaveBeenCalledTimes(1));
+  rerender(<AssistenteConsulta pagina ativo={false} />);
+  await act(async () => { responder(resposta); });
+  rerender(<AssistenteConsulta pagina ativo />);
+  expect(await screen.findByText("Entradas: R$ 100,00")).toBeTruthy();
+  expect(screen.queryByText(/Solicitação interrompida/)).toBeNull();
 });

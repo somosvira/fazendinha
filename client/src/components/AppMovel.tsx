@@ -4,13 +4,13 @@
  * sistema; aqui muda apenas como se navega entre elas no celular. */
 
 import { useState } from "react";
-import { ArrowLeftRight, Bell, Boxes, CalendarClock, ChevronRight, FileText, Home, MoreHorizontal, Search, Settings, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Boxes, CalendarClock, ChevronRight, FileText, Home, MoreHorizontal, Search, Sparkles, Wallet, type LucideIcon } from "lucide-react";
 import type { Tab } from "./Shell";
 import { AppFarmPicker } from "./FarmPicker";
 import { UserPicker } from "./Header";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "./ui/sheet";
 import type { User } from "../data/acessos";
-import { NotificacoesApp } from "./NotificacoesApp";
+import { SininhoApp } from "./SininhoApp";
 import { desvincularAoSair } from "../lib/notificacoesPush";
 import "../styles/app-movel.css";
 
@@ -19,15 +19,15 @@ type ItemApp = { id: Tab; label: string; icone: LucideIcon; ativoEm?: Tab[] };
 const ABAS_PRINCIPAIS: ItemApp[] = [
   { id: "dashboard", label: "Início", icone: Home },
   { id: "lancar", label: "Operações", icone: ArrowLeftRight },
-  { id: "gastos", label: "Compromissos", icone: CalendarClock },
   { id: "estoque", label: "Estoque", icone: Boxes },
+  { id: "assistente", label: "Assistente", icone: Sparkles },
 ];
 
 const ITENS_MAIS: ItemApp[] = [
+  { id: "gastos", label: "Compromissos", icone: CalendarClock },
   { id: "caixinha", label: "Contas e extratos", icone: Wallet },
   { id: "balanco", label: "Balanço", icone: Wallet },
   { id: "relatorio", label: "Relatórios", icone: FileText },
-  { id: "cadastros", label: "Configurações financeiras", icone: Settings, ativoEm: ["plano"] },
 ];
 
 export function TopoApp({ user, propAtiva, onTrocarProp, onAbrirBusca, onSair }: {
@@ -43,6 +43,7 @@ export function TopoApp({ user, propAtiva, onTrocarProp, onAbrirBusca, onSair }:
       <button type="button" className="app-movel-icone" aria-label="Buscar no Terrano" aria-haspopup="dialog" onClick={onAbrirBusca}>
         <Search size={20} aria-hidden />
       </button>
+      <SininhoApp />
       <UserPicker user={user} onSair={onSair && (() => { void desvincularAoSair().finally(onSair); })} />
     </header>
   );
@@ -54,7 +55,6 @@ export function AbasApp({ atual, podeVer, onNav }: {
   onNav: (tab: Tab) => void;
 }) {
   const [maisAberto, setMaisAberto] = useState(false);
-  const [notificacoesAbertas, setNotificacoesAbertas] = useState(false);
   const principais = ABAS_PRINCIPAIS.filter((item) => podeVer(item.id));
   const mais = ITENS_MAIS.filter((item) => podeVer(item.id));
   const noMais = mais.some((item) => item.id === atual || item.ativoEm?.includes(atual));
@@ -77,7 +77,7 @@ export function AbasApp({ atual, podeVer, onNav }: {
       <Sheet open={maisAberto} onOpenChange={setMaisAberto}>
         <SheetContent side="bottom" className="app-movel-mais gap-0 rounded-t-[16px] p-0">
           <SheetTitle className="app-movel-mais-titulo">Mais</SheetTitle>
-          <SheetDescription className="sr-only">Outras telas do Financeiro e as notificações</SheetDescription>
+          <SheetDescription className="sr-only">Outras telas do Financeiro</SheetDescription>
           <ul>
             {mais.map(({ id, label, icone: Icone, ativoEm }) => (
               <li key={id}>
@@ -88,17 +88,9 @@ export function AbasApp({ atual, podeVer, onNav }: {
                 </button>
               </li>
             ))}
-            <li>
-              <button type="button" onClick={() => { setMaisAberto(false); setNotificacoesAbertas(true); }}>
-                <Bell size={20} aria-hidden />
-                <span>Notificações</span>
-                <ChevronRight size={18} aria-hidden />
-              </button>
-            </li>
           </ul>
         </SheetContent>
       </Sheet>
-      <NotificacoesApp aberto={notificacoesAbertas} onFechar={() => setNotificacoesAbertas(false)} />
     </>
   );
 }

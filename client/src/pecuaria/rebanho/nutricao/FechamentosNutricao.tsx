@@ -8,7 +8,7 @@ import { filtrosDasColunas, type CampoConsulta } from "@/financeiro/FiltroColuna
 import { CampoFiltro } from "@/financeiro/PainelFiltros";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
 import { SelectCampo } from "@/financeiro/SelectCampo";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { Panel, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { navegarPara } from "../../../router";
 import { buscarLote, listarLotes } from "../api";
@@ -32,10 +32,13 @@ export function FechamentosNutricao({ loteId, titulo }: { loteId?: string; titul
   const numeroPagina = Number(params.get("paginaFechamentos") ?? 1);
   const pagina = Number.isInteger(numeroPagina) && numeroPagina >= 1 && numeroPagina <= 100000 ? numeroPagina : 1;
   const lote = loteId || filtroLote || undefined;
-  const lista = useConsulta(useCallback(() => de || ate
+  const [limite, setLimite] = useState<number>();
+  const lista = useConsulta(useCallback(() => limite !== undefined
+    ? listarFechamentos(lote, pagina, status || undefined, { de: de || undefined, ate: ate || undefined }, limite)
+    : de || ate
     ? listarFechamentos(lote, pagina, status || undefined, { de: de || undefined, ate: ate || undefined })
     : listarFechamentos(lote, pagina, status || undefined),
-  [lote, pagina, status, de, ate]));
+  [lote, pagina, status, de, ate, limite]));
   const mesCalendario = params.get("mesCalendarioFechamentos") || de.slice(0, 7);
   const lotes = useConsulta(useCallback(() => loteId ? buscarLote(loteId).then(l => [l]) : listarLotes(), [loteId]));
   const edicao = useRascunhoConsulta({lote:filtroLote,status,de,ate},{lote:"",status:"",de:"",ate:""},v=>atualizar({filtroLoteId:v.lote,statusFechamento:v.status,fechamentosDe:v.de,fechamentosAte:v.ate,paginaFechamentos:""}));
@@ -55,7 +58,7 @@ export function FechamentosNutricao({ loteId, titulo }: { loteId?: string; titul
       { chave: "dieta", titulo: "Receita", larguraMinima: 200, larguraFlexivel: true, celula: (f) => <>{f.vigencia.dieta.nome}<p className="nutricao-secundario">v{f.vigencia.dieta.versao} · {f.animalDias.toLocaleString("pt-BR")} animal-dias</p></> },
       ...(lista.dados.itens.some((f) => f.verValores) ? [{ chave: "custo", titulo: "Custo conhecido", alinhamento: "direita" as const, celula: (f: Fechamento) => f.verValores ? <>{custoTexto(f.custoConhecido)}{!f.coberturaCustoCompleta && f.custoConhecido != null && <p className="nutricao-secundario">Parcial</p>}</> : "—" }] : []),
     ]} />}
-      <PaginacaoNutricao pagina={pagina} total={lista.dados.total} limite={lista.dados.limite} onPagina={(p) => atualizar({ paginaFechamentos: String(p) })} nome="fechamentos" />
+      <PaginacaoNutricao pagina={pagina} total={lista.dados.total} limite={lista.dados.limite} onPagina={(p) => atualizar({ paginaFechamentos: String(p) })} onLimite={valor => { setLimite(valor); atualizar({ paginaFechamentos: "1" }); }} nome="fechamentos" />
     </>}
   </Panel>
   <ConsultaCalendarioFechamentos

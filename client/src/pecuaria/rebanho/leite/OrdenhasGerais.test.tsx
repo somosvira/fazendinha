@@ -122,7 +122,7 @@ it("consulta seis por padrão e muda tamanho explicitamente sem perder filtros o
   expect(screen.getAllByRole("button", { name: /Editar registro|Consultar/ })).toHaveLength(6);
   fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
   await screen.findByText("7–12 de 30 ordenhas");
-  await selecionarCampoLeite("Ordenhas por página", "12");
+  await selecionarCampoLeite("Itens por página", "12");
   await screen.findByText("1–12 de 30 ordenhas");
   const query = vi.mocked(consultarParcelas).mock.lastCall?.[1];
   expect(query?.get("pagina")).toBe("1");
@@ -141,7 +141,7 @@ it.each(["6", "12", "20", "0", "7", "abc"])("valida tamanho vindo da URL: %s", a
   await screen.findByRole("table", { name: "Ordenhas registradas" });
   const esperado = ["6", "12", "20"].includes(tamanho) ? tamanho : "6";
   expect(vi.mocked(consultarParcelas).mock.lastCall?.[1].get("porPagina")).toBe(esperado);
-  expect(screen.getByRole("combobox", { name: "Ordenhas por página" }).textContent).toContain(esperado);
+  expect(screen.getByRole("combobox", { name: "Itens por página" }).textContent).toContain(esperado);
 });
 it("retoma página e tamanho ao abrir e voltar de um registro", async () => {
   paginarFixtures();

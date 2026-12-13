@@ -1,3 +1,4 @@
+import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { nomeExame } from "./nomeExame";
 import { PainelCadastro } from "@/financeiro/PainelCadastro";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -43,7 +44,7 @@ function FaixaTarefas<T extends TarefaVisual>({ dia, atrasadas = false, filtros,
       {dados.total > dados.porPagina && <p className="san-dia-aviso">Grupos desta página · {dados.itens.length} de {dados.total} tarefas</p>}
       {grupos.map(g => <button key={g.chave} type="button" className="san-tarefa-grupo san-tarefa-abrir" onClick={() => onGrupo(g)}><strong>{g.nome}</strong><span>{new Set(g.itens.map(t => t.execucao.animalId)).size} {new Set(g.itens.map(t => t.execucao.animalId)).size === 1 ? "animal" : "animais"} · {g.itens.length} {g.itens.length === 1 ? "tarefa" : "tarefas"}</span><small>{g.ciclo}</small>{atrasadas && <time>{dataSanitaria(g.data)}</time>}<span className="san-grupo-abrir">Ver tarefas</span></button>)}
       {!dados.total && <p className="san-dia-vazio">{atrasadas ? "Nenhuma tarefa atrasada neste recorte." : "Nenhuma tarefa neste dia."}</p>}
-      {dados.total > dados.porPagina && <nav className="san-dia-paginas" aria-label={atrasadas ? "Páginas de atrasadas" : `Páginas de ${dia}`}><button type="button" disabled={pagina === 1} onClick={() => setPagina(v => v - 1)} aria-label="Página anterior"><ChevronLeft size={16}/></button><span>{pagina}/{Math.ceil(dados.total / dados.porPagina)}</span><button type="button" disabled={pagina * dados.porPagina >= dados.total} onClick={() => setPagina(v => v + 1)} aria-label="Próxima página"><ChevronRight size={16}/></button></nav>}
+      {dados.total > dados.porPagina && <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil((dados.total) / dados.porPagina)} total={dados.total} porPagina={dados.porPagina} rotulo="Paginação de tarefas" substantivo="tarefas" onPagina={setPagina} compacta />}
     </>}
   </section>;
 }

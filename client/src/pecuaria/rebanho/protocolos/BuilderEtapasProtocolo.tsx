@@ -3,7 +3,7 @@ import { Pencil, Trash2, Plus } from "lucide-react";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { AjudaCampo } from "../../../components/Dica";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
-import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
+import { Button, ErrorBox, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { PainelCadastro, classeInput } from "../../../financeiro/PainelCadastro";
 import { Paginacao } from "../ui";
 import type { MomentoCadastro } from "./CamposMomentoAcao";
@@ -232,32 +232,31 @@ export function BuilderEtapasProtocolo<T extends AcaoBuilderEtapas>({ tituloQuad
     {!completo && <div><p role="status">{itens.length} de {origem?.totalEtapas} procedimentos carregados.</p><Button secondary type="button" disabled={carregando} onClick={() => void carregar(paginas + 1)}>{erroCarga ? "Tentar novamente" : "Carregar próximos procedimentos"}</Button></div>}
     <ErrorBox erro={erroCarga} />{carregando && <EsqueletoLista label="Carregando procedimentos" />}
     <div className={quadroSomenteLeitura ? "quadro-protocolo-rolagem quadro-protocolo-leitura" : "quadro-protocolo-rolagem"} role="region" aria-label="Quadro de procedimentos" tabIndex={0}>
-      <table>
-        <thead><tr><th>Etapa</th><th>Procedimento</th><th>Produto / modelo</th><th>Qtd. por animal</th>{!quadroSomenteLeitura && <th>Ações</th>}</tr></thead>
-        {gruposQuadro.map(g => <tbody key={g.chave}>{g.acoes.map(({ item, indice }, posicao) => {
-          const linha = quadro(item);
-          const motivo = motivoEdicaoBloqueada?.(item);
-          const nomeEtapa = g.momento?.nome ?? "Ação legada";
-          const editarDados = !quadroSomenteLeitura && !g.acoes.some(acao => motivoEdicaoBloqueada?.(acao.item));
-          const dadosEtapa = posicao === 0 && <>
-            <span className="quadro-referencia">{resumoEtapa?.(g.acoes.map(a => a.item)).referencia}</span>
-            <strong>{nomeEtapa}</strong>
-          </>;
-          return <tr key={chaveAcao(item, indice)}>
-            {posicao === 0 && <th scope="rowgroup" rowSpan={g.acoes.length}>
-              {editarDados ? <button type="button" className="quadro-editar-dados" aria-label={`Editar dados da etapa ${nomeEtapa}`} title="Editar dados da etapa" disabled={!editavel} onClick={() => {
-                setSelecionada(g.chave);
-                setAcaoSelecionada(indice);
-                abrirEdicao(0);
-              }}>{dadosEtapa}</button> : dadosEtapa}
-            </th>}
-            <td>{linha.procedimento}</td><td>{linha.produto}</td><td>{linha.quantidade}</td>
-            {!quadroSomenteLeitura && <td>{motivo ? <AjudaCampo texto={motivo} rotulo={`Como alterar ${linha.procedimento}`} /> :
-              <Button secondary type="button" aria-label={`Editar ${linha.procedimento} · ${g.momento?.nome ?? "ação legada"}`} disabled={!editavel} onClick={() => { setSelecionada(g.chave); setAcaoSelecionada(indice); abrirEdicao(); }}><Pencil size={16} aria-hidden /></Button>}
-            </td>}
-          </tr>;
-        })}</tbody>)}
-      </table>
+      <TabelaFinanceira compacta rotulo="Procedimentos por etapa"
+        itens={gruposQuadro.flatMap(g => g.acoes.map(({ item, indice }) => ({ g, item, indice, linha: quadro(item) })))}
+        chaveDe={({ item, indice }) => chaveAcao(item, indice)}
+        grupos={{
+          de: ({ g }) => g.chave,
+          rotulo: chave => `Etapa ${gruposQuadro.find(g => g.chave === chave)?.momento?.nome ?? "ação legada"}`,
+          titulo: chave => {
+            const g = gruposQuadro.find(g => g.chave === chave)!;
+            const nomeEtapa = g.momento?.nome ?? "Ação legada";
+            const editarDados = !quadroSomenteLeitura && !g.acoes.some(acao => motivoEdicaoBloqueada?.(acao.item));
+            const dadosEtapa = <><span className="quadro-referencia">{resumoEtapa?.(g.acoes.map(a => a.item)).referencia}</span><span className="quadro-etapa-nome">{nomeEtapa}</span></>;
+            return editarDados ? <button type="button" className="quadro-editar-dados" aria-label={`Editar dados da etapa ${nomeEtapa}`} title="Editar dados da etapa" disabled={!editavel} onClick={() => {
+              setSelecionada(g.chave);
+              setAcaoSelecionada(g.acoes[0]?.indice ?? 0);
+              abrirEdicao(0);
+            }}>{dadosEtapa}</button> : dadosEtapa;
+          },
+        }}
+        colunas={[
+          { chave: "procedimento", titulo: "Procedimento", principal: true, larguraMinima: 200, celula: ({ linha }) => linha.procedimento },
+          { chave: "produto", titulo: "Produto / modelo", larguraMinima: 200, celula: ({ linha }) => linha.produto },
+          { chave: "quantidade", titulo: "Qtd. por animal", resumo: true, larguraMinima: 140, celula: ({ linha }) => linha.quantidade },
+          ...(quadroSomenteLeitura ? [] : [{ chave: "acoes", titulo: "Ações", acoes: true, larguraMinima: 66, celula: ({ g, item, indice, linha }: { g: (typeof gruposQuadro)[number]; item: (typeof gruposQuadro)[number]["acoes"][number]["item"]; indice: number; linha: ReturnType<typeof quadro> }) => { const motivo = motivoEdicaoBloqueada?.(item); return motivo ? <AjudaCampo texto={motivo} rotulo={`Como alterar ${linha.procedimento}`} /> :
+            <Button secondary type="button" aria-label={`Editar ${linha.procedimento} · ${g.momento?.nome ?? "ação legada"}`} disabled={!editavel} onClick={() => { setSelecionada(g.chave); setAcaoSelecionada(indice); abrirEdicao(); }}><Pencil size={16} aria-hidden /></Button>; } }]),
+        ]} />
     </div>
     {!quadroSomenteLeitura && edicaoAberta && grupo && <PainelCadastro aberto camada="sobreDetalhe" titulo={`Editar etapa · ${grupo.momento?.nome ?? "Ação legada"}`} largura="sm:max-w-[724px]" className="quadro-etapa-dialogo" onOpenAutoFocus={focarAoAbrir} rascunhoPersistido onFechar={cancelarEdicao} rodape={<>{passoModal === 0 && <Button secondary type="button" onClick={cancelarEdicao}>Cancelar</Button>}{passoModal === 1 && <Button secondary type="button" onClick={() => setPassoModal(0)}>Voltar aos dados</Button>}<Button type="button" onClick={() => passoModal === 0 ? setPassoModal(1) : encerrarEdicao()}>{passoModal === 0 ? "Ir para procedimentos" : "Concluir etapa"}</Button></>}>
       <nav className="quadro-passos" aria-label="Edição da etapa">

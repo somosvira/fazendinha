@@ -2,21 +2,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../pecuaria/sanidade/alertas/avaliador.js",()=>({marcarReavaliacaoDestinoTx:vi.fn()}));
 
 const mocks = vi.hoisted(() => ({
-  protocoloIatfCount: vi.fn(),
+  protocoloIatfCount: vi.fn(), referenciaFindUnique: vi.fn(),
   produtoCreate: vi.fn(), produtoFindUnique: vi.fn(), produtoUpdate: vi.fn(), produtoFindMany: vi.fn(),
   parceiroFindMany: vi.fn(), centroCustoFindMany: vi.fn(), auditoria: vi.fn(), transaction: vi.fn(), itemFindFirst: vi.fn(),
   movimentoCount: vi.fn(), itemOperacaoCount: vi.fn(), operacaoAgricolaCount: vi.fn(),
-  itemDietaCount: vi.fn().mockResolvedValue(0), categoriaFindUnique: vi.fn(),
+  itemDietaCount: vi.fn().mockResolvedValue(0), categoriaFindUnique: vi.fn(), categoriaFindFirst: vi.fn(),
 }));
 
 vi.mock("../../db.js", () => {
   const tx = {
-    $executeRaw: vi.fn().mockResolvedValue(0),
+    $executeRaw: vi.fn().mockResolvedValue(0), $queryRaw: vi.fn().mockResolvedValue([]),
     protocoloIatf: {count:mocks.protocoloIatfCount},
     materialGenetico: { count: vi.fn().mockResolvedValue(0) },
     aplicacaoProduto: { count: vi.fn().mockResolvedValue(0) },
     etapaProtocolo: { count: vi.fn().mockResolvedValue(0) },
     itemFechamentoConsumo: { count: vi.fn().mockResolvedValue(0) },
+    produtoCatalogo: { findUnique: mocks.referenciaFindUnique },
     produto: { create: mocks.produtoCreate, findUnique: mocks.produtoFindUnique, update: mocks.produtoUpdate },
     parceiro: { findMany: mocks.parceiroFindMany },
     centroCusto: { findMany: mocks.centroCustoFindMany },
@@ -25,7 +26,7 @@ vi.mock("../../db.js", () => {
     itemOperacao: { count: mocks.itemOperacaoCount },
     operacaoAgricola: { count: mocks.operacaoAgricolaCount },
     itemDieta: { count: mocks.itemDietaCount },
-    categoria: { findUnique: mocks.categoriaFindUnique },
+    categoria: { findUnique: mocks.categoriaFindUnique, findFirst: mocks.categoriaFindFirst },
   };
   mocks.transaction.mockImplementation(async (fn: (db: unknown) => unknown) => fn(tx));
   return { prisma: { produto: { findMany: mocks.produtoFindMany }, itemOperacao: { findFirst: mocks.itemFindFirst }, $transaction: mocks.transaction } };
@@ -39,7 +40,7 @@ const base = { codigoReferencia: "REFERENCIA", apresentacao: "Saco", observacao:
 const fornecedor = { id: uid(7), nome: "Cooperativa", ativo: true, tipo: "FORNECEDOR", papeis: [{ papel: "FORNECEDOR" }] };
 const centro = { id: uid(4), nome: "Pecuária", ativo: true };
 
-import type { ProdutoInput } from "./produtos.schemas.js";
+import { patchProdutoSchema, type ProdutoInput } from "./produtos.schemas.js";
 
 const input = (over: Partial<ProdutoInput> = {}): ProdutoInput => ({
   nome: "Ração", unidade: "KG",
@@ -51,6 +52,7 @@ describe("cadastro de produtos (estoque)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.protocoloIatfCount.mockResolvedValue(0);
+    mocks.categoriaFindFirst.mockResolvedValue({ id: uid(3) });
     mocks.produtoCreate.mockImplementation(async ({ data }) => ({ ...base, ...data, fornecedores: [], centrosCusto: [] }));
     mocks.produtoFindUnique.mockResolvedValue({ ...base, fornecedores: [], centrosCusto: [] });
     mocks.produtoUpdate.mockImplementation(async ({ data }) => ({
@@ -69,6 +71,56 @@ describe("cadastro de produtos (estoque)", () => {
     await expect(criarProduto(input({ usoSanitario: true, perfilSanitario }), 9)).rejects.toMatchObject({ code: "VALIDACAO", campo: "perfilSanitario.carenciaLeiteHoras" });
     expect(mocks.produtoCreate).not.toHaveBeenCalled();
   });
+  it("cadastra embalagem estruturada da fazenda e expõe o fator na unidade de estoque", async () => {
+    const resultado = await criarProduto(input({ conteudoEmbalagem: "500", unidadeConteudoEmbalagem: "G", rotuloEmbalagem: "Sachê" }), 9);
+    expect(mocks.produtoCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ conteudoEmbalagem: "500", unidadeConteudoEmbalagem: "G", rotuloEmbalagem: "Sachê" }),
+    }));
+    expect(resultado).toMatchObject({
+      conteudoEmbalagem: "0.5", embalagem: { conteudo: "500", unidadeConteudo: "G", rotulo: "Sachê", origem: "fazenda" },
+      embalagemPropria: { conteudo: "500", unidadeConteudo: "G", rotulo: "Sachê" },
+    });
+  });
+  it("recusa cadastro estruturado incompleto ou incompatível com a unidade de estoque", async () => {
+    await expect(criarProduto(input({ conteudoEmbalagem: "500" }), 9)).rejects.toMatchObject({ campo: "unidadeConteudoEmbalagem" });
+    await expect(criarProduto(input({ conteudoEmbalagem: "500", unidadeConteudoEmbalagem: "ML" }), 9)).rejects.toMatchObject({ campo: "unidadeConteudoEmbalagem" });
+    expect(mocks.produtoCreate).not.toHaveBeenCalled();
+  });
+  it.each([
+    { anteriorApresentacao: "Frasco 500 mL", patch: { apresentacao: "Frasco 100 mL" }, conteudo: "100", origem: "fazenda" },
+    { anteriorApresentacao: "Frasco 500 mL", patch: { apresentacao: null }, conteudo: "250", origem: "catalogo" },
+    { anteriorApresentacao: null, patch: { restaurarApresentacao: true }, conteudo: "250", origem: "catalogo" },
+  ])("reavalia o fator estruturado após editar ou restaurar a apresentação", async ({ anteriorApresentacao, patch, conteudo, origem }) => {
+    const anterior = {
+      ...base, unidade: "ML", apresentacao: anteriorApresentacao,
+      conteudoEmbalagem: new Prisma.Decimal(500), unidadeConteudoEmbalagem: "ML", rotuloEmbalagem: "Frasco",
+      produtoCatalogo: { id: uid(9), nome: "Produto", ativo: true, apresentacao: "Frasco 250 mL", unidadeSugerida: "ML" },
+      fornecedores: [], centrosCusto: [],
+    };
+    mocks.produtoFindUnique.mockResolvedValue(anterior);
+    mocks.produtoUpdate.mockImplementation(async ({ data }) => ({ ...anterior, ...data }));
+    const dto = await atualizarProduto(uid(1), patchProdutoSchema.parse(patch), 9);
+    expect(mocks.produtoUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ conteudoEmbalagem: null, unidadeConteudoEmbalagem: null, rotuloEmbalagem: null }),
+    }));
+    expect(dto).toMatchObject({ conteudoEmbalagem: conteudo, embalagem: { origem } });
+  });
+  it.each([null, { id: uid(9), nome: "Produto", ativo: true, apresentacao: "Frasco 250 mL", unidadeSugerida: "ML" }])(
+    "preserva a embalagem estruturada ao salvar fornecedor com apresentação nula repetida", async (produtoCatalogo) => {
+      const anterior = {
+        ...base, unidade: "ML", apresentacao: null,
+        conteudoEmbalagem: new Prisma.Decimal(500), unidadeConteudoEmbalagem: "ML", rotuloEmbalagem: "Frasco",
+        produtoCatalogo, fornecedores: [], centrosCusto: [],
+      };
+      mocks.produtoFindUnique.mockResolvedValue(anterior);
+      mocks.produtoUpdate.mockImplementation(async ({ data }) => ({ ...anterior, ...data, fornecedores: [] }));
+      const dto = await atualizarProduto(uid(1), { apresentacao: null, fornecedorIds: [fornecedor.id] }, 9);
+      const { data } = mocks.produtoUpdate.mock.calls[0][0];
+      expect(data).toMatchObject({ fornecedores: { create: [{ fornecedorId: fornecedor.id }] } });
+      for (const campo of ["conteudoEmbalagem", "unidadeConteudoEmbalagem", "rotuloEmbalagem"]) expect(data).not.toHaveProperty(campo);
+      expect(dto).toMatchObject({ conteudoEmbalagem: "500", embalagem: { origem: "fazenda" } });
+    },
+  );
 
   it("ativar uso sanitário exige carências explícitas", async () => {
     await expect(atualizarProduto(uid(1), { usoSanitario: true }, 9)).rejects.toMatchObject({ code: "VALIDACAO", campo: "perfilSanitario.carenciaLeiteHoras" });
@@ -155,6 +207,19 @@ describe("cadastro de produtos (estoque)", () => {
     expect(mocks.produtoCreate).not.toHaveBeenCalled();
   });
 
+  it("recusa referência já adotada sem alterar o produto existente", async () => {
+    mocks.referenciaFindUnique.mockResolvedValue({ id: uid(50), ativo: true, nome: "Ração", apresentacao: null });
+    mocks.produtoFindUnique.mockResolvedValue({ id: uid(51), nome: "Existente" });
+    await expect(criarProduto(input({ produtoCatalogoId: uid(50) }), 9)).rejects.toMatchObject({ code: "CONFLITO", campo: "produtoCatalogoId" });
+    expect(mocks.produtoCreate).not.toHaveBeenCalled(); expect(mocks.produtoUpdate).not.toHaveBeenCalled();
+  });
+  it("recusa referência inativa e categoria inativa antes de escrever", async () => {
+    mocks.referenciaFindUnique.mockResolvedValue({ id: uid(50), ativo: false });
+    await expect(criarProduto(input({ produtoCatalogoId: uid(50) }), 9)).rejects.toMatchObject({ code: "VALIDACAO", campo: "produtoCatalogoId" });
+    mocks.categoriaFindFirst.mockResolvedValue(null);
+    await expect(criarProduto(input(), 9)).rejects.toMatchObject({ code: "VALIDACAO", campo: "categoriaId" });
+    expect(mocks.produtoCreate).not.toHaveBeenCalled();
+  });
   it("exige categoria em todo produto no create", async () => {
     await expect(criarProduto(input({ categoriaId: null as unknown as string }), 9)).rejects.toMatchObject({ code: "VALIDACAO", campo: "categoriaId", message: "Produto precisa de uma categoria" });
     expect(mocks.produtoCreate).not.toHaveBeenCalled();
@@ -199,6 +264,18 @@ describe("troca de unidade com movimento/dieta registrados", () => {
     mocks.produtoFindUnique.mockResolvedValue({ ...base, unidade: "KG", fornecedores: [], centrosCusto: [] });
     await atualizarProduto(uid(1), { unidade: "SC" }, 9);
     expect(mocks.produtoUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ unidade: "SC" }) }));
+  });
+
+  it("protege unidade e situação histórica do predecessor mesmo sem movimentos nem itens financeiros", async () => {
+    mocks.produtoFindUnique.mockResolvedValue({ ...base, ativo: false, unidade: "UN", fornecedores: [], centrosCusto: [],
+      sucessorEmbalagem: { id: uid(20), nome: "Ração em gramas" } });
+    await expect(atualizarProduto(uid(1), { unidade: "G" }, 9)).rejects.toMatchObject({ code: "CONFLITO", campo: "unidade" });
+    await expect(atualizarProduto(uid(1), { ativo: true }, 9)).rejects.toMatchObject({ code: "CONFLITO", campo: "ativo" });
+    expect(mocks.movimentoCount).not.toHaveBeenCalled();
+    expect(mocks.produtoUpdate).not.toHaveBeenCalled();
+
+    await atualizarProduto(uid(1), { nome: "Ração anterior", unidade: "UN" }, 9);
+    expect(mocks.produtoUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ nome: "Ração anterior", unidade: "UN" }) }));
   });
 
   it("produto com movimento de estoque não pode trocar de unidade", async () => {
@@ -246,7 +323,10 @@ describe("obterUltimoPreco", () => {
       embalagemSnapshot: { versao: 1, quantidadeEstoque: "100", conteudo: "100", unidadeEstoque: "ML" },
       operacao: { data: new Date("2026-11-17"), parceiro: null },
     });
-    expect(await obterUltimoPreco(uid(12))).toEqual({ valorUnitario: "1", data: "2026-11-17", parceiro: null });
+    expect(await obterUltimoPreco(uid(12))).toEqual({
+      valorUnitario: "1", valorUnitarioEmbalagem: "100", embalagemConferida: { conteudoEstoque: "100", unidadeEstoque: "ML" },
+      data: "2026-11-17", parceiro: null,
+    });
   });
   const item = (valor: string, parceiro: { id: string; nome: string } | null) => ({ valorUnitario: new Prisma.Decimal(valor), operacao: { data: new Date("2026-09-01T00:00:00Z"), parceiro } });
   beforeEach(() => vi.clearAllMocks());
@@ -289,6 +369,7 @@ describe("produto adotado do catálogo (herança)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.protocoloIatfCount.mockResolvedValue(0);
+    mocks.categoriaFindFirst.mockResolvedValue({ id: uid(3) });
     mocks.produtoFindUnique.mockResolvedValue(adotado);
     mocks.produtoUpdate.mockImplementation(async ({ data }) => ({ ...adotado, ...data, fornecedores: [], centrosCusto: [] }));
   });

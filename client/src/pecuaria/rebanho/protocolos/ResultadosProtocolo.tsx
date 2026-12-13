@@ -4,8 +4,7 @@ import {
   Button,
   ErrorBox,
   Pill,
-  dataBR,
-} from "../../../financeiro/financeiro-ui";
+  dataBR, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import {
   PainelCadastro,
   classeInput,
@@ -265,34 +264,16 @@ export function ResultadosProtocolo({
           onChange={(e) => aoBuscar(e.target.value)}
         />
       </label>
-      <div className="protocolo-tabela">
-        <table aria-label="Resultados por participante">
-          <thead>
-            <tr>
-              <th>Animal</th>
-              <th>Preparo</th>
-              <th>Tentativa</th>
-              <th>Primeiro DG</th>
-              <th>Situação atual e encaminhamento</th>
-              <th>Ações</th>
-            </tr>
-          </thead>
-          <tbody>
-            {dados.itens.map((l) => {
-              const atual = l.tentativas.at(-1);
-              return (
-                <tr key={l.participacaoId}>
-                  <td>
-                    <LinkInterno
+      <div className="protocolo-tabela-padrao">
+        <TabelaFinanceira compacta rotulo="Resultados por participante" itens={dados.itens.map((l) => ({ l, atual: l.tentativas.at(-1) }))} chaveDe={({ l }) => l.participacaoId} colunas={[
+          { chave: "animal", titulo: "Animal", principal: true, larguraMinima: 180, celula: ({ l, atual }) => <><LinkInterno
                       area="pecuaria"
                       href={`/pecuaria/rebanho/animais/${l.animal.id}?participacaoId=${l.participacaoId}${propriedadeId ? `&sitio=${propriedadeId}` : ""}#reproducao`}
                     >
                       {l.animal.brinco}
                       {l.animal.nome ? ` · ${l.animal.nome}` : ""}
-                    </LinkInterno>
-                  </td>
-                  <td>
-                    <Pill
+                    </LinkInterno></> },
+          { chave: "preparo", titulo: "Preparo", larguraMinima: 160, celula: ({ l, atual }) => <><Pill
                       tone={
                         l.preparo.situacao === "CONCLUIDO" ? "green" : "neutral"
                       }
@@ -301,10 +282,8 @@ export function ResultadosProtocolo({
                     </Pill>
                     <span className="block">
                       {l.preparo.atendidas} de {l.preparo.total} atendidas
-                    </span>
-                  </td>
-                  <td>
-                    {atual ? (
+                    </span></> },
+          { chave: "tentativa", titulo: "Tentativa", larguraMinima: 200, celula: ({ l, atual }) => <>{atual ? (
                       <>
                         <LinkInterno
                           area="pecuaria"
@@ -327,10 +306,8 @@ export function ResultadosProtocolo({
                       <p role="status" className="text-destructive">
                         {l.pendencia}
                       </p>
-                    )}
-                  </td>
-                  <td>
-                    {l.primeiroDg ? (
+                    )}</> },
+          { chave: "dg", titulo: "Primeiro DG", larguraMinima: 160, celula: ({ l, atual }) => <>{l.primeiroDg ? (
                       <>
                         {resultado[l.primeiroDg.resultado ?? ""] ??
                           "Resultado não informado"}
@@ -345,10 +322,8 @@ export function ResultadosProtocolo({
                     )}
                     {l.perdaPosterior && (
                       <span className="block">Perda posterior registrada</span>
-                    )}
-                  </td>
-                  <td>
-                    {l.situacaoAtual
+                    )}</> },
+          { chave: "situacao", titulo: "Situação atual e encaminhamento", larguraMinima: 220, celula: ({ l, atual }) => <>{l.situacaoAtual
                       ? (resultado[l.situacaoAtual] ?? l.situacaoAtual)
                       : "Situação atual fora deste sítio"}
                     {l.encaminhamento && (
@@ -361,10 +336,8 @@ export function ResultadosProtocolo({
                       <span className="block">
                         Retorno: {dataBR(l.retornoEm)}
                       </span>
-                    )}
-                  </td>
-                  <td>
-                    <div className="flex flex-wrap gap-2">
+                    )}</> },
+          { chave: "acoes", titulo: "Ações", acoes: true, larguraMinima: 220, celula: ({ l, atual }) => <><div className="flex flex-wrap gap-2">
                       {podeLancar &&
                         propriedadeId &&
                         l.modalidadeTentativa === "EXTERNA" &&
@@ -414,13 +387,8 @@ export function ResultadosProtocolo({
                           Rever vínculo
                         </Button>
                       )}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                    </div></> },
+        ]} />
       </div>
       {!dados.total && <p>Nenhum participante corresponde à busca.</p>}
       <Paginacao

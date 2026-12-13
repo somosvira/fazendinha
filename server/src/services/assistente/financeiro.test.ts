@@ -16,8 +16,10 @@ beforeEach(() => { vi.clearAllMocks(); mocks.modos.mockResolvedValue({ 8: "CONTA
 
 describe("consulta financeira por serviços operacionais", () => {
   it("reutiliza dashboard com sítio e limites inclusivos e separa caixa de pendências", async () => {
-    mocks.dashboard.mockResolvedValue({ realizado: { entradas: new Prisma.Decimal("1234.56"), saidas: new Prisma.Decimal("234.56"), resultado: new Prisma.Decimal("1000") }, compromissos: { aPagar: new Prisma.Decimal("0.01"), aReceber: new Prisma.Decimal("10") } });
+    mocks.dashboard.mockResolvedValue({ realizado: { entradas: new Prisma.Decimal("1234.56"), saidas: new Prisma.Decimal("234.56"), resultado: new Prisma.Decimal("1000") }, compromissos: { aPagar: new Prisma.Decimal("0.01"), aReceber: new Prisma.Decimal("10") }, receitasPorCategoria: [{ categoria: "Venda de leite", valor: new Prisma.Decimal("1200") }], despesasPorCategoria: [{ categoria: "Ração", valor: new Prisma.Decimal("234.56") }] });
     const r = await consultar("resumo");
+    expect(r.resposta).toContain("Receitas realizadas por categoria:\nVenda de leite: R$ 1.200,00");
+    expect(r.resposta).toContain("Despesas realizadas por categoria:\nRação: R$ 234,56");
     expect(mocks.dashboard).toHaveBeenCalledWith(8, new Date("2026-09-01T00:00:00Z"), new Date("2026-09-30T23:59:59.999Z"));
     expect(r.resposta).toContain("Entradas: R$ 1.234,56");
     expect(r.resposta).toContain("Resultado realizado: R$ 1.000,00");

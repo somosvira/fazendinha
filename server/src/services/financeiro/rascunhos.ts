@@ -10,6 +10,7 @@ import { auditar, FinanceiroError } from "./regras.js";
 import { MAX_ANIMAIS_POR_OPERACAO, operacaoSchema, type rascunhoOperacaoSchema } from "./schemas.js";
 import { compromissosConfirmados, includeOperacaoConfirmada } from "./idempotencia.js";
 import { movimentosContaVisiveis } from "./configuracao-gastos.js";
+import { travarUsosProduto } from "../estoque/usos.js";
 
 type SalvarRascunhoInput = z.infer<typeof rascunhoOperacaoSchema> & {
   propriedadeId: number;
@@ -33,23 +34,38 @@ export function obterRascunho(propriedadeId: number, usuarioId: number) {
 }
 
 export async function salvarRascunho(input: SalvarRascunhoInput) {
-  const where = chave(input.propriedadeId, input.usuarioId);
-  const atual = await prisma.rascunhoOperacao.findUnique({ where, select: { versao: true } });
-  if (atual && input.versao !== undefined && atual.versao !== input.versao) {
-    throw new FinanceiroError("CONFLITO", "O rascunho foi atualizado em outra sessão. Recarregue a página antes de continuar.");
-  }
-  return prisma.rascunhoOperacao.upsert({
-    where,
-    create: {
-      propriedadeId: input.propriedadeId,
-      criadoPorId: input.usuarioId,
-      dados: input.dados as Prisma.InputJsonObject,
-    },
-    update: {
-      dados: input.dados as Prisma.InputJsonObject,
-      versao: { increment: 1 },
-    },
-    include: { documentos: { select: documentoRascunhoPublico, orderBy: { createdAt: "asc" } } },
+  const produtos = ["formulario", "operacao"].flatMap(secao => {
+    const dados = input.dados[secao] as { itens?: unknown } | undefined;
+    return Array.isArray(dados?.itens) ? dados.itens.flatMap(item =>
+      [item?.produtoId, item?.produtoCatalogoId].filter((id): id is string => typeof id === "string" && id !== "")) : [];
+  });
+  return prisma.$transaction(async tx => {
+    if (produtos.length) {
+      await travarUsosProduto(tx, produtos);
+      const anterior = await tx.produto.findFirst({
+        where: { id: { in: produtos }, sucessorEmbalagem: { isNot: null } },
+        select: { nome: true },
+      });
+      if (anterior) throw new FinanceiroError("CONFLITO", `O estoque de ${anterior.nome} foi reclassificado. Selecione o produto que recebeu o saldo.`);
+    }
+    const where = chave(input.propriedadeId, input.usuarioId);
+    const atual = await tx.rascunhoOperacao.findUnique({ where, select: { versao: true } });
+    if (atual && input.versao !== undefined && atual.versao !== input.versao) {
+      throw new FinanceiroError("CONFLITO", "O rascunho foi atualizado em outra sessão. Recarregue a página antes de continuar.");
+    }
+    return tx.rascunhoOperacao.upsert({
+      where,
+      create: {
+        propriedadeId: input.propriedadeId,
+        criadoPorId: input.usuarioId,
+        dados: input.dados as Prisma.InputJsonObject,
+      },
+      update: {
+        dados: input.dados as Prisma.InputJsonObject,
+        versao: { increment: 1 },
+      },
+      include: { documentos: { select: documentoRascunhoPublico, orderBy: { createdAt: "asc" } } },
+    });
   });
 }
 

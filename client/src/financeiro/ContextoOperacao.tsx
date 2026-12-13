@@ -8,6 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Modal, StatusPill, brl, dataBR } from "./financeiro-ui";
 import { podeVerValoresFinanceiros } from "./permissoes";
 import { podeAcessarArea } from "../estoque/navegacao";
+import { UNIDADE_EMBALAGEM } from "../estoque/embalagem";
+import { rotuloUnidade } from "../lib/unidades";
+import { modoAppAtivo } from "../lib/modoApp";
 import { MovimentoEstoqueModal } from "../estoque/MovimentoEstoqueModal";
 import { PAPEIS_PARCEIRO, papeisDoParceiro } from "./lib/parceiros";
 import { formatarDocumento } from "./lib/validacao";
@@ -46,7 +49,7 @@ export function ParceiroOperacao({ parceiro }: { parceiro: ParceiroBase | null }
   if (!parceiro) return <span>—</span>;
   return <Contexto titulo={parceiro.nome} icone={<Building2 size={18} aria-hidden />} acionador={parceiro.nome} rotulo={`Informações de ${parceiro.nome}`} classe="operacoes-parceiro-trigger">
     <InformacoesParceiro parceiro={parceiro} />
-    <LinkContexto href={`/financeiro/configuracoes?${new URLSearchParams({ aba: "parceiros", parceiro: parceiro.id })}`}>Ver cadastro do parceiro</LinkContexto>
+    {!modoAppAtivo() && <LinkContexto href={`/financeiro/configuracoes?${new URLSearchParams({ aba: "parceiros", parceiro: parceiro.id })}`}>Ver cadastro do parceiro</LinkContexto>}
   </Contexto>;
 }
 export function ImpactosOperacao({ operacao, revisaoDados = 0 }: { operacao: Operacao; revisaoDados?: number }) {
@@ -72,8 +75,10 @@ export function ImpactosOperacao({ operacao, revisaoDados = 0 }: { operacao: Ope
     {temEstoque && <Contexto titulo="Movimentos de estoque" icone={<Package size={18} aria-hidden />} acionador="estoque" rotulo="Ver impacto no estoque" classe="operacoes-impacto-trigger">
       <ul className="operacoes-contexto-lista">{operacao.movimentosEstoque.map(m => {
         const item = operacao.itens.find(i => i.produtoId === m.produtoId);
-        return <li key={m.id}><strong>{m.tipo === "ENTRADA" ? "Entrada" : m.tipo === "SAIDA" ? "Saída" : "Ajuste"} · {item?.descricao ?? "Produto vinculado"}</strong><span>{Number(m.quantidade).toLocaleString("pt-BR")} {item?.unidade ?? "unidades"} · <StatusPill status={m.status} /></span>
-          {podeAcessarArea("financeiro") && <button type="button" className="operacoes-contexto-destino" onClick={() => setMovimentoAberto({ id: m.id, unidade: item?.unidade })}>Ver movimento #{m.seq}<ArrowUpRight size={14} aria-hidden /></button>}
+        const unidadeEstoque = item?.embalagemSnapshot?.unidadeEstoque ?? m.produto?.unidade;
+        const unidade = unidadeEstoque ? rotuloUnidade(unidadeEstoque) : item?.unidade === UNIDADE_EMBALAGEM ? undefined : item?.unidade;
+        return <li key={m.id}><strong>{m.tipo === "ENTRADA" ? "Entrada" : m.tipo === "SAIDA" ? "Saída" : "Ajuste"} · {item?.descricao ?? m.produto?.nome ?? "Produto vinculado"}</strong><span>{Number(m.quantidade).toLocaleString("pt-BR")}{unidade ? ` ${unidade}` : ""} · <StatusPill status={m.status} /></span>
+          {podeAcessarArea("financeiro") && <button type="button" className="operacoes-contexto-destino" onClick={() => setMovimentoAberto({ id: m.id, unidade })}>Ver movimento #{m.seq}<ArrowUpRight size={14} aria-hidden /></button>}
         </li>;
       })}</ul>
     </Contexto>}
