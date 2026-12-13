@@ -48,6 +48,10 @@ A baixa valoriza o material que saiu de estoque. O pagamento continua vinculado 
 
 ### Comprar ou contar por embalagem
 
+Depois de cadastrar um produto em **Estoque**, escolha **Registrar compra** ou **Registrar inventário inicial**. A operação já abre com o produto selecionado. Até o primeiro lançamento, a lista indica **Sem entrada**. Registre a entrada física no dia em que aconteceu, até hoje no horário de São Paulo. As parcelas podem vencer depois.
+
+A quantidade na unidade de estoque admite até três casas decimais. Para contar frascos ou caixas sem informar o conteúdo, use quantidades inteiras. A apresentação comercial pode sugerir uma conversão na compra. Para retirar pela ficha, configure a embalagem no produto.
+
 Em **Compra para estoque** ou **Inventário inicial**, escolha o produto e a apresentação da embalagem. Informe quantas embalagens inteiras entraram e o valor de cada uma. Confira a quantidade convertida antes de salvar. Se a contagem já estiver em mL ou g, escolha essa unidade e digite a quantidade medida.
 
 | O que foi contado | Entrada no estoque | Valor da entrada |
@@ -64,13 +68,21 @@ Em **Editar produto**, ative **Possui embalagem**. Se a equipe apenas conta emba
 - **Luvas**. Cadastre 100 unidades por caixa e escolha a caixa como principal. Deixe a retirada fracionada desligada. Ao pegar duas das oito caixas, registre 2 em **Registrar retirada**. O saldo passa a seis caixas. A equipe não precisa lançar cada luva utilizada.
 - **Frasco de 100 mL**. Escolha mL como principal e ative **Permitir retirada fracionada**. Ao retirar 20 mL de 500 mL, sobram 480 mL, equivalentes a 4 frascos e 80 mL. A equivalência é matemática e não indica quantos frascos estão lacrados.
 
-Na ficha, abra **Registrar retirada**, informe a quantidade e confira o saldo previsto. Para produtos rastreados, confira a distribuição sugerida entre os lotes com vencimento mais próximo e ajuste conforme o material retirado. Se o lote não tiver validade informada, selecione-o e confirme a ciência. Consulte a movimentação para conferir quanto saiu de cada lote ou estornar uma retirada incorreta com justificativa.
+Na ficha, abra **Registrar retirada**. Se estiver em **Todos os sítios** e os estoques forem separados, selecione o sítio de origem. Informe a quantidade e confira o saldo previsto. Para produtos rastreados, confira a distribuição sugerida entre os lotes com vencimento mais próximo e ajuste conforme o material retirado. Se o lote não tiver validade informada, selecione-o e confirme a ciência. Consulte a movimentação para conferir quanto saiu de cada lote ou estornar uma retirada incorreta com justificativa.
 
 Para registrar avaria ou outra perda da reserva, use **Estoque → Movimentar estoque → Registrar perda**. Se um manejo já registrou o consumo, não lance outra retirada.
 
 O primeiro abastecimento vem de uma entrada ou do inventário inicial. Se o produto tiver controle de partidas, confira os lotes usados na retirada. No estoque único, o sítio responsável identifica onde ocorreu o movimento e o saldo representa a reserva de toda a fazenda.
 
+Na contagem, confira a medida antes de confirmar. Se o tamanho da embalagem mudar durante o preenchimento, confira a nova conversão. Se faltar uma base de custo para aumentar o saldo ou incluir um lote, registre a entrada documentada ou regularize o custo. Uma transferência comum exige lotes dentro da validade ou ciência explícita se a validade for desconhecida.
+
+Na ficha, o consumo considera o dia de hoje e os 29 anteriores. A duração estimada divide o saldo disponível pelo consumo médio diário desses 30 dias. Transferências, perdas, vendas, ajustes e movimentos estornados ficam fora da média. No histórico, confira a medida indicada junto ao custo. Um lançamento de cinco frascos por R$ 200 tem custo de R$ 40 por frasco.
+
 ### Consultar o que precisa de reposição
+
+O **estoque mínimo** é a reserva que dispara a necessidade de repor. O **aviso de reposição** antecipa o alerta. Com mínimo de 3 caixas e aviso de 6, de 4 a 6 caixas o produto aparece em **Próximos do mínimo**. Com 3 ou menos, aparece em **Repor agora**. Os limites aceitam até duas casas decimais na unidade de estoque. Se a conversão para embalagens gerar uma dízima, edite o valor na unidade de estoque.
+
+A lista, a ficha e o PDF usam a quantidade disponível para consumo. Material vencido ou com validade desconhecida permanece no saldo físico. Para uma retirada inteira, cada lote precisa completar a embalagem por conta própria. Dois lotes de 60 e 40 unidades não formam uma caixa disponível de 100. Antes de desativar um produto, regularize o saldo de cada sítio ou o saldo comum no modo único.
 
 Abra **Estoque → Reposição**. A lista reúne materiais com retirada por embalagem e os demais produtos do estoque. **Repor agora** reúne saldos negativos, zerados após movimentação, abaixo do mínimo e no mínimo. Se a retirada exige uma embalagem inteira e o saldo positivo é menor que uma embalagem, o produto também entra em **Repor agora**. Para produtos fracionáveis, valem os limites configurados. **Próximos do mínimo** reúne os saldos positivos que chegaram à faixa de aviso configurada. Um produto ainda sem entrada ou movimentação não aparece como esgotado.
 
