@@ -136,6 +136,43 @@ describe("Gastos recorrentes", () => {
     }));
   }, 30_000);
 
+  it("reabre o compromisso escolhido ao remarcar a pessoa e exige conferir o valor atualizado", async () => {
+    const vinculo = { vinculoId: "vinculo-novo", nome: "Lia Exemplo", unidade: "MES" };
+    const compromisso = { id: "adotado", seq: 19, devido: "1250.00", pago: "350.00", emAberto: "900.00", vencimento: "2026-11-28", descricao: "Salário de novembro" };
+    const consultarObrigacoes = vi.fn().mockReturnValueOnce(json({ itens: [compromisso] }))
+      .mockReturnValueOnce(json({ itens: [{ ...compromisso, devido: "1350.00", emAberto: "1000.00" }] }));
+    const preparar = vi.fn((_dados: unknown) => json({ id: "folha" }));
+    vi.stubGlobal("fetch", vi.fn((destino: string, init?: RequestInit) => {
+      if (destino.startsWith("/api/financeiro/folha?")) return Promise.resolve(json({ folha: null, candidatos: [vinculo] }));
+      if (destino.startsWith("/api/financeiro/folha/obrigacoes?")) return Promise.resolve(consultarObrigacoes());
+      if (destino === "/api/financeiro/folha/preparacao") return Promise.resolve(preparar(JSON.parse(String(init?.body))));
+      return Promise.resolve(json([]));
+    }));
+    render(<GastosRecorrentesPage propriedadeId={7} podeLancar podeAbrirOperacao onNav={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Preparar folha" }));
+    const modal = await screen.findByRole("dialog", { name: "Preparar folha" });
+    fireEvent.click(within(modal).getByRole("button", { name: "Vincular compromisso existente" }));
+    mudarCampo(await within(modal).findByRole("combobox", { name: "Compromisso existente" }), { target: { value: compromisso.id } });
+    const incluir = within(modal).getByRole("checkbox", { name: "Incluir Lia Exemplo" });
+    fireEvent.click(incluir);
+    fireEvent.click(incluir);
+
+    const confirmar = within(modal).getByRole("button", { name: "Confirmar preparação" }) as HTMLButtonElement;
+    expect(confirmar.disabled).toBe(true);
+    const seletor = await within(modal).findByRole("combobox", { name: "Compromisso existente" });
+    expect(seletor.textContent).toContain("#19");
+    expect(seletor.textContent).toMatch(/1\.350,00/);
+    expect(confirmar.disabled).toBe(true);
+    expect(preparar).not.toHaveBeenCalled();
+    fireEvent.click(within(modal).getByRole("button", { name: "Usar dados atualizados" }));
+    await waitFor(() => expect(confirmar.disabled).toBe(false));
+    fireEvent.click(confirmar);
+    await waitFor(() => expect(preparar).toHaveBeenCalledWith({
+      chave: expect.any(String), competencia: "2026-11",
+      itens: [{ vinculoId: vinculo.vinculoId, compromissoId: compromisso.id, devido: "1350.00", vencimento: compromisso.vencimento }],
+    }));
+  }, 30_000);
+
   it("concilia dois débitos, distribui por funcionário e bloqueia a soma acima do saldo disponível", async () => {
     const { pagar } = abrir();
     fireEvent.click(await screen.findByRole("button", { name: "Baixar folha" }));

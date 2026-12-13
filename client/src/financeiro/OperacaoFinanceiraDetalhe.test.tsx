@@ -90,6 +90,17 @@ describe("OperacaoFinanceiraDetalhe", () => {
     expect(within(titulo.parentElement!).getByText(/R\$\s*120,00/)).toBeTruthy();
   });
 
+  it("orienta a retirada pela competência quando uma OP de serviço tem compromissos adotados na folha", async () => {
+    obterOperacao.mockResolvedValue({
+      ...operacaoComResumo, tipo: "SERVICO", descricao: "Serviço já registrado", propriedadeId: 7,
+      compromissos: operacaoComResumo.compromissos.map(c => ({ ...c, itemFolha: { folha: { competencia: "2026-11-01", propriedadeId: 7 } } })),
+    });
+    render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
+    expect(await screen.findByText(/retire primeiro os compromissos vinculados à folha salarial/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ver folha" }).getAttribute("href")).toBe("/financeiro/gastos-recorrentes?competencia=2026-11&propriedadeId=7");
+    expect(screen.queryByRole("button", { name: "Cancelar operação" })).toBeNull();
+  });
+
   it("identifica o débito e a origem de cada baixa na ficha conciliada em Gastos", async () => {
     const debito = { transacaoId: uid(90), seq: 90, data: "2026-11-30", valor: "150", conciliado: true, ativo: true, bancoReferencia: "Sicredi" };
     obterOperacao.mockResolvedValue({
