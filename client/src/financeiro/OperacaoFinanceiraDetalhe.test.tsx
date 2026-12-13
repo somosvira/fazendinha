@@ -56,6 +56,61 @@ const operacaoComResumo: Operacao = {
 };
 
 describe("OperacaoFinanceiraDetalhe", () => {
+  it("mostra o devido e os pagamentos na competência na OP de preparação, inclusive de outras operações", async () => {
+    obterOperacao.mockResolvedValue({
+      ...operacaoComResumo, tipo: "FOLHA_SALARIAL", descricao: "Preparação salarial", propriedadeId: 7,
+      modoFinanceiro: "CONTAS", transacoes: [],
+      preparacaoFolha: { competencia: "2026-11", devido: "300", pago: "180", emAberto: "120" },
+    });
+    render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
+    const titulo = await screen.findByRole("heading", { name: "Total devido na folha" });
+    const resumo = within(titulo.parentElement!);
+    expect(resumo.getByText(/R\$\s*300,00/)).toBeTruthy();
+    expect(resumo.getByText(/R\$\s*180,00/)).toBeTruthy();
+    expect(resumo.getByText(/R\$\s*120,00/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ver folha" }).getAttribute("href")).toBe("/financeiro/gastos-recorrentes?competencia=2026-11&propriedadeId=7");
+  });
+
+  it("soma pagamentos diretos e baixas da folha na OP do compromisso adotado", async () => {
+    const pagamentoDireto = operacaoComResumo.transacoes[0];
+    const compromisso = operacaoComResumo.compromissos[0];
+    obterOperacao.mockResolvedValue({
+      ...operacaoComResumo, propriedadeId: 7, modoFinanceiro: "GASTOS",
+      compromissos: [{
+        ...compromisso, itemFolha: { folha: { competencia: "2026-11", propriedadeId: 7 } }, valorLiquidado: "100", saldoExigivel: "0", saldoPendente: "0",
+        liquidacoes: [
+          { id: uid(70), valor: "60", transacao: pagamentoDireto },
+          { id: uid(71), valor: "40", transacao: { ...pagamentoDireto, id: uid(71), valorTotal: "50" } },
+          { id: uid(72), valor: "20", revogadoEm: "2026-12-01T10:00:00Z", transacao: { ...pagamentoDireto, id: uid(72) } },
+        ],
+      }],
+    });
+    render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
+    const titulo = await screen.findByRole("heading", { name: "Valor da operação" });
+    expect(within(titulo.parentElement!).getByText(/R\$\s*120,00/)).toBeTruthy();
+  });
+
+  it("identifica o débito e a origem de cada baixa na ficha conciliada em Gastos", async () => {
+    const debito = { transacaoId: uid(90), seq: 90, data: "2026-11-30", valor: "150", conciliado: true, ativo: true, bancoReferencia: "Sicredi" };
+    obterOperacao.mockResolvedValue({
+      ...operacaoComResumo, tipo: "PAGAMENTO_FOLHA_SALARIAL", descricao: "Pagamento de folha salarial", propriedadeId: 7,
+      modoFinanceiro: "GASTOS", valorTotal: "250", transacoes: [], compromissos: [],
+      pagamentoFolha: {
+        folhaId: uid(30), competencia: "2026-11",
+        debitos: [debito, { ...debito, transacaoId: uid(91), seq: 91, valor: "100", bancoReferencia: "Banco A" }],
+        baixas: [
+          { nome: "Joana Luz", itemId: uid(60), transacaoId: uid(90), valor: "150", conciliado: true, ativo: true },
+          { nome: "Carlos Lima", itemId: uid(61), transacaoId: uid(91), valor: "100", conciliado: true, ativo: true },
+        ],
+      },
+    });
+    render(<OperacaoFinanceiraDetalhe operacaoId={uid(6)} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
+    const baixas = await screen.findByRole("table", { name: "Baixas por funcionário" });
+    expect(within(baixas).getByRole("row", { name: /Joana Luz.*Débito #90.*Sicredi/ })).toBeTruthy();
+    expect(within(baixas).getByRole("row", { name: /Carlos Lima.*Débito #91.*Banco A/ })).toBeTruthy();
+    expect(screen.getByText("Pago").parentElement?.textContent).toMatch(/R\$\s*250,00/);
+  });
+
   it("mostra a conversão gravada no item e mantém a medida física no movimento", async () => {
     obterOperacao.mockResolvedValue({
       ...operacao, transacoes: [],
@@ -509,7 +564,7 @@ it("estorna a operação de folha conciliada pelo vínculo da baixa e preserva o
     pagamentoFolha: {
       folhaId: uid(34), competencia: "2026-11",
       baixas: [{ itemId: uid(35), vinculoId: uid(36), nome: "Maria Exemplo", valor: "600.00", transacaoId: uid(37), conciliado: true, ativo: true }],
-      debitos: [{ transacaoId: uid(37), data: "2026-12-04", valor: "600.00", contaId: null, contaNome: null,
+      debitos: [{ transacaoId: uid(37), seq: 37, data: "2026-12-04", valor: "600.00", contaId: null, contaNome: null,
         bancoReferencia: null, formaPagamento: "PIX", conciliado: true, ativo: true }],
     },
   };
@@ -518,7 +573,8 @@ it("estorna a operação de folha conciliada pelo vínculo da baixa e preserva o
   render(<OperacaoFinanceiraDetalhe operacaoId={pagamento.id} onVoltar={vi.fn()} onAbrir={vi.fn()} onCorrigir={vi.fn()} />);
   const baixas = await screen.findByRole("table", { name: "Baixas por funcionário" });
   expect(within(baixas).getByText("Maria Exemplo")).toBeTruthy();
-  expect(within(baixas).getByText("Débito conciliado")).toBeTruthy();
+  expect(within(baixas).getByText("Débito #37")).toBeTruthy();
+  expect(within(baixas).getByText("Conciliada")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Estornar pagamento de folha" }));
   const dialogo = screen.getByRole("dialog", { name: "Estornar pagamento de folha" });
   expect(within(dialogo).getByText(/permanecerão no extrato/)).toBeTruthy();

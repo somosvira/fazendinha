@@ -7,13 +7,13 @@ import { DialogFinanceiro } from "../DialogFinanceiro";
 import { brl, Button, dataBR, ErrorBox, limitesMes } from "../financeiro-ui";
 import { deCentavos, paraCentavos } from "../lib/parcelas";
 import { SelectCampo } from "../SelectCampo";
-import { consultarObrigacoesFolha, corrigirItemFolha, prepararFolha, type CandidatoFolha, type ItemFolha } from "./api";
+import { consultarObrigacoesFolha, corrigirItemFolha, limiteItensFolha, prepararFolha, retirarItemFolha, type CandidatoFolha, type ItemFolha } from "./api";
 import { competenciaPorExtenso, EstadoLeitura, useConsultaFolha, useGravacaoFolha } from "./ui";
 
 type EdicaoItem = { incluir: boolean; devido: string; vencimento: string; compromissoId?: string };
 
-function VincularObrigacao({ sitio, vinculoId, compromissoId, disabled, onEscolher }: {
-  sitio: number; vinculoId: string; compromissoId?: string; disabled: boolean;
+function VincularObrigacao({ sitio, vinculoId, compromissoId, vencimentoPadrao, disabled, onEscolher }: {
+  sitio: number; vinculoId: string; compromissoId?: string; vencimentoPadrao: string; disabled: boolean;
   onEscolher: (dados: Partial<EdicaoItem>) => void;
 }) {
   const [aberto, setAberto] = useState(false);
@@ -29,12 +29,13 @@ function VincularObrigacao({ sitio, vinculoId, compromissoId, disabled, onEscolh
         <label className="grid gap-1.5 text-sm font-medium">Compromisso existente
           <SelectCampo aria-label="Compromisso existente" value={compromissoId ?? ""} disabled={disabled} onValueChange={id => {
             const selecionada = obrigacoes.find(o => o.id === id);
-            onEscolher(selecionada ? { compromissoId: id, devido: selecionada.devido, vencimento: selecionada.vencimento } : { compromissoId: undefined, devido: "" });
+            onEscolher(selecionada ? { compromissoId: id, devido: selecionada.devido, vencimento: selecionada.vencimento } : { compromissoId: undefined, devido: "", vencimento: vencimentoPadrao });
           }}>
             <option value="">Criar novo compromisso</option>
             {obrigacoes.map(o => <option key={o.id} value={o.id}>{`#${o.seq} · ${dataBR(o.vencimento)} · ${brl(o.devido)} devido · ${brl(o.pago)} pago${o.descricao ? ` · ${o.descricao}` : ""}`}</option>)}
           </SelectCampo>
         </label>)}
+      {compromissoId && <p className="text-sm text-muted-foreground">O compromisso entra com seu valor, vencimento e pagamentos já registrados. Para corrigir os dados depois, retire o vínculo com a folha e ajuste a operação original.</p>}
     </>}
   </div>;
 }
@@ -45,9 +46,10 @@ export function PrepararFolhaDialog({ sitio, competencia, candidatos, folhaId, o
   const idForm = useId();
   const fim = limitesMes(competencia).fim.slice(0, 10);
   const [itens, setItens] = useState<Record<string, EdicaoItem>>(() => Object.fromEntries(
-    candidatos.map(c => [c.vinculoId, { incluir: true, devido: "", vencimento: fim }]),
+    candidatos.map((c, indice) => [c.vinculoId, { incluir: indice < limiteItensFolha, devido: "", vencimento: fim }]),
   ));
   const gravacao = useGravacaoFolha();
+  const quantidade = Object.values(itens).filter(i => i.incluir).length;
   const fechar = () => { if (!gravacao.emCurso.current) onClose(); };
   const atualiza = (id: string, parcial: Partial<EdicaoItem>) =>
     setItens(anteriores => ({ ...anteriores, [id]: { ...anteriores[id], ...parcial } }));
@@ -55,7 +57,7 @@ export function PrepararFolhaDialog({ sitio, competencia, candidatos, folhaId, o
   async function salvar(e: FormEvent) {
     e.preventDefault();
     const selecionados = Object.entries(itens).filter(([, i]) => i.incluir);
-    if (!selecionados.length) return;
+    if (!selecionados.length || selecionados.length > limiteItensFolha) return;
     const dados = selecionados.map(([vinculoId, i]) => {
       const centavos = paraCentavos(i.devido);
       return { vinculoId, devido: centavos && centavos > 0 ? deCentavos(centavos) : "", vencimento: i.vencimento, compromissoId: i.compromissoId };
@@ -70,11 +72,12 @@ export function PrepararFolhaDialog({ sitio, competencia, candidatos, folhaId, o
 
   return <DialogFinanceiro titulo={folhaId ? "Incluir funcionários na folha" : "Preparar folha"} eyebrow={competenciaPorExtenso(competencia)} className="max-w-3xl" onClose={fechar} rodape={<div className="flex flex-wrap justify-end gap-2">
     <Button secondary disabled={gravacao.ocupado} onClick={fechar}>Cancelar</Button>
-    <Button type="submit" form={idForm} carregando={gravacao.ocupado} disabled={!Object.values(itens).some(i => i.incluir)}>{folhaId ? "Confirmar inclusão" : "Confirmar preparação"}</Button>
+    <Button type="submit" form={idForm} carregando={gravacao.ocupado} disabled={!quantidade || quantidade > limiteItensFolha}>{folhaId ? "Confirmar inclusão" : "Confirmar preparação"}</Button>
   </div>}>
     <form id={idForm} onSubmit={salvar} className="space-y-4 p-5">
       <ErrorBox erro={gravacao.erro} />
-      <p className="text-sm text-muted-foreground">Confira os funcionários com o demonstrativo e informe o valor líquido de cada um. A confirmação registra os compromissos da competência.</p>
+      <p className="text-sm text-muted-foreground">Confira os funcionários no demonstrativo. Informe o valor líquido devido ou vincule o compromisso existente de cada pessoa.</p>
+      {candidatos.length > limiteItensFolha && <p className="text-sm text-muted-foreground">Selecione até {limiteItensFolha} funcionários por vez. Depois, use Incluir funcionários para os demais. Selecionados: {quantidade}.</p>}
       {candidatos.map(c => {
         const item = itens[c.vinculoId];
         return <fieldset key={c.vinculoId} className="space-y-3 rounded-lg border border-border p-3">
@@ -89,7 +92,7 @@ export function PrepararFolhaDialog({ sitio, competencia, candidatos, folhaId, o
               <label className="grid gap-1.5 text-sm font-medium">Vencimento *
                 <DatePicker aria-label={`Vencimento de ${c.nome}`} value={item.vencimento} onChange={v => atualiza(c.vinculoId, { vencimento: v })} required disabled={gravacao.ocupado || !!item.compromissoId} />
               </label>
-              <VincularObrigacao sitio={sitio} vinculoId={c.vinculoId} compromissoId={item.compromissoId} disabled={gravacao.ocupado} onEscolher={v => atualiza(c.vinculoId, v)} />
+              <VincularObrigacao sitio={sitio} vinculoId={c.vinculoId} compromissoId={item.compromissoId} vencimentoPadrao={fim} disabled={gravacao.ocupado} onEscolher={v => atualiza(c.vinculoId, v)} />
             </div>
           </>}
         </fieldset>;
@@ -138,7 +141,41 @@ export function CorrigirFolhaDialog({ sitio, folhaId, item, onClose, onCorrigida
       </div>
       {centavos != null && centavos < pago && <p role="alert" className="text-sm text-destructive">O valor devido deve cobrir o que já foi pago.</p>}
       <label className="grid gap-1.5 text-sm font-medium">Motivo da correção *
-        <Textarea required minLength={5} maxLength={300} value={motivo} disabled={gravacao.ocupado} onChange={e => setMotivo(e.target.value)} />
+        <Textarea required minLength={5} maxLength={500} value={motivo} disabled={gravacao.ocupado} onChange={e => setMotivo(e.target.value)} />
+      </label>
+    </form>
+  </DialogFinanceiro>;
+}
+
+export function RetirarItemFolhaDialog({ sitio, folhaId, item, onClose, onRetirado }: {
+  sitio: number; folhaId: string; item: ItemFolha; onClose: () => void; onRetirado: () => void;
+}) {
+  const idForm = useId();
+  const [motivo, setMotivo] = useState("");
+  const gravacao = useGravacaoFolha();
+  const valido = item.podeRetirar && motivo.trim().length >= 5;
+  const fechar = () => { if (!gravacao.emCurso.current) onClose(); };
+
+  async function retirar(e: FormEvent) {
+    e.preventDefault();
+    if (!valido) return;
+    const resultado = await gravacao.executar(() => retirarItemFolha(sitio, folhaId, item.id, {
+      devidoEsperado: item.devido, vencimentoEsperado: item.vencimento, motivo: motivo.trim(),
+    }));
+    if (resultado) onRetirado();
+  }
+
+  return <DialogFinanceiro titulo="Retirar da folha" eyebrow={item.nome} tom="alerta" onClose={fechar} rodape={<div className="flex flex-wrap justify-end gap-2">
+    <Button secondary disabled={gravacao.ocupado} onClick={fechar}>Cancelar</Button>
+    <Button danger type="submit" form={idForm} carregando={gravacao.ocupado} disabled={!valido}>Confirmar retirada</Button>
+  </div>}>
+    <form id={idForm} onSubmit={retirar} className="space-y-4 p-5">
+      <ErrorBox erro={gravacao.erro} />
+      <p className="text-sm">{item.adotado
+        ? "A folha deixa de somar este compromisso. O compromisso e seus pagamentos anteriores ficam na operação original."
+        : "O compromisso será cancelado e sairá dos totais desta folha. A retirada ficará registrada no histórico."}</p>
+      <label className="grid gap-1.5 text-sm font-medium">Motivo da retirada *
+        <Textarea required minLength={5} maxLength={500} value={motivo} disabled={gravacao.ocupado} onChange={e => setMotivo(e.target.value)} />
       </label>
     </form>
   </DialogFinanceiro>;

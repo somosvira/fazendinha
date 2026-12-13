@@ -15,6 +15,9 @@ export function PagamentoFolhaDetalhe({ pagamento, propriedadeId, mostrarConta, 
   const params = new URLSearchParams({ competencia: pagamento.competencia });
   if (propriedadeId != null) params.set("propriedadeId", String(propriedadeId));
   const destino = `/financeiro/gastos-recorrentes?${params}`;
+  const debitos = new Map(pagamento.debitos.map(debito => [debito.transacaoId, debito]));
+  const origem = (debito: DetalhePagamentoFolha["debitos"][number]) => (mostrarConta && debito.contaNome) || (mostrarBanco && debito.bancoReferencia) || "—";
+  const rotuloDebito = (debito: DetalhePagamentoFolha["debitos"][number]) => debito.seq == null ? "Débito" : `Débito #${debito.seq}`;
 
   return <section className="fin-operacao-secao min-w-0 lg:col-span-2">
     <CabecalhoTabela titulo="Pagamento de folha salarial" descricao={competenciaPorExtenso(pagamento.competencia)} acao={podeVerFolha &&
@@ -23,14 +26,23 @@ export function PagamentoFolhaDetalhe({ pagamento, propriedadeId, mostrarConta, 
       colunas={[
         { chave: "funcionario", titulo: "Funcionário", principal: true, larguraFlexivel: true, larguraMinima: 150, celula: b => <strong>{b.nome}</strong> },
         { chave: "valor", titulo: "Valor baixado", alinhamento: "direita", larguraMinima: 125, celula: b => brl(b.valor) },
-        { chave: "origem", titulo: "Vínculo", larguraMinima: 140, celula: b => b.conciliado ? "Débito conciliado" : "Débito da operação" },
-        { chave: "situacao", titulo: "Situação", noTitulo: true, larguraMinima: 95, celula: b => <Pill tone={b.ativo ? "green" : "neutral"}>{b.ativo ? "Registrada" : "Estornada"}</Pill> },
+        { chave: "debito", titulo: "Débito e origem", larguraMinima: 170, celula: b => {
+          const debito = debitos.get(b.transacaoId);
+          return debito ? <div>
+            <strong>{rotuloDebito(debito)}</strong>
+            <p className="text-xs text-muted-foreground">{dataBR(debito.data)} · {origem(debito)}</p>
+          </div> : "—";
+        } },
+        { chave: "situacao", titulo: "Situação", noTitulo: true, larguraMinima: 120, celula: b => <Pill tone={b.ativo ? "green" : "neutral"}>
+          {b.ativo ? (b.conciliado ? "Conciliada" : "Registrada") : (b.conciliado ? "Desvinculada" : "Estornada")}
+        </Pill> },
       ]} />
     <h3 className="mb-2 mt-4 text-sm font-semibold">Débitos vinculados</h3>
     <TabelaFinanceira compacta rotulo="Débitos vinculados" itens={pagamento.debitos} chaveDe={d => d.transacaoId}
       colunas={[
-        { chave: "data", titulo: "Data do pagamento", principal: true, larguraFlexivel: true, larguraMinima: 140, celula: d => dataBR(d.data) },
-        { chave: "origem", titulo: "Origem", larguraMinima: 140, celula: d => (mostrarConta && d.contaNome) || (mostrarBanco && d.bancoReferencia) || "—" },
+        { chave: "debito", titulo: "Débito", principal: true, larguraMinima: 110, celula: d => <strong>{rotuloDebito(d)}</strong> },
+        { chave: "data", titulo: "Data do pagamento", larguraMinima: 140, celula: d => dataBR(d.data) },
+        { chave: "origem", titulo: "Origem", larguraFlexivel: true, larguraMinima: 140, celula: origem },
         { chave: "forma", titulo: "Forma de pagamento", larguraMinima: 130, celula: d => d.formaPagamento ? FORMAS_PAGAMENTO[d.formaPagamento] ?? d.formaPagamento : "—" },
         { chave: "valor", titulo: "Valor vinculado", alinhamento: "direita", larguraMinima: 115, celula: d => brl(d.valor) },
         { chave: "situacao", titulo: "Situação", noTitulo: true, larguraMinima: 115, celula: d => <Pill tone={d.ativo ? "green" : "neutral"}>

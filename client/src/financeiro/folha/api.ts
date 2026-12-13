@@ -1,11 +1,13 @@
 import { requisicaoComSitio } from "../novo-api";
 
 export type UnidadeRemuneracao = "MES" | "DIARIA";
+export const limiteItensFolha = 500;
 export type OperacaoFolha = {
   id: string;
   numero: number;
   data: string;
   valor: string;
+  valorEstornado?: string;
   status: string;
   contaNome?: string | null;
   bancoReferencia?: string | null;
@@ -20,16 +22,20 @@ export type ItemFolha = {
   pago: string;
   emAberto: string;
   vencimento: string;
+  adotado: boolean;
+  podeRetirar: boolean;
   situacao: "PENDENTE" | "PARCIAL" | "LIQUIDADO" | "CANCELADO";
   operacoes: OperacaoFolha[];
 };
 export type ResultadoPaginado<T> = { itens: T[]; pagina: number; porPagina: number; total: number };
+type ResumoFolha = { devido: string; pago: string; emAberto: string };
 export type Folha = ResultadoPaginado<ItemFolha> & {
   id: string;
   competencia: string;
   operacaoId: string;
-  resumo: { devido: string; pago: string; emAberto: string };
+  resumo: ResumoFolha;
 };
+export type DetalhePreparacaoFolha = ResumoFolha & { competencia: string };
 export type CandidatoFolha = {
   vinculoId: string;
   nome: string;
@@ -55,7 +61,7 @@ export type DetalhePagamentoFolha = {
   folhaId: string;
   competencia: string;
   baixas: { itemId: string; vinculoId: string; nome: string; valor: string; transacaoId: string; conciliado: boolean; ativo: boolean }[];
-  debitos: { transacaoId: string; data: string; valor: string; contaId: string | null; contaNome: string | null; bancoReferencia: string | null; formaPagamento: string | null; conciliado: boolean; ativo: boolean }[];
+  debitos: { transacaoId: string; seq: number; data: string; valor: string; contaId: string | null; contaNome: string | null; bancoReferencia: string | null; formaPagamento: string | null; conciliado: boolean; ativo: boolean }[];
 };
 export type DebitoConciliavel = {
   id: string;
@@ -85,6 +91,8 @@ export type CompetenciaVinculo = {
   pago: string;
   emAberto: string;
   operacoes: OperacaoFolha[];
+  retiradoEm: string | null;
+  situacao: ItemFolha["situacao"] | "RETIRADO";
 };
 
 const base = "/financeiro/folha";
@@ -104,6 +112,10 @@ export const prepararFolha = (sitio: number, competencia: string, chave: string,
 export const corrigirItemFolha = (sitio: number, folhaId: string, itemId: string, dados: { devido: string; vencimento: string; devidoEsperado: string; vencimentoEsperado: string; motivo: string }) =>
   requisicaoComSitio(`${rotaFolha(folhaId)}/itens/${encodeURIComponent(itemId)}`, { method: "PATCH", body: JSON.stringify(dados) }, sitio);
 
+export const retirarItemFolha = (sitio: number, folhaId: string, itemId: string, dados: { devidoEsperado: string; vencimentoEsperado: string; motivo: string }) =>
+  requisicaoComSitio<{ id: string; retiradoEm: string }>(`${rotaFolha(folhaId)}/itens/${encodeURIComponent(itemId)}/retirada`,
+    { method: "POST", body: JSON.stringify(dados) }, sitio);
+
 export const consultarPreviaPagamento = (sitio: number, folhaId: string, itens: ReferenciaPrevia[], signal?: AbortSignal) =>
   requisicaoComSitio<PreviaPagamento>(`${rotaFolha(folhaId)}/previa`, { method: "POST", body: JSON.stringify({ itens }), signal }, sitio);
 
@@ -112,7 +124,7 @@ export const confirmarPagamentoFolha = (
 ) => requisicaoComSitio<PagamentoFolha>(`${rotaFolha(folhaId)}/pagamentos`, { method: "POST", body: JSON.stringify(dados) }, sitio);
 
 export const consultarDebitosFolha = (sitio: number, inicio: string, fim: string, signal?: AbortSignal) =>
-  requisicaoComSitio<{ itens: DebitoConciliavel[] }>(`${base}/debitos?${new URLSearchParams({ inicio, fim })}`, { signal }, sitio);
+  requisicaoComSitio<{ itens: DebitoConciliavel[]; truncado?: boolean }>(`${base}/debitos?${new URLSearchParams({ inicio, fim })}`, { signal }, sitio);
 
 export const consultarObrigacoesFolha = (sitio: number, vinculoId: string, signal?: AbortSignal) =>
   requisicaoComSitio<{ itens: ObrigacaoConciliavel[] }>(`${base}/obrigacoes?${new URLSearchParams({ vinculoId })}`, { signal }, sitio);

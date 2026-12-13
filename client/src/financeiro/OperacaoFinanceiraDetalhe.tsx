@@ -213,6 +213,7 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
   const origemDaFolha = operacao.tipo === "FOLHA_SALARIAL";
   const operacaoDePagamentoFolha = operacao.tipo === "PAGAMENTO_FOLHA_SALARIAL";
   const pagamentoFolha = podeVerValores ? operacao.pagamentoFolha : null;
+  const preparacaoFolha = podeVerValores && origemDaFolha ? operacao.preparacaoFolha : null;
   const historicoFinanceiro = pagamentoFolha ? operacao.transacoes.filter(t => t.tipo === "REVERSAO") : operacao.transacoes;
   const transacoesOriginais = resumoCancelamento ? resumoCancelamento.transacoes : operacao.transacoes.filter((item) => item.tipo !== "REVERSAO" && item.status === "CONFIRMADA");
   const valorFinanceiro = transacoesOriginais.reduce((soma, item) => soma + Number(item.valorTotal), 0);
@@ -231,10 +232,22 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
   const gastouSemConta = modoDoRegistro === "GASTOS" || operacao.compromissos.some(item => item.parcelaImediata) || operacao.transacoes.some(t => t.semMovimentoConta);
   const mostraDadosBancarios = podeVerValores && dadosBancariosVigentes && modoDoRegistro === "CONTAS";
   const liquidacoesConfirmadas = operacao.transacoes.filter(t => t.status === "CONFIRMADA" && ["PAGAMENTO", "RECEBIMENTO"].includes(t.tipo));
-  const resumoParcelas = podeVerValores && (operacao.compromissos.length > 0 || liquidacoesConfirmadas.length > 0) && operacao.valorTotal != null
+  const transacoesDaOperacao = new Set(liquidacoesConfirmadas.map(t => t.id));
+  const pagoEmOutrasOperacoes = operacao.compromissos.flatMap(c => c.liquidacoes ?? [])
+    .filter(l => !l.revogadoEm && l.transacao.status === "CONFIRMADA" && !transacoesDaOperacao.has(l.transacao.id))
+    .reduce((soma, l) => soma + (paraCentavos(l.valor) ?? 0), 0);
+  const resumoParcelas = preparacaoFolha ? {
+    pago: paraCentavos(preparacaoFolha.pago) ?? 0,
+    falta: paraCentavos(preparacaoFolha.emAberto) ?? 0,
+  } : pagamentoFolha ? {
+    pago: pagamentoFolha.baixas.reduce((soma, baixa) => soma + (baixa.ativo ? paraCentavos(baixa.valor) ?? 0 : 0), 0),
+    falta: null,
+  } : podeVerValores && (operacao.compromissos.length > 0 || liquidacoesConfirmadas.length > 0) && operacao.valorTotal != null
     && operacao.compromissos.every(item => item.saldoExigivel != null)
     ? {
-      pago: liquidacoesConfirmadas.reduce((soma, item) => soma + (paraCentavos(item.valorTotal ?? "") ?? 0), 0),
+      pago: origemDaFolha
+        ? operacao.compromissos.reduce((soma, item) => soma + (paraCentavos(item.valorLiquidado) ?? 0), 0)
+        : liquidacoesConfirmadas.reduce((soma, item) => soma + (paraCentavos(item.valorTotal) ?? 0), pagoEmOutrasOperacoes),
       falta: operacao.compromissos.reduce((soma, item) => soma + (paraCentavos(item.saldoExigivel ?? "") ?? 0), 0),
     }
     : null;
@@ -283,6 +296,7 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
 
     <div className="fin-ficha-operacao">
       <PageHeader titulo={operacao.descricao || TIPO_OPERACAO[operacao.tipo]} contexto={<div className="fin-ficha-identificacao"><span>{codigoOperacao(operacao.numero)}</span><StatusDetalhe status={operacao.status} /><time dateTime={operacao.data} className="fin-operacao-data"><CalendarDays size={15} aria-hidden /><span className="sr-only">Data da operação: </span>{dataBR(operacao.data)}</time></div>} acao={<>
+        {preparacaoFolha && podeVerFolha && operacao.propriedadeId != null && <LinkFolhaCompromisso item={{ folha: { competencia: preparacaoFolha.competencia, propriedadeId: operacao.propriedadeId } }} />}
         {podeLancar && podeAcessarArea("pecuaria") && operacao.status === "CONFIRMADA" && operacao.tipo === "COMPRA_ANIMAIS" && itensDeAnimal(operacao).some((item) => situacaoDoAnimal(item, operacao.id)?.estado === "ATIVO") && <Button onClick={() => setDevolvendo(true)}>Devolver cabeças</Button>}
         {podeLancar && !origemDaFolha && operacao.status === "CONFIRMADA" && <Button variant="outline" className="fin-ficha-cancelar" onClick={() => setCancelando(true)}><CircleAlert size={16} aria-hidden />{operacaoDePagamentoFolha ? "Estornar pagamento de folha" : "Cancelar operação"}</Button>}
         {podeLancar && !origemDaFolha && !operacaoDePagamentoFolha && operacao.status === "CANCELADA" && !perdas.length && !transferencia && !(operacao.correcoes?.length) && (!operacao.itens.some((item) => item.animalId) || (operacao.tipo === "COMPRA_ANIMAIS" && podeAcessarArea("pecuaria"))) && <Button onClick={() => onCorrigir(operacao)}><FilePenLine size={15} />Criar correção</Button>}
@@ -298,7 +312,14 @@ export function OperacaoFinanceiraDetalhe({ operacaoId, onVoltar, onAbrir, onCor
           {operacao.centroCusto?.nome && <div><dt>{algumItemComCentroProprio ? "Centro padrão" : "Centro de custo"}</dt><dd><Layers size={18} aria-hidden />{operacao.centroCusto.nome}</dd></div>}
           <div><dt>Categoria</dt><dd><Tag size={18} aria-hidden />{operacao.categoriaNome ?? (() => { const doItens = [...new Set(operacao.itens.map(i => i.categoriaNome).filter(Boolean))]; return doItens.length === 1 ? doItens[0] : doItens.length > 1 ? `${doItens.length} categorias nos itens` : "Sem categoria"; })()}</dd></div>
         </dl>
-        <div className="fin-ficha-total"><h2>{transferencia ? "Valor do estoque transferido" : perdas.length ? "Custo da perda" : "Valor da operação"}</h2><strong>{valorVisivel(operacao.valorTotal)}</strong>{gastouSemConta && resumoParcelas && <dl className="mt-3 grid gap-2 text-sm"><div className="flex flex-wrap justify-between gap-3"><dt>{recebe ? "Recebido" : "Pago"}</dt><dd className="font-semibold tabular-nums">{brl(deCentavos(resumoParcelas.pago))}</dd></div><div className="flex flex-wrap justify-between gap-3"><dt>{recebe ? "A receber" : "A pagar"}</dt><dd className="font-semibold tabular-nums">{brl(deCentavos(resumoParcelas.falta))}</dd></div></dl>}</div>
+        <div className="fin-ficha-total">
+          <h2>{preparacaoFolha ? "Total devido na folha" : transferencia ? "Valor do estoque transferido" : perdas.length ? "Custo da perda" : "Valor da operação"}</h2>
+          <strong>{valorVisivel(preparacaoFolha?.devido ?? operacao.valorTotal)}</strong>
+          {(gastouSemConta || origemDaFolha || pagamentoFolha || compromissos.some(c => c.itemFolha)) && resumoParcelas && <dl className="mt-3 grid gap-2 text-sm">
+            <div className="flex flex-wrap justify-between gap-3"><dt>{recebe ? "Recebido" : "Pago"}</dt><dd className="font-semibold tabular-nums">{brl(deCentavos(resumoParcelas.pago))}</dd></div>
+            {resumoParcelas.falta != null && <div className="flex flex-wrap justify-between gap-3"><dt>{recebe ? "A receber" : "A pagar"}</dt><dd className="font-semibold tabular-nums">{brl(deCentavos(resumoParcelas.falta))}</dd></div>}
+          </dl>}
+        </div>
       </div>
       {!podeVerValores && <p role="status" className="px-5 pb-4 text-sm text-muted-foreground">Valores financeiros ocultos pelo seu perfil. Quantidades, vínculos e histórico operacional continuam disponíveis.</p>}
 

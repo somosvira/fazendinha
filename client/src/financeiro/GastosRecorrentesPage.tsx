@@ -10,7 +10,7 @@ import { deslocarMes, nomeMes } from "./lib/calendario";
 import { SelectCampo } from "./SelectCampo";
 import { consultarFolha, consultarOperacoesFolha, type Folha, type ItemFolha, type PagamentoFolha } from "./folha/api";
 import { PagarFolhaDialog } from "./folha/PagarFolhaDialog";
-import { CorrigirFolhaDialog, PrepararFolhaDialog } from "./folha/PrepararFolhaDialog";
+import { CorrigirFolhaDialog, PrepararFolhaDialog, RetirarItemFolhaDialog } from "./folha/PrepararFolhaDialog";
 import { EstadoLeitura, LinkOperacaoFolha, PaginacaoFolha, useConsultaFolha } from "./folha/ui";
 
 const rota = "/financeiro/gastos-recorrentes";
@@ -54,7 +54,7 @@ function OperacoesDaFolha({ folhaId, sitio, revisao, retorno, podeAbrir }: {
           { chave: "conta", titulo: "Conta ou banco", larguraMinima: 155, larguraFlexivel: true, celula: op => op.contaNome ?? op.bancoReferencia ?? "—" },
           { chave: "valor", titulo: "Valor pago", alinhamento: "direita", larguraMinima: 110, celula: op => brl(op.valor) },
           { chave: "situacao", titulo: "Situação", noTitulo: true, larguraMinima: 102, celula: op => <StatusPill status={op.status} /> },
-          ...(podeAbrir ? [{ chave: "acao", titulo: "Ação", acoes: true, alinhamento: "direita" as const, larguraMinima: 95, celula: (op: typeof dados.itens[number]) =>
+          ...(podeAbrir ? [{ chave: "acao", titulo: "Ação", acoes: true, larguraMinima: 95, celula: (op: typeof dados.itens[number]) =>
             <LinkOperacaoFolha id={op.id} numero={op.numero} retorno={retorno} sitio={sitio}>Abrir</LinkOperacaoFolha> }] : []),
         ]} />
       <PaginacaoFolha dados={dados} rotulo="Páginas de operações da folha" onPagina={setPagina} />
@@ -63,8 +63,9 @@ function OperacoesDaFolha({ folhaId, sitio, revisao, retorno, podeAbrir }: {
 }
 
 function resumoFolha(folha: Folha) {
+  if (!folha.total) return <Pill>Sem compromissos ativos</Pill>;
   if (Number(folha.resumo.emAberto) === 0) {
-    return Number(folha.resumo.pago) >= Number(folha.resumo.devido) ? <Pill tone="green">Paga</Pill> : <Pill>Sem saldo em aberto</Pill>;
+    return Number(folha.resumo.pago) >= Number(folha.resumo.devido) ? <Pill tone="green">Saldos quitados</Pill> : <Pill>Sem saldo em aberto</Pill>;
   }
   if (Number(folha.resumo.pago) > 0) return <Pill tone="amber">Parcialmente paga</Pill>;
   return <Pill tone="amber">Em aberto</Pill>;
@@ -95,7 +96,7 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeA
   const [competencia, setCompetencia] = useState(competenciaDaUrl);
   const [pagina, setPagina] = useState(1);
   const [alteracao, setAlteracao] = useState(0);
-  const [gesto, setGesto] = useState<"preparar" | "lote" | "individual" | "corrigir" | "historico" | null>(null);
+  const [gesto, setGesto] = useState<"preparar" | "lote" | "individual" | "corrigir" | "retirar" | "historico" | null>(null);
   const [selecionado, setSelecionado] = useState<ItemFolha>();
   const [sucesso, setSucesso] = useState<PagamentoFolha | null>(null);
   const consultar = useCallback((signal: AbortSignal) => consultarFolha(competencia, pagina, propriedadeId!, signal), [competencia, pagina, propriedadeId]);
@@ -137,7 +138,7 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeA
     leitura.recarregar();
   }
 
-  function selecionar(item: ItemFolha, acao: "individual" | "corrigir" | "historico") {
+  function selecionar(item: ItemFolha, acao: "individual" | "corrigir" | "retirar" | "historico") {
     setSelecionado(item);
     setGesto(acao);
   }
@@ -145,18 +146,20 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeA
   function acoesItem(item: ItemFolha) {
     const pagar = podeLancar && itemPagavel(item);
     const ver = podeAbrirOperacao && !!item.operacoes.length;
-    const corrigir = podeLancar && item.situacao !== "CANCELADO";
+    const corrigir = podeLancar && !item.adotado && item.situacao !== "CANCELADO";
+    const retirar = podeLancar && item.podeRetirar;
     const op = item.operacoes[0];
     return <div className="flex flex-wrap items-center justify-end gap-2">
       {pagar && <Button secondary aria-label={`Baixar pagamento de ${item.nome}`} onClick={() => selecionar(item, "individual")}>Baixar</Button>}
       {!pagar && ver && (item.operacoes.length === 1
         ? <LinkOperacaoFolha id={op.id} numero={op.numero} retorno={retorno} sitio={propriedadeId!}>Ver operação</LinkOperacaoFolha>
         : <Button secondary onClick={() => selecionar(item, "historico")}>Ver operações</Button>)}
-      {(corrigir || (pagar && ver)) && <DropdownMenu>
+      {(corrigir || retirar || (pagar && ver)) && <DropdownMenu>
         <DropdownMenuTrigger asChild><UiButton type="button" variant="ghost" size="icon" aria-label={`Mais ações para ${item.nome}`}><MoreHorizontal aria-hidden /></UiButton></DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {pagar && ver && <DropdownMenuItem onSelect={() => selecionar(item, "historico")}>Ver operações</DropdownMenuItem>}
           {corrigir && <DropdownMenuItem onSelect={() => selecionar(item, "corrigir")}>Corrigir valor devido</DropdownMenuItem>}
+          {retirar && <DropdownMenuItem onSelect={() => selecionar(item, "retirar")}>Retirar da folha</DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>}
     </div>;
@@ -175,7 +178,8 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeA
       <CabecalhoTabela titulo="Folha de pagamento" acao={folha && <div className="flex flex-wrap items-center gap-2">
         {resumoFolha(folha)}
         {podeLancar && !!candidatos.length && <Button secondary onClick={() => setGesto("preparar")}>Incluir funcionários</Button>}
-      </div>} />
+      </div>} descricao={folha && candidatos.length ? `${candidatos.length} ${candidatos.length === 1 ? "funcionário disponível" : "funcionários disponíveis"} para conferir e incluir nesta competência.` : undefined}
+        ajuda={folha ? "A situação indica os pagamentos dos compromissos incluídos. A conferência dos funcionários e dos valores da competência pode continuar após a quitação." : undefined} />
       <EstadoLeitura {...leitura} />
       {propriedadeId == null && <Empty>Selecione um sítio para consultar a folha.</Empty>}
       {leitura.dados && !folha && <Empty acao={podeLancar && !!candidatos.length ? <Button onClick={() => setGesto("preparar")}>Preparar folha</Button> : undefined}>
@@ -185,12 +189,15 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeA
         <ResumoDaFolha folha={folha} />
         <TabelaFinanceira compacta rotulo="Funcionários da folha" itens={folha.itens} chaveDe={item => item.id} vazio="Nenhum funcionário nesta página."
           colunas={[
-            { chave: "funcionario", titulo: "Funcionário", principal: true, larguraFlexivel: true, larguraMinima: 175, celula: i => <strong>{i.nome}</strong> },
+            { chave: "funcionario", titulo: "Funcionário", principal: true, larguraFlexivel: true, larguraMinima: 175, celula: i => <div>
+              <strong>{i.nome}</strong>
+              {i.adotado && <p className="text-xs text-muted-foreground">Compromisso de outra operação</p>}
+            </div> },
             { chave: "devido", titulo: "Valor devido", alinhamento: "direita", larguraMinima: 105, valor: false, celula: i => brl(i.devido) },
             { chave: "pago", titulo: "Pago", alinhamento: "direita", larguraMinima: 105, valor: false, celula: i => brl(i.pago) },
             { chave: "aberto", titulo: "Em aberto", alinhamento: "direita", larguraMinima: 105, valor: true, celula: i => brl(i.emAberto) },
             { chave: "situacao", titulo: "Situação", noTitulo: true, larguraMinima: 96, celula: i => <StatusPill status={i.situacao} /> },
-            { chave: "acao", titulo: "Ação", acoes: true, alinhamento: "direita", larguraMinima: 145, celula: acoesItem },
+            { chave: "acao", titulo: "Ação", acoes: true, larguraMinima: 152, celula: acoesItem },
           ]} />
         <PaginacaoFolha dados={folha} onPagina={setPagina} rotulo="Páginas da folha" />
       </>}
@@ -203,10 +210,18 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeA
       item={gesto === "individual" ? selecionado : undefined} onClose={() => setGesto(null)} onPago={atualizar} />}
     {podeLancar && folha && propriedadeId != null && gesto === "corrigir" && selecionado && <CorrigirFolhaDialog sitio={propriedadeId} folhaId={folha.id} item={selecionado}
       onClose={() => setGesto(null)} onCorrigida={atualizar} />}
+    {podeLancar && folha && propriedadeId != null && gesto === "retirar" && selecionado && <RetirarItemFolhaDialog sitio={propriedadeId} folhaId={folha.id} item={selecionado}
+      onClose={() => setGesto(null)} onRetirado={() => {
+        if (folha.itens.length === 1 && pagina > 1) setPagina(pagina - 1);
+        atualizar();
+      }} />}
     {podeAbrirOperacao && gesto === "historico" && selecionado && <DialogFinanceiro titulo="Operações da folha" eyebrow={selecionado.nome} onClose={() => setGesto(null)}>
       <ul className="divide-y divide-border">
         {selecionado.operacoes.map(op => <li key={op.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
-          <span className="mr-auto text-sm">{dataBR(op.data)} · {brl(op.valor)}</span>
+          <div className="mr-auto text-sm">
+            <p>{dataBR(op.data)} · {brl(op.valor)}</p>
+            {op.status !== "CANCELADA" && Number(op.valorEstornado) > 0 && <p className="text-xs text-muted-foreground">Estornado: {brl(op.valorEstornado)}</p>}
+          </div>
           <StatusPill status={op.status} />
           <LinkOperacaoFolha id={op.id} numero={op.numero} retorno={retorno} sitio={propriedadeId!} />
         </li>)}

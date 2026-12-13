@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mudarCampo } from "../lib/controles.fixture";
+import { mudarCampo, opcoesDoCampo } from "../lib/controles.fixture";
 import { GastosRecorrentesPage } from "./GastosRecorrentesPage";
 
 const folhaBase = {
@@ -9,7 +9,7 @@ const folhaBase = {
   resumo: { devido: "7000.00", pago: "3400.00", emAberto: "3600.00" },
   itens: [{
     id: "carlos", vinculoId: "vinculo-carlos", nome: "Carlos Lima", compromissoId: "compromisso-carlos",
-    devido: "2400.00", pago: "800.00", emAberto: "1600.00", vencimento: "2026-11-30", situacao: "PARCIAL", operacoes: [],
+    devido: "2400.00", pago: "800.00", emAberto: "1600.00", vencimento: "2026-11-30", situacao: "PARCIAL", operacoes: [], adotado: false, podeRetirar: false,
   }],
   pagina: 1, porPagina: 1, total: 3,
 };
@@ -29,6 +29,10 @@ function abrir(modo: "CONTAS" | "GASTOS" = "GASTOS") {
     if (destino.startsWith("/api/financeiro/folha?")) return Promise.resolve(json({ folha: folhaBase, candidatos: [] }));
     if (destino === "/api/financeiro/folha/folha/previa") return Promise.resolve(previa(JSON.parse(String(init?.body)).itens));
     if (destino === "/api/financeiro/folha/folha/pagamentos") return Promise.resolve(pagar(JSON.parse(String(init?.body))));
+    if (destino.startsWith("/api/financeiro/folha/debitos?")) return Promise.resolve(json({ itens: [
+      { id: "debito-a", seq: 12, data: "2026-11-29", valor: "3500.00", disponivel: "3000.00", contaNome: "Conta A", descricao: "Pix mensal" },
+      { id: "debito-b", seq: 13, data: "2026-11-30", valor: "600.00", disponivel: "600.00", bancoReferencia: "Cooperativa", descricao: "Complemento" },
+    ] }));
     if (destino.startsWith("/api/financeiro/folha/folha/operacoes")) return Promise.resolve(json({ itens: [], pagina: 1, porPagina: 25, total: 0 }));
     if (destino === "/api/financeiro/configuracao-gastos") return Promise.resolve(json({ modo, bancos: [], versao: "1" }));
     if (destino === "/api/financeiro/configuracoes?produtos=nenhum") return Promise.resolve(json({ contas: [
@@ -115,11 +119,13 @@ describe("Gastos recorrentes", () => {
     const vinculo = { vinculoId: "vinculo-novo", nome: "Lia Exemplo", funcao: "Ordenha", remuneracaoBase: "2150.00", unidade: "MES" };
     const complementar = vi.fn((_dados: unknown) => json({ id: folhaBase.id, competencia: folhaBase.competencia }));
     vi.stubGlobal("fetch", vi.fn((destino: string, init?: RequestInit) => {
-      if (destino.startsWith("/api/financeiro/folha?")) return Promise.resolve(json({ folha: folhaBase, candidatos: [vinculo] }));
+      if (destino.startsWith("/api/financeiro/folha?")) return Promise.resolve(json({ folha: { ...folhaBase, resumo: { devido: "7000.00", pago: "7000.00", emAberto: "0.00" } }, candidatos: [vinculo] }));
       if (destino === "/api/financeiro/folha/folha/itens") return Promise.resolve(complementar(JSON.parse(String(init?.body))));
       return Promise.resolve(json({ itens: [], pagina: 1, porPagina: 25, total: 0 }));
     }));
     render(<GastosRecorrentesPage propriedadeId={7} podeLancar podeAbrirOperacao onNav={vi.fn()} />);
+    expect(await screen.findByText("Saldos quitados")).toBeTruthy();
+    expect(screen.getByText("1 funcionário disponível para conferir e incluir nesta competência.")).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Incluir funcionários" }));
     const modal = await screen.findByRole("dialog", { name: "Incluir funcionários na folha" });
     fireEvent.change(within(modal).getByRole("textbox", { name: "Valor líquido de Lia Exemplo" }), { target: { value: "1700,00" } });
@@ -128,6 +134,74 @@ describe("Gastos recorrentes", () => {
       chave: expect.any(String),
       itens: [{ vinculoId: vinculo.vinculoId, devido: "1700.00", vencimento: "2026-11-30" }],
     }));
+  }, 30_000);
+
+  it("concilia dois débitos, distribui por funcionário e bloqueia a soma acima do saldo disponível", async () => {
+    const { pagar } = abrir();
+    fireEvent.click(await screen.findByRole("button", { name: "Baixar folha" }));
+    const modal = await screen.findByRole("dialog");
+    mudarCampo(await within(modal).findByRole("combobox", { name: "Registro da saída" }), { target: { value: "CONCILIAR" } });
+    const padrao = await within(modal).findByRole("combobox", { name: "Débito para todo o lote" });
+    expect(opcoesDoCampo(padrao)).toEqual(expect.arrayContaining([expect.stringContaining("Conta A · Pix mensal")]));
+    mudarCampo(padrao, { target: { value: "debito-a" } });
+    expect(await within(modal).findByText(/Débito #12 com.*disponíveis/)).toBeTruthy();
+    const confirmar = within(modal).getByRole("button", { name: "Confirmar operação" }) as HTMLButtonElement;
+    expect(confirmar.disabled).toBe(true);
+
+    fireEvent.click(within(modal).getByRole("button", { name: "Ajustar débito existente de Joana Luz" }));
+    fireEvent.click(within(modal).getByRole("button", { name: "Adicionar débito para Joana Luz" }));
+    fireEvent.change(within(modal).getByRole("textbox", { name: "Valor do débito 1 de Joana Luz" }), { target: { value: "1400,00" } });
+    mudarCampo(within(modal).getByRole("combobox", { name: "Débito 2 de Joana Luz" }), { target: { value: "debito-b" } });
+    fireEvent.change(within(modal).getByRole("textbox", { name: "Valor do débito 2 de Joana Luz" }), { target: { value: "600,00" } });
+    expect(confirmar.disabled).toBe(false);
+    fireEvent.click(confirmar);
+
+    await waitFor(() => expect(pagar).toHaveBeenCalledWith({ chave: expect.any(String), folhaInteira: true,
+      itens: [{ itemId: "carlos", valor: "1600.00", saldoEsperado: "1600.00" }, { itemId: "joana", valor: "2000.00", saldoEsperado: "2000.00" }],
+      debitos: [
+        { transacaoId: "debito-a", data: "2026-11-29", alocacoes: [{ itemId: "carlos", valor: "1600.00" }, { itemId: "joana", valor: "1400.00" }] },
+        { transacaoId: "debito-b", data: "2026-11-30", alocacoes: [{ itemId: "joana", valor: "600.00" }] },
+      ],
+    }));
+  }, 30_000);
+
+  it("permite baixar uma folha acima do limite de confirmação em lotes", async () => {
+    const { previa, pagar } = abrir();
+    const itens = Array.from({ length: 501 }, (_, i) => ({ itemId: `item-${i}`, nome: `Pessoa ${i}`, valor: "1.00", emAberto: "1.00" }));
+    previa.mockReturnValue(json({ total: "501.00", itens }));
+    fireEvent.click(await screen.findByRole("button", { name: "Baixar folha" }));
+    const modal = await screen.findByRole("dialog");
+    expect(await within(modal).findByText(/primeiros 500 de 501 funcionários/)).toBeTruthy();
+    const confirmar = within(modal).getByRole("button", { name: "Confirmar operação" }) as HTMLButtonElement;
+    await waitFor(() => expect(confirmar.disabled).toBe(false));
+    fireEvent.click(confirmar);
+    await waitFor(() => expect(pagar).toHaveBeenCalledTimes(1));
+    const corpo = pagar.mock.calls[0][0] as { folhaInteira?: boolean; itens: typeof itens; debitos: { alocacoes: unknown[] }[] };
+    expect(corpo.folhaInteira).toBeUndefined();
+    expect(corpo.itens.map(i => i.itemId)).toEqual(itens.slice(0, 500).map(i => i.itemId));
+    expect(corpo.debitos[0].alocacoes).toHaveLength(500);
+  }, 30_000);
+
+  it("retira o vínculo elegível de um compromisso adotado com motivo e resguarda os dados da origem", async () => {
+    const retirar = vi.fn((_dados: unknown) => json({ id: "carlos", retiradoEm: "2026-12-03T12:00:00.000Z" }));
+    vi.stubGlobal("fetch", vi.fn((destino: string, init?: RequestInit) => {
+      if (destino.startsWith("/api/financeiro/folha?")) return Promise.resolve(json({
+        folha: { ...folhaBase, itens: retirar.mock.calls.length ? [] : [{ ...folhaBase.itens[0], adotado: true, podeRetirar: true }] }, candidatos: [],
+      }));
+      if (destino === "/api/financeiro/folha/folha/itens/carlos/retirada" && init?.method === "POST") return Promise.resolve(retirar(JSON.parse(String(init.body))));
+      return Promise.resolve(json({ itens: [], pagina: 1, porPagina: 25, total: 0 }));
+    }));
+    render(<GastosRecorrentesPage propriedadeId={7} podeLancar podeAbrirOperacao onNav={vi.fn()} />);
+    expect(await screen.findByText("Compromisso de outra operação")).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Mais ações para Carlos Lima" }), { key: "Enter" });
+    expect(screen.queryByRole("menuitem", { name: "Corrigir valor devido" })).toBeNull();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Retirar da folha" }));
+    const modal = await screen.findByRole("dialog", { name: "Retirar da folha" });
+    expect(within(modal).getByText(/pagamentos anteriores ficam na operação original/)).toBeTruthy();
+    fireEvent.change(within(modal).getByRole("textbox", { name: /Motivo da retirada/ }), { target: { value: "Compromisso do mês errado" } });
+    fireEvent.click(within(modal).getByRole("button", { name: "Confirmar retirada" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Retirar da folha" })).toBeNull());
+    expect(retirar).toHaveBeenCalledWith({ devidoEsperado: "2400.00", vencimentoEsperado: "2026-11-30", motivo: "Compromisso do mês errado" });
   }, 30_000);
 
   it("confirma débitos com contas individuais sem obrigar uma conta padrão", async () => {

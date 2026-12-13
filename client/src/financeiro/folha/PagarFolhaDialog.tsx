@@ -9,7 +9,8 @@ import { SelectCampo } from "../SelectCampo";
 import { CampoBancoReferencia } from "../CampoBancoReferencia";
 import { FORMAS_PAGAMENTO } from "../lib/parceiros";
 import { deCentavos, paraCentavos } from "../lib/parcelas";
-import { consultarDebitosFolha, confirmarPagamentoFolha, consultarPreviaPagamento, type Folha, type ItemFolha, type PagamentoFolha } from "./api";
+import { consultarDebitosFolha, confirmarPagamentoFolha, consultarPreviaPagamento, limiteItensFolha, type Folha, type ItemFolha, type PagamentoFolha } from "./api";
+import { ConciliarDebitosFolha, conferirConciliacao, type AlocacoesPorItem } from "./ConciliarDebitosFolha";
 import { competenciaPorExtenso, EstadoLeitura, useConsultaFolha, useGravacaoFolha } from "./ui";
 
 type Registro = "UNICO" | "SEPARADO" | "CONCILIAR";
@@ -27,7 +28,10 @@ export function PagarFolhaDialog({ sitio, folha, item, onClose, onPago }: {
   const [bancoReferencia, setBancoReferencia] = useState("");
   const [formaPagamento, setFormaPagamento] = useState("PIX");
   const [registro, setRegistro] = useState<Registro>("UNICO");
-  const [transacaoId, setTransacaoId] = useState("");
+  const [inicio, setInicio] = useState(hoje);
+  const [fim, setFim] = useState(hoje);
+  const [alocacoesPorItem, setAlocacoesPorItem] = useState<AlocacoesPorItem>({});
+  const [transacaoPadrao, setTransacaoPadrao] = useState("");
   const [ajustes, setAjustes] = useState<Record<string, Partial<Saida>>>({});
   const [detalhando, setDetalhando] = useState<string>();
   const [divergencia, setDivergencia] = useState<ApiError["saldos"]>(undefined);
@@ -36,29 +40,34 @@ export function PagarFolhaDialog({ sitio, folha, item, onClose, onPago }: {
   const consultarPrevia = useCallback((signal: AbortSignal) =>
     consultarPreviaPagamento(sitio, folha.id, item ? [{ itemId: item.id }] : [], signal), [sitio, folha.id, item?.id]);
   const previa = useConsultaFolha(consultarPrevia);
+  const emMaisDeUmLote = (previa.dados?.itens.length ?? 0) > limiteItensFolha;
+  const itensLote = previa.dados?.itens.slice(0, limiteItensFolha) ?? [];
   const consultarModo = useCallback((signal: AbortSignal) => obterConfiguracaoGastos(sitio, signal), [sitio]);
   const configuracao = useConsultaFolha(consultarModo);
   const modo = configuracao.dados?.modo;
   const separados = registro === "SEPARADO";
+  const conciliando = registro === "CONCILIAR";
   const consultarContas = useCallback((signal: AbortSignal) => obterConfiguracoesFinanceiras(sitio, signal, "nenhum"), [sitio]);
-  const consultaContas = useConsultaFolha(consultarContas, modo === "CONTAS" && registro !== "CONCILIAR");
+  const consultaContas = useConsultaFolha(consultarContas, modo === "CONTAS" && !conciliando);
   const contas = consultaContas.dados?.contas.filter(c => c.ativo && (c.propriedadeId == null || c.propriedadeId === sitio)) ?? [];
   const conta = contas.find(c => c.id === contaId);
-  const consultarDebitos = useCallback((signal: AbortSignal) => consultarDebitosFolha(sitio, data, data, signal), [sitio, data]);
-  const consultaDebitos = useConsultaFolha(consultarDebitos, registro === "CONCILIAR" && !!data && data <= hoje());
+  const periodoValido = !!inicio && !!fim && inicio <= fim && fim <= hoje() && (Date.parse(fim) - Date.parse(inicio)) / 86_400_000 <= 92;
+  const consultarDebitos = useCallback((signal: AbortSignal) => consultarDebitosFolha(sitio, inicio, fim, signal), [sitio, inicio, fim]);
+  const consultaDebitos = useConsultaFolha(consultarDebitos, conciliando && periodoValido);
   const debitos = consultaDebitos.dados?.itens ?? [];
-  const debito = debitos.find(d => d.id === transacaoId);
   const bancos = configuracao.dados?.bancos ?? [];
-  const valorCentavos = paraCentavos(item ? valor : previa.dados?.total) ?? 0;
+  const valorCentavos = item ? paraCentavos(valor) ?? 0 : itensLote.reduce((soma, i) => soma + (paraCentavos(i.valor) ?? 0), 0);
   const total = deCentavos(valorCentavos);
-  const saldo = item ? paraCentavos(previa.dados?.itens[0]?.emAberto) ?? 0 : valorCentavos;
+  const saldo = item ? paraCentavos(itensLote[0]?.emAberto) ?? 0 : valorCentavos;
+  const itensBaixa = itensLote.map(i => ({ ...i, valor: item ? total : i.valor }));
+  const conferencia = conferirConciliacao(itensBaixa, alocacoesPorItem, debitos, transacaoPadrao);
   const origemGeral = { data, formaPagamento, contaId, bancoReferencia };
   const origemPorPessoa = (id: string): Saida => ({ ...origemGeral, ...ajustes[id] });
   const origemValida = (origem: Saida) => !!origem.data && origem.data <= hoje() &&
     (modo === "CONTAS" ? contas.some(c => c.id === origem.contaId) : modo === "GASTOS" && (!origem.bancoReferencia || bancos.includes(origem.bancoReferencia)));
-  const possuiOrigem = registro === "CONCILIAR" ? !!debito && (paraCentavos(debito.disponivel) ?? 0) >= valorCentavos
-    : separados ? previa.dados?.itens.every(i => origemValida(origemPorPessoa(i.itemId))) : origemValida(origemGeral);
-  const podeConfirmar = !!previa.dados?.itens.length && !!modo && (separados || (!!data && data <= hoje())) && valorCentavos > 0 &&
+  const possuiOrigem = conciliando ? conferencia.valida
+    : separados ? itensLote.every(i => origemValida(origemPorPessoa(i.itemId))) : origemValida(origemGeral);
+  const podeConfirmar = !!itensLote.length && valorCentavos > 0 &&
     valorCentavos <= saldo && possuiOrigem && !divergencia;
   const fechar = () => { if (!gravacao.emCurso.current) onClose(); };
   const rotuloData = separados ? "Data padrão do pagamento" : "Data do pagamento";
@@ -67,21 +76,21 @@ export function PagarFolhaDialog({ sitio, folha, item, onClose, onPago }: {
 
   async function confirmar(e: FormEvent) {
     e.preventDefault();
-    if (!podeConfirmar || !previa.dados) return;
-    const itens = previa.dados.itens.map(i => ({ itemId: i.itemId, valor: item ? total : i.valor, saldoEsperado: i.emAberto }));
+    if (!podeConfirmar) return;
+    const itens = itensBaixa.map(i => ({ itemId: i.itemId, valor: i.valor, saldoEsperado: i.emAberto }));
     const alocacoes = itens.map(({ itemId, valor: baixado }) => ({ itemId, valor: baixado }));
     const origemNova = (origem: Saida) => ({
       data: origem.data, formaPagamento: origem.formaPagamento,
       ...(modo === "CONTAS" ? { contaId: origem.contaId } : origem.bancoReferencia ? { bancoReferencia: origem.bancoReferencia } : {}),
     });
-    const saidas = registro === "SEPARADO"
+    const saidas = conciliando ? conferencia.saidas : separados
       ? alocacoes.map(a => ({ ...origemNova(origemPorPessoa(a.itemId)), alocacoes: [a] }))
-      : [{ ...(registro === "CONCILIAR" ? { data, transacaoId } : origemNova(origemGeral)), alocacoes }];
-    const dados = { itens, debitos: saidas, ...(!item && { folhaInteira: true }) };
+      : [{ ...origemNova(origemGeral), alocacoes }];
+    const dados = { itens, debitos: saidas, ...(!item && !emMaisDeUmLote && { folhaInteira: true }) };
     const resultado = await gravacao.executar(() => confirmarPagamentoFolha(sitio, folha.id, {
       chave: gravacao.chavePara(dados), ...dados,
     }), erro => {
-      if (erro instanceof ApiError && (erro.code === "SALDO_ALTERADO" || (registro === "CONCILIAR" && erro.status === 409))) setDivergencia(erro.saldos ?? []);
+      if (erro instanceof ApiError && (erro.code === "SALDO_ALTERADO" || (conciliando && erro.status === 409))) setDivergencia(erro.saldos ?? []);
     });
     if (resultado) onPago(resultado);
   }
@@ -94,7 +103,7 @@ export function PagarFolhaDialog({ sitio, folha, item, onClose, onPago }: {
     setDivergencia(undefined);
     gravacao.setErro(null);
     previa.recarregar();
-    if (registro === "CONCILIAR") consultaDebitos.recarregar();
+    if (conciliando) consultaDebitos.recarregar();
   }
 
   const alteracoes = divergencia?.map(s => ({
@@ -118,29 +127,30 @@ export function PagarFolhaDialog({ sitio, folha, item, onClose, onPago }: {
       <EstadoLeitura {...previa} />
       {previa.dados && <section className="space-y-2 rounded-lg bg-muted p-4" aria-label="Pagamento de folha salarial">
         <div><h3 className="font-semibold">Pagamento de folha salarial</h3><p className="text-sm">{competenciaPorExtenso(folha.competencia)}{nomeSitio && ` · ${nomeSitio}`}</p></div>
-        {previa.dados.itens.length ? <ul className="max-h-48 space-y-2 overflow-y-auto text-sm">
-          {previa.dados.itens.map(i => <li className="flex flex-wrap justify-between gap-2" key={i.itemId}>
+        {emMaisDeUmLote && <p className="text-sm">Este lote cobre os primeiros {limiteItensFolha} de {previa.dados.itens.length} funcionários com saldo. Abra a baixa novamente para o próximo lote.</p>}
+        {itensLote.length ? <ul className="max-h-48 space-y-2 overflow-y-auto text-sm">
+          {itensLote.map(i => <li className="flex flex-wrap justify-between gap-2" key={i.itemId}>
             <span>{i.nome}</span><strong className="tabular-nums">{brl(item ? i.emAberto : i.valor)}</strong>
           </li>)}
         </ul> : <p className="text-sm">Nenhum saldo em aberto para baixar.</p>}
       </section>}
-      {!!previa.dados?.itens.length && <>
-        <EstadoLeitura {...configuracao} />
+      {!!itensLote.length && <>
+        {!conciliando && <EstadoLeitura {...configuracao} />}
         <div className="grid gap-4 sm:grid-cols-2">
           {item && <label className="grid gap-1.5 text-sm font-medium">Valor a baixar (R$) *
             <Input required inputMode="decimal" disabled={gravacao.ocupado} value={valor} onChange={e => setValor(e.target.value)}
               aria-invalid={valorCentavos > saldo || undefined} aria-describedby={valorCentavos > saldo ? `${idForm}-valor-erro` : undefined} />
             {valorCentavos > saldo && <span id={`${idForm}-valor-erro`} className="text-destructive">O valor máximo disponível é {brl(deCentavos(saldo))}.</span>}
           </label>}
-          <label className="grid gap-1.5 text-sm font-medium">{rotuloData}{!separados && " *"}
-            <DatePicker aria-label={rotuloData} required={!separados} max={hoje()} disabled={gravacao.ocupado} value={data} onChange={d => { setData(d); setTransacaoId(""); }} />
-          </label>
-          {registro !== "CONCILIAR" && <label className="grid gap-1.5 text-sm font-medium">{rotuloForma}{!separados && " *"}
+          {!conciliando && <label className="grid gap-1.5 text-sm font-medium">{rotuloData}{!separados && " *"}
+            <DatePicker aria-label={rotuloData} required={!separados} max={hoje()} disabled={gravacao.ocupado} value={data} onChange={setData} />
+          </label>}
+          {!conciliando && <label className="grid gap-1.5 text-sm font-medium">{rotuloForma}{!separados && " *"}
             <SelectCampo aria-label={rotuloForma} disabled={gravacao.ocupado} value={formaPagamento} onValueChange={setFormaPagamento}>
               {Object.entries(FORMAS_PAGAMENTO).map(([chave, nome]) => <option key={chave} value={chave}>{nome}</option>)}
             </SelectCampo>
           </label>}
-          {registro !== "CONCILIAR" && modo === "CONTAS" && <div className="sm:col-span-2">
+          {!conciliando && modo === "CONTAS" && <div className="sm:col-span-2">
             <EstadoLeitura {...consultaContas} />
             {consultaContas.dados && <label className="grid gap-1.5 text-sm font-medium">{rotuloConta}{!separados && " *"}
               <SelectCampo aria-label={rotuloConta} required={!separados} disabled={gravacao.ocupado || !contas.length} value={contaId} onValueChange={setContaId}>
@@ -149,34 +159,36 @@ export function PagarFolhaDialog({ sitio, folha, item, onClose, onPago }: {
               </SelectCampo>
             </label>}
           </div>}
-          {registro !== "CONCILIAR" && modo === "GASTOS" && <div className="sm:col-span-2">
+          {!conciliando && modo === "GASTOS" && <div className="sm:col-span-2">
             <CampoBancoReferencia bancos={bancos} valor={bancoReferencia} onChange={setBancoReferencia} disabled={gravacao.ocupado} />
           </div>}
           <label className="grid gap-1.5 text-sm font-medium sm:col-span-2">Registro da saída
             <SelectCampo pesquisavel={false} aria-label="Registro da saída" disabled={gravacao.ocupado} value={registro} onValueChange={v => setRegistro(v as Registro)}>
               <option value="UNICO">{item ? "Registrar pagamento" : "Registrar um débito para o lote"}</option>
-              {!item && previa.dados.itens.length > 1 && <option value="SEPARADO">Registrar um débito por funcionário</option>}
-              <option value="CONCILIAR">Vincular um débito existente</option>
+              {!item && itensLote.length > 1 && <option value="SEPARADO">Registrar um débito por funcionário</option>}
+              <option value="CONCILIAR">Vincular débitos existentes</option>
             </SelectCampo>
           </label>
-          {registro === "CONCILIAR" && <div className="sm:col-span-2">
-            <EstadoLeitura {...consultaDebitos} />
-            {consultaDebitos.dados && <label className="grid gap-1.5 text-sm font-medium">Débito existente *
-              <SelectCampo aria-label="Débito existente" required disabled={gravacao.ocupado || !debitos.length} value={transacaoId} onValueChange={setTransacaoId}>
-                <option value="" disabled>{debitos.length ? "Selecione um débito" : "Nenhum débito disponível na data"}</option>
-                {debitos.map(d => <option key={d.id} value={d.id}>{`#${d.seq} · ${brl(d.disponivel)} disponível · ${d.contaNome ?? d.bancoReferencia ?? d.descricao ?? "Sem referência"}`}</option>)}
-              </SelectCampo>
-              {debito && <span className="text-sm font-normal text-muted-foreground">
-                {brl(debito.valor)} em {debito.contaNome ?? debito.bancoReferencia ?? "origem sem referência"}{debito.formaPagamento ? ` · ${FORMAS_PAGAMENTO[debito.formaPagamento] ?? debito.formaPagamento}` : ""}
-              </span>}
-            </label>}
-            {debito && !possuiOrigem && <p role="alert" className="text-sm text-destructive">O saldo disponível do débito é menor que o valor a baixar.</p>}
-          </div>}
+          {conciliando && <>
+            <label className="grid gap-1.5 text-sm font-medium">Débitos a partir de *
+              <DatePicker aria-label="Início da busca de débitos" required max={hoje()} value={inicio} disabled={gravacao.ocupado} onChange={setInicio} />
+            </label>
+            <label className="grid gap-1.5 text-sm font-medium">Débitos até *
+              <DatePicker aria-label="Fim da busca de débitos" required max={hoje()} value={fim} disabled={gravacao.ocupado} onChange={setFim} />
+            </label>
+            {!periodoValido && <p role="alert" className="text-sm text-destructive sm:col-span-2">Informe um período de até 93 dias com datas até hoje.</p>}
+          </>}
         </div>
+        {conciliando && <>
+          <EstadoLeitura {...consultaDebitos} />
+          {consultaDebitos.dados?.truncado && <p role="status" className="text-sm text-muted-foreground">Há mais débitos no período. Reduza o intervalo para encontrar os demais.</p>}
+          {consultaDebitos.dados && <ConciliarDebitosFolha itens={itensBaixa} debitos={debitos} alocacoes={alocacoesPorItem} conferencia={conferencia} ocupado={gravacao.ocupado} transacaoPadrao={transacaoPadrao} onPadrao={setTransacaoPadrao}
+            onChange={(id, linhas) => setAlocacoesPorItem(anteriores => ({ ...anteriores, [id]: linhas }))} />}
+        </>}
         {registro === "SEPARADO" && <section className="space-y-2" aria-label="Débitos por funcionário">
           <h3 className="font-semibold">Débitos por funcionário</h3>
           <p className="text-sm text-muted-foreground">Os dados acima valem para cada débito. Se alguma saída foi feita em outra data ou por outra origem, ajuste a linha correspondente.</p>
-          {previa.dados.itens.map(i => {
+          {itensLote.map(i => {
             const origem = origemPorPessoa(i.itemId);
             const aberto = detalhando === i.itemId;
             const nomeOrigem = contas.find(c => c.id === origem.contaId)?.nome ?? origem.bancoReferencia;
@@ -212,11 +224,11 @@ export function PagarFolhaDialog({ sitio, folha, item, onClose, onPago }: {
           })}
         </section>}
         <div className="space-y-1" aria-live="polite">
-          <strong className="block text-lg">{registro === "CONCILIAR" ? "Valor da conciliação" : "Saída"} de {brl(total)}</strong>
-          <p className="text-sm text-muted-foreground">{registro === "CONCILIAR"
-            ? "O débito existente será vinculado à operação."
-            : registro === "SEPARADO" ? `${previa.dados.itens.length} débitos vinculados a uma operação.`
-              : `Uma operação${conta ? ` na conta ${conta.nome}` : bancoReferencia ? ` com referência em ${bancoReferencia}` : ""} para ${previa.dados.itens.length === 1 ? "1 funcionário" : `${previa.dados.itens.length} funcionários`}.`}</p>
+          <strong className="block text-lg">{conciliando ? "Valor da conciliação" : "Saída"} de {brl(total)}</strong>
+          <p className="text-sm text-muted-foreground">{conciliando
+            ? "A operação usará as saídas já registradas no Financeiro."
+            : separados ? `${itensLote.length} débitos vinculados a uma operação.`
+              : `Uma operação${conta ? ` na conta ${conta.nome}` : bancoReferencia ? ` com referência em ${bancoReferencia}` : ""} para ${itensLote.length === 1 ? "1 funcionário" : `${itensLote.length} funcionários`}.`}</p>
         </div>
       </>}
     </form>
