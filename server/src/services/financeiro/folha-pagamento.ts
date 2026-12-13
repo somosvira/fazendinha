@@ -1,9 +1,9 @@
-import { Prisma, type Operacao } from "@prisma/client";
+import { Prisma, type FolhaSalarial, type Operacao } from "@prisma/client";
 import { prisma } from "../../db.js";
 import { transacaoValidada } from "../../lib/transacao-validada.js";
 import { lerConfiguracaoGastosTx, movimentosContaVisiveis, resolverVinculoFinanceiro } from "./configuracao-gastos.js";
 import { exigirFolha } from "./folha.js";
-import { atualizarSituacaoCompromissos, conferirAlocacoes, conferirDatasPagamentoFolha, dataFolha, diaFolha, porPaginaFolha, SaldoFolhaAlteradoError, somarValores, statusObrigacao, timeoutEscritaFolha, travarFinanceiroFolha, type EscopoFolha } from "./folha.regras.js";
+import { atualizarSituacaoCompromissos, conferirAlocacoes, conferirDatasPagamentoFolha, dataFolha, diaFolha, mesFolha, porPaginaFolha, SaldoFolhaAlteradoError, somarValores, statusObrigacao, timeoutEscritaFolha, travarFinanceiroFolha, type EscopoFolha } from "./folha.regras.js";
 import type { PagarFolha, PreviaFolha } from "./folha.schemas.js";
 import { hashConfirmacao } from "./idempotencia.js";
 import { criarTransacaoFinanceira, estornarTransacaoTx, PREFIXO_CANCELAMENTO_OPERACAO } from "./operacoes.js";
@@ -27,13 +27,20 @@ const incluirPagamento = {
   },
 } as const satisfies Prisma.PagamentoFolhaSalarialInclude;
 
-async function itensDaFolha(tx: Prisma.TransactionClient, folhaId: string, ids: string[]) {
+async function itensDaFolha(tx: Prisma.TransactionClient, folha: Pick<FolhaSalarial, "id" | "competencia">, ids: string[]) {
   const itens = await tx.itemFolhaSalarial.findMany({
-    where: { folhaId, retiradoEm: null, ...(ids.length ? { id: { in: ids } } : { compromisso: { status: { in: ["PENDENTE", "PARCIAL"] } } }) },
-    include: { compromisso: { include: incluirLiquidacoes } }, orderBy: [{ nome: "asc" }, { id: "asc" }],
+    where: { folhaId: folha.id, retiradoEm: null, ...(ids.length ? { id: { in: ids } } : { compromisso: { status: { in: ["PENDENTE", "PARCIAL"] } } }) },
+    include: { compromisso: { include: incluirLiquidacoes }, vinculo: { select: { admissao: true, saida: true } } },
+    orderBy: [{ nome: "asc" }, { id: "asc" }],
   });
   if (ids.length && itens.length !== ids.length) throw new FinanceiroError("NAO_ENCONTRADO", "Um dos itens não pertence a esta folha");
+  const competencia = diaFolha(folha.competencia).slice(0, 7);
+  const { inicio, fim } = mesFolha(competencia);
   return itens.map(item => {
+    const { admissao, saida } = item.vinculo;
+    if (admissao >= fim || (saida && saida < inicio)) {
+      throw new FinanceiroError("CONFLITO", `O vínculo de ${item.nome} está fora da competência ${competencia}. Corrija as datas na ficha da pessoa ou retire o item da folha.`);
+    }
     if (!item.compromisso) throw new Error("Item ativo sem compromisso");
     return { ...item, compromissoId: item.compromisso.id, compromisso: valoresCompromisso(item.compromisso) };
   });
@@ -41,9 +48,9 @@ async function itensDaFolha(tx: Prisma.TransactionClient, folhaId: string, ids: 
 
 export async function previaPagamentoFolha(propriedadeId: number, folhaId: string, input: PreviaFolha) {
   return prisma.$transaction(async tx => {
-    await exigirFolha(tx, folhaId, propriedadeId);
+    const folha = await exigirFolha(tx, folhaId, propriedadeId);
     const selecionados = new Map(input.itens.map(i => [i.itemId, i.valor]));
-    const itens = (await itensDaFolha(tx, folhaId, [...selecionados.keys()])).map(item => {
+    const itens = (await itensDaFolha(tx, folha, [...selecionados.keys()])).map(item => {
       const saldo = item.compromisso.saldoExigivel;
       const valor = selecionados.get(item.id) === undefined ? saldo : dinheiro(selecionados.get(item.id)!);
       if (saldo.lte(0) || valor.gt(saldo)) throw new FinanceiroError("VALIDACAO", "Confira o valor em aberto de cada item selecionado");
@@ -122,7 +129,7 @@ export async function pagarFolha(contexto: EscopoFolha, folhaId: string, input: 
   return transacaoValidada(async tx => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pagamento-folha:${input.chave}`}))`;
     await travarFinanceiroFolha(tx, propriedadeId);
-    await exigirFolha(tx, folhaId, propriedadeId);
+    const folha = await exigirFolha(tx, folhaId, propriedadeId);
     const anterior = await tx.auditoriaFinanceira.findFirst({
       where: { entidade: "PagamentoFolhaSalarial", acao: "CONFIRMADO", estadoPosterior: { path: ["chave"], equals: input.chave } },
     });
@@ -144,7 +151,7 @@ export async function pagarFolha(contexto: EscopoFolha, folhaId: string, input: 
       WHERE i."folhaId" = ${folhaId} AND i."retiradoEm" IS NULL AND i.id IN (${Prisma.join(ids)})
       ORDER BY c.id FOR NO KEY UPDATE OF c`;
     if (bloqueados.length !== ids.length && !input.folhaInteira) throw new FinanceiroError("NAO_ENCONTRADO", "Um dos itens ativos não pertence a esta folha");
-    const itens = new Map((await itensDaFolha(tx, folhaId, input.folhaInteira ? [] : ids)).map(item => [item.id, item]));
+    const itens = new Map((await itensDaFolha(tx, folha, input.folhaInteira ? [] : ids)).map(item => [item.id, item]));
     const mesmaSelecao = !input.folhaInteira || itens.size === ids.length;
     const saldosIguais = input.itens.every(i => itens.get(i.itemId)?.compromisso.saldoExigivel.eq(i.saldoEsperado));
     if (!mesmaSelecao || !saldosIguais) {
