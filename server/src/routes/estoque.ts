@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { conflitoTransacaoValidada } from "../lib/transacao-validada.js";
 import { diagnosticarValorizacao, abrirValorizacao } from "../services/estoque/valorizacao.js";
+import { resolverDataFisica } from "../services/estoque/validacoes.js";
 import { consultaValorizacaoSchema, aberturaValorizacaoSchema } from "../services/estoque/valorizacao.schemas.js";
 import { ValorizacaoError } from "../services/estoque/valorizacao.calc.js";
 import { Hono } from "hono";
@@ -250,7 +251,9 @@ export const estoqueRouter = new Hono()
       const input = c.req.valid("query");
       const propriedadeId = await resolverEscopoLeitura(c);
       if (propriedadeId == null) throw new svc.EstoqueError("VALIDACAO", "Selecione um sítio para conferir a valorização");
-      return c.json(await diagnosticarValorizacao(c.req.param("id"), propriedadeId, new Date(`${input.data ?? new Date().toISOString().slice(0,10)}T00:00:00Z`)));
+      const data = resolverDataFisica(input.data);
+      if (!data) throw new svc.EstoqueError("VALIDACAO", "Informe uma data válida para a consulta, até hoje", "data");
+      return c.json(await diagnosticarValorizacao(c.req.param("id"), propriedadeId, data));
     } catch (e) { const f = fail(e); return c.json(f.body, f.status); }
   })
   .post("/estoque/produtos/:id/valorizacao/abertura", exigePermissao("lancar"), zValidator("json", aberturaValorizacaoSchema), async c => {

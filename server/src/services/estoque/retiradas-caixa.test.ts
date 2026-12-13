@@ -46,7 +46,7 @@ describe("registrarRetiradaCaixa", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-10T01:01:00Z"));
     await expect(registrarRetiradaCaixa(input, 7)).resolves.toEqual(resultado);
-    expect(m.agrupar).toHaveBeenCalledWith(expect.objectContaining({ where: { produtoId: uid(1), status: { in: ["CONFIRMADO", "REVERTIDO"] }, estoqueUnico: true } }));
+    expect(m.agrupar).toHaveBeenCalledWith(expect.objectContaining({ where: { produtoId: uid(1), status: { in: ["CONFIRMADO", "REVERTIDO"] }, data: { lte: new Date("2026-12-09") }, estoqueUnico: true } }));
     expect(m.criarMovimento).toHaveBeenCalledWith({ select: { id: true }, data: expect.objectContaining({
       tipo: "SAIDA", origem: "RETIRADA_CAIXA", propriedadeId: 3, criadoPorId: 7, centroCustoId: uid(8),
       data: new Date("2026-12-09"), quantidade: D(200), valorTotal: D(140), custoUnitario: D("0.7"),

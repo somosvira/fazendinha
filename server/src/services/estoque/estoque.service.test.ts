@@ -97,6 +97,70 @@ describe("ajustarContagem", () => {
       ajustarContagem({ produtoId: uid(3), quantidadeContada: 2, saldoEsperado: 1.01, observacao: "Contagem física", propriedadeId: 1, usuarioId: 7 }),
     ).rejects.toMatchObject({ code: "CONFLITO" });
   });
+  const ajuste = { produtoId: uid(3), quantidadeContada: 200, saldoEsperado: 100, observacao: "Contagem física", propriedadeId: 1 };
+  const embalagemConferida = { quantidade: 2, unidade: "ML" as const, fator: "100" };
+
+  it("recusa o fator antigo mesmo quando outra pessoa só alterou o cadastro", async () => {
+    mocks.produtoFindFirst.mockResolvedValue({ ...produto, unidade: "ML", unidadeConteudoEmbalagem: "ML", conteudoEmbalagem: new Prisma.Decimal(50) });
+    await expect(ajustarContagem({ ...ajuste, contagemEmbalagem: embalagemConferida }))
+      .rejects.toMatchObject({ code: "CONFLITO", campo: "contagemEmbalagem" });
+    expect(mocks.opCreate).not.toHaveBeenCalled();
+    expect(mocks.movCreate).not.toHaveBeenCalled();
+  });
+
+  it("confere a quantidade digitada e audita sua medida quando o fator permanece", async () => {
+    const produtoEmbalado = { ...produto, unidade: "ML", unidadeConteudoEmbalagem: "ML", conteudoEmbalagem: new Prisma.Decimal(100) };
+    mocks.produtoFindFirst.mockResolvedValue(produtoEmbalado);
+    mocks.produtoFindUnique.mockResolvedValue(produtoEmbalado);
+    mocks.movFindMany.mockResolvedValue([{ tipo: "ENTRADA", quantidade: new Prisma.Decimal(100) }]);
+    await expect(ajustarContagem({ ...ajuste, quantidadeContada: 300, contagemEmbalagem: embalagemConferida }))
+      .rejects.toMatchObject({ code: "VALIDACAO", campo: "contagemEmbalagem" });
+    expect(mocks.movCreate).not.toHaveBeenCalled();
+    await expect(ajustarContagem({ ...ajuste, contagemEmbalagem: embalagemConferida })).resolves.toMatchObject({ quantidadeContada: 200, diferenca: 100 });
+    expect(mocks.auditCreate).toHaveBeenCalledWith({ data: expect.objectContaining({
+      acao: "AJUSTE_CONTAGEM", estadoPosterior: expect.objectContaining({ contagemEmbalagem: embalagemConferida }),
+    }) });
+  });
+
+  it("recusa fração de um frasco cadastrado como contagem sem conteúdo", async () => {
+    mocks.produtoFindFirst.mockResolvedValue({ ...produto, unidade: "UN", unidadeContagem: "Frasco" });
+    await expect(ajustarContagem({ ...ajuste, quantidadeContada: 2.5 })).rejects.toMatchObject({ code: "VALIDACAO", campo: "quantidadeContada" });
+    expect(mocks.movCreate).not.toHaveBeenCalled();
+  });
+
+  it("recusa ajuste positivo sem lastro e preserva o lançamento para a via documentada", async () => {
+    mocks.movFindMany.mockResolvedValue([]);
+    mocks.saldosValor.mockResolvedValue([]);
+    await expect(ajustarContagem({ ...ajuste, saldoEsperado: 0 })).rejects.toMatchObject({ code: "SEM_LASTRO" });
+    expect(mocks.opCreate).not.toHaveBeenCalled();
+    expect(mocks.movCreate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["2026-10-31T23:59:00Z", "2026-10-31", 10],
+    ["2026-11-01T00:00:00Z", "2026-10-31", 10],
+    ["2026-11-01T02:59:00Z", "2026-10-31", 10],
+    ["2026-11-01T03:00:00Z", "2026-11-01", 11],
+  ])("usa o dia em São Paulo no corte do saldo e no período financeiro em %s", async (hora, dia, mes) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(hora));
+    try {
+      mocks.movFindMany.mockResolvedValue([{ tipo: "ENTRADA", quantidade: new Prisma.Decimal(100) }]);
+      mocks.periodoFindUnique.mockResolvedValue({ status: mes === 10 ? "FECHADO" : "ABERTO" });
+      if (mes === 10) {
+        await expect(ajustarContagem(ajuste)).rejects.toMatchObject({ code: "MES_FECHADO" });
+        expect(mocks.movCreate).not.toHaveBeenCalled();
+      } else {
+        await ajustarContagem(ajuste);
+        expect(mocks.movCreate).toHaveBeenCalledWith({ data: expect.objectContaining({ data: new Date(dia) }) });
+      }
+      expect(mocks.movFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ data: { lte: new Date(dia) } }) }));
+      expect(mocks.periodoFindUnique).toHaveBeenCalledWith({ where: { propriedadeId_ano_mes: { propriedadeId: 1, ano: 2026, mes } } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
 });
 
 describe("registrarMovimento", () => {
@@ -108,7 +172,7 @@ describe("registrarMovimento", () => {
   });
   it("ajuste positivo conserva a base residual e delega a entrada valorizada", async () => {
     await registrarMovimento({ produtoId: uid(3), tipo: "AJUSTE", data: "2026-01-10", quantidade: 5, observacao: "Sobrou no galpão", propriedadeId: 1 });
-    expect(mocks.saldosValor).toHaveBeenCalledWith(expect.anything(), uid(3), 1);
+    expect(mocks.saldosValor).toHaveBeenCalledWith(expect.anything(), uid(3), 1, new Date("2026-01-10"));
     const data = mocks.movCreate.mock.calls[0][0].data;
     expect(Number(data.custoUnitario)).toBe(6);
     expect(Number(data.valorTotal)).toBe(30);
@@ -169,6 +233,16 @@ describe("estornarMovimentoTx", () => {
     expect(mocks.movUpdate).not.toHaveBeenCalled();
     expect(mocks.auditCreate).not.toHaveBeenCalled();
   });
+  it("impede devolver saldo por estorno de uma retirada de produto desativado", async () => {
+    mocks.movFindFirst.mockResolvedValue({ ...movBase, origem: "RETIRADA_CAIXA", tipo: "SAIDA" });
+    mocks.queryRaw.mockImplementation(async (sql: TemplateStringsArray) =>
+      sql.join("").includes("produto_tem_sucessor_embalagem_v1") ? [{ ativo: false, reclassificado: false }] : []);
+    await expect(estornarMovimentoTx(tx() as never, uid(40), { estornoDeRetirada: true }))
+      .rejects.toMatchObject({ code: "CONFLITO", message: expect.stringContaining("Reative o produto") });
+    expect(mocks.movCreate).not.toHaveBeenCalled();
+    expect(mocks.movUpdate).not.toHaveBeenCalled();
+  });
+
   it("não checa origem — estorna APLICACAO quando chamado pelo domínio dono, invertendo SAIDA em ENTRADA", async () => {
     mocks.movFindFirst.mockResolvedValue({ ...movBase, tipo: "SAIDA", origem: "APLICACAO", operacaoId: null });
     const r = await estornarMovimentoTx(tx() as never, uid(40), { observacao: "Estorno: operação agrícola #9 excluída" });
@@ -240,9 +314,9 @@ describe("ajustarContagem — produto sem atributo de estoque", () => {
   it("aceita qualquer produto ativo e lê o saldo no escopo do sítio (principal inclui movimento sem propriedade)", async () => {
     mocks.movFindMany.mockResolvedValue([{ tipo: "ENTRADA", quantidade: new Prisma.Decimal(10) }]);
     await ajustarContagem({ produtoId: uid(3), quantidadeContada: 8, saldoEsperado: 10, observacao: "Contagem física", propriedadeId: 1, usuarioId: 7 });
-    expect(mocks.produtoFindFirst).toHaveBeenCalledWith({ where: { id: uid(3), ativo: true } });
+    expect(mocks.produtoFindFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: uid(3), ativo: true } }));
     expect(mocks.movFindMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { produtoId: uid(3), status: { in: ["CONFIRMADO", "REVERTIDO"] }, OR: [{ propriedadeId: 1 }, { propriedadeId: null }] },
+      where: { produtoId: uid(3), status: { in: ["CONFIRMADO", "REVERTIDO"] }, OR: [{ propriedadeId: 1 }, { propriedadeId: null }], data: { lte: expect.any(Date) } },
     }));
   });
 });
@@ -329,13 +403,13 @@ describe("produtoTemEstoque / produtosComEstoque", () => {
 });
 
 describe("listarSaldos", () => {
-  it("lista ativos com movimento no sítio ou configuração explícita de reposição", async () => {
+  it("lista produtos ativos mesmo antes da primeira entrada, sem incluir serviços sem estoque", async () => {
     mocks.produtoFindMany.mockResolvedValue([]);
     await listarSaldos({ propriedadeId: 2 });
     expect(mocks.produtoFindMany.mock.calls[0][0].where).toEqual({ ativo: true, OR: [
-      { movimentos: { some: { propriedadeId: 2 } } }, { servico: false, OR: [{ controlePorCaixa: true }, { avisoReposicao: { not: null } }] },
+      { movimentos: { some: { propriedadeId: 2 } } }, { servico: false },
     ] });
-    expect(mocks.produtoFindMany.mock.calls[0][0].include.movimentos.where).toEqual({ status: { in: ["CONFIRMADO", "REVERTIDO"] }, propriedadeId: 2 });
+    expect(mocks.produtoFindMany.mock.calls[0][0].include.movimentos.where).toEqual({ data: { lte: expect.any(Date) }, status: { in: ["CONFIRMADO", "REVERTIDO"] }, propriedadeId: 2 });
   });
 
   it("saldo físico de um sítio selecionado usa o estoque da fazenda; histórico usa o sítio do fato", async () => {
@@ -343,7 +417,7 @@ describe("listarSaldos", () => {
     mocks.produtoFindMany.mockResolvedValue([]);
     mocks.movFindMany.mockResolvedValue([]);
     await listarSaldos({ propriedadeId: 2 });
-    expect(mocks.produtoFindMany.mock.calls[0][0].include.movimentos.where).toEqual({ status: { in: ["CONFIRMADO", "REVERTIDO"] }, estoqueUnico: true });
+    expect(mocks.produtoFindMany.mock.calls[0][0].include.movimentos.where).toEqual({ data: { lte: expect.any(Date) }, status: { in: ["CONFIRMADO", "REVERTIDO"] }, estoqueUnico: true });
     await listarMovimentos({ propriedadeId: 2 });
     expect(mocks.movFindMany.mock.calls[0][0].where.AND).toContainEqual({ propriedadeId: 2 });
   });
@@ -353,7 +427,7 @@ describe("listarSaldos", () => {
     await listarSaldos({ propriedadeId: 1 });
     const principal = { OR: [{ propriedadeId: 1 }, { propriedadeId: null }] };
     expect(mocks.produtoFindMany.mock.calls[0][0].where.OR).toContainEqual({ movimentos: { some: principal } });
-    expect(mocks.produtoFindMany.mock.calls[0][0].include.movimentos.where).toEqual({ status: { in: ["CONFIRMADO", "REVERTIDO"] }, ...principal });
+    expect(mocks.produtoFindMany.mock.calls[0][0].include.movimentos.where).toEqual({ data: { lte: expect.any(Date) }, status: { in: ["CONFIRMADO", "REVERTIDO"] }, ...principal });
   });
 
   it("consolidado lista produto com movimento em qualquer sítio e mantém o filtro de uso", async () => {
@@ -463,6 +537,7 @@ describe("listarMovimentos — origem para navegação", () => {
       { ...entrada, id: uid(2), itemOperacao: { embalagemSnapshot: null } },
       { ...entrada, id: uid(3), itemOperacao: { embalagemSnapshot: { ...embalagemSnapshot, rotulo: "Pacote" } } },
       { ...entrada, id: uid(4), quantidade: new Prisma.Decimal(400), itemOperacao: { embalagemSnapshot } },
+      { ...entrada, id: uid(5), tipo: "SAIDA", reversaoDeId: uid(1), reversaoDe: { itemOperacao: { embalagemSnapshot } } },
     ]);
 
     const { itens } = await listarMovimentos();
@@ -470,7 +545,9 @@ describe("listarMovimentos — origem para navegação", () => {
     expect(itens[2].embalagemLancada).toEqual({ quantidade: 8, rotulo: "Pacote" });
     expect(itens[1].embalagemLancada).toBeUndefined();
     expect(itens[3].embalagemLancada).toBeUndefined();
-    for (const movimento of itens.slice(1)) expect(movimento.quantidadeCaixasLancadas).toBeUndefined();
+    expect(itens[4].embalagemLancada).toEqual(itens[0].embalagemLancada);
+    expect(itens[4].quantidadeCaixasLancadas).toBe(8);
+    for (const movimento of itens.slice(1, 4)) expect(movimento.quantidadeCaixasLancadas).toBeUndefined();
   });
 
   it("devolve a quantidade em base e o rótulo congelado em uma retirada fracionada", async () => {

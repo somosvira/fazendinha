@@ -7,6 +7,8 @@ import { EstoqueError, statusSaldoEstoque } from "./estoque.js";
 import { filtroMovimentoEstoque } from "./escopo.js";
 import { exigirPeriodoAberto } from "../financeiro/regras.js";
 import { planejarSaidaTx, registrarEntradaValorizadaTx, registrarSaidaValorizadaTx, saldosBasesTx, travarValorizacaoTx } from "./valorizacao.js";
+import { hojeFazendaDate } from "../pecuaria/rebanho/regras.js";
+import { mensagemQuantidadeEstoque, quantidadeEstoqueRepresentavel, resolverDataFisica } from "./validacoes.js";
 import { nomeLotePadrao, validadeVencida } from "./partidas.calc.js";
 export { nomeLotePadrao, validadeVencida } from "./partidas.calc.js";
 
@@ -80,10 +82,31 @@ export async function conferirSaldoEstornoPartidasTx(tx: Prisma.TransactionClien
   for (const [id, quantidade] of grupos) if ((await saldoPartidaTx(tx, id, propriedadeId)).lt(quantidade)) throw new EstoqueError("CONFLITO", "O lote da entrada já foi consumido; reconcilie o estoque antes de estornar.");
 }
 
+export function conferirQuantidadesPartidas(
+  escolhas: SelecaoPartida[],
+  quantidadeMovimento: Prisma.Decimal,
+  { negativo = false, contagemInteira = false } = {},
+) {
+  const quantidades = escolhas.map(escolha => {
+    const quantidade = decimal(escolha.quantidade);
+    // A saída grava quantidade positiva. O ajuste negativo preserva o sinal no razão.
+    if (!quantidadeEstoqueRepresentavel(quantidade, { permiteNegativo: negativo }) || quantidade.lt(0) !== negativo) {
+      throw new EstoqueError("VALIDACAO", "Quantidade inválida na distribuição por lote");
+    }
+    if (contagemInteira && !quantidade.isInteger()) {
+      throw new EstoqueError("VALIDACAO", "Informe uma quantidade inteira por lote");
+    }
+    return quantidade;
+  });
+  const soma = quantidades.reduce((s, quantidade) => s.plus(quantidade), decimal(0));
+  if (!soma.equals(quantidadeMovimento)) throw new EstoqueError("VALIDACAO", "A soma dos lotes deve ser igual à quantidade do movimento");
+  return quantidades;
+}
+
 /** Resolve e valida as partidas antes de criar o movimento. Não altera saldo por si só. */
 export async function prepararPartidasTx(tx: Prisma.TransactionClient, args: {
   produtoId: string; rastrearPartidas: boolean; propriedadeId: number; tipo: TipoMovimento;
-  quantidade: Prisma.Decimal; partidas?: SelecaoPartida[]; data?: Date; descarte?: boolean;
+  quantidade: Prisma.Decimal; partidas?: SelecaoPartida[]; data?: Date; descarte?: boolean; contagemInteira?: boolean;
   usuarioId?: number | null;
 }) {
   const escolhas = args.partidas ?? [];
@@ -92,19 +115,14 @@ export async function prepararPartidasTx(tx: Prisma.TransactionClient, args: {
     return [];
   }
   if (!escolhas.length) throw new EstoqueError("VALIDACAO", "Informe os lotes do Produto rastreado");
+  const negativo = args.tipo === "AJUSTE" && args.quantidade.lt(0);
+  const quantidades = conferirQuantidadesPartidas(escolhas, args.quantidade, { negativo, contagemInteira: args.contagemInteira });
+  const data = args.data ?? hojeFazendaDate();
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pec-produto:${args.produtoId}`}))`;
-  const soma = escolhas.reduce((s, p) => s.plus(p.quantidade), decimal(0));
-  if (!soma.equals(args.quantidade)) throw new EstoqueError("VALIDACAO", "A soma dos lotes deve ser igual à quantidade do movimento");
-  const saida = args.tipo === "SAIDA" || (args.tipo === "AJUSTE" && args.quantidade.lt(0));
+  const saida = args.tipo === "SAIDA" || negativo;
   const resultado: Array<{ partidaId: string; quantidade: Prisma.Decimal; codigo: string; nome: string | null; validade: Date | null; cienciaValidadeDesconhecida: boolean }> = [];
-  for (const escolha of escolhas) {
-    const quantidade = decimal(escolha.quantidade);
-    // A saída guarda quantidade positiva; o sinal físico vem de tipo=SAIDA.
-    // Apenas um AJUSTE negativo usa quantidade/alocação negativas no razão.
-    if (!quantidade.isFinite() || quantidade.isZero() || quantidade.decimalPlaces() > 3
-      || (args.quantidade.isNegative() ? quantidade.gte(0) : quantidade.lte(0))) {
-      throw new EstoqueError("VALIDACAO", "Quantidade inválida na distribuição por lote");
-    }
+  for (const [indice, escolha] of escolhas.entries()) {
+    const quantidade = quantidades[indice];
     let partida = escolha.partidaId ? await resolverLotePrincipalTx(tx, escolha.partidaId, args.produtoId) : null;
     if (saida && !partida) throw new EstoqueError("VALIDACAO", "Selecione um lote existente para a saída");
     if (!saida && !partida) {
@@ -112,7 +130,7 @@ export async function prepararPartidasTx(tx: Prisma.TransactionClient, args: {
     }
     if (!partida) throw new EstoqueError("VALIDACAO", "Lote inválido");
     if (saida && !args.descarte && args.tipo !== "AJUSTE") {
-      if (partida.validade && validadeVencida(partida.validade, args.data ?? new Date())) throw new EstoqueError("VALIDACAO", `Lote ${partida.nome ?? partida.codigo} vencido na data do uso operacional`);
+      if (partida.validade && validadeVencida(partida.validade, data)) throw new EstoqueError("VALIDACAO", `Lote ${partida.nome ?? partida.codigo} vencido na data do uso operacional`);
       if (!partida.validade && !escolha.cienciaValidadeDesconhecida) throw new EstoqueError("VALIDACAO", "Confirme a ciência de uso do lote com validade não informada");
     }
     const anterior = resultado.find((p) => p.partidaId === partida.id);
@@ -122,13 +140,14 @@ export async function prepararPartidasTx(tx: Prisma.TransactionClient, args: {
   for (const p of resultado) if (saida && (await saldoPartidaTx(tx, p.partidaId, args.propriedadeId)).lt(p.quantidade.abs())) throw new EstoqueError("VALIDACAO", `Saldo insuficiente no lote ${p.codigo}`);
   if (saida && !args.descarte && args.tipo !== "AJUSTE") for (const p of resultado.filter((p) => !p.validade)) {
     await tx.auditoriaFinanceira.create({ data: { entidade: "PartidaProduto", entidadeId: p.partidaId, acao: "CIENCIA_VALIDADE_DESCONHECIDA", usuarioId: args.usuarioId && args.usuarioId > 0 ? args.usuarioId : null,
-      estadoPosterior: { propriedadeId: args.propriedadeId, produtoId: args.produtoId, quantidade: p.quantidade.toString(), data: (args.data ?? new Date()).toISOString().slice(0, 10), ciencia: true } } });
+      estadoPosterior: { propriedadeId: args.propriedadeId, produtoId: args.produtoId, quantidade: p.quantidade.toString(), data: data.toISOString().slice(0, 10), ciencia: true } } });
   }
   return resultado;
 }
 
 /** Ativação auditável: o razão antigo permanece intacto e passa a apontar à partida técnica. */
 export async function ativarRastreio(produtoId: string, usuarioId: number | null, revisaoConferida?: string) {
+  const dataCorte = hojeFazendaDate();
   return transacaoEstoque(async (tx) => {
     await travarValorizacaoTx(tx, [produtoId]);
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pec-produto:${produtoId}`}))`;
@@ -156,7 +175,6 @@ export async function ativarRastreio(produtoId: string, usuarioId: number | null
       const quantidade = grupo.bases.reduce((q,b) => q.plus(b.quantidade), decimal(0));
       if (quantidade.isZero()) continue;
       if (!quantidade.eq(grupo.quantidade)) throw new EstoqueError("CONFLITO", "A base de valor diverge do saldo físico antes de ativar lotes");
-      const dataCorte = new Date(new Date().toISOString().slice(0,10));
       for (const sitioId of grupo.sitiosAfetados) await exigirPeriodoAberto(tx, sitioId, dataCorte);
       await tx.baseValorizacaoEstoque.create({ data: { produtoId, propriedadeId: grupo.sitioDaAbertura, partidaId: legado.id, metodo: "MEDIA_SALDO_V1", disponivelDesde: dataCorte, corteAbertura: dataCorte,
         quantidadeAbertura: quantidade, valorAbertura: grupo.bases.reduce((v,b) => v.plus(b.valor), decimal(0)),
@@ -188,6 +206,7 @@ export async function listarPartidas(produtoId: string, propriedadeId: number | 
 
 export async function identificarLegado(input: { chave: string; produtoId: string; propriedadeId: number; codigo?: string; nome?: string; validade?: string | null; quantidade: string; motivo: string; data: string }, usuarioId: number | null) {
   usuarioId = usuarioId && usuarioId > 0 ? usuarioId : null;
+  const data = resolverDataFisica(input.data);
   const hash = crypto.createHash("sha256").update(JSON.stringify(input)).digest("hex");
   return transacaoEstoque(async (tx) => {
     await travarValorizacaoTx(tx, [input.produtoId]);
@@ -199,14 +218,14 @@ export async function identificarLegado(input: { chave: string; produtoId: strin
       if (resultado.hash !== hash || anterior.usuarioId !== usuarioId) throw new EstoqueError("CONFLITO", "Chave de reenvio usada com outros dados");
       return { partidaId: resultado.partidaId, movimentos: resultado.movimentos };
     }
+    if (!data) throw new EstoqueError("VALIDACAO", "Informe uma data válida para o movimento, até hoje", "data");
     const produto = await tx.produto.findUnique({ where: { id: input.produtoId } });
     const legado = await tx.partidaProduto.findFirst({ where: { produtoId: input.produtoId, validade: null, lotePrincipalId: null } });
     const quantidade = decimal(input.quantidade);
     if (!produto?.rastrearPartidas || !legado) throw new EstoqueError("VALIDACAO", "Produto sem lote técnico de legado");
-    if (!quantidade.isFinite() || quantidade.lte(0) || quantidade.decimalPlaces() > 3) throw new EstoqueError("VALIDACAO", "Quantidade inválida");
+    if (!quantidadeEstoqueRepresentavel(quantidade)) throw new EstoqueError("VALIDACAO", mensagemQuantidadeEstoque, "quantidade");
     if ((await saldoPartidaTx(tx, legado.id, input.propriedadeId)).lt(quantidade)) throw new EstoqueError("VALIDACAO", "Quantidade maior que o saldo não identificado");
     if (!input.validade) throw new EstoqueError("VALIDACAO", "Informe a validade identificada; validade não informada já pertence ao grupo de origem");
-    const data = new Date(`${input.data}T00:00:00Z`);
     await exigirPeriodoAberto(tx, input.propriedadeId, data);
     const identificada = await obterOuCriarGrupoTx(tx, produto.id, input);
     const plano = await planejarSaidaTx(tx, { produtoId: produto.id, propriedadeId: input.propriedadeId, data, quantidade, partidas: [{ partidaId: legado.id, quantidade }] });

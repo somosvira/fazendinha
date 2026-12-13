@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   protocoloIatfCount: vi.fn(), referenciaFindUnique: vi.fn(),
   produtoCreate: vi.fn(), produtoFindUnique: vi.fn(), produtoUpdate: vi.fn(), produtoFindMany: vi.fn(),
   parceiroFindMany: vi.fn(), centroCustoFindMany: vi.fn(), auditoria: vi.fn(), transaction: vi.fn(), itemFindFirst: vi.fn(),
-  movimentoCount: vi.fn(), itemOperacaoCount: vi.fn(), operacaoAgricolaCount: vi.fn(),
+  movimentoCount: vi.fn(), movimentosAgrupados: vi.fn(), modoEstoque: vi.fn(), itemOperacaoCount: vi.fn(), operacaoAgricolaCount: vi.fn(),
   itemDietaCount: vi.fn().mockResolvedValue(0), categoriaFindUnique: vi.fn(), categoriaFindFirst: vi.fn(),
 }));
 
@@ -22,7 +22,7 @@ vi.mock("../../db.js", () => {
     parceiro: { findMany: mocks.parceiroFindMany },
     centroCusto: { findMany: mocks.centroCustoFindMany },
     auditoriaFinanceira: { create: mocks.auditoria },
-    movimentoEstoque: { count: mocks.movimentoCount },
+    movimentoEstoque: { count: mocks.movimentoCount, groupBy: mocks.movimentosAgrupados },
     itemOperacao: { count: mocks.itemOperacaoCount },
     operacaoAgricola: { count: mocks.operacaoAgricolaCount },
     itemDieta: { count: mocks.itemDietaCount },
@@ -31,6 +31,10 @@ vi.mock("../../db.js", () => {
   mocks.transaction.mockImplementation(async (fn: (db: unknown) => unknown) => fn(tx));
   return { prisma: { produto: { findMany: mocks.produtoFindMany }, itemOperacao: { findFirst: mocks.itemFindFirst }, $transaction: mocks.transaction } };
 });
+
+vi.mock("./configuracao.js", async original => ({
+  ...await original<typeof import("./configuracao.js")>(), modoEstoque: mocks.modoEstoque,
+}));
 
 import { atualizarProduto, criarProduto, obterUltimoPreco, produtoDTO } from "./produtos.js";
 import { Prisma } from "@prisma/client";
@@ -63,6 +67,8 @@ describe("cadastro de produtos (estoque)", () => {
     mocks.parceiroFindMany.mockResolvedValue([fornecedor]);
     mocks.centroCustoFindMany.mockResolvedValue([centro]);
     mocks.movimentoCount.mockResolvedValue(0);
+    mocks.movimentosAgrupados.mockResolvedValue([]);
+    mocks.modoEstoque.mockResolvedValue("POR_SITIO");
     mocks.itemOperacaoCount.mockResolvedValue(0);
     mocks.operacaoAgricolaCount.mockResolvedValue(0);
   });
@@ -311,6 +317,34 @@ describe("cadastro de produtos (estoque)", () => {
     await atualizarProduto(uid(1), { ativo: false }, 9);
     expect(mocks.produtoUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: { ativo: false } }));
   });
+  it("impede que saldos opostos de sítios diferentes escondam estoque ao desativar", async () => {
+    mocks.movimentosAgrupados.mockResolvedValue([
+      { propriedadeId: 1, tipo: "ENTRADA", _sum: { quantidade: new Prisma.Decimal(10) } },
+      { propriedadeId: 2, tipo: "SAIDA", _sum: { quantidade: new Prisma.Decimal(10) } },
+    ]);
+    await expect(atualizarProduto(uid(1), { ativo: false }, 9)).rejects.toMatchObject({ code: "CONFLITO", campo: "ativo" });
+    expect(mocks.produtoUpdate).not.toHaveBeenCalled();
+  });
+
+  it("no estoque único aceita saldo comum zerado sem apagar movimentos", async () => {
+    mocks.modoEstoque.mockResolvedValue("UNICO");
+    mocks.movimentosAgrupados.mockResolvedValue([
+      { propriedadeId: 1, tipo: "ENTRADA", _sum: { quantidade: new Prisma.Decimal(10) } },
+      { propriedadeId: 2, tipo: "SAIDA", _sum: { quantidade: new Prisma.Decimal(10) } },
+    ]);
+    await expect(atualizarProduto(uid(1), { ativo: false }, 9)).resolves.toMatchObject({ ativo: false });
+    expect(mocks.movimentosAgrupados).toHaveBeenCalledWith(expect.objectContaining({
+      where: { produtoId: uid(1), estoqueUnico: true, status: { in: ["CONFIRMADO", "REVERTIDO"] } },
+    }));
+    expect(mocks.produtoUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: { ativo: false } }));
+  });
+
+  it("permite reativar cadastro preexistente com saldo", async () => {
+    mocks.produtoFindUnique.mockResolvedValue({ ...base, ativo: false, fornecedores: [], centrosCusto: [] });
+    await expect(atualizarProduto(uid(1), { ativo: true }, 9)).resolves.toMatchObject({ ativo: true });
+    expect(mocks.movimentosAgrupados).not.toHaveBeenCalled();
+  });
+
 });
 
 describe("troca de unidade com movimento/dieta registrados", () => {

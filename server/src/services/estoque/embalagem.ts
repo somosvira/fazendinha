@@ -2,8 +2,7 @@ import { Prisma, UnidadeMedida } from "@prisma/client";
 import { z } from "zod";
 import { FinanceiroError } from "../financeiro/regras.js";
 import { converterQuantidade, mesmaBase } from "./unidades.js";
-
-const MAX_QUANTIDADE_ESTOQUE = "999999999.999";
+import { quantidadeEstoqueRepresentavel } from "./validacoes.js";
 
 export const conteudoEmbalagemSchema = z.string().trim().regex(/^\d{1,9}(\.\d{1,3})?$/, "Informe um conteúdo com até três casas decimais.")
   .refine(valor => Number(valor) > 0, "O conteúdo da embalagem deve ser maior que zero.");
@@ -50,10 +49,6 @@ type ControleEmbalagem = {
   unidadeContagem?: string | null;
 };
 
-function quantidadeRepresentavel(valor: Prisma.Decimal) {
-  return valor.gt(0) && valor.decimalPlaces() <= 3 && valor.lte(MAX_QUANTIDADE_ESTOQUE);
-}
-
 /** Só aceita apresentações simples e completas. Concentração e volume de diluente não são conteúdo. */
 export function interpretarEmbalagem(apresentacao: string | null | undefined): ApresentacaoEmbalagem | null {
   const textoApresentacao = apresentacao?.trim().replace(/^fr[.,]\s*(?=\d)/i, "Frasco ") ?? "";
@@ -70,7 +65,7 @@ export function interpretarEmbalagem(apresentacao: string | null | undefined): A
     : quilos || texto === "g" || texto.startsWith("grama") ? "G" : "DOSE";
   const fator = litros || quilos ? 1000 : 1;
   const conteudo = valor.mul(fator);
-  if (!quantidadeRepresentavel(conteudo)) return null;
+  if (!quantidadeEstoqueRepresentavel(conteudo)) return null;
   return { unidade, conteudo, rotulo: simples[1] };
 }
 
@@ -98,7 +93,7 @@ export function resolverEmbalagemProduto(produto: FonteProduto) {
   const apresentacao = resolverApresentacaoEmbalagem(produto);
   if (!apresentacao || !mesmaBase(apresentacao.unidade, produto.unidade)) return null;
   const conteudoEstoque = converterQuantidade(apresentacao.conteudo, apresentacao.unidade, produto.unidade);
-  if (!quantidadeRepresentavel(conteudoEstoque)) return null;
+  if (!quantidadeEstoqueRepresentavel(conteudoEstoque)) return null;
   return { ...apresentacao, conteudoEstoque, unidadeEstoque: produto.unidade };
 }
 
@@ -130,6 +125,23 @@ export function resolverEmbalagemRetirada(produto: FonteProduto & ControleEmbala
   return rotuloNativo ? { fator: new Prisma.Decimal(1), rotulo: rotuloNativo, somenteEmbalagem: true } : null;
 }
 
+export function exigeContagemInteira(produto: FonteProduto & ControleEmbalagem) {
+  return resolverEmbalagemRetirada(produto)?.somenteEmbalagem === true && !resolverEmbalagemProduto(produto);
+}
+
+/** Entradas e baixas podem ler conteúdo comercial ou contar a embalagem sem conversão. */
+export function resolverEmbalagemMovimento(produto: FonteProduto & ControleEmbalagem) {
+  const comercial = resolverEmbalagemProduto(produto);
+  if (comercial) return comercial;
+  const contagem = resolverEmbalagemRetirada(produto);
+  if (!contagem?.somenteEmbalagem) return null;
+  return {
+    conteudo: contagem.fator, conteudoEstoque: contagem.fator,
+    unidade: produto.unidade, unidadeEstoque: produto.unidade,
+    rotulo: contagem.rotulo, origem: "fazenda" as const,
+  };
+}
+
 export function controleEmbalagemDTO(produto: FonteProduto & ControleEmbalagem) {
   const embalagem = resolverEmbalagemRetirada(produto);
   return {
@@ -152,9 +164,9 @@ export function embalagemDTO(embalagem: ReturnType<typeof resolverEmbalagemProdu
 
 export function quantidadeDaEmbalagem(quantidade: Prisma.Decimal, conteudo: Prisma.Decimal.Value, campo?: string) {
   if (!quantidade.isInteger() || !quantidade.gt(0)) throw new FinanceiroError("VALIDACAO", "Informe uma quantidade inteira e positiva de embalagens", campo);
-  if (!quantidadeRepresentavel(quantidade)) throw new FinanceiroError("VALIDACAO", "Quantidade de embalagens excede a precisão do estoque", campo);
+  if (!quantidadeEstoqueRepresentavel(quantidade)) throw new FinanceiroError("VALIDACAO", "Quantidade de embalagens excede a precisão do estoque", campo);
   const total = quantidade.mul(conteudo);
-  if (!quantidadeRepresentavel(total))
+  if (!quantidadeEstoqueRepresentavel(total))
     throw new FinanceiroError("VALIDACAO", "Conteúdo das embalagens excede a precisão do estoque", campo);
   return total;
 }

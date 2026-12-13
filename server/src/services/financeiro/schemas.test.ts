@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categoriaCadastroSchema, centroCustoSchema, contaSchema, operacaoSchema, parceiroSchema, patchCategoriaCadastroSchema, patchCentroCustoSchema, patchContaSchema, patchParceiroSchema, rascunhoOperacaoSchema, tipoDocumentoFinanceiroSchema } from "./schemas.js";
+import { categoriaCadastroSchema, centroCustoSchema, contaSchema, operacaoSchema, parceiroSchema, patchCategoriaCadastroSchema, patchCentroCustoSchema, patchContaSchema, patchParceiroSchema, rascunhoOperacaoSchema, simulacaoParcelasSchema, tipoDocumentoFinanceiroSchema } from "./schemas.js";
 import { uid } from "../../lib/uid.fixture.js";
 
 const base = {
@@ -151,5 +151,21 @@ describe("operacaoSchema — mensagens de parcela em português", () => {
 
   it("valor não numérico na parcela pede um número válido", () => {
     expect(primeiraMensagem([{ valor: "abc", dataVencimento: "2026-10-02" }])).toBe("Informe um valor numérico válido para a parcela");
+  });
+});
+
+describe("quantidade de item na simulação de parcelas", () => {
+  const entrada = { quantidadeParcelas: 2, frequencia: "MENSAL", primeiroVencimento: "2027-01-01" };
+
+  it.each(["0.0001", "1.2345", "1000000000"])("recusa a quantidade %s", quantidade => {
+    expect(simulacaoParcelasSchema.safeParse({
+      ...entrada, itens: [{ quantidade, valorUnitario: "10.12" }],
+    }).success).toBe(false);
+  });
+
+  it("mantém milésimos na quantidade e centavos no valor", () => {
+    expect(simulacaoParcelasSchema.parse({
+      ...entrada, itens: [{ quantidade: "1.125", valorUnitario: "10.12" }],
+    }).itens).toEqual([{ quantidade: 1.125, valorUnitario: 10.12 }]);
   });
 });

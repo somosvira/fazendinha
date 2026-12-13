@@ -1,12 +1,14 @@
+import { Prisma } from "@prisma/client";
 import { Hono } from "hono";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { uid } from "../lib/uid.fixture.js";
 import { exigeQualquerArea } from "../middleware/permissao.js";
 import { estoqueRouter } from "./estoque.js";
 
 const db = vi.hoisted(() => ({
+  $queryRaw: vi.fn(),
   materialGenetico: { findUnique: vi.fn() },
-  movimentoEstoque: { findMany: vi.fn() },
+  movimentoEstoque: { findMany: vi.fn(), aggregate: vi.fn() },
   produto: { findUnique: vi.fn() },
   propriedade: { findMany: vi.fn() },
 }));
@@ -44,10 +46,36 @@ function detalhe(area: "financeiro" | "pecuaria", propriedadeId?: number) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  db.$queryRaw.mockResolvedValue([]);
   db.produto.findUnique.mockResolvedValue(produto);
   db.movimentoEstoque.findMany.mockResolvedValue([]);
+  db.movimentoEstoque.aggregate.mockResolvedValue({ _sum: { quantidade: null } });
   db.materialGenetico.findUnique.mockResolvedValue(material);
   db.propriedade.findMany.mockResolvedValue([{ id: 3 }, { id: 4 }]);
+});
+
+afterEach(() => vi.useRealTimers());
+
+it("retorna consumo agregado no estoque compartilhado nas 30 datas locais, incluindo hoje", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-13T01:00:00Z"));
+  db.movimentoEstoque.aggregate.mockResolvedValue({ _sum: { quantidade: new Prisma.Decimal("101.125") } });
+
+  const resposta = await detalhe("financeiro", 3);
+  expect(resposta.status).toBe(200);
+  expect(await resposta.json()).toMatchObject({ consumoOperacional30Dias: 101.125 });
+  expect(db.movimentoEstoque.aggregate).toHaveBeenCalledWith({
+    where: {
+      produtoId,
+      tipo: "SAIDA",
+      status: "CONFIRMADO",
+      reversaoDeId: null,
+      data: { gte: new Date("2026-11-13"), lte: new Date("2026-12-12") },
+      origem: { in: ["APLICACAO", "SANIDADE", "REPRODUCAO", "NUTRICAO", "RETIRADA_CAIXA", "CONSUMO_DIRETO"] },
+      AND: [{ estoqueUnico: true }, { OR: [{ operacaoId: null }, { operacao: { tipo: { not: "VENDA" } } }] }],
+    },
+    _sum: { quantidade: true },
+  });
 });
 
 describe("Genética no GET /estoque/produtos/:id", () => {

@@ -8,6 +8,8 @@ import { auditar, FinanceiroError, traduzirConflitoUnico, type DbFinanceiro } fr
 import { CATEGORIA_OBRIGATORIA, type ProdutoInput, type ProdutoPatchInput } from "./produtos.schemas.js";
 import { travarUsosProduto } from "./usos.js";
 import { travarValorizacaoTx } from "./valorizacao.js";
+import { modoEstoque } from "./configuracao.js";
+import { propriedadePrincipalId } from "../propriedade.js";
 import { camposEfetivos, efeitoNomePatch, nomeCompletoCatalogo } from "./produtos-catalogo.calc.js";
 import { conteudoEmbalagemSchema, controleEmbalagemDTO, embalagemConferidaSchema, embalagemDTO, resolverEmbalagemProduto, resolverEmbalagemRetirada, resolverUnidadePrincipal, unidadeAceitaContagem } from "./embalagem.js";
 
@@ -329,6 +331,28 @@ export async function criarProdutoTx(tx: Prisma.TransactionClient, input: Produt
   return dto;
 }
 
+async function conferirSaldoParaInativar(tx: Prisma.TransactionClient, produtoId: string) {
+  const unico = await modoEstoque(tx) === "UNICO";
+  const movimentos = await tx.movimentoEstoque.groupBy({
+    by: ["propriedadeId", "tipo"],
+    where: { produtoId, status: { in: ["CONFIRMADO", "REVERTIDO"] }, ...(unico ? { estoqueUnico: true } : {}) },
+    _sum: { quantidade: true },
+  });
+  const principal = !unico && movimentos.some(m => m.propriedadeId == null) ? await propriedadePrincipalId(tx) : null;
+  const saldos = new Map<number | null, Prisma.Decimal>();
+  for (const movimento of movimentos) {
+    const sitio = unico ? null : movimento.propriedadeId ?? principal;
+    const quantidade = movimento._sum.quantidade ?? new Prisma.Decimal(0);
+    const saldo = saldos.get(sitio) ?? new Prisma.Decimal(0);
+    saldos.set(sitio, movimento.tipo === "SAIDA" ? saldo.minus(quantidade) : saldo.plus(quantidade));
+  }
+  if ([...saldos.values()].some(saldo => !saldo.isZero())) {
+    throw new FinanceiroError("CONFLITO", unico
+      ? "O produto ainda tem saldo na fazenda. Regularize o estoque antes de desativá-lo."
+      : "O produto ainda tem saldo por sítio. Regularize o estoque de cada sítio antes de desativá-lo.", "ativo");
+  }
+}
+
 export async function atualizarProduto(id: string, input: ProdutoPatchInput, usuarioId?: number | null) {
   try {
     return await prisma.$transaction(async (tx) => {
@@ -340,6 +364,7 @@ export async function atualizarProduto(id: string, input: ProdutoPatchInput, usu
       await travarUsosProduto(tx, [id]);
       const anterior = await tx.produto.findUnique({ where: { id }, include: { ...includeProduto, materialGeneticoLegado: { select: { id: true } } } });
       if (!anterior) throw new FinanceiroError("NAO_ENCONTRADO", "Produto não encontrado");
+      if (anterior.ativo && input.ativo === false) await conferirSaldoParaInativar(tx, id);
       if (anterior.sucessorEmbalagem && input.ativo === true) throw new FinanceiroError("CONFLITO", "O estoque deste cadastro foi reclassificado. Use o produto que recebeu seu saldo.", "ativo");
       if (anterior.sucessorEmbalagem && input.unidade !== undefined && input.unidade !== anterior.unidade) {
         throw new FinanceiroError("CONFLITO", "A unidade deste cadastro é histórica. Use o produto que recebeu seu saldo.", "unidade");
@@ -445,7 +470,7 @@ export async function atualizarProduto(id: string, input: ProdutoPatchInput, usu
       if (input.ativo === false) await marcarReavaliacaoDestinoTx(tx, { produtoId: id }, usuarioId ?? null);
       await auditar(tx, { entidade: "Produto", entidadeId: id, acao: "ATUALIZADO", usuarioId, antes, depois });
       return depois;
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
   } catch (erro) { traduzirConflitoUnico(erro, { nome: "Já existe um produto com este nome" }); }
 }
 

@@ -11,6 +11,7 @@ import { EstoqueError, statusSaldoEstoque } from "./estoque.js";
 import { prepararPartidasTx } from "./partidas.js";
 import { transacaoEstoque } from "./transacao.js";
 import { travarUsosProduto } from "./usos.js";
+import { mensagemQuantidadeEstoque, quantidadeEstoqueNumeroSchema, quantidadeEstoqueRepresentavel } from "./validacoes.js";
 import { planejarSaidaTx, registrarSaidaValorizadaTx, travarValorizacaoTx } from "./valorizacao.js";
 
 export const retiradaCaixaSchema = z.object({
@@ -22,7 +23,7 @@ export const retiradaCaixaSchema = z.object({
   propriedadeId: z.number().int().positive().max(2_147_483_647).optional(),
   partidas: z.array(z.object({
     partidaId: z.string().uuid(),
-    quantidade: z.number().finite().positive().max(999_999_999.999).multipleOf(0.001),
+    quantidade: quantidadeEstoqueNumeroSchema,
     cienciaValidadeDesconhecida: z.boolean().optional(),
   }).strict()).optional(),
 }).strict().refine(({ quantidadeCaixas, quantidadeBase }) => (quantidadeCaixas == null) !== (quantidadeBase == null), {
@@ -45,6 +46,7 @@ function resultadoRetirada(
 
 export async function registrarRetiradaCaixa(input: RetiradaInput, usuarioId: number | null) {
   const { produtoId, propriedadeId, chaveIdempotencia } = input;
+  const data = hojeFazendaDate();
   const quantidadeCaixas = input.quantidadeCaixas ?? null;
   const quantidadeBase = input.quantidadeBase == null ? null : new Prisma.Decimal(input.quantidadeBase);
   const campoQuantidade = quantidadeBase ? "quantidadeBase" : "quantidadeCaixas";
@@ -100,11 +102,11 @@ export async function registrarRetiradaCaixa(input: RetiradaInput, usuarioId: nu
     if (quantidade == null) {
       throw new EstoqueError("VALIDACAO", "Informe a quantidade em embalagens inteiras ou na unidade do estoque.", campoQuantidade);
     }
-    const data = hojeFazendaDate();
+    if (!quantidadeEstoqueRepresentavel(quantidade)) throw new EstoqueError("VALIDACAO", mensagemQuantidadeEstoque, campoQuantidade);
     await exigirPeriodoAberto(tx, propriedadeId, data);
     const movimentos = await tx.movimentoEstoque.groupBy({
       by: ["tipo"], _sum: { quantidade: true },
-      where: { produtoId, status: statusSaldoEstoque, ...await filtroMovimentoEstoque(tx, propriedadeId) },
+      where: { produtoId, status: statusSaldoEstoque, data: { lte: data }, ...await filtroMovimentoEstoque(tx, propriedadeId) },
     });
     const saldoAnterior = movimentos.reduce((saldo, m) => m.tipo === "SAIDA" ? saldo.minus(m._sum.quantidade ?? 0) : saldo.plus(m._sum.quantidade ?? 0), new Prisma.Decimal(0));
     if (!movimentos.length) throw new EstoqueError("VALIDACAO", "Registre a compra ou o inventário inicial antes de fazer a retirada.", "produtoId");
