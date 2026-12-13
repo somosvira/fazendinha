@@ -8,6 +8,7 @@ import { StrictMode } from "react";
 import { NovoRelatorioFinanceiro } from "./NovoRelatorioFinanceiro";
 import { descartarRascunhoRelatorioFinanceiro, gerarRelatorioFinanceiro, salvarPdfRelatorioFinanceiro, salvarRascunhoRelatorioFinanceiro, type ConfiguracoesFinanceiras, type RascunhoRelatorioFinanceiro, type RelatorioFinanceiro } from "./novo-api";
 import { uid } from "../lib/uid.fixture";
+import { clearSessao, setSessao } from "../lib/auth";
 
 vi.mock("../api/propriedades", () => ({ usePropriedades: () => ({ data: [], loading: false, recarregar: vi.fn() }) }));
 vi.mock("./novo-api", () => ({
@@ -23,7 +24,7 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", ResizeObserverMock);
   if (!window.HTMLElement.prototype.scrollIntoView) window.HTMLElement.prototype.scrollIntoView = () => {};
 });
-afterEach(async () => { cleanup(); await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); }); limparRascunhoRelatorioAtivo(); vi.useRealTimers(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
+afterEach(async () => { cleanup(); await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); }); limparRascunhoRelatorioAtivo(); clearSessao(); vi.useRealTimers(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
 const cadastros: ConfiguracoesFinanceiras = {
   contas: [], parceiros: [], produtos: [],
@@ -34,6 +35,7 @@ const cadastros: ConfiguracoesFinanceiras = {
 const configuracao = { nome: "Pecuária — agosto", dataInicio: "2026-08-01", dataFim: "2026-08-31", regime: "ambos" as const, tipos: [], status: ["CONFIRMADA"], centroCustoIds: [], categoriaIds: [], grupoIds: [] };
 const rascunho: RascunhoRelatorioFinanceiro = { id: uid(1), versao: 3, updatedAt: "2026-09-14T10:00:00Z", configuracao };
 const relatorio = { id: uid(9), nome: configuracao.nome, status: "CONCLUIDO" } as unknown as RelatorioFinanceiro;
+const operadorFinanceiro = { id: 12, nome: "Operador", email: "operador@example.test", papel: "operador", status: "ATIVO", dono: false, abas: ["gastos", "relatorio"], areas: ["financeiro"], flags: ["verValores", "exportar"] };
 
 function renderizar(inicial: RascunhoRelatorioFinanceiro | null = rascunho) {
   const onGerado = vi.fn();
@@ -79,6 +81,36 @@ describe("novo relatório financeiro", () => {
     expect(resumo().getByText("Investimentos")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Conteúdo do PDF" }));
     expect(resumo().getByText("Saldo das contas (sempre sem filtros)")).toBeTruthy();
+  });
+
+  it("preserva e oferece Folha salarial para o perfil autorizado e envia o filtro ao gerar", async () => {
+    setSessao("teste", { ...operadorFinanceiro, flags: [...operadorFinanceiro.flags, "verSalarios"] });
+    vi.mocked(gerarRelatorioFinanceiro).mockResolvedValue(relatorio);
+    const { resumo } = renderizar({ ...rascunho, configuracao: { ...configuracao, tipos: ["FOLHA_SALARIAL"] } });
+    expect(resumo().getByText("Folha salarial")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Filtros avançados/ }));
+    expect(screen.getByRole("button", { name: "Remover Folha salarial" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Tipos de operação" }));
+    expect(screen.getByRole("option", { name: "Folha salarial" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Pagamento de folha salarial" })).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Gerar relatório" }));
+    await waitFor(() => expect(gerarRelatorioFinanceiro).toHaveBeenCalledWith(expect.objectContaining({ tipos: ["FOLHA_SALARIAL"] }), 3));
+  });
+
+  it("oculta o tipo de folha e mantém bloqueado o rascunho com filtro indisponível até removê-lo", () => {
+    setSessao("teste", operadorFinanceiro);
+    const { resumo } = renderizar({ ...rascunho, configuracao: { ...configuracao, tipos: ["FOLHA_SALARIAL"] } });
+    expect(resumo().getByText("Filtro indisponível")).toBeTruthy();
+    const gerar = screen.getByRole<HTMLButtonElement>("button", { name: "Gerar relatório" });
+    expect(gerar.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /Filtros avançados/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Tipos de operação" }));
+    expect(screen.queryByRole("option", { name: "Folha salarial" })).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Remover filtro indisponível" }));
+    expect(gerar.disabled).toBe(false);
+    expect(resumo().getByText("Todos os tipos")).toBeTruthy();
   });
 
   it("aplica períodos rápidos e abre a agenda para personalizar", () => {
