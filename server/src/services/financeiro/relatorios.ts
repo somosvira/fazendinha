@@ -163,7 +163,14 @@ export async function gerarRelatorio(propriedadeId: number, usuario: { id: numbe
           tipo: { in: configuracao.tipos.length ? configuracao.tipos : [...TIPOS_RELATORIO] },
           ...(configuracao.status.length ? { status: { in: configuracao.status } } : {}),
         },
-        include: { itens: { orderBy: { ordem: "asc" } }, centroCusto: { select: { nome: true } }, parceiro: { select: { nome: true } } },
+        include: {
+          itens: { orderBy: { ordem: "asc" } }, centroCusto: { select: { nome: true } }, parceiro: { select: { nome: true } },
+          compromissos: {
+            where: { status: { not: "CANCELADO" }, itemFolha: { isNot: null }, operacao: { tipo: "FOLHA_SALARIAL" } },
+            select: { valorOriginal: true, parceiroId: true, parceiro: { select: { nome: true } }, itemFolha: { select: { nome: true } } },
+            orderBy: { seq: "asc" },
+          },
+        },
         orderBy: [{ data: "asc" }, { numero: "asc" }],
       }),
       prisma.centroCusto.findMany({ select: { id: true, nome: true } }),

@@ -78,8 +78,10 @@ async function analisarPagamentos(filtro: FiltroAnalise, propriedadeId: number |
     return classificarLancamentoRealizado(movimento)
       .filter(parte => (filtro.categoriaId === undefined || parte.categoriaId === idDoFiltro(filtro.categoriaId)) && (filtro.centroCustoId === undefined || parte.centroCustoId === idDoFiltro(filtro.centroCustoId)))
       .map(parte => ({
-        operacaoId: movimento.transacao.operacaoId, propriedadeId: movimento.transacao.propriedadeId, propriedadeIdConta: movimento.conta?.propriedadeId ?? null, contaId: movimento.contaId, movimentoId: movimento.movimentoId, transacaoId: movimento.transacaoId, semMovimentoConta: movimento.transacao.semMovimentoConta,
-        descricao: movimento.transacao.descricao ?? movimento.transacao.operacao?.descricao ?? null,
+        operacaoId: parte.folha?.operacao.id ?? movimento.transacao.operacaoId,
+        propriedadeId: movimento.transacao.propriedadeId, propriedadeIdConta: movimento.conta?.propriedadeId ?? null, contaId: movimento.contaId, movimentoId: movimento.movimentoId, transacaoId: movimento.transacaoId, semMovimentoConta: movimento.transacao.semMovimentoConta,
+        descricao: (movimento.transacao.tipo !== "REVERSAO" ? parte.folha?.operacao.descricao : null)
+          ?? movimento.transacao.descricao ?? movimento.transacao.operacao?.descricao ?? null,
         data: movimento.transacao.data.toISOString().slice(0, 10), categoriaId: parte.categoriaId,
         categoria: parte.categoriaNome, centroCusto: parte.centroCustoNome ?? "Sem centro de custo",
         valor: parte.valor.abs().mul(realizado.valor.isNegative() ? -1 : 1).toFixed(2),

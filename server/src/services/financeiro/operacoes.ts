@@ -751,7 +751,7 @@ export async function estornarTransacaoTx(tx: Prisma.TransactionClient, id: stri
     if (!referencia) throw new FinanceiroError("NAO_ENCONTRADO", "Transação não encontrada");
     if (referencia.operacaoId != null) await bloquearOperacao(tx, referencia.operacaoId, contexto.propriedadeId);
     else await tx.$queryRaw`SELECT "id" FROM "TransacaoFinanceira" WHERE "id" = ${id} AND "propriedadeId" = ${contexto.propriedadeId} FOR NO KEY UPDATE`;
-    const original = await tx.transacaoFinanceira.findFirst({ where: { id, propriedadeId: contexto.propriedadeId }, include: { movimentos: true, liquidacoes: true, revertidaPor: true, debitosFolha: { where: { revogadoEm: null }, select: { id: true } } } });
+    const original = await tx.transacaoFinanceira.findFirst({ where: { id, propriedadeId: contexto.propriedadeId }, include: { movimentos: { orderBy: { seq: "asc" } }, liquidacoes: true, revertidaPor: true, debitosFolha: { where: { revogadoEm: null }, select: { id: true } } } });
     if (!original) throw new FinanceiroError("NAO_ENCONTRADO", "Transação não encontrada");
     if (!pelaFolha && original.debitosFolha?.length) {
       throw new FinanceiroError("CONFLITO", "Cancele o pagamento de folha vinculado antes de estornar a transação");

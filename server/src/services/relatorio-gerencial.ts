@@ -180,12 +180,11 @@ export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, pr
     const reversao = transacao.tipo === "REVERSAO";
     return classificarLancamentoRealizado(lancamentos[index], new Prisma.Decimal(linha.valor * (reversao ? -1 : 1)))
       .filter(parte => {
-        const operacao = parte.categoriaNome === "Salários" && (transacao.debitosFolha?.length || transacao.reversaoDe?.debitosFolha?.length)
-          ? { tipo: "FOLHA_SALARIAL", status: "CONFIRMADA" }
-          : transacao.operacao;
-        return operacaoPassa(filtroCaixa, operacao, transacao.parceiroId ?? transacao.operacao?.parceiroId) && partePassa(filtroCaixa, parte);
+        const parceiroId = parte.folha ? parte.folha.parceiroId : transacao.parceiroId ?? transacao.operacao?.parceiroId;
+        const operacao = parte.folha ? { tipo: "FOLHA_SALARIAL", status: parte.folha.operacao.status } : transacao.operacao;
+        return operacaoPassa(filtroCaixa, operacao, parceiroId) && partePassa(filtroCaixa, parte);
       }).map((parte) => ({
-      ...linha, valor: parte.valor.toNumber(),
+      ...linha, valor: parte.valor.toNumber(), fornecedor: parte.folha ? parte.folha.nome : linha.fornecedor,
       natureza: reversao ? (linha.natureza === "CREDITO" ? "DEBITO" as const : "CREDITO" as const) : linha.natureza,
       ...linhaParte(parte),
     }));

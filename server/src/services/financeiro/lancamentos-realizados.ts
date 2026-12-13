@@ -26,8 +26,25 @@ const origemDoLancamento = {
   reversaoDe: { select: { tipo: true, debitosFolha: alocacoesFolha } },
 } as const;
 
+const classificacaoFolha = {
+  where: { revogadoEm: null },
+  select: {
+    pagamento: { select: { operacao: { select: {
+      id: true, status: true, descricao: true, categoriaId: true, categoriaNome: true,
+    } } } },
+    liquidacoes: {
+      where: { revogadoEm: null },
+      select: { valor: true, compromisso: { select: { parceiroId: true } }, itemFolha: { select: { nome: true } } },
+      orderBy: { compromisso: { seq: "asc" } },
+    },
+  },
+  orderBy: { pagamento: { operacao: { numero: "asc" } } },
+} as const;
+
 const incluirOrigem = {
   ...origemDoLancamento,
+  debitosFolha: classificacaoFolha,
+  reversaoDe: { select: { tipo: true, debitosFolha: classificacaoFolha } },
   operacao: { include: { ...incluirClassificacao, documentos, parceiro } },
   parceiro, documentos,
 } as const satisfies Prisma.TransacaoFinanceiraInclude;

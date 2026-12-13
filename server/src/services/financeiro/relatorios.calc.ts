@@ -1,7 +1,8 @@
 /* Relatórios financeiros persistidos — regras puras de composição.
  *
  * O filtro atua em dois níveis, como a análise por categoria:
- *  - operação: tipo, situação e parceiro;
+ *  - operação: tipo e situação;
+ *  - parceiro da operação, ou parceiro do compromisso nas folhas salariais;
  *  - fatia classificada: categoria, grupo da categoria e centro de custo
  *    efetivo (o do item, senão o da operação). Uma operação com itens de
  *    categorias ou centros diferentes entra só com as fatias que batem.
@@ -79,9 +80,10 @@ export function descreverFiltros(filtro: FiltroRelatorio, cadastros: CadastrosFi
 type Valor = Prisma.Decimal | string | number;
 export interface OperacaoComposicao {
   id: string; numero: number; data: Date; tipo: string; status: string; descricao: string | null; valorTotal: Valor;
-  centroCustoId: string | null; centroCusto: { nome: string } | null; parceiro: { nome: string } | null;
+  centroCustoId: string | null; centroCusto: { nome: string } | null; parceiroId?: string | null; parceiro: { nome: string } | null;
   categoriaId: string | null; categoriaNome: string | null;
   itens: { id: string; ordem: number; descricao: string; quantidade: Valor; unidade: string; valorTotal: Valor; categoriaId: string | null; categoriaNome: string | null; centroCustoId: string | null; centroCustoNome: string | null }[];
+  compromissos?: { valorOriginal: Valor; parceiroId: string | null; parceiro: { nome: string } | null; itemFolha: { nome: string } | null }[];
 }
 export interface LinhaComposicao {
   operacaoId: string; operacaoNumero: number; data: string; tipo: string; status: string; descricao: string | null; item: string | null;
@@ -118,22 +120,28 @@ export function comporItens(operacoes: OperacaoComposicao[], filtro?: FiltroRela
   const nomeCentro = (id: string | null, snapshot: string | null | undefined) => (id ? nomesCentro?.get(id) ?? snapshot ?? SEM_CENTRO : SEM_CENTRO);
   const linhas: LinhaComposicao[] = [];
   for (const operacao of operacoes) {
-    if (operacao.tipo === "PAGAMENTO_FOLHA_SALARIAL" || !operacaoPassa(filtro, operacao)) continue;
+    if (operacao.tipo === "PAGAMENTO_FOLHA_SALARIAL") continue;
     // Centro efetivo da parte: o do item, senão o da operação.
     const centroOperacao = { centroCustoId: operacao.centroCustoId, centroCustoNome: operacao.centroCusto?.nome ?? null };
-    const partes = operacao.itens.length
-      ? [...operacao.itens].sort((a, b) => a.ordem - b.ordem).map((item) => ({
+    const parceiroOperacao = { parceiroId: operacao.parceiroId, parceiro: operacao.parceiro?.nome ?? null };
+    const parteSemItem = { categoriaId: operacao.categoriaId, categoriaNome: operacao.categoriaNome, ...centroOperacao, quantidade: null, unidade: null };
+    const partes = operacao.tipo === "FOLHA_SALARIAL"
+      ? (operacao.compromissos ?? []).flatMap(c => c.itemFolha ? [{
+        ...parteSemItem, valorTotal: c.valorOriginal, item: c.itemFolha.nome, parceiroId: c.parceiroId, parceiro: c.parceiro?.nome ?? null,
+      }] : [])
+      : operacao.itens.length ? [...operacao.itens].sort((a, b) => a.ordem - b.ordem).map((item) => ({
         ...item, ...(item.centroCustoId ? { centroCustoId: item.centroCustoId, centroCustoNome: item.centroCustoNome } : centroOperacao),
+        ...parceiroOperacao,
         item: item.descricao, quantidade: new Prisma.Decimal(item.quantidade).toString(), unidade: item.unidade as string | null,
       }))
-      : [{ categoriaId: operacao.categoriaId, categoriaNome: operacao.categoriaNome, ...centroOperacao, valorTotal: operacao.valorTotal, item: null, quantidade: null, unidade: null }];
+      : [{ ...parteSemItem, ...parceiroOperacao, valorTotal: operacao.valorTotal, item: null }];
     for (const parte of partes) {
-      if (!partePassa(filtro, parte)) continue;
+      if (!operacaoPassa(filtro, operacao, parte.parceiroId) || !partePassa(filtro, parte)) continue;
       const centroCustoId = parte.centroCustoId ?? null;
       const grupo = parte.categoriaId ? gruposPorCategoria?.get(parte.categoriaId) ?? null : null;
       linhas.push({
         operacaoId: operacao.id, operacaoNumero: operacao.numero, data: operacao.data.toISOString().slice(0, 10), tipo: operacao.tipo, status: operacao.status,
-        descricao: operacao.descricao, item: parte.item, quantidade: parte.quantidade, unidade: parte.unidade, parceiro: operacao.parceiro?.nome ?? null,
+        descricao: operacao.descricao, item: parte.item, quantidade: parte.quantidade, unidade: parte.unidade, parceiro: parte.parceiro,
         categoriaId: parte.categoriaId ?? null, categoria: parte.categoriaNome ?? SEM_CATEGORIA,
         centroCustoId, centroCusto: nomeCentro(centroCustoId, parte.centroCustoNome),
         grupoId: grupo?.id ?? null, grupo: grupo?.nome ?? SEM_GRUPO, valor: new Prisma.Decimal(parte.valorTotal).toFixed(2),

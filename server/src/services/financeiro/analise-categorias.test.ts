@@ -39,3 +39,23 @@ it("preserva rateio, centavos e centro de custo da categoria em pagamento parcia
   expect(resultado.total).toBe("50.01");
   expect(resultado.linhas).toEqual([expect.objectContaining({ categoriaId: "silagem", centroCusto: "Rebanho", valor: "50.01", operacaoId: "op" })]);
 });
+
+it("vincula a parte conciliada e seu estorno à OP salarial, mantendo o residual na operação original", async () => {
+  const origem = { categoriaId: "salarios", categoriaNome: "Salários", itens: [], transacoes: [] };
+  const debitosFolha = [{
+    pagamento: { operacao: { id: "op-folha", tipo: "PAGAMENTO_FOLHA_SALARIAL", status: "CANCELADA", categoriaId: "salarios", categoriaNome: "Salários" } },
+    liquidacoes: [{ valor: new Prisma.Decimal(60), compromisso: { parceiroId: null }, itemFolha: { nome: "Ana" } }],
+  }];
+  const original = movimento("original", "PAGAMENTO", "SAIDA", "100");
+  const estorno = movimento("estorno", "REVERSAO", "ENTRADA", "100", "PAGAMENTO");
+  findMany.mockResolvedValue([
+    { ...original, transacao: { ...original.transacao, operacaoId: "op-origem", operacao: origem, debitosFolha } },
+    { ...estorno, transacao: { ...estorno.transacao, operacaoId: "op-origem", operacao: origem, reversaoDe: { tipo: "PAGAMENTO", debitosFolha } } },
+  ]);
+  const resultado = await analisarCategorias({ inicio: "2026-10-01", fim: "2026-10-31", base: "pagamentos", categoriaId: "salarios" }, 7);
+  expect(resultado.total).toBe("0.00");
+  expect(resultado.categorias).toEqual([{ categoria: "Salários", valor: "0.00" }]);
+  expect(resultado.linhas.map(({ operacaoId, valor }) => [operacaoId, valor])).toEqual([
+    ["op-folha", "60.00"], ["op-origem", "40.00"], ["op-folha", "-60.00"], ["op-origem", "-40.00"],
+  ]);
+});

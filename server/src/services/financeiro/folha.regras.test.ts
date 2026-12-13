@@ -46,10 +46,16 @@ describe("composição do pagamento de folha", () => {
 
   it("separa no caixa a parte conciliada, conservando o valor total do débito", () => {
     const transacao = { id, tipo: "PAGAMENTO", operacao: null, debitosFolha: [{
-      valor: dinheiro(600), pagamento: { operacao: { categoriaId: uid(2), categoriaNome: "Salários" } },
+      pagamento: { operacao: { id: uid(3), tipo: "PAGAMENTO_FOLHA_SALARIAL", status: "CONFIRMADA", descricao: null, categoriaId: uid(2), categoriaNome: "Salários" } },
+      liquidacoes: [{ valor: dinheiro(600), compromisso: { parceiroId: null }, itemFolha: { nome: "Ana" } }],
     }] };
     expect(classificarLancamentoRealizado({ transacao, valor: dinheiro(1000) }).map(p => [p.categoriaNome, p.valor.toFixed(2)]))
       .toEqual([["Salários", "600.00"], ["Sem categoria", "400.00"]]);
+    const movimentos = [{ id: uid(4), valor: dinheiro(500) }, { id: uid(5), valor: dinheiro(500) }];
+    const depositos = movimentos.map(m => classificarLancamentoRealizado({ ...m, transacao: { ...transacao, movimentos } }));
+    expect(depositos.map(partes => partes.map(p => [p.folha?.nome ?? null, p.valor.toFixed(2)]))).toEqual([
+      [["Ana", "500.00"]], [["Ana", "100.00"], [null, "400.00"]],
+    ]);
   });
 
   it("calcula parcela pendente liquidada parcialmente por uma OP executora", () => {
