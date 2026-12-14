@@ -243,6 +243,14 @@ comBanco("lotes por Produto e validade — serviços PostgreSQL", () => {
     expect((await listarPartidas(produto.id, sitio.id))[0].saldo).toBe("3");
   });
 
+  it("saída acima do saldo do lote cita o nome do lote, não o código interno", async () => {
+    const { sitio, produto } = await fixture();
+    await movimento(produto.id, sitio.id, "ENTRADA", 10, [{ validade: "2026-12-31", nome: "Lote curto", quantidade: 10 }]);
+    const [lote] = await listarPartidas(produto.id, sitio.id);
+    await expect(movimento(produto.id, sitio.id, "SAIDA", 12, [{ partidaId: lote.id, quantidade: 12 }]))
+      .rejects.toThrow("Saldo insuficiente no lote Lote curto");
+  });
+
   it("mesmo grupo guarda saldo por sítio e consolidado; paginação não repete", async () => {
     const { sitio, produto } = await fixture();
     const destino = await prisma.propriedade.create({ data: { nome: `Segundo sítio ${run}` } }); sitios.push(destino.id);

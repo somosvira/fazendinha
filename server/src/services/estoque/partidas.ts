@@ -137,7 +137,7 @@ export async function prepararPartidasTx(tx: Prisma.TransactionClient, args: {
     if (anterior) anterior.quantidade = anterior.quantidade.plus(quantidade);
     else resultado.push({ partidaId: partida.id, quantidade, codigo: partida.codigo, nome: partida.nome, validade: partida.validade, cienciaValidadeDesconhecida: !!escolha.cienciaValidadeDesconhecida });
   }
-  for (const p of resultado) if (saida && (await saldoPartidaTx(tx, p.partidaId, args.propriedadeId)).lt(p.quantidade.abs())) throw new EstoqueError("VALIDACAO", `Saldo insuficiente no lote ${p.codigo}`);
+  for (const p of resultado) if (saida && (await saldoPartidaTx(tx, p.partidaId, args.propriedadeId)).lt(p.quantidade.abs())) throw new EstoqueError("VALIDACAO", `Saldo insuficiente no lote ${p.nome ?? p.codigo}`);
   if (saida && !args.descarte && args.tipo !== "AJUSTE") for (const p of resultado.filter((p) => !p.validade)) {
     await tx.auditoriaFinanceira.create({ data: { entidade: "PartidaProduto", entidadeId: p.partidaId, acao: "CIENCIA_VALIDADE_DESCONHECIDA", usuarioId: args.usuarioId && args.usuarioId > 0 ? args.usuarioId : null,
       estadoPosterior: { propriedadeId: args.propriedadeId, produtoId: args.produtoId, quantidade: p.quantidade.toString(), data: data.toISOString().slice(0, 10), ciencia: true } } });
