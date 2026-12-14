@@ -3,11 +3,11 @@ import { alterarControle } from "../lib/controles.fixture";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ProdutoEstoqueDetalhe } from "./ProdutoEstoqueDetalhe";
-import { obterConfiguracaoEstoque, obterProdutoEstoque, editarProduto, listarCentrosCusto, listarLotesProduto, listarMovimentosProduto, listarProdutos, renomearLoteProduto, registrarRetiradaCaixas, registrarBaixaEstoque } from "./api";
+import { obterConfiguracaoEstoque, obterProdutoEstoque, editarProduto, listarCentrosCusto, listarLotesProduto, listarMovimentosProduto, listarProdutos, renomearLoteProduto, registrarRetiradaCaixas, registrarBaixaEstoque, consultarValorizacao } from "./api";
 import { getUsuario } from "../lib/auth";
 import { setPropriedadeAtiva } from "../propriedadeScope";
 import { listarPartidasNutricionais } from "../pecuaria/rebanho/nutricao/api";
-vi.mock("./api", async (original) => ({ ...(await original<typeof import("./api")>()), obterConfiguracaoEstoque: vi.fn(), obterProdutoEstoque: vi.fn(), editarProduto: vi.fn(), listarProdutos: vi.fn(), listarCentrosCusto: vi.fn().mockResolvedValue([]), listarLotesProduto: vi.fn(), listarMovimentosProduto: vi.fn(), renomearLoteProduto: vi.fn(), registrarRetiradaCaixas: vi.fn(), registrarBaixaEstoque: vi.fn() }));
+vi.mock("./api", async (original) => ({ ...(await original<typeof import("./api")>()), obterConfiguracaoEstoque: vi.fn(), obterProdutoEstoque: vi.fn(), editarProduto: vi.fn(), listarProdutos: vi.fn(), listarCentrosCusto: vi.fn().mockResolvedValue([]), listarLotesProduto: vi.fn(), listarMovimentosProduto: vi.fn(), renomearLoteProduto: vi.fn(), registrarRetiradaCaixas: vi.fn(), registrarBaixaEstoque: vi.fn(), consultarValorizacao: vi.fn() }));
 vi.mock("../api/propriedades", () => ({ listarPropriedades: vi.fn().mockResolvedValue([{ id: 1, nome: "Fazenda Rio Novo", ativo: true }, { id: 2, nome: "Sítio Novo", ativo: true }]) }));
 vi.mock("../lib/auth", async (original) => ({ ...(await original<typeof import("../lib/auth")>()), getUsuario: vi.fn() }));
 vi.mock("../financeiro/FormProduto", async (original) => ({ ...(await original<typeof import("../financeiro/FormProduto")>()), FormProduto: ({ somenteLeitura, onRastreioMudou, onFechar, propriedadeId }: { somenteLeitura?: boolean; onRastreioMudou?: () => void; onFechar: () => void; propriedadeId?: number }) => <div role="dialog" aria-label="Cadastro do produto">{somenteLeitura ? "Cadastro somente leitura" : "Cadastro editável"}<span>Sítio: {propriedadeId ?? "consolidado"}</span><button onClick={onRastreioMudou}>Simular ativação</button><button onClick={onFechar}>Fechar cadastro</button></div> }));
@@ -323,6 +323,27 @@ it("registra caixas inteiras uma única vez e atualiza saldo e histórico", asyn
   expect(await screen.findByText("6 caixas")).toBeTruthy();
   expect(obterProdutoEstoque).toHaveBeenCalledTimes(2);
   expect(listarMovimentosProduto).toHaveBeenCalledTimes(2);
+});
+
+it("dono vê o custo médio por caixa e o valor do saldo recarrega depois da retirada", async () => {
+  vi.mocked(getUsuario).mockReturnValue({ id: 1, nome: "Dono", email: "dono@fazenda.test", papel: "ADMIN", abas: [], areas: ["financeiro", "pecuaria"], flags: [], status: "ATIVO", dono: true });
+  setPropriedadeAtiva(1);
+  const comCusto = { ...luvas, unidadePrincipal: "EMBALAGEM" as const, custoMedio: "0.5", valor: "400" };
+  vi.mocked(obterProdutoEstoque).mockResolvedValue(comCusto);
+  const grupo = (quantidade: string, valor: string) => ({ produtoId: "p", propriedadeId: 1, data: "2026-12-14", revisao: quantidade, retroatividade: { permitido: true, posteriores: [], aberturasPosteriores: 0, motivo: null }, legado: "",
+    grupos: [{ partidaId: null, grupoNome: "Sem rastreio — aquisições", codigo: null, validade: null, quantidade, quantidadeValorizada: quantidade, estadoValor: "CONHECIDO", valor, metodo: "FIFO_AQUISICAO_V1" }] });
+  vi.mocked(consultarValorizacao).mockResolvedValueOnce(grupo("800", "400.00") as never).mockResolvedValue(grupo("600", "300.00") as never);
+  vi.mocked(registrarRetiradaCaixas).mockResolvedValue({ movimentoId: "m", quantidadeCaixas: 2, quantidadeEstoque: "200", saldoAnterior: "800", saldo: "600" });
+  render(<ProdutoEstoqueDetalhe produtoId="p" />);
+  const custo = (await screen.findByText("Custo médio")).closest("div")!;
+  expect(within(custo).getByText("R$ 50,00")).toBeTruthy();
+  expect(within(custo).getByText(/por caixa/)).toBeTruthy();
+  await waitFor(() => expect(consultarValorizacao).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole("button", { name: "Registrar retirada" }));
+  const dialogo = within(await screen.findByRole("dialog", { name: "Registrar retirada" }));
+  fireEvent.change(dialogo.getByLabelText("Quantas caixas você retirou?"), { target: { value: "2" } });
+  fireEvent.click(dialogo.getByRole("button", { name: "Confirmar retirada" }));
+  await waitFor(() => expect(consultarValorizacao).toHaveBeenCalledTimes(2));
 });
 
 it("reenvia a mesma chave após falha de conexão e permite cancelar", async () => {

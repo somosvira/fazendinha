@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { equivalenciaProduto, nomeEmbalagem, quantidadePrincipal, usaEmbalagemPrincipal } from "./unidadesProduto";
+import { equivalenciaProduto, fatorEmbalagem, nomeEmbalagem, quantidadePrincipal, usaEmbalagemPrincipal } from "./unidadesProduto";
 import { avaliarReposicaoEstoque, avaliarReposicaoPorSitio, detalhesDisponibilidadeEstoque, formatarQuantidadeReposicao } from "./reposicao";
 import { AjudaCampo } from "@/components/Dica";
 import { ArrowUpFromLine } from "lucide-react";
@@ -33,6 +33,7 @@ export function ResumoProdutoEstoque({ produto, unidade, tituloSaldo, revisao, p
   const embalagem = embalagemDoItem(produto, produto.unidade);
   const fatorCaixa = produto.controlePorCaixa ? produto.fatorCaixa : null;
   const plural = nomeEmbalagem(produto, 2);
+  const custoPorEmbalagem = usaEmbalagemPrincipal(produto) && fatorEmbalagem(produto) > 1;
   const tituloDisponivel = usaEmbalagemPrincipal(produto) ? plural[0].toUpperCase() + plural.slice(1) + " disponíveis" : "Disponível";
   function equivalencia(valor: number) {
     const texto = produto.permiteFracionamento && equivalenciaProduto(produto, valor);
@@ -64,7 +65,7 @@ export function ResumoProdutoEstoque({ produto, unidade, tituloSaldo, revisao, p
   const dadosSaldo = <>
             {limites.minimoEstoque != null && <div><dt>Estoque mínimo{fatorCaixa != null && <AjudaCampo rotulo="Detalhes do estoque mínimo" texto={`Limite de ${quantidadeNaUnidade(limites.minimoEstoque)}. A reposição fica prioritária quando o saldo chega a esse limite ou fica abaixo dele.`} />}</dt><dd>{formatarQuantidadeReposicao(limites.minimoEstoque, limites)}{equivalencia(limites.minimoEstoque)}</dd></div>}
             {limites.avisoReposicao != null && <div><dt>Aviso de reposição{fatorCaixa != null && <AjudaCampo rotulo="Detalhes do aviso de reposição" texto={`A faixa de aviso vai até ${quantidadeNaUnidade(limites.avisoReposicao)}.`} />}</dt><dd>Até {formatarQuantidadeReposicao(limites.avisoReposicao, limites)}{equivalencia(limites.avisoReposicao)}</dd></div>}
-            {produto.custoMedio != null && <><div><dt>Valor em estoque</dt><dd>{brl(produto.valor ?? 0)}</dd></div><div><dt>Custo médio</dt><dd>{moedaCusto.format(Number(produto.custoMedio))}<small>por {produto.unidadeContagem || unidade}</small></dd></div></>}
+            {produto.custoMedio != null && <><div><dt>Valor em estoque</dt><dd>{brl(produto.valor ?? 0)}</dd></div><div><dt>Custo médio</dt><dd>{moedaCusto.format(custoPorEmbalagem ? Number(produto.custoMedio) * fatorEmbalagem(produto) : Number(produto.custoMedio))}<small>por {custoPorEmbalagem ? nomeEmbalagem(produto, 1) : produto.unidadeContagem || unidade}</small></dd></div></>}
   </>;
 
   return <>

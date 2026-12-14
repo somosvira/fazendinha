@@ -10,7 +10,7 @@ import { SelectCampo } from "@/financeiro/SelectCampo";
 const hoje = () => new Date().toISOString().slice(0,10);
 type GrupoValor = DiagnosticoValorizacao["grupos"][number];
 
-export function ValorizacaoProduto({ produtoId, propriedadeId, podeEditar, onSalvo, unidade = "" }: { produtoId: string; propriedadeId: number; podeEditar: boolean; onSalvo: () => void; unidade?: string }) {
+export function ValorizacaoProduto({ produtoId, propriedadeId, podeEditar, onSalvo, unidade = "", revisaoExterna = 0 }: { produtoId: string; propriedadeId: number; podeEditar: boolean; onSalvo: () => void; unidade?: string; revisaoExterna?: number }) {
   const [data, setData] = useState(hoje);
   const [dados, setDados] = useState<DiagnosticoValorizacao | null>(null);
   const [grupo, setGrupo] = useState("");
@@ -27,7 +27,7 @@ export function ValorizacaoProduto({ produtoId, propriedadeId, podeEditar, onSal
     if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) { setErro("Informe uma data de corte válida"); return; }
     consultarValorizacao(produtoId, propriedadeId, data).then(d => { if (vivo) setDados(d); }).catch(e => { if (vivo) setErro(String(e.message)); });
     return () => { vivo = false; };
-  }, [produtoId, propriedadeId, data, revisao]);
+  }, [produtoId, propriedadeId, data, revisao, revisaoExterna]);
   const pendentes = dados?.grupos.filter(g => g.estadoValor === "DESCONHECIDO" && Number(g.quantidade) > 0) ?? [];
   const selecionado = pendentes.find(g => (g.partidaId ?? "sem-rastreio") === grupo);
   async function confirmar() {
