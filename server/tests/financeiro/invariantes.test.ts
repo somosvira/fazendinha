@@ -656,7 +656,7 @@ describe("correções da revisão", () => {
     expect((await stock.listarSaldos({ propriedadeId: pid })).find((p) => p.produtoId === productId)?.saldo).toBe(10);
     expect((await stock.listarSaldos({ propriedadeId: outra.id })).find((p) => p.produtoId === productId)?.saldo).toBe(25);
   });
-  it("estoque lista só produto com movimento no sítio; movimento sem propriedade conta como da principal", async () => {
+  it("estoque mostra no sítio só o saldo dele; produto sem movimento aparece como sem entrada; movimento sem propriedade conta como da principal", async () => {
     const { propriedadePrincipalId } = await import("../../src/services/propriedade.js");
     const principal = await propriedadePrincipalId();
     const outra = await db.propriedade.create({ data: { nome: `Sítio do estoque ${serial}` } });
@@ -666,16 +666,20 @@ describe("correções da revisão", () => {
     await ops.criarOperacao({ ...input("SEM_EFEITO_FINANCEIRO", "INVENTARIO_INICIAL"), propriedadeId: outra.id, valorTotal: 50,
       itens: [{ produtoId: soNaOutra.id, descricao: "Só na outra", quantidade: 5, unidade: "kg", valorUnitario: 10, estocavel: false }] }); // o tipo decide
     await db.movimentoEstoque.create({ data: { produtoId: legado.id, tipo: "ENTRADA", origem: "INVENTARIO_INICIAL", data, quantidade: 3, custoUnitario: 1, valorTotal: 3, propriedadeId: null } });
-    const ids = async (propriedadeId: number | null) => (await stock.listarSaldos({ propriedadeId })).map((l) => l.produtoId);
+    // A lista geral traz todo produto ativo (para iniciar o saldo), mas cada sítio só enxerga o próprio movimento.
+    const linha = async (propriedadeId: number | null, produtoId: string) => {
+      const l = (await stock.listarSaldos({ propriedadeId })).find((x) => x.produtoId === produtoId);
+      return l && { saldo: l.saldo, temMovimentacao: l.temMovimentacao };
+    };
 
-    expect(await ids(pid)).not.toEqual(expect.arrayContaining([semMovimento.id]));
-    expect(await ids(pid)).not.toEqual(expect.arrayContaining([soNaOutra.id]));
-    expect(await ids(outra.id)).toEqual(expect.arrayContaining([soNaOutra.id]));
-    expect(await ids(outra.id)).not.toEqual(expect.arrayContaining([legado.id]));
-    expect((await stock.listarSaldos({ propriedadeId: principal })).find((l) => l.produtoId === legado.id)?.saldo).toBe(3);
-    const consolidado = await ids(null);
-    expect(consolidado).toEqual(expect.arrayContaining([soNaOutra.id, legado.id]));
-    expect(consolidado).not.toEqual(expect.arrayContaining([semMovimento.id]));
+    expect(await linha(pid, semMovimento.id)).toEqual({ saldo: 0, temMovimentacao: false });
+    expect(await linha(pid, soNaOutra.id)).toEqual({ saldo: 0, temMovimentacao: false });
+    expect(await linha(outra.id, soNaOutra.id)).toEqual({ saldo: 5, temMovimentacao: true });
+    expect(await linha(outra.id, legado.id)).toEqual({ saldo: 0, temMovimentacao: false });
+    expect(await linha(principal, legado.id)).toEqual({ saldo: 3, temMovimentacao: true });
+    expect(await linha(null, soNaOutra.id)).toEqual({ saldo: 5, temMovimentacao: true });
+    expect(await linha(null, legado.id)).toEqual({ saldo: 3, temMovimentacao: true });
+    expect(await linha(null, semMovimento.id)).toEqual({ saldo: 0, temMovimentacao: false });
 
     expect(await stock.produtoTemEstoque(db, soNaOutra.id, outra.id)).toBe(true);
     expect(await stock.produtoTemEstoque(db, soNaOutra.id, pid)).toBe(false);
@@ -701,7 +705,7 @@ describe("correções da revisão", () => {
     expect(op.itens[0]).toMatchObject({ produtoId: productId, estocavel: false });
     const state = await snapshot("venda sem estoque confirmada");
     expect(state.saldoConta).toBe(1060);
-    expect((await stock.listarSaldos({ propriedadeId: pid })).map((l) => l.produtoId)).not.toContain(productId);
+    expect((await stock.listarSaldos({ propriedadeId: pid })).find((l) => l.produtoId === productId)).toMatchObject({ saldo: 0, temMovimentacao: false });
     expect((await stock.listarSaldos({ propriedadeId: outra.id })).find((l) => l.produtoId === productId)?.saldo).toBe(10);
 
     // Com entrada no sítio, a mesma venda passa a baixar o estoque.
