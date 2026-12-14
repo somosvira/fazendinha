@@ -372,8 +372,8 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   ];
 
   const filtrosAtivos = busca.trim() !== "" || soAbaixoMin || soNegativos;
-  const acao = <div className="flex flex-wrap gap-2">
-    {(podeAjustar || podeDarBaixa) && <DropdownMenu><DropdownMenuTrigger asChild><Botao variant="outline"><ArrowLeftRight size={16} aria-hidden="true" />Movimentar estoque<ChevronDown size={14} aria-hidden="true" /></Botao></DropdownMenuTrigger><DropdownMenuContent align="end" className="estoque-menu-acoes">
+  const acao = <div className="estoque-cabecalho-acoes flex flex-wrap gap-2">
+    {(podeAjustar || podeDarBaixa) && <DropdownMenu><DropdownMenuTrigger asChild><Botao variant="outline" aria-label="Movimentar estoque"><ArrowLeftRight size={16} aria-hidden="true" />Movimentar<span className="estoque-rotulo-extra"> estoque</span><ChevronDown size={14} aria-hidden="true" /></Botao></DropdownMenuTrigger><DropdownMenuContent align="end" className="estoque-menu-acoes">
       {podeAjustar && configuracao?.modo === "POR_SITIO" && <DropdownMenuItem onSelect={() => setTransferindo(true)}>Transferir estoque</DropdownMenuItem>}
       {podeAjustar && <DropdownMenuItem onSelect={() => abrirAjusteEstoque()}>Ajustar quantidade</DropdownMenuItem>}
       {podeDarBaixa && <DropdownMenuItem onSelect={() => setBaixa({ perda: true })}>Registrar perda</DropdownMenuItem>}

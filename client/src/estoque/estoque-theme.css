@@ -220,3 +220,10 @@
   .produto-genetica-colunas { grid-template-columns: minmax(0, 1fr); }
   .produto-genetica-colunas > section + section { border-left: 0; border-top: 1px solid var(--border); padding: 20px 0 0; }
 }
+/* Telefone: Movimentar e Cadastrar produto dividem a mesma linha do cabeçalho. */
+@media (max-width: 650px) {
+  .fin-cabecalho-acoes:has(> .estoque-cabecalho-acoes) { flex: 1 1 100%; width: 100%; }
+  .estoque-cabecalho-acoes { flex-wrap: nowrap; width: 100%; }
+  .estoque-cabecalho-acoes > button { flex: 1 1 0; min-width: 0; padding-inline: 12px; }
+  .estoque-cabecalho-acoes .estoque-rotulo-extra { display: none; }
+}
