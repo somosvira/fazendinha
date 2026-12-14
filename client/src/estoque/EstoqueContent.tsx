@@ -1,5 +1,5 @@
 import { quantidadeLancada } from "./historicoProduto";
-import { quantidadePrincipal, nomeEmbalagem, usaEmbalagemPrincipal } from "./unidadesProduto";
+import { fatorEmbalagem, quantidadePrincipal, nomeEmbalagem, usaEmbalagemPrincipal } from "./unidadesProduto";
 import { CatalogoProdutos, SeletorCatalogoProduto } from "./CatalogosProdutos";
 // Abas antigas dos cadastros auxiliares (fabricantes, classificações, princípios ativos) abrem o Catálogo.
 const ABAS_CATALOGO = new Set(["catalogo", "fabricantes", "classificacoes-tecnicas", "principios-ativos"]);
@@ -309,7 +309,11 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
     ] : []),
     ...(verValores ? [
       { chave: "valor", titulo: "Valor", alinhamento: "direita" as const, celula: (s: SaldoDTO) => <strong>{s.valor != null && s.custoMedio != null ? brl(s.valor) : "—"}</strong> },
-      { chave: "medio", titulo: "Custo médio", alinhamento: "direita" as const, celula: (s: SaldoDTO) => s.custoMedio != null ? `${fmtMoneyExact(s.custoMedio)}/${s.unidadeContagem || rotuloUnidade(s.unidade)}` : "—" },
+      { chave: "medio", titulo: "Custo médio", alinhamento: "direita" as const, celula: (s: SaldoDTO) => {
+        if (s.custoMedio == null) return "—";
+        const porEmbalagem = usaEmbalagemPrincipal(s) && fatorEmbalagem(s) > 1;
+        return porEmbalagem ? `${fmtMoneyExact(s.custoMedio * fatorEmbalagem(s))}/${nomeEmbalagem(s, 1)}` : `${fmtMoneyExact(s.custoMedio)}/${s.unidadeContagem || rotuloUnidade(s.unidade)}`;
+      } },
     ] : []),
     ...(podeDarBaixa ? [{ chave: "acoes", titulo: "Ações", acoes: true, alinhamento: "direita" as const, celula: (s: SaldoDTO) => {
       if (s.controlePorCaixa) return null;

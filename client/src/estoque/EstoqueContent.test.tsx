@@ -514,6 +514,17 @@ it("não apresenta valor desconhecido como zero e acompanha a aba no histórico"
   expect(screen.getByRole("tab", { name: /^Produtos/ }).getAttribute("aria-selected")).toBe("true");
 });
 
+it("mostra o custo médio por caixa quando a caixa é a unidade principal", async () => {
+  vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({
+    nome: "Luvas", unidade: "UN", saldo: 300, custoMedio: 0.5, valor: 150, controlePorCaixa: true,
+    unidadePrincipal: "EMBALAGEM", fatorCaixa: "100", rotuloEmbalagem: "Caixa", temMovimentacao: true,
+  })] }));
+  render(<EstoqueContent />);
+  const linha = (await screen.findByText("Luvas")).closest("tr")!;
+  expect(within(linha).getByText("R$ 50,00/caixa")).toBeTruthy();
+  expect(within(linha).queryByText(/\/un$/)).toBeNull();
+});
+
 it('aplica filtro de princípio ativo antes de paginar saldos e conserva parâmetros ao mudar de aba', async () => {
   const principioId = uid(400);
   window.history.replaceState({}, '', `/estoque?aba=produtos&principioAtivoId=${principioId}&origem=teste`);
