@@ -608,3 +608,23 @@
 /* O estilo global de tabelas operacionais desenha colunas; aqui a tabela é uma lista curta. */
 .resposta-dados .resposta-dados-tabela :is(th, td) { border-left: 0 !important; border-right: 0 !important; background: transparent !important; }
 .resposta-dados .resposta-dados-tabela thead th { border-bottom: 1px solid var(--border) !important; }
+
+/* Texto da IA formatado (TextoResposta): parágrafos curtos e listas em que cada
+ * item ocupa a própria linha, com o número em destaque e o nome em negrito. */
+.resposta-texto-formatado { display: grid; gap: 10px; overflow-wrap: anywhere; }
+.assistente-resposta > .resposta-texto-formatado { font-size: 14px; line-height: 1.6; }
+.resposta-texto-formatado p { margin: 0; }
+.resposta-texto-formatado strong { font-weight: 650; color: var(--foreground, inherit); }
+.resposta-texto-formatado :is(ol, ul) { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.resposta-texto-formatado ol { counter-reset: resposta-item calc(var(--inicio, 1) - 1); }
+.resposta-texto-formatado li { display: flex; align-items: baseline; gap: 10px; padding: 9px 12px; line-height: 1.45; }
+.resposta-texto-formatado li + li { border-top: 1px solid var(--border); }
+.resposta-texto-formatado ol > li { counter-increment: resposta-item; }
+.resposta-texto-formatado ol > li::before {
+  content: counter(resposta-item); flex: none; align-self: center; display: grid; place-items: center;
+  width: 24px; height: 24px; border-radius: 999px; background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--primary); font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums;
+}
+.resposta-texto-formatado ul > li::before { content: ""; flex: none; align-self: center; width: 6px; height: 6px; border-radius: 999px; background: var(--primary); }
+.resposta-texto-item-resto { color: var(--muted-foreground, inherit); }
+.resposta-texto-item-valor { margin-left: auto; padding-left: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }

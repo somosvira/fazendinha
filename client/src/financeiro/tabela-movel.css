@@ -165,3 +165,9 @@ button.fin-lista-movel-corpo:focus-visible { outline: 2px solid var(--ring); out
   .fin-tabela[data-fin-documento] { min-width: 0 !important; }
   .fin-tabela[data-fin-documento] tr { break-inside: avoid; }
 }
+
+/* Linha sem ação própria abre pelo link da coluna principal (abrirPeloPrincipal):
+ * só ganha o cursor e o realce quando esse link existe. */
+.fin-tabela tr[data-abre-principal]:has(> [data-fin-principal] :is(a[href], button:not(:disabled))),
+.fin-lista-movel-corpo[data-abre-principal]:has(.fin-lista-movel-titulo :is(a[href], button:not(:disabled))) { cursor: pointer; }
+.fin-tabela tr[data-abre-principal]:has(> [data-fin-principal] :is(a[href], button:not(:disabled))):hover { background-color: var(--muted); }

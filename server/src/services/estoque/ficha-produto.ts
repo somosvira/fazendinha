@@ -1,5 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
+import { propriedadePrincipalId } from "../propriedade.js";
+import { modoEstoque } from "./configuracao.js";
 import { filtroMovimentoEstoque, filtroMovimentoPorSitioFato } from "./escopo.js";
 import { EstoqueError, obterBaseCusto, statusSaldoEstoque } from "./estoque.js";
 import { custoMedioDaBase, valorSaidaDaBase } from "./estoque.calc.js";
@@ -10,16 +12,33 @@ import { METODO_LEITE, valoresMovimentosLeiteTx } from "./leite.js";
 export async function detalheProduto(produtoId: string, propriedadeId: number | null, verValores: boolean, financeiro: boolean) {
   const produto = await prisma.produto.findUnique({ where: { id: produtoId }, include: includeProduto });
   if (!produto) throw new EstoqueError("NAO_ENCONTRADO", "Produto não encontrado");
-  const [movimentos, base, lotes] = await Promise.all([
-    prisma.movimentoEstoque.findMany({ where: { produtoId, status: statusSaldoEstoque, ...await filtroMovimentoEstoque(prisma, propriedadeId) }, select: { tipo: true, quantidade: true } }),
+  const modo = await modoEstoque();
+  const [movimentos, base, lotes, sitios] = await Promise.all([
+    prisma.movimentoEstoque.findMany({
+      where: { produtoId, status: statusSaldoEstoque, ...await filtroMovimentoEstoque(prisma, propriedadeId, modo) },
+      select: { tipo: true, quantidade: true, propriedadeId: true },
+    }),
     verValores ? obterBaseCusto(prisma, produtoId, propriedadeId) : Promise.resolve(null),
     listarPartidas(produtoId, propriedadeId),
+    propriedadeId == null && modo === "POR_SITIO" ? prisma.propriedade.findMany({ where: { ativo: true }, select: { id: true }, orderBy: { id: "asc" } }) : null,
   ]);
-  const saldo = movimentos.reduce((s, m) => m.tipo === "SAIDA" ? s.minus(m.quantidade) : s.plus(m.quantidade), new Prisma.Decimal(0));
+  const saldosPorSitio = new Map<number, Prisma.Decimal>();
+  const legado = sitios && movimentos.some(m => m.propriedadeId == null) ? await propriedadePrincipalId() : null;
+  const saldo = movimentos.reduce((s, m) => {
+    const quantidade = m.tipo === "SAIDA" ? m.quantidade.negated() : m.quantidade;
+    const id = m.propriedadeId ?? legado;
+    if (sitios && id != null) saldosPorSitio.set(id, (saldosPorSitio.get(id) ?? new Prisma.Decimal(0)).plus(quantidade));
+    return s.plus(quantidade);
+  }, new Prisma.Decimal(0));
+  const porSitio = sitios?.flatMap(({ id }) => {
+    const saldoDoSitio = saldosPorSitio.get(id);
+    return saldoDoSitio && !saldoDoSitio.isZero() ? [{ propriedadeId: id, saldo: saldoDoSitio.toNumber() }] : [];
+  });
   const conhecido = base != null && base.quantidade.eq(saldo);
   const custo = conhecido ? custoMedioDaBase(base) : null;
   const dto = produtoDTO(produto);
   return { ...dto, fornecedores: dto.fornecedores.map((f) => ({ ...f, id: financeiro ? f.id : null })), propriedadeId,
+    ...(porSitio ? { porSitio } : {}),
     saldo: saldo.toString(), custoMedio: custo?.toString() ?? null,
     valor: verValores ? (conhecido ? base.valor.toString() : saldo.isZero() ? "0" : null) : null,
     estadoValor: !verValores ? "OCULTO" : conhecido || saldo.isZero() ? "CONHECIDO" : "DESCONHECIDO",

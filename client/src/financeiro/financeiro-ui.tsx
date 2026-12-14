@@ -5,6 +5,7 @@ import "./tabela-movel.css";
 import { useTelaPequena } from "./useTelaPequena";
 import { PaginacaoTerrano, type PaginacaoTerranoProps } from "@/components/PaginacaoTerrano";
 import { getHoje, getHojeISO } from "../lib/hoje";
+import { navegarPara } from "../router";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button as ShadcnButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -374,7 +375,7 @@ function ListaMovelColunas<T>({ colunas, principal, itens, chaveDe, onAbrir, pod
     return <li key={chaveDe(item)} aria-label={rotuloLinha?.(item)} data-ancora={ancoraDe?.(item)} data-com-inicio={inicio.length > 0 || undefined} className={`fin-lista-movel-item ${classeLinha?.(item) ?? ""}`}>
       {inicio.length > 0 && <div className="fin-lista-movel-inicio">{inicio.map(({ c, conteudo }) => <div key={c.chave}>{conteudo}</div>)}</div>}
       <div className="fin-lista-movel-corpo" data-abre={abre || undefined} data-com-icone={comIcone || undefined}
-        {...(abre ? { onClick: () => onAbrir!(item), tabIndex: 0, onKeyDown: (e: React.KeyboardEvent) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onAbrir!(item); } } } : {})}>
+        {...(abre ? { onClick: (e: React.MouseEvent) => { if (!cliqueDeControle(e)) onAbrir!(item); }, tabIndex: 0, onKeyDown: (e: React.KeyboardEvent) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onAbrir!(item); } } } : editavel ? {} : { "data-abre-principal": true, onClick: (e: React.MouseEvent) => abrirPeloPrincipal(e, ".fin-lista-movel-titulo") })}>
         <div className="fin-lista-movel-titulo fin-lista-movel-titulo-livre"><ComIconeItem item={item} iconeDe={iconeDe}>{selos.length > 0 ? <div className="fin-lista-movel-titulo-linha"><div className="min-w-0">{principal.celula(item)}</div>{selos.map(({ c, conteudo }) => <span key={c.chave} className="fin-lista-movel-selo">{conteudo}</span>)}</div> : principal.celula(item)}</ComIconeItem></div>
         {comValor ? <div className="fin-lista-movel-valor">{conteudoValor}</div> : blocoBotoes}
         {linhaResumo.length > 0 && <p className="fin-lista-movel-resumo">{linhaResumo.map(({ c, conteudo }, i) => <Fragment key={c.chave}>{i > 0 && <span aria-hidden="true"> · </span>}<span>{conteudo}</span></Fragment>)}</p>}
@@ -403,9 +404,32 @@ function ComIconeItem<T>({ item, icone, iconeDe, children }: { item: T; icone?: 
   if (!Icone) return <>{children}</>;
   return <div className="tabela-item-com-icone"><span className="tabela-item-icone" aria-hidden><Icone size={18} aria-hidden /></span><div className="min-w-0">{children}</div></div>;
 }
+/** Clique que nasceu num controle dentro da linha (link, botão, campo) é dele,
+ *  não da linha; selecionar texto ou clicar num portal (menu, diálogo) também
+ *  não abre o item. */
+function cliqueDeControle(e: React.MouseEvent): boolean {
+  if (window.getSelection?.()?.toString()) return true;
+  // Menus e diálogos em portal propagam o clique pela árvore do React até a linha.
+  if (!(e.currentTarget as Element).contains(e.target as Node)) return true;
+  const alvo = (e.target as Element).closest?.("a, button, input, select, textarea, label, summary, [role='button'], [role='checkbox'], [role='link'], [role='menuitem']");
+  return !!alvo && alvo !== e.currentTarget && (e.currentTarget as Element).contains(alvo);
+}
+
+/** Linha sem `onAbrir`: o clique em qualquer ponto dela faz o mesmo que o link
+ *  (ou botão) da coluna principal, para o item inteiro ser clicável em todas as
+ *  tabelas. Ctrl/⌘ num link abre em outra aba, como no próprio link. */
+const CONTROLE_PRINCIPAL = ":is(a[href], button:not(:disabled))";
+function abrirPeloPrincipal(e: React.MouseEvent, seletorPrincipal: string) {
+  if (cliqueDeControle(e)) return;
+  const alvo = (e.currentTarget as Element).querySelector<HTMLElement>(`${seletorPrincipal} ${CONTROLE_PRINCIPAL}`);
+  if (!alvo) return;
+  if (alvo instanceof HTMLAnchorElement && (e.metaKey || e.ctrlKey)) { window.open(alvo.href, "_blank", "noopener"); return; }
+  alvo.click();
+}
+
 const alinhaCelula = (alinhamento?: "esquerda" | "centro" | "direita") => alinhamento === "direita" ? "text-right" : alinhamento === "centro" ? "text-center" : "text-left";
 
-export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir, podeAbrir, classeLinha, rotulo, ancoraDe, rotuloLinha, barraRolagemSuperior = false, compacta = false, filtrosColunas, rodape, ordenacao, icone, iconeDe, movel, grupos, detalhe, editavel = false, vazio, documento = false, titulo }: {
+export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir: onAbrirItem, podeAbrir: podeAbrirItem, destinoDe, classeLinha, rotulo, ancoraDe, rotuloLinha, barraRolagemSuperior = false, compacta = false, filtrosColunas, rodape, ordenacao, icone, iconeDe, movel, grupos, detalhe, editavel = false, vazio, documento = false, titulo }: {
   /** Linha compacta no celular. Sem ela, a linha é montada das colunas;
    *  `false` mantém a tabela com rolagem lateral. */
   movel?: LinhaMovel<T> | false;
@@ -432,6 +456,8 @@ export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir, podeAbri
   colunas: ColunaTabela<T>[];
   itens: T[];
   chaveDe: (item: T) => React.Key;
+  /** Endereço da tela do item: a linha inteira abre essa tela (Ctrl/⌘ abre em outra aba). */
+  destinoDe?: (item: T) => string | null | undefined;
   onAbrir?: (item: T) => void;
   /** Quando só algumas linhas têm destino: as demais ficam sem clique nem foco. */
   podeAbrir?: (item: T) => boolean;
@@ -443,6 +469,14 @@ export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir, podeAbri
   /** Exibe uma barra horizontal acima da tabela em telas intermediárias. */
   barraRolagemSuperior?: boolean;
 }) {
+  const onAbrir = onAbrirItem ?? (destinoDe ? (item: T) => { const destino = destinoDe(item); if (destino) navegarPara(destino); } : undefined);
+  const podeAbrir = podeAbrirItem ?? (destinoDe ? (item: T) => !!destinoDe(item) : undefined);
+  const abrirPorClique = (e: React.MouseEvent, item: T) => {
+    if (cliqueDeControle(e)) return;
+    const destino = destinoDe?.(item);
+    if (destino && (e.metaKey || e.ctrlKey)) { window.open(destino, "_blank", "noopener"); return; }
+    onAbrir!(item);
+  };
   const larguraMinima = colunas.reduce((soma, coluna) => soma + (coluna.larguraMinima ?? 120), 0);
   const principal = colunas.find((coluna) => coluna.principal) ?? colunas[0];
   const flexivel = colunas.find((coluna) => coluna.larguraFlexivel);
@@ -510,7 +544,7 @@ export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir, podeAbri
       aria-label={rotuloLinha?.(item)} data-ancora={ancoraDe?.(item)} data-detalhe-aberto={aberto || undefined}
       /* linha acionável pelo teclado sem sobrescrever o role="row" — trocar
          por role="button" quebraria a semântica de tabela para leitores de tela */
-      {...(abre ? { onClick: () => onAbrir!(item), tabIndex: 0, onKeyDown: (e: React.KeyboardEvent) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onAbrir!(item); } } } : {})}
+      {...(abre ? { onClick: (e: React.MouseEvent) => abrirPorClique(e, item), tabIndex: 0, onKeyDown: (e: React.KeyboardEvent) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onAbrir!(item); } } } : documento || editavel ? {} : { "data-abre-principal": true, onClick: (e: React.MouseEvent) => abrirPeloPrincipal(e, ":scope > [data-fin-principal]") })}
       className={`${abre ? "cursor-pointer hover:bg-muted" : ""} ${classeLinha?.(item) ?? ""}`}
     >{colunas.map((coluna) => <TableCell key={coluna.chave} data-fin-coluna={coluna.chave} data-fin-principal={coluna === principal || undefined} data-fin-acoes={coluna.acoes || undefined} className={`whitespace-normal ${densa ? "px-3 py-2" : "p-4"} align-middle ${alinhaCelula(coluna.alinhamento ?? (coluna.acoes ? "direita" : undefined))}`}>{coluna === principal ? celulaPrincipal(item, coluna) : coluna.celula(item)}</TableCell>)}</TableRow>
     {aberto && <TableRow className="fin-detalhe-painel-linha"><TableCell id={idDetalhe(rotulo, chaveDe(item))} colSpan={colunas.length} className="fin-detalhe-painel whitespace-normal">{painel}</TableCell></TableRow>}

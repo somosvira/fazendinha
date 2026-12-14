@@ -22,7 +22,7 @@ export function ControlesDocumentaisAnimal({ animalId, propriedadeId, recarregar
   return <SecaoGeralAnimal id="controles-documentais-animal" titulo="Controles históricos" icon={FileText} className="producao-documentos">
     <div className="producao-barra"><strong>Controles documentais</strong><PeriodoProducao periodo={periodo} onChange={setPeriodo} rotulo="Período dos controles históricos"/></div>
     {propriedadeId == null ? <p>Selecione o sítio autorizado para consultar os controles históricos.</p> : <><ErrorBox erro={erro}/>{erro && <Button variant="outline" onClick={tentarNovamente}>Tentar novamente</Button>}{carregando && <p role="status">Consultando controles históricos…</p>}
-    {!erro && !carregando && (itens.length ? <><TabelaFinanceira compacta rotulo="Controles documentais" itens={itens.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina)} chaveDe={i => i.id} colunas={[
+    {!erro && !carregando && (itens.length ? <><TabelaFinanceira compacta rotulo="Controles documentais" itens={itens.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina)} chaveDe={i => i.id} onAbrir={setDetalhe} colunas={[
       { chave: "data", titulo: "Data", principal: true, celula: i => <>{dataSanitaria(i.inicio)}{i.fim !== i.inicio && <> a {dataSanitaria(i.fim)}</>}</> },
       { chave: "total", titulo: "Total declarado", alinhamento: "direita", celula: i => `${quantidade(i.total)} ${i.unidade === "KG" ? "kg" : "L"}` },
       { chave: "origem", titulo: "Origem", resumo: true, celula: i => i.origem.banco ?? "Não informada" },

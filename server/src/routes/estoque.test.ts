@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("../services/estoque/configuracao.js", async original => ({
   ...await original<typeof import("../services/estoque/configuracao.js")>(),
+  modoEstoque: vi.fn().mockResolvedValue("POR_SITIO"),
   obterConfiguracaoEstoque: mocks.obterConfiguracaoEstoque,
   alterarConfiguracaoEstoque: mocks.alterarConfiguracaoEstoque,
 }));

@@ -82,7 +82,7 @@ export function PesoEGanho({ animal, periodo, onPeriodoChange, podeLancar, onEdi
     </>}
     </CardFicha>
       <CardFicha icon={Weight} titulo="Últimas pesagens">
-      {historicoPesagens.length ? <div className="ficha-pesagens-rolagem" role="region" aria-label="Últimas pesagens" tabIndex={0}><TabelaFinanceira compacta rotulo="Últimas pesagens do animal" rotuloLinha={({ pesagem }) => `Pesagem de ${formatarDataBR(pesagem.data)}`} itens={historicoPesagens.slice((paginaAtual-1)*5,paginaAtual*5).map((pesagem, indice) => ({ pesagem, indice }))} chaveDe={({ pesagem }) => pesagem.id} colunas={[
+      {historicoPesagens.length ? <div className="ficha-pesagens-rolagem" role="region" aria-label="Últimas pesagens" tabIndex={0}><TabelaFinanceira compacta rotulo="Últimas pesagens do animal" rotuloLinha={({ pesagem }) => `Pesagem de ${formatarDataBR(pesagem.data)}`} itens={historicoPesagens.slice((paginaAtual-1)*5,paginaAtual*5).map((pesagem, indice) => ({ pesagem, indice }))} chaveDe={({ pesagem }) => pesagem.id} onAbrir={({ pesagem }) => setPesagemAberta(pesagem)} colunas={[
     { chave: "data", titulo: "Data", principal: true, celula: ({ pesagem }) => <><time dateTime={pesagem.data.slice(0, 10)}>{formatarDataBR(pesagem.data)}</time></> },
     { chave: "peso", titulo: "Peso", alinhamento: "direita", celula: ({ pesagem }) => <><strong className="whitespace-nowrap">{pesagem.pesoKg.toLocaleString("pt-BR")} kg</strong></> },
     { chave: "tipo", titulo: "Tipo", larguraMinima: 180, celula: ({ pesagem }) => <><span>{ROTULO_TIPO_PESAGEM[pesagem.tipo] ?? pesagem.tipo}</span>
