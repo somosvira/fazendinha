@@ -1493,6 +1493,7 @@ describe("tipo Ajuste de estoque", () => {
     const { fetchMock, onSalvo } = abrir({ saldos: [[saco]] });
     await escolherProduto();
     expect(screen.getByLabelText("Saldo atual").textContent).toBe("1 saco + 125 g");
+    expect(screen.getByLabelText("Registrar contagem em").textContent).toContain("sacos");
     await alterarControle(screen.getByLabelText("Quantidade contada"), { target: { value: "2" } });
     expect(screen.getByRole("status", { name: "Diferença do ajuste" }).textContent).toContain("+1,875 kg");
     await alterarControle(screen.getByLabelText("Justificativa do ajuste"), { target: { value: "Contagem de sacos" } });
