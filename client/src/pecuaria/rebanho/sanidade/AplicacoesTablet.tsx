@@ -5,10 +5,12 @@ import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { rotuloUnidade, type UnidadeMedida } from "@/lib/unidades";
 import { useEffect, useRef, useState } from "react";
 import { publicarManifestoTablet } from "../../../lib/modoApp";
-import { Info, MapPin, Pencil, Pill, Plus, Stethoscope, X } from "lucide-react";
+import { ArrowLeft, Info, MapPin, Pencil, Pill, Plus, Star, Stethoscope, Trash2, X } from "lucide-react";
 import { SubTabs } from "@/components/SubTabs";
 import { lerSitioTablet, MemorizarSitioTablet } from "./SitioTablet";
 import { EmptyState } from "@/components/EmptyState";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { SelectBuscavel, type ConsultaBuscavel } from "@/components/SelectBuscavel";
 import { DatePicker } from "@/components/DatePicker";
 import { AjustesTouchTablet } from "./AjustesTouchTablet";
 import { CampoNumericoTablet, numeroDigitadoTablet } from "./CampoNumericoTablet";
@@ -27,15 +29,17 @@ type Animal = { id: string; brinco: string; nome: string | null };
 type Produto = { id: string; nome: string; unidade: UnidadeMedida; rastrearPartidas: boolean; produtoEstoqueId?: string | null };
 type Item = { produtoId: string; quantidade: number; nome: string; unidade?: UnidadeMedida };
 type QuantidadesTemplate = Record<string, { quantidade: number; unidade: UnidadeMedida }>;
+type OpcaoTratamento = { id: string; doencaId: string; nome: string; ordem: number; destaque: boolean; produtoIds: string[]; quantidades?: QuantidadesTemplate };
 type Opcoes = {
   catalogo: Produto[];
   doencas: { id: string; nome: string }[];
-  templates: { doencaId: string; produtoIds: string[]; quantidades?: QuantidadesTemplate }[];
+  templates: OpcaoTratamento[];
   partidas: { id: string; produtoId: string; codigo: string; validade: string | null }[];
 };
 type Envio = {
   id: string; animais: Animal[]; itens: Item[]; autorNome: string; aplicadaEm: string; enviadoEm: string;
   revisadoEm: string | null; revisorNome: string | null; devolucao: string | null;
+  doencaId?: string | null; doencaNome?: string | null; observacao?: string | null;
 };
 type DadosMedicamento = {
  nome: string; unidade: UnidadeMedida; apresentacao: string | null; fabricante: string | null; classificacao: string | null;
@@ -53,6 +57,25 @@ const dataHora = (v: string) => new Date(v).toLocaleString("pt-BR", { timeZone: 
 const msg = (e: unknown) => e instanceof Error ? e.message : "Não foi possível concluir a operação.";
 const postar = <T,>(rota: string, dados: unknown, sitio: number) => reqSanidade<T>(rota, { method: "POST", body: JSON.stringify(dados) }, sitio);
 const entrada = "tablet-aplicacao-input";
+const formatarDose = (q?: { quantidade: number; unidade: UnidadeMedida }) => q ? `${q.quantidade.toLocaleString("pt-BR", { maximumFractionDigits: 3 })} ${rotuloUnidade(q.unidade)}` : undefined;
+const ordenarOpcoes = (lista: OpcaoTratamento[]) => [...lista].sort((a, b) => Number(b.destaque) - Number(a.destaque) || a.ordem - b.ordem || a.nome.localeCompare(b.nome, "pt-BR"));
+const semAcento = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+/** Busca local (sem servidor) para o SelectBuscavel: filtra por nome, sem diferenciar acento ou maiúscula. */
+const buscarNaLista = <T extends { id: string; nome: string }>(lista: T[]) => async ({ busca, selecionadoId }: ConsultaBuscavel) => {
+  const termo = semAcento(busca.trim());
+  const itens = lista.filter(o => o.id === selecionadoId || !termo || semAcento(o.nome).includes(termo));
+  return { itens, total: itens.length };
+};
+const contarOpcoes = (n: number) => n === 1 ? "1 opção" : `${n} opções`;
+
+function ItensOpcao({ opcao, catalogo }: { opcao: OpcaoTratamento; catalogo: Produto[] }) {
+  return <span className="tablet-opcao-itens">{opcao.produtoIds.map(id => {
+    const produto = catalogo.find(p => p.id === id);
+    if (!produto) return null;
+    const dose = formatarDose(opcao.quantidades?.[id]);
+    return <span key={id} className="tablet-opcao-item"><Pill size={15} aria-hidden /><span>{produto.nome}</span>{dose && <strong>{dose}</strong>}</span>;
+  })}</span>;
+}
 
 export function AplicacoesTablet({ sitio: sitioGlobal, caminho }: { sitio: number | null; caminho: string }) {
   // Permite instalar esta página como app próprio do tablet.
@@ -123,8 +146,11 @@ function Registro({ sitio, autor, nomeSitio }: { sitio: number; autor: string; n
   const [animais, setAnimais] = useState<Animal[]>([]);
   const [itens, setItens] = useState<Record<string, string>>({});
   const [medicamentoAberto, setMedicamentoAberto] = useState<Produto | null>(null);
-  const [template, setTemplate] = useState<{ nome: string; produtos: Produto[]; quantidades: QuantidadesTemplate } | null>(null);
   const [escolhendoDoenca, setEscolhendoDoenca] = useState(false);
+  const [doencaAberta, setDoencaAberta] = useState<string | null>(null);
+  const [outros, setOutros] = useState(false);
+  const [doencaId, setDoencaId] = useState("");
+  const [observacao, setObservacao] = useState("");
   const gatilhoDoenca = useRef<HTMLButtonElement>(null);
   const [aplicadaEm, setAplicadaEm] = useState(horarioLocal);
   const [chave, setChave] = useState(() => crypto.randomUUID());
@@ -163,17 +189,30 @@ function Registro({ sitio, autor, nomeSitio }: { sitio: number; autor: string; n
       return novos;
     });
   }
+  const opcoesDe = (doencaId: string) => ordenarOpcoes((opcoes?.templates ?? []).filter(t => t.doencaId === doencaId && t.produtoIds.some(id => catalogo.some(p => p.id === id))));
+  const doencasComOpcoes = (opcoes?.doencas ?? []).filter(d => opcoesDe(d.id).length);
+  function fecharDoencas() { setEscolhendoDoenca(false); setDoencaAberta(null); }
+  function aplicarOpcao(opcao: OpcaoTratamento) {
+    adicionar(opcao.produtoIds.filter(id => catalogo.some(p => p.id === id)), opcao.quantidades);
+    setDoencaId(opcao.doencaId);
+    fecharDoencas();
+  }
+  function escolherDoenca(doencaId: string) {
+    const lista = opcoesDe(doencaId);
+    if (lista.length === 1) aplicarOpcao(lista[0]); else setDoencaAberta(doencaId);
+  }
   async function enviar(evento: React.FormEvent) {
     evento.preventDefault();
     if (ocupado) return;
     setOcupado(true); setErro("");
     try {
       await postar("/tablet/envios", { id: chave, corrigeId: corrigindo?.id, propriedadeId: sitio, aplicadaEm: corrigindo?.aplicadaEm ?? aplicadaEm + ":00-03:00",
-        animalIds: animais.map(a => a.id), itens: selecionados.map(({ produtoId, quantidade }) => ({ produtoId, quantidade })) }, sitio);
+        animalIds: animais.map(a => a.id), itens: selecionados.map(({ produtoId, quantidade }) => ({ produtoId, quantidade })),
+        doencaId: doencaId || undefined, observacao: observacao.trim() || undefined }, sitio);
       toast.success("Envio recebido", `A ordenha foi sinalizada para ${animais.length} ${animais.length === 1 ? "vaca" : "vacas"}.`);
       if (corrigindo) setDevolvidos(atual => atual.filter(e => e.id !== corrigindo.id));
       setCorrigindo(undefined);
-      setAnimais([]); setItens({}); limparBusca(); setEtapa(0); setChave(crypto.randomUUID()); setAplicadaEm(horarioLocal());
+      setAnimais([]); setItens({}); setDoencaId(""); setObservacao(""); limparBusca(); setEtapa(0); setChave(crypto.randomUUID()); setAplicadaEm(horarioLocal());
     } catch (e) { setErro(msg(e)); } finally { setOcupado(false); }
   }
 
@@ -186,7 +225,7 @@ function Registro({ sitio, autor, nomeSitio }: { sitio: number; autor: string; n
       <h3>Devolvidos para correção</h3>
       {devolvidos.map(envio => <div className="tablet-linha tablet-item" key={envio.id}><span>{envio.animais.map(nomeAnimal).join(" / ")} · {envio.devolucao}</span>
         <Button variant="outline" disabled={!!animais.length || Object.keys(itens).length > 0} onClick={() => {
-          setCorrigindo(envio); setChave(crypto.randomUUID()); setAnimais(envio.animais);
+          setCorrigindo(envio); setChave(crypto.randomUUID()); setAnimais(envio.animais); setDoencaId(envio.doencaId ?? ""); setObservacao(envio.observacao ?? "");
           setItens(Object.fromEntries(envio.itens.map(i => [catalogo.find(p => p.id === i.produtoId || p.produtoEstoqueId === i.produtoId)?.id ?? i.produtoId, String(i.quantidade)]))); setEtapa(1);
         }}>Corrigir</Button></div>)}
     </section>}
@@ -238,7 +277,11 @@ function Registro({ sitio, autor, nomeSitio }: { sitio: number; autor: string; n
             <SeletorMedicamentos produtos={catalogo} selecionados={itens} alterar={(id, marcado) => setItens(atual => marcado
               ? { ...atual, [id]: atual[id] ?? "" }
               : Object.fromEntries(Object.entries(atual).filter(([produtoId]) => produtoId !== id)))} />
-            <div className="tablet-acoes"><Button variant="outline" type="button" onClick={() => { if (corrigindo) { setCorrigindo(undefined); setAnimais([]); setItens({}); } setEtapa(0); }}>{corrigindo ? "Cancelar correção" : "Voltar"}</Button><Button type="submit" disabled={!selecionados.length}>Revisar aplicações</Button></div>
+            <fieldset className="tablet-observacao"><legend>Observação <span>opcional</span></legend>
+              <SelectBuscavel rotulo="Doença" valor={doencaId} placeholder="Não informada" onChange={id => setDoencaId(id)} buscar={buscarNaLista(opcoes.doencas)} contentClassName="z-[1200]" />
+              <label>O que a vaca está tendo<textarea className={entrada} rows={3} maxLength={500} value={observacao} placeholder="Ex.: grumo no teto traseiro, febre desde ontem" onChange={e => setObservacao(e.target.value)} /></label>
+            </fieldset>
+            <div className="tablet-acoes"><Button variant="outline" type="button" onClick={() => { if (corrigindo) { setCorrigindo(undefined); setAnimais([]); setItens({}); setDoencaId(""); setObservacao(""); } setEtapa(0); }}>{corrigindo ? "Cancelar correção" : "Voltar"}</Button><Button type="submit" disabled={!selecionados.length}>Revisar aplicações</Button></div>
           </form>}
       </>}
       {etapa === 2 && <form className="tablet-pilha" onSubmit={enviar}>
@@ -255,6 +298,11 @@ function Registro({ sitio, autor, nomeSitio }: { sitio: number; autor: string; n
             return <li key={i.produtoId}><span className="tablet-medicamento-icone" aria-hidden><Pill size={20} /></span><strong>{i.nome}</strong>
               <span className="tablet-revisao-qtd"><b>{qtd(i.quantidade)} {unidade}</b>{animais.length > 1 && <small>{qtd(i.quantidade * animais.length)} {unidade} no total</small>}</span></li>; })}</ul>
         </section>
+        {(doencaId || observacao.trim()) && <section className="tablet-revisao-bloco" aria-labelledby="tablet-revisao-observacao">
+          <div className="tablet-revisao-titulo"><h3 id="tablet-revisao-observacao">Observação</h3>
+            <Button type="button" variant="ghost" disabled={ocupado} onClick={() => setEtapa(1)}><Pencil size={16} aria-hidden />Alterar</Button></div>
+          <p className="tablet-revisao-observacao">{doencaId && <strong>{opcoes?.doencas.find(d => d.id === doencaId)?.nome ?? corrigindo?.doencaNome}</strong>}{observacao.trim() && <span>{observacao.trim()}</span>}</p>
+        </section>}
         {corrigindo ? <p className="tablet-revisao-bloco">Aplicado em {dataHora(corrigindo.aplicadaEm)}</p> : <div className="tablet-revisao-bloco"><fieldset className="tablet-datahora tablet-datahora-revisao">
           <legend><span className="tablet-datahora-titulo">Data e hora da aplicação<Button type="button" variant="ghost" onClick={() => setAplicadaEm(horarioLocal())}>Agora</Button></span></legend>
           <label onFocusCapture={e => { if (e.target instanceof HTMLInputElement) e.target.select(); }} onKeyDown={e => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) { e.preventDefault(); if (e.target.reportValidity()) e.currentTarget.parentElement?.querySelector<HTMLInputElement>('input[aria-label="Hora da aplicação"]')?.focus(); } }}>Data<DatePicker aria-label="Data da aplicação" popoverClassName="tablet-calendario" required max={horarioLocal().slice(0, 10)} value={aplicadaEm.split("T")[0]}
@@ -267,17 +315,32 @@ function Registro({ sitio, autor, nomeSitio }: { sitio: number; autor: string; n
       </form>}
     </section>
     <InformacoesMedicamento produto={medicamentoAberto} sitio={sitio} fechar={() => setMedicamentoAberto(null)} />
-    <Dialog open={escolhendoDoenca} onOpenChange={setEscolhendoDoenca}>
-      <DialogContent className="tablet-dialogo" aria-describedby={undefined}><DialogTitle>Selecionar doença</DialogTitle>
-        {erroOpcoes ? <div role="alert">{erroOpcoes} <Button type="button" variant="outline" onClick={repetir}>Tentar novamente</Button></div> : <><div className="tablet-pilha">{opcoes?.templates.filter(t => t.produtoIds.length).map(t => {
-          const nome = opcoes.doencas.find(d => d.id === t.doencaId)?.nome;
-          if (!nome) return null;
-          return <Button type="button" key={t.doencaId} variant="outline" onClick={() => { setEscolhendoDoenca(false); setTemplate({ nome, produtos: catalogo.filter(p => t.produtoIds.includes(p.id)), quantidades: t.quantidades ?? {} }); }}>{nome} ({t.produtoIds.length})</Button>;
-        })}</div>
-        {!opcoes?.templates.some(t => t.produtoIds.length && opcoes.doencas.some(d => d.id === t.doencaId)) && <EmptyState compacto icon={Stethoscope} titulo="Nenhum template cadastrado" descricao="Este sítio ainda não possui templates por doença. Você pode escolher os medicamentos diretamente na lista." />}</>}
+    <Dialog open={escolhendoDoenca} onOpenChange={aberto => { if (aberto) setEscolhendoDoenca(true); else fecharDoencas(); }}>
+      <DialogContent className="tablet-dialogo tablet-dialogo-doencas" aria-describedby={undefined}>
+        {erroOpcoes ? <><DialogTitle>Selecionar doença</DialogTitle><div role="alert">{erroOpcoes} <Button type="button" variant="outline" onClick={repetir}>Tentar novamente</Button></div></>
+        : doencaAberta ? <>
+          <div className="tablet-dialogo-voltar"><Button type="button" variant="ghost" onClick={() => setDoencaAberta(null)}><ArrowLeft size={18} aria-hidden />Doenças</Button></div>
+          <DialogTitle>{opcoes?.doencas.find(d => d.id === doencaAberta)?.nome}</DialogTitle>
+          <ul className="tablet-opcoes-tratamento" aria-label="Opções de tratamento">
+            {opcoesDe(doencaAberta).map(t => <li key={t.id}><Button type="button" variant="outline" className="tablet-opcao-tratamento" data-destaque={t.destaque || undefined} onClick={() => aplicarOpcao(t)}>
+              <span className="tablet-opcao-topo"><strong>{t.nome}</strong>{t.destaque && <span className="tablet-opcao-selo"><Star size={13} aria-hidden />Opção do mês</span>}</span>
+              <ItensOpcao opcao={t} catalogo={catalogo} />
+            </Button></li>)}
+            <li><Button type="button" variant="outline" className="tablet-opcao-tratamento tablet-opcao-outros" onClick={() => { setDoencaId(doencaAberta); fecharDoencas(); setOutros(true); }}>
+              <span className="tablet-opcao-topo"><strong>Outros medicamentos</strong></span><span className="tablet-opcao-dica">Escolher os medicamentos na lista</span>
+            </Button></li>
+          </ul>
+        </> : <>
+          <DialogTitle>Selecionar doença</DialogTitle>
+          {doencasComOpcoes.length ? <ul className="tablet-doencas" aria-label="Doenças com tratamento cadastrado">{doencasComOpcoes.map(d => <li key={d.id}><Button type="button" variant="outline" className="tablet-doenca" onClick={() => escolherDoenca(d.id)}>
+            <strong>{d.nome}</strong><span>{contarOpcoes(opcoesDe(d.id).length)}</span>
+          </Button></li>)}</ul>
+          : <EmptyState compacto icon={Stethoscope} titulo="Nenhum tratamento cadastrado" descricao="Este sítio ainda não tem opções de tratamento por doença. Você pode escolher os medicamentos diretamente na lista." />}
+        </>}
       </DialogContent>
     </Dialog>
-    {template && <SeletorProdutosMultiplos abertoInicial retornoFoco={gatilhoDoenca} detalheOpcao={p => { const q = template.quantidades[p.id]; return q ? `${q.quantidade} ${rotuloUnidade(q.unidade)}` : undefined; }} rotulo={template.nome} opcoes={template.produtos} valor={template.produtos.map(p => p.id)} corresponde={(nome, termo) => criarFiltroMedicamentos(termo)(nome)} onChange={ids => { if (ids.length) adicionar(ids, template.quantidades); }} onFechar={() => setTemplate(null)} />}
+    {outros && <SeletorProdutosMultiplos abertoInicial retornoFoco={gatilhoDoenca} rotulo="Outros medicamentos" opcoes={catalogo} valor={Object.keys(itens)} corresponde={(nome, termo) => criarFiltroMedicamentos(termo)(nome)}
+      onChange={ids => setItens(atual => Object.fromEntries([...Object.entries(atual).filter(([id]) => ids.includes(id)), ...ids.filter(id => !(id in atual)).map(id => [id, ""])]))} onFechar={() => setOutros(false)} />}
 
   </>;
 }
@@ -382,6 +445,7 @@ function Aprovacao({ sitio, nomeSitio }: { sitio: number; nomeSitio: string }) {
         <DialogDescription>{aberto?.animais.map(nomeAnimal).join(" / ")}</DialogDescription>
         {aberto && <>
           <p>Aplicado em {dataHora(aberto.aplicadaEm)}<br />Enviado por {aberto.autorNome} em {dataHora(aberto.enviadoEm)}</p>
+          {(aberto.doencaNome || aberto.observacao) && <p className="tablet-revisao-observacao" aria-label="Observação do envio">{aberto.doencaNome && <strong>{aberto.doencaNome}</strong>}{aberto.observacao && <span>{aberto.observacao}</span>}</p>}
           <ListaItens itens={aberto.itens} />
           {aberto.revisadoEm ? <p>{aberto.devolucao ? "Devolvido" : "Aprovado"} por {aberto.revisorNome} em {dataHora(aberto.revisadoEm)}{aberto.devolucao && <><br />Motivo: {aberto.devolucao}</>}</p> :
             <form onSubmit={decidir} className="tablet-pilha">
@@ -423,38 +487,72 @@ function Aprovacao({ sitio, nomeSitio }: { sitio: number; nomeSitio: string }) {
   </>;
 }
 
+type RascunhoOpcao = { id?: string; nome: string; destaque: boolean; ids: string[]; quantidades: Record<string, string> };
+
 function Templates({ sitio, nomeSitio }: { sitio: number; nomeSitio: string }) {
   const { opcoes, setOpcoes, erro, repetir } = useOpcoes(sitio);
   const [doenca, setDoenca] = useState("");
-  const [ids, setIds] = useState<string[]>([]);
-  const [quantidades, setQuantidades] = useState<Record<string, string>>({});
+  const [rascunho, setRascunho] = useState<RascunhoOpcao | null>(null);
+  const [excluindo, setExcluindo] = useState<OpcaoTratamento | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const toast = useToast();
   const [erroGravacao, setErroGravacao] = useState("");
+  const catalogo = opcoes?.catalogo ?? [];
+  const lista = ordenarOpcoes((opcoes?.templates ?? []).filter(t => t.doencaId === doenca));
+  const contagem = (id: string) => (opcoes?.templates ?? []).filter(t => t.doencaId === id).length;
+  const editar = (t?: OpcaoTratamento) => { setErroGravacao(""); setRascunho(t
+    ? { id: t.id, nome: t.nome, destaque: t.destaque, ids: t.produtoIds, quantidades: Object.fromEntries(Object.entries(t.quantidades ?? {}).map(([id, q]) => [id, String(q.quantidade).replace(".", ",")])) }
+    : { nome: "", destaque: false, ids: [], quantidades: {} }); };
   async function salvar(e: React.FormEvent) {
-    e.preventDefault(); setOcupado(true); setErroGravacao("");
+    e.preventDefault();
+    if (!rascunho) return;
+    setOcupado(true); setErroGravacao("");
     try {
-      const template = await postar<Opcoes["templates"][number]>("/tablet/templates", { propriedadeId: sitio, doencaId: doenca, produtoIds: ids, quantidades: Object.fromEntries(ids.filter(id => quantidades[id]?.trim()).map(id => [id, { quantidade: numeroDigitadoTablet(quantidades[id]), unidade: opcoes!.catalogo.find(p => p.id === id)!.unidade }])) }, sitio);
-      setOpcoes(atual => atual && ({ ...atual, templates: [...atual.templates.filter(t => t.doencaId !== doenca), template] }));
-      toast.success(ids.length ? "Template salvo" : "Template removido");
+      const salvo = await postar<OpcaoTratamento>("/tablet/templates", { id: rascunho.id, propriedadeId: sitio, doencaId: doenca, nome: rascunho.nome, destaque: rascunho.destaque, produtoIds: rascunho.ids,
+        quantidades: Object.fromEntries(rascunho.ids.filter(id => rascunho.quantidades[id]?.trim()).map(id => [id, { quantidade: numeroDigitadoTablet(rascunho.quantidades[id]), unidade: catalogo.find(p => p.id === id)!.unidade }])) }, sitio);
+      setOpcoes(atual => atual && ({ ...atual, templates: ordenarOpcoes([...atual.templates.filter(t => t.id !== salvo.id).map(t => salvo.destaque && t.doencaId === salvo.doencaId ? { ...t, destaque: false } : t), salvo]) }));
+      setRascunho(null);
+      toast.success(rascunho.id ? "Opção atualizada" : "Opção criada");
     } catch (e) { setErroGravacao(msg(e)); } finally { setOcupado(false); }
   }
+  async function excluir() {
+    if (!excluindo) return;
+    setOcupado(true); setErroGravacao("");
+    try {
+      await reqSanidade(`/tablet/templates/${excluindo.id}?propriedadeId=${sitio}`, { method: "DELETE" }, sitio);
+      setOpcoes(atual => atual && ({ ...atual, templates: atual.templates.filter(t => t.id !== excluindo.id) }));
+      toast.success("Opção removida");
+      setExcluindo(null);
+    } catch (e) { setErroGravacao(msg(e)); setExcluindo(null); } finally { setOcupado(false); }
+  }
   return <><h1>Templates por doença</h1><p className="tablet-secundario">{nomeSitio}</p><section className="tablet-painel">
-    {erro ? <><p role="alert">{erro}</p><Button onClick={repetir}>Tentar novamente</Button></> : !opcoes ? <p role="status">Carregando templates…</p> :
-      <form onSubmit={salvar} className="tablet-pilha">
+    {erro ? <><p role="alert">{erro}</p><Button onClick={repetir}>Tentar novamente</Button></> : !opcoes ? <p role="status">Carregando templates…</p> : <>
+      <SelectBuscavel rotulo="Doença" valor={doenca} placeholder="Selecione a doença" limpavel={false} onChange={id => { setDoenca(id); setRascunho(null); setErroGravacao(""); }}
+        buscar={buscarNaLista(opcoes.doencas.map(d => ({ ...d, nome: contagem(d.id) ? `${d.nome} (${contarOpcoes(contagem(d.id))})` : d.nome })))} />
+      {doenca && !rascunho && <>
+        {lista.length ? <ul className="tablet-opcoes-tratamento" aria-label="Opções de tratamento">{lista.map(t => <li key={t.id} className="tablet-opcao-tratamento tablet-opcao-gerenciar" data-destaque={t.destaque || undefined}>
+          <span className="tablet-opcao-topo"><strong>{t.nome}</strong>{t.destaque && <span className="tablet-opcao-selo"><Star size={13} aria-hidden />Opção do mês</span>}</span>
+          <ItensOpcao opcao={t} catalogo={catalogo} />
+          <span className="tablet-opcao-acoes"><Button type="button" variant="ghost" onClick={() => editar(t)} aria-label={`Editar ${t.nome}`}><Pencil size={16} aria-hidden />Editar</Button>
+            <Button type="button" variant="ghost" onClick={() => setExcluindo(t)} aria-label={`Excluir ${t.nome}`}><Trash2 size={16} aria-hidden />Excluir</Button></span>
+        </li>)}</ul> : <p className="tablet-medicamentos-vazio"><Pill size={22} aria-hidden />Nenhuma opção para esta doença</p>}
+        <div><Button type="button" variant="outline" onClick={() => editar()}><Plus size={18} aria-hidden />Nova opção</Button></div>
+      </>}
+      {doenca && rascunho && <form onSubmit={salvar} className="tablet-pilha">
         <fieldset disabled={ocupado} className="tablet-pilha">
-          <label>Doença<select className={entrada} required value={doenca} onChange={e => {
-            setDoenca(e.target.value); setIds(opcoes.templates.find(t => t.doencaId === e.target.value)?.produtoIds ?? []); setQuantidades(Object.fromEntries(Object.entries(opcoes.templates.find(t => t.doencaId === e.target.value)?.quantidades ?? {}).map(([id, q]) => [id, String(q.quantidade).replace(".", ",")]))); setErroGravacao("");
-          }}><option value="">Selecione a doença</option>{opcoes.doencas.map(d => <option key={d.id} value={d.id}>{d.nome}</option>)}</select></label>
-          {doenca && <>
-            <SeletorProdutosMultiplos corresponde={(nome, termo) => criarFiltroMedicamentos(termo)(nome)} opcoes={opcoes.catalogo} valor={ids} onChange={setIds} />
-            {opcoes.catalogo.filter(p => ids.includes(p.id)).map(p => <div key={p.id} className="tablet-linha"><span>{p.nome}</span><label className="tablet-medicamento-quantidade">Qtd. ({rotuloUnidade(p.unidade)})<CampoNumericoTablet className={entrada} rotulo={`Quantidade padrão de ${p.nome}`} inteiro={["UN", "CX", "SC"].includes(p.unidade)} valor={quantidades[p.id] ?? ""} placeholder="—" onChange={valor => setQuantidades(atual => ({ ...atual, [p.id]: valor }))} /></label></div>)}
-            <Button type="submit">{ids.length ? "Salvar template" : "Remover template"}</Button>
-          </>}
+          <h2>{rascunho.id ? "Editar opção" : "Nova opção"}</h2>
+          <label>Nome da opção<input className={entrada} required maxLength={80} value={rascunho.nome} placeholder="Ex.: Mastijet Forte + Banamine" onChange={e => setRascunho({ ...rascunho, nome: e.target.value })} /></label>
+          <label className="tablet-check"><input type="checkbox" checked={rascunho.destaque} onChange={e => setRascunho({ ...rascunho, destaque: e.target.checked })} />Opção do mês (aparece primeiro e destacada)</label>
+          <SeletorProdutosMultiplos corresponde={(nome, termo) => criarFiltroMedicamentos(termo)(nome)} opcoes={catalogo} valor={rascunho.ids} onChange={ids => setRascunho({ ...rascunho, ids })} />
+          {catalogo.filter(p => rascunho.ids.includes(p.id)).map(p => <div key={p.id} className="tablet-linha"><span>{p.nome}</span><label className="tablet-medicamento-quantidade">Dose ({rotuloUnidade(p.unidade)})<CampoNumericoTablet className={entrada} rotulo={`Dose padrão de ${p.nome}`} inteiro={["UN", "CX", "SC"].includes(p.unidade)} valor={rascunho.quantidades[p.id] ?? ""} placeholder="—" onChange={valor => setRascunho({ ...rascunho, quantidades: { ...rascunho.quantidades, [p.id]: valor } })} /></label></div>)}
+          <div className="tablet-acoes"><Button type="button" variant="outline" onClick={() => { setRascunho(null); setErroGravacao(""); }}>Cancelar</Button><Button type="submit" disabled={!rascunho.ids.length || !rascunho.nome.trim()}>Salvar opção</Button></div>
         </fieldset>
       </form>}
+    </>}
     {erroGravacao && <p role="alert">{erroGravacao}</p>}
-  </section></>;
+  </section>
+  <ConfirmDialog open={!!excluindo} title="Excluir opção de tratamento?" message={excluindo ? `A opção “${excluindo.nome}” deixa de aparecer no tablet deste sítio.` : ""} confirmLabel="Excluir" tone="danger" processando={ocupado} onConfirm={excluir} onCancel={() => setExcluindo(null)} />
+  </>;
 }
 
 function InformacoesMedicamento({ produto, sitio, fechar }: { produto: Produto | null; sitio: number; fechar: () => void }) {

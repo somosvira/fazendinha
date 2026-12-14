@@ -21,10 +21,17 @@ export const envioSchema = z.object({
   id: uuid, corrigeId: uuid.optional(), propriedadeId: z.number().int().positive(), aplicadaEm: z.string().datetime({ offset: true }),
   animalIds: z.array(uuid).min(1).max(50).refine(ids => new Set(ids).size === ids.length, "Selecione animais distintos"),
   itens,
+  doencaId: uuid.optional(),
+  observacao: z.string().trim().max(500, "A observação pode ter até 500 caracteres").optional().transform(v => v || undefined),
 }).strict().refine(e => e.animalIds.length * e.itens.length <= 100, "Limite de 100 aplicações por envio");
 const quantidadeTemplateSchema = z.object({ quantidade: z.number().positive().max(999999999).multipleOf(0.001), unidade: z.nativeEnum(UnidadeMedida) }).strict();
 const quantidadesTemplateSchema = z.record(uuid, quantidadeTemplateSchema);
-export const templateSchema = z.object({ propriedadeId: z.number().int().positive(), doencaId: uuid, produtoIds: produtos, quantidades: quantidadesTemplateSchema.optional() }).strict().refine(t => Object.keys(t.quantidades ?? {}).every(id => t.produtoIds.includes(id)), "A quantidade deve pertencer a um medicamento selecionado");
+export const templateSchema = z.object({
+  id: uuid.optional(), propriedadeId: z.number().int().positive(), doencaId: uuid,
+  nome: z.string().trim().min(1, "Dê um nome à opção").max(80), destaque: z.boolean().default(false),
+  produtoIds: z.array(uuid).min(1, "Selecione ao menos um medicamento").max(20).refine(ids => new Set(ids).size === ids.length, "Selecione produtos distintos"), quantidades: quantidadesTemplateSchema.optional(),
+}).strict().refine(t => Object.keys(t.quantidades ?? {}).every(id => t.produtoIds.includes(id)), "A quantidade deve pertencer a um medicamento selecionado");
+const camposTemplate = { id: true, doencaId: true, nome: true, ordem: true, destaque: true, produtoIds: true, quantidades: true } as const;
 export const decisaoSchema = z.object({
   propriedadeId: z.number().int().positive(),
   motivo: z.string().trim().min(5).max(500).optional(),
@@ -54,7 +61,7 @@ export async function opcoesTablet(propriedadeId: number, revisao: boolean) {
     prisma.produto.findMany({ where: produtoSanitario, select: { id: true, nome: true, unidade: true, rastrearPartidas: true, produtoCatalogoId: true }, orderBy: { nome: "asc" } }),
     prisma.produtoCatalogo.findMany({ where: produtoSanitario, select: { id: true, nome: true, apresentacao: true, unidadeSugerida: true }, orderBy: { nome: "asc" } }),
     prisma.doenca.findMany({ where: { ativo: true }, select: { id: true, nome: true }, orderBy: { nome: "asc" } }),
-    prisma.templateAplicacoesTablet.findMany({ where: { propriedadeId }, select: { doencaId: true, produtoIds: true, quantidades: true } }),
+    prisma.templateAplicacoesTablet.findMany({ where: { propriedadeId }, select: camposTemplate, orderBy: [{ destaque: "desc" }, { ordem: "asc" }, { nome: "asc" }] }),
   ]);
   const partidas = revisao ? await prisma.partidaProduto.findMany({
     where: { produto: produtoSanitario, lotePrincipalId: null, alocacoes: { some: { movimentoEstoque: await filtroMovimentoEstoque(prisma, propriedadeId) } } },
@@ -76,7 +83,7 @@ export async function opcoesTablet(propriedadeId: number, revisao: boolean) {
 }
 
 export async function salvarTemplate(input: z.infer<typeof templateSchema>, autorId: number) {
-  const { propriedadeId, doencaId, produtoIds } = input;
+  const { id, propriedadeId, doencaId, nome, destaque, produtoIds } = input;
   return transacaoPecuaria(async tx => {
     await travarUsosProduto(tx, produtoIds);
     const doenca = await tx.doenca.findFirst({ where: { id: doencaId, ativo: true } });
@@ -86,26 +93,35 @@ export async function salvarTemplate(input: z.infer<typeof templateSchema>, auto
     ]);
     const total = new Set([...locais, ...referencias].map(p => p.id)).size;
     if (!doenca || total !== produtoIds.length) throw new RebanhoError("VALIDACAO", "Confira a doença e os produtos sanitários");
-    const antes = await tx.templateAplicacoesTablet.findUnique({ where: { propriedadeId_doencaId: { propriedadeId, doencaId } } });
-    const quantidades = Object.fromEntries(Object.entries(input.quantidades ?? quantidadesTemplateSchema.parse(antes?.quantidades ?? {})).filter(([id]) => produtoIds.includes(id)));
+    const antes = id ? await tx.templateAplicacoesTablet.findFirst({ where: { id, propriedadeId, doencaId } }) : null;
+    if (id && !antes) throw new RebanhoError("NAO_ENCONTRADO", "Opção de tratamento não encontrada neste sítio");
+    if (await tx.templateAplicacoesTablet.findFirst({ where: { propriedadeId, doencaId, nome: { equals: nome, mode: "insensitive" }, ...(id ? { id: { not: id } } : {}) }, select: { id: true } }))
+      throw new RebanhoError("VALIDACAO", "Já existe uma opção com o mesmo nome nesta doença");
+    const quantidades = Object.fromEntries(Object.entries(input.quantidades ?? quantidadesTemplateSchema.parse(antes?.quantidades ?? {})).filter(([pid]) => produtoIds.includes(pid)));
     const adotados = Object.keys(quantidades).length ? await tx.produto.findMany({ where: { ...produtoSanitario, produtoCatalogoId: { in: Object.keys(quantidades) } }, select: { produtoCatalogoId: true, unidade: true } }) : [];
-    for (const [id, q] of Object.entries(quantidades)) {
-      const unidade = locais.find(p => p.id === id)?.unidade ?? adotados.find(p => p.produtoCatalogoId === id)?.unidade ?? referencias.find(p => p.id === id)?.unidadeSugerida;
+    for (const [pid, q] of Object.entries(quantidades)) {
+      const unidade = locais.find(p => p.id === pid)?.unidade ?? adotados.find(p => p.produtoCatalogoId === pid)?.unidade ?? referencias.find(p => p.id === pid)?.unidadeSugerida;
       if (q.unidade !== unidade) throw new RebanhoError("VALIDACAO", "Confira a unidade da quantidade do template");
       if (["UN", "CX", "SC"].includes(q.unidade) && !Number.isInteger(q.quantidade)) throw new RebanhoError("VALIDACAO", "Informe quantidade inteira para este medicamento");
     }
-    if (!produtoIds.length) {
-      await tx.templateAplicacoesTablet.deleteMany({ where: { propriedadeId, doencaId } });
-      await auditar(tx, { entidade: "TemplateAplicacoesTablet", entidadeId: `${propriedadeId}:${doencaId}`, propriedadeId, usuarioId: autorId, acao: "REMOCAO", antes });
-      return { doencaId, produtoIds, quantidades: {} };
-    }
-    const depois = await tx.templateAplicacoesTablet.upsert({
-      where: { propriedadeId_doencaId: { propriedadeId, doencaId } },
-      create: { propriedadeId, doencaId, produtoIds, autorId, quantidades }, update: { produtoIds, autorId, quantidades },
-      select: { doencaId: true, produtoIds: true, quantidades: true },
-    });
-    await auditar(tx, { entidade: "TemplateAplicacoesTablet", entidadeId: `${propriedadeId}:${doencaId}`, propriedadeId, usuarioId: autorId, acao: antes ? "EDICAO" : "CADASTRO", antes, depois });
+    if (destaque) await tx.templateAplicacoesTablet.updateMany({ where: { propriedadeId, doencaId, destaque: true, ...(id ? { id: { not: id } } : {}) }, data: { destaque: false } });
+    const dados = { nome, destaque, produtoIds, quantidades, autorId };
+    const depois = antes
+      ? await tx.templateAplicacoesTablet.update({ where: { id: antes.id }, data: dados, select: camposTemplate })
+      : await tx.templateAplicacoesTablet.create({ data: { ...dados, propriedadeId, doencaId,
+          ordem: ((await tx.templateAplicacoesTablet.aggregate({ where: { propriedadeId, doencaId }, _max: { ordem: true } }))._max.ordem ?? 0) + 1 }, select: camposTemplate });
+    await auditar(tx, { entidade: "TemplateAplicacoesTablet", entidadeId: depois.id, propriedadeId, usuarioId: autorId, acao: antes ? "EDICAO" : "CADASTRO", antes, depois });
     return depois;
+  });
+}
+
+export async function removerTemplate(id: string, propriedadeId: number, autorId: number) {
+  return transacaoPecuaria(async tx => {
+    const antes = await tx.templateAplicacoesTablet.findFirst({ where: { id, propriedadeId } });
+    if (!antes) throw new RebanhoError("NAO_ENCONTRADO", "Opção de tratamento não encontrada neste sítio");
+    await tx.templateAplicacoesTablet.delete({ where: { id } });
+    await auditar(tx, { entidade: "TemplateAplicacoesTablet", entidadeId: id, propriedadeId, usuarioId: autorId, acao: "REMOCAO", antes });
+    return { id };
   });
 }
 
@@ -121,7 +137,7 @@ export async function enviarAplicacoes(input: z.infer<typeof envioSchema>, autor
     if (anterior) {
       const guardados = z.array(itemGuardado).parse(anterior.itens);
       const mesmosItens = guardados.length === input.itens.length && guardados.every((g, i) => g.produtoId === input.itens[i].produtoId && g.quantidade === input.itens[i].quantidade);
-      if (anterior.corrigeId !== (corrigeId ?? null) || anterior.autorId !== autor.id || anterior.propriedadeId !== propriedadeId || +anterior.aplicadaEm !== +aplicadaEm || !mesmosItens || JSON.stringify(anterior.animalIds) !== JSON.stringify(animalIds))
+      if (anterior.corrigeId !== (corrigeId ?? null) || anterior.doencaId !== (input.doencaId ?? null) || anterior.observacao !== (input.observacao ?? null) || anterior.autorId !== autor.id || anterior.propriedadeId !== propriedadeId || +anterior.aplicadaEm !== +aplicadaEm || !mesmosItens || JSON.stringify(anterior.animalIds) !== JSON.stringify(animalIds))
         throw new RebanhoError("CONFLITO", "Este envio já foi usado com outros dados");
       return { id };
     }
@@ -136,6 +152,8 @@ export async function enviarAplicacoes(input: z.infer<typeof envioSchema>, autor
       const animal = await conferirAnimalNoFato(tx, animalId, propriedadeId, data);
       if (animal.sexo !== "F") throw new RebanhoError("VALIDACAO", "Selecione somente vacas");
     }
+    if (input.doencaId && !await tx.doenca.findFirst({ where: { id: input.doencaId, ativo: true }, select: { id: true } }))
+      throw new RebanhoError("VALIDACAO", "Escolha uma doença ativa");
     const ids = input.itens.map(i => i.produtoId);
     await travarUsosProduto(tx, ids);
     const locais = await tx.produto.findMany({ where: { ...produtoSanitario, OR: [{ id: { in: ids } }, { produtoCatalogoId: { in: ids } }] }, select: { id: true, nome: true, unidade: true, produtoCatalogoId: true } });
@@ -157,7 +175,7 @@ export async function enviarAplicacoes(input: z.infer<typeof envioSchema>, autor
     });
     return tx.envioAplicacoesTablet.create({ data: {
       id, corrigeId, propriedadeId, autorId: autor.id, autorNome: autor.nome, data, aplicadaEm, animalIds,
-      itens: guardados,
+      itens: guardados, doencaId: input.doencaId, observacao: input.observacao,
     }, select: { id: true } });
   });
 }
@@ -171,10 +189,11 @@ export async function listarDevolvidos(propriedadeId: number, autorId: number) {
 
 export async function listarEnvios(propriedadeId: number, id?: string, ids?: string[]) {
   const envios = await prisma.envioAplicacoesTablet.findMany({ where: { propriedadeId, id: ids ? { in: ids } : id },
+    include: { doenca: { select: { nome: true } } },
     orderBy: [{ revisadoEm: { sort: "asc", nulls: "first" } }, { enviadoEm: "desc" }], take: 100 });
   const animais = await prisma.animal.findMany({ where: { id: { in: [...new Set(envios.flatMap(e => e.animalIds))] } }, select: { id: true, brinco: true, nome: true } });
   const porId = new Map(animais.map(a => [a.id, a]));
-  return envios.map(e => ({ ...e, itens: z.array(itemGuardado).parse(e.itens), animais: e.animalIds.map(id => porId.get(id) ?? { id, brinco: "", nome: null }) }));
+  return envios.map(({ doenca, ...e }) => ({ ...e, doencaNome: doenca?.nome ?? null, itens: z.array(itemGuardado).parse(e.itens), animais: e.animalIds.map(id => porId.get(id) ?? { id, brinco: "", nome: null }) }));
 }
 
 const entradaImpacto = (animalId: string, propriedadeId: number, data: string) => ({

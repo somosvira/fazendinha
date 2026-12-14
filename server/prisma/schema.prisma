@@ -1968,6 +1968,7 @@ enum FinalidadeAplicacao {
 
 model Doenca {
   templatesAplicacoesTablet TemplateAplicacoesTablet[]
+  enviosAplicacoesTablet EnvioAplicacoesTablet[]
   RegraSanitariaReprodutiva RegraSanitariaReprodutiva[]
   id                    String                @id @default(uuid())
   nome                  String                @unique
@@ -5545,6 +5546,10 @@ model EnvioAplicacoesTablet {
   devolucao      String?
   aplicacaoIds   String[] @default([])
   corrigeId      String?  @unique
+  // Opcionais: o que a vaca está tendo, informado por quem aplicou.
+  doencaId       String?
+  doenca         Doenca? @relation(fields: [doencaId], references: [id], onDelete: Restrict)
+  observacao     String?  @db.VarChar(500)
   propriedade    Propriedade @relation(fields: [propriedadeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   autor          Usuario @relation("TabletAutor", fields: [autorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   revisor        Usuario? @relation("TabletRevisor", fields: [revisorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -5556,6 +5561,11 @@ model EnvioAplicacoesTablet {
 }
 
 model TemplateAplicacoesTablet {
+  id            String   @id @default(uuid())
+  nome          String   @db.VarChar(80)
+  ordem         Int      @default(0)
+  // Opção destacada no tablet (o rodízio do mês na mastite, por exemplo); no máximo uma por doença e sítio.
+  destaque      Boolean  @default(false)
   quantidades Json @default("{}")
   propriedadeId Int
   doencaId      String
@@ -5567,7 +5577,8 @@ model TemplateAplicacoesTablet {
   doenca Doenca @relation(fields: [doencaId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   autor Usuario @relation(fields: [autorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
-  @@id([propriedadeId, doencaId])
+  @@unique([propriedadeId, doencaId, nome])
+  @@index([propriedadeId, doencaId])
   @@schema("pecuaria")
 }
 

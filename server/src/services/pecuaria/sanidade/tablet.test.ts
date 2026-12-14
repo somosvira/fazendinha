@@ -12,7 +12,7 @@ const fx = vi.hoisted(() => {
     produtoCatalogo: { findMany: vi.fn() },
     doenca: { findFirst: vi.fn(), findMany: vi.fn() },
     partidaProduto: { findMany: vi.fn() },
-    templateAplicacoesTablet: { findUnique: vi.fn(), findMany: vi.fn(), upsert: vi.fn() },
+    templateAplicacoesTablet: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), delete: vi.fn(), aggregate: vi.fn() },
     auditoriaPecuaria: { create: vi.fn() },
   };
   return { tx, criar, atualizar, aplicacao };
@@ -26,7 +26,7 @@ vi.mock("../reproducao/impactos.js", () => ({
   conferirImpactosTx: vi.fn(async () => ({ itens: [] })), aplicarImpactosTx: vi.fn(), previaImpactosTx: vi.fn(),
 }));
 
-import { decisaoSchema, enviarAplicacoes, envioSchema, revisarEnvio, salvarTemplate, templateSchema, opcoesTablet } from "./tablet.js";
+import { decisaoSchema, enviarAplicacoes, envioSchema, revisarEnvio, removerTemplate, salvarTemplate, templateSchema, opcoesTablet } from "./tablet.js";
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const autor = { id: 1, nome: "Operadora" };
@@ -61,6 +61,18 @@ describe("aplicações no tablet", () => {
     await enviarAplicacoes(envioSchema.parse(input), autor);
     expect(fx.criar).toHaveBeenCalledWith({ data: expect.objectContaining({ autorId: autor.id, autorNome: autor.nome, animalIds: input.animalIds, itens: guardado.itens }), select: { id: true } });
     expect(fx.aplicacao).not.toHaveBeenCalled();
+  });
+
+  it("guarda doença e observação opcionais informadas no tablet", async () => {
+    fx.tx.doenca.findFirst.mockResolvedValue({ id: uuid(30) });
+    await enviarAplicacoes(envioSchema.parse({ ...input, doencaId: uuid(30), observacao: "  Grumo no teto traseiro  " }), autor);
+    expect(fx.criar).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ doencaId: uuid(30), observacao: "Grumo no teto traseiro" }) }));
+  });
+
+  it("recusa doença inativa e observação longa demais", async () => {
+    fx.tx.doenca.findFirst.mockResolvedValue(null);
+    await expect(enviarAplicacoes(envioSchema.parse({ ...input, doencaId: uuid(30) }), autor)).rejects.toThrow("doença ativa");
+    expect(envioSchema.safeParse({ ...input, observacao: "x".repeat(501) }).success).toBe(false);
   });
 
   it("busca os lotes do estoque único durante a revisão de uma aplicação em outro sítio", async () => {
@@ -136,27 +148,46 @@ describe("medicamentos do catálogo completo", () => {
 });
 
 
-describe("quantidades configuradas nos templates", () => {
-  it("rejeita quantidade inválida ou de medicamento fora da seleção", () => {
-    const base = { propriedadeId: 31, doencaId: uuid(30), produtoIds: [uuid(4)] };
-    expect(templateSchema.safeParse({ ...base, quantidades: { [uuid(5)]: { quantidade: 2, unidade: "UN" } } }).success).toBe(false);
-    for (const quantidade of [0, -1, 1.0001]) expect(templateSchema.safeParse({ ...base, quantidades: { [uuid(4)]: { quantidade, unidade: "ML" } } }).success).toBe(false);
-  });
-  it("salva unidade e quantidade com autoria e auditoria, sem criar aplicação", async () => {
+describe("opções de tratamento por doença", () => {
+  const base = { propriedadeId: 31, doencaId: uuid(30), nome: "Mastijet Forte + Banamine", destaque: false, produtoIds: [uuid(4), uuid(5)] };
+  beforeEach(() => {
     fx.tx.doenca.findFirst.mockResolvedValue({ id: uuid(30) });
-    fx.tx.templateAplicacoesTablet.findUnique.mockResolvedValue(null);
-    fx.tx.templateAplicacoesTablet.upsert.mockImplementation(async ({ create }) => create);
+    fx.tx.templateAplicacoesTablet.findFirst.mockResolvedValue(null);
+    fx.tx.templateAplicacoesTablet.aggregate.mockResolvedValue({ _max: { ordem: 2 } });
+    fx.tx.templateAplicacoesTablet.create.mockImplementation(async ({ data }) => ({ id: uuid(60), ...data }));
+    fx.tx.templateAplicacoesTablet.update.mockImplementation(async ({ data }) => ({ id: uuid(60), ...data }));
+  });
+  it("rejeita quantidade inválida, medicamento fora da seleção, opção vazia ou sem nome", () => {
+    expect(templateSchema.safeParse({ ...base, quantidades: { [uuid(6)]: { quantidade: 2, unidade: "UN" } } }).success).toBe(false);
+    for (const quantidade of [0, -1, 1.0001]) expect(templateSchema.safeParse({ ...base, quantidades: { [uuid(4)]: { quantidade, unidade: "ML" } } }).success).toBe(false);
+    expect(templateSchema.safeParse({ ...base, produtoIds: [] }).success).toBe(false);
+    expect(templateSchema.safeParse({ ...base, nome: "  " }).success).toBe(false);
+  });
+  it("cria a opção no fim da lista com autoria e auditoria, sem criar aplicação", async () => {
     const quantidades = { [uuid(4)]: { quantidade: 2, unidade: "UN" as const } };
-    await salvarTemplate({ propriedadeId: 31, doencaId: uuid(30), produtoIds: [uuid(4), uuid(5)], quantidades }, autor.id);
-    expect(fx.tx.templateAplicacoesTablet.upsert).toHaveBeenCalledWith(expect.objectContaining({ create: expect.objectContaining({ quantidades, autorId: autor.id }) }));
+    await salvarTemplate({ ...base, quantidades }, autor.id);
+    expect(fx.tx.templateAplicacoesTablet.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ nome: base.nome, ordem: 3, quantidades, autorId: autor.id }) }));
     expect(fx.tx.auditoriaPecuaria.create).toHaveBeenCalled();
     expect(fx.aplicacao).not.toHaveBeenCalled();
   });
+  it("mantém uma só opção em destaque por doença", async () => {
+    await salvarTemplate({ ...base, destaque: true }, autor.id);
+    expect(fx.tx.templateAplicacoesTablet.updateMany).toHaveBeenCalledWith({ where: { propriedadeId: 31, doencaId: uuid(30), destaque: true }, data: { destaque: false } });
+  });
+  it("recusa nome repetido na mesma doença e edição de opção de outro sítio", async () => {
+    fx.tx.templateAplicacoesTablet.findFirst.mockResolvedValueOnce({ id: uuid(61) });
+    await expect(salvarTemplate(base, autor.id)).rejects.toThrow("mesmo nome");
+    fx.tx.templateAplicacoesTablet.findFirst.mockResolvedValueOnce(null);
+    await expect(salvarTemplate({ ...base, id: uuid(62) }, autor.id)).rejects.toThrow("não encontrada");
+  });
   it("recusa unidade divergente e fração de unidade indivisível", async () => {
-    fx.tx.doenca.findFirst.mockResolvedValue({ id: uuid(30) });
-    fx.tx.templateAplicacoesTablet.findUnique.mockResolvedValue(null);
-    const base = { propriedadeId: 31, doencaId: uuid(30), produtoIds: [uuid(4), uuid(5)] };
     await expect(salvarTemplate({ ...base, quantidades: { [uuid(4)]: { quantidade: 2, unidade: "ML" } } }, autor.id)).rejects.toThrow("unidade");
     await expect(salvarTemplate({ ...base, quantidades: { [uuid(4)]: { quantidade: 1.5, unidade: "UN" } } }, autor.id)).rejects.toThrow("inteira");
+  });
+  it("remove só opção do próprio sítio", async () => {
+    await expect(removerTemplate(uuid(60), 31, autor.id)).rejects.toThrow("não encontrada");
+    fx.tx.templateAplicacoesTablet.findFirst.mockResolvedValueOnce({ id: uuid(60), propriedadeId: 31 });
+    await removerTemplate(uuid(60), 31, autor.id);
+    expect(fx.tx.templateAplicacoesTablet.delete).toHaveBeenCalledWith({ where: { id: uuid(60) } });
   });
 });

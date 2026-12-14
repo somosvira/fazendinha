@@ -205,3 +205,32 @@
 .tablet-aplicacao .tablet-datahora-revisao { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .tablet-datahora-revisao legend { font-size: 16px; }
 @media (max-width: 480px) { .tablet-aplicacao .tablet-datahora-revisao { grid-template-columns: minmax(0, 1fr); } }
+
+/* Doença → opções de tratamento (diálogo do tablet e aba Templates). */
+.tablet-dialogo-doencas { width: calc(100vw - 32px); max-width: 620px; }
+.tablet-doencas { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; list-style: none; padding: 0; margin: 0; }
+.tablet-dialogo .tablet-doenca { width: 100%; height: auto; min-height: 64px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 10px 14px; text-align: left; white-space: normal; }
+.tablet-doenca strong { font-size: 16px; }
+.tablet-doenca span { font-size: 13px; font-weight: 400; color: #526863; }
+.tablet-dialogo-voltar { margin: -8px 0 -12px -10px; }
+.tablet-opcoes-tratamento { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.tablet-opcao-tratamento, .tablet-dialogo .tablet-opcao-tratamento { width: 100%; height: auto; display: grid; justify-content: stretch; align-content: start; justify-items: start; gap: 8px; padding: 14px 16px; border: 1px solid #dfe7e5; border-radius: 12px; background: #fbfdfc; text-align: left; white-space: normal; }
+.tablet-opcao-tratamento[data-destaque] { border-color: #006f68; background: #f2f8f6; box-shadow: inset 3px 0 0 #006f68; }
+.tablet-opcao-topo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tablet-opcao-topo strong { font-size: 16px; line-height: 1.3; }
+.tablet-opcao-selo { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: #006f68; color: white; font-size: 12px; font-weight: 600; }
+.tablet-opcao-itens { display: flex; flex-wrap: wrap; gap: 6px; }
+.tablet-opcao-item { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 8px; border-radius: 999px; background: #edf5f2; font-size: 14px; font-weight: 400; color: #203c39; }
+.tablet-opcao-item svg { color: #006f68; flex-shrink: 0; }
+.tablet-opcao-item strong { font-weight: 700; font-variant-numeric: tabular-nums; }
+.tablet-opcao-outros { border-style: dashed; background: white; }
+.tablet-opcao-dica { font-size: 14px; font-weight: 400; color: #526863; }
+.tablet-opcao-acoes { display: flex; gap: 4px; margin: -4px 0 -6px -10px; }
+
+/* Observação opcional do envio (doença e texto livre). */
+.tablet-observacao { display: grid; gap: 10px; min-width: 0; padding: 14px; border: 1px solid #dfe7e5; border-radius: 12px; }
+.tablet-observacao legend { padding: 0 6px; font-weight: 700; }
+.tablet-observacao legend span { font-weight: 400; color: #526863; }
+.tablet-observacao textarea { min-height: 84px; resize: vertical; }
+.tablet-revisao-observacao { display: grid; gap: 4px; margin: 0; overflow-wrap: anywhere; }
+.tablet-revisao-observacao span { color: #203c39; white-space: pre-line; }

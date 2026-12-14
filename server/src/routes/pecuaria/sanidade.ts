@@ -104,6 +104,9 @@ export const sanidadeRouter = new Hono()
       const body = c.req.valid("json");
       return c.json(await tablet.salvarTemplate({ ...body, propriedadeId: await resolverEscopoEscrita(c, body.propriedadeId) }, usuario.id));
     }))
+  .delete("/tablet/templates/:id", zValidator("query", consultaTablet), c =>
+    rotaTablet(c, ["gerenciarTemplatesTablet"], async usuario =>
+      c.json(await tablet.removerTemplate(uuid.parse(c.req.param("id")), await resolverEscopoEscrita(c, c.req.valid("query").propriedadeId), usuario.id))))
   .get("/tablet/devolvidos", zValidator("query", consultaTablet), c =>
     rotaTablet(c, ["enviarAplicacoesTablet"], async usuario =>
       c.json(await tablet.listarDevolvidos(await resolverEscopoEscrita(c, c.req.valid("query").propriedadeId), usuario.id))))
