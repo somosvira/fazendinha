@@ -35,7 +35,8 @@ export function RetiradaCaixasModal({ produto, sitioId: sitioInicial, origens, e
   const [ocupado, setOcupado] = useState(false);
   const [partidas, setPartidas] = useState<DistribuicaoPartida[]>([]);
   const enviando = useRef(false);
-  const [selecao, setSelecao] = useState("");
+  // Com um único sítio com saldo, já começa nele: não há outra escolha possível.
+  const [selecao, setSelecao] = useState(() => origens?.length === 1 ? String(origens[0].propriedadeId) : "");
   const origem = origens?.find(s => String(s.propriedadeId) === selecao);
   const sitioId = origem?.propriedadeId ?? sitioInicial;
   const saldo = origem?.saldoParaContagem ?? origem?.saldo ?? produto.saldoParaContagem ?? Number(produto.saldo);

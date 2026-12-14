@@ -567,6 +567,21 @@ it("retira do sítio escolhido no consolidado e limita a retirada ao saldo eleg�
   await waitFor(() => expect(registrarRetiradaCaixas).toHaveBeenCalledWith(expect.objectContaining({ propriedadeId: 2, quantidadeCaixas: 1 })));
 });
 
+it("no consolidado com um único sítio com saldo, a retirada já começa nele", async () => {
+  vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...luvas, porSitioReposicao: [
+    { propriedadeId: 1, saldo: 0, saldoComCiencia: 0 },
+    { propriedadeId: 2, saldo: 300, saldoComCiencia: 300 },
+  ] });
+  vi.mocked(registrarRetiradaCaixas).mockResolvedValueOnce({ movimentoId: "m", quantidadeCaixas: 1, quantidadeEstoque: "100", saldoAnterior: "300", saldo: "200" });
+  render(<ProdutoEstoqueDetalhe produtoId="p" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Registrar retirada" }));
+  const dialogo = within(await screen.findByRole("dialog", { name: "Registrar retirada" }));
+  const confirmar = dialogo.getByRole("button", { name: "Confirmar retirada" });
+  expect(confirmar).toHaveProperty("disabled", false);
+  fireEvent.click(confirmar);
+  await waitFor(() => expect(registrarRetiradaCaixas).toHaveBeenCalledWith(expect.objectContaining({ propriedadeId: 2, quantidadeCaixas: 1 })));
+});
+
 it("não oferece retirada quando o físico não forma nenhuma embalagem elegível por lote", async () => {
   setPropriedadeAtiva(1);
   vi.mocked(obterProdutoEstoque).mockResolvedValue({ ...luvas, saldo: "100", saldoComCiencia: 0, saldoDisponivel: 0 });
