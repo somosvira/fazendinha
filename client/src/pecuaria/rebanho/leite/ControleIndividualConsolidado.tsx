@@ -105,11 +105,11 @@ export function ControleIndividualConsolidado({ acoesContainer }: { acoesContain
     { chave: "total", titulo: "Total do dia", alinhamento: "direita", valor: true, larguraMinima: 120, celula: ({ animal }) => <strong>{animal.totais.litros == null ? "—" : formatarLitros(animal.totais.litros)}</strong> },
   ];
 
-  const seletorData = <DatePicker aria-label="Dia das ordenhas" value={data} onChange={dia => { if (dataValida(dia)) atualizar({ dataOperacional: dia, leitePagina: null }); }} />;
+  const escolherDia = (dia: string) => { if (dataValida(dia)) atualizar({ dataOperacional: dia, leitePagina: null }); };
   return <div className="leite-page leite-ordenhas-consulta leite-individual-consolidado">
-    {acoesContainer && createPortal(seletorData, acoesContainer)}
+    {acoesContainer && createPortal(<DatePicker somenteIcone className="leite-data-icone" aria-label="Dia das ordenhas" value={data} onChange={escolherDia} />, acoesContainer)}
     <BarraConsulta>
-      {!acoesContainer && seletorData}
+      {!acoesContainer && <DatePicker aria-label="Dia das ordenhas" value={data} onChange={escolherDia} />}
       <BuscaLista rotulo="Buscar animal" placeholder="Buscar animal por nome ou brinco" valor={busca} onChange={valor => atualizar({ leiteBusca: valor, leitePagina: null })} />
     </BarraConsulta>
     {erro ? <div role="alert" className="grid justify-items-start gap-3 p-5">{erro}<Button variant="outline" onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button></div>
