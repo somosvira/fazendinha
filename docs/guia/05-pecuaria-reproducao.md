@@ -153,6 +153,22 @@ Na ficha da matriz, abra **Reprodução**. Em **Fase atual**, confira a situaç�
 
 Em **Vida reprodutiva**, escolha toda a vida ou um ciclo no seletor. Use o calendário ao lado para delimitar datas. O período altera o histórico e mantém a situação atual da matriz. Em **Filtrar**, pesquise um evento, selecione tipos e escolha entre tabela e linha do tempo.
 
-Selecione uma linha para consultar o registro completo. Em uma inseminação, confira a origem do manejo, material e quantidade. Em um parto, confira o desfecho, as crias e o pós-parto. Em um relato, confira a fonte. Expanda **Registro** para os dados de lançamento e **Vínculos** para relações comprovadas. Use **Voltar** para retornar ao registro anterior ou **Fechar registro** para retomar a consulta.
+Selecione uma linha para consultar o registro completo. **Dados do registro** mostra os dados de lançamento ao abrir. Em **Eventos relacionados**, siga os vínculos comprovados. Use **Voltar** para retornar ao registro anterior ou feche o diálogo para retomar a consulta.
+
+### Conferir a tentativa e lançar um exame
+
+- Na tentativa, confira método, material e origem do manejo. Quando houver um protocolo vinculado, consulte a participação e a data de diagnóstico disponível. A composição dos custos depende da permissão para consultar valores.
+- Se a tentativa atual aguarda diagnóstico e você tem permissão, use **Registrar diagnóstico**. Quando houver vários acompanhamentos possíveis, abra o acompanhamento desejado em **Aptidão**.
+- Em um diagnóstico avulso, a ficha sugere a tentativa elegível mais recente na data do exame. Use **Desvincular** para registrar sem essa associação. Um atendimento aberto por uma pendência mantém o vínculo de origem.
+- Confira a data do exame e o atendimento. Se o exame não foi realizado, informe o motivo. Em caso de gestação já confirmada, use a reconfirmação e informe o sexo fetal se observado. Confira quais pendências o resultado permite concluir. Uma sexagem inconclusiva pode continuar pendente.
+- Ao informar uma data de retorno, confira o registro após salvar. A programação considera a regra do acompanhamento e eventuais reagendamentos. A data de retorno por si só não garante um segundo cartão na agenda.
+
+### Registrar e consultar um parto
+
+Confira a data e a tentativa, depois preencha **Parto**, **Cuidados** e **Revisão**. Informe cada cria separadamente. Se alterar a data, reconfirme a tentativa quando solicitado. Voltar da revisão conserva o preenchimento. A gravação só ocorre ao confirmar.
+
+No detalhe do parto, confira o registro, o desfecho, a assistência e os dados da matriz e das crias. Os dados de genética dependem da tentativa confirmada. A ficha exibe as retiradas de colostro registradas no Bezerreiro. Em **Ver pós-parto**, confira os dados complementares e as correções disponíveis.
+
+Antes de confirmar uma anulação, confira os efeitos e os impedimentos. Quando houve consumo de material, escolha explicitamente se deve manter o consumo ou devolver ao estoque.
 
 Os atalhos **Aptidão**, **Partos e crias**, **Intervalos**, **Custos diretos**, **Gestação** e **Protocolos** abrem as consultas da matriz. As opções dependem dos dados, do sítio e das permissões.

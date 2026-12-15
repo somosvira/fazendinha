@@ -63,7 +63,24 @@ As três frentes da etapa 2 podem avançar em paralelo em arquivos distintos. Mu
 
 - [ ] Cada ação de entrada, campo condicional, permissão, erro, confirmação e efeito encontrado no inventário da etapa 0 tem responsável, cenário, teste ou evidência manual. Registrar pendências e justificar qualquer diferença.
 - [ ] Comparar chamadas de leitura, prévia e gravação antes e depois. Exercitar voltar, cancelar, trocar escolhas, resposta perdida, reenvio e dado desatualizado. Uma confirmação deve produzir um único efeito operacional.
-- [ ] Rodar testes direcionados da ficha, formulários, demandas, vínculos, parto e correções. Rodar testes dos consumidores compartilhados, contratos e serviços afetados. Conferir compilação dos pacotes alterados. Revisar busca global, rotas e permissões quando o acesso mudar.
+- [x] Rodar testes direcionados da ficha, formulários, demandas, vínculos, parto e correções. Rodar testes dos consumidores compartilhados, contratos e serviços afetados. Conferir compilação dos pacotes alterados. Revisar busca global, rotas e permissões quando o acesso mudar.
 - [ ] Percorrer os fluxos com leitura, lançamento e valores restritos, sítio divergente e histórico incompleto. Conferir em 1252 × 960, 390 × 844 e 320 × 844, com teclado, toque e rolagem. Menu aberto preserva a posição dos campos e o fechamento devolve foco.
 - [ ] Reabrir cada registro salvo e verificar vínculos, agenda, custos, estoque, sanidade, lactação, genética e ciclo conforme o caso. Seguir o [guia de desenvolvimento](../../desenvolvimento.md) para dados de teste.
-- [ ] Anexar resultados por ID ao PR, distinguindo testes automatizados, revisão manual, itens bloqueados e homologação. Atualizar o manual apenas para alterações de operação confirmadas.
+- [x] Anexar resultados por ID ao PR, distinguindo testes automatizados, revisão manual, itens bloqueados e homologação. Atualizar o manual apenas para alterações de operação confirmadas.
+
+## Evidências da implementação no PR #504
+
+As tabelas abaixo se referem à ficha individual. O histórico, os atalhos e as permissões continuam sendo os pontos de entrada. Os modelos de protocolo, as visitas, o cadastro e o manejo coletivo conservam suas próprias apresentações.
+
+| Percurso | Conferência automatizada | Conferência que exige dados persistidos de teste |
+|---|---|---|
+| H1 | `ReproducaoIndividual`, `ciclo-reprodutivo` e `vinculos-historia` cobrem URL, foco, filtros, paginação, histórico parcial e relações entre ciclos. | Reabrir uma matriz transferida em cada sítio com perfis diferentes. |
+| T1, T2 e P1 | `FormReproducao`, `DetalheFato` e `FormParticipacaoIndividual` cobrem material, visibilidade de custos, alertas sanitários, versão, prévia e reenvio. | Conferir movimentação, atribuição de custo e tarefa do protocolo após a gravação. |
+| D1, D2 e D3 | `CamposAvaliacao`, `AvaliacaoContextualCampos`, `DemandasAcompanhamento` e `ReproducaoIndividual` cobrem tentativa sugerida, desvinculação, sexagem, resultados por finalidade, reagendamento e leitura do retorno. | Conferir em conjunto o exame, a agenda, a fila da Visão geral e o próximo manejo. O aviso confirma a data lida no exame, sem prometer outra tarefa. |
+| A1 e G1 | `AcoesReprodutivas` e `FormReproducao` cobrem aptidão, restrições, situação inicial, previsão, vínculo e perda. | Reabrir uma gestação com previsão alterada e conferir o histórico de perdas. |
+| B1 a B4 | `RegistrarPartoConferido`, `PartoCampos`, `DetalheParto`, `ColostroCria` e `PartosDeclarados` cobrem reconferência, crias múltiplas, ocorrência, escore, colostro e conciliação. | Conferir filiação, lactação, pesagens, sanidade e saldo histórico. O tipo segue a dificuldade registrada. A retirada de colostro é registrada no Bezerreiro. |
+| C1 e C2 | `CorrigirFato` e `AnularFato` cobrem conferência das mudanças, preservação de campos, impedimentos e decisão explícita sobre estoque. | Conferir auditoria, saldo, custos, vínculos e reabertura após correção ou anulação. |
+
+Na revisão visual foram usados componentes reais em navegador com respostas de demonstração, em 1252 × 960, 390 × 844 e 320 × 844. Foram exercitados o acesso ao diagnóstico pela tentativa, a sexagem opcional, o descarte por Escape, os campos de aptidão, o seletor de tentativa no parto e as etapas de nascimento, cuidados e revisão. A abertura do seletor preservou a posição dos campos. O detalhe do parto e a prévia da anulação também foram inspecionados. O teste em tela estreita não substitui a conferência em aparelho físico.
+
+As verificações de gravação usam respostas controladas. O PR não altera o esquema nem as rotas do servidor. Permanecem abertas as verificações com escrita em base de homologação. O [PR #363](https://github.com/somosvira/fazendinha/pull/363) tem alterações em arquivos comuns. Rever as diferenças se ele avançar.
