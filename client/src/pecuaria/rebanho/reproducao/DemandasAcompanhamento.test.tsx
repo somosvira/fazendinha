@@ -121,3 +121,23 @@ it("endereço abre o cuidado exato fora da primeira página inclusive em StrictM
     expect.objectContaining({ id: "d2", previstaPara: "2026-11-20" }),
   );
 });
+
+it("encaminha a demanda e seu acionador exatos para o detalhe da ficha", async () => {
+  const demanda = {
+    id: "d2", finalidade: "SEXAGEM", ocorrencia: 1, tentativaId: null, gestacaoId: null, previstaPara: null,
+    estado: "RESOLVIDA", motivoEncerramento: null, regraSnapshot: {}, exameResolucaoId: "e2",
+  };
+  vi.mocked(reqV4).mockResolvedValue({ itens: [demanda], total: 1, pagina: 1, porPagina: 10 });
+  const abrir = vi.fn();
+  render(<DemandasAcompanhamento naFicha animalId="a" propriedadeId={7}
+    painel={{ animais: [], tentativas: [], avaliacoes: [], partos: [], restricoes: [] }}
+    podeLancar={false} onAvaliar={vi.fn()} onAbrirDetalhe={abrir} atualizacao={1}/>);
+  const linha = await screen.findByRole("button", { name: "Ver acompanhamento" });
+  fireEvent.click(linha);
+  expect(abrir).toHaveBeenLastCalledWith(demanda, linha);
+  fireEvent.click(screen.getByRole("button", { name: "Calendário" }));
+  const evento = await screen.findByRole("button", { name: "Sexagem" });
+  fireEvent.click(evento);
+  expect(abrir).toHaveBeenLastCalledWith(demanda, evento);
+  expect(screen.queryByRole("heading", { name: "Avaliação ou retorno" })).toBeNull();
+});

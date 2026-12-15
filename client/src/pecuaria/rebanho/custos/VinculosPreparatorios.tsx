@@ -1,5 +1,5 @@
 import { Paginacao } from "../ui";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../../financeiro/financeiro-ui";
 import { classeInput } from "../../../financeiro/PainelCadastro";
 import { escreverCustos, obterPreparatorios, type CustosDTO } from "./api";
@@ -7,6 +7,7 @@ import { SelectCampo } from "@/financeiro/SelectCampo";
 
 type Candidato = Awaited<ReturnType<typeof obterPreparatorios>>["itens"][number];
 type Props = {
+  estatico: boolean;
   aoMudarPaginaVinculos?:(pagina:number)=>void;
   dados: CustosDTO | null;
   visivel: boolean;
@@ -21,29 +22,49 @@ type Props = {
   gravar: (acao: () => Promise<unknown>) => Promise<void>;
 };
 
-export function VinculosPreparatorios({ dados, aoMudarPaginaVinculos,visivel, propriedadeId, tentativaId, chave, ocupado, motivo, aoMudarMotivo, aoAlterar, aoErro, gravar }: Props) {
+export function VinculosPreparatorios({ estatico, dados, aoMudarPaginaVinculos,visivel, propriedadeId, tentativaId, chave, ocupado, motivo, aoMudarMotivo, aoAlterar, aoErro, gravar }: Props) {
   const [candidatos, setCandidatos] = useState<Candidato[]>([]);
   const [paginada,setPaginada]=useState({total:0,pagina:1,porPagina:10});
   const [preparo, setPreparo] = useState("");
   const [modo, setModo] = useState("INTEGRAL");
   const [material, setMaterial] = useState("");
   const [servico, setServico] = useState("");
+  const [carregando, setCarregando] = useState(false);
+  const [erroConsulta, setErroConsulta] = useState("");
   const sequencia = useRef(0);
-  useEffect(() => () => { sequencia.current++; }, []);
+  const consultaIniciada = useRef(false);
+  useEffect(() => () => { sequencia.current++; consultaIniciada.current = false; }, []);
 
-  async function carregarPreparos(pagina=1) {
+  const carregarPreparos = useCallback(async (pagina=1) => {
     const pedido = ++sequencia.current;
+    setCarregando(true);
+    setErroConsulta("");
     try {
       const r = await obterPreparatorios(tentativaId, propriedadeId,pagina);
       if (pedido === sequencia.current) {setCandidatos(r.itens);setPaginada({total:r.total??r.itens.length,pagina:r.pagina??1,porPagina:r.porPagina??10});setPreparo("");}
     } catch (e) {
-      if (pedido === sequencia.current) aoErro(e instanceof Error ? e.message : String(e));
+      if (pedido === sequencia.current) {
+        const mensagem = e instanceof Error ? e.message : String(e);
+        if (estatico) setErroConsulta(mensagem);
+        else aoErro(mensagem);
+      }
+    } finally {
+      if (pedido === sequencia.current) setCarregando(false);
     }
-  }
+  }, [aoErro, estatico, propriedadeId, tentativaId]);
+
+  useEffect(() => {
+    if (estatico && visivel && !consultaIniciada.current) {
+      consultaIniciada.current = true;
+      void carregarPreparos();
+    }
+  }, [carregarPreparos, estatico, visivel]);
 
   if (!visivel || !dados) return null;
-  return <details onToggle={e => { if (e.currentTarget.open && !candidatos.length) void carregarPreparos(); }}>
-    <summary className="cursor-pointer font-semibold">Vincular preparatório à tentativa</summary>
+  const titulo = "Vincular preparatório à tentativa";
+  const conteudo = <>
+    {estatico && carregando && <p role="status">Consultando preparatórios…</p>}
+    {erroConsulta && <div role="alert" className="flex flex-wrap items-center gap-3"><p>{erroConsulta}</p><Button secondary onClick={() => void carregarPreparos(paginada.pagina)}>Tentar consultar preparatórios novamente</Button></div>}
     <form className="mt-3 grid gap-3" onChange={aoAlterar} onSubmit={e => {
       e.preventDefault();
       const f = candidatos.find(f => `${f.tipo}:${f.id}` === preparo);
@@ -63,7 +84,7 @@ export function VinculosPreparatorios({ dados, aoMudarPaginaVinculos,visivel, pr
 
       </>}
       <label>Motivo do vínculo<textarea className={classeInput} required minLength={5} maxLength={500} value={motivo} onChange={e => aoMudarMotivo(e.target.value)} /></label>
-      <Button type="submit">Confirmar vínculo</Button>
+      <Button type="submit" disabled={estatico && (carregando || !preparo)}>Confirmar vínculo</Button>
     </fieldset></form>
     {dados.atribuicoesPreparos.flatMap(a => a.vinculos.filter(v => v.tentativaId === tentativaId).map(v => <div key={v.id} className="mt-2">
       <span>{a.descricao} · {v.modo}</span>
@@ -76,5 +97,9 @@ export function VinculosPreparatorios({ dados, aoMudarPaginaVinculos,visivel, pr
       }}>Encerrar vínculo com motivo</Button>
     </div>))}
     {dados.atribuicoesPaginadas&&aoMudarPaginaVinculos&&<Paginacao paginaAtual={dados.atribuicoesPaginadas.pagina} totalPaginas={Math.max(1,Math.ceil(dados.atribuicoesPaginadas.total/10))} totalItens={dados.atribuicoesPaginadas.total} itensPorPagina={10} onPaginaChange={aoMudarPaginaVinculos} rotulo="vínculos" idSelect="custos-vinculos-preparo"/>}
-  </details>;
+  </>;
+  return estatico ? <section className="space-y-3" aria-label={titulo}><h4 className="font-semibold">{titulo}</h4>{conteudo}</section>
+    : <details onToggle={e => { if (e.currentTarget.open && !candidatos.length) void carregarPreparos(); }}>
+      <summary className="cursor-pointer font-semibold">{titulo}</summary>{conteudo}
+    </details>;
 }

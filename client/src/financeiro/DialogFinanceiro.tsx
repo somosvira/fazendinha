@@ -10,7 +10,7 @@ export function registrarOrigemDialogo(elemento: HTMLElement | null, acionador: 
   if (elemento && acionador) origensDialogo.set(elemento, [acionador]);
 }
 
-export function DialogFinanceiro({ titulo, eyebrow, onClose, children, className = "", tom = "info", rodape, elevado = false, retornoFoco }: { titulo: string; eyebrow?: string; onClose: () => void; children: ReactNode; className?: string; tom?: TomFinanceiro; rodape?: ReactNode; elevado?: boolean; retornoFoco?: HTMLElement | null; /** Ignorado: o título do diálogo não leva ícone. */ icon?: LucideIcon }) {
+export function DialogFinanceiro({ titulo, eyebrow, onClose, children, className = "", tom = "info", rodape, elevado = false, retornoFoco, focoAoAbrir }: { titulo: string; eyebrow?: string; onClose: () => void; children: ReactNode; className?: string; tom?: TomFinanceiro; rodape?: ReactNode; elevado?: boolean; retornoFoco?: HTMLElement | null; focoAoAbrir?: (evento: Event) => void; /** Ignorado: o título do diálogo não leva ícone. */ icon?: LucideIcon }) {
   const [acionadores] = useState(() => {
     const atual = document.activeElement;
     if (!(atual instanceof HTMLElement)) return [];
@@ -19,7 +19,7 @@ export function DialogFinanceiro({ titulo, eyebrow, onClose, children, className
     return [atual, ...(pai ? origensDialogo.get(pai) ?? [] : []), ...(origemBusca ? [origemBusca] : [])];
   });
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent ref={elemento => { if (elemento) origensDialogo.set(elemento, acionadores); }} onCloseAutoFocus={event => {
+    <DialogContent onOpenAutoFocus={focoAoAbrir} ref={elemento => { if (elemento) origensDialogo.set(elemento, acionadores); }} onCloseAutoFocus={event => {
       event.preventDefault();
       requestAnimationFrame(() => {
         // Uma liquidação pode abrir imediatamente depois do detalhe. Nesse caso,

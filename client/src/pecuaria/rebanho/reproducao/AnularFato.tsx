@@ -20,7 +20,9 @@ export function AnularFato({
   propriedadeId,
   onFechar,
   onSalvo,
+  sobreDetalhe,
 }: {
+  sobreDetalhe?: boolean;
   tipo: string;
   id: string;
   propriedadeId?: number | null;
@@ -60,6 +62,7 @@ export function AnularFato({
   const exigeDestino = previa?.exigeDestinoConsumo === true;
   return (
     <PainelCadastro
+      camada={sobreDetalhe ? "sobreDetalhe" : "padrao"}
       aberto
       titulo="Conferir anulação do fato"
       onFechar={onFechar}

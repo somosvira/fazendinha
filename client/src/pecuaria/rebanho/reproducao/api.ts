@@ -138,10 +138,17 @@ export type FatoReprodutivo = CamposParto & {
   sexoFetal?: string | null;
   origem?: string;
   origemMaterial?: string;
+  origemManejo?: "AVULSA" | "PROTOCOLO" | "DESCONHECIDA";
+  vinculoProtocolo?: { tarefaId: string | null; participacaoId: string; propriedadeId: number | null;
+    protocolo: { id: string; nome: string }; programacao: { id: string; nome: string } | null } | null;
+  materialUtilizado?: { nome: string | null; nomeProduto: string | null; unidade: string | null;
+    partida: { id: string | null; codigo: string | null } | null } | null;
+  numeroTentativa?: number | null;
   status?: string;
   ciclo?: number;
   ordem?: number;
   gestacaoId?: string | null;
+  gestacaoCriada?: boolean;
   tentativaId?: string | null;
   tentativaConfirmadaId?: string | null;
   tentativaDesconhecida?: boolean;
@@ -167,7 +174,8 @@ export type FatoReprodutivo = CamposParto & {
     receptoraId?: string | null;
     receptora?: { id: string; brinco: string; nome?: string | null } | null;
     justificativaSemOrigem?: string | null;
-    material?: { id: string; tipo: string; nome?: string; nomeProduto?: string | null; produtoId: string | null; partida?: { numero?: string; codigo?: string } | null } | null;
+    material?: { id: string; tipo: string; nome?: string; nomeProduto?: string | null; produtoId: string | null; unidadeProduto?: string | null;
+      partida?: { id?: string; numero?: string; codigo?: string; validade?: string | null } | null } | null;
     ultimoPartoId?: string | null;
   };
   crias?: Array<{
@@ -181,6 +189,7 @@ export type FatoReprodutivo = CamposParto & {
     animal?: {
       id: string;
       brinco: string;
+      nome?: string | null;
       identificacaoProvisoria: boolean;
       codigoProvisorio?: string | null;
     } | null;

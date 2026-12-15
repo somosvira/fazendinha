@@ -1,3 +1,4 @@
+import { ModalHistoriaCiclo } from "./ModalHistoriaCiclo";
 import { CalendarioAvaliacoes, nomeAvaliacao } from "./CalendarioAvaliacoes";
 import { CalendarDays } from "lucide-react";
 import { PainelCadastro } from "../../../financeiro/PainelCadastro";
@@ -19,10 +20,55 @@ import {classeInput} from "../../../financeiro/PainelCadastro";
 import type {PoliticaAcompanhamento} from "./ConfiguracaoAcompanhamento";
 import { EsqueletoCalendario, EsqueletoTabela } from "../../../components/Esqueleto";
 
-export function DemandasAcompanhamento({animalId,propriedadeId,painel,podeLancar,onAvaliar,atualizacao,onMudou,naFicha=false,resumo,proxima}:{naFicha?:boolean;resumo?:ResumoAcompanhamentos|null;proxima?:DemandaAcompanhamento|null;animalId:string;propriedadeId:number;painel:PainelReprodutivo;podeLancar:boolean;onAvaliar:(d:DemandaAcompanhamento)=>void;atualizacao:number;onMudou?:()=>void|Promise<void>}){
+const estadosAcompanhamento: Record<string, string> = { PENDENTE: "Pendente", RESOLVIDA: "Resolvida", ENCERRADA: "Encerrada" };
+const motivosEncerramento: Record<string, string> = {
+  GESTACAO_ENCERRADA_PARTO: "Encerrada após o parto",
+  GESTACAO_ENCERRADA_PERDA: "Encerrada após perda gestacional",
+};
+
+function DadosAcompanhamento({ demanda }: { demanda: DemandaAcompanhamento }) {
+  return <dl className="repro-dados">
+    <div><dt>Finalidade</dt><dd>{nomeAvaliacao(demanda)}</dd></div>
+    <div><dt>Data prevista</dt><dd>{demanda.previstaPara ? formatBRDateISO(demanda.previstaPara) : "Sem data definida"}</dd></div>
+    <div><dt>Situação</dt><dd>{estadosAcompanhamento[demanda.estado] ?? demanda.estado}</dd></div>
+  </dl>;
+}
+
+export function DetalheAcompanhamento({ demanda, podeLancar, onFechar, onAvaliar, animal }: {
+  animal?: string;
+  demanda: DemandaAcompanhamento;
+  podeLancar: boolean;
+  onFechar: () => void;
+  onAvaliar: (d: DemandaAcompanhamento) => void;
+}) {
+  const finalidade = nomeAvaliacao(demanda);
+  const estado = estadosAcompanhamento[demanda.estado] ?? demanda.estado;
+  const data = demanda.previstaPara && formatBRDateISO(demanda.previstaPara);
+  const origemInvalida = demanda.pendencias?.includes("EXAME_ORIGEM_INVALIDO");
+  return <ModalHistoriaCiclo titulo={finalidade} assunto="Acompanhamento" animal={animal}
+    sintese={data ? `${finalidade} · Previsto para ${data}` : `${finalidade} · Sem data definida`}
+    complemento={estado} fechar={onFechar} registro={<dl className="repro-dados">
+      <div><dt>Situação da demanda</dt><dd>{estado}</dd></div>
+      {demanda.motivoEncerramento && <div><dt>Motivo do encerramento</dt><dd>{motivosEncerramento[demanda.motivoEncerramento] ?? demanda.motivoEncerramento}</dd></div>}
+      {demanda.regraSnapshot.politicaVersao != null && <div><dt>Regra de acompanhamento</dt><dd>Versão {demanda.regraSnapshot.politicaVersao}</dd></div>}
+      {demanda.regraSnapshot.tipoExameVersao != null && <div><dt>Versão do exame de referência</dt><dd>{demanda.regraSnapshot.tipoExameVersao}</dd></div>}
+    </dl>}
+    acoes={podeLancar && demanda.estado === "PENDENTE" && <Button disabled={origemInvalida}
+        onClick={() => onAvaliar(demanda)}>Registrar avaliação</Button>}>
+    <DadosAcompanhamento demanda={demanda}/>
+    {origemInvalida && <p className="mt-3 text-sm">O DG de origem foi alterado ou anulado. Confira a evidência no histórico. Os prazos deste acompanhamento foram preservados.</p>}
+  </ModalHistoriaCiclo>;
+}
+
+export function DemandasAcompanhamento({animalId,propriedadeId,painel,podeLancar,onAvaliar,atualizacao,onMudou,naFicha=false,resumo,proxima,onAbrirDetalhe}:{onAbrirDetalhe?:(d:DemandaAcompanhamento, acionador:HTMLElement|null)=>void;naFicha?:boolean;resumo?:ResumoAcompanhamentos|null;proxima?:DemandaAcompanhamento|null;animalId:string;propriedadeId:number;painel:PainelReprodutivo;podeLancar:boolean;onAvaliar:(d:DemandaAcompanhamento)=>void;atualizacao:number;onMudou?:()=>void|Promise<void>}){
  const [demandas,setDemandas]=useState<DemandaAcompanhamento[]>([]),[politicas,setPoliticas]=useState<PoliticaAcompanhamento[]>([]),[politica,setPolitica]=useState(""),[motivo,setMotivo]=useState(""),[erro,setErro]=useState<string|null>(null),[ocupado,setOcupado]=useState(false),[previa,setPrevia]=useState<{revisao:string;propostas:Array<{acao:string;finalidade:string;ocorrencia:number;previstaPara:string;tentativaId?:string|null;gestacaoId?:string|null}>}|null>(null);
  const [visual,setVisual]=useState<"lista"|"calendario">("lista");
  const demandaUrlLida=useRef("");
+ const usaDetalheDaFicha = Boolean(onAbrirDetalhe);
+ function abrirDetalhe(demanda: DemandaAcompanhamento, acionador: HTMLElement) {
+   if (onAbrirDetalhe) onAbrirDetalhe(demanda, acionador);
+   else setDetalhe(demanda);
+ }
  const [agenda,setAgenda]=useState<DemandaAcompanhamento[]|null>(null),[erroAgenda,setErroAgenda]=useState<string|null>(null),[detalhe,setDetalhe]=useState<DemandaAcompanhamento|null>(null);
 
  const [carregando,setCarregando]=useState(true);
@@ -30,6 +76,7 @@ export function DemandasAcompanhamento({animalId,propriedadeId,painel,podeLancar
  const [pagina,setPagina]=useState(1),[total,setTotal]=useState(0),[estado,setEstado]=useState(""),[finalidade,setFinalidade]=useState(""),[revisaoLista,setRevisaoLista]=useState(0);
  useEffect(()=>{let ativo=true;setAgenda(null);setErroAgenda(null);if(naFicha&&visual==="calendario")void(async()=>{try{const primeira=await listarDemandasAcompanhamento(propriedadeId,animalId,1,estado,finalidade);const itens=[...primeira.itens];for(let pagina=2;pagina<=Math.ceil(primeira.total/primeira.porPagina);pagina++){if(!ativo)return;const proxima=await listarDemandasAcompanhamento(propriedadeId,animalId,pagina,estado,finalidade);itens.push(...proxima.itens);}if(ativo)setAgenda(Array.from(new Map(itens.map(i=>[i.id,i])).values()));}catch(e){if(ativo)setErroAgenda(e instanceof Error?e.message:String(e));}})();return()=>{ativo=false;};},[naFicha,visual,animalId,propriedadeId,estado,finalidade,atualizacao,painel,revisaoLista]);
   useEffect(() => {
+    if (usaDetalheDaFicha) return;
     const id = new URLSearchParams(window.location.search).get("demandaId");
     const identidade = `${propriedadeId}:${animalId}:${id}`;
     if (!id || demandaUrlLida.current === identidade) return;
@@ -67,7 +114,7 @@ export function DemandasAcompanhamento({animalId,propriedadeId,painel,podeLancar
     return () => {
       ativo = false;
     };
-  }, [animalId, propriedadeId]);
+  }, [animalId, propriedadeId, usaDetalheDaFicha]);
  const geracaoConsulta=useRef(0);
  const [erroPoliticas,setErroPoliticas]=useState<string|null>(null);
  const geracaoPrevia=useRef(0);
@@ -93,8 +140,11 @@ export function DemandasAcompanhamento({animalId,propriedadeId,painel,podeLancar
     { chave: "finalidade", titulo: "Finalidade", principal: true, larguraMinima: 180, celula: ({ d }) => <>{d.finalidade === "DIAGNOSTICO" ? "Diagnóstico" : d.finalidade === "SEXAGEM" ? "Sexagem" : `Reconfirmação ${d.ocorrencia}`}</> },
     { chave: "situacao", titulo: "Situação", noTitulo: true, celula: ({ d }) => <><Pill tone={d.estado==="PENDENTE"?"amber":"neutral"}>{({ PENDENTE: "Pendente", RESOLVIDA: "Resolvida", ENCERRADA: "Encerrada" } as Record<string, string>)[d.estado] ?? d.estado}</Pill></> },
     { chave: "origem", titulo: "Origem", larguraMinima: 220, celula: ({ d, origemInvalida }) => <><small>{d.regraSnapshot.politicaVersao ? `Regra versão ${d.regraSnapshot.politicaVersao}` : "Acompanhamento do exame"}{d.regraSnapshot.tipoExameId ? ` · exame versão ${d.regraSnapshot.tipoExameVersao}` : ""}{d.motivoEncerramento ? ` · ${({GESTACAO_ENCERRADA_PARTO:"Encerrada após o parto",GESTACAO_ENCERRADA_PERDA:"Encerrada após perda gestacional"} as Record<string,string>)[d.motivoEncerramento]??d.motivoEncerramento}` : ""}</small>{origemInvalida && <p className="mt-1 text-sm">O DG de origem foi alterado ou anulado. Confira a evidência no histórico; os prazos deste acompanhamento foram preservados.</p>}</> },
-    ...(podeLancar ? [{ chave: "acao", titulo: "Ação", acoes: true, larguraMinima: 200, celula: ({ d, origemInvalida }: { d: (typeof demandas)[number]; origemInvalida: boolean }) => <>{d.estado === "PENDENTE" && <Button variant={naFicha ? "default" : "outline"} disabled={origemInvalida} onClick={() => onAvaliar(d)}>Registrar avaliação</Button>}</> }] : []),
-  ]} />}{(!naFicha||visual==="lista")&&!carregando&&!erro&&total>10&&<Paginacao paginaAtual={pagina} totalPaginas={Math.ceil(total/10)} totalItens={total} itensPorPagina={10} onPaginaChange={setPagina} rotulo="acompanhamentos" idSelect="pagina-acompanhamentos-animal"/>}{naFicha&&visual==="calendario"&&<>{erroAgenda?<div role="alert"><p>{erroAgenda}</p><Button variant="outline" onClick={()=>setRevisaoLista(v=>v+1)}>Tentar carregar calendário novamente</Button></div>:agenda?<CalendarioAvaliacoes itens={agenda} abrir={setDetalhe}/>:<EsqueletoCalendario label="Carregando calendário" />}</>}{detalhe&&<PainelCadastro aberto titulo="Avaliação ou retorno" rodape={null} onFechar={()=>setDetalhe(null)}><dl className="repro-dados"><div><dt>Finalidade</dt><dd>{nomeAvaliacao(detalhe)}</dd></div><div><dt>Data prevista</dt><dd>{detalhe.previstaPara?formatBRDateISO(detalhe.previstaPara):"Sem data definida"}</dd></div><div><dt>Situação</dt><dd>{detalhe.estado==="PENDENTE"?"Pendente":detalhe.estado==="RESOLVIDA"?"Resolvida":"Encerrada"}</dd></div></dl>{podeLancar&&detalhe.estado==="PENDENTE"&&<Button disabled={detalhe.pendencias?.includes("EXAME_ORIGEM_INVALIDO")} onClick={()=>{onAvaliar(detalhe);setDetalhe(null);}}>Registrar avaliação</Button>}</PainelCadastro>}{erroPoliticas&&<p role="alert">Não foi possível consultar as regras para adoção: {erroPoliticas}</p>}{podeLancar&&politicas.length>0&&<PainelPlanejamento emModal={naFicha} aberto={planejando} onFechar={()=>setPlanejando(false)} ocupado={ocupado}><section className="acompanhamentos-planejamento" aria-label="Planejar acompanhamentos faltantes"><p>Planejar acompanhamentos faltantes </p><div className="mt-3 space-y-3"><label>Regra para os acompanhamentos novos<SelectCampo className={classeInput} value={politica} onValueChange={valor=>{setPolitica(valor);geracaoPrevia.current++;setOcupado(false);setPrevia(null);}}><option value="">Selecione</option>{politicas.map(p=><option key={p.id} value={p.id}>Versão {p.versao} · {formatBRDateISO(p.vigenteDesde)}</option>)}</SelectCampo></label><Button variant="outline" disabled={!politica||ocupado||!(selecao.tentativaIds.length+selecao.gestacaoIds.length)} onClick={()=>void conferir()}>Ver prévia</Button>{previa&&<><TabelaFinanceira compacta rotulo="Prévia dos acompanhamentos" itens={previa.propostas.map((p, i) => ({ p, i }))} chaveDe={({ i }) => i} colunas={[
+    ...(podeLancar || onAbrirDetalhe ? [{ chave: "acao", titulo: "Ação", acoes: true, larguraMinima: 200, celula: ({ d, origemInvalida }: { d: (typeof demandas)[number]; origemInvalida: boolean }) => <>{onAbrirDetalhe && <Button variant="outline" onClick={e=>abrirDetalhe(d,e.currentTarget)}>Ver acompanhamento</Button>}{podeLancar && d.estado === "PENDENTE" && <Button variant={naFicha ? "default" : "outline"} disabled={origemInvalida} onClick={() => onAvaliar(d)}>Registrar avaliação</Button>}</> }] : []),
+  ]} />}{(!naFicha||visual==="lista")&&!carregando&&!erro&&total>10&&<Paginacao paginaAtual={pagina} totalPaginas={Math.ceil(total/10)} totalItens={total} itensPorPagina={10} onPaginaChange={setPagina} rotulo="acompanhamentos" idSelect="pagina-acompanhamentos-animal"/>}{naFicha&&visual==="calendario"&&<>{erroAgenda?<div role="alert"><p>{erroAgenda}</p><Button variant="outline" onClick={()=>setRevisaoLista(v=>v+1)}>Tentar carregar calendário novamente</Button></div>:agenda?<CalendarioAvaliacoes itens={agenda} abrir={abrirDetalhe}/>:<EsqueletoCalendario label="Carregando calendário" />}</>}{detalhe && <PainelCadastro aberto titulo="Avaliação ou retorno" rodape={null} onFechar={() => setDetalhe(null)}>
+   <DadosAcompanhamento demanda={detalhe}/>
+   {podeLancar && detalhe.estado === "PENDENTE" && <Button disabled={detalhe.pendencias?.includes("EXAME_ORIGEM_INVALIDO")} onClick={() => { onAvaliar(detalhe); setDetalhe(null); }}>Registrar avaliação</Button>}
+ </PainelCadastro>}{erroPoliticas&&<p role="alert">Não foi possível consultar as regras para adoção: {erroPoliticas}</p>}{podeLancar&&politicas.length>0&&<PainelPlanejamento emModal={naFicha} aberto={planejando} onFechar={()=>setPlanejando(false)} ocupado={ocupado}><section className="acompanhamentos-planejamento" aria-label="Planejar acompanhamentos faltantes"><p>Planejar acompanhamentos faltantes </p><div className="mt-3 space-y-3"><label>Regra para os acompanhamentos novos<SelectCampo className={classeInput} value={politica} onValueChange={valor=>{setPolitica(valor);geracaoPrevia.current++;setOcupado(false);setPrevia(null);}}><option value="">Selecione</option>{politicas.map(p=><option key={p.id} value={p.id}>Versão {p.versao} · {formatBRDateISO(p.vigenteDesde)}</option>)}</SelectCampo></label><Button variant="outline" disabled={!politica||ocupado||!(selecao.tentativaIds.length+selecao.gestacaoIds.length)} onClick={()=>void conferir()}>Ver prévia</Button>{previa&&<><TabelaFinanceira compacta rotulo="Prévia dos acompanhamentos" itens={previa.propostas.map((p, i) => ({ p, i }))} chaveDe={({ i }) => i} colunas={[
     { chave: "origem", titulo: "Origem", larguraMinima: 200, celula: ({ p }) => <>{p.tentativaId ? `Tentativa de ${formatBRDateISO(painel.tentativas.find(t=>t.id===p.tentativaId)?.data??"")}` : "Gestação confirmada"}</> },
     { chave: "acompanhamento", titulo: "Acompanhamento", principal: true, celula: ({ p }) => <>{p.finalidade==="DIAGNOSTICO"?"Diagnóstico":`Reconfirmação ${p.ocorrencia}`}</> },
     { chave: "previsao", titulo: "Previsão", resumo: true, celula: ({ p }) => <>{formatBRDateISO(p.previstaPara)}</> },

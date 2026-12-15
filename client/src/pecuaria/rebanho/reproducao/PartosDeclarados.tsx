@@ -1,3 +1,5 @@
+import { ModalHistoriaCiclo, VinculoModalHistoria } from "./ModalHistoriaCiclo";
+import { DetalheCriaHistoria } from "./DetalheCriaHistoria";
 import { useState } from "react";
 import { Button } from "../../../financeiro/financeiro-ui";
 import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
@@ -6,7 +8,6 @@ import {
   revisarPartoDeclarado,
   type PartoDeclarado,
 } from "./maternidade-api";
-import { linkFichaAnimal } from "../lib/navegacao";
 import { IdentificarParto, referenciaParto } from "./IdentificarParto";
 
 export function DeclararPartoModal({
@@ -45,33 +46,15 @@ export function DetalhePartoDeclarado({
   edicao?: { animalId: string; sitio: number; aoSalvar: () => void };
 }) {
   const [editando, setEditando] = useState(false);
+  const [ocorrenciaCria, setOcorrenciaCria] = useState<{ id: string; acionador: HTMLButtonElement } | null>(null);
   const referenciaDivergente = detalhe.fonteData === "NASCIMENTO_CRIAS" && detalhe.crias.length > 0 && (
     detalhe.crias.some(c => c.cria.dataNascimento.slice(0, 10) !== detalhe.referencia) ||
     detalhe.crias.some(c => c.cria.nascimentoEstimado) !== detalhe.nascimentoEstimado
   );
   const [motivo, setMotivo] = useState("");
-  return (
-    <DialogFinanceiro
-      titulo={
-        editando
-          ? "Rever declaração"
-          : detalhe.crias.length
-            ? "Maternidade informada"
-            : "Parto declarado"
-      }
-      onClose={fechar}
-      rodape={
-        edicao &&
-        !editando &&
-        detalhe.parto?.status !== "VALIDO" && (
-          <Button type="button" secondary onClick={() => setEditando(true)}>
-            Rever declaração
-          </Button>
-        )
-      }
-    >
-      {editando && edicao ? (
-        <>
+  const cancelarEdicao = () => { setEditando(false); setMotivo(""); };
+  const podeEditar = edicao && detalhe.parto?.status !== "VALIDO";
+  const formulario = editando && podeEditar && <DialogFinanceiro titulo="Rever declaração" elevado className="z-[1220]" onClose={cancelarEdicao}>
           <label className="mx-4 mt-4 grid gap-1 text-sm">
             Motivo da alteração
             <input
@@ -97,7 +80,7 @@ export function DetalhePartoDeclarado({
                 estimada: c.cria.nascimentoEstimado,
               })),
             }}
-            onVoltar={() => setEditando(false)}
+            onVoltar={cancelarEdicao}
             onIncluir={async ({ identidades: _identidades, ...parto }) => {
               if (motivo.trim().length < 5)
                 throw new Error("Informe o motivo da revisão.");
@@ -111,59 +94,60 @@ export function DetalhePartoDeclarado({
               edicao.aoSalvar();
             }}
           />
-        </>
-      ) : (
-        <dl className="grid gap-3 p-5 text-sm">
-          <div>
-            <dt className="text-ink-3">Referência do parto</dt>
-            <dd>
-              {referenciaParto(detalhe.referencia)}
-              {detalhe.nascimentoEstimado && " · estimado"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-ink-3">Origem da data</dt>
-            <dd>
-              {detalhe.fonteData === "NASCIMENTO_CRIAS"
-                ? "Nascimento na ficha da cria"
-                : "Relato da fazenda"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-ink-3">Contagem</dt>
-            <dd>
-              {
-                {
-                  INCLUIDO: "Incluído no saldo anterior",
-                  ADICIONAL: "Acrescenta um parto",
-                  A_CONFERIR: "A conferir",
-                }[detalhe.saldoAnterior]
-              }
-            </dd>
-          </div>
-          <div>
-            <dt className="text-ink-3">Autoria</dt>
-            <dd>
-              {detalhe.criadoPor?.nome ?? "Não informada"} ·{" "}
-              {referenciaParto(detalhe.criadoEm.slice(0, 10))}
-            </dd>
-          </div>
-          {detalhe.crias.length > 0 && <div>
-            <dt className="text-ink-3">Crias vinculadas</dt>
-            {detalhe.crias.map(({ cria }) => <dd key={cria.id}>
-              <a className="text-primary underline" href={linkFichaAnimal(cria.id)}>{[cria.brinco, cria.nome].filter(Boolean).join(" · ")}</a>
-              {" · "}{referenciaParto(cria.dataNascimento.slice(0, 10))}{cria.nascimentoEstimado && " · estimado"}
-            </dd>)}
-            {referenciaDivergente && <dd className="mt-1 text-sm">A data ou a precisão do nascimento na ficha diverge da referência guardada. Confira a declaração.</dd>}
-          </div>}
-          {detalhe.observacao && (
-            <div>
-              <dt className="text-ink-3">Fonte ou observação</dt>
-              <dd>{detalhe.observacao}</dd>
-            </div>
-          )}
-        </dl>
-      )}
-    </DialogFinanceiro>
-  );
+    </DialogFinanceiro>;
+  const titulo = detalhe.crias.length ? "Maternidade informada" : "Parto declarado";
+  const data = referenciaParto(detalhe.referencia);
+  const fonte = detalhe.fonteData === "NASCIMENTO_CRIAS" ? "Nascimento na ficha da cria" : "Relato da fazenda";
+  const vinculada = detalhe.crias.find(c => c.animalId === ocorrenciaCria?.id);
+  const identificacao = (cria: PartoDeclarado["crias"][number]["cria"]) =>
+    [cria.brinco, cria.nome].filter(Boolean).join(" · ") || "Identificação não informada";
+  const dataCria = (cria: PartoDeclarado["crias"][number]["cria"]) =>
+    `${referenciaParto(cria.dataNascimento.slice(0, 10))}${cria.nascimentoEstimado ? " · estimado" : ""}`;
+  const autoria = <div>
+    <dt className="text-ink-3">Autoria da declaração</dt>
+    <dd>{detalhe.criadoPor?.nome ?? "Não informada"} · {referenciaParto(detalhe.criadoEm.slice(0, 10))}</dd>
+  </div>;
+
+  return <>
+    <ModalHistoriaCiclo titulo={titulo} assunto="Declaração" fechar={fechar}
+      sintese={detalhe.referencia ? `${titulo} · ${data}${detalhe.nascimentoEstimado ? " (estimado)" : ""}`
+        : "Parto anterior informado sem data de referência"}
+      complemento={fonte}
+      acoes={podeEditar && <Button type="button" secondary onClick={() => setEditando(true)}>Rever declaração</Button>}
+      vinculos={detalhe.crias.length > 0 && detalhe.crias.map(({ animalId, cria }) => <VinculoModalHistoria
+        key={animalId} id={animalId} motivo="Cria da declaração" titulo={identificacao(cria)}
+        metadado={`${dataCria(cria)} · Nascimento na ficha da cria`}
+        onAbrir={acionador => setOcorrenciaCria({ id: animalId, acionador })}/>)}
+      registro={<dl className="grid gap-3">
+        {autoria}
+        {detalhe.observacao && <div><dt className="text-ink-3">Fonte ou observação</dt><dd>{detalhe.observacao}</dd></div>}
+      </dl>}>
+      <dl className="grid gap-3">
+        <div><dt className="text-ink-3">Referência do parto</dt><dd>{data}{detalhe.nascimentoEstimado && " · estimado"}</dd></div>
+        <div><dt className="text-ink-3">Origem da data</dt><dd>{fonte}</dd></div>
+        <div><dt className="text-ink-3">Contagem</dt><dd>{
+          { INCLUIDO: "Incluído no saldo anterior", ADICIONAL: "Acrescenta um parto", A_CONFERIR: "A conferir" }[detalhe.saldoAnterior]
+        }</dd></div>
+      </dl>
+      {referenciaDivergente && <p className="mt-3 text-sm">A data ou a precisão do nascimento na ficha diverge da referência guardada. Confira a declaração.</p>}
+    </ModalHistoriaCiclo>
+    {formulario}
+    {vinculada && ocorrenciaCria && <DetalheCriaHistoria
+      titulo={`Cria · ${identificacao(vinculada.cria)}`} animal={identificacao(vinculada.cria)}
+      sintese={`Cria vinculada à declaração · ${dataCria(vinculada.cria)}`}
+      complemento="Data de nascimento na ficha da cria" origem={titulo} dataOrigem={data}
+      animalId={vinculada.cria.id === vinculada.animalId ? vinculada.animalId : null} sitio={detalhe.propriedadeId}
+      acionador={ocorrenciaCria.acionador} voltar={() => setOcorrenciaCria(null)} fechar={fechar}
+      registro={<dl className="grid gap-3">
+        {autoria}
+        <div><dt className="text-ink-3">Referência da declaração</dt><dd>{data}</dd></div>
+      </dl>}>
+      <dl className="grid gap-3">
+        <div><dt className="text-ink-3">Identificação</dt><dd>{identificacao(vinculada.cria)}</dd></div>
+        <div><dt className="text-ink-3">Nascimento informado na ficha</dt><dd>{dataCria(vinculada.cria)}</dd></div>
+        <div><dt className="text-ink-3">Sexo</dt><dd>{vinculada.cria.sexo === "F" ? "Fêmea" : "Macho"}</dd></div>
+        {vinculada.maeGeneticaDeclarada && <div><dt className="text-ink-3">Maternidade genética</dt><dd>Informada na declaração</dd></div>}
+      </dl>
+    </DetalheCriaHistoria>}
+  </>;
 }
