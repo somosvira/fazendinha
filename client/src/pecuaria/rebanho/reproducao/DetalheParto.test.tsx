@@ -3,11 +3,20 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DetalheParto, type PartoOperacional } from "./DetalheParto";
 import { reqV4 } from "./api";
+import { consultarBezerreiro } from "../bezerreiro/api";
+vi.mock("../bezerreiro/api", async importOriginal => ({
+  ...await importOriginal<typeof import("../bezerreiro/api")>(),
+  consultarBezerreiro: vi.fn(),
+}));
 vi.mock("./api",()=>({reqV4:vi.fn()}));
 vi.mock("./CorrigirFato",()=>({CorrigirFato:({id,propriedadeId,complementoInicial,onSalvo,onFechar}:{id:string;propriedadeId:number;complementoInicial?:string;onSalvo:()=>void;onFechar:()=>void})=><div role="dialog" aria-label="Correção do parto"><span>{id} · sítio {propriedadeId} · complemento {complementoInicial}</span><button onClick={onSalvo}>Concluir correção de teste</button><button onClick={onFechar}>Cancelar correção de teste</button></div>}));
 vi.mock("./AnularFato",()=>({AnularFato:({id,propriedadeId,onFechar}:{id:string;propriedadeId:number;onFechar:()=>void})=><div role="dialog" aria-label="Anulação do parto"><span>{id} · sítio {propriedadeId}</span><button onClick={onFechar}>Cancelar anulação de teste</button></div>}));
 const parto:PartoOperacional={id:"p",versao:1,propriedadeId:1,status:"VALIDO",matriz:{id:"a",brinco:"V4-011",nome:null},data:"2026-10-07",ocorridoEm:null,horarioEstimado:false,desfecho:"NASCIMENTO",tipo:"DISTOCICO",induzido:null,dificuldade:true,assistenciaDescricao:null,retencaoPlacenta:true,responsavel:null,observacao:null,lancador:null,criadoEm:"2026-10-07",ocorrenciasRetencaoPlacenta:[],pesosMatriz:[],escoresMatriz:[{id:"e",data:"2026-10-07",responsavel:null,resultados:[{campo:"ESCORE",valor:0},{campo:"ESCALA_MAX",valor:5}]}],crias:[{id:"c",animalId:null,ordem:1,sexo:"F",viva:false,filiacaoSnapshot:{},pesos:[],colostro:[]}]};
-afterEach(cleanup);beforeEach(()=>vi.clearAllMocks());
+afterEach(cleanup);
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(consultarBezerreiro).mockResolvedValue({ itens: [], total: 0, pagina: 1, tamanho: 10 });
+});
 it("consulta somente o parto solicitado e apresenta dados clínicos sem chaves técnicas",async()=>{
  vi.mocked(reqV4).mockResolvedValue(parto);render(<DetalheParto id="p" propriedadeId={1}/>);
  await screen.findByRole("heading",{name:"Parto de V4-011"});
@@ -109,7 +118,7 @@ it("abre a gêmea exata sem ficha e devolve o foco à ocorrência no parto", asy
   });
   render(<DetalheParto id="p" propriedadeId={1} emModal
     modal={{ titulo: "3º parto", data: "07/10/2026", fechar: vi.fn(), temTentativaNaFicha: false }}/>);
-  fireEvent.click(await screen.findByRole("button", { name: "Vínculos" }));
+  await screen.findByRole("region", { name: "Eventos relacionados" });
   const segunda = screen.getByRole("button", { name: /Cria 2 · R-421/ });
   expect(segunda.getAttribute("data-vinculo")).toBe("cria-2");
   fireEvent.click(segunda);
@@ -119,7 +128,7 @@ it("abre a gêmea exata sem ficha e devolve o foco à ocorrência no parto", asy
   expect(cria.queryByRole("link", { name: "Ver ficha da cria" })).toBeNull();
   fireEvent.click(cria.getByRole("button", { name: "Voltar" }));
   await waitFor(() => expect(document.activeElement).toBe(segunda));
-  expect(screen.getByRole("button", { name: "Vínculos" }).getAttribute("aria-expanded")).toBe("true");
+  expect(screen.getByRole("region", { name: "Eventos relacionados" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /Cria 1 · R-421/ }));
   const ficha = within(await screen.findByRole("dialog", { name: "Cria 1" })).getByRole<HTMLAnchorElement>("link", { name: "Ver ficha da cria" });
   const destino = new URL(ficha.href);
@@ -135,7 +144,7 @@ it.each([
   render(<DetalheParto id="p" propriedadeId={1} emModal
     modal={{ titulo: "Parto", data: "07/10/2026", fechar: vi.fn(), temTentativaNaFicha: false }}/>);
   expect(await screen.findByText(esperado)).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Vínculos" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Eventos relacionados" })).toBeNull();
 });
 
 it("abre o pós-parto e a cria diretamente da síntese e devolve o foco ao cartão", async () => {
@@ -154,4 +163,21 @@ it("abre o pós-parto e a cria diretamente da síntese e devolve o foco ao cart�
   expect(posParto.getAttribute("aria-expanded")).toBe("true");
   fireEvent.click(posParto);
   expect(screen.queryByRole("button", { name: "Corrigir / completar parto" })).toBeNull();
+});
+
+
+it("mostra as retiradas confirmadas de um parto uma vez cada, com Brix zero distinto de ausente", async () => {
+  vi.mocked(reqV4).mockResolvedValue(parto);
+  vi.mocked(consultarBezerreiro).mockResolvedValue({ itens: [
+    { id: "r1", data: parto.data, quantidadeLitros: "2.5", brix: { resultado: 0 } },
+    { id: "r2", data: parto.data, quantidadeLitros: "1", brix: { resultado: null } },
+  ], total: 2, pagina: 1, tamanho: 10 });
+  render(<DetalheParto id="p" propriedadeId={1} emModal
+    modal={{ titulo: "3º parto", data: "07/10/2026", fechar: vi.fn(), temTentativaNaFicha: false }} />);
+  const retiradas = within(await screen.findByRole("region", { name: "Colostro retirado" }));
+  expect(await retiradas.findByText("2,5 L")).toBeTruthy();
+  expect(retiradas.getAllByRole("listitem")).toHaveLength(2);
+  expect(retiradas.getByText("0% Brix")).toBeTruthy();
+  expect(retiradas.getByText("Brix não informado")).toBeTruthy();
+  expect(consultarBezerreiro).toHaveBeenCalledWith("/colostro/origens?partoId=p&tipo=NAO_ENRIQUECIDO&pagina=1&tamanho=10", 1);
 });

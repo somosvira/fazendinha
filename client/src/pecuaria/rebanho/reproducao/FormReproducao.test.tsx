@@ -955,3 +955,69 @@ describe("touros internos da tentativa individual", () => {
     expect(touro.textContent).toContain("Touro outro rebanho · externo");
   });
 });
+
+describe("lançamentos no modal da matriz", () => {
+  it("pré-seleciona só tentativa elegível e preserva o diagnóstico ao voltar da revisão", async () => {
+    const registrar = vi.fn().mockResolvedValue(undefined);
+    const tentativas: PainelReprodutivo["tentativas"] = [
+      { id: "anterior", animalId: "a", data: "2026-09-01", tipo: "TE", propriedadeId: 1 },
+      { id: "outra-fazenda", animalId: "a", data: "2026-10-11", tipo: "IA", propriedadeId: 2 },
+      { id: "futura", animalId: "a", data: "2026-10-14", tipo: "TE", propriedadeId: 1 },
+      { id: "mesmo-ciclo", animalId: "a", data: "2026-10-08", tipo: "IA", propriedadeId: 1 },
+      { id: "recente", animalId: "a", data: "2026-10-10", tipo: "IA", propriedadeId: 1 },
+    ];
+    const consultar = vi.mocked(reqV4);
+    const respostaPadrao = consultar.getMockImplementation()!;
+    consultar.mockImplementation(async (...args) => {
+      if (args[0].includes("/reproducao/acompanhamento?")) return { itens: [], total: 0, porPagina: 10 };
+      return respostaPadrao(...args);
+    });
+    render(<FormReproducao modalMatriz acao="avaliacao" painel={{
+      ...painelSemGestacao, tentativas, partos: [{ id: "parto", animalId: "a", data: "2026-10-01" }],
+    }} animalInicial="a" dataInicial="2026-10-13" finalidadeInicial="DIAGNOSTICO" onRegistrar={registrar}
+      onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    await esperarOpcao("Exame reprodutivo · v1");
+    const dialogo = screen.getByRole("dialog", { name: "Registrar diagnóstico" });
+    expect(within(dialogo).getByText("100 · Matriz")).toBeTruthy();
+    expect(within(dialogo).getByText("10/10/2026")).toBeTruthy();
+    expect(within(dialogo).queryByText("Tentativa relacionada")).toBeNull();
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Desvincular" }));
+    expect(within(dialogo).getByText("Sem vínculo com tentativa")).toBeTruthy();
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Vincular à mais recente" }));
+    expect(within(dialogo).getByText("10/10/2026")).toBeTruthy();
+    expect(within(dialogo).getAllByRole("radio").every(radio => !(radio as HTMLInputElement).checked)).toBe(true);
+    fireEvent.click(within(dialogo).getByRole("radio", { name: "Inconclusivo" }));
+    fireEvent.change(within(dialogo).getByLabelText("Observações"), { target: { value: "Retornar na próxima visita" } });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Revisar diagnóstico" }));
+    expect(await screen.findByRole("dialog", { name: "Conferir efeitos da avaliação" })).toBe(dialogo);
+    expect(within(screen.getByRole("region", { name: "Conferência da avaliação" })).getByText("Retornar na próxima visita")).toBeTruthy();
+    expect(registrar).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Voltar à avaliação" }));
+    expect((screen.getByRole("radio", { name: "Inconclusivo" }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText("Observações") as HTMLTextAreaElement).value).toBe("Retornar na próxima visita");
+    fireEvent.click(screen.getByRole("button", { name: "Revisar diagnóstico" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmar avaliação conferida" }));
+    await waitFor(() => expect(registrar).toHaveBeenCalledTimes(1));
+    expect(registrar).toHaveBeenCalledWith(expect.objectContaining({ tentativaId: "recente", resultado: "INCONCLUSIVO" }));
+  });
+
+  it("protege o rascunho no Cancelar, no botão de fechar e no Escape", async () => {
+    const fechar = vi.fn();
+    render(<FormReproducao modalMatriz acao="situacao" painel={painelSemGestacao} animalInicial="a"
+      dataInicial="2026-10-13" onFechar={fechar} onSalvo={vi.fn()} />);
+    await act(async () => {});
+    const evidencia = screen.getByLabelText("Evidência ou referência");
+    fireEvent.change(evidencia, { target: { value: "Conferido no caderno de campo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Descartar alterações?" });
+    expect(document.activeElement).toBe(within(dialogo).getByRole("button", { name: "Continuar editando" }));
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Continuar editando" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Continuar editando" }));
+    expect((evidencia as HTMLInputElement).value).toBe("Conferido no caderno de campo");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(fechar).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Descartar alterações" }));
+    expect(fechar).toHaveBeenCalledOnce();
+  });
+});

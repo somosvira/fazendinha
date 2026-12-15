@@ -87,6 +87,31 @@ it("gestação na ficha usa o vínculo completo do fato e separa a lactação", 
   expect(screen.queryByText("Lactante")).toBeNull();
   expect(screen.queryByRole("button",{name:"Gerenciar gestação"})).toBeNull();
 });
+
+it("permite editar a previsão mesmo quando ela aparece no resumo, conferindo a data vigente", async () => {
+  vi.mocked(reqV4).mockResolvedValue({});
+  const painel: PainelReprodutivo = {
+    animais: [{ animalId: "a", brinco: "100", nome: "Aurora", situacao: "GESTANTE", partos: 0, tentativasCiclo: 1, restricoes: [],
+      gestacao: { id: "g", status: "VALIDO", confirmadaEm: "2026-08-15", previsaoParto: "2027-04-25", propriedadeId: 1 } }],
+    tentativas: [], avaliacoes: [], partos: [], restricoes: [],
+  };
+  render(<AcoesReprodutivas modo="gestacao" previsaoNoResumo animalId="a" painel={painel} propriedadeId={7}
+    podeLancar onMudou={vi.fn().mockResolvedValue(undefined)}/>);
+  fireEvent.keyDown(screen.getByRole("button", { name: "Gerenciar gestação" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Editar previsão" }));
+  await screen.findByRole("dialog", { name: "Editar previsão de parto" });
+  fireEvent.change(screen.getByRole("textbox", { name: "Previsão (vazio remove a previsão)" }), { target: { value: "28/04/2027" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Motivo" }), { target: { value: "Confirmada por exame posterior" } });
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  expect(await screen.findByRole("dialog", { name: "Descartar alterações?" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Continuar editando" }));
+  expect(screen.getByRole("textbox", { name: "Motivo" })).toHaveProperty("value", "Confirmada por exame posterior");
+  fireEvent.submit(document.getElementById("acao-reproducao")!);
+  await waitFor(() => expect(reqV4).toHaveBeenCalledWith("/reproducao/gestacoes/g/previsao", {
+    propriedadeId: 7, previsaoParto: "2027-04-28", previsaoAnteriorConferida: "2027-04-25",
+    motivo: "Confirmada por exame posterior", origem: "CORRECAO",
+  }));
+});
 it("lactação na Produção conserva desconhecimento e põe encerramento no menu autorizado", async () => {
   const painel: PainelReprodutivo = {animais:[],tentativas:[],avaliacoes:[],partos:[],restricoes:[],lactacoes:[{...lactacaoSecagem,animalId:"a",encerradaEm:null,vinculosPesagemSecagem:[]}]};
   render(<AcoesReprodutivas modo="lactacao" animalId="a" painel={painel} propriedadeId={7} podeLancar onMudou={vi.fn()}/>);

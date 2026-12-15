@@ -1,4 +1,5 @@
 import { ModalHistoriaCiclo } from "./ModalHistoriaCiclo";
+import { ModalRegistroReprodutivo } from "./ModalRegistroReprodutivo";
 import { CalendarioAvaliacoes, nomeAvaliacao } from "./CalendarioAvaliacoes";
 import { CalendarDays } from "lucide-react";
 import { PainelCadastro } from "../../../financeiro/PainelCadastro";
@@ -13,7 +14,6 @@ import { Button } from "../../../components/ui/button";
 import { Textarea } from "../../../components/ui/textarea";
 import "./acompanhamentos-animal.css";
 import {reqV4,type PainelReprodutivo} from "./api";
-import {Table, TableHeader, TableBody, TableRow, TableHead, TableCell} from "../../../components/ui/table";
 import {ErrorBox,Pill, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import {formatBRDateISO} from "../../../lib/hoje";
 import {classeInput} from "../../../financeiro/PainelCadastro";
@@ -27,10 +27,15 @@ const motivosEncerramento: Record<string, string> = {
 };
 
 function DadosAcompanhamento({ demanda }: { demanda: DemandaAcompanhamento }) {
+  const reagendamento = demanda.decisaoOperacional?.tipo === "REAGENDAR" ? demanda.decisaoOperacional : null;
   return <dl className="repro-dados">
     <div><dt>Finalidade</dt><dd>{nomeAvaliacao(demanda)}</dd></div>
-    <div><dt>Data prevista</dt><dd>{demanda.previstaPara ? formatBRDateISO(demanda.previstaPara) : "Sem data definida"}</dd></div>
+    <div><dt>{reagendamento ? "Reagendado para" : "Data prevista"}</dt><dd>{demanda.previstaPara ? formatBRDateISO(demanda.previstaPara) : "Sem data definida"}</dd></div>
     <div><dt>Situação</dt><dd>{estadosAcompanhamento[demanda.estado] ?? demanda.estado}</dd></div>
+    {reagendamento && <>
+      <div><dt>Previsão original</dt><dd>{demanda.previstaPelaRegra ? formatBRDateISO(demanda.previstaPelaRegra) : "Sem data definida"}</dd></div>
+      <div><dt>Motivo do reagendamento</dt><dd>{reagendamento.motivo}</dd></div>
+    </>}
   </dl>;
 }
 
@@ -46,16 +51,14 @@ export function DetalheAcompanhamento({ demanda, podeLancar, onFechar, onAvaliar
   const data = demanda.previstaPara && formatBRDateISO(demanda.previstaPara);
   const origemInvalida = demanda.pendencias?.includes("EXAME_ORIGEM_INVALIDO");
   return <ModalHistoriaCiclo titulo={finalidade} assunto="Acompanhamento" animal={animal}
-    sintese={data ? `${finalidade} · Previsto para ${data}` : `${finalidade} · Sem data definida`}
-    complemento={estado} fechar={onFechar} registro={<dl className="repro-dados">
-      <div><dt>Situação da demanda</dt><dd>{estado}</dd></div>
+    sintese={data ? `${demanda.decisaoOperacional?.tipo === "REAGENDAR" ? "Reagendado" : "Previsto"} para ${data}` : "Sem data definida"}
+    complemento={estado} fechar={onFechar} registro={<><DadosAcompanhamento demanda={demanda}/><dl className="repro-dados mt-3">
       {demanda.motivoEncerramento && <div><dt>Motivo do encerramento</dt><dd>{motivosEncerramento[demanda.motivoEncerramento] ?? demanda.motivoEncerramento}</dd></div>}
       {demanda.regraSnapshot.politicaVersao != null && <div><dt>Regra de acompanhamento</dt><dd>Versão {demanda.regraSnapshot.politicaVersao}</dd></div>}
       {demanda.regraSnapshot.tipoExameVersao != null && <div><dt>Versão do exame de referência</dt><dd>{demanda.regraSnapshot.tipoExameVersao}</dd></div>}
-    </dl>}
+    </dl></>}
     acoes={podeLancar && demanda.estado === "PENDENTE" && <Button disabled={origemInvalida}
         onClick={() => onAvaliar(demanda)}>Registrar avaliação</Button>}>
-    <DadosAcompanhamento demanda={demanda}/>
     {origemInvalida && <p className="mt-3 text-sm">O DG de origem foi alterado ou anulado. Confira a evidência no histórico. Os prazos deste acompanhamento foram preservados.</p>}
   </ModalHistoriaCiclo>;
 }
@@ -73,6 +76,8 @@ export function DemandasAcompanhamento({animalId,propriedadeId,painel,podeLancar
 
  const [carregando,setCarregando]=useState(true);
  const [planejando,setPlanejando]=useState(false);
+ const acionadorPlanejamento = useRef<HTMLButtonElement>(null);
+ const animalPlanejado = painel.animais.find(a => a.animalId === animalId);
  const [pagina,setPagina]=useState(1),[total,setTotal]=useState(0),[estado,setEstado]=useState(""),[finalidade,setFinalidade]=useState(""),[revisaoLista,setRevisaoLista]=useState(0);
  useEffect(()=>{let ativo=true;setAgenda(null);setErroAgenda(null);if(naFicha&&visual==="calendario")void(async()=>{try{const primeira=await listarDemandasAcompanhamento(propriedadeId,animalId,1,estado,finalidade);const itens=[...primeira.itens];for(let pagina=2;pagina<=Math.ceil(primeira.total/primeira.porPagina);pagina++){if(!ativo)return;const proxima=await listarDemandasAcompanhamento(propriedadeId,animalId,pagina,estado,finalidade);itens.push(...proxima.itens);}if(ativo)setAgenda(Array.from(new Map(itens.map(i=>[i.id,i])).values()));}catch(e){if(ativo)setErroAgenda(e instanceof Error?e.message:String(e));}})();return()=>{ativo=false;};},[naFicha,visual,animalId,propriedadeId,estado,finalidade,atualizacao,painel,revisaoLista]);
   useEffect(() => {
@@ -144,15 +149,26 @@ export function DemandasAcompanhamento({animalId,propriedadeId,painel,podeLancar
   ]} />}{(!naFicha||visual==="lista")&&!carregando&&!erro&&total>10&&<Paginacao paginaAtual={pagina} totalPaginas={Math.ceil(total/10)} totalItens={total} itensPorPagina={10} onPaginaChange={setPagina} rotulo="acompanhamentos" idSelect="pagina-acompanhamentos-animal"/>}{naFicha&&visual==="calendario"&&<>{erroAgenda?<div role="alert"><p>{erroAgenda}</p><Button variant="outline" onClick={()=>setRevisaoLista(v=>v+1)}>Tentar carregar calendário novamente</Button></div>:agenda?<CalendarioAvaliacoes itens={agenda} abrir={abrirDetalhe}/>:<EsqueletoCalendario label="Carregando calendário" />}</>}{detalhe && <PainelCadastro aberto titulo="Avaliação ou retorno" rodape={null} onFechar={() => setDetalhe(null)}>
    <DadosAcompanhamento demanda={detalhe}/>
    {podeLancar && detalhe.estado === "PENDENTE" && <Button disabled={detalhe.pendencias?.includes("EXAME_ORIGEM_INVALIDO")} onClick={() => { onAvaliar(detalhe); setDetalhe(null); }}>Registrar avaliação</Button>}
- </PainelCadastro>}{erroPoliticas&&<p role="alert">Não foi possível consultar as regras para adoção: {erroPoliticas}</p>}{podeLancar&&politicas.length>0&&<PainelPlanejamento emModal={naFicha} aberto={planejando} onFechar={()=>setPlanejando(false)} ocupado={ocupado}><section className="acompanhamentos-planejamento" aria-label="Planejar acompanhamentos faltantes"><p>Planejar acompanhamentos faltantes </p><div className="mt-3 space-y-3"><label>Regra para os acompanhamentos novos<SelectCampo className={classeInput} value={politica} onValueChange={valor=>{setPolitica(valor);geracaoPrevia.current++;setOcupado(false);setPrevia(null);}}><option value="">Selecione</option>{politicas.map(p=><option key={p.id} value={p.id}>Versão {p.versao} · {formatBRDateISO(p.vigenteDesde)}</option>)}</SelectCampo></label><Button variant="outline" disabled={!politica||ocupado||!(selecao.tentativaIds.length+selecao.gestacaoIds.length)} onClick={()=>void conferir()}>Ver prévia</Button>{previa&&<><TabelaFinanceira compacta rotulo="Prévia dos acompanhamentos" itens={previa.propostas.map((p, i) => ({ p, i }))} chaveDe={({ i }) => i} colunas={[
+ </PainelCadastro>}{erroPoliticas&&<p role="alert">Não foi possível consultar as regras para adoção: {erroPoliticas}</p>}{podeLancar&&politicas.length>0&&<PainelPlanejamento emModal={naFicha} aberto={planejando} onFechar={()=>setPlanejando(false)} ocupado={ocupado} animal={animalPlanejado ? [animalPlanejado.brinco, animalPlanejado.nome].filter(Boolean).join(" · ") : undefined} retornoFoco={acionadorPlanejamento.current}><section className="acompanhamentos-planejamento" aria-label="Planejar acompanhamentos faltantes"><p>Planejar acompanhamentos faltantes </p><div className="mt-3 space-y-3"><label>Regra para os acompanhamentos novos<SelectCampo className={classeInput} value={politica} onValueChange={valor=>{setPolitica(valor);geracaoPrevia.current++;setOcupado(false);setPrevia(null);}}><option value="">Selecione</option>{politicas.map(p=><option key={p.id} value={p.id}>Versão {p.versao} · {formatBRDateISO(p.vigenteDesde)}</option>)}</SelectCampo></label><Button variant="outline" disabled={!politica||ocupado||!(selecao.tentativaIds.length+selecao.gestacaoIds.length)} onClick={()=>void conferir()}>Ver prévia</Button>{previa&&<><TabelaFinanceira compacta rotulo="Prévia dos acompanhamentos" itens={previa.propostas.map((p, i) => ({ p, i }))} chaveDe={({ i }) => i} colunas={[
     { chave: "origem", titulo: "Origem", larguraMinima: 200, celula: ({ p }) => <>{p.tentativaId ? `Tentativa de ${formatBRDateISO(painel.tentativas.find(t=>t.id===p.tentativaId)?.data??"")}` : "Gestação confirmada"}</> },
     { chave: "acompanhamento", titulo: "Acompanhamento", principal: true, celula: ({ p }) => <>{p.finalidade==="DIAGNOSTICO"?"Diagnóstico":`Reconfirmação ${p.ocorrencia}`}</> },
     { chave: "previsao", titulo: "Previsão", resumo: true, celula: ({ p }) => <>{formatBRDateISO(p.previstaPara)}</> },
     { chave: "tratamento", titulo: "Tratamento", noTitulo: true, larguraMinima: 200, celula: ({ p }) => <><Pill tone={p.acao==="CRIAR"?"amber":"green"}>{p.acao==="CRIAR"?"Criar acompanhamento":"Preservar regra existente"}</Pill></> },
   ]} />{!previa.propostas.some(p=>p.acao==="CRIAR")&&<p role="status">Não há acompanhamentos novos a criar. Os existentes foram preservados.</p>}<label>Motivo obrigatório<Textarea className={classeInput} minLength={5} maxLength={1000} value={motivo} onChange={e=>setMotivo(e.target.value)}/></label><Button disabled={ocupado||motivo.trim().length<5||!previa.propostas.some(p=>p.acao==="CRIAR")} onClick={()=>void adotar()}>Confirmar criação conferida</Button></>}</div></section></PainelPlanejamento>}</section>;
- return naFicha ? <SecaoReproducaoAnimal id="acompanhamentos-reproducao-animal" titulo="Avaliações e retornos" icon={CalendarDays} acao={podeLancar&&politicas.length>0?<Button onClick={()=>setPlanejando(true)}>Planejar avaliações</Button>:undefined}>{conteudo}</SecaoReproducaoAnimal> : conteudo;
+ return naFicha ? <SecaoReproducaoAnimal id="acompanhamentos-reproducao-animal" titulo="Avaliações e retornos" icon={CalendarDays} acao={podeLancar&&politicas.length>0?<Button ref={acionadorPlanejamento} onClick={()=>setPlanejando(true)}>Planejar avaliações</Button>:undefined}>{conteudo}</SecaoReproducaoAnimal> : conteudo;
 }
 
-function PainelPlanejamento({ emModal, aberto, onFechar, ocupado, children }: { emModal: boolean; aberto: boolean; onFechar: () => void; ocupado: boolean; children: ReactNode }) {
- return emModal ? <PainelCadastro rodape={null} aberto={aberto} titulo="Planejar avaliações" onFechar={onFechar} bloqueado={ocupado}>{children}</PainelCadastro> : children;
+function PainelPlanejamento({ emModal, aberto, onFechar, ocupado, animal, retornoFoco, children }: {
+  emModal: boolean;
+  aberto: boolean;
+  onFechar: () => void;
+  ocupado: boolean;
+  animal?: string;
+  retornoFoco: HTMLElement | null;
+  children: ReactNode;
+}) {
+  if (!emModal) return children;
+  if (!aberto) return null;
+  return <ModalRegistroReprodutivo acao="avaliacao" rodape={null} titulo="Planejar avaliações"
+    onFechar={onFechar} bloqueado={ocupado} animal={animal} retornoFoco={retornoFoco}>{children}</ModalRegistroReprodutivo>;
 }

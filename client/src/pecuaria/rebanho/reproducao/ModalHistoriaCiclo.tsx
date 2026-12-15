@@ -1,18 +1,19 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { ArrowLeft, ChevronDown, ChevronRight, FileText, Link2, ClipboardList, type LucideIcon } from "lucide-react";
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, type MouseEvent, type ReactNode } from "react";
+import { ArrowLeft, ChevronDown, ChevronRight, FileText, History, ClipboardList, Baby, ScanHeart, Syringe, HeartPulse, ShieldAlert, CalendarClock, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import { navegarPara } from "../../../router";
 import "./modal-historia-ciclo.css";
 
-export type AbaHistoria = "assunto" | "vinculos" | "registro";
+const icones: Record<string, LucideIcon> = {
+  Tentativa: Syringe, Avaliação: ScanHeart, Gestação: HeartPulse, Restrição: ShieldAlert,
+  Protocolo: ClipboardList, Acompanhamento: CalendarClock, Parto: Baby, Declaração: Baby, Cria: Baby,
+};
 
 export const ContextoModalHistoria = createContext<{
   animal?: string;
   vinculos?: ReactNode;
-  aba: AbaHistoria;
-  selecionarAba: (aba: AbaHistoria) => void;
   voltar?: () => void;
   focoVinculo?: string;
   acionador: HTMLElement | null;
@@ -59,11 +60,12 @@ export function PainelHistoria({ titulo, icone: Icone = ClipboardList, aberto, a
 }
 
 export function ModalHistoriaCiclo({
-  titulo, animal, sintese, complemento, acaoSintese, assunto, children, vinculos, registro, acoes, fechar,
-  elevado = false, aoVoltar, retornoFoco,
+  titulo, animal, dataCabecalho, sintese, complemento, acaoSintese, assunto, children, vinculos, registro, aposRegistro, acoes, fechar,
+  elevado = false, aoVoltar, retornoFoco, icone, ocultarSintese = false,
 }: {
   titulo: string;
   animal?: string;
+  dataCabecalho?: string;
   sintese: string;
   complemento?: string;
   acaoSintese?: ReactNode;
@@ -71,39 +73,46 @@ export function ModalHistoriaCiclo({
   children: ReactNode;
   vinculos?: ReactNode;
   registro: ReactNode;
+  aposRegistro?: ReactNode;
   acoes?: ReactNode;
   fechar: () => void;
   elevado?: boolean;
+  icone?: LucideIcon;
+  ocultarSintese?: boolean;
   aoVoltar?: () => void;
   retornoFoco?: HTMLElement | null;
 }) {
   const contexto = useContext(ContextoModalHistoria);
-  const [abaLocal, setAbaLocal] = useState<AbaHistoria>("assunto");
+  const Icone = icone ?? icones[assunto] ?? FileText;
+  const parto = assunto === "Parto" || assunto === "Declaração";
   const temVinculos = Boolean(vinculos || contexto?.vinculos);
-  const selecionada = contexto?.aba ?? abaLocal;
-  const aba = selecionada === "vinculos" && !temVinculos ? "assunto" : selecionada;
   const painel = useRef<HTMLDivElement>(null);
-  const selecionar = contexto?.selecionarAba ?? setAbaLocal;
   const foco = contexto?.focoVinculo;
   const voltar = aoVoltar ?? contexto?.voltar;
 
   const focarVinculo = useCallback(() => {
-    if (!foco || aba !== "vinculos") return false;
+    if (!foco) return false;
     const elemento = Array.from(painel.current?.querySelectorAll<HTMLElement>("[data-vinculo]") ?? [])
       .find(el => el.dataset.vinculo === foco);
     elemento?.focus();
     return Boolean(elemento);
-  }, [aba, foco]);
+  }, [foco]);
 
   useLayoutEffect(() => {
-    if (!foco || aba !== "vinculos") return;
+    if (!foco) return;
     const quadro = requestAnimationFrame(focarVinculo);
     return () => cancelAnimationFrame(quadro);
-  }, [aba, foco, focarVinculo]);
+  }, [foco, focarVinculo]);
+
+  const dados = <section className="historia-registro" aria-label="Dados do registro">
+    {!parto && <h3><FileText aria-hidden="true" size={17}/>Dados do registro</h3>}
+    {registro}
+  </section>;
 
   return <DialogFinanceiro
-    titulo={titulo} eyebrow={animal ?? contexto?.animal} onClose={fechar}
-    className={`modal-historia-ciclo max-w-3xl ${elevado ? "z-[1220]" : ""}`}
+    titulo={titulo} eyebrow={[dataCabecalho, animal ?? contexto?.animal].filter(Boolean).join(" · ")} onClose={fechar}
+    iconeCabecalho={<span aria-hidden="true" className="historia-icone" data-assunto={assunto}><Icone size={23}/></span>}
+    className={`modal-historia-ciclo ${parto ? "historia-parto" : ""} max-w-3xl ${elevado ? "z-[1220]" : ""}`}
     elevado={elevado} retornoFoco={retornoFoco ?? contexto?.acionador}
     focoAoAbrir={evento => {
       const titulo = (evento.target as HTMLElement | null)?.querySelector<HTMLElement>('[data-slot="dialog-title"]');
@@ -119,19 +128,18 @@ export function ModalHistoriaCiclo({
       <div>{acoes}<Button type="button" variant="outline" onClick={fechar}>Fechar registro</Button></div>
     </div>}>
     <div className="modal-historia-corpo">
-      <div className="modal-historia-sintese">
+      {parto && dados}
+      {!ocultarSintese && <div className="modal-historia-sintese">
         <div><strong>{sintese}</strong>{complemento && <span>{complemento}</span>}</div>
         {acaoSintese}
-      </div>
+      </div>}
       <section aria-label={assunto} className="modal-historia-assunto">{children}</section>
-      {temVinculos && <PainelHistoria titulo="Vínculos" icone={Link2} aberto={aba === "vinculos"}
-        aoAlterar={aberto => selecionar(aberto ? "vinculos" : "assunto")}>
+      {!parto && dados}
+      {aposRegistro}
+      {temVinculos && <section className="historia-relacionados" aria-label="Eventos relacionados">
+        <h3><History size={17} aria-hidden="true"/>Eventos relacionados</h3>
         <div ref={painel}>{contexto?.vinculos}{vinculos}</div>
-      </PainelHistoria>}
-      <PainelHistoria titulo="Registro" icone={FileText} aberto={aba === "registro"}
-        aoAlterar={aberto => selecionar(aberto ? "registro" : "assunto")}>
-        {registro}
-      </PainelHistoria>
+      </section>}
     </div>
   </DialogFinanceiro>;
 }

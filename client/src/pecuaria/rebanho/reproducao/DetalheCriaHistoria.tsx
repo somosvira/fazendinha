@@ -27,7 +27,7 @@ export function DetalheCriaHistoria({
       acaoSintese={animalId && <LinkReproducao botao href={linkFichaAnimal(animalId)} sitio={sitio}>Ver ficha da cria</LinkReproducao>}
       vinculos={<VinculoModalHistoria motivo="Registro de origem" titulo={origem} metadado={dataOrigem} onAbrir={voltar}/>}
       registro={registro}>
-      <div className="historia-dados-cria">{children}</div>
+      <div className="historia-dados-cria parto-consulta-grupo">{children}</div>
     </ModalHistoriaCiclo>
   </ContextoModalHistoria.Provider>;
 }

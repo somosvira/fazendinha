@@ -26,15 +26,16 @@ it("distingue o protocolo da origem do material e abre a participação e o lote
     materialUtilizado: { nome: "Sêmen Holandês", nomeProduto: "Dose Seleção", unidade: "dose", partida: { id: "p1", codigo: "L-0042" } },
     vinculoProtocolo: { tarefaId: "ia", participacaoId: "individual", propriedadeId: 2, protocolo: { id: "protocolo", nome: "IATF de dezembro" }, programacao: { id: "prog", nome: "Lote 1" } },
     geneticaSnapshot: { material: { id: "m", tipo: "SEMEN", produtoId: "prod" } },
-  }} naFicha onFechar={vi.fn()} podeLancar={false} onMudou={vi.fn()} />);
-  expect(screen.getByText("Origem do manejo").nextElementSibling?.textContent).toBe("IATF de dezembro");
+  }} naFicha diagnosticoPrevisto="2026-12-30" onFechar={vi.fn()} podeLancar={false} onMudou={vi.fn()} />);
+  expect(screen.queryByText("Origem do manejo")).toBeNull();
   expect(screen.getByText("Origem do material").nextElementSibling?.textContent).toBe("Estoque do sítio");
   expect(screen.getByText("Sêmen Holandês")).toBeTruthy();
   expect(screen.getByText("Dose Seleção")).toBeTruthy();
   expect(screen.getByText("L-0042")).toBeTruthy();
   expect(screen.getByText("2 dose")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Vínculos" }));
-  const link = screen.getByRole<HTMLAnchorElement>("link", { name: /Ver participação no protocolo/ });
+  const link = screen.getByRole<HTMLAnchorElement>("link", { name: /ver participação no protocolo/i });
+  expect(within(link).getByText("IATF de dezembro")).toBeTruthy();
+  expect(within(link).getByText("30/12/2026")).toBeTruthy();
   const destino = new URL(link.href);
   expect(destino.pathname).toBe("/pecuaria/reproducao/participacoes/individual");
   expect(destino.searchParams.get("tarefaId")).toBe("ia");
@@ -53,12 +54,20 @@ it("abre a participação da etapa comprovada no sítio da execução", () => {
     participacao: { id: "participacao", programacao: null, propriedadeId: 2 },
     etapa: { id: "etapa", tarefaId: "tarefa-ia", nome: "Inseminar", vinculo: { tipo: "TENTATIVA", id: "t" } },
   }} naFicha onFechar={vi.fn()} podeLancar={false} onMudou={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", { name: "Vínculos" }));
-  const destino = new URL(screen.getByRole<HTMLAnchorElement>("link", { name: /Ver participação no protocolo/ }).href);
+  const destino = new URL(screen.getByRole<HTMLAnchorElement>("link", { name: /ver participação no protocolo/i }).href);
   expect(destino.pathname).toBe("/pecuaria/reproducao/participacoes/participacao");
   expect(destino.searchParams.get("sitio")).toBe("7");
   expect(destino.searchParams.get("etapaId")).toBe("etapa");
   expect(destino.searchParams.get("tarefaId")).toBe("tarefa-ia");
+});
+
+it("mantém a tentativa avulsa identificada quando ela foi associada à participação", () => {
+  render(<DetalheFato naFicha fato={{
+    id: "t", animalId: "a", data: "2026-12-01", grupo: "Tentativa", tipo: "IA", origemManejo: "AVULSA",
+    vinculoProtocolo: { tarefaId: null, participacaoId: "individual", propriedadeId: 7, protocolo: { id: "protocolo", nome: "IATF de dezembro" }, programacao: null },
+  }} onFechar={vi.fn()} podeLancar={false} onMudou={vi.fn()} />);
+  expect(screen.getByText("Origem do manejo").nextElementSibling?.textContent).toBe("Avulsa");
+  expect(screen.getByRole("link", { name: /ver participação no protocolo iatf de dezembro/i })).toBeTruthy();
 });
 
 it.each([["AVULSA", "Avulsa"], ["DESCONHECIDA", "Origem não informada"]] as const)("exibe manejo %s sem inferir protocolo da origem do material", (origemManejo, rotulo) => {
@@ -78,9 +87,8 @@ it.each([
   render(<DetalheFato naFicha titulo={titulo} fato={{ id: "f", animalId: "a", data: "2026-12-01", status: "VALIDO", ...dados }}
     onFechar={fechar} podeLancar onMudou={vi.fn()}/>);
   const dialogo = within(screen.getByRole("dialog", { name: titulo }));
-  expect(within(dialogo.getByRole("region")).getByText(esperado)).toBeTruthy();
+  expect(within(dialogo.getByRole("region", { name: "Dados do registro" })).getByText(esperado)).toBeTruthy();
   expect(dialogo.queryByText("Ordem registrada da tentativa")).toBeNull();
-  fireEvent.click(dialogo.getByRole("button", { name: "Registro" }));
   expect(dialogo.getByText("Situação do registro")).toBeTruthy();
   expect(Boolean(dialogo.queryByRole("button", { name: "Conferir anulação" }))).toBe(["Restrição", "Situação inicial"].includes(dados.grupo));
   fireEvent.click(dialogo.getByRole("button", { name: "Fechar registro" }));
@@ -93,9 +101,56 @@ it("oferece custos na tentativa sem abrir uma aba sem registro vinculado", () =>
     id: "t", animalId: "a", propriedadeId: 7, data: "2026-12-01", grupo: "Tentativa", tipo: "IA", responsavel: "Pessoa do manejo",
   }} onFechar={vi.fn()} podeLancar={false} onMudou={vi.fn()}/>);
   expect(screen.getByRole("button", { name: "Consultar composição dos custos" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Vínculos" })).toBeNull();
-  expect(screen.queryByText("Pessoa do manejo")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Registro" }));
+  expect(screen.queryByRole("region", { name: "Eventos relacionados" })).toBeNull();
   expect(screen.getByText("Pessoa do manejo")).toBeTruthy();
-  expect(screen.getByText("Inseminação realizada · 01/12/2026")).toBeTruthy();
+  expect(screen.getByText("01/12/2026")).toBeTruthy();
+});
+
+it("apresenta a transferência com genitores e idade documentada em zero dias sem mostrar custos protegidos", () => {
+  setSessao("teste", { id: 1, nome: "Pessoa de teste", email: "", papel: "", abas: [], areas: ["financeiro"], flags: [], status: "ATIVO", dono: false });
+  render(<DetalheFato naFicha fato={{
+    id: "t", animalId: "a", propriedadeId: 7, data: "2026-12-01", grupo: "Tentativa", tipo: "TE",
+    origemManejo: "AVULSA", numeroTentativa: 2, ordem: 2, idadeEmbriaoDias: 0, valorProdutoAtribuido: "12.34",
+    geneticaSnapshot: {
+      pai: { id: "p", nome: "Apolo", externo: true },
+      mae: { id: "d", nome: "Terra", externo: false },
+      receptora: { id: "a", brinco: "R-12", nome: "Lua" },
+    },
+  }} onFechar={vi.fn()} podeLancar={false} onMudou={vi.fn()}/>);
+  const principal = within(screen.getByRole("region", { name: "Tentativa" }));
+  expect(principal.getByText("2ª tentativa")).toBeTruthy();
+  expect(principal.getByText("Apolo")).toBeTruthy();
+  expect(principal.getByText("Terra")).toBeTruthy();
+  expect(principal.getByText("R-12 · Lua")).toBeTruthy();
+  expect(screen.getByText("0 dias")).toBeTruthy();
+  expect(screen.queryByText("Ordem registrada da tentativa")).toBeNull();
+  expect(screen.queryByText("12,34", { exact: false })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Consultar composição dos custos/ })).toBeNull();
+});
+
+it("mostra retorno e conduta da avaliação com o protocolo da tentativa relacionada", () => {
+  render(<DetalheFato naFicha fato={{
+    id: "a", animalId: "a", propriedadeId: 7, data: "2026-12-01", grupo: "Avaliação", resultado: "NEGATIVO",
+    conduta: "IATF", retornoEm: "2026-12-11", observacao: "Agendar com a equipe", anotacaoOriginal: "DG negativo",
+  }} tentativaVinculada={{
+    id: "t", animalId: "a", grupo: "Tentativa", tipo: "IA", data: "2026-11-01", propriedadeId: 7,
+    vinculoProtocolo: { tarefaId: "ia", participacaoId: "individual", propriedadeId: 7, protocolo: { id: "protocolo", nome: "IATF de novembro" }, programacao: null },
+  }} onFechar={vi.fn()} podeLancar={false} onMudou={vi.fn()}/>);
+  const link = screen.getByRole("link", { name: /ver participação no protocolo/i });
+  expect(within(link).getByText("IATF de novembro")).toBeTruthy();
+  expect(within(link).queryByText(/Diagnóstico previsto/)).toBeNull();
+  expect(screen.getByText("11/12/2026")).toBeTruthy();
+  expect(screen.getByText("Indicar protocolo IATF")).toBeTruthy();
+  expect(screen.getByText("Agendar com a equipe")).toBeTruthy();
+  expect(screen.getByText("DG negativo")).toBeTruthy();
+});
+
+it.each([true, false])("condiciona o atalho de diagnóstico à permissão de lançar (%s)", podeLancar => {
+  const onRegistrarDiagnostico = vi.fn();
+  render(<DetalheFato naFicha fato={{ id: "t", animalId: "a", grupo: "Tentativa", tipo: "IA", data: "2026-12-01" }}
+    onFechar={vi.fn()} podeLancar={podeLancar} onMudou={vi.fn()} onRegistrarDiagnostico={onRegistrarDiagnostico}/>);
+  const acao = screen.queryByRole("button", { name: "Registrar diagnóstico" });
+  expect(Boolean(acao)).toBe(podeLancar);
+  if (acao) fireEvent.click(acao);
+  expect(onRegistrarDiagnostico).toHaveBeenCalledTimes(podeLancar ? 1 : 0);
 });

@@ -4,6 +4,10 @@ import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import { DatePicker } from "../../../components/DatePicker";
 import { getHojeISO, formatBRDateISO } from "../../../lib/hoje";
 import { FormReproducao } from "./FormReproducao";
+import { SelectCampo } from "../../../financeiro/SelectCampo";
+import { ModalRegistroReprodutivo } from "./ModalRegistroReprodutivo";
+import { EtapasParto } from "./PartoCampos";
+import type { ReactNode } from "react";
 import { RebanhoApiError } from "../api";
 import { registrarParto, type CriaInput, type PainelReprodutivo, type PartoInput } from "./api";
 import {
@@ -30,15 +34,18 @@ export function RegistrarPartoConferido({
   painel,
   animalInicial,
   propriedadeId,
+  modalMatriz = false,
   onFechar,
   onSalvo,
 }: {
   painel: PainelReprodutivo;
   animalInicial?: string;
   propriedadeId?: number;
+  modalMatriz?: boolean;
   onFechar: () => void;
   onSalvo: () => void;
 }) {
+  const [acionador] = useState(() => document.activeElement instanceof HTMLElement ? document.activeElement : null);
   const [animalId, setAnimalId] = useState(animalInicial ?? "");
   const [data, setData] = useState(getHojeISO);
   const [contexto, setContexto] = useState<ContextoParto | null>(null);
@@ -52,6 +59,8 @@ export function RegistrarPartoConferido({
   const [erro, setErro] = useState("");
   const [erroRelatos, setErroRelatos] = useState("");
   const [revisao, setRevisao] = useState(0);
+  const [revisaoContexto, setRevisaoContexto] = useState(0);
+  const [vinculoDesatualizado, setVinculoDesatualizado] = useState(false);
   const matriz = painel.animais.find((a) => a.animalId === animalId);
   const sitio = propriedadeId ?? matriz?.propriedadeId ?? undefined;
   const consultaData = reconferir || data;
@@ -115,6 +124,8 @@ export function RegistrarPartoConferido({
       declaracao,
     });
     if (reconferir) setData(reconferir);
+    if (escolha) setRevisaoContexto(v => v + 1);
+    setVinculoDesatualizado(false);
     setReconferir("");
   }
   const criasDaDeclaracao = useMemo<CriaInput[] | undefined>(() => escolha?.declaracao?.crias.map(c => ({
@@ -132,7 +143,11 @@ export function RegistrarPartoConferido({
   const paiGenetico = genetica?.pai?.nome || genetica?.pai?.brinco || genetica?.pai?.codigo;
   const tentativaEmOutroSitio = escolha && !reconferir ? !!escolha.tentativaId && !tentativa : contexto?.tentativaVinculadaForaDoSitio;
   const resumo = tentativa ? (
-    <dl className="grid gap-2 text-sm sm:grid-cols-2">
+    <dl className={modalMatriz ? "parto-contexto-tentativa" : "grid gap-2 text-sm sm:grid-cols-2"}>
+      {(!modalMatriz || escolha && !reconferir) && <div>
+        <dt className="text-ink-3">Tentativa</dt>
+        <dd>{rotuloTentativa(tentativa.tipo)} · {dataBR(tentativa.data)}</dd>
+      </div>}
       <div>
         <dt className="text-ink-3">Previsão de parto</dt>
         <dd>{previsao ? dataBR(previsao) : "Não informada"}</dd>
@@ -174,15 +189,19 @@ export function RegistrarPartoConferido({
       Tentativa vinculada à gestação em outro sítio. Previsão de parto {previsao ? dataBR(previsao) : "não informada"}.
     </p>
   ) : null;
+  function conferirDataParto(novaData: string) {
+    if (!escolha) return false;
+    if (novaData === data && !vinculoDesatualizado) return true;
+    setContexto(null);
+    setReconferir(novaData);
+    setDeclaracaoId(escolha.declaracao?.id ?? "");
+    if (vinculoDesatualizado) setRevisao(r => r + 1);
+    else setMotivoConferencia("A data observada mudou. Confira a previsão e o vínculo nesta data.");
+    return false;
+  }
   async function salvar(parto: PartoInput) {
     if (!escolha) throw new Error("Confirme o contexto do parto.");
-    if (parto.data !== data) {
-      setContexto(null);
-      setReconferir(parto.data);
-      setDeclaracaoId(escolha.declaracao?.id ?? "");
-      setMotivoConferencia("A data observada mudou. Confira a previsão e o vínculo nesta data.");
-      throw new Error("Confira novamente a data observada do parto.");
-    }
+    if (!conferirDataParto(parto.data)) throw new Error("Confira novamente a data observada do parto.");
     try {
       await registrarParto({
         ...parto,
@@ -200,6 +219,7 @@ export function RegistrarPartoConferido({
       if (falha instanceof RebanhoApiError && ["tentativaConfirmadaId", "gestacaoId", "declaracaoId", "previsaoPartoConferida"].includes(falha.campo ?? "")) {
         setContexto(null);
         setDeclaracoes(null);
+        setVinculoDesatualizado(true);
         setReconferir(parto.data);
         setMotivoConferencia(falha.message);
         setDeclaracaoId(escolha.declaracao?.id ?? "");
@@ -208,6 +228,94 @@ export function RegistrarPartoConferido({
       throw falha;
     }
   }
+  const cancelarConferencia = escolha ? () => setReconferir("") : onFechar;
+  const titulo = declarando ? "Informar parto anterior" : modalMatriz && !escolha ? "Registrar parto" : "Confirmar tentativa";
+  const acoes = !declarando && <div className="flex flex-wrap justify-end gap-2">
+    <Button type="button" secondary onClick={cancelarConferencia}>Cancelar</Button>
+    {(!contexto || contexto.tentativas.length > 0 || contexto.tentativaVinculadaForaDoSitio) && <Button
+      type="button"
+      disabled={!declaracoes || (!selecionada && !contexto?.tentativaVinculadaForaDoSitio)}
+      onClick={() => avancar()}>
+      {modalMatriz ? escolha ? "Reconfirmar tentativa" : "Continuar com a tentativa" : "Confirmar tentativa e continuar"}
+    </Button>}
+    {contexto && !contexto.gestacao?.tentativaId && (
+      <Button type="button" secondary={contexto.tentativas.length > 0} disabled={!declaracoes} onClick={() => avancar(true)}>
+        {contexto.gestacao ? "Confirmar gestação sem tentativa" : "Continuar sem tentativa"}
+      </Button>
+    )}
+  </div>;
+  const matrizNome = [matriz?.brinco, matriz?.nome].filter(Boolean).join(" · ");
+  const confirmacao = declarando && sitio ? (
+    <IdentificarParto
+      matrizId={animalId}
+      propriedadeId={sitio}
+      onVoltar={() => setDeclarando(false)}
+      onIncluir={async ({ identidades: _identidades, ...parto }) => {
+        await declararParto(animalId, sitio, parto);
+        onSalvo();
+      }}
+    />
+  ) : (
+    <div className={modalMatriz ? "grid gap-4" : "grid gap-4 p-5"}>
+      {modalMatriz && !escolha && <EtapasParto etapa="parto" />}
+      <ErrorBox erro={erro || erroRelatos || (reconferir && motivoConferencia)} />
+      {(erro || erroRelatos) && <Button type="button" secondary onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button>}
+      {animalInicial || escolha ? (modalMatriz ? null : <p className="text-sm"><strong>Matriz</strong> · {matrizNome}</p>)
+        : <label className="grid gap-1 text-sm">Matriz
+          <SeletorContextoParto modalMatriz={modalMatriz} valor={animalId} rotulo="Matriz" onChange={v => {
+            setContexto(null);
+            setDeclaracoes(null);
+            setDeclaracaoId("");
+            setTentativaId("");
+            setAnimalId(v);
+          }}>
+            <option value="">Escolha a matriz</option>
+            {painel.animais.map(a => <option key={a.animalId} value={a.animalId}>{a.brinco} {a.nome}</option>)}
+          </SeletorContextoParto>
+        </label>}
+      {escolha ? <p className="text-sm">Confira a tentativa para a data efetiva de {dataBR(consultaData)}.</p>
+        : <label className="grid gap-1 text-sm">Data observada do parto
+          <DatePicker popoverClassName={modalMatriz ? "z-[1300]" : undefined} value={data} max={getHojeISO()} onChange={d => {
+            setContexto(null);
+            setDeclaracaoId("");
+            setData(d);
+          }} />
+        </label>}
+      {animalId && !sitio && <p className="text-sm">Selecione o sítio da matriz para continuar.</p>}
+      {animalId && sitio && consultaData && !erro && !erroRelatos && (!contexto || !declaracoes) &&
+        <p role="status" className="text-sm text-ink-3">Consultando as tentativas e declarações da matriz…</p>}
+      {contexto && <>
+        <p className="text-sm">Situação reprodutiva em {dataBR(consultaData)} · {contexto.situacao.replaceAll("_", " ").toLowerCase()}</p>
+        {contexto.tentativas.length ? <label className="grid gap-1 text-sm">Tentativa compatível
+          <SeletorContextoParto modalMatriz={modalMatriz} valor={tentativaId} rotulo="Tentativa compatível" onChange={setTentativaId}>
+            <option value="">Selecione a tentativa</option>
+            {contexto.tentativas.map(t => <option key={t.id} value={t.id}>{modalMatriz ? rotuloTentativa(t.tipo) : t.tipo} · {dataBR(t.data)}</option>)}
+          </SeletorContextoParto>
+        </label> : !contexto.tentativaVinculadaForaDoSitio && (
+          <p className="text-sm">Nenhuma tentativa compatível encontrada para essa data.</p>
+        )}
+        {resumo}
+        {contexto.gestacao && !tentativa && !tentativaEmOutroSitio && <p className="text-sm">
+          Previsão de parto · {previsao ? dataBR(previsao) : "Não informada"}
+        </p>}
+        {diferenca !== null && <p role="status" className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
+          {diferenca === 0 ? "Parto na data prevista." :
+            `Confira a data observada: ${Math.abs(diferenca)} ${Math.abs(diferenca) === 1 ? "dia" : "dias"} ${diferenca < 0 ? "antes" : "depois"} da previsão.`}
+        </p>}
+        {candidatas.length > 0 && <label className="grid gap-1 text-sm">Declaração do mesmo parto
+          <SeletorContextoParto modalMatriz={modalMatriz} valor={declaracaoId} rotulo="Declaração do mesmo parto" onChange={setDeclaracaoId}>
+            <option value="">Sem conciliação selecionada</option>
+            {candidatas.map(p => <option key={p.id} value={p.id}>
+              {referenciaParto(p.referencia)} · {p.crias.map(c => c.cria.brinco).join(", ") || "Cria não cadastrada"}
+            </option>)}
+          </SeletorContextoParto>
+        </label>}
+      </>}
+      {!escolha && animalId && sitio && <Button type="button" secondary className="justify-self-start" onClick={() => setDeclarando(true)}>
+        Informar parto anterior
+      </Button>}
+    </div>
+  );
   return (
     <>
       {escolha && (
@@ -217,193 +325,46 @@ export function RegistrarPartoConferido({
           animalInicial={animalId}
           propriedadeId={sitio}
           matrizFixa
+          modalMatriz={modalMatriz}
+          onConferirDataParto={conferirDataParto}
+          retornoFoco={acionador}
+          revisaoContextoParto={revisaoContexto}
           dataInicial={data}
           partoSemTentativa={!!escolha.semTentativa}
           criasIniciais={criasDaDeclaracao}
-          conteudoExtra={
-            escolha.semTentativa ? (
-              <p className="text-sm text-ink-3">
-                Parto acompanhado sem tentativa vinculada.
-              </p>
-            ) : (
-              resumo
-            )
-          }
+          conteudoExtra={<>
+            {escolha.semTentativa ? <>
+              <p className="text-sm text-ink-3">Parto acompanhado sem tentativa vinculada.</p>
+              {escolha.previsao && <p className="text-sm">Previsão de parto · {dataBR(escolha.previsao)}</p>}
+            </> : resumo}
+            {escolha.declaracao && <p className="text-sm">Conciliação com declaração de {referenciaParto(escolha.declaracao.referencia)}</p>}
+          </>}
           onRegistrar={(p) => salvar(p as PartoInput)}
           onFechar={onFechar}
           onSalvo={onSalvo}
         />
       )}
-      {(!escolha || reconferir) && (
-        <DialogFinanceiro
-          titulo={
-            declarando ? "Informar parto anterior" : "Confirmar tentativa"
-          }
-          onClose={escolha ? () => setReconferir("") : onFechar}
-          rodape={
-            !declarando && (
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button
-                  type="button"
-                  secondary
-                  onClick={escolha ? () => setReconferir("") : onFechar}
-                >
-                  Cancelar
-                </Button>
-                {(!contexto || contexto.tentativas.length > 0 || contexto.tentativaVinculadaForaDoSitio) && <Button
-                  type="button"
-                  disabled={!declaracoes || (!selecionada && !contexto?.tentativaVinculadaForaDoSitio)}
-                  onClick={() => avancar()}
-                >
-                  Confirmar tentativa e continuar
-                </Button>}
-                {contexto && !contexto.gestacao?.tentativaId && (
-                  <Button type="button" secondary={contexto.tentativas.length > 0} disabled={!declaracoes} onClick={() => avancar(true)}>
-                    {contexto.gestacao ? "Confirmar gestação sem tentativa" : "Continuar sem tentativa"}
-                  </Button>
-                )}
-              </div>
-            )
-          }
-        >
-          {declarando && sitio ? (
-            <IdentificarParto
-              matrizId={animalId}
-              propriedadeId={sitio}
-              onVoltar={() => setDeclarando(false)}
-              onIncluir={async ({ identidades: _identidades, ...parto }) => {
-                await declararParto(animalId, sitio, parto);
-                onSalvo();
-              }}
-            />
-          ) : (
-            <div className="grid gap-4 p-5">
-              <ErrorBox erro={erro || erroRelatos || (reconferir && motivoConferencia)} />
-              {(erro || erroRelatos) && (
-                <Button
-                  type="button"
-                  secondary
-                  onClick={() => setRevisao((r) => r + 1)}
-                >
-                  Tentar novamente
-                </Button>
-              )}
-              {animalInicial || escolha ? (
-                <p className="text-sm">
-                  <strong>Matriz</strong> · {matriz?.brinco} {matriz?.nome}
-                </p>
-              ) : (
-                <label className="grid gap-1 text-sm">
-                  Matriz
-                  <select
-                    className="rounded border border-border p-2"
-                    value={animalId}
-                    onChange={(e) => {
-                      setContexto(null);
-                      setDeclaracoes(null);
-                      setDeclaracaoId("");
-                      setAnimalId(e.target.value);
-                    }}
-                  >
-                    <option value="">Escolha a matriz</option>
-                    {painel.animais.map((a) => (
-                      <option key={a.animalId} value={a.animalId}>
-                        {a.brinco} {a.nome}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {escolha && (
-                <p className="text-sm">
-                  Confira a tentativa para a data efetiva de{" "}
-                  {dataBR(consultaData)}.
-                </p>
-              )}
-              {!escolha && (
-                <label className="grid gap-1 text-sm">
-                  Data observada do parto
-                  <DatePicker
-                    value={data}
-                    max={getHojeISO()}
-                    onChange={(d) => {
-                      setContexto(null);
-                      setDeclaracaoId("");
-                      setData(d);
-                    }}
-                  />
-                </label>
-              )}
-              {animalId && !sitio && (
-                <p className="text-sm">
-                  Selecione o sítio da matriz para continuar.
-                </p>
-              )}
-              {contexto && (
-                <>
-                  <p className="text-sm">
-                    Situação reprodutiva em {dataBR(consultaData)} ·{" "}
-                    {contexto.situacao.replaceAll("_", " ").toLowerCase()}
-                  </p>
-                  {contexto.tentativas.length ? (
-                    <label className="grid gap-1 text-sm">
-                      Tentativa compatível
-                      <select
-                        className="rounded border border-border p-2"
-                        value={tentativaId}
-                        onChange={(e) => setTentativaId(e.target.value)}
-                      >
-                        <option value="">Selecione a tentativa</option>
-                        {contexto.tentativas.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.tipo} · {dataBR(t.data)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ) : contexto.tentativaVinculadaForaDoSitio ? null : (
-                    <p className="text-sm">
-                      Nenhuma tentativa compatível encontrada para essa data.
-                    </p>
-                  )}
-                  {resumo}
-                  {contexto.gestacao && !tentativa && !tentativaEmOutroSitio && <p className="text-sm">
-                    Previsão de parto · {previsao ? dataBR(previsao) : "Não informada"}
-                  </p>}
-                  {diferenca !== null && <p role="status" className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
-                    {diferenca === 0 ? "Parto na data prevista." :
-                      `Confira a data observada: ${Math.abs(diferenca)} ${Math.abs(diferenca) === 1 ? "dia" : "dias"} ${diferenca < 0 ? "antes" : "depois"} da previsão.`}
-                  </p>}
-                  {candidatas.length > 0 && (
-                    <label className="grid gap-1 text-sm">
-                      Declaração do mesmo parto
-                      <select
-                        className="rounded border border-border p-2"
-                        value={declaracaoId}
-                        onChange={(e) => setDeclaracaoId(e.target.value)}
-                      >
-                        <option value="">Sem conciliação selecionada</option>
-                        {candidatas.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {referenciaParto(p.referencia)} ·{" "}
-                            {p.crias.map((c) => c.cria.brinco).join(", ") ||
-                              "Cria não cadastrada"}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                </>
-              )}
-              {!escolha && animalId && sitio && (
-                <Button type="button" secondary className="justify-self-start" onClick={() => setDeclarando(true)}>
-                  Informar parto anterior
-                </Button>
-              )}
-            </div>
-          )}
+      {(!escolha || reconferir) && (modalMatriz ? (
+        <ModalRegistroReprodutivo acao="parto" titulo={titulo} animal={matrizNome} elevado={!!escolha} retornoFoco={escolha ? undefined : acionador}
+          onFechar={cancelarConferencia} rodape={acoes}>
+          {confirmacao}
+        </ModalRegistroReprodutivo>
+      ) : (
+        <DialogFinanceiro titulo={titulo} onClose={cancelarConferencia} rodape={acoes}>
+          {confirmacao}
         </DialogFinanceiro>
-      )}
+      ))}
     </>
   );
+}
+
+const rotulosTentativa: Record<string, string> = { IA: "Inseminação", TE: "Transferência de embrião", COBERTURA: "Cobertura" };
+const rotuloTentativa = (tipo?: string) => tipo ? rotulosTentativa[tipo] ?? tipo : "Tentativa";
+
+function SeletorContextoParto({ modalMatriz, valor, rotulo, onChange, children }: {
+  modalMatriz: boolean; valor: string; rotulo: string; onChange: (valor: string) => void; children: ReactNode;
+}) {
+  return modalMatriz
+    ? <SelectCampo value={valor} aria-label={rotulo} onValueChange={onChange}>{children}</SelectCampo>
+    : <select className="rounded border border-border p-2" value={valor} onChange={e => onChange(e.target.value)}>{children}</select>;
 }

@@ -97,6 +97,10 @@ export type DemandaAcompanhamento = {
   tentativaId: string | null;
   gestacaoId: string | null;
   previstaPara: string | null;
+  previstaPelaRegra?: string | null;
+  dataReferencia?: string;
+  origemAdocao?: string;
+  decisaoOperacional?: { tipo: string; motivo: string; data?: string | null } | null;
   estado: string;
   motivoEncerramento: string | null;
   regraSnapshot: {

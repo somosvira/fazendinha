@@ -4,7 +4,7 @@ import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/re
 import { afterEach, expect, it, vi } from "vitest";
 import { alterarControle } from "../../../lib/controles.fixture";
 import { reqV4 } from "./api";
-import { DemandasAcompanhamento } from "./DemandasAcompanhamento";
+import { DemandasAcompanhamento, DetalheAcompanhamento, type DemandaAcompanhamento } from "./DemandasAcompanhamento";
 vi.mock("./api", () => ({ reqV4: vi.fn().mockResolvedValue({ itens: [{ id: "d", tarefaId: "t", finalidade: "SEXAGEM", ocorrencia: 1, tentativaId: null, gestacaoId: null, previstaPara: null, estado: "PENDENTE", motivoEncerramento: null, regraSnapshot: {}, exameResolucaoId: null }], total: 1, pagina: 1, porPagina: 10, resumo: { total: 1, pendentes: 1, resolvidas: 0, encerradas: 0, semData: 1 } }) }));
 afterEach(()=>{cleanup();window.history.replaceState(null,"","/");});
 it("mostra acompanhamento sem prazo configurado sem inventar data ou regra", async () => {
@@ -13,6 +13,21 @@ it("mostra acompanhamento sem prazo configurado sem inventar data ou regra", asy
   expect(screen.getByRole("cell", { name: "Sexagem" })).toBeTruthy();
   expect(screen.getByText("Acompanhamento do exame")).toBeTruthy();
   expect(screen.queryByText(/Regra versão/)).toBeNull();
+});
+
+it("exibe os prazos da regra e do reagendamento mesmo em consulta sem acesso de lançamento", () => {
+  const demanda: DemandaAcompanhamento = {
+    id: "reconf", finalidade: "RECONFIRMACAO", ocorrencia: 1, tentativaId: null, gestacaoId: "g",
+    previstaPara: "2026-12-18", previstaPelaRegra: "2026-12-15", estado: "PENDENTE", motivoEncerramento: null,
+    regraSnapshot: { politicaVersao: 2 }, exameResolucaoId: null,
+    decisaoOperacional: { tipo: "REAGENDAR", motivo: "Confirmado no calendário da equipe" },
+  };
+  render(<DetalheAcompanhamento demanda={demanda} podeLancar={false} onFechar={vi.fn()} onAvaliar={vi.fn()}/>);
+  expect(screen.getByText("Reagendado para 18/12/2026")).toBeTruthy();
+  expect(screen.getByText("Previsão original")).toBeTruthy();
+  expect(screen.getByText("15/12/2026")).toBeTruthy();
+  expect(screen.getByText("Confirmado no calendário da equipe")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Registrar avaliação" })).toBeNull();
 });
 
 it("oferece planejamento diretamente e exige prévia e motivo para criar sem alterar acompanhamentos existentes", async () => {

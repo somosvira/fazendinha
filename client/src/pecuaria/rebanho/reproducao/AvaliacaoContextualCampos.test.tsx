@@ -135,6 +135,39 @@ it("sexagem inconclusiva conserva seu item sem transformar em DG", () => {
   expect(adotado.itens.find(i => i.codigo === "SEXO")?.estado).toBe("INCONCLUSIVO");
   expect(adotado.itens.find(i => i.codigo === "DG")?.estado).toBe("NAO_AVALIADO");
 });
+
+it("mantém a reconfirmação positiva quando a sexagem do mesmo exame é inconclusiva", async () => {
+  const comReconfirmacao: CatalogoAvaliacao = { ...catalogo, itens: [
+    { codigo: "RECONF", rotulo: "Reconfirmação", tipo: "RECONFIRMACAO", contextos: ["GESTACAO_CONHECIDA"] },
+    { codigo: "SEXO", rotulo: "Sexagem", tipo: "SEXAGEM", contextos: ["GESTACAO_CONHECIDA"] },
+  ] };
+  m.catalogo.mockResolvedValue({ catalogo: comReconfirmacao, sugeridos: [] });
+  function Registro() {
+    const [dados, setDados] = useState<DadosFormularioContextual>({ resultado: "RECONFIRMACAO", finalidade: "RECONFIRMACAO" });
+    return <>
+      <AvaliacaoContextualCampos emModalMatriz propriedadeId={1} contexto="GESTACAO_CONHECIDA"
+        dataExameISO="2026-12-15" dados={dados} onChange={patch => setDados(atual => ({ ...atual, ...patch }))}
+        necessidades={[{ id: "reconf", finalidade: "RECONFIRMACAO" }, { id: "sexo", finalidade: "SEXAGEM" }]}
+        onTipoExame={() => {}}/>
+      <output data-testid="dados">{JSON.stringify(dados)}</output>
+    </>;
+  }
+  render(<Registro/>);
+  fireEvent.click(await screen.findByRole("button", { name: /Usar catálogo/ }));
+  fireEvent.change(screen.getByRole("combobox", { name: "Estado de Sexagem" }), { target: { value: "INCONCLUSIVO" } });
+  expect(dadosAtuais()).toMatchObject({
+    resultado: "RECONFIRMACAO",
+    finalidade: "RECONFIRMACAO",
+    sexoFetal: null,
+    avaliacaoContextual: { itens: [
+      { codigo: "RECONF", estado: "CONCLUSIVO" },
+      { codigo: "SEXO", estado: "INCONCLUSIVO" },
+    ] },
+  });
+  expect(screen.getByRole("checkbox", { name: /Sexagem · Sem data definida/ }).hasAttribute("disabled")).toBe(true);
+  fireEvent.click(screen.getByRole("checkbox", { name: /Reconfirmação · Sem data definida/ }));
+  expect(dadosAtuais().vinculosConclusao).toEqual([{ demandaId: "reconf", campo: "CONCLUSAO_GESTACIONAL" }]);
+});
 it("item inconclusivo sem DG conserva avaliação parcial e exige vínculo explícito do cuidado", async () => {
   render(<Formulario />);
   fireEvent.click(await screen.findByRole("button", { name: /Usar catálogo/ }));

@@ -7,14 +7,14 @@ import { esperarOpcoes, mudarCampo, opcoesDoCampo } from "@/lib/controles.fixtur
 vi.mock("./api", async original => ({ ...await original<typeof import("./api")>(), reqProtocolo: vi.fn() }));
 vi.mock("./useAcoesInicioProtocolo",()=>({useAcoesInicioProtocolo:()=>({etapas:[],erro:null,recarregar:vi.fn()})}));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
-it("confere calendário individual e retry preserva chave sem criar programação artificial", async () => {
+it.each([false, true])("confere calendário individual e retry preserva chave sem criar programação artificial (modal da matriz %s)", async modalMatriz => {
   let gravacoes = 0;
   vi.mocked(reqProtocolo).mockImplementation(async path => {
     if (path.startsWith("/versoes")) return { itens: [{ id: "p1", nome: "Protocolo", versao: 1 }], total: 1, pagina: 1, porPagina: 10 };
     if (path === "/participacoes/previa") return { itens: [{ id: "e1", nome: "Aplicação", previstaPara: "2026-10-19", precisaoTemporal: "DIA" }], total: 1, pagina: 1, porPagina: 10, avisos: ["A prévia não inscreve o animal."] };
     gravacoes++; if (gravacoes === 1) throw new Error("Resposta interrompida"); return { id: "individual1" };
   });
-  const salvo = vi.fn(); render(<FormParticipacaoIndividual animalId="animal1" propriedadeId={7} onFechar={vi.fn()} onSalvo={salvo} />);
+  const salvo = vi.fn(); render(<FormParticipacaoIndividual modalMatriz={modalMatriz} identificacaoAnimal="100 · Aurora" animalId="animal1" propriedadeId={7} onFechar={vi.fn()} onSalvo={salvo} />);
   await esperarOpcoes(() => screen.getByLabelText("Protocolo publicado"), o => o.some(i => i.texto === "Protocolo · v1"));
   mudarCampo(screen.getByLabelText("Protocolo publicado"), { target: { value: "p1" } });
   mudarCampo(screen.getByLabelText("Início previsto"), { target: { value: "2026-10-19" } });

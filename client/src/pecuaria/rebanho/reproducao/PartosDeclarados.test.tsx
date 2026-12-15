@@ -16,7 +16,7 @@ it("abre a cria vinculada exata com dados documentais e devolve o foco ao voltar
     ],
   };
   render(<DetalhePartoDeclarado detalhe={detalhe} fechar={vi.fn()}/>);
-  fireEvent.click(screen.getByRole("button", { name: "Vínculos" }));
+  expect(screen.getByRole("region", { name: "Eventos relacionados" })).toBeTruthy();
   const segunda = screen.getByRole("button", { name: /R-421 · Lua/ });
   fireEvent.click(segunda);
   const cria = within(await screen.findByRole("dialog", { name: "Cria · R-421 · Lua" }));

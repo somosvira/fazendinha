@@ -30,7 +30,13 @@ function filtrarOpcoes<T extends { id: string; nome: string }>({ busca, selecion
   return { itens, total: itens.length };
 }
 
-export function CamposOrigemTentativa({ tipo, origem, propriedadeId, data, dados, onChange, identificacao }: {
+export type ResumoOrigemTentativa = {
+  material?: { id: string; nome: string };
+  produto?: { id: string; nome: string };
+  lote?: { id: string; nome: string; validade: string | null };
+};
+
+export function CamposOrigemTentativa({ tipo, origem, propriedadeId, data, dados, onChange, identificacao, onResumo }: {
   tipo: TentativaInput["tipo"];
   origem: TentativaInput["origem"];
   propriedadeId?: number | null;
@@ -38,15 +44,17 @@ export function CamposOrigemTentativa({ tipo, origem, propriedadeId, data, dados
   dados: DadosOrigemTentativa;
   onChange: (patch: Partial<DadosOrigemTentativa>) => void;
   identificacao?: string;
+  onResumo?: (resumo: ResumoOrigemTentativa) => void;
 }) {
   const tipoMaterial = tipo === "TE" ? "EMBRIAO" : "SEMEN";
   const rotulo = (nome: string) => identificacao ? `${nome} · ${identificacao}` : nome;
-  return <div className="grid gap-3">
+  return <div className="repro-origem-material grid gap-3">
     {tipo !== "COBERTURA" && origem === "ESTOQUE" && <CamposEstoque key={`${tipo}:${propriedadeId}`} tipo={tipo} dados={dados} onChange={onChange}
-      propriedadeId={propriedadeId} data={data} identificacao={identificacao} />}
+      propriedadeId={propriedadeId} data={data} identificacao={identificacao} onResumo={onResumo} />}
     {tipo !== "COBERTURA" && origem !== "ESTOQUE" && <SeletorMaterialCatalogo
       tipo={tipoMaterial} propriedadeId={propriedadeId ?? undefined} valor={dados.materialId}
       rotulo={rotulo("Material genético")} placeholder={tipo === "TE" ? "Selecionar embrião" : "Selecionar sêmen"}
+      onSelecionado={onResumo ? material => onResumo({ material: material ?? undefined }) : undefined}
       onChange={materialId => onChange({ materialId })} />}
     {origem === "DOCUMENTADA" && <label className="grid gap-1.5">
       {rotulo("Descreva a origem")}
@@ -56,13 +64,14 @@ export function CamposOrigemTentativa({ tipo, origem, propriedadeId, data, dados
   </div>;
 }
 
-function CamposEstoque({ tipo, dados, onChange, propriedadeId, data, identificacao }: {
+function CamposEstoque({ tipo, dados, onChange, propriedadeId, data, identificacao, onResumo }: {
   tipo: "IA" | "TE";
   dados: DadosOrigemTentativa;
   onChange: (patch: Partial<DadosOrigemTentativa>) => void;
   propriedadeId?: number | null;
   data: string;
   identificacao?: string;
+  onResumo?: (resumo: ResumoOrigemTentativa) => void;
 }) {
   const id = useId();
   const [materiais, setMateriais] = useState<MaterialGeneticoDTO[] | null>(null);
@@ -114,6 +123,16 @@ function CamposEstoque({ tipo, dados, onChange, propriedadeId, data, identificac
 
   const lotes = partidas?.produtoId === dados.produtoId ? partidas.itens : null;
   const lote = lotes?.find(item => item.id === dados.partidaId);
+  const produtoOriginal = materiais?.find(material => material.id === dados.materialId)?.produtos.find(p => p.id === dados.produtoId);
+  const nomeProduto = produtoOriginal?.nome;
+  const nomeLote = lote?.nome ?? lote?.codigo;
+  const validadeLote = lote?.validade ?? null;
+  useEffect(() => {
+    onResumo?.({
+      produto: nomeProduto ? { id: dados.produtoId, nome: nomeProduto } : undefined,
+      lote: nomeLote ? { id: dados.partidaId, nome: nomeLote, validade: validadeLote } : undefined,
+    });
+  }, [onResumo, nomeProduto, dados.produtoId, nomeLote, dados.partidaId, validadeLote]);
   const vencido = lote?.validade && lote.validade.slice(0, 10) < data;
   const unidade = dados.unidadeProduto;
   const fisica = unidadeFisica(unidade);
