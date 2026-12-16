@@ -67,6 +67,10 @@ export function normalizarAreas(areas: string[]): Area[] {
   return [...resultado];
 }
 
+export function gestaoRestrita(u: { dono: boolean; flags: string[] }): boolean {
+  return !u.dono && !u.flags.includes("gerenciarAcessos") && u.flags.includes("restringirGestao");
+}
+
 export function temPermissao(u: { dono: boolean; flags: string[] }, flag: Flag): boolean {
   return u.dono || u.flags.includes(flag);
 }

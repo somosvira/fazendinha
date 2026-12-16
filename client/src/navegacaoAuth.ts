@@ -52,10 +52,12 @@ export function podeAcessarTab(usuario: UsuarioSessao, tab: Tab): boolean {
   const dono = !!usuario.dono;
   // O app do celular mostra só Financeiro e Estoque, mesmo para o dono.
   if (modoAppAtivo() && !tabPermitidaNoApp(tab)) return false;
-  if (tab === "assistente" || tab === "metas") return usuario.id > 0 && usuario.status === "ATIVO";
+  const admin = dono || usuario.flags.includes("gerenciarAcessos");
+  const gestao = admin || !usuario.flags.includes("restringirGestao");
+  if (tab === "assistente" || tab === "metas") return gestao && usuario.id > 0 && usuario.status === "ATIVO";
+  if (tab === "config") return gestao;
   // Sítios é estrutura da fazenda (raramente muda): mesmo público de Acessos.
-  if (tab === "acessos" || tab === "sitios") return dono || usuario.flags.includes("gerenciarAcessos");
-  if (tab === "config") return true;
+  if (tab === "acessos" || tab === "sitios") return admin;
   if (tab === "gerencial") return temAcessoArea(usuario.areas,"pecuaria",dono) || (temAcessoArea(usuario.areas,"financeiro",dono) && (dono || usuario.abas.includes("dashboard")));
   if (tab === "estoque") return temAcessoEstoque(usuario.areas, dono);
 
@@ -90,6 +92,7 @@ export function paginaInicialAutorizada(usuario: UsuarioSessao): string {
     if (podeAcessarTab(usuario, tab)) return tabToPath(tab);
   }
   if (temAcessoArea(usuario.areas, "pecuaria", !!usuario.dono)) return tabToPath("pec-rebanho");
+  if (!podeAcessarTab(usuario, "config") && podeAcessarTab(usuario, "estoque")) return tabToPath("estoque");
   return tabToPath("config");
 }
 
