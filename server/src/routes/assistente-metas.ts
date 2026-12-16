@@ -1,3 +1,4 @@
+import { gestaoRestrita } from "../services/auth/papeis.js";
 import { getUsuario } from "../middleware/permissao.js";
 import { Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
@@ -27,6 +28,7 @@ const autenticarMetas: MiddlewareHandler = async (c, next) => {
   c.header("Cache-Control", "no-store");
   if (!u || u.id <= 0 || u.status !== "ATIVO")
     return c.json({ error: "Autentique-se para acessar metas." }, 401);
+  if (gestaoRestrita(u)) return c.json({ error: "sem permissão" }, 403);
   return next();
 };
 export const assistenteMetasRouter = new Hono()

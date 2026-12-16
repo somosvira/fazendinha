@@ -191,3 +191,10 @@ it("falha na exclusão mantém o trabalho e permite tentar novamente", async () 
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Excluir trabalho ativo?" })).toBeNull());
   expect(excluir).toHaveBeenCalledTimes(2);
 });
+
+it("oculta os atalhos de gestão sem retirar Financeiro e Estoque", () => {
+  renderSidebar({ podeVer: tab => !["assistente", "metas", "config"].includes(tab) });
+  expect(screen.queryByText(/^(IA Terrano|Metas|Configurações)$/)).toBeNull();
+  expect(screen.getByText("Financeiro")).toBeTruthy();
+  expect(screen.getByText("Estoque")).toBeTruthy();
+});
