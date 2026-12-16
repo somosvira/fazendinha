@@ -240,7 +240,7 @@ export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true,
     { id: "avulsos", label: "Pagamentos e recebimentos avulsos" },
   ]} active={visao} onSelect={aba => navegarPara(aba === "avulsos" ? "/financeiro/operacoes?visao=avulsos" : "/financeiro/operacoes")} />;
   if (visao === "avulsos" && podeVerValores) return <PaginaFinanceira colorida>
-    <CaminhoOperacoes />
+    
     <PageHeader titulo="Operações" />
     {abas}
     <TransacoesAvulsas config={config} cobertura={modos ?? undefined} podeLancar={podeLancar} podeCriar={podeCriarAvulso} />
@@ -249,7 +249,7 @@ export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true,
   const acoesCabecalho = podeLancar ? <div className="flex flex-wrap gap-2">{(rascunho || recuperacao) && <Button secondary onClick={continuarRascunho}><FilePenLine size={16} /> Continuar operação</Button>}<Button disabled={iniciandoNova} onClick={() => { void abrirNovaOperacao(); }}><Plus size={16} /> {iniciandoNova ? "Iniciando…" : "Nova operação"}</Button></div> : undefined;
 
   return <PaginaFinanceira colorida>
-    <CaminhoOperacoes />
+    
     <PageHeader eyebrow="" titulo="Operações" acao={acoesCabecalho} />
     {abas}
     <ErrorBox erro={erro} />

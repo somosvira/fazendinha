@@ -118,7 +118,7 @@ export function FormConta({ conta: contaAtual, aberto, ordemInicial = 0, destino
   const formId = "form-conta";
   const titulo = !podeEditar && !precisaSitio ? "Cadastro de conta" : conta ? `Editar ${conta.nome}` : "Nova conta";
   return <><PainelCadastro alteracoesExternas={alterado} erroRodape={podeEditar ? mensagem : undefined} icon={Building2} bloqueado={bloqueado} aberto={aberto} titulo={titulo} onFechar={() => { if (!emCurso.current) onFechar(); }}
-    rodape={fechar => <><Button secondary onClick={podeEditar ? onFechar : fechar} disabled={bloqueado}>{podeEditar || precisaSitio ? "Cancelar" : "Fechar"}</Button>{podeEditar && <Button type="submit" form={formId} disabled={bloqueado} carregando={salvando}>{salvando ? "Salvando…" : conta ? "Salvar conta" : rotuloComSitio("Criar conta", sitioVisivel)}</Button>}</>}>
+    rodape={<>{podeEditar && <Button type="submit" form={formId} disabled={bloqueado} carregando={salvando}>{salvando ? "Salvando…" : conta ? "Salvar conta" : rotuloComSitio("Criar conta", sitioVisivel)}</Button>}</>}>
     {precisaSitio && <EscolhaSitio pergunta="Em qual sítio fica esta conta?" sitios={sitiosConhecidos} onEscolher={escolherSitio} />}
     {!precisaSitio && !podeEditar && <p role="status">{privacidade?.erro ?? (modo === "GASTOS" ? "O sítio usa o modo Gastos. Os dados preenchidos estão preservados enquanto este formulário estiver aberto." : "Consultando o modo financeiro do sítio…")}</p>}
     {!precisaSitio && podeEditar &&

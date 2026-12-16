@@ -6,7 +6,8 @@
 .visita-fluxo button:disabled { opacity:.45;cursor:not-allowed; }
 .visita-fluxo button:focus-visible,.visita-fluxo a:focus-visible,.visita-fluxo input:focus-visible,.visita-fluxo select:focus-visible,.visita-fluxo summary:focus-visible { outline:3px solid var(--campo-info);outline-offset:3px; }
 .visita-breadcrumb { display:flex;gap:9px;align-items:center;font-size:14px;color:var(--vf-muted);margin-bottom:20px; }
-.visita-breadcrumb a { color:inherit;text-decoration:none; }
+.visita-breadcrumb a { color:var(--primary);font-weight:600;text-decoration:none; }
+.visita-breadcrumb a:hover { text-decoration:underline; }
 .visita-cabecalho { display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:24px; }
 .visita-eyebrow { text-transform:uppercase;letter-spacing:1.4px;font-size:14px;color:var(--vf-muted);font-weight:700; }
 .visita-cabecalho h1 { font-size:28px;letter-spacing:-.8px;line-height:1.25;margin:7px 0 9px;font-weight:650; }

@@ -12,17 +12,16 @@ export function PanoramaDietas({ lotes, situacao, filtrar, verValores = false, c
   const faltas = cobertura ? ingredientesEmFalta(cobertura, lotes) : [];
   const alerta = faltas[0];
   const estoqueCurto = alerta?.dias != null && alerta.dias < DIAS_ATENCAO;
-  const com = lotes.filter(r => r.vigente).length;
-  const sem = lotes.length - com;
+  const sem = lotes.filter(r => !r.vigente).length;
   const animais = lotes.reduce((soma,r) => soma+r.lote.animaisAtivos,0);
   if (!lotes.length) return null;
   return <dl className="dietas-resumo">
     <div>
-      <dt>Lotes com dieta</dt>
-      <dd className="dietas-resumo-valor">{com} de {lotes.length}</dd>
+      <dt>Lotes sem dieta</dt>
+      <dd className="dietas-resumo-valor">{sem}</dd>
       {sem > 0 && <dd><button type="button" className="dietas-resumo-filtro" aria-pressed={situacao === "sem"}
         onClick={() => filtrar(situacao === "sem" ? "" : "sem")}>
-        {sem} {sem === 1 ? "lote sem dieta" : "lotes sem dieta"} <ChevronRight size={14} aria-hidden />
+        {situacao === "sem" ? "Ver todos" : "Ver lotes"} <ChevronRight size={14} aria-hidden />
       </button></dd>}
       <dd aria-label="Efetivo nos lotes">{animais.toLocaleString("pt-BR")} animais ativos nos lotes</dd>
     </div>

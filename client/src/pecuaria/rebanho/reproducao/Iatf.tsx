@@ -12,7 +12,7 @@ import { ListaProtocolosReprodutivos } from "./ListaProtocolosReprodutivos";
 import type { ComponentProps } from "react";
 import { DatasDiagnosticoIndividual } from "../protocolos/DatasDiagnosticoIndividual";
 import "../telas/ficha-geral.css";
-import { CalendarDays, Check, ClipboardList, Info, Users } from "lucide-react";
+import { CalendarDays, Check, ClipboardList, Info, Users, Syringe } from "lucide-react";
 import { descreverErroDisponibilidade } from "./elegibilidade-api";
 import { AvisosProgramacao, ImpedimentosProgramacao, TabelaParticipantesProgramacao, CalendarioProgramacao, ConsumoProgramacao, chaveAvisoAptidao, type GrupoPrevisto, type ConsumoPrevisto, type AvisoProgramacao, type AnimalProgramacao } from "./ConferenciaProgramacao";
 import { PreparacaoAutomacao, type PreparacaoAutomacaoEntrada, type RevisaoRetroativaAutomacao } from "../protocolos/PreparacaoAutomacao";
@@ -33,7 +33,7 @@ import { listarCadastrosProtocolos, type CadastroProtocoloMeta } from "../protoc
 import { CatalogoModelosProtocolos } from "../protocolos/CatalogoModelosProtocolos";
 import { momentoParaCadastro, type MomentoCadastro, type SubtipoAplicacaoCadastro } from "../protocolos/CamposMomentoAcao";
 
-import { obterCabecalhoProtocolo, reqProtocolo, consultaProtocolo, type CabecalhoProtocolo, type TarefaOperacional } from "../protocolos/api";
+import { obterCabecalhoProtocolo, protocoloConcluido, reqProtocolo, consultaProtocolo, type CabecalhoProtocolo, type TarefaOperacional } from "../protocolos/api";
 import { ListaRascunho } from "../protocolos/ListaRascunho";
 import { OperacaoProtocolo } from "../protocolos/OperacaoProtocolo";
 import { CampoDataIatf, dataHoraISO, horarioIatf } from "./CampoDataIatf";
@@ -686,24 +686,10 @@ export function Iatf({
                       ? "Nenhuma programação neste sítio."
                       : "Nenhuma programação no contexto consultado."}
                   </p>
-                  <p>
-                    As programações reúnem uma versão publicada do protocolo e os
-                    animais participantes; o início efetivo é registrado depois.
-                  </p>
+                  
                   {!sitioEfetivo ? (
                     <p>Selecione um sítio para criar uma programação.</p>
-                  ) : podeLancar ? (
-                    <p>
-                      Use Nova programação para organizar os participantes. Se
-                      necessário, cadastre e publique o protocolo em Gerenciar
-                      protocolos reprodutivos.
-                    </p>
-                  ) : (
-                    <p>
-                      Quando houver programações, elas aparecerão aqui para consulta.
-                      A criação exige uma pessoa com permissão de lançamento.
-                    </p>
-                  )}
+                  ) : null}
                 </div>
               </Empty>
             )}
@@ -735,8 +721,8 @@ export function Iatf({
                 <li><Pill>Versão {detalhe.protocolo.versao}</Pill></li>
                 <li><Pill>Início {horarioIatf(detalhe.inicioReferencia, detalhe.precisaoTemporal).replace(" · horário não informado", "")}</Pill></li>
                 <li><Pill>{detalhe.participantesTotal ?? "—"} {detalhe.participantesTotal === 1 ? "participante" : "participantes"}</Pill></li>
-                <li><Pill tone={detalhe.status === "ABERTA" ? "green" : "neutral"}>
-                  {detalhe.status === "ABERTA" ? "Em andamento" : detalhe.status === "ENCERRADA" ? "Encerrada" : "A conferir"}
+                <li><Pill tone={detalhe.status === "ABERTA" && !protocoloConcluido(detalhe) ? "green" : "neutral"}>
+                  {protocoloConcluido(detalhe) ? (detalhe.contagens.atendidos > 0 ? "Concluída" : "Encerrada") : detalhe.status === "ABERTA" ? "Em andamento" : detalhe.status === "ENCERRADA" ? "Encerrada" : "A conferir"}
                 </Pill></li>
               </ul>
             </div>
@@ -782,7 +768,7 @@ export function Iatf({
             {estrutura && <div><dt>Estrutura</dt><dd>{estrutura.etapas} {estrutura.etapas === 1 ? "etapa" : "etapas"} · {estrutura.procedimentos} {estrutura.procedimentos === 1 ? "procedimento" : "procedimentos"}</dd></div>}
           </dl>}
           aberto
-          largura="sm:max-w-3xl"
+         
           titulo={novo === "participantes" ? "Adicionar ou reintegrar participantes" : "Programar protocolo"}
           onFechar={() => { if (paginaProgramacao) void executarComGuardaNavegacao(() => onCancelarProgramacao?.()); else setNovo(null); }}
           bloqueado={ocupado}
@@ -793,7 +779,7 @@ export function Iatf({
                 {passo < 3
                   ? <Button type="button" disabled={ocupado} onClick={() => mudarPasso(passo + 1)}>{passo === 0 ? "Ir para animais" : passo === 1 ? "Conferir insumos" : "Ir para conferência"}</Button>
                   : <Button type="button" onClick={() => void executarNaProgramacao(enviarProgramacao)} disabled={ocupado || !previaInicio || !!previaInicio.impedimentos?.length || avisosSemCiencia}>Confirmar programação</Button>}
-              </> : <><Button secondary onClick={() => setNovo(null)}>Cancelar</Button>{previaInicio && <Button secondary disabled={ocupado} onClick={() => setConferenciaInicio(null)}>Editar preparação</Button>}<Button type="submit" form="novo-iatf" disabled={ocupado || !modeloInicio.etapas || !automacaoPronta || !selecionados.length || !!previaInicio?.impedimentos?.length}> {previaInicio ? "Confirmar programação" : "Conferir calendário"}</Button></>}
+              </> : <>{previaInicio && <Button secondary disabled={ocupado} onClick={() => setConferenciaInicio(null)}>Editar preparação</Button>}<Button type="submit" form="novo-iatf" disabled={ocupado || !modeloInicio.etapas || !automacaoPronta || !selecionados.length || !!previaInicio?.impedimentos?.length}> {previaInicio ? "Confirmar programação" : "Conferir calendário"}</Button></>}
             </>
           }
         >
@@ -896,7 +882,7 @@ export function Iatf({
                 <aside className="programacao-conferencia-aviso"><div><p><strong>Diagnóstico de gestação (DG)</strong></p><p>{resumoDg} A data depende do registro da tentativa.</p></div></aside>
                 {(temAutomaticas || previaInicio.avisos.length > 0) && <aside className="programacao-conferencia-aviso" aria-label="Avisos da confirmação">
                   <Info size={16} aria-hidden />
-                  <div>{temAutomaticas && <p>A confirmação autoriza as etapas automáticas e preserva a decisão registrada para as etapas vencidas.</p>}{previaInicio.avisos.map(aviso => <p key={aviso}>{aviso}</p>)}</div>
+                  <div>{temAutomaticas && <p>As etapas automáticas serão autorizadas.</p>}{previaInicio.avisos.map(aviso => <p key={aviso}>{aviso}</p>)}</div>
                 </aside>}
               </section>}
 
@@ -935,7 +921,7 @@ export function Iatf({
               {!paginaProgramacao && (temAutomaticas || previaInicio.avisos.length > 0) && <aside className="programacao-conferencia-aviso" aria-label="Avisos da confirmação">
                 <Info size={16} aria-hidden />
                 <div>
-                  {temAutomaticas && <p>A confirmação autoriza as etapas automáticas e preserva a decisão registrada para as etapas vencidas.</p>}
+                  {temAutomaticas && <p>As etapas automáticas serão autorizadas.</p>}
                   {previaInicio.avisos.map(aviso => <p key={aviso}>{aviso}</p>)}
                 </div>
               </aside>}
@@ -944,7 +930,7 @@ export function Iatf({
         </SuperficieProgramacao>
       )}
       {acao && (
-        <PainelCadastro
+        <PainelCadastro icon={Syringe}
           aberto
           titulo={
             acao.tipo === "inicio"
@@ -957,9 +943,6 @@ export function Iatf({
           bloqueado={ocupado}
           rodape={
             <>
-              <Button secondary onClick={() => setAcao(null)}>
-                Cancelar
-              </Button>
               <Button type="submit" form="acao-iatf" disabled={ocupado}>
                 Confirmar
               </Button>
@@ -1066,10 +1049,6 @@ export function PlanoEtapa({
       });
     return (
       <div className="col-span-full grid gap-3 sm:grid-cols-2">
-        <p className="col-span-full text-sm">
-          Informe os parâmetros definidos pelo responsável. Planejar não aplica
-          nem consome estoque.
-        </p>
         <SeletorProdutoRemoto detalhe={detalheProdutoSanitario} chaveEscopo={propriedadeId} buscar={opcoesProtocolo({ opcao: "PRODUTO", origem: "SANITARIO", propriedadeId })} rotulo="Produto planejado" valor={p?.produtoId ?? ""} onChange={(produtoId, produto) => produtoId ? alterar({ produtoId, dose: produtoId === p?.produtoId ? p.dose : "", unidadeDose: produtoId === p?.produtoId ? p.unidadeDose : (produto?.unidade ?? "ML") as UnidadeMedida, via: produtoId === p?.produtoId ? p.via : produto?.perfilSanitario?.viaPadrao ?? null, tipoAplicacaoId: produtoId === p?.produtoId ? p.tipoAplicacaoId : produto?.perfilSanitario?.tipoAplicacaoId ?? null }) : onChange({ ...etapa, planoAplicacao: undefined })}/>
         <label>
           Dose planejada

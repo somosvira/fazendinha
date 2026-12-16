@@ -26,7 +26,7 @@ export type LocalizacaoContexto = {
   id: string; animalId: string; propriedadeId: number; loteId: string | null; desde: Date; ate: Date | null;
 };
 export type AvaliacaoContexto = { animalId: string; data: Date; resultado: string; status: string };
-export type InicialContexto = { animalId: string; data: Date; situacao: string; status: string };
+export type InicialContexto = { id?: string; criadoEm?: Date; animalId: string; data: Date; situacao: string; status: string };
 export type HistoricoContextoAnimal = {
   animal: { id: string; dataEntrada: Date; partosAntesDaEntrada: number };
   partos: readonly PartoContexto[];
@@ -154,7 +154,9 @@ export function calcularContextoAnimalNaData(historico: HistoricoContextoAnimal,
   const local = locais.length === 1 ? locais[0] : null;
   const avaliacoes = historico.avaliacoes.filter(a => pertence(a) && a.status === "VALIDO" && ateReferencia(a.data));
   const inicial = historico.iniciais.filter(i => pertence(i) && i.status === "VALIDO" && ateReferencia(i.data))
-    .sort((a, b) => compararDatas(b.data, a.data))[0];
+    .sort((a, b) => compararDatas(b.data, a.data)
+      || (b.criadoEm?.getTime() ?? 0) - (a.criadoEm?.getTime() ?? 0)
+      || (b.id ?? "").localeCompare(a.id ?? ""))[0];
   const saldoSemDistribuicao = animal.partosAntesDaEntrada > 0 && compararDatas(referencia, animal.dataEntrada) < 0;
   if (saldoSemDistribuicao) pendencias.push("SALDO_PARTOS_SEM_DISTRIBUICAO_TEMPORAL");
 

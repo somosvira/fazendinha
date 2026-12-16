@@ -51,7 +51,6 @@ it("publica outra versão com revisão esperada sem reescrever versão publicada
   fireEvent.click(
     screen.getByRole("button", { name: "Nova versão do catálogo" }),
   );
-  expect(screen.getByText(/Versões publicadas são imutáveis/)).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Nome do item"), {
     target: { value: "Aptidão reprodutiva" },
   });

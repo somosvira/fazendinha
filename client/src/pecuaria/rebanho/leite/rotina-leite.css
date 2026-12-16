@@ -89,3 +89,7 @@
 /* O título do módulo não quebra no meio da palavra: com pouco espaço, as ações descem. */
 .leite-rotina-reformulada > .fin-cabecalho-pagina > .fin-cabecalho-identidade { min-width: max-content; }
 .leite-rotina-reformulada > .fin-cabecalho-pagina .h1 { white-space: nowrap; hyphens: manual; }
+
+/* Página de configurações aberta: o botão mostra onde a pessoa está. */
+.leite-rotina-reformulada .leite-configuracoes-acao[aria-current="page"] { background: var(--accent); border-color: var(--primary); color: var(--primary); font-weight: 600; }
+.leite-data-consulta { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 500; white-space: nowrap; }

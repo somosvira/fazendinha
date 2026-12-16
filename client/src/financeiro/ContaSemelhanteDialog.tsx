@@ -1,3 +1,4 @@
+import { Copy } from "lucide-react";
 import { useId, useState } from "react";
 import { ConfirmacaoCiencia } from "@/components/ConfirmacaoCiencia";
 import { DialogFinanceiro } from "./DialogFinanceiro";
@@ -16,18 +17,17 @@ export function ContaSemelhanteDialog({ conflito, acao, salvando, onRevisar, onC
   const plural = conflito.contas.length > 1;
   const fechar = () => { if (!salvando) onRevisar(); };
 
-  return <DialogFinanceiro
+  return <DialogFinanceiro icon={Copy}
     titulo={plural ? "Contas semelhantes encontradas" : "Conta semelhante encontrada"}
     eyebrow={conflito.propriedadeNome}
     tom="pendente"
-    className="max-w-lg"
+    largura="compacta"
     onClose={fechar}
     rodape={<div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-      <Button secondary type="button" disabled={salvando} onClick={fechar}>{acao === "Reativar" ? "Cancelar" : "Revisar dados"}</Button>
       <Button type="button" carregando={salvando} disabled={!ciente || salvando} onClick={() => onConfirmar(conflito.token)}>{acao} mesmo assim</Button>
     </div>}
   >
-    <div className="grid gap-4 p-5">
+    <div className="grid gap-4">
       <p className="text-sm text-ink-2">Confira os dados antes de continuar.</p>
       <ul className="grid gap-3">
         {conflito.contas.map((conta) => <li key={conta.id} className="grid gap-2 rounded-lg border border-border p-3 text-sm">

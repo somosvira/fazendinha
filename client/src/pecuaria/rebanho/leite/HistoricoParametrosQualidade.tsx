@@ -1,3 +1,4 @@
+import { FlaskConical } from "lucide-react";
 import { ConsultaOperacional } from "@/components/ConsultaOperacional";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 import { DatePicker } from "@/components/DatePicker";
@@ -83,7 +84,7 @@ export function HistoricoParametrosQualidade({ sitio, formatos, data, revisao }:
         { chave: "origem", titulo: "Origem", celula: r => r.sujeito.tipo === "COLETIVO" ? r.sujeito.origem : r.animal?.brinco ?? "Sem brinco" },
         { chave: "resultado", titulo: "Resultado", celula: r => <>{typeof r.valor === "boolean" ? r.valor ? "Sim" : "Não" : r.valor} {r.unidade ?? "(unidade não informada)"}</> },
         { chave: "formato", titulo: "Formato", celula: r => r.formato.nome },
-        { chave: "detalhes", titulo: "Ações", acoes: true, celula: r => <DialogConsultaLeite titulo="Ver resultado"><p>{r.formato.nome} · versão {r.formato.versao}</p><p>Amostra versão {r.versaoAmostra}</p><p>Registro no sistema: {new Date(r.registradoEm).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</p><DatasQualidade dataResultadoLaboratorial={r.dataResultadoLaboratorial} dataRecebimentoLaudo={r.dataRecebimentoLaudo} /></DialogConsultaLeite> },
+        { chave: "detalhes", titulo: "Ações", acoes: true, celula: r => <DialogConsultaLeite icon={FlaskConical} titulo="Ver resultado"><p>{r.formato.nome} · versão {r.formato.versao}</p><p>Amostra versão {r.versaoAmostra}</p><p>Registro no sistema: {new Date(r.registradoEm).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</p><DatasQualidade dataResultadoLaboratorial={r.dataResultadoLaboratorial} dataRecebimentoLaudo={r.dataRecebimentoLaudo} /></DialogConsultaLeite> },
       ]} />}
       <Paginacao pagina={pagina} totalPaginas={Math.max(1, Math.ceil(dados.total / dados.tamanho))} total={dados.total} porPagina={dados.tamanho} rotulo="Paginação dos resultados" substantivo="resultados" idSelect="pagina-resultados-leite" onPagina={setPagina} onPorPagina={valor => { setTamanho(valor); setPagina(1); }} />
     </>}

@@ -53,7 +53,7 @@ export function FormFiliacao({ animal, onSalvo, onFechar }: {
   const formId = "form-filiacao-animal";
   return (
     <PainelCadastro compacto icon={Baby} aberto titulo={`Filiação de ${animal.brinco}`} onFechar={() => { if (!salvando) onFechar(); }}
-      rodape={<><Button secondary onClick={onFechar} disabled={salvando}>Cancelar</Button><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : "Salvar filiação"}</Button></>}>
+      rodape={<><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : "Salvar filiação"}</Button></>}>
       <form data-pec-formulario  id={formId} onSubmit={submeter} noValidate className="grid gap-5">
         <ErrorBox erro={erroGeral} />
         {avisos.length > 0 && <div role="status" className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">

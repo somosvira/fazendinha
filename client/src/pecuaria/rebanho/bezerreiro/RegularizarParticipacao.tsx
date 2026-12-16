@@ -1,3 +1,4 @@
+import { ClipboardCheck } from "lucide-react";
 import { useEffect, useState } from 'react';
 import { PainelCadastro } from '@/financeiro/PainelCadastro';
 import { SelectCampo } from '@/financeiro/SelectCampo';
@@ -31,10 +32,9 @@ export function RegularizarParticipacao({sitio, config, aoFechar, aoSalvar}: {si
   }, [animal?.id, sitio, tentativa]);
   const local = ficha?.id === animal?.id ? ficha?.historicoLocalizacoes.find(l => !l.ate && l.lote?.id === perfil?.loteId && l.propriedade?.id === sitio) : undefined;
   const opcoes = [...(animal && !lista?.itens.some(a => a.id === animal.id) ? [animal] : []), ...(lista?.itens ?? [])];
-  return <PainelCadastro aberto titulo="Regularizar participação" onFechar={aoFechar}
+  return <PainelCadastro icon={ClipboardCheck} aberto titulo="Regularizar participação" onFechar={aoFechar}
     bloqueado={comando.ocupado} alteracoesExternas={Boolean(animal || motivo.trim())} erroRodape={comando.erro || null}
-    rodape={fechar => <>
-      <Button type="button" variant="outline" disabled={comando.ocupado} onClick={fechar}>Cancelar</Button>
+    rodape={<>
       <Button type="submit" form="regularizar-participacao" disabled={comando.ocupado}>
         {comando.ocupado ? 'Salvando…' : 'Regularizar participação'}
       </Button>
@@ -45,7 +45,7 @@ export function RegularizarParticipacao({sitio, config, aoFechar, aoSalvar}: {si
         <label>Bezerreiro<SelectCampo required value={perfilId} onValueChange={v => {if(!v)return;setPerfil(v);setAnimal(null);setFicha(null);setPagina(1);}}><option value="">Selecione</option>{perfis.map(p => <option key={p.id} value={p.id}>{p.lote.nome}</option>)}</SelectCampo></label>
         <label>Buscar animal<input disabled={!perfil} value={busca} onChange={e => {setBusca(e.target.value);setPagina(1);}} placeholder="Brinco ou nome"/></label>
         <label>Animal já localizado neste lote<SelectCampo required disabled={!lista} value={animal?.id ?? ''} onValueChange={id => {if(!id)return;setFicha(null);setAnimal(opcoes.find(a => a.id === id) ?? null);}}><option value="">{perfil && !lista ? 'Carregando animais…' : 'Selecione'}</option>{opcoes.map(a => <option key={a.id} value={a.id}>{a.brinco} · {a.nome ?? 'Sem nome'}</option>)}</SelectCampo></label>
-        {local && <p className="bez-ajuda">Início comprovado da localização: {formatarDataBR(local.desde)}. A participação começa nessa data, sem programação alimentar.</p>}
+        {local && <p className="bez-ajuda">Início: {formatarDataBR(local.desde)}</p>}
         {animal && ficha && !local && <p role="alert" className="bez-erro">A localização atual não comprova este lote. Confira a movimentação do animal antes de regularizar.</p>}
         <label className="bez-inteiro">Motivo da regularização<textarea required minLength={5} maxLength={500} value={motivo} onChange={e => setMotivo(e.target.value)}/></label>
       </fieldset>

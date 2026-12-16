@@ -1,3 +1,4 @@
+import { CircleDollarSign } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DateRangePicker, formatRangeLabel, isoDate, type DateRange } from "../../../components/DateRangePicker";
 import { getHoje } from "../../../lib/hoje";
@@ -132,4 +133,4 @@ function ComposicaoCustos({ mediaPorTentativa = false, secoesEstaticas = false, 
   </section>;
 }
 
-function PainelAjusteCustos({emModal,aberto,onFechar,ocupado,alterado,children}:{emModal:boolean;aberto:boolean;onFechar:()=>void;ocupado:boolean;alterado:boolean;children:import("react").ReactNode}){return emModal?<PainelCadastro aberto={aberto} titulo="Ajustar custos" onFechar={onFechar} bloqueado={ocupado} alteracoesExternas={alterado} rodape={null}>{children}</PainelCadastro>:children;}
+function PainelAjusteCustos({emModal,aberto,onFechar,ocupado,alterado,children}:{emModal:boolean;aberto:boolean;onFechar:()=>void;ocupado:boolean;alterado:boolean;children:import("react").ReactNode}){return emModal?<PainelCadastro icon={CircleDollarSign} aberto={aberto} titulo="Ajustar custos" onFechar={onFechar} bloqueado={ocupado} alteracoesExternas={alterado} rodape={null}>{children}</PainelCadastro>:children;}

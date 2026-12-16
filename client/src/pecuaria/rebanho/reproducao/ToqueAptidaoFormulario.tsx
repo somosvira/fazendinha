@@ -1,3 +1,4 @@
+import { ScanHeart } from "lucide-react";
 import { DatePicker } from "../../../components/DatePicker";
 import { PainelCadastro } from "../../../financeiro/PainelCadastro";
 import { useRef, useState } from "react";
@@ -34,5 +35,5 @@ export function ToqueAptidaoFormulario({ animalId, propriedadeId, onMudou, emMod
       {erro && <p role="alert">{erro}</p>}{mensagem && <p role="status">{mensagem}</p>}
       <Button type="submit" disabled={ocupado || !resultado}>{ocupado ? "Registrando…" : "Registrar exame de aptidão"}</Button>
     </form>;
-  return emModal ? <PainelCadastro rodape={null} aberto={aberto} titulo="Registrar toque de aptidão" onFechar={() => onFechar?.()} bloqueado={ocupado}>{formulario}</PainelCadastro> : <details className="border-t pt-4"><summary className="cursor-pointer font-semibold">Registrar toque de aptidão</summary>{formulario}</details>;
+  return emModal ? <PainelCadastro icon={ScanHeart} rodape={null} aberto={aberto} titulo="Registrar toque de aptidão" onFechar={() => onFechar?.()} bloqueado={ocupado}>{formulario}</PainelCadastro> : <details className="border-t pt-4"><summary className="cursor-pointer font-semibold">Registrar toque de aptidão</summary>{formulario}</details>;
 }

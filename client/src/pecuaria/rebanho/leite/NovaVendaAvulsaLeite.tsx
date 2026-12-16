@@ -1,3 +1,4 @@
+import { ShoppingCart } from "lucide-react";
 import { SeletorProdutoLocal } from "../../../estoque/SeletorProdutoLocal";
 import { PainelCadastro } from "@/financeiro/PainelCadastro";
 import { DatePicker } from "../../../components/DatePicker";
@@ -40,10 +41,9 @@ export function NovaVendaAvulsaLeite({ sitio, config, produtos, onSalvar, onCanc
     } catch (e) { if (vivo.current) setErro(e instanceof Error ? e.message : "Não foi possível registrar a venda. Os campos foram preservados."); }
     finally { trava.current = false; if (vivo.current) setSalvando(false); }
   }
-  return <PainelCadastro aberto titulo="Venda avulsa" onFechar={onCancelar} bloqueado={salvando}
+  return <PainelCadastro icon={ShoppingCart} aberto titulo="Venda avulsa" onFechar={onCancelar} bloqueado={salvando}
     alteracoesExternas={!!produto || !!parceiro || data !== dataInicial || vencimento !== dataInicial || condicao !== "A_PRAZO"}
-    rodape={fechar => <>
-      <Button variant="outline" type="button" disabled={salvando} onClick={fechar}>Cancelar</Button>
+    rodape={<>
       <Button type="submit" form={formId} disabled={salvando || !saldo?.comercial.confiavel || !produto || !parceiro}>{salvando ? "Registrando…" : "Confirmar retirada e venda"}</Button>
     </>}>
     <form id={formId} className="leite-operacoes" onSubmit={e => { e.preventDefault(); void salvar(); }}><fieldset disabled={salvando}>

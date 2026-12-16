@@ -187,8 +187,8 @@ describe("FormOperacao em modo correção da compra de animais", () => {
     const base = compraCancelada(porKg);
     base.itens[1] = { ...base.itens[1], categoriaId: uid(301) };
     const { container } = render(<FormOperacao config={configDuas} operacaoBase={base} onSalvo={vi.fn()} />);
-    const aviso = screen.getByText(/lançada com categorias diferentes por animal/).closest("[role=note]") as HTMLElement;
-    expect(within(aviso).getByText(/lançada com categorias diferentes por animal/)).toBeTruthy();
+    const aviso = screen.getByText("Categorias diferentes por animal").closest("[role=note]") as HTMLElement;
+    expect(within(aviso).getByText("Categorias diferentes por animal")).toBeTruthy();
     expect(within(aviso).getByText("Matrizes")).toBeTruthy();
     fireEvent.submit(container.querySelector("form")!);
     await waitFor(() => expect(mocks.criarOperacao).toHaveBeenCalledOnce());

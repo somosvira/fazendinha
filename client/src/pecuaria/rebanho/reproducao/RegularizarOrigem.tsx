@@ -1,3 +1,4 @@
+import { Link2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
 import { classeInput, PainelCadastro } from "../../../financeiro/PainelCadastro";
@@ -32,8 +33,8 @@ export function RegularizarOrigem({path, propriedadeId, consumoMantido, reabrirP
   }, [aberto, acao, path, propriedadeId, revisao, pagina, busca]);
   const semSubstituto = acao === "VINCULAR_SUBSTITUTO" && (carregando || !!erroConsulta || !selecionado || selecionado.id!==fatoId);
   return <><Button secondary onClick={()=>{setChave(crypto.randomUUID());setMotivo("");setCiencia(false);setErro(null);setAcao("ENCERRAR_SEM_SUBSTITUICAO");setFatoId("");setSelecionado(null);setPagina(1);setBusca("");setAberto(true);}}>Regularizar origem do fato anulado</Button>
-    {aberto && <PainelCadastro aberto titulo="Regularizar origem" onFechar={()=>setAberto(false)} bloqueado={ocupado}
-      rodape={fechar => <><Button secondary onClick={fechar}>Cancelar</Button><Button type="submit" form={`regularizar-${chave}`} disabled={ocupado || semSubstituto}>Confirmar regularização</Button></>}>
+    {aberto && <PainelCadastro icon={Link2} aberto titulo="Regularizar origem" onFechar={()=>setAberto(false)} bloqueado={ocupado}
+      rodape={<><Button type="submit" form={`regularizar-${chave}`} disabled={ocupado || semSubstituto}>Confirmar regularização</Button></>}>
       <form id={`regularizar-${chave}`} className="grid gap-4" onChange={()=>setChave(crypto.randomUUID())} onSubmit={e=>{
         e.preventDefault();
         if (semSubstituto || ocupado) return;
@@ -41,7 +42,7 @@ export function RegularizarOrigem({path, propriedadeId, consumoMantido, reabrirP
         reqV4(path,{propriedadeId,chave,motivo,acao,...(acao === "REABRIR" ? {cienciaNaoExecutado:ciencia}:{}),...(acao === "VINCULAR_SUBSTITUTO"?{fatoId}:{})}, "POST", propriedadeId)
           .then(async()=>{setAberto(false);await onMudou();}).catch(e=>setErro(e.message)).finally(()=>setOcupado(false));
       }}>
-        <ErrorBox erro={erro}/><p className="text-sm">O vínculo e a execução anteriores permanecem no histórico. {consumoMantido && "O consumo foi mantido; a origem não pode ser reaberta para executar novamente."}</p>
+        <ErrorBox erro={erro}/>{consumoMantido && <p className="text-sm">Consumo mantido: a origem não pode ser reaberta.</p>}
         <label>Ação<SelectCampo className={classeInput} value={acao} onValueChange={(valor) =>{setAcao(valor);setFatoId("");setSelecionado(null);setPagina(1);}}><option value="ENCERRAR_SEM_SUBSTITUICAO">Encerrar sem substituição</option><option value="REABRIR" disabled={consumoMantido || !reabrirPermitido}>Reabrir pendência</option><option value="VINCULAR_SUBSTITUTO">Vincular fato substituto comprovado</option></SelectCampo></label>
         {acao === "REABRIR" && <label><input type="checkbox" required checked={ciencia} onChange={e=>setCiencia(e.target.checked)}/> Confirmo que o procedimento não foi executado fisicamente.</label>}
         {acao === "VINCULAR_SUBSTITUTO" && <>

@@ -15,6 +15,12 @@ describe("protocolos agrupados pela evidência operacional", () => {
     expect(secaoProtocolo(grupo("Resultado", {previstos:0,atendidos:8,pendenciasOperacionais:0,pendentes:8,acompanhamentosPendentes:8}))).toBe("Aguardando resultados");
     expect(secaoProtocolo(grupo("Pendência", {previstos:0,atendidos:7,pendenciasOperacionais:1,acompanhamentosPendentes:1}))).toBe("Em execução");
   });
+  it("vai para o histórico ao terminar todas as etapas e volta se uma for reaberta", () => {
+    expect(secaoProtocolo(grupo("Concluído", {previstos:0,atendidos:7,encerradas:1,pendenciasOperacionais:0,acompanhamentosPendentes:0}))).toBe("Histórico");
+    expect(secaoProtocolo(grupo("Reaberto", {previstos:0,atendidos:7,semRegistro:1,pendenciasOperacionais:1,pendentes:1}))).toBe("Em execução");
+    expect(secaoProtocolo(grupo("Etapa futura", {previstos:1,atendidos:7,pendenciasOperacionais:0,acompanhamentosPendentes:0}))).toBe("Em execução");
+    expect(secaoProtocolo(grupo("Sem etapas", {total:0,previstos:0}))).toBe("Em execução");
+  });
   it("preserva histórico, estados desconhecidos, nomes e navegação contextual sem tag de situação", () => {
     const abrir=vi.fn();
     render(<ListaProtocolosReprodutivos itens={[grupo("Novilhas"),grupo("Outubro",{},"ENCERRADA"),grupo("Legado",{},"LEGADO")]} sitio={1} aoAbrir={abrir}/>);

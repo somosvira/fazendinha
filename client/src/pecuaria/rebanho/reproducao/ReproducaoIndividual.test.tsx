@@ -199,7 +199,7 @@ it("bloqueia avaliação quando a evidência de origem foi invalidada", async ()
  fireEvent.click(screen.getByRole("button", { name: "Retornos" }));
  const atalho = await screen.findByRole("button",{name:"Registrar avaliação"});
  expect((atalho as HTMLButtonElement).disabled).toBe(true);
- expect(screen.getAllByText(/O DG de origem foi alterado ou anulado/).length).toBeGreaterThan(0);
+ expect(screen.getAllByText("O diagnóstico de origem mudou").length).toBeGreaterThan(0);
  fireEvent.click(atalho);
  expect(screen.queryByText("Formulário preservado")).toBeNull();
 });
@@ -277,7 +277,8 @@ it("reúne os lançamentos em Mais ações e mantém ações nas consultas", asy
  const fechar = vi.fn();
  const {rerender} = render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar menuFicha={{acoes:null, fechar}}/>);
  const menu = within(await screen.findByRole("dialog", {name:"Mais ações"}));
- expect(await menu.findByRole("button", {name:"Registrar situação inicial"})).toBeTruthy();
+ await menu.findByRole("button", {name:"Registrar tentativa"});
+ expect(menu.queryByRole("button", {name:"Registrar situação inicial"})).toBeNull();
  fireEvent.click(menu.getByRole("button", {name:"Registrar tentativa"}));
  expect(fechar).toHaveBeenCalledTimes(1);
  rerender(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar/>);
@@ -350,7 +351,7 @@ it("preserva ciclo, visualização e filtros ao abrir e fechar o modal do parto 
  fireEvent.click(within(parto.closest("tr")!).getByTitle("11/10/2020"));
  const dialogo = await screen.findByRole("dialog", { name: "Parto" });
  expect(within(dialogo).getByText("Parto segundo · sítio 7")).toBeTruthy();
- fireEvent.click(within(dialogo).getByRole("button", { name: "Fechar registro" }));
+ fireEvent.click(within(dialogo).getByRole("button", { name: "Fechar" }));
  expect(window.location.pathname + window.location.search + window.location.hash).toBe(retorno);
  await screen.findByRole("table", { name: "Histórico reprodutivo" });
  expect(new URLSearchParams(window.location.search).get("historicoCiclo")).toBe("primeiro");
@@ -431,6 +432,7 @@ it.each([true, false])("mantém os desfechos juntos na gestação e respeita a p
  expect(modal.getByText("Hoje")).toBeTruthy();
  expect(modal.queryByRole("button", { name: "12/12/2026" })).toBeNull();
  expect(modal.getByRole("button", { name: "Detalhes da previsão" })).toBeTruthy();
+ expect(!!modal.queryByRole("button", { name: "Reverter gestação" })).toBe(podeLancar);
  const perda = modal.queryByRole("button", { name: "Registrar perda" });
  const parto = modal.queryByRole("button", { name: "Registrar parto" });
  if (!podeLancar) {
@@ -502,7 +504,7 @@ it("abre o relato de parto no mesmo padrão de diálogo da cronologia", async ()
  expect(dialogo.getByText("Incluído no saldo anterior")).toBeTruthy();
  expect(dialogo.getByRole("region", { name: "Dados do registro" })).toBeTruthy();
  expect(dialogo.getByText("Relato registrado na ficha")).toBeTruthy();
- fireEvent.click(dialogo.getByRole("button", { name: "Fechar registro" }));
+ fireEvent.click(dialogo.getByRole("button", { name: "Fechar" }));
  expect(screen.queryByRole("dialog", { name: "Parto declarado" })).toBeNull();
 });
 
@@ -551,7 +553,7 @@ it("atravessa exame, gestação confirmada e perda pelo vínculo mesmo fora do f
  fireEvent(window, new PopStateEvent("popstate"));
  const perdaViaUrl = await screen.findByRole("dialog", { name: "Perda gestacional" });
  expect(within(perdaViaUrl).queryByRole("button", { name: "Voltar" })).toBeNull();
- fireEvent.click(within(perdaViaUrl).getByRole("button", { name: "Fechar registro" }));
+ fireEvent.click(within(perdaViaUrl).getByRole("button", { name: "Fechar" }));
  expect(new URLSearchParams(window.location.search).has("fatoId")).toBe(false);
 });
 
@@ -584,7 +586,7 @@ it("abre demanda resolvida fora da primeira página e encontra o exame pelo ID d
  expect(new URLSearchParams(window.location.search).has("demandaId")).toBe(false);
 });
 
-it.each(["Escape", "Fechar", "Fechar registro"])("devolve o foco à linha inicial ao usar %s no detalhe da cria", async acao => {
+it.each(["Escape", "Fechar"])("devolve o foco à linha inicial ao usar %s no detalhe da cria", async acao => {
  const dados = painel();
  dados.tentativas = [];
  const relato: PartoDeclarado = {

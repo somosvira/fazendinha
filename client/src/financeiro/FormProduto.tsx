@@ -401,7 +401,7 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
       evento.preventDefault();
       alvo.focus();
     }}
-    rodape={(fechar) => <><Button secondary onClick={fechar} disabled={salvando}>{somenteLeitura ? "Fechar" : "Cancelar"}</Button>{!somenteLeitura && <Button type="submit" form={formId} disabled={salvando || carregando} carregando={salvando}>{salvando ? "Salvando…" : produto ? "Salvar produto" : "Criar produto"}</Button>}</>}>
+    rodape={<>{!somenteLeitura && <Button type="submit" form={formId} disabled={salvando || carregando} carregando={salvando}>{salvando ? "Salvando…" : produto ? "Salvar produto" : "Criar produto"}</Button>}</>}>
     <form ref={formulario} id={formId} onSubmit={submeter} noValidate>
       <fieldset disabled={somenteLeitura} className="cadastro-grid grid min-w-0 gap-6">
 

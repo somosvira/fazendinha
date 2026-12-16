@@ -132,7 +132,7 @@ function CamposAvaliacaoMatriz({ dados, onChange, incluirAptidao, dataExame, apo
   const sexoVisivel = ["POSITIVO", "RECONFIRMACAO", "SEXAGEM"].includes(resultado);
 
   return <div className="repro-modal-campos-avaliacao">
-    <div className="repro-modal-grade">
+    <div className="modal-terrano-grade">
       {dataExame}
       {diagnosticoPositivoFixo ? <dl className="situacao-diagnostico">
         <dt>Diagnóstico de gestação</dt><dd>Positivo</dd>

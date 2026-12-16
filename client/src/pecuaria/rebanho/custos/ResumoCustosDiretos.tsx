@@ -1,9 +1,10 @@
+import { CircleDollarSign } from "lucide-react";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { rotaFechamento } from "../nutricao/navegacao";
 import { navegarPara } from "../../../router";
 import { AjudaCampo } from "../../../components/Dica";
 import { useState } from "react";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../../components/ui/dialog";
 import { CustosDiretos } from "./CustosDiretos";
 import type { EscopoCustos, ProcedimentoCusto, ParcelaProcedimento } from "./api";
 import { Paginacao } from "../ui";
@@ -67,7 +68,6 @@ export function ResumoCustosDiretos({ mostrarMediaPorTentativa=false, secoesEsta
   return <>
     {mostrarMediaPorTentativa&&<><dl className="repro-metricas custos-ficha-metricas"><div><dt>Total conhecido</dt><dd>{moeda(dados.totalConhecido)}</dd><small>{dados.situacao==="OCULTO"?"Valores ocultos":dados.cobertura==="COMPLETO"?"Composição completa":"Custo parcial ou não apurado"}</small></div><div><dt>Material</dt><dd>{moeda(dados.totaisNatureza?.material)}</dd></div><div><dt>Serviços vinculados</dt><dd>{moeda(dados.totaisNatureza?.servico)}</dd></div><div><dt>Custo médio por tentativa</dt><dd>{moeda(media?.mediaConhecida)}</dd><small>{media?`${media.tentativas} tentativa${media.tentativas===1?"":"s"} no período · ${media.situacao==="OCULTO"?"Valores ocultos":media.cobertura==="COMPLETO"?"Custo conhecido":"Custo conhecido parcial ou desconhecido"}`:"Base não informada"}</small></div></dl>
       <div className="space-y-1 text-sm text-ink-3">
-        <p>A média considera tentativas válidas e seus custos e preparatórios vinculados no período.</p>
         {limitacoes}
       </div>
     </>}
@@ -76,12 +76,12 @@ export function ResumoCustosDiretos({ mostrarMediaPorTentativa=false, secoesEsta
       <span className="custos-contagem">{dados.totalComponentes} {dados.totalComponentes === 1 ? "componente" : "componentes"}</span>
       {dados.situacao === "OCULTO" && <p className="mt-1 text-sm text-ink-3">Você não tem permissão para visualizar os valores deste item.</p>}
       {secoesEstaticas ? <div className="space-y-1 text-sm text-ink-3"><p>{contextoCobertura}</p>{limitacoes}</div>
-        : <span className="custos-contagem">Cobertura <AjudaCampo rotulo="Ajuda sobre cobertura dos custos" texto={<><p>{porAnimal ? "Período pela data do fato." : "Mesmos fatos da tentativa ou protocolo; não somar visões."}</p>{limitacoes}</>}/></span>}
+        : <span className="custos-contagem">Cobertura <AjudaCampo rotulo="Ajuda sobre cobertura dos custos" texto={<>{limitacoes}</>}/></span>}
       {dados.componentesPendentes > 0 && <p>{dados.componentesPendentes} componente(s) com valor pendente.</p>}
     </section>}
-    {dados.totalIntegral && comRecorte && <p className="text-sm">Tentativa/protocolo inteiro, sem recorte: {dados.totalIntegral.situacao === "OCULTO" ? "Valores ocultos" : dados.totalIntegral.totalConhecido == null ? "Valor ainda não comprovado" : brl(Number(dados.totalIntegral.totalConhecido))}. O valor acima é o recorte consultado.</p>}
+    {dados.totalIntegral && comRecorte && <p className="text-sm">Total sem filtro: {dados.totalIntegral.situacao === "OCULTO" ? "Valores ocultos" : dados.totalIntegral.totalConhecido == null ? "Valor ainda não comprovado" : brl(Number(dados.totalIntegral.totalConhecido))}</p>}
     {mostrarMediaPorTentativa&&dados.procedimentos&&!!dados.procedimentos.total&&<><div className="overflow-x-auto rounded-lg border border-border"><TabelaFinanceira compacta rotulo="Custos diretos por fato" itens={dados.procedimentos.itens} chaveDe={p=>p.chave} colunas={[{chave:"data",titulo:"Data",resumo:true,celula:p=>p.data.split("-").reverse().join("/")},{chave:"fato",titulo:"Fato",principal:true,larguraMinima:200,celula:p=>descricaoCusto(p.descricao)},{chave:"material",titulo:"Material",alinhamento:"direita",celula:p=>parcela(p.material)},{chave:"servico",titulo:"Serviço",alinhamento:"direita",celula:p=>parcela(p.servico)},{chave:"total",titulo:"Total conhecido",alinhamento:"direita",valor:true,larguraMinima:150,celula:p=><>{moeda(p.totalConhecido)}{p.cobertura!=="COMPLETO"&&p.situacao!=="OCULTO"&&<small className="block text-ink-3">Composição {p.cobertura==="PARCIAL"?"parcial":"desconhecida"}</small>}</>},{chave:"acoes",titulo:"Ações",acoes:true,celula:p=><Button disabled={p.tipoFonte==="NUTRICAO"&&!p.fechamentoId} onClick={()=>p.tipoFonte==="NUTRICAO"?p.fechamentoId&&navegarPara(rotaFechamento(p.fechamentoId)):setProcedimento(p)}>Detalhes</Button>}]} /></div>{dados.procedimentos.total>10&&<Paginacao paginaAtual={dados.procedimentos.pagina} totalPaginas={Math.ceil(dados.procedimentos.total/10)} totalItens={dados.procedimentos.total} itensPorPagina={10} onPaginaChange={aoMudarPagina} rotulo="fatos" idSelect="custos-fatos-ficha"/>}</>}
-    {procedimento&&procedimento.tipoFonte!=="NUTRICAO"&&<Dialog open onOpenChange={aberto=>{if(!aberto)setProcedimento(null);}}><DialogContent className="max-w-[min(68rem,calc(100vw-2rem))] max-h-[90vh] overflow-y-auto p-6"><DialogHeader><DialogTitle>Composição do custo</DialogTitle><DialogDescription>{descricaoCusto(procedimento.descricao)} · {procedimento.data.split("-").reverse().join("/")}</DialogDescription></DialogHeader><CustosDiretos {...escopoProcedimento(procedimento)} propriedadeId={propriedadeId} podeLancar={false} secoesEstaticas mostrarTitulo={false}/></DialogContent></Dialog>}
+    {procedimento&&procedimento.tipoFonte!=="NUTRICAO"&&<ModalTerrano titulo="Composição do custo" contexto={<>{descricaoCusto(procedimento.descricao)} · {procedimento.data.split("-").reverse().join("/")}</>} icone={CircleDollarSign} largura="ampla" onFechar={()=>setProcedimento(null)}><CustosDiretos {...escopoProcedimento(procedimento)} propriedadeId={propriedadeId} podeLancar={false} secoesEstaticas mostrarTitulo={false}/></ModalTerrano>}
     {(!mostrarMediaPorTentativa||!dados.procedimentos)&&!!dados.componentes.length && <div className="overflow-x-auto rounded-lg border border-border">
       <TabelaFinanceira compacta rotulo="Componentes do custo direto registrado" itens={dados.componentes} chaveDe={i => i.chave} colunas={[
         { chave: "data", titulo: "Data", resumo: true, celula: i => <span className="whitespace-nowrap">{i.data.split("-").reverse().join("/")}</span> },

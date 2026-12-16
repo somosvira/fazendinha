@@ -4,7 +4,7 @@ import { ModalRegistroReprodutivo } from "./ModalRegistroReprodutivo";
 
 type Props = Omit<ComponentProps<typeof ModalRegistroReprodutivo>, "rodape" | "elevado" | "retornoFoco"> & {
   alterado: boolean;
-  rodape: (fechar: () => void) => ReactNode;
+  rodape: ReactNode;
 };
 
 export function ModalAjusteReprodutivo({ onFechar, alterado, rodape, bloqueado, ...props }: Props) {
@@ -18,7 +18,7 @@ export function ModalAjusteReprodutivo({ onFechar, alterado, rodape, bloqueado, 
 
   return <>
     <ModalRegistroReprodutivo {...props} elevado retornoFoco={origem}
-      bloqueado={bloqueado} onFechar={fechar} rodape={rodape(fechar)} />
+      bloqueado={bloqueado} onFechar={fechar} rodape={rodape} />
     <ConfirmDialog open={descartar} camada="sobreDetalhe" title="Descartar alterações?"
       message="Os dados preenchidos não serão salvos." confirmLabel="Descartar alterações"
       cancelLabel="Continuar editando" focoInicial="cancelar" tone="danger"

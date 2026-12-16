@@ -3,14 +3,14 @@ import { DatePicker } from "../../../components/DatePicker";
 import { Empty, TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { CabecalhoRotinaLeite } from "./CabecalhoRotinaLeite";
 import { ClipboardCheck, Milk } from "lucide-react";
-import { ResumoEstoqueVisual } from "./VisuaisConsultaLeite";
+import { ModalTerrano } from "@/components/ModalTerrano";
+
 import { ListaConsultaLeite } from "./ListaConsultaLeite";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
 import { BarraConsulta } from "../../../financeiro/BarraConsulta";
 import { BuscaLista } from "../../../components/BuscaLista";
 import { Button } from "@/components/ui/button";
 import { Paginacao } from "../../../financeiro/financeiro-ui";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import "./consultas-leite.css";
 import { useEffect, useRef, useState } from "react";
 import { listarProdutos, type ProdutoDTO } from "../../../estoque/api";
@@ -323,11 +323,7 @@ function DetalheEstoqueLeite({
                 {operacaoOrigem.acao === "classificar" ? (
                   <>
                     <p>
-                      Esta declaração afeta apenas este grupo de origem, sem
-                      alterar os outros animais ou grupos da ordenha. A
-                      declaração comercial é uma informação de vocês; não
-                      certifica aptidão sanitária. Uma restrição não poderá ser
-                      desfeita por esta tela.
+                      A restrição não pode ser desfeita.
                     </p>
                     <label>
                       Natureza
@@ -343,11 +339,7 @@ function DetalheEstoqueLeite({
                   </>
                 ) : (
                   <p>
-                    A anulação preserva o histórico e só é permitida sem litros
-                    consumidos ou vendidos. Depois de regularizar todos os
-                    grupos que bloqueiam uma alteração, a folha poderá ser
-                    corrigida e as medições reconfirmadas, respeitando a
-                    cronologia do estoque.
+                    Só sem litros usados ou vendidos.
                   </p>
                 )}
                 <label>
@@ -470,17 +462,21 @@ export function EstoqueLeite({ podeLancar, podeFinanceiro }: { podeLancar: boole
   return <section className="leite-operacoes leite-consultas"><CabecalhoRotinaLeite titulo="Estoque de leite" rotuloAjuda="Sobre estoque de leite" acao={podeLancar && dados?.consolidado !== true ? <Button onClick={() => setConfirmacao(true)}><ClipboardCheck size={17} aria-hidden />Confirmar produção individual</Button> : undefined} />
     <BarraConsulta><BuscaLista rotulo="Buscar produto" placeholder="Buscar produto de leite" valor={busca} onChange={v => { setBusca(v); setPagina(1); }} /></BarraConsulta>
     {erro ? <p role="alert">{erro} <Button variant="outline" onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button></p> : !dados ? <p role="status">Consultando estoque…</p> : <>
-      <ResumoEstoqueVisual resumo={dados.resumo}/>
+      {dados.total > 0 && <p className="leite-estoque-linha"><strong>{litrosResumo(dados.resumo.quantidadeLitros)}</strong> no total
+        {Number(dados.resumo.classificacaoPendenteLitros) > 0 && <> · {litrosResumo(dados.resumo.classificacaoPendenteLitros!)} a classificar</>}
+        {dados.resumo.estadoValor !== "OCULTO" && Number(dados.resumo.custoPendenteLitros) > 0 && <> · {litrosResumo(dados.resumo.custoPendenteLitros!)} com custo a apurar</>}</p>}
       {dados.resumo.produtosSemLastro > 0 && <p role="status">Há produtos com saldo sem lastro conciliado.</p>}
       <ListaConsultaLeite icone={Milk} rotulo="Saldos de leite por produto" itens={dados.itens} chaveDe={i => `${i.propriedadeId ?? ""}:${i.produtoId}`} colunas={[
         { chave: "produto", titulo: "Produto", principal: true, celula: i => i.nome },
         ...(dados.consolidado ? [{ chave: "sitio", titulo: "Sítio", celula: (i: ItemResumoEstoque) => i.sitio ?? "—" }] : []),
         { chave: "saldo", titulo: "Saldo físico", alinhamento: "direita", celula: i => litrosResumo(i.quantidadeLitros) },
         { chave: "comercial", titulo: "Comercial", alinhamento: "direita", celula: i => litrosResumo(i.comercial.quantidadeLitros) },
+        { chave: "naoComercial", titulo: "Não comercial", alinhamento: "direita", celula: i => litrosResumo(i.descarteLitros) },
+        { chave: "colostro", titulo: "Colostro", alinhamento: "direita", celula: i => litrosResumo(i.colostroLitros) },
         { chave: "valor", titulo: "Valor", alinhamento: "direita", celula: i => i.estadoValor === "OCULTO" ? "Restrito" : i.valorTotal === null ? "Sem valor" : Number(i.valorTotal).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) },
         { chave: "acao", titulo: "Ações", celula: i => <Button variant="outline" onClick={() => setSelecionado(i)}>Ver origens</Button> },
       ]} rodape={<Paginacao pagina={pagina} totalPaginas={Math.max(1, Math.ceil(dados.total / dados.porPagina))} total={dados.total} porPagina={dados.porPagina} rotulo="Paginação do estoque de leite" substantivo="produtos" idSelect="pagina-estoque-leite" onPagina={setPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} />} />
     </>}
-    <Dialog open={!!selecionado || confirmacao} onOpenChange={v => { if (!v) { setSelecionado(null); setConfirmacao(false); setRevisao(r => r + 1); } }}><DialogContent className="leite-consulta-dialog" data-fin-scroll="conteudo" aria-describedby={undefined}><DialogHeader><DialogTitle>{confirmacao ? "Confirmar produção individual" : "Origens e operações"}</DialogTitle></DialogHeader>{(selecionado || confirmacao) && <DetalheEstoqueLeite key={selecionado ? `${selecionado.propriedadeId ?? ""}:${selecionado.produtoId}` : "confirmar"} produtoInicial={selecionado?.produtoId ?? ""} propriedadeId={selecionado?.propriedadeId} podeLancar={podeLancar} podeFinanceiro={podeFinanceiro} />}</DialogContent></Dialog>
+    <ModalTerrano aberto={!!selecionado || confirmacao} titulo={confirmacao ? "Confirmar produção individual" : "Origens e operações"} icone={Milk} largura="ampla" className="leite-consulta-dialog" onFechar={() => { setSelecionado(null); setConfirmacao(false); setRevisao(r => r + 1); }}>{(selecionado || confirmacao) && <DetalheEstoqueLeite key={selecionado ? `${selecionado.propriedadeId ?? ""}:${selecionado.produtoId}` : "confirmar"} produtoInicial={selecionado?.produtoId ?? ""} propriedadeId={selecionado?.propriedadeId} podeLancar={podeLancar} podeFinanceiro={podeFinanceiro} />}</ModalTerrano>
   </section>;
 }

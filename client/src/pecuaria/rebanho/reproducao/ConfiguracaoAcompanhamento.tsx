@@ -166,16 +166,8 @@ function ConteudoConfiguracaoAcompanhamento({
             setAlterado(false);
             setErro(null);
           }}
-          rodape={(fechar) => (
+          rodape={(
             <>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={fechar}
-                disabled={ocupado}
-              >
-                Cancelar
-              </Button>
               <Button
                 type="submit"
                 form="nova-politica-acompanhamento"

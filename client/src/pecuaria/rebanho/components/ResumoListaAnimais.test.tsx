@@ -54,7 +54,7 @@ describe("Resumo visual da lista de animais", () => {
   it("identifica a atualização e bloqueia cliques no agregado anterior", () => {
     const callback = vi.fn();
     render(<ResumoListaAnimais onIndicador={() => {}} onOutras={() => {}} painel={painel} categorias={[]} lotesDisponiveis={2} onCategoria={callback} atualizando />);
-    expect(screen.getByText("Atualizando recorte…")).toBeTruthy();
+    expect(screen.getByText("Atualizando…")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Filtrar categoria: Vaca — 30 animais ativos" }));
     expect(callback).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Resumo da consulta de animais").getAttribute("aria-busy")).toBe("true");

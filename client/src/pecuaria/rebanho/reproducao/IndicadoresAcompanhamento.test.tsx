@@ -122,7 +122,7 @@ it("desempenho conserva nulo como não comprovado na janela de perdas", () => {
   );
   expect(
     screen.getByText(
-      /Numerador Não comprovado \/ denominador com seguimento demonstrável Não comprovado/,
+      /Sem base suficiente em \d+ dias/,
     ),
   ).toBeTruthy();
   expect(

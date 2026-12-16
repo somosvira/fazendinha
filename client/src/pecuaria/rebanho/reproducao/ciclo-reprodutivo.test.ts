@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { intervaloDoParto, montarHistoriaCiclo } from "./ciclo-reprodutivo";
+import { fatosDoAnimal, intervaloDoParto, montarHistoriaCiclo } from "./ciclo-reprodutivo";
 import type { FatoHistorico } from "./fatos-historico";
 
 const hoje = "2026-10-10";
@@ -90,4 +90,18 @@ it("só informa o intervalo entre dois partos comprovados sem lacunas", () => {
   expect(intervalo([])).toBe(365);
   expect(intervalo([], true)).toBeUndefined();
   expect(intervalo([fato("Parto", "ab", "2026-01-01", { tipo: "ABORTO" })])).toBeUndefined();
+});
+
+it("exibe a reversão no dia da correção e mantém o diagnóstico anulado sem repetir a confirmação", () => {
+  const fatos = fatosDoAnimal({
+    animais: [], avaliacoes: [fato("Avaliação", "dg", "2026-02-01", { status: "ANULADO", gestacaoId: "g" })],
+    partos: [], tentativas: [], restricoes: [],
+    gestacoes: [{ id: "g", animalId: "animal", status: "ANULADO", confirmadaEm: "2026-02-01" }],
+    reversoes: [{ gestacaoId: "g", data: hoje, criadoEm: hoje, criadoPorId: 3, situacaoDepois: "VAZIA",
+      motivo: "Erro de lançamento", justificativa: "Dados incorretos", avaliacaoId: "dg", novaAvaliacaoId: null }],
+  }, "animal");
+  const { marcos } = montarHistoriaCiclo(fatos, null, hoje);
+  expect(marcos).toHaveLength(2);
+  expect(marcos.find(m => m.fato.id === "g")).toMatchObject({ titulo: "Gestação revertida", fato: { data: hoje } });
+  expect(marcos.find(m => m.fato.id === "dg")?.fato.status).toBe("ANULADO");
 });

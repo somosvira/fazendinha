@@ -1,8 +1,9 @@
+import { CalendarCheck } from "lucide-react";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { un } from "./quantidades";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Empty, ErrorBox, hoje, Pill, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button, Empty, ErrorBox, Pill, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { listarLotes } from "../api";
 import type { Lote } from "../types";
 import {
@@ -150,17 +151,12 @@ export function GestaoMensal({
       ) : status && !status.habilitada && vista !== "mensal" ? (
         <section>
           <h2>Nutrição mensal ainda não habilitada</h2>
-          <p>
-            O fluxo anterior permanece disponível. A ativação depende da
-            preparação do ambiente.
-          </p>
         </section>
       ) : status && !status.habilitada ? null : (
         <>
           {status && !status.automacao && vista === "configuracao" && (
             <p className="mensal-aviso">
-              O processamento automático está desligado neste ambiente. As
-              configurações não iniciam baixas sozinhas.
+              Baixa automática desligada
             </p>
           )}
           {vista === "configuracao" ? (
@@ -222,15 +218,19 @@ export function GestaoMensal({
               <Button secondary onClick={() => abrirProcessamento(filtroLote)}>Processar dias encerrados</Button>
             </div>
           )}
-          <Dialog open={processando} onOpenChange={(v) => { if (!ocupado) setProcessando(v); }}>
-            <DialogContent aria-describedby={undefined}>
-              <DialogHeader className="border-b border-border px-5 pb-4 pt-5 pr-12">
-                <DialogTitle>Processar dias encerrados</DialogTitle>
-                
-              </DialogHeader>
-              <div className="grid gap-4 px-5 py-5">
+          <ModalTerrano aberto={processando} titulo="Processar dias encerrados" icone={CalendarCheck} largura="compacta" onFechar={() => setProcessando(false)} bloqueado={ocupado} rodape={<>
+                <Button
+                  disabled={!lote || ocupado}
+                  onClick={async () => {
+                    const l = lotes.find((l) => l.id === lote);
+                    if (!l) return;
+                    if (await executar(() => api.reprocessarMensal(l.propriedade.id, l.id))) setProcessando(false);
+                  }}
+                >
+                  Processar pendências
+                </Button></>}><div className="grid gap-4">
               <ErrorBox erro={erro} />
-              {status && !status.automacao && <p className="mensal-aviso m-0">O processamento automático está desligado neste ambiente. As configurações não iniciam baixas sozinhas.</p>}
+              {status && !status.automacao && <p className="mensal-aviso m-0">Baixa automática desligada</p>}
               <label className="mensal-campo-modal">
                 Lote de animais
                 <SelectCampo value={lote} onValueChange={(valor) => setLote(valor)}>
@@ -242,22 +242,7 @@ export function GestaoMensal({
                   ))}
                 </SelectCampo>
               </label>
-              </div>
-              <DialogFooter className="border-t border-border px-5 py-4">
-                <Button secondary disabled={ocupado} onClick={() => setProcessando(false)}>Cancelar</Button>
-                <Button
-                  disabled={!lote || ocupado}
-                  onClick={async () => {
-                    const l = lotes.find((l) => l.id === lote);
-                    if (!l) return;
-                    if (await executar(() => api.reprocessarMensal(l.propriedade.id, l.id))) setProcessando(false);
-                  }}
-                >
-                  Processar pendências
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+              </div></ModalTerrano>
     </div>
   );
 }
@@ -324,10 +309,6 @@ function RevisaoMensal({
       </h2>
       <p>
         {modelos[mes.modelo].nome} · {mes.revisadoEm ? `revisado em ${data(mes.revisadoEm)}` : `conferir em ${data(mes.prazo)}`}
-      </p>
-      <p className="mensal-aviso">
-        Um fechamento por mês. Quantidades calculadas pela dieta não são
-        medições de ingestão individual.
       </p>
       <fieldset disabled={!podeLancar || ocupado || fechado}>
         <div className="mensal-tabela">

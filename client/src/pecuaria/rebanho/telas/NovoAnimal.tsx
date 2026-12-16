@@ -81,10 +81,9 @@ function FormNovoAnimal({ onVoltar }: { onVoltar: () => void }) {
 
   return <ModalCadastroAnimal titulo="Novo animal" contexto="Rebanho" onFechar={onVoltar} salvando={salvando} rodape={<div className="flex flex-wrap items-center justify-end gap-3">
     {categoriaPrevista && <span className="mr-auto text-sm">Categoria prevista: <strong>{categoriaPrevista.nome}</strong></span>}
-    <Button secondary type="button" onClick={onVoltar} disabled={salvando}>Cancelar</Button>
     <Button type="submit" form="form-novo-animal" disabled={salvando || !catalogos}><Save size={18} aria-hidden/>{salvando ? "Salvando…" : "Salvar animal"}</Button>
   </div>}>
-    <form id="form-novo-animal" onSubmit={submeter} noValidate className="space-y-7 p-5 sm:p-6 [&>section+section]:border-t [&>section+section]:border-border [&>section+section]:pt-5">
+    <form id="form-novo-animal" onSubmit={submeter} noValidate className="space-y-7 [&>section+section]:border-t [&>section+section]:border-border [&>section+section]:pt-5">
       <ErrorBox erro={erroCatalogos} />
       {!catalogos && !erroCatalogos && <EsqueletoFormulario label="Carregando cadastro" campos={8} />}
       <div id="novo-animal-erro" tabIndex={-1} className="outline-none"><ErrorBox erro={erroGeral} /></div>

@@ -2,7 +2,7 @@ import { SeletorProdutoLocal } from "../../../estoque/SeletorProdutoLocal";
 import { BuscaLista } from "@/components/BuscaLista";
 import { CampoResponsavel, RESPONSAVEL_VAZIO, nomeResponsavel, responsavelParaPayload, type Responsavel, podeEscolherResponsavel } from "../components/CampoResponsavel";
 import { EsqueletoTabela } from "../../../components/Esqueleto";
-import { CalendarDays, Plus } from "lucide-react";
+import { CalendarDays, Plus, Milk } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { DatePicker } from "@/components/DatePicker";
@@ -189,11 +189,10 @@ export function DescarteLeite({ podeLancar: podeLancarPerfil, aoMudou, modo = "d
       <BarraConsulta edicaoFiltros={filtros} adicionais={<CampoFiltro rotulo="Data de referência"><DatePicker aria-label={interna ? "Data das retiradas internas" : "Data do descarte"} value={filtros.rascunho.data} onChange={v => { if(v) filtros.editar("data", v); }} /></CampoFiltro>} resumo={<span className="leite-contexto-data"><CalendarDays size={17} aria-hidden />Mês até <time dateTime={data}>{data.split("-").reverse().join("/")}</time></span>}><BuscaLista rotulo="Buscar registro" placeholder={interna ? "Buscar responsável, motivo ou produto" : "Buscar motivo, produto ou ordenha"} valor={busca} onChange={setBusca} /></BarraConsulta>
       {erro && <p role="alert">{erro} <Button variant="outline" onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button></p>}
       {aviso && <p role="status">{aviso}</p>}
-      {podeLancar && novo && <PainelCadastro aberto
+      {podeLancar && novo && <PainelCadastro icon={Milk} aberto
         titulo={interna ? "Registrar retirada interna" : "Registrar descarte físico"}
         onFechar={fecharRegistro} bloqueado={ocupado} alteracoesExternas={!!produto}
-        rodape={fechar => <>
-          <Button type="button" variant="outline" disabled={ocupado} onClick={fechar}>Cancelar</Button>
+        rodape={<>
           <Button type="submit" form={formId} disabled={!podeConfirmar}>
             {interna ? "Confirmar retirada interna" : "Confirmar descarte físico"}
           </Button>
@@ -289,7 +288,7 @@ export function DescarteLeite({ podeLancar: podeLancarPerfil, aoMudou, modo = "d
             { chave: "ordenha", titulo: "Ordenha", celula: d => d.nomeOrdenha },
             { chave: "litros", titulo: "Volume", alinhamento: "direita", celula: d => formatarLitros(d.quantidadeLitros) },
             { chave: "situacao", titulo: "Situação", celula: d => d.status === "CONFIRMADO" ? "Confirmado" : "Estornado" },
-            { chave: "acoes", titulo: "Ações", acoes: true, celula: d => <div className="leite-consulta-acoes"><DialogConsultaLeite titulo={interna ? "Ver retirada" : "Ver descarte"}><p>Motivo: {d.motivo}</p><p>Saldo da origem: {formatarLitros(d.saldoOrigemAntes)} → {formatarLitros(d.saldoOrigemDepois)}</p><p>Versão {d.versao}</p>{d.motivoEstorno && <p>Motivo do estorno: {d.motivoEstorno}</p>}</DialogConsultaLeite>{podeLancar && d.status === "CONFIRMADO" && <Button variant="outline" aria-label={`Corrigir ${interna ? "retirada" : "descarte"} de ${d.data}`} onClick={() => { setEstorno(d); setMotivoEstorno(""); }}>Corrigir</Button>}</div> },
+            { chave: "acoes", titulo: "Ações", acoes: true, celula: d => <div className="leite-consulta-acoes"><DialogConsultaLeite icon={Milk} titulo={interna ? "Ver retirada" : "Ver descarte"}><p>Motivo: {d.motivo}</p><p>Saldo da origem: {formatarLitros(d.saldoOrigemAntes)} → {formatarLitros(d.saldoOrigemDepois)}</p><p>Versão {d.versao}</p>{d.motivoEstorno && <p>Motivo do estorno: {d.motivoEstorno}</p>}</DialogConsultaLeite>{podeLancar && d.status === "CONFIRMADO" && <Button variant="outline" aria-label={`Corrigir ${interna ? "retirada" : "descarte"} de ${d.data}`} onClick={() => { setEstorno(d); setMotivoEstorno(""); }}>Corrigir</Button>}</div> },
           ]} rodape={<Paginacao pagina={pagina} totalPaginas={Math.max(1, Math.ceil(lista.total / lista.tamanho))} total={lista.total} porPagina={lista.tamanho} rotulo={interna ? "Paginação das retiradas internas" : "Paginação dos descartes"} substantivo={interna ? "retiradas" : "descartes"} idSelect={interna ? "pagina-retiradas-internas-leite" : "pagina-descartes-leite"} onPagina={setPagina} />} />
 
         </div>
@@ -312,8 +311,7 @@ export function DescarteLeite({ podeLancar: podeLancarPerfil, aoMudou, modo = "d
           <fieldset disabled={ocupado}>
             <legend>Regularizar lançamento da saída</legend>
             <p>
-              O estorno desfaz a saída registrada por erro e devolve{" "}
-              {formatarLitros(estorno.quantidadeLitros)} ao razão. {interna ? "Use para corrigir um lançamento incorreto, conservando o fato original." : "Leite realmente descartado não retorna ao tanque por esta ação."}
+              {formatarLitros(estorno.quantidadeLitros)} voltam ao estoque.
             </p>
             <label>
               Motivo da regularização

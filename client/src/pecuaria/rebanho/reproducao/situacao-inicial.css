@@ -51,7 +51,7 @@
 
 :root .repro-modal-registro[data-acao="situacao"] .situacao-grade label,
 .situacao-diagnostico dt,
-.repro-modal-registro .situacao-grade > .repro-modal-faixa,
+.repro-modal-registro .situacao-grade > .modal-terrano-faixa,
 .repro-modal-registro .situacao-grade > .situacao-orientacao {
   font-size: 14px;
   font-weight: 500;
@@ -89,8 +89,8 @@
   outline-offset: -3px;
 }
 
-.situacao-grade .repro-modal-grade { align-items: end; gap: 14px; }
-.situacao-grade .repro-modal-secao { gap: 10px; }
+.situacao-grade .modal-terrano-grade { align-items: end; gap: 14px; }
+.situacao-grade .modal-terrano-secao { gap: 10px; }
 .situacao-grade .repro-modal-campos-avaliacao { gap: 12px; }
 
 .situacao-diagnostico dd {
@@ -106,7 +106,7 @@
 }
 
 @media (max-width: 640px) {
-  .situacao-grade .repro-modal-grade { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .situacao-grade .modal-terrano-grade { grid-template-columns: minmax(0, 1fr); gap: 10px; }
 
   :root .repro-modal-registro[data-acao="situacao"] .situacao-opcoes > label {
     flex-direction: column;

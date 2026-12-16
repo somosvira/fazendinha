@@ -1,7 +1,7 @@
 import { Table, TableHeader, TableHead, TableBody, TableRow, TableCell, TableCaption } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DialogFinanceiro as Modal } from "./DialogFinanceiro";
+import { DialogFinanceiro } from "./DialogFinanceiro";
 import { useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import type { Compromisso } from "./novo-api";
@@ -44,7 +44,7 @@ export function CalendarioCompromissos({ itens, mes, onChangeMes, onLiquidar, co
       <Button variant="outline" size={resumo ? "sm" : "default"} onClick={() => mudarMes(mesAtual())}>Hoje</Button>
     </div>
     <div className={`flex flex-wrap gap-x-4 gap-y-2 text-ink-3 ${resumo ? "px-3 py-2 text-xs" : "px-4 py-3 text-sm"}`}><span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[var(--fin-pendente)]" />A pagar</span><span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[var(--fin-entrada)]" />A receber</span></div>
-    {!temCompromissosNoMes && <p role="status" className="px-4 pb-3 text-sm text-ink-3">Nenhum compromisso neste mês para a visão selecionada.</p>}
+    {!temCompromissosNoMes && <p role="status" className="px-4 pb-3 text-sm text-ink-3">Nenhum compromisso neste mês.</p>}
     {telaPequena && !resumo ? <ul aria-label="Agenda do mês" className="max-h-[60dvh] divide-y divide-border overflow-y-auto">
       {itens.filter(c => c.dataVencimento.startsWith(mes)).sort((a, b) => a.dataVencimento.localeCompare(b.dataVencimento)).map(c => <li key={c.id}>
         <Button type="button" variant="ghost" data-fin-tom={c.tipo === "PAGAR" ? "pendente" : "entrada"} onClick={() => setSelecionadoId(c.id)} className="fin-evento h-auto w-full items-start justify-start gap-3 whitespace-normal rounded-none border-l p-3 text-left">
@@ -72,9 +72,9 @@ export function CalendarioCompromissos({ itens, mes, onChangeMes, onLiquidar, co
         </TableCell>)}</TableRow>)}</TableBody>
       </Table>
     </div>}
-    {diaSelecionado && <Modal icon={CalendarDays} tom="pendente" titulo={`Compromissos de ${dataBR(diaSelecionado)}`} eyebrow="" onClose={() => setDiaSelecionado(null)}>
+    {diaSelecionado && <DialogFinanceiro icon={CalendarDays} tom="pendente" titulo={`Compromissos de ${dataBR(diaSelecionado)}`} onClose={() => setDiaSelecionado(null)}>
       <ul className="divide-y divide-border">{(porDia.get(diaSelecionado) ?? []).map(c => <li key={c.id}><Button type="button" onClick={() => { setDiaSelecionado(null); setSelecionadoId(c.id); }} variant="ghost" className="h-auto w-full flex-col items-start whitespace-normal space-y-2 p-5 text-left hover:bg-muted"><strong className="block break-words text-sm">{tituloCompromisso(c)}</strong><span className="block text-sm">{c.tipo === "PAGAR" ? "A pagar" : "A receber"} · {brl(c.saldoPendente)}</span><Badge variant="outline">{STATUS[c.status] ?? c.status}</Badge>{c.vencido && <Badge variant="outline" className="border-destructive/20 text-destructive">Vencido</Badge>}</Button></li>)}</ul>
-    </Modal>}
+    </DialogFinanceiro>}
     {selecionado && <CompromissoDetalheDialog compromisso={selecionado} onClose={() => setSelecionadoId(null)} onLiquidar={onLiquidar} />}
   </div>;
 }

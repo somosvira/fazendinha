@@ -1,3 +1,4 @@
+import { ClipboardCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../../financeiro/financeiro-ui";
 import {
@@ -102,16 +103,13 @@ export function ConferenciaImpactos({
   const [motivo, setMotivo] = useState("");
   const [ciencia, setCiencia] = useState(false);
   return (
-    <PainelCadastro
+    <PainelCadastro icon={ClipboardCheck}
       aberto
       camada="sobreDetalhe"
       titulo="Conferir impactos nos protocolos"
       onFechar={onCancelar}
       rodape={
         <>
-          <Button secondary onClick={onCancelar}>
-            Voltar ao registro
-          </Button>
           <Button
             disabled={!ciencia || motivo.trim().length < 5}
             onClick={() =>
@@ -204,10 +202,7 @@ export function ConferenciaImpactos({
                     )}
                   />
                   <p className="text-sm">
-                    {p.dispositivos.length} inserção(ões) sem retirada física
-                    registrada. A retirada da participação não remove o
-                    dispositivo: o cuidado continua disponível no alerta do
-                    animal até o fato de retirada.
+                    {p.dispositivos.length} dispositivo(s) ainda no animal. Retire e registre.
                   </p>
                 </section>
               )}

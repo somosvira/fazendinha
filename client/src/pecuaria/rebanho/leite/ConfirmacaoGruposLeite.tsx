@@ -140,9 +140,7 @@ function ConfirmarGrupo({
         <legend>{sessao.nome} · grupos de produção</legend>
         <p>
           {formatarLitros(sessao.totais.litros)} medidos ·{" "}
-          {sessao.totais.pendentes} pendentes. Selecione medições inteiras de
-          animais com a mesma natureza para criar uma origem. Cada medição só
-          pode entrar uma vez, em qualquer produto.
+          {sessao.totais.pendentes} pendentes
         </p>
         {faltandoMetadados && (
           <p role="alert">
@@ -287,11 +285,6 @@ function ConfirmarGrupo({
                 />
               </label>
             </div>
-            <small>
-              A declaração vale para o grupo selecionado. Os demais animais e
-              grupos da mesma ordenha conservam suas naturezas. Esta informação
-              não certifica aptidão sanitária.
-            </small>
             {exigeParcial && (
               <label>
                 Justificativa da produção parcial de {sessao.nome}
@@ -312,7 +305,7 @@ function ConfirmarGrupo({
         {grupos.length > 0 && (
           <div aria-label={`Grupos preparados de ${sessao.nome}`}>
             <h3>Confira os grupos antes de confirmar a ordenha</h3>
-            <p>Preparar grupos ainda não gera estoque. Confirme todos juntos ao terminar a separação dos animais.</p>
+            
             <ul>
               {grupos.map((g, indice) => <li key={g.chave}>
                 {nomeNaturezaGrupo(g.natureza)} · {formatarLitros(g.litros)} · {g.medicaoIds.length} animais

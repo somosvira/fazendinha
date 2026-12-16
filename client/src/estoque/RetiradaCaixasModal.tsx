@@ -1,8 +1,8 @@
 import { SelectCampo } from "@/financeiro/SelectCampo";
 import { classeInput } from "@/financeiro/PainelCadastro";
-import { Minus, Plus } from "lucide-react";
+import { Minus, Plus, PackageMinus } from "lucide-react";
 import { type FormEvent, type MutableRefObject, useId, useRef, useState } from "react";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import { Input } from "@/components/ui/input";
 import { Button, ErrorBox } from "../financeiro/financeiro-ui";
 import { rotuloUnidade } from "../lib/unidades";
@@ -107,10 +107,11 @@ export function RetiradaCaixasModal({ produto, sitioId: sitioInicial, origens, e
     }
   }
 
-  return <Dialog open onOpenChange={aberto => { if (!aberto) fechar(); }}>
-    <DialogContent className="estoque-dialogo-retirada z-[1200] max-h-[90dvh] overflow-y-auto rounded-[10px] p-5" overlayClassName="z-[1190]" showCloseButton={!ocupado}>
-      <DialogHeader className="pr-8"><DialogTitle>Registrar retirada</DialogTitle><DialogDescription>{descricao}</DialogDescription></DialogHeader>
-      <form className="grid gap-4 pt-4" onSubmit={evento => { void confirmar(evento); }} noValidate>
+  return <ModalTerrano titulo="Registrar retirada" contexto={descricao} icone={PackageMinus} onFechar={fechar} bloqueado={ocupado}
+    className="z-[1200]" overlayClassName="z-[1190]" rodape={<>
+      <Button type="submit" form={`${id}-form`} carregando={ocupado} disabled={!podeConfirmar || atualizando}>{ocupado ? "Registrando…" : "Confirmar retirada"}</Button>
+    </>}>
+      <form id={`${id}-form`} className="grid gap-4" onSubmit={evento => { void confirmar(evento); }} noValidate>
         <fieldset className="contents" disabled={ocupado}>
           {origens && <div className="grid gap-2">
             <label htmlFor={`${id}-origem`}>Sítio de origem</label>
@@ -150,12 +151,7 @@ export function RetiradaCaixasModal({ produto, sitioId: sitioInicial, origens, e
           {produto.rastrearPartidas && fator && podeConfirmar && <SelecaoPartidas produtoId={produto.id} propriedadeId={estoqueUnico ? null : sitioId} quantidade={String(quantidade)} key={`${sitioId}-${emBase}`} unidade={emBase ? unidade : plural} fatorCaixa={emBase ? undefined : fator} sugerirDistribuicao rotuloEmbalagem={n => nomeEmbalagem(produto, n)} quantidadeInteira={inteiro} saida compacto deEstoque valor={partidas} onChange={setPartidas} erroValidacao={erroPartidas} />}
           </>}
           <ErrorBox erro={erro} />
-          <div className="estoque-retirada-acoes">
-            <Button secondary disabled={ocupado} onClick={fechar}>Cancelar</Button>
-            <Button type="submit" carregando={ocupado} disabled={!podeConfirmar || atualizando}>{ocupado ? "Registrando…" : "Confirmar retirada"}</Button>
-          </div>
         </fieldset>
       </form>
-    </DialogContent>
-  </Dialog>;
+  </ModalTerrano>;
 }

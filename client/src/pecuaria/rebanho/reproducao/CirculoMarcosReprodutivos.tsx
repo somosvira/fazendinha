@@ -84,7 +84,6 @@ export function CirculoMarcosReprodutivos({ estado, marcos, eventos, pendencias 
             <p className="mt-2 text-sm text-ink-3">{registrados} de 5 marcos registrados</p>
           </div>
         </div>
-        <figcaption className="text-sm text-ink-3">O círculo mostra marcos conhecidos, sem medir chance de prenhez. Datas previstas não comprovam realização. A liberação pode ocorrer em ordem diferente do desenho.</figcaption>
       </figure>
       <div className="min-w-0 pt-5">
         <h4 className="font-semibold">Linha do tempo</h4>

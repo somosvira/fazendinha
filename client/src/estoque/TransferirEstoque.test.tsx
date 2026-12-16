@@ -103,12 +103,12 @@ it('Cancelar conserva o rascunho até confirmar o descarte', async () => {
   render(<TransferirEstoque onSalvo={vi.fn()} onFechar={fechar}/>);
   await screen.findByRole('button', {name:'Produto'});
   fireEvent.change(screen.getByLabelText('Motivo'), {target:{value:'Embalagem danificada'}});
-  fireEvent.click(screen.getByRole('button', {name:'Cancelar'}));
+  fireEvent.click(screen.getByRole('button', {name:'Fechar'}));
   expect(fechar).not.toHaveBeenCalled();
   expect(screen.getByRole('dialog', {name:'Descartar alterações?'})).toBeTruthy();
   fireEvent.click(screen.getByRole('button', {name:'Continuar editando'}));
   expect((screen.getByLabelText('Motivo') as HTMLTextAreaElement).value).toBe('Embalagem danificada');
-  fireEvent.click(screen.getByRole('button', {name:'Cancelar'}));
+  fireEvent.click(screen.getByRole('button', {name:'Fechar'}));
   fireEvent.click(screen.getByRole('button', {name:'Descartar alterações'}));
   expect(fechar).toHaveBeenCalledOnce();
 });

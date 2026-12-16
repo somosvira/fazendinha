@@ -3,8 +3,9 @@ import {AjudaCampo} from "@/components/Dica";
 import {Card} from "@/components/ui/card";
 import { Button } from "../../../components/ui/button";
 import { useState } from "react";
-import { TriangleAlert } from "lucide-react";
-import { Modal, Panel, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
+import { TriangleAlert, ChartPie } from "lucide-react";
+import { Panel, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
+import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import { Paginacao } from "../ui";
 import { formatBRDateISO } from "../../../lib/hoje";
 import { descreverMotivo } from "./elegibilidade-api";
@@ -14,21 +15,11 @@ import type { DetalheAnimalIndicador, SnapshotIndicadoresReprodutivos } from "./
 import "./cobertura-indicadores.css";
 import { ICONES_TABELA } from "../../../components/iconesTabela";
 
-const numero = (n: number | null) => n === null ? "Sem base suficiente" : n.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
-const taxa = (n: number | null) => n === null ? "Sem base suficiente" : `${numero(n)}%`;
+const numero = (n: number | null) => n === null ? "—" : n.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+const taxa = (n: number | null) => n === null ? "—" : `${numero(n)}%`;
 const pendente = (a: DetalheAnimalIndicador) => a.incluidaNaBase === false || a.incluidaNaBase === undefined && a.contribuicaoElegiveis === null;
 
-/** Nome legível de uma referência a partir do endereço: o último trecho do caminho, sem hífens. */
-function tituloFonte(url: string) {
-  try {
-    const arquivo = decodeURIComponent(new URL(url).pathname.split("/").filter(Boolean).pop() ?? "");
-    const trecho = arquivo.replace(/\.pdf$/i, "").replace(/[-_]+/g, " ").trim().toLowerCase();
-    if (!trecho) return new URL(url).hostname;
-    return trecho.charAt(0).toUpperCase() + trecho.slice(1) + (/\.pdf$/i.test(arquivo) ? " (PDF)" : "");
-  } catch { return url; }
-}
-
-export function PainelIndicadores({ snapshot: s, mostrarMetodo = true, exibirResultado = true, exibirDesempenho = true, mostrarPeriodo = true }: { snapshot: SnapshotIndicadoresReprodutivos; mostrarMetodo?: boolean; exibirResultado?: boolean; exibirDesempenho?: boolean; mostrarPeriodo?: boolean }) {
+export function PainelIndicadores({ snapshot: s, exibirResultado = true, exibirDesempenho = true, mostrarPeriodo = true }: { snapshot: SnapshotIndicadoresReprodutivos; exibirResultado?: boolean; exibirDesempenho?: boolean; mostrarPeriodo?: boolean }) {
   const [pagina, setPagina] = useState(1);
   const [consulta, setConsulta] = useState<string | null>(null);
   const [paginaAnimais, setPaginaAnimais] = useState(1);
@@ -44,26 +35,25 @@ export function PainelIndicadores({ snapshot: s, mostrarMetodo = true, exibirRes
   return <div className="repro-indicadores-conjunto">{exibirResultado&&<Card className="repro-indicadores-resultado" aria-label="Resultado do período consultado">
 
     <header className="repro-consulta-titulo"><div><h2>Resultado do período consultado<AjudaCampo rotulo="Parâmetros deste resultado" texto={`Corte em ${formatBRDateISO(s.filtros.corte)}. Concepção estimada: ${s.metodologia.concepcaoEstimada===null?'não informada':`${s.metodologia.concepcaoEstimada}%`}. Deslocamento analítico de TE: ${s.metodologia.deslocamentoTeDias} dias.`}/></h2>{mostrarPeriodo&&<p>{formatBRDateISO(s.filtros.inicio)} – {formatBRDateISO(s.filtros.fim)} · corte em {formatBRDateISO(s.filtros.corte)}</p>}</div>{base&&<Badge variant="outline" className="rel-base-valida">Base válida: {base.animaisValidos} {base.animaisValidos===1?"animal":"animais"}</Badge>}</header>
-    {c.matrizesServidas===0&&t.concepcao===null&&t.prenhez===null?<div className="indicadores-vazio"><strong>Nenhum serviço no período</strong><span>{numero(c.elegiveis)} {c.elegiveis===1?"elegível":"elegíveis"} · concepção e prenhez dependem de serviços com diagnóstico</span></div>:<div className="indicadores-taxas">
+    {c.matrizesServidas===0&&t.concepcao===null&&t.prenhez===null?<div className="indicadores-vazio"><strong>Nenhum serviço no período</strong></div>:<div className="indicadores-taxas">
       <section><h2>Taxa de serviço<AjudaCampo rotulo="Cálculo da taxa de serviço" texto={`${c.matrizesServidas} serviços / ${numero(c.elegiveis)} elegíveis ponderadas nos períodos.`}/></h2><strong className={t.servico===null||c.matrizesServidas===0?"indicador-sem-base":undefined}>{c.matrizesServidas===0?"Nenhum serviço":taxa(t.servico)}</strong><dl className="indicador-base"><div><dt>Serviços</dt><dd>{c.matrizesServidas}</dd></div><div><dt>Elegíveis</dt><dd>{numero(c.elegiveis)}</dd></div></dl></section>
       <section><h2>Taxa de concepção<AjudaCampo rotulo="Cálculo da taxa de concepção" texto="Diagnósticos positivos divididos pelas tentativas com resultado. Ausência de diagnóstico não significa resultado negativo."/></h2><strong className={t.concepcao===null?"indicador-sem-base":undefined}>{taxa(t.concepcao)}</strong><dl className="indicador-base"><div><dt>Positivas</dt><dd>{c.positivas}</dd></div><div><dt>Com resultado</dt><dd>{c.denominadorConcepcao}</dd></div></dl></section>
       <section><h2>Taxa de prenhez<AjudaCampo rotulo="Cálculo da taxa de prenhez" texto="Serviço × concepção sobre dados válidos. Sem base suficiente, a taxa permanece não informada."/></h2><strong className={t.prenhez===null?"indicador-sem-base":undefined}>{t.prenhez===null&&t.concepcao===null?"—":taxa(t.prenhez)}</strong></section>
     </div>}
     {(base?.parcial||s.pendencias.length>0||s.sobraInicial)&&<aside className="rel-cobertura-unica" role="status"><TriangleAlert size={18} aria-hidden/><strong>{base?.parcial?`Resultado parcial · ${base.animaisPendentes} ${base.animaisPendentes===1?'animal com pendência':'animais com pendências'}`:'Cobertura do resultado'}</strong><AjudaCampo rotulo="Sobre a base parcial" texto={`${base?`${base.animaisValidos} animais na base válida. Participações pendentes ficam fora dos numeradores e denominadores. `:''}${s.sobraInicial?`${s.sobraInicial.dias} dias iniciais (${formatBRDateISO(s.sobraInicial.inicio)} a ${formatBRDateISO(s.sobraInicial.fim)}) fora das janelas completas de 21 dias. `:''}${s.pendencias.map(descreverMotivo).join(' ')}`}/>{base?.parcial&&<Button size="sm" variant="ghost" onClick={()=>abrir("pendencias")}>Revisar pendências</Button>}</aside>}
-    </Card>}{exibirDesempenho&&<Panel className="repro-indicadores-painel overflow-hidden"><header className="repro-desempenho-cabecalho"><div><h2>Desempenho por período{s.sobraInicial&&<AjudaCampo rotulo="Sobre as janelas do desempenho" texto={`${s.sobraInicial.dias} dias iniciais (${formatBRDateISO(s.sobraInicial.inicio)} a ${formatBRDateISO(s.sobraInicial.fim)}) ficam fora das janelas completas de 21 dias.`}/>}</h2><p>{base?.animaisValidos ?? s.totais.animaisUnicos} animais na base válida · janelas de 21 dias</p></div></header>
+    </Card>}{exibirDesempenho&&<Panel className="repro-indicadores-painel overflow-hidden"><header className="repro-desempenho-cabecalho"><div><h2>Desempenho por período{s.sobraInicial&&<AjudaCampo rotulo="Sobre as janelas do desempenho" texto={`${s.sobraInicial.dias} dias iniciais (${formatBRDateISO(s.sobraInicial.inicio)} a ${formatBRDateISO(s.sobraInicial.fim)}) ficam fora das janelas completas de 21 dias.`}/>}</h2><p>Janelas de 21 dias</p></div></header>
     {<TabelaFinanceira icone={ICONES_TABELA.indicador} rotulo="Indicadores na base válida" itens={periodos.slice((atual-1)*10,atual*10)} chaveDe={p=>p.id} onAbrir={p => abrir(p.id)} colunas={[
       {chave:"periodo",titulo:"Período",principal:true,larguraMinima:220,celula:p=><strong>{formatBRDateISO(p.inicio)} – {formatBRDateISO(p.fim)}</strong>},
-      {chave:"servico",titulo:"Serviço",celula:p=><div>{taxa(p.taxas.servico)}<p className="text-sm text-muted-foreground">{p.contagens.matrizesServidas} / {numero(p.contagens.elegiveis)} elegíveis</p></div>},
-      {chave:"concepcao",titulo:"Concepção",celula:p=><div>{taxa(p.taxas.concepcao)}<p className="text-sm text-muted-foreground">{p.contagens.positivas} / {p.contagens.denominadorConcepcao} tentativas</p></div>},
+      {chave:"servico",titulo:"Serviço",celula:p=><>{taxa(p.taxas.servico)}{p.taxas.servico !== null && <small className="ml-2 text-muted-foreground">{p.contagens.matrizesServidas}/{numero(p.contagens.elegiveis)}</small>}</>},
+      {chave:"concepcao",titulo:"Concepção",celula:p=><>{taxa(p.taxas.concepcao)}{p.taxas.concepcao !== null && <small className="ml-2 text-muted-foreground">{p.contagens.positivas}/{p.contagens.denominadorConcepcao}</small>}</>},
       {chave:"prenhez",titulo:"Prenhez",celula:p=>taxa(p.taxas.prenhez)},
       {chave:"acao",titulo:"Consulta",acoes:true,celula:p=><Button variant="outline" onClick={()=>abrir(p.id)}>Ver animais</Button>},
     ]}/>}
     {!periodos.length && <p role="status" className="p-5">Nenhum período completo de 21 dias. Amplie o intervalo para consultar o desempenho.</p>}
     {periodos.length>10 && <Paginacao paginaAtual={atual} totalPaginas={totalPaginas} totalItens={periodos.length} itensPorPagina={10} onPaginaChange={setPagina} rotulo="períodos" idSelect="pagina-periodos-indicadores"/>}
-    {mostrarMetodo && <details className="repro-indicadores-metodo"><summary>Como as taxas são calculadas</summary><ul>{s.metodologia.regras.map((regra, i) => <li key={i}>{regra}</li>)}</ul>{s.metodologia.fontes.length > 0 && <><h3>Referências</h3><ul className="repro-indicadores-fontes">{s.metodologia.fontes.map(fonte => <li key={fonte}><a href={fonte} target="_blank" rel="noreferrer">{tituloFonte(fonte)}</a></li>)}</ul></>}</details>}
     </Panel>}
-    {consulta && <Modal eyebrow="" titulo={consulta === "pendencias" ? "Pendências fora da base de cálculo" : "Animais da base válida"} onClose={()=>setConsulta(null)}>
-      <div className="p-4 space-y-4">{periodo && <p>{formatBRDateISO(periodo.inicio)} – {formatBRDateISO(periodo.fim)}</p>}
+    {consulta && <DialogFinanceiro icon={ChartPie} titulo={consulta === "pendencias" ? "Pendências fora da base de cálculo" : "Animais da base válida"} onClose={()=>setConsulta(null)}>
+      <div className="space-y-4">{periodo && <p>{formatBRDateISO(periodo.inicio)} – {formatBRDateISO(periodo.fim)}</p>}
         <TabelaFinanceira icone={ICONES_TABELA.animal} rotulo={consulta === "pendencias" ? "Animais com pendências" : "Animais do período"} itens={animais.slice((paginaAnimais-1)*10,paginaAnimais*10)} chaveDe={a=>a.animalId} colunas={[
           {chave:"animal",titulo:"Animal",principal:true,celula:a=><IdentificacaoReproducao id={a.animalId} brinco={a.brinco} nome={a.nome} sitio={s.filtros.propriedadeId}/>},
           {chave:"base",titulo:consulta==="pendencias"?"Pendência":"Contribuição elegível",celula:a=>consulta==="pendencias"?a.motivos.map(descreverMotivo).join(" "):numero(a.contribuicaoElegiveis)},
@@ -71,6 +61,6 @@ export function PainelIndicadores({ snapshot: s, mostrarMetodo = true, exibirRes
         ]}/>
         {animais.length>10 && <Paginacao paginaAtual={paginaAnimais} totalPaginas={Math.ceil(animais.length/10)} totalItens={animais.length} itensPorPagina={10} onPaginaChange={setPaginaAnimais} rotulo="animais" idSelect="pagina-animais-indicadores"/>}
       </div>
-    </Modal>}
+    </DialogFinanceiro>}
   </div>;
 }

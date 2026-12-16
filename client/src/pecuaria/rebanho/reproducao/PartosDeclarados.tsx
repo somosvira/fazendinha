@@ -1,3 +1,4 @@
+import { Baby } from "lucide-react";
 import { formatarLancamento } from "./data-lancamento";
 import { ModalHistoriaCiclo, VinculoModalHistoria } from "./ModalHistoriaCiclo";
 import { DetalheCriaHistoria } from "./DetalheCriaHistoria";
@@ -24,7 +25,7 @@ export function DeclararPartoModal({
   aoSalvar: () => void;
 }) {
   return (
-    <DialogFinanceiro titulo="Informar parto anterior" onClose={fechar}>
+    <DialogFinanceiro icon={Baby} titulo="Informar parto anterior" onClose={fechar}>
       <IdentificarParto
         matrizId={animalId}
         propriedadeId={sitio}
@@ -56,8 +57,8 @@ export function DetalhePartoDeclarado({
   const [motivo, setMotivo] = useState("");
   const cancelarEdicao = () => { setEditando(false); setMotivo(""); };
   const podeEditar = edicao && detalhe.parto?.status !== "VALIDO";
-  const formulario = editando && podeEditar && <DialogFinanceiro titulo="Rever declaração" elevado className="z-[1220]" onClose={cancelarEdicao}>
-          <label className="mx-4 mt-4 grid gap-1 text-sm">
+  const formulario = editando && podeEditar && <DialogFinanceiro icon={Baby} titulo="Rever declaração" elevado className="z-[1220]" onClose={cancelarEdicao}>
+          <label className="grid gap-1 text-sm">
             Motivo da alteração
             <input
               maxLength={500}

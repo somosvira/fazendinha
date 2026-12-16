@@ -11,8 +11,7 @@
 
 /* Os parâmetros ficam no diálogo; a leitura usa a largura inteira da consulta. */
 .builder-corpo.builder-corpo-amplo{grid-template-columns:minmax(0,1fr)}
-.builder-config-dialog{width:min(860px,calc(100vw - 32px));max-width:860px;max-height:calc(100dvh - 32px);display:flex;flex-direction:column;gap:20px}
-.builder-config-dialog>.builder-config{min-height:0;overflow:auto;border:0;border-radius:0;background:transparent;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
+.builder-config-dialog .builder-config{max-height:none;overflow:visible;padding:0;border:0;border-radius:0;background:transparent;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto 1fr;gap:24px;align-items:start}
 .builder-config-dialog .builder-config>section{min-width:0;padding:0 0 20px;border-bottom:1px solid var(--border)}
 .builder-config-dialog .builder-config>.builder-variaveis{grid-column:2;grid-row:1/4}
 .builder-config-dialog h2{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:650}
@@ -27,4 +26,4 @@
 .builder-config-dialog .builder-campo small{font-size:14px;margin-left:6px;color:var(--muted-foreground)}
 .builder-config-dialog .builder-filtros{margin-top:16px}
 .builder-config-dialog .builder-modelos button{font-size:14px;min-height:44px}
-@media(max-width:640px){.builder-config-dialog>.builder-config{grid-template-columns:minmax(0,1fr);gap:20px}.builder-config-dialog .builder-config>.builder-variaveis{grid-column:auto;grid-row:auto}.builder-config-dialog .builder-config{max-height:none}.builder-config-dialog{width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}}
+@media(max-width:640px){.builder-config-dialog .builder-config{grid-template-columns:minmax(0,1fr);grid-template-rows:none;gap:20px}.builder-config-dialog .builder-config>.builder-variaveis{grid-column:auto;grid-row:auto}.builder-config-dialog .builder-config{max-height:none}}

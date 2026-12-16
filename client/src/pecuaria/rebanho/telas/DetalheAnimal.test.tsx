@@ -223,7 +223,7 @@ describe("DetalheAnimal — categoria", () => {
     expect(screen.getAllByText("Sem categoria").length).toBeGreaterThan(0);
     expect(document.querySelector(".ficha-status")?.textContent).not.toContain("Sem categoria");
     fireEvent.click(screen.getByRole("button", { name: "Categoria" }));
-    expect(screen.getByText(/nenhuma regra ativa se aplica/)).toBeTruthy();
+    expect(screen.getByText("Sem regra aplicável")).toBeTruthy();
   });
 
   it("alterar categoria envia categoriaId, data e motivo", async () => {
@@ -260,7 +260,7 @@ describe("DetalheAnimal — categoria", () => {
     await montar(base);
     // sem troca manual, o card mostra a categoria atual e de onde ela vem (não só um aviso genérico)
     fireEvent.click(screen.getByRole("button", { name: "Categoria" }));
-    expect(screen.getByText(/calculada pela regra/)).toBeTruthy();
+    expect(screen.getByText(/^Automática/)).toBeTruthy();
     expect(screen.queryByText("Trocas manuais")).toBeNull();
     cleanup();
     await montar({
@@ -328,7 +328,7 @@ describe("DetalheAnimal — ficha de baixado (K4/K5)", () => {
     const faixa = screen.getByText(/Animal baixado · Morte/).closest<HTMLElement>("[role=status]")!;
     expect(faixa.textContent).toContain("Morte em 24/09/2026");
     expect(faixa.textContent).not.toContain("Tempestade no pasto");
-    fireEvent.click(within(faixa).getByRole("button", { name: "Histórico" }));
+    fireEvent.click(within(faixa).getByRole("button", { name: "Ver histórico" }));
     fireEvent.click(screen.getByRole("button", { name: "Consultar baixa e autoria" }));
     expect(screen.getByRole("cell", { name: "Raio (morte)" })).toBeTruthy();
     expect(screen.getByRole("cell", { name: "Tempestade no pasto" })).toBeTruthy();
@@ -562,7 +562,8 @@ it("recolhe somente os pais de Geral e mantém filhos de Peso inline", async () 
   vi.mocked(buscarFichaAnimal).mockResolvedValue(base);
   render(<DetalheAnimal id={base.id} onVoltar={vi.fn()} />, { wrapper: Wrapper });
   await screen.findByRole("heading", { name: /1234.*Mimosa/ });
-  expect(screen.getByText("GMD recente")).toBeTruthy();
+  expect(screen.getByText("GMD do período")).toBeTruthy();
+  expect(screen.queryByText("GMD recente")).toBeNull();
   expect(screen.getByText("Nenhuma pesagem registrada.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /^Manejo/ })).toBeNull();
   expect(screen.queryByRole("heading", { name: "Manejo" })).toBeNull();

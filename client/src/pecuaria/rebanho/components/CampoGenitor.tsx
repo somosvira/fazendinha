@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { SeletorGenitor } from "./SeletorGenitor";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 // Campo "Mãe"/"Pai" compartilhado por FormFiliacao (ficha do animal) e NovoAnimal
@@ -73,10 +74,12 @@ export function CampoGenitor({ rotulo, sexo, ladoInicial, excluirAnimalId, valor
   if (compacto) {
     const nome = atual.tipo === "NENHUM" ? (sexo === "F" ? "Desconhecida" : "Desconhecido") : atual.tipo === "ANIMAL" ? (atual.nome || "Sem nome") : atual.nome ?? genitoresExternos?.find(g => g.id === atual.id)?.nome ?? "Genitor externo";
     const detalhe = atual.tipo === "ANIMAL" && atual.id ? `Brinco ${atual.brinco} · Animal da fazenda` : atual.tipo === "EXTERNO" && atual.id ? ["Genitor externo", atual.fornecedor].filter(Boolean).join(" · ") : "";
+    const acao = `${atual.tipo === "NENHUM" ? "Selecionar" : "Trocar"} ${rotulo.toLowerCase()}`;
     return <div id={`${idBase}-${sexo === "F" ? "mae" : "pai"}`} tabIndex={-1} className="outline-none">
-      <button ref={botaoCompacto} type="button" className="flex min-h-14 w-full items-center gap-4 rounded-lg border border-border px-4 py-2 text-left text-sm" onClick={() => setExpandido(true)}>
-        <strong className="w-12 shrink-0">{rotulo}</strong><span className="min-w-0 flex-1"><strong className="block break-words">{nome}</strong>{detalhe && <span className="block text-ink-3">{detalhe}</span>}</span><span className="font-semibold text-mast">{atual.tipo === "NENHUM" ? `Selecionar ${rotulo.toLowerCase()}` : "Trocar"}</span>
-      </button>
+      <div className="flex min-h-14 w-full flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border px-4 py-2 text-sm">
+        <strong className="w-12 shrink-0">{rotulo}</strong><span className="min-w-0 flex-1"><strong className="block break-words">{nome}</strong>{detalhe && <span className="block text-ink-3">{detalhe}</span>}</span>
+        <Button ref={botaoCompacto} type="button" variant="outline" aria-label={`${rotulo}: ${nome}. ${acao}`} onClick={() => setExpandido(true)}>{acao}</Button>
+      </div>
       {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}
       {expandido && <SeletorGenitor retornoFoco={botaoCompacto.current} rotulo={rotulo} sexo={sexo} valor={atual} propriedadeId={propriedadeId} onFechar={() => setExpandido(false)} onConfirmar={novo => { definir(novo); setExpandido(false); }} />}
     </div>;

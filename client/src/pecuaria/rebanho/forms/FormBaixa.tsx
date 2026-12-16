@@ -1,3 +1,4 @@
+import { Archive } from "lucide-react";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 // Modal "Dar baixa" — POST /pecuaria/rebanho/animais/:id/baixa. Ação
 // irreversível (mas estornável) com caixa de impacto, no padrão do
@@ -9,7 +10,8 @@ import { consultarCarencia, type CarenciaAnimal } from "../sanidade/api";
 import { darBaixaAnimal, RebanhoApiError } from "../api";
 import type { AnimalFicha, CatalogoMotivoBaixa, TipoBaixa } from "../types";
 import { CLASSES_POR_TIPO, rotuloClasseMotivo, rotuloTipoBaixa } from "../lib/rotulos";
-import { Button, ErrorBox, hoje, Modal } from "../../../financeiro/financeiro-ui";
+import { Button, ErrorBox, hoje } from "../../../financeiro/financeiro-ui";
+import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import { ConfirmacaoCiencia } from "../../../components/ConfirmacaoCiencia";
 import { resumoCarencia } from "../sanidade/CarenciasSanitarias";
 import { CampoFormulario, classeInput } from "../../../financeiro/PainelCadastro";
@@ -74,11 +76,12 @@ export function FormBaixa({ animal, motivos, onSalvo, onFechar }: {
     } finally { emCurso.current = false; setSalvando(false); }
   };
 
-  return <Modal titulo="Dar baixa" eyebrow={`Animal ${animal.brinco}`} onClose={() => { if (!salvando) onFechar(); }} width="max-w-2xl">
-    <div className="p-6">
+  return <DialogFinanceiro titulo="Dar baixa" eyebrow={`Animal ${animal.brinco}`} onClose={() => { if (!salvando) onFechar(); }} icon={Archive} tomIcone="ambar"
+    rodape={<>
+        <Button danger disabled={salvando || requerConferencia && (!carencias || !!erroConsulta)} onClick={() => { void confirmar(); }}>{salvando ? "Salvando…" : "Confirmar baixa"}</Button>
+    </>}>
       <ErrorBox erro={erroGeral} />
 
-      <p className="text-sm text-ink-2">{animal.brinco} deixará o efetivo ativo. A baixa pode ser estornada para reabrir o animal.</p>
       <div className="mt-5 grid gap-4 sm:grid-cols-2">
         <label className="text-sm font-medium">Data da baixa *<DatePicker id="baixa-data" required aria-label="Data da baixa" max={hoje()} value={data} onChange={setData} aria-invalid={erroData ? true : undefined} aria-describedby={erroData ? "baixa-data-erro" : undefined} className="mt-1.5" />{erroData && <p id="baixa-data-erro" role="alert" className="mt-1 text-sm font-normal text-destructive">{erroData}</p>}</label>
         <label className="text-sm font-medium">Tipo *<SelectCampo required value={tipo} onValueChange={(valorSelecionado) => mudarTipo(valorSelecionado as TipoBaixa)} className={classeInput}>{TIPOS_BAIXA.map((t) => <option key={t} value={t}>{rotuloTipoBaixa(t)}</option>)}</SelectCampo></label>
@@ -88,11 +91,6 @@ export function FormBaixa({ animal, motivos, onSalvo, onFechar }: {
         </SelectCampo></label>}
         <label className="text-sm font-medium sm:col-span-2">Observação<textarea maxLength={500} value={observacao} onChange={(e) => setObservacao(e.target.value)} className={classeInput} /></label>
       </div>
-      {requerConferencia && <section className="mt-3 grid gap-2 rounded-lg border border-border p-3 text-sm"><h3 className="font-semibold">Carências na data da baixa</h3>{erroConsulta ? <><p role="alert">{erroConsulta}</p><Button secondary onClick={() => setTentativa((v) => v + 1)}>Tentar novamente</Button></> : carencias ? (["leite", "carne"] as const).map((destino) => <p key={destino}>{destino === "leite" ? "Leite" : "Abate/carne"}: {destino === "leite" && carencias.revisaoLeitePendente ? "Aplicabilidade pendente — revisar" : resumoCarencia(carencias[destino], referencia)}</p>) : <p>Consultando carências…</p>}{(restricoes || !!errosCampos["baixa-ciencia"] || !!errosCampos["baixa-justificativa"]) && <><ConfirmacaoCiencia id="baixa-ciencia" obrigatorio erro={errosCampos["baixa-ciencia"]} checked={ciente} onChange={setCiente}>Estou ciente das restrições sanitárias apresentadas.</ConfirmacaoCiencia><CampoFormulario id="baixa-justificativa" rotulo="Justificativa para a baixa diante das restrições" obrigatorio erro={errosCampos["baixa-justificativa"]}>{(p) => <textarea {...p} maxLength={500} minLength={5} value={justificativa} onChange={(e) => setJustificativa(e.target.value)} className={classeInput} />}</CampoFormulario></>}<p className="text-sm text-ink-3">As carências serão revalidadas na confirmação. A ciência e a justificativa ficam na auditoria.</p></section>}
-      <div className="mt-5 flex justify-end gap-2">
-        <Button secondary disabled={salvando} onClick={onFechar}>Manter animal ativo</Button>
-        <Button danger disabled={salvando || requerConferencia && (!carencias || !!erroConsulta)} onClick={() => { void confirmar(); }}>{salvando ? "Salvando…" : "Confirmar baixa"}</Button>
-      </div>
-    </div>
-  </Modal>;
+      {requerConferencia && <section className="mt-3 grid gap-2 rounded-lg border border-border p-3 text-sm"><h3 className="font-semibold">Carências na data da baixa</h3>{erroConsulta ? <><p role="alert">{erroConsulta}</p><Button secondary onClick={() => setTentativa((v) => v + 1)}>Tentar novamente</Button></> : carencias ? (["leite", "carne"] as const).map((destino) => <p key={destino}>{destino === "leite" ? "Leite" : "Abate/carne"}: {destino === "leite" && carencias.revisaoLeitePendente ? "Aplicabilidade pendente — revisar" : resumoCarencia(carencias[destino], referencia)}</p>) : <p>Consultando carências…</p>}{(restricoes || !!errosCampos["baixa-ciencia"] || !!errosCampos["baixa-justificativa"]) && <><ConfirmacaoCiencia id="baixa-ciencia" obrigatorio erro={errosCampos["baixa-ciencia"]} checked={ciente} onChange={setCiente}>Estou ciente das restrições sanitárias apresentadas.</ConfirmacaoCiencia><CampoFormulario id="baixa-justificativa" rotulo="Justificativa para a baixa diante das restrições" obrigatorio erro={errosCampos["baixa-justificativa"]}>{(p) => <textarea {...p} maxLength={500} minLength={5} value={justificativa} onChange={(e) => setJustificativa(e.target.value)} className={classeInput} />}</CampoFormulario></>}</section>}
+  </DialogFinanceiro>;
 }
