@@ -58,6 +58,7 @@ beforeEach(() => {
   mocks.relatorio.update.mockResolvedValue(linhaLista);
   mocks.gerencial.mockResolvedValue(gerencialVazio);
   mocks.operacao.findMany.mockResolvedValue([{
+    compromissos: [],
     id: uid(1), numero: 1, data: new Date("2026-09-03T00:00:00Z"), tipo: "COMPRA_ESTOQUE", status: "CONFIRMADA", descricao: "Compra mista", valorTotal: "1300.00",
     centroCustoId: uid(1), centroCusto: { nome: "Pecuária" }, parceiro: null, categoriaId: null, categoriaNome: null, classificacao: null,
     itens: [
