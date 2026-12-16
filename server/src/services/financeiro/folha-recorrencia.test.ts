@@ -109,6 +109,9 @@ describe("processador da folha recorrente", () => {
       (categoria: { itens?: { some: { categoriaNome: string } } }) => categoria.itens?.some.categoriaNome === "Salários",
     ) ? [{ parceiroId: "parceiro" }] : []);
     expect(await processarRecorrenciaFolha(meioDia)).toMatchObject({ itens: 0, pendencias: 1 });
+    expect(mock.obrigacoes).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ itensFolha: { none: {} } }),
+    }));
     expect(mock.criarPendencias).toHaveBeenLastCalledWith({ data: [expect.objectContaining({ motivo: "OBRIGACAO_EXISTENTE" })] });
     mock.periodo.mockResolvedValue({ status: "FECHADO" });
     expect(await processarRecorrenciaFolha(new Date("2027-01-01T12:00:00Z"))).toMatchObject({ itens: 0, pendencias: 1 });

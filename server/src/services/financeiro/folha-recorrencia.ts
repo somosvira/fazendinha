@@ -50,7 +50,8 @@ async function processarProximaCompetencia(propriedadeId: number, hoje: Date) {
     const obrigacoes = parceiros.length ? await tx.compromissoFinanceiro.findMany({
       where: {
         parceiroId: { in: parceiros }, tipo: "PAGAR", status: { not: "CANCELADO" },
-        dataVencimento: { gte: fim, lt: proximoMes },
+        itensFolha: { none: {} },
+        OR: [{ dataVencimento: { gte: inicio, lt: proximoMes } }, { operacao: { data: { gte: inicio, lt: fim } } }],
         operacao: {
           propriedadeId, status: "CONFIRMADA", tipo: { notIn: [...tiposOperacaoFolha] },
           OR: [{ categoriaNome: "Salários" }, { itens: { some: { categoriaNome: "Salários" } } }],
