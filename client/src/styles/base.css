@@ -172,7 +172,8 @@ body {
 .body-s { font-size: 15px;           line-height: 1.5;  color: var(--ink-2); font-weight: 500; }
 .caption { font-size: var(--ts-label); color: var(--ink-2); letter-spacing: 0.02em; font-weight: 500; }
 
-a { color: inherit; }
+/* Na camada base: links herdam a cor do texto, mas classes de cor (botões, text-primary) vencem. */
+@layer base { a { color: inherit; } }
 
 /* layout */
 .shell {

@@ -5,6 +5,7 @@ import { consultarResumoNutricional, ultimoFechamentoConfirmado, type Dieta, typ
 import { ClipboardCheck, Leaf } from "lucide-react";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Button, ErrorBox, hoje, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { classeInput, PainelCadastro } from "../../../financeiro/PainelCadastro";
 import { DatePicker } from "../../../components/DatePicker";
@@ -32,7 +33,7 @@ export function FormOperacaoNutricional({ acao, loteId, vigenciaId, dietaInicial
   const opcoesLote = acao === "consumo" && situacoes.dados ? contexto.dados?.filter(l => situacoes.dados!.some(s => s.resumo.lote.id === l.id)).sort((a, b) => situacoes.dados!.findIndex(s => s.resumo.lote.id === a.id) - situacoes.dados!.findIndex(s => s.resumo.lote.id === b.id)) : contexto.dados;
   return <PainelCadastro aberto titulo={acao === "consumo" ? (consumoDoLote && lote ? `Novo fechamento · ${lote.nome}` : "Novo fechamento") : acao === "corrigir" ? "Corrigir vigência" : "Atribuir dieta ao lote"} icon={acao === "consumo" ? ClipboardCheck : Leaf} onFechar={onVoltar} bloqueado={ocupado} alteracoesExternas={alterado} largura={lote ? "ampla" : "compacta"} rodape={lote?.ativo && <span ref={setRodapeAcoes} className="contents" />}><div className="nutricao-formulario" onChangeCapture={marcarAlterado}>{acao === "corrigir" && <p className="nutricao-aviso">Fechamentos afetados devem ser estornados antes da correção.</p>}<div className="nutricao-card-corpo"><EstadoConsulta erro={contexto.erro} carregando={contexto.carregando} recarregar={contexto.carregar} />
     {contexto.dados && <>{consumoDoLote ? null : loteId ? <p className="nutricao-contexto"><strong>{lote?.nome}</strong> · {lote?.propriedade.nome} · {lote?.animaisAtivos} animais ativos hoje</p> : <label>Lote<SelectCampo className={classeInput} disabled={ocupado} value={selecao} onValueChange={(valorSelecionado) => { marcarAlterado(); setSelecao(valorSelecionado); }}><option value="">Selecione o lote</option>{(opcoesLote ?? []).map((l) => <option key={l.id} value={l.id}>{l.nome} · {l.propriedade.nome}{acao === "consumo" ? rotuloSituacao(l.id) : ""}</option>)}</SelectCampo></label>}
-      {lote && (lote.ativo ? acao === "consumo" ? <FormConsumo key={lote.id} lote={lote} acoes={rodapeAcoes} onOcupado={setOcupado} onSalvo={() => onSalvo(lote.id)} /> : <FormVigencia key={`${lote.id}:${vigenciaId}`} acao={acao} lote={lote} vigenciaId={vigenciaId} dietaInicialId={dietaInicialId} onAlterar={marcarAlterado} onOcupado={setOcupado} onSalvo={() => onSalvo(lote.id)} /> : <p role="alert" className="nutricao-aviso">Este lote está inativo. Seu histórico permanece disponível para consulta.</p>)}
+      {lote && (lote.ativo ? acao === "consumo" ? <FormConsumo key={lote.id} lote={lote} acoes={rodapeAcoes} onOcupado={setOcupado} onSalvo={() => onSalvo(lote.id)} /> : <FormVigencia key={`${lote.id}:${vigenciaId}`} acoes={rodapeAcoes} acao={acao} lote={lote} vigenciaId={vigenciaId} dietaInicialId={dietaInicialId} onAlterar={marcarAlterado} onOcupado={setOcupado} onSalvo={() => onSalvo(lote.id)} /> : <p role="alert" className="nutricao-aviso">Este lote está inativo. Seu histórico permanece disponível para consulta.</p>)}
     </>}
   </div></div></PainelCadastro>;
 }
@@ -75,7 +76,7 @@ function ContextoFechamento({ lote, vigencia, dieta }: { lote: ResumoNutricional
       <dd><ul>{dieta.itens.map(i => <li key={i.produtoId}><span>{i.produto?.nome ?? "Produto"}</span><strong>{quantidadeNutricional(i.quantidadeCabecaDia)} {un(i.unidade)}</strong><small>{quantidadeNutricional(String(Math.round(Number(i.quantidadeCabecaDia) * lote.animaisAtivos * 1000) / 1000))} {un(i.unidade)}/dia no lote</small></li>)}</ul></dd></div>}
   </dl>;
 }
-function FormVigencia({ acao, lote, vigenciaId, dietaInicialId, onSalvo, onOcupado, onAlterar }: { acao: "atribuir" | "corrigir"; lote: Lote; vigenciaId?: string; dietaInicialId?: string; onAlterar: () => void; onSalvo: () => void; onOcupado: (v: boolean) => void }) {
+function FormVigencia({ acoes, acao, lote, vigenciaId, dietaInicialId, onSalvo, onOcupado, onAlterar }: { acoes: HTMLElement | null; acao: "atribuir" | "corrigir"; lote: Lote; vigenciaId?: string; dietaInicialId?: string; onAlterar: () => void; onSalvo: () => void; onOcupado: (v: boolean) => void }) {
   const consulta = useConsulta(useCallback(async () => {
     if (acao === "atribuir") return { dietas: await listarDietas(), vigencia: null };
     if (!vigenciaId) throw new Error("Selecione a vigência que deseja corrigir.");
@@ -111,24 +112,26 @@ function FormVigencia({ acao, lote, vigenciaId, dietaInicialId, onSalvo, onOcupa
       onSalvo();
     } catch (e) { setErro(e instanceof Error ? e.message : String(e)); } finally { enviando.current = false; setOcupado(false); }
   }
-  return <><EstadoConsulta erro={consulta.erro} carregando={consulta.carregando} recarregar={consulta.carregar} />{consulta.dados && <form onSubmit={(e) => { e.preventDefault(); void salvar(); }}><fieldset disabled={ocupado} className="nutricao-vigencia-campos grid gap-4 mt-5"><ErrorBox erro={erro} />
+  return <><EstadoConsulta erro={consulta.erro} carregando={consulta.carregando} recarregar={consulta.carregar} />{consulta.dados && <form id="form-vigencia-dieta" onSubmit={(e) => { e.preventDefault(); void salvar(); }}><fieldset disabled={ocupado} className="nutricao-vigencia-campos grid gap-4 mt-5"><ErrorBox erro={erro} />
     {acao === "atribuir" ? <label>Dieta publicada<SelectCampo className={classeInput} required value={dietaId} onValueChange={(valorSelecionado) => { onAlterar(); setDieta(valorSelecionado); }}><option value="">Selecione uma receita</option>{publicadas.map((d) => <option key={d.id} value={d.id}>{d.nome} · v{d.versao}</option>)}</SelectCampo>{!publicadas.length && <span className="nutricao-nota">Publique uma receita antes de atribuí-la.</span>}</label> : <p className="nutricao-aviso">{consulta.dados.vigencia?.dieta.nome} · v{consulta.dados.vigencia?.dieta.versao}<br />Início atual: {consulta.dados.vigencia && formatarDataBR(consulta.dados.vigencia.desde)}. Fechamentos afetados devem ser estornados antes.</p>}
     <label>Início da vigência<DatePicker value={desde} onChange={(valor) => { onAlterar(); setDesde(valor); }} /></label>
 
     {acao === "atribuir" && <>
       <EstadoConsulta erro={resumo.erro} carregando={resumo.carregando} recarregar={resumo.carregar} />
-      {resumo.dados && <p className="nutricao-nota">Dieta atual: {resumo.dados.vigente ? `${resumo.dados.vigente.dieta.nome} · v${resumo.dados.vigente.dieta.versao}` : "Nenhuma cadastrada"}.</p>}
       {selecionada && <section><h3>Composição de {selecionada.nome} · v{selecionada.versao}</h3><div className="nutricao-tabela-scroll"><TabelaFinanceira compacta rotulo={`Composição de ${selecionada.nome}`} itens={selecionada.itens} chaveDe={(item) => item.produtoId} colunas={[
   { chave: "ingrediente", titulo: "Ingrediente", principal: true, celula: (item) => <>{item.produto?.nome ?? "Produto indisponível"}</> },
   { chave: "poranimaldia", titulo: "Por animal/dia", alinhamento: "direita", celula: (item) => <>{quantidadeNutricional(item.quantidadeCabecaDia)} {un(item.unidade)}</> },
   { chave: "paraloteani", titulo: `Para ${lote.animaisAtivos} animais/dia`, alinhamento: "direita", celula: (item) => <>{quantidadeNutricional(String(Number(item.quantidadeCabecaDia) * lote.animaisAtivos))} {un(item.unidade)}</> },
 ]} /></div></section>}
-      {desde && resumo.dados && <p className="nutricao-nota">{desde > hoje() ? `Dieta programada para ${formatarDataBR(desde)}.` : `Início em ${formatarDataBR(desde)}.`}</p>}
+      {resumo.dados && <dl className="nutricao-vigencia-resumo">
+        <div><dt>Dieta atual</dt><dd>{resumo.dados.vigente ? `${resumo.dados.vigente.dieta.nome} · v${resumo.dados.vigente.dieta.versao}` : "Nenhuma cadastrada"}</dd></div>
+        {desde && <div><dt>{desde > hoje() ? "Programada para" : "Início em"}</dt><dd className="nutricao-vigencia-data">{formatarDataBR(desde)}</dd></div>}
+      </dl>}
       <EstadoConsulta erro={modelo.erro} carregando={modelo.carregando} recarregar={modelo.carregar} />
       {modelo.dados?.habilitada && configuracao && <p className="nutricao-nota"><strong>{MODELOS[configuracao.modelo].rotulo} · Conferência dia {configuracao.diaConferencia} do mês seguinte.</strong></p>}
       {resumo.dados?.programada && <p className="nutricao-aviso">Já existe uma dieta programada: {resumo.dados.programada.dieta.nome}, em {formatarDataBR(resumo.dados.programada.desde)}</p>}
     </>}
     {acao === "corrigir" && <label>Motivo da correção<textarea className={classeInput} required minLength={5} maxLength={500} value={motivo} onChange={(e) => setMotivo(e.target.value)} /></label>}
-    <div className="nutricao-acoes"><Button type="submit" disabled={ocupado || !desde || (acao === "atribuir" ? !selecionada || !previaPronta : motivo.trim().length < 5)}>{ocupado ? "Salvando…" : acao === "corrigir" ? "Confirmar correção" : desde > hoje() ? "Confirmar programação" : "Aplicar ao lote"}</Button></div>
+    {(() => { const botao = <Button type="submit" form="form-vigencia-dieta" disabled={ocupado || !desde || (acao === "atribuir" ? !selecionada || !previaPronta : motivo.trim().length < 5)}>{ocupado ? "Salvando…" : acao === "corrigir" ? "Confirmar correção" : desde > hoje() ? "Confirmar programação" : "Aplicar ao lote"}</Button>; return acoes ? createPortal(botao, acoes) : <div className="nutricao-acoes">{botao}</div>; })()}
   </fieldset></form>}</>;
 }

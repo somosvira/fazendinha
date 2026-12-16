@@ -73,7 +73,6 @@ export function AlertasAnimal({ animalId, propriedadeId, revisao = 0 }: {
     { chave: "cuidado", titulo: "Cuidado / motivo", principal: true, larguraMinima: 240, larguraFlexivel: true, celula: g => <><strong>{g.titulo}</strong><p className="alertas-animal-motivo">{g.motivo}</p></> },
     { chave: "situacao", titulo: "Situação", larguraMinima: 140, celula: g => <Pill>{situacao(g)}</Pill> },
     { chave: "referencia", titulo: "Referência", larguraMinima: 140, celula: g => <>{g.necessidades > 1 && <span className="alertas-animal-motivo">Primeira referência<br /></span>}{data(g.primeiraData)}</> },
-    { chave: "acoes", titulo: "Ações", larguraMinima: 130, acoes: true, celula: g => <Button onClick={() => abrir(g)}>Ver cuidado</Button> },
   ];
   return <SecaoGeralAnimal id="animal-alertas" titulo="Alertas do animal" icon={TriangleAlert} className="alertas-animal">
     <div className="alertas-animal-disposicoes" role="group" aria-label="Situação dos alertas">{disposicoes.map(d => <Button key={d.valor} secondary={consulta.disposicao !== d.valor} aria-pressed={consulta.disposicao === d.valor} onClick={() => setConsulta(c => ({ ...c, disposicao: d.valor, pagina: 1 }))}>{d.texto}</Button>)}</div>

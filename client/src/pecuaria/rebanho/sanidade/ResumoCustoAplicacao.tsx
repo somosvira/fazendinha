@@ -9,6 +9,6 @@ export function ResumoCustoAplicacao({ resumo, compacto = false, anulado = false
   const total = resumo.totalConhecido == null ? "Não apurado" : fmtMoneyExact(Number(resumo.totalConhecido));
   return <div className="sanitario-custo-resumo">
     <p className={compacto ? "" : "sanitario-custo-total"}>{!compacto && <span>Custo direto registrado</span>}<strong>{total}</strong>{resumo.cobertura !== "COMPLETO" && resumo.totalConhecido != null && <span className="text-sm text-ink-3">Parcial</span>}</p>
-    {!compacto && <><dl className="sanitario-custo-parcelas">{resumo.componentes.map(c => <div key={c.chave}><dt>{c.natureza === "MATERIAL" ? "Produto consumido" : "Serviço / procedimento atribuído"}</dt><dd>{c.valor != null ? fmtMoneyExact(Number(c.valor)) : estados[c.estado] ?? c.estado}</dd></div>)}</dl>{resumo.limitacoes.map(l => <p className="text-sm text-ink-3" key={l}>{l}</p>)}</>}
+    {!compacto && <><dl className="sanitario-custo-parcelas">{resumo.componentes.map(c => <div key={c.chave}><dt>{c.natureza === "MATERIAL" ? "Produto consumido" : "Serviço / procedimento atribuído"}</dt><dd>{c.valor != null ? fmtMoneyExact(Number(c.valor)) : estados[c.estado] ?? c.estado}</dd></div>)}</dl></>}
   </div>;
 }
