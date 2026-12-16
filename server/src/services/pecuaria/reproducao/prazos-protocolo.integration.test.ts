@@ -1,3 +1,5 @@
+import { consultarPlannerTx } from "./planner.js";
+import { consultaPlannerSchema } from "./planner.schemas.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { Prisma } from "@prisma/client";
@@ -111,6 +113,15 @@ banco("reconfirmação factual no PostgreSQL autorizado",()=>{
    expect(await tx.demandaAcompanhamentoReprodutivo.count({where:{gestacaoId:gestacao.id,finalidade:"RECONFIRMACAO"}})).toBe(1);
    expect(await tx.tarefaProtocolo.findUniqueOrThrow({where:{id:rec.id}})).toMatchObject({previsaoPendente:false,previstaPara:dia("2026-02-21")});
    expect(await tx.demandaAcompanhamentoReprodutivo.findFirstOrThrow({where:{gestacaoId:gestacao.id}})).toMatchObject({tarefaId:rec.id,exameOrigemId:exame.id});
+   const naAgenda = async () => {
+    const agenda = await consultarPlannerTx(tx, consultaPlannerSchema.parse({ propriedadeId: sitio.id, data: "2026-02-21" }), true);
+    return agenda.grupos.some(g => g.etapa?.id === recEtapa.id);
+   };
+   const alertasAtivos = () => tx.necessidadeReprodutiva.count({
+    where: { animalId: animal.id, tarefaId: rec.id, situacao: { notIn: ["RESOLVIDO", "DISPENSADO", "ENCERRADO"] } },
+   });
+   expect(await naAgenda()).toBe(true);
+   expect(await alertasAtivos()).toBe(1);
    await criarPositivo("10000000", "DIAGNOSTICO", "2026-02-01T12:00:00Z");
    await criarPositivo("20000000", "RECONFIRMACAO", "2026-02-01T10:00:00Z");
    const verificarReferencia = () => referenciaGuiadaValidaTx(tx, rec.id, animal.id, participacao.id, sitio.id, true);
@@ -119,6 +130,8 @@ banco("reconfirmação factual no PostgreSQL autorizado",()=>{
    await reconciliarDemandasAnimalTx(tx,animal.id,null);
    expect(await tx.tarefaProtocolo.findUniqueOrThrow({where:{id:rec.id}})).toMatchObject({previsaoPendente:true});
    await expect(verificarReferencia()).resolves.toBe(false);
+   expect(await naAgenda()).toBe(false);
+   expect(await alertasAtivos()).toBe(0);
    throw cancelar;
   },{timeout:30000})).rejects.toBe(cancelar);
  });

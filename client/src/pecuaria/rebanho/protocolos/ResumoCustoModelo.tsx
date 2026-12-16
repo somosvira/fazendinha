@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Package } from "lucide-react";
+import { Package, CircleDollarSign } from "lucide-react";
 import { Button, ErrorBox, brl, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { PainelCadastro } from "../../../financeiro/PainelCadastro";
 import { getUsuario } from "../../../lib/auth";
@@ -123,16 +123,11 @@ export function ResumoCustoModelo({
         </>
       )}
       {aberto && (
-        <PainelCadastro
+        <PainelCadastro icon={CircleDollarSign}
           aberto
           titulo="Referências do custo previsto por animal"
           camada="sobreDetalhe"
           onFechar={() => setAberto(false)}
-          rodape={
-            <Button secondary type="button" onClick={() => setAberto(false)}>
-              Fechar
-            </Button>
-          }
         >
           
           {!dados ? (

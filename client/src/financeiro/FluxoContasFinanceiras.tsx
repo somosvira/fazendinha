@@ -1,3 +1,4 @@
+import { ArrowLeftRight } from "lucide-react";
 import { DialogFinanceiro } from "./DialogFinanceiro";
 import { SkeletonGraficoFinanceiro } from "./CarregamentoFinanceiro";
 import { useState } from "react";
@@ -37,7 +38,7 @@ export function FluxoContasFinanceiras({ movimentos, consolidado = false, carreg
 
       <div role="region" aria-label="Gráfico de entradas e saídas" tabIndex={0} className="px-2 sm:px-3"><EntradaSaidaChart vocabulario="entradas-saidas" compacto data={dados} tipo={tipoGrafico} /></div>
       <div className="m-4"><Button secondary onClick={() => setValoresAbertos(true)}>Ver valores por {diario ? "dia" : "mês"}</Button></div>
-      {valoresAbertos && <DialogFinanceiro titulo={`Valores por ${diario ? "dia" : "mês"}`} eyebrow="" onClose={() => setValoresAbertos(false)} className="max-w-3xl" rodape={<Button onClick={() => setValoresAbertos(false)}>Fechar</Button>}><TabelaFinanceira icone={ICONES_TABELA.analise} compacta rotulo={`Valores de entradas e saídas por ${diario ? "dia" : "mês"}`} itens={dados} chaveDe={dia => dia.data} colunas={[
+      {valoresAbertos && <DialogFinanceiro icon={ArrowLeftRight} titulo={`Valores por ${diario ? "dia" : "mês"}`} onClose={() => setValoresAbertos(false)}><TabelaFinanceira icone={ICONES_TABELA.analise} compacta rotulo={`Valores de entradas e saídas por ${diario ? "dia" : "mês"}`} itens={dados} chaveDe={dia => dia.data} colunas={[
         { chave: "data", titulo: diario ? "Dia" : "Mês", principal: true, celula: dia => dia.rotulo ?? dataBR(dia.data) },
         { chave: "entradas", titulo: "Entradas", alinhamento: "direita", celula: dia => brl(dia.entradas) },
         { chave: "saidas", titulo: "Saídas", alinhamento: "direita", celula: dia => brl(dia.saidas) },

@@ -20,7 +20,7 @@ import { useRascunhoConsulta } from "@/financeiro/useRascunhoConsulta";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
 import "./estoque-theme.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Package, PackageMinus, PackagePlus, Plus, Search, ShoppingBasket, TriangleAlert, Wallet, History, ArrowLeftRight, ChevronDown, MoreHorizontal, Info } from "lucide-react";
+import { BookOpen, Package, PackageMinus, PackagePlus, Plus, Search, ShoppingBasket, TriangleAlert, Wallet, History, ArrowLeftRight, ChevronDown, MoreHorizontal } from "lucide-react";
 import { IndicadorFinanceiro } from "../financeiro/DashboardResumo";
 import "../financeiro/dashboard-grid.css";
 import { LinkInterno } from "../components/LinkInterno";
@@ -41,7 +41,7 @@ import {
   lerRecorteReposicaoEstoque, podeAjustarEstoque, podeDarBaixaEstoque,
 } from "./navegacao";
 import { ReposicaoEstoque } from "./ReposicaoEstoque";
-import { filtrarReposicao, listarReposicao } from "./reposicao";
+import { listarReposicao } from "./reposicao";
 import { SEM_VINCULO } from "../lib/ids";
 import { ROTULO_ORIGEM } from "./rotulos";
 import { getPropriedadeAtiva } from "../propriedadeScope";
@@ -402,18 +402,7 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
     {baixaSalva && <p role="status" className="estoque-baixa-aviso"><span>{baixaSalva.aviso}</span><button type="button" className={LINK_MODAL} onClick={() => setMovimentoAberto({ id: baixaSalva.id, propriedadeId: baixaSalva.origemId, unidade: baixaSalva.unidade })}>Ver baixa registrada</button></p>}
     <ErrorBox erro={erroCentros ? `Erro ao carregar centros de custo: ${erroCentros}` : null} />
 
-    {naReposicao ? <div className="dashboard-indicadores estoque-indicadores">
-      <IndicadorFinanceiro label="Produtos na consulta" icon={Package}
-        valorFormatado={carregandoReposicao || erroReposicao ? "…" : String(new Set(reposicao.map(linha => linha.produto.produtoId)).size)} />
-      <IndicadorFinanceiro label="Repor agora" icon={TriangleAlert} tom="pendente"
-        href={hrefReposicaoEstoque({ ...baseReposicao, filtro: "agora" })}
-        valorFormatado={carregandoReposicao || erroReposicao ? "…" : String(filtrarReposicao(reposicao, "agora").length)}
-        detalhe="Saldo insuficiente ou mínimo atingido" />
-      <IndicadorFinanceiro label="Próximos do mínimo" icon={Info}
-        href={hrefReposicaoEstoque({ ...baseReposicao, filtro: "proximos" })}
-        valorFormatado={carregandoReposicao || erroReposicao ? "…" : String(filtrarReposicao(reposicao, "proximos").length)}
-        detalhe="Na faixa de aviso" />
-    </div> : <div className="dashboard-indicadores estoque-indicadores">
+    {!naReposicao && <div className="dashboard-indicadores estoque-indicadores">
       <IndicadorFinanceiro label="Produtos em estoque" icon={Package}
         valorFormatado={saldos.loading ? "…" : String(nEmEstoque)}
         detalhe={saldos.loading ? "Carregando" : `de ${saldos.data.length} ${saldos.data.length === 1 ? "produto acompanhado" : "produtos acompanhados"}`} />

@@ -19,17 +19,6 @@
 .estoque-retirada-contador input { border-inline: 0; border-radius: 0; font-weight: 600; text-align: center; }
 .estoque-retirada-contador :is(button, input):focus-visible { position: relative; z-index: 1; }
 
-.estoque-retirada-acoes {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: .5rem;
-}
-
-@media (max-width: 899px) {
-  .estoque-retirada-acoes button { min-height: 44px; }
-}
-
 /* A largura da ficha já desconta a barra lateral e os recuos da página. */
 .produto-ficha.estoque-content { container: ficha-estoque / inline-size; }
 

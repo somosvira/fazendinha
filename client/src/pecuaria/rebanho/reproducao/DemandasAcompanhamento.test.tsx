@@ -11,7 +11,7 @@ it("mostra acompanhamento sem prazo configurado sem inventar data ou regra", asy
   render(<DemandasAcompanhamento animalId="a" propriedadeId={7} painel={{ animais: [], tentativas: [], avaliacoes: [], partos: [], restricoes: [] }} podeLancar={false} onAvaliar={vi.fn()} atualizacao={1} />);
   expect(await screen.findByText("Sem data definida")).toBeTruthy();
   expect(screen.getByRole("cell", { name: "Sexagem" })).toBeTruthy();
-  expect(screen.getByText("Acompanhamento do exame")).toBeTruthy();
+  expect(screen.getByText("Exame")).toBeTruthy();
   expect(screen.queryByText(/Regra versão/)).toBeNull();
 });
 

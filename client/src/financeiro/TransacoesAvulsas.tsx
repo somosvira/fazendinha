@@ -1,6 +1,6 @@
 import { modoFinanceiroVigente, revisaoFinanceira, usePrivacidadeFinanceira } from "./privacidadeFinanceira";
 import { useEffect, useRef, useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, ArrowLeftRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -50,8 +50,9 @@ function NovaTransacaoAvulsa({ config, cobertura, onFechar, onSalvo }: {
   const bancoValido = !banco || bancos.includes(banco);
   const valido = bancoValido && sitioDestino != null && modo === "GASTOS" && !!data && data <= hoje() && Number(valor) > 0 && descricao.trim().length >= 2;
   const fechar = () => { if (!emCurso.current) onFechar(); };
-  return <DialogFinanceiro titulo="Nova transação avulsa" eyebrow="" onClose={fechar}>
-    <form className="grid gap-4 p-5" onSubmit={async evento => {
+  return <DialogFinanceiro titulo="Nova transação avulsa" icon={ArrowLeftRight} onClose={fechar}
+    rodape={<><Button type="submit" form="form-transacao-avulsa" disabled={!valido || salvando}>{salvando ? "Registrando…" : "Registrar transação"}</Button></>}>
+    <form id="form-transacao-avulsa" className="grid gap-4" onSubmit={async evento => {
       evento.preventDefault();
       if (!valido || sitioDestino == null || emCurso.current) return;
       emCurso.current = true; setSalvando(true); setErro(null);
@@ -95,7 +96,6 @@ function NovaTransacaoAvulsa({ config, cobertura, onFechar, onSalvo }: {
         </div>}
       </div>
       <label className="text-sm font-medium">Descrição<Textarea className={CAMPO} maxLength={240} value={descricao} onChange={e => setDescricao(e.target.value)} required disabled={salvando} /></label>
-      <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" type="button" onClick={fechar} disabled={salvando}>Cancelar</Button><Button type="submit" disabled={!valido || salvando}>{salvando ? "Registrando…" : "Registrar transação"}</Button></div>
     </form>
   </DialogFinanceiro>;
 }
@@ -174,8 +174,8 @@ export function TransacoesAvulsas({ config, cobertura, podeLancar, podeCriar }: 
       </>}
     </Panel>
     {nova && config && <NovaTransacaoAvulsa config={config} cobertura={cobertura ?? config} onFechar={() => setNova(false)} onSalvo={id => { setNova(false); recarregar(); abrir(id); }} />}
-    {alvoId && <DialogFinanceiro titulo={selecionada ? `${TIPOS_TRANSACAO[selecionada.tipo] ?? selecionada.tipo} #${selecionada.seq}` : "Transação avulsa"} eyebrow="" onClose={() => { if (!emCurso.current) abrir(); }}>
-      <div className="grid gap-4 p-5">
+    {alvoId && <DialogFinanceiro titulo={selecionada ? `${TIPOS_TRANSACAO[selecionada.tipo] ?? selecionada.tipo} #${selecionada.seq}` : "Transação avulsa"} icon={ArrowLeftRight} onClose={() => { if (!emCurso.current) abrir(); }}>
+      <div className="grid gap-4">
         {!detalheAtual ? <p role="status">Carregando transação…</p> : detalheAtual.erro ? <><ErrorBox erro={detalheAtual.erro} /><Button variant="outline" onClick={recarregar}>Tentar novamente</Button></> : !selecionada ? <p role="status">A transação não está disponível neste sítio.</p> : <>
           <div><h3 className="font-semibold">{selecionada.descricao}</h3><p className="text-sm text-ink-3">{dataBR(selecionada.data)} · {selecionada.parceiro?.nome ?? "Sem parceiro"}</p></div>
           <p><strong>{brl(selecionada.valorTotal)}</strong> <StatusPill status={selecionada.status} /></p>

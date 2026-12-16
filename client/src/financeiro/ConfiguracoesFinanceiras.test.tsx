@@ -107,7 +107,7 @@ describe("ConfiguracoesFinanceiras — contas", () => {
     let modal = within(await aviso());
     expect(modal.getByText("0012345-0")).toBeTruthy();
     expect(modal.queryByRole("button", { name: "Ver conta existente" })).toBeNull();
-    fireEvent.click(modal.getByRole("button", { name: "Revisar dados" }));
+    fireEvent.click(modal.getByRole("button", { name: "Fechar" }));
     await waitFor(() => expect((within(painel).getByLabelText("Número da conta") as HTMLInputElement).value).toBe("0012345"));
     submeter();
     modal = within(await aviso());

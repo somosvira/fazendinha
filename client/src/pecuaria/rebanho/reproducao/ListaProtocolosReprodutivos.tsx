@@ -1,5 +1,5 @@
 import { TabelaFinanceira } from "../../../financeiro/financeiro-ui";
-import type { CabecalhoProtocolo } from "../protocolos/api";
+import { protocoloConcluido, type CabecalhoProtocolo } from "../protocolos/api";
 import { horarioIatf } from "./CampoDataIatf";
 import { LinkReproducao } from "./ConsultaReproducaoUI";
 import "./ListaProtocolosReprodutivos.css";
@@ -24,7 +24,7 @@ const secoes = ["Em execução", "Aguardando resultados", "Programados", "Histó
 type Secao = typeof secoes[number];
 /** A classificação usa evidências operacionais, sem inferir execução pela data prevista. */
 export function secaoProtocolo(p: CabecalhoProtocolo): Secao {
-  if (p.status === "ENCERRADA") return "Histórico";
+  if (p.status === "ENCERRADA" || protocoloConcluido(p)) return "Histórico";
   if (p.status !== "ABERTA") return "A conferir";
   const c = p.contagens;
   if ((c.acompanhamentosPendentes ?? 0) > 0 && (c.pendenciasOperacionais ?? c.pendentes + c.previstos + c.regularizacoes) === 0) return "Aguardando resultados";

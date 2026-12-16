@@ -12,7 +12,7 @@ export function DestinoConsumo({valor, onChange, administracao, onAdministracao}
       <option value="DEVOLVER_ESTOQUE">Material não usado — devolver ao estoque</option>
       <option value="MANTER_CONSUMO">Material usado ou descartado — manter consumo</option>
     </SelectCampo>
-    <span>A anulação preserva o histórico. Só material não utilizado pode voltar ao estoque.</span>
+    <span>Só material não utilizado pode voltar ao estoque.</span>
   </label>
   {valor === "MANTER_CONSUMO" && <label className="grid gap-2 text-sm">Situação da administração
     <SelectCampo aria-label="Situação da administração" required className={classeInput} value={administracao} onValueChange={(valor) => onAdministracao(valor as SituacaoAdministracao)}>
@@ -21,7 +21,7 @@ export function DestinoConsumo({valor, onChange, administracao, onAdministracao}
       <option value="DESCARTADA">Material descartado, sem administração neste animal</option>
       <option value="DESCONHECIDA">Não é possível confirmar a administração/dados</option>
     </SelectCampo>
-    <span>Manter o consumo não comprova administração. Quando não for possível confirmar, a carência permanece desconhecida e exige revisão.</span>
+    <span>Sem confirmar a administração, a carência fica desconhecida.</span>
   </label>}
   </>;
 }

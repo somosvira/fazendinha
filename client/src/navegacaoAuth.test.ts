@@ -112,8 +112,16 @@ it("preserva operações e estoque sem abrir IA, metas ou configurações pela U
   }
   expect(podeAcessarTab(restrito, "estoque")).toBe(true);
   expect(podeAcessarTab(restrito, "lancar")).toBe(true);
-  for (const tab of ["assistente", "metas", "config"] as const) {
-    expect(podeAcessarTab(usuarioFinanceiro, tab)).toBe(true);
-    expect(podeAcessarTab({ ...restrito, flags: [...restrito.flags, "gerenciarAcessos"] }, tab)).toBe(true);
+  expect(podeAcessarTab(usuarioFinanceiro, "config")).toBe(true);
+  expect(podeAcessarTab({ ...restrito, flags: [...restrito.flags, "gerenciarAcessos"] }, "config")).toBe(true);
+});
+
+it("suspende IA, Radar e Metas inclusive para administradores e o dono", () => {
+  for (const usuario of [usuarioFinanceiro, usuarioPecuaria, { ...usuarioFinanceiro, flags: ["gerenciarAcessos"] }, { ...usuarioFinanceiro, dono: true }]) {
+    for (const caminho of ["/assistente", "/assistente?aba=radar", "/assistente?aba=metas", "/metas"]) {
+      expect(podeAcessarCaminho(usuario, caminho)).toBe(false);
+      expect(destinoDepoisDoLogin(caminho, usuario)).toBe(paginaInicialAutorizada(usuario));
+    }
+    expect(podeAcessarTab(usuario, "config")).toBe(true);
   }
 });

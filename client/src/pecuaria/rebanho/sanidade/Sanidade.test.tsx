@@ -46,7 +46,7 @@ describe("busca e atualização da Sanidade", () => {
     let painel=await abrirFiltrosConsulta();
     expect(within(painel).getByRole("combobox",{name:"Filtrar por doença"})).toBeTruthy();
     fireEvent.click(within(painel).getByRole("button",{name:"Limpar filtros"}));
-    fireEvent.click(within(painel).getByRole("button",{name:"Cancelar"}));
+    fireEvent.click(within(painel).getByRole("button",{name:"Fechar"}));
     expect(new URLSearchParams(window.location.search).get("doencaId")).toBeTruthy();
     painel=await abrirFiltrosConsulta();fireEvent.click(within(painel).getByRole("button",{name:"Limpar filtros"}));await aplicarFiltrosConsulta();
     expect(new URLSearchParams(window.location.search).get("doencaId")).toBeNull();

@@ -117,7 +117,7 @@ it("preserva revisão de toque e permite encerrar bloqueio histórico com motivo
   fireEvent.click(await screen.findByRole("button", { name: "Revisar exame de aptidão" }));
   const dialogo = within(screen.getByRole("dialog"));
   expect(dialogo.getByLabelText("Motivo da revisão", { exact: false })).toBeTruthy();
-  fireEvent.click(dialogo.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(dialogo.getByRole("button", { name: "Fechar" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.click(screen.getByText("Revisar bloqueio anterior"));
   fireEvent.change(screen.getByLabelText("Motivo do encerramento"), { target: { value: "Tratamento encerrado e conferido" } });
@@ -224,7 +224,7 @@ it("separa a aptidão histórica das restrições e retornos atuais, mantendo os
   expect(screen.queryByText("Última referência")).toBeNull();
   expect(screen.queryByText("Retorno de aptidão")).toBeNull();
   expect(screen.queryByRole("link")).toBeNull();
-  expect(screen.getByText(/restrições e os retornos abaixo são atuais/)).toBeTruthy();
+  expect(screen.getByText(/Restrições e retornos abaixo são de hoje/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Restrições 1 ativa" }));
   fireEvent.click(screen.getByRole("button", { name: "Retornos 2 pendentes" }));
   expect(consulta.verPainel.mock.calls).toEqual([["restricoes"], ["retornos"]]);

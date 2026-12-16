@@ -6,7 +6,6 @@ import { useTelaPequena } from "./useTelaPequena";
 import { PaginacaoTerrano, type PaginacaoTerranoProps } from "@/components/PaginacaoTerrano";
 import { getHoje, getHojeISO } from "../lib/hoje";
 import { navegarPara } from "../router";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button as ShadcnButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -17,7 +16,7 @@ import { Fragment, forwardRef, useEffect, useRef, useState, type CSSProperties }
 import type { LucideIcon, LucideProps } from "lucide-react";
 import type { ComponentType } from "react";
 type IconeItem = ComponentType<Pick<LucideProps, "size" | "aria-hidden">>;
-import { ArrowDown, ArrowUp, Check, ChevronRight, Inbox, LoaderCircle, Pencil, Power, PowerOff, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronRight, Inbox, LoaderCircle, Pencil, Power, PowerOff } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export const brl = (valor: string | number | null | undefined) => valor == null ? "—" : new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(valor));
@@ -182,13 +181,6 @@ export function Destaques({ itens, className = "" }: { itens: DestaqueDado[]; cl
 }
 export function Empty({ children, icone: Icone = Inbox, acao }: { children: React.ReactNode; icone?: LucideIcon; acao?: React.ReactNode }) {
   return <div className="fin-vazio" role="note"><span aria-hidden className="fin-vazio-icone"><Icone size={20} strokeWidth={1.5} /></span><div className="fin-vazio-texto">{children}</div>{acao && <div className="fin-vazio-acao">{acao}</div>}</div>;
-}
-
-export function Modal({ titulo, eyebrow, onClose, children, width = "max-w-xl", semCabecalho = false, colorida = false, tom = "info" }: { titulo: string; eyebrow: string; onClose: () => void; children: React.ReactNode; width?: string; semCabecalho?: boolean; colorida?: boolean; tom?: TomFinanceiro }) {
-  const [origem] = useState(() => document.activeElement instanceof HTMLElement ? document.activeElement : null);
-  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}><DialogContent aria-describedby={undefined} onCloseAutoFocus={event => { event.preventDefault(); if (origem?.isConnected) origem.focus({ preventScroll: true }); }} showCloseButton={false} overlayClassName="z-[1190]" data-fin-scroll={semCabecalho ? undefined : "conteudo"} data-fin-tom={tom} className={`z-[1200] w-[calc(100%-2rem)] rounded-xl ${semCabecalho ? "h-[92dvh] overflow-hidden" : "max-h-[92dvh] overflow-auto"} ${width} ${colorida ? "financeiro-colorido" : ""}`}>
-    {semCabecalho ? <DialogTitle className="sr-only">{titulo}</DialogTitle> : <div className="fin-modal-cabecalho sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-border bg-card p-5"><div className="min-w-0"><DialogTitle className="break-words">{titulo}</DialogTitle>{eyebrow && <p className="mt-1 text-sm text-muted-foreground">{eyebrow}</p>}</div><ShadcnButton variant="ghost" size="icon" onClick={onClose} aria-label="Fechar" className="-mr-2 -mt-1 shrink-0 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"><X size={18} /></ShadcnButton></div>}
-    {children}</DialogContent></Dialog>;
 }
 
 export function ReviewLine({ children, tone = "green" }: { children: React.ReactNode; tone?: "green" | "amber" | "brown" | "neutral" }) {

@@ -1,3 +1,4 @@
+import { Baby } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
 import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
@@ -231,7 +232,7 @@ export function RegistrarPartoConferido({
   const cancelarConferencia = escolha ? () => setReconferir("") : onFechar;
   const titulo = declarando ? "Informar parto anterior" : modalMatriz && !escolha ? "Registrar parto" : "Confirmar tentativa";
   const acoes = !declarando && <div className="flex flex-wrap justify-end gap-2">
-    <Button type="button" secondary onClick={cancelarConferencia}>Cancelar</Button>
+    {escolha && <Button type="button" secondary onClick={cancelarConferencia}>Voltar</Button>}
     {(!contexto || contexto.tentativas.length > 0 || contexto.tentativaVinculadaForaDoSitio) && <Button
       type="button"
       disabled={!declaracoes || (!selecionada && !contexto?.tentativaVinculadaForaDoSitio)}
@@ -350,7 +351,7 @@ export function RegistrarPartoConferido({
           {confirmacao}
         </ModalRegistroReprodutivo>
       ) : (
-        <DialogFinanceiro titulo={titulo} onClose={cancelarConferencia} rodape={acoes}>
+        <DialogFinanceiro icon={Baby} titulo={titulo} onClose={cancelarConferencia} rodape={acoes}>
           {confirmacao}
         </DialogFinanceiro>
       ))}

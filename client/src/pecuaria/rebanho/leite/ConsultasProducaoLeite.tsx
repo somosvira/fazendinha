@@ -42,7 +42,8 @@ export function ConsultasProducaoLeite({ podeExportar: _podeExportar = false }: 
       completa: !!g.plantel && g.plantel.diasValidos === g.plantel.diasConsultados,
     }))
     : grupos;
-  const totalPaginas = Math.max(1, Math.ceil(grupos.length / 15));
+  const comRegistro = grupos.filter(g => g.litros != null || g.litrosDeclarados != null);
+  const totalPaginas = Math.max(1, Math.ceil(comRegistro.length / 15));
   const paginaAtual = Math.min(pagina, totalPaginas);
   useEffect(() => { const atualizar = () => setFiltros(iniciais()); window.addEventListener("popstate", atualizar); return () => window.removeEventListener("popstate", atualizar); }, []);
   useEffect(() => {
@@ -71,15 +72,15 @@ export function ConsultasProducaoLeite({ podeExportar: _podeExportar = false }: 
     {erro ? <p role="alert">{erro} <Button variant="outline" onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button></p> : !dados ? <p role="status">Consultando produção…</p> : <>
       <div className="leite-producao-painel"><div className="leite-producao-evolucao"><GraficoProducaoLeite grupos={grafico} /></div><section className="leite-producao-registro" aria-label="Consulta dos registros de produção">
       {grupos.length > 0 && <RegistroVisualProducaoLeite sitio={sitio} inicio={inicio} fim={fim} grupos={grupos} ordenhas={dados.ordenhas ?? []} data={data} />}
+      {comRegistro.length > 0 && <>
       <div className="producao-registro-cabecalho"><h3>Registro da produção</h3></div>
-      {<>
-      <TabelaFinanceira icone={ICONES_TABELA.ordenha} barraRolagemSuperior rotulo="Volumes de produção" itens={grupos.slice((paginaAtual - 1) * 15, paginaAtual * 15)} chaveDe={g => g.periodo} colunas={[
+      <TabelaFinanceira icone={ICONES_TABELA.ordenha} barraRolagemSuperior rotulo="Volumes de produção" itens={comRegistro.slice((paginaAtual - 1) * 15, paginaAtual * 15)} chaveDe={g => g.periodo} colunas={[
         { chave: "periodo", titulo: visao === "dia" ? "Dia" : "Mês", principal: true, celula: g => g.periodo.split("-").reverse().join("/") },
-        ...(dados.ordenhas ?? []).map(o => ({ chave: o.posicaoId, titulo: o.nome, alinhamento: "direita" as const, celula: (g: Grupo) => { const l = g.turnos.find(t => t.posicaoId === o.posicaoId)?.litros ?? null; return l == null ? "Sem medição" : formatarLitros(l); } })),
+        ...(dados.ordenhas ?? []).map(o => ({ chave: o.posicaoId, titulo: o.nome, alinhamento: "direita" as const, celula: (g: Grupo) => { const l = g.turnos.find(t => t.posicaoId === o.posicaoId)?.litros ?? null; return l == null ? "—" : formatarLitros(l); } })),
         { chave: "total", titulo: "Total", alinhamento: "direita", celula: g => g.litros == null && g.litrosDeclarados == null ? "Sem registro" : <strong>{formatarLitros(g.litros ?? g.litrosDeclarados ?? null)}</strong> },
         { chave: "cobertura", titulo: "Situação", celula: g => g.litros == null ? g.litrosDeclarados != null ? "Total declarado" : "Sem registros" : g.completa ? "Completa" : "Parcial" },
       ]} />
-      <Paginacao pagina={paginaAtual} totalPaginas={totalPaginas} total={grupos.length} porPagina={15} rotulo="Paginação da produção" substantivo="períodos" idSelect="pagina-producao-leite" onPagina={setPagina} />
+      <Paginacao pagina={paginaAtual} totalPaginas={totalPaginas} total={comRegistro.length} porPagina={15} rotulo="Paginação da produção" substantivo="períodos" idSelect="pagina-producao-leite" onPagina={setPagina} />
       </>}
       </section></div>
     </>}

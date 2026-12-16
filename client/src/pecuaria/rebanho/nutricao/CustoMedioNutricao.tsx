@@ -38,7 +38,7 @@ export function CustoMedioNutricao({ lotes, cobertura }: { lotes: ResumoNutricio
     </span></dd>}
     {previsto && <dd>{custoTexto(previsto.totalDia.toFixed(2))} por dia nos lotes</dd>}
     {consulta.erro && <dd>Custo baixado indisponível</dd>}
-    {custoApurado != null && <dd>
+    {custoApurado != null && Number(custoApurado).toFixed(2) !== previsto?.porAnimalDia.toFixed(2) && <dd>
       Já baixado no mês · <strong>{custoTexto(custoApurado)}</strong>/animal/dia
     </dd>}
   </div>;

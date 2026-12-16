@@ -66,7 +66,7 @@ export function GraficoPeso({ historicoPesagens, desde = null, ate = null }: { h
   </ChartContainer>
     <p aria-label="Legenda da precisão do peso" className="mt-2 text-sm text-ink-3">{[
       pontos.some(p => p.pesoMedido !== null) && "Medido: linha contínua",
-      pontos.some(p => p.pesoSemPrecisao !== null) && "Precisão não informada: linha tracejada",
+      pontos.some(p => p.pesoSemPrecisao !== null) && pontos.some(p => p.pesoSemPrecisao === null) && "Precisão não informada: linha tracejada",
       pontos.some(p => p.pesoHistorico !== null) && "Estimado, informado ou externo: pontos sem linha",
     ].filter(Boolean).join(" · ")}</p>
   </>;

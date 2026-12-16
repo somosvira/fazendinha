@@ -230,14 +230,13 @@ export function PreviaHistoricaLeite({ podeLancar }: { podeLancar: boolean }) {
           </dl>
           <p>
             {previa.conferenciaSemConflitos
-              ? "Nenhum conflito estrutural identificado. A origem dos dados, a unidade e a reconciliação física ainda precisam ser conferidas."
-              : "Há pendências de mapeamento ou conflito. Revise as linhas antes de qualquer carga."}
+              ? "Nenhum conflito encontrado"
+              : "Há conflitos. Revise as linhas."}
           </p>
           <p>
             {previa.conciliacao.movimentosLeiteNoPeriodo} movimento(s)
             leiteiro(s) e {previa.conciliacao.versoesVendaNoPeriodo} versão(ões)
-            comercial(is) já existem no período. Esses fatos precisam ser
-            conciliados; esta prévia não os apaga nem os repete.
+            comercial(is) já existem no período
           </p>
           <div className="leite-tabela-scroll">
                         <TabelaFinanceira compacta rotulo="Conferência por registro de origem" itens={previa.linhas.slice((pagina - 1) * porPagina, pagina * porPagina)} chaveDe={(l) => l.linha} colunas={[

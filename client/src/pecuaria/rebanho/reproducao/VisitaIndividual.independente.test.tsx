@@ -71,7 +71,7 @@ describe("seleção livre individual — contraprovas independentes", () => {
   fireEvent.click(screen.getByRole("button", { name: "Abrir atendimento de 100 · Aurora" }));
   const anotacao = screen.getByLabelText("Anotação original · 100"); mudarCampo(anotacao, { target: { value: "Contexto do atendimento de Aurora preservado" } }); fireEvent.blur(anotacao);
   await waitFor(() => expect(mocks.salvar).toHaveBeenCalledTimes(1));
-  fireEvent.click(screen.getByRole("button", { name: "Voltar à lista de animais" })); await screen.findByRole("button", { name: "Abrir atendimento de 100 · Aurora" });
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" })); await screen.findByRole("button", { name: "Abrir atendimento de 100 · Aurora" });
   expect(new URLSearchParams(window.location.search).has("atividade-at-animal")).toBe(false);
   expect(screen.getByLabelText("Buscar por brinco ou nome")).toHaveProperty("value", "Aurora"); expect(screen.queryByRole("button", { name: "Abrir atendimento de 200 · Brisa" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Abrir atendimento de 100 · Aurora" })); expect(screen.getByLabelText("Anotação original · 100")).toHaveProperty("value", "Contexto do atendimento de Aurora preservado");

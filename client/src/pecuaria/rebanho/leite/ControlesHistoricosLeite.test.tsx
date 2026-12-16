@@ -48,7 +48,6 @@ it("coletivo conserva mês completo, origem e kg sem distribuição diária ou a
   expect(screen.getByText("12.340 kg")).toBeTruthy();
   expect(screen.getByText("Parcelas não informadas")).toBeTruthy();
   expect(screen.queryByText("Lactação")).toBeNull();
-  expect(screen.getByText(/não é distribuído pelos dias ou animais/)).toBeTruthy();
 });
 it("período vazio permanece ausência sem tabela ou total presumido", () => {
   render(<ControlesHistoricosLeite itens={[]} />);

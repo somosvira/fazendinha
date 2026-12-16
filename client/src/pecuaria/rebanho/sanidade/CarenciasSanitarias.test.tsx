@@ -14,8 +14,8 @@ describe("carências sanitárias", () => {
   it("distingue zero de encerramento e preserva aproximação", () => {
     const prazo = { estado: "CONHECIDO" as const, ate: "2026-10-05T13:00:00Z", precisaoAproximada: true };
     expect(resumoCarencia(prazo, Date.parse("2026-10-05T14:00:00Z"))).toBe("Sem carência · encerrada em ≈ 05/10/2026 às 10:00");
-    expect(resumoCarencia(prazo, Date.now(), true)).toBe("Sem carência · prazo zero confirmado");
-    expect(resumoCarencia({ ...prazo, prazoZero: true })).toBe("Sem carência · prazo zero confirmado");
+    expect(resumoCarencia(prazo, Date.now(), true)).toBe("Sem carência");
+    expect(resumoCarencia({ ...prazo, prazoZero: true })).toBe("Sem carência");
   });
   it("atualiza o vencimento com a tela aberta e indica revisão do leite", () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-05T12:59:59Z"));

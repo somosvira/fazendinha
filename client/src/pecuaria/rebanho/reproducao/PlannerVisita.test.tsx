@@ -63,7 +63,7 @@ describe("planner da visita", () => {
     fireEvent.click(screen.getByRole("button", { name: "Filtros" }));
     fireEvent.click(screen.getByLabelText("Somente com atenção"));
     expect(screen.queryByText("Nenhum animal corresponde aos filtros.")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     fireEvent.click(screen.getByRole("button", { name: "Filtros" }));
     expect((screen.getByLabelText("Somente com atenção") as HTMLInputElement).checked).toBe(false);
     fireEvent.click(screen.getByLabelText("Somente com atenção"));

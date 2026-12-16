@@ -123,7 +123,7 @@ it("cobertura não avaliada é diferente de ausência de necessidades", async ()
   });
   render(<VisaoGeralReprodutiva propriedadeId={7} />);
   expect(
-    await screen.findByText(/cobertura ainda não permite afirmar ausência/),
+    await screen.findByText("Avaliação incompleta"),
   ).toBeTruthy();
   expect(
     screen.queryByText(

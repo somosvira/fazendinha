@@ -148,7 +148,7 @@ export function SelecaoPartidas({ somenteLotesElegiveis, sugerirDistribuicao, ro
         {erroDeLinha === String(i) && erroValidacao?.campo !== `${campo}.${i}.cienciaValidadeDesconhecida` && mensagemErro}
       </div>;
     })}
-    <Button secondary className={compacto || !saida ? "justify-self-start" : undefined} onClick={() => onChange([...valor, saida ? { quantidade: "" } : { quantidade: "", validade: "" }])}>{valor.length <= 1 ? saida ? `Dividir entre ${lotes}` : "Recebimento com validades diferentes" : `Adicionar outro ${lote}`}</Button>{valor.length > 1 && <p className="text-sm text-ink-3">A soma deve conferir com {quantidade ?? "a quantidade do movimento"} {unidade ?? ""}. Linhas com a mesma validade serão somadas.</p>}</div>}
+    <Button secondary className={compacto || !saida ? "justify-self-start" : undefined} onClick={() => onChange([...valor, saida ? { quantidade: "" } : { quantidade: "", validade: "" }])}>{valor.length <= 1 ? saida ? `Dividir entre ${lotes}` : "Recebimento com validades diferentes" : `Adicionar outro ${lote}`}</Button></div>}
     {erroDeLinha === undefined && mensagemErro}
   </fieldset>;
 }

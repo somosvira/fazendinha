@@ -218,9 +218,9 @@ describe("visualizações financeiras integradas", () => {
     await abrirFiltrosConsulta();
     fireEvent.click(screen.getByRole("checkbox", { name: "Mostrar somente vencidos" }));
     await aplicarFiltrosConsulta();
-    fireEvent.click(within(screen.getByRole("group", { name: "Tipo de compromisso" })).getByRole("button", {name:"A receber"}));
+    fireEvent.click(within(screen.getByRole("group", { name: "Tipo de compromisso" })).getByRole("button", {name:/^A receber/}));
     expect(screen.getByRole("button", { name: /Compromisso 3, a receber/ })).toBeTruthy();
-    fireEvent.click(within(screen.getByRole("group", { name: "Tipo de compromisso" })).getByRole("button", {name:"A pagar"}));
+    fireEvent.click(within(screen.getByRole("group", { name: "Tipo de compromisso" })).getByRole("button", {name:/^A pagar/}));
     await abrirFiltrosConsulta();
     fireEvent.click(screen.getByRole("button", { name: "Situação dos compromissos" }));
     fireEvent.click(screen.getByRole("option", { name: "Pendente" }));
@@ -253,10 +253,9 @@ it("o acesso pela rastreabilidade preserva o período e mostra também compromis
   expect(screen.getByRole("button", { name: /^Período de vencimento:/ }).textContent).toContain("12–15 set/26");
   expect(within(screen.getByRole("table", { name: "Compromissos financeiros" })).queryByText("Compromisso 3")).toBeNull();
   const cancelado = within(screen.getByRole("table", {name:"Compromissos financeiros"})).getByText("Compromisso 2").closest("tr")!;
-  expect(cancelado.querySelectorAll("td")[4]?.textContent?.replace(/\s/g," ")).toContain("100,00");
-  expect(cancelado.querySelectorAll("td")[5]?.textContent?.replace(/\s/g," ")).toContain("0,00");
+  expect(cancelado.querySelectorAll("td")[4]?.textContent?.replace(/\s/g," ")).toMatch(/R\$ 0,00.*de R\$ 100,00/);
   expect(within(screen.getByRole("table", { name: "Compromissos financeiros" })).getAllByRole("button", { name: "Registrar pagamento" })).toHaveLength(1);
-  expect(screen.getAllByText("Total a pagar")[0].parentElement?.textContent).toContain("100,00");
+  expect(document.querySelector(".compromissos-totais")?.textContent).toContain("100,00");
 });
 
 

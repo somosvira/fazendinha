@@ -33,7 +33,7 @@ it('preserva motivo e modal quando alimentação confirmada bloqueia o cancelame
 it('não envia motivo vazio e Voltar fecha sem escrita',()=>{
  render(<AcompanhamentoBezerreiro {...props}/>);const modal=abrir();fireEvent.submit(document.getElementById('cancelar-programacao')!);
  expect(modal.getByRole('alert').textContent).toContain('5 a 500');
- fireEvent.click(modal.getByRole('button',{name:'Voltar'}));expect(screen.queryByRole('dialog')).toBeNull();
+ fireEvent.click(modal.getByRole('button',{name:'Fechar'}));expect(screen.queryByRole('dialog')).toBeNull();
  expect(vi.mocked(consultarBezerreiro).mock.calls.some(([path])=>path.endsWith('/cancelamento'))).toBe(false);
 });
 it('leitor não recebe ação e trocar sítio ou animal descarta o modal antigo',()=>{

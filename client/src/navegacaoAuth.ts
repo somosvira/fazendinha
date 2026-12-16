@@ -1,3 +1,4 @@
+import { ACESSO_IA_METAS_ATIVO } from "./featureFlags";
 import type { Tab } from "./components/Shell";
 import { ABAS } from "./data/acessos";
 import type { UsuarioSessao } from "./lib/auth";
@@ -54,7 +55,7 @@ export function podeAcessarTab(usuario: UsuarioSessao, tab: Tab): boolean {
   if (modoAppAtivo() && !tabPermitidaNoApp(tab)) return false;
   const admin = dono || usuario.flags.includes("gerenciarAcessos");
   const gestao = admin || !usuario.flags.includes("restringirGestao");
-  if (tab === "assistente" || tab === "metas") return gestao && usuario.id > 0 && usuario.status === "ATIVO";
+  if (tab === "assistente" || tab === "metas") return ACESSO_IA_METAS_ATIVO && gestao && usuario.id > 0 && usuario.status === "ATIVO";
   if (tab === "config") return gestao;
   // Sítios é estrutura da fazenda (raramente muda): mesmo público de Acessos.
   if (tab === "acessos" || tab === "sitios") return admin;

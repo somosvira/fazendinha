@@ -1,3 +1,5 @@
+import { Truck } from "lucide-react";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import { DatePicker } from "../../../components/DatePicker";
 import { type ReactNode } from "react";
 import { BuscaLista } from "@/components/BuscaLista";
@@ -6,8 +8,6 @@ import { CampoFiltro } from "../../../financeiro/PainelFiltros";
 import { useRascunhoConsulta } from "../../../financeiro/useRascunhoConsulta";
 import { PeriodoFinanceiroControl } from "../../../financeiro/PeriodoFinanceiroControl";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
 import { hojeOperacional } from "./modelo";
 import "./comercial-consulta.css";
 
@@ -39,5 +39,5 @@ export function BarraComercialLeite({ filtros, onChange, parceiros, vendas = fal
   </BarraConsulta>;
 }
 export function DialogComercialLeite({ titulo, aberto, onFechar, children }: { titulo: string; aberto: boolean; onFechar: () => void; children: ReactNode }) {
-  return <Dialog open={aberto} onOpenChange={v => { if (!v) onFechar(); }}><DialogContent className="financeiro-colorido leite-operacoes leite-comercial-dialog" aria-describedby={undefined}><DialogHeader><DialogTitle>{titulo}</DialogTitle></DialogHeader>{children}<div className="leite-comercial-rodape"><Button type="button" variant="outline" onClick={onFechar}>Fechar</Button></div></DialogContent></Dialog>;
+  return <ModalTerrano aberto={aberto} titulo={titulo} icone={Truck} largura="maxima" className="financeiro-colorido leite-operacoes leite-comercial-dialog" onFechar={onFechar}>{children}</ModalTerrano>;
 }

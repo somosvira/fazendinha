@@ -3,7 +3,6 @@ import { filtrosDasColunas, type CampoConsulta } from "@/financeiro/FiltroColuna
 import { CampoFiltro } from "@/financeiro/PainelFiltros";
 import { useRascunhoConsulta } from "@/financeiro/useRascunhoConsulta";
 import { BarraConsulta } from "@/financeiro/BarraConsulta";
-import { SelectCampo } from "@/financeiro/SelectCampo";
 import { Checkbox } from "@/components/ui/checkbox";
 // Lista de lotes — duas seções empilhadas (Lotes · Histórico de movimentações),
 // no padrão das seções de DetalheLote.tsx (Panel com cabeçalho <h2 className=
@@ -194,7 +193,7 @@ export function ListaLotes({ podeLancar = true, onAbrirLote }: { podeLancar?: bo
       <fieldset disabled={processando} aria-busy={processando} className="min-w-0">
         {lotes === null
           ? <EsqueletoTabela label="Carregando lotes" className="p-6" />
-          : <TabelaFinanceira icone={ICONES_TABELA.lote} ordenacao={ordemLotes.controle} filtrosColunas={filtrosDasColunas(camposLotes,edicaoLotes)} rotulo="Lotes" itens={lotesDaPagina} colunas={colunasLotes(editar, alternar).filter(c=>podeLancar||!c.acoes)} chaveDe={(l) => l.id} onAbrir={(l) => onAbrirLote(l.id)} classeLinha={(l) => !l.ativo ? "opacity-55" : ""} />}
+          : <TabelaFinanceira icone={ICONES_TABELA.lote} ordenacao={ordemLotes.controle} filtrosColunas={filtrosDasColunas(camposLotes,edicaoLotes)} rotulo="Lotes" itens={lotesDaPagina} colunas={colunasLotes(editar, alternar).filter(c=>(podeLancar||!c.acoes)&&(c.chave!=="sitio"||sitioGlobal==null)&&(c.chave!=="situacao"||mostrarInativos))} chaveDe={(l) => l.id} onAbrir={(l) => onAbrirLote(l.id)} classeLinha={(l) => !l.ativo ? "opacity-55" : ""} />}
         {lotes !== null && !lotesFiltrados.length && (busca || filtroSitio ? <Empty icone={SearchX}>Nenhum lote corresponde à busca ou aos filtros.</Empty> : <Empty icone={Layers}>{mostrarInativos ? "Nenhum lote cadastrado." : podeLancar ? "Nenhum lote ativo. Use Novo lote para cadastrar o primeiro." : "Nenhum lote ativo."}</Empty>)}
       </fieldset>
       {lotes !== null && <Paginacao paginaAtual={paginaLotesAtual} totalPaginas={totalPaginasLotes} totalItens={lotesFiltrados.length} itensPorPagina={LOTES_POR_PAGINA} onPaginaChange={setPaginaLotes} rotulo="lotes" idSelect="pagina-lista-lotes" />}

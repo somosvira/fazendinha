@@ -192,7 +192,7 @@ export function AvaliacaoContextualCampos({
   return (
     <fieldset
       disabled={disabled || adotando}
-      className={emModalMatriz ? "repro-modal-secao grid gap-3" : "grid gap-3 border-t border-border pt-4"}
+      className={emModalMatriz ? "modal-terrano-secao grid gap-3" : "grid gap-3 border-t border-border pt-4"}
     >
       <legend className="font-semibold">
         Itens e encaminhamentos da avaliação

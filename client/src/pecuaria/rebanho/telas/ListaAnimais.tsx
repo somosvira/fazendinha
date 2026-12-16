@@ -424,7 +424,7 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, podeLancar = true, v
   const comSitio = sitioGlobal == null && (catalogos?.propriedades.length ?? 0) >= 2 ? ["sitio"] : [];
   const principais = pesagem ? ["selecionar", "brinco", ...comSitio, "lote", "categoria", "situacao"] : ["selecionar", "brinco", "categoria", ...comSitio, "lote", "situacao", "acoes"];
   const colunasVisiveis = mostrarColunasAdicionais ? COLUNAS_TODAS : principais.flatMap((chave) => COLUNAS_TODAS.filter((c) => c.chave === chave));
-  const exibirSituacao = !pesagem || mostrarColunasAdicionais || situacao !== "ATIVO" || multiplos.situacoes.some(s => s !== "ATIVO") || itens.some(item => item.situacao !== "ATIVO");
+  const exibirSituacao = mostrarColunasAdicionais || situacao !== "ATIVO" || multiplos.situacoes.some(s => s !== "ATIVO") || itens.some(item => item.situacao !== "ATIVO");
   const colunasContexto = colunasVisiveis.filter(c => c.chave !== "situacao" || exibirSituacao);
   const COLUNAS = podeLancar ? colunasContexto : colunasContexto.filter((c) => c.chave !== "selecionar" && c.chave !== "acoes");
 
@@ -452,7 +452,7 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, podeLancar = true, v
         {pesagem && <label className="flex items-center gap-2 font-medium">{selecionarTodos} Selecionar todos</label>}
         {selecionados.size > 0 && <><span className="text-ink-3">{selecionados.size} selecionado{selecionados.size === 1 ? "" : "s"}</span><Button secondary onClick={() => setSelecionados(new Map())}>Limpar seleção</Button>{!pesagem && <Button onClick={() => setMovimentando({ animais: [...selecionados.values()] })}>Movimentar {selecionados.size} {selecionados.size === 1 ? "animal" : "animais"}</Button>}</>}
       </div>}
-      {!pesagem && <div className="consulta-visual-barra"><span>{total} animais na consulta</span>
+      {!pesagem && <div className="consulta-visual-barra"><span>{total > 0 && `${total} ${total === 1 ? "animal" : "animais"}`}</span>
         {listaCompacta && podeLancar && itensSelecionaveis.length > 0 && <label className="animais-selecionar-todos">{selecionarTodos} Selecionar todos</label>}
       </div>}
       {carregando ? <p role="status" className="p-5 text-sm text-ink-3">Atualizando animais…</p> : erro && !itens.length ? <Empty>Não foi possível carregar os animais.</Empty> : itens.length ? <>
@@ -486,14 +486,14 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, podeLancar = true, v
         {sitioGlobal == null && campoMultiplo("propriedadeIds", "Sítio", catalogos?.propriedades.map(p => ({ value: String(p.id), label: p.nome })) ?? [])}
         {campoMultiplo("loteIds", "Lote", lotesDoSitio.map(l => ({ value: l.id, label: l.nome })))}
         {campoMultiplo("categoriaIds", "Categoria", categorias.map(c => ({ value: c.id, label: rotuloOpcaoCategoria(categorias, c) })))}
+        <label className="flex min-w-0 flex-col gap-1.5 text-sm">Critério especial de categoria<SelectCampo aria-label="Critério especial de categoria" value={[CATEGORIA_SEM,CATEGORIA_FORCADA].includes(rascunho.categoriaId) ? rascunho.categoriaId : ""} onValueChange={valorSelecionado => { setRascunho(r => r && ({ ...r, categoriaId: valorSelecionado, multiplos: { ...r.multiplos, categoriaIds: [] } })); }}><option value="">Sem critério especial</option><option value={CATEGORIA_SEM}>Sem categoria</option><option value={CATEGORIA_FORCADA}>Só forçadas</option></SelectCampo></label>
         {campoMultiplo("situacoes", "Situação", [{value:"ATIVO",label:"Ativos"},{value:"BAIXADO",label:"Baixados"}])}
         {campoMultiplo("sexos", "Sexo", [{value:"F",label:"Fêmeas"},{value:"M",label:"Machos"}])}
         {campoMultiplo("origens", "Origem", [{value:"NASCIDO",label:"Nascido"},{value:"COMPRADO",label:"Comprado"}])}
         {campoMultiplo("racaIds", "Raça", catalogos?.racas.map(r => ({value:r.id,label:r.nome})) ?? [])}
-        <label className="flex min-w-0 flex-col gap-1.5 text-sm">Critério especial de categoria<SelectCampo aria-label="Critério especial de categoria" value={[CATEGORIA_SEM,CATEGORIA_FORCADA].includes(rascunho.categoriaId) ? rascunho.categoriaId : ""} onValueChange={valorSelecionado => { setRascunho(r => r && ({ ...r, categoriaId: valorSelecionado, multiplos: { ...r.multiplos, categoriaIds: [] } })); }}><option value="">Sem critério especial</option><option value={CATEGORIA_SEM}>Sem categoria</option><option value={CATEGORIA_FORCADA}>Só forçadas</option></SelectCampo></label>
-        <GrupoCamposFiltro titulo="Idade em meses">
-          <CampoFiltro rotulo="Mínima"><input aria-label="Idade mínima (meses)" type="number" min={0} inputMode="numeric" placeholder="Mínima" value={rascunho.idadeMinMeses} onChange={e => editarFiltro("idadeMinMeses", e.target.value)} className="w-full rounded-lg border border-border bg-card px-3" /></CampoFiltro>
-          <CampoFiltro rotulo="Máxima"><input aria-label="Idade máxima (meses)" type="number" min={0} inputMode="numeric" placeholder="Máxima" value={rascunho.idadeMaxMeses} onChange={e => editarFiltro("idadeMaxMeses", e.target.value)} className="w-full rounded-lg border border-border bg-card px-3" /></CampoFiltro>
+        <GrupoCamposFiltro titulo="Idade em meses" emLinha>
+          <input aria-label="Idade mínima (meses)" type="number" min={0} inputMode="numeric" placeholder="Mínima" value={rascunho.idadeMinMeses} onChange={e => editarFiltro("idadeMinMeses", e.target.value)} className="rounded-lg border border-border bg-card px-3" />
+          <input aria-label="Idade máxima (meses)" type="number" min={0} inputMode="numeric" placeholder="Máxima" value={rascunho.idadeMaxMeses} onChange={e => editarFiltro("idadeMaxMeses", e.target.value)} className="rounded-lg border border-border bg-card px-3" />
         </GrupoCamposFiltro>
         {campoMultiplo("aptidoes", "Finalidade", [{value:"LEITE",label:"Leite"},{value:"CORTE",label:"Corte"},{value:"REPRODUCAO",label:"Reprodução"}])}
         {campoMultiplo("papeisReprodutivos", "Papel reprodutivo", [{value:"NENHUM",label:"Nenhum"},{value:"RECEPTORA",label:"Receptora"},{value:"DOADORA",label:"Doadora"}])}
@@ -507,8 +507,10 @@ export function ListaAnimais({ onAbrirAnimal, onNovoAnimal, podeLancar = true, v
             {OPCOES_ORDENACAO.map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
           </SelectCampo>
         </label>
-          <Button secondary onClick={() => navegarPara("/configuracoes/pecuaria/rebanho/categorias")}>Gerenciar categorias</Button>
+        <div className="filtros-rodape-opcoes">
           {!listaCompacta && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rascunho.mostrarColunasAdicionais} onChange={(e) => editarFiltro("mostrarColunasAdicionais", e.target.checked)} /> Mostrar todas as colunas</label>}
+          <Button secondary onClick={() => navegarPara("/configuracoes/pecuaria/rebanho/categorias")}>Gerenciar categorias</Button>
+        </div>
       </div>
     </PainelFiltros>}
     {editando && <FormDadosAnimal animal={editando} onFechar={() => setEditando(null)} onSalvo={async () => { setEditando(null); await recarregar(); }} />}

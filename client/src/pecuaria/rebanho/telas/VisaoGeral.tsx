@@ -135,14 +135,14 @@ export function VisaoGeral({ podeLancar = true }: { podeLancar?: boolean }) {
               <span className="pec-categoria-nome">{c.nome}</span><BarraProporcional valor={c.qtd} total={painel.ativos} cor="var(--primary)" /><strong>{c.qtd}</strong><span className="pec-participacao">{percentualRebanho(c.qtd, painel.ativos)}</span><ChevronRight aria-hidden="true" size={14} />
             </LinhaClicavel>)}</div>
           </div> : <Empty>Nenhum animal ativo.</Empty>}
-          <div className="pec-composicao-contexto">
-            {painel.femeasAtivas > 0 ? <button type="button" className="pec-receptoras-link" aria-label={`Consultar ${painel.receptorasAtivas} ${painel.receptorasAtivas === 1 ? "receptora" : "receptoras"} de ${painel.femeasAtivas} fêmeas ativas`} onClick={() => navegarPara(filtrosAnimais({ situacao: "ATIVO", sexo: "F", papelReprodutivo: "RECEPTORA" }))}><Heart size={16} aria-hidden="true" /><span><strong>Receptoras</strong><span>{painel.receptorasAtivas} de {painel.femeasAtivas} fêmeas ativas</span></span><strong>{painel.receptorasPct.toLocaleString("pt-BR")}%</strong><ChevronRight size={14} aria-hidden="true" /></button> : <p>Sem fêmeas ativas para calcular a proporção de receptoras.</p>}
-          </div>
+          {painel.ativos > 0 && <div className="pec-composicao-contexto">
+            {painel.femeasAtivas > 0 ? <button type="button" className="pec-receptoras-link" aria-label={`Consultar ${painel.receptorasAtivas} ${painel.receptorasAtivas === 1 ? "receptora" : "receptoras"} de ${painel.femeasAtivas} fêmeas ativas`} onClick={() => navegarPara(filtrosAnimais({ situacao: "ATIVO", sexo: "F", papelReprodutivo: "RECEPTORA" }))}><Heart size={16} aria-hidden="true" /><span><strong>Receptoras</strong><span>{painel.receptorasAtivas} de {painel.femeasAtivas} fêmeas ativas</span></span><strong>{painel.receptorasPct.toLocaleString("pt-BR")}%</strong><ChevronRight size={14} aria-hidden="true" /></button> : null}
+          </div>}
         </Panel>
 
       <Panel className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-5">
-          <div><h2 className="font-sans text-xl">Baixas no período</h2><Destaques itens={[{ valor: totalBaixas, rotulo: `${totalBaixas === 1 ? "baixa" : "baixas"} nos últimos ${painel.periodoDias} dias${carregandoBaixas ? " · atualizando…" : ""}` }]} /></div>
+          <div><h2 className="font-sans text-xl">Baixas no período</h2>{totalBaixas > 0 && <Destaques itens={[{ valor: totalBaixas, rotulo: `${totalBaixas === 1 ? "baixa" : "baixas"}${carregandoBaixas ? " · atualizando…" : ""}` }]} />}</div>
           <div role="group" aria-label="Período das baixas" className="inline-flex overflow-hidden rounded-lg border border-border bg-card p-0.5">
             {PERIODOS_BAIXAS.map(({ valor, rotulo }) => <button
               key={valor}
@@ -157,7 +157,7 @@ export function VisaoGeral({ podeLancar = true }: { podeLancar?: boolean }) {
         <div className="pec-baixas-corpo" aria-busy={carregandoBaixas}>
           {totalBaixas > 0 ? <>
             <ul className="pec-baixas-legenda" aria-label="Baixas por tipo">{painel.baixasPorTipo.map((item, indice) => <li key={item.tipo}><LinhaClicavel disabled={carregandoBaixas} ariaLabel={`${rotuloTipoBaixa(item.tipo)}: ${item.qtd} ${item.qtd === 1 ? "baixa" : "baixas"}`} href={hrefTipoBaixa(item.tipo)} className="pec-baixa-tipo"><span aria-hidden="true" className="pec-legenda-ponto" style={{ backgroundColor: dadosBaixas[indice].cor }} /><span>{rotuloTipoBaixa(item.tipo)}</span><BarraProporcional valor={item.qtd} total={totalBaixas} cor={dadosBaixas[indice].cor} /><strong>{item.qtd}</strong><span className="pec-participacao">{percentualRebanho(item.qtd, totalBaixas)}</span><ChevronRight aria-hidden="true" size={14} /></LinhaClicavel></li>)}</ul>
-            {motivosDetalhados.length > 0 && <section className="pec-baixas-motivos-secao" aria-labelledby="motivos-baixas-titulo"><h3 id="motivos-baixas-titulo">Motivos dos descartes</h3><ul className="pec-baixas-motivos">{motivosDetalhados.map(item => <li key={item.classe}><span>{item.classe === "SEM_MOTIVO" ? "Sem motivo informado" : rotuloClasseMotivo(item.classe)}</span><strong>{item.qtd}</strong></li>)}</ul>{pctVoluntario !== null && <p className="pec-baixas-classificacao"><strong>{pctVoluntario}% de descarte voluntário</strong><span>{voluntario} de {totalDescarteClassificado} descartes classificados; exclui mortes e baixas sem classificação.</span></p>}</section>}
+            {motivosDetalhados.length > 0 && <section className="pec-baixas-motivos-secao" aria-labelledby="motivos-baixas-titulo"><h3 id="motivos-baixas-titulo">Motivos dos descartes</h3><ul className="pec-baixas-motivos">{motivosDetalhados.map(item => <li key={item.classe}><span>{item.classe === "SEM_MOTIVO" ? "Sem motivo informado" : rotuloClasseMotivo(item.classe)}</span><strong>{item.qtd}</strong></li>)}</ul>{pctVoluntario !== null && <p className="pec-baixas-classificacao"><strong>{pctVoluntario}% de descarte voluntário</strong><span>{voluntario} de {totalDescarteClassificado} descartes classificados</span></p>}</section>}
             <div className="pec-baixas-rodape"><button type="button" disabled={carregandoBaixas} className="pec-consulta-ativos" onClick={() => navegarPara(filtrosAnimais({ situacao: "BAIXADO", baixaDe: emDias(-painel.periodoDias) }))}>Ver animais baixados <ChevronRight aria-hidden="true" size={14} /></button></div>
           </> : <Empty>Nenhuma baixa no período.</Empty>}
         </div>

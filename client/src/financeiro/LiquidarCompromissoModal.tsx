@@ -8,7 +8,7 @@ import { ArrowDownLeft, ArrowUpRight, Info, LoaderCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { DialogFinanceiro as Modal } from "./DialogFinanceiro";
+import { DialogFinanceiro } from "./DialogFinanceiro";
 import { useRef, useState } from "react";
 import { NotaFiscalAnexo } from "./NotaFiscalAnexo";
 import { anexarDocumentoOperacao, liquidarCompromisso, type Compromisso, type Conta, type CoberturaModosFinanceiros } from "./novo-api";
@@ -92,11 +92,10 @@ export function LiquidarCompromissoModal({ compromisso, contas, cobertura = {}, 
     }
   };
 
-  return <Modal icon={compromisso.tipo === "PAGAR" ? ArrowUpRight : ArrowDownLeft} tom={compromisso.tipo === "PAGAR" ? "saida" : "entrada"} titulo={`Registrar ${compromisso.tipo === "PAGAR" ? "pagamento" : "recebimento"}`} eyebrow="" onClose={fechar} rodape={<div className="flex flex-wrap items-center justify-end gap-2">{modo === "CONTAS" && <p className="mr-auto w-full text-xs text-ink-3">Ao confirmar: {compromisso.tipo === "PAGAR" ? "saída" : "entrada"} de {brl(valor)} na conta {contasDoSitio.find(c => c.id === contaId)?.nome ?? "a selecionar"}.</p>}
-        <Button variant="outline" disabled={processando} onClick={fechar}>Cancelar</Button>
+  return <DialogFinanceiro icon={compromisso.tipo === "PAGAR" ? ArrowUpRight : ArrowDownLeft} tom={compromisso.tipo === "PAGAR" ? "saida" : "entrada"} titulo={`Registrar ${compromisso.tipo === "PAGAR" ? "pagamento" : "recebimento"}`} onClose={fechar} rodape={<div className="flex flex-wrap items-center justify-end gap-2">{modo === "CONTAS" && <p className="mr-auto w-full text-xs text-ink-3">Ao confirmar: {compromisso.tipo === "PAGAR" ? "saída" : "entrada"} de {brl(valor)} na conta {contasDoSitio.find(c => c.id === contaId)?.nome ?? "a selecionar"}.</p>}
         <Button disabled={!valido || processando} aria-busy={processando || undefined} onClick={() => { void confirmar(); }}>{processando && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}{processando ? (enviandoNota ? "Enviando nota…" : "Registrando…") : gastos ? compromisso.tipo === "PAGAR" ? "Confirmar pagamento" : "Confirmar recebimento" : "Confirmar liquidação"}</Button>
       </div>}>
-    <div className="p-5">
+    <div>
       <ErrorBox erro={erro ?? erroConfiguracao} />
       {!modo && !erroConfiguracao && <p role="status">Carregando modo de operação…</p>}
       <div className="fin-compromisso-resumo rounded-lg bg-muted p-4">
@@ -123,8 +122,8 @@ export function LiquidarCompromissoModal({ compromisso, contas, cobertura = {}, 
       </div>
       {compromisso.tipo === "PAGAR" && <NotaFiscalAnexo arquivo={nota} salvo={notaSalva} disabled={processando} onArquivo={setNota} />}
       {revisaoModo !== revisaoInicial && <p role="status" className="mt-3 text-sm text-ink-3">O modo financeiro mudou. Revise os dados antes de confirmar.</p>}
-      <div className="mt-4 flex items-start gap-3 rounded-lg border border-[var(--fin-pendente)]/25 bg-[var(--fin-warning-bg)] p-4 text-xs leading-5 text-[var(--fin-pendente)]"><Info aria-hidden="true" size={18} strokeWidth={1.8} className="mt-0.5 shrink-0" /><p>{gastos ? "O compromisso ficará parcial ou liquidado. O registro poderá ser estornado e permanecerá no histórico." : modo === "CONTAS" ? "Ao confirmar, o saldo da conta será alterado e o compromisso ficará parcial ou liquidado. O registro poderá ser revertido posteriormente com histórico." : "Aguarde a consulta do modo financeiro do sítio."}</p></div>
+      {!gastos && modo !== "CONTAS" && <div className="mt-4 flex items-start gap-3 rounded-lg border border-[var(--fin-pendente)]/25 bg-[var(--fin-warning-bg)] p-4 text-xs leading-5 text-[var(--fin-pendente)]"><Info aria-hidden="true" size={18} strokeWidth={1.8} className="mt-0.5 shrink-0" /><p>Aguarde a consulta do modo financeiro do sítio.</p></div>}
 
     </div>
-  </Modal>;
+  </DialogFinanceiro>;
 }

@@ -1,3 +1,4 @@
+import { Baby, Milk, Scale } from "lucide-react";
 import { formatarLancamento } from "./data-lancamento";
 import { VacaIcon } from "@/components/icons/VacaIcon";
 import { BezerroIcon } from "@/components/icons/BezerroIcon";
@@ -192,7 +193,7 @@ function CadastroEscore({ parto, propriedadeId, onFechar, onSalvo, sobreDetalhe 
     catch (e) { setErro(e instanceof Error ? e.message : "Não foi possível registrar o escore."); }
     finally { enviando.current = false; setSalvando(false); }
   }
-  return <PainelCadastro aberto compacto camada={sobreDetalhe ? "sobreDetalhe" : "padrao"} titulo="Registrar escore de condição corporal (ECC)" onFechar={onFechar} bloqueado={salvando} alteracoesExternas={!!valor || !!data} rodape={<><Button variant="outline" onClick={onFechar} disabled={salvando}>Cancelar</Button><Button type="submit" form="cadastro-ecc-parto" disabled={salvando}>Registrar escore</Button></>}>
+  return <PainelCadastro icon={Scale} aberto compacto camada={sobreDetalhe ? "sobreDetalhe" : "padrao"} titulo="Registrar escore de condição corporal (ECC)" onFechar={onFechar} bloqueado={salvando} alteracoesExternas={!!valor || !!data} rodape={<><Button type="submit" form="cadastro-ecc-parto" disabled={salvando}>Registrar escore</Button></>}>
     <form id="cadastro-ecc-parto" onSubmit={salvar} className="grid gap-4"><ErrorBox erro={erro}/><dl className="grid grid-cols-2 gap-3"><div><dt>Matriz</dt><dd>{parto.matriz.brinco}{parto.matriz.nome ? ` · ${parto.matriz.nome}` : ""}</dd></div><div><dt>Data do parto</dt><dd>{formatBRDateISO(parto.data)}</dd></div></dl><label className="grid gap-1 text-sm">Data real da avaliação<DatePicker value={data} onChange={setData}/></label><label className="grid gap-1 text-sm">Valor do escore<Input inputMode="decimal" className={classeInput} value={valor} onChange={e => setValor(e.target.value)}/></label></form>
   </PainelCadastro>;
 }
@@ -533,9 +534,9 @@ export function DetalheParto({
       {podeEditar && acao === "corrigir" && <CorrigirFato sobreDetalhe={emModal} animal={animalDoAjuste} contexto={contextoDoAjuste} complementoInicial={complemento} tipo="parto" id={p.id} animalId={p.matriz.id} propriedadeId={propriedadeId} tipoPartoInicial={p.tipo ?? undefined} onFechar={() => setAcao(null)} onSalvo={atualizar}/>}
       {podeEditar && acao === "anular" && <AnularFato sobreDetalhe={emModal} animal={animalDoAjuste} contexto={contextoDoAjuste}
         resumo={[["Desfecho", texto(p.desfecho ?? p.tipo)], ["Responsável", p.responsavel ?? "Não informado"]]} tipo="partos" id={p.id} propriedadeId={propriedadeId} onFechar={() => setAcao(null)} onSalvo={atualizar}/>}
-      {criaAberta && <DialogFinanceiro titulo={`Cria ${criaAberta.ordem}`} elevado={emModal} className={emModal ? "z-[1220]" : undefined} onClose={()=>setCriaAberta(null)}><div className="p-5"><p>{criaAberta.viva ? "Viva · identificação provisória" : "Sem vida · sem cadastro de animal ativo"}</p><p className="mt-2">Sexo: {texto(criaAberta.sexo)}</p><p className="mt-2">Peso informado: {texto(registro(criaAberta.filiacaoSnapshot).pesoKg)}</p></div></DialogFinanceiro>}
-      {podeEditar && criaSelecionada && <DialogFinanceiro titulo={`Colostro · cria ${criaSelecionada.ordem}`} elevado={emModal} className={emModal ? "z-[1220]" : undefined} onClose={() => setCriaColostro(null)}>
-        <div className="p-5"><ColostroCria key={criaSelecionada.id} criaId={criaSelecionada.id} propriedadeId={propriedadeId} dataParto={p.data} podeLancar={podeLancar} onMudou={atualizar}/></div>
+      {criaAberta && <DialogFinanceiro icon={Baby} titulo={`Cria ${criaAberta.ordem}`} elevado={emModal} className={emModal ? "z-[1220]" : undefined} onClose={()=>setCriaAberta(null)}><div><p>{criaAberta.viva ? "Viva · identificação provisória" : "Sem vida · sem cadastro de animal ativo"}</p><p className="mt-2">Sexo: {texto(criaAberta.sexo)}</p><p className="mt-2">Peso informado: {texto(registro(criaAberta.filiacaoSnapshot).pesoKg)}</p></div></DialogFinanceiro>}
+      {podeEditar && criaSelecionada && <DialogFinanceiro icon={Milk} titulo={`Colostro · cria ${criaSelecionada.ordem}`} elevado={emModal} className={emModal ? "z-[1220]" : undefined} onClose={() => setCriaColostro(null)}>
+        <div><ColostroCria key={criaSelecionada.id} criaId={criaSelecionada.id} propriedadeId={propriedadeId} dataParto={p.data} podeLancar={podeLancar} onMudou={atualizar}/></div>
       </DialogFinanceiro>}
   </>;
   const autoria = <>

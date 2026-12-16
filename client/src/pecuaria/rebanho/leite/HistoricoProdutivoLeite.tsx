@@ -33,7 +33,7 @@ function ContextoCarencia({ contexto, animalId }: { contexto: ContextoCarenciaLe
       : prazo.estado === "NAO_INFORMADO" ? "Carência não informada — confira os registros sanitários."
       : prazo.estado === "NENHUMA" ? "Sem aplicações válidas registradas até a data de referência."
       : prazo.estado === "NAO_APLICAVEL" ? "Não se aplica, conforme registro sanitário."
-      : prazo.estado === "CONHECIDO" ? prazo.prazoZero ? "Prazo zero confirmado no registro sanitário."
+      : prazo.estado === "CONHECIDO" ? prazo.prazoZero ? "Sem carência"
       : `Prazo registrado até ${dataHoraSanitaria(prazo.ate)}${prazo.precisaoAproximada ? " (data aproximada)" : ""}.` : "Carência não informada.";
   }
   return <section id="carencia-producao-leite" aria-label="Carência do leite" className="producao-carencia-faixa">
@@ -42,7 +42,7 @@ function ContextoCarencia({ contexto, animalId }: { contexto: ContextoCarenciaLe
     <Button variant="outline" onClick={() => navegarPara(`/pecuaria/rebanho/animais/${animalId}#sanidade`)}>Conferir Sanidade</Button>
   </section>;
 }
-export function HistoricoProdutivoLeite({ animalId, propriedadeId, recarregarToken = 0, lactacao }: {
+export function HistoricoProdutivoLeite({ animalId, propriedadeId, recarregarToken = 0, lactacao, aoMudarPeriodo }: { aoMudarPeriodo?: (periodo: { inicio: string; fim: string }) => void;
   animalId: string; propriedadeId: number | null; recarregarToken?: number;
   lactacao?: Omit<LactacaoIndividualProps, "animalId" | "recarregarToken" | "compor">;
 }) {
@@ -61,7 +61,7 @@ export function HistoricoProdutivoLeite({ animalId, propriedadeId, recarregarTok
   const pontos = resumo.pontos;
   const paginaAtual = Math.min(pagina, Math.max(1, Math.ceil(registros.length / porPagina)));
   const paginaItens = registros.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina);
-  const periodoPicker = <PeriodoProducao periodo={periodo} onChange={p => { setPeriodo(p); setPagina(1); }} rotulo="Período da produção"/>;
+  const periodoPicker = <PeriodoProducao periodo={periodo} onChange={p => { setPeriodo(p); aoMudarPeriodo?.(p); setPagina(1); }} rotulo="Período da produção"/>;
   const conteudo = <>
     <h3 className="producao-subtitulo">Aferições</h3>
     {propriedadeId == null ? <p>Selecione o sítio autorizado para consultar a produção individual.</p> : <>

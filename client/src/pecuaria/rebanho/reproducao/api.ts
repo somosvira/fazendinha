@@ -201,7 +201,13 @@ export type FatoReprodutivo = CamposParto & {
     } | null;
   }>;
 };
+export type ReversaoHistorica = {
+  gestacaoId: string; avaliacaoId: string; novaAvaliacaoId: string | null;
+  situacaoDepois: string; motivo: string; justificativa: string;
+  data: string; criadoEm: string; criadoPorId: number | null;
+};
 export type PainelReprodutivo = {
+  reversoes?: ReversaoHistorica[];
   marcos?:import("./CirculoMarcosReprodutivos").CirculoMarcosReprodutivosProps|null;
   animais: AnimalReprodutivo[];
   tentativas: FatoReprodutivo[];
@@ -269,6 +275,7 @@ export type TentativaInput = FatoBase & {
   motivoDocumentacaoExcepcional?: string;
 };
 export type AvaliacaoInput = FatoBase & CamposAvaliacaoContextual & {
+  situacaoInicial?: true;
   revisaoPrevisao?: string;
   responsavel?: string | null;
   responsavelUsuarioId?: number;
@@ -369,3 +376,32 @@ export const registrarAvaliacao = (input: AvaliacaoInput) =>
   reqV4<FatoReprodutivo>("/reproducao/avaliacoes", input);
 export const registrarParto = (input: PartoInput) =>
   reqV4<FatoReprodutivo>("/reproducao/partos", input);
+
+export type DestinoReversao = "VAZIA" | "RESTAURAR";
+export type EntradaReversao = {
+  propriedadeId: number;
+  destino: DestinoReversao;
+  dataAvaliacao?: string;
+};
+export type ImpactoReversao = {
+  gestacaoId: string;
+  animalId: string;
+  avaliacaoId: string | null;
+  situacaoAnterior: string;
+  situacaoDepois: string;
+  impedimentos: string[];
+  avaliacaoBloqueioId: string | null;
+  efeitos: string[];
+  alteracoes: { registro: string; antes: string; depois: string }[];
+  fingerprint: string;
+};
+export type ConfirmacaoReversao = EntradaReversao & {
+  chave: string;
+  fingerprint: string;
+  motivo: string;
+  justificativa: string;
+};
+export const preverReversao = (id: string, entrada: EntradaReversao, signal?: AbortSignal) =>
+  reqV4<ImpactoReversao>(`/reproducao/gestacoes/${id}/reversao/previa`, entrada, "POST", entrada.propriedadeId, signal);
+export const reverterGestacao = (id: string, entrada: ConfirmacaoReversao) =>
+  reqV4<ImpactoReversao>(`/reproducao/gestacoes/${id}/reversao`, entrada, "POST", entrada.propriedadeId);

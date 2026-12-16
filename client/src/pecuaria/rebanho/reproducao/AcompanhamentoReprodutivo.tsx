@@ -247,7 +247,7 @@ export function AcompanhamentoReprodutivo({
         {!carregando && !erro && dados && (
           <>
             {propriedadeId != null && <LembretesAutomaticos propriedadeId={propriedadeId} data={diaAgenda || hoje()} />}
-            <div className="repro-consulta-titulo"><div><h2>Próximas atividades  <span>{retornos.length} acompanhamentos</span></h2></div></div>
+            <div className="repro-consulta-titulo"><div><h2>Próximas atividades</h2></div></div>
             {/* Calendário do mês ao lado da lista: escolher um dia filtra a tabela (a #421 mantém calendários). */}
             <div className="repro-agenda-grade"><section aria-label="Lista de próximas atividades" className="min-w-0 max-sm:-mx-3">
             {diaAgenda && <div className="mb-4 flex flex-wrap items-center gap-3"><strong>{dataBR(diaAgenda)}</strong><Button variant="outline" onClick={() => { setDiaAgenda(""); setPagina(1); }}>Ver todos os dias</Button></div>}
@@ -311,11 +311,10 @@ export function AcompanhamentoReprodutivo({
             />}
             {!retornos.length && (
               <Empty>
-                Nenhum retorno ou previsão com os critérios atuais. Ajuste o
-                período ou consulte a seleção livre de uma visita.
+                Nenhuma atividade encontrada.
               </Empty>
             )}
-            <Paginacao
+            {totalLista > 0 && <Paginacao
               paginaAtual={atual}
               totalPaginas={totalPaginas}
               totalItens={totalLista}
@@ -323,7 +322,7 @@ export function AcompanhamentoReprodutivo({
               onPaginaChange={setPagina}
               rotulo="acompanhamentos"
               idSelect="pagina-agenda-reprodutiva"
-            />
+            />}
             </section><CalendarioAgenda itens={retornosPeriodo} dataSelecionada={diaAgenda} onSelecionarData={d => { setDiaAgenda(d); setPagina(1); }} dataDe={referenciaRetorno} chaveDe={r => `${r.animalId}:${r.origem}:${r.demandaId ?? r.origemId ?? r.data}`} render={r => <div><strong>{origens[r.origem] ?? "Acompanhamento"}</strong><p>{animais.find(a => a.animalId === r.animalId)?.brinco ?? "Animal não identificado"}</p><LinkReproducao botao href={destino(r)} sitio={propriedadeId}>Abrir origem</LinkReproducao></div>}/></div>
           </>
         )}

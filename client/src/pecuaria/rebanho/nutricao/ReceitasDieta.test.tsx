@@ -63,7 +63,7 @@ describe("gestão compartilhada de receitas", () => {
   it("cancelar preserva a lista e publicar só atua no rascunho", async () => {
     render(<ReceitasDieta podeLancar />);
     fireEvent.click(await screen.findByRole("button", { name: "Nova versão" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     expect(screen.queryByLabelText("Nome da dieta")).toBeNull();
     expect(screen.getByText("Publicada")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Publicar" }));
@@ -82,7 +82,7 @@ describe("gestão compartilhada de receitas", () => {
     fireEvent.change(screen.getByLabelText("Buscar receita"), { target: { value: "lactação" } });
     expect(new URLSearchParams(window.location.search).get("buscaReceita")).toBe("lactação");
     fireEvent.click(screen.getByRole("button", { name: "Nova versão" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     expect(screen.getByLabelText("Buscar receita")).toHaveProperty("value", "lactação");
   });
   it("mantém a edição em modal central e pede confirmação antes de descartar", async () => {
@@ -90,14 +90,14 @@ describe("gestão compartilhada de receitas", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Editar rascunho" }));
     expect(screen.getByRole("dialog", { name: "Editar rascunho de dieta" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Nome da dieta"), { target: { value: "Rascunho preservado" } });
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     expect(screen.getByRole("dialog", { name: "Descartar alterações?" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Continuar editando" }));
     expect(screen.getByLabelText("Nome da dieta")).toHaveProperty("value", "Rascunho preservado");
     expect(new URLSearchParams(window.location.search).get("formReceita")).toBe("editar");
     expect(api.editarDieta).not.toHaveBeenCalled();
   });
-  it.each(["Cancelar", "Fechar", "Escape"])("protege ingrediente removido ao sair por %s", async (saida) => {
+  it.each(["Fechar", "Escape"])("protege ingrediente removido ao sair por %s", async (saida) => {
     const receita = dieta("rascunho", null);
     receita.itens.push({ ...receita.itens[0], produtoId: "soja", produto: { nome: "Soja" } });
     vi.mocked(api.listarDietas).mockResolvedValue([receita]);

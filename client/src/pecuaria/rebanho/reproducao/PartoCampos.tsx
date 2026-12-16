@@ -8,7 +8,7 @@ import { Input } from "../../../components/ui/input";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
 import { dataHoraISO } from "./CampoDataIatf";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, Milk, Plus, Stethoscope, X } from "lucide-react";
+import { ChevronDown, Plus, Stethoscope, X } from "lucide-react";
 import { ErrorBox } from "../../../financeiro/financeiro-ui";
 import { classeInput } from "../../../financeiro/PainelCadastro";
 import { reqV4, type CriaInput, type PartoInput } from "./api";
@@ -428,8 +428,8 @@ export function PartoCampos({ valor, onChange, crias, setCrias, onEditarCrias, l
         </section>}
         {valor.desfecho === "ABORTO" && <label className="grid gap-1 text-sm">
           <span>Explicação do aborto <span aria-hidden="true">*</span></span>
-          <textarea ref={explicacaoRef} aria-describedby="explicacao-aborto-ajuda" className={classeInput} required minLength={5} maxLength={1000} value={valor.observacao} onChange={e => mudar("observacao", e.target.value)} />
-          <span id="explicacao-aborto-ajuda">Descreva a observação e o contexto. A causa clínica pode ser desconhecida.</span>
+          <textarea ref={explicacaoRef} className={classeInput} required minLength={5} maxLength={1000} value={valor.observacao} onChange={e => mudar("observacao", e.target.value)} />
+          
         </label>}
         {!emEtapas && nascimento && observacoes}
         {!emEtapas && lactacaoCampo}
@@ -446,10 +446,6 @@ export function PartoCampos({ valor, onChange, crias, setCrias, onEditarCrias, l
         <PostParto modeloRegistro inducao={emEtapas ? induzido : undefined} valor={valor} onChange={onChange} animalId={animalId} propriedadeId={propriedadeId} escoreRef={escoreRef}
           erroEscore={revelarEscore > 0 && valor.escoreAtivo && !escoreNumericoValido(valor.escoreValor)} />
         {emEtapas && <>
-          {nascimento && crias.some(c => c.viva) && <details className="parto-cuidado">
-            <summary><Milk aria-hidden="true" /><strong>Colostro retirado</strong><ChevronDown className="ml-auto" aria-hidden="true" /></summary>
-            <div><p className="text-sm text-ink-3">Após salvar o parto, use o detalhe para registrar a retirada, o volume e a leitura Brix.</p></div>
-          </details>}
           {lactacaoCampo}
           {nascimento && observacoes}
         </>}

@@ -177,7 +177,7 @@ export function EditorRegrasAcompanhamentoModelo({
             {r.resolucao === "DIAGNOSTICO_CONCLUSIVO"
               ? "diagnóstico conclusivo"
               : "reconfirmação conclusiva"}
-            . Unidade: dias.
+            
           </p>
           <Button
             type="button"

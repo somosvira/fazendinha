@@ -1,9 +1,9 @@
 import { useId, useState, type CSSProperties } from "react";
 import { ArrowRight, CalendarDays, ChevronDown, ChevronRight, ClipboardCheck, HeartPulse, Info, Syringe } from "lucide-react";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import { BezerroIcon } from "@/components/icons/BezerroIcon";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { formatBRDateISO } from "@/lib/hoje";
 import { diferencaDiasParto, situacaoPrevisaoParto } from "./previsao-parto-api";
 import "./fase-atual.css";
@@ -36,13 +36,7 @@ type Props = {
 
 function Ajuda({ fase, situacao, onFase }: Props) {
   const [aberto, abrir] = useState(false);
-  return <Dialog open={aberto} onOpenChange={abrir}>
-    <DialogTrigger asChild>
-      <Button type="button" variant="outline" size="icon" className="ajuda" aria-label="Entenda as fases"><Info /></Button>
-    </DialogTrigger>
-    <DialogContent aria-describedby={undefined}>
-      <DialogHeader><DialogTitle>Como ler o círculo</DialogTitle></DialogHeader>
-      <dl className="grid grid-cols-2 gap-3 rounded-lg bg-muted p-3 text-sm">
+  return <ModalTerrano aberto={aberto} titulo="Como ler o círculo" icone={Info} onFechar={() => abrir(false)} onAbrir={() => abrir(true)} gatilho={<Button type="button" variant="outline" size="icon" className="ajuda" aria-label="Entenda as fases"><Info /></Button>}><dl className="grid grid-cols-2 gap-3 rounded-lg bg-muted p-3 text-sm">
         <div><dt>Situação no centro</dt><dd className="font-bold">{situacao}</dd></div>
         <div><dt>Fase em verde</dt><dd className="font-bold">{fase === null ? "Não definida" : fases[fase].titulo}</dd></div>
       </dl>
@@ -68,9 +62,7 @@ function Ajuda({ fase, situacao, onFase }: Props) {
           <p><b>Aptidão.</b> Indica se a matriz está apta para uma tentativa. A avaliação pode estar pendente.</p>
           <p><b>Em protocolo.</b> A matriz participa de um manejo programado. Acompanhe as etapas em Protocolos.</p>
         </CollapsibleContent>
-      </Collapsible>
-    </DialogContent>
-  </Dialog>;
+      </Collapsible></ModalTerrano>;
 }
 
 // O mesmo recorte define o desenho e a área clicável de cada botão.

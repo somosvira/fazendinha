@@ -212,15 +212,6 @@
 .protocolo-operacao-compacta .protocolo-tabela-dados td[data-label="Ações"] > div { flex-wrap:nowrap; }
 .protocolo-operacao-compacta .protocolo-tabela-dados td[data-label="Ações"] { width:1%; white-space:nowrap; }
 
-/* Abas da ficha de referência, restritas à programação. */
-/* Abas compartilhadas. A variante de botões e filtros não recebe esta classe. */
-/* Abas sublinhadas, como a ficha aprovada. */
-:root .app-main .repro-programacao-detalhe [role="tablist"].abas-pasta { display:flex; flex-wrap:wrap; width:100%; gap:4px; padding:0; margin:0; border:0; border-bottom:1px solid var(--border); border-radius:0; background:transparent; box-shadow:none; }
-:root .app-main .repro-programacao-detalhe [role="tablist"].abas-pasta > [role="tab"][aria-selected] { display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:10px 16px; margin:0 0 -1px; border:0; border-bottom:2px solid transparent; border-radius:0; background:transparent; color:var(--muted-foreground); font-size:14px; font-weight:500; box-shadow:none; }
-:root .app-main .repro-programacao-detalhe [role="tablist"].abas-pasta > [role="tab"][aria-selected]::after { display:none; }
-:root .app-main .repro-programacao-detalhe [role="tablist"].abas-pasta > [role="tab"][aria-selected="true"] { color:var(--primary); border-bottom-color:var(--primary); font-weight:700; }
-:root .app-main .repro-programacao-detalhe [role="tablist"].abas-pasta > [role="tab"][aria-selected]:hover { color:var(--primary); }
-:root .app-main .repro-programacao-detalhe [role="tablist"].abas-pasta > [role="tab"][aria-selected]:focus-visible { outline:2px solid var(--ring); outline-offset:-3px; }
 
 /* Mesma escala tipográfica medida na ficha animal. */
 :root .app-main .repro-programacao-detalhe .protocolo-tabela table:not(.fin-tabela) > thead > tr > th {

@@ -125,11 +125,8 @@ export function ConfiguracoesOrdenha({
         criterio !== (configuracao.criterioColostro?.tipo ?? "") ||
         (criterio === "JANELA_DIAS" && diasColostro !== (configuracao.criterioColostro?.tipo === "JANELA_DIAS" ? configuracao.criterioColostro.dias : 3))
       }
-      rodape={(fechar) => (
+      rodape={(
         <>
-          <Button variant="outline" disabled={salvando} onClick={fechar}>
-            Cancelar
-          </Button>
           <Button type="submit" form={formId} disabled={salvando || !vigencia}>
             {salvando ? "Salvando…" : "Salvar configuração"}
           </Button>
@@ -183,7 +180,7 @@ export function ConfiguracoesOrdenha({
               <option value="JANELA_DIAS">Janela pós-parto em dias</option>
             </SelectCampo>
           </label>
-          {criterio === "JANELA_DIAS" && <><label>Dias da janela<Input className={classeInput} type="number" min="1" step="1" value={diasColostro} onChange={e => setDiasColostro(Number(e.target.value))} /></label><p>Inclui o dia do parto (D0). Uma janela de {diasColostro || "N"} dias abrange D0 até D{Math.max(0, diasColostro - 1)}.</p></>}
+          {criterio === "JANELA_DIAS" && <><label>Dias da janela<Input className={classeInput} type="number" min="1" step="1" value={diasColostro} onChange={e => setDiasColostro(Number(e.target.value))} /></label><p>Conta o dia do parto.</p></>}
           
           
         </fieldset>

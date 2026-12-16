@@ -112,6 +112,30 @@ beforeEach(() => {
   );
 });
 describe("produtor reprodutivo canônico", () => {
+  it.each([true, false])("não recria alerta da reconfirmação após reverter o DG, previsão pendente %s", async previsaoPendente => {
+    m.participacoes.mockResolvedValue([participacao([tarefa({
+      previsaoPendente,
+      etapa: { tipo: "AVALIACAO", configuracao: {
+        referenciaPrazoReconfirmacao: true, planoAvaliacao: { tipo: "RECONFIRMACAO" },
+      } },
+    })])]);
+    m.demandas.mockResolvedValue([{
+      id: "d", animalId: "a", propriedadeOrigemId: 1, tarefaId: null,
+      finalidade: "RECONFIRMACAO", estado: "ENCERRADA", motivoEncerramento: "ORIGEM_ANULADA",
+      dataReferencia: new Date("2026-10-05"), previstaPara: new Date("2026-11-05"), regraSnapshot: {},
+    }]);
+    const anterior = {
+      id: "n", chave: "TAREFA:t", tarefaId: "t", demandaId: "d", alertaId: "alerta",
+      tipo: "RECONFIRMACAO_VENCIDA", situacao: "ATRASADO", revisao: 1,
+    };
+    m.necessidades.mockResolvedValue([anterior]);
+    m.atualizar.mockImplementation(async ({ data }) => ({ ...anterior, ...data }));
+    m.alerta.mockResolvedValue({ ciclo: "ABERTO", revisao: 1 });
+    await reavaliarAtencaoAnimal("a", 1, 7);
+    expect(m.publicar).toHaveBeenCalledTimes(1);
+    expect(m.publicar.mock.calls[0][1]).toMatchObject({ comando: "ENCERRAR", chaveOcorrencia: "TAREFA:t" });
+    expect(m.criar).not.toHaveBeenCalled();
+  });
   it("tarefa e acompanhamento do mesmo cuidado publicam uma necessidade", async () => {
     m.participacoes.mockResolvedValue([participacao([tarefa()])]);
     m.demandas.mockResolvedValue([

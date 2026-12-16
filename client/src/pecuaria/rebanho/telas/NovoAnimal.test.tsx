@@ -111,14 +111,14 @@ describe("NovoAnimal", () => {
     expect(screen.getByText("64/64 sem informação")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Pai.*Selecionar pai/ }));
     const seletor = screen.getByRole("dialog", { name: "Selecionar pai" });
-    fireEvent.click(within(seletor).getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(within(seletor).getByRole("button", { name: "Fechar" }));
     expect(screen.getByText("64/64 sem informação")).toBeTruthy();
   });
 
   it("não apresenta um resumo válido quando há linha incompleta", async () => {
     await montar();
     fireEvent.click(screen.getByRole("button", { name: "Editar composição" }));
-    fireEvent.click(screen.getByRole("button", { name: "+ Adicionar raça" }));
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar raça" }));
     expect(screen.getByText(/Complete ou corrija as linhas/)).toBeTruthy();
     expect(screen.queryByText("64/64 sem informação")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Salvar animal" }));
@@ -187,7 +187,7 @@ describe("NovoAnimal", () => {
     vi.mocked(preverComposicaoAnimal).mockRejectedValueOnce(new Error("rede indisponível")).mockResolvedValueOnce({ itens: [{ racaId: "raca-1", sigla: "NE", fracao64: 32 }], rotulo: "1/2 NE" });
     await montar();
     fireEvent.click(screen.getByRole("button", { name: "Editar composição" }));
-    fireEvent.click(screen.getByRole("button", { name: "+ Adicionar raça" }));
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar raça" }));
     await alterarControle(screen.getByLabelText("Raça"), { target: { value: "raca-1" } });
     fireEvent.change(screen.getByLabelText("Fração (/64)"), { target: { value: "16" } });
     fireEvent.click(screen.getByRole("button", { name: /Pai.*Selecionar pai/ }));
@@ -205,7 +205,7 @@ describe("NovoAnimal", () => {
     vi.mocked(preverComposicaoAnimal).mockResolvedValue({ itens: [{ racaId: "raca-1", sigla: "NE", fracao64: 32 }], rotulo: "1/2 NE" });
     await montar();
     fireEvent.click(screen.getByRole("button", { name: "Editar composição" }));
-    fireEvent.click(screen.getByRole("button", { name: "+ Adicionar raça" }));
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar raça" }));
     await alterarControle(screen.getByLabelText("Raça"), { target: { value: "raca-1" } });
     fireEvent.change(screen.getByLabelText("Fração (/64)"), { target: { value: "48" } });
     fireEvent.click(screen.getByRole("button", { name: /Pai.*Selecionar pai/ }));
@@ -413,7 +413,7 @@ it("vincula gêmeos ao mesmo parto e só grava o histórico com o cadastro", asy
   fireEvent.click(screen.getByRole("button", { name: "Rever vínculo" }));
   const rever = screen.getByRole("dialog", { name: "Rever parto anterior" });
   expect(within(rever).getAllByRole("switch", { name: /mãe genética/ })[0]).toHaveProperty("checked", true);
-  fireEvent.click(within(rever).getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(within(rever).getByRole("button", { name: "Fechar" }));
 
   fireEvent.click(screen.getByRole("button", { name: "Salvar animal" }));
   await waitFor(() => expect(guarda).toHaveBeenCalledWith(expect.objectContaining({

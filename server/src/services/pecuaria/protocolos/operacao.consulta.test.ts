@@ -162,12 +162,26 @@ describe("origens dos fatos na ficha",()=>{
 it("filtra situação e ordena grupos no banco antes de paginar, preservando o escopo", async () => {
   banco.tx.programacaoProtocolo.count.mockResolvedValue(21);
   banco.tx.programacaoProtocolo.findMany.mockResolvedValue([]);
+  banco.tx.$queryRaw.mockReset().mockResolvedValueOnce([{id:"concluida"}]);
   await listarProgramacoesOperacao(7, listaOperacaoSchema.parse({ tipo: "REPRODUTIVO", status: "ABERTA", ordem: "NOME", pagina: 2, busca: "Primavera" }));
   const consulta=banco.tx.programacaoProtocolo.findMany.mock.calls[0][0];
-  expect(consulta).toMatchObject({where:{status:"ABERTA",protocolo:{tipo:"REPRODUTIVO"},OR:[{nome:{contains:"Primavera",mode:"insensitive"}},{protocolo:{nome:{contains:"Primavera",mode:"insensitive"}}}]},skip:10,take:10,orderBy:[{nome:"asc"},{id:"asc"}]});
+  expect(consulta).toMatchObject({where:{protocolo:{tipo:"REPRODUTIVO"},OR:[{nome:{contains:"Primavera",mode:"insensitive"}},{protocolo:{nome:{contains:"Primavera",mode:"insensitive"}}}]},skip:10,take:10,orderBy:[{nome:"asc"},{id:"asc"}]});
   expect(consulta.where).toEqual(banco.tx.programacaoProtocolo.count.mock.calls[0][0].where);
   expect(JSON.stringify(consulta.where.AND)).toContain('"propriedadeId":7');
+  expect(consulta.where.AND).toContainEqual({status:"ABERTA",id:{notIn:["concluida"]}});
   expect(()=>listaOperacaoSchema.parse({status:"INEXISTENTE"})).toThrow();
+});
+it("histórico reúne encerradas e concluídas; sanidade usa só o status registrado", async () => {
+  banco.tx.programacaoProtocolo.count.mockResolvedValue(0);
+  banco.tx.programacaoProtocolo.findMany.mockResolvedValue([]);
+  banco.tx.$queryRaw.mockReset().mockResolvedValueOnce([{id:"concluida"}]);
+  await listarProgramacoesOperacao(7, listaOperacaoSchema.parse({ tipo: "REPRODUTIVO", status: "ENCERRADA", busca: "Primavera" }));
+  const where=banco.tx.programacaoProtocolo.findMany.mock.calls[0][0].where;
+  expect(where.AND).toContainEqual({OR:[{status:"ENCERRADA"},{id:{in:["concluida"]}}]});
+  expect(where.OR).toHaveLength(2);
+  expect(banco.tx.$queryRaw.mock.calls[0][0].values).toEqual(expect.arrayContaining(["PREVISTO","SEM_REGISTRO","REGULARIZACAO_PENDENTE"]));
+  await listarProgramacoesOperacao(7, listaOperacaoSchema.parse({ tipo: "SANITARIO", status: "ENCERRADA" }));
+  expect(banco.tx.$queryRaw).toHaveBeenCalledTimes(1);
 });
 
 

@@ -1,3 +1,4 @@
+import { Dna } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import { Button } from "../../../financeiro/financeiro-ui";
@@ -52,11 +53,11 @@ export function SeletorGenitor({ rotulo, sexo, valor, propriedadeId, retornoFoco
   const itens = fonte === "ANIMAL" ? animais.map(a => ({ id: a.id, nome: a.nome || "Sem nome", detalhe: a.brinco, origem: `${a.propriedade?.nome ?? "Sítio não informado"}${a.situacao === "BAIXADO" ? " · Baixado" : ""}`, valor: { tipo: "ANIMAL", id: a.id, nome: a.nome, brinco: a.brinco } as ValorGenitor }))
     : externos.slice((pagina - 1) * TAMANHO, pagina * TAMANHO).map(g => ({ id: g.id, nome: g.nome, detalhe: g.codigo || "—", origem: g.fornecedor || "Genitor externo", valor: { tipo: "EXTERNO", id: g.id, nome: g.nome, fornecedor: g.fornecedor } as ValorGenitor }));
   const trocarFonte = (nova: Fonte) => { setFonte(nova); setTexto(""); setPagina(1); };
-  return <DialogFinanceiro titulo={`Selecionar ${rotulo.toLowerCase()}`} eyebrow="Genética" onClose={onFechar} className="fin-cadastro-dialog overflow-clip z-[1420] max-w-3xl" elevado retornoFoco={retornoFoco} rodape={<div className="flex flex-wrap items-center justify-end gap-3">
-    <button type="button" className="mr-auto min-h-11 text-sm font-semibold text-mast" onClick={() => onConfirmar({ tipo: "NENHUM" })}>Deixar sem informação</button>
-    <Button type="button" secondary onClick={onFechar}>Cancelar</Button><Button type="button" disabled={!selecionado || selecionado.tipo !== fonte} onClick={() => { if (selecionado) onConfirmar(selecionado); }}>Usar como {rotulo.toLowerCase()}</Button>
-  </div>}>
-    <div className="space-y-4 p-5 sm:p-6">
+  return <DialogFinanceiro icon={Dna} titulo={`Selecionar ${rotulo.toLowerCase()}`} eyebrow="Genética" onClose={onFechar} className="z-[1420]" elevado retornoFoco={retornoFoco} rodape={<>
+    {valor.tipo !== "NENHUM" && <Button type="button" secondary className="mr-auto" onClick={() => onConfirmar({ tipo: "NENHUM" })}>Remover {rotulo.toLowerCase()}</Button>}
+    <Button type="button" disabled={!selecionado || selecionado.tipo !== fonte} onClick={() => { if (selecionado) onConfirmar(selecionado); }}>Usar como {rotulo.toLowerCase()}</Button>
+  </>}>
+    <div className="space-y-4">
       <div role="group" aria-label="Fonte do genitor" className="flex border-b border-border">
         {([['ANIMAL', 'Animais da fazenda'], ['EXTERNO', 'Genitores externos']] as const).map(([chave, nome]) => <button key={chave} type="button" aria-pressed={fonte === chave} onClick={() => trocarFonte(chave)} className={`min-h-11 px-4 text-sm font-semibold ${fonte === chave ? "border-b-2 border-mast text-mast" : "text-ink-2"}`}>{nome}</button>)}
       </div>

@@ -27,7 +27,7 @@ it.each(["SANITARIO","REPRODUTIVO"] as const)("%s: preserva recorte e permite ao
   expect(await screen.findByRole("dialog")).toBeTruthy();expect(await screen.findAllByText("Produto congelado")).toBeTruthy();
   expect(screen.getAllByText("2 mL")).toBeTruthy();expect(screen.queryByText(/Via:/)).toBeNull();
   expect(screen.getByText("Confirmação do previsto")).toBeTruthy();expect(screen.getByText("Conferir identificação")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button",{name:"Fechar detalhes"}));expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"Fechar"}));expect(screen.queryByRole("dialog")).toBeNull();
 });
 it("inclui inativos e reúne conclusão e versão no menu do modelo correto",async()=>{
   const p={...props(),podeLancar:true,protocolos:[{...modelo,publicado:false,publicadoEm:null,utilizada:false}]};render(<CatalogoModelosProtocolos {...p}/>);

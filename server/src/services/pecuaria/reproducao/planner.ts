@@ -56,6 +56,8 @@ async function carregarBaseTx(tx: Prisma.TransactionClient, propriedadeId: numbe
   for (const tarefa of tarefas) {
     const execucao = tarefa.execucao, protocolo = execucao.protocolo;
     const demanda=demandas.find(d=>d.tarefaId===tarefa.id);
+    const config = tarefa.etapa.configuracao;
+    if (!demanda && config && typeof config === "object" && !Array.isArray(config) && config.referenciaPrazoReconfirmacao === true) continue;
     if (demanda && demandaDispensada(demanda)) continue;
     const retornoInformado=demanda?porDemanda.get(demanda.id)?.retornoEm:null;
     const revisao = !demanda ? revisoesPorTarefa.get(tarefa.id) : undefined;

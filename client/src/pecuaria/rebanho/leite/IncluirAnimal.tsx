@@ -1,13 +1,9 @@
+import { ListPlus } from "lucide-react";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogDescription,
-} from "../../../components/ui/dialog";
 import { obterCandidatos } from "./api";
 import type { CandidatoLeite, CandidatosLeite } from "./types";
 export function IncluirAnimal({
@@ -54,16 +50,7 @@ export function IncluirAnimal({
     };
   }, [data, busca, pagina, propriedadeId, revisao]);
   return (
-    <Dialog
-      open
-      onOpenChange={(aberto) => {
-        if (!aberto) aoFechar();
-      }}
-    >
-      <DialogContent className="leite-config" aria-describedby={undefined}>
-        <DialogTitle>Incluir animal no dia</DialogTitle>
-        
-        <label>
+    <ModalTerrano titulo="Incluir animal no dia" icone={ListPlus} className="leite-config" onFechar={aoFechar}><label>
           Nome ou brinco
           <Input
             value={busca}
@@ -118,8 +105,6 @@ export function IncluirAnimal({
             </div>
             {resultado && <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil(resultado.total / resultado.porPagina)} total={resultado.total} porPagina={resultado.porPagina} rotulo="Paginação de animais" substantivo="animais" onPagina={setPagina} />}
           </>
-        )}
-      </DialogContent>
-    </Dialog>
+        )}</ModalTerrano>
   );
 }

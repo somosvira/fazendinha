@@ -131,6 +131,8 @@ Em **Reprodução → Protocolos → Programar protocolo**, escolha o sítio na 
 
 Em **Insumos**, consulte a estimativa para todo o grupo. Em **Conferência**, consulte juntos Calendário, Insumos, Participantes e Avisos; o contexto reprodutivo informa a data usada na consulta e distingue dados desconhecidos de zero. Os avisos de aptidão exigem ciência por grupo de animais; impedimentos exigem corrigir a seleção. A confirmação reavalia a disponibilidade e os motivos aceitos. O consumo previsto usa as quantidades da versão e o saldo físico do sítio, informa itens a definir e não reserva nem baixa estoque. O atendimento volta a conferir unidade, lote, validade e saldo.
 
+Em **Protocolos**, o grupo passa de **Ativos** para **Histórico** quando todas as etapas, correções e diagnósticos terminam. Se uma etapa for anulada ou reaberta, ele volta para **Ativos**.
+
 O prazo de DG depende da tentativa registrada e da regra aplicável da versão ou do sítio. Sem tentativa ou prazo, a data permanece pendente; datas individuais anteriores são preservadas. Após confirmar, a programação abre na execução. Cada marcador corresponde à etapa publicada e seus procedimentos podem ser escolhidos separadamente; ações antigas sem agrupamento explícito permanecem identificadas dessa forma.
 
 Aplicação, exame, tentativa, avaliação, manejo e retirada de dispositivo são registrados no atendimento. Confira a prévia e veja quais tarefas ficaram concluídas. Adiar ou não atender não administra produto, não insemina e não diagnostica.
@@ -176,6 +178,19 @@ Selecione uma linha para consultar o registro completo. **Dados do registro** mo
 - Confira a data do exame e o atendimento. Se o exame não foi realizado, informe o motivo. Em caso de gestação já confirmada, use a reconfirmação e informe o sexo fetal se observado. Confira quais pendências o resultado permite concluir. Uma sexagem inconclusiva pode continuar pendente.
 - Ao informar uma data de retorno, confira **Avaliações e retornos** na ficha, **Agenda** e **Visão geral** no mesmo sítio e período. Um retorno pode aparecer sem uma tarefa de protocolo. Se ele corresponder a um acompanhamento planejado, a data informada atualiza a previsão e um reagendamento explícito tem prioridade.
 - Um novo exame substitui o retorno anterior quando tem a mesma finalidade, o mesmo tipo e o mesmo vínculo. Para avaliações avulsas sem vínculo, confira também a finalidade e o tipo. Uma reconfirmação com sexagem preserva um retorno de diagnóstico independente. Na Agenda, **Ver ação** abre o registro de origem disponível para consulta.
+
+### Definir a situação inicial e corrigir uma gestação
+
+Use **Registrar situação inicial** quando a situação reprodutiva atual da matriz estiver **Desconhecida**. Ao indicar **Gestante**, confira o diagnóstico positivo que vai iniciar a gestação. Um registro anterior permanece disponível no histórico. A aptidão e as restrições continuam sendo avaliadas separadamente.
+
+Se uma confirmação foi lançada por engano, abra **Gestação → Reverter gestação**. Confira a confirmação e a tentativa vinculada. Se a gestação foi confirmada corretamente e houve uma perda posterior, use **Registrar perda**.
+
+- Escolha **Vazia** quando houver uma avaliação negativa e informe a data real do exame.
+- Escolha **Restaurar situação anterior** para corrigir o lançamento sem criar um exame negativo. Confira a situação calculada pelos registros válidos. A matriz pode voltar a aguardar diagnóstico, ficar vazia ou ter situação desconhecida.
+
+Informe o motivo e a justificativa. Em **Revisar reversão**, confira os efeitos sobre o diagnóstico, a previsão de parto, os retornos e a tentativa de origem antes de confirmar. Uma reconfirmação, sexagem ou outro exame válido vinculado exige revisão prévia. Se a ficha mudar durante a conferência, revise novamente.
+
+A reversão preserva o histórico, a tentativa e o material consumido. Ela não registra perda, parto ou liberação automática de aptidão. Confira na ficha o próximo manejo e eventuais pendências de protocolo ou visita.
 
 ### Registrar e consultar um parto
 

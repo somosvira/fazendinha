@@ -358,6 +358,9 @@ export async function reconciliarAlertasReprodutivosAnimalTx(
       const estado = situacaoTarefaComum({ ...t, execucao: p });
       const configuracao = registro(t.etapa.configuracao),
         planejado = registro(t.parametros);
+      // Sem a demanda do DG positivo a etapa guiada não pode ser atendida,
+      // mesmo que uma data manual tenha sido preservada no protocolo.
+      if (estado === "PENDENTE" && configuracao.referenciaPrazoReconfirmacao === true) continue;
       const plano = registro(
         configuracao.planoAvaliacao ?? registro(planejado.etapa).planoAvaliacao,
       );

@@ -27,7 +27,7 @@ const colunas: ColunaTabela<LinhaReposicao>[] = [
     chave: "disponivel",
     titulo: "Disponível",
     larguraMinima: 104,
-    celula: linha => <><strong className="tabular-nums">{linha.disponivel}</strong>{linha.detalhesDisponibilidade.map(detalhe => <span className={estiloDetalhe} key={detalhe}>{detalhe}</span>)}</>,
+    celula: linha => <>{linha.situacao === "zerado" ? "—" : <strong className="tabular-nums">{linha.disponivel}</strong>}{linha.detalhesDisponibilidade.map(detalhe => <span className={estiloDetalhe} key={detalhe}>{detalhe}</span>)}</>,
   },
   {
     chave: "minimo",
@@ -39,7 +39,7 @@ const colunas: ColunaTabela<LinhaReposicao>[] = [
     chave: "motivo",
     titulo: "Motivo da reposição",
     larguraMinima: 220,
-    celula: linha => <><Pill tone={linha.situacao === "proximo" ? "blue" : linha.situacao === "minimo" ? "amber" : "red"}>{linha.rotulo}</Pill><span className={estiloDetalhe}>{linha.motivo}</span></>,
+    celula: linha => <><Pill tone={linha.situacao === "proximo" ? "blue" : linha.situacao === "minimo" ? "amber" : "red"}>{linha.rotulo}</Pill>{linha.situacao !== "zerado" && <span className={estiloDetalhe}>{linha.motivo}</span>}</>,
   },
 ];
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CircleAlert, UserRound } from "lucide-react";
+import { CircleAlert, UserRound, PackageMinus } from "lucide-react";
 import { listarPropriedades, type PropriedadeDTO } from "@/api/propriedades";
 import { ConfirmacaoCiencia } from "@/components/ConfirmacaoCiencia";
 import { DatePicker, formatarDataDigitada } from "@/components/DatePicker";
@@ -283,9 +283,9 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
   else if (disponivel != null) previsao = quantidadeBase == null ? formatarSaldo(disponivel)
     : `${formatarSaldo(disponivel)} → ${formatarSaldo(Math.round((disponivel - quantidadeBase) * 1000) / 1000)}`;
 
-  return <PainelCadastro aberto titulo="Dar baixa" subtitulo={[nomeProduto, porSitio ? "Estoque por sítio" : "Estoque único"].filter(Boolean).join(" · ")}
-    onFechar={onFechar} bloqueado={salvando} detectarAlteracoes={false} alteracoesExternas={alterado} largura="max-w-xl"
-    rodape={fechar => <div className="grid w-full gap-3">
+  return <PainelCadastro icon={PackageMinus} aberto titulo="Dar baixa" subtitulo={[nomeProduto, porSitio ? "Estoque por sítio" : "Estoque único"].filter(Boolean).join(" · ")}
+    onFechar={onFechar} bloqueado={salvando} detectarAlteracoes={false} alteracoesExternas={alterado}
+    rodape={<div className="grid w-full gap-3">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-muted px-3 py-2.5">
         <span id="baixa-saldo-rotulo">{porSitio ? "Saldo após a baixa" : "Saldo da fazenda após a baixa"}</span>
         <output aria-labelledby="baixa-saldo-rotulo" className={`font-semibold tabular-nums ${saldoInsuficiente ? "text-destructive" : ""}`}>{previsao}</output>
@@ -295,7 +295,6 @@ export function BaixaEstoque({ modo, produtoInicial, tipoInicial = "CONSUMO_INTE
         <span className="min-w-0 break-words">{foco.mensagem}</span>
       </p>}
       <div className="flex flex-wrap justify-end gap-2">
-        <Button secondary disabled={salvando} onClick={fechar}>Cancelar</Button>
         <Button type="submit" form="form-baixa-estoque" carregando={salvando} disabled={!!erroConsulta || produtoBloqueado || (!!chaveContexto && !contextoAtual)}>Confirmar baixa</Button>
       </div>
     </div>}>

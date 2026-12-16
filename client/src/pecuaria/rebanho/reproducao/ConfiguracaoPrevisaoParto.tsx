@@ -75,7 +75,7 @@ export function ConfiguracaoPrevisaoParto({ propriedadeId, podeLancar }: {
   return (
     <form className="max-w-3xl space-y-4 rounded-lg border border-border bg-card p-4" onSubmit={salvar}>
       <p className="text-sm text-muted-foreground">
-        Na IA, a previsão é de 283 dias após a inseminação. Na TE, o prazo abaixo se aplica ao embrião com a idade de referência. A idade documentada na tentativa ajusta esse prazo para a nova gestação.
+        IA: 283 dias
       </p>
       <ErrorBox erro={erro} />
       <fieldset className="grid gap-4 sm:grid-cols-2" disabled={!podeLancar || salvando}>
