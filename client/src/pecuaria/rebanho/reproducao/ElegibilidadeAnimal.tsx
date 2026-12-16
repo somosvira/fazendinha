@@ -35,7 +35,18 @@ export function ElegibilidadeAnimal({ animalId, propriedadeId, painel, podeLanca
     return () => { ativo = false; };
   }, [animalId, propriedadeId, data, atualizacao, painel]);
   useEffect(() => { if (!podeLancar) setAberto(false); }, [podeLancar]);
-  useImperativeHandle(naFicha && podeLancar ? consulta?.abrirExame : null, () => () => setAberto(true), []);
+  const origemExame = useRef<HTMLElement | null>(null);
+  useImperativeHandle(naFicha && podeLancar ? consulta?.abrirExame : null, () => () => {
+    origemExame.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setAberto(true);
+  }, []);
+  function fecharExame() {
+    setAberto(false);
+    const botao = origemExame.current;
+    if (botao) requestAnimationFrame(() => {
+      if (botao.isConnected && document.activeElement === document.body) botao.focus({ preventScroll: true });
+    });
+  }
 
   const r = resultado?.animalId === animalId && resultado.propriedadeId === propriedadeId && resultado.dataReferencia === data ? resultado : null;
   const aptidao = r?.aptidao;
@@ -100,7 +111,7 @@ export function ElegibilidadeAnimal({ animalId, propriedadeId, painel, podeLanca
     {podeLancar && aptidao?.bloqueioAnteriorId && r?.vinculoCicloId && <EncerrarBloqueioAnterior vinculoCicloId={r.vinculoCicloId} key={aptidao.bloqueioAnteriorId} propriedadeId={propriedadeId} onMudou={atualizar} naFicha={naFicha}/>}
     {r?.necessidadeAptidao?.estado === "AVALIACAO_DEVIDA" && <p role="status">Idade/peso ou prazo pós-parto indicam avaliação devida. O aviso não determina aptidão.</p>}
     {r?.acompanhamentoAptidao?.visitasAbertas.map(v => <p key={v.id}><a className="underline" href={`/pecuaria/visitas/${v.id}`}>{v.nome}</a></p>)}
-    {podeLancar && <ToqueAptidaoFormulario key={`${animalId}:${propriedadeId}`} emModal aberto={aberto} onFechar={() => setAberto(false)} animalId={animalId} propriedadeId={propriedadeId} onMudou={() => { setAberto(false); atualizar(); }}/>}
+    {podeLancar && (!consulta || aberto) && <ToqueAptidaoFormulario key={`${animalId}:${propriedadeId}`} emModal aberto={aberto} onFechar={fecharExame} animalId={animalId} propriedadeId={propriedadeId} onMudou={() => { fecharExame(); atualizar(); }}/>}
   </div>;
 }
 

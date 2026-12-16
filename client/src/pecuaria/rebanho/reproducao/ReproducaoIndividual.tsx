@@ -491,10 +491,10 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
                 <ScanHeart/>{aguardando || animal?.situacao === "DESCONHECIDA" ? "Registrar diagnóstico" : "Avaliação avulsa"}
               </Button>)}
           {painelAptidao === "aptidao" && podeLancar && animal && propriedadeId != null &&
-            <Button onClick={() => abrirExame.current?.()}><Stethoscope/>Registrar exame de aptidão</Button>}
+            <Button onClick={e => { e.currentTarget.focus({ preventScroll: true }); abrirExame.current?.(); }}><Stethoscope/>Registrar exame de aptidão</Button>}
         </RodapeReprodutivo>}>
         {(painelAptidao !== "aptidao" || !animal || propriedadeId == null) &&
-          <ToggleGroup type="single" variant="outline" className="w-full" aria-label="Consultas de aptidão" value={painelAptidao}
+          <ToggleGroup type="single" className="repro-guias-aptidao" aria-label="Consultas de aptidão" value={painelAptidao}
             onValueChange={v => { if (v === "aptidao" || v === "restricoes" || v === "retornos") verPainel(v); }}>
             <ToggleGroupItem value="aptidao">Aptidão</ToggleGroupItem>
             <ToggleGroupItem value="restricoes">Restrições</ToggleGroupItem>
