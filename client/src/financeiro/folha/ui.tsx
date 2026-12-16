@@ -85,11 +85,11 @@ export function abrirLink(evento: MouseEvent<HTMLAnchorElement>, acao: () => voi
   acao();
 }
 
-export function LinkOperacaoFolha({ id, numero, retorno, sitio, children }: { id: string; numero: number; retorno: string; sitio: number; children?: ReactNode }) {
+export function LinkOperacaoFolha({ id, numero, retorno, sitio, children, rotuloAcessivel }: { id: string; numero: number; retorno: string; sitio: number; children?: ReactNode; rotuloAcessivel?: string }) {
   const destino = linkOperacaoFinanceira(id, retorno);
   const href = `${destino}${destino.includes("?") ? "&" : "?"}${new URLSearchParams({ propriedadeId: String(sitio) })}`;
   return <Button variant="outline" asChild className="min-h-10">
-    <a href={href} aria-label={`Abrir ${codigoOperacao(numero)}`} onClick={e => abrirLink(e, () => navegarPara(href))}>
+    <a href={href} aria-label={rotuloAcessivel ?? `Abrir ${codigoOperacao(numero)}`} onClick={e => abrirLink(e, () => navegarPara(href))}>
       {children ?? codigoOperacao(numero)}
     </a>
   </Button>;

@@ -105,7 +105,9 @@ describe("processador da folha recorrente", () => {
   });
 
   it("não duplica uma obrigação salarial preexistente e não escreve em competência fechada", async () => {
-    mock.obrigacoes.mockResolvedValueOnce([{ parceiroId: "parceiro" }]);
+    mock.obrigacoes.mockImplementationOnce(consulta => consulta.where.operacao.OR.some(
+      (categoria: { itens?: { some: { categoriaNome: string } } }) => categoria.itens?.some.categoriaNome === "Salários",
+    ) ? [{ parceiroId: "parceiro" }] : []);
     expect(await processarRecorrenciaFolha(meioDia)).toMatchObject({ itens: 0, pendencias: 1 });
     expect(mock.criarPendencias).toHaveBeenLastCalledWith({ data: [expect.objectContaining({ motivo: "OBRIGACAO_EXISTENTE" })] });
     mock.periodo.mockResolvedValue({ status: "FECHADO" });

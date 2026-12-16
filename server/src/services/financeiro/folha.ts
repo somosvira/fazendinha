@@ -124,19 +124,33 @@ export async function apresentarPreparacaoFolha(tx: Prisma.TransactionClient, op
   return { competencia: diaFolha(folha.competencia).slice(0, 7), ...resumirParcelas(await consultarParcelasFolhaTx(tx, folha.id)) };
 }
 
+const motivoConferencia = {
+  VALOR_NAO_CONFIRMADO: "Confirme o valor líquido deste mês.",
+  VIGENCIA_PARCIAL: "Confira o valor proporcional ao período trabalhado.",
+  VINCULO_ENCERRADO: "Confira a data de saída e o valor devido.",
+  PERIODO_FECHADO: "O período financeiro está fechado.",
+  OBRIGACAO_EXISTENTE: "Confira o compromisso de salário existente antes de criar outro.",
+};
+
 export async function consultarFolha(propriedadeId: number, competencia: string, pagina: number) {
   const { inicio, fim } = mesFolha(competencia);
   return prisma.$transaction(async tx => {
     const folha = await tx.folhaSalarial.findUnique({ where: { propriedadeId_competencia: { propriedadeId, competencia: inicio } } });
     const vinculos = await tx.vinculoFuncionario.findMany({
       where: { ...vigenciaNoMes(propriedadeId, inicio, fim), ...(folha ? { itensFolha: { none: { folhaId: folha.id, retiradoEm: null } } } : {}) },
-      include: { funcionario: { select: { nome: true } }, remuneracoes: {
+      include: {
+        pendenciasRecorrenciaFolha: {
+          where: { competencia: inicio, vinculo: { propriedade: { configuracaoRecorrenciaFolha: { habilitada: true } } } },
+          select: { motivo: true },
+        },
+        funcionario: { select: { nome: true } }, remuneracoes: {
         where: { inicio: { lt: fim }, OR: [{ fim: null }, { fim: { gte: inicio } }] },
         orderBy: { inicio: "desc" }, take: 1,
       } }, orderBy: [{ funcionario: { nome: "asc" } }, { id: "asc" }],
     });
     const candidatos = vinculos.map(v => ({
       vinculoId: v.id, nome: v.funcionario.nome, funcao: v.funcao,
+      pendenciaRecorrencia: v.pendenciasRecorrenciaFolha[0] ? motivoConferencia[v.pendenciasRecorrenciaFolha[0].motivo] : null,
       remuneracaoBase: v.remuneracoes[0]?.valor.toFixed(2) ?? null, unidade: v.remuneracoes[0]?.unidade ?? null,
     }));
     if (!folha) return { folha: null, candidatos };

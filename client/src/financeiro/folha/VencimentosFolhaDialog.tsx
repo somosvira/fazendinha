@@ -20,7 +20,7 @@ export function VencimentosFolhaDialog({ sitio, folhaId, vencimentoAtual, itens,
   const [motivo, setMotivo] = useState("");
   const [selecionados, setSelecionados] = useState<string[]>([]);
   const gravacao = useGravacaoFolha();
-  const podeSalvar = !!vencimento && vencimento !== vencimentoAtual.slice(0, 10) && !!motivo.trim() && selecionados.length > 0;
+  const podeSalvar = !!vencimento && vencimento !== vencimentoAtual.slice(0, 10) && motivo.trim().length >= 5 && selecionados.length > 0;
   const fechar = () => { if (!gravacao.emCurso.current) onClose(); };
 
   async function salvar(e: FormEvent) {
@@ -42,7 +42,7 @@ export function VencimentosFolhaDialog({ sitio, folhaId, vencimentoAtual, itens,
         <DatePicker aria-label="Novo vencimento" required value={vencimento} onChange={setVencimento} disabled={gravacao.ocupado} />
       </label>
       <label className="grid gap-2 text-sm font-medium">Motivo da alteração *
-        <Textarea required maxLength={500} value={motivo} onChange={e => setMotivo(e.target.value)} disabled={gravacao.ocupado} />
+        <Textarea required minLength={5} maxLength={500} value={motivo} onChange={e => setMotivo(e.target.value)} disabled={gravacao.ocupado} />
       </label>
       <fieldset className="space-y-2">
         <legend className="text-sm font-semibold">Pessoas neste vencimento</legend>

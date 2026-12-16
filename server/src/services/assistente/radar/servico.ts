@@ -28,7 +28,7 @@ export async function sintetizarRadar(r:RadarDTO):Promise<RadarDTO> {
 export async function obterRadar(contexto:ContextoAssistente,assinar=true):Promise<RadarDTO> {
  const ctx=await revalidarContexto(contexto),chave=contextoHistorico(ctx),dia=hojeLocal(ctx.agora);
  const entregar=async (resultado:RadarDTO)=>{
-  const completo=await acrescentarPendenciasFolha(resultado,ctx);
+  const completo=assinar?await acrescentarPendenciasFolha(resultado,ctx):resultado;
   const atual=await revalidarContexto(ctx);
   if(contextoHistorico(atual)!==chave) throw new AssistenteError('CONFLITO','Seu acesso mudou. Reabra o Radar.');
   return completo;

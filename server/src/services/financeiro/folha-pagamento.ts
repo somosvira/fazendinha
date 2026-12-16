@@ -237,14 +237,16 @@ async function atualizarSituacaoParcelasPagas(tx: Prisma.TransactionClient, ids:
 export async function apresentarPagamentoFolha(tx: Prisma.TransactionClient, operacaoId: string) {
   const p = await tx.pagamentoFolhaSalarial.findUnique({ where: { operacaoId }, include: incluirPagamento });
   if (!p) return null;
+  const parcelas = new Set(p.debitos.flatMap(d => d.liquidacoes.map(l => l.compromissoId)));
   const ativo = (d: typeof p.debitos[number]) => !d.revogadoEm && d.transacao.status === "CONFIRMADA";
   return {
+    compromissoId: parcelas.size === 1 ? [...parcelas][0] : null,
     folhaId: p.folha.id, competencia: diaFolha(p.folha.competencia).slice(0, 7),
     baixas: p.debitos.flatMap(debito => debito.liquidacoes.flatMap(liquidacao => {
       const item = liquidacao.itemFolha;
       return item ? [{ itemId: item.id, vinculoId: item.vinculoId, nome: item.nome, valor: liquidacao.valor.toFixed(2),
         transacaoId: debito.transacaoId, conciliado: debito.conciliado, ativo: ativo(debito) && !liquidacao.revogadoEm }] : [];
-    })),
+    })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR") || a.itemId.localeCompare(b.itemId)),
     debitos: p.debitos.map(d => ({
       transacaoId: d.transacaoId, seq: d.transacao.seq, data: diaFolha(d.transacao.data), valor: d.valor.toFixed(2),
       contaId: d.transacao.movimentos[0]?.conta.id ?? null, contaNome: d.transacao.movimentos[0]?.conta.nome ?? null,

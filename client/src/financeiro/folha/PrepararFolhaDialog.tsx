@@ -105,6 +105,7 @@ export function PrepararFolhaDialog({ sitio, competencia, candidatos, folhaId, o
         const item = itens[c.vinculoId];
         return <fieldset key={c.vinculoId} className="space-y-3 rounded-lg border border-border p-3">
           <legend className="max-w-full px-1 font-semibold">{c.nome}</legend>
+          {c.pendenciaRecorrencia && <p className="rounded-md bg-muted p-2 text-sm"><strong>Conferência pendente</strong> · {c.pendenciaRecorrencia}</p>}
           <label className="flex items-center gap-2 text-sm"><Checkbox checked={item.incluir} disabled={gravacao.ocupado} aria-label={`Incluir ${c.nome}`} onCheckedChange={v => atualiza(c.vinculoId, { incluir: v === true, compromissoConferido: false })} />Incluir na folha</label>
           {item.incluir && <>
             <p className="text-sm text-muted-foreground">{[c.funcao, c.remuneracaoBase ? `Valor combinado: ${brl(c.remuneracaoBase)} por ${c.unidade === "DIARIA" ? "diária" : "mês"}` : "Valor combinado não cadastrado"].filter(Boolean).join(" · ")}</p>

@@ -32,7 +32,7 @@ function PreferenciasFolha({ sitio, configuracao, podeLancar }: { sitio: number;
   return <form onSubmit={salvar} className="grid max-w-2xl gap-4 p-5">
     <ErrorBox erro={gravacao.erro} />
     <ConfirmacaoCiencia id={id} checked={habilitada} disabled={desabilitado} onChange={setHabilitada} centralizado>Gerar folha automaticamente</ConfirmacaoCiencia>
-    <p className="text-sm text-muted-foreground">A rotina inclui quem tem adesão ativa e um valor líquido confirmado para a competência. Pessoas com o mesmo vencimento entram no mesmo compromisso.</p>
+    <p className="text-sm text-muted-foreground">A partir do dia 1º de cada competência, a rotina inclui quem tem adesão ativa e um valor líquido confirmado. Pessoas com o mesmo vencimento entram no mesmo compromisso.</p>
     <div className="grid gap-4 sm:grid-cols-2">
       <label className="grid gap-2 text-sm font-medium">Vencimento no mês seguinte
         <SelectCampo aria-label="Vencimento no mês seguinte" disabled={desabilitado} value={String(diaVencimento)} onValueChange={v => setDiaVencimento(Number(v))}>

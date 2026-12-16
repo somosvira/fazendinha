@@ -159,6 +159,18 @@ describe("Gastos recorrentes", () => {
     }));
   }, 30_000);
 
+  it("mostra a pessoa e o motivo quando a competência tem apenas pendências de recorrência", async () => {
+    vi.stubGlobal("fetch", vi.fn((destino: string) => Promise.resolve(json(destino.startsWith("/api/financeiro/folha?") ? {
+      folha: null,
+      candidatos: [{ vinculoId: "vinculo-pendente", nome: "Lia Exemplo", funcao: null, remuneracaoBase: null, unidade: null, pendenciaRecorrencia: "Valor líquido não confirmado" }],
+    } : []))));
+    render(<GastosRecorrentesPage propriedadeId={7} podeLancar podeAbrirOperacao onNav={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Conferir pendências da folha" }));
+    const modal = within(await screen.findByRole("dialog", { name: "Preparar folha" }));
+    expect(modal.getByText("Lia Exemplo")).toBeTruthy();
+    expect(modal.getByText(/Valor líquido não confirmado/)).toBeTruthy();
+  }, 30_000);
+
   it("reabre o compromisso escolhido ao remarcar a pessoa e exige conferir o valor atualizado", async () => {
     const vinculo = { vinculoId: "vinculo-novo", nome: "Lia Exemplo", unidade: "MES" };
     const compromisso = { id: "adotado", seq: 19, devido: "1250.00", pago: "350.00", emAberto: "900.00", vencimento: "2026-11-28", descricao: "Salário de novembro" };

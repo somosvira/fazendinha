@@ -18,30 +18,31 @@ async function processarProximaCompetencia(propriedadeId: number, hoje: Date) {
     if (!config?.habilitada || !config.proximaCompetencia || config.proximaCompetencia > hoje) return null;
     const competencia = diaFolha(config.proximaCompetencia).slice(0, 7);
     const { inicio, fim, vencimento } = datasRecorrenciaFolha(competencia, config.diaVencimento);
-    const [folha, candidatos, periodo] = await Promise.all([
-      tx.folhaSalarial.findUnique({ where: { propriedadeId_competencia: { propriedadeId, competencia: inicio } }, select: { id: true } }),
-      tx.vinculoFuncionario.findMany({
-        where: {
-          propriedadeId, admissao: { lt: fim }, OR: [{ saida: null }, { saida: { gte: inicio } }],
-          recorrenciasFolha: { some: { vigencia: { lt: fim }, habilitada: true } },
-          // Uma retirada manual também impede que a rotina recrie esse vínculo na competência.
-          itensFolha: { none: { folha: { propriedadeId, competencia: inicio } } },
+    const folha = await tx.folhaSalarial.findUnique({ where: { propriedadeId_competencia: { propriedadeId, competencia: inicio } },
+      select: { id: true } });
+    const candidatos = await tx.vinculoFuncionario.findMany({
+      where: {
+        propriedadeId, admissao: { lt: fim }, OR: [{ saida: null }, { saida: { gte: inicio } }],
+        recorrenciasFolha: { some: { vigencia: { lt: fim }, habilitada: true } },
+        // Uma retirada manual também impede que a rotina recrie esse vínculo na competência.
+        itensFolha: { none: { folha: { propriedadeId, competencia: inicio } } },
+      },
+      select: {
+        id: true, admissao: true, saida: true,
+        funcionario: { select: { parceiroId: true } },
+        recorrenciasFolha: {
+          where: { vigencia: { lte: hoje > fim ? hoje : fim } },
+          orderBy: { vigencia: "desc" },
+          select: { habilitada: true, valorLiquido: true, vigencia: true },
         },
-        select: {
-          id: true, admissao: true, saida: true,
-          funcionario: { select: { parceiroId: true } },
-          recorrenciasFolha: {
-            where: { vigencia: { lte: hoje > fim ? hoje : fim } },
-            orderBy: { vigencia: "desc" },
-            select: { habilitada: true, valorLiquido: true, vigencia: true },
-          },
-          remuneracoes: { where: { inicio: { lt: fim } }, orderBy: { inicio: "desc" }, take: 1, select: { inicio: true } },
-        },
-        orderBy: { id: "asc" },
-      }),
-      tx.periodoFinanceiro.findUnique({ where: { propriedadeId_ano_mes: { propriedadeId, ano: inicio.getUTCFullYear(), mes: inicio.getUTCMonth() + 1 } },
-        select: { status: true } }),
-    ]);
+        remuneracoes: { where: { inicio: { lt: fim } }, orderBy: { inicio: "desc" }, take: 1, select: { inicio: true } },
+      },
+      orderBy: { id: "asc" },
+    });
+    const periodo = await tx.periodoFinanceiro.findUnique({
+      where: { propriedadeId_ano_mes: { propriedadeId, ano: inicio.getUTCFullYear(), mes: inicio.getUTCMonth() + 1 } },
+      select: { status: true },
+    });
 
     const parceiros = candidatos.flatMap(v => v.funcionario.parceiroId ? [v.funcionario.parceiroId] : []);
     const proximoMes = new Date(fim);
@@ -50,7 +51,10 @@ async function processarProximaCompetencia(propriedadeId: number, hoje: Date) {
       where: {
         parceiroId: { in: parceiros }, tipo: "PAGAR", status: { not: "CANCELADO" },
         dataVencimento: { gte: fim, lt: proximoMes },
-        operacao: { propriedadeId, status: "CONFIRMADA", categoriaNome: "Salários", tipo: { notIn: [...tiposOperacaoFolha] } },
+        operacao: {
+          propriedadeId, status: "CONFIRMADA", tipo: { notIn: [...tiposOperacaoFolha] },
+          OR: [{ categoriaNome: "Salários" }, { itens: { some: { categoriaNome: "Salários" } } }],
+        },
       },
       select: { parceiroId: true },
     }) : [];

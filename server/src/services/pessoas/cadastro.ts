@@ -17,7 +17,7 @@ export type EscritaPessoas = { propriedadeId: number; autorId: number };
 export const normalizarPessoa = normalizarNomeCatalogo;
 const propriedade = (propriedadeId: number | null) => propriedadeId == null ? {} : { propriedadeId };
 
-function vinculosDaPessoa(propriedadeId: number | null, podeVerSalarios: boolean) {
+function vinculosDaPessoa(propriedadeId: number | null, podeVerSalarios: boolean, podeVerRecorrencia: boolean) {
   return {
     select: {
       id: true, nome: true, parceiroId: true,
@@ -31,7 +31,7 @@ function vinculosDaPessoa(propriedadeId: number | null, podeVerSalarios: boolean
             select: { id: true, inicio: true, fim: true, valor: true, unidade: true },
             orderBy: { inicio: "desc" },
           } : false,
-          recorrenciasFolha: podeVerSalarios ? {
+          recorrenciasFolha: podeVerRecorrencia ? {
             select: { habilitada: true, valorLiquido: true, vigencia: true },
             orderBy: { vigencia: "desc" },
           } : false,
@@ -42,16 +42,18 @@ function vinculosDaPessoa(propriedadeId: number | null, podeVerSalarios: boolean
 }
 
 type PessoaRegistro = Prisma.FuncionarioGetPayload<ReturnType<typeof vinculosDaPessoa>>;
-function apresentarPessoa(pessoa: PessoaRegistro, podeVerSalarios: boolean) {
+function apresentarPessoa(pessoa: PessoaRegistro, podeVerSalarios: boolean, podeVerRecorrencia: boolean) {
   const hoje = dataBanco(formatoDiaLocal.format(new Date()));
   return {
     id: pessoa.id, nome: pessoa.nome, parceiroId: pessoa.parceiroId,
     vinculos: pessoa.vinculos.map(vinculo => ({
       id: vinculo.id, propriedadeId: vinculo.propriedadeId, propriedadeNome: vinculo.propriedade.nome,
       funcao: vinculo.funcao, admissao: diaISO(vinculo.admissao), saida: vinculo.saida ? diaISO(vinculo.saida) : null,
-      recorrenciaFolha: podeVerSalarios ? apresentarRecorrenciaVinculo(vinculo.recorrenciasFolha?.[0]) : null,
-      recorrenciaFolhaAtual: podeVerSalarios && vinculo.admissao <= hoje && (!vinculo.saida || vinculo.saida >= hoje)
-        ? apresentarRecorrenciaVinculo(vinculo.recorrenciasFolha?.find(r => r.vigencia <= hoje)) : null,
+      ...(podeVerRecorrencia ? {
+        recorrenciaFolha: apresentarRecorrenciaVinculo(vinculo.recorrenciasFolha?.[0]),
+        recorrenciaFolhaAtual: vinculo.admissao <= hoje && (!vinculo.saida || vinculo.saida >= hoje)
+          ? apresentarRecorrenciaVinculo(vinculo.recorrenciasFolha?.find(r => r.vigencia <= hoje)) : null,
+      } : {}),
       remuneracoes: podeVerSalarios ? (vinculo.remuneracoes ?? []).map(versao => ({
         id: versao.id, inicio: diaISO(versao.inicio), fim: versao.fim ? diaISO(versao.fim) : null,
         valor: versao.valor.toFixed(2), unidade: versao.unidade,
@@ -62,7 +64,9 @@ function apresentarPessoa(pessoa: PessoaRegistro, podeVerSalarios: boolean) {
 
 const formatoDiaLocal = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" });
 const paginaPessoas = 20;
-export async function listarPessoas(consulta: z.infer<typeof consultaPessoas>, propriedadeId: number | null, podeVerSalarios: boolean) {
+export async function listarPessoas(consulta: z.infer<typeof consultaPessoas>, propriedadeId: number | null, podeVerSalarios: boolean,
+  podeVerRecorrencia = podeVerSalarios,
+) {
   const escopo = propriedade(propriedadeId);
   const hoje = dataBanco(formatoDiaLocal.format(new Date()));
   const ativo = { ...escopo, admissao: { lte: hoje }, OR: [{ saida: null }, { saida: { gte: hoje } }] };
@@ -86,7 +90,7 @@ export async function listarPessoas(consulta: z.infer<typeof consultaPessoas>, p
       `);
       filtros.push({ id: { in: correspondencias.map(pessoa => pessoa.id) } });
     }
-    if (consulta.participacao && podeVerSalarios) {
+    if (consulta.participacao && podeVerRecorrencia) {
       const participam = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
         SELECT DISTINCT v."funcionarioId" id
         FROM public."VinculoFuncionario" v
@@ -101,24 +105,22 @@ export async function listarPessoas(consulta: z.infer<typeof consultaPessoas>, p
       filtros.push({ id: consulta.participacao === "NA_FOLHA" ? { in: ids } : { notIn: ids } });
     }
     const where = { vinculos, AND: filtros } satisfies Prisma.FuncionarioWhereInput;
-    const [total, pessoas] = await Promise.all([
-      tx.funcionario.count({ where }),
-      tx.funcionario.findMany({
-        ...vinculosDaPessoa(propriedadeId, podeVerSalarios), where, orderBy: [{ nomeNormalizado: "asc" }, { id: "asc" }],
-        skip: (consulta.pagina - 1) * paginaPessoas, take: paginaPessoas,
-      }),
-    ]);
-    return { itens: pessoas.map(pessoa => apresentarPessoa(pessoa, podeVerSalarios)), total, pagina: consulta.pagina, porPagina: paginaPessoas };
+    const total = await tx.funcionario.count({ where });
+    const pessoas = await tx.funcionario.findMany({
+      ...vinculosDaPessoa(propriedadeId, podeVerSalarios, podeVerRecorrencia), where, orderBy: [{ nomeNormalizado: "asc" }, { id: "asc" }],
+      skip: (consulta.pagina - 1) * paginaPessoas, take: paginaPessoas,
+    });
+    return { itens: pessoas.map(pessoa => apresentarPessoa(pessoa, podeVerSalarios, podeVerRecorrencia)), total, pagina: consulta.pagina, porPagina: paginaPessoas };
   }, { isolationLevel: "RepeatableRead" });
 }
 
-export async function buscarPessoa(id: string, propriedadeId: number | null, podeVerSalarios: boolean) {
+export async function buscarPessoa(id: string, propriedadeId: number | null, podeVerSalarios: boolean, podeVerRecorrencia = podeVerSalarios) {
   const pessoa = await prisma.funcionario.findFirst({
-    ...vinculosDaPessoa(propriedadeId, podeVerSalarios),
+    ...vinculosDaPessoa(propriedadeId, podeVerSalarios, podeVerRecorrencia),
     where: { id, vinculos: { some: propriedade(propriedadeId) } },
   });
   if (!pessoa) throw new PessoasError("NAO_ENCONTRADO", "Pessoa não encontrada neste sítio");
-  return apresentarPessoa(pessoa, podeVerSalarios);
+  return apresentarPessoa(pessoa, podeVerSalarios, podeVerRecorrencia);
 }
 
 export async function listarParceirosPessoa(q: string) {
@@ -213,17 +215,19 @@ export async function criarVinculoTx(tx: Tx, contexto: EscritaPessoas, funcionar
   return vinculo;
 }
 
-export async function cadastrarPessoa(contexto: EscritaPessoas, input: z.infer<typeof criarPessoaSchema>, podeVerSalarios: boolean) {
+export async function cadastrarPessoa(contexto: EscritaPessoas, input: z.infer<typeof criarPessoaSchema>,
+  podeVerSalarios: boolean, podeVerRecorrencia = podeVerSalarios,
+) {
   const { id } = await escritaPessoas(contexto, tx => comReenvio(tx, contexto, "CADASTRO_CONFIRMADO", input, async () => {
     const pessoa = await criarIdentidadeTx(tx, input.nome, input.parceiroId);
     await criarVinculoTx(tx, contexto, pessoa.id, input);
     return { id: pessoa.id };
   }));
-  return buscarPessoa(id, contexto.propriedadeId, podeVerSalarios);
+  return buscarPessoa(id, contexto.propriedadeId, podeVerSalarios, podeVerRecorrencia);
 }
 
 export async function adicionarVinculo(contexto: EscritaPessoas, funcionarioId: string,
-  input: z.infer<typeof entradaVinculo>, podeVerSalarios: boolean,
+  input: z.infer<typeof entradaVinculo>, podeVerSalarios: boolean, podeVerRecorrencia = podeVerSalarios,
 ) {
   await escritaPessoas(contexto, tx => comReenvio(tx, contexto, "ENTRADA_CONFIRMADA", { ...input, funcionarioId }, async () => {
     const pessoa = await tx.funcionario.findFirst({
@@ -232,7 +236,7 @@ export async function adicionarVinculo(contexto: EscritaPessoas, funcionarioId: 
     if (!pessoa) throw new PessoasError("NAO_ENCONTRADO", "Pessoa não encontrada neste sítio");
     return criarVinculoTx(tx, contexto, pessoa.id, input);
   }));
-  return buscarPessoa(funcionarioId, contexto.propriedadeId, podeVerSalarios);
+  return buscarPessoa(funcionarioId, contexto.propriedadeId, podeVerSalarios, podeVerRecorrencia);
 }
 
 async function obterVinculoTx(tx: Tx, contexto: EscritaPessoas, funcionarioId: string, id: string) {
@@ -245,7 +249,7 @@ async function obterVinculoTx(tx: Tx, contexto: EscritaPessoas, funcionarioId: s
 }
 
 export async function editarVinculo(contexto: EscritaPessoas, funcionarioId: string, id: string,
-  input: z.infer<typeof editarVinculoSchema>, podeVerSalarios: boolean,
+  input: z.infer<typeof editarVinculoSchema>, podeVerSalarios: boolean, podeVerRecorrencia = podeVerSalarios,
 ) {
   await escritaPessoas(contexto, async tx => {
     if (input.saida !== undefined) await travarFinanceiroFolha(tx, contexto.propriedadeId);
@@ -279,7 +283,7 @@ export async function editarVinculo(contexto: EscritaPessoas, funcionarioId: str
       detalhes: { anterior: { funcao: vinculo.funcao, saida: saidaAnterior }, atual: { funcao, saida: diaSaida } },
     });
   });
-  return buscarPessoa(funcionarioId, contexto.propriedadeId, podeVerSalarios);
+  return buscarPessoa(funcionarioId, contexto.propriedadeId, podeVerSalarios, podeVerRecorrencia);
 }
 
 function diaAnterior(data: Date) {
@@ -316,10 +320,10 @@ export async function novaRemuneracaoTx(tx: Tx, contexto: EscritaPessoas,
 }
 
 export async function adicionarRemuneracao(contexto: EscritaPessoas, funcionarioId: string, vinculoId: string,
-  input: z.infer<typeof remuneracaoSchema>,
+  input: z.infer<typeof remuneracaoSchema>, podeVerRecorrencia = true,
 ) {
   await escritaPessoas(contexto, tx => comReenvio(tx, contexto, "REMUNERACAO_CONFIRMADA", { ...input, funcionarioId, vinculoId },
     async () => novaRemuneracaoTx(tx, contexto, await obterVinculoTx(tx, contexto, funcionarioId, vinculoId), input),
   ));
-  return buscarPessoa(funcionarioId, contexto.propriedadeId, true);
+  return buscarPessoa(funcionarioId, contexto.propriedadeId, true, podeVerRecorrencia);
 }

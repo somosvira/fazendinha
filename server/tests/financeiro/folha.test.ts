@@ -107,6 +107,39 @@ async function lerFolhaNaIa(preparacaoId: string, pagamentoId: string) {
 }
 
 describe("folha salarial por API e PostgreSQL", () => {
+  it("gera apenas o líquido confirmado na virada, recupera a pendência e mantém uma cobrança sem movimentar a conta", async () => {
+    const { salvarConfiguracaoRecorrencia, salvarRecorrenciaVinculo } = await import("../../src/services/financeiro/folha-recorrencia-config.js");
+    const { processarRecorrenciaFolha } = await import("../../src/services/financeiro/folha-recorrencia.js");
+    const { listarVencimentosRecorrenciaFolha } = await import("../../src/services/financeiro/folha-recorrencia-pendencias.js");
+    const contexto = { propriedadeId, autorId: usuarioId };
+    const agora = new Date("2026-10-01T03:01:00Z");
+    const [ana, bia] = await Promise.all(["Ana", "Bia"].map(nome => db.vinculoFuncionario.create({ data: {
+      propriedade: { connect: { id: propriedadeId } }, admissao: dados("2026-09-01"),
+      funcionario: { create: { nome, nomeNormalizado: nome.toLowerCase() } },
+    } })));
+    await salvarConfiguracaoRecorrencia(contexto, { habilitada: true, diaVencimento: 5, antecedenciaDias: 3 }, agora);
+    const aderir = (v: typeof ana, valorLiquido: string | null) => salvarRecorrenciaVinculo(contexto, v.funcionarioId, v.id,
+      { habilitada: true, valorLiquido, vigencia: "2026-10-01" }, agora);
+    await aderir(ana, "2000.00");
+    await aderir(bia, null);
+    const executar = () => processarRecorrenciaFolha(agora);
+    const resultados = await Promise.all([executar(), executar()]);
+    expect(resultados.reduce((n, r) => n + r.falhas, 0)).toBe(0);
+    expect(await rota(`${base}?competencia=${competencia}`).then(r => r.json())).toMatchObject({
+      candidatos: [{ vinculoId: bia.id, pendenciaRecorrencia: expect.stringContaining("líquido") }],
+      folha: { total: 1, resumo: { devido: "2000.00" } },
+    });
+    await aderir(bia, "1700.50");
+    await executar();
+    await executar();
+    const parcelas = await db.compromissoFinanceiro.findMany({ where: { operacao: { propriedadeId } } });
+    expect(parcelas).toHaveLength(1);
+    expect(parcelas[0].valorOriginal.toFixed(2)).toBe("3700.50");
+    expect(await listarVencimentosRecorrenciaFolha(propriedadeId, "2026-11-01")).toHaveLength(0);
+    expect(await listarVencimentosRecorrenciaFolha(propriedadeId, "2026-11-02")).toHaveLength(1);
+    expect(await db.movimentoConta.count({ where: { contaId } })).toBe(0);
+  });
+
   it("rejeita fração individual, confirma grupo e lote idempotente, protege a folha e reabre o lote com um único inverso", async () => {
     const folha = await preparar(["Ana QA", "Bruna QA"], [1600, 2000]);
     const [a, b] = folha.itens;
@@ -131,6 +164,8 @@ describe("folha salarial por API e PostgreSQL", () => {
     expect((await rota(detalhe, undefined, "verValores")).status).toBe(404);
     expect((await rota(`${base}?competencia=${competencia}`, undefined, "verValores")).status).toBe(403);
     expect(await rota("/financeiro/contas", undefined, "verValores").then(r => r.json())).toMatchObject([{ saldoAtual: "6400", ultimaOperacao: null }]);
+    expect(await rota("/financeiro/configuracoes?produtos=nenhum", undefined, "verValores").then(r => r.json()))
+      .toMatchObject({ contas: [{ ultimaOperacao: null }] });
     const outro = await db.propriedade.create({ data: { nome: `Outro QA ${randomUUID()}` } });
     expect((await rota(`${base}/${folha.id}/previa`, {}, undefined, outro.id)).status).toBe(404);
     expect(await notas.analisarCategorias({ base: "compras", inicio: "2026-10-01", fim: "2026-10-31" }, propriedadeId)).toMatchObject({ total: "3600.00" });

@@ -57,6 +57,7 @@ export type CandidatoFolha = {
   nome: string;
   funcao: string | null;
   remuneracaoBase: string | null;
+  pendenciaRecorrencia?: string | null;
   unidade: UnidadeRemuneracao | null;
 };
 export type ItemPreparacao = { vinculoId: string; devido: string; vencimento: string; compromissoId?: string };
@@ -75,6 +76,7 @@ export type DebitoPagamento = {
 export type PagamentoFolha = { operacaoId: string; numero: number; valor: string; data: string; folhaId: string };
 export type DetalhePagamentoFolha = {
   folhaId: string;
+  compromissoId?: string | null;
   competencia: string;
   baixas: { itemId: string; vinculoId: string; nome: string; valor: string; transacaoId: string; conciliado: boolean; ativo: boolean }[];
   debitos: { transacaoId: string; seq: number; data: string; valor: string; contaId: string | null; contaNome: string | null; bancoReferencia: string | null; formaPagamento: string | null; conciliado: boolean; ativo: boolean }[];

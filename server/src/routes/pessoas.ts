@@ -35,6 +35,11 @@ function permiteSalarios(c: Context) {
   return !!usuario && temPermissao(usuario, "verValores") && temPermissao(usuario, "verSalarios");
 }
 
+function permiteRecorrencia(c: Context) {
+  const usuario = getUsuario(c);
+  return !!usuario && (usuario.dono || usuario.abas.includes("gastos")) && permiteSalarios(c);
+}
+
 async function contextoEscrita(c: Context) {
   return { propriedadeId: await resolverEscopoEscrita(c, null, "ATIVO"), autorId: getUsuario(c)!.id };
 }
@@ -66,37 +71,38 @@ export const pessoasRouter = new Hono()
   .onError((erro, c) => respostaErro(c, erro))
   .get("/pessoas", zValidator("query", consultaPessoas, validarCampos), async c => {
     const podeVerSalarios = permiteSalarios(c);
+    const podeVerRecorrencia = permiteRecorrencia(c);
     const consulta = c.req.valid("query");
-    if (consulta.participacao && !podeVerSalarios) return c.json({ error: "Sem permissão para consultar participação na folha" }, 403);
-    const pessoas = await listarPessoas(consulta, await resolverEscopoLeitura(c), podeVerSalarios);
+    if (consulta.participacao && !podeVerRecorrencia) return c.json({ error: "Sem permissão para consultar participação na folha" }, 403);
+    const pessoas = await listarPessoas(consulta, await resolverEscopoLeitura(c), podeVerSalarios, podeVerRecorrencia);
     return c.json({ ...pessoas, podeVerSalarios, podeLancar: temPermissao(getUsuario(c)!, "lancar") });
   })
   .get("/pessoas/parceiros", exigeEscrita, zValidator("query", z.object({ q: buscaPessoa }), validarCampos),
     async c => c.json(await listarParceirosPessoa(c.req.valid("query").q)))
   .get("/pessoas/:id", zValidator("param", paramPessoa, validarCampos), async c =>
-    c.json(await buscarPessoa(c.req.valid("param").id, await resolverEscopoLeitura(c), permiteSalarios(c))))
+    c.json(await buscarPessoa(c.req.valid("param").id, await resolverEscopoLeitura(c), permiteSalarios(c), permiteRecorrencia(c))))
   .post("/pessoas", exigeEscrita, zValidator("json", criarPessoaSchema, validarCampos), async c => {
     const entrada = c.req.valid("json");
     const podeVerSalarios = permiteSalarios(c);
     if (entrada.valor && !podeVerSalarios) return c.json({ error: "Sem permissão para registrar remuneração" }, 403);
-    return c.json(await cadastrarPessoa(await contextoEscrita(c), entrada, podeVerSalarios), 201);
+    return c.json(await cadastrarPessoa(await contextoEscrita(c), entrada, podeVerSalarios, permiteRecorrencia(c)), 201);
   })
   .post("/pessoas/:id/vinculos", exigeEscrita, zValidator("param", paramPessoa, validarCampos), zValidator("json", criarVinculoSchema, validarCampos), async c => {
     const entrada = c.req.valid("json");
     const podeVerSalarios = permiteSalarios(c);
     if (entrada.valor && !podeVerSalarios) return c.json({ error: "Sem permissão para registrar remuneração" }, 403);
-    return c.json(await adicionarVinculo(await contextoEscrita(c), c.req.valid("param").id, entrada, podeVerSalarios), 201);
+    return c.json(await adicionarVinculo(await contextoEscrita(c), c.req.valid("param").id, entrada, podeVerSalarios, permiteRecorrencia(c)), 201);
   })
   .patch("/pessoas/:id/vinculos/:vinculoId", exigeEscrita, zValidator("param", paramVinculo, validarCampos), zValidator("json", editarVinculoSchema, validarCampos), async c => {
     const { id, vinculoId } = c.req.valid("param");
-    return c.json(await editarVinculo(await contextoEscrita(c), id, vinculoId, c.req.valid("json"), permiteSalarios(c)));
+    return c.json(await editarVinculo(await contextoEscrita(c), id, vinculoId, c.req.valid("json"), permiteSalarios(c), permiteRecorrencia(c)));
   })
   .post("/pessoas/:id/vinculos/:vinculoId/remuneracoes", exigeEscrita, exigeValores, exigeSalarios,
     zValidator("param", paramVinculo, validarCampos), zValidator("json", remuneracaoSchema, validarCampos), async c => {
       const { id, vinculoId } = c.req.valid("param");
-      return c.json(await adicionarRemuneracao(await contextoEscrita(c), id, vinculoId, c.req.valid("json")), 201);
+      return c.json(await adicionarRemuneracao(await contextoEscrita(c), id, vinculoId, c.req.valid("json"), permiteRecorrencia(c)), 201);
     })
-  .post("/pessoas/:id/vinculos/:vinculoId/recorrencia-folha", exigeEscrita, exigeValores, exigeSalarios,
+  .post("/pessoas/:id/vinculos/:vinculoId/recorrencia-folha", exigeAba("gastos"), exigeEscrita, exigeValores, exigeSalarios,
     zValidator("param", paramVinculo, validarCampos), zValidator("json", recorrenciaVinculoSchema, validarCampos),
     async c => {
       const { id, vinculoId } = c.req.valid("param");

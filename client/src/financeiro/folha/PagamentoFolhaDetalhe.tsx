@@ -14,6 +14,7 @@ export function PagamentoFolhaDetalhe({ pagamento, propriedadeId, mostrarConta, 
 }) {
   const params = new URLSearchParams({ competencia: pagamento.competencia });
   if (propriedadeId != null) params.set("propriedadeId", String(propriedadeId));
+  if (pagamento.compromissoId) params.set("compromissoId", pagamento.compromissoId);
   const destino = `/financeiro/gastos-recorrentes?${params}`;
   const debitos = new Map(pagamento.debitos.map(debito => [debito.transacaoId, debito]));
   const origem = (debito: DetalhePagamentoFolha["debitos"][number]) => (mostrarConta && debito.contaNome) || (mostrarBanco && debito.bancoReferencia) || "—";

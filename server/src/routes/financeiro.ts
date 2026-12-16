@@ -172,7 +172,7 @@ export const financeiroRouter = new Hono()
     const recorteProdutos = c.req.valid("query").produtos;
     const propriedadeId = await resolverEscopoLeitura(c);
     const [contasFinanceiras, parceirosLista, gerenciais, produtosCadastro, modosPorPropriedade] = await Promise.all([
-      contas.listarContas(propriedadeId, true), parceiros.listarParceiros(true),
+      contas.listarContas(propriedadeId, true, podeVerSalarios(c)), parceiros.listarParceiros(true),
       cadastros.listarCadastrosGerenciais(),
       recorteProdutos === "nenhum" ? [] : produtos.listarProdutosCadastro(), listarModosFinanceiros(propriedadeId),
     ]);

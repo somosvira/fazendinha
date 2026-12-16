@@ -5,7 +5,7 @@
  * Toda a aritmética fica em `relatorio-gerencial.calc.ts`.
  */
 import { type ModoFinanceiro, Prisma } from "@prisma/client";
-import { classificarLancamentoRealizado, ratearCompromissos, incluirClassificacao } from "./financeiro/classificacao.js";
+import { classificarLancamentoRealizado, ratearCategorias, ratearCompromissos, incluirClassificacao } from "./financeiro/classificacao.js";
 import { propriedadeComContas } from "./financeiro/configuracao-gastos.js";
 import { consultarLancamentosRealizados } from "./financeiro/lancamentos-realizados.js";
 import { prisma } from "../db.js";
@@ -79,6 +79,7 @@ export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, pr
       where: { status: { in: ["PENDENTE", "PARCIAL"] }, dataVencimento: { gte: de, lte: ate }, operacao: { ...escopo, ...(!verSalarios ? operacaoSemFolha : {}) } },
       include: {
         parceiro: true,
+        itensFolha: { select: { id: true, parceiroId: true, nome: true, valorDevido: true } },
         liquidacoes: { include: { transacao: true } },
         documentos: true,
         operacao: { include: { parceiro: true, ...incluirClassificacao, centroCusto: true, documentos: true } },
@@ -190,7 +191,21 @@ export async function gerarRelatorioGerencial(query: RelatorioGerencialQuery, pr
     }));
   });
   const linhasPrevistasAnaliticas = linhasPrevistas.flatMap((linha, index) => {
-    const { id, operacao, parceiroId } = compromissos[index];
+    const { id, operacao, parceiroId, folhaAgrupadaId, itensFolha, liquidacoes } = compromissos[index];
+    if (folhaAgrupadaId && filtroCaixa?.parceiroIds?.length) {
+      const pagos = new Map<string, Prisma.Decimal>();
+      for (const l of liquidacoes) {
+        if (!l.itemFolhaId || !liquidacaoConfirmada(l)) continue;
+        pagos.set(l.itemFolhaId, (pagos.get(l.itemFolhaId) ?? new Prisma.Decimal(0)).plus(l.valor));
+      }
+      return itensFolha.flatMap(item => {
+        if (!operacaoPassa(filtroCaixa, operacao, item.parceiroId)) return [];
+        const saldo = item.valorDevido.minus(pagos.get(item.id) ?? 0);
+        if (saldo.lte(0)) return [];
+        return ratearCategorias(operacao, saldo).filter(p => partePassa(filtroCaixa, p))
+          .map(p => ({ ...linha, fornecedor: item.nome, valor: p.valor.toNumber(), ...linhaParte(p) }));
+      });
+    }
     if (!operacaoPassa(filtroCaixa, operacao, parceiroId ?? operacao.parceiroId)) return [];
     return (ratearCompromissos(operacao).get(id) ?? []).filter((parte) => partePassa(filtroCaixa, parte)).map((parte) => ({ ...linha, valor: parte.valor.toNumber(), ...linhaParte(parte) }));
   });

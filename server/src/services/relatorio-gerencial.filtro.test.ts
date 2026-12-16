@@ -295,3 +295,19 @@ describe("relatório gerencial no modo Gastos", () => {
     expect(saidas(porOrigem)).toEqual([400, -400]);
   });
 });
+
+it("filtra o previsto da folha pelo parceiro de cada saldo individual", async () => {
+  const ana = uid(41), bia = uid(42);
+  mocks.compromissos.mockResolvedValue([{
+    id: uid(45), seq: 1, status: "PARCIAL", tipo: "PAGAR", valorOriginal: d("600"), dataVencimento: new Date("2026-09-05"),
+    parceiroId: null, documentos: [], folhaAgrupadaId: uid(46),
+    operacao: { ...compraMista, tipo: "FOLHA_SALARIAL", itens: [], transacoes: [], categoriaNome: "Salários", valorTotal: d("600") },
+    itensFolha: [{ id: uid(43), parceiroId: ana, nome: "Ana", valorDevido: d("250") },
+      { id: uid(44), parceiroId: bia, nome: "Bia", valorDevido: d("350") }],
+    liquidacoes: [{ itemFolhaId: uid(43), valor: d("250"), transacao: { status: "CONFIRMADA" } }],
+  }]);
+  for (const [parceiroId, saldo] of [[ana, 0], [bia, 350], [SEM_VINCULO, 0]] as const) {
+    const dto = await gerarRelatorioGerencial({ ...query, regime: "previsto" }, 7, { ...semFiltro, parceiroIds: [parceiroId] });
+    expect(dto.resumo.aPagar).toBe(saldo);
+  }
+});

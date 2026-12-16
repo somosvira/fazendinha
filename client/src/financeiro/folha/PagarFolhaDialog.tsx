@@ -190,7 +190,7 @@ export function PagarFolhaDialog({ sitio, folha, compromissoId, vencimento, jaPa
           <label className="grid gap-1.5 text-sm font-medium sm:col-span-2">Registro da saída
             <SelectCampo pesquisavel={false} aria-label="Registro da saída" disabled={gravacao.ocupado} value={registro} onValueChange={v => setRegistro(v as Registro)}>
               <option value="UNICO">{item ? "Registrar pagamento" : "Registrar um débito para as pessoas selecionadas"}</option>
-              {!item && itensLote.length > 1 && <option value="SEPARADO">Registrar um débito por funcionário</option>}
+              {!item && listaSelecao.length > 1 && <option value="SEPARADO">Registrar um débito por funcionário</option>}
               <option value="CONCILIAR">Vincular débitos existentes</option>
             </SelectCampo>
           </label>

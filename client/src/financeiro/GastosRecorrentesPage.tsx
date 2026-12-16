@@ -125,6 +125,9 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeA
   const leitura = useConsultaFolha(consultar, propriedadeId != null && !configuracao);
   const folha = leitura.dados?.folha;
   const candidatos = leitura.dados?.candidatos ?? [];
+  const pendencias = candidatos.filter(c => c.pendenciaRecorrencia).length;
+  const somentePendencias = pendencias > 0 && pendencias === candidatos.length;
+  const abrirPreparacao = () => setGesto("preparar");
   const parcelas = folha?.parcelas ?? [];
   const parcela = parcelas.find(p => p.id === compromissoId) ?? parcelas.find(p => p.resumo.pendentes > 0) ?? parcelas[0];
   const folhaId = folha?.id;
@@ -204,7 +207,7 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeA
     return <div className="flex flex-wrap items-center justify-end gap-2">
       {pagar && <Button secondary aria-label={`Registrar pagamento de ${item.nome}`} onClick={() => selecionar(item, "individual")}>Registrar pagamento</Button>}
       {!pagar && ver && (item.operacoes.length === 1
-        ? <LinkOperacaoFolha id={op.id} numero={op.numero} retorno={retorno} sitio={propriedadeId!}>Ver pagamento</LinkOperacaoFolha>
+        ? <LinkOperacaoFolha id={op.id} numero={op.numero} retorno={retorno} sitio={propriedadeId!} rotuloAcessivel={`Ver pagamento de ${item.nome}`}>Ver pagamento</LinkOperacaoFolha>
         : <Button secondary onClick={() => selecionar(item, "historico")}>Ver pagamento</Button>)}
       {(corrigir || retirar || (pagar && ver)) && <DropdownMenu>
         <DropdownMenuTrigger asChild><UiButton type="button" variant="ghost" size="icon" aria-label={`Mais ações para ${item.nome}`}><MoreHorizontal aria-hidden /></UiButton></DropdownMenuTrigger>
@@ -230,13 +233,16 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeA
       {podeAbrirOperacao && <LinkOperacaoFolha id={sucesso.operacaoId} numero={sucesso.numero} retorno={retorno} sitio={propriedadeId!}>Abrir operação</LinkOperacaoFolha>}
     </Panel>}
     {podeLancar && folha && !!candidatos.length && <Panel className="flex flex-row flex-wrap items-center justify-between gap-2 px-4 py-3">
-      <p className="text-sm">{candidatos.length} {candidatos.length === 1 ? "funcionário disponível" : "funcionários disponíveis"} para conferir e incluir nesta competência.</p>
-      <Button secondary onClick={() => setGesto("preparar")}>Incluir funcionários</Button>
+      <div className="space-y-1 text-sm">
+        <p>{candidatos.length} {candidatos.length === 1 ? "funcionário disponível" : "funcionários disponíveis"} para conferir e incluir nesta competência.</p>
+        {pendencias > 0 && <p className="font-medium">{pendencias} {pendencias === 1 ? "pendência de conferência" : "pendências de conferência"} da recorrência.</p>}
+      </div>
+      <Button secondary onClick={abrirPreparacao}>{somentePendencias ? "Conferir pendências da folha" : "Incluir funcionários"}</Button>
     </Panel>}
     <EstadoLeitura {...leitura} />
     {propriedadeId == null && <Panel><Empty>Selecione um sítio para consultar a folha.</Empty></Panel>}
-    {leitura.dados && !parcela && <Panel><Empty acao={podeLancar && !folha && !!candidatos.length ? <Button onClick={() => setGesto("preparar")}>Preparar folha</Button> : undefined}>
-      {folha ? "Nenhum compromisso ativo nesta competência." : candidatos.length ? "Nenhuma folha cadastrada neste mês." : "Nenhum funcionário com vínculo nesta competência."}
+    {leitura.dados && !parcela && <Panel><Empty acao={podeLancar && !folha && !!candidatos.length ? <Button onClick={abrirPreparacao}>{somentePendencias ? "Conferir pendências da folha" : "Preparar folha"}</Button> : undefined}>
+      {folha ? "Nenhum compromisso ativo nesta competência." : somentePendencias ? "A competência tem pessoas com pendência de conferência." : candidatos.length ? "Nenhuma folha cadastrada neste mês." : "Nenhum funcionário com vínculo nesta competência."}
     </Empty></Panel>}
     {parcelas.length > 1 && <div className="flex flex-wrap gap-2" role="group" aria-label="Vencimentos da folha">
       {parcelas.map(p => <UiButton key={p.id} aria-pressed={p.id === parcelaId} variant={p.id === parcelaId ? "default" : "outline"} onClick={() => selecionarParcela(p.id)}>
@@ -275,7 +281,7 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeA
                   { chave: "funcao", titulo: "Função", larguraMinima: 105, celula: i => i.funcao ?? "—" },
                   { chave: "devido", titulo: "Valor", alinhamento: "direita", larguraMinima: 105, valor: true, celula: i => brl(i.devido) },
                   { chave: "situacao", titulo: "Situação", noTitulo: true, larguraMinima: 96, celula: i => i.situacao === "CANCELADO" ? <Pill>Cancelado</Pill> : itemPagavel(i) ? <Pill>Pendente</Pill> : <Pill tone="green">Pago</Pill> },
-                  { chave: "acao", titulo: "Ação", acoes: true, larguraMinima: 190, celula: acoesItem },
+                  { chave: "acao", titulo: "Ação", acoes: true, larguraMinima: 250, celula: acoesItem },
                 ]} />
               <PaginacaoFolha dados={dadosTabela} onPagina={setPagina} rotulo="Páginas da folha" />
             </>}
