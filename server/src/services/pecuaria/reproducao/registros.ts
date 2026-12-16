@@ -1298,12 +1298,15 @@ export async function encerrarRestricao(
         "Restrição não encontrada neste sítio",
       );
     await travarAnimais(tx, [antes.animalId]);
-    await conferirMatrizTx(tx, antes.animalId, propriedadeId, dia(data));
-    if (dia(data) < antes.data || antes.ate)
-      erro("Restrição já encerrada ou data inválida", "data");
+    const fim = dia(data);
+    await conferirMatrizTx(tx, antes.animalId, propriedadeId, fim);
+    const hoje = hojeFazendaDate();
+    if (fim < antes.data) erro("O encerramento não pode anteceder o início da restrição", "data");
+    if (antes.ate && antes.ate <= hoje) erro("Restrição já encerrada", "data");
+    if (antes.ate && fim > hoje) erro("Informe uma data até hoje para antecipar o encerramento", "data");
     const fato = await tx.restricaoReprodutiva.update({
       where: { id },
-      data: { ate: dia(data), motivoEncerramento: motivo },
+      data: { ate: fim, motivoEncerramento: motivo },
     });
     await auditar(tx, {
       entidade: "RestricaoReprodutiva",

@@ -83,4 +83,15 @@ As tabelas abaixo se referem à ficha individual. O histórico, os atalhos e as 
 
 Na revisão visual foram usados componentes reais em navegador com respostas de demonstração, em 1252 × 960, 390 × 844 e 320 × 844. Foram exercitados o acesso ao diagnóstico pela tentativa, a sexagem opcional, o descarte por Escape, os campos de aptidão, o seletor de tentativa no parto e as etapas de nascimento, cuidados e revisão. A abertura do seletor preservou a posição dos campos. O detalhe do parto e a prévia da anulação também foram inspecionados. O teste em tela estreita não substitui a conferência em aparelho físico.
 
-As verificações de gravação usam respostas controladas. O PR não altera o esquema nem as rotas do servidor. Permanecem abertas as verificações com escrita em base de homologação. O [PR #363](https://github.com/somosvira/fazendinha/pull/363) tem alterações em arquivos comuns. Rever as diferenças se ele avançar.
+### Reteste local de 15/12/2026
+
+A rodada seguinte usou a aplicação, a API e o PostgreSQL locais com três matrizes de teste. O PR ajusta as respostas de serviços existentes e as regras de acompanhamento, aptidão, restrições e categoria, sem mudança no esquema do banco.
+
+- **T1, P1 e C2** — A aptidão pendente impediu a revisão. Com a matriz apta, a ficha exibiu lote e validade separadamente. A anulação devolveu uma dose ao estoque. A data individual de diagnóstico ficou visível na prévia e na participação antes da tentativa.
+- **D1 a D3** — Um exame avulso inconclusivo e um diagnóstico vinculado geraram dois retornos. A reconfirmação com sexagem preservou o retorno vinculado. Um diagnóstico negativo compatível encerrou o avulso. Depois da perda, o retorno da gestação saiu da ficha, da Agenda e da Visão geral. O exame aberto pela Agenda mostrou o responsável e os vínculos.
+- **A1, G1 e C1** — Foram exercitados o exame de aptidão, o encerramento antecipado da restrição, a edição da previsão, a abertura da correção do vínculo e a gravação da perda. O menu de gestação aceitou clique e toque simulado. Escape devolveu o foco nos menus de gestação e lactação.
+- **B1 a B4** — Um parto com uma cria viva e outra natimorta preservou o escore decimal, a ocorrência de retenção de placenta e os dados genéticos. A produção exibiu a lactação. Em outra matriz, a declaração adicional atualizou a categoria automática após recarregar. O perfil de consulta abriu os detalhes sem valores nem comandos de lançamento.
+
+A rodada local usou 132 casos com PostgreSQL, incluindo sete com transação externa revertida para isolar os dados de IATF e visitas. Os 21 casos condicionados ao GitHub Actions ficaram fora dessa execução. Pesagens e colostro foram verificados por integração. Os testes não abrangem todas as combinações de permissões nem aparelhos físicos. A conferência das 228 tabelas após a limpeza encontrou as mesmas quantidades e conteúdo de linhas de antes dos testes.
+
+O [PR #363](https://github.com/somosvira/fazendinha/pull/363) tem alterações em arquivos comuns. Rever as diferenças se ele avançar.

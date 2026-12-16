@@ -446,8 +446,13 @@ export function FormReproducao({
     ? (Date.parse(data) - Date.parse(tentativaVinculada.data.slice(0, 10))) / 86_400_000 : null;
   const gestanteNaTentativa = acao === "tentativa" && (previaSanitaria?.gestacaoVigente ?? !!gestacaoDoFato);
   const outroSitioNaVisita = executorExterno && !!previaSanitaria && previaSanitaria.propriedadeId !== propriedadeId;
+  const impedimentoAptidao = previaSanitaria?.aptidao === "PENDENTE"
+    ? "Aptidão pendente na data da tentativa. Confira o exame em Aptidão e retornos antes de prosseguir."
+    : previaSanitaria?.aptidao === "NAO_APTA"
+      ? "A matriz não está apta na data da tentativa. Confira os exames e as restrições em Aptidão e retornos."
+      : null;
   const tentativaImpedida = acao === "tentativa" &&
-    (!procedimentoEscolhido || outroSitioNaVisita || gestanteNaTentativa || chaveConsultaSanitaria !== chaveSanitaria || consultaSanitaria === "carregando" || previaSanitaria?.avaliacao === "BLOQUEIO");
+    (!procedimentoEscolhido || outroSitioNaVisita || gestanteNaTentativa || !!impedimentoAptidao || chaveConsultaSanitaria !== chaveSanitaria || consultaSanitaria === "carregando" || previaSanitaria?.avaliacao === "BLOQUEIO");
   const protocoloAtivo = acao === "tentativa" && !onRegistrar ? previaSanitaria?.protocoloAtivo : null;
   const destinoProtocolo = protocoloAtivo ? (() => {
     const id = protocoloAtivo.programacaoId ?? protocoloAtivo.participacaoId;
@@ -612,6 +617,7 @@ export function FormReproducao({
       if (!procedimentoEscolhido) { setErro("Selecione o procedimento da tentativa."); return; }
       if (usarModalMatriz && consultaSanitaria === "erro") { setErro("Repita a consulta sanitária para conferir a tentativa."); return; }
       if (chaveConsultaSanitaria !== chaveSanitaria || consultaSanitaria === "carregando" || (consultaSanitaria === "pronta" && !previaSanitaria)) { setErro("Aguarde a conferência sanitária."); return; }
+      if (impedimentoAptidao) return;
       if (previaSanitaria?.avaliacao === "BLOQUEIO") { setErro("O registro está impedido por regra sanitária."); return; }
       if (previaSanitaria?.avaliacao === "AVISO" && !cienciaSanitaria) { setErro("Confirme a ciência dos avisos sanitários."); return; }
     }
@@ -1159,6 +1165,7 @@ export function FormReproducao({
             </fieldset> : seletor("tipo", "Procedimento", tipo, v => escolherProcedimento(v as TentativaInput["tipo"]),
               Object.entries(ROTULOS_TENTATIVA))}
             {procedimentoEscolhido && <>
+            {impedimentoAptidao && !gestanteNaTentativa && !outroSitioNaVisita && <p role="alert" className="col-span-full rounded-lg border border-border p-3 text-sm">{impedimentoAptidao}</p>}
             {tipo === "TE" && (
               <CampoFormulario
                 id="rep-idade-embriao"
@@ -1342,7 +1349,7 @@ export function FormReproducao({
                         )
                       }
                     />{" "}
-                    {a}
+                    {ROTULOS_TENTATIVA[a] ?? a}
                   </label>
                 ))}
               </div>
@@ -1493,6 +1500,10 @@ function ConferenciaAvaliacao({ input, animal, tipoExame, expandirVinculos, resp
     ["Encaminhamento", input.conduta ? rotulosCondutaAvaliacao[input.conduta] ?? input.conduta : "Não informado"],
     ["Retorno previsto", input.retornoEm ? formatBRDateISO(input.retornoEm) : "Não informado"],
   ];
+  if (input.resultado === "NEGATIVO") {
+    itens.push(["Indicação para nova IATF", input.decisaoIatf === "INDICAR" ? "Indicar para nova IATF"
+      : input.decisaoIatf === "NAO_INDICAR" ? "Não indicar neste atendimento" : "Não informada"]);
+  }
   const vinculos = <dl className="grid gap-3 pt-4">
       {input.resultados?.map(r => <div key={r.campo}><dt className="text-sm text-ink-3">{nomeCampoExame(camposExameParaExibicao(tipoExame?.id, tipoExame?.campos ?? []).find(c => c.codigo === r.campo) ?? {codigo:r.campo})}</dt><dd>{typeof r.valor === "boolean" ? r.valor ? "Sim" : "Não" : String(r.valor)}</dd></div>)}
       {([ ["Tentativa relacionada", emModalMatriz ? tentativaRotulo ?? (input.tentativaId ? "Tentativa indicada" : "Sem vínculo") : input.tentativaId], ["Gestação relacionada", emModalMatriz ? gestacaoRotulo ?? (input.gestacaoId ? "Gestação vinculada" : null) : input.gestacaoId], ["Protocolo", protocolo], ["Diagnóstico na agenda", previstasPara ? formatBRDateISO(previstasPara) : null], ["Acompanhamentos a concluir", conclusoes?.map(c => finalidade[c] ?? c).join(", ")], ["Motivo do vínculo desconhecido", input.motivoVinculoDesconhecido], ["Anotação original", input.anotacaoOriginal], ["Motivo / observação", input.motivo], ["Previsão de parto informada", input.previsaoParto], ["Retorno de aptidão", input.retornoAptidaoEm] ] as const).map(([rotulo, valor]) => valor ? <div key={rotulo}><dt className="text-sm text-ink-3">{rotulo}</dt><dd>{valor}</dd></div> : null)}

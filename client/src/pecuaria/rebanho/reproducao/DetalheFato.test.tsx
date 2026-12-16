@@ -154,3 +154,12 @@ it.each([true, false])("condiciona o atalho de diagnóstico à permissão de lan
   if (acao) fireEvent.click(acao);
   expect(onRegistrarDiagnostico).toHaveBeenCalledTimes(podeLancar ? 1 : 0);
 });
+
+it("usa o dia de São Paulo para o instante do lançamento e preserva a data civil do fato", () => {
+  render(<DetalheFato fato={{
+    id: "t", animalId: "a", data: "2026-12-14", grupo: "Tentativa", tipo: "IA",
+    criadoEm: "2026-12-16T00:15:00.000Z",
+  }} naFicha onFechar={vi.fn()} podeLancar={false} onMudou={vi.fn()} />);
+  expect(screen.getByText("15/12/2026")).toBeTruthy();
+  expect(screen.queryByText("16/12/2026")).toBeNull();
+});

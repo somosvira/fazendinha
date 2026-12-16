@@ -1,4 +1,5 @@
 import { previaImpactosTeste } from "../sanidade/impactos.fixture";
+import { listarPartidasNutricionais } from "../nutricao/api";
 import { consultarBezerreiro } from "../bezerreiro/api";
 import { alterarControle } from "@/lib/controles.fixture";
 // @vitest-environment jsdom
@@ -957,6 +958,56 @@ describe("touros internos da tentativa individual", () => {
 });
 
 describe("lançamentos no modal da matriz", () => {
+  it("bloqueia a revisão por aptidão pendente e reconfere a nova data antes de liberar", async () => {
+    vi.mocked(reqV4).mockImplementation(async path => ({
+      propriedadeId: 1, propriedadeNome: "Sítio", cobertura: "INCOMPLETA", avaliacao: "SEM_ALERTAS",
+      revisaoSanitaria: "rev", alertas: [], ocorrencias: [], aplicacoes: [], carencias: null,
+      aptidao: path.includes("2026-10-13") ? "PENDENTE" : "APTA",
+    }));
+    render(<FormReproducao modalMatriz acao="tentativa" painel={painelSemGestacao} animalInicial="a"
+      dataInicial="2026-10-13" propriedadeId={1} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Inseminação" }));
+    await screen.findByText(/Aptidão pendente na data/);
+    const revisar = screen.getByRole("button", { name: "Revisar tentativa" });
+    expect(revisar).toHaveProperty("disabled", true);
+    fireEvent.change(screen.getByLabelText("Data da tentativa"), { target: { value: "14/10/2026" } });
+    await waitFor(() => expect(revisar).toHaveProperty("disabled", false));
+    expect(screen.queryByText(/Aptidão pendente na data/)).toBeNull();
+  });
+
+  it("identifica a partida por código na escolha e mostra a validade uma única vez na revisão", async () => {
+    const item = material("m", "Touro", [{ id: "p", nome: "Sêmen", unidade: "DOSE" }]);
+    item.produtos[0].rastrearPartidas = true;
+    vi.mocked(listarMaterialGenetico).mockResolvedValue([item]);
+    vi.mocked(listarPartidasNutricionais).mockResolvedValueOnce([{
+      id: "lote", codigo: "AP-08", nome: "Sêmen — validade 01/01/2027", saldo: "2",
+      validade: "2027-01-01", origemRastreio: "ENTRADA",
+    }]);
+    render(<FormReproducao modalMatriz acao="tentativa" painel={painelSemGestacao} animalInicial="a"
+      dataInicial="2026-10-13" propriedadeId={1} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Inseminação" }));
+    await alterarControle(screen.getByLabelText("Origem do material"), { target: { value: "ESTOQUE" } });
+    await escolherCatalogo("Produto do estoque", "Sêmen · saldo 3");
+    await escolherCatalogo("Lote de estoque", "AP-08 · saldo 2 · validade 01/01/2027");
+    fireEvent.click(screen.getByRole("button", { name: "Revisar tentativa" }));
+    const revisao = within(await screen.findByLabelText("Dados a registrar"));
+    expect(revisao.getByText("AP-08")).toBeTruthy();
+    expect(revisao.getAllByText(/01\/01\/2027/)).toHaveLength(1);
+  });
+
+  it.each([["INDICAR", "Indicar para nova IATF"], ["NAO_INDICAR", "Não indicar neste atendimento"]])(
+    "confere a decisão de nova IATF no negativo (%s)", async (decisao, rotulo) => {
+      render(<FormReproducao modalMatriz acao="avaliacao" painel={painelSemGestacao} animalInicial="a"
+        dataInicial="2026-10-13" finalidadeInicial="DIAGNOSTICO" onFechar={vi.fn()} onSalvo={vi.fn()} />);
+      await esperarOpcao("Exame reprodutivo · v1");
+      fireEvent.click(screen.getByRole("radio", { name: "Negativo" }));
+      await alterarControle(screen.getByLabelText("Indicação para nova IATF"), { target: { value: decisao } });
+      fireEvent.click(screen.getByRole("button", { name: "Revisar diagnóstico" }));
+      const revisao = await screen.findByRole("region", { name: "Conferência da avaliação" });
+      expect(within(revisao).getByText(rotulo)).toBeTruthy();
+    },
+  );
+
   it("pré-seleciona só tentativa elegível e preserva o diagnóstico ao voltar da revisão", async () => {
     const registrar = vi.fn().mockResolvedValue(undefined);
     const tentativas: PainelReprodutivo["tentativas"] = [

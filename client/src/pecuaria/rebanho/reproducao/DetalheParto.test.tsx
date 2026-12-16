@@ -181,3 +181,17 @@ it("mostra as retiradas confirmadas de um parto uma vez cada, com Brix zero dist
   expect(retiradas.getByText("Brix não informado")).toBeTruthy();
   expect(consultarBezerreiro).toHaveBeenCalledWith("/colostro/origens?partoId=p&tipo=NAO_ENRIQUECIDO&pagina=1&tamanho=10", 1);
 });
+
+it("mostra o ECC decimal recebido como texto no padrão brasileiro na ficha e no pós-parto", async () => {
+  vi.mocked(reqV4).mockResolvedValue({
+    ...parto, criadoEm: "2026-10-08T00:30:00Z", escoresMatriz: [{ ...parto.escoresMatriz[0], resultados: [
+      { campo: "ESCORE", valor: "3.25" }, { campo: "ESCALA_MAX", valor: "5" },
+    ] }],
+  });
+  render(<DetalheParto id="p" propriedadeId={1} emModal
+    modal={{ titulo: "Parto", data: "07/10/2026", fechar: vi.fn(), temTentativaNaFicha: false }}/>);
+  expect(await screen.findByText("3,25 / 5")).toBeTruthy();
+  expect(screen.getByText("Versão 1 · 07/10/2026")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Ver pós-parto" }));
+  expect(await screen.findByText("3,25")).toBeTruthy();
+});

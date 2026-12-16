@@ -1,3 +1,4 @@
+import { chaveRetorno, gestacaoEncerradaNaData } from "../retornos-avaliacao.calc.js";
 import { diaIatf } from "../horarios.calc.js";
 import { registrarDecisaoDemandaTx } from "../decisao-demanda.js";
 import { convergirNecessidadesTx } from "./identidade.js";
@@ -232,7 +233,11 @@ export async function reconciliarAlertasReprodutivosAnimalTx(
           realizacao: "REALIZADO",
           data: { lte: hoje },
         },
-        include: { interpretacao: true },
+        include: {
+          interpretacao: {
+            include: { GestacaoAnimal: { select: { status: true, encerradaEm: true } } },
+          },
+        },
         orderBy: [{ data: "desc" }, { criadoEm: "desc" }, { id: "desc" }],
       }),
     ]);
@@ -508,10 +513,14 @@ export async function reconciliarAlertasReprodutivosAnimalTx(
           ...prazoOperacional("AVALIACAO_NECESSARIA", ciclo.inicioCiclo),
         });
     }
-    // Retorno explícito é compromisso do exame, sem prazo clínico inventado.
+    // O compromisso do exame usa a mesma série da agenda. A aptidão tem retorno próprio.
+    const seriesAtendidas = new Set<string>();
     for (const e of exames) {
       const i = e.interpretacao;
       if (!i) continue;
+      const serie = chaveRetorno(animalId, i, e);
+      const substituido = seriesAtendidas.has(serie);
+      seriesAtendidas.add(serie);
       const condutas = registro(i).condutasContextuais;
       const retornoContextual = Array.isArray(condutas)
         ? condutas
@@ -524,14 +533,11 @@ export async function reconciliarAlertasReprodutivosAnimalTx(
         i.retornoEm ??
         (retornoContextual ? new Date(retornoContextual) : null);
       if (!retorno) continue;
-      const posterior = exames.some(
-        (x) =>
-          x.id !== e.id &&
-          x.data >= retorno &&
-          x.data > e.data &&
-          x.interpretacao &&
-          x.finalidades.some((f) => e.finalidades.includes(f)),
-      );
+      const aptidao = !!i.retornoAptidaoEm || e.finalidadePrincipal === "APTIDAO_REPRODUTIVA";
+      const posterior = aptidao ? exames.some(
+        (x) => x.id !== e.id && x.data >= retorno && x.data > e.data
+          && x.interpretacao && x.finalidades.includes("APTIDAO_REPRODUTIVA"),
+      ) : substituido;
       candidatos.push({
         chave: `RETORNO:${e.id}`,
         tipo: "RETORNO_VENCIDO",
@@ -547,6 +553,7 @@ export async function reconciliarAlertasReprodutivosAnimalTx(
           tolerancia: 0,
         }),
         resolvida: posterior,
+        encerrada: !aptidao && gestacaoEncerradaNaData(i.GestacaoAnimal, hoje),
       });
     }
   }

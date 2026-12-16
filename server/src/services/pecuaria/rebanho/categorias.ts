@@ -10,13 +10,20 @@ import {
   type CategoriaRef, type CondicaoRegra, type CriterioPartos, type RegraCategoria, type Sexo,
 } from "./categoria.calc.js";
 import type { CriarCategoriaInput, EditarCategoriaInput, RegraPropostaInput } from "./schemas.js";
-import { totalPartosCategoria } from "./partos.calc.js";
+import { declaracaoSemPartoValido, totalPartosCategoria } from "./partos.calc.js";
 
 /** Partos já representados no saldo de entrada continuam no histórico, sem segunda soma. */
 export const SELECT_PARTOS_CATEGORIA = {
   where: { status: "VALIDO", incluidoSaldoAnterior: false },
   select: { data: true },
 } satisfies Prisma.Animal$partosArgs;
+
+const declaracaoAdicional = { saldoAnterior: "ADICIONAL", ...declaracaoSemPartoValido };
+
+export const PARTOS_DA_CATEGORIA = {
+  partos: SELECT_PARTOS_CATEGORIA,
+  partosDeclarados: { where: declaracaoAdicional, select: { referencia: true } },
+} satisfies Prisma.AnimalInclude;
 
 /** Padrões de fábrica: as categorias do IDEAGRI (CATEGORIA 1–7). Mesmos valores do INSERT na migration da pecuária v1 (`20260925130000_pecuaria_v1_rebanho`). */
 export const CATEGORIAS_PADRAO: Array<{
@@ -55,12 +62,15 @@ export const SELECT_MANUAL_ABERTA = {
 export const manualDe = (linhas: Array<{ categoria: CategoriaRef }> | undefined): CategoriaRef | null => linhas?.[0]?.categoria ?? null;
 
 function whereCondicao(c: CondicaoRegra, hoje: Date): Prisma.AnimalWhereInput {
+  const adicional = {
+    AND: [declaracaoAdicional, { OR: [{ referencia: null }, { referencia: { lte: hoje.toISOString().slice(0, 10) } }] }],
+  };
   const partoValido = { ...SELECT_PARTOS_CATEGORIA.where, data: { lte: hoje } };
   return {
     sexo: c.sexo,
     ...(c.semPartos === undefined ? {} : c.semPartos
-      ? { partosAntesDaEntrada: 0, partos: { none: partoValido } }
-      : { OR: [{ partosAntesDaEntrada: { gt: 0 } }, { partos: { some: partoValido } }] }),
+      ? { partosAntesDaEntrada: 0, partos: { none: partoValido }, partosDeclarados: { none: adicional } }
+      : { OR: [{ partosAntesDaEntrada: { gt: 0 } }, { partos: { some: partoValido } }, { partosDeclarados: { some: adicional } }] }),
     ...(c.nascidoAte || c.nascidoApos ? { dataNascimento: { ...(c.nascidoAte ? { lte: c.nascidoAte } : {}), ...(c.nascidoApos ? { gt: c.nascidoApos } : {}) } } : {}),
   };
 }
@@ -105,7 +115,7 @@ interface AnimalAtivoCategoria {
 async function animaisAtivos(db: DbPecuaria = prisma): Promise<AnimalAtivoCategoria[]> {
   const animais = await db.animal.findMany({
     where: { baixas: { none: { estornadaEm: null } } },
-    select: { id: true, sexo: true, dataNascimento: true, partosAntesDaEntrada: true, partos: SELECT_PARTOS_CATEGORIA, categoriasManuais: SELECT_MANUAL_ABERTA },
+    select: { id: true, sexo: true, dataNascimento: true, partosAntesDaEntrada: true, ...PARTOS_DA_CATEGORIA, categoriasManuais: SELECT_MANUAL_ABERTA },
   });
   const hoje = hojeFazendaDate();
   return animais.map((a) => ({ id: a.id, sexo: a.sexo, dataNascimento: a.dataNascimento, partos: totalPartosCategoria(a, hoje), manual: manualDe(a.categoriasManuais) }));

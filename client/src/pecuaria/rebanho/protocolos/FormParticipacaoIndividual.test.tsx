@@ -11,7 +11,7 @@ it.each([false, true])("confere calendário individual e retry preserva chave se
   let gravacoes = 0;
   vi.mocked(reqProtocolo).mockImplementation(async path => {
     if (path.startsWith("/versoes")) return { itens: [{ id: "p1", nome: "Protocolo", versao: 1 }], total: 1, pagina: 1, porPagina: 10 };
-    if (path === "/participacoes/previa") return { itens: [{ id: "e1", nome: "Aplicação", previstaPara: "2026-10-19", precisaoTemporal: "DIA" }], total: 1, pagina: 1, porPagina: 10, avisos: ["A prévia não inscreve o animal."] };
+    if (path === "/participacoes/previa") return { itens: [{ id: "e1", nome: "Diagnóstico", referenciaPrazo: "TENTATIVA", previstaPara: null, precisaoTemporal: "DIA" }], total: 1, pagina: 1, porPagina: 10, avisos: ["A prévia não inscreve o animal."] };
     gravacoes++; if (gravacoes === 1) throw new Error("Resposta interrompida"); return { id: "individual1" };
   });
   const salvo = vi.fn(); render(<FormParticipacaoIndividual modalMatriz={modalMatriz} identificacaoAnimal="100 · Aurora" animalId="animal1" propriedadeId={7} onFechar={vi.fn()} onSalvo={salvo} />);
@@ -23,10 +23,13 @@ it.each([false, true])("confere calendário individual e retry preserva chave se
   await screen.findByText("Calendário previsto");
   expect(vi.mocked(reqProtocolo).mock.calls.filter(([path]) => path === "/participacoes")).toHaveLength(0);
   const primeiraPrevia=vi.mocked(reqProtocolo).mock.calls.find(([path])=>path==="/participacoes/previa")?.[2];
+  expect(screen.getByText(/Após o registro da tentativa/)).toBeTruthy();
   expect(primeiraPrevia).not.toHaveProperty("diagnosticoIndividualEm");
   mudarCampo(screen.getByLabelText("Data individual para DG (opcional)"),{target:{value:"2026-11-25"}});
   fireEvent.click(screen.getByRole("button", { name: "Conferir calendário" }));
   await screen.findByRole("button",{name:"Confirmar participação"});
+  expect(screen.getByText("DG individual · 25/11/2026")).toBeTruthy();
+  expect(screen.queryByText(/hora da referência não informada/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Confirmar participação" }));
   await screen.findAllByText("Resposta interrompida");
   fireEvent.click(screen.getByRole("button", { name: "Confirmar participação" }));

@@ -9,6 +9,7 @@ import {
   MENSAGEM_AVISO_SANITARIO, MENSAGEM_BLOQUEIO_SANITARIO, resolverAlertasSanitariosTx,
 } from "./alertas-sanitarios.js";
 import { diaIatf } from "./horarios.calc.js";
+import { obterElegibilidadesNaDataTx } from "./elegibilidade.js";
 import { gestacaoVigenteNoDiaTx } from "./gestacao-na-data.js";
 import type { situacaoSanitariaTentativaSchema } from "./schemas.js";
 
@@ -87,17 +88,18 @@ export async function consultarSituacaoSanitariaTentativaTx(
   const { animal, local } = await conferirLocalizacaoAnimalNoFato(tx, animalId, data);
   if (animal.sexo !== "F") throw new RebanhoError("VALIDACAO", "Reprodução exige uma fêmea", "animalId");
   const { propriedadeId } = local;
-  const [propriedade, { aplicaveis, revisao }, gestacao, protocoloAtivo] = await Promise.all([
+  const [propriedade, { aplicaveis, revisao }, gestacao, protocoloAtivo, elegibilidades] = await Promise.all([
     tx.propriedade.findUniqueOrThrow({ where: { id: propriedadeId }, select: { nome: true } }),
     resolverAlertasSanitariosTx(tx, animalId, propriedadeId, data, tipo),
     gestacaoVigenteNoDiaTx(tx, animalId, data),
     podeLerDetalhes ? protocoloAtivoNaDataTx(tx, animalId, propriedadeId, dia) : null,
+    obterElegibilidadesNaDataTx(tx, [animalId], propriedadeId, data),
   ]);
   const origem = "REGRA_ATUAL_SITIO" as const;
   const avaliacao = aplicaveis.some((r) => r.efeito === "BLOQUEAR") ? "BLOQUEIO"
     : aplicaveis.length ? "AVISO" : "SEM_ALERTAS";
   const base = { ...entrada, propriedadeId, propriedadeNome: propriedade.nome, avaliacao, revisaoSanitaria: revisao,
-    gestacaoVigente: !!gestacao, protocoloAtivo };
+    gestacaoVigente: !!gestacao, protocoloAtivo, aptidao: elegibilidades.get(animalId)?.aptidao.estado ?? "PENDENTE" };
   if (!podeLerDetalhes) {
     const alertas = avaliacao === "SEM_ALERTAS" ? [] : [{
       id: revisao, origem,

@@ -64,8 +64,8 @@ describe("whereSemCategoria", () => {
     expect(whereSemCategoria(regras, HOJE)).toEqual({
       AND: [
         { categoriasManuais: { none: { ate: null } } },
-        { NOT: { sexo: "F", OR: [{ partosAntesDaEntrada: { gt: 0 } }, { partos: { some: { status: "VALIDO", incluidoSaldoAnterior: false, data: { lte: HOJE } } } }] } },
-        { NOT: { sexo: "F", partosAntesDaEntrada: 0, partos: { none: { status: "VALIDO", incluidoSaldoAnterior: false, data: { lte: HOJE } } }, dataNascimento: { gt: nascimentoLimiteParaIdade(HOJE, 12) } } },
+        { NOT: { sexo: "F", OR: [{ partosAntesDaEntrada: { gt: 0 } }, { partos: { some: { status: "VALIDO", incluidoSaldoAnterior: false, data: { lte: HOJE } } } }, { partosDeclarados: { some: expect.objectContaining({ AND: expect.arrayContaining([expect.objectContaining({ saldoAnterior: "ADICIONAL" })]) }) } }] } },
+        { NOT: { sexo: "F", partosAntesDaEntrada: 0, partos: { none: { status: "VALIDO", incluidoSaldoAnterior: false, data: { lte: HOJE } } }, partosDeclarados: { none: expect.any(Object) }, dataNascimento: { gt: nascimentoLimiteParaIdade(HOJE, 12) } } },
         { NOT: { sexo: "M", dataNascimento: { lte: nascimentoLimiteParaIdade(HOJE, 6) } } },
       ],
     });

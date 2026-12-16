@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { formatBRDateISO } from "../../../lib/hoje";
 import { ConfirmacaoCiencia } from "@/components/ConfirmacaoCiencia";
 import { SelectBuscavel, type ConsultaBuscavel } from "@/components/SelectBuscavel";
 import { Button } from "@/components/ui/button";
@@ -64,6 +65,14 @@ export function CamposOrigemTentativa({ tipo, origem, propriedadeId, data, dados
   </div>;
 }
 
+function rotuloLote(lote: PartidaNutricional) {
+  const validade = lote.validade ? formatBRDateISO(lote.validade) : "não informada";
+  const nome = lote.nome?.trim();
+  return nome && nome !== lote.codigo && !nome.endsWith(` — validade ${validade}`)
+    ? `${lote.codigo} · ${nome}`
+    : lote.codigo;
+}
+
 function CamposEstoque({ tipo, dados, onChange, propriedadeId, data, identificacao, onResumo }: {
   tipo: "IA" | "TE";
   dados: DadosOrigemTentativa;
@@ -125,7 +134,7 @@ function CamposEstoque({ tipo, dados, onChange, propriedadeId, data, identificac
   const lote = lotes?.find(item => item.id === dados.partidaId);
   const produtoOriginal = materiais?.find(material => material.id === dados.materialId)?.produtos.find(p => p.id === dados.produtoId);
   const nomeProduto = produtoOriginal?.nome;
-  const nomeLote = lote?.nome ?? lote?.codigo;
+  const nomeLote = lote && rotuloLote(lote);
   const validadeLote = lote?.validade ?? null;
   useEffect(() => {
     onResumo?.({
@@ -164,7 +173,7 @@ function CamposEstoque({ tipo, dados, onChange, propriedadeId, data, identificac
     {dados.produtoId && dados.rastrearPartidas && !lotes && !erroPartidas && <p role="status" className="text-sm text-ink-3">Consultando lotes do produto…</p>}
     {dados.produtoId && dados.rastrearPartidas && lotes && <SelectBuscavel rotulo={rotulo("Lote de estoque")} valor={dados.partidaId}
       contentClassName="z-[1400]" buscar={async consulta => filtrarOpcoes(consulta, lotes.map(item => ({
-        id: item.id, nome: `${item.nome ?? item.codigo} · saldo ${item.saldo} · validade ${item.validade?.slice(0, 10) ?? "desconhecida"}`,
+        id: item.id, nome: `${rotuloLote(item)} · saldo ${item.saldo} · validade ${item.validade ? formatBRDateISO(item.validade) : "desconhecida"}`,
       })))} onChange={partidaId => onChange({ ...loteVazio, partidaId })} />}
     {dados.produtoId && erroPartidas && <div><p role="alert">{erroPartidas}</p><Button type="button" variant="outline" onClick={() => setRevisaoPartidas(v => v + 1)}>Tentar carregar lotes novamente</Button></div>}
     {lote && !lote.validade && <ConfirmacaoCiencia id={`${id}-validade`} checked={dados.cienciaValidadeDesconhecida}

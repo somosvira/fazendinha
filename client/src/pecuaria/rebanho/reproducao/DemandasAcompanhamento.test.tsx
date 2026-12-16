@@ -156,3 +156,19 @@ it("encaminha a demanda e seu acionador exatos para o detalhe da ficha", async (
   expect(abrir).toHaveBeenLastCalledWith(demanda, evento);
   expect(screen.queryByRole("heading", { name: "Avaliação ou retorno" })).toBeNull();
 });
+
+it("inclui o retorno avulso na contagem, na lista e no calendário, com acesso ao exame", async () => {
+  const abrir = vi.fn();
+  const hoje = (await import("../../../lib/hoje")).getHojeISO();
+  const resumo = { pendentes: 0, resolvidas: 0, encerradas: 0, total: 0, semData: 0 };
+  vi.mocked(reqV4).mockResolvedValue({ itens: [], total: 0, pagina: 1, porPagina: 10, resumo });
+  render(<DemandasAcompanhamento naFicha animalId="a" propriedadeId={7} resumo={resumo} abrirExame={abrir}
+    retornos={[{ avaliacaoId: "exame", finalidade: "DIAGNOSTICO", previstaPara: hoje, dataReferencia: hoje }]}
+    painel={{ animais: [], tentativas: [], avaliacoes: [], partos: [], restricoes: [] }} podeLancar={false} onAvaliar={vi.fn()} atualizacao={1} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Ver exame" }));
+  expect(screen.getByText("Pendentes", {selector:"dt"}).nextElementSibling?.textContent).toBe("1");
+  expect(screen.queryByText("Sem pendências")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Calendário" }));
+  fireEvent.click(await screen.findByRole("button", { name: /Retorno de diagnóstico pendente, dia/ }));
+  expect(abrir.mock.calls.map(c => c[0])).toEqual(["exame", "exame"]);
+});

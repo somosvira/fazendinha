@@ -157,17 +157,21 @@ Selecione uma linha para consultar o registro completo. **Dados do registro** mo
 
 ### Conferir a tentativa e lançar um exame
 
+- Antes de revisar uma tentativa, confira a aptidão da matriz no sítio e na data escolhidos. Se o exame estiver pendente, use **Aptidão e retornos**. Para encerrar uma restrição antes do prazo, informe a data de encerramento e o motivo. O histórico conserva o prazo anterior.
 - Na tentativa, confira método, material e origem do manejo. Quando houver um protocolo vinculado, consulte a participação e a data de diagnóstico disponível. A composição dos custos depende da permissão para consultar valores.
 - Se a tentativa atual aguarda diagnóstico e você tem permissão, use **Registrar diagnóstico**. Quando houver vários acompanhamentos possíveis, abra o acompanhamento desejado em **Aptidão**.
 - Em um diagnóstico avulso, a ficha sugere a tentativa elegível mais recente na data do exame. Use **Desvincular** para registrar sem essa associação. Um atendimento aberto por uma pendência mantém o vínculo de origem.
 - Confira a data do exame e o atendimento. Se o exame não foi realizado, informe o motivo. Em caso de gestação já confirmada, use a reconfirmação e informe o sexo fetal se observado. Confira quais pendências o resultado permite concluir. Uma sexagem inconclusiva pode continuar pendente.
-- Ao informar uma data de retorno, confira o registro após salvar. A programação considera a regra do acompanhamento e eventuais reagendamentos. A data de retorno por si só não garante um segundo cartão na agenda.
+- Ao informar uma data de retorno, confira **Avaliações e retornos** na ficha, **Agenda** e **Visão geral** no mesmo sítio e período. Um retorno pode aparecer sem uma tarefa de protocolo. Se ele corresponder a um acompanhamento planejado, a data informada atualiza a previsão e um reagendamento explícito tem prioridade.
+- Um novo exame substitui o retorno anterior quando tem a mesma finalidade, o mesmo tipo e o mesmo vínculo. Para avaliações avulsas sem vínculo, confira também a finalidade e o tipo. Uma reconfirmação com sexagem preserva um retorno de diagnóstico independente. Na Agenda, **Ver ação** abre o registro de origem disponível para consulta.
 
 ### Registrar e consultar um parto
 
 Confira a data e a tentativa, depois preencha **Parto**, **Cuidados** e **Revisão**. Informe cada cria separadamente. Se alterar a data, reconfirme a tentativa quando solicitado. Voltar da revisão conserva o preenchimento. A gravação só ocorre ao confirmar.
 
 No detalhe do parto, confira o registro, o desfecho, a assistência e os dados da matriz e das crias. Os dados de genética dependem da tentativa confirmada. A ficha exibe as retiradas de colostro registradas no Bezerreiro. Em **Ver pós-parto**, confira os dados complementares e as correções disponíveis.
+
+Um parto declarado como **Não, acrescenta um parto** também entra no cálculo automático da categoria. Relatos a conferir ou já incluídos no saldo inicial não acrescentam partos. Quando existe um parto válido vinculado, ele substitui a declaração na contagem. A categoria manual continua tendo prioridade.
 
 Antes de confirmar uma anulação, confira os efeitos e os impedimentos. Quando houve consumo de material, escolha explicitamente se deve manter o consumo ou devolver ao estoque.
 

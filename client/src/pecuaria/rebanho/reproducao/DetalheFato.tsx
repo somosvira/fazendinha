@@ -1,3 +1,4 @@
+import { formatarLancamento } from "./data-lancamento";
 import { nomeExame, camposExameParaExibicao } from "../sanidade/nomeExame";
 import { CustosDiretos } from "../custos/CustosDiretos";
 import { ColostroCria } from "./ColostroCria";
@@ -214,7 +215,7 @@ export function DetalheFato({
   </div>;
   const autoria = <div>
     <dt className="text-ink-3">Lançado por</dt>
-    <dd>{naFicha ? (fato.criadoEm ? formatBRDateISO(fato.criadoEm.slice(0, 10)) : "Data não informada") : fato.criadoEm?.slice(0, 10) ?? "—"} ·{" "}
+    <dd>{naFicha ? (formatarLancamento(fato.criadoEm) ?? "Data não informada") : fato.criadoEm?.slice(0, 10) ?? "—"} ·{" "}
       {fato.criadoPorId == null ? "Autoria histórica não informada" : `Usuário ${fato.criadoPorId}`}</dd>
   </div>;
   const observacao = <p className="text-sm whitespace-pre-wrap">{fato.motivo ?? fato.observacao ?? fato.anotacaoOriginal ?? "Sem observação"}</p>;
@@ -354,7 +355,7 @@ export function DetalheFato({
     ["Protocolo", fato.grupo === "Protocolo" && !destinoParticipacao ? fato.registro : undefined],
     ["Responsável", fato.responsavel ?? exame?.responsavel ?? "Não informado"],
     ["Lançado por", fato.criadoPorId == null ? "Autoria histórica não informada" : `Usuário ${fato.criadoPorId}`],
-    ["Data do lançamento", formatarDia(fato.criadoEm)],
+    ["Data do lançamento", formatarLancamento(fato.criadoEm)],
     ["Origem do registro", origemRegistro],
     ["Situação do registro", status],
     ["Motivo", fato.motivo],

@@ -8,10 +8,10 @@ import { Button } from "../../../components/ui/button";
 import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import { consultarElegibilidade, type ElegibilidadeNaData } from "./elegibilidade-api";
 import { FaseAtual } from "./FaseAtual";
-import { nomeAvaliacao } from "./CalendarioAvaliacoes";
+import { nomeAvaliacao, nomeRetorno, retornoPrioritario } from "./CalendarioAvaliacoes";
 
 import { DetalheParto } from "./DetalheParto";
-import { listarDemandasAcompanhamento, type ResumoAcompanhamentos } from "./acompanhamento-api";
+import { listarDemandasAcompanhamento, type ResumoAcompanhamentos, type RetornoAvulso } from "./acompanhamento-api";
 import { FormParticipacaoIndividual } from "../protocolos/FormParticipacaoIndividual";
 import { navegarPara } from "../../../router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -93,6 +93,7 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
     escopo: string;
     demandas: DemandaAcompanhamento[];
     resumo: ResumoAcompanhamentos;
+    retornos: RetornoAvulso[];
   } | null>(null);
   const [retornoSalvo, setRetornoSalvo] = useState<string | null>(null);
   const [demandaAvulsa, setDemandaAvulsa] = useState<FatoHistorico | null>(null);
@@ -144,6 +145,7 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
   const escopoDemandas = sitioDemandas == null ? null : `${animalId}:${sitioDemandas}:${dataDemandas ?? "atual"}`;
   const demandas = leituraDemandas?.escopo === escopoDemandas ? leituraDemandas.demandas : null;
   const resumoDemandas = leituraDemandas?.escopo === escopoDemandas ? leituraDemandas.resumo : null;
+  const retornosAvulsos = leituraDemandas?.escopo === escopoDemandas ? leituraDemandas.retornos : [];
   const erroDemandas = falhaDemandas?.escopo === escopoDemandas ? falhaDemandas.texto : null;
   useEffect(() => {
     if (sitioDemandas == null || !escopoDemandas) return;
@@ -161,7 +163,7 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
           itens.push(...resposta.itens);
         }
         if (vigente) setLeituraDemandas({
-          escopo: escopoDemandas, resumo: primeira.resumo, demandas: [...new Map(itens.map(d => [d.id, d])).values()],
+          escopo: escopoDemandas, resumo: primeira.resumo, retornos: primeira.retornosAvulsos ?? [], demandas: [...new Map(itens.map(d => [d.id, d])).values()],
         });
       } catch (e) {
         if (vigente) setFalhaDemandas({ escopo: escopoDemandas, texto: e instanceof Error ? e.message : String(e) });
@@ -284,6 +286,11 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
     setCaminho([novoQuadro(chave)]);
     escreverRegistroUrl(chave);
   }
+  function abrirExameRetorno(id: string, origem: HTMLElement) {
+    const exame = fatos.find(f => f.grupo === "Avaliação" && (f.id === id || f.exame?.id === id));
+    if (exame) abrirFato(exame, origem);
+    else setFalhaDemandas({ escopo: escopoDemandas!, texto: "O exame não está disponível neste histórico." });
+  }
   function abrirDemanda(registro: DemandaAcompanhamento, origem: HTMLElement | null) {
     if (sitioDemandas == null || registro.animalId && registro.animalId !== animalId) return;
     const alvo = fatoDaDemanda(registro, animalId, sitioDemandas);
@@ -374,7 +381,10 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
     if (protocoloAtual) navegarPara(urlParticipacaoReprodutiva(protocoloAtual, propriedadeId ?? protocoloAtual.propriedadeId ?? undefined,
       etapaAtual?.etapaId ?? ultimaEtapaRealizada?.etapaId, etapaAtual?.tarefaId ?? ultimaEtapaRealizada?.tarefaId));
   };
-  const proximo = retorno && cuidado
+  const avulso = retornoPrioritario(retornosAvulsos, retorno?.previstaPara ?? (mostrarPrevisao ? previsao : undefined));
+  const proximo = avulso
+    ? { manejo: nomeRetorno(avulso), data: avulso.previstaPara, acao: "Ver retornos", onAcao: () => abrirConsulta("aptidao") }
+    : retorno && cuidado
     ? { manejo: nomeAvaliacao(retorno), data: retorno.previstaPara, acao: "Ver acompanhamento", onAcao: () => abrirFato(cuidado, document.activeElement as HTMLElement) }
     : mostrarPrevisao
     ? { manejo: "Previsão de parto", data: previsao, acao: "Ver gestação", onAcao: () => abrirConsulta("gestacao") }
@@ -480,7 +490,7 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
             <AcoesReprodutivas modo="restricoes" painel={painel} animalId={animalId} propriedadeId={propriedadeId ?? undefined} podeLancar={podeLancar} onMudou={atualizar}/>
           </SecaoReproducaoAnimal>
           {erroDemandas && <div><p role="alert">Acompanhamentos não consultados: {erroDemandas}</p><Button variant="outline" onClick={() => setRevisaoDemandas(v => v + 1)}>Tentar consultar vínculos novamente</Button></div>}
-          {animal && propriedadeId != null && <DemandasAcompanhamento naFicha resumo={resumoDemandas} proxima={proximaDemanda} animalId={animalId} propriedadeId={propriedadeId} painel={painel} podeLancar={podeLancar} atualizacao={recarregarToken} onMudou={atualizar} onAbrirDetalhe={abrirDemanda} onAvaliar={d => { setDemanda(d); setAcao("avaliacao"); }}/>}
+          {animal && propriedadeId != null && <DemandasAcompanhamento naFicha retornos={retornosAvulsos} abrirExame={abrirExameRetorno} resumo={resumoDemandas} proxima={proximaDemanda} animalId={animalId} propriedadeId={propriedadeId} painel={painel} podeLancar={podeLancar} atualizacao={recarregarToken} onMudou={atualizar} onAbrirDetalhe={abrirDemanda} onAvaliar={d => { setDemanda(d); setAcao("avaliacao"); }}/>}
         </SecaoReproducaoAnimal>
       </div>}
       {abaSecundaria === "partos" && <div>

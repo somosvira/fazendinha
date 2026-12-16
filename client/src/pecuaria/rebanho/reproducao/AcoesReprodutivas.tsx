@@ -27,7 +27,7 @@ import {
   PainelCadastro,
 } from "../../../financeiro/PainelCadastro";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
-import { reqV4, type LactacaoReprodutiva, type PainelReprodutivo } from "./api";
+import { reqV4, type LactacaoReprodutiva, type PainelReprodutivo, type Restricao } from "./api";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 import { ModalRegistroReprodutivo } from "./ModalRegistroReprodutivo";
 type Acao = {
@@ -49,6 +49,14 @@ const titulosAcao = {
   vinculo: "Corrigir vínculo da tentativa",
   identificacao: "Completar identificação da cria",
 };
+
+function intervencoesRestritas(acoes: Restricao["acoes"]) {
+  return acoes?.length ? acoes.map(acao => rotulosReprodutivos[acao] ?? acao).join(", ") : "Todas as intervenções";
+}
+
+function permiteEncerramento(restricao: Restricao) {
+  return restricao.status !== "ANULADO" && (!restricao.ate || restricao.ate.slice(0, 10) > hoje());
+}
 
 export function AcoesReprodutivas({
   painel,
@@ -135,7 +143,9 @@ export function AcoesReprodutivas({
     }
   };
   const crias = painel.partos.filter(p => p.animalId === animalId && p.status !== "ANULADO").flatMap(p => (p.crias ?? []).filter(c => c.viva && c.animalId && c.animal?.identificacaoProvisoria !== false));
-  const restricaoEncerrando = acao?.tipo === "restricao" ? restricoes.find(r => r.id === acao.id) : undefined;
+  const restricaoEncerrando = acao?.tipo === "restricao"
+    ? painel.animais.find(a => a.animalId === acao.animalId)?.restricoes.find(r => r.id === acao.id)
+    : undefined;
   const comporConteudoLactacao = comporLactacao ?? ((conteudo: ReactNode, acoes: ReactNode) => <SecaoGeralAnimal id="lactacao-atual-animal" titulo="Lactação atual" icon={Milk} acao={acoes}>{conteudo}</SecaoGeralAnimal>);
   return <>
     {modo === "gestacao" ? <>{gestacao && !gestacao.encerradaEm && gestacao.status !== "ANULADO" && <SecaoReproducaoAnimal titulo="Gestação atual" icon={Baby} acao={podeLancar && gestacao ? <div ref={acoesGestacao}><MenuAcoesFicha rotulo="Gerenciar gestação" itens={[
@@ -150,7 +160,21 @@ export function AcoesReprodutivas({
         <DadoFicha icon={HeartPulse} rotulo="Última avaliação">{avaliacao ? `${rotulosReprodutivos[avaliacao.tipo ?? ""] ?? "Avaliação"} · ${formatBRDateISO(avaliacao.data)}` : "Não informada"}</DadoFicha>
       </dl> : <p className="repro-vazio"><Baby aria-hidden="true"/>{animal?.situacao === "VAZIA" ? "Animal vazio · sem gestação em andamento" : "Situação gestacional não informada"}</p>}
     </SecaoReproducaoAnimal>}<PerdasGestacionais painel={painel} animalId={animalId} naFicha/></> : modo === "restricoes" ? <div className="repro-restricoes">
-      {restricoes.length ? restricoes.map(r => <article key={r.id} className="repro-restricao"><div><strong>{rotulosReprodutivos[r.tipo] ?? r.tipo}</strong><p>{r.motivo}</p><small>{r.data ? `Desde ${formatBRDateISO(r.data)}` : "Início não informado"}{r.ate ? ` · Até ${formatBRDateISO(r.ate)}` : ""} · {r.acoes?.join(", ") ?? "Todas as intervenções"}</small></div><Pill>Ativa</Pill>{podeLancar && !r.ate && <Button secondary onClick={() => abrir({ tipo: "restricao", id: r.id, animalId: r.animalId, propriedadeId: r.propriedadeId })}>Encerrar restrição</Button>}</article>) : <div className="repro-vazio" role="status"><HeartPulse aria-hidden="true"/><strong>Nenhuma restrição vigente registrada</strong></div>}
+      {restricoes.length ? restricoes.map(r => (
+        <article key={r.id} className="repro-restricao">
+          <div>
+            <strong>{rotulosReprodutivos[r.tipo] ?? r.tipo}</strong>
+            <p>{r.motivo}</p>
+            <small>{r.data ? `Desde ${formatBRDateISO(r.data)}` : "Início não informado"}{r.ate ? ` · Até ${formatBRDateISO(r.ate)}` : ""} · {intervencoesRestritas(r.acoes)}</small>
+          </div>
+          <Pill>Ativa</Pill>
+          {podeLancar && permiteEncerramento(r) && (
+            <Button secondary onClick={() => abrir({ tipo: "restricao", id: r.id, animalId: r.animalId, propriedadeId: r.propriedadeId })}>
+              Encerrar restrição
+            </Button>
+          )}
+        </article>
+      )) : <div className="repro-vazio" role="status"><HeartPulse aria-hidden="true"/><strong>Nenhuma restrição vigente registrada</strong></div>}
     </div> : modo === "lactacao" ? comporConteudoLactacao(<><dl className="repro-metricas repro-metricas-com-icone">
         <div><dt><Milk aria-hidden="true"/>Situação produtiva</dt><dd>{rotuloLactacao(animal?.situacaoProdutiva)}</dd></div>
         <div><dt><CalendarDays aria-hidden="true"/>Início da lactação</dt><dd>{lactacaoAtual ? formatBRDateISO(lactacaoAtual.inicio) : "Não informado"}</dd></div>
@@ -233,10 +257,10 @@ export function AcoesReprodutivas({
                   className="flex flex-wrap justify-between items-center gap-3"
                 >
                   <span>
-                    <Pill>{r.tipo}</Pill> {r.motivo} ·{" "}
-                    {r.acoes?.join(", ") ?? "Todas as intervenções"}
+                    <Pill>{rotulosReprodutivos[r.tipo] ?? r.tipo}</Pill> {r.motivo} ·{" "}
+                    {intervencoesRestritas(r.acoes)}
                   </span>
-                  {podeLancar && (
+                  {podeLancar && permiteEncerramento(r) && (
                     <Button
                       secondary
                       onClick={() =>
@@ -413,6 +437,7 @@ export function AcoesReprodutivas({
             {modalMatriz && restricaoEncerrando && <div className="repro-modal-faixa">
               <strong>{rotulosReprodutivos[restricaoEncerrando.tipo] ?? restricaoEncerrando.tipo}</strong>
               <span>{restricaoEncerrando.motivo}</span>
+              {restricaoEncerrando.ate && <span>Até {formatBRDateISO(restricaoEncerrando.ate)}</span>}
             </div>}
             {modalMatriz && acao.tipo !== "restricao" && gestacao?.confirmadaEm && <div className="repro-modal-faixa">
               <strong>Gestação confirmada</strong>
@@ -421,7 +446,7 @@ export function AcoesReprodutivas({
             {["perda", "restricao"].includes(acao.tipo) && (
               <label>
                 {modalMatriz ? acao.tipo === "perda" ? "Data da perda" : "Data do encerramento" : "Data"}
-                <DatePicker required className="mt-1.5" value={data} min={(acao.tipo === "perda" ? gestacao?.confirmadaEm : restricaoEncerrando?.data)?.slice(0, 10)}
+                <DatePicker required className="mt-1.5" value={data} max={restricaoEncerrando?.ate ? hoje() : undefined} min={(acao.tipo === "perda" ? gestacao?.confirmadaEm : restricaoEncerrando?.data)?.slice(0, 10)}
                   onChange={valor => { alterado.current = true; setData(valor); }} />
               </label>
             )}

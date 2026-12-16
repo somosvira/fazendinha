@@ -97,7 +97,13 @@ it("permite editar a previsão mesmo quando ela aparece no resumo, conferindo a 
   };
   render(<AcoesReprodutivas modo="gestacao" previsaoNoResumo animalId="a" painel={painel} propriedadeId={7}
     podeLancar onMudou={vi.fn().mockResolvedValue(undefined)}/>);
-  fireEvent.keyDown(screen.getByRole("button", { name: "Gerenciar gestação" }), { key: "Enter" });
+  const gerenciar = screen.getByRole("button", { name: "Gerenciar gestação" });
+  fireEvent.keyDown(gerenciar, { key: "Enter" });
+  const menu = await screen.findByRole("menu");
+  expect(menu.classList.contains("z-[1300]")).toBe(true);
+  fireEvent.keyDown(menu, { key: "Escape" });
+  await waitFor(() => expect(document.activeElement).toBe(gerenciar));
+  fireEvent.keyDown(gerenciar, { key: "Enter" });
   fireEvent.click(await screen.findByRole("menuitem", { name: "Editar previsão" }));
   await screen.findByRole("dialog", { name: "Editar previsão de parto" });
   fireEvent.change(screen.getByRole("textbox", { name: "Previsão (vazio remove a previsão)" }), { target: { value: "28/04/2027" } });
@@ -118,6 +124,7 @@ it("lactação na Produção conserva desconhecimento e põe encerramento no men
   expect(screen.getByText("Não informada")).toBeTruthy();
   expect(screen.queryByText("Seca")).toBeNull();
   fireEvent.keyDown(screen.getByRole("button",{name:"Gerenciar lactação"}),{key:"Enter"});
+  expect((await screen.findByRole("menu")).classList.contains("z-[1300]")).toBe(true);
   fireEvent.click(await screen.findByRole("menuitem",{name:"Encerrar lactação"}));
   expect(await screen.findByLabelText("Como deseja informar o peso?")).toBeTruthy();
 });
@@ -126,4 +133,27 @@ it("oculta gestação atual encerrada sem eliminar o histórico", () => {
  const painel: PainelReprodutivo = {animais:[{animalId:"a",brinco:"100",nome:null,situacao:"VAZIA",partos:1,tentativasCiclo:0,gestacao:{id:"g",status:"VALIDO",encerradaEm:"2026-10-24"},restricoes:[]}],tentativas:[],avaliacoes:[],partos:[],restricoes:[],gestacoes:[{id:"g",animalId:"a",status:"VALIDO",encerradaEm:"2026-10-24"}]};
  render(<AcoesReprodutivas modo="gestacao" animalId="a" painel={painel} propriedadeId={7} podeLancar={false} onMudou={vi.fn()}/>);
  expect(screen.queryByRole("heading",{name:"Gestação atual"})).toBeNull();
+});
+
+it("traduz as restrições e permite antecipar um prazo vigente somente com permissão de lançamento", async () => {
+  const restricao = { id: "r", tipo: "TEMPORARIA", acoes: ["IA","TE","COBERTURA","IATF"], motivo: "Reavaliar", data: "2025-01-01", ate: "2099-01-01", animalId: "a", propriedadeId: 1 };
+  const painel: PainelReprodutivo = {
+    animais: [{ animalId: "a", brinco: "100", nome: null, situacao: "VAZIA", partos: 0, tentativasCiclo: 0, restricoes: [restricao], gestacao: null }],
+    tentativas: [], avaliacoes: [], partos: [], restricoes: [restricao],
+  };
+  const props = { animalId: "a", painel, propriedadeId: 1, onMudou: vi.fn().mockResolvedValue(undefined) };
+  const { rerender } = render(<AcoesReprodutivas modo="restricoes" {...props} podeLancar={false}/>);
+  expect(screen.getByText("Temporária")).toBeTruthy();
+  expect(screen.getByText(/Inseminação artificial, Transferência de embrião, Cobertura, IATF/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Encerrar restrição" })).toBeNull();
+  rerender(<AcoesReprodutivas modo="restricoes" {...props} podeLancar/>);
+  vi.mocked(reqV4).mockResolvedValue({});
+  fireEvent.click(screen.getByRole("button", { name: "Encerrar restrição" }));
+  await screen.findByRole("dialog", { name: "Encerrar restrição" });
+  fireEvent.change(screen.getByRole("textbox", { name: /Data do encerramento/ }), { target: { value: "01/01/2025" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Motivo" }), { target: { value: "Liberada no exame" } });
+  fireEvent.submit(document.getElementById("acao-reproducao")!);
+  await waitFor(() => expect(reqV4).toHaveBeenCalledWith("/reproducao/restricoes/r/encerramento", {
+    propriedadeId: 1, data: "2025-01-01", motivo: "Liberada no exame",
+  }));
 });

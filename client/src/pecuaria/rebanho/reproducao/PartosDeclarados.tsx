@@ -1,3 +1,4 @@
+import { formatarLancamento } from "./data-lancamento";
 import { ModalHistoriaCiclo, VinculoModalHistoria } from "./ModalHistoriaCiclo";
 import { DetalheCriaHistoria } from "./DetalheCriaHistoria";
 import { useState } from "react";
@@ -106,7 +107,7 @@ export function DetalhePartoDeclarado({
     `${referenciaParto(cria.dataNascimento.slice(0, 10))}${cria.nascimentoEstimado ? " · estimado" : ""}`;
   const autoria = <>
     <div><dt>Declarado por</dt><dd>{detalhe.criadoPor?.nome ?? "Não informado"}</dd></div>
-    <div><dt>Data da declaração</dt><dd>{referenciaParto(detalhe.criadoEm.slice(0, 10))}</dd></div>
+    <div><dt>Data da declaração</dt><dd>{formatarLancamento(detalhe.criadoEm)}</dd></div>
     <div><dt>Origem da data</dt><dd>{fonte}</dd></div>
   </>;
 

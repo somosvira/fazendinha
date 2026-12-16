@@ -22,7 +22,7 @@ import { ProcedimentosProtocolo } from "./ProcedimentosProtocolo";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
 import { PainelCadastro, classeInput } from "../../../financeiro/PainelCadastro";
-import { getHoje } from "../../../lib/hoje";
+import { formatBRDateISO, getHoje } from "../../../lib/hoje";
 import { CampoDataIatf, dataHoraISO, inputHorarioIatf, horarioIatf } from "../reproducao/CampoDataIatf";
 import { Paginacao } from "../ui";
 import { EtapasProtocolo, type PaginaProtocolo } from "./EtapasProtocolo";
@@ -250,6 +250,10 @@ function ConteudoOperacao(props: PropsOperacao) {
       <div className="min-w-0 flex-[1_1_220px]">
         <h2 className="break-words text-xl font-semibold">{cabecalho.nome}</h2>
         <p className="text-sm text-ink-3">{cabecalho.protocolo.nome} · v{cabecalho.protocolo.versao}{individual ? ` · ${cabecalho.animal?.brinco ?? "Animal"}` : " · Programação coletiva"}</p>
+        {individual && reprodutivo && cabecalho.diagnosticoIndividualEm && <p className="mt-1 text-sm text-ink-3">
+          <strong>DG individual · {formatBRDateISO(cabecalho.diagnosticoIndividualEm)}</strong>
+          {" · "}Data definida na adesão. Só vale se a tentativa vinculada ocorrer até esse dia.
+        </p>}
       </div>
       {props.acaoCabecalho}
     </header> : props.acaoCabecalho && <div className="flex justify-end">{props.acaoCabecalho}</div>}

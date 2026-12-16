@@ -1,3 +1,4 @@
+import { formatarLancamento } from "./data-lancamento";
 import { VacaIcon } from "@/components/icons/VacaIcon";
 import { BezerroIcon } from "@/components/icons/BezerroIcon";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -108,6 +109,13 @@ const numero = (v: string | null) =>
     : Number.isFinite(Number(v))
       ? Number(v).toLocaleString("pt-BR")
       : "A conferir";
+function textoEscore(valor: unknown) {
+  // A API pode serializar as medições decimais como texto. Preserve observações e escalas livres.
+  return typeof valor === "string" && /^-?\d+(?:[.,]\d+)?$/.test(valor.trim())
+    ? numero(valor.trim().replace(",", "."))
+    : texto(valor);
+}
+
 function identificacaoCria(c: CriaRelatorio) {
   const dados = registro(c.filiacaoSnapshot);
   return [dados.brincoInformado, dados.nomeInformado]
@@ -285,7 +293,7 @@ export function DetalheParto({
       id: e.id + ":" + r.campo,
       data: e.data,
       campo: rotulos[r.campo] ?? "Observação do escore",
-      valor: texto(r.valor),
+      valor: ["ESCORE", "ESCALA_MIN", "ESCALA_MAX"].includes(r.campo) ? textoEscore(r.valor) : texto(r.valor),
       responsavel: e.responsavel,
     })),
   );
@@ -303,7 +311,7 @@ export function DetalheParto({
     : modal && p.tentativaConfirmadaId && !modal.temTentativaNaFicha ? "A tentativa vinculada não está disponível nesta ficha." : undefined;
   const declaracao = p.declaracaoConciliada && <div className="rounded border border-border p-3 text-sm">
     <strong>Declaração conciliada</strong>
-    <p>{p.declaracaoConciliada.referencia?.split("-").reverse().join("/") || "Data desconhecida"} · {p.declaracaoConciliada.criadoPor?.nome ?? "Autoria não informada"} · {formatBRDateISO(p.declaracaoConciliada.criadoEm)}</p>
+    <p>{p.declaracaoConciliada.referencia?.split("-").reverse().join("/") || "Data desconhecida"} · {p.declaracaoConciliada.criadoPor?.nome ?? "Autoria não informada"} · {formatarLancamento(p.declaracaoConciliada.criadoEm)}</p>
     {p.declaracaoConciliada.observacao && <p>{p.declaracaoConciliada.observacao}</p>}
   </div>;
   const clinica = <div className="repro-parto-detalhe">
@@ -534,7 +542,7 @@ export function DetalheParto({
             <div><dt>Data do parto</dt><dd>{horarioRelatorio(formatBRDateISO(p.data), p.ocorridoEm, p.horarioEstimado)}</dd></div>
             {p.status !== "VALIDO" && <div><dt>Situação do registro</dt><dd>{texto(p.status)}</dd></div>}
           </> : <div><dt>Indução</dt><dd>{texto(p.induzido)}</dd></div>}
-          <div><dt>Registro</dt><dd>Versão {p.versao} · {formatBRDateISO(p.criadoEm)}</dd></div>
+          <div><dt>Registro</dt><dd>Versão {p.versao} · {formatarLancamento(p.criadoEm)}</dd></div>
         </dl>
         {p.observacao && (!modal || p.desfecho !== "ABORTO" && p.tipo !== "ABORTO") && (
           <p className="mt-4 whitespace-pre-wrap">{p.observacao}</p>
@@ -704,7 +712,7 @@ function resumoEscore(escores: PartoOperacional["escoresMatriz"]) {
   const exame = escores.find(e => e.resultados.some(r => r.campo === "ESCORE"));
   const valor = exame?.resultados.find(r => r.campo === "ESCORE")?.valor;
   const maximo = exame?.resultados.find(r => r.campo === "ESCALA_MAX")?.valor;
-  return valor == null ? "Não informado" : [texto(valor), maximo == null ? null : texto(maximo)].filter(Boolean).join(" / ");
+  return valor == null ? "Não informado" : [textoEscore(valor), maximo == null ? null : textoEscore(maximo)].filter(Boolean).join(" / ");
 }
 
 function RetiradasParto({ id, sitio, revisao }: { id: string; sitio: number; revisao: number }) {

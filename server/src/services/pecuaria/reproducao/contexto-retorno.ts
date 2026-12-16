@@ -1,14 +1,32 @@
 import type { Prisma } from "@prisma/client";
-/** O último exame válido substitui um retorno anterior mesmo quando não agenda outro. */
+import { projetarRetornos } from "./retornos-avaliacao.calc.js";
+
+/** Os IDs já foram autorizados pela localização do animal na data. Os fatos podem vir do sítio anterior. */
+export async function carregarAgendaRetornosTx(tx: Prisma.TransactionClient, animalIds: string[], data: Date) {
+  const ids = [...new Set(animalIds)];
+  const avaliacoes = ids.length ? await tx.avaliacaoReprodutiva.findMany({
+    where: { animalId: { in: ids }, status: "VALIDO", data: { lte: data } },
+    orderBy: [{ data: "desc" }, { criadoEm: "desc" }, { id: "desc" }],
+    select: { id: true, animalId: true, propriedadeId: true, data: true, retornoEm: true, tentativaId: true, gestacaoId: true },
+  }) : [];
+  const demandas = ids.length ? await tx.demandaAcompanhamentoReprodutivo.findMany({
+    where: { animalId: { in: ids }, estado: "PENDENTE", dataReferencia: { lte: data } },
+    include: { decisaoOperacional: true },
+    orderBy: [{ previstaPara: "asc" }, { ocorrencia: "asc" }, { id: "asc" }],
+  }) : [];
+  const interpretacoes = avaliacoes.some(a => a.retornoEm) ? await tx.interpretacaoReprodutiva.findMany({
+    where: { id: { in: avaliacoes.map(a => a.id) } },
+    select: {
+      id: true,
+      exame: { select: { tipoExameId: true, finalidadePrincipal: true, formatoSnapshot: true, demandaAcompanhamentoId: true, realizacao: true } },
+      GestacaoAnimal: { select: { status: true, encerradaEm: true } },
+    },
+  }) : [];
+  return { demandas, ...projetarRetornos(avaliacoes, interpretacoes, demandas, data) };
+}
+
 export async function carregarRetornosNaDataTx(tx: Prisma.TransactionClient, animalIds: string[], data: Date) {
-  if (!animalIds.length) return new Map<string, Date | null>();
-  const avaliacoes = await tx.avaliacaoReprodutiva.findMany({ where: { animalId: { in: [...new Set(animalIds)] }, status: "VALIDO", data: { lte: data } },
-    orderBy: [{ data: "desc" }, { criadoEm: "desc" }, { id: "desc" }], select: { animalId: true, retornoEm: true } });
-  const retornos = new Map<string, Date | null>();
-  for (const avaliacao of avaliacoes) if (!retornos.has(avaliacao.animalId)) retornos.set(avaliacao.animalId, avaliacao.retornoEm);
-  const demandas=await tx.demandaAcompanhamentoReprodutivo.findMany({where:{animalId:{in:[...new Set(animalIds)]},estado:"PENDENTE",dataReferencia:{lte:data}},orderBy:[{previstaPara:"asc"},{id:"asc"}],select:{animalId:true,previstaPara:true}});
-  for(const d of demandas)if(d.previstaPara&&(!retornos.get(d.animalId)||d.previstaPara<retornos.get(d.animalId)!))retornos.set(d.animalId,d.previstaPara);
-  return retornos;
+  return (await carregarAgendaRetornosTx(tx, animalIds, data)).proximos;
 }
 export function contextoRetornoNaData(retornoEm: Date | null | undefined, data: Date) {
   const diaReferencia = Date.UTC(data.getUTCFullYear(), data.getUTCMonth(), data.getUTCDate());

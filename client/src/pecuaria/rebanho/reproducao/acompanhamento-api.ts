@@ -118,7 +118,15 @@ export type ResumoAcompanhamentos = {
   encerradas: number;
   semData: number;
 };
+/** Retorno informado no exame, sem uma demanda formal equivalente. */
+export type RetornoAvulso = {
+  avaliacaoId: string | null;
+  finalidade: string;
+  previstaPara: string;
+  dataReferencia: string;
+};
 export type PaginaAcompanhamentos = {
+  retornosAvulsos?: RetornoAvulso[];
   itens: DemandaAcompanhamento[];
   total: number;
   pagina: number;

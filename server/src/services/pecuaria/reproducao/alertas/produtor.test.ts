@@ -335,3 +335,27 @@ it("associação posterior à tarefa preserva o ID/chave/alerta da demanda publi
  expect(m.atualizar).toHaveBeenCalledWith({ where: { id: anterior.id }, data: expect.objectContaining({ tarefaId: "t", demandaId: "d" }) });
  expect(m.publicar.mock.calls[0][1]).toMatchObject({ origemId: anterior.id, chaveOcorrencia: anterior.chave });
 });
+
+describe("retorno explícito da avaliação", () => {
+  const dg = {
+    id: "dg", tipoExameId: "ultrassom", finalidadePrincipal: "DIAGNOSTICO", finalidades: ["DIAGNOSTICO"],
+    data: new Date("2026-11-02"), interpretacao: { tentativaId: "ia", gestacaoId: "g", retornoEm: new Date("2026-11-07") },
+  };
+
+  it("não cria alerta de retorno de uma gestação encerrada", async () => {
+    m.exames.mockResolvedValue([{ ...dg, interpretacao: {
+      ...dg.interpretacao, GestacaoAnimal: { status: "VALIDO", encerradaEm: new Date("2026-11-06") },
+    } }]);
+    await reavaliarAtencaoAnimal("a", 1, 7);
+    expect(m.criar).not.toHaveBeenCalledWith({ data: expect.objectContaining({ chave: "RETORNO:dg" }) });
+  });
+
+  it("exame de outra tentativa não resolve o compromisso original", async () => {
+    m.exames.mockResolvedValue([
+      { ...dg, id: "novo", data: new Date("2026-11-07"), interpretacao: { tentativaId: "ia2" } },
+      dg,
+    ]);
+    await reavaliarAtencaoAnimal("a", 1, 7);
+    expect(m.criar).toHaveBeenCalledWith({ data: expect.objectContaining({ chave: "RETORNO:dg", situacao: "PENDENTE" }) });
+  });
+});

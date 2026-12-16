@@ -14,6 +14,7 @@ export type SituacaoSanitaria = {
   aplicacoes: Array<{ id: string; nome: string; data: string; aplicadaEm: string | null; precisaoTemporal: "DIA" | "HORA" }>;
   carencias: { leite: Prazo; carne: Prazo; revisaoLeitePendente: boolean; revisaoAdministracaoPendente: boolean } | null;
   maisOcorrencias?: boolean; maisAplicacoes?: boolean;
+  aptidao?: "APTA" | "NAO_APTA" | "PENDENTE";
   gestacaoVigente?: boolean;
   protocoloAtivo?: { nome: string; etapaNome: string; participacaoId: string; programacaoId: string | null; etapaId: string; tarefaId: string } | null;
 };
