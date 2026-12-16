@@ -1,7 +1,8 @@
-import { Baby, CalendarPlus, ClipboardList, ScanHeart, ShieldAlert, Syringe, X } from "lucide-react";
+import { Baby, CalendarPlus, ClipboardList, HeartPulse, ScanHeart, ShieldAlert, Syringe, Target, X } from "lucide-react";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 import type { AcaoReprodutiva } from "./FormReproducao";
 import "./modal-registro-reprodutivo.css";
 
@@ -12,7 +13,9 @@ const icones = {
   situacao: ClipboardList,
   restricao: ShieldAlert,
   protocolo: CalendarPlus,
-} satisfies Record<AcaoReprodutiva | "protocolo", typeof Syringe>;
+  aptidao: Target,
+  gestacao: HeartPulse,
+} satisfies Record<AcaoReprodutiva | "protocolo" | "aptidao" | "gestacao", typeof Syringe>;
 
 export function ModalRegistroReprodutivo({
   acao, titulo, animal, contexto, onFechar, bloqueado = false, rodape, children,
@@ -31,6 +34,7 @@ export function ModalRegistroReprodutivo({
   etapa?: string;
 }) {
   const Icone = icones[acao];
+  const consulta = acao === "aptidao" || acao === "gestacao";
   const tituloRef = useRef<HTMLHeadingElement>(null);
   const corpo = useRef<HTMLDivElement>(null);
   const etapaAnterior = useRef(etapa);
@@ -45,7 +49,7 @@ export function ModalRegistroReprodutivo({
 
   return <Dialog open onOpenChange={aberto => { if (!aberto && !bloqueado) onFechar(); }}>
     <DialogContent
-      className={`repro-modal-registro ${elevado ? "z-[1300]" : "z-[1200]"}`}
+      className={cn("repro-modal-registro", consulta && "repro-consulta", elevado ? "z-[1300]" : "z-[1200]")}
       data-acao={acao}
       showCloseButton={false}
       overlayClassName={elevado ? "z-[1290]" : "z-[1190]"}
