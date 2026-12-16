@@ -1,3 +1,4 @@
+import "./lib/decimal-polyfill.js";
 import { avaliarAlertasReprodutivos } from "./services/pecuaria/reproducao/alertas/avaliador.js";
 import "./lib/dom-parser-polyfill.js";
 import { app } from "./app.js";
