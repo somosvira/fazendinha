@@ -169,6 +169,19 @@ Selecione uma linha para consultar o registro completo. **Dados do registro** mo
 - Ao informar uma data de retorno, confira **Avaliações e retornos** na ficha, **Agenda** e **Visão geral** no mesmo sítio e período. Um retorno pode aparecer sem uma tarefa de protocolo. Se ele corresponder a um acompanhamento planejado, a data informada atualiza a previsão e um reagendamento explícito tem prioridade.
 - Um novo exame substitui o retorno anterior quando tem a mesma finalidade, o mesmo tipo e o mesmo vínculo. Para avaliações avulsas sem vínculo, confira também a finalidade e o tipo. Uma reconfirmação com sexagem preserva um retorno de diagnóstico independente. Na Agenda, **Ver ação** abre o registro de origem disponível para consulta.
 
+### Definir a situação inicial e corrigir uma gestação
+
+Use **Registrar situação inicial** quando a situação reprodutiva atual da matriz estiver **Desconhecida**. Ao indicar **Gestante**, confira o diagnóstico positivo que vai iniciar a gestação. Um registro anterior permanece disponível no histórico. A aptidão e as restrições continuam sendo avaliadas separadamente.
+
+Se uma confirmação foi lançada por engano, abra **Gestação → Reverter gestação**. Confira a confirmação e a tentativa vinculada. Se a gestação foi confirmada corretamente e houve uma perda posterior, use **Registrar perda**.
+
+- Escolha **Vazia** quando houver uma avaliação negativa e informe a data real do exame.
+- Escolha **Restaurar situação anterior** para corrigir o lançamento sem criar um exame negativo. Confira a situação calculada pelos registros válidos. A matriz pode voltar a aguardar diagnóstico, ficar vazia ou ter situação desconhecida.
+
+Informe o motivo e a justificativa. Em **Revisar reversão**, confira os efeitos sobre o diagnóstico, a previsão de parto, os retornos e a tentativa de origem antes de confirmar. Uma reconfirmação, sexagem ou outro exame válido vinculado exige revisão prévia. Se a ficha mudar durante a conferência, revise novamente.
+
+A reversão preserva o histórico, a tentativa e o material consumido. Ela não registra perda, parto ou liberação automática de aptidão. Confira na ficha o próximo manejo e eventuais pendências de protocolo ou visita.
+
 ### Registrar e consultar um parto
 
 Confira a data e a tentativa, depois preencha **Parto**, **Cuidados** e **Revisão**. Informe cada cria separadamente. Se alterar a data, reconfirme a tentativa quando solicitado. Voltar da revisão conserva o preenchimento. A gravação só ocorre ao confirmar.
