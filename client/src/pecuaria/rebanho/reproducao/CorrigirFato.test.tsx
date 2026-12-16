@@ -217,3 +217,31 @@ it("correção que cria ocorrência de RP confirma fato e impacto sem reaplicar 
   fireEvent.change(screen.getByLabelText("Motivo da confirmação"), { target: { value: "Efeitos conferidos com responsável" } }); fireEvent.click(screen.getByLabelText(/Conferi as participações/)); fireEvent.click(screen.getByRole("button", { name: "Confirmar dados e impactos" }));
   await waitFor(() => expect(reqV4).toHaveBeenCalledWith("/reproducao/partos/p/correcao", expect.objectContaining({ propriedadeId: 7, versaoEsperada: 4, ocorrenciaRetencao: { acao: "CRIAR", doencaId: "rp", inicio: "2026-10-14", impacto: { revisao: "a".repeat(64), motivo: "Efeitos conferidos com responsável" } } }), "POST", 7));
 });
+
+it("revisa valor original, mudança e motivo na ficha e permite voltar sem perder o rascunho", async () => {
+  vi.mocked(obterReproducao).mockResolvedValue({
+    animais: [], tentativas: [], avaliacoes: [], restricoes: [],
+    partos: [{ id: "p", animalId: "a", data: "2026-10-13", tipo: "NORMAL", status: "VALIDO",
+      versao: 4, responsavel: "Maria", observacao: "Anotação anterior" }],
+  });
+  vi.mocked(reqV4).mockResolvedValue({});
+  const onSalvo = vi.fn();
+  render(<CorrigirFato tipo="parto" id="p" animalId="a" propriedadeId={7} sobreDetalhe
+    animal="R-219" onFechar={vi.fn()} onSalvo={onSalvo} />);
+  expect(await screen.findByText("Registro original")).toBeTruthy();
+  fireEvent.change(screen.getByRole("textbox", { name: "Observação" }), { target: { value: "Anotação corrigida" } });
+  fireEvent.change(screen.getByLabelText("Motivo da correção"), { target: { value: "Conferência com o responsável" } });
+  fireEvent.click(screen.getByRole("button", { name: "Revisar correção" }));
+  expect(await screen.findByText("Original · Anotação anterior")).toBeTruthy();
+  expect(screen.getByText("Correção · Anotação corrigida")).toBeTruthy();
+  expect(screen.getByText("Conferência com o responsável", { selector: "p" })).toBeTruthy();
+  expect(reqV4).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+  expect((screen.getByRole("textbox", { name: "Observação" }) as HTMLTextAreaElement).value).toBe("Anotação corrigida");
+  fireEvent.click(screen.getByRole("button", { name: "Revisar correção" }));
+  fireEvent.click(screen.getByRole("button", { name: "Salvar correção" }));
+  await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
+  expect(reqV4).toHaveBeenLastCalledWith("/reproducao/partos/p/correcao",
+    expect.objectContaining({ propriedadeId: 7, versaoEsperada: 4, observacao: "Anotação corrigida",
+      motivo: "Conferência com o responsável" }), "POST", 7);
+});

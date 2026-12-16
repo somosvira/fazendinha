@@ -1,3 +1,4 @@
+import { formatarLancamento } from "./data-lancamento";
 import { ModalHistoriaCiclo, VinculoModalHistoria } from "./ModalHistoriaCiclo";
 import { DetalheCriaHistoria } from "./DetalheCriaHistoria";
 import { useState } from "react";
@@ -9,6 +10,7 @@ import {
   type PartoDeclarado,
 } from "./maternidade-api";
 import { IdentificarParto, referenciaParto } from "./IdentificarParto";
+import "./modais-parto.css";
 
 export function DeclararPartoModal({
   animalId,
@@ -103,10 +105,11 @@ export function DetalhePartoDeclarado({
     [cria.brinco, cria.nome].filter(Boolean).join(" · ") || "Identificação não informada";
   const dataCria = (cria: PartoDeclarado["crias"][number]["cria"]) =>
     `${referenciaParto(cria.dataNascimento.slice(0, 10))}${cria.nascimentoEstimado ? " · estimado" : ""}`;
-  const autoria = <div>
-    <dt className="text-ink-3">Autoria da declaração</dt>
-    <dd>{detalhe.criadoPor?.nome ?? "Não informada"} · {referenciaParto(detalhe.criadoEm.slice(0, 10))}</dd>
-  </div>;
+  const autoria = <>
+    <div><dt>Declarado por</dt><dd>{detalhe.criadoPor?.nome ?? "Não informado"}</dd></div>
+    <div><dt>Data da declaração</dt><dd>{formatarLancamento(detalhe.criadoEm)}</dd></div>
+    <div><dt>Origem da data</dt><dd>{fonte}</dd></div>
+  </>;
 
   return <>
     <ModalHistoriaCiclo titulo={titulo} assunto="Declaração" fechar={fechar}
@@ -118,17 +121,19 @@ export function DetalhePartoDeclarado({
         key={animalId} id={animalId} motivo="Cria da declaração" titulo={identificacao(cria)}
         metadado={`${dataCria(cria)} · Nascimento na ficha da cria`}
         onAbrir={acionador => setOcorrenciaCria({ id: animalId, acionador })}/>)}
-      registro={<dl className="grid gap-3">
+      registro={<dl className="parto-consulta-grade">
         {autoria}
-        {detalhe.observacao && <div><dt className="text-ink-3">Fonte ou observação</dt><dd>{detalhe.observacao}</dd></div>}
+        {detalhe.observacao && <div className="col-span-full"><dt>Fonte ou observação</dt><dd className="whitespace-pre-wrap">{detalhe.observacao}</dd></div>}
       </dl>}>
-      <dl className="grid gap-3">
-        <div><dt className="text-ink-3">Referência do parto</dt><dd>{data}{detalhe.nascimentoEstimado && " · estimado"}</dd></div>
-        <div><dt className="text-ink-3">Origem da data</dt><dd>{fonte}</dd></div>
-        <div><dt className="text-ink-3">Contagem</dt><dd>{
-          { INCLUIDO: "Incluído no saldo anterior", ADICIONAL: "Acrescenta um parto", A_CONFERIR: "A conferir" }[detalhe.saldoAnterior]
-        }</dd></div>
-      </dl>
+      <section className="parto-consulta-grupo parto-consulta-resumo" aria-label="Parto informado">
+        <dl className="parto-consulta-grade">
+          <div><dt>Referência do parto</dt><dd>{data}{detalhe.nascimentoEstimado && " · estimado"}</dd></div>
+          <div><dt>Contagem</dt><dd>{
+            { INCLUIDO: "Incluído no saldo anterior", ADICIONAL: "Acrescenta um parto", A_CONFERIR: "A conferir" }[detalhe.saldoAnterior]
+          }</dd></div>
+          <div><dt>Crias vinculadas</dt><dd>{detalhe.crias.length}</dd></div>
+        </dl>
+      </section>
       {referenciaDivergente && <p className="mt-3 text-sm">A data ou a precisão do nascimento na ficha diverge da referência guardada. Confira a declaração.</p>}
     </ModalHistoriaCiclo>
     {formulario}
@@ -138,11 +143,11 @@ export function DetalhePartoDeclarado({
       complemento="Data de nascimento na ficha da cria" origem={titulo} dataOrigem={data}
       animalId={vinculada.cria.id === vinculada.animalId ? vinculada.animalId : null} sitio={detalhe.propriedadeId}
       acionador={ocorrenciaCria.acionador} voltar={() => setOcorrenciaCria(null)} fechar={fechar}
-      registro={<dl className="grid gap-3">
+      registro={<dl className="parto-consulta-grade">
         {autoria}
         <div><dt className="text-ink-3">Referência da declaração</dt><dd>{data}</dd></div>
       </dl>}>
-      <dl className="grid gap-3">
+      <dl className="parto-consulta-grade">
         <div><dt className="text-ink-3">Identificação</dt><dd>{identificacao(vinculada.cria)}</dd></div>
         <div><dt className="text-ink-3">Nascimento informado na ficha</dt><dd>{dataCria(vinculada.cria)}</dd></div>
         <div><dt className="text-ink-3">Sexo</dt><dd>{vinculada.cria.sexo === "F" ? "Fêmea" : "Macho"}</dd></div>

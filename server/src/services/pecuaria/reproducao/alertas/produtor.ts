@@ -1,3 +1,4 @@
+import { projetarRetornos, gestacaoEncerradaNaData } from "../retornos-avaliacao.calc.js";
 import { diaIatf } from "../horarios.calc.js";
 import { registrarDecisaoDemandaTx } from "../decisao-demanda.js";
 import { convergirNecessidadesTx } from "./identidade.js";
@@ -220,6 +221,7 @@ export async function reconciliarAlertasReprodutivosAnimalTx(
       }),
       tx.demandaAcompanhamentoReprodutivo.findMany({
         where: { animalId },
+        orderBy: [{ previstaPara: "asc" }, { ocorrencia: "asc" }, { id: "asc" }],
         include: {
           decisaoOperacional: true,
           tarefa: { select: { execucaoId: true, dispensadaEm: true } },
@@ -232,7 +234,11 @@ export async function reconciliarAlertasReprodutivosAnimalTx(
           realizacao: "REALIZADO",
           data: { lte: hoje },
         },
-        include: { interpretacao: true },
+        include: {
+          interpretacao: {
+            include: { GestacaoAnimal: { select: { status: true, encerradaEm: true } } },
+          },
+        },
         orderBy: [{ data: "desc" }, { criadoEm: "desc" }, { id: "desc" }],
       }),
     ]);
@@ -268,6 +274,35 @@ export async function reconciliarAlertasReprodutivosAnimalTx(
       });
   }
 
+  // Reutiliza os exames já carregados. O prazo formal e o avulso devem ser
+  // projetados juntos para que um único cuidado não publique dois alertas.
+  const resolvidas = new Map(demandas.filter(d => d.exameResolucaoId).map(d => [d.exameResolucaoId, { id: d.id }]));
+  const avaliacoes = exames.flatMap(exame => {
+    const i = exame.interpretacao;
+    if (!i) return [];
+    const condutas = registro(i).condutasContextuais;
+    const retornoContextual = Array.isArray(condutas)
+      ? condutas
+          .filter((c) => registro(c).tipo === "RETORNO")
+          .map((c) => registro(c).retornoEm)
+          .find((d): d is string => typeof d === "string")
+      : null;
+    return [{
+      id: exame.id, animalId, propriedadeId: exame.propriedadeId, data: exame.data,
+      tentativaId: i.tentativaId, gestacaoId: i.gestacaoId,
+      retornoEm: i.retornoEm ?? (retornoContextual ? new Date(retornoContextual) : null),
+      exame: { ...exame, demandaResolvida: resolvidas.get(exame.id) ?? null },
+      GestacaoAnimal: i.GestacaoAnimal, retornoAptidaoEm: i.retornoAptidaoEm,
+    }];
+  });
+  const agenda = projetarRetornos(
+    avaliacoes, avaliacoes,
+    demandas.filter(d => d.estado === "PENDENTE" && d.dataReferencia <= hoje),
+    hoje,
+  );
+  const avulsos = new Set(agenda.avulsos.map(a => a.id));
+  const formais = new Set([...agenda.porDemanda.values()].map(a => a.id));
+
   const tarefasDemandas = new Set(
     demandas.flatMap((d) => (d.tarefaId ? [d.tarefaId] : [])),
   );
@@ -285,7 +320,7 @@ export async function reconciliarAlertasReprodutivosAnimalTx(
       participacaoId:
         d.tarefa?.execucaoId ?? d.participacaoAcompanhamentoId ?? undefined,
       dataReferencia: d.dataReferencia,
-      previstaPara: d.previstaPara,
+      previstaPara: agenda.porDemanda.get(d.id)?.retornoEm ?? d.previstaPara,
       regraSnapshot: json(d.regraSnapshot),
       resolvida: d.estado === "RESOLVIDA",
       encerrada: d.estado === "ENCERRADA",
@@ -508,30 +543,18 @@ export async function reconciliarAlertasReprodutivosAnimalTx(
           ...prazoOperacional("AVALIACAO_NECESSARIA", ciclo.inicioCiclo),
         });
     }
-    // Retorno explícito é compromisso do exame, sem prazo clínico inventado.
-    for (const e of exames) {
-      const i = e.interpretacao;
-      if (!i) continue;
-      const condutas = registro(i).condutasContextuais;
-      const retornoContextual = Array.isArray(condutas)
-        ? condutas
-            .filter((c) => registro(c).tipo === "RETORNO")
-            .map((c) => registro(c).retornoEm)
-            .find((d): d is string => typeof d === "string")
-        : null;
-      const retorno =
-        i.retornoAptidaoEm ??
-        i.retornoEm ??
-        (retornoContextual ? new Date(retornoContextual) : null);
+    // O compromisso do exame usa a mesma série da agenda. A aptidão tem retorno próprio.
+    for (const a of avaliacoes) {
+      const e = a.exame;
+      const retorno = a.retornoAptidaoEm ?? a.retornoEm;
       if (!retorno) continue;
-      const posterior = exames.some(
-        (x) =>
-          x.id !== e.id &&
-          x.data >= retorno &&
-          x.data > e.data &&
-          x.interpretacao &&
-          x.finalidades.some((f) => e.finalidades.includes(f)),
-      );
+      const aptidao = !!a.retornoAptidaoEm || e.finalidadePrincipal === "APTIDAO_REPRODUTIVA";
+      if (!aptidao && formais.has(e.id)) continue;
+      const encerrada = !aptidao && gestacaoEncerradaNaData(a.GestacaoAnimal, hoje);
+      const posterior = aptidao ? exames.some(
+        (x) => x.id !== e.id && x.data >= retorno && x.data > e.data
+          && x.interpretacao && x.finalidades.includes("APTIDAO_REPRODUTIVA"),
+      ) : !encerrada && !avulsos.has(e.id);
       candidatos.push({
         chave: `RETORNO:${e.id}`,
         tipo: "RETORNO_VENCIDO",
@@ -547,6 +570,7 @@ export async function reconciliarAlertasReprodutivosAnimalTx(
           tolerancia: 0,
         }),
         resolvida: posterior,
+        encerrada,
       });
     }
   }

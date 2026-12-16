@@ -28,7 +28,7 @@ import { validarComposicao, rotuloComposicao, composicaoRespeitaHerdanca, type F
 import { validarFiliacao, validarIntervaloPartos, genitorEhDescendente, composicaoDosGenitores, type GenitorRef } from "./genetica.calc.js";
 import { planejarDestino, planejarDesfazer, planejarDesfazerMovimentacao, planejarMovimentacaoEmMassa, MovimentacaoError, type LinhaHistorico } from "./movimentacao.calc.js";
 import { avaliarCategoria, faixaNascimentoParaIdade, validarDataCategoriaManual, type RegraCategoria } from "./categoria.calc.js";
-import { carregarRegras, manualDe, SELECT_MANUAL_ABERTA, SELECT_PARTOS_CATEGORIA, whereCategoria, whereSemCategoria } from "./categorias.js";
+import { carregarRegras, manualDe, SELECT_MANUAL_ABERTA, PARTOS_DA_CATEGORIA, whereCategoria, whereSemCategoria } from "./categorias.js";
 import { planejarBaixa, planejarEstornoBaixa, motivoAceito, mensagemMotivoRecusado, BaixaError } from "./baixa.calc.js";
 import { agregarPainel, mapearAnimalResumo, mapearContextoProdutivoFicha, mapearRegularizacaoHistoricaBaixa, resumoAuditoria, type AnimalResumo, type AnimalFicha, type ItemComposicaoFicha, type PainelRebanho, type FiliacaoLadoDTO } from "./mappers.js";
 import { resumoPeso, pesagensParaIndicadores } from "./peso.calc.js";
@@ -920,7 +920,7 @@ async function obterMaternidadeFicha(animalId: string, escopo: number | null) {
 }
 
 export async function buscarFicha(id: string, propriedadeEscopo: number | null, periodoDias: number | null = 90): Promise<AnimalFicha> {
-  const animal = await prisma.animal.findUnique({ where: { id }, include: { partos: SELECT_PARTOS_CATEGORIA } });
+  const animal = await prisma.animal.findUnique({ where: { id }, include: { ...PARTOS_DA_CATEGORIA } });
   if (!animal) throw new RebanhoError("NAO_ENCONTRADO", "Animal não encontrado");
 
   const [localizacoes, destinos, pesagens, baixas, composicao, manuais, regras, papeis] = await Promise.all([
@@ -1214,7 +1214,7 @@ const INCLUDE_RESUMO = {
   // 2 mais recentes: a última pesagem (ultimoPeso) e a anterior a ela (gmdRecente)
   pesagens: { where: { precisao: { notIn: ["ESTIMADO", "INFORMADO"] }, contextoHistorico: { not: "EXTERNO" } }, orderBy: { data: "desc" as const }, take: 2 },
   categoriasManuais: SELECT_MANUAL_ABERTA,
-  partos: SELECT_PARTOS_CATEGORIA,
+  ...PARTOS_DA_CATEGORIA,
 } satisfies Prisma.AnimalInclude;
 
 type AnimalComResumo = Prisma.AnimalGetPayload<{ include: typeof INCLUDE_RESUMO }>;
@@ -1318,7 +1318,7 @@ export async function listar(filtros: ListarEntrada, propriedadeEscopo: number |
         papeisReprodutivos: { where: { revogadoEm: null } },
         baixas: { where: { estornadaEm: null }, take: 1, select: { id: true, data: true } },
         categoriasManuais: SELECT_MANUAL_ABERTA,
-        partos: SELECT_PARTOS_CATEGORIA,
+        ...PARTOS_DA_CATEGORIA,
         identificacaoProvisoria: true,
       },
     }),

@@ -102,3 +102,25 @@ it("identifica o parto vinculado à tentativa mesmo quando o parto não tem gest
   const parto = fato("Parto", "nasc", { tentativaConfirmadaId: "ia", data: "2026-12-01" });
   expect(alvos(tentativa, [tentativa, parto])).toEqual({ [chaveFato(parto)]: "Parto vinculado à tentativa" });
 });
+
+it("o parto leva ao exame criador e ao protocolo da tentativa confirmada, sem usar o protocolo seguinte", () => {
+  const inicio = (id: string) => fato("Protocolo", id, {
+    tipo: "PROTOCOLO_INICIADO", participacao: { id, programacao: null }, chaveHistorico: "protocolo:inicio:" + id,
+  });
+  const origem = inicio("transferencia"), seguinte = inicio("atual");
+  const te = fato("Tentativa", "te", { tipo: "TE", participacao: origem.participacao });
+  const dg = fato("Avaliação", "dg", {
+    gestacaoId: "g", tentativaId: te.id, gestacaoCriada: true, resultado: "POSITIVO",
+    exame: { id: "exame", finalidades: [], finalidadePrincipal: "DIAGNOSTICO", realizacao: "REALIZADO", formatoSnapshot: {}, responsavel: null, resultados: [] },
+  });
+  const gestacao = fato("Gestação", "g", { tentativaId: te.id, tipo: "GESTANTE" });
+  const parto = fato("Parto", "p", { gestacaoId: "g", tentativaConfirmadaId: te.id });
+  const registros = [seguinte, parto, gestacao, dg, te, origem];
+  expect(alvos(parto, registros)).toEqual({
+    [chaveFato(te)]: "Tentativa confirmada", [chaveFato(gestacao)]: "Gestação vinculada",
+    [chaveFato(dg)]: "Diagnóstico que confirmou a gestação", [chaveFato(origem)]: "Protocolo de origem",
+  });
+  expect(alvos({ ...parto, declarado: true }, registros)).toEqual({});
+  expect(alvos(dg, registros)[chaveFato(origem)]).toBe("Protocolo de origem");
+  expect(alvos(parto, registros.filter(r => r !== te))[chaveFato(origem)]).toBeUndefined();
+});

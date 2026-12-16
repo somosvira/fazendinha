@@ -1,0 +1,38 @@
+.repro-ajuste-escolhas {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.repro-ajuste-escolhas > legend {
+  margin-bottom: 10px;
+}
+
+.repro-ajuste-opcao {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.repro-ajuste-opcao:has(:checked) {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 9%, var(--card));
+}
+
+.repro-ajuste-opcao > input {
+  inline-size: 18px;
+  block-size: 18px;
+  margin-top: 2px;
+  accent-color: var(--primary);
+}
+
+.repro-ajuste-opcao > span > span {
+  color: var(--muted-foreground);
+  font-size: 14px;
+}

@@ -10,7 +10,7 @@ export function registrarOrigemDialogo(elemento: HTMLElement | null, acionador: 
   if (elemento && acionador) origensDialogo.set(elemento, [acionador]);
 }
 
-export function DialogFinanceiro({ titulo, eyebrow, onClose, children, className = "", tom = "info", rodape, elevado = false, retornoFoco, focoAoAbrir }: { titulo: string; eyebrow?: string; onClose: () => void; children: ReactNode; className?: string; tom?: TomFinanceiro; rodape?: ReactNode; elevado?: boolean; retornoFoco?: HTMLElement | null; focoAoAbrir?: (evento: Event) => void; /** Ignorado: o título do diálogo não leva ícone. */ icon?: LucideIcon }) {
+export function DialogFinanceiro({ titulo, eyebrow, iconeCabecalho, onClose, children, className = "", tom = "info", rodape, elevado = false, retornoFoco, focoAoAbrir }: { titulo: string; eyebrow?: string; iconeCabecalho?: ReactNode; onClose: () => void; children: ReactNode; className?: string; tom?: TomFinanceiro; rodape?: ReactNode; elevado?: boolean; retornoFoco?: HTMLElement | null; focoAoAbrir?: (evento: Event) => void; /** Ignorado: o título do diálogo não leva ícone. */ icon?: LucideIcon }) {
   const [acionadores] = useState(() => {
     const atual = document.activeElement;
     if (!(atual instanceof HTMLElement)) return [];
@@ -32,7 +32,7 @@ export function DialogFinanceiro({ titulo, eyebrow, onClose, children, className
         acionador?.focus();
       });
     }} data-fin-tom={tom} className={cn("financeiro-colorido z-[1200] max-h-[90dvh] w-[calc(100%-2rem)] max-w-xl grid-cols-1 overflow-y-auto", rodape && "flex flex-col overflow-hidden", className)} overlayClassName={elevado ? "z-[1210]" : "z-[1190]"}>
-      <DialogHeader className="fin-cabecalho fin-dialogo-cabecalho shrink-0 border-b border-border p-5 pr-12"><div className="min-w-0"><DialogTitle>{titulo}</DialogTitle>{eyebrow ? <DialogDescription className="mt-1 text-sm">{eyebrow}</DialogDescription> : <DialogDescription className="sr-only">{titulo}</DialogDescription>}</div></DialogHeader>
+      <DialogHeader className="fin-cabecalho fin-dialogo-cabecalho shrink-0 border-b border-border p-5 pr-12">{iconeCabecalho}<div className="min-w-0"><DialogTitle>{titulo}</DialogTitle>{eyebrow ? <DialogDescription className="mt-1 text-sm">{eyebrow}</DialogDescription> : <DialogDescription className="sr-only">{titulo}</DialogDescription>}</div></DialogHeader>
       {rodape ? <div className="min-h-0 overflow-y-auto">{children}</div> : children}
       {rodape && <div className="fin-dialogo-rodape shrink-0 border-t border-border bg-card p-4">{rodape}</div>}
     </DialogContent>

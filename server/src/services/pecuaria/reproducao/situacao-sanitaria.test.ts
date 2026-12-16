@@ -4,6 +4,12 @@ import { conferirAlertasSanitarios, resolverAlertasSanitariosTx } from "./alerta
 import { prepararTentativaTx } from "./registros.js";
 import { consultarSituacaoSanitariaTentativaTx } from "./situacao-sanitaria.js";
 
+const consultarElegibilidade = vi.hoisted(() => vi.fn(async () => new Map([["matriz", { aptidao: { estado: "PENDENTE" } }]])));
+vi.mock("./elegibilidade.js", async original => ({
+  ...await original<typeof import("./elegibilidade.js")>(),
+  obterElegibilidadesNaDataTx: consultarElegibilidade,
+}));
+
 const data = new Date("2026-10-10T00:00:00Z");
 const entrada = { animalId: "matriz", data: "2026-10-10", tipo: "IA" as const };
 const regra = {
@@ -43,6 +49,14 @@ function banco() {
 }
 
 describe("situação sanitária na data da tentativa", () => {
+  it("confere a aptidão pela localização histórica da matriz e pelo dia informado", async () => {
+    const { tx } = banco();
+    expect(await consultarSituacaoSanitariaTentativaTx(tx, entrada, true)).toMatchObject({ aptidao: "PENDENTE" });
+    expect(consultarElegibilidade).toHaveBeenCalledWith(tx, [entrada.animalId], 7, data);
+    consultarElegibilidade.mockResolvedValueOnce(new Map([["matriz", { aptidao: { estado: "APTA" } }]]));
+    expect(await consultarSituacaoSanitariaTentativaTx(tx, entrada, false)).toMatchObject({ aptidao: "APTA" });
+  });
+
   it("mostra a gestação comprovada e a primeira etapa em aberto do protocolo no sítio da tentativa", async () => {
     const { tx, mocks } = banco();
     mocks.gestacaoAnimal.findFirst.mockResolvedValue({ id: "gestacao" });

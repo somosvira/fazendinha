@@ -9,7 +9,8 @@ import { prepararProtocolosVisitaTx, executarProtocolosVisitaTx, type LinhaProto
 import { paginaExecucao } from "../protocolos/execucao.calc.js";
 import { paginaSubstitutosTarefa, paginaSubstitutosFatoTx, paginaSubstitutosSchema } from "../protocolos/substitutos.js";
 import { registrarEventoTarefaTx } from "../protocolos/eventos.js";
-import { carregarRetornosNaDataTx, contextoRetornoNaData } from "./contexto-retorno.js";
+import { demandaDispensada } from "./agenda-demanda.calc.js";
+import { carregarAgendaRetornosTx, carregarRetornosNaDataTx, contextoRetornoNaData } from "./contexto-retorno.js";
 import { parametrosSanitariosVisita } from "./parametros-sanitarios-visita.calc.js";
 import { obterContextosAnimaisNaDataTx } from "./contexto-animal.js";
 import { diaIatf } from "./horarios.calc.js";
@@ -50,6 +51,8 @@ import {
   contextoTarefaTx,
   executarTarefaTx,
 } from "./iatf.js";
+import { PARTOS_DA_CATEGORIA } from "../rebanho/categorias.js";
+import { contarDeclaracoesAdicionais } from "../rebanho/partos.calc.js";
 import { avaliarCategoria } from "../rebanho/categoria.calc.js";
 import { hashDados, operacaoIdempotenteTx } from "./operacoes.js";
 const json = (v: unknown): Prisma.InputJsonValue =>
@@ -760,10 +763,10 @@ function correspondeCriterios(a: Record<string, unknown>, c: CriteriosVisita) {
   }
   return true;
 }
-export async function carregarContextosVisitaTx(tx: Prisma.TransactionClient, ids: string[], data: Date) {
+export async function carregarContextosVisitaTx(tx: Prisma.TransactionClient, ids: string[], data: Date, retornosCarregados?: Map<string, Date | null>) {
   const periodo = { desde: { lte: data }, OR: [{ ate: null }, { ate: { gt: data } }] };
   const [animais, locais, estados, categorias, manuais, destinos, ocorrencias, regras, papeis, temporais, retornos] = await Promise.all([
-    tx.animal.findMany({ where: { id: { in: ids } } }),
+    tx.animal.findMany({ where: { id: { in: ids } }, include: { partosDeclarados: PARTOS_DA_CATEGORIA.partosDeclarados } }),
     tx.localizacaoAnimal.findMany({ where: { animalId: { in: ids }, ...periodo }, include: { lote: true } }),
     obterEstadosReprodutivosTx(tx, ids, data),
     tx.categoriaAnimal.findMany({ orderBy: [{ ordem: "asc" }, { nome: "asc" }] }),
@@ -773,7 +776,7 @@ export async function carregarContextosVisitaTx(tx: Prisma.TransactionClient, id
     tx.regraSanitariaReprodutiva.findMany({ where: { ativo: true }, orderBy: { id: "asc" } }),
     tx.periodoReprodutivoAnimal.findMany({ where: { animalId: { in: ids }, revogadoEm: null } }),
     obterContextosAnimaisNaDataTx(tx, ids, data),
-    carregarRetornosNaDataTx(tx, ids, data),
+    retornosCarregados ?? carregarRetornosNaDataTx(tx, ids, data),
   ]);
   return { animais, locais, estados, categorias, manuais, destinos, ocorrencias, regras, papeis, temporais, retornos };
 }
@@ -796,7 +799,7 @@ export async function contextoAnimalVisitaTx(tx: Prisma.TransactionClient, anima
     tentativa: estado.ultimaTentativa, ultimaTentativa: estado.ultimaTentativa,
     gestacao: estado.gestacao, ultimoParto: estado.ultimoParto, restricoes: estado.restricoes,
     restricoesSanitarias: regras.filter(r => ocorrencias.some(o => o.doencaId === r.doencaId)),
-    categoria: avaliarCategoria({ ...animal, partos: estado.partos }, categorias, manual?.categoria ?? null, data).categoria,
+    categoria: avaliarCategoria({ ...animal, partos: estado.partos + contarDeclaracoesAdicionais(animal.partosDeclarados, data) }, categorias, manual?.categoria ?? null, data).categoria,
     aptidao: destino?.aptidao ?? null, papelReprodutivo: resolverPapelReprodutivo(dados.papeis.filter(p => p.animalId === animalId), data).papel,
     papelReprodutivoEstado: resolverPapelReprodutivo(dados.papeis.filter(p => p.animalId === animalId), data).estado,
     lote: local?.lote ? { id: local.lote.id, nome: local.lote.nome } : null,
@@ -873,15 +876,30 @@ export async function sugestoesVisita(
     select: { id: true, etapaId: true, execucaoId: true, etapa: { select: { nome: true, momento: { select: { id: true, nome: true } } } } },
   }) : [];
   const etapaAgendaPorTarefa = new Map(tarefasAgenda.map(t => [t.id, { etapaId: t.etapaId, etapaNome: t.etapa.nome, momentoId: t.etapa.momento?.id ?? null, momentoNome: t.etapa.momento?.nome ?? null, participacaoId: t.execucaoId }]));
-  const cache = await carregarContextosVisitaTx(prisma, locais.map(l => l.animalId), dia(data));
+  const ids = locais.map(l => l.animalId);
+  const agenda = await carregarAgendaRetornosTx(prisma, ids, dia(data));
+  const cache = await carregarContextosVisitaTx(prisma, ids, dia(data), agenda.proximos);
   const candidatos: Array<Record<string, unknown>> = await Promise.all(locais.map(l => contextoAnimalVisitaTx(prisma, l.animalId, l.propriedadeId, dia(data), cache).then(a => ({ ...a, motivos: motivosCriterios(criterios), criterios }))));
-  const [avaliacoesHistorico, gestacoesPrevistas, tentativasDiagnostico] = await Promise.all([
-    prisma.avaliacaoReprodutiva.findMany({ where: { animalId: { in: locais.map(l => l.animalId) }, status: "VALIDO", data: { lte: dia(data) } }, orderBy: [{ data: "desc" }, { criadoEm: "desc" }] }),
+  const [gestacoesPrevistas, tentativasDiagnostico] = await Promise.all([
     prisma.gestacaoAnimal.findMany({ where: { animalId: { in: locais.map(l => l.animalId) }, status: "VALIDO", confirmadaEm: { lte: dia(data) }, OR: [{ encerradaEm: null }, { encerradaEm: { gt: dia(data) } }] }, include: { HistoricoPrevisaoParto: historicoTemporal } }),
     prisma.tentativaReprodutiva.findMany({where:{id:{in:candidatos.flatMap(a=>(a.ultimaTentativa as {id:string}|null)?.id ? [(a.ultimaTentativa as {id:string}).id] : [])}},select:{id:true,animalId:true,propriedadeId:true}}),
   ]);
-  // Uma avaliação válida posterior substitui o retorno anterior do mesmo animal.
-  const avaliacoesRetorno = avaliacoesHistorico.filter((a, i, todas) => a.retornoEm && todas.findIndex(v => v.animalId === a.animalId) === i);
+  const demandasPorTarefa = new Map(agenda.demandas.filter(d => d.tarefaId).map(d => [d.tarefaId, d]));
+  const tentativasAgendadas = new Set([
+    ...agenda.avulsos.filter(a => a.finalidade === "DIAGNOSTICO").map(a => a.tentativaId),
+    ...agenda.demandas.filter(d => d.finalidade === "DIAGNOSTICO").map(d => d.tentativaId),
+  ]);
+  const tarefasNaAgenda = new Set(tarefasIatf.map(t => t.id));
+  const retornosFormais = agenda.demandas.flatMap(d => {
+    if (demandaDispensada(d) || (d.tarefaId && tarefasNaAgenda.has(d.tarefaId))) return [];
+    const prevista = agenda.dataDemanda(d);
+    const consultavel = propriedadeId == null || d.propriedadeOrigemId === propriedadeId;
+    return [{
+      origem: d.finalidade, origemConsultavel: consultavel, origemId: null, demandaId: consultavel ? d.id : null,
+      animalId: d.animalId, propriedadeId: locais.find(l => l.animalId === d.animalId)!.propriedadeId,
+      data: prevista, status: !prevista ? "PREVISAO_PENDENTE" : prevista < dia(data) ? "ATRASADO" : "PENDENTE",
+    }];
+  });
   return {
     tarefasSanitarias: tarefasSanitarias.map((t) => ({
       ...t,
@@ -907,9 +925,26 @@ export async function sugestoesVisita(
     lotes: [...new Map(locais.flatMap(l => l.lote ? [[l.lote.id, { id: l.lote.id, nome: l.lote.nome }] as const] : [])).values()],
     criterios,
     retornos: [
-      ...tentativasDiagnostico.filter(t => candidatos.some(a => a.animalId === t.animalId && a.situacao === "AGUARDANDO_DIAGNOSTICO" && (a.ultimaTentativa as {id:string})?.id === t.id)).map(t => ({ origem: "TENTATIVA", origemConsultavel:propriedadeId == null || t.propriedadeId === propriedadeId, origemId:propriedadeId == null || t.propriedadeId === propriedadeId ? t.id : null, animalId:t.animalId, propriedadeId:locais.find(l=>l.animalId === t.animalId)!.propriedadeId, data:null, status:"AGUARDANDO_DIAGNOSTICO" })),
-      ...avaliacoesRetorno.map(a => ({ origem: "AVALIACAO", origemConsultavel: propriedadeId == null || a.propriedadeId === propriedadeId, origemId: propriedadeId == null || a.propriedadeId === propriedadeId ? a.id : null, animalId: a.animalId, propriedadeId: locais.find(l => l.animalId === a.animalId)!.propriedadeId, data: a.retornoEm, status: a.retornoEm! < dia(data) ? "ATRASADO" : "PENDENTE" })),
-      ...tarefasIatf.map(t => ({ ...etapaAgendaPorTarefa.get(t.id), programacaoNome: programacoes.find(g => g.id === participantes.find(p => p.id === t.participanteId)?.programacaoId)?.nome ?? null, origem: "TAREFA_IATF", origemConsultavel: true, origemId: t.id, programacaoId: participantes.find(p => p.id === t.participanteId)?.programacaoId, animalId: participantes.find(p => p.id === t.participanteId)?.animalId, propriedadeId: programacoes.find(p => p.id === participantes.find(a => a.id === t.participanteId)?.programacaoId)?.propriedadeId, data: t.previstaEm, precisaoTemporal: t.precisaoTemporal, previsaoPendente: t.previsaoPendente, status: t.previsaoPendente ? "PREVISAO_PENDENTE" : diaIatf(t.previstaEm, t.precisaoTemporal) < data ? "ATRASADO" : "PENDENTE" })),
+      ...retornosFormais,
+      ...tentativasDiagnostico.filter(t => !tentativasAgendadas.has(t.id) && candidatos.some(a => a.animalId === t.animalId && a.situacao === "AGUARDANDO_DIAGNOSTICO" && (a.ultimaTentativa as {id:string})?.id === t.id)).map(t => ({ origem: "TENTATIVA", origemConsultavel:propriedadeId == null || t.propriedadeId === propriedadeId, origemId:propriedadeId == null || t.propriedadeId === propriedadeId ? t.id : null, animalId:t.animalId, propriedadeId:locais.find(l=>l.animalId === t.animalId)!.propriedadeId, data:null, status:"AGUARDANDO_DIAGNOSTICO" })),
+      ...agenda.avulsos.map(a => ({ origem: "AVALIACAO", origemConsultavel: propriedadeId == null || a.propriedadeId === propriedadeId, origemId: propriedadeId == null || a.propriedadeId === propriedadeId ? a.id : null, animalId: a.animalId, propriedadeId: locais.find(l => l.animalId === a.animalId)!.propriedadeId, data: a.retornoEm, status: a.retornoEm! < dia(data) ? "ATRASADO" : "PENDENTE" })),
+      ...tarefasIatf.flatMap(t => {
+        const demanda = demandasPorTarefa.get(t.id);
+        if (demanda && demandaDispensada(demanda)) return [];
+        const ajustada = demanda && (demanda.decisaoOperacional?.data ?? agenda.porDemanda.get(demanda.id)?.retornoEm);
+        const pendente = !ajustada && t.previsaoPendente;
+        const precisaoTemporal = ajustada ? "DIA" as const : t.precisaoTemporal;
+        const prevista = ajustada ?? t.previstaEm;
+        const participante = participantes.find(p => p.id === t.participanteId);
+        const programa = programacoes.find(g => g.id === participante?.programacaoId);
+        return [{
+          ...etapaAgendaPorTarefa.get(t.id), programacaoNome: programa?.nome ?? null, origem: "TAREFA_IATF",
+          origemConsultavel: true, origemId: t.id, programacaoId: participante?.programacaoId,
+          animalId: participante?.animalId, propriedadeId: programa?.propriedadeId,
+          data: prevista, precisaoTemporal, previsaoPendente: pendente,
+          status: pendente ? "PREVISAO_PENDENTE" : diaIatf(prevista, precisaoTemporal) < data ? "ATRASADO" : "PENDENTE",
+        }];
+      }),
       ...gestacoesPrevistas.flatMap(g => {
         const previsao = previsaoNaData(g, data);
         return previsao ? [{ origem: "PREVISAO_PARTO", origemConsultavel: propriedadeId == null || g.propriedadeId === propriedadeId, origemId: propriedadeId == null || g.propriedadeId === propriedadeId ? g.id : null, animalId: g.animalId, propriedadeId: locais.find(l => l.animalId === g.animalId)!.propriedadeId, data: previsao, status: "PREVISTO" }] : [];

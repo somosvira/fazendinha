@@ -31,7 +31,7 @@ vi.mock("../../../estoque/api", () => ({
 }));
 vi.mock("../nutricao/api", () => ({ listarPartidasNutricionais: vi.fn().mockResolvedValue([]) }));
 vi.mock("../api", () => ({ buscarFichaAnimal: vi.fn().mockResolvedValue({ sexo: "F", aptidao: "LEITE" }) }));
-vi.mock("../../../components/DatePicker", () => ({ DatePicker: ({ value, onChange, ...p }: { value: string; onChange: (v: string) => void }) => <input {...p} type="date" value={value} onChange={(e) => onChange(e.target.value)} /> }));
+vi.mock("../../../components/DatePicker", () => ({ DatePicker: ({ value, onChange, popoverClassName, ...p }: { value: string; onChange: (v: string) => void; popoverClassName?: string }) => <input {...p} data-calendario={popoverClassName} type="date" value={value} onChange={(e) => onChange(e.target.value)} /> }));
 afterEach(() => { cleanup(); setPropriedadeAtiva(null); });
 beforeEach(() => { vi.clearAllMocks(); vi.mocked(reqSanidade).mockResolvedValue([]); });
 
@@ -130,6 +130,13 @@ describe("aplicação sanitária V3", () => {
     expect(payload.itens[0].operacaoServicoId).toBeUndefined();
     expect(payload.itens[0].nomeProdutoAplicado).toBe("Medicamento teste");
     expect(screen.queryByLabelText(/Medicamento utilizado/)).toBeNull();
+  });
+  it("mantém o preparo da aplicação e a validade acima da adesão ao protocolo da matriz", async () => {
+    render(<FormAplicacaoServico camada="sobreDetalhe" animalId="animal" propriedadeId={1} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    await screen.findByRole("option", { hidden: true, name: "Tratamento personalizado" });
+    await alterarControle(screen.getByLabelText(/Origem do medicamento/), { target: { value: "INCLUSO_SERVICO" } });
+    expect(screen.getByRole("dialog").classList.contains("z-[1300]")).toBe(true);
+    expect(screen.getByLabelText(/Validade \(opcional\)/).getAttribute("data-calendario")).toBe("z-[1300]");
   });
   it("medicamento incluído em Serviço aceita nome livre e Produto opcional", async () => {
     render(<FormAplicacaoServico animalId="animal" propriedadeId={1} onFechar={vi.fn()} onSalvo={vi.fn()} />);

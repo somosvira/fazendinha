@@ -17,7 +17,7 @@ vi.mock("./ElegibilidadeAnimal", () => ({ ElegibilidadeAnimal: () => <input aria
 vi.mock("../custos/CustosDiretos", () => ({ CustosDiretos: ({ finalidadeInicial }: { finalidadeInicial: string }) => <p>Custos {finalidadeInicial}</p> }));
 vi.mock("./DetalheParto", () => ({ DetalheParto: ({ id, propriedadeId, modal }: Parameters<typeof DetalheParto>[0]) => {
  const dados = <p>Parto {id} · sítio {propriedadeId}</p>;
- return modal ? <ModalHistoriaCiclo titulo={modal.titulo} assunto="Parto" sintese={modal.data} registro={dados}
+ return modal ? <ModalHistoriaCiclo titulo={modal.titulo} assunto="Parto" sintese={modal.data} registro={<p>Origem do parto</p>}
    fechar={modal.fechar}>{dados}</ModalHistoriaCiclo> : dados;
 } }));
 const detalhesReais = vi.hoisted(() => ({ ativo: false }));
@@ -27,7 +27,7 @@ vi.mock("./DetalheFato", async importar => {
    ? <original.DetalheFato {...props}/>
    : <div><p>Fato {props.fato.id}</p><button onClick={props.onFechar}>Fechar fato</button></div> };
 });
-vi.mock("./FormReproducao", () => ({ FormReproducao: ({ onSalvo }: { onSalvo: () => void }) => <div><p>Formulário preservado</p><button onClick={onSalvo}>Salvar formulário</button></div> }));
+vi.mock("./FormReproducao", () => ({ FormReproducao: ({ onSalvo, demandaInicial, onRetornoRegistrado }: { onSalvo: () => void; demandaInicial?: DemandaAcompanhamento; onRetornoRegistrado?: (id: string) => void }) => <div><p>Formulário preservado</p><span>{demandaInicial?.id}</span><button onClick={() => { onRetornoRegistrado?.("exame-retorno"); onSalvo(); }}>Salvar formulário</button><button onClick={onSalvo}>Salvar sem retorno</button></div> }));
 beforeEach(() => { localStorage.clear(); listarProtocolosAnimal.mockResolvedValue({ itens: [], total: 0, pagina: 1, porPagina: 10 }); window.history.replaceState(null,"","/"); vi.stubGlobal("ResizeObserver",class {observe(){} unobserve(){} disconnect(){}}); Element.prototype.scrollIntoView=vi.fn(); vi.mocked(reqV4).mockImplementation(async url => url.startsWith("/reproducao/acompanhamento?") ? paginaDemandas([]) : []); });
 afterEach(() => { detalhesReais.ativo = false; cleanup(); vi.clearAllMocks(); window.history.replaceState(null, "", "/"); });
 function painel(animalId = "a"): PainelReprodutivo {
@@ -198,8 +198,10 @@ it("bloqueia avaliação quando a evidência de origem foi invalidada", async ()
  expect(screen.queryByText("Formulário preservado")).toBeNull();
 });
 it("reconsulta demandas e protocolos depois de salvar e exibe demanda resolvida", async () => {
- vi.mocked(obterReproducao).mockImplementation(async () => ({...painel()}));
  let resolvida = false;
+ vi.mocked(obterReproducao).mockImplementation(async () => ({ ...painel(), avaliacoes: resolvida ? [{
+   id: "exame-retorno", animalId: "a", resultado: "INCONCLUSIVO", data: "2020-10-01", status: "VALIDO", retornoEm: "2020-10-15",
+ }] : [] }));
  const onMudou = vi.fn();
  vi.mocked(reqV4).mockImplementation(url => Promise.resolve(url.startsWith("/reproducao/acompanhamento?") ? paginaDemandas([{...demandaPendente,estado:resolvida?"RESOLVIDA":"PENDENTE"}]) : []));
  render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar={true} onMudou={onMudou}/>);
@@ -209,10 +211,16 @@ it("reconsulta demandas e protocolos depois de salvar e exibe demanda resolvida"
  resolvida = true;
  fireEvent.click(screen.getByRole("button",{name:"Salvar formulário"}));
  await screen.findByText("Resolvida");
+ expect((await screen.findByText(/Retorno registrado para/)).textContent).toContain("15/10/2020");
  expect(screen.queryByRole("button",{name:"Registrar avaliação"})).toBeNull();
  expect(obterReproducao).toHaveBeenCalledTimes(2);
  await waitFor(() => expect(onMudou).toHaveBeenCalledTimes(1));
  expect(listarProtocolosAnimal.mock.calls).toHaveLength(2);
+ fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Avaliação avulsa" }));
+ fireEvent.click(await screen.findByRole("button", { name: "Salvar sem retorno" }));
+ await waitFor(() => expect(onMudou).toHaveBeenCalledTimes(2));
+ await screen.findByText("Resolvida");
+ expect(screen.queryByText(/Retorno registrado para/)).toBeNull();
 });
 it("inclui tentativa no dia da situação inicial válida e ignora referências não válidas", async () => {
  const dados = painel();dados.situacoesIniciais![0].data="2020-09-10";
@@ -459,14 +467,14 @@ it("abre o relato de parto no mesmo padrão de diálogo da cronologia", async ()
  fireEvent.click(within(abrir.closest("tr")!).getByTitle("08/09/2020"));
  const dialogo = within(await screen.findByRole("dialog", { name: "Parto declarado" }));
  expect(dialogo.getByText("Incluído no saldo anterior")).toBeTruthy();
- fireEvent.click(dialogo.getByRole("button", { name: "Registro" }));
+ expect(dialogo.getByRole("region", { name: "Dados do registro" })).toBeTruthy();
  expect(dialogo.getByText("Relato registrado na ficha")).toBeTruthy();
  fireEvent.click(dialogo.getByRole("button", { name: "Fechar registro" }));
  expect(screen.queryByRole("dialog", { name: "Parto declarado" })).toBeNull();
 });
 
-function abrirVinculos(dialogo: HTMLElement) {
- fireEvent.click(within(dialogo).getByRole("button", { name: "Vínculos" }));
+function consultarVinculos(dialogo: HTMLElement) {
+ expect(within(dialogo).getByRole("region", { name: "Eventos relacionados" })).toBeTruthy();
  return within(dialogo);
 }
 
@@ -489,9 +497,9 @@ it("atravessa exame, gestação confirmada e perda pelo vínculo mesmo fora do f
  fireEvent.click(linha);
  const exame = await screen.findByRole("dialog", { name: "Diagnóstico de gestação" });
  await waitFor(() => expect(document.activeElement).toBe(within(exame).getByRole("heading", { name: "Diagnóstico de gestação" })));
- fireEvent.click(abrirVinculos(exame).getByRole("button", { name: /Confirmada por este exame/ }));
+ fireEvent.click(consultarVinculos(exame).getByRole("button", { name: /Confirmada por este exame/ }));
  const gestacao = await screen.findByRole("dialog", { name: "Gestação confirmada" });
- const paraPerda = abrirVinculos(gestacao).getByRole("button", { name: /Encerramento da gestação.*Perda gestacional/ });
+ const paraPerda = consultarVinculos(gestacao).getByRole("button", { name: /Encerramento da gestação.*Perda gestacional/ });
  fireEvent.click(paraPerda);
  const perda = await screen.findByRole("dialog", { name: "Perda gestacional" });
  expect(new URLSearchParams(window.location.search).get("fatoId")).toBe("gestacao:encerramento:g");
@@ -499,7 +507,7 @@ it("atravessa exame, gestação confirmada e perda pelo vínculo mesmo fora do f
  expect(screen.getByRole("dialog", { name: "Perda gestacional" })).toBe(perda);
  fireEvent.click(within(perda).getByRole("button", { name: "Voltar" }));
  const gestacaoRestaurada = await screen.findByRole("dialog", { name: "Gestação confirmada" });
- expect(within(gestacaoRestaurada).getByRole("button", { name: "Vínculos" }).getAttribute("aria-expanded")).toBe("true");
+ expect(within(gestacaoRestaurada).getByRole("region", { name: "Eventos relacionados" })).toBeTruthy();
  await waitFor(() => expect(document.activeElement).toBe(within(gestacaoRestaurada).getByRole("button", { name: /Encerramento da gestação/ })));
  fireEvent.keyDown(gestacaoRestaurada, { key: "Escape", code: "Escape" });
  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -536,7 +544,7 @@ it("abre demanda resolvida fora da primeira página e encontra o exame pelo ID d
  render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar={false}/>);
  const retorno = await screen.findByRole("dialog");
  expect(within(retorno).getByRole("heading", { name: /Diagnóstico/ })).toBeTruthy();
- fireEvent.click(abrirVinculos(retorno).getByRole("button", { name: /Exame que resolveu o retorno/ }));
+ fireEvent.click(consultarVinculos(retorno).getByRole("button", { name: /Exame que resolveu o retorno/ }));
  const exame = await screen.findByRole("dialog", { name: "Diagnóstico de gestação" });
  expect(within(exame).getByText(/Resultado negativo/)).toBeTruthy();
  expect(new URLSearchParams(window.location.search).get("fatoId")).toBe("Avaliação:resultado");
@@ -559,7 +567,7 @@ it.each(["Escape", "Fechar", "Fechar registro"])("devolve o foco à linha inicia
  screen.getByRole("region", { name: "Registros do ciclo" }).focus();
  fireEvent.click(within(linha.closest("tr")!).getByTitle("08/09/2020"));
  const maternidade = await screen.findByRole("dialog", { name: "Maternidade informada" });
- const cria = abrirVinculos(maternidade).getByRole("button", { name: /Cria da declaração.*R-421/ });
+ const cria = consultarVinculos(maternidade).getByRole("button", { name: /Cria da declaração.*R-421/ });
  cria.focus();
  fireEvent.click(cria);
  const dialogo = await screen.findByRole("dialog", { name: /Cria.*R-421/ });
@@ -583,5 +591,47 @@ it("consulta vínculos na localização histórica da matriz e não oferece lan�
  const retorno = await screen.findByRole("dialog", { name: "Diagnóstico" }, { timeout: 5000 });
  expect(within(retorno).getByText("M-214 · Amora")).toBeTruthy();
  expect(within(retorno).queryByRole("button", { name: "Registrar avaliação" })).toBeNull();
- expect(abrirVinculos(retorno).getByRole("button", { name: /Tentativa de origem/ })).toBeTruthy();
+ expect(consultarVinculos(retorno).getByRole("button", { name: /Tentativa de origem/ })).toBeTruthy();
+});
+
+it.each([
+ ["agendado", "t11", true, [demandaPendente], true],
+ ["antigo", "t3", true, [demandaPendente], false],
+ ["sem permissão", "t11", false, [demandaPendente], false],
+ ["ambíguo", "t11", true, [demandaPendente, { ...demandaPendente, id: "outro" }], false],
+ ["origem inválida", "t11", true, [{ ...demandaPendente, pendencias: ["EXAME_ORIGEM_INVALIDO"] }], false],
+] as const)("abre diagnóstico pelo histórico somente com vínculo seguro (%s)", async (_, id, podeLancar, retornos, permitir) => {
+ detalhesReais.ativo = true;
+ const dados = painel();
+ dados.animais[0].situacao = "AGUARDANDO_DIAGNOSTICO";
+ dados.animais[0].ultimaTentativa = dados.tentativas.at(-1);
+ vi.mocked(obterReproducao).mockResolvedValue(dados);
+ vi.mocked(reqV4).mockImplementation(async url => url.startsWith("/reproducao/acompanhamento?")
+   ? paginaDemandas(retornos.map(r => ({ ...r, tentativaId: "t11" }))) : []);
+ window.history.replaceState(null,"","/?fatoId=Tentativa%3A" + id);
+ render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar={podeLancar}/>);
+ const detalhe = within(await screen.findByRole("dialog"));
+ const registrar = { name: "Registrar diagnóstico" };
+ if (!permitir) {
+   expect(detalhe.queryByRole("button", registrar)).toBeNull();
+   return;
+ }
+ fireEvent.click(await detalhe.findByRole("button", registrar));
+ expect(await screen.findByText("Formulário preservado")).toBeTruthy();
+ expect(screen.getByText(demandaPendente.id)).toBeTruthy();
+});
+
+it("não abre a previsão do parto pela data de um retorno avulso da gestante", async () => {
+ painelGestante("2027-08-24");
+ vi.mocked(reqV4).mockImplementation(async url => url.startsWith("/reproducao/acompanhamento?") ? {
+   ...paginaDemandas([]),
+   retornosAvulsos: [{ avaliacaoId: "dg", finalidade: "DIAGNOSTICO", previstaPara: "2026-12-11", dataReferencia: "2026-11-12" }],
+ } : []);
+ render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar={false}/>);
+ const fase = within(await screen.findByRole("region", { name: "Situação atual" }));
+ await fase.findByRole("button", { name: "Ver retornos" });
+ expect(fase.getByText("Retorno de diagnóstico")).toBeTruthy();
+ expect(fase.queryByRole("button", { name: "11/12/2026" })).toBeNull();
+ expect(fase.getByText("Em atraso")).toBeTruthy();
+ expect(fase.queryByText("Após a previsão")).toBeNull();
 });

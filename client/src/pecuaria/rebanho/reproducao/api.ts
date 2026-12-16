@@ -136,6 +136,9 @@ export type FatoReprodutivo = CamposParto & {
   motivo?: string | null;
   anotacaoOriginal?: string | null;
   sexoFetal?: string | null;
+  retornoEm?: string | null;
+  conduta?: string | null;
+  decisaoIatf?: "INDICAR" | "NAO_INDICAR" | null;
   origem?: string;
   origemMaterial?: string;
   origemManejo?: "AVULSA" | "PROTOCOLO" | "DESCONHECIDA";

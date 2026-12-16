@@ -108,8 +108,10 @@ function linkCrias(f: FatoHistorico) {
   });
 }
 
-export function LinkHistorico({ href, children }: { href: string; children: React.ReactNode }) {
-  return <a className="text-primary underline" href={href} onClick={e => {
+export function LinkHistorico({ href, children, className = "text-primary underline", ariaLabel }: {
+  href: string; children: React.ReactNode; className?: string; ariaLabel?: string;
+}) {
+  return <a className={className} href={href} aria-label={ariaLabel} onClick={e => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     e.preventDefault();
     navegarPara(href);

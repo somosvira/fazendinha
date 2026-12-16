@@ -1,4 +1,5 @@
 import { previaImpactosTeste } from "../sanidade/impactos.fixture";
+import { listarPartidasNutricionais } from "../nutricao/api";
 import { consultarBezerreiro } from "../bezerreiro/api";
 import { alterarControle } from "@/lib/controles.fixture";
 // @vitest-environment jsdom
@@ -953,5 +954,161 @@ describe("touros internos da tentativa individual", () => {
     await esperarOpcao("Touro do sítio");
     expect(screen.queryByText(/Não foi possível consultar os touros internos/)).toBeNull();
     expect(touro.textContent).toContain("Touro outro rebanho · externo");
+  });
+});
+
+describe("lançamentos no modal da matriz", () => {
+  it("mantém a aptidão avulsa como exame realizado ao trocar o tipo de exame", async () => {
+    const consultar = vi.mocked(reqV4);
+    const padrao = consultar.getMockImplementation()!;
+    consultar.mockImplementation(async (...args) => args[0].includes("/reproducao/tipos-exame") ? [
+      { id: "tipo", nome: "Exame reprodutivo", ativo: true, campos: [] },
+      { id: "outro", nome: "Outro exame", ativo: true, campos: [] },
+    ] : padrao(...args));
+    render(<FormReproducao modalMatriz acao="avaliacao" painel={painelSemGestacao} animalInicial="a"
+      dataInicial="2026-10-13" onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    await esperarOpcao("Outro exame · v1");
+    await alterarControle(screen.getByLabelText("Finalidade do exame"), { target: { value: "APTIDAO" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Apta" }));
+    await alterarControle(screen.getByLabelText("Tipo de exame"), { target: { value: "outro" } });
+    expect(screen.queryByLabelText("Motivo do não atendimento")).toBeNull();
+    expect(screen.getByRole("radio", { name: "Apta" })).toHaveProperty("checked", true);
+    await alterarControle(screen.getByLabelText("Responsável pelo exame"), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Conferir avaliação" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmar avaliação conferida" }));
+    await waitFor(() => expect(registrarAvaliacao).toHaveBeenCalledWith(expect.objectContaining({
+      realizadoSemDG: true, resultadoAptidao: "APTO", tipoExameId: "outro", responsavelUsuarioId: 3,
+    })));
+  });
+
+  it("envia data de reagendamento sem retorno de aptidão inválido no exame não realizado", async () => {
+    const registrar = vi.fn().mockResolvedValue(undefined);
+    render(<FormReproducao modalMatriz acao="avaliacao" painel={painelSemGestacao} animalInicial="a"
+      dataInicial="2026-10-13" finalidadeInicial="DIAGNOSTICO" onRegistrar={registrar}
+      onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    await esperarOpcao("Exame reprodutivo · v1");
+    await alterarControle(screen.getByLabelText("Atendimento"), { target: { value: "NAO_REALIZADO" } });
+    fireEvent.change(screen.getByLabelText("Motivo do não atendimento"), { target: { value: "Animal ausente" } });
+    fireEvent.change(screen.getByLabelText("Reagendar para"), { target: { value: "20/10/2026" } });
+    fireEvent.click(screen.getByRole("button", { name: "Revisar diagnóstico" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmar avaliação conferida" }));
+    await waitFor(() => expect(registrar).toHaveBeenCalledTimes(1));
+    expect(registrar).toHaveBeenCalledWith(expect.objectContaining({
+      resultado: "NAO_AVALIADO", motivo: "Animal ausente", retornoEm: "2026-10-20", retornoAptidaoEm: null,
+    }));
+  });
+
+  it("bloqueia a revisão por aptidão pendente e reconfere a nova data antes de liberar", async () => {
+    vi.mocked(reqV4).mockImplementation(async path => ({
+      propriedadeId: 1, propriedadeNome: "Sítio", cobertura: "INCOMPLETA", avaliacao: "SEM_ALERTAS",
+      revisaoSanitaria: "rev", alertas: [], ocorrencias: [], aplicacoes: [], carencias: null,
+      aptidao: path.includes("2026-10-13") ? "PENDENTE" : "APTA",
+    }));
+    render(<FormReproducao modalMatriz acao="tentativa" painel={painelSemGestacao} animalInicial="a"
+      dataInicial="2026-10-13" propriedadeId={1} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Inseminação" }));
+    await screen.findByText(/Aptidão pendente na data/);
+    const revisar = screen.getByRole("button", { name: "Revisar tentativa" });
+    expect(revisar).toHaveProperty("disabled", true);
+    fireEvent.change(screen.getByLabelText("Data da tentativa"), { target: { value: "14/10/2026" } });
+    await waitFor(() => expect(revisar).toHaveProperty("disabled", false));
+    expect(screen.queryByText(/Aptidão pendente na data/)).toBeNull();
+  });
+
+  it("identifica a partida por código na escolha e mostra a validade uma única vez na revisão", async () => {
+    const item = material("m", "Touro", [{ id: "p", nome: "Sêmen", unidade: "DOSE" }]);
+    item.produtos[0].rastrearPartidas = true;
+    vi.mocked(listarMaterialGenetico).mockResolvedValue([item]);
+    vi.mocked(listarPartidasNutricionais).mockResolvedValueOnce([{
+      id: "lote", codigo: "AP-08", nome: "Sêmen — validade 01/01/2027", saldo: "2",
+      validade: "2027-01-01", origemRastreio: "ENTRADA",
+    }]);
+    render(<FormReproducao modalMatriz acao="tentativa" painel={painelSemGestacao} animalInicial="a"
+      dataInicial="2026-10-13" propriedadeId={1} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Inseminação" }));
+    await alterarControle(screen.getByLabelText("Origem do material"), { target: { value: "ESTOQUE" } });
+    await escolherCatalogo("Produto do estoque", "Sêmen · saldo 3");
+    await escolherCatalogo("Lote de estoque", "AP-08 · saldo 2 · validade 01/01/2027");
+    fireEvent.click(screen.getByRole("button", { name: "Revisar tentativa" }));
+    const revisao = within(await screen.findByLabelText("Dados a registrar"));
+    expect(revisao.getByText("AP-08")).toBeTruthy();
+    expect(revisao.getAllByText(/01\/01\/2027/)).toHaveLength(1);
+  });
+
+  it.each([["INDICAR", "Indicar para nova IATF"], ["NAO_INDICAR", "Não indicar neste atendimento"]])(
+    "confere a decisão de nova IATF no negativo (%s)", async (decisao, rotulo) => {
+      render(<FormReproducao modalMatriz acao="avaliacao" painel={painelSemGestacao} animalInicial="a"
+        dataInicial="2026-10-13" finalidadeInicial="DIAGNOSTICO" onFechar={vi.fn()} onSalvo={vi.fn()} />);
+      await esperarOpcao("Exame reprodutivo · v1");
+      fireEvent.click(screen.getByRole("radio", { name: "Negativo" }));
+      await alterarControle(screen.getByLabelText("Indicação para nova IATF"), { target: { value: decisao } });
+      fireEvent.click(screen.getByRole("button", { name: "Revisar diagnóstico" }));
+      const revisao = await screen.findByRole("region", { name: "Conferência da avaliação" });
+      expect(within(revisao).getByText(rotulo)).toBeTruthy();
+    },
+  );
+
+  it("pré-seleciona só tentativa elegível e preserva o diagnóstico ao voltar da revisão", async () => {
+    const registrar = vi.fn().mockResolvedValue(undefined);
+    const tentativas: PainelReprodutivo["tentativas"] = [
+      { id: "anterior", animalId: "a", data: "2026-09-01", tipo: "TE", propriedadeId: 1 },
+      { id: "outra-fazenda", animalId: "a", data: "2026-10-11", tipo: "IA", propriedadeId: 2 },
+      { id: "futura", animalId: "a", data: "2026-10-14", tipo: "TE", propriedadeId: 1 },
+      { id: "mesmo-ciclo", animalId: "a", data: "2026-10-08", tipo: "IA", propriedadeId: 1 },
+      { id: "recente", animalId: "a", data: "2026-10-10", tipo: "IA", propriedadeId: 1 },
+    ];
+    const consultar = vi.mocked(reqV4);
+    const respostaPadrao = consultar.getMockImplementation()!;
+    consultar.mockImplementation(async (...args) => {
+      if (args[0].includes("/reproducao/acompanhamento?")) return { itens: [], total: 0, porPagina: 10 };
+      return respostaPadrao(...args);
+    });
+    render(<FormReproducao modalMatriz acao="avaliacao" painel={{
+      ...painelSemGestacao, tentativas, partos: [{ id: "parto", animalId: "a", data: "2026-10-01" }],
+    }} animalInicial="a" dataInicial="2026-10-13" finalidadeInicial="DIAGNOSTICO" onRegistrar={registrar}
+      onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    await esperarOpcao("Exame reprodutivo · v1");
+    const dialogo = screen.getByRole("dialog", { name: "Registrar diagnóstico" });
+    expect(within(dialogo).getByText("100 · Matriz")).toBeTruthy();
+    expect(within(dialogo).getByText("10/10/2026")).toBeTruthy();
+    expect(within(dialogo).queryByText("Tentativa relacionada")).toBeNull();
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Desvincular" }));
+    expect(within(dialogo).getByText("Sem vínculo com tentativa")).toBeTruthy();
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Vincular à mais recente" }));
+    expect(within(dialogo).getByText("10/10/2026")).toBeTruthy();
+    expect(within(dialogo).getAllByRole("radio").every(radio => !(radio as HTMLInputElement).checked)).toBe(true);
+    fireEvent.click(within(dialogo).getByRole("radio", { name: "Inconclusivo" }));
+    fireEvent.change(within(dialogo).getByLabelText("Observações"), { target: { value: "Retornar na próxima visita" } });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Revisar diagnóstico" }));
+    expect(await screen.findByRole("dialog", { name: "Conferir efeitos da avaliação" })).toBe(dialogo);
+    expect(within(screen.getByRole("region", { name: "Conferência da avaliação" })).getByText("Retornar na próxima visita")).toBeTruthy();
+    expect(registrar).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Voltar à avaliação" }));
+    expect((screen.getByRole("radio", { name: "Inconclusivo" }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText("Observações") as HTMLTextAreaElement).value).toBe("Retornar na próxima visita");
+    fireEvent.click(screen.getByRole("button", { name: "Revisar diagnóstico" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmar avaliação conferida" }));
+    await waitFor(() => expect(registrar).toHaveBeenCalledTimes(1));
+    expect(registrar).toHaveBeenCalledWith(expect.objectContaining({ tentativaId: "recente", resultado: "INCONCLUSIVO" }));
+  });
+
+  it("protege o rascunho no Cancelar, no botão de fechar e no Escape", async () => {
+    const fechar = vi.fn();
+    render(<FormReproducao modalMatriz acao="situacao" painel={painelSemGestacao} animalInicial="a"
+      dataInicial="2026-10-13" onFechar={fechar} onSalvo={vi.fn()} />);
+    await act(async () => {});
+    const evidencia = screen.getByLabelText("Evidência ou referência");
+    fireEvent.change(evidencia, { target: { value: "Conferido no caderno de campo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Descartar alterações?" });
+    expect(document.activeElement).toBe(within(dialogo).getByRole("button", { name: "Continuar editando" }));
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Continuar editando" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Continuar editando" }));
+    expect((evidencia as HTMLInputElement).value).toBe("Conferido no caderno de campo");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(fechar).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Descartar alterações" }));
+    expect(fechar).toHaveBeenCalledOnce();
   });
 });

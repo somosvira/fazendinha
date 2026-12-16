@@ -1,3 +1,5 @@
+import { declaracaoSemPartoValido } from "../rebanho/partos.calc.js";
+export { declaracaoSemPartoValido };
 import { completarGenitoresDoVinculoTx } from "../rebanho/animais.js";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../../../db.js";
@@ -25,10 +27,6 @@ const selecaoCria = {
   dataNascimento: true,
   nascimentoEstimado: true,
 } as const;
-
-export const declaracaoSemPartoValido = {
-  OR: [{ partoId: null }, { parto: { status: "ANULADO" as const } }],
-};
 
 /** A compra pode cadastrar várias crias. Trave mães e receptoras de todos os itens antes dos lotes e brincos. */
 export async function travarVinculosDoCadastroTx(tx: Prisma.TransactionClient, propriedadeId: number, cadastros: ReadonlyArray<{

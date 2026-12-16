@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { montarHistoriaCiclo } from "./ciclo-reprodutivo";
+import { intervaloDoParto, montarHistoriaCiclo } from "./ciclo-reprodutivo";
 import type { FatoHistorico } from "./fatos-historico";
 
 const hoje = "2026-10-10";
@@ -78,4 +78,16 @@ describe("ciclos do histórico reprodutivo", () => {
     const semProvaDeOrigem = montarHistoriaCiclo([gestacao, { ...exame, gestacaoCriada: undefined }], null, hoje);
     expect(idsNoCiclo(semProvaDeOrigem)).toContain(gestacao.id);
   });
+});
+
+it("só informa o intervalo entre dois partos comprovados sem lacunas", () => {
+  const primeiro = fato("Parto", "p1", "2025-09-01");
+  const atual = fato("Parto", "p2", "2026-09-01");
+  const intervalo = (outros: FatoHistorico[], parcial = false) => {
+    const partos = [primeiro, ...outros, atual];
+    return intervaloDoParto(partos, atual, montarHistoriaCiclo(partos, null, hoje, parcial).ciclos);
+  };
+  expect(intervalo([])).toBe(365);
+  expect(intervalo([], true)).toBeUndefined();
+  expect(intervalo([fato("Parto", "ab", "2026-01-01", { tipo: "ABORTO" })])).toBeUndefined();
 });

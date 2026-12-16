@@ -1,0 +1,187 @@
+.parto-etapas {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.parto-etapas li {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 0 0 10px;
+  border-bottom: 2px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.parto-etapas li span {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  background: var(--muted);
+}
+
+.parto-etapas li[aria-current] {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+.parto-etapas li[aria-current] span {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+.parto-faixa-crias {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  background: color-mix(in srgb, var(--primary) 7%, var(--card));
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 14px;
+}
+
+.parto-faixa-crias > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.parto-faixa-crias svg {
+  width: 18px;
+  height: 18px;
+  color: var(--primary);
+}
+
+.parto-faixa-crias time { white-space: nowrap; }
+.parto-faixa-crias li { overflow-wrap: anywhere; }
+
+.parto-crias-cabecalho,
+.parto-crias-opcoes {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.parto-crias-cabecalho { justify-content: space-between; }
+
+.parto-consulta-grupo {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+
+.parto-consulta-grupo h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.parto-consulta-resumo {
+  background: color-mix(in srgb, #f2bc79 14%, var(--card));
+  border-color: color-mix(in srgb, #f2bc79 50%, var(--border));
+}
+
+.parto-consulta-cuidados { background: color-mix(in srgb, var(--primary) 4%, var(--card)); }
+
+.parto-consulta-grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr));
+  gap: 8px 16px;
+  font-size: 14px;
+}
+
+.parto-consulta-grade dt { color: var(--muted-foreground); }
+.parto-consulta-grade dd { font-weight: 650; overflow-wrap: anywhere; }
+
+.parto-consulta-par {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.parto-consulta-par article { padding: 12px 14px; display: grid; gap: 6px; min-width: 0; align-content: start; }
+.parto-consulta-par article + article { border-inline-start: 1px solid var(--border); }
+.parto-consulta-par article strong { overflow-wrap: anywhere; }
+.parto-consulta-par article small { display: flex; gap: 6px; align-items: center; color: var(--primary); font-weight: 600; }
+.parto-consulta-par article svg { width: 18px; height: 18px; }
+.parto-consulta-par article .parto-consulta-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+@media (max-width: 560px) {
+  .parto-consulta-par { grid-template-columns: minmax(0, 1fr); }
+  .parto-consulta-par article + article { border-inline-start: 0; border-block-start: 1px solid var(--border); }
+}
+
+.parto-cuidado {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.parto-cuidado summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  min-height: var(--campo-altura);
+  padding: 10px 12px;
+}
+
+.parto-cuidado summary::-webkit-details-marker { display: none; }
+.parto-cuidado summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.parto-cuidado summary svg { width: 18px; height: 18px; color: var(--primary); flex-shrink: 0; }
+.parto-cuidado summary span { margin-inline-start: auto; text-align: end; color: var(--muted-foreground); font-size: 14px; }
+.parto-cuidado[open] summary svg:last-child { transform: rotate(180deg); }
+.parto-cuidado > div { display: grid; gap: 12px; padding: 12px; border-top: 1px solid var(--border); }
+
+.repro-registro-campos > .parto-em-etapas { grid-column: 1 / -1; }
+
+#painel-parto fieldset[data-cria] {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.parto-em-etapas label > textarea {
+  min-height: 64px;
+  resize: vertical;
+}
+
+.parto-contexto-tentativa {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  padding: 12px;
+  font-size: 14px;
+  line-height: 1.4;
+  background: color-mix(in srgb, var(--primary) 5%, var(--card));
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+}
+.parto-contexto-tentativa > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.parto-contexto-tentativa dt { font-size: 13px; }
+.parto-contexto-tentativa dd { font-weight: 600; overflow-wrap: anywhere; }
+@media (max-width: 360px) {
+  .parto-contexto-tentativa { gap: 8px; padding: 8px; }
+}
+
+@media (min-width: 365px) and (max-width: 620px) {
+  .repro-modal-registro[data-acao="parto"] .repro-dados-grade {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    overflow-wrap: anywhere;
+  }
+}

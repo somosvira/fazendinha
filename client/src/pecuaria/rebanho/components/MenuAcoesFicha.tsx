@@ -15,7 +15,9 @@ export function MenuAcoesFicha({ rotulo = "Mais ações", itens }: { rotulo?: st
   if (itens.length === 0) return null;
   return <DropdownMenu>
     <DropdownMenuTrigger asChild><button type="button" className="menu-acoes-ficha-gatilho">{rotulo}<ChevronDown size={16} aria-hidden="true" /></button></DropdownMenuTrigger>
-    <DropdownMenuContent align="end" className="menu-acoes-ficha-lista">
+    {/* A lista é renderizada no body. Use a mesma camada de SelectCampo, acima do modal da ficha. */}
+    <DropdownMenuContent align="end" collisionPadding={8}
+      className="menu-acoes-ficha-lista z-[1300] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto">
       {itens.map(({ id, rotulo: texto, icon: Icon, perigo, disabled, onSelect }) => <DropdownMenuItem key={id} disabled={disabled} onSelect={onSelect} className={perigo ? "text-destructive focus:text-destructive" : undefined}>{Icon && <Icon size={16} aria-hidden="true" />}{texto}</DropdownMenuItem>)}
     </DropdownMenuContent>
   </DropdownMenu>;

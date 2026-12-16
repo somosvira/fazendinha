@@ -189,3 +189,17 @@ export function montarHistoriaCiclo(fatos: FatoHistorico[], referencia: Referenc
   if (marcos.some(m => m.ciclos.includes(SEM_DATA))) ciclos.push({ id: SEM_DATA, nome: "Sem data comprovada", parcial: true });
   return { atual, ciclos, marcos };
 }
+
+/** Exibe o intervalo somente entre dois nascimentos consecutivos com datas comprovadas. */
+export function intervaloDoParto(partos: FatoHistorico[], atual: FatoHistorico, ciclos: CicloHistoria[]) {
+  if (!partoValido(atual) || foiAborto(atual)) return;
+  const fim = diaFato(atual.data);
+  const anteriores = ciclos.filter(c => c.fim === fim && c.inicio && !c.parcial);
+  if (anteriores.length !== 1) return;
+  const ciclo = anteriores[0];
+  const anterior = partos.find(p => p.id === ciclo.id && partoValido(p));
+  if (!anterior || foiAborto(anterior) || !ciclo.inicio || ciclo.inicio >= fim) return;
+  if (partos.some(p => p.declarado && valido(p) && (!dataComprovada(p) ||
+    (diaFato(p.data) >= ciclo.inicio! && diaFato(p.data) <= fim)))) return;
+  return (Date.parse(fim) - Date.parse(ciclo.inicio)) / 86_400_000;
+}

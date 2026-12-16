@@ -83,6 +83,9 @@ export function vinculosHistoria(fato: FatoHistorico, indice: Map<string, FatoHi
     case "Parto":
       if (fato.declarado) break;
       adicionar(confirmacao, "Gestação vinculada");
+      if (valida(fato) && (!tentativaId || !criadora?.tentativaId || tentativaId === criadora.tentativaId)) {
+        adicionar(criadora, "Diagnóstico que confirmou a gestação");
+      }
       if (valida(fato) && encerramento?.tipo === "PARTO" && diaFato(fato.data) === diaFato(encerramento.data)) {
         adicionar(encerramento, "Encerramento pelo parto");
       }
@@ -117,7 +120,11 @@ export function vinculosHistoria(fato: FatoHistorico, indice: Map<string, FatoHi
     }
   }
 
-  const participacaoId = fato.vinculoProtocolo?.participacaoId ?? fato.participacao?.id;
+  // Um parto pertence à tentativa confirmada, mesmo que já exista outro protocolo ativo.
+  const origem = tentativa && valida(tentativa) && !fato.declarado && valida(fato) ? tentativa : undefined;
+  const participacaoOrigem = origem?.vinculoProtocolo?.participacaoId ?? origem?.participacao?.id;
+  const participacaoId = fato.vinculoProtocolo?.participacaoId ?? fato.participacao?.id
+    ?? (["Parto", "Avaliação", "Gestação"].includes(fato.grupo) ? participacaoOrigem : undefined);
   const tarefaId = fato.vinculoProtocolo?.tarefaId ?? fato.etapa?.tarefaId;
   const marcosDoProtocolo = participacaoId
     ? registros.filter(f => f.grupo === "Protocolo" && f.participacao?.id === participacaoId) : [];
@@ -129,6 +136,8 @@ export function vinculosHistoria(fato: FatoHistorico, indice: Map<string, FatoHi
     const execucaoExata = id ? somenteUm(candidatas.filter(f => f.etapa?.vinculo?.tipo === tipo && f.etapa.vinculo.id === id)) : undefined;
     const tarefaComprovada = tarefaId && participacaoId ? somenteUm(candidatas.filter(f => !f.etapa?.vinculo)) : undefined;
     adicionar(execucaoExata ?? tarefaComprovada, "Executada na etapa");
+  }
+  if (["Tentativa", "Avaliação", "Parto", "Gestação"].includes(fato.grupo)) {
     adicionar(somenteUm(marcosDoProtocolo.filter(f => f.tipo === "PROTOCOLO_INICIADO" || f.tipo === "PROTOCOLO_PROGRAMADO")), "Protocolo de origem");
   }
   if (fato.grupo === "Protocolo") {

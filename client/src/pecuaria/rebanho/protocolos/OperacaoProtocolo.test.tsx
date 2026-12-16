@@ -84,7 +84,7 @@ it("abre o atendimento da etapa concluída na segunda página e restaura o desti
   const destino = "/pecuaria/reproducao/participacoes/p11?sitio=7";
   const concluida = { id: "ia", nome: "Inseminação", ordem: 11, contagens: { total: 1, atendidos: 1, pendentes: 0 } };
   const pendente = { id: "dg", nome: "Diagnóstico", ordem: 1, contagens: { total: 1, atendidos: 0, pendentes: 1 } };
-  api.cabecalho.mockResolvedValue({ id: "p11", modo: "INDIVIDUAL", tipo: "REPRODUTIVO", nome: "Individual",
+  api.cabecalho.mockResolvedValue({ id: "p11", modo: "INDIVIDUAL", tipo: "REPRODUTIVO", nome: "Individual", diagnosticoIndividualEm: "2026-11-25",
     animal: { id: "a11", brinco: "11" }, protocolo: { id: "p", nome: "IATF", versao: 2 }, inicioReferencia: "2026-10-19", precisaoTemporal: "DIA", contagens });
   api.etapas.mockImplementation((_contexto, pagina) => Promise.resolve({
     itens: [{ ...(pagina === 1 ? pendente : concluida), diaRelativo: pagina, unidadeIntervalo: "DIAS", previstaPara: "2026-10-19", precisaoTemporal: "DIA" }],
@@ -100,6 +100,7 @@ it("abre o atendimento da etapa concluída na segunda página e restaura o desti
   window.history.replaceState(null, "", destino);
   render(<OperacaoProtocolo participacaoId="p11" propriedadeId={7} podeLancar={false} />);
   await screen.findByRole("link", { name: "Diagnóstico" });
+  expect(screen.getByText("DG individual · 25/11/2026")).toBeTruthy();
 
   act(() => navegarPara(`${destino}&etapaId=ia&tarefaId=t11&protocoloSituacao=PENDENTES`));
   const detalhe = await screen.findByRole("dialog", { name: /Atendimento.*Inseminação/ });
