@@ -41,6 +41,12 @@ function fonte(quantidade = 2) {
 const consulta = consultaPlannerSchema.parse({ propriedadeId: 1, data: "2026-10-14" });
 beforeEach(() => { vi.clearAllMocks(); mocks.contextos.clear(); });
 describe("planner completo, prévia e inclusão", () => {
+  it.each([true, false])("omite reconfirmação guiada sem demanda após reversão, previsão pendente %s", async previsaoPendente => {
+    const { tx, tarefas } = fonte(1);
+    Object.assign(tarefas[0].etapa, { configuracao: { referenciaPrazoReconfirmacao: true } });
+    tarefas[0].previsaoPendente = previsaoPendente;
+    expect((await consultarPlannerTx(tx, consulta)).totalGrupos).toBe(0);
+  });
   it("consulta grupo acima de 500 e pagina acima de 1000 conservando total/fingerprint completos", async () => {
     const { tx, leitor } = fonte(1201);
     const planner = await consultarPlannerTx(tx, consulta);

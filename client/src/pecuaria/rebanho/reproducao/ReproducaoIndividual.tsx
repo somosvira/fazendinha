@@ -22,6 +22,7 @@ import { ErrorBox } from "../../../financeiro/financeiro-ui";
 import { getHojeISO, formatBRDateISO } from "../../../lib/hoje";
 import { CustosDiretos } from "../custos/CustosDiretos";
 import { obterReproducao, type PainelReprodutivo } from "./api";
+import { ResultadoReversao, type ComprovanteReversao } from "./ReversaoGestacao";
 import { AcoesReprodutivas } from "./AcoesReprodutivas";
 import { DetalheFato } from "./DetalheFato";
 import { DemandasAcompanhamento, DetalheAcompanhamento, type DemandaAcompanhamento } from "./DemandasAcompanhamento";
@@ -347,6 +348,7 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
   const consulta = abasSecundarias.find(a => a.id === abaSecundaria);
   const [painelAptidao, verPainel] = useState<"aptidao" | "restricoes" | "retornos">("aptidao");
   const abrirExame = useRef<(() => void) | null>(null);
+  const [comprovante, setComprovante] = useState<ComprovanteReversao | null>(null);
   const abrirPerda = useRef<(() => void) | null>(null);
   const abrirConsulta = (id: typeof abaSecundaria, painel: typeof painelAptidao = "aptidao") => {
     verPainel(painel);
@@ -515,6 +517,8 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
           {animal && propriedadeId != null && <DemandasAcompanhamento naFicha retornos={retornosAvulsos} abrirExame={abrirExameRetorno} resumo={resumoDemandas} proxima={proximaDemanda} animalId={animalId} propriedadeId={propriedadeId} painel={painel} podeLancar={podeLancar} atualizacao={recarregarToken} onMudou={atualizar} onAbrirDetalhe={abrirDemanda} onAvaliar={d => { setDemanda(d); setAcao("avaliacao"); }}/>}
         </div>}
       </ModalRegistroReprodutivo>}
+      {comprovante?.resultado.animalId === animalId && <ResultadoReversao comprovante={comprovante}
+        animal={identificacaoAnimal ?? animal?.brinco} fechar={() => setComprovante(null)}/>}
       {consulta?.id === "gestacao" && <ModalRegistroReprodutivo acao="gestacao" titulo={consulta.label}
         animal={identificacaoAnimal ?? animal?.brinco} onFechar={() => abrirConsulta(null)}
         rodape={<RodapeReprodutivo fechar={<Button variant="outline" aria-label="Fechar consulta" onClick={() => abrirConsulta(null)}>Fechar</Button>}>
@@ -524,6 +528,7 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
         {temGestacao
           ? <AcoesReprodutivas modo="gestacao" painel={painel} animalId={animalId} propriedadeId={propriedadeId ?? undefined}
               podeLancar={podeLancar} onMudou={atualizar} consultaGestacao={{hoje, abrirPerda,
+                aoReverter: resultado => { abrirConsulta(null); setComprovante(resultado); void atualizar(); },
                 abrirDetalhes: previsao && sitioPartos ? () => setConsultandoPrevisao(true) : undefined}}/>
           : <>
               <p>Sem gestação em andamento ou perda registrada neste histórico.</p>
@@ -596,7 +601,7 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
               <Button variant="outline" onClick={()=>iniciar("parto")}>{gestacao || aguardando ? "Registrar parto" : "Registrar parto avulso"}</Button>
               <Button variant="outline" onClick={()=>{menuFicha.fechar();setDeclarando(true);}}>Informar parto anterior</Button>
             </>}
-            <Button variant="outline" onClick={()=>iniciar("situacao")}>Registrar situação inicial</Button>
+            {animal?.situacao === "DESCONHECIDA" && <Button variant="outline" onClick={()=>iniciar("situacao")}>Registrar situação inicial</Button>}
           </>}
         </div>
       </div>

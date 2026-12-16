@@ -1,8 +1,9 @@
-import type { FatoReprodutivo, Gestacao, Restricao } from "./api";
+import type { FatoReprodutivo, Gestacao, Restricao, ReversaoHistorica } from "./api";
 import type { DemandaAcompanhamento } from "./acompanhamento-api";
 
 export type FatoHistorico = FatoReprodutivo & {
   grupo: string;
+  reversao?: ReversaoHistorica;
   chaveHistorico?: string;
   registro?: string;
   declarado?: boolean;

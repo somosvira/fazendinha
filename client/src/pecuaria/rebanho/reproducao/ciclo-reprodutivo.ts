@@ -28,7 +28,18 @@ const partoValido = (f: FatoHistorico) => f.grupo === "Parto" && valido(f) && !f
 const foiAborto = (f: FatoHistorico) => f.desfecho === "ABORTO" || f.tipo === "ABORTO";
 export const chaveFato = (f: FatoHistorico) => f.chaveHistorico ?? `${f.grupo}:${f.id}`;
 
+function marcoReversao(g: NonNullable<PainelReprodutivo["gestacoes"]>[number], reversao: FatoHistorico["reversao"]): FatoHistorico[] {
+  if (!reversao || !g.animalId || g.status !== "ANULADO") return [];
+  return [{
+    id: g.id, animalId: g.animalId, propriedadeId: g.propriedadeId, grupo: "Gestação", tipo: "REVERSAO",
+    chaveHistorico: `gestacao:reversao:${g.id}`, confirmadaEm: g.confirmadaEm, data: reversao.data,
+    criadoEm: reversao.criadoEm, criadoPorId: reversao.criadoPorId, motivo: reversao.motivo,
+    observacao: reversao.justificativa, reversao,
+  }];
+}
+
 export function fatosDoAnimal(painel: PainelReprodutivo, animalId: string): FatoHistorico[] {
+  const reversoes = new Map(painel.reversoes?.map(r => [r.gestacaoId, r]));
   return [
     ...painel.tentativas.map(f => ({ ...f, grupo: "Tentativa" })),
     ...painel.avaliacoes.map(f => ({ ...f, grupo: "Avaliação" })),
@@ -36,6 +47,7 @@ export function fatosDoAnimal(painel: PainelReprodutivo, animalId: string): Fato
     ...(painel.situacoesIniciais ?? []).map(f => ({ ...f, tipo: f.situacao, grupo: "Situação inicial" })),
     ...painel.restricoes.map(f => ({ ...f, data: f.data ?? "", grupo: "Restrição" })),
     ...(painel.gestacoes ?? []).flatMap(g => g.animalId ? [
+      ...marcoReversao(g, reversoes.get(g.id)),
       ...(g.confirmadaEm ? [{ ...g, animalId: g.animalId, data: g.confirmadaEm, tipo: "GESTANTE", grupo: "Gestação", chaveHistorico: `gestacao:confirmacao:${g.id}` }] : []),
       ...(g.encerradaEm ? [{ ...g, animalId: g.animalId, data: g.encerradaEm, tipo: g.tipoEncerramento ?? "ENCERRADA", motivo: g.motivoEncerramento, grupo: "Gestação", chaveHistorico: `gestacao:encerramento:${g.id}` }] : []),
     ] : []),
@@ -59,7 +71,7 @@ export function tituloMarco(f: FatoHistorico) {
     case "Avaliação": return nomeAvaliacao(f);
     case "Acompanhamento": return f.registro ?? "Acompanhamento agendado";
     case "Protocolo": return rotulosProtocolo[f.tipo ?? ""] ?? "Protocolo reprodutivo";
-    case "Gestação": return f.tipo === "GESTANTE" ? "Gestação confirmada"
+    case "Gestação": return f.reversao ? "Gestação revertida" : f.tipo === "GESTANTE" ? "Gestação confirmada"
       : f.tipo === "PARTO" ? "Gestação encerrada pelo parto" : rotulosReprodutivos[f.tipo ?? ""] ?? "Gestação encerrada";
     case "Restrição": return "Restrição reprodutiva";
     case "Situação inicial": return "Situação inicial registrada";
@@ -158,7 +170,11 @@ export function montarHistoriaCiclo(fatos: FatoHistorico[], referencia: Referenc
   }
   const indicesPartos = new Map(partos.map((parto, indice) => [parto.id, indice]));
   const partosPorGestacao = new Map(partos.flatMap(p => p.gestacaoId ? [[p.gestacaoId, p]] : []));
+  const revertidas = new Set(registros.filter(f => f.reversao).map(f => f.id));
   const marcos = registros.flatMap<MarcoHistoria>(original => {
+    // O diagnóstico anulado e a correção são os dois marcos. A chave antiga segue consultável.
+    if (original.grupo === "Gestação" && original.tipo === "GESTANTE" &&
+      original.status === "ANULADO" && revertidas.has(original.id)) return [];
     if (etapasReunidas.has(original)) return [];
     const execucao = execucoesReunidas.get(original);
     const f = execucao ? { ...original, etapa: execucao.etapa, participacao: execucao.participacao,

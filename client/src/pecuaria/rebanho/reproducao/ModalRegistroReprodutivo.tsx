@@ -1,4 +1,4 @@
-import { Baby, CalendarPlus, ClipboardList, HeartPulse, ScanHeart, ShieldAlert, Syringe, Target, X } from "lucide-react";
+import { CircleCheck, ListChecks, Undo2, Baby, CalendarPlus, ClipboardList, HeartPulse, ScanHeart, ShieldAlert, Syringe, Target, X } from "lucide-react";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -15,7 +15,10 @@ const icones = {
   protocolo: CalendarPlus,
   aptidao: Target,
   gestacao: HeartPulse,
-} satisfies Record<AcaoReprodutiva | "protocolo" | "aptidao" | "gestacao", typeof Syringe>;
+  reversao: Undo2,
+  revisarReversao: ListChecks,
+  gestacaoRevertida: CircleCheck,
+} satisfies Record<AcaoReprodutiva | "protocolo" | "aptidao" | "gestacao" | "reversao" | "revisarReversao" | "gestacaoRevertida", typeof Syringe>;
 
 export function ModalRegistroReprodutivo({
   acao, titulo, animal, contexto, onFechar, bloqueado = false, rodape, children,
@@ -34,7 +37,7 @@ export function ModalRegistroReprodutivo({
   etapa?: string;
 }) {
   const Icone = icones[acao];
-  const consulta = acao === "aptidao" || acao === "gestacao";
+  const consulta = acao === "aptidao" || acao === "gestacao" || acao === "reversao" || acao === "revisarReversao" || acao === "gestacaoRevertida";
   const tituloRef = useRef<HTMLHeadingElement>(null);
   const corpo = useRef<HTMLDivElement>(null);
   const etapaAnterior = useRef(etapa);

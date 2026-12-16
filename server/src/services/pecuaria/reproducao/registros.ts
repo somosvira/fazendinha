@@ -55,7 +55,7 @@ import { hashDados, operacaoIdempotenteTx } from "./operacoes.js";
 import { totalAtribuidoServicoTx } from "./atribuicoes-servico.js";
 import { contadoresCiclo, situacaoReprodutiva, intervalosSobrepostos, resumirAcompanhamentoReprodutivo } from "./regras.calc.js";
 import type { AvaliacaoInput, PartoInput, TentativaInput } from "./schemas.js";
-import type { z } from "zod";
+import { z } from "zod";
 import {
   restricaoSchema,
   situacaoInicialSchema,
@@ -155,7 +155,7 @@ async function conferirDisponibilidadeComRevisaoTx(
       }),
       tx.situacaoInicialReprodutiva.findFirst({
         where: { animalId, status: "VALIDO", data: { lte: data } },
-        orderBy: { data: "desc" },
+        orderBy: [{ data: "desc" }, { criadoEm: "desc" }, { id: "desc" }],
       }),
       tx.gestacaoAnimal.findFirst({
         where: { animalId, status: "VALIDO", confirmadaEm: { lte: data } },
@@ -180,16 +180,18 @@ async function conferirDisponibilidadeComRevisaoTx(
   return { animal, revisaoSanitaria };
 }
 /** Projeção clínica acompanha o animal; o chamador autoriza sua localização na data consultada. */
-export async function obterEstadosReprodutivosTx(tx: Prisma.TransactionClient, animalIds: string[], data: Date) {
+export async function obterEstadosReprodutivosTx(tx: Prisma.TransactionClient, animalIds: string[], data: Date, ignorarGestacaoId?: string) {
   const base = { animalId: { in: animalIds }, status: "VALIDO" as const, data: { lte: data } };
   const [animais, tentativas, avaliacoes, partos, restricoes, gestacoes, iniciais] = await Promise.all([
     tx.animal.findMany({ where: { id: { in: animalIds } }, select: { id: true, partosAntesDaEntrada: true } }),
     tx.tentativaReprodutiva.findMany({ where: base, orderBy: [{ data: "desc" }, { criadoEm: "desc" }], select: { id: true, animalId: true, data: true, tipo: true, status: true, ordem: true, ciclo: true, touroId: true, touroExternoId: true, geneticaSnapshot: true } }),
-    tx.avaliacaoReprodutiva.findMany({ where: base, orderBy: [{ data: "desc" }, { criadoEm: "desc" }], select: { animalId: true, data: true, resultado: true, sexoFetal: true, gestacaoId: true } }),
+    tx.avaliacaoReprodutiva.findMany({ where: ignorarGestacaoId
+      ? { ...base, OR: [{ gestacaoId: null }, { gestacaoId: { not: ignorarGestacaoId } }] }
+      : base, orderBy: [{ data: "desc" }, { criadoEm: "desc" }], select: { id: true, animalId: true, data: true, resultado: true, sexoFetal: true, gestacaoId: true } }),
     tx.partoAnimal.findMany({ where: base, orderBy: { data: "desc" }, select: { id: true, animalId: true, data: true, tipo: true, status: true, incluidoSaldoAnterior: true, retencaoPlacenta: true } }),
     tx.restricaoReprodutiva.findMany({ where: { ...base, OR: [{ ate: null }, { ate: { gt: data } }] }, select: { id: true, animalId: true, tipo: true, data: true, ate: true, motivo: true, acoes: true, status: true } }),
-    tx.gestacaoAnimal.findMany({ where: { animalId: { in: animalIds }, status: "VALIDO", confirmadaEm: { lte: data } }, orderBy: { confirmadaEm: "desc" }, select: { id: true, animalId: true, confirmadaEm: true, encerradaEm: true, tipoEncerramento:true, tentativaId: true, previsaoParto: true, HistoricoPrevisaoParto: historicoTemporal, sexoFetal: true, status: true } }),
-    tx.situacaoInicialReprodutiva.findMany({ where: base, orderBy: { data: "desc" }, select: { animalId: true, data: true, situacao: true, status: true } }),
+    tx.gestacaoAnimal.findMany({ where: { ...(ignorarGestacaoId ? { id: { not: ignorarGestacaoId } } : {}), animalId: { in: animalIds }, status: "VALIDO", confirmadaEm: { lte: data } }, orderBy: { confirmadaEm: "desc" }, select: { id: true, animalId: true, confirmadaEm: true, encerradaEm: true, tipoEncerramento:true, tentativaId: true, previsaoParto: true, HistoricoPrevisaoParto: historicoTemporal, sexoFetal: true, status: true } }),
+    tx.situacaoInicialReprodutiva.findMany({ where: base, orderBy: [{ data: "desc" }, { criadoEm: "desc" }, { id: "desc" }], select: { animalId: true, data: true, situacao: true, status: true } }),
   ]);
   return new Map(animais.map((a) => {
     const registroGestacao = gestacoes.find((g) => g.animalId === a.id);
@@ -211,8 +213,8 @@ export async function obterEstadosReprodutivosTx(tx: Prisma.TransactionClient, a
     }] as const;
   }));
 }
-export async function obterEstadoReprodutivoTx(tx: Prisma.TransactionClient, animalId: string, data: Date) {
-  const estado = (await obterEstadosReprodutivosTx(tx, [animalId], data)).get(animalId);
+export async function obterEstadoReprodutivoTx(tx: Prisma.TransactionClient, animalId: string, data: Date, ignorarGestacaoId?: string) {
+  const estado = (await obterEstadosReprodutivosTx(tx, [animalId], data, ignorarGestacaoId)).get(animalId);
   if (!estado) throw new RebanhoError("NAO_ENCONTRADO", "Animal não encontrado");
   return estado;
 }
@@ -498,6 +500,7 @@ export async function prepararAvaliacaoTx(
   if (input.resultado !== "NAO_AVALIADO" && ["RECONFIRMACAO", "SEXAGEM"].includes(input.finalidade ?? "") && !input.gestacaoId)
     erro("Vincule a gestação conhecida para esta finalidade", "gestacaoId");
   await conferirMatrizTx(tx, input.animalId, input.propriedadeId, data);
+  if (input.situacaoInicial) await exigirSituacaoDesconhecidaTx(tx, input.animalId);
   const tentativa = input.tentativaId
     ? await tx.tentativaReprodutiva.findFirst({
         where: {
@@ -1136,6 +1139,13 @@ export const criarParto = (input: PartoInput, usuarioId: number | null) =>
       erro("Confirme uma tentativa ou escolha registrar o parto sem tentativa.", "tentativaConfirmadaId");
     return criarPartoTx(tx, dados, autor);
   }, lerPartoTx);
+// Sempre depois de travar a matriz. Uma data retroativa não muda o estado atual.
+async function exigirSituacaoDesconhecidaTx(tx: Prisma.TransactionClient, animalId: string) {
+  const atual = await obterEstadoReprodutivoTx(tx, animalId, hojeFazendaDate());
+  if (atual.situacao !== "DESCONHECIDA")
+    erro("Só é possível registrar a situação inicial de uma matriz com situação reprodutiva desconhecida.", "animalId");
+}
+
 export async function criarSituacaoInicial(
   input: z.infer<typeof situacaoInicialSchema>,
   usuarioId: number | null,
@@ -1145,6 +1155,7 @@ export async function criarSituacaoInicial(
     usuarioId,
     "SITUACAO_INICIAL",
     async (tx) => {
+      await travarAnimais(tx, [input.animalId]);
       const animal = await conferirMatrizTx(
         tx,
         input.animalId,
@@ -1161,6 +1172,7 @@ export async function criarSituacaoInicial(
           iniciais: [...iniciais, { id: "NOVA_DECLARACAO", data: referencia, criadoEm: new Date(), status: "VALIDO", classeReprodutiva: input.classeReprodutiva }] });
         if (classe.conflito) erro("Nuliparidade incompatível com o histórico comprovado; reconcilie as evidências", "classeReprodutiva");
       }
+      await exigirSituacaoDesconhecidaTx(tx, input.animalId);
       const { chave: _chave, data, aptaDesde, ...resto } = input;
       const fato = await tx.situacaoInicialReprodutiva.create({
         data: {
@@ -1467,6 +1479,34 @@ export async function criarExposicao(
     );
   });
 }
+// Somente o recorte necessário à ficha. O snapshot integral da auditoria é interno.
+const resumoReversao = z.object({
+  avaliacaoId: z.string().uuid(),
+  novaAvaliacaoId: z.string().uuid().nullable(),
+  situacaoDepois: z.string(),
+  motivo: z.string(),
+  justificativa: z.string(),
+});
+
+async function reversoesDaFicha(animalId: string, propriedadeId: number | null, gestacoes: string[]) {
+  if (!gestacoes.length) return [];
+  const registros = await prisma.auditoriaPecuaria.findMany({
+    where: {
+      animalId, ...(propriedadeId == null ? {} : { propriedadeId }),
+      entidade: "GestacaoAnimal", entidadeId: { in: gestacoes }, acao: "REVERSAO_GESTACAO",
+    },
+    select: { entidadeId: true, em: true, usuarioId: true, depois: true },
+  });
+  const diaLocal = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" });
+  return registros.flatMap(r => {
+    const resumo = resumoReversao.safeParse(r.depois);
+    return resumo.success ? [{
+      ...resumo.data, gestacaoId: r.entidadeId, data: diaLocal.format(r.em),
+      criadoEm: r.em, criadoPorId: r.usuarioId,
+    }] : [];
+  });
+}
+
 export async function painelReproducao(
   propriedadeId: number | null,
   animalId?: string,
@@ -1532,7 +1572,7 @@ export async function painelReproducao(
     }),
     prisma.situacaoInicialReprodutiva.findMany({
       where: fatos,
-      orderBy: { data: "desc" },
+      orderBy: [{ data: "desc" }, { criadoEm: "desc" }, { id: "desc" }],
     }),
     prisma.lactacaoAnimal.findMany({
       where: fatos,
@@ -1684,6 +1724,8 @@ export async function painelReproducao(
       };
     }),
     restricoes,
+    reversoes: animalId ? await reversoesDaFicha(animalId, propriedadeId,
+      gestacoes.filter(g => g.status === "ANULADO").map(g => g.id)) : [],
     gestacoes: gestacoes.map((g) => ({
       ...g,
       animal: identidadeGestacaoPorAnimal.get(g.animalId),

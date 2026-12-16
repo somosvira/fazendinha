@@ -1,3 +1,4 @@
+import { ReversaoGestacao, type ComprovanteReversao } from "./ReversaoGestacao";
 import { DatePicker } from "../../../components/DatePicker";
 import { FormEncerrarLactacao } from "./FormEncerrarLactacao";
 import { FormPesoSecagem } from "./FormPesoSecagem";
@@ -87,6 +88,7 @@ export function AcoesReprodutivas({
   propriedadeId?: number;
   consultaGestacao?: {
     hoje: string;
+    aoReverter?: (resultado: ComprovanteReversao) => void;
     abrirDetalhes?: () => void;
     abrirPerda: MutableRefObject<(() => void) | null>;
   };
@@ -170,6 +172,9 @@ export function AcoesReprodutivas({
     const prazo = prazoParto(previsaoParto, consultaGestacao?.hoje ?? hoje());
     const vinculada = Boolean(tentativaId || temTentativaVinculada);
     const detalhes = consultaGestacao?.abrirDetalhes;
+    const sitio = propriedadeContexto ?? animal?.propriedadeId ?? gestacaoAtual.propriedadeId;
+    const tentativaRotulo = tentativa ? `${rotulosReprodutivos[tentativa.tipo ?? ""] ?? tentativa.tipo ?? "Tentativa"} · ${formatBRDateISO(tentativa.data)}`
+      : vinculada ? "Vínculo fora deste histórico" : "Não informada";
     return <GradeReprodutiva titulo="Dados da gestação" icone={ClipboardList}
       acoes={(detalhes || podeLancar) && <>
         {detalhes && <BotaoGrade type="button" variant="outline" onClick={detalhes}>
@@ -181,14 +186,18 @@ export function AcoesReprodutivas({
         {podeLancar && <BotaoGrade type="button" variant="outline" onClick={e => abrirGestacao("vinculo", e.currentTarget)}>
           <Link2 aria-hidden/>{vinculada ? "Corrigir vínculo" : "Vincular tentativa"}
         </BotaoGrade>}
+        {podeLancar && sitio && animal && consultaGestacao?.aoReverter &&
+          <ReversaoGestacao key={gestacaoAtual.id + ":" + sitio} gestacao={gestacaoAtual} propriedadeId={sitio}
+            animal={[animal.brinco, animal.nome].filter(Boolean).join(" · ")} tentativa={tentativaRotulo}
+            avaliacoes={painel.avaliacoes.filter(a => a.animalId === animalId)}
+            hoje={consultaGestacao.hoje} aoReverter={consultaGestacao.aoReverter}/>}
       </>}>
       <DadoReprodutivo rotulo="Previsão de parto" destaque>{previsaoParto ? formatBRDateISO(previsaoParto) : "Pendente"}</DadoReprodutivo>
       <DadoReprodutivo rotulo={prazo.rotulo} destaque>{prazo.valor}</DadoReprodutivo>
       <DadoReprodutivo rotulo="Confirmação">{confirmadaEm ? formatBRDateISO(confirmadaEm) : "Não informada"}</DadoReprodutivo>
       <DadoReprodutivo rotulo="Última avaliação">{avaliacao ? formatBRDateISO(avaliacao.data) : "Não informada"}</DadoReprodutivo>
       <DadoReprodutivo rotulo="Tentativa vinculada" inteiro>
-        {tentativa ? `${rotulosReprodutivos[tentativa.tipo ?? ""] ?? tentativa.tipo ?? "Tentativa"} · ${formatBRDateISO(tentativa.data)}`
-          : vinculada ? "Vínculo fora deste histórico" : "Não informada"}
+        {tentativaRotulo}
       </DadoReprodutivo>
     </GradeReprodutiva>;
   }

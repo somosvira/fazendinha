@@ -96,6 +96,11 @@ export function DetalheFato({
       infoPorGrupo.push(["Etapa", fato.etapa?.nome], ["Ocorrência", fato.resultado !== fato.etapa?.nome ? fato.resultado : undefined]);
       break;
     case "Gestação":
+      if (fato.reversao) {
+        infoPorGrupo.push(["Confirmação anulada", formatarDia(fato.confirmadaEm)],
+          ["Situação após a reversão", traduzir(fato.reversao.situacaoDepois)]);
+        break;
+      }
       infoPorGrupo.push(["Confirmação", fato.confirmadaEm && formatBRDateISO(fato.confirmadaEm)],
         ["Encerramento", fato.encerradaEm && formatBRDateISO(fato.encerradaEm)], ["Resultado", traduzir(procedimento)],
         ["Previsão de parto", fato.previsaoParto && formatBRDateISO(fato.previsaoParto)],
@@ -360,7 +365,7 @@ export function DetalheFato({
     ["Situação do registro", status],
     ["Motivo", fato.motivo],
     ["Anotação original", fato.anotacaoOriginal],
-    ["Observações", fato.observacao],
+    [fato.reversao ? "Justificativa" : "Observações", fato.observacao],
   ];
   const valoresAtribuidos = podeVerValores && [fato.valorProdutoAtribuido, fato.valorServicoAtribuido].filter(valor => valor != null);
   const custoAtribuido = valoresAtribuidos && valoresAtribuidos.length ? brl(valoresAtribuidos.reduce((total, valor) => total + Number(valor), 0)) : undefined;
@@ -375,7 +380,7 @@ export function DetalheFato({
 
   return <>
     <ModalHistoriaCiclo titulo={nome} dataCabecalho={data} sintese={sintese}
-      ocultarSintese={tentativa && fato.status !== "ANULADO"}
+      ocultarSintese={!!fato.reversao || (tentativa && fato.status !== "ANULADO")}
       assunto={fato.grupo === "Situação inicial" ? "Situação" : fato.grupo} fechar={onFechar}
       registro={<CamposConsulta className="detalhe-fato-dados" campos={campos}/>}
       aposRegistro={atalhoCusto}

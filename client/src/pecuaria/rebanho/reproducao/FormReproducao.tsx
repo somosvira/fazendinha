@@ -588,6 +588,15 @@ export function FormReproducao({
       setDadosOrigem(atual => ({ ...origemTentativaVazia, justificativaSemOrigem: atual.justificativaSemOrigem }));
     }
   }, [aguardandoSitio, sitioOperacao]);
+  const selecionaveis = acaoOriginal === "situacao"
+    ? painel.animais.filter(a => a.situacao === "DESCONHECIDA")
+    : painel.animais;
+  if (acaoOriginal === "situacao" && (!selecionaveis.length || (animalId && animal?.situacao !== "DESCONHECIDA"))) {
+    return <PainelCadastro aberto camada={usarModalMatriz ? "sobreDetalhe" : "padrao"} titulo="Registro indisponível"
+      onFechar={onFechar} rodape={<Button onClick={onFechar}>Voltar</Button>}>
+      <p role="alert">Só é possível registrar a situação inicial de uma matriz com situação reprodutiva desconhecida.</p>
+    </PainelCadastro>;
+  }
   function mudarOrigem(valor: TentativaInput["origem"]) {
     setOrigem(valor);
     setDadosOrigem(origemTentativaVazia);
@@ -788,6 +797,7 @@ export function FormReproducao({
         const input:AvaliacaoInput={
           ...base,
           ...contextuais,
+          ...(gestanteInicial ? { situacaoInicial: true as const } : {}),
           ...(usarModalMatriz ? { vinculosConclusao: vinculosElegiveisAvaliacao(filtrosConclusao) } : {}),
           ...(demandaInicial && (!usarModalMatriz || demandaInicial.tentativaId == null ||
             tentativaId === demandaInicial.tentativaId) ? { demandaAcompanhamentoId: demandaInicial.id } : {}),
@@ -1251,7 +1261,7 @@ export function FormReproducao({
           tipo === "TE" && acao === "tentativa" ? "Receptora" : "Animal",
           animalId,
           setAnimalId,
-          painel.animais.map((a) => [
+          selecionaveis.map((a) => [
             a.animalId,
             `${a.brinco} ${a.nome ?? ""}`,
           ]),

@@ -52,6 +52,9 @@ import * as registros from "../../services/pecuaria/reproducao/registros.js";
 import { ConflitoSanitario } from "../../services/pecuaria/reproducao/alertas-sanitarios.js";
 import { consultarSituacaoSanitariaTentativa } from "../../services/pecuaria/reproducao/situacao-sanitaria.js";
 import { listarReprodutoresInternos } from "../../services/pecuaria/reproducao/reprodutores-internos.js";
+import {
+  previaReversao, reverterGestacao, schemaPreviaReversao, schemaReversao,
+} from "../../services/pecuaria/reproducao/reversao-gestacao.js";
 import * as correcoes from "../../services/pecuaria/reproducao/correcoes.js";
 import * as iatf from "../../services/pecuaria/reproducao/iatf.js";
 import { lactacaoHistoricaSchema, registrarLactacaoHistorica } from "../../services/pecuaria/reproducao/lactacoes.js";
@@ -751,6 +754,34 @@ reproducaoRouter.post(
           usuarioV4(c),
         ),
       );
+    } catch (e) {
+      return falhaV4(c, e);
+    }
+  },
+);
+reproducaoRouter.post(
+  "/gestacoes/:id/reversao/previa",
+  validarV4(schemaPreviaReversao),
+  async (c) => {
+    try {
+      const dados = c.req.valid("json");
+      const id = s.uuid.parse(c.req.param("id"));
+      const propriedadeId = await resolverEscopoEscrita(c, dados.propriedadeId);
+      return c.json(await previaReversao(id, { ...dados, propriedadeId }, usuarioV4(c)));
+    } catch (e) {
+      return falhaV4(c, e);
+    }
+  },
+);
+reproducaoRouter.post(
+  "/gestacoes/:id/reversao",
+  validarV4(schemaReversao),
+  async (c) => {
+    try {
+      const dados = c.req.valid("json");
+      const id = s.uuid.parse(c.req.param("id"));
+      const propriedadeId = await resolverEscopoEscrita(c, dados.propriedadeId);
+      return c.json(await reverterGestacao(id, { ...dados, propriedadeId }, usuarioV4(c)));
     } catch (e) {
       return falhaV4(c, e);
     }
