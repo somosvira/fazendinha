@@ -1,0 +1,40 @@
+.repro-grade-acoes > button.repro-atalho-aptidao {
+  justify-content: flex-start;
+  text-align: left;
+  line-height: 1.4;
+  gap: 10px;
+  padding: 10px 13px;
+}
+
+.repro-atalho-aptidao > svg:last-child {
+  margin-left: auto;
+}
+
+.repro-atalho-resumo {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted-foreground);
+  font-size: inherit;
+  font-weight: 500;
+}
+
+@media (max-width: 640px) {
+  .repro-grade-acoes > button.repro-atalho-aptidao {
+    padding: 9px 8px;
+    gap: 6px;
+  }
+  .repro-atalho-aptidao > svg:first-child {
+    display: none;
+  }
+  .repro-atalho-resumo {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 375px) {
+  .repro-atalho-aptidao > svg:last-child {
+    display: none;
+  }
+}
+
+.repro-consulta[data-acao="aptidao"] .repro-calendario td button { overflow-wrap: anywhere; }
