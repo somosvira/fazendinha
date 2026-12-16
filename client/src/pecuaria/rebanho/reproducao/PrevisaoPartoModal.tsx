@@ -1,6 +1,6 @@
 import { formatarLancamento } from "./data-lancamento";
 import { useEffect, useState, type ReactNode } from "react";
-import { CalendarDays } from "lucide-react";
+import { CalendarDays, CalendarClock } from "lucide-react";
 import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
 import { formatBRDateISO } from "../../../lib/hoje";
@@ -84,9 +84,8 @@ export function PrevisaoPartoModal({
     return () => controle.abort();
   }, [animalId, propriedadeId, hoje, gestacaoId, recarregar]);
 
-  return <DialogFinanceiro titulo="Previsão de parto" eyebrow={animal} onClose={onFechar}
-    rodape={<Button secondary onClick={onFechar}>Fechar</Button>}>
-    <div className="grid gap-4 p-5">
+  return <DialogFinanceiro icon={CalendarClock} titulo="Previsão de parto" eyebrow={animal} onClose={onFechar}>
+    <div className="grid gap-4">
       <ErrorBox erro={erro}/>
       {gestacao ? <DetalhesPrevisao gestacao={gestacao} hoje={hoje}/>
         : erro ? <Button secondary onClick={() => { setErro(""); setRecarregar(valor => valor + 1); }}>Tentar novamente</Button>

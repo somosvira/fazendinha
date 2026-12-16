@@ -18,9 +18,8 @@ it("não apresenta média ou totais ocultos como zero",()=>{
  render(<ResumoCustosDiretos mostrarMediaPorTentativa dados={{...dados,situacao:"OCULTO",totalConhecido:null,mediaPorTentativa:{...dados.mediaPorTentativa!,situacao:"OCULTO",mediaConhecida:null,totalConhecido:null}}} propriedadeId={1} porAnimal comRecorte pagina={1} aoMudarPagina={vi.fn()}/>);
  expect(screen.getAllByText("Valores ocultos").length).toBeGreaterThan(0);expect(screen.queryByText(/90,00/)).toBeNull();expect(screen.queryByText(/180,00/)).toBeNull();
 });
-it("mostra a base da média e as limitações da cobertura na própria ficha", () => {
+it("mostra as limitações da cobertura na própria ficha", () => {
  render(<ResumoCustosDiretos mostrarMediaPorTentativa dados={{ ...dados, limitacoes: ["Custo do material ainda não apurado"] }} propriedadeId={1} porAnimal comRecorte pagina={1} aoMudarPagina={vi.fn()}/>);
- expect(screen.getByText(/A média considera tentativas válidas/)).toBeTruthy();
  expect(screen.getByText("Custo do material ainda não apurado")).toBeTruthy();
 });
 it("mostra as limitações no detalhe do custo aberto pela ficha", () => {

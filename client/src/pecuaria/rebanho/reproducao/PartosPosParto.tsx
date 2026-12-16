@@ -69,7 +69,7 @@ export function PartosPosParto({ propriedadeId, podeLancar = false }: { propried
     <ErrorBox erro={erroRegistro} />
     {registro && registro.sitio === propriedadeId && podeLancar && <RegistrarPartoConferido propriedadeId={registro.sitio} painel={registro.painel} animalInicial={registro.animalId}
       onFechar={() => setRegistro(undefined)} onSalvo={() => { setRegistro(undefined); setRevisao(v => v + 1); }} />}
-    <BarraConsulta campos={consulta.campos} edicaoFiltros={consulta.edicao} criterios={consulta.criterios} resumo={visivel ? <span>{partos.length} de {visivel.totalPartos} partos no período</span> : undefined}>
+    <BarraConsulta campos={consulta.campos} edicaoFiltros={consulta.edicao} criterios={consulta.criterios} resumo={visivel && partos.length ? <span>{partos.length < visivel.totalPartos ? `${partos.length} de ${visivel.totalPartos}` : partos.length} {visivel.totalPartos === 1 ? "parto" : "partos"}</span> : undefined}>
 
       <BuscaLista rotulo="Buscar matriz" placeholder="Brinco ou nome da matriz" valor={busca} onChange={buscar}/>
       <DateRangePicker value={periodo.range} onChange={r=>{setPagina(1);periodo.alterar(r);}}/>
@@ -80,7 +80,7 @@ export function PartosPosParto({ propriedadeId, podeLancar = false }: { propried
     {carregando && <EsqueletoTabela label="Carregando partos" />}
     {!carregando && !erro && visivel && <Panel>
 
-      {!partos.length ? <div className="space-y-3 p-5"><p>{visivel.partos.length ? "Nenhum parto corresponde à busca ou aos filtros." : "Nenhum parto neste período."}</p>{visivel.partos.length ? <><p className="text-sm text-muted-foreground">Existem {visivel.totalPartos} partos no período selecionado.</p><Button secondary onClick={() => { buscar(""); consulta.edicao.limpar(); consulta.limpar(); }}>Limpar busca e filtros</Button></> : <p className="text-sm text-muted-foreground">Use o filtro de período para consultar outras datas.</p>}</div> : <TabelaFinanceira icone={ICONES_TABELA.parto} filtrosColunas={consulta.colunas}
+      {!partos.length ? <div className="space-y-3 p-5"><p>{visivel.partos.length ? "Nenhum parto corresponde à busca ou aos filtros." : "Nenhum parto neste período."}</p>{visivel.partos.length ? <Button secondary onClick={() => { buscar(""); consulta.edicao.limpar(); consulta.limpar(); }}>Limpar busca e filtros</Button> : null}</div> : <TabelaFinanceira icone={ICONES_TABELA.parto} filtrosColunas={consulta.colunas}
         rotulo="Partos realizados" itens={partos.slice((atual-1)*20,atual*20)} chaveDe={p => p.id} onAbrir={p => navegarConsultaComSitio(`/pecuaria/reproducao/partos/${p.id}?retorno=${encodeURIComponent(window.location.pathname+window.location.search)}`, p.propriedadeId ?? propriedadeId ?? undefined)} colunas={[
           { chave: "data", titulo: "Data do parto", larguraMinima: 110, celula: p => formatBRDateISO(p.data) },
           { chave: "matriz", titulo: "Matriz", principal: true, larguraFlexivel: true, larguraMinima: 160, celula: p => <IdentificacaoReproducao id={p.matriz.id} brinco={p.matriz.brinco} nome={p.matriz.nome} sitio={p.propriedadeId ?? propriedadeId ?? undefined}/> },

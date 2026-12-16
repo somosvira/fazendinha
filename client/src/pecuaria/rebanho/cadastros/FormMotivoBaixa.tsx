@@ -43,7 +43,7 @@ export function FormMotivoBaixa({ motivo, onSalvo, onFechar }: { motivo: MotivoB
 
   const formId = "form-motivo-baixa";
   return <PainelCadastro aberto icon={Archive} compacto titulo={motivo ? `Editar ${motivo.nome}` : "Novo motivo de baixa"} onFechar={() => { if (!emCurso.current) onFechar(); }}
-    rodape={<><Button secondary onClick={onFechar} disabled={salvando}>Cancelar</Button><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : motivo ? "Salvar motivo" : "Criar motivo"}</Button></>}>
+    rodape={<><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : motivo ? "Salvar motivo" : "Criar motivo"}</Button></>}>
     <form data-pec-formulario id={formId} onSubmit={submeter} className="grid gap-4" noValidate>
       <ErrorBox erro={erroGeral} />
       <CampoFormulario id="motivo-nome" rotulo="Nome do motivo" obrigatorio erro={erros.nome}>{(p) => <input {...p} required maxLength={80} value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Venda para abate" className={classeInput} />}</CampoFormulario>

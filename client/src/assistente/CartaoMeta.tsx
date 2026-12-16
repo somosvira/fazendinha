@@ -113,7 +113,7 @@ export function CartaoMeta({ meta, indicador: i, podeEditar, sitio, onRegistrar,
           <div><dt>Melhor</dt><dd>{numero(leitura.melhor.valor)} {i.unidade} · {diaMes(leitura.melhor.data)}</dd></div>
           <div><dt>Prazo</dt><dd>{d.prazo ? dataBR(d.prazo) : "Contínua"}</dd></div>
         </div>
-      </dl> : <div className="metas-atual metas-sem-medicao"><p>Nenhuma medição ainda.</p><p>{d.fonte === "automatica" ? "A apuração automática registra os dias que fecham." : "A evolução aparece depois da primeira medição."}</p></div>}
+      </dl> : <div className="metas-atual metas-sem-medicao"><p>Nenhuma medição ainda.</p></div>}
       {d.tipo === "marco" ? <EtapasMarco meta={meta} /> : meta.medicoes.length > 0 || pendencias.length > 0 ? (d.periodo === "mensal" ? <BarrasMeta meta={meta} unidade={i.unidade} /> : <LinhaMeta meta={meta} unidade={i.unidade} />) : null}
     </div>
     <footer className="metas-rodape-cartao">
@@ -163,7 +163,7 @@ function LeituraMarco({ meta }: { meta: Meta }) {
 }
 function EtapasMarco({ meta }: { meta: Meta }) {
   const d = meta.definicao, ultima = meta.medicoes.at(-1);
-  if (!d.etapas?.length) return <p className="metas-sem-etapas">{ultima?.concluido ? "Conclusão registrada." : "A conclusão é registrada como um fato, sem percentual estimado."}</p>;
+  if (!d.etapas?.length) return <p className="metas-sem-etapas">{ultima?.concluido ? "Conclusão registrada." : "Ainda não concluída."}</p>;
   const proxima = d.etapas.find((e) => !ultima?.etapasConcluidas?.includes(e.id));
   return <ol className="metas-etapas" aria-label={`${ultima?.etapasConcluidas?.length ?? 0} de ${d.etapas.length} etapas concluídas`}>
     {d.etapas.map((e) => { const feita = !!ultima?.etapasConcluidas?.includes(e.id); return <li key={e.id} className={feita ? "feita" : e === proxima ? "agora" : undefined}><span className="metas-marca" aria-hidden>{feita ? "✓" : ""}</span><span>{e.titulo}</span><span className="sr-only">{feita ? "concluída" : "pendente"}</span></li>; })}

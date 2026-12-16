@@ -23,7 +23,7 @@ it("apresenta taxas parciais sem bloquear a base válida e aplica apenas o rascu
   await alterarControle(screen.getByLabelText("Lote"),{target:{value:"l1"}});
   expect(screen.getByText(/Alterações ainda não aplicadas/)).toBeTruthy();
   const chamadas=vi.mocked(consultarIndicadores).mock.calls.length;
-  fireEvent.click(screen.getByRole("button",{name:"Cancelar"}));
+  fireEvent.click(screen.getByRole("button",{name:"Fechar"}));
   expect(consultarIndicadores).toHaveBeenCalledTimes(chamadas);
   await abrirFiltrosConsulta();
   await alterarControle(screen.getByLabelText("Lote"),{target:{value:"l1"}});

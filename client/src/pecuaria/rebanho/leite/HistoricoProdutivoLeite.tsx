@@ -30,7 +30,7 @@ function ContextoCarencia({ contexto, animalId }: { contexto: ContextoCarenciaLe
       : prazo.estado === "NAO_INFORMADO" ? "Carência não informada — confira os registros sanitários."
       : prazo.estado === "NENHUMA" ? "Sem aplicações válidas registradas até a data de referência."
       : prazo.estado === "NAO_APLICAVEL" ? "Não se aplica, conforme registro sanitário."
-      : prazo.estado === "CONHECIDO" ? prazo.prazoZero ? "Prazo zero confirmado no registro sanitário."
+      : prazo.estado === "CONHECIDO" ? prazo.prazoZero ? "Sem carência"
       : `Prazo registrado até ${dataHoraSanitaria(prazo.ate)}${prazo.precisaoAproximada ? " (data aproximada)" : ""}.` : "Carência não informada.";
   }
   return <section id="carencia-producao-leite" aria-label="Carência do leite" className="producao-carencia-faixa">
@@ -39,7 +39,7 @@ function ContextoCarencia({ contexto, animalId }: { contexto: ContextoCarenciaLe
     <Button variant="outline" onClick={() => navegarPara(`/pecuaria/rebanho/animais/${animalId}#sanidade`)}>Conferir Sanidade</Button>
   </section>;
 }
-export function HistoricoProdutivoLeite({ animalId, propriedadeId, recarregarToken = 0, lactacao }: {
+export function HistoricoProdutivoLeite({ animalId, propriedadeId, recarregarToken = 0, lactacao, aoMudarPeriodo }: { aoMudarPeriodo?: (periodo: { inicio: string; fim: string }) => void;
   animalId: string; propriedadeId: number | null; recarregarToken?: number;
   lactacao?: Omit<LactacaoIndividualProps, "animalId" | "recarregarToken" | "compor">;
 }) {
@@ -57,7 +57,7 @@ export function HistoricoProdutivoLeite({ animalId, propriedadeId, recarregarTok
   const pontos = resumo.pontos.filter(p => idsFiltrados.has(p.participanteId));
   const paginaAtual = Math.min(pagina, Math.max(1, Math.ceil(registros.length / porPagina)));
   const paginaItens = registros.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina);
-  const periodoPicker = <PeriodoProducao periodo={periodo} onChange={p => { setPeriodo(p); setPagina(1); }} rotulo="Período da produção"/>;
+  const periodoPicker = <PeriodoProducao periodo={periodo} onChange={p => { setPeriodo(p); aoMudarPeriodo?.(p); setPagina(1); }} rotulo="Período da produção"/>;
   const conteudo = <>
     <h3 className="producao-subtitulo">Aferições</h3>
     {propriedadeId == null ? <p>Selecione o sítio autorizado para consultar a produção individual.</p> : <>
@@ -65,10 +65,10 @@ export function HistoricoProdutivoLeite({ animalId, propriedadeId, recarregarTok
     {carregando && <p role="status">Consultando histórico produtivo…</p>}
     {!carregando && !erro && dados && resumo.ultima && <div className="producao-metricas">
       <section aria-label="Última aferição"><span>Última aferição<AjudaCampo rotulo="Sobre a variação da produção" texto="Exige duas aferições completas consecutivas, na mesma lactação conhecida e com as mesmas ordenhas e estados. Parciais e mudanças de rotina não são comparadas."/></span><strong>{formatarLitros(resumo.ultima.litros)}</strong><small>{dataSanitaria(resumo.ultima.data)}{!resumo.ultima.completa && " · Parcial"}</small>
-      <small>{resumo.variacao === null ? "Sem comparação equivalente" : `${resumo.variacao < 0 ? "−" : "+"}${formatarLitros(Math.abs(resumo.variacao))} frente à anterior`}</small></section>
-      <section aria-label="Média dos dias medidos"><span>Média dos dias medidos<AjudaCampo rotulo="Sobre a média das aferições" texto="Média dos volumes conhecidos somente nos dias aferidos, incluindo subtotais parciais identificados. Não estima intervalos sem controle."/></span><strong>{formatarLitros(resumo.media)}</strong><small>{resumo.pontos.length} {resumo.pontos.length === 1 ? "dia aferido" : "dias aferidos"}{resumo.pontos.some(p => !p.completa) && " · Inclui parciais"}</small></section>
+      {resumo.variacao !== null && <small>{resumo.variacao < 0 ? "−" : "+"}{formatarLitros(Math.abs(resumo.variacao))} frente à anterior</small>}</section>
+      {resumo.pontos.length > 1 && <><section aria-label="Média dos dias medidos"><span>Média dos dias medidos<AjudaCampo rotulo="Sobre a média das aferições" texto="Média dos volumes conhecidos somente nos dias aferidos, incluindo subtotais parciais identificados. Não estima intervalos sem controle."/></span><strong>{formatarLitros(resumo.media)}</strong><small>{resumo.pontos.length} {resumo.pontos.length === 1 ? "dia aferido" : "dias aferidos"}{resumo.pontos.some(p => !p.completa) && " · Inclui parciais"}</small></section>
       <section aria-label="Maior aferição"><span>Maior aferição</span><strong>{formatarLitros(resumo.maior?.litros ?? null)}</strong><small>{resumo.maior && dataSanitaria(resumo.maior.data)}{resumo.maior && !resumo.maior.completa && " · Parcial"}</small></section>
-      <section aria-label="Volume conhecido"><span>Volume conhecido<AjudaCampo rotulo="Sobre o volume individual do período" texto="Soma somente os litros individuais medidos em todo o período, sem exclusões. A busca e os filtros de situação alteram a consulta abaixo; os indicadores mantêm todo o período. Pendências não recebem zero presumido."/></span><strong>{formatarLitros(dados.totaisPeriodo.litros)}</strong>{dados.totaisPeriodo.pendentes > 0 && <small>{dados.totaisPeriodo.pendentes} ordenha(s) · Produção parcial</small>}</section>
+      <section aria-label="Volume conhecido"><span>Volume conhecido<AjudaCampo rotulo="Sobre o volume individual do período" texto="Soma somente os litros individuais medidos em todo o período, sem exclusões. A busca e os filtros de situação alteram a consulta abaixo; os indicadores mantêm todo o período. Pendências não recebem zero presumido."/></span><strong>{formatarLitros(dados.totaisPeriodo.litros)}</strong>{dados.totaisPeriodo.pendentes > 0 && <small>{dados.totaisPeriodo.pendentes} ordenha(s) · Produção parcial</small>}</section></>}
     </div>}
     <div className="producao-barra"><label className="producao-busca"><Search size={17} aria-hidden="true"/><Input aria-label="Buscar aferição" placeholder="Buscar aferição" value={busca} onChange={e => { setBusca(e.target.value); setPagina(1); visualizacao.mudar("tabela"); }}/></label>
       {periodoPicker}<Button variant="outline" aria-expanded={filtros} onClick={() => setFiltros(v => !v)}><SlidersHorizontal size={16}/>Filtros{situacao !== "todas" && " · 1"}</Button>

@@ -81,7 +81,7 @@ it("aceita uma segunda preparação pós-DG na mesma montagem sem reaproveitar o
  window.history.replaceState(null,"",url("primeiro","a0"));
  const view=render(<Iatf animais={[animal(0),animal(1)]} propriedadeId={7} podeLancar/>);
  await screen.findByRole("dialog",{name:"Programar protocolo"});
- fireEvent.click(screen.getByRole("button",{name:"Cancelar"}));
+ fireEvent.click(screen.getByRole("button",{name:"Fechar"}));
  window.history.replaceState(null,"",url("segundo","a1"));
  view.rerender(<Iatf animais={[animal(0),animal(1)]} propriedadeId={7} podeLancar/>);
  await screen.findByRole("dialog",{name:"Programar protocolo"});

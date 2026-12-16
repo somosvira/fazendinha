@@ -99,11 +99,8 @@ export function ConfiguracaoTanques({
       onFechar={aoFechar}
       bloqueado={ocupado}
       alteracoesExternas={vigencia !== data}
-      rodape={(fechar) => (
+      rodape={(
         <>
-          <Button variant="outline" disabled={ocupado} onClick={fechar}>
-            Cancelar
-          </Button>
           <Button type="submit" form={formId} disabled={ocupado}>
             {ocupado ? "Salvando…" : "Salvar tanque"}
           </Button>

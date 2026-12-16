@@ -137,15 +137,14 @@ describe("Visão geral — grid operacional", () => {
     expect(await screen.findByText(/Vencido:.*0,60.*6 itens/)).toBeTruthy();
     expect(screen.getByText(/-R\$.*2,33/)).toBeTruthy();
     expect(screen.getByRole("table", { name: "Compromissos do período" }).querySelectorAll("tbody tr")).toHaveLength(5);
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /Próximos 7 dias/ }), { button: 0, ctrlKey: false });
-    expect(screen.getByText(/Nenhum compromisso nos próximos 7 dias/)).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: /Próximos 7 dias/ })).toBeNull();
   });
 });
 
 it("reúne os indicadores realizados no topo e abre a lista de compromissos sem navegar", async () => {
   render(<VisaoGeralFinanceira onNav={vi.fn()} />);
   const pagar = await screen.findByRole("button", { name: "Ver a pagar" });
-  expect(screen.getAllByText(/^Saldo disponível ·/)).toHaveLength(1);
+  expect(screen.queryByText(/^Saldo disponível ·/)).toBeNull();
   const recebimentos = screen.getByRole("button", { name: "Ver recebimentos" });
   const pagamentos = screen.getByRole("button", { name: "Ver pagamentos" });
   const resumo = recebimentos.parentElement;

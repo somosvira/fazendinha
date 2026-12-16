@@ -108,10 +108,10 @@ it("pagina compromissos após busca e filtros sem recortar os totais", async () 
   render(<CompromissosFinanceiros onNav={vi.fn()} />);
   const tabela = within(await screen.findByRole("table", { name: "Compromissos financeiros" }));
   expect(tabela.getAllByRole("row")).toHaveLength(16);
-  expect(screen.getByText("Total pendente").parentElement?.textContent).toContain("3.100,00");
+  expect(screen.getByRole("button", { name: /^A pagar/ }).textContent).toContain("3.100,00");
   fireEvent.click(within(screen.getByRole("navigation", { name: "Paginação dos compromissos" })).getByRole("button", { name: "Próxima" }));
   expect(tabela.getByText("Compromisso 16")).toBeTruthy();
-  expect(screen.getByText("Total pendente").parentElement?.textContent).toContain("3.100,00");
+  expect(screen.getByRole("button", { name: /^A pagar/ }).textContent).toContain("3.100,00");
   fireEvent.change(screen.getByRole("searchbox", { name: "Buscar compromisso" }), { target: { value: "OP-0230" } });
   expect(tabela.getAllByRole("row")).toHaveLength(2);
   expect(tabela.getByText("Compromisso 31")).toBeTruthy();
@@ -119,7 +119,7 @@ it("pagina compromissos após busca e filtros sem recortar os totais", async () 
 });
 
 
-it("combina situações e filtra vencimentos somente na listagem, mantendo os cards gerais", async () => {
+it("combina situações e filtra vencimentos somente na listagem, mantendo os totais gerais", async () => {
   window.history.replaceState(null, "", "/financeiro/compromissos?inicio=2026-09-01&fim=2026-09-30");
   const compromisso = (id: number, tipo: "PAGAR" | "RECEBER", data: string, valor: string, descricao: string) => ({
     id: uid(id), seq: id, tipo, status: "PENDENTE" as const, valorOriginal: valor, valorLiquidado: "0", saldoPendente: valor,
@@ -133,8 +133,8 @@ it("combina situações e filtra vencimentos somente na listagem, mantendo os ca
   ]);
   const { container } = render(<CompromissosFinanceiros onNav={vi.fn()} podeLancar={false} />);
   const tabela = within(await screen.findByRole("table", { name: "Compromissos financeiros" }));
-  const cards = [...container.querySelectorAll(".compromissos-indicadores .fin-indicador")].map(c => c.textContent);
-  expect(cards).toHaveLength(3);
+  const cards = [...container.querySelectorAll(".compromissos-tipos button")].map(c => c.textContent);
+  expect(cards).toHaveLength(2);
   expect(cards[0]).toContain("300,00");
   expect(cards[1]).toContain("70,00");
   expect(tabela.getByText("Custeio setembro")).toBeTruthy();
@@ -151,7 +151,7 @@ it("combina situações e filtra vencimentos somente na listagem, mantendo os ca
   fireEvent.click(screen.getByRole("button", { name: /Período de vencimento/ }));
   fireEvent.click(screen.getByRole("button", { name: "Todo o período" }));
   expect(tabela.getByText("Custeio outubro")).toBeTruthy();
-  expect([...container.querySelectorAll(".compromissos-indicadores .fin-indicador")].map(c => c.textContent)).toEqual(cards);
+  expect([...container.querySelectorAll(".compromissos-tipos button")].map(c => c.textContent)).toEqual(cards);
   expect(listarCompromissos).toHaveBeenCalledTimes(1);
 });
 
@@ -198,36 +198,36 @@ const compromissosSelecao = [
   { id: uid(304), seq: 304, tipo: "PAGAR" as const, status: "PENDENTE" as const, valorOriginal: "200", valorLiquidado: "0", saldoPendente: "200", dataVencimento: "2026-12-10", vencido: false, numeroParcela: 1, totalParcelas: 1, parceiro: null, operacao: { id: uid(404), numero: 404, tipo: "SERVICO", descricao: "Despesa futura" } },
 ];
 
-it("sincroniza cards e seletor de tipo, sem somar entradas e saídas", async () => {
+it("o seletor de tipo mostra o saldo de cada lado, sem somar entradas e saídas", async () => {
   vi.mocked(listarCompromissos).mockResolvedValue(compromissosSelecao);
   render(<CompromissosFinanceiros onNav={vi.fn()} podeLancar={false} />);
   const tabela = within(await screen.findByRole("table", { name: "Compromissos financeiros" }));
   expect(tabela.queryByText("Receita atrasada")).toBeNull();
   expect(tabela.queryByText("Despesa cancelada")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Ver a receber" }));
-  expect(screen.getByRole("button", { name: "A receber" }).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: /^A receber/ }));
+  expect(screen.getByRole("button", { name: /^A receber/ }).getAttribute("aria-pressed")).toBe("true");
   expect(tabela.getByText("Receita atrasada")).toBeTruthy();
   expect(tabela.queryByText("Despesa atrasada")).toBeNull();
-  expect(screen.getByText("Total a receber").parentElement?.textContent).toContain("70,00");
-  fireEvent.click(screen.getByRole("button", { name: "Ver a pagar" }));
-  expect(screen.getByRole("button", { name: "A pagar" }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("button", { name: /^A receber/ }).textContent).toContain("70,00");
+  fireEvent.click(screen.getByRole("button", { name: /^A pagar/ }));
+  expect(screen.getByRole("button", { name: /^A pagar/ }).getAttribute("aria-pressed")).toBe("true");
   expect(tabela.getByText("Despesa futura")).toBeTruthy();
-  expect(screen.getByText("Total a pagar").parentElement?.textContent).toContain("300,00");
+  expect(screen.getByRole("button", { name: /^A pagar/ }).textContent).toContain("300,00");
   expect(listarCompromissos).toHaveBeenCalledTimes(1);
 });
 
-it("o card de vencidos filtra os dois tipos e mantém os totais separados", async () => {
+it("o botão de vencidos filtra os dois tipos e mantém os totais separados", async () => {
   vi.mocked(listarCompromissos).mockResolvedValue(compromissosSelecao);
   render(<CompromissosFinanceiros onNav={vi.fn()} podeLancar={false} />);
   const tabela = within(await screen.findByRole("table", { name: "Compromissos financeiros" }));
-  fireEvent.click(screen.getByRole("button", { name: "Ver vencidos" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Vencidos/ }));
   expect(tabela.getByText("Despesa atrasada")).toBeTruthy();
   expect(tabela.getByText("Receita atrasada")).toBeTruthy();
   expect(tabela.queryByText("Despesa futura")).toBeNull();
   expect(tabela.queryByText("Despesa cancelada")).toBeNull();
   expect(tabela.getAllByText("Vencido")).toHaveLength(2);
-  expect(screen.getByText("Total a pagar").parentElement?.textContent).toContain("100,00");
-  expect(screen.getByText("Total a receber").parentElement?.textContent).toContain("70,00");
+  const totais = document.querySelector(".compromissos-totais")!;
+  expect(totais.textContent).toMatch(/A pagar.*100,00.*A receber.*70,00/);
   expect(new URLSearchParams(window.location.search).get("vencidos")).toBe("1");
 });
 
@@ -244,7 +244,7 @@ it("a coluna de situação edita em rascunho e cancelado mostra original sem sal
   fireEvent.click(filtro.getByRole("button", { name: "Aplicar" }));
   const linha = within(tabela.getByText("Despesa cancelada").closest("tr")!);
   const celulas = linha.getAllByRole("cell");
-  expect(celulas[4].textContent?.replace(/\s/g, " ")).toContain("R$ 150,00");
-  expect(celulas[5].textContent?.replace(/\s/g, " ")).toContain("R$ 0,00");
+  expect(celulas[4].textContent?.replace(/\s/g, " ")).toContain("R$ 0,00");
+  expect(celulas[4].textContent?.replace(/\s/g, " ")).toContain("de R$ 150,00");
   expect(tabela.queryByText("Despesa atrasada")).toBeNull();
 });

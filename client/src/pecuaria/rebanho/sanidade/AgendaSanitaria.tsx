@@ -57,20 +57,33 @@ export function AgendaSanitaria({
         a.previstaPara.localeCompare(b.previstaPara) ||
         a.id.localeCompare(b.id),
     );
-  const paginacao = usePaginacaoLocal(
-    itens,
-    `${animalId}|${loteId}|${mes}`,
-    10,
-  );
   const nome = (t: TarefaRodada) =>
     t.parametros.tipoAplicacaoNomeSnapshot ??
     (t.parametros.tipoExameNomeSnapshot ? nomeExame(t.parametros.tipoExameId, t.parametros.tipoExameNomeSnapshot) : undefined) ??
     t.execucao.protocolo.nome;
   const situacao = (t: TarefaRodada) =>
     rotuloTarefaSanitaria(t.situacao, t.previstaPara, hoje);
+  /** No lote, tarefas iguais do mesmo dia viram uma linha só com a contagem de animais. */
+  const agrupar = (lista: TarefaRodada[]) => {
+    if (!loteId) return lista.map((t) => ({ t, animais: 1 }));
+    const grupos = new Map<string, { t: TarefaRodada; ids: Set<string> }>();
+    for (const t of lista) {
+      const chave = `${t.previstaPara.slice(0, 10)}|${nome(t)}|${situacao(t)}`;
+      const grupo = grupos.get(chave) ?? { t, ids: new Set<string>() };
+      grupo.ids.add(t.execucao.animalId);
+      grupos.set(chave, grupo);
+    }
+    return [...grupos.values()].map((g) => ({ t: g.t, animais: g.ids.size }));
+  };
+  const linhas = agrupar(itens);
+  const paginacao = usePaginacaoLocal(
+    linhas,
+    `${animalId}|${loteId}|${mes}`,
+    10,
+  );
   const abrirTarefa = (t: TarefaRodada) =>
     abrir?.("tarefa", t.id, t.execucao.propriedadeId, t);
-  const tarefa = (t: TarefaRodada) =>
+  const tarefa = (t: TarefaRodada, animais = 1) =>
     abrir ? (
       <button
         className="ficha-sanitaria-tarefa"
@@ -86,7 +99,7 @@ export function AgendaSanitaria({
         area="pecuaria"
         href={enderecoSanidadeFicha("agenda", animalId, loteId)}
       >
-        {nome(t)} · {situacao(t)}
+        {nome(t)} · {animais > 1 ? `${animais} animais · ` : ""}{situacao(t)}
       </LinkInterno>
     );
   return (
@@ -171,12 +184,12 @@ export function AgendaSanitaria({
                 className="divide-y divide-border"
                 aria-label="Tarefas sanitárias do mês"
               >
-                {paginacao.itens.map((t) => (
+                {paginacao.itens.map(({ t, animais }) => (
                   <li key={t.id} className="ficha-sanitaria-tarefa-linha">
                     <time dateTime={t.previstaPara}>
                       {dataSanitaria(t.previstaPara)}
                     </time>
-                    {tarefa(t)}
+                    {tarefa(t, animais)}
                   </li>
                 ))}
               </ul>
@@ -229,13 +242,13 @@ export function AgendaSanitaria({
                             <ul
                               aria-label={`Tarefas de ${dataSanitaria(data)}`}
                             >
-                              {dados
-                                .filter(
+                              {agrupar(
+                                dados.filter(
                                   (t) => t.previstaPara.slice(0, 10) === data,
-                                )
-                                .map((t) => (
-                                  <li key={t.id}>{tarefa(t)}</li>
-                                ))}
+                                ),
+                              ).map(({ t, animais }) => (
+                                <li key={t.id}>{tarefa(t, animais)}</li>
+                              ))}
                             </ul>
                           </td>
                         ))}

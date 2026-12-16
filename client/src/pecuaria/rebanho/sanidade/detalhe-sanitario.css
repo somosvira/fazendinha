@@ -1,7 +1,4 @@
 /* Detalhes sanitários: leitura direta, sem recolher os dados do fato. */
-.painel-detalhe-sanitario { font-size: 14px; }
-.painel-detalhe-sanitario .sanitario-painel-cabecalho { padding: 20px 48px 20px 24px; }
-.painel-detalhe-sanitario .sanitario-painel-conteudo { padding: 24px; }
 .pec-detalhe-sanitario { display: grid; gap: 24px; min-width: 0; font-size: 14px; line-height: 1.5; }
 .pec-detalhe-sanitario > * { min-width: 0; }
 .pec-detalhe-sanitario h3 { font-family: var(--sans); font-size: 16px; font-weight: 650; line-height: 1.4; margin: 0 0 12px; }
@@ -17,8 +14,6 @@
 .pec-detalhe-sanitario .sanitario-observacoes p { max-width: 65ch; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pec-detalhe-sanitario .sanitario-autoria { padding-top: 18px; border-top: 1px solid var(--border); }
 @media(max-width:540px) {
-  .painel-detalhe-sanitario .sanitario-painel-cabecalho { padding-left: 18px; }
-  .painel-detalhe-sanitario .sanitario-painel-conteudo { padding: 18px; }
   .pec-detalhe-sanitario .sanitario-dados { grid-template-columns: 1fr; gap: 14px; }
 }
 
@@ -50,6 +45,5 @@
 .sanitario-custo-parcelas { display:grid; gap:10px; }
 .sanitario-custo-parcelas > div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; }
 .sanitario-custo-parcelas dd { font-variant-numeric:tabular-nums; }
-.sanitario-painel-rodape { background:var(--card); }
 @media(max-width:540px) { .sanitario-bloco-conteudo { padding:14px; } }
 .pec-detalhe-sanitario .sanitario-aplicacao-dados a { color:var(--primary); text-decoration:underline; text-underline-offset:3px; }

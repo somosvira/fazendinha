@@ -14,7 +14,7 @@ beforeEach(() => {
 afterEach(cleanup);
 it("não adota prazo clínico e envia público referência e resolução configurados", async () => {
   render(<ConfiguracaoAlertasReprodutivos propriedadeId={7} podeLancar />);
-  await screen.findByText(/Nenhuma regra operacional/);
+  await screen.findByText(/Nenhuma regra configurada/);
   fireEvent.click(
     screen.getByRole("button", { name: "Nova versão de alertas" }),
   );
@@ -76,7 +76,7 @@ it("falha preserva parâmetros e chave para repetir publicação", async () => {
     return { id: "p", versao: 1, ...JSON.parse(init.body) };
   });
   render(<ConfiguracaoAlertasReprodutivos propriedadeId={7} podeLancar />);
-  await screen.findByText(/Nenhuma regra operacional/);
+  await screen.findByText(/Nenhuma regra configurada/);
   fireEvent.click(
     screen.getByRole("button", { name: "Nova versão de alertas" }),
   );

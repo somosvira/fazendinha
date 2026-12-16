@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { RevisarToqueAptidao } from "./RevisarToqueAptidao";
 import { Input } from "../../../components/ui/input";
-import { Target } from "lucide-react";
+import { Target, ShieldAlert } from "lucide-react";
 import { SecaoReproducaoAnimal } from "./SecaoReproducaoAnimal";
 import { ToqueAptidaoFormulario } from "./ToqueAptidaoFormulario";
 import { DatePicker } from "../../../components/DatePicker";
@@ -39,7 +39,7 @@ export function ElegibilidadeAnimal({ animalId, propriedadeId, painel, podeLanca
     {podeLancar && aptidao?.bloqueioAnteriorId && r.vinculoCicloId && <EncerrarBloqueioAnterior vinculoCicloId={r.vinculoCicloId} key={aptidao.bloqueioAnteriorId} propriedadeId={propriedadeId} onMudou={atualizar} naFicha={naFicha}/>}
     {aptidao?.retornoEm && <p>Retorno de aptidão: {formatBRDateISO(aptidao.retornoEm)}</p>}
     {r.motivos.filter(m => !(m === "GESTACAO_CONFIRMADA" && r.situacaoReprodutiva === "GESTANTE") && !(naFicha && aptidao?.estado === "PENDENTE" && aptidao.motivos.includes(m))).map(m => <p key={m}>{descreverMotivo(m)}</p>)}{r.alertas.map(m => <p key={m}>{descreverMotivo(m)}</p>)}
-    {r.necessidadeAptidao?.estado === "AVALIACAO_DEVIDA" && <p role="status">Idade/peso ou prazo pós-parto indicam avaliação devida. O aviso não determina aptidão.</p>}
+    {r.necessidadeAptidao?.estado === "AVALIACAO_DEVIDA" && <p role="status">Idade/peso ou prazo pós-parto indicam avaliação devida.</p>}
     {r.necessidadeAptidao?.pendencias.map(m => <p key={m}>{descreverMotivo(m)}</p>)}
     {r.acompanhamentoAptidao?.visitasAbertas.map(v => <p key={v.id}><a className="underline" href={`/pecuaria/visitas/${v.id}`}>{v.nome}</a></p>)}
     </>}
@@ -77,15 +77,14 @@ function EncerrarBloqueioAnterior({ vinculoCicloId, propriedadeId, onMudou, naFi
 
   const confirmar = <Button disabled={ocupado} type="submit" form={formulario}>Encerrar bloqueio anterior</Button>;
   const conteudo = <form id={formulario} className={naFicha ? "grid gap-4 p-5" : "space-y-3"} onSubmit={salvar}>
-    <p>Registre o encerramento de hoje com motivo. O bloqueio anterior permanece no histórico e a aptidão exige um novo exame após o encerramento.</p>
+    <p>Depois de encerrar, a aptidão exige novo exame.</p>
     <label>Motivo do encerramento<Input required disabled={ocupado} minLength={5} maxLength={1000} value={motivo} onChange={e => setMotivo(e.target.value)}/></label>
     {erro && <p role="alert">{erro}</p>}
     {!naFicha && confirmar}
   </form>;
   return naFicha ? <>
     <Button type="button" variant="outline" onClick={() => setAberto(true)}>Revisar bloqueio anterior</Button>
-    {aberto && <DialogFinanceiro titulo="Revisar bloqueio anterior" onClose={fechar} rodape={<div className="flex flex-wrap justify-end gap-2">
-      <Button type="button" variant="outline" disabled={ocupado} onClick={fechar}>Cancelar</Button>
+    {aberto && <DialogFinanceiro icon={ShieldAlert} titulo="Revisar bloqueio anterior" onClose={fechar} rodape={<div className="flex flex-wrap justify-end gap-2">
       {confirmar}
     </div>}>{conteudo}</DialogFinanceiro>}
   </> : <details><summary>Revisar bloqueio anterior</summary>{conteudo}</details>;

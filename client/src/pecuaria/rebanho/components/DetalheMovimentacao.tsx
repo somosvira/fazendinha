@@ -1,3 +1,4 @@
+import { ArrowLeftRight } from "lucide-react";
 // Painel lateral (largo) com o detalhe de uma movimentação: cabeçalho com origem/destino/motivo/
 // quem fez e a lista dos animais movidos — inclusive os de uma movimentação já desfeita, já que o
 // histórico nunca escode os animais (GET /movimentacoes/:id sempre traz `animais`). Aberto a
@@ -54,9 +55,8 @@ export function DetalheMovimentacao({ id, podeLancar = true, onFechar, onMudou }
     navegarPara(`/pecuaria/rebanho/animais/${animalId}`);
   };
 
-  return <DialogFinanceiro titulo="Movimentação" eyebrow="" className="sm:max-w-3xl" onClose={onFechar}
-      rodape={<Button secondary onClick={onFechar}>Fechar</Button>}>
-      <div className="p-5"><ErrorBox erro={erro} />
+  return <DialogFinanceiro icon={ArrowLeftRight} titulo="Movimentação" onClose={onFechar}>
+      <div><ErrorBox erro={erro} />
       {carregando && !mov ? <EsqueletoFicha label="Carregando movimentação" /> : mov && <div className="grid gap-5">
         <div className="rounded-xl border border-border p-4 text-sm">
           <div className="flex flex-wrap items-center gap-2">

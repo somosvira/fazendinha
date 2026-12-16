@@ -331,9 +331,11 @@
 .repro-atalhos button svg {color:var(--primary)}
 .repro-menu-principal {background:var(--primary);color:white;font-weight:600;border-radius:9px;padding:10px 18px}
 .repro-menu-principal:hover {filter:brightness(.9)}
-.repro-comandos,.repro-conteudo {padding:16px;display:grid;gap:14px;min-width:0}
+.repro-comandos,.repro-conteudo {display:grid;gap:14px;min-width:0}
 .repro-grupos {padding:4px;background:var(--muted);border-radius:12px}
 .repro-opcoes {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.repro-opcoes-grupos {display:grid}
+.repro-opcoes-grupos>.repro-opcoes {grid-area:1/1;align-content:start}
 .repro-previsao {display:flex;gap:12px;flex-wrap:wrap;align-items:center;background:var(--muted);padding:12px;border-radius:10px}
 .repro-conteudo .repro-secao-principal {border:0;margin:0}
 .repro-conteudo .repro-secao-principal>header {padding:0;border:0;background:none;justify-content:flex-end}
@@ -342,7 +344,7 @@
 .repro-conteudo .repro-partos-ficha button {width:100%;justify-content:space-between;border:1px solid var(--border);min-height:42px}
 .repro-conteudo .repro-partos-ficha button::after {content:'›';font-size:20px}
 @container (max-width:835px){.repro-atalhos{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:760px){.repro-visao{grid-template-columns:minmax(0,1fr)}.repro-atalhos button{flex-direction:column;font-size:12px}.repro-grupos{gap:2px}.repro-grupos button{font-size:12px}.repro-comandos,.repro-conteudo{padding:12px}.repro-opcoes{grid-template-columns:1fr}}
+@media(max-width:760px){.repro-visao{grid-template-columns:minmax(0,1fr)}.repro-atalhos button{flex-direction:column;font-size:12px}.repro-grupos{gap:2px}.repro-grupos button{font-size:12px}.repro-opcoes{grid-template-columns:1fr}}
 
 /* O formulário filho usa sua própria camada. Preservar o estado da consulta por baixo. */
 [data-slot=dialog-overlay]:has(+ .repro-consulta[aria-hidden=true] ~ [role=dialog]),

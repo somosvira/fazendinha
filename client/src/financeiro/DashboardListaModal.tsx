@@ -1,3 +1,4 @@
+import { ListFilter } from "lucide-react";
 import { modoFinanceiroVigente, revisaoFinanceira, usePrivacidadeFinanceira, vinculoBancarioVigente } from "./privacidadeFinanceira";
 import { useEffect, useState } from "react";
 import { linkTransacaoAvulsa } from "./navegacao";
@@ -84,10 +85,9 @@ export function DashboardListaModal({ tipo, inicio, fim, pendentes, onClose }: {
   const paginaAtual = Math.min(pagina, totalPaginas);
   const deslocamento = (paginaAtual - 1) * porPagina;
 
-  return <DialogFinanceiro titulo={TITULOS[tipo]} eyebrow={`${dataBR(inicio)} a ${dataBR(fim)}`} onClose={onClose} className="max-w-3xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
-    <div className="min-h-0 overflow-y-auto p-4">
+  return <DialogFinanceiro icon={ListFilter} titulo={TITULOS[tipo]} eyebrow={`${dataBR(inicio)} a ${dataBR(fim)}`} onClose={onClose}>
+    <div>
       {!podeVerValores ? <p role="status">Valores financeiros restritos.</p> : atual?.erro ? <div role="alert"><p>{atual.erro}</p><Button variant="outline" onClick={() => setTentativa(valor => valor + 1)}>Tentar novamente</Button></div> : realizado && !atual?.dados ? <SkeletonListaFinanceira label={`Carregando ${tipo}`} /> : <>
-        <p className="mb-3 text-xs text-muted-foreground">{realizado ? "Mais recentes primeiro · estornos deduzidos na data do registro · transferências excluídas" : "Ordenados por vencimento · saldo ainda pendente"}</p>
         {!total ? <p role="status" className="py-4">Nenhum item no período selecionado.</p> : <ul className="divide-y divide-border">
           {realizado
             ? relevantes.slice(deslocamento, deslocamento + porPagina).map(item => {

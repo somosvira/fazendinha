@@ -12,5 +12,5 @@ export function GraficosIngredientes({ itens, titulo, embutido = false }: { iten
     grupos.set(item.unidade, grupo);
   }
   if (!grupos.size) return null;
-  return <div className="pec-ingredientes-graficos">{[...grupos].map(([unidade, dados]) => <ComparacaoPecuaria embutido={embutido} key={unidade} titulo={`${titulo} · ${unidade}`} descricao="Quantidades na mesma unidade · sem conversão de matéria seca" unidade={unidade} itens={dados} inteiro={false} />)}</div>;
+  return <div className="pec-ingredientes-graficos">{[...grupos].map(([unidade, dados]) => <ComparacaoPecuaria embutido={embutido} key={unidade} titulo={`${titulo} · ${unidade}`} unidade={unidade} itens={dados} inteiro={false} />)}</div>;
 }

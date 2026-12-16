@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { PaginacaoTerrano } from '@/components/PaginacaoTerrano';
@@ -96,11 +97,10 @@ export function RecuperacaoConflito({conflito, carregando, erro, atualizado, con
     {carregando && <EsqueletoFormulario label="Carregando a versão atual" />}
   </section>;
 }
-export function ModalBezerreiro({titulo, aoFechar, children, ocupado = false, erro, form, textoSalvar = 'Salvar', textoCancelar = 'Cancelar', alteracoesExternas = false}: {titulo: string; aoFechar: () => void; children: ReactNode; ocupado?: boolean; erro?: string; form: string; textoSalvar?: string; textoCancelar?: string; alteracoesExternas?: boolean}) {
-  return <PainelCadastro aberto titulo={titulo} onFechar={aoFechar} largura="sm:max-w-4xl"
+export function ModalBezerreiro({titulo, aoFechar, children, ocupado = false, erro, form, textoSalvar = 'Salvar', alteracoesExternas = false, icon}: {icon: LucideIcon; titulo: string; aoFechar: () => void; children: ReactNode; ocupado?: boolean; erro?: string; form: string; textoSalvar?: string; alteracoesExternas?: boolean}) {
+  return <PainelCadastro aberto icon={icon} titulo={titulo} onFechar={aoFechar} largura="ampla"
     bloqueado={ocupado} alteracoesExternas={alteracoesExternas} erroRodape={erro || null}
-    rodape={fechar => <>
-      <Button variant="outline" type="button" disabled={ocupado} onClick={fechar}>{textoCancelar}</Button>
+    rodape={<>
       <Button type="submit" form={form} disabled={ocupado}>{ocupado ? 'Salvando…' : textoSalvar}</Button>
     </>}>
     <div className="bezerreiro">{children}</div>

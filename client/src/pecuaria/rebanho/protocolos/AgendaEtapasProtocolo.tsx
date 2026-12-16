@@ -17,5 +17,5 @@ export function AgendaEtapasProtocolo({ contexto, propriedadeId, onFechar, onAbr
   { chave: "pendentes", titulo: "Pendentes", celula: (g) => <>{g.pendentes}</> },
   { chave: "ao", titulo: "Ação", acoes: true, celula: (g) => <><Button secondary disabled={!g.etapaIds.length} onClick={() => onAbrir(g.momentoId, g.etapaIds[0])}>Abrir etapa</Button></> },
 ]} /></div>{!dados.total && <Empty>Nenhuma tarefa na agenda deste protocolo.</Empty>}<Paginacao paginaAtual={dados.pagina} totalPaginas={Math.max(1, Math.ceil(dados.total / dados.porPagina))} totalItens={dados.total} itensPorPagina={dados.porPagina} onPaginaChange={setPagina} rotulo="etapas agendadas" idSelect="agenda-etapas-pagina" /></>}</div>;
-  return embutida ? conteudo : <PainelCadastro aberto icon={CalendarDays} titulo="Agenda por etapa" onFechar={onFechar} rodape={<Button secondary onClick={onFechar}>Fechar</Button>}>{conteudo}</PainelCadastro>;
+  return embutida ? conteudo : <PainelCadastro aberto icon={CalendarDays} titulo="Agenda por etapa" onFechar={onFechar}>{conteudo}</PainelCadastro>;
 }

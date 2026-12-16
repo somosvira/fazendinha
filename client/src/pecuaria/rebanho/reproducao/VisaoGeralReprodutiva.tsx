@@ -1,8 +1,7 @@
 import { BuscaLista } from "@/components/BuscaLista";
 import { ConsultaOperacional } from "@/components/ConsultaOperacional";
 import { useEffect, useState, type ReactNode } from "react";
-import { CalendarCheck, CircleHelp, ClipboardList, TriangleAlert } from "lucide-react";
-import { IndicadorFinanceiro } from "../../../financeiro/DashboardResumo";
+import { CircleHelp } from "lucide-react";
 import "../../../financeiro/dashboard-grid.css";
 import {
   Button,
@@ -391,6 +390,7 @@ export function VisaoGeralReprodutiva({
         window.location.pathname + window.location.search,
       ),
     );
+  const detalheMotivo = (m: string) => m.replace(/\s*[·;,.—-]*\s*Sem atendimento registrado\.?/gi, "").trim();
   const colunasAlertas: ColunaTabela<GrupoAlerta>[] = [
     ...(consolidado ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 120, celula: (g: GrupoAlerta) => (g.propriedadeId != null ? nomesSitios.get(g.propriedadeId) : undefined) ?? "—" }] : []),
     {
@@ -402,7 +402,7 @@ export function VisaoGeralReprodutiva({
       celula: (g) => (
         <>
           <strong>{g.titulo}</strong>
-          <small className="repro-visao-detalhe">{g.motivo}</small>
+          {detalheMotivo(g.motivo) && <small className="repro-visao-detalhe">{detalheMotivo(g.motivo)}</small>}
         </>
       ),
     },
@@ -421,7 +421,7 @@ export function VisaoGeralReprodutiva({
                   `${n} ${rotuloSituacao(estado).toLocaleLowerCase("pt-BR")}`,
               )
               .join(" · ")
-          : "Sem atendimento registrado";
+          : "—";
       },
     },
     {
@@ -459,16 +459,6 @@ export function VisaoGeralReprodutiva({
   ];
   return (
     <div className="repro-visao-geral">
-      <div className="dashboard-indicadores repro-visao-indicadores">
-        <IndicadorFinanceiro label="Atendimentos hoje" icon={CalendarCheck} tom="neutro"
-          valorFormatado={etapasHoje ? String(etapasHoje.reduce((total, etapa) => total + etapa.atendidos, 0)) : "—"} detalhe="Nas etapas de hoje" />
-        <IndicadorFinanceiro label="Protocolos abertos" icon={ClipboardList} tom="neutro"
-          valorFormatado={execucoes ? String(execucoes.length) : "—"} detalhe="Protocolos e participações" />
-        <IndicadorFinanceiro label="Cuidados em atenção" icon={TriangleAlert}
-          tom={alertas?.cobertura.estado === "ATUALIZADA" && alertas.totaisFiltrados.cuidados > 0 ? "pendente" : "neutro"}
-          valorFormatado={alertas?.cobertura.estado === "ATUALIZADA" ? String(alertas.totaisFiltrados.cuidados) : "—"}
-          detalhe={alertas?.cobertura.estado === "ATUALIZADA" ? undefined : "A conferir"} />
-      </div>
       <div className="repro-visao-secoes">
         <SecaoFicha
           className="repro-visao-painel"
@@ -476,7 +466,7 @@ export function VisaoGeralReprodutiva({
           acoes={
             <span className="repro-visao-resumo">
               {formatBRDateISO(hoje)}
-              {totalHoje != null &&
+              {!!totalHoje &&
                 ` · ${totalHoje} ${totalHoje === 1 ? "cuidado" : "cuidados"}`}
             </span>
           }
@@ -496,7 +486,7 @@ export function VisaoGeralReprodutiva({
             <Empty>Nenhum cuidado previsto para hoje.</Empty>
           )}
         </SecaoFicha>
-        <SecaoFicha className="repro-visao-painel" titulo="Próximos" acoes={proximosFiltrados && <span className="repro-visao-resumo">{proximosFiltrados.length} {proximosFiltrados.length === 1 ? "cuidado" : "cuidados"}</span>}>
+        <SecaoFicha className="repro-visao-painel" titulo="Próximos" acoes={!!proximosFiltrados?.length && <span className="repro-visao-resumo">{proximosFiltrados.length} {proximosFiltrados.length === 1 ? "cuidado" : "cuidados"}</span>}>
           {/* O período fica visível ao lado da busca: é o recorte principal da lista. */}
           <BarraConsulta acao={<PeriodoFinanceiroControl
               inicio={inicio}
@@ -598,10 +588,7 @@ export function VisaoGeralReprodutiva({
               <CoberturaAlertas cobertura={alertas.cobertura} />
               {alertas.itens.length ? (
                 <>
-                  <p className="repro-visao-resumo">
-                    {alertas.totaisFiltrados.cuidados} cuidados ·{" "}
-                    {alertas.totaisFiltrados.animais} animais
-                  </p>
+                  
                   <ConsultaOperacional icone={ICONES_TABELA.alerta}
                     colunas={colunasAlertas}
                     itens={alertas.itens}
@@ -627,8 +614,7 @@ export function VisaoGeralReprodutiva({
                 </Empty>
               ) : (
                 <Empty icone={CircleHelp}>
-                  Não há cuidados conhecidos neste recorte. A cobertura ainda
-                  não permite afirmar ausência de necessidades.
+                  Avaliação incompleta
                 </Empty>
               )}
             </>
@@ -680,15 +666,10 @@ function AnimaisDoCuidado({
   return (
     <DialogFinanceiro
       titulo={grupo.nome}
-      eyebrow=""
+     
       onClose={onFechar}
-      rodape={
-        <Button secondary onClick={onFechar}>
-          Fechar
-        </Button>
-      }
     >
-      <div className="grid gap-4 p-5">
+      <div className="grid gap-4">
         {erro ? (
           <>
             <ErrorBox erro={erro} />

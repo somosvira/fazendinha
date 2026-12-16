@@ -948,12 +948,12 @@ export function FormReproducao({
       catch { setErro("Diagnóstico já salvo. Não foi possível abrir a preparação; tente novamente sem registrar o diagnóstico outra vez."); }
     }}>Preparar próxima IATF</Button>
   </>;
-  const diagnosticoSalvo = <><ErrorBox erro={erro} /><p role="status">Gestação não confirmada. Indicação para nova IATF registrada. A preparação exige revisão e confirmação próprias.</p></>;
+  const diagnosticoSalvo = <><ErrorBox erro={erro} /><p role="status">Gestação não confirmada. Indicação para nova IATF registrada.</p></>;
   const acoesEdicao = <>
-    <Button type="button" variant="outline" disabled={ocupado} onClick={
-      usarModalMatriz && acao === "parto" && etapaParto === "pos" ? () => { setEtapaParto("parto"); setErro(null); } : solicitarSaida}>
-      {usarModalMatriz && acao === "parto" && etapaParto === "pos" ? "Voltar" : "Cancelar"}
-    </Button>
+    {usarModalMatriz && acao === "parto" && etapaParto === "pos"
+      ? <Button type="button" variant="outline" disabled={ocupado} onClick={() => { setEtapaParto("parto"); setErro(null); }}>Voltar</Button>
+      // No modal, fechar já é o X; em página ou dentro de outra tela, o botão continua necessário.
+      : (pagina || inline) && <Button type="button" variant="outline" disabled={ocupado} onClick={solicitarSaida}>Cancelar</Button>}
     <Button type="submit" form={formId} disabled={ocupado || negativoBloqueado || tentativaImpedida ||
       (usarModalMatriz && (acao === "avaliacao" && (!resultado || !tipoExameId) || acao === "tentativa" && consultaSanitaria === "erro"))}>
       {ocupado ? (usarModalMatriz ? "Conferindo…" : "Salvando…")
@@ -1034,9 +1034,9 @@ export function FormReproducao({
     setContextuais(atual => ({ ...atual, vinculosConclusao: [] }));
   };
   const camposAvaliacaoMatriz = acao === "avaliacao" && usarModalMatriz && <>
-    {gestacaoDoFato ? <div className="repro-modal-faixa"><HeartPulse aria-hidden="true" />
+    {gestacaoDoFato ? <div className="modal-terrano-faixa"><HeartPulse aria-hidden="true" />
       <strong>Gestação confirmada</strong>{gestacaoDoFato.confirmadaEm && <time dateTime={gestacaoDoFato.confirmadaEm}>{formatBRDateISO(gestacaoDoFato.confirmadaEm)}</time>}
-    </div> : !contextuais.realizadoSemDG && <div className="repro-modal-faixa" data-tom={tentativaVinculada ? undefined : "neutro"}>
+    </div> : !contextuais.realizadoSemDG && <div className="modal-terrano-faixa" data-tom={tentativaVinculada ? undefined : "neutro"}>
       {tentativaVinculada ? <><Syringe aria-hidden="true" /><span><strong>{ROTULOS_TENTATIVA[tentativaVinculada.tipo ?? ""] ?? "Tentativa"}</strong>
         {" · "}<time dateTime={tentativaVinculada.data}>{formatBRDateISO(tentativaVinculada.data)}</time></span>
         {diasAteExame != null && diasAteExame >= 0 && <span className="repro-tempo-exame">
@@ -1048,39 +1048,39 @@ export function FormReproducao({
         trocarTentativa(tentativaVinculada ? "" : undefined);
       }}>{tentativaVinculada ? "Desvincular" : "Vincular à mais recente"}</Button>}
     </div>}
-    {protocoloVinculado && <div className="repro-modal-faixa">
+    {protocoloVinculado && <div className="modal-terrano-faixa">
       <ClipboardList aria-hidden="true" /><span>Protocolo <strong>{protocoloVinculado.nome}</strong></span>
       {demandaDGProtocolo?.previstaPelaRegra && <span>Diagnóstico previsto em <time dateTime={demandaDGProtocolo.previstaPelaRegra}>{formatBRDateISO(demandaDGProtocolo.previstaPelaRegra)}</time></span>}
       {demandaDGProtocolo?.previstaPara && demandaDGProtocolo.previstaPara !== demandaDGProtocolo.previstaPelaRegra &&
         <span>{demandaDGProtocolo.previstaPelaRegra ? "Reagendado para" : "Diagnóstico previsto em"} <time dateTime={demandaDGProtocolo.previstaPara}>{formatBRDateISO(demandaDGProtocolo.previstaPara)}</time></span>}
     </div>}
     {demandaDGProtocolo?.previstaPara && data !== demandaDGProtocolo.previstaPara.slice(0, 10) &&
-      <div className="repro-modal-faixa" data-tom="atencao"><ShieldAlert aria-hidden="true" />
+      <div className="modal-terrano-faixa" data-tom="atencao"><ShieldAlert aria-hidden="true" />
         A data do exame é diferente da data agendada.
       </div>}
     {!tentativaId && !contextuais.realizadoSemDG && finalidade === "DIAGNOSTICO" && tentativaRecente?.vinculoProtocolo &&
       necessidadesContextuais.some(n => n.finalidade === "DIAGNOSTICO" && n.tarefaId && n.tentativaId === tentativaRecente.id) &&
-      <div className="repro-modal-faixa" data-tom="atencao"><ShieldAlert aria-hidden="true" />O diagnóstico previsto pelo protocolo requer o vínculo com a tentativa.</div>}
+      <div className="modal-terrano-faixa" data-tom="atencao"><ShieldAlert aria-hidden="true" />O diagnóstico previsto pelo protocolo requer o vínculo com a tentativa.</div>}
     {contextuais.avaliacaoContextual ? dataFato : <CamposAvaliacao emModalMatriz indicacaoExplicita
       fixarFinalidade={Boolean(finalidadeInicial || demandaInicial)} dados={dadosAvaliacao}
       onChange={alterarAvaliacao} dataExame={dataFato} aposResultado={<>
-        {negativoBloqueado && <div className="repro-modal-faixa" data-tom="atencao"><ShieldAlert aria-hidden="true" />
+        {negativoBloqueado && <div className="modal-terrano-faixa" data-tom="atencao"><ShieldAlert aria-hidden="true" />
           A conclusão diverge da gestação registrada. Confira a gestação antes de registrar uma perda.
         </div>}
         {motivoTentativaDesconhecida}
-        <div className="repro-modal-grade">
+        <div className="modal-terrano-grade">
           {indicacaoIatf}
           {resultado === "POSITIVO" && !gestacaoDoFato && !previsaoAutomatica && campo("previsao", "Previsão de parto informada", previsao, setPrevisao, false, "date")}
           {resultado && campo("retorno", resultado === "NAO_AVALIADO" && !contextuais.realizadoSemDG ? "Reagendar para" : "Retorno previsto", retorno, setRetorno, false, "date")}
         </div>
         {resultado && <VinculosConclusaoAvaliacao {...filtrosConclusao} onChange={vinculosConclusao => mudarContextuais({ vinculosConclusao })} />}
       </>} />}
-    {contextuais.avaliacaoContextual && negativoBloqueado && <div className="repro-modal-faixa" data-tom="atencao">
+    {contextuais.avaliacaoContextual && negativoBloqueado && <div className="modal-terrano-faixa" data-tom="atencao">
       <ShieldAlert aria-hidden="true" />A conclusão diverge da gestação registrada. Confira a gestação antes de registrar uma perda.
     </div>}
-    <section className="repro-modal-secao">
+    <section className="modal-terrano-secao">
       <h3><ClipboardList aria-hidden="true" />Dados do exame</h3>
-      <div className="repro-modal-grade">{tipoExameCampo}{responsavelExame}</div>
+      <div className="modal-terrano-grade">{tipoExameCampo}{responsavelExame}</div>
       {!tiposExame.length && <p role="status">Nenhum tipo de exame disponível. Confira os cadastros de Reprodução.</p>}
       {campo("anotacao", "Anotação original", anotacao, setAnotacao)}
       {formularioContextual}
@@ -1092,9 +1092,9 @@ export function FormReproducao({
       {!contextuais.avaliacaoContextual && resultadosExame}
       {contextuais.avaliacaoContextual && motivoTentativaDesconhecida}
     </section>
-    <section className="repro-modal-secao">
+    <section className="modal-terrano-secao">
       <h3><NotebookPen aria-hidden="true" />Conduta e observações</h3>
-      {!contextuais.avaliacaoContextual && <div className="repro-modal-grade">
+      {!contextuais.avaliacaoContextual && <div className="modal-terrano-grade">
         <div className="grid gap-2"><span className="text-sm font-medium">Conduta</span>
           <CamposAvaliacao secao="conduta" indicacaoExplicita dados={dadosAvaliacao} onChange={alterarAvaliacao} />
         </div>
@@ -1113,7 +1113,7 @@ export function FormReproducao({
     setProcedimentoEscolhido(true);
   };
   const faixaTentativa = usarModalMatriz && acao === "tentativa" &&
-    <div className="repro-modal-faixa" data-tom={gestanteNaTentativa ? "atencao" : undefined}>
+    <div className="modal-terrano-faixa" data-tom={gestanteNaTentativa ? "atencao" : undefined}>
       <Syringe aria-hidden="true" />
       {gestanteNaTentativa ? <strong>Gestação na data selecionada</strong> : <span>{previaSanitaria?.propriedadeNome
         ? <>Sítio na data da tentativa <strong>{previaSanitaria.propriedadeNome}</strong></>
@@ -1478,7 +1478,7 @@ function ResumoRegistro({ revisao, origem, rotuloTouro, rotuloServico, rotuloSit
         ["Intervenções restringidas", revisao.input.acoes.map(acao => ROTULOS_TENTATIVA[acao] ?? acao).join(", ")],
         ["Motivo", revisao.input.motivo]);
   }
-  return <dl className="repro-modal-grade repro-modal-resumo" aria-label="Dados a registrar">
+  return <dl className="modal-terrano-grade modal-terrano-resumo" aria-label="Dados a registrar">
     {linhas.filter(([, valor]) => valor != null && valor !== "").map(([rotulo, valor]) =>
       <div key={rotulo}><dt>{rotulo}</dt><dd>{valor}</dd></div>)}
   </dl>;
@@ -1486,7 +1486,7 @@ function ResumoRegistro({ revisao, origem, rotuloTouro, rotuloServico, rotuloSit
 
 function FormShellReproducao({ inline, pagina, sobreDetalhe, titulo, onFechar, bloqueado, rodape, children }: { inline: boolean; pagina: boolean; sobreDetalhe?: boolean; titulo: string; onFechar: () => void; bloqueado: boolean; rodape: ReactNode; children: ReactNode }) {
   if (pagina) return <div className="repro-avaliacao-pagina"><PageHeader titulo={titulo} acao={<div className="flex flex-wrap justify-end gap-2">{rodape}</div>} /><section className="repro-avaliacao-corpo">{children}</section></div>;
-  return inline ? <section className="grid gap-4 rounded-lg border border-border p-4"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{titulo}</h3><div className="flex flex-wrap gap-2">{rodape}</div></div>{children}</section> : <PainelCadastro aberto camada={sobreDetalhe ? "sobreDetalhe" : "padrao"} titulo={titulo} onFechar={onFechar} bloqueado={bloqueado} rodape={rodape}>{children}</PainelCadastro>;
+  return inline ? <section className="grid gap-4 rounded-lg border border-border p-4"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{titulo}</h3><div className="flex flex-wrap gap-2">{rodape}</div></div>{children}</section> : <PainelCadastro icon={HeartPulse} aberto camada={sobreDetalhe ? "sobreDetalhe" : "padrao"} titulo={titulo} onFechar={onFechar} bloqueado={bloqueado} rodape={rodape}>{children}</PainelCadastro>;
 }
 
 function ConferenciaAvaliacao({ input, animal, tipoExame, expandirVinculos, responsavelNome, emModalMatriz, tentativaRotulo, gestacaoRotulo, protocolo, previstasPara, conclusoes }: { input: AvaliacaoInput; animal: string; tipoExame?: TipoExame; expandirVinculos: boolean; responsavelNome?: string; emModalMatriz?: boolean; tentativaRotulo?: string; gestacaoRotulo?: string; protocolo?: string; previstasPara?: string | null; conclusoes?: string[] }) {
@@ -1512,7 +1512,7 @@ function ConferenciaAvaliacao({ input, animal, tipoExame, expandirVinculos, resp
       {([ ["Tentativa relacionada", emModalMatriz ? tentativaRotulo ?? (input.tentativaId ? "Tentativa indicada" : "Sem vínculo") : input.tentativaId], ["Gestação relacionada", emModalMatriz ? gestacaoRotulo ?? (input.gestacaoId ? "Gestação vinculada" : null) : input.gestacaoId], ["Protocolo", protocolo], ["Diagnóstico na agenda", previstasPara ? formatBRDateISO(previstasPara) : null], ["Acompanhamentos a concluir", conclusoes?.map(c => finalidade[c] ?? c).join(", ")], ["Motivo do vínculo desconhecido", input.motivoVinculoDesconhecido], ["Anotação original", input.anotacaoOriginal], ["Motivo / observação", input.motivo], ["Previsão de parto informada", input.previsaoParto], ["Retorno de aptidão", input.retornoAptidaoEm] ] as const).map(([rotulo, valor]) => valor ? <div key={rotulo}><dt className="text-sm text-ink-3">{rotulo}</dt><dd>{valor}</dd></div> : null)}
     </dl>;
   return <section className="grid gap-4" aria-label="Conferência da avaliação">
-    <dl className={emModalMatriz ? "repro-modal-grade repro-modal-resumo" : "grid gap-x-8 gap-y-4 sm:grid-cols-2"}>{itens.map(([rotulo, valor]) => <div key={rotulo}><dt className="text-sm text-ink-3">{rotulo}</dt><dd className="font-medium">{valor}</dd></div>)}</dl>
+    <dl className={emModalMatriz ? "modal-terrano-grade modal-terrano-resumo" : "grid gap-x-8 gap-y-4 sm:grid-cols-2"}>{itens.map(([rotulo, valor]) => <div key={rotulo}><dt className="text-sm text-ink-3">{rotulo}</dt><dd className="font-medium">{valor}</dd></div>)}</dl>
     {expandirVinculos ? <section className="border-t border-border pt-4"><h3 className="font-semibold">Detalhes e vínculos do exame</h3>{vinculos}</section>
       : <details className="border-t border-border pt-4"><summary className="cursor-pointer font-semibold">Detalhes e vínculos do exame</summary>{vinculos}</details>}
   </section>;

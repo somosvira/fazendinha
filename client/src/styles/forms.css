@@ -132,30 +132,3 @@
 .toggle[aria-pressed="true"] { background: var(--mast-bg); }
 .toggle[aria-pressed="true"]::after { transform: translateX(20px); }
 
-/* ============ MODAL (Acessos ainda usa; PlanoContas migrou p/ ui/Dialog) ============ */
-
-.modal-overlay {
-  position: fixed; inset: 0;
-  background: var(--fin-overlay);
-  z-index: 60;
-  display: grid; place-items: center;
-}
-.modal {
-  background: var(--bg);
-  width: 520px; max-width: 92vw;
-  border: 1px solid var(--rule);
-  box-shadow: var(--fin-dialog-shadow);
-}
-.modal-head {
-  background: var(--mast-bg); color: var(--mast-ink);
-  padding: 18px 24px;
-  display: flex; justify-content: space-between; align-items: center;
-}
-.modal-head .ttl { font-family: var(--serif); font-size: 22px; }
-.modal-head .close { background: none; border: none; color: var(--mast-ink); font-size: 20px; cursor: pointer; }
-.modal-body { padding: 22px 24px; display: flex; flex-direction: column; gap: 16px; }
-.modal-foot {
-  padding: 16px 24px;
-  border-top: 1px solid var(--rule);
-  display: flex; justify-content: flex-end; gap: 10px;
-}

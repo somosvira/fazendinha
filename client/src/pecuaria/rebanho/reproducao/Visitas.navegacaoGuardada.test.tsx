@@ -66,7 +66,7 @@ describe("intenções concorrentes de navegação da visita", () => {
     await waitFor(() => expect(mocks.guarda).toHaveBeenCalledOnce());
     expect(reqV4).not.toHaveBeenCalled();
     concluir(false);
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Encerrar visita?" })).toBeNull());
     expect(screen.getByRole("button", { name: "Mais ações da visita" })).toBeTruthy();
     expect(reqV4).not.toHaveBeenCalled();

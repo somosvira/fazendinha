@@ -108,7 +108,7 @@ it("permite editar a previsão mesmo quando ela aparece no resumo, conferindo a 
   await screen.findByRole("dialog", { name: "Editar previsão de parto" });
   fireEvent.change(screen.getByRole("textbox", { name: "Previsão (vazio remove a previsão)" }), { target: { value: "28/04/2027" } });
   fireEvent.change(screen.getByRole("textbox", { name: "Motivo" }), { target: { value: "Confirmada por exame posterior" } });
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   expect(await screen.findByRole("dialog", { name: "Descartar alterações?" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Continuar editando" }));
   expect(screen.getByRole("textbox", { name: "Motivo" })).toHaveProperty("value", "Confirmada por exame posterior");

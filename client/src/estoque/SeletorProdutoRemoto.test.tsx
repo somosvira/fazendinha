@@ -23,7 +23,7 @@ it("mostra dados do candidato antes da confirmação e cancelar não altera o va
   expect((screen.getByRole("button", { name: "Confirmar seleção" }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(await screen.findByRole("radio", { name: "Produto B" }));
   expect(within(dialogo).getAllByText("Não informado")).toHaveLength(3);
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   expect(mudou).not.toHaveBeenCalled();
 });
 it("não confirma o produto anterior enquanto o novo valor é carregado", async () => {

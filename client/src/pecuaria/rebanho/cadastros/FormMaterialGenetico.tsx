@@ -1,3 +1,4 @@
+import { Dna } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { criarMaterialGenetico, editarMaterialGenetico, RebanhoApiError } from "../api";
 import type { MaterialGeneticoDTO, RefGenitorInput, TipoMaterialGenetico, TipoSemen } from "../types";
@@ -74,9 +75,9 @@ export function FormMaterialGenetico({ material, tipoFixo, propriedadeId, sobreM
     } finally { emCurso.current = false; setSalvando(false); }
   }
 
-  return <PainelCadastro aberto camada={sobreModal ? "sobreDetalhe" : "padrao"} titulo={material ? `Editar ${material.nome}` : "Novo material genético"}
+  return <PainelCadastro icon={Dna} aberto camada={sobreModal ? "sobreDetalhe" : "padrao"} titulo={material ? `Editar ${material.nome}` : "Novo material genético"}
     bloqueado={salvando} alteracoesExternas={escolhasAlteradas} onFechar={onFechar} erroRodape={campoErro === "nome" ? null : erro || null}
-    rodape={fechar => <><Button secondary onClick={fechar} disabled={salvando}>Cancelar</Button>
+    rodape={<>
       <Button type="submit" form={formId} disabled={salvando}>{material ? "Salvar" : "Salvar no catálogo"}</Button></>}>
     <form id={formId} data-pec-formulario onSubmit={salvar} className="grid gap-4">
       {!tipoFixo && !material && opcoes("Tipo de material", tiposMaterial, tipo, setTipo)}

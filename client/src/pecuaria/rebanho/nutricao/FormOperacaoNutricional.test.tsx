@@ -51,7 +51,7 @@ describe("formulários próprios de nutrição", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar correção" }));
     await waitFor(() => expect(api.corrigirVigencia).toHaveBeenCalledWith("v", { propriedadeId: 2, desde: "2026-09-02", motivo: "Correção conferida" }));
   });
-  it.each(["Cancelar", "Fechar", "Escape"])("protege alteração feita apenas pelo calendário ao sair por %s", async (saida) => {
+  it.each(["Fechar", "Escape"])("protege alteração feita apenas pelo calendário ao sair por %s", async (saida) => {
     const onVoltar = vi.fn();
     render(<FormOperacaoNutricional acao="corrigir" loteId="lote" vigenciaId="v" onVoltar={onVoltar} onSalvo={vi.fn()} />);
     await screen.findByLabelText("Motivo da correção");
@@ -149,10 +149,11 @@ it("resolve o modelo pela data e prioriza exceção do lote sobre padrão mais r
   await alterarControle(screen.getByPlaceholderText("dd/mm/aaaa"), { target: { value: "03/01/2030" } });
   expect(screen.getByText(/Mensal · Conferência dia 12/)).toBeTruthy();
   await alterarControle(screen.getByPlaceholderText("dd/mm/aaaa"), { target: { value: "03/07/2026" } });
-  expect(screen.getByText(/Sem configuração mensal vigente/)).toBeTruthy();
+  expect(screen.queryByText(/Conferência dia/)).toBeNull();
 });
 it("não consulta configurações quando a funcionalidade mensal está desativada", async () => {
   render(<FormOperacaoNutricional acao="atribuir" loteId="lote" dietaInicialId="publicada" onVoltar={vi.fn()} onSalvo={vi.fn()} />);
-  await screen.findByText(/Nutrição mensal não habilitada/);
+  await waitFor(() => expect(mensal.statusMensal).toHaveBeenCalled());
+  expect(screen.queryByText(/Conferência dia/)).toBeNull();
   expect(mensal.configuracoesMensais).not.toHaveBeenCalled();
 });

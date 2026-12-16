@@ -1,3 +1,4 @@
+import { ScanHeart } from "lucide-react";
 import { useRef, useState } from "react";
 import { CampoResponsavel, RESPONSAVEL_VAZIO, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
 import {
@@ -179,7 +180,7 @@ function FormularioAtendimento({
     }
   }
   return (
-    <PainelCadastro
+    <PainelCadastro icon={ScanHeart}
       aberto
       camada="sobreDetalhe"
       titulo={titulo}
@@ -188,9 +189,6 @@ function FormularioAtendimento({
       onFechar={onFechar}
       rodape={
         <>
-          <Button secondary disabled={ocupado} onClick={onFechar}>
-            Cancelar
-          </Button>
           <Button
             type="submit"
             form="atendimento-reprodutivo-alerta"
@@ -224,16 +222,15 @@ function FormularioAtendimento({
             {detalhe.origem.dataReferencia
               ? dataBR(detalhe.origem.dataReferencia)
               : "data não informada"}
-            . Registre somente a remoção que ocorreu. A participação e o consumo
-            original permanecem no histórico.
+            
           </p>
         ) : (
           <p className="text-sm">
             {acao === "DISPENSAR"
-              ? "A dispensa encerra administrativamente este cuidado e não registra execução."
+              ? "O cuidado será encerrado sem atendimento."
               : acao === "RETIRAR"
-                ? "A retirada encerra a participação e suas tarefas pendentes, cancelando automações. Dispositivos inseridos continuam exigindo retirada física registrada."
-                : "Informe quando e para onde encaminhar o cuidado. Esta decisão não comprova execução."}
+                ? "As tarefas pendentes serão canceladas. Dispositivos ainda precisam ser retirados do animal."
+                : "Informe quando e para onde encaminhar o cuidado."}
           </p>
         )}
         <fieldset disabled={ocupado || obsoleta} className="grid gap-4">

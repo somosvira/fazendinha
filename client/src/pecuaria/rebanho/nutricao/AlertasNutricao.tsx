@@ -9,7 +9,7 @@ import { LinkNutricional, rotaNutricao } from "./componentes";
 import { rotaFechamento, rotaOperacaoNutricional } from "./navegacao";
 import { quantidadeNutricional, un } from "./quantidades";
 import { consultarSituacaoFechamentos, MODELOS, type SituacaoLote } from "./situacaoFechamento";
-import { BotaoProcessarDias } from "./ProximosFechamentos";
+import { BotaoProcessarDias } from "./BotaoProcessarDias";
 import { LinkInterno } from "@/components/LinkInterno";
 import { consultarCobertura, DIAS_ATENCAO, hrefProdutoEstoque, ingredientesEmFalta, nomeEstoqueDoIngrediente, textoCobertura, DIAS_ALERTA_VALIDADE } from "./coberturaEstoque";
 import { ICONES_TABELA } from "../../../components/iconesTabela";
@@ -52,10 +52,10 @@ export function AlertasNutricao({ podeLancar }: { podeLancar: boolean }) {
     <div className="nutricao-alertas-controles">
     </div>
     {nada && <Panel className="nutricao-alertas-estado"><Empty>Nada precisa de atenção na nutrição agora.</Empty></Panel>}
-    {d.aFechar.length > 0 && <Secao titulo="Consumo a fechar" total={d.aFechar.length} descricao={`${d.aFechar.length} ${d.aFechar.length === 1 ? "lote tem" : "lotes têm"} dias de consumo sem fechamento até ontem.`}>
+    {d.aFechar.length > 0 && <Secao titulo="Consumo a fechar" total={d.aFechar.length} >
       <TabelaFinanceira icone={ICONES_TABELA.fechamento} compacta rotulo="Lotes com consumo a fechar" itens={d.aFechar} chaveDe={s => s.resumo.lote.id} colunas={[
         { chave: "lote", titulo: "Lote", principal: true, celula: (s: SituacaoLote) => <><LinkNutricional href={rotaNutricao({ aba: "lotes", loteId: s.resumo.lote.id })}>{s.resumo.lote.nome}</LinkNutricional><p className="nutricao-secundario">{s.resumo.lote.propriedade.nome}</p></> },
-        { chave: "dias", titulo: "A fechar", celula: (s: SituacaoLote) => <><strong>{s.dias} {s.dias === 1 ? "dia" : "dias"}</strong><p className="nutricao-secundario">{formatarDataBR(s.inicio)} a {formatarDataBR(s.fim)}</p></> },
+        { chave: "dias", titulo: "A fechar", celula: (s: SituacaoLote) => <strong>{formatarDataBR(s.inicio)} a {formatarDataBR(s.fim)}</strong> },
         ...(podeLancar ? [{ chave: "acao", titulo: "Ação", acoes: true, celula: (s: SituacaoLote) => <LinkNutricional className="nutricao-botao-secundario" href={rotaOperacaoNutricional("consumo", s.resumo.lote.id)}>Fechar período</LinkNutricional> }] : []),
       ]} />
     </Secao>}
@@ -63,7 +63,7 @@ export function AlertasNutricao({ podeLancar }: { podeLancar: boolean }) {
       <TabelaFinanceira icone={ICONES_TABELA.programacao} compacta rotulo="Lotes com dias a processar" itens={d.aProcessar} chaveDe={s => s.resumo.lote.id} colunas={[
         { chave: "lote", titulo: "Lote", principal: true, celula: (s: SituacaoLote) => <><LinkNutricional href={rotaNutricao({ aba: "lotes", loteId: s.resumo.lote.id })}>{s.resumo.lote.nome}</LinkNutricional><p className="nutricao-secundario">{s.resumo.lote.propriedade.nome}</p></> },
         { chave: "tipo", titulo: "Tipo de fechamento", celula: (s: SituacaoLote) => s.mensal ? MODELOS[s.mensal.modelo].rotulo : "—" },
-        { chave: "dias", titulo: "A processar", celula: (s: SituacaoLote) => <><strong>{s.diarios!.dias} {s.diarios!.dias === 1 ? "dia" : "dias"}</strong><p className="nutricao-secundario">{formatarDataBR(s.diarios!.inicio)} a {formatarDataBR(s.diarios!.fim)}</p></> },
+        { chave: "dias", titulo: "A processar", celula: (s: SituacaoLote) => <strong>{formatarDataBR(s.diarios!.inicio)} a {formatarDataBR(s.diarios!.fim)}</strong> },
         ...(podeLancar ? [{ chave: "acao", titulo: "Ação", acoes: true, celula: (s: SituacaoLote) => <BotaoProcessarDias situacao={s} onProcessado={() => void consulta.carregar()} /> }] : []),
       ]} />
     </Secao>}

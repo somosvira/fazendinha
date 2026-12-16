@@ -105,14 +105,17 @@ describe("Lotes do rebanho", () => {
     expect(paginacao.isConnected).toBe(false);
   });
 
-  it("lista lotes com sítio, animais ativos e situação", async () => {
+  it("lista lotes com sítio e animais ativos; a situação só aparece ao mostrar inativos", async () => {
     await montar();
     const tabela = screen.getByRole("table", { name: "Lotes" });
     const linha1 = within(tabela).getByText("Lote 1").closest("tr")!;
     expect(within(linha1).getByText("Sede")).toBeTruthy();
     expect(within(linha1).getByText("3")).toBeTruthy();
-    expect(within(linha1).getByText("Ativo")).toBeTruthy();
-    const linha2 = within(tabela).getByText("Lote 2").closest("tr")!;
+    expect(within(linha1).queryByText("Ativo")).toBeNull();
+    await abrirFiltrosConsulta();
+    fireEvent.click(screen.getByRole("checkbox", { name: /inativos/i }));
+    await aplicarFiltrosConsulta();
+    const linha2 = (await within(await screen.findByRole("table", { name: "Lotes" })).findByText("Lote 2")).closest("tr")!;
     expect(within(linha2).getByText("Inativo")).toBeTruthy();
   });
 
@@ -287,7 +290,7 @@ it("restaura os filtros principais sem apagar o recorte do histórico e acompanh
   expect((screen.getByLabelText("Buscar lote") as HTMLInputElement).value).toBe("2");
   await abrirFiltrosConsulta();
   expect(screen.getByRole("checkbox", { name: "Mostrar inativos" }).getAttribute("aria-checked")).toBe("true");
-  fireEvent.click(screen.getByRole("button",{name:"Cancelar"}));
+  fireEvent.click(screen.getByRole("button",{name:"Fechar"}));
   expect(new URLSearchParams(window.location.search).get("movDesfeitas")).toBe("false");
   window.history.replaceState({}, "", "/pecuaria/rebanho/lotes?visualLotes=tabela&buscaLote=1&movDesfeitas=false");
   fireEvent(window, new PopStateEvent("popstate"));

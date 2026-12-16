@@ -1,3 +1,4 @@
+import { Bell } from "lucide-react";
 import { HistoricoAlerta } from "./HistoricoAlerta";
 import { useEffect, useState } from "react";
 import { Button, ErrorBox, Pill, dataBR } from "@/financeiro/financeiro-ui";
@@ -85,7 +86,7 @@ export function DetalheAlerta({
         conteudoExtra={
           <p className="p-4">
             <strong>{dados.titulo}</strong>
-            <br />A aplicação será vinculada ao cuidado deste animal.
+            
           </p>
         }
         onRegistrar={async (input) => {
@@ -107,12 +108,12 @@ export function DetalheAlerta({
     );
   const reprodutivo = dados?.produtor === "reproducao";
   return (
-    <DialogFinanceiro
+    <DialogFinanceiro icon={Bell}
       titulo={dados?.titulo ?? "Detalhe do alerta"}
-      eyebrow=""
+     
       onClose={onFechar}
     >
-      <div className="alerta-detalhe p-5">
+      <div className="alerta-detalhe">
         {erro ? (
           <>
             <ErrorBox erro={erro} />
@@ -124,16 +125,30 @@ export function DetalheAlerta({
           <p role="status">Consultando detalhes na origem…</p>
         ) : (
           <>
-            <Pill>{rotuloSituacao(dados.situacao)}</Pill>
+            <div className="alerta-topo">
+              <Pill>{rotuloSituacao(dados.situacao)}</Pill>
+              {dados.origem.animal &&
+                    dados.origem.animal.id !== animalIdAtual && (
+                      <Button
+                        secondary
+                        onClick={() => {
+                          onFechar();
+                          navegarPara(linkFichaAnimal(dados.origem.animal!.id));
+                        }}
+                      >
+                        Abrir ficha do animal
+                      </Button>
+                    )}
+            </div>
             <h3 className="alerta-secao-titulo">Evidência do disparo</h3>
             <p className="alerta-evidencia">
               {dados.evidenciaDisparo.motivo ?? dados.motivo}
             </p>
             <dl className="alertas-detalhe-dados">
-              <div>
+              {(dados.origem.estado !== "DISPONIVEL" || data(dados.evidenciaDisparo.dataReferencia) !== data(dados.origem.dataReferencia)) && <div>
                 <dt>Data de referência original</dt>
                 <dd>{data(dados.evidenciaDisparo.dataReferencia)}</dd>
-              </div>
+              </div>}
               {!reprodutivo && (
                 <div>
                   <dt>Produto no disparo</dt>
@@ -149,8 +164,7 @@ export function DetalheAlerta({
               <p className="mt-2">
                 {dados.origem.estado === "REMOVIDA"
                   ? "A origem não está mais disponível."
-                  : "Os detalhes da origem estão indisponíveis."}{" "}
-                A evidência autorizada foi preservada.
+                  : "Os detalhes da origem estão indisponíveis."}
               </p>
             ) : (
               <>
@@ -181,7 +195,7 @@ export function DetalheAlerta({
                     <dt>Referência atual</dt>
                     <dd>{data(dados.origem.dataReferencia)}</dd>
                   </div>
-                  {reprodutivo && (
+                  {reprodutivo && (!dados.origem.previstaPara || data(dados.origem.previstaPara) !== data(dados.origem.dataReferencia)) && (
                     <div>
                       <dt>Data prevista</dt>
                       <dd>
@@ -191,7 +205,7 @@ export function DetalheAlerta({
                       </dd>
                     </div>
                   )}
-                  {dados.origem.dataAtencao && (
+                  {dados.origem.dataAtencao && (["ADIADO", "SUSPENSO"].includes(dados.situacao) || ![dados.origem.dataReferencia, dados.origem.previstaPara].some(d => d && data(d) === data(dados.origem.dataAtencao!))) && (
                     <div>
                       <dt>
                         {["ADIADO", "SUSPENSO"].includes(dados.situacao)
@@ -222,14 +236,9 @@ export function DetalheAlerta({
                     </div>
                   )}
                 </dl>
-                {reprodutivo && (
-                  <p className="alerta-nota">
-                    {dados.origem.tipo === "DISPOSITIVO_SEM_RETIRADA"
-                      ? "A necessidade de retirada física permanece mesmo após dispensa de tarefa ou retirada da participação. Registre a remoção realizada para concluir este cuidado."
-                      : "Programação, reagendamento e decisões administrativas não comprovam atendimento. Registre a execução pelo fluxo do fato correspondente."}
-                  </p>
+                {reprodutivo && dados.origem.tipo === "DISPOSITIVO_SEM_RETIRADA" && (
+                  <p className="modal-terrano-faixa" data-tom="atencao">O dispositivo continua no animal. Registre a retirada para concluir.</p>
                 )}
-                <h3 className="alerta-secao-titulo">O que fazer</h3>
                 <div className="alerta-acoes">
                   {dados.acoes.includes("REGISTRAR_APLICACAO") &&
                     propriedadeId &&
@@ -262,18 +271,6 @@ export function DetalheAlerta({
                         }}
                       />
                     ))}
-                  {dados.origem.animal &&
-                    dados.origem.animal.id !== animalIdAtual && (
-                      <Button
-                        secondary
-                        onClick={() => {
-                          onFechar();
-                          navegarPara(linkFichaAnimal(dados.origem.animal!.id));
-                        }}
-                      >
-                        Abrir ficha do animal
-                      </Button>
-                    )}
                 </div>
               </>
             )}

@@ -1,4 +1,4 @@
-import { ClipboardCheck, History } from "lucide-react";
+import { ClipboardCheck, History, Pencil } from "lucide-react";
 import { useConferenciaImpactos } from "../sanidade/ConferenciaImpactos";
 import { CampoResponsavel, nomeResponsavel, responsavelDoRegistro } from "../components/CampoResponsavel";
 import { DatePicker } from "../../../components/DatePicker";
@@ -172,10 +172,8 @@ export function CorrigirFato({ tipo, id, animalId, propriedadeId, gestacaoInicia
       await reqV4(`/reproducao/${tipo === "parto" ? "partos" : "lactacoes"}/${id}/correcao`, { ...payload, chave: envio.current.chave }, "POST", prop); onSalvo(); } catch (e) { setErro(e instanceof Error ? e.message : String(e)); } finally { emCurso.current = false; setOcupado(false); }
   }
   const titulo = revisao ? "Conferir correção" : tipo === "parto" ? "Corrigir / completar parto" : "Corrigir lactação";
-  const rodape = (fechar: () => void) => <>
-    <Button secondary disabled={ocupado} onClick={revisao ? () => { setRevisao(null); setErro(null); } : fechar}>
-      {revisao ? "Editar" : "Cancelar"}
-    </Button>
+  const rodape = <>
+    {revisao && <Button secondary disabled={ocupado} onClick={() => { setRevisao(null); setErro(null); }}>Editar</Button>}
     <Button type="submit" form="corrigir-fato-v4" disabled={ocupado || !painel}>
       {ocupado ? "Salvando…" : sobreDetalhe && !revisao ? "Revisar correção" : "Salvar correção"}
     </Button>
@@ -183,25 +181,24 @@ export function CorrigirFato({ tipo, id, animalId, propriedadeId, gestacaoInicia
   const corpo = <form id="corrigir-fato-v4" noValidate={tipo === "lactacao" || !!revisao} className="grid gap-4"
     onSubmit={e => { e.preventDefault(); void salvar(); }}>
     <ErrorBox erro={erro} />
-    {sobreDetalhe && contextoExibido && <div className="repro-modal-faixa"><History aria-hidden="true" />{contextoExibido}</div>}
+    {sobreDetalhe && contextoExibido && <div className="modal-terrano-faixa"><History aria-hidden="true" />{contextoExibido}</div>}
     {sobreDetalhe && carregando && <p role="status">Consultando o registro…</p>}
     {sobreDetalhe && !carregando && !painel && <div><Button secondary onClick={() => setRecarregar(v => v + 1)}>Tentar novamente</Button></div>}
-    {sobreDetalhe && !revisao && painel && <section className="repro-modal-secao">
+    {sobreDetalhe && !revisao && painel && <section className="modal-terrano-secao">
       <h3>Registro original</h3>
-      <dl className="repro-modal-grade repro-modal-resumo">
+      <dl className="modal-terrano-grade modal-terrano-resumo">
         <div><dt>{tipo === "parto" ? "Data do parto" : "Início da lactação"}</dt><dd>{dataOriginal ? formatBRDateISO(dataOriginal) : "Não informada"}</dd></div>
         {tipo === "parto" && <div><dt>Responsável</dt><dd>{fato?.responsavel ?? "Não informado"}</dd></div>}
       </dl>
     </section>}
-    {revisao && <section className="repro-modal-secao">
+    {revisao && <section className="modal-terrano-secao">
       <h3><ClipboardCheck aria-hidden="true" />Alterações a salvar</h3>
-      {revisao.length > 0 ? <dl className="repro-modal-grade repro-modal-resumo">
+      {revisao.length > 0 ? <dl className="modal-terrano-grade modal-terrano-resumo">
         {revisao.map(({ campo, anterior, novo }) => <div key={campo}><dt>{campo}</dt>
           <dd>{anterior ? <><span className="block font-normal">Original · {anterior}</span><span>Correção · {novo}</span></> : novo}</dd>
         </div>)}
       </dl> : <p>Nenhuma alteração nos campos do registro.</p>}
       <p className="whitespace-pre-wrap break-words"><strong>Motivo da correção</strong><br />{motivo}</p>
-      <p className="text-sm text-ink-3">O motivo ficará no histórico de correções do registro.</p>
     </section>}
     <div hidden={!!revisao || (!!sobreDetalhe && !painel)}>
       <fieldset disabled={ocupado} className="grid min-w-0 gap-4">
@@ -223,7 +220,7 @@ export function CorrigirFato({ tipo, id, animalId, propriedadeId, gestacaoInicia
     {sobreDetalhe ? <ModalAjusteReprodutivo acao={tipo === "parto" ? "parto" : "situacao"}
       titulo={titulo} animal={animal} etapa={revisao ? "revisao" : "preparacao"} alterado={alterado}
       onFechar={onFechar} bloqueado={ocupado} rodape={rodape}>{corpo}</ModalAjusteReprodutivo> :
-      <PainelCadastro aberto titulo={titulo} onFechar={onFechar} bloqueado={ocupado} rodape={rodape}>{corpo}</PainelCadastro>}
+      <PainelCadastro icon={Pencil} aberto titulo={titulo} onFechar={onFechar} bloqueado={ocupado} rodape={rodape}>{corpo}</PainelCadastro>}
     {impactos.painel}
   </>;
 }

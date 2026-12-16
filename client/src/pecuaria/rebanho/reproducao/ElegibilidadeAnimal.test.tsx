@@ -117,7 +117,7 @@ it("preserva revisão de toque e permite encerrar bloqueio histórico com motivo
   fireEvent.click(await screen.findByRole("button", { name: "Revisar exame de aptidão" }));
   const dialogo = within(screen.getByRole("dialog"));
   expect(dialogo.getByLabelText("Motivo da revisão", { exact: false })).toBeTruthy();
-  fireEvent.click(dialogo.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(dialogo.getByRole("button", { name: "Fechar" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.click(screen.getByText("Revisar bloqueio anterior"));
   fireEvent.change(screen.getByLabelText("Motivo do encerramento"), { target: { value: "Tratamento encerrado e conferido" } });

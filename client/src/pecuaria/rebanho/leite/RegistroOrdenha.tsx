@@ -2,13 +2,13 @@ import { SeletorProdutoLocal } from "../../../estoque/SeletorProdutoLocal";
 import { AvisosAplicacoesTablet } from "./AvisosAplicacoesTablet";
 import { CampoResponsavel, nomeResponsavel } from "../components/CampoResponsavel";
 import { useEffect, useRef, useState } from "react";
-import { Plus, Trash2, TriangleAlert } from "lucide-react";
+import { Plus, Trash2, TriangleAlert, RefreshCw, Milk, ClipboardCheck } from "lucide-react";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/DatePicker";
-import { CabecalhoTabela, TabelaFinanceira, Empty, Pill } from "@/financeiro/financeiro-ui";
+import { TabelaFinanceira, Empty, Pill } from "@/financeiro/financeiro-ui";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 import { classeInput } from "@/financeiro/PainelCadastro";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { listarProdutos, type ProdutoDTO } from "../../../estoque/api";
 import { getUsuario } from "../../../lib/auth";
 import { contextoParcelas, salvarParcelas, confirmarParcelas } from "./parcelas-api";
@@ -33,7 +33,7 @@ export function lerRascunhoOrdenha(chave: string): Rascunho | null {
 }
 function guardar(chave: string, rascunho: Rascunho) { try { sessionStorage.setItem(chave, JSON.stringify(rascunho)); } catch { /* Formulário permanece em memória. */ } }
 
-export function RegistroOrdenha({ sitio, podeLancar, registroId, rascunhoId, aoOcupadoChange }: { sitio: number; podeLancar: boolean; registroId: string; rascunhoId: string; aoOcupadoChange?: (ocupado: boolean) => void }) {
+export function RegistroOrdenha({ sitio, podeLancar, registroId, rascunhoId, aoFechar, aoDevolverFoco }: { sitio: number; podeLancar: boolean; registroId: string; rascunhoId: string; aoFechar: () => void; aoDevolverFoco?: () => void }) {
   const chave = chaveRascunhoOrdenha(sitio, registroId || rascunhoId);
   const [rascunho, setRascunho] = useState<Rascunho>(() => lerRascunhoOrdenha(chave) ?? { data: new URLSearchParams(location.search).get("dataOperacional") || hojeOperacional(), posicao: new URLSearchParams(location.search).get("ordenha") ?? "", parcelas: [], alterado: false, registroId: registroId || undefined, contextoData: "" });
   const [contexto, setContexto] = useState<ContextoParcelas | null>(null);
@@ -41,7 +41,6 @@ export function RegistroOrdenha({ sitio, podeLancar, registroId, rascunhoId, aoO
   const [erroContexto, setErroContexto] = useState("");
   const [revisao, setRevisao] = useState(0);
   const [ocupado, setOcupado] = useState(false);
-  useEffect(() => { aoOcupadoChange?.(ocupado); return () => aoOcupadoChange?.(false); }, [ocupado, aoOcupadoChange]);
   const salvandoRef = useRef(false);
   const campoDataRef = useRef<HTMLLabelElement>(null);
   const validarData = () => campoDataRef.current?.querySelector("input")?.reportValidity() ?? false;
@@ -151,9 +150,13 @@ export function RegistroOrdenha({ sitio, podeLancar, registroId, rascunhoId, aoO
   const idsAtuais = new Set(animaisAtuais.map(a => a.animalId));
   const animais: { animalId: string; brinco: string; nome: string | null; ausente?: boolean }[] = [...animaisAtuais, ...[...new Set(rascunho.parcelas.flatMap(p => p.animais))].filter(id => !idsAtuais.has(id)).map(id => ({ animalId: id, brinco: id, nome: null, ausente: true }))];
   const soma = rascunho.parcelas.filter(p => p.litros.trim());
-  return <div className="leite-page leite-registro" data-confirmada={confirmada || undefined}>
+  return <ModalTerrano titulo={confirmada ? "Consultar ordenha" : "Registrar ordenha"} icone={Milk} largura="maxima" className="financeiro-colorido ordenha-registro-modal"
+    contexto={confirmada ? [contexto?.sessoes.find(s => s.posicaoId === rascunho.posicao)?.nome, formatarDataBR(rascunho.data)].filter(Boolean).join(" · ") : undefined}
+    onFechar={aoFechar} bloqueado={ocupado} onPointerDownOutside={e => e.preventDefault()}
+    onCloseAutoFocus={aoDevolverFoco && (e => { e.preventDefault(); aoDevolverFoco(); })}
+    rodape={contexto && !erroContexto && !confirmada && podeLancar && <><Button variant="outline" disabled={ocupado || emConflito} onClick={() => void salvar()}>Salvar ordenha</Button><Button disabled={ocupado || emConflito} onClick={abrirConfirmacao}>Conferir entrada no estoque</Button></>}>
+  <div className="leite-page leite-registro" data-confirmada={confirmada || undefined}>
     <AvisosAplicacoesTablet key={`${sitio}:${rascunho.data}`} sitio={sitio} data={rascunho.data} />
-    <CabecalhoTabela titulo={confirmada ? "Consultar ordenha" : "Registrar ordenha"} descricao={confirmada ? [contexto?.sessoes.find(s => s.posicaoId === rascunho.posicao)?.nome, formatarDataBR(rascunho.data)].filter(Boolean).join(" · ") : undefined} />
     <div className="leite-registro-corpo">
       {!confirmada && <div className="leite-registro-campos">
         <label ref={campoDataRef}>Data da ordenha<DatePicker required aria-label="Data da ordenha" max={hojeOperacional()} disabled={travado || !!rascunho.registroId} value={rascunho.data} onChange={data => { if (dataValida(data)) setRascunho(r => ({ ...r, data, alterado: true })); }} /></label>
@@ -214,14 +217,13 @@ export function RegistroOrdenha({ sitio, podeLancar, registroId, rascunhoId, aoO
             const volumes = parcelas.map(p => Number(p.litros.replace(",", ".")));
             return <div key={n}><dt>{nomesNatureza[n]}</dt><dd>{volumes.length && volumes.every(v => Number.isFinite(v) && v >= 0) ? formatarLitros(volumes.reduce((a, b) => a + b, 0)) : "Não informado"}</dd></div>;
           })}</dl>
-          <p>{confirmada ? "Todas as parcelas desta ordenha já entraram no estoque." : "Salvar a medição não movimenta o estoque. Confira as origens, a segregação e os produtos antes de confirmar a entrada."}</p>
+          {confirmada && <p>No estoque</p>}
         </aside></div>
         {mensagem && <p role="status">{mensagem}</p>}{erro && <p role="alert" className="leite-erro">{erro}</p>}
-        {!confirmada && podeLancar && <div className="leite-registro-rodape"><Button variant="outline" disabled={ocupado || emConflito} onClick={() => void salvar()}>Salvar ordenha</Button><Button disabled={ocupado || emConflito} onClick={abrirConfirmacao}>Conferir entrada no estoque</Button></div>}
       </>}
     </div>
-    <Dialog open={substituindoRascunho} onOpenChange={setSubstituindoRascunho}><DialogContent aria-describedby={undefined}><DialogHeader><DialogTitle>Usar versão do servidor?</DialogTitle></DialogHeader><p>Os campos locais deste registro serão substituídos pelos dados atuais do servidor. Nenhuma alteração será salva automaticamente.</p><DialogFooter><Button variant="outline" onClick={() => setSubstituindoRascunho(false)}>Cancelar</Button><Button onClick={usarVersaoServidor}>Usar versão do servidor</Button></DialogFooter></DialogContent></Dialog>
-    <Dialog open={!!parcelaOrigens} onOpenChange={v => { if (!v) setOrigens(null); }}><DialogContent className="leite-registro-dialog" aria-describedby={undefined}><DialogHeader><DialogTitle>Animais de origem · {parcelaOrigens ? nomesNatureza[parcelaOrigens.natureza] : ""}</DialogTitle></DialogHeader>{parcelaOrigens && <div className="leite-registro-origens">
+    <ModalTerrano aberto={substituindoRascunho} titulo="Usar versão do servidor?" icone={RefreshCw} largura="compacta" onFechar={() => setSubstituindoRascunho(false)} rodape={<><Button onClick={usarVersaoServidor}>Usar versão do servidor</Button></>}><p>Os campos locais deste registro serão substituídos pelos dados atuais do servidor. Nenhuma alteração será salva automaticamente.</p></ModalTerrano>
+    <ModalTerrano aberto={!!parcelaOrigens} titulo={<>Animais de origem · {parcelaOrigens ? nomesNatureza[parcelaOrigens.natureza] : ""}</>} icone={Milk} onFechar={() => setOrigens(null)} rodape={<Button onClick={() => setOrigens(null)}>Concluir conferência</Button>}>{parcelaOrigens && <div className="leite-registro-origens">
       {animais.map(a => {
         const carencia = contexto && carenciasSessao(contexto, rascunho.posicao).find(c => c.animalId === a.animalId);
         const bloqueado = a.ausente || (parcelaOrigens.natureza === "COMERCIAL" && (!carencia || carencia.estado !== "SEM_RESTRICAO_REGISTRADA"));
@@ -229,14 +231,15 @@ export function RegistroOrdenha({ sitio, podeLancar, registroId, rascunhoId, aoO
       })}
       {!animais.length && <Empty>Nenhum animal identificado no contexto desta data.</Empty>}
       {parcelaOrigens.natureza === "COLOSTRO" && !parcelaOrigens.direta && contexto?.contexto?.criterioColostro?.tipo === "PRIMEIRA_ORDENHA" && <label><input type="checkbox" disabled={travado || !!parcelaOrigens.entradaId} checked={parcelaOrigens.primeira ?? false} onChange={e => mudarParcela(parcelaOrigens.chave, { primeira: e.target.checked })} />Declaro que esta parcela é a primeira ordenha dos animais selecionados após o parto.</label>}
-      {parcelaOrigens.direta && <p>Declaração direta: {parcelaOrigens.justificativa || "Justificativa ainda não informada"}. Nenhum parto ou evento sanitário é criado.</p>}
-    </div>}<DialogFooter><Button onClick={() => setOrigens(null)}>Concluir conferência</Button></DialogFooter></DialogContent></Dialog>
-    <Dialog open={confirmando} onOpenChange={v => { if (!ocupado) setConfirmando(v); }}><DialogContent className="leite-registro-dialog" aria-describedby={undefined}><DialogHeader><DialogTitle>Confirmar parcelas no estoque</DialogTitle></DialogHeader><div className="leite-registro-confirmacao">
+      {parcelaOrigens.direta && <p>Declaração direta: {parcelaOrigens.justificativa || "Justificativa ainda não informada"}.</p>}
+    </div>}</ModalTerrano>
+    <ModalTerrano aberto={confirmando} titulo="Confirmar parcelas no estoque" icone={ClipboardCheck} onFechar={() => setConfirmando(false)} bloqueado={ocupado} rodape={<><Button disabled={ocupado || !conferido || !produtos?.length} onClick={() => void salvar(true)}>{ocupado ? "Confirmando…" : "Confirmar parcelas"}</Button></>}><div className="leite-registro-confirmacao">
       <TabelaFinanceira icone={ICONES_TABELA.ordenha} rotulo="Parcelas a confirmar" itens={rascunho.parcelas.filter(p => !p.entradaId && !p.classificacaoPendente && p.litros.trim())} chaveDe={p => p.chave} colunas={[{ chave: "natureza", titulo: "Natureza", principal: true, celula: p => nomesNatureza[p.natureza] }, { chave: "origem", titulo: "Origem física", celula: p => contexto?.tanques.find(t => t.id === p.tanqueId)?.nome ?? p.recipiente }, { chave: "litros", titulo: "Litros", alinhamento: "direita", celula: p => formatarLitros(Number(p.litros.replace(",", "."))) }]} />
       {rascunho.parcelas.filter(p => !p.entradaId && !p.classificacaoPendente && Number(p.litros.replace(",", ".")) > 0).map((p, i) => <div key={p.chave} className="leite-registro-campos"><label>Produto · {nomesNatureza[p.natureza]} {i + 1}<SeletorProdutoLocal rotulo={`Produto da parcela ${i + 1}`} disabled={ocupado || !produtos} valor={p.produto} opcoes={produtos ?? []} onChange={produto => mudarParcela(p.chave, { produto }, false)} /></label><label>Motivo da natureza<input className={classeInput} disabled={ocupado} minLength={5} value={p.motivo} onChange={e => mudarParcela(p.chave, { motivo: e.target.value }, false)} /></label></div>)}
       {!produtos && !erroProdutos && <EsqueletoLinhas label="Carregando produtos" linhas={2} />}{erroProdutos && <div role="alert">{erroProdutos}<Button variant="outline" onClick={() => setRevisaoProdutos(r => r + 1)}>Tentar novamente</Button></div>}{produtos?.length === 0 && <p>Nenhum produto ativo em litros sem rastreamento de partidas. Confira o cadastro de produtos.</p>}
       <label className="leite-registro-check"><input type="checkbox" checked={conferido} disabled={ocupado} onChange={e => setConferido(e.target.checked)} />Conferi a segregação física, os animais, os produtos e a natureza de cada parcela.</label>
       {erro && <p role="alert" className="leite-erro">{erro}</p>}
-    </div><DialogFooter><Button variant="outline" disabled={ocupado} onClick={() => setConfirmando(false)}>Cancelar</Button><Button disabled={ocupado || !conferido || !produtos?.length} onClick={() => void salvar(true)}>{ocupado ? "Confirmando…" : "Confirmar parcelas"}</Button></DialogFooter></DialogContent></Dialog>
-  </div>;
+    </div></ModalTerrano>
+  </div>
+  </ModalTerrano>;
 }

@@ -14,7 +14,7 @@ import { ContextoModalHistoria, ModalHistoriaCiclo, VinculoModalHistoria } from 
 import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import { tituloMarco } from "./ciclo-reprodutivo";
 import { formatBRDateISO } from "../../../lib/hoje";
-import { Button, brl, Modal, Pill } from "../../../financeiro/financeiro-ui";
+import { Button, brl, Pill } from "../../../financeiro/financeiro-ui";
 import { navegarPara } from "../../../router";
 import { LinkHistorico, materialDaTentativa, textoOrigemManejo } from "./HistoricoReprodutivo";
 import { rotulosReprodutivos, type FatoHistorico } from "./fatos-historico";
@@ -152,7 +152,7 @@ export function DetalheFato({
       animal={ficha?.animal} contexto={naFicha ? `${titulo ?? tituloMarco(fato)} · ${data}` : undefined}
       onFechar={() => setAnulando(false)} onSalvo={onMudou}/>;
   if (!naFicha && custos) {
-    return <Modal titulo="Custos da tentativa" eyebrow="" width="max-w-4xl" onClose={() => setCustosAbertos(false)}>{custos}</Modal>;
+    return <DialogFinanceiro titulo="Custos da tentativa" icon={CircleDollarSign} largura="ampla" onClose={() => setCustosAbertos(false)}>{custos}</DialogFinanceiro>;
   }
   if (!naFicha && (correcao || anulacao)) return correcao || anulacao;
 
@@ -298,20 +298,17 @@ export function DetalheFato({
         ))}
       </div>
   );
-  if (!naFicha) return <Modal
-    titulo={`${fato.grupo} · ${data}`} width="max-w-3xl" eyebrow="" onClose={onFechar}>
-    <div className="p-5 space-y-4">
-      {conteudo}
-      <div className="flex flex-wrap items-center gap-2">
+  if (!naFicha) return <DialogFinanceiro
+    titulo={`${fato.grupo} · ${data}`} icon={ClipboardList} onClose={onFechar}
+    rodape={<>
         {destinoParticipacao && <LinkHistorico href={destinoParticipacao}>Ver participação no protocolo</LinkHistorico>}
         {produto && <Button secondary onClick={() => navegarPara(produto)}>Material no estoque</Button>}
         {movimento && <LinkHistorico href={movimento}>Ver movimento de estoque</LinkHistorico>}
         {servico && <Button secondary onClick={() => navegarPara(servico)}>Serviço associado</Button>}
         {acoesRegistro}
-        <Button secondary onClick={onFechar}>Fechar</Button>
-      </div>
-    </div>
-  </Modal>;
+    </>}>
+    {conteudo}
+  </DialogFinanceiro>;
 
   const transferencia = fato.tipo === "TE";
   const receptora = snapshot?.receptora;
@@ -387,7 +384,7 @@ export function DetalheFato({
       {faixaProtocolo}
       {fato.grupo === "Parto" && <div className="historia-dados-fato">{conteudo}</div>}
     </ModalHistoriaCiclo>
-    {custos && <DialogFinanceiro titulo="Custos da tentativa" onClose={() => setCustosAbertos(false)} elevado className="max-w-4xl z-[1220]">{custos}</DialogFinanceiro>}
+    {custos && <DialogFinanceiro titulo="Custos da tentativa" icon={CircleDollarSign} onClose={() => setCustosAbertos(false)} elevado className="z-[1220]" largura="ampla">{custos}</DialogFinanceiro>}
     {correcao}{anulacao}
   </>;
 }

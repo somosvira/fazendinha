@@ -1,3 +1,4 @@
+import { Baby } from "lucide-react";
 import { useState } from "react";
 import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
 import {
@@ -24,16 +25,13 @@ export function IdentificarCria({
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   return (
-    <PainelCadastro
+    <PainelCadastro icon={Baby}
       aberto
       titulo="Completar identificação da cria"
       onFechar={onFechar}
       bloqueado={ocupado}
       rodape={
         <>
-          <Button secondary disabled={ocupado} onClick={onFechar}>
-            Cancelar
-          </Button>
           <Button type="submit" form="identificar-cria" disabled={ocupado}>
             Salvar identificação
           </Button>

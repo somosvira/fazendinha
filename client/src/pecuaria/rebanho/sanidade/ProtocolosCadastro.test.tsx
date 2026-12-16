@@ -55,7 +55,7 @@ it("consulta o catálogo apenas ao editar ou abrir referência e mantém a lista
   expect(screen.getByRole("button", { name: "Novo protocolo" })).toHaveProperty("disabled", false);
   fireEvent.click(screen.getByRole("button", { name: /Ver detalhes de/ }));
   expect(await screen.findByText("Detalhes indisponíveis")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", {name:"Fechar detalhes"}));
+  fireEvent.click(screen.getByRole("button", {name:"Fechar"}));
   expect(screen.getByText("Controle CCS")).toBeTruthy();
 });
 it("encaminha conclusão ao builder e inativa pelo contrato existente, reconsultando a lista", async () => {

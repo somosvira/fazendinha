@@ -1,7 +1,6 @@
 import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { DatePicker } from "../../../components/DatePicker";
 import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
-import { AjudaCampo } from "@/components/Dica";
 import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState } from "react";
 import type { ConfiguracoesFinanceiras } from "../../../financeiro/novo-api";
@@ -284,10 +283,7 @@ export function NovoDemonstrativoLeite({
             />
           </label>
         </div>
-        <small>
-          Pagamento vazio permanece desconhecido. O valor informado neste
-          documento não confirma recebimento em conta.
-        </small>
+        
         <h3>Composição informada </h3>
 
         {componentes.map((c, i) => (
@@ -465,7 +461,7 @@ export function NovoDemonstrativoLeite({
               Venda #{a.entrega.numeroOperacao} · conferência versão{" "}
               {a.entrega.versao}.{" "}
               {a.entrega.aceitePendente
-                ? "O aceite permanece desconhecido; o teto expedido não é aceite do comprador."
+                ? "Aceite pendente"
                 : `Saldo de volume: ${formatarLitros(Number(a.entrega.quantidadeDisponivel))}.`}
             </p>
             <div className="leite-form-inline">
@@ -511,10 +507,6 @@ export function NovoDemonstrativoLeite({
             </Button>
           </fieldset>
         ))}
-        <p>
-          As quantidades e valores de cada parcela são explícitos. A confirmação
-          confere a soma e os saldos, sem repartir automaticamente.
-        </p>
         {erro && <p role="alert">{erro}</p>}
         <div className="leite-form-inline">
           <Button variant="outline"

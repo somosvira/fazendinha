@@ -54,10 +54,9 @@ it("resposta de outro sítio não substitui o resumo atual", async () => {
   await act(async () => antiga({ ...resumo, litros: "999.000" }));
   expect(screen.queryByText("999 L")).toBeNull();
 });
-it("distingue finalidade pendente de dia sem elegíveis e mantém volume conhecido", async () => {
+it("informa dia sem elegíveis e mantém volume conhecido", async () => {
   vi.mocked(consultarLeite).mockResolvedValue({ ...resumo, litros: "18.5", diasSitioSemAnimaisElegiveis: 1, diasSitioFinalidadePendente: 1 });
   render(<ResumoLeitePainel inicio="2026-10-01" fim="2026-10-02" propriedadeId={2} revisao={0} />);
   await screen.findByText("18,5 L");
   expect(screen.getByText(/1 dia\(s\) por sítio sem animais elegíveis/)).toBeTruthy();
-  expect(screen.getByText(/finalidade histórica a conciliar. Litros registrados preservados/)).toBeTruthy();
 });

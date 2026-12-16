@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
-import { brl, emDias, hoje, mesAtual, Modal, Paginacao, TabelaFinanceira } from "./financeiro-ui";
+import { brl, emDias, hoje, mesAtual, Paginacao, TabelaFinanceira } from "./financeiro-ui";
 
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
@@ -35,26 +35,6 @@ describe("datas locais financeiras", () => {
     expect(emDias(-31)).toBe("2026-09-30");
   });
 });
-
-describe("Modal compartilhado", () => {
-  it("foca o conteúdo, fecha com Escape e restaura o acionador", async () => {
-    function Exemplo() {
-      const [aberto, setAberto] = useState(false);
-      return <><button onClick={() => setAberto(true)}>Abrir exemplo</button>{aberto && <Modal titulo="Exemplo" eyebrow="Teste" onClose={() => setAberto(false)}><label>Motivo<input /></label></Modal>}</>;
-    }
-    render(<Exemplo />);
-    const abrir = screen.getByRole("button", { name: "Abrir exemplo" });
-    abrir.focus(); fireEvent.click(abrir);
-    const dialogo = screen.getByRole("dialog", { name: "Exemplo" });
-    await waitFor(() => expect(dialogo.contains(document.activeElement)).toBe(true));
-    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await waitFor(() => expect(document.activeElement).toBe(abrir));
-  });
-});
-
-
-
 
 it("permite focar e rolar as colunas de uma tabela explícita estreita pelo teclado", () => {
   let avisar = () => {};

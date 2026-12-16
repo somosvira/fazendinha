@@ -1,6 +1,5 @@
 import {DetalhesIndicadoresVisuais} from "./DetalhesIndicadoresVisuais";
 import {DropdownMenu,DropdownMenuTrigger,DropdownMenuContent,DropdownMenuItem,DropdownMenuSeparator} from "@/components/ui/dropdown-menu";
-import {Card} from "@/components/ui/card";
 import {CalendarDays,FileText,Download,History,Archive} from "lucide-react";
 import {DatePicker} from "@/components/DatePicker";
 import {ControleRelatorio} from "../../relatorios/ControlesRelatorio";
@@ -284,7 +283,8 @@ function RelatorioIndicadores({
   const alternar = (valores: string[], v: string) =>
     valores.includes(v) ? valores.filter((x) => x !== v) : [...valores, v];
   const filtrosAlterados = modo === "relatorio" && !!visivel && assinaturaFiltros(filtros()) !== assinaturaFiltros(visivel.filtros);
-  const formularioPeriodo = (<ControleRelatorio tipo="filtros" ativo={modo === "relatorio"}><form
+  const periodoVisivel = `${data(visivel?.filtros.inicio ?? inicio)} a ${data(visivel?.filtros.fim ?? fim)}`;
+  const formularioPeriodo = (<ControleRelatorio tipo="filtros" ativo={modo === "relatorio"} gatilho={abrir => <Button className="rel-periodo-botao" variant="outline" aria-haspopup="dialog" aria-label={`Período e filtros: ${periodoVisivel}`} onClick={abrir}><CalendarDays size={18} aria-hidden/>{periodoVisivel}</Button>}><form
           onSubmit={aplicar}
           className={
             modo === "painel"
@@ -448,7 +448,7 @@ function RelatorioIndicadores({
         )}
         <div className={modo === "relatorio" ? "rel-consulta-toolbar" : undefined}>
 
-        {modo === "relatorio" ? <Card className="rel-periodo-compacto">{visivel&&<><CalendarDays size={19} aria-hidden/><strong>{data(visivel.filtros.inicio)} a {data(visivel.filtros.fim)}</strong><span className="sr-only">{emissao ? `Emissão preservada em ${new Date(emissao.criadoEm).toLocaleString("pt-BR")}` : "Consulta atual"}</span></>}{formularioPeriodo}{filtrosAlterados&&<AjudaCampo rotulo="Filtros ainda não aplicados" texto="Há filtros editados ainda não aplicados. O resultado mantém o período consultado."/>}</Card> : formularioPeriodo}
+        {modo === "relatorio" ? <div className="flex items-center gap-2">{emissao&&<span className="sr-only">{`Emissão preservada em ${new Date(emissao.criadoEm).toLocaleString("pt-BR")}`}</span>}{formularioPeriodo}{filtrosAlterados&&<AjudaCampo rotulo="Filtros ainda não aplicados" texto="Há filtros editados ainda não aplicados. O resultado mantém o período consultado."/>}</div> : formularioPeriodo}
         {ocupado && <EsqueletoPainel label="Carregando indicadores" />}
         {erro && (
           <Button variant="outline" onClick={() => ultimaOperacao.current?.()}>
@@ -474,7 +474,7 @@ function RelatorioIndicadores({
               <DropdownMenuSeparator/><DropdownMenuItem onSelect={abrir}><History/>Emissões anteriores</DropdownMenuItem>
             </DropdownMenuContent></DropdownMenu>
           </div>}><Panel className="space-y-3 p-5 print:hidden">
-            <div><h3 className="font-semibold">Histórico de emissões e exportação</h3><p className="text-sm text-muted-foreground">Emissões preservadas mantêm os dados e critérios originais, sem recalcular os fatos atuais.</p></div>
+            <div><h3 className="font-semibold">Histórico de emissões e exportação</h3></div>
             {carregandoEmissoes && <EsqueletoLinhas label="Carregando emissões" linhas={2} />}
             {erroEmissoes && <div className="space-y-2"><p role="alert" className="text-sm text-destructive">{erroEmissoes}</p><Button variant="outline" onClick={() => void carregarEmissoes()}>Tentar carregar emissões</Button></div>}
           <div className="flex flex-wrap items-end gap-3">
@@ -528,7 +528,7 @@ function RelatorioIndicadores({
         )}
         {modo === "relatorio" && visivel && (
           <>
-            <PainelIndicadores key={`resultado:${JSON.stringify(visivel.filtros)}`} snapshot={visivel} mostrarMetodo={false} exibirDesempenho={false} mostrarPeriodo={false}/>
+            <PainelIndicadores key={`resultado:${JSON.stringify(visivel.filtros)}`} snapshot={visivel} exibirDesempenho={false} mostrarPeriodo={false}/>
             <div
               role="tablist"
               aria-label="Conteúdo do relatório"
@@ -552,7 +552,7 @@ function RelatorioIndicadores({
                 </Button>
               ))}
             </div>
-            {aba === "acompanhamento" && visivel.acompanhamento ? <Panel className="min-w-0 p-5"><IndicadoresAcompanhamento dados={visivel.acompanhamento} propriedadeId={propriedadeId}/></Panel> : aba === "resumo" ? <PainelIndicadores key={JSON.stringify(visivel.filtros)} snapshot={visivel} mostrarMetodo={false} exibirResultado={false}/> : <DetalhesIndicadoresVisuais key={`${aba}:${JSON.stringify(visivel.filtros)}`} snapshot={visivel} aba={aba==='animais'?'animais':'bases'} periodo={periodo} selecionar={setPeriodoId} verAnimais={()=>setAba('animais')}/>}
+            {aba === "acompanhamento" && visivel.acompanhamento ? <Panel className="min-w-0 p-5"><IndicadoresAcompanhamento dados={visivel.acompanhamento} propriedadeId={propriedadeId}/></Panel> : aba === "resumo" ? <PainelIndicadores key={JSON.stringify(visivel.filtros)} snapshot={visivel} exibirResultado={false}/> : <DetalhesIndicadoresVisuais key={`${aba}:${JSON.stringify(visivel.filtros)}`} snapshot={visivel} aba={aba==='animais'?'animais':'bases'} periodo={periodo} selecionar={setPeriodoId} verAnimais={()=>setAba('animais')}/>}
           </>
         )}
       </div>
