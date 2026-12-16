@@ -291,6 +291,7 @@ export type AvaliacaoInput = FatoBase & CamposAvaliacaoContextual & {
   decisaoIatf?: "INDICAR" | "NAO_INDICAR" | null;
   motivo?: string;
   anotacaoOriginal?: string;
+  observacao?: string;
   retornoEm?: string;
   previsaoParto?: string;
   motivoVinculoDesconhecido?: string;
