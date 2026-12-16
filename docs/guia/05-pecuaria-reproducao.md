@@ -50,6 +50,10 @@ Parto, inclusive aborto ou natimorto, inicia novo ciclo e exige novo exame. Apó
 
 Idade e peso, inclusive percentual de peso adulto, são parâmetros configuráveis para avisar que a avaliação está devida. Não são mínimos obrigatórios de aptidão e não substituem o exame. O **Escore de condição corporal (ECC)** é uma observação com data e valor. A ficha separa as curvas por escala informada e inclui no histórico as avaliações que têm só o valor.
 
+Na aba **Reprodução**, abra **Aptidão e restrições** para consultar a aptidão em uma data. Os atalhos **Restrições** e **Retornos** mostram o acompanhamento atual. Em **Gestação**, consulte a previsão, a última avaliação e a tentativa vinculada. Para registrar o desfecho, use **Registrar parto** ou **Registrar perda**.
+
+Em **Situação inicial**, escolha **Vazia** ou **Desconhecida** conforme a informação disponível. Se a matriz já estiver **Gestante**, registre o diagnóstico positivo com a data da confirmação e a origem conhecida ou o motivo da falta de vínculo. Revise os dados antes de confirmar.
+
 Contador de partos igual a zero não prova que a fêmea nunca pariu. Quando houver evidência, registre a **Classe na data do registro** em **Situação inicial**: Novilha ou Vaca, com **Evidência ou referência**. O padrão **Não determinada** conserva a lacuna. Essa declaração não cria parto nem comprova aptidão.
 
 Ficha, manejo e visita compartilham a necessidade de avaliação. As filas incluem **Aptas**, **Avaliação devida**, **Agendadas**, **Retornos de aptidão**, **Aptidão avaliada**, **Pendências de dados** e **Diagnóstico e reconfirmação**. Agendamento e retorno não pressupõem resultado. Uma fêmea pode estar em mais de uma fila; a lista combinada a conta uma vez.

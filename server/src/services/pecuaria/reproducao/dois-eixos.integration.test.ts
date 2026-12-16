@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { prisma } from "../../../db.js";
 import { exigirBancoIntegracaoPecuaria } from "../../../lib/banco-pecuaria-integration.fixture.js";
 import { registrarToqueAptidaoTx } from "./toque-aptidao.js";
+import { avaliacaoSchema } from "./schemas.js";
 import { criarAvaliacaoTx } from "./registros.js";
 import { conferirAptidaoParaAcaoTx, obterElegibilidadesNaDataTx } from "./elegibilidade.js";
 const suite = process.env.PECUARIA_DB_INTEGRATION === "1" ? describe : describe.skip;
@@ -33,5 +34,39 @@ suite("dois eixos no PostgreSQL", () => {
       throw rollback;
     }, { timeout: 60000, isolationLevel: Prisma.TransactionIsolationLevel.Serializable }); }
     catch (e) { if (e !== rollback) throw e; }
+  }, 70000);
+
+  it("registra gestação de entrada sem tentativa e preserva justificativa e observação separadas", async () => {
+    exigirBancoIntegracaoPecuaria();
+    const rollback = new Error("ROLLBACK_GESTACAO_ENTRADA");
+    try {
+      await prisma.$transaction(async tx => {
+        const sitio = await tx.propriedade.create({ data: { nome: `Entrada ${crypto.randomUUID()}` } });
+        const animal = await tx.animal.create({ data: {
+          brinco: `ENTRADA-${crypto.randomUUID()}`, sexo: "F", origem: "COMPRADO",
+          dataNascimento: dia("2023-01-01"), dataEntrada: dia("2026-01-01"),
+          localizacoes: { create: { propriedadeId: sitio.id, desde: dia("2026-01-01") } },
+        } });
+        const entrada = avaliacaoSchema.parse({
+          chave: crypto.randomUUID(), animalId: animal.id, propriedadeId: sitio.id,
+          data: "2026-10-01", finalidade: "DIAGNOSTICO", resultado: "POSITIVO",
+          motivoVinculoDesconhecido: "Sem registro na entrada", observacao: "Nota de teste da matriz",
+          previsaoParto: "2027-03-01", sexoFetal: "F",
+        });
+        const exame = await criarAvaliacaoTx(tx, entrada, null);
+        const registro = await tx.avaliacaoReprodutiva.findUniqueOrThrow({ where: { id: exame.id } });
+        expect(registro).toMatchObject({
+          gestacaoCriada: true, tentativaId: null, motivo: entrada.motivoVinculoDesconhecido,
+          observacao: entrada.observacao, sexoFetal: "F",
+        });
+        expect(await tx.gestacaoAnimal.findMany({ where: { animalId: animal.id } })).toMatchObject([{
+          id: registro.gestacaoId, tentativaId: null, origem: "DOCUMENTADA", previsaoParto: dia("2027-03-01"),
+        }]);
+        const situacao = await obterElegibilidadesNaDataTx(tx, [animal.id], sitio.id, dia(entrada.data));
+        expect(situacao.get(animal.id)?.situacaoReprodutiva).toBe("GESTANTE");
+        await tx.$executeRaw`SET CONSTRAINTS ALL IMMEDIATE`;
+        throw rollback;
+      }, { timeout: 60000, isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (erro) { if (erro !== rollback) throw erro; }
   }, 70000);
 });
