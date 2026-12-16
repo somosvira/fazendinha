@@ -119,6 +119,8 @@ Em **Reprodução → Protocolos → Programar protocolo**, escolha o sítio na 
 
 Em **Insumos**, consulte a estimativa para todo o grupo. Em **Conferência**, consulte juntos Calendário, Insumos, Participantes e Avisos; o contexto reprodutivo informa a data usada na consulta e distingue dados desconhecidos de zero. Os avisos de aptidão exigem ciência por grupo de animais; impedimentos exigem corrigir a seleção. A confirmação reavalia a disponibilidade e os motivos aceitos. O consumo previsto usa as quantidades da versão e o saldo físico do sítio, informa itens a definir e não reserva nem baixa estoque. O atendimento volta a conferir unidade, lote, validade e saldo.
 
+Em **Protocolos**, o grupo passa de **Ativos** para **Histórico** quando todas as etapas, correções e diagnósticos terminam. Se uma etapa for anulada ou reaberta, ele volta para **Ativos**.
+
 O prazo de DG depende da tentativa registrada e da regra aplicável da versão ou do sítio. Sem tentativa ou prazo, a data permanece pendente; datas individuais anteriores são preservadas. Após confirmar, a programação abre na execução. Cada marcador corresponde à etapa publicada e seus procedimentos podem ser escolhidos separadamente; ações antigas sem agrupamento explícito permanecem identificadas dessa forma.
 
 Aplicação, exame, tentativa, avaliação, manejo e retirada de dispositivo são registrados no atendimento. Confira a prévia e veja quais tarefas ficaram concluídas. Adiar ou não atender não administra produto, não insemina e não diagnostica.
