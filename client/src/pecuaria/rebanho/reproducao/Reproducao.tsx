@@ -257,7 +257,7 @@ function ConteudoReproducao({
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [acao, setAcao] = useState<AcaoReprodutiva | null>(acaoDaUrl);
-  const [animalAcao, setAnimalAcao] = useState<string | undefined>(animalId);
+  const [animalAcao, setAnimalAcao] = useState<string | undefined>(() => animalId ?? (acao === "situacao" ? new URLSearchParams(window.location.search).get("animalId") ?? undefined : undefined));
   const [q, setQ] = useState(() =>
     animalId
       ? ""
@@ -321,6 +321,7 @@ function ConteudoReproducao({
     {chave:"animal", naBarra: true,ativo:!!q,limpar:()=>edicaoConsulta.editar("q",""),conteudo:<CampoFiltro rotulo="Animal"><input aria-label="Buscar animal no filtro" className={classeInput} value={edicaoConsulta.rascunho.q} onChange={e=>edicaoConsulta.editar("q",e.target.value)}/></CampoFiltro>},
     {chave:"situacao",ativo:!!situacao,limpar:()=>edicaoConsulta.editar("situacao",""),conteudo:<CampoFiltro rotulo="Situação reprodutiva"><SelectCampo aria-label="Filtrar situação reprodutiva" value={edicaoConsulta.rascunho.situacao} onValueChange={v=>edicaoConsulta.editar("situacao",v)}><option value="">Todas as situações</option>{Array.from(new Set((painel?.animais??[]).map(a=>a.situacao))).map(s=><option key={s} value={s}>{ROTULOS[s]??s}</option>)}</SelectCampo></CampoFiltro>},
   ];
+  const permiteInicial = painel?.animais.some(a => (!animalId || a.animalId === animalId) && a.situacao === "DESCONHECIDA");
   const animais = (painel?.animais ?? []).filter(
     (a) =>
       (!animalId || a.animalId === animalId) &&
@@ -381,7 +382,7 @@ function ConteudoReproducao({
                     ["situacao", "Situação inicial"],
                     ["restricao", "Restrição"],
                   ] as [AcaoReprodutiva, string][]
-                ).map(([a, r]) => (
+                ).filter(([a]) => a !== "situacao" || permiteInicial).map(([a, r]) => (
                   <Button
                     secondary
                     key={a}
@@ -404,7 +405,7 @@ function ConteudoReproducao({
                     ["situacao", "Situação inicial"],
                     ["restricao", "Restrição"],
                   ] as [AcaoReprodutiva, string][]
-                ).map(([a, r]) => (
+                ).filter(([a]) => a !== "situacao" || permiteInicial).map(([a, r]) => (
                   <Button
                     secondary
                     key={a}
@@ -583,7 +584,7 @@ function ConteudoReproducao({
       {acao === "parto" && painel && podeLancar && <RegistrarPartoConferido painel={painel} animalInicial={animalAcao} propriedadeId={propriedadeId ?? undefined}
         onFechar={fecharFormulario} onSalvo={() => { fecharFormulario(); void carregar(); }} />}
       {acao && acao !== "parto" && painel && podeLancar && (
-        <FormReproducao onPrepararIatf={propriedadeId ? ids => abrirPreparacaoIatf(ids, propriedadeId) : undefined}
+        <FormReproducao key={animalAcao} onPrepararIatf={propriedadeId ? ids => abrirPreparacaoIatf(ids, propriedadeId) : undefined}
           acao={acao}
           painel={painel}
           animalInicial={animalAcao}

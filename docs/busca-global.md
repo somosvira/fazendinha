@@ -149,3 +149,7 @@ O diálogo **Detalhar parto** e os cards no cadastro da matriz representam itens
 ## Reposição e retirada de caixas
 
 A página **Reposição de estoque** abre `/estoque?aba=reposicao`, com o acesso de leitura do Estoque. Cada necessidade de reposição é calculada a partir da quantidade disponível por lote e sítio e dos limites do produto. Os atalhos de primeira entrada e a seleção do sítio de retirada dependem do produto aberto e ficam na própria tela de estoque. O resultado pesquisável é a ficha do produto. A retirada fica disponível na ficha conforme o modo de controle, o escopo e a permissão de lançamento. Retiradas em embalagem ou na unidade de estoque e seus estornos aparecem na busca de movimentos, com o sítio do fato e acesso ao movimento exato. O PDF é uma exportação da consulta corrente.
+
+### Correções na ficha reprodutiva
+
+A reversão de gestação e a definição de situação inicial dependem da matriz, do sítio, da autorização para lançar e dos fatos válidos atuais. A busca por animal continua levando à ficha. Essas ações ficam na aba Reprodução, sem atalhos globais para operações que podem estar indisponíveis ou depender de uma conferência.

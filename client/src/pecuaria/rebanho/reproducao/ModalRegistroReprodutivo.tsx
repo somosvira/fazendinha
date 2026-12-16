@@ -1,4 +1,4 @@
-import { Baby, CalendarPlus, ClipboardList, HeartPulse, ScanHeart, ShieldAlert, Syringe, Target } from "lucide-react";
+import { Baby, CalendarPlus, CircleCheck, ClipboardList, HeartPulse, ListChecks, ScanHeart, ShieldAlert, Syringe, Target, Undo2 } from "lucide-react";
 import { useRef, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { ModalTerrano, type TomModal } from "@/components/ModalTerrano";
@@ -14,7 +14,10 @@ const icones = {
   protocolo: CalendarPlus,
   aptidao: Target,
   gestacao: HeartPulse,
-} satisfies Record<AcaoReprodutiva | "protocolo" | "aptidao" | "gestacao", typeof Syringe>;
+  reversao: Undo2,
+  revisarReversao: ListChecks,
+  gestacaoRevertida: CircleCheck,
+} satisfies Record<AcaoReprodutiva | "protocolo" | "aptidao" | "gestacao" | "reversao" | "revisarReversao" | "gestacaoRevertida", typeof Syringe>;
 
 const tons: Partial<Record<keyof typeof icones, TomModal>> = {
   tentativa: "azul", avaliacao: "violeta", parto: "ambar", restricao: "ambar",
@@ -36,7 +39,7 @@ export function ModalRegistroReprodutivo({
   retornoFoco?: HTMLElement | null;
   etapa?: string;
 }) {
-  const consulta = acao === "aptidao" || acao === "gestacao";
+  const consulta = acao === "aptidao" || acao === "gestacao" || acao === "reversao" || acao === "revisarReversao" || acao === "gestacaoRevertida";
   const tituloRef = useRef<HTMLHeadingElement>(null);
 
   return <ModalTerrano

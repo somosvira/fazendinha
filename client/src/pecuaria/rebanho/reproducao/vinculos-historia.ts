@@ -46,6 +46,12 @@ export function vinculosHistoria(fato: FatoHistorico, indice: Map<string, FatoHi
     const chave = chaveFato(alvo);
     if (chave !== chaveFato(fato) && !vinculos.has(chave)) vinculos.set(chave, { alvo, motivo });
   };
+  if (fato.reversao) {
+    adicionar(indice.get(`Avaliação:${fato.reversao.avaliacaoId}`), "Diagnóstico anulado");
+    if (fato.reversao.novaAvaliacaoId)
+      adicionar(indice.get(`Avaliação:${fato.reversao.novaAvaliacaoId}`), "Avaliação após a correção");
+    return [...vinculos.values()];
+  }
   const avaliacoes = registros.filter(f => f.grupo === "Avaliação" && valida(f));
   const partos = registros.filter(f => f.grupo === "Parto" && !f.declarado && valida(f));
   const gestacoes = registros.filter(f => f.grupo === "Gestação" && valida(f));

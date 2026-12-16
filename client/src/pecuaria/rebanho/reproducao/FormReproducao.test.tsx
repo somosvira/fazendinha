@@ -74,6 +74,10 @@ const painelSemGestacao: PainelReprodutivo = {
   ...painel,
   animais: painel.animais.map(animal => ({ ...animal, situacao: "VAZIA", gestacao: null })),
 };
+const painelDesconhecida: PainelReprodutivo = {
+  ...painelSemGestacao,
+  animais: painelSemGestacao.animais.map(animal => ({ ...animal, situacao: "DESCONHECIDA" })),
+};
 function material(id: string, nome: string, produtos: Array<{ id: string; nome: string; unidade: string }>, tipo: MaterialGeneticoDTO["tipo"] = "SEMEN"): MaterialGeneticoDTO {
   const vinculados = produtos.map(p => ({ ...p, saldo: 3, ativo: true, rastrearPartidas: false, categoriaNome: null }));
   return { id, nome, tipo, ativo: true, tipoSemen: null, touro: null, doadora: null, observacao: null, produtos: vinculados, produto: vinculados[0] ?? null, saldo: vinculados[0]?.saldo ?? null };
@@ -362,8 +366,21 @@ async function esperarOpcao(nome: string | RegExp) {
 
 describe("classe comprovada no histórico inicial", () => {
   function abrir() {
-    render(<FormReproducao acao="situacao" painel={painel} animalInicial="a" dataInicial="2026-10-13" onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    render(<FormReproducao acao="situacao" painel={painelDesconhecida} animalInicial="a" dataInicial="2026-10-13" onFechar={vi.fn()} onSalvo={vi.fn()} />);
   }
+  it("oferece apenas matrizes com situação desconhecida no seletor geral", async () => {
+    const dados = { ...painelDesconhecida, animais: [
+      ...painelDesconhecida.animais,
+      ...["VAZIA", "GESTANTE", "AGUARDANDO_DIAGNOSTICO"].map(situacao => ({
+        ...painel.animais[0], animalId: situacao, brinco: situacao, situacao,
+      })),
+    ] };
+    render(<FormReproducao acao="situacao" painel={dados} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    fireEvent.click(screen.getByLabelText("Animal"));
+    expect(await screen.findByRole("option", { name: "100 Matriz" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: /VAZIA|GESTANTE|AGUARDANDO_DIAGNOSTICO/ })).toBeNull();
+  });
+
   it("inicia não determinada apesar do contador de partos e não envia classe presumida", async () => {
     abrir();
     expect(screen.getByLabelText("Classe na data do registro").textContent).toContain("Não determinada");
@@ -1094,7 +1111,7 @@ describe("lançamentos no modal da matriz", () => {
 
   it("protege o rascunho no Cancelar, no botão de fechar e no Escape", async () => {
     const fechar = vi.fn();
-    render(<FormReproducao modalMatriz acao="situacao" painel={painelSemGestacao} animalInicial="a"
+    render(<FormReproducao modalMatriz acao="situacao" painel={painelDesconhecida} animalInicial="a"
       dataInicial="2026-10-13" onFechar={fechar} onSalvo={vi.fn()} />);
     await act(async () => {});
     fireEvent.click(screen.getByRole("radio", { name: "Vazia" }));
@@ -1115,7 +1132,7 @@ describe("lançamentos no modal da matriz", () => {
 });
 
 describe("situação inicial no modal da matriz", () => {
-  function abrir(dados: PainelReprodutivo = painelSemGestacao) {
+  function abrir(dados: PainelReprodutivo = painelDesconhecida) {
     const consultar = vi.mocked(reqV4);
     const padrao = consultar.getMockImplementation()!;
     consultar.mockImplementation(async (...args) => {
@@ -1202,7 +1219,7 @@ describe("situação inicial no modal da matriz", () => {
     expect(onRetornoRegistrado).toHaveBeenCalledWith("exame");
     expect(registrarAvaliacao).toHaveBeenCalledOnce();
     const entrada = vi.mocked(registrarAvaliacao).mock.calls[0][0];
-    expect(entrada).toMatchObject({ resultado: "POSITIVO", finalidade: "DIAGNOSTICO", tipoExameId: "tipo", animalId: "a",
+    expect(entrada).toMatchObject({ situacaoInicial: true, resultado: "POSITIVO", finalidade: "DIAGNOSTICO", tipoExameId: "tipo", animalId: "a",
       data: "2026-10-13", motivoVinculoDesconhecido: "Histórico ausente", observacao: "Ultrassom positivo", retornoEm: "2026-11-13" });
     expect(entrada).not.toHaveProperty("tentativaId");
     expect(entrada).not.toHaveProperty("situacao");
@@ -1211,7 +1228,7 @@ describe("situação inicial no modal da matriz", () => {
   });
 
   it("vincula só a pedido, mantém a tentativa elegível ao alternar e confere a previsão automática", async () => {
-    abrir({ ...painelSemGestacao, tentativas: [
+    abrir({ ...painelDesconhecida, tentativas: [
       { id: "recente", tipo: "IA", animalId: "a", data: "2026-10-05", propriedadeId: 1 },
       { id: "posterior", tipo: "IA", animalId: "a", data: "2026-10-15", propriedadeId: 1 },
       { id: "de-fora", tipo: "IA", animalId: "a", data: "2026-10-08", propriedadeId: 2 },
@@ -1275,22 +1292,26 @@ describe("situação inicial no modal da matriz", () => {
     }));
   });
 
-  it("impede gestação sobreposta, inclusive se o painel mudar durante a revisão", async () => {
-    const { atualizar } = abrir(painel);
+  it.each(["VAZIA", "GESTANTE", "AGUARDANDO_DIAGNOSTICO"])("bloqueia entrada direta para %s", situacao => {
+    abrir({ ...painel, animais: painel.animais.map(a => ({ ...a, situacao })) });
+    expect(screen.getByRole("alert").textContent).toContain("situação reprodutiva desconhecida");
+    expect(screen.queryByRole("radio")).toBeNull();
+  });
+
+  it("bloqueia o diagnóstico de entrada quando o painel muda durante a revisão", async () => {
+    const { atualizar } = abrir();
     escolher("Gestante");
-    expect(botao("Revisar diagnóstico")).toHaveProperty("disabled", true);
-    expect(screen.getByText(/já tem uma gestação em andamento/)).toBeTruthy();
-    atualizar({ ...painelSemGestacao, partos: [{ id: "parto", animalId: "a", data: "2026-10-17" }] });
+    atualizar({ ...painelDesconhecida, partos: [{ id: "parto", animalId: "a", data: "2026-10-17" }] });
     expect(botao("Revisar diagnóstico")).toHaveProperty("disabled", true);
     expect(screen.getByText(/Há um parto registrado/)).toBeTruthy();
-    atualizar(painelSemGestacao);
+    atualizar(painelDesconhecida);
     await esperarOpcao("Exame reprodutivo · v1");
     preencher("Motivo da tentativa não comprovada", "Histórico ausente");
     fireEvent.click(botao("Revisar diagnóstico"));
     await screen.findByRole("region", { name: "Conferência da avaliação" });
     atualizar(painel);
-    await confirmar();
-    expect(screen.getByText(/já tem uma gestação em andamento/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Confirmar avaliação conferida" })).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain("situação reprodutiva desconhecida");
     expect(registrarAvaliacao).not.toHaveBeenCalled();
   });
 });

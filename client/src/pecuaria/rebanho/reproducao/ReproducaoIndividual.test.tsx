@@ -277,7 +277,8 @@ it("reúne os lançamentos em Mais ações e mantém ações nas consultas", asy
  const fechar = vi.fn();
  const {rerender} = render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar menuFicha={{acoes:null, fechar}}/>);
  const menu = within(await screen.findByRole("dialog", {name:"Mais ações"}));
- expect(await menu.findByRole("button", {name:"Registrar situação inicial"})).toBeTruthy();
+ await menu.findByRole("button", {name:"Registrar tentativa"});
+ expect(menu.queryByRole("button", {name:"Registrar situação inicial"})).toBeNull();
  fireEvent.click(menu.getByRole("button", {name:"Registrar tentativa"}));
  expect(fechar).toHaveBeenCalledTimes(1);
  rerender(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar/>);
@@ -431,6 +432,7 @@ it.each([true, false])("mantém os desfechos juntos na gestação e respeita a p
  expect(modal.getByText("Hoje")).toBeTruthy();
  expect(modal.queryByRole("button", { name: "12/12/2026" })).toBeNull();
  expect(modal.getByRole("button", { name: "Detalhes da previsão" })).toBeTruthy();
+ expect(!!modal.queryByRole("button", { name: "Reverter gestação" })).toBe(podeLancar);
  const perda = modal.queryByRole("button", { name: "Registrar perda" });
  const parto = modal.queryByRole("button", { name: "Registrar parto" });
  if (!podeLancar) {
