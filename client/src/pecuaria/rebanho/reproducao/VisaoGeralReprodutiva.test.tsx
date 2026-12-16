@@ -31,6 +31,7 @@ vi.mock("../alertas/api", async (original) => ({
   ...(await original<typeof import("../alertas/api")>()),
   requisicaoAlertas: m.alertas,
 }));
+vi.mock("../../../api/propriedades", () => ({ listarPropriedades: vi.fn().mockResolvedValue([{ id: 7, nome: "Sede", apelido: null, ordem: 1, ativo: true }, { id: 8, nome: "Retiro", apelido: null, ordem: 2, ativo: true }]) }));
 vi.mock("../../../lib/hoje", async (original) => ({
   ...(await original<typeof import("../../../lib/hoje")>()),
   getHojeISO: () => "2026-11-07",
@@ -246,4 +247,29 @@ it("busca próximos cuidados sem alterar Hoje nem ocultar cobertura", async () =
       "Nenhuma atenção identificada pelas regras reprodutivas avaliadas.",
     ),
   ).toBeTruthy();
+});
+
+it("Todos os sítios consulta cada sítio, mostra o sítio e leva a etapa ao sítio dela", async () => {
+  m.etapas.mockImplementation(async (sitio: number) => sitio === 8 ? [{ contextoId: "retiro", modo: "COLETIVO", nome: "Programação do retiro", modelo: "Modelo", etapaId: "etapa-r", etapa: "Etapa r", totalAnimais: 3, atendidos: 0, pendentes: 3, encerrados: 0 }] : []);
+  m.agenda.mockResolvedValue([]);
+  m.execucoes.mockResolvedValue([]);
+  render(<VisaoGeralReprodutiva propriedadeId={null} />);
+  const tabela = await screen.findByRole("table", { name: "Cuidados de hoje" });
+  expect(await within(tabela).findByText("Retiro")).toBeTruthy();
+  expect(m.etapas).toHaveBeenCalledWith(7, "2026-11-07");
+  expect(m.etapas).toHaveBeenCalledWith(8, "2026-11-07");
+  expect(m.alertas).toHaveBeenCalledWith(expect.any(String), undefined, expect.anything(), undefined);
+  expect(within(tabela).getByRole("link", { name: "Abrir etapa" }).getAttribute("href")).toContain("sitio=8");
+});
+it("Todos os sítios mostra o sítio de cada cuidado em atenção", async () => {
+  m.agenda.mockResolvedValue([]);
+  m.execucoes.mockResolvedValue([]);
+  m.etapas.mockResolvedValue([]);
+  const grupo = { chave: "", titulo: "Diagnóstico gestacional", motivo: "Prazo", produtor: "reproducao", tipo: "DG", produtoId: null, produtoNome: null, necessidades: 1, animais: 1, situacoes: { ATRASADO: 1 }, primeiraData: null };
+  m.alertas.mockResolvedValue({ ...vazio, total: 2, itens: [{ ...grupo, chave: "a", propriedadeId: 7 }, { ...grupo, chave: "b", propriedadeId: 8 }], totaisFiltrados: { cuidados: 2, necessidades: 2, animais: 2 } });
+  render(<VisaoGeralReprodutiva propriedadeId={null} />);
+  const tabela = await screen.findByRole("table", { name: "Cuidados em atenção" });
+  expect(within(tabela).getByRole("columnheader", { name: "Sítio" })).toBeTruthy();
+  expect(await within(tabela).findByText("Sede")).toBeTruthy();
+  expect(within(tabela).getByText("Retiro")).toBeTruthy();
 });

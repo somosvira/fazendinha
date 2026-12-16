@@ -43,7 +43,6 @@ import { HistoricoParametrosQualidade } from "./HistoricoParametrosQualidade";
 import { CamposDatasQualidade, DatasQualidade } from "./DatasQualidade";
 import { LaudosQualidade } from "./LaudosQualidade";
 import { Empty } from "@/financeiro/financeiro-ui";
-import { AvisoEscolherSitio } from "../../../components/EscolherSitioSidebar";
 import { EsqueletoLista } from "../../../components/Esqueleto";
 const mensagem = (e: unknown) =>
   e instanceof Error ? e.message : "Não foi possível concluir a operação";
@@ -165,7 +164,7 @@ export function QualidadeLeite({ podeLancar: podeLancarPerfil }: { podeLancar: b
           </Button>
         )}
       </>} />}
-      {aba === "resultados" && (amostras?.consolidado ? <AvisoEscolherSitio /> : <HistoricoParametrosQualidade sitio={sitio} formatos={formatos} data={data} revisao={revisao} />)}
+      {aba === "resultados" && <HistoricoParametrosQualidade sitio={sitio} formatos={formatos} data={data} revisao={revisao} />}
       {erro && <p role="alert">{erro} <Button type="button" variant="outline" onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button></p>}
       {aviso && <p role="status">{aviso}</p>}
       {carregando && <p role="status">Consultando laudos…</p>}

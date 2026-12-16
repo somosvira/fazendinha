@@ -8,10 +8,16 @@ vi.mock("./operacoes-api", () => ({ consultarLeite: vi.fn() }));
 const vazio: ConsultaControlesColetivos = { propriedadeId: 2, periodo: { inicio: "2024-10-01", fim: "2024-10-31" }, itens: [], total: 0, pagina: 1, tamanho: 20 };
 afterEach(cleanup);
 beforeEach(() => { vi.resetAllMocks(); vi.mocked(consultarLeite).mockResolvedValue(vazio); });
-it("exige sítio selecionado e consulta o mesmo intervalo sem natureza ou agrupamento operacional", async () => {
-  const { rerender } = render(<HistoricoColetivoLeite propriedadeId={null} inicio="2024-10-01" fim="2024-10-31" />);
-  expect(screen.getByText(/Selecione um sítio/)).toBeTruthy();
-  expect(consultarLeite).not.toHaveBeenCalled();
+it("em Todos os sítios consulta os agregados de todos e mostra o sítio de cada linha", async () => {
+  vi.mocked(consultarLeite).mockResolvedValue({ ...vazio, propriedadeId: null, consolidado: true, total: 1, itens: [{ id: "a", tipo: "AGREGADO_MENSAL", inicio: "2024-10-01", fim: "2024-10-31", total: "300", unidade: "L", referenciaUnidade: "Litros", parcelas: [], lactacaoId: null, origemColetiva: "Tanque", versao: 1, contexto: "INTERNO", semEfeitoEstoqueFinanceiro: true, origem: { banco: null, chave: null, evidencia: null }, sitio: "Retiro" }] } as ConsultaControlesColetivos);
+  render(<HistoricoColetivoLeite propriedadeId={null} inicio="2024-10-01" fim="2024-10-31" />);
+  expect((await screen.findAllByText("Retiro")).length).toBeGreaterThan(0);
+  expect(screen.getByText("Agregados históricos dos sítios")).toBeTruthy();
+  expect(consultarLeite).toHaveBeenCalledWith("/controles-historicos/coletivos?inicio=2024-10-01&fim=2024-10-31&pagina=1&tamanho=20", null);
+});
+it("consulta o mesmo intervalo sem natureza ou agrupamento operacional", async () => {
+  const { rerender } = render(<HistoricoColetivoLeite propriedadeId={1} inicio="2024-10-01" fim="2024-10-31" />);
+  await screen.findByText("Nenhum agregado histórico no período.");
   rerender(<HistoricoColetivoLeite propriedadeId={2} inicio="2024-10-01" fim="2024-10-31" />);
   await screen.findByText("Nenhum agregado histórico no período.");
   expect(consultarLeite).toHaveBeenCalledWith("/controles-historicos/coletivos?inicio=2024-10-01&fim=2024-10-31&pagina=1&tamanho=20", 2);

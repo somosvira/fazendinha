@@ -143,3 +143,7 @@ p.bez-estado:not([role]){margin:16px 0;padding:24px 20px;border:1px dashed var(-
 .bez-superficie[data-aberta] .bez-disponibilidade dl { padding: 0 16px 8px; }
 .bez-superficie[data-aberta] .bez-painel-secao { border-top: 1px solid var(--border); padding-top: 0; }
 .bez-superficie[data-aberta] .bez-painel-secao .fin-vazio { margin: 0 16px 16px; }
+
+/* Barra de ação e listas soltas dentro da superfície seguem o mesmo recuo das seções. */
+.bez-superficie>:is(.bez-sectionhead,.fin-consulta-responsiva,.bez-paginacao,.fin-vazio){margin-inline:24px}
+.bez-superficie>.bez-sectionhead{margin-top:24px}

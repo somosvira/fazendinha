@@ -5,6 +5,7 @@ import { BuscaLista } from "../components/BuscaLista";
 import { ChartTypeControl, EntradaSaidaChart, type ChartType } from "../components/charts";
 import { Button } from "../components/ui/button";
 import { getHoje } from "../lib/hoje";
+import { listarPropriedades } from "../api/propriedades";
 import { navegarPara } from "../router";
 import {
   chaveBanco, descricaoLancamento, efeitoLancamento, formatarTotalBalanco, moedaComSinal,
@@ -355,11 +356,30 @@ function ListaBalanco({ propriedadeId, podeAbrirOperacao, colunas, estado, edita
   </>;
 }
 
+function useNomesSitios(ativo: boolean) {
+  const [nomes, setNomes] = useState<Map<number, string> | null>(null);
+  useEffect(() => {
+    if (!ativo) { setNomes(null); return; }
+    let vivo = true;
+    void listarPropriedades().then(lista => { if (vivo) setNomes(new Map(lista.map(p => [p.id, p.apelido || p.nome]))); }).catch(() => { if (vivo) setNomes(new Map()); });
+    return () => { vivo = false; };
+  }, [ativo]);
+  return nomes;
+}
+
 export default function Balanco({ propriedadeId, podeAbrirOperacao }: {
   propriedadeId: number | null;
   podeAbrirOperacao: boolean;
 }) {
-  const colunas = useTelaPequena(620) ? COLUNAS_CELULAR : COLUNAS;
+  const pequena = useTelaPequena(620);
+  const sitios = useNomesSitios(propriedadeId == null);
+  // Todos os sítios: cada linha mostra o sítio do lançamento.
+  const colunas = useMemo(() => {
+    const base = pequena ? COLUNAS_CELULAR : COLUNAS;
+    if (!sitios) return base;
+    const sitio: ColunaTabela<LancamentoBalanco> = { chave: "sitio", titulo: "Sítio", larguraMinima: 100, celula: item => sitios.get(item.propriedadeId) ?? "Não informado" };
+    return pequena ? base : [base[0], sitio, ...base.slice(1)];
+  }, [pequena, sitios]);
   const { estado, editar } = useEstadoBalanco();
   return <PaginaFinanceira colorida>
     {estado.lancamento ? <DetalheBalanco id={estado.lancamento} foco={estado.foco} propriedadeId={propriedadeId} podeAbrirOperacao={podeAbrirOperacao} colunas={colunas} /> :

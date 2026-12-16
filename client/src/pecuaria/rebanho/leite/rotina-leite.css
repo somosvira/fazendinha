@@ -40,15 +40,17 @@
 .leite-rotina-reformulada .leite-coberturas{padding:24px;background:var(--card);border:1px solid var(--border);border-radius:12px}
 
 @media(max-width:650px){.leite-producao-evolucao,.leite-producao-registro{padding:16px}.leite-rotina-reformulada .leite-cabecalho-acoes{flex-wrap:wrap}.leite-rotina-reformulada .leite-modulo-acoes>button{flex:1}}
-/* A data e a ação principal mantêm largura legível no telefone. */
+/* Telefone: calendário, Ferramentas e Configurações numa linha só; registrar ordenha ocupa a linha de baixo. */
 @media(max-width:650px){
- .leite-rotina-reformulada .leite-cabecalho-acoes{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:12px;align-items:center}
+ .leite-rotina-reformulada .fin-cabecalho-acoes:has(>.leite-cabecalho-acoes){flex:1 1 100%;width:100%}
+ .leite-rotina-reformulada .leite-cabecalho-acoes{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%}
+ .leite-rotina-reformulada .leite-cabecalho-acoes button{min-height:44px}
  .leite-rotina-reformulada .leite-modulo-acoes{display:contents}
- .leite-rotina-reformulada .leite-modulo-acoes>div{grid-column:1;grid-row:1;width:100%;min-width:0}
- .leite-rotina-reformulada .leite-modulo-acoes>button{grid-column:1/-1;width:100%;min-width:0}
- .leite-rotina-reformulada .leite-modulo-acoes>[data-ordenha-registro=novo]{grid-row:2}
- .leite-rotina-reformulada .leite-modulo-acoes>[data-ordenha-registro=rascunho]{grid-row:3}
- .leite-rotina-reformulada .leite-configuracoes-acao{grid-column:2;grid-row:1;width:44px;height:44px;padding:0}
+ .leite-rotina-reformulada .leite-modulo-acoes>div{flex:1 1 160px;max-width:none;min-width:0}
+ .leite-rotina-reformulada .leite-modulo-acoes>button{flex:1 1 auto;min-width:0}
+ .leite-rotina-reformulada .leite-modulo-acoes>button.leite-data-icone{flex:0 0 44px;width:44px;height:44px}
+ .leite-rotina-reformulada .leite-modulo-acoes>[data-ordenha-registro]{order:2;flex:1 1 100%}
+ .leite-rotina-reformulada .leite-configuracoes-acao{flex:0 0 44px;width:44px;height:44px;padding:0}
  .leite-rotina-reformulada .leite-configuracoes-acao>span{display:none}
  .leite-rotina-reformulada .ordenhas-visao-periodo{gap:16px;padding:16px}
  .leite-rotina-reformulada .leite-navegacao{margin-bottom:16px}

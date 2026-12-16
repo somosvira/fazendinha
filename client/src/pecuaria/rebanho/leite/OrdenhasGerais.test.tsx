@@ -10,7 +10,8 @@ import { chaveRascunhoOrdenha } from "./RegistroOrdenha";
 import { responsavelDeFora } from "../components/responsavel.fixture";
 vi.mock("../components/responsaveis-api", () => ({ listarResponsaveis: vi.fn().mockResolvedValue({ itens: [] }) }));
 vi.mock("./parcelas-api", () => ({ consultarParcelas: vi.fn(), contextoParcelas: vi.fn(), salvarParcelas: vi.fn(), confirmarParcelas: vi.fn() }));
-vi.mock("../../../propriedadeScope", () => ({ getPropriedadeAtiva: () => 1 }));
+const escopo = vi.hoisted(() => ({ sitio: 1 as number | null, pedirTrocaSitio: (_id: number | null) => {} }));
+vi.mock("../../../propriedadeScope", () => ({ getPropriedadeAtiva: () => escopo.sitio, EVENTO_SITIO_TROCADO: "terrano:sitio-trocado", pedirTrocaSitio: (id: number | null) => escopo.pedirTrocaSitio(id) }));
 vi.mock("../../../estoque/api", () => ({ listarProdutos: vi.fn(async () => []) }));
 vi.mock("@/components/DatePicker", () => ({ DatePicker: ({ onChange, ...props }: { onChange: (v: string) => void }) => <input type="date" {...props} onChange={e => onChange(e.target.value)} /> }));
 const contexto: ContextoParcelas = {
@@ -32,7 +33,7 @@ beforeEach(() => {
   HTMLElement.prototype.hasPointerCapture = vi.fn(() => false);
   HTMLElement.prototype.releasePointerCapture = vi.fn();
 });
-afterEach(() => { cleanup(); vi.resetAllMocks(); });
+afterEach(() => { cleanup(); vi.resetAllMocks(); escopo.sitio = 1; });
 it("abre na consulta, distingue zero de ausência e mantém o período ao abrir e voltar", async () => {
   render(<OrdenhasGerais podeLancar />);
   await screen.findAllByText("Manhã");
@@ -106,64 +107,54 @@ it("encaminha sessão individual ao controle individual preservando data, ordenh
   expect(contextoParcelas).not.toHaveBeenCalled();
 });
 
-function paginarFixtures(total = 30) {
+/** `dias` dias com 2 ordenhas cada, paginados por dia inteiro como o servidor faz. */
+function paginarFixtures(dias = 10) {
   vi.mocked(consultarParcelas).mockImplementation(async (_sitio, q) => {
     const pagina = Number(q.get("pagina")), porPagina = Number(q.get("porPagina"));
-    const todos = Array.from({ length: total }, (_, i) => ({ ...lista.itens[0], id: `s${i + 1}`, nome: `Ordenha ${i + 1}` }));
-    return { ...lista, total, pagina, porPagina, itens: todos.slice((pagina - 1) * porPagina, pagina * porPagina) };
+    const datas = Array.from({ length: dias }, (_, i) => `2026-10-${String(24 - i).padStart(2, "0")}`);
+    const daPagina = datas.slice((pagina - 1) * porPagina, pagina * porPagina);
+    const itens = daPagina.flatMap(data => [1, 2].map(ordem => ({ ...lista.itens[0], id: `${data}-${ordem}`, dataOperacional: data, ordem, nome: ordem === 1 ? "Manhã" : "Tarde" })));
+    return { ...lista, paginarPor: "dia" as const, total: dias * 2, totalDias: dias, pagina, porPagina, itens };
   });
 }
-it("consulta seis por padrão e muda tamanho explicitamente sem perder filtros ou alternância", async () => {
+it("pagina por dias inteiros, sem seletor de tamanho, mantendo filtros", async () => {
   paginarFixtures();
-  history.replaceState(null, "", "/pecuaria/leite?ordenhasInicio=2026-10-01&ordenhasFim=2026-10-24&ordenhasBusca=manhã&ordenhasNatureza=COMERCIAL");
+  history.replaceState(null, "", "/pecuaria/leite?ordenhasInicio=2026-10-01&ordenhasFim=2026-10-24&ordenhasBusca=manhã&ordenhasNatureza=COMERCIAL&ordenhasTamanho=12");
   render(<OrdenhasGerais podeLancar={false} />);
-  await screen.findByText("1–6 de 30 ordenhas");
-  expect(vi.mocked(consultarParcelas).mock.lastCall?.[1].get("porPagina")).toBe("6");
-  expect(screen.getAllByRole("button", { name: /Editar registro|Consultar/ })).toHaveLength(6);
+  await screen.findByText("1–7 de 10 dias");
+  const primeira = vi.mocked(consultarParcelas).mock.lastCall?.[1];
+  expect(primeira?.get("paginarPor")).toBe("dia");
+  expect(primeira?.get("porPagina")).toBe("7");
+  expect(screen.queryByRole("combobox", { name: "Itens por página" })).toBeNull();
+  expect(screen.getAllByRole("button", { name: /Consultar/ })).toHaveLength(14);
   fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
-  await screen.findByText("7–12 de 30 ordenhas");
-  await selecionarCampoLeite("Itens por página", "12");
-  await screen.findByText("1–12 de 30 ordenhas");
+  await screen.findByText("8–10 de 10 dias");
   const query = vi.mocked(consultarParcelas).mock.lastCall?.[1];
-  expect(query?.get("pagina")).toBe("1");
-  expect(query?.get("porPagina")).toBe("12");
+  expect(query?.get("pagina")).toBe("2");
   expect(query?.get("busca")).toBe("manhã");
   expect(query?.get("natureza")).toBe("COMERCIAL");
-  expect(new URLSearchParams(location.search).get("ordenhasTamanho")).toBe("12");
-  expect(new URLSearchParams(location.search).get("paginaOrdenhas")).toBeNull();
-  expect(screen.getByRole("table", { name: "Ordenhas registradas" })).toBeTruthy();
-  expect(screen.getAllByRole("button", { name: /Editar registro|Consultar/ })).toHaveLength(12);
+  expect(screen.getAllByRole("button", { name: /Consultar/ })).toHaveLength(6);
 });
-it.each(["6", "12", "20", "0", "7", "abc"])("valida tamanho vindo da URL: %s", async tamanho => {
+it("retoma a página ao abrir e voltar de um registro", async () => {
   paginarFixtures();
-  history.replaceState(null, "", `/?ordenhasTamanho=${tamanho}`);
-  render(<OrdenhasGerais podeLancar={false} />);
-  await screen.findByRole("table", { name: "Ordenhas registradas" });
-  const esperado = ["6", "12", "20"].includes(tamanho) ? tamanho : "6";
-  expect(vi.mocked(consultarParcelas).mock.lastCall?.[1].get("porPagina")).toBe(esperado);
-  expect(screen.getByRole("combobox", { name: "Itens por página" }).textContent).toContain(esperado);
-});
-it("retoma página e tamanho ao abrir e voltar de um registro", async () => {
-  paginarFixtures();
-  history.replaceState(null, "", "/?leiteModo=geral&ordenhasInicio=2026-10-01&ordenhasFim=2026-10-24&ordenhasTamanho=12&paginaOrdenhas=2");
+  history.replaceState(null, "", "/?leiteModo=geral&ordenhasInicio=2026-10-01&ordenhasFim=2026-10-24&paginaOrdenhas=2");
   render(<OrdenhasGerais podeLancar />);
-  await screen.findByText("13–24 de 30 ordenhas");
+  await screen.findByText("8–10 de 10 dias");
   fireEvent.click(screen.getAllByRole("button", { name: /Editar registro|Consultar/ })[0]);
   await screen.findByLabelText("Data da ordenha");
   fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
-  await screen.findByText("13–24 de 30 ordenhas");
-  expect(new URLSearchParams(location.search).get("ordenhasTamanho")).toBe("12");
+  await screen.findByText("8–10 de 10 dias");
   expect(new URLSearchParams(location.search).get("paginaOrdenhas")).toBe("2");
   expect(new URLSearchParams(location.search).get("ordenhasInicio")).toBe("2026-10-01");
 });
-it("reconsulta a última página válida quando a página da URL excede os resultados", async () => {
-  paginarFixtures(13);
-  history.replaceState(null, "", "/?ordenhasTamanho=6&paginaOrdenhas=9");
+it("reconsulta a última página válida quando a página da URL excede os dias", async () => {
+  paginarFixtures(9);
+  history.replaceState(null, "", "/?paginaOrdenhas=9");
   render(<OrdenhasGerais podeLancar={false} />);
-  await screen.findByText("13–13 de 13 ordenhas");
-  expect(new URLSearchParams(location.search).get("paginaOrdenhas")).toBe("3");
-  expect(vi.mocked(consultarParcelas).mock.lastCall?.[1].get("pagina")).toBe("3");
-  expect(screen.getAllByRole("button", { name: /Editar registro|Consultar/ })).toHaveLength(1);
+  await screen.findByText("8–9 de 9 dias");
+  expect(new URLSearchParams(location.search).get("paginaOrdenhas")).toBe("2");
+  expect(vi.mocked(consultarParcelas).mock.lastCall?.[1].get("pagina")).toBe("2");
+  expect(screen.getAllByRole("button", { name: /Consultar/ })).toHaveLength(4);
 });
 
 it("mostra o dia atual como abertura padrão sem criar um filtro removível", async () => {
@@ -226,4 +217,42 @@ it("ordenhas sem aferição mostram Sem aferição no volume, sem confundir com 
   const resumo = await screen.findByLabelText("Resumo das ordenhas");
   expect(resumo.textContent).toContain("Sem aferição");
   expect(resumo.textContent).toContain("0 de 1 ordenhas com aferição");
+});
+it("em Consolidado lista as ordenhas de todos os sítios com o sítio de cada linha e abre no sítio da linha", async () => {
+  escopo.sitio = null;
+  const pedidos: (number | null)[] = [];
+  escopo.pedirTrocaSitio = id => { pedidos.push(id); window.dispatchEvent(new CustomEvent("terrano:sitio-trocado", { detail: id })); };
+  vi.mocked(consultarParcelas).mockResolvedValue({ ...lista, propriedadeId: null, consolidado: true, itens: [{ ...lista.itens[0], propriedadeId: 2, sitio: "Mexicana" }] });
+  render(<OrdenhasGerais podeLancar />);
+  expect(await screen.findByText("Mexicana")).toBeTruthy();
+  expect(vi.mocked(consultarParcelas).mock.calls[0][0]).toBeNull();
+  expect(screen.queryByRole("columnheader", { name: "Sítio" })).toBeNull();
+  // Dia com um único sítio: uma faixa só (data · sítio), sem repetir o resumo.
+  expect(screen.getAllByText("1 ordenha · 0 L")).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: /Registrar ordenha/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Consultar Manhã \(Mexicana\)/ }));
+  expect(pedidos).toEqual([2]);
+  expect(new URLSearchParams(location.search).get("registroId")).toBe("s1");
+});
+it("em Consolidado, dia com vários sítios mostra o total do dia e uma faixa por sítio", async () => {
+  escopo.sitio = null;
+  const base = lista.itens[0];
+  vi.mocked(consultarParcelas).mockResolvedValue({ ...lista, propriedadeId: null, consolidado: true, total: 3, itens: [
+    { ...base, id: "a", propriedadeId: 1, sitio: "Sítio principal", litros: 10 },
+    { ...base, id: "b", propriedadeId: 2, sitio: "Mexicana", litros: 5 },
+    { ...base, id: "c", propriedadeId: 2, sitio: "Mexicana", ordem: 2, nome: "Tarde", litros: 5 },
+  ] });
+  render(<OrdenhasGerais podeLancar />);
+  expect(await screen.findByText("3 ordenhas · 20 L")).toBeTruthy();
+  expect(screen.getByText("2 ordenhas · 10 L")).toBeTruthy();
+  expect(screen.getByText("1 ordenha · 10 L")).toBeTruthy();
+  expect(screen.getByText("Mexicana")).toBeTruthy();
+});
+it("em Consolidado num dia só não repete a data dentro da tabela", async () => {
+  escopo.sitio = null;
+  history.replaceState(null, "", "/pecuaria/rebanho/leite?leiteModo=geral&ordenhasInicio=2026-10-24&ordenhasFim=2026-10-24");
+  vi.mocked(consultarParcelas).mockResolvedValue({ ...lista, propriedadeId: null, consolidado: true, itens: [{ ...lista.itens[0], propriedadeId: 2, sitio: "Mexicana" }] });
+  render(<OrdenhasGerais podeLancar />);
+  expect(await screen.findByText("Mexicana")).toBeTruthy();
+  expect(screen.queryByText("24/10/2026")).toBeNull();
 });
