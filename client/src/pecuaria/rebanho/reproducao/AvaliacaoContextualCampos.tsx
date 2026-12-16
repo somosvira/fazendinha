@@ -7,6 +7,7 @@ import { SelectCampo } from "../../../financeiro/SelectCampo";
 import { classeInput } from "../../../financeiro/PainelCadastro";
 import { CamposResultadoExame, type CampoExame } from "../sanidade/CamposExame";
 import { CamposAptidao } from "./CamposAptidao";
+import { VinculosConclusaoAvaliacao, type NecessidadeSelecionavel } from "./VinculosConclusaoAvaliacao";
 import {
   consultarCatalogoAvaliacao,
   type AvaliacaoContextualInput,
@@ -19,11 +20,7 @@ import {
 } from "./avaliacao-contextual-api";
 
 export type DadosFormularioContextual = DadosAvaliacaoContextual;
-export type NecessidadeSelecionavel = {
-  id: string;
-  finalidade: string;
-  previstaPara?: string | null;
-};
+export type { NecessidadeSelecionavel } from "./VinculosConclusaoAvaliacao";
 
 /** A adoção conserva apenas observações já informadas; não escolhe conclusões clínicas. */
 export function adotarCatalogoAvaliacao(
@@ -78,6 +75,9 @@ export function AvaliacaoContextualCampos({
   disabled = false,
   identificacao,
   ocultarSemCatalogo = false,
+  emModalMatriz = false,
+  dataExameISO = "",
+  versaoFormato,
 }: {
   propriedadeId: number;
   contexto: ContextoAvaliacao;
@@ -89,6 +89,9 @@ export function AvaliacaoContextualCampos({
   disabled?: boolean;
   identificacao?: string;
   ocultarSemCatalogo?: boolean;
+  emModalMatriz?: boolean;
+  dataExameISO?: string;
+  versaoFormato?: number;
 }) {
   const [contexto, setContexto] = useState(contextoInicial);
   const [catalogo, setCatalogo] = useState<CatalogoAvaliacao | null>(null);
@@ -164,6 +167,7 @@ export function AvaliacaoContextualCampos({
         patch.finalidade = "SEXAGEM";
       } else if (dados.finalidade === "SEXAGEM") {
         patch.resultado = "NAO_AVALIADO";
+        patch.finalidade = "DIAGNOSTICO";
         patch.realizadoSemDG = true;
       }
     }
@@ -188,7 +192,7 @@ export function AvaliacaoContextualCampos({
   return (
     <fieldset
       disabled={disabled || adotando}
-      className="grid gap-3 border-t border-border pt-4"
+      className={emModalMatriz ? "repro-modal-secao grid gap-3" : "grid gap-3 border-t border-border pt-4"}
     >
       <legend className="font-semibold">
         Itens e encaminhamentos da avaliação
@@ -548,7 +552,11 @@ export function AvaliacaoContextualCampos({
                     })}
                   </fieldset>
                 )}
-                {necessidades.length > 0 && (
+                {emModalMatriz && <VinculosConclusaoAvaliacao necessidades={necessidades} dados={dados}
+                  data={dataExameISO} tipoExameId={catalogo.tipoExameId} versaoFormato={versaoFormato}
+                  propriedadeId={propriedadeId} vinculos={dados.vinculosConclusao}
+                  onChange={vinculosConclusao => onChange({ vinculosConclusao, revisaoContextual: undefined })}/>}
+                {!emModalMatriz && necessidades.length > 0 && (
                   <fieldset className="grid gap-2">
                     <legend className="mb-2 font-semibold">
                       Cuidados que este atendimento deve resolver

@@ -203,11 +203,16 @@ afterAll(async () => {
   await prisma.requisicaoPecuaria.deleteMany({
     where: { propriedadeId: props },
   });
+  // Auditorias de movimentação não recebem animalId nem propriedadeId.
+  const movimentos = await prisma.movimentacao.findMany({
+    where: { propriedadeDestinoId: props }, select: { id: true },
+  });
   await prisma.auditoriaPecuaria.deleteMany({
     where: {
       OR: [
         { propriedadeId: props },
         { animalId: ids },
+        { entidade: "Movimentacao", entidadeId: { in: movimentos.map(m => m.id) } },
         { entidadeId: { in: [...protocolos, ...tiposExame] } },
       ],
     },

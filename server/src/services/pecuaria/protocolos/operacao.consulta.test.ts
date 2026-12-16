@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const banco=vi.hoisted(()=>({tx:{
-  protocolo:{findFirst:vi.fn()},animal:{findFirst:vi.fn()},etapaProtocolo:{count:vi.fn(),findMany:vi.fn()},tentativaReprodutiva:{findFirst:vi.fn()},interpretacaoReprodutiva:{findFirst:vi.fn()},exameAnimal:{findFirst:vi.fn()},aplicacaoProduto:{findFirst:vi.fn()},programacaoProtocolo:{findFirst:vi.fn(),findMany:vi.fn(),count:vi.fn()},participacaoProtocolo:{count:vi.fn(),findMany:vi.fn()},tarefaProtocolo:{findMany:vi.fn(),findFirst:vi.fn()},$queryRaw:vi.fn(),
+  protocolo:{findFirst:vi.fn()},animal:{findFirst:vi.fn()},etapaProtocolo:{count:vi.fn(),findMany:vi.fn()},tentativaReprodutiva:{findFirst:vi.fn()},interpretacaoReprodutiva:{findFirst:vi.fn()},exameAnimal:{findFirst:vi.fn()},aplicacaoProduto:{findFirst:vi.fn()},programacaoProtocolo:{findFirst:vi.fn(),findMany:vi.fn(),count:vi.fn()},participacaoProtocolo:{findFirst:vi.fn(),count:vi.fn(),findMany:vi.fn()},tarefaProtocolo:{findMany:vi.fn(),findFirst:vi.fn()},$queryRaw:vi.fn(),
 }}));
 vi.mock("../../../db.js",()=>({prisma:{$transaction:(executar:(tx:typeof banco.tx)=>unknown)=>executar(banco.tx)}}));
 import { listarProgramacoesOperacao, listarTarefasOperacao, listarEtapasOperacao, listarParticipantesOperacao, obterCabecalhoOperacao, listarVinculosColetivosOperacao, listarOrigensFatoOperacao, preverParticipacaoIndividual } from "./operacao.js";
@@ -26,7 +26,7 @@ it("prévia individual mantém DG dependente sem data mesmo com início horário
   banco.tx.etapaProtocolo.count.mockResolvedValue(1);
   banco.tx.etapaProtocolo.findMany.mockResolvedValue([{id,nome:"DG",tipo:"EXAME",ordem:1,diaRelativo:30,unidadeIntervalo:"DIAS",configuracao:{referenciaPrazoDiagnostico:true}}]);
   const r=await preverParticipacaoIndividual({tipo:"REPRODUTIVO",protocoloId:id,animalId:id,propriedadeId:1,inicioReferencia:"2026-10-01T12:00:00Z"});
-  expect(r.itens[0]).toMatchObject({previstaPara:null,precisaoTemporal:"DIA",previsaoPendente:true});
+  expect(r.itens[0]).toMatchObject({previstaPara:null,precisaoTemporal:"DIA",previsaoPendente:true,referenciaPrazo:"TENTATIVA"});
 });
 it("oculta referência provisória nas leituras da etapa e tarefa e desativa adiamento",async()=>{
   const etapa={id,nome:"DG",tipo:"EXAME",ordem:1,configuracao:{tipo:"AVALIACAO",referenciaPrazoDiagnostico:true}};
@@ -61,6 +61,16 @@ describe("consulta operacional com fato realizado em outro sítio",()=>{
   });
 });
 
+
+it("exibe a data de DG da adesão somente no sítio da participação", async () => {
+  banco.tx.participacaoProtocolo.findFirst.mockResolvedValue({
+    id, propriedadeId: 1, animal: { brinco: "10" }, protocolo: { ...protocolo, tipo: "REPRODUTIVO" },
+    inicio: data, acompanhamentoSnapshot: { diagnosticoIndividualEm: "2026-11-25", modelo: {} },
+  });
+  banco.tx.$queryRaw.mockReset().mockResolvedValue([]);
+  expect((await obterCabecalhoOperacao({ participacaoId: id }, 1)).diagnosticoIndividualEm).toBe("2026-11-25");
+  expect((await obterCabecalhoOperacao({ participacaoId: id }, 2)).diagnosticoIndividualEm).toBeNull();
+});
 
 describe("participantes paginados da operação coletiva",()=>{
   it("cabeçalho conta animais independentemente da quantidade de tarefas",async()=>{

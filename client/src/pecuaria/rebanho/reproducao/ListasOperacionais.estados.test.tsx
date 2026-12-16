@@ -97,3 +97,19 @@ it("agenda filtra o dia exibido em São Paulo para HORA e preserva o dia civil p
  expect(screen.getAllByRole("row")).toHaveLength(3);
  expect(screen.getAllByText("18/10/2026 · horário não informado").length).toBeGreaterThan(0);
 });
+
+it("a Agenda aponta para o exame ou para a demanda da ficha, mantendo sítio e retorno", async () => {
+  window.history.replaceState({}, "", "/pecuaria/reproducao?rotina=agenda&sitio=7");
+  vi.mocked(obterSugestoesVisita).mockResolvedValue({ ...vazio, retornos: [
+    { origem: "AVALIACAO", origemId: "exame", animalId: "a", data: "2026-12-19", status: "PENDENTE", propriedadeId: 7 },
+    { origem: "RECONFIRMACAO", origemId: null, demandaId: "demanda", animalId: "a", data: "2026-12-20", status: "PENDENTE", propriedadeId: 7 },
+  ] });
+  render(<AcompanhamentoReprodutivo atualizacao={0} propriedadeId={7}/>);
+  const links = (await screen.findAllByRole("link", {name: "Ver ação"})).map(a => new URL((a as HTMLAnchorElement).href));
+  expect(links[0].pathname).toBe("/pecuaria/rebanho/animais/a");
+  expect(links[0].hash).toBe("#reproducao");
+  expect(links[0].searchParams.get("sitio")).toBe("7");
+  expect(links[0].searchParams.get("retorno")).toContain("rotina=agenda");
+  expect(links[0].searchParams.get("fatoId")).toBe("exame");
+  expect(links[1].searchParams.get("demandaId")).toBe("demanda");
+});

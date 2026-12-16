@@ -46,6 +46,8 @@ Ao mudar o termo, fechar a busca ou trocar sítio/usuário, respostas obsoletas 
 | Leite | Produção diária abre a folha individual na data operacional; qualidade abre a amostra por ID, independentemente da página da lista; coleta abre consulta pela data física e referência; venda abre a operação comercial; emissão abre o snapshot; tanque abre o equipamento vigente |
 | Administração | Sítios abrem a consulta filtrada, incluindo inativos; usuários abrem a ficha por ID |
 
+O seletor de ciclo da ficha animal agrupa registros já consultáveis por animal e sítio. Por ser um recorte do histórico, fica fora do índice de registros da busca global. Tentativas, partos e protocolos conservam seus destinos por identificador.
+
 Páginas e subconsultas também são encontradas por vocabulário de uso, incluindo relatórios, reprodução, ordenhas, qualidade, destinos, configurações e cadastros. Atalhos de criação somente aparecem com permissão de lançamento e levam ao formulário real, sem executar uma gravação.
 
 O atalho do Rebanho também reconhece “Geral”, “histórico do animal” e “auditoria do animal” e abre a consulta existente do Rebanho. Esses termos não criam um novo destino pesquisável: a ficha resolve aliases de seção legados na própria URL e continua respeitando o escopo e as permissões da consulta.
@@ -63,6 +65,8 @@ Registros operacionais usam o sítio persistido no fato. Animais usam a localiza
 Resultados trazem `caminho` completo, além de tipo, ID, rótulo, contexto, grupo e aba. A navegação conserva query/fragmento e passa pela guarda de alterações pendentes. Ao abrir um fato a partir do consolidado, o sítio do registro é selecionado dentro da mesma ação protegida, antes da montagem do destino. Recusar a guarda conserva sítio e URL anteriores. Consultas que recebem links atualizam o filtro/alvo também quando já estão abertas; voltar/avançar restaura o contexto. Essas conveniências não substituem a autorização dos endpoints de destino.
 
 ## Implementação e manutenção
+
+Na Agenda de Reprodução, os retornos de avaliações acessam o mesmo detalhe da ficha da matriz por `fatoId` ou `demandaId`, mantendo o sítio e o endereço de retorno. São referências ao exame ou acompanhamento já existente. A busca global conserva suas fontes e permissões, sem indexar o retorno como registro separado.
 
 Na Pecuária, **Previsão de parto** abre a configuração de Reprodução para editar os parâmetros do sítio. A previsão individual e as revisões dependem da matriz, da gestação e da data consultada. Por isso, a busca do animal abre sua ficha e a revisão fica disponível na aba Reprodução.
 

@@ -1,0 +1,88 @@
+.modal-historia-corpo .detalhe-fato-principal:not(:empty) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--border);
+}
+.detalhe-fato-principal > div {
+  padding: 9px 12px;
+  background: color-mix(in srgb, var(--primary) 6%, var(--card));
+}
+.modal-historia-corpo .detalhe-fato-principal dt { font-size: 14px; }
+.modal-historia-corpo .detalhe-fato-principal dd { font-size: 16px; }
+.modal-historia-corpo .detalhe-fato-dados dd { white-space: pre-wrap; }
+
+.detalhe-fato-atalho {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  width: 100%;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--foreground);
+  font-size: 14px;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+.detalhe-fato-atalho svg {
+  flex: none;
+  color: var(--primary);
+}
+.detalhe-fato-atalho svg:last-child { margin-inline-start: auto; }
+.detalhe-fato-atalho:hover { border-color: var(--primary); background: var(--muted); }
+.detalhe-fato-atalho:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.detalhe-fato-protocolo {
+  background: color-mix(in srgb, var(--primary) 6%, var(--card));
+  margin-block-start: 1px;
+}
+.detalhe-fato-principal + .detalhe-fato-protocolo { margin-block-start: 14px; }
+.detalhe-fato-protocolo span:nth-child(3),
+.detalhe-fato-custo span { margin-inline-start: auto; }
+.detalhe-fato-protocolo span:nth-child(3) + svg,
+.detalhe-fato-custo span + svg { margin-inline-start: 0; }
+.detalhe-fato-custo span { font-weight: 600; }
+
+@media (max-width: 560px) {
+  .detalhe-fato-principal > div { padding: 8px 10px; }
+  .detalhe-fato-protocolo:has(span:nth-child(3)) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 3px 8px;
+  }
+  .detalhe-fato-protocolo span:nth-child(3) {
+    grid-column: 2;
+    margin-inline-start: 0;
+  }
+  .detalhe-fato-protocolo span:nth-child(3) + svg {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+}
+
+.modal-historia-rodape button.detalhe-fato-anular { color: var(--destructive); }
+.modal-historia-rodape button.detalhe-fato-anular:hover {
+  color: var(--destructive);
+  border-color: currentColor;
+  background: color-mix(in srgb, var(--destructive) 6%, var(--card));
+}
+@media (max-width: 560px) {
+  .modal-historia-rodape > div:has(.detalhe-fato-anular) {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
+  .modal-historia-rodape > div:has(.detalhe-fato-anular) button {
+    min-width: 0;
+    padding-inline: 6px;
+    line-height: 1.25;
+  }
+  /* O cabeçalho conserva o botão de fechar quando há duas ações da tentativa. */
+  .modal-historia-rodape > div:has(.detalhe-fato-anular) button:nth-child(3):last-child { display: none; }
+}

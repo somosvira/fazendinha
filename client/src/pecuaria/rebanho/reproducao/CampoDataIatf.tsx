@@ -4,15 +4,15 @@ import { CampoErro } from "../../../financeiro/CamposOperacao";
 import { classeInput } from "../../../financeiro/PainelCadastro";
 
 /** O valor sem T conserva somente o dia. Hora vazia não significa meia-noite. */
-export function CampoDataIatf({ valor, onChange, rotulo, id, erro, disabled, onBlur, className = "grid gap-2 sm:grid-cols-2" }: {
+export function CampoDataIatf({ valor, onChange, rotulo, id, erro, disabled, onBlur, popoverClassName, className = "grid gap-2 sm:grid-cols-2" }: {
   valor: string; onChange: (valor: string) => void; rotulo: string; disabled?: boolean; onBlur?: () => void; className?: string;
-  id?: string; erro?: string;
+  id?: string; erro?: string; popoverClassName?: string;
 }) {
   const [data = "", hora = ""] = valor.split("T");
   const erroId = id && erro ? `${id}-erro` : undefined;
   return <fieldset disabled={disabled} onBlur={onBlur} className={className}>
     <label className="text-sm">{rotulo}<DatePicker id={id} aria-label={rotulo} aria-invalid={!!erro || undefined}
-      aria-describedby={erroId} className="mt-1.5" required value={data}
+      aria-describedby={erroId} className="mt-1.5" popoverClassName={popoverClassName} required value={data}
       onChange={valor => onChange(valor ? `${valor}${hora ? `T${hora}` : ""}` : "")} />
       {erro && <CampoErro id={erroId}>{erro}</CampoErro>}
     </label>

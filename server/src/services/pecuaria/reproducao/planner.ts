@@ -1,4 +1,5 @@
-import { dataOperacionalDemanda, demandaDispensada } from "./agenda-demanda.calc.js";
+import { carregarAgendaRetornosTx } from "./contexto-retorno.js";
+import { demandaDispensada } from "./agenda-demanda.calc.js";
 import { carregarFilasAptidaoTx } from "./filas-aptidao.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../../db.js";
@@ -33,7 +34,8 @@ async function carregarBaseTx(tx: Prisma.TransactionClient, propriedadeId: numbe
   const locais = await tx.localizacaoAnimal.findMany({ where: { propriedadeId, desde: { lte: referencia }, OR: [{ ate: null }, { ate: { gt: referencia } }],
     animal: { dataEntrada: { lte: referencia }, dataNascimento: { lte: referencia }, baixas: { none: { estornadaEm: null, data: { lt: referencia } } } } }, orderBy: { animalId: "asc" } });
   const ids = [...new Set(locais.map(l => l.animalId))];
-  const cache = await carregarContextosVisitaTx(tx, ids, referencia);
+  const agenda = await carregarAgendaRetornosTx(tx, ids, referencia);
+  const cache = await carregarContextosVisitaTx(tx, ids, referencia, agenda.proximos);
   const contextos = new Map<string, Contexto>();
   for (const id of ids) contextos.set(id, { ...await contextoAnimalVisitaTx(tx, id, propriedadeId, referencia, cache), animalId: id });
   if (apenasContextos) return { contextos, grupos: new Map<string, Grupo>() };
@@ -50,24 +52,12 @@ async function carregarBaseTx(tx: Prisma.TransactionClient, propriedadeId: numbe
   const atividades = participantesVisita.length ? await tx.atividadeVisita.findMany({ where: { id: { in: participantesVisita.map(p => p.atividadeId) } }, select: { id: true, visitaId: true } }) : [];
   const visitas = atividades.length ? await tx.visitaVeterinaria.findMany({ where: { id: { in: atividades.map(a => a.visitaId) }, encerradaEm: null, propriedadeId }, select: { id: true, nome: true } }) : [];
   const grupos = new Map<string, Grupo>();
-  const avaliacoes = await tx.avaliacaoReprodutiva.findMany({ where: { animalId: { in: ids }, status: "VALIDO", data: { lte: referencia } }, orderBy: [{ data: "desc" }, { criadoEm: "desc" }, { id: "desc" }] });
-  const demandas=await tx.demandaAcompanhamentoReprodutivo.findMany({where:{animalId:{in:ids},estado:"PENDENTE",dataReferencia:{lte:referencia}},include:{decisaoOperacional:true},orderBy:[{previstaPara:"asc"},{ocorrencia:"asc"},{id:"asc"}]});
-  const examesRetorno=avaliacoes.length?await tx.interpretacaoReprodutiva.findMany({where:{id:{in:avaliacoes.map(a=>a.id)}},select:{id:true,exame:{select:{tipoExameId:true,finalidadePrincipal:true,formatoSnapshot:true,demandaAcompanhamentoId:true}}}}):[];
-  const origemCompativel=(d:(typeof demandas)[number],a:(typeof avaliacoes)[number])=>{
-    const exame=examesRetorno.find(e=>e.id===a.id)?.exame;
-    const regra=d.regraSnapshot as Record<string,unknown>;
-    return (d.tentativaId?d.tentativaId===a.tentativaId:d.gestacaoId===a.gestacaoId)&&exame?.finalidadePrincipal===d.finalidade&&(!regra.tipoExameId||(exame.tipoExameId===regra.tipoExameId&&(exame.formatoSnapshot as Record<string,unknown>).versao===regra.tipoExameVersao));
-  };
-  const compativel=(d:(typeof demandas)[number],a:(typeof avaliacoes)[number])=>{
-    if(!origemCompativel(d,a))return false;
-    const explicita=examesRetorno.find(e=>e.id===a.id)?.exame.demandaAcompanhamentoId;
-    return explicita?explicita===d.id:demandas.find(c=>origemCompativel(c,a))?.id===d.id;
-  };
+  const { demandas, porDemanda } = agenda;
   for (const tarefa of tarefas) {
     const execucao = tarefa.execucao, protocolo = execucao.protocolo;
     const demanda=demandas.find(d=>d.tarefaId===tarefa.id);
     if (demanda && demandaDispensada(demanda)) continue;
-    const retornoInformado=demanda?avaliacoes.find(a=>a.retornoEm&&compativel(demanda,a))?.retornoEm:null;
+    const retornoInformado=demanda?porDemanda.get(demanda.id)?.retornoEm:null;
     const revisao = !demanda ? revisoesPorTarefa.get(tarefa.id) : undefined;
     const dataOperacional = demanda?.decisaoOperacional?.data ?? revisao?.revisaoEm ?? retornoInformado;
     const previstaAgenda = dataOperacional ?? tarefa.previstaPara;
@@ -98,8 +88,8 @@ async function carregarBaseTx(tx: Prisma.TransactionClient, propriedadeId: numbe
   for(const demanda of demandas){
     if(demandaDispensada(demanda))continue;
     if(demanda.tarefaId&&tarefas.some(t=>t.id===demanda.tarefaId))continue;
-    const manual=avaliacoes.find(a=>a.retornoEm&&compativel(demanda,a));
-    const prevista=demanda.decisaoOperacional?.data??manual?.retornoEm??dataOperacionalDemanda(demanda);
+    const manual=porDemanda.get(demanda.id);
+    const prevista=agenda.dataDemanda(demanda);
     const regra=demanda.regraSnapshot as Record<string,unknown>;
     const identidade=hashDados({origem:"RETORNO",finalidade:demanda.finalidade,ocorrencia:demanda.ocorrencia,politicaId:demanda.politicaId,tipoExameId:regra.tipoExameId,previstaPara:prevista});
     let grupo=grupos.get(identidade);
@@ -107,23 +97,17 @@ async function carregarBaseTx(tx: Prisma.TransactionClient, propriedadeId: numbe
     (grupo.contexto.demandasPorAnimal as Record<string,string>)[demanda.animalId]=demanda.id;
     grupo.membros.push({animalId:demanda.animalId,tarefaId:null,contexto:{...contextos.get(demanda.animalId)!,acompanhamento:demanda},motivos:[`${grupo.nome}; regra versão ${regra.politicaVersao}`,demanda.previstaPara?`Previsão da regra: ${demanda.previstaPara.toISOString().slice(0,10)}`:"Sem data definida",...(manual?.retornoEm?[`Retorno informado: ${manual.retornoEm.toISOString().slice(0,10)}`]:[])],estadoTarefa:{decisaoOperacionalId:demanda.decisaoOperacionalId,demandaId:demanda.id,versao:demanda.versao,regraSnapshot:demanda.regraSnapshot,retornoInformadoEm:manual?.retornoEm??null},visitasAbertas:[]});
   }
-  const vistos = new Set<string>();
-  for (const avaliacao of avaliacoes) {
-    const exameRetorno=examesRetorno.find(e=>e.id===avaliacao.id)?.exame;
-    const finalidade=exameRetorno?.finalidadePrincipal??"NAO_IDENTIFICADA";
-    const ancora=finalidade==="DIAGNOSTICO"?avaliacao.tentativaId:avaliacao.gestacaoId;
-    const necessidade=hashDados({animalId:avaliacao.animalId,ancora:ancora??`SEM_VINCULO:${avaliacao.id}`,finalidade,tipoExameId:exameRetorno?.tipoExameId??null,demandaId:exameRetorno?.demandaAcompanhamentoId??null});
-    if (vistos.has(necessidade)) continue;
-    vistos.add(necessidade);
-    if (!avaliacao.retornoEm||demandas.some(d=>compativel(d,avaliacao))) continue;
-    const retorno = avaliacao.retornoEm.toISOString().slice(0, 10), identidade = hashDados({ origem: "RETORNO", data: retorno });
+  for (const avaliacao of agenda.avulsos) {
+    const { finalidade, tipoExameId } = avaliacao;
+    const retorno = avaliacao.retornoEm.toISOString().slice(0, 10);
+    const identidade = hashDados({ origem: "RETORNO", data: retorno, finalidade, tipoExameId });
     let grupo = grupos.get(identidade);
     if (!grupo) {
       grupo = { grupo: { origem: "RETORNO", identidade }, nome: "Retornos agendados", secao: "REPRODUCAO", janela: janelaPlanner(avaliacao.retornoEm, "DIA", false, data),
         tipo: "AVALIACAO_REPRODUTIVA", protocolo: null, turma: null, etapa: null, previstaPara: retorno, precisaoTemporal: "DIA", criterios: null, contexto: {}, membros: [] };
       grupos.set(identidade, grupo);
     }
-    grupo.membros.push({ animalId: avaliacao.animalId, tarefaId: null, contexto: {...contextos.get(avaliacao.animalId)!,retornoOrigem:{avaliacaoId:avaliacao.id,tentativaId:avaliacao.tentativaId,gestacaoId:avaliacao.gestacaoId,finalidade,tipoExameId:exameRetorno?.tipoExameId??null}}, motivos: [`Retorno agendado para ${retorno}`],
+    grupo.membros.push({ animalId: avaliacao.animalId, tarefaId: null, contexto: {...contextos.get(avaliacao.animalId)!,retornoOrigem:{avaliacaoId:avaliacao.id,tentativaId:avaliacao.tentativaId,gestacaoId:avaliacao.gestacaoId,finalidade,tipoExameId}}, motivos: [`Retorno agendado para ${retorno.split("-").reverse().join("/")}`],
       estadoTarefa: { avaliacaoId: avaliacao.id, retornoEm: avaliacao.retornoEm }, visitasAbertas: [] });
   }
   const aptidoes = await carregarFilasAptidaoTx(tx, ids, propriedadeId, referencia);

@@ -1,3 +1,4 @@
+import { carregarAgendaRetornosTx } from "./contexto-retorno.js";
 import { demandaDispensada, projetarAgendaDemanda } from "./agenda-demanda.calc.js";
 import { reconciliarAlertasReprodutivosAnimalTx } from "./alertas/produtor.js";
 import { tarefaComPrazoHerdado } from "./prazo-tarefa.calc.js";
@@ -111,7 +112,7 @@ export async function garantirDemandaProtocoloTx(tx: Prisma.TransactionClient, t
 }
 
 /** O vínculo externo só vale enquanto o fato conserva a evidência revista. */
-function participacaoExternaValida(t:{animalId:string;propriedadeId:number|null;data:Date;tipo:string;status:string;tarefaId:string|null;participacoesExplicitas:Array<{participacaoId:string;propriedadeId:number;snapshot:Prisma.JsonValue}>}) {
+export function participacaoExternaValida(t:{animalId:string;propriedadeId:number|null;data:Date;tipo:string;status:string;tarefaId:string|null;participacoesExplicitas:Array<{participacaoId:string;propriedadeId:number;snapshot:Prisma.JsonValue}>}) {
  return t.participacoesExplicitas.find(v=>{const s=registro(v.snapshot);return !t.tarefaId && t.status==="VALIDO" && v.propriedadeId===t.propriedadeId && s.propriedadeId===t.propriedadeId && s.animalId===t.animalId && s.tipo===t.tipo && s.data===texto(t.data);})?.participacaoId;
 }
 
@@ -481,8 +482,17 @@ export async function listarAcompanhamentosPaginados(propriedadeId:number,entrad
 export async function listarAcompanhamentosPaginadosTx(tx: Prisma.TransactionClient, propriedadeId:number, entrada:unknown) {
  const f=consultaAcompanhamentoSchema.parse(entrada);const data=f.data??new Date().toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"});
   if(f.animalId)await conferirAnimalNoFato(tx,f.animalId,propriedadeId,dia(data));
+  const agenda = f.animalId ? await carregarAgendaRetornosTx(tx, [f.animalId], dia(data)) : null;
+  const retornosAvulsos = agenda?.avulsos.map(a => ({
+    avaliacaoId: a.propriedadeId === propriedadeId ? a.id : null,
+    finalidade: a.finalidade, previstaPara: texto(a.retornoEm), dataReferencia: texto(a.data),
+  })) ?? [];
+  // Aplicar o retorno antes de ordenar e paginar, sem perder a data original da regra.
+  const datas = agenda?.porDemanda.size
+    ? Prisma.sql`(${JSON.stringify(Object.fromEntries([...agenda.porDemanda].map(([id,a]) => [id, texto(a.retornoEm)])))}::jsonb ->> d.id)::date`
+    : Prisma.sql`NULL::date`;
   const escopo=f.animalId?Prisma.sql`d."animalId"=${f.animalId}`:Prisma.sql`EXISTS(SELECT 1 FROM pecuaria."LocalizacaoAnimal" l WHERE l."animalId"=d."animalId" AND l."propriedadeId"=${propriedadeId} AND l.desde<=${dia(data)} AND (l.ate IS NULL OR l.ate>${dia(data)}))`;
-  const base=Prisma.sql`WITH demandas AS (SELECT d.id,coalesce(o.data,d."previstaPara") AS "previstaPara",d."dataReferencia",d.ocorrencia,
+  const base=Prisma.sql`WITH demandas AS (SELECT d.id,coalesce(o.data,${datas},d."previstaPara") AS "previstaPara",d."dataReferencia",d.ocorrencia,
    CASE WHEN d.estado='PENDENTE' AND o.tipo='DISPENSAR' THEN 'ENCERRADA' WHEN d.estado<>'ENCERRADA' AND NOT coalesce((${sqlOrigemValidaDemanda()}),false) THEN 'PENDENTE' ELSE d.estado END AS estado
    FROM pecuaria."DemandaAcompanhamentoReprodutivo" d
    LEFT JOIN pecuaria."DecisaoOperacionalAcompanhamento" o ON o.id=d."decisaoOperacionalId"
@@ -495,8 +505,16 @@ export async function listarAcompanhamentosPaginadosTx(tx: Prisma.TransactionCli
   const [agregado]=await tx.$queryRaw<Array<{total:bigint;pendentes:bigint;resolvidas:bigint;encerradas:bigint;semData:bigint}>>(Prisma.sql`${base} SELECT count(*) AS total,count(*) FILTER(WHERE estado='PENDENTE') AS pendentes,count(*) FILTER(WHERE estado='RESOLVIDA') AS resolvidas,count(*) FILTER(WHERE estado='ENCERRADA') AS encerradas,count(*) FILTER(WHERE "previstaPara" IS NULL) AS "semData" FROM demandas`);
   const ids=await tx.$queryRaw<Array<{id:string}>>(Prisma.sql`${base} SELECT id FROM demandas WHERE ${filtro} ORDER BY "previstaPara" ASC NULLS LAST,ocorrencia ASC,id ASC LIMIT ${f.porPagina} OFFSET ${(pagina-1)*f.porPagina}`);
   const registros=ids.length?await tx.demandaAcompanhamentoReprodutivo.findMany({where:{id:{in:ids.map(i=>i.id)}},include:{decisaoOperacional:true,animal:{select:{id:true,brinco:true,nome:true}},exameOrigem:{include:incluirExameOrigem}}}):[];
-  const itens=ids.map(({id})=>{const {exameOrigem,...demanda}=registros.find(d=>d.id===id)!;const pendencias=pendenciasOrigemDemanda(demanda,exameOrigem);return {...projetarAgendaDemanda({...demanda,...(pendencias.length&&demanda.estado!=="ENCERRADA"?{estado:"PENDENTE",exameResolucaoId:null,resolvidaEm:null,resolucaoSnapshot:null}:{})}),pendencias};});
-  return{itens,total,pagina,porPagina:f.porPagina,resumo:{total:Number(agregado?.total??0),pendentes:Number(agregado?.pendentes??0),resolvidas:Number(agregado?.resolvidas??0),encerradas:Number(agregado?.encerradas??0),semData:Number(agregado?.semData??0)}};
+  const itens = ids.map(({ id }) => {
+    const { exameOrigem, ...demanda } = registros.find(d => d.id === id)!;
+    const pendencias = pendenciasOrigemDemanda(demanda, exameOrigem);
+    const reabrir = pendencias.length && demanda.estado !== "ENCERRADA";
+    const item = projetarAgendaDemanda({ ...demanda, ...(reabrir ? {
+      estado: "PENDENTE", exameResolucaoId: null, resolvidaEm: null, resolucaoSnapshot: null,
+    } : {}) });
+    return { ...item, pendencias, previstaPara: agenda?.dataDemanda(demanda) ?? item.previstaPara };
+  });
+  return{retornosAvulsos,itens,total,pagina,porPagina:f.porPagina,resumo:{total:Number(agregado?.total??0),pendentes:Number(agregado?.pendentes??0),resolvidas:Number(agregado?.resolvidas??0),encerradas:Number(agregado?.encerradas??0),semData:Number(agregado?.semData??0)}};
 }
 
 /** Uma revisão nunca desloca tarefa/agendamento individual, nem altera necessidade atendida. */

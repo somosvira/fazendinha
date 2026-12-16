@@ -1,3 +1,8 @@
+/** Uma declaração conciliada é representada pelo parto clínico enquanto ele for válido. */
+export const declaracaoSemPartoValido = {
+  OR: [{ partoId: null }, { parto: { status: "ANULADO" as const } }],
+};
+
 export type PartoParaContagem = {
   data: Date;
   status?: string;
@@ -21,9 +26,15 @@ export function contarPartos(
   return saldoAnterior + partosContabilizaveis(partos, referencia).length;
 }
 
+export function contarDeclaracoesAdicionais(declaracoes: ReadonlyArray<{ referencia: string | null }> | undefined, dataReferencia: Date): number {
+  const limite = dataReferencia.toISOString().slice(0, 10);
+  return declaracoes?.filter(d => !d.referencia || d.referencia <= limite).length ?? 0;
+}
+
 export function totalPartosCategoria(
-  animal: { partosAntesDaEntrada: number; partos?: ReadonlyArray<PartoParaContagem> },
+  animal: { partosAntesDaEntrada: number; partos?: ReadonlyArray<PartoParaContagem>; partosDeclarados?: ReadonlyArray<{ referencia: string | null }> },
   dataReferencia: Date,
 ): number {
-  return contarPartos(animal.partosAntesDaEntrada, animal.partos ?? [], dataReferencia);
+  const adicionais = contarDeclaracoesAdicionais(animal.partosDeclarados, dataReferencia);
+  return contarPartos(animal.partosAntesDaEntrada, animal.partos ?? [], dataReferencia) + adicionais;
 }
