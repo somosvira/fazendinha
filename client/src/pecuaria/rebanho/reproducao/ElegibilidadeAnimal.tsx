@@ -1,8 +1,8 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useImperativeHandle, useRef, useState, type FormEvent, type MutableRefObject } from "react";
 import { RevisarToqueAptidao } from "./RevisarToqueAptidao";
 import { Input } from "../../../components/ui/input";
-import { Target, ShieldAlert } from "lucide-react";
-import { SecaoReproducaoAnimal } from "./SecaoReproducaoAnimal";
+import { ArrowUpRight, CalendarClock, ChevronRight, ClipboardCheck, ShieldAlert, ShieldCheck } from "lucide-react";
+import { DadoReprodutivo, GradeReprodutiva } from "./GradeReprodutiva";
 import { ToqueAptidaoFormulario } from "./ToqueAptidaoFormulario";
 import { DatePicker } from "../../../components/DatePicker";
 import { Button } from "../../../components/ui/button";
@@ -10,8 +10,20 @@ import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import { formatBRDateISO, getHojeISO } from "../../../lib/hoje";
 import { decidirElegibilidade, consultarElegibilidade, descreverMotivo, type ElegibilidadeNaData } from "./elegibilidade-api";
 import type { PainelReprodutivo } from "./api";
+import "./aptidao-animal.css";
+
 const situacoes: Record<string, string> = { VAZIA: "Vazia", GESTANTE: "Gestante", AGUARDANDO_DIAGNOSTICO: "Aguardando diagnóstico", DESCONHECIDA: "Desconhecida" };
-export function ElegibilidadeAnimal({ animalId, propriedadeId, painel, podeLancar, onMudou, naFicha = false }: {
+
+type ConsultaAptidao = {
+  animal: PainelReprodutivo["animais"][number];
+  detalheSituacao?: string | null;
+  pendentes: number | null;
+  verPainel: (painel: "restricoes" | "retornos") => void;
+  abrirExame: MutableRefObject<(() => void) | null>;
+};
+
+export function ElegibilidadeAnimal({ animalId, propriedadeId, painel, podeLancar, onMudou, naFicha = false, consulta }: {
+  consulta?: ConsultaAptidao;
   animalId: string; propriedadeId: number; painel: PainelReprodutivo; podeLancar: boolean; onMudou?: () => void; naFicha?: boolean;
 }) {
   const [data, setData] = useState(getHojeISO), [aberto, setAberto] = useState(false), [atualizacao, setAtualizacao] = useState(0);
@@ -22,30 +34,102 @@ export function ElegibilidadeAnimal({ animalId, propriedadeId, painel, podeLanca
     if (data) void consultarElegibilidade(animalId, propriedadeId, data).then(r => { if (ativo) setResultado(r); }).catch(e => { if (ativo) setErro(e instanceof Error ? e.message : String(e)); }).finally(() => { if (ativo) setCarregando(false); });
     return () => { ativo = false; };
   }, [animalId, propriedadeId, data, atualizacao, painel]);
+  useEffect(() => { if (!podeLancar) setAberto(false); }, [podeLancar]);
+  const origemExame = useRef<HTMLElement | null>(null);
+  useImperativeHandle(naFicha && podeLancar ? consulta?.abrirExame : null, () => () => {
+    origemExame.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setAberto(true);
+  }, []);
+  function fecharExame() {
+    setAberto(false);
+    const botao = origemExame.current;
+    if (botao) requestAnimationFrame(() => {
+      if (botao.isConnected && document.activeElement === document.body) botao.focus({ preventScroll: true });
+    });
+  }
+
   const r = resultado?.animalId === animalId && resultado.propriedadeId === propriedadeId && resultado.dataReferencia === data ? resultado : null;
   const aptidao = r?.aptidao;
   const atualizar = () => { setAtualizacao(v => v + 1); onMudou?.(); };
-  const acoes = <><DatePicker aria-label="Data de referência da aptidão" value={data} onChange={setData}/>{podeLancar && <Button variant="outline" onClick={() => setAberto(true)}>Registrar exame de aptidão</Button>}</>;
-  const conteudo = <div className="space-y-3">
-    {!naFicha && <div className="flex flex-wrap items-center gap-3">{acoes}</div>}
-    {carregando && <p role="status">Consultando aptidão…</p>}{erro && <p role="alert">{erro}</p>}
-    {r && <><dl className="repro-metricas" aria-label="Situação reprodutiva e aptidão">
-      <div><dt>Situação reprodutiva</dt><dd>{situacoes[r.situacaoReprodutiva ?? "DESCONHECIDA"] ?? "Desconhecida"}</dd></div>
-      <div><dt>Aptidão</dt><dd>{aptidao?.estado === "APTA" ? "Apta" : aptidao?.estado === "NAO_APTA" ? "Não apta" : "Pendente de avaliação"}</dd>{naFicha && aptidao?.estado === "PENDENTE" && aptidao.motivos.map(m => <small key={m}>{descreverMotivo(m)}</small>)}</div>
-      <div><dt>PEV original</dt><dd>{r.pevOriginalAte ? formatBRDateISO(r.pevOriginalAte) : "Não informado"}</dd></div>
-    </dl>
-    {aptidao?.data && <p>Exame de {formatBRDateISO(aptidao.data)}{aptidao.exameId && <> · <a className="underline" href={`/pecuaria/sanidade?aba=exames&animalId=${animalId}&detalheTipo=exame&detalheId=${aptidao.exameId}&sitio=${propriedadeId}`}>Ver evidência</a></>}</p>}
-    {podeLancar && aptidao?.exameId && <RevisarToqueAptidao combinado={aptidao.finalidadePrincipal !== "APTIDAO_REPRODUTIVA"} key={aptidao.exameId} exameId={aptidao.exameId} propriedadeId={propriedadeId} onMudou={atualizar}/>}
-    {podeLancar && aptidao?.bloqueioAnteriorId && r.vinculoCicloId && <EncerrarBloqueioAnterior vinculoCicloId={r.vinculoCicloId} key={aptidao.bloqueioAnteriorId} propriedadeId={propriedadeId} onMudou={atualizar} naFicha={naFicha}/>}
-    {aptidao?.retornoEm && <p>Retorno de aptidão: {formatBRDateISO(aptidao.retornoEm)}</p>}
-    {r.motivos.filter(m => !(m === "GESTACAO_CONFIRMADA" && r.situacaoReprodutiva === "GESTANTE") && !(naFicha && aptidao?.estado === "PENDENTE" && aptidao.motivos.includes(m))).map(m => <p key={m}>{descreverMotivo(m)}</p>)}{r.alertas.map(m => <p key={m}>{descreverMotivo(m)}</p>)}
-    {r.necessidadeAptidao?.estado === "AVALIACAO_DEVIDA" && <p role="status">Idade/peso ou prazo pós-parto indicam avaliação devida.</p>}
-    {r.necessidadeAptidao?.pendencias.map(m => <p key={m}>{descreverMotivo(m)}</p>)}
-    {r.acompanhamentoAptidao?.visitasAbertas.map(v => <p key={v.id}><a className="underline" href={`/pecuaria/visitas/${v.id}`}>{v.nome}</a></p>)}
+  const controle = <DatePicker popoverClassName={naFicha ? "z-[1250]" : undefined} aria-label="Data de referência da aptidão" value={data} onChange={setData}/>;
+  const registrar = podeLancar && <Button type="button" variant="outline" onClick={() => setAberto(true)}>Registrar exame de aptidão</Button>;
+  const situacao = situacoes[r?.situacaoReprodutiva ?? "DESCONHECIDA"] ?? "Desconhecida";
+  const estado = aptidao?.estado === "APTA" ? "Apta" : aptidao?.estado === "NAO_APTA" ? "Não apta"
+    : !naFicha ? "Pendente de avaliação" : aptidao ? "Pendente" : "Sem avaliação";
+  const pev = r?.pevOriginalAte ? formatBRDateISO(r.pevOriginalAte) : "Não informado";
+  const evidencia = aptidao?.exameId && `/pecuaria/sanidade?aba=exames&animalId=${animalId}&detalheTipo=exame&detalheId=${aptidao.exameId}&sitio=${propriedadeId}`;
+  const revisao = podeLancar && aptidao?.exameId && <RevisarToqueAptidao
+    naFicha={naFicha} combinado={aptidao.finalidadePrincipal !== "APTIDAO_REPRODUTIVA"}
+    key={aptidao.exameId} exameId={aptidao.exameId} propriedadeId={propriedadeId} onMudou={atualizar}/>;
+  const atual = data === getHojeISO();
+  const motivos = r?.motivos.filter(m => m !== "GESTACAO_CONFIRMADA" || r.situacaoReprodutiva !== "GESTANTE") ?? [];
+  const parecer = [...new Set([
+    ...(naFicha && aptidao?.estado === "PENDENTE" ? aptidao.motivos : []),
+    ...motivos, ...(r?.alertas ?? []), ...(r?.necessidadeAptidao?.pendencias ?? []),
+  ].map(descreverMotivo))].map(m => <p key={m}>{m}</p>);
+  const aviso = carregando ? <p role="status">Consultando aptidão…</p>
+    : erro ? <p role="alert">{erro}</p> : !data ? <p>Escolha uma data para consultar.</p> : null;
+
+  return <div className="space-y-3">
+    {naFicha ? <GradeReprodutiva titulo="Data da consulta" icone={ClipboardCheck} controle={controle}
+      acoesInternas={evidencia && <>
+        <Button asChild variant="outline"><a href={evidencia}><ArrowUpRight aria-hidden/>Ver evidência</a></Button>
+        {revisao}
+      </>}
+      aviso={aviso ?? (consulta && !atual && <p className="text-sm">Restrições e retornos abaixo são de hoje.</p>)}
+      acoes={consulta ? <AtalhosAptidao consulta={consulta}/> : registrar}>
+      {r && <>
+        <DadoReprodutivo rotulo="Aptidão" destaque>{estado}</DadoReprodutivo>
+        <DadoReprodutivo rotulo="Situação" destaque>{situacao}</DadoReprodutivo>
+        <DadoReprodutivo rotulo="Último exame">{aptidao?.data ? formatBRDateISO(aptidao.data) : "Sem registro"}</DadoReprodutivo>
+        <DadoReprodutivo rotulo="PEV original">{pev}</DadoReprodutivo>
+        {atual && consulta?.detalheSituacao && <DadoReprodutivo rotulo="Última referência" inteiro>{consulta.detalheSituacao}</DadoReprodutivo>}
+        {atual && consulta?.animal.restricoes.map(item => <DadoReprodutivo key={item.id} rotulo="Motivo da restrição" inteiro>
+          {item.motivo}
+          <span className="mt-1 block text-sm font-medium">
+            {item.data ? formatBRDateISO(item.data) : "Início não informado"} · {item.ate ? "até " + formatBRDateISO(item.ate) : "sem prazo"}
+          </span>
+        </DadoReprodutivo>)}
+        {parecer.length > 0 && <DadoReprodutivo rotulo="Parecer" inteiro>{parecer}</DadoReprodutivo>}
+        {aptidao?.retornoEm && <DadoReprodutivo rotulo="Retorno de aptidão" inteiro>{formatBRDateISO(aptidao.retornoEm)}</DadoReprodutivo>}
+      </>}
+    </GradeReprodutiva> : <>
+      <div className="flex flex-wrap items-center gap-3">{controle}{registrar}</div>
+      {aviso}
+      {r && <>
+        <dl className="repro-metricas" aria-label="Situação reprodutiva e aptidão">
+          <div><dt>Situação reprodutiva</dt><dd>{situacao}</dd></div>
+          <div><dt>Aptidão</dt><dd>{estado}</dd></div>
+          <div><dt>PEV original</dt><dd>{pev}</dd></div>
+        </dl>
+        {aptidao?.data && <p>Exame de {formatBRDateISO(aptidao.data)}{evidencia && <> · <a className="underline" href={evidencia}>Ver evidência</a></>}</p>}
+        {revisao}
+        {aptidao?.retornoEm && <p>Retorno de aptidão: {formatBRDateISO(aptidao.retornoEm)}</p>}
+        {parecer}
+      </>}
     </>}
-    {podeLancar && <ToqueAptidaoFormulario key={`${animalId}:${propriedadeId}`} emModal aberto={aberto} onFechar={() => setAberto(false)} animalId={animalId} propriedadeId={propriedadeId} onMudou={() => { setAberto(false); setAtualizacao(v => v + 1); onMudou?.(); }}/>}
+    {podeLancar && aptidao?.bloqueioAnteriorId && r?.vinculoCicloId && <EncerrarBloqueioAnterior vinculoCicloId={r.vinculoCicloId} key={aptidao.bloqueioAnteriorId} propriedadeId={propriedadeId} onMudou={atualizar} naFicha={naFicha}/>}
+    {r?.necessidadeAptidao?.estado === "AVALIACAO_DEVIDA" && <p role="status">Idade/peso ou prazo pós-parto indicam avaliação devida.</p>}
+    {r?.acompanhamentoAptidao?.visitasAbertas.map(v => <p key={v.id}><a className="underline" href={`/pecuaria/visitas/${v.id}`}>{v.nome}</a></p>)}
+    {podeLancar && (!consulta || aberto) && <ToqueAptidaoFormulario key={`${animalId}:${propriedadeId}`} emModal aberto={aberto} onFechar={fecharExame} animalId={animalId} propriedadeId={propriedadeId} onMudou={() => { fecharExame(); atualizar(); }}/>}
   </div>;
-  return naFicha ? <SecaoReproducaoAnimal titulo="Situação reprodutiva e aptidão" icon={Target} acao={acoes}>{conteudo}</SecaoReproducaoAnimal> : conteudo;
+}
+
+function AtalhosAptidao({ consulta }: { consulta: ConsultaAptidao }) {
+  const { animal, pendentes, verPainel } = consulta;
+  const total = animal.restricoes.length;
+  return <>
+    <Button type="button" variant="outline" className="repro-atalho-aptidao" onClick={() => verPainel("restricoes")}>
+      <ShieldCheck aria-hidden/>
+      <span>Restrições <span className="repro-atalho-resumo">{total === 0 ? "Nenhuma ativa" : total === 1 ? "1 ativa" : total + " ativas"}</span></span>
+      <ChevronRight aria-hidden/>
+    </Button>
+    <Button type="button" variant="outline" className="repro-atalho-aptidao" onClick={() => verPainel("retornos")}>
+      <CalendarClock aria-hidden/>
+      <span>Retornos <span className="repro-atalho-resumo">{pendentes == null ? "Não consultado" : pendentes === 0 ? "Sem pendências" : pendentes === 1 ? "1 pendente" : pendentes + " pendentes"}</span></span>
+      <ChevronRight aria-hidden/>
+    </Button>
+  </>;
 }
 
 function EncerrarBloqueioAnterior({ vinculoCicloId, propriedadeId, onMudou, naFicha }: { vinculoCicloId: string; propriedadeId: number; onMudou: () => void; naFicha: boolean }) {

@@ -80,31 +80,108 @@ it("leitura da lactação mostra peso e histórico sem permitir manutenção", (
 
 it("gestação na ficha usa o vínculo completo do fato e separa a lactação", () => {
   const painel: PainelReprodutivo = { animais: [{ animalId: "a", brinco: "100", nome: null, situacao: "GESTANTE", partos: 1, tentativasCiclo: 1, gestacao: { id: "g", status: "VALIDO" }, restricoes: [], situacaoProdutiva: "LACTANTE", del: 12 }], tentativas: [{id:"t",animalId:"a",data:"2026-07-16",tipo:"IA",status:"VALIDO"}], avaliacoes: [{id:"e",animalId:"a",data:"2026-10-14",tipo:"RECONFIRMACAO",gestacaoId:"g",status:"VALIDO"}], partos: [], restricoes: [], gestacoes: [{id:"g",animalId:"a",status:"VALIDO",confirmadaEm:"2026-08-15",previsaoParto:"2027-04-25",tentativaId:"t"}] };
-  render(<AcoesReprodutivas modo="gestacao" animalId="a" painel={painel} propriedadeId={7} podeLancar={false} onMudou={vi.fn()}/>);
+  const consultaGestacao = { hoje: "2027-04-25", abrirDetalhes: vi.fn(), abrirPerda: { current: null } };
+  render(<AcoesReprodutivas modo="gestacao" animalId="a" painel={painel} propriedadeId={7}
+    podeLancar={false} onMudou={vi.fn()} consultaGestacao={consultaGestacao}/>);
+  expect(screen.getByRole("heading", { name: "Dados da gestação" })).toBeTruthy();
   expect(screen.getByText("Inseminação artificial · 16/07/2026")).toBeTruthy();
-  expect(screen.getByText("Reconfirmação · 14/10/2026")).toBeTruthy();
+  expect(screen.getByText("14/10/2026")).toBeTruthy();
+  expect(screen.getByText("15/08/2026")).toBeTruthy();
   expect(screen.getByText("25/04/2027")).toBeTruthy();
+  expect(screen.getByText("Hoje")).toBeTruthy();
   expect(screen.queryByText("Lactante")).toBeNull();
-  expect(screen.queryByRole("button",{name:"Gerenciar gestação"})).toBeNull();
+  expect(screen.getAllByRole("button")).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Detalhes da previsão" }));
+  expect(consultaGestacao.abrirDetalhes).toHaveBeenCalledOnce();
+  expect(consultaGestacao.abrirPerda.current).toBeNull();
 });
 
-it("permite editar a previsão mesmo quando ela aparece no resumo, conferindo a data vigente", async () => {
+it("preserva a previsão pendente na data da ficha mesmo se o fato já tiver uma revisão posterior", () => {
+  const gestacao = { id: "g", animalId: "a", status: "VALIDO", previsaoParto: null };
+  const painel: PainelReprodutivo = {
+    animais: [{ animalId: "a", brinco: "100", nome: null, situacao: "GESTANTE", partos: 1,
+      tentativasCiclo: 1, gestacao, restricoes: [] }],
+    tentativas: [], avaliacoes: [], partos: [], restricoes: [],
+    gestacoes: [{ ...gestacao, previsaoParto: "2027-04-25" }],
+  };
+  render(<AcoesReprodutivas modo="gestacao" animalId="a" painel={painel} podeLancar={false} onMudou={vi.fn()}
+    consultaGestacao={{ hoje: "2026-10-14", abrirPerda: { current: null } }}/>);
+  expect(screen.getByText("Pendente")).toBeTruthy();
+  expect(screen.getByText("A definir")).toBeTruthy();
+  expect(screen.queryByText("25/04/2027")).toBeNull();
+});
+
+it.each([
+  ["2027-04-24", "Em atraso", "1 dia"],
+  ["2027-04-26", "Falta", "1 dia"],
+  ["2027-04-27", "Faltam", "2 dias"],
+])("calcula o prazo de %s a partir da data da ficha", (previsaoParto, rotulo, valor) => {
+  const painel: PainelReprodutivo = {
+    animais: [], tentativas: [], avaliacoes: [], partos: [], restricoes: [],
+    gestacoes: [{ id: "g", animalId: "a", status: "VALIDO", previsaoParto }],
+  };
+  render(<AcoesReprodutivas modo="gestacao" animalId="a" painel={painel} podeLancar={false} onMudou={vi.fn()}
+    consultaGestacao={{ hoje: "2027-04-25", abrirPerda: { current: null } }}/>);
+  expect(screen.getByText(rotulo)).toBeTruthy();
+  expect(screen.getByText(valor)).toBeTruthy();
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("distingue a tentativa ausente do vínculo fora do histórico e restaura o foco ao fechar", async () => {
+  const painel: PainelReprodutivo = {
+    animais: [], tentativas: [], avaliacoes: [], partos: [], restricoes: [],
+    gestacoes: [{ id: "g", animalId: "a", status: "VALIDO" }],
+  };
+  const props = { animalId: "a", podeLancar: true, onMudou: vi.fn(), propriedadeId: 7 };
+  const { rerender } = render(<AcoesReprodutivas modo="gestacao" painel={painel} {...props}/>);
+  expect(screen.getByText("Pendente")).toBeTruthy();
+  expect(screen.getByText("A definir")).toBeTruthy();
+  expect(screen.getAllByText("Não informada")).toHaveLength(3);
+  expect(screen.queryByRole("button", { name: "Detalhes da previsão" })).toBeNull();
+  const vincular = screen.getByRole("button", { name: "Vincular tentativa" });
+  fireEvent.click(vincular);
+  await screen.findByRole("dialog", { name: "Corrigir vínculo da tentativa" });
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+  await waitFor(() => expect(document.activeElement).toBe(vincular));
+  const gestacoes = [{ id: "g", animalId: "a", status: "VALIDO", temTentativaVinculada: true }];
+  rerender(<AcoesReprodutivas modo="gestacao" painel={{ ...painel, gestacoes }} {...props}/>);
+  expect(screen.getByText("Vínculo fora deste histórico")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Corrigir vínculo" })).toBeTruthy();
+});
+
+it("abre a perda pelo rodapé somente enquanto houver permissão e gestação em andamento", async () => {
+  const painel: PainelReprodutivo = {
+    animais: [], tentativas: [], avaliacoes: [], partos: [], restricoes: [],
+    gestacoes: [{ id: "g", animalId: "a", status: "VALIDO" }],
+  };
+  const abrirPerda = { current: null as (() => void) | null };
+  const ficha = (podeLancar: boolean) => <>
+    <AcoesReprodutivas modo="gestacao" painel={painel} animalId="a" podeLancar={podeLancar} onMudou={vi.fn()}
+      consultaGestacao={{ hoje: "2027-04-25", abrirPerda }}/>
+    <button onClick={() => abrirPerda.current?.()}>Registrar perda</button>
+  </>;
+  const { rerender } = render(ficha(true));
+  const botao = screen.getByRole("button", { name: "Registrar perda" });
+  botao.focus();
+  fireEvent.click(botao);
+  await screen.findByRole("dialog", { name: "Registrar perda gestacional" });
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+  await waitFor(() => expect(document.activeElement).toBe(botao));
+  rerender(ficha(false));
+  expect(abrirPerda.current).toBeNull();
+});
+
+it("permite editar a previsão diretamente, conferindo a data vigente", async () => {
   vi.mocked(reqV4).mockResolvedValue({});
   const painel: PainelReprodutivo = {
     animais: [{ animalId: "a", brinco: "100", nome: "Aurora", situacao: "GESTANTE", partos: 0, tentativasCiclo: 1, restricoes: [],
       gestacao: { id: "g", status: "VALIDO", confirmadaEm: "2026-08-15", previsaoParto: "2027-04-25", propriedadeId: 1 } }],
     tentativas: [], avaliacoes: [], partos: [], restricoes: [],
   };
-  render(<AcoesReprodutivas modo="gestacao" previsaoNoResumo animalId="a" painel={painel} propriedadeId={7}
+  render(<AcoesReprodutivas modo="gestacao" animalId="a" painel={painel} propriedadeId={7}
     podeLancar onMudou={vi.fn().mockResolvedValue(undefined)}/>);
-  const gerenciar = screen.getByRole("button", { name: "Gerenciar gestação" });
-  fireEvent.keyDown(gerenciar, { key: "Enter" });
-  const menu = await screen.findByRole("menu");
-  expect(menu.classList.contains("z-[1300]")).toBe(true);
-  fireEvent.keyDown(menu, { key: "Escape" });
-  await waitFor(() => expect(document.activeElement).toBe(gerenciar));
-  fireEvent.keyDown(gerenciar, { key: "Enter" });
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Editar previsão" }));
+  expect(screen.queryByRole("button", { name: "Gerenciar gestação" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Editar previsão" }));
   await screen.findByRole("dialog", { name: "Editar previsão de parto" });
   fireEvent.change(screen.getByRole("textbox", { name: "Previsão (vazio remove a previsão)" }), { target: { value: "28/04/2027" } });
   fireEvent.change(screen.getByRole("textbox", { name: "Motivo" }), { target: { value: "Confirmada por exame posterior" } });
@@ -129,10 +206,19 @@ it("lactação na Produção conserva desconhecimento e põe encerramento no men
   expect(await screen.findByLabelText("Como deseja informar o peso?")).toBeTruthy();
 });
 
-it("oculta gestação atual encerrada sem eliminar o histórico", () => {
- const painel: PainelReprodutivo = {animais:[{animalId:"a",brinco:"100",nome:null,situacao:"VAZIA",partos:1,tentativasCiclo:0,gestacao:{id:"g",status:"VALIDO",encerradaEm:"2026-10-24"},restricoes:[]}],tentativas:[],avaliacoes:[],partos:[],restricoes:[],gestacoes:[{id:"g",animalId:"a",status:"VALIDO",encerradaEm:"2026-10-24"}]};
- render(<AcoesReprodutivas modo="gestacao" animalId="a" painel={painel} propriedadeId={7} podeLancar={false} onMudou={vi.fn()}/>);
- expect(screen.queryByRole("heading",{name:"Gestação atual"})).toBeNull();
+it("oculta gestação encerrada sem eliminar o histórico de perdas", () => {
+  const painel: PainelReprodutivo = {
+    animais: [], tentativas: [], avaliacoes: [], partos: [], restricoes: [],
+    gestacoes: [{ id: "g", animalId: "a", status: "VALIDO", encerradaEm: "2026-10-24",
+      tipoEncerramento: "PERDA", motivoEncerramento: "Perda confirmada na visita" }],
+  };
+  const abrirPerda = { current: null };
+  render(<AcoesReprodutivas modo="gestacao" animalId="a" painel={painel} propriedadeId={7} podeLancar
+    onMudou={vi.fn()} consultaGestacao={{ hoje: "2027-04-25", abrirPerda }}/>);
+  expect(screen.queryByRole("heading", { name: "Dados da gestação" })).toBeNull();
+  expect(screen.getByText("Histórico de perdas")).toBeTruthy();
+  expect(screen.getByText("Perda confirmada na visita")).toBeTruthy();
+  expect(abrirPerda.current).toBeNull();
 });
 
 it("traduz as restrições e permite antecipar um prazo vigente somente com permissão de lançamento", async () => {

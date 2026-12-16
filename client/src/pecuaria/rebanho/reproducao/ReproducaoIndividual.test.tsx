@@ -12,8 +12,11 @@ import { obterReproducao, reqV4, type PainelReprodutivo } from "./api";
 vi.mock("./api", () => ({ obterReproducao: vi.fn(), reqV4: vi.fn() }));
 const listarProtocolosAnimal = vi.hoisted(() => vi.fn());
 vi.mock("../protocolos/api", async importOriginal => ({ ...await importOriginal<object>(), listarProtocolosAnimal }));
-vi.mock("./AcoesReprodutivas", () => ({ AcoesReprodutivas: () => null }));
-vi.mock("./ElegibilidadeAnimal", () => ({ ElegibilidadeAnimal: () => <input aria-label="Critérios completos" defaultValue="rascunho"/> }));
+vi.mock("./ElegibilidadeAnimal", () => ({ ElegibilidadeAnimal: ({ consulta }: { consulta: {verPainel: (v: "restricoes" | "retornos") => void} }) => <>
+ <input aria-label="Critérios completos" defaultValue="rascunho"/>
+ <button onClick={() => consulta.verPainel("retornos")}>Retornos</button>
+ <button onClick={() => consulta.verPainel("restricoes")}>Restrições</button>
+</> }));
 vi.mock("../custos/CustosDiretos", () => ({ CustosDiretos: ({ finalidadeInicial }: { finalidadeInicial: string }) => <p>Custos {finalidadeInicial}</p> }));
 vi.mock("./DetalheParto", () => ({ DetalheParto: ({ id, propriedadeId, modal }: Parameters<typeof DetalheParto>[0]) => {
  const dados = <p>Parto {id} · sítio {propriedadeId}</p>;
@@ -85,6 +88,8 @@ it("conserva deep links e detalhes, filtra período e mantém rascunho ao atuali
  await abrirConsulta("Aptidão e restrições");
  const criterio = screen.getByLabelText("Critérios completos") as HTMLInputElement;
  fireEvent.change(criterio, { target: { value: "alterado" } });
+ fireEvent.click(screen.getByRole("button", { name: "Restrições" }));
+ fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
  expect((screen.getByLabelText("Critérios completos") as HTMLInputElement).value).toBe("alterado");
  rerender(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar={true} recarregarToken={1}/>);
  await waitFor(() => expect(obterReproducao).toHaveBeenCalledTimes(2));
@@ -191,6 +196,7 @@ it("bloqueia avaliação quando a evidência de origem foi invalidada", async ()
  vi.mocked(reqV4).mockImplementation(url => Promise.resolve(url.startsWith("/reproducao/acompanhamento?") ? paginaDemandas([{...demandaPendente,pendencias:["EXAME_ORIGEM_INVALIDO"]}]) : []));
  render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar={true}/>);
  await abrirConsulta("Aptidão e restrições");
+ fireEvent.click(screen.getByRole("button", { name: "Retornos" }));
  const atalho = await screen.findByRole("button",{name:"Registrar avaliação"});
  expect((atalho as HTMLButtonElement).disabled).toBe(true);
  expect(screen.getAllByText("O diagnóstico de origem mudou").length).toBeGreaterThan(0);
@@ -206,6 +212,7 @@ it("reconsulta demandas e protocolos depois de salvar e exibe demanda resolvida"
  vi.mocked(reqV4).mockImplementation(url => Promise.resolve(url.startsWith("/reproducao/acompanhamento?") ? paginaDemandas([{...demandaPendente,estado:resolvida?"RESOLVIDA":"PENDENTE"}]) : []));
  render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar={true} onMudou={onMudou}/>);
  await abrirConsulta("Aptidão e restrições");
+ fireEvent.click(screen.getByRole("button", { name: "Retornos" }));
  fireEvent.click(await screen.findByRole("button",{name:"Registrar avaliação"}));
  expect(screen.getByText("Formulário preservado")).toBeTruthy();
  resolvida = true;
@@ -245,6 +252,7 @@ it("adoção explícita reconsulta o pai e torna demanda avulsa e situação des
  });
  render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar/>);
  await abrirConsulta("Aptidão e restrições");
+ fireEvent.click(screen.getByRole("button", { name: "Retornos" }));
  fireEvent.click(await screen.findByRole("button",{name:"Planejar avaliações"}));
  await alterarControle(screen.getByLabelText("Regra para os acompanhamentos novos"),{target:{value:"regra"}});
  fireEvent.click(screen.getByRole("button",{name:"Ver prévia"}));
@@ -275,6 +283,7 @@ it("reúne os lançamentos em Mais ações e mantém ações nas consultas", asy
  rerender(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar/>);
  expect(screen.getByText("Formulário preservado")).toBeTruthy();
  await abrirConsulta("Aptidão e restrições");
+ fireEvent.click(screen.getByRole("button", { name: "Restrições" }));
  expect(screen.getByRole("button", {name:"Registrar restrição"})).toBeTruthy();
 });
 it("não consulta aptidão de hoje nem acompanhamentos de animal fora do efetivo atual", async () => {
@@ -415,11 +424,35 @@ it.each([true, false])("consulta a previsão ultrapassada e sua origem em modo d
  expect(reqV4).toHaveBeenCalledWith("/reproducao/animais/a/previsao-parto?data=2026-12-12&propriedadeId=1", undefined, "GET", 1, expect.any(AbortSignal));
 });
 
+it.each([true, false])("mantém os desfechos juntos na gestação e respeita a permissão de lançamento (%s)", async podeLancar => {
+ painelGestante("2026-12-12");
+ render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar={podeLancar}/>);
+ const modal = within(await abrirConsulta("Gestação"));
+ expect(modal.getByText("Hoje")).toBeTruthy();
+ expect(modal.queryByRole("button", { name: "12/12/2026" })).toBeNull();
+ expect(modal.getByRole("button", { name: "Detalhes da previsão" })).toBeTruthy();
+ const perda = modal.queryByRole("button", { name: "Registrar perda" });
+ const parto = modal.queryByRole("button", { name: "Registrar parto" });
+ if (!podeLancar) {
+   expect(perda).toBeNull();
+   expect(parto).toBeNull();
+   expect(modal.queryByRole("button", { name: "Editar previsão" })).toBeNull();
+   return;
+ }
+ expect(perda).toBeTruthy();
+ expect(parto).toBeTruthy();
+ expect(perda?.nextElementSibling).toBe(parto);
+ fireEvent.click(perda!);
+ expect(await screen.findByRole("dialog", { name: "Registrar perda gestacional" })).toBeTruthy();
+});
+
 it("mostra a previsão pendente somente para consulta mesmo com permissão de lançamento", async () => {
  painelGestante(null);
  render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar/>);
- await abrirConsulta("Gestação");
- expect(await screen.findByText("Pendente · tentativa desconhecida")).toBeTruthy();
+ const modal = within(await abrirConsulta("Gestação"));
+ expect(modal.getByText("A definir")).toBeTruthy();
+ expect(modal.getByText("Tentativa vinculada").nextElementSibling?.textContent).toBe("Não informada");
+ expect(modal.queryByRole("button", { name: "Detalhes da previsão" })).toBeNull();
  expect(screen.queryByRole("button", { name: "Informar previsão" })).toBeNull();
 });
 

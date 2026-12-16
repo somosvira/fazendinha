@@ -25,3 +25,41 @@
 .repro-modal-registro .modal-terrano-corpo label [role="combobox"] { margin-block-start: 0; }
 .repro-modal-registro .modal-terrano-corpo .repro-avaliacao-resultado legend { font-size: 18px; font-weight: 700; }
 :root:has(body) [role="dialog"][data-slot="dialog-content"].modal-terrano.modal-terrano.repro-modal-registro:is([data-acao="tentativa"], [data-acao="avaliacao"]) { --modal-largura: 660px; }
+:root:has(body) [role="dialog"][data-slot="dialog-content"].modal-terrano.modal-terrano.repro-modal-registro:is(.repro-consulta, [data-acao="situacao"]) { --modal-largura: 690px; }
+
+.repro-modal-registro:is(.repro-consulta, [data-acao="situacao"]) {
+  --border: #e0e0e0;
+  --foreground: #282828;
+  --muted-foreground: #606060;
+  --fin-heading: #383838;
+  --campo-linha: var(--border);
+  --campo-tinta: var(--foreground);
+  --campo-tinta-2: var(--muted-foreground);
+  --ink: var(--foreground);
+  --ink-2: var(--foreground);
+  --ink-3: var(--muted-foreground);
+  --ring: #484848;
+  --muted: #f7f7f7;
+  --accent: #f2f2f2;
+  --accent-foreground: var(--foreground);
+  --input: #d0d0d0;
+}
+
+.repro-modal-registro:is(.repro-consulta, [data-acao="situacao"]) > :is(.modal-terrano-cabecalho, .modal-terrano-corpo) {
+  --primary: #383838;
+  color: var(--foreground);
+}
+
+.repro-modal-registro:is(.repro-consulta, [data-acao="situacao"]) .modal-terrano-icone {
+  background: var(--accent);
+}
+
+.repro-modal-registro:is(.repro-consulta, [data-acao="situacao"]) .modal-terrano-rodape :is([data-variant="outline"], [data-variant="secondary"]) {
+  border-color: #bfc6c9;
+  color: #42484b;
+  background: var(--card);
+}
+
+.repro-modal-registro:is(.repro-consulta, [data-acao="situacao"]) .modal-terrano-rodape :is([data-variant="outline"], [data-variant="secondary"]):hover {
+  background: var(--muted);
+}

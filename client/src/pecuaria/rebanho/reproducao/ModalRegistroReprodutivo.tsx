@@ -1,5 +1,6 @@
-import { Baby, CalendarPlus, ClipboardList, ScanHeart, ShieldAlert, Syringe } from "lucide-react";
+import { Baby, CalendarPlus, ClipboardList, HeartPulse, ScanHeart, ShieldAlert, Syringe, Target } from "lucide-react";
 import { useRef, type ReactNode } from "react";
+import { cn } from "@/lib/utils";
 import { ModalTerrano, type TomModal } from "@/components/ModalTerrano";
 import type { AcaoReprodutiva } from "./FormReproducao";
 import "./modal-registro-reprodutivo.css";
@@ -11,7 +12,9 @@ const icones = {
   situacao: ClipboardList,
   restricao: ShieldAlert,
   protocolo: CalendarPlus,
-} satisfies Record<AcaoReprodutiva | "protocolo", typeof Syringe>;
+  aptidao: Target,
+  gestacao: HeartPulse,
+} satisfies Record<AcaoReprodutiva | "protocolo" | "aptidao" | "gestacao", typeof Syringe>;
 
 const tons: Partial<Record<keyof typeof icones, TomModal>> = {
   tentativa: "azul", avaliacao: "violeta", parto: "ambar", restricao: "ambar",
@@ -33,13 +36,14 @@ export function ModalRegistroReprodutivo({
   retornoFoco?: HTMLElement | null;
   etapa?: string;
 }) {
+  const consulta = acao === "aptidao" || acao === "gestacao";
   const tituloRef = useRef<HTMLHeadingElement>(null);
 
   return <ModalTerrano
     titulo={titulo} icone={icones[acao]} tom={tons[acao]} etapa={etapa} bloqueado={bloqueado}
     contexto={animal || contexto ? <>{animal && <span>{animal}</span>}{contexto && <span>{contexto}</span>}</> : undefined}
     onFechar={onFechar} rodape={rodape} refTitulo={tituloRef}
-    className={`repro-modal-registro ${elevado ? "z-[1300]" : "z-[1200]"}`}
+    className={cn("repro-modal-registro", consulta && "repro-consulta", elevado ? "z-[1300]" : "z-[1200]")}
     overlayClassName={elevado ? "z-[1290]" : "z-[1190]"}
     data-acao={acao}
     onInteractOutside={evento => evento.preventDefault()}

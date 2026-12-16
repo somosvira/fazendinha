@@ -9,7 +9,7 @@ import "./campos-avaliacao.css";
 type Dados = DadosAptidaoExame & { resultado?: unknown; finalidade?: unknown; sexoFetal?: unknown; conduta?: unknown; realizadoSemDG?: boolean };
 export type AlteracaoAvaliacao = { resultadoAptidao?: ConclusaoAptidao | null; retornoAptidaoEm?: string | null; resultado?: string; finalidade?: string; sexoFetal?: string | null; conduta?: string | null; realizadoSemDG?: boolean };
 /** Finalidade, observações e conduta são independentes; as siglas da fazenda não são resultados obrigatórios. */
-export function CamposAvaliacao({ dados, onChange, secao, identificacao, administrativo, indicacaoExplicita = false, incluirAptidao = true, emModalMatriz = false, dataExame, aposResultado, fixarFinalidade = false }: {
+export function CamposAvaliacao({ dados, onChange, secao, identificacao, administrativo, indicacaoExplicita = false, incluirAptidao = true, emModalMatriz = false, dataExame, aposResultado, fixarFinalidade = false, diagnosticoPositivoFixo = false }: {
   dados: Dados;
   indicacaoExplicita?: boolean;
   incluirAptidao?: boolean;
@@ -21,6 +21,7 @@ export function CamposAvaliacao({ dados, onChange, secao, identificacao, adminis
   dataExame?: ReactNode;
   aposResultado?: ReactNode;
   fixarFinalidade?: boolean;
+  diagnosticoPositivoFixo?: boolean;
 }) {
   const resultado = typeof dados.resultado === "string" ? dados.resultado : "";
   const [realizacao, setRealizacao] = useState(resultado === "NAO_AVALIADO" ? "NAO_REALIZADO" : resultado ? "REALIZADO" : "");
@@ -90,7 +91,7 @@ export function CamposAvaliacao({ dados, onChange, secao, identificacao, adminis
   );
   if (emModalMatriz) return <CamposAvaliacaoMatriz dados={dados} onChange={onChange}
     incluirAptidao={incluirAptidao} dataExame={dataExame} aposResultado={aposResultado}
-    fixarFinalidade={fixarFinalidade}/>;
+    fixarFinalidade={fixarFinalidade} diagnosticoPositivoFixo={diagnosticoPositivoFixo}/>;
   return <div className="grid gap-3">
     <label>Atendimento<SelectCampo className={classeInput} value={realizacao} onValueChange={valor => { setRealizacao(valor); onChange(valor === "NAO_REALIZADO" ? { resultado: "NAO_AVALIADO", resultadoAptidao: null, retornoAptidaoEm: null, sexoFetal: null, ...(dados.conduta === "IATF" ? { conduta: null } : {}) } : { resultado: "", finalidade }); }}><option value="">Informe o atendimento</option><option value="REALIZADO">Exame realizado</option><option value="NAO_REALIZADO">Exame não realizado</option></SelectCampo></label>
     {realizacao === "REALIZADO" && <>
@@ -103,13 +104,14 @@ export function CamposAvaliacao({ dados, onChange, secao, identificacao, adminis
   </div>;
 }
 
-function CamposAvaliacaoMatriz({ dados, onChange, incluirAptidao, dataExame, aposResultado, fixarFinalidade }: {
+function CamposAvaliacaoMatriz({ dados, onChange, incluirAptidao, dataExame, aposResultado, fixarFinalidade, diagnosticoPositivoFixo }: {
   dados: Dados;
   onChange: (dados: AlteracaoAvaliacao) => void;
   incluirAptidao: boolean;
   dataExame?: ReactNode;
   aposResultado?: ReactNode;
   fixarFinalidade: boolean;
+  diagnosticoPositivoFixo: boolean;
 }) {
   const nomeResultado = useId();
   const resultado = typeof dados.resultado === "string" ? dados.resultado : "";
@@ -132,7 +134,9 @@ function CamposAvaliacaoMatriz({ dados, onChange, incluirAptidao, dataExame, apo
   return <div className="repro-modal-campos-avaliacao">
     <div className="modal-terrano-grade">
       {dataExame}
-      <label>Atendimento
+      {diagnosticoPositivoFixo ? <dl className="situacao-diagnostico">
+        <dt>Diagnóstico de gestação</dt><dd>Positivo</dd>
+      </dl> : <label>Atendimento
         <SelectCampo className={classeInput} value={atendimento} onValueChange={valor => {
           setAtendimento(valor);
           onChange({ ...limparConclusao, resultado: valor === "NAO_REALIZADO" ? "NAO_AVALIADO" : "", realizadoSemDG: false });
@@ -140,10 +144,10 @@ function CamposAvaliacaoMatriz({ dados, onChange, incluirAptidao, dataExame, apo
           <option value="REALIZADO">Exame realizado</option>
           <option value="NAO_REALIZADO">Exame não realizado</option>
         </SelectCampo>
-      </label>
+      </label>}
     </div>
     {realizado && <>
-      {!fixarFinalidade && <label>Finalidade do exame
+      {!diagnosticoPositivoFixo && !fixarFinalidade && <label>Finalidade do exame
         <SelectCampo className={classeInput} value={somenteAptidao ? "APTIDAO" : finalidade} onValueChange={valor => {
           const aptidao = valor === "APTIDAO";
           onChange({ ...limparConclusao, finalidade: aptidao ? "DIAGNOSTICO" : valor, resultado: aptidao ? "NAO_AVALIADO" : "", realizadoSemDG: aptidao });
@@ -154,7 +158,7 @@ function CamposAvaliacaoMatriz({ dados, onChange, incluirAptidao, dataExame, apo
           {sexagemIsolada && <option value="SEXAGEM">Sexagem fetal de gestação conhecida</option>}
         </SelectCampo>
       </label>}
-      {!somenteAptidao && <fieldset className="repro-avaliacao-resultado">
+      {!diagnosticoPositivoFixo && !somenteAptidao && <fieldset className="repro-avaliacao-resultado">
         <legend>Resultado</legend>
         <div className="repro-avaliacao-opcoes">
           {opcoes.map(([valor, rotulo]) => <label key={valor}>

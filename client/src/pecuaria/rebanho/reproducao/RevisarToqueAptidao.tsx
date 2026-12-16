@@ -7,8 +7,8 @@ import { CampoFormulario } from "../../../financeiro/PainelCadastro";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
 import { corrigirToqueAptidao } from "./elegibilidade-api";
 
-export function RevisarToqueAptidao({ exameId, propriedadeId, onMudou, combinado = false }: {
-  combinado?: boolean; exameId: string; propriedadeId: number; onMudou: () => void;
+export function RevisarToqueAptidao({ exameId, propriedadeId, onMudou, combinado = false, naFicha = false }: {
+  naFicha?: boolean; combinado?: boolean; exameId: string; propriedadeId: number; onMudou: () => void;
 }) {
   const [aberto, setAberto] = useState(false);
   const [acao, setAcao] = useState("CORRIGIR");
@@ -39,13 +39,13 @@ export function RevisarToqueAptidao({ exameId, propriedadeId, onMudou, combinado
   }
 
   return <>
-    <Button type="button" variant="outline" onClick={() => {
+    <Button type="button" variant="outline" aria-label="Revisar exame de aptidão" onClick={() => {
       setAcao("CORRIGIR");
       setResultado("INCONCLUSIVO");
       setMotivo("");
       setErro("");
       setAberto(true);
-    }}>Revisar exame de aptidão</Button>
+    }}>{naFicha ? "Revisar exame" : "Revisar exame de aptidão"}</Button>
     {aberto && <DialogFinanceiro icon={ScanHeart} titulo="Revisar exame de aptidão" onClose={() => { if (!ocupado) setAberto(false); }}
       rodape={<div className="flex flex-wrap justify-end gap-2">
         <Button type="submit" form={formulario} disabled={ocupado || motivo.trim().length < 5}>

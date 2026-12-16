@@ -1,3 +1,4 @@
+import { DadoReprodutivo } from "./GradeReprodutiva";
 import { origemTentativaVazia, validarMaterialTentativa } from "./origem-tentativa";
 import { nomeExame, camposExameParaExibicao } from "../sanidade/nomeExame";
 import { CampoResponsavel, nomeResponsavel, responsavelDoRegistro, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
@@ -28,7 +29,7 @@ import { CamposOrigemTentativa, OpcaoComCampos, type ResumoOrigemTentativa } fro
 import { consultarSituacaoSanitaria, SituacaoSanitariaTentativa, type SituacaoSanitaria } from "./SituacaoSanitariaTentativa";
 import { RebanhoApiError } from "../api";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ClipboardList, HeartPulse, NotebookPen, ShieldAlert, Syringe, Unlink2 } from "lucide-react";
+import { ClipboardList, HeartPulse, Info, NotebookPen, ShieldAlert, Syringe, Unlink2 } from "lucide-react";
 import { ModalRegistroReprodutivo } from "./ModalRegistroReprodutivo";
 import { ErrorBox, PageHeader } from "../../../financeiro/financeiro-ui";
 import { rotulosCondutaAvaliacao, rotulosResultadoAvaliacao } from "./visitas-transcricao";
@@ -66,6 +67,7 @@ import {
 } from "./api";
 
 import "./registro-reprodutivo.css";
+import "./situacao-inicial.css";
 
 export type AcaoReprodutiva =
   | "tentativa"
@@ -86,8 +88,43 @@ type RevisaoRegistro =
   | { acao: "situacao"; input: SituacaoInicialInput }
   | { acao: "restricao"; input: { chave: string; propriedadeId: number; animalId: string; data: string; tipo: string; motivo: string; acoes: string[]; ate?: string } };
 
+type SituacaoMatriz = SituacaoInicialInput["situacao"] | "GESTANTE";
+const opcoesSituacao = [
+  { valor: "VAZIA", rotulo: "Vazia", orientacao: "A aptidão para uma nova tentativa é avaliada separadamente." },
+  { valor: "GESTANTE", rotulo: "Gestante", orientacao: "Use a data do exame positivo. A gestação ficará vinculada ao diagnóstico." },
+  { valor: "DESCONHECIDA", rotulo: "Desconhecida", orientacao: "A situação ficará a confirmar até que haja um novo registro." },
+] as const;
+
+function EscolhaSituacao({ valor, onChange, impedimento, children }: {
+  impedimento?: string | null;
+  valor: SituacaoMatriz | "";
+  onChange: (situacao: SituacaoMatriz) => void;
+  children: ReactNode;
+}) {
+  const nome = useId();
+  const atual = opcoesSituacao.find(opcao => opcao.valor === valor);
+  return <>
+    <h3 className="situacao-pergunta" id={nome}><ClipboardList aria-hidden="true"/>Qual era a situação da matriz?</h3>
+    <div className="situacao-grade">
+      <fieldset aria-labelledby={nome} className="situacao-opcoes">
+        {opcoesSituacao.map(opcao => <label key={opcao.valor}>
+          <input type="radio" name={nome} value={opcao.valor} checked={valor === opcao.valor}
+            onChange={() => onChange(opcao.valor)} required />
+          {opcao.rotulo}
+        </label>)}
+      </fieldset>
+      {atual && <>
+        {impedimento
+          ? <p className="situacao-orientacao" role="alert"><ShieldAlert aria-hidden="true"/>{impedimento}</p>
+          : <p className="situacao-orientacao" role="status"><Info aria-hidden="true"/>{atual.orientacao}</p>}
+        {children}
+      </>}
+    </div>
+  </>;
+}
+
 export function FormReproducao({
-  acao,
+  acao: acaoOriginal,
   painel,
   animalInicial,
   animalInicialRotulo,
@@ -109,7 +146,7 @@ export function FormReproducao({
   propriedadeId: propriedadeIdInformada,
   tentativaInicial,
   tentativaRascunho,
-  demandaInicial,
+  demandaInicial: demandaInformada,
   modalMatriz = false,
   contextoCiclo,
   retornoFoco,
@@ -149,6 +186,12 @@ export function FormReproducao({
   ) => Promise<void>;
 }) {
   const usarModalMatriz = modalMatriz && !inline && !pagina;
+  const situacaoNaMatriz = usarModalMatriz && acaoOriginal === "situacao";
+  const demandaInicial = situacaoNaMatriz ? undefined : demandaInformada;
+  const [situacao, setSituacao] = useState<SituacaoMatriz | "">(situacaoNaMatriz ? "" : "VAZIA");
+  // Gestante é uma entrada para o diagnóstico positivo, sem criar um fato de situação inicial.
+  const gestanteInicial = situacaoNaMatriz && situacao === "GESTANTE";
+  const acao = gestanteInicial ? "avaliacao" : acaoOriginal;
   const idInstancia = useId();
   const formId = usarModalMatriz ? idInstancia : "form-reproducao";
   const impactosParto = useConferenciaImpactos();
@@ -158,8 +201,14 @@ export function FormReproducao({
   const envio = useRef<{ payload: string; chave: string } | null>(null);
   const [registroSalvo, setRegistroSalvo] = useState<string | null>(null);
   const [animalId, setAnimalId] = useState(animalInicial ?? "");
-  const [data, setData] = useState(dataInicial ?? hoje());
+  const dataRegistro = useState(() => dataInicial ?? hoje());
+  const dataDiagnosticoInicial = useState(dataRegistro[0]);
+  const [data, setData] = gestanteInicial ? dataDiagnosticoInicial : dataRegistro;
   const [erro, setErro] = useState<string | null>(null);
+  const formularioRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (situacaoNaMatriz && erro) formularioRef.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: "nearest" });
+  }, [situacaoNaMatriz, erro]);
   const [ocupado, setOcupado] = useState(false);
   const [etapaParto, setEtapaParto] = useState<"parto" | "pos">("parto");
   const [revisaoRegistro, setRevisaoRegistro] = useState<RevisaoRegistro | null>(null);
@@ -287,14 +336,15 @@ export function FormReproducao({
   const [servicoId, setServicoId] = useState(tentativaRascunho?.operacaoServicoId ?? "");
   const [valorServico, setValorServico] = useState(tentativaRascunho?.valorServicoAtribuido ?? "");
   const [responsavel, setResponsavel] = useState<Responsavel>(() => responsavelDoRegistro(tentativaRascunho ?? {}));
-  const [resultado, setResultado] =
-    useState<AvaliacaoInput["resultado"] | "">("");
+  const [resultadoEscolhido, setResultado] = useState<AvaliacaoInput["resultado"] | "">("");
+  const resultado = gestanteInicial ? "POSITIVO" : resultadoEscolhido;
   const [resultadoAptidao, setResultadoAptidao] = useState<AvaliacaoInput["resultadoAptidao"]>(null);
   const [retornoAptidaoEm, setRetornoAptidaoEm] = useState<string | null>(null);
   const [decisaoIatf, setDecisaoIatf] = useState<AvaliacaoInput["decisaoIatf"]>(null);
   const [conduta, setConduta] = useState<AvaliacaoInput["conduta"] | null>(null);
   const [sexoFetal, setSexoFetal] = useState<"F" | "M" | "">("");
-  const [finalidade, setFinalidade] = useState<AvaliacaoInput["finalidade"]>(finalidadeInicial ?? "DIAGNOSTICO");
+  const [finalidadeEscolhida, setFinalidade] = useState<AvaliacaoInput["finalidade"]>(finalidadeInicial ?? "DIAGNOSTICO");
+  const finalidade = gestanteInicial ? "DIAGNOSTICO" : finalidadeEscolhida;
   const [tiposExame, setTiposExame] = useState<TipoExame[]>([]);
   const [tipoExameId, setTipoExameId] = useState(tipoExameInicial ?? "");
   const [resultados, setResultados] = useState<ObservacaoExame[]>([]);
@@ -372,7 +422,9 @@ export function FormReproducao({
   }, [acao, tipoExameInicial, propriedadeId]);
   const tipoExame = tiposExame.find(t => t.id === tipoExameId);
   const [tentativaEscolhida, setTentativaId] = useState<string | undefined>(demandaInicial?.tentativaId ?? undefined);
-  const [motivo, setMotivo] = useState(tentativaRascunho?.observacao ?? "");
+  const motivoRegistro = useState(tentativaRascunho?.observacao ?? "");
+  const observacaoDiagnosticoInicial = useState("");
+  const [motivo, setMotivo] = gestanteInicial ? observacaoDiagnosticoInicial : motivoRegistro;
   const [anotacao, setAnotacao] = useState("");
   const [retorno, setRetorno] = useState("");
   const [previsao, setPrevisao] = useState("");
@@ -401,7 +453,6 @@ export function FormReproducao({
     });
   }, [criasIniciais]);
   const [lactacao, setLactacao] = useState(false);
-  const [situacao, setSituacao] = useState<SituacaoInicialInput["situacao"]>("VAZIA");
   const [classeReprodutiva, setClasseReprodutiva] = useState("");
   const [restricaoAte, setRestricaoAte] = useState("");
   const [acoesRestritas, setAcoesRestritas] = useState([
@@ -424,11 +475,26 @@ export function FormReproducao({
     (!t.status || t.status === "VALIDO") && t.data.slice(0, 10) <= data);
   const vinculoGesta = tentativaDaGestacao?.id;
   const tentativaRecente = tentativasElegiveis[0];
-  const tentativaId = usarModalMatriz && acao === "avaliacao"
+  const tentativaId = gestanteInicial ? tentativasElegiveis.find(t => t.id === tentativaEscolhida)?.id ?? ""
+    : usarModalMatriz && acao === "avaliacao"
     ? tentativaExplicita ?? (contextuais.realizadoSemDG ? "" :
       vinculoGesta ?? (!gestacaoDoFato && finalidade === "DIAGNOSTICO" ? (tentativaEscolhida ?? tentativaRecente?.id ?? "") : ""))
     : tentativaEscolhida ?? "";
   const tentativaVinculada = tentativasClinicas.find(t => t.id === tentativaId);
+  const gestacaoAberta = gestanteInicial && (animal?.situacao === "GESTANTE" ||
+    gestacoesClinicas.some(g => g.animalId === animalId && g.status === "VALIDO" && !g.encerradaEm));
+  const impedimentoGestacao = gestanteInicial ? impedimentoDiagnosticoInicial() : null;
+
+  function impedimentoDiagnosticoInicial() {
+    if (gestacaoAberta) return "A matriz já tem uma gestação em andamento. Acesse essa gestação para registrar o acompanhamento.";
+    if (!data) return null;
+    const inicio = tentativaVinculada?.data.slice(0, 10) ?? data;
+    if (gestacoesClinicas.some(g => g.animalId === animalId && g.status === "VALIDO" && g.encerradaEm && g.encerradaEm.slice(0, 10) >= inicio))
+      return "A gestação se sobrepõe ao histórico da matriz. Confira a data do exame e a tentativa.";
+    if (painel.partos.some(p => p.animalId === animalId && (!p.status || p.status === "VALIDO") && p.data.slice(0, 10) >= inicio))
+      return "Há um parto registrado nessa data ou depois dela. Confira a data do exame e a tentativa.";
+    return null;
+  }
   const tipoTentativaVinculada = tentativaVinculada?.tipo;
   const previsaoAutomatica = tipoTentativaVinculada === "IA" || tipoTentativaVinculada === "TE";
   const necessidadesDaAvaliacao = necessidadesContextuais.filter(n => n.id === demandaInicial?.id ||
@@ -470,10 +536,10 @@ export function FormReproducao({
   const exigeMotivo =
     exigeEvidenciaClasse ||
     acao === "restricao" ||
-    conduta === "DESCARTE" ||
+    (acao === "avaliacao" && conduta === "DESCARTE") ||
     (acao === "avaliacao" && resultado === "NEGATIVO" && !!gestacaoDoFato);
   useEffect(() => {
-    if (aguardandoSitio) return;
+    if (aguardandoSitio || situacaoNaMatriz) return;
     const chave = JSON.stringify([sitioOperacao, acao, executorExterno]);
     if (escopoCatalogos.current === chave) return;
     let ativo = true;
@@ -500,9 +566,9 @@ export function FormReproducao({
     return () => {
       ativo = false;
     };
-  }, [sitioOperacao, aguardandoSitio, acao, executorExterno, usaTourosHistoricos]);
+  }, [sitioOperacao, aguardandoSitio, acao, executorExterno, usaTourosHistoricos, situacaoNaMatriz]);
   useEffect(() => {
-    if (aguardandoSitio) return;
+    if (aguardandoSitio || situacaoNaMatriz) return;
     const chave = String(sitioOperacao ?? "consolidado");
     if (escopoServicos.current === chave) return;
     let ativo = true;
@@ -513,7 +579,7 @@ export function FormReproducao({
       setServicoId(atual => atual && !lista.some(servico => servico.id === atual) ? "" : atual);
     }).catch(e => { if (ativo) setErro(e instanceof Error ? e.message : String(e)); });
     return () => { ativo = false; };
-  }, [sitioOperacao, aguardandoSitio]);
+  }, [sitioOperacao, aguardandoSitio, situacaoNaMatriz]);
   const sitioAnterior = useRef(sitioOperacao);
   useEffect(() => {
     if (aguardandoSitio) return;
@@ -592,7 +658,7 @@ export function FormReproducao({
     </CampoFormulario>}
   </>;
   async function salvar() {
-    if (operacaoAtiva.current) return;
+    if (operacaoAtiva.current || (situacaoNaMatriz && !situacao) || impedimentoGestacao) return;
     if (usarModalMatriz && (!/^\d{4}-\d{2}-\d{2}$/.test(data) || data > hoje())) {
       setErro("Informe uma data válida até hoje.");
       return;
@@ -626,6 +692,16 @@ export function FormReproducao({
         "Registre a perda gestacional ou corrija o diagnóstico anterior antes do resultado negativo.",
       );
       return;
+    }
+    if (gestanteInicial) {
+      if (!tentativaId && motivoVinculo.trim().length < 5) {
+        setErro("Descreva o motivo da tentativa não comprovada com pelo menos 5 caracteres.");
+        return;
+      }
+      if (resultadoAptidao === "APTO") { setErro("Uma matriz gestante não pode ser considerada apta para nova tentativa."); return; }
+      if (retorno && retorno < data) { setErro("O retorno não pode anteceder o exame."); return; }
+      if (retornoAptidaoEm && retornoAptidaoEm <= data) { setErro("A reavaliação de aptidão deve ser posterior ao exame."); return; }
+      if (!previsaoAutomatica && previsao && previsao < data) { setErro("A previsão de parto não pode anteceder o exame."); return; }
     }
     if (exigeMotivo && motivo.trim().length < 5) {
       setErro(exigeEvidenciaClasse ? "Descreva a evidência da classe reprodutiva com pelo menos 5 caracteres." : "Informe um motivo com pelo menos 5 caracteres.");
@@ -703,6 +779,12 @@ export function FormReproducao({
         await (onRegistrar ?? registrarTentativa)(input);
       }
       if (acao === "avaliacao" && resultado) {
+        // O servidor usa o motivo da tentativa como motivo do exame, salvo quando
+        // o descarte precisa desse campo para justificar uma restrição.
+        const motivoExame = gestanteInicial && conduta !== "DESCARTE" ? undefined : motivo;
+        const observacaoExame = gestanteInicial
+          ? conduta === "DESCARTE" ? (!tentativaId ? motivoVinculo : undefined) : motivo
+          : undefined;
         const input:AvaliacaoInput={
           ...base,
           ...contextuais,
@@ -717,7 +799,8 @@ export function FormReproducao({
           ...(tentativaId ? { tentativaId } : {}),
           ...(demandaInicial?.gestacaoId?{gestacaoId:demandaInicial.gestacaoId}:gestacaoDoFato ? { gestacaoId: gestacaoDoFato.id } : {}),
           ...(sexoFetal && !["NAO_AVALIADO", "NEGATIVO"].includes(resultado) ? { sexoFetal } : {}),
-          ...(motivo ? { motivo } : {}),
+          ...(motivoExame ? { motivo: motivoExame } : {}),
+          ...(observacaoExame ? { observacao: observacaoExame } : {}),
           ...(anotacao ? { anotacaoOriginal: anotacao } : {}),
           ...(retorno ? { retornoEm: retorno } : {}),
           ...(!previsaoAutomatica && previsao && (!usarModalMatriz || (resultado === "POSITIVO" && !gestacaoDoFato)) ? { previsaoParto: previsao } : {}),
@@ -754,6 +837,7 @@ export function FormReproducao({
         if (!await salvarPartoComImpacto(input)) return;
       }
       if (acao === "situacao") {
+        if (!situacao || situacao === "GESTANTE") return;
         const input: SituacaoInicialInput = {
           ...base,
           situacao,
@@ -864,6 +948,11 @@ export function FormReproducao({
   async function confirmarContextual() {
     const input = previaContextual?.input ?? previaConvencional?.input;
     if (!input || operacaoAtiva.current) return;
+    if (gestanteInicial && (impedimentoGestacao || (input.tentativaId ?? "") !== tentativaId)) {
+      voltarDaRevisao();
+      if (!impedimentoGestacao) setErro("A tentativa mudou. Confira o vínculo novamente.");
+      return;
+    }
     if (usarModalMatriz && (input.propriedadeId !== sitioOperacao || input.animalId !== animalId || input.data !== data)) {
       voltarDaRevisao();
       setErro("O contexto do lançamento mudou. Confira a avaliação novamente.");
@@ -909,7 +998,7 @@ export function FormReproducao({
   const revisandoAvaliacao = Boolean(previaContextual || previaConvencional);
   const revisando = revisandoAvaliacao || Boolean(revisaoRegistro);
   const animalRotulo = animal ? [animal.brinco, animal.nome].filter(Boolean).join(" · ") : animalInicialRotulo;
-  const titulo = !usarModalMatriz || acao !== "avaliacao" ? TITULOS[acao]
+  const titulo = situacaoNaMatriz ? "Registrar situação inicial" : !usarModalMatriz || acao !== "avaliacao" ? TITULOS[acao]
     : contextuais.realizadoSemDG ? "Registrar aptidão"
     : finalidade === "RECONFIRMACAO" ? "Reconfirmar gestação"
     : finalidade === "SEXAGEM" ? "Registrar sexagem"
@@ -922,7 +1011,7 @@ export function FormReproducao({
     processando={ocupado} onConfirm={() => responderSaida(true)} onCancel={() => responderSaida(false)} />;
   const avaliacaoConferida = previaContextual ? <PreviaAvaliacaoContextual dados={previaContextual.dados} />
     : previaConvencional && <>
-      <ConferenciaAvaliacao responsavelNome={nomeResponsavel(responsavel)} input={previaConvencional.input}
+      <ConferenciaAvaliacao situacaoInicial={gestanteInicial} responsavelNome={nomeResponsavel(responsavel)} input={previaConvencional.input}
         animal={animalRotulo ?? animalId} tipoExame={tipoExame} expandirVinculos={usarModalMatriz || !!onRegistrar} emModalMatriz={usarModalMatriz}
         tentativaRotulo={tentativaVinculada ? `${ROTULOS_TENTATIVA[tentativaVinculada.tipo ?? ""] ?? "Tentativa"} · ${formatBRDateISO(tentativaVinculada.data)}` : undefined}
         gestacaoRotulo={gestacaoDoFato?.confirmadaEm ? `Confirmada em ${formatBRDateISO(gestacaoDoFato.confirmadaEm)}` : undefined}
@@ -954,10 +1043,10 @@ export function FormReproducao({
       ? <Button type="button" variant="outline" disabled={ocupado} onClick={() => { setEtapaParto("parto"); setErro(null); }}>Voltar</Button>
       // No modal, fechar já é o X; em página ou dentro de outra tela, o botão continua necessário.
       : (pagina || inline) && <Button type="button" variant="outline" disabled={ocupado} onClick={solicitarSaida}>Cancelar</Button>}
-    <Button type="submit" form={formId} disabled={ocupado || negativoBloqueado || tentativaImpedida ||
+    <Button type="submit" form={formId} disabled={ocupado || negativoBloqueado || tentativaImpedida || !!impedimentoGestacao || (situacaoNaMatriz && !situacao) ||
       (usarModalMatriz && (acao === "avaliacao" && (!resultado || !tipoExameId) || acao === "tentativa" && consultaSanitaria === "erro"))}>
       {ocupado ? (usarModalMatriz ? "Conferindo…" : "Salvando…")
-        : usarModalMatriz ? (acao === "parto" ? (etapaParto === "parto" ? "Continuar para cuidados" : "Revisar parto") : acao === "avaliacao" && titulo === "Registrar diagnóstico" ? "Revisar diagnóstico" : acao === "avaliacao" ? "Conferir avaliação" : acao === "tentativa" ? "Revisar tentativa" : "Revisar registro")
+        : usarModalMatriz ? (acao === "parto" ? (etapaParto === "parto" ? "Continuar para cuidados" : "Revisar parto") : acao === "avaliacao" && (gestanteInicial || titulo === "Registrar diagnóstico") ? "Revisar diagnóstico" : acao === "avaliacao" ? "Conferir avaliação" : acao === "tentativa" ? "Revisar tentativa" : "Revisar registro")
           : acao === "avaliacao" && pagina ? "Conferir avaliação" : acao === "avaliacao" && contextuais.avaliacaoContextual ? "Conferir efeitos" : "Confirmar registro"}
     </Button>
   </>;
@@ -1029,8 +1118,11 @@ export function FormReproducao({
       onChange={valores => { rascunhoAlterado.current = true; setResultados(valores); }} />;
   const trocarTentativa = (id: string | undefined) => {
     setTentativaId(id);
-    setPrevisao("");
-    setMotivoVinculo("");
+    if (gestanteInicial) setErro(null);
+    else {
+      setPrevisao("");
+      setMotivoVinculo("");
+    }
     setContextuais(atual => ({ ...atual, vinculosConclusao: [] }));
   };
   const camposAvaliacaoMatriz = acao === "avaliacao" && usarModalMatriz && <>
@@ -1045,7 +1137,7 @@ export function FormReproducao({
         : <><Unlink2 aria-hidden="true" /><strong>Sem vínculo com tentativa</strong></>}
       {!tentativaExplicita && tentativaRecente && <Button type="button" variant="outline" className="ml-auto" onClick={() => {
         rascunhoAlterado.current = true;
-        trocarTentativa(tentativaVinculada ? "" : undefined);
+        trocarTentativa(tentativaVinculada ? "" : gestanteInicial ? tentativaRecente.id : undefined);
       }}>{tentativaVinculada ? "Desvincular" : "Vincular à mais recente"}</Button>}
     </div>}
     {protocoloVinculado && <div className="modal-terrano-faixa">
@@ -1062,7 +1154,7 @@ export function FormReproducao({
       necessidadesContextuais.some(n => n.finalidade === "DIAGNOSTICO" && n.tarefaId && n.tentativaId === tentativaRecente.id) &&
       <div className="modal-terrano-faixa" data-tom="atencao"><ShieldAlert aria-hidden="true" />O diagnóstico previsto pelo protocolo requer o vínculo com a tentativa.</div>}
     {contextuais.avaliacaoContextual ? dataFato : <CamposAvaliacao emModalMatriz indicacaoExplicita
-      fixarFinalidade={Boolean(finalidadeInicial || demandaInicial)} dados={dadosAvaliacao}
+      diagnosticoPositivoFixo={gestanteInicial} fixarFinalidade={Boolean(finalidadeInicial || demandaInicial)} dados={dadosAvaliacao}
       onChange={alterarAvaliacao} dataExame={dataFato} aposResultado={<>
         {negativoBloqueado && <div className="modal-terrano-faixa" data-tom="atencao"><ShieldAlert aria-hidden="true" />
           A conclusão diverge da gestação registrada. Confira a gestação antes de registrar uma perda.
@@ -1083,7 +1175,7 @@ export function FormReproducao({
       <div className="modal-terrano-grade">{tipoExameCampo}{responsavelExame}</div>
       {!tiposExame.length && <p role="status">Nenhum tipo de exame disponível. Confira os cadastros de Reprodução.</p>}
       {campo("anotacao", "Anotação original", anotacao, setAnotacao)}
-      {formularioContextual}
+      {!gestanteInicial && formularioContextual}
       {carregandoNecessidades && <p role="status" className="text-sm text-ink-3">Consultando acompanhamentos…</p>}
       {erroNecessidades && <div className="grid justify-items-start gap-2">
         <ErrorBox erro={`Não foi possível consultar os acompanhamentos: ${erroNecessidades}`} />
@@ -1099,7 +1191,7 @@ export function FormReproducao({
           <CamposAvaliacao secao="conduta" indicacaoExplicita dados={dadosAvaliacao} onChange={alterarAvaliacao} />
         </div>
       </div>}
-      {campo("motivo", resultado === "NAO_AVALIADO" && !contextuais.realizadoSemDG ? "Motivo do não atendimento" : "Observações",
+      {campo("motivo", gestanteInicial && conduta === "DESCARTE" ? "Motivo do descarte" : resultado === "NAO_AVALIADO" && !contextuais.realizadoSemDG ? "Motivo do não atendimento" : "Observações",
         motivo, setMotivo, exigeMotivo || (resultado === "NAO_AVALIADO" && !contextuais.realizadoSemDG), "textarea")}
     </section>
   </>;
@@ -1119,11 +1211,18 @@ export function FormReproducao({
         ? <>Sítio na data da tentativa <strong>{previaSanitaria.propriedadeNome}</strong></>
         : <><strong>Tentativa avulsa</strong>{animal?.diasParto != null && data === hoje() ? ` · ${animal.diasParto} dias pós-parto` : ""}</>}</span>}
     </div>;
+  const campoClasse = acao === "situacao" && seletor(
+    "classe-reprodutiva", "Classe na data do registro", classeReprodutiva, setClasseReprodutiva, [
+      ["NOVILHA", "Novilha — nunca pariu, conforme evidência"],
+      ["VACA", "Vaca — já pariu, conforme evidência"],
+    ], false, "Não determinada",
+  );
   const formulario = (
       <form
         id={formId}
-        onChangeCapture={() => { rascunhoAlterado.current = true; if (acao === "parto") setErro(null); }}
+        onChangeCapture={() => { rascunhoAlterado.current = true; if (acao === "parto" || situacaoNaMatriz) setErro(null); }}
         onInvalidCapture={() => { if (acao === "parto") setErro(null); }}
+        ref={formularioRef}
         className="repro-registro"
         onSubmit={(e) => {
           e.preventDefault();
@@ -1135,6 +1234,12 @@ export function FormReproducao({
         {usarModalMatriz && acao === "parto" && <EtapasParto etapa={etapaParto} />}
         {acao !== "tentativa" && !(usarModalMatriz && acao === "parto" && etapaParto === "pos") && conteudoExtra}
         <ErrorBox erro={erro} />
+        {situacaoNaMatriz ? <EscolhaSituacao valor={situacao} onChange={setSituacao} impedimento={impedimentoGestacao}>
+          {gestanteInicial ? !gestacaoAberta && camposAvaliacaoMatriz : <>
+            <div className="modal-terrano-grade">{dataFato}{campoClasse}</div>
+            {campo("motivo", "Evidência ou referência", motivo, setMotivo, exigeEvidenciaClasse)}
+          </>}
+        </EscolhaSituacao> : <>
         {faixaTentativa}
         {(!usarModalMatriz || acao !== "avaliacao") && (!usarModalMatriz || acao !== "parto" || etapaParto === "parto") && <section className={acao === "parto" ? "repro-registro-identidade repro-registro-identidade-parto" : "repro-registro-identidade"} aria-label="Animal e data do fato">
         {pagina && <h2 className="sm:col-span-2 font-semibold text-lg">Atendimento</h2>}
@@ -1320,11 +1425,7 @@ export function FormReproducao({
             ["VAZIA", "Vazia"],
             ["DESCONHECIDA", "Desconhecida"],
           ])}
-        {acao === "situacao" &&
-          seletor("classe-reprodutiva", "Classe na data do registro", classeReprodutiva, setClasseReprodutiva, [
-            ["NOVILHA", "Novilha — nunca pariu, conforme evidência"],
-            ["VACA", "Vaca — já pariu, conforme evidência"],
-          ], false, "Não determinada")}
+        {campoClasse}
         {acao === "restricao" && (
           <>
             {" "}
@@ -1368,6 +1469,7 @@ export function FormReproducao({
         </div></section>}
         {acao === "tentativa" && conteudoExtra}
         {acao !== "parto" && !(usarModalMatriz && (acao === "avaliacao" || acao === "tentativa" && !procedimentoEscolhido)) && campo("motivo", acao === "situacao" ? "Evidência ou referência" : acao === "tentativa" ? "Observação" : "Motivo / observação", motivo, setMotivo, exigeMotivo)}
+        </>}
         </fieldset>
       </form>
   );
@@ -1387,7 +1489,7 @@ export function FormReproducao({
   }
   return <>
     {impactosParto.painel}
-    <ModalRegistroReprodutivo acao={acao} titulo={registroSalvo ? "Avaliação registrada" : revisando ? tituloRevisao : titulo}
+    <ModalRegistroReprodutivo acao={acaoOriginal} titulo={registroSalvo ? "Avaliação registrada" : revisando ? tituloRevisao : titulo}
       animal={animalRotulo} contexto={contextoCiclo} onFechar={registroSalvo ? onSalvo : solicitarSaida}
       bloqueado={ocupado} retornoFoco={retornoFoco} etapa={registroSalvo ? "salvo" : revisando ? "revisao" : etapaParto}
       rodape={registroSalvo ? acoesRegistroSalvo : revisando ? acoesRevisao : acoesEdicao}>
@@ -1478,6 +1580,12 @@ function ResumoRegistro({ revisao, origem, rotuloTouro, rotuloServico, rotuloSit
         ["Intervenções restringidas", revisao.input.acoes.map(acao => ROTULOS_TENTATIVA[acao] ?? acao).join(", ")],
         ["Motivo", revisao.input.motivo]);
   }
+  if (revisao.acao === "situacao") return <div className="repro-grade-dados">
+    <dl aria-label="Dados a registrar">
+      {linhas.filter(([, valor]) => valor).map(([rotulo, valor], indice) =>
+        <DadoReprodutivo key={rotulo} rotulo={rotulo} destaque={indice < 2} inteiro={indice >= 2}>{valor}</DadoReprodutivo>)}
+    </dl>
+  </div>;
   return <dl className="modal-terrano-grade modal-terrano-resumo" aria-label="Dados a registrar">
     {linhas.filter(([, valor]) => valor != null && valor !== "").map(([rotulo, valor]) =>
       <div key={rotulo}><dt>{rotulo}</dt><dd>{valor}</dd></div>)}
@@ -1489,28 +1597,43 @@ function FormShellReproducao({ inline, pagina, sobreDetalhe, titulo, onFechar, b
   return inline ? <section className="grid gap-4 rounded-lg border border-border p-4"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{titulo}</h3><div className="flex flex-wrap gap-2">{rodape}</div></div>{children}</section> : <PainelCadastro icon={HeartPulse} aberto camada={sobreDetalhe ? "sobreDetalhe" : "padrao"} titulo={titulo} onFechar={onFechar} bloqueado={bloqueado} rodape={rodape}>{children}</PainelCadastro>;
 }
 
-function ConferenciaAvaliacao({ input, animal, tipoExame, expandirVinculos, responsavelNome, emModalMatriz, tentativaRotulo, gestacaoRotulo, protocolo, previstasPara, conclusoes }: { input: AvaliacaoInput; animal: string; tipoExame?: TipoExame; expandirVinculos: boolean; responsavelNome?: string; emModalMatriz?: boolean; tentativaRotulo?: string; gestacaoRotulo?: string; protocolo?: string; previstasPara?: string | null; conclusoes?: string[] }) {
+function ConferenciaAvaliacao({ situacaoInicial, input, animal, tipoExame, expandirVinculos, responsavelNome, emModalMatriz, tentativaRotulo, gestacaoRotulo, protocolo, previstasPara, conclusoes }: { situacaoInicial?: boolean; input: AvaliacaoInput; animal: string; tipoExame?: TipoExame; expandirVinculos: boolean; responsavelNome?: string; emModalMatriz?: boolean; tentativaRotulo?: string; gestacaoRotulo?: string; protocolo?: string; previstasPara?: string | null; conclusoes?: string[] }) {
   const aptidao: Record<string, string> = { APTO: "Apta", NAO_APTO: "Não apta", INCONCLUSIVO: "Inconclusiva" };
   const finalidade: Record<string, string> = { DIAGNOSTICO: "Diagnóstico de gestação", RECONFIRMACAO: "Reconfirmação", SEXAGEM: "Sexagem" };
-  const itens: Array<[string, ReactNode]> = [
-    ["Animal", animal], ["Data do atendimento", formatBRDateISO(input.data)],
+  const itens: Array<[string, ReactNode]> = [];
+  if (!situacaoInicial) itens.push(["Animal", animal], ["Data do atendimento", formatBRDateISO(input.data)]);
+  itens.push(
     ["Responsável", responsavelNome || input.responsavel || "Não informado"],
     ["Tipo de exame", tipoExame ? nomeExame(tipoExame.id, tipoExame.nome) : "Não informado"],
+  );
+  if (!situacaoInicial) itens.push(
     ["Finalidade", input.realizadoSemDG ? "Avaliação de aptidão" : finalidade[input.finalidade ?? "DIAGNOSTICO"] ?? input.finalidade],
     ["Conclusão", input.realizadoSemDG ? aptidao[input.resultadoAptidao ?? ""] : rotulosResultadoAvaliacao[input.resultado] ?? input.resultado],
+  );
+  itens.push(
     ["Aptidão", input.resultadoAptidao ? aptidao[input.resultadoAptidao] ?? input.resultadoAptidao : "Não avaliada"],
     ["Sexo fetal", input.sexoFetal ? input.sexoFetal === "F" ? "Fêmea" : "Macho" : "Não informado"],
     ["Encaminhamento", input.conduta ? rotulosCondutaAvaliacao[input.conduta] ?? input.conduta : "Não informado"],
     ["Retorno previsto", input.retornoEm ? formatBRDateISO(input.retornoEm) : "Não informado"],
-  ];
+  );
   if (input.resultado === "NEGATIVO") {
     itens.push(["Indicação para nova IATF", input.decisaoIatf === "INDICAR" ? "Indicar para nova IATF"
       : input.decisaoIatf === "NAO_INDICAR" ? "Não indicar neste atendimento" : "Não informada"]);
   }
-  const vinculos = <dl className="grid gap-3 pt-4">
+  const camposVinculo = <>
       {input.resultados?.map(r => <div key={r.campo}><dt className="text-sm text-ink-3">{nomeCampoExame(camposExameParaExibicao(tipoExame?.id, tipoExame?.campos ?? []).find(c => c.codigo === r.campo) ?? {codigo:r.campo})}</dt><dd>{typeof r.valor === "boolean" ? r.valor ? "Sim" : "Não" : String(r.valor)}</dd></div>)}
-      {([ ["Tentativa relacionada", emModalMatriz ? tentativaRotulo ?? (input.tentativaId ? "Tentativa indicada" : "Sem vínculo") : input.tentativaId], ["Gestação relacionada", emModalMatriz ? gestacaoRotulo ?? (input.gestacaoId ? "Gestação vinculada" : null) : input.gestacaoId], ["Protocolo", protocolo], ["Diagnóstico na agenda", previstasPara ? formatBRDateISO(previstasPara) : null], ["Acompanhamentos a concluir", conclusoes?.map(c => finalidade[c] ?? c).join(", ")], ["Motivo do vínculo desconhecido", input.motivoVinculoDesconhecido], ["Anotação original", input.anotacaoOriginal], ["Motivo / observação", input.motivo], ["Previsão de parto informada", input.previsaoParto], ["Retorno de aptidão", input.retornoAptidaoEm] ] as const).map(([rotulo, valor]) => valor ? <div key={rotulo}><dt className="text-sm text-ink-3">{rotulo}</dt><dd>{valor}</dd></div> : null)}
-    </dl>;
+      {([ ["Tentativa relacionada", emModalMatriz ? tentativaRotulo ?? (input.tentativaId ? "Tentativa indicada" : "Sem vínculo") : input.tentativaId], ["Gestação relacionada", emModalMatriz ? gestacaoRotulo ?? (input.gestacaoId ? "Gestação vinculada" : null) : input.gestacaoId], ["Protocolo", protocolo], ["Diagnóstico na agenda", previstasPara ? formatBRDateISO(previstasPara) : null], ["Acompanhamentos a concluir", conclusoes?.map(c => finalidade[c] ?? c).join(", ")], ["Motivo do vínculo desconhecido", input.motivoVinculoDesconhecido], ["Anotação original", input.anotacaoOriginal], ["Motivo / observação", input.motivo], ["Observações", input.conduta === "DESCARTE" ? undefined : input.observacao], ["Previsão de parto informada", input.previsaoParto && formatBRDateISO(input.previsaoParto)], ["Retorno de aptidão", input.retornoAptidaoEm && formatBRDateISO(input.retornoAptidaoEm)] ] as const).map(([rotulo, valor]) => valor ? <div key={rotulo}><dt className="text-sm text-ink-3">{rotulo}</dt><dd>{valor}</dd></div> : null)}
+    </>;
+  if (situacaoInicial) return <section className="repro-grade-dados" aria-label="Conferência da avaliação">
+    <dl>
+      <DadoReprodutivo rotulo="Data do exame" destaque>{formatBRDateISO(input.data)}</DadoReprodutivo>
+      <DadoReprodutivo rotulo="Conclusão" destaque>{rotulosResultadoAvaliacao[input.resultado]}</DadoReprodutivo>
+      {itens.map(([rotulo, valor]) =>
+        <DadoReprodutivo key={rotulo} rotulo={rotulo}>{valor}</DadoReprodutivo>)}
+      {camposVinculo}
+    </dl>
+  </section>;
+  const vinculos = <dl className="grid gap-3 pt-4">{camposVinculo}</dl>;
   return <section className="grid gap-4" aria-label="Conferência da avaliação">
     <dl className={emModalMatriz ? "modal-terrano-grade modal-terrano-resumo" : "grid gap-x-8 gap-y-4 sm:grid-cols-2"}>{itens.map(([rotulo, valor]) => <div key={rotulo}><dt className="text-sm text-ink-3">{rotulo}</dt><dd className="font-medium">{valor}</dd></div>)}</dl>
     {expandirVinculos ? <section className="border-t border-border pt-4"><h3 className="font-semibold">Detalhes e vínculos do exame</h3>{vinculos}</section>
