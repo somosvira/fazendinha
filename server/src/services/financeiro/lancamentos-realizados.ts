@@ -120,7 +120,8 @@ type TransacaoBalanco = Prisma.TransacaoFinanceiraGetPayload<{ select: typeof se
 
 async function exigirEscopoBalanco(tx: Prisma.TransactionClient, propriedadeId: number | null) {
   const modos = Object.values(await listarModosFinanceiros(propriedadeId, tx));
-  if (!modos.length || modos.some(modo => modo !== "GASTOS")) {
+  // Num sítio, ele precisa usar Gastos; em Todos os sítios basta um — as consultas já se limitam aos sítios em Gastos.
+  if (propriedadeId != null ? modos[0] !== "GASTOS" : !modos.includes("GASTOS")) {
     throw new FinanceiroError("CONFLITO", "O Balanço está disponível para sítios que usam o modo Gastos.");
   }
 }

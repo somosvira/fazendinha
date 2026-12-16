@@ -41,8 +41,11 @@ function mascarar(texto: string): string {
   return `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`;
 }
 
-export function DatePicker({ id, value, onChange, min, max, disabled = false, required, className, popoverClassName, ...aria }: {
+export function DatePicker({ id, value, onChange, min, max, disabled = false, required, className, popoverClassName, somenteIcone = false, ...aria }: {
   id?: string;
+  /** Só o botão do calendário, sem o campo digitável (cabeçalhos com pouco espaço).
+   *  O dia escolhido vai no nome acessível e na dica do botão. */
+  somenteIcone?: boolean;
   value: string;
   onChange: (iso: string) => void;
   min?: string;
@@ -127,33 +130,7 @@ export function DatePicker({ id, value, onChange, min, max, disabled = false, re
   const hoje = getHoje();
   const hojePermitido = !(minDate && isoDate(hoje) < isoDate(minDate)) && !(maxDate && isoDate(hoje) > isoDate(maxDate));
 
-  return <div className={cn("relative", className)}>
-    <div className="relative">
-    <Input
-      ref={inputRef}
-      id={id}
-      type="text"
-      inputMode="numeric"
-      autoComplete="off"
-      placeholder="dd/mm/aaaa"
-      required={required}
-      disabled={disabled}
-      value={texto}
-      onChange={(e) => digitar(e.target.value)}
-      onBlur={() => setConferido(true)}
-      onInvalid={() => setConferido(true)}
-      className="block w-full rounded-lg border border-border bg-card p-2.5 pr-11 font-normal tabular-nums disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3 aria-[invalid=true]:border-destructive"
-      {...aria}
-      aria-invalid={conferido && erro ? true : aria["aria-invalid"]}
-      aria-describedby={[aria["aria-describedby"], conferido && erro ? erroId : null].filter(Boolean).join(" ") || undefined}
-    />
-    <Popover open={aberto} onOpenChange={abrir}>
-      <PopoverTrigger asChild>
-        <button type="button" disabled={disabled} aria-label="Abrir calendário" className="absolute inset-y-0 right-0 grid w-10 place-items-center rounded-r-lg text-ink-3 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50">
-          <CalendarDays size={17} />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="end" collisionPadding={12} className={cn("max-h-[var(--radix-popover-content-available-height)] w-[min(300px,calc(100vw-24px))] overflow-y-auto bg-background p-4", popoverClassName)}>
+  const calendario = <PopoverContent align="end" collisionPadding={12} className={cn("max-h-[var(--radix-popover-content-available-height)] w-[min(300px,calc(100vw-24px))] overflow-y-auto bg-background p-4", popoverClassName)}>
         <div className="mb-3 flex items-center gap-1.5">
           <Button type="button" variant="ghost" size="icon" aria-label="Mês anterior" onClick={() => mudarVista(vista.getFullYear(), vista.getMonth() - 1)}><ChevronLeft size={16} /></Button>
           <SelectCampo aria-label="Mês" value={vista.getMonth()} onValueChange={(valorSelecionado) => mudarVista(vista.getFullYear(), Number(valorSelecionado))} className="min-w-0 flex-1 rounded-md border border-border bg-card px-1.5 py-1 font-sans text-[15px]">
@@ -182,7 +159,47 @@ export function DatePicker({ id, value, onChange, min, max, disabled = false, re
           <Button type="button" variant="ghost" disabled={!value || required} onClick={() => { setTexto(""); onChange(""); setAberto(false); }}>Limpar</Button>
           <Button type="button" variant="outline" disabled={!hojePermitido} onClick={() => escolher(hoje)}>Hoje</Button>
         </div>
-      </PopoverContent>
+      </PopoverContent>;
+
+  if (somenteIcone) {
+    const nome = [aria["aria-label"] ?? "Data", value ? formatarDataDigitada(value) : null].filter(Boolean).join(": ");
+    return <Popover open={aberto} onOpenChange={abrir}>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="outline" size="icon" id={id} disabled={disabled} aria-label={nome} title={nome} className={cn("size-10 shrink-0 rounded-lg", className)}>
+          <CalendarDays size={18} aria-hidden />
+        </Button>
+      </PopoverTrigger>
+      {calendario}
+    </Popover>;
+  }
+
+  return <div className={cn("relative", className)}>
+    <div className="relative">
+    <Input
+      ref={inputRef}
+      id={id}
+      type="text"
+      inputMode="numeric"
+      autoComplete="off"
+      placeholder="dd/mm/aaaa"
+      required={required}
+      disabled={disabled}
+      value={texto}
+      onChange={(e) => digitar(e.target.value)}
+      onBlur={() => setConferido(true)}
+      onInvalid={() => setConferido(true)}
+      className="block w-full rounded-lg border border-border bg-card p-2.5 pr-11 font-normal tabular-nums disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3 aria-[invalid=true]:border-destructive"
+      {...aria}
+      aria-invalid={conferido && erro ? true : aria["aria-invalid"]}
+      aria-describedby={[aria["aria-describedby"], conferido && erro ? erroId : null].filter(Boolean).join(" ") || undefined}
+    />
+    <Popover open={aberto} onOpenChange={abrir}>
+      <PopoverTrigger asChild>
+        <button type="button" disabled={disabled} aria-label="Abrir calendário" className="absolute inset-y-0 right-0 grid w-10 place-items-center rounded-r-lg text-ink-3 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50">
+          <CalendarDays size={17} />
+        </button>
+      </PopoverTrigger>
+      {calendario}
     </Popover>
     </div>
     {conferido && erro && <p id={erroId} className="mt-1 text-xs text-destructive" role="status">{erro}</p>}

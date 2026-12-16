@@ -184,6 +184,13 @@ export async function consultarOrigemColostro(id: string, propriedadeId: number,
   return {...await origemColostroDTO(tx, origem, options), historico};
   });
 }
+async function nomesDoEscopoTx(tx: Prisma.TransactionClient, propriedadeId: number | { in: number[] }) {
+  if (typeof propriedadeId === "number") return null;
+  return new Map((await tx.propriedade.findMany({ where: { id: propriedadeId }, select: { id: true, nome: true } })).map(p => [p.id, p.nome]));
+}
+function comSitio<T extends { propriedadeId: number }>(item: T, nomes: Map<number, string> | null) {
+  return nomes ? { ...item, sitio: nomes.get(item.propriedadeId) ?? null } : item;
+}
 function retiradaDTO(lote: Prisma.LoteColostroGetPayload<{ include: { origem: true } }>) {
   return { id: lote.id, propriedadeId: lote.propriedadeId, partoId: lote.partoId, matrizId: lote.matrizId,
     data: lote.data.toISOString().slice(0, 10), ocorridoEm: lote.ocorridoEm?.toISOString() ?? null, horarioEstimado: lote.horarioEstimado,
@@ -615,7 +622,8 @@ export async function estornarRetiradaColostro(id: string, input: EstornoColostr
     return retiradaDTO(await tx.loteColostro.findUniqueOrThrow({ where: { id: resultado.id }, include: { origem: true } }));
   });
 }
-export async function listarRetiradasColostro(propriedadeId: number, filtro: ConsultaColostro) {
+/** `propriedadeId` `{in}` = Todos os sítios: cada retirada traz o nome do sítio. */
+export async function listarRetiradasColostro(propriedadeId: number | { in: number[] }, filtro: ConsultaColostro) {
   const dados = consultaColostroSchema.parse(filtro);
   const where: Prisma.LoteColostroWhereInput = { propriedadeId,
     ...(dados.partoId ? { partoId: dados.partoId } : {}), ...(dados.matrizId ? { matrizId: dados.matrizId } : {}),
@@ -624,10 +632,12 @@ export async function listarRetiradasColostro(propriedadeId: number, filtro: Con
     ...(dados.inicio || dados.fim ? { data: { ...(dados.inicio ? { gte: dia(dados.inicio) } : {}), ...(dados.fim ? { lte: dia(dados.fim) } : {}) } } : {}) };
   return transacaoPecuaria(async tx => {
     const [itens, total] = await Promise.all([tx.loteColostro.findMany({ where, include: { origem: true }, orderBy: [{ data: "desc" }, { criadoEm: "desc" }, { id: "desc" }], skip: (dados.pagina - 1) * dados.tamanho, take: dados.tamanho }), tx.loteColostro.count({ where })]);
-    return { itens: itens.map(retiradaDTO), total, pagina: dados.pagina, tamanho: dados.tamanho };
+    const nomes = await nomesDoEscopoTx(tx, propriedadeId);
+    return { itens: itens.map(l => comSitio(retiradaDTO(l), nomes)), total, pagina: dados.pagina, tamanho: dados.tamanho };
   });
 }
-export async function listarOrigensColostro(propriedadeId: number, filtro: ConsultaColostro, options: OpcoesColostroDTO = semValores) {
+/** `propriedadeId` `{in}` = Todos os sítios: cada origem traz o nome do sítio. */
+export async function listarOrigensColostro(propriedadeId: number | { in: number[] }, filtro: ConsultaColostro, options: OpcoesColostroDTO = semValores) {
   const dados = consultaColostroSchema.parse(filtro);
   const data = dados.inicio || dados.fim ? { ...(dados.inicio ? { gte: dia(dados.inicio) } : {}), ...(dados.fim ? { lte: dia(dados.fim) } : {}) } : undefined;
   const where: Prisma.OrigemColostroWhereInput = { propriedadeId,
@@ -638,7 +648,8 @@ export async function listarOrigensColostro(propriedadeId: number, filtro: Consu
     ...(data ? { OR: [{ loteColostro: { data } }, { preparo: { data } }] } : {}) };
   return transacaoPecuaria(async tx => {
     const [itens, total] = await Promise.all([tx.origemColostro.findMany({ where, include: incluirOrigem, orderBy: [{ criadoEm: "desc" }, { id: "desc" }], skip: (dados.pagina - 1) * dados.tamanho, take: dados.tamanho }), tx.origemColostro.count({ where })]);
-    return { itens: await Promise.all(itens.map(o => origemColostroDTO(tx, o, options))), total, pagina: dados.pagina, tamanho: dados.tamanho };
+    const nomes = await nomesDoEscopoTx(tx, propriedadeId);
+    return { itens: (await Promise.all(itens.map(o => origemColostroDTO(tx, o, options)))).map(o => comSitio(o, nomes)), total, pagina: dados.pagina, tamanho: dados.tamanho };
   });
 }
 export type OrigemColostroDTO = Awaited<ReturnType<typeof consultarOrigemColostro>>;

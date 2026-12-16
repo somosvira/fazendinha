@@ -9,7 +9,10 @@ import { useEffect, useId, useRef, useState } from "react";
 import { CalendarDays, Settings2 } from "lucide-react";
 import { PainelCadastro } from "@/financeiro/PainelCadastro";
 import { listarProdutos, type ProdutoDTO } from "../../../estoque/api";
-import { getPropriedadeAtiva } from "../../../propriedadeScope";
+import { getPropriedadeAtiva, pedirTrocaSitio } from "../../../propriedadeScope";
+import { listarPropriedades, type PropriedadeDTO } from "../../../api/propriedades";
+import { EsqueletoTabela } from "../../../components/Esqueleto";
+import { ICONES_TABELA } from "../../../components/iconesTabela";
 import { consultarLeite, registrarLeite } from "./operacoes-api";
 import {
   dataValida,
@@ -35,8 +38,62 @@ const dataPt = (data: string) =>
     year: "numeric",
   });
 export function ProgramacaoRetirada({ podeLancar, tituloPagina = false }: { podeLancar: boolean; tituloPagina?: boolean }) {
-  const Titulo = tituloPagina ? "h1" : "h2";
   const sitio = getPropriedadeAtiva();
+  return sitio == null ? <ProgramacaoRetiradaConsolidada tituloPagina={tituloPagina} /> : <ProgramacaoRetiradaDoSitio key={sitio} sitio={sitio} podeLancar={podeLancar} tituloPagina={tituloPagina} />;
+}
+
+type RotinaSitio = { sitio: PropriedadeDTO; dados: ConsultaProgramacaoDTO };
+const nomeSitio = (p: PropriedadeDTO) => p.apelido || p.nome;
+
+/** Todos os sítios: a rotina vigente de cada sítio, só para consulta. A linha abre o sítio para configurar. */
+function ProgramacaoRetiradaConsolidada({ tituloPagina }: { tituloPagina: boolean }) {
+  const Titulo = tituloPagina ? "h1" : "h2";
+  const [data, setData] = useState(hojeOperacional);
+  const [rotinas, setRotinas] = useState<RotinaSitio[] | null>(null);
+  const [falhas, setFalhas] = useState<string[]>([]);
+  const [erro, setErro] = useState("");
+  const [revisao, setRevisao] = useState(0);
+  useEffect(() => {
+    let ativo = true;
+    setRotinas(null); setFalhas([]); setErro("");
+    if (!dataValida(data)) return;
+    void listarPropriedades().then(async lista => {
+      const sitios = lista.filter(p => p.ativo !== false).sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome, "pt-BR"));
+      const respostas = await Promise.allSettled(sitios.map(s => consultarLeite<ConsultaProgramacaoDTO>(`/programacao?data=${data}`, s.id)));
+      if (!ativo) return;
+      setRotinas(respostas.flatMap((r, i) => r.status === "fulfilled" ? [{ sitio: sitios[i], dados: r.value }] : []));
+      setFalhas(respostas.flatMap((r, i) => r.status === "rejected" ? [nomeSitio(sitios[i])] : []));
+    }).catch(e => { if (ativo) setErro(e instanceof Error ? e.message : "Não foi possível carregar os sítios."); });
+    return () => { ativo = false; };
+  }, [data, revisao]);
+  return (
+    <section className="leite-operacoes leite-programacao-retirada">
+      <Titulo className="leite-titulo-secao">Rotina de coleta </Titulo>
+      <div className="leite-form-inline">
+        <label>
+          Data de referência
+          <DatePicker aria-label="Data de referência" value={data} onChange={setData} />
+        </label>
+        <Button variant="outline" className="leite-secondary" disabled={!rotinas && !erro} onClick={() => setRevisao(r => r + 1)}>Atualizar</Button>
+      </div>
+      {erro && <p role="alert">{erro}</p>}
+      {falhas.length > 0 && <p role="alert">Não foi possível consultar: {falhas.join(", ")}.</p>}
+      {!rotinas && !erro ? <EsqueletoTabela label="Consultando a programação dos sítios" />
+        : rotinas && <TabelaFinanceira icone={ICONES_TABELA.sitio} rotulo="Rotina de coleta por sítio" itens={rotinas} chaveDe={r => r.sitio.id}
+          onAbrir={r => pedirTrocaSitio(r.sitio.id)} rotuloLinha={r => `Abrir a rotina de coleta de ${nomeSitio(r.sitio)}`}
+          vazio="Nenhum sítio ativo."
+          colunas={[
+            { chave: "sitio", titulo: "Sítio", principal: true, celula: r => nomeSitio(r.sitio) },
+            { chave: "rotina", titulo: "Rotina vigente", larguraFlexivel: true, celula: r => r.dados.vigente ? nomeProgramacao(r.dados.vigente) : "Sem rotina" },
+            { chave: "proxima", titulo: "Próxima coleta prevista", celula: r => r.dados.previsoes[0] ? dataPt(r.dados.previsoes[0].data) : "—" },
+            { chave: "meta", titulo: "Meta", alinhamento: "direita", celula: r => r.dados.meta ? formatarLitros(Number(r.dados.meta.metaLitros)) : "—" },
+          ]} />}
+    </section>
+  );
+}
+
+function ProgramacaoRetiradaDoSitio({ sitio, podeLancar, tituloPagina }: { sitio: number; podeLancar: boolean; tituloPagina: boolean }) {
+  const Titulo = tituloPagina ? "h1" : "h2";
   const [data, setData] = useState(hojeOperacional);
   const [dados, setDados] = useState<ConsultaProgramacaoDTO | null>(null);
   const [erro, setErro] = useState("");
@@ -51,12 +108,6 @@ export function ProgramacaoRetirada({ podeLancar, tituloPagina = false }: { pode
     setErro("");
     setCarregando(true);
     if (!dataValida(data)) {
-      setCarregando(false);
-      return;
-    }
-    // A programação é por sítio: no consolidado, só orienta a escolher um, sem consultar a API.
-    if (sitio == null) {
-      setErro("Selecione um sítio para consultar a programação de retirada");
       setCarregando(false);
       return;
     }

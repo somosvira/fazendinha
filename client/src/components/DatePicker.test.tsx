@@ -105,3 +105,15 @@ it("impede submit inválido mesmo quando o formulário usa validação própria"
   fireEvent.submit(campo.form!);
   expect(salvar).toHaveBeenCalledTimes(1);
 });
+
+describe("DatePicker somenteIcone", () => {
+  it("mostra só o botão do calendário, com o dia no nome, e escolhe pelo calendário", () => {
+    const onChange = vi.fn();
+    render(<DatePicker somenteIcone aria-label="Dia das ordenhas" value="2026-12-04" onChange={onChange} />);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    const botao = screen.getByRole("button", { name: "Dia das ordenhas: 04/12/2026" });
+    fireEvent.click(botao);
+    fireEvent.click(screen.getByRole("button", { name: "Hoje" }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+});

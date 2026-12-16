@@ -177,8 +177,10 @@ export async function estornarOferta(id: string, input: { chave: string; proprie
     return { id: salvo.id, versao: salvo.versao, status: salvo.status };
   }));
 }
-export async function consultarOfertas(propriedadeId: number, q: ConsultaBezerreiro, verValores: boolean) {
+/** `propriedadeId` `{in}` = Todos os sítios: cada oferta traz o nome do sítio. */
+export async function consultarOfertas(propriedadeId: number | { in: number[] }, q: ConsultaBezerreiro, verValores: boolean) {
   return prisma.$transaction(async tx => {
+    const nomes = typeof propriedadeId === 'object' ? new Map((await tx.propriedade.findMany({ where: { id: propriedadeId }, select: { id: true, nome: true } })).map(p => [p.id, p.nome])) : null;
     const filtroGrupo: Prisma.GrupoOfertaBezerreiroWhereInput = {
       ...(q.coleiraId ? { coleiraId: q.coleiraId } : {}),
       ...(q.animalId || q.faseVersaoId ? { participantesSnapshot: { array_contains: [{ ...(q.animalId ? { animalId: q.animalId } : {}), ...(q.faseVersaoId ? { faseVersaoId: q.faseVersaoId } : {}) }] } } : {}),
@@ -190,7 +192,7 @@ export async function consultarOfertas(propriedadeId: number, q: ConsultaBezerre
     const [total, itens] = await Promise.all([tx.ofertaBezerreiro.count({ where }), tx.ofertaBezerreiro.findMany({ where, orderBy: [{ data: 'desc' }, { criadoEm: 'desc' }], skip: (q.pagina - 1) * q.porPagina, take: q.porPagina,
       include: { grupos: { include: { coleira: true, itemConsumo: { include: { FornecimentoNutricionalLeite: { include: { movimentos: true, parcelas: true, referencias: { orderBy: { versao: 'desc' }, take: 1 } } } } } } } } })]);
     const valores = verValores ? await valoresMovimentosLeiteTx(tx, itens.flatMap(o => o.grupos.flatMap(g => g.itemConsumo?.FornecimentoNutricionalLeite?.movimentos.map(m => m.movimentoId) ?? []))) : new Map();
-    return { itens: itens.map(o => ({ id: o.id, data: textoDia(o.data), ocorridoEm: o.ocorridoEm, status: o.status, versao: o.versao, perfilId: o.perfilId, ofertaProgramadaId: o.ofertaProgramadaId, responsavel: o.responsavel, observacao: o.observacao,
+    return { itens: itens.map(o => ({ id: o.id, ...(nomes ? { propriedadeId: o.propriedadeId, sitio: nomes.get(o.propriedadeId) ?? null } : {}), data: textoDia(o.data), ocorridoEm: o.ocorridoEm, status: o.status, versao: o.versao, perfilId: o.perfilId, ofertaProgramadaId: o.ofertaProgramadaId, responsavel: o.responsavel, observacao: o.observacao,
       grupos: o.grupos.map(g => { const f = g.itemConsumo?.FornecimentoNutricionalLeite, custos = f?.movimentos.map(m => valores.get(m.movimentoId)?.valorTotal ?? null) ?? [];
         const historico = Array.isArray(g.participantesSnapshot) ? g.participantesSnapshot[0] : null;
         const coleira = historico && typeof historico === 'object' && !Array.isArray(historico) ? historico.coleira : null;

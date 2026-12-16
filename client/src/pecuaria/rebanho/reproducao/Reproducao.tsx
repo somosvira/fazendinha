@@ -127,17 +127,16 @@ export function Reproducao({ podeLancar, onSelecionarSitio }: { podeLancar: bool
   const [rotina, setRotina] = useState<Rotina>(rotinaDaUrl);
   const propriedadeId = getPropriedadeAtiva();
   const [consultaUrl, setConsultaUrl] = useState(window.location.search);
-  // Em Consolidado, o parto aberto pela lista é de um sítio: a sidebar passa para ele, como no Acompanhar do Bezerreiro.
+  // Em Todos os sítios, o parto ou protocolo aberto pela lista é de um sítio: a sidebar passa para ele, como no Acompanhar do Bezerreiro.
   const selecionarSitio = useRef(onSelecionarSitio);
   selecionarSitio.current = onSelecionarSitio;
   const parametrosRota = new URLSearchParams(consultaUrl);
   const detalheRota = caminho.match(/^\/pecuaria\/reproducao\/(programacoes|partos)\/([^/]+)\/?$/);
   const retorno = parametrosRota.get("retorno");
-  const rotaDeParto = detalheRota?.[1] === "partos";
   const retornoFicha = detalheRota && retorno && /^\/pecuaria\/rebanho\/animais\/[^/?#]+\/?(?:[?#]|$)/.test(retorno) ? retorno : undefined;
   const sitioInformado = Number(parametrosRota.get("sitio"));
   const sitioDaRota = Number.isInteger(sitioInformado) && sitioInformado > 0 && sitioInformado <= 2147483647 ? sitioInformado : null;
-  useEffect(() => { if (rotaDeParto && !retornoFicha && sitioDaRota != null && getPropriedadeAtiva() == null) selecionarSitio.current?.(sitioDaRota); }, [caminho, rotaDeParto, retornoFicha, sitioDaRota]);
+  useEffect(() => { if (detalheRota && !retornoFicha && sitioDaRota != null && getPropriedadeAtiva() == null) selecionarSitio.current?.(sitioDaRota); }, [caminho, retornoFicha, sitioDaRota]);
   useEffect(() => {
     const atualizar = () => { setCaminho(window.location.pathname); setRotina(rotinaDaUrl()); setConsultaUrl(window.location.search); };
     window.addEventListener("popstate", atualizar);
@@ -161,8 +160,15 @@ export function Reproducao({ podeLancar, onSelecionarSitio }: { podeLancar: bool
       }}>Voltar às filas de manejo</Button>
       <ConteudoReproducao podeLancar={podeLancar} propriedadeId={propriedadeId ?? (Number(parametros.get("sitio")) || null)}/>
     </>;
-    // Consolidado (2+ sítios): Partos e Indicadores somam os sítios; as rotinas de operação seguem por sítio.
-    const consolidado = rotina === "partos" ? <PartosPosParto propriedadeId={null}/> : rotina === "indicadores" ? <IndicadoresReprodutivos propriedadeId={null} podeLancar={podeLancar} modo="painel"/> : undefined;
+    // Todos os sítios: as consultas juntam os sítios; registrar continua no sítio de cada animal ou protocolo.
+    const consolidado = <div key={`consolidado:${rotina}`} className="space-y-5">
+      {rotina === "geral" ? <VisaoGeralReprodutiva propriedadeId={null}/>
+        : rotina === "partos" ? <PartosPosParto propriedadeId={null}/>
+        : rotina === "indicadores" ? <IndicadoresReprodutivos propriedadeId={null} podeLancar={podeLancar} modo="painel"/>
+        : rotina === "agenda" ? <AcompanhamentoReprodutivo atualizacao="consolidado" podeLancar={podeLancar}/>
+        : rotina === "programacoes" ? <ConteudoReproducao propriedadeId={null} podeLancar={podeLancar} secao="programacoes"/>
+        : <ManejoReprodutivo propriedadeId={null} podeLancar={podeLancar}/>}
+    </div>;
     return <ConsultaPorSitio consolidado={consolidado}>{sitioId => <div key={`${sitioId}:${rotina}`} className="space-y-5">
       {rotina === "geral" ? <VisaoGeralReprodutiva propriedadeId={sitioId}/>
         : rotina === "partos" ? <PartosPosParto propriedadeId={sitioId} podeLancar={podeLancar}/>

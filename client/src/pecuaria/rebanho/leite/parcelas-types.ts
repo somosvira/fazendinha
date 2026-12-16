@@ -37,6 +37,9 @@ export interface ParcelaInput {
 export interface RegistroOrdenhaConsulta {
   id: string;
   diaId: string;
+  /** Sítio da sessão; em Consolidado identifica cada linha. */
+  propriedadeId?: number;
+  sitio?: string | null;
   dataOperacional: string;
   posicaoId: string;
   nome: string;
@@ -48,7 +51,11 @@ export interface RegistroOrdenhaConsulta {
   parcelas: { medicaoGeralId: string | null; tanqueId: string | null; recipiente: string | null; natureza: string | null; litros: number | null; confirmada: boolean }[];
 }
 export interface ConsultaParcelas {
-  propriedadeId: number;
+  propriedadeId: number | null;
+  consolidado?: boolean;
+  /** Com `paginarPor: "dia"`, a página conta dias inteiros; `total` segue contando ordenhas. */
+  paginarPor?: "ordenha" | "dia";
+  totalDias?: number;
   periodo: { inicio: string; fim: string };
   itens: RegistroOrdenhaConsulta[];
   total: number;

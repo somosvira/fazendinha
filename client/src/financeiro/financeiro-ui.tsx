@@ -291,6 +291,9 @@ export type GruposTabela<T> = {
   resumo?: (grupo: string, itens: T[]) => React.ReactNode;
   /** Nome acessível do grupo (padrão: "<rótulo da tabela>: <grupo>"). */
   rotulo?: (grupo: string) => string;
+  /** Segundo nível dentro de cada grupo (ex.: sítio dentro do dia), com título e resumo próprios.
+   *  Grupo com um único subgrupo não ganha faixa própria: o título do grupo deve identificá-lo. */
+  subgrupo?: Omit<GruposTabela<T>, "subgrupo" | "rotulo">;
 };
 export type DetalheTabela<T> = {
   /** Conteúdo do painel; `null` quando a linha não tem detalhe. */
@@ -303,7 +306,7 @@ export type DetalheTabela<T> = {
   semAlternador?: boolean;
 };
 
-function agrupar<T>(itens: T[], grupos?: GruposTabela<T>): { grupo: string | null; itens: T[] }[] {
+function agrupar<T>(itens: T[], grupos?: Pick<GruposTabela<T>, "de">): { grupo: string | null; itens: T[] }[] {
   if (!grupos) return [{ grupo: null, itens }];
   const mapa = new Map<string, T[]>();
   for (const item of itens) { const g = grupos.de(item); mapa.set(g, [...(mapa.get(g) ?? []), item]); }
@@ -393,7 +396,11 @@ function ListaMovelColunas<T>({ colunas, principal, itens, chaveDe, onAbrir, pod
     {controles.length > 0 && <div className="fin-lista-movel-controles">{controles.map(c => <div key={c.chave}>{c.cabecalho}</div>)}</div>}
     {agrupar(itens, grupos).map(({ grupo, itens: lista }) => <Fragment key={grupo ?? "lista"}>
       {grupo != null && grupos && <div className="fin-lista-movel-grupo"><strong>{grupos.titulo(grupo, lista)}</strong>{grupos.resumo && <span>{grupos.resumo(grupo, lista)}</span>}</div>}
-      <ul className="fin-lista-movel" aria-label={grupo != null && grupos ? grupos.rotulo?.(grupo) ?? `${rotulo}: ${grupo}` : rotulo}>{lista.map(linha)}</ul>
+      {grupos?.subgrupo && agrupar(lista, grupos.subgrupo).length > 1 ? agrupar(lista, grupos.subgrupo).map(({ grupo: sub, itens: subLista }) => <Fragment key={sub}>
+        <div className="fin-lista-movel-subgrupo"><strong>{grupos.subgrupo!.titulo(sub!, subLista)}</strong>{grupos.subgrupo!.resumo && <span>{grupos.subgrupo!.resumo(sub!, subLista)}</span>}</div>
+        <ul className="fin-lista-movel" aria-label={`${grupo != null ? grupos.rotulo?.(grupo) ?? `${rotulo}: ${grupo}` : rotulo} · ${sub}`}>{subLista.map(linha)}</ul>
+      </Fragment>)
+        : <ul className="fin-lista-movel" aria-label={grupo != null && grupos ? grupos.rotulo?.(grupo) ?? `${rotulo}: ${grupo}` : rotulo}>{lista.map(linha)}</ul>}
     </Fragment>)}
     {totais.length > 0 && <dl className="fin-lista-movel-rodape">{totais.map(c => <div key={c.chave}>{c !== principal && c.titulo && <dt>{c.titulo}</dt>}<dd>{rodape![c.chave]}</dd></div>)}</dl>}
   </div>;
@@ -568,7 +575,10 @@ export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir: onAbrirI
           ? <TableBody><TableRow className="fin-tabela-vazia"><TableCell colSpan={colunas.length} className="whitespace-normal p-0"><MensagemVazia vazio={vazio} /></TableCell></TableRow></TableBody>
           : grupoLista.map(({ grupo, itens: lista }) => <TableBody key={grupo ?? "linhas"} className="divide-y divide-border" aria-label={grupo != null && grupos ? grupos.rotulo?.(grupo) ?? `${rotulo}: ${grupo}` : undefined}>
             {grupo != null && grupos && <TableRow className="fin-grupo-linha"><TableCell colSpan={colunas.length} className="fin-grupo-titulo whitespace-normal"><strong>{grupos.titulo(grupo, lista)}</strong>{grupos.resumo && <span>{grupos.resumo(grupo, lista)}</span>}</TableCell></TableRow>}
-            {linhas(lista)}
+            {grupos?.subgrupo && agrupar(lista, grupos.subgrupo).length > 1 ? agrupar(lista, grupos.subgrupo).map(({ grupo: sub, itens: subLista }) => <Fragment key={sub}>
+              <TableRow className="fin-subgrupo-linha"><TableCell colSpan={colunas.length} className="fin-subgrupo-titulo whitespace-normal"><strong>{grupos.subgrupo!.titulo(sub!, subLista)}</strong>{grupos.subgrupo!.resumo && <span>{grupos.subgrupo!.resumo(sub!, subLista)}</span>}</TableCell></TableRow>
+              {linhas(subLista)}
+            </Fragment>) : linhas(lista)}
           </TableBody>)}
         {rodape && <TableFooter className="fin-tabela-rodape"><TableRow>{colunas.map(coluna => <TableCell key={coluna.chave} className={alinhaCelula(coluna.alinhamento)}>{rodape[coluna.chave] ?? null}</TableCell>)}</TableRow></TableFooter>}
       </Table>
