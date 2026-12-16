@@ -339,3 +339,25 @@
   .protocolo-operacao-compacta [data-tarefas-individuais] td[data-label="Ações"] > div { flex-wrap: wrap; }
   .protocolo-operacao-compacta [data-tarefas-individuais] td[data-label="Ações"] button { height: auto; white-space: normal; }
 }
+
+/* Etapas publicadas da programação: cartões em sequência, ligados por seta. */
+.protocolo-etapas.protocolo-etapas-sequencia { display:flex; flex-wrap:nowrap; gap:32px; padding:4px 2px 10px; border:0; overflow-x:auto; scroll-snap-type:x proximity; }
+.protocolo-etapas.protocolo-etapas-sequencia > button,
+.protocolo-etapas.protocolo-etapas-sequencia > button:last-child,
+.protocolo-etapas.protocolo-etapas-sequencia > button:nth-child(even) {
+  position:relative; flex:0 0 232px; max-width:none; min-height:0; display:flex; flex-direction:row; align-items:flex-start; gap:12px;
+  padding:14px 16px; border:1px solid var(--border); border-radius:8px; background:var(--card); box-shadow:none; overflow:visible; scroll-snap-align:start;
+}
+.protocolo-etapas.protocolo-etapas-sequencia > button:not(:last-child)::after {
+  content:""; position:absolute; top:50%; right:-21px; width:9px; height:9px; border-top:2px solid var(--fin-control-border); border-right:2px solid var(--fin-control-border);
+  transform:translateY(-50%) rotate(45deg); pointer-events:none;
+}
+.protocolo-etapas.protocolo-etapas-sequencia > button:hover { background:var(--fin-table-hover); border-color:var(--fin-control-border); }
+.protocolo-etapas.protocolo-etapas-sequencia > button[aria-pressed=true] { background:var(--fin-filter-bg); border-color:var(--primary); box-shadow:none; }
+.protocolo-etapas.protocolo-etapas-sequencia > button:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+.protocolo-etapas-sequencia .protocolo-etapa-marca { display:flex; align-items:center; justify-content:center; flex:none; width:28px; height:28px; border:1px solid var(--fin-control-border); border-radius:50%; font-size:14px; font-weight:700; color:var(--muted-foreground); background:var(--card); }
+.protocolo-etapas-sequencia > button[aria-pressed=true] .protocolo-etapa-marca { background:var(--primary); border-color:var(--primary); color:var(--primary-foreground); }
+.protocolo-etapas-sequencia .protocolo-etapa-corpo { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.protocolo-etapas-sequencia .protocolo-etapa-corpo strong { font-size:16px; line-height:1.3; }
+.protocolo-etapas-sequencia .protocolo-etapa-corpo small { font-size:14px; line-height:1.4; margin-top:0; }
+@media(max-width:760px) { .protocolo-etapas.protocolo-etapas-sequencia > button { flex-basis:210px; } }
