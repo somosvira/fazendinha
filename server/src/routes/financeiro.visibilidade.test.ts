@@ -50,7 +50,7 @@ describe("perfis e escopo dos DTOs financeiros", () => {
     const r = await (await app(verValores ? ["verValores"] : []).request("/financeiro/configuracoes")).json();
     expect(r.modosPorPropriedade).toEqual({ 3: "CONTAS" });
     expect(r.contas).toEqual([verValores ? conta : { ...conta, saldoAbertura: null, saldoAtual: null, ultimaOperacao: null }]);
-    expect(mocks.configuracoes).toHaveBeenCalledWith(3, true);
+    expect(mocks.configuracoes).toHaveBeenCalledWith(3, true, false);
   });
   it.each([
     { query: "", listaLegada: true, cadastra: true },
@@ -75,7 +75,7 @@ describe("perfis e escopo dos DTOs financeiros", () => {
     mocks.produtos.mockResolvedValue([produto]);
     const r = await app(["verValores"], false, ["financeiro", "pecuaria"]).request("/financeiro/configuracoes?produtos=cadastro");
     expect(await r.json()).toMatchObject({ produtosCadastro: [produto], contas: [{ saldoAtual: "987.65" }] });
-    expect(mocks.configuracoes).toHaveBeenCalledWith(3, true);
+    expect(mocks.configuracoes).toHaveBeenCalledWith(3, true, false);
     expect(mocks.produtos).toHaveBeenCalledOnce();
   });
   it("rejeita um recorte de produtos desconhecido antes de carregar os cadastros", async () => {

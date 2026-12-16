@@ -13,7 +13,7 @@ export function LinkFolhaCompromisso({ compromisso, item, rotulo = "Ver folha", 
   const folha = compromisso?.itemFolha?.folha ?? item?.folha;
   const competencia = compromisso?.folhaParcela?.competencia ?? folha?.competencia;
   if (!competencia) return null;
-  const busca = new URLSearchParams({ aba: "folha", competencia: competencia.slice(0, 7) });
+  const busca = new URLSearchParams({ competencia: competencia.slice(0, 7) });
   const propriedadeId = compromisso?.propriedadeId ?? folha?.propriedadeId;
   if (propriedadeId != null) busca.set("propriedadeId", String(propriedadeId));
   if (compromisso) busca.set("compromissoId", compromisso.id);
