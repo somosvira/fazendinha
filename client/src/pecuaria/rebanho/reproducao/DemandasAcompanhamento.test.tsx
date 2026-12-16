@@ -4,7 +4,7 @@ import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/re
 import { afterEach, expect, it, vi } from "vitest";
 import { alterarControle } from "../../../lib/controles.fixture";
 import { reqV4 } from "./api";
-import { DemandasAcompanhamento } from "./DemandasAcompanhamento";
+import { DemandasAcompanhamento, DetalheAcompanhamento, type DemandaAcompanhamento } from "./DemandasAcompanhamento";
 vi.mock("./api", () => ({ reqV4: vi.fn().mockResolvedValue({ itens: [{ id: "d", tarefaId: "t", finalidade: "SEXAGEM", ocorrencia: 1, tentativaId: null, gestacaoId: null, previstaPara: null, estado: "PENDENTE", motivoEncerramento: null, regraSnapshot: {}, exameResolucaoId: null }], total: 1, pagina: 1, porPagina: 10, resumo: { total: 1, pendentes: 1, resolvidas: 0, encerradas: 0, semData: 1 } }) }));
 afterEach(()=>{cleanup();window.history.replaceState(null,"","/");});
 it("mostra acompanhamento sem prazo configurado sem inventar data ou regra", async () => {
@@ -13,6 +13,21 @@ it("mostra acompanhamento sem prazo configurado sem inventar data ou regra", asy
   expect(screen.getByRole("cell", { name: "Sexagem" })).toBeTruthy();
   expect(screen.getByText("Acompanhamento do exame")).toBeTruthy();
   expect(screen.queryByText(/Regra versão/)).toBeNull();
+});
+
+it("exibe os prazos da regra e do reagendamento mesmo em consulta sem acesso de lançamento", () => {
+  const demanda: DemandaAcompanhamento = {
+    id: "reconf", finalidade: "RECONFIRMACAO", ocorrencia: 1, tentativaId: null, gestacaoId: "g",
+    previstaPara: "2026-12-18", previstaPelaRegra: "2026-12-15", estado: "PENDENTE", motivoEncerramento: null,
+    regraSnapshot: { politicaVersao: 2 }, exameResolucaoId: null,
+    decisaoOperacional: { tipo: "REAGENDAR", motivo: "Confirmado no calendário da equipe" },
+  };
+  render(<DetalheAcompanhamento demanda={demanda} podeLancar={false} onFechar={vi.fn()} onAvaliar={vi.fn()}/>);
+  expect(screen.getByText("Reagendado para 18/12/2026")).toBeTruthy();
+  expect(screen.getByText("Previsão original")).toBeTruthy();
+  expect(screen.getByText("15/12/2026")).toBeTruthy();
+  expect(screen.getByText("Confirmado no calendário da equipe")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Registrar avaliação" })).toBeNull();
 });
 
 it("oferece planejamento diretamente e exige prévia e motivo para criar sem alterar acompanhamentos existentes", async () => {
@@ -120,4 +135,40 @@ it("endereço abre o cuidado exato fora da primeira página inclusive em StrictM
   expect(avaliar).toHaveBeenCalledWith(
     expect.objectContaining({ id: "d2", previstaPara: "2026-11-20" }),
   );
+});
+
+it("encaminha a demanda e seu acionador exatos para o detalhe da ficha", async () => {
+  const demanda = {
+    id: "d2", finalidade: "SEXAGEM", ocorrencia: 1, tentativaId: null, gestacaoId: null, previstaPara: null,
+    estado: "RESOLVIDA", motivoEncerramento: null, regraSnapshot: {}, exameResolucaoId: "e2",
+  };
+  vi.mocked(reqV4).mockResolvedValue({ itens: [demanda], total: 1, pagina: 1, porPagina: 10 });
+  const abrir = vi.fn();
+  render(<DemandasAcompanhamento naFicha animalId="a" propriedadeId={7}
+    painel={{ animais: [], tentativas: [], avaliacoes: [], partos: [], restricoes: [] }}
+    podeLancar={false} onAvaliar={vi.fn()} onAbrirDetalhe={abrir} atualizacao={1}/>);
+  const linha = await screen.findByRole("button", { name: "Ver acompanhamento" });
+  fireEvent.click(linha);
+  expect(abrir).toHaveBeenLastCalledWith(demanda, linha);
+  fireEvent.click(screen.getByRole("button", { name: "Calendário" }));
+  const evento = await screen.findByRole("button", { name: "Sexagem" });
+  fireEvent.click(evento);
+  expect(abrir).toHaveBeenLastCalledWith(demanda, evento);
+  expect(screen.queryByRole("heading", { name: "Avaliação ou retorno" })).toBeNull();
+});
+
+it("inclui o retorno avulso na contagem, na lista e no calendário, com acesso ao exame", async () => {
+  const abrir = vi.fn();
+  const hoje = (await import("../../../lib/hoje")).getHojeISO();
+  const resumo = { pendentes: 0, resolvidas: 0, encerradas: 0, total: 0, semData: 0 };
+  vi.mocked(reqV4).mockResolvedValue({ itens: [], total: 0, pagina: 1, porPagina: 10, resumo });
+  render(<DemandasAcompanhamento naFicha animalId="a" propriedadeId={7} resumo={resumo} abrirExame={abrir}
+    retornos={[{ avaliacaoId: "exame", finalidade: "DIAGNOSTICO", previstaPara: hoje, dataReferencia: hoje }]}
+    painel={{ animais: [], tentativas: [], avaliacoes: [], partos: [], restricoes: [] }} podeLancar={false} onAvaliar={vi.fn()} atualizacao={1} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Ver exame" }));
+  expect(screen.getByText("Pendentes", {selector:"dt"}).nextElementSibling?.textContent).toBe("1");
+  expect(screen.queryByText("Sem pendências")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Calendário" }));
+  fireEvent.click(await screen.findByRole("button", { name: /Retorno de diagnóstico pendente, dia/ }));
+  expect(abrir.mock.calls.map(c => c[0])).toEqual(["exame", "exame"]);
 });

@@ -87,12 +87,20 @@ export function validarConfiguracaoAcompanhamento(
 
 export type DemandaAcompanhamento = {
   id: string;
+  animalId?: string;
+  propriedadeOrigemId?: number;
+  exameOrigemId?: string | null;
+  resolucaoSnapshot?: { exameId?: string } | null;
   tarefaId?: string | null;
   finalidade: "DIAGNOSTICO" | "RECONFIRMACAO" | "SEXAGEM";
   ocorrencia: number;
   tentativaId: string | null;
   gestacaoId: string | null;
   previstaPara: string | null;
+  previstaPelaRegra?: string | null;
+  dataReferencia?: string;
+  origemAdocao?: string;
+  decisaoOperacional?: { tipo: string; motivo: string; data?: string | null } | null;
   estado: string;
   motivoEncerramento: string | null;
   regraSnapshot: {
@@ -110,7 +118,15 @@ export type ResumoAcompanhamentos = {
   encerradas: number;
   semData: number;
 };
+/** Retorno informado no exame, sem uma demanda formal equivalente. */
+export type RetornoAvulso = {
+  avaliacaoId: string | null;
+  finalidade: string;
+  previstaPara: string;
+  dataReferencia: string;
+};
 export type PaginaAcompanhamentos = {
+  retornosAvulsos?: RetornoAvulso[];
   itens: DemandaAcompanhamento[];
   total: number;
   pagina: number;
@@ -124,12 +140,14 @@ export function listarDemandasAcompanhamento(
   estado = "",
   finalidade = "",
   porPagina = 10,
+  data?: string,
 ) {
   const q = new URLSearchParams({
     animalId,
     pagina: String(pagina),
     porPagina: String(porPagina),
   });
+  if (data) q.set("data", data);
   if (estado) q.set("estado", estado);
   if (finalidade) q.set("finalidade", finalidade);
   return reqV4<PaginaAcompanhamentos>(

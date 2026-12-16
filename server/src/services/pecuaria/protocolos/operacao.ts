@@ -9,6 +9,7 @@ import { sqlDemandaPendenteTarefa } from "../reproducao/acompanhamento.js";
 import { nomeEtapaOperacao } from "./operacao.rotulos.js";
 import { participacaoNoEscopoOperacao, programacaoNoEscopoOperacao, tarefaNoEscopoOperacao, sqlTarefaNoEscopoOperacao } from "./operacao.escopo.js";
 import { Prisma } from "@prisma/client";
+import { z } from "zod";
 import { prisma } from "../../../db.js";
 import { temPermissao } from "../../auth/papeis.js";
 import { RebanhoError } from "../rebanho/regras.js";
@@ -47,6 +48,7 @@ export function revisaoAutomacaoRetroativa(historico: unknown) {
   return null;
 }
 export function paginaOperacao(total:number,pagina:number,porPagina:number) { return Math.min(pagina,Math.max(1,Math.ceil(total/porPagina))); }
+const dataIndividual = z.object({ diagnosticoIndividualEm: z.string().date() });
 async function contextoTx(tx:Tx, c:ContextoOperacao, propriedadeId:number|null) {
   if (c.programacaoId) {
     const r = await tx.programacaoProtocolo.findFirst({where:{OR:[{id:c.programacaoId},{legadoIatfId:c.programacaoId}],AND:[programacaoNoEscopoOperacao(propriedadeId)]},include:{protocolo:{select:protocoloSelect}}});
@@ -55,7 +57,9 @@ async function contextoTx(tx:Tx, c:ContextoOperacao, propriedadeId:number|null) 
   }
   const p=await tx.participacaoProtocolo.findFirst({where:{OR:[{id:c.participacaoId},{legadoIatfId:c.participacaoId}],AND:[participacaoNoEscopoOperacao(propriedadeId)]},include:{protocolo:{select:protocoloSelect},animal:{select:animalSelect},rodada:{select:{status:true}}}});
   if(!p) throw new RebanhoError("NAO_ENCONTRADO","Participação individual não encontrada neste sítio");
-  return {id:p.id,bloqueadaEm:p.bloqueadaEm?.toISOString()??null,motivoBloqueio:p.motivoBloqueio,modo:"INDIVIDUAL" as const,nome:p.animal.nome??p.animal.brinco,protocolo:p.protocolo,propriedadeId:p.propriedadeId,propriedadeContextoId:propriedadeId??p.propriedadeId,escopoLeituraId:propriedadeId,inicioReferencia:p.inicio,precisaoTemporal:p.precisaoTemporal,status:p.canceladaEm?"ENCERRADA":p.rodada?.status??"ABERTA",animal:p.animal,where:{id:p.id} satisfies Prisma.ParticipacaoProtocoloWhereInput};
+  const dg = p.protocolo.tipo === "REPRODUTIVO" && (propriedadeId == null || propriedadeId === p.propriedadeId)
+    ? dataIndividual.safeParse(p.acompanhamentoSnapshot) : null;
+  return {id:p.id,diagnosticoIndividualEm:dg?.success ? dg.data.diagnosticoIndividualEm : null,bloqueadaEm:p.bloqueadaEm?.toISOString()??null,motivoBloqueio:p.motivoBloqueio,modo:"INDIVIDUAL" as const,nome:p.animal.nome??p.animal.brinco,protocolo:p.protocolo,propriedadeId:p.propriedadeId,propriedadeContextoId:propriedadeId??p.propriedadeId,escopoLeituraId:propriedadeId,inicioReferencia:p.inicio,precisaoTemporal:p.precisaoTemporal,status:p.canceladaEm?"ENCERRADA":p.rodada?.status??"ABERTA",animal:p.animal,where:{id:p.id} satisfies Prisma.ParticipacaoProtocoloWhereInput};
 }
 type Contexto = Awaited<ReturnType<typeof contextoTx>>;
 function baseSql(c:Contexto,f:ConsultaOperacao,agora:Date,aplicarEtapa=true) {
@@ -210,7 +214,9 @@ export async function preverParticipacaoIndividual(entrada:unknown) {
     if(!animal)throw new RebanhoError("NAO_ENCONTRADO","Animal não encontrado neste sítio");
     const total=await tx.etapaProtocolo.count({where:{protocoloId:protocolo.id}});const pagina=paginaOperacao(total,input.pagina,input.porPagina);const etapas=await tx.etapaProtocolo.findMany({where:{protocoloId:protocolo.id},orderBy:[{ordem:"asc"},{id:"asc"}],skip:(pagina-1)*input.porPagina,take:input.porPagina});
     const inicio=new Date(input.inicioReferencia);const precisao=input.inicioReferencia.length===10?"DIA" as const:"HORA" as const;
-    return {tipo:input.tipo,modo:"INDIVIDUAL" as const,protocolo,animal,propriedadeId:input.propriedadeId,inicioReferencia:input.inicioReferencia,precisaoTemporal:precisao,itens:etapas.map(e=>{const config=e.configuracao as Record<string,unknown>;const dependente=config?.referenciaPrazoDiagnostico===true||config?.referenciaPrazoReconfirmacao===true;const previsaoPendente=dependente||precisao==="DIA"&&(e.unidadeIntervalo==="HORAS"||!Number.isInteger(e.diaRelativo));return{id:e.id,nome:e.nome,tipo:e.tipo,ordem:e.ordem,previstaPara:previsaoPendente?null:deslocarCalendario(inicio,e.diaRelativo,e.unidadeIntervalo==="HORAS"?"HORAS":"DIAS",precisao).toISOString(),precisaoTemporal:dependente?"DIA" as const:precisao,previsaoPendente};}),total,pagina,porPagina:input.porPagina,avisos:["A prévia não inscreve o animal. Elegibilidade e disponibilidade serão conferidas ao confirmar."]};
+    return {tipo:input.tipo,modo:"INDIVIDUAL" as const,protocolo,animal,propriedadeId:input.propriedadeId,inicioReferencia:input.inicioReferencia,precisaoTemporal:precisao,itens:etapas.map(e=>{const config=e.configuracao as Record<string,unknown>;const referenciaPrazo = config?.referenciaPrazoDiagnostico === true ? "TENTATIVA" as const
+      : config?.referenciaPrazoReconfirmacao === true ? "GESTACAO" as const : null;
+      const dependente = referenciaPrazo != null;const previsaoPendente=dependente||precisao==="DIA"&&(e.unidadeIntervalo==="HORAS"||!Number.isInteger(e.diaRelativo));return{id:e.id,nome:e.nome,tipo:e.tipo,ordem:e.ordem,previstaPara:previsaoPendente?null:deslocarCalendario(inicio,e.diaRelativo,e.unidadeIntervalo==="HORAS"?"HORAS":"DIAS",precisao).toISOString(),precisaoTemporal:dependente?"DIA" as const:precisao,referenciaPrazo,previsaoPendente};}),total,pagina,porPagina:input.porPagina,avisos:["A prévia não inscreve o animal. Elegibilidade e disponibilidade serão conferidas ao confirmar."]};
   });
 }
 

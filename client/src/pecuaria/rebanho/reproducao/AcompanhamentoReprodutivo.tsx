@@ -24,6 +24,9 @@ const origens: Record<string, string> = {
   DIAGNOSTICO_PENDENTE: "Diagnóstico pendente",
   TENTATIVA: "Diagnóstico pendente",
   AVALIACAO: "Retorno da avaliação",
+  DIAGNOSTICO: "Diagnóstico",
+  RECONFIRMACAO: "Reconfirmação",
+  SEXAGEM: "Sexagem",
   TAREFA_IATF: "Tarefa IATF",
   PREVISAO_PARTO: "Previsão de parto",
 };
@@ -163,11 +166,16 @@ export function AcompanhamentoReprodutivo({
     const retorno = new URL(window.location.href);
     for (const [chave, valor] of Object.entries({ agendaInicio: inicio, agendaFim: fim, agendaOrdem: crescente ? "" : "desc", agendaPagina: pagina > 1 ? String(pagina) : "" })) valor ? retorno.searchParams.set(chave, valor) : retorno.searchParams.delete(chave);
     const sitio = propriedadeId != null ? `&sitio=${propriedadeId}` : "";
-    return r.programacaoId
-        ? `/pecuaria/reproducao/programacoes/${encodeURIComponent(r.programacaoId)}?retorno=${encodeURIComponent(retorno.pathname + retorno.search + retorno.hash)}${sitio}`
-        : r.origem === "PREVISAO_PARTO" && !podeLancar
-          ? `/pecuaria/rebanho/animais/${r.animalId}#reproducao`
-          : `/pecuaria/reproducao?animalId=${encodeURIComponent(r.animalId)}${r.origem === "PREVISAO_PARTO" ? "&acao=parto" : r.origemConsultavel !== false && r.origemId ? `&fatoId=${encodeURIComponent(r.origemId)}` : ""}${sitio}`;
+    const voltar = encodeURIComponent(retorno.pathname + retorno.search + retorno.hash);
+    if (r.programacaoId) return `/pecuaria/reproducao/programacoes/${encodeURIComponent(r.programacaoId)}?retorno=${voltar}${sitio}`;
+    const animal = encodeURIComponent(r.animalId);
+    if (r.origem === "PREVISAO_PARTO" && podeLancar) return `/pecuaria/reproducao?animalId=${animal}&acao=parto${sitio}`;
+    const params = new URLSearchParams({ retorno: retorno.pathname + retorno.search + retorno.hash });
+    if (r.origemConsultavel !== false) {
+      if (r.demandaId) params.set("demandaId", r.demandaId);
+      else if (r.origemId && r.origem !== "PREVISAO_PARTO") params.set("fatoId", r.origemId);
+    }
+    return `/pecuaria/rebanho/animais/${animal}?${params}#reproducao`;
   }
   return (
     <Panel className="repro-agenda-superficie">
@@ -235,7 +243,7 @@ export function AcompanhamentoReprodutivo({
             {<TabelaFinanceira icone={ICONES_TABELA.agenda} filtrosColunas={consulta.colunas}
               rotulo="Agenda reprodutiva"
               itens={retornos.slice((atual - 1) * 10, atual * 10)}
-              chaveDe={(r) => `${r.animalId}:${r.origem}:${r.origemId}`}
+              chaveDe={(r) => `${r.animalId}:${r.origem}:${r.demandaId ?? r.origemId ?? r.data}`}
               colunas={[
                 {
                   chave: "data",
@@ -304,7 +312,7 @@ export function AcompanhamentoReprodutivo({
               rotulo="acompanhamentos"
               idSelect="pagina-agenda-reprodutiva"
             />
-            </section><CalendarioAgenda itens={retornosPeriodo} dataSelecionada={diaAgenda} onSelecionarData={d => { setDiaAgenda(d); setPagina(1); }} dataDe={referenciaRetorno} chaveDe={r => `${r.animalId}:${r.origem}:${r.origemId}`} render={r => <div><strong>{origens[r.origem] ?? "Acompanhamento"}</strong><p>{animais.find(a => a.animalId === r.animalId)?.brinco ?? "Animal não identificado"}</p><LinkReproducao botao href={destino(r)} sitio={propriedadeId}>Abrir origem</LinkReproducao></div>}/></div>
+            </section><CalendarioAgenda itens={retornosPeriodo} dataSelecionada={diaAgenda} onSelecionarData={d => { setDiaAgenda(d); setPagina(1); }} dataDe={referenciaRetorno} chaveDe={r => `${r.animalId}:${r.origem}:${r.demandaId ?? r.origemId ?? r.data}`} render={r => <div><strong>{origens[r.origem] ?? "Acompanhamento"}</strong><p>{animais.find(a => a.animalId === r.animalId)?.brinco ?? "Animal não identificado"}</p><LinkReproducao botao href={destino(r)} sitio={propriedadeId}>Abrir origem</LinkReproducao></div>}/></div>
           </>
         )}
         {podeLancar && (

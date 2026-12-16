@@ -8,7 +8,7 @@ import {rotuloComposicao} from '../rebanho/composicao.calc.js';
 import {tarefaNoEscopoOperacao} from '../protocolos/operacao.escopo.js';
 import {situacaoOperacionalTarefa} from '../protocolos/situacao.js';
 import {idadeEmMeses,avaliarCategoria} from '../rebanho/categoria.calc.js';
-import {carregarRegras,manualDe,SELECT_MANUAL_ABERTA,SELECT_PARTOS_CATEGORIA} from '../rebanho/categorias.js';
+import {carregarRegras,manualDe,SELECT_MANUAL_ABERTA,PARTOS_DA_CATEGORIA} from '../rebanho/categorias.js';
 import {totalPartosCategoria} from '../rebanho/partos.calc.js';
 import {resolverPapelReprodutivo} from '../rebanho/papel-reprodutivo.calc.js';
 import {hojeFazendaDate} from '../rebanho/regras.js';
@@ -27,7 +27,7 @@ export async function consultarRelatoriosRebanho(q:ConsultaRelatorio):Promise<Re
  if(q.fonte==='animais'||q.fonte==='peso'){
   const hoje=hojeFazendaDate();
   const where:Prisma.AnimalWhereInput={...(q.animalId?{id:q.animalId}:{}),localizacoes:{some:{propriedadeId:q.propriedadeId,ate:null,...(q.loteId?{loteId:q.loteId}:{})}},baixas:{none:{estornadaEm:null}}};
-  const [itens,total,regras]=await Promise.all([prisma.animal.findMany({where,...pagina,orderBy:[{brinco:'asc'},{id:'asc'}],include:{localizacoes:{where:{ate:null},include:{propriedade:true,lote:true}},destinos:{where:{ate:null}},papeisReprodutivos:{where:{revogadoEm:null}},composicao:{include:{raca:true}},pesagens:{where:{data:{lte:hoje}},orderBy:[{data:'desc'},{id:'desc'}]},categoriasManuais:SELECT_MANUAL_ABERTA,partos:SELECT_PARTOS_CATEGORIA,mae:true,pai:true,maeExterna:true,paiExterno:true}}),prisma.animal.count({where}),carregarRegras()]);
+  const [itens,total,regras]=await Promise.all([prisma.animal.findMany({where,...pagina,orderBy:[{brinco:'asc'},{id:'asc'}],include:{localizacoes:{where:{ate:null},include:{propriedade:true,lote:true}},destinos:{where:{ate:null}},papeisReprodutivos:{where:{revogadoEm:null}},composicao:{include:{raca:true}},pesagens:{where:{data:{lte:hoje}},orderBy:[{data:'desc'},{id:'desc'}]},categoriasManuais:SELECT_MANUAL_ABERTA,...PARTOS_DA_CATEGORIA,mae:true,pai:true,maeExterna:true,paiExterno:true}}),prisma.animal.count({where}),carregarRegras()]);
   return resultado(itens.map(a=>{
    const p=resumoPeso(a.pesagens.map(p=>({data:p.data,pesoKg:Number(p.pesoKg)})),{hoje,periodoDias:30});
    const categoria=avaliarCategoria({sexo:a.sexo,dataNascimento:a.dataNascimento,partos:totalPartosCategoria(a,hoje)},regras,manualDe(a.categoriasManuais),hoje);

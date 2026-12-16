@@ -1,17 +1,118 @@
-.repro-individual .repro-historico .consulta-cronologia{padding:4px 0 4px 22px;gap:10px}
-.repro-individual .repro-historico .consulta-cronologia .consulta-entidade{display:grid;grid-template-columns:minmax(150px,.6fr) minmax(0,1.8fr) auto;align-items:center;gap:16px;min-height:70px;padding:12px 16px;border-radius:9px;box-shadow:none}
-.repro-individual .repro-historico .consulta-entidade>header{align-items:center;gap:10px}
-.repro-individual .repro-historico .consulta-entidade h3{font-size:14px}
-.repro-individual .repro-historico .consulta-entidade-icone{width:36px;height:36px;border-radius:8px}
-.repro-individual .repro-historico .consulta-entidade-conteudo{margin:0}
-.repro-individual .repro-historico .consulta-entidade footer{margin:0;padding:0;border:0;display:flex;align-items:center}
-.repro-individual .repro-historico .consulta-cronologia-data{padding:10px 0 12px;flex-wrap:wrap}
-@media(max-width:760px){.repro-individual .repro-historico .consulta-cronologia .consulta-entidade{grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:12px}.repro-individual .repro-historico .consulta-entidade-conteudo{grid-row:2;grid-column:1/-1}.repro-individual .repro-historico .consulta-entidade footer{grid-row:1;grid-column:2}.repro-individual .repro-historico .consulta-cronologia-data{gap:6px;font-size:14px}}
+.repro-historico {
+  container: vida / inline-size;
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  padding:15px;
+  gap:12px;
+  color:var(--foreground);
+}
+.repro-historia-cabecalho, .repro-historia-controles, .repro-historia-periodo,
+.repro-historia-exibicao, .repro-historico-rodape, .repro-marco-acoes {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+}
+.repro-historia-cabecalho, .repro-historia-exibicao {justify-content:space-between}
+#historico-reprodutivo-animal h2 {font-weight:700;font-size:19px;letter-spacing:-.025em;line-height:1.25;margin:0}
+.repro-historia-controles > button {height:40px; padding:0 11px}
+.repro-historia-controles > button:is([aria-expanded=true],[data-ativo=true]) {background:var(--accent);color:var(--primary)}
+.repro-historia-periodo {width:clamp(270px,49cqw,306px);gap:0;color:var(--primary)}
+#historico-reprodutivo-animal .repro-historia-ciclo {
+  display:flex;
+  flex:1;
+  width:auto;
+  min-width:0;
+  height:40px;
+  border-radius:8px 0 0 8px;
+  font-size:14px;
+  gap:6px;
+  color:inherit;
+  padding-inline:9px;
+}
+.repro-historia-ciclo > span {flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.repro-historia-ciclo > svg {width:16px;height:16px;flex-shrink:0}
+.repro-historia-periodo [data-slot=date-range-trigger] {border-radius:0 8px 8px 0;border-left:0;color:inherit;height:40px}
+.repro-historia-periodo button:hover {background:var(--accent)}
+.repro-limpar-periodo {align-self:flex-end}
+.repro-historia-exibicao {flex-wrap:wrap;margin-bottom:10px}
+.repro-historia-exibicao > * {width:auto}
+.repro-vazio {text-align:center;color:var(--ink-2);font-size:14px;padding-block:8px}
+.repro-historia-limite {font-size:13px;color:var(--ink-2)}
+.repro-historia-corpo {--altura-evento:47px;min-width:0;flex:1 0 auto;overflow:auto}
+#historico-reprodutivo-animal table {width:100%;table-layout:fixed;min-width:0}
+#historico-reprodutivo-animal :is(td,th) {font-size:14px;text-align:left;vertical-align:middle;padding:0 8px;line-height:1.25}
+#historico-reprodutivo-animal th {height:36px;font-weight:600;background:var(--muted);color:var(--ink-2)}
+.repro-historia-corpo th:first-child {width:104px;border-radius:7px 0 0 7px}
+.repro-historia-corpo th:nth-child(2) {width:34%}
+.repro-historia-corpo th:last-child {border-radius:0 7px 7px 0}
+.repro-historia-corpo tbody tr {height:var(--altura-evento);cursor:pointer;border-bottom:1px solid var(--border)}
+.repro-historia-corpo tbody tr:is(:hover,:focus-within) {background:var(--accent)}
+.repro-historia-data time {font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:500}
+.repro-historia-linhas .repro-historia-data {position:relative}
+.repro-historia-linhas .repro-historia-data::before,
+.repro-historia-linhas .repro-historia-data::after {content:"";position:absolute;right:8px;top:0;bottom:0;border-right:2px solid var(--border)}
+.repro-historia-linhas tr:first-child .repro-historia-data::before {top:50%}
+.repro-historia-linhas tr:last-child .repro-historia-data::before {bottom:50%}
+.repro-historia-linhas .repro-historia-data::after {height:10px;width:10px;top:calc(50% - 5px);right:4px;border:2px solid var(--primary);border-radius:50%;background:var(--card)}
+.repro-marco-acoes [data-abrir-registro] {flex:1;min-width:0;padding:0;justify-content:start;gap:7px;height:auto;min-height:40px;background:transparent}
+.repro-marco-acoes strong,.repro-marco-detalhes p {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal;text-align:left;overflow-wrap:anywhere}
+.repro-marco-detalhes:has(.repro-marco-crias,small) p {-webkit-line-clamp:1}
+.repro-marco-acoes strong {font-weight:600;font-size:14px;line-height:1.25}
+.repro-icone-evento {display:grid;place-items:center;background:#dff3ee;color:#006f68;width:26px;height:26px;border-radius:7px;flex:none}
+.repro-icone-evento[data-grupo="Avaliação"] {background:#efeafa;color:#6847a4}
+.repro-icone-evento[data-grupo="Tentativa"] {background:#e4eefc;color:#226195}
+.repro-icone-evento[data-grupo="Parto"] {background:#fff0d9;color:#905214}
+.repro-icone-evento[data-grupo="Restrição"] {background:#fce7e3;color:#982e21}
+.repro-marco-detalhes {color:var(--ink-2);white-space:normal;overflow-wrap:anywhere}
+.repro-marco-detalhes small,.repro-historia-agendado {font-size:12px;color:var(--primary)}
+.repro-marco-crias {display:flex;flex-wrap:wrap;gap:4px}
+.repro-marco-crias a {padding:2px 6px;border-radius:5px;background:var(--accent);text-decoration:none;font-size:12px}
+.repro-marco-crias a:hover {text-decoration:underline}
+.repro-historico-rodape {justify-content:flex-end;flex-wrap:wrap;min-height:36px;font-size:13px;color:var(--ink-2)}
+.repro-historico-rodape span {font-variant-numeric:tabular-nums;margin-right:6px}
+.repro-historico-rodape button:first-child {margin-right:auto}
+@container vida (max-width:555px) {
+  .repro-historia-controles > button span {display:none}
+  .repro-historia-periodo {width:262px}
+  .repro-historia-corpo {--altura-evento:54px}
+  .repro-historia-corpo th:first-child {width:88px}
+  #historico-reprodutivo-animal :is(td,th) {padding:0 4px;font-size:13px}
+  .repro-marco-acoes strong {font-size:13px}
+}
+@container vida (max-width:456px) {
+  .repro-historia-cabecalho {flex-wrap:wrap}
+  .repro-historia-controles {width:100%}
+  .repro-historia-periodo {flex:1;width:auto}
+  .repro-historia-controles > button span {display:inline}
+  .repro-historia-corpo {--altura-evento:69px}
+  .repro-historia-corpo tbody tr {display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center;height:auto;min-height:var(--altura-evento);padding-block:4px}
+  .repro-historia-corpo table,.repro-historia-corpo :is(tbody,thead) {display:block}
+  .repro-historia-corpo thead tr {display:flex;align-items:center;background:var(--muted);border-radius:7px}
+  .repro-historia-corpo th {display:flex;align-items:center}
+  .repro-historia-corpo th:last-child {flex:1}
+  .repro-historia-data {grid-row:1/3;align-self:stretch;display:flex;align-items:center}
+  .repro-historia-detalhes {grid-column:2}
+  .repro-marco-acoes [data-abrir-registro] {min-height:30px}
+  .repro-marco-acoes strong {display:block;white-space:nowrap;text-overflow:ellipsis}
+  .repro-marco-detalhes p {-webkit-line-clamp:1}
+}
+@container vida (max-width:336px) {
+  .repro-historia-controles > button span {display:none}
+}
 
-.repro-historico .consulta-barra { container-type:inline-size; }
-.repro-historico .fin-tabela td { overflow-wrap:anywhere; }
-.repro-historico .fin-tabela td button { white-space:normal; height:auto; min-height:var(--campo-altura); }
-@container (min-width:560px) {
-  .repro-historico .consulta-barra .consulta-controles > .busca-lista { flex:1 1 12rem; width:auto; min-width:8rem; max-width:none; }
-  .repro-historico .consulta-controles > .consulta-mais-filtros { order:2; margin-left:0; }
+@container vida (max-width:625px){
+ #historico-reprodutivo-animal .repro-historia-ciclo>svg:first-child {display:none}
+ #historico-reprodutivo-animal .repro-historia-ciclo {padding-inline:6px;gap:3px;font-size:13px}
+}
+@container vida (max-width:365px) {
+ .repro-historia-controles > button span {display:none}
+ #historico-reprodutivo-animal .repro-historia-ciclo {font-size:12px}
+}
+@container vida (max-width:295px) {
+ .repro-historia-controles {flex-wrap:wrap}
+ .repro-historia-controles > button span {display:inline}
+ .repro-historia-controles > button {width:100%}
+ .repro-historia-periodo {flex:1 0 100%}
 }
