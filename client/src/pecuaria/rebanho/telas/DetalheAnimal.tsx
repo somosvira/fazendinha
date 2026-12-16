@@ -1,4 +1,3 @@
-import { periodoProducao } from "../leite/consulta-producao-animal";
 import "./ficha-geral.css";
 import { SecaoGeralAnimal } from "../components/SecaoGeralAnimal";
 import { revelarSecao } from "../components/SecaoRecolhivel";
@@ -46,7 +45,6 @@ import { podeAcessarArea } from "../../../estoque/navegacao";
 import { linkOperacaoFinanceira } from "../../../financeiro/navegacao";
 import { PesoEGanho } from "../components/PesoEGanho";
 import { HistoricoBaixas } from "../components/HistoricoBaixas";
-import { QualidadeAnimalLeite } from "../leite/QualidadeAnimalLeite";
 import { HistoricoProdutivoLeite } from "../leite/HistoricoProdutivoLeite";
 import { HistoricoMovimentacoes } from "../components/HistoricoMovimentacoes";
 import { DetalheMovimentacao } from "../components/DetalheMovimentacao";
@@ -123,6 +121,8 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
     return () => { window.removeEventListener("hashchange", atualizar); window.removeEventListener("popstate", atualizar); };
   }, []);
   const [categoriaDetalhe, setCategoriaDetalhe] = useState(false);
+  const [documentosLeite, setDocumentosLeite] = useState(false);
+  useEffect(() => setDocumentosLeite(false), [id]);
   const [historicosDetalhe, setHistoricosDetalhe] = useState(false);
   const [baixasDetalhe, setBaixasDetalhe] = useState(false);
   const [manejoDetalhe, setManejoDetalhe] = useState(false);
@@ -152,8 +152,6 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
   }, [id, animal?.id]);
   const [catalogos, setCatalogos] = useState<Catalogos | null>(null);
   const [categorias, setCategorias] = useState<CategoriaDTO[]>([]);
-  /** Um só período para toda a aba Produção. */
-  const [periodoProducaoAba, setPeriodoProducaoAba] = useState(() => periodoProducao());
   const [periodoGmd, setPeriodoGmd] = useState<PeriodoGmd>(PERIODO_GMD_PADRAO);
   /* sobe a cada carregar()/ação bem-sucedida — recomeça a paginação da auditoria e do
    * histórico de movimentações (ambos buscam a própria página, ver components/) */
@@ -183,7 +181,7 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
   const [excluindoPesagem, setExcluindoPesagem] = useState<Pesagem | null>(null);
   const [emAcao, setEmAcao] = useState(false);
   const [erroAcao, setErroAcao] = useState<string | null>(null);
-  const dialogoAberto = Boolean(categoriaDetalhe || historicosDetalhe || baixasDetalhe || manejoDetalhe || identificandoCria || editandoDados || editandoComposicao || definindoFiliacao || movimentando || mudandoDestino || alterandoCategoria || voltandoAutomatico || pesagemForm || dandoBaixa || baixaHistorica || estornandoBaixa || excluindoCadastro || desfazendoLocalizacao || desfazendoDestino || excluindoPesagem);
+  const dialogoAberto = Boolean(categoriaDetalhe || documentosLeite || historicosDetalhe || baixasDetalhe || manejoDetalhe || identificandoCria || editandoDados || editandoComposicao || definindoFiliacao || movimentando || mudandoDestino || alterandoCategoria || voltandoAutomatico || pesagemForm || dandoBaixa || baixaHistorica || estornandoBaixa || excluindoCadastro || desfazendoLocalizacao || desfazendoDestino || excluindoPesagem);
   const haviaDialogo = useRef(false);
   useEffect(() => {
     const devolver = haviaDialogo.current && !dialogoAberto;
@@ -260,6 +258,9 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
   const localizacaoAtual = animal?.historicoLocalizacoes.find((l) => l.ate == null) ?? animal?.historicoLocalizacoes[0] ?? null;
   const propriedadeAlertas = sitioConsulta ?? localizacaoAtual?.propriedade?.id;
   // O cabeçalho consulta só os resumos; as abas carregam o resto quando abertas.
+  // Sem filtro, o histórico acompanha a vaca entre sítios. A escrita ainda exige um sítio determinado.
+  const escopoProducao = sitioConsulta ?? getPropriedadeAtiva();
+  const sitioAcaoProducao = escopoProducao ?? localizacaoAtual?.propriedade?.id ?? null;
   const sitioResumo = sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null;
   useEffect(() => {
     if (!animal || animal.id !== id) return;
@@ -460,6 +461,12 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
 </SecaoGeralAnimal>
 <SecaoGeralAnimal id="historico" icon={History} titulo="Histórico e auditoria" acao={<AlternarVisualizacaoConsulta {...visualHistorico} visual="Linha do tempo" rotulo="Visualização do histórico do animal"/>}>
 <HistoricoAnimalVisual animal={animal} ativo={secaoAtiva === "geral"} revisao={refreshToken} modo={visualHistorico.modo}/>
+{animal.sexo === "F" && <div className="mt-4">
+  <Button secondary onClick={() => setDocumentosLeite(true)}>Consultar controles históricos de leite</Button>
+  {documentosLeite && <ModalTerrano aberto titulo="Controles históricos de leite" icone={Archive} largura="ampla" onFechar={() => setDocumentosLeite(false)}>
+    <ControlesDocumentaisAnimal key={animal.id} animalId={animal.id} propriedadeId={sitioAcaoProducao} recarregarToken={refreshToken} />
+  </ModalTerrano>}
+</div>}
 {animal.historicoBaixas.length > 0 && <div className="mt-4"><Button secondary onClick={() => setBaixasDetalhe(true)}>Consultar baixa e autoria</Button></div>}
 </SecaoGeralAnimal></div>
 <ModalTerrano aberto={categoriaDetalhe} titulo="Categoria" icone={Tags} onFechar={() => setCategoriaDetalhe(false)} rodape={podeLancar && ativo && <><Button onClick={() => {setCategoriaDetalhe(false);setAlterandoCategoria(true);}}>Alterar categoria</Button>{animal.categoriaOrigem === "MANUAL" && <Button secondary onClick={() => {setCategoriaDetalhe(false);setVoltandoAutomatico(true);}}>Voltar ao automático</Button>}</>}><section aria-label="Regra de categoria" className="text-sm">
@@ -487,10 +494,18 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
 <ModalTerrano aberto={manejoDetalhe} titulo="Desmama e castração" icone={Scissors} largura="ampla" onFechar={() => setManejoDetalhe(false)}><ManejoAnimal animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} localizacoes={animal.historicoLocalizacoes} baixaData={animal.baixa?.data ?? null} podeLancar={podeLancar} onSalvo={() => { void carregar(); }}/></ModalTerrano>
       {animal.sexo === "F" && <section id="ficha-painel-producao" role="tabpanel" aria-labelledby="aba-producao" hidden={secaoAtiva !== "producao"}>
         {abasAbertas.has("producao") && <div id="producao-leite">
-          <HistoricoProdutivoLeite aoMudarPeriodo={setPeriodoProducaoAba} animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} recarregarToken={refreshToken} lactacao={{ propriedadeId: sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null, podeLancar, onMudou: () => { void carregar(); } }} />
+          <HistoricoProdutivoLeite
+            key={animal.id}
+            animalId={animal.id}
+            animalRotulo={[animal.brinco, animal.nome].filter(Boolean).join(" · ")}
+            sitioConsulta={escopoProducao}
+            sitioRotulo={localizacaoAtual?.propriedade?.id === sitioAcaoProducao ? localizacaoAtual.propriedade.nome : undefined}
+            propriedadeId={sitioAcaoProducao}
+            podeRegistrarAfericao={ativo && podeLancar}
+            recarregarToken={refreshToken}
+            lactacao={{ propriedadeId: sitioAcaoProducao, podeLancar, onMudou: () => { void carregar(); } }}
+          />
         </div>}
-        {secaoAtiva === "producao" && <QualidadeAnimalLeite periodoDaAba={periodoProducaoAba} key={animal.id} animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} recarregarToken={refreshToken} />}
-        {secaoAtiva === "producao" && <ControlesDocumentaisAnimal periodoDaAba={periodoProducaoAba} key={`documentos-${animal.id}`} animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} recarregarToken={refreshToken} />}
       </section>}
       {animal.sexo==="F"&&<section id="ficha-painel-reproducao" role="tabpanel" aria-labelledby="aba-reproducao" hidden={secaoAtiva !== "reproducao"} className="scroll-mt-6">{abasAbertas.has("reproducao") && <ReproducaoAnimal
         menuFicha={acoesAbertas && ativo && podeLancar && secaoAtiva === "reproducao" ? {

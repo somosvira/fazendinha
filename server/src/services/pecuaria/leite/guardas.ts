@@ -8,6 +8,15 @@ export async function conferirLactacaoComProducaoTx(tx: Prisma.TransactionClient
   const controles = await tx.controleHistoricoLeite.findMany({ where: { lactacaoId }, select: { id: true, inicio: true, fim: true } });
   if (controles.some(c => c.inicio < inicio || fim !== null && c.fim >= fim))
     throw new RebanhoError("CONFLITO", "A alteração da lactação invalida um controle histórico de leite vinculado; reconcilie o documento antes", "encerradaEm");
+  const afericaoIncompativel = await tx.afericaoReferenciaLeite.findFirst({
+    where: { lactacaoId, anuladaEm: null, OR: [
+      { dataOperacional: { lt: inicio } },
+      ...(fim ? [{ dataOperacional: { gte: fim } }] : []),
+    ] },
+    select: { id: true },
+  });
+  if (afericaoIncompativel)
+    throw new RebanhoError("CONFLITO", "A alteração da lactação invalida uma aferição da ficha. Revise a aferição antes de continuar.", "encerradaEm");
   const foraDoIntervalo: Prisma.DiaProducaoLeiteWhereInput[] = [{ dataOperacional: { lt: inicio } }];
   if (fim) foraDoIntervalo.push({ dataOperacional: { gte: fim } });
   if (inicioHorario) foraDoIntervalo.push({ dataOperacional: inicio });

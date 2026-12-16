@@ -27,6 +27,13 @@ describe("App — gate de autenticação", () => {
     });
   });
 
+  it.each(["#producao", "#producao-leite", "#sanidade"])("preserva a aba %s e o sítio da ficha ao entrar", async hash => {
+    const ficha = "/pecuaria/rebanho/animais/animal-1?sitio=1" + hash;
+    history.replaceState(null, "", ficha);
+    render(<App />);
+    await waitFor(() => expect(new URLSearchParams(location.search).get("returnTo")).toBe(ficha));
+  });
+
   // O app monta sob StrictMode (ver main.tsx), que executa cada efeito duas
   // vezes. O redirecionamento anônimo lê e escreve a mesma URL, então a segunda
   // execução precisa reconhecer que já está numa rota pública e não sobrescrever

@@ -124,6 +124,17 @@ async function consultarReferenciaIndividualTx(
     referencia: { exigidas, aferidas, litros, ordenha: ultima?.ordenha ?? null, lactacaoId: lactacao.id },
   };
 }
+// A carência acompanha o animal e só é exposta pelo seu sítio atual.
+export async function consultarCarenciaHistoricoLeiteTx(
+  tx: Prisma.TransactionClient, animalId: string, dataReferencia: string, noSitioAtual: boolean,
+): Promise<ContextoCarenciaLeiteDTO> {
+  if (!noSitioAtual) return { dataReferencia, disponibilidade: "FORA_DO_ESCOPO_ATUAL" };
+  const c = await carenciaAnimalTx(tx, animalId, dataReferencia);
+  const leite = c.leite.estado === "CONHECIDO" ? { ...c.leite, ate: c.leite.ate.toISOString() } : c.leite;
+  return { dataReferencia, disponibilidade: "DISPONIVEL", leite,
+    revisaoLeitePendente: c.revisaoLeitePendente, revisaoAdministracaoPendente: c.revisaoAdministracaoPendente };
+}
+
 export async function consultarHistoricoProdutivoTx(tx: Prisma.TransactionClient, propriedadeId: number, animalId: string, filtro: ConsultaHistoricoProdutivo): Promise<HistoricoProdutivoLeiteDTO> {
   filtro = consultarHistoricoProdutivoSchema.parse(filtro);
   const fim = filtro.fim ?? texto(hojeFazendaDate());
@@ -143,14 +154,7 @@ export async function consultarHistoricoProdutivoTx(tx: Prisma.TransactionClient
   const diasComRegistro = new Set(ativos.map(d => d.dataOperacional)).size;
   const diasCalendario = diasCalendarioContexto(dia(inicio), dia(fim)) + 1;
   const atual = await tx.localizacaoAnimal.findFirst({ where: { animalId }, orderBy: [{ desde: "desc" }, { criadoEm: "desc" }], select: { propriedadeId: true } });
-  let carenciaLeite: ContextoCarenciaLeiteDTO = { dataReferencia: fim, disponibilidade: "FORA_DO_ESCOPO_ATUAL" };
-  // Segue a autorização da consulta sanitária: doses acompanham o animal, leitura
-  // integral somente pelo sítio atual. Histórico antigo não concede outro escopo.
-  if (atual?.propriedadeId === propriedadeId) {
-    const c = await carenciaAnimalTx(tx, animalId, fim);
-    carenciaLeite = { dataReferencia: fim, disponibilidade: "DISPONIVEL", leite: c.leite.estado === "CONHECIDO" ? { ...c.leite, ate: c.leite.ate.toISOString() } : c.leite,
-      revisaoLeitePendente: c.revisaoLeitePendente, revisaoAdministracaoPendente: c.revisaoAdministracaoPendente };
-  }
+  const carenciaLeite = await consultarCarenciaHistoricoLeiteTx(tx, animalId, fim, atual?.propriedadeId === propriedadeId);
   const controlesDocumentais = await consultarControlesHistoricosLeiteTx(tx, propriedadeId, animalId, inicio, fim);
   return { propriedadeId, animal, controleIndividual, controlesDocumentais, periodo: { inicio, fim }, itens: dias.slice((filtro.pagina - 1) * filtro.tamanho, filtro.pagina * filtro.tamanho),
     seriePeriodo: dias.flatMap(serieDia),

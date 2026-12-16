@@ -796,6 +796,7 @@ model EstadoMinimoEstoque {
 // Sítio físico da fazenda-cliente (multi-propriedade). Default single-tenant: 1
 // linha (principal). O mesmo seam serve de base p/ multi-tenant (Organizacao) depois.
 model Propriedade {
+  afericoesReferenciaLeite AfericaoReferenciaLeite[]
   totaisDiariosLeite TotalDiarioLeite[]
   lactacoesEncerradas LactacaoAnimal[] @relation("SitioEncerramentoLactacao")
   configuracaoPrevisaoParto ConfiguracaoPrevisaoParto?
@@ -1139,6 +1140,7 @@ enum TipoToken {
 }
 
 model Usuario {
+  afericoesReferenciaLeite AfericaoReferenciaLeite[] @relation("AfericaoReferenciaLeiteCriadaPor")
   configuracoesAvisoSecagem ConfiguracaoAvisoSecagem[]
   totaisDiariosLeite TotalDiarioLeite[]
   configuracoesPrevisaoParto ConfiguracaoPrevisaoParto[]
@@ -1381,6 +1383,7 @@ enum OrigemComposicao {
 // Quem o animal é: identidade estável. Onde está, para que serve e se teve baixa
 // vivem em tabelas de histórico próprias (Localizacao/Destino/Baixa).
 model Animal {
+  afericoesReferenciaLeite AfericaoReferenciaLeite[]
   partosDeclarados PartoDeclarado[]
   maternidadeDeclarada CriaPartoDeclarado?
   registrosGenealogicos RegistroGenealogicoAnimal[]
@@ -3071,6 +3074,7 @@ model FornecimentoColostro {
 }
 
 model LactacaoAnimal {
+  afericoesReferenciaLeite AfericaoReferenciaLeite[]
   medicoesLeite MedicaoLeite[]
   partoDeclaradoId String? @unique
   partoDeclarado PartoDeclarado? @relation(fields: [partoDeclaradoId], references: [id], onDelete: Restrict)
@@ -3852,6 +3856,30 @@ model ParticipanteProducaoLeite {
   @@index([lactacaoId])
   @@index([localizacaoId])
   @@index([finalidadeId])
+  @@schema("pecuaria")
+}
+
+// Aferição individual sem atribuição a uma sessão, fora dos totais operacionais.
+model AfericaoReferenciaLeite {
+  id String @id @default(uuid())
+  animalId String
+  animal Animal @relation(fields: [animalId], references: [id], onDelete: Restrict)
+  propriedadeId Int
+  propriedade Propriedade @relation(fields: [propriedadeId], references: [id], onDelete: Restrict)
+  lactacaoId String?
+  lactacao LactacaoAnimal? @relation(fields: [lactacaoId], references: [id], onDelete: SetNull)
+  dataOperacional DateTime @db.Date
+  litros Decimal @db.Decimal(14, 3)
+  contexto Json
+  versao Int @default(1)
+  criadaEm DateTime @default(now())
+  criadaPorId Int?
+  criadaPor Usuario? @relation("AfericaoReferenciaLeiteCriadaPor", fields: [criadaPorId], references: [id], onDelete: SetNull)
+  anuladaEm DateTime?
+  motivoAnulacao String?
+
+  @@index([animalId, propriedadeId, dataOperacional, id], map: "AfericaoReferenciaLeite_historico_idx")
+  @@index([lactacaoId, dataOperacional], map: "AfericaoReferenciaLeite_lactacao_idx")
   @@schema("pecuaria")
 }
 

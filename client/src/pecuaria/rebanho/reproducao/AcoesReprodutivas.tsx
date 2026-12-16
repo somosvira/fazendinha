@@ -31,7 +31,7 @@ import {
   PainelCadastro,
 } from "../../../financeiro/PainelCadastro";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
-import { reqV4, type LactacaoReprodutiva, type PainelReprodutivo, type Restricao } from "./api";
+import { reqV4, type Gestacao, type LactacaoReprodutiva, type PainelReprodutivo, type Restricao } from "./api";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 import { ModalRegistroReprodutivo } from "./ModalRegistroReprodutivo";
 type Acao = {
@@ -72,6 +72,19 @@ function prazoParto(previsao: string | null | undefined, referencia: string) {
   };
 }
 
+export type ContextoLactacaoFicha = {
+  animal: PainelReprodutivo["animais"][number] | undefined;
+  lactacoes: LactacaoReprodutiva[];
+  gestacao: Gestacao | null | undefined;
+  acoes: {
+    corrigir: (lactacao: LactacaoReprodutiva) => void;
+    encerrar: (lactacao: LactacaoReprodutiva) => void;
+    reverter: (lactacao: LactacaoReprodutiva) => void;
+    pesoSecagem: (lactacao: LactacaoReprodutiva) => void;
+    informarHistorica: () => void;
+  } | null;
+};
+
 export function AcoesReprodutivas({
   painel,
   animalId,
@@ -80,6 +93,7 @@ export function AcoesReprodutivas({
   propriedadeId: propriedadeContexto,
   modo,
   comporLactacao,
+  renderLactacao,
   consultaGestacao,
 }: {
   painel: PainelReprodutivo;
@@ -94,6 +108,7 @@ export function AcoesReprodutivas({
     abrirPerda: MutableRefObject<(() => void) | null>;
   };
   modo?: "gestacao" | "restricoes" | "lactacao" | "crias";
+  renderLactacao?: (contexto: ContextoLactacaoFicha) => ReactNode;
   comporLactacao?: (conteudo: ReactNode, acoes: ReactNode) => ReactNode;
 }) {
   const [reverter, setReverter] = useState<LactacaoReprodutiva | null>(null);
@@ -229,7 +244,13 @@ export function AcoesReprodutivas({
           )}
         </article>
       )) : <div className="repro-vazio" role="status"><HeartPulse aria-hidden="true"/><strong>Nenhuma restrição vigente registrada</strong></div>}
-    </div> : modo === "lactacao" ? comporConteudoLactacao(<><dl className="repro-metricas repro-metricas-com-icone">
+    </div> : modo === "lactacao" ? renderLactacao ? renderLactacao({
+      animal, lactacoes, gestacao,
+      acoes: podeLancar ? {
+        corrigir: setLactacaoCorrigida, encerrar: setLactacaoEncerrando, reverter: setReverter,
+        pesoSecagem: setPesoSecagemMantido, informarHistorica: () => { if (animalId) setHistoricoLactacao(animalId); },
+      } : null,
+    }) : comporConteudoLactacao(<><dl className="repro-metricas repro-metricas-com-icone">
         <div><dt><Milk aria-hidden="true"/>Situação produtiva</dt><dd>{rotuloLactacao(animal?.situacaoProdutiva)}</dd></div>
         <div><dt><CalendarDays aria-hidden="true"/>Início da lactação</dt><dd>{lactacaoAtual ? formatBRDateISO(lactacaoAtual.inicio) : animal?.situacaoProdutiva === "SECA" ? "Não se aplica" : "Não informado"}</dd></div>
         <div><dt><Clock aria-hidden="true"/>Dias em lactação</dt><dd>{animal?.situacaoProdutiva === "LACTANTE" && animal.del != null ? `${animal.del} dias` : animal?.situacaoProdutiva === "SECA" ? "Não se aplica" : "Não informado"}</dd></div>

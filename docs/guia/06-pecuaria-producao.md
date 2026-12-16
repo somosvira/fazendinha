@@ -14,6 +14,16 @@ Ao configurar um sítio pela primeira vez, confira a fonte dos totais, o interva
 
 Na rotina da fazenda, o controle individual de uma vaca é uma ordenha por mês. Informe a frequência e o número de aferições usadas na referência, de 1 a 365. A referência usa o mesmo turno e lactação. Com menos amostras que o exigido, aguarde a próxima aferição. A configuração diária permite lançar as ordenhas todos os dias. A referência por ordenha continua diferente do total diário.
 
+## Aferição individual na ficha
+
+Em **Rebanho → Animais**, abra a vaca e selecione **Produção**. A situação atual permanece visível ao consultar outra lactação. A secagem prevista é uma estimativa. Para encerrar a lactação, registre o procedimento com a data real.
+
+Use **Registrar aferição** para informar data e litros sem identificar um turno. Confira o animal e o sítio. Se já houver medição na mesma data, confirme somente se for outra aferição. Para corrigir ou anular um lançamento da ficha, abra o registro na tabela e informe o motivo. Essas ações exigem permissão de lançamento em Pecuária. A medição de referência não movimenta tanque, estoque ou venda, nem altera a planilha ou a referência por turno.
+
+O filtro oferece as lactações e o histórico total. Uma única aferição válida aparece na tabela. O gráfico exige pelo menos duas na mesma lactação. Um volume medido de zero conta como aferição. As comparações respeitam a lactação e a origem das medições.
+
+Expanda **Qualidade do leite** ou **Carência do leite** para consultar os laudos e o prazo. A data da coleta abre o detalhe. O link para **Sanidade** mantém a vaca selecionada.
+
 ## Total diário da planilha e média do plantel
 
 Selecione o sítio em **Leite → Ordenhas → Total diário da planilha**. Digite o volume do dia sem colostro e com o leite de descarte enviado ao bezerreiro já incluído. Se souber a parcela do bezerreiro, informe-a no campo próprio. Exemplo de 40 L dos quais 5 L foram para o bezerreiro. O total informado é 40 L. Para corrigir um registro, justifique a nova versão. Se outra pessoa alterou o mesmo dia, recarregue antes de conferir.
@@ -66,7 +76,7 @@ Na medição individual, grupos de medições positivas inteiras da mesma sessã
 
 ## Histórico documental de leite
 
-A ficha de Produção também mostra **Controles históricos do animal**. Esses documentos conservam data, total declarado, parcelas, horário conhecido e unidade original, em litros ou quilogramas. **Ver origem e conferência** apresenta fonte, referência, evidência, versão e eventual lactação vinculada. Total não informado é diferente de zero. Se houver somente documentos, eles aparecem sem criar aferições ou uma curva de produção diária.
+Abra a ficha da vaca em **Geral → Histórico e auditoria → Consultar controles históricos de leite**. Esses documentos conservam data, total declarado, parcelas, horário conhecido e unidade original, em litros ou quilogramas. **Ver origem e conferência** apresenta fonte, referência, evidência, versão e eventual lactação vinculada. Total não informado é diferente de zero. Se houver somente documentos, eles aparecem sem criar aferições ou uma curva de produção diária.
 
 Em Leite → Produção, **Agregados históricos do sítio** mostra os meses documentados no sítio e período selecionados, com paginação própria. O mês permanece integral mesmo quando apenas parte dele se sobrepõe ao filtro. O agregado não é distribuído por dias ou animais, e o filtro de natureza não o reclassifica. Quilogramas não são convertidos em litros. Esses documentos não criam saldo, venda, custo ou recebimento e não entram nos totais, médias ou cobertura das aferições operacionais.
 

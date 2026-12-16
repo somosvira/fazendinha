@@ -32,6 +32,7 @@ function banco() {
       create: vi.fn().mockImplementation(({ data }) => ({ id: "nova", ...data })),
       update: vi.fn().mockImplementation(({ data }) => ({ ...anterior, ...data })),
     },
+    afericaoReferenciaLeite: { findFirst: vi.fn().mockResolvedValue(null) },
     auditoriaPecuaria: { create: vi.fn() },
   };
   return { ...db, tx: db as unknown as Prisma.TransactionClient };

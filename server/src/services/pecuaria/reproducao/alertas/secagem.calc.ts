@@ -44,6 +44,10 @@ export function contextoSecagem(animal: MatrizSecagem, hoje: Date) {
   };
 }
 
+export function dataPrevistaSecagem(previsaoParto: Date | null, antecedenciaDias: number, hoje: Date) {
+  return previsaoParto && previsaoParto > hoje ? somarDias(previsaoParto, -antecedenciaDias) : null;
+}
+
 /** O prazo só produz um aviso. A data de encerramento depende do manejo registrado. */
 export function projetarAvisoSecagem(
   animalId: string, contexto: NonNullable<ReturnType<typeof contextoSecagem>>,
@@ -51,7 +55,7 @@ export function projetarAvisoSecagem(
 ) {
   if (!regra.ativo) return null;
   const { gestacaoId, lactacaoId, propriedadeId, confirmadaEm, previsao } = contexto;
-  const previstaPara = previsao && previsao > hoje ? somarDias(previsao, -regra.antecedenciaDias) : null;
+  const previstaPara = dataPrevistaSecagem(previsao, regra.antecedenciaDias, hoje);
   return {
     chave: `SECAGEM:${gestacaoId}:${lactacaoId}`,
     tipo: "SECAGEM_PREVISTA" as const,

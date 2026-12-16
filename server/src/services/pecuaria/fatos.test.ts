@@ -35,6 +35,7 @@ const db = {
   $queryRaw: vi.fn(),
   participanteProducaoLeite: { count: vi.fn(), findMany: vi.fn() },
   parcelaDestinoLeite: { count: vi.fn(), findMany: vi.fn() },
+  afericaoReferenciaLeite: { count: vi.fn(), findMany: vi.fn() },
   controleHistoricoLeite: { count: vi.fn(), findMany: vi.fn() },
   pesagem: { findMany: vi.fn() },
 };
@@ -54,6 +55,8 @@ beforeEach(() => {
   db.participanteProducaoLeite.findMany.mockResolvedValue([]);
   db.medicaoGeralLeite.count.mockResolvedValue(0);
   db.$queryRaw.mockResolvedValue([]);
+  db.afericaoReferenciaLeite.count.mockResolvedValue(0);
+  db.afericaoReferenciaLeite.findMany.mockResolvedValue([]);
   db.controleHistoricoLeite.count.mockResolvedValue(0);
   db.controleHistoricoLeite.findMany.mockResolvedValue([]);
   db.pesagem.findMany.mockResolvedValue([]);

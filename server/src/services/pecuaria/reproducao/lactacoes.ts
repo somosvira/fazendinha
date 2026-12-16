@@ -126,6 +126,8 @@ export async function reverterAberturaTx(tx: Prisma.TransactionClient, id: strin
     // ordenhas dos dois lados da hora do parto. Verifique a medição também.
     if (await tx.medicaoLeite.findFirst({ where: { lactacaoId: id }, select: { id: true } }))
       throw new RebanhoError("CONFLITO", "Há medição individual vinculada à abertura. Revise o registro antes de reverter");
+    if (await tx.afericaoReferenciaLeite.findFirst({ where: { lactacaoId: id, anuladaEm: null }, select: { id: true } }))
+      throw new RebanhoError("CONFLITO", "Há aferição da ficha vinculada à abertura. Revise a aferição antes de reverter");
     const origens = await consultarOrigensGeraisTx(tx, [animalId], anterior.inicio);
     if (origens.some(o => o.evidencias.some(e => e.lactacaoId === id) || lactacaoVigenteLeite(anterior, o.data, o.horario)))
       throw new RebanhoError("CONFLITO", "Confira as ordenhas gerais que identificam a matriz nesta lactação antes de reverter");

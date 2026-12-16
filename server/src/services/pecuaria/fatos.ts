@@ -143,6 +143,7 @@ export async function conferirFatosNaBaixa(
     tx.medicaoGeralLeite.count({ where: { animaisOrigem: { array_contains: [animalId] }, sessao: { dia: { dataOperacional: { gt: data } } } } }),
     tx.parcelaDestinoLeite.count({ where: { animalId, ativo: true, destino: { status: "CONFIRMADO", data: { gt: data } } } }),
     tx.controleHistoricoLeite.count({ where: { animalId, fim: { gt: data } } }),
+    tx.afericaoReferenciaLeite.count({ where: { animalId, anuladaEm: null, dataOperacional: { gt: data } } }),
   ]);
   if (fatos.some(Boolean))
     throw new RebanhoError(
@@ -246,6 +247,8 @@ export async function conferirHistoricoDosFatos(
     animalId: { in: animalIds }, excluidoEm: null,
     medicoes: { some: { estado: { in: ["MEDIDO", "NAO_ORDENHADO"] } } },
   }, select: { animalId: true, dia: { select: { propriedadeId: true, dataOperacional: true } } } });
+  const afericoesFicha = await tx.afericaoReferenciaLeite.findMany({ where: { animalId: { in: animalIds }, anuladaEm: null },
+    select: { animalId: true, propriedadeId: true, dataOperacional: true } });
   const origensGerais = await consultarOrigensGeraisTx(tx, animalIds);
   const destinosLeite = await tx.parcelaDestinoLeite.findMany({ where: { animalId: { in: animalIds }, ativo: true, destino: { status: "CONFIRMADO" } },
     select: { animalId: true, destino: { select: { propriedadeId: true, data: true } } } });
@@ -288,7 +291,7 @@ export async function conferirHistoricoDosFatos(
         "dataNascimento",
       );
   }
-  if ([...reprodutivos, ...producoes, ...origensGerais].some((r) => porId.get(r.animalId)?.sexo !== "F"))
+  if ([...reprodutivos, ...producoes, ...origensGerais, ...afericoesFicha].some((r) => porId.get(r.animalId)?.sexo !== "F"))
     throw new RebanhoError(
       "CONFLITO",
       "Animal com histórico reprodutivo válido não pode mudar para macho",
@@ -313,6 +316,7 @@ export async function conferirHistoricoDosFatos(
   const fatos = [
     ...origensGerais.map(p => ({ ...p, origem: "MANUAL" })),
     ...destinosLeite.map(p => ({ animalId: p.animalId, propriedadeId: p.destino.propriedadeId, data: p.destino.data, origem: "MANUAL" })),
+    ...afericoesFicha.map(p => ({ ...p, data: p.dataOperacional, origem: "MANUAL" })),
     ...producoes.map(p => ({ animalId: p.animalId, propriedadeId: p.dia.propriedadeId, data: p.dia.dataOperacional, origem: "MANUAL" })),
     ...reprodutivos,
     ...aplicacoes,
@@ -402,6 +406,7 @@ export async function conferirCadastroIndevidoSemFatosTx(
     tx.medicaoGeralLeite.count({ where: { animaisOrigem: { array_contains: [animalId] } } }),
     tx.parcelaDestinoLeite.count({ where: { animalId } }),
     tx.controleHistoricoLeite.count({ where: { animalId } }),
+    tx.afericaoReferenciaLeite.count({ where: { animalId } }),
   ]);
   if (fatos.some(Boolean))
     throw new RebanhoError(
@@ -414,9 +419,13 @@ export async function conferirCadastroIndevidoSemFatosTx(
 export async function conferirFinalidadesComProducaoTx(tx: Prisma.TransactionClient, animalId: string, desde?: Date, ate?: Date) {
   const participantes = await tx.participanteProducaoLeite.findMany({ where: { animalId, excluidoEm: null, ...(desde || ate ? { dia: { dataOperacional: { ...(desde ? { gte: desde } : {}), ...(ate ? { lt: ate } : {}) } } } : {}) }, include: { dia: { select: { dataOperacional: true } } } });
   const origensGerais = await consultarOrigensGeraisTx(tx, [animalId], desde, ate);
-  if (!participantes.length && !origensGerais.length) return;
+  const afericoesFicha = await tx.afericaoReferenciaLeite.findMany({ where: { animalId, anuladaEm: null,
+    dataOperacional: { gte: desde, lt: ate } }, select: { dataOperacional: true } });
+  if (!participantes.length && !origensGerais.length && !afericoesFicha.length) return;
   const finalidades = await tx.finalidadeAnimal.findMany({ where: { animalId } });
   const baixas = await tx.baixaAnimal.findMany({ where: { animalId, estornadaEm: null } });
+  if (afericoesFicha.some(a => !resolverFinalidadeLeite(finalidades, a.dataOperacional, baixas).elegivel))
+    throw new RebanhoError("CONFLITO", "A alteração da finalidade atinge uma aferição da ficha. Revise a aferição antes de continuar.", "finalidade");
   for (const p of participantes) {
     const f = resolverFinalidadeLeite(finalidades, p.dia.dataOperacional, baixas);
     if (!f.elegivel || p.finalidadeId && p.finalidadeId !== f.finalidade.id)
