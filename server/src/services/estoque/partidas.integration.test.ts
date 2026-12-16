@@ -7,6 +7,7 @@ import { ativarRastreio, identificarLegado, listarPartidas, prepararPartidasTx, 
 import { obterBaseCusto } from "./estoque.js";
 import { transferirEstoque } from "./transferencias.js";
 import { estornarOperacao } from "../financeiro/operacoes.js";
+import { hojeFazenda } from "../pecuaria/rebanho/regras";
 
 const describeComBanco = process.env.PECUARIA_DB_INTEGRATION === "1" ? describe : describe.skip;
 const run = crypto.randomUUID().slice(0, 8);
@@ -96,7 +97,7 @@ describeComBanco("rastreio de partidas no estoque único", () => {
     await estornarOperacao(transferida.operacaoId, "Estorno de teste de transferência", { propriedadeId: propriedade.id, usuarioId: null });
     expect((await listarPartidas(produto.id, destino.id)).find((p) => p.id === identificada.id)?.saldo).toBe("0");
     expect((await listarPartidas(produto.id, propriedade.id)).find((p) => p.id === identificada.id)?.saldo).toBe("4");
-    const perda = await transferirEstoque({ ...input, data: new Date().toISOString().slice(0,10), chave: crypto.randomUUID(), destinoId: propriedade.id, quantidade: "1", partidas: [{ partidaId: identificada.id, quantidade: 1 }], modo: "PERDA" }, null);
+    const perda = await transferirEstoque({ ...input, data: hojeFazenda(), chave: crypto.randomUUID(), destinoId: propriedade.id, quantidade: "1", partidas: [{ partidaId: identificada.id, quantidade: 1 }], modo: "PERDA" }, null);
     expect((await listarPartidas(produto.id, propriedade.id)).find((p) => p.id === identificada.id)?.saldo).toBe("3");
     await estornarOperacao(perda.operacaoId, "Revisão documentada da perda", { propriedadeId: propriedade.id, usuarioId: null });
     expect((await listarPartidas(produto.id, propriedade.id)).find((p) => p.id === identificada.id)?.saldo).toBe("4");
