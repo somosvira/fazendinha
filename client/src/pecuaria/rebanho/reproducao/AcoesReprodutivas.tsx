@@ -6,11 +6,13 @@ import { PesoSecagemLactacao } from "./PesoSecagemLactacao";
 import { rotuloLactacao } from "../lib/lactacao";
 import { CorrigirFato } from "./CorrigirFato";
 import { FormLactacao } from "./FormLactacao";
-import { useRef, useState, type ReactNode } from "react";
-import { Baby, CalendarDays, Clock, HeartPulse, Milk, Syringe } from "lucide-react";
+import { useImperativeHandle, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { CalendarDays, ClipboardList, Clock, HeartPulse, Info, Link2, Milk } from "lucide-react";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { formatBRDateISO } from "../../../lib/hoje";
-import { DadoFicha } from "../ui";
+import { Button as BotaoGrade } from "@/components/ui/button";
+import { DadoReprodutivo, GradeReprodutiva } from "./GradeReprodutiva";
+import { diferencaDiasParto } from "./previsao-parto-api";
 import { SecaoGeralAnimal } from "../components/SecaoGeralAnimal";
 import { MenuAcoesFicha } from "../components/MenuAcoesFicha";
 import { SecaoReproducaoAnimal } from "./SecaoReproducaoAnimal";
@@ -59,6 +61,15 @@ function permiteEncerramento(restricao: Restricao) {
   return restricao.status !== "ANULADO" && (!restricao.ate || restricao.ate.slice(0, 10) > hoje());
 }
 
+function prazoParto(previsao: string | null | undefined, referencia: string) {
+  const dias = previsao ? diferencaDiasParto(previsao, referencia) : NaN;
+  if (!Number.isFinite(dias)) return { rotulo: "Prazo", valor: "A definir" };
+  if (dias === 0) return { rotulo: "Prazo", valor: "Hoje" };
+  return {
+    rotulo: dias < 0 ? "Em atraso" : dias === 1 ? "Falta" : "Faltam",
+    valor: `${Math.abs(dias)} ${Math.abs(dias) === 1 ? "dia" : "dias"}`,
+  };
+}
 
 export function AcoesReprodutivas({
   painel,
@@ -68,14 +79,18 @@ export function AcoesReprodutivas({
   propriedadeId: propriedadeContexto,
   modo,
   comporLactacao,
-  previsaoNoResumo = false,
+  consultaGestacao,
 }: {
   painel: PainelReprodutivo;
   animalId?: string;
   podeLancar: boolean;
   onMudou: () => Promise<void>;
   propriedadeId?: number;
-  previsaoNoResumo?: boolean;
+  consultaGestacao?: {
+    hoje: string;
+    abrirDetalhes?: () => void;
+    abrirPerda: MutableRefObject<(() => void) | null>;
+  };
   modo?: "gestacao" | "restricoes" | "lactacao" | "crias";
   comporLactacao?: (conteudo: ReactNode, acoes: ReactNode) => ReactNode;
 }) {
@@ -102,7 +117,6 @@ export function AcoesReprodutivas({
   const alterado = useRef(false);
   const enviando = useRef(false);
   const acionador = useRef<HTMLElement | null>(null);
-  const acoesGestacao = useRef<HTMLDivElement>(null);
   const [previsaoAnteriorConferida, setPrevisaoAnteriorConferida] = useState<string | null>(null);
   const [chave, setChave] = useState(() => crypto.randomUUID());
   const modalMatriz = modo === "gestacao" || modo === "restricoes";
@@ -139,30 +153,58 @@ export function AcoesReprodutivas({
   const lactacoes = (painel.lactacoes ?? []).filter(l => l.animalId === animalId).sort((a, b) => b.inicio.localeCompare(a.inicio));
   const lactacaoAtual = lactacoes.find(l => !l.encerradaEm);
   const restricoes = animal?.restricoes ?? [];
-  const abrirGestacao = (tipo: "previsao" | "vinculo" | "perda") => {
-    if (gestacao && animalId) {
-      abrir({ tipo, id: gestacao.id, animalId, propriedadeId: gestacao.propriedadeId });
-      acionador.current = acoesGestacao.current?.querySelector("button") ?? acionador.current;
-    }
+  const gestacaoAtual = modo === "gestacao" && gestacao?.status === "VALIDO" && !gestacao.encerradaEm ? gestacao : null;
+  const abrirGestacao = (tipo: "previsao" | "vinculo" | "perda", botao?: HTMLElement) => {
+    if (!gestacaoAtual || !animalId || !podeLancar) return;
+    abrir({ tipo, id: gestacaoAtual.id, animalId, propriedadeId: gestacaoAtual.propriedadeId });
+    if (botao) acionador.current = botao;
   };
+  useImperativeHandle(gestacaoAtual && animalId && podeLancar ? consultaGestacao?.abrirPerda : null,
+    () => () => abrirGestacao("perda"));
+
+  function dadosGestacao() {
+    if (!gestacaoAtual) return null;
+    const { confirmadaEm, tentativaId, temTentativaVinculada } = gestacaoAtual;
+    // O resumo considera as revisões até a data da ficha, inclusive uma previsão ainda pendente.
+    const resumo = animal?.gestacao;
+    const previsaoParto = resumo?.id === gestacaoAtual.id && resumo.previsaoParto !== undefined
+      ? resumo.previsaoParto : gestacaoAtual.previsaoParto;
+    const prazo = prazoParto(previsaoParto, consultaGestacao?.hoje ?? hoje());
+    const vinculada = Boolean(tentativaId || temTentativaVinculada);
+    const detalhes = consultaGestacao?.abrirDetalhes;
+    return <GradeReprodutiva titulo="Dados da gestação" icone={ClipboardList}
+      acoes={(detalhes || podeLancar) && <>
+        {detalhes && <BotaoGrade type="button" variant="outline" onClick={detalhes}>
+          <Info aria-hidden/>Detalhes da previsão
+        </BotaoGrade>}
+        {podeLancar && <BotaoGrade type="button" variant="outline" onClick={e => abrirGestacao("previsao", e.currentTarget)}>
+          <CalendarDays aria-hidden/>Editar previsão
+        </BotaoGrade>}
+        {podeLancar && <BotaoGrade type="button" variant="outline" onClick={e => abrirGestacao("vinculo", e.currentTarget)}>
+          <Link2 aria-hidden/>{vinculada ? "Corrigir vínculo" : "Vincular tentativa"}
+        </BotaoGrade>}
+      </>}>
+      <DadoReprodutivo rotulo="Previsão de parto" destaque>{previsaoParto ? formatBRDateISO(previsaoParto) : "Pendente"}</DadoReprodutivo>
+      <DadoReprodutivo rotulo={prazo.rotulo} destaque>{prazo.valor}</DadoReprodutivo>
+      <DadoReprodutivo rotulo="Confirmação">{confirmadaEm ? formatBRDateISO(confirmadaEm) : "Não informada"}</DadoReprodutivo>
+      <DadoReprodutivo rotulo="Última avaliação">{avaliacao ? formatBRDateISO(avaliacao.data) : "Não informada"}</DadoReprodutivo>
+      <DadoReprodutivo rotulo="Tentativa vinculada" inteiro>
+        {tentativa ? `${rotulosReprodutivos[tentativa.tipo ?? ""] ?? tentativa.tipo ?? "Tentativa"} · ${formatBRDateISO(tentativa.data)}`
+          : vinculada ? "Vínculo fora deste histórico" : "Não informada"}
+      </DadoReprodutivo>
+    </GradeReprodutiva>;
+  }
+
   const crias = painel.partos.filter(p => p.animalId === animalId && p.status !== "ANULADO").flatMap(p => (p.crias ?? []).filter(c => c.viva && c.animalId && c.animal?.identificacaoProvisoria !== false));
   const restricaoEncerrando = acao?.tipo === "restricao"
     ? painel.animais.find(a => a.animalId === acao.animalId)?.restricoes.find(r => r.id === acao.id)
     : undefined;
   const comporConteudoLactacao = comporLactacao ?? ((conteudo: ReactNode, acoes: ReactNode) => <SecaoGeralAnimal id="lactacao-atual-animal" titulo="Lactação atual" icon={Milk} acao={acoes}>{conteudo}</SecaoGeralAnimal>);
   return <>
-    {modo === "gestacao" ? <>{gestacao && !gestacao.encerradaEm && gestacao.status !== "ANULADO" && <SecaoReproducaoAnimal titulo="Gestação atual" icon={Baby} acao={podeLancar && gestacao ? <div ref={acoesGestacao}><MenuAcoesFicha rotulo="Gerenciar gestação" itens={[
-      { id: "previsao", rotulo: "Editar previsão", onSelect: () => abrirGestacao("previsao") },
-      { id: "vinculo", rotulo: "Corrigir vínculo da tentativa", onSelect: () => abrirGestacao("vinculo") },
-      { id: "perda", rotulo: "Registrar perda", onSelect: () => abrirGestacao("perda") },
-    ]}/></div> : undefined}>
-      {gestacao ? <dl className="repro-dados repro-dados-quatro">
-        <DadoFicha icon={CalendarDays} rotulo="Confirmação">{gestacao.confirmadaEm ? formatBRDateISO(gestacao.confirmadaEm) : "Não informada"}</DadoFicha>
-        {!previsaoNoResumo && <DadoFicha icon={Baby} rotulo="Previsão de parto">{gestacao.previsaoParto ? formatBRDateISO(gestacao.previsaoParto) : "Não informada"}</DadoFicha>}
-        <DadoFicha icon={Syringe} rotulo="Tentativa vinculada">{tentativa ? `${rotulosReprodutivos[tentativa.tipo ?? ""] ?? tentativa.tipo} · ${formatBRDateISO(tentativa.data)}` : (gestacao.tentativaId || gestacao.temTentativaVinculada) ? "Vínculo fora deste histórico" : "Não informada"}</DadoFicha>
-        <DadoFicha icon={HeartPulse} rotulo="Última avaliação">{avaliacao ? `${rotulosReprodutivos[avaliacao.tipo ?? ""] ?? "Avaliação"} · ${formatBRDateISO(avaliacao.data)}` : "Não informada"}</DadoFicha>
-      </dl> : <p className="repro-vazio"><Baby aria-hidden="true"/>{animal?.situacao === "VAZIA" ? "Animal vazio · sem gestação em andamento" : "Situação gestacional não informada"}</p>}
-    </SecaoReproducaoAnimal>}<PerdasGestacionais painel={painel} animalId={animalId} naFicha/></> : modo === "restricoes" ? <div className="repro-restricoes">
+    {modo === "gestacao" ? <>
+      {dadosGestacao()}
+      <PerdasGestacionais painel={painel} animalId={animalId} naFicha/>
+    </> : modo === "restricoes" ? <div className="repro-restricoes">
       {restricoes.length ? restricoes.map(r => (
         <article key={r.id} className="repro-restricao">
           <div>
@@ -452,14 +494,14 @@ export function AcoesReprodutivas({
             {["perda", "restricao"].includes(acao.tipo) && (
               <label>
                 {modalMatriz ? acao.tipo === "perda" ? "Data da perda" : "Data do encerramento" : "Data"}
-                <DatePicker required className="mt-1.5" value={data} max={restricaoEncerrando?.ate ? hoje() : undefined} min={(acao.tipo === "perda" ? gestacao?.confirmadaEm : restricaoEncerrando?.data)?.slice(0, 10)}
+                <DatePicker required className="mt-1.5" popoverClassName={modalMatriz ? "z-[1350]" : undefined} value={data} max={restricaoEncerrando?.ate ? hoje() : undefined} min={(acao.tipo === "perda" ? gestacao?.confirmadaEm : restricaoEncerrando?.data)?.slice(0, 10)}
                   onChange={valor => { alterado.current = true; setData(valor); }} />
               </label>
             )}
             {acao.tipo === "previsao" && (
               <label>
                 Previsão (vazio remove a previsão)
-                <DatePicker className="mt-1.5" value={previsao} min={gestacao?.confirmadaEm?.slice(0, 10)}
+                <DatePicker className="mt-1.5" popoverClassName={modalMatriz ? "z-[1350]" : undefined} value={previsao} min={gestacao?.confirmadaEm?.slice(0, 10)}
                   onChange={valor => { alterado.current = true; setPrevisao(valor); }} />
               </label>
             )}
@@ -563,7 +605,7 @@ function PainelAcaoReprodutiva({ acao, modalMatriz, animal, ocupado, onFechar, r
     <Button type="submit" form="acao-reproducao" disabled={ocupado}>Confirmar</Button>
   </>;
   return modalMatriz
-    ? <ModalRegistroReprodutivo acao={acao.tipo === "restricao" ? "restricao" : "avaliacao"}
+    ? <ModalRegistroReprodutivo elevado acao={acao.tipo === "restricao" ? "restricao" : "avaliacao"}
         titulo={titulo} animal={animal} bloqueado={ocupado} retornoFoco={retornoFoco} onFechar={onFechar} rodape={rodape}>
         {children}
       </ModalRegistroReprodutivo>
