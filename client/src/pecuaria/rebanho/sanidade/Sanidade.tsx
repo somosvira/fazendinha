@@ -24,9 +24,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { SubTabs } from "../../../components/SubTabs";
 import { navegarPara } from "../../../router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  Check, Ban, ChevronDown, ClipboardList, MoreHorizontal, Plus, Search,
-} from "lucide-react";
+import { Check, Ban, ChevronDown, ClipboardList, MoreHorizontal, Plus, Search, HeartPulse, Stethoscope } from "lucide-react";
 import {
   Button,
   ErrorBox,
@@ -808,10 +806,9 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
   const examesVisiveis = exames.filter(e => noPeriodo(e.data, e.status, null, e.resultadoTexto ?? e.resultadoNumero ?? e.resultadoOpcao));
   const tarefasVisiveis = tarefas.filter(t => noPeriodo(t.previstaPara, t.situacao));
   const hojeSanitario = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
-  const qtdAbertas = resumoOcorrencias?.abertas ?? ocorrenciasVisiveis.filter(o => o.status !== "ANULADO" && !o.fim).length;
   const qtdEncerradas = resumoOcorrencias?.encerradas ?? ocorrenciasVisiveis.filter(o => o.status !== "ANULADO" && !!o.fim).length;
   const qtdAguardando = examesVisiveis.filter(e => e.status !== "ANULADO" && resultadoExameSanitario(e) === "Aguardando resultado").length;
-  const abasOcorrencias = <SubTabs variant="financeiro" aparencia="segmentado" ariaLabel="Situação das ocorrências" active={situacao} onSelect={v => { setSituacao(v); setPagina(1); }} tabs={[{ id: "ABERTA", label: `Abertas (${qtdAbertas})` }, { id: "ENCERRADA", label: `Já encerradas (${qtdEncerradas})` }]} />;
+  const abasOcorrencias = <SubTabs variant="financeiro" aparencia="segmentado" ariaLabel="Situação das ocorrências" active={situacao} onSelect={v => { setSituacao(v); setPagina(1); }} tabs={[{ id: "ABERTA", label: "Abertas" }, { id: "ENCERRADA", label: `Já encerradas (${qtdEncerradas})` }]} />;
   const abasExames = <SubTabs variant="financeiro" aparencia="segmentado" ariaLabel="Situação dos exames" active={situacao === "AGUARDANDO_RESULTADO" ? situacao : ""} onSelect={v => { setSituacao(v); setPagina(1); }} tabs={[{ id: "", label: "Todos" }, { id: "AGUARDANDO_RESULTADO", label: `Aguardando resultado (${qtdAguardando})` }]} />;
   const [totalPendentesAgenda, setTotalPendentesAgenda] = useState(0);
   const [qtdOcorrenciasAbertas, setQtdOcorrenciasAbertas] = useState<number | null>(null);
@@ -850,8 +847,8 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
   const colunasOcorrencias: ColunaTabela<Ocorrencia>[] = [
                 { chave: "animal", titulo: "Animal", principal: true, celula: (o) => <LinkInterno area="pecuaria" href={linkFichaAnimal(o.animalId)}>{nomeAnimal(o.animalId)}</LinkInterno> },
                 { chave: "doenca", titulo: "Doença", celula: (o) => o.doenca.nome },
-                { chave: "periodo", titulo: "Período", larguraMinima: 180, celula: (o) => <><div>Início {dataSanitaria(o.inicio)}</div><div className="text-sm text-ink-3">{o.fim ? `Fim ${dataSanitaria(o.fim)}` : "Sem encerramento"}</div></> },
-                { chave: "situacao", titulo: "Situação", celula: (o) => <EstadoSanitario tom={o.status === "ANULADO" ? "neutro" : o.fim ? "verde" : "atencao"}>{o.status === "ANULADO" ? "Anulada" : o.fim ? "Encerrada" : "Aberta"}</EstadoSanitario> },
+                { chave: "periodo", titulo: "Período", larguraMinima: 180, celula: (o) => <><div>Início {dataSanitaria(o.inicio)}</div>{o.fim && <div className="text-sm text-ink-3">Fim {dataSanitaria(o.fim)}</div>}</> },
+                ...(ocorrenciasVisiveis.some(o => o.status === "ANULADO" || !!o.fim !== !!ocorrenciasVisiveis[0].fim) ? [{ chave: "situacao", titulo: "Situação", celula: (o: Ocorrencia) => <EstadoSanitario tom={o.status === "ANULADO" ? "neutro" : o.fim ? "verde" : "atencao"}>{o.status === "ANULADO" ? "Anulada" : o.fim ? "Encerrada" : "Aberta"}</EstadoSanitario> }] : []),
                 { chave: "acoes", titulo: "Ações", acoes: true, celula: (o) => <div className="sanidade-acoes-linha" onClick={(e) => e.stopPropagation()}>{podeLancar && o.status === "VALIDO" && <>{!o.fim && <button type="button" className={classeAcaoEncerrar} aria-label="Encerrar ocorrência" title="Encerrar" onClick={() => { setAnimalDaAcao({ animalId: o.animalId, propriedadeId: o.propriedadeId }); abrir({ tipo: "encerrar", id: o.id }); }}><Check size={16} aria-hidden /><span>Encerrar</span></button>}<button type="button" className={classeAcaoAnular} aria-label="Anular ocorrência" title="Anular" onClick={() => { setAnimalDaAcao({ animalId: o.animalId, propriedadeId: o.propriedadeId }); abrir({ tipo: "anular-ocorrencia", id: o.id }); }}><Ban size={16} aria-hidden /><span>Anular</span></button></>}</div> },
   ];
   return (
@@ -865,7 +862,7 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
           onSalvo={() => setRevisao((v) => v + 1)}
         />
       )}
-      {rateando && (carregandoServicos || erroServicos) && <PainelCadastro aberto titulo="Gerenciar procedimentos" onFechar={() => setRateando(false)} rodape={<Button secondary onClick={() => setRateando(false)}>Fechar</Button>}>{carregandoServicos ? <EsqueletoLista label="Carregando atendimentos" /> : <><ErrorBox erro={erroServicos} /><Button secondary onClick={() => setRepetirServicos((v) => v + 1)}>Tentar novamente</Button></>}</PainelCadastro>}
+      {rateando && (carregandoServicos || erroServicos) && <PainelCadastro icon={Stethoscope} aberto titulo="Gerenciar procedimentos" onFechar={() => setRateando(false)}>{carregandoServicos ? <EsqueletoLista label="Carregando atendimentos" /> : <><ErrorBox erro={erroServicos} /><Button secondary onClick={() => setRepetirServicos((v) => v + 1)}>Tentar novamente</Button></>}</PainelCadastro>}
       {tarefaAplicacao && animalDaAcao && (
         <FormAplicacaoServico
           animalId={animalDaAcao.animalId}
@@ -1020,7 +1017,7 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
         </PainelDetalheSanitario>
       )}
       {painel && (
-        <PainelCadastro
+        <PainelCadastro icon={HeartPulse}
           aberto
           titulo={
             painel.tipo === "ocorrencia"
@@ -1036,13 +1033,6 @@ function ConteudoSanidade({ podeLancar }: { podeLancar: boolean }) {
           }}
           rodape={
             <>
-              <Button
-                secondary
-                disabled={ocupado}
-                onClick={() => setPainel(null)}
-              >
-                Cancelar
-              </Button>
               <Button type="submit" form="acao-sanitaria" disabled={ocupado}>
                 Confirmar
               </Button>

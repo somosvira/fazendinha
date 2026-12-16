@@ -75,7 +75,7 @@ export function FormParceiro({ parceiro, aberto, onSalvo, onFechar }: { parceiro
   const alteracoesExternas = ENDERECO.some(([campo]) => extras[campo] !== (parceiro?.[campo] ?? ""))
     || papeis.length !== papeisIniciais.length || papeis.some((papel) => !papeisIniciais.includes(papel));
   return <PainelCadastro alteracoesExternas={alteracoesExternas} erroRodape={mensagem} icon={Users} bloqueado={salvando} aberto={aberto} titulo={parceiro ? `Editar ${parceiro.nome}` : "Novo parceiro"} onFechar={() => { if (!emCurso.current) onFechar(); }}
-    rodape={(fechar) => <><Button secondary onClick={fechar} disabled={salvando}>Cancelar</Button><Button type="submit" form={formId} disabled={salvando} carregando={salvando}>{salvando ? "Salvando…" : parceiro ? "Salvar parceiro" : "Criar parceiro"}</Button></>}>
+    rodape={<><Button type="submit" form={formId} disabled={salvando} carregando={salvando}>{salvando ? "Salvando…" : parceiro ? "Salvar parceiro" : "Criar parceiro"}</Button></>}>
     <form ref={formulario} id={formId} onSubmit={submeter} noValidate className="cadastro-grid grid grid-cols-1 gap-5">
       <ErrorBox erro={erroGeral} />
       <section className="grid gap-4">

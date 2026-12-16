@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { ArrowLeft, ChevronDown, ChevronRight, FileText, History, ClipboardList, Baby, ScanHeart, Syringe, HeartPulse, ShieldAlert, CalendarClock, type LucideIcon } from "lucide-react";
+import type { TomModal } from "@/components/ModalTerrano";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
@@ -9,6 +10,10 @@ import "./modal-historia-ciclo.css";
 const icones: Record<string, LucideIcon> = {
   Tentativa: Syringe, Avaliação: ScanHeart, Gestação: HeartPulse, Restrição: ShieldAlert,
   Protocolo: ClipboardList, Acompanhamento: CalendarClock, Parto: Baby, Declaração: Baby, Cria: Baby,
+};
+
+const tons: Record<string, TomModal | undefined> = {
+  Tentativa: "azul", Avaliação: "violeta", Gestação: "violeta", Parto: "ambar", Declaração: "ambar", Cria: "ambar", Restrição: "ambar",
 };
 
 export const ContextoModalHistoria = createContext<{
@@ -83,7 +88,6 @@ export function ModalHistoriaCiclo({
   retornoFoco?: HTMLElement | null;
 }) {
   const contexto = useContext(ContextoModalHistoria);
-  const Icone = icone ?? icones[assunto] ?? FileText;
   const parto = assunto === "Parto" || assunto === "Declaração";
   const temVinculos = Boolean(vinculos || contexto?.vinculos);
   const painel = useRef<HTMLDivElement>(null);
@@ -111,8 +115,8 @@ export function ModalHistoriaCiclo({
 
   return <DialogFinanceiro
     titulo={titulo} eyebrow={[dataCabecalho, animal ?? contexto?.animal].filter(Boolean).join(" · ")} onClose={fechar}
-    iconeCabecalho={<span aria-hidden="true" className="historia-icone" data-assunto={assunto}><Icone size={23}/></span>}
-    className={`modal-historia-ciclo ${parto ? "historia-parto" : ""} max-w-3xl ${elevado ? "z-[1220]" : ""}`}
+    icon={icone ?? icones[assunto] ?? FileText} tomIcone={tons[assunto]}
+    className={`modal-historia-ciclo ${parto ? "historia-parto" : ""} ${elevado ? "z-[1220]" : ""}`}
     elevado={elevado} retornoFoco={retornoFoco ?? contexto?.acionador}
     focoAoAbrir={evento => {
       const titulo = (evento.target as HTMLElement | null)?.querySelector<HTMLElement>('[data-slot="dialog-title"]');
@@ -125,7 +129,7 @@ export function ModalHistoriaCiclo({
     }}
     rodape={<div className="modal-historia-rodape">
       {voltar && <Button type="button" variant="outline" onClick={voltar}><ArrowLeft aria-hidden="true"/>Voltar</Button>}
-      <div>{acoes}<Button type="button" variant="outline" onClick={fechar}>Fechar registro</Button></div>
+      <div>{acoes}</div>
     </div>}>
     <div className="modal-historia-corpo">
       {parto && dados}

@@ -222,7 +222,7 @@ function BuscaParticipantes({ propriedadeId, data, inicio, selecionados: selecao
         <Button type="button" onClick={confirmarSelecao}>Aplicar seleção</Button>
       </div>
     </footer>
-    {rascunho && <PainelCadastro aberto largura="sm:max-w-5xl" titulo="Filtros dos animais" onFechar={() => setRascunho(null)} rodape={<><Button secondary className="sm:mr-auto" onClick={() => setRascunho(criteriosVazios())}>Limpar filtros</Button><Button secondary onClick={() => setRascunho(null)}>Cancelar</Button><Button onClick={() => { const problema = validarCriterios(rascunho); if (problema) { setErro(problema); return; } aplicarCriterios(rascunho); setRascunho(null); }}>Aplicar filtros</Button></>}><FiltrosSelecaoLivre criterios={rascunho} onMudar={setRascunho} opcoes={opcoes} data={data} contexto="programacao" sitio={sitio} categoriaInicial={categoriaInicial} /></PainelCadastro>}
+    {rascunho && <PainelCadastro icon={SlidersHorizontal} aberto largura="ampla" titulo="Filtros dos animais" onFechar={() => setRascunho(null)} rodape={<><Button secondary className="sm:mr-auto" onClick={() => setRascunho(criteriosVazios())}>Limpar filtros</Button><Button onClick={() => { const problema = validarCriterios(rascunho); if (problema) { setErro(problema); return; } aplicarCriterios(rascunho); setRascunho(null); }}>Aplicar filtros</Button></>}><FiltrosSelecaoLivre criterios={rascunho} onMudar={setRascunho} opcoes={opcoes} data={data} contexto="programacao" sitio={sitio} categoriaInicial={categoriaInicial} /></PainelCadastro>}
     {templatesAbertos && <TemplatesSelecaoProgramacao key={propriedadeId} propriedadeId={propriedadeId}
       criteriosAtuais={criteriosComBusca(criterios, busca)} opcoes={opcoes}
       onFechar={() => setTemplatesAbertos(false)}

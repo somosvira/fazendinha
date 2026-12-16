@@ -126,7 +126,7 @@ describe("Histórico comercial do leite", () => {
   it("corrige 225 para 250 mantendo cem litros somente na apresentação", async () => {
     render(<HistoricoVendasLeite {...props} />);
     await preparar();
-    expect(screen.getByText(/Origem preservada: 100 L/)).toBeTruthy();
+    expect(screen.getByText(/^100 L em/)).toBeTruthy();
     fireEvent.click(
       screen.getByRole("button", { name: "Confirmar correção comercial" }),
     );
@@ -200,7 +200,7 @@ describe("Histórico comercial do leite", () => {
     ).toBeNull();
     expect(
       screen.getByText(
-        /Esta tela não devolve dinheiro nem litros automaticamente/,
+        "Regularize os recebimentos no Financeiro.",
       ),
     ).toBeTruthy();
     expect(registrarLeite).not.toHaveBeenCalled();

@@ -161,11 +161,6 @@ export function FecharOperacaoComercialLeite({
         <legend>
           {o.fechamento ? "Corrigir fechamento" : "Conferir fechamento"}
         </legend>
-        <p>
-          Confira todas as coletas e o preço combinado. O fechamento gera uma
-          venda financeira sem retirar leite novamente. Recebimentos posteriores
-          ou parciais são registrados no Financeiro.
-        </p>
         {o.fechamento && (
           <p>
             Para corrigir, estorne antes os recebimentos ativos no Financeiro. A

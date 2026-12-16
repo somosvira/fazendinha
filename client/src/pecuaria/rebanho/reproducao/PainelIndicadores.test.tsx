@@ -100,5 +100,5 @@ it("orienta ampliar intervalos menores que 21 dias sem inventar taxa zero",()=>{
  const s=snapshot();s.periodos=[];s.totais.taxas={servico:null,concepcao:null,prenhez:null};
  render(<PainelIndicadores snapshot={s}/>);
  expect(screen.getByText(/Nenhum período completo de 21 dias/)).toBeTruthy();
- expect(screen.getAllByText("Sem base suficiente").length).toBeGreaterThan(0);
+ expect(screen.getAllByText("—").length).toBeGreaterThan(0);
 });

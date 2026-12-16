@@ -5,10 +5,7 @@
 .relatorios-pecuaria .rel-tabs [role=tab]{font-size:14px}
 .relatorios-pecuaria .rel-consulta-toolbar{margin:0 0 16px;gap:12px;min-height:48px;align-items:center}
 .relatorios-pecuaria .rel-consulta-contexto{display:flex;align-items:center;flex:1;gap:10px;flex-wrap:wrap;min-width:0}
-.relatorios-pecuaria .rel-periodo-compacto{display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;gap:10px;padding:7px 9px 7px 13px;border-radius:8px;box-shadow:none;border:1px solid var(--border);background:var(--card);min-width:0}
-.relatorios-pecuaria .rel-periodo-compacto>strong{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
-.relatorios-pecuaria .rel-periodo-compacto>svg{flex-shrink:0}
-.relatorios-pecuaria .rel-periodo-compacto button{height:var(--campo-altura);min-height:var(--campo-altura);font-size:14px}
+
 .relatorios-pecuaria .rel-acoes-icones>button{height:34px;width:34px;min-height:34px}
 .relatorios-pecuaria .rel-superficie,.relatorios-pecuaria [data-slot=financeiro-panel],.relatorios-pecuaria .repro-indicadores-resultado{box-shadow:none;border-radius:10px}
 .relatorios-pecuaria .rel-resultado-topo{padding:17px 20px 12px;gap:12px}
@@ -81,3 +78,6 @@
 }
 @media print{.relatorios-pecuaria .fin-cabecalho-pagina,.relatorios-pecuaria .rel-tabs,.relatorios-pecuaria .rel-builder-sitio{display:none!important}.relatorios-pecuaria .builder-previa-acoes{display:none!important}.rel-identificacao-impressao{margin:0 0 12px}}
 .relatorios-pecuaria .rel-base-valida{border:0;padding:0;font-size:14px;font-weight:500;color:var(--muted-foreground)}
+
+.relatorios-pecuaria .builder-resumo:empty{display:none}
+.relatorios-pecuaria .builder-ajustes>*{align-self:center}

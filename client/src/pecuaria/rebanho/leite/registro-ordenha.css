@@ -1,28 +1,24 @@
-.leite-registro-corpo { display:grid; gap:24px; padding:20px; }
+.leite-registro-corpo { display:grid; }
 .leite-registro-campos { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
 .leite-registro label { display:grid; gap:6px; font-size:14px; min-width:0; }
 .leite-registro-natureza { display:grid; gap:16px; }
 .leite-registro-natureza h3 { margin:0; font-size:18px; font-weight:700; }
-.leite-registro-linha,.leite-registro-sugestao,.leite-registro-rodape { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+.leite-registro-linha,.leite-registro-sugestao { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
 .leite-registro-linha > h3,.leite-registro-sugestao > span { margin-right:auto; }
 .leite-registro-parcela { border:0; border-top:1px solid var(--border); padding:16px 0 0; margin:0; display:grid; gap:16px; min-width:0; }
 .leite-registro-parcela legend { font-size:14px; font-weight:600; padding-right:12px; }
 .leite-registro-total { border-top:1px solid var(--border); padding-top:20px; justify-content:space-between; font-variant-numeric:tabular-nums; }
-.leite-registro-rodape { justify-content:flex-end; }
-.leite-registro-dialog { max-width:760px; }
-.leite-registro-origens,.leite-registro-confirmacao { display:grid; gap:16px; max-height:60vh; overflow:auto; }
+.leite-registro-origens,.leite-registro-confirmacao { display:grid; gap:16px; }
 .leite-registro-origens label,.leite-registro-check { display:flex; align-items:center; gap:10px; min-height:44px; font-size:14px; }
 .leite-registro-origens input,.leite-registro-check input { width:18px; height:18px; accent-color:var(--primary); flex-shrink:0; }
-@media(max-width:900px) { .leite-registro-campos { grid-template-columns:1fr; } .leite-registro-corpo { padding:16px; } .leite-registro-rodape > button { flex:1; } }
+@media(max-width:900px) { .leite-registro-campos { grid-template-columns:1fr; } }
 
-.leite-registro-corpo { gap: 20px; padding: 16px 0 0; }
+.leite-registro-corpo { gap: 20px; }
 .leite-registro-campos { gap: 12px; }
 .leite-registro-natureza { gap: 12px; }
 .leite-registro-natureza h3 { font-size: 16px; }
 .leite-registro-parcela { gap: 12px; }
-.leite-registro-rodape { position: sticky; bottom: 12px; z-index: 2; padding: 12px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); box-shadow: 0 6px 18px color-mix(in srgb, var(--fin-heading) 6%, transparent); }
 @media(min-width: 1000px) { .leite-registro-campos { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); } }
-@media(max-width: 640px) { .leite-registro-corpo { padding: 12px 0 0; } .leite-registro-rodape { bottom: 8px; padding: 10px; } }
 .leite-registro-layout { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(230px, 1fr); gap: 28px; align-items: start; }
 .leite-registro-parcelas { display: grid; gap: 20px; min-width: 0; }
 .leite-registro-conferencia { min-width: 0; border-left: 1px solid var(--border); padding-left: 26px; }
@@ -65,23 +61,7 @@
 /* Rótulo que quebra em duas linhas não desloca o campo: a linha alinha pela base. */
 .leite-registro-campos{align-items:end}
 
-.ordenha-registro-modal .leite-registro > .fin-tabela-cabecalho {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  background: var(--card);
-  padding-inline-end: 48px;
-}
-.ordenha-registro-modal > [data-slot="dialog-close"] { z-index: 4; }
-/* Estrutura de modal padrão: cabeçalho com título e X fixo, só o corpo rola e o rodapé de ações fica visível. */
-:root .ordenha-registro-modal.ordenha-registro-modal[data-slot="dialog-content"][data-slot="dialog-content"] { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
-.ordenha-registro-modal .leite-registro { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.ordenha-registro-modal .leite-registro > .fin-tabela-cabecalho { position: static; flex-shrink: 0; padding: 20px 56px 16px 24px; border-bottom: 1px solid var(--border); }
-.ordenha-registro-modal .leite-registro-corpo { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px 16px; }
-@media (max-width: 640px) {
-  .ordenha-registro-modal .leite-registro > .fin-tabela-cabecalho { padding: 16px 52px 12px 16px; }
-  .ordenha-registro-modal .leite-registro-corpo { padding: 16px; }
-}
+.ordenha-registro-modal .leite-registro { display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; }
 
 /* Campo de responsável (#404): o rótulo do CampoFormulario fica em linha (o grid dos labels da ordenha quebraria o asterisco). */
 .leite-registro-campos .campo-formulario-rotulo label { display: inline; }

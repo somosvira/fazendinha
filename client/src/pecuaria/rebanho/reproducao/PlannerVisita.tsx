@@ -1,5 +1,5 @@
 import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
-import { CalendarDays, MapPin, Settings2 } from "lucide-react";
+import { CalendarDays, MapPin, Settings2, IdCard } from "lucide-react";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
 import type { ReactNode } from "react";
 import { PainelCadastro } from "@/financeiro/PainelCadastro";
@@ -11,7 +11,6 @@ import { EtapasVisita } from "./EtapasVisita";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, CabecalhoTabela, ErrorBox, Panel, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { getUsuario } from "../../../lib/auth";
-import { getPropriedadeAtiva } from "../../../propriedadeScope";
 import { navegarPara, urlEtapaVisita, type EtapaVisita } from "../../../router";
 import { RebanhoApiError } from "../api";
 import { SelecaoLivreVisita, InclusaoManualLivre, DefinirAtividadeLivre, type RascunhoAtividadeLivre } from "./SelecaoLivreVisita";
@@ -496,8 +495,8 @@ export function PlannerVisita({ visita, podeLancar, propriedadeNome, etapa = "pl
             ...colunasContextoVisita<(typeof paginaAnimais)[number]>(a => a, { dataReferencia: data, compacto: true, onOrdenar: revisaoPreparada ? undefined : alternarOrdem, ordem: ordemVisual, desc: descVisual }),
             { chave: "atencao", titulo: "Atenção", larguraMinima: 160, celula: a => <div className="visita-atencao"><Button secondary className={a.visitasAbertas.length ? "" : "visita-contexto-mobile"} onClick={() => setAnimalContexto(a.animalId)}>{a.visitasAbertas.length ? "Outra visita" : "Ver dados"}</Button>{a.motivos.filter(m=>!motivosComuns.includes(m)).map(m=><p key={m}>{m}</p>)}{!a.visitasAbertas.length && !a.motivos.some(m=>!motivosComuns.includes(m)) && "—"}</div> },
           ]} /></div>
-          {animalEmDetalhe && <PainelCadastro aberto titulo={animalEmDetalhe.brinco ?? animalEmDetalhe.nome ?? "Dados do animal"}
-            onFechar={() => setAnimalContexto(null)} rodape={<Button secondary onClick={() => setAnimalContexto(null)}>Fechar</Button>}>
+          {animalEmDetalhe && <PainelCadastro icon={IdCard} aberto titulo={animalEmDetalhe.brinco ?? animalEmDetalhe.nome ?? "Dados do animal"}
+            onFechar={() => setAnimalContexto(null)}>
             <ContextoInlineVisita contexto={animalEmDetalhe} dataReferencia={data} />
             {animalEmDetalhe.visitasAbertas.length > 0 && <section className="mt-4"><h3 className="font-semibold">Outras visitas abertas</h3>
               <ul>{animalEmDetalhe.visitasAbertas.map(v => <li key={v.id}>{v.nome}</li>)}</ul>
@@ -510,7 +509,7 @@ export function PlannerVisita({ visita, podeLancar, propriedadeNome, etapa = "pl
           {livre && podeLancar && !jaPreparado && <InclusaoManualLivre visita={visita} revisao={revisao} bloqueado={ocupado} onRetirar={id=>{const g=revisao.previa.grupo.grupo;if(g.origem === "LIVRE") void atualizarLivre({...g,incluidosManualmente:g.incluidosManualmente.filter(a=>a!==id)});}} onIncluir={id=>{const g=revisao.previa.grupo.grupo; if(g.origem === "LIVRE") void atualizarLivre({...g,incluidosManualmente:[...new Set([...g.incluidosManualmente,id])]});}}/>}
 
         </section>
-        <div className="visita-rodape"><div><strong>{revisao.previa.total - revisao.excluidos.length} de {revisao.previa.total} animais incluídos neste grupo</strong><small>{resumoRevisao(comRevisaoAtual()).animais} animais únicos · {resumoRevisao(comRevisaoAtual()).procedimentos} procedimentos na seleção da visita.</small></div><div className="visita-acoes"><button className="visita-botao" disabled={ocupado} onClick={livre ? ()=>ir(etapaInicial) : guardarRevisao}>{livre ? "Voltar aos filtros" : "Salvar grupo revisado"}</button><button className="visita-botao primario" disabled={!!jaPreparado || !podeLancar || ocupado || carregando || revisao.previa.total === revisao.excluidos.length || revisados.some(r => invalidos.includes(chaveGrupo(r.previa.grupo.grupo)) && chaveGrupo(r.previa.grupo.grupo) !== chaveGrupo(revisao.previa.grupo.grupo))} onClick={() => livre ? (salvarEstado(visita,modo,[],revisao,[],[],criteriosLivres,atividadeLivre), ir("atividade",{grupo:chaveGrupo(revisao.previa.grupo.grupo)})) : void prepararRevisao()}>{livre ? "Definir atividade e visita" : "Preparar visita e ir ao atendimento"}</button></div></div>
+        <div className="visita-rodape"><div><strong>{revisao.previa.total - revisao.excluidos.length} de {revisao.previa.total} animais incluídos neste grupo</strong><small>{resumoRevisao(comRevisaoAtual()).animais} animais na visita</small></div><div className="visita-acoes"><button className="visita-botao" disabled={ocupado} onClick={livre ? ()=>ir(etapaInicial) : guardarRevisao}>{livre ? "Voltar aos filtros" : "Salvar grupo revisado"}</button><button className="visita-botao primario" disabled={!!jaPreparado || !podeLancar || ocupado || carregando || revisao.previa.total === revisao.excluidos.length || revisados.some(r => invalidos.includes(chaveGrupo(r.previa.grupo.grupo)) && chaveGrupo(r.previa.grupo.grupo) !== chaveGrupo(revisao.previa.grupo.grupo))} onClick={() => livre ? (salvarEstado(visita,modo,[],revisao,[],[],criteriosLivres,atividadeLivre), ir("atividade",{grupo:chaveGrupo(revisao.previa.grupo.grupo)})) : void prepararRevisao()}>{livre ? "Definir atividade e visita" : "Preparar visita e ir ao atendimento"}</button></div></div>
       </>}
     </> : <Panel><CabecalhoTabela titulo="Atendimento da visita" descricao="Escolha uma atividade para continuar o registro."/><div className="divide-y divide-border">{visita.atividades.map(a => <button key={a.id} type="button" className="w-full p-4 text-left hover:bg-surface-2" onClick={() => ir("atendimento", {atividade:a.id})}>{a.nome}<span className="ml-2 text-sm text-ink-3">{a.totais?.totalParticipantes ?? a.participantes.length} animais</span></button>)}{!visita.atividades.length && <Empty>Nenhuma atividade preparada.</Empty>}</div></Panel>}
   </section>;

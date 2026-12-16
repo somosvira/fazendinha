@@ -2,7 +2,7 @@ import { SeletorProdutoLocal } from "../../../estoque/SeletorProdutoLocal";
 import { BuscaLista } from "@/components/BuscaLista";
 import { CampoResponsavel, comoResponsavel, nomeResponsavel, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
 import { DatePicker } from "../../../components/DatePicker";
-import { Plus } from "lucide-react";
+import { Plus, Milk } from "lucide-react";
 import { ListaConsultaLeite } from "./ListaConsultaLeite";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
 import { BarraConsulta } from "../../../financeiro/BarraConsulta";
@@ -191,7 +191,7 @@ export function DestinosLeite({ podeLancar: podeLancarPerfil, aoMudou }: { podeL
             { chave: "litros", titulo: "Volume", alinhamento: "direita", celula: d => formatarLitros(d.quantidadeLitros) },
             { chave: "animais", titulo: "Animais", alinhamento: "direita", celula: d => d.parcelas.length },
             { chave: "situacao", titulo: "Situação", celula: d => d.status === "ESTORNADO" ? "Estornado" : "Confirmado" },
-            { chave: "acoes", titulo: "Ações", acoes: true, celula: d => <div className="leite-consulta-acoes">                      <SecaoDetalhesLeite  titulo={<>Ver detalhes</>}>
+            { chave: "acoes", titulo: "Ações", acoes: true, celula: d => <div className="leite-consulta-acoes">                      <SecaoDetalhesLeite icon={Milk}  titulo={<>Ver detalhes</>}>
 
                       {d.parcelas.map((p) => (
                         <div key={p.id}>
@@ -212,8 +212,7 @@ export function DestinosLeite({ podeLancar: podeLancarPerfil, aoMudou }: { podeL
                         <p>
                           Saldo da origem no ato:{" "}
                           {formatarLitros(d.saldoOrigemAntes)} →{" "}
-                          {formatarLitros(d.saldoOrigemDepois)}. Estes valores
-                          são históricos.
+                          {formatarLitros(d.saldoOrigemDepois)}
                         </p>
                         {d.responsavel && <p>Responsável: {d.responsavel}</p>}
                         {d.observacao && <p>{d.observacao}</p>}
@@ -249,10 +248,6 @@ export function DestinosLeite({ podeLancar: podeLancarPerfil, aoMudou }: { podeL
             <legend>
               Estornar destino de {formatarLitros(estorno.quantidadeLitros)}
             </legend>
-            <p>
-              O estorno recompõe o estoque e conserva o registro original e seus
-              vínculos. Confira o motivo antes de confirmar.
-            </p>
             <label>
               Motivo do estorno
               <textarea
@@ -523,9 +518,8 @@ function FormularioDestino({
     }
   }
   return (
-    <PainelCadastro aberto titulo="Registrar fornecimento" largura="sm:max-w-4xl"
+    <PainelCadastro icon={Milk} aberto titulo="Registrar fornecimento" largura="ampla"
       onFechar={aoFechar} bloqueado={salvando} rascunhoPersistido rodape={<>
-        <Button type="button" variant="outline" disabled={salvando} onClick={aoFechar}>Fechar</Button>
         <Button type="submit" form={formId} disabled={
             salvando ||
             !(sitio ?? rascunho.propriedadeId) ||
@@ -657,19 +651,9 @@ function FormularioDestino({
         )}
         {rascunho.natureza !== "LEITE_COMUM" ? (
           <p role="note">
-            Ao confirmar{" "}
-            {nomeNaturezaDestino(rascunho.natureza).toLocaleLowerCase("pt-BR")},
-            apenas o grupo de origem selecionado fica restrito para venda,
-            inclusive seu saldo remanescente. Os demais animais e grupos da
-            ordenha conservam suas naturezas. Estornar este destino conserva a
-            classificação do grupo.
+            Este leite fica restrito para venda.
           </p>
-        ) : (
-          <p>
-            Leite comum não autoriza a venda da sobra. Uma origem declarada como
-            colostro não pode ser utilizada como leite comum.
-          </p>
-        )}
+        ) : null}
         <label>
           Declaração da origem e da prática registrada
           <textarea
@@ -725,8 +709,7 @@ function FormularioDestino({
         
         {!rascunho.parcelas.length ? (
           <p>
-            Adicione animais e informe a quantidade servida a cada um. Não há
-            divisão automática.
+            Nenhum animal adicionado
           </p>
         ) : (
           <TabelaFinanceira icone={ICONES_TABELA.parceiro} compacta rotulo="Parcelas por destinatário" itens={rascunho.parcelas} chaveDe={p => p.animalId} colunas={[

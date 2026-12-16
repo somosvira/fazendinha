@@ -8,7 +8,7 @@ import { useBuscaUrl } from "../lib/useBuscaUrl";
  * As CONSTANTES de UI (ABAS/FLAGS/PAPEIS) continuam vindo de data/acessos. */
 
 import { useEffect, useState } from "react";
-import { Check, Circle, CircleCheck, Mail, Search, ShieldCheck, UserCheck, UserPlus, UserX, Users, TriangleAlert } from "lucide-react";
+import { Check, Circle, CircleCheck, Mail, Search, ShieldCheck, UserCheck, UserPlus, UserX, Users, TriangleAlert, MailCheck } from "lucide-react";
 import "./acessos.css";
 import { ABAS, AREAS, FLAGS, PAPEIS } from "../data/acessos";
 import {
@@ -21,7 +21,7 @@ import {
 import type { UsuarioSessao } from "../lib/auth";
 import { useToast } from "./Toast";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { Button, Modal, PaginaFinanceira } from "../financeiro/financeiro-ui";
+import { Button, PaginaFinanceira } from "../financeiro/financeiro-ui";
 import { IndicadorFinanceiro } from "../financeiro/DashboardResumo";
 import "../financeiro/dashboard-grid.css";
 import { EsqueletoTabela } from "./Esqueleto";
@@ -146,32 +146,25 @@ function InviteModal({
   // única vez e some ao fechar, então nada de formulário competindo por atenção.
   if (criado) {
     return (
-      <Modal titulo="Convite criado" eyebrow="" onClose={onClose}>
-          <div className="modal-body">
-            <p className="m-0 mb-5 text-[15px] leading-[1.6] text-ink-3">
-              Envie este link para <strong className="text-[color:var(--ink)]">{criado.nome}</strong>. Ele vale por 7 dias,
-              serve uma vez só e é a única forma de a pessoa criar a senha.
-            </p>
-            <div className="field">
-              <label className="field-label">Link de acesso</label>
-              <LinkAcesso link={criado.link} />
-            </div>
-            <div className="caption" style={{ fontStyle: "italic" }}>
-              Guarde agora: por segurança o link não pode ser consultado depois. Se perder, gere um novo pela ficha da pessoa.
-            </div>
-          </div>
-          <div className="modal-foot sticky bottom-0 bg-card">
-            <button className="btn-primary" onClick={onClose}>
-              Concluir
-            </button>
-          </div>
-      </Modal>
+      <DialogFinanceiro titulo="Convite criado" icon={MailCheck} largura="compacta" onClose={onClose} rodape={<Button onClick={onClose}>Concluir</Button>}>
+        <p>
+          Envie este link para <strong>{criado.nome}</strong>.
+        </p>
+        <div className="grid gap-1">
+          <label>Link de acesso</label>
+          <LinkAcesso link={criado.link} />
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Vale 7 dias, uso único. Copie agora.
+        </p>
+      </DialogFinanceiro>
     );
   }
 
   return (
-    <Modal titulo="Convidar pessoa" eyebrow="" onClose={onClose}>
-        <div className="modal-body">
+    <DialogFinanceiro titulo="Convidar pessoa" icon={UserPlus} onClose={onClose} rodape={<>
+      <Button disabled={!podeEnviar || enviando} onClick={submeter}>{enviando ? "Criando…" : "Criar convite"}</Button>
+    </>}>
           <div className="field">
             <label className="field-label" htmlFor="inv-nome">Nome</label>
             <input
@@ -222,20 +215,8 @@ function InviteModal({
                 ))}
             </div>
           </div>
-          <div className="caption" style={{ fontStyle: "italic" }}>
-            Você vai receber um link para enviar à pessoa. Você pode ajustar exatamente o que ela vê depois de convidar.
-          </div>
           {erro && <span className="field-error">{erro}</span>}
-        </div>
-        <div className="modal-foot sticky bottom-0 bg-card">
-          <button className="btn-ghost" onClick={onClose}>
-            Cancelar
-          </button>
-          <button className="btn-primary" disabled={!podeEnviar || enviando} onClick={submeter}>
-            {enviando ? "Criando…" : "Criar convite →"}
-          </button>
-        </div>
-    </Modal>
+    </DialogFinanceiro>
   );
 }
 
@@ -312,7 +293,7 @@ function PermissionEditor({
               <LinkAcesso link={linkConvite} />
               <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <span className="caption" style={{ fontStyle: "italic" }}>
-                  Válido por 7 dias e utilizável uma única vez.
+                  Vale 7 dias, uso único.
                 </span>
                 <button
                   className="cursor-pointer border-0 bg-transparent p-0 text-[12px] text-ink-3 underline underline-offset-2 hover:text-[color:var(--ink)]"
@@ -325,8 +306,7 @@ function PermissionEditor({
           ) : (
             <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
               <p className="m-0 max-w-[56ch] text-[14px] leading-[1.55] text-ink-3">
-                {user.nome.split(" ")[0]} ainda não criou a senha. O link aparece uma única vez, no momento em que é
-                gerado, e não fica guardado. Gere um novo para reenviar — o anterior deixa de valer.
+                Senha ainda não criada.
               </p>
               <button className="btn-secondary" onClick={() => onResendInvite(user)}>
                 Gerar link de acesso
@@ -341,9 +321,6 @@ function PermissionEditor({
           <span className="font-sans font-medium" style={{ fontSize: 17 }}>
             Acesso total e irrevogável.
           </span>
-          <p className="mt-2 max-w-[56ch] text-[15px] leading-[1.6] text-ink-3">
-            Como proprietário, {user.nome.split(" ")[0]} vê tudo e é o único que gerencia acessos. Esse papel não pode ser reduzido.
-          </p>
         </div>
       ) : (
         <>
@@ -610,7 +587,7 @@ export function Acessos() {
         </section>
 
         {editorAberto && sel ? (
-          <DialogFinanceiro titulo={`Permissões de ${sel.nome}`} eyebrow="" icon={ShieldCheck} className="max-w-4xl" onClose={() => { if (!salvando) setEditorAberto(false); }}><fieldset disabled={salvando} aria-busy={salvando} className="min-w-0 border-0 p-0 m-0">
+          <DialogFinanceiro titulo={`Permissões de ${sel.nome}`} icon={ShieldCheck} largura="ampla" onClose={() => { if (!salvando) setEditorAberto(false); }}><fieldset disabled={salvando} aria-busy={salvando} className="border-0 p-0 m-0">
           <legend className="sr-only">Permissões de {sel.nome}</legend>
           <span role="status" className={salvando ? "block mb-2 text-sm text-muted-foreground" : "sr-only"}>{salvando ? "Salvando permissões…" : ""}</span>
           <PermissionEditor

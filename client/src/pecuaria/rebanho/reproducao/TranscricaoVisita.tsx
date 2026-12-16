@@ -6,7 +6,7 @@ import { PreviaAvaliacaoContextual } from "./PreviaAvaliacaoContextual";
 import type { PreviaAvaliacaoContextual as PreviaContextual } from "./avaliacao-contextual-api";
 import { DatePicker } from "../../../components/DatePicker";
 import {ListaAnimaisVisita} from "./ListaAnimaisVisita";
-import { ListChecks, RefreshCw } from "lucide-react";
+import { ListChecks, RefreshCw, CalendarPlus, ClipboardCheck, Stethoscope, Syringe } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button as BotaoInterface } from "@/components/ui/button";
 import { FiltrosAtendimentoVisita } from "./FiltrosAtendimentoVisita";
@@ -27,7 +27,7 @@ import {
   Button,
   dataBR,
   ErrorBox,
-  Pill, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
+  TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import {
   classeInput, PainelCadastro,
 } from "../../../financeiro/PainelCadastro";
@@ -65,7 +65,6 @@ import { Iatf } from "./Iatf";
 import { AcoesReprodutivas } from "./AcoesReprodutivas";
 import { FormReproducao } from "./FormReproducao";
 import { ContextoInlineVisita, colunasContextoVisita } from "./ContextoTabelaVisita";
-import { Empty } from "@/financeiro/financeiro-ui";
 import { EsqueletoFormulario } from "../../../components/Esqueleto";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 type PreviaContextualVisita =
@@ -779,7 +778,7 @@ export function Transcricao({
           const r = rascunhos[p.id] ?? {};
           const bloqueado = !podeLancar || ocupado || confirmado(p);
           const ausente = ["ADIADO", "NAO_ATENDIDO"].includes(r.status ?? "");
-          return <Fragment key={p.id}>{true && !revisao.length && <PainelCadastro aberto={!preparar} titulo={"Detalhes · " + (p.snapshot.brinco ?? p.ordem)} rascunhoPersistido bloqueado={ocupado} onFechar={() => setDetalheId(null)} rodape={<Button secondary disabled={ocupado} onClick={() => setDetalheId(null)}>Fechar detalhes</Button>}>
+          return <Fragment key={p.id}>{true && !revisao.length && <PainelCadastro icon={Stethoscope} aberto={!preparar} titulo={"Detalhes · " + (p.snapshot.brinco ?? p.ordem)} rascunhoPersistido bloqueado={ocupado} onFechar={() => setDetalheId(null)}>
               <ContextoInlineVisita contexto={p.snapshot} dataReferencia={visita.data} />
               {detalhesAvaliacao(p, r, bloqueado, ausente)}
             </PainelCadastro>}</Fragment>;
@@ -836,7 +835,6 @@ export function Transcricao({
           {r.conduta === "DESCARTE" && <label>Motivo do descarte{input(p, "motivo", "Motivo do descarte")}</label>}
           {(r.conduta === "AGUARDAR" || r.resultado === "INCONCLUSIVO" || r.retornoEm) && <label>Retorno{input(p, "retornoEm", "Retorno", "date")}</label>}
           {r.conduta === "IATF" && <div className="sm:col-span-2 space-y-2">
-            <p className="text-sm">Indicação de IATF: o protocolo será programado depois da confirmação.</p>
             <AlertasSanitarios animalId={p.animalId} data={visita.data.slice(0, 10)} acao="IATF" propriedadeId={visita.propriedadeId} />
             <label className="flex gap-2 text-sm"><input type="checkbox" aria-label={`Ciência sanitária · ${p.snapshot.brinco ?? p.ordem}`}
               checked={r.cienciaSanitaria === true} onChange={e => atualizar(p, "cienciaSanitaria", e.target.checked)} />
@@ -962,7 +960,7 @@ export function Transcricao({
         disabled={!podeLancar || ocupado || confirmado(p)} value={desvio?.motivo ?? ""}
         onChange={e => atualizar(p, "dados", { ...rascunhosAtuais.current[p.id]?.dados, desvio: e.target.value ? { motivo: e.target.value } : undefined })}
         onBlur={() => void persistir(p)} />
-      <small>Informe o motivo ao alterar a data, o produto, a dose ou o exame planejado.</small>
+      
     </label>;
   }
   const parametrosDaTarefaCarregados = (!preparar?.tarefaIatfId && !preparar?.tarefaSanitariaId) || !!tarefaPreparada;
@@ -1027,12 +1025,11 @@ export function Transcricao({
         {recibo && <section className="grid gap-3 rounded-lg border border-border p-3" aria-label="Recibo da confirmação"><h3 className="font-semibold">{recibo.total} participantes confirmados em conjunto</h3><ul aria-label="Participantes confirmados">{recibo.itens.map(p=><li key={p.id}>{p.snapshot.brinco ?? p.animalId} · {p.status === "CONFIRMADO" ? "Atendido" : p.status === "ADIADO" ? "Adiado" : p.status === "NAO_ATENDIDO" ? "Não atendido" : p.status}<a className="ml-2 underline" href={`/pecuaria/rebanho/animais/${encodeURIComponent(p.animalId)}?sitio=${visita.propriedadeId}${p.snapshot.execucaoProtocolo?.fatoId ? `&fatoId=${encodeURIComponent(p.snapshot.execucaoProtocolo.fatoId)}` : ""}#${atividade.tipo.includes("SANITAR") ? "sanidade" : "reproducao"}`}>Abrir ficha do animal</a></li>)}</ul>{recibo.total>10&&<PaginacaoTerrano pagina={recibo.pagina} totalPaginas={Math.ceil(recibo.total / 10)} total={recibo.total} porPagina={10} rotulo="Paginação dos participantes confirmados" substantivo="participantes" onPagina={valor => void paginarRecibo(valor)} carregando={ocupado} />}</section>}
         {avisoConfirmacao && <p role="status" className="mb-3 text-sm">{avisoConfirmacao}</p>}
         {totalParticipantes > 100 && <p className="text-sm mb-3">
-          A lista completa está preservada. Cada confirmação registra até 100 animais em conjunto;
-          os demais permanecem selecionados para o próximo subconjunto.
+          Até 100 animais por vez
         </p>}
-        {revisao.length > 0 && <PainelCadastro aberto camada={avaliacaoIndividual && individual ? "sobreDetalhe" : "padrao"} titulo={revisao.length === 1 ? "Revisar atendimento" : revisao.length + " atendimentos para confirmar"} bloqueado={ocupado} rascunhoPersistido
+        {revisao.length > 0 && <PainelCadastro icon={ClipboardCheck} aberto camada={avaliacaoIndividual && individual ? "sobreDetalhe" : "padrao"} titulo={revisao.length === 1 ? "Revisar atendimento" : revisao.length + " atendimentos para confirmar"} bloqueado={ocupado} rascunhoPersistido
           onFechar={voltarDaConferencia} erroRodape={erro}
-          rodape={<><Button secondary disabled={ocupado} onClick={voltarDaConferencia}>Voltar ao preenchimento</Button>
+          rodape={<>
             <Button disabled={ocupado} onClick={() => void confirmar(revisao)}>{avaliacaoIndividual && selecionado ? "Confirmar atendimento" : `Confirmar ${revisao.length} atendimento(s)`}</Button></>}>
         {previaConferencia && ((previaConferencia.totalComAlteracoes ?? alteracoes.length) > 0 || (previaConferencia.total ?? 0) > 10 || previaConferencia.execucaoProtocolos || previaConferencia.participantes.some(p=>p.avaliacaoContextual)) && (
           <div className="rounded-lg border border-border p-4 mb-4">
@@ -1100,14 +1097,13 @@ export function Transcricao({
         </>} />
       {livre && (avaliacaoIndividual || !individual) && <div id={`lista-livre-${atividade.id}`}><ListaAnimaisVisita animais={itensListaLivre.map(p=>({id:p.id,animalId:p.animalId,brinco:String(p.snapshot.brinco??p.ordem),nome:p.snapshot.nome,status:confirmado(p)?"CONFIRMADO":p.status,temRascunho:Object.keys(rascunhos[p.id]??{}).length>0}))} busca={q} onBusca={setQ} onAbrir={abrirIndividual} abreModal={avaliacaoIndividual} selecionadoId={individual} paginacao={paginada ? {pagina:paginaParticipantes?.pagina ?? pagina,total:paginaParticipantes?.total ?? 0,onPagina:setPagina} : undefined}/></div>}
       {livre && individual && !avaliacaoIndividual && <div className="p-4 flex flex-wrap justify-between gap-3"><h3 className="font-semibold">Atendimento individual · {selecionado?.snapshot.brinco??"Animal"}</h3><Button secondary disabled={ocupado} onClick={()=>void voltarListaIndividual()}>Voltar à lista de animais</Button></div>}
-      {avaliacaoIndividual && individual && <PainelCadastro
+      {avaliacaoIndividual && individual && <PainelCadastro icon={Stethoscope}
         aberto titulo={selecionado ? "Atendimento · " + (selecionado.snapshot.brinco ?? selecionado.ordem) : "Atendimento individual"}
-        largura="sm:max-w-4xl"
+        largura="ampla"
         subtitulo={selecionado?.snapshot.nome} rascunhoPersistido bloqueado={ocupado}
         onFechar={() => void voltarListaIndividual()}
         erroRodape={revisao.length ? null : erro ?? (validarAtendimento && selecionado && !confirmado(selecionado) ? pendenciaAvaliacao(selecionado, rascunhos[selecionado.id]) : null)}
         rodape={<>
-          <Button secondary disabled={ocupado} onClick={() => void voltarListaIndividual()}>Voltar à lista de animais</Button>
           {selecionado && podeLancar && !confirmado(selecionado) && <Button
             disabled={ocupado || !idsComResultado.includes(selecionado.id)}
             onClick={() => {
@@ -1150,7 +1146,7 @@ export function Transcricao({
         {itensPagina.filter(p => p.id === detalheId).map(p => {
           const r = rascunhos[p.id] ?? {};
             const bloqueado = !podeLancar || ocupado || confirmado(p);
-          return <Fragment key={p.id}>{true && !revisao.length && <PainelCadastro aberto={!preparar} titulo={"Detalhes · " + (p.snapshot.brinco ?? p.ordem)} rascunhoPersistido bloqueado={ocupado} onFechar={() => setDetalheId(null)} rodape={<Button secondary disabled={ocupado} onClick={() => setDetalheId(null)}>Fechar detalhes</Button>}>
+          return <Fragment key={p.id}>{true && !revisao.length && <PainelCadastro icon={Stethoscope} aberto={!preparar} titulo={"Detalhes · " + (p.snapshot.brinco ?? p.ordem)} rascunhoPersistido bloqueado={ocupado} onFechar={() => setDetalheId(null)}>
                 <ContextoInlineVisita contexto={p.snapshot} dataReferencia={visita.data} />
                 <div className="grid gap-4 lg:grid-cols-2">
                   {atividade.tipo === "TAREFA_IATF" && ehAvaliacaoTarefa(p) && <>
@@ -1218,16 +1214,14 @@ export function Transcricao({
       </div>}
       {paginacaoAtendimento()}
       </div>
-      {programarIatf && painel && <PainelCadastro aberto titulo="Programar animais indicados para IATF" onFechar={() => setProgramarIatf(false)}
-        rodape={<Button secondary onClick={() => setProgramarIatf(false)}>Fechar programação dos indicados</Button>}>
+      {programarIatf && painel && <PainelCadastro icon={CalendarPlus} aberto titulo="Programar animais indicados para IATF" onFechar={() => setProgramarIatf(false)}>
         <Iatf animais={indicadosIatf.map(p => ({
           animalId: p.animalId, brinco: p.snapshot.brinco ?? p.animalId, nome: p.snapshot.nome ?? null,
         }))}
           animaisIndicadosInicialmente={indicadosIatf.map(p => p.animalId)} propriedadeId={visita.propriedadeId}
           painel={painel} podeLancar={podeLancar} onMudou={onMudou} />
       </PainelCadastro>}
-      {carregandoTarefa && <PainelCadastro aberto camada="sobreDetalhe" titulo="Preparar procedimento" onFechar={() => setPreparar(null)}
-        rodape={<Button secondary onClick={() => setPreparar(null)}>Cancelar carregamento</Button>}>
+      {carregandoTarefa && <PainelCadastro icon={Syringe} aberto camada="sobreDetalhe" titulo="Preparar procedimento" onFechar={() => setPreparar(null)}>
         <EsqueletoFormulario label="Carregando os parâmetros desta tarefa" />
       </PainelCadastro>}
       {preparar && !carregandoTarefa && parametrosDaTarefaCarregados &&
@@ -1278,8 +1272,8 @@ export function Transcricao({
         atividade.tipo === "TAREFA_IATF" &&
         tarefaPreparada &&
         ["MANEJO", "RETIRADA"].includes(tarefaPreparada.tipo) && (
-          <PainelCadastro aberto camada="sobreDetalhe" titulo={tarefaPreparada.nome ?? "Registrar manejo"} onFechar={() => setPreparar(null)}
-            rodape={<><Button secondary onClick={() => setPreparar(null)}>Cancelar</Button>
+          <PainelCadastro icon={Syringe} aberto camada="sobreDetalhe" titulo={tarefaPreparada.nome ?? "Registrar manejo"} onFechar={() => setPreparar(null)}
+            rodape={<>
               <Button onClick={() => void guardarProcedimento({ observacao: rascunhos[preparar.id]?.anotacaoOriginal ?? "" }).then(() => setPreparar(null))}>Preparar manejo</Button></>}>
             <label className="grid gap-2">Anotação original{input(preparar, "anotacaoOriginal", "Anotação original do manejo")}</label>
           </PainelCadastro>
@@ -1299,7 +1293,7 @@ export function Transcricao({
             onRegistrar={guardarProcedimento}
           />
         )}
-      {!avaliacaoIndividual && <div className="visita-rodape"><div><strong>{confirmados} procedimentos confirmados</strong><small>{idsComResultado.length} resultado(s) em rascunho neste grupo · {selecionadosPendentes.length ? `${selecionadosPendentes.length} selecionados para conferência` : "nenhum procedimento é executado ao preencher"}</small></div><div className="visita-acoes"><button className="visita-botao primario" aria-label={selecionadosPendentes.length ? `Revisar selecionados (${selecionadosPendentes.length})` : `Conferir resultados (${idsConferencia.length})`} disabled={!podeLancar || ocupado || !idsConferencia.length} onClick={()=>setRevisao(idsConferencia)}>Conferir {idsConferencia.length || ""} resultados</button></div></div>}
+      {!avaliacaoIndividual && <div className="visita-rodape"><div><strong>{confirmados} procedimentos confirmados</strong><small>{idsComResultado.length} em rascunho{selecionadosPendentes.length ? ` · ${selecionadosPendentes.length} selecionados` : ""}</small></div><div className="visita-acoes"><button className="visita-botao primario" aria-label={selecionadosPendentes.length ? `Revisar selecionados (${selecionadosPendentes.length})` : `Conferir resultados (${idsConferencia.length})`} disabled={!podeLancar || ocupado || !idsConferencia.length} onClick={()=>setRevisao(idsConferencia)}>Conferir {idsConferencia.length || ""} resultados</button></div></div>}
     </section>
   );
 }

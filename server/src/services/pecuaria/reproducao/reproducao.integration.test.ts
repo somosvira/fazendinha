@@ -1,9 +1,12 @@
+import { exigirBancoIntegracaoPecuaria } from "../../../lib/banco-pecuaria-integration.fixture.js";
+import { previaReversao, reverterGestacao, schemaReversao } from "./reversao-gestacao.js";
 import { limparAlertasReprodutivosFixtureTx } from "../../../test/alertas-reprodutivos.fixture.js";
 import { criarAptidaoFixture, limparAptidaoFixture } from "../../../test/aptidao-reprodutiva.fixture.js";
 import { criarEntradaValorizadaFixture, limparMovimentosValorizadosFixture } from "../../../test/estoque-valorizado.fixture.js";
 import { corrigirExame } from "../sanidade/exames.js";
 import crypto from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import * as regras from "../rebanho/regras.js";
 import { prisma } from "../../../db.js";
 import { estornarOperacao } from "../../financeiro/operacoes.js";
 import { cadastrar, editar, movimentar, darBaixa, mudarDestino, desfazerDestino, buscarFicha, listar } from "../rebanho/animais.js";
@@ -13,6 +16,7 @@ import {
   movimentarSchema,
 } from "../rebanho/schemas.js";
 import {
+  criarSituacaoInicial,
   criarTentativa,
   criarAvaliacao,
   criarParto,
@@ -238,6 +242,7 @@ afterAll(async () => {
 });
 suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => {
   beforeAll(async () => {
+    exigirBancoIntegracaoPecuaria();
     propriedadeId = (
       await prisma.propriedade.create({
         data: { nome: `V4 reprodução ${run}` },
@@ -247,6 +252,162 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
       await prisma.propriedade.create({ data: { nome: `V4 outro ${run}` } })
     ).id;
   });
+  const diagnosticoEntrada = (animalId: string, data = "2026-03-10") => ({
+    ...base(animalId, data), resultado: "POSITIVO" as const, situacaoInicial: true as const,
+    motivoVinculoDesconhecido: "Matriz comprada sem informação da tentativa",
+  });
+  const confirmarReversao = (gestacaoId: string, entrada: Parameters<typeof previaReversao>[1], fingerprint: string) => {
+    const pedido = schemaReversao.parse({
+      ...entrada, fingerprint, chave: crypto.randomUUID(),
+      motivo: "Erro de lançamento", justificativa: "Conferido na ficha da veterinária",
+    });
+    return () => reverterGestacao(gestacaoId, pedido, null);
+  };
+
+  describe.each(["RESTAURAR", "VAZIA"] as const)("reversão para %s", destino => {
+    it.each(["IA", "TE", "COBERTURA", "SEM_TENTATIVA"] as const)("preserva genética e estoque em %s e aceita reenvio", async tipo => {
+      const animalId = await animal();
+      const m = tipo === "IA" ? await material() : tipo === "TE" ? await material("EMBRIAO", await animal()) : null;
+      const tentativa = tipo === "SEM_TENTATIVA" ? null : await criarTentativa(
+        tipo === "COBERTURA"
+          ? { ...base(animalId), tipo, origem: "DOCUMENTADA", touroId: await animal("M"), justificativaSemOrigem: "Cobertura observada no pasto" }
+          : { ...base(animalId), tipo, origem: "ESTOQUE", materialId: m!.id, quantidade: 1 }, null);
+      const dg = await criarAvaliacao(tentativa
+        ? { ...base(animalId, "2026-10-01"), resultado: "POSITIVO", tentativaId: tentativa.id }
+        : diagnosticoEntrada(animalId, "2026-10-01"), null);
+      const gestacaoId = dg.gestacaoId!;
+      const estoque = () => prisma.movimentoEstoque.findMany({ where: { propriedadeId }, orderBy: { id: "asc" } });
+      const movimentos = await estoque();
+      if (m) expect(movimentos).toContainEqual(expect.objectContaining({ produtoId: m.produtoId, tipo: "SAIDA", id: tentativa!.movimentoEstoqueId }));
+      const entrada = { propriedadeId, destino, ...(destino === "VAZIA" ? { dataAvaliacao: "2026-10-02" } : {}) };
+      const previa = await previaReversao(gestacaoId, entrada, null);
+      const anterior = tentativa ? "AGUARDANDO_DIAGNOSTICO" : "DESCONHECIDA";
+      const esperada = destino === "VAZIA" ? destino : anterior;
+      expect(previa).toMatchObject({ impedimentos: [], situacaoAnterior: anterior, situacaoDepois: esperada, avaliacaoId: dg.id });
+      const confirmar = confirmarReversao(gestacaoId, entrada, previa.fingerprint);
+      expect(await confirmar()).toEqual(previa);
+      expect(await confirmar()).toEqual(previa);
+      expect(await prisma.auditoriaPecuaria.count({ where: { animalId, acao: "REVERSAO_GESTACAO" } })).toBe(1);
+      expect(await prisma.gestacaoAnimal.findUniqueOrThrow({ where: { id: gestacaoId } })).toMatchObject({ status: "ANULADO" });
+      expect(await prisma.avaliacaoReprodutiva.findUniqueOrThrow({ where: { id: dg.id } })).toMatchObject({
+        status: "ANULADO", resultado: "POSITIVO", tentativaId: tentativa?.id ?? null,
+      });
+      const validas = await prisma.avaliacaoReprodutiva.findMany({ where: { animalId, status: "VALIDO" } });
+      expect(validas).toMatchObject(destino === "VAZIA"
+        ? [{ resultado: "NEGATIVO", tentativaId: tentativa?.id ?? null, data: new Date("2026-10-02") }] : []);
+      expect((await obterEstadoReprodutivoTx(prisma, animalId, new Date("2026-10-02"))).situacao).toBe(esperada);
+      if (tentativa) {
+        expect(await prisma.tentativaReprodutiva.findUniqueOrThrow({ where: { id: tentativa.id } })).toMatchObject({
+          status: "VALIDO", geneticaSnapshot: tentativa.geneticaSnapshot, movimentoEstoqueId: tentativa.movimentoEstoqueId,
+        });
+        if (destino === "RESTAURAR") {
+          const novo = await criarAvaliacao({ ...base(animalId, "2026-10-03"), resultado: "POSITIVO", tentativaId: tentativa.id }, null);
+          expect(novo.gestacaoId).not.toBe(gestacaoId);
+          expect(await prisma.gestacaoAnimal.findUniqueOrThrow({ where: { id: novo.gestacaoId! } })).toMatchObject({ status: "VALIDO", tentativaId: tentativa.id });
+        }
+      }
+      expect(await estoque()).toEqual(movimentos);
+    }, 30000);
+  });
+
+  it("reversão para vazia recusa diagnóstico negativo anterior ao positivo", async () => {
+    const animalId = await animal();
+    const dg = await criarAvaliacao(diagnosticoEntrada(animalId), null);
+    const entrada = { propriedadeId, destino: "VAZIA" as const, dataAvaliacao: "2026-03-09" };
+    const previa = await previaReversao(dg.gestacaoId!, entrada, null);
+    expect(previa.impedimentos.join(" ")).toMatch(/anteceder/);
+    await expect(confirmarReversao(dg.gestacaoId!, entrada, previa.fingerprint)()).rejects.toThrow(/anteceder/);
+    expect((await obterEstadoReprodutivoTx(prisma, animalId, new Date("2026-03-10"))).situacao).toBe("GESTANTE");
+  }, 30000);
+
+  it.each(["RECONFIRMACAO", "SEXAGEM", "PERDA", "PARTO"] as const)("reversão bloqueada após %s rejeita também prévia desatualizada", async fato => {
+    const animalId = await animal();
+    const dg = await criarAvaliacao({ ...diagnosticoEntrada(animalId), previsaoParto: "2026-10-02" }, null);
+    const gestacaoId = dg.gestacaoId!;
+    const entrada = { propriedadeId, destino: "RESTAURAR" as const };
+    const antes = await previaReversao(gestacaoId, entrada, null);
+    expect(antes.impedimentos).toEqual([]);
+    const dados = { ...base(animalId, "2026-10-01"), gestacaoId };
+    if (fato === "PERDA") await registrarPerda({ ...dados, motivo: "Perda confirmada pelo exame" }, null);
+    else if (fato === "PARTO") await criarParto({ ...dados, tipo: "NATIMORTO", previsaoPartoConferida: "2026-10-02",
+      semTentativa: true, iniciarLactacao: false, crias: [] }, null);
+    else await criarAvaliacao({ ...dados, resultado: fato, ...(fato === "SEXAGEM" ? { sexoFetal: "F" as const } : {}) }, null);
+    await expect(confirmarReversao(gestacaoId, entrada, antes.fingerprint)()).rejects.toThrow(/nova prévia/);
+    const atual = await previaReversao(gestacaoId, entrada, null);
+    const bloqueio = fato === "PARTO" ? /parto/ : fato === "PERDA" ? /encerramento/ : /outra avaliação/;
+    expect(atual.impedimentos.join(" ")).toMatch(bloqueio);
+    await expect(confirmarReversao(gestacaoId, entrada, atual.fingerprint)()).rejects.toThrow(bloqueio);
+    expect(await prisma.avaliacaoReprodutiva.findUniqueOrThrow({ where: { id: dg.id } })).toMatchObject({ status: "VALIDO" });
+  }, 30000);
+
+  it("situação inicial admite vazia e diagnóstico positivo de entrada somente se desconhecida, inclusive ao retroagir", async () => {
+    const vazia = await animal(), gestante = await animal();
+    await criarSituacaoInicial({ ...base(vazia, "2026-03-10"), situacao: "VAZIA" }, null);
+    await criarAvaliacao(diagnosticoEntrada(gestante), null);
+    for (const animalId of [vazia, gestante]) {
+      for (const data of ["2026-03-11", "2026-02-01"]) {
+        await expect(criarSituacaoInicial({ ...base(animalId, data), situacao: "VAZIA" }, null)).rejects.toThrow(/desconhecida/);
+        await expect(criarAvaliacao(diagnosticoEntrada(animalId, data), null)).rejects.toThrow(/desconhecida/);
+      }
+      expect((await obterEstadoReprodutivoTx(prisma, animalId, new Date("2026-03-11"))).situacao).toBe(animalId === vazia ? "VAZIA" : "GESTANTE");
+    }
+  }, 30000);
+
+  it("usa a declaração mais recente ao resolver a situação desconhecida no mesmo dia", async () => {
+    const animalId = await animal();
+    for (const situacao of ["DESCONHECIDA", "VAZIA"] as const)
+      await criarSituacaoInicial({ ...base(animalId, "2026-03-10"), situacao }, null);
+    expect((await painelReproducao(propriedadeId, animalId)).animais[0].situacao).toBe("VAZIA");
+    await expect(criarAvaliacao(diagnosticoEntrada(animalId), null)).rejects.toThrow(/desconhecida/);
+  }, 30000);
+
+  it("restaura o diagnóstico negativo anterior sem duplicá-lo", async () => {
+    const animalId = await animal();
+    const anterior = await criarAvaliacao({ ...base(animalId, "2026-03-01"), resultado: "NEGATIVO" }, null);
+    const dg = await criarAvaliacao({ ...base(animalId, "2026-03-10"), resultado: "POSITIVO",
+      motivoVinculoDesconhecido: "Diagnóstico sem tentativa comprovada" }, null);
+    const entrada = { propriedadeId, destino: "RESTAURAR" as const };
+    const previa = await previaReversao(dg.gestacaoId!, entrada, null);
+    expect(previa.situacaoDepois).toBe("VAZIA");
+    await confirmarReversao(dg.gestacaoId!, entrada, previa.fingerprint)();
+    expect(await prisma.avaliacaoReprodutiva.findMany({ where: { animalId, status: "VALIDO" } })).toMatchObject([{ id: anterior.id }]);
+  }, 30000);
+
+  it("duas correções simultâneas geram um único negativo e uma reversão na ficha", async () => {
+    const animalId = await animal();
+    const dg = await criarAvaliacao(diagnosticoEntrada(animalId), null);
+    const entrada = { propriedadeId, destino: "VAZIA" as const, dataAvaliacao: "2026-03-11" };
+    const previa = await previaReversao(dg.gestacaoId!, entrada, null);
+    const confirmar = () => confirmarReversao(dg.gestacaoId!, entrada, previa.fingerprint)();
+    const resultados = await Promise.allSettled([confirmar(), confirmar()]);
+    expect(resultados.filter(r => r.status === "fulfilled")).toHaveLength(1);
+    const validas = await prisma.avaliacaoReprodutiva.findMany({ where: { animalId, status: "VALIDO" } });
+    expect(validas).toMatchObject([{ resultado: "NEGATIVO" }]);
+    const painel = await painelReproducao(propriedadeId, animalId);
+    expect(painel.reversoes).toMatchObject([{ gestacaoId: dg.gestacaoId, avaliacaoId: dg.id, novaAvaliacaoId: validas[0].id, situacaoDepois: "VAZIA" }]);
+    expect(painel.reversoes[0]).not.toHaveProperty("fingerprint");
+  }, 30000);
+
+  it("desfaz a correção inteira se falhar a auditoria final", async () => {
+    const animalId = await animal();
+    const dg = await criarAvaliacao(diagnosticoEntrada(animalId), null);
+    const entrada = { propriedadeId, destino: "VAZIA" as const, dataAvaliacao: "2026-03-11" };
+    const previa = await previaReversao(dg.gestacaoId!, entrada, null);
+    const auditar = regras.auditar;
+    const falha = vi.spyOn(regras, "auditar").mockImplementation(async (tx, dados) => {
+      if (dados.acao === "REVERSAO_GESTACAO") throw new Error("Falha simulada na auditoria");
+      return auditar(tx, dados);
+    });
+    try {
+      await expect(confirmarReversao(dg.gestacaoId!, entrada, previa.fingerprint)()).rejects.toThrow(/Falha simulada/);
+    } finally {
+      falha.mockRestore();
+    }
+    expect(await prisma.avaliacaoReprodutiva.findMany({ where: { animalId } })).toMatchObject([{ id: dg.id, status: "VALIDO" }]);
+    expect(await prisma.gestacaoAnimal.findUniqueOrThrow({ where: { id: dg.gestacaoId! } })).toMatchObject({ status: "VALIDO" });
+    expect(await prisma.auditoriaPecuaria.count({ where: { animalId, acao: "ANULACAO" } })).toBe(0);
+  }, 30000);
+
   it("reenvia o mesmo parto e impede duas confirmações concorrentes para a gestação", async () => {
     const matriz = await animal();
     const dg = await criarAvaliacao({ ...base(matriz, "2026-03-10"), resultado: "POSITIVO", previsaoParto: "2026-10-02",

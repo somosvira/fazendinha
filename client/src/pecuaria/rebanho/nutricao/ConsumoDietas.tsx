@@ -16,7 +16,7 @@ export function ConsumoDietas({ cobertura, verValores, sitios }: { cobertura: Ma
   return <Panel>
     <div className="dietas-lista-cabecalho consumo-cabecalho">
       <h2>Consumo das dietas</h2>
-      {verValores && custoMes > 0 && <p className="consumo-custo-previsto"><span>Custo previsto no mês</span><strong>{custoTexto(custoMes.toFixed(2))}</strong></p>}
+      {verValores && custoMes > 0 && itens.length > 1 && <p className="consumo-custo-previsto"><span>Custo previsto no mês</span><strong>{custoTexto(custoMes.toFixed(2))}</strong></p>}
     </div>
     {<TabelaFinanceira icone={ICONES_TABELA.consumo} rotulo="Consumo diário das dietas vigentes" itens={itens} chaveDe={i => i.chaveEstoque} colunas={[
       { chave: "produto", titulo: "Ingrediente", principal: true, celula: (i: Item) => <>

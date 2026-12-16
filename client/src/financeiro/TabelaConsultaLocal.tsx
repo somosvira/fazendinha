@@ -13,6 +13,7 @@ import { useFiltrosTabelaLocal, type DefinicaoFiltroLocal } from "./useFiltrosTa
 type Props<T> = Parameters<typeof TabelaFinanceira<T>>[0] & {
   parametroBusca?: string;
   cartoesNoCabecalho?: boolean;
+  paginacaoSimples?: boolean;
   camposOrdenaveis?: DefinicaoOrdenacao<T>[];
   acao?: ReactNode;
   camposExternos?: CampoConsulta[];
@@ -23,7 +24,7 @@ type Props<T> = Parameters<typeof TabelaFinanceira<T>>[0] & {
   porPagina?: number;
 };
 /** Lista de registros já carregada integralmente. Nunca recebe uma página da API. */
-export function TabelaConsultaLocal<T>({ definicoes, camposOrdenaveis = [], buscarPor, porPagina: tamanhoInicial = 15, itens, acao, camposExternos = [], criteriosExternos = [], edicaoExterna, parametroBusca, cartoesNoCabecalho, ...tabela }: Props<T>) {
+export function TabelaConsultaLocal<T>({ definicoes, camposOrdenaveis = [], buscarPor, porPagina: tamanhoInicial = 15, itens, acao, camposExternos = [], criteriosExternos = [], edicaoExterna, parametroBusca, cartoesNoCabecalho, paginacaoSimples, ...tabela }: Props<T>) {
   const id = useId();
   const Consulta = cartoesNoCabecalho ? ConsultaOperacional<T> : TabelaFinanceira<T>;
   const camposOrdenacao: DefinicaoOrdenacao<T>[] = [...camposOrdenaveis, ...definicoes.filter(d => d.tipo !== "opcoes" && !camposOrdenaveis.some(c => c.chave === d.chave)).map<DefinicaoOrdenacao<T>>(d => ({ chave: d.chave, rotulo: d.rotulo, tipo: d.tipo === "valor" ? "numero" : d.tipo === "data" ? "data" : "texto", obter: item => { const v = d.obter(item); return Array.isArray(v) ? null : v; } }))];
@@ -45,6 +46,6 @@ export function TabelaConsultaLocal<T>({ definicoes, camposOrdenaveis = [], busc
     </BarraConsulta>
     <Consulta {...tabela} ordenacao={ordem.controle} itens={filtrados.slice((atual - 1) * porPagina, atual * porPagina)} filtrosColunas={filtrosDasColunas(campos,edicao,consulta.erro)} />
     {!filtrados.length && <Empty>Nenhum registro corresponde aos filtros.</Empty>}
-    <Paginacao pagina={atual} totalPaginas={totalPaginas} total={filtrados.length} porPagina={porPagina} onPorPagina={tamanho => { setPorPagina(tamanho); setPagina(1); }} onPagina={setPagina} substantivo="registros" rotulo={`Paginação de ${tabela.rotulo.toLocaleLowerCase("pt-BR")}`} idSelect={`pagina-consulta-${id}`} />
+    <Paginacao pagina={atual} totalPaginas={totalPaginas} total={filtrados.length} porPagina={porPagina} onPorPagina={tamanho => { setPorPagina(tamanho); setPagina(1); }} onPagina={setPagina} substantivo="registros" rotulo={`Paginação de ${tabela.rotulo.toLocaleLowerCase("pt-BR")}`} idSelect={`pagina-consulta-${id}`} somenteControles={paginacaoSimples} />
   </>;
 }

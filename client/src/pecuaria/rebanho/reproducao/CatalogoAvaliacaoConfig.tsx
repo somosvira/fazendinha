@@ -269,11 +269,8 @@ export function CatalogoAvaliacaoConfig({
             setAberto(false);
             setErro(null);
           }}
-          rodape={(fechar) => (
+          rodape={(
             <>
-              <Button variant="outline" disabled={ocupado} onClick={fechar}>
-                Cancelar
-              </Button>
               <Button
                 form="catalogo-avaliacao"
                 type="submit"
@@ -287,10 +284,6 @@ export function CatalogoAvaliacaoConfig({
           <form id="catalogo-avaliacao" onSubmit={salvar} className="space-y-4">
             <ErrorBox erro={erro} />
             <fieldset disabled={ocupado} className="min-w-0 space-y-4">
-              <p>
-                Versões publicadas são imutáveis. Esta publicação cria uma nova
-                versão e não reescreve avaliações anteriores.
-              </p>
               <label>
                 Formato de exame
                 <SelectCampo

@@ -316,7 +316,7 @@ it("registra caixas inteiras uma única vez e atualiza saldo e histórico", asyn
   expect(registrarRetiradaCaixas).toHaveBeenCalledTimes(1);
   expect(registrarRetiradaCaixas).toHaveBeenCalledWith({ produtoId: "p", quantidadeCaixas: 2, fatorCaixaConferido: "100", chaveIdempotencia: expect.any(String), propriedadeId: 1, partidas: undefined });
   expect(dialogo.getByRole("button", { name: "Registrando…" })).toHaveProperty("disabled", true);
-  expect(dialogo.getByRole("button", { name: "Cancelar" })).toHaveProperty("disabled", true);
+  expect(dialogo.getByRole("button", { name: "Fechar" })).toHaveProperty("disabled", true);
   await act(async () => efetivar({ movimentoId: "m", quantidadeCaixas: 2, quantidadeEstoque: "200", saldoAnterior: "800", saldo: "600" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.queryByText("Retirada de 2 caixas registrada.")).toBeNull();
@@ -358,7 +358,7 @@ it("reenvia a mesma chave após falha de conexão e permite cancelar", async () 
   fireEvent.click(dialogo.getByRole("button", { name: "Confirmar retirada" }));
   expect(await dialogo.findByText("Sem resposta")).toBeTruthy();
   expect(vi.mocked(registrarRetiradaCaixas).mock.calls[1][0]).toEqual(vi.mocked(registrarRetiradaCaixas).mock.calls[0][0]);
-  fireEvent.click(dialogo.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(dialogo.getByRole("button", { name: "Fechar" }));
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 

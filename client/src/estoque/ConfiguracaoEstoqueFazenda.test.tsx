@@ -27,7 +27,7 @@ it("lê a configuração da fazenda em qualquer sítio e salva somente após con
   expect(salvar().disabled).toBe(true);
   expect(fetchMock.mock.calls[0][1]?.headers).not.toHaveProperty("X-Propriedade-Id");
   await alterarControle(seletor, { target: { value: "UNICO" } });
-  expect(screen.getByText(/Cada consumo continua identificado pelo sítio/)).toBeTruthy();
+  expect(screen.getByText("Saldo único para todos os sítios")).toBeTruthy();
   fireEvent.click(salvar());
   await screen.findByRole("dialog", { name: "Usar estoque único em todos os sítios?" });
   expect(screen.getByText(/primeira movimentação de estoque/)).toBeTruthy();

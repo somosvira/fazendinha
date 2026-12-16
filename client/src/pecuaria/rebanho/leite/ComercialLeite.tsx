@@ -248,13 +248,12 @@ export function ComercialLeite({
     </>}</DialogComercialLeite>
     <DialogComercialLeite titulo={detalheDoc?.referencia ?? "Demonstrativo"} aberto={!!detalheDoc && podeFinanceiro} onFechar={() => setDetalheDoc(null)}>{detalheDoc && <>
       <dl className="leite-comercial-fatos"><div><dt>Volume reconhecido</dt><dd>{formatarLitros(Number(detalheDoc.volumeReconhecido))}</dd></div><div><dt>Preço-base</dt><dd>R$ {Number(detalheDoc.precoBase).toLocaleString("pt-BR",{minimumFractionDigits:4,maximumFractionDigits:4})}/L</dd></div><div><dt>Valor comercial</dt><dd>{moeda(detalheDoc.valorComercial)}</dd></div><div><dt>Pagamento informado</dt><dd>{detalheDoc.valorPagamentoInformado === null ? "Desconhecido" : moeda(detalheDoc.valorPagamentoInformado)}</dd></div></dl>
-      <p>O pagamento informado no documento não confirma recebimento no Financeiro.</p>
       <h3>Composição</h3>{detalheDoc.componentes.length ? detalheDoc.componentes.map((c,i) => <p key={i}>{nomeComponente(c.natureza)}: {moeda(String(c.valor))} · {c.referencia}</p>) : <p>Sem componentes adicionais informados.</p>}
       <h3>Parcelas do demonstrativo</h3>{detalheDoc.alocacoes.map(a => <p key={a.id}>{entregas?.itens.find(e => e.id === a.entregaId)?.referencia ?? "Entrega vinculada"} · {formatarLitros(Number(a.quantidade))} · {moeda(a.valor)} · {a.ativo ? "ativa" : "preservada no histórico"}{a.motivoAceitePendente ? ` · Aceite pendente: ${a.motivoAceitePendente}` : ""}</p>)}
       {detalheDoc.motivoAnulacao && <p>Motivo da anulação: {detalheDoc.motivoAnulacao}</p>}
       {podeLancar && detalheDoc.status === "VALIDO" && <Button variant="outline" onClick={() => { setAnular(detalheDoc); setMotivoAnulacao(""); }}>Anular {detalheDoc.referencia}</Button>}
     </>}</DialogComercialLeite>
-    <DialogComercialLeite titulo={`Anular demonstrativo ${anular?.referencia ?? ""}`} aberto={!!anular && podeLancar && podeFinanceiro} onFechar={() => { if (!anulando) setAnular(null); }}>{anular && <form onSubmit={e => { e.preventDefault(); void confirmarAnulacao(); }}><fieldset disabled={anulando}><legend>Anular demonstrativo {anular.referencia}</legend><p>A anulação libera suas alocações e preserva o histórico. Não devolve leite ao estoque nem movimenta caixa.</p><label>Motivo da anulação<textarea required minLength={5} maxLength={1000} value={motivoAnulacao} onChange={e => setMotivoAnulacao(e.target.value)} /></label>{erroDoc && <p role="alert">{erroDoc}</p>}<div className="leite-comercial-acoes"><Button variant="outline" type="button" onClick={() => setAnular(null)}>Cancelar anulação</Button><Button>{anulando ? "Anulando…" : "Confirmar anulação do demonstrativo"}</Button></div></fieldset></form>}</DialogComercialLeite>
+    <DialogComercialLeite titulo={`Anular demonstrativo ${anular?.referencia ?? ""}`} aberto={!!anular && podeLancar && podeFinanceiro} onFechar={() => { if (!anulando) setAnular(null); }}>{anular && <form onSubmit={e => { e.preventDefault(); void confirmarAnulacao(); }}><fieldset disabled={anulando}><legend>Anular demonstrativo {anular.referencia}</legend><label>Motivo da anulação<textarea required minLength={5} maxLength={1000} value={motivoAnulacao} onChange={e => setMotivoAnulacao(e.target.value)} /></label>{erroDoc && <p role="alert">{erroDoc}</p>}<div className="leite-comercial-acoes"><Button variant="outline" type="button" onClick={() => setAnular(null)}>Cancelar anulação</Button><Button>{anulando ? "Anulando…" : "Confirmar anulação do demonstrativo"}</Button></div></fieldset></form>}</DialogComercialLeite>
   </section>;
 }
 
@@ -321,8 +320,7 @@ function ConferirEntrega({
       <fieldset disabled={ocupado}>
         <legend>Conferir entrega {entrega.referencia}</legend>
         <p>
-          Expedido: {formatarLitros(Number(entrega.expedidoLitros))}. Cada
-          correção conserva as conferências anteriores.
+          Expedido: {formatarLitros(Number(entrega.expedidoLitros))}. 
         </p>
         <CamposConferenciaEntrega valor={valor} onChange={setValor} />
         {erro && <p role="alert">{erro}</p>}

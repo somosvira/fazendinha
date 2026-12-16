@@ -4,9 +4,7 @@ import { ArrowRight, CalendarDays, CircleAlert, LockKeyhole, RefreshCw, LayoutDa
 import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, CartesianGrid, Legend, ReferenceLine } from "recharts";
 import { Button, ErrorBox, PaginaFinanceira, brl, dataBR, TabelaFinanceira } from "../financeiro/financeiro-ui";
 import { Button as Botao } from "../components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "../components/ui/dialog";
-import { AjudaCampo } from "../components/Dica";
-import { classeInput } from "../financeiro/PainelCadastro";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import { consultarResumo, periodoGerencial, hojeGerencial, type Bloco, type ResumoGerencial } from "./api";
 import "../financeiro/financeiro-theme.css";
 import "./painel-gerencial.css";
@@ -64,46 +62,39 @@ export function PainelGerencial({ locationRevision = 0, propriedadeId, onPeriodo
   return <PaginaFinanceira><div className="painel-gerencial">
     <header className="ger-cabecalho">
       <div><h1 className="rotina-titulo"><span><LayoutDashboard/></span>Painel administrativo</h1></div>
-      <div className="ger-filtros"><Dialog open={periodoAberto} onOpenChange={aberto => { setPeriodoAberto(aberto); if (aberto) setEdicao(periodo); }}><DialogTrigger asChild><Botao variant="outline" aria-label="Selecionar período"><CalendarDays size={17} aria-hidden="true" />{dataBR(periodo.inicio)} – {dataBR(periodo.fim)}</Botao></DialogTrigger><DialogContent aria-describedby={undefined} className="ger-periodo-modal"><form onSubmit={e => { e.preventDefault(); setPeriodo({ ...edicao }); onPeriodo(edicao); setPeriodoAberto(false); }}>
-        <DialogHeader><DialogTitle><CalendarDays size={22}/>Período do painel</DialogTitle></DialogHeader><div className="ger-periodo-campos"><label>Início<DatePicker required className="mt-1.5" value={edicao.inicio} max={edicao.fim} onChange={(valor) => setEdicao(p => ({ ...p, inicio: valor }))} /></label>
-        <label>Fim<DatePicker required className="mt-1.5" value={edicao.fim} min={edicao.inicio} max={hojeGerencial()} onChange={(valor) => setEdicao(p => ({ ...p, fim: valor }))} /></label></div>
-        <Button type="submit">Aplicar período</Button></form></DialogContent></Dialog><Button secondary type="button" disabled={carregando} onClick={() => setRevisao(r => r + 1)}><RefreshCw size={16} aria-hidden="true" />Atualizar</Button></div>
+      <div className="ger-filtros"><ModalTerrano aberto={periodoAberto} titulo="Período do painel" icone={CalendarDays} largura="compacta" gatilho={<Botao variant="outline" aria-label="Selecionar período"><CalendarDays size={17} aria-hidden="true" />{dataBR(periodo.inicio)} – {dataBR(periodo.fim)}</Botao>}
+        onAbrir={() => { setPeriodoAberto(true); setEdicao(periodo); }} onFechar={() => setPeriodoAberto(false)} rodape={<Botao type="submit" form="form-periodo-gerencial">Aplicar período</Botao>}><form id="form-periodo-gerencial" onSubmit={e => { e.preventDefault(); setPeriodo({ ...edicao }); onPeriodo(edicao); setPeriodoAberto(false); }}><div className="ger-periodo-campos"><label>Início<DatePicker required className="mt-1.5" value={edicao.inicio} max={edicao.fim} onChange={(valor) => setEdicao(p => ({ ...p, inicio: valor }))} /></label>
+        <label>Fim<DatePicker required className="mt-1.5" value={edicao.fim} min={edicao.inicio} max={hojeGerencial()} onChange={(valor) => setEdicao(p => ({ ...p, fim: valor }))} /></label></div></form></ModalTerrano><Button secondary type="button" disabled={carregando} onClick={() => setRevisao(r => r + 1)}><RefreshCw size={16} aria-hidden="true" />Atualizar</Button></div>
     </header>
-    <p className="ger-contexto">{dados ? <>{dados.escopo.propriedadeId == null ? "Todos os sítios" : dados.escopo.sitios[0]?.nome ?? "Sítio selecionado"} <span>· {dataBR(dados.periodo.inicio)} a {dataBR(dados.periodo.fim)} · consulta em {new Date(dados.corte).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</span></> : "Selecione o sítio no menu da fazenda."}</p>
+    <p className="ger-contexto">{dados ? <>{dados.escopo.propriedadeId == null ? "Todos os sítios" : dados.escopo.sitios[0]?.nome ?? "Sítio selecionado"} <span>· {new Date(dados.corte).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</span></> : "Selecione o sítio no menu da fazenda."}</p>
     <ErrorBox erro={erro} />{erro && <Button secondary onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button>}
     {carregando && <p role="status" className="ger-carregando">Consultando as fontes do painel…</p>}
     {dados && !carregando && <>
-      {(dados.compromissos.estado === "DISPONIVEL" && Number(dados.compromissos.dados.vencido) > 0 || dados.clinico.estado === "DISPONIVEL" && dados.clinico.dados.acompanhamentosPendentes > 0) && <aside className="ger-atencao" aria-label="Prioridades atuais">
-        {dados.compromissos.estado === "DISPONIVEL" && Number(dados.compromissos.dados.vencido) > 0 && <div><CircleAlert size={20} aria-hidden="true" /><strong>{brl(dados.compromissos.dados.vencido)} vencidos</strong><LinkOrigem href={`/financeiro/compromissos?${new URLSearchParams({situacao:"pagar", ...(propriedadeId == null ? {} : {propriedadeId:String(propriedadeId)})})}`}>Consultar vencimentos</LinkOrigem></div>}
+      {(dados.clinico.estado === "DISPONIVEL" && dados.clinico.dados.acompanhamentosPendentes > 0) && <aside className="ger-atencao" aria-label="Prioridades atuais">
         {dados.clinico.estado === "DISPONIVEL" && dados.clinico.dados.acompanhamentosPendentes > 0 && <div><CircleAlert size={20} aria-hidden="true" /><strong>Pendências reprodutivas: {dados.clinico.dados.acompanhamentosPendentes}<small>Até {dataBR(dados.clinico.dados.data)}</small></strong><LinkOrigem href={link("/pecuaria/reproducao")}>Consultar acompanhamentos</LinkOrigem></div>}
       </aside>}
       <section className="ger-secao" aria-labelledby="ger-financas"><div className="ger-secao-titulo"><h2 id="ger-financas">Caixa e compromissos</h2></div><div className="ger-grade ger-grade-caixa">
         <BlocoPainel titulo="Caixa no período" bloco={dados.caixa} className="ger-caixa">{c => <>
           
           <dl className="ger-caixa-valores"><Valor rotulo="Recebido" valor={brl(c.entradas)} /><Valor rotulo="Pago" valor={brl(c.saidas)} /><Valor rotulo="Resultado de caixa" valor={brl(c.resultado)} /></dl>
-          <p className="ger-muted">{contagem(new Set(c.fontes.map(f => f.transacaoId)).size, "transação", "transações")} no período. Resultado de caixa não representa lucro.</p>
+          <p className="ger-muted">{contagem(new Set(c.fontes.map(f => f.transacaoId)).size, "transação", "transações")} no período.</p>
           <div className="ger-rodape-link"><LinkOrigem href={link("/financeiro/contas")}>Ver contas</LinkOrigem></div>
         </>}</BlocoPainel>
         <BlocoPainel titulo="Ainda a pagar" bloco={dados.compromissos} className="ger-compromissos">{c => <>
           <p className="ger-valor ger-valor-destaque">{brl(c.totalPendente)}</p>
           <dl className="ger-indices"><Valor rotulo="Vencido" valor={brl(c.vencido)} /><Valor rotulo="A vencer" valor={brl(c.aVencer)} /></dl>
-          <h3 className="ger-subtitulo">Quando vence o saldo a pagar</h3><BarrasHorizontais titulo="Saldo a pagar por vencimento" itens={c.faixas.map(f => ({...f, alerta:f.chave === "VENCIDO"}))} vazio="Sem saldo a pagar." />
-          <p className="ger-muted">Posição em {dataBR(c.data)} · todos os vencimentos, independente do período acima.</p>
+          <h3 className="ger-subtitulo">Quando vence o saldo a pagar</h3><BarrasHorizontais titulo="Saldo a pagar por vencimento" itens={c.faixas.filter(f => f.chave !== "VENCIDO")} vazio="Sem saldo a pagar." />
           <div className="ger-rodape-link"><LinkOrigem href={`/financeiro/compromissos?${new URLSearchParams({situacao:"pagar", ...(propriedadeId == null ? {} : {propriedadeId:String(propriedadeId)})})}`}>Ver compromissos</LinkOrigem></div>
         </>}</BlocoPainel>
-        <BlocoPainel titulo="Recebido e pago por mês" bloco={dados.caixa} className="ger-mensal">{c => <>
+        {dados.caixa.estado === "DISPONIVEL" && dados.caixa.dados.mensal.length > 1 && <BlocoPainel titulo="Recebido e pago por mês" bloco={dados.caixa} className="ger-mensal">{c => <>
           
-          {c.mensal.length ? <>
+          {c.mensal.length && c.fontes.length ? <>
             {c.mensal.some(m => Number(m.entradas) !== 0 || Number(m.saidas) !== 0) ? <div className="ger-grafico" aria-hidden="true"><ResponsiveContainer width="100%" height="100%"><BarChart accessibilityLayer={false} data={c.mensal.map(m => ({...m, nome: `${mesBR(m.mes)}${m.incompleto ? "*" : ""}`, Recebido:Number(m.entradas), Pago:Number(m.saidas)}))} margin={{top:12,right:8,left:0,bottom:5}}><CartesianGrid vertical={false} stroke="var(--ger-borda)" /><XAxis dataKey="nome" tick={{fontSize:12}} interval="preserveStartEnd" /><YAxis width={76} tickFormatter={eixoMonetario} tick={{fontSize:12}} /><ReferenceLine y={0} stroke="var(--ger-suave)" /><Legend /><Bar dataKey="Recebido" fill="var(--ger-verde)" isAnimationActive={false} /><Bar dataKey="Pago" fill="var(--ger-saida)" isAnimationActive={false} /></BarChart></ResponsiveContainer></div> : <p className="ger-caixa-zerado">Entradas e saídas líquidas zeradas neste período.</p>}
             <div className="ger-tabela"><TabelaFinanceira compacta rotulo="Caixa por mês · * mês parcial" itens={c.mensal} chaveDe={m => m.mes} colunas={[{ chave: "mes", titulo: "Mês", principal: true, celula: m => <>{mesBR(m.mes)}{m.incompleto ? " · parcial" : ""}</> }, { chave: "recebido", titulo: "Recebido", alinhamento: "direita", valor: false, celula: m => brl(m.entradas) }, { chave: "pago", titulo: "Pago", alinhamento: "direita", valor: false, celula: m => brl(m.saidas) }]} /></div>
-            {!c.fontes.length && <p className="ger-muted">Sem recebimentos ou pagamentos registrados neste período.</p>}
           </> : <Empty>Sem recebimentos ou pagamentos registrados neste período.</Empty>}
-        </>}</BlocoPainel>
+        </>}</BlocoPainel>}
         <BlocoPainel titulo="Pagamentos por centro de custo" bloco={dados.caixa} className="ger-centros">{c => <>
-          <p className="ger-muted">Total pago no período: {brl(c.saidas)} · líquido de estornos.</p>
           <BarrasHorizontais titulo="Pagamentos por centro de custo" itens={c.centros.map((v,i) => ({chave:v.id ?? `sem-centro-${i}`, rotulo:v.nome, valor:v.saidas}))} vazio="Sem movimentos por centro neste período." />
-          
-          <div className="ger-rodape-link"><LinkOrigem href={link("/financeiro/contas")}>Ver contas</LinkOrigem></div>
         </>}</BlocoPainel>
       </div></section><section className="ger-secao" aria-labelledby="ger-operacao"><div className="ger-secao-titulo"><h2 id="ger-operacao">Produção e custos do rebanho</h2></div><div className="ger-grade ger-grade-operacao">
         <BlocoPainel titulo="Nutrição registrada" bloco={dados.nutricao} className="ger-nutricao">{n => {
@@ -111,21 +102,19 @@ export function PainelGerencial({ locationRevision = 0, propriedadeId, onPeriodo
           const percentual = cobertura == null ? "Não apurado" : `${cobertura.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
           return <>
             <div className="ger-valor-linha"><p className="ger-valor">{dinheiro(n.rebanho.custoConhecido)}</p>{n.rebanho.parcial && <span className="ger-selo">Custo parcial</span>}</div>
-            <div className="ger-cobertura"><p>{cobertura == null ? "Cobertura de alimentação não apurada." : <>Alimentação registrada em <strong>{percentual}</strong> dos animal-dias.</>}</p>{cobertura != null && <div className="ger-progresso-linha"><progress max={100} value={Math.min(100, Math.max(0, cobertura))} aria-label="Cobertura de alimentação registrada" /><span>{percentual}</span></div>}<p className="ger-muted">{numero(n.cobertura.diasAlimentados)} de {numero(n.cobertura.animalDias)} animal-dias.</p></div>
+            <div className="ger-cobertura"><p>{cobertura == null ? "Cobertura de alimentação não apurada." : <>Alimentação registrada em <strong>{percentual}</strong> dos animal-dias.</>}</p>{cobertura != null && <div className="ger-progresso-linha"><progress max={100} value={Math.min(100, Math.max(0, cobertura))} aria-label="Cobertura de alimentação registrada" /></div>}</div>
             <dl className="ger-indices"><Valor rotulo="R$/cabeça/dia" valor={dinheiroDiario(n.rebanho.porDia)} /><Valor rotulo="R$/cabeça no período" valor={dinheiro(n.rebanho.porPeriodo)} /></dl><p className="ger-muted">{media(n.rebanho.populacaoMedia)} cabeças em média.</p>
             
-            <p className="ger-muted">{numero(n.cobertura.diasClassificados)} de {numero(n.cobertura.animalDias)} animal-dias com classificação comprovada · {contagem(n.cobertura.itensPendentes,"componente pendente","componentes pendentes")}.</p>
+            {(n.cobertura.diasClassificados < n.cobertura.animalDias || n.cobertura.itensPendentes > 0) && <p className="ger-muted">{numero(n.cobertura.diasClassificados)} de {numero(n.cobertura.animalDias)} animal-dias classificados{n.cobertura.itensPendentes > 0 ? ` · ${contagem(n.cobertura.itensPendentes,"pendente","pendentes")}` : ""}</p>}
             {n.lacunas.length > 0 && <p className="ger-aviso">{contagem(n.lacunas.length,"divergência histórica","divergências históricas")} limita a apuração neste período.</p>}
             <div className="ger-rodape-link"><LinkOrigem href={link("/pecuaria/nutricao")}>Ver nutrição</LinkOrigem></div>
           </>;
         }}</BlocoPainel>
         <BlocoPainel titulo="Custos diretos registrados" bloco={dados.custos} className="ger-custos">{c => <>
-          <p className="ger-valor">{dinheiro(c.totalConhecido)}</p>
+          <div className="ger-valor-linha"><p className="ger-valor">{dinheiro(c.totalConhecido)}</p>{c.cobertura === "PARCIAL" && c.componentesPendentes === 0 && <span className="ger-selo">Parcial</span>}</div>
           {c.componentesPendentes > 0 && <p className="ger-pendente"><CircleAlert size={17} aria-hidden="true" />{contagem(c.componentesPendentes, "componente", "componentes")} com valor pendente</p>}
-          {c.lacunasNutricao > 0 && <p className="ger-aviso">Há {c.lacunasNutricao} participações nutricionais sem recorte conciliável; este total é parcial.</p>}
-          <dl className="ger-finalidades">{c.finalidades.map(f => <div key={f.finalidade}><dt>{finalidade(f.finalidade)}{f.componentesPendentes > 0 && <small>{contagem(f.componentesPendentes,"pendente","pendentes")}</small>}</dt><dd>{dinheiro(f.totalConhecido)}</dd>{f.totalConhecido != null && Number(f.totalConhecido) > 0 && <span className="ger-finalidade-barra" aria-hidden="true"><span style={{ width: `${Number(f.totalConhecido) / Math.max(1, ...c.finalidades.map(v => Number(v.totalConhecido ?? 0))) * 100}%` }} /></span>}</div>)}</dl>
+          <dl className="ger-finalidades">{c.finalidades.filter(f => f.totalConhecido != null || f.componentesPendentes > 0).map(f => <div key={f.finalidade}><dt>{finalidade(f.finalidade)}{f.componentesPendentes > 0 && <small>{contagem(f.componentesPendentes,"pendente","pendentes")}</small>}</dt><dd>{dinheiro(f.totalConhecido)}</dd>{f.totalConhecido != null && Number(f.totalConhecido) > 0 && <span className="ger-finalidade-barra" aria-hidden="true"><span style={{ width: `${Number(f.totalConhecido) / Math.max(1, ...c.finalidades.map(v => Number(v.totalConhecido ?? 0))) * 100}%` }} /></span>}</div>)}</dl>
           
-          {c.cobertura === "PARCIAL" && <p className="ger-muted">Valores parciais.</p>}
         </>}</BlocoPainel>
         <BlocoPainel titulo="Produção de leite" bloco={dados.clinico}>{() => <ResumoLeitePainel inicio={periodo.inicio} fim={periodo.fim} propriedadeId={propriedadeId} revisao={revisao} />}</BlocoPainel>
       </div></section><section className="ger-secao" aria-labelledby="ger-posicao"><div className="ger-secao-titulo"><h2 id="ger-posicao">Posição atual da fazenda</h2></div><div className="ger-grade ger-grade-posicao">
@@ -133,13 +122,11 @@ export function PainelGerencial({ locationRevision = 0, propriedadeId, onPeriodo
           <p className="ger-valor">{dinheiro(e.valorConhecido)}</p>
           {e.itens.some(i => i.propriedadeId === null) && <p className="ger-muted">Saldo compartilhado da fazenda</p>}
           <p>{contagem(new Set(e.itens.map(i => i.produtoId)).size,"produto","produtos")} · {e.gruposPendentes ? `${contagem(e.gruposPendentes,"grupo","grupos")} com valor pendente` : "sem valor pendente neste recorte"}.</p>
-          {e.situacao === "PARCIAL" && <p className="ger-aviso">Valor parcial: há grupos com valor pendente.</p>}
           {e.situacao === "DESCONHECIDO" && <p className="ger-aviso">Valor não apurado: os grupos em estoque não têm valor conhecido.</p>}
           <div className="ger-rodape-link"><LinkOrigem href={propriedadeId == null ? "/estoque" : `/estoque?${new URLSearchParams({propriedadeId:String(propriedadeId)})}`}>Ver estoque</LinkOrigem></div>
         </>}</BlocoPainel>
         {(dados.clinico.estado === "RESTRITO" || dados.clinico.dados.acompanhamentosPendentes === 0) && <BlocoPainel<{ data: string; acompanhamentosPendentes: number }> titulo="Pontos de atenção" bloco={dados.clinico} className="ger-clinico">{c => <><p>{c.acompanhamentosPendentes} acompanhamentos reprodutivos pendentes até {dataBR(c.data)}.</p><div className="ger-rodape-link"><LinkOrigem href={link("/pecuaria/reproducao")}>Ver reprodução</LinkOrigem></div></>}</BlocoPainel>}
       </div></section>
-      <div className="ger-nota">Sobre as leituras do painel</div>
     </>}
   </div></PaginaFinanceira>;
 }

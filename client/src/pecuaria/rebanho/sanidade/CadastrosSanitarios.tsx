@@ -7,7 +7,7 @@ import { SelectCampo } from "@/financeiro/SelectCampo";
 import { reqV4 } from "../reproducao/api";
 import { CamposFormatoExame, type CampoExame } from "./CamposExame";
 import { useEffect, useRef, useState } from "react";
-import { Pencil, Power, PowerOff } from "lucide-react";
+import { Pencil, Power, PowerOff, Stethoscope } from "lucide-react";
 import { Button, ErrorBox, Pill } from "../../../financeiro/financeiro-ui";
 import { CampoFormulario, classeInput, PainelCadastro as PainelBase } from "../../../financeiro/PainelCadastro";
 import { BuscaLista } from "@/components/BuscaLista";
@@ -156,12 +156,12 @@ export function CadastrosSanitarios({ podeLancar, cadastro, embutido = false, co
         {!carregando && !erro && <PaginacaoLocal controles={paginacao.controles} substantivo={titulo.toLocaleLowerCase("pt-BR")} id={`pagina-cadastro-${aba}`} />}
       </section>}
     </div>
-    {painel && podeLancar && <PainelCadastro aberto titulo={painel.tipo === "aplicacao" ? "Tipo de aplicação" : painel.tipo === "doenca" ? "Doença" : "Tipo de exame"} onFechar={() => { if (!ocupado) setPainel(null); }} rodape={<><Button secondary disabled={ocupado} onClick={() => setPainel(null)}>Cancelar</Button><Button type="submit" form="cadastro-sanitario" disabled={ocupado}>{ocupado ? "Salvando…" : "Salvar"}</Button></>}>
+    {painel && podeLancar && <PainelCadastro icon={Stethoscope} aberto titulo={painel.tipo === "aplicacao" ? "Tipo de aplicação" : painel.tipo === "doenca" ? "Doença" : "Tipo de exame"} onFechar={() => { if (!ocupado) setPainel(null); }} rodape={<><Button type="submit" form="cadastro-sanitario" disabled={ocupado}>{ocupado ? "Salvando…" : "Salvar"}</Button></>}>
       <form data-pec-formulario id="cadastro-sanitario" className="grid gap-4" onSubmit={(e) => { e.preventDefault(); salvar(); }}>
         <ErrorBox erro={erro} />
         <CampoFormulario id="cad-san-nome" rotulo="Nome" obrigatorio>{(p) => <input {...p} required minLength={2} maxLength={120} className={classeInput} value={nome} onChange={(e) => setNome(e.target.value)} />}</CampoFormulario>
         {painel.tipo === "exame" && <>
-          <p className="text-sm text-ink-3">{formatoBloqueado ? "Já houve coleta deste exame. Formato, unidade e opções estão bloqueados. Para mudar esses campos, crie uma nova versão do formato." : "Após usar o exame em coleta ou protocolo publicado, o formato fica bloqueado. Uma nova versão preserva as coletas e os planos anteriores."}</p>
+          {formatoBloqueado && <p className="text-sm text-ink-3">Formato bloqueado: já houve coleta. Para mudar, crie uma nova versão.</p>}
           <CampoFormulario id="cad-san-formato" rotulo="Formato do resultado">{(p) => <SelectCampo {...p} disabled={formatoBloqueado || ocupado || contextoExames === "REPRODUTIVO"} className={classeInput} value={formato} onValueChange={(valorSelecionado) => setFormato(valorSelecionado as typeof formato)}>{Object.entries(formatos).map(([valor, label]) => <option key={valor} value={valor}>{label}</option>)}</SelectCampo>}</CampoFormulario>
           {formato === "MULTIPLO" && <CamposFormatoExame campos={campos} onChange={setCampos} disabled={formatoBloqueado || ocupado} protegerClinicos={contextoExames === "REPRODUTIVO"} />}
           <CampoFormulario id="cad-san-unidade" rotulo="Unidade (opcional)">{(p) => <input {...p} disabled={formatoBloqueado || ocupado} className={classeInput} value={unidade} onChange={(e) => setUnidade(e.target.value)} />}</CampoFormulario>

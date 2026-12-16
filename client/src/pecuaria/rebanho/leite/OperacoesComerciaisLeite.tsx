@@ -1,3 +1,4 @@
+import { FlaskConical, History, Truck } from "lucide-react";
 import { Empty, TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { SeletorProdutoLocal } from "../../../estoque/SeletorProdutoLocal";
@@ -273,7 +274,7 @@ export function OperacoesComerciaisLeite({
         </form>
       )}
       {!integrado && <>{dados && !dados.itens.length && (
-        <Empty><strong>Nenhuma operação neste período</strong><p>Abra uma operação para registrar as coletas com preço pendente.</p></Empty>
+        <Empty><strong>Nenhuma operação neste período</strong></Empty>
       )}
       <div
         className="leite-tabela-scroll"
@@ -459,7 +460,7 @@ export function OperacoesComerciaisLeite({
           )}
           <h3>Coletas da operação</h3>
           {o.retiradas.map((r) => (
-            <SecaoDetalhesLeite key={r.id} titulo={<>
+            <SecaoDetalhesLeite icon={Truck} key={r.id} titulo={<>
                 {dataPt(r.data)} · {formatarLitros(Number(r.quantidadeLitros))}{" "}
                 · {r.referencia}
               </>}>
@@ -478,9 +479,9 @@ export function OperacoesComerciaisLeite({
               />
             </SecaoDetalhesLeite>
           ))}
-          <SecaoDetalhesLeite titulo="Entregas e demonstrativos do comprador"><ComercialLeite podeLancar={podeLancar} podeFinanceiro={podeFinanceiro} contexto={{ de: o.inicio, ate: o.fim, parceiroId: o.parceiroId, parceiroNome: o.parceiroNome, propriedadeId: o.propriedadeId }} /></SecaoDetalhesLeite>
+          <SecaoDetalhesLeite icon={Truck} titulo="Entregas e demonstrativos do comprador"><ComercialLeite podeLancar={podeLancar} podeFinanceiro={podeFinanceiro} contexto={{ de: o.inicio, ate: o.fim, parceiroId: o.parceiroId, parceiroNome: o.parceiroNome, propriedadeId: o.propriedadeId }} /></SecaoDetalhesLeite>
           {o.historicoFechamentos.length > 0 && (
-            <SecaoDetalhesLeite  titulo={<>Versões do fechamento</>}>
+            <SecaoDetalhesLeite icon={History}  titulo={<>Versões do fechamento</>}>
 
               {o.historicoFechamentos.map((f) => (
                 <section key={f.id}>
@@ -495,7 +496,7 @@ export function OperacoesComerciaisLeite({
                       ? ` · ${moeda(f.valorTotal)}`
                       : " · valores ocultos"}
                   </p>
-                  {!!f.amostras?.length && <div><h4>Qualidade preservada nesta versão</h4>{f.amostras.map(a => <SecaoDetalhesLeite key={a.amostraId} titulo={<>{a.snapshot.data} · {a.snapshot.formatoSnapshot.nome} · amostra versão {a.versaoAmostra}</>}><p>{a.snapshot.sujeito.tipo === "COLETIVO" ? a.snapshot.sujeito.origem : a.snapshot.animal?.brinco}</p>{a.snapshot.resultados.map(r => <p key={r.campo}>{a.snapshot.formatoSnapshot.campos.find(c => c.codigo === r.campo)?.rotulo ?? r.campo}: {typeof r.valor === "boolean" ? r.valor ? "Sim" : "Não" : r.valor} {a.snapshot.formatoSnapshot.campos.find(c => c.codigo === r.campo)?.unidade ?? ""}</p>)}<LaudosQualidade amostra={a.snapshot} sitio={o.propriedadeId} podeLancar={false} /></SecaoDetalhesLeite>)}</div>}
+                  {!!f.amostras?.length && <div><h4>Qualidade preservada nesta versão</h4>{f.amostras.map(a => <SecaoDetalhesLeite icon={FlaskConical} key={a.amostraId} titulo={<>{a.snapshot.data} · {a.snapshot.formatoSnapshot.nome} · amostra versão {a.versaoAmostra}</>}><p>{a.snapshot.sujeito.tipo === "COLETIVO" ? a.snapshot.sujeito.origem : a.snapshot.animal?.brinco}</p>{a.snapshot.resultados.map(r => <p key={r.campo}>{a.snapshot.formatoSnapshot.campos.find(c => c.codigo === r.campo)?.rotulo ?? r.campo}: {typeof r.valor === "boolean" ? r.valor ? "Sim" : "Não" : r.valor} {a.snapshot.formatoSnapshot.campos.find(c => c.codigo === r.campo)?.unidade ?? ""}</p>)}<LaudosQualidade amostra={a.snapshot} sitio={o.propriedadeId} podeLancar={false} /></SecaoDetalhesLeite>)}</div>}
                   {f.motivo && <p>{f.motivo}</p>}
                   {f.motivoAjuste && (
                     <p>

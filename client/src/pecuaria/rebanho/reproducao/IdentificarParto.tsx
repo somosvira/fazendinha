@@ -2,7 +2,7 @@ import { ConfirmacaoCiencia } from "../../../components/ConfirmacaoCiencia";
 import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import { SeletorCria } from "../components/SeletorCria";
 import { useId, useState, type FormEvent } from "react";
-import { CalendarDays } from "lucide-react";
+import { CalendarDays, Baby } from "lucide-react";
 import { SelectBuscavel } from "../../../components/SelectBuscavel";
 import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
 import { listarAnimais } from "../api";
@@ -310,21 +310,19 @@ export function IdentificarParto({
         </Button>
       )}
       {!emCadastro && <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-        <p className="mr-auto text-sm text-ink-3">O relato entra no histórico e preserva gestação, ciclo e lactação.</p>
-        <Button type="button" secondary disabled={ocupado} onClick={onVoltar}>Voltar</Button>
+        
         <Button type="button" disabled={invalido} onClick={() => void incluir()}>Salvar declaração</Button>
       </div>}
     </div>
   );
   if (!emCadastro) return campos;
-  return <DialogFinanceiro
+  return <DialogFinanceiro icon={Baby}
     titulo={inicial ? "Rever parto anterior" : "Vincular cria existente"}
     onClose={onVoltar}
     elevado
     retornoFoco={retornoFoco}
-    className="fin-cadastro-dialog z-[1420] max-w-2xl"
+    className="z-[1420]"
     rodape={<div className="flex flex-wrap justify-end gap-2">
-      <Button type="button" secondary onClick={onVoltar}>Cancelar</Button>
       <Button type="button" disabled={invalido} onClick={() => void incluir()}>
         {inicial ? "Aplicar alterações" : crias.length > 1 ? "Vincular crias" : "Vincular cria"}
       </Button>

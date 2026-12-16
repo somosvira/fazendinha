@@ -220,7 +220,7 @@ it("preserva rascunho em conflito quando confirmação de outro participante atu
   await alterarControle(anotacao, { target: { value: "Rascunho local em conflito" } });
   fireEvent.blur(anotacao);
   await screen.findByText("Outra sessão alterou o rascunho");
-  fireEvent.click(screen.getByRole("button", { name: "Fechar detalhes" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Selecionar 101" }));
   fireEvent.click(screen.getByRole("button", { name: "Revisar selecionados (1)" }));
   fireEvent.click(screen.getByRole("button", { name: "Confirmar 1 atendimento(s)" }));
@@ -309,7 +309,7 @@ it("linha intocada permanece pendente e resultado não assume atendimento ou ví
   fireEvent.click(screen.getByRole("button", { name: "Confirmar 1 atendimento(s)" }));
   await screen.findByText("Revise as pendências individuais antes de confirmar.");
   expect(confirmarVisita).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Fechar detalhes" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await alterarControle(screen.getByRole("combobox", { name: "Resultado · 100" }), { target: { value: "POSITIVO" } });
   fireEvent.click(screen.getByRole("button", { name: "Detalhes · 100" }));
   expect(screen.getByRole("textbox", { name: "Motivo da tentativa não comprovada · 100" })).toBeTruthy();
@@ -358,7 +358,7 @@ it.each(["ADIADO", "NAO_ATENDIDO"] as const)("avaliação de tarefa aceita %s se
   expect(screen.getByRole("dialog", { name: "Detalhes · 100" })).toBeTruthy();
   await alterarControle(screen.getByRole("textbox", { name: "Motivo do atendimento pendente · 100" }), { target: { value: "Animal indisponível" } });
   if (status === "ADIADO") await alterarControle(screen.getByLabelText("Nova previsão · 100"), { target: { value: "2026-10-20" } });
-  fireEvent.click(screen.getByRole("button", { name: "Fechar detalhes" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Selecionar 100" }));
   fireEvent.click(screen.getByRole("button", { name: "Revisar selecionados (1)" }));
   fireEvent.click(screen.getByRole("button", { name: "Confirmar 1 atendimento(s)" }));
@@ -378,7 +378,7 @@ it("não divide automaticamente uma confirmação de 120 animais e preserva a se
   await screen.findByText("Selecione até 100 participantes para uma confirmação única. Os demais rascunhos permanecem preservados.");
   expect(confirmarVisita).not.toHaveBeenCalled();
   expect(salvarRascunhoVisita).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Voltar ao preenchimento" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   expect(screen.getByRole("checkbox", { name: "Selecionar todos os participantes filtrados" })).toHaveProperty("checked", true);
 }, 20_000);
 
@@ -511,7 +511,7 @@ it("oferece conduta na avaliação coletiva, salva descarte e limpa IATF ao muda
   await alterarControle(motivo, {target:{value:"Restrição reprodutiva documentada"}}); fireEvent.blur(motivo);
   await waitFor(()=>expect(salvarRascunhoVisita).toHaveBeenLastCalledWith("v","p",1,expect.objectContaining({conduta:"DESCARTE",motivo:"Restrição reprodutiva documentada"}),expect.anything()));
   await alterarControle(screen.getByLabelText("Conduta · 100"), {target:{value:"IATF"}});
-  fireEvent.click(screen.getByRole("button", { name: "Fechar detalhes" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await alterarControle(screen.getByLabelText("Resultado · 100"), {target:{value:"INCONCLUSIVO"}});
   await waitFor(()=>expect(salvarRascunhoVisita).toHaveBeenLastCalledWith("v","p",1,expect.objectContaining({conduta:"",resultado:"INCONCLUSIVO"}),expect.anything()));
   expect(confirmarVisita).not.toHaveBeenCalled();

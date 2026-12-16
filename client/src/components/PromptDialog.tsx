@@ -4,13 +4,8 @@
  * onConfirm recebe o texto já trimado. */
 
 import { useEffect, useRef, useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Pencil } from "lucide-react";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -51,60 +46,38 @@ export function PromptDialog({
   }
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        if (!o) onCancel();
+    <ModalTerrano
+      aberto={open}
+      titulo={title}
+      icone={Pencil}
+      largura="compacta"
+      mostrarFechar={false}
+      onFechar={onCancel}
+      onOpenAutoFocus={(e) => {
+        e.preventDefault();
+        inputRef.current?.focus();
+        inputRef.current?.select();
       }}
+      rodape={<>
+        <Button variant="outline" onClick={onCancel}>{cancelLabel}</Button>
+        <Button disabled={!trimmed} onClick={confirmar}>{confirmLabel}</Button>
+      </>}
     >
-      <DialogContent
-        showCloseButton={false}
-        aria-describedby={undefined}
-        onOpenAutoFocus={(e) => {
-          e.preventDefault();
-          inputRef.current?.focus();
-          inputRef.current?.select();
-        }}
-        className="gap-0"
-      >
-        <DialogHeader className="border-b border-border px-5 pb-4 pt-5">
-          <DialogTitle>{title}</DialogTitle>
-        </DialogHeader>
-        <div className="px-5 py-4">
-          {label && (
-            <label className="mb-1.5 block text-sm font-medium text-foreground">
-              {label}
-            </label>
-          )}
-          <Input
-            ref={inputRef}
-            value={value}
-            placeholder={placeholder}
-            onChange={(e) => setValue(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                confirmar();
-              }
-            }}
-          />
-        </div>
-        <DialogFooter className="border-t border-border bg-card px-5 py-4">
-          <Button
-            variant="outline"
-            onClick={onCancel}
-          >
-            {cancelLabel}
-          </Button>
-          <Button
-            variant="default"
-            disabled={!trimmed}
-            onClick={confirmar}
-          >
-            {confirmLabel}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      <div className="grid gap-1">
+        {label && <label>{label}</label>}
+        <Input
+          ref={inputRef}
+          value={value}
+          placeholder={placeholder}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              confirmar();
+            }
+          }}
+        />
+      </div>
+    </ModalTerrano>
   );
 }

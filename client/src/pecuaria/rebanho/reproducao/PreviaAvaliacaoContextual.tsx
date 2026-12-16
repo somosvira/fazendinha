@@ -133,10 +133,7 @@ export function PreviaAvaliacaoContextual({ dados }: { dados: Previa }) {
         ) : (
           <p>Sem encaminhamento informado.</p>
         )}
-        <p className="mt-2 text-sm text-ink-3">
-          A indicação exige planejamento e confirmação próprios para incluir o
-          animal em um protocolo.
-        </p>
+        
       </div>
     </section>
   );

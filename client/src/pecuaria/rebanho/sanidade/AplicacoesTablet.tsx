@@ -5,7 +5,8 @@ import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { rotuloUnidade, type UnidadeMedida } from "@/lib/unidades";
 import { useEffect, useRef, useState } from "react";
 import { publicarManifestoTablet } from "../../../lib/modoApp";
-import { Info, MapPin, Plus, Stethoscope, X } from "lucide-react";
+import { Info, MapPin, Plus, Stethoscope, X, ClipboardCheck, Pill } from "lucide-react";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import { SubTabs } from "@/components/SubTabs";
 import { lerSitioTablet, MemorizarSitioTablet } from "./SitioTablet";
 import { EmptyState } from "@/components/EmptyState";
@@ -14,7 +15,6 @@ import { AjustesTouchTablet } from "./AjustesTouchTablet";
 import { CampoNumericoTablet, numeroDigitadoTablet } from "./CampoNumericoTablet";
 import { HorarioAplicacao } from "./HorarioAplicacao";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { getUsuario } from "@/lib/auth";
 import { navegarPara } from "@/router";
 import { usePropriedades } from "@/api/propriedades";
@@ -248,16 +248,12 @@ function Registro({ sitio, autor, nomeSitio }: { sitio: number; autor: string; n
       </form>}
     </section>
     <InformacoesMedicamento produto={medicamentoAberto} sitio={sitio} fechar={() => setMedicamentoAberto(null)} />
-    <Dialog open={escolhendoDoenca} onOpenChange={setEscolhendoDoenca}>
-      <DialogContent className="tablet-dialogo" aria-describedby={undefined}><DialogTitle>Selecionar doença</DialogTitle>
-        {erroOpcoes ? <div role="alert">{erroOpcoes} <Button type="button" variant="outline" onClick={repetir}>Tentar novamente</Button></div> : <><div className="tablet-pilha">{opcoes?.templates.filter(t => t.produtoIds.length).map(t => {
+    <ModalTerrano aberto={escolhendoDoenca} titulo="Selecionar doença" icone={Stethoscope} className="tablet-dialogo" onFechar={() => setEscolhendoDoenca(false)}>{erroOpcoes ? <div role="alert">{erroOpcoes} <Button type="button" variant="outline" onClick={repetir}>Tentar novamente</Button></div> : <><div className="tablet-pilha">{opcoes?.templates.filter(t => t.produtoIds.length).map(t => {
           const nome = opcoes.doencas.find(d => d.id === t.doencaId)?.nome;
           if (!nome) return null;
           return <Button type="button" key={t.doencaId} variant="outline" onClick={() => { setEscolhendoDoenca(false); setTemplate({ nome, produtos: catalogo.filter(p => t.produtoIds.includes(p.id)), quantidades: t.quantidades ?? {} }); }}>{nome} ({t.produtoIds.length})</Button>;
         })}</div>
-        {!opcoes?.templates.some(t => t.produtoIds.length && opcoes.doencas.some(d => d.id === t.doencaId)) && <EmptyState compacto icon={Stethoscope} titulo="Nenhum template cadastrado" descricao="Este sítio ainda não possui templates por doença. Você pode escolher os medicamentos diretamente na lista." />}</>}
-      </DialogContent>
-    </Dialog>
+        {!opcoes?.templates.some(t => t.produtoIds.length && opcoes.doencas.some(d => d.id === t.doencaId)) && <EmptyState compacto icon={Stethoscope} titulo="Nenhum template cadastrado" descricao="Este sítio ainda não possui templates por doença. Você pode escolher os medicamentos diretamente na lista." />}</>}</ModalTerrano>
     {template && <SeletorProdutosMultiplos abertoInicial retornoFoco={gatilhoDoenca} detalheOpcao={p => { const q = template.quantidades[p.id]; return q ? `${q.quantidade} ${rotuloUnidade(q.unidade)}` : undefined; }} rotulo={template.nome} opcoes={template.produtos} valor={template.produtos.map(p => p.id)} corresponde={(nome, termo) => criarFiltroMedicamentos(termo)(nome)} onChange={ids => { if (ids.length) adicionar(ids, template.quantidades); }} onFechar={() => setTemplate(null)} />}
 
   </>;
@@ -358,15 +354,15 @@ function Aprovacao({ sitio, nomeSitio }: { sitio: number; nomeSitio: string }) {
         ]} />
       </div>}
     </section>
-    <Dialog open={!!aberto} onOpenChange={v => { if (!v && !ocupado) fechar(); }}>
-      <DialogContent className="tablet-dialogo">
-        <DialogTitle>{aberto?.revisadoEm ? "Detalhes do envio" : "Conferir aplicações"}</DialogTitle>
-        <DialogDescription>{aberto?.animais.map(nomeAnimal).join(" / ")}</DialogDescription>
-        {aberto && <>
+    <ModalTerrano aberto={!!aberto} titulo={aberto?.revisadoEm ? "Detalhes do envio" : "Conferir aplicações"} contexto={aberto?.animais.map(nomeAnimal).join(" / ")} icone={ClipboardCheck} className="tablet-dialogo" onFechar={fechar} bloqueado={ocupado}
+        rodape={aberto && !aberto.revisadoEm && <>
+          <Button type="button" variant="outline" disabled={ocupado} onClick={() => setDevolvendo(!devolvendo)}>{devolvendo ? "Voltar à conferência" : "Devolver para correção"}</Button>
+          <Button type="submit" form="form-decisao-tablet" disabled={ocupado || !devolvendo && (!opcoes || !impactos)}>{devolvendo ? "Confirmar devolução" : "Aprovar aplicações"}</Button>
+        </>}>{aberto && <>
           <p>Aplicado em {dataHora(aberto.aplicadaEm)}<br />Enviado por {aberto.autorNome} em {dataHora(aberto.enviadoEm)}</p>
-          <ListaItens itens={aberto.itens} />
+          {(aberto.revisadoEm || devolvendo || !opcoes) && <ListaItens itens={aberto.itens} />}
           {aberto.revisadoEm ? <p>{aberto.devolucao ? "Devolvido" : "Aprovado"} por {aberto.revisorNome} em {dataHora(aberto.revisadoEm)}{aberto.devolucao && <><br />Motivo: {aberto.devolucao}</>}</p> :
-            <form onSubmit={decidir} className="tablet-pilha">
+            <form id="form-decisao-tablet" onSubmit={decidir} className="tablet-pilha">
               {erroDecisao && <p role="alert" className="tablet-aviso">{erroDecisao}</p>}
               <fieldset disabled={ocupado} className="tablet-pilha">
                 {devolvendo ? <label>Motivo da devolução<textarea className={entrada} value={motivo} required minLength={5} maxLength={500} onChange={e => setMotivo(e.target.value)} /></label> :
@@ -376,7 +372,7 @@ function Aprovacao({ sitio, nomeSitio }: { sitio: number; nomeSitio: string }) {
                     const produto = opcoes.catalogo.find(p => p.id === i.produtoId || p.produtoEstoqueId === i.produtoId);
                     const partidas = opcoes.partidas.filter(p => p.produtoId === (produto?.produtoEstoqueId ?? i.produtoId));
                     const validadeDesconhecida = c.partidaId && !partidas.find(p => p.id === c.partidaId)?.validade;
-                    return <fieldset className="tablet-bloco tablet-pilha" key={i.produtoId}><legend>{i.nome}</legend>
+                    return <fieldset className="tablet-bloco tablet-pilha" key={i.produtoId}><legend><span>{i.nome}</span><span>{i.quantidade.toLocaleString("pt-BR", { maximumFractionDigits: 3 })} {rotuloUnidade(i.unidade ?? "UN")}</span></legend>
                       {produto?.rastrearPartidas && <label>Partida<select className={entrada} required value={c.partidaId} onChange={e => editar(i.produtoId, { partidaId: e.target.value, ciencia: false })}><option value="">Selecione a partida</option>{partidas.map(p => <option key={p.id} value={p.id}>{p.codigo}{p.validade ? " · " + p.validade.slice(0, 10) : " · validade desconhecida"}</option>)}</select></label>}
                       {validadeDesconhecida && <label className="tablet-check"><input type="checkbox" required checked={c.ciencia} onChange={e => editar(i.produtoId, { ciencia: e.target.checked })} />Estou ciente de que a validade da partida é desconhecida</label>}
                       <div className="tablet-linha tablet-prazos">
@@ -393,15 +389,9 @@ function Aprovacao({ sitio, nomeSitio }: { sitio: number; nomeSitio: string }) {
                       <label>Motivo da confirmação<textarea className={entrada} required minLength={5} maxLength={1000} value={motivosImpacto[i.animalId] ?? ""} onChange={e => setMotivosImpacto({ ...motivosImpacto, [i.animalId]: e.target.value })} /></label>
                     </fieldset>)}
                 </>}
-                <div className="tablet-acoes">
-                  <Button type="button" variant="outline" onClick={() => setDevolvendo(!devolvendo)}>{devolvendo ? "Voltar à conferência" : "Devolver para correção"}</Button>
-                  <Button type="submit" disabled={!devolvendo && (!opcoes || !impactos)}>{devolvendo ? "Confirmar devolução" : "Aprovar aplicações"}</Button>
-                </div>
               </fieldset>
             </form>}
-        </>}
-      </DialogContent>
-    </Dialog>
+        </>}</ModalTerrano>
   </>;
 }
 
@@ -450,11 +440,7 @@ function InformacoesMedicamento({ produto, sitio, fechar }: { produto: Produto |
    .then(setDados).catch(e => { if (!abort.signal.aborted) setErro(msg(e)); });
   return () => abort.abort();
  }, [produto, sitio]);
- return <Dialog open={!!produto} onOpenChange={aberto => { if (!aberto) fechar(); }}>
-  <DialogContent className="tablet-dialogo tablet-dialogo-medicamento" aria-describedby={undefined}>
-   <DialogHeader><DialogTitle>{produto?.nome}</DialogTitle>
-    </DialogHeader>
-   {erro ? <p role="alert">{erro}</p> : !dados ? <p role="status">Carregando medicamento…</p> : <div className="tablet-pilha">
+ return <ModalTerrano aberto={!!produto} titulo={produto?.nome} icone={Pill} className="tablet-dialogo tablet-dialogo-medicamento" onFechar={fechar}>{erro ? <p role="alert">{erro}</p> : !dados ? <p role="status">Carregando medicamento…</p> : <div className="tablet-pilha">
     <dl className="tablet-medicamento-dados">{[
      ["Apresentação", dados.apresentacao], ["Unidade do estoque", rotuloUnidade(dados.unidade)],
      ["Fabricante", dados.fabricante], ["Classificação", dados.classificacao], ["Princípios ativos", dados.principiosAtivos.join(", ")],
@@ -464,8 +450,6 @@ function InformacoesMedicamento({ produto, sitio, fechar }: { produto: Produto |
      ["Carência de carne cadastrada", dados.carenciaCarneHoras == null ? null : dados.carenciaCarneHoras + " h"],
     ].filter(([,valor]) => valor).map(([rotulo,valor]) => <div className="tablet-item" key={rotulo}><dt>{rotulo}</dt><dd>{valor}</dd></div>)}</dl>
     {dados.bula ? <ConteudoReferenciaMedicamento referencia={dados.bula} /> : <PendenciasMedicamento pendencias={dados.conferenciaBula?.pendencias ?? [{ campo: "pesquisa", motivo: "A referência oficial desta apresentação ainda não foi conferida; dose, via e carências permanecem pendentes." }]} fontes={dados.conferenciaBula?.fontesParaConferencia} />}
-   </div>}
-  </DialogContent>
- </Dialog>;
+   </div>}</ModalTerrano>;
 }
 

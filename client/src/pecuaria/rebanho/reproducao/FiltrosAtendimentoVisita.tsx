@@ -33,10 +33,9 @@ export function FiltrosAtendimentoVisita({
       {selecionados > 0 && <span role="status" className="rounded-md bg-muted px-2 py-1">{selecionados} selecionados</span>}
       {acoes}
       <Button variant="outline" onClick={() => setRascunho({ status, motivos })}><SlidersHorizontal size={18} aria-hidden/>Filtrar atendimentos{quantidade > 0 && <span aria-label={`${quantidade} filtros ativos`}>({quantidade})</span>}</Button>
-      {rascunho && <PainelCadastro aberto compacto titulo="Filtrar atendimentos" rascunhoPersistido onFechar={() => setRascunho(null)}
+      {rascunho && <PainelCadastro icon={SlidersHorizontal} aberto compacto titulo="Filtrar atendimentos" rascunhoPersistido onFechar={() => setRascunho(null)}
         rodape={<>
           <Button variant="ghost" className="sm:mr-auto" disabled={!rascunho.status && !rascunho.motivos.length} onClick={() => setRascunho({ status: "", motivos: [] })}>Limpar</Button>
-          <Button variant="outline" onClick={() => setRascunho(null)}>Cancelar</Button>
           <Button onClick={() => { onStatus(rascunho.status); onMotivos(rascunho.motivos); setRascunho(null); }}>Concluir filtros</Button>
         </>}>
         <div className="grid gap-4 text-base">

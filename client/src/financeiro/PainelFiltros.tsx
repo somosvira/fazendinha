@@ -1,7 +1,8 @@
 import { ContextoFiltroColuna } from "@/components/ContextoFiltroColuna";
 import { useContext, useRef, type ReactNode } from "react";
 import { Settings2 } from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
+import { ModalTerrano } from "@/components/ModalTerrano";
+import { DialogClose } from "@/components/ui/dialog";
 import "./painel-filtros.css";
 import { Button } from "@/components/ui/button";
 
@@ -11,8 +12,8 @@ export function CampoFiltro({ rotulo, children, inteiro = false }: { rotulo: str
   if (naColuna) return <div className="filtros-campo" data-inteiro={inteiro || undefined}><span>{rotulo}</span>{children}</div>;
   return <label className="filtros-campo" data-inteiro={inteiro || undefined}>{rotulo}{children}</label>;
 }
-export function GrupoCamposFiltro({ children, titulo }: { children: ReactNode; titulo?: string }) {
-  return <div className="filtros-grupo-campos" role={titulo ? "group" : undefined} aria-label={titulo}>
+export function GrupoCamposFiltro({ children, titulo, emLinha = false }: { children: ReactNode; titulo?: string; /** Um campo só na grade: título em cima e as duas pontas lado a lado. */ emLinha?: boolean }) {
+  return <div className="filtros-grupo-campos" data-linha={emLinha || undefined} role={titulo ? "group" : undefined} aria-label={titulo}>
     {titulo && <span className="filtros-grupo-titulo">{titulo}</span>}{children}
   </div>;
 }
@@ -35,17 +36,14 @@ export function PainelFiltros({ aberto, onAbertoChange, children, onLimpar, temF
     for (const campo of campos ?? []) if (!campo.reportValidity()) { campo.focus(); return false; }
     return true;
   };
-  return <Dialog open={aberto} onOpenChange={onAbertoChange}>
-    <DialogContent ref={conteudoRef} onOpenAutoFocus={evento => { evento.preventDefault(); tituloRef.current?.focus({ preventScroll: true }); }} aria-describedby={undefined} overlayClassName="z-[1090]" data-amplo={amplo || undefined} className="financeiro-colorido filtros-modal gap-0 p-0">
-      <DialogHeader className="filtros-modal-cabecalho"><DialogTitle ref={tituloRef} tabIndex={-1} className="flex items-center gap-3 outline-none"><Settings2 size={22} className="text-primary" aria-hidden />Filtros</DialogTitle></DialogHeader>
-      <div className="filtros-modal-corpo"><div className="filtros-modal-campos">{children}{erro && <p role="alert" className="col-span-full text-sm text-destructive">{erro}</p>}</div></div>
-      <DialogFooter className="filtros-modal-rodape">
-        <Button type="button" variant="ghost" disabled={!temFiltros} onClick={onLimpar} aria-label="Limpar filtros">Limpar</Button>
-        <div className="flex gap-2">
-          {onAplicar && <DialogClose asChild><Button type="button" variant="outline">Cancelar</Button></DialogClose>}
-          {onAplicar ? <Button type="button" disabled={!!erro} onClick={() => { if (validarCampos()) onAplicar(); }}>Aplicar filtros</Button> : <DialogClose asChild><Button type="button" onClick={e => { if (!validarCampos()) e.preventDefault(); }}>Ver resultados</Button></DialogClose>}
-        </div>
-      </DialogFooter>
-    </DialogContent>
-  </Dialog>;
+  return <ModalTerrano aberto={aberto} titulo="Filtros" icone={Settings2} largura={amplo ? "ampla" : "padrao"} onFechar={() => onAbertoChange(false)}
+    refTitulo={tituloRef} refConteudo={conteudoRef} onOpenAutoFocus={evento => { evento.preventDefault(); tituloRef.current?.focus({ preventScroll: true }); }}
+    overlayClassName="z-[1090]" className="financeiro-colorido filtros-modal z-[1100]"
+    rodape={<>
+      <Button type="button" variant="ghost" className="mr-auto" disabled={!temFiltros} onClick={onLimpar} aria-label="Limpar filtros">Limpar</Button>
+      {onAplicar && <DialogClose asChild></DialogClose>}
+      {onAplicar ? <Button type="button" disabled={!!erro} onClick={() => { if (validarCampos()) onAplicar(); }}>Aplicar filtros</Button> : <DialogClose asChild><Button type="button" onClick={e => { if (!validarCampos()) e.preventDefault(); }}>Ver resultados</Button></DialogClose>}
+    </>}>
+    <div className="filtros-modal-campos">{children}{erro && <p role="alert" className="col-span-full text-sm text-destructive">{erro}</p>}</div>
+  </ModalTerrano>;
 }

@@ -1,5 +1,4 @@
 import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
-import { AjudaCampo } from "@/components/Dica";
 import { CampoResponsavel, RESPONSAVEL_VAZIO, nomeResponsavel, responsavelParaPayload, type Responsavel, podeEscolherResponsavel } from "../components/CampoResponsavel";
 import { TabelaFinanceira } from "@/financeiro/financeiro-ui";
 import { Button } from "@/components/ui/button";
@@ -142,8 +141,7 @@ export function ConferenciaSaldoLeite({
         </p>
       ) : (
         <p>
-          Nenhuma medição física informada para esta data. Ausência não
-          significa tanque vazio.
+          Nenhuma medição física nesta data
         </p>
       )}
       {podeLancar && (

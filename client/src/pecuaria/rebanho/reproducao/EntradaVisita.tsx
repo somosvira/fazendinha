@@ -9,7 +9,7 @@ import "./entrada-visita.css";
 export function EntradaVisita({ contexto, ocupado, podeLancar, onContinuar, onVoltar, existente = false }: { contexto: ReactNode; ocupado: boolean; podeLancar: boolean; onContinuar: (modo: ModoVisita) => void; onVoltar: () => void; existente?: boolean }) {
   const [modo,setModo]=useState<ModoVisita|null>(null);
   return <section className={`visita-fluxo visita-entrada entrada-compacta ${existente ? "entrada-existente" : "entrada-nova"}`}>
-    <div className="visita-breadcrumb"><span>Visitas veterinárias</span></div>
+    {!existente && <nav className="visita-breadcrumb" aria-label="Navegação"><a href="/pecuaria/visitas" onClick={e => { e.preventDefault(); if (!ocupado) onVoltar(); }}>Visitas veterinárias</a><span aria-hidden>/</span><span aria-current="page">Nova visita</span></nav>}
     <header className="visita-cabecalho"><h1>{existente?'Adicionar grupo':'Nova visita'}</h1></header>
     <form id="entrada-visita" onSubmit={e=>{e.preventDefault();if(modo&&(podeLancar||existente)&&!ocupado)onContinuar(modo);}}>
       <div className="entrada-conteudo"><section className={existente?'entrada-contexto':'visita-painel'} aria-label="Dados da visita">{!existente&&<div className="visita-painel-cabecalho"><h2>Dados da visita</h2></div>}<div className={existente?'entrada-fatos':'livre-corpo livre-grid'}>{contexto}</div></section>

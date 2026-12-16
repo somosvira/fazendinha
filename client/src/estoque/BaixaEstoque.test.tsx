@@ -201,7 +201,7 @@ it("fecha sem confirmação quando apenas os valores padrão foram carregados", 
   render(<BaixaEstoque modo="UNICO" produtoInicial={ficha} onFechar={onFechar} onSalvo={vi.fn()} />);
   expect(await screen.findByText("Único lote disponível")).toBeTruthy();
   await waitFor(() => expect(screen.getByLabelText("Centro de custo").textContent).toContain("Produção leiteira"));
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   expect(onFechar).toHaveBeenCalledOnce();
   expect(screen.queryByRole("dialog", { name: "Descartar alterações?" })).toBeNull();
 });
@@ -211,7 +211,7 @@ it("pede confirmação de descarte quando o operador edita o formulário", async
   render(<BaixaEstoque modo="UNICO" produtoInicial={ficha} onFechar={onFechar} onSalvo={vi.fn()} />);
   await pronto();
   preencher("Justificativa", "Uso no bezerreiro");
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   expect(screen.getByRole("dialog", { name: "Descartar alterações?" })).toBeTruthy();
   expect(onFechar).not.toHaveBeenCalled();
 });

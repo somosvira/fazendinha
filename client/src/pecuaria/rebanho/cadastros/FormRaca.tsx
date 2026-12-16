@@ -41,7 +41,7 @@ export function FormRaca({ raca, onSalvo, onFechar }: { raca: Raca | null; onSal
 
   const formId = "form-raca";
   return <PainelCadastro aberto icon={Dna} compacto titulo={raca ? `Editar ${raca.nome}` : "Nova raça"} onFechar={() => { if (!emCurso.current) onFechar(); }}
-    rodape={<><Button secondary onClick={onFechar} disabled={salvando}>Cancelar</Button><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : raca ? "Salvar raça" : "Criar raça"}</Button></>}>
+    rodape={<><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : raca ? "Salvar raça" : "Criar raça"}</Button></>}>
     <form data-pec-formulario id={formId} onSubmit={submeter} className="grid gap-4" noValidate>
       <ErrorBox erro={erroGeral} />
       <CampoFormulario id="raca-nome" rotulo="Nome da raça" obrigatorio erro={erros.nome}>{(p) => <input {...p} required maxLength={80} value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Girolando" className={classeInput} />}</CampoFormulario>

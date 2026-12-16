@@ -37,7 +37,7 @@ async function fatoTx(
     throw new RebanhoError("NAO_ENCONTRADO", "Fato não encontrado neste sítio");
   return fato;
 }
-async function previaTx(
+export async function previaTx(
   tx: Prisma.TransactionClient,
   tipo: TipoAnulacao,
   id: string,
@@ -48,6 +48,7 @@ async function previaTx(
     efeitos: string[] = [],
     criasIds: string[] = [];
   let exigeDestinoConsumo = false;
+  let avaliacaoBloqueioId: string | null = null;
   if (fato.status !== "VALIDO") impedimentos.push("Fato já anulado");
   if (tipo === "tentativas") {
     if (
@@ -90,23 +91,30 @@ async function previaTx(
         );
     }
     if (avaliacao.gestacaoId && avaliacao.gestacaoCriada) {
-      if (
-        (await tx.partoAnimal.count({
+      const [gestacao, parto, outra] = await Promise.all([
+        tx.gestacaoAnimal.findFirst({
+          where: { id: avaliacao.gestacaoId, animalId: fato.animalId, propriedadeId },
+        }),
+        tx.partoAnimal.findFirst({
           where: { gestacaoId: avaliacao.gestacaoId, status: "VALIDO" },
-        })) ||
-        (await tx.avaliacaoReprodutiva.count({
-          where: {
-            gestacaoId: avaliacao.gestacaoId,
-            id: { not: id },
-            status: "VALIDO",
-          },
-        }))
-      )
-        impedimentos.push("Gestação possui parto ou outras avaliações válidas");
-      else
-        efeitos.push(
-          "Anulação da gestação criada pela avaliação, sem perda física presumida",
-        );
+          select: { id: true },
+        }),
+        tx.avaliacaoReprodutiva.findFirst({
+          where: { gestacaoId: avaliacao.gestacaoId, id: { not: id }, status: "VALIDO" },
+          orderBy: [{ data: "desc" }, { criadoEm: "desc" }, { id: "desc" }],
+          select: { id: true, propriedadeId: true, animalId: true },
+        }),
+      ]);
+      if (!gestacao || gestacao.status !== "VALIDO" || gestacao.encerradaEm || gestacao.tipoEncerramento)
+        impedimentos.push("A gestação não está aberta neste sítio. Revise o encerramento antes de anular o diagnóstico.");
+      if (parto) impedimentos.push("Há um parto válido vinculado à gestação. Revise o parto primeiro.");
+      if (outra) {
+        impedimentos.push("Há outra avaliação válida vinculada à gestação. Revise essa avaliação primeiro.");
+        if (outra.propriedadeId === propriedadeId && outra.animalId === fato.animalId)
+          avaliacaoBloqueioId = outra.id;
+      }
+      if (!impedimentos.length)
+        efeitos.push("A gestação será anulada sem registrar uma perda gestacional.");
     }
   }
   if (tipo === "partos") {
@@ -163,12 +171,12 @@ async function previaTx(
     );
   }
   const vinculo = tipo === "tentativas" ? { tentativaId: id } : tipo === "avaliacoes" ? { avaliacaoId: id } : null;
-  const tarefasIatf = vinculo ? await tx.tarefaIatf.findMany({ where: vinculo }) : [];
+  const tarefasIatf = vinculo ? await tx.tarefaIatf.findMany({ where: vinculo, orderBy: { id: "asc" } }) : [];
   const atendimentosVisita = vinculo ? await tx.participanteVisita.findMany({ where: { OR: [
     { fatoTipo: tipo === "tentativas" ? "TentativaReprodutiva" : "AvaliacaoReprodutiva", fatoId: id },
     { tarefaId: { in: tarefasIatf.map((t) => t.id) } },
     { fatoTipo: "TarefaIatf", fatoId: { in: tarefasIatf.map((t) => t.id) } },
-  ] } }) : [];
+  ] }, orderBy: { id: "asc" } }) : [];
   if (tarefasIatf.length || atendimentosVisita.length)
     efeitos.push("A execução original permanece; tarefas IATF e atendimentos da visita exigirão regularização explícita");
   return {
@@ -180,12 +188,14 @@ async function previaTx(
     efeitos,
     criasIds,
     exigeDestinoConsumo,
+    avaliacaoBloqueioId,
     fingerprint: hashDados({
       fato,
       impedimentos,
       efeitos,
       criasIds,
       exigeDestinoConsumo,
+      avaliacaoBloqueioId,
       tarefasIatf,
       atendimentosVisita,
     }),
@@ -196,6 +206,32 @@ export const previaAnulacao = (
   id: string,
   propriedadeId: number,
 ) => previaTx(prisma, tipo, id, propriedadeId);
+/** O chamador valida a prévia sob a trava da matriz e reconcilia a agenda na mesma transação. */
+export async function aplicarAnulacaoAvaliacaoTx(
+  tx: Prisma.TransactionClient, id: string,
+  data: Parameters<typeof anularEvidenciaAvaliacaoTx>[2],
+) {
+  const a = await anularEvidenciaAvaliacaoTx(tx, id, data);
+  if (a.gestacaoId && a.gestacaoCriada)
+    await tx.gestacaoAnimal.update({
+      where: { id: a.gestacaoId },
+      data: { status: "ANULADO" },
+    });
+  if (a.gestacaoId && a.sexoFetal) {
+    const ultima = await tx.avaliacaoReprodutiva.findFirst({
+      where: {
+        gestacaoId: a.gestacaoId,
+        status: "VALIDO",
+        sexoFetal: { not: null },
+      },
+      orderBy: [{ data: "desc" }, { criadoEm: "desc" }],
+    });
+    await tx.gestacaoAnimal.update({
+      where: { id: a.gestacaoId },
+      data: { sexoFetal: ultima?.sexoFetal ?? null },
+    });
+  }
+}
 export async function anularFato(
   tipo: TipoAnulacao,
   id: string,
@@ -278,26 +314,7 @@ export async function anularFato(
               observacao: input.motivo,
             });
         } else if (tipo === "avaliacoes") {
-          const a = await anularEvidenciaAvaliacaoTx(tx, id, data);
-          if (a.gestacaoId && a.gestacaoCriada)
-            await tx.gestacaoAnimal.update({
-              where: { id: a.gestacaoId },
-              data: { status: "ANULADO" },
-            });
-          if (a.gestacaoId && a.sexoFetal) {
-            const ultima = await tx.avaliacaoReprodutiva.findFirst({
-              where: {
-                gestacaoId: a.gestacaoId,
-                status: "VALIDO",
-                sexoFetal: { not: null },
-              },
-              orderBy: [{ data: "desc" }, { criadoEm: "desc" }],
-            });
-            await tx.gestacaoAnimal.update({
-              where: { id: a.gestacaoId },
-              data: { sexoFetal: ultima?.sexoFetal ?? null },
-            });
-          }
+          await aplicarAnulacaoAvaliacaoTx(tx, id, data);
         } else if (tipo === "partos") {
           const p = await tx.partoAnimal.update({ where: { id }, data });
           if (p.gestacaoId)

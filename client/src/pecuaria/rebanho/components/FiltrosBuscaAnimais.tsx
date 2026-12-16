@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
-import { SlidersHorizontal, X } from "lucide-react";
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { SlidersHorizontal } from "lucide-react";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import { Button } from "@/components/ui/button";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 import { DatePicker } from "@/components/DatePicker";
@@ -22,12 +22,12 @@ export function FiltrosBuscaAnimais({aberto,onAbertoChange,valor,onAplicar,catal
   const mudarAbertura = (aberto:boolean) => {if(aberto){setRascunho(valor);setErro(null)}onAbertoChange(aberto)};
   const quantidade = contarFiltrosAvancados(valor,situacao);
   const propriedades = (catalogos?.propriedades??[]).filter(p=>sitioDoShell==null||p.id===sitioDoShell);
-  return <Dialog open={aberto} onOpenChange={mudarAbertura}>
-    <DialogTrigger asChild><Button ref={acionador} variant="outline" className="busca-animais-mais" aria-haspopup="dialog"><SlidersHorizontal aria-hidden/>Mais filtros{quantidade>0?` (${quantidade})`:""}</Button></DialogTrigger>
-    <DialogContent className="busca-animais-filtros-dialog" showCloseButton={false} aria-describedby={undefined} onOpenAutoFocus={e=>{e.preventDefault();titulo.current?.focus()}} onCloseAutoFocus={e=>{if(acionador.current?.isConnected){e.preventDefault();acionador.current.focus({preventScroll:true})}}}>
-      <form className="busca-animais-filtros-form" noValidate onSubmit={e=>{e.preventDefault();const erro=validarFiltrosAvancados(rascunho,situacao);setErro(erro);if(!erro){onAplicar(rascunho);onAbertoChange(false)}}}>
-        <header><DialogTitle tabIndex={-1} ref={titulo}>Mais filtros</DialogTitle><Button type="button" variant="ghost" size="icon" aria-label="Cancelar filtros" onClick={()=>onAbertoChange(false)}><X aria-hidden/></Button></header>
-        <div className="busca-animais-filtros-corpo">
+  return <ModalTerrano aberto={aberto} titulo="Mais filtros" icone={SlidersHorizontal} refTitulo={titulo}
+    gatilho={<Button ref={acionador} variant="outline" className="busca-animais-mais" aria-haspopup="dialog"><SlidersHorizontal aria-hidden/>Mais filtros{quantidade>0?` (${quantidade})`:""}</Button>}
+    onAbrir={()=>mudarAbertura(true)} onFechar={()=>mudarAbertura(false)} onOpenAutoFocus={e=>{e.preventDefault();titulo.current?.focus()}}
+    onCloseAutoFocus={e=>{if(acionador.current?.isConnected){e.preventDefault();acionador.current.focus({preventScroll:true})}}}
+    rodape={<><Button type="button" variant="ghost" className="mr-auto" onClick={()=>{setRascunho({...FILTROS_AVANCADOS_VAZIOS});setErro(null)}}>Limpar filtros</Button><Button type="submit" form="form-filtros-busca-animais">Aplicar filtros</Button></>}>
+      <form id="form-filtros-busca-animais" className="busca-animais-filtros-corpo" noValidate onSubmit={e=>{e.preventDefault();const erro=validarFiltrosAvancados(rascunho,situacao);setErro(erro);if(!erro){onAplicar(rascunho);onAbertoChange(false)}}}>
           <section><h3>Localização e classificação</h3><div className="busca-animais-filtros-grade">
             <label>Categoria<SelectCampo aria-label="Categoria" value={rascunho.categoriaId} onValueChange={v=>alterar("categoriaId",v)} disabled={!catalogos}><option value="">Todas</option>{categorias.map(c=><option key={c.id} value={c.id}>{c.nome}</option>)}<option value="__sem_categoria__">Sem categoria</option><option value="__manual__">Categoria definida manualmente</option></SelectCampo></label>
             <label>Finalidade<SelectCampo aria-label="Finalidade" value={rascunho.aptidao} onValueChange={v=>alterar("aptidao",v as FiltrosAvancadosAnimais["aptidao"])}><option value="">Todas</option>{Object.entries(ROTULO_APTIDAO).map(([v,r])=><option key={v} value={v}>{r}</option>)}</SelectCampo></label>
@@ -46,9 +46,6 @@ export function FiltrosBuscaAnimais({aberto,onAbertoChange,valor,onAplicar,catal
             <label>Data final<DatePicker aria-label="Data final da baixa" value={rascunho.baixaAte} min={rascunho.baixaDe || undefined} onChange={v=>alterar("baixaAte",v)} disabled={situacao==="ATIVO"}/></label>
           </div></details>
           {erro&&<p className="busca-animais-filtros-erro" role="alert">{erro}</p>}
-        </div>
-        <footer><Button type="button" variant="link" className="busca-animais-filtros-limpar" onClick={()=>{setRascunho({...FILTROS_AVANCADOS_VAZIOS});setErro(null)}}>Limpar filtros</Button><Button type="button" variant="outline" onClick={()=>onAbertoChange(false)}>Cancelar</Button><Button type="submit">Aplicar filtros</Button></footer>
       </form>
-    </DialogContent>
-  </Dialog>;
+  </ModalTerrano>;
 }

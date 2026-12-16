@@ -1,3 +1,4 @@
+import { ScanHeart } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
@@ -45,15 +46,13 @@ export function RevisarToqueAptidao({ exameId, propriedadeId, onMudou, combinado
       setErro("");
       setAberto(true);
     }}>{naFicha ? "Revisar exame" : "Revisar exame de aptidão"}</Button>
-    {aberto && <DialogFinanceiro titulo="Revisar exame de aptidão" onClose={() => { if (!ocupado) setAberto(false); }}
+    {aberto && <DialogFinanceiro icon={ScanHeart} titulo="Revisar exame de aptidão" onClose={() => { if (!ocupado) setAberto(false); }}
       rodape={<div className="flex flex-wrap justify-end gap-2">
-        <Button variant="outline" disabled={ocupado} onClick={() => setAberto(false)}>Cancelar</Button>
         <Button type="submit" form={formulario} disabled={ocupado || motivo.trim().length < 5}>
           {ocupado ? "Registrando…" : "Confirmar revisão do exame"}
         </Button>
       </div>}>
-      <form id={formulario} onSubmit={salvar} className="grid gap-4 p-5">
-        <p className="text-sm text-muted-foreground">A revisão fica no histórico do exame.{combinado && " O diagnóstico de gestação e seus vínculos são preservados."}</p>
+      <form id={formulario} onSubmit={salvar} className="grid gap-4">
         <fieldset disabled={ocupado} className="grid gap-4 sm:grid-cols-2">
           {!combinado && <CampoFormulario id={formulario + "-acao"} rotulo="Revisão do toque">
             {props => <SelectCampo {...props} value={acao} onValueChange={setAcao}>

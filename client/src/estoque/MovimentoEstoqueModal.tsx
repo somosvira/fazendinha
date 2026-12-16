@@ -1,3 +1,4 @@
+import { Package, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, brl, dataBR, ErrorBox, Pill } from "../financeiro/financeiro-ui";
 import { DialogFinanceiro } from "../financeiro/DialogFinanceiro";
@@ -64,14 +65,14 @@ export function MovimentoEstoqueModal({ movimentoId, propriedadeId, unidade, nom
   const podeEstornar = !!m && (!!baixa || !!m.retiradaCaixa) && m.status === "CONFIRMADO" && !m.estorno && !!onEstornado && podeDarBaixaEstoque();
 
   return <>
-    <DialogFinanceiro titulo={m ? `${TIPO[m.tipo]} #${m.seq} · ${m.produto}` : "Movimento de estoque"}
+    <DialogFinanceiro icon={Package} titulo={m ? `${TIPO[m.tipo]} #${m.seq} · ${m.produto}` : "Movimento de estoque"}
       eyebrow={m ? `${dataBR(m.data)} · ${rotuloOrigemMovimento(m)}` : ""}
-      onClose={onFechar} className="sm:max-w-2xl"
+      onClose={onFechar}
       rodape={<div className="flex flex-wrap justify-end gap-3">
         {podeEstornar && <Button secondary onClick={() => setEstornando(true)}>{m?.retiradaCaixa ? "Estornar retirada" : "Estornar baixa"}</Button>}
         {m && <LinkInterno area="estoque" aparencia="botao-secundario" href={`/estoque/produtos/${m.produtoId}`}>Ver produto no estoque</LinkInterno>}
       </div>}>
-      <div className="grid gap-5 p-5">
+      <div className="grid gap-5">
         <ErrorBox erro={erro} />
         {erro && <Button secondary className="justify-self-start" onClick={() => setRevisao(atual => atual + 1)}>Tentar novamente</Button>}
         {!m && !erro && <EsqueletoFichaCorpo />}
@@ -156,10 +157,9 @@ function EstornoBaixa({ movimento, onFechar, onSalvo }: { movimento: MovimentoDT
     }
   }
 
-  return <PainelCadastro aberto camada="sobreDetalhe" compacto titulo={movimento.retiradaCaixa ? "Estornar retirada" : "Estornar baixa"} subtitulo={movimento.produto} bloqueado={salvando} onFechar={onFechar}
-    rodape={fechar => <><Button secondary onClick={fechar} disabled={salvando}>Cancelar</Button><Button danger type="submit" form="estornar-baixa" carregando={salvando}>Confirmar estorno</Button></>}>
+  return <PainelCadastro icon={Undo2} aberto camada="sobreDetalhe" compacto titulo={movimento.retiradaCaixa ? "Estornar retirada" : "Estornar baixa"} subtitulo={movimento.produto} bloqueado={salvando} onFechar={onFechar}
+    rodape={<><Button danger type="submit" form="estornar-baixa" carregando={salvando}>Confirmar estorno</Button></>}>
     <form id="estornar-baixa" noValidate className="grid gap-3" onSubmit={evento => { evento.preventDefault(); void confirmar(); }}>
-      <p className="text-sm">O estorno devolve a quantidade ao estoque e mantém a baixa original no histórico.</p>
       <CampoFormulario id="estorno-motivo" rotulo="Motivo do estorno" obrigatorio erro={erro}>{props =>
         <textarea {...props} ref={motivoRef} required disabled={salvando} maxLength={500} rows={3} className={classeInput} value={motivo}
           onChange={evento => { setMotivo(evento.target.value); setErro(undefined); }} />

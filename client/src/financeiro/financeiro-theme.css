@@ -32,8 +32,8 @@
 :root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido .fin-painel { border-top: 1px solid var(--border); }
 :is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content) .fin-indicador,
 :root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido .fin-indicador { background: var(--card); border: 1px solid var(--border); box-shadow: var(--fin-shadow); border-radius: var(--radius); }
-:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content) :is(.fin-cabecalho, .fin-modal-cabecalho),
-:root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido :is(.fin-cabecalho, .fin-modal-cabecalho) { background: var(--card); }
+:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content) .fin-cabecalho,
+:root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido .fin-cabecalho { background: var(--card); }
 :is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content) :is(.fin-cabecalho, .fin-painel) :is(h2, h3),
 :root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido :is(.fin-cabecalho, .fin-painel) :is(h2, h3) { color: var(--fin-heading); }
 :is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content) .fin-linha,
@@ -137,11 +137,10 @@
 :root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) [data-slot="dialog-content"]:not(.financeiro-colorido) { color: var(--foreground); font-family: var(--sans); border-radius: var(--fin-radius-panel); overflow: hidden; box-shadow: var(--fin-dialog-shadow); }
 :root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) [data-slot="dialog-content"][data-fin-scroll="conteudo"] { overflow-y: auto; overflow-x: hidden; }
 :root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) [data-slot="dialog-content"] [data-slot="dialog-title"] { font-family: var(--font-display); color: var(--fin-heading); font-weight: 750; }
-:root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido :is(.fin-dialogo-cabecalho, .fin-modal-cabecalho, [data-slot="sheet-header"], [data-slot="dialog-header"].fin-cabecalho) { background: var(--card); border-bottom-color: var(--border); }
-:root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido :is(.fin-dialogo-rodape, [data-slot="sheet-footer"]) { background: var(--fin-surface-subtle); }
+:root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido [data-slot="sheet-header"] { background: var(--card); border-bottom-color: var(--border); }
+:root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido [data-slot="sheet-footer"] { background: var(--fin-surface-subtle); }
 :root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) [data-slot="dialog-content"] > [data-slot="dialog-header"] { background: var(--card); border-bottom-color: var(--border); }
 :root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) [data-slot="dialog-content"] > [data-slot="dialog-footer"] { background: var(--card); }
-:root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido .fin-dialogo-cabecalho .fin-section-icon,
 :root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido :is([data-slot="sheet-header"], [data-slot="dialog-header"]) .fin-section-icon { background: var(--primary); color: var(--primary-foreground); }
 :root:has(:is(.financeiro-content, .pecuaria-content, .estoque-content, .cooperativa-content)) .financeiro-colorido [data-slot="dialog-description"] { color: var(--muted-foreground); }
 @media (max-width: 1100px) {

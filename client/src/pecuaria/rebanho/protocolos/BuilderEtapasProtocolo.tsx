@@ -1,4 +1,3 @@
-import { createPortal } from "react-dom";
 import { Pencil, Trash2, Plus } from "lucide-react";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { AjudaCampo } from "../../../components/Dica";
@@ -258,7 +257,7 @@ export function BuilderEtapasProtocolo<T extends AcaoBuilderEtapas>({ tituloQuad
             <Button secondary type="button" aria-label={`Editar ${linha.procedimento} · ${g.momento?.nome ?? "ação legada"}`} disabled={!editavel} onClick={() => { setSelecionada(g.chave); setAcaoSelecionada(indice); abrirEdicao(); }}><Pencil size={16} aria-hidden /></Button>; } }]),
         ]} />
     </div>
-    {!quadroSomenteLeitura && edicaoAberta && grupo && <PainelCadastro aberto camada="sobreDetalhe" titulo={`Editar etapa · ${grupo.momento?.nome ?? "Ação legada"}`} largura="sm:max-w-[724px]" className="quadro-etapa-dialogo" onOpenAutoFocus={focarAoAbrir} rascunhoPersistido onFechar={cancelarEdicao} rodape={<>{passoModal === 0 && <Button secondary type="button" onClick={cancelarEdicao}>Cancelar</Button>}{passoModal === 1 && <Button secondary type="button" onClick={() => setPassoModal(0)}>Voltar aos dados</Button>}<Button type="button" onClick={() => passoModal === 0 ? setPassoModal(1) : encerrarEdicao()}>{passoModal === 0 ? "Ir para procedimentos" : "Concluir etapa"}</Button></>}>
+    {!quadroSomenteLeitura && edicaoAberta && grupo && <PainelCadastro icon={Pencil} aberto camada="sobreDetalhe" titulo={`Editar etapa · ${grupo.momento?.nome ?? "Ação legada"}`} className="quadro-etapa-dialogo" onOpenAutoFocus={focarAoAbrir} rascunhoPersistido onFechar={cancelarEdicao} rodape={<>{passoModal === 0 && null}{passoModal === 1 && <Button secondary type="button" onClick={() => setPassoModal(0)}>Voltar aos dados</Button>}<Button type="button" onClick={() => passoModal === 0 ? setPassoModal(1) : encerrarEdicao()}>{passoModal === 0 ? "Ir para procedimentos" : "Concluir etapa"}</Button></>}>
       <nav className="quadro-passos" aria-label="Edição da etapa">
         <button type="button" aria-current={passoModal === 0 ? "step" : undefined} onClick={() => setPassoModal(0)}><span>1</span> Dados da etapa</button>
         <button type="button" aria-current={passoModal === 1 ? "step" : undefined} onClick={() => setPassoModal(1)}><span>2</span> Procedimentos</button>
@@ -358,7 +357,7 @@ export function BuilderEtapasProtocolo<T extends AcaoBuilderEtapas>({ tituloQuad
           {grupo.acoes.length > 10 && <Paginacao paginaAtual={paginaAcoes} totalPaginas={Math.ceil(grupo.acoes.length / 10)} totalItens={grupo.acoes.length} itensPorPagina={10} onPaginaChange={p => setPaginasAcoes(ps => ({ ...ps, [grupo.chave]: p }))} rotulo="procedimentos da etapa" idSelect={`${id}-pagina-procedimentos`} />}
           <Button secondary type="button" disabled={!editavel} onClick={removerEtapa}>Remover esta etapa</Button>
         </>}
-      </section>); return editorEmModal ? edicaoAberta && <PainelCadastro aberto camada="sobreDetalhe" titulo={`Editar etapa · ${grupo?.momento?.nome ?? "Ação legada"}`} onFechar={() => { onChange(antesDaEdicao.current); setEdicaoAberta(false); }} rodape={<Button secondary type="button" onClick={() => setEdicaoAberta(false)}>Concluir edição da etapa</Button>}>{conteudo}</PainelCadastro> : conteudo; })()}
+      </section>); return editorEmModal ? edicaoAberta && <PainelCadastro icon={Pencil} aberto camada="sobreDetalhe" titulo={`Editar etapa · ${grupo?.momento?.nome ?? "Ação legada"}`} onFechar={() => { onChange(antesDaEdicao.current); setEdicaoAberta(false); }} rodape={<Button secondary type="button" onClick={() => setEdicaoAberta(false)}>Concluir edição da etapa</Button>}>{conteudo}</PainelCadastro> : conteudo; })()}
     </div>
   </div>;
 }

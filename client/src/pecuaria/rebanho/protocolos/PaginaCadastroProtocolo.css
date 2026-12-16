@@ -154,53 +154,45 @@
 .cadastro-protocolo-quadro .cadastro-protocolo-editor .quadro-protocolo tbody th[scope="rowgroup"] { background: #f7faf9; border-inline-end: 1px solid #dce7e5; }
 .cadastro-protocolo-editor .quadro-protocolo tbody th[scope="rowgroup"] strong { font-size: 14px; }
 .quadro-manutencao .quadro-manutencao-acao { background: transparent; font-size:14px; }
-
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo { border-radius: 14px; }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo [data-slot="dialog-header"] { padding: 13px 24px 10px; border-bottom: 0; }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo [data-slot="dialog-title"] { font-size: 21px; }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo > [data-slot="dialog-header"] + div { padding: 8px 17px 17px; }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-resumo { margin: 0 6px 12px; padding: 9px 18px; border: 1px solid #dce7e5; }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo { gap: 17px; padding-top: 11px; }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo section { padding-left: 17px; }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo :is(h3, legend) { margin-bottom: 12px; }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-lista-procedimentos { min-height: 218px; }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-lista-procedimentos label { gap: 9px; font-size:14px; line-height: 1.35; padding: 12px 10px; }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-lista-procedimentos input { flex: 0 0 auto; }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo section label { font-size:16px; line-height: 1.5; }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo section [role="combobox"] { min-height: var(--campo-altura); height: var(--campo-altura); font-size: 16px; border-color: #9db6b1; }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo section [aria-invalid="true"] { border-color: var(--destructive); }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-quantidade { min-height: 36px; margin-top: 4px; }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo [data-slot="dialog-footer"] button:first-child { min-width: 108px; }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo [data-slot="dialog-footer"] button:last-child { min-width: 150px; }
+.modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-resumo { margin: 0 6px 12px; padding: 9px 18px; border: 1px solid #dce7e5; }
+.modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo { gap: 17px; padding-top: 11px; }
+.modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo section { padding-left: 17px; }
+.modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo :is(h3, legend) { margin-bottom: 12px; }
+.modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-lista-procedimentos { min-height: 218px; }
+.modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-lista-procedimentos label { gap: 9px; font-size:14px; line-height: 1.35; padding: 12px 10px; }
+.modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-lista-procedimentos input { flex: 0 0 auto; }
+.modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo section label { font-size:16px; line-height: 1.5; }
+.modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo section [role="combobox"] { min-height: var(--campo-altura); height: var(--campo-altura); font-size: 16px; border-color: #9db6b1; }
+.modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo section [aria-invalid="true"] { border-color: var(--destructive); }
+.modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-quantidade { min-height: 36px; margin-top: 4px; }
 .quadro-quantidade { cursor: text; gap: 4px; }
 .quadro-quantidade input { padding: 5px 0; appearance: textfield; }
 .quadro-quantidade input::-webkit-inner-spin-button,
 .quadro-quantidade input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 .quadro-quantidade:has([aria-invalid="true"]) { border-color: var(--destructive); }
 .quadro-produto-manutencao + div .quadro-quantidade { min-height: 40px; }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-quantidade input[type="number"] {
+.modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-quantidade input[type="number"] {
   min-height: 0;
   font-size: 14px;
   line-height: 1.3;
 }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo [data-slot="select-trigger"] {
+.modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo [data-slot="select-trigger"] {
   height: var(--campo-altura);
   min-height: var(--campo-altura);
 }
 @media (max-width: 700px) {
-  .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-lista-procedimentos { min-height: 0; }
-  .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo section { padding-left: 0; }
-  .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo section [role="combobox"] { min-height: var(--campo-altura); }
-  .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-quantidade input[type="number"] { font-size: 16px; }
-  .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo [data-slot="select-trigger"] { height: 40px; min-height: 40px; font-size: 16px; }
+  .modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-lista-procedimentos { min-height: 0; }
+  .modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo section { padding-left: 0; }
+  .modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo section [role="combobox"] { min-height: var(--campo-altura); }
+  .modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-quantidade input[type="number"] { font-size: 16px; }
+  .modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo [data-slot="select-trigger"] { height: 40px; min-height: 40px; font-size: 16px; }
 }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo [data-slot="dialog-footer"] button:first-child { border-color: #9db6b1; }
 @media (max-width: 500px) {
-  .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo { grid-template-columns: minmax(0, 1fr); }
-  .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo section > div,
-  .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-produto { min-width: 0; grid-template-columns: minmax(0, 1fr); }
-  .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-produto { display: grid; }
-  .fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-produto > button { justify-self: start; }
+  .modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo { grid-template-columns: minmax(0, 1fr); }
+  .modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-etapa-corpo section > div,
+  .modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-produto { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-produto { display: grid; }
+  .modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-produto > button { justify-self: start; }
 }
 .cadastro-reprodutivo { display:block; }
 .cadastro-reprodutivo-cabecalho { display:flex; align-items:center; gap:8px; margin-bottom:18px; }
@@ -264,12 +256,11 @@
 .quadro-etapa-resumo dd { margin:3px 8px 0 0; font-weight:650; overflow-wrap:anywhere; }
 .quadro-item-procedimento { display:flex; align-items:center; justify-content:space-between; border:1px solid transparent; border-radius:6px; min-width:0; }
 .quadro-item-procedimento:has(:checked) { background:var(--secondary); border-color:var(--fin-control-border); }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-item-procedimento label { border:0; padding:7px; flex:1; min-width:0; min-height:38px; background:transparent; overflow-wrap:anywhere; }
+.modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-item-procedimento label { border:0; padding:7px; flex:1; min-width:0; min-height:38px; background:transparent; overflow-wrap:anywhere; }
 .quadro-remover-procedimento { display:grid; flex:none; place-items:center; width:34px; height:34px; margin-inline-end:3px; border-radius:6px; color:var(--destructive); }
 .quadro-remover-procedimento:hover:not(:disabled) { background:var(--muted); }
 .quadro-remover-procedimento:disabled { opacity:.45; }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo [data-slot="dialog-footer"] { flex-direction:row; flex-wrap:wrap; justify-content:space-between; }
-.fin-cadastro-dialog[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-quantidade { width:min(100%, 9rem); }
+.modal-terrano[data-slot="dialog-content"].quadro-etapa-dialogo .quadro-quantidade { width:min(100%, 9rem); }
 .quadro-dia-campo { display:flex; align-items:stretch; border:1px solid var(--input); border-radius:8px; }
 .quadro-dia-campo > span { display:grid; place-items:center; padding-inline:9px; background:var(--secondary); border-inline-end:1px solid var(--border); border-radius:8px 0 0 8px; }
 .quadro-dia-campo input { margin:0; border:0; min-width:0; }

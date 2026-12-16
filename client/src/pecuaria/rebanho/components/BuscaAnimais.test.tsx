@@ -70,7 +70,7 @@ it("só aplica os filtros avançados ao confirmar e descarta o rascunho ao cance
  render(<BuscaAnimais {...props()}/>);await screen.findByRole("button",{name:/DEV-019/});const chamadas=listar.mock.calls.length;
  fireEvent.click(screen.getByRole("button",{name:"Mais filtros"}));expect(screen.getByRole("dialog",{name:"Mais filtros"})).toBeTruthy();
  fireEvent.change(screen.getByRole("combobox",{name:"Origem"}),{target:{value:"COMPRADO"}});
- expect(listar).toHaveBeenCalledTimes(chamadas);fireEvent.click(screen.getByRole("button",{name:"Cancelar"}));
+ expect(listar).toHaveBeenCalledTimes(chamadas);fireEvent.click(screen.getByRole("button",{name:"Fechar"}));
  fireEvent.click(screen.getByRole("button",{name:"Mais filtros"}));expect(screen.getByRole("combobox",{name:"Origem"})).toHaveProperty("value","");
  fireEvent.change(screen.getByRole("combobox",{name:"Origem"}),{target:{value:"COMPRADO"}});
  fireEvent.change(screen.getByRole("spinbutton",{name:"Mínima, em meses"}),{target:{value:"0"}});

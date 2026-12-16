@@ -32,7 +32,7 @@ describe("controle de lotes por validade", () => {
   });
   it("ativo sem saldo não oferece identificação nem cria lote", async () => {
     render(<PartidasProduto produtoId="p" propriedadeId={2} rastreado onMudou={vi.fn()} />);
-    expect(screen.getByText("Ativo: entradas e saídas registram lote e validade.")).toBeTruthy();
+    expect(screen.getByText("Ativo")).toBeTruthy();
     expect((screen.getByRole("switch", { name: "Controlar lotes por validade" }) as HTMLInputElement).disabled).toBe(true);
     await waitFor(() => expect(listarPartidasNutricionais).toHaveBeenCalled());
     expect(screen.queryByText("Identificar estoque sem validade")).toBeNull();
@@ -60,12 +60,14 @@ describe("controle de lotes por validade", () => {
     render(<PartidasProduto produtoId="p" propriedadeId={2} rastreado={false} onMudou={vi.fn()} />);
     fireEvent.click(screen.getByRole("switch", { name: "Controlar lotes por validade" }));
     await screen.findByText(/Fazenda Rio Novo: 20/);
-    expect(screen.getByText(/Quantidade e valor totais serão preservados/)).toBeTruthy();
+    expect(screen.getByText(/2 movimento\(s\) anteriores ficam sem validade/)).toBeTruthy();
   });
   it("prévia sem movimentos explicita ausência de saldo e lote vazio", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ revisao: "r", movimentosLegados: 0, saldos: [] }) }));
     render(<PartidasProduto produtoId="p" propriedadeId={2} rastreado={false} onMudou={vi.fn()} />);
     fireEvent.click(screen.getByRole("switch", { name: "Controlar lotes por validade" }));
-    await screen.findByText(/A ativação não cria lote vazio nem saldo/);
+    await screen.findByText(/A ativação é permanente/);
+    expect(screen.queryByText(/na unidade do Produto/)).toBeNull();
+    expect(screen.queryByText(/movimento\(s\) anteriores/)).toBeNull();
   });
 });

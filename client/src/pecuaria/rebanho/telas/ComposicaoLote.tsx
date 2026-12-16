@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { MapPin, TrendingUp, Weight } from "lucide-react";
-import { Button, Pill, Empty } from "@/financeiro/financeiro-ui";
+import { Button, Pill } from "@/financeiro/financeiro-ui";
 import { buscarResumoLote } from "../api";
 import type { Lote, ResumoLote } from "../types";
 import { formatarGmd, formatarKg } from "../lib/peso";
@@ -71,12 +71,12 @@ function Cartao({ lote, acoes, onAbrir }: { lote: Lote; acoes: ReactNode; onAbri
         <div>
           <span><Weight size={15} aria-hidden />Peso médio</span>
           <strong>{resumo ? formatarKg(resumo.peso.medioKg) : "—"}</strong>
-          {resumo && <small>{resumo.peso.medioKg == null ? "Sem pesagens" : `${total - resumo.peso.semPeso} de ${total} com pesagem`}</small>}
+          {resumo && resumo.peso.medioKg != null && resumo.peso.semPeso > 0 && <small>{total - resumo.peso.semPeso} de {total} com pesagem</small>}
         </div>
         <div>
           <span><TrendingUp size={15} aria-hidden />GMD · 30 dias</span>
           <strong>{resumo ? formatarGmd(resumo.gmd.medio) : "—"}</strong>
-          {resumo && <small>{resumo.gmd.comGmd} de {total} com GMD</small>}
+          {resumo && resumo.gmd.comGmd > 0 && resumo.gmd.comGmd < total && <small>{resumo.gmd.comGmd} de {total} com GMD</small>}
         </div>
       </div>
     </div>

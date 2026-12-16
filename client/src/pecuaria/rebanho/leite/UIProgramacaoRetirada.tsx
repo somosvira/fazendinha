@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
 import { DialogConsultaLeite as SecaoDetalhesLeite } from "./DialogConsultaLeite";
 import { useEffect, useId, useRef, useState } from "react";
-import { CalendarDays, Settings2 } from "lucide-react";
+import { CalendarDays, Settings2, History, Truck } from "lucide-react";
 import { PainelCadastro } from "@/financeiro/PainelCadastro";
 import { listarProdutos, type ProdutoDTO } from "../../../estoque/api";
 import { getPropriedadeAtiva, pedirTrocaSitio } from "../../../propriedadeScope";
@@ -214,13 +214,13 @@ function ProgramacaoRetiradaDoSitio({ sitio, podeLancar, tituloPagina }: { sitio
               ]} />
             </div>
           )) : (
-            <p>
+            <Empty>
               {dados.vigente?.tipo === "META_LITROS"
                 ? "A meta de litros não determina uma data de retirada."
                 : "Nenhuma retirada prevista no intervalo."}
-            </p>
+            </Empty>
           )}
-          <SecaoDetalhesLeite  titulo={<>
+          <SecaoDetalhesLeite icon={History}  titulo={<>
               Histórico da rotina de coleta ({dados.historico.length})
             </>}>
 
@@ -360,12 +360,11 @@ function ConfigurarRetirada({
   }
   const formId = useId();
   return (
-    <PainelCadastro aberto titulo="Configurar rotina de coleta" onFechar={aoFechar} bloqueado={salvando}
+    <PainelCadastro icon={Truck} aberto titulo="Configurar rotina de coleta" onFechar={aoFechar} bloqueado={salvando}
       alteracoesExternas={vigencia !== minima || tipo !== (vigente?.tipo ?? "DIARIA") ||
         dia !== (vigente?.diaSemana ?? 1) || dias.length !== (vigente?.diasSemana?.length ?? 0) ||
         dias.some((d, i) => d !== vigente?.diasSemana?.[i]) || produto !== (vigente?.produtoId ?? "")}
-      rodape={fechar => <>
-        <Button variant="outline" type="button" disabled={salvando} onClick={fechar}>Cancelar</Button>
+      rodape={<>
         <Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : "Salvar rotina de coleta"}</Button>
       </>}>
         

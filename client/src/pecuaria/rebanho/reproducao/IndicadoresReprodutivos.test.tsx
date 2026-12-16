@@ -20,7 +20,7 @@ import {
   abrirEmissaoIndicadores,
   type SnapshotIndicadoresReprodutivos,
 } from "./indicadores-api";
-vi.mock("../../relatorios/ControlesRelatorio",()=>({ControleRelatorio:({children}:{children:import('react').ReactNode})=><>{children}</>}));
+vi.mock("../../relatorios/ControlesRelatorio",()=>({ControleRelatorio:({children,gatilho}:{children:import('react').ReactNode;gatilho?:(abrir:()=>void)=>import('react').ReactNode})=><>{gatilho?.(()=>{})}{children}</>}));
 vi.mock("@/financeiro/SelectCampo",()=>({SelectCampo:({children,value,onValueChange,...props}:{children:import('react').ReactNode;value:string;onValueChange:(v:string)=>void})=><select {...props} value={value} onChange={e=>onValueChange(e.target.value)}>{children}</select>}));
 beforeEach(()=>{vi.mocked(consultarIndicadores).mockResolvedValue(snapshot());vi.mocked(listarEmissoesIndicadores).mockResolvedValue([])});
 vi.mock("./api", () => ({ reqV4: vi.fn().mockResolvedValue([]) }));

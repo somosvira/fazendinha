@@ -2,14 +2,13 @@ import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { PainelCadastro } from "@/financeiro/PainelCadastro";
 import { useBuscaUrl } from "../../../lib/useBuscaUrl";
 import {BarraRelatorio,AcoesRelatorio} from "../../relatorios/ConsultaRelatorioUI";
-import {Card} from "@/components/ui/card";
-import {CalendarDays} from "lucide-react";
+import { CalendarDays } from "lucide-react";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import {DatePicker} from "@/components/DatePicker";
 import {Badge} from "@/components/ui/badge";
 import {ResumoRelatorioLeite} from "../../relatorios/ResumoRelatorioLeite";
-import {Dialog,DialogContent,DialogHeader,DialogTitle} from "@/components/ui/dialog";
 import {Input} from "@/components/ui/input";
-import {History,SlidersHorizontal} from "lucide-react";
+import {History} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ExportacaoProducaoLeite } from "./ExportacaoProducaoLeite";
 import { SecaoDetalhesLeite } from "./SecaoDetalhesLeite";
@@ -319,6 +318,7 @@ export function RelatoriosLeite({
       setOcupado(false);
     }
   }
+  const periodoVisivel = `${dataPt(emissao?.snapshot.filtros.inicio ?? periodoAtual.inicio)} a ${dataPt(emissao?.snapshot.filtros.fim ?? periodoAtual.fim)}`;
   return (
     <section className="leite-operacoes leite-comercial-consulta rel-leite">
       <BarraRelatorio acoes={<AcoesRelatorio imprimir={emissao?()=>window.print():undefined} impressaoDesabilitada={ocupado} acoes={[
@@ -326,11 +326,11 @@ export function RelatoriosLeite({
         ...(podeExportar&&!lista?.consolidado?[{rotulo:'Emitir relatório preservado',executar:()=>setFiltrosAbertos(true),desabilitado:ocupado||!lista}]:[]),
         {rotulo:'Emissões anteriores',executar:()=>setHistoricoAberto(true),icone:<History size={16}/>},
         ...(emissao?[{rotulo:'Voltar à consulta atual',executar:()=>setEmissao(null)}]:[]),
-      ]}/>}><Card className="rel-periodo-compacto"><CalendarDays size={19} aria-hidden/><strong>{dataPt(emissao?.snapshot.filtros.inicio??periodoAtual.inicio)} a {dataPt(emissao?.snapshot.filtros.fim??periodoAtual.fim)}</strong><Button variant="outline" size="sm" onClick={()=>setFiltrosAbertos(true)}><SlidersHorizontal size={15}/>Período e emissão</Button></Card>{emissao&&<Badge variant="outline">Emissão preservada</Badge>}</BarraRelatorio>
+      ]}/>}><Button className="rel-periodo-botao" variant="outline" aria-haspopup="dialog" aria-label={`Período e emissão: ${periodoVisivel}`} onClick={()=>setFiltrosAbertos(true)}><CalendarDays size={18} aria-hidden/>{periodoVisivel}</Button>{emissao&&<Badge variant="outline">Emissão preservada</Badge>}</BarraRelatorio>
       {!emissao && (sitioRelatorio!=null || lista?.consolidado) && <ResumoRelatorioLeite key={`${sitioRelatorio}:${periodoAtual.inicio}:${periodoAtual.fim}`} propriedadeId={sitioRelatorio} inicio={periodoAtual.inicio} fim={periodoAtual.fim}/>}
-      <PainelCadastro aberto={filtrosAbertos} titulo="Período e emissão de leite"
+      <PainelCadastro icon={CalendarDays} aberto={filtrosAbertos} titulo="Período e emissão de leite"
         onFechar={() => setFiltrosAbertos(false)} bloqueado={ocupado} rascunhoPersistido
-        largura="sm:max-w-5xl"
+        largura="ampla"
         rodape={<>
           <Button variant="outline" type="button" onClick={()=>{setEmissao(null);setPeriodoAtual({inicio,fim});setFiltrosAbertos(false)}} disabled={ocupado||!inicio||!fim||inicio>fim||fim>hojeOperacional()}>Consultar produção atual</Button>
           {podeExportar && !lista?.consolidado && <Button type="submit" form={formPeriodoId} disabled={ocupado || !lista}>Emitir relatório preservado</Button>}
@@ -375,7 +375,7 @@ export function RelatoriosLeite({
         </section></div>
       </PainelCadastro>
       {erro && <p role="alert">{erro}</p>}
-      <Dialog open={historicoAberto} onOpenChange={setHistoricoAberto}><DialogContent className="rel-detalhe-dialog leite-relatorio-dialog leite-operacoes" aria-describedby={undefined}><DialogHeader><DialogTitle>Emissões preservadas de leite</DialogTitle></DialogHeader>{lista && (
+      <ModalTerrano aberto={historicoAberto} titulo="Emissões preservadas de leite" icone={History} largura="ampla" className="rel-detalhe-dialog leite-relatorio-dialog leite-operacoes" onFechar={() => setHistoricoAberto(false)}>{lista && (
         <section aria-label="Emissões disponíveis">
 
           {lista.itens.length ? (
@@ -393,7 +393,7 @@ export function RelatoriosLeite({
           )}
           <PaginacaoTerrano pagina={pagina} totalPaginas={Math.ceil(lista.total / lista.tamanho)} total={lista.total} porPagina={lista.tamanho} rotulo="Paginação de emissões" substantivo="emissões" onPagina={setPagina} />
         </section>
-      )}</DialogContent></Dialog>
+      )}</ModalTerrano>
       {emissao && (
         <>
           <ConteudoEmissao key={emissao.id} emissao={emissao} podeFinanceiro={podeFinanceiro} />
@@ -459,8 +459,7 @@ function ConteudoEmissao({ emissao, podeFinanceiro }: { emissao: Emissao; podeFi
       <h2 id={ancora("qualidade")}>Qualidade nas amostras</h2>
       {!s.dados.qualidade.length && (
         <p>
-          Nenhuma análise registrada neste período. Isso não comprova qualidade
-          nem ausência de restrição.
+          Nenhuma análise neste período
         </p>
       )}
       {s.dados.qualidade
@@ -678,7 +677,6 @@ function ComercialPreservado({
                   {v.valorPagamentoInformado === null
                     ? "Não informado"
                     : dinheiro(v.valorPagamentoInformado)}
-                  . Não comprova recebimento.
                 </p>
                 <ul>
                   {v.componentes.map((c, i) => (

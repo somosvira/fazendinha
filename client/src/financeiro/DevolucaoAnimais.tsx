@@ -5,7 +5,7 @@ import { vinculoDaLiquidacao } from "./lib/modo-financeiro";
 // "Devolver cabeças" na ficha de uma compra de animais confirmada: o modal lista os animais da compra,
 // e a confirmação cria uma operação DEVOLUCAO ao mesmo fornecedor (um item `cab` por animal, com
 // `animalId`). Quem dá a baixa "Compra estornada" nos animais é o servidor, ao confirmar.
-import { Info } from "lucide-react";
+import { Undo2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DatePicker } from "@/components/DatePicker";
 import { Input } from "@/components/ui/input";
@@ -140,19 +140,19 @@ export function DevolucaoAnimais({ operacao, onFechar, onCriada }: {
 
   const nome = (item: ItemOperacao) => `${item.animal!.brinco}${item.animal!.nome ? ` · ${item.animal!.nome}` : ""}`;
 
-  return <DialogFinanceiro
+  return <DialogFinanceiro icon={Undo2}
     titulo="Devolver cabeças"
     eyebrow={`${codigoOperacao(operacao.numero)}${operacao.parceiro ? ` · ${operacao.parceiro.nome}` : ""}`}
     onClose={() => { if (!salvando) onFechar(); }}
-    className="sm:max-w-3xl"
+   
     rodape={<div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="text-sm">{escolhidos.length} {escolhidos.length === 1 ? "animal" : "animais"} · total <strong aria-label="Total da devolução">{brl(deCentavos(totalCentavos))}</strong></span>
-        <div className="flex gap-2"><Button type="button" secondary disabled={salvando} onClick={onFechar}>Cancelar</Button><Button type="button" carregando={salvando} disabled={salvando} onClick={() => void confirmar()}>{salvando ? "Confirmando…" : "Confirmar devolução"}</Button></div>
+        <div className="flex gap-2"><Button type="button" carregando={salvando} disabled={salvando} onClick={() => void confirmar()}>{salvando ? "Confirmando…" : "Confirmar devolução"}</Button></div>
       </div>
     </div>}
   >
-    <div className="space-y-5 p-5 sm:p-6">
+    <div className="space-y-5">
       <ErrorBox erro={erro} />
       <ErrorBox erro={erroConfig ?? erroModo} />
       <fieldset>
