@@ -68,6 +68,7 @@ const rotulos: Record<string, readonly [string, string]> = {
   lata: ["lata", "latas"],
   tubo: ["tubo", "tubos"],
   caixa: ["caixa", "caixas"],
+  cx: ["caixa", "caixas"],
   envelope: ["envelope", "envelopes"],
   fr: ["frasco", "frascos"],
   "fr.": ["frasco", "frascos"],
@@ -81,14 +82,21 @@ const rotulos: Record<string, readonly [string, string]> = {
   sachê: ["sachê", "sachês"],
   sache: ["sachê", "sachês"],
   saco: ["saco", "sacos"],
+  sc: ["saco", "sacos"],
   seringa: ["seringa", "seringas"],
   tambor: ["tambor", "tambores"],
 };
 
-export function rotuloEmbalagem(embalagem: ApresentacaoEmbalagem | undefined, quantidade: number): string {
-  const rotulo = embalagem?.rotulo?.trim().toLocaleLowerCase("pt-BR");
+export function nomeRotuloEmbalagem(rotuloOriginal: string | null | undefined, quantidade: number, preservarRotulo = false): string {
+  const rotulo = rotuloOriginal?.trim().toLocaleLowerCase("pt-BR");
   const nome = rotulo ? rotulos[rotulo] : undefined;
-  return quantidade === 1 ? nome?.[0] ?? "embalagem" : nome?.[1] ?? "embalagens";
+  if (nome) return quantidade === 1 ? nome[0] : nome[1];
+  if (preservarRotulo && rotulo) return quantidade === 1 || rotulo.endsWith("s") ? rotulo : `${rotulo}${/[rz]$/.test(rotulo) ? "es" : "s"}`;
+  return quantidade === 1 ? "embalagem" : "embalagens";
+}
+
+export function rotuloEmbalagem(embalagem: ApresentacaoEmbalagem | undefined, quantidade: number): string {
+  return nomeRotuloEmbalagem(embalagem?.rotulo, quantidade);
 }
 
 function quantidadeFormatada(valor: number, unidade: UnidadeMedida, agruparMilhares = true) {

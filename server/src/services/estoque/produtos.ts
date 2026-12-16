@@ -8,8 +8,10 @@ import { auditar, FinanceiroError, traduzirConflitoUnico, type DbFinanceiro } fr
 import { CATEGORIA_OBRIGATORIA, type ProdutoInput, type ProdutoPatchInput } from "./produtos.schemas.js";
 import { travarUsosProduto } from "./usos.js";
 import { travarValorizacaoTx } from "./valorizacao.js";
+import { modoEstoque } from "./configuracao.js";
+import { propriedadePrincipalId } from "../propriedade.js";
 import { camposEfetivos, efeitoNomePatch, nomeCompletoCatalogo } from "./produtos-catalogo.calc.js";
-import { conteudoEmbalagemSchema, embalagemConferidaSchema, embalagemDTO, resolverEmbalagemProduto } from "./embalagem.js";
+import { conteudoEmbalagemSchema, controleEmbalagemDTO, embalagemConferidaSchema, embalagemDTO, resolverEmbalagemProduto, resolverEmbalagemRetirada, resolverUnidadePrincipal, unidadeAceitaContagem } from "./embalagem.js";
 
 const incluirCatalogoProduto = {
   include: {
@@ -79,6 +81,8 @@ export function produtoDTO(produto: Prisma.ProdutoGetPayload<{ include: typeof i
     nome: produto.nome,
     unidade: produto.unidade,
     minimoEstoque: produto.minimoEstoque != null ? produto.minimoEstoque.toString() : null,
+    avisoReposicao: produto.avisoReposicao?.toString() ?? null,
+    ...controleEmbalagemDTO(produto),
     categoriaId: produto.categoriaId ?? null,
     categoriaNome: produto.categoria?.nome ?? null,
     usoGenetico: produto.usoGenetico,
@@ -217,22 +221,67 @@ function validarCadastroServico(servico: boolean, produto: ProdutoPatchInput) {
     throw new FinanceiroError("VALIDACAO", "Serviços admitem cadastro comercial. Lotes, estoque mínimo e usos pecuários exigem um produto físico.");
 }
 
-function validarCadastroEmbalagem(servico: boolean, produto: ProdutoPatchInput, anterior?: {
-  unidade: ProdutoInput["unidade"];
-  conteudoEmbalagem: Prisma.Decimal | null;
-  unidadeConteudoEmbalagem: ProdutoInput["unidade"] | null;
-  rotuloEmbalagem: string | null;
-}) {
+type ReferenciaEmbalagem = Parameters<typeof resolverEmbalagemRetirada>[0]["produtoCatalogo"];
+
+function validarCadastroEmbalagem(
+  servico: boolean,
+  produto: ProdutoPatchInput,
+  produtoCatalogo: ReferenciaEmbalagem,
+  anterior?: Prisma.ProdutoGetPayload<{ include: typeof includeProduto }>,
+) {
   const conteudo = produto.conteudoEmbalagem === undefined ? anterior?.conteudoEmbalagem : produto.conteudoEmbalagem;
-  const unidadeConteudo = produto.unidadeConteudoEmbalagem === undefined ? anterior?.unidadeConteudoEmbalagem : produto.unidadeConteudoEmbalagem;
-  const rotulo = produto.rotuloEmbalagem === undefined ? anterior?.rotuloEmbalagem : produto.rotuloEmbalagem;
-  if (conteudo == null && unidadeConteudo == null && rotulo == null) return;
-  if (servico) throw new FinanceiroError("VALIDACAO", "Serviços não têm embalagem de estoque.", "conteudoEmbalagem");
-  if (conteudo == null || unidadeConteudo == null)
-    throw new FinanceiroError("VALIDACAO", "Informe o conteúdo e a unidade da embalagem em conjunto.", conteudo == null ? "conteudoEmbalagem" : "unidadeConteudoEmbalagem");
-  const unidade = produto.unidade ?? anterior?.unidade ?? "UN";
-  if (!resolverEmbalagemProduto({ unidade, conteudoEmbalagem: new Prisma.Decimal(conteudo), unidadeConteudoEmbalagem: unidadeConteudo }))
-    throw new FinanceiroError("VALIDACAO", "O conteúdo da embalagem precisa ser compatível com a unidade e a precisão de estoque do produto.", "unidadeConteudoEmbalagem");
+  const configuracao = {
+    servico,
+    produtoCatalogo,
+    unidade: produto.unidade ?? anterior?.unidade ?? "UN",
+    apresentacao: produto.apresentacao === undefined ? anterior?.apresentacao : produto.apresentacao,
+    conteudoEmbalagem: conteudo == null ? null : new Prisma.Decimal(conteudo),
+    unidadeConteudoEmbalagem: produto.unidadeConteudoEmbalagem === undefined ? anterior?.unidadeConteudoEmbalagem : produto.unidadeConteudoEmbalagem,
+    rotuloEmbalagem: produto.rotuloEmbalagem === undefined ? anterior?.rotuloEmbalagem : produto.rotuloEmbalagem,
+    unidadeContagem: produto.unidadeContagem === undefined ? anterior?.unidadeContagem : produto.unidadeContagem,
+    controlePorCaixa: produto.controlePorCaixa ?? anterior?.controlePorCaixa ?? false,
+    unidadePrincipal: produto.unidadePrincipal === undefined ? anterior?.unidadePrincipal : produto.unidadePrincipal,
+    permiteFracionamento: produto.permiteFracionamento ?? anterior?.permiteFracionamento ?? false,
+  };
+  const { unidade, unidadeConteudoEmbalagem, rotuloEmbalagem, unidadeContagem, controlePorCaixa, permiteFracionamento } = configuracao;
+  if (conteudo != null || unidadeConteudoEmbalagem != null || rotuloEmbalagem != null) {
+    if (servico) throw new FinanceiroError("VALIDACAO", "Serviços não têm embalagem de estoque.", "conteudoEmbalagem");
+    if (conteudo == null || unidadeConteudoEmbalagem == null)
+      throw new FinanceiroError("VALIDACAO", "Informe o conteúdo e a unidade da embalagem em conjunto.", conteudo == null ? "conteudoEmbalagem" : "unidadeConteudoEmbalagem");
+    if (!resolverEmbalagemProduto(configuracao))
+      throw new FinanceiroError("VALIDACAO", "O conteúdo da embalagem precisa ser compatível com a unidade e a precisão de estoque do produto.", "unidadeConteudoEmbalagem");
+  }
+  if (unidadeContagem != null && (servico || !unidadeAceitaContagem(unidade) || resolverEmbalagemProduto(configuracao))) {
+    throw new FinanceiroError("VALIDACAO", "Use um nome de contagem em Unidades, Caixas ou Sacos sem conteúdo de embalagem.", "unidadeContagem");
+  }
+  const embalagem = resolverEmbalagemRetirada(configuracao);
+  if (unidade === "UN" && embalagem && !embalagem.fator.isInteger()) {
+    throw new FinanceiroError("VALIDACAO", "Informe uma quantidade inteira de unidades por embalagem.", "conteudoEmbalagem");
+  }
+  if (controlePorCaixa && !embalagem) {
+    throw new FinanceiroError("VALIDACAO", "Configure o conteúdo da embalagem ou informe sua unidade de contagem.", "controlePorCaixa");
+  }
+  if (resolverUnidadePrincipal(configuracao) === "EMBALAGEM" && !controlePorCaixa) {
+    throw new FinanceiroError("VALIDACAO", "Ative o controle de embalagem para usá-la como unidade principal.", "unidadePrincipal");
+  }
+  if (permiteFracionamento && (!controlePorCaixa || !embalagem || embalagem.somenteEmbalagem)) {
+    throw new FinanceiroError("VALIDACAO", "Para fracionar, ative o controle de embalagem e confira seu conteúdo na unidade de estoque.", "permiteFracionamento");
+  }
+}
+
+function validarReposicaoProduto(
+  servico: boolean,
+  produto: ProdutoPatchInput,
+  anterior?: Prisma.ProdutoGetPayload<{ include: typeof includeProduto }>,
+) {
+  const aviso = produto.avisoReposicao === undefined ? anterior?.avisoReposicao : produto.avisoReposicao;
+  const minimo = produto.minimoEstoque === undefined ? anterior?.minimoEstoque : produto.minimoEstoque;
+  if (aviso != null && servico) {
+    throw new FinanceiroError("VALIDACAO", "O aviso de reposição exige um produto físico.", "avisoReposicao");
+  }
+  if (aviso != null && minimo != null && new Prisma.Decimal(aviso).lt(new Prisma.Decimal(minimo).toDecimalPlaces(2))) {
+    throw new FinanceiroError("VALIDACAO", "O aviso de reposição deve ser igual ou maior que o estoque mínimo.", "avisoReposicao");
+  }
 }
 
 /** Cria o produto dentro de uma transação já aberta (ex.: material genético cria o produto junto). */
@@ -241,16 +290,19 @@ export async function criarProdutoTx(tx: Prisma.TransactionClient, input: Produt
   const { fornecedorIds = [], centroCustoIds = [], perfilSanitario, perfilNutricional, produto } = separarRelacoes(campos);
   let nomeAlterado = false;
   let servico = false;
+  let referencia: ReferenciaEmbalagem;
   if (produtoCatalogoId) {
     await tx.$queryRaw`SELECT "id" FROM public."ProdutoCatalogo" WHERE "id" = ${produtoCatalogoId}::uuid FOR SHARE`;
-    const referencia = await tx.produtoCatalogo.findUnique({ where: { id: produtoCatalogoId } });
-    if (!referencia?.ativo) throw new FinanceiroError("VALIDACAO", "Selecione uma referência ativa do catálogo", "produtoCatalogoId");
+    const item = await tx.produtoCatalogo.findUnique({ where: { id: produtoCatalogoId } });
+    if (!item?.ativo) throw new FinanceiroError("VALIDACAO", "Selecione uma referência ativa do catálogo", "produtoCatalogoId");
     if (await tx.produto.findUnique({ where: { produtoCatalogoId } })) throw new FinanceiroError("CONFLITO", "Esta referência já foi adotada. Consulte o produto existente.", "produtoCatalogoId");
-    servico = referencia.servico;
-    nomeAlterado = input.nome !== nomeCompletoCatalogo(referencia);
+    referencia = item;
+    servico = item.servico;
+    nomeAlterado = input.nome !== nomeCompletoCatalogo(item);
   }
   validarCadastroServico(servico, produto);
-  validarCadastroEmbalagem(servico, produto);
+  validarCadastroEmbalagem(servico, produto, referencia);
+  validarReposicaoProduto(servico, produto);
   if (produto.categoriaId == null) throw new FinanceiroError("VALIDACAO", CATEGORIA_OBRIGATORIA, "categoriaId");
   if (produto.categoriaId) await tx.$queryRaw`SELECT "id" FROM public."Categoria" WHERE "id" = ${produto.categoriaId} FOR SHARE`;
   if (!await tx.categoria.findFirst({ where: { id: produto.categoriaId, ativo: true }, select: { id: true } })) throw new FinanceiroError("VALIDACAO", "Selecione uma categoria ativa", "categoriaId");
@@ -279,16 +331,40 @@ export async function criarProdutoTx(tx: Prisma.TransactionClient, input: Produt
   return dto;
 }
 
+async function conferirSaldoParaInativar(tx: Prisma.TransactionClient, produtoId: string) {
+  const unico = await modoEstoque(tx) === "UNICO";
+  const movimentos = await tx.movimentoEstoque.groupBy({
+    by: ["propriedadeId", "tipo"],
+    where: { produtoId, status: { in: ["CONFIRMADO", "REVERTIDO"] }, ...(unico ? { estoqueUnico: true } : {}) },
+    _sum: { quantidade: true },
+  });
+  const principal = !unico && movimentos.some(m => m.propriedadeId == null) ? await propriedadePrincipalId(tx) : null;
+  const saldos = new Map<number | null, Prisma.Decimal>();
+  for (const movimento of movimentos) {
+    const sitio = unico ? null : movimento.propriedadeId ?? principal;
+    const quantidade = movimento._sum.quantidade ?? new Prisma.Decimal(0);
+    const saldo = saldos.get(sitio) ?? new Prisma.Decimal(0);
+    saldos.set(sitio, movimento.tipo === "SAIDA" ? saldo.minus(quantidade) : saldo.plus(quantidade));
+  }
+  if ([...saldos.values()].some(saldo => !saldo.isZero())) {
+    throw new FinanceiroError("CONFLITO", unico
+      ? "O produto ainda tem saldo na fazenda. Regularize o estoque antes de desativá-lo."
+      : "O produto ainda tem saldo por sítio. Regularize o estoque de cada sítio antes de desativá-lo.", "ativo");
+  }
+}
+
 export async function atualizarProduto(id: string, input: ProdutoPatchInput, usuarioId?: number | null) {
   try {
     return await prisma.$transaction(async (tx) => {
-      if (input.materialGeneticoId !== undefined || input.unidade !== undefined || input.apresentacao !== undefined || input.restaurarApresentacao ||
-          input.conteudoEmbalagem !== undefined || input.unidadeConteudoEmbalagem !== undefined || input.rotuloEmbalagem !== undefined) {
+      if (input.materialGeneticoId !== undefined || input.unidade !== undefined || input.apresentacao !== undefined || input.restaurarApresentacao || input.controlePorCaixa !== undefined || input.ativo !== undefined ||
+          input.conteudoEmbalagem !== undefined || input.unidadeConteudoEmbalagem !== undefined || input.rotuloEmbalagem !== undefined ||
+          input.unidadePrincipal !== undefined || input.permiteFracionamento !== undefined || input.unidadeContagem !== undefined) {
         await travarValorizacaoTx(tx, [id]);
       }
       await travarUsosProduto(tx, [id]);
       const anterior = await tx.produto.findUnique({ where: { id }, include: { ...includeProduto, materialGeneticoLegado: { select: { id: true } } } });
       if (!anterior) throw new FinanceiroError("NAO_ENCONTRADO", "Produto não encontrado");
+      if (anterior.ativo && input.ativo === false) await conferirSaldoParaInativar(tx, id);
       if (anterior.sucessorEmbalagem && input.ativo === true) throw new FinanceiroError("CONFLITO", "O estoque deste cadastro foi reclassificado. Use o produto que recebeu seu saldo.", "ativo");
       if (anterior.sucessorEmbalagem && input.unidade !== undefined && input.unidade !== anterior.unidade) {
         throw new FinanceiroError("CONFLITO", "A unidade deste cadastro é histórica. Use o produto que recebeu seu saldo.", "unidade");
@@ -308,8 +384,13 @@ export async function atualizarProduto(id: string, input: ProdutoPatchInput, usu
         produto.unidadeConteudoEmbalagem = null;
         produto.rotuloEmbalagem = null;
       }
+      if (produto.controlePorCaixa === false) {
+        if (produto.unidadePrincipal === undefined && anterior.unidadePrincipal === "EMBALAGEM") produto.unidadePrincipal = null;
+        if (produto.permiteFracionamento === undefined && anterior.permiteFracionamento) produto.permiteFracionamento = false;
+      }
       validarCadastroServico(anterior.servico, produto);
-      validarCadastroEmbalagem(anterior.servico, produto, anterior);
+      validarCadastroEmbalagem(anterior.servico, produto, anterior.produtoCatalogo, anterior);
+      validarReposicaoProduto(anterior.servico, produto, anterior);
       await validarCatalogosProduto(tx, produto, anterior);
       const materialAnterior = anterior.materialGeneticoId ?? anterior.materialGeneticoLegado?.id ?? null;
       const materialId = produto.materialGeneticoId === undefined ? materialAnterior : produto.materialGeneticoId;
@@ -389,7 +470,7 @@ export async function atualizarProduto(id: string, input: ProdutoPatchInput, usu
       if (input.ativo === false) await marcarReavaliacaoDestinoTx(tx, { produtoId: id }, usuarioId ?? null);
       await auditar(tx, { entidade: "Produto", entidadeId: id, acao: "ATUALIZADO", usuarioId, antes, depois });
       return depois;
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
   } catch (erro) { traduzirConflitoUnico(erro, { nome: "Já existe um produto com este nome" }); }
 }
 

@@ -1,3 +1,4 @@
+import { quantidadePrincipal } from "./unidadesProduto";
 import { ConsultaOperacional } from "@/components/ConsultaOperacional";
 import { useConfiguracaoEstoque } from "./useConfiguracaoEstoque";
 import { LinkInterno } from "@/components/LinkInterno";
@@ -7,7 +8,8 @@ import { UsoProdutoDietas } from "../pecuaria/rebanho/nutricao/UsoProdutoDietas"
 import { Button as BotaoMenu } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import "./estoque-theme.css";
-import { Pencil, SlidersHorizontal, MoreHorizontal, PackageMinus } from "lucide-react";
+import { ClipboardList, Eye, PackageMinus, PackageSearch, Pencil, SlidersHorizontal, MoreHorizontal, type LucideIcon } from "lucide-react";
+import { Tooltip } from "radix-ui";
 import { DialogFinanceiro } from "../financeiro/DialogFinanceiro";
 import { navegarPara } from "../router";
 import { rotuloUnidade } from "../lib/unidades";
@@ -21,8 +23,8 @@ import { FormProduto, type CampoHerdavel } from "../financeiro/FormProduto";
 import { ValorizacaoProduto } from "./ValorizacaoProduto";
 import { PartidasProduto } from "./PartidasProduto";
 import { nomeLoteProduto } from "./SelecaoPartidas";
-import { podeAcessarArea, podeAjustarEstoque, podeDarBaixaEstoque, abrirAjusteEstoque } from "./navegacao";
-import { obterProdutoEstoque, editarProduto, listarProdutos, listarLotesProduto, renomearLoteProduto, type LoteProdutoDTO, type MovimentoDTO, type ProdutoDTO, type ProdutoEstoqueDTO, type PaginaLotesProduto } from "./api";
+import { podeAcessarArea, podeAjustarEstoque, podeDarBaixaEstoque, abrirAjusteEstoque, hrefReposicaoEstoque, lerOrigemReposicaoEstoque, lerSitioFichaReposicao } from "./navegacao";
+import { obterProdutoEstoque, editarProduto, listarProdutos, listarLotesProduto, renomearLoteProduto, type LoteProdutoDTO, type MovimentoDTO, type ProdutoDTO, type ProdutoEstoqueDTO, type PaginaLotesProduto, type RetiradaCaixasDTO } from "./api";
 import { EsqueletoFicha } from "../components/Esqueleto";
 import { somenteConsulta } from "../lib/modoApp";
 import { useFocoDaUrl } from "../lib/focoDaUrl";
@@ -31,13 +33,40 @@ import { ResumoProdutoEstoque } from "./ResumoProdutoEstoque";
 import { embalagemDoItem } from "./embalagem";
 import { EquivalenciaSaldo } from "./EquivalenciaSaldo";
 import { formatarQuantidade, situacaoValidade } from "./historicoProduto";
+import { RetiradaCaixasModal } from "./RetiradaCaixasModal";
+import { caixasDisponiveis } from "./retiradaCaixas";
 
 /** Links antigos com `?aba=lotes|validades` levam à seção Validades da página única. */
 const pedeValidades = () => { const aba = new URLSearchParams(location.search).get("aba"); return aba === "validades" || aba === "lotes"; };
 
+type AcaoFichaProps = { icone: LucideIcon; rotulo: string; curto: string } & (
+  { href: string } | { onClick: () => void; disabled?: boolean; primario?: boolean }
+);
+
+function AcaoFicha({ icone: Icone, rotulo, curto, ...acao }: AcaoFichaProps) {
+  const conteudo = <>
+    <Icone size={16} aria-hidden="true" />
+    <span className="produto-ficha-acao-rotulo">{rotulo}</span>
+    <span className="produto-ficha-acao-curta" aria-hidden="true">{curto}</span>
+  </>;
+
+  return <Tooltip.Root>
+    <Tooltip.Trigger asChild>
+      {"href" in acao
+        ? <span className="produto-ficha-acao-link"><LinkInterno area="estoque" href={acao.href} aparencia="botao-secundario">{conteudo}</LinkInterno></span>
+        : <BotaoMenu type="button" variant={acao.primario ? "default" : "outline"} disabled={acao.disabled} onClick={acao.onClick}
+          className={acao.primario ? "font-semibold" : "border-border bg-card font-semibold text-foreground hover:bg-muted hover:text-foreground"}>{conteudo}</BotaoMenu>}
+    </Tooltip.Trigger>
+    <Tooltip.Portal>
+      <Tooltip.Content sideOffset={6} className="produto-ficha-acao-tooltip">{rotulo}<Tooltip.Arrow /></Tooltip.Content>
+    </Tooltip.Portal>
+  </Tooltip.Root>;
+}
+
 export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produtoId: string; onSelecionarSitio?: (id: number) => void }) {
   // O sítio vem da barra lateral: trocar lá remonta a ficha. Saldo e histórico seguem esse recorte.
-  const [sitioId] = useState<number | undefined>(() => getPropriedadeAtiva() ?? undefined);
+  const [sitioId] = useState<number | undefined>(() => getPropriedadeAtiva() ?? lerSitioFichaReposicao(location.search));
+  const origemReposicao = lerOrigemReposicaoEstoque(location.search);
   const { dados: configuracaoEstoque } = useConfiguracaoEstoque();
   const estoqueUnico = configuracaoEstoque?.modo === "UNICO";
   const sitioDoSaldo = estoqueUnico ? undefined : sitioId;
@@ -64,6 +93,9 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   const [carregando, setCarregando] = useState(true);
   const [revisao, setRevisao] = useState(0);
   const [editando, setEditando] = useState(false);
+  const [retiradaAberta, setRetiradaAberta] = useState(false);
+  const tentativaRetirada = useRef<{ assinatura: string; chave: string } | null>(null);
+  const retornoRetirada = useRef<HTMLSpanElement>(null);
   const [dandoBaixa, setDandoBaixa] = useState(false);
   const [baixaSalva, setBaixaSalva] = useState<BaixaSalva | null>(null);
   const [movimentoAberto, setMovimentoAberto] = useState<{ id: string; propriedadeId?: number | null } | null>(null);
@@ -138,31 +170,60 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
   const tituloSaldo = `Saldo ${estoqueUnico ? "da fazenda" : sitioId ? `em ${sitios.find(s => s.id === sitioId)?.nome ?? "sítio selecionado"}` : "consolidado"}`;
   const hojeISO = hoje();
   const podeAjustar = !!produto && !produto.servico && !produto.sucessorEmbalagem && podeAjustarEstoque() && (!!sitioId || estoqueUnico);
+  const sitiosAtivos = sitios.filter(sitio => sitio.ativo);
+  const sitioDaRetirada = sitioId ?? produto?.propriedadeId ?? (sitiosAtivos.length === 1 ? sitiosAtivos[0].id : undefined);
+  const podeOperarCaixas = produto?.controlePorCaixa && produto.ativo !== false && !produto.servico && !produto.sucessorEmbalagem;
+  const podeRetirar = (saldo: number) => !!produto?.fatorCaixa && (produto.permiteFracionamento
+    ? saldo > 0 : caixasDisponiveis(saldo, produto.fatorCaixa) > 0);
+  const origens = !estoqueUnico && !sitioDaRetirada && podeOperarCaixas
+    ? produto.porSitioReposicao?.filter(s => sitiosAtivos.some(ativo => ativo.id === s.propriedadeId)
+        && podeRetirar(s.saldoComCiencia ?? s.saldo)).map(s => ({ ...s, nome: nomeSitio(s.propriedadeId) }))
+    : undefined;
+  const temEscopoCaixas = !!configuracaoEstoque && (estoqueUnico || !!sitioDaRetirada || !!origens?.length);
+  const temRetirada = origens ? origens.length > 0 : podeRetirar(produto?.saldoComCiencia ?? Number(produto?.saldo));
+  const hrefReposicao = hrefReposicaoEstoque({ produtoId: produto?.id, propriedadeId: sitioDoSaldo });
+
+  function salvarRetirada(retirada: RetiradaCaixasDTO) {
+    setRetiradaAberta(false);
+    setBaixaSalva(null);
+    if (!origens) setDados(atual => atual ? { ...atual, saldo: retirada.saldo } : atual);
+    setRevisao(atual => atual + 1);
+    requestAnimationFrame(() => retornoRetirada.current?.focus());
+  }
   const origemDaFicha = sitioId ?? produto?.propriedadeId ?? undefined;
   const saldoDisponivel = estoqueUnico || origemDaFicha != null
     ? Number(produto?.saldo) > 0
     : produto?.porSitio?.some(sitio => sitio.saldo > 0);
   const podeDarBaixa = !!configuracaoEstoque && !!produto && produto.ativo !== false && !produto.servico && !produto.sucessorEmbalagem
-    && saldoDisponivel && podeDarBaixaEstoque();
+    && !produto.controlePorCaixa && saldoDisponivel && podeDarBaixaEstoque();
   const recarregar = () => setRevisao(atual => atual + 1);
 
   const colunasLotes: ColunaTabela<LoteProdutoDTO>[] = [
     { chave: "lote", titulo: "Lote", principal: true, celula: l => <strong>{nomeLoteProduto(l)}</strong> },
     { chave: "validade", titulo: "Validade", celula: l => l.validade ? dataBR(l.validade) : <Pill tone="amber">Não informada</Pill> },
     { chave: "situacao", titulo: "Situação", celula: l => { const s = Number(l.saldo) > 0 ? situacaoValidade(l.validade, hojeISO) : null; return s ? <Pill tone={s.tom}>{s.texto}</Pill> : "—"; } },
-    { chave: "saldo", titulo: "Saldo", alinhamento: "direita", celula: l => <><strong className="tabular-nums">{formatarQuantidade(l.saldo)} {unidade}</strong><EquivalenciaSaldo saldo={l.saldo} embalagem={embalagem} /></> },
+    { chave: "saldo", titulo: "Saldo", alinhamento: "direita", celula: l => <><strong className="tabular-nums">{produto ? quantidadePrincipal(produto, l.saldo) : formatarQuantidade(l.saldo)}</strong>{!produto?.controlePorCaixa && <EquivalenciaSaldo saldo={l.saldo} embalagem={embalagem} />}</> },
     { chave: "acoes", titulo: "Ações", alinhamento: "direita", acoes: true, celula: l => <DropdownMenu><DropdownMenuTrigger asChild><BotaoMenu variant="outline" aria-label={`Ações do lote ${nomeLoteProduto(l)}`} className="gap-2 bg-card text-sm font-semibold"><MoreHorizontal size={16} />Ações</BotaoMenu></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={() => filtrarLote(l.id)}>Ver movimentações</DropdownMenuItem>{podeEditar && <DropdownMenuItem onSelect={() => { setRenomeando(l.id); setNome(l.nome || ""); }}>Renomear lote</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu> },
   ];
   const configuracaoValidade = produto && !produto.servico && !produto.sucessorEmbalagem && podeEditar && sitioId
-    ? <PartidasProduto key={`${produto.id}-${sitioId}`} produtoId={produto.id} propriedadeId={sitioId} rastreado={!!produto.rastrearPartidas} configuracao onMudou={() => setRevisao(r => r + 1)} /> : null;
+    ? <PartidasProduto key={`${produto.id}-${sitioId}`} produtoId={produto.id} propriedadeId={sitioId} rastreado={!!produto.rastrearPartidas} revisaoExterna={revisao} configuracao onMudou={() => setRevisao(r => r + 1)} /> : null;
 
   return <PaginaFinanceira><div className="produto-ficha estoque-content">
-    <nav className="fin-breadcrumb" aria-label="Navegação estrutural"><a href="/estoque" onClick={e => { if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); navegarPara("/estoque"); } }}>Estoque</a><span aria-hidden="true">/</span><span aria-current="page">{produto?.nome ?? "Ficha do produto"}</span></nav>
-    <PageHeader eyebrow="" titulo={produto?.nome ?? "Ficha do produto"} acao={produto ? <div className="flex flex-wrap gap-2">
-      {podeDarBaixa && <Button onClick={() => setDandoBaixa(true)}><PackageMinus size={16} aria-hidden="true" />Dar baixa</Button>}
-      {podeAjustar && <Button secondary onClick={() => { if (sitioId) onSelecionarSitio?.(sitioId); abrirAjusteEstoque(produto.id); }}><SlidersHorizontal size={16} />Ajustar quantidade</Button>}
-      <Button secondary disabled={salvando} onClick={() => { void abrirEdicao(); }}><Pencil size={16} />{podeEditar ? "Editar produto" : "Consultar cadastro"}</Button>
-    </div> : undefined} />
+    <nav className="fin-breadcrumb" aria-label="Navegação estrutural"><a href={origemReposicao ?? "/estoque"} onClick={e => { if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); navegarPara(origemReposicao ?? "/estoque"); } }}>{origemReposicao ? "Reposição" : "Estoque"}</a><span aria-hidden="true">/</span><span aria-current="page">{produto?.nome ?? "Ficha do produto"}</span></nav>
+    <PageHeader eyebrow="" titulo={<span ref={retornoRetirada} tabIndex={-1}>{produto?.nome ?? "Ficha do produto"}</span>} acao={produto ? <Tooltip.Provider delayDuration={200}><div className="produto-ficha-acoes">
+      {podeOperarCaixas && produto.temMovimentacao === true && produto.fatorCaixa && (temRetirada
+        ? temEscopoCaixas && podeEditar && <AcaoFicha icone={PackageMinus} rotulo="Registrar retirada" curto="Retirada" disabled={carregando} onClick={() => setRetiradaAberta(true)} />
+        : <AcaoFicha icone={PackageSearch} rotulo="Ver reposição" curto="Reposição" href={hrefReposicao} />)}
+      {produto.ativo !== false && !produto.servico && !produto.sucessorEmbalagem && !!configuracaoEstoque && produto.temMovimentacao === false && podeAjustarEstoque() &&
+        <AcaoFicha icone={ClipboardList} rotulo="Registrar inventário inicial" curto="Inventário" disabled={carregando} onClick={() => {
+          if (sitioDaRetirada) onSelecionarSitio?.(sitioDaRetirada);
+          const params = new URLSearchParams({ tipo: "INVENTARIO_INICIAL", produto: produto.id, returnTo: location.pathname + location.search });
+          navegarPara(`/financeiro/operacoes/nova?${params}`);
+        }} />}
+      {podeDarBaixa && <AcaoFicha icone={PackageMinus} rotulo="Dar baixa" curto="Baixa" primario disabled={carregando} onClick={() => setDandoBaixa(true)} />}
+      {podeAjustar && <AcaoFicha icone={SlidersHorizontal} rotulo="Ajustar quantidade" curto="Ajustar" onClick={() => { if (sitioId) onSelecionarSitio?.(sitioId); abrirAjusteEstoque(produto.id); }} />}
+      <AcaoFicha icone={podeEditar ? Pencil : Eye} rotulo={podeEditar ? "Editar produto" : "Consultar cadastro"} curto={podeEditar ? "Editar" : "Cadastro"} disabled={salvando} onClick={() => { void abrirEdicao(); }} />
+    </div></Tooltip.Provider> : undefined} />
     {produto?.sucessorEmbalagem && <p className="text-sm text-ink-2">Estoque reclassificado para <LinkInterno area="estoque" href={`/estoque/produtos/${produto.sucessorEmbalagem.id}`}>{produto.sucessorEmbalagem.nome}</LinkInterno>.</p>}
     {produto?.produtoAnteriorEmbalagem && <p className="text-sm text-ink-2">Cadastro anterior <LinkInterno area="estoque" href={`/estoque/produtos/${produto.produtoAnteriorEmbalagem.id}`}>{produto.produtoAnteriorEmbalagem.nome}</LinkInterno>.</p>}
     {produto?.usoGenetico && !produto.materialGeneticoId && podeAcessarArea("pecuaria") && <p className="text-sm text-ink-2">Material genético pendente. {podeEditar && <Button secondary onClick={() => { void abrirEdicao(); }}>Vincular material do catálogo</Button>}</p>}
@@ -172,27 +233,30 @@ export function ProdutoEstoqueDetalhe({ produtoId, onSelecionarSitio }: { produt
       <button type="button" className="font-medium text-primary hover:underline" onClick={() => setMovimentoAberto({ id: baixaSalva.id, propriedadeId: baixaSalva.origemId })}>Ver baixa registrada</button>
     </p>}
     {carregando && !produto ? <EsqueletoFicha label="Carregando produto" className="mt-5" /> : produto && <>
-      <ResumoProdutoEstoque produto={produto} unidade={unidade} tituloSaldo={tituloSaldo} escopo={sitioDoSaldo} revisao={revisao} podeEditar={podeEditar} restaurando={restaurando}
+      <ResumoProdutoEstoque produto={produto} unidade={unidade} tituloSaldo={tituloSaldo} revisao={revisao} podeEditar={podeEditar} restaurando={restaurando}
         onRestaurar={c => { void restaurarCampo(c); }} onAbrirMovimento={(m: MovimentoDTO) => setMovimentoAberto({ id: m.id, propriedadeId: m.propriedadeId ?? (estoqueUnico ? null : sitioId) })}
         nomeSitio={nomeSitio} mostrarSitio={mostrarSitio} sitioMovimentos={sitioId}
         partidaId={partidaId} onLimparLote={() => filtrarLote("")} onMovimentosCarregados={() => setHistoricoCarregado(true)}
-        validades={!produto.servico && (produto.rastrearPartidas || configuracaoValidade) ? <section ref={validadesRef} className="mt-5 scroll-mt-4" aria-labelledby="ficha-validades"><Panel className="overflow-hidden">
-          <div className="produto-ficha-secao-titulo"><h2 id="ficha-validades" className="h2">Validades</h2>{!produto.rastrearPartidas && <Pill>Sem controle por validade</Pill>}</div>
-          {produto.rastrearPartidas && (total === 0 ? <Empty><p>Nenhum lote neste escopo.</p></Empty>
-            : lotes && <ConsultaOperacional icone={ICONES_TABELA.estoque} rotulo="Saldo por validade" itens={lotes.itens} colunas={colunasLotes} chaveDe={l => l.id} />)}
-          {produto.rastrearPartidas && total > 0 && <Paginacao pagina={pagina} totalPaginas={Math.max(1, Math.ceil(total / porPagina))} total={total} porPagina={porPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} rotulo="Paginação das validades" substantivo="lotes" idSelect="pagina-validades-produto" onPagina={setPagina} />}
+        validades={!produto.servico && produto.rastrearPartidas ? <section ref={validadesRef} className="mt-5 scroll-mt-4" aria-labelledby="ficha-validades"><Panel className="overflow-hidden">
+          <div className="produto-ficha-secao-titulo"><h2 id="ficha-validades" className="h2">Validades</h2></div>
+          {total === 0 ? <Empty><p>Nenhum lote neste escopo.</p></Empty>
+            : lotes && <ConsultaOperacional icone={ICONES_TABELA.estoque} rotulo="Saldo por validade" itens={lotes.itens} colunas={colunasLotes} chaveDe={l => l.id} />}
+          {total > 0 && <Paginacao pagina={pagina} totalPaginas={Math.max(1, Math.ceil(total / porPagina))} total={total} porPagina={porPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} rotulo="Paginação das validades" substantivo="lotes" idSelect="pagina-validades-produto" onPagina={setPagina} />}
           {configuracaoValidade && <div className="estoque-ficha-opcoes">{configuracaoValidade}</div>}
         </Panel></section> : null} />
       {podeAcessarArea("pecuaria") && <Panel className="mt-5 overflow-hidden"><UsoProdutoDietas produtoId={produto.id} propriedadeId={estoqueUnico ? null : sitioId} saldo={Number(produto.saldo)} unidade={unidade} /></Panel>}
     </>}
-    {produto && sitioId && podeAcessarArea("financeiro") && (!!usuario?.dono || !!usuario?.flags.includes("verValores")) && <ValorizacaoProduto produtoId={produtoId} propriedadeId={sitioId} podeEditar={podeEditar} unidade={unidade} onSalvo={() => setRevisao(r => r+1)} />}
+    {produto && sitioId && podeAcessarArea("financeiro") && (!!usuario?.dono || !!usuario?.flags.includes("verValores")) && <ValorizacaoProduto produtoId={produtoId} propriedadeId={sitioId} podeEditar={podeEditar} unidade={unidade} revisaoExterna={revisao} onSalvo={() => setRevisao(r => r+1)} />}
     {renomeando && <DialogFinanceiro titulo="Renomear lote" eyebrow="" icon={Pencil} onClose={() => { if (!salvando) setRenomeando(null); }} rodape={<><Button secondary disabled={salvando} onClick={() => setRenomeando(null)}>Cancelar</Button><Button type="submit" form="renomear-lote" carregando={salvando} disabled={!nome.trim()}>Salvar nome</Button></>}>
       <form id="renomear-lote" className="grid gap-3 p-5" onSubmit={e => { e.preventDefault(); void salvarNome(); }}><ErrorBox erro={erro} /><div className="flex items-start gap-2"><label className="flex-1 text-sm">Novo nome<input required maxLength={160} className={classeInput} value={nome} onChange={e => setNome(e.target.value)} /></label></div></form>
     </DialogFinanceiro>}
+    {retiradaAberta && produto && <RetiradaCaixasModal produto={produto} origens={origens} sitioId={estoqueUnico ? sitioId : sitioDaRetirada} estoqueUnico={estoqueUnico}
+      escopo={estoqueUnico ? "Estoque da fazenda" : nomeSitio(sitioDaRetirada)} atualizando={carregando} tentativa={tentativaRetirada}
+      onFechar={() => setRetiradaAberta(false)} onSalvo={salvarRetirada} onAtualizar={() => setRevisao(atual => atual + 1)} />}
     {dandoBaixa && configuracaoEstoque && produto && <BaixaEstoque modo={configuracaoEstoque.modo} produtoInicial={produto} sitioInicial={origemDaFicha}
       onFechar={() => setDandoBaixa(false)} onSalvo={salva => { setDandoBaixa(false); setBaixaSalva(salva); recarregar(); }} />}
     {movimentoAberto && <MovimentoEstoqueModal movimentoId={movimentoAberto.id} propriedadeId={movimentoAberto.propriedadeId}
-      unidade={unidade} nomeSitio={nomeSitio} onEstornado={() => { setBaixaSalva(null); recarregar(); }} onFechar={() => setMovimentoAberto(null)} />}
-    {editando && produtoEdicao && <FormProduto somenteLeitura={!podeEditar} produto={produtoEdicao} onSalvo={() => { setEditando(false); setRevisao(r => r + 1); }} onRestaurado={() => setRevisao(r => r + 1)} onFechar={() => setEditando(false)} />}
+      unidade={produto?.unidadeContagem || unidade} nomeSitio={nomeSitio} onEstornado={() => { setBaixaSalva(null); recarregar(); }} onFechar={() => setMovimentoAberto(null)} />}
+    {editando && produtoEdicao && <FormProduto somenteLeitura={!podeEditar} produto={produtoEdicao} propriedadeId={sitioId} onSalvo={() => { setEditando(false); setRevisao(r => r + 1); }} onRestaurado={() => setRevisao(r => r + 1)} onRastreioMudou={() => setRevisao(r => r + 1)} onFechar={() => setEditando(false)} />}
   </div></PaginaFinanceira>;
 }

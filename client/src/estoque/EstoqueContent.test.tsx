@@ -9,8 +9,12 @@ import { getPropriedadeAtiva, setPropriedadeAtiva } from "../propriedadeScope";
 vi.mock("../financeiro/FormProduto", () => ({ FormProduto: () => null }));
 
 import { EstoqueContent } from "./EstoqueContent";
+import { lerOrigemReposicaoEstoque } from "./navegacao";
 
-type Dados = { saldos?: unknown[]; movimentos?: unknown[]; entradas?: unknown[]; modo?: "POR_SITIO" | "UNICO" };
+const pdf = vi.hoisted(() => ({ gerarPdfReposicao: vi.fn(), save: vi.fn() }));
+vi.mock("./reposicao-pdf", () => ({ gerarPdfReposicao: pdf.gerarPdfReposicao }));
+
+type Dados = { propriedades?: unknown[]; saldos?: unknown[]; movimentos?: unknown[]; entradas?: unknown[]; modo?: "POR_SITIO" | "UNICO" };
 
 // Espiona o `fetch` global (o `req()` de estoque/api.ts passa por ele) em vez de
 // mockar o módulo — `useSaldos` chama `listarSaldos` como identificador local
@@ -19,6 +23,7 @@ function mockFetch(d: Dados = {}) {
   const pagina = (itens: unknown[]) => ({ itens, total: itens.length });
   return vi.fn((url: string, _init?: RequestInit) => {
     const body = url === "/api/estoque/configuracao" ? { modo: d.modo ?? "POR_SITIO", versao: "1", impedimentos: [] }
+      : url.startsWith("/api/propriedades") ? d.propriedades ?? []
       : /\/estoque\/saldos/.test(url) ? d.saldos ?? []
       : /\/estoque\/movimentos\?tipo=ENTRADA/.test(url) ? pagina(d.entradas ?? [])
       : /\/estoque\/movimentos/.test(url) ? pagina(d.movimentos ?? [])
@@ -509,6 +514,17 @@ it("não apresenta valor desconhecido como zero e acompanha a aba no histórico"
   expect(screen.getByRole("tab", { name: /^Produtos/ }).getAttribute("aria-selected")).toBe("true");
 });
 
+it("mostra o custo médio por caixa quando a caixa é a unidade principal", async () => {
+  vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({
+    nome: "Luvas", unidade: "UN", saldo: 300, custoMedio: 0.5, valor: 150, controlePorCaixa: true,
+    unidadePrincipal: "EMBALAGEM", fatorCaixa: "100", rotuloEmbalagem: "Caixa", temMovimentacao: true,
+  })] }));
+  render(<EstoqueContent />);
+  const linha = (await screen.findByText("Luvas")).closest("tr")!;
+  expect(within(linha).getByText("R$ 50,00/caixa")).toBeTruthy();
+  expect(within(linha).queryByText(/\/un$/)).toBeNull();
+});
+
 it('aplica filtro de princípio ativo antes de paginar saldos e conserva parâmetros ao mudar de aba', async () => {
   const principioId = uid(400);
   window.history.replaceState({}, '', `/estoque?aba=produtos&principioAtivoId=${principioId}&origem=teste`);
@@ -595,4 +611,62 @@ it("preserva o sítio de um link exato enquanto o controle de estoque está pend
   await screen.findByRole("table", { name: "Histórico de movimentos" });
   expect(fetchMock.mock.calls.some(([url]) => url.includes(`movimentoId=${id}`) && url.includes("propriedadeId=2"))).toBe(true);
   expect(new URLSearchParams(window.location.search).get("propriedadeId")).toBe("2");
+});
+
+describe("EstoqueContent — reposição", () => {
+  it("abre a aba por URL, preserva o sítio da linha na ficha e mantém o retorno consolidado", async () => {
+    window.history.replaceState(null, "", "/estoque?aba=reposicao&filtro=agora");
+    vi.stubGlobal("fetch", mockFetch({
+      propriedades: [{ id: 1, nome: "Sede", ativo: true }, { id: 2, nome: "Pasto", ativo: true }],
+      saldos: [saldo({
+        nome: "Seringas", saldo: 100, unidade: "UN", minimoEstoque: 20, controlePorCaixa: false, temMovimentacao: true,
+        porSitioReposicao: [{ propriedadeId: 1, saldo: 0 }, { propriedadeId: 2, saldo: 100 }],
+      })],
+    }));
+    render(<EstoqueContent />);
+    expect(screen.getByRole("tab", { name: "Reposição" }).getAttribute("aria-selected")).toBe("true");
+    const produto = await screen.findByRole("row", { name: "Seringas · Sede" });
+    expect(within(produto).getByText("Sem saldo")).toBeTruthy();
+    expect(screen.queryByRole("row", { name: "Seringas · Pasto" })).toBeNull();
+    fireEvent.click(produto);
+    expect(window.location.pathname).toBe(`/estoque/produtos/${produtoId}`);
+    expect(new URLSearchParams(window.location.search).get("sitioProduto")).toBe("1");
+    expect(lerOrigemReposicaoEstoque(window.location.search)).toBe("/estoque?aba=reposicao&filtro=agora");
+  });
+
+  it("baixa todos os itens do filtro atual, inclusive os que aparecem em outras páginas", async () => {
+    window.history.replaceState(null, "", "/estoque?aba=reposicao");
+    sessao(["estoque"], ["exportar"]);
+    pdf.gerarPdfReposicao.mockReturnValue({ save: pdf.save });
+    vi.stubGlobal("fetch", mockFetch({
+      modo: "UNICO",
+      saldos: [
+        saldo({ nome: "Abaixo", saldo: 5, minimoEstoque: 10, temMovimentacao: true }),
+        ...Array.from({ length: 17 }, (_, i) => saldo({
+          produtoId: uid(20 + i), nome: `Sal mineral ${i + 1}`, saldo: 12, minimoEstoque: 10, avisoReposicao: 15, temMovimentacao: true,
+        })),
+      ],
+    }));
+    render(<EstoqueContent />);
+    const filtro = await screen.findByRole("radio", { name: /Próximos do mínimo 17/i });
+    fireEvent.click(filtro);
+    await waitFor(() => expect(window.location.search).toBe("?aba=reposicao&filtro=proximos"));
+    const tabela = screen.getByRole("table", { name: "Produtos para reposição" });
+    expect(within(tabela).getAllByRole("row")).toHaveLength(16);
+    fireEvent.click(screen.getByRole("button", { name: "Baixar PDF" }));
+    await waitFor(() => expect(pdf.save).toHaveBeenCalledWith(expect.stringMatching(/^reposicao-estoque-\d{4}-\d{2}-\d{2}\.pdf$/)));
+    const [pedido] = pdf.gerarPdfReposicao.mock.calls.at(-1)!;
+    expect(pedido).toMatchObject({ escopo: "Estoque único da fazenda", recorte: "Próximos do mínimo" });
+    expect(pedido.itens).toHaveLength(17);
+    expect(pedido.itens.every((linha: { situacao: string }) => linha.situacao === "proximo")).toBe(true);
+  });
+
+  it("mantém a consulta disponível sem permissão de exportação", async () => {
+    window.history.replaceState(null, "", "/estoque?aba=reposicao");
+    sessao(["pecuaria"]);
+    vi.stubGlobal("fetch", mockFetch({ modo: "UNICO", saldos: [saldo({ saldo: 0, temMovimentacao: true })] }));
+    render(<EstoqueContent />);
+    expect(await screen.findByRole("table", { name: "Produtos para reposição" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Baixar PDF" })).toBeNull();
+  });
 });

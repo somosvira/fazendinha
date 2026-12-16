@@ -52,6 +52,7 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
   // terem backend real (ver data/acessos.ts).
   { id: "fin-relatorio", tab: "relatorio", label: "Relatórios", grupo: "Financeiro", sinonimos: ["central de relatórios", "relatório gerencial", "dre", "fluxo de caixa"], descricao: "Central de relatórios de toda a fazenda" },
   { id: "estoque", tab: "estoque", label: "Estoque", grupo: "Financeiro", sinonimos: ["insumo", "insumos", "saldo", "almoxarifado", "medicamento", "produto", "defensivo", "fertilizante"], descricao: "Estoque de insumos — saldos, movimentos e ajustes" },
+  { id: "estoque-reposicao", tab: "estoque", label: "Reposição de estoque", grupo: "Financeiro", caminho: "/estoque?aba=reposicao", sinonimos: ["reposição", "estoque mínimo", "repor materiais"], descricao: "Saldos com necessidade ou aviso de reposição" },
 
   // — Pecuária: cadastro individual único, independentemente da finalidade —
   { id: "pec-rebanho", tab: "pec-rebanho", label: "Rebanho", grupo: "Pecuária", sinonimos: ["rebanho", "pecuária", "vaca", "vacas", "boi", "gado", "bovino", "animais", "brinco", "ficha do animal", "geral", "histórico do animal", "auditoria do animal", "lote", "movimentar", "saída", "pesagem", "peso", "gmd", "manejo"], descricao: "Cadastro de animais do rebanho" },

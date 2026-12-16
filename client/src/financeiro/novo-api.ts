@@ -7,6 +7,7 @@ import { removerCachesRascunhoUsuario } from "./cacheCadastroAnimal";
 import { prepararPublicacaoRascunhoRelatorio } from "./rascunhoRelatorioAtivo";
 import type { UnidadeMedida } from "../lib/unidades";
 import type { ApresentacaoEmbalagem, EmbalagemSnapshot } from "../estoque/embalagem";
+import type { UnidadesProduto } from "../estoque/unidadesProduto";
 import type { DistribuicaoPartida } from "../estoque/SelecaoPartidas";
 import { SEM_VINCULO } from "../lib/ids";
 import { reqSanidade } from "../pecuaria/rebanho/sanidade/api";
@@ -83,7 +84,7 @@ export type Categoria = { grupoId?: string | null; grupo?: GrupoCategoria | null
 export type CentroCusto = { id: string; nome: string; ativo: boolean; ordem: number; _count?: { operacoes: number; produtos: number } };
 // Categoria organiza o financeiro; os tipos de uso pertencem ao Produto.
 export type ProdutoCategoria = { id: string; nome: string; usoGenetico: boolean; usoSanitario?: boolean; usoNutricional?: boolean };
-export type Produto = {
+export type Produto = UnidadesProduto & {
   servico?: boolean;
   conteudoEmbalagem?: string | null; rotuloEmbalagem?: string | null; embalagem?: ApresentacaoEmbalagem | null;
   embalagemPropria?: ApresentacaoEmbalagem | null;
@@ -100,13 +101,14 @@ export type Produto = {
   perfilSanitario?: { carenciaLeiteHoras: number | null; carenciaCarneHoras: number | null; viaPadrao: string | null; referenciaTecnica: string | null; orientacaoUso?: string | null; tipoAplicacaoId?: string | null } | null;
   perfilNutricional?: { materiaSecaPercentual: string | null } | null;
   unidade: UnidadeMedida;
-  minimoEstoque?: string | null; ativo?: boolean;
+  minimoEstoque?: string | null; controlePorCaixa?: boolean; avisoReposicao?: string | null; fatorCaixa?: string | null; ativo?: boolean;
+  rotuloRetirada?: string | null;
   categoriaId?: string | null; categoriaNome?: string | null;
   categoria?: ProdutoCategoria | null;
   centroCustoIds?: string[]; centrosCusto?: { id: string; nome: string; ativo: boolean }[];
   fornecedores?: { id: string; nome: string; ativo: boolean }[];
 };
-export type ProdutoInput = {
+export type ProdutoInput = UnidadesProduto & {
   usoGenetico?: boolean; usoSanitario?: boolean; usoNutricional?: boolean; rastrearPartidas?: boolean;
   perfilSanitario?: Produto["perfilSanitario"]; perfilNutricional?: { materiaSecaPercentual: number | null };
   nome: string; unidade: UnidadeMedida;
@@ -325,7 +327,7 @@ export async function obterOperacao(id: string) {
 export const listarCompromissos = (periodo?: { inicio: string; fim: string }) => req<Compromisso[]>(`/financeiro/compromissos${periodo?.inicio && periodo.fim ? `?${new URLSearchParams(periodo)}` : ""}`);
 export const obterExtratoConta = (id: string) => req<MovimentoConta[]>(`/financeiro/contas/${id}/extrato`);
 export const criarOperacao = (input: unknown, propriedadeId?: number) => req<Operacao>("/financeiro/operacoes", { method: "POST", body: JSON.stringify(input) }, propriedadeId);
-export type AjusteEstoqueInput = { produtoId: string; quantidadeContada: number; saldoEsperado: number; observacao: string; centroCustoId?: string | null; partidas?: Array<{ partidaId?: string; codigo?: string; nome?: string; validade?: string | null; cienciaValidadeDesconhecida?: boolean; quantidade: number }> };
+export type AjusteEstoqueInput = { produtoId: string; quantidadeContada: number; saldoEsperado: number; contagemEmbalagem?: { quantidade: number; unidade: import("../lib/unidades").UnidadeMedida; fator: string }; observacao: string; centroCustoId?: string | null; partidas?: Array<{ partidaId?: string; codigo?: string; nome?: string; validade?: string | null; cienciaValidadeDesconhecida?: boolean; quantidade: number }> };
 export type AjusteEstoqueResultado = { id: string; operacaoId: string; saldoAnterior: number; quantidadeContada: number; diferenca: number };
 /** Ajuste por contagem de estoque: o servidor recalcula o saldo, recusa (CONFLITO/409) se ele mudou desde `saldoEsperado` e cria a Operacao AJUSTE_ESTOQUE + movimento físico. */
 export const registrarAjusteEstoque = (input: AjusteEstoqueInput) => req<AjusteEstoqueResultado>("/estoque/ajustes", { method: "POST", body: JSON.stringify(input) });

@@ -6,11 +6,12 @@ import { LinkInterno } from "@/components/LinkInterno";
 import { rotuloUnidade } from "@/lib/unidades";
 import { EsqueletoFichaCorpo } from "../components/Esqueleto";
 import { estornarBaixaEstoque, listarMovimentos, type MovimentoDTO } from "./api";
-import { CODIGO_GERADO, formatarQuantidade, quantidadeComSinal } from "./historicoProduto";
+import { CODIGO_GERADO, custoLancado, formatarQuantidade, quantidadeLancada } from "./historicoProduto";
 import { rotuloEmbalagem } from "./embalagem";
 import { ROTULO_MOTIVO_PERDA, rotuloOrigemMovimento } from "./rotulos";
 import { podeDarBaixaEstoque } from "./navegacao";
 
+import { nomeRotuloEmbalagem } from "./embalagem";
 const TIPO = { ENTRADA: "Entrada", SAIDA: "Saída", AJUSTE: "Ajuste" } as const;
 const horarioRegistro = (data: string) => new Date(data).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 
@@ -52,14 +53,22 @@ export function MovimentoEstoqueModal({ movimentoId, propriedadeId, unidade, nom
   const quantidadeInformada = baixa && (baixa.unidadeInformada === "EMBALAGEM" && baixa.embalagem
     ? `${formatarQuantidade(baixa.quantidadeInformada)} ${rotuloEmbalagem({ ...baixa.embalagem, conteudo: baixa.embalagem.conteudoEstoque, unidadeConteudo: baixa.unidadeEstoque }, Number(baixa.quantidadeInformada))} de ${formatarQuantidade(baixa.embalagem.conteudoEstoque)} ${un}`
     : `${formatarQuantidade(baixa.quantidadeInformada)} ${un}`);
-  const podeEstornar = !!m && !!baixa && m.status === "CONFIRMADO" && !m.estorno && !!onEstornado && podeDarBaixaEstoque();
+  function saldoRetirada(valor: string) {
+    const r = m?.retiradaCaixa;
+    if (!r) return "";
+    const n = Math.round(Number(valor) * 1000) / Math.round(Number(r.fatorCaixa) * 1000);
+    return r.quantidadeCaixas != null && Number.isInteger(n)
+      ? `${formatarQuantidade(n)} ${nomeRotuloEmbalagem(r.rotuloEmbalagem ?? "caixa", n, true)}`
+      : `${formatarQuantidade(valor)} ${un ?? ""}`;
+  }
+  const podeEstornar = !!m && (!!baixa || !!m.retiradaCaixa) && m.status === "CONFIRMADO" && !m.estorno && !!onEstornado && podeDarBaixaEstoque();
 
   return <>
     <DialogFinanceiro titulo={m ? `${TIPO[m.tipo]} #${m.seq} · ${m.produto}` : "Movimento de estoque"}
       eyebrow={m ? `${dataBR(m.data)} · ${rotuloOrigemMovimento(m)}` : ""}
       onClose={onFechar} className="sm:max-w-2xl"
       rodape={<div className="flex flex-wrap justify-end gap-3">
-        {podeEstornar && <Button secondary onClick={() => setEstornando(true)}>Estornar baixa</Button>}
+        {podeEstornar && <Button secondary onClick={() => setEstornando(true)}>{m?.retiradaCaixa ? "Estornar retirada" : "Estornar baixa"}</Button>}
         {m && <LinkInterno area="estoque" aparencia="botao-secundario" href={`/estoque/produtos/${m.produtoId}`}>Ver produto no estoque</LinkInterno>}
       </div>}>
       <div className="grid gap-5 p-5">
@@ -68,10 +77,14 @@ export function MovimentoEstoqueModal({ movimentoId, propriedadeId, unidade, nom
         {!m && !erro && <EsqueletoFichaCorpo />}
         {m && <>
           <dl className="grid gap-4 sm:grid-cols-3">
-            <div><dt className="text-xs text-ink-3">Quantidade</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{quantidadeComSinal(m)}{un && ` ${un}`}</dd></div>
-            {(!autoria || m.custoUnitario != null) && <div><dt className="text-xs text-ink-3">Custo unitário</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{brl(m.custoUnitario)}</dd></div>}
+            <div><dt className="text-xs text-ink-3">Quantidade</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{quantidadeLancada(m, un)}</dd></div>
+            {(!autoria || m.custoUnitario != null) && <div><dt className="text-xs text-ink-3">Custo unitário</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{custoLancado(m, un)}</dd></div>}
             {(!autoria || m.valorTotal != null) && <div><dt className="text-xs text-ink-3">Valor total</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{brl(m.valorTotal)}</dd></div>}
           </dl>
+        {m.retiradaCaixa && <dl className="grid grid-cols-2 gap-4 rounded-lg bg-muted p-3 text-sm">
+          <div><dt>Saldo antes da retirada</dt><dd className="font-semibold">{saldoRetirada(m.retiradaCaixa.saldoAnterior)}</dd></div>
+          <div><dt>Saldo após a retirada</dt><dd className="font-semibold">{saldoRetirada(m.retiradaCaixa.saldo)}</dd></div>
+        </dl>}
           <dl className="grid gap-x-6 gap-y-3 border-t border-border pt-4 text-sm sm:grid-cols-2">
             <DadoMovimento rotulo="Situação"><Pill tone={m.status === "CONFIRMADO" && !m.estorno ? "green" : "neutral"}>{m.estorno ? "Estornado" : m.status === "CONFIRMADO" ? "Confirmado" : "Revertido"}</Pill></DadoMovimento>
             <DadoMovimento rotulo="Origem">{rotuloOrigemMovimento(m)}{m.operacaoNumero != null && ` · operação #${m.operacaoNumero}`}</DadoMovimento>
@@ -103,13 +116,13 @@ export function MovimentoEstoqueModal({ movimentoId, propriedadeId, unidade, nom
               <span className="tabular-nums">{formatarQuantidade(p.quantidade)}{un && ` ${un}`}</span>
             </li>)}</ul>
           </section>}
-          {baixa && m.estorno && <Button secondary className="justify-self-start" onClick={() => setRelacionado(m.estorno!.id)}>Ver estorno</Button>}
+          {(baixa || m.retiradaCaixa) && m.estorno && <Button secondary className="justify-self-start" onClick={() => setRelacionado(m.estorno!.id)}>Ver estorno</Button>}
           {estorno && m.reversaoDeId && <Button secondary className="justify-self-start" onClick={() => setRelacionado(m.reversaoDeId)}>Ver baixa original</Button>}
           {m.status === "REVERTIDO" && !baixa && <p className="rounded-lg bg-muted p-3 text-sm">Este movimento foi revertido e não conta mais no saldo.</p>}
         </>}
       </div>
     </DialogFinanceiro>
-    {estornando && m && baixa && <EstornoBaixa movimento={m} onFechar={() => setEstornando(false)} onSalvo={() => {
+    {estornando && m && (baixa || m.retiradaCaixa) && <EstornoBaixa movimento={m} onFechar={() => setEstornando(false)} onSalvo={() => {
       setEstornando(false); setRevisao(atual => atual + 1); onEstornado?.();
     }} />}
   </>;
@@ -143,7 +156,7 @@ function EstornoBaixa({ movimento, onFechar, onSalvo }: { movimento: MovimentoDT
     }
   }
 
-  return <PainelCadastro aberto camada="sobreDetalhe" compacto titulo="Estornar baixa" subtitulo={movimento.produto} bloqueado={salvando} onFechar={onFechar}
+  return <PainelCadastro aberto camada="sobreDetalhe" compacto titulo={movimento.retiradaCaixa ? "Estornar retirada" : "Estornar baixa"} subtitulo={movimento.produto} bloqueado={salvando} onFechar={onFechar}
     rodape={fechar => <><Button secondary onClick={fechar} disabled={salvando}>Cancelar</Button><Button danger type="submit" form="estornar-baixa" carregando={salvando}>Confirmar estorno</Button></>}>
     <form id="estornar-baixa" noValidate className="grid gap-3" onSubmit={evento => { evento.preventDefault(); void confirmar(); }}>
       <p className="text-sm">O estorno devolve a quantidade ao estoque e mantém a baixa original no histórico.</p>
