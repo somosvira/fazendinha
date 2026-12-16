@@ -103,3 +103,17 @@ it("protege o Balanço pela área, aba financeira e permissão de valores", () =
   expect(podeAcessarCaminho({ ...autorizado, abas: ["cadastros"] }, caminho)).toBe(false);
   expect(podeAcessarCaminho({ ...autorizado, areas: ["pecuaria"] }, caminho)).toBe(false);
 });
+
+it("preserva operações e estoque sem abrir IA, metas ou configurações pela URL ou busca", () => {
+  const restrito = { ...usuarioFinanceiro, flags: ["lancar", "verValores", "restringirGestao"] };
+  for (const caminho of ["/assistente", "/assistente?aba=radar", "/metas", "/configuracoes", "/financeiro/configuracoes", "/configuracoes/sitios"]) {
+    expect(podeAcessarCaminho(restrito, caminho)).toBe(false);
+    expect(destinoDepoisDoLogin(caminho, restrito)).toBe(paginaInicialAutorizada(restrito));
+  }
+  expect(podeAcessarTab(restrito, "estoque")).toBe(true);
+  expect(podeAcessarTab(restrito, "lancar")).toBe(true);
+  for (const tab of ["assistente", "metas", "config"] as const) {
+    expect(podeAcessarTab(usuarioFinanceiro, tab)).toBe(true);
+    expect(podeAcessarTab({ ...restrito, flags: [...restrito.flags, "gerenciarAcessos"] }, tab)).toBe(true);
+  }
+});

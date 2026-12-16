@@ -157,3 +157,12 @@ it("no app, a confirmação de pesagem é recusada", async () => {
   const r = await app.request("/assistente/confirmar", { method: "POST", headers: { "content-type": "application/json", "x-terrano-canal": "app" }, body: JSON.stringify({ token: "qualquer", modo: "editar" }) });
   expect(r.status).toBe(403);
 });
+
+it("bloqueia IA, Radar e Metas para acesso restrito antes de consultar dados", async () => {
+  usuario = { ...usuario!, dono: false, areas: ["financeiro"], flags: ["verValores", "lancar", "restringirGestao"] };
+  for (const caminho of ["/assistente/configuracao", "/assistente/radar", "/metas", "/metas/catalogo"]) {
+    expect((await app.request(caminho)).status).toBe(403);
+  }
+  expect((await request({ artigoId: "assistente" })).status).toBe(403);
+  expect(mocks.leitura).not.toHaveBeenCalled();
+});

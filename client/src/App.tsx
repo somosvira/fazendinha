@@ -756,6 +756,7 @@ export function App() {
         current={tab}
         onNav={navegarTab}
         financeiro={visibleTabs}
+        podeVer={tabDisponivel}
         isAdmin={isAdmin && !modoAppAtivo()}
         areas={modoAppAtivo() ? ["financeiro"] : effectiveUser.areas ?? [...TODAS_AREAS]}
         modoApp={modoAppAtivo()}

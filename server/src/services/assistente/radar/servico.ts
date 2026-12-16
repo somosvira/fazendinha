@@ -1,3 +1,4 @@
+import { gestaoRestrita } from "../../auth/papeis.js";
 import OpenAI from 'openai';
 import { prisma } from '../../../db.js';
 import { env } from '../../../env.js';
@@ -63,7 +64,7 @@ export async function processarRadarDiario(agora=new Date()) {
  const assinaturas=await prisma.$queryRaw<Array<{usuarioId:number;propriedadeId:number|null;permissoes:string}>>`SELECT "usuarioId","propriedadeId","permissoes" FROM public."AssinaturaRadarAssistente" WHERE "ultimoUso">${new Date(agora.getTime()-30*86400000)} ORDER BY "ultimoUso" DESC LIMIT 50`;
  for(const a of assinaturas) {
   try {
-   const u=await prisma.usuario.findUnique({where:{id:a.usuarioId}});if(!u||u.status!=='ATIVO')continue;
+   const u=await prisma.usuario.findUnique({where:{id:a.usuarioId}});if(!u||u.status!=='ATIVO'||gestaoRestrita(u))continue;
    const base=await revalidarContexto({usuario:u,propriedadeId:a.propriedadeId,nomeEscopo:'',agora});
    // A assinatura guarda a chave do canal: o Radar do app (Financeiro e Estoque) também é preparado de manhã.
    const ctx=[base,{...base,canal:'app' as const}].find(c=>contextoHistorico(c)===a.permissoes);
