@@ -39,6 +39,15 @@ describe("completarDecimal", () => {
     expect(custoEstoqueRepresentavel(d("1.12345"))).toBe(false);
   });
 
+  it("vale também para valores da classe base, que é o que o banco devolve", () => {
+    const Base = Object.getPrototypeOf(DecimalWorker) as new (v: string) => Qualquer;
+    expect(Base).not.toBe(Object.getPrototypeOf(Function));
+    const lido = new Base("12.5");
+    expect(lido.isFinite()).toBe(true);
+    expect(String(lido.floor())).toBe("12");
+    expect(quantidadeEstoqueRepresentavel(lido as never)).toBe(true);
+  });
+
   it("não sobrescreve métodos que já existem", () => {
     const antes = (DecimalNode.prototype as unknown as Qualquer).floor;
     completarDecimal(DecimalNode as never);
