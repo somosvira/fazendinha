@@ -2,7 +2,6 @@ import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { useEffect, useState } from "react";
 import { FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { AjudaCampo } from "@/components/Dica";
 import { SecaoGeralAnimal } from "../components/SecaoGeralAnimal";
 import { dataSanitaria } from "../sanidade/rotulos";
 import { ErrorBox, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
@@ -10,8 +9,9 @@ import { periodoProducao, useHistoricoProdutivo } from "./consulta-producao-anim
 import { DetalheProducao, PeriodoProducao, VazioProducao } from "./ProducaoAnimalUI";
 import type { ControleHistoricoLeite } from "./historico-types";
 const quantidade = (v: string | number | null) => v == null ? "Não informado" : Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
-export function ControlesDocumentaisAnimal({ animalId, propriedadeId, recarregarToken = 0 }: { animalId: string; propriedadeId: number | null; recarregarToken?: number }) {
-  const [periodo, setPeriodo] = useState(() => periodoProducao(366));
+export function ControlesDocumentaisAnimal({ animalId, propriedadeId, recarregarToken = 0, periodoDaAba }: { periodoDaAba?: { inicio: string; fim: string }; animalId: string; propriedadeId: number | null; recarregarToken?: number }) {
+  const [periodoLocal, setPeriodo] = useState(() => periodoProducao(366));
+  const periodo = periodoDaAba ?? periodoLocal;
   const { dados, erro, carregando, tentarNovamente } = useHistoricoProdutivo(animalId, propriedadeId, periodo, recarregarToken, false);
   const [detalhe, setDetalhe] = useState<ControleHistoricoLeite | null>(null);
   const [porPagina, setPorPagina] = useState(10);
@@ -20,7 +20,7 @@ export function ControlesDocumentaisAnimal({ animalId, propriedadeId, recarregar
   const itens = dados?.controlesDocumentais ?? [];
   const paginaAtual = Math.min(pagina, Math.max(1, Math.ceil(itens.length / porPagina)));
   return <SecaoGeralAnimal id="controles-documentais-animal" titulo="Controles históricos" icon={FileText} className="producao-documentos">
-    <div className="producao-barra"><strong>Controles documentais</strong><PeriodoProducao periodo={periodo} onChange={setPeriodo} rotulo="Período dos controles históricos"/></div>
+    <div className="producao-barra"><strong>Controles documentais</strong>{!periodoDaAba && <PeriodoProducao periodo={periodo} onChange={setPeriodo} rotulo="Período dos controles históricos"/>}</div>
     {propriedadeId == null ? <p>Selecione o sítio autorizado para consultar os controles históricos.</p> : <><ErrorBox erro={erro}/>{erro && <Button variant="outline" onClick={tentarNovamente}>Tentar novamente</Button>}{carregando && <p role="status">Consultando controles históricos…</p>}
     {!erro && !carregando && (itens.length ? <><TabelaFinanceira compacta rotulo="Controles documentais" itens={itens.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina)} chaveDe={i => i.id} onAbrir={setDetalhe} colunas={[
       { chave: "data", titulo: "Data", principal: true, celula: i => <>{dataSanitaria(i.inicio)}{i.fim !== i.inicio && <> a {dataSanitaria(i.fim)}</>}</> },

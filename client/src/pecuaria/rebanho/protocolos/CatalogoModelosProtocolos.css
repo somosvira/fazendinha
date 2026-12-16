@@ -58,13 +58,10 @@
 }
 
 /* Leitura de detalhes: conserva a estrutura e os fluxos existentes. */
-.modelo-detalhe{padding:0 24px 20px;min-width:0}.modelo-detalhe-descricao{padding-top:20px;white-space:pre-wrap}.modelo-detalhe-aviso{padding:14px;margin-top:20px;background:var(--fin-warning-bg);border-radius:8px;font-size:.875rem}.modelo-detalhe-etapa{padding-top:22px;margin-top:22px;border-top:1px solid var(--border)}.modelo-detalhe-etapa:first-child{border-top:0;margin-top:0}.modelo-detalhe-etapa>header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}.modelo-detalhe-etapa h3{font-size:1.0625rem;font-weight:700;overflow-wrap:anywhere}.modelo-detalhe-etapa>header span,.modelo-detalhe-etapa>header p{font-size:.875rem;color:var(--muted-foreground)}.modelo-detalhe-etapa small{display:block;margin-top:4px;color:var(--muted-foreground);font-size:.875rem}.modelo-detalhe-instrucoes{margin-top:14px;white-space:pre-wrap;font-size:.875rem;color:var(--muted-foreground)}.modelo-detalhe-rodape{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:16px;border-top:1px solid var(--border);background:var(--card);padding:16px 24px;font-size:.875rem;color:var(--muted-foreground)}@media(max-width:750px) {
- .modelo-detalhe { padding:0 14px 16px; }
+.modelo-detalhe{min-width:0}.modelo-detalhe-descricao{padding-top:20px;white-space:pre-wrap}.modelo-detalhe-aviso{padding:14px;margin-top:20px;background:var(--fin-warning-bg);border-radius:8px;font-size:.875rem}.modelo-detalhe-etapa{padding-top:22px;margin-top:22px;border-top:1px solid var(--border)}.modelo-detalhe-etapa:first-child{border-top:0;margin-top:0}.modelo-detalhe-etapa>header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}.modelo-detalhe-etapa h3{font-size:1.0625rem;font-weight:700;overflow-wrap:anywhere}.modelo-detalhe-etapa>header span,.modelo-detalhe-etapa>header p{font-size:.875rem;color:var(--muted-foreground)}.modelo-detalhe-etapa small{display:block;margin-top:4px;color:var(--muted-foreground);font-size:.875rem}.modelo-detalhe-instrucoes{margin-top:14px;white-space:pre-wrap;font-size:.875rem;color:var(--muted-foreground)}@media(max-width:750px) {
  .modelo-detalhe-etapa > header { align-items:flex-start; flex-direction:column; gap:6px; }
- .modelo-detalhe-rodape { padding:12px 14px; }
- .modelo-detalhe-rodape span { max-width:150px; }
 }
-.modelo-detalhe-identidade { display:grid; grid-template-columns:.7fr .9fr 1.4fr; gap:20px; padding-block:22px; border-bottom:1px solid var(--border); }
+.modelo-detalhe-identidade { display:grid; grid-template-columns:.7fr .9fr 1.4fr; gap:20px; padding-bottom:22px; border-bottom:1px solid var(--border); }
 .modelo-detalhe-identidade dt { display:flex; align-items:center; gap:7px; font-size:14px; color:var(--muted-foreground); }
 .modelo-detalhe-identidade dd { font-size:17px; font-weight:650; margin-top:7px; }
 @media(max-width:600px) { .modelo-detalhe-identidade { grid-template-columns:1fr 1fr; gap:18px; }.modelo-detalhe-identidade > div:last-child { grid-column:1/-1; } }

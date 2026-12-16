@@ -24,7 +24,7 @@ it("cancelar edição de filtros não consulta; aplicar muda os dois recortes e 
   const chamadas = vi.mocked(consultarLeite).mock.calls.length;
   fireEvent.click(screen.getByRole("button", { name: "Filtros" }));
   fireEvent.change(screen.getByLabelText("Data de produção"), { target: { value: "2026-09-15" } });
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   expect(consultarLeite).toHaveBeenCalledTimes(chamadas);
   fireEvent.click(screen.getByRole("button", { name: "Filtros" }));
   expect((screen.getByLabelText("Data de produção") as HTMLInputElement).value).toBe("31/10/2026");

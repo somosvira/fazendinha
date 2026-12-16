@@ -5,14 +5,14 @@ import { DatePicker } from "@/components/DatePicker";
 import { resumoAuditoriaLegivel } from "../lib/auditoriaRotulos";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Baby, Beef, History, HeartPulse, Leaf, Search, type LucideIcon } from "lucide-react";
+import { Baby, Beef, History, HeartPulse, Leaf, Search, type LucideIcon, SlidersHorizontal } from "lucide-react";
 import { Button as BotaoDetalhes } from "../../../components/ui/button";
 import { Button, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
 import { buscarAuditoriaAnimal, RebanhoApiError } from "../api";
 import type { EntradaAuditoria, FiltrosAuditoriaAnimal, ResultadoAuditoriaAnimal, TransicaoFatoAnimal } from "../types";
 
-import { RebModal } from "@/components/rb/RebModal";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import { AuditoriaFatoAnimal, DadosAuditoria } from "./AuditoriaFatoAnimal";
 import { auditoriaConstituiFato, identidadeHistorico, dataRelativaFato } from "../lib/historicoAnimal";
 import { Empty } from "@/financeiro/financeiro-ui";
@@ -148,11 +148,11 @@ function ConsultaAuditoriaAnimal({ id, recarregarToken, fatos, modo = "tabela", 
       }}><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="todos">Todo o período</option><option value="personalizado">Período personalizado</option></SelectCampo></label>
       <div className={`${rotulo} order-first min-w-[180px] flex-1`}><label htmlFor={`busca-auditoria-${id}`}>Buscar registro</label><div className="flex gap-1"><input id={`busca-auditoria-${id}`} className={campo} type="search" maxLength={200} placeholder="Nome ou identificador" value={busca} onChange={(e) => setBusca(e.target.value)} /><button type="submit" aria-label="Buscar registros" className="rounded-md border border-border px-2 hover:bg-surface-2"><Search size={16} aria-hidden="true" /></button></div></div>
       <BotaoDetalhes type="button" variant="outline" aria-expanded={maisFiltros} aria-controls={`filtros-historico-${id}`} onClick={() => setMaisFiltros(v => !v)}>Mais filtros</BotaoDetalhes>
-      {maisFiltros && <RebModal title="Filtros do histórico" onClose={() => setMaisFiltros(false)} actions={<BotaoDetalhes onClick={() => setMaisFiltros(false)}>Concluir</BotaoDetalhes>}><div id={`filtros-historico-${id}`} className="grid gap-4">
+      {maisFiltros && <ModalTerrano titulo="Filtros do histórico" icone={SlidersHorizontal} onFechar={() => setMaisFiltros(false)} rodape={<BotaoDetalhes onClick={() => setMaisFiltros(false)}>Concluir</BotaoDetalhes>}><div id={`filtros-historico-${id}`} className="grid gap-4">
       <label className={rotulo}>Eixo<SelectCampo className={campo} value={consulta.eixo} onValueChange={(valorSelecionado) => alterar({ eixo: valorSelecionado })}><option value="">Todos os eixos</option>{Object.entries(EIXOS).map(([valor, eixo]) => <option key={valor} value={valor}>{eixo.nome}</option>)}<option value="NAO_CLASSIFICADO">Não classificado</option></SelectCampo></label>
       <label className={rotulo}>Ação<SelectCampo className={campo} value={consulta.acao} onValueChange={(valorSelecionado) => alterar({ acao: valorSelecionado })}><option value="">Todas</option>{opcoes?.acoes.map((a) => <option key={a.valor} value={a.valor}>{a.rotulo}</option>)}</SelectCampo></label>
       <label className={rotulo}>Responsável<SelectCampo className={campo} value={consulta.responsavel} onValueChange={(valorSelecionado) => alterar({ responsavel: valorSelecionado })}><option value="">Todos</option>{opcoes?.responsaveis.map((r) => <option key={r.id} value={r.id}>{r.nome}</option>)}{opcoes?.semResponsavel && <option value="sem">Não informado</option>}</SelectCampo></label>
-      </div></RebModal>}
+      </div></ModalTerrano>}
       {consulta.periodo === "personalizado" && <div className="flex flex-wrap gap-3 md:col-span-5"><label className={rotulo}>De<DatePicker value={consulta.inicio} onChange={inicio => alterar({ inicio })} /></label><label className={rotulo}>Até<DatePicker value={consulta.fim} onChange={fim => alterar({ fim })} /></label></div>}
     </form>
     {intervaloInvalido && <p role="alert" className="p-3 text-destructive">O início deve ser anterior ao fim.</p>}
@@ -173,6 +173,6 @@ function ConsultaAuditoriaAnimal({ id, recarregarToken, fatos, modo = "tabela", 
       {!linhas.length && !carregando && !erro && <Empty>Nenhum registro de auditoria neste período com os filtros selecionados.</Empty>}
       {resultado && <PaginacaoTerrano pagina={pagina} totalPaginas={paginas} total={total} porPagina={porPagina} rotulo="Página da auditoria" substantivo={fatos ? "registros de auditoria" : "registros"} idSelect={`pagina-auditoria-${id}`} onPagina={valor => setConsulta(q => ({ ...q, pagina: valor }))} onPorPagina={valor => { setPorPagina(valor); alterar({}); }} />}
     </>}
-    {selecionado && ("detalhe" in selecionado ? <AuditoriaFatoAnimal key={identidadeHistorico(selecionado.entidade, selecionado.entidadeId)} animalId={id} entidade={selecionado.entidade} entidadeId={selecionado.entidadeId} resumo={selecionado.detalhe} onClose={() => setSelecionado(null)} /> : <RebModal title="Auditoria do registro" onClose={() => setSelecionado(null)} className="w-[min(640px,calc(100vw-32px))]"><DadosAuditoria entrada={selecionado} /></RebModal>)}
+    {selecionado && ("detalhe" in selecionado ? <AuditoriaFatoAnimal key={identidadeHistorico(selecionado.entidade, selecionado.entidadeId)} animalId={id} entidade={selecionado.entidade} entidadeId={selecionado.entidadeId} resumo={selecionado.detalhe} onClose={() => setSelecionado(null)} /> : <ModalTerrano titulo="Auditoria do registro" icone={History} onFechar={() => setSelecionado(null)}><DadosAuditoria entrada={selecionado} /></ModalTerrano>)}
   </div>;
 }

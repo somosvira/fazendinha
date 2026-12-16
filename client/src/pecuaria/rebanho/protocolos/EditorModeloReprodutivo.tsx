@@ -192,7 +192,7 @@ export function EditorModeloReprodutivo({ origemCadastro, cargaPersistida, etapa
 
   function camposCalendario(referencia: EtapaIatf, indices: number[]) {
     if (indices.some(i => prazoDefinidoNaIdentificacao(etapas[i]))) {
-      return <p>Prazo definido na identificação, a partir do registro correspondente.</p>;
+      return <p>Prazo definido pelo tipo de procedimento</p>;
     }
     const unidades = [...new Set(indices.map(i => etapas[i].unidade))];
     const intervalosDistintos = indices.some(i => etapas[i].intervalo !== referencia.intervalo || etapas[i].unidade !== referencia.unidade);
@@ -237,7 +237,7 @@ export function EditorModeloReprodutivo({ origemCadastro, cargaPersistida, etapa
                   criarAcao={(momento, referencia) => ({ chaveEdicao: crypto.randomUUID(), nome: "", tipo: "APLICACAO", intervalo: referencia?.intervalo ?? 0, unidade: referencia?.unidade ?? "DIAS", orientacaoTemporal: referencia?.orientacaoTemporal, momento: { ...momento } })}
                   converter={e => ({ ...etapaParaCadastro(e), chaveEdicao: crypto.randomUUID(), tentativaTipo: e.tentativaTipo, ordem: e.ordem, ...(e.momento ? { momento: etapas.find(atual => atual.momento?.ordem === e.momento?.ordem)?.momento ?? momentoParaCadastro(e.momento) } : {}) })}
                   renderizarCalendario={camposCalendario}
-                  renderizarDetalhes={(t, i) => prazoDefinidoNaIdentificacao(t) ? <p>{t.planoAvaliacao?.tipoExameId && t.planoAvaliacao.tipoExameId !== "b0400000-0000-4000-8000-000000000001" ? "Modelo de exame herdado · preservado nesta versão." : "Avaliação reprodutiva · prazo definido na identificação."}</p> : <div ref={setContainerPopover} className="grid gap-3">
+                  renderizarDetalhes={(t, i) => prazoDefinidoNaIdentificacao(t) ? <p>{t.planoAvaliacao?.tipoExameId && t.planoAvaliacao.tipoExameId !== "b0400000-0000-4000-8000-000000000001" ? "Modelo de exame da versão anterior" : "Avaliação reprodutiva"}</p> : <div ref={setContainerPopover} className="grid gap-3">
                     {campoNome(t, i)}
                     <label>Tipo de procedimento<SelectCampo disabled={podeRemover?.([i]) === false} className={classeInput} value={tipoDoProcedimento(t)} onValueChange={valor => alterarTipo(i, valor)}><option value="APLICACAO">Aplicação de produto</option><option value="INSERCAO_DISPOSITIVO">Inserção de dispositivo</option><option value="RETIRADA">Retirada de dispositivo</option><option value="IA">Inseminação</option><option value="TE">Transferência de embrião</option><option value="COBERTURA">Cobertura observada</option><option value="EXAME">Exame / diagnóstico</option>{t.tipo === "MANEJO" && <option value="MANEJO">Manejo legado</option>}</SelectCampo></label>
                     {(t.tipo === "AVALIACAO" || t.tipo === "EXAME") && podeRemover?.([i]) !== false && <label>Contexto do modelo de exame<SelectCampo className={classeInput} value={t.tipo === "AVALIACAO" ? "REPRODUTIVO" : "SANITARIO"} onValueChange={valor => {

@@ -28,7 +28,7 @@ export function CarenciaIndicador({ estado, agora, revisao = false }: { estado: 
 export function PrazoCarencia({ estado, agora, revisao = false }: { estado: CarenciaAnimal["leite"]; agora: number; revisao?: boolean }) {
   const vigente = estado.estado === "CONHECIDO" && !estado.prazoZero && new Date(estado.ate).getTime() > agora;
   const Icone = revisao ? TriangleAlert : estado.estado === "NAO_INFORMADO" ? CircleHelp : vigente ? Clock3 : estado.estado === "CONHECIDO" ? CircleCheck : CircleMinus;
-  const titulo = revisao ? "Revisar aplicabilidade" : estado.estado === "NAO_INFORMADO" ? "Prazo desconhecido" : estado.estado === "NENHUMA" ? "Sem aplicações válidas" : estado.estado === "NAO_APLICAVEL" ? "Não se aplica" : estado.estado === "CONHECIDO" && estado.prazoZero ? "Prazo zero confirmado" : vigente ? "Carência vigente" : "Carência encerrada";
+  const titulo = revisao ? "Revisar aplicabilidade" : estado.estado === "NAO_INFORMADO" ? "Prazo desconhecido" : estado.estado === "NENHUMA" ? "Sem aplicações válidas" : estado.estado === "NAO_APLICAVEL" ? "Não se aplica" : estado.estado === "CONHECIDO" && estado.prazoZero ? "Sem carência" : vigente ? "Carência vigente" : "Carência encerrada";
   const tom = revisao || estado.estado === "NAO_INFORMADO" ? "alerta" : vigente ? "atencao" : estado.estado === "CONHECIDO" ? "verde" : "neutro";
   return <div className={`sanidade-prazo sanidade-prazo-${tom}`}>
     <span className="sanidade-prazo-titulo"><Icone size={15} aria-hidden="true" />{titulo}</span>

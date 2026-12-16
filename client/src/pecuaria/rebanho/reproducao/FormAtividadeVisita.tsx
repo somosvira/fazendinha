@@ -1,3 +1,4 @@
+import { CalendarPlus } from "lucide-react";
 import { horarioIatf } from "./CampoDataIatf";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -25,7 +26,7 @@ const TIPOS: [TipoAtividade, string][] = [
 ];
 function ContenedorAtividade({inline,titulo,onFechar,bloqueado,rodape,children}:{inline:boolean;titulo:string;onFechar:()=>void;bloqueado:boolean;rodape:ReactNode;children:ReactNode}) {
   if (inline) return <section className="space-y-4 p-4"><div className="flex items-center justify-between gap-3"><h3 className="font-semibold">{titulo}</h3><Button secondary onClick={onFechar} disabled={bloqueado}>Fechar</Button></div>{children}<div className="flex justify-end gap-2">{rodape}</div></section>;
-  return <PainelCadastro aberto titulo={titulo} onFechar={onFechar} bloqueado={bloqueado} rodape={rodape}>{children}</PainelCadastro>;
+  return <PainelCadastro icon={CalendarPlus} aberto titulo={titulo} onFechar={onFechar} bloqueado={bloqueado} rodape={rodape}>{children}</PainelCadastro>;
 }
 export function FormAtividade({
   visita,
@@ -105,9 +106,6 @@ export function FormAtividade({
       bloqueado={ocupado}
       rodape={
         <>
-          <Button secondary onClick={onFechar}>
-            Cancelar
-          </Button>
           <Button
             form="atividade-visita"
             type="submit"
@@ -235,7 +233,6 @@ export function FormAtividade({
         )}
         {origem === "animais" && (
           <>
-            <p className="text-sm">Contexto dos animais na data da visita: {visita.data.slice(0, 10)}. Janelas em dias são inclusivas e exigem referência conhecida.</p>
             {([ ["categoriaId", "Categoria", sugestoes?.categorias ?? []], ["loteId", "Lote", sugestoes?.lotes ?? []] ] as const).map(([campo, rotulo, opcoes]) => (
               <label key={campo} className="text-sm">{rotulo}<select className={classeInput} value={filtros[campo] ?? ""}
                 onChange={e => setFiltros(v => ({...v, [campo]: e.target.value}))}>

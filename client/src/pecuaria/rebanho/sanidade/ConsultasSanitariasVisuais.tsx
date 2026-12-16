@@ -1,4 +1,3 @@
-import { nomeExame } from "./nomeExame";
 import { useState } from "react";
 import { Syringe, Milk, Beef } from "lucide-react";
 import { CartaoConsulta, FatoConsulta, LinhaTempoConsulta } from "@/components/ConsultaVisual";
@@ -14,7 +13,7 @@ import { ICONES_TABELA } from "@/components/iconesTabela";
 type Props<T> = Parameters<typeof TabelaFinanceira<T>>[0];
 type ExameVisual = ExameResultado & { data: string; status: string; tipoExame: { id?: string; nome: string }; tipoExameId?: string };
 export function ConsultaExames<T extends ExameVisual>({ nomeAnimal: _nomeAnimal, abas, ...props }: Props<T> & { nomeAnimal: (e: T) => string; abas?: React.ReactNode }) {
-  return <>{abas && <div className="consulta-visual-barra sanidade-agenda-visoes">{abas}</div>}<TabelaFinanceira icone={ICONES_TABELA.exame} {...props} />{!props.itens.length && <Empty>Nenhum exame nesta consulta.</Empty>}</>;
+  return <>{abas && <div className="consulta-visual-barra sanidade-agenda-visoes">{abas}</div>}<TabelaFinanceira icone={ICONES_TABELA.exame} {...props} /></>;
 }
 export function ConsultaAplicacoes(props: Props<AplicacaoSanitaria>) {
   const [mostrarCronologia, setMostrarCronologia] = useState(false);
@@ -55,5 +54,5 @@ export function ConsultaCarencias<T extends CarenciaVisual>(props: Props<T>) {
   </div>{!mostrarPrazos ? <TabelaFinanceira icone={ICONES_TABELA.carencia} {...props} /> : <div className="carencias-prazos-rolagem"><div className="carencias-prazos"><div className="carencias-prazos-eixo"><span>Prazos por animal</span><div><span>{new Date(minimo).toLocaleDateString("pt-BR")}</span><strong style={{ left: posicao(agora) }}>Hoje</strong><span>{new Date(maximo).toLocaleDateString("pt-BR")}</span></div></div>{props.itens.map(c => <section key={props.chaveDe(c)} className="carencias-prazos-animal"><h3><button type="button" onClick={() => props.onAbrir?.(c)}>{nomeAnimalSanitario(c.animal)}</button></h3><div>{(["leite", "carne"] as const).map(destino => {
     const p = c[destino], Icone = destino === "leite" ? Milk : Beef;
     return <div className="carencias-prazo" key={destino}><span><Icone size={18} aria-hidden />{destino === "leite" ? "Leite" : "Abate / carne"}</span><div className="carencias-prazo-trilho"><i className="carencias-prazo-hoje" style={{ left: posicao(agora) }} />{p.estado === "CONHECIDO" && !p.prazoZero && <i className="carencias-prazo-marco" data-vigente={new Date(p.ate).getTime() > agora} style={{ left: posicao(new Date(p.ate).getTime()) }} />}<div className="carencias-prazo-texto"><PrazoCarencia estado={p} agora={agora} revisao={destino === "leite" && c.revisaoLeitePendente} /></div></div></div>;
-  })}{c.revisaoAdministracaoPendente && <p className="text-sm text-amber-800">Administração não confirmada · revisar os registros</p>}</div></section>)}{!props.itens.length && <Empty>Nenhuma carência encontrada.</Empty>}</div></div>}</>;
+  })}{c.revisaoAdministracaoPendente && <p className="text-sm text-amber-800">Administração não confirmada · revisar os registros</p>}</div></section>)}</div></div>}</>;
 }

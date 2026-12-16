@@ -54,7 +54,7 @@ export function FormCategoria({ categoria, salvando, erro, onSalvar, onFechar }:
 
   const formId = "form-categoria";
   return <PainelCadastro compacto aberto icon={Tags} titulo={categoria ? `Editar ${categoria.nome}` : "Nova categoria"} onFechar={() => { if (!salvando) onFechar(); }}
-    rodape={<><Button secondary onClick={onFechar} disabled={salvando}>Cancelar</Button><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : categoria ? "Salvar categoria" : "Criar categoria"}</Button></>}>
+    rodape={<><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : categoria ? "Salvar categoria" : "Criar categoria"}</Button></>}>
     <form data-pec-formulario id={formId} onSubmit={submeter} className="grid gap-4" noValidate>
       <ErrorBox erro={erro} />
       <CampoFormulario id="categoria-nome" rotulo="Nome da categoria" obrigatorio erro={erros.nome}>{(p) => <input {...p} required maxLength={60} value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Novilha" className={classeInput} />}</CampoFormulario>

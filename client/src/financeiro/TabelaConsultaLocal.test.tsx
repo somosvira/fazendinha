@@ -39,7 +39,7 @@ it("omite o filtro do nome já pesquisável e compartilha os demais critérios e
   const campo=within(painel).getByLabelText("Valor mínimo") as HTMLInputElement;
   expect(campo.value).toBe("750,50");
   fireEvent.change(campo,{target:{value:"10"}});
-  fireEvent.click(within(painel).getByRole("button",{name:"Cancelar"}));
+  fireEvent.click(within(painel).getByRole("button",{name:"Fechar"}));
   expect(within(screen.getByRole("table")).queryByText("Registro 0")).toBeNull();
   fireEvent.click(screen.getByRole("button",{name:/^Filtros/}));
   expect((screen.getByLabelText("Valor mínimo") as HTMLInputElement).value).toBe("750,50");

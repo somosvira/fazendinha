@@ -124,7 +124,7 @@ describe("compra de animais: tela", () => {
     const modal = await abrirModal();
     fireEvent.change(within(modal).getByLabelText("Brinco"), { target: { value: "222" } });
     await waitFor(() => expect([...Array(sessionStorage.length)].map((_, i) => sessionStorage.key(i)).some(chave => chave?.includes(":novo"))).toBe(true));
-    fireEvent.click(within(modal).getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(within(modal).getByRole("button", { name: "Fechar" }));
     const reaberto = await abrirModal();
     expect((within(reaberto).getByLabelText("Brinco") as HTMLInputElement).value).toBe("222");
     fireEvent.click(within(reaberto).getByRole("button", { name: "Limpar" }));
@@ -153,7 +153,7 @@ describe("compra de animais: tela", () => {
     }); vi.stubGlobal("fetch", fetchTeste);
     montar(); const modal = await abrirModal();
     fireEvent.change(within(modal).getByLabelText("Brinco"), { target: { value: "222" } });
-    fireEvent.click(within(modal).getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(within(modal).getByRole("button", { name: "Fechar" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Descrição" }), { target: { value: "Compra de teste" } });
     await waitFor(() => expect(fetchTeste.mock.calls.some(([url, init]) => String(url).endsWith("/rascunho") && init?.method === "PUT")).toBe(true), { timeout: 3000 });
     const descarte = descartarTrabalhoAtivo("operacao", async () => { throw new Error("editor ausente"); });
@@ -173,7 +173,7 @@ describe("compra de animais: tela", () => {
     }); vi.stubGlobal("fetch", fetchTeste);
     const onSalvo = vi.fn(); montar({ ...rascunhoCom({ animais: [animalForm(1, "101", { preco: "4500" })] }), id: "" }, onSalvo);
     const modal = await abrirModal(); fireEvent.change(within(modal).getByLabelText("Brinco"), { target: { value: "222" } });
-    fireEvent.click(within(modal).getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(within(modal).getByRole("button", { name: "Fechar" }));
     await waitFor(() => expect([...Array(sessionStorage.length)].some((_, i) => sessionStorage.key(i)?.includes(":pendente:novo"))).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "Confirmar operação" }));
     await waitFor(() => expect(fetchTeste.mock.calls.some(([url, init]) => String(url).endsWith("/rascunho") && init?.method === "PUT")).toBe(true));
@@ -196,7 +196,7 @@ describe("compra de animais: tela", () => {
     await waitFor(() => expect([...Array(sessionStorage.length)].some((_, i) => sessionStorage.key(i)?.includes(":pendente:novo"))).toBe(true));
     liberarPut(new Response(JSON.stringify({ id: "draft-1", dados: {}, versao: 1, documentos: [] }), { status: 200, headers: { "content-type": "application/json" } }));
     await waitFor(() => expect([...Array(sessionStorage.length)].some((_, i) => sessionStorage.key(i)?.includes(":draft:draft-1:novo"))).toBe(true));
-    fireEvent.click(within(modal).getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(within(modal).getByRole("button", { name: "Fechar" }));
     const reaberto = await abrirModal(); expect((within(reaberto).getByLabelText("Brinco") as HTMLInputElement).value).toBe("222");
   });
 

@@ -51,7 +51,7 @@ it("descarta rascunho de filtros ao cancelar e aplica somente ao confirmar", asy
   fireEvent.click(screen.getByRole("button",{name:"Filtros"}));
   fireEvent.change(screen.getByLabelText("Desde"),{target:{value:"2026-09-01"}});
   expect(consultarLeite).toHaveBeenCalledTimes(chamadas);
-  fireEvent.click(screen.getByRole("button",{name:"Cancelar"}));
+  fireEvent.click(screen.getByRole("button",{name:"Fechar"}));
   fireEvent.click(screen.getByRole("button",{name:"Filtros"}));
   expect((screen.getByLabelText("Desde") as HTMLInputElement).value).toBe("01/10/2026");
   fireEvent.change(screen.getByLabelText("Desde"),{target:{value:"2026-09-01"}});

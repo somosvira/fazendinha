@@ -152,9 +152,7 @@
   .repro-grade-fechar > button { flex: 1; }
   .repro-grade-rodape [data-slot="button"] { font-size: 14px; padding-inline: 5px; }
   .repro-grade-rodape > :only-child,
-  [data-acao="aptidao"] .repro-grade-rodape > :nth-child(3) { grid-column: 1 / -1; }
-  [data-acao="gestacao"] .repro-grade-rodape > .repro-grade-fechar:not(:only-child) { display: none; }
-  [data-acao="gestacao"] .repro-grade-rodape > :last-child:nth-child(2) { grid-column: 1 / -1; }
+  .repro-grade-rodape:not(:has(.repro-grade-fechar)) > * { grid-column: 1 / -1; }
   [data-acao="gestacao"] .repro-grade-rodape [data-slot="button"] { font-size: 13px; gap: 5px; padding-inline: 3px; }
 }
 

@@ -54,7 +54,7 @@ describe("UI acompanhamento — contraprovas independentes", () => {
   mocks.req.mockImplementation((url, body) => url.includes("animalId=a") ? Promise.resolve({ ...paginaDemandas([demanda("2026-01-11")]), itens: [{ ...demanda("2026-01-11"), finalidade: "RECONFIRMACAO", pendencias: ["EXAME_ORIGEM_INVALIDO"] }] }) : padrao(url, body));
   const avaliar = vi.fn();
   render(<DemandasAcompanhamento animalId="a" propriedadeId={1} painel={painel("a")} podeLancar={podeLancar} onAvaliar={avaliar} atualizacao={0}/>);
-  await screen.findByText(/O DG de origem foi alterado ou anulado/);
+  await screen.findByText("O diagnóstico de origem mudou");
   expect(screen.getByText("11/01/2026")).toBeTruthy();
   expect(screen.getByText("Pendente")).toBeTruthy();
   if (podeLancar) {

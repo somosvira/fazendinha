@@ -29,7 +29,7 @@ describe("consulta com filtros em modal", () => {
     abrir();
     fireEvent.change(screen.getByLabelText("Centro"), { target: { value: "Outro" } });
     expect(screen.getByLabelText("Consulta aplicada").textContent).toBe("Inicial");
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     abrir();
     expect((screen.getByLabelText("Centro") as HTMLInputElement).value).toBe("Inicial");
     fireEvent.change(screen.getByLabelText("Centro"), { target: { value: "Outro" } });

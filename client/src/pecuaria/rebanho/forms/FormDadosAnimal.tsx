@@ -104,7 +104,7 @@ export function FormDadosAnimal({ animal, onSalvo, onFechar }: {
 
   const formId = "form-dados-animal";
   return <PainelCadastro icon={IdCard} aberto titulo={`Editar ${animal.brinco}`} onFechar={() => { if (!salvando) onFechar(); }}
-    rodape={<><Button secondary onClick={onFechar} disabled={salvando}>Cancelar</Button><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : "Salvar dados"}</Button></>}>
+    rodape={<><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : "Salvar dados"}</Button></>}>
     <form data-pec-formulario  id={formId} onSubmit={submeter} noValidate className="form-dados-animal grid gap-4">
       <ErrorBox erro={erroGeral} />
       <div className="grid gap-4 sm:grid-cols-2">

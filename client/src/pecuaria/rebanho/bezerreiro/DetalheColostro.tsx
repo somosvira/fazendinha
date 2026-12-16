@@ -1,4 +1,4 @@
-import { History } from "lucide-react";
+import { History, Undo2 } from "lucide-react";
 import { Empty } from "@/financeiro/financeiro-ui";
 import { useState, type ReactNode } from 'react';
 import { navegarPara } from '../../../router';
@@ -26,9 +26,10 @@ export function HistoricoColostro({sitio,revisao,params,mudar}: {sitio:number;re
 function ListaHistorico({tipo,sitio,revisao,params,mudar}: {tipo:'destinacoes'|'enriquecimentos';sitio:number;revisao:number;params:URLSearchParams;mudar:Navegar}) {
   const parametro=tipo==='destinacoes'?'paginaDestinacoes':'paginaEnriquecimentos',pagina=Math.max(1,Number(params.get(parametro))||1);
   const consulta=useConsultaBezerreiro<Pagina<RegistroHistorico>>(`/colostro/${tipo}${consultaBezerreiro({pagina,inicio:params.get('de'),fim:params.get('ate')})}`,sitio,revisao);
+  if(!consulta.erro&&!consulta.dados?.total)return null;
   return <section className="bez-secao"><h3>{tipo==='destinacoes'?'Histórico de destinações':'Enriquecimentos registrados'}</h3><EstadoConsulta {...consulta} carregando={!consulta.dados}>{consulta.dados&&<><ListaColostro rotulo={tipo==='destinacoes'?'Histórico de destinações':'Enriquecimentos registrados'} itens={consulta.dados.itens} chaveDe={r=>r.id} colunas={[
     {chave:'data',titulo:'Data',principal:true,celula:r=>formatarDataBR(r.data)}, {chave:'responsavel',titulo:'Responsável',celula:r=>r.responsavel??'Não informado'}, {chave:'status',titulo:'Situação',celula:r=>r.status==='ESTORNADO'?'Estornado':'Confirmado'}, {chave:'acao',titulo:'Ação',acoes:true,celula:r=><Button variant="outline" onClick={()=>mudar(parametrosDetalheColostro(tipo,r.id))}>Detalhes / regularizar</Button>},
-  ]}/>{consulta.dados.total===0&&<Empty icone={History}>Nenhum registro neste período.</Empty>}<PaginacaoBezerreiro pagina={pagina} total={consulta.dados.total} tamanho={consulta.dados.tamanho??30} mudar={p=>mudar({[parametro]:String(p)})}/></>}</EstadoConsulta></section>;
+  ]}/><PaginacaoBezerreiro pagina={pagina} total={consulta.dados.total} tamanho={consulta.dados.tamanho??30} mudar={p=>mudar({[parametro]:String(p)})}/></>}</EstadoConsulta></section>;
 }
 export function DetalheColostro({sitio,revisao,tipo,id,podeLancar,mudar,aoSalvar}: {sitio:number;revisao:number;tipo:RecursoColostro;id:string;podeLancar:boolean;mudar:Navegar;aoSalvar:()=>void}) {
   const consulta=useConsultaBezerreiro<DetalheOrigem|Destinacao|Enriquecimento>(`/colostro/${tipo}/${id}`,sitio,revisao),[estorno,setEstorno]=useState(false);
@@ -100,9 +101,9 @@ function EstornarRegistro({sitio,tipo,inicial,aoFechar,aoSalvar,abrir}: {sitio:n
   const [motivo,setMotivo]=useState(''),[adotado,setAdotado]=useState(inicial),identidade=`${tipo}:${inicial.id}`;
   const comando=useComando(sitio,aoSalvar,identidade),recuperacao=useRecuperacaoConflito(`${sitio}:${identidade}`,()=>consultarBezerreiro<Destinacao|Enriquecimento>(`/colostro/${tipo}/${inicial.id}`,sitio));
   const bloqueado=adotado.status!=='CONFIRMADO'||adotado.dependencias.length>0;
-  return <ModalBezerreiro titulo={`Estornar ${nomeRecurso(tipo).toLowerCase()}`} form="estorno-registro-colostro" textoSalvar="Confirmar estorno" aoFechar={aoFechar} {...comando}><form id="estorno-registro-colostro" onSubmit={e=>{e.preventDefault();if(bloqueado||((comando.conflito||recuperacao.atual)&&!recuperacao.conferido))return;void comando.salvar(`/colostro/${tipo}/${inicial.id}/estorno`,{versaoEsperada:adotado.versao,motivo});}}>
+  return <ModalBezerreiro icon={Undo2} titulo={`Estornar ${nomeRecurso(tipo).toLowerCase()}`} form="estorno-registro-colostro" textoSalvar="Confirmar estorno" aoFechar={aoFechar} {...comando}><form id="estorno-registro-colostro" onSubmit={e=>{e.preventDefault();if(bloqueado||((comando.conflito||recuperacao.atual)&&!recuperacao.conferido))return;void comando.salvar(`/colostro/${tipo}/${inicial.id}/estorno`,{versaoEsperada:adotado.versao,motivo});}}>
     <RecuperacaoConflito conflito={comando.conflito} carregando={recuperacao.carregando} erro={recuperacao.erro} atualizado={!!recuperacao.atual} conferido={recuperacao.conferido} aoAtualizar={()=>void recuperacao.atualizar()} aoConferir={()=>{if(recuperacao.atual)setAdotado(recuperacao.atual);recuperacao.conferir();}}>{recuperacao.atual&&<><p>Versão {adotado.versao} → {recuperacao.atual.versao} · {recuperacao.atual.status} · {recuperacao.atual.dependencias.length} dependências.</p><Dependencias dependencias={recuperacao.atual.dependencias} abrir={abrir}/></>}</RecuperacaoConflito>
-    <p>O estorno preserva o histórico e reverte apenas os efeitos deste registro. Fornecimentos apenas vinculados permanecem válidos.</p><Dependencias dependencias={adotado.dependencias} abrir={abrir}/>{adotado.status!=='CONFIRMADO'&&<p role="alert">Este registro já foi estornado. Feche para consultar o histórico atualizado.</p>}
+    <Dependencias dependencias={adotado.dependencias} abrir={abrir}/>{adotado.status!=='CONFIRMADO'&&<p role="alert">Este registro já foi estornado. Feche para consultar o histórico atualizado.</p>}
     <label className="bez-campo">Motivo do estorno<textarea required minLength={5} maxLength={1000} value={motivo} onChange={e=>setMotivo(e.target.value)} disabled={comando.ocupado}/></label><label className="bez-check"><input type="checkbox" required disabled={comando.ocupado||bloqueado}/>Conferi os vínculos e efeitos do estorno.</label>
   </form></ModalBezerreiro>;
 }

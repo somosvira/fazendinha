@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Milk } from "lucide-react";
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RebanhoApiError } from '../api';
@@ -113,10 +114,10 @@ describe('Recuperação explícita de contexto', () => {
   });
   it('mantém Escape e cancelamento do modal compartilhado sem gravar', () => {
     const fechar = vi.fn();
-    render(<ModalBezerreiro titulo="Recuperar registro" aoFechar={fechar} form="teste"><input defaultValue="Rascunho preservado"/></ModalBezerreiro>);
+    render(<ModalBezerreiro icon={Milk} titulo="Recuperar registro" aoFechar={fechar} form="teste"><input defaultValue="Rascunho preservado"/></ModalBezerreiro>);
     fireEvent.keyDown(screen.getByRole('dialog'), {key: 'Escape'});
     expect(fechar).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole('button', {name: 'Cancelar'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Fechar'}));
     expect(fechar).toHaveBeenCalledTimes(2);
     expect(consultarBezerreiro).not.toHaveBeenCalled();
   });

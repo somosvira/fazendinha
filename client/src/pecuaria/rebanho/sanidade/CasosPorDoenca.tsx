@@ -9,7 +9,7 @@ export function CasosPorDoenca({ resumo, doencaId, onDoenca }: { resumo: ResumoO
     <section className="san-ocorrencias-distribuicao san-ocorrencias-resumo" aria-label="Casos abertos por doença">
       <header>
         <h2>Casos abertos por doença</h2>
-        <p>{resumo.abertas} {resumo.abertas === 1 ? "ocorrência aberta" : "ocorrências abertas"} no recorte filtrado</p>
+        
       </header>
       <div className="san-ocorrencias-doencas">
         {resumo.porDoenca.map((d, i) => <button type="button" key={`${d.id}-${i}`} aria-pressed={doencaId === d.id} onClick={() => onDoenca(doencaId === d.id ? "" : d.id)}>

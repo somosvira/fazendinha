@@ -47,7 +47,7 @@ export function FormSitio({ sitio, onSalvo, onFechar }: { sitio: PropriedadeDTO 
 
   const formId = "form-sitio";
   return <PainelCadastro icon={MapPin} aberto compacto titulo={sitio ? `Editar ${sitio.nome}` : "Novo sítio"} onFechar={() => { if (!emCurso.current) onFechar(); }}
-    rodape={<><Button secondary onClick={onFechar} disabled={salvando}>Cancelar</Button><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : sitio ? "Salvar sítio" : "Criar sítio"}</Button></>}>
+    rodape={<><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : sitio ? "Salvar sítio" : "Criar sítio"}</Button></>}>
     <form id={formId} onSubmit={submeter} className="grid gap-4" noValidate>
       <ErrorBox erro={erroGeral} />
       <section className="sitio-form-secao" aria-labelledby="sitio-identificacao"><h2 id="sitio-identificacao">Identificação</h2><CampoFormulario id="sitio-nome" rotulo="Nome do sítio" obrigatorio erro={erroNome}>{(p) => <input {...p} required maxLength={80} value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Fazenda Recria" className={classeInput} />}</CampoFormulario>

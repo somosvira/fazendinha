@@ -126,19 +126,19 @@ it("protege Cancelar após reordenar mesmo sem mudar um campo nativo", async () 
   const aoFechar = vi.fn();
   render(<ConfiguracoesOrdenha configuracao={configuracao} data="2026-10-23" aoFechar={aoFechar} aoSalvar={vi.fn()} />);
   fireEvent.click(screen.getByRole("button", { name: "Mover Tarde para cima" }));
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await screen.findByText("Descartar alterações?");
   expect(aoFechar).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Continuar editando" }));
   expect((screen.getAllByLabelText("Nome")[0] as HTMLInputElement).value).toBe("Tarde");
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   fireEvent.click(screen.getByRole("button", { name: "Descartar alterações" }));
   expect(aoFechar).toHaveBeenCalledOnce();
 });
 it("Cancelar fecha a configuração intacta sem aviso", () => {
   const aoFechar = vi.fn();
   render(<ConfiguracoesOrdenha configuracao={configuracao} data="2026-10-23" aoFechar={aoFechar} aoSalvar={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   expect(aoFechar).toHaveBeenCalledOnce();
   expect(screen.queryByText("Descartar alterações?")).toBeNull();
 });

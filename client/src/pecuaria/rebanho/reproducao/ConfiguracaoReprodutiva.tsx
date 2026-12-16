@@ -1,4 +1,3 @@
-import { AjudaCampo } from "../../../components/Dica";
 import { ParametroOpcional } from "../../../components/ParametroOpcional";
 import { DatePicker } from "../../../components/DatePicker";
 import { Empty } from "@/financeiro/financeiro-ui";
@@ -158,7 +157,7 @@ export function ConfiguracaoReprodutiva({
       {mensagem && <p role="status">{mensagem}</p>}
 
       {podeLancar && !carregando && formularioAberto && (
-        <ModalPolitica emPagina key={edicao} aberto titulo="Regras de aptidão e indicadores" onFechar={fecharFormulario} bloqueado={ocupado} largura="sm:max-w-5xl" rodape={fechar => <><Button type="button" variant="outline" disabled={ocupado} onClick={fechar}>Cancelar</Button><Button form="nova-politica-reprodutiva" type="submit" disabled={ocupado}>{ocupado ? "Salvando…" : "Salvar alterações"}</Button></>}>
+        <ModalPolitica emPagina key={edicao} aberto titulo="Regras de aptidão e indicadores" onFechar={fecharFormulario} bloqueado={ocupado} largura="ampla" rodape={<><Button form="nova-politica-reprodutiva" type="submit" disabled={ocupado}>{ocupado ? "Salvando…" : "Salvar alterações"}</Button></>}>
         {erro && <p role="alert" className="mb-4 text-destructive">{erro}</p>}
         <form id="nova-politica-reprodutiva"
           onSubmit={salvar}

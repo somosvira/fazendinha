@@ -17,7 +17,7 @@ import { listarDemandasAcompanhamento, type ResumoAcompanhamentos, type RetornoA
 import { FormParticipacaoIndividual } from "../protocolos/FormParticipacaoIndividual";
 import { navegarPara } from "../../../router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, HeartCrack, ScanHeart, ShieldPlus, Stethoscope, CalendarCheck, X, ChevronRight, HeartPulse, Baby, Target, History, ClipboardList, CircleDollarSign, Clock } from "lucide-react";
+import { ArrowLeft, HeartCrack, ScanHeart, ShieldPlus, Stethoscope, CalendarCheck, X, ChevronRight, HeartPulse, Baby, Target, History, ClipboardList, CircleDollarSign, Clock, LayoutGrid } from "lucide-react";
 import { ErrorBox } from "../../../financeiro/financeiro-ui";
 import { getHojeISO, formatBRDateISO } from "../../../lib/hoje";
 import { CustosDiretos } from "../custos/CustosDiretos";
@@ -32,7 +32,7 @@ import { HistoricoReprodutivo } from "./HistoricoReprodutivo";
 import { rotulosReprodutivos, type FatoHistorico } from "./fatos-historico";
 import { chaveFato, diaFato, fatosDoAnimal, intervaloDoParto, montarHistoriaCiclo, tituloMarco } from "./ciclo-reprodutivo";
 import { useConsultaHistoricoAnimal } from "./consulta-historico-animal";
-import { ProtocolosReprodutivosAnimal, situacoesEtapa, urlParticipacaoReprodutiva, useHistoricoProtocolosReprodutivos } from "./ProtocolosReprodutivosAnimal";
+import { ProtocolosReprodutivosAnimal, urlParticipacaoReprodutiva, useHistoricoProtocolosReprodutivos } from "./ProtocolosReprodutivosAnimal";
 import { SecaoReproducaoAnimal } from "./SecaoReproducaoAnimal";
 import { ContextoModalHistoria, VinculoModalHistoria } from "./ModalHistoriaCiclo";
 import { fatoDaDemanda, indexarHistoria, tituloDetalheHistoria, vinculosHistoria } from "./vinculos-historia";
@@ -469,7 +469,7 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
         /> : <p className="p-5">Consulta histórica neste sítio. O animal não pertence ao efetivo atual.</p>}
       <HistoricoReprodutivo historia={historia} consulta={consultaHistorico} atualizar={atualizarConsultaHistorico} onAbrir={abrirFato}
         avisos={<>
-          {exameComRetorno?.retornoEm && <div className="repro-modal-faixa">
+          {exameComRetorno?.retornoEm && <div className="modal-terrano-faixa">
             <CalendarCheck aria-hidden="true"/>
             <span role="status">Retorno registrado para <strong>{formatBRDateISO(diaFato(exameComRetorno.retornoEm))}</strong></span>
             <Button variant="outline" size="sm" onClick={e => abrirFato(exameComRetorno, e.currentTarget)}>Ver exame</Button>
@@ -484,9 +484,8 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
       <nav className="repro-atalhos" aria-label="Consultas da matriz">{atalhos}</nav>
       {consulta?.id === "aptidao" && <ModalRegistroReprodutivo acao="aptidao" titulo={consulta.label}
         animal={identificacaoAnimal ?? animal?.brinco} etapa={painelAptidao} onFechar={() => abrirConsulta(null)}
-        rodape={<RodapeReprodutivo fechar={painelAptidao === "aptidao"
-          ? <Button variant="outline" aria-label="Fechar consulta" onClick={() => abrirConsulta(null)}>Fechar</Button>
-          : <Button variant="outline" onClick={() => verPainel("aptidao")}><ArrowLeft/>Voltar</Button>}>
+        rodape={(podeLancar || painelAptidao !== "aptidao") && <RodapeReprodutivo fechar={painelAptidao !== "aptidao" &&
+          <Button variant="outline" onClick={() => verPainel("aptidao")}><ArrowLeft/>Voltar</Button>}>
           {podeLancar && (painelAptidao === "restricoes"
             ? <Button onClick={() => iniciar("restricao")}><ShieldPlus/>Registrar restrição</Button>
             : <Button variant={painelAptidao === "aptidao" ? "outline" : "default"} onClick={() => iniciar("avaliacao")}>
@@ -521,7 +520,7 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
         animal={identificacaoAnimal ?? animal?.brinco} fechar={() => setComprovante(null)}/>}
       {consulta?.id === "gestacao" && <ModalRegistroReprodutivo acao="gestacao" titulo={consulta.label}
         animal={identificacaoAnimal ?? animal?.brinco} onFechar={() => abrirConsulta(null)}
-        rodape={<RodapeReprodutivo fechar={<Button variant="outline" aria-label="Fechar consulta" onClick={() => abrirConsulta(null)}>Fechar</Button>}>
+        rodape={gestacao && podeLancar && <RodapeReprodutivo>
           {gestacao && podeLancar && <Button variant="outline" onClick={e => { e.currentTarget.focus({ preventScroll: true }); abrirPerda.current?.(); }}><HeartCrack/>Registrar perda</Button>}
           {gestacao && podeRegistrarParto && <Button onClick={() => iniciar("parto")}><Baby/>Registrar parto</Button>}
         </RodapeReprodutivo>}>
@@ -535,9 +534,9 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
               <Button variant="outline" onClick={() => abrirConsulta("tentativas")}>Consultar tentativas e diagnósticos</Button>
             </>}
       </ModalRegistroReprodutivo>}
-      {((consulta && consulta.id !== "aptidao" && consulta.id !== "gestacao") || abaSecundaria === "tentativas") && <DialogFinanceiro
+      {((consulta && consulta.id !== "aptidao" && consulta.id !== "gestacao") || abaSecundaria === "tentativas") && <DialogFinanceiro icon={ClipboardList}
         titulo={consulta?.label ?? "Tentativas no ciclo"} eyebrow={identificacaoAnimal}
-        className="repro-consulta max-w-3xl" onClose={() => abrirConsulta(null)}>
+        className="repro-consulta" onClose={() => abrirConsulta(null)}>
         <div className="repro-individual repro-conteudo">
         {abaSecundaria === "tentativas" && <>
           {!resumo && <p>Referência não informada</p>}
@@ -585,12 +584,13 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
         </div>
       </DialogFinanceiro>}
     </>}
-    {menuFicha && podeLancar && <DialogFinanceiro titulo="Mais ações" eyebrow={identificacaoAnimal} onClose={menuFicha.fechar} className="max-w-2xl">
+    {menuFicha && podeLancar && <DialogFinanceiro icon={LayoutGrid} titulo="Mais ações" eyebrow={identificacaoAnimal} onClose={menuFicha.fechar}>
       <div id="acoes-secundarias-animal" className="repro-comandos">
         <div className="repro-grupos">{["Reprodução","Consultas","Animal"].map(nome =>
           <Button key={nome} variant={grupo === nome ? "default" : "ghost"} aria-pressed={grupo===nome} onClick={()=>setGrupo(nome)}>{nome}</Button>)}</div>
-        <div className="repro-opcoes">
-          {grupo === "Animal" ? menuFicha.acoes : grupo === "Consultas" ? atalhos : !painel ? <p>Reprodução indisponível</p> : <>
+        {/* Os três grupos ocupam a mesma área: a altura é a do maior e não muda ao alternar. */}
+        <div className="repro-opcoes-grupos">
+          {([["Animal", menuFicha.acoes], ["Consultas", atalhos], ["Reprodução", !painel ? <p>Reprodução indisponível</p> : <>
             <Button variant="outline" onClick={()=>abrirConsulta("aptidao")}>Aptidão e retornos</Button>
             <Button variant="outline" onClick={()=>iniciar("avaliacao")}>{aguardando || animal?.situacao === "DESCONHECIDA" ? "Registrar diagnóstico" : "Avaliação avulsa"}</Button>
             {vazia && <Button variant="outline" onClick={()=>iniciar("tentativa")}>Registrar tentativa</Button>}
@@ -602,7 +602,8 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
               <Button variant="outline" onClick={()=>{menuFicha.fechar();setDeclarando(true);}}>Informar parto anterior</Button>
             </>}
             {animal?.situacao === "DESCONHECIDA" && <Button variant="outline" onClick={()=>iniciar("situacao")}>Registrar situação inicial</Button>}
-          </>}
+          </>]] as const).map(([nome, opcoes]) =>
+            <div key={nome} className="repro-opcoes" style={grupo === nome ? undefined : { visibility: "hidden" }}>{opcoes}</div>)}
         </div>
       </div>
     </DialogFinanceiro>}

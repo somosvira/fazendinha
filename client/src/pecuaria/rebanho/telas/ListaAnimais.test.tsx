@@ -549,7 +549,7 @@ describe("rascunho dos filtros de animais", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it.each(["Cancelar", "Fechar"])("%s descarta alterações e reabre os filtros efetivamente aplicados", async (acao) => {
+  it.each(["Fechar"])("%s descarta alterações e reabre os filtros efetivamente aplicados", async (acao) => {
     window.history.replaceState(null, "", "/pecuaria/rebanho/animais?idadeMinMeses=6");
     montar();
     await screen.findByText("Nenhum animal encontrado com os filtros selecionados.");

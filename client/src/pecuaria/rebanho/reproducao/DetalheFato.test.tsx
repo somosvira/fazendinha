@@ -91,7 +91,7 @@ it.each([
   expect(dialogo.queryByText("Ordem registrada da tentativa")).toBeNull();
   expect(dialogo.getByText("Situação do registro")).toBeTruthy();
   expect(Boolean(dialogo.queryByRole("button", { name: "Conferir anulação" }))).toBe(["Restrição", "Situação inicial"].includes(dados.grupo));
-  fireEvent.click(dialogo.getByRole("button", { name: "Fechar registro" }));
+  fireEvent.click(dialogo.getByRole("button", { name: "Fechar" }));
   expect(fechar).toHaveBeenCalledOnce();
 });
 

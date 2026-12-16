@@ -74,6 +74,8 @@
 .tablet-teclado button { min-height: 53px; background: #f1f6f4; font-size: 22px; font-variant-numeric: tabular-nums; }
 .tablet-teclado button:is(:nth-child(10),:nth-child(12)) { font-size: 14px; }
 .tablet-acoes { justify-content: flex-end; margin-top: 6px; }
+/* O título do grupo fica dentro da caixa, com a quantidade à direita. */
+.tablet-bloco > legend { float: left; display: flex; width: 100%; justify-content: space-between; gap: 12px; }
 .tablet-bloco, .tablet-aviso { padding: 12px; border-radius: 8px; background: #edf5f2; }
 .tablet-aviso { background: var(--campo-atencao-claro); color: var(--campo-atencao); margin: 8px 0; }
 .tablet-templates { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -83,10 +85,6 @@
 .tablet-tabela table { width: 100%; text-align: left; }
 .tablet-tabela :is(th,td) { padding: 10px; border-bottom: 1px solid #dfe7e5; }
 .tablet-tabela th { background: #edf3f1; }
-.tablet-dialogo { max-height: calc(100dvh - 48px); overflow: auto; padding: 24px; gap: 20px; }
-.tablet-dialogo [data-slot="dialog-title"] { padding-right: 44px; overflow-wrap: anywhere; }
-.tablet-dialogo-medicamento { width: calc(100vw - 32px); max-width: 640px; line-height: 1.6; }
-.tablet-dialogo-medicamento [data-slot="dialog-header"] { gap: 6px; }
 .tablet-dialogo-medicamento .tablet-pilha { gap: 20px; }
 .tablet-medicamento-dados { margin: 0; }
 .tablet-medicamento-dados .tablet-item { padding: 14px 0; }
@@ -103,16 +101,14 @@
   font-size: 14px;
 }
 
-.tablet-dialogo-template .tablet-check { padding: 8px 0; font-weight: 500; line-height: 1.45; overflow-wrap: anywhere; }
-.tablet-dialogo-template .tablet-check input { flex-shrink: 0; }
-.tablet-dialogo-template .tablet-acoes { margin-top: 0; padding-top: 16px; border-top: 1px solid #dfe7e5; }
 
 .tablet-template-quantidade { margin-left: auto; white-space: nowrap; color: #526863; font-size: 14px; }
 
 /* Teclado nativo e alvos de toque, sem bloquear zoom ou gestos de rolagem. */
 .tablet-aplicacao :is(button,input,select,textarea), .tablet-dialogo :is(button,input,select,textarea), .tablet-medicamentos-dropdown :is(button,input,label), .tablet-horario-popup button { touch-action: manipulation; }
 .tablet-aplicacao :is(input,textarea), .tablet-dialogo :is(input,textarea) { scroll-margin-block: 80px; }
-.tablet-dialogo { top: var(--tablet-area-centro, 50%); max-height: calc(var(--tablet-area-altura, 100dvh) - 24px); overscroll-behavior: contain; }
+/* O teclado do aparelho reduz a área visível: o modal se centraliza nela. */
+:root:has(body) [role="dialog"][data-slot="dialog-content"].modal-terrano.modal-terrano.tablet-dialogo { top: var(--tablet-area-centro, 50%); max-height: calc(var(--tablet-area-altura, 100dvh) - 24px); }
 .tablet-medicamentos-dropdown { max-height: min(var(--radix-popover-content-available-height), calc(var(--tablet-area-altura, 100dvh) - 24px)); }
 .tablet-medicamentos-lista { min-height: 0; flex: 1 1 auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
 .tablet-busca-campo { position: relative; flex-shrink: 0; }

@@ -27,21 +27,24 @@ export function QualidadeAnimalLeite({
   animalId,
   propriedadeId,
   recarregarToken = 0,
+  periodoDaAba,
 }: {
+  periodoDaAba?: { inicio: string; fim: string };
   animalId: string;
   propriedadeId: number | null;
   recarregarToken?: number;
 }) {
   const [selecionada, setSelecionada] = useState<AmostraQualidade | null>(null);
-  const [inicio, setInicio] = useState("");
-  const [fim, setFim] = useState(hojeOperacional);
+  const [inicioLocal, setInicio] = useState("");
+  const [fimLocal, setFim] = useState(hojeOperacional);
+  const inicio = periodoDaAba?.inicio ?? inicioLocal, fim = periodoDaAba?.fim ?? fimLocal;
   const [pagina, setPagina] = useState(1);
   const [dados, setDados] = useState<Consulta | null>(null);
   const [erro, setErro] = useState("");
   const [revisao, setRevisao] = useState(0);
   useEffect(() => {
     setPagina(1); setSelecionada(null);
-  }, [animalId, propriedadeId, recarregarToken]);
+  }, [animalId, propriedadeId, recarregarToken, periodoDaAba?.inicio, periodoDaAba?.fim]);
   useEffect(() => {
     let vigente = true;
     setDados(null);
@@ -82,7 +85,7 @@ export function QualidadeAnimalLeite({
       titulo="Qualidade do leite"
 
     >
-      <div className="producao-barra"><strong>Amostras individuais</strong>{<>{propriedadeId != null ? <DateRangePicker anchor="right" allowAll triggerLabel="Período" triggerAriaLabel={!inicio && fim ? `Período das amostras: até ${dataSanitaria(fim)}` : "Período das amostras"} value={{ start: dateFromIso(inicio), end: dateFromIso(fim) }} onChange={({ start, end }) => {
+      <div className="producao-barra"><strong>Amostras individuais</strong>{<>{propriedadeId != null && !periodoDaAba ? <DateRangePicker anchor="right" allowAll triggerLabel="Período" triggerAriaLabel={!inicio && fim ? `Período das amostras: até ${dataSanitaria(fim)}` : "Período das amostras"} value={{ start: dateFromIso(inicio), end: dateFromIso(fim) }} onChange={({ start, end }) => {
         setInicio(start ? isoDate(start) : "");
         setFim(end ? isoDate(end) : "");
         setPagina(1);
@@ -106,7 +109,6 @@ export function QualidadeAnimalLeite({
             <EsqueletoTabela label="Carregando análises individuais" />
           ) : (
             <>
-              {dados.itens.length > 0 && <p className="producao-ficha-nota">{dados.total} amostra(s) deste animal no período e sítio consultados.</p>}
               {!dados.itens.length && (
                 <VazioProducao>Nenhuma análise individual registrada neste recorte.</VazioProducao>
               )}

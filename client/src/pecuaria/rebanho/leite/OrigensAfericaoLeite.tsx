@@ -36,9 +36,7 @@ export function OrigensAfericaoLeite({
     <section className="leite-origens-painel" aria-label="Animais de origem">
       <div>
         <h4>Animais de origem · {selecionados.length} </h4>
-        <p>{salva
-          ? "Seleção preservada desta aferição."
-          : "Pré-seleção: finalidade Leite e DEL > 0 na data da ordenha."}</p>
+        
 
       </div>
       <Button
@@ -61,11 +59,8 @@ export function OrigensAfericaoLeite({
           icon={ListChecks}
           onFechar={() => setAberto(false)}
           alteracoesExternas={alterado}
-          rodape={fechar => (
+          rodape={somenteLeitura ? undefined : (
             <>
-              <Button type="button" variant="outline" onClick={fechar}>
-                {somenteLeitura ? "Fechar" : "Cancelar"}
-              </Button>
               {!somenteLeitura && (
                 <Button type="button" onClick={() => {
                   onAplicar(rascunho);

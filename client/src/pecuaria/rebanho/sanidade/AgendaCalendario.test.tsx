@@ -16,7 +16,7 @@ describe('calendário sanitário navegável',()=>{
   await screen.findByText('Falha de consulta');expect(screen.queryByText('Nenhuma atividade neste recorte.')).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Tentar novamente'}));expect(await screen.findByText('Nenhuma atividade neste recorte.')).toBeTruthy();
  });
  it('consulta outra página no servidor, registra URL e reinicia ao mudar os critérios',async()=>{
-  vi.mocked(consultarProgramacoes).mockImplementation(async f=>pagina([evento(f.pagina??1)],201,f.pagina??1));render(<AgendaCalendario/>);await screen.findByText('201 atividades neste recorte');
+  vi.mocked(consultarProgramacoes).mockImplementation(async f=>pagina([evento(f.pagina??1)],201,f.pagina??1));render(<AgendaCalendario/>);await screen.findByRole('button',{name:'Próxima'});
   fireEvent.click(screen.getByRole('button',{name:'Próxima'}));await waitFor(()=>expect(consultarProgramacoes).toHaveBeenLastCalledWith(expect.objectContaining({pagina:2,mes:11}),expect.any(AbortSignal)));expect(new URLSearchParams(window.location.search).get('pagina')).toBe('2');
   fireEvent.change(screen.getByRole('searchbox'),{target:{value:'Cuidado'}});await waitFor(()=>expect(consultarProgramacoes).toHaveBeenLastCalledWith(expect.objectContaining({pagina:1,busca:'Cuidado'}),expect.any(AbortSignal)));
   await screen.findByRole('button',{name:'Próxima'});fireEvent.click(screen.getByRole('button',{name:'Próxima'}));await waitFor(()=>expect(new URLSearchParams(window.location.search).get('pagina')).toBe('2'));
@@ -24,7 +24,7 @@ describe('calendário sanitário navegável',()=>{
  });
  it('restaura a página da URL e reinicia em outro ano de consulta',async()=>{
   window.history.replaceState(null,'','/pecuaria/sanidade/calendario?ano=2026&mes=11&pagina=2');
-  vi.mocked(consultarProgramacoes).mockImplementation(async f=>pagina([evento()],201,f.pagina??1));render(<AgendaCalendario/>);await screen.findByText('201 atividades neste recorte');
+  vi.mocked(consultarProgramacoes).mockImplementation(async f=>pagina([evento()],201,f.pagina??1));render(<AgendaCalendario/>);await screen.findByRole('button',{name:'Próxima'});
   expect(consultarProgramacoes).toHaveBeenCalledWith(expect.objectContaining({ano:2026,pagina:2}),expect.any(AbortSignal));
   fireEvent.change(screen.getByRole('spinbutton',{name:'Ano da consulta'}),{target:{value:'2027'}});
   await waitFor(()=>expect(consultarProgramacoes).toHaveBeenLastCalledWith(expect.objectContaining({ano:2027,pagina:1}),expect.any(AbortSignal)));

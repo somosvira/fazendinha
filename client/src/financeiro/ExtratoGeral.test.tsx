@@ -108,7 +108,7 @@ it("resume estorno e estornada com detalhes acessíveis sem acionar a linha", ()
   fireEvent.click(detalhe.getByRole("button", { name: "Ver movimento" }));
   expect(abrir).toHaveBeenCalledWith(estorno);
   fireEvent.click(tabela.getByRole("button", { name: "Detalhes: estornada" }));
-  expect(screen.getByRole("dialog", { name: "Detalhes do lançamento estornado" }).textContent).toContain("O movimento original permanece no histórico");
+  expect(screen.getByRole("dialog", { name: "Detalhes do lançamento estornado" }).textContent).toContain("Estornado");
   fireEvent.click(screen.getByRole("button", { name: "Fechar detalhes" }));
   expect(screen.queryByRole("dialog")).toBeNull();
 });

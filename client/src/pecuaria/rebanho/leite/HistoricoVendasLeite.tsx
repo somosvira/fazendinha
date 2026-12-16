@@ -37,7 +37,7 @@ export function HistoricoVendasLeite({ produtoId, data, de, operacaoInicial, pro
   const linhas = historico?.itens ?? [];
   return <section className="leite-operacoes leite-comercial-consulta" aria-label="Histórico comercial do leite">
     <CabecalhoTabela titulo={produtoId ? "Vendas e versões comerciais" : "Vendas de leite do sítio"} descricao={`Versões de ${dataPt(inicio)} a ${dataPt(data)}.`} />
-    {operacaoInicial && <p>Venda selecionada: {linhas.find(v => v.operacaoId === operacaoInicial)?.numero ? `#${linhas.find(v => v.operacaoId === operacaoInicial)!.numero}` : "consulte as versões abaixo"}. As versões anteriores permanecem neste histórico.</p>}
+    {operacaoInicial && <p>Venda selecionada: {linhas.find(v => v.operacaoId === operacaoInicial)?.numero ? `#${linhas.find(v => v.operacaoId === operacaoInicial)!.numero}` : "consulte as versões abaixo"}.</p>}
     {erro ? <p role="alert">{erro}<Button variant="outline" onClick={() => setAtualizacao(r => r + 1)}>Tentar novamente</Button></p> : !historico ? <p role="status">Consultando vendas e versões…</p> : <>
       <ConsultaOperacional icone={ICONES_TABELA.receber} rotulo="Histórico comercial · versões vigentes e substituídas" itens={linhas} chaveDe={v => v.operacaoId} colunas={[
         { chave: "venda", titulo: "Venda", principal: true, celula: v => <strong>#{v.numero} · versão {v.versaoComercial}</strong> },
@@ -55,7 +55,7 @@ export function HistoricoVendasLeite({ produtoId, data, de, operacaoInicial, pro
       {selecionada && <>{corrigir && podeLancar && propriedadeId !== null && config && corrigivel(selecionada) ? <FormularioCorrecao key={`${propriedadeId}:${selecionada.operacaoId}:${selecionada.versaoComercial}`} venda={selecionada} propriedadeId={propriedadeId} config={config} aoCancelar={() => setSelecionada(null)} aoSalvar={() => { setSelecionada(null); setAviso("Correção comercial confirmada. Os litros e a saída física única foram preservados."); setAtualizacao(r => r + 1); onMudou(); }} /> : <>
         <dl className="leite-comercial-fatos"><div><dt>Valor total</dt><dd>{dinheiro(selecionada.valorTotal)}</dd></div><div><dt>Recebido confirmado</dt><dd>{dinheiro(selecionada.valorRecebidoConfirmado)}</dd></div><div><dt>Saída física preservada</dt><dd>{formatarLitros(Number(selecionada.quantidadeLitros))}</dd></div><div><dt>Estado financeiro</dt><dd>{nomeEstadoVenda(selecionada.estadoFinanceiro)}</dd></div></dl>
         {selecionada.motivoCorrecao && <p>Motivo registrado: {selecionada.motivoCorrecao}</p>}{selecionada.motivoBloqueio && <p>{selecionada.motivoBloqueio}</p>}
-        {["RECEBIDA","PARCIAL"].includes(selecionada.estadoFinanceiro) && !selecionada.podeCorrigir && <p>A regularização dos recebimentos deve ser feita explicitamente no Financeiro. Esta tela não devolve dinheiro nem litros automaticamente.</p>}
+        {["RECEBIDA","PARCIAL"].includes(selecionada.estadoFinanceiro) && !selecionada.podeCorrigir && <p>Regularize os recebimentos no Financeiro.</p>}
         <Button variant="outline" asChild><a href={`/financeiro/operacoes/${selecionada.operacaoId}`}>Abrir operação financeira #{selecionada.numero}</a></Button>
       </>}</>}
     </DialogComercialLeite>
@@ -152,9 +152,7 @@ export function FormularioCorrecao({
       <fieldset disabled={salvando}>
         <legend>Corrigir comercialmente a venda #{venda.numero}</legend>
         <p>
-          Origem preservada: {formatarLitros(Number(venda.quantidadeLitros))} em{" "}
-          {dataPt(venda.data)}. Esta confirmação altera a versão comercial e
-          mantém uma única saída física.
+          {formatarLitros(Number(venda.quantidadeLitros))} em {dataPt(venda.data)}
         </p>
         <div className="leite-form-inline">
           <label>
@@ -214,13 +212,6 @@ export function FormularioCorrecao({
             </label>
           )}
         </div>
-        {condicao === "A_VISTA" && (
-          <p>
-            {recebimento.modo === "CONTAS"
-              ? "Recebido agora registra o novo valor na conta escolhida."
-              : "Recebido agora confirma o recebimento do novo valor."} Os litros do estoque permanecem iguais.
-          </p>
-        )}
         <div className="leite-form-inline">
           <label>
             Categoria (opcional)

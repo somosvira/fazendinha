@@ -1,5 +1,6 @@
+import { BookOpen } from "lucide-react";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import { navegarPara } from "../router";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ConteudoReferenciaMedicamento, PendenciasMedicamento } from "./ReferenciaMedicamento";
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { BuscaLista } from '@/components/BuscaLista';
@@ -117,12 +118,6 @@ export function CatalogoProdutos() {
         : <Empty><strong>Nenhum produto encontrado</strong><p>{filtrado ? 'Altere a busca ou os filtros.' : 'O catálogo do sistema ainda não tem produtos.'}</p></Empty>)}
       {dados && !carregando && !erro && <Paginacao rotulo="Catálogo de produtos" substantivo="produtos" idSelect="pagina-catalogo" pagina={pagina} totalPaginas={Math.max(1, Math.ceil(dados.total / porPagina))} total={dados.total} porPagina={porPagina} opcoesPorPagina={[10, 20, 50]} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} onPagina={setPagina} />}
     </Panel>
-    <Dialog open={!!referencia} onOpenChange={aberto => { if (!aberto) fecharReferencia(); }}>
-      <DialogContent className="max-h-[calc(100dvh-32px)] overflow-y-auto p-6 gap-5" aria-describedby={undefined}>
-        <DialogTitle>{referencia?.nomeCompleto}</DialogTitle>
-        
-        {referencia?.orientacaoBula ? <ConteudoReferenciaMedicamento referencia={referencia.orientacaoBula} /> : referencia?.conferenciaBula && <PendenciasMedicamento pendencias={referencia.conferenciaBula.pendencias} fontes={referencia.conferenciaBula.fontesParaConferencia} />}
-      </DialogContent>
-    </Dialog>
+    <ModalTerrano aberto={!!referencia} titulo={referencia?.nomeCompleto} icone={BookOpen} onFechar={fecharReferencia}>{referencia?.orientacaoBula ? <ConteudoReferenciaMedicamento referencia={referencia.orientacaoBula} /> : referencia?.conferenciaBula && <PendenciasMedicamento pendencias={referencia.conferenciaBula.pendencias} fontes={referencia.conferenciaBula.fontesParaConferencia} />}</ModalTerrano>
   </section>;
 }

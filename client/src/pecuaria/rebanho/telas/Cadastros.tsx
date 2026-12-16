@@ -1,4 +1,3 @@
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import "./cadastros-operacionais.css";
 import { AjudaCampo } from "@/components/Dica";
 import { TabelaConsultaLocal } from "@/financeiro/TabelaConsultaLocal";
@@ -19,6 +18,7 @@ import type { CampoConsulta } from "@/financeiro/FiltroColunaConsulta";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Dna, FlaskConical, History, LogOut, Pencil, Plus, Tags, Users } from "lucide-react";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { AcoesLinha, Button, type ColunaTabela, Empty, ErrorBox, PageHeader, PaginaFinanceira, Panel, Pill } from "../../../financeiro/financeiro-ui";
 import { SubAbas } from "../ui";
@@ -359,7 +359,7 @@ export function Cadastros({ podeLancar = true, cadastro, embutido = false }: { p
       // continua podendo filtrar (K7); só a tabela (edição/ativação) é desabilitada sem podeLancar.
       : <>
         {aba === "categorias" && <>
-          <section className="cadastro-regras-contexto" aria-label="Regras de classificação"><div><h2>Regras de classificação<AjudaCampo rotulo="Sobre as regras de classificação" texto="A primeira regra compatível define a categoria; a escolha manual na ficha tem prioridade até ser desfeita. Evite sobrepor faixas de idade e parto do mesmo sexo. Reordenar pode reclassificar animais: confira a simulação antes de confirmar. “Padrão” identifica regras do IDEAGRI."/></h2><p>A ordem define qual regra se aplica primeiro. Mudanças passam pela simulação antes de reclassificar animais.</p></div><dl><div><dt>Automáticas ativas</dt><dd>{(categorias ?? []).filter(c=>c.ativo&&c.automatica).length}</dd></div><div><dt>Somente manuais ativas</dt><dd>{(categorias ?? []).filter(c=>c.ativo&&!c.automatica).length}</dd></div></dl></section>
+          <section className="cadastro-regras-contexto" aria-label="Regras de classificação"><div><h2>Regras de classificação<AjudaCampo rotulo="Sobre as regras de classificação" texto="A primeira regra compatível define a categoria; a escolha manual na ficha tem prioridade até ser desfeita. Evite sobrepor faixas de idade e parto do mesmo sexo. Reordenar pode reclassificar animais: confira a simulação antes de confirmar. “Padrão” identifica regras do IDEAGRI."/></h2></div><dl><div><dt>Automáticas ativas</dt><dd>{(categorias ?? []).filter(c=>c.ativo&&c.automatica).length}</dd></div><div><dt>Somente manuais ativas</dt><dd>{(categorias ?? []).filter(c=>c.ativo&&!c.automatica).length}</dd></div></dl></section>
           {sobrepostas.length > 0 && <div role="alert" className="mt-4 rounded-lg border border-destructive/30 bg-[color:var(--fin-danger-bg)] px-4 py-3 text-sm text-destructive">
             <strong>Regras sobrepostas:</strong> nesses casos só a primeira da ordem vale e a outra nunca é aplicada. Corrija a faixa de uma delas.
             <ul className="mt-1.5 list-disc pl-5">{sobrepostas.map((par) => <li key={`${par.a.id}-${par.b.id}`}>{par.mensagem}</li>)}</ul>
@@ -408,7 +408,7 @@ export function Cadastros({ podeLancar = true, cadastro, embutido = false }: { p
         </>}
       </>}
 
-    {aba !== "sanidade" && <Dialog open={historicoAberto} onOpenChange={setHistoricoAberto}><DialogContent className="cadastro-historico-dialog" aria-describedby={undefined}><DialogHeader><DialogTitle>Histórico de alterações · {titulo}</DialogTitle></DialogHeader><AlteracoesCadastro key={aba} entidade={{categorias:"CategoriaAnimal",racas:"Raca",motivos:"MotivoBaixa",genitores:"GenitorExterno","material-genetico":"MaterialGenetico"}[aba] as "CategoriaAnimal" | "Raca" | "MotivoBaixa" | "GenitorExterno" | "MaterialGenetico"} recarregarToken={alteracoesToken}/></DialogContent></Dialog>}
+    {aba !== "sanidade" && <ModalTerrano aberto={historicoAberto} titulo="Histórico de alterações" contexto={titulo} icone={History} largura="ampla" onFechar={() => setHistoricoAberto(false)}><AlteracoesCadastro key={aba} entidade={{categorias:"CategoriaAnimal",racas:"Raca",motivos:"MotivoBaixa",genitores:"GenitorExterno","material-genetico":"MaterialGenetico"}[aba] as "CategoriaAnimal" | "Raca" | "MotivoBaixa" | "GenitorExterno" | "MaterialGenetico"} recarregarToken={alteracoesToken}/></ModalTerrano>}
     {painel?.entidade === "raca" && <FormRaca key={chavePainel} raca={racaSelecionada} onSalvo={aoSalvar} onFechar={() => setPainel(null)} />}
     {painel?.entidade === "motivo" && <FormMotivoBaixa key={chavePainel} motivo={motivoSelecionado} onSalvo={aoSalvar} onFechar={() => setPainel(null)} />}
     {painel?.entidade === "genitor" && <FormGenitor key={chavePainel} genitor={genitorSelecionado} racas={racasCatalogo} onSalvo={aoSalvar} onFechar={() => setPainel(null)} />}

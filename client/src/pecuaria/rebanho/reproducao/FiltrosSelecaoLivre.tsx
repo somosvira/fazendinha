@@ -1,7 +1,7 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MultiSelect } from "@/components/MultiSelect";
 import { useState, type ReactNode } from "react";
-import { ArrowDownUp, ListFilter, Plus } from "lucide-react";
+import { ArrowDownUp, ListFilter, Plus, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PainelCadastro } from "@/financeiro/PainelCadastro";
 import { SelectCampo } from "@/financeiro/SelectCampo";
@@ -22,9 +22,8 @@ export function FiltrosSelecaoLivre(props: Props) {
       setErro(null);
       setModal({ tipo, criterios: structuredClone(props.criterios) });
     }} />
-    {modal && <PainelCadastro aberto rascunhoPersistido titulo={titulosModal[modal.tipo]} onFechar={fechar} erroRodape={erro}
+    {modal && <PainelCadastro icon={SlidersHorizontal} aberto rascunhoPersistido titulo={titulosModal[modal.tipo]} onFechar={fechar} erroRodape={erro}
       rodape={<>
-        <Button type="button" variant="outline" onClick={fechar}>Cancelar</Button>
         <Button type="button" onClick={() => {
           const problema = validarCriterios(modal.criterios);
           if (problema) {

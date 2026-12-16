@@ -1,0 +1,220 @@
+/* Padrão único dos modais (components/ModalTerrano.tsx), a partir dos modais de reprodução da ficha da matriz.
+   A classe repetida vence as regras por área em financeiro-theme.css e operacional-aprovado.css. */
+:root:has(body) [role="dialog"][data-slot="dialog-content"].modal-terrano.modal-terrano {
+  --modal-largura: 740px;
+  --modal-icone: var(--primary);
+  --modal-respiro: 19px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: calc(100% - 24px);
+  max-width: var(--modal-largura);
+  max-height: calc(100dvh - 40px);
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+:root:has(body) [role="dialog"][data-slot="dialog-content"].modal-terrano.modal-terrano[data-largura="compacta"] { --modal-largura: 520px; }
+:root:has(body) [role="dialog"][data-slot="dialog-content"].modal-terrano.modal-terrano[data-largura="ampla"] { --modal-largura: 960px; }
+:root:has(body) [role="dialog"][data-slot="dialog-content"].modal-terrano.modal-terrano[data-largura="maxima"] { --modal-largura: 1200px; }
+:root:has(body) [role="dialog"][data-slot="dialog-content"].modal-terrano.modal-terrano[data-tom="azul"] { --modal-icone: #1e649d; }
+:root:has(body) [role="dialog"][data-slot="dialog-content"].modal-terrano.modal-terrano[data-tom="violeta"] { --modal-icone: #644a92; }
+:root:has(body) [role="dialog"][data-slot="dialog-content"].modal-terrano.modal-terrano[data-tom="ambar"] { --modal-icone: #91500e; }
+:root:has(body) [role="dialog"][data-slot="dialog-content"].modal-terrano.modal-terrano[data-tom="perigo"] { --modal-icone: var(--destructive); }
+
+:root:has(body) [role="dialog"][data-slot="dialog-content"].modal-terrano.modal-terrano[data-altura="fixa"] { height: min(680px, calc(100dvh - 40px)); }
+
+/* ── Cabeçalho ── */
+:root:has(body) [data-slot="dialog-content"].modal-terrano.modal-terrano > .modal-terrano-cabecalho {
+  display: flex;
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 13px;
+  min-height: 90px;
+  padding: 16px 66px 16px var(--modal-respiro);
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+}
+.modal-terrano-icone {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 50px;
+  height: 50px;
+  border-radius: 11px;
+  color: var(--modal-icone);
+  background: color-mix(in srgb, var(--modal-icone) 10%, var(--card));
+}
+.modal-terrano-icone > svg { width: 28px; height: 28px; }
+:root:has(body) [data-slot="dialog-content"].modal-terrano.modal-terrano > .modal-terrano-cabecalho [data-slot="dialog-title"] {
+  font-family: var(--sans);
+  font-size: 24px;
+  line-height: 1.22;
+  font-weight: 700;
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+}
+:root:has(body) [data-slot="dialog-content"].modal-terrano.modal-terrano > .modal-terrano-cabecalho [data-slot="dialog-description"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin-top: 4px;
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+.modal-terrano-contexto > span + span::before { content: "·"; margin-inline-end: 8px; }
+:root:has(body) [data-slot="dialog-content"].modal-terrano.modal-terrano > button.modal-terrano-fechar[data-slot="dialog-close"] {
+  position: absolute;
+  top: 15px;
+  right: 14px;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--foreground);
+}
+
+/* ── Corpo: uma distância só entre os blocos, sem margens próprias ── */
+.modal-terrano-corpo {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 15px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 18px var(--modal-respiro) 21px;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.modal-terrano-corpo > * { flex: none; min-width: 0; }
+.modal-terrano .modal-terrano-corpo > :not(.sr-only) { margin-block: 0; }
+/* Um valor longo (nome de sítio, conta, produto) é cortado no campo, nunca alarga o modal. */
+.modal-terrano-corpo :is(form, fieldset, section, div, label, [data-slot="select-trigger"], input, textarea) { min-width: 0; max-width: 100%; }
+.modal-terrano-corpo :is(form, fieldset, section, div, label):where(.grid):not([class*="grid-cols"]) { grid-template-columns: minmax(0, 1fr); }
+.modal-terrano-corpo :is([data-slot="table-container"], .overflow-x-auto) { overflow-x: auto; }
+.modal-terrano-corpo > :is(button, a) { align-self: flex-start; }
+.modal-terrano-corpo[data-livre] { flex: 1 1 auto; gap: 0; padding: 0; overflow: hidden; }
+.modal-terrano-corpo[data-livre] > * { flex: initial; }
+.dialogo-selecao-produtos[data-slot="dialog-content"] { height: min(760px, calc(100dvh - 40px)); }
+.dialogo-selecao-produtos .modal-terrano-corpo { gap: 8px; padding-top: 14px; }
+.modal-terrano-corpo [data-slot="select-trigger"] { text-align: start; }
+:root:has(body) [data-slot="dialog-content"].modal-terrano .modal-terrano-corpo :is([data-slot="multi-select-label"], .filtros-grupo-titulo) { font-size: 14px; line-height: 20px; font-weight: 600; }
+.modal-terrano-corpo textarea { width: 100%; resize: vertical; }
+:root:has(body) [data-slot="dialog-content"].modal-terrano .modal-terrano-corpo :is(label, .campo-formulario-rotulo):not(:has([type="checkbox"], [type="radio"], [role="checkbox"], [role="switch"], [role="radio"])) {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+:root:has(body) [data-slot="dialog-content"].modal-terrano .modal-terrano-corpo label :is(input, textarea, select, button, [role="combobox"]) { font-weight: 400; }
+
+/* ── Rodapé ── */
+:root:has(body) [data-slot="dialog-content"].modal-terrano.modal-terrano > .modal-terrano-rodape {
+  display: flex;
+  flex: none;
+  flex-flow: row nowrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  padding: 15px var(--modal-respiro);
+  border-top: 1px solid var(--border);
+  background: var(--card);
+}
+.modal-terrano-rodape > div { flex: 1 1 auto; min-width: 0; }
+:root:has(body) [data-slot="dialog-content"].modal-terrano.modal-terrano > .modal-terrano-rodape :is(button, a)[data-slot="button"] {
+  display: inline-block;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 42px;
+  font-size: 15px;
+}
+/* Ação principal (a última) cede espaço por último. */
+.modal-terrano-rodape > :is(button, a):not(:last-child) { flex-shrink: 2; }
+.modal-terrano-rodape :is(button, a) > svg { display: inline-block; margin-inline-end: 6px; vertical-align: -3px; }
+.modal-terrano-erro { display: flex; flex: 1 1 14rem; align-items: center; gap: 6px; min-width: 0; color: var(--destructive); font-size: 14px; }
+.modal-terrano-erro > svg { flex: none; }
+
+/* ── Blocos do corpo ── */
+.modal-terrano-secao {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.modal-terrano-secao > h3 { display: flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 700; }
+.modal-terrano-secao > h3 > svg { width: 18px; height: 18px; flex: none; color: var(--primary); }
+
+.modal-terrano-faixa {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--primary) 26%, var(--card));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--primary) 6%, var(--card));
+  font-size: 15px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.modal-terrano-faixa svg { width: 19px; height: 19px; flex: none; color: var(--primary); }
+.modal-terrano-faixa > span:first-of-type { min-width: 0; flex: 1 1 9rem; }
+.modal-terrano-faixa > span:last-of-type:not(:first-of-type) { margin-inline-start: auto; }
+.modal-terrano-faixa time { white-space: nowrap; }
+.modal-terrano-faixa[data-tom="neutro"] { background: var(--muted); border-color: var(--border); }
+.modal-terrano-faixa[data-tom="atencao"] { background: #fff7e9; border-color: #f3d8af; color: #80490a; }
+.modal-terrano-faixa[data-tom="atencao"] svg { color: currentColor; }
+
+.modal-terrano-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; min-width: 0; }
+.modal-terrano-grade > label { display: grid; align-content: start; gap: 4px; }
+.modal-terrano-grade > label [role="combobox"] { margin-block-start: 0; }
+.modal-terrano-grade > * { min-width: 0; }
+.modal-terrano-grade > :only-child { grid-column: 1 / -1; }
+.modal-terrano-resumo > div { padding: 10px 12px; border-radius: var(--radius); background: var(--muted); overflow-wrap: anywhere; }
+.modal-terrano-resumo dt { color: var(--muted-foreground); font-size: 14px; }
+.modal-terrano-resumo dd { margin-top: 2px; font-weight: 600; white-space: pre-wrap; }
+
+@media (max-width: 620px) {
+  :root:has(body) [role="dialog"][data-slot="dialog-content"].modal-terrano.modal-terrano { --modal-respiro: 14px; max-height: calc(100dvh - 24px); }
+  :root:has(body) [data-slot="dialog-content"].modal-terrano.modal-terrano > .modal-terrano-cabecalho { min-height: 72px; gap: 10px; padding-block: 12px; }
+  :root:has(body) [data-slot="dialog-content"].modal-terrano.modal-terrano > .modal-terrano-cabecalho [data-slot="dialog-title"] { font-size: 20px; }
+  :root:has(body) [data-slot="dialog-content"].modal-terrano.modal-terrano > .modal-terrano-cabecalho [data-slot="dialog-description"] { font-size: 14px; }
+  :root:has(body) [data-slot="dialog-content"].modal-terrano.modal-terrano > button.modal-terrano-fechar[data-slot="dialog-close"] { top: 14px; right: 12px; width: 44px; height: 44px; }
+  .modal-terrano-icone { width: 36px; height: 36px; border-radius: 8px; }
+  .modal-terrano-icone > svg { width: 22px; height: 22px; }
+  .modal-terrano-corpo { padding-block: 14px; gap: 12px; }
+  .modal-terrano-corpo[data-livre] { padding: 0; gap: 0; }
+  :root:has(body) [data-slot="dialog-content"].modal-terrano.modal-terrano > .modal-terrano-rodape { padding-block: 12px; gap: 8px; }
+}
+@media (max-width: 513px) {
+  .modal-terrano-grade { grid-template-columns: minmax(0, 1fr); }
+  .modal-terrano-rodape > button:last-child { flex: 1 1 auto; }
+  .modal-terrano-rodape:has(> .modal-terrano-erro) { flex-wrap: wrap; }
+}
+/* Celular deitado: cabeçalho e rodapé fixos não deixariam área para o conteúdo. */
+@media (max-height: 520px) {
+  :root:has(body) [role="dialog"][data-slot="dialog-content"].modal-terrano.modal-terrano { overflow-y: auto; }
+  .modal-terrano-corpo:not([data-livre]) { flex: none; overflow: visible; }
+}

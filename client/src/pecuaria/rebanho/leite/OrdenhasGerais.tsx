@@ -1,7 +1,6 @@
 import { AvisosAplicacoesTablet } from "./AvisosAplicacoesTablet";
 import { createPortal } from "react-dom";
 import { Milk, Clock3, ClipboardList, Plus } from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ComposicaoNaturezas } from "./VisuaisConsultaLeite";
 import "../telas/rotinas-aprovadas.css";
 import { TabelaOrdenhasPorDia } from "./TabelaOrdenhasPorDia";
@@ -31,7 +30,6 @@ export function OrdenhasGerais({ podeLancar, acoesContainer }: { podeLancar: boo
   const [params, setParams] = useState(() => new URLSearchParams(location.search));
   const [lista, setLista] = useState<ConsultaParcelas | null>(null);
   const [erro, setErro] = useState("");
-  const [registroOcupado, setRegistroOcupado] = useState(false);
   const origemRegistro = useRef<string | null>(null);
   const consultaRef = useRef<HTMLDivElement>(null);
   const [devolverFoco, setDevolverFoco] = useState(false);
@@ -99,7 +97,8 @@ export function OrdenhasGerais({ podeLancar, acoesContainer }: { podeLancar: boo
     const individual = r.fonteProducao === "INDIVIDUAL";
     atualizar({ leiteModo: individual ? "individual" : "registro", registroId: individual ? null : r.id, rascunhoOrdenha: null, dataOperacional: r.dataOperacional, ordenha: r.posicaoId }, true);
   }
-  if (modoRegistro && sitio != null) return <Dialog open onOpenChange={v => { if (!v && !registroOcupado) atualizar({ leiteModo: "geral", registroId: null, rascunhoOrdenha: null, dataOperacional: null, ordenha: null }); }}><DialogContent className="financeiro-colorido ordenha-registro-modal" onCloseAutoFocus={e => { e.preventDefault(); setDevolverFoco(true); }} aria-describedby="registro-ordenha-descricao" onEscapeKeyDown={e => { if (registroOcupado) e.preventDefault(); }} onPointerDownOutside={e => e.preventDefault()}><DialogHeader className="sr-only"><DialogTitle>Registro de ordenha</DialogTitle></DialogHeader><RegistroOrdenha aoOcupadoChange={setRegistroOcupado} key={`${sitio}:${params.get("registroId") || params.get("rascunhoOrdenha") || "novo"}`} sitio={sitio} podeLancar={podeLancar} registroId={params.get("registroId") ?? ""} rascunhoId={params.get("rascunhoOrdenha") ?? "novo"} /></DialogContent></Dialog>;
+  if (modoRegistro && sitio != null) return <RegistroOrdenha key={`${sitio}:${params.get("registroId") || params.get("rascunhoOrdenha") || "novo"}`} sitio={sitio} podeLancar={podeLancar} registroId={params.get("registroId") ?? ""} rascunhoId={params.get("rascunhoOrdenha") ?? "novo"}
+    aoFechar={() => atualizar({ leiteModo: "geral", registroId: null, rascunhoOrdenha: null, dataOperacional: null, ordenha: null })} aoDevolverFoco={() => setDevolverFoco(true)} />;
   function litrosNatureza(r: RegistroOrdenhaConsulta, n: string) { const p = r.porNatureza.find(p => p.natureza === n); return p?.litros == null ? "—" : formatarLitros(p.litros); }
   const acoesRegistro = <>{rascunhoRetomavel && (!rascunhoRetomavel.parcelas.length || rascunhoRetomavel.parcelas.some(p => !p.entradaId)) && <Button data-ordenha-registro="rascunho" variant="outline" onClick={() => { origemRegistro.current = "rascunho"; atualizar({ leiteModo: "registro", rascunhoOrdenha: ultimo, registroId: null, dataOperacional: rascunhoRetomavel.data }, true); }}>Retomar rascunho</Button>}{podeLancar && sitio != null && <Button data-ordenha-registro="novo" onClick={novo}><Plus size={18}/>Registrar ordenha</Button>}</>;
   return <div ref={consultaRef} tabIndex={-1} className="leite-page leite-ordenhas-consulta">

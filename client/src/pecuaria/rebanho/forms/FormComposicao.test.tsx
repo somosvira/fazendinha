@@ -38,7 +38,7 @@ describe("FormComposicao", () => {
     vi.mocked(buscarComposicaoSugerida).mockResolvedValue({ itens: [{ racaId: "r-ho", sigla: "HO", fracao64: 32 }, { racaId: "r-gl", sigla: "GL", fracao64: 32 }], rotulo: "1/2 HO 1/2 GL" });
     render(<FormComposicao animal={animal} racas={racasAtivas} onSalvo={vi.fn()} onFechar={vi.fn()} />);
     expect(await screen.findByText(/Composição completa/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "+ Adicionar raça" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Adicionar raça" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Registrar exceção à composição calculada" }));
     expect(screen.getByLabelText("Justificativa da exceção")).toBeTruthy();
   });

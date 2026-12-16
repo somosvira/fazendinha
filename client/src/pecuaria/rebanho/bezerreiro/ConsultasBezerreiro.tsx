@@ -1,4 +1,4 @@
-import { Milk, Syringe, Tag, Wallet } from "lucide-react";
+import { Syringe, Tag, Wallet, Stethoscope } from "lucide-react";
 import { IndicadorFinanceiro } from "@/financeiro/DashboardResumo";
 import "@/financeiro/dashboard-grid.css";
 import { useEffect, useState } from 'react';
@@ -27,14 +27,15 @@ export function CustosBezerreiro({sitio,params,mudar,revisao,aoSelecionarSitio}:
   const valor = (custo: Parameters<typeof dinheiro>[0]) => oculto ? 'Oculto' : dinheiro(custo);
   const coberturaRegistro = (pendencias: number) => pendencias
     ? `${pendencias} ${pendencias === 1 ? 'pendência' : 'pendências'}`
-    : 'Registros conhecidos';
+    : '';
 
+  const totalPendencias = dados ? dados.alimentacao.pendencias + dados.sanidade.pendencias : 0;
   return <div className="bez-painel-operacional">
     <header className="bez-painel-cabecalho">
       <div className="bez-painel-titulo">
         <h2>Custos do bezerreiro</h2>
         {dados && <span className="bez-selo bez-custos-cobertura" data-cobertura={dados.cobertura}>
-          {oculto ? 'Valores ocultos por permissão' : dados.cobertura === 'COMPLETA' ? 'Cobertura completa' : 'Cobertura parcial'}
+          {oculto ? 'Valores ocultos por permissão' : dados.cobertura === 'COMPLETA' ? 'Cobertura completa' : `Parcial${totalPendencias ? ` · ${coberturaRegistro(totalPendencias)}` : ''}`}
         </span>}
       </div>
       <PeriodoFinanceiroControl inicio={params.get('de') ?? ''} fim={params.get('ate') ?? ''}
@@ -43,10 +44,8 @@ export function CustosBezerreiro({sitio,params,mudar,revisao,aoSelecionarSitio}:
     <EstadoConsulta {...consulta} carregando={!dados}>
       {dados && <>
         <div className="dashboard-indicadores bez-cards">
-          <IndicadorFinanceiro label="Alimentação · custo conhecido" valorFormatado={valor(dados.alimentacao.custoConhecido)} icon={Milk} tom="saida" />
-          <IndicadorFinanceiro label="Custo completo" valorFormatado={valor(dados.custoCompleto)} icon={Wallet} tom="saida"
-            detalhe={!oculto && dados.alimentacao.pendencias > 0 ? `${coberturaRegistro(dados.alimentacao.pendencias)} de alimentação` : undefined} />
-          <IndicadorFinanceiro label="Referência comercial do leite" valorFormatado={valor(dados.alimentacao.referenciaR07)} icon={Tag} tom="neutro" detalhe="Valor separado do custo da alimentação" />
+          <IndicadorFinanceiro label="Custo completo" valorFormatado={valor(dados.custoCompleto)} icon={Wallet} tom="saida" />
+          <IndicadorFinanceiro label="Referência comercial do leite" valorFormatado={valor(dados.alimentacao.referenciaR07)} icon={Tag} tom="neutro" />
         </div>
         <section>
           <h3>Componentes de custo</h3>
@@ -59,7 +58,6 @@ export function CustosBezerreiro({sitio,params,mudar,revisao,aoSelecionarSitio}:
             { chave: 'componente', titulo: 'Componente', principal: true, celula: c => c.nome },
             { chave: 'base', titulo: 'Base', celula: c => c.base },
             { chave: 'custo', titulo: 'Custo conhecido', alinhamento: 'direita', celula: c => valor(c.custo) },
-            { chave: 'cobertura', titulo: 'Cobertura', celula: c => coberturaRegistro(c.pendencias) },
           ]} />
         </section>
         <section className="bez-painel-secao">
@@ -74,7 +72,6 @@ export function CustosBezerreiro({sitio,params,mudar,revisao,aoSelecionarSitio}:
               { chave: 'volume', titulo: 'Volume atribuído', celula: a => litros(a.litrosAtribuidos) },
               { chave: 'custo', titulo: 'Custo alimentar atribuído', alinhamento: 'direita', celula: a => valor(a.custoAlimentarAtribuido) },
               { chave: 'sanidade', titulo: 'Sanidade', alinhamento: 'direita', celula: a => valor(a.custoSanitario) },
-              { chave: 'pendencias', titulo: 'Cobertura', celula: a => coberturaRegistro(a.pendencias) },
             ]} />
           {dados.porAnimal.length === 0 && <Empty icone={Wallet}>Nenhum custo atribuído por animal neste período.</Empty>}
         </section>
@@ -123,7 +120,7 @@ export function SanidadeBezerreiro({sitio,params,mudar,revisao,podeLancar:podeLa
         <PaginacaoBezerreiro pagina={pagina} total={consulta.dados.total} mudar={p => mudar({pagina:String(p)})} />
       </>}
     </EstadoConsulta>
-    {selecionar&&<ModalBezerreiro titulo="Registrar ação sanitária" form="selecionar-acao" textoSalvar="Continuar" aoFechar={()=>setSelecionar(false)}><form id="selecionar-acao" onSubmit={e=>{e.preventDefault();setSelecionar(false);setForm(true);}}><div className="bez-campos"><label>Bezerro<SelectCampo required value={animalId} onValueChange={setAnimalId}><option value="">Selecione o animal</option>{participantes.dados?.itens.map(p=><option key={p.id} value={p.animalId}>{p.animal.brinco} · {p.animal.nome??'Sem nome'}</option>)}</SelectCampo></label><label>Ação<SelectCampo value={tipo} onValueChange={v=>setTipo(v as typeof tipo)}><option value="exame">Exame</option><option value="ocorrencia">Ocorrência sanitária</option><option value="protocolo">Protocolo sanitário</option><option value="aplicacao">Aplicação / vacinação</option></SelectCampo></label></div>{participantes.erro&&<p role="alert" className="bez-erro">{participantes.erro}</p>}</form></ModalBezerreiro>}
+    {selecionar&&<ModalBezerreiro icon={Stethoscope} titulo="Registrar ação sanitária" form="selecionar-acao" textoSalvar="Continuar" aoFechar={()=>setSelecionar(false)}><form id="selecionar-acao" onSubmit={e=>{e.preventDefault();setSelecionar(false);setForm(true);}}><div className="bez-campos"><label>Bezerro<SelectCampo required value={animalId} onValueChange={setAnimalId}><option value="">Selecione o animal</option>{participantes.dados?.itens.map(p=><option key={p.id} value={p.animalId}>{p.animal.brinco} · {p.animal.nome??'Sem nome'}</option>)}</SelectCampo></label><label>Ação<SelectCampo value={tipo} onValueChange={v=>setTipo(v as typeof tipo)}><option value="exame">Exame</option><option value="ocorrencia">Ocorrência sanitária</option><option value="protocolo">Protocolo sanitário</option><option value="aplicacao">Aplicação / vacinação</option></SelectCampo></label></div>{participantes.erro&&<p role="alert" className="bez-erro">{participantes.erro}</p>}</form></ModalBezerreiro>}
     {form&&(tipo==='aplicacao'?<FormAplicacaoAnimal animalInicial={animalId} onFechar={()=>setForm(false)} onSalvo={salvo}/>:<FormFatoSanitario tipo={tipo} animalInicial={animalId} fixo propriedadeId={sitio ?? undefined} onFechar={()=>setForm(false)} onSalvo={salvo}/>)}
   </>;
 }

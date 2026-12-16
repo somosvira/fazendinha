@@ -123,7 +123,7 @@ it.each(["IA", "TE"] as const)("cria %s com material definido somente no atendim
   const dia = await screen.findByLabelText("Dia da etapa");
   await waitFor(() => expect(document.activeElement).toBe(dia));
   expect(container.querySelector("footer [role=alert]")?.textContent).toBe(`Defina o dia da etapa “${nomeEtapa}”.`);
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   fireEvent.click(avancar);
   await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Dia da etapa")));
   expect(screen.queryByRole("button", { name: /Selecionar Material/ })).toBeNull();
@@ -313,7 +313,7 @@ it("abre o procedimento escolhido e cancelar restaura o rascunho da etapa", asyn
   expect(within(dialogo).getByRole("radio", { name: "Aplicação de produto" })).toHaveProperty("checked", true);
   mudarCampo(within(dialogo).getByLabelText("Tipo de procedimento"), { target: { value: "RETIRADA" } });
   fireEvent.click(within(dialogo).getByRole("button", {name:"Voltar aos dados"}));
-  fireEvent.click(within(dialogo).getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(within(dialogo).getByRole("button", { name: "Fechar" }));
   expect(screen.getByRole("button", { name: /Editar Aplicação de produto/ })).toBeTruthy();
 });
 
@@ -406,7 +406,7 @@ it("mantém o produto de catálogo no controle, restaura ao cancelar e permite l
   fireEvent.click(within(etapa).getByRole("button", { name: "Limpar Produto planejado" }));
   expect(document.activeElement).toBe(within(etapa).getByRole("combobox", { name: "Produto planejado" }));
   fireEvent.click(within(etapa).getByRole("button", {name:"Voltar aos dados"}));
-  fireEvent.click(within(etapa).getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(within(etapa).getByRole("button", { name: "Fechar" }));
   fireEvent.click(screen.getByRole("button", { name: /Editar Aplicação de produto/ }));
   etapa = screen.getByRole("dialog", { name: /Editar etapa/ });
   expect(within(etapa).getByRole("combobox", { name: "Produto planejado" }).textContent).toContain("Insumo de catálogo");
@@ -627,7 +627,7 @@ it("permite mudar nome e contexto do exame no modal e desfaz os dois ao cancelar
   expect(screen.queryByText("Opções do procedimento")).toBeNull();
   expect(screen.queryByRole("button", { name: "Editar referência de serviço" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Voltar aos dados" }));
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   expect(screen.queryByText("Análise sanitária")).toBeNull();
   expect(screen.getByRole("button", { name: /Editar Aplicação de produto/ })).toBeTruthy();
 });

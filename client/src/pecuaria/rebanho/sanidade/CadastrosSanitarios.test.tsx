@@ -92,7 +92,7 @@ describe("Cadastros sanitários", () => {
     expect((screen.getByLabelText("Formato do resultado") as HTMLSelectElement).value).toBe("NUMERO");
     expect((screen.getByLabelText("Formato do resultado") as HTMLSelectElement).disabled).toBe(true);
     expect((screen.getByLabelText("Unidade (opcional)") as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByText(/Para mudar esses campos, crie uma nova versão do formato/)).toBeTruthy();
+    expect(screen.getByText(/Formato bloqueado: já houve coleta/)).toBeTruthy();
     vi.mocked(reqSanidade).mockRejectedValueOnce(new Error("Tipo de exame com histórico não permite mudar o formato"));
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
     await screen.findAllByText("Tipo de exame com histórico não permite mudar o formato");
@@ -122,7 +122,7 @@ describe("Cadastros sanitários", () => {
     await screen.findAllByText("Novo exame");
     fireEvent.click(screen.getAllByRole("button", { name: "Editar Novo exame" })[0]);
     expect((screen.getByLabelText("Formato do resultado") as HTMLSelectElement).disabled).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     fireEvent.click(screen.getByRole("button", { name: "Novo tipo de exame" }));
     expect((screen.getByLabelText("Formato do resultado") as HTMLSelectElement).disabled).toBe(false);
   });

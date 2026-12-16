@@ -1,15 +1,15 @@
 import { PaginacaoNutricao } from "./PaginacaoNutricao";
-import { AjudaCampo } from "@/components/Dica";
 import { useEffect, useState } from "react";
 import { navegarPara } from "../../../router";
 import { Wheat } from "lucide-react";
-import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
-import { ConsumoAnimalCard } from "./ConsumoAnimalCard";
+import { Button, ErrorBox, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
+import { ModalTerrano } from "../../../components/ModalTerrano";
+import { fmtMoneyExact } from "../../../components/charts";
+import { ICONES_TABELA } from "../../../components/iconesTabela";
+import { formatarDataBR } from "../lib/rotulos";
+import { DetalheConsumoAnimal } from "./DetalheConsumoAnimal";
 import { SecaoGeralAnimal } from "../components/SecaoGeralAnimal";
 import { consultarConsumoAnimal, type ConsumoAnimal } from "./api";
-import { LinkNutricional, rotaNutricao } from "./componentes";
-import { quantidadeNutricional } from "./quantidades";
-import { EstadoConsulta } from "./componentes";
 import { EsqueletoLista } from "../../../components/Esqueleto";
 
 export function NutricaoAnimal({ animalId, recarregarToken = 0 }: { animalId: string; recarregarToken?: number }) {
@@ -21,6 +21,7 @@ export function NutricaoAnimal({ animalId, recarregarToken = 0 }: { animalId: st
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [revisao, setRevisao] = useState(0);
+  const [aberto, setAberto] = useState<ConsumoAnimal | null>(null);
   useEffect(() => { setPagina(1); setItens([]); }, [animalId, recarregarToken]);
   useEffect(() => {
     let vivo = true; setCarregando(true); setErro(null);
@@ -32,7 +33,15 @@ export function NutricaoAnimal({ animalId, recarregarToken = 0 }: { animalId: st
   }, [animalId, pagina, limite, recarregarToken, revisao]);
   return <SecaoGeralAnimal id="consumo-animal" className="nutricao-animal" icon={Wheat} titulo="Consumo atribuído ao animal">
     <ErrorBox erro={erro} />{erro && <Button secondary onClick={() => setRevisao((r) => r + 1)}>Tentar novamente</Button>}
-    {carregando ? <EsqueletoLista label="Carregando consumo" itens={3} /> : !erro && (itens.length ? <div className="space-y-3">{itens.map((item) => <ConsumoAnimalCard key={item.id} consumo={item} verValores={valores} />)}</div> : <div className="space-y-3" role="status"><h3 className="text-base font-semibold">Nenhum consumo atribuído a este animal</h3><p>Confira a dieta e os fornecimentos do lote no período de permanência do animal. A ausência de consumo conferido não comprova que o lote está sem dieta.</p><Button secondary onClick={() => navegarPara("/pecuaria/nutricao")}>Conferir nutrição do lote</Button></div>)}
+    {carregando ? <EsqueletoLista label="Carregando consumo" itens={3} /> : !erro && (itens.length ? <TabelaFinanceira icone={ICONES_TABELA.consumo} rotulo="Consumo por fechamento" itens={itens} chaveDe={i => i.id} onAbrir={setAberto} colunas={[
+      { chave: "dieta", titulo: "Dieta", principal: true, celula: i => i.dieta.nome },
+      { chave: "lote", titulo: "Lote", celula: i => i.lote.nome },
+      { chave: "periodo", titulo: "Período", resumo: true, celula: i => i.inicio === i.fim ? formatarDataBR(i.inicio) : `${formatarDataBR(i.inicio)} – ${formatarDataBR(i.fim)}` },
+      { chave: "dias", titulo: "Dias", alinhamento: "direita", celula: i => i.dias },
+      ...(valores ? [{ chave: "custo", titulo: "Custo conhecido", alinhamento: "direita" as const, celula: (i: ConsumoAnimal) => i.custoConhecido == null ? "—" : fmtMoneyExact(Number(i.custoConhecido)) }] : []),
+      ...(itens.some(i => i.status !== "CONFIRMADO") ? [{ chave: "situacao", titulo: "Situação", celula: (i: ConsumoAnimal) => i.status === "CONFIRMADO" ? "Confirmado" : "Estornado" }] : []),
+    ]} /> : <div className="space-y-3" role="status"><h3 className="text-base font-semibold">Nenhum consumo atribuído a este animal</h3><Button secondary onClick={() => navegarPara("/pecuaria/nutricao")}>Conferir nutrição do lote</Button></div>)}
     {!carregando && !erro && total > 0 && <PaginacaoNutricao pagina={pagina} total={total} limite={limite ?? 25} onPagina={setPagina} onLimite={valor => { setLimite(valor); setPagina(1); }} nome="fechamentos" />}
+    <ModalTerrano aberto={!!aberto} titulo={aberto ? `${aberto.dieta.nome} · ${formatarDataBR(aberto.inicio)}${aberto.inicio === aberto.fim ? "" : ` a ${formatarDataBR(aberto.fim)}`}` : "Consumo"} icone={Wheat} largura="ampla" onFechar={() => setAberto(null)}>{aberto && <DetalheConsumoAnimal consumo={aberto} verValores={valores} />}</ModalTerrano>
   </SecaoGeralAnimal>;
 }

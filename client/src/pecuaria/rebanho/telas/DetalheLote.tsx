@@ -1,6 +1,5 @@
 import { ConsultaOperacional } from "@/components/ConsultaOperacional";
 import { Composicao } from "./ComposicaoLote";
-import { ResumoPesagensLote } from "./ResumoPesagensLote";
 // Página do lote — resumo (efetivo, peso, GMD, idade), animais do lote (com
 // movimentação individual/em massa e "trazer animais" de outros lotes),
 // animais que saíram por baixa, histórico de movimentações e alterações do
@@ -10,7 +9,7 @@ import { ResumoPesagensLote } from "./ResumoPesagensLote";
 
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, ArrowRightLeft, Calendar, History, TrendingUp, Users, Weight } from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import "./cadastros-operacionais.css";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import {
@@ -231,13 +230,12 @@ export function DetalheLote({ id, podeLancar = true, onVoltar, rotuloVoltar = "L
         <SeletorPeriodoGmd id="periodo-gmd-lote" valor={periodoGmd} onChange={setPeriodoGmd} />
       </div>
       <div className="pec-metricas pec-lote-metricas mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric label="Animais ativos" valor={resumo.ativos.toLocaleString("pt-BR")} detalhe={`${resumo.porSexo.F} fêmeas · ${resumo.porSexo.M} machos`} icon={Users} />
-        <Metric label="Peso médio" valor={formatarKg(resumo.peso.medioKg)} detalhe={`${formatarKg(resumo.peso.minKg)} – ${formatarKg(resumo.peso.maxKg)} · ${resumo.peso.semPeso} sem peso`} icon={Weight} />
-        <Metric label="GMD do período" valor={formatarGmd(resumo.gmd.medio)} detalhe={`${resumo.gmd.comGmd} de ${resumo.ativos} animais com pesagem suficiente`} icon={TrendingUp} />
+        <Metric label="Animais ativos" valor={resumo.ativos.toLocaleString("pt-BR")} detalhe={resumo.porSexo.F && resumo.porSexo.M ? `${resumo.porSexo.F} fêmeas · ${resumo.porSexo.M} machos` : undefined} icon={Users} />
+        <Metric label="Peso médio" valor={formatarKg(resumo.peso.medioKg)} detalhe={resumo.peso.medioKg == null ? undefined : `${formatarKg(resumo.peso.minKg)} – ${formatarKg(resumo.peso.maxKg)}${resumo.peso.semPeso ? ` · ${resumo.peso.semPeso} sem peso` : ""}`} icon={Weight} />
+        <Metric label="GMD do período" valor={formatarGmd(resumo.gmd.medio)} detalhe={resumo.gmd.comGmd < resumo.ativos ? `${resumo.gmd.comGmd} de ${resumo.ativos} animais` : undefined} icon={TrendingUp} />
         <Metric label="Idade média" valor={resumo.idadeMediaMeses != null ? formatarIdade(resumo.idadeMediaMeses) : "—"} icon={Calendar} />
       </div>
-      <div className="mt-4 grid gap-4 xl:grid-cols-2"><Panel className="p-5"><h2 className="h3 mb-3">Composição do lote</h2><Composicao resumo={resumo} /></Panel><ResumoPesagensLote resumo={resumo} /></div>
-      <Panel className="mt-4 overflow-hidden"><div className="consulta-visual-barra"><h2 className="h3">Animais do lote</h2><Button secondary onClick={() => document.getElementById("lote-aba-animais")?.click()}>Ver todos</Button></div>{animais.length ? <ConsultaOperacional icone={ICONES_TABELA.animal} rotulo="Prévia dos animais do lote" itens={animais.slice(0, 3)} colunas={COLUNAS_ANIMAIS.filter(c => !["selecionar", "acoes"].includes(c.chave))} chaveDe={a => a.id} onAbrir={a => navegarPara(linkFichaAnimal(a.id))} /> : <Empty>Nenhum animal disponível nesta consulta.</Empty>}</Panel>
+      {new Set(resumo.porCategoria.map(c => c.categoria)).size > 1 && <Panel className="mt-4 p-5"><h2 className="h3 mb-3">Composição do lote</h2><Composicao resumo={resumo} /></Panel>}
     </>}
     </div>
 
@@ -282,19 +280,13 @@ export function DetalheLote({ id, podeLancar = true, onVoltar, rotuloVoltar = "L
     </Panel>
     </div>
 
-    <Dialog open={historicoAberto} onOpenChange={(aberto) => {
-      setHistoricoAberto(aberto);
-      if (!aberto && window.location.hash === HASH_ALTERACOES) {
-        const url = new URL(window.location.href);
-        url.hash = "lote-resumo";
-        window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-      }
-    }}>
-      <DialogContent className="cadastro-historico-dialog" aria-describedby={undefined}>
-        <DialogHeader><DialogTitle>Histórico de alterações · {lote.nome}</DialogTitle></DialogHeader>
-        <AlteracoesCadastro entidade="Lote" entidadeId={lote.id} recarregarToken={alteracoesToken} />
-      </DialogContent>
-    </Dialog>
+    <ModalTerrano aberto={historicoAberto} titulo="Histórico de alterações" contexto={lote.nome} icone={History} largura="ampla" onFechar={() => {
+        setHistoricoAberto(false);
+        if (window.location.hash === HASH_ALTERACOES) {
+          const url = new URL(window.location.href); url.hash = "lote-resumo";
+          window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+        }
+      }}><AlteracoesCadastro entidade="Lote" entidadeId={lote.id} recarregarToken={alteracoesToken} /></ModalTerrano>
 
     <div id="lote-painel-sanidade" role="tabpanel" aria-labelledby="lote-aba-sanidade" hidden={secaoAtiva !== "sanidade"}>
     <div id="lote-sanidade" style={{ scrollMarginTop: 120 }}><HistoricoSanitario loteId={lote.id} /><AgendaSanitaria loteId={lote.id} /></div>

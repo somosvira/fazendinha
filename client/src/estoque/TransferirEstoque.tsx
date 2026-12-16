@@ -62,11 +62,10 @@ export function TransferirEstoque({ onFechar, onSalvo }: { onFechar: () => void;
       onSalvo();
     } catch (e) { setErro(e instanceof Error ? e.message : String(e)); } finally { enviando.current = false; setOcupado(false); }
   }
-  return <PainelCadastro largura="sm:max-w-xl" icon={ArrowRightLeft} aberto titulo="Transferir estoque entre sítios" onFechar={() => { if (!ocupado) onFechar(); }} bloqueado={ocupado} rodape={fechar => <><Button secondary disabled={ocupado} onClick={fechar}>Cancelar</Button><Button type="submit" form="transferir-estoque" carregando={ocupado}>Confirmar transferência</Button></>}>
+  return <PainelCadastro icon={ArrowRightLeft} aberto titulo="Transferir estoque entre sítios" onFechar={() => { if (!ocupado) onFechar(); }} bloqueado={ocupado} rodape={<><Button type="submit" form="transferir-estoque" carregando={ocupado}>Confirmar transferência</Button></>}>
     <form ref={formularioRef} id="transferir-estoque" className="grid gap-4" noValidate onChange={() => setChave(crypto.randomUUID())} onSubmit={(e) => { e.preventDefault(); void confirmar(); }}>
       <fieldset disabled={ocupado} className="contents">
       <ErrorBox erro={erro} />
-      <p className="estoque-movimento-aviso">A transferência conserva a quantidade, unidade, lotes e valor. Para estornar, abra a operação pelo histórico do estoque.</p>
       <section className="estoque-form-secao"><h2>Local e data</h2><div className="estoque-form-campos"><label>Data<DatePicker required max={hoje()} value={data} onChange={(v) => { setData(v); setPartidas([]); setChave(crypto.randomUUID()); }} /></label>
       <label>Sítio de origem<SelectCampo required className={classeInput} value={origemId} onValueChange={(valorSelecionado) => { setOrigemId(valorSelecionado); if (destinoId === valorSelecionado) setDestinoId(""); setPartidas([]); }}><option value="">Selecione</option>{sitios.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</SelectCampo></label>
       <label>Sítio de destino<SelectCampo required className={classeInput} value={destinoId} onValueChange={(valorSelecionado) => setDestinoId(valorSelecionado)}><option value="">Selecione</option>{sitios.filter((s) => s.id !== Number(origemId)).map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</SelectCampo></label>

@@ -6,6 +6,6 @@ export function resumoCarencia(estado: CarenciaAnimal["leite"], agora = Date.now
   if (estado.estado === "NAO_INFORMADO") return "Carência desconhecida — revisar";
   if (estado.estado === "NAO_APLICAVEL") return "Não se aplica — confirmado";
   if (estado.estado !== "CONHECIDO") return "Carência desconhecida — revisar";
-  if (estado.prazoZero || prazoZero) return "Sem carência · prazo zero confirmado";
+  if (estado.prazoZero || prazoZero) return "Sem carência";
   return `${new Date(estado.ate).getTime() > agora ? "Vigente até" : "Sem carência · encerrada em"} ${estado.precisaoAproximada ? "≈ " : ""}${dataHoraSanitaria(estado.ate)}`;
 }
