@@ -44,6 +44,29 @@ describe("retornos por finalidade e vínculo", () => {
     expect(agenda.avulsos.map(a => a.id)).toEqual(["dg"]);
   });
 
+  it("consolida o DG de protocolo sem tentativa ou gestação somente pelo vínculo explícito", () => {
+    const d = { id: "d", animalId: "matriz", finalidade: "DIAGNOSTICO", tentativaId: null, gestacaoId: null,
+      previstaPara: null, regraSnapshot: {}, decisaoOperacional: null };
+    const semAncora = { ...origem, tentativaId: null, gestacaoId: null };
+    const vinculado = { ...dg, exame: { ...dg.exame, demandaAcompanhamentoId: d.id } };
+    const agenda = projetarRetornos([semAncora], [vinculado], [d], hoje);
+    expect(agenda.avulsos).toHaveLength(0);
+    expect(agenda.dataDemanda(d)).toEqual(agendado);
+    const avulso = projetarRetornos([semAncora], [dg], [d], hoje);
+    expect(avulso.avulsos).toHaveLength(1);
+    expect(avulso.dataDemanda(d)).toBeNull();
+  });
+
+  it("um exame avulso que resolveu a demanda substitui o retorno explícito da mesma ocorrência", () => {
+    const anterior = { ...dg, exame: { ...dg.exame, demandaAcompanhamentoId: "d" } };
+    const novo = { ...origem, id: "novo", retornoEm: null };
+    const conclusao = { ...dg, id: novo.id, exame: { ...dg.exame, demandaResolvida: { id: "d" } } };
+    const agenda = projetarRetornos([novo, origem], [conclusao, anterior], [], hoje);
+    expect(agenda.avulsos).toEqual([]);
+    const outra = { ...dg, exame: { ...dg.exame, demandaAcompanhamentoId: "outra" } };
+    expect(projetarRetornos([novo, origem], [conclusao, outra], [], hoje).avulsos).toHaveLength(1);
+  });
+
   it("consolida a demanda compatível uma vez e respeita reagendamento e dispensa", () => {
     const d = { id: "d", animalId: "matriz", finalidade: "DIAGNOSTICO", tentativaId: "ia", gestacaoId: null,
       previstaPara: hoje, regraSnapshot: {}, decisaoOperacional: null };

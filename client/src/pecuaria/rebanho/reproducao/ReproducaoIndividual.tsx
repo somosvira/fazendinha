@@ -95,6 +95,7 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
     resumo: ResumoAcompanhamentos;
     retornos: RetornoAvulso[];
   } | null>(null);
+  const retornoDoRegistro = useRef<string | null>(null);
   const [retornoSalvo, setRetornoSalvo] = useState<string | null>(null);
   const [demandaAvulsa, setDemandaAvulsa] = useState<FatoHistorico | null>(null);
   const [revisaoDemandas, setRevisaoDemandas] = useState(0);
@@ -322,7 +323,14 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
     escreverRegistroUrl(anterior.chave);
   }
   const fechar = () => { retornoAoHistorico.current = null; setAcao(null); setDemanda(null); const url = new URL(window.location.href); url.searchParams.delete("acao"); window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash); };
-  const atualizar = async () => { setRevisaoProtocolos(v => v + 1); await carregar(); onMudou?.(); };
+  const atualizar = async () => {
+    // O aviso confirma apenas o último lançamento, mesmo se o exame anterior continuar no histórico.
+    setRetornoSalvo(retornoDoRegistro.current);
+    retornoDoRegistro.current = null;
+    setRevisaoProtocolos(v => v + 1);
+    await carregar();
+    onMudou?.();
+  };
   const tentativasDesteCiclo = historia.marcos
     .filter(m => m.ciclos.includes(historia.atual.id) && m.fato.grupo === "Tentativa" && m.fato.status === "VALIDO");
   const procedencias = tentativasDesteCiclo.flatMap(m => m.fato.origemManejo && m.fato.origemManejo !== "DESCONHECIDA" ? [m.fato.origemManejo] : []);
@@ -372,7 +380,8 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
   const cuidado = gestacao ? fatosDemandas.find(f => f.previsto && f.demanda?.finalidade === "RECONFIRMACAO"
     && (!f.demanda.gestacaoId || f.demanda.gestacaoId === gestacao.id)) : proximoRetorno;
   const retorno = cuidado?.demanda;
-  const mostrarPrevisao = !!gestacao && !retorno;
+  const avulso = retornoPrioritario(retornosAvulsos, retorno ? retorno.previstaPara : previsao);
+  const mostrarPrevisao = !!gestacao && !retorno && !avulso;
   const emProtocolo = !!protocoloAtual && !gestacao;
   const aposParto = vazia && !apta && !emProtocolo && !restrita && referencia?.tipo === "PARTO"
     && elegibilidade?.ciclo?.partoId && diaFato(elegibilidade.ciclo.inicioCiclo) === referencia.data
@@ -381,7 +390,6 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
     if (protocoloAtual) navegarPara(urlParticipacaoReprodutiva(protocoloAtual, propriedadeId ?? protocoloAtual.propriedadeId ?? undefined,
       etapaAtual?.etapaId ?? ultimaEtapaRealizada?.etapaId, etapaAtual?.tarefaId ?? ultimaEtapaRealizada?.tarefaId));
   };
-  const avulso = retornoPrioritario(retornosAvulsos, retorno?.previstaPara ?? (mostrarPrevisao ? previsao : undefined));
   const proximo = avulso
     ? { manejo: nomeRetorno(avulso), data: avulso.previstaPara, acao: "Ver retornos", onAcao: () => abrirConsulta("aptidao") }
     : retorno && cuidado
@@ -590,6 +598,6 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
     </ContextoModalHistoria.Provider>}
     {declarando && sitioPartos && <DeclararPartoModal sitio={sitioPartos} animalId={animalId} fechar={() => setDeclarando(false)} aoSalvar={() => { setDeclarando(false); void atualizar(); }} />}
     {acao === "parto" && painel && podeLancar && <RegistrarPartoConferido modalMatriz painel={painel} animalInicial={animalId} propriedadeId={sitioPartos} onFechar={fechar} onSalvo={() => { fechar(); void atualizar(); }} />}
-    {acao && acao !== "parto" && painel && podeLancar && <FormReproducao modalMatriz onRetornoRegistrado={setRetornoSalvo} retornoFoco={retornoAoHistorico.current} onPrepararIatf={propriedadeId ? ids => abrirPreparacaoIatf(ids, propriedadeId) : undefined} acao={acao} painel={painel} animalInicial={animalId} propriedadeId={propriedadeId ?? undefined} demandaInicial={demanda ?? undefined} finalidadeInicial={demanda?.finalidade} tipoExameInicial={demanda?.regraSnapshot.tipoExameId ?? undefined} onFechar={fechar} onSalvo={() => { fechar(); void atualizar(); }}/>}
+    {acao && acao !== "parto" && painel && podeLancar && <FormReproducao modalMatriz onRetornoRegistrado={id => { retornoDoRegistro.current = id; }} retornoFoco={retornoAoHistorico.current} onPrepararIatf={propriedadeId ? ids => abrirPreparacaoIatf(ids, propriedadeId) : undefined} acao={acao} painel={painel} animalInicial={animalId} propriedadeId={propriedadeId ?? undefined} demandaInicial={demanda ?? undefined} finalidadeInicial={demanda?.finalidade} tipoExameInicial={demanda?.regraSnapshot.tipoExameId ?? undefined} onFechar={fechar} onSalvo={() => { fechar(); void atualizar(); }}/>}
   </div>;
 }

@@ -27,7 +27,7 @@ vi.mock("./DetalheFato", async importar => {
    ? <original.DetalheFato {...props}/>
    : <div><p>Fato {props.fato.id}</p><button onClick={props.onFechar}>Fechar fato</button></div> };
 });
-vi.mock("./FormReproducao", () => ({ FormReproducao: ({ onSalvo, demandaInicial, onRetornoRegistrado }: { onSalvo: () => void; demandaInicial?: DemandaAcompanhamento; onRetornoRegistrado?: (id: string) => void }) => <div><p>Formulário preservado</p><span>{demandaInicial?.id}</span><button onClick={() => { onRetornoRegistrado?.("exame-retorno"); onSalvo(); }}>Salvar formulário</button></div> }));
+vi.mock("./FormReproducao", () => ({ FormReproducao: ({ onSalvo, demandaInicial, onRetornoRegistrado }: { onSalvo: () => void; demandaInicial?: DemandaAcompanhamento; onRetornoRegistrado?: (id: string) => void }) => <div><p>Formulário preservado</p><span>{demandaInicial?.id}</span><button onClick={() => { onRetornoRegistrado?.("exame-retorno"); onSalvo(); }}>Salvar formulário</button><button onClick={onSalvo}>Salvar sem retorno</button></div> }));
 beforeEach(() => { localStorage.clear(); listarProtocolosAnimal.mockResolvedValue({ itens: [], total: 0, pagina: 1, porPagina: 10 }); window.history.replaceState(null,"","/"); vi.stubGlobal("ResizeObserver",class {observe(){} unobserve(){} disconnect(){}}); Element.prototype.scrollIntoView=vi.fn(); vi.mocked(reqV4).mockImplementation(async url => url.startsWith("/reproducao/acompanhamento?") ? paginaDemandas([]) : []); });
 afterEach(() => { detalhesReais.ativo = false; cleanup(); vi.clearAllMocks(); window.history.replaceState(null, "", "/"); });
 function painel(animalId = "a"): PainelReprodutivo {
@@ -216,6 +216,11 @@ it("reconsulta demandas e protocolos depois de salvar e exibe demanda resolvida"
  expect(obterReproducao).toHaveBeenCalledTimes(2);
  await waitFor(() => expect(onMudou).toHaveBeenCalledTimes(1));
  expect(listarProtocolosAnimal.mock.calls).toHaveLength(2);
+ fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Avaliação avulsa" }));
+ fireEvent.click(await screen.findByRole("button", { name: "Salvar sem retorno" }));
+ await waitFor(() => expect(onMudou).toHaveBeenCalledTimes(2));
+ await screen.findByText("Resolvida");
+ expect(screen.queryByText(/Retorno registrado para/)).toBeNull();
 });
 it("inclui tentativa no dia da situação inicial válida e ignora referências não válidas", async () => {
  const dados = painel();dados.situacoesIniciais![0].data="2020-09-10";
@@ -614,4 +619,19 @@ it.each([
  fireEvent.click(await detalhe.findByRole("button", registrar));
  expect(await screen.findByText("Formulário preservado")).toBeTruthy();
  expect(screen.getByText(demandaPendente.id)).toBeTruthy();
+});
+
+it("não abre a previsão do parto pela data de um retorno avulso da gestante", async () => {
+ painelGestante("2027-08-24");
+ vi.mocked(reqV4).mockImplementation(async url => url.startsWith("/reproducao/acompanhamento?") ? {
+   ...paginaDemandas([]),
+   retornosAvulsos: [{ avaliacaoId: "dg", finalidade: "DIAGNOSTICO", previstaPara: "2026-12-11", dataReferencia: "2026-11-12" }],
+ } : []);
+ render(<ReproducaoIndividual animalId="a" propriedadeId={1} podeLancar={false}/>);
+ const fase = within(await screen.findByRole("region", { name: "Situação atual" }));
+ await fase.findByRole("button", { name: "Ver retornos" });
+ expect(fase.getByText("Retorno de diagnóstico")).toBeTruthy();
+ expect(fase.queryByRole("button", { name: "11/12/2026" })).toBeNull();
+ expect(fase.getByText("Em atraso")).toBeTruthy();
+ expect(fase.queryByText("Após a previsão")).toBeNull();
 });

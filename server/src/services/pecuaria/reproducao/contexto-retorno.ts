@@ -18,7 +18,10 @@ export async function carregarAgendaRetornosTx(tx: Prisma.TransactionClient, ani
     where: { id: { in: avaliacoes.map(a => a.id) } },
     select: {
       id: true,
-      exame: { select: { tipoExameId: true, finalidadePrincipal: true, formatoSnapshot: true, demandaAcompanhamentoId: true, realizacao: true } },
+      exame: { select: {
+        tipoExameId: true, finalidadePrincipal: true, formatoSnapshot: true, realizacao: true,
+        demandaAcompanhamentoId: true, demandaResolvida: { select: { id: true } },
+      } },
       GestacaoAnimal: { select: { status: true, encerradaEm: true } },
     },
   }) : [];

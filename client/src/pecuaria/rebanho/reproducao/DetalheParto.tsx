@@ -116,6 +116,17 @@ function textoEscore(valor: unknown) {
     : texto(valor);
 }
 
+function pesoAoNascer(cria: CriaRelatorio) {
+  const peso = cria.pesos[0]?.pesoKg ?? registro(cria.filiacaoSnapshot).pesoKg;
+  return peso == null ? "Não informado" : `${numero(String(peso))} kg`;
+}
+
+function PesoOriginalCria({ cria }: { cria: CriaRelatorio }) {
+  const original = registro(cria.filiacaoSnapshot).pesoKg;
+  if (original == null || !cria.pesos[0] || Number(original) === Number(cria.pesos[0].pesoKg)) return null;
+  return <div><dt>Peso informado originalmente</dt><dd>{numero(String(original))} kg</dd></div>;
+}
+
 function identificacaoCria(c: CriaRelatorio) {
   const dados = registro(c.filiacaoSnapshot);
   return [dados.brincoInformado, dados.nomeInformado]
@@ -333,7 +344,7 @@ export function DetalheParto({
       {!modal && <SecaoFicha className="repro-parto-crias" titulo="Crias e colostro" resumo="Identificação, filiação e situação de cada cria">
         <div className="repro-crias-grade">{p.crias.map(c => <article className="repro-cria" key={c.id}>
           <header><h3>{modal ? identificacaoCria(c) || `Cria ${c.ordem}` : c.animalId ? <IdentificacaoReproducao id={c.animalId} brinco={texto(registro(c.filiacaoSnapshot).brincoInformado ?? `Cria ${c.ordem}`)} sitio={propriedadeId}/> : <BotaoAcao variant="ghost" onClick={() => setCriaAberta(c)}>{texto(registro(c.filiacaoSnapshot).brincoInformado ?? `Cria ${c.ordem}`)}</BotaoAcao>}</h3><Pill tone={c.viva ? "green" : "neutral"}>{c.viva ? "Viva" : "Sem vida"}</Pill></header>
-          <dl className="repro-dados-grade"><div><dt>Sexo</dt><dd>{texto(c.sexo)}</dd></div><div><dt>Peso ao nascer</dt><dd>{registro(c.filiacaoSnapshot).pesoKg == null ? "Não informado" : `${texto(registro(c.filiacaoSnapshot).pesoKg)} kg`}</dd></div><div><dt>Mãe genética</dt><dd>{c.filiacao?.mae ?? "Não informada"}</dd></div><div><dt>Pai</dt><dd>{c.filiacao?.pai ?? "Não informado"}</dd></div><div><dt>Receptora</dt><dd>{c.filiacao?.receptora ?? "Não informada"}</dd></div><div><dt>Colostro</dt><dd>{c.colostro.length ? `${c.colostro.length} fornecimento${c.colostro.length === 1 ? "" : "s"} registrado${c.colostro.length === 1 ? "" : "s"}` : "Nenhum fornecimento informado"}</dd></div></dl>
+          <dl className="repro-dados-grade"><div><dt>Sexo</dt><dd>{texto(c.sexo)}</dd></div><div><dt>Peso ao nascer</dt><dd>{pesoAoNascer(c)}</dd></div><PesoOriginalCria cria={c} /><div><dt>Mãe genética</dt><dd>{c.filiacao?.mae ?? "Não informada"}</dd></div><div><dt>Pai</dt><dd>{c.filiacao?.pai ?? "Não informado"}</dd></div><div><dt>Receptora</dt><dd>{c.filiacao?.receptora ?? "Não informada"}</dd></div><div><dt>Colostro</dt><dd>{c.colostro.length ? `${c.colostro.length} fornecimento${c.colostro.length === 1 ? "" : "s"} registrado${c.colostro.length === 1 ? "" : "s"}` : "Nenhum fornecimento informado"}</dd></div></dl>
           <footer>{!modal && (c.animalId ? <LinkReproducao botao href={`/pecuaria/rebanho/animais/${c.animalId}`} sitio={propriedadeId}>Ver ficha</LinkReproducao> : <span>Sem cadastro de animal</span>)}{podeEditar && c.viva && <BotaoAcao variant="outline" aria-label={`Gerenciar colostro da cria ${c.ordem}`} onClick={() => setCriaColostro(c.id)}>Colostro</BotaoAcao>}</footer>
         </article>)}</div>{!p.crias.length && <p>Nenhuma cria informada.</p>}
       </SecaoFicha>}
@@ -568,7 +579,6 @@ export function DetalheParto({
     const pesoMatriz = p.pesosMatriz[0]?.pesoKg;
     const avaliacao = p.acompanhamentos?.find(e => e.status === "VALIDO" && e.realizacao === "REALIZADO");
     const retencao = p.retencaoPlacenta === true && p.grauRetencaoPlacenta != null ? `Sim · grau ${p.grauRetencaoPlacenta}` : texto(p.retencaoPlacenta);
-    const pesoCria = selecionada && (selecionada.pesos[0]?.pesoKg ?? registro(selecionada.filiacaoSnapshot).pesoKg);
     const rotuloGenitor = (genitor?: { nome: string | null; brinco?: string; codigo?: string | null }) =>
       [genitor?.brinco || genitor?.codigo, genitor?.nome].filter(Boolean).join(" · ");
     return <>
@@ -618,7 +628,7 @@ export function DetalheParto({
                 <strong>{rotuloCria(selecionada)}</strong>
                 <dl className="parto-consulta-grade">
                   <div><dt>Sexo</dt><dd>{texto(selecionada.sexo)}</dd></div>
-                  <div><dt>Peso ao nascer</dt><dd>{pesoCria == null ? "Não informado" : `${texto(pesoCria)} kg`}</dd></div>
+                  <div><dt>Peso ao nascer</dt><dd>{pesoAoNascer(selecionada)}</dd></div>
                 </dl>
                 {selecionada.animalId && <LinkReproducao botao href={`/pecuaria/rebanho/animais/${selecionada.animalId}`} sitio={propriedadeId}>Ver ficha da cria</LinkReproducao>}
                 <Button variant={selecionada.animalId ? "outline" : "default"} onClick={e => setOcorrenciaCria({ id: selecionada.id, acionador: e.currentTarget })}>
@@ -670,7 +680,8 @@ export function DetalheParto({
         <dl className="repro-dados-grade">
           <div><dt>Identificação</dt><dd>{rotuloCria(cria)}</dd></div>
           <div><dt>Sexo</dt><dd>{texto(cria.sexo)}</dd></div>
-          <div><dt>Peso ao nascer</dt><dd>{registro(cria.filiacaoSnapshot).pesoKg == null ? "Não informado" : `${texto(registro(cria.filiacaoSnapshot).pesoKg)} kg`}</dd></div>
+          <div><dt>Peso ao nascer</dt><dd>{pesoAoNascer(cria)}</dd></div>
+          <PesoOriginalCria cria={cria} />
           <div><dt>Matriz do parto</dt><dd>{animal}</dd></div>
           <div><dt>Mãe genética</dt><dd>{cria.filiacao?.mae ?? "Não informada"}</dd></div>
           <div><dt>Pai</dt><dd>{cria.filiacao?.pai ?? "Não informado"}</dd></div>

@@ -8,6 +8,7 @@ type Exame = {
   tipoExameId: string;
   finalidadePrincipal: string | null;
   demandaAcompanhamentoId: string | null;
+  demandaResolvida?: { id: string } | null;
   formatoSnapshot: Prisma.JsonValue;
   realizacao: string;
 };
@@ -24,7 +25,11 @@ const registro = (v: Prisma.JsonValue) => v && typeof v === "object" && !Array.i
 function compativel(d: Demanda, a: Avaliacao, exame: Exame) {
   if (d.animalId !== a.animalId || d.finalidade !== exame.finalidadePrincipal) return false;
   if (exame.demandaAcompanhamentoId && d.id !== exame.demandaAcompanhamentoId) return false;
-  if (d.tentativaId ? d.tentativaId !== a.tentativaId : !d.gestacaoId || d.gestacaoId !== a.gestacaoId) return false;
+  // Uma tarefa de protocolo pode gerar demanda antes de haver tentativa ou gestação.
+  // Sem essas referências, somente o vínculo explícito autoriza a associação.
+  if (d.tentativaId && d.tentativaId !== a.tentativaId) return false;
+  if (!d.tentativaId && d.gestacaoId && d.gestacaoId !== a.gestacaoId) return false;
+  if (!d.tentativaId && !d.gestacaoId && !exame.demandaAcompanhamentoId) return false;
   const regra = registro(d.regraSnapshot);
   return (!regra.tipoExameId || exame.tipoExameId === regra.tipoExameId)
     && (!regra.tipoExameVersao || registro(exame.formatoSnapshot).versao === regra.tipoExameVersao);
@@ -34,7 +39,7 @@ export function gestacaoEncerradaNaData(gestacao: Interpretacao["GestacaoAnimal"
   return !!gestacao && (gestacao.status !== "VALIDO" || (!!gestacao.encerradaEm && gestacao.encerradaEm <= data));
 }
 
-export function chaveRetorno(
+function chaveRetorno(
   animalId: string,
   a: Pick<Avaliacao, "tentativaId" | "gestacaoId">,
   exame: Pick<Exame, "finalidadePrincipal" | "tipoExameId" | "demandaAcompanhamentoId"> | undefined,
@@ -74,8 +79,12 @@ export function projetarRetornos(
     const tipoExameId = exame?.tipoExameId ?? null;
     const demanda = exame && demandasPorAnimal.get(a.animalId)?.find(d => compativel(d, a, exame));
     const chave = chaveRetorno(a.animalId, a, exame, demanda?.id);
-    if (vistos.has(chave)) continue;
     if (exame?.realizacao === "NAO_REALIZADO" && !a.retornoEm) continue;
+    const substituido = vistos.has(chave);
+    // A conciliação pode atribuir uma conclusão avulsa à demanda sem mudar
+    // o vínculo do exame. Considere também essa ocorrência já atendida.
+    if (exame?.demandaResolvida) vistos.add(chaveRetorno(a.animalId, a, exame, exame.demandaResolvida.id));
+    if (substituido) continue;
     vistos.add(chave);
     if (!a.retornoEm) continue;
     if (gestacaoEncerradaNaData(i?.GestacaoAnimal ?? null, referencia)) continue;

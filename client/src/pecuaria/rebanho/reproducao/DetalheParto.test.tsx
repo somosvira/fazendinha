@@ -195,3 +195,16 @@ it("mostra o ECC decimal recebido como texto no padrão brasileiro na ficha e no
   fireEvent.click(screen.getByRole("button", { name: "Ver pós-parto" }));
   expect(await screen.findByText("3,25")).toBeTruthy();
 });
+
+it("mantém a pesagem corrigida no parto e no detalhe da cria, distinguindo o peso original", async () => {
+  const cria = { ...parto.crias[0], animalId: "animal-1", viva: true, filiacaoSnapshot: { pesoKg: 28 },
+    pesos: [{ id: "peso", data: parto.data, pesoKg: "30.5" }] };
+  vi.mocked(reqV4).mockImplementation(async path => path.startsWith("/reproducao/colostro?") ? [] : { ...parto, crias: [cria] });
+  render(<DetalheParto id="p" propriedadeId={1} emModal
+    modal={{ titulo: "Parto", data: "07/10/2026", fechar: vi.fn(), temTentativaNaFicha: false }} />);
+  expect(await screen.findByText("30,5 kg")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Ver dados da cria" }));
+  const detalhe = within(await screen.findByRole("dialog", { name: "Cria 1" }));
+  expect(detalhe.getByText("Peso ao nascer").nextElementSibling?.textContent).toBe("30,5 kg");
+  expect(detalhe.getByText("Peso informado originalmente").nextElementSibling?.textContent).toBe("28 kg");
+});

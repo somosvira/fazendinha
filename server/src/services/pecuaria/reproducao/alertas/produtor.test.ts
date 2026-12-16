@@ -342,6 +342,20 @@ describe("retorno explícito da avaliação", () => {
     data: new Date("2026-11-02"), interpretacao: { tentativaId: "ia", gestacaoId: "g", retornoEm: new Date("2026-11-07") },
   };
 
+  it("publica só o acompanhamento compatível com a data do retorno informado", async () => {
+    m.demandas.mockResolvedValue([{
+      id: "d", animalId: "a", propriedadeOrigemId: 1, finalidade: "DIAGNOSTICO", tentativaId: "ia",
+      dataReferencia: new Date("2026-10-01"), previstaPara: new Date("2026-11-01"),
+      estado: "PENDENTE", regraSnapshot: {}, decisaoOperacional: null,
+    }]);
+    m.exames.mockResolvedValue([{ ...dg, demandaAcompanhamentoId: "d" }]);
+    await reavaliarAtencaoAnimal("a", 1, 7);
+    expect(m.criar).toHaveBeenCalledTimes(1);
+    expect(m.criar).toHaveBeenCalledWith({
+      data: expect.objectContaining({ chave: "DEMANDA:d", previstaPara: dg.interpretacao.retornoEm, situacao: "PENDENTE" }),
+    });
+  });
+
   it("não cria alerta de retorno de uma gestação encerrada", async () => {
     m.exames.mockResolvedValue([{ ...dg, interpretacao: {
       ...dg.interpretacao, GestacaoAnimal: { status: "VALIDO", encerradaEm: new Date("2026-11-06") },

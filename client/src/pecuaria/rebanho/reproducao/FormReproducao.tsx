@@ -973,7 +973,7 @@ export function FormReproducao({
       setDecisaoIatf(null);
       if (mudanca.resultado === "NAO_AVALIADO" && !mudanca.realizadoSemDG) {
         setResultadoAptidao(null);
-        setRetornoAptidaoEm("");
+        setRetornoAptidaoEm(null);
       }
       if (usarModalMatriz) {
         setRetorno("");
@@ -997,7 +997,10 @@ export function FormReproducao({
     ? ({ tentativa: "Data da tentativa", avaliacao: "Data do exame", parto: "Data do parto", situacao: "Data de referência", restricao: "Início da restrição" })[acao]
     : "Data do fato", data, setData, true, "date");
   const tipoExameCampo = seletor("tipo-exame", "Tipo de exame", tipoExameId, v => {
-    setTipoExameId(v); setResultados([]); setContextuais({});
+    setTipoExameId(v);
+    setResultados([]);
+    const aptidaoAvulsa = usarModalMatriz && contextuais.realizadoSemDG && !contextuais.avaliacaoContextual;
+    setContextuais(aptidaoAvulsa ? { realizadoSemDG: true } : {});
   }, tiposExame.filter(t => t.ativo || t.id === tipoExameId).map(t =>
     [t.id, `${nomeExame(t.id, t.nome)} · v${t.versaoFormato ?? 1}${t.ativo ? "" : " (inativo)"}`]));
   const responsavelExame = <CampoResponsavel id="rep-responsavel-exame" rotulo="Responsável pelo exame"

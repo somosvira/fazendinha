@@ -26,11 +26,15 @@ export function contarPartos(
   return saldoAnterior + partosContabilizaveis(partos, referencia).length;
 }
 
+export function contarDeclaracoesAdicionais(declaracoes: ReadonlyArray<{ referencia: string | null }> | undefined, dataReferencia: Date): number {
+  const limite = dataReferencia.toISOString().slice(0, 10);
+  return declaracoes?.filter(d => !d.referencia || d.referencia <= limite).length ?? 0;
+}
+
 export function totalPartosCategoria(
   animal: { partosAntesDaEntrada: number; partos?: ReadonlyArray<PartoParaContagem>; partosDeclarados?: ReadonlyArray<{ referencia: string | null }> },
   dataReferencia: Date,
 ): number {
-  const limite = dataReferencia.toISOString().slice(0, 10);
-  const adicionais = animal.partosDeclarados?.filter(d => !d.referencia || d.referencia <= limite).length ?? 0;
+  const adicionais = contarDeclaracoesAdicionais(animal.partosDeclarados, dataReferencia);
   return contarPartos(animal.partosAntesDaEntrada, animal.partos ?? [], dataReferencia) + adicionais;
 }

@@ -958,6 +958,46 @@ describe("touros internos da tentativa individual", () => {
 });
 
 describe("lançamentos no modal da matriz", () => {
+  it("mantém a aptidão avulsa como exame realizado ao trocar o tipo de exame", async () => {
+    const consultar = vi.mocked(reqV4);
+    const padrao = consultar.getMockImplementation()!;
+    consultar.mockImplementation(async (...args) => args[0].includes("/reproducao/tipos-exame") ? [
+      { id: "tipo", nome: "Exame reprodutivo", ativo: true, campos: [] },
+      { id: "outro", nome: "Outro exame", ativo: true, campos: [] },
+    ] : padrao(...args));
+    render(<FormReproducao modalMatriz acao="avaliacao" painel={painelSemGestacao} animalInicial="a"
+      dataInicial="2026-10-13" onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    await esperarOpcao("Outro exame · v1");
+    await alterarControle(screen.getByLabelText("Finalidade do exame"), { target: { value: "APTIDAO" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Apta" }));
+    await alterarControle(screen.getByLabelText("Tipo de exame"), { target: { value: "outro" } });
+    expect(screen.queryByLabelText("Motivo do não atendimento")).toBeNull();
+    expect(screen.getByRole("radio", { name: "Apta" })).toHaveProperty("checked", true);
+    await alterarControle(screen.getByLabelText("Responsável pelo exame"), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Conferir avaliação" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmar avaliação conferida" }));
+    await waitFor(() => expect(registrarAvaliacao).toHaveBeenCalledWith(expect.objectContaining({
+      realizadoSemDG: true, resultadoAptidao: "APTO", tipoExameId: "outro", responsavelUsuarioId: 3,
+    })));
+  });
+
+  it("envia data de reagendamento sem retorno de aptidão inválido no exame não realizado", async () => {
+    const registrar = vi.fn().mockResolvedValue(undefined);
+    render(<FormReproducao modalMatriz acao="avaliacao" painel={painelSemGestacao} animalInicial="a"
+      dataInicial="2026-10-13" finalidadeInicial="DIAGNOSTICO" onRegistrar={registrar}
+      onFechar={vi.fn()} onSalvo={vi.fn()} />);
+    await esperarOpcao("Exame reprodutivo · v1");
+    await alterarControle(screen.getByLabelText("Atendimento"), { target: { value: "NAO_REALIZADO" } });
+    fireEvent.change(screen.getByLabelText("Motivo do não atendimento"), { target: { value: "Animal ausente" } });
+    fireEvent.change(screen.getByLabelText("Reagendar para"), { target: { value: "20/10/2026" } });
+    fireEvent.click(screen.getByRole("button", { name: "Revisar diagnóstico" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmar avaliação conferida" }));
+    await waitFor(() => expect(registrar).toHaveBeenCalledTimes(1));
+    expect(registrar).toHaveBeenCalledWith(expect.objectContaining({
+      resultado: "NAO_AVALIADO", motivo: "Animal ausente", retornoEm: "2026-10-20", retornoAptidaoEm: null,
+    }));
+  });
+
   it("bloqueia a revisão por aptidão pendente e reconfere a nova data antes de liberar", async () => {
     vi.mocked(reqV4).mockImplementation(async path => ({
       propriedadeId: 1, propriedadeNome: "Sítio", cobertura: "INCOMPLETA", avaliacao: "SEM_ALERTAS",

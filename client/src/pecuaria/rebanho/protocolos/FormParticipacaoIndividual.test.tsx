@@ -39,3 +39,19 @@ it.each([false, true])("confere calendário individual e retry preserva chave se
   expect(escritas[0][2]).toMatchObject({ tipo: "REPRODUTIVO", animalId: "animal1", propriedadeId: 7, protocoloId: "p1", inicioReferencia: "2026-10-19", diagnosticoIndividualEm:"2026-11-25" });
   expect(escritas[0][2]).not.toHaveProperty("programacaoId");
 });
+
+it("abre os calendários de início e DG na camada da adesão sobre a consulta da ficha", async () => {
+  vi.mocked(reqProtocolo).mockResolvedValue({ itens: [], total: 0, pagina: 1, porPagina: 10 });
+  render(<FormParticipacaoIndividual modalMatriz animalId="animal1" propriedadeId={7} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+  const modal = screen.getByRole("dialog", { name: "Iniciar protocolo individual" });
+  expect(modal.classList.contains("z-[1300]")).toBe(true);
+  const calendarios = screen.getAllByRole("button", { name: "Abrir calendário" });
+  expect(calendarios).toHaveLength(2);
+  for (const abrir of calendarios) {
+    fireEvent.click(abrir);
+    const hoje = await screen.findByRole("button", { name: "Hoje" });
+    const calendario = hoje.closest("[data-slot='popover-content']");
+    expect(calendario?.className).toContain("z-[1300]");
+    fireEvent.click(hoje);
+  }
+});

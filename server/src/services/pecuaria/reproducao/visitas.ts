@@ -51,6 +51,8 @@ import {
   contextoTarefaTx,
   executarTarefaTx,
 } from "./iatf.js";
+import { PARTOS_DA_CATEGORIA } from "../rebanho/categorias.js";
+import { contarDeclaracoesAdicionais } from "../rebanho/partos.calc.js";
 import { avaliarCategoria } from "../rebanho/categoria.calc.js";
 import { hashDados, operacaoIdempotenteTx } from "./operacoes.js";
 const json = (v: unknown): Prisma.InputJsonValue =>
@@ -764,7 +766,7 @@ function correspondeCriterios(a: Record<string, unknown>, c: CriteriosVisita) {
 export async function carregarContextosVisitaTx(tx: Prisma.TransactionClient, ids: string[], data: Date, retornosCarregados?: Map<string, Date | null>) {
   const periodo = { desde: { lte: data }, OR: [{ ate: null }, { ate: { gt: data } }] };
   const [animais, locais, estados, categorias, manuais, destinos, ocorrencias, regras, papeis, temporais, retornos] = await Promise.all([
-    tx.animal.findMany({ where: { id: { in: ids } } }),
+    tx.animal.findMany({ where: { id: { in: ids } }, include: { partosDeclarados: PARTOS_DA_CATEGORIA.partosDeclarados } }),
     tx.localizacaoAnimal.findMany({ where: { animalId: { in: ids }, ...periodo }, include: { lote: true } }),
     obterEstadosReprodutivosTx(tx, ids, data),
     tx.categoriaAnimal.findMany({ orderBy: [{ ordem: "asc" }, { nome: "asc" }] }),
@@ -797,7 +799,7 @@ export async function contextoAnimalVisitaTx(tx: Prisma.TransactionClient, anima
     tentativa: estado.ultimaTentativa, ultimaTentativa: estado.ultimaTentativa,
     gestacao: estado.gestacao, ultimoParto: estado.ultimoParto, restricoes: estado.restricoes,
     restricoesSanitarias: regras.filter(r => ocorrencias.some(o => o.doencaId === r.doencaId)),
-    categoria: avaliarCategoria({ ...animal, partos: estado.partos }, categorias, manual?.categoria ?? null, data).categoria,
+    categoria: avaliarCategoria({ ...animal, partos: estado.partos + contarDeclaracoesAdicionais(animal.partosDeclarados, data) }, categorias, manual?.categoria ?? null, data).categoria,
     aptidao: destino?.aptidao ?? null, papelReprodutivo: resolverPapelReprodutivo(dados.papeis.filter(p => p.animalId === animalId), data).papel,
     papelReprodutivoEstado: resolverPapelReprodutivo(dados.papeis.filter(p => p.animalId === animalId), data).estado,
     lote: local?.lote ? { id: local.lote.id, nome: local.lote.nome } : null,
