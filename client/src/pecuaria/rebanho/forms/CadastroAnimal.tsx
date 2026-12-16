@@ -9,7 +9,7 @@ import { IdentificarParto, referenciaParto, type PartoEntrada } from "../reprodu
 import { FormReproducao } from "../reproducao/FormReproducao";
 import type { PartoInput } from "../reproducao/api";
 import { Button } from "../../../financeiro/financeiro-ui";
-import { History, Plus } from "lucide-react";
+import { History, Plus, Baby } from "lucide-react";
 import { AjudaCampo } from "../../../components/Dica";
 // Cadastro de animal compartilhado: usado pela página "Novo animal" (NovoAnimal.tsx) e pelo modal
 // "Adicionar animal" da compra de animais (financeiro/FormOperacao.tsx). Os dois mostram os MESMOS
@@ -309,8 +309,8 @@ export function CadastroAnimalCampos({ cadastro }: { cadastro: CadastroAnimal })
       </div>
     <div id={id("composicao-secao")} tabIndex={-1} className="mt-5 border-t border-border pt-5 outline-none">
       <VincularPartoDaMae cadastro={cadastro} />
-      <div className="flex flex-wrap items-center justify-between gap-2"><TituloSecao icone={<Dna size={20} className="text-primary" aria-hidden/>}>Composição racial</TituloSecao>{!cadastro.carregandoHerdanca && !cadastro.erroHerdanca && cadastro.limiteInformavel > 0 && !genitorIncompleto(form.mae) && !genitorIncompleto(form.pai) && !!form.dataNascimento && <button type="button" aria-expanded={editandoComposicao} className="min-h-11 text-sm font-semibold text-mast" onClick={() => setEditandoComposicao(v => !v)}>{editandoComposicao ? "Fechar edição" : "Editar composição"}</button>}</div>
-      {cadastro.carregandoHerdanca ? <p role="status">Calculando a parcela herdada…</p> : cadastro.erroHerdanca ? <div role="alert" className="text-destructive">Não foi possível calcular a composição: {cadastro.erroHerdanca} <button type="button" className="font-semibold underline" onClick={cadastro.tentarHerdanca}>Tentar novamente</button></div> : genitorIncompleto(form.mae) || genitorIncompleto(form.pai) || !form.dataNascimento ? <p role="status">Complete os genitores e a data de nascimento para calcular a composição.</p> : composicaoInvalida ? <p role="status">Complete ou corrija as linhas para calcular o resumo da composição.</p> : <>
+      <div className="flex flex-wrap items-center justify-between gap-2"><TituloSecao icone={<Dna size={20} className="text-primary" aria-hidden/>}>Composição racial</TituloSecao>{!cadastro.carregandoHerdanca && !cadastro.erroHerdanca && cadastro.limiteInformavel > 0 && !genitorIncompleto(form.mae) && !genitorIncompleto(form.pai) && !!form.dataNascimento && <Botao type="button" variant="outline" aria-expanded={editandoComposicao} onClick={() => setEditandoComposicao(v => !v)}>{editandoComposicao ? "Fechar edição" : "Editar composição"}</Botao>}</div>
+      {cadastro.carregandoHerdanca ? <p role="status">Calculando a parcela herdada…</p> : cadastro.erroHerdanca ? <div role="alert" className="text-destructive">Não foi possível calcular a composição: {cadastro.erroHerdanca} <Botao type="button" variant="outline" onClick={cadastro.tentarHerdanca}>Tentar novamente</Botao></div> : genitorIncompleto(form.mae) || genitorIncompleto(form.pai) || !form.dataNascimento ? <p role="status">Complete os genitores e a data de nascimento para calcular a composição.</p> : composicaoInvalida ? <p role="status">Complete ou corrija as linhas para calcular o resumo da composição.</p> : <>
         <div className="flex flex-wrap justify-between gap-2 text-sm" aria-label="Resumo da composição racial">
           <span>{64 - cadastro.limiteInformavel}/64 calculados pela filiação{cadastro.herdada?.rotulo ? ` · ${cadastro.herdada.rotulo}` : ""}</span>
           <span>{somaFracoes(form.composicao)}/64 informados</span>
@@ -322,7 +322,7 @@ export function CadastroAnimalCampos({ cadastro }: { cadastro: CadastroAnimal })
         </div>
       </>}
       {editandoComposicao && !cadastro.carregandoHerdanca && !cadastro.erroHerdanca && !genitorIncompleto(form.mae) && !genitorIncompleto(form.pai) && !!form.dataNascimento && cadastro.limiteInformavel > 0 && <CampoComposicao racas={catalogos.racas} itens={form.composicao} onChange={(itens) => alterar({ composicao: itens })} limite64={cadastro.limiteInformavel} idBase={personalizado ? id("composicao") : undefined} />}
-      {!cadastro.carregandoHerdanca && !cadastro.erroHerdanca && cadastro.limiteInformavel === 0 && form.composicao.length > 0 && <div className="space-y-2"><p className="text-sm">A filiação calculada ocupa toda a composição. Remova a parcela informada para continuar.</p><button type="button" className="text-sm font-semibold text-mast underline" onClick={() => { alterar({ composicao: [] }); cadastro.setErros(atual => { const restantes = { ...atual }; delete restantes.composicao; return restantes; }); }}>Remover parcela informada</button></div>}
+      {!cadastro.carregandoHerdanca && !cadastro.erroHerdanca && cadastro.limiteInformavel === 0 && form.composicao.length > 0 && <div className="space-y-2"><p className="text-sm">A filiação já completa a composição. Remova a parcela informada.</p><Botao type="button" variant="outline" onClick={() => { alterar({ composicao: [] }); cadastro.setErros(atual => { const restantes = { ...atual }; delete restantes.composicao; return restantes; }); }}>Remover parcela informada</Botao></div>}
       {erros.composicao && <p role="alert" className="text-sm text-destructive">{erros.composicao}</p>}
     </div>
     </section>
@@ -418,22 +418,21 @@ function PartosCadastro({ cadastro }: { cadastro: CadastroAnimal }) {
       descricao={acompanhado.desfecho === "ABORTO" ? "Desfecho registrado a partir da entrada" : `Nascimento a partir da entrada · ${acompanhado.crias.length} ${acompanhado.crias.length === 1 ? "cria" : "crias"}`}
       onRemover={() => alterar({ partoNaEntrada: undefined })}
     />}
-    {etapa === "escolha" && <DialogFinanceiro
+    {etapa === "escolha" && <DialogFinanceiro icon={Baby}
       titulo="Detalhar parto"
       eyebrow={form.nome.trim() || form.brinco.trim() || undefined}
       elevado
-      className="fin-cadastro-dialog z-[1420] max-w-xl"
+      className="z-[1420]"
       retornoFoco={retornoFoco.current}
       onClose={() => setEtapa(null)}
       rodape={<div className="flex justify-end gap-2">
-        <Button type="button" secondary onClick={() => setEtapa(null)}>Cancelar</Button>
         <Button type="button" disabled={!modo} onClick={() => {
           if (modo === "cria") setEdicao(partos.length);
           if (modo) setEtapa(modo);
         }}>Continuar</Button>
       </div>}
     >
-      <fieldset className="grid gap-3 p-5 sm:p-6">
+      <fieldset className="grid gap-3">
         <legend className="sr-only">Como deseja detalhar este parto?</legend>
         <p className="text-sm font-medium">Como deseja detalhar este parto?</p>
         <ToggleGroup type="single" variant="outline" value={modo} onValueChange={valor => {
@@ -443,8 +442,8 @@ function PartosCadastro({ cadastro }: { cadastro: CadastroAnimal }) {
           {cadastroDireto && <ToggleGroupItem value="detalhado" disabled={!podeRegistrar} className="h-auto min-h-11 flex-1 whitespace-normal data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">Registrar parto detalhado</ToggleGroupItem>}
         </ToggleGroup>
         <p role="status" className="text-sm text-ink-3">
-          {modo === "cria" ? "Escolha no rebanho a cria de um parto anterior à entrada da matriz."
-            : modo === "detalhado" ? "Preencha o parto e o pós-parto acompanhados a partir da entrada da matriz."
+          {modo === "cria" ? ""
+            : modo === "detalhado" ? ""
             : !podeVincular ? "Para vincular uma cria, confira as datas e o saldo de partos anteriores."
             : acompanhado ? "O parto acompanhado já está no rascunho." : "Escolha uma opção para continuar."}
         </p>

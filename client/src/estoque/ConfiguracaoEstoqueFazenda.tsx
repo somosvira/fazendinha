@@ -61,7 +61,6 @@ export function ConfiguracaoEstoqueFazenda({ podeEditar, onSalvo }: { podeEditar
   return <Panel className="space-y-4 p-4 sm:p-5">
     <div>
       <h2 id="estoque-da-fazenda" className="text-lg font-semibold">Estoque da fazenda</h2>
-      <p className="text-sm text-ink-3">Esta escolha vale para todos os sítios da fazenda.</p>
     </div>
     <ErrorBox erro={erro ?? erroSalvar} />
     {erro && <Button type="button" variant="outline" onClick={recarregar}>Tentar novamente</Button>}
@@ -77,7 +76,7 @@ export function ConfiguracaoEstoqueFazenda({ podeEditar, onSalvo }: { podeEditar
         </SelectCampo>
       </label>
       <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm text-ink-3">
-        {unico ? "Os sítios usam o mesmo saldo. Cada consumo continua identificado pelo sítio que usou o produto." : "Cada sítio tem seu saldo. Para usar um produto de outro sítio, registre uma transferência."}
+        {unico ? "Saldo único para todos os sítios" : "Saldo por sítio"}
       </p>
       {podeEditar && dados.impedimentos.length > 0 && <div role="status" className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">
         <p className="font-medium">Impedimentos para alterar o estoque</p>

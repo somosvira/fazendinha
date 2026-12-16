@@ -1,17 +1,6 @@
-/* Modal compartilhado: campos roláveis entre cabeçalho e ações persistentes. */
-.filtros-modal[data-slot="dialog-content"] {
-  z-index: 1100;
-  display: flex;
-  flex-direction: column;
-  width: min(640px, calc(100vw - 32px));
-  max-width: none;
-  max-height: calc(100dvh - 32px);
-  overflow: hidden;
-}
-.filtros-modal[data-amplo] { width: min(760px, calc(100vw - 32px)); }
-.filtros-modal-cabecalho { flex-shrink: 0; padding: 24px 56px 24px 24px; border-bottom: 1px solid var(--border); }
-.filtros-modal-corpo { flex: 1; min-height: 0; overflow-y: auto; padding: 24px; }
-.filtros-modal-campos, .filtros-modal-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 20px 16px; }
+/* Campos dos filtros dentro do modal padrão (components/modal-terrano.css). */
+.filtros-modal-campos, .filtros-modal-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 14px 16px; }
+[data-largura="ampla"] .filtros-modal-grade { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .filtros-modal-campos > .filtros-modal-grade { grid-column: 1 / -1; }
 .filtros-modal-campos > :only-child { grid-column: 1 / -1; }
 .filtros-modal-campos > *, .filtros-modal-grade > * { min-width: 0; max-width: 100%; }
@@ -23,30 +12,20 @@
 .filtros-modal-campos [data-slot="select-trigger"] > span { min-width: 0; }
 .filtros-modal-campos select { border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); color: var(--foreground); padding-inline: 12px; }
 .filtros-modal-campos select:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-:root [data-slot="dialog-content"].financeiro-colorido.filtros-modal > [data-slot="dialog-footer"] {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  flex-shrink: 0;
-  gap: 12px;
-  padding: 20px 24px;
-  border-top: 1px solid var(--border);
-  background: var(--card);
+@media (max-width: 860px) {
+  [data-largura="ampla"] .filtros-modal-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 639px) {
-  .filtros-modal-campos, .filtros-modal-grade { grid-template-columns: minmax(0, 1fr); }
-  .filtros-modal-cabecalho { padding: 20px 52px 20px 20px; }
-  .filtros-modal-corpo { padding: 20px; }
+  .filtros-modal-campos, .filtros-modal-grade, [data-largura="ampla"] .filtros-modal-grade { grid-template-columns: minmax(0, 1fr); }
   .filtros-modal-campos :is([data-slot="select-trigger"], input:not([type="checkbox"], [type="radio"]), select) { font-size: 16px; }
-  :root [data-slot="dialog-content"].financeiro-colorido.filtros-modal > [data-slot="dialog-footer"] { padding: 16px; }
 }
 
 /* A composição dos campos pertence ao padrão, sem medidas por domínio. */
 .filtros-campo { display: grid; min-width: 0; gap: 8px; margin: 0; font-size: 14px; line-height: 1.4; font-weight: 500; }
 .filtros-campo[data-inteiro], .filtros-grupo-campos { grid-column: 1 / -1; }
 .filtros-grupo-campos { display: grid; min-width: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); align-items: start; gap: 20px 16px; }
+.filtros-grupo-campos[data-linha] { grid-column: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.filtros-rodape-opcoes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-top: 12px; border-top: 1px solid var(--border); }
 .filtros-grupo-titulo { grid-column: 1 / -1; font-size: 14px; font-weight: 500; line-height: 1.4; }
 
 /* Faixa monetária compartilhada entre o modal e o filtro da coluna. */

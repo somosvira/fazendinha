@@ -140,8 +140,7 @@ function FormModoFinanceiro({ alvos, podeEditar, onSalvo, somenteGastos = false 
     <label className="text-sm font-medium">Modo de operação<SelectCampo aria-label="Modo de operação" pesquisavel={false} value={modo} onValueChange={valor => setModo(valor as ModoFinanceiro)} disabled={!podeEditar || salvando || somenteGastos} className={SELECT}>
       <option value="GASTOS">Gastos</option>
       {!somenteGastos && <option value="CONTAS">Contas e extratos</option>}
-    </SelectCampo>{somenteGastos && <span data-testid="modo-gastos-estoque-unico" className="mt-1 block text-xs font-normal text-ink-3">O estoque único usa o modo Gastos em todos os sítios.</span>}</label>
-    <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm text-ink-3">{modo === "GASTOS" ? "Registre pagamentos, recebimentos e parcelas. Você pode indicar o nome do banco em cada pagamento ou recebimento." : "Acompanhe saldos, extratos e movimentações das contas financeiras cadastradas."}</p>
+    </SelectCampo>{somenteGastos && <span data-testid="modo-gastos-estoque-unico" className="mt-1 block text-xs font-normal text-ink-3">Definido pelo estoque único</span>}</label>
     {modo === "GASTOS" && <div className="min-w-0 space-y-2">
       <label htmlFor="nome-banco-referencia" className="block text-sm font-medium">{alvos.length > 1 ? "Bancos usados pela fazenda (opcional)" : "Bancos usados pelo sítio (opcional)"}</label>
       <div className="flex items-center gap-2">
@@ -188,7 +187,7 @@ export function ConfiguracaoModoFinanceiro({ podeEditar, onSalvo, revisaoEstoque
   const daFazenda = ativo == null && sitios.length > 1 && estoqueUnico;
   const sitio = sitios.find(item => item.id === (ativo ?? (sitios.length === 1 ? sitios[0].id : Number(selecionado))));
   return <Panel className="space-y-4 p-4 sm:p-5">
-    <div><h2 className="text-lg font-semibold">{daFazenda ? "Modo de operação da fazenda" : "Modo de operação do sítio"}</h2><p className="text-sm text-ink-3">{daFazenda ? `Vale para ${sitios.map(s => s.nome).join(", ")}.` : sitio ? `Esta configuração vale para os lançamentos de ${sitio.nome}.` : "Selecione o sítio que você quer configurar."}</p></div>
+    <div><h2 className="text-lg font-semibold">{daFazenda ? "Modo de operação da fazenda" : "Modo de operação do sítio"}</h2><p className="text-sm text-ink-3">{daFazenda ? `Vale para ${sitios.map(s => s.nome).join(", ")}.` : sitio ? sitio.nome : "Selecione o sítio que você quer configurar."}</p></div>
     {!daFazenda && ativo == null && sitios.length > 1 && <label className="block text-sm font-medium">Sítio<SelectCampo aria-label="Sítio" className={SELECT} value={selecionado} onValueChange={setSelecionado}><option value="">Selecione</option>{sitios.map(item => <option key={item.id} value={String(item.id)}>{item.nome}</option>)}</SelectCampo></label>}
     {loading && !sitios.length ? <p role="status">Carregando sítios…</p> : !sitios.length ? <p role="alert">Não foi possível carregar os sítios ativos.</p> : null}
     {daFazenda

@@ -195,10 +195,6 @@ export function NovaEntregaComercialLeite({
         </label>
         {tipoEfetivo === "VENDA_EXISTENTE" || !podeFinanceiro ? (
           <>
-            <p>
-              Vincular uma venda com retirada comprovada não dá outra baixa no
-              estoque e não cria outro recebimento.
-            </p>
             {carregando && <p role="status">Consultando vendas vinculáveis…</p>}
             {erroCandidatos && (
               <p role="alert">
@@ -261,17 +257,12 @@ export function NovaEntregaComercialLeite({
                     ? null
                     : Number(selecionada.quantidadeLitros),
                 )}
-                . O aceite do comprador será informado separadamente.
+                
               </p>
             )}
           </>
         ) : (
           <>
-            <p>
-              O preço definitivo deve estar conhecido. Esta confirmação cria a
-              venda pelo motor financeiro e registra uma única saída física,
-              junto com a entrega.
-            </p>
             {!config ? (
               <p>
                 Cadastros financeiros indisponíveis. Atualize a seção antes de
@@ -377,12 +368,6 @@ export function NovaEntregaComercialLeite({
                     </SelectCampo>
                   </label>
                 </div>
-                {condicao === "A_VISTA" && (
-                  <p>
-                    Recebido agora registra dinheiro na conta escolhida. O
-                    aceite do comprador permanece um fato separado.
-                  </p>
-                )}
               </>
             )}
           </>

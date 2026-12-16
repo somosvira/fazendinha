@@ -1100,7 +1100,7 @@ describe("lançamentos no modal da matriz", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Vazia" }));
     const evidencia = screen.getByLabelText("Evidência ou referência");
     fireEvent.change(evidencia, { target: { value: "Conferido no caderno de campo" } });
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     const dialogo = await screen.findByRole("dialog", { name: "Descartar alterações?" });
     expect(document.activeElement).toBe(within(dialogo).getByRole("button", { name: "Continuar editando" }));
     fireEvent.click(within(dialogo).getByRole("button", { name: "Continuar editando" }));

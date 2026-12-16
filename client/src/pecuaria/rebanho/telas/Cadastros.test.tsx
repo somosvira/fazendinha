@@ -535,7 +535,7 @@ describe("Cadastros do rebanho — material genético", () => {
     const tela = render(<Cadastros cadastro="material-genetico" embutido />);
     await screen.findByRole("heading", { name: "Editar Sêmen Zeus (sexado fêmea)" });
     expect(listarMaterialGenetico).toHaveBeenCalledWith({ incluirInativos: true });
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     expect(new URLSearchParams(window.location.search).has("material")).toBe(false);
     tela.unmount();
     render(<Cadastros cadastro="material-genetico" embutido />);

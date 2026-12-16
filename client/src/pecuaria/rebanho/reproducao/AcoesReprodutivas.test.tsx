@@ -141,7 +141,7 @@ it("distingue a tentativa ausente do vínculo fora do histórico e restaura o fo
   const vincular = screen.getByRole("button", { name: "Vincular tentativa" });
   fireEvent.click(vincular);
   await screen.findByRole("dialog", { name: "Corrigir vínculo da tentativa" });
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await waitFor(() => expect(document.activeElement).toBe(vincular));
   const gestacoes = [{ id: "g", animalId: "a", status: "VALIDO", temTentativaVinculada: true }];
   rerender(<AcoesReprodutivas modo="gestacao" painel={{ ...painel, gestacoes }} {...props}/>);
@@ -165,7 +165,7 @@ it("abre a perda pelo rodapé somente enquanto houver permissão e gestação em
   botao.focus();
   fireEvent.click(botao);
   await screen.findByRole("dialog", { name: "Registrar perda gestacional" });
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await waitFor(() => expect(document.activeElement).toBe(botao));
   rerender(ficha(false));
   expect(abrirPerda.current).toBeNull();
@@ -185,7 +185,7 @@ it("permite editar a previsão diretamente, conferindo a data vigente", async ()
   await screen.findByRole("dialog", { name: "Editar previsão de parto" });
   fireEvent.change(screen.getByRole("textbox", { name: "Previsão (vazio remove a previsão)" }), { target: { value: "28/04/2027" } });
   fireEvent.change(screen.getByRole("textbox", { name: "Motivo" }), { target: { value: "Confirmada por exame posterior" } });
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   expect(await screen.findByRole("dialog", { name: "Descartar alterações?" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Continuar editando" }));
   expect(screen.getByRole("textbox", { name: "Motivo" })).toHaveProperty("value", "Confirmada por exame posterior");

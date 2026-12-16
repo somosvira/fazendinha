@@ -1,49 +1,8 @@
-:root [data-slot="dialog-content"].financeiro-colorido.modal-historia-ciclo {
-  --historia-respiro: clamp(14px, 3vw, 22px);
-  width: min(662px, calc(100% - 24px));
-  padding: 0;
-  gap: 0;
-  overflow: hidden;
-  border-radius: 12px;
-  background: var(--card);
-  color: var(--foreground);
-}
-:root [data-slot="dialog-content"].financeiro-colorido.modal-historia-ciclo > .fin-dialogo-cabecalho {
-  display: flex;
-  align-items: center;
-  flex-direction: row;
-  gap: 12px;
-  padding: 16px 68px 16px var(--historia-respiro);
-  background: var(--card);
-  border-bottom: 1px solid var(--border);
-  text-align: left;
-}
-:root [data-slot="dialog-content"].financeiro-colorido.modal-historia-ciclo [data-slot="dialog-title"] {
-  font-size: 21px;
-  font-weight: 700;
-  color: var(--foreground);
-  overflow-wrap: anywhere;
-}
-:root [data-slot="dialog-content"].financeiro-colorido.modal-historia-ciclo [data-slot="dialog-description"] {
-  color: var(--muted-foreground);
-  overflow-wrap: anywhere;
-}
-.modal-historia-ciclo > [data-slot="dialog-close"] {
-  width: 40px;
-  height: 40px;
-  top: 18px;
-  right: var(--historia-respiro);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  color: var(--foreground);
-}
-.modal-historia-ciclo > [data-slot="dialog-close"]:hover { background: var(--muted); }
-.modal-historia-ciclo > div:has(> .modal-historia-corpo) { overscroll-behavior: contain; }
+/* Conteúdo dos registros do histórico dentro do modal padrão (components/modal-terrano.css). */
 .modal-historia-corpo {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
-  padding: 18px var(--historia-respiro);
   font-size: 14px;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
@@ -136,8 +95,7 @@
 .historia-pares article button { min-height: 40px; margin-top: auto; }
 .modal-historia-assunto .repro-parto-detalhe { margin-top: 14px; }
 .modal-historia-assunto .repro-parto-grade { grid-template-columns: minmax(0,1fr); gap: 12px; }
-.modal-historia-corpo button, .modal-historia-rodape button { height: auto; white-space: normal; }
-.modal-historia-ciclo > .fin-dialogo-rodape { padding: 12px var(--historia-respiro); }
+.modal-historia-corpo button { height: auto; white-space: normal; }
 .modal-historia-rodape,
 .modal-historia-rodape > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .modal-historia-rodape > div { margin-inline-start: auto; justify-content: flex-end; }
@@ -164,29 +122,8 @@
 @media (max-width: 560px) {
   .historia-pares, .modal-historia-corpo dl:not(:empty) { grid-template-columns: minmax(0,1fr); }
   .modal-historia-ciclo :is(button, a[data-slot="button"]) { min-height: 44px; }
-  .modal-historia-corpo { gap: 12px; padding-block: 14px; }
+  .modal-historia-corpo { gap: 12px; }
 }
-@media (max-height: 520px) {
-  .modal-historia-ciclo > div:has(> .modal-historia-corpo) { flex-shrink: 0; overflow: visible; }
-  :root [data-slot="dialog-content"].financeiro-colorido.modal-historia-ciclo { overflow-y: auto; }
-}
-
-:root [data-slot="dialog-content"].financeiro-colorido.modal-historia-ciclo.historia-parto {
-  width: min(770px, calc(100% - 24px));
-}
-.modal-historia-ciclo .historia-icone {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 42px;
-  height: 42px;
-  border-radius: 10px;
-  color: var(--primary);
-  background: color-mix(in srgb, currentColor 10%, var(--card));
-}
-.modal-historia-ciclo .historia-icone[data-assunto="Tentativa"] { color: #236699; }
-.modal-historia-ciclo .historia-icone:is([data-assunto="Avaliação"], [data-assunto="Gestação"]) { color: #7051a8; }
-.modal-historia-ciclo .historia-icone:is([data-assunto="Parto"], [data-assunto="Cria"], [data-assunto="Declaração"]) { color: #a25e17; }
 .historia-registro, .historia-relacionados {
   display: grid;
   gap: 10px;
@@ -231,8 +168,6 @@
 }
 @media (max-width: 560px) {
   .historia-relacionados .modal-historia-vinculo > span { display: flex; align-items: flex-start; flex-direction: column; }
-  :root [data-slot="dialog-content"].financeiro-colorido.modal-historia-ciclo [data-slot="dialog-title"] { font-size: 18px; }
-  .modal-historia-ciclo .historia-icone { width: 36px; height: 36px; }
   .modal-historia-ciclo .historia-registro dl:not(:empty) { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .modal-historia-ciclo .historia-registro dd { font-size: 14px; }
 }

@@ -69,7 +69,7 @@ describe("tipos de uso e validação dos perfis", () => {
     mocks.editarProduto.mockResolvedValue(produto);
     render(<FormProduto produto={produto} categorias={[...categorias, { ...categorias[0], id: uid(12), nome: "Nutrição" }]} centros={[]} parceiros={[]} onSalvo={vi.fn()} onFechar={vi.fn()} />);
     expect(screen.queryByLabelText(/Referência técnica/)).toBeNull();
-    expect(screen.getByText("Ativo: entradas e saídas registram lote e validade.")).toBeTruthy();
+    expect(screen.getByText("Ativo")).toBeTruthy();
     expect((screen.getByRole("switch", { name: "Controlar lotes por validade" }) as HTMLInputElement).disabled).toBe(true);
     await alterarControle(screen.getByLabelText("Categoria"), { target: { value: uid(12) } });
     fireEvent.click(screen.getByRole("button", { name: "Salvar produto" }));
@@ -239,7 +239,7 @@ describe("proteção dos vínculos ao fechar", () => {
     const fechar = vi.fn();
     render(<FormProduto produto={null} parceiros={[]} categorias={categorias} centros={[]} onSalvo={vi.fn()} onFechar={fechar} />);
     fireEvent.click(screen.getByRole("switch", { name: "Controlar lotes por validade" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     expect(await screen.findByRole("heading", { name: "Descartar alterações?" })).toBeTruthy();
     expect(fechar).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Continuar editando" }));
@@ -250,7 +250,7 @@ describe("proteção dos vínculos ao fechar", () => {
     const fechar = vi.fn();
     render(<FormProduto produto={null} parceiros={[]} categorias={categorias} centros={[]} onSalvo={vi.fn()} onFechar={fechar} />);
     await selecionarUso("Genético");
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     expect(await screen.findByRole("heading", { name: "Descartar alterações?" })).toBeTruthy();
     expect(fechar).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Continuar editando" }));

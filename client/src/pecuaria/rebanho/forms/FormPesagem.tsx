@@ -51,7 +51,7 @@ export function FormPesagem({ animalId, pesagem = null, onSalvo, onFechar }: {
 
   const formId = "form-pesagem-animal";
   return <PainelCadastro icon={Scale} compacto aberto titulo={pesagem ? "Editar pesagem" : "Registrar pesagem"} onFechar={() => { if (!salvando) onFechar(); }}
-    rodape={<><Button secondary onClick={onFechar} disabled={salvando}>Cancelar</Button><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : pesagem ? "Salvar pesagem" : "Registrar pesagem"}</Button></>}>
+    rodape={<><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : pesagem ? "Salvar pesagem" : "Registrar pesagem"}</Button></>}>
     <form data-pec-formulario  id={formId} onSubmit={submeter} noValidate className="grid gap-4">
       <ErrorBox erro={erroGeral} />
       <div className="grid gap-4 sm:grid-cols-2">

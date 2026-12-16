@@ -15,7 +15,7 @@ vi.mock("@/financeiro/SelectCampo", () => ({ SelectCampo: ({ onValueChange, ...p
 const medicao: ParcelaOrdenha = { id: "m1", sessaoId: "s1", tanque: null, recipiente: "Balde segregado", litros: 25, reguaMm: 10, origemLitros: "MANUAL", natureza: "NAO_COMERCIAL", animaisOrigem: [], responsavel: "Maria", observacao: null, versao: 1, entradaId: null, declaracaoDireta: { justificativa: "Origem declarada diretamente em campo" }, primeiraOrdenhaColostro: null, criterioColostroSnapshot: null };
 function contexto(medicoes: ParcelaOrdenha[]): ContextoParcelas { return { configuracao: { id: "c1", propriedadeId: 1, vigenteDesde: "2026-10-01", inicial: false, fonteProducao: "GERAL", ordenhas: [{ posicaoId: "manha", nome: "Manhã", ordem: 1 }] }, sessoes: [{ id: "s1", posicaoId: "manha", nome: "Manhã", ordem: 1 }], medicoes, tanques: [], animais: [], origensAutomaticas: [], contexto: { carencias: [], partos: [], origensColostro: [], criterioColostro: null } }; }
 function armazenar(parcelas = [parcelaSalva(medicao)], alterado = false, id = "s1") { sessionStorage.setItem(chaveRascunhoOrdenha(1, id), JSON.stringify({ data: "2026-10-24", posicao: "manha", parcelas, alterado, ...(id === "s1" ? { registroId: "s1" } : {}), contextoData: "2026-10-24" })); }
-function abrir(id = "s1") { return render(<RegistroOrdenha sitio={1} podeLancar registroId={id === "s1" ? "s1" : ""} rascunhoId={id} />); }
+function abrir(id = "s1") { return render(<RegistroOrdenha sitio={1} podeLancar registroId={id === "s1" ? "s1" : ""} rascunhoId={id} aoFechar={vi.fn()} />); }
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); history.replaceState(null, "", "/?dataOperacional=2026-10-24&ordenha=manha"); vi.mocked(contextoParcelas).mockResolvedValue(contexto([medicao])); vi.mocked(listarProdutos).mockResolvedValue([{ id: "p1", nome: "Leite interno", unidade: "L", ativo: true, rastrearPartidas: false }]); HTMLElement.prototype.scrollIntoView = vi.fn(); });
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 it("reabre cache limpo após anulação com versão atual e parcelas de outro operador", async () => {
@@ -135,7 +135,7 @@ it("recupera conflito por ação explícita: cancelar conserva 33 L e confirmar 
   await screen.findByText("Alterações no servidor");
   fireEvent.click(screen.getByRole("button", { name: "Usar versão do servidor" }));
   await screen.findByRole("dialog", { name: "Usar versão do servidor?" });
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   expect((screen.getByLabelText("Litros informados manualmente") as HTMLInputElement).value).toBe("33");
   expect((screen.getByLabelText("Nome do responsável") as HTMLInputElement).value).toBe("Ana local");
   expect(contextoParcelas).toHaveBeenCalledTimes(1);

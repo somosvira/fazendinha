@@ -48,12 +48,6 @@ export function CamposConferenciaEntrega({
           </label>
         )}
       </div>
-      {valor.situacao === "PENDENTE" && (
-        <p>
-          O volume aceito permanece desconhecido. O volume expedido não será
-          copiado como aceite.
-        </p>
-      )}
       <label>
         Motivo ou evidência da conferência
         <textarea
@@ -76,10 +70,6 @@ export function CamposConferenciaEntrega({
           />
         </label>
       )}
-      <small>
-        Conferir aceite ou documentar divergência não devolve litros ao estoque,
-        não registra descarte nem movimenta dinheiro automaticamente.
-      </small>
     </>
   );
 }

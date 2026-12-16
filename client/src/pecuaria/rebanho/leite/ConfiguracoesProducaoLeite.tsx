@@ -1,12 +1,12 @@
 import { ConsultaOperacional } from "@/components/ConsultaOperacional";
 import { ListaConsultaLeite } from "./ListaConsultaLeite";
 import { CalendarDays, Milk, Plus, Settings2 } from "lucide-react";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import { navegarPara } from "../../../router";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CabecalhoTabela, PageHeader, TabelaFinanceira, Empty } from "@/financeiro/financeiro-ui";
 import { DatePicker } from "@/components/DatePicker";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
 import { obterConfiguracao } from "./api";
 import { contextoParcelas } from "./parcelas-api";
@@ -40,7 +40,7 @@ export function ConfiguracoesProducaoLeite({ podeLancar, tituloPagina = false }:
     if (sitio == null) return;
     let ativo = true;
     setDados(null); setErro("");
-    void Promise.all([contextoParcelas(sitio, data), obterConfiguracao(data, sitio)]).then(([c, h]) => { if (ativo) { setDados(c); setHistorico(h.historico); } }).catch(e => { if (ativo) setErro(e instanceof Error ? e.message : "Não foi possível consultar as configurações."); });
+    void Promise.all([contextoParcelas(sitio, data), obterConfiguracao(data, sitio)]).then(([c, h]) => { if (ativo) { setDados(c); setHistorico(h.historico.filter(v => v.vigenteDesde !== c.configuracao.vigenteDesde)); } }).catch(e => { if (ativo) setErro(e instanceof Error ? e.message : "Não foi possível consultar as configurações."); });
     return () => { ativo = false; };
   }, [sitio, data, revisao]);
   if (sitio == null) return <p className="p-5">Selecione um sítio para consultar as configurações.</p>;
@@ -69,7 +69,7 @@ export function ConfiguracoesProducaoLeite({ podeLancar, tituloPagina = false }:
       ]} />}
       {config && <ConfiguracoesOrdenha configuracao={dados.configuracao} data={data} aoFechar={() => setConfig(false)} aoSalvar={() => { setConfig(false); setRevisao(r => r + 1); }} />}
       {tanque !== undefined && <ConfiguracaoTanques sitio={sitio} data={data} tanque={tanque ?? undefined} aoFechar={() => setTanque(undefined)} aoSalvar={() => { setTanque(undefined); setRevisao(r => r + 1); }} />}
-      <Dialog open={!!detalhe} onOpenChange={v => { if (!v) setDetalhe(null); }}><DialogContent className="leite-consulta-dialog leite-tanque-detalhe" data-fin-scroll="conteudo" aria-describedby={undefined}><DialogHeader><DialogTitle>{detalhe?.nome} · v{detalhe?.versao}</DialogTitle></DialogHeader>{detalhe && <div className="grid gap-4 max-h-[60vh] overflow-auto"><p>{formatarLitros(detalhe.capacidadeLitros)} · Vigência {formatarDataBR(detalhe.vigenteDesde)}</p><p>{[detalhe.fabricante, detalhe.modelo, detalhe.numeroSerie].filter(Boolean).join(" · ") || "Especificações adicionais não informadas"}</p><p>Referência: {detalhe.referenciaTabela || "Não informada"}</p>{detalhe.tabelaConversao.length ? <TabelaFinanceira icone={ICONES_TABELA.calibracao} rotulo="Tabela de calibração" itens={detalhe.tabelaConversao} chaveDe={p => String(p.mm)} colunas={[{ chave: "mm", titulo: "Régua (mm)", principal: true, celula: p => p.mm }, { chave: "litros", titulo: "Volume exato (L)", celula: p => p.litros }]} /> : <Empty>Nenhum ponto de calibração cadastrado.</Empty>}</div>}<DialogFooter><Button variant="outline" onClick={() => setDetalhe(null)}>Fechar</Button>{podeLancar && detalhe && <Button onClick={() => { setTanque(detalhe); setDetalhe(null); }}>Nova versão do tanque</Button>}</DialogFooter></DialogContent></Dialog>
+      <ModalTerrano aberto={!!detalhe} titulo={<>{detalhe?.nome} · v{detalhe?.versao}</>} icone={Milk} className="leite-consulta-dialog" onFechar={() => setDetalhe(null)} rodape={<>{podeLancar && detalhe && <Button onClick={() => { setTanque(detalhe); setDetalhe(null); }}>Nova versão do tanque</Button>}</>}>{detalhe && <div className="grid gap-4"><p>{formatarLitros(detalhe.capacidadeLitros)} · Vigência {formatarDataBR(detalhe.vigenteDesde)}</p><p>{[detalhe.fabricante, detalhe.modelo, detalhe.numeroSerie].filter(Boolean).join(" · ") || "Especificações adicionais não informadas"}</p><p>Referência: {detalhe.referenciaTabela || "Não informada"}</p>{detalhe.tabelaConversao.length ? <TabelaFinanceira icone={ICONES_TABELA.calibracao} rotulo="Tabela de calibração" itens={detalhe.tabelaConversao} chaveDe={p => String(p.mm)} colunas={[{ chave: "mm", titulo: "Régua (mm)", principal: true, celula: p => p.mm }, { chave: "litros", titulo: "Volume exato (L)", celula: p => p.litros }]} /> : <Empty>Nenhum ponto de calibração cadastrado.</Empty>}</div>}</ModalTerrano>
     </>}
   </div>;
 }

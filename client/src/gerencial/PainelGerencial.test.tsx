@@ -55,8 +55,11 @@ describe("painel gerencial", () => {
     expect(onPeriodo).toHaveBeenCalledWith({ inicio: "2026-10-05", fim: "2026-10-17" });
   });
 
-  it("mostra os três gráficos com valores acessíveis e preserva os resumos", async () => {
-    mocks.consulta.mockResolvedValue(resumoGerencial());
+  it("mostra os gráficos com valores acessíveis e preserva os resumos", async () => {
+    const resumo = resumoGerencial();
+    if (resumo.caixa.estado !== "DISPONIVEL") throw new Error("Fixture inválida");
+    resumo.caixa.dados.mensal = [{ mes: "2026-09", entradas: "7.00", saidas: "3.00", resultado: "4.00", incompleto: false }, ...resumo.caixa.dados.mensal];
+    mocks.consulta.mockResolvedValue(resumo);
     render(<PainelGerencial propriedadeId={1} onPeriodo={() => {}} />);
     await screen.findByRole("heading", { name: "Quando vence o saldo a pagar" });
     expect(screen.getByRole("heading", { name: "Caixa no período" })).toBeTruthy();
@@ -69,19 +72,18 @@ describe("painel gerencial", () => {
     expect(screen.getByRole("complementary", { name: "Prioridades atuais" })).toBeTruthy();
     const compromissos = screen.getByRole("region", { name: "Ainda a pagar" });
     expect(within(compromissos).getByText("R$ 45,00")).toBeTruthy();
-    expect(within(compromissos).getAllByText("R$ 10,00")).toHaveLength(2);
+    expect(within(compromissos).getAllByText("R$ 10,00")).toHaveLength(1);
     expect(within(compromissos).getByText("R$ 35,00")).toBeTruthy();
     const caixa = screen.getByRole("table", { name: "Caixa por mês · * mês parcial" });
-    expect(within(caixa).getByRole("row", { name: /2026/ })).toBeTruthy();
+    expect(within(caixa).getAllByRole("row", { name: /2026/ })).toHaveLength(2);
     expect(within(caixa).getAllByText("R$ 10,00")).toHaveLength(2);
     const centros = within(screen.getByRole("region", { name: "Pagamentos por centro de custo" })).getByLabelText("Pagamentos por centro de custo");
     expect(within(centros).getByText("Centro aberto A")).toBeTruthy();
     expect(within(centros).getByText("R$ 4,00")).toBeTruthy();
     const vencimentos = within(screen.getByRole("region", { name: "Ainda a pagar" })).getByLabelText("Saldo a pagar por vencimento");
-    expect(within(vencimentos).getByText("Vencido")).toBeTruthy();
+    expect(within(vencimentos).queryByText("Vencido")).toBeNull();
     expect(within(vencimentos).getByText("Até 7 dias")).toBeTruthy();
     expect(within(vencimentos).getByText("De 8 a 30 dias")).toBeTruthy();
-    expect(within(vencimentos).getAllByText("R$ 10,00").length).toBeGreaterThanOrEqual(1);
     expect(within(vencimentos).getByText("R$ 15,00")).toBeTruthy();
     expect(within(vencimentos).getByText("R$ 20,00")).toBeTruthy();
     expect(document.querySelector("details")).toBeNull();
@@ -102,7 +104,7 @@ describe("painel gerencial", () => {
     expect(within(estoque).getByText(/parcial|pendente/i)).toBeTruthy();
   });
 
-  it("mostra estados vazios dos três gráficos sem fabricar valores", async () => {
+  it("mostra estados vazios dos gráficos sem fabricar valores", async () => {
     const resumo = resumoGerencial();
     if (resumo.caixa.estado !== "DISPONIVEL" || resumo.compromissos.estado !== "DISPONIVEL") throw new Error("Fixture inválida");
     resumo.caixa.dados.mensal = [];
@@ -111,7 +113,7 @@ describe("painel gerencial", () => {
     mocks.consulta.mockResolvedValue(resumo);
     render(<PainelGerencial propriedadeId={1} onPeriodo={() => {}} />);
     await screen.findByRole("heading", { name: "Quando vence o saldo a pagar" });
-    expect(screen.getAllByText(/Sem (recebimentos|movimentos|saldo)/i).length).toBeGreaterThanOrEqual(3);
+    expect(screen.getAllByText(/Sem (recebimentos|movimentos|saldo)/i).length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByText("R$ NaN")).toBeNull();
     expect(document.body.textContent).not.toMatch(/NaN|Infinity/);
   });
@@ -148,7 +150,7 @@ it("preserva transações e tabela mensal com caixa líquido zerado, sem gráfic
   if (resumo.caixa.estado !== "DISPONIVEL") throw new Error("Fixture inválida");
   resumo.caixa.dados.entradas = "0.00";
   resumo.caixa.dados.saidas = "0.00";
-  resumo.caixa.dados.mensal = [{ mes: "2026-10", entradas: "0.00", saidas: "0.00", resultado: "0.00", incompleto: true }];
+  resumo.caixa.dados.mensal = [{ mes: "2026-09", entradas: "0.00", saidas: "0.00", resultado: "0.00", incompleto: true }, { mes: "2026-10", entradas: "0.00", saidas: "0.00", resultado: "0.00", incompleto: true }];
   mocks.consulta.mockResolvedValue(resumo);
   render(<PainelGerencial propriedadeId={1} onPeriodo={() => {}} />);
   const caixa = await screen.findByRole("region", { name: "Caixa no período" });

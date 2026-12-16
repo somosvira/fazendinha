@@ -179,8 +179,7 @@ export function ConfiguracaoAlertasReprodutivos({
         <EsqueletoFormulario label="Carregando regras de alerta" />
       ) : !politicas.length ? (
         <Empty>
-          Nenhuma regra operacional configurada. Prazos clínicos não são
-          presumidos.
+          Nenhuma regra configurada
         </Empty>
       ) : (
         politicas.map((p) => (
@@ -215,11 +214,8 @@ export function ConfiguracaoAlertasReprodutivos({
             setAberto(false);
             setErro(null);
           }}
-          rodape={(fechar) => (
+          rodape={(
             <>
-              <Button variant="outline" disabled={ocupado} onClick={fechar}>
-                Cancelar
-              </Button>
               <Button
                 type="submit"
                 form="politica-alertas-reproducao"
@@ -249,8 +245,7 @@ export function ConfiguracaoAlertasReprodutivos({
                 />
               </label>
               <p>
-                As regras se aplicam às novas adoções. Desmarcar uma regra não
-                encerra necessidades já existentes.
+                Vale só para os próximos alertas.
               </p>
               {(
                 Object.entries(contratos) as Array<

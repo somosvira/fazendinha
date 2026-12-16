@@ -1,10 +1,12 @@
+import { Settings2 } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { PainelCadastro } from "../../../financeiro/PainelCadastro";
+import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { registrarGuardaNavegacao } from "../../../navegacaoGuardada";
 
 /** A nova versão permanece protegida também ao trocar o sítio ou a rota. */
-export function ModalPolitica(props: ComponentProps<typeof PainelCadastro> & { emPagina?: boolean }) {
+export function ModalPolitica(props: ComponentProps<typeof PainelCadastro> & { emPagina?: boolean; mostrarCancelar?: boolean }) {
   const [alterado, setAlterado] = useState(false);
   const [confirmarSaida, setConfirmarSaida] = useState(false);
   const estado = useRef({ alterado: false, bloqueado: false });
@@ -44,9 +46,9 @@ export function ModalPolitica(props: ComponentProps<typeof PainelCadastro> & { e
   };
   return <>
     {props.emPagina ? <section className="space-y-4 rounded-lg border border-border bg-card p-4" aria-label={typeof props.titulo === "string" ? props.titulo : undefined}>
-      <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{props.titulo}</h3><div className="flex flex-wrap justify-end gap-2">{typeof props.rodape === "function" ? props.rodape(fechar) : props.rodape}</div></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{props.titulo}</h3><div className="flex flex-wrap justify-end gap-2">{/* Em página não há o X do modal. */}{props.mostrarCancelar !== false && <Button type="button" variant="outline" disabled={props.bloqueado} onClick={fechar}>Cancelar</Button>}{typeof props.rodape === "function" ? props.rodape(fechar) : props.rodape}</div></div>
       <div onChangeCapture={() => setAlterado(true)}>{props.children}</div>
-    </section> : <PainelCadastro {...props} alteracoesExternas={estado.current.alterado}>
+    </section> : <PainelCadastro icon={Settings2} {...props} alteracoesExternas={estado.current.alterado}>
       <div onChangeCapture={() => setAlterado(true)}>{props.children}</div>
     </PainelCadastro>}
     <ConfirmDialog open={confirmarSaida} title="Descartar alterações?" message="Os dados preenchidos não serão salvos." confirmLabel="Descartar alterações" cancelLabel="Continuar editando" tone="danger" processando={props.bloqueado} onConfirm={() => responder(true)} onCancel={() => responder(false)}/>

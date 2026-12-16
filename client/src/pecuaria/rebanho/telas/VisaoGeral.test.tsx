@@ -99,7 +99,7 @@ describe("VisaoGeral do rebanho", () => {
     render(<VisaoGeral />);
     await screen.findAllByText("Nenhum animal ativo.");
     expect(screen.queryByRole("img", { name: /Composição por categoria/ })).toBeNull();
-    expect(screen.getByText("Sem fêmeas ativas para calcular a proporção de receptoras.")).toBeTruthy();
+    expect(screen.queryByText("Receptoras")).toBeNull();
     expect(screen.queryByText("0%")).toBeNull();
   });
   it("busca o painel com o período padrão de 30 dias", async () => {
@@ -116,7 +116,7 @@ describe("VisaoGeral do rebanho", () => {
     expect(document.querySelector(".pec-indicadores")).toBeNull();
     expect(screen.getByRole("tab", { name: "Lotes" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Consultar lotes" })).toBeNull();
-    expect(screen.getByText("baixas nos últimos 30 dias").closest("li")?.textContent).toBe("6baixas nos últimos 30 dias");
+    expect(screen.getByText("baixas").closest("li")?.textContent).toBe("6baixas");
   });
 
   it("reúne baixas por tipo e motivos em detalhes, sem duplicar mortes", async () => {
@@ -163,7 +163,7 @@ describe("VisaoGeral do rebanho", () => {
     vi.mocked(obterPainelRebanho).mockResolvedValueOnce(painelMock).mockResolvedValueOnce({ ...painelMock, periodoDias: 365, baixasPorTipo: [{ tipo: "VENDA", qtd: 20 }] });
     await montar();
     fireEvent.click(screen.getByRole("button", { name: "12 meses" }));
-    expect((await screen.findByText("baixas nos últimos 365 dias")).closest("li")?.textContent).toBe("20baixas nos últimos 365 dias");
+    await waitFor(() => expect(screen.getByText("baixas").closest("li")?.textContent).toBe("20baixas"));
     fireEvent.click(screen.getByRole("button", { name: "Ver animais baixados" }));
     const { pathname, params } = paramsDe(vi.mocked(navegarPara).mock.calls[0][0]);
     expect(pathname).toBe("/pecuaria/rebanho/animais");
@@ -263,7 +263,7 @@ describe("VisaoGeral do rebanho", () => {
     expect(screen.getByRole("button", { name: "Venda: 4 baixas" })).toHaveProperty("disabled", true);
     expect(screen.getByRole("button", { name: "Ver animais baixados" })).toHaveProperty("disabled", true);
     liberar({ ...painelMock, periodoDias: 365 });
-    expect((await screen.findByText("baixas nos últimos 365 dias")).closest("li")?.textContent).toBe("6baixas nos últimos 365 dias");
+    expect((await screen.findByText("baixas")).closest("li")?.textContent).toBe("6baixas");
     expect(screen.getByRole("button", { name: "Ver animais baixados" })).toHaveProperty("disabled", false);
   });
 });

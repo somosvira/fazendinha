@@ -1,7 +1,6 @@
 import { type ComponentProps, type ReactNode, type RefObject } from "react";
-import { Search, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Search } from "lucide-react";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import "./busca-animais.css";
 
 export function DialogoBuscaAnimais({ aberto, titulo, contexto, campo, onFechar, children }: {
@@ -12,20 +11,13 @@ export function DialogoBuscaAnimais({ aberto, titulo, contexto, campo, onFechar,
   onFechar: () => void;
   children: ReactNode;
 }) {
-  return <Dialog open={aberto} onOpenChange={valor => { if (!valor) onFechar(); }}>
-    <DialogContent className="busca-animais" showCloseButton={false} onOpenAutoFocus={evento => {
+  return <ModalTerrano aberto={aberto} titulo={titulo} contexto={contexto} icone={Search} largura="maxima" corpoLivre
+    className="busca-animais" rotuloFechar="Fechar busca" onFechar={onFechar} onOpenAutoFocus={evento => {
       if (campo.current) {
         evento.preventDefault();
         campo.current.focus();
       }
-    }}>
-      <header className="busca-animais-cabecalho">
-        <div><DialogTitle>{titulo}</DialogTitle><DialogDescription>{contexto}</DialogDescription></div>
-        <Button type="button" variant="ghost" size="icon" onClick={onFechar} aria-label="Fechar busca"><X aria-hidden /></Button>
-      </header>
-      {children}
-    </DialogContent>
-  </Dialog>;
+    }}>{children}</ModalTerrano>;
 }
 
 export function CampoBuscaAnimais({ campo, ...props }: ComponentProps<"input"> & { campo: RefObject<HTMLInputElement> }) {

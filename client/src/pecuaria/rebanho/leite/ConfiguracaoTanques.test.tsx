@@ -14,19 +14,19 @@ function abrir() {
 }
 it("fecha o tanque intacto pelo Cancelar sem confirmação", () => {
   const { aoFechar } = abrir();
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   expect(aoFechar).toHaveBeenCalledOnce();
   expect(screen.queryByText("Descartar alterações?")).toBeNull();
 });
 it("Cancelar preserva tabela ao continuar editando e só fecha após descartar", async () => {
   const { aoFechar } = abrir();
   fireEvent.change(screen.getByLabelText("Tabela de conversão — milímetros;litros"), { target: { value: "0;22,5\n100;336,7" } });
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await screen.findByText("Descartar alterações?");
   expect(aoFechar).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Continuar editando" }));
   expect((screen.getByLabelText("Tabela de conversão — milímetros;litros") as HTMLTextAreaElement).value).toBe("0;22,5\n100;336,7");
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   fireEvent.click(await screen.findByRole("button", { name: "Descartar alterações" }));
   expect(aoFechar).toHaveBeenCalledOnce();
 });
@@ -41,7 +41,7 @@ it("mantém dados após erro, bloqueia fechamento ao enviar e conclui salvamento
   await screen.findByText("Falha no servidor");
   expect((screen.getByLabelText("Nome do tanque") as HTMLInputElement).value).toBe("Tanque A");
   fireEvent.click(screen.getByRole("button", { name: "Salvar tanque" }));
-  expect((screen.getByRole("button", { name: "Cancelar" }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole("button", { name: "Fechar" }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   fireEvent.keyDown(screen.getByRole("dialog", { name: "Cadastrar tanque" }), { key: "Escape" });
   expect(aoFechar).not.toHaveBeenCalled();

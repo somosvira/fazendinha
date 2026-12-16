@@ -71,7 +71,7 @@ it("separa custo comprovado dos detalhes e conserva cobertura parcial", () => {
   render(<DetalheSanitario tipo="aplicacao" abrir={vi.fn()} valor={{ status: "VALIDO", responsavel: "Ana", data: "2026-10-30", resumoCusto: { cobertura: "PARCIAL", situacao: "PARCIAL", totalConhecido: "12.30", componentes: [{ chave: "produto", natureza: "MATERIAL", valor: "12.30", estado: "CONHECIDO" }, { chave: "servico", natureza: "SERVICO", valor: null, estado: "DESCONHECIDO" }], limitacoes: ["Custos indiretos fora deste total"] } }} />);
   expect(screen.getByRole("heading", { name: "Detalhes" })).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Custo da aplicação" })).toBeTruthy();
-  expect(screen.getByText("Parcelas conhecidas · parcial")).toBeTruthy();
+  expect(screen.getByText("Parcial")).toBeTruthy();
   expect(screen.getByText("Serviço / procedimento atribuído")).toBeTruthy();
   expect(screen.queryByText("Custos indiretos fora deste total")).toBeNull();
   expect(screen.queryByRole("link", { name: /Serviço/ })).toBeNull();

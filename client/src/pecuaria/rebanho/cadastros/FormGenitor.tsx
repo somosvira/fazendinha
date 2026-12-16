@@ -82,7 +82,7 @@ export function FormGenitor({ genitor, racas, onSalvo, onFechar }: {
 
   const formId = "form-genitor";
   return <PainelCadastro aberto icon={Users} titulo={genitor ? `Editar ${genitor.nome}` : "Novo genitor externo"} onFechar={() => { if (!salvando) onFechar(); }}
-    rodape={<><Button secondary onClick={onFechar} disabled={salvando}>Cancelar</Button><Button type="submit" form={formId} disabled={salvando || carregandoFornecedores || !!erroFornecedores}>{salvando ? "Salvando…" : genitor ? "Salvar genitor" : "Criar genitor"}</Button></>}>
+    rodape={<><Button type="submit" form={formId} disabled={salvando || carregandoFornecedores || !!erroFornecedores}>{salvando ? "Salvando…" : genitor ? "Salvar genitor" : "Criar genitor"}</Button></>}>
     <form data-pec-formulario id={formId} onSubmit={submeter} className="grid gap-4" noValidate>
       <ErrorBox erro={erroGeral} />
       {erroFornecedores && <ErrorBox erro={`Não foi possível carregar fornecedores: ${erroFornecedores}`} />}

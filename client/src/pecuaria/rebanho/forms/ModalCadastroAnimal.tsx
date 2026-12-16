@@ -1,3 +1,4 @@
+import { IdCard } from "lucide-react";
 import "./modal-cadastro-animal.css";
 import type { ReactNode } from "react";
 import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
@@ -6,7 +7,7 @@ import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 export function ModalCadastroAnimal({ titulo, contexto, onFechar, salvando = false, rodape, children }: {
   titulo: string; contexto?: string; onFechar: () => void; salvando?: boolean; rodape: ReactNode; children: ReactNode;
 }) {
-  return <DialogFinanceiro titulo={titulo} eyebrow={contexto} onClose={() => { if (!salvando) onFechar(); }} className="modal-cadastro-animal fin-cadastro-dialog max-w-4xl bg-white" rodape={rodape}>
+  return <DialogFinanceiro icon={IdCard} titulo={titulo} eyebrow={contexto} onClose={() => { if (!salvando) onFechar(); }} className="modal-cadastro-animal" largura="ampla" rodape={rodape}>
     {children}
   </DialogFinanceiro>;
 }

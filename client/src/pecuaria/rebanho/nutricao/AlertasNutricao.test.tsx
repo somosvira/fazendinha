@@ -31,7 +31,7 @@ describe("Alertas da nutrição", () => {
     mocks.listar.mockResolvedValue({ itens: [fechamento([["Leite", "32", "60"]])], total: 1, pagina: 1, limite: 25 });
     render(<AlertasNutricao podeLancar />);
     expect(await screen.findByRole("heading", { name: "Consumo a fechar" })).toBeTruthy();
-    expect(screen.getAllByText("9 dias").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("26/10/2026 a 03/11/2026").length).toBeGreaterThan(0);
     expect(screen.getByRole("heading", { name: "Lotes sem dieta vigente" })).toBeTruthy();
     expect(screen.getAllByRole("link", { name: "Atribuir dieta" }).length).toBeGreaterThan(0);
     expect(screen.getByRole("heading", { name: "Fechamentos para revisar" })).toBeTruthy();

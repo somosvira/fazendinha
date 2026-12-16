@@ -1,6 +1,7 @@
+import { History } from "lucide-react";
 import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { useEffect, useState, type ReactNode } from "react";
-import { RebModal } from "@/components/rb/RebModal";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import { Button } from "@/components/ui/button";
 import { buscarAuditoriaAnimal } from "../api";
 import { getPropriedadeAtiva } from "@/propriedadeScope";
@@ -79,7 +80,7 @@ export function AuditoriaFatoAnimal({ animalId, entidade, entidadeId, resumo, on
     return () => { vigente = false; };
   }, [animalId, entidade, entidadeId, propriedadeId, pagina, porPagina, tentativa]);
   const total = resultado?.total ?? 0, paginas = Math.max(1, Math.ceil(total / porPagina));
-  return <RebModal title="Auditoria do registro" onClose={onClose} className="w-[min(640px,calc(100vw-32px))]">
+  return <ModalTerrano titulo="Auditoria do registro" icone={History} onFechar={onClose}>
     {erro ? <div className="space-y-3"><p role="alert">{erro}</p><Button variant="outline" onClick={() => setTentativa(v => v + 1)}>Tentar novamente</Button></div> : !resultado ? <p role="status">Consultando auditoria…</p> : <div className="auditoria-registro">
       {(resultado.fato || resumo) && <LastroFato fato={resultado.fato} resumo={resumo} entidade={entidade} />}
       <section aria-labelledby="auditoria-historico" className="auditoria-historico">
@@ -89,5 +90,5 @@ export function AuditoriaFatoAnimal({ animalId, entidade, entidadeId, resumo, on
       </section>
       {total > 0 && <PaginacaoTerrano pagina={pagina} totalPaginas={paginas} total={total} porPagina={porPagina} rotulo="Paginação do histórico do registro" substantivo="registros" onPagina={setPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} />}
     </div>}
-  </RebModal>;
+  </ModalTerrano>;
 }

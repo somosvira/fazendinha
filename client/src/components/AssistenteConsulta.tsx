@@ -31,11 +31,11 @@ import { Textarea } from "./ui/textarea";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "./ui/dialog";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -1730,14 +1730,10 @@ export function AssistenteConsulta({
       </SuperficieChat>
     </Dialog>
     {app && (
-      <Dialog open={!!mensagemDetalhe?.resposta} onOpenChange={(valor) => { if (!valor) setDetalhe(null); }}>
-        <DialogContent className="assistente-detalhe-app z-[1100] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto p-4" overlayClassName="z-[1090]" aria-describedby={undefined}>
-          <DialogHeader className="pr-10">
-            <DialogTitle className="text-[17px]">{mensagemDetalhe?.pergunta}</DialogTitle>
-          </DialogHeader>
-          {mensagemDetalhe?.resposta && respostaApp(mensagemDetalhe.resposta)}
-        </DialogContent>
-      </Dialog>
+      <ModalTerrano aberto={!!mensagemDetalhe?.resposta} titulo={mensagemDetalhe?.pergunta} icone={MessageCircle} largura="compacta"
+        className="assistente-detalhe-app z-[1100]" overlayClassName="z-[1090]" onFechar={() => setDetalhe(null)}>
+        {mensagemDetalhe?.resposta && respostaApp(mensagemDetalhe.resposta)}
+      </ModalTerrano>
     )}
     <ConfirmDialog open={confirmarSaida} title="Sair da conversa?" message="A mensagem ainda não enviada será descartada." confirmLabel="Sair e descartar" cancelLabel="Continuar na conversa" cancelTone="safe" tone="danger" onConfirm={() => responderSaida(true)} onCancel={() => responderSaida(false)} />
     </>

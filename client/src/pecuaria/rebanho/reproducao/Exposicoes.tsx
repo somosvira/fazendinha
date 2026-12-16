@@ -1,3 +1,4 @@
+import { CalendarCheck, CalendarPlus } from "lucide-react";
 import { DatePicker } from "../../../components/DatePicker";
 import { getHojeISO as hoje } from "../../../lib/hoje";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -116,16 +117,13 @@ export function Exposicoes({ podeLancar, propriedadeId }: { podeLancar: boolean;
         )}
       </div>
       {encerrando && (
-        <PainelCadastro
+        <PainelCadastro icon={CalendarCheck}
           aberto
           titulo="Encerrar período de exposição"
           onFechar={() => setEncerrando(null)}
           bloqueado={ocupado}
           rodape={
             <>
-              <Button secondary onClick={() => setEncerrando(null)}>
-                Cancelar
-              </Button>
               <Button
                 form="encerrar-exposicao"
                 type="submit"
@@ -181,16 +179,13 @@ export function Exposicoes({ podeLancar, propriedadeId }: { podeLancar: boolean;
         </PainelCadastro>
       )}
       {aberto && (
-        <PainelCadastro
+        <PainelCadastro icon={CalendarPlus}
           aberto
           titulo="Registrar exposição ao touro"
           onFechar={() => setAberto(false)}
           bloqueado={ocupado}
           rodape={
             <>
-              <Button secondary onClick={() => setAberto(false)}>
-                Cancelar
-              </Button>
               <Button form="exposicao" type="submit" disabled={ocupado}>
                 Registrar
               </Button>

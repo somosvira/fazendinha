@@ -33,7 +33,6 @@ export function ControlesHistoricosLeite({ itens, coletivo = false, consolidado 
           </li>)}</ul> : "Parcelas não informadas" },
           { chave: "unidade", titulo: "Unidade", larguraMinima: 180, celula: item => <>{item.unidade === "L" ? "Litros" : "Quilogramas"}<p className="controles-historicos-referencia">{item.referenciaUnidade}</p></> },
         ]} />
-      <p className="controles-historicos-nota">Documentos históricos separados das aferições operacionais. Não geram saldo de estoque. {coletivo ? "O agregado mensal não é distribuído pelos dias ou animais." : "Controles periódicos não preenchem os dias sem medição na curva."}</p>
     </>}
   </section>;
 }

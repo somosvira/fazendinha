@@ -178,8 +178,8 @@ export function SelecaoAnimais({ excluirLoteId, sexo: sexoFixo, titulo = "Seleci
   const abaModo = (valor: typeof modo, rotulo: string, Icone: typeof Search) => <button type="button" aria-pressed={modo === valor} onClick={() => setModo(valor)}
     className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm ${modo === valor ? "border-primary font-semibold text-primary" : "border-transparent text-ink-3"}`}><Icone size={15} aria-hidden />{rotulo}</button>;
 
-  return <PainelCadastro aberto titulo={titulo} largura="sm:max-w-6xl" onFechar={onCancelar}
-    rodape={<><Button secondary onClick={onCancelar}>Cancelar</Button><Button disabled={quantidade === 0} onClick={() => onConfirmar(listaSelecionados)}>{rotuloConfirmar} ({quantidade})</Button></>}>
+  return <PainelCadastro icon={ListChecks} aberto titulo={titulo} largura="maxima" onFechar={onCancelar}
+    rodape={<><Button disabled={quantidade === 0} onClick={() => onConfirmar(listaSelecionados)}>{rotuloConfirmar} ({quantidade})</Button></>}>
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
       <div className="grid min-w-0 content-start gap-3">
         <ErrorBox erro={erro} />
@@ -189,7 +189,7 @@ export function SelecaoAnimais({ excluirLoteId, sexo: sexoFixo, titulo = "Seleci
           <label className="grid gap-1.5 text-sm"><span className="font-medium">Brincos</span>
             <textarea aria-label="Lista de brincos" rows={8} value={textoBrincos} onChange={e => setTextoBrincos(e.target.value)} placeholder={"Digite ou cole os brincos, um por linha ou separados por espaço ou vírgula.\nEx.: 0012 0035 0101"} className={`${classeInput} font-mono`} />
           </label>
-          <p className="text-sm text-ink-3">Só entram animais ativos{sexoFixo ? ` (${sexoFixo === "F" ? "fêmeas" : "machos"})` : ""}{excluirLoteId ? " fora deste lote" : ""}. O brinco precisa estar completo; maiúsculas e minúsculas não importam.</p>
+          <p className="text-sm text-ink-3">{sexoFixo ? `Só ${sexoFixo === "F" ? "fêmeas" : "machos"}` : ""}</p>
           <div className="flex flex-wrap items-center gap-3">
             <Button disabled={resolvendoBrincos || !brincosDigitados} onClick={() => void adicionarBrincos()}>{resolvendoBrincos ? "Buscando…" : brincosDigitados ? `Adicionar ${brincosDigitados} à seleção` : "Adicionar à seleção"}</Button>
           </div>

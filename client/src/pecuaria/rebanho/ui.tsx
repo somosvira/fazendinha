@@ -7,9 +7,10 @@ import { SelectCampo } from "@/financeiro/SelectCampo";
 
 import { useCallback, useState, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { X } from "lucide-react";
+import { X, TriangleAlert } from "lucide-react";
 import { useToast } from "../../components/Toast";
-import { Button, CabecalhoTabela, ErrorBox, Modal, Paginacao as PaginacaoFinanceira, Panel, Pill } from "../../financeiro/financeiro-ui";
+import { Button, CabecalhoTabela, ErrorBox, Paginacao as PaginacaoFinanceira, Panel, Pill } from "../../financeiro/financeiro-ui";
+import { DialogFinanceiro } from "../../financeiro/DialogFinanceiro";
 import { classeInput } from "../../financeiro/PainelCadastro";
 import { desfazerMovimentacao, RebanhoApiError } from "./api";
 import { fracaoReduzida, PRESETS_FRACAO, somaFracoes } from "./lib/composicao";
@@ -178,7 +179,7 @@ export function CampoComposicao({ racas, itens, onChange, erro, limite64 = 64, i
       </div>
       <button type="button" onClick={() => remover(indice)} aria-label="Remover raça da composição" className="rounded-lg p-2 text-ink-2 hover:bg-surface-2 hover:text-destructive"><X size={16} /></button>
     </div>)}
-    <button type="button" onClick={adicionar} className="text-sm font-semibold text-mast hover:underline">+ Adicionar raça</button>
+    <Button secondary onClick={adicionar}>Adicionar raça</Button>
     <p className={`text-xs ${soma > limite64 ? "font-semibold text-destructive" : "text-ink-3"}`}>Soma atual: {soma > 0 && soma <= 64 ? `${fracaoReduzida(soma)} (${soma}/64)` : `${soma}/64`}{soma > limite64 ? ` — reduza para no máximo ${limite64}/64` : ""}</p>
     {erro && <p role="alert" className="text-xs text-destructive">{erro}</p>}
   </div>;
@@ -188,12 +189,11 @@ export function CampoComposicao({ racas, itens, onChange, erro, limite64 = 64, i
  *  padrão do estorno em OperacaoFinanceiraDetalhe.tsx: caixa de impacto (op.),
  *  textarea de motivo e botões Manter/Confirmar. Usado em baixa, estorno de
  *  baixa e "excluir cadastro" do animal. */
-export function ModalMotivo({ titulo, eyebrow, impacto, labelMotivo = "Motivo", labelManter, labelConfirmar, confirmando, erro, onConfirmar, onFechar }: {
+export function ModalMotivo({ titulo, eyebrow, impacto, labelMotivo = "Motivo", labelConfirmar, confirmando, erro, onConfirmar, onFechar }: {
   titulo: string;
   eyebrow: string;
   impacto?: ReactNode;
   labelMotivo?: string;
-  labelManter: string;
   labelConfirmar: string;
   confirmando: boolean;
   erro?: string | null;
@@ -201,17 +201,14 @@ export function ModalMotivo({ titulo, eyebrow, impacto, labelMotivo = "Motivo", 
   onFechar: () => void;
 }) {
   const [motivo, setMotivo] = useState("");
-  return <Modal titulo={titulo} eyebrow={eyebrow} onClose={() => { if (!confirmando) onFechar(); }}>
-    <div className="p-6">
+  return <DialogFinanceiro titulo={titulo} eyebrow={eyebrow} onClose={() => { if (!confirmando) onFechar(); }} icon={TriangleAlert} tomIcone="perigo"
+    rodape={<>
+      <Button danger disabled={confirmando || motivo.trim().length < 5} onClick={() => onConfirmar(motivo.trim())}>{confirmando ? "Salvando…" : labelConfirmar}</Button>
+    </>}>
       <ErrorBox erro={erro ?? null} />
       {impacto && <div className="mt-2 space-y-2 rounded-xl border border-destructive/30 bg-[color:var(--fin-danger-bg)]/60 p-4 text-sm text-red-950">{impacto}</div>}
       <label className="mt-5 block text-sm font-medium">{labelMotivo} *
         <textarea aria-label={labelMotivo} maxLength={300} disabled={confirmando} value={motivo} onChange={(e) => setMotivo(e.target.value)} className="mt-1.5 min-h-24 w-full rounded-lg border border-border bg-card p-3 font-normal" />
       </label>
-      <div className="mt-5 flex justify-end gap-2">
-        <Button secondary disabled={confirmando} onClick={onFechar}>{labelManter}</Button>
-        <Button danger disabled={confirmando || motivo.trim().length < 5} onClick={() => onConfirmar(motivo.trim())}>{confirmando ? "Salvando…" : labelConfirmar}</Button>
-      </div>
-    </div>
-  </Modal>;
+  </DialogFinanceiro>;
 }

@@ -474,15 +474,14 @@ export function AcoesReprodutivas({
           >
             <ErrorBox erro={erro} />
             {!modalMatriz && <p className="text-sm">
-              Animal {nome(acao.animalId)}. O histórico e os fatos anteriores
-              serão preservados.
+              Animal {nome(acao.animalId)}.
             </p>}
-            {modalMatriz && restricaoEncerrando && <div className="repro-modal-faixa">
+            {modalMatriz && restricaoEncerrando && <div className="modal-terrano-faixa">
               <strong>{rotulosReprodutivos[restricaoEncerrando.tipo] ?? restricaoEncerrando.tipo}</strong>
               <span>{restricaoEncerrando.motivo}</span>
               {restricaoEncerrando.ate && <span>Até {formatBRDateISO(restricaoEncerrando.ate)}</span>}
             </div>}
-            {modalMatriz && acao.tipo !== "restricao" && gestacao?.confirmadaEm && <div className="repro-modal-faixa">
+            {modalMatriz && acao.tipo !== "restricao" && gestacao?.confirmadaEm && <div className="modal-terrano-faixa">
               <strong>Gestação confirmada</strong>
               <span><time dateTime={gestacao.confirmadaEm.slice(0, 10)}>{formatBRDateISO(gestacao.confirmadaEm)}</time></span>
             </div>}
@@ -558,8 +557,7 @@ export function AcoesReprodutivas({
               </label>
             )}
             {acao.tipo === "perda" && <>
-              {modalMatriz && <p className="text-sm text-ink-3">Para registrar um aborto com dados de parto, use o lançamento de parto.</p>}
-              <section className={modalMatriz ? "repro-modal-secao" : "grid gap-3"} aria-label="Causa e evidências">
+              <section className={modalMatriz ? "modal-terrano-secao" : "grid gap-3"} aria-label="Causa e evidências">
                 <label>Causa clínica
                   <SelectCampo className={classeInput} value={causaClinica} onValueChange={valor => { alterado.current = true; setCausaClinica(valor); }}>
                     <option value="DESCONHECIDA">Desconhecida</option><option value="SUSPEITA">Suspeita</option><option value="CONFIRMADA">Confirmada</option>
@@ -596,7 +594,6 @@ function PainelAcaoReprodutiva({ acao, modalMatriz, animal, ocupado, onFechar, r
 }) {
   const titulo = titulosAcao[acao.tipo];
   const rodape = <>
-    <Button secondary disabled={ocupado} onClick={onFechar}>Cancelar</Button>
     <Button type="submit" form="acao-reproducao" disabled={ocupado}>Confirmar</Button>
   </>;
   return modalMatriz

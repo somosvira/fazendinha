@@ -119,7 +119,7 @@ it("com estoque único fixa o modo Gastos na fazenda, sem pedir sítio, e salva 
   const modo = await screen.findByRole("combobox", { name: "Modo de operação" });
   expect(modo.hasAttribute("disabled") || modo.getAttribute("aria-disabled") === "true" || modo.hasAttribute("data-disabled")).toBe(true);
   expect(modo.textContent).toContain("Gastos");
-  expect(screen.getByTestId("modo-gastos-estoque-unico").textContent).toBe("O estoque único usa o modo Gastos em todos os sítios.");
+  expect(screen.getByTestId("modo-gastos-estoque-unico").textContent).toBe("Definido pelo estoque único");
   fireEvent.click(screen.getByRole("button", { name: "Salvar configuração" }));
   await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
   expect(atualizarConfiguracaoGastos).toHaveBeenCalledWith(expect.objectContaining({ modo: "GASTOS", versaoEsperada: "a" }), 14);

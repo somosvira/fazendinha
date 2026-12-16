@@ -36,7 +36,7 @@ it("abre somente as configurações de Reprodução e preserva o sítio nos dest
   expect(itens).toHaveLength(7);
   expect(screen.getByRole("link", { name: "Previsão de parto" }).getAttribute("href")).toBe("/configuracoes/pecuaria/reproducao/previsao-parto?sitio=7");
   expect(itens.every(a => a.getAttribute("href")?.endsWith("?sitio=7"))).toBe(true);
-  expect(screen.getByRole("link", {name:"Voltar à Reprodução"}).getAttribute("href")).toBe("/pecuaria/reproducao?sitio=7");
+  expect(screen.queryByRole("link", {name:"Voltar à Reprodução"})).toBeNull();
 });
 
 it("abas gerais só na central; páginas internas mostram o caminho a partir de Configurações (#413)", async () => {

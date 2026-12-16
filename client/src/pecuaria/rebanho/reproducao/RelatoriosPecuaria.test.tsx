@@ -13,7 +13,7 @@ afterEach(() => { cleanup(); setPropriedadeAtiva(null); });
 it("mantém acesso às emissões dos dois tipos e navega pelo histórico da URL", async () => {
   render(<RelatoriosPecuaria podeLancar={false}/>);
   await waitFor(() => expect(reqV4).toHaveBeenCalledWith("/reproducao/relatorios/emissoes?tipo=PARTOS&propriedadeId=7", undefined, "GET", 7));
-  fireEvent.click(screen.getByRole('button',{name:'Período e filtros'}));
+  fireEvent.click(screen.getByRole('button',{name:/^Período e filtros/}));
   expect(screen.getByLabelText("Início (inclusive)")).toBeTruthy();
   fireEvent.keyDown(screen.getByRole('dialog'),{key:'Escape'});
   await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());

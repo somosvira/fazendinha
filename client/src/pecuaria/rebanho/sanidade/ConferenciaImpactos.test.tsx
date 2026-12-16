@@ -63,7 +63,7 @@ it("não escreve antes da conferência e transmite revisão, motivo e entrada ca
   expect(
     screen.getByText(/1 tarefas pendentes · 1 automações serão canceladas/),
   ).toBeTruthy();
-  expect(screen.getByText(/cuidado continua disponível/)).toBeTruthy();
+  expect(screen.getByText(/dispositivo\(s\) ainda no animal/)).toBeTruthy();
   expect(
     screen.getByRole("button", { name: "Confirmar dados e impactos" }),
   ).toHaveProperty("disabled", true);
@@ -88,7 +88,7 @@ it("cancelar não escreve e reabrir consulta novamente a revisão vigente", asyn
   render(<Fluxo escrever={escrever} />);
   fireEvent.click(screen.getByText("Salvar fato"));
   await screen.findByText("Preparo autorizado · v2");
-  fireEvent.click(screen.getByRole("button", { name: "Voltar ao registro" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await waitFor(() =>
     expect(screen.queryByText("Preparo autorizado · v2")).toBeNull(),
   );

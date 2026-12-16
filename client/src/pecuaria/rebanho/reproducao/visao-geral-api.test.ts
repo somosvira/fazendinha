@@ -13,7 +13,7 @@ import {
 } from "./visao-geral.fixture";
 const m = vi.hoisted(() => ({ req: vi.fn(), protocolo: vi.fn() }));
 vi.mock("./api", () => ({ reqV4: m.req }));
-vi.mock("../protocolos/api", () => ({ reqProtocolo: m.protocolo }));
+vi.mock("../protocolos/api", async (original) => ({ ...await original<typeof import("../protocolos/api")>(), reqProtocolo: m.protocolo }));
 beforeEach(() => vi.resetAllMocks());
 it("consulta todas as páginas reais antes de filtrar Reprodução e conserva o sítio", async () => {
   const grupos = Array.from({ length: 11 }, (_, i) =>

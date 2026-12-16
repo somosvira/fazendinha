@@ -199,11 +199,11 @@ describe("DetalheLote — resumo do lote", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Resumo" }));
     await screen.findByText("Peso médio");
     expect(screen.getAllByText("2").length).toBeGreaterThan(0);
-    expect(screen.getByText("2 fêmeas · 0 machos")).toBeTruthy();
+    expect(screen.queryByText(/0 machos/)).toBeNull();
     expect(screen.getAllByText("250 kg").length).toBeGreaterThan(0);
     expect(screen.getByText("200 kg – 300 kg · 1 sem peso")).toBeTruthy();
     expect(screen.getAllByText("+0,512 kg/dia").length).toBeGreaterThan(0);
-    expect(screen.getByText("1 de 2 animais com pesagem suficiente")).toBeTruthy();
+    expect(screen.getByText("1 de 2 animais")).toBeTruthy();
     expect(screen.getAllByText("2a 6m").length).toBeGreaterThan(0);
   });
 
@@ -269,7 +269,7 @@ describe("DetalheLote — auditoria fora das abas (#399)", () => {
     await montar();
     expect(screen.queryByRole("tab", { name: "Alterações" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Histórico de alterações" }));
-    const dialogo = await screen.findByRole("dialog", { name: "Histórico de alterações · Lote 1" });
+    const dialogo = await screen.findByRole("dialog", { name: "Histórico de alterações", description: "Lote 1" });
     expect(await within(dialogo).findByText("Editou o lote")).toBeTruthy();
   });
 
@@ -277,7 +277,7 @@ describe("DetalheLote — auditoria fora das abas (#399)", () => {
     vi.mocked(listarAuditoriaCadastro).mockResolvedValue({ itens: [entradaAuditoria1], total: 1 });
     window.history.replaceState(null, "", "/pecuaria/rebanho/lotes/lote-1#lote-alteracoes");
     render(<DetalheLote id="lote-1" onVoltar={vi.fn()} />, { wrapper: Wrapper });
-    expect(await screen.findByRole("dialog", { name: "Histórico de alterações · Lote 1" })).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "Histórico de alterações", description: "Lote 1" })).toBeTruthy();
     // com o modal aberto, o resto da página fica fora da árvore acessível
     expect(screen.getByRole("tab", { name: "Resumo", hidden: true }).getAttribute("aria-selected")).toBe("true");
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });

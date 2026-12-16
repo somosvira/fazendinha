@@ -32,8 +32,6 @@
 .financeiro-colorido [data-slot="financeiro-panel"] { background: var(--fin-superficie); }
 .financeiro-colorido .fin-cabecalho-pagina { border-bottom-color: color-mix(in srgb, var(--fin-info) 30%, var(--border)); }
 .financeiro-colorido .fin-cabecalho-pagina .eyebrow { color: var(--fin-info); }
-.financeiro-colorido .fin-modal-cabecalho { background: color-mix(in srgb, var(--fin-cor) 7%, var(--fin-superficie)); }
-.financeiro-colorido .fin-modal-cabecalho .eyebrow { color: var(--fin-texto); }
 .fin-indicador { border-top: 3px solid var(--fin-cor); background: linear-gradient(135deg, color-mix(in srgb, var(--fin-cor) 9%, var(--fin-superficie)), var(--fin-superficie) 80%); }
 .fin-indicador svg { color: var(--fin-texto); }
 .fin-indicador > strong { color: var(--fin-texto); }

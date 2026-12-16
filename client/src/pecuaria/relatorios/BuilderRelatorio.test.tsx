@@ -14,7 +14,7 @@ it('abrir uma fonte complementar conserva o período da consulta na URL',async()
  window.history.replaceState(null,'','/pecuaria/relatorios?tipo=builder&fonte=iep&inicio=2026-01-01&fim=2026-09-30');
  render(<BuilderRelatorio propriedadeId={1} podeExportar voltar={vi.fn()} fonteInicial="iep"/>);
  await waitFor(()=>expect(consultarFonte).toHaveBeenCalledWith('iep',1,'2026-01-01','2026-09-30',1,{},12));
- fireEvent.click(screen.getByRole('button',{name:'Período e filtros'}));
+ fireEvent.click(screen.getByRole('button',{name:/^Período:/}));
  expect((screen.getByLabelText('Início') as HTMLInputElement).value).toBe('01/01/2026');
  window.history.replaceState(null,'','/pecuaria/relatorios');
 });

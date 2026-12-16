@@ -1,4 +1,4 @@
-import { History, TriangleAlert, Warehouse } from "lucide-react";
+import { History, TriangleAlert, Warehouse, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
 import { CampoFormulario, classeInput, PainelCadastro } from "../../../financeiro/PainelCadastro";
@@ -126,13 +126,8 @@ export function AnularFato({
     }
   }
 
-  const rodape = (fechar: () => void) => <>
-    <Button secondary disabled={ocupado} onClick={emRevisao ? () => {
-      setRevisando(false);
-      setErro(null);
-    } : fechar}>
-      {emRevisao ? "Editar" : "Manter fato"}
-    </Button>
+  const rodape = <>
+    {emRevisao && <Button secondary disabled={ocupado} onClick={() => { setRevisando(false); setErro(null); }}>Editar</Button>}
     <Button danger={!sobreDetalhe || emRevisao} type="submit" form="anular-fato-v4"
       disabled={ocupado || !autorizado}>
       {ocupado ? "Anulando…" : sobreDetalhe && !emRevisao ? "Revisar anulação" : "Confirmar anulação"}
@@ -141,20 +136,20 @@ export function AnularFato({
 
   const corpo = <form id="anular-fato-v4" className="grid gap-4" onSubmit={e => { e.preventDefault(); void salvar(); }}>
     <ErrorBox erro={erro} />
-    {sobreDetalhe && contexto && <div className="repro-modal-faixa"><History aria-hidden="true" />{contexto}</div>}
-    {sobreDetalhe && !emRevisao && !!resumo?.length && <dl className="repro-modal-grade repro-modal-resumo">
+    {sobreDetalhe && contexto && <div className="modal-terrano-faixa"><History aria-hidden="true" />{contexto}</div>}
+    {sobreDetalhe && !emRevisao && !!resumo?.length && <dl className="modal-terrano-grade modal-terrano-resumo">
       {resumo.map(([rotulo, valor]) => <div key={rotulo}><dt>{rotulo}</dt><dd>{valor}</dd></div>)}
     </dl>}
     {carregando && <p role="status">Consultando os efeitos e impedimentos…</p>}
     {previa && <>
-      {!!previa.efeitos.length && <section className={sobreDetalhe ? "repro-modal-secao" : undefined}>
+      {!!previa.efeitos.length && <section className={sobreDetalhe ? "modal-terrano-secao" : undefined}>
         {sobreDetalhe && <h3><TriangleAlert aria-hidden="true" />Efeitos da anulação</h3>}
         <ul className={sobreDetalhe ? "list-disc space-y-2 ps-5 text-sm" : "space-y-2 text-sm"}>
           {previa.efeitos.map(efeito => <li key={efeito}>{efeito}</li>)}
         </ul>
       </section>}
       {!!previa.impedimentos.length && <ErrorBox erro={previa.impedimentos.join(". ")} />}
-      {emRevisao ? <dl className="repro-modal-grade repro-modal-resumo">
+      {emRevisao ? <dl className="modal-terrano-grade modal-terrano-resumo">
         {exigeDestino && destinoConsumo && <div><dt>Estoque</dt><dd>{destinos[destinoConsumo].rotulo}</dd></div>}
         <div><dt>Motivo da anulação</dt><dd>{motivo}</dd></div>
         {!!previa.criasIds.length && <div><dt>Cadastros e filiação das crias</dt><dd>Preservados</dd></div>}
@@ -201,5 +196,5 @@ export function AnularFato({
       etapa={emRevisao ? "revisao" : "preparacao"} alterado={!!(motivo || destinoConsumo || ciencia)}
       onFechar={onFechar} bloqueado={ocupado} rodape={rodape}>{corpo}</ModalAjusteReprodutivo>;
   }
-  return <PainelCadastro aberto titulo={titulo} onFechar={onFechar} bloqueado={ocupado} rodape={rodape}>{corpo}</PainelCadastro>;
+  return <PainelCadastro icon={Undo2} aberto titulo={titulo} onFechar={onFechar} bloqueado={ocupado} rodape={rodape}>{corpo}</PainelCadastro>;
 }

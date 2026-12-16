@@ -5,7 +5,7 @@ import {
   type GrupoPlanner,
   type PreviaPlanner,
 } from "./planner-api";
-import { reqProtocolo, type CabecalhoProtocolo } from "../protocolos/api";
+import { protocoloConcluido, reqProtocolo, type CabecalhoProtocolo } from "../protocolos/api";
 import type { PaginaProtocolo } from "../protocolos/EtapasProtocolo";
 
 type Pagina<T> = {
@@ -93,7 +93,7 @@ export async function consultarExecucoesVisaoGeral(propriedadeId: number) {
     ler("programacoes"),
     ler("participacoes"),
   ]);
-  return [...coletivas, ...individuais].filter((p) => p.status === "ABERTA");
+  return [...coletivas, ...individuais].filter((p) => p.status === "ABERTA" && !protocoloConcluido(p));
 }
 
 export function consultarAnimaisGrupoVisaoGeral(

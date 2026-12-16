@@ -41,9 +41,9 @@ export function DadoReprodutivo({
   </div>;
 }
 
-export function RodapeReprodutivo({ fechar, children }: { fechar: ReactNode; children: ReactNode }) {
+export function RodapeReprodutivo({ fechar, children }: { fechar?: ReactNode; children: ReactNode }) {
   return <div className="repro-grade-rodape">
-    <div className="repro-grade-fechar">{fechar}</div>
+    {fechar && <div className="repro-grade-fechar">{fechar}</div>}
     {children}
   </div>;
 }

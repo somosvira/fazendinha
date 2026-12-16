@@ -59,14 +59,8 @@ export function ResumoLeitePainel({
               ? "Não informado"
               : `${Number(dados.litros).toLocaleString("pt-BR", { maximumFractionDigits: 3 })} L`}
           </p>
-          <p>
-            Litros medidos no período ·{" "}
-            {dados.completa ? "cobertura completa" : "cobertura incompleta"}.
-          </p>
           <p className="ger-muted">
-            {dados.diasSitioInformados} de {dados.diasSitioEsperados} dias por
-            sítio com folha · {dados.diasSitioParciais} parciais ·{" "}
-            {dados.medicoesPendentes} medições pendentes.
+            {dados.diasSitioInformados} de {dados.diasSitioEsperados} dias medidos{dados.medicoesPendentes > 0 ? ` · ${dados.medicoesPendentes} pendentes` : ""}
           </p>
           {dados.diasSitioSemParticipantes > 0 && (
             <p className="ger-muted">
@@ -74,13 +68,6 @@ export function ResumoLeitePainel({
             </p>
           )}
           {!!dados.diasSitioSemAnimaisElegiveis && <p className="ger-muted">{dados.diasSitioSemAnimaisElegiveis} dia(s) por sítio sem animais elegíveis na data.</p>}
-          {!!dados.diasSitioFinalidadePendente && <p className="ger-aviso">{dados.diasSitioFinalidadePendente} dia(s) por sítio com finalidade histórica a conciliar. Litros registrados preservados.</p>}
-          {dados.rotinas.length > 1 && (
-            <p className="ger-muted">
-              Há rotinas diferentes de ordenha neste recorte. Compare também a
-              cobertura.
-            </p>
-          )}
         </>
       ) : (
         <p className="ger-muted">Consultando produção de leite…</p>
