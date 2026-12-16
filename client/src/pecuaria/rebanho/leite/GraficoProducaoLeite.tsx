@@ -9,7 +9,7 @@ export interface GrupoProducaoGrafico { periodo: string; litros: number | null; 
 export function GraficoProducaoLeite({ grupos }: { grupos: GrupoProducaoGrafico[] }) {
   const padraoParcial = `leite-parcial-${useId().replace(/:/g, "")}`;
   const titulo = <h2>Produção registrada </h2>;
-  if (!grupos.some(g => g.litros != null)) return <figure className="leite-grafico-producao" aria-label="Evolução da produção em litros"><figcaption>{titulo}</figcaption><Empty icone={BarChart3}>Nenhum volume aferido neste período. Ausência de aferição não significa produção zero.</Empty></figure>;
+  if (!grupos.some(g => g.litros != null)) return <figure className="leite-grafico-producao" aria-label="Evolução da produção em litros"><figcaption>{titulo}</figcaption><Empty icone={BarChart3}>Nenhum volume aferido neste período</Empty></figure>;
   return <figure className="leite-grafico-producao" aria-label="Evolução da produção em litros">
     <figcaption>{titulo}<span><i />Cobertura completa <i className="parcial" />Cobertura parcial</span></figcaption>
     <div className="leite-grafico-area" aria-hidden="true"><ResponsiveContainer width="100%" height={240} minWidth={0}>

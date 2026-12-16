@@ -25,7 +25,7 @@ it("permite tentar novamente sem transformar falha ou falta de lastro em saldo z
   await screen.findByRole("alert"); fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
   await waitFor(() => expect(consultarLeite).toHaveBeenCalledTimes(2));
   await screen.findByText("Há produtos com saldo sem lastro conciliado.");
-  expect(screen.getByText("Não informado")).toBeTruthy();
+  expect(screen.queryByText("0 L")).toBeNull();
 });
 
 it("oferece a primeira confirmação individual mesmo sem estoque leiteiro", async () => {

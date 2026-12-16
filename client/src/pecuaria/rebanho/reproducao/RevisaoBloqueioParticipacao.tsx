@@ -84,16 +84,8 @@ export function RevisaoBloqueioParticipacao({
       bloqueado={ocupado}
       alteracoesExternas={!!destino || !!motivo || confirmado}
       onFechar={aoFechar}
-      rodape={(fechar) => (
+      rodape={(
         <>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={ocupado}
-            onClick={fechar}
-          >
-            Manter bloqueio
-          </Button>
           {conflito ? (
             <Button type="button" onClick={aoReconsultar}>
               Fechar e atualizar participações
@@ -143,9 +135,7 @@ export function RevisaoBloqueioParticipacao({
           </label>
           {destino === "RETOMAR" && (
             <p className="text-sm text-ink-3">
-              A retomada remove o bloqueio operacional desta participação.
-              Aptidão e impedimentos clínicos continuam sendo validados no
-              atendimento. Automações canceladas exigem revisão própria.
+              Automações canceladas precisam ser revisadas.
             </p>
           )}
           {destino === "RETIRAR" && (

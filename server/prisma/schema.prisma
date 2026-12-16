@@ -276,6 +276,11 @@ model Produto {
   rastrearPartidas         Boolean                   @default(false)
   unidade                  UnidadeMedida             @default(UN)
   minimoEstoque            Decimal?                  @db.Decimal(12, 2)
+  avisoReposicao           Decimal?                  @db.Decimal(12, 2)
+  controlePorCaixa         Boolean                   @default(false)
+  unidadePrincipal         String?
+  permiteFracionamento     Boolean                   @default(false)
+  unidadeContagem          String?
   ativo                    Boolean                   @default(true)
   // Mapeamento contábil (ponte com o financeiro): categoria padrão que o item
   // de operação herda ao escolher este produto (classificação vem da categoria).
@@ -1000,6 +1005,7 @@ enum OrigemMovimentoEstoque {
   NUTRICAO
   IDENTIFICACAO_PARTIDA
   RECLASSIFICACAO_EMBALAGEM
+  RETIRADA_CAIXA
 
   @@schema("public")
 }
@@ -1071,6 +1077,8 @@ model MovimentoEstoque {
   alocacoesLeite          AlocacaoLeiteEstoque[]
   versoesComerciaisLeite VersaoComercialVendaLeite[]
   retiradaOperacaoLeite RetiradaOperacaoLeite?
+  retiradaCaixa           RetiradaCaixaEstoque?
+  baixaManual            BaixaManualEstoque?
 
   @@index([produtoId, data])
   @@index([estoqueUnico, produtoId, data])
@@ -1080,6 +1088,55 @@ model MovimentoEstoque {
   @@index([itemOperacaoId])
   @@index([propriedadeId])
   @@index([centroCustoId])
+  @@schema("public")
+}
+
+model RetiradaCaixaEstoque {
+  chaveIdempotencia String           @id @db.Uuid
+  movimentoId       String           @unique
+  movimento         MovimentoEstoque @relation(fields: [movimentoId], references: [id], onDelete: Restrict)
+  hashIntencao       String           @db.Char(64)
+  quantidadeCaixas   Int?
+  quantidadeBase     Decimal?         @db.Decimal(12, 3)
+  fatorCaixa         Decimal          @db.Decimal(12, 3)
+  rotuloEmbalagem    String?
+  saldoAnterior     Decimal          @db.Decimal(18, 3)
+
+  @@schema("public")
+}
+
+enum UnidadeInformadaBaixaEstoque {
+  BASE
+  EMBALAGEM
+
+  @@schema("public")
+}
+
+enum MotivoPerdaEstoque {
+  VENCIMENTO
+  AVARIA
+  EXTRAVIO
+  OUTRO
+
+  @@schema("public")
+}
+
+model BaixaManualEstoque {
+  movimentoId          String                      @id
+  movimento            MovimentoEstoque            @relation(fields: [movimentoId], references: [id], onDelete: Restrict)
+  chave                String                      @unique @db.Uuid
+  revisao              String                      @db.VarChar(64)
+  quantidadeInformada  Decimal                     @db.Decimal(12, 3)
+  unidadeInformada     UnidadeInformadaBaixaEstoque
+  unidadeEstoque       UnidadeMedida
+  conteudoEstoque      Decimal?                    @db.Decimal(12, 3)
+  rotuloEmbalagem      String?
+  pessoaVinculada      String?                     @db.VarChar(160)
+  motivoPerda          MotivoPerdaEstoque?
+  registradoPorNome    String
+  centroCustoNome      String?
+  saldoApos            Decimal                     @db.Decimal(24, 3)
+
   @@schema("public")
 }
 

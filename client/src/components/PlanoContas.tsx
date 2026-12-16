@@ -1,3 +1,4 @@
+import { Tags } from "lucide-react";
 /* Rio Novo — Plano de Contas (categorias) */
 
 import { useState } from "react";
@@ -10,13 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import { cn } from "@/lib/utils";
 import { Button as BotaoFinanceiro, PaginaFinanceira } from "../financeiro/financeiro-ui";
 
@@ -56,21 +51,10 @@ function NewCategoryModal({
   };
 
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent
-        showCloseButton={false}
-        className="w-[520px] max-w-[92vw] bg-background p-0 shadow-[0_18px_60px_rgba(20,25,26,0.25)]"
-      >
-        <DialogHeader className="flex-row items-center justify-between space-y-0 bg-mast px-6 py-[18px]">
-          <DialogTitle className="font-sans text-[22px] font-normal text-mast-ink">Nova categoria</DialogTitle>
-          <DialogClose
-            className="cursor-pointer border-0 bg-transparent text-xl text-mast-ink outline-none"
-            aria-label="Fechar"
-          >
-            ×
-          </DialogClose>
-        </DialogHeader>
-        <div className="flex flex-col gap-4 px-6 py-[22px]">
+    <ModalTerrano titulo="Nova categoria" icone={Tags} largura="compacta" onFechar={onClose} rodape={<>
+      <Button onClick={submit} disabled={!nome.trim() || jaExiste}>Criar categoria</Button>
+    </>}>
+        <div className="flex flex-col gap-4">
           <div className={FIELD}>
             <Label className={FIELD_LABEL} htmlFor="cat-nome">Nome da categoria</Label>
             <Input
@@ -130,16 +114,7 @@ function NewCategoryModal({
             />
           </div>
         </div>
-        <div className="flex justify-end gap-2.5 border-t border-border px-6 py-4">
-          <Button variant="outline" className={BTN_GHOST} onClick={onClose}>
-            Cancelar
-          </Button>
-          <Button className={BTN_PRIMARY} onClick={submit} disabled={!nome.trim() || jaExiste}>
-            Criar categoria →
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+    </ModalTerrano>
   );
 }
 

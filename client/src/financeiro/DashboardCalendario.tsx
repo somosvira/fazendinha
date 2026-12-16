@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
-import { Maximize2 } from "lucide-react";
+import { Maximize2, CalendarDays } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import { registrarOrigemDialogo } from "./DialogFinanceiro";
 import { CalendarioCompromissos } from "./CalendarioCompromissos";
 import { dataBR } from "./financeiro-ui";
@@ -17,15 +17,13 @@ export function DashboardCalendario({ itens, href, mes, onChangeMes, onLiquidar,
   const Container = integrado ? "section" : Card;
   return <Container className={`${integrado ? "" : "fin-painel"} dashboard-calendario min-w-0 gap-0 overflow-hidden rounded-lg py-0 shadow-none`}>
     <div className="fin-cabecalho flex items-center justify-between gap-2 px-4 pt-3">{integrado ? <h3 className="text-sm font-semibold">Calendário</h3> : <h2>Calendário</h2>}
-          <Dialog open={calendario} onOpenChange={setCalendario}>
-            <DialogTrigger asChild><Button ref={acionadorCalendario} variant="ghost" size="sm" aria-label="Expandir calendário"><Maximize2 aria-hidden="true" />Expandir</Button></DialogTrigger>
-            <DialogContent ref={elemento => registrarOrigemDialogo(elemento, acionadorCalendario.current)} data-fin-tom="pendente" className="financeiro-colorido z-[1100] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-5xl grid-cols-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden" overlayClassName="z-[1090]">
-              <DialogHeader className="fin-cabecalho min-w-0 border-b border-border p-4 pr-12"><DialogTitle>Calendário de compromissos</DialogTitle><DialogDescription>Vencimentos pendentes no período selecionado, de {dataBR(hrefPeriodo(href, "inicio"))} a {dataBR(hrefPeriodo(href, "fim"))}.</DialogDescription></DialogHeader>
-              <div className="min-h-0 min-w-0 overflow-auto"><CalendarioCompromissos compacto itens={itens} mes={mes} onChangeMes={onChangeMes} onLiquidar={onLiquidar ? item => { setCalendario(false); onLiquidar(item); } : undefined} /></div>
-            </DialogContent>
-          </Dialog>
+          <ModalTerrano aberto={calendario} titulo="Calendário de compromissos" icone={CalendarDays} tom="ambar" largura="ampla"
+            contexto={<>Vencimentos pendentes de {dataBR(hrefPeriodo(href, "inicio"))} a {dataBR(hrefPeriodo(href, "fim"))}</>}
+            gatilho={<Button ref={acionadorCalendario} variant="ghost" size="sm" aria-label="Expandir calendário"><Maximize2 aria-hidden="true" />Expandir</Button>}
+            onAbrir={() => setCalendario(true)} onFechar={() => setCalendario(false)} refConteudo={elemento => registrarOrigemDialogo(elemento, acionadorCalendario.current)}
+            data-fin-tom="pendente" className="financeiro-colorido z-[1100]" overlayClassName="z-[1090]"><CalendarioCompromissos compacto itens={itens} mes={mes} onChangeMes={onChangeMes} onLiquidar={onLiquidar ? item => { setCalendario(false); onLiquidar(item); } : undefined} /></ModalTerrano>
     </div>
-    <p className="px-4 pb-2 text-xs text-muted-foreground">{quantidade} {quantidade === 1 ? "compromisso pendente no mês" : "compromissos pendentes no mês"}</p>
+    {quantidade > 0 && <p className="px-4 pb-2 text-xs text-muted-foreground">{quantidade} {quantidade === 1 ? "compromisso pendente no mês" : "compromissos pendentes no mês"}</p>}
     <div aria-hidden={calendario || undefined}><CalendarioCompromissos compacto itens={itens} mes={mes} onChangeMes={onChangeMes} onLiquidar={onLiquidar} /></div>
   </Container>;
 }

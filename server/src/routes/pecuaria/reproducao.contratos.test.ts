@@ -4,6 +4,12 @@ import { exigeArea } from "../../middleware/permissao.js";
 import { uid } from "../../lib/uid.fixture.js";
 
 const mocks = vi.hoisted(() => ({ catalogo:vi.fn(), criarCatalogo:vi.fn(), obterContexto:vi.fn(), previaAvaliacao:vi.fn(), leitura: vi.fn(), escrita: vi.fn(), painel: vi.fn(), tentativa: vi.fn(), avaliacao: vi.fn(), detalheVisita: vi.fn(), sugestoes: vi.fn(), confirmar: vi.fn(), programacoes: vi.fn(), programar: vi.fn(), iniciar: vi.fn(), reprogramar: vi.fn(), executar: vi.fn(), agenda: vi.fn(), previaPlanner: vi.fn(), tarefaVisita: vi.fn(), emitir: vi.fn(), obterEmissao: vi.fn(), indicadores: vi.fn(), partos: vi.fn(), manejoAptidao: vi.fn(), pesoSecagem: vi.fn(), encerrarLactacao: vi.fn() }));
+const reversao = vi.hoisted(() => ({ previa: vi.fn(), confirmar: vi.fn() }));
+vi.mock("../../services/pecuaria/reproducao/reversao-gestacao.js", async original => ({
+  ...await original<typeof import("../../services/pecuaria/reproducao/reversao-gestacao.js")>(),
+  previaReversao: reversao.previa,
+  reverterGestacao: reversao.confirmar,
+}));
 const configuracaoPrevisao = vi.hoisted(() => ({ obter: vi.fn(), salvar: vi.fn() }));
 vi.mock("../../services/pecuaria/reproducao/previsao-parto.js", async original => ({
   ...await original<typeof import("../../services/pecuaria/reproducao/previsao-parto.js")>(),
@@ -363,4 +369,37 @@ it("sugestões da visita protegem versões e tarefas reprodutivas sem ocultar a 
     expect(corpo.tarefasIatf[0].planejadoSnapshot.etapa.nome).toBe("IA");
     expect(corpo.protocolosSanitarios[0].etapas[0].referenciasCusto).toEqual(referencia);
   }
+});
+
+describe("Reversão da gestação", () => {
+  const rota = `/reproducao/gestacoes/${uid(15)}/reversao`;
+  const previa = { propriedadeId: 2, destino: "RESTAURAR" };
+  const confirmar = { ...previa, chave: uid(41), fingerprint: "a".repeat(64),
+    motivo: "Erro de lançamento", justificativa: "Registrado na ficha incorreta" };
+  const post = (dados: object) => ({ method: "POST", headers: json, body: JSON.stringify(dados) });
+
+  it.each([["/previa", previa], ["", confirmar]] as const)("protege área, sessão e permissão de lançamento em %s", async (url, dados) => {
+    expect((await app(null).request(rota + url, post(dados))).status).toBe(401);
+    expect((await app({ ...usuario, flags: [] }).request(rota + url, post(dados))).status).toBe(403);
+    expect((await app({ ...usuario, areas: [] }).request(rota + url, post(dados))).status).toBe(403);
+    expect(reversao.previa).not.toHaveBeenCalled();
+    expect(reversao.confirmar).not.toHaveBeenCalled();
+  });
+
+  it("confere o sítio e encaminha a autoria nas duas etapas", async () => {
+    mocks.escrita.mockResolvedValue(8);
+    reversao.previa.mockResolvedValue({ impedimentos: [] });
+    reversao.confirmar.mockResolvedValue({ situacaoDepois: "VAZIA" });
+    expect((await app().request(rota + "/previa", post(previa))).status).toBe(200);
+    expect(reversao.previa).toHaveBeenCalledWith(uid(15), { ...previa, propriedadeId: 8 }, 7);
+    expect((await app().request(rota, post(confirmar))).status).toBe(200);
+    expect(reversao.confirmar).toHaveBeenCalledWith(uid(15), { ...confirmar, propriedadeId: 8 }, 7);
+  });
+
+  it("rejeita confirmação sem conferência, sem justificativa ou sem data do negativo", async () => {
+    for (const dados of [previa, { ...confirmar, justificativa: " " }, { ...confirmar, destino: "VAZIA" }]) {
+      expect((await app().request(rota, post(dados))).status).toBe(422);
+    }
+    expect(reversao.confirmar).not.toHaveBeenCalled();
+  });
 });

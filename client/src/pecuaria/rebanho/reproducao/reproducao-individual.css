@@ -189,23 +189,210 @@
 
 .repro-individual table.fin-tabela{border-collapse:separate!important;border-spacing:0!important;overflow:hidden}.repro-individual table.fin-tabela tbody tr:last-child td{border-bottom:0!important}
 
-.repro-individual .repro-acompanhamento-com-previsao{grid-template-columns:repeat(4,minmax(0,1fr))}
-.repro-individual .repro-acompanhamento>div{display:grid;grid-template-rows:subgrid;grid-row:span 3;row-gap:6px;justify-items:center;align-items:center;text-align:center}
-.repro-individual .repro-acompanhamento dd,.repro-individual .repro-acompanhamento small{margin-top:0;padding-left:0}
-.repro-individual .repro-acompanhamento dd{grid-row:2}
-.repro-individual .repro-acompanhamento small{grid-row:3}
-.repro-previsao-link{display:inline-flex;align-items:center;gap:4px;border-radius:var(--radius-btn,8px);text-align:left;color:var(--primary);cursor:pointer}
-.repro-previsao-link:hover{text-decoration:underline}
-.repro-previsao-link:focus-visible{outline:2px solid var(--primary);outline-offset:4px}
-.repro-previsao-link svg{flex:none}
-.repro-individual .repro-previsao-ultrapassada{background:var(--fin-warning-bg)}
-.repro-individual .repro-previsao-ultrapassada small{color:var(--warn)}
-@media(max-width:1100px) and (min-width:701px){
- .repro-individual .repro-acompanhamento-com-previsao{grid-template-columns:repeat(2,minmax(0,1fr))}
- .repro-individual .repro-acompanhamento-com-previsao>div:nth-child(n+3){border-top:1px solid var(--border)}
- .repro-individual .repro-acompanhamento-com-previsao>div:nth-child(3){border-left:0}
+.repro-individual { color-scheme: light; }
+.repro-individual > [role="tabpanel"] > .repro-secao-principal { margin: 0; }
+.repro-secao-principal > header > h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 18px;
+  font-weight: 650;
 }
-@media(max-width:700px){
- .repro-individual .repro-acompanhamento-com-previsao{grid-template-columns:1fr}
- .repro-individual .repro-acompanhamento>div{grid-template-rows:auto;grid-row:auto}
+.repro-secao-principal > header { padding: 12px 16px; }
+.repro-subsecao-conteudo > .repro-subsecao + .repro-subsecao { margin-top: 12px; }
+.repro-individual > [role="tabpanel"] > .repro-secao-principal { background: var(--card); }
+
+.pecuaria-content .rebanho-content .pec-ficha.ficha-animal-geral > #ficha-painel-reproducao { margin-top: 10px; }
+#ficha-painel-reproducao .repro-individual { gap: 16px; }
+
+.repro-situacao-atual {
+  container-type: inline-size;
+  padding-block: 12px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.repro-situacao-atual > header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+
+.repro-individual #acompanhamento-reprodutivo-titulo, .repro-individual #historico-reprodutivo-animal-titulo {
+  font-size: 24px !important;
+  font-weight: 720;
+  line-height: 1.2;
+  letter-spacing: -.02em;
+  color: var(--ink);
+}
+
+.repro-situacao-atual > header time {
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: 16px;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+.repro-situacao-cartoes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.repro-situacao-cartoes > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.repro-situacao-cartoes > div:first-child {
+  background: color-mix(in srgb, var(--primary) 7%, var(--card));
+}
+
+.repro-situacao-cartoes dt,
+.repro-situacao-cartoes small {
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.repro-situacao-cartoes dd {
+  color: var(--primary);
+  font-size: clamp(18px, 2.2cqi, 26px);
+  font-weight: 720;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.repro-situacao-cartoes .repro-manejo-sem-agenda {
+  color: var(--ink-3);
+  font-size: 16px;
+}
+
+.repro-situacao-cartoes .repro-dado-acao {
+  min-height: 40px;
+  height: auto;
+  max-width: 100%;
+  justify-content: flex-start;
+  padding: 0;
+  color: var(--primary);
+  font: inherit;
+  white-space: normal;
+  text-align: left;
+}
+
+.repro-situacao-previsao {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+  padding-top: 4px;
+  color: var(--ink-2);
+}
+
+.repro-situacao-previsao small { flex-basis: 100%; }
+
+.repro-acoes-situacao { margin-inline-start: auto; }
+.repro-individual .repro-secoes-abas { margin-block: 0; min-width: 0; }
+.repro-secoes-abas [role="tab"] { min-height: var(--campo-altura); }
+.repro-partos-ficha { display: grid; gap: 4px; margin-block: 8px; }
+.repro-partos-ficha button { text-align: left; color: var(--primary); }
+
+@container (min-width: 830px) {
+  .repro-situacao-cartoes { grid-template-columns: 1.35fr 1fr 1fr 1.12fr; }
+  .repro-situacao-cartoes > div { padding: 16px 20px; }
+}
+
+@container (max-width: 340px) {
+  .repro-situacao-cartoes > div { padding-inline: 10px; }
+  .repro-situacao-atual > header time { padding-inline-start: 8px; }
+}
+
+@media (max-width: 900px) {
+  .repro-situacao-cartoes .repro-dado-acao, .repro-secoes-abas [role="tab"] { min-height: 44px; }
+}
+
+/* A ficha preserva a posição do manejo quando o período muda. */
+#ficha-painel-reproducao > .repro-individual {container-type:inline-size;gap:12px}
+.repro-visao {display:grid;grid-template-columns:clamp(258px,30%,328px) minmax(0,1fr);border:1px solid var(--border);border-radius:14px;overflow:clip;background:var(--card);min-width:0}
+.repro-atalhos,.repro-grupos {display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:8px}
+.repro-atalhos {margin-top:0}
+.repro-atalhos button,.repro-opcoes button,.repro-grupos button {white-space:normal;height:auto;min-height:42px;line-height:1.25;padding:9px 6px}
+.repro-atalhos button {color:var(--ink);gap:6px;font-size:14px}
+.repro-atalhos button svg {color:var(--primary)}
+.repro-menu-principal {background:var(--primary);color:white;font-weight:600;border-radius:9px;padding:10px 18px}
+.repro-menu-principal:hover {filter:brightness(.9)}
+.repro-comandos,.repro-conteudo {display:grid;gap:14px;min-width:0}
+.repro-grupos {padding:4px;background:var(--muted);border-radius:12px}
+.repro-opcoes {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.repro-opcoes-grupos {display:grid}
+.repro-opcoes-grupos>.repro-opcoes {grid-area:1/1;align-content:start}
+.repro-previsao {display:flex;gap:12px;flex-wrap:wrap;align-items:center;background:var(--muted);padding:12px;border-radius:10px}
+.repro-conteudo .repro-secao-principal {border:0;margin:0}
+.repro-conteudo .repro-secao-principal>header {padding:0;border:0;background:none;justify-content:flex-end}
+.repro-conteudo .repro-secao-principal>header>h2 {position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+.repro-conteudo .repro-secao-principal>.repro-subsecao-conteudo {padding:0;display:grid;gap:12px;margin-top:10px}
+.repro-conteudo .repro-partos-ficha button {width:100%;justify-content:space-between;border:1px solid var(--border);min-height:42px}
+.repro-conteudo .repro-partos-ficha button::after {content:'›';font-size:20px}
+@container (max-width:835px){.repro-atalhos{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.repro-visao{grid-template-columns:minmax(0,1fr)}.repro-atalhos button{flex-direction:column;font-size:12px}.repro-grupos{gap:2px}.repro-grupos button{font-size:12px}.repro-opcoes{grid-template-columns:1fr}}
+
+/* O formulário filho usa sua própria camada. Preservar o estado da consulta por baixo. */
+[data-slot=dialog-overlay]:has(+ .repro-consulta[aria-hidden=true] ~ [role=dialog]),
+.repro-consulta[aria-hidden=true]:has(~ [role=dialog]) {visibility:hidden;pointer-events:none!important}
+.repro-conteudo .repro-secao-principal {overflow:visible;border-radius:0}
+.repro-visao #historico-reprodutivo-animal .repro-historia-cabecalho h2 {font-size:19px!important}
+.repro-visao .repro-fase-atual .ftitulo h2 {font-size:18px;white-space:nowrap}
+.repro-visao .repro-fase-atual .ajuda {min-width:30px;min-height:30px;padding:4px}
+.repro-visao .repro-historico-rodape button {flex:none;width:auto;min-width:36px;min-height:36px;border:1px solid var(--border)}
+.repro-visao .repro-historico-rodape span {margin-left:auto}
+.repro-visao .repro-historico-rodape {gap:6px}
+.repro-visao .repro-marco-crias {flex-wrap:nowrap;overflow:auto}
+.repro-visao .repro-marco-crias a {white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.repro-visao .repro-marco-detalhes {font-size:13px;line-height:17px}
+.repro-visao .repro-marco-detalhes p {margin:0}
+.repro-visao .repro-historia-corpo {scrollbar-width:thin}
+@container (min-width:836px) and (max-width:965px) {
+ .repro-atalhos button {font-size:13px;gap:4px}
+}
+@media(max-width:760px) {
+ .repro-visao .repro-fase-atual .ftitulo h2 {font-size:14px}
+ .repro-visao .repro-fase-atual .miolo small {line-height:1.05;font-size:10px}
+ .repro-visao .repro-fase-atual .miolo b {font-size:clamp(11px,3.5vw,17px)}
+}
+@container vida (max-width:456px){
+ .repro-visao .repro-historia-corpo tbody tr {grid-template-columns:96px minmax(0,1fr)}
+ .repro-visao .repro-historia-data time {font-size:12px}
+ .repro-visao .repro-historia-corpo th:first-child {width:96px}
+}
+@container (max-width:300px){
+ .repro-visao .repro-fase-atual {grid-template-columns:minmax(0,1fr);grid-template-rows:auto;justify-items:stretch}
+ .repro-visao .repro-fase-atual :is(.figura-fase,.medidas,.proximo,.cta) {grid-column:1;grid-row:auto}
+ .repro-visao .repro-fase-atual .roda {max-width:155px}
+}
+
+.repro-subsecao .repro-expandir {display:flex;align-items:center;width:100%;gap:10px;text-align:left;font-size:15px;font-weight:650;padding:10px 14px;cursor:pointer;background:var(--muted)}
+.repro-expandir:is(:hover,:focus-visible) {background:var(--accent);color:var(--primary)}
+.repro-expandir>svg {margin-left:auto;flex:none}
+.repro-expandir[aria-expanded=true]>svg {transform:rotate(180deg)}
+.repro-subsecao-conteudo[data-state=closed] {display:none}
+.repro-subsecao-conteudo>.repro-subsecao-acoes {margin-bottom:12px;justify-content:space-between}
+.repro-conteudo .repro-subsecao {margin-top:0}
+.repro-conteudo .repro-subsecao-conteudo {min-width:0}
+.repro-conteudo .repro-subsecao-conteudo a.underline {display:inline-flex;align-items:center;padding:6px 10px;border:1px solid var(--border);border-radius:8px;text-decoration:none;color:var(--primary);font-weight:600}
+.repro-conteudo .repro-subsecao-conteudo a.underline:hover {background:var(--accent)}
+@container vida (max-width:456px) {
+ .repro-visao .repro-historia-corpo {--altura-evento:86px}
+ .repro-visao .repro-historia-corpo tbody tr {padding:2px 0}
+ .repro-visao .repro-historia-corpo .repro-marco-acoes button {min-height:32px;height:32px}
+ .repro-visao .repro-historia-data time {font-size:12px!important}
 }

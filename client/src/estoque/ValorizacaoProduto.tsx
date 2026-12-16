@@ -1,6 +1,5 @@
 import { DatePicker } from "../components/DatePicker";
 import "./estoque-theme.css";
-import { AjudaCampo } from "@/components/Dica";
 import { useEffect, useRef, useState } from "react";
 import { abrirValorEstoque, consultarValorizacao, type DiagnosticoValorizacao } from "./api";
 import { Button, brl, dataBR, ErrorBox, TabelaFinanceira, type ColunaTabela } from "../financeiro/financeiro-ui";
@@ -10,7 +9,7 @@ import { SelectCampo } from "@/financeiro/SelectCampo";
 const hoje = () => new Date().toISOString().slice(0,10);
 type GrupoValor = DiagnosticoValorizacao["grupos"][number];
 
-export function ValorizacaoProduto({ produtoId, propriedadeId, podeEditar, onSalvo, unidade = "" }: { produtoId: string; propriedadeId: number; podeEditar: boolean; onSalvo: () => void; unidade?: string }) {
+export function ValorizacaoProduto({ produtoId, propriedadeId, podeEditar, onSalvo, unidade = "", revisaoExterna = 0 }: { produtoId: string; propriedadeId: number; podeEditar: boolean; onSalvo: () => void; unidade?: string; revisaoExterna?: number }) {
   const [data, setData] = useState(hoje);
   const [dados, setDados] = useState<DiagnosticoValorizacao | null>(null);
   const [grupo, setGrupo] = useState("");
@@ -27,7 +26,7 @@ export function ValorizacaoProduto({ produtoId, propriedadeId, podeEditar, onSal
     if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) { setErro("Informe uma data de corte válida"); return; }
     consultarValorizacao(produtoId, propriedadeId, data).then(d => { if (vivo) setDados(d); }).catch(e => { if (vivo) setErro(String(e.message)); });
     return () => { vivo = false; };
-  }, [produtoId, propriedadeId, data, revisao]);
+  }, [produtoId, propriedadeId, data, revisao, revisaoExterna]);
   const pendentes = dados?.grupos.filter(g => g.estadoValor === "DESCONHECIDO" && Number(g.quantidade) > 0) ?? [];
   const selecionado = pendentes.find(g => (g.partidaId ?? "sem-rastreio") === grupo);
   async function confirmar() {
@@ -53,7 +52,7 @@ export function ValorizacaoProduto({ produtoId, propriedadeId, podeEditar, onSal
       {selecionado?.metodo !== "FIFO_AQUISICAO_V1" && <><label className="text-sm">Valor total comprovado (R$)<input required className={classeInput} type="number" min="0" step="0.01" value={valor} disabled={ocupado} onChange={e => setValor(e.target.value)} /></label>
       <label className="text-sm">Referência da aquisição ou inventário<input required minLength={2} maxLength={200} className={classeInput} value={referencia} disabled={ocupado} onChange={e => setReferencia(e.target.value)} /></label></>}
       {selecionado?.metodo === "FIFO_AQUISICAO_V1" && <fieldset className="grid gap-3"><legend>Origens comprovadas do saldo</legend>
-        <p className="text-sm text-ink-3">Informe aquisições conhecidas em linhas separadas. Se a evidência for apenas um inventário inicial, identifique essa abertura na referência. A soma deve corresponder a {selecionado.quantidade} disponíveis.</p>
+        <p className="text-sm text-ink-3">Total: {selecionado.quantidade} disponíveis</p>
         {origens.map((o,i) => <fieldset key={o.id} className="grid gap-2 rounded border border-border p-3"><legend>Origem {i+1}</legend>
           <label className="text-sm">Quantidade da origem<input required className={classeInput} type="number" min="0.001" step="0.001" value={o.quantidade} disabled={ocupado} onChange={e => setOrigens(v=>v.map(x=>x.id===o.id?{...x,quantidade:e.target.value}:x))} /></label>
           <label className="text-sm">Valor total da origem (R$)<input required className={classeInput} type="number" min="0" step="0.01" value={o.valor} disabled={ocupado} onChange={e => setOrigens(v=>v.map(x=>x.id===o.id?{...x,valor:e.target.value}:x))} /></label>

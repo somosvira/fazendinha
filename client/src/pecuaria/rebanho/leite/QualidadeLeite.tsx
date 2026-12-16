@@ -3,7 +3,8 @@ import { PainelCadastro } from "@/financeiro/PainelCadastro";
 import { CampoResponsavel, RESPONSAVEL_VAZIO, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
 import { DatePicker } from "../../../components/DatePicker";
 import { CabecalhoRotinaLeite } from "./CabecalhoRotinaLeite";
-import { CalendarDays, FlaskConical, Plus } from "lucide-react";
+import { FlaskConical, Plus, FileText, Link2 } from "lucide-react";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import { useBuscaUrl } from "../../../lib/useBuscaUrl";
 import { valorResultadoQualidade } from './resultado-qualidade';
 import { Badge } from "@/components/ui/badge";
@@ -13,9 +14,6 @@ import { ListaConsultaLeite } from "./ListaConsultaLeite";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
 import { SubTabs } from "../../../components/SubTabs";
 import { BarraConsulta } from "../../../financeiro/BarraConsulta";
-import { CampoFiltro } from "../../../financeiro/PainelFiltros";
-import { useRascunhoConsulta } from "../../../financeiro/useRascunhoConsulta";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Paginacao } from "../../../financeiro/financeiro-ui";
 import "./consultas-leite.css";
 import { Button } from "@/components/ui/button";
@@ -43,7 +41,6 @@ import { HistoricoParametrosQualidade } from "./HistoricoParametrosQualidade";
 import { CamposDatasQualidade, DatasQualidade } from "./DatasQualidade";
 import { LaudosQualidade } from "./LaudosQualidade";
 import { Empty } from "@/financeiro/financeiro-ui";
-import { AvisoEscolherSitio } from "../../../components/EscolherSitioSidebar";
 import { EsqueletoLista } from "../../../components/Esqueleto";
 const mensagem = (e: unknown) =>
   e instanceof Error ? e.message : "Não foi possível concluir a operação";
@@ -64,7 +61,6 @@ export function QualidadeLeite({ podeLancar: podeLancarPerfil }: { podeLancar: b
   // Registros e correções exigem um sítio: em Consolidado (resposta do servidor) a consulta é só leitura.
   const podeLancar = podeLancarPerfil && amostras?.consolidado !== true;
   const [data, setData] = useState(hojeOperacional);
-  const filtros = useRascunhoConsulta({ data }, { data: hojeOperacional() }, v => { setData(v.data); setPagina(1); setSelecionada(null); });
   const [pagina, setPagina] = useState(1),
     [revisao, setRevisao] = useState(0);
   const [erro, setErro] = useState(""),
@@ -145,7 +141,7 @@ export function QualidadeLeite({ podeLancar: podeLancarPerfil }: { podeLancar: b
     <section className="leite-operacoes">
       <CabecalhoRotinaLeite titulo="Qualidade do leite" rotuloAjuda="Sobre qualidade do leite" />
       <SubTabs aparencia="segmentado" variant="financeiro" ariaLabel="Consultas da qualidade" tabs={[{ id: "amostras", label: "Amostras" }, { id: "resultados", label: "Resultados" }]} active={aba} onSelect={setAba} />
-      {aba === "amostras" && <BarraConsulta edicaoFiltros={filtros} adicionais={<CampoFiltro rotulo="Consultar até"><DatePicker required value={filtros.rascunho.data} onChange={(valor) => { if(valor) filtros.editar("data", valor); }} /></CampoFiltro>} acao={<>
+      {aba === "amostras" && <BarraConsulta acao={<>
         {podeLancar && (
           <Button disabled={!propriedadeResolvida}
             onClick={() => {
@@ -164,8 +160,8 @@ export function QualidadeLeite({ podeLancar: podeLancarPerfil }: { podeLancar: b
             Criar formato de laudo
           </Button>
         )}
-      </>} />}
-      {aba === "resultados" && (amostras?.consolidado ? <AvisoEscolherSitio /> : <HistoricoParametrosQualidade sitio={sitio} formatos={formatos} data={data} revisao={revisao} />)}
+      </>}><label className="leite-data-consulta">Amostras até<DatePicker required aria-label="Amostras até" value={data} onChange={valor => { if (valor) { setData(valor); setPagina(1); setSelecionada(null); } }} /></label></BarraConsulta>}
+      {aba === "resultados" && <HistoricoParametrosQualidade sitio={sitio} formatos={formatos} data={data} revisao={revisao} />}
       {erro && <p role="alert">{erro} <Button type="button" variant="outline" onClick={() => setRevisao(r => r + 1)}>Tentar novamente</Button></p>}
       {aviso && <p role="status">{aviso}</p>}
       {carregando && <p role="status">Consultando laudos…</p>}
@@ -195,8 +191,7 @@ export function QualidadeLeite({ podeLancar: podeLancarPerfil }: { podeLancar: b
       )}
       {aba === "amostras" && amostras && (
         <>
-          <div className="leite-qualidade-contexto"><span><CalendarDays size={17} aria-hidden />Amostras até <time dateTime={data}>{formatarDataBR(data)}</time></span></div>
-          {!amostras.itens.length ? <Empty icone={FlaskConical}><strong>Nenhuma amostra até {formatarDataBR(data)}</strong><p>Registre a coleta mesmo se o resultado ainda não chegou.</p></Empty> : <>
+          {!amostras.itens.length ? <Empty icone={FlaskConical}><strong>Nenhuma amostra até {formatarDataBR(data)}</strong></Empty> : <>
           <ListaConsultaLeite icone={FlaskConical} compacta rotulo="Amostras e resultados" itens={amostras.itens} chaveDe={a => a.id} colunas={[
             { chave: "data", titulo: "Coleta", principal: true, celula: a => a.data.slice(0, 10).split("-").reverse().join("/") },
             ...(amostras.consolidado ? [{ chave: "sitio", titulo: "Sítio", celula: (a: AmostraQualidade & { sitio?: string | null }) => a.sitio ?? "—" }] : []),
@@ -210,21 +205,21 @@ export function QualidadeLeite({ podeLancar: podeLancarPerfil }: { podeLancar: b
         </>
       )}
       {selecionada && (
-        <Dialog open onOpenChange={v => { if (!v) setSelecionada(null); }}><DialogContent className="leite-consulta-dialog leite-laudo-dialog" data-fin-scroll="conteudo" aria-describedby={undefined} onOpenAutoFocus={e=>{e.preventDefault();tituloAmostra.current?.focus()}}><DialogHeader><DialogTitle ref={tituloAmostra} tabIndex={-1}>Detalhes da amostra</DialogTitle></DialogHeader><DetalheAmostra
+        <ModalTerrano titulo="Detalhes da amostra" icone={FlaskConical} largura="ampla" className="leite-consulta-dialog leite-laudo-dialog" alturaFixa refTitulo={tituloAmostra} onOpenAutoFocus={e=>{e.preventDefault();tituloAmostra.current?.focus()}} onFechar={() => setSelecionada(null)}><DetalheAmostra
           key={selecionada.id}
           inicial={selecionada}
           sitio={selecionada.propriedadeId}
           podeLancar={podeLancar}
           onFechar={() => setSelecionada(null)}
           onSalvo={() => salvo("Amostra atualizada com histórico preservado.")}
-        /></DialogContent></Dialog>
+        /></ModalTerrano>
       )}
-      <SecaoDetalhesLeite className="leite-formatos-dialog" titulo={<>Formatos de laudo</>}>
+      <SecaoDetalhesLeite icon={FileText} titulo={<>Formatos de laudo</>}>
 
 
         {!formatos.length && <Empty>Nenhum formato configurado.</Empty>}
         {formatos.map((f) => (
-          <div className="leite-form-inline" key={f.id}>
+          <div className="leite-form-inline leite-formato" key={f.id}>
             <span>
               {f.nome} · versão {f.versaoFormato} ·{" "}
               {f.ativo ? "Ativo" : "Inativo"}
@@ -309,10 +304,9 @@ function EditorFormato({
     }
   }
   return (
-    <PainelCadastro aberto titulo="Formato do laudo" onFechar={onCancelar} bloqueado={ocupado}
+    <PainelCadastro icon={FileText} aberto titulo="Formato do laudo" onFechar={onCancelar} bloqueado={ocupado}
       alteracoesExternas={nome !== (anterior?.nome ?? "") || (anterior ? campos !== anterior.campos : campos.length > 0)}
-      rodape={fechar => <>
-        <Button type="button" variant="outline" disabled={ocupado} onClick={fechar}>Cancelar formato</Button>
+      rodape={<>
         <Button type="submit" form={formId} disabled={!campos.length || ocupado}>Salvar formato</Button>
       </>}>
     <form id={formId} className="leite-operacoes"
@@ -410,7 +404,7 @@ export function NovaAmostra({
     }
   }
   const acoes = (fechar: () => void) => <>
-    <Button type="button" variant="outline" disabled={ocupado} onClick={fechar}>Cancelar amostra</Button>
+    {!emModal && <Button type="button" variant="outline" disabled={ocupado} onClick={fechar}>Cancelar amostra</Button>}
     <Button type="submit" form={formId} disabled={ocupado || !formato || (informar && !valores.length)}>
       <Plus size={17} aria-hidden />Registrar amostra
     </Button>
@@ -422,8 +416,8 @@ export function NovaAmostra({
         void salvar();
       }}
     >
-      <fieldset disabled={ocupado}>
-        <legend>Registrar amostra de leite</legend>
+      <fieldset disabled={ocupado} aria-label={emModal ? "Registrar amostra de leite" : undefined}>
+        {!emModal && <legend>Registrar amostra de leite</legend>}
         <div className="leite-form-inline">
           <label>
             Data da coleta
@@ -520,17 +514,12 @@ export function NovaAmostra({
             onChange={setValores}
           />
         )}
-        {!informar && (
-          <p>
-            A coleta ficará aguardando resultado. Nenhum valor será presumido.
-          </p>
-        )}
         {erro && <p role="alert">{erro}</p>}
         {!emModal && <div className="leite-form-inline">{acoes(onCancelar)}</div>}
       </fieldset>
     </form>
   );
-  return emModal ? <PainelCadastro aberto titulo="Registrar amostra" onFechar={onCancelar} bloqueado={ocupado}
+  return emModal ? <PainelCadastro icon={FlaskConical} aberto titulo="Registrar amostra" onFechar={onCancelar} bloqueado={ocupado}
     alteracoesExternas={data !== dataInicial || !!tipoId || sujeito !== "ANIMAL" || !!animal || !!entradaId || !!dataResultado || !!dataRecebimento}
     rodape={acoes}>{formulario}</PainelCadastro> : formulario;
 }
@@ -797,9 +786,6 @@ function DetalheAmostra({
         )}
       </section>
       </div>
-      <Button variant="outline" type="button" className="leite-secondary" onClick={onFechar}>
-        Fechar amostra
-      </Button>
     </section>
   );
 }
@@ -899,12 +885,8 @@ function OrigemQualidade({
     };
   }, [sitio, data, busca, pagina]);
   return (
-    <SecaoDetalhesLeite  titulo={<>Vincular à origem de estoque (opcional)</>}>
+    <SecaoDetalhesLeite icon={Link2}  titulo={<>Vincular à origem de estoque (opcional)</>}>
 
-      <p>
-        Escolha apenas quando o laudo comprovar o vínculo. Origens já consumidas
-        também permanecem disponíveis para consulta.
-      </p>
       {entradaId && selecionada ? (
         <p>
           {selecionada.produtoNome} · {selecionada.data.slice(0, 10)} ·{" "}

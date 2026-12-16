@@ -1,5 +1,6 @@
+import { formatarLancamento } from "./data-lancamento";
 import { useEffect, useState, type ReactNode } from "react";
-import { CalendarDays } from "lucide-react";
+import { CalendarDays, CalendarClock } from "lucide-react";
 import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
 import { formatBRDateISO } from "../../../lib/hoje";
@@ -48,7 +49,7 @@ function DetalhesPrevisao({ gestacao, hoje }: { gestacao: PrevisaoIndividual; ho
         {revisoes.map(revisao => <li key={revisao.id} className="grid gap-1 py-2">
           <strong>{revisao.previsaoAnterior ? formatBRDateISO(revisao.previsaoAnterior) : "Pendente"} → {revisao.previsaoNova ? formatBRDateISO(revisao.previsaoNova) : "Pendente"}</strong>
           <span>{revisao.motivo}</span>
-          <span className="text-ink-3">{formatBRDateISO(revisao.criadoEm)} · {revisao.autor ?? "Autor não informado"}</span>
+          <span className="text-ink-3">{formatarLancamento(revisao.criadoEm)} · {revisao.autor ?? "Autor não informado"}</span>
         </li>)}
       </ul>
     </section>}
@@ -83,9 +84,8 @@ export function PrevisaoPartoModal({
     return () => controle.abort();
   }, [animalId, propriedadeId, hoje, gestacaoId, recarregar]);
 
-  return <DialogFinanceiro titulo="Previsão de parto" eyebrow={animal} onClose={onFechar}
-    rodape={<Button secondary onClick={onFechar}>Fechar</Button>}>
-    <div className="grid gap-4 p-5">
+  return <DialogFinanceiro icon={CalendarClock} titulo="Previsão de parto" eyebrow={animal} onClose={onFechar}>
+    <div className="grid gap-4">
       <ErrorBox erro={erro}/>
       {gestacao ? <DetalhesPrevisao gestacao={gestacao} hoje={hoje}/>
         : erro ? <Button secondary onClick={() => { setErro(""); setRecarregar(valor => valor + 1); }}>Tentar novamente</Button>

@@ -60,7 +60,7 @@ export function ResumoListaAnimais({ painel, categorias, lotesDisponiveis, onCat
         <div><strong>{valor.toLocaleString("pt-BR")}</strong>{" "}<span>{nome}</span></div>
       </button>)}</div>
     <div className="animais-composicao">
-      <header><h2><ChartNoAxesCombined size={17} aria-hidden="true" /> Composição do efetivo</h2><small>{atualizando ? "Atualizando recorte…" : fatias.some(f => f.outras) ? "5 maiores + outras · ativos nos filtros" : "Ativos nos filtros · antes da paginação"}</small></header>
+      <header><h2><ChartNoAxesCombined size={17} aria-hidden="true" /> Composição do efetivo</h2><small>{atualizando ? "Atualizando…" : ""}</small></header>
       {!fatias.length || painel.totalAtivos <= 0 ? <Empty>Não há animais ativos neste recorte.</Empty> : <>
         <ChartContainer config={config} className="animais-composicao-chart" role="img" aria-label="Distribuição dos animais ativos por categoria. Valores na legenda.">
           <BarChart data={dados} layout="vertical" margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>

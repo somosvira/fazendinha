@@ -3,15 +3,14 @@ import "./consulta-relatorio-ui.css";
 import type {ReactNode} from 'react';
 import {CalendarDays,Download,Printer,SlidersHorizontal} from 'lucide-react';
 import {Button} from '@/components/ui/button';
-import {Card} from '@/components/ui/card';
-import {Dialog,DialogContent,DialogHeader,DialogTitle} from '@/components/ui/dialog';
+import { ModalTerrano } from "@/components/ModalTerrano";
 import {DropdownMenu,DropdownMenuTrigger,DropdownMenuContent,DropdownMenuItem} from '@/components/ui/dropdown-menu';
 
 export function BarraRelatorio({children,acoes}:{children:ReactNode;acoes?:ReactNode}){
  return <div className="rel-consulta-toolbar print:hidden"><div className="rel-consulta-contexto">{children}</div>{acoes}</div>;
 }
-export function PeriodoRelatorio({periodo,titulo='Período e filtros',aberto,onOpenChange,children,referencia=false}:{periodo:string;titulo?:string;aberto:boolean;onOpenChange:(v:boolean)=>void;children:ReactNode;referencia?:boolean}){
- return <><Card className="rel-periodo-compacto"><CalendarDays size={19} aria-hidden/><strong>{periodo}</strong><Button variant="outline" size="sm" onClick={()=>onOpenChange(true)}><SlidersHorizontal size={15}/>{referencia?'Data e filtros':'Período e filtros'}</Button></Card><Dialog open={aberto} onOpenChange={onOpenChange}><DialogContent className="rel-detalhe-dialog" aria-describedby={undefined}><DialogHeader><DialogTitle>{titulo}</DialogTitle></DialogHeader>{children}</DialogContent></Dialog></>;
+export function PeriodoRelatorio({periodo,titulo='Período',aberto,onOpenChange,children,referencia=false}:{periodo:string;titulo?:string;aberto:boolean;onOpenChange:(v:boolean)=>void;children:ReactNode;referencia?:boolean}){
+ return <><Button className="rel-periodo-botao" variant="outline" aria-haspopup="dialog" aria-label={`${referencia?'Data':'Período'}: ${periodo}`} onClick={()=>onOpenChange(true)}><CalendarDays size={18} aria-hidden/>{periodo}</Button><ModalTerrano aberto={aberto} titulo={titulo} icone={SlidersHorizontal} className="rel-detalhe-dialog" onFechar={()=>onOpenChange(false)}>{children}</ModalTerrano></>;
 }
 export type AcaoRelatorio={rotulo:string;executar:()=>void;desabilitado?:boolean;icone?:ReactNode};
 export function AcoesRelatorio({imprimir,rotuloImprimir='Imprimir relatório',impressaoDesabilitada=false,acoes=[]}:{imprimir?:()=>void;rotuloImprimir?:string;impressaoDesabilitada?:boolean;acoes?:AcaoRelatorio[]}){

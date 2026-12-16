@@ -10,6 +10,7 @@ import { brl, Empty, tamanhoValorDestaque, type TomFinanceiro } from "./financei
 
 export function resumoVencidos(itens: Compromisso[], tipo: Compromisso["tipo"]) {
   const vencidos = itens.filter(item => item.vencido && item.tipo === tipo);
+  if (!vencidos.length) return undefined;
   const centavos = vencidos.reduce((total, item) => total + Math.round(Number(item.saldoPendente) * 100), 0);
   return `Vencido: ${brl(centavos / 100)} · ${vencidos.length} ${vencidos.length === 1 ? "item" : "itens"}`;
 }
@@ -42,8 +43,7 @@ export function ContasDisponibilidade({ contas, onAbrir, onAbrirConta, cobertura
   const saldo = incluidas.reduce((total, conta) => total + Math.round(Number(conta.saldoAtual) * 100), 0) / 100;
   return <Card data-fin-tom="entrada" className="fin-painel h-full min-w-0 gap-0 overflow-hidden rounded-lg border-border py-0 shadow-none">
     <div className="fin-cabecalho flex items-center gap-3 p-4"><span className="fin-section-icon"><Landmark aria-hidden="true" /></span><div><h2 className="font-sans text-xl">Contas e disponibilidade</h2></div></div>
-    <div className="px-4 pb-3"><p className="text-xs text-muted-foreground">Saldo disponível · {incluidas.length} {incluidas.length === 1 ? "conta incluída" : "contas incluídas"}</p><strong className={`text-2xl tabular-nums ${saldo < 0 ? "text-destructive" : "text-[var(--pos)]"}`}>{brl(saldo)}</strong></div>
-    {coberturaParcial && <p className="px-4 pb-3 text-xs text-muted-foreground">Saldos dos sítios que usam Contas e extratos.</p>}
+    {!!incluidas.length && <div className="px-4 pb-3"><p className="text-xs text-muted-foreground">Saldo disponível · {incluidas.length} {incluidas.length === 1 ? "conta" : "contas"}</p><strong className={`text-2xl tabular-nums ${saldo < 0 ? "text-destructive" : "text-[var(--pos)]"}`}>{brl(saldo)}</strong></div>}
     {incluidas.length ? <ListaContas contas={incluidas} onAbrir={onAbrirConta} /> : <Empty icone={Landmark}>Nenhuma conta incluída no saldo disponível.</Empty>}
     {!!excluidas.length && <Collapsible className="border-t border-border">
       <CollapsibleTrigger asChild><Button variant="ghost" className="h-auto w-full justify-between whitespace-normal rounded-none p-4 text-left">{excluidas.length} {excluidas.length === 1 ? "conta fora do saldo" : "contas fora do saldo"}<ChevronDown aria-hidden="true" /></Button></CollapsibleTrigger>

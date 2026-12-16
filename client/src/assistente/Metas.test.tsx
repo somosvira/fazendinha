@@ -177,7 +177,7 @@ describe("Metas", () => {
     fireEvent.change(screen.getByLabelText(/Etapas, uma por linha/), {
       target: { value: "Equipamento\nInstalação\nTeste" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     // Pergunta pelo diálogo do sistema; continuar editando preserva o rascunho.
     const pergunta = await screen.findByRole("dialog", { name: "Descartar alterações?" });
     fireEvent.click(within(pergunta).getByRole("button", { name: "Continuar editando" }));

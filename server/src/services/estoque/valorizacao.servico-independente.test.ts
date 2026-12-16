@@ -121,6 +121,27 @@ describe("contraprovas independentes do serviço de valorização, sem banco", (
     expect(resultado.parcelas.map(p => [p.baseId, p.quantidade.toString(), p.valorTotal.toFixed(2)])).toEqual([["origem", "2", "105.00"]]);
   });
 
+  it("retira do saldo atual mesmo com aquisição posterior ao dia da fazenda", async () => {
+    const tx = criarTx();
+    const amanha = new Date("2026-10-17");
+    const estoque = [movimento("10"), { ...movimento("20"), id: "futuro", data: amanha }];
+    const bases = [base("atual", "10", "50"), { ...base("futura", "20", "200"), disponivelDesde: amanha }];
+    tx.movimentoEstoque.findMany.mockImplementation(async ({ select, where }) => {
+      if (select) return where.NOT ? [] : [estoque[1]];
+      return estoque.filter(m => !where.data?.lte || m.data <= where.data.lte);
+    });
+    tx.baseValorizacaoEstoque.findMany.mockImplementation(async ({ where }) =>
+      bases.filter(b => !where.disponivelDesde?.lte || b.disponivelDesde <= where.disponivelDesde.lte),
+    );
+    const pedido = { produtoId: "produto", propriedadeId: 1, data, hoje: data };
+    const saida = await planejarSaidaTx(banco(tx), { ...pedido, quantidade: "1" });
+    expect(saida.parcelas).toEqual([{ baseId: "atual", quantidade: D(1), valorTotal: D(5) }]);
+    await expect(planejarSaidaTx(banco(tx), { ...pedido, quantidade: "11" })).rejects.toMatchObject({ code: "SALDO_INSUFICIENTE" });
+    expect(tx.movimentoEstoque.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ NOT: expect.objectContaining({ data: { gt: data } }) }),
+    }));
+  });
+
   it("retira do FIFO compartilhado e confere o período financeiro do sítio do fato", async () => {
     const tx = criarTx();
     tx.$queryRaw.mockResolvedValue([{ modo: "UNICO" }]);
@@ -207,6 +228,75 @@ describe("contraprovas independentes do serviço de valorização, sem banco", (
     expect(resultado).toMatchObject({ permitido: false, posteriores: [posterior] });
     expect(tx.movimentoEstoque.update).not.toHaveBeenCalled();
     await expect(planejarSaidaTx(banco(tx), { produtoId: "produto", propriedadeId: 1, data, quantidade: "1" })).rejects.toMatchObject({ code: "CONFLITO" });
+  });
+
+  it("permite a compra atual com aquisição futura independente e usa o lastro atual", async () => {
+    const tx = criarTx();
+    const amanha = new Date("2026-10-17");
+    const futura = { ...movimento("20"), id: "futura", data: amanha };
+    const atual = base("atual", "10", "50");
+    tx.movimentoEstoque.findMany.mockImplementation(async ({ select, where }) => {
+      if (select) return where.NOT ? [] : [futura];
+      return where.data?.lte ? [movimento("10")] : [movimento("10"), futura];
+    });
+    tx.baseValorizacaoEstoque.findMany.mockResolvedValue([atual]);
+    const compra = { ...movimento("5"), id: "compra", data, valorTotal: D(25), custoUnitario: D(5) } as unknown as MovimentoEstoque;
+
+    await registrarEntradaValorizadaTx(banco(tx), compra, [], undefined, data);
+    expect(tx.baseValorizacaoEstoque.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ origemMovimentoId: "compra", disponivelDesde: data }),
+    }));
+    expect(tx.movimentoEstoque.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ data: { lte: data }, id: { not: "compra" } }),
+    }));
+  });
+
+  it("protege a base futura de um lote que ainda não tem base na data atual", async () => {
+    const tx = criarTx();
+    tx.produto.findUniqueOrThrow.mockResolvedValue({ rastrearPartidas: true });
+    tx.baseValorizacaoEstoque.findFirst.mockResolvedValue({
+      ...base("futura", "0", "0", "grupo"), disponivelDesde: new Date("2026-10-17"),
+    });
+    const compra = { ...movimento("5"), id: "compra", data, valorTotal: D(25), custoUnitario: D(5) } as unknown as MovimentoEstoque;
+
+    await expect(registrarEntradaValorizadaTx(banco(tx), compra, [{ partidaId: "grupo", quantidade: "5" }], undefined, data))
+      .rejects.toMatchObject({ code: "CONFLITO", message: expect.stringContaining("data posterior") });
+    expect(tx.baseValorizacaoEstoque.create).not.toHaveBeenCalled();
+    expect(tx.parcelaValorizacaoEstoque.create).not.toHaveBeenCalled();
+  });
+
+  it("estorna saída atual com aquisição futura sem tocar a base futura", async () => {
+    const tx = criarTx();
+    const futura = { ...movimento("20"), id: "futura", data: new Date("2026-10-17") };
+    tx.movimentoEstoque.findMany.mockImplementation(async ({ where }) => where.NOT ? [] : [futura]);
+    tx.movimentoEstoque.findUniqueOrThrow.mockResolvedValueOnce({
+      ...movimento("1"), tipo: "SAIDA", origem: "RETIRADA_CAIXA", data, metodoValorizacao: "FIFO_AQUISICAO_V1",
+      parcelasValorizacao: [{ baseId: "atual", ordem: 0, quantidade: D(-1), valorTotal: D(-5) }],
+    }).mockResolvedValueOnce({ id: "inverso", data });
+
+    await registrarInversoValorizadoTx(banco(tx), "original", "inverso", data);
+    expect(tx.parcelaValorizacaoEstoque.createMany).toHaveBeenCalledWith({
+      data: [{ movimentoEstoqueId: "inverso", baseId: "atual", ordem: 0, quantidade: D(1), valorTotal: D(5) }],
+    });
+  });
+
+  it("cancela a aquisição futura na mesma data sem reverter o consumo anterior", async () => {
+    const tx = criarTx();
+    const amanha = new Date("2026-10-17");
+    const original = {
+      ...movimento("20"), id: "futuro", data: amanha, metodoValorizacao: "FIFO_AQUISICAO_V1",
+      parcelasValorizacao: [{ baseId: "aquisicao", ordem: 0, quantidade: D(20), valorTotal: D(200) }],
+    };
+    tx.movimentoEstoque.findUniqueOrThrow.mockImplementation(async ({ where }) =>
+      where.id === "futuro" ? original : { id: "inverso", data: amanha },
+    );
+    await registrarInversoValorizadoTx(banco(tx), "futuro", "inverso", data);
+    expect(tx.parcelaValorizacaoEstoque.count).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ movimentoEstoque: expect.objectContaining({ data: { gte: amanha } }) }),
+    }));
+    expect(tx.parcelaValorizacaoEstoque.createMany).toHaveBeenCalledWith({
+      data: [{ movimentoEstoqueId: "inverso", baseId: "aquisicao", ordem: 0, quantidade: D(-20), valorTotal: D(-200) }],
+    });
   });
 
   it("consulta temporal exige corte da abertura alcançado e filtra as parcelas pelo fato", async () => {

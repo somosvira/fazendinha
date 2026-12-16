@@ -51,10 +51,10 @@ it("agenda oculta o sítio anterior enquanto consulta outro e ignora resposta ob
   await screen.findAllByText("02/11/2026");
   tela.rerender(<AcompanhamentoReprodutivo atualizacao={0} propriedadeId={8}/>);
   expect(screen.queryByText("VACA-7")).toBeNull();
-  expect(screen.queryByText(/Nenhum retorno/)).toBeNull();
+  expect(screen.queryByText(/Nenhuma atividade/)).toBeNull();
   tela.rerender(<AcompanhamentoReprodutivo atualizacao={0} propriedadeId={9}/>);
   await act(async () => resolverTerceiro(vazio));
-  await screen.findByText(/Nenhum retorno ou previsão com os critérios atuais/);
+  await screen.findByText(/Nenhuma atividade encontrada/);
   await act(async () => resolverSegundo({ ...vazio, retornos: [{ origem: "PREVISAO_PARTO", origemId: "p2", animalId: "VACA-8", data: "2026-11-02", status: "PREVISTO", propriedadeId: 8 }] }));
   expect(screen.queryByText("VACA-8")).toBeNull();
 });
@@ -62,7 +62,7 @@ it("falha na agenda não é apresentada como agenda vazia", async () => {
   vi.mocked(obterSugestoesVisita).mockRejectedValue(new Error("Agenda indisponível"));
   render(<AcompanhamentoReprodutivo atualizacao={0} propriedadeId={7}/>);
   await screen.findByRole("alert");
-  expect(screen.queryByText(/Nenhum retorno/)).toBeNull();
+  expect(screen.queryByText(/Nenhuma atividade/)).toBeNull();
   expect(screen.queryByRole("status")).toBeNull();
 });
 
@@ -96,4 +96,20 @@ it("agenda filtra o dia exibido em São Paulo para HORA e preserva o dia civil p
  await screen.findAllByText("18/10/2026, 21:30");
  expect(screen.getAllByRole("row")).toHaveLength(3);
  expect(screen.getAllByText("18/10/2026 · horário não informado").length).toBeGreaterThan(0);
+});
+
+it("a Agenda aponta para o exame ou para a demanda da ficha, mantendo sítio e retorno", async () => {
+  window.history.replaceState({}, "", "/pecuaria/reproducao?rotina=agenda&sitio=7");
+  vi.mocked(obterSugestoesVisita).mockResolvedValue({ ...vazio, retornos: [
+    { origem: "AVALIACAO", origemId: "exame", animalId: "a", data: "2026-12-19", status: "PENDENTE", propriedadeId: 7 },
+    { origem: "RECONFIRMACAO", origemId: null, demandaId: "demanda", animalId: "a", data: "2026-12-20", status: "PENDENTE", propriedadeId: 7 },
+  ] });
+  render(<AcompanhamentoReprodutivo atualizacao={0} propriedadeId={7}/>);
+  const links = (await screen.findAllByRole("link", {name: "Ver ação"})).map(a => new URL((a as HTMLAnchorElement).href));
+  expect(links[0].pathname).toBe("/pecuaria/rebanho/animais/a");
+  expect(links[0].hash).toBe("#reproducao");
+  expect(links[0].searchParams.get("sitio")).toBe("7");
+  expect(links[0].searchParams.get("retorno")).toContain("rotina=agenda");
+  expect(links[0].searchParams.get("fatoId")).toBe("exame");
+  expect(links[1].searchParams.get("demandaId")).toBe("demanda");
 });

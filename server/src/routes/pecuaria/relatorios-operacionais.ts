@@ -66,7 +66,11 @@ relatoriosOperacionaisRouter.get('/animais-historicos',async c=>{
  if(!entrada.success)return c.json({error:entrada.error.issues[0].message,code:'VALIDACAO'},422);
  try{
   const propriedadeId=await resolverEscopoLeitura(c);
-  if(propriedadeId==null)return c.json({error:'Selecione um sítio para buscar animais.',code:'VALIDACAO'},422);
+  if(propriedadeId==null){
+   // Todos os sítios: animais que passaram por qualquer sítio ativo.
+   const sitios=await prisma.propriedade.findMany({where:{ativo:true},select:{id:true}});
+   return c.json({propriedadeId:null,itens:await buscarAnimaisHistoricosRelatorio({in:sitios.map(s=>s.id)},entrada.data.busca)});
+  }
   if(entrada.data.propriedadeId!=null&&entrada.data.propriedadeId!==propriedadeId)return c.json({error:'O sítio da busca não corresponde ao escopo autorizado.',code:'SEM_PERMISSAO'},403);
   return c.json({propriedadeId,itens:await buscarAnimaisHistoricosRelatorio(propriedadeId,entrada.data.busca)});
  }catch(e){return falhaV4(c,e)}

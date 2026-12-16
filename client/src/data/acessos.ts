@@ -43,6 +43,7 @@ export const AREAS: Area[] = [
 
 // Permissões sensíveis (além da visibilidade de abas)
 export const FLAGS: Flag[] = [
+  { id: "restringirGestao", label: "Restringir gestão", desc: "Bloquear IA Terrano, Metas e Configurações gerais para quem não administra acessos" },
   { id: "enviarAplicacoesTablet", label: "Enviar aplicações pelo tablet", desc: "Registrar aplicações para revisão em Sanidade" },
   { id: "revisarAplicacoesTablet", label: "Revisar aplicações do tablet", desc: "Aprovar com baixa de estoque ou devolver com motivo" },
   { id: "gerenciarTemplatesTablet", label: "Gerenciar templates do tablet", desc: "Escolher os produtos de cada template por sítio" },

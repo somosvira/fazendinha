@@ -8,9 +8,9 @@ import {useEffect,useId,useState} from 'react';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Checkbox} from '@/components/ui/checkbox';
-import {Dialog,DialogContent,DialogHeader,DialogTitle} from '@/components/ui/dialog';
 import {AjudaCampo} from '@/components/Dica';
-import {Columns3,FileText,Search} from 'lucide-react';
+import { Columns3, FileText, Search, ListChecks } from "lucide-react";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import {getHojeISO,formatBRDateISO} from '@/lib/hoje';
 import {usePeriodoConsulta} from '../rebanho/reproducao/periodo-consulta';
 import {dateFromIso} from '@/components/DateRangePicker';
@@ -20,7 +20,7 @@ import {consultarFonte,type ResultadoBuilder,type OpcoesAcompanhamento} from './
 import './complementares.css';
 import { Esqueleto, EsqueletoMetricasCorpo, EsqueletoTabelaCorpo } from "../../components/Esqueleto";
 
-type Props={propriedadeId:number;fonte:FonteAcompanhamento;selecionar:(fonte:FonteAcompanhamento)=>void;personalizar:()=>void;podeExportar:boolean};
+type Props={/** null = Todos os sítios. */propriedadeId:number|null;fonte:FonteAcompanhamento;selecionar:(fonte:FonteAcompanhamento)=>void;personalizar:()=>void;podeExportar:boolean};
 export function RelatoriosComplementares({propriedadeId,fonte,selecionar,personalizar,podeExportar}:Props){
  const periodoUrl=usePeriodoConsulta('indicadores');
  const inicioId=useId();
@@ -36,7 +36,7 @@ export function RelatoriosComplementares({propriedadeId,fonte,selecionar,persona
  const assinatura=JSON.stringify([propriedadeId,fonte,consulta,opcoes,comFiltros?pagina:1,porPagina]);
  const definicao=fontesAcompanhamento[fonte];
  const campos=selecao?.fonte===fonte?selecao.ids:definicao.padrao;
- const selecionados=definicao.campos.filter(c=>campos.includes(c.id));
+ const selecionados=[...(dados?.escopoConsolidado?[{id:'sitioConsulta',nome:'Sítio',grupo:'Identificação',ajuda:'Sítio de cada linha em Todos os sítios.'}]:[]),...definicao.campos.filter(c=>campos.includes(c.id))];
  const resultado=dados?.chave===assinatura?dados:null;
  useEffect(()=>{setInicio(periodoUrl.inicio);setFim(periodoUrl.fim);setConsulta(v=>v.inicio===periodoUrl.inicio&&v.fim===periodoUrl.fim?v:{...v,inicio:periodoUrl.inicio,fim:periodoUrl.fim});setPagina(1)},[periodoUrl.inicio,periodoUrl.fim]);
  useEffect(()=>{let ativo=true;setOcupado(true);setErro('');setDados(null);void consultarFonte(fonte,propriedadeId,consulta.inicio,consulta.fim,comFiltros?pagina:1,opcoes,porPagina).then(r=>{if(ativo)setDados({...r,chave:assinatura})}).catch(e=>{if(ativo)setErro(e instanceof Error?e.message:'Não foi possível consultar o relatório.')}).finally(()=>{if(ativo)setOcupado(false)});return()=>{ativo=false}},[assinatura,revisao]);
@@ -57,5 +57,5 @@ export function RelatoriosComplementares({propriedadeId,fonte,selecionar,persona
  <div className="rel-leitura"><label className="rel-complementar-busca"><Search size={16}/><Input aria-label={paginado?'Buscar nesta página':'Buscar animal ou brinco'} placeholder={paginado?'Buscar nesta página':'Buscar animal ou brinco'} value={busca} onChange={e=>{setBusca(e.target.value);setPagina(1)}}/></label><div className="rel-modo"></div></div>
  {!campos.length?<div className="rel-complementar-estado">Selecione ao menos uma variável.</div>:!linhas.length?<div className="rel-complementar-estado"><h3>Nenhum registro neste recorte</h3><Button variant="outline" size="sm" onClick={()=>busca?setBusca(''):setPeriodoAberto(true)}>{busca?'Limpar busca':'Ajustar período'}</Button></div>:<TabelaFinanceira<(typeof exibidas)[number]> compacta rotulo={definicao.nome} itens={exibidas} chaveDe={l=>String(l.id)} colunas={selecionados.map((c,j)=>({chave:c.id,titulo:c.unidade?`${c.nome} (${c.unidade})`:c.nome,cabecalho:<>{c.nome}{c.unidade&&` (${c.unidade})`}<AjudaCampo rotulo={`Sobre ${c.nome}`} texto={c.ajuda}/></>,principal:j===0,celula:l=>mostrar(c.id,l[c.id],c.unidade)}))} />}
  <footer className="rel-rodape"><span>{linhas.length} registros{paginado?` nesta página · ${resultado?.total??0} na consulta`:''}{busca?` de ${resultado?.total??0}`:''}</span><PaginacaoTerrano pagina={paginaAtual} totalPaginas={totalPaginas} total={paginado ? resultado?.total ?? 0 : linhas.length} porPagina={porPagina} rotulo="Paginação dos registros do relatório" substantivo="registros" onPagina={setPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} /></footer></>}
- </section><Dialog open={dialogo} onOpenChange={setDialogo}><DialogContent className="rel-detalhe-dialog" aria-describedby={undefined}><DialogHeader><DialogTitle>Variáveis de {definicao.nome}</DialogTitle></DialogHeader><div className="rel-complementar-campos">{definicao.campos.map(c=><label key={c.id}><Checkbox checked={campos.includes(c.id)} onCheckedChange={v=>setSelecao({fonte,ids:v?[...campos,c.id]:campos.filter(id=>id!==c.id)})}/><span>{c.nome}{c.unidade&&` (${c.unidade})`}</span><AjudaCampo rotulo={`Ajuda de ${c.nome}`} texto={c.ajuda}/></label>)}</div><Button onClick={()=>setDialogo(false)}>Concluir seleção</Button></DialogContent></Dialog></div>;
+ </section><ModalTerrano aberto={dialogo} titulo={<>Variáveis de {definicao.nome}</>} icone={ListChecks} className="rel-detalhe-dialog" onFechar={()=>setDialogo(false)} rodape={<Button onClick={()=>setDialogo(false)}>Concluir seleção</Button>}><div className="rel-complementar-campos">{definicao.campos.map(c=><label key={c.id}><Checkbox checked={campos.includes(c.id)} onCheckedChange={v=>setSelecao({fonte,ids:v?[...campos,c.id]:campos.filter(id=>id!==c.id)})}/><span>{c.nome}{c.unidade&&` (${c.unidade})`}</span><AjudaCampo rotulo={`Ajuda de ${c.nome}`} texto={c.ajuda}/></label>)}</div></ModalTerrano></div>;
 }

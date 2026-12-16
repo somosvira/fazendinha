@@ -215,7 +215,7 @@ it("mantém o saldo geral independente da consulta e preserva busca ao alternar 
   render(<ContasFinanceiras onNav={vi.fn()} />);
   const saldo = await screen.findByRole("region", { name: "Saldo geral atual" });
   expect(saldo.textContent).toContain("150,00");
-  expect(screen.getByText("Saldo da consulta · 3 contas").parentElement?.textContent).toContain("170,00");
+  expect(screen.queryByText(/^Saldo da consulta/)).toBeNull();
   await alterarControle(screen.getByLabelText("Buscar conta"), { target: { value: "Caixa" } });
   expect(screen.getByText("Saldo da consulta · 1 conta").parentElement?.textContent).toContain("50,00");
   expect(saldo.textContent).toContain("150,00");

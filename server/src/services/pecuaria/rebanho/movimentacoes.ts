@@ -6,7 +6,8 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../../../db.js";
 import { hojeFazendaDate, RebanhoError } from "./regras.js";
 import { avaliarCategoria, type CategoriaRef } from "./categoria.calc.js";
-import { carregarRegras, manualDe, SELECT_MANUAL_ABERTA } from "./categorias.js";
+import { totalPartosCategoria } from "./partos.calc.js";
+import { carregarRegras, manualDe, PARTOS_DA_CATEGORIA, SELECT_MANUAL_ABERTA } from "./categorias.js";
 import { direcaoNoLote, linhasUsadasEmBaixaAtiva, resumirOrigens } from "./movimentacao.calc.js";
 import type { ListarMovimentacoesInput } from "./schemas.js";
 
@@ -171,7 +172,7 @@ export async function buscarMovimentacao(id: string, escopo: number | null): Pro
 
   const animais = await prisma.animal.findMany({
     where: { id: { in: mov.animais.map((a) => a.animalId) } },
-    select: { id: true, brinco: true, nome: true, sexo: true, dataNascimento: true, partosAntesDaEntrada: true, categoriasManuais: SELECT_MANUAL_ABERTA },
+    select: { id: true, brinco: true, nome: true, sexo: true, dataNascimento: true, partosAntesDaEntrada: true, ...PARTOS_DA_CATEGORIA, categoriasManuais: SELECT_MANUAL_ABERTA },
   });
   const porId = new Map(animais.map((a) => [a.id, a]));
   const [pode, regras] = await Promise.all([calcularPodeDesfazer([mov]), carregarRegras()]);
@@ -185,7 +186,7 @@ export async function buscarMovimentacao(id: string, escopo: number | null): Pro
         animalId: a.id,
         brinco: a.brinco,
         nome: a.nome,
-        categoria: avaliarCategoria({ sexo: a.sexo, dataNascimento: a.dataNascimento, partos: a.partosAntesDaEntrada }, regras, manualDe(a.categoriasManuais), hoje).categoria,
+        categoria: avaliarCategoria({ sexo: a.sexo, dataNascimento: a.dataNascimento, partos: totalPartosCategoria(a, hoje) }, regras, manualDe(a.categoriasManuais), hoje).categoria,
         origem: rotuloLocal(item.origemPropriedade, item.origemLote),
         situacao: item.desfeitoEm ? "DESFEITO" : item.localizacao && item.localizacao.ate == null ? "NO_DESTINO" : "SAIU_DO_DESTINO",
         desfeitoEm: item.desfeitoEm ? item.desfeitoEm.toISOString() : null,

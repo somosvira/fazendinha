@@ -1,7 +1,7 @@
+import { periodoProducao } from "../leite/consulta-producao-animal";
 import "./ficha-geral.css";
 import { SecaoGeralAnimal } from "../components/SecaoGeralAnimal";
 import { revelarSecao } from "../components/SecaoRecolhivel";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import "./rotinas-aprovadas.css";
 import { SubTabs } from "@/components/SubTabs";
 import { HistoricoAnimalVisual } from "./HistoricoAnimalVisual";
@@ -17,7 +17,8 @@ import { linkFichaAnimal, linkFichaLote } from "../lib/navegacao";
 // Finalidade representa FinalidadeAnimal; o papel reprodutivo tem histórico próprio.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { HeartPulse, History, GitBranch, Milk, Leaf, Plus, ArchiveX, ArrowLeft, Baby, CalendarDays, Dna, Hash, Home, IdCard, LogIn, MapPin, Mars, Nfc, Scale, Target, TriangleAlert, Venus } from "lucide-react";
+import { HeartPulse, History, GitBranch, Milk, Leaf, Plus, ArchiveX, ArrowLeft, Baby, CalendarDays, Dna, Hash, Home, IdCard, LogIn, MapPin, Mars, Nfc, Scale, Target, TriangleAlert, Venus, ArrowLeftRight, Archive, Scissors, Tags } from "lucide-react";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import { fracaoReduzida } from "../lib/composicao";
 import {
   buscarComposicaoSugerida, buscarFichaAnimal, darBaixaAnimal, desfazerDestinoAnimal, desfazerLocalizacaoAnimal,
@@ -128,7 +129,7 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
   const [erroFilhos, setErroFilhos] = useState<string | null>(null);
   const [acoesAbertas, setAcoesAbertas] = useState(false);
   useEffect(() => {
-    if (!acoesAbertas) return;
+    if (!acoesAbertas || secaoAtiva === "reproducao") return;
     const trigger = document.getElementById("acoes-animal-trigger");
     const painel = document.getElementById("acoes-secundarias-animal");
     painel?.querySelector<HTMLButtonElement>("button")?.focus();
@@ -141,7 +142,8 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
     document.addEventListener("keydown", fechar);
     document.addEventListener("pointerdown", fora);
     return () => { document.removeEventListener("keydown", fechar); document.removeEventListener("pointerdown", fora); };
-  }, [acoesAbertas]);
+  }, [acoesAbertas, secaoAtiva]);
+  useEffect(() => setAcoesAbertas(false), [secaoAtiva, id]);
 
   const [animal, setAnimal] = useState<AnimalFicha | null>(null);
   useEffect(() => {
@@ -150,6 +152,8 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
   }, [id, animal?.id]);
   const [catalogos, setCatalogos] = useState<Catalogos | null>(null);
   const [categorias, setCategorias] = useState<CategoriaDTO[]>([]);
+  /** Um só período para toda a aba Produção. */
+  const [periodoProducaoAba, setPeriodoProducaoAba] = useState(() => periodoProducao());
   const [periodoGmd, setPeriodoGmd] = useState<PeriodoGmd>(PERIODO_GMD_PADRAO);
   /* sobe a cada carregar()/ação bem-sucedida — recomeça a paginação da auditoria e do
    * histórico de movimentações (ambos buscam a própria página, ver components/) */
@@ -316,14 +320,7 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
   const composicaoOrdenada = [...animal.composicao].sort((a, b) => b.fracao64 - a.fracao64);
   const somaComposicao = animal.composicao.reduce((total, item) => total + item.fracao64, 0);
 
-  const acoesCabecalho = podeLancar && <div className="flex max-w-full flex-wrap gap-2 lg:max-w-[560px] lg:justify-end">
-          {ativo ? <>
-            {animal.identificacaoProvisoria && <Button secondary onClick={()=>setIdentificandoCria(true)}>Completar identificação</Button>}
-
-
-            <div className="relative ficha-animal-menu">
-              <button type="button" aria-expanded={acoesAbertas} id="acoes-animal-trigger" aria-controls={acoesAbertas ? "acoes-secundarias-animal" : undefined} onClick={() => setAcoesAbertas((abertas) => !abertas)} className="min-h-10 rounded-lg border border-border px-4 py-2 text-sm font-semibold hover:bg-surface-2">Mais ações</button>
-              {acoesAbertas && <div id="acoes-secundarias-animal" className="absolute right-0 z-20 mt-2 flex w-60 flex-col gap-2 rounded-lg border border-border bg-card p-3 shadow-lg">
+  const comandosAnimal = <>
                 <Button secondary onClick={() => { setAcoesAbertas(false); setMovimentando(true); }}>Movimentar</Button>
                 <Button secondary onClick={() => { setAcoesAbertas(false); setManejoDetalhe(true); }}>Desmama e castração</Button>
                 {secaoAtiva !== "geral" && <Button secondary onClick={() => { setAcoesAbertas(false); setPesagemForm({ modo: "novo" }); }}>Registrar pesagem</Button>}
@@ -338,6 +335,16 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
                 <Button secondary onClick={() => { setAcoesAbertas(false); setBaixaHistorica({}); }}>Regularizar baixa histórica</Button>
                 <Button danger onClick={() => { setAcoesAbertas(false); setDandoBaixa(true); }}>Dar baixa</Button>
                 <Button danger onClick={() => { setAcoesAbertas(false); setExcluindoCadastro(true); }}>Excluir cadastro</Button>
+  </>;
+  const acoesCabecalho = podeLancar && <div className="flex max-w-full flex-wrap gap-2 lg:max-w-[560px] lg:justify-end">
+          {ativo ? <>
+            {animal.identificacaoProvisoria && <Button secondary onClick={()=>setIdentificandoCria(true)}>Completar identificação</Button>}
+
+
+            <div className="relative ficha-animal-menu">
+              <button type="button" aria-expanded={acoesAbertas} id="acoes-animal-trigger" aria-controls={acoesAbertas ? "acoes-secundarias-animal" : undefined} onClick={() => setAcoesAbertas((abertas) => !abertas)} className={secaoAtiva === "reproducao" ? "repro-menu-principal" : "min-h-10 rounded-lg border border-border px-4 py-2 text-sm font-semibold hover:bg-surface-2"}>Mais ações</button>
+              {acoesAbertas && secaoAtiva !== "reproducao" && <div id="acoes-secundarias-animal" className="absolute right-0 z-20 mt-2 flex w-60 flex-col gap-2 rounded-lg border border-border bg-card p-3 shadow-lg">
+                {comandosAnimal}
               </div>}
             </div>
           </> : <Button onClick={() => { setErroAcao(null); setEstornandoBaixa(true); }}>Estornar baixa</Button>}
@@ -353,8 +360,6 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
     <div className="ficha-status">
             {!ativo && <Pill tone="neutral">Baixado</Pill>}
             {animal.identificacaoProvisoria && <Pill tone="amber">Brinco pendente · cadastro provisório</Pill>}
-            {animal.categoria && animal.categoriaOrigem !== "SEM_CATEGORIA" && <CategoriaPill categoria={animal.categoria} categoriaOrigem={animal.categoriaOrigem} categoriaCalculada={animal.categoriaCalculada} />}
-            {animal.aptidao && <Pill tone="brown">{rotuloAptidao(animal.aptidao)}{!ativo && " · na baixa"}</Pill>}
             <StatusOperacionaisAnimal animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id??null} revisao={refreshToken}/>
             <SinaisClinicosAnimal situacao={animal.sexo === "F" ? situacaoReprodutiva : null} situacaoProdutiva={animal.sexo === "F" ? animal.contextoProdutivo?.situacaoProdutiva : null} carencia={carenciaResumo} />
           </div>
@@ -364,7 +369,7 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
       {!ativo && animal.baixa && <div role="status" className="ficha-baixa-resumo">
         <ArchiveX size={18} aria-hidden="true" />
         <div><strong>Animal baixado · {rotuloTipoBaixa(animal.baixa.tipo)} em {formatarDataBR(animal.baixa.data)}</strong>
-          <p>Dados referentes à baixa; registros posteriores indisponíveis. Motivo, observações e autoria em <button type="button" onClick={() => selecionarSecao("historico")}>Histórico</button>.</p>
+          <p><button type="button" onClick={() => selecionarSecao("historico")}>Ver histórico</button></p>
         </div>
       </div>}
 
@@ -457,13 +462,13 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
 <HistoricoAnimalVisual animal={animal} ativo={secaoAtiva === "geral"} revisao={refreshToken} modo={visualHistorico.modo}/>
 {animal.historicoBaixas.length > 0 && <div className="mt-4"><Button secondary onClick={() => setBaixasDetalhe(true)}>Consultar baixa e autoria</Button></div>}
 </SecaoGeralAnimal></div>
-<Dialog open={categoriaDetalhe} onOpenChange={setCategoriaDetalhe}><DialogContent className="ficha-dialogo max-w-3xl" aria-describedby={undefined}><DialogHeader><DialogTitle>Categoria</DialogTitle></DialogHeader>      <section aria-label="Regra de categoria" className="mt-4 border-t border-border pt-4 text-sm">
+<ModalTerrano aberto={categoriaDetalhe} titulo="Categoria" icone={Tags} onFechar={() => setCategoriaDetalhe(false)} rodape={podeLancar && ativo && <><Button onClick={() => {setCategoriaDetalhe(false);setAlterandoCategoria(true);}}>Alterar categoria</Button>{animal.categoriaOrigem === "MANUAL" && <Button secondary onClick={() => {setCategoriaDetalhe(false);setVoltandoAutomatico(true);}}>Voltar ao automático</Button>}</>}><section aria-label="Regra de categoria" className="text-sm">
         <h3 className="mb-2 font-semibold">Regra de categoria</h3>
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            {animal.categoriaOrigem === "AUTOMATICA" && <span className="text-ink-3">calculada pela regra{categoriaRegra?.regra ? ` "${categoriaRegra.regra}"` : " da fazenda"}{animal.idadeNaBaixa ? ", na data da baixa" : ""}.</span>}
-            {animal.categoriaOrigem === "SEM_CATEGORIA" && <span className="text-ink-3">nenhuma regra ativa se aplica a este animal — ajuste as regras em Configurações › Pecuária › Categorias ou defina manualmente.</span>}
-            {manualAberta && <span className="text-ink-3">definida manualmente desde {formatarDataBR(manualAberta.desde)} — {manualAberta.motivo}.</span>}
+            {animal.categoriaOrigem === "AUTOMATICA" && <span className="text-ink-3">Automática{categoriaRegra?.regra ? ` · ${categoriaRegra.regra}` : ""}</span>}
+            {animal.categoriaOrigem === "SEM_CATEGORIA" && <span className="text-ink-3">Sem regra aplicável</span>}
+            {manualAberta && <span className="text-ink-3">Manual desde {formatarDataBR(manualAberta.desde)} · {manualAberta.motivo}</span>}
           </div>
           {animal.categoriaOrigem === "MANUAL" && <p className="mt-2 text-sm text-ink-3">Pelas regras seria {animal.categoriaCalculada ? `${animal.categoriaCalculada.nome}${categoriaCalculadaRegra?.regra ? ` (${categoriaCalculadaRegra.regra})` : ""}` : "Sem categoria"}.</p>}
         </div>
@@ -476,22 +481,22 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
   { chave: "motivodoence", titulo: "Motivo do encerramento", celula: (h) => <>{h.motivoEncerramento ?? "—"}</> },
 ]} /></div>
         </>}
-      </section>{podeLancar && ativo && <div className="flex flex-wrap gap-2"><Button onClick={() => {setCategoriaDetalhe(false);setAlterandoCategoria(true);}}>Alterar categoria</Button>{animal.categoriaOrigem === "MANUAL" && <Button secondary onClick={() => {setCategoriaDetalhe(false);setVoltandoAutomatico(true);}}>Voltar ao automático</Button>}</div>}</DialogContent></Dialog>
-<Dialog open={historicosDetalhe} onOpenChange={setHistoricosDetalhe}><DialogContent className="ficha-dialogo max-w-5xl" aria-describedby={undefined}><DialogHeader><DialogTitle>Histórico de movimentações</DialogTitle></DialogHeader>
-  <HistoricoMovimentacoes carregar={carregarMovimentacoes} mostrarDirecao podeLancar={podeLancar} recarregarToken={refreshToken} onAbrir={mov => setMovimentacaoAbertaId(mov.id)} onMudou={() => { void carregar(); }}/>
-</DialogContent></Dialog>
-<Dialog open={baixasDetalhe} onOpenChange={setBaixasDetalhe}><DialogContent className="ficha-dialogo max-w-5xl" aria-describedby={undefined}><DialogHeader><DialogTitle>Baixa e autoria</DialogTitle></DialogHeader>
-  <HistoricoBaixas historicoBaixas={animal.historicoBaixas} onRevisar={podeLancar ? baixa => { setBaixasDetalhe(false); setBaixaHistorica({ baixa }); } : undefined}/>
-</DialogContent></Dialog>
-<Dialog open={manejoDetalhe} onOpenChange={setManejoDetalhe}><DialogContent className="ficha-dialogo max-w-4xl" aria-describedby={undefined}><DialogHeader><DialogTitle>Desmama e castração</DialogTitle></DialogHeader><ManejoAnimal animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} localizacoes={animal.historicoLocalizacoes} baixaData={animal.baixa?.data ?? null} podeLancar={podeLancar} onSalvo={() => { void carregar(); }}/></DialogContent></Dialog>
+      </section></ModalTerrano>
+<ModalTerrano aberto={historicosDetalhe} titulo="Histórico de movimentações" icone={ArrowLeftRight} largura="ampla" onFechar={() => setHistoricosDetalhe(false)}><HistoricoMovimentacoes carregar={carregarMovimentacoes} mostrarDirecao podeLancar={podeLancar} recarregarToken={refreshToken} onAbrir={mov => setMovimentacaoAbertaId(mov.id)} onMudou={() => { void carregar(); }}/></ModalTerrano>
+<ModalTerrano aberto={baixasDetalhe} titulo="Baixa e autoria" icone={Archive} largura="ampla" onFechar={() => setBaixasDetalhe(false)}><HistoricoBaixas historicoBaixas={animal.historicoBaixas} onRevisar={podeLancar ? baixa => { setBaixasDetalhe(false); setBaixaHistorica({ baixa }); } : undefined}/></ModalTerrano>
+<ModalTerrano aberto={manejoDetalhe} titulo="Desmama e castração" icone={Scissors} largura="ampla" onFechar={() => setManejoDetalhe(false)}><ManejoAnimal animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} localizacoes={animal.historicoLocalizacoes} baixaData={animal.baixa?.data ?? null} podeLancar={podeLancar} onSalvo={() => { void carregar(); }}/></ModalTerrano>
       {animal.sexo === "F" && <section id="ficha-painel-producao" role="tabpanel" aria-labelledby="aba-producao" hidden={secaoAtiva !== "producao"}>
         {abasAbertas.has("producao") && <div id="producao-leite">
-          <HistoricoProdutivoLeite animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} recarregarToken={refreshToken} lactacao={{ propriedadeId: sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null, podeLancar, onMudou: () => { void carregar(); } }} />
+          <HistoricoProdutivoLeite aoMudarPeriodo={setPeriodoProducaoAba} animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} recarregarToken={refreshToken} lactacao={{ propriedadeId: sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null, podeLancar, onMudou: () => { void carregar(); } }} />
         </div>}
-        {secaoAtiva === "producao" && <QualidadeAnimalLeite key={animal.id} animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} recarregarToken={refreshToken} />}
-        {secaoAtiva === "producao" && <ControlesDocumentaisAnimal key={`documentos-${animal.id}`} animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} recarregarToken={refreshToken} />}
+        {secaoAtiva === "producao" && <QualidadeAnimalLeite periodoDaAba={periodoProducaoAba} key={animal.id} animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} recarregarToken={refreshToken} />}
+        {secaoAtiva === "producao" && <ControlesDocumentaisAnimal periodoDaAba={periodoProducaoAba} key={`documentos-${animal.id}`} animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} recarregarToken={refreshToken} />}
       </section>}
-      {animal.sexo==="F"&&<section id="ficha-painel-reproducao" role="tabpanel" aria-labelledby="aba-reproducao" hidden={secaoAtiva !== "reproducao"} className="scroll-mt-6">{abasAbertas.has("reproducao") && <ReproducaoAnimal animalId={animal.id} propriedadeId={sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null} podeLancar={podeLancar} recarregarToken={refreshToken} onMudou={() => { void carregar(); }} />}</section>}
+      {animal.sexo==="F"&&<section id="ficha-painel-reproducao" role="tabpanel" aria-labelledby="aba-reproducao" hidden={secaoAtiva !== "reproducao"} className="scroll-mt-6">{abasAbertas.has("reproducao") && <ReproducaoAnimal
+        menuFicha={acoesAbertas && ativo && podeLancar && secaoAtiva === "reproducao" ? {
+          acoes: comandosAnimal, fechar: () => setAcoesAbertas(false)
+        } : undefined}
+        animalId={animal.id} identificacaoAnimal={[animal.brinco, animal.nome].filter(Boolean).join(" · ")} propriedadeId={sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null} podeLancar={podeLancar} recarregarToken={refreshToken} onMudou={() => { void carregar(); }} />}</section>}
       <section id="ficha-painel-sanidade" role="tabpanel" aria-labelledby="aba-sanidade" hidden={secaoAtiva !== "sanidade"} className="scroll-mt-6">
       {abasAbertas.has("sanidade") && <SanidadeAnimal animalId={animal.id} propriedadeId={sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null} podeLancar={podeLancar} recarregarToken={refreshToken} onMudou={() => { void carregar(); }} />}
       </section>
@@ -517,9 +522,9 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
     {baixaHistorica && catalogos && <FormBaixaHistorica animal={animal} baixa={baixaHistorica.baixa} motivos={catalogos.motivosBaixa} onFechar={() => setBaixaHistorica(null)} onSalvo={async () => { const ficha = await buscarFichaAnimal(animal.id, { periodoDias: periodoGmd }, sitioConsulta); setAnimal(ficha); tocar(); setBaixaHistorica(null); }} />}
     {dandoBaixa && catalogos && <FormBaixa animal={animal} motivos={catalogos.motivosBaixa} onFechar={() => setDandoBaixa(false)} onSalvo={async (atualizado) => { setAnimal(atualizado); tocar(); setDandoBaixa(false); }} />}
 
-    {voltandoAutomatico && <ModalMotivo titulo="Voltar ao automático" eyebrow={`Animal ${animal.brinco}`} impacto={<p>O animal passa a ser {animal.categoriaCalculada?.nome ?? "Sem categoria"} pelo cálculo.</p>} labelManter="Manter categoria" labelConfirmar="Confirmar" confirmando={emAcao} erro={erroAcao} onFechar={() => setVoltandoAutomatico(false)} onConfirmar={(motivo) => { void executar(() => removerCategoriaManual(animal.id, { motivo }), () => setVoltandoAutomatico(false)); }} />}
-    {estornandoBaixa && <ModalMotivo titulo="Estornar baixa" eyebrow={`Animal ${animal.brinco}`} labelManter="Manter baixa" labelConfirmar="Confirmar estorno" confirmando={emAcao} erro={erroAcao} onFechar={() => setEstornandoBaixa(false)} onConfirmar={(motivo) => { void executar(() => estornarBaixaAnimal(animal.id, { motivo }), () => setEstornandoBaixa(false)); }} />}
-    {excluindoCadastro && <ModalMotivo titulo="Excluir cadastro" eyebrow={`Animal ${animal.brinco}`} impacto={<p>O animal receberá uma baixa do tipo "Cadastro indevido" e deixará de contar como ativo. Esta ação pode ser estornada depois, reabrindo o cadastro.</p>} labelManter="Manter cadastro" labelConfirmar="Excluir cadastro" confirmando={emAcao} erro={erroAcao} onFechar={() => setExcluindoCadastro(false)} onConfirmar={(motivo) => { void executar(() => darBaixaAnimal(animal.id, { data: hoje(), tipo: "CADASTRO_INDEVIDO", motivoId: null, observacao: motivo }), () => setExcluindoCadastro(false)); }} />}
+    {voltandoAutomatico && <ModalMotivo titulo="Voltar ao automático" eyebrow={`Animal ${animal.brinco}`} impacto={<p>O animal passa a ser {animal.categoriaCalculada?.nome ?? "Sem categoria"} pelo cálculo.</p>} labelConfirmar="Confirmar" confirmando={emAcao} erro={erroAcao} onFechar={() => setVoltandoAutomatico(false)} onConfirmar={(motivo) => { void executar(() => removerCategoriaManual(animal.id, { motivo }), () => setVoltandoAutomatico(false)); }} />}
+    {estornandoBaixa && <ModalMotivo titulo="Estornar baixa" eyebrow={`Animal ${animal.brinco}`} labelConfirmar="Confirmar estorno" confirmando={emAcao} erro={erroAcao} onFechar={() => setEstornandoBaixa(false)} onConfirmar={(motivo) => { void executar(() => estornarBaixaAnimal(animal.id, { motivo }), () => setEstornandoBaixa(false)); }} />}
+    {excluindoCadastro && <ModalMotivo titulo="Excluir cadastro" eyebrow={`Animal ${animal.brinco}`} impacto={<p>O animal receberá uma baixa do tipo "Cadastro indevido" e deixará de contar como ativo. Esta ação pode ser estornada depois, reabrindo o cadastro.</p>} labelConfirmar="Excluir cadastro" confirmando={emAcao} erro={erroAcao} onFechar={() => setExcluindoCadastro(false)} onConfirmar={(motivo) => { void executar(() => darBaixaAnimal(animal.id, { data: hoje(), tipo: "CADASTRO_INDEVIDO", motivoId: null, observacao: motivo }), () => setExcluindoCadastro(false)); }} />}
 
     <ConfirmDialog open={desfazendoLocalizacao} title="Desfazer última movimentação?" message={<>{erroAcao && <p className="mb-2 text-destructive">{erroAcao}</p>}<p>A localização atual será removida e a anterior será reaberta.</p></>} confirmLabel="Desfazer movimentação" cancelLabel="Manter" tone="danger" processando={emAcao} onCancel={() => setDesfazendoLocalizacao(false)} onConfirm={() => { void executar(() => desfazerLocalizacaoAnimal(animal.id), () => setDesfazendoLocalizacao(false)); }} />
     <ConfirmDialog open={desfazendoDestino} title="Desfazer última mudança de finalidade?" message={<>{erroAcao && <p className="mb-2 text-destructive">{erroAcao}</p>}<p>A finalidade atual será removida e a anterior será reaberta.</p></>} confirmLabel="Desfazer mudança" cancelLabel="Manter" tone="danger" processando={emAcao} onCancel={() => setDesfazendoDestino(false)} onConfirm={() => { void executar(() => desfazerDestinoAnimal(animal.id), () => setDesfazendoDestino(false)); }} />

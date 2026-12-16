@@ -1,7 +1,8 @@
 import { ConsultaOperacional } from "@/components/ConsultaOperacional";
 import { useEffect, useState } from "react";
 import { GitBranch, ListChecks, ShieldCheck } from "lucide-react";
-import { Button, ErrorBox, Modal } from "../../../financeiro/financeiro-ui";
+import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
+import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import { Paginacao } from "../ui";
 import { type CadastroProtocoloMeta, type PaginaCadastro } from "./cadastros-api";
 import { obterEstruturaCadastro, obterProcedimentosEtapaCadastro, type EtapaEstruturaCadastro, type ProcedimentoCadastro } from "./estrutura-cadastro-api";
@@ -48,7 +49,7 @@ export function DetalheModeloProtocolo({ origem, onClose }: { origem: CadastroPr
     obterEstruturaCadastro(origem,pagina).then(p=>{if(vivo){setDados(p);if(p.pagina!==pagina)setPagina(p.pagina);}}).catch(e=>{if(vivo)setErro(e instanceof Error ? e.message : String(e));}).finally(()=>{if(vivo)setCarregando(false);});
     return ()=>{vivo=false;};
   },[origem.id,origem.atualizadoEm,pagina,revisao]);
-  return <Modal titulo={origem.nome} eyebrow="" onClose={onClose} width="max-w-5xl">
+  return <DialogFinanceiro titulo={origem.nome} icon={ListChecks} onClose={onClose} largura="ampla">
     <div className="modelo-detalhe">
       <dl className="modelo-detalhe-identidade"><div><dt><GitBranch size={18} aria-hidden="true" />Versão</dt><dd>{origem.versao}</dd></div><div><dt><ListChecks size={18} aria-hidden="true" />Procedimentos</dt><dd>{origem.totalEtapas}</dd></div><div><dt><ShieldCheck size={18} aria-hidden="true" />Situação</dt><dd>{!origem.ativo ? "Inativo" : origem.publicado || origem.publicadoEm ? "Disponível para uso" : "Cadastro não concluído"}</dd></div></dl>
       {origem.descricao && <p className="modelo-detalhe-descricao">{origem.descricao}</p>}
@@ -59,6 +60,6 @@ export function DetalheModeloProtocolo({ origem, onClose }: { origem: CadastroPr
       {dados?.itens.map(e=><ProcedimentosEtapa key={`${pagina}:${e.id}`} origem={origem} etapa={e}/>)}
       {dados && !dados.total && <Empty>Nenhuma etapa ou procedimento cadastrado nesta versão.</Empty>}
       {dados && dados.total>10 && <Paginacao paginaAtual={dados.pagina} totalPaginas={Math.ceil(dados.total/10)} totalItens={dados.total} itensPorPagina={10} onPaginaChange={setPagina} rotulo="etapas e procedimentos individuais" idSelect="estrutura-modelo"/>}
-    </div><footer className="modelo-detalhe-rodape"><span>Consulta da versão · até 10 itens por página</span><Button secondary onClick={onClose}>Fechar detalhes</Button></footer>
-  </Modal>;
+    </div>
+  </DialogFinanceiro>;
 }

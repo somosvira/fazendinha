@@ -37,6 +37,6 @@ export interface ControleHistoricoLeite {
   origem: { banco: string | null; chave: string | null; evidencia: string | null };
 }
 export interface ConsultaControlesColetivos {
-  propriedadeId: number; periodo: { inicio: string; fim: string };
-  itens: ControleHistoricoLeite[]; total: number; pagina: number; tamanho: number;
+  propriedadeId: number | null; consolidado?: boolean; periodo: { inicio: string; fim: string };
+  itens: (ControleHistoricoLeite & { sitio?: string | null })[]; total: number; pagina: number; tamanho: number;
 }

@@ -1,0 +1,130 @@
+.repro-modal-registro .situacao-pergunta,
+.situacao-orientacao {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+}
+
+.repro-modal-registro .situacao-pergunta {
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.situacao-pergunta svg,
+.situacao-orientacao svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.situacao-grade {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.repro-modal-registro .situacao-grade > :not(.situacao-opcoes) {
+  min-width: 0;
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--foreground);
+}
+
+.situacao-opcoes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-width: 0;
+  border-radius: 8px 8px 0 0;
+  background: var(--muted);
+  overflow: hidden;
+}
+
+.situacao-opcoes:only-child { border-radius: 8px; }
+
+:root .repro-modal-registro[data-acao="situacao"] .situacao-grade label,
+.situacao-diagnostico dt,
+.repro-modal-registro .situacao-grade > .modal-terrano-faixa,
+.repro-modal-registro .situacao-grade > .situacao-orientacao {
+  font-size: 14px;
+  font-weight: 500;
+  color: #484848;
+}
+
+.repro-modal-registro .situacao-grade > .situacao-orientacao {
+  padding-block: 10px;
+  line-height: 1.5;
+}
+
+:root .repro-modal-registro[data-acao="situacao"] .situacao-opcoes > label {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  padding: 14px 8px;
+  min-height: var(--campo-altura, 44px);
+  cursor: pointer;
+}
+
+.situacao-opcoes > label + label { border-left: 1px solid var(--border); }
+.situacao-opcoes > label:hover { background: var(--accent); }
+.situacao-opcoes input { width: 16px; height: 16px; margin: 0; accent-color: #555; }
+
+:root .repro-modal-registro[data-acao="situacao"] .situacao-opcoes > label:has(:checked) {
+  background: #e9e9e9;
+  color: var(--foreground);
+  font-weight: 700;
+  box-shadow: inset 0 -2px currentColor;
+}
+
+.situacao-opcoes > label:has(:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: -3px;
+}
+
+.situacao-grade .modal-terrano-grade { align-items: end; gap: 14px; }
+.situacao-grade .modal-terrano-secao { gap: 10px; }
+.situacao-grade .repro-modal-campos-avaliacao { gap: 12px; }
+
+.situacao-diagnostico dd {
+  display: flex;
+  align-items: center;
+  min-height: var(--campo-altura, 40px);
+  margin-top: 4px;
+  padding-inline: 12px;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  background: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .situacao-grade .modal-terrano-grade { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+
+  :root .repro-modal-registro[data-acao="situacao"] .situacao-opcoes > label {
+    flex-direction: column;
+    padding: 10px 2px;
+    gap: 5px;
+  }
+}
+
+@media (max-width: 365px) {
+  .situacao-opcoes { grid-template-columns: minmax(0, 1fr); }
+
+  :root .repro-modal-registro[data-acao="situacao"] .situacao-opcoes > label {
+    flex-direction: row;
+    justify-content: start;
+    padding: 10px 12px;
+    gap: 10px;
+  }
+
+  .situacao-opcoes > label + label { border-left: 0; border-top: 1px solid var(--border); }
+  :root .repro-modal-registro[data-acao="situacao"] .situacao-opcoes > label:has(:checked) { box-shadow: inset 3px 0 currentColor; }
+}

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const banco=vi.hoisted(()=>({tx:{
-  protocolo:{findFirst:vi.fn()},animal:{findFirst:vi.fn()},etapaProtocolo:{count:vi.fn(),findMany:vi.fn()},tentativaReprodutiva:{findFirst:vi.fn()},interpretacaoReprodutiva:{findFirst:vi.fn()},exameAnimal:{findFirst:vi.fn()},aplicacaoProduto:{findFirst:vi.fn()},programacaoProtocolo:{findFirst:vi.fn(),findMany:vi.fn(),count:vi.fn()},participacaoProtocolo:{count:vi.fn(),findMany:vi.fn()},tarefaProtocolo:{findMany:vi.fn(),findFirst:vi.fn()},$queryRaw:vi.fn(),
+  protocolo:{findFirst:vi.fn()},animal:{findFirst:vi.fn()},etapaProtocolo:{count:vi.fn(),findMany:vi.fn()},tentativaReprodutiva:{findFirst:vi.fn()},interpretacaoReprodutiva:{findFirst:vi.fn()},exameAnimal:{findFirst:vi.fn()},aplicacaoProduto:{findFirst:vi.fn()},programacaoProtocolo:{findFirst:vi.fn(),findMany:vi.fn(),count:vi.fn()},participacaoProtocolo:{findFirst:vi.fn(),count:vi.fn(),findMany:vi.fn()},tarefaProtocolo:{findMany:vi.fn(),findFirst:vi.fn()},$queryRaw:vi.fn(),
 }}));
 vi.mock("../../../db.js",()=>({prisma:{$transaction:(executar:(tx:typeof banco.tx)=>unknown)=>executar(banco.tx)}}));
 import { listarProgramacoesOperacao, listarTarefasOperacao, listarEtapasOperacao, listarParticipantesOperacao, obterCabecalhoOperacao, listarVinculosColetivosOperacao, listarOrigensFatoOperacao, preverParticipacaoIndividual } from "./operacao.js";
@@ -26,7 +26,7 @@ it("prévia individual mantém DG dependente sem data mesmo com início horário
   banco.tx.etapaProtocolo.count.mockResolvedValue(1);
   banco.tx.etapaProtocolo.findMany.mockResolvedValue([{id,nome:"DG",tipo:"EXAME",ordem:1,diaRelativo:30,unidadeIntervalo:"DIAS",configuracao:{referenciaPrazoDiagnostico:true}}]);
   const r=await preverParticipacaoIndividual({tipo:"REPRODUTIVO",protocoloId:id,animalId:id,propriedadeId:1,inicioReferencia:"2026-10-01T12:00:00Z"});
-  expect(r.itens[0]).toMatchObject({previstaPara:null,precisaoTemporal:"DIA",previsaoPendente:true});
+  expect(r.itens[0]).toMatchObject({previstaPara:null,precisaoTemporal:"DIA",previsaoPendente:true,referenciaPrazo:"TENTATIVA"});
 });
 it("oculta referência provisória nas leituras da etapa e tarefa e desativa adiamento",async()=>{
   const etapa={id,nome:"DG",tipo:"EXAME",ordem:1,configuracao:{tipo:"AVALIACAO",referenciaPrazoDiagnostico:true}};
@@ -61,6 +61,16 @@ describe("consulta operacional com fato realizado em outro sítio",()=>{
   });
 });
 
+
+it("exibe a data de DG da adesão somente no sítio da participação", async () => {
+  banco.tx.participacaoProtocolo.findFirst.mockResolvedValue({
+    id, propriedadeId: 1, animal: { brinco: "10" }, protocolo: { ...protocolo, tipo: "REPRODUTIVO" },
+    inicio: data, acompanhamentoSnapshot: { diagnosticoIndividualEm: "2026-11-25", modelo: {} },
+  });
+  banco.tx.$queryRaw.mockReset().mockResolvedValue([]);
+  expect((await obterCabecalhoOperacao({ participacaoId: id }, 1)).diagnosticoIndividualEm).toBe("2026-11-25");
+  expect((await obterCabecalhoOperacao({ participacaoId: id }, 2)).diagnosticoIndividualEm).toBeNull();
+});
 
 describe("participantes paginados da operação coletiva",()=>{
   it("cabeçalho conta animais independentemente da quantidade de tarefas",async()=>{
@@ -152,12 +162,26 @@ describe("origens dos fatos na ficha",()=>{
 it("filtra situação e ordena grupos no banco antes de paginar, preservando o escopo", async () => {
   banco.tx.programacaoProtocolo.count.mockResolvedValue(21);
   banco.tx.programacaoProtocolo.findMany.mockResolvedValue([]);
+  banco.tx.$queryRaw.mockReset().mockResolvedValueOnce([{id:"concluida"}]);
   await listarProgramacoesOperacao(7, listaOperacaoSchema.parse({ tipo: "REPRODUTIVO", status: "ABERTA", ordem: "NOME", pagina: 2, busca: "Primavera" }));
   const consulta=banco.tx.programacaoProtocolo.findMany.mock.calls[0][0];
-  expect(consulta).toMatchObject({where:{status:"ABERTA",protocolo:{tipo:"REPRODUTIVO"},OR:[{nome:{contains:"Primavera",mode:"insensitive"}},{protocolo:{nome:{contains:"Primavera",mode:"insensitive"}}}]},skip:10,take:10,orderBy:[{nome:"asc"},{id:"asc"}]});
+  expect(consulta).toMatchObject({where:{protocolo:{tipo:"REPRODUTIVO"},OR:[{nome:{contains:"Primavera",mode:"insensitive"}},{protocolo:{nome:{contains:"Primavera",mode:"insensitive"}}}]},skip:10,take:10,orderBy:[{nome:"asc"},{id:"asc"}]});
   expect(consulta.where).toEqual(banco.tx.programacaoProtocolo.count.mock.calls[0][0].where);
   expect(JSON.stringify(consulta.where.AND)).toContain('"propriedadeId":7');
+  expect(consulta.where.AND).toContainEqual({status:"ABERTA",id:{notIn:["concluida"]}});
   expect(()=>listaOperacaoSchema.parse({status:"INEXISTENTE"})).toThrow();
+});
+it("histórico reúne encerradas e concluídas; sanidade usa só o status registrado", async () => {
+  banco.tx.programacaoProtocolo.count.mockResolvedValue(0);
+  banco.tx.programacaoProtocolo.findMany.mockResolvedValue([]);
+  banco.tx.$queryRaw.mockReset().mockResolvedValueOnce([{id:"concluida"}]);
+  await listarProgramacoesOperacao(7, listaOperacaoSchema.parse({ tipo: "REPRODUTIVO", status: "ENCERRADA", busca: "Primavera" }));
+  const where=banco.tx.programacaoProtocolo.findMany.mock.calls[0][0].where;
+  expect(where.AND).toContainEqual({OR:[{status:"ENCERRADA"},{id:{in:["concluida"]}}]});
+  expect(where.OR).toHaveLength(2);
+  expect(banco.tx.$queryRaw.mock.calls[0][0].values).toEqual(expect.arrayContaining(["PREVISTO","SEM_REGISTRO","REGULARIZACAO_PENDENTE"]));
+  await listarProgramacoesOperacao(7, listaOperacaoSchema.parse({ tipo: "SANITARIO", status: "ENCERRADA" }));
+  expect(banco.tx.$queryRaw).toHaveBeenCalledTimes(1);
 });
 
 

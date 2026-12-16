@@ -46,7 +46,7 @@ it("manter bloqueio fecha sem chamada e não presume decisão", () => {
   expect(
     screen.getByRole("button", { name: "Confirmar revisão" }),
   ).toHaveProperty("disabled", true);
-  fireEvent.click(screen.getByRole("button", { name: "Manter bloqueio" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   expect(props.aoFechar).toHaveBeenCalledOnce();
   expect(revisarBloqueioParticipacao).not.toHaveBeenCalled();
 });
@@ -57,7 +57,7 @@ it("exige motivo, ciência e timestamp esperado antes de retomar", async () => {
   });
   expect(
     screen.getByText(
-      /Aptidão e impedimentos clínicos continuam sendo validados/,
+      /Automações canceladas precisam ser revisadas/,
     ),
   ).toBeTruthy();
   expect(

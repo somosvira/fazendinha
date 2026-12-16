@@ -1,8 +1,9 @@
+import { ClipboardCheck, History, Pencil } from "lucide-react";
 import { useConferenciaImpactos } from "../sanidade/ConferenciaImpactos";
-import { CampoResponsavel, responsavelDoRegistro } from "../components/CampoResponsavel";
+import { CampoResponsavel, nomeResponsavel, responsavelDoRegistro } from "../components/CampoResponsavel";
 import { DatePicker } from "../../../components/DatePicker";
 import { RevisaoPesoSecagem, revisaoPesoSecagemVazia, validarRevisaoPesoSecagem } from "./RevisaoPesoSecagem";
-import { getHojeISO } from "../../../lib/hoje";
+import { formatBRDateISO, getHojeISO } from "../../../lib/hoje";
 import { inputHorarioIatf } from "./CampoDataIatf";
 import { useEffect, useRef, useState } from "react";
 import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
@@ -11,8 +12,12 @@ import { getPropriedadeAtiva } from "../../../propriedadeScope";
 import { obterReproducao, reqV4, type PainelReprodutivo } from "./api";
 import { CamposTriEstado, PostParto, camposPartoPayload, dadosPartoVazios, validarDadosParto } from "./PartoCampos";
 import { SelectCampo } from "@/financeiro/SelectCampo";
+import { ModalAjusteReprodutivo } from "./ModalAjusteReprodutivo";
 
-export function CorrigirFato({ tipo, id, animalId, propriedadeId, gestacaoInicial, partoInicial, tipoPartoInicial, complementoInicial, onFechar, onSalvo }: {
+export function CorrigirFato({ tipo, id, animalId, propriedadeId, gestacaoInicial, partoInicial, tipoPartoInicial, complementoInicial, onFechar, onSalvo, sobreDetalhe, animal, contexto }: {
+  sobreDetalhe?: boolean;
+  animal?: string;
+  contexto?: string;
   complementoInicial?: "peso" | "retencao"; tipo: "parto" | "lactacao"; id: string; animalId: string; propriedadeId?: number | null; gestacaoInicial?: string | null; partoInicial?: string | null; tipoPartoInicial?: string; onFechar: () => void; onSalvo: () => void;
 }) {
   const impactos = useConferenciaImpactos();
@@ -28,10 +33,18 @@ export function CorrigirFato({ tipo, id, animalId, propriedadeId, gestacaoInicia
   const [inicio, setInicio] = useState(""); const [fim, setFim] = useState("");
   const [pesosCrias, setPesosCrias] = useState<Record<string, string>>({});
   const [motivo, setMotivo] = useState(""); const [erro, setErro] = useState<string | null>(null); const [ocupado, setOcupado] = useState(false);
+  const [recarregar, setRecarregar] = useState(0);
+  const [carregando, setCarregando] = useState(true);
+  type ItemRevisao = { campo: string; anterior?: string; novo: string };
+  const [revisao, setRevisao] = useState<ItemRevisao[] | null>(null);
   const emCurso = useRef(false);
   const envio = useRef<{ payload: string; chave: string } | null>(null);
   useEffect(() => {
-    let ativo = true; setPainel(null); setRevisaoSecagem(revisaoPesoSecagemVazia());
+    let ativo = true;
+    setPainel(null);
+    setCarregando(true);
+    setErro(null);
+    setRevisaoSecagem(revisaoPesoSecagemVazia());
     obterReproducao(animalId, sitioDoFato ?? undefined).then(p => {
       if (!ativo) return; setPainel(p);
       const fato = p.partos.find(f => f.id === id);
@@ -43,10 +56,24 @@ export function CorrigirFato({ tipo, id, animalId, propriedadeId, gestacaoInicia
         inicial.current = d; setDados({ ...d, ...(complementoInicial === "peso" ? { pesoAcao: "REGISTRAR", pesoData: getHojeISO() } : {}) });
       }
       const l = p.lactacoes?.find(l => l.id === id); if (tipo === "lactacao" && l) { setVinculo(l.partoId ?? ""); setInicio(l.inicio.slice(0, 10)); setFim(l.encerradaEm?.slice(0, 10) ?? ""); }
-    }).catch(e => { if (ativo) setErro(e.message); });
+    }).catch(e => { if (ativo) setErro(e instanceof Error ? e.message : String(e)); })
+      .finally(() => { if (ativo) setCarregando(false); });
     return () => { ativo = false; };
-  }, [animalId, id, tipo, sitioDoFato, complementoInicial]);
+  }, [animalId, id, tipo, sitioDoFato, complementoInicial, recarregar]);
   const fato = painel?.partos.find(f => f.id === id);
+  const lactacao = painel?.lactacoes?.find(l => l.id === id);
+  const dataOriginal = tipo === "parto" ? fato?.data : lactacao?.inicio;
+  const contextoExibido = contexto || (dataOriginal ? `${tipo === "parto" ? "Parto" : "Lactação"} · ${formatBRDateISO(dataOriginal)}` : undefined);
+  const vinculoOriginal = (tipo === "parto" ? fato?.gestacaoId : lactacao?.partoId) ?? "";
+  const estadoOriginal = complementoInicial === "peso"
+    ? { ...inicial.current, pesoAcao: "REGISTRAR", pesoData: getHojeISO() }
+    : inicial.current;
+  const alterado = !!(motivo || escoreRevisao || desvincularPeso || desvincularRp || Object.keys(pesosCrias).length ||
+    (painel && (vinculo !== vinculoOriginal || (tipo === "parto"
+      ? JSON.stringify(dados) !== JSON.stringify(estadoOriginal)
+      : inicio !== (lactacao?.inicio.slice(0, 10) ?? "") ||
+        fim !== (lactacao?.encerradaEm?.slice(0, 10) ?? "") ||
+        revisaoSecagem.acao !== "CONSERVAR" || revisaoSecagem.cienciaReabertura))));
   async function salvar() {
     if (emCurso.current) return;
     const prop = sitioDoFato; if (!prop) { setErro("Selecione o sítio do fato."); return; }
@@ -75,6 +102,64 @@ export function CorrigirFato({ tipo, id, animalId, propriedadeId, gestacaoInicia
         : { acao: "REGISTRAR", data: fato!.data.slice(0, 10), pesoKg: Number(peso) } };
     });
     const payload = { propriedadeId: prop, motivo, ...(tipo === "parto" ? { ...camposAlterados, ...(escoreRevisao.startsWith("ANULAR:") ? { escoreMatriz: { acao: "ANULAR", exameId: escoreRevisao.slice(7), motivo } } : escoreRevisao.startsWith("SUBSTITUIR:") && atual.escoreMatriz ? { escoreMatriz: { ...atual.escoreMatriz, data: dados.escoreData, ...(dados.escalaMin !== "" && dados.escalaMax !== "" ? { escalaMin: Number(dados.escalaMin), escalaMax: Number(dados.escalaMax), escalaDescricao: dados.escalaDescricao || null } : {}), acao: "SUBSTITUIR", exameId: escoreRevisao.slice(11), motivo } } : {}), ...(desvincularPeso ? { pesoMatriz: { acao: "DESVINCULAR", vinculoId: desvincularPeso, motivo } } : {}), ...(desvincularRp ? { ocorrenciaRetencao: { acao: "DESVINCULAR", ocorrenciaId: desvincularRp, motivo } } : {}), gestacaoId: vinculo || null, versaoEsperada: fato!.versao, pesosCrias: alteracoesPesos } : { ...(revisaoPeso.pesoSecagem ? { pesoSecagem: revisaoPeso.pesoSecagem } : {}), partoId: vinculo || null, versaoEsperada: painel?.lactacoes?.find(l => l.id === id)?.versao, ...(inicio ? { inicio } : {}), ...(painel?.lactacoes?.some(l => l.id === id) ? { encerradaEm: fim || null } : {}) }) };
+    if (sobreDetalhe && !revisao) {
+      const itens: ItemRevisao[] = [];
+      function comparar(campo: string, anterior: string | null | undefined, novo: string | null | undefined) {
+        if ((anterior ?? "") === (novo ?? "")) return;
+        itens.push({ campo, anterior: anterior || "Não informado", novo: novo || "Não informado" });
+      }
+      if (tipo === "parto") {
+        const original = inicial.current;
+        const desfecho = (valor: string) => valor === "ABORTO" ? "Aborto" : "Nascimento";
+        const resposta = (valor: string) => valor ? valor === "SIM" ? "Sim" : "Não" : "";
+        const horario = (v: typeof dados) => v.hora && `${v.hora} · ${v.horarioEstimado ? "estimado" : "exato"}`;
+        comparar("Desfecho", desfecho(original.desfecho), desfecho(dados.desfecho));
+        comparar("Horário", horario(original), horario(dados));
+        comparar("Parto induzido", resposta(original.induzido), resposta(dados.induzido));
+        comparar("Dificuldade no parto", resposta(original.dificuldade), resposta(dados.dificuldade));
+        comparar("Assistência", original.assistenciaDescricao, dados.assistenciaDescricao);
+        comparar("Responsável", nomeResponsavel(original.responsavel), nomeResponsavel(dados.responsavel));
+        comparar("Observação", original.observacao, dados.observacao);
+        comparar("Retenção de placenta", resposta(original.retencaoPlacenta), resposta(dados.retencaoPlacenta));
+        comparar("Grau da retenção", original.grauRetencaoPlacenta, dados.retencaoPlacenta === "SIM" ? dados.grauRetencaoPlacenta : "");
+        if (desvincularRp) itens.push({ campo: "Ocorrência sanitária", novo: "Desvincular do parto e preservar no histórico sanitário" });
+        else if ("ocorrenciaRetencao" in atual && atual.ocorrenciaRetencao) {
+          itens.push({ campo: "Ocorrência sanitária", novo: dados.retencaoAcao === "CRIAR"
+            ? `Registrar ocorrência em ${formatBRDateISO(dados.retencaoData)}` : "Vincular ocorrência existente" });
+        }
+        if (desvincularPeso) itens.push({ campo: "Peso da matriz", novo: "Desvincular do parto e preservar no histórico de pesagens" });
+        else if ("pesoMatriz" in atual && atual.pesoMatriz) itens.push({ campo: "Peso da matriz", novo: dados.pesoAcao === "REGISTRAR"
+          ? `Registrar ${dados.pesoKg} kg em ${formatBRDateISO(dados.pesoData)}` : dados.pesagemRotulo || "Vincular pesagem existente" });
+        if (escoreRevisao.startsWith("ANULAR:")) itens.push({ campo: "ECC", novo: "Anular o exame vinculado" });
+        if (escoreRevisao.startsWith("SUBSTITUIR:")) itens.push({ campo: "ECC", novo: `Substituir por escore ${dados.escoreValor} em ${formatBRDateISO(dados.escoreData)}` });
+        fato?.crias?.forEach((cria, indice) => {
+          if (!cria.id || !(cria.id in pesosCrias)) return;
+          const anterior = fato.vinculosPesagem?.find(v => v.criaId === cria.id && !v.revogadoEm)?.pesagem.pesoKg ?? cria.pesoKg ?? cria.filiacaoSnapshot?.pesoKg;
+          comparar(`Peso da cria ${indice + 1} (kg)`, anterior == null ? null : String(anterior), pesosCrias[cria.id]);
+        });
+      } else {
+        comparar("Início da lactação", lactacao?.inicio && formatBRDateISO(lactacao.inicio), formatBRDateISO(inicio));
+        comparar("Encerramento", lactacao?.encerradaEm ? formatBRDateISO(lactacao.encerradaEm) : "Em andamento", fim ? formatBRDateISO(fim) : "Em andamento");
+        if (revisaoSecagem.cienciaReabertura) itens.push({ campo: "Peso de secagem", novo: "Revogar o vínculo e preservar a pesagem" });
+      }
+      if (vinculo !== vinculoOriginal) {
+        const rotuloDoVinculo = (idVinculo: string) => {
+          if (!idVinculo) return "Sem vínculo";
+          const data = tipo === "parto"
+            ? painel?.gestacoes?.find(g => g.id === idVinculo)?.confirmadaEm
+            : painel?.partos.find(p => p.id === idVinculo)?.data;
+          return data ? formatBRDateISO(data) : `Registro ${idVinculo.slice(0, 8)}`;
+        };
+        itens.push({
+          campo: tipo === "parto" ? "Gestação vinculada" : "Parto vinculado",
+          anterior: rotuloDoVinculo(vinculoOriginal),
+          novo: rotuloDoVinculo(vinculo),
+        });
+      }
+      setRevisao(itens);
+      setErro(null);
+      return;
+    }
     const serializado = JSON.stringify(payload); if (envio.current?.payload !== serializado) envio.current = { payload: serializado, chave: crypto.randomUUID() };
     emCurso.current = true; setOcupado(true); setErro(null);
     try {
@@ -86,8 +171,37 @@ export function CorrigirFato({ tipo, id, animalId, propriedadeId, gestacaoInicia
       }
       await reqV4(`/reproducao/${tipo === "parto" ? "partos" : "lactacoes"}/${id}/correcao`, { ...payload, chave: envio.current.chave }, "POST", prop); onSalvo(); } catch (e) { setErro(e instanceof Error ? e.message : String(e)); } finally { emCurso.current = false; setOcupado(false); }
   }
-  return <>{impactos.painel}<PainelCadastro aberto titulo={tipo === "parto" ? "Corrigir / completar parto" : "Corrigir lactação"} onFechar={onFechar} bloqueado={ocupado} rodape={<><Button secondary disabled={ocupado} onClick={onFechar}>Cancelar</Button><Button type="submit" form="corrigir-fato-v4" disabled={ocupado || !painel}>{ocupado ? "Salvando…" : "Salvar correção"}</Button></>}>
-    <form id="corrigir-fato-v4" noValidate={tipo === "lactacao"} className="grid gap-4" onSubmit={e => { e.preventDefault(); void salvar(); }}><fieldset disabled={tipo === "parto" && ocupado} className="contents"><ErrorBox erro={erro} />
+  const titulo = revisao ? "Conferir correção" : tipo === "parto" ? "Corrigir / completar parto" : "Corrigir lactação";
+  const rodape = <>
+    {revisao && <Button secondary disabled={ocupado} onClick={() => { setRevisao(null); setErro(null); }}>Editar</Button>}
+    <Button type="submit" form="corrigir-fato-v4" disabled={ocupado || !painel}>
+      {ocupado ? "Salvando…" : sobreDetalhe && !revisao ? "Revisar correção" : "Salvar correção"}
+    </Button>
+  </>;
+  const corpo = <form id="corrigir-fato-v4" noValidate={tipo === "lactacao" || !!revisao} className="grid gap-4"
+    onSubmit={e => { e.preventDefault(); void salvar(); }}>
+    <ErrorBox erro={erro} />
+    {sobreDetalhe && contextoExibido && <div className="modal-terrano-faixa"><History aria-hidden="true" />{contextoExibido}</div>}
+    {sobreDetalhe && carregando && <p role="status">Consultando o registro…</p>}
+    {sobreDetalhe && !carregando && !painel && <div><Button secondary onClick={() => setRecarregar(v => v + 1)}>Tentar novamente</Button></div>}
+    {sobreDetalhe && !revisao && painel && <section className="modal-terrano-secao">
+      <h3>Registro original</h3>
+      <dl className="modal-terrano-grade modal-terrano-resumo">
+        <div><dt>{tipo === "parto" ? "Data do parto" : "Início da lactação"}</dt><dd>{dataOriginal ? formatBRDateISO(dataOriginal) : "Não informada"}</dd></div>
+        {tipo === "parto" && <div><dt>Responsável</dt><dd>{fato?.responsavel ?? "Não informado"}</dd></div>}
+      </dl>
+    </section>}
+    {revisao && <section className="modal-terrano-secao">
+      <h3><ClipboardCheck aria-hidden="true" />Alterações a salvar</h3>
+      {revisao.length > 0 ? <dl className="modal-terrano-grade modal-terrano-resumo">
+        {revisao.map(({ campo, anterior, novo }) => <div key={campo}><dt>{campo}</dt>
+          <dd>{anterior ? <><span className="block font-normal">Original · {anterior}</span><span>Correção · {novo}</span></> : novo}</dd>
+        </div>)}
+      </dl> : <p>Nenhuma alteração nos campos do registro.</p>}
+      <p className="whitespace-pre-wrap break-words"><strong>Motivo da correção</strong><br />{motivo}</p>
+    </section>}
+    <div hidden={!!revisao || (!!sobreDetalhe && !painel)}>
+      <fieldset disabled={ocupado} className="grid min-w-0 gap-4">
       {tipo === "parto" && <><label className="grid gap-1 text-sm">Desfecho<SelectCampo className={classeInput} value={dados.desfecho} onValueChange={(valor) => setDados({ ...dados, desfecho: valor as typeof dados.desfecho })}><option value="NASCIMENTO">Nascimento</option><option value="ABORTO">Aborto</option></SelectCampo></label><p className="text-sm text-ink-3">Classificação histórica: {fato?.tipo ?? tipoPartoInicial ?? "Não informada"}</p><label className="grid gap-1 text-sm">Hora (opcional)<input type="time" className={classeInput} value={dados.hora} onChange={e => setDados({ ...dados, hora: e.target.value, horarioEstimado: !!e.target.value && dados.horarioEstimado })} /></label><label className="text-sm"><input type="checkbox" disabled={!dados.hora} checked={dados.horarioEstimado} onChange={e => setDados({ ...dados, horarioEstimado: e.target.checked })} /> Horário estimado</label><CamposTriEstado rotulo="Parto induzido" valor={dados.induzido} onChange={v => setDados({ ...dados, induzido: v })} /><CamposTriEstado rotulo="Dificuldade no parto" valor={dados.dificuldade} onChange={v => setDados({ ...dados, dificuldade: v })} /><label className="grid gap-1 text-sm">Assistência (opcional)<textarea className={classeInput} value={dados.assistenciaDescricao} maxLength={1000} onChange={e => setDados({ ...dados, assistenciaDescricao: e.target.value })} /></label><div className="grid gap-3 text-sm"><CampoResponsavel id="correcao-parto-responsavel" rotulo="Responsável pelo parto" classeInput={classeInput} valor={dados.responsavel} onChange={v => setDados({ ...dados, responsavel: v })} /></div><label className="grid gap-1 text-sm">Observação<textarea className={classeInput} value={dados.observacao} maxLength={1000} onChange={e => setDados({ ...dados, observacao: e.target.value })} /></label>{fato?.examesPosParto?.some(e => e.status === "VALIDO") && <label className="grid gap-1 text-sm">Revisão do Escore de condição corporal (ECC)<SelectCampo className={classeInput} value={escoreRevisao} onValueChange={(escolha) => {
         const valor = escolha; setEscoreRevisao(valor);
         const exame = fato.examesPosParto?.find(x => x.id === valor.split(":")[1]);
@@ -98,6 +212,15 @@ export function CorrigirFato({ tipo, id, animalId, propriedadeId, gestacaoInicia
       {tipo === "lactacao" && painel?.lactacoes?.find(l => l.id === id) && <RevisaoPesoSecagem lactacao={painel.lactacoes.find(l => l.id === id)!} fim={fim} valor={revisaoSecagem} onChange={setRevisaoSecagem} propriedadeId={sitioDoFato ?? undefined} />}
       <label className="grid gap-1 text-sm">{tipo === "parto" ? "Gestação vinculada" : "Parto vinculado"}<SelectCampo className={classeInput} value={vinculo} onValueChange={(valor) => setVinculo(valor)}><option value="">Sem vínculo · desvincular</option>{tipo === "parto" ? (painel?.gestacoes ?? []).filter(g => g.status === "VALIDO").map(g => <option key={g.id} value={g.id}>Gestação confirmada em {g.confirmadaEm?.slice(0, 10) ?? g.id.slice(0, 8)}</option>) : (painel?.partos ?? []).filter(p => p.status !== "ANULADO").map(p => <option key={p.id} value={p.id}>{p.data.slice(0, 10)} · {p.tipo}</option>)}</SelectCampo></label>
       <label className="grid gap-1 text-sm">Motivo da correção<textarea className={classeInput} required minLength={5} maxLength={1000} value={motivo} onChange={e => setMotivo(e.target.value)} /></label>
-    </fieldset></form>
-  </PainelCadastro></>;
+      </fieldset>
+    </div>
+  </form>;
+
+  return <>
+    {sobreDetalhe ? <ModalAjusteReprodutivo acao={tipo === "parto" ? "parto" : "situacao"}
+      titulo={titulo} animal={animal} etapa={revisao ? "revisao" : "preparacao"} alterado={alterado}
+      onFechar={onFechar} bloqueado={ocupado} rodape={rodape}>{corpo}</ModalAjusteReprodutivo> :
+      <PainelCadastro icon={Pencil} aberto titulo={titulo} onFechar={onFechar} bloqueado={ocupado} rodape={rodape}>{corpo}</PainelCadastro>}
+    {impactos.painel}
+  </>;
 }

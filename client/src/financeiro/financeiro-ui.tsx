@@ -6,7 +6,6 @@ import { useTelaPequena } from "./useTelaPequena";
 import { PaginacaoTerrano, type PaginacaoTerranoProps } from "@/components/PaginacaoTerrano";
 import { getHoje, getHojeISO } from "../lib/hoje";
 import { navegarPara } from "../router";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button as ShadcnButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -17,7 +16,7 @@ import { Fragment, forwardRef, useEffect, useRef, useState, type CSSProperties }
 import type { LucideIcon, LucideProps } from "lucide-react";
 import type { ComponentType } from "react";
 type IconeItem = ComponentType<Pick<LucideProps, "size" | "aria-hidden">>;
-import { ArrowDown, ArrowUp, Check, ChevronRight, Inbox, LoaderCircle, Pencil, Power, PowerOff, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronRight, Inbox, LoaderCircle, Pencil, Power, PowerOff } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export const brl = (valor: string | number | null | undefined) => valor == null ? "—" : new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(valor));
@@ -185,13 +184,6 @@ export function Empty({ children, icone: Icone = Inbox, acao }: { children: Reac
   return <div className="fin-vazio" role="note"><span aria-hidden className="fin-vazio-icone"><Icone size={20} strokeWidth={1.5} /></span><div className="fin-vazio-texto">{children}</div>{acao && <div className="fin-vazio-acao">{acao}</div>}</div>;
 }
 
-export function Modal({ titulo, eyebrow, onClose, children, width = "max-w-xl", semCabecalho = false, colorida = false, tom = "info" }: { titulo: string; eyebrow: string; onClose: () => void; children: React.ReactNode; width?: string; semCabecalho?: boolean; colorida?: boolean; tom?: TomFinanceiro }) {
-  const [origem] = useState(() => document.activeElement instanceof HTMLElement ? document.activeElement : null);
-  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}><DialogContent aria-describedby={undefined} onCloseAutoFocus={event => { event.preventDefault(); if (origem?.isConnected) origem.focus({ preventScroll: true }); }} showCloseButton={false} overlayClassName="z-[1190]" data-fin-scroll={semCabecalho ? undefined : "conteudo"} data-fin-tom={tom} className={`z-[1200] w-[calc(100%-2rem)] rounded-xl ${semCabecalho ? "h-[92dvh] overflow-hidden" : "max-h-[92dvh] overflow-auto"} ${width} ${colorida ? "financeiro-colorido" : ""}`}>
-    {semCabecalho ? <DialogTitle className="sr-only">{titulo}</DialogTitle> : <div className="fin-modal-cabecalho sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-border bg-card p-5"><div className="min-w-0"><DialogTitle className="break-words">{titulo}</DialogTitle>{eyebrow && <p className="mt-1 text-sm text-muted-foreground">{eyebrow}</p>}</div><ShadcnButton variant="ghost" size="icon" onClick={onClose} aria-label="Fechar" className="-mr-2 -mt-1 shrink-0 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"><X size={18} /></ShadcnButton></div>}
-    {children}</DialogContent></Dialog>;
-}
-
 export function ReviewLine({ children, tone = "green" }: { children: React.ReactNode; tone?: "green" | "amber" | "brown" | "neutral" }) {
   const cor = { green: "text-[#9fc28d]", amber: "text-[#e3c66f]", brown: "text-[#d3bd8c]", neutral: "text-[#aeb9aa]" }[tone];
   return <div data-fin-review={tone} className="flex gap-2"><Check size={16} className={`mt-0.5 shrink-0 ${cor}`} /><span>{children}</span></div>;
@@ -292,6 +284,9 @@ export type GruposTabela<T> = {
   resumo?: (grupo: string, itens: T[]) => React.ReactNode;
   /** Nome acessível do grupo (padrão: "<rótulo da tabela>: <grupo>"). */
   rotulo?: (grupo: string) => string;
+  /** Segundo nível dentro de cada grupo (ex.: sítio dentro do dia), com título e resumo próprios.
+   *  Grupo com um único subgrupo não ganha faixa própria: o título do grupo deve identificá-lo. */
+  subgrupo?: Omit<GruposTabela<T>, "subgrupo" | "rotulo">;
 };
 export type DetalheTabela<T> = {
   /** Conteúdo do painel; `null` quando a linha não tem detalhe. */
@@ -304,7 +299,7 @@ export type DetalheTabela<T> = {
   semAlternador?: boolean;
 };
 
-function agrupar<T>(itens: T[], grupos?: GruposTabela<T>): { grupo: string | null; itens: T[] }[] {
+function agrupar<T>(itens: T[], grupos?: Pick<GruposTabela<T>, "de">): { grupo: string | null; itens: T[] }[] {
   if (!grupos) return [{ grupo: null, itens }];
   const mapa = new Map<string, T[]>();
   for (const item of itens) { const g = grupos.de(item); mapa.set(g, [...(mapa.get(g) ?? []), item]); }
@@ -394,7 +389,11 @@ function ListaMovelColunas<T>({ colunas, principal, itens, chaveDe, onAbrir, pod
     {controles.length > 0 && <div className="fin-lista-movel-controles">{controles.map(c => <div key={c.chave}>{c.cabecalho}</div>)}</div>}
     {agrupar(itens, grupos).map(({ grupo, itens: lista }) => <Fragment key={grupo ?? "lista"}>
       {grupo != null && grupos && <div className="fin-lista-movel-grupo"><strong>{grupos.titulo(grupo, lista)}</strong>{grupos.resumo && <span>{grupos.resumo(grupo, lista)}</span>}</div>}
-      <ul className="fin-lista-movel" aria-label={grupo != null && grupos ? grupos.rotulo?.(grupo) ?? `${rotulo}: ${grupo}` : rotulo}>{lista.map(linha)}</ul>
+      {grupos?.subgrupo && agrupar(lista, grupos.subgrupo).length > 1 ? agrupar(lista, grupos.subgrupo).map(({ grupo: sub, itens: subLista }) => <Fragment key={sub}>
+        <div className="fin-lista-movel-subgrupo"><strong>{grupos.subgrupo!.titulo(sub!, subLista)}</strong>{grupos.subgrupo!.resumo && <span>{grupos.subgrupo!.resumo(sub!, subLista)}</span>}</div>
+        <ul className="fin-lista-movel" aria-label={`${grupo != null ? grupos.rotulo?.(grupo) ?? `${rotulo}: ${grupo}` : rotulo} · ${sub}`}>{subLista.map(linha)}</ul>
+      </Fragment>)
+        : <ul className="fin-lista-movel" aria-label={grupo != null && grupos ? grupos.rotulo?.(grupo) ?? `${rotulo}: ${grupo}` : rotulo}>{lista.map(linha)}</ul>}
     </Fragment>)}
     {totais.length > 0 && <dl className="fin-lista-movel-rodape">{totais.map(c => <div key={c.chave}>{c !== principal && c.titulo && <dt>{c.titulo}</dt>}<dd>{rodape![c.chave]}</dd></div>)}</dl>}
   </div>;
@@ -569,7 +568,10 @@ export function TabelaFinanceira<T>({ colunas, itens, chaveDe, onAbrir: onAbrirI
           ? <TableBody><TableRow className="fin-tabela-vazia"><TableCell colSpan={colunas.length} className="whitespace-normal p-0"><MensagemVazia vazio={vazio} /></TableCell></TableRow></TableBody>
           : grupoLista.map(({ grupo, itens: lista }) => <TableBody key={grupo ?? "linhas"} className="divide-y divide-border" aria-label={grupo != null && grupos ? grupos.rotulo?.(grupo) ?? `${rotulo}: ${grupo}` : undefined}>
             {grupo != null && grupos && <TableRow className="fin-grupo-linha"><TableCell colSpan={colunas.length} className="fin-grupo-titulo whitespace-normal"><strong>{grupos.titulo(grupo, lista)}</strong>{grupos.resumo && <span>{grupos.resumo(grupo, lista)}</span>}</TableCell></TableRow>}
-            {linhas(lista)}
+            {grupos?.subgrupo && agrupar(lista, grupos.subgrupo).length > 1 ? agrupar(lista, grupos.subgrupo).map(({ grupo: sub, itens: subLista }) => <Fragment key={sub}>
+              <TableRow className="fin-subgrupo-linha"><TableCell colSpan={colunas.length} className="fin-subgrupo-titulo whitespace-normal"><strong>{grupos.subgrupo!.titulo(sub!, subLista)}</strong>{grupos.subgrupo!.resumo && <span>{grupos.subgrupo!.resumo(sub!, subLista)}</span>}</TableCell></TableRow>
+              {linhas(subLista)}
+            </Fragment>) : linhas(lista)}
           </TableBody>)}
         {rodape && <TableFooter className="fin-tabela-rodape"><TableRow>{colunas.map(coluna => <TableCell key={coluna.chave} className={alinhaCelula(coluna.alinhamento)}>{rodape[coluna.chave] ?? null}</TableCell>)}</TableRow></TableFooter>}
       </Table>

@@ -7,6 +7,7 @@ describe("Login", () => {
   it("renderiza marca, título, label e botão", () => {
     const html = renderToString(h(Login));
     expect(html).toContain("Terrano");
+    expect(html).toContain("Gestão rural");
     expect(html).toContain("Fazenda Rio Novo");
     expect(html).toContain("Entrar");
     expect(html).toContain("Senha");

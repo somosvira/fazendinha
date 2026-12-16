@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "../../../db.js";
 import { buscarFicha, cadastrar, listar } from "./animais.js";
-import { carregarRegras, SELECT_PARTOS_CATEGORIA, simularCategorias } from "./categorias.js";
+import { carregarRegras, PARTOS_DA_CATEGORIA, simularCategorias } from "./categorias.js";
 import { buscarResumoLote } from "./lotes.js";
 import { totalPartosCategoria } from "./partos.calc.js";
 import { cadastrarAnimalSchema, listarFiltrosSchema } from "./schemas.js";
@@ -17,6 +17,7 @@ afterAll(async () => {
   if (!propriedades.length) return;
   const animalId = { in: animais };
   await prisma.auditoriaPecuaria.deleteMany({ where: { animalId } });
+  await prisma.partoDeclarado.deleteMany({ where: { animalId } });
   await prisma.partoAnimal.deleteMany({ where: { animalId } });
   await prisma.localizacaoAnimal.deleteMany({ where: { animalId } });
   await prisma.periodoReprodutivoAnimal.deleteMany({ where: { animalId } }); await prisma.finalidadeAnimal.deleteMany({ where: { animalId } });
@@ -57,7 +58,7 @@ comBanco("V4: partos e categorias em todos os consumidores", () => {
         ...(caso.tipo === "ABORTO" ? { observacao: "Aborto documentado nesta fixture de paridade" } : {}),
         ...(caso.status === "ANULADO" ? { motivoAnulacao: "Correção documentada", anuladoEm: new Date() } : {}),
       } });
-      const leitura = await prisma.animal.findUniqueOrThrow({ where: { id: animal.id }, include: { partos: SELECT_PARTOS_CATEGORIA } });
+      const leitura = await prisma.animal.findUniqueOrThrow({ where: { id: animal.id }, include: { ...PARTOS_DA_CATEGORIA } });
       expect(totalPartosCategoria(leitura, hojeFazendaDate())).toBe(caso.total);
       expect((await buscarFicha(animal.id, sitio.id)).categoria?.id).toBe(caso.total ? vaca.id : novilha.id);
     }
@@ -70,6 +71,20 @@ comBanco("V4: partos e categorias em todos os consumidores", () => {
     expect(resumo.porCategoria.find((c) => c.categoriaId === vaca.id)?.qtd).toBe(4);
     expect(resumo.porCategoria.find((c) => c.categoriaId === novilha.id)?.qtd).toBe(1);
     expect((await simularCategorias(regras)).afetados).toBe(0);
+    // Só o relato adicional sem parto clínico válido altera a categoria.
+    const matriz = animais[3];
+    const declarar = (saldoAnterior: string, animalId = matriz) => prisma.partoDeclarado.create({
+      data: { animalId, propriedadeId: sitio.id, fonteData: "RELATO", referencia: diasAntes(200), saldoAnterior },
+    });
+    await declarar("A_CONFERIR");
+    expect((await buscarFicha(matriz, sitio.id)).categoria?.id).toBe(novilha.id);
+    await declarar("INCLUIDO", animais[4]);
+    const leituraSaldo = await prisma.animal.findUniqueOrThrow({ where: { id: animais[4] }, include: PARTOS_DA_CATEGORIA });
+    expect(totalPartosCategoria(leituraSaldo, hojeFazendaDate())).toBe(2);
+    await prisma.partoDeclarado.updateMany({ where: { animalId: matriz }, data: { saldoAnterior: "ADICIONAL" } });
+    expect((await buscarFicha(matriz, sitio.id)).categoria?.id).toBe(vaca.id);
+    expect((await listar(listarFiltrosSchema.parse({ categoriaId: vaca.id }), sitio.id)).total).toBe(5);
+    expect((await buscarResumoLote(lote.id, null, sitio.id)).porCategoria.find(c => c.categoriaId === vaca.id)?.qtd).toBe(5);
     // A data de referência não deve antecipar um parto registrado depois dela.
     expect(totalPartosCategoria({ partosAntesDaEntrada: 1, partos: [{ data: new Date(hojeFazenda()) }] }, new Date(diasAntes(1)))).toBe(1);
   });

@@ -1,4 +1,4 @@
-import { Copy, Pencil, Plus } from "lucide-react";
+import { Copy, Pencil, Plus, Bookmark } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
 import { classeInput, PainelCadastro } from "../../../financeiro/PainelCadastro";
@@ -104,12 +104,11 @@ export function TemplatesSelecaoProgramacao({ propriedadeId, criteriosAtuais, op
     setEditor(null);
   }
 
-  return <PainelCadastro aberto largura="sm:max-w-2xl" bloqueado={salvando}
+  return <PainelCadastro icon={Bookmark} aberto bloqueado={salvando}
     titulo={editor ? editor.original ? "Editar filtro salvo" : "Novo filtro" : "Filtros salvos"}
     onFechar={voltar}
     rodape={<>
       {!editor && template && <Button secondary className="sm:mr-auto" onClick={() => editar(template)}><Pencil size={16} aria-hidden />Editar filtro salvo</Button>}
-      <Button secondary disabled={salvando} onClick={voltar}>Cancelar</Button>
       {editor
         ? <Button type="submit" form="template-selecao-programacao" disabled={salvando}>{salvando ? "Salvando…" : "Salvar filtro"}</Button>
         : <Button disabled={!previa} onClick={() => { if (template && previa) onAplicar(structuredClone(previa), template.nome); }}>Aplicar filtro salvo</Button>}

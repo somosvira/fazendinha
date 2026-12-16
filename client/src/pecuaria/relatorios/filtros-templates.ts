@@ -19,6 +19,6 @@ export function normalizarConfigFiltros(v:unknown,fonte:FonteId):ConfigFiltrosRe
  return config;
 }
 export function lerConfigUrl(fonte:FonteId):ConfigFiltrosRelatorio{try{const p=new URLSearchParams(window.location.search);if(p.get('filtroFonte')!==fonte)return {};return normalizarConfigFiltros(JSON.parse(p.get('filtrosRelatorio')??'{}'),fonte)??{}}catch{return {}}}
-export function chaveTemplatesFiltros(usuario:string|number,sitio:number,fonte:FonteId){return `terrano:relatorios:filtros:v1:${usuario}:${sitio}:${fonte}`}
+export function chaveTemplatesFiltros(usuario:string|number,sitio:number|null,fonte:FonteId){return `terrano:relatorios:filtros:v1:${usuario}:${sitio??'todos'}:${fonte}`}
 export function lerTemplatesFiltros(raw:string|null,fonte:FonteId):TemplateFiltros[]{try{const v:unknown=JSON.parse(raw??'[]');if(!Array.isArray(v))return [];const ids=new Set<string>();return v.slice(0,30).flatMap(x=>{const t=objeto(x);if(!t||typeof t.id!=='string'||!t.id||t.id.length>100||ids.has(t.id)||typeof t.nome!=='string'||!t.nome.trim()||t.nome.length>80)return [];const config=normalizarConfigFiltros(t.config,fonte);if(!config)return [];ids.add(t.id);return [{id:t.id,nome:t.nome.trim(),config}]})}catch{return []}}
 export function contarFiltros(config:ConfigFiltrosRelatorio){return (config.filtros?.length??0)+Object.keys(config).filter(k=>k!=='filtros').length}

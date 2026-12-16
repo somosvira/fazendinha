@@ -4,7 +4,7 @@ import { z } from "zod";
 import { auditar, exigirPeriodoAberto } from "../financeiro/regras.js";
 import { propriedadePrincipalId } from "../propriedade.js";
 import { modoEstoque } from "./configuracao.js";
-import { resolverApresentacaoEmbalagem } from "./embalagem.js";
+import { resolverApresentacaoEmbalagem, resolverEmbalagemRetirada } from "./embalagem.js";
 import { saldoPartidaTx } from "./partidas.js";
 import { transacaoEstoque } from "./transacao.js";
 import { converterQuantidade, mesmaBase } from "./unidades.js";
@@ -290,6 +290,14 @@ export async function regularizarEmbalagemTx(tx: Db, entrada: Entrada, aplicar: 
   const saldoMinimo = mudanca && produto.minimoEstoque ? produto.minimoEstoque.mul(fator) : produto.minimoEstoque;
   exigir(!saldoMinimo || saldoMinimo.decimalPlaces() <= 2 && saldoMinimo.abs().lte("9999999999.99"),
     "O estoque mínimo convertido excede a precisão. Confira o mínimo do cadastro antes de continuar.");
+  const avisoReposicao = mudanca && produto.avisoReposicao ? produto.avisoReposicao.mul(fator) : produto.avisoReposicao;
+  exigir(!avisoReposicao || avisoReposicao.decimalPlaces() <= 2 && avisoReposicao.lte("9999999999.99"),
+    "O aviso de reposição convertido excede a precisão. Confira o aviso no cadastro antes de continuar.");
+  const embalagem = {
+    conteudoEmbalagem: conferida, unidadeConteudoEmbalagem: entrada.unidadeConteudo, rotuloEmbalagem: entrada.rotulo ?? null,
+  };
+  exigir(!produto.controlePorCaixa || resolverEmbalagemRetirada({ unidade, ...embalagem }),
+    "Confira o conteúdo da nova embalagem na unidade de estoque.");
   const conciliacao = criarSucessor ? await conferirSaldos(tx, produto, entrada, data, fator) : null;
   const acao = criarSucessor ? "SUCESSOR_EMBALAGEM" : mudanca ? "UNIDADE_CONVERTIDA" : "EMBALAGEM_CONFIGURADA";
   const resultado = {
@@ -298,9 +306,6 @@ export async function regularizarEmbalagemTx(tx: Db, entrada: Entrada, aplicar: 
   const revisao = createHash("sha256").update(JSON.stringify({ solicitacaoHash, produto, resultado })).digest("hex");
   if (!aplicar) return { ...resultado, revisao };
   exigir(revisaoEsperada === revisao, "A revisão mudou. Confira uma nova prévia antes de aplicar.");
-  const embalagem = {
-    conteudoEmbalagem: conferida, unidadeConteudoEmbalagem: entrada.unidadeConteudo, rotuloEmbalagem: entrada.rotulo ?? null,
-  };
   let sucessorId: string | null = null;
   let movimentos: Awaited<ReturnType<typeof registrarMovimentos>> = [];
   if (criarSucessor) {
@@ -314,6 +319,8 @@ export async function regularizarEmbalagemTx(tx: Db, entrada: Entrada, aplicar: 
     const sucessor = await tx.produto.create({ data: {
       nome: nomeSucessor!, produtoAnteriorEmbalagemId: produtoId, produtoCatalogoId: produto.produtoCatalogoId,
       nomeAlterado: !!produto.produtoCatalogoId, unidade, ativo: produto.ativo, minimoEstoque: saldoMinimo,
+      avisoReposicao, controlePorCaixa: produto.controlePorCaixa,
+      unidadePrincipal: produto.unidadePrincipal, permiteFracionamento: produto.permiteFracionamento,
       categoriaId: produto.categoriaId, codigoReferencia: produto.codigoReferencia, apresentacao: produto.apresentacao,
       observacao: produto.observacao, conservacao: produto.conservacao, fabricanteId: produto.fabricanteId, classificacaoTecnicaId: produto.classificacaoTecnicaId,
       usoSanitario: produto.usoSanitario, usoNutricional: produto.usoNutricional, rastrearPartidas: produto.rastrearPartidas,
@@ -326,7 +333,7 @@ export async function regularizarEmbalagemTx(tx: Db, entrada: Entrada, aplicar: 
     sucessorId = sucessor.id;
     movimentos = await registrarMovimentos(tx, entrada, produtoId, sucessorId, data, conciliacao!.saldos);
   } else {
-    await tx.produto.update({ where: { id: produtoId }, data: { unidade, minimoEstoque: saldoMinimo, ...embalagem } });
+    await tx.produto.update({ where: { id: produtoId }, data: { unidade, minimoEstoque: saldoMinimo, avisoReposicao, unidadeContagem: null, ...embalagem } });
   }
   const depois = { ...resultado, revisao, solicitacaoHash, sucesso: true, sucessorId, movimentos, manifesto };
   await auditar(tx, { entidade: ENTIDADE, entidadeId: produtoId, acao, motivo: entrada.referencia, usuarioId: entrada.usuarioId, antes: produto, depois });

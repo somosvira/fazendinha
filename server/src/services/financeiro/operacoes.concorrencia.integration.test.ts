@@ -8,6 +8,7 @@ import { estornarOperacao, estornarTransacao, criarOperacao, liquidarCompromisso
 import { FinanceiroError } from "./regras.js";
 import { operacaoSchema } from "./schemas.js";
 import { estornarMovimentoTx, listarSaldos } from "../estoque/estoque.js";
+import { hojeFazendaDate } from "../pecuaria/rebanho/regras";
 
 const describeComBanco = process.env.FINANCE_DB_INTEGRATION === "1" ? describe : describe.skip;
 const propriedadesCriadas: number[] = [];
@@ -22,7 +23,7 @@ async function fixture() {
   const outraPropriedadeId = (await prisma.propriedade.create({ data: { nome: `Outro escopo ${sufixo}` } })).id;
   propriedadesCriadas.push(propriedadeId, outraPropriedadeId);
   const contaId = (await prisma.contaFinanceira.create({ data: {
-    nome: `Banco ${sufixo}`, tipo: "BANCO", propriedadeId, saldoAbertura: 1_000, dataSaldoAbertura: new Date(),
+    nome: `Banco ${sufixo}`, tipo: "BANCO", propriedadeId, saldoAbertura: 1_000, dataSaldoAbertura: hojeFazendaDate(),
   } })).id;
   const parceiroId = (await prisma.parceiro.create({ data: {
     nome: `Fornecedor ${sufixo}`, tipo: "FORNECEDOR", papeis: { create: { papel: "FORNECEDOR" } },
@@ -40,7 +41,7 @@ function entrada(f: Awaited<ReturnType<typeof fixture>>, condicao: "A_VISTA" | "
   return {
     ...operacaoSchema.parse({
       tipo: somenteFisica ? "INVENTARIO_INICIAL" : "COMPRA_ESTOQUE",
-      data: new Date(),
+      data: hojeFazendaDate(),
       descricao: "Operação para teste concorrente",
       ...(somenteFisica ? { documentacaoValor: { referencia: "FIXTURE_CONCORRENCIA", evidencia: "Inventário fictício documentado para esta fixture" } } : {}),
       parceiroId: somenteFisica ? undefined : f.parceiroId,
@@ -48,7 +49,7 @@ function entrada(f: Awaited<ReturnType<typeof fixture>>, condicao: "A_VISTA" | "
       financeiro: condicao === "A_VISTA"
         ? { condicao, contaId: f.contaId }
         : condicao === "A_PRAZO"
-          ? { condicao, parcelas: [{ valor: 100, dataVencimento: new Date() }] }
+          ? { condicao, parcelas: [{ valor: 100, dataVencimento: hojeFazendaDate() }] }
           : { condicao },
     }),
     propriedadeId: f.propriedadeId,
@@ -116,10 +117,10 @@ describeComBanco("operações financeiras concorrentes com PostgreSQL", () => {
     const operacao = await criarOperacao(entrada(f, "A_PRAZO"));
     const compromissoId = operacao.compromissos[0].id;
     const antes = await prisma.transacaoFinanceira.count({ where: { operacaoId: operacao.id } });
-    await expect(liquidarCompromisso(compromissoId, { data: new Date(), valor: 1, contaId: f.contaId, propriedadeId: f.outraPropriedadeId })).rejects.toMatchObject({ code: "NAO_ENCONTRADO" });
+    await expect(liquidarCompromisso(compromissoId, { data: hojeFazendaDate(), valor: 1, contaId: f.contaId, propriedadeId: f.outraPropriedadeId })).rejects.toMatchObject({ code: "NAO_ENCONTRADO" });
     expect(await prisma.transacaoFinanceira.count({ where: { operacaoId: operacao.id } })).toBe(antes);
     expect(await prisma.liquidacao.count({ where: { compromissoId } })).toBe(0);
-    const salva = await liquidarCompromisso(compromissoId, { data: new Date(), valor: 1, contaId: f.contaId, propriedadeId: f.propriedadeId });
+    const salva = await liquidarCompromisso(compromissoId, { data: hojeFazendaDate(), valor: 1, contaId: f.contaId, propriedadeId: f.propriedadeId });
     expect(salva.propriedadeId).toBe(f.propriedadeId);
     expect(await prisma.liquidacao.count({ where: { compromissoId } })).toBe(1);
   });
@@ -127,7 +128,7 @@ describeComBanco("operações financeiras concorrentes com PostgreSQL", () => {
     const f = await fixture();
     const operacao = await criarOperacao(entrada(f, "A_PRAZO"));
     const resultados = await Promise.allSettled([
-      liquidarCompromisso(operacao.compromissos[0].id, { data: new Date(), valor: 60, contaId: f.contaId }),
+      liquidarCompromisso(operacao.compromissos[0].id, { data: hojeFazendaDate(), valor: 60, contaId: f.contaId }),
       estornarOperacao(operacao.id, "Cancelamento concorrente", { propriedadeId: f.propriedadeId }),
     ]);
 

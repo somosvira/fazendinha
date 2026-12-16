@@ -260,12 +260,13 @@ function MoreToggle({ context, isOpen, onToggle }: { context: string; isOpen: bo
 }
 
 export function AppSidebar({
-  current, onNav, financeiro, isAdmin, areas,
+  current, onNav, financeiro, isAdmin, areas, podeVer = () => true,
   mobileOpen, onMobileToggle, propAtiva, onTrocarProp,
   colapsada, onToggleColapsar, trabalhoAtivo, trabalhoAtivoRelatorio, modoApp = false,
 }: {
   current: Tab; onNav: (t: Tab) => void; financeiro: { id: Tab; label: string }[];
   isAdmin: boolean;
+  podeVer?: (tab: Tab) => boolean;
   areas?: string[];
   mobileOpen: boolean; onMobileToggle: (open: boolean) => void;
   // Contexto de fazenda/sítio — o switcher agora vive no topo da sidebar.
@@ -445,16 +446,17 @@ export function AppSidebar({
         </div>
       )}
 
-      {!modoApp && <>
-      <div className="mt-3 flex flex-col gap-px">
-        <Item id="assistente" label="IA Terrano" current={current} onNav={nav} />
-        <Item id="metas" label="Metas" current={current} onNav={nav} />
-      </div>
-
-      <div className="mt-3 flex flex-col gap-px border-t border-dashed border-[rgba(232,220,196,0.16)] pt-3">
-        <Item id="config" label="Configurações" current={current} onNav={nav} chevron activeWhen={[...(isAdmin ? (["sitios", "acessos"] as Tab[]) : [])]} />
-      </div>
-      </>}
+      {!modoApp && (podeVer("assistente") || podeVer("metas")) && (
+        <div className="mt-3 flex flex-col gap-px">
+          {podeVer("assistente") && <Item id="assistente" label="IA Terrano" current={current} onNav={nav} />}
+          {podeVer("metas") && <Item id="metas" label="Metas" current={current} onNav={nav} />}
+        </div>
+      )}
+      {!modoApp && podeVer("config") && (
+        <div className="mt-3 flex flex-col gap-px border-t border-dashed border-[rgba(232,220,196,0.16)] pt-3">
+          <Item id="config" label="Configurações" current={current} onNav={nav} chevron activeWhen={[...(isAdmin ? (["sitios", "acessos"] as Tab[]) : [])]} />
+        </div>
+      )}
     </div>
   );
 

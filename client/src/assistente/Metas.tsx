@@ -4,13 +4,8 @@ import { registrarGuardaNavegacao } from "../navegacaoGuardada";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { getHojeISO } from "../lib/hoje";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Plus } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogDescription,
-} from "../components/ui/dialog";
+import { Plus, History, Target } from "lucide-react";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import { Button } from "../components/ui/button";
 import { SelectCampo } from "../financeiro/SelectCampo";
 import { DatePicker } from "../components/DatePicker";
@@ -190,22 +185,17 @@ export default function Metas({
         <div>
           <h1>Metas da fazenda</h1>
         </div>
-        {podeEditar && (
+        {/* Metas se criam por sítio: em Todos os sítios a lista é só consulta. */}
+        {podeEditar && propriedadeId !== null && (
           <Button
             onClick={() => setModal({ tipo: "definicao" })}
-            disabled={propriedadeId === null || carregando}
+            disabled={carregando}
           >
             <Plus size={17} />
             Nova meta
           </Button>
         )}
       </div>
-      {propriedadeId === null && (
-        <p className="metas-contexto">
-          Visão consolidada. Selecione um sítio para criar ou atualizar
-          metas.
-        </p>
-      )}
       {carregando ? (
         <div role="status" aria-label="Carregando metas" className="metas-lista">{[0, 1].map((n) => <Skeleton key={n} className="h-72 w-full rounded-xl" />)}</div>
       ) : erro ? (
@@ -228,7 +218,7 @@ export default function Metas({
           <p>
             {indicadores.length
               ? "Defina um alvo para um indicador da fazenda. A evolução aparece quando houver medições."
-              : "As metas acompanham as permissões de cada área."}
+              : "Nenhum indicador disponível para o seu acesso."}
           </p>
           {indicadores.length > 0 && podeEditar && propriedadeId !== null && (
             <Button variant="outline" onClick={() => setModal({ tipo: "definicao" })}>
@@ -254,7 +244,7 @@ export default function Metas({
       )}
       {!carregando && metas.length >= 100 && (
         <p className="metas-contexto">
-          Exibindo as 100 metas atualizadas mais recentemente neste acesso.
+          100 mais recentes
         </p>
       )}
       {modal && (
@@ -411,29 +401,8 @@ function ModalMeta({
   }
   return (
     <>
-    <Dialog
-      open
-      onOpenChange={(v) => {
-        if (!v) void sair();
-      }}
-    >
-      <DialogContent aria-describedby={undefined}
-        className="metas-dialogo"
-        onOpenAutoFocus={(e) => {
-          e.preventDefault();
-          tituloRef.current?.focus();
-        }}
-        onEscapeKeyDown={(e) => {
-          e.preventDefault();
-          void sair();
-        }}
-        onPointerDownOutside={(e) => {
-          e.preventDefault();
-          void sair();
-        }}
-      >
-        <DialogTitle ref={tituloRef} tabIndex={-1}>
-          {modal.tipo === "historico"
+    <ModalTerrano
+      titulo={modal.tipo === "historico"
             ? "Histórico da meta"
             : modal.tipo === "medicao"
               ? d.fonte === "automatica"
@@ -442,9 +411,26 @@ function ModalMeta({
               : modal.meta
                 ? "Editar meta"
                 : "Nova meta"}
-        </DialogTitle>
-        
-        {modal.tipo === "historico" ? (
+      icone={modal.tipo === "historico" ? History : Target}
+      refTitulo={tituloRef}
+      onOpenAutoFocus={(e) => {
+        e.preventDefault();
+        tituloRef.current?.focus();
+      }}
+      onFechar={() => void sair()}
+      rodape={modal.tipo !== "historico" && <>
+              <Button type="submit" form="form-meta" disabled={gravando}>
+                {gravando
+                  ? "Salvando…"
+                  : modal.tipo === "definicao"
+                    ? "Salvar meta"
+                    : d.fonte === "automatica"
+                      ? "Apurar e registrar"
+                      : "Registrar medição"}
+              </Button>
+      </>}
+    >
+{modal.tipo === "historico" ? (
           <div className="metas-historico">
             {[...modal.meta.historico].reverse().map((h) => (
               <div key={h.revisao}>
@@ -470,7 +456,7 @@ function ModalMeta({
             ))}
           </div>
         ) : (
-          <form onSubmit={enviar}>
+          <form id="form-meta" onSubmit={enviar}>
             <fieldset disabled={gravando} className="metas-campos">
               {modal.tipo === "definicao" ? (
                 <>
@@ -509,14 +495,6 @@ function ModalMeta({
                       ))}
                     </SelectCampo>
                   </label>
-                  {indicador?.formula && (
-                    <details className="metas-formula">
-                      <summary>Como o indicador é calculado</summary>
-                      <p>
-                        {indicador.formula} · Versão {indicador.versao}
-                      </p>
-                    </details>
-                  )}
                   <div className="metas-dupla">
                     <label>
                       Alvo
@@ -664,7 +642,6 @@ function ModalMeta({
                         )}
                     </SelectCampo>
                   </label>
-                  <p className="metas-formula">{indicador?.motivoManual}</p>
                   <label>
                     Contexto e critérios
                     <textarea
@@ -676,8 +653,7 @@ function ModalMeta({
                   </label>
                   {modal.meta && (
                     <p>
-                      Ao alterar a definição, começa uma nova série. As medições
-                      anteriores continuam no histórico.
+                      Começa uma nova série de medições.
                     </p>
                   )}
                 </>
@@ -756,12 +732,7 @@ function ModalMeta({
                         }}
                       />
                     </label>
-                  ) : (
-                    <p>
-                      A apuração usa apenas parcelas gerais confirmadas e exige
-                      todas as posições do dia. Não soma o controle individual.
-                    </p>
-                  )}
+                  ) : null}
                   {d.fonte === "manual" && (
                     <label>
                       Fonte e observação
@@ -786,29 +757,10 @@ function ModalMeta({
                 {erro}
               </p>
             )}
-            <div className="metas-rodape">
-              <Button
-                variant="outline"
-                type="button"
-                disabled={gravando}
-                onClick={sair}
-              >
-                Cancelar
-              </Button>
-              <Button type="submit" disabled={gravando}>
-                {gravando
-                  ? "Salvando…"
-                  : modal.tipo === "definicao"
-                    ? "Salvar meta"
-                    : d.fonte === "automatica"
-                      ? "Apurar e registrar"
-                      : "Registrar medição"}
-              </Button>
-            </div>
+            
           </form>
         )}
-      </DialogContent>
-    </Dialog>
+    </ModalTerrano>
     <ConfirmDialog open={confirmarDescarte} title="Descartar alterações?" message="As alterações desta meta ainda não foram salvas." confirmLabel="Descartar" cancelLabel="Continuar editando" cancelTone="safe" tone="danger" onConfirm={() => responderDescarte(true)} onCancel={() => responderDescarte(false)} />
     </>
   );

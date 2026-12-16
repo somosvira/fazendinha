@@ -14,6 +14,7 @@ export type SituacaoSanitaria = {
   aplicacoes: Array<{ id: string; nome: string; data: string; aplicadaEm: string | null; precisaoTemporal: "DIA" | "HORA" }>;
   carencias: { leite: Prazo; carne: Prazo; revisaoLeitePendente: boolean; revisaoAdministracaoPendente: boolean } | null;
   maisOcorrencias?: boolean; maisAplicacoes?: boolean;
+  aptidao?: "APTA" | "NAO_APTA" | "PENDENTE";
   gestacaoVigente?: boolean;
   protocoloAtivo?: { nome: string; etapaNome: string; participacaoId: string; programacaoId: string | null; etapaId: string; tarefaId: string } | null;
 };
@@ -25,7 +26,7 @@ function prazoTexto(p: Prazo): string {
   if (p.estado === "NAO_APLICAVEL") return "Não se aplica — confirmado";
   if (p.estado === "NAO_INFORMADO") return "Prazo não informado — revisar";
   if (p.estado !== "CONHECIDO") return "Prazo não informado — revisar";
-  if (p.prazoZero) return "Prazo zero confirmado";
+  if (p.prazoZero) return "Sem carência";
   const situacao = p.situacao === "NO_DIA" ? "No dia — horário da tentativa não informado" : p.situacao === "EXPIRADA" ? "Encerrada" : "Vigente";
   const dataPrazo = dataHoraSanitaria(p.ate);
   return `${situacao} · até ${p.precisaoAproximada ? dataPrazo.split(" às ")[0] : dataPrazo}${p.precisaoAproximada ? " · horário da aplicação não informado" : ""}${p.previsao ? " · previsão" : ""}`;
@@ -49,7 +50,7 @@ export function SituacaoSanitariaTentativa({ dados, carregando, erro, onRepetir,
     {erro && <><p role="alert">Não foi possível consultar a situação sanitária. Os dados preenchidos foram mantidos.</p><div><Button type="button" variant="outline" onClick={onRepetir}>Tentar novamente</Button></div></>}
     {dados && <>
       {dados.cobertura === "RESTRITA" ? <p>Detalhes sanitários restritos. Procure uma pessoa com acesso à Sanidade para conferir as informações.</p> : temContexto && <p className="text-ink-3">Informações incompletas: os registros disponíveis não comprovam todo o histórico sanitário.</p>}
-      {dados.alertas.map(a => <div key={a.id} className="rounded-lg border border-border p-3"><strong>{a.efeito === "BLOQUEAR" ? "Registro impedido por regra sanitária" : "Aviso para esta intervenção"}</strong><p>{a.motivo}</p><p className="text-ink-3">Origem: regra sanitária atual do sítio.</p></div>)}
+      {dados.alertas.map(a => <div key={a.id} className="rounded-lg border border-border p-3"><strong>{a.efeito === "BLOQUEAR" ? "Registro impedido por regra sanitária" : "Aviso para esta intervenção"}</strong><p>{a.motivo}</p></div>)}
       {dados.cobertura !== "RESTRITA" && temContexto && <><div><Button type="button" variant="outline" aria-expanded={detalhes} onClick={() => setDetalhes(v => !v)}>{detalhes ? "Ocultar detalhes sanitários" : "Ver detalhes sanitários"}</Button></div>{detalhes && <div className="grid gap-3 sm:grid-cols-2">
         <div><strong>Ocorrências</strong>{dados.ocorrencias.length ? dados.ocorrencias.map(o => <p key={o.id}>{o.nome} · {o.situacao === "ATIVA" ? "ativa" : "encerrada"} · início {dataSanitaria(o.inicio)}{o.fim ? ` · fim ${dataSanitaria(o.fim)}` : ""}</p>) : <p>Nenhuma no recorte apresentado.</p>}{dados.maisOcorrencias && <p>Há outras ocorrências.</p>}</div>
         <div><strong>Aplicações registradas</strong>{dados.aplicacoes.length ? dados.aplicacoes.map(a => <p key={a.id}>{a.nome} · {a.aplicadaEm ? dataHoraSanitaria(a.aplicadaEm) : `${dataSanitaria(a.data)} · horário não informado`}</p>) : <p>Nenhuma no recorte apresentado.</p>}{dados.maisAplicacoes && <p>Há outras aplicações.</p>}</div>

@@ -50,6 +50,10 @@ Parto, inclusive aborto ou natimorto, inicia novo ciclo e exige novo exame. Apó
 
 Idade e peso, inclusive percentual de peso adulto, são parâmetros configuráveis para avisar que a avaliação está devida. Não são mínimos obrigatórios de aptidão e não substituem o exame. O **Escore de condição corporal (ECC)** é uma observação com data e valor. A ficha separa as curvas por escala informada e inclui no histórico as avaliações que têm só o valor.
 
+Na aba **Reprodução**, abra **Aptidão e restrições** para consultar a aptidão em uma data. Os atalhos **Restrições** e **Retornos** mostram o acompanhamento atual. Em **Gestação**, consulte a previsão, a última avaliação e a tentativa vinculada. Para registrar o desfecho, use **Registrar parto** ou **Registrar perda**.
+
+Em **Situação inicial**, escolha **Vazia** ou **Desconhecida** conforme a informação disponível. Se a matriz já estiver **Gestante**, registre o diagnóstico positivo com a data da confirmação e a origem conhecida ou o motivo da falta de vínculo. Revise os dados antes de confirmar.
+
 Contador de partos igual a zero não prova que a fêmea nunca pariu. Quando houver evidência, registre a **Classe na data do registro** em **Situação inicial**: Novilha ou Vaca, com **Evidência ou referência**. O padrão **Não determinada** conserva a lacuna. Essa declaração não cria parto nem comprova aptidão.
 
 Ficha, manejo e visita compartilham a necessidade de avaliação. As filas incluem **Aptas**, **Avaliação devida**, **Agendadas**, **Retornos de aptidão**, **Aptidão avaliada**, **Pendências de dados** e **Diagnóstico e reconfirmação**. Agendamento e retorno não pressupõem resultado. Uma fêmea pode estar em mais de uma fila; a lista combinada a conta uma vez.
@@ -66,7 +70,7 @@ Em **Origem documentada**, escolha o material do catálogo e descreva sua proced
 
 Para registrar um diagnóstico positivo, abra a avaliação da mesma fêmea e selecione a tentativa correspondente. Confira a gestação na ficha e, ao registrar o parto, escolha essa gestação para recuperar a genética registrada na tentativa.
 
-Na ficha, escolha a data e o procedimento em **Registrar tentativa**. Na cobertura, o campo **Touro** lista os machos do rebanho que estavam no mesmo sítio da matriz na data do fato, inclusive após uma transferência. A situação sanitária também usa esse sítio. O resumo dá prioridade a ocorrências ativas e mostra aplicações registradas naquele sítio. Os prazos de leite e carne consideram também aplicações anteriores à transferência, porque a carência acompanha o animal. Quando o procedimento tem apenas data e um prazo começa ou termina nesse dia, confira o prazo sem presumir a ordem dos fatos. Um recorte vazio significa que a consulta não encontrou registros, e a cobertura do histórico pode estar incompleta.
+Na ficha, abra **Mais ações → Reprodução → Registrar tentativa** e escolha a data e o procedimento. Na cobertura, o campo **Touro** lista os machos do rebanho que estavam no mesmo sítio da matriz na data do fato, inclusive após uma transferência. A situação sanitária também usa esse sítio. O resumo dá prioridade a ocorrências ativas e mostra aplicações registradas naquele sítio. Os prazos de leite e carne consideram também aplicações anteriores à transferência, porque a carência acompanha o animal. Quando o procedimento tem apenas data e um prazo começa ou termina nesse dia, confira o prazo sem presumir a ordem dos fatos. Um recorte vazio significa que a consulta não encontrou registros, e a cobertura do histórico pode estar incompleta.
 
 A regra sanitária vigente na configuração do sítio é aplicada às ocorrências válidas na data informada. Se houver aviso, confirme a ciência após a leitura. Se o sítio ou os avisos mudarem antes da confirmação, confira o resumo atualizado. Uma regra de bloqueio impede o registro. Use os prazos de carência para orientar a operação de leite e carne. A decisão reprodutiva segue as regras sanitárias e clínicas do procedimento.
 
@@ -78,9 +82,9 @@ O diagnóstico positivo cria ou confirma a gestação conforme o fluxo. Reconfir
 
 Ao confirmar um DG positivo com IA vinculada, o sistema soma **283 dias à data da inseminação**. Na TE, o padrão é **276 dias após a transferência** de um embrião D7. Em **Configurações → Pecuária → Reprodução → Previsão de parto**, escolha o sítio para ajustar o prazo após a TE e a idade embrionária de referência. Se a tentativa documentar outra idade, o cálculo considera a diferença. Por exemplo, um embrião D8 com a configuração padrão antecipa a previsão em um dia. A configuração vale para novos cálculos.
 
-Na **ficha do animal → Reprodução**, consulte a previsão em **Acompanhamento reprodutivo**. Abra a data para conferir a tentativa, o cálculo e as revisões históricas. Um DG sem tentativa comprovada pode deixar a previsão pendente.
+Na **ficha do animal → Reprodução**, consulte a previsão em **Fase atual** ou em **Gestação**. Abra a data para conferir a tentativa, o cálculo e as revisões históricas. Um DG sem tentativa comprovada pode deixar a previsão pendente.
 
-Na lista **Partos previstos** ou no **Histórico de partos** da matriz, use **Registrar parto**. Na conferência, informe a data observada, confira a diferença em relação à previsão e confirme a tentativa da gestação antes de preencher **Parto e crias** e **Pós-parto**. Um parto observado antes ou depois da previsão conserva a data real. A previsão ultrapassada continua visível até o registro do desfecho.
+Na lista **Partos previstos** ou na aba **Partos e crias** da matriz, use **Registrar parto**. Na conferência, informe a data observada, confira a diferença em relação à previsão e confirme a tentativa da gestação antes de preencher **Parto e crias** e **Pós-parto**. Um parto observado antes ou depois da previsão conserva a data real. A previsão ultrapassada continua visível até o registro do desfecho.
 
 Perda precisa de explicação e pode ter causa desconhecida, suspeita ou confirmada. A autoria do lançamento não significa responsabilidade pela perda. Um negativo depois de positivo exige tratar a perda ou corrigir o diagnóstico; não pode apagar silenciosamente a gestação.
 
@@ -119,6 +123,8 @@ Em **Reprodução → Protocolos → Programar protocolo**, escolha o sítio na 
 
 Em **Insumos**, consulte a estimativa para todo o grupo. Em **Conferência**, consulte juntos Calendário, Insumos, Participantes e Avisos; o contexto reprodutivo informa a data usada na consulta e distingue dados desconhecidos de zero. Os avisos de aptidão exigem ciência por grupo de animais; impedimentos exigem corrigir a seleção. A confirmação reavalia a disponibilidade e os motivos aceitos. O consumo previsto usa as quantidades da versão e o saldo físico do sítio, informa itens a definir e não reserva nem baixa estoque. O atendimento volta a conferir unidade, lote, validade e saldo.
 
+Em **Protocolos**, o grupo passa de **Ativos** para **Histórico** quando todas as etapas, correções e diagnósticos terminam. Se uma etapa for anulada ou reaberta, ele volta para **Ativos**.
+
 O prazo de DG depende da tentativa registrada e da regra aplicável da versão ou do sítio. Sem tentativa ou prazo, a data permanece pendente; datas individuais anteriores são preservadas. Após confirmar, a programação abre na execução. Cada marcador corresponde à etapa publicada e seus procedimentos podem ser escolhidos separadamente; ações antigas sem agrupamento explícito permanecem identificadas dessa forma.
 
 Aplicação, exame, tentativa, avaliação, manejo e retirada de dispositivo são registrados no atendimento. Confira a prévia e veja quais tarefas ficaram concluídas. Adiar ou não atender não administra produto, não insemina e não diagnostica.
@@ -141,8 +147,51 @@ A consulta de indicadores conserva estimativas declaradas e diagnósticos aberto
 
 ### Maternidade informada e tentativa vinculada
 
-Em **Gestação e partos**, use **Informar parto anterior** quando conhece a maternidade ou sabe do parto pelo histórico da fazenda. Selecione a cria existente ou informe a precisão disponível quando ela não estiver cadastrada. O nascimento da cria aparece como referência do relato. Confirme a maternidade genética quando também tiver essa informação. Indique se o parto já está no saldo de entrada. A declaração só afeta o histórico e a contagem documental. A gestação, o ciclo operacional e a lactação usam fatos clínicos.
+Na aba **Partos e crias**, use **Informar parto anterior** quando conhece a maternidade ou sabe do parto pelo histórico da fazenda. Selecione a cria existente ou informe a precisão disponível quando ela não estiver cadastrada. O nascimento da cria aparece como referência do relato. Confirme a maternidade genética quando também tiver essa informação. Indique se o parto já está no saldo de entrada. A declaração só afeta o histórico e a contagem documental. A gestação, o ciclo operacional e a lactação usam fatos clínicos.
 
 Em **Registrar parto**, selecione a matriz na entrada geral e confira a tentativa antes de abrir **Parto e crias** e **Pós-parto**. Pela ficha, a matriz já vem definida. Use a previsão para orientar a conferência e registre a data efetiva em **Data do fato**. A confirmação mostra o material do catálogo genético e, quando houve consumo, mostra o produto e a partida registrados na tentativa. Uma tentativa documentada pode trazer a genética sem produto de estoque. Em TE, a matriz que pariu é a receptora. A genética vem dos genitores do embrião usado. Para parto acompanhado sem tentativa conhecida, confirme essa opção quando estiver disponível. Se houver uma declaração do mesmo evento, selecione-a para conciliar e reaproveitar as crias identificadas.
 
 Se a matriz mudou de sítio durante a gestação, é possível confirmar a tentativa já vinculada no sítio de origem. A ficha conserva a contagem do animal após a transferência. Se um parto conciliado for anulado, o relato volta ao histórico e pode ser revisto antes de registrar a correção.
+
+## Consultar o histórico da matriz por ciclo
+
+Na ficha da matriz, abra **Reprodução**. Em **Fase atual**, confira a situação central, as tentativas do ciclo, os partos conhecidos e o próximo manejo. Selecione um arco para consultar os registros relacionados. O prazo considera a data de referência da ficha. O botão de informação explica as fases. Para lançar um evento, abra **Mais ações → Reprodução**.
+
+Em **Vida reprodutiva**, escolha toda a vida ou um ciclo no seletor. Use o calendário ao lado para delimitar datas. O período altera o histórico e mantém a situação atual da matriz. Em **Filtrar**, pesquise um evento, selecione tipos e escolha entre tabela e linha do tempo.
+
+Selecione uma linha para consultar o registro completo. **Dados do registro** mostra os dados de lançamento ao abrir. Em **Eventos relacionados**, siga os vínculos comprovados. Use **Voltar** para retornar ao registro anterior ou feche o diálogo para retomar a consulta.
+
+### Conferir a tentativa e lançar um exame
+
+- Antes de revisar uma tentativa, confira a aptidão da matriz no sítio e na data escolhidos. Se o exame estiver pendente, use **Aptidão e retornos**. Para encerrar uma restrição antes do prazo, informe a data de encerramento e o motivo. O histórico conserva o prazo anterior.
+- Na tentativa, confira método, material e origem do manejo. Quando houver um protocolo vinculado, consulte a participação e a data de diagnóstico disponível. A composição dos custos depende da permissão para consultar valores.
+- Se a tentativa atual aguarda diagnóstico e você tem permissão, use **Registrar diagnóstico**. Quando houver vários acompanhamentos possíveis, abra o acompanhamento desejado em **Aptidão**.
+- Em um diagnóstico avulso, a ficha sugere a tentativa elegível mais recente na data do exame. Use **Desvincular** para registrar sem essa associação. Um atendimento aberto por uma pendência mantém o vínculo de origem.
+- Confira a data do exame e o atendimento. Se o exame não foi realizado, informe o motivo. Em caso de gestação já confirmada, use a reconfirmação e informe o sexo fetal se observado. Confira quais pendências o resultado permite concluir. Uma sexagem inconclusiva pode continuar pendente.
+- Ao informar uma data de retorno, confira **Avaliações e retornos** na ficha, **Agenda** e **Visão geral** no mesmo sítio e período. Um retorno pode aparecer sem uma tarefa de protocolo. Se ele corresponder a um acompanhamento planejado, a data informada atualiza a previsão e um reagendamento explícito tem prioridade.
+- Um novo exame substitui o retorno anterior quando tem a mesma finalidade, o mesmo tipo e o mesmo vínculo. Para avaliações avulsas sem vínculo, confira também a finalidade e o tipo. Uma reconfirmação com sexagem preserva um retorno de diagnóstico independente. Na Agenda, **Ver ação** abre o registro de origem disponível para consulta.
+
+### Definir a situação inicial e corrigir uma gestação
+
+Use **Registrar situação inicial** quando a situação reprodutiva atual da matriz estiver **Desconhecida**. Ao indicar **Gestante**, confira o diagnóstico positivo que vai iniciar a gestação. Um registro anterior permanece disponível no histórico. A aptidão e as restrições continuam sendo avaliadas separadamente.
+
+Se uma confirmação foi lançada por engano, abra **Gestação → Reverter gestação**. Confira a confirmação e a tentativa vinculada. Se a gestação foi confirmada corretamente e houve uma perda posterior, use **Registrar perda**.
+
+- Escolha **Vazia** quando houver uma avaliação negativa e informe a data real do exame.
+- Escolha **Restaurar situação anterior** para corrigir o lançamento sem criar um exame negativo. Confira a situação calculada pelos registros válidos. A matriz pode voltar a aguardar diagnóstico, ficar vazia ou ter situação desconhecida.
+
+Informe o motivo e a justificativa. Em **Revisar reversão**, confira os efeitos sobre o diagnóstico, a previsão de parto, os retornos e a tentativa de origem antes de confirmar. Uma reconfirmação, sexagem ou outro exame válido vinculado exige revisão prévia. Se a ficha mudar durante a conferência, revise novamente.
+
+A reversão preserva o histórico, a tentativa e o material consumido. Ela não registra perda, parto ou liberação automática de aptidão. Confira na ficha o próximo manejo e eventuais pendências de protocolo ou visita.
+
+### Registrar e consultar um parto
+
+Confira a data e a tentativa, depois preencha **Parto**, **Cuidados** e **Revisão**. Informe cada cria separadamente. Se alterar a data, reconfirme a tentativa quando solicitado. Voltar da revisão conserva o preenchimento. A gravação só ocorre ao confirmar.
+
+No detalhe do parto, confira o registro, o desfecho, a assistência e os dados da matriz e das crias. Os dados de genética dependem da tentativa confirmada. A ficha exibe as retiradas de colostro registradas no Bezerreiro. Em **Ver pós-parto**, confira os dados complementares e as correções disponíveis.
+
+Um parto declarado como **Não, acrescenta um parto** também entra no cálculo automático da categoria. Relatos a conferir ou já incluídos no saldo inicial não acrescentam partos. Quando existe um parto válido vinculado, ele substitui a declaração na contagem. A categoria manual continua tendo prioridade.
+
+Antes de confirmar uma anulação, confira os efeitos e os impedimentos. Quando houve consumo de material, escolha explicitamente se deve manter o consumo ou devolver ao estoque.
+
+Os atalhos **Aptidão**, **Partos e crias**, **Intervalos**, **Custos diretos**, **Gestação** e **Protocolos** abrem as consultas da matriz. As opções dependem dos dados, do sítio e das permissões.

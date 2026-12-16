@@ -46,6 +46,8 @@ Ao mudar o termo, fechar a busca ou trocar sítio/usuário, respostas obsoletas 
 | Leite | Produção diária abre a folha individual na data operacional; qualidade abre a amostra por ID, independentemente da página da lista; coleta abre consulta pela data física e referência; venda abre a operação comercial; emissão abre o snapshot; tanque abre o equipamento vigente |
 | Administração | Sítios abrem a consulta filtrada, incluindo inativos; usuários abrem a ficha por ID |
 
+O seletor de ciclo da ficha animal agrupa registros já consultáveis por animal e sítio. Por ser um recorte do histórico, fica fora do índice de registros da busca global. Tentativas, partos e protocolos conservam seus destinos por identificador.
+
 Páginas e subconsultas também são encontradas por vocabulário de uso, incluindo relatórios, reprodução, ordenhas, qualidade, destinos, configurações e cadastros. Atalhos de criação somente aparecem com permissão de lançamento e levam ao formulário real, sem executar uma gravação.
 
 O atalho do Rebanho também reconhece “Geral”, “histórico do animal” e “auditoria do animal” e abre a consulta existente do Rebanho. Esses termos não criam um novo destino pesquisável: a ficha resolve aliases de seção legados na própria URL e continua respeitando o escopo e as permissões da consulta.
@@ -56,13 +58,15 @@ Não são fontes autônomas: logs/auditoria, sessões/tokens, rascunhos privados
 
 O servidor resolve sessão e sítio antes da consulta e seleciona somente fontes autorizadas por área, aba, visibilidade de valores e gestão de acessos. Estoque é compartilhado entre Financeiro e Pecuária. Contas aceitam a equivalência existente da aba de cadastros. Consultas monetárias e documentos/relatórios financeiros exigem área Financeiro e `verValores`; dados administrativos exigem `gerenciarAcessos` ou dono. Não se retorna dinheiro, e-mail de usuário, snapshot ou conteúdo de laudo no DTO da busca. A pesquisa de e-mail administrativo serve à localização da ficha, sem expor esse campo no resultado.
 
-O atalho “Estoque da fazenda” abre a configuração de estoque na aba Modo de operação. No estoque único, a busca por movimentações continua usando o sítio do fato.
+O atalho “Estoque da fazenda” abre a configuração de estoque na aba Modo de operação. A busca por movimentações usa o sítio do fato. Baixas manuais lançadas no estoque único e seus estornos aparecem como **Estoque único** em todos os sítios. O resultado abre o movimento exato. As ações de baixa e estorno ficam junto ao produto ou ao movimento correspondente, que fornecem o contexto para confirmar o lançamento.
 
 Registros operacionais usam o sítio persistido no fato. Animais usam a localização de referência da ficha (aberta ou última conhecida); não são buscados em qualquer sítio por terem passado por ele. Cadastros compartilhados não recebem um filtro de saldo que ocultaria produtos sem estoque. Fatos sem sítio conhecido não são atribuídos ao sítio selecionado: só podem aparecer no consolidado. O texto de contexto identifica o sítio e, quando pertinente, a data.
 
 Resultados trazem `caminho` completo, além de tipo, ID, rótulo, contexto, grupo e aba. A navegação conserva query/fragmento e passa pela guarda de alterações pendentes. Ao abrir um fato a partir do consolidado, o sítio do registro é selecionado dentro da mesma ação protegida, antes da montagem do destino. Recusar a guarda conserva sítio e URL anteriores. Consultas que recebem links atualizam o filtro/alvo também quando já estão abertas; voltar/avançar restaura o contexto. Essas conveniências não substituem a autorização dos endpoints de destino.
 
 ## Implementação e manutenção
+
+Na Agenda de Reprodução, os retornos de avaliações acessam o mesmo detalhe da ficha da matriz por `fatoId` ou `demandaId`, mantendo o sítio e o endereço de retorno. São referências ao exame ou acompanhamento já existente. A busca global conserva suas fontes e permissões, sem indexar o retorno como registro separado.
 
 Na Pecuária, **Previsão de parto** abre a configuração de Reprodução para editar os parâmetros do sítio. A previsão individual e as revisões dependem da matriz, da gestação e da data consultada. Por isso, a busca do animal abre sua ficha e a revisão fica disponível na aba Reprodução.
 
@@ -145,3 +149,11 @@ O diálogo **Detalhar parto** e os cards no cadastro da matriz representam itens
 ### Pessoas e gastos recorrentes
 
 A busca por funcionário abre a ficha individual no sítio do vínculo e exige acesso a Pessoas. A busca por folha abre a competência e o sítio em Gastos recorrentes e exige acesso a Compromissos, valores e salários. A prévia do Excel depende de um arquivo e das decisões de identificação de cada linha. A baixa e a conciliação dependem dos saldos exibidos e da confirmação dentro do modal. A retirada depende da elegibilidade do item na competência e do motivo informado na folha. Essas ações ficam na tela de origem. Valores de salários e conteúdo dos arquivos ficam fora dos termos pesquisáveis.
+
+## Reposição e retirada de caixas
+
+A página **Reposição de estoque** abre `/estoque?aba=reposicao`, com o acesso de leitura do Estoque. Cada necessidade de reposição é calculada a partir da quantidade disponível por lote e sítio e dos limites do produto. Os atalhos de primeira entrada e a seleção do sítio de retirada dependem do produto aberto e ficam na própria tela de estoque. O resultado pesquisável é a ficha do produto. A retirada fica disponível na ficha conforme o modo de controle, o escopo e a permissão de lançamento. Retiradas em embalagem ou na unidade de estoque e seus estornos aparecem na busca de movimentos, com o sítio do fato e acesso ao movimento exato. O PDF é uma exportação da consulta corrente.
+
+### Correções na ficha reprodutiva
+
+A reversão de gestação e a definição de situação inicial dependem da matriz, do sítio, da autorização para lançar e dos fatos válidos atuais. A busca por animal continua levando à ficha. Essas ações ficam na aba Reprodução, sem atalhos globais para operações que podem estar indisponíveis ou depender de uma conferência.

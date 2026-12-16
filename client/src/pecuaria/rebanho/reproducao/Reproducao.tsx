@@ -69,14 +69,18 @@ const ROTULOS: Record<string, string> = {
   INCONCLUSIVO: "Inconclusivo",
 };
 export function ReproducaoAnimal({
+  menuFicha,
   animalId,
+  identificacaoAnimal,
   podeLancar,
   recarregarToken = 0,
   onSituacao,
   onMudou,
   propriedadeId,
 }: {
+  menuFicha?: import("./ReproducaoIndividual").ReproducaoIndividualProps["menuFicha"];
   animalId: string;
+  identificacaoAnimal?: string;
   propriedadeId?: number | null;
   podeLancar: boolean;
   recarregarToken?: number;
@@ -84,10 +88,11 @@ export function ReproducaoAnimal({
   onMudou?: () => void;
 }) {
   return (
-    <ReproducaoIndividual
+    <ReproducaoIndividual menuFicha={menuFicha}
       onSituacao={onSituacao}
       onMudou={onMudou}
       animalId={animalId}
+      identificacaoAnimal={identificacaoAnimal}
       podeLancar={podeLancar}
       recarregarToken={recarregarToken}
       propriedadeId={propriedadeId ?? null}
@@ -122,11 +127,16 @@ export function Reproducao({ podeLancar, onSelecionarSitio }: { podeLancar: bool
   const [rotina, setRotina] = useState<Rotina>(rotinaDaUrl);
   const propriedadeId = getPropriedadeAtiva();
   const [consultaUrl, setConsultaUrl] = useState(window.location.search);
-  // Em Consolidado, o parto aberto pela lista é de um sítio: a sidebar passa para ele, como no Acompanhar do Bezerreiro.
+  // Em Todos os sítios, o parto ou protocolo aberto pela lista é de um sítio: a sidebar passa para ele, como no Acompanhar do Bezerreiro.
   const selecionarSitio = useRef(onSelecionarSitio);
   selecionarSitio.current = onSelecionarSitio;
-  const sitioDoParto = /^\/pecuaria\/reproducao\/partos\/[^/]+\/?$/.test(caminho) ? Number(new URLSearchParams(consultaUrl).get("sitio")) || null : null;
-  useEffect(() => { if (sitioDoParto != null && getPropriedadeAtiva() == null) selecionarSitio.current?.(sitioDoParto); }, [caminho, sitioDoParto]);
+  const parametrosRota = new URLSearchParams(consultaUrl);
+  const detalheRota = caminho.match(/^\/pecuaria\/reproducao\/(programacoes|partos)\/([^/]+)\/?$/);
+  const retorno = parametrosRota.get("retorno");
+  const retornoFicha = detalheRota && retorno && /^\/pecuaria\/rebanho\/animais\/[^/?#]+\/?(?:[?#]|$)/.test(retorno) ? retorno : undefined;
+  const sitioInformado = Number(parametrosRota.get("sitio"));
+  const sitioDaRota = Number.isInteger(sitioInformado) && sitioInformado > 0 && sitioInformado <= 2147483647 ? sitioInformado : null;
+  useEffect(() => { if (detalheRota && !retornoFicha && sitioDaRota != null && getPropriedadeAtiva() == null) selecionarSitio.current?.(sitioDaRota); }, [caminho, retornoFicha, sitioDaRota]);
   useEffect(() => {
     const atualizar = () => { setCaminho(window.location.pathname); setRotina(rotinaDaUrl()); setConsultaUrl(window.location.search); };
     window.addEventListener("popstate", atualizar);
@@ -150,8 +160,15 @@ export function Reproducao({ podeLancar, onSelecionarSitio }: { podeLancar: bool
       }}>Voltar às filas de manejo</Button>
       <ConteudoReproducao podeLancar={podeLancar} propriedadeId={propriedadeId ?? (Number(parametros.get("sitio")) || null)}/>
     </>;
-    // Consolidado (2+ sítios): Partos e Indicadores somam os sítios; as rotinas de operação seguem por sítio.
-    const consolidado = rotina === "partos" ? <PartosPosParto propriedadeId={null}/> : rotina === "indicadores" ? <IndicadoresReprodutivos propriedadeId={null} podeLancar={podeLancar} modo="painel"/> : undefined;
+    // Todos os sítios: as consultas juntam os sítios; registrar continua no sítio de cada animal ou protocolo.
+    const consolidado = <div key={`consolidado:${rotina}`} className="space-y-5">
+      {rotina === "geral" ? <VisaoGeralReprodutiva propriedadeId={null}/>
+        : rotina === "partos" ? <PartosPosParto propriedadeId={null}/>
+        : rotina === "indicadores" ? <IndicadoresReprodutivos propriedadeId={null} podeLancar={podeLancar} modo="painel"/>
+        : rotina === "agenda" ? <AcompanhamentoReprodutivo atualizacao="consolidado" podeLancar={podeLancar}/>
+        : rotina === "programacoes" ? <ConteudoReproducao propriedadeId={null} podeLancar={podeLancar} secao="programacoes"/>
+        : <ManejoReprodutivo propriedadeId={null} podeLancar={podeLancar}/>}
+    </div>;
     return <ConsultaPorSitio consolidado={consolidado}>{sitioId => <div key={`${sitioId}:${rotina}`} className="space-y-5">
       {rotina === "geral" ? <VisaoGeralReprodutiva propriedadeId={sitioId}/>
         : rotina === "partos" ? <PartosPosParto propriedadeId={sitioId} podeLancar={podeLancar}/>
@@ -178,13 +195,18 @@ export function Reproducao({ podeLancar, onSelecionarSitio }: { podeLancar: bool
         : <ConteudoReproducao secao="programacoes" propriedadeId={sitioId} podeLancar={podeLancar} paginaProgramacao solicitarProgramacao onCancelarProgramacao={voltar}/>
     }</ConsultaPorSitio></PaginaFinanceira>;
   }
-  const detalheRota = caminho.match(/^\/pecuaria\/reproducao\/(programacoes|partos)\/([^/]+)\/?$/);
   if(detalheRota) {
     const [,tipo,id]=detalheRota;
-    const retorno=new URLSearchParams(window.location.search).get("retorno");
     const destinoRetorno=retorno?.startsWith("/pecuaria/")?retorno:urlConsultaComSitio(`/pecuaria/reproducao?rotina=${tipo==="partos"?"partos":"programacoes"}`);
     const voltar=()=>navegarPara(destinoRetorno);
-    return <PaginaFinanceira>{tipo === "programacoes" ? <nav aria-label="Caminho do protocolo" className="protocolo-caminho"><LinkInterno area="pecuaria" href={destinoRetorno}>Reprodução · Protocolos</LinkInterno><span aria-hidden="true">/</span><span>Programação</span></nav> : <PageHeader titulo="Parto e pós-parto" acao={<Button secondary onClick={voltar}>Voltar à lista</Button>}/>}<ConsultaPorSitio cabecalho={tipo === "programacoes" ? () => null : undefined}>{sitioId=><div key={`${tipo}:${id}:${sitioId}`} className="mt-5">{tipo==="partos"?<DetalheParto id={id} propriedadeId={sitioId} podeLancar={podeLancar}/>:<ConteudoReproducao secao="programacoes" programacaoId={id} propriedadeId={sitioId} podeLancar={podeLancar} onFecharDetalhe={voltar}/>}</div>}</ConsultaPorSitio></PaginaFinanceira>;
+    const detalheNoSitio = (sitioId: number) => <div key={`${tipo}:${id}:${sitioId}`} className="mt-5">{tipo === "partos"
+      ? <DetalheParto id={id} propriedadeId={sitioId} podeLancar={podeLancar} retornoFicha={retornoFicha}/>
+      : <ConteudoReproducao secao="programacoes" programacaoId={id} propriedadeId={sitioId} podeLancar={podeLancar} onFecharDetalhe={voltar}/>}</div>;
+    return <PaginaFinanceira>
+      {tipo === "programacoes" ? <nav aria-label="Caminho do protocolo" className="protocolo-caminho"><LinkInterno area="pecuaria" href={destinoRetorno}>{retornoFicha ? "Voltar à ficha" : "Reprodução · Protocolos"}</LinkInterno><span aria-hidden="true">/</span><span>Programação</span></nav>
+        : <PageHeader titulo="Parto e pós-parto" acao={<Button secondary onClick={voltar}>{retornoFicha ? "Voltar à ficha" : "Voltar à lista"}</Button>}/>}
+      {retornoFicha && sitioDaRota != null ? detalheNoSitio(sitioDaRota) : <ConsultaPorSitio>{detalheNoSitio}</ConsultaPorSitio>}
+    </PaginaFinanceira>;
   }
   return (
     <PaginaFinanceira>
@@ -235,7 +257,7 @@ function ConteudoReproducao({
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [acao, setAcao] = useState<AcaoReprodutiva | null>(acaoDaUrl);
-  const [animalAcao, setAnimalAcao] = useState<string | undefined>(animalId);
+  const [animalAcao, setAnimalAcao] = useState<string | undefined>(() => animalId ?? (acao === "situacao" ? new URLSearchParams(window.location.search).get("animalId") ?? undefined : undefined));
   const [q, setQ] = useState(() =>
     animalId
       ? ""
@@ -299,6 +321,7 @@ function ConteudoReproducao({
     {chave:"animal", naBarra: true,ativo:!!q,limpar:()=>edicaoConsulta.editar("q",""),conteudo:<CampoFiltro rotulo="Animal"><input aria-label="Buscar animal no filtro" className={classeInput} value={edicaoConsulta.rascunho.q} onChange={e=>edicaoConsulta.editar("q",e.target.value)}/></CampoFiltro>},
     {chave:"situacao",ativo:!!situacao,limpar:()=>edicaoConsulta.editar("situacao",""),conteudo:<CampoFiltro rotulo="Situação reprodutiva"><SelectCampo aria-label="Filtrar situação reprodutiva" value={edicaoConsulta.rascunho.situacao} onValueChange={v=>edicaoConsulta.editar("situacao",v)}><option value="">Todas as situações</option>{Array.from(new Set((painel?.animais??[]).map(a=>a.situacao))).map(s=><option key={s} value={s}>{ROTULOS[s]??s}</option>)}</SelectCampo></CampoFiltro>},
   ];
+  const permiteInicial = painel?.animais.some(a => (!animalId || a.animalId === animalId) && a.situacao === "DESCONHECIDA");
   const animais = (painel?.animais ?? []).filter(
     (a) =>
       (!animalId || a.animalId === animalId) &&
@@ -359,7 +382,7 @@ function ConteudoReproducao({
                     ["situacao", "Situação inicial"],
                     ["restricao", "Restrição"],
                   ] as [AcaoReprodutiva, string][]
-                ).map(([a, r]) => (
+                ).filter(([a]) => a !== "situacao" || permiteInicial).map(([a, r]) => (
                   <Button
                     secondary
                     key={a}
@@ -382,7 +405,7 @@ function ConteudoReproducao({
                     ["situacao", "Situação inicial"],
                     ["restricao", "Restrição"],
                   ] as [AcaoReprodutiva, string][]
-                ).map(([a, r]) => (
+                ).filter(([a]) => a !== "situacao" || permiteInicial).map(([a, r]) => (
                   <Button
                     secondary
                     key={a}
@@ -561,7 +584,7 @@ function ConteudoReproducao({
       {acao === "parto" && painel && podeLancar && <RegistrarPartoConferido painel={painel} animalInicial={animalAcao} propriedadeId={propriedadeId ?? undefined}
         onFechar={fecharFormulario} onSalvo={() => { fecharFormulario(); void carregar(); }} />}
       {acao && acao !== "parto" && painel && podeLancar && (
-        <FormReproducao onPrepararIatf={propriedadeId ? ids => abrirPreparacaoIatf(ids, propriedadeId) : undefined}
+        <FormReproducao key={animalAcao} onPrepararIatf={propriedadeId ? ids => abrirPreparacaoIatf(ids, propriedadeId) : undefined}
           acao={acao}
           painel={painel}
           animalInicial={animalAcao}

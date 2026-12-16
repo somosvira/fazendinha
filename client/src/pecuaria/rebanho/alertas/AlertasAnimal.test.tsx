@@ -30,9 +30,9 @@ describe("alertas na ficha do animal", () => {
   it("abre o detalhe factual sem navegar quando há uma necessidade e conserva o contexto", async () => {
     participantes.mockResolvedValue({ itens: [item], total: 1, pagina: 1, tamanho: 10, totaisGerais: resposta.totaisGerais, totaisFiltrados: resposta.totaisFiltrados });
     render(<AlertasAnimal animalId="animal-1" propriedadeId={2} />);
-    await screen.findByRole("button", { name: "Ver cuidado" });
+    await screen.findAllByText(grupo.titulo);
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "vacina" } });
-    fireEvent.click(await screen.findByRole("button", { name: "Ver cuidado" }));
+    fireEvent.click((await screen.findAllByText(grupo.titulo))[0].closest("tr")!);
     await screen.findByRole("dialog", { name: "Detalhe real" });
     expect(screen.getByText("alerta-1 · animal-1")).toBeTruthy();
     expect(participantes).toHaveBeenCalledWith(grupo.chave, expect.objectContaining({ animalId: "animal-1", propriedadeId: 2, tamanho: 10 }), expect.any(AbortSignal));
@@ -42,7 +42,7 @@ describe("alertas na ficha do animal", () => {
   it("não descarta necessidades de um mesmo cuidado: oferece seleção e paginação próprias", async () => {
     participantes.mockResolvedValue({ itens: [item, { ...item, id: "alerta-2", dataReferencia: "2026-11-30" }], total: 12, pagina: 1, tamanho: 10, totaisGerais: resposta.totaisGerais, totaisFiltrados: resposta.totaisFiltrados });
     render(<AlertasAnimal animalId="animal-1" propriedadeId={2} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Ver cuidado" }));
+    fireEvent.click((await screen.findAllByText(grupo.titulo))[0].closest("tr")!);
     await screen.findByRole("navigation", { name: "Paginação dos registros do cuidado" });
     expect(screen.queryByRole("dialog", { name: "Detalhe real" })).toBeNull();
     const { within } = await import("@testing-library/react");

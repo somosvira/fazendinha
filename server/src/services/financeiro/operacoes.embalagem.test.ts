@@ -44,7 +44,11 @@ vi.mock("../../db.js", () => {
     itemOperacao: { update: mocks.item },
     movimentoEstoque: { create: mocks.movimento },
     auditoriaFinanceira: {
-      findFirst: vi.fn(async ({ where }) => mocks.avisos.get(where.acao) ?? null),
+      findFirst: vi.fn(async ({ where }) => {
+        const registro = mocks.avisos.get(where.acao);
+        if (where.estadoPosterior && registro?.estadoPosterior?.chave !== where.estadoPosterior.equals) return null;
+        return registro ?? null;
+      }),
       create: vi.fn(async ({ data }) => { mocks.avisos.set(data.acao, data); }),
     },
     compromissoFinanceiro: { create: mocks.compromisso },
@@ -107,7 +111,7 @@ describe("entradas com quantidade em embalagens", () => {
       { partidaId: lotes[1], quantidade: "3", quantidadeEstoque: "1500" },
     ]);
     expect(mocks.valorEntrada).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ quantidade: D(2500) }),
-      [expect.objectContaining({ partidaId: lotes[0], quantidade: D(1000) }), expect.objectContaining({ partidaId: lotes[1], quantidade: D(1500) })]);
+      [expect.objectContaining({ partidaId: lotes[0], quantidade: D(1000) }), expect.objectContaining({ partidaId: lotes[1], quantidade: D(1500) })], undefined, expect.any(Date));
     expect(mocks.compromisso).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ valorOriginal: D(100) }) }));
   });
 
@@ -184,5 +188,60 @@ describe("entradas com quantidade em embalagens", () => {
     await expect(criarOperacao(dados({ ...compra, itens: [caso.item] }))).rejects.toMatchObject({ campo: caso.campo });
     expect(mocks.operacao).not.toHaveBeenCalled();
     expect(mocks.movimento).not.toHaveBeenCalled();
+  });
+});
+
+describe("validação física na confirmação", () => {
+  it.each(["COMPRA_ESTOQUE", "INVENTARIO_INICIAL", "BONIFICACAO", "PRODUCAO"])("recusa %s no dia seguinte da fazenda", async tipo => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-01T02:59:00Z"));
+      const entrada = dados({
+        ...compra, tipo, data: "2026-12-01",
+        documentacaoValor: { referencia: "Contagem", evidencia: "Nota de conferência" },
+        financeiro: tipo === "COMPRA_ESTOQUE" ? compra.financeiro : { condicao: "SEM_EFEITO_FINANCEIRO" },
+        itens: [{ ...item, unidade: "mL", embalagemConferida: undefined }],
+      });
+      await expect(criarOperacao(entrada)).rejects.toMatchObject({ code: "VALIDACAO", campo: "data" });
+      expect(mocks.movimento).not.toHaveBeenCalled();
+      expect(mocks.compromisso).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("aceita vencimento futuro em compra física ocorrida no próprio dia da fazenda", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-09T02:59:00Z"));
+      await criarOperacao(dados(compra));
+      expect(mocks.movimento).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ data: new Date("2026-12-08") }) }));
+      expect(mocks.compromisso).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ dataVencimento: new Date("2026-12-09") }) }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("recusa um dia inexistente no schema de operação", () => {
+    expect(operacaoSchema.safeParse({ ...compra, data: "2026-02-31" }).success).toBe(false);
+  });
+
+  it.each([0.0001, 1.2345, 1_000_000_000])("recusa %s mL antes de calcular e gravar a operação", async quantidade => {
+    const entrada = dados({ ...compra, itens: [{ ...item, unidade: "mL", quantidade, embalagemConferida: undefined }] });
+    await expect(criarOperacao(entrada)).rejects.toMatchObject({ code: "VALIDACAO", campo: "itens.0.quantidade" });
+    expect(mocks.operacao).not.toHaveBeenCalled();
+    expect(mocks.movimento).not.toHaveBeenCalled();
+  });
+
+  it("conserva o rótulo Frasco, fator um e quantidade inteira no cadastro sem conteúdo", async () => {
+    mocks.produto.mockResolvedValue([{ ...produto, unidade: "UN", apresentacao: "Frasco", unidadeContagem: "Frasco" }]);
+    const compraContagem = { ...compra, itens: [{ ...item, embalagemConferida: { conteudoEstoque: "1", unidadeEstoque: "UN" } }] };
+    await criarOperacao(dados(compraContagem));
+    expect(mocks.movimento.mock.calls[0][0].data).toMatchObject({ quantidade: D(5), valorTotal: D(100) });
+    expect(mocks.operacao.mock.calls[0][0].data.itens.create[0].embalagemSnapshot).toMatchObject({ conteudo: "1", unidadeEstoque: "UN", rotulo: "Frasco" });
+    await expect(criarOperacao(dados({
+      ...compra, chave: uid(99), itens: [{ ...item, unidade: "un", quantidade: 0.5, embalagemConferida: undefined }],
+    }))).rejects.toMatchObject({ code: "VALIDACAO", campo: "itens.0.quantidade", message: expect.stringContaining("inteira") });
+    expect(mocks.movimento).toHaveBeenCalledTimes(1);
   });
 });

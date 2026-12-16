@@ -123,3 +123,16 @@ it("exibe falha de gravação dentro do modal de ajustes sem descartar o motivo"
   expect(await within(janela).findByRole("alert")).toHaveProperty("textContent", "Revisão pendente");
   expect(within(janela).getByLabelText("Motivo da classificação")).toHaveProperty("value", "Conferência do registro");
 });
+
+it("mostra os preparatórios da tentativa na ficha em seção estática, apenas para quem pode editá-los", async () => {
+  const { container, rerender } = render(<CustosDiretos tentativaId="t" propriedadeId={1} podeLancar={false} secoesEstaticas />);
+  await screen.findByRole("table", { name: "Componentes do custo direto registrado" });
+  expect(obterPreparatorios).not.toHaveBeenCalled();
+  expect(screen.queryByRole("heading", { name: "Vincular preparatório à tentativa" })).toBeNull();
+
+  rerender(<CustosDiretos tentativaId="t" propriedadeId={1} podeLancar secoesEstaticas />);
+  expect(screen.getByRole("heading", { name: "Vincular preparatório à tentativa" })).toBeTruthy();
+  await esperarOpcoes(() => screen.getByLabelText("Preparatório"), opcoes => opcoes.some(i => /Hormônio h/.test(i.texto)));
+  expect(vi.mocked(obterPreparatorios).mock.calls).toEqual([["t", 1, 1]]);
+  expect(container.querySelector("details")).toBeNull();
+});

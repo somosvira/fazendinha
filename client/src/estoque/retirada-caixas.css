@@ -1,0 +1,118 @@
+.estoque-retirada-contador {
+  display: inline-grid;
+  grid-template-columns: minmax(44px, auto) minmax(0, 5rem) minmax(44px, auto);
+  width: max-content;
+  max-width: 100%;
+}
+
+.estoque-retirada-contador :is(button, input) {
+  min-height: 44px;
+  border-color: var(--border);
+}
+
+.estoque-retirada-contador button {
+  border-radius: 8px 0 0 8px;
+  background: var(--muted);
+}
+
+.estoque-retirada-contador button:last-child { border-radius: 0 8px 8px 0; }
+.estoque-retirada-contador input { border-inline: 0; border-radius: 0; font-weight: 600; text-align: center; }
+.estoque-retirada-contador :is(button, input):focus-visible { position: relative; z-index: 1; }
+
+/* A largura da ficha já desconta a barra lateral e os recuos da página. */
+.produto-ficha.estoque-content { container: ficha-estoque / inline-size; }
+
+.produto-ficha.estoque-content > .fin-cabecalho-pagina { flex-wrap: nowrap; }
+
+.produto-ficha.estoque-content > .fin-cabecalho-pagina .fin-cabecalho-comandos {
+  flex: 0 0 auto;
+  justify-content: flex-end;
+}
+
+.produto-ficha .fin-cabecalho-acoes > .produto-ficha-acoes {
+  --acao-ficha-altura: var(--campo-altura);
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+
+.produto-ficha.estoque-content .produto-ficha-acoes :is(button, a, [aria-disabled="true"]) {
+  min-block-size: var(--acao-ficha-altura);
+  white-space: nowrap;
+}
+
+.produto-ficha-acao-link { display: inline-flex; }
+.produto-ficha-acao-curta { display: none; }
+
+.produto-ficha-acao-tooltip {
+  z-index: 1300;
+  border-radius: 6px;
+  padding: 7px 10px;
+  background: var(--fin-heading);
+  color: var(--card);
+  font-size: 14px;
+  box-shadow: var(--fin-popover-shadow);
+}
+
+.produto-ficha-acao-tooltip svg { fill: var(--fin-heading); }
+
+@media (pointer: coarse) {
+  .produto-ficha .fin-cabecalho-acoes > .produto-ficha-acoes { --acao-ficha-altura: 44px; }
+}
+
+@container ficha-estoque (width < 56rem) {
+  /* O nome completo continua no botão ou link mesmo quando o texto visível encolhe. */
+  .produto-ficha-acao-rotulo {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .produto-ficha-acao-curta { display: inline; }
+}
+
+@container ficha-estoque (width < 38rem) {
+  .produto-ficha.estoque-content > .fin-cabecalho-pagina { column-gap: .625rem; }
+  .produto-ficha .fin-cabecalho-acoes > .produto-ficha-acoes { --acao-ficha-altura: 44px; gap: .375rem; }
+  .produto-ficha-acao-curta { display: none; }
+
+  .produto-ficha.estoque-content .produto-ficha-acoes :is(button, a, [aria-disabled="true"]) {
+    inline-size: var(--acao-ficha-altura);
+    height: var(--acao-ficha-altura);
+    padding-inline: 0;
+  }
+}
+
+.estoque-ficha-saldo-titulo { display: contents; }
+
+.estoque-retirada-saldos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: .75rem;
+  row-gap: .25rem;
+}
+
+.estoque-retirada-saldos > div {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  align-items: start;
+}
+
+@media (max-width: 700px) {
+  .produto-ficha.estoque-content .estoque-ficha-saldo-cabecalho {
+    gap: .5rem;
+    padding-inline: .75rem;
+  }
+
+  .estoque-ficha-saldo-titulo {
+    display: flex;
+    flex: 1 1 9rem;
+    min-inline-size: min(100%, 9rem);
+    align-items: center;
+    gap: .375rem;
+  }
+
+  .estoque-ficha-saldo-titulo > .h2 { overflow-wrap: anywhere; }
+}

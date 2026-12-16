@@ -36,3 +36,7 @@ A evidência indicada é da implementação. O [roteiro de finalidade leiteira](
 ### Estoque comum com consumo atribuído ao sítio
 
 Uma fazenda pode abastecer vários sítios a partir de um estoque único. A origem física do saldo e o sítio responsável pelo lançamento precisam ser identificáveis separadamente. A compra mantém as parcelas no seu sítio, e o custo operacional acompanha o consumo onde ocorreu. A escolha inicial exige estoque sem histórico ou pendências que comprometam quantidade. Converter saldos existentes exigiria conciliar partidas e valores na data da mudança. O [manual de estoque](guia/03-financeiro-estoque.md) descreve a configuração disponível.
+
+### Saída de materiais de uso livre
+
+Para luvas, seringas e outros materiais compartilhados, a fazenda registra quantas caixas saem da reserva no momento da retirada. Quem pega duas caixas conhece essa quantidade e pode informá-la em um único lançamento. A mesma saída alimenta o saldo e a consulta de reposição. O conteúdo de cada caixa faz a ligação com as compras, o inventário e o histórico na unidade do produto. [Rotina de retirada](guia/03-financeiro-estoque.md#retirar-caixas-de-material-de-uso-livre)

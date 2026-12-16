@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ClipboardCheck } from "lucide-react";
+import { ClipboardCheck, FlaskConical, Link2, ScanHeart } from "lucide-react";
 import {
   Button,
   ErrorBox,
@@ -424,15 +424,10 @@ export function ResultadosProtocolo({
               onSalvo={salvar}
             />
           ) : (
-            <PainelCadastro
+            <PainelCadastro icon={FlaskConical}
               aberto
               titulo={`Exames e encaminhamento · ${l.animal.brinco}`}
               onFechar={fechar}
-              rodape={
-                <Button secondary onClick={fechar}>
-                  Fechar
-                </Button>
-              }
             >
               {l.tentativas.map((t) => (
                 <section key={t.id} className="mb-5 grid gap-3">
@@ -514,15 +509,10 @@ function DiagnosticoResultado({
       />
     );
   return (
-    <PainelCadastro
+    <PainelCadastro icon={ScanHeart}
       aberto
       titulo={`Diagnóstico · ${linha.animal.brinco}`}
       onFechar={onFechar}
-      rodape={
-        <Button secondary onClick={onFechar}>
-          Fechar
-        </Button>
-      }
     >
       {erro ? (
         <ErrorBox erro={erro} />
@@ -617,16 +607,13 @@ function VinculoTentativaExterna({
     }
   }
   return (
-    <PainelCadastro
+    <PainelCadastro icon={Link2}
       aberto
       titulo={`${revogar ? "Rever vínculo factual" : "Vincular tentativa registrada"} · ${linha.animal.brinco}`}
       bloqueado={ocupado}
       onFechar={onFechar}
       rodape={
         <>
-          <Button secondary disabled={ocupado} onClick={onFechar}>
-            Cancelar
-          </Button>
           <Button
             disabled={
               ocupado || (!revogar && !selecionada) || motivo.trim().length < 5
@@ -645,10 +632,7 @@ function VinculoTentativaExterna({
       <ErrorBox erro={erro} />
       {revogar ? (
         <p>
-          A tentativa, seus exames, consumo e custos permanecem. O vínculo ao
-          protocolo será revogado com histórico. Acompanhamentos já criados
-          conservam prazo e regra; cuidados pendentes precisam de atendimento,
-          revisão ou dispensa própria.
+          O vínculo com o protocolo será desfeito.
         </p>
       ) : (
         <>

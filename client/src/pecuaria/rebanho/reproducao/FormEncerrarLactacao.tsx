@@ -1,3 +1,4 @@
+import { Milk } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { CampoFormulario, classeInput, PainelCadastro } from "../../../financeiro/PainelCadastro";
 import { Button, ErrorBox, hoje } from "../../../financeiro/financeiro-ui";
@@ -27,7 +28,7 @@ export function FormEncerrarLactacao({ lactacao, animalRotulo, propriedadeId, on
     catch (e) { const mensagem = e instanceof Error ? e.message : String(e); if (e instanceof RebanhoApiError && e.campo) { const campo = e.campo.replace(/^pesoSecagem(?:\.|$)/, ""); const destino = campo === "data" && !e.campo.startsWith("pesoSecagem") ? "dataEncerramento" : campo; if (["dataEncerramento", "motivo", "acao", ...(peso.acao === "REGISTRAR" ? ["data", "pesoKg", "origem", "precisao", "observacao"] : peso.acao === "VINCULAR" ? ["pesagemId"] : [])].includes(destino)) setErros({ [destino]: mensagem }); else setErro(mensagem); } else setErro(mensagem); }
     finally { emCurso.current = false; setOcupado(false); }
   }
-  return <PainelCadastro aberto titulo="Encerrar lactação" onFechar={onFechar} bloqueado={ocupado} rodape={<><Button secondary onClick={onFechar} disabled={ocupado}>Cancelar</Button><Button type="submit" form="form-encerrar-lactacao" disabled={ocupado}>{ocupado ? "Salvando…" : "Encerrar lactação"}</Button></>}>
+  return <PainelCadastro icon={Milk} aberto titulo="Encerrar lactação" onFechar={onFechar} bloqueado={ocupado} rodape={<><Button type="submit" form="form-encerrar-lactacao" disabled={ocupado}>{ocupado ? "Salvando…" : "Encerrar lactação"}</Button></>}>
     <form id="form-encerrar-lactacao" noValidate onSubmit={e => { e.preventDefault(); void salvar(); }} className="grid gap-5">
       <ErrorBox erro={erro} /><p className="text-sm">{animalRotulo} · Lactação iniciada em {formatarDataBR(lactacao.inicio)}</p>
       <div className="grid gap-4 sm:grid-cols-2"><CampoFormulario id="secagem-encerramento" rotulo="Data de encerramento" obrigatorio erro={erros.dataEncerramento}>{p => <DatePicker {...p} required min={lactacao.inicio.slice(0, 10)} max={hoje()} value={data} onChange={setData} className="mt-1.5" />}</CampoFormulario><CampoFormulario id="secagem-motivo" rotulo="Motivo do encerramento" obrigatorio erro={erros.motivo}>{p => <textarea {...p} required minLength={5} maxLength={1000} className={classeInput} value={motivo} onChange={e => setMotivo(e.target.value)} rows={2} />}</CampoFormulario></div>

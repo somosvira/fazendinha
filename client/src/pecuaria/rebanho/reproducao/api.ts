@@ -136,12 +136,22 @@ export type FatoReprodutivo = CamposParto & {
   motivo?: string | null;
   anotacaoOriginal?: string | null;
   sexoFetal?: string | null;
+  retornoEm?: string | null;
+  conduta?: string | null;
+  decisaoIatf?: "INDICAR" | "NAO_INDICAR" | null;
   origem?: string;
   origemMaterial?: string;
+  origemManejo?: "AVULSA" | "PROTOCOLO" | "DESCONHECIDA";
+  vinculoProtocolo?: { tarefaId: string | null; participacaoId: string; propriedadeId: number | null;
+    protocolo: { id: string; nome: string }; programacao: { id: string; nome: string } | null } | null;
+  materialUtilizado?: { nome: string | null; nomeProduto: string | null; unidade: string | null;
+    partida: { id: string | null; codigo: string | null } | null } | null;
+  numeroTentativa?: number | null;
   status?: string;
   ciclo?: number;
   ordem?: number;
   gestacaoId?: string | null;
+  gestacaoCriada?: boolean;
   tentativaId?: string | null;
   tentativaConfirmadaId?: string | null;
   tentativaDesconhecida?: boolean;
@@ -167,7 +177,8 @@ export type FatoReprodutivo = CamposParto & {
     receptoraId?: string | null;
     receptora?: { id: string; brinco: string; nome?: string | null } | null;
     justificativaSemOrigem?: string | null;
-    material?: { id: string; tipo: string; nome?: string; nomeProduto?: string | null; produtoId: string | null; partida?: { numero?: string; codigo?: string } | null } | null;
+    material?: { id: string; tipo: string; nome?: string; nomeProduto?: string | null; produtoId: string | null; unidadeProduto?: string | null;
+      partida?: { id?: string; numero?: string; codigo?: string; validade?: string | null } | null } | null;
     ultimoPartoId?: string | null;
   };
   crias?: Array<{
@@ -181,12 +192,19 @@ export type FatoReprodutivo = CamposParto & {
     animal?: {
       id: string;
       brinco: string;
+      nome?: string | null;
       identificacaoProvisoria: boolean;
       codigoProvisorio?: string | null;
     } | null;
   }>;
 };
+export type ReversaoHistorica = {
+  gestacaoId: string; avaliacaoId: string; novaAvaliacaoId: string | null;
+  situacaoDepois: string; motivo: string; justificativa: string;
+  data: string; criadoEm: string; criadoPorId: number | null;
+};
 export type PainelReprodutivo = {
+  reversoes?: ReversaoHistorica[];
   marcos?:import("./CirculoMarcosReprodutivos").CirculoMarcosReprodutivosProps|null;
   animais: AnimalReprodutivo[];
   tentativas: FatoReprodutivo[];
@@ -254,6 +272,7 @@ export type TentativaInput = FatoBase & {
   motivoDocumentacaoExcepcional?: string;
 };
 export type AvaliacaoInput = FatoBase & CamposAvaliacaoContextual & {
+  situacaoInicial?: true;
   revisaoPrevisao?: string;
   responsavel?: string | null;
   responsavelUsuarioId?: number;
@@ -279,6 +298,7 @@ export type AvaliacaoInput = FatoBase & CamposAvaliacaoContextual & {
   decisaoIatf?: "INDICAR" | "NAO_INDICAR" | null;
   motivo?: string;
   anotacaoOriginal?: string;
+  observacao?: string;
   retornoEm?: string;
   previsaoParto?: string;
   motivoVinculoDesconhecido?: string;
@@ -353,3 +373,32 @@ export const registrarAvaliacao = (input: AvaliacaoInput) =>
   reqV4<FatoReprodutivo>("/reproducao/avaliacoes", input);
 export const registrarParto = (input: PartoInput) =>
   reqV4<FatoReprodutivo>("/reproducao/partos", input);
+
+export type DestinoReversao = "VAZIA" | "RESTAURAR";
+export type EntradaReversao = {
+  propriedadeId: number;
+  destino: DestinoReversao;
+  dataAvaliacao?: string;
+};
+export type ImpactoReversao = {
+  gestacaoId: string;
+  animalId: string;
+  avaliacaoId: string | null;
+  situacaoAnterior: string;
+  situacaoDepois: string;
+  impedimentos: string[];
+  avaliacaoBloqueioId: string | null;
+  efeitos: string[];
+  alteracoes: { registro: string; antes: string; depois: string }[];
+  fingerprint: string;
+};
+export type ConfirmacaoReversao = EntradaReversao & {
+  chave: string;
+  fingerprint: string;
+  motivo: string;
+  justificativa: string;
+};
+export const preverReversao = (id: string, entrada: EntradaReversao, signal?: AbortSignal) =>
+  reqV4<ImpactoReversao>(`/reproducao/gestacoes/${id}/reversao/previa`, entrada, "POST", entrada.propriedadeId, signal);
+export const reverterGestacao = (id: string, entrada: ConfirmacaoReversao) =>
+  reqV4<ImpactoReversao>(`/reproducao/gestacoes/${id}/reversao`, entrada, "POST", entrada.propriedadeId);

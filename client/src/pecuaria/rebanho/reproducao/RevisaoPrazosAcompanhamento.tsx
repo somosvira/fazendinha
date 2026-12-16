@@ -151,11 +151,8 @@ export function RevisaoPrazosAcompanhamento({
           bloqueado={ocupado}
           alteracoesExternas={!!Object.keys(selecao).length || !!motivo}
           onFechar={() => setAberto(false)}
-          rodape={(fechar) => (
+          rodape={(
             <>
-              <Button variant="outline" onClick={fechar} disabled={ocupado}>
-                Cancelar
-              </Button>
               <Button
                 onClick={() => void executar(false)}
                 disabled={
@@ -181,10 +178,6 @@ export function RevisaoPrazosAcompanhamento({
         >
           <div className="space-y-4">
             <ErrorBox erro={erro} />
-            <p>
-              As datas individuais e agendamentos em visitas são preservados.
-              Selecione apenas as necessidades cuja mudança deseja conferir.
-            </p>
             <label>
               Versão a aplicar
               <SelectCampo

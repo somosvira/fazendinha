@@ -9,3 +9,4 @@ it('catálogo operacional publica 27 fontes sem variáveis órfãs',()=>{const r
 it('formata datas civis e instantes preservando números e unidades',()=>{expect(formatarCelula('2026-10-27')).toBe('27/10/2026');expect(formatarCelula('2026-10-27T12:00:00.000Z')).toContain('09:00');expect(formatarCelula('123.45','L')).toBe('123.45 L')});
 
 it('valor decimal monetário usa a formatação brasileira sem recalcular o custo',()=>{expect(formatarCelula('180.00','R$').replaceAll('\u00a0',' ')).toBe('R$ 180,00')});
+it('traduz o estado do prazo de carência',()=>{expect(formatarCelula('NENHUMA')).toBe('Nenhuma');expect(formatarCelula('NAO_APLICAVEL')).toBe('Não aplicável');expect(formatarCelula('CONHECIDO')).toBe('Conhecido')});

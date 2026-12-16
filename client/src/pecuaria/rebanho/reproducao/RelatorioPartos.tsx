@@ -1,17 +1,15 @@
 import {BarraRelatorio,AcoesRelatorio} from "../../relatorios/ConsultaRelatorioUI";
-import {Card} from "@/components/ui/card";
-import {CalendarDays} from "lucide-react";
+import { CalendarDays } from "lucide-react";
+import { ModalTerrano } from "@/components/ModalTerrano";
 import {DatePicker} from "@/components/DatePicker";
 import { PartosVisual } from "../../relatorios/PartosVisual";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { History, SlidersHorizontal, Download, Printer, Archive } from "lucide-react";
+import { History, Download, Archive } from "lucide-react";
 import { formatBRDateISO } from "@/lib/hoje";
 import { AjudaCampo } from "../../../components/Dica";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../../components/ui/button";
-import { Input } from "../../../components/ui/input";
-import { Panel, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
+import { TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { reqV4 } from "./api";
 import { periodoPadrao } from "./periodo-consulta";
 import { registro, textoPreservado } from "./folha-regras";
@@ -165,18 +163,19 @@ export function RelatorioPartos({ propriedadeId, podeLancar }: { propriedadeId: 
     } finally { if (consultaAtual.current === sequencia) setOcupado(false); }
   }
   useEffect(() => { void consultar(); }, [propriedadeId]);
+  const periodoVisivel = `${formatBRDateISO(visivel?.periodo.inicio ?? inicio)} a ${formatBRDateISO(visivel?.periodo.fim ?? fim)}`;
   return <div className="rel-partos">
     <BarraRelatorio acoes={<AcoesRelatorio imprimir={()=>window.print()} rotuloImprimir="Imprimir ficha" impressaoDesabilitada={!visivel} acoes={[
       {rotulo:'Exportar CSV',executar:()=>{if(visivel)exportar(visivel)},desabilitado:!visivel,icone:<Download size={16}/>},
       ...(podeLancar&&!emissaoId?[{rotulo:'Preservar emissão',executar:()=>{void salvarEmissao()},desabilitado:ocupado||!visivel,icone:<Archive size={16}/>}]:[]),
       {rotulo:'Emissões anteriores',executar:()=>setHistoricoAberto(true),icone:<History size={16}/>},
       ...(emissaoId?[{rotulo:'Voltar à consulta atual',executar:()=>{void consultar()},desabilitado:ocupado}]:[]),
-    ]}/>}><Card className="rel-periodo-compacto"><CalendarDays size={19} aria-hidden/><strong>{visivel?`${formatBRDateISO(visivel.periodo.inicio)} a ${formatBRDateISO(visivel.periodo.fim)}`:`${formatBRDateISO(inicio)} a ${formatBRDateISO(fim)}`}</strong><Button variant="outline" size="sm" onClick={()=>setFiltrosAbertos(true)}><SlidersHorizontal size={15}/>Período e filtros</Button></Card>{emissaoId&&<Badge variant="outline">Emissão preservada</Badge>}</BarraRelatorio>
+    ]}/>}><Button className="rel-periodo-botao" variant="outline" aria-haspopup="dialog" aria-label={`Período e filtros: ${periodoVisivel}`} onClick={()=>setFiltrosAbertos(true)}><CalendarDays size={18} aria-hidden/>{periodoVisivel}</Button>{emissaoId&&<Badge variant="outline">Emissão preservada</Badge>}</BarraRelatorio>
     {erro && <div role="alert" className="rel-erro print:hidden">{erro}<Button variant="outline" onClick={() => ultimaOperacao.current?.()}>Tentar novamente</Button></div>}
     {ocupado && !visivel && <EsqueletoTabela label="Carregando ficha de partos" className="p-5 print:hidden"/>}
     {visivel && <><section className="rel-superficie print:hidden"><header className="rel-resultado-topo"><h2>Partos e acompanhamento</h2></header><PartosVisual key={`${visivel.emitidoEm}:${emissaoId??'atual'}`} snapshot={visivel}/></section><div className="hidden print:block"><FolhaRelatorioPartos snapshot={visivel}/></div></>}
-    <Dialog open={filtrosAbertos} onOpenChange={setFiltrosAbertos}><DialogContent className="rel-detalhe-dialog" aria-describedby={undefined}><DialogHeader><DialogTitle>Período da ficha de partos</DialogTitle></DialogHeader><form className="rel-form" onSubmit={e => {e.preventDefault();setFiltrosAbertos(false);void consultar();}}><label>Início (inclusive)<DatePicker  required max={fim} value={inicio} onChange={setInicio}/></label><label>Fim (inclusive)<DatePicker  required min={inicio} value={fim} onChange={setFim}/></label><Button disabled={ocupado}>Consultar ficha de partos</Button></form></DialogContent></Dialog>
-    <Dialog open={historicoAberto} onOpenChange={setHistoricoAberto}><DialogContent className="rel-detalhe-dialog" aria-describedby={undefined}><DialogHeader><DialogTitle>Emissões anteriores de partos</DialogTitle></DialogHeader><div className="rel-emissoes">{emissoes.length ? emissoes.map(e => <Button variant="outline" key={e.id} disabled={ocupado} onClick={() => {setHistoricoAberto(false);void abrir(e.id);}}><History size={18}/><span><strong>Partos e pós-parto · Sítio {propriedadeId}</strong><small>Emitido em {new Date(e.criadoEm).toLocaleString("pt-BR")}</small></span></Button>) : <Empty>Nenhuma emissão preservada neste sítio.</Empty>}</div></DialogContent></Dialog>
+    <ModalTerrano aberto={filtrosAbertos} titulo="Período da ficha de partos" icone={CalendarDays} largura="compacta" className="rel-detalhe-dialog" onFechar={() => setFiltrosAbertos(false)}><form className="rel-form" onSubmit={e => {e.preventDefault();setFiltrosAbertos(false);void consultar();}}><label>Início (inclusive)<DatePicker  required max={fim} value={inicio} onChange={setInicio}/></label><label>Fim (inclusive)<DatePicker  required min={inicio} value={fim} onChange={setFim}/></label><Button disabled={ocupado}>Consultar ficha de partos</Button></form></ModalTerrano>
+    <ModalTerrano aberto={historicoAberto} titulo="Emissões anteriores de partos" icone={History} className="rel-detalhe-dialog" onFechar={() => setHistoricoAberto(false)}><div className="rel-emissoes">{emissoes.length ? emissoes.map(e => <Button variant="outline" key={e.id} disabled={ocupado} onClick={() => {setHistoricoAberto(false);void abrir(e.id);}}><History size={18}/><span><strong>Partos e pós-parto · Sítio {propriedadeId}</strong><small>Emitido em {new Date(e.criadoEm).toLocaleString("pt-BR")}</small></span></Button>) : <Empty>Nenhuma emissão preservada neste sítio.</Empty>}</div></ModalTerrano>
   </div>;
 }
 

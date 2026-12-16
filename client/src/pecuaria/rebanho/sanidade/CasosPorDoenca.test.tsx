@@ -11,7 +11,7 @@ describe("CasosPorDoenca", () => {
   it("mostra os casos abertos por doença e filtra ao clicar na barra", () => {
     const onDoenca = vi.fn();
     render(<CasosPorDoenca resumo={resumo} doencaId="" onDoenca={onDoenca} />);
-    expect(screen.getByText("5 ocorrências abertas no recorte filtrado")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Casos abertos por doença" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Mastite/ }));
     expect(onDoenca).toHaveBeenCalledWith("mastite");
   });

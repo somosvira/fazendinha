@@ -1,13 +1,12 @@
-import { GlassWater, History, Hourglass, Milk, Tag } from "lucide-react";
+import { GlassWater, History, Hourglass, Milk, Tag, Undo2 } from "lucide-react";
 import { IndicadorFinanceiro } from "@/financeiro/DashboardResumo";
 import "@/financeiro/dashboard-grid.css";
 import { CampoResponsavel, RESPONSAVEL_VAZIO, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/DatePicker';
 import { SelectCampo } from '@/financeiro/SelectCampo';
 import { CabecalhoTabela, Panel, TabelaFinanceira, type ColunaTabela, Empty} from '@/financeiro/financeiro-ui';
-import { navegarPara } from '../../../router';
 import { hojeOperacional } from '../leite/modelo';
 import { consultaBezerreiro, consultarBezerreiro } from './api';
 import { dinheiro, horarioRealizado, litros, numero, idOfertaDaPrevisao, ofertaJaRealizada, ofertasDaPrevisao, ofertasConfiguracao, volumePrevisto } from './modelo';
@@ -109,10 +108,10 @@ function FormFornecimento({sitio,perfilId,data,previsao:previsaoInicial,contexto
   const total=grupos.reduce((n,g)=>n+Number(quantidades[g.chave]||0),0),disponivel=previsao.origens.reduce((n,o)=>n+Number(o.quantidadeDisponivelLitros),0);
   function trocar(id:string){setOferta(id);setQuantidades(atual=>({...atual,...Object.fromEntries(grupos.map(g=>[g.chave,String(volumePrevisto(g,id))]))}));}
   function conferir(){if(recuperacao.atual){recuperacao.conferir();setPrevisao(recuperacao.atual);comando.limparErro();}}
-  return <ModalBezerreiro titulo="Registrar fornecimento" form="fornecimento-bezerreiro" aoFechar={aoFechar} textoSalvar="Confirmar fornecimento" {...comando}>
+  return <ModalBezerreiro icon={Milk} titulo="Registrar fornecimento" form="fornecimento-bezerreiro" aoFechar={aoFechar} textoSalvar="Confirmar fornecimento" {...comando}>
     {!contextoAtivo&&<p role="alert">O sítio, bezerreiro ou data da consulta mudou. O rascunho permanece no alvo original. Volte a esse contexto para confirmar.</p>}
     <RecuperacaoConflito conflito={comando.conflito} carregando={recuperacao.carregando} erro={recuperacao.erro} atualizado={!!recuperacao.atual} conferido={recuperacao.conferido} aoAtualizar={()=>{recuperacao.invalidar();void recuperacao.atualizar();}} aoConferir={conferir}>
-      {recuperacao.atual&&<><p>Participantes e doses precisam ser conferidos; as quantidades digitadas serão preservadas.</p><ul>{recuperacao.atual.grupos.map(g=><li key={g.coleiraId??''}>{g.nome}: {g.participantes.length} animal(is), {litros(g.litrosDia)} por dia. Participantes: {g.participantes.map(p=>p.brinco??'Identificação pendente').join(', ')}.</li>)}</ul><p>Antes: {previsao.grupos.flatMap(g=>g.participantes.map(p=>p.brinco??'Identificação pendente')).join(', ')||'Sem participantes'}. Agora: {recuperacao.atual.grupos.flatMap(g=>g.participantes.map(p=>p.brinco??'Identificação pendente')).join(', ')||'Sem participantes'}.</p></>}
+      {recuperacao.atual&&<><ul>{recuperacao.atual.grupos.map(g=><li key={g.coleiraId??''}>{g.nome}: {g.participantes.length} animal(is), {litros(g.litrosDia)} por dia. Participantes: {g.participantes.map(p=>p.brinco??'Identificação pendente').join(', ')}.</li>)}</ul><p>Antes: {previsao.grupos.flatMap(g=>g.participantes.map(p=>p.brinco??'Identificação pendente')).join(', ')||'Sem participantes'}. Agora: {recuperacao.atual.grupos.flatMap(g=>g.participantes.map(p=>p.brinco??'Identificação pendente')).join(', ')||'Sem participantes'}.</p></>}
     </RecuperacaoConflito>
     <form id="fornecimento-bezerreiro" onSubmit={e=>{
       e.preventDefault();
@@ -134,7 +133,7 @@ function FormFornecimento({sitio,perfilId,data,previsao:previsaoInicial,contexto
           {chave:'coleira',titulo:'Coleira',principal:true,celula:g=><ColeiraBadge nome={g.nome} cor={g.cor}/>},{chave:'animais',titulo:'Animais',celula:g=>g.participantes.length},{chave:'previsto',titulo:'Previsto (L)',celula:g=>numero(volumePrevisto(g,oferta))},{chave:'realizado',titulo:'Fornecido (L)',celula:g=><input required type="number" min="0" step="0.001" aria-label={`Litros coletivos ${g.nome}`} value={quantidades[g.chave]??''} onChange={e=>setQuantidades({...quantidades,[g.chave]:e.target.value})}/>} ]}/>
           {previsaoInicial.grupos.filter(g=>!grupos.some(atual=>atual.coleiraId===g.coleiraId)).map(g=><p key={g.coleiraId??''}>Rascunho preservado — {g.nome}: {litros(quantidades[g.coleiraId??''])}. Sem participantes atuais; esse volume não será enviado.</p>)}
         </section>
-        <section className="bez-secao"><h3>Origens do leite</h3><p className="bez-aviso">{litros(total)} fornecidos · {litros(disponivel)} disponíveis. A baixa prioriza leite de descarte e complementa com leite comercial disponível.</p></section>
+        <section className="bez-secao"><h3>Origens do leite</h3><p className="bez-aviso">{litros(total)} fornecidos · {litros(disponivel)} disponíveis</p></section>
         <label className="bez-check"><input type="checkbox" checked={adicional} onChange={e=>setAdicional(e.target.checked)}/>Este é um consumo adicional ao leite já registrado em Nutrição; conferi que é um novo fornecimento.</label>
         <label className="bez-campo">Observação / motivo das diferenças<textarea required={!oferta||adicional} minLength={5} value={observacao} onChange={e=>setObservacao(e.target.value)} maxLength={500}/></label>
         <label className="bez-check"><input type="checkbox" required/>Conferi as quantidades fornecidas por coleira.</label>
@@ -142,4 +141,4 @@ function FormFornecimento({sitio,perfilId,data,previsao:previsaoInicial,contexto
     </form>
   </ModalBezerreiro>;
 }
-function EstornoOferta({sitio,oferta,aoFechar,aoSalvar}: {sitio:number;oferta:Oferta;aoFechar:()=>void;aoSalvar:()=>void}) {const [motivo,setMotivo]=useState(''),comando=useComando(sitio,aoSalvar);return <ModalBezerreiro titulo="Estornar fornecimento" form="estorno-oferta" aoFechar={aoFechar} textoSalvar="Confirmar estorno" {...comando}><form id="estorno-oferta" onSubmit={e=>{e.preventDefault();void comando.salvar(`/ofertas/${oferta.id}/estorno`,{versaoEsperada:oferta.versao,motivo});}}><p>O estorno conserva o fornecimento original e reverte os movimentos vinculados.</p><label className="bez-campo">Motivo<textarea required minLength={5} maxLength={500} value={motivo} onChange={e=>setMotivo(e.target.value)} disabled={comando.ocupado}/></label></form></ModalBezerreiro>;}
+function EstornoOferta({sitio,oferta,aoFechar,aoSalvar}: {sitio:number;oferta:Oferta;aoFechar:()=>void;aoSalvar:()=>void}) {const [motivo,setMotivo]=useState(''),comando=useComando(sitio,aoSalvar);return <ModalBezerreiro icon={Undo2} titulo="Estornar fornecimento" form="estorno-oferta" aoFechar={aoFechar} textoSalvar="Confirmar estorno" {...comando}><form id="estorno-oferta" onSubmit={e=>{e.preventDefault();void comando.salvar(`/ofertas/${oferta.id}/estorno`,{versaoEsperada:oferta.versao,motivo});}}><label className="bez-campo">Motivo<textarea required minLength={5} maxLength={500} value={motivo} onChange={e=>setMotivo(e.target.value)} disabled={comando.ocupado}/></label></form></ModalBezerreiro>;}

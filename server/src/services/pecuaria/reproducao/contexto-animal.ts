@@ -64,7 +64,7 @@ export async function obterContextosAnimaisNaDataTx(
       where: fatos, select: { animalId: true, data: true, resultado: true, status: true },
     }),
     tx.situacaoInicialReprodutiva.findMany({
-      where: fatos, select: { animalId: true, data: true, situacao: true, status: true },
+      where: fatos, select: { id: true, criadoEm: true, animalId: true, data: true, situacao: true, status: true },
     }),
   ]);
   const porAnimal = {

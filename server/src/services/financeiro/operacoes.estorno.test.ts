@@ -260,6 +260,64 @@ describe("estornarOperacao", () => {
     expect(mocks.operacaoUpdate).toHaveBeenCalledWith({ where: { id: uid(5) }, data: { status: "CANCELADA" } });
   });
 
+  it("usa o mês da fazenda no fechamento e a mesma data nos dois estornos", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-01T02:59:00Z"));
+      const periodoDaFazenda = { where: { propriedadeId_ano_mes: { propriedadeId: 1, mes: 11, ano: 2026 } } };
+      mocks.operacaoFindFirst.mockResolvedValue(operacaoBase);
+      mocks.transacaoFindFirst.mockResolvedValue({
+        id: uid(10), seq: 10, status: "CONFIRMADA", propriedadeId: 1, operacaoId: uid(5),
+        valorTotal: decimal("50"), movimentos: [], liquidacoes: [], revertidaPor: null,
+      });
+      mocks.movimentoEstoqueCreate.mockResolvedValue({ id: uid(31) });
+      mocks.periodo.mockResolvedValueOnce({ status: "FECHADO" });
+
+      await expect(estornarOperacao(uid(5), "Compra cancelada", { propriedadeId: 1 })).rejects.toMatchObject({ code: "PERIODO_FECHADO" });
+      expect(mocks.periodo).toHaveBeenCalledWith(periodoDaFazenda);
+      expect(mocks.movimentoEstoqueCreate).not.toHaveBeenCalled();
+
+      await estornarOperacao(uid(5), "Compra cancelada", { propriedadeId: 1 });
+      for (const gravar of [mocks.movimentoEstoqueCreate, mocks.transacaoCreate]) {
+        expect(gravar).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ data: new Date("2026-11-30") }) }));
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("estorna a entrada futura no dia físico original e o financeiro no dia da ação", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-01T02:59:00Z"));
+      const dataFutura = new Date("2026-12-01");
+      mocks.operacaoFindFirst.mockResolvedValue({
+        ...operacaoBase, movimentosEstoque: [{ ...operacaoBase.movimentosEstoque[0], data: dataFutura }],
+      });
+      mocks.transacaoFindFirst.mockResolvedValue({
+        id: uid(10), seq: 10, status: "CONFIRMADA", propriedadeId: 1, operacaoId: uid(5),
+        valorTotal: decimal("50"), movimentos: [], liquidacoes: [], revertidaPor: null,
+      });
+      mocks.movimentoEstoqueCreate.mockResolvedValue({ id: uid(31) });
+      const periodoFuturo = { where: { propriedadeId_ano_mes: { propriedadeId: 1, mes: 12, ano: 2026 } } };
+      mocks.periodo.mockResolvedValueOnce(null).mockResolvedValueOnce({ status: "FECHADO" });
+      await expect(estornarOperacao(uid(5), "Entrada futura indevida", { propriedadeId: 1 })).rejects.toMatchObject({ code: "PERIODO_FECHADO" });
+      expect(mocks.periodo).toHaveBeenCalledWith(periodoFuturo);
+      expect(mocks.transacaoCreate).not.toHaveBeenCalled();
+      expect(mocks.movimentoEstoqueCreate).not.toHaveBeenCalled();
+
+      await estornarOperacao(uid(5), "Entrada futura indevida", { propriedadeId: 1 });
+      expect(mocks.movimentoEstoqueCreate).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ data: dataFutura, tipo: "SAIDA", quantidade: decimal("10"), reversaoDeId: uid(30) }),
+      }));
+      expect(mocks.transacaoCreate).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ data: new Date("2026-11-30") }),
+      }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("recusa cancelar uma operação já cancelada", async () => {
     mocks.operacaoFindFirst.mockResolvedValue({ ...operacaoBase, status: "CANCELADA" });
     await expect(estornarOperacao(uid(5), "Motivo qualquer", { propriedadeId: 1, usuarioId: 1 })).rejects.toMatchObject({ code: "JA_REVERTIDO" });

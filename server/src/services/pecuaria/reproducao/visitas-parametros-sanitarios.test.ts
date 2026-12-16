@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => {
     animal: lista(), localizacaoAnimal: lista(), categoriaAnimal: lista(), categoriaManualAnimal: lista(), finalidadeAnimal: lista(),
     ocorrenciaSanitaria: lista(), regraSanitariaReprodutiva: lista(), periodoReprodutivoAnimal: lista(), tarefaIatf: lista(),
     programacaoIatf: lista(), protocolo: lista(), protocoloIatf: lista(), participanteIatf: lista(),
-    avaliacaoReprodutiva: lista(), gestacaoAnimal: lista(), tentativaReprodutiva: lista(), auditoriaPecuaria: { create: vi.fn() },
+    avaliacaoReprodutiva: lista(), interpretacaoReprodutiva: lista(), demandaAcompanhamentoReprodutivo: lista(), gestacaoAnimal: lista(), tentativaReprodutiva: lista(), auditoriaPecuaria: { create: vi.fn() },
   };
   return { tx, estados: vi.fn(), contextos: vi.fn(), retornos: vi.fn(), aptidoes: vi.fn() };
 });
@@ -99,4 +99,34 @@ it("agenda expõe identidade explícita da etapa e programação sem inferir agr
   const r=await sugestoesVisita(2,"2026-02-01");
   expect(r.retornos.find(r=>r.origem==="TAREFA_IATF")).toMatchObject({origemId:tarefaId,animalId,programacaoId,programacaoNome:"Turma novembro",etapaId,etapaNome:"Aplicação",momentoId,momentoNome:"D0",participacaoId});
   expect(mocks.tx.tarefaProtocolo.findMany).toHaveBeenLastCalledWith(expect.objectContaining({where:{id:{in:[tarefaId]}}}));
+});
+
+describe("origem dos retornos da agenda", () => {
+  const dg = {
+    id: uid(11), animalId, propriedadeId: 1, data: new Date("2026-01-20"), retornoEm: new Date("2026-02-02"),
+    tentativaId: uid(12), gestacaoId: null,
+  };
+  const exame = { finalidadePrincipal: "DIAGNOSTICO", tipoExameId: uid(13), realizacao: "REALIZADO" };
+
+  it("mantém a data mas omite o identificador de uma avaliação de outro sítio", async () => {
+    mocks.tx.avaliacaoReprodutiva.findMany.mockResolvedValueOnce([dg]);
+    mocks.tx.interpretacaoReprodutiva.findMany.mockResolvedValueOnce([{ id: dg.id, exame }]);
+    const r = await sugestoesVisita(2, "2026-02-01");
+    expect(r.retornos).toEqual([expect.objectContaining({
+      origem: "AVALIACAO", origemId: null, origemConsultavel: false, data: dg.retornoEm, propriedadeId: 2,
+    })]);
+  });
+
+  it("preserva a demanda formal e substitui sua previsão sem duplicar o retorno", async () => {
+    mocks.tx.avaliacaoReprodutiva.findMany.mockResolvedValueOnce([{ ...dg, propriedadeId: 2 }]);
+    mocks.tx.interpretacaoReprodutiva.findMany.mockResolvedValueOnce([{ id: dg.id, exame }]);
+    mocks.tx.demandaAcompanhamentoReprodutivo.findMany.mockResolvedValueOnce([{
+      id: uid(14), animalId, finalidade: "DIAGNOSTICO", tentativaId: dg.tentativaId,
+      propriedadeOrigemId: 2, previstaPara: new Date("2026-01-25"), regraSnapshot: {},
+    }]);
+    const r = await sugestoesVisita(2, "2026-02-01");
+    expect(r.retornos).toEqual([expect.objectContaining({
+      origem: "DIAGNOSTICO", demandaId: uid(14), origemConsultavel: true, data: dg.retornoEm, status: "PENDENTE",
+    })]);
+  });
 });

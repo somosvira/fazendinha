@@ -1,3 +1,4 @@
+import { gestaoRestrita } from "../services/auth/papeis.js";
 import { assistenteRadarRouter } from "./assistente-radar.js";
 import { assistenteMetasRouter } from "./assistente-metas.js";
 import { contextoAssistente as contexto, falhaAssistente as falha } from "../services/assistente/contexto-http.js";
@@ -67,6 +68,7 @@ export const assistenteRouter = new Hono()
     // Canal novo só aceita identidade real; a ponte sintética não cria sessões.
     if (!u || u.id <= 0 || u.status !== "ATIVO")
       return c.json({ error: "Autentique-se para usar o assistente." }, 401);
+    if (gestaoRestrita(u)) return c.json({ error: "sem permissão" }, 403);
     if (!env.ASSISTENTE_CONSULTA_ENABLED)
       return c.json(
         {

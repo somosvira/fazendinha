@@ -11,23 +11,22 @@ afterEach(cleanup);
 describe("nutrição individual", () => {
   it("mostra parcela, custo incompleto, dias e origem; permite paginar o histórico", async () => {
     render(<NutricaoAnimal animalId="animal" />);
-    await screen.findByRole("cell", { name: "Silagem" });
+    fireEvent.click(await screen.findByText("Ração"));
+    expect(await screen.findByRole("dialog", { name: /Ração · 01\/09\/2026 a 10\/09\/2026/ })).toBeTruthy();
     expect(screen.getByRole("cell", { name: "10 kg" })).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "Média por dia" })).toBeTruthy();
     expect(screen.getByText(/cobertura incompleta/)).toBeTruthy();
     const link = screen.getByRole("link", { name: /Abrir fechamento do lote/ });
     expect(link.getAttribute("href")).toContain("fechamentoId=fechamento");
-    expect(link.closest("header")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: /Ração · versão 1/ })).toBeTruthy();
     expect(screen.getByRole("cell", { name: "Silagem" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Ração · versão 1/ })).toBeNull();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     fireEvent.click(screen.getByText("Próxima"));
     await waitFor(() => expect(consultarConsumoAnimal).toHaveBeenLastCalledWith("animal", 2));
   });
   it("preserva consumo estornado e omite valores sem autorização", async () => {
     vi.mocked(consultarConsumoAnimal).mockResolvedValue({ itens: [{ ...consumo, status: "ESTORNADO", custoConhecido: null, custoConhecidoPorDia: null }], total: 1, pagina: 1, limite: 25, verValores: false });
     render(<NutricaoAnimal animalId="animal" />);
-    await screen.findByText(/Estornado — fora do consumo atual/);
+    await screen.findByText("Estornado");
     expect(screen.queryByText(/R\$/)).toBeNull();
     expect(screen.queryByText(/Custo conhecido/)).toBeNull();
   });

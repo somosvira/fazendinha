@@ -1,8 +1,5 @@
 import { SeletorProdutoLocal } from "../../../estoque/SeletorProdutoLocal";
-import { un } from "./quantidades";
 import { BookOpen, Leaf, Plus, Trash2 } from "lucide-react";
-import { AjudaCampo } from "@/components/Dica";
-import { SelectCampo } from "@/financeiro/SelectCampo";
 import { useCallback, useId, useRef, useState } from "react";
 import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
 import { classeInput, PainelCadastro } from "../../../financeiro/PainelCadastro";
@@ -30,7 +27,7 @@ export function FormReceitaDieta({ dieta, editar, onVoltar, onSalvo }: { dieta?:
       onSalvo();
     } catch (e) { setErro(e instanceof Error ? e.message : String(e)); } finally { enviando.current = false; setOcupado(false); }
   }
-  return <PainelCadastro aberto titulo={editar ? "Editar rascunho de dieta" : dieta ? "Nova versão de dieta" : "Nova receita"} icon={BookOpen} onFechar={onVoltar} bloqueado={ocupado} alteracoesExternas={alterado} largura="sm:max-w-5xl" rodape={fechar => <><Button secondary onClick={fechar} disabled={ocupado}>Cancelar</Button><Button type="submit" form={formId} disabled={ocupado || produtos.carregando || !!produtos.erro}>{ocupado ? "Salvando…" : editar ? "Salvar rascunho" : "Criar rascunho"}</Button></>}><div className="nutricao-formulario">
+  return <PainelCadastro aberto titulo={editar ? "Editar rascunho de dieta" : dieta ? "Nova versão de dieta" : "Nova receita"} icon={BookOpen} onFechar={onVoltar} bloqueado={ocupado} alteracoesExternas={alterado} largura="ampla" rodape={<><Button type="submit" form={formId} disabled={ocupado || produtos.carregando || !!produtos.erro}>{ocupado ? "Salvando…" : editar ? "Salvar rascunho" : "Criar rascunho"}</Button></>}><div className="nutricao-formulario">
     
     <form id={formId} onSubmit={(e) => { e.preventDefault(); void salvar(); }}><fieldset disabled={ocupado} className="nutricao-card-corpo grid gap-5">
       <ErrorBox erro={erro} /><EstadoConsulta erro={produtos.erro} carregando={produtos.carregando} recarregar={produtos.carregar} />

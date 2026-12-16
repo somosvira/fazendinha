@@ -62,7 +62,11 @@
 .sanidade-animal .sanidade-acao-anular { color:var(--destructive); }
 @media(max-width:600px) { .carencias-resumo-aplicacoes { grid-template-columns:1fr; } .carencia-destino-integrada { padding:16px; } .carencia-destino-integrada + .carencia-destino-integrada { border-left:0; border-top:1px solid var(--border); } }
 :root [data-design-operacional] .sanidade-animal .fin-tabela thead th { background:var(--fin-table-header); color:var(--fin-table-heading); }
-.sanidade-animal .sanidade-acoes-linha { flex-wrap:wrap; gap:6px; }
+.sanidade-animal .sanidade-acoes-linha { flex-wrap:nowrap; gap:6px; }
 .sanidade-animal .sanidade-acao-anular { background:var(--destructive); color:var(--destructive-foreground); border-color:var(--destructive); }
 
 .carencia-destino-integrada > small { padding-left:32px; color:var(--muted-foreground); }
+/* Aplicações do animal: colunas fixas nas larguras declaradas; a sobra fica com a coluna Aplicação. */
+#aplicacoes-sanitarias-animal .fin-tabela-desktop>table{table-layout:fixed}
+:root #aplicacoes-sanitarias-animal .fin-tabela-desktop>table:not(.rg-tabela)>:is(thead,tbody)>tr>:is(th,td){padding-inline:12px}
+#aplicacoes-sanitarias-animal .fin-tabela-desktop>table>tbody>tr>td:first-child{overflow-wrap:normal}

@@ -312,7 +312,7 @@ describe("OperacoesFinanceiras — filtros das colunas e painel completo", () =>
     painel = screen.getByRole("dialog", { name: "Filtros" });
     expect((within(painel).getByLabelText("Filtrar por status") as HTMLButtonElement).value).toBe("CONFIRMADA");
     await alterarControle(within(painel).getByLabelText("Filtrar por tipo de operação"), { target: { value: "VENDA" } });
-    fireEvent.click(within(painel).getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(within(painel).getByRole("button", { name: "Fechar" }));
     expect(screen.getAllByText("Reposição mensal").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: /^Filtros/ }));
     painel = screen.getByRole("dialog", { name: "Filtros" });

@@ -1,4 +1,4 @@
-import { modoDoSitio, possuiSitioComContas } from "./financeiro/lib/modo-financeiro";
+import { modoDoSitio, possuiSitioComContas, usaGastosEmAlgum } from "./financeiro/lib/modo-financeiro";
 import { erroPrivacidadeFinanceira, PrivacidadeFinanceiraContexto, useCoberturaFinanceira } from "./financeiro/privacidadeFinanceira";
 import { limparCachePendenteContexto } from "./financeiro/cacheCadastroAnimal";
 import { abrirNovoAnimal, contextoRebanhoAtual, validarRetornoRebanho } from "./pecuaria/rebanho/lib/navegacao";
@@ -54,7 +54,7 @@ import { DefinirSenha } from "./components/DefinirSenha";
 import { RecuperarSenha } from "./components/RecuperarSenha";
 import { getToken, getUsuario, setSessao, clearSessao, type UsuarioSessao } from "./lib/auth";
 import { fetchMe, logout } from "./api/auth";
-import { destinoDepoisDoLogin, interpretarRotaAuth, paginaInicialAutorizada, podeAcessarCaminho, podeAcessarTab, urlSigninPara } from "./navegacaoAuth";
+import { destinoDepoisDoLogin, interpretarRotaAuth, paginaInicialAutorizada, podeAcessarCaminho, podeAcessarTab, returnToInterna, urlSigninPara } from "./navegacaoAuth";
 import { ABAS, type User } from "./data/acessos";
 import { temAcessoArea, TODAS_AREAS } from "./lib/areas";
 import { BootSplash } from "./components/Loading";
@@ -141,12 +141,20 @@ function fixarSitioNaUrlDoPainel(sitio: number | null) {
 }
 
 export function App() {
-  // Atualiza o parser de rotas públicas após replaceState().
+  // Atualiza o parser de rotas públicas após mudanças no histórico.
   const [locationRevision, setLocationRevision] = useState(0);
   const authRoute = useMemo(
     () => typeof window === "undefined" ? null : interpretarRotaAuth(window.location.pathname, window.location.search),
     [locationRevision],
   );
+  const emailAutenticacao = useRef("");
+  const guardarEmailAutenticacao = (email: string) => { emailAutenticacao.current = email; };
+
+  const navegarAutenticacao = (destino: string, email: string, returnTo: string | null = null) => {
+    guardarEmailAutenticacao(email);
+    window.history.pushState(returnTo ? { returnTo } : null, "", destino);
+    setLocationRevision((valor) => valor + 1);
+  };
 
   // Sessão real (usuários do backend). O login por e-mail+senha grava token +
   // usuário e transiciona EM ESTADO — sem window.location.reload(). Um reload
@@ -258,6 +266,7 @@ export function App() {
   });
 
   const entrar = (novoToken: string, u: UsuarioSessao, returnTo?: string | null) => {
+    guardarEmailAutenticacao("");
     const destino = destinoDepoisDoLogin(returnTo, u);
     const url = new URL(destino, window.location.origin);
     const tabDestino = pathToTab(url.pathname) ?? DEFAULT_TAB;
@@ -281,6 +290,7 @@ export function App() {
         void executarComGuardaNavegacao(() => {
           void logout();
           clearSessao();
+          guardarEmailAutenticacao("");
           setTokenState(null);
           setUsuario(null);
           setShowIntro(false);
@@ -525,7 +535,8 @@ export function App() {
     return { modosPorPropriedade };
   }, [privacidadeFinanceira, propAtiva]);
   const mostraContas = !!cobertura && possuiSitioComContas(cobertura, propAtiva);
-  const mostraBalanco = !!usuario && podeAcessarTab(usuario, "balanco") && !!cobertura && modoDoSitio(cobertura, propAtiva) === "GASTOS";
+  // Em Todos os sítios o Balanço junta os sítios que usam Gastos.
+  const mostraBalanco = !!usuario && podeAcessarTab(usuario, "balanco") && !!cobertura && (propAtiva == null ? usaGastosEmAlgum(cobertura) : modoDoSitio(cobertura, propAtiva) === "GASTOS");
   const canAccessTab = (id: Tab): boolean => !!usuario && podeAcessarTab(usuario, id);
   const tabDisponivel = (id: Tab): boolean => canAccessTab(id) && (id !== "caixinha" || mostraContas) && (id !== "balanco" || mostraBalanco);
 
@@ -541,11 +552,13 @@ export function App() {
     return ABAS.flatMap((aba): NavTab[] => {
       if (aba.id === "pessoas") return podeAcessarTab(usuario, "pessoas") ? [{ id: "pessoas", label: "Pessoas" }] : [];
       if (aba.id === "gastos" && podeAcessarTab(usuario, "recorrentes")) return [{ id: "gastos", label: "Compromissos" }, { id: "recorrentes", label: "Gastos recorrentes" }];
-      if (aba.id === "caixinha" && mostraBalanco) return [{ id: "balanco", label: "Balanço" }];
-      if (!effectiveUser.abas.includes(aba.id) || (aba.id === "caixinha" && !mostraContas)) return [];
-      return [{ id: aba.id as Tab, label: aba.label }];
+      // Balanço ocupa o lugar de Contas; em Todos os sítios com modos mistos, os dois aparecem.
+      const balanco: NavTab[] = aba.id === "caixinha" && mostraBalanco ? [{ id: "balanco", label: "Balanço" }] : [];
+      if (!effectiveUser.abas.includes(aba.id) || (aba.id === "caixinha" && !mostraContas)) return balanco;
+      if (aba.id === "caixinha" && mostraBalanco && propAtiva != null) return balanco;
+      return [...balanco, { id: aba.id as Tab, label: aba.label }];
     });
-  }, [usuario, effectiveUser, mostraContas, mostraBalanco]);
+  }, [usuario, effectiveUser, mostraContas, mostraBalanco, propAtiva]);
 
   // URL direta, histórico e deep links também respeitam a mesma matriz da sidebar.
   useEffect(() => {
@@ -641,15 +654,30 @@ export function App() {
       />
     );
   }
-  if (authRoute?.kind === "forgot-password") return <RecuperarSenha />;
-  if (authRoute?.kind === "signin") {
-    return <Login onEntrar={(novoToken, u) => entrar(novoToken, u, authRoute.returnTo)} />;
+  if (authRoute?.kind === "forgot-password") {
+    const returnTo: unknown = window.history.state?.returnTo;
+    const urlEntrar = typeof returnTo === "string" ? urlSigninPara(returnTo) : "/signin";
+    return (
+      <RecuperarSenha
+        emailInicial={emailAutenticacao.current}
+        onAlterarEmail={guardarEmailAutenticacao}
+        onNavegar={(email) => navegarAutenticacao(urlEntrar, email)}
+      />
+    );
   }
   // Sem sessão válida (token + usuário), só a tela de login. `entrar` recebe o
   // gesto do clique e transiciona em estado — a intro monta no MESMO documento,
   // liberando o play() da música da abertura.
-  if (!token || !usuario || !effectiveUser) {
-    return <Login onEntrar={(novoToken, u) => entrar(novoToken, u)} />;
+  if (authRoute?.kind === "signin" || !token || !usuario || !effectiveUser) {
+    const returnTo = authRoute?.kind === "signin" ? authRoute.returnTo : null;
+    return (
+      <Login
+        emailInicial={emailAutenticacao.current}
+        onAlterarEmail={guardarEmailAutenticacao}
+        onNavegar={(email) => navegarAutenticacao("/forgot-password", email, returnToInterna(returnTo))}
+        onEntrar={(novoToken, u) => entrar(novoToken, u, returnTo)}
+      />
+    );
   }
 
   const abrirFonteAssistente = (caminho: string, sitio: number | null) => { void executarComGuardaNavegacao(() => {
@@ -739,6 +767,7 @@ export function App() {
         current={tab}
         onNav={navegarTab}
         financeiro={visibleTabs}
+        podeVer={tabDisponivel}
         isAdmin={isAdmin && !modoAppAtivo()}
         areas={modoAppAtivo() ? ["financeiro"] : effectiveUser.areas ?? [...TODAS_AREAS]}
         modoApp={modoAppAtivo()}

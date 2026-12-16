@@ -87,7 +87,7 @@ export function FormRodada({ rodada, animalInicial, animaisIniciais, onFechar, o
     finally { trava.current = false; setOcupado(false); }
   }
   if (selecionando) return <SeletorAnimais animaisIniciais={animais} onCancelar={() => setSelecionando(false)} onConfirmar={(v) => { editar(); setAnimais(v); setItens(Object.fromEntries(v.map((a) => [a.id, itens[a.id] ?? { animalId: a.id }]))); setSelecionando(false); }} />;
-  return <PainelCadastro icon={CalendarDays} aberto bloqueado={ocupado} alteracoesExternas={revisao.current > 0} titulo={rodada ? "Adicionar participantes" : "Iniciar ciclo de protocolo"} onFechar={() => { if (!ocupado) onFechar(); }} rodape={<><Button secondary disabled={ocupado} onClick={onFechar}>Cancelar</Button><Button type="submit" form="form-rodada" disabled={ocupado || !animais.length}>{ocupado ? "Aguarde…" : previa ? "Confirmar ciclo" : "Conferir calendário"}</Button></>}>
+  return <PainelCadastro icon={CalendarDays} aberto bloqueado={ocupado} alteracoesExternas={revisao.current > 0} titulo={rodada ? "Adicionar participantes" : "Iniciar ciclo de protocolo"} onFechar={() => { if (!ocupado) onFechar(); }} rodape={<><Button type="submit" form="form-rodada" disabled={ocupado || !animais.length}>{ocupado ? "Aguarde…" : previa ? "Confirmar ciclo" : "Conferir calendário"}</Button></>}>
     <form data-pec-formulario ref={formulario} id="form-rodada" className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void enviar(!!previa); }}>
       {!["nome", "protocoloId", "inicioReferencia", "propriedadeId"].includes(campoErro) && <ErrorBox erro={erro} />}
       <fieldset disabled={ocupado} className="grid gap-4">

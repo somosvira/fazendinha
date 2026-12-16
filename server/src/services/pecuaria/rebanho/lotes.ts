@@ -2,7 +2,7 @@ import { totalPartosCategoria } from "./partos.calc.js";
 import { prisma } from "../../../db.js";
 import { auditar, hojeFazendaDate, traduzirConflitoUnico, RebanhoError, type DbPecuaria } from "./regras.js";
 import { avaliarCategoria, idadeEmMeses, type CategoriaRef } from "./categoria.calc.js";
-import { carregarRegras, manualDe, SELECT_MANUAL_ABERTA, SELECT_PARTOS_CATEGORIA } from "./categorias.js";
+import { carregarRegras, manualDe, SELECT_MANUAL_ABERTA, PARTOS_DA_CATEGORIA } from "./categorias.js";
 import { agregarPesoLote, resumoPeso, type ItemPesoLote } from "./peso.calc.js";
 import type { CriarLoteInput, EditarLoteInput } from "./schemas.js";
 
@@ -133,7 +133,7 @@ export async function buscarResumoLote(id: string, periodoDias: number | null, e
   const [animais, regras] = await Promise.all([
     prisma.animal.findMany({
       where: { localizacoes: { some: { ate: null, loteId: id } }, baixas: { none: { estornadaEm: null } } },
-      select: { id: true, sexo: true, dataNascimento: true, partosAntesDaEntrada: true, partos: SELECT_PARTOS_CATEGORIA, categoriasManuais: SELECT_MANUAL_ABERTA },
+      select: { id: true, sexo: true, dataNascimento: true, partosAntesDaEntrada: true, ...PARTOS_DA_CATEGORIA, categoriasManuais: SELECT_MANUAL_ABERTA },
     }),
     carregarRegras(),
   ]);

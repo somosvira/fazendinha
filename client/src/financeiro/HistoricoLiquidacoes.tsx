@@ -1,7 +1,8 @@
+import { Undo2 } from "lucide-react";
 import { Button as ShadcnButton } from "@/components/ui/button";
 import { useRef, useState } from "react";
 import { estornarTransacao, type Compromisso } from "./novo-api";
-import { DialogFinanceiro as Modal } from "./DialogFinanceiro";
+import { DialogFinanceiro } from "./DialogFinanceiro";
 import { Textarea } from "@/components/ui/textarea";
 import { brl, Button, dataBR, ErrorBox, StatusPill } from "./financeiro-ui";
 import { navegarPara } from "../router";
@@ -79,15 +80,13 @@ export function HistoricoLiquidacoes({ compromisso, podeLancar, onEstornado, mos
         </div>;
       }) : <p className="rounded-lg border border-dashed border-border p-4 text-sm text-ink-3">Esta parcela ainda não tem pagamento ou recebimento registrado.</p>}
     </div>
-    {estornando && podeEstornar && <Modal tom="alerta" titulo="Estornar liquidação" eyebrow="Ação reversível" onClose={() => { if (!processando) setEstornando(null); }} className="sm:max-w-lg">
-      <div className="p-6">
+    {estornando && podeEstornar && <DialogFinanceiro tom="alerta" titulo="Estornar liquidação" eyebrow="Ação reversível" onClose={() => { if (!processando) setEstornando(null); }} largura="compacta" icon={Undo2}
+      rodape={<><Button danger disabled={processando || motivo.trim().length < 5} onClick={() => { void confirmar(); }}>{processando ? "Estornando…" : "Confirmar estorno"}</Button></>}>
         <p className="text-sm text-ink-3">{compromisso.liquidacoes?.find(l => l.transacao.id === estornando)?.transacao.semMovimentoConta || !mostrarContas
-          ? "O estorno devolve o valor ao saldo pendente e preserva o histórico da liquidação."
-          : "O estorno cria o movimento inverso na conta e preserva o histórico da liquidação."}</p>
+          ? "O valor volta a ficar pendente."
+          : "O valor sai da conta e volta a ficar pendente."}</p>
         <ErrorBox erro={erro} />
         <label className="mt-4 block text-sm font-medium">Motivo do estorno *<Textarea aria-label="Motivo do estorno" disabled={processando} value={motivo} onChange={e => setMotivo(e.target.value)} className="mt-1.5 min-h-24 w-full rounded-lg border border-border bg-card p-3 font-normal" /></label>
-        <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-end"><Button secondary disabled={processando} onClick={() => setEstornando(null)}>Cancelar</Button><Button danger disabled={processando || motivo.trim().length < 5} onClick={() => { void confirmar(); }}>{processando ? "Estornando…" : "Confirmar estorno"}</Button></div>
-      </div>
-    </Modal>}
+    </DialogFinanceiro>}
   </>;
 }

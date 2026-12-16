@@ -60,7 +60,7 @@ it("confirma explicitamente o catálogo e conserva busca ao trocar de aba", asyn
 });
 it("cancelar ou Escape preserva valor e devolve foco", async () => {
   const mudou = vi.fn(); render(<Montado aoMudar={mudou} />); const campo = screen.getByRole("button", { name: "Produto do item 1" });
-  fireEvent.click(campo); fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(campo); fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await waitFor(() => expect(document.activeElement).toBe(campo));
   fireEvent.click(campo); fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -102,7 +102,7 @@ it("abre diretamente o catálogo e retorna ao botão externo ao cancelar", async
   render(<MontadoExterno />);
   const botao = screen.getByRole("button", { name: "Ver catálogo" }); fireEvent.click(botao);
   expect(screen.getByRole("tab", { name: "Catálogo" }).getAttribute("aria-selected")).toBe("true");
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   await waitFor(() => expect(document.activeElement).toBe(botao));
 });
 

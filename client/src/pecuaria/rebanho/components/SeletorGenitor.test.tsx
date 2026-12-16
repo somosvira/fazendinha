@@ -18,10 +18,10 @@ describe("seletor de genitor do cadastro", () => {
     expect(alterar).not.toHaveBeenCalled();
     fireEvent.click(within(modal).getByRole("button", { name: "Próxima" }));
     await waitFor(() => expect(listarAnimais).toHaveBeenCalledWith(expect.objectContaining({ sexo: "F", page: 2 }), 1));
-    fireEvent.click(within(modal).getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(within(modal).getByRole("button", { name: "Fechar" }));
     expect(alterar).not.toHaveBeenCalled();
   });
-  it.each(["Cancelar", "Fechar", "Escape", "confirmar"])("devolve foco ao acionador ao fechar por %s", async acao => {
+  it.each(["Fechar", "Escape", "confirmar"])("devolve foco ao acionador ao fechar por %s", async acao => {
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => setTimeout(() => cb(0), 0));
     render(<ModalCadastroAnimal titulo="Novo animal" onFechar={vi.fn()} rodape={null}><CampoGenitor compacto rotulo="Pai" sexo="M" valor={{ tipo: "NENHUM" }} onChange={vi.fn()} /></ModalCadastroAnimal>);
     const acionador = screen.getByRole("button", { name: /Pai.*Selecionar pai/ }); acionador.focus(); fireEvent.click(acionador);
@@ -65,6 +65,18 @@ describe("seletor de genitor do cadastro", () => {
     await within(modal).findByText("Genitor 1");
     liberar([{ id: "velho", nome: "Resposta antiga", sexo: "M", ativo: true } as never]);
     await waitFor(() => expect(within(modal).queryByText("Resposta antiga")).toBeNull());
+  });
+
+  it("só oferece remover quando já há um genitor escolhido", async () => {
+    const alterar = vi.fn();
+    const { unmount } = render(<CampoGenitor compacto rotulo="Mãe" sexo="F" valor={{ tipo: "NENHUM" }} onChange={alterar} />);
+    fireEvent.click(screen.getByRole("button", { name: /Selecionar mãe/ }));
+    expect(within(await screen.findByRole("dialog")).queryByRole("button", { name: "Remover mãe" })).toBeNull();
+    unmount();
+    const { container } = render(<CampoGenitor compacto rotulo="Mãe" sexo="F" valor={{ tipo: "ANIMAL", id: "a", nome: "Aurora", brinco: "101" }} onChange={alterar} />);
+    fireEvent.click(container.querySelector("button")!);
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remover mãe" }));
+    expect(alterar).toHaveBeenCalledWith({ tipo: "NENHUM" });
   });
 
   it("distingue falha de lista vazia e oferece nova tentativa", async () => {

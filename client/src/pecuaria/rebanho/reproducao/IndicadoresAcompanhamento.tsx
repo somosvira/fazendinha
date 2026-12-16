@@ -260,9 +260,7 @@ export function IndicadoresAcompanhamento({
             </h3>
             <p>
               {d.espera.pendenciasEscopo?.length ?? 0} participações na
-              espera/fila e {d.perdas.pendenciasEscopo?.length ?? 0} gestações.
-              Localização, lote ou papel ausentes não entram silenciosamente no
-              denominador.
+              espera/fila e {d.perdas.pendenciasEscopo?.length ?? 0} gestações
             </p>
             {d.exclusoesEscopo?.map((p) => (
               <p key={`${p.populacao}:${p.referenciaId}`}>
@@ -369,25 +367,11 @@ export function IndicadoresAcompanhamento({
           <section className="space-y-2">
             <h3 className="font-semibold">Perdas gestacionais</h3>
             <p>
-              Coorte pelo primeiro DG positivo no período, com os filtros na
-              data desse exame. {d.perdas.contagens.perdasAteCorte} perdas até o
-              corte: {d.perdas.contagens.perdasRegistradas} perdas registradas e{" "}
-              {d.perdas.contagens.abortos} abortos factuais.
+              {d.perdas.contagens.perdasRegistradas} perdas e {d.perdas.contagens.abortos} abortos
             </p>
-            {d.perdas.janelaDias == null ? (
-              <p>Sem duração escolhida: somente contagens.</p>
-            ) : (
+            {d.perdas.janelaDias != null && (
               <p>
-                Janela: {d.perdas.janelaDias} dias desde o primeiro DG positivo.
-                Numerador {d.perdas.numerador ?? "Não comprovado"} / denominador
-                com seguimento demonstrável{" "}
-                {d.perdas.denominador ?? "Não comprovado"} ·{" "}
-                {d.perdas.percentual == null
-                  ? "Percentual não calculável"
-                  : `${numero(d.perdas.percentual)}%`}
-                . Composição: {d.perdas.composicaoNumerador.perdasRegistradas}{" "}
-                perdas registradas + {d.perdas.composicaoNumerador.abortos}{" "}
-                abortos. {d.perdas.contagens.incompletos} incompletas separadas.
+                {d.perdas.percentual == null ? "Sem base suficiente" : `${numero(d.perdas.percentual)}% (${d.perdas.numerador}/${d.perdas.denominador})`} em {d.perdas.janelaDias} dias
               </p>
             )}
             <details>
@@ -434,11 +418,7 @@ export function IndicadoresAcompanhamento({
           <section className="space-y-2">
             <h3 className="font-semibold">Intervalo entre partos</h3>
             <p>
-              {d.iep.modo === "TODOS_PARTOS"
-                ? "Todos os partos (alternativa selecionada)"
-                : "Principal: nascimento vivo ou natimorto comprovado"}
-              . O segundo parto qualifica o período; o anterior pode estar fora
-              dele. Média: {numero(d.iep.mediaDias)} dias.
+              Média: {numero(d.iep.mediaDias)} dias.
             </p>
             {d.iep.pares.map((p) => (
               <p key={p.atualId}>
@@ -462,11 +442,7 @@ export function IndicadoresAcompanhamento({
           <section className="space-y-2">
             <h3 className="font-semibold">Tentativas por concepção</h3>
             <p>
-              Período e filtros pela data factual do serviço conceptivo. A
-              contagem acumula as tentativas válidas dos tipos escolhidos no
-              mesmo ciclo, inclusive anteriores ao período; uma perda não
-              reinicia essa contagem. Média:{" "}
-              {numero(d.tentativasPorConcepcao.mediaTentativas)}.
+              Média: {numero(d.tentativasPorConcepcao.mediaTentativas)}.
             </p>
             {d.tentativasPorConcepcao.linhas?.map((c) => (
               <details key={c.concepcaoId}>
@@ -490,7 +466,6 @@ export function IndicadoresAcompanhamento({
                 {c.pendencias.map((p) => (
                   <p key={p}>{motivo(p)}</p>
                 ))}
-                <p>Concepção comprovada pelo vínculo factual da gestação.</p>
               </details>
             ))}
             {d.tentativasPorConcepcao.pendencias?.map((p) => (

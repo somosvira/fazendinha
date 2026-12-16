@@ -379,11 +379,8 @@ export function RegrasSanitarias({
             setAberto(false);
             setErro(null);
           }}
-          rodape={(fechar) => (
+          rodape={(
             <>
-              <Button secondary disabled={ocupado} onClick={fechar}>
-                Cancelar
-              </Button>
               <Button form="regra-reproducao" type="submit" disabled={ocupado}>
                 Salvar regra
               </Button>

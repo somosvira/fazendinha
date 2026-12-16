@@ -1,6 +1,6 @@
 import { DatePicker } from "../../../components/DatePicker";
 import { CampoResponsavel, RESPONSAVEL_VAZIO, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
-import { Ellipsis, Plus, Printer } from "lucide-react";
+import { Ellipsis, Plus, Printer, CalendarCheck } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, CabecalhoTabela, dataBR, ErrorBox, PageHeader, PaginaFinanceira, Panel } from "../../../financeiro/financeiro-ui";
 import { getHojeISO as hoje } from "../../../lib/hoje";
@@ -227,9 +227,9 @@ export function Visitas({ podeLancar }: { podeLancar: boolean }) {
           {visita.impressoes.map(i => <Button secondary key={i.id} onClick={() => void reimprimir(i.id)}>Reimprimir lista {i.criadoEm?.slice(0, 10) ?? i.id.slice(0, 8)}</Button>)}
         </div>
       </Panel>}
-      {visita && confirmarEncerramento && <PainelCadastro aberto compacto titulo="Encerrar visita?" bloqueado={ocupado}
+      {visita && confirmarEncerramento && <PainelCadastro icon={CalendarCheck} aberto compacto titulo="Encerrar visita?" bloqueado={ocupado}
         onFechar={() => setConfirmarEncerramento(false)} erroRodape={erro}
-        rodape={<><Button secondary disabled={ocupado} onClick={() => setConfirmarEncerramento(false)}>Cancelar</Button>
+        rodape={<>
           <Button disabled={ocupado} onClick={() => void executarComGuardaNavegacao(() => {
             void executar(async () => {
               await reqV4("/visitas/" + visita.id + "/encerramento", { propriedadeId: propDaVisita() });

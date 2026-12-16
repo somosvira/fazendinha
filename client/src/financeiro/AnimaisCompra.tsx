@@ -147,7 +147,7 @@ export function SecaoAnimais({
     <div aria-labelledby="titulo-preco-animais" role="group" className="mb-6 grid gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
       <h4 id="titulo-preco-animais" className="text-sm font-semibold text-ink">Preço e categoria dos animais</h4>
       {categoriasMistas && <div role="note" className="rounded-lg border border-border bg-[var(--fin-warning-bg,var(--muted))] p-3 text-sm">
-        <p><strong>Esta compra foi lançada com categorias diferentes por animal.</strong> Ela continua assim até você escolher uma categoria única. Nenhum valor muda.</p>
+        <p><strong>Categorias diferentes por animal</strong></p>
         <ul className="mt-2 list-disc space-y-0.5 pl-5">{[...mistas].map(([id, quantidade]) => <li key={id || "sem"}>{quantidade} {quantidade === 1 ? "animal" : "animais"} em <strong>{nomeCategoria(id)}</strong></li>)}</ul>
       </div>}
       <div className="grid gap-4 md:grid-cols-2">
@@ -288,12 +288,11 @@ function ModalAnimalCompra({ sitio, dataOperacao, inicial, erro, brincosReservad
     rodape={<div className="flex flex-wrap items-center justify-end gap-3">
       {categoriaPrevista && <span className="mr-auto text-sm">Categoria prevista: <strong>{categoriaPrevista.nome}</strong></span>}
       {assinaturaCadastroAnimal(cadastro.form) !== assinaturaCadastroAnimal(baseForm) && <Button type="button" secondary onClick={() => { removerCacheAnimal(chaveCache); naoGravar.current = true; cadastro.resetarForm(baseForm); cadastro.setErros(errosIniciais ?? {}); setRevisaoCampos(v => v + 1); }}>Limpar</Button>}
-      <Button type="button" secondary onClick={onFechar}>Cancelar</Button>
       <Button type="button" disabled={!catalogos} onClick={confirmar}>Adicionar à compra</Button>
     </div>}
   >
     {/* O modal é um portal React dentro do formulário da operação: o envio daqui não pode subir até lá. */}
-    <form noValidate onSubmit={(evento) => { evento.preventDefault(); evento.stopPropagation(); confirmar(); }} className="space-y-7 p-5 sm:p-6 [&>section+section]:border-t [&>section+section]:border-border [&>section+section]:pt-5">
+    <form noValidate onSubmit={(evento) => { evento.preventDefault(); evento.stopPropagation(); confirmar(); }} className="space-y-7 [&>section+section]:border-t [&>section+section]:border-border [&>section+section]:pt-5">
       <ErrorBox erro={erroCatalogos} />
       {!catalogos && !erroCatalogos && <EsqueletoFormulario label="Carregando cadastro" campos={8} />}
       <CadastroAnimalCampos key={revisaoCampos} cadastro={cadastro} />

@@ -1,8 +1,7 @@
 import { BuscaLista } from "@/components/BuscaLista";
 import { ConsultaOperacional } from "@/components/ConsultaOperacional";
 import { useEffect, useState, type ReactNode } from "react";
-import { CalendarCheck, CircleHelp, ClipboardList, TriangleAlert } from "lucide-react";
-import { IndicadorFinanceiro } from "../../../financeiro/DashboardResumo";
+import { CircleHelp } from "lucide-react";
 import "../../../financeiro/dashboard-grid.css";
 import {
   Button,
@@ -26,6 +25,7 @@ import {
 import { CoberturaAlertas } from "../alertas/ResumoAlertas";
 import { rotuloSituacao, urlParticipantes } from "../alertas/consulta";
 import { LinkReproducao } from "./ConsultaReproducaoUI";
+import { listarPropriedades } from "../../../api/propriedades";
 import { horarioIatf } from "./CampoDataIatf";
 import type { GrupoPlanner, PreviaPlanner } from "./planner-api";
 import {
@@ -63,11 +63,26 @@ export function destinoGrupoVisaoGeral(grupo: GrupoPlanner): string | null {
   return `${caminhoExecucao({ id, modo: typeof programacao === "string" ? "COLETIVO" : "INDIVIDUAL" })}?${parametros}`;
 }
 
+type SitioItem = { id: number; nome: string };
+/** Sítio de cada item no consolidado: etapas e grupos do planner não trazem o sítio no DTO.
+ *  Fica num campo próprio para sobreviver às cópias feitas ao organizar o dia. */
+const sitioDoItem = { get: (item: object) => (item as { sitioConsolidado?: SitioItem }).sitioConsolidado };
+async function porSitio<T extends object>(ler: (sitio: number) => Promise<T[]>, sitios: SitioItem[]) {
+  const respostas = await Promise.all(sitios.map(async sitio => (await ler(sitio.id)).map(item => ({ ...item, sitioConsolidado: sitio }))));
+  return respostas.flat();
+}
+async function sitiosAtivos(): Promise<SitioItem[]> {
+  return (await listarPropriedades()).filter(p => p.ativo !== false).sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome, "pt-BR")).map(p => ({ id: p.id, nome: p.apelido || p.nome }));
+}
+
+/** `propriedadeId` null = Todos os sítios: cada sítio é consultado e as linhas mostram o sítio. */
 export function VisaoGeralReprodutiva({
   propriedadeId,
 }: {
-  propriedadeId: number;
+  propriedadeId: number | null;
 }) {
+  const consolidado = propriedadeId == null;
+  const sitioDe = (item: object) => sitioDoItem.get(item)?.id ?? propriedadeId ?? undefined;
   const hoje = getHojeISO();
   const [inicio, setInicio] = useState(() => somarDias(hoje, 1));
   const [busca, setBusca] = useState("");
@@ -83,12 +98,16 @@ export function VisaoGeralReprodutiva({
   const [revisao, setRevisao] = useState(0),
     [paginaAlertas, setPaginaAlertas] = useState(1);
   const [grupoAberto, setGrupoAberto] = useState<GrupoPlanner | null>(null);
+  const [nomesSitios, setNomesSitios] = useState<Map<number, string>>(() => new Map());
   useEffect(() => {
     let ativo = true;
     setAgenda(null);
     setEtapasHoje(null);
     setErroHoje(null);
-    consultarEtapasDoDia(propriedadeId, hoje)
+    const sitios = propriedadeId == null ? sitiosAtivos() : Promise.resolve([{ id: propriedadeId, nome: "" }]);
+    const ler = <T extends object>(f: (sitio: number) => Promise<T[]>) => propriedadeId == null ? sitios.then(lista => porSitio(f, lista)) : f(propriedadeId);
+    if (propriedadeId == null) void sitios.then(lista => { if (ativo) setNomesSitios(new Map(lista.map(sitio => [sitio.id, sitio.nome]))); }).catch(() => undefined);
+    ler(sitio => consultarEtapasDoDia(sitio, hoje))
       .then((v) => {
         if (ativo) setEtapasHoje(v);
       })
@@ -98,14 +117,14 @@ export function VisaoGeralReprodutiva({
     setExecucoes(null);
     setErroAgenda(null);
     setErroExecucoes(null);
-    consultarAgendaVisaoGeral(propriedadeId, hoje)
+    ler(sitio => consultarAgendaVisaoGeral(sitio, hoje))
       .then((v) => {
         if (ativo) setAgenda(v);
       })
       .catch((e) => {
         if (ativo) setErroAgenda(mensagem(e));
       });
-    consultarExecucoesVisaoGeral(propriedadeId)
+    ler(sitio => consultarExecucoesVisaoGeral(sitio))
       .then((v) => {
         if (ativo) setExecucoes(v);
       })
@@ -130,7 +149,7 @@ export function VisaoGeralReprodutiva({
       `?${q}`,
       undefined,
       controller.signal,
-      propriedadeId,
+      propriedadeId ?? undefined,
     )
       .then(setAlertas)
       .catch((e) => {
@@ -183,12 +202,13 @@ export function VisaoGeralReprodutiva({
     atendidos: number | null;
     pendentes: number | null;
     detalhe?: string;
+    sitio?: string;
     acao: ReactNode;
   };
   const acaoGrupo = (g: GrupoPlanner) => {
     const href = destinoGrupoVisaoGeral(g);
     return href ? (
-      <LinkReproducao botao href={href} sitio={propriedadeId}>
+      <LinkReproducao botao href={href} sitio={sitioDe(g)}>
         Abrir etapa
       </LinkReproducao>
     ) : (
@@ -198,7 +218,8 @@ export function VisaoGeralReprodutiva({
     );
   };
   const linhaGrupo = (g: GrupoPlanner): LinhaCuidado => ({
-    id: JSON.stringify(g.grupo),
+    id: `${sitioDe(g) ?? ""}:${JSON.stringify(g.grupo)}`,
+    sitio: sitioDoItem.get(g)?.nome,
     data: g.previstaPara
       ? horarioIatf(g.previstaPara, g.precisaoTemporal ?? "DIA").replace(
           " · horário não informado",
@@ -223,6 +244,7 @@ export function VisaoGeralReprodutiva({
     acao: acaoGrupo(g),
   });
   const colunasCuidados: ColunaTabela<LinhaCuidado>[] = [
+    ...(consolidado ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 120, celula: (r: LinhaCuidado) => r.sitio ?? "—" }] : []),
     {
       chave: "data",
       titulo: "Data prevista",
@@ -281,7 +303,8 @@ export function VisaoGeralReprodutiva({
   ];
   const linhasHoje: LinhaCuidado[] = [
     ...(hojeOrganizado?.etapas ?? []).map((e) => ({
-      id: `${e.modo}:${e.contextoId}:${e.etapaId}`,
+      id: `${sitioDe(e) ?? ""}:${e.modo}:${e.contextoId}:${e.etapaId}`,
+      sitio: sitioDoItem.get(e)?.nome,
       data: formatBRDateISO(hoje),
       nome: e.nome,
       etapa: e.etapa,
@@ -292,7 +315,7 @@ export function VisaoGeralReprodutiva({
       acao: (
         <LinkReproducao
           botao
-          sitio={propriedadeId}
+          sitio={sitioDe(e)}
           href={`${caminhoExecucao({ id: e.contextoId, modo: e.modo })}?${new URLSearchParams({ etapaId: e.etapaId, retorno: window.location.pathname + window.location.search })}`}
         >
           Abrir etapa
@@ -307,6 +330,7 @@ export function VisaoGeralReprodutiva({
       .includes(busca.trim().toLocaleLowerCase("pt-BR")),
   );
   const colunasExecucoes: ColunaTabela<CabecalhoProtocolo>[] = [
+    ...(consolidado ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 120, celula: (p: CabecalhoProtocolo) => sitioDoItem.get(p)?.nome ?? "—" }] : []),
     {
       chave: "nome",
       titulo: "Protocolo",
@@ -350,7 +374,7 @@ export function VisaoGeralReprodutiva({
       celula: (p) => (
         <LinkReproducao
           botao
-          sitio={propriedadeId}
+          sitio={sitioDe(p)}
           href={`${caminhoExecucao(p)}?retorno=${encodeURIComponent(window.location.pathname + window.location.search)}`}
         >
           Abrir protocolo
@@ -362,11 +386,13 @@ export function VisaoGeralReprodutiva({
     navegarPara(
       urlParticipantes(
         g,
-        { propriedadeId, disposicao: "ATENCAO", produtor: "reproducao" },
+        { propriedadeId: propriedadeId ?? undefined, disposicao: "ATENCAO", produtor: "reproducao" },
         window.location.pathname + window.location.search,
       ),
     );
+  const detalheMotivo = (m: string) => m.replace(/\s*[·;,.—-]*\s*Sem atendimento registrado\.?/gi, "").trim();
   const colunasAlertas: ColunaTabela<GrupoAlerta>[] = [
+    ...(consolidado ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 120, celula: (g: GrupoAlerta) => (g.propriedadeId != null ? nomesSitios.get(g.propriedadeId) : undefined) ?? "—" }] : []),
     {
       chave: "cuidado",
       titulo: "Cuidado",
@@ -376,7 +402,7 @@ export function VisaoGeralReprodutiva({
       celula: (g) => (
         <>
           <strong>{g.titulo}</strong>
-          <small className="repro-visao-detalhe">{g.motivo}</small>
+          {detalheMotivo(g.motivo) && <small className="repro-visao-detalhe">{detalheMotivo(g.motivo)}</small>}
         </>
       ),
     },
@@ -395,7 +421,7 @@ export function VisaoGeralReprodutiva({
                   `${n} ${rotuloSituacao(estado).toLocaleLowerCase("pt-BR")}`,
               )
               .join(" · ")
-          : "Sem atendimento registrado";
+          : "—";
       },
     },
     {
@@ -433,16 +459,6 @@ export function VisaoGeralReprodutiva({
   ];
   return (
     <div className="repro-visao-geral">
-      <div className="dashboard-indicadores repro-visao-indicadores">
-        <IndicadorFinanceiro label="Atendimentos hoje" icon={CalendarCheck} tom="neutro"
-          valorFormatado={etapasHoje ? String(etapasHoje.reduce((total, etapa) => total + etapa.atendidos, 0)) : "—"} detalhe="Nas etapas de hoje" />
-        <IndicadorFinanceiro label="Protocolos abertos" icon={ClipboardList} tom="neutro"
-          valorFormatado={execucoes ? String(execucoes.length) : "—"} detalhe="Protocolos e participações" />
-        <IndicadorFinanceiro label="Cuidados em atenção" icon={TriangleAlert}
-          tom={alertas?.cobertura.estado === "ATUALIZADA" && alertas.totaisFiltrados.cuidados > 0 ? "pendente" : "neutro"}
-          valorFormatado={alertas?.cobertura.estado === "ATUALIZADA" ? String(alertas.totaisFiltrados.cuidados) : "—"}
-          detalhe={alertas?.cobertura.estado === "ATUALIZADA" ? undefined : "A conferir"} />
-      </div>
       <div className="repro-visao-secoes">
         <SecaoFicha
           className="repro-visao-painel"
@@ -450,7 +466,7 @@ export function VisaoGeralReprodutiva({
           acoes={
             <span className="repro-visao-resumo">
               {formatBRDateISO(hoje)}
-              {totalHoje != null &&
+              {!!totalHoje &&
                 ` · ${totalHoje} ${totalHoje === 1 ? "cuidado" : "cuidados"}`}
             </span>
           }
@@ -470,7 +486,7 @@ export function VisaoGeralReprodutiva({
             <Empty>Nenhum cuidado previsto para hoje.</Empty>
           )}
         </SecaoFicha>
-        <SecaoFicha className="repro-visao-painel" titulo="Próximos" acoes={proximosFiltrados && <span className="repro-visao-resumo">{proximosFiltrados.length} {proximosFiltrados.length === 1 ? "cuidado" : "cuidados"}</span>}>
+        <SecaoFicha className="repro-visao-painel" titulo="Próximos" acoes={!!proximosFiltrados?.length && <span className="repro-visao-resumo">{proximosFiltrados.length} {proximosFiltrados.length === 1 ? "cuidado" : "cuidados"}</span>}>
           {/* O período fica visível ao lado da busca: é o recorte principal da lista. */}
           <BarraConsulta acao={<PeriodoFinanceiroControl
               inicio={inicio}
@@ -546,7 +562,7 @@ export function VisaoGeralReprodutiva({
             <Empty>
               {execucoes?.length
                 ? "Os protocolos abertos estão no recorte de hoje e próximos cuidados."
-                : "Nenhum protocolo aberto neste sítio."}
+                : consolidado ? "Nenhum protocolo aberto nos sítios." : "Nenhum protocolo aberto neste sítio."}
             </Empty>
           )}
         </SecaoFicha>
@@ -556,8 +572,8 @@ export function VisaoGeralReprodutiva({
           acoes={
             <LinkReproducao
               botao
-              sitio={propriedadeId}
-              href={`/pecuaria/rebanho/alertas?produtor=reproducao&disposicao=ATENCAO&propriedadeId=${propriedadeId}`}
+              sitio={propriedadeId ?? undefined}
+              href={`/pecuaria/rebanho/alertas?produtor=reproducao&disposicao=ATENCAO${propriedadeId != null ? `&propriedadeId=${propriedadeId}` : ""}`}
             >
               Ver todos
             </LinkReproducao>
@@ -572,10 +588,7 @@ export function VisaoGeralReprodutiva({
               <CoberturaAlertas cobertura={alertas.cobertura} />
               {alertas.itens.length ? (
                 <>
-                  <p className="repro-visao-resumo">
-                    {alertas.totaisFiltrados.cuidados} cuidados ·{" "}
-                    {alertas.totaisFiltrados.animais} animais
-                  </p>
+                  
                   <ConsultaOperacional icone={ICONES_TABELA.alerta}
                     colunas={colunasAlertas}
                     itens={alertas.itens}
@@ -601,8 +614,7 @@ export function VisaoGeralReprodutiva({
                 </Empty>
               ) : (
                 <Empty icone={CircleHelp}>
-                  Não há cuidados conhecidos neste recorte. A cobertura ainda
-                  não permite afirmar ausência de necessidades.
+                  Avaliação incompleta
                 </Empty>
               )}
             </>
@@ -612,7 +624,7 @@ export function VisaoGeralReprodutiva({
       {grupoAberto && (
         <AnimaisDoCuidado
           grupo={grupoAberto}
-          propriedadeId={propriedadeId}
+          propriedadeId={sitioDe(grupoAberto)!}
           data={hoje}
           onFechar={() => setGrupoAberto(null)}
         />
@@ -654,15 +666,10 @@ function AnimaisDoCuidado({
   return (
     <DialogFinanceiro
       titulo={grupo.nome}
-      eyebrow=""
+     
       onClose={onFechar}
-      rodape={
-        <Button secondary onClick={onFechar}>
-          Fechar
-        </Button>
-      }
     >
-      <div className="grid gap-4 p-5">
+      <div className="grid gap-4">
         {erro ? (
           <>
             <ErrorBox erro={erro} />
