@@ -9,6 +9,7 @@ import { criarGenitor, editarGenitor } from "./genitores.js";
 import { criarMaterialGenetico, editarMaterialGenetico, listarMaterialGenetico } from "./materialGenetico.js";
 import { atualizarProduto, criarProduto } from "../../estoque/produtos.js";
 import { produtoSchema } from "../../estoque/produtos.schemas.js";
+import { hojeFazendaDate } from "./regras";
 
 const describeComBanco = process.env.PECUARIA_DB_INTEGRATION === "1" ? describe : describe.skip;
 
@@ -143,7 +144,7 @@ describeComBanco("material genético (banco real)", () => {
     const m = await criarMaterialGenetico({ tipo: "SEMEN", touro: { tipo: "EXTERNO", id: touro.id }, produto: { categoriaId: cat } }, null);
     materiais.push(m.id);
     await prisma.movimentoEstoque.create({
-      data: { produtoId: m.produtos[0].id, tipo: "ENTRADA", origem: "COMPRA", data: new Date(), quantidade: 5, custoUnitario: 10, valorTotal: 50 },
+      data: { produtoId: m.produtos[0].id, tipo: "ENTRADA", origem: "COMPRA", data: hojeFazendaDate(), quantidade: 5, custoUnitario: 10, valorTotal: 50 },
     });
     await prisma.categoria.update({ where: { id: cat }, data: { usoGenetico: false } });
     await prisma.produto.update({ where: { id: m.produtos[0].id }, data: { ativo: false } });

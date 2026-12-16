@@ -8,6 +8,7 @@ import { adotarProdutoCatalogoTx, buscarProdutos, resolverProdutoIdTx } from "./
 import { buscaProdutosSchema } from "./produtos-catalogo.schemas.js";
 import { criarOperacao, estornarOperacao } from "../financeiro/operacoes.js";
 import { operacaoSchema } from "../financeiro/schemas.js";
+import { hojeFazenda } from "../pecuaria/rebanho/regras";
 
 const comBanco = process.env.PECUARIA_DB_INTEGRATION === "1" ? describe : describe.skip;
 
@@ -96,7 +97,7 @@ comBanco("Adoção de item do catálogo com PostgreSQL", () => {
     const item = await criarItem("compra");
     // Unidade que não é de nenhum produto conhecido: o item é adotado com a unidade sugerida (mL) e a conferência
     // de unidade, que vem depois da adoção, recusa a linha. A transação inteira precisa desfazer a adoção.
-    const input = operacaoSchema.parse({ tipo: "COMPRA_ESTOQUE", data: new Date().toISOString().slice(0, 10), descricao: `QA compra ${run}`, parceiroId: ids.parceiro,
+    const input = operacaoSchema.parse({ tipo: "COMPRA_ESTOQUE", data: hojeFazenda(), descricao: `QA compra ${run}`, parceiroId: ids.parceiro,
       financeiro: { condicao: "SEM_EFEITO_FINANCEIRO" },
       itens: [{ produtoCatalogoId: item.id, categoriaId: ids.categoria, descricao: "Item do catálogo", quantidade: 1, unidade: "frasco", valorTotal: 10 }] });
     await expect(criarOperacao({ ...input, propriedadeId: ids.propriedade, usuarioId: null })).rejects.toMatchObject({ code: "VALIDACAO", campo: "itens.0.unidade" });
@@ -121,7 +122,7 @@ comBanco("Adoção de item do catálogo com PostgreSQL", () => {
   it("adota serviço em consumo direto com centro de custo e cancela o compromisso sem movimentar estoque", async () => {
     const servico = await criarItem("prestacao", { servico: true });
     const fisico = await criarItem("insumo");
-    const data = new Date().toISOString().slice(0, 10);
+    const data = hojeFazenda();
     const entrada = operacaoSchema.parse({
       tipo: "COMPRA_CONSUMO_DIRETO", data, descricao: `QA Serviço financeiro ${run}`, parceiroId: ids.prestador,
       financeiro: { condicao: "A_PRAZO", parcelas: [{ valor: 42, dataVencimento: data }] },
@@ -156,7 +157,7 @@ comBanco("Adoção de item do catálogo com PostgreSQL", () => {
 
   it("rejeita serviço em compra de estoque e inventário e impede gravação direta de movimento", async () => {
     const servico = await criarItem("estoque bloqueado", { servico: true });
-    const data = new Date().toISOString().slice(0, 10);
+    const data = hojeFazenda();
     const contexto = { propriedadeId: ids.propriedade, usuarioId: null };
     const item = { categoriaId: ids.categoria, descricao: servico.nome, quantidade: 1, unidade: "un", valorTotal: 42 };
     const conferirEntradas = async (referencia: { produtoCatalogoId: string } | { produtoId: string }) => {
