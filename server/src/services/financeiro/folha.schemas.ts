@@ -33,12 +33,21 @@ export const retirarItemFolhaSchema = z.object({
 });
 export const corrigirItemFolhaSchema = retirarItemFolhaSchema.extend({ devido: valor, vencimento: data });
 
+export const alterarVencimentosFolhaSchema = z.object({
+  vencimento: data,
+  motivo: retirarItemFolhaSchema.shape.motivo,
+  itens: z.array(retirarItemFolhaSchema.omit({ motivo: true }).extend({ itemId: uuid })).min(1).max(limiteItens),
+}).refine(v => valoresUnicos(v.itens.map(i => i.itemId)), "Selecione cada item da folha uma vez");
+
+export const operacoesConsultaFolhaSchema = paginaFolhaSchema.extend({ compromissoId: uuid.optional() });
+
 export const previaFolhaSchema = z.object({
+  compromissoId: uuid.optional(),
   itens: z.array(linhas.extend({ valor: valor.optional() })).max(limiteItens).default([]),
 }).refine(v => valoresUnicos(v.itens.map(i => i.itemId)), "Selecione cada item da folha uma vez");
 
 export const pagarFolhaSchema = z.object({
-  chave: uuid, folhaInteira: z.boolean().default(false),
+  chave: uuid, folhaInteira: z.boolean().default(false), compromissoId: uuid.optional(),
   itens: z.array(linhas.extend({ saldoEsperado: valor })).min(1).max(limiteItens),
   debitos: z.array(z.object({
     data, contaId: uuid.optional(), bancoReferencia: z.string().trim().min(1).max(120).optional(),
@@ -55,5 +64,6 @@ export type ComplementarFolha = z.infer<typeof complementarFolhaSchema>;
 export type PrepararFolha = z.infer<typeof prepararFolhaSchema>;
 export type CorrigirItemFolha = z.infer<typeof corrigirItemFolhaSchema>;
 export type RetirarItemFolha = z.infer<typeof retirarItemFolhaSchema>;
+export type AlterarVencimentosFolha = z.infer<typeof alterarVencimentosFolhaSchema>;
 export type PreviaFolha = z.infer<typeof previaFolhaSchema>;
 export type PagarFolha = z.infer<typeof pagarFolhaSchema>;

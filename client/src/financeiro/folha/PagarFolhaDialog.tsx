@@ -1,7 +1,7 @@
 import { useCallback, useId, useState, type FormEvent } from "react";
 import { usePropriedades } from "../../api/propriedades";
 import { DatePicker } from "@/components/DatePicker";
-import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ApiError, obterConfiguracaoGastos, obterConfiguracoesFinanceiras } from "../novo-api";
 import { brl, Button, dataBR, ErrorBox, hoje } from "../financeiro-ui";
 import { DialogFinanceiro } from "../DialogFinanceiro";
@@ -16,13 +16,21 @@ import { competenciaPorExtenso, EstadoLeitura, useConsultaFolha, useGravacaoFolh
 type Registro = "UNICO" | "SEPARADO" | "CONCILIAR";
 type Saida = { data: string; formaPagamento: string; contaId: string; bancoReferencia: string };
 
-export function PagarFolhaDialog({ sitio, folha, item, onClose, onPago }: {
-  sitio: number; folha: Folha; item?: ItemFolha; onClose: () => void; onPago: (resultado: PagamentoFolha) => void;
+export function PagarFolhaDialog({ sitio, folha, compromissoId, vencimento, jaPago, item, onClose, onPago }: {
+  sitio: number;
+  folha: Pick<Folha, "id" | "competencia">;
+  compromissoId: string;
+  vencimento: string;
+  jaPago?: string | null;
+  item?: ItemFolha;
+  onClose: () => void;
+  onPago: (resultado: PagamentoFolha) => void;
 }) {
   const idForm = useId();
   const { data: sitios } = usePropriedades();
   const nomeSitio = sitios.find(s => s.id === sitio)?.nome;
-  const [valor, setValor] = useState(item?.emAberto ?? "");
+  const [mostrarPessoas, setMostrarPessoas] = useState(false);
+  const [selecionados, setSelecionados] = useState<string[] | null>(null);
   const [data, setData] = useState(hoje);
   const [contaId, setContaId] = useState("");
   const [bancoReferencia, setBancoReferencia] = useState("");
@@ -38,10 +46,13 @@ export function PagarFolhaDialog({ sitio, folha, item, onClose, onPago }: {
   const gravacao = useGravacaoFolha();
 
   const consultarPrevia = useCallback((signal: AbortSignal) =>
-    consultarPreviaPagamento(sitio, folha.id, item ? [{ itemId: item.id }] : [], signal), [sitio, folha.id, item?.id]);
+    consultarPreviaPagamento(sitio, folha.id, item ? [{ itemId: item.id }] : [], compromissoId, signal), [sitio, folha.id, item?.id, compromissoId]);
   const previa = useConsultaFolha(consultarPrevia);
-  const emMaisDeUmLote = (previa.dados?.itens.length ?? 0) > limiteItensFolha;
-  const itensLote = previa.dados?.itens.slice(0, limiteItensFolha) ?? [];
+  const itensDisponiveis = previa.dados?.itens ?? [];
+  const listaSelecao = itensDisponiveis.slice(0, limiteItensFolha);
+  const emMaisDeUmLote = itensDisponiveis.length > limiteItensFolha;
+  const itensLote = selecionados ? listaSelecao.filter(i => selecionados.includes(i.itemId)) : listaSelecao;
+  const selecaoCompleta = itensLote.length === itensDisponiveis.length;
   const consultarModo = useCallback((signal: AbortSignal) => obterConfiguracaoGastos(sitio, signal), [sitio]);
   const configuracao = useConsultaFolha(consultarModo);
   const modo = configuracao.dados?.modo;
@@ -56,10 +67,9 @@ export function PagarFolhaDialog({ sitio, folha, item, onClose, onPago }: {
   const consultaDebitos = useConsultaFolha(consultarDebitos, conciliando && periodoValido);
   const debitos = consultaDebitos.dados?.itens ?? [];
   const bancos = configuracao.dados?.bancos ?? [];
-  const valorCentavos = item ? paraCentavos(valor) ?? 0 : itensLote.reduce((soma, i) => soma + (paraCentavos(i.valor) ?? 0), 0);
+  const valorCentavos = itensLote.reduce((soma, i) => soma + (paraCentavos(i.emAberto) ?? 0), 0);
   const total = deCentavos(valorCentavos);
-  const saldo = item ? paraCentavos(itensLote[0]?.emAberto) ?? 0 : valorCentavos;
-  const itensBaixa = itensLote.map(i => ({ ...i, valor: item ? total : i.valor }));
+  const itensBaixa = itensLote.map(i => ({ ...i, valor: i.emAberto }));
   const conferencia = conferirConciliacao(itensBaixa, alocacoesPorItem, debitos, transacaoPadrao);
   const origemGeral = { data, formaPagamento, contaId, bancoReferencia };
   const origemPorPessoa = (id: string): Saida => ({ ...origemGeral, ...ajustes[id] });
@@ -68,7 +78,7 @@ export function PagarFolhaDialog({ sitio, folha, item, onClose, onPago }: {
   const possuiOrigem = conciliando ? conferencia.valida
     : separados ? itensLote.every(i => origemValida(origemPorPessoa(i.itemId))) : origemValida(origemGeral);
   const podeConfirmar = !!itensLote.length && valorCentavos > 0 &&
-    valorCentavos <= saldo && possuiOrigem && !divergencia;
+    possuiOrigem && !divergencia;
   const fechar = () => { if (!gravacao.emCurso.current) onClose(); };
   const rotuloData = separados ? "Data padrão do pagamento" : "Data do pagamento";
   const rotuloConta = separados ? "Conta padrão" : "Conta de saída";
@@ -86,7 +96,7 @@ export function PagarFolhaDialog({ sitio, folha, item, onClose, onPago }: {
     const saidas = conciliando ? conferencia.saidas : separados
       ? alocacoes.map(a => ({ ...origemNova(origemPorPessoa(a.itemId)), alocacoes: [a] }))
       : [{ ...origemNova(origemGeral), alocacoes }];
-    const dados = { itens, debitos: saidas, ...(!item && !emMaisDeUmLote && { folhaInteira: true }) };
+    const dados = { compromissoId, itens, debitos: saidas, ...(!item && selecaoCompleta && { folhaInteira: true }) };
     const resultado = await gravacao.executar(() => confirmarPagamentoFolha(sitio, folha.id, {
       chave: gravacao.chavePara(dados), ...dados,
     }), erro => {
@@ -111,11 +121,11 @@ export function PagarFolhaDialog({ sitio, folha, item, onClose, onPago }: {
     nome: previa.dados?.itens.find(i => i.itemId === s.itemId)?.nome ?? "Saldo atualizado",
   }));
 
-  return <DialogFinanceiro titulo={item ? "Registrar baixa individual" : "Baixar folha"} onClose={fechar} rodape={<div className="flex flex-wrap justify-end gap-2">
+  return <DialogFinanceiro titulo={item ? "Registrar pagamento" : "Todos pagos"} eyebrow={`${competenciaPorExtenso(folha.competencia.slice(0, 7))} · Vencimento em ${dataBR(vencimento)}`} onClose={fechar} rodape={<div className="flex flex-wrap justify-end gap-2">
     <Button secondary disabled={gravacao.ocupado} onClick={fechar}>Cancelar</Button>
-    <Button type="submit" form={idForm} carregando={gravacao.ocupado} disabled={!podeConfirmar}>Confirmar operação</Button>
+    <Button type="submit" form={idForm} carregando={gravacao.ocupado} disabled={!podeConfirmar}>{conciliando ? "Confirmar conciliação" : "Confirmar pagamento"}</Button>
   </div>}>
-    <form id={idForm} className="space-y-4 p-5" onSubmit={confirmar}>
+    <form id={idForm} className="space-y-4" onSubmit={confirmar}>
       <ErrorBox erro={gravacao.erro} />
       {divergencia && <div role="status" className="space-y-2 rounded-lg border border-border p-3 text-sm">
         <p>Confira os dados atualizados antes de confirmar a operação.</p>
@@ -126,22 +136,37 @@ export function PagarFolhaDialog({ sitio, folha, item, onClose, onPago }: {
       </div>}
       <EstadoLeitura {...previa} />
       {previa.dados && <section className="space-y-2 rounded-lg bg-muted p-4" aria-label="Pagamento de folha salarial">
-        <div><h3 className="font-semibold">Pagamento de folha salarial</h3><p className="text-sm">{competenciaPorExtenso(folha.competencia)}{nomeSitio && ` · ${nomeSitio}`}</p></div>
-        {emMaisDeUmLote && <p className="text-sm">Este lote cobre os primeiros {limiteItensFolha} de {previa.dados.itens.length} funcionários com saldo. Abra a baixa novamente para o próximo lote.</p>}
-        {itensLote.length ? <ul className="max-h-48 space-y-2 overflow-y-auto text-sm">
-          {itensLote.map(i => <li className="flex flex-wrap justify-between gap-2" key={i.itemId}>
-            <span>{i.nome}</span><strong className="tabular-nums">{brl(item ? i.emAberto : i.valor)}</strong>
-          </li>)}
-        </ul> : <p className="text-sm">Nenhum saldo em aberto para baixar.</p>}
+        <div>
+          <p className="text-sm">{item?.nome ?? `${itensLote.length} ${itensLote.length === 1 ? "pessoa selecionada" : "pessoas selecionadas"}`}{nomeSitio && ` · ${nomeSitio}`}</p>
+          <strong className="block text-xl tabular-nums">{brl(total)}</strong>
+          {item ? <p className="text-sm">Pagamento integral do saldo</p> : jaPago != null && <p className="text-sm">{brl(jaPago)} já pagos neste vencimento</p>}
+        </div>
+        {emMaisDeUmLote && <p className="text-sm">Este lote cobre até {limiteItensFolha} das {itensDisponiveis.length} pessoas com saldo. Abra o pagamento novamente para registrar o próximo lote.</p>}
+        {!itensDisponiveis.length && <p className="text-sm">Nenhum saldo em aberto para pagar.</p>}
+      </section>}
+      {!item && !!itensDisponiveis.length && <section className="space-y-2">
+        <Button secondary aria-expanded={mostrarPessoas} onClick={() => setMostrarPessoas(v => !v)}>{mostrarPessoas ? "Ocultar lista" : "Conferir ou selecionar pessoas"}</Button>
+        {mostrarPessoas && <div className="space-y-2 rounded-lg border border-border p-3">
+          <Button secondary disabled={gravacao.ocupado} onClick={() => setSelecionados(itensLote.length ? [] : null)}>{itensLote.length ? "Limpar seleção" : "Selecionar todos"}</Button>
+          <ul className="max-h-48 divide-y divide-border overflow-y-auto">
+            {listaSelecao.map(i => {
+              const marcado = selecionados?.includes(i.itemId) ?? true;
+              return <li className="flex items-center gap-3 py-2 text-sm" key={i.itemId}>
+                <Checkbox id={`${idForm}-${i.itemId}`} checked={marcado} disabled={gravacao.ocupado} onCheckedChange={marcar => {
+                  const ids = selecionados ?? listaSelecao.map(p => p.itemId);
+                  setSelecionados(marcar ? [...ids, i.itemId] : ids.filter(id => id !== i.itemId));
+                }} />
+                <label className="flex flex-1 justify-between gap-2" htmlFor={`${idForm}-${i.itemId}`}>
+                  <span>{i.nome}</span><strong className="tabular-nums">{brl(i.emAberto)}</strong>
+                </label>
+              </li>;
+            })}
+          </ul>
+        </div>}
       </section>}
       {!!itensLote.length && <>
         {!conciliando && <EstadoLeitura {...configuracao} />}
         <div className="grid gap-4 sm:grid-cols-2">
-          {item && <label className="grid gap-1.5 text-sm font-medium">Valor a baixar (R$) *
-            <Input required inputMode="decimal" disabled={gravacao.ocupado} value={valor} onChange={e => setValor(e.target.value)}
-              aria-invalid={valorCentavos > saldo || undefined} aria-describedby={valorCentavos > saldo ? `${idForm}-valor-erro` : undefined} />
-            {valorCentavos > saldo && <span id={`${idForm}-valor-erro`} className="text-destructive">O valor máximo disponível é {brl(deCentavos(saldo))}.</span>}
-          </label>}
           {!conciliando && <label className="grid gap-1.5 text-sm font-medium">{rotuloData}{!separados && " *"}
             <DatePicker aria-label={rotuloData} required={!separados} max={hoje()} disabled={gravacao.ocupado} value={data} onChange={setData} />
           </label>}
@@ -164,7 +189,7 @@ export function PagarFolhaDialog({ sitio, folha, item, onClose, onPago }: {
           </div>}
           <label className="grid gap-1.5 text-sm font-medium sm:col-span-2">Registro da saída
             <SelectCampo pesquisavel={false} aria-label="Registro da saída" disabled={gravacao.ocupado} value={registro} onValueChange={v => setRegistro(v as Registro)}>
-              <option value="UNICO">{item ? "Registrar pagamento" : "Registrar um débito para o lote"}</option>
+              <option value="UNICO">{item ? "Registrar pagamento" : "Registrar um débito para as pessoas selecionadas"}</option>
               {!item && itensLote.length > 1 && <option value="SEPARADO">Registrar um débito por funcionário</option>}
               <option value="CONCILIAR">Vincular débitos existentes</option>
             </SelectCampo>
@@ -195,7 +220,7 @@ export function PagarFolhaDialog({ sitio, folha, item, onClose, onPago }: {
             return <div className="rounded-lg border border-border p-3" key={i.itemId}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-sm">
-                  <strong>{i.nome} · {brl(i.valor)}</strong>
+                  <strong>{i.nome} · {brl(i.emAberto)}</strong>
                   <p className="text-muted-foreground">{[origem.data && dataBR(origem.data), nomeOrigem, FORMAS_PAGAMENTO[origem.formaPagamento]].filter(Boolean).join(" · ")}</p>
                 </div>
                 <Button secondary aria-expanded={aberto} aria-label={`Ajustar débito de ${i.nome}`} disabled={gravacao.ocupado} onClick={() => setDetalhando(aberto ? undefined : i.itemId)}>{aberto ? "Fechar ajuste" : "Ajustar débito"}</Button>

@@ -6,6 +6,7 @@ import { processarNotificacoes } from "./services/notificacoes/vigia.js";
 import { env } from "./env.js";
 import { avaliarAlertasTemporais } from "./services/pecuaria/sanidade/alertas/avaliador.js";
 import { processarPendentes } from "./services/pecuaria/nutricao/mensal.js";
+import { processarRecorrenciaFolha } from "./services/financeiro/folha-recorrencia.js";
 
 import { processarRadarDiario } from "./services/assistente/radar/servico.js";
 import { apurarMetasAutomaticas } from "./services/assistente/metas/servico.js";
@@ -31,6 +32,12 @@ export default {
     }
     // Manter rotinas existentes a cada 15 minutos.
     if (controller.cron && Math.floor(controller.scheduledTime / 60_000) % 15 !== 0) return;
+    try {
+      const resumo = await comPrismaPorRequisicao(() => processarRecorrenciaFolha(new Date(controller.scheduledTime)));
+      if (resumo.competencias || resumo.falhas) console.info("[folha/recorrencia]", resumo);
+    } catch (erro) {
+      console.error("[folha/recorrencia] falha na rodada", erro instanceof Error ? erro.name : "Erro");
+    }
     if (env.LEILOES_ERURAL_ENABLED && new Date(controller.scheduledTime).getUTCMinutes() === 0) {
       try { await comPrismaPorRequisicao(() => sincronizarAmostraErural(new Date(controller.scheduledTime))); }
       catch (erro) { console.error("[leiloes/erural]", erro instanceof Error ? erro.message : "Erro"); }

@@ -113,7 +113,7 @@ export async function travarFinanceiroFolha(tx: Prisma.TransactionClient, propri
 
 export const operacaoSemFolha = {
   tipo: { notIn: [...tiposOperacaoFolha] },
-  compromissos: { none: { itemFolha: { isNot: null } } },
+  compromissos: { none: { itensFolha: { some: {} } } },
   transacoes: { none: { debitosFolha: { some: {} } } },
 } satisfies Prisma.OperacaoWhereInput;
 

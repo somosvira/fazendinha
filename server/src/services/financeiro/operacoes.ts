@@ -936,7 +936,7 @@ function apresentarTransacoesOperacao(operacao: Prisma.OperacaoGetPayload<{ incl
   return {
     transacoes: operacao.transacoes.map(transacao => apresentarTransacaoOperacao(transacao, autorizado)),
     compromissos: operacao.compromissos.map(compromisso => ({
-      ...compromisso,
+      ...resumirParcelaFolha(compromisso, verSalarios),
       liquidacoes: compromisso.liquidacoes.filter(l => verSalarios || !l.itemFolhaId).map(liquidacao => ({
         ...liquidacao, transacao: apresentarTransacaoOperacao(liquidacao.transacao, autorizado),
       })),
@@ -945,8 +945,38 @@ function apresentarTransacoesOperacao(operacao: Prisma.OperacaoGetPayload<{ incl
 }
 
 const vinculoFolhaCompromisso = {
-  select: { folha: { select: { competencia: true, propriedadeId: true } } },
+  select: { id: true, folhaId: true, valorDevido: true, folha: { select: { competencia: true, propriedadeId: true } } },
 } as const;
+
+type ItemResumoFolha = Prisma.ItemFolhaSalarialGetPayload<typeof vinculoFolhaCompromisso>;
+
+// A lista só expõe contagens e totais. Nomes e remunerações ficam no detalhe autorizado.
+function resumirParcelaFolha<T extends {
+  itensFolha: ItemResumoFolha[];
+  liquidacoes: { valor: Prisma.Decimal; itemFolhaId: string | null; revogadoEm: Date | null; transacao: { status: string } }[];
+}>(compromisso: T, verSalarios: boolean) {
+  const { itensFolha, ...dados } = compromisso;
+  const primeiro = verSalarios ? itensFolha[0] : undefined;
+  if (!primeiro) return { ...dados, itemFolha: null, folhaParcela: null };
+  const pagos = new Map<string, Prisma.Decimal>();
+  let pago = new Prisma.Decimal(0);
+  for (const l of compromisso.liquidacoes) {
+    if (!liquidacaoConfirmada(l)) continue;
+    pago = pago.plus(l.valor);
+    // Uma obrigação individual vinculada pode ter sido paga antes de entrar na folha.
+    const id = l.itemFolhaId ?? (itensFolha.length === 1 ? primeiro.id : null);
+    if (id) pagos.set(id, (pagos.get(id) ?? new Prisma.Decimal(0)).plus(l.valor));
+  }
+  return {
+    ...dados,
+    itemFolha: { folha: primeiro.folha },
+    folhaParcela: {
+      folhaId: primeiro.folhaId, competencia: primeiro.folha.competencia.toISOString().slice(0, 7),
+      pessoas: itensFolha.length, pago: pago.toFixed(2),
+      pendentes: itensFolha.filter(i => !pagos.get(i.id)?.gte(i.valorDevido)).length,
+    },
+  };
+}
 
 const includeOperacao = Prisma.validator<Prisma.OperacaoInclude>()({
   propriedade: { select: { modoFinanceiro: true } },
@@ -957,7 +987,7 @@ const includeOperacao = Prisma.validator<Prisma.OperacaoInclude>()({
   compromissos: {
     orderBy: [{ numeroParcela: "asc" }, { seq: "asc" }],
     include: {
-      itemFolha: { select: { folha: { select: { competencia: true, propriedadeId: true } } } },
+      itensFolha: vinculoFolhaCompromisso,
       liquidacoes: {
         include: {
           transacao: { include: incluirTransacaoOperacao },
@@ -1111,16 +1141,17 @@ export async function listarOperacoes(propriedadeId?: number | null, inicio?: Da
 export async function listarCompromissos(propriedadeId?: number | null, periodo?: { inicio: Date; fim: Date }, verSalarios = true) {
   const compromissos = await prisma.compromissoFinanceiro.findMany({
     where: {
-      ...(!verSalarios ? { itemFolha: { is: null }, operacao: { ...operacaoSemFolha, ...(propriedadeId ? { propriedadeId } : {}) } }
+      ...(!verSalarios ? { itensFolha: { none: {} }, operacao: { ...operacaoSemFolha, ...(propriedadeId ? { propriedadeId } : {}) } }
         : propriedadeId ? { operacao: { propriedadeId } } : {}), ...(periodo ? { dataVencimento: { gte: periodo.inicio, lte: periodo.fim } } : {}) },
-    include: { itemFolha: { select: { folha: { select: { competencia: true, propriedadeId: true } } } }, parceiro: true, operacao: { include: { propriedade: { select: { modoFinanceiro: true } } } }, liquidacoes: { ...(!verSalarios ? { where: { itemFolhaId: null } } : {}), include: { transacao: true } } },
+    include: { itensFolha: vinculoFolhaCompromisso, parceiro: true, operacao: { include: { propriedade: { select: { modoFinanceiro: true } } } }, liquidacoes: { ...(!verSalarios ? { where: { itemFolhaId: null } } : {}), include: { transacao: true } } },
     orderBy: [{ dataVencimento: "asc" }, { seq: "asc" }],
   });
+  const hoje = hojeFazendaDate();
   return compromissos.map((compromisso) => {
     const { propriedade, ...operacao } = compromisso.operacao;
     return {
-      ...valoresCompromisso(compromisso), operacao, propriedadeId: operacao.propriedadeId, modoFinanceiro: propriedade.modoFinanceiro,
-      vencido: compromisso.status !== "LIQUIDADO" && compromisso.status !== "CANCELADO" && compromisso.dataVencimento < new Date(),
+      ...valoresCompromisso(resumirParcelaFolha(compromisso, verSalarios)), operacao, propriedadeId: operacao.propriedadeId, modoFinanceiro: propriedade.modoFinanceiro,
+      vencido: compromisso.status !== "LIQUIDADO" && compromisso.status !== "CANCELADO" && compromisso.dataVencimento < hoje,
     };
   });
 }

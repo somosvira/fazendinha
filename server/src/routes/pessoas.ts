@@ -5,6 +5,7 @@ import { z } from "zod";
 import { conflitoTransacaoValidada } from "../lib/transacao-validada.js";
 import { exigeAba, exigeArea, exigePermissao, getUsuario } from "../middleware/permissao.js";
 import { temPermissao } from "../services/auth/papeis.js";
+import { recorrenciaVinculoSchema, salvarRecorrenciaVinculo } from "../services/financeiro/folha-recorrencia-config.js";
 import {
   adicionarRemuneracao, adicionarVinculo, buscarPessoa, cadastrarPessoa, editarVinculo, listarParceirosPessoa,
   listarPessoas, PessoasError,
@@ -65,7 +66,9 @@ export const pessoasRouter = new Hono()
   .onError((erro, c) => respostaErro(c, erro))
   .get("/pessoas", zValidator("query", consultaPessoas, validarCampos), async c => {
     const podeVerSalarios = permiteSalarios(c);
-    const pessoas = await listarPessoas(c.req.valid("query"), await resolverEscopoLeitura(c), podeVerSalarios);
+    const consulta = c.req.valid("query");
+    if (consulta.participacao && !podeVerSalarios) return c.json({ error: "Sem permissão para consultar participação na folha" }, 403);
+    const pessoas = await listarPessoas(consulta, await resolverEscopoLeitura(c), podeVerSalarios);
     return c.json({ ...pessoas, podeVerSalarios, podeLancar: temPermissao(getUsuario(c)!, "lancar") });
   })
   .get("/pessoas/parceiros", exigeEscrita, zValidator("query", z.object({ q: buscaPessoa }), validarCampos),
@@ -92,6 +95,12 @@ export const pessoasRouter = new Hono()
     zValidator("param", paramVinculo, validarCampos), zValidator("json", remuneracaoSchema, validarCampos), async c => {
       const { id, vinculoId } = c.req.valid("param");
       return c.json(await adicionarRemuneracao(await contextoEscrita(c), id, vinculoId, c.req.valid("json")), 201);
+    })
+  .post("/pessoas/:id/vinculos/:vinculoId/recorrencia-folha", exigeEscrita, exigeValores, exigeSalarios,
+    zValidator("param", paramVinculo, validarCampos), zValidator("json", recorrenciaVinculoSchema, validarCampos),
+    async c => {
+      const { id, vinculoId } = c.req.valid("param");
+      return c.json(await salvarRecorrenciaVinculo(await contextoEscrita(c), id, vinculoId, c.req.valid("json")), 201);
     })
   .post("/pessoas/importacao/previa", exigeEscrita, exigeValores, exigeSalarios,
     bodyLimit({ maxSize: LIMITE_BYTES_PLANILHA + 16 * 1024, onError: c => c.json({ error: "Envie uma planilha de até 2 MB" }, 413) }),

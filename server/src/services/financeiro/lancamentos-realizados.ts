@@ -34,7 +34,7 @@ const classificacaoFolha = {
     } } } },
     liquidacoes: {
       where: { revogadoEm: null },
-      select: { valor: true, compromisso: { select: { parceiroId: true } }, itemFolha: { select: { nome: true } } },
+      select: { valor: true, compromisso: { select: { parceiroId: true } }, itemFolha: { select: { nome: true, parceiroId: true } } },
       orderBy: { compromisso: { seq: "asc" } },
     },
   },

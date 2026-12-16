@@ -8,6 +8,7 @@ export const buscaPessoa = z.string().trim().max(100).default("");
 export const consultaPessoas = z.object({
   q: buscaPessoa,
   situacao: z.enum(["ATIVOS", "TODOS", "SAIDOS"]).default("ATIVOS"),
+  participacao: z.enum(["NA_FOLHA", "FORA_DA_FOLHA"]).optional(),
   pagina: z.coerce.number().int().min(1).max(100_000).default(1),
 });
 const funcao = z.string().trim().max(140).transform(v => v || null).nullish();

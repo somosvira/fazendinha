@@ -166,8 +166,11 @@ export async function gerarRelatorio(propriedadeId: number, usuario: { id: numbe
         include: {
           itens: { orderBy: { ordem: "asc" } }, centroCusto: { select: { nome: true } }, parceiro: { select: { nome: true } },
           compromissos: {
-            where: { status: { not: "CANCELADO" }, itemFolha: { isNot: null }, operacao: { tipo: "FOLHA_SALARIAL" } },
-            select: { valorOriginal: true, parceiroId: true, parceiro: { select: { nome: true } }, itemFolha: { select: { nome: true } } },
+            where: { status: { not: "CANCELADO" }, itensFolha: { some: {} }, operacao: { tipo: "FOLHA_SALARIAL" } },
+            select: { itensFolha: { select: {
+              nome: true, valorDevido: true,
+              parceiroId: true, parceiro: { select: { nome: true } },
+            } } },
             orderBy: { seq: "asc" },
           },
         },
@@ -181,7 +184,11 @@ export async function gerarRelatorio(propriedadeId: number, usuario: { id: numbe
     const nomesCentro = new Map(centros.map((c) => [c.id, c.nome]));
     const snapshot: SnapshotRelatorio = {
       versao: 2, nome: configuracao.nome, geradoEm: criado.geradoEm.toISOString(), autor: usuario.nome,
-      propriedade: gerencial.meta.propriedade, configuracao, filtros, gerencial, composicao: comporItens(operacoes, filtro, nomesCentro, gruposPorCategoria),
+      propriedade: gerencial.meta.propriedade, configuracao, filtros, gerencial, composicao: comporItens(operacoes.map(o => ({
+        ...o, compromissos: o.compromissos.flatMap(c => c.itensFolha.map(item => ({
+          parceiroId: item.parceiroId, parceiro: item.parceiro, valorOriginal: item.valorDevido, itemFolha: { nome: item.nome },
+        }))),
+      })), filtro, nomesCentro, gruposPorCategoria),
     };
     const storageKey = `${env.STORAGE_NAMESPACE}/relatorios-financeiros/${propriedadeId}/${criado.id}.pdf`;
     await (await getStorage()).putObject({ key: storageKey, body: gerarPdfRelatorio(snapshot), contentType: "application/pdf" });

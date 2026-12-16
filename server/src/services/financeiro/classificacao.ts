@@ -102,7 +102,7 @@ type DebitoClassificado = {
   pagamento: { operacao: {
     id: string; status: string; descricao: string | null; categoriaId: string | null; categoriaNome: string | null;
   } };
-  liquidacoes: { valor: Prisma.Decimal; compromisso: { parceiroId: string | null }; itemFolha: { nome: string } | null }[];
+  liquidacoes: { valor: Prisma.Decimal; compromisso: { parceiroId: string | null }; itemFolha: { nome: string; parceiroId?: string | null } | null }[];
 };
 
 type TransacaoComDebitosFolha = {
@@ -126,7 +126,7 @@ export function classificarLancamentoRealizado(
   const parcelas = debitos.flatMap(({ pagamento: { operacao }, liquidacoes }) => liquidacoes.map(l => ({
     categoriaId: operacao.categoriaId, categoriaNome: operacao.categoriaNome ?? "Salários",
     centroCustoId: null, centroCustoNome: null, valor: l.valor.mul(sinal),
-    folha: { operacao, parceiroId: l.compromisso.parceiroId, nome: l.itemFolha?.nome ?? null },
+    folha: { operacao, parceiroId: l.itemFolha?.parceiroId ?? l.compromisso.parceiroId, nome: l.itemFolha?.nome ?? null },
   })));
   const movimentos = !transacao.semMovimentoConta ? transacao.movimentos ?? [] : [];
   const indice = movimentos.findIndex(m => m.id === id);

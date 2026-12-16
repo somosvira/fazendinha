@@ -148,7 +148,7 @@ describe("estornarTransacao", () => {
   it("uma nova liquidação após o estorno pode usar o saldo integral (a estornada não conta mais)", async () => {
     mocks.compromissoFindUnique.mockResolvedValue({
       id: uid(77), seq: 77, operacaoId: uid(5), tipo: "PAGAR", parceiroId: null, status: "PENDENTE", valorOriginal: decimal("100.00"),
-      operacao: { propriedadeId: 1 },
+      operacao: { propriedadeId: 1 }, itensFolha: [],
       // a liquidação antiga aponta para a transação REVERTIDA — não deve contar no cálculo do restante.
       liquidacoes: [{ id: uid(1), valor: decimal("60.00"), transacao: { status: "REVERTIDA" } }],
     });
@@ -190,7 +190,7 @@ describe("escritas financeiras no modo Gastos", () => {
   it("devolve o mesmo recibo de liquidação no reenvio e rejeita o uso com outra intenção", async () => {
     mocks.compromissoFindUnique.mockResolvedValue({
       id: uid(77), seq: 77, operacaoId: uid(5), tipo: "PAGAR", status: "PENDENTE", valorOriginal: decimal(100),
-      operacao: { propriedadeId: 1 }, liquidacoes: [],
+      operacao: { propriedadeId: 1 }, itensFolha: [], liquidacoes: [],
     });
     const input = { chave: uid(99), propriedadeId: 1, data, valor: 40, usuarioId: 7, bancoReferencia: "Banco Minas" };
     const recibo = await liquidarCompromisso(uid(77), input);
@@ -209,7 +209,7 @@ describe("estornarOperacao", () => {
   const operacaoBase = {
     id: uid(5), numero: 5, propriedadeId: 1, status: "CONFIRMADA",
     transacoes: [{ id: uid(10), status: "CONFIRMADA", tipo: "PAGAMENTO" }],
-    compromissos: [{ id: uid(78), status: "PENDENTE" }],
+    compromissos: [{ id: uid(78), status: "PENDENTE", itensFolha: [] }],
     movimentosEstoque: [{ id: uid(30), status: "CONFIRMADO", tipo: "ENTRADA", produtoId: uid(4), quantidade: decimal("10"), custoUnitario: decimal("5"), valorTotal: decimal("50"), propriedadeId: 1, reversaoDeId: null, revertidoPor: null, alocacaoPartidaEstoques: [] }],
   };
 
@@ -378,7 +378,7 @@ describe("resumoCancelamento (via obterOperacao)", () => {
     const transacoes = [transacao("transacao-privada", "GASTOS", "CONTAS"), transacao("conta-privada", "CONTAS", "GASTOS"), transacao("visivel", "CONTAS", "CONTAS")];
     mocks.operacaoFindFirst.mockResolvedValue({
       id: uid(9), propriedadeId: 1, propriedade: sitio("CONTAS"), parceiro: null, itens: [],
-      compromissos: [{ id: uid(10), status: "LIQUIDADO", valorOriginal: valor.mul(3), liquidacoes: transacoes.map(t => ({ valor, transacao: t })) }],
+      compromissos: [{ id: uid(10), status: "LIQUIDADO", valorOriginal: valor.mul(3), itensFolha: [], liquidacoes: transacoes.map(t => ({ valor, transacao: t })) }],
       transacoes, movimentosEstoque: [], documentos: [],
     });
 

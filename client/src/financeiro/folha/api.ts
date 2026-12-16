@@ -24,15 +24,31 @@ export type ItemFolha = {
   vencimento: string;
   adotado: boolean;
   podeRetirar: boolean;
+  podeCorrigir?: boolean;
+  podeAlterarVencimento?: boolean;
   situacao: "PENDENTE" | "PARCIAL" | "LIQUIDADO" | "CANCELADO";
   operacoes: OperacaoFolha[];
 };
 export type ResultadoPaginado<T> = { itens: T[]; pagina: number; porPagina: number; total: number };
 type ResumoFolha = { devido: string; pago: string; emAberto: string };
+export type ParcelaFolha = {
+  id: string;
+  vencimento: string;
+  situacao: ItemFolha["situacao"];
+  resumo: ResumoFolha & { pessoas: number; pendentes: number };
+};
+export type DetalheParcelaFolha = ParcelaFolha & { itens: ItemFolha[] };
+export type ConfiguracaoRecorrenciaFolha = {
+  habilitada: boolean;
+  diaVencimento: number;
+  antecedenciaDias: number;
+  competenciaInicio: string | null;
+};
 export type Folha = ResultadoPaginado<ItemFolha> & {
   id: string;
   competencia: string;
   operacaoId: string;
+  parcelas?: ParcelaFolha[];
   resumo: ResumoFolha;
 };
 export type DetalhePreparacaoFolha = ResumoFolha & { competencia: string };
@@ -103,6 +119,15 @@ export const consultarFolha = (competencia: string, pagina: number, sitio: numbe
     `${base}?${new URLSearchParams({ competencia, pagina: String(pagina) })}`, { signal }, sitio,
   );
 
+export const consultarParcelaFolha = (sitio: number, folhaId: string, compromissoId: string, signal?: AbortSignal) =>
+  requisicaoComSitio<DetalheParcelaFolha>(`${rotaFolha(folhaId)}/compromissos/${encodeURIComponent(compromissoId)}`, { signal }, sitio);
+
+export const consultarRecorrenciaFolha = (sitio: number, signal?: AbortSignal) =>
+  requisicaoComSitio<ConfiguracaoRecorrenciaFolha>(`${base}/recorrencia`, { signal }, sitio);
+
+export const atualizarRecorrenciaFolha = (sitio: number, dados: Omit<ConfiguracaoRecorrenciaFolha, "competenciaInicio">) =>
+  requisicaoComSitio<ConfiguracaoRecorrenciaFolha>(`${base}/recorrencia`, { method: "PATCH", body: JSON.stringify(dados) }, sitio);
+
 export const prepararFolha = (sitio: number, competencia: string, chave: string, itens: ItemPreparacao[], folhaId?: string) =>
   requisicaoComSitio<{ id: string; competencia: string; operacaoId: string }>(
     folhaId ? `${rotaFolha(folhaId)}/itens` : `${base}/preparacao`,
@@ -116,11 +141,11 @@ export const retirarItemFolha = (sitio: number, folhaId: string, itemId: string,
   requisicaoComSitio<{ id: string; retiradoEm: string }>(`${rotaFolha(folhaId)}/itens/${encodeURIComponent(itemId)}/retirada`,
     { method: "POST", body: JSON.stringify(dados) }, sitio);
 
-export const consultarPreviaPagamento = (sitio: number, folhaId: string, itens: ReferenciaPrevia[], signal?: AbortSignal) =>
-  requisicaoComSitio<PreviaPagamento>(`${rotaFolha(folhaId)}/previa`, { method: "POST", body: JSON.stringify({ itens }), signal }, sitio);
+export const consultarPreviaPagamento = (sitio: number, folhaId: string, itens: ReferenciaPrevia[], compromissoId: string, signal?: AbortSignal) =>
+  requisicaoComSitio<PreviaPagamento>(`${rotaFolha(folhaId)}/previa`, { method: "POST", body: JSON.stringify({ itens, compromissoId }), signal }, sitio);
 
 export const confirmarPagamentoFolha = (
-  sitio: number, folhaId: string, dados: { chave: string; folhaInteira?: boolean; itens: (Alocacao & { saldoEsperado: string })[]; debitos: DebitoPagamento[] },
+  sitio: number, folhaId: string, dados: { chave: string; compromissoId: string; folhaInteira?: boolean; itens: (Alocacao & { saldoEsperado: string })[]; debitos: DebitoPagamento[] },
 ) => requisicaoComSitio<PagamentoFolha>(`${rotaFolha(folhaId)}/pagamentos`, { method: "POST", body: JSON.stringify(dados) }, sitio);
 
 export const consultarDebitosFolha = (sitio: number, inicio: string, fim: string, signal?: AbortSignal) =>
@@ -134,5 +159,9 @@ export const consultarHistoricoFolha = (sitio: number, vinculoId: string, pagina
     `${base}/vinculos/${encodeURIComponent(vinculoId)}/historico?${new URLSearchParams({ pagina: String(pagina) })}`, { signal }, sitio,
   );
 
-export const consultarOperacoesFolha = (sitio: number, folhaId: string, pagina: number, signal?: AbortSignal) =>
-  requisicaoComSitio<ResultadoPaginado<OperacaoFolha>>(`${rotaFolha(folhaId)}/operacoes?pagina=${pagina}`, { signal }, sitio);
+export const consultarOperacoesFolha = (sitio: number, folhaId: string, pagina: number, compromissoId: string, signal?: AbortSignal) =>
+  requisicaoComSitio<ResultadoPaginado<OperacaoFolha>>(`${rotaFolha(folhaId)}/operacoes?${new URLSearchParams({ pagina: String(pagina), compromissoId })}`, { signal }, sitio);
+
+export const atualizarVencimentosFolha = (
+  sitio: number, folhaId: string, dados: { vencimento: string; motivo: string; itens: { itemId: string; devidoEsperado: string; vencimentoEsperado: string }[] },
+) => requisicaoComSitio(`${rotaFolha(folhaId)}/vencimentos`, { method: "PATCH", body: JSON.stringify(dados) }, sitio);

@@ -66,6 +66,20 @@ describe("leitura do Excel de Pessoas", () => {
     expect(lerPlanilhaPessoas(xlsx(linhas)).linhas[0].admissao).toBeNull();
   });
 
+  it("lê somente o salário-base, mesmo quando a folha traz líquido, adicional e adiantamento", () => {
+    const planilha = xlsx({ Pessoas: [
+      ["Funcionário", "Admissão", "Salário-base", "Adicional", "Adiantamento", "Líquido a pagar"],
+      ["Pessoa Exemplo", "2026-01-02", 2500, 200, 400, 2300],
+    ] });
+    expect(lerPlanilhaPessoas(planilha).linhas).toEqual([
+      { id: "1:2", aba: "Pessoas", linha: 2, nome: "Pessoa Exemplo", admissao: "2026-01-02", valor: "2500.00", erros: [] },
+    ]);
+    const semSalarioBase = xlsx({ Pessoas: [
+      ["Funcionário", "Admissão", "Líquido a pagar"], ["Pessoa Exemplo", "2026-01-02", 2300],
+    ] });
+    expect(() => lerPlanilhaPessoas(semSalarioBase)).toThrow(/Salário-base/);
+  });
+
   it("exige um XLSX e todos os cabeçalhos, limita expansão e linhas", () => {
     expect(() => lerPlanilhaPessoas(Uint8Array.from([1, 2, 3]))).toThrow(/ler o XLSX/);
     expect(() => lerPlanilhaPessoas(xlsx({ Incompleta: [["Nome", "Admissão"]] }))).toThrow(/cabeçalhos/);

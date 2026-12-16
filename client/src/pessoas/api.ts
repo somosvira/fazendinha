@@ -2,6 +2,8 @@ import { requisicaoComSitio } from "../financeiro/novo-api";
 import type { ResultadoPaginado, UnidadeRemuneracao } from "../financeiro/folha/api";
 
 export type Remuneracao = { id: string; inicio: string; fim: string | null; valor: string; unidade: UnidadeRemuneracao };
+export type RecorrenciaVinculo = { habilitada: boolean; valorLiquido: string | null; vigencia: string };
+export type ParticipacaoFolha = "NA_FOLHA" | "FORA_DA_FOLHA";
 export type Vinculo = {
   id: string;
   propriedadeId: number;
@@ -10,6 +12,8 @@ export type Vinculo = {
   admissao: string;
   saida: string | null;
   remuneracoes: Remuneracao[] | null;
+  recorrenciaFolha?: RecorrenciaVinculo | null;
+  recorrenciaFolhaAtual?: RecorrenciaVinculo | null;
 };
 export type Funcionario = { id: string; nome: string; parceiroId: string | null; vinculos: Vinculo[] };
 export type SituacaoPessoas = "ATIVOS" | "TODOS" | "SAIDOS";
@@ -51,9 +55,9 @@ const base = "/pessoas";
 const pessoa = (id: string) => `${base}/${encodeURIComponent(id)}`;
 const vinculo = (id: string, vinculoId: string) => `${pessoa(id)}/vinculos/${encodeURIComponent(vinculoId)}`;
 
-export const listarPessoas = (sitio: number | null, busca: string, situacao: SituacaoPessoas, pagina: number, signal?: AbortSignal) =>
+export const listarPessoas = (sitio: number | null, busca: string, situacao: SituacaoPessoas, pagina: number, participacao?: ParticipacaoFolha, signal?: AbortSignal) =>
   requisicaoComSitio<ResultadoPaginado<Funcionario> & { podeVerSalarios: boolean; podeLancar: boolean }>(
-    `${base}?${new URLSearchParams({ q: busca, situacao, pagina: String(pagina) })}`, { signal }, sitio,
+    `${base}?${new URLSearchParams({ q: busca, situacao, pagina: String(pagina), ...(participacao ? { participacao } : {}) })}`, { signal }, sitio,
   );
 
 export const obterPessoa = (sitio: number | null, id: string, signal?: AbortSignal) =>
@@ -83,3 +87,6 @@ export function preverImportacaoPessoas(sitio: number, arquivo: File) {
 
 export const confirmarImportacaoPessoas = (sitio: number, chave: string, linhas: ConfirmacaoLinha[]) =>
   requisicaoComSitio<ResultadoImportacao>(`${base}/importacao/confirmacao`, { method: "POST", body: JSON.stringify({ chave, linhas }) }, sitio);
+
+export const registrarRecorrenciaVinculo = (sitio: number, id: string, vinculoId: string, dados: { habilitada: boolean; valorLiquido?: string; vigencia: string }) =>
+  requisicaoComSitio<RecorrenciaVinculo>(`${vinculo(id, vinculoId)}/recorrencia-folha`, { method: "POST", body: JSON.stringify(dados) }, sitio);

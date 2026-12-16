@@ -8,7 +8,7 @@ import { FinanceiroError } from "../services/financeiro/regras.js";
 import { SaldoFolhaAlteradoError } from "../services/financeiro/folha.regras.js";
 import * as folha from "../services/financeiro/folha.js";
 import * as pagamentos from "../services/financeiro/folha-pagamento.js";
-import { complementarFolhaSchema, consultaFolhaSchema, corrigirItemFolhaSchema, debitosConsultaFolhaSchema, obrigacoesConsultaFolhaSchema, paginaFolhaSchema, pagarFolhaSchema, prepararFolhaSchema, previaFolhaSchema, retirarItemFolhaSchema } from "../services/financeiro/folha.schemas.js";
+import { alterarVencimentosFolhaSchema, complementarFolhaSchema, consultaFolhaSchema, corrigirItemFolhaSchema, debitosConsultaFolhaSchema, obrigacoesConsultaFolhaSchema, operacoesConsultaFolhaSchema, paginaFolhaSchema, pagarFolhaSchema, prepararFolhaSchema, previaFolhaSchema, retirarItemFolhaSchema } from "../services/financeiro/folha.schemas.js";
 
 function validar<T extends "json" | "query", S extends ZodTypeAny>(alvo: T, schema: S) {
   return zValidator(alvo, schema, (resultado, c) => {
@@ -71,8 +71,13 @@ export const folhaRoutes = new Hono()
       return c.json(await pagamentos.consultarDebitosFolha(await escopoAtivo(c), inicio, fim));
     } catch (erro) { return falha(c, erro); }
   })
-  .get("/financeiro/folha/:folhaId/operacoes", validar("query", paginaFolhaSchema), async c => {
-    try { return c.json(await pagamentos.consultarOperacoesFolha(await escopoLeitura(c), c.req.param("folhaId"), c.req.valid("query").pagina)); }
+  .get("/financeiro/folha/:folhaId/compromissos/:compromissoId", async c => {
+    try { return c.json(await folha.consultarParcelaFolha(await escopoLeitura(c), c.req.param("folhaId"), c.req.param("compromissoId"))); }
+    catch (erro) { return falha(c, erro); }
+  })
+  .get("/financeiro/folha/:folhaId/operacoes", validar("query", operacoesConsultaFolhaSchema), async c => {
+    const { pagina, compromissoId } = c.req.valid("query");
+    try { return c.json(await pagamentos.consultarOperacoesFolha(await escopoLeitura(c), c.req.param("folhaId"), pagina, compromissoId)); }
     catch (erro) { return falha(c, erro); }
   })
   .post("/financeiro/folha/preparacao", lancar, validar("json", prepararFolhaSchema), async c => {
@@ -81,6 +86,10 @@ export const folhaRoutes = new Hono()
   })
   .post("/financeiro/folha/:folhaId/itens", lancar, validar("json", complementarFolhaSchema), async c => {
     try { return c.json(await folha.complementarFolha(await autoria(c), c.req.param("folhaId"), c.req.valid("json")), 201); }
+    catch (erro) { return falha(c, erro); }
+  })
+  .patch("/financeiro/folha/:folhaId/vencimentos", lancar, validar("json", alterarVencimentosFolhaSchema), async c => {
+    try { return c.json(await folha.alterarVencimentosFolha(await autoria(c), c.req.param("folhaId"), c.req.valid("json"))); }
     catch (erro) { return falha(c, erro); }
   })
   .patch("/financeiro/folha/:folhaId/itens/:itemId", lancar, validar("json", corrigirItemFolhaSchema), async c => {

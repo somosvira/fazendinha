@@ -345,6 +345,7 @@ model Parceiro {
   ativo                      Boolean                 @default(true)
   operacoes                  Operacao[]
   compromissos               CompromissoFinanceiro[]
+  itensFolha                 ItemFolhaSalarial[]
   transacoes                 TransacaoFinanceira[]
   produtosFornecidos         ProdutoFornecedor[]
   genitoresExternos          GenitorExterno[]
@@ -582,12 +583,15 @@ model CompromissoFinanceiro {
   parceiro       Parceiro?             @relation(fields: [parceiroId], references: [id])
   parceiroId     String?
   liquidacoes    Liquidacao[]
-  itemFolha      ItemFolhaSalarial?    @relation("CompromissoAtivoFolha")
+  itensFolha     ItemFolhaSalarial[]   @relation("CompromissoAtivoFolha")
+  folhaAgrupada  FolhaSalarial?        @relation(fields: [folhaAgrupadaId], references: [id], onDelete: Restrict)
+  folhaAgrupadaId String?
   itensFolhaRetirados ItemFolhaSalarial[] @relation("CompromissoRetiradoFolha")
   documentos     DocumentoFinanceiro[]
   createdAt      DateTime              @default(now())
   updatedAt      DateTime              @updatedAt
 
+  @@unique([folhaAgrupadaId, dataVencimento])
   @@index([tipo, status, dataVencimento])
   @@index([operacaoId])
   @@schema("public")
@@ -661,7 +665,7 @@ model Liquidacao {
   itemFolhaId      String?
   revogadoEm       DateTime?
 
-  @@unique([compromissoId, debitoFolhaId])
+  @@unique([itemFolhaId, debitoFolhaId])
   @@index([compromissoId, transacaoId])
   @@index([debitoFolhaId])
   @@index([itemFolhaId])
@@ -678,6 +682,7 @@ model FolhaSalarial {
   operacaoId    String                @unique
   itens         ItemFolhaSalarial[]
   pagamentos    PagamentoFolhaSalarial[]
+  compromissosAgrupados CompromissoFinanceiro[]
   createdAt     DateTime              @default(now())
 
   @@unique([propriedadeId, competencia])
@@ -691,7 +696,10 @@ model ItemFolhaSalarial {
   vinculo       VinculoFuncionario     @relation(fields: [vinculoId], references: [id])
   vinculoId     String
   compromisso   CompromissoFinanceiro? @relation("CompromissoAtivoFolha", fields: [compromissoId], references: [id], onDelete: Restrict)
-  compromissoId String?                @unique
+  compromissoId String?
+  valorDevido    Decimal               @db.Decimal(14, 2)
+  parceiro      Parceiro?             @relation(fields: [parceiroId], references: [id], onDelete: Restrict)
+  parceiroId    String?
   compromissoRetirado CompromissoFinanceiro? @relation("CompromissoRetiradoFolha", fields: [compromissoRetiradoId], references: [id], onDelete: Restrict)
   compromissoRetiradoId String?
   retiradoEm    DateTime?
@@ -703,6 +711,8 @@ model ItemFolhaSalarial {
   // A migration garante um item ativo por vínculo e competência.
   @@index([vinculoId, folhaId])
   @@index([compromissoRetiradoId])
+  @@index([compromissoId])
+  @@index([parceiroId])
   @@schema("public")
 }
 
@@ -879,6 +889,7 @@ model EstadoMinimoEstoque {
 // linha (principal). O mesmo seam serve de base p/ multi-tenant (Organizacao) depois.
 model Propriedade {
   vinculosFuncionarios VinculoFuncionario[]
+  configuracaoRecorrenciaFolha ConfiguracaoRecorrenciaFolha?
   registrosPessoas RegistroPessoas[]
   folhasSalariais FolhaSalarial[]
   configuracaoPrevisaoParto ConfiguracaoPrevisaoParto?
@@ -5744,6 +5755,8 @@ model VinculoFuncionario {
   admissao       DateTime @db.Date
   saida          DateTime? @db.Date
   remuneracoes   RemuneracaoFuncionario[]
+  recorrenciasFolha RecorrenciaFolhaVinculo[]
+  pendenciasRecorrenciaFolha PendenciaRecorrenciaFolha[]
   itensFolha     ItemFolhaSalarial[]
   criadoEm       DateTime @default(now())
 
@@ -5763,6 +5776,52 @@ model RemuneracaoFuncionario {
   criadoEm  DateTime @default(now())
 
   @@unique([vinculoId, inicio])
+  @@schema("public")
+}
+
+model ConfiguracaoRecorrenciaFolha {
+  propriedadeId     Int         @id
+  propriedade       Propriedade @relation(fields: [propriedadeId], references: [id], onDelete: Restrict)
+  habilitada        Boolean
+  diaVencimento     Int
+  antecedenciaDias  Int
+  competenciaInicio DateTime?   @db.Date
+  proximaCompetencia DateTime?  @db.Date
+
+  @@index([proximaCompetencia])
+  @@schema("public")
+}
+
+model RecorrenciaFolhaVinculo {
+  vinculoId    String
+  vinculo      VinculoFuncionario @relation(fields: [vinculoId], references: [id], onDelete: Restrict)
+  vigencia     DateTime @db.Date
+  habilitada   Boolean
+  valorLiquido Decimal? @db.Decimal(14, 2)
+
+  @@id([vinculoId, vigencia])
+  @@schema("public")
+}
+
+enum MotivoPendenciaRecorrenciaFolha {
+  VALOR_NAO_CONFIRMADO
+  VIGENCIA_PARCIAL
+  VINCULO_ENCERRADO
+  PERIODO_FECHADO
+  OBRIGACAO_EXISTENTE
+
+  @@schema("public")
+}
+
+model PendenciaRecorrenciaFolha {
+  vinculoId   String
+  vinculo     VinculoFuncionario @relation(fields: [vinculoId], references: [id], onDelete: Restrict)
+  competencia DateTime @db.Date
+  vencimento  DateTime @db.Date
+  motivo      MotivoPendenciaRecorrenciaFolha
+
+  @@id([vinculoId, competencia])
+  @@index([competencia])
   @@schema("public")
 }
 

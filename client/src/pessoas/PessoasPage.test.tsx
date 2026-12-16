@@ -59,6 +59,24 @@ describe("Pessoas", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
+  it("exige confirmação explícita do líquido da recorrência e mantém o salário-base", async () => {
+    const fetcher = vi.fn((_url: string, init?: RequestInit) => Promise.resolve(json(init?.method === "POST"
+      ? { habilitada: true, valorLiquido: "2500.00", vigencia: "2027-01-01" }
+      : pessoa)));
+    vi.stubGlobal("fetch", fetcher);
+    render(<PessoasPage {...argumentos} pessoaId={pessoa.id} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Configurar participação na folha" }));
+    const modal = within(screen.getByRole("dialog", { name: "Participação na folha" }));
+    const valor = modal.getByRole("textbox", { name: /Líquido mensal confirmado/ }) as HTMLInputElement;
+    expect(valor.value).toBe("");
+    fireEvent.change(valor, { target: { value: "2.500,00" } });
+    fireEvent.click(modal.getByRole("button", { name: "Salvar participação" }));
+    expect(fetcher).toHaveBeenCalledWith("/api/pessoas/pessoa-1/vinculos/vinculo-1/recorrencia-folha", expect.objectContaining({ method: "POST" }));
+    const corpo = fetcher.mock.calls.find(([, req]) => req?.method === "POST")?.[1]?.body;
+    expect(JSON.parse(String(corpo))).toEqual({ habilitada: true, valorLiquido: "2500.00", vigencia: expect.stringMatching(/^\d{4}-\d{2}-01$/) });
+    expect(await screen.findByText("R$ 2.700,00 por mês")).toBeTruthy();
+  });
+
   it("envia somente a mudança efetiva do vínculo e o valor anterior do campo", async () => {
     const fetcher = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(json(pessoa)));
     vi.stubGlobal("fetch", fetcher);

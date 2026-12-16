@@ -41,6 +41,7 @@ export const valoresConta = { saldoAbertura: true, saldoAtual: true, ultimaOpera
 export const valoresMovimentoEstoque = { custoUnitario: true, valorTotal: true, valorTotalMovimento: true, evidenciaValor: true } as const;
 export const valoresTransacao = { valorTotal: true, movimentos: "listaVazia", liquidacoes: { valor: true }, operacao: { valorTotal: true } } as const;
 export const valoresCompromisso = {
+  folhaParcela: true,
   valorOriginal: true, valorLiquidado: true, saldoPendente: true, saldoExigivel: true,
   operacao: { valorTotal: true }, liquidacoes: { valor: true, transacao: valoresTransacao },
 } as const;

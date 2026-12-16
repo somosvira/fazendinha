@@ -51,38 +51,40 @@ try {
   await pagina.getByRole("button", { name: "Preparar folha" }).click();
   for (const nome of nomes) await pagina.getByLabel("Valor líquido de " + nome).fill("1000,00");
   await pagina.getByRole("button", { name: "Confirmar preparação" }).click();
-  await pagina.getByRole("button", { name: "Baixar pagamento de " + nomes[0] }).click();
-  await pagina.getByLabel(/Valor a baixar/).fill("100,00");
+  await pagina.getByRole("button", { name: "Registrar pagamento de " + nomes[0] }).click();
+  assert.equal(await pagina.getByLabel(/Valor a baixar/).count(), 0);
 
   async function confirmarPagamento() {
     const modal = pagina.getByRole("dialog");
     await modal.getByLabel("Conta de saída", { exact: true }).click();
     await pagina.getByRole("option", { name: new RegExp(conta.nome) }).click();
     const gravada = pagina.waitForResponse(r => new URL(r.url()).pathname.endsWith("/pagamentos") && r.request().method() === "POST");
-    await modal.getByRole("button", { name: "Confirmar operação" }).click();
+    await modal.getByRole("button", { name: "Confirmar pagamento" }).click();
     const resposta = await gravada;
     assert.equal(resposta.status(), 201, await resposta.text());
     await modal.waitFor({ state: "hidden" });
     return resposta.json();
   }
 
-  const parcial = await confirmarPagamento();
-  assert.equal(Number(parcial.valor), 100);
+  const individual = await confirmarPagamento();
+  assert.equal(Number(individual.valor), 1000);
   await pagina.setViewportSize({ width: 390, height: 844 });
-  await pagina.getByRole("button", { name: "Baixar folha", exact: true }).click();
+  await pagina.getByRole("button", { name: "Todos pagos", exact: true }).click();
+  await pagina.getByRole("button", { name: "Conferir ou selecionar pessoas" }).click();
   await pagina.getByRole("dialog").getByText(nomes[1], { exact: true }).waitFor();
   const lote = await confirmarPagamento();
-  assert.equal(Number(lote.valor), 1900);
-  assert.notEqual(parcial.operacaoId, lote.operacaoId);
+  assert.equal(Number(lote.valor), 1000);
+  assert.notEqual(individual.operacaoId, lote.operacaoId);
   await pagina.getByText("Abrir operação", { exact: true }).click();
   await pagina.waitForURL(url => url.pathname.endsWith("/" + lote.operacaoId));
-  await pagina.getByText(nomes[0], { exact: true }).first().waitFor();
+  assert.equal(await pagina.getByText(nomes[0], { exact: true }).count(), 0);
   await pagina.getByText(nomes[1], { exact: true }).first().waitFor();
   const movimentos = await prisma.movimentoConta.findMany({ where: { contaId: conta.id }, orderBy: { valor: "asc" } });
-  assert.deepEqual(movimentos.map(m => [m.direcao, m.valor.toFixed(2)]), [["SAIDA", "100.00"], ["SAIDA", "1900.00"]]);
+  assert.deepEqual(movimentos.map(m => [m.direcao, m.valor.toFixed(2)]), [["SAIDA", "1000.00"], ["SAIDA", "1000.00"]]);
   const parcelas = await prisma.itemFolhaSalarial.findMany({ where: { folha: { propriedadeId: sitio.id } }, include: { compromisso: true } });
+  assert.equal(new Set(parcelas.map(p => p.compromissoId)).size, 1);
   assert.deepEqual(parcelas.map(p => p.compromisso.status), ["LIQUIDADO", "LIQUIDADO"]);
-  console.log("Cadastro, preparação, baixa parcial no desktop e baixa em lote no celular conferidos na interface, operação e caixa.");
+  console.log("Cadastro, preparação, pagamento integral individual no desktop e baixa em lote no celular conferidos na interface, operação e caixa.");
 } catch (erro) {
   console.error("Página do cenário sintético:", pagina.url(), await pagina.locator("body").innerText().catch(() => ""));
   throw erro;

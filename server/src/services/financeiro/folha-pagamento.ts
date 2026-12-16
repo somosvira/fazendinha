@@ -27,36 +27,55 @@ const incluirPagamento = {
   },
 } as const satisfies Prisma.PagamentoFolhaSalarialInclude;
 
-async function itensDaFolha(tx: Prisma.TransactionClient, folha: Pick<FolhaSalarial, "id" | "competencia">, ids: string[]) {
+async function itensDaFolha(tx: Prisma.TransactionClient, folha: Pick<FolhaSalarial, "id" | "competencia">,
+  ids: string[], compromissoId?: string,
+) {
   const itens = await tx.itemFolhaSalarial.findMany({
-    where: { folhaId: folha.id, retiradoEm: null, ...(ids.length ? { id: { in: ids } } : { compromisso: { status: { in: ["PENDENTE", "PARCIAL"] } } }) },
-    include: { compromisso: { include: incluirLiquidacoes }, vinculo: { select: { admissao: true, saida: true } } },
+    where: { folhaId: folha.id, retiradoEm: null, ...(compromissoId && { compromissoId }),
+      ...(ids.length ? { id: { in: ids } } : { compromisso: { status: { in: ["PENDENTE", "PARCIAL"] } } }) },
+    include: {
+      liquidacoes: incluirLiquidacoes.liquidacoes,
+      compromisso: { include: { liquidacoes: { ...incluirLiquidacoes.liquidacoes, where: { itemFolhaId: null } } } },
+      vinculo: { select: { admissao: true, saida: true } },
+    },
     orderBy: [{ nome: "asc" }, { id: "asc" }],
   });
-  if (ids.length && itens.length !== ids.length) throw new FinanceiroError("NAO_ENCONTRADO", "Um dos itens não pertence a esta folha");
+  if (ids.length && itens.length !== ids.length) throw new FinanceiroError("NAO_ENCONTRADO", "Um dos itens não pertence ao compromisso selecionado nesta folha");
   const competencia = diaFolha(folha.competencia).slice(0, 7);
   const { inicio, fim } = mesFolha(competencia);
-  return itens.map(item => {
+  const selecionados = itens.flatMap(item => {
+    if (!item.compromisso) throw new Error("Item ativo sem compromisso");
+    const { saldoExigivel } = valoresCompromisso({
+      ...item.compromisso, valorOriginal: item.valorDevido, liquidacoes: [...item.liquidacoes, ...item.compromisso.liquidacoes],
+    });
+    if (!ids.length && saldoExigivel.lte(0)) return [];
     const { admissao, saida } = item.vinculo;
     if (admissao >= fim || (saida && saida < inicio)) {
       throw new FinanceiroError("CONFLITO", `O vínculo de ${item.nome} está fora da competência ${competencia}. Corrija as datas na ficha da pessoa ou retire o item da folha.`);
     }
-    if (!item.compromisso) throw new Error("Item ativo sem compromisso");
-    return { ...item, compromissoId: item.compromisso.id, compromisso: valoresCompromisso(item.compromisso) };
+    return [{ id: item.id, vinculoId: item.vinculoId, nome: item.nome, compromissoId: item.compromisso.id, saldoExigivel }];
   });
+  if (new Set(selecionados.map(i => i.compromissoId)).size > 1) {
+    throw new FinanceiroError("VALIDACAO", "Selecione itens de um único compromisso da folha");
+  }
+  return selecionados;
 }
 
 export async function previaPagamentoFolha(propriedadeId: number, folhaId: string, input: PreviaFolha) {
   return prisma.$transaction(async tx => {
     const folha = await exigirFolha(tx, folhaId, propriedadeId);
     const selecionados = new Map(input.itens.map(i => [i.itemId, i.valor]));
-    const itens = (await itensDaFolha(tx, folha, [...selecionados.keys()])).map(item => {
-      const saldo = item.compromisso.saldoExigivel;
-      const valor = selecionados.get(item.id) === undefined ? saldo : dinheiro(selecionados.get(item.id)!);
-      if (saldo.lte(0) || valor.gt(saldo)) throw new FinanceiroError("VALIDACAO", "Confira o valor em aberto de cada item selecionado");
-      return { itemId: item.id, vinculoId: item.vinculoId, nome: item.nome, emAberto: saldo.toFixed(2), valor: valor.toFixed(2) };
+    const saldos = await itensDaFolha(tx, folha, [...selecionados.keys()], input.compromissoId);
+    const itens = saldos.map(item => {
+      const saldo = item.saldoExigivel;
+      const valor = selecionados.get(item.id);
+      if (saldo.lte(0) || (valor !== undefined && !saldo.eq(valor))) {
+        throw new FinanceiroError("VALIDACAO", "A baixa precisa quitar o valor em aberto de cada item selecionado");
+      }
+      return { itemId: item.id, vinculoId: item.vinculoId, nome: item.nome, emAberto: saldo.toFixed(2), valor: saldo.toFixed(2) };
     });
-    return { itens, total: somarValores(itens.map(i => dinheiro(i.valor))).toFixed(2) };
+    return { itens, compromissoId: saldos[0]?.compromissoId ?? input.compromissoId ?? null,
+      total: somarValores(itens.map(i => dinheiro(i.valor))).toFixed(2) };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
 
@@ -141,24 +160,22 @@ export async function pagarFolha(contexto: EscopoFolha, folhaId: string, input: 
     }
 
     conferirDatasPagamentoFolha(input.debitos.map(d => d.data));
-    if (input.folhaInteira && input.itens.some(i => i.valor !== i.saldoEsperado)) {
-      throw new FinanceiroError("VALIDACAO", "A baixa da folha inteira precisa quitar os saldos conferidos");
+    if (input.itens.some(i => i.valor !== i.saldoEsperado)) {
+      throw new FinanceiroError("VALIDACAO", "A baixa precisa quitar o valor em aberto de cada item selecionado");
     }
     const ids = input.itens.map(i => i.itemId);
     const bloqueados = await tx.$queryRaw<{ id: string }[]>`
       SELECT c.id FROM public."CompromissoFinanceiro" c
       JOIN public."ItemFolhaSalarial" i ON i."compromissoId" = c.id
       WHERE i."folhaId" = ${folhaId} AND i."retiradoEm" IS NULL AND i.id IN (${Prisma.join(ids)})
+        ${input.compromissoId ? Prisma.sql`AND c.id = ${input.compromissoId}` : Prisma.empty}
       ORDER BY c.id FOR NO KEY UPDATE OF c`;
     if (bloqueados.length !== ids.length && !input.folhaInteira) throw new FinanceiroError("NAO_ENCONTRADO", "Um dos itens ativos não pertence a esta folha");
-    const itens = new Map((await itensDaFolha(tx, folha, input.folhaInteira ? [] : ids)).map(item => [item.id, item]));
+    const itens = new Map((await itensDaFolha(tx, folha, input.folhaInteira ? [] : ids, input.compromissoId)).map(item => [item.id, item]));
     const mesmaSelecao = !input.folhaInteira || itens.size === ids.length;
-    const saldosIguais = input.itens.every(i => itens.get(i.itemId)?.compromisso.saldoExigivel.eq(i.saldoEsperado));
+    const saldosIguais = input.itens.every(i => itens.get(i.itemId)?.saldoExigivel.eq(i.saldoEsperado));
     if (!mesmaSelecao || !saldosIguais) {
-      throw new SaldoFolhaAlteradoError([...itens.values()].map(i => ({ itemId: i.id, emAberto: i.compromisso.saldoExigivel.toFixed(2) })));
-    }
-    if (input.itens.some(i => itens.get(i.itemId)!.compromisso.saldoExigivel.lt(i.valor))) {
-      throw new FinanceiroError("VALIDACAO", "O pagamento excede o valor em aberto de um dos itens");
+      throw new SaldoFolhaAlteradoError([...itens.values()].map(i => ({ itemId: i.id, emAberto: i.saldoExigivel.toFixed(2) })));
     }
 
     const configuracao = await lerConfiguracaoGastosTx(tx, propriedadeId);
@@ -201,14 +218,20 @@ export async function pagarFolha(contexto: EscopoFolha, folhaId: string, input: 
     }
     await tx.debitoFolhaSalarial.createMany({ data: ligacoes });
     await tx.liquidacao.createMany({ data: liquidacoes });
-    await atualizarSituacaoCompromissos(tx, input.itens.map(i => {
-      const c = itens.get(i.itemId)!.compromisso;
-      return { id: c.id, status: statusObrigacao(c.valorOriginal, c.valorLiquidado.plus(i.valor)) };
-    }));
+    await atualizarSituacaoParcelasPagas(tx, [...new Set(liquidacoes.map(l => l.compromissoId))]);
     await auditar(tx, { entidade: "PagamentoFolhaSalarial", entidadeId: operacao.id, acao: "CONFIRMADO", usuarioId,
       depois: { folhaId, propriedadeId, valor: alocacoes.total, chave: input.chave, intencao, debitos: ligacoes } });
     return resultadoPagamento(operacao, folhaId);
   }, { timeout: timeoutEscritaFolha });
+}
+
+async function atualizarSituacaoParcelasPagas(tx: Prisma.TransactionClient, ids: string[]) {
+  const parcelas = await tx.compromissoFinanceiro.findMany({
+    where: { id: { in: ids }, status: { not: "CANCELADO" } }, include: incluirLiquidacoes,
+  });
+  await atualizarSituacaoCompromissos(tx, parcelas.map(c => ({
+    id: c.id, status: statusObrigacao(c.valorOriginal, valoresCompromisso(c).valorLiquidado),
+  })));
 }
 
 export async function apresentarPagamentoFolha(tx: Prisma.TransactionClient, operacaoId: string) {
@@ -230,14 +253,14 @@ export async function apresentarPagamentoFolha(tx: Prisma.TransactionClient, ope
   };
 }
 
-export async function consultarOperacoesFolha(propriedadeId: number, folhaId: string, pagina: number) {
+export async function consultarOperacoesFolha(propriedadeId: number, folhaId: string, pagina: number, compromissoId?: string) {
   return prisma.$transaction(async tx => {
     await exigirFolha(tx, folhaId, propriedadeId);
-    const where = { folhaId };
+    const where = { folhaId, ...(compromissoId && { debitos: { some: { liquidacoes: { some: { compromissoId } } } } }) };
     const [pagamentos, total] = await Promise.all([
       tx.pagamentoFolhaSalarial.findMany({ where, orderBy: { operacao: { numero: "desc" } },
         skip: (pagina - 1) * porPaginaFolha, take: porPaginaFolha, include: {
-          operacao: true, debitos: { select: { transacao: { select: { bancoReferencia: true, movimentos: {
+          operacao: true, debitos: { ...(compromissoId && { where: { liquidacoes: { some: { compromissoId } } } }), select: { transacao: { select: { bancoReferencia: true, movimentos: {
             ...movimentosContaVisiveis, select: { conta: { select: { nome: true } } },
           } } } } },
         } }),
@@ -254,7 +277,7 @@ export async function consultarOperacoesFolha(propriedadeId: number, folhaId: st
 
 /** Chamado com a trava do sítio e a operação executora bloqueadas. */
 export async function estornarPagamentoFolhaTx(tx: Prisma.TransactionClient, operacao: Pick<Operacao, "id" | "numero">,
-  motivo: string, contexto: { propriedadeId: number; usuarioId?: number | null },
+  motivo: string, contexto: { propriedadeId: number; usuarioId?: number | null }, dataEstorno: Date,
 ) {
   const pagamento = await tx.pagamentoFolhaSalarial.findUniqueOrThrow({ where: { operacaoId: operacao.id },
     include: { debitos: { include: { liquidacoes: true, transacao: { select: { data: true, status: true } } } } } });
@@ -262,7 +285,7 @@ export async function estornarPagamentoFolhaTx(tx: Prisma.TransactionClient, ope
   const compromissos = new Set<string>();
   const debitos = pagamento.debitos.filter(d => !d.revogadoEm && d.transacao.status === "CONFIRMADA")
     .sort((a, b) => a.transacaoId.localeCompare(b.transacaoId));
-  await exigirPeriodoAberto(tx, contexto.propriedadeId, agora);
+  await exigirPeriodoAberto(tx, contexto.propriedadeId, dataEstorno);
   const periodosConciliados = new Map(debitos.filter(d => d.conciliado)
     .map(d => [diaFolha(d.transacao.data).slice(0, 7), d.transacao.data]));
   for (const data of periodosConciliados.values()) await exigirPeriodoAberto(tx, contexto.propriedadeId, data);
@@ -278,15 +301,11 @@ export async function estornarPagamentoFolhaTx(tx: Prisma.TransactionClient, ope
       await auditar(tx, { entidade: "DebitoFolhaSalarial", entidadeId: debito.id, acao: "CONCILIACAO_DESFEITA", motivo, usuarioId: contexto.usuarioId,
         antes: debito, depois: { revogadoEm: agora } });
     } else {
-      await estornarTransacaoTx(tx, debito.transacaoId, `${PREFIXO_CANCELAMENTO_OPERACAO}${operacao.numero}: ${motivo}`, contexto, true);
+      await estornarTransacaoTx(tx, debito.transacaoId, `${PREFIXO_CANCELAMENTO_OPERACAO}${operacao.numero}: ${motivo}`, contexto, dataEstorno, true);
     }
     for (const liquidacao of debito.liquidacoes) compromissos.add(liquidacao.compromissoId);
   }
-  const origens = await tx.compromissoFinanceiro.findMany({ where: { id: { in: [...compromissos] } }, include: incluirLiquidacoes });
-  await atualizarSituacaoCompromissos(tx, origens.filter(c => c.status !== "CANCELADO").map(c => {
-    const { valorLiquidado } = valoresCompromisso(c);
-    return { id: c.id, status: statusObrigacao(c.valorOriginal, valorLiquidado) };
-  }));
+  await atualizarSituacaoParcelasPagas(tx, [...compromissos]);
   const cancelada = await tx.operacao.update({ where: { id: operacao.id }, data: { status: "CANCELADA" } });
   await auditar(tx, { entidade: "Operacao", entidadeId: operacao.id, acao: "CANCELADA", motivo, usuarioId: contexto.usuarioId, antes: pagamento, depois: cancelada });
   return cancelada;

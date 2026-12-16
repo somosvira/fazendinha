@@ -5,6 +5,7 @@ import { transacaoValidada } from "../../lib/transacao-validada.js";
 import { normalizarNomeCatalogo } from "../estoque/catalogos.js";
 import { hashConfirmacao } from "../financeiro/idempotencia.js";
 import { travarFinanceiroFolha } from "../financeiro/folha.regras.js";
+import { apresentarRecorrenciaVinculo } from "../financeiro/folha-recorrencia.regras.js";
 import { exigirPositivo } from "../financeiro/regras.js";
 import type { consultaPessoas, criarPessoaSchema, editarVinculoSchema, entradaVinculo, remuneracaoSchema } from "./schemas.js";
 import { dataBanco, diaISO, PessoasError } from "./entrada.js";
@@ -30,6 +31,10 @@ function vinculosDaPessoa(propriedadeId: number | null, podeVerSalarios: boolean
             select: { id: true, inicio: true, fim: true, valor: true, unidade: true },
             orderBy: { inicio: "desc" },
           } : false,
+          recorrenciasFolha: podeVerSalarios ? {
+            select: { habilitada: true, valorLiquido: true, vigencia: true },
+            orderBy: { vigencia: "desc" },
+          } : false,
         },
       },
     },
@@ -38,11 +43,15 @@ function vinculosDaPessoa(propriedadeId: number | null, podeVerSalarios: boolean
 
 type PessoaRegistro = Prisma.FuncionarioGetPayload<ReturnType<typeof vinculosDaPessoa>>;
 function apresentarPessoa(pessoa: PessoaRegistro, podeVerSalarios: boolean) {
+  const hoje = dataBanco(formatoDiaLocal.format(new Date()));
   return {
     id: pessoa.id, nome: pessoa.nome, parceiroId: pessoa.parceiroId,
     vinculos: pessoa.vinculos.map(vinculo => ({
       id: vinculo.id, propriedadeId: vinculo.propriedadeId, propriedadeNome: vinculo.propriedade.nome,
       funcao: vinculo.funcao, admissao: diaISO(vinculo.admissao), saida: vinculo.saida ? diaISO(vinculo.saida) : null,
+      recorrenciaFolha: podeVerSalarios ? apresentarRecorrenciaVinculo(vinculo.recorrenciasFolha?.[0]) : null,
+      recorrenciaFolhaAtual: podeVerSalarios && vinculo.admissao <= hoje && (!vinculo.saida || vinculo.saida >= hoje)
+        ? apresentarRecorrenciaVinculo(vinculo.recorrenciasFolha?.find(r => r.vigencia <= hoje)) : null,
       remuneracoes: podeVerSalarios ? (vinculo.remuneracoes ?? []).map(versao => ({
         id: versao.id, inicio: diaISO(versao.inicio), fim: versao.fim ? diaISO(versao.fim) : null,
         valor: versao.valor.toFixed(2), unidade: versao.unidade,
@@ -60,17 +69,47 @@ export async function listarPessoas(consulta: z.infer<typeof consultaPessoas>, p
   const vinculos: Prisma.VinculoFuncionarioListRelationFilter = consulta.situacao === "ATIVOS" ? { some: ativo }
     : consulta.situacao === "SAIDOS" ? { some: { ...escopo, saida: { lt: hoje } }, none: ativo }
     : { some: escopo };
-  const where = { vinculos, AND: normalizarPessoa(consulta.q).split(" ").filter(Boolean).map(termo => ({
-    nomeNormalizado: { contains: termo.replace(/[\\%_]/g, "\\$&") },
-  })) } satisfies Prisma.FuncionarioWhereInput;
-  const [total, pessoas] = await prisma.$transaction([
-    prisma.funcionario.count({ where }),
-    prisma.funcionario.findMany({
-      ...vinculosDaPessoa(propriedadeId, podeVerSalarios), where, orderBy: [{ nomeNormalizado: "asc" }, { id: "asc" }],
-      skip: (consulta.pagina - 1) * paginaPessoas, take: paginaPessoas,
-    }),
-  ], { isolationLevel: "RepeatableRead" });
-  return { itens: pessoas.map(pessoa => apresentarPessoa(pessoa, podeVerSalarios)), total, pagina: consulta.pagina, porPagina: paginaPessoas };
+  return prisma.$transaction(async tx => {
+    const filtros: Prisma.FuncionarioWhereInput[] = [];
+    const termos = normalizarPessoa(consulta.q).split(" ").filter(Boolean);
+    if (termos.length) {
+      const correspondencias = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
+        SELECT f.id FROM public."Funcionario" f
+        WHERE NOT EXISTS (
+          SELECT 1 FROM unnest(${termos}::text[]) termo
+          WHERE strpos(f."nomeNormalizado", termo) = 0 AND NOT EXISTS (
+            SELECT 1 FROM public."VinculoFuncionario" v
+            WHERE v."funcionarioId" = f.id AND strpos(public.normalizar_nome_produto_v1(v.funcao), termo) > 0
+            ${propriedadeId == null ? Prisma.empty : Prisma.sql`AND v."propriedadeId" = ${propriedadeId}`}
+          )
+        )
+      `);
+      filtros.push({ id: { in: correspondencias.map(pessoa => pessoa.id) } });
+    }
+    if (consulta.participacao && podeVerSalarios) {
+      const participam = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
+        SELECT DISTINCT v."funcionarioId" id
+        FROM public."VinculoFuncionario" v
+        JOIN LATERAL (
+          SELECT r.habilitada FROM public."RecorrenciaFolhaVinculo" r
+          WHERE r."vinculoId" = v.id AND r.vigencia <= ${diaISO(hoje)}::date ORDER BY r.vigencia DESC LIMIT 1
+        ) adesao ON adesao.habilitada
+        WHERE v.admissao <= ${diaISO(hoje)}::date AND (v.saida IS NULL OR v.saida >= ${diaISO(hoje)}::date)
+        ${propriedadeId == null ? Prisma.empty : Prisma.sql`AND v."propriedadeId" = ${propriedadeId}`}
+      `);
+      const ids = participam.map(pessoa => pessoa.id);
+      filtros.push({ id: consulta.participacao === "NA_FOLHA" ? { in: ids } : { notIn: ids } });
+    }
+    const where = { vinculos, AND: filtros } satisfies Prisma.FuncionarioWhereInput;
+    const [total, pessoas] = await Promise.all([
+      tx.funcionario.count({ where }),
+      tx.funcionario.findMany({
+        ...vinculosDaPessoa(propriedadeId, podeVerSalarios), where, orderBy: [{ nomeNormalizado: "asc" }, { id: "asc" }],
+        skip: (consulta.pagina - 1) * paginaPessoas, take: paginaPessoas,
+      }),
+    ]);
+    return { itens: pessoas.map(pessoa => apresentarPessoa(pessoa, podeVerSalarios)), total, pagina: consulta.pagina, porPagina: paginaPessoas };
+  }, { isolationLevel: "RepeatableRead" });
 }
 
 export async function buscarPessoa(id: string, propriedadeId: number | null, podeVerSalarios: boolean) {

@@ -150,6 +150,8 @@ O diálogo **Detalhar parto** e os cards no cadastro da matriz representam itens
 
 A busca por funcionário abre a ficha individual no sítio do vínculo e exige acesso a Pessoas. A busca por folha abre a competência e o sítio em Gastos recorrentes e exige acesso a Compromissos, valores e salários. A prévia do Excel depende de um arquivo e das decisões de identificação de cada linha. A baixa e a conciliação dependem dos saldos exibidos e da confirmação dentro do modal. A retirada depende da elegibilidade do item na competência e do motivo informado na folha. Essas ações ficam na tela de origem. Valores de salários e conteúdo dos arquivos ficam fora dos termos pesquisáveis.
 
+A configuração da recorrência pertence à folha do sítio e a adesão pertence à ficha do vínculo. A busca mantém esses destinos e exclui os valores líquidos da recorrência dos termos pesquisáveis.
+
 ## Reposição e retirada de caixas
 
 A página **Reposição de estoque** abre `/estoque?aba=reposicao`, com o acesso de leitura do Estoque. Cada necessidade de reposição é calculada a partir da quantidade disponível por lote e sítio e dos limites do produto. Os atalhos de primeira entrada e a seleção do sítio de retirada dependem do produto aberto e ficam na própria tela de estoque. O resultado pesquisável é a ficha do produto. A retirada fica disponível na ficha conforme o modo de controle, o escopo e a permissão de lançamento. Retiradas em embalagem ou na unidade de estoque e seus estornos aparecem na busca de movimentos, com o sítio do fato e acesso ao movimento exato. O PDF é uma exportação da consulta corrente.

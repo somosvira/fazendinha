@@ -1,3 +1,5 @@
+import { PagarFolhaDialog } from "./folha/PagarFolhaDialog";
+import { percentualPago, ProgressoFolha } from "./folha/progresso";
 import { LinkFolhaCompromisso } from "./LinkFolhaCompromisso";
 import { limparCachePendenteContexto } from "./cacheCadastroAnimal";
 import { useColunaSitio } from "../components/colunaSitio";
@@ -63,16 +65,41 @@ function SeloCompromisso({ compromisso: c }: { compromisso: Compromisso }) {
     : <Pill tone="amber">{texto}</Pill>;
 }
 
+function progressoCompromisso(c: Compromisso) {
+  return c.folhaParcela ? percentualPago(c.folhaParcela.pago, c.valorOriginal) : null;
+}
+
+function ContagemFolha({ compromisso: c }: { compromisso: Compromisso }) {
+  const folha = c.folhaParcela;
+  if (!folha) return null;
+  return <strong className="text-primary">{folha.pessoas - folha.pendentes} de {folha.pessoas} pagos</strong>;
+}
+
+function AcaoCompromisso({ c, podeLancar, pagar, movel = false }: {
+  c: Compromisso; podeLancar: boolean; pagar: (c: Compromisso) => void; movel?: boolean;
+}) {
+  const emAberto = ["PENDENTE", "PARCIAL"].includes(c.status);
+  if (c.folhaParcela && c.propriedadeId != null && podeLancar && emAberto) {
+    return <ShadcnButton variant="outline" onClick={e => { e.stopPropagation(); pagar(c); }}>Todos pagos</ShadcnButton>;
+  }
+  if (c.folhaParcela || c.itemFolha) return <LinkFolhaCompromisso compromisso={c} />;
+  if (!podeLancar || !emAberto) return null;
+  const rotulo = c.tipo === "PAGAR" ? "Registrar pagamento" : "Registrar recebimento";
+  return <ShadcnButton variant="outline" aria-label={rotulo} className="w-full md:w-auto"
+    onClick={e => { e.stopPropagation(); pagar(c); }}>{movel ? c.tipo === "PAGAR" ? "Pagar" : "Receber" : rotulo}</ShadcnButton>;
+}
+
 function linhaMovelCompromisso(podeLancar: boolean, pagar: (c: Compromisso) => void): LinhaMovel<Compromisso> {
   return {
     titulo: c => tituloCompromisso(c),
     valor: c => <span className={c.vencido ? "compromisso-saldo-vencido" : ""}>{brl(c.status === "CANCELADO" ? "0" : c.saldoPendente)}</span>,
-    detalhe: c => c.parceiro?.nome ?? "Sem parceiro",
+    detalhe: c => c.folhaParcela ? <ContagemFolha compromisso={c} /> : c.parceiro?.nome ?? "Sem parceiro",
     complemento: c => c.status !== "CANCELADO" && c.valorOriginal != null && Number(c.valorOriginal) !== Number(c.saldoPendente ?? 0) ? `de ${brl(c.valorOriginal)}` : null,
-    estado: c => <SeloCompromisso compromisso={c} />,
-    acao: podeLancar ? c => c.itemFolha ? <LinkFolhaCompromisso item={c.itemFolha} /> : ["PENDENTE", "PARCIAL"].includes(c.status)
-      ? <ShadcnButton variant="outline" aria-label={c.tipo === "PAGAR" ? "Registrar pagamento" : "Registrar recebimento"} onClick={() => pagar(c)}>{c.tipo === "PAGAR" ? "Pagar" : "Receber"}</ShadcnButton>
-      : null : undefined,
+    estado: c => {
+      const percentual = progressoCompromisso(c);
+      return <><SeloCompromisso compromisso={c} />{percentual != null && <ProgressoFolha percentual={percentual} />}</>;
+    },
+    acao: c => <AcaoCompromisso c={c} podeLancar={podeLancar} pagar={pagar} movel />,
   };
 }
 
@@ -210,11 +237,16 @@ export function CompromissosFinanceiros({ onNav, podeLancar = true }: { onNav: (
         <TabelaFinanceira iconeDe={c => c.tipo === "RECEBER" ? ICONES_TABELA.receber : ICONES_TABELA.pagar} ordenacao={ordem.controle} filtrosColunas={filtrosDasColunas(campos, edicao, consultaColunas.erro)} compacta rotulo="Compromissos financeiros" itens={lista.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina)} chaveDe={c => c.id} onAbrir={setSelecionado} classeLinha={c => c.vencido ? "compromisso-vencido" : ""} movel={linhaMovelCompromisso(podeLancar, setPagando)} colunas={[
           { chave: "descricao", titulo: "Compromisso", principal: true, larguraMinima: 240, larguraFlexivel: true, celula: c => <><strong>{tituloCompromisso(c)}</strong><div className="mt-1 text-xs text-ink-3"><LinkOperacaoFinanceira id={c.operacao.id} numero={c.operacao.numero} /></div></> },
           ...(colunaSitio.mostrar ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 140, celula: (c: Compromisso) => <span className="break-words text-ink-2">{colunaSitio.nome(c.propriedadeId)}</span> }] : []),
-          { chave: "parceiro", titulo: "Parceiro", larguraMinima: 180, celula: c => <ParceiroOperacao parceiro={c.parceiro} /> },
+          { chave: "parceiro", titulo: "Parceiro", larguraMinima: 180, celula: c => c.folhaParcela ? <ContagemFolha compromisso={c} /> : <ParceiroOperacao parceiro={c.parceiro} /> },
           { chave: "vencimento", titulo: "Vencimento", larguraMinima: 135, celula: c => <div className={c.vencido ? "compromisso-vencimento-atrasado" : ""}><time dateTime={c.dataVencimento}>{dataBR(c.dataVencimento)}</time></div> },
-          { chave: "status", titulo: "Situação", larguraMinima: 110, celula: c => c.vencido ? <Pill tone="red">Vencido</Pill> : <StatusPill status={c.status} /> },
+          { chave: "status", titulo: "Situação", larguraMinima: 110, celula: c => {
+            const percentual = progressoCompromisso(c);
+            return <>{c.vencido ? <Pill tone="red">Vencido</Pill> : <StatusPill status={c.status} />}
+              {percentual != null && <div className="mt-1 text-xs text-ink-3"><ProgressoFolha percentual={percentual} /></div>}</>;
+          } },
           { chave: "valor", titulo: "Saldo pendente", alinhamento: "direita", larguraMinima: 145, celula: c => <><strong className={`whitespace-nowrap ${c.vencido ? "compromisso-saldo-vencido" : ""}`}>{brl(c.status === "CANCELADO" ? "0" : c.saldoPendente)}</strong>{Number(c.valorOriginal) !== Number(c.status === "CANCELADO" ? 0 : c.saldoPendente) && <div className="mt-1 whitespace-nowrap text-xs text-ink-3">de {brl(c.valorOriginal)}</div>}</> },
-          ...(podeLancar ? [{ chave: "acao", titulo: "Ação", acoes: true, larguraMinima: 170, celula: (c: Compromisso) => c.itemFolha ? <LinkFolhaCompromisso item={c.itemFolha} /> : ["PENDENTE", "PARCIAL"].includes(c.status) ? <ShadcnButton variant="outline" className="w-full md:w-auto" onClick={e => { e.stopPropagation(); setPagando(c); }}>{c.tipo === "PAGAR" ? "Registrar pagamento" : "Registrar recebimento"}</ShadcnButton> : null }] : []),
+          ...(podeLancar || lista.some(c => c.itemFolha || c.folhaParcela) ? [{ chave: "acao", titulo: "Ação", acoes: true, larguraMinima: 170, celula: (c: Compromisso) =>
+            <AcaoCompromisso c={c} podeLancar={podeLancar} pagar={setPagando} /> }] : []),
         ]} />
         <div className="compromissos-rodape"><Paginacao pagina={paginaAtual} totalPaginas={totalPaginas} total={lista.length} porPagina={porPagina} rotulo="Paginação dos compromissos" substantivo="compromissos" idSelect="pagina-compromissos" onPagina={setPagina} onPorPagina={tamanho => { setPorPagina(tamanho); setPagina(1); }} />{totalDiferente && <div className="compromissos-totais">{tiposExibidos.map(tipo => <div key={tipo}><span>{tiposExibidos.length === 1 ? "Total pendente" : tipo === "PAGAR" ? "A pagar" : "A receber"}</span><strong>{brl(totais[tipo])}</strong></div>)}</div>}</div>
       </> : <Empty>Nenhum compromisso encontrado.</Empty>}
@@ -222,7 +254,13 @@ export function CompromissosFinanceiros({ onNav, podeLancar = true }: { onNav: (
     </Panel></div>}
 
     {selecionado && <CompromissoDetalheDialog compromisso={selecionado} onClose={fecharDetalhe} onLiquidar={podeLancar ? c => { fecharDetalhe(); setPagando(c); } : undefined} />}
-    {podeLancar && pagando && <LiquidarCompromissoModal key={pagando.id} compromisso={pagando} contas={config?.contas ?? []} cobertura={config ?? undefined} onClose={() => setPagando(null)} onLiquidado={() => carregar()} onErro={setErro} />}
+    {podeLancar && pagando && (pagando.folhaParcela && pagando.propriedadeId != null
+      ? <PagarFolhaDialog key={pagando.id} sitio={pagando.propriedadeId}
+        folha={{ id: pagando.folhaParcela.folhaId, competencia: pagando.folhaParcela.competencia }}
+        compromissoId={pagando.id} vencimento={pagando.dataVencimento} jaPago={pagando.folhaParcela.pago}
+        onClose={() => setPagando(null)} onPago={() => { setPagando(null); void carregar(); }} />
+      : !pagando.itemFolha && <LiquidarCompromissoModal key={pagando.id} compromisso={pagando} contas={config?.contas ?? []} cobertura={config ?? undefined}
+        onClose={() => setPagando(null)} onLiquidado={() => carregar()} onErro={setErro} />)}
     <ConfirmDialog
       open={novoCompromissoPendente != null}
       title={novoCompromissoPendente === "RECEBER" ? "Criar um novo valor a receber?" : "Criar um novo valor a pagar?"}

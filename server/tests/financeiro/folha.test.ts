@@ -107,14 +107,16 @@ async function lerFolhaNaIa(preparacaoId: string, pagamentoId: string) {
 }
 
 describe("folha salarial por API e PostgreSQL", () => {
-  it("confirma parcial e lote idempotente, protege a folha e reabre o lote com um único inverso", async () => {
+  it("rejeita fração individual, confirma grupo e lote idempotente, protege a folha e reabre o lote com um único inverso", async () => {
     const folha = await preparar(["Ana QA", "Bruna QA"], [1600, 2000]);
     const [a, b] = folha.itens;
     const url = `${base}/${folha.id}/pagamentos`;
-    expect((await rota(url, pagar([{ itemId: a.id, valor: 100, saldoEsperado: 1600 }]))).status).toBe(201);
+    expect((await rota(url, pagar([{ itemId: a.id, valor: 100, saldoEsperado: 1600 }]))).status).toBe(422);
+    expect(a.compromissoId).toBe(b.compromissoId);
+    expect(await db.movimentoConta.count({ where: { contaId } })).toBe(0);
     const previa = await rota(`${base}/${folha.id}/previa`, {});
-    expect(await previa.json()).toMatchObject({ total: "3500.00", itens: [{ valor: "1500.00" }, { valor: "2000.00" }] });
-    const lote = { ...pagar([{ itemId: a.id, valor: 1500, saldoEsperado: 1500 }, { itemId: b.id, valor: 2000, saldoEsperado: 2000 }]), folhaInteira: true };
+    expect(await previa.json()).toMatchObject({ total: "3600.00", itens: [{ valor: "1600.00" }, { valor: "2000.00" }] });
+    const lote = { ...pagar([{ itemId: a.id, valor: 1600, saldoEsperado: 1600 }, { itemId: b.id, valor: 2000, saldoEsperado: 2000 }]), folhaInteira: true, compromissoId: a.compromissoId };
     const [confirmado, repetido] = await Promise.all([rota(url, lote), rota(url, lote)]);
     expect([confirmado.status, repetido.status]).toEqual([201, 201]);
     const op = await confirmado.json() as { operacaoId: string };
@@ -122,8 +124,8 @@ describe("folha salarial por API e PostgreSQL", () => {
     const detalhe = `/financeiro/operacoes/${op.operacaoId}`;
     expect(await rota(detalhe).then(r => r.json())).toMatchObject({
       tipo: "PAGAMENTO_FOLHA_SALARIAL", pagamentoFolha: {
-        competencia, baixas: [{ nome: "Ana QA", valor: "1500.00" }, { nome: "Bruna QA", valor: "2000.00" }],
-        debitos: [{ contaId, valor: "3500.00" }],
+        competencia, baixas: [{ nome: "Ana QA", valor: "1600.00" }, { nome: "Bruna QA", valor: "2000.00" }],
+        debitos: [{ contaId, valor: "3600.00" }],
       },
     });
     expect((await rota(detalhe, undefined, "verValores")).status).toBe(404);
@@ -133,11 +135,11 @@ describe("folha salarial por API e PostgreSQL", () => {
     expect((await rota(`${base}/${folha.id}/previa`, {}, undefined, outro.id)).status).toBe(404);
     expect(await notas.analisarCategorias({ base: "compras", inicio: "2026-10-01", fim: "2026-10-31" }, propriedadeId)).toMatchObject({ total: "3600.00" });
     expect(await notas.analisarCategorias({ base: "pagamentos", inicio: "2026-11-01", fim: "2026-11-30" }, propriedadeId)).toMatchObject({ total: "3600.00" });
-    expect(await db.movimentoConta.count({ where: { contaId } })).toBe(2);
+    expect(await db.movimentoConta.count({ where: { contaId } })).toBe(1);
     expect((await rota(`${detalhe}/estorno`, { motivo: "Estorno de teste" })).status).toBe(201);
-    expect(await db.movimentoConta.count({ where: { contaId } })).toBe(3);
+    expect(await db.movimentoConta.count({ where: { contaId } })).toBe(2);
     const resumo = await rota(`${base}?competencia=${competencia}`).then(r => r.json());
-    expect(resumo).toMatchObject({ folha: { resumo: { devido: "3600.00", pago: "100.00", emAberto: "3500.00" } } });
+    expect(resumo).toMatchObject({ folha: { resumo: { devido: "3600.00", pago: "0.00", emAberto: "3600.00" } } });
   });
 
   it("complementa a folha sem repetir obrigações e rejeita vencimento desatualizado", async () => {
@@ -148,8 +150,8 @@ describe("folha salarial por API e PostgreSQL", () => {
     const futuro = { ...parcial, debitos: [{ ...parcial.debitos[0], data: "9999-12-31" }] };
     expect((await rota(urlPagamento, futuro)).status).toBe(422);
     expect(await db.movimentoConta.count({ where: { contaId } })).toBe(0);
-    expect((await rota(urlPagamento, parcial)).status).toBe(201);
-    const loteAntesDoComplemento = { ...pagar([{ itemId: ana.id, valor: 500, saldoEsperado: 500 }]), folhaInteira: true };
+    expect((await rota(urlPagamento, parcial)).status).toBe(422);
+    const loteAntesDoComplemento = { ...pagar([{ itemId: ana.id, valor: 600, saldoEsperado: 600 }]), folhaInteira: true, compromissoId: ana.compromissoId };
     const vinculo = await db.vinculoFuncionario.create({ data: {
       propriedade: { connect: { id: propriedadeId } }, admissao: dados("2026-10-30"), saida: dados("2026-10-31"),
       funcionario: { create: { nome: "Bia QA", nomeNormalizado: "bia qa" } },
@@ -163,18 +165,21 @@ describe("folha salarial por API e PostgreSQL", () => {
     expect((await rota(url, { ...reenvio, chave: randomUUID() })).status).toBe(409);
     const conflitoLote = await rota(urlPagamento, loteAntesDoComplemento);
     expect(conflitoLote.status).toBe(409);
-    expect(await conflitoLote.json()).toMatchObject({ code: "SALDO_ALTERADO", saldos: [{ emAberto: "500.00" }, { emAberto: "200.00" }] });
+    expect(await conflitoLote.json()).toMatchObject({ code: "SALDO_ALTERADO", saldos: [{ emAberto: "600.00" }, { emAberto: "200.00" }] });
     const dto = await rota(`${base}?competencia=${competencia}`).then(r => r.json());
     expect(dto).toMatchObject({ candidatos: [], folha: {
-      total: 2, resumo: { devido: "800.00", pago: "100.00", emAberto: "700.00" },
+      total: 2, resumo: { devido: "800.00", pago: "0.00", emAberto: "800.00" },
     } });
-    expect(await db.movimentoConta.count({ where: { contaId } })).toBe(1);
+    expect(await db.movimentoConta.count({ where: { contaId } })).toBe(0);
     const corrigir = `${url}/${ana.id}`;
     const correcao = { devido: 600, devidoEsperado: 600, vencimentoEsperado: diaPagamento, motivo: "Corrige o vencimento" };
     const primeira = await rota(corrigir, { ...correcao, vencimento: "2026-11-10" }, undefined, propriedadeId, "PATCH");
     expect(primeira.status).toBe(200);
     expect((await rota(corrigir, { ...correcao, vencimento: "2026-11-11" }, undefined, propriedadeId, "PATCH")).status).toBe(409);
-    expect((await db.compromissoFinanceiro.findUniqueOrThrow({ where: { id: ana.compromissoId } })).dataVencimento).toEqual(dados("2026-11-10"));
+    const grupos = await db.compromissoFinanceiro.findMany({ where: { operacaoId: folha.operacaoId }, orderBy: { dataVencimento: "asc" } });
+    expect(grupos.map(c => [c.dataVencimento, c.valorOriginal.toString()])).toEqual([[dados(diaPagamento), "200"], [dados("2026-11-10"), "600"]]);
+    const previa = await rota(`${base}/${folha.id}/previa`, { compromissoId: grupos[1].id });
+    expect(await previa.json()).toMatchObject({ total: "600.00", itens: [{ itemId: ana.id }] });
   });
 
   it("vincula uma obrigação anterior conservando seu pagamento e sua origem", async () => {
@@ -214,7 +219,7 @@ describe("folha salarial por API e PostgreSQL", () => {
     const comando = { devidoEsperado: 600, vencimentoEsperado: diaPagamento, motivo: "Funcionária incluída em duplicidade" };
     const folhaUrl = `${base}?competencia=${competencia}`;
     const historico = `${base}/vinculos/${item.vinculoId}/historico`;
-    const pagamento = await rota(`${base}/${folha.id}/pagamentos`, pagar([{ itemId: item.id, valor: 100, saldoEsperado: 600 }]));
+    const pagamento = await rota(`${base}/${folha.id}/pagamentos`, pagar([{ itemId: item.id, valor: 600, saldoEsperado: 600 }]));
     expect(pagamento.status).toBe(201);
     const { operacaoId } = await pagamento.json() as { operacaoId: string };
     expect((await rota(url, comando)).status).toBe(409);
@@ -230,9 +235,9 @@ describe("folha salarial por API e PostgreSQL", () => {
       folha: { total: 1, resumo: { devido: "800.00", pago: "0.00", emAberto: "800.00" } },
       candidatos: [{ vinculoId: item.vinculoId }],
     });
-    await expect(db.compromissoFinanceiro.findUnique({ where: { id: item.compromissoId } })).resolves.toMatchObject({ status: "CANCELADO" });
+    await expect(db.compromissoFinanceiro.findUnique({ where: { id: item.compromissoId } })).resolves.toMatchObject({ status: "PENDENTE" });
     expect(await rota(historico).then(r => r.json())).toMatchObject({
-      itens: [{ folhaItemId: item.id, situacao: "RETIRADO", operacoes: [{ id: operacaoId, status: "CANCELADA", valor: "100.00" }] }],
+      itens: [{ folhaItemId: item.id, situacao: "RETIRADO", operacoes: [{ id: operacaoId, status: "CANCELADA", valor: "600.00" }] }],
     });
     const nova = await rota(`${base}/${folha.id}/itens`, { chave: randomUUID(), itens: [
       { vinculoId: item.vinculoId, devido: 700, vencimento: diaPagamento },
@@ -268,7 +273,7 @@ describe("folha salarial por API e PostgreSQL", () => {
     }>;
     const [item] = (await estadoFolha()).folha.itens;
     expect(item).toMatchObject({ pago: "200.00", adotado: true, podeRetirar: true });
-    const pagamento = await rota(`${base}/${folha.id}/pagamentos`, pagar([{ itemId: item.id, valor: 50, saldoEsperado: 400 }]));
+    const pagamento = await rota(`${base}/${folha.id}/pagamentos`, pagar([{ itemId: item.id, valor: 400, saldoEsperado: 400 }]));
     expect(pagamento.status).toBe(201);
     const { operacaoId } = await pagamento.json() as { operacaoId: string };
     const retiradaUrl = `${base}/${folha.id}/itens/${item.id}/retirada`;
@@ -330,6 +335,10 @@ describe("folha salarial por API e PostgreSQL", () => {
     const op = await resposta.find(r => r.status === 201)!.json() as { operacaoId: string };
     expect(await db.movimentoConta.count({ where: { contaId } })).toBe(1);
     expect(await db.transacaoFinanceira.findUnique({ where: { id: avulso.id } })).toMatchObject({ status: "CONFIRMADA", operacaoId: null });
+    const compromissos = await rota("/financeiro/compromissos").then(r => r.json()) as { id: string }[];
+    expect(compromissos.find(c => c.id === a.compromissoId)).toMatchObject({
+      status: "PARCIAL", folhaParcela: { competencia, pessoas: 2, pendentes: 1, pago: "600.00" },
+    });
     const analise = await notas.analisarCategorias({ base: "pagamentos", inicio: diaPagamento, fim: diaPagamento }, propriedadeId);
     expect(analise.total).toBe("1000.00");
     expect(analise.categorias).toEqual(expect.arrayContaining([{ categoria: "Salários", valor: "600.00" }]));
@@ -381,7 +390,7 @@ describe("folha salarial por API e PostgreSQL", () => {
     expect(previa.total).toBe("2000.00");
     const itens = previa.itens.map(i => ({ itemId: i.itemId, valor: i.valor, saldoEsperado: i.emAberto }));
     const payload = {
-      chave: randomUUID(), folhaInteira: true, itens, debitos: itens.map(i => ({
+      chave: randomUUID(), folhaInteira: true, compromissoId: folha.itens[0].compromissoId, itens, debitos: itens.map(i => ({
         data: diaPagamento, contaId, formaPagamento: "PIX", alocacoes: [{ itemId: i.itemId, valor: i.valor }],
       })),
     };
@@ -390,10 +399,10 @@ describe("folha salarial por API e PostgreSQL", () => {
     const operacao = await resposta.json() as { operacaoId: string; valor: string };
     expect(operacao.valor).toBe("2000.00");
     expect(await db.movimentoConta.count({ where: { contaId, direcao: "SAIDA" } })).toBe(25);
-    expect(await db.compromissoFinanceiro.count({ where: { operacaoId: folha.operacaoId, status: "LIQUIDADO" } })).toBe(25);
+    expect(await db.compromissoFinanceiro.count({ where: { operacaoId: folha.operacaoId, status: "LIQUIDADO" } })).toBe(1);
     expect((await rota(`/financeiro/operacoes/${operacao.operacaoId}/estorno`, { motivo: "Estorno do lote conferido" })).status).toBe(201);
     expect(await db.movimentoConta.count({ where: { contaId, direcao: "ENTRADA" } })).toBe(25);
-    expect(await db.compromissoFinanceiro.count({ where: { operacaoId: folha.operacaoId, status: "PENDENTE" } })).toBe(25);
+    expect(await db.compromissoFinanceiro.count({ where: { operacaoId: folha.operacaoId, status: "PENDENTE" } })).toBe(1);
   });
 
   it("evita que duas prévias antigas liquidem o mesmo item e registra Balanço em Gastos sem movimento", async () => {
