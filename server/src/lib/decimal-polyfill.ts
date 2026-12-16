@@ -21,10 +21,13 @@ type ModoArredondamento = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 type DecimalLight = {
   toDecimalPlaces(casas: number, modo?: ModoArredondamento): DecimalLight;
   div(valor: unknown): DecimalLight;
+  plus(valor: unknown): DecimalLight;
+  gt(valor: unknown): boolean;
+  lt(valor: unknown): boolean;
   isInteger(): boolean;
   isNegative(): boolean;
 };
-type ConstrutorDecimal = { prototype: object; rounding?: number };
+type ConstrutorDecimal = { new (valor: unknown): DecimalLight; prototype: object; rounding?: number };
 
 const ROUND_DOWN = 1, ROUND_CEIL = 2, ROUND_FLOOR = 3;
 
@@ -45,6 +48,14 @@ export function completarDecimal(Decimal: ConstrutorDecimal) {
   definir("divToInt", function (this: DecimalLight, divisor: never) { return this.div(divisor).toDecimalPlaces(0, ROUND_DOWN); });
   definir("isInt", function () { return this.isInteger(); });
   definir("isNeg", function () { return this.isNegative(); });
+  // Estáticos: o código usa Decimal.min e Decimal.max, que o light não tem.
+  const estatico = (nome: string, fn: (...valores: unknown[]) => DecimalLight) => {
+    if (typeof (Decimal as unknown as Record<string, unknown>)[nome] !== "function") Object.defineProperty(Decimal, nome, { value: fn, writable: true, configurable: true });
+  };
+  const todos = (valores: unknown[]) => valores.map(v => new Decimal(v));
+  estatico("max", (...valores) => todos(valores).reduce((a, b) => (b.gt(a) ? b : a)));
+  estatico("min", (...valores) => todos(valores).reduce((a, b) => (b.lt(a) ? b : a)));
+  estatico("sum", (...valores) => todos(valores).reduce((a, b) => a.plus(b)));
   definir("toDP", function (this: DecimalLight, casas: number, modo?: ModoArredondamento) { return this.toDecimalPlaces(casas, modo); });
 }
 

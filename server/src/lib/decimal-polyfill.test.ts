@@ -48,6 +48,14 @@ describe("completarDecimal", () => {
     expect(quantidadeEstoqueRepresentavel(lido as never)).toBe(true);
   });
 
+  it("tem Decimal.min, max e sum como o decimal.js do Node", () => {
+    const W = DecimalWorker as unknown as Qualquer, N = DecimalNode as unknown as Qualquer;
+    for (const args of [["3", "1.5", "-2"], ["0.001", 0, "7"], [new DecimalWorker("4"), "4.0001"]]) {
+      for (const m of ["min", "max", "sum"]) expect(String(W[m](...args)), `${m}`).toBe(String(N[m](...args.map(String))));
+    }
+    expect((W.max("1", "2") as unknown as Qualquer).isFinite()).toBe(true);
+  });
+
   it("não sobrescreve métodos que já existem", () => {
     const antes = (DecimalNode.prototype as unknown as Qualquer).floor;
     completarDecimal(DecimalNode as never);
