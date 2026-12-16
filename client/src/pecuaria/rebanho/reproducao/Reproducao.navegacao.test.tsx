@@ -150,6 +150,13 @@ it("em Consolidado, abrir um parto passa a sidebar para o sítio do parto", asyn
   render(<Reproducao podeLancar onSelecionarSitio={onSelecionarSitio} />);
   await waitFor(() => expect(onSelecionarSitio).toHaveBeenCalledWith(8));
 });
+it("em Todos os sítios, abrir um protocolo passa a sidebar para o sítio do protocolo", async () => {
+  setPropriedadeAtiva(null);
+  window.history.replaceState(null, "", "/pecuaria/reproducao/programacoes/g1?retorno=%2Fpecuaria%2Freproducao&sitio=8");
+  const onSelecionarSitio = vi.fn();
+  render(<Reproducao podeLancar onSelecionarSitio={onSelecionarSitio} />);
+  await waitFor(() => expect(onSelecionarSitio).toHaveBeenCalledWith(8));
+});
 it("com um sítio já escolhido, abrir um parto não troca a sidebar", async () => {
   setPropriedadeAtiva(7);
   window.history.replaceState(null, "", "/pecuaria/reproducao/partos/p1?sitio=8");

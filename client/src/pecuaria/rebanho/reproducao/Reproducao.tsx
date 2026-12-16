@@ -127,17 +127,16 @@ export function Reproducao({ podeLancar, onSelecionarSitio }: { podeLancar: bool
   const [rotina, setRotina] = useState<Rotina>(rotinaDaUrl);
   const propriedadeId = getPropriedadeAtiva();
   const [consultaUrl, setConsultaUrl] = useState(window.location.search);
-  // Em Consolidado, o parto aberto pela lista é de um sítio: a sidebar passa para ele, como no Acompanhar do Bezerreiro.
+  // Em Todos os sítios, o parto ou protocolo aberto pela lista é de um sítio: a sidebar passa para ele, como no Acompanhar do Bezerreiro.
   const selecionarSitio = useRef(onSelecionarSitio);
   selecionarSitio.current = onSelecionarSitio;
   const parametrosRota = new URLSearchParams(consultaUrl);
   const detalheRota = caminho.match(/^\/pecuaria\/reproducao\/(programacoes|partos)\/([^/]+)\/?$/);
   const retorno = parametrosRota.get("retorno");
-  const rotaDeParto = detalheRota?.[1] === "partos";
   const retornoFicha = detalheRota && retorno && /^\/pecuaria\/rebanho\/animais\/[^/?#]+\/?(?:[?#]|$)/.test(retorno) ? retorno : undefined;
   const sitioInformado = Number(parametrosRota.get("sitio"));
   const sitioDaRota = Number.isInteger(sitioInformado) && sitioInformado > 0 && sitioInformado <= 2147483647 ? sitioInformado : null;
-  useEffect(() => { if (rotaDeParto && !retornoFicha && sitioDaRota != null && getPropriedadeAtiva() == null) selecionarSitio.current?.(sitioDaRota); }, [caminho, rotaDeParto, retornoFicha, sitioDaRota]);
+  useEffect(() => { if (detalheRota && !retornoFicha && sitioDaRota != null && getPropriedadeAtiva() == null) selecionarSitio.current?.(sitioDaRota); }, [caminho, retornoFicha, sitioDaRota]);
   useEffect(() => {
     const atualizar = () => { setCaminho(window.location.pathname); setRotina(rotinaDaUrl()); setConsultaUrl(window.location.search); };
     window.addEventListener("popstate", atualizar);
