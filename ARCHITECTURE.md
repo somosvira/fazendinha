@@ -61,6 +61,8 @@ Login, recuperação e definição de senha bloqueiam submissões concorrentes p
 
 `comPropriedade()` inclui sessão e `X-Propriedade-Id`. A seleção visual/consolidada não autoriza escrita global: use os resolvedores existentes de escopo e, em fatos pecuários, o sítio na data do evento. Permissões precisam ser conferidas também nos links de retorno, DTOs, agregados e exportações.
 
+O acesso à IA Terrano, Radar e Metas está temporariamente suspenso para todos, inclusive donos e administradores. A chave `ACESSO_IA_METAS_ATIVO` em `client/src/featureFlags.ts` e `server/src/featureFlags.ts` controla a navegação e as APIs nos dois ambientes. A suspensão preserva os históricos e as rotinas agendadas.
+
 A opção **Restringir gestão** (`restringirGestao`) bloqueia IA Terrano, Radar, Metas e Configurações gerais para usuários sem administração de acessos. A barra lateral, a busca e os links diretos usam a mesma autorização. As APIs do assistente e de metas conferem a restrição na sessão e o Radar ignora essas contas na atualização agendada. Para ocultar também Configurações financeiras, retire a aba `cadastros`. Os dados de referência usados nos lançamentos continuam disponíveis.
 
 A seleção de sítio é uma preferência em `sessionStorage`, separada por usuário e aba, restaurada após recarregar a interface. Consolidado remove essa preferência; troca de conta não reutiliza o escopo da conta anterior. Sem armazenamento disponível, a seleção funciona em memória. A preferência não substitui a autorização do servidor nem o sítio histórico do fato.
