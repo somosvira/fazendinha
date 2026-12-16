@@ -129,3 +129,9 @@ it("encontra o controle de estoque da fazenda no destino de configurações fina
     caminho: "/financeiro/configuracoes?aba=modo#estoque-da-fazenda",
   });
 });
+
+it.each(["reposição", "estoque mínimo", "repor materiais"])("encontra a Reposição de estoque por %s", termo => {
+  expect(buscar(COMANDOS, termo)).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: "estoque-reposicao", tab: "estoque", caminho: "/estoque?aba=reposicao" }),
+  ]));
+});

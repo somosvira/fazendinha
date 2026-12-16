@@ -1,3 +1,4 @@
+import { dataFisicaSchema, quantidadeEstoqueNumeroSchema } from "../estoque/validacoes.js";
 import { refinarProdutoOuCatalogo } from "../estoque/produtos-catalogo.schemas.js";
 import { aceitaEntradaPorEmbalagem, embalagemConferidaSchema } from "../estoque/embalagem.js";
 import { z } from "zod";
@@ -202,7 +203,7 @@ const composicaoCompra = {
 };
 export const simulacaoParcelasSchema = z.object({
   ...composicaoCompra,
-  itens: z.array(z.object({ quantidade: valorPositivo, elegivelDesconto: z.boolean().optional(), valorUnitario: z.coerce.number().nonnegative().optional(), valorTotal: z.coerce.number().positive().optional() }).refine((item) => item.valorUnitario !== undefined || item.valorTotal !== undefined, { message: "Informe o valor unitário ou total do item" })).default([]),
+  itens: z.array(z.object({ quantidade: valorPositivo.pipe(quantidadeEstoqueNumeroSchema), elegivelDesconto: z.boolean().optional(), valorUnitario: z.coerce.number().nonnegative().optional(), valorTotal: z.coerce.number().positive().optional() }).refine((item) => item.valorUnitario !== undefined || item.valorTotal !== undefined, { message: "Informe o valor unitário ou total do item" })).default([]),
   valorTotal: z.coerce.number().positive().optional(),
   valorPagoAgora: z.coerce.number().nonnegative().refine(valorEmCentavos, mensagemCentavos).optional(),
   quantidadeParcelas: z.number().int().min(1).max(360),
@@ -221,7 +222,9 @@ export const operacaoSchema = z.object({
     "COMPRA_ESTOQUE", "COMPRA_CONSUMO_DIRETO", "SERVICO", "VENDA", "APORTE", "RETIRADA",
     "AJUSTE_ESTOQUE", "TRANSFERENCIA_ESTOQUE", "INVENTARIO_INICIAL", "BONIFICACAO", "DEVOLUCAO", "PRODUCAO", "COMPRA_ANIMAIS",
   ]),
-  data: dataIso,
+  data: z.union([dataFisicaSchema, z.string().datetime({ offset: true }), z.date()], {
+    errorMap: () => ({ message: "Informe uma data válida" }),
+  }).pipe(dataIso),
   descricao: z.string().trim().min(2).max(240),
   valorTotal: z.coerce.number().nonnegative().optional(),
   parceiroId: z.string().uuid().optional(),

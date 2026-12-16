@@ -12,6 +12,7 @@ import {
   converterEmbalagemConferida, entradaRegularizacaoEmbalagem, regularizarEmbalagem, regularizarEmbalagemTx, unidadeRegularizacaoEmbalagem,
 } from "./regularizacao-embalagem.js";
 import { coberturaSaldoTx, planejarSaidaTx, registrarEntradaValorizadaTx, travarValorizacaoTx } from "./valorizacao.js";
+import { hojeFazendaDate } from "../pecuaria/rebanho/regras";
 
 const D = (v: Prisma.Decimal.Value) => new Prisma.Decimal(v);
 const dadosTecnicos = {
@@ -59,7 +60,7 @@ testeComBanco.each([false, true])("reconcilia 4 frascos, 400 mL e R$ 408 no raz�
   await expect(transacaoEstoque(async tx => {
     const marca = randomUUID();
     const destino = "banco-ci-estoque";
-    const data = new Date(new Date().toISOString().slice(0, 10));
+    const data = hojeFazendaDate();
     const sitio = await tx.propriedade.create({ data: { nome: `Conversão embalagem ${marca}` } });
     const produto = await tx.produto.create({ data: { nome: `Catosal B12 ${marca}`, unidade: "UN", rastrearPartidas } });
     const lote = rastrearPartidas ? await tx.partidaProduto.create({ data: {
@@ -131,7 +132,7 @@ testeComBanco.each([false, true])("reconcilia 4 frascos, 400 mL e R$ 408 no raz�
 
 testeComBanco("o corte invalida um estorno com snapshot anterior e impede devolver saldo ao predecessor", async () => {
   exigirBancoIntegracaoPecuaria();
-  const data = new Date(new Date().toISOString().slice(0, 10));
+  const data = hojeFazendaDate();
   const marca = randomUUID();
   const { sitio, produto, venda, saida, outraSaida } = await transacaoEstoque(async tx => {
     const sitio = await tx.propriedade.create({ data: { nome: `Estorno após reclassificação ${marca}` } });

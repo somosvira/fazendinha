@@ -1,8 +1,10 @@
+import { parseProdutoEstoqueId } from "../router";
+
 export function validarRetornoInterno(valor: string | null | undefined): string | null {
   if (!valor || !valor.startsWith("/") || valor.startsWith("//") || /[\\\u0000-\u001f]/.test(valor)) return null;
   try {
     const url = new URL(valor, "https://fazendinha.local");
-    if (url.origin !== "https://fazendinha.local" || !["/pecuaria/rebanho/sanidade", "/estoque", "/financeiro/operacoes", "/financeiro/balanco"].includes(url.pathname)) return null;
+    if (url.origin !== "https://fazendinha.local" || (!parseProdutoEstoqueId(url.pathname) && !["/pecuaria/rebanho/sanidade", "/estoque", "/financeiro/operacoes", "/financeiro/balanco"].includes(url.pathname))) return null;
     if (url.pathname === "/financeiro/balanco") {
       const lancamento = url.searchParams.get("lancamento");
       if (lancamento != null) {

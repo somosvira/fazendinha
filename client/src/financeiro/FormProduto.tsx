@@ -12,17 +12,47 @@ import { Button, ErrorBox } from "./financeiro-ui";
 import { CampoFormulario, classeInput, PainelCadastro } from "./PainelCadastro";
 import { papeisDoParceiro } from "./lib/parceiros";
 import { MultiSelect, type MultiSelectOption } from "@/components/MultiSelect";
-import { UNIDADES_ORDENADAS, rotuloUnidadeCompleto, type UnidadeMedida } from "../lib/unidades";
+import { UNIDADES_ORDENADAS, rotuloUnidade, rotuloUnidadeCompleto, type UnidadeMedida } from "../lib/unidades";
 import { AJUDA_RASTREIO, PartidasProduto } from "../estoque/PartidasProduto";
-import { Checkbox } from "@/components/ui/checkbox";
 import { SelectBuscavel } from "../components/SelectBuscavel";
 import { SeletorProdutoCatalogo, type ProdutoEscolhido } from "../estoque/SeletorProdutoCatalogo";
 import { SeletorCatalogoProduto } from '../estoque/CatalogosProdutos';
 import { LinkInterno } from '../components/LinkInterno';
 import { Package } from "lucide-react";
+import { ConfirmacaoCiencia } from "../components/ConfirmacaoCiencia";
+import { equivalenciaProduto, fatorEmbalagem } from "../estoque/unidadesProduto";
 
 const TIPOS = [{ value: "usoGenetico", label: "Genético" }, { value: "usoSanitario", label: "Sanitário" }, { value: "usoNutricional", label: "Nutricional" }] as const;
 const AJUDA_REFERENCIA = "Selecione uma referência para preencher a identificação comercial ou deixe o campo vazio para cadastrar manualmente. Categoria, unidade, usos e demais complementos pertencem à fazenda.";
+
+// Multiplica decimais sem introduzir resíduos binários nos limites enviados à API.
+function multiplicarDecimais(a: string, b: string): string {
+  if (!/^\d+(?:\.\d+)?$/.test(a) || !/^\d+(?:\.\d+)?$/.test(b)) return a;
+  const [ai, ad = ""] = a.split(".");
+  const [bi, bd = ""] = b.split(".");
+  const casas = ad.length + bd.length;
+  const digitos = (BigInt(ai + ad) * BigInt(bi + bd)).toString().padStart(casas + 1, "0");
+  return casas ? `${digitos.slice(0, -casas)}.${digitos.slice(-casas)}` : digitos;
+}
+
+// Só apresenta embalagens quando a divisão tem representação decimal exata.
+function dividirDecimalExato(valor: string, fator: string): string | null {
+  if (!/^\d+(?:\.\d+)?$/.test(valor) || !/^\d+(?:\.\d+)?$/.test(fator)) return null;
+  const [vi, vd = ""] = valor.split(".");
+  const [fi, fd = ""] = fator.split(".");
+  let numerador = BigInt(vi + vd) * 10n ** BigInt(fd.length);
+  const denominador = BigInt(fi + fd) * 10n ** BigInt(vd.length);
+  if (!denominador) return null;
+  let resultado = String(numerador / denominador);
+  numerador %= denominador;
+  if (numerador) resultado += ".";
+  for (let i = 0; numerador && i < 12; i++) {
+    numerador *= 10n;
+    resultado += String(numerador / denominador);
+    numerador %= denominador;
+  }
+  return numerador ? null : resultado;
+}
 
 type EscolhaCarencia = "" | "SEM" | "COM" | "DESCONHECIDA";
 function escolhaInicialCarencia(horas: number | null | undefined, legado: boolean): EscolhaCarencia {
@@ -66,9 +96,9 @@ export function OrigemCampo({ campo, origem, ocupado, somenteLeitura, onRestaura
  * (pecuária/financeiro). */
 const buscarTiposAplicacao = ({ busca, selecionadoId }: { busca: string; selecionadoId?: string }) => listarTiposAplicacaoSanitarios({ pagina: 1, busca, selecionadoId });
 
-export function FormProduto({ produto, parceiros: parceirosProp, categorias: categoriasProp, centros: centrosProp, onSalvo, onRestaurado, onFechar, somenteLeitura = false }: {
+export function FormProduto({ produto, parceiros: parceirosProp, categorias: categoriasProp, centros: centrosProp, onSalvo, onRestaurado, onRastreioMudou, propriedadeId, onFechar, somenteLeitura = false }: {
   produto: Produto | null; parceiros?: Parceiro[]; categorias?: Categoria[]; centros?: CentroCusto[];
-  onSalvo: (salvo: Produto) => Promise<void> | void; /** Depois de restaurar um campo herdado do catálogo (o painel continua aberto). */ onRestaurado?: (produto: Produto) => void; onFechar: () => void; somenteLeitura?: boolean;
+  onSalvo: (salvo: Produto) => Promise<void> | void; /** Depois de restaurar um campo herdado do catálogo (o painel continua aberto). */ onRestaurado?: (produto: Produto) => void; onRastreioMudou?: () => void; propriedadeId?: number; onFechar: () => void; somenteLeitura?: boolean;
 }) {
   const precisaCarregar = parceirosProp == null || categoriasProp == null || centrosProp == null;
   const [carregando, setCarregando] = useState(precisaCarregar);
@@ -120,7 +150,38 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
   const [restaurando, setRestaurando] = useState(false);
   const [nome, setNome] = useState(produto?.nome ?? "");
   const [unidade, setUnidade] = useState<UnidadeMedida>(produto?.unidade ?? "UN");
+  // Os limites permanecem na unidade de estoque. A edição na unidade principal
+  // mantém o texto separado para não modificar valores apenas ao abrir o formulário.
   const [minimo, setMinimo] = useState(produto?.minimoEstoque ?? "");
+  const [avisoReposicao, setAvisoReposicao] = useState(produto?.avisoReposicao ?? "");
+  const [controlePorCaixa, setControlePorCaixa] = useState(produto?.controlePorCaixa ?? false);
+  const [nomeEmbalagem, setNomeEmbalagem] = useState(produto?.unidadeContagem || produto?.rotuloEmbalagem || produto?.rotuloRetirada || (produto?.controlePorCaixa ? "Caixa" : ""));
+  const embalagemInicial = produto?.controlePorCaixa && !produto.unidadeContagem ? (produto.conteudoEmbalagem || (produto.unidade !== "CX" && produto.unidade !== "SC" ? produto.fatorCaixa : "") || "") : "";
+  const [conteudoCaixa, setConteudoCaixa] = useState(embalagemInicial);
+  const [unidadePrincipal, setUnidadePrincipal] = useState<"BASE" | "EMBALAGEM">(produto?.unidadePrincipal ?? (produto?.controlePorCaixa ? "EMBALAGEM" : "BASE"));
+  const [permiteFracionamento, setPermiteFracionamento] = useState(produto?.permiteFracionamento ?? false);
+  const [textoMinimo, setTextoMinimo] = useState<string | null>(null);
+  const [textoAviso, setTextoAviso] = useState<string | null>(null);
+  const [minimoEmBase, setMinimoEmBase] = useState(false);
+  const [avisoEmBase, setAvisoEmBase] = useState(false);
+  const semConteudo = !conteudoCaixa.trim();
+  const configuracaoUnidades = { unidade, controlePorCaixa, unidadePrincipal, conteudoEmbalagem: conteudoCaixa || null, rotuloEmbalagem: nomeEmbalagem, unidadeContagem: semConteudo && controlePorCaixa ? nomeEmbalagem : null };
+  const fatorCaixa = controlePorCaixa ? fatorEmbalagem(configuracaoUnidades) : 0;
+  const principalEmbalagem = controlePorCaixa && (semConteudo || unidadePrincipal === "EMBALAGEM") && fatorCaixa > 0;
+  const unidadeEstoque = rotuloUnidade(unidade);
+  const rotuloPrincipal = principalEmbalagem ? nomeEmbalagem || "embalagem" : unidadeEstoque;
+  const usaBaseNoLimite = (valor: string, texto: string | null) => principalEmbalagem && texto === null && !!valor && dividirDecimalExato(valor, String(fatorCaixa)) === null;
+  const textoLimite = (valor: string, texto: string | null) => texto ?? (valor && principalEmbalagem ? dividirDecimalExato(valor, String(fatorCaixa)) ?? valor : valor);
+  const atualizarLimite = (valor: string, setBase: (v: string) => void, setTexto: (v: string | null) => void, emBase: boolean) => {
+    setTexto(valor);
+    setBase(valor === "" ? "" : principalEmbalagem && !emBase ? multiplicarDecimais(valor, String(fatorCaixa)).replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1") : valor);
+  };
+  const limparTextosLimites = () => { setTextoMinimo(null); setTextoAviso(null); setMinimoEmBase(false); setAvisoEmBase(false); };
+  const equivalenciaLimite = (valor: string) => {
+    if (!controlePorCaixa || !valor) return null;
+    const equivalencia = equivalenciaProduto(configuracaoUnidades, valor);
+    return equivalencia ? <p className="text-sm text-muted-foreground">Equivale a {equivalencia}</p> : null;
+  };
   const [categoriaId, setCategoriaId] = useState(produto?.categoriaId ? produto.categoriaId : "");
   const [leite, setLeite] = useState(produto?.perfilSanitario?.carenciaLeiteHoras?.toString() ?? "");
   const [carne, setCarne] = useState(produto?.perfilSanitario?.carenciaCarneHoras?.toString() ?? "");
@@ -184,7 +245,13 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
     const novosErros: Record<string, string> = {};
     if (nome.trim().length > 80) novosErros.nome = "O nome da referência ultrapassa 80 caracteres. Edite o nome para criar o produto.";
     if (nome.trim().length < 2) novosErros.nome = "Informe um nome com pelo menos 2 caracteres";
-    if (minimo && Number(minimo) < 0) novosErros.minimoEstoque = "O estoque mínimo não pode ser negativo";
+    if (!servico && minimo !== "" && !/^\d{1,10}(\.\d{1,2})?$/.test(minimo)) novosErros.minimoEstoque = "Informe um valor que resulte em até duas casas decimais na unidade de estoque.";
+    if (!servico && avisoReposicao !== "" && !/^\d{1,10}(\.\d{1,2})?$/.test(avisoReposicao)) novosErros.avisoReposicao = "Informe um valor a partir de zero que resulte em até duas casas decimais na unidade de estoque.";
+    if (!novosErros.avisoReposicao && minimo !== "" && avisoReposicao !== "" && Number(avisoReposicao) < Number(minimo)) novosErros.avisoReposicao = "O aviso de reposição precisa ser igual ou maior que o estoque mínimo.";
+    if (!servico && controlePorCaixa && !nomeEmbalagem.trim()) novosErros.rotuloEmbalagem = "Informe o nome da embalagem.";
+    if (!servico && controlePorCaixa && semConteudo && !["UN", "CX", "SC"].includes(unidade)) novosErros.conteudoEmbalagem = "Informe o conteúdo da embalagem para esta unidade.";
+    if (!servico && controlePorCaixa && !semConteudo && (!/^\d{1,9}(\.\d{1,3})?$/.test(conteudoCaixa) || !(fatorCaixa > 0) || (unidade === "UN" && !Number.isInteger(fatorCaixa))))
+      novosErros.conteudoEmbalagem = "Informe um conteúdo válido, com até três casas decimais e unidades inteiras quando aplicável.";
     if (!categoriaId) novosErros.categoriaId = "Produto precisa de uma categoria";
     if (usos.usoGenetico && (!produto?.usoGenetico || produto?.materialGeneticoId) && !materialId) novosErros.materialGeneticoId = "Selecione o material genético.";
     const ms = materiaSeca.trim().replace(",", ".");
@@ -213,6 +280,11 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
     } else if (!produto && (!adotado || origem.apresentacao === "fazenda" || mudouApresentacao)) {
       dadosApresentacao = { apresentacao: textoApresentacao || null };
     }
+    const mudouEmbalagem = controlePorCaixa !== (produto?.controlePorCaixa ?? false) || conteudoCaixa !== embalagemInicial || nomeEmbalagem !== (produto?.unidadeContagem || produto?.rotuloEmbalagem || produto?.rotuloRetirada || (produto?.controlePorCaixa ? "Caixa" : "")) || unidade !== produto?.unidade;
+    if (!servico && controlePorCaixa && (mudouEmbalagem || mudouApresentacao)) {
+      if (dadosApresentacao.restaurarApresentacao) dadosApresentacao = { apresentacao: null };
+      dadosApresentacao = { ...dadosApresentacao, conteudoEmbalagem: semConteudo ? null : conteudoCaixa, unidadeConteudoEmbalagem: semConteudo ? null : unidade, rotuloEmbalagem: semConteudo ? null : nomeEmbalagem.trim() };
+    }
     const dados: ProdutoInput = {
       nome: nome.trim(), unidade,
       ...(!produto && referencia?.tipo === "catalogo" ? { produtoCatalogoId: referencia.produtoCatalogoId } : {}),
@@ -223,6 +295,7 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
       ...(adotado && origem.fabricante === "catalogo" && fabricanteId === efetivosBase.fabricanteId ? {} : { fabricanteId: fabricanteId || null }),
       ...(adotado && origem.classificacaoTecnica === "catalogo" && classificacaoTecnicaId === efetivosBase.classificacaoTecnicaId ? {} : { classificacaoTecnicaId: classificacaoTecnicaId || null }),
       minimoEstoque: minimo === "" ? null : Number(minimo), categoriaId,
+      ...(!servico && { controlePorCaixa, unidadePrincipal: controlePorCaixa ? semConteudo ? "EMBALAGEM" : unidadePrincipal : "BASE", permiteFracionamento: controlePorCaixa && !semConteudo && permiteFracionamento, ...(controlePorCaixa ? { unidadeContagem: semConteudo ? nomeEmbalagem.trim() : null } : produto?.controlePorCaixa ? { unidadeContagem: null } : {}), avisoReposicao: avisoReposicao === "" ? null : Number(avisoReposicao) }),
       centroCustoIds, fornecedorIds,
       ...usos,
       ...(podeVerGenetica && usos.usoGenetico && materialId ? { materialGeneticoId: materialId } : {}),
@@ -303,7 +376,14 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
     setOrigem(atual => referencia ? atual : { nome: "catalogo", apresentacao: "catalogo", fabricante: "catalogo", classificacaoTecnica: "catalogo" });
     if (item.servico) {
       setMinimo("");
+      setAvisoReposicao("");
+      setControlePorCaixa(false);
+      setConteudoCaixa("");
       setRastrearPartidas(false);
+    }
+    if (!item.servico && !controlePorCaixa) {
+      const caixa = /^(caixa|cx)$/i.test(item.rotuloEmbalagem?.trim() ?? "") && (!unidadeEditada.current || unidade === item.unidadeSugerida);
+      setConteudoCaixa(caixa ? item.conteudoEmbalagem ?? "" : "");
     }
     setUsos(atuais => {
       if (item.servico) return { usoGenetico: false, usoSanitario: false, usoNutricional: false };
@@ -391,8 +471,31 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
             }}
           />
         </div>}
-        <CampoFormulario id="produto-unidade" rotulo="Unidade" obrigatorio ajuda="Unidade em que o produto é comprado e baixado. Não pode mudar depois que houver movimento." erro={erros.unidade}>{(p) => <SelectCampo {...p} required disabled={somenteLeitura} value={unidade} onValueChange={(valor) => { unidadeEditada.current = true; setUnidade(valor as UnidadeMedida); limparErro("unidade"); }} className={classeInput}>{UNIDADES_ORDENADAS.map((u) => <option key={u} value={u}>{rotuloUnidadeCompleto(u)}</option>)}</SelectCampo>}</CampoFormulario>
-        {!servico && <CampoFormulario id="produto-minimo" rotulo="Estoque mínimo" ajuda="Abaixo dessa quantidade o produto aparece com alerta na tela de Estoque." erro={erros.minimoEstoque}>{(p) => <Input {...p} type="number" min="0" step="0.01" value={minimo} onChange={(e) => { setMinimo(e.target.value); limparErro("minimoEstoque"); }} className={classeInput} />}</CampoFormulario>}
+        <CampoFormulario id="produto-unidade" rotulo="Unidade" obrigatorio ajuda="Unidade em que o produto é comprado e baixado. Não pode mudar depois que houver movimento." erro={erros.unidade}>{(p) => <SelectCampo {...p} required disabled={somenteLeitura} value={unidade} onValueChange={(valor) => { unidadeEditada.current = true; setUnidade(valor as UnidadeMedida); setConteudoCaixa(""); limparTextosLimites(); limparErro("unidade"); limparErro("conteudoEmbalagem"); }} className={classeInput}>{UNIDADES_ORDENADAS.map((u) => <option key={u} value={u}>{rotuloUnidadeCompleto(u)}</option>)}</SelectCampo>}</CampoFormulario>
+        {!servico && <section aria-labelledby="produto-reposicao" className="grid min-w-0 gap-4 border-t border-border pt-4 sm:col-span-2 sm:grid-cols-2">
+          <h4 id="produto-reposicao" className="text-sm font-semibold sm:col-span-2">Controle de estoque e reposição</h4>
+          <div className="flex items-center gap-2 sm:col-span-2">
+            <ConfirmacaoCiencia id="produto-controle-caixas" checked={controlePorCaixa} disabled={somenteLeitura} erro={erros.controlePorCaixa}
+              onChange={valor => { setControlePorCaixa(valor); if (!valor) { setUnidadePrincipal("BASE"); setPermiteFracionamento(false); } limparTextosLimites(); limparErro("controlePorCaixa"); setControlesAlterados(true); }}>Possui embalagem?</ConfirmacaoCiencia>
+            <AjudaCampo rotulo="Ajuda: possui embalagem" texto="Cadastre a embalagem usada para contar e movimentar este produto." />
+          </div>
+          {controlePorCaixa && <>
+            <CampoFormulario id="produto-nome-embalagem" rotulo="Nome da embalagem" obrigatorio erro={erros.rotuloEmbalagem || erros.unidadeContagem}>{p => <Input {...p} value={nomeEmbalagem} onChange={e => { setNomeEmbalagem(e.target.value); limparErro("unidadeContagem"); limparErro("rotuloEmbalagem"); }} placeholder="Ex.: Caixa, Frasco, Saco" className={classeInput} />}</CampoFormulario>
+            <CampoFormulario id="produto-conteudo-caixa" rotulo={`Conteúdo da embalagem (${unidadeEstoque})`} ajuda="Informe o conteúdo na unidade de estoque. Deixe vazio para contar embalagens sem conteúdo informado." erro={erros.conteudoEmbalagem || erros.unidadeConteudoEmbalagem}>{p => <Input {...p} type="number" min="0.001" step="any" value={conteudoCaixa} onChange={e => { setConteudoCaixa(e.target.value); if (!e.target.value) setPermiteFracionamento(false); limparTextosLimites(); limparErro("conteudoEmbalagem"); }} className={classeInput} />}</CampoFormulario>
+            {!semConteudo && <div className="grid gap-1.5"><span className="flex items-center gap-1 text-sm font-medium">Unidade principal <AjudaCampo rotulo="Ajuda: unidade principal" texto="Define como exibir o saldo, o consumo e os limites de reposição." /></span>
+              <ToggleGroup type="single" role="radiogroup" aria-label="Unidade principal" value={unidadePrincipal} onValueChange={v => { if (v) { setUnidadePrincipal(v as "BASE" | "EMBALAGEM"); limparTextosLimites(); setControlesAlterados(true); } }} variant="outline" size="lg" className="produto-segmentos w-full"><ToggleGroupItem value="BASE">{unidadeEstoque}</ToggleGroupItem><ToggleGroupItem value="EMBALAGEM">{nomeEmbalagem || "Embalagem"}</ToggleGroupItem></ToggleGroup>
+            </div>}
+            {!semConteudo && <div className="flex items-center gap-2"><ConfirmacaoCiencia id="produto-fracionamento" checked={permiteFracionamento} disabled={somenteLeitura} erro={erros.permiteFracionamento} onChange={v => { setPermiteFracionamento(v); setControlesAlterados(true); }}>Permitir retirada fracionada</ConfirmacaoCiencia><AjudaCampo rotulo="Ajuda: retirada fracionada" texto="Permite retirar parte de uma embalagem usando a unidade de estoque." /></div>}
+          </>}
+          <div className="grid min-w-0 content-start gap-1">
+            <CampoFormulario id="produto-minimo" rotulo={`Estoque mínimo (${minimoEmBase || usaBaseNoLimite(minimo, textoMinimo) ? unidadeEstoque : rotuloPrincipal})`} ajuda="O produto entra em Repor agora quando o saldo chegar ao mínimo ou ficar abaixo dele." erro={erros.minimoEstoque}>{p => <Input {...p} type="number" min="0" step="any" value={textoLimite(minimo, textoMinimo)} onChange={e => { const emBase = minimoEmBase || usaBaseNoLimite(minimo, textoMinimo); setMinimoEmBase(emBase); atualizarLimite(e.target.value, setMinimo, setTextoMinimo, emBase); limparErro("minimoEstoque"); limparErro("avisoReposicao"); }} className={classeInput} />}</CampoFormulario>
+            {equivalenciaLimite(minimo)}
+          </div>
+          <div className="grid min-w-0 content-start gap-1">
+            <CampoFormulario id="produto-aviso-reposicao" rotulo={`Aviso de reposição (${avisoEmBase || usaBaseNoLimite(avisoReposicao, textoAviso) ? unidadeEstoque : rotuloPrincipal})`} ajuda="Opcional. Ao atingir este saldo, o produto aparece como próximo do mínimo na Reposição." erro={erros.avisoReposicao}>{p => <Input {...p} type="number" min="0" step="any" value={textoLimite(avisoReposicao, textoAviso)} onChange={e => { const emBase = avisoEmBase || usaBaseNoLimite(avisoReposicao, textoAviso); setAvisoEmBase(emBase); atualizarLimite(e.target.value, setAvisoReposicao, setTextoAviso, emBase); limparErro("avisoReposicao"); }} className={classeInput} />}</CampoFormulario>
+            {equivalenciaLimite(avisoReposicao)}
+          </div>
+        </section>}
         {usos.usoSanitario && <section aria-labelledby="produto-perfil-sanitario" className="grid min-w-0 gap-4 border-t border-border pt-4 sm:col-span-2 sm:grid-cols-2">
           <h4 className="flex items-center gap-1 text-sm font-semibold sm:col-span-2">
             <span id="produto-perfil-sanitario">Perfil sanitário</span><AjudaCampo rotulo="Ajuda: perfil sanitário" texto="Revise as sugestões de uso e carência antes de salvar o produto." />
@@ -419,45 +522,46 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
           <CampoFormulario id="produto-conservacao" rotulo="Conservação e armazenamento" erro={erros.conservacao}>{p => <textarea {...p} rows={2} maxLength={1000} value={conservacao} onChange={e => { setConservacao(e.target.value); limparErro("conservacao"); }} className={classeInput} />}</CampoFormulario>
         </div>
         {!servico && <div className="sm:col-span-2">
-          {produto ? <PartidasProduto configuracao produtoId={produto.id} rastreado={rastrearPartidas} onMudou={() => setRastrearPartidas(true)} />
+          {produto ? <PartidasProduto configuracao produtoId={produto.id} propriedadeId={propriedadeId} rastreado={rastrearPartidas} onMudou={() => { setRastrearPartidas(true); onRastreioMudou?.(); }} />
             : <section className="estoque-rastreio-config" aria-labelledby="produto-rastrear-titulo">
               <h4 id="produto-rastrear-titulo">Lotes e validade</h4>
-              <label htmlFor="produto-rastrear" className="estoque-rastreio-opcao">
-                <Checkbox id="produto-rastrear" checked={rastrearPartidas} disabled={somenteLeitura} aria-describedby={`produto-rastrear-ajuda${erros.rastrearPartidas ? " produto-rastrear-erro" : ""}`} aria-invalid={!!erros.rastrearPartidas || undefined}
-                  onCheckedChange={v => { setRastrearPartidas(v === true); limparErro("rastrearPartidas"); setControlesAlterados(true); }} />
-                Controlar lotes por validade
-              </label>
-              <p id="produto-rastrear-ajuda" className="estoque-rastreio-estado">{AJUDA_RASTREIO}</p>
-              {erros.rastrearPartidas && <p id="produto-rastrear-erro" role="alert" className="text-sm text-destructive">{erros.rastrearPartidas}</p>}
+              <div className="flex items-center gap-2">
+                <ConfirmacaoCiencia id="produto-rastrear" checked={rastrearPartidas} disabled={somenteLeitura} erro={erros.rastrearPartidas}
+                  onChange={v => { setRastrearPartidas(v); limparErro("rastrearPartidas"); setControlesAlterados(true); }}>Controlar lotes por validade</ConfirmacaoCiencia>
+                <AjudaCampo rotulo="Ajuda: controlar lotes por validade" texto={AJUDA_RASTREIO} />
+              </div>
+              {rastrearPartidas && <p className="estoque-rastreio-estado">Depois de salvar, não será possível desligar esse controle.</p>}
             </section>}
         </div>}
-        <MultiSelect
-          label="Centros de custo"
-          rotuloFormulario
-          placeholder="Nenhum centro de custo"
-          searchPlaceholder="Buscar centro de custo…"
-          emptyText="Nenhum centro de custo cadastrado."
-          ajuda="Onde este produto costuma ser usado. Com um só centro, as operações e as baixas de estoque o preenchem sozinhas."
-          error={erros.centroCustoIds}
-          contentClassName="z-[1200]"
-          disabled={somenteLeitura}
-          options={opcoesCentros}
-          value={centroCustoIds}
-          onValueChange={v => { setCentroCustoIds(v); limparErro("centroCustoIds"); }}
-        />
-        <MultiSelect
-          label="Fornecedores do produto"
-          rotuloFormulario
-          placeholder="Nenhum fornecedor"
-          searchPlaceholder="Buscar fornecedor…"
-          emptyText="Nenhum parceiro com papel de fornecedor."
-          error={erros.fornecedorIds}
-          contentClassName="z-[1200]"
-          disabled={somenteLeitura}
-          options={opcoesFornecedores}
-          value={fornecedorIds}
-          onValueChange={v => { setFornecedorIds(v); limparErro("fornecedorIds"); }}
-        />
+        <div className="grid min-w-0 gap-4 sm:col-span-2 sm:grid-cols-2 sm:gap-y-0 sm:[&>div]:row-span-3 sm:[&>div]:grid sm:[&>div]:grid-rows-subgrid">
+          <MultiSelect
+            label="Centros de custo"
+            rotuloFormulario
+            placeholder="Nenhum centro de custo"
+            searchPlaceholder="Buscar centro de custo…"
+            emptyText="Nenhum centro de custo cadastrado."
+            ajuda="Onde este produto costuma ser usado. Com um só centro, as operações e as baixas de estoque o preenchem sozinhas."
+            error={erros.centroCustoIds}
+            contentClassName="z-[1200]"
+            disabled={somenteLeitura}
+            options={opcoesCentros}
+            value={centroCustoIds}
+            onValueChange={v => { setCentroCustoIds(v); limparErro("centroCustoIds"); }}
+          />
+          <MultiSelect
+            label="Fornecedores do produto"
+            rotuloFormulario
+            placeholder="Nenhum fornecedor"
+            searchPlaceholder="Buscar fornecedor…"
+            emptyText="Nenhum parceiro com papel de fornecedor."
+            error={erros.fornecedorIds}
+            contentClassName="z-[1200]"
+            disabled={somenteLeitura}
+            options={opcoesFornecedores}
+            value={fornecedorIds}
+            onValueChange={v => { setFornecedorIds(v); limparErro("fornecedorIds"); }}
+          />
+        </div>
       </section>
       </fieldset>
     </form>

@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   protocoloIatfCount: vi.fn(), referenciaFindUnique: vi.fn(),
   produtoCreate: vi.fn(), produtoFindUnique: vi.fn(), produtoUpdate: vi.fn(), produtoFindMany: vi.fn(),
   parceiroFindMany: vi.fn(), centroCustoFindMany: vi.fn(), auditoria: vi.fn(), transaction: vi.fn(), itemFindFirst: vi.fn(),
-  movimentoCount: vi.fn(), itemOperacaoCount: vi.fn(), operacaoAgricolaCount: vi.fn(),
+  movimentoCount: vi.fn(), movimentosAgrupados: vi.fn(), modoEstoque: vi.fn(), itemOperacaoCount: vi.fn(), operacaoAgricolaCount: vi.fn(),
   itemDietaCount: vi.fn().mockResolvedValue(0), categoriaFindUnique: vi.fn(), categoriaFindFirst: vi.fn(),
 }));
 
@@ -22,7 +22,7 @@ vi.mock("../../db.js", () => {
     parceiro: { findMany: mocks.parceiroFindMany },
     centroCusto: { findMany: mocks.centroCustoFindMany },
     auditoriaFinanceira: { create: mocks.auditoria },
-    movimentoEstoque: { count: mocks.movimentoCount },
+    movimentoEstoque: { count: mocks.movimentoCount, groupBy: mocks.movimentosAgrupados },
     itemOperacao: { count: mocks.itemOperacaoCount },
     operacaoAgricola: { count: mocks.operacaoAgricolaCount },
     itemDieta: { count: mocks.itemDietaCount },
@@ -31,6 +31,10 @@ vi.mock("../../db.js", () => {
   mocks.transaction.mockImplementation(async (fn: (db: unknown) => unknown) => fn(tx));
   return { prisma: { produto: { findMany: mocks.produtoFindMany }, itemOperacao: { findFirst: mocks.itemFindFirst }, $transaction: mocks.transaction } };
 });
+
+vi.mock("./configuracao.js", async original => ({
+  ...await original<typeof import("./configuracao.js")>(), modoEstoque: mocks.modoEstoque,
+}));
 
 import { atualizarProduto, criarProduto, obterUltimoPreco, produtoDTO } from "./produtos.js";
 import { Prisma } from "@prisma/client";
@@ -63,6 +67,8 @@ describe("cadastro de produtos (estoque)", () => {
     mocks.parceiroFindMany.mockResolvedValue([fornecedor]);
     mocks.centroCustoFindMany.mockResolvedValue([centro]);
     mocks.movimentoCount.mockResolvedValue(0);
+    mocks.movimentosAgrupados.mockResolvedValue([]);
+    mocks.modoEstoque.mockResolvedValue("POR_SITIO");
     mocks.itemOperacaoCount.mockResolvedValue(0);
     mocks.operacaoAgricolaCount.mockResolvedValue(0);
   });
@@ -79,6 +85,68 @@ describe("cadastro de produtos (estoque)", () => {
     expect(resultado).toMatchObject({
       conteudoEmbalagem: "0.5", embalagem: { conteudo: "500", unidadeConteudo: "G", rotulo: "Sachê", origem: "fazenda" },
       embalagemPropria: { conteudo: "500", unidadeConteudo: "G", rotulo: "Sachê" },
+    });
+  });
+  it("controla caixas com fator um ou via uma embalagem de caixa estruturada", async () => {
+    const caixa = await criarProduto(input({ unidade: "CX", controlePorCaixa: true, minimoEstoque: 2, avisoReposicao: 3 }), 9);
+    expect(caixa).toMatchObject({ controlePorCaixa: true, fatorCaixa: "1", minimoEstoque: "2", avisoReposicao: "3" });
+    const embalagem = await criarProduto(input({ unidade: "UN", controlePorCaixa: true, conteudoEmbalagem: "100", unidadeConteudoEmbalagem: "UN", rotuloEmbalagem: "Caixa" }), 9);
+    expect(embalagem).toMatchObject({ controlePorCaixa: true, fatorCaixa: "100", avisoReposicao: null });
+  });
+  it("exige embalagem conferida e valida faixa de aviso no cadastro e na edição", async () => {
+    await expect(criarProduto(input({ controlePorCaixa: true, apresentacao: "Caixa de 5 KG" }), 9)).rejects.toMatchObject({ campo: "controlePorCaixa" });
+    await expect(criarProduto(input({ controlePorCaixa: true, apresentacao: "Saco de 5 KG" }), 9)).rejects.toMatchObject({ campo: "controlePorCaixa" });
+    await expect(criarProduto(input({ minimoEstoque: 2, avisoReposicao: 1 }), 9)).rejects.toMatchObject({ campo: "avisoReposicao" });
+    mocks.produtoFindUnique.mockResolvedValue({ ...base, avisoReposicao: new Prisma.Decimal(5), fornecedores: [], centrosCusto: [] });
+    await expect(atualizarProduto(uid(1), { minimoEstoque: 6 }, 9)).rejects.toMatchObject({ campo: "avisoReposicao" });
+    expect(mocks.produtoCreate).not.toHaveBeenCalled();
+    expect(mocks.produtoUpdate).not.toHaveBeenCalled();
+  });
+  it("permite controlar e fracionar uma embalagem estruturada conferida", async () => {
+    const resultado = await criarProduto(input({
+      unidade: "ML", controlePorCaixa: true, unidadePrincipal: "BASE", permiteFracionamento: true,
+      conteudoEmbalagem: "500", unidadeConteudoEmbalagem: "ML", rotuloEmbalagem: "Frasco",
+    }), 9);
+    expect(resultado).toMatchObject({
+      unidade: "ML", controlePorCaixa: true, unidadePrincipal: "BASE", permiteFracionamento: true,
+      fatorCaixa: "500", rotuloRetirada: "Frasco", unidadeContagem: null,
+    });
+  });
+  it("conta frascos com unidade de estoque UN e fator um, sem presumir o conteúdo", async () => {
+    const resultado = await criarProduto(input({
+      unidade: "UN", controlePorCaixa: true, unidadePrincipal: "EMBALAGEM", unidadeContagem: "Frasco",
+    }), 9);
+    expect(resultado).toMatchObject({
+      unidade: "UN", unidadePrincipal: "EMBALAGEM", permiteFracionamento: false,
+      fatorCaixa: "1", rotuloRetirada: "Frasco", unidadeContagem: "Frasco", embalagem: null,
+    });
+  });
+  it("não permite conteúdo de uma unidade e meia em uma embalagem contada por peças", async () => {
+    await expect(criarProduto(input({
+      unidade: "UN", controlePorCaixa: true, conteudoEmbalagem: "1.5", unidadeConteudoEmbalagem: "UN",
+    }), 9)).rejects.toMatchObject({ campo: "conteudoEmbalagem" });
+    expect(mocks.produtoCreate).not.toHaveBeenCalled();
+  });
+  it("recusa fracionamento sem conteúdo conferido e denominação de contagem com conteúdo", async () => {
+    await expect(criarProduto(input({
+      unidade: "UN", controlePorCaixa: true, unidadeContagem: "Frasco", permiteFracionamento: true,
+    }), 9)).rejects.toMatchObject({ campo: "permiteFracionamento" });
+    await expect(criarProduto(input({
+      unidade: "UN", controlePorCaixa: true, unidadeContagem: "Frasco", conteudoEmbalagem: "12", unidadeConteudoEmbalagem: "UN",
+    }), 9)).rejects.toMatchObject({ campo: "unidadeContagem" });
+    expect(mocks.produtoCreate).not.toHaveBeenCalled();
+  });
+  it("aceita desativação pelo cliente anterior e desliga o fracionamento", async () => {
+    const anterior = {
+      ...base, controlePorCaixa: true, unidadePrincipal: "EMBALAGEM", permiteFracionamento: true,
+      conteudoEmbalagem: new Prisma.Decimal(5), unidadeConteudoEmbalagem: "KG", rotuloEmbalagem: "Saco",
+      fornecedores: [], centrosCusto: [],
+    };
+    mocks.produtoFindUnique.mockResolvedValue(anterior);
+    mocks.produtoUpdate.mockImplementation(async ({ data }) => ({ ...anterior, ...data }));
+    const resultado = await atualizarProduto(uid(1), { controlePorCaixa: false }, 9);
+    expect(resultado).toMatchObject({
+      controlePorCaixa: false, unidadePrincipal: "BASE", permiteFracionamento: false, fatorCaixa: "5",
     });
   });
   it("recusa cadastro estruturado incompleto ou incompatível com a unidade de estoque", async () => {
@@ -249,6 +317,34 @@ describe("cadastro de produtos (estoque)", () => {
     await atualizarProduto(uid(1), { ativo: false }, 9);
     expect(mocks.produtoUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: { ativo: false } }));
   });
+  it("impede que saldos opostos de sítios diferentes escondam estoque ao desativar", async () => {
+    mocks.movimentosAgrupados.mockResolvedValue([
+      { propriedadeId: 1, tipo: "ENTRADA", _sum: { quantidade: new Prisma.Decimal(10) } },
+      { propriedadeId: 2, tipo: "SAIDA", _sum: { quantidade: new Prisma.Decimal(10) } },
+    ]);
+    await expect(atualizarProduto(uid(1), { ativo: false }, 9)).rejects.toMatchObject({ code: "CONFLITO", campo: "ativo" });
+    expect(mocks.produtoUpdate).not.toHaveBeenCalled();
+  });
+
+  it("no estoque único aceita saldo comum zerado sem apagar movimentos", async () => {
+    mocks.modoEstoque.mockResolvedValue("UNICO");
+    mocks.movimentosAgrupados.mockResolvedValue([
+      { propriedadeId: 1, tipo: "ENTRADA", _sum: { quantidade: new Prisma.Decimal(10) } },
+      { propriedadeId: 2, tipo: "SAIDA", _sum: { quantidade: new Prisma.Decimal(10) } },
+    ]);
+    await expect(atualizarProduto(uid(1), { ativo: false }, 9)).resolves.toMatchObject({ ativo: false });
+    expect(mocks.movimentosAgrupados).toHaveBeenCalledWith(expect.objectContaining({
+      where: { produtoId: uid(1), estoqueUnico: true, status: { in: ["CONFIRMADO", "REVERTIDO"] } },
+    }));
+    expect(mocks.produtoUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: { ativo: false } }));
+  });
+
+  it("permite reativar cadastro preexistente com saldo", async () => {
+    mocks.produtoFindUnique.mockResolvedValue({ ...base, ativo: false, fornecedores: [], centrosCusto: [] });
+    await expect(atualizarProduto(uid(1), { ativo: true }, 9)).resolves.toMatchObject({ ativo: true });
+    expect(mocks.movimentosAgrupados).not.toHaveBeenCalled();
+  });
+
 });
 
 describe("troca de unidade com movimento/dieta registrados", () => {

@@ -201,7 +201,8 @@ export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true,
   const continuarRascunho = () => abrirFormulario();
   const corrigir = (operacao: Operacao) => abrirFormulario(operacao);
 
-  const rotuloVoltar = retorno?.startsWith("/financeiro/balanco") ? "Voltar ao Balanço"
+  const rotuloVoltar = retorno?.startsWith("/estoque/produtos/") ? "Voltar ao produto"
+    : retorno?.startsWith("/financeiro/balanco") ? "Voltar ao Balanço"
     : retorno?.startsWith("/pecuaria/rebanho/sanidade") ? "Voltar à Sanidade"
     : retorno?.startsWith("/estoque") ? "Voltar ao Estoque" : undefined;
   if (detalheId != null) return <OperacaoFinanceiraDetalhe operacaoId={detalheId} onVoltar={voltar} urlVoltar={retorno ?? "/financeiro/operacoes"} rotuloVoltar={rotuloVoltar} onAbrir={abrirDetalhe} onCorrigir={corrigir} podeLancar={podeLancar} cobertura={config ?? cobertura} config={config} />;
@@ -212,12 +213,19 @@ export function OperacoesFinanceiras({ podeLancar = true, podeVerValores = true,
   const compromissoInicial = parametrosUrl.get("compromisso");
   // Atalho do Estoque: /financeiro/operacoes/nova?tipo=AJUSTE_ESTOQUE&produto=<id>.
   const ajusteInicial = !operacaoBase && parametrosUrl.get("tipo") === "AJUSTE_ESTOQUE";
-  const produtoAjusteInicial = ajusteInicial && parametrosUrl.get("produto") ? parametrosUrl.get("produto")! : undefined;
+  const inventarioInicial = !operacaoBase && parametrosUrl.get("tipo") === "INVENTARIO_INICIAL";
+  const compraInicial = !operacaoBase && parametrosUrl.get("tipo") === "COMPRA_ESTOQUE" && !!parametrosUrl.get("produto");
+  const produtoEstoqueInicial = ajusteInicial || inventarioInicial || compraInicial ? parametrosUrl.get("produto") ?? undefined : undefined;
+  const sitioAtalhoTexto = parametrosUrl.get("sitio");
+  const sitioAtalhoNumero = sitioAtalhoTexto && /^\d+$/.test(sitioAtalhoTexto) ? Number(sitioAtalhoTexto) : undefined;
+  const sitioAtalho = sitioAtalhoNumero && Number.isSafeInteger(sitioAtalhoNumero) && sitioAtalhoNumero <= 2147483647 ? sitioAtalhoNumero : undefined;
+  const quantidadeBaseAtalho = parametrosUrl.get("quantidadeBase");
+  const quantidadeAtalho = (compraInicial || inventarioInicial) && sitioAtalho && quantidadeBaseAtalho && /^\d+(?:\.\d{1,3})?$/.test(quantidadeBaseAtalho) && Number(quantidadeBaseAtalho) > 0 && Number(quantidadeBaseAtalho) <= 999999999.999 ? quantidadeBaseAtalho : undefined;
   // A chave separa correção de rascunho: trocar de um para o outro remonta o
   // formulário, senão o autosave gravaria os dados da correção no rascunho.
   if (form && !podeLancar) return <PaginaFinanceira colorida><CaminhoOperacoes pagina="Nova operação" /><PageHeader eyebrow="" titulo="Nova operação" descricao="O seu perfil pode consultar operações, mas não pode criar ou corrigir lançamentos." /><ErrorBox erro="Você não tem permissão para lançar operações financeiras." /></PaginaFinanceira>;
   if (form && !configTemCadastro && (loading || !erro)) return <PaginaCarregando label="Carregando cadastros da operação" />;
-  if (form && config && configTemCadastro) return <FormOperacao key={operacaoBase ? `correcao-${operacaoBase.id}` : ajusteInicial ? `ajuste-${produtoAjusteInicial ?? ""}` : arremateSimulado ? "arremate-erural" : "rascunho"} arremateSimulado={arremateSimulado} config={config} rascunho={operacaoBase ? null : rascunho} operacaoBase={operacaoBase} condicaoInicial={compromissoInicial ? "A_PRAZO" : undefined} tipoInicial={arremateSimulado ? "COMPRA_ANIMAIS" : ajusteInicial ? "AJUSTE_ESTOQUE" : compromissoInicial === "RECEBER" ? "VENDA" : compromissoInicial === "PAGAR" ? "COMPRA_CONSUMO_DIRETO" : undefined} produtoInicial={produtoAjusteInicial} onCorrecaoConfirmada={({ id }) => {
+  if (form && config && configTemCadastro) return <FormOperacao key={operacaoBase ? `correcao-${operacaoBase.id}` : ajusteInicial ? `ajuste-${produtoEstoqueInicial ?? ""}` : inventarioInicial ? `inventario-${produtoEstoqueInicial ?? ""}` : compraInicial ? `compra-${produtoEstoqueInicial}` : arremateSimulado ? "arremate-erural" : "rascunho"} arremateSimulado={arremateSimulado} config={config} rascunho={operacaoBase ? null : rascunho} operacaoBase={operacaoBase} condicaoInicial={compromissoInicial ? "A_PRAZO" : undefined} tipoInicial={arremateSimulado ? "COMPRA_ANIMAIS" : ajusteInicial ? "AJUSTE_ESTOQUE" : inventarioInicial ? "INVENTARIO_INICIAL" : compraInicial ? "COMPRA_ESTOQUE" : compromissoInicial === "RECEBER" ? "VENDA" : compromissoInicial === "PAGAR" ? "COMPRA_CONSUMO_DIRETO" : undefined} produtoInicial={produtoEstoqueInicial} quantidadeInicial={quantidadeAtalho} sitioEsperado={sitioAtalho} retornoEstoque={(inventarioInicial || compraInicial) && retorno?.startsWith("/estoque/produtos/") ? retorno : undefined} onCorrecaoConfirmada={({ id }) => {
     if (isNovaOperacaoFinanceira(window.location.pathname)) window.history.replaceState(null, "", linkOperacaoFinanceira(id, retorno ?? undefined));
   }} onSalvo={(operacao) => { abrirDetalhe(operacao.id, !!operacaoBase); setOperacaoBase(null); }} />;
 

@@ -4,42 +4,61 @@ import { propriedadePrincipalId } from "../propriedade.js";
 import { modoEstoque } from "./configuracao.js";
 import { filtroMovimentoEstoque, filtroMovimentoPorSitioFato } from "./escopo.js";
 import { EstoqueError, obterBaseCusto, statusSaldoEstoque } from "./estoque.js";
-import { custoMedioDaBase, valorSaidaDaBase } from "./estoque.calc.js";
+import { custoMedioDaBase } from "./estoque.calc.js";
+import { consultarSaldosLotes, resumirDisponibilidadeProduto } from "./disponibilidade.js";
+import { hojeFazendaDate } from "../pecuaria/rebanho/regras.js";
 import { idsGrupoPartidaTx, listarPartidas } from "./partidas.js";
 import { includeProduto, produtoDTO } from "./produtos.js";
 import { METODO_LEITE, valoresMovimentosLeiteTx } from "./leite.js";
+import { consultarGeneticaProduto } from "./genetica-produto.js";
 
-export async function detalheProduto(produtoId: string, propriedadeId: number | null, verValores: boolean, financeiro: boolean) {
+export async function detalheProduto(produtoId: string, propriedadeId: number | null, verValores: boolean, financeiro: boolean, pecuaria = false) {
   const produto = await prisma.produto.findUnique({ where: { id: produtoId }, include: includeProduto });
   if (!produto) throw new EstoqueError("NAO_ENCONTRADO", "Produto não encontrado");
   const modo = await modoEstoque();
-  const [movimentos, base, lotes, sitios] = await Promise.all([
+  const materialGeneticoId = pecuaria ? produto.materialGenetico?.id ?? null : null;
+  const data = hojeFazendaDate();
+  const principal = modo === "POR_SITIO" ? await propriedadePrincipalId() : null;
+  const escopo = { modo, propriedadeId, principal, data };
+  const filtroEstoque = await filtroMovimentoEstoque(prisma, propriedadeId, modo);
+  const inicioConsumo = new Date(data);
+  inicioConsumo.setUTCDate(inicioConsumo.getUTCDate() - 29);
+  const [movimentos, base, lotes, saldosLotes, sitios, genetica, consumo] = await Promise.all([
     prisma.movimentoEstoque.findMany({
-      where: { produtoId, status: statusSaldoEstoque, ...await filtroMovimentoEstoque(prisma, propriedadeId, modo) },
-      select: { tipo: true, quantidade: true, propriedadeId: true },
+      where: { produtoId, status: statusSaldoEstoque, ...filtroEstoque, data: { lte: data } },
+      select: { tipo: true, quantidade: true, propriedadeId: true, data: true },
     }),
-    verValores ? obterBaseCusto(prisma, produtoId, propriedadeId) : Promise.resolve(null),
-    listarPartidas(produtoId, propriedadeId),
+    obterBaseCusto(prisma, produtoId, propriedadeId, data),
+    listarPartidas(produtoId, propriedadeId, data),
+    consultarSaldosLotes(prisma, produto.rastrearPartidas ? [produtoId] : [], escopo),
     propriedadeId == null && modo === "POR_SITIO" ? prisma.propriedade.findMany({ where: { ativo: true }, select: { id: true }, orderBy: { id: "asc" } }) : null,
+    materialGeneticoId ? consultarGeneticaProduto(materialGeneticoId, propriedadeId) : null,
+    prisma.movimentoEstoque.aggregate({
+      where: {
+        produtoId,
+        tipo: "SAIDA",
+        status: "CONFIRMADO",
+        reversaoDeId: null,
+        data: { gte: inicioConsumo, lte: data },
+        origem: { in: ["APLICACAO", "SANIDADE", "REPRODUCAO", "NUTRICAO", "RETIRADA_CAIXA", "CONSUMO_DIRETO"] },
+        AND: [filtroEstoque, { OR: [{ operacaoId: null }, { operacao: { tipo: { not: "VENDA" } } }] }],
+      },
+      _sum: { quantidade: true },
+    }),
   ]);
-  const saldosPorSitio = new Map<number, Prisma.Decimal>();
-  const legado = sitios && movimentos.some(m => m.propriedadeId == null) ? await propriedadePrincipalId() : null;
-  const saldo = movimentos.reduce((s, m) => {
-    const quantidade = m.tipo === "SAIDA" ? m.quantidade.negated() : m.quantidade;
-    const id = m.propriedadeId ?? legado;
-    if (sitios && id != null) saldosPorSitio.set(id, (saldosPorSitio.get(id) ?? new Prisma.Decimal(0)).plus(quantidade));
-    return s.plus(quantidade);
-  }, new Prisma.Decimal(0));
-  const porSitio = sitios?.flatMap(({ id }) => {
-    const saldoDoSitio = saldosPorSitio.get(id);
-    return saldoDoSitio && !saldoDoSitio.isZero() ? [{ propriedadeId: id, saldo: saldoDoSitio.toNumber() }] : [];
-  });
+  const { saldoFisico: saldo, porSitioReposicao, ...disponibilidade } =
+    resumirDisponibilidadeProduto(produto, movimentos, saldosLotes.get(produtoId) ?? [], escopo, base?.quantidade);
+  const sitiosAtivos = new Set(sitios?.map(s => s.id));
+  const porSitio = porSitioReposicao?.filter(s => s.saldo !== 0 && sitiosAtivos.has(s.propriedadeId))
+    .map(({ propriedadeId, saldo }) => ({ propriedadeId, saldo }));
   const conhecido = base != null && base.quantidade.eq(saldo);
-  const custo = conhecido ? custoMedioDaBase(base) : null;
+  const custo = verValores && conhecido ? custoMedioDaBase(base) : null;
   const dto = produtoDTO(produto);
-  return { ...dto, fornecedores: dto.fornecedores.map((f) => ({ ...f, id: financeiro ? f.id : null })), propriedadeId,
-    ...(porSitio ? { porSitio } : {}),
-    saldo: saldo.toString(), custoMedio: custo?.toString() ?? null,
+  return { ...dto, materialGeneticoId, genetica, fornecedores: dto.fornecedores.map((f) => ({ ...f, id: financeiro ? f.id : null })), propriedadeId,
+    ...(porSitio ? { porSitio, porSitioReposicao } : {}),
+    ...disponibilidade,
+    consumoOperacional30Dias: consumo._sum.quantidade?.toNumber() ?? 0,
+    saldo: saldo.toString(), temMovimentacao: movimentos.length > 0, custoMedio: custo?.toString() ?? null,
     valor: verValores ? (conhecido ? base.valor.toString() : saldo.isZero() ? "0" : null) : null,
     estadoValor: !verValores ? "OCULTO" : conhecido || saldo.isZero() ? "CONHECIDO" : "DESCONHECIDO",
     totalLotes: lotes.length, lotesComSaldo: lotes.filter((l) => new Prisma.Decimal(l.saldo).gt(0)).length };

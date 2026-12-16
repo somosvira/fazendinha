@@ -1,10 +1,8 @@
 import { z } from "zod";
-import { hojeFazenda } from "../pecuaria/rebanho/regras.js";
 import { embalagemConferidaSchema } from "./embalagem.js";
+import { dataFisicaSchema, quantidadeEstoqueTextoSchema, resolverDataFisica } from "./validacoes.js";
 
-const quantidadeBaixaSchema = z.string()
-  .regex(/^\d{1,9}(\.\d{1,3})?$/, "Informe uma quantidade positiva com até três casas decimais")
-  .refine(valor => Number(valor) > 0, "A quantidade deve ser maior que zero");
+export const quantidadeBaixaSchema = quantidadeEstoqueTextoSchema;
 const justificativa = z.string({ required_error: "Informe a justificativa" })
   .trim().min(5, "Escreva uma justificativa com pelo menos cinco caracteres").max(500, "A justificativa aceita até 500 caracteres");
 const partida = z.object({
@@ -19,7 +17,7 @@ export const baixaManualSchema = z.object({
   origemId: z.number().int().min(1).max(2_147_483_647).optional(),
   modo: z.enum(["POR_SITIO", "UNICO"]),
   tipo: z.enum(["CONSUMO_INTERNO", "PERDA"]),
-  data: z.string().date("Informe uma data válida").refine(dia => dia <= hojeFazenda(), "A data da baixa não pode estar no futuro"),
+  data: dataFisicaSchema.refine(dia => resolverDataFisica(dia) != null, "A data da baixa não pode estar no futuro"),
   quantidade: quantidadeBaixaSchema,
   unidadeInformada: z.enum(["BASE", "EMBALAGEM"]),
   embalagemConferida: embalagemConferidaSchema.optional(),

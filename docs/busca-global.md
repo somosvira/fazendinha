@@ -145,3 +145,7 @@ O ECC informado na entrada do animal fica disponível na busca de exames após o
 Declarações de parto aparecem no histórico da ficha da matriz. A ficha da cria usa a identidade do registro para abrir o histórico correspondente. A busca global continua indexando o animal pelo cadastro e leva à ficha exata. Datas parciais, fontes e observações das declarações ficam na consulta da ficha, sob seu recorte de sítio.
 
 O diálogo **Detalhar parto** e os cards no cadastro da matriz representam itens do rascunho e ficam fora do catálogo. A seleção de crias consulta animais cadastrados pelo sítio do formulário. Depois de salvar, o vínculo é consultado na ficha da matriz ou da cria.
+
+## Reposição e retirada de caixas
+
+A página **Reposição de estoque** abre `/estoque?aba=reposicao`, com o acesso de leitura do Estoque. Cada necessidade de reposição é calculada a partir da quantidade disponível por lote e sítio e dos limites do produto. Os atalhos de primeira entrada e a seleção do sítio de retirada dependem do produto aberto e ficam na própria tela de estoque. O resultado pesquisável é a ficha do produto. A retirada fica disponível na ficha conforme o modo de controle, o escopo e a permissão de lançamento. Retiradas em embalagem ou na unidade de estoque e seus estornos aparecem na busca de movimentos, com o sítio do fato e acesso ao movimento exato. O PDF é uma exportação da consulta corrente.

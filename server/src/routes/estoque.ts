@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { conflitoTransacaoValidada } from "../lib/transacao-validada.js";
 import { diagnosticarValorizacao, abrirValorizacao } from "../services/estoque/valorizacao.js";
+import { resolverDataFisica } from "../services/estoque/validacoes.js";
 import { consultaValorizacaoSchema, aberturaValorizacaoSchema } from "../services/estoque/valorizacao.schemas.js";
 import { ValorizacaoError } from "../services/estoque/valorizacao.calc.js";
 import { Hono } from "hono";
@@ -18,6 +19,7 @@ import { buscaProdutosSchema, consultaCatalogoProdutosSchema } from "../services
 import * as partidasSvc from "../services/estoque/partidas.js";
 import * as fichaSvc from "../services/estoque/ficha-produto.js";
 import { transferirEstoque } from "../services/estoque/transferencias.js";
+import { registrarRetiradaCaixa, retiradaCaixaSchema } from "../services/estoque/retiradas-caixa.js";
 import { estornarBaixaManual, registrarBaixaManual } from "../services/estoque/baixas.js";
 import { baixaManualSchema, estornoBaixaManualSchema } from "../services/estoque/baixas.schemas.js";
 import { perdaEstoqueSchema, transferenciaEstoqueSchema } from "../services/estoque/transferencias.schemas.js";
@@ -30,7 +32,7 @@ import { exigePermissao, getUsuario } from "../middleware/permissao.js";
 import { apresentarValores, valoresMovimentoEstoque } from "../services/financeiro/visibilidade.js";
 import { temArea, temPermissao } from "../services/auth/papeis.js";
 import { SEM_VINCULO } from "../lib/ids.js";
-import { apresentarGeneticaProduto, exigirPecuariaParaVinculo } from "./produto-genetica.js";
+import { apresentarGeneticaProduto, exigirPecuariaParaVinculo, podeAcessarGenetica } from "./produto-genetica.js";
 
 type Status = 400 | 404 | 409 | 500;
 function fail(e: unknown): { status: Status; body: { error: string; code?: string; campo?: string; produtoExistente?: catalogoProdutosSvc.ProdutoExistente } } {
@@ -161,9 +163,9 @@ export const estoqueRouter = new Hono()
   })
   .post("/estoque/baixas/:id/estornos", exigePermissao("lancar"), validarProduto(estornoBaixaManualSchema), async c => {
     const autor = getUsuario(c);
-    if (!autor || autor.id <= 0) return c.json({ error: "Entre com uma conta de usuário para estornar a baixa", code: "NAO_AUTENTICADO" }, 401);
+    if (!autor || autor.id <= 0) return c.json({ error: "Entre com uma conta de usuário para estornar a saída", code: "NAO_AUTENTICADO" }, 401);
     const id = z.string().uuid().safeParse(c.req.param("id"));
-    if (!id.success) return c.json({ error: "Baixa manual não encontrada", code: "NAO_ENCONTRADO" }, 404);
+    if (!id.success) return c.json({ error: "Baixa ou retirada não encontrada", code: "NAO_ENCONTRADO" }, 404);
     try {
       const propriedadeId = resolverEscopoSidebar(c);
       return c.json(await estornarBaixaManual(id.data, c.req.valid("json").motivo, propriedadeId, autor.id), 201);
@@ -200,6 +202,17 @@ export const estoqueRouter = new Hono()
       if (propriedadeId == null) throw new svc.EstoqueError("VALIDACAO", "Selecione uma fazenda para ajustar o estoque.");
       return c.json(await svc.ajustarContagem({ ...input, propriedadeId, usuarioId: usuarioId(c) }), 201);
     } catch (e) { const { status, body } = fail(e); return c.json(body, status); }
+  })
+  .post("/estoque/retiradas-caixas", exigePermissao("lancar"), validarProduto(retiradaCaixaSchema), async (c) => {
+    try {
+      const input = c.req.valid("json");
+      const propriedadeId = await sitioGravacaoEstoque(c, input.propriedadeId);
+      return c.json(await registrarRetiradaCaixa({ ...input, propriedadeId }, usuarioId(c)), 201);
+    } catch (erro) {
+      if (erro instanceof PropriedadeError) return c.json({ error: erro.message, code: erro.code, campo: "propriedadeId" }, 422);
+      const f = fail(erro);
+      return c.json(f.body, f.body.code === "VALIDACAO" ? 422 : f.status);
+    }
   })
   .post("/estoque/movimentos", exigePermissao("lancar"), zValidator("json", svc.movimentoSchema), async (c) => {
     try {
@@ -238,7 +251,9 @@ export const estoqueRouter = new Hono()
       const input = c.req.valid("query");
       const propriedadeId = await resolverEscopoLeitura(c);
       if (propriedadeId == null) throw new svc.EstoqueError("VALIDACAO", "Selecione um sítio para conferir a valorização");
-      return c.json(await diagnosticarValorizacao(c.req.param("id"), propriedadeId, new Date(`${input.data ?? new Date().toISOString().slice(0,10)}T00:00:00Z`)));
+      const data = resolverDataFisica(input.data);
+      if (!data) throw new svc.EstoqueError("VALIDACAO", "Informe uma data válida para a consulta, até hoje", "data");
+      return c.json(await diagnosticarValorizacao(c.req.param("id"), propriedadeId, data));
     } catch (e) { const f = fail(e); return c.json(f.body, f.status); }
   })
   .post("/estoque/produtos/:id/valorizacao/abertura", exigePermissao("lancar"), zValidator("json", aberturaValorizacaoSchema), async c => {
@@ -278,7 +293,11 @@ export const estoqueRouter = new Hono()
     catch (e) { const f = fail(e); return c.json(f.body, f.status); }
   })
   .get("/estoque/produtos/:id", async (c) => {
-    try { const u = getUsuario(c); return c.json(apresentarGeneticaProduto(c, await fichaSvc.detalheProduto(c.req.param("id"), await resolverEscopoLeitura(c), podeVerCustos(c), u ? temArea(u, "financeiro") : true))); }
+    try {
+      const u = getUsuario(c);
+      const propriedadeId = await resolverEscopoLeitura(c);
+      return c.json(await fichaSvc.detalheProduto(c.req.param("id"), propriedadeId, podeVerCustos(c), u ? temArea(u, "financeiro") : true, podeAcessarGenetica(c)));
+    }
     catch (e) { const f = fail(e); return c.json(f.body, f.status); }
   })
   .get("/estoque/produtos/:id/lotes", zValidator("query", paginaProdutoSchema), async (c) => {

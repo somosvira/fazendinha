@@ -26,6 +26,14 @@ describe("consulta da busca", () => {
     const [r] = await buscarEntidades("184", dono, 7);
     expect(r).toEqual({ tipo: "animal", entidadeId: "animal-184", label: "184 — Estrela", sublabel: "Rebanho › Principal", grupo: "Animais", tab: "pec-rebanho", caminho: "/pecuaria/rebanho/animais/animal-184?propriedadeId=7&sitio=7" });
   });
+  it("consulta retirada e estorno na fonte de movimentos e abre o fato no sítio registrado", async () => {
+    query.mockResolvedValue([{ tipo: "movimento-estoque", id: "estorno-184", label: "Movimento 184", contexto: "Estoque › Principal",
+      alvoId: "estorno-184", propriedadeId: 7 }]);
+    const [r] = await buscarEntidades("estorno retirada", { ...dono, dono: false, areas: ["pecuaria"] }, 7, ["movimento-estoque"]);
+    const consulta = query.mock.calls[0][0].sql;
+    expect(consulta).toContain('LEFT JOIN public."RetiradaCaixaEstoque" r ON r."movimentoId" = COALESCE(m."reversaoDeId", m.id)');
+    expect(r.caminho).toBe("/estoque?aba=movimentacoes&movimentoId=estorno-184&propriedadeId=7&sitio=7");
+  });
   it("categorias vão à consulta atual e parceiros à ficha de leitura", async () => {
     query.mockResolvedValue([
       { tipo: "categoria", id: "c1", label: "Ração & sal", contexto: "Categorias", alvoId: "c1", propriedadeId: null },

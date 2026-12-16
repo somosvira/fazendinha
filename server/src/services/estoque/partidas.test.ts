@@ -23,4 +23,17 @@ describe("contrato de agrupamento por validade", () => {
     await expect(prepararPartidasTx(tx, { produtoId: "produto", rastrearPartidas: true, propriedadeId: 1, tipo: "ENTRADA", quantidade: new Prisma.Decimal(10), partidas: [{ quantidade: 10, validade: "2026-02-31" }] })).rejects.toThrow(/validade válida/);
     expect(criar).not.toHaveBeenCalled();
   });
+  it.each([
+    { partes: [0.5, 0.5], contagemInteira: true, mensagem: /inteira por lote/ },
+    { partes: [0.999], contagemInteira: false, mensagem: /soma dos lotes/ },
+    { partes: [1.0001], contagemInteira: false, mensagem: /quantidade inválida/i },
+  ])("rejeita a distribuição antes de movimentar lotes", async ({ partes, contagemInteira, mensagem }) => {
+    const travar = vi.fn();
+    const tx = { $executeRaw: travar } as unknown as Prisma.TransactionClient;
+    await expect(prepararPartidasTx(tx, {
+      produtoId: "produto", rastrearPartidas: true, propriedadeId: 1, tipo: "ENTRADA",
+      quantidade: new Prisma.Decimal(1), partidas: partes.map(quantidade => ({ quantidade, validade: null })), contagemInteira,
+    })).rejects.toThrow(mensagem);
+    expect(travar).not.toHaveBeenCalled();
+  });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Prisma } from "@prisma/client";
-import { interpretarEmbalagem, quantidadeDaEmbalagem, resolverEmbalagemProduto } from "./embalagem.js";
+import { controleEmbalagemDTO, interpretarEmbalagem, quantidadeDaEmbalagem, resolverEmbalagemProduto, resolverEmbalagemRetirada } from "./embalagem.js";
 
 describe("conteúdo das embalagens", () => {
   it("converte apresentação completa para unidade de consumo", () => {
@@ -50,5 +50,25 @@ describe("conteúdo das embalagens", () => {
     ["L", "Ampola 0,1 mL"],
   ] as const)("recusa unidade incompatível ou conversão sem precisão para %s e %s", (unidade, apresentacao) => {
     expect(resolverEmbalagemProduto({ unidade, apresentacao })).toBeNull();
+  });
+});
+
+describe("embalagem para retirada", () => {
+  it("usa conteúdo estruturado do catálogo, em unidade compatível e com rótulo próprio", () => {
+    expect(resolverEmbalagemRetirada({
+      unidade: "L",
+      produtoCatalogo: { unidadeSugerida: "ML", conteudoEmbalagem: new Prisma.Decimal(500), rotuloEmbalagem: "Frasco" },
+    })).toEqual({ fator: new Prisma.Decimal("0.5"), rotulo: "Frasco", somenteEmbalagem: false });
+  });
+  it("exige conteúdo estruturado e compatível para estabelecer o fator", () => {
+    expect(resolverEmbalagemRetirada({ unidade: "ML", apresentacao: "Frasco 500 ml" })).toBeNull();
+    expect(resolverEmbalagemRetirada({
+      unidade: "UN", conteudoEmbalagem: new Prisma.Decimal(500), unidadeConteudoEmbalagem: "ML", rotuloEmbalagem: "Frasco",
+    })).toBeNull();
+  });
+  it.each([["CX", "Caixa"], ["SC", "Saco"]] as const)("reconhece %s como contagem nativa e respeita a unidade principal legada", (unidade, rotulo) => {
+    expect(resolverEmbalagemRetirada({ unidade })).toEqual({ fator: new Prisma.Decimal(1), rotulo, somenteEmbalagem: true });
+    expect(controleEmbalagemDTO({ unidade, controlePorCaixa: true }).unidadePrincipal).toBe("EMBALAGEM");
+    expect(controleEmbalagemDTO({ unidade }).unidadePrincipal).toBe("BASE");
   });
 });

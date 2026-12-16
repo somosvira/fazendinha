@@ -135,10 +135,13 @@ export const FONTES_BUSCA: FonteBusca[] = [
       concat_ws(' › ', 'Estoque', CASE WHEN escopo.compartilhado THEN 'Estoque único' ELSE p.nome END, to_char(m.data, 'DD/MM/YYYY')) AS contexto,
       concat_ws(' ', m.seq::text, pr.nome, m.origem::text, m.observacao, CASE WHEN baixa."movimentoId" IS NOT NULL THEN
         concat_ws(' ', 'baixa manual', CASE WHEN m."reversaoDeId" IS NOT NULL THEN 'estorno' END,
-          COALESCE(baixa."motivoPerda"::text, 'consumo interno')) END) AS texto,
+          COALESCE(baixa."motivoPerda"::text, 'consumo interno')) END,
+        CASE WHEN r."movimentoId" IS NOT NULL THEN concat_ws(' ',
+          CASE WHEN m."reversaoDeId" IS NOT NULL THEN 'estorno' END, 'retirada', r."rotuloEmbalagem") END) AS texto,
       m.id AS "alvoId", CASE WHEN NOT escopo.compartilhado THEN m."propriedadeId" END AS "propriedadeId", escopo.compartilhado
       FROM public."MovimentoEstoque" m JOIN public."Produto" pr ON pr.id = m."produtoId"
       LEFT JOIN public."BaixaManualEstoque" baixa ON baixa."movimentoId" = COALESCE(m."reversaoDeId", m.id)
+      LEFT JOIN public."RetiradaCaixaEstoque" r ON r."movimentoId" = COALESCE(m."reversaoDeId", m.id)
       CROSS JOIN LATERAL (SELECT m."estoqueUnico" AND baixa."movimentoId" IS NOT NULL AS compartilhado) escopo
       LEFT JOIN public."Propriedade" p ON p.id = m."propriedadeId"`,
     caminho: r => `/estoque?aba=movimentacoes&movimentoId=${r.id}` },

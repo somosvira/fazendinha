@@ -45,6 +45,62 @@ export function podeAjustarEstoque(): boolean {
   return podeAcessarArea("financeiro") && (!!u.dono || u.flags.includes("lancar"));
 }
 
+export type FiltroReposicaoEstoque = "todos" | "agora" | "proximos";
+
+type RecorteReposicaoEstoque = {
+  filtro?: FiltroReposicaoEstoque;
+  produtoId?: string;
+  propriedadeId?: number;
+  pagina?: number;
+};
+
+function inteiroPositivoDaUrl(valor: string | null): number | undefined {
+  if (!valor || !/^\d+$/.test(valor)) return;
+  const numero = Number(valor);
+  return numero > 0 && numero <= 2147483647 ? numero : undefined;
+}
+
+export function lerRecorteReposicaoEstoque(params: URLSearchParams): RecorteReposicaoEstoque {
+  const filtro = params.get("filtro");
+  return {
+    filtro: filtro === "agora" || filtro === "proximos" ? filtro : "todos",
+    produtoId: params.get("produtoId") || undefined,
+    propriedadeId: inteiroPositivoDaUrl(params.get("propriedadeId")),
+    pagina: inteiroPositivoDaUrl(params.get("pagina")),
+  };
+}
+
+function parametrosReposicaoEstoque({ filtro, produtoId, propriedadeId, pagina }: RecorteReposicaoEstoque) {
+  const params = new URLSearchParams();
+  if (filtro && filtro !== "todos") params.set("filtro", filtro);
+  if (produtoId) params.set("produtoId", produtoId);
+  if (propriedadeId) params.set("propriedadeId", String(propriedadeId));
+  if (pagina && pagina > 1) params.set("pagina", String(pagina));
+  return params;
+}
+
+export function hrefReposicaoEstoque(recorte: RecorteReposicaoEstoque = {}): string {
+  const params = parametrosReposicaoEstoque(recorte);
+  return `/estoque?aba=reposicao${params.size ? `&${params}` : ""}`;
+}
+
+export function hrefFichaDaReposicaoEstoque(produtoId: string, sitioProduto: number | undefined, recorte: RecorteReposicaoEstoque): string {
+  const params = parametrosReposicaoEstoque(recorte);
+  params.set("origem", "reposicao");
+  if (sitioProduto) params.set("sitioProduto", String(sitioProduto));
+  return `/estoque/produtos/${encodeURIComponent(produtoId)}?${params}`;
+}
+
+export function lerOrigemReposicaoEstoque(search: string): string | null {
+  const params = new URLSearchParams(search);
+  return params.get("origem") === "reposicao" ? hrefReposicaoEstoque(lerRecorteReposicaoEstoque(params)) : null;
+}
+
+export function lerSitioFichaReposicao(search: string): number | undefined {
+  const params = new URLSearchParams(search);
+  return params.get("origem") === "reposicao" ? inteiroPositivoDaUrl(params.get("sitioProduto")) : undefined;
+}
+
 export function podeDarBaixaEstoque(): boolean {
   if (somenteConsulta()) return false;
   const usuario = getUsuario();
