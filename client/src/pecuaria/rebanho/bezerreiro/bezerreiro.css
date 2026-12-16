@@ -147,3 +147,19 @@ p.bez-estado:not([role]){margin:16px 0;padding:24px 20px;border:1px dashed var(-
 /* Barra de ação e listas soltas dentro da superfície seguem o mesmo recuo das seções. */
 .bez-superficie>:is(.bez-sectionhead,.fin-consulta-responsiva,.bez-paginacao,.fin-vazio){margin-inline:24px}
 .bez-superficie>.bez-sectionhead{margin-top:24px}
+
+/* Ações nas linhas das tabelas quebram para baixo em vez de empurrar a tabela para fora do painel. */
+.bezerreiro td .bez-acoes{flex-wrap:wrap;justify-content:flex-end;gap:8px;white-space:normal}
+.bez-codigo{white-space:nowrap}
+
+/* Acompanhamento do animal: conteúdo com o mesmo recuo das seções do painel. */
+@media(min-width:601px){.bez-superficie>.bezerreiro{margin:24px}}
+/* Colostragem e imunidade lado a lado só quando as tabelas cabem; com as duas colunas, os cabeçalhos ficam alinhados. */
+@media(max-width:1699px){.bez-colunas{grid-template-columns:minmax(0,1fr)}}
+@media(min-width:1700px){.bez-colunas>section>.bez-sectionhead{flex-direction:column;align-items:flex-start;gap:12px}}
+/* No celular o painel já tem 16px de respiro: os blocos internos não somam outro recuo lateral. */
+@media(max-width:600px){.bez-superficie>:is(.bez-painel-operacional,.bez-conteudo,.bez-estado,section:not(.consulta-barra),p,h2,h3,.bez-sectionhead,.fin-consulta-responsiva,.bez-paginacao,.fin-vazio){margin-inline:0}}
+/* Tabelas do bezerreiro têm muitas colunas curtas: respiro lateral menor para caberem no painel sem rolagem. */
+@media(min-width:601px){:root .bezerreiro .fin-tabela-desktop table:not(.rg-tabela) > :is(thead,tbody) > tr > :is(th,td){padding-inline:12px}}
+/* A tabela compartilhada reserva 120px por coluna; a partir de 1024px as do bezerreiro cabem pelo conteúdo (as ações quebram linha). */
+@media(min-width:1024px){.bezerreiro .fin-tabela-desktop>table{min-width:0 !important}}
