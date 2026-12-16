@@ -10,6 +10,11 @@
 // O decimal.js-light recusa Infinity e NaN já no construtor, então todo valor
 // existente é finito: `isFinite()` → true e `isNaN()` → false são exatos.
 // Arredondamentos usam `toDecimalPlaces(0, modo)`, que existe nos dois.
+//
+// `Prisma.Decimal` no Worker é uma subclasse do Decimal do decimal.js-light, e
+// os valores lidos do banco são instâncias da classe base. Por isso os métodos
+// vão para o protótipo mais baixo da cadeia (o da classe base), que as duas
+// classes herdam.
 import { Prisma } from "@prisma/client";
 
 type ModoArredondamento = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
@@ -24,7 +29,9 @@ type ConstrutorDecimal = { prototype: object; rounding?: number };
 const ROUND_DOWN = 1, ROUND_CEIL = 2, ROUND_FLOOR = 3;
 
 export function completarDecimal(Decimal: ConstrutorDecimal) {
-  const proto = Decimal.prototype as Record<string, unknown>;
+  // Sobe até o último protótipo antes de Object.prototype: a classe base.
+  let proto = Decimal.prototype as Record<string, unknown>;
+  for (let acima = Object.getPrototypeOf(proto); acima && acima !== Object.prototype; acima = Object.getPrototypeOf(acima)) proto = acima;
   const definir = (nome: string, fn: (this: DecimalLight, ...args: never[]) => unknown) => {
     if (typeof proto[nome] !== "function") Object.defineProperty(proto, nome, { value: fn, writable: true, configurable: true });
   };
