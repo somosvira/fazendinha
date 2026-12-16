@@ -28,6 +28,8 @@ export type PaginacaoTerranoProps = {
   compacta?: boolean;
   ocultarControlesPaginaUnica?: boolean;
   ocultarResumoPaginaUnica?: boolean;
+  /** Só anterior/páginas/próxima, sem contagem nem seletor de tamanho. */
+  somenteControles?: boolean;
 };
 
 function numerosVisiveis(pagina: number, total: number, compacta: boolean): (number | string)[] {
@@ -73,7 +75,7 @@ export function partesPaginacao({ paginas, total, opcoesPorPagina, app, temSelet
 export function PaginacaoTerrano({
   pagina, totalPaginas, total, porPagina, rotulo, substantivo, onPagina, onPorPagina,
   opcoesPorPagina = TAMANHOS_PAGINACAO, idSelect, limiteOpcoes = Infinity, className, carregando = false,
-  compacta = false, ocultarControlesPaginaUnica = true, ocultarResumoPaginaUnica = false,
+  compacta = false, ocultarControlesPaginaUnica = true, ocultarResumoPaginaUnica = false, somenteControles = false,
 }: PaginacaoTerranoProps) {
   const idGerado = useId();
   const idTamanho = idSelect ?? idGerado;
@@ -83,7 +85,7 @@ export function PaginacaoTerrano({
   const atual = Math.max(1, Math.min(pagina, paginas));
   const primeira = (atual - 1) * porPagina + 1;
   const ultima = Math.min(atual * porPagina, total);
-  const partes = partesPaginacao({ paginas, total, opcoesPorPagina, app: modoAppAtivo(), temSeletor: !!onPorPagina, ocultarControlesPaginaUnica, ocultarResumoPaginaUnica });
+  const partes = partesPaginacao({ paginas, total, opcoesPorPagina, app: modoAppAtivo(), temSeletor: !!onPorPagina && !somenteControles, ocultarControlesPaginaUnica, ocultarResumoPaginaUnica });
   const mudarPorPagina = partes?.seletor ? onPorPagina : undefined;
   useEffect(() => {
     if (salto.current) salto.current.value = String(atual);
@@ -97,7 +99,7 @@ export function PaginacaoTerrano({
 
   return (
     <Pagination aria-label={rotulo} className={cn("@container items-center justify-between gap-x-3 gap-y-2 text-sm tabular-nums", compacta ? "flex-nowrap gap-x-2" : "flex-wrap", className)}>
-      {mostrarResumo && <span className={cn("whitespace-nowrap text-ink-3", compacta && "text-xs")} aria-live={carregando ? "off" : "polite"}>
+      {mostrarResumo && !somenteControles && <span className={cn("whitespace-nowrap text-ink-3", compacta && "text-xs")} aria-live={carregando ? "off" : "polite"}>
         {total ? `${primeira.toLocaleString("pt-BR")}–${ultima.toLocaleString("pt-BR")} de ${total.toLocaleString("pt-BR")}` : "0"}{substantivo && (compacta ? <span className="hidden @[640px]:inline">{` ${substantivo}`}</span> : ` ${substantivo}`)}
       </span>}
       {mudarPorPagina && <div className="flex shrink-0 items-center gap-2">
