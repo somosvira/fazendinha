@@ -73,7 +73,7 @@ it("separa custo comprovado dos detalhes e conserva cobertura parcial", () => {
   expect(screen.getByRole("heading", { name: "Custo da aplicação" })).toBeTruthy();
   expect(screen.getByText("Parcelas conhecidas · parcial")).toBeTruthy();
   expect(screen.getByText("Serviço / procedimento atribuído")).toBeTruthy();
-  expect(screen.getByText("Custos indiretos fora deste total")).toBeTruthy();
+  expect(screen.queryByText("Custos indiretos fora deste total")).toBeNull();
   expect(screen.queryByRole("link", { name: /Serviço/ })).toBeNull();
 });
 

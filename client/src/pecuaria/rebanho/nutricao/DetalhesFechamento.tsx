@@ -2,6 +2,8 @@ import { ReferenciaLeite } from "./ReferenciaLeite";
 import { DistribuicaoCustoFechamento } from "./DistribuicaoCustoFechamento";
 import { TabelaConsultaLocal } from "@/financeiro/TabelaConsultaLocal";
 import { type ColunaTabela, Panel, Pill, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
+import { IndicadorFinanceiro } from "../../../financeiro/DashboardResumo";
+import { ClipboardCheck, Coins, Wallet } from "lucide-react";
 import { formatarDataBR } from "../lib/rotulos";
 import type { Fechamento } from "./api";
 import { custoTexto, LinkNutricional, rotaNutricao, SituacaoFechamento } from "./componentes";
@@ -62,22 +64,15 @@ export function DetalhesFechamento({ fechamento: f, podeLancar = false, metadado
     <section className="nutricao-fechamento-resumo" aria-labelledby="nutricao-resumo-fechamento">
       <h2 id="nutricao-resumo-fechamento" className="sr-only">Resumo do fechamento</h2>
       {!metadadosNoCabecalho && <MetadadosFechamento fechamento={f} />}
-      <dl className="nutricao-fechamento-indicadores">
-        <div>
-          <dt>Consumo conferido</dt>
-          {f.itens.length === 1 ? <><dd>{quantidadeNutricional(f.itens[0].quantidadeConfirmada)} {un(f.itens[0].unidade)}</dd>
-            <dd>{quantidadeNutricional(f.itens[0].quantidadePrevista)} {un(f.itens[0].unidade)} previstos · <DiferencaConsumo item={f.itens[0]} /></dd>
-          </> : <dd>{f.itens.length} ingredientes</dd>}
-        </div>
-        {f.verValores && <div>
-          <dt>Custo do fechamento</dt><dd>{custoTexto(f.custoConhecido)}</dd>
-          <dd>{f.coberturaCustoCompleta ? <p>Custo integralmente apurado</p> : <>
-            {f.custoConhecido != null && <p>Parcial: falta o custo de parte dos ingredientes</p>}
-            <ul className="nutricao-motivos">{pendenciasCusto(f).map(m => <li key={m}>{m}</li>)}</ul>
-          </>}
-          {f.custoConhecido != null && <p>Custo por animal-dia: <strong>{custoTexto(f.animalDias > 0 ? String(Number(f.custoConhecido) / f.animalDias) : null)}</strong></p>}</dd>
-        </div>}
-      </dl>
+      <div className="dashboard-indicadores nutricao-fechamento-indicadores">
+        {f.itens.length === 1
+          ? <IndicadorFinanceiro label="Consumo conferido" icon={ClipboardCheck} tom="neutro" valorFormatado={`${quantidadeNutricional(f.itens[0].quantidadeConfirmada)} ${un(f.itens[0].unidade)}`}
+              detalhe={`${quantidadeNutricional(f.itens[0].quantidadePrevista)} ${un(f.itens[0].unidade)} previstos · ${diferencaConsumo(f.itens[0])?.texto ?? "Igual ao previsto"}`} alerta={diferencaConsumo(f.itens[0])?.alerta} />
+          : <IndicadorFinanceiro label="Consumo conferido" icon={ClipboardCheck} tom="neutro" valorFormatado={`${f.itens.length} ingredientes`} />}
+        {f.verValores && <IndicadorFinanceiro label="Custo do fechamento" icon={Wallet} tom="neutro" valorFormatado={custoTexto(f.custoConhecido)}
+          detalhe={f.coberturaCustoCompleta ? "Custo integralmente apurado" : [f.custoConhecido != null ? "Parcial: falta o custo de parte dos ingredientes" : null, ...pendenciasCusto(f)].filter(Boolean).join(" · ")} alerta={!f.coberturaCustoCompleta} />}
+        {f.verValores && f.custoConhecido != null && <IndicadorFinanceiro label="Custo por animal-dia" icon={Coins} tom="neutro" valorFormatado={custoTexto(f.animalDias > 0 ? String(Number(f.custoConhecido) / f.animalDias) : null)} />}
+      </div>
       <dl className="nutricao-fechamento-contexto">
         <div><dt>Receita</dt><dd>{f.vigencia.dieta.nome} · v{f.vigencia.dieta.versao}</dd></div>
         <div><dt>Centro de custo</dt><dd>{f.centroCusto.nome}</dd></div>
@@ -94,7 +89,7 @@ export function DetalhesFechamento({ fechamento: f, podeLancar = false, metadado
     {f.itens.filter(i => i.leite).map(i => <Panel key={i.produtoId}><div className="nutricao-card-cabecalho"><h2 className="h3">Leite fornecido · {i.produto.nome}</h2></div><div className="nutricao-card-corpo"><ReferenciaLeite leite={i.leite!} propriedadeId={f.propriedadeId} verValores={f.verValores} verReferenciasComerciais={f.verReferenciasComerciais ?? false} animais={f.participacoes.map(p => ({ animalId: p.animalId, brinco: p.animal.brinco }))} podeLancar={podeLancar && f.status === "CONFIRMADO"} onRecarregar={onRecarregar} /></div></Panel>)}
     <Panel><div className="nutricao-card-cabecalho"><div><h2 className="h3">Atribuição aos animais </h2></div><Pill>{f.participacoes.length} animais</Pill></div>
       {f.verValores && !custoAnimais && <p className="nutricao-nota px-5 pb-2">O custo de cada animal aparece quando o custo do fechamento for apurado.</p>}
-      <TabelaConsultaLocal icone={ICONES_TABELA.animal} camposOrdenaveis={[{chave:"dias",rotulo:"Dias no lote",tipo:"numero",obter:p=>p.dias},...(custoAnimais?[{chave:"medio",rotulo:"Custo por animal-dia",tipo:"numero" as const,obter:(p:Fechamento["participacoes"][number])=>p.custoConhecidoPorDia}]:[])]} buscarPor={p=>p.animal.brinco} definicoes={[
+      <TabelaConsultaLocal paginacaoSimples icone={ICONES_TABELA.animal} camposOrdenaveis={[{chave:"dias",rotulo:"Dias no lote",tipo:"numero",obter:p=>p.dias},...(custoAnimais?[{chave:"medio",rotulo:"Custo por animal-dia",tipo:"numero" as const,obter:(p:Fechamento["participacoes"][number])=>p.custoConhecidoPorDia}]:[])]} buscarPor={p=>p.animal.brinco} definicoes={[
         {chave:"animal",rotulo:"Animal",tipo:"texto",obter:p=>p.animal.brinco},
         ...(custoAnimais?[{chave:"custo",rotulo:"Custo conhecido",tipo:"valor" as const,obter:(p: Fechamento["participacoes"][number])=>p.custoConhecido,limiteSugerido:Math.max(1,...f.participacoes.map(p=>Number(p.custoConhecido??0)))}]:[]),
       ]} rotulo="Atribuição do consumo aos animais" itens={f.participacoes} chaveDe={(p) => p.animalId} colunas={[

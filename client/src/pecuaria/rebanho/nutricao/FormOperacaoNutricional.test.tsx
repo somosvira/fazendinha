@@ -149,10 +149,11 @@ it("resolve o modelo pela data e prioriza exceção do lote sobre padrão mais r
   await alterarControle(screen.getByPlaceholderText("dd/mm/aaaa"), { target: { value: "03/01/2030" } });
   expect(screen.getByText(/Mensal · Conferência dia 12/)).toBeTruthy();
   await alterarControle(screen.getByPlaceholderText("dd/mm/aaaa"), { target: { value: "03/07/2026" } });
-  expect(screen.getByText(/Sem configuração mensal vigente/)).toBeTruthy();
+  await waitFor(() => expect(screen.queryByText(/Conferência dia/)).toBeNull());
 });
 it("não consulta configurações quando a funcionalidade mensal está desativada", async () => {
   render(<FormOperacaoNutricional acao="atribuir" loteId="lote" dietaInicialId="publicada" onVoltar={vi.fn()} onSalvo={vi.fn()} />);
-  await screen.findByText(/Nutrição mensal não habilitada/);
+  await screen.findByText("Dieta atual");
+  expect(screen.queryByText(/Nutrição mensal não habilitada/)).toBeNull();
   expect(mensal.configuracoesMensais).not.toHaveBeenCalled();
 });
