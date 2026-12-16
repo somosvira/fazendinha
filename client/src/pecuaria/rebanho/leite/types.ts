@@ -37,6 +37,7 @@ export interface ConfiguracaoOrdenha {
   vigenteDesde: string;
   inicial: boolean;
   fonteProducao?: "INDIVIDUAL" | "GERAL";
+  referenciaIndividualQuantidade?: number;
   intervaloIndividualQuantidade?: number;
   intervaloIndividualUnidade?: "DIAS" | "MESES";
   criterioColostro?: CriterioColostro | null;
@@ -113,6 +114,7 @@ export interface SalvarFolhaInput {
 export interface ConfiguracaoInput {
   criterioColostro?: CriterioColostro | null;
   fonteProducao?: "INDIVIDUAL" | "GERAL";
+  referenciaIndividualQuantidade?: number;
   intervaloIndividualQuantidade?: number;
   intervaloIndividualUnidade?: "DIAS" | "MESES";
   chave: string;

@@ -149,3 +149,7 @@ O diálogo **Detalhar parto** e os cards no cadastro da matriz representam itens
 ## Reposição e retirada de caixas
 
 A página **Reposição de estoque** abre `/estoque?aba=reposicao`, com o acesso de leitura do Estoque. Cada necessidade de reposição é calculada a partir da quantidade disponível por lote e sítio e dos limites do produto. Os atalhos de primeira entrada e a seleção do sítio de retirada dependem do produto aberto e ficam na própria tela de estoque. O resultado pesquisável é a ficha do produto. A retirada fica disponível na ficha conforme o modo de controle, o escopo e a permissão de lançamento. Retiradas em embalagem ou na unidade de estoque e seus estornos aparecem na busca de movimentos, com o sítio do fato e acesso ao movimento exato. O PDF é uma exportação da consulta corrente.
+
+## Lactação e produção de leite
+
+A busca por planilha, Excel e total diário leva a **Leite → Ordenhas**. É preciso selecionar o sítio para informar o total. A busca por aviso de secagem leva à configuração geral de alertas reprodutivos. As correções, reversões e aberturas exigem a ficha da matriz selecionada e o sítio autorizado na data. Por isso, ficam dentro da ficha em vez de serem ações avulsas na busca. Valores e motivos individuais não são indexados.

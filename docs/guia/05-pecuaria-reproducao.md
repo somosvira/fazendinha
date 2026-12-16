@@ -20,7 +20,7 @@ O **ciclo produtivo** acompanha início/encerramento de lactação e medições.
 | Diagnóstico positivo | Gestação comprovada | Exame, gestação e tentativa vinculada quando conhecida | Gestante; vínculo desconhecido permanece explícito |
 | Reconfirmação/sexagem | Acompanhamento da mesma gestação | Novas evidências | Mantém gestação; não cria outra tentativa/gestação |
 | Secagem | Encerramento produtivo informado | Encerramento da lactação | Seca, podendo continuar gestante |
-| Parto | Nascimento/desfecho da gestação | Um parto e os resultados de cada cria | Encerra gestação e reinicia tentativas; lactação depende de registro |
+| Parto | Nascimento/desfecho da gestação | Um parto e os resultados de cada cria | Encerra a gestação. Na matriz leiteira, nascimento e natimorto abrem lactação. Aborto exige escolha para abrir |
 | Pós-parto | Recuperação e acompanhamento | Ocorrências, tratamentos e exame de aptidão | Vazia não significa imediatamente apta |
 
 No pós-parto, consulte a avaliação de aptidão e a política do sítio ao preparar o próximo atendimento.
@@ -86,7 +86,15 @@ Perda precisa de explicação e pode ter causa desconhecida, suspeita ou confirm
 
 Aborto é um desfecho de parto na contagem do sistema e participa da análise de perdas sem duplicação. Natimorto é identificado no nascimento e não gera animal ativo. Morte depois de nascimento vivo usa a baixa normal da cria. Gêmeos são várias crias de um único parto.
 
-Ao confirmar o parto, confira também as crias vivas registradas junto com ele. Uma cria sem brinco definitivo permanece identificada provisoriamente. Filiação respeita genética/gestação; peso pode ser informado e vinculado. Início da lactação é explícito; aborto não abre lactação por suposição.
+Ao confirmar o parto, confira também as crias vivas registradas junto com ele. Uma cria sem brinco definitivo permanece identificada provisoriamente. Filiação respeita genética/gestação; peso pode ser informado e vinculado. A matriz leiteira que pariu, inclusive a receptora, entra em lactação com DEL 0 no dia do parto. Gêmeos iniciam uma única lactação. O natimorto segue a mesma regra. No aborto, marque o início somente se ocorreu. Se já existe uma lactação, o aborto por si só a preserva.
+
+Na ficha da matriz, em **Produção → Gerenciar lactação**, use **Reverter abertura** quando a vaca não chegou a iniciar a lactação. Justifique a reversão. Ela preserva o parto e registra a correção. Resolva medições, confirmações e documentos vinculados antes de reverter. Se a vaca produziu e depois secou, informe a secagem no dia do procedimento.
+
+Quando a lactação anterior ainda está aberta no novo parto, a troca ocorre em uma única operação. O encerramento fica em revisão. Em **Corrigir lactação**, na anterior, informe a data real da secagem e a hora se conhecida. Para confirmar que não houve intervalo seco, mantenha o encerramento no instante do novo parto e explique o ocorrido. Uma correção de data não apaga litros medidos. Se houver conflito com uma medição, confira primeiro a origem e o horário dessa medição.
+
+Em **Configurações → Pecuária → Reprodução → Alertas operacionais**, a gestão pode ativar ou desativar o aviso de secagem e escolher de 1 a 365 dias corridos de antecedência. O padrão é 60 dias antes da previsão do parto. Consulte **Pecuária → Alertas → Reprodução**. Um aviso não encerra a lactação. Alterar uma configuração geral afeta o rebanho na próxima avaliação. Mudança de previsão, transferência, baixa, secagem e reversão reavaliam o animal.
+
+Para uma matriz comprada já lactante, use **Informar lactação histórica**. Informe a data de início conhecida e o motivo ou a fonte. O parto anterior é opcional. Se registrado em **Partos e crias → Informar parto anterior**, um relato da mesma vaca com data completa correspondente pode ser vinculado. Para corrigir a data, desvincule o relato, corrija os dois registros e vincule-os novamente. O sistema preserva a data de entrada no plantel.
 
 Em **Registrar parto**, abra **Parto e crias** ou **Pós-parto** para preencher cada seção; ao abrir uma, a outra é recolhida e conserva o que foi preenchido. Em **Parto e crias**, **Observações do parto** e **Brinco** são opcionais para um nascimento. Para aborto, informe uma explicação de pelo menos cinco caracteres. O campo **Responsável pelo parto** identifica quem acompanhou o fato. A autoria identifica quem fez o lançamento.
 

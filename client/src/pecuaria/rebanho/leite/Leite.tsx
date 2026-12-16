@@ -1,3 +1,4 @@
+import { destinoControleIndividual } from "./destino-controle-individual";
 import { PaginacaoTerrano } from "@/components/PaginacaoTerrano";
 import { AvisosAplicacoesTablet } from "./AvisosAplicacoesTablet";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -102,6 +103,7 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
   const [busca, setBusca] = useState(
     () => new URLSearchParams(location.search).get("leiteBusca") ?? "",
   );
+  const [destino, setDestino] = useState(() => destinoControleIndividual(new URLSearchParams(location.search)));
   const [revisao, setRevisao] = useState(0);
   const geracao = useRef(0);
   const tentativas = useRef<Record<string, string>>({});
@@ -134,6 +136,7 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
       if (dataValida(d)) setData(d);
       setPosicao(p.get("ordenha") ?? "");
       setBusca(p.get("leiteBusca") ?? "");
+      setDestino(() => destinoControleIndividual(p));
       setPagina(Math.max(1, Number(p.get("leitePagina")) || 1));
     };
     window.addEventListener("popstate", ouvir);
@@ -260,6 +263,11 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
     setBusca(buscaNova);
     setPagina(paginaNova);
     const u = new URL(location.href);
+    if (buscaNova !== busca) {
+      setDestino(null);
+      u.searchParams.delete("leiteAnimalId");
+      u.searchParams.delete("leiteSitioId");
+    }
     if (buscaNova) u.searchParams.set("leiteBusca", buscaNova);
     else u.searchParams.delete("leiteBusca");
     u.searchParams.set("leitePagina", String(paginaNova));
@@ -387,7 +395,7 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
     celulasAtivas.filter((c) => c.posicaoId === posicao),
   );
   const total = resumirCelulas(celulasAtivas);
-  const filtrados = ativos.filter((a) =>
+  const filtrados = ativos.filter((a) => destino ? folha && destino(a.animalId, folha.propriedadeId) :
     `${a.nome ?? ""} ${a.brinco}`
       .toLocaleLowerCase("pt-BR")
       .includes(busca.toLocaleLowerCase("pt-BR")),
@@ -788,7 +796,7 @@ export function Leite({ podeLancar, acoesContainer }: { podeLancar: boolean; aco
               </div>
               {!filtrados.length && (
                 <p className="leite-vazio">
-                  {ativos.length
+                  {destino ? "O animal da ficha não está na ordenha deste sítio e data. Altere a busca para consultar outros animais." : ativos.length
                     ? "Nenhum animal corresponde à busca."
                     : "Nenhum animal na população desta data. A ausência de registros não representa produção zero."}
                 </p>

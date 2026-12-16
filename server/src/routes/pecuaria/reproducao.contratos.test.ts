@@ -4,6 +4,10 @@ import { exigeArea } from "../../middleware/permissao.js";
 import { uid } from "../../lib/uid.fixture.js";
 
 const mocks = vi.hoisted(() => ({ catalogo:vi.fn(), criarCatalogo:vi.fn(), obterContexto:vi.fn(), previaAvaliacao:vi.fn(), leitura: vi.fn(), escrita: vi.fn(), painel: vi.fn(), tentativa: vi.fn(), avaliacao: vi.fn(), detalheVisita: vi.fn(), sugestoes: vi.fn(), confirmar: vi.fn(), programacoes: vi.fn(), programar: vi.fn(), iniciar: vi.fn(), reprogramar: vi.fn(), executar: vi.fn(), agenda: vi.fn(), previaPlanner: vi.fn(), tarefaVisita: vi.fn(), emitir: vi.fn(), obterEmissao: vi.fn(), indicadores: vi.fn(), partos: vi.fn(), manejoAptidao: vi.fn(), pesoSecagem: vi.fn(), encerrarLactacao: vi.fn() }));
+const reverterAbertura = vi.hoisted(() => vi.fn());
+vi.mock("../../services/pecuaria/reproducao/lactacoes.js", async original => ({
+  ...await original<typeof import("../../services/pecuaria/reproducao/lactacoes.js")>(), reverterAbertura,
+}));
 const configuracaoPrevisao = vi.hoisted(() => ({ obter: vi.fn(), salvar: vi.fn() }));
 vi.mock("../../services/pecuaria/reproducao/previsao-parto.js", async original => ({
   ...await original<typeof import("../../services/pecuaria/reproducao/previsao-parto.js")>(),
@@ -251,6 +255,21 @@ it("participações da ficha exigem animal válido e sessão, aplicam escopo e a
   expect(await resposta.json()).toMatchObject([{participantes:[{tarefas:[{realizadoSnapshot:{valorServicoAtribuido:"30"}}]}]}]);
 });
 
+it("reversão exige autoria, autorização, motivo e a chave de reenvio", async () => {
+  const caminho = `/reproducao/lactacoes/${uid(3)}/reversao-abertura`;
+  const input = { chave: uid(1), animalId: uid(2), propriedadeId: 9, motivo: "Matriz sem abertura confirmada" };
+  const pedido = (dados: object) => ({ method: "POST", headers: json, body: JSON.stringify(dados) });
+  expect((await app(null).request(caminho, pedido(input))).status).toBe(401);
+  expect((await app({ ...usuario, flags: [] }).request(caminho, pedido(input))).status).toBe(403);
+  expect((await app().request(caminho, pedido({ ...input, motivo: "  " }))).status).toBe(422);
+  expect((await app().request(caminho, pedido({ ...input, chave: undefined }))).status).toBe(422);
+  expect(reverterAbertura).not.toHaveBeenCalled();
+  reverterAbertura.mockResolvedValue({ id: uid(3), revertida: true });
+  expect((await app().request(caminho, pedido(input))).status).toBe(200);
+  expect(mocks.escrita).toHaveBeenCalledWith(expect.anything(), 9);
+  expect(reverterAbertura).toHaveBeenCalledWith(uid(3), { ...input, propriedadeId: 2 }, 7);
+});
+
 describe("peso da secagem: rota e contrato autorizado", () => {
   const caminho = `/reproducao/lactacoes/${uid(2)}/peso-secagem`;
   const input = { chave: uid(1), propriedadeId: 2, motivo: "Vincular peso conferido no encerramento", pesoSecagem: { acao: "VINCULAR", pesagemId: uid(3) } };
@@ -267,6 +286,13 @@ describe("peso da secagem: rota e contrato autorizado", () => {
     expect(mocks.pesoSecagem).not.toHaveBeenCalled();
     mocks.pesoSecagem.mockRejectedValue(new RebanhoError("CONFLITO","Outro peso ativo neste encerramento","pesoSecagem"));
     expect((await app().request(caminho,{method:"POST",headers:json,body:JSON.stringify(input)})).status).toBe(409);
+  });
+  it("encaminha a hora local de secagem quando informada", async () => {
+    mocks.encerrarLactacao.mockResolvedValue({id:uid(2)});
+    const body = JSON.stringify({ ...input, data: "2026-10-20", horario: "11:59" });
+    const r = await app().request(`/reproducao/lactacoes/${uid(2)}/encerramento`, { method:"POST", headers:json, body });
+    expect(r.status).toBe(200);
+    expect(mocks.encerrarLactacao).toHaveBeenCalledWith(uid(2), 2, "2026-10-20", input.motivo, 7, expect.objectContaining({ horario: "11:59" }));
   });
   it("encerramento encaminha a opção opcional de peso e a chave sem mudar sua identidade", async () => {
     mocks.encerrarLactacao.mockResolvedValue({id:uid(2)});

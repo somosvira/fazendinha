@@ -144,7 +144,7 @@ async function previaTx(
         impedimentos.push("Reabrir a gestação conflita com outra gestação ou parto; revise a cronologia antes");
     }
     const lactacao = await tx.lactacaoAnimal.findFirst({
-      where: { partoId: id },
+      where: { OR: [{ partoId: id }, { encerramentoPorPartoId: id }] },
     });
     if (lactacao)
       impedimentos.push(

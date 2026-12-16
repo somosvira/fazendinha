@@ -249,6 +249,7 @@ export async function conferirHistoricoDosFatos(
   const origensGerais = await consultarOrigensGeraisTx(tx, animalIds);
   const destinosLeite = await tx.parcelaDestinoLeite.findMany({ where: { animalId: { in: animalIds }, ativo: true, destino: { status: "CONFIRMADO" } },
     select: { animalId: true, destino: { select: { propriedadeId: true, data: true } } } });
+  const porId = new Map(animais.map((a) => [a.id, a]));
   const reprodutivos = [
     ...tentativas,
     ...avaliacoes,
@@ -256,7 +257,16 @@ export async function conferirHistoricoDosFatos(
     ...iniciais,
     ...restricoes,
     ...gestacoes.map((g) => ({ ...g, data: g.confirmadaEm })),
-    ...lactacoes.map((l) => ({ ...l, data: l.inicio })),
+    ...lactacoes.map(l => {
+      if (l.origem !== "COMPRA_EM_LACTACAO") return { ...l, data: l.inicio };
+      const matriz = porId.get(l.animalId)!;
+      if (matriz.origem !== "COMPRADO" || l.inicio < matriz.dataNascimento ||
+          (!l.partoId && l.inicio > matriz.dataEntrada) || (l.encerradaEm && l.encerradaEm <= matriz.dataEntrada))
+        throw new RebanhoError("CONFLITO", "Confira o início da lactação documentada antes da compra");
+      return { ...l, data: l.inicio < matriz.dataEntrada ? matriz.dataEntrada : l.inicio };
+    }),
+    ...lactacoes.flatMap(l => l.encerradaEm && l.encerramentoPropriedadeId != null
+      ? [{ ...l, data: l.encerradaEm, propriedadeId: l.encerramentoPropriedadeId }] : []),
   ];
   const crias = await tx.criaParto.findMany({
     where: { animalId: { in: animalIds }, viva: true, statusParto: "VALIDO" },
@@ -264,7 +274,6 @@ export async function conferirHistoricoDosFatos(
   const partosCrias = await tx.partoAnimal.findMany({
     where: { id: { in: crias.map((c) => c.partoId) } },
   });
-  const porId = new Map(animais.map((a) => [a.id, a]));
   for (const cria of crias) {
     const animal = porId.get(cria.animalId!)!,
       parto = partosCrias.find((p) => p.id === cria.partoId)!;

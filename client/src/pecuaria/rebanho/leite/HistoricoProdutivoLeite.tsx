@@ -7,6 +7,8 @@ import { AjudaCampo } from "@/components/Dica";
 import { useVisualizacaoConsulta } from "@/components/VisualizacaoConsulta";
 import { ErrorBox, TabelaFinanceira } from "../../../financeiro/financeiro-ui";
 import { navegarPara } from "../../../router";
+import { getPropriedadeAtiva, pedirTrocaSitio } from "../../../propriedadeScope";
+import { parametrosControleIndividual } from "./destino-controle-individual";
 import { SecaoGeralAnimal } from "../components/SecaoGeralAnimal";
 import { LactacaoIndividual, type LactacaoIndividualProps } from "../reproducao/LactacaoIndividual";
 import { dataHoraSanitaria, dataSanitaria } from "../sanidade/rotulos";
@@ -20,6 +22,7 @@ import type { DiaHistoricoProdutivo, ContextoCarenciaLeite } from "./historico-t
 import "./historico-produtivo.css";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 
+const rotuloAmostras = (n: number, total: number) => n + " de " + total + (total === 1 ? " aferição" : " aferições");
 const situacaoDia = (d: DiaHistoricoProdutivo) => d.excluidoEm ? "Excluída" : d.totais.completa ? "Completa" : "Parcial";
 const normalizar = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 function ContextoCarencia({ contexto, animalId }: { contexto: ContextoCarenciaLeite; animalId: string }) {
@@ -51,10 +54,11 @@ export function HistoricoProdutivoLeite({ animalId, propriedadeId, recarregarTok
   const { dados, erro, carregando, tentarNovamente } = useHistoricoProdutivo(animalId, propriedadeId, periodo, recarregarToken);
   useEffect(() => { setPagina(1); setDetalhe(null); }, [animalId, propriedadeId, periodo, recarregarToken]);
   const serie = dados?.seriePeriodo ?? dados?.itens.map(d => ({ participanteId: d.participanteId, data: d.dataOperacional, litros: d.totais.litros, completa: d.totais.completa, excluido: d.excluidoEm !== null, lactacaoId: d.lactacao?.id ?? null, comparabilidade: d.medicoes.map(m => `${m.posicaoId}:${m.estado}`).sort().join("|"), finalidade: d.finalidade.estado })) ?? [];
-  const resumo = resumirAfericoesIndividuais(serie);
+  const referencia = dados?.controleIndividual?.referencia;
   const registros = dados?.itens.filter(d => normalizar(`${dataSanitaria(d.dataOperacional)} ${d.dataOperacional} ${situacaoDia(d)}`).includes(normalizar(busca.trim())) && (situacao === "todas" || situacaoDia(d) === situacao)) ?? [];
   const idsFiltrados = new Set(registros.map(d => d.participanteId));
-  const pontos = resumo.pontos.filter(p => idsFiltrados.has(p.participanteId));
+  const resumo = resumirAfericoesIndividuais(serie.filter(p => idsFiltrados.has(p.participanteId)));
+  const pontos = resumo.pontos;
   const paginaAtual = Math.min(pagina, Math.max(1, Math.ceil(registros.length / porPagina)));
   const paginaItens = registros.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina);
   const periodoPicker = <PeriodoProducao periodo={periodo} onChange={p => { setPeriodo(p); setPagina(1); }} rotulo="Período da produção"/>;
@@ -66,9 +70,12 @@ export function HistoricoProdutivoLeite({ animalId, propriedadeId, recarregarTok
     {!carregando && !erro && dados && resumo.ultima && <div className="producao-metricas">
       <section aria-label="Última aferição"><span>Última aferição<AjudaCampo rotulo="Sobre a variação da produção" texto="Exige duas aferições completas consecutivas, na mesma lactação conhecida e com as mesmas ordenhas e estados. Parciais e mudanças de rotina não são comparadas."/></span><strong>{formatarLitros(resumo.ultima.litros)}</strong><small>{dataSanitaria(resumo.ultima.data)}{!resumo.ultima.completa && " · Parcial"}</small>
       <small>{resumo.variacao === null ? "Sem comparação equivalente" : `${resumo.variacao < 0 ? "−" : "+"}${formatarLitros(Math.abs(resumo.variacao))} frente à anterior`}</small></section>
-      <section aria-label="Média dos dias medidos"><span>Média dos dias medidos<AjudaCampo rotulo="Sobre a média das aferições" texto="Média dos volumes conhecidos somente nos dias aferidos, incluindo subtotais parciais identificados. Não estima intervalos sem controle."/></span><strong>{formatarLitros(resumo.media)}</strong><small>{resumo.pontos.length} {resumo.pontos.length === 1 ? "dia aferido" : "dias aferidos"}{resumo.pontos.some(p => !p.completa) && " · Inclui parciais"}</small></section>
+      <section aria-label="Referência por ordenha"><span>Referência por ordenha<AjudaCampo rotulo="Sobre a referência individual" texto="Últimas medições da mesma ordenha e lactação até o fim do período. Cada aferição corresponde a uma ordenha, sem extrapolar para o dia inteiro."/></span>
+        <strong>{formatarLitros(referencia?.litros ?? null)}</strong>
+        <small>{referencia ? [referencia.ordenha, rotuloAmostras(referencia.aferidas, referencia.exigidas)].filter(Boolean).join(" · ") : "Sem referência ativa"}</small>
+      </section>
       <section aria-label="Maior aferição"><span>Maior aferição</span><strong>{formatarLitros(resumo.maior?.litros ?? null)}</strong><small>{resumo.maior && dataSanitaria(resumo.maior.data)}{resumo.maior && !resumo.maior.completa && " · Parcial"}</small></section>
-      <section aria-label="Volume conhecido"><span>Volume conhecido<AjudaCampo rotulo="Sobre o volume individual do período" texto="Soma somente os litros individuais medidos em todo o período, sem exclusões. A busca e os filtros de situação alteram a consulta abaixo; os indicadores mantêm todo o período. Pendências não recebem zero presumido."/></span><strong>{formatarLitros(dados.totaisPeriodo.litros)}</strong>{dados.totaisPeriodo.pendentes > 0 && <small>{dados.totaisPeriodo.pendentes} ordenha(s) · Produção parcial</small>}</section>
+      <section aria-label="Volume conhecido"><span>Volume conhecido<AjudaCampo rotulo="Sobre o volume individual do período" texto="Soma os litros individuais medidos no período inteiro, sem os registros excluídos. A busca e os filtros afetam a última e a maior aferição. Pendências não recebem zero presumido."/></span><strong>{formatarLitros(dados.totaisPeriodo.litros)}</strong>{dados.totaisPeriodo.pendentes > 0 && <small>{dados.totaisPeriodo.pendentes} ordenha(s) · Produção parcial</small>}</section>
     </div>}
     <div className="producao-barra"><label className="producao-busca"><Search size={17} aria-hidden="true"/><Input aria-label="Buscar aferição" placeholder="Buscar aferição" value={busca} onChange={e => { setBusca(e.target.value); setPagina(1); visualizacao.mudar("tabela"); }}/></label>
       {periodoPicker}<Button variant="outline" aria-expanded={filtros} onClick={() => setFiltros(v => !v)}><SlidersHorizontal size={16}/>Filtros{situacao !== "todas" && " · 1"}</Button>
@@ -81,12 +88,13 @@ export function HistoricoProdutivoLeite({ animalId, propriedadeId, recarregarTok
       : <><TabelaFinanceira compacta rotulo="Aferições do animal" itens={paginaItens} chaveDe={d => d.participanteId} onAbrir={setDetalhe} colunas={[
         { chave: "data", titulo: "Data", principal: true, celula: d => <strong>{dataSanitaria(d.dataOperacional)}</strong> },
         { chave: "volume", titulo: "Volume conhecido", alinhamento: "direita", celula: d => formatarLitros(d.totais.litros) },
-        { chave: "del", titulo: "DEL", resumo: true, celula: d => d.del === null ? "DEL não informado" : `${d.del} dias` },
+        { chave: "del", titulo: "DEL", resumo: true, celula: d => d.lactacoesDistintas ? "Por ordenha" : d.del === null ? "DEL não informado" : `${d.del} dias` },
         { chave: "situacao", titulo: "Situação", resumo: true, celula: d => <span className="producao-situacao">{situacaoDia(d)}</span> },
         { chave: "acoes", titulo: "Ações", acoes: true, celula: d => <Button onClick={() => setDetalhe(d)}>Detalhes</Button> },
       ]} />
       <PaginacaoTerrano pagina={paginaAtual} totalPaginas={Math.max(1, Math.ceil(registros.length / porPagina))} total={registros.length} porPagina={porPagina} rotulo="Páginas do histórico produtivo" substantivo="registros" onPagina={setPagina} onPorPagina={valor => { setPorPagina(valor); setPagina(1); }} /></>}
       <section className="producao-rotina"><h3>Controle individual</h3>
+      {referencia && !resumo.ultima && <p>Referência por ordenha · {referencia.ordenha} {formatarLitros(referencia.litros)} · {rotuloAmostras(referencia.aferidas, referencia.exigidas)}</p>}
       <dl className="producao-ficha-rotina" role="group" aria-label="Rotina e cobertura do controle individual">
         {dados.controleIndividual && <>
           <div><dt>Intervalo individual</dt><dd>A cada {dados.controleIndividual.quantidade} {dados.controleIndividual.unidade === "MESES" ? dados.controleIndividual.quantidade === 1 ? "mês" : "meses" : dados.controleIndividual.quantidade === 1 ? "dia" : "dias"}</dd></div>
@@ -99,7 +107,15 @@ export function HistoricoProdutivoLeite({ animalId, propriedadeId, recarregarTok
     </>}
     </>}
   </>;
-  const compor = (contexto: ReactNode, acoes: ReactNode) => <SecaoGeralAnimal icon={Milk} id="historico-produtivo-leite" className="historico-produtivo producao-individual" titulo="Produção individual" acao={<>{acoes}<Button onClick={() => navegarPara(`/pecuaria/leite?leiteModo=individual${dados ? `&leiteBusca=${encodeURIComponent(dados.animal.brinco)}` : ""}`)}>Abrir controle individual</Button></>}>
+  function abrirControleIndividual() {
+    if (!dados?.controleIndividual || dados.animal.id !== animalId || dados.propriedadeId !== propriedadeId) return;
+    // A consulta validou o vínculo na data. A URL apenas filtra a folha
+    // autorizada pelo servidor, nunca define permissões nem troca o sítio.
+    const parametros = parametrosControleIndividual({ animalId, brinco: dados.animal.brinco }, dados.propriedadeId, dados.periodo.fim);
+    navegarPara("/pecuaria/leite?" + new URLSearchParams(parametros));
+    if (getPropriedadeAtiva() !== dados.propriedadeId) pedirTrocaSitio(dados.propriedadeId);
+  }
+  const compor = (contexto: ReactNode, acoes: ReactNode) => <SecaoGeralAnimal icon={Milk} id="historico-produtivo-leite" className="historico-produtivo producao-individual" titulo="Produção individual" acao={<>{acoes}{dados?.controleIndividual && <Button onClick={abrirControleIndividual}>Abrir controle individual</Button>}</>}>
     {contexto && <div id="lactacao-atual-animal" className="producao-contexto-lactacao">{contexto}</div>}{conteudo}
   </SecaoGeralAnimal>;
   return <>{lactacao ? <LactacaoIndividual {...lactacao} animalId={animalId} recarregarToken={recarregarToken} compor={compor}/> : compor(null, null)}

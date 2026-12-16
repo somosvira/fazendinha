@@ -102,6 +102,9 @@ export async function decidirAtencaoReprodutivaTx(
       "Necessidade reprodutiva não encontrada neste sítio",
     );
   const ref = await necessidadeAtualTx(tx, consultada);
+  if (ref.tipo === "SECAGEM_PREVISTA") {
+    throw new RebanhoError("VALIDACAO", "O aviso acompanha a gestação e só é resolvido pela secagem registrada.");
+  }
   await travarAnimais(tx, [ref.animalId]);
   await conferirAnimalNoFato(
     tx,

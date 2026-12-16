@@ -56,6 +56,8 @@ it("a linha abre a folha do sítio do animal no mesmo dia", async () => {
   render(<ControleIndividualConsolidado />);
   fireEvent.click((await screen.findAllByLabelText("Abrir Estrela na folha de Sítio arrendado"))[0]);
   expect(pedirTrocaSitio).toHaveBeenCalledWith(2);
+  expect(new URLSearchParams(location.search).get("leiteAnimalId")).toBe("a2");
+  expect(new URLSearchParams(location.search).get("leiteSitioId")).toBe("2");
   expect(new URLSearchParams(location.search).get("dataOperacional")).toBe("2026-12-04");
 });
 

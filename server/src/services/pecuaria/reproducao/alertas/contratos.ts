@@ -10,6 +10,7 @@ export const tiposAtencaoReprodutiva = [
   "APTA_SEM_ENCAMINHAMENTO",
   "AVALIACAO_NECESSARIA",
   "AVALIACAO_DESATUALIZADA",
+  "SECAGEM_PREVISTA",
 ] as const;
 export type TipoAtencaoReprodutiva = (typeof tiposAtencaoReprodutiva)[number];
 const regra = z
@@ -103,6 +104,7 @@ export const titulosAtencao: Record<TipoAtencaoReprodutiva, string> = {
   APTA_SEM_ENCAMINHAMENTO: "Apta sem encaminhamento",
   AVALIACAO_NECESSARIA: "Avaliação reprodutiva necessária",
   AVALIACAO_DESATUALIZADA: "Avaliação reprodutiva desatualizada",
+  SECAGEM_PREVISTA: "Aviso de secagem",
 };
 export const dia = (s: string) => new Date(`${s.slice(0, 10)}T00:00:00Z`);
 export const somarDias = (data: Date, n: number) =>

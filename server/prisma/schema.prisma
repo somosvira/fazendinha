@@ -796,6 +796,8 @@ model EstadoMinimoEstoque {
 // Sítio físico da fazenda-cliente (multi-propriedade). Default single-tenant: 1
 // linha (principal). O mesmo seam serve de base p/ multi-tenant (Organizacao) depois.
 model Propriedade {
+  totaisDiariosLeite TotalDiarioLeite[]
+  lactacoesEncerradas LactacaoAnimal[] @relation("SitioEncerramentoLactacao")
   configuracaoPrevisaoParto ConfiguracaoPrevisaoParto?
   partosDeclarados PartoDeclarado[]
   enviosAplicacoesTablet EnvioAplicacoesTablet[]
@@ -1137,6 +1139,8 @@ enum TipoToken {
 }
 
 model Usuario {
+  configuracoesAvisoSecagem ConfiguracaoAvisoSecagem[]
+  totaisDiariosLeite TotalDiarioLeite[]
   configuracoesPrevisaoParto ConfiguracaoPrevisaoParto[]
   partosDeclarados PartoDeclarado[]
   enviosAplicacoesTablet EnvioAplicacoesTablet[] @relation("TabletAutor")
@@ -2955,6 +2959,7 @@ view AvaliacaoReprodutiva {
 }
 
 model PartoAnimal {
+  lactacaoAnterior LactacaoAnimal? @relation("EncerramentoPorParto")
   tentativaConfirmadaId String?
   tentativaDesconhecida Boolean @default(false)
   tentativaConfirmada TentativaReprodutiva? @relation(fields: [tentativaConfirmadaId], references: [id], onDelete: Restrict)
@@ -3066,6 +3071,15 @@ model FornecimentoColostro {
 }
 
 model LactacaoAnimal {
+  medicoesLeite MedicaoLeite[]
+  partoDeclaradoId String? @unique
+  partoDeclarado PartoDeclarado? @relation(fields: [partoDeclaradoId], references: [id], onDelete: Restrict)
+  inicioHorario String?
+  encerramentoHorario String?
+  encerramentoPorPartoId String? @unique
+  encerramentoPorParto PartoAnimal? @relation("EncerramentoPorParto", fields: [encerramentoPorPartoId], references: [id], onDelete: Restrict)
+  encerramentoPropriedadeId Int?
+  encerramentoPropriedade Propriedade? @relation("SitioEncerramentoLactacao", fields: [encerramentoPropriedadeId], references: [id], onDelete: Restrict)
   vinculosPesagemSecagem VinculoPesagemSecagem[]
   controlesHistoricosLeite ControleHistoricoLeite[]
   Propriedade                Propriedade?                @relation(fields: [propriedadeId], references: [id], onDelete: Restrict)
@@ -3708,7 +3722,37 @@ model VinculoConclusaoAcompanhamento {
 }
 
 // V5: configuração imutável e população histórica; litros têm uma única fonte.
+model ConfiguracaoAvisoSecagem {
+  versao Int @id
+  ativo Boolean @default(true)
+  antecedenciaDias Int @default(60)
+  criadoEm DateTime @default(now())
+  criadoPorId Int
+  criadoPor Usuario @relation(fields: [criadoPorId], references: [id], onDelete: Restrict)
+
+  @@schema("pecuaria")
+}
+
+// Total medido sem divisão por turno. Não cria origem de estoque nem produção por animal.
+model TotalDiarioLeite {
+  id String @id @default(uuid())
+  propriedadeId Int
+  propriedade Propriedade @relation(fields: [propriedadeId], references: [id], onDelete: Restrict)
+  data DateTime @db.Date
+  litros Decimal @db.Decimal(14, 3)
+  litrosBezerreiro Decimal? @db.Decimal(14, 3)
+  referencia String?
+  versao Int @default(1)
+  atualizadoEm DateTime @updatedAt
+  atualizadoPorId Int
+  atualizadoPor Usuario @relation(fields: [atualizadoPorId], references: [id], onDelete: Restrict)
+
+  @@unique([propriedadeId, data])
+  @@schema("pecuaria")
+}
+
 model ConfiguracaoOrdenha {
+  referenciaIndividualQuantidade Int @default(1)
   id String @id @default(uuid())
   propriedadeId Int
   propriedade Propriedade @relation(fields: [propriedadeId], references: [id])
@@ -3812,6 +3856,9 @@ model ParticipanteProducaoLeite {
 }
 
 model MedicaoLeite {
+  lactacaoId String?
+  lactacao LactacaoAnimal? @relation(fields: [lactacaoId], references: [id], onDelete: Restrict)
+  @@index([lactacaoId])
   origensEstoque VinculoMedicaoEntradaLeite[]
   id String @id @default(uuid())
   diaId String
@@ -5593,6 +5640,7 @@ model TemplateAplicacoesTablet {
 }
 
 model PartoDeclarado {
+  lactacaoCompra LactacaoAnimal?
   id String @id @default(uuid())
   versao Int @default(1)
   animalId String

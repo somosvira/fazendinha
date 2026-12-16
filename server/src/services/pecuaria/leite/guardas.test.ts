@@ -16,7 +16,7 @@ describe("lactação com produção medida", () => {
   });
   it("permite intervalo que conserva as medições e reabertura sem fim", async () => {
     await expect(conferirLactacaoComProducaoTx(tx, "animal", "lactacao", dia("2026-01-01"), null)).resolves.toBeUndefined();
-    expect(findMany.mock.lastCall?.[0].where.OR).toHaveLength(1);
+    expect(findMany.mock.lastCall?.[0].where.OR).toHaveLength(2);
   });
   it("não confunde produção de lactação posterior com a lactação encerrada", async () => {
     findMany.mockResolvedValue([{ lactacaoId: null, dia: { dataOperacional: dia("2026-10-01") } }]);

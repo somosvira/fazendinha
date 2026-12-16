@@ -26,6 +26,9 @@ A evidência indicada é da implementação. O [roteiro de finalidade leiteira](
 
 ## Direção de produto confirmada
 
+- **Lactação da matriz leiteira.** Parto com cria viva ou natimorta abre automaticamente uma única lactação no DEL 0. O aborto exige escolha manual. O próximo parto pode encerrar a anterior e abrir a seguinte de uma só vez, com revisão do encerramento anterior. A secagem ocorre na data do procedimento e o aviso geral começa por padrão 60 dias antes do parto previsto. [Reprodução](guia/05-pecuaria-reproducao.md)
+- **Leite do plantel e controle individual.** A média adota as lactantes de Leite às 12h. A planilha exclui colostro e inclui o descarte destinado às crias. A aferição mensal é uma ordenha. Estoque, coleta e venda exigem movimentos próprios. [Produção](guia/06-pecuaria-producao.md)
+
 - **Devolução de animais.** Quando a compra ainda tem saldo a pagar, o valor devolvido deve abater a dívida daquela compra. A compra original e as cabeças devolvidas precisam continuar identificáveis. Hoje a tela oferece recebimento imediato ou valor a receber. O tratamento da parcela que superar o saldo em aberto continua por definir. [Devolução atual](../client/src/financeiro/DevolucaoAnimais.tsx)
 - **Desmama e castração.** O manejo deve ficar disponível no Bezerreiro e na ficha individual do bezerro. Quem registrar por um dos caminhos deve encontrar o mesmo fato pelo outro. A ficha já oferece a ação. [Ficha animal](../client/src/pecuaria/rebanho/telas/DetalheAnimal.tsx)
 - **Histórico de produção de leite.** A fazenda precisa distinguir um animal que comprovadamente nunca lactou de um animal cujo histórico é desconhecido. Essa distinção pertence à leitura da produção de leite. O cálculo atual conserva a situação como não informada quando faltam registros. [Contexto do animal](../server/src/services/pecuaria/reproducao/contexto-animal.calc.ts)

@@ -3,6 +3,7 @@ const BASE="/pecuaria/rebanho/alertas";
 export const rotulosSituacao: Record<string,string>={ ACOMPANHAMENTO:"Em acompanhamento",DADOS_INSUFICIENTES:"Dados insuficientes",PENDENTE:"Pendente",ATRASADO:"Atrasado",PROXIMO:"Próximo",PROGRAMADO:"Programado",REALIZADO:"Realizado",DISPENSADO:"Dispensado",ADIADO:"Adiado",REVISAO:"Necessita revisão",NECESSITA_REVISAO:"Necessita revisão",CONFERENCIA_INICIAL:"Conferência inicial",ENCERRADO:"Encerrado",INVALIDADO:"Invalidado",SUSPENSO:"Suspenso até revisão",PLANEJAMENTO_PENDENTE:"Planejamento pendente",RESOLVIDO:"Resolvido",RETIRADO:"Retirado do protocolo",BLOQUEADO:"Bloqueado" };
 export const rotuloSituacao=(s:string)=>rotulosSituacao[s]??s;
 const rotulosTipo: Record<string, string> = {
+  SECAGEM_PREVISTA: "Aviso de secagem",
   IDADE: "Por idade",
   DATA_FIXA: "Por data fixa",
   SANITARIO_IDADE: "Por idade",

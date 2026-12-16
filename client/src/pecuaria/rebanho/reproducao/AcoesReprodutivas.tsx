@@ -1,3 +1,4 @@
+import { ReverterAbertura } from "./ReverterAbertura";
 import { DatePicker } from "../../../components/DatePicker";
 import { FormEncerrarLactacao } from "./FormEncerrarLactacao";
 import { FormPesoSecagem } from "./FormPesoSecagem";
@@ -58,6 +59,7 @@ function permiteEncerramento(restricao: Restricao) {
   return restricao.status !== "ANULADO" && (!restricao.ate || restricao.ate.slice(0, 10) > hoje());
 }
 
+
 export function AcoesReprodutivas({
   painel,
   animalId,
@@ -77,6 +79,7 @@ export function AcoesReprodutivas({
   modo?: "gestacao" | "restricoes" | "lactacao" | "crias";
   comporLactacao?: (conteudo: ReactNode, acoes: ReactNode) => ReactNode;
 }) {
+  const [reverter, setReverter] = useState<LactacaoReprodutiva | null>(null);
   const [lactacaoEncerrando, setLactacaoEncerrando] = useState<LactacaoReprodutiva | null>(null);
   const [pesoSecagemMantido, setPesoSecagemMantido] = useState<LactacaoReprodutiva | null>(null);
   const [lactacaoCorrigida, setLactacaoCorrigida] = useState<
@@ -177,12 +180,14 @@ export function AcoesReprodutivas({
       )) : <div className="repro-vazio" role="status"><HeartPulse aria-hidden="true"/><strong>Nenhuma restrição vigente registrada</strong></div>}
     </div> : modo === "lactacao" ? comporConteudoLactacao(<><dl className="repro-metricas repro-metricas-com-icone">
         <div><dt><Milk aria-hidden="true"/>Situação produtiva</dt><dd>{rotuloLactacao(animal?.situacaoProdutiva)}</dd></div>
-        <div><dt><CalendarDays aria-hidden="true"/>Início da lactação</dt><dd>{lactacaoAtual ? formatBRDateISO(lactacaoAtual.inicio) : "Não informado"}</dd></div>
-        <div><dt><Clock aria-hidden="true"/>Dias em lactação</dt><dd>{animal?.situacaoProdutiva === "LACTANTE" && animal.del != null ? `${animal.del} dias` : "Não informado"}</dd></div>
+        <div><dt><CalendarDays aria-hidden="true"/>Início da lactação</dt><dd>{lactacaoAtual ? formatBRDateISO(lactacaoAtual.inicio) : animal?.situacaoProdutiva === "SECA" ? "Não se aplica" : "Não informado"}</dd></div>
+        <div><dt><Clock aria-hidden="true"/>Dias em lactação</dt><dd>{animal?.situacaoProdutiva === "LACTANTE" && animal.del != null ? `${animal.del} dias` : animal?.situacaoProdutiva === "SECA" ? "Não se aplica" : "Não informado"}</dd></div>
       </dl>
-      {lactacoes.filter(l => l.encerradaEm).map(l => <article key={l.id} className="repro-lactacao-encerrada"><div><strong>{formatBRDateISO(l.inicio)} a {formatBRDateISO(l.encerradaEm!)}</strong>{l.motivoEncerramento && <p>{l.motivoEncerramento}</p>}</div>{podeLancar && <Button secondary onClick={() => setLactacaoCorrigida(l)}>Corrigir lactação</Button>}<PesoSecagemLactacao lactacao={l} podeLancar={podeLancar} onGerenciar={() => setPesoSecagemMantido(l)}/></article>)}</>, podeLancar ? <MenuAcoesFicha rotulo="Gerenciar lactação" itens={[
+      {lactacoes.filter(l => l.encerradaEm).map(l => <article key={l.id} className="repro-lactacao-encerrada"><div><strong>{formatBRDateISO(l.inicio)} a {formatBRDateISO(l.encerradaEm!)}</strong>{(l.revisaoSecagemPendente || l.encerramentoPorPartoId) && <p>Conferir data da secagem. Médias em revisão.</p>}{l.motivoEncerramento && <p>{l.motivoEncerramento}</p>}</div>{podeLancar && <Button secondary onClick={() => setLactacaoCorrigida(l)}>Corrigir lactação</Button>}<PesoSecagemLactacao lactacao={l} podeLancar={podeLancar} onGerenciar={() => setPesoSecagemMantido(l)}/></article>)}</>, podeLancar ? <MenuAcoesFicha rotulo="Gerenciar lactação" itens={[
       ...(lactacaoAtual ? [
         { id: "corrigir", rotulo: "Corrigir lactação", onSelect: () => setLactacaoCorrigida(lactacaoAtual) },
+        ...(lactacaoAtual.partoId && lactacaoAtual.propriedadeId && (!propriedadeContexto || lactacaoAtual.propriedadeId === propriedadeContexto)
+          ? [{ id: "reverter-abertura", rotulo: "Reverter abertura", onSelect: () => setReverter(lactacaoAtual) }] : []),
         { id: "encerrar", rotulo: "Encerrar lactação", onSelect: () => setLactacaoEncerrando(lactacaoAtual) },
       ] : []),
       ...(animalId ? [{ id: "historica", rotulo: "Informar lactação histórica", onSelect: () => setHistoricoLactacao(animalId) }] : []),
@@ -343,8 +348,9 @@ export function AcoesReprodutivas({
           )}
       </div>
     </Panel>}
-      {lactacaoEncerrando && <FormEncerrarLactacao key={`${lactacaoEncerrando.id}:${lactacaoEncerrando.propriedadeId ?? propriedadeContexto ?? ""}`} lactacao={lactacaoEncerrando} animalRotulo={nome(lactacaoEncerrando.animalId)} propriedadeId={lactacaoEncerrando.propriedadeId ?? propriedadeContexto} onFechar={() => setLactacaoEncerrando(null)} onSalvo={async () => { await onMudou(); setLactacaoEncerrando(null); }} />}
-      {pesoSecagemMantido && <FormPesoSecagem key={`${pesoSecagemMantido.id}:${pesoSecagemMantido.propriedadeId ?? propriedadeContexto ?? ""}`} lactacao={pesoSecagemMantido} propriedadeId={pesoSecagemMantido.propriedadeId ?? propriedadeContexto} onFechar={() => setPesoSecagemMantido(null)} onSalvo={async () => { await onMudou(); setPesoSecagemMantido(null); }} />}
+      {reverter && <ReverterAbertura lactacao={reverter} onFechar={() => setReverter(null)} onSalvo={async () => { await onMudou(); setReverter(null); }} />}
+      {lactacaoEncerrando && <FormEncerrarLactacao key={`${lactacaoEncerrando.id}:${propriedadeContexto ?? animal?.propriedadeId ?? lactacaoEncerrando.propriedadeId ?? ""}`} lactacao={lactacaoEncerrando} animalRotulo={nome(lactacaoEncerrando.animalId)} propriedadeId={propriedadeContexto ?? animal?.propriedadeId ?? lactacaoEncerrando.propriedadeId ?? undefined} onFechar={() => setLactacaoEncerrando(null)} onSalvo={async () => { await onMudou(); setLactacaoEncerrando(null); }} />}
+      {pesoSecagemMantido && <FormPesoSecagem key={`${pesoSecagemMantido.id}:${pesoSecagemMantido.encerramentoPropriedadeId ?? pesoSecagemMantido.propriedadeId ?? propriedadeContexto ?? ""}`} lactacao={pesoSecagemMantido} propriedadeId={pesoSecagemMantido.encerramentoPropriedadeId ?? pesoSecagemMantido.propriedadeId ?? propriedadeContexto} onFechar={() => setPesoSecagemMantido(null)} onSalvo={async () => { await onMudou(); setPesoSecagemMantido(null); }} />}
       {historicoLactacao && <FormLactacao animalId={historicoLactacao} partos={painel.partos} propriedadeId={propriedadeContexto}
         onFechar={() => setHistoricoLactacao(null)}
         onSalvo={() => { setHistoricoLactacao(null); void onMudou(); }} />}
@@ -353,7 +359,7 @@ export function AcoesReprodutivas({
           tipo="lactacao"
           id={lactacaoCorrigida.id}
           animalId={lactacaoCorrigida.animalId}
-          propriedadeId={lactacaoCorrigida.propriedadeId}
+          propriedadeId={(lactacaoCorrigida.revisaoSecagemPendente ? propriedadeContexto ?? getPropriedadeAtiva() : null) ?? lactacaoCorrigida.encerramentoPropriedadeId ?? lactacaoCorrigida.propriedadeId}
           partoInicial={lactacaoCorrigida.partoId}
           onFechar={() => setLactacaoCorrigida(null)}
           onSalvo={() => {

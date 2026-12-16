@@ -12,11 +12,12 @@ type Configuracao = Prisma.ConfiguracaoOrdenhaGetPayload<{ include: typeof inclu
 export function configuracaoDTO(configuracao: Configuracao | null, propriedadeId: number): ConfiguracaoOrdenhaDTO {
   return configuracao ? { id: configuracao.id, propriedadeId, vigenteDesde: configuracao.vigenteDesde.toISOString().slice(0, 10),
     fonteProducao: configuracao.fonteProducao === "GERAL" ? "GERAL" : "INDIVIDUAL",
+    referenciaIndividualQuantidade: configuracao.referenciaIndividualQuantidade ?? 1,
     intervaloIndividualQuantidade: configuracao.intervaloIndividualQuantidade ?? 1,
     intervaloIndividualUnidade: configuracao.intervaloIndividualUnidade === "DIAS" ? "DIAS" : "MESES",
     criterioColostro: configuracao.criterioColostro == null ? null : criterioColostroSchema.parse(configuracao.criterioColostro),
     inicial: configuracao.inicial, ordenhas: configuracao.ordenhas.map(({ posicaoId, nome, ordem, horario }) => ({ posicaoId, nome, ordem, horario })) }
-    : { id: null, propriedadeId, vigenteDesde: "1900-01-01", inicial: true, criterioColostro: null, fonteProducao: "GERAL", intervaloIndividualQuantidade: 1, intervaloIndividualUnidade: "MESES", ordenhas: ORDENHAS_INICIAIS.map(o => ({ ...o })) };
+    : { id: null, propriedadeId, vigenteDesde: "1900-01-01", inicial: true, criterioColostro: null, fonteProducao: "GERAL", referenciaIndividualQuantidade: 1, intervaloIndividualQuantidade: 1, intervaloIndividualUnidade: "MESES", ordenhas: ORDENHAS_INICIAIS.map(o => ({ ...o })) };
 }
 export async function travarRotinaLeiteTx(tx: Prisma.TransactionClient, propriedadeId: number) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pec-leite-sitio:${propriedadeId}`}))`;
@@ -60,6 +61,7 @@ export async function criarConfiguracao(input: ConfiguracaoOrdenhaInput, usuario
         throw new RebanhoError("CONFLITO", "A vigência alcança folhas já guardadas; escolha uma data posterior");
       const configuracao = await tx.configuracaoOrdenha.create({ data: { propriedadeId: input.propriedadeId, vigenteDesde, criadoPorId: usuarioId,
         ...(input.criterioColostro ? { criterioColostro: input.criterioColostro } : {}),
+        referenciaIndividualQuantidade: input.referenciaIndividualQuantidade ?? ultima?.referenciaIndividualQuantidade ?? 1,
         fonteProducao: input.fonteProducao, intervaloIndividualQuantidade: input.intervaloIndividualQuantidade, intervaloIndividualUnidade: input.intervaloIndividualUnidade,
         ordenhas: { create: input.ordenhas.map(o => ({ ...o, horario: o.horario ?? null })) } }, include: incluirOrdenhas });
       const dto = configuracaoDTO(configuracao, input.propriedadeId);

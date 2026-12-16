@@ -748,7 +748,7 @@ export function FormReproducao({
           ...camposPartoPayload(dadosParto, data),
           ...(partoSemTentativa ? { semTentativa: true as const } : demandaInicial?.gestacaoId ? { gestacaoId: demandaInicial.gestacaoId } : gestacaoDoFato ? { gestacaoId: gestacaoDoFato.id } : {}),
           crias: dadosParto.desfecho === "ABORTO" ? [] : usarModalMatriz ? crias.map(cria => cria.viva ? cria : { ...cria, loteId: undefined }) : crias,
-          iniciarLactacao: lactacao,
+          ...(dadosParto.desfecho === "ABORTO" ? { iniciarLactacao: lactacao } : {}),
         };
         if (usarModalMatriz) { setRevisaoRegistro({ acao, input }); return; }
         if (!await salvarPartoComImpacto(input)) return;

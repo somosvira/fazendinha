@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ConsultasProducaoLeite } from "./ConsultasProducaoLeite";
 import { consultarLeite } from "./operacoes-api";
 vi.mock("./operacoes-api", () => ({ consultarLeite: vi.fn() }));
@@ -15,7 +15,9 @@ it("consulta produção e custos no mesmo recorte com turnos históricos e ausê
   expect(consultarLeite).toHaveBeenCalledWith(expect.stringContaining("agrupamento=MES"), 2);
   expect(consultarLeite).toHaveBeenCalledWith("/custos?inicio=2026-10-01&fim=2026-10-31", 2);
   expect(screen.getAllByText("Noturna")[0]).toBeTruthy();
-  expect(screen.getAllByText("Não informado")[0]).toBeTruthy();
+  const produzido = within(screen.getByRole("article", { name: "Leite produzido" }));
+  expect(produzido.getByText("Não apurado")).toBeTruthy();
+  expect(produzido.getByText("Não apurada")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Exportar/ })).toBeNull();
 });
 it("cancelar edição de filtros não consulta; aplicar muda os dois recortes e preserva URL externa", async () => {
@@ -64,4 +66,28 @@ it("agrupamento direto Dia/Mês conserva o intervalo, os filtros e a leitura dos
   expect(new URLSearchParams(location.search).get("inicio")).toBe("2026-10-01");
   expect(new URLSearchParams(location.search).get("fim")).toBe("2026-10-26");
   expect(vi.mocked(consultarLeite).mock.calls.filter(([c]) => c.startsWith("/custos")).length).toBe(custosAntes);
+});
+
+it("a análise com apenas a planilha mostra volume declarado e média do plantel sem inventar turnos", async () => {
+  history.replaceState(null, "", "/pecuaria/leite?leiteSecao=producao&producaoVisao=dia&producaoData=2026-10-31");
+  const consulta = {
+    ordenhas: [], grupos: [{
+      periodo: "2026-10-31", litros: null, litrosDeclarados: 80, turnos: [], completa: false,
+      vacasLactantes: 4, mediaPorVaca: 20,
+      plantel: { litrosPlantel: 80, vacasDia: 4, diasValidos: 1, diasConsultados: 1, horarioEstimado: false, emRevisao: false },
+    }],
+  };
+  vi.mocked(consultarLeite).mockImplementation(async caminho => caminho.startsWith("/consultas-producao?")
+    ? consulta : caminho.startsWith("/custos") ? { consolidado: { situacao: "OCULTO", motivos: [] } }
+      : { itens: [], dias: [], total: 0, pagina: 1, tamanho: 20 });
+  render(<ConsultasProducaoLeite />);
+  const produzido = within(await screen.findByRole("article", { name: "Leite produzido" }));
+  expect(produzido.getByText("20 L/vaca/dia")).toBeTruthy();
+  expect(produzido.getByText("80 L")).toBeTruthy();
+  const tabela = within(screen.getByRole("table", { name: "Volumes de produção" }));
+  expect(tabela.getByText("Total declarado")).toBeTruthy();
+  expect(tabela.getByText("80 L")).toBeTruthy();
+  expect(tabela.queryByText("Sem registros")).toBeNull();
+  fireEvent.click(produzido.getByRole("button", { name: "Consultar produção" }));
+  expect(await screen.findByText("Total declarado na planilha")).toBeTruthy();
 });

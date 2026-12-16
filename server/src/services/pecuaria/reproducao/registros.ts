@@ -1,3 +1,6 @@
+import { conferirPartoDeclaradoDaCompraTx, aplicarLactacaoPartoTx, revisarLactacaoPartoTx, conferirHorasLactacao, conferirIntervaloLactacaoTx, validarAberturaManualTx, lactacaoNoEscopo } from "./lactacao-parto.js";
+import { reconciliarAvisoSecagemAnimalTx } from "./alertas/produtor.js";
+export { conferirIntervaloLactacaoTx } from "./lactacao-parto.js";
 import { idadeEmbriaoValida } from "./previsao-parto.calc.js";
 import { calcularPrevisaoParto } from "./previsao-parto.calc.js";
 import { obterConfiguracaoPrevisaoPartoTx } from "./previsao-parto.js";
@@ -76,12 +79,6 @@ export async function conferirIntervaloGestacaoTx(
   const gestacoes = await tx.gestacaoAnimal.findMany({ where: { animalId, status: "VALIDO", ...(ignorarId ? { id: { not: ignorarId } } : {}) } });
   if (gestacoes.some((g) => intervalosSobrepostos({ inicio, fim }, { inicio: g.inicio ?? g.confirmadaEm, fim: g.encerradaEm })))
     erro("Gestação proposta se sobrepõe a uma gestação conhecida; revise o vínculo e a cronologia", "gestacaoId");
-}
-
-export async function conferirIntervaloLactacaoTx(tx: Prisma.TransactionClient, animalId: string, inicio: Date, fim: Date | null, ignorarId?: string) {
-  const lactacoes = await tx.lactacaoAnimal.findMany({ where: { animalId, ...(ignorarId ? { id: { not: ignorarId } } : {}) } });
-  if (lactacoes.some((l) => intervalosSobrepostos({ inicio, fim }, { inicio: l.inicio, fim: l.encerradaEm })))
-    erro("A lactação proposta se sobrepõe ao histórico; revise os intervalos antes", "iniciarLactacao");
 }
 
 export async function conferirMatrizTx(
@@ -944,6 +941,9 @@ export async function criarPartoTx(
       })
     )
       erro("Brinco de cria já está em uso neste sítio", "crias");
+  // O adaptador pg serializa o instante UTC sem sufixo de fuso. Garanta que o
+  // PostgreSQL o interprete em UTC, inclusive perto da meia-noite da fazenda.
+  if (detalhes.ocorridoEm) await tx.$executeRaw`SET LOCAL TIME ZONE 'UTC'`;
   const parto = await tx.partoAnimal.create({
     data: {
       animalId: input.animalId,
@@ -1091,30 +1091,7 @@ export async function criarPartoTx(
       where: { id: gestacao.id },
       data: { encerradaEm: data, tipoEncerramento: "PARTO", motivoEncerramento: `PARTO_${detalhes.tipo}` },
     });
-  if (input.iniciarLactacao) {
-    await conferirIntervaloLactacaoTx(tx, input.animalId, data, null);
-    const destino = await tx.finalidadeAnimal.findFirst({
-      where: {
-        animalId: input.animalId,
-        desde: { lte: data },
-        OR: [{ ate: null }, { ate: { gt: data } }],
-      },
-    });
-    if (destino?.aptidao !== "LEITE")
-      erro(
-        "Início de lactação exige finalidade Leite na data do parto",
-        "iniciarLactacao",
-      );
-    await tx.lactacaoAnimal.create({
-      data: {
-        animalId: input.animalId,
-        propriedadeId: input.propriedadeId,
-        partoId: parto.id,
-        inicio: data,
-        criadoPorId: usuarioId,
-      },
-    });
-  }
+  await aplicarLactacaoPartoTx(tx, parto, input.propriedadeId, input.iniciarLactacao, usuarioId);
   await aplicarRetencaoPartoTx(tx, parto, input, usuarioId);
   await aplicarPesoPartoTx(tx, parto, input.pesoMatriz, usuarioId);
   await aplicarEscorePartoTx(tx, parto, input.escoreMatriz?.acao === "REGISTRAR" && input.escoreMatriz.escalaMin === undefined ? { ...input.escoreMatriz, data: parto.data.toISOString().slice(0, 10) } : input.escoreMatriz, usuarioId);
@@ -1323,31 +1300,43 @@ export async function encerrarRestricao(
 }
 export async function encerrarLactacao(
   id: string, propriedadeId: number, data: string, motivo: string, usuarioId: number | null,
-  opcoes: { chave?: string; pesoSecagem?: PesoSecagemInput } = {},
+  opcoes: { chave?: string; pesoSecagem?: PesoSecagemInput; horario?: string | null } = {},
 ) {
-  return transacaoPecuaria(async tx => {
-    const referencia = await tx.lactacaoAnimal.findFirst({ where: { id, propriedadeId } });
-    if (!referencia) throw new RebanhoError("NAO_ENCONTRADO", "Lactação não encontrada neste sítio");
-    await travarAnimais(tx, [referencia.animalId]);
-    if (opcoes.pesoSecagem && opcoes.pesoSecagem.acao !== "NAO_INFORMAR") {
-      if (!opcoes.chave) erro("Peso na secagem exige chave de reenvio", "chave");
-      await exigirAutorRealSecagemTx(tx, usuarioId);
-    }
-    const executar = async () => {
-      // O encerramento/versão pode ter mudado enquanto aguardávamos a trava do animal.
-      const antes = await tx.lactacaoAnimal.findFirst({ where: { id, propriedadeId, encerradaEm: null } });
-      if (!antes) throw new RebanhoError("CONFLITO", "Lactação já encerrada ou alterada; atualize o histórico");
-      await conferirMatrizTx(tx, antes.animalId, propriedadeId, dia(data));
-      if (dia(data) < antes.inicio) erro("Encerramento antecede início", "data");
-      await conferirLactacaoComProducaoTx(tx, antes.animalId, id, antes.inicio, dia(data));
-      const fato = await tx.lactacaoAnimal.update({ where: { id }, data: { encerradaEm: dia(data), motivoEncerramento: motivo, versao: { increment: 1 } } });
-      await aplicarPesoSecagemTx(tx, fato, opcoes.pesoSecagem, usuarioId, propriedadeId, motivo);
-      await auditar(tx, { entidade: "LactacaoAnimal", entidadeId: id, animalId: antes.animalId, propriedadeId,
-        acao: "ENCERRAMENTO", usuarioId, antes, depois: fato });
-      return lerLactacaoComPesoSecagemTx(tx, id);
-    };
-    return opcoes.chave ? operacaoIdempotenteTx(tx, { id, propriedadeId, data, motivo, ...opcoes, chave: opcoes.chave }, usuarioId, "ENCERRAMENTO_LACTACAO", executar) : executar();
-  });
+  return transacaoPecuaria(tx => encerrarLactacaoTx(tx, id, propriedadeId, data, motivo, usuarioId, opcoes));
+}
+
+export async function encerrarLactacaoTx(
+  tx: Prisma.TransactionClient, id: string, propriedadeId: number, data: string, motivo: string, usuarioId: number | null,
+  opcoes: Parameters<typeof encerrarLactacao>[5] = {},
+) {
+  // O escopo da secagem é a localização da matriz no dia do procedimento.
+  const referencia = await tx.lactacaoAnimal.findFirst({ where: { id }, select: { animalId: true } });
+  if (!referencia) throw new RebanhoError("NAO_ENCONTRADO", "Lactação não encontrada neste sítio");
+  await travarAnimais(tx, [referencia.animalId]);
+  if (opcoes.pesoSecagem && opcoes.pesoSecagem.acao !== "NAO_INFORMAR") {
+    if (!opcoes.chave) erro("Peso na secagem exige chave de reenvio", "chave");
+    await exigirAutorRealSecagemTx(tx, usuarioId);
+  }
+  const executar = async () => {
+    // O encerramento/versão pode ter mudado enquanto aguardávamos a trava do animal.
+    const antes = await tx.lactacaoAnimal.findFirst({ where: { id, encerradaEm: null } });
+    if (!antes) throw new RebanhoError("CONFLITO", "Lactação já encerrada ou alterada; atualize o histórico");
+    await conferirMatrizTx(tx, antes.animalId, propriedadeId, dia(data));
+    if (dia(data) < antes.inicio) erro("Encerramento antecede início", "data");
+    conferirHorasLactacao(antes.inicio, antes.inicioHorario, dia(data), opcoes.horario);
+    await conferirLactacaoComProducaoTx(tx, antes.animalId, id, antes.inicio, dia(data), opcoes.horario, antes.inicioHorario);
+    const fato = await tx.lactacaoAnimal.update({
+      where: { id, versao: antes.versao, encerradaEm: null },
+      data: { encerradaEm: dia(data), encerramentoHorario: opcoes.horario ?? null, encerramentoPropriedadeId: propriedadeId,
+        motivoEncerramento: motivo, versao: { increment: 1 } },
+    });
+    await aplicarPesoSecagemTx(tx, fato, opcoes.pesoSecagem, usuarioId, propriedadeId, motivo);
+    await auditar(tx, { entidade: "LactacaoAnimal", entidadeId: id, animalId: antes.animalId, propriedadeId,
+      acao: "ENCERRAMENTO", usuarioId, antes: lactacaoNoEscopo(antes, propriedadeId), depois: lactacaoNoEscopo(fato, propriedadeId) });
+    await reconciliarAvisoSecagemAnimalTx(tx, antes.animalId, usuarioId);
+    return lerLactacaoComPesoSecagemTx(tx, id, propriedadeId);
+  };
+  return opcoes.chave ? operacaoIdempotenteTx(tx, { id, propriedadeId, data, motivo, ...opcoes, chave: opcoes.chave }, usuarioId, "ENCERRAMENTO_LACTACAO", executar) : executar();
 }
 
 export async function configurarRegraSanitaria(
@@ -1535,7 +1524,12 @@ export async function painelReproducao(
       orderBy: { data: "desc" },
     }),
     prisma.lactacaoAnimal.findMany({
-      where: fatos,
+      where: propriedadeId == null ? fatos : {
+        ...(animalId ? { animalId } : {}),
+        OR: [{ propriedadeId }, { encerramentoPropriedadeId: propriedadeId },
+          { encerradaEm: null, Animal: { localizacoes: { some: { propriedadeId, desde: { lte: hoje },
+            OR: [{ ate: null }, { ate: { gt: hoje } }] } } } }],
+      },
       orderBy: { inicio: "desc" },
       include: { vinculosPesagemSecagem: { include: { pesagem: true }, orderBy: { criadoEm: "asc" } } },
     }),
@@ -1692,7 +1686,7 @@ export async function painelReproducao(
       ),
     })),
     situacoesIniciais,
-    lactacoes: lactacoes.map(l => ({ ...l, vinculosPesagemSecagem: l.vinculosPesagemSecagem.map(v => ({ ...v, pesagem: { ...v.pesagem, pesoKg: Number(v.pesagem.pesoKg) } })) })),
+    lactacoes: lactacoes.map(l => ({ ...lactacaoNoEscopo(l, propriedadeId), vinculosPesagemSecagem: l.vinculosPesagemSecagem.filter(v => propriedadeId == null || v.propriedadeId === propriedadeId).map(v => ({ ...v, pesagem: { ...v.pesagem, pesoKg: Number(v.pesagem.pesoKg) } })) })),
     regrasSanitarias,
     periodosReprodutivos,
     exposicoes: exposicoes.map((e) => ({
@@ -1832,6 +1826,7 @@ export async function atualizarPrevisao(
       antes: referencia,
       depois: { ...salva, historico },
     });
+    await reconciliarAvisoSecagemAnimalTx(tx, referencia.animalId, usuarioId);
     return salva;
   });
 }
@@ -2045,6 +2040,7 @@ export async function corrigirPartoTx(
           },
         });
     }
+    if (detalhes.ocorridoEm) await tx.$executeRaw`SET LOCAL TIME ZONE 'UTC'`;
     const salva = await tx.partoAnimal.update({
       where: { id, versao: antes.versao },
       data: {
@@ -2059,6 +2055,7 @@ export async function corrigirPartoTx(
           : {}),
       },
     });
+    await revisarLactacaoPartoTx(tx, antes, salva, input.propriedadeId, usuarioId);
     await aplicarRetencaoPartoTx(tx, salva, input, usuarioId);
     await aplicarPesoPartoTx(tx, salva, input.pesoMatriz, usuarioId);
     await corrigirPesosCriasTx(tx, salva, input, usuarioId);
@@ -2096,29 +2093,64 @@ export async function corrigirLactacao(
     chave?: string;
     versaoEsperada?: number;
     partoId?: string | null;
+    partoDeclaradoId?: string;
+    desvincularPartoDeclarado?: boolean;
     inicio?: string;
+    inicioHorario?: string | null;
+    encerramentoHorario?: string | null;
     encerradaEm?: string | null;
     motivo: string;
     pesoSecagem?: PesoSecagemInput;
   },
   usuarioId: number | null,
 ) {
-  return transacaoPecuaria(async (tx) => {
-    const identidade = await tx.lactacaoAnimal.findFirst({
-      where: { id, propriedadeId: input.propriedadeId },
-    });
-    if (!identidade)
-      throw new RebanhoError(
-        "NAO_ENCONTRADO",
-        "Lactação não encontrada neste sítio",
-      );
-    await travarAnimais(tx, [identidade.animalId]);
-    const historicoPeso = await tx.vinculoPesagemSecagem.findFirst({ where: { lactacaoId: id } });
-    if ((input.pesoSecagem && input.pesoSecagem.acao !== "NAO_INFORMAR") || (input.encerradaEm !== undefined && historicoPeso))
-      await exigirAutorRealSecagemTx(tx, usuarioId);
-    const executar = async () => {
-    const referencia = await tx.lactacaoAnimal.findFirst({ where: { id, propriedadeId: input.propriedadeId } });
+  return transacaoPecuaria(tx => corrigirLactacaoTx(tx, id, input, usuarioId));
+}
+
+export async function corrigirLactacaoTx(
+  tx: Prisma.TransactionClient, id: string, input: Parameters<typeof corrigirLactacao>[1], usuarioId: number | null,
+) {
+  const identidade = await tx.lactacaoAnimal.findFirst({
+    where: { id }, select: { animalId: true },
+  });
+  if (!identidade)
+    throw new RebanhoError(
+      "NAO_ENCONTRADO",
+      "Lactação não encontrada neste sítio",
+    );
+  await travarAnimais(tx, [identidade.animalId]);
+  const historicoPeso = await tx.vinculoPesagemSecagem.findFirst({ where: { lactacaoId: id } });
+  if ((input.pesoSecagem && input.pesoSecagem.acao !== "NAO_INFORMAR") || (input.encerradaEm !== undefined && historicoPeso))
+    await exigirAutorRealSecagemTx(tx, usuarioId);
+  const executar = async () => {
+    const referencia = await tx.lactacaoAnimal.findFirst({ where: { id } });
     if (!referencia) throw new RebanhoError("NAO_ENCONTRADO", "Lactação não encontrada neste sítio");
+    const origem = referencia.propriedadeId === input.propriedadeId;
+    const alteraInicio = (input.inicio && input.inicio !== referencia.inicio.toISOString().slice(0, 10))
+      || (input.partoId !== undefined && input.partoId !== referencia.partoId)
+      || (input.inicioHorario !== undefined && input.inicioHorario !== referencia.inicioHorario);
+    const revisaRelato = !!input.desvincularPartoDeclarado || input.partoDeclaradoId !== undefined;
+    const revisaFim = input.encerradaEm !== undefined || input.encerramentoHorario !== undefined || !!input.pesoSecagem;
+    const sitioAnterior = referencia.encerramentoPropriedadeId ?? referencia.propriedadeId;
+    const virada = !!referencia.encerramentoPorPartoId;
+    if ((!origem && (alteraInicio || revisaRelato || !revisaFim)) ||
+        (revisaFim && referencia.encerradaEm && sitioAnterior !== input.propriedadeId && !virada))
+      throw new RebanhoError("NAO_ENCONTRADO", "Lactação não encontrada neste sítio");
+    if ((referencia.partoDeclaradoId || revisaRelato) && alteraInicio)
+      erro("Revise o histórico da compra sem alterar o início da lactação ou o parto operacional", "inicio");
+    if (revisaRelato) {
+      if (referencia.origem !== "COMPRA_EM_LACTACAO" || referencia.partoId || input.motivo.trim().length < 5)
+        erro("A revisão exige uma compra em lactação sem parto operacional e motivo", "partoDeclaradoId");
+      if (input.desvincularPartoDeclarado && input.partoDeclaradoId !== undefined)
+        erro("Escolha entre vincular e desvincular um parto declarado", "partoDeclaradoId");
+      if (input.desvincularPartoDeclarado && !referencia.partoDeclaradoId)
+        erro("Não há parto declarado para desvincular", "partoDeclaradoId");
+      if (input.partoDeclaradoId !== undefined) {
+        if (referencia.partoDeclaradoId && referencia.partoDeclaradoId !== input.partoDeclaradoId)
+          erro("Desvincule o relato atual antes de vincular outro", "partoDeclaradoId");
+        await conferirPartoDeclaradoDaCompraTx(tx, input.partoDeclaradoId, referencia.animalId, input.propriedadeId, referencia.inicio);
+      }
+    }
     if (input.pesoSecagem && input.pesoSecagem.acao !== "NAO_INFORMAR") {
       if (!input.chave) erro("Revisão de peso de secagem exige chave de reenvio", "chave");
       await exigirAutorRealSecagemTx(tx, usuarioId);
@@ -2132,42 +2164,55 @@ export async function corrigirLactacao(
           : input.encerradaEm
             ? dia(input.encerradaEm)
             : null;
-    await conferirMatrizTx(
-      tx,
-      referencia.animalId,
-      input.propriedadeId,
-      inicio,
-    );
     if (fim && (fim < inicio || fim > hojeFazendaDate()))
       erro("Intervalo da lactação inválido", "encerradaEm");
-    if (input.partoId) {
-      const parto = await tx.partoAnimal.findFirst({
-        where: {
-          id: input.partoId,
-          animalId: referencia.animalId,
-          status: "VALIDO",
-        },
-      });
-      if (!parto || inicio < parto.data)
-        erro(
-          "Lactação exige parto válido do animal anterior ao início",
-          "partoId",
-        );
+    if (virada && input.encerradaEm === null)
+      erro("Uma lactação encerrada por novo parto exige confirmar a data real ou a ausência de período seco", "encerradaEm");
+    if (virada && input.encerradaEm === undefined && revisaFim)
+      erro("Confirme a data de encerramento antes de revisar a secagem", "encerradaEm");
+    if (revisaFim) {
+      // Não se altera um encerramento de outro sítio. A virada por parto ainda não é uma secagem.
+      const dataDoFato = fim ?? referencia.encerradaEm;
+      if (!dataDoFato && !origem) throw new RebanhoError("NAO_ENCONTRADO", "Lactação não encontrada neste sítio");
+      if (dataDoFato) await conferirMatrizTx(tx, referencia.animalId, input.propriedadeId, dataDoFato);
     }
-    await conferirIntervaloLactacaoTx(tx, referencia.animalId, inicio, fim, id);
-    await conferirLactacaoComProducaoTx(tx, referencia.animalId, id, inicio, fim);
+    const inicioHorario = input.inicioHorario === undefined
+      ? (inicio.getTime() === referencia.inicio.getTime() ? referencia.inicioHorario : null) : input.inicioHorario;
+    const mesmoFim = fim?.getTime() === referencia.encerradaEm?.getTime();
+    const encerramentoHorario = input.encerramentoHorario === undefined
+      ? (mesmoFim ? referencia.encerramentoHorario : null) : input.encerramentoHorario;
+    conferirHorasLactacao(inicio, inicioHorario, fim, encerramentoHorario);
+    await conferirIntervaloLactacaoTx(tx, referencia.animalId, inicio, fim, id, inicioHorario, encerramentoHorario);
+    await conferirLactacaoComProducaoTx(tx, referencia.animalId, id, inicio, fim, encerramentoHorario, inicioHorario);
+    let origemCorrigida = referencia.origem;
+    if (alteraInicio || (!referencia.partoId && referencia.origem === "HISTORICO_INFORMADO" && input.encerradaEm === null)) {
+      if (referencia.partoId && input.partoId !== undefined && input.partoId !== referencia.partoId)
+        erro("A abertura vinculada deve ser revertida antes de trocar o parto", "partoId");
+      const validacao = await validarAberturaManualTx(tx, referencia.animalId, input.propriedadeId, inicio, fim,
+        input.partoId === undefined ? referencia.partoId : input.partoId);
+      if (["COMPRA_EM_LACTACAO", "HISTORICO_INFORMADO"].includes(referencia.origem))
+        origemCorrigida = validacao.naCompra ? "COMPRA_EM_LACTACAO" : "HISTORICO_INFORMADO";
+      if (validacao.horarioParto && inicioHorario !== validacao.horarioParto)
+        erro("Corrija o horário no parto vinculado", "inicioHorario");
+    }
+    if (virada && mesmoFim && referencia.encerramentoHorario && (!encerramentoHorario || encerramentoHorario > referencia.encerramentoHorario))
+      erro("O encerramento não pode ultrapassar a hora do novo parto", "encerramentoHorario");
     const pesoAtivo = await tx.vinculoPesagemSecagem.findFirst({ where: { lactacaoId: id, revogadoEm: null } });
     if (pesoAtivo && !input.chave && (fim?.getTime() !== referencia.encerradaEm?.getTime() || input.pesoSecagem)) erro("Revisão com peso vinculado exige chave de reenvio", "chave");
-    if (fim && (pesoAtivo || input.pesoSecagem)) await conferirAnimalNoFato(tx, referencia.animalId, input.propriedadeId, fim);
     await conferirPesoSecagemNaRevisaoTx(tx, referencia, fim, input.pesoSecagem, input.propriedadeId, input.motivo, usuarioId);
     const salva = await tx.lactacaoAnimal.update({
-      where: { id },
+      where: { id, versao: referencia.versao },
       data: {
         ...(input.partoId !== undefined ? { partoId: input.partoId } : {}),
-        inicio,
+        ...(revisaRelato ? { partoDeclaradoId: input.desvincularPartoDeclarado ? null : input.partoDeclaradoId } : {}),
+        inicio, inicioHorario, origem: origemCorrigida,
         versao: { increment: 1 },
-        encerradaEm: fim,
-        motivoEncerramento: fim ? input.motivo : null,
+        ...(revisaFim ? {
+          encerradaEm: fim, encerramentoHorario,
+          encerramentoPropriedadeId: fim ? input.propriedadeId : null,
+          encerramentoPorPartoId: null,
+          motivoEncerramento: fim ? input.motivo : null,
+        } : {}),
       },
     });
     if (fim) await aplicarPesoSecagemTx(tx, salva, input.pesoSecagem, usuarioId, input.propriedadeId, input.motivo);
@@ -2178,13 +2223,13 @@ export async function corrigirLactacao(
       propriedadeId: input.propriedadeId,
       acao: "CORRECAO",
       usuarioId,
-      antes: referencia,
-      depois: { ...salva, motivo: input.motivo },
+      antes: lactacaoNoEscopo(referencia, input.propriedadeId),
+      depois: { ...lactacaoNoEscopo(salva, input.propriedadeId), motivo: input.motivo },
     });
-    return lerLactacaoComPesoSecagemTx(tx, id);
-    };
-    return input.chave ? operacaoIdempotenteTx(tx, { ...input, chave: input.chave, id }, usuarioId, "CORRECAO_LACTACAO", executar) : executar();
-  });
+    await reconciliarAvisoSecagemAnimalTx(tx, referencia.animalId, usuarioId);
+    return lerLactacaoComPesoSecagemTx(tx, id, input.propriedadeId);
+  };
+  return input.chave ? operacaoIdempotenteTx(tx, { ...input, chave: input.chave, id }, usuarioId, "CORRECAO_LACTACAO", executar) : executar();
 }
 export async function encerrarExposicao(
   id: string,

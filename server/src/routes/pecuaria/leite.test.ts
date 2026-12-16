@@ -1,11 +1,15 @@
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ geral: vi.fn(), salvarGeral: vi.fn(), salvarParcelas: vi.fn(), confirmarParcelas: vi.fn(), tanque: vi.fn(), consultar: vi.fn(), salvar: vi.fn(), candidatos: vi.fn(), configuracoes: vi.fn(), criarConfiguracao: vi.fn(), leitura: vi.fn(), escrita: vi.fn() }));
+const mocks = vi.hoisted(() => ({ lerTotal: vi.fn(), gravarTotal: vi.fn(), geral: vi.fn(), salvarGeral: vi.fn(), salvarParcelas: vi.fn(), confirmarParcelas: vi.fn(), tanque: vi.fn(), consultar: vi.fn(), salvar: vi.fn(), candidatos: vi.fn(), configuracoes: vi.fn(), criarConfiguracao: vi.fn(), leitura: vi.fn(), escrita: vi.fn() }));
 vi.mock("../../services/propriedade.js", async original => ({ ...await original<typeof import("../../services/propriedade.js")>(), resolverEscopoLeitura: mocks.leitura, resolverEscopoEscrita: mocks.escrita }));
 vi.mock("../../services/pecuaria/leite/producao.js", () => ({ consultarFolha: mocks.consultar, salvarFolha: mocks.salvar, listarCandidatos: mocks.candidatos }));
 vi.mock("../../services/pecuaria/leite/configuracoes.js", () => ({ listarConfiguracoes: mocks.configuracoes, criarConfiguracao: mocks.criarConfiguracao }));
 vi.mock("../../services/pecuaria/leite/tanques.js", () => ({ consultarOrdenhasGerais: mocks.geral, salvarMedicaoGeral: mocks.salvarGeral, salvarParcelasOrdenha: mocks.salvarParcelas, registrarTanque: mocks.tanque }));
 vi.mock("../../services/pecuaria/leite/estoque.js", () => ({ confirmarProducaoGeral: vi.fn(), confirmarParcelasOrdenha: mocks.confirmarParcelas }));
+vi.mock("../../services/pecuaria/leite/total-diario.js", async original => ({
+  ...await original<typeof import("../../services/pecuaria/leite/total-diario.js")>(),
+  consultarTotalDiario: mocks.lerTotal, salvarTotalDiario: mocks.gravarTotal,
+}));
 import { RebanhoError } from "../../services/pecuaria/rebanho/regras.js";
 import { leiteRouter } from "./leite.js";
 const app = (opcoes: { autenticado?: boolean; lancar?: boolean; pecuaria?: boolean } = {}) => new Hono().use("*", async (c, next) => {
@@ -93,4 +97,25 @@ it("confirmação de parcelas exige lançamento, chave por parcela e escopo da r
   expect((await app({ lancar: true }).request("/geral/parcelas/confirmacoes", post(dados))).status).toBe(201);
   expect(mocks.confirmarParcelas).toHaveBeenCalledWith(dados, { propriedadeId: 2, usuarioId: 7 });
   expect((await app({ lancar: true }).request("/geral/parcelas/confirmacoes", post({ ...dados, parcelas: [dados.parcelas[0], dados.parcelas[0]] }))).status).toBe(422);
+});
+
+describe("total diário da planilha", () => {
+  const total = { chave, propriedadeId: 2, data: "2026-10-01", versaoEsperada: 0, litros: 40, litrosBezerreiro: 5 };
+  it("carrega o sítio autorizado, exige permissão e grava com autor", async () => {
+    mocks.lerTotal.mockResolvedValue({ versao: 0 });
+    expect((await app().request("/total-diario?dataOperacional=2026-10-01")).status).toBe(200);
+    expect(mocks.lerTotal).toHaveBeenCalledWith(2, total.data);
+    expect((await app().request("/total-diario", post(total))).status).toBe(403);
+    expect(mocks.gravarTotal).not.toHaveBeenCalled();
+    mocks.gravarTotal.mockResolvedValue({ versao: 1 });
+    expect((await app({ lancar: true }).request("/total-diario", post(total))).status).toBe(200);
+    expect(mocks.gravarTotal).toHaveBeenCalledWith(total, 7);
+  });
+  it("rejeita mistura de colostro, excesso da parcela e correção sem motivo", async () => {
+    for (const extra of [{ litrosColostro: 5 }, { litrosBezerreiro: 41 }, { versaoEsperada: 1 }]) {
+      const r = await app({ lancar: true }).request("/total-diario", post({ ...total, ...extra }));
+      expect([400, 422]).toContain(r.status);
+    }
+    expect(mocks.gravarTotal).not.toHaveBeenCalled();
+  });
 });

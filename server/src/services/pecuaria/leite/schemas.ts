@@ -23,6 +23,7 @@ export const configuracaoOrdenhaSchema = z.object({
   propriedadeId: propriedadeLeiteSchema,
   vigenteDesde: dataLeiteSchema,
   fonteProducao: z.enum(["INDIVIDUAL", "GERAL"]).default("INDIVIDUAL"),
+  referenciaIndividualQuantidade: z.number().int().min(1).max(365).optional(),
   intervaloIndividualQuantidade: z.number().int().min(1).max(365).default(1),
   intervaloIndividualUnidade: z.enum(["DIAS", "MESES"]).default("MESES"),
   criterioColostro: criterioColostroSchema.nullish(),

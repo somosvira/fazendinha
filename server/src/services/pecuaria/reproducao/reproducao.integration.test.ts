@@ -1,6 +1,7 @@
 import { limparAlertasReprodutivosFixtureTx } from "../../../test/alertas-reprodutivos.fixture.js";
 import { criarAptidaoFixture, limparAptidaoFixture } from "../../../test/aptidao-reprodutiva.fixture.js";
 import { criarEntradaValorizadaFixture, limparMovimentosValorizadosFixture } from "../../../test/estoque-valorizado.fixture.js";
+import { reverterAbertura } from "./lactacoes.js";
 import { corrigirExame } from "../sanidade/exames.js";
 import crypto from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -645,13 +646,14 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
       editar(a.id, editarAnimalSchema.parse({ sexo: "M" }), null),
     ).rejects.toMatchObject({ code: "CONFLITO" });
   });
-  it("aborto/natimorto contam parto sem criar lactação presumida nem animal ativo", async () => {
+  it("aborto e natimorto contam parto, somente o natimorto abre por padrão e nenhum cria animal ativo", async () => {
     const a = await animal();
     const p = await criarParto(
       { ...base(a), semTentativa: true, tipo: "ABORTO", observacao: "Aborto observado no cenário fictício desta validação", iniciarLactacao: false, crias: [] },
       null,
     );
     expect(p.crias).toHaveLength(0);
+    expect(await prisma.lactacaoAnimal.count({ where: { animalId: a } })).toBe(0);
     const p2 = await criarParto(
       {
         ...base(a, "2026-09-10"),
@@ -663,9 +665,9 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
       null,
     );
     expect(p2.crias[0].animalId).toBeNull();
-    expect(await prisma.lactacaoAnimal.count({ where: { animalId: a } })).toBe(
-      0,
-    );
+    expect(await prisma.lactacaoAnimal.findMany({ where: { animalId: a } })).toMatchObject([
+      { partoId: p2.id, inicio: new Date("2026-09-10"), encerradaEm: null, origem: "PARTO_AUTOMATICO" },
+    ]);
     expect((await painelReproducao(propriedadeId, a)).animais[0].partos).toBe(
       2,
     );
@@ -1281,15 +1283,13 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
     const lactacao = await prisma.lactacaoAnimal.findFirstOrThrow({
       where: { partoId: p.id },
     });
-    await corrigirLactacao(
-      lactacao.id,
-      {
-        propriedadeId,
-        partoId: null,
-        motivo: "Lactação real preservada sem vincular parto incorreto",
-      },
-      null,
-    );
+    await expect(corrigirLactacao(lactacao.id, {
+      propriedadeId, partoId: null, motivo: "Tentativa de remover o vínculo com o parto",
+    }, null)).rejects.toMatchObject({ code: "VALIDACAO", campo: "partoId" });
+    await reverterAbertura(lactacao.id, {
+      chave: crypto.randomUUID(), animalId: a, propriedadeId, motivo: "Abertura incorreta do parto em revisão",
+    }, null);
+    expect(await prisma.partoAnimal.findUniqueOrThrow({ where: { id: p.id } })).toMatchObject({ status: "VALIDO" });
     const previa = await previaAnulacao("partos", p.id, propriedadeId);
     await anularFato(
       "partos",
@@ -1308,13 +1308,8 @@ suite("reprodução V4 integra fatos, estoque e visita sem duplicação", () => 
         where: { id: { in: crias.map((c) => c.id) } },
       }),
     ).toBe(2);
-    expect(
-      (
-        await prisma.lactacaoAnimal.findUniqueOrThrow({
-          where: { id: lactacao.id },
-        })
-      ).partoId,
-    ).toBeNull();
+    expect(await prisma.lactacaoAnimal.findUnique({ where: { id: lactacao.id } })).toBeNull();
+    expect(await prisma.auditoriaPecuaria.count({ where: { entidadeId: lactacao.id, acao: "REVERSAO_ABERTURA" } })).toBe(1);
   });
   it("ausência de papel não vira nenhum e mudar apenas aptidão preserva desconhecimento", async () => {
     const a = await animal();

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { HistoricoProdutivoLeite } from "./HistoricoProdutivoLeite";
 import { consultarLeite } from "./operacoes-api";
+import { EVENTO_PEDIR_SITIO, setPropriedadeAtiva } from "../../../propriedadeScope";
 import type { HistoricoProdutivo } from "./historico-types";
 vi.mock("./operacoes-api", () => ({ consultarLeite: vi.fn() }));
 afterEach(cleanup);
@@ -95,4 +96,68 @@ it("mantém a evidência de finalidade pendente dentro do detalhe", async () => 
   fireEvent.click(await screen.findByRole("button", { name: "Detalhes" }));
   expect(within(screen.getByRole("dialog")).getByText("18,5 L")).toBeTruthy();
   expect(screen.getByText("Finalidade histórica a conciliar")).toBeTruthy();
+});
+
+it("separa a referência de uma única ordenha do volume medido no período", async () => {
+  vi.mocked(consultarLeite).mockResolvedValue({ ...dados, controleIndividual: {
+    quantidade: 1, unidade: "MESES", ultimaAfericao: "2026-10-01", proximaAfericao: "2026-11-01",
+    referencia: { exigidas: 2, aferidas: 2, litros: 12.5, ordenha: "Manhã", lactacaoId: "l" },
+  } });
+  render(<HistoricoProdutivoLeite animalId="animal" propriedadeId={1}/>);
+  const referencia = within(await screen.findByRole("region", { name: "Referência por ordenha" }));
+  expect(referencia.getByText("Manhã · 2 de 2 aferições")).toBeTruthy();
+  expect(referencia.getByText("12,5 L")).toBeTruthy();
+  expect(within(screen.getByRole("region", { name: "Volume conhecido" })).getByText("0 L")).toBeTruthy();
+});
+
+it("sem lactação ativa, mantém as aferições históricas sem ação de novo controle", async () => {
+  render(<HistoricoProdutivoLeite animalId="animal" propriedadeId={1}/>);
+  await screen.findByText("Sem referência ativa");
+  expect(screen.getByRole("button", { name: "Detalhes" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Abrir controle individual" })).toBeNull();
+});
+
+it("abre o controle no sítio validado pelo histórico com a matriz e a data exatas", async () => {
+  setPropriedadeAtiva(null);
+  const trocar = vi.fn();
+  window.addEventListener(EVENTO_PEDIR_SITIO, trocar, { once: true });
+  vi.mocked(consultarLeite).mockResolvedValue({ ...dados, controleIndividual: {
+    quantidade: 1, unidade: "MESES", ultimaAfericao: null, proximaAfericao: null,
+  } });
+  render(<HistoricoProdutivoLeite animalId="animal" propriedadeId={1}/>);
+  fireEvent.click(await screen.findByRole("button", { name: "Abrir controle individual" }));
+  expect(trocar).toHaveBeenCalledWith(expect.objectContaining({ detail: 1 }));
+  expect(Object.fromEntries(new URLSearchParams(location.search))).toMatchObject({
+    leiteAnimalId: "animal", leiteSitioId: "1", leiteModo: "individual", dataOperacional: "2026-10-03", leiteBusca: "123",
+  });
+});
+
+it("mostra o DEL por ordenha quando o parto ocorreu entre os turnos e mantém as duas aferições separadas", async () => {
+  const dia = dados.itens[0];
+  vi.mocked(consultarLeite).mockResolvedValue({
+    ...dados,
+    itens: [{
+      ...dia, lactacoesDistintas: true, lactacao: null, del: null, totais: { ...resumo, litros: 11, completa: true },
+      medicoes: [
+        { ...dia.medicoes[0], lactacaoId: "anterior", del: 310, litros: 7 },
+        { ...dia.medicoes[1], lactacaoId: "nova", del: 0, estado: "MEDIDO", litros: 4 },
+      ],
+    }],
+    seriePeriodo: [
+      { participanteId: dia.participanteId, data: dia.dataOperacional, litros: 7, completa: false, excluido: false, lactacaoId: "anterior", comparabilidade: "manha:MEDIDO", finalidade: "COMPROVADA" },
+      { participanteId: dia.participanteId, data: dia.dataOperacional, litros: 4, completa: false, excluido: false, lactacaoId: "nova", comparabilidade: "noite:MEDIDO", finalidade: "COMPROVADA" },
+    ],
+    totaisPeriodo: { ...resumo, litros: 11, completa: true },
+  });
+  render(<HistoricoProdutivoLeite animalId="animal" propriedadeId={1}/>);
+  const ultima = within(await screen.findByRole("region", { name: "Última aferição" }));
+  expect(ultima.getByText("4 L")).toBeTruthy();
+  expect(ultima.getByText("Sem comparação equivalente")).toBeTruthy();
+  expect(within(screen.getByRole("region", { name: "Maior aferição" })).getByText("7 L")).toBeTruthy();
+  expect(within(screen.getByRole("region", { name: "Volume conhecido" })).getByText("11 L")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Detalhes" }));
+  const detalhes = within(screen.getByRole("dialog"));
+  expect(detalhes.getByText("Manhã · DEL 310")).toBeTruthy();
+  expect(detalhes.getByText("Noite · DEL 0")).toBeTruthy();
+  expect(detalhes.queryByText("Lactação não informada")).toBeNull();
 });

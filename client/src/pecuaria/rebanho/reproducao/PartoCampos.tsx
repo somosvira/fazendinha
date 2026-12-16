@@ -352,7 +352,7 @@ export function PartoCampos({ valor, onChange, crias, setCrias, onEditarCrias, l
   }
   const adicionar = <Button data-adicionar-cria variant="outline" type="button" disabled={crias.length >= 10} onClick={adicionarCria}><Plus aria-hidden />Adicionar cria</Button>;
   const induzido = <CamposTriEstado segmentado={!emEtapas} rotulo="Parto induzido" valor={valor.induzido} onChange={v => mudar("induzido", v)} />;
-  const lactacaoCampo = <ConfirmacaoCiencia id="registrar-lactacao-parto" checked={lactacao} onChange={setLactacao}>Registrar início de lactação</ConfirmacaoCiencia>;
+  const lactacaoCampo = valor.desfecho === "ABORTO" ? <ConfirmacaoCiencia id="registrar-lactacao-parto" checked={lactacao} onChange={setLactacao}>Registrar início de lactação</ConfirmacaoCiencia> : nascimento ? <p className="text-sm">Para a matriz de Leite, este parto abre a lactação automaticamente, inclusive em caso de natimorto. Se a anterior estiver aberta, o encerramento ficará para conferência.</p> : null;
   const observacoes = <label className="grid gap-1 text-sm">Observações do parto<textarea className={classeInput} maxLength={1000} value={valor.observacao} onChange={e => mudar("observacao", e.target.value)} /></label>;
   return <div className={emEtapas ? "parto-em-etapas" : "grid gap-4"}>
     <div hidden={emEtapas && aba !== "parto"} className={emEtapas ? undefined : "overflow-hidden rounded-lg border border-border"}>
@@ -370,6 +370,7 @@ export function PartoCampos({ valor, onChange, crias, setCrias, onEditarCrias, l
           <Segmentado rotulo="Desfecho" obrigatorio valor={valor.desfechoEscolhido === false ? "" : valor.desfecho}
             onChange={v => {
               const desfecho = v as DadosParto["desfecho"];
+              if (desfecho !== valor.desfecho) setLactacao(false);
               onChange({ ...valor, desfecho, desfechoEscolhido: true, observacao: valor.desfecho !== desfecho && emEtapas ? "" : valor.observacao });
             }}
             opcoes={[["NASCIMENTO", "Nascimento"], ["ABORTO", "Aborto"]]} />
@@ -504,7 +505,7 @@ export function ConferenciaRegistroParto({ parto, valor, lotes }: { parto: Parto
     ...(peso?.acao === "REGISTRAR" ? [["Nova pesagem da matriz", `${peso.pesoKg.toLocaleString("pt-BR")} kg · ${formatBRDateISO(peso.data)}`]] : []),
     ...(peso?.acao === "VINCULAR" ? [["Pesagem vinculada", valor.pesagemRotulo || "Pesagem selecionada"]] : []),
     ...(parto.escoreMatriz?.acao === "REGISTRAR" ? [["Escore de condição corporal (ECC)", parto.escoreMatriz.valor.toLocaleString("pt-BR")]] : []),
-    ["Registrar início de lactação", tri(parto.iniciarLactacao)],
+    ["Registrar início de lactação", parto.desfecho === "ABORTO" ? tri(parto.iniciarLactacao ?? false) : "Automático para a matriz leiteira"],
     ...(parto.observacao ? [[parto.desfecho === "ABORTO" ? "Explicação do aborto" : "Observações", parto.observacao]] : []),
   ];
   return <section className="grid gap-4" aria-label="Conferência de parto">
