@@ -11,6 +11,12 @@ const { app } = await import("./app.js");
 
 describe("assistente temporariamente inativo", () => {
   it.each([
+    ["GET", "/api/assistente/configuracao"],
+    ["GET", "/api/assistente/radar"],
+    ["POST", "/api/assistente/conversar"],
+    ["GET", "/api/metas"],
+    ["GET", "/api/metas/catalogo"],
+    ["POST", "/api/metas"],
     ["POST", "/api/bot/ask"],
     ["GET", "/api/whatsapp/webhook"],
   ])("bloqueia %s %s antes de executar o canal", async (method, pathname) => {
