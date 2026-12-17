@@ -75,7 +75,7 @@ export function ConfiguracoesHub({ tab, onNav, isAdmin, podeCategorias = true, p
       <div className="configuracoes-navegacao px-[var(--gutter)] pt-2">
         <SubTabs tabs={tabs} active={atual} ariaLabel="Áreas de configurações" variant="financeiro" onSelect={(id) => id === "pecuaria" ? navegarPara("/configuracoes/pecuaria") : onNav(TAB_BY_SUB[id])} />
       </div></>}
-      {atual === "pecuaria" && <div className="shell-wide pagina-financeira financeiro-colorido"><ConfiguracoesPecuaria podeLancar={podeLancarPecuaria} podeGerenciarAlertas={podeGerenciarAlertas} /></div>}
+      {atual === "pecuaria" && <div className="shell-wide pagina-financeira financeiro-colorido"><ConfiguracoesPecuaria podeLancar={podeLancarPecuaria} podeGerenciarAlertas={podeGerenciarAlertas} podeConfigurarSecagem={isAdmin && podeGerenciarAlertas} /></div>}
       {atual === "categorias" && <PlanoContas onNav={onNav} />}
       {atual === "sitios" && isAdmin && <Sitios />}
       {atual === "acessos" && isAdmin && <Acessos />}

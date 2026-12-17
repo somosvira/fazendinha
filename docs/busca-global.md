@@ -153,3 +153,9 @@ A página **Reposição de estoque** abre `/estoque?aba=reposicao`, com o acesso
 ### Correções na ficha reprodutiva
 
 A reversão de gestação e a definição de situação inicial dependem da matriz, do sítio, da autorização para lançar e dos fatos válidos atuais. A busca por animal continua levando à ficha. Essas ações ficam na aba Reprodução, sem atalhos globais para operações que podem estar indisponíveis ou depender de uma conferência.
+
+## Lactação e produção de leite
+
+A busca por planilha, Excel e total diário leva a **Leite → Ordenhas**. É preciso selecionar o sítio para informar o total. A busca por aviso de secagem leva à configuração geral de alertas reprodutivos. As correções, reversões e aberturas exigem a ficha da matriz selecionada e o sítio autorizado na data. Por isso, ficam dentro da ficha em vez de serem ações avulsas na busca. Valores e motivos individuais não são indexados.
+
+A busca pelo brinco ou nome leva à ficha do animal. Em **Produção**, a pessoa consulta aferições, qualidade e carência. O cadastro, a correção e a anulação de uma aferição dependem da matriz, da lactação, da data e da permissão de lançamento em Pecuária. Por isso essas ações, os volumes e os resultados de laboratório ficam fora do índice global. Os documentos anteriores continuam em **Geral → Histórico e auditoria → Consultar controles históricos de leite**.

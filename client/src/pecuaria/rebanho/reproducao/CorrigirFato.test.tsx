@@ -14,6 +14,7 @@ import { setPropriedadeAtiva } from "../../../propriedadeScope";
 import { lactacaoSecagem } from "./PesoSecagem.fixture";
 import { CorrigirFato } from "./CorrigirFato";
 import { obterReproducao, reqV4, type FatoReprodutivo } from "./api";
+vi.mock("./maternidade-api", () => ({ listarPartosDeclarados: vi.fn().mockResolvedValue([]) }));
 vi.mock("../sanidade/api", () => ({ reqSanidade: vi.fn() }));
 vi.mock("../components/responsaveis-api", () => ({ listarResponsaveis: vi.fn().mockResolvedValue({ itens: [{ id: 3, nome: "Fellipe" }] }) }));
 vi.mock("./api", () => ({ obterReproducao: vi.fn(), reqV4: vi.fn() }));
@@ -244,4 +245,38 @@ it("revisa valor original, mudança e motivo na ficha e permite voltar sem perde
   expect(reqV4).toHaveBeenLastCalledWith("/reproducao/partos/p/correcao",
     expect.objectContaining({ propriedadeId: 7, versaoEsperada: 4, observacao: "Anotação corrigida",
       motivo: "Conferência com o responsável" }), "POST", 7);
+});
+
+it("ajusta a secagem no destino sem sobrescrever o parto oculto do sítio de origem", async () => {
+  vi.mocked(obterReproducao).mockResolvedValue({ animais: [], tentativas: [], avaliacoes: [], restricoes: [], partos: [],
+    lactacoes: [{ ...lactacaoSecagem, propriedadeId: null, partoId: null, encerramentoPropriedadeId: 8,
+      encerramentoHorario: "11:00", revisaoSecagemPendente: true, vinculosPesagemSecagem: [] }] });
+  vi.mocked(reqV4).mockReset().mockResolvedValue({});
+  render(<CorrigirFato tipo="lactacao" id="l1" animalId="a1" propriedadeId={8} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+  await screen.findByText(/Confira a data real de secagem/);
+  await alterarControle(screen.getByLabelText("Encerramento (opcional)"), { target: { value: "2026-10-10" } });
+  fireEvent.change(screen.getByLabelText(/Horário da secagem/), { target: { value: "11:00" } });
+  fireEvent.change(screen.getByLabelText("Motivo da correção"), { target: { value: "Conferência da data da secagem" } });
+  fireEvent.click(screen.getByRole("button", { name: "Salvar correção" }));
+  await waitFor(() => expect(reqV4).toHaveBeenCalledTimes(1));
+  const payload = vi.mocked(reqV4).mock.calls[0][1];
+  expect(payload).toMatchObject({ propriedadeId: 8, encerradaEm: "2026-10-10", encerramentoHorario: "11:00" });
+  expect(payload).not.toHaveProperty("partoId");
+  expect(payload).not.toHaveProperty("inicio");
+});
+
+it("desvincular o relato de compra não confirma o fim provisório nem altera o motivo da secagem", async () => {
+  vi.mocked(obterReproducao).mockResolvedValue({ animais: [], tentativas: [], avaliacoes: [], restricoes: [], partos: [],
+    lactacoes: [{ ...lactacaoSecagem, origem: "COMPRA_EM_LACTACAO", partoDeclaradoId: "declarado",
+      revisaoSecagemPendente: true, encerramentoHorario: "14:00", vinculosPesagemSecagem: [] }] });
+  vi.mocked(reqV4).mockReset().mockResolvedValue({});
+  render(<CorrigirFato tipo="lactacao" id="l1" animalId="a1" propriedadeId={7} onFechar={vi.fn()} onSalvo={vi.fn()} />);
+  await screen.findByText(/Confira a data real de secagem/);
+  await alterarControle(screen.getByLabelText("Parto vinculado"), { target: { value: "" } });
+  fireEvent.change(screen.getByLabelText("Motivo da correção"), { target: { value: "Rever o documento da compra" } });
+  fireEvent.click(screen.getByRole("button", { name: "Salvar correção" }));
+  await waitFor(() => expect(reqV4).toHaveBeenCalledTimes(1));
+  const payload = vi.mocked(reqV4).mock.calls[0][1];
+  expect(payload).toMatchObject({ desvincularPartoDeclarado: true });
+  for (const campo of ["encerradaEm", "encerramentoHorario", "pesoSecagem", "partoId"]) expect(payload).not.toHaveProperty(campo);
 });

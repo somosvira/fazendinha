@@ -1,4 +1,5 @@
 import { reqSanidade } from "../sanidade/api";
+import { comAuth } from "../../../lib/auth";
 import { comPropriedade } from "../../../propriedadeScope";
 export type DisposicaoAlertas =
   | "ATENCAO"
@@ -97,13 +98,15 @@ export async function requisicaoAlertas<T>(
   caminho: string,
   init?: RequestInit,
   signal?: AbortSignal,
-  propriedadeId?: number,
+  propriedadeId?: number | null,
 ): Promise<T> {
+  // Um escopo explicitamente global ignora o sítio selecionado no cabeçalho.
+  const cabecalhos = propriedadeId === null ? comAuth : comPropriedade;
   const response = await fetch(`/api/pecuaria/rebanho/alertas${caminho}`, {
     ...init,
     signal,
     headers: {
-      ...comPropriedade(
+      ...cabecalhos(
         init?.body ? { "Content-Type": "application/json" } : {},
       ),
       ...(propriedadeId ? { "X-Propriedade-Id": String(propriedadeId) } : {}),

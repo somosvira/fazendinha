@@ -168,8 +168,21 @@ export async function listarAmostrasQualidade(propriedadeId: number | null, filt
   const where: Prisma.AmostraQualidadeLeiteWhereInput = { propriedadeId: escopo.propriedadeId,
     ...(filtro.sujeito ? { sujeito: filtro.sujeito } : {}), ...(filtro.animalId ? { exameAnimal: { animalId: filtro.animalId } } : {}),
     ...(filtro.inicio || filtro.fim ? { data: { ...(filtro.inicio ? { gte: dia(filtro.inicio) } : {}), ...(filtro.fim ? { lte: dia(filtro.fim) } : {}) } } : {}) };
-    const [lista, total] = await Promise.all([tx.amostraQualidadeLeite.findMany({ where, include: incluirAmostra, orderBy: [{ data: "desc" }, { criadoEm: "desc" }, { id: "desc" }], skip: (filtro.pagina - 1) * filtro.tamanho, take: filtro.tamanho }), tx.amostraQualidadeLeite.count({ where })]);
-    return { propriedadeId, consolidado: escopo.consolidado, itens: lista.map(a => ({ ...amostraQualidadeDTO(a), ...(escopo.consolidado ? { sitio: escopo.nome(a.propriedadeId) } : {}) })), total, pagina: filtro.pagina, tamanho: filtro.tamanho };
+      const orderBy: Prisma.AmostraQualidadeLeiteOrderByWithRelationInput[] = [{ data: "desc" }, { criadoEm: "desc" }, { id: "desc" }];
+    const [lista, total] = await Promise.all([
+      tx.amostraQualidadeLeite.findMany({ where, include: incluirAmostra, orderBy, skip: (filtro.pagina - 1) * filtro.tamanho, take: filtro.tamanho }),
+      tx.amostraQualidadeLeite.count({ where }),
+    ]);
+    const itens = lista.map(a => ({ ...amostraQualidadeDTO(a), ...(escopo.consolidado ? { sitio: escopo.nome(a.propriedadeId) } : {}) }));
+    // Uma página inteira de coletas pendentes ou anuladas não deve apagar o último laudo da ficha.
+    const buscarAnterior = filtro.pagina === 1 && filtro.animalId && filtro.sujeito === "ANIMAL" && total > itens.length &&
+      !itens.some(a => a.status === "VALIDO" && a.resultados.length);
+    const anterior = buscarAnterior ? await tx.amostraQualidadeLeite.findFirst({
+      where: { ...where, exameAnimal: { animalId: filtro.animalId, status: "VALIDO", resultados: { some: { vigente: true } } } },
+      orderBy, include: incluirAmostra,
+    }) : null;
+    return { propriedadeId, consolidado: escopo.consolidado, itens, total, pagina: filtro.pagina, tamanho: filtro.tamanho,
+      ...(anterior ? { ultimoResultado: amostraQualidadeDTO(anterior) } : {}) };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
 export async function historicoQualidade(id: string, propriedadeId: number, pagina = 1, tamanho = 20) {

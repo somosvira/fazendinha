@@ -47,6 +47,12 @@ LACTANTE exige uma lactação vigente única e vínculo de parto válido quando 
 
 DEL é D0 no início da lactação e nulo após encerramento. Dias pós-parto, idade gestacional, dias desde tentativa e dias desde confirmação têm âncoras distintas. Uma transferência entre sítios não reinicia nenhum desses relógios.
 
+### Produção e reprodução na mesma data
+
+Uma lactação pertence à matriz. A localização controla autorização e cobertura do sítio na data. Nascimento e natimorto da matriz leiteira iniciam uma lactação. Aborto permite abertura manual. A compra pode trazer uma lactação anterior à entrada, com ou sem relato, sem criar um parto operacional. Em caso de novo parto com lactação anterior aberta, o encerramento provisório e o início seguinte são atômicos. A revisão registra a secagem real ou a ausência de período seco sem sobreposição.
+
+A média diária usa um corte às 12h em São Paulo, com início inclusivo e fim exclusivo. A medida de cada sessão usa o instante do turno. Um parto às 14h pode separar dois controles do mesmo dia em lactações diferentes. A referência anterior pelo participante é preservada para medições antigas sem vínculo próprio. Veja [regras e testes](homologacao-producao-lactacao.md).
+
 ## Combinações coerentes
 
 | Exemplo didático | Combinação | Explicação |

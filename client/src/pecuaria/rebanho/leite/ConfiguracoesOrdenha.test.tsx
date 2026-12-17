@@ -108,6 +108,9 @@ it("configura a fonte geral e o intervalo individual sem mudar as ordenhas", asy
   fireEvent.change(screen.getByLabelText("Aferir a cada"), {
     target: { value: "2" },
   });
+  fireEvent.change(screen.getByLabelText("Aferições para a média da mesma ordenha"), {
+    target: { value: "3" },
+  });
 
   fireEvent.click(screen.getByRole("button", { name: "Salvar configuração" }));
   await waitFor(() =>
@@ -115,6 +118,7 @@ it("configura a fonte geral e o intervalo individual sem mudar as ordenhas", asy
       expect.objectContaining({
         fonteProducao: "GERAL",
         intervaloIndividualQuantidade: 2,
+        referenciaIndividualQuantidade: 3,
         intervaloIndividualUnidade: "MESES",
         ordenhas: configuracao.ordenhas,
       }),

@@ -201,6 +201,9 @@ export async function gravarPartoDeclaradoTx(
       "Já existe um parto detalhado nesta data. Confira o vínculo no histórico.",
     );
 
+  if (revisao && referencia !== existente?.referencia &&
+      await tx.lactacaoAnimal.findUnique({ where: { partoDeclaradoId: input.id }, select: { id: true } }))
+    invalido("A data está vinculada à lactação informada na compra. Confira o vínculo antes de alterar o parto declarado.");
   const dados = {
     referencia,
     fonteData: ids.length ? "NASCIMENTO_CRIAS" : "RELATO",

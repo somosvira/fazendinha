@@ -8,6 +8,7 @@ vi.mock("../../../db.js", () => ({ prisma: { $transaction: async (fn: (tx: Prism
   try { return await fn(m.tx); } catch (e) { m.estado = antes; m.rollback++; throw e; }
 } } }));
 vi.mock("../fatos.js", () => ({ conferirAnimalNoFato: vi.fn(async () => ({ sexo: "F" })) }));
+vi.mock("./alertas/produtor.js", () => ({ reconciliarAvisoSecagemAnimalTx: vi.fn() }));
 vi.mock("../leite/guardas.js", () => ({ conferirLactacaoComProducaoTx: vi.fn() }));
 vi.mock("../rebanho/animais.js", () => ({
   registrarPesagemTx: vi.fn(async (_tx: unknown, input: Linha) => { const p = { id: `p${m.estado.pesagens.length}`, ...input, data: new Date(String(input.data)), propriedadeId: 1, contextoHistorico: "INTERNO", referenciaHistorica: null }; m.estado.pesagens.push(p); return p; }),
@@ -116,4 +117,33 @@ it("reenvio de reabertura também revalida o autor real, sem reativar peso revog
   mock.usuario.findUnique.mockResolvedValue({id:7,status:"INATIVO"});
   await expect(corrigirLactacao("l",input,7)).rejects.toThrow("usuário real");
   expect(m.estado.auditorias).toHaveLength(auditorias);expect(m.estado.vinculos[0].revogadoEm).toBeInstanceOf(Date);expect(m.estado.pesagens).toHaveLength(1);
+});
+
+it("corrigir a data do procedimento não reaproveita a hora da secagem antiga", async () => {
+  await encerrarLactacao("l", 1, "2026-10-20", "Secagem observada", 7, { horario: "14:00" });
+  await corrigirLactacao("l", { propriedadeId: 1, encerradaEm: "2026-10-20", motivo: "Motivo confirmado" }, 7);
+  expect(m.estado.lactacao.encerramentoHorario).toBe("14:00");
+  await corrigirLactacao("l", { propriedadeId: 1, encerradaEm: "2026-10-10", motivo: "Data corrigida pela equipe" }, 7);
+  expect(m.estado.lactacao).toMatchObject({ encerradaEm: new Date("2026-10-10"), encerramentoHorario: null });
+});
+
+it("confirma a transição sem período seco com motivo, preservando o instante do parto", async () => {
+  Object.assign(m.estado.lactacao, {
+    encerradaEm: data, encerramentoHorario: "12:40", encerramentoPorPartoId: "p", encerramentoPropriedadeId: 1,
+  });
+  await expect(corrigirLactacao("l", { propriedadeId: 1, encerradaEm: null, motivo: "Reabertura conflitante" }, 7)).rejects.toThrow(/novo parto/);
+  const motivo = "Fazenda confirmou lactação sem período seco";
+  await corrigirLactacao("l", { propriedadeId: 1, encerradaEm: "2026-10-20", motivo }, 7);
+  expect(m.estado.lactacao).toMatchObject({
+    encerradaEm: data, encerramentoHorario: "12:40", encerramentoPorPartoId: null, motivoEncerramento: motivo,
+  });
+});
+
+it("a lactação vinculada ao parto declarado na compra só admite revisar o encerramento", async () => {
+  Object.assign(m.estado.lactacao, { origem: "COMPRA_EM_LACTACAO", partoDeclaradoId: "relato", partoId: null });
+  const dados = { propriedadeId: 1, motivo: "Revisão da documentação" };
+  for (const mudanca of [{ inicio: "2025-11-01" }, { inicioHorario: "18:00" }, { partoId: "p" }])
+    await expect(corrigirLactacao("l", { ...dados, ...mudanca }, 7)).rejects.toMatchObject({ code: "VALIDACAO", campo: "inicio" });
+  await corrigirLactacao("l", { ...dados, encerradaEm: "2026-10-20" }, 7);
+  expect(m.estado.lactacao).toMatchObject({ encerradaEm: data, partoDeclaradoId: "relato", partoId: null, versao: 2 });
 });

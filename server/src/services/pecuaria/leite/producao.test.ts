@@ -53,6 +53,12 @@ const { estado, db } = vi.hoisted(() => {
     },
     sessaoOrdenha: { updateMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) => { estado.dia!.sessoes.filter(s => where.id.in.includes(s.id)).forEach(s => s.versao++); return { count: where.id.in.length }; }) },
     participanteProducaoLeite: {
+      createManyAndReturn: vi.fn(async ({ data }: { data: Omit<Participante, "id" | "medicoes" | "excluidoEm" | "motivoExclusao">[] }) =>
+        data.map(item => {
+          const p = { ...item, id: id(), medicoes: [], excluidoEm: null, motivoExclusao: null };
+          estado.dia!.participantes.push(p);
+          return { id: p.id };
+        })),
       create: vi.fn(async ({ data }: { data: Omit<Participante, "id" | "medicoes" | "excluidoEm" | "motivoExclusao"> }) => {
         const p = { ...data, id: id(), medicoes: [], excluidoEm: null, motivoExclusao: null }; estado.dia!.participantes.push(p); return { ...p };
       }),
@@ -93,6 +99,16 @@ beforeEach(() => {
   db.lactacaoAnimal.findMany.mockResolvedValue(animais.map((a, i) => ({ id: uid(i + 20), animalId: a.id, inicio: data("2026-01-01"), encerradaEm: null })));
 });
 describe("serviço de folha: fonte única, snapshots e retries", () => {
+  it("prepara 500 vacas e três turnos em lote e consulta lactações uma vez", async () => {
+    const plantel = Array.from({ length: 500 }, (_, i) => ({ ...animais[0], id: uid(i+1), brinco: String(i+1) }));
+    db.animal.findMany.mockResolvedValue(plantel);
+    db.lactacaoAnimal.findMany.mockResolvedValue(plantel.map((a,i) => ({ id: uid(2000+i), animalId: a.id, inicio: data("2026-01-01"), encerradaEm: null })));
+    const salva = await salvarFolha(entrada(1, 0, medicoes()), 7);
+    expect(salva.totais).toMatchObject({ esperadas: 1500, medidas: 6, litros: 54 });
+    expect(db.lactacaoAnimal.findMany).toHaveBeenCalledTimes(1);
+    expect(db.participanteProducaoLeite.createManyAndReturn).toHaveBeenCalledTimes(1);
+    expect(db.medicaoLeite.createMany).toHaveBeenCalledTimes(1);
+  });
   it("expõe confirmação independente do produto e mantém null/listas vazias para medições livres", async () => {
     const previa = await consultarFolha(1, "2026-10-01");
     expect(previa.animais.every(a => a.medicoes.every(m => m.confirmacaoEstoque === null))).toBe(true);
@@ -250,7 +266,11 @@ describe("regressões de revisão: baixa e conciliação explícita", () => {
     const folha = await salvarFolha(entrada(91, 0, [medicoes()[0]]), 7);
     expect(folha.animais[0].finalidade.estado).toBe("COMPROVADA");
     expect(folha.totais.litros).toBe(12);
-    expect(db.participanteProducaoLeite.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ finalidadeSnapshot: expect.objectContaining({ ate: "2026-10-01", motivoExtremidade: "BAIXA_NO_DIA", baixaId: uid(990) }) }) }));
+    expect(db.participanteProducaoLeite.createManyAndReturn).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.arrayContaining([expect.objectContaining({ finalidadeSnapshot: expect.objectContaining({
+        ate: "2026-10-01", motivoExtremidade: "BAIXA_NO_DIA", baixaId: uid(990),
+      }) })]),
+    }));
   });
   it("reinclusão concilia a finalidade válida atualizada sem alterar litros e preserva autoria/versões", async () => {
     await salvarFolha(entrada(1, 0, medicoes()), 7);

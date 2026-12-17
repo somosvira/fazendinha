@@ -16,6 +16,7 @@ function fixture(tipo = "ABORTO", observacao: string | null = null) {
     $executeRaw: vi.fn().mockResolvedValue(1),
     partoAnimal: { findFirst: vi.fn(async () => structuredClone(parto)), findUniqueOrThrow: vi.fn(async () => structuredClone(parto)),
       update: vi.fn(async ({ data }) => { Object.assign(parto, data, { versao: parto.versao + 1 }); return structuredClone(parto); }) },
+    lactacaoAnimal: { findFirst: vi.fn().mockResolvedValue(null) },
     criaParto: { findMany: vi.fn().mockResolvedValue([]) }, ocorrenciaSanitaria: { count: vi.fn().mockResolvedValue(0) },
     tarefaProtocolo: { findMany: vi.fn().mockResolvedValue([]) },
     demandaAcompanhamentoReprodutivo: { findMany: vi.fn().mockResolvedValue([]) },

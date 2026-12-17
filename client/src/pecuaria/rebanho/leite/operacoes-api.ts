@@ -1,5 +1,10 @@
 import { getUsuario } from "../../../lib/auth";
 import { comPropriedade } from "../../../propriedadeScope";
+export class LeiteApiError extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message);
+  }
+}
 export async function consultarLeite<T>(
   caminho: string,
   sitio: number | null,
@@ -10,7 +15,7 @@ async function requisitar<T>(
   caminho: string,
   sitio: number | null,
   body?: unknown,
-  metodo?: "PATCH",
+  metodo?: "PATCH" | "DELETE",
 ): Promise<T> {
   const resposta = await fetch(`/api/pecuaria/rebanho/leite${caminho}`, {
     method: metodo ?? (body ? "POST" : "GET"),
@@ -22,7 +27,7 @@ async function requisitar<T>(
   });
   const dados = await resposta.json().catch(() => ({}));
   if (!resposta.ok)
-    throw new Error(dados.error ?? "Não foi possível concluir a operação");
+    throw new LeiteApiError(dados.error ?? "Não foi possível concluir a operação", dados.code);
   return dados as T;
 }
 const tentativasEmMemoria = new Map<string, { payload: string; chave: string }>();
@@ -89,4 +94,12 @@ export async function alterarLeite<T>(
   dados: Record<string, unknown>,
 ): Promise<T> {
   return requisitar<T>(caminho, sitio, dados, "PATCH");
+}
+
+export async function excluirLeite<T>(
+  caminho: string,
+  sitio: number | null,
+  dados: Record<string, unknown>,
+): Promise<T> {
+  return requisitar<T>(caminho, sitio, dados, "DELETE");
 }

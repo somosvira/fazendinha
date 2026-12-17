@@ -16,4 +16,7 @@ export function resumirOperacionalPeriodo(dias:DiaOperacionalLeite[],periodo:str
  descarte:{totalLitros:somar(filtrados.map(d=>d.descarte.totalLitros)),comercialLitros:somar(filtrados.map(d=>d.descarte.comercialLitros)),naoComercialLitros:somar(filtrados.map(d=>d.descarte.naoComercialLitros)),colostroLitros:somar(filtrados.map(d=>d.descarte.colostroLitros)),semClassificacaoLitros:somar(filtrados.map(d=>d.descarte.semClassificacaoLitros))},
  vendas:{totalLitros:somar(filtrados.map(d=>d.vendas.totalLitros)),compradores:[...compradores.values()].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR')),coletasSemPreco:filtrados.reduce((s,d)=>s+d.vendas.coletasSemPreco,0)}};
 }
-export interface GrupoProducaoLeite {periodo:string;litros:number|null;completa:boolean;vacasOrdenhadas?:number|null;mediaPorVaca?:number|null;turnos:{posicaoId:string;nome?:string;litros:number|null}[]}
+export interface GrupoProducaoLeite {periodo:string;litros:number|null;completa:boolean;vacasOrdenhadas?:number|null;
+ vacasLactantes?:number|null; litrosDeclarados?:number|null; litrosMedidosSemColostro?:number|null;
+ plantel?:{diasValidos:number;diasConsultados:number;vacasDia:number;litrosPlantel:number|null;mediaPorLactante:number|null;horarioEstimado:boolean;emRevisao:boolean}|null;
+ mediaPorVaca?:number|null;turnos:{posicaoId:string;nome?:string;litros:number|null}[]}

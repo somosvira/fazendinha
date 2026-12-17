@@ -1,8 +1,7 @@
 import { z } from 'zod';
 import { prisma } from '../../../src/db.js';
-import { criarParto } from '../../../src/services/pecuaria/reproducao/registros.js';
+import { criarParto, encerrarLactacao } from '../../../src/services/pecuaria/reproducao/registros.js';
 import { partoSchema } from '../../../src/services/pecuaria/reproducao/schemas.js';
-import { registrarLactacaoHistorica } from '../../../src/services/pecuaria/reproducao/lactacoes.js';
 import { criarConfiguracao } from '../../../src/services/pecuaria/leite/configuracoes.js';
 import { salvarParcelasOrdenha } from '../../../src/services/pecuaria/leite/tanques.js';
 import { salvarParcelasOrdenhaSchema, type ParcelaOrdenhaInput } from '../../../src/services/pecuaria/leite/tanques.schemas.js';
@@ -41,21 +40,29 @@ function direta(recipiente: string, litros: number): ParcelaOrdenhaInput {
     declaracaoDireta: { justificativa: 'Origem individual não identificada; leite segregado e não comercial, sem presumir diagnóstico, carência ou parto.' } };
 }
 
+// O parto abre a lactação automaticamente. Fechar antes de registrar o parto seguinte.
+export async function prepararLactacaoArrendado(c: Contexto) {
+  const p = COBERTURA_PARCELAS.partoHistorico, propriedadeId = c.numero(`sitio:${p.sitio}`), animalId = c.id(`animal:${p.animal}`);
+  const data = c.dias(p.parto), nomeParto = 'cobertura:parto-historico-arrendado', nomeLactacao = 'cobertura:lactacao-historica-arrendado';
+  await executarNoSitio(c, nomeParto, propriedadeId, () => criarParto(partoSchema.parse({ chave: key(nomeParto), animalId, propriedadeId, data, semTentativa: true,
+    tipo: 'NATIMORTO', desfecho: 'NASCIMENTO', iniciarLactacao: true, retencaoPlacenta: false,
+    crias: [{ viva: false, sexo: 'F', aptidao: 'LEITE', pesoKg: 30 }], observacao: `${AVISO} Parto histórico natimorto durante a recria no Arrendado; sem inclusão de animal ativo.`,
+  }), uid(c)));
+  const lactacao = await prisma.lactacaoAnimal.findFirstOrThrow({ where: { animalId, propriedadeId, partoId: id(c, nomeParto) } });
+  await guardar(c, nomeLactacao, lactacao.id);
+  await c.acao(ref(nomeLactacao), async () => !!lactacao.encerradaEm, () =>
+    encerrarLactacao(lactacao.id, propriedadeId, c.dias(p.fimLactacao), 'Secagem histórica no Arrendado.', uid(c), { chave: key(nomeLactacao) }));
+}
+
 async function primeiraOrdenhaHistorica(c: Contexto) {
   const p = COBERTURA_PARCELAS.partoHistorico, propriedadeId = c.numero(`sitio:${p.sitio}`), animalId = c.id(`animal:${p.animal}`);
-  const data = c.dias(p.parto), parcelaEm = c.dias(p.parcela), nomeParto = 'cobertura:parto-historico-arrendado', nomeLactacao = 'cobertura:lactacao-historica-arrendado';
+  const data = c.dias(p.parto), parcelaEm = c.dias(p.parcela);
   const local = await prisma.localizacaoAnimal.findMany({ where: { animalId, desde: { lte: dia(data) }, OR: [{ ate: null }, { ate: { gt: dia(data) } }] } });
   if (local.length !== 1 || local[0].propriedadeId !== propriedadeId) throw new Error('Matriz35 não possui localização única comprovada no Arrendado na data do parto histórico.');
   const nomeConfiguracao = 'cobertura:configuracao-primeira-ordenha';
   const configuracaoPreparada = await prisma.requisicaoPecuaria.findUnique({ where: { chave: key(nomeConfiguracao) } });
   if (configuracaoPreparada && (configuracaoPreparada.propriedadeId !== propriedadeId || configuracaoPreparada.usuarioId !== uid(c))) throw new Error('Configuração histórica pertence a outro sítio ou autor; pacote interrompido.');
   if (!configuracaoPreparada && await prisma.configuracaoOrdenha.count({ where: { propriedadeId } })) throw new Error('Arrendado já possui configuração de leite; pacote histórico interrompido antes de registrar fatos.');
-  await executarNoSitio(c, nomeParto, propriedadeId, () => criarParto(partoSchema.parse({ chave: key(nomeParto), animalId, propriedadeId, data, semTentativa: true,
-    tipo: 'NATIMORTO', desfecho: 'NASCIMENTO', iniciarLactacao: false, retencaoPlacenta: false,
-    crias: [{ viva: false, sexo: 'F', aptidao: 'LEITE', pesoKg: 30 }], observacao: `${AVISO} Parto histórico natimorto durante a recria no Arrendado; sem inclusão de animal ativo.`,
-  }), uid(c)));
-  await executarNoSitio(c, nomeLactacao, propriedadeId, () => registrarLactacaoHistorica({ chave: key(nomeLactacao), animalId, propriedadeId,
-    inicio: data, encerradaEm: c.dias(p.fimLactacao), partoId: id(c, nomeParto), motivo: 'Intervalo histórico conhecido e encerrado, separado da lactação atual no Principal.' }, uid(c)));
   await executarNoSitio(c, nomeConfiguracao, propriedadeId, async () => {
     if (await prisma.configuracaoOrdenha.count({ where: { propriedadeId } })) throw new Error('Arrendado já possui configuração de leite; não inserir vigência histórica por cima de outra rotina.');
     return criarConfiguracao({ chave: key(nomeConfiguracao), propriedadeId, vigenteDesde: c.dias(p.configuracao), fonteProducao: 'GERAL', intervaloIndividualQuantidade: 1, intervaloIndividualUnidade: 'MESES', criterioColostro: { tipo: 'PRIMEIRA_ORDENHA' }, ordenhas: posicoes }, uid(c));
