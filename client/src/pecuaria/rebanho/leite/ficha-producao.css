@@ -152,13 +152,12 @@
   cursor: pointer;
   transition: background-color 150ms ease;
 }
-.ficha-producao-resumo > button:first-child { background-color: var(--producao-fundo); }
 .ficha-producao-resumo > button:hover { background-color: #e0f1ee; }
 .ficha-producao-resumo > button:focus-visible { outline-offset: -3px; }
 .ficha-producao-resumo > * > span { grid-column: 1 / -1; color: var(--producao-suave); font-size: 15px; font-weight: 600; }
 .ficha-producao-resumo strong { display: inline-flex; align-items: baseline; gap: 4px; font-size: 24px; font-weight: 670; white-space: nowrap; line-height: 1.2; }
 .ficha-producao-resumo strong svg { flex: none; align-self: center; }
-.ficha-producao-resumo button:first-child strong { font-size: 28px; color: var(--producao-petroleo); }
+.ficha-producao-resumo button:first-child strong { font-size: 28px; }
 .ficha-producao-resumo em { font-size: .72em; font-style: normal; }
 .ficha-producao-resumo :is(time, small) { justify-self: end; font-size: 14px; color: var(--producao-suave); white-space: nowrap; }
 .ficha-producao-resumo [data-tendencia="1"] :is(strong, small) { color: #17723f; }
