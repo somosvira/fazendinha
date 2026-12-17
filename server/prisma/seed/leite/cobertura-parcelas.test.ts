@@ -3,16 +3,23 @@ const estado = vi.hoisted(() => ({ eventos: [] as Array<{ tipo: string; input: R
   configExistente: 0, localizacao: 2, falharDepoisDoCommit: false,
 }));
 vi.mock('../../../src/db.js', () => ({ prisma: {
+  lactacaoAnimal: { findFirstOrThrow: vi.fn(async ({ where }) => {
+    estado.eventos.push({ tipo: 'consulta', input: where });
+    return { id: '00000000-0000-4000-a000-000000000003', encerradaEm: null };
+  }) },
   requisicaoPecuaria: { findUnique: vi.fn(async ({ where }: { where: { chave: string } }) => estado.recibos.get(where.chave) ?? null) },
   localizacaoAnimal: { findMany: vi.fn(async (input: Record<string, unknown>) => { estado.eventos.push({ tipo: 'localizacao', input }); return [{ propriedadeId: estado.localizacao }]; }) },
   configuracaoOrdenha: { count: vi.fn(async () => estado.configExistente) },
 } }));
-async function fato(tipo: string, input: { chave: string; propriedadeId: number }, usuarioId: number | null) {
+async function fato<T extends { chave: string; propriedadeId: number }>(tipo: string, input: T, usuarioId: number | null) {
   estado.eventos.push({ tipo, input }); const resultado = { id: input.chave };
   estado.recibos.set(input.chave, { propriedadeId: input.propriedadeId, usuarioId: usuarioId!, resultadoIds: resultado }); return resultado;
 }
-vi.mock('../../../src/services/pecuaria/reproducao/registros.js', () => ({ criarParto: vi.fn((input, usuarioId) => fato('parto', input, usuarioId)) }));
-vi.mock('../../../src/services/pecuaria/reproducao/lactacoes.js', () => ({ registrarLactacaoHistorica: vi.fn((input, usuarioId) => fato('lactacao', input, usuarioId)) }));
+vi.mock('../../../src/services/pecuaria/reproducao/registros.js', () => ({
+  criarParto: vi.fn((input, usuarioId) => fato('parto', input, usuarioId)),
+  encerrarLactacao: vi.fn((id, propriedadeId, encerradaEm, motivo, usuarioId, { chave }) =>
+    fato('secagem', { id, propriedadeId, encerradaEm, motivo, chave } as const, usuarioId)),
+}));
 vi.mock('../../../src/services/pecuaria/leite/configuracoes.js', () => ({ criarConfiguracao: vi.fn((input, usuarioId) => fato('configuracao', input, usuarioId)) }));
 vi.mock('./producao.js', () => ({ posicoes: [{ posicaoId: '00000000-0000-4000-a000-000000000001' }, { posicaoId: '00000000-0000-4000-a000-000000000002' }] }));
 vi.mock('../../../src/services/pecuaria/leite/tanques.js', () => ({ salvarParcelasOrdenha: vi.fn(async (input, usuarioId) => {
@@ -27,7 +34,7 @@ vi.mock('../../../src/services/pecuaria/leite/estoque.js', () => ({
   anularEntradaProducaoLeite: vi.fn(async (input) => { estado.eventos.push({ tipo: 'anulacao', input }); return { id: '00000000-0000-4000-a000-000000000008' }; }),
 }));
 import { ContextoSeed, BANCO } from '../contexto.js';
-import { coberturaParcelas } from './cobertura-parcelas.js';
+import { coberturaParcelas, prepararLactacaoArrendado } from './cobertura-parcelas.js';
 import { key, ref } from './catalogo.js';
 function contexto() {
   const c = new ContextoSeed({ versao: 1, banco: BANCO, identidade: 'unitario', baseline: { nome: 'base', checksum: 'a'.repeat(64) }, fuso: 'America/Sao_Paulo', dataBase: '2026-10-24', ids: {
@@ -38,10 +45,11 @@ function contexto() {
 beforeEach(() => { vi.clearAllMocks(); estado.eventos.length = 0; estado.recibos.clear(); estado.configExistente = 0; estado.localizacao = 2; estado.falharDepoisDoCommit = false; });
 describe('cobertura complementar sem reescrever etapas existentes', () => {
   it('vincula história no Arrendado e regulariza antes de corrigir/reconfirmar a parcela atual', async () => {
-    const c = contexto(); await coberturaParcelas(c);
+    const c = contexto(); await prepararLactacaoArrendado(c); await coberturaParcelas(c);
     expect(estado.eventos.filter(e => e.tipo === 'configuracao').map(e => e.input)).toEqual([expect.objectContaining({ propriedadeId: 2, criterioColostro: { tipo: 'PRIMEIRA_ORDENHA' } })]);
-    expect(estado.eventos.find(e => e.tipo === 'parto')?.input).toMatchObject({ animalId: c.id('animal:35'), propriedadeId: 2, iniciarLactacao: false, crias: [{ viva: false }] });
-    expect(estado.eventos.find(e => e.tipo === 'lactacao')?.input).toMatchObject({ inicio: c.dias(-680), encerradaEm: c.dias(-665), partoId: c.id(ref('cobertura:parto-historico-arrendado')) });
+    expect(estado.eventos.find(e => e.tipo === 'parto')?.input).toMatchObject({ animalId: c.id('animal:35'), propriedadeId: 2, data: c.dias(-680), iniciarLactacao: true, crias: [{ viva: false }] });
+    expect(estado.eventos.find(e => e.tipo === 'secagem')?.input).toMatchObject({ id: c.id(ref('cobertura:lactacao-historica-arrendado')), encerradaEm: c.dias(-665) });
+    expect(estado.eventos.find(e => e.tipo === 'consulta')?.input).toMatchObject({ partoId: c.id(ref('cobertura:parto-historico-arrendado')) });
     const parcelas = estado.eventos.filter(e => e.tipo === 'parcela').map(e => e.input);
     expect(parcelas).toContainEqual(expect.objectContaining({ propriedadeId: 2, dataOperacional: c.dias(-679), parcelas: [expect.objectContaining({ natureza: 'COLOSTRO', primeiraOrdenhaColostro: true, animaisOrigem: [c.id('animal:35')] })] }));
     expect(parcelas).toContainEqual(expect.objectContaining({ propriedadeId: 1, dataOperacional: c.dataBase, parcelas: [expect.objectContaining({ litros: 0, animaisOrigem: [], declaracaoDireta: expect.any(Object) })] }));

@@ -70,7 +70,7 @@ suite("produção do dia com dados descartados no fim de cada cenário", () => {
   }));
   it("recalcula por secagem tardia ao meio-dia, conserva litros e trata reenvio, versão e zero", async () => isolado(async tx => {
     const { id: propriedadeId } = await tx.propriedade.create({ data: { nome: randomUUID() } });
-    const { id: autor } = await tx.usuario.findFirstOrThrow({ select: { id: true } });
+    const { id: autor } = await tx.usuario.create({ data: { nome: "Total diário", email: `total-${randomUUID()}@example.test`, papel: "DONO", status: "ATIVO" } });
     const a = await vaca(tx, propriedadeId, "2025-12-04", "13:00");
     await vaca(tx, propriedadeId, data, "12:00");
     await vaca(tx, propriedadeId, data, "12:01");
