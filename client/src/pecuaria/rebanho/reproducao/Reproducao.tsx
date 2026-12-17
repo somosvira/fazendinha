@@ -22,7 +22,8 @@ import {DemandasAcompanhamento,type DemandaAcompanhamento} from "./DemandasAcomp
 import { CustosDiretos } from "../custos/CustosDiretos";
 import { SubTabs } from "../../../components/SubTabs";
 import { getPropriedadeAtiva } from "../../../propriedadeScope";
-import { IndicadoresReprodutivos } from "./IndicadoresReprodutivos";
+// Aba Indicadores oculta por ora; os indicadores seguem em Relatórios da Pecuária.
+// import { IndicadoresReprodutivos } from "./IndicadoresReprodutivos";
 import { ConsultaPorSitio } from "./ConsultaPorSitio";
 import { DetalheParto } from "./DetalheParto";
 import { PartosPosParto } from "./PartosPosParto";
@@ -106,7 +107,7 @@ const ROTINAS = [
   { id: "agenda", label: "Agenda" },
   { id: "programacoes", label: "Protocolos" },
   { id: "partos", label: "Partos e pós-parto" },
-  { id: "indicadores", label: "Indicadores" },
+  // Oculta por ora: { id: "indicadores", label: "Indicadores" },
 ] as const;
 type Rotina = typeof ROTINAS[number]["id"];
 function rotinaDaUrl(): Rotina {
@@ -163,17 +164,17 @@ export function Reproducao({ podeLancar, onSelecionarSitio }: { podeLancar: bool
     </>;
     // Todos os sítios: as consultas juntam os sítios; registrar continua no sítio de cada animal ou protocolo.
     const consolidado = <div key={`consolidado:${rotina}`} className="space-y-5">
-      {rotina === "geral" ? <VisaoGeralReprodutiva propriedadeId={null}/>
+      {rotina === "geral" ? <VisaoGeralReprodutiva propriedadeId={null} podeLancar={podeLancar}/>
         : rotina === "partos" ? <PartosPosParto propriedadeId={null}/>
-        : rotina === "indicadores" ? <IndicadoresReprodutivos propriedadeId={null} podeLancar={podeLancar} modo="painel"/>
+        // : rotina === "indicadores" ? <IndicadoresReprodutivos propriedadeId={null} podeLancar={podeLancar} modo="painel"/>
         : rotina === "agenda" ? <AcompanhamentoReprodutivo atualizacao="consolidado" podeLancar={podeLancar}/>
         : rotina === "programacoes" ? <ConteudoReproducao propriedadeId={null} podeLancar={podeLancar} secao="programacoes"/>
         : <ManejoReprodutivo propriedadeId={null} podeLancar={podeLancar}/>}
     </div>;
     return <ConsultaPorSitio consolidado={consolidado}>{sitioId => <div key={`${sitioId}:${rotina}`} className="space-y-5">
-      {rotina === "geral" ? <VisaoGeralReprodutiva propriedadeId={sitioId}/>
+      {rotina === "geral" ? <VisaoGeralReprodutiva propriedadeId={sitioId} podeLancar={podeLancar}/>
         : rotina === "partos" ? <PartosPosParto propriedadeId={sitioId} podeLancar={podeLancar}/>
-        : rotina === "indicadores" ? <IndicadoresReprodutivos propriedadeId={sitioId} podeLancar={podeLancar} modo="painel"/>
+        // : rotina === "indicadores" ? <IndicadoresReprodutivos propriedadeId={sitioId} podeLancar={podeLancar} modo="painel"/>
         : rotina === "agenda" ? <AcompanhamentoReprodutivo atualizacao={sitioId} propriedadeId={sitioId} podeLancar={podeLancar}/>
         : rotina === "programacoes" ? <ConteudoReproducao propriedadeId={sitioId} podeLancar={podeLancar} secao="programacoes"/>
         : <ManejoReprodutivo propriedadeId={sitioId} podeLancar={podeLancar}
@@ -211,7 +212,7 @@ export function Reproducao({ podeLancar, onSelecionarSitio }: { podeLancar: bool
   }
   return (
     <PaginaFinanceira>
-    <div className={`reproducao-v4 ${rotina === "indicadores" ? "reproducao-v4-indicadores" : ""}`}>
+    <div className="reproducao-v4">
       <PageHeader titulo="Reprodução" acao={<div className="reproducao-comandos">
         <Button secondary onClick={() => { void executarComGuardaNavegacao(() => navegarPara(urlConsultaComSitio("/configuracoes/pecuaria/reproducao", propriedadeId ?? (Number(new URLSearchParams(consultaUrl).get("sitio")) || undefined)))); }}><Settings size={17} aria-hidden/>Configurações</Button>
         {podeLancar && <Button onClick={() => { void executarComGuardaNavegacao(() => navegarPara(urlConsultaComSitio(`/pecuaria/reproducao/programacoes/nova?retorno=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}`, propriedadeId ?? undefined))); }}><Plus size={18} aria-hidden/>Programar protocolo</Button>}

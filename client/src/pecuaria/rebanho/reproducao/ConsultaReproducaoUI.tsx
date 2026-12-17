@@ -9,7 +9,7 @@ import { navegarConsultaComSitio, urlConsultaComSitio } from "./contexto-consult
 import "./reproducao-consultas.css";
 
 /** Navegação mantém nova aba, cliques modificados e o sítio da consulta. */
-export function LinkReproducao({ href, sitio, children, botao = false, aoAbrir }: { href: string; sitio?: number; children: ReactNode; botao?: boolean; aoAbrir?: () => void }) {
+export function LinkReproducao({ href, sitio, children, botao = false, primario = false, aoAbrir }: { href: string; sitio?: number; children: ReactNode; botao?: boolean; primario?: boolean; aoAbrir?: () => void }) {
   const destino = urlConsultaComSitio(href, sitio);
   function abrir(e: MouseEvent<HTMLAnchorElement>) {
     e.stopPropagation();
@@ -17,7 +17,7 @@ export function LinkReproducao({ href, sitio, children, botao = false, aoAbrir }
     e.preventDefault();
     if (aoAbrir) aoAbrir(); else navegarConsultaComSitio(href, sitio);
   }
-  return botao ? <Button asChild variant="outline" className="reproducao-link-botao"><a href={destino} onClick={abrir}>{children}</a></Button> : <a href={destino} onClick={abrir} className="reproducao-identificacao">{children}</a>;
+  return botao ? <Button asChild variant={primario ? "default" : "outline"} className="reproducao-link-botao" data-primario={primario || undefined}><a href={destino} onClick={abrir}>{children}</a></Button> : <a href={destino} onClick={abrir} className="reproducao-identificacao">{children}</a>;
 }
 export function IdentificacaoReproducao({ id, brinco, nome, sitio }: { id: string; brinco: string | null; nome?: string | null; sitio?: number }) {
   return <LinkReproducao href={`/pecuaria/rebanho/animais/${id}#reproducao`} sitio={sitio}><strong>{brinco ?? "Sem brinco"}</strong>{nome && <span>{nome}</span>}</LinkReproducao>;

@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reprodução · Visão geral · Proposta 1 · Próximo manejo em destaque</title>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --primary:#006f68; --primary-escuro:#005b55; --acento:#009c91;
+  --painel:#eff8f6; --painel-linha:#d5e7e4; --setor:#cfe7e3; --setor-hover:#afdad3;
+  --tinta:#203c39; --tinta-forte:#0c4943; --tinta-2:#526863; --tinta-3:#43655f;
+  --linha:#dfe7e5; --linha-controle:#7a928d; --canvas:#f7f8fa; --card:#fff; --muted:#f1f5f4;
+  --atencao:#775930; --atencao-claro:#f6f0e5; --atencao-linha:#e6d3ad; --atencao-forte:#a66c16;
+  --atraso:#8d3931; --atraso-claro:#fbefec; --atraso-linha:#ecc8c4;
+  --info:#245e87; --info-claro:#e4efff;
+  --c-protocolo:#006f68; --c-diagnostico:#245e87; --c-parto:#a66c16;
+  --sans:"Public Sans","Helvetica Neue",Arial,sans-serif;
+}
+* { box-sizing:border-box; margin:0 }
+body { font-family:var(--sans); color:var(--tinta); background:#e9eeed; font-size:16px; line-height:1.45; font-variant-numeric:tabular-nums }
+button { font:inherit; color:inherit; cursor:pointer; background:none; border:0; text-align:inherit }
+button:focus-visible, [tabindex]:focus-visible, a:focus-visible { outline:2px solid var(--primary); outline-offset:2px }
+svg.i { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none }
+
+.mk { max-width:1360px; margin:0 auto; padding:16px 20px 12px; display:flex; flex-wrap:wrap; align-items:center; gap:10px 20px }
+.mk h1 { font-size:18px; letter-spacing:-.02em }
+.mk p { font-size:14px; color:var(--tinta-2); max-width:760px }
+.mk nav { margin-left:auto; display:flex; gap:4px; background:#fff; border:1px solid var(--linha); border-radius:10px; padding:4px }
+.mk nav a { padding:7px 12px; border-radius:7px; font-size:14px; font-weight:600; color:var(--tinta-3); text-decoration:none }
+.mk nav a[aria-current] { background:var(--primary); color:#fff }
+.mk nav a:not([aria-current]):hover { background:var(--painel) }
+
+.app { max-width:1360px; margin:0 auto 40px; display:grid; grid-template-columns:220px minmax(0,1fr); background:var(--canvas); border:1px solid #cfdad7; border-radius:12px; overflow:hidden; min-height:860px }
+.lateral { background:#dce8e5; padding:18px 12px; display:flex; flex-direction:column; gap:2px }
+.marca { display:flex; align-items:center; gap:9px; font-weight:700; font-size:19px; color:var(--tinta-forte); padding:2px 10px 18px }
+.marca span { width:28px; height:28px; border-radius:8px; background:var(--primary); display:grid; place-items:center; color:#fff; font-size:15px }
+.lateral small { font-size:13px; color:var(--tinta-2); padding:14px 10px 6px; font-weight:600 }
+.lateral a { padding:8px 10px; border-radius:7px; font-size:15px; color:var(--tinta); text-decoration:none }
+.lateral a:hover { background:#cfe0dc }
+.lateral a[aria-current] { background:#2f7570; color:#fff; font-weight:600 }
+.principal { padding:24px 32px 48px; min-width:0 }
+.cabecalho { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+.cabecalho h2 { font-size:24px; letter-spacing:-.025em; margin-right:auto }
+.seletor { height:40px; padding:0 36px 0 12px; border:1px solid var(--linha-controle); border-radius:8px; background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23526863' stroke-width='2'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 12px center; display:flex; align-items:center; font-size:15px }
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:40px; padding:0 15px; border-radius:8px; font-size:15px; font-weight:600; white-space:nowrap }
+.btn-p { background:var(--primary); color:#fff } .btn-p:hover { background:var(--primary-escuro) }
+.btn-o { border:1px solid var(--linha-controle); background:#fff; color:var(--primary) } .btn-o:hover { background:var(--painel) }
+.abas { display:flex; gap:4px; border-bottom:1px solid var(--linha); margin:18px 0 24px; overflow-x:auto }
+.abas a { padding:10px 14px; font-size:15px; font-weight:500; color:var(--tinta-2); text-decoration:none; border-bottom:3px solid transparent; white-space:nowrap }
+.abas a[aria-current] { color:var(--primary); border-color:var(--primary); font-weight:650 }
+
+.bloco { background:#fff; border:1px solid var(--linha); border-radius:8px; min-width:0 }
+.bloco-cab { display:flex; align-items:center; gap:10px; padding:16px 18px; border-bottom:1px solid var(--linha); flex-wrap:wrap }
+.bloco-cab h3 { font-size:18px; letter-spacing:-.015em; display:flex; align-items:center; gap:9px }
+.bloco-cab .resumo { font-size:14px; color:var(--tinta-2) }
+.bloco-cab .dir { margin-left:auto; display:flex; gap:8px; align-items:center }
+
+/* Eventos no padrão do calendário de Compromissos: borda à esquerda na cor do tipo */
+.evento { --cor:var(--c-protocolo); display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 12px; align-items:center; width:100%; padding:10px 12px; border-left:4px solid var(--cor); border-radius:6px; background:color-mix(in srgb,var(--cor) 7%,#fff) }
+.evento:hover { background:color-mix(in srgb,var(--cor) 13%,#fff) }
+.evento[data-tipo="diagnostico"] { --cor:var(--c-diagnostico) }
+.evento[data-tipo="parto"] { --cor:var(--c-parto) }
+.evento b { font-size:16px; font-weight:650 }
+.evento small { font-size:14px; color:var(--tinta-2); grid-column:1 }
+.evento .qtd { grid-row:1/3; grid-column:2; text-align:right; font-size:14px; color:var(--tinta-2) }
+.evento .qtd strong { display:block; font-size:20px; color:var(--tinta); line-height:1.1 }
+.legenda { display:flex; flex-wrap:wrap; gap:6px 18px; font-size:14px; color:var(--tinta-2) }
+.legenda span { display:flex; align-items:center; gap:7px }
+.legenda i { width:12px; height:12px; border-radius:3px; display:inline-block }
+
+.aviso { display:flex; align-items:center; gap:12px; padding:12px 16px; border:1px solid var(--atencao-linha); background:var(--atencao-claro); border-radius:8px; color:var(--atencao); font-size:15px }
+.aviso b { color:var(--tinta) }
+.aviso .btn { margin-left:auto; min-height:34px; font-size:14px }
+
+.tabela { width:100%; border-collapse:collapse }
+.tabela th { font-size:14px; font-weight:600; color:var(--tinta-2); text-align:left; padding:11px 16px; background:#fafcfb; border-bottom:1px solid var(--linha); white-space:nowrap }
+.tabela td { font-size:15px; padding:12px 16px; border-bottom:1px solid var(--linha) }
+.tabela tbody tr { cursor:pointer } .tabela tbody tr:hover td { background:#f5faf9 }
+.tabela tr:last-child td { border-bottom:0 }
+.tabela .num { text-align:right }
+.tabela small { display:block; font-size:14px; color:var(--tinta-2) }
+.tag { display:inline-flex; align-items:center; padding:2px 8px; border-radius:4px; font-size:14px; font-weight:550; background:var(--muted); color:var(--tinta-3); white-space:nowrap }
+.tag.ok { background:#e0efec; color:var(--primary-escuro) }
+.tag.atraso { background:var(--atraso-claro); color:var(--atraso) }
+.prazo { font-size:14px; font-weight:600; color:var(--primary) } .prazo.hoje { color:#8b5204 } .prazo.atraso { color:#a13527 }
+
+.veu { position:fixed; inset:0; background:rgba(32,60,57,.38); display:none; place-items:center; z-index:20; padding:20px }
+.veu.on { display:grid }
+.modal { width:100%; max-width:740px; max-height:calc(100dvh - 40px); background:#fff; border:1px solid var(--linha); border-radius:10px; display:flex; flex-direction:column; overflow:hidden; position:relative }
+.modal-cab { display:flex; align-items:center; gap:13px; min-height:90px; padding:16px 66px 16px 19px; border-bottom:1px solid var(--linha) }
+.modal-ic { width:50px; height:50px; border-radius:11px; display:grid; place-items:center; color:var(--primary); background:color-mix(in srgb,var(--primary) 10%,#fff); flex:none }
+.modal-ic svg { width:28px; height:28px }
+.modal-cab h4 { font-size:24px; line-height:1.22; letter-spacing:-.025em }
+.modal-cab p { font-size:16px; color:var(--tinta-2); margin-top:4px }
+.modal-x { position:absolute; top:15px; right:14px; width:40px; height:40px; border:1px solid var(--linha); border-radius:8px; display:grid; place-items:center }
+.modal-x:hover { background:var(--painel) }
+.modal-corpo { padding:19px; overflow:auto; display:grid; gap:14px }
+.modal-corpo .moldura { border:1px solid var(--linha); border-radius:8px; overflow:hidden }
+.modal-rodape { display:flex; justify-content:flex-end; gap:10px; padding:14px 19px; border-top:1px solid var(--linha); flex-wrap:wrap }
+.modal-rodape .esq { margin-right:auto }
+
+@media (max-width:900px) {
+  .app { grid-template-columns:minmax(0,1fr) } .lateral { display:none }
+  .principal { padding:16px 14px 32px }
+  .mk nav { margin-left:0 }
+  .btn, .seletor { min-height:44px }
+  .opc { display:none }
+}
+@media (prefers-reduced-motion:reduce) { * { transition:none !important } }
+
+/* Tela de altura fixa: só a lista de manejos e o calendário rolam por dentro. */
+html, body { height:100% }
+body { display:flex; flex-direction:column }
+.app { width:100%; flex:1; min-height:560px; margin:0 auto 16px }
+.principal { display:flex; flex-direction:column; min-height:0; overflow:auto; padding-bottom:24px }
+#palco { flex:1; min-height:0 }
+.vista { height:100%; min-height:0 }
+.vista[hidden] { display:none }
+.p1 { display:grid; grid-template-rows:auto auto auto minmax(220px,1fr); gap:16px }
+.destaque { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:20px; align-items:center; padding:18px 22px; border:1px solid var(--painel-linha); background:var(--painel); border-radius:8px }
+.dia-grande { width:92px; text-align:center; background:#fff; border:1px solid var(--painel-linha); border-radius:10px; padding:10px 0 9px; line-height:1.1 }
+.dia-grande small { display:block; font-size:14px; font-weight:650; color:#8b5204 }
+.dia-grande b { display:block; font-size:36px; letter-spacing:-.04em; color:var(--tinta-forte) }
+.dia-grande span { font-size:14px; color:var(--tinta-2) }
+.destaque h3 { font-size:14px; font-weight:600; color:var(--tinta-3) }
+.destaque strong { display:block; font-size:24px; letter-spacing:-.025em; margin-top:2px }
+.destaque p { font-size:16px; color:var(--tinta-2) }
+.progresso { display:flex; align-items:center; gap:10px; margin-top:10px; font-size:15px }
+.progresso div { flex:0 1 220px; height:8px; border-radius:99px; background:#d3e7e3; overflow:hidden }
+.progresso div i { display:block; height:100%; background:var(--primary); border-radius:99px }
+.destaque .acoes { display:flex; flex-direction:column; gap:8px }
+.p1 > .bloco-manejos, .bloco-agenda { display:flex; flex-direction:column; min-height:0; overflow:hidden }
+.situacao-faixa { padding:14px 20px 16px; display:grid; gap:14px }
+.numeros { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px }
+.numero { display:grid; gap:1px; text-align:left; padding:2px 0 2px 14px; border-left:4px solid var(--cor); border-radius:0 }
+.numero:hover span { color:var(--primary); text-decoration:underline; text-underline-offset:3px }
+.numero span { font-size:15px; color:var(--tinta-3); font-weight:550 }
+.numero b { font-size:28px; letter-spacing:-.04em; line-height:1.15 }
+.numero small { font-size:14px; color:var(--tinta-2) }
+.barra-situacao { display:flex; height:14px; border-radius:99px; overflow:hidden; gap:2px }
+.barra-situacao i { display:block; height:100% }
+.dias { flex:1; min-height:0; overflow-y:auto; padding:0 18px; overscroll-behavior:contain }
+.dia { display:grid; grid-template-columns:64px minmax(0,1fr); gap:14px; padding:14px 0 }
+.dia + .dia { border-top:1px solid var(--linha) }
+.dia time { text-align:center; line-height:1.15; padding-top:4px }
+.dia time b { display:block; font-size:22px; letter-spacing:-.03em }
+.dia time small { font-size:14px; color:var(--tinta-2) }
+.dia time em { display:block; font-style:normal; font-size:13px; color:var(--tinta-2) }
+.dia.hoje time b, .dia.hoje time small { color:var(--primary); font-weight:700 }
+.dia ul { list-style:none; padding:0; display:grid; gap:8px }
+/* Paginação no padrão PaginacaoTerrano: contagem à esquerda, setas junto aos números. */
+.rodape-lista { display:flex; align-items:center; gap:10px; padding:10px 18px; border-top:1px solid var(--linha); flex-wrap:wrap }
+.rodape-lista .contagem { font-size:14px; color:var(--tinta-2) }
+.paginas { margin-left:auto; display:flex; align-items:center; gap:4px }
+.paginas button { min-width:36px; height:36px; border-radius:8px; font-size:15px; font-weight:600; display:grid; place-items:center; color:var(--tinta) }
+.paginas button:hover:not(:disabled) { background:var(--muted) }
+.paginas button[aria-current="page"] { border:1.5px solid var(--primary); color:var(--primary) }
+.paginas button:disabled { color:#b5c3c0; cursor:default }
+.rosca { flex:1; min-height:0; overflow-y:auto; padding:16px 18px; display:flex; flex-direction:column; gap:12px; align-items:center; justify-content:safe center }
+.rosca > svg { width:min(190px,24vh); height:auto; aspect-ratio:1; flex:none }
+.situacoes { width:100%; display:grid; gap:2px }
+.situacao { display:grid; grid-template-columns:14px minmax(0,1fr) auto; gap:2px 12px; align-items:center; padding:9px 10px; border-radius:8px; width:100% }
+.situacao:hover { background:var(--painel) }
+.situacao i { width:14px; height:14px; border-radius:4px; grid-row:1/3 }
+.situacao span { font-size:16px; font-weight:600 }
+.situacao small { font-size:14px; color:var(--tinta-2); grid-column:2 }
+.situacao b { grid-row:1/3; grid-column:3; font-size:24px; letter-spacing:-.03em }
+.em-protocolo { width:100%; display:flex; align-items:center; gap:10px; padding:12px 10px 2px; border-top:1px solid var(--linha); font-size:15px; color:var(--tinta-3) }
+.em-protocolo b { font-size:20px; color:var(--tinta) }
+
+/* Agenda: calendário mensal no padrão de CalendarioCompromissos. */
+.cal-cab { display:flex; align-items:center; gap:10px; padding:12px 18px; border-bottom:1px solid var(--linha); flex-wrap:wrap }
+.cal-cab h3 { font-size:18px; margin-left:4px; min-width:170px }
+.icone-btn { width:40px; height:40px; border:1px solid var(--linha); border-radius:8px; display:grid; place-items:center }
+.icone-btn:hover { background:var(--muted) }
+.visao { display:inline-flex; gap:4px; padding:4px; border:1px solid var(--linha); border-radius:8px; margin-left:auto }
+.visao button { display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:6px; font-size:14px; font-weight:600; color:var(--tinta-3) }
+.visao button[aria-pressed="true"] { background:var(--primary); color:#fff }
+.cal-legenda { padding:10px 18px }
+.mes-rolagem { flex:1; min-height:0; overflow:auto; padding:0 18px 18px }
+.mes { width:100%; min-width:860px; border-collapse:collapse; table-layout:fixed }
+.mes th { position:sticky; top:0; z-index:1; font-size:14px; font-weight:600; color:var(--tinta-3); background:var(--muted); border:1px solid var(--linha); padding:8px 10px; text-align:left }
+.mes td { border:1px solid var(--linha); vertical-align:top; padding:8px; height:120px; background:#fff }
+.mes td.fora { background:#f6f8f8; color:var(--tinta-2) }
+.mes time { display:inline-grid; place-items:center; width:28px; height:28px; border-radius:50%; font-size:14px; font-weight:600; margin-bottom:6px }
+.mes time.hoje { background:var(--primary); color:#fff }
+.mes ul { list-style:none; padding:0; display:grid; gap:5px }
+.mes .evento { padding:6px 8px; grid-template-columns:minmax(0,1fr); gap:1px; border-left-width:3px }
+.mes .evento b { font-size:14px; line-height:1.25 }
+.mes .evento small { font-size:13px; line-height:1.25 }
+.mes .evento .qtd { display:none }
+.evento[data-feito] { opacity:.55 }
+.evento[data-atraso] { --cor:#a13527; background:var(--atraso-claro) }
+.evento[data-atraso] small { color:var(--atraso); font-weight:600 }
+
+/* No celular a página volta a rolar inteira; a lista mantém uma altura própria. */
+@media (max-width:900px) {
+  html, body { height:auto } body { display:block }
+  .principal { overflow:visible } .vista { height:auto }
+  .p1 { grid-template-rows:none }
+  .numeros { grid-template-columns:1fr 1fr }
+  .dias { max-height:65vh }
+  .mes-rolagem { max-height:70vh }
+}
+@media (max-width:700px) {
+  .destaque { grid-template-columns:auto minmax(0,1fr) } .destaque .acoes { grid-column:1/-1; flex-direction:row; flex-wrap:wrap }
+  .destaque strong { font-size:20px } .dia-grande { width:74px } .dia-grande b { font-size:28px }
+}
+</style>
+</head>
+<body>
+<header class="mk">
+  <div><h1>Proposta 1 · Próximo manejo em destaque</h1><p>Escolhida. Tudo na vertical: próximo manejo, rebanho por situação e, por último, os próximos manejos, que ocupam o resto da tela e rolam por dentro (20 por página). Ver agenda completa e a aba Agenda abrem o calendário mensal.</p></div>
+  <nav aria-label="Propostas"><a href="visao-geral-1-proximo-manejo.html" aria-current="page">1 · Próximo manejo em destaque</a><a href="visao-geral-2-calendario.html">2 · Calendário da reprodução</a><a href="visao-geral-3-protocolos.html">3 · Linha de cada protocolo</a></nav>
+</header>
+<div class="app">
+  <nav class="lateral" aria-label="Navegação">
+    <div class="marca"><span>T</span>Terrano</div>
+    <a href="#">Início</a><small>Pecuária</small>
+    <a href="#">Rebanho</a><a href="#" aria-current="page">Reprodução</a><a href="#">Produção de leite</a>
+    <a href="#">Sanidade</a><a href="#">Bezerreiro</a><a href="#">Nutrição</a><a href="#">Relatórios</a>
+    <small>Gestão</small><a href="#">Financeiro</a><a href="#">Estoque</a>
+  </nav>
+  <main class="principal">
+    <div class="cabecalho">
+      <h2>Reprodução</h2>
+      <div class="seletor">Sítio principal</div>
+      <button class="btn btn-o"><svg class="i"><use href="#i-config"/></svg>Configurações</button>
+      <button class="btn btn-p"><svg class="i"><use href="#i-mais"/></svg>Programar protocolo</button>
+    </div>
+    <nav class="abas" aria-label="Rotinas da reprodução">
+      <a href="#" aria-current="page">Visão geral</a><a href="#">Animais e acompanhamentos</a><a href="#">Agenda</a><a href="#">Protocolos</a><a href="#">Partos e pós-parto</a>
+    </nav>
+    <div id="palco">
+<div class="vista p1" id="v-geral">
+  <section class="destaque" aria-label="Próximo manejo" id="destaque"></section>
+  <div class="aviso" id="aviso"></div>
+  <section class="bloco" aria-labelledby="t-rebanho">
+    <div class="bloco-cab"><h3 id="t-rebanho">Rebanho por situação</h3><span class="resumo" id="total"></span><div class="dir"><button class="btn btn-o" style="min-height:34px;font-size:14px">Ver animais</button></div></div>
+    <div class="situacao-faixa"><div class="numeros" id="numeros"></div><div class="barra-situacao" id="barra" role="img"></div></div>
+  </section>
+  <section class="bloco bloco-manejos" aria-labelledby="t-manejos">
+      <div class="bloco-cab"><h3 id="t-manejos"><svg class="i"><use href="#i-cal"/></svg>Próximos manejos</h3>
+        <div class="dir legenda"><span><i style="background:var(--c-protocolo)"></i>Protocolo</span><span><i style="background:var(--c-diagnostico)"></i>Diagnóstico</span><span><i style="background:var(--c-parto)"></i>Parto previsto</span></div></div>
+      <div class="dias" id="dias" tabindex="0" aria-label="Lista de próximos manejos"></div>
+      <div class="rodape-lista"><button class="btn btn-o" data-ir="agenda"><svg class="i"><use href="#i-cal"/></svg>Ver agenda completa</button><span class="contagem" id="contagem"></span><nav class="paginas" id="paginas" aria-label="Paginação dos manejos"></nav></div>
+  </section>
+</div>
+<div class="vista" id="v-agenda" hidden>
+  <section class="bloco bloco-agenda" style="height:100%">
+    <div class="cal-cab">
+      <button class="icone-btn" aria-label="Mês anterior" data-mes="-1"><svg class="i"><use href="#i-chev-e"/></svg></button>
+      <button class="icone-btn" aria-label="Próximo mês" data-mes="1"><svg class="i"><use href="#i-chev"/></svg></button>
+      <h3 id="nome-mes" aria-live="polite"></h3>
+      <button class="btn btn-o" data-mes="0">Hoje</button>
+      <div class="visao" role="group" aria-label="Visualização da agenda"><button data-visao="lista" aria-pressed="false"><svg class="i"><use href="#i-lista"/></svg>Lista</button><button data-visao="calendario" aria-pressed="true"><svg class="i"><use href="#i-cal"/></svg>Calendário</button></div>
+    </div>
+    <div class="cal-legenda legenda"><span><i style="background:var(--c-protocolo)"></i>Etapa de protocolo</span><span><i style="background:var(--c-diagnostico)"></i>Diagnóstico</span><span><i style="background:var(--c-parto)"></i>Parto previsto</span><span><i style="background:#a13527"></i>Em atraso</span></div>
+    <div class="mes-rolagem" id="agenda-corpo" tabindex="0"></div>
+  </section>
+</div>
+</div>
+  </main>
+</div>
+<div class="veu" id="veu"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="m-tit">
+  <header class="modal-cab"><span class="modal-ic" id="m-ic"></span><div><h4 id="m-tit"></h4><p id="m-ctx"></p></div></header>
+  <button class="modal-x" aria-label="Fechar" data-fechar><svg class="i"><use href="#i-x"/></svg></button>
+  <div class="modal-corpo" id="m-corpo"></div><footer class="modal-rodape" id="m-rodape"></footer>
+</div></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-vazia" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></symbol>
+  <symbol id="i-tentativa" viewBox="0 0 24 24"><path d="m18 2 4 4"/><path d="m17 7 3-3"/><path d="M19 9 8.7 19.3c-1 1-2.5 1-3.4 0l-.6-.6c-1-1-1-2.5 0-3.4L15 5"/><path d="m9 11 4 4"/><path d="m5 19-3 3"/><path d="m14 4 6 6"/></symbol>
+  <symbol id="i-gestacao" viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/></symbol>
+  <symbol id="i-parto" viewBox="0 0 24 24"><path d="M9 12h.01"/><path d="M15 12h.01"/><path d="M10 16c.5.3 1.2.5 2 .5s1.5-.2 2-.5"/><path d="M19 6.3a9 9 0 0 1 1.8 3.9 2 2 0 0 1 0 3.6 9 9 0 0 1-17.6 0 2 2 0 0 1 0-3.6A9 9 0 0 1 12 3c2 0 3.5 1.1 3.5 2.5s-.9 2.5-2 2.5c-.8 0-1.5-.4-1.5-1"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></symbol>
+  <symbol id="i-lista" viewBox="0 0 24 24"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></symbol>
+  <symbol id="i-seta" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-chev-e" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-mais" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-protocolo" viewBox="0 0 24 24"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="i-config" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+</svg>
+
+<script>
+const HOJE = new Date(2026, 11, 17);
+const somar = d => { const x = new Date(HOJE); x.setDate(x.getDate() + d); return x; };
+const fmt = d => d.toLocaleDateString("pt-BR");
+const fmtCurta = d => d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+const semana = d => d.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "");
+const mesCurto = d => d.toLocaleDateString("pt-BR", { month: "short" }).replace(".", "");
+const ic = (id, cls = "i") => `<svg class="${cls}"><use href="#${id}"/></svg>`;
+
+// Situação reprodutiva e participação em protocolo são eixos independentes.
+const SITUACAO = [
+  { id: "vazias", nome: "Vazias", n: 64, protocolo: 20, cor: "#9fd0c8", icone: "i-vazia" },
+  { id: "diagnostico", nome: "Aguardando diagnóstico", n: 19, protocolo: 6, cor: "#3b978c", icone: "i-tentativa" },
+  { id: "gestantes", nome: "Gestantes", n: 52, protocolo: 0, cor: "#0c4943", icone: "i-gestacao" },
+];
+const TOTAL = SITUACAO.reduce((s, x) => s + x.n, 0);
+const EM_PROTOCOLO = SITUACAO.reduce((s, x) => s + x.protocolo, 0);
+
+const TIPOS = { protocolo: "Etapa de protocolo", diagnostico: "Diagnóstico", parto: "Parto previsto" };
+const R12 = "IATF · Lactação alta · Rodada 12", N4 = "IATF · Novilhas · Rodada 4", R13 = "IATF · Lactação média · Rodada 13", R11 = "Ressincronização · Rodada 11";
+const EVENTOS = [
+  { d: -17, tipo: "protocolo", titulo: "D7 · Prostaglandina", origem: R11, n: 6, feito: true },
+  { d: -15, tipo: "protocolo", titulo: "D9 · Retirada do implante", origem: R11, n: 6, feito: true },
+  { d: -13, tipo: "protocolo", titulo: "D11 · Inseminação", origem: R11, n: 6, feito: true },
+  { d: -9, tipo: "diagnostico", titulo: "Diagnóstico de gestação", origem: "IATF de 08/11 · Rodada 9", n: 10, feito: true },
+  { d: -7, tipo: "protocolo", titulo: "D0 · Implante e benzoato", origem: R12, n: 12, feito: true },
+  { d: -3, tipo: "parto", titulo: "Partos", origem: "Lote Pré-parto", n: 2, feito: true },
+  { d: -2, tipo: "diagnostico", titulo: "Diagnóstico de gestação", origem: "IATF de 16/11 · Rodada 10", n: 3, atraso: true },
+  { d: 0, tipo: "protocolo", titulo: "D7 · Prostaglandina", origem: R12, n: 12, feitos: 4 },
+  { d: 0, tipo: "parto", titulo: "Parto previsto", origem: "Lote Pré-parto", n: 1 },
+  { d: 1, tipo: "diagnostico", titulo: "Diagnóstico de gestação", origem: "IATF de 18/11 · Rodada 10", n: 9 },
+  { d: 2, tipo: "protocolo", titulo: "D9 · Retirada do implante", origem: R12, n: 12 },
+  { d: 4, tipo: "protocolo", titulo: "D11 · Inseminação", origem: R12, n: 12 },
+  { d: 4, tipo: "protocolo", titulo: "D0 · Implante e benzoato", origem: N4, n: 8 },
+  { d: 5, tipo: "diagnostico", titulo: "Reconfirmação de gestação", origem: "Gestantes com 60 dias", n: 6 },
+  { d: 6, tipo: "parto", titulo: "Partos previstos", origem: "Lote Pré-parto", n: 3 },
+  { d: 11, tipo: "protocolo", titulo: "D7 · Prostaglandina", origem: N4, n: 8 },
+  { d: 13, tipo: "protocolo", titulo: "D9 · Retirada do implante", origem: N4, n: 8 },
+  { d: 13, tipo: "diagnostico", titulo: "Diagnóstico de gestação", origem: R11, n: 6 },
+  { d: 15, tipo: "protocolo", titulo: "D11 · Inseminação", origem: N4, n: 8 },
+  { d: 15, tipo: "parto", titulo: "Partos previstos", origem: "Lote Pré-parto", n: 2 },
+  { d: 19, tipo: "protocolo", titulo: "D0 · Implante e benzoato", origem: R13, n: 14 },
+  { d: 22, tipo: "diagnostico", titulo: "Reconfirmação de gestação", origem: "Gestantes com 60 dias", n: 4 },
+  { d: 26, tipo: "protocolo", titulo: "D7 · Prostaglandina", origem: R13, n: 14 },
+  { d: 28, tipo: "protocolo", titulo: "D9 · Retirada do implante", origem: R13, n: 14 },
+  { d: 30, tipo: "protocolo", titulo: "D11 · Inseminação", origem: R13, n: 14 },
+  { d: 8, tipo: "parto", titulo: "Parto previsto", origem: "Lote Pré-parto", n: 1 },
+  { d: 9, tipo: "diagnostico", titulo: "Diagnóstico de gestação", origem: "Cobertura · Touro Faísca", n: 2 },
+  { d: 12, tipo: "diagnostico", titulo: "Reconfirmação de gestação", origem: "Gestantes com 60 dias", n: 3 },
+  { d: 18, tipo: "parto", titulo: "Partos previstos", origem: "Lote Pré-parto", n: 2 },
+  { d: 20, tipo: "diagnostico", titulo: "Reconfirmação de gestação", origem: "Gestantes com 60 dias", n: 5 },
+  { d: 24, tipo: "parto", titulo: "Parto previsto", origem: "Lote Pré-parto", n: 1 },
+  { d: 34, tipo: "diagnostico", titulo: "Diagnóstico de gestação", origem: R12, n: 12 },
+  { d: 36, tipo: "parto", titulo: "Partos previstos", origem: "Lote Pré-parto", n: 3 },
+  { d: 41, tipo: "diagnostico", titulo: "Reconfirmação de gestação", origem: "Gestantes com 60 dias", n: 4 },
+  { d: 45, tipo: "diagnostico", titulo: "Diagnóstico de gestação", origem: N4, n: 8 },
+];
+EVENTOS.forEach((e, i) => { e.id = i; e.data = somar(e.d); });
+
+const PROTOCOLOS = [
+  { nome: R12, modelo: "IATF 3 manejos", lote: "Lactação alta", n: 12, situacao: "Em andamento",
+    etapas: [["D0", 0 - 7], ["D7", 0], ["D9", 2], ["D11 · IATF", 4], ["Diagnóstico", 34]] },
+  { nome: N4, modelo: "IATF novilhas", lote: "Novilhas", n: 8, situacao: "Programado",
+    etapas: [["D0", 4], ["D7", 11], ["D9", 13], ["D11 · IATF", 15], ["Diagnóstico", 45]] },
+  { nome: R11, modelo: "Ressincronização", lote: "Lactação média", n: 6, situacao: "Aguardando diagnóstico",
+    etapas: [["D0", -24], ["D7", -17], ["D9", -15], ["D11 · IATF", -17 + 4], ["Diagnóstico", 13]] },
+  { nome: R13, modelo: "IATF 3 manejos", lote: "Lactação média", n: 14, situacao: "Programado",
+    etapas: [["D0", 19], ["D7", 26], ["D9", 28], ["D11 · IATF", 30], ["Diagnóstico", 60]] },
+];
+
+const NOMES = ["Mimosa","Estrela","Jabuticaba","Baronesa","Pintada","Serena","Faceira","Cereja","Bonina","Graúna","Morena","Paçoca","Princesa","Formosa","Malhada","Canela","Duquesa","Brisa","Pérola","Cigana"];
+function animaisDe(e) {
+  return Array.from({ length: e.n }, (_, i) => ({
+    brinco: String(1100 + ((e.id * 37 + i * 53) % 880)), nome: NOMES[(e.id * 7 + i * 3) % NOMES.length],
+    lote: e.origem.includes("Novilhas") ? "Novilhas" : e.origem.includes("média") ? "Lactação média" : e.tipo === "parto" ? "Pré-parto" : "Lactação alta",
+    feito: e.feito || (e.feitos ? i < e.feitos : false),
+  }));
+}
+function prazo(d) {
+  if (d === 0) return `<span class="prazo hoje">Hoje</span>`;
+  if (d < 0) return `<span class="prazo atraso">${-d} ${-d === 1 ? "dia" : "dias"} em atraso</span>`;
+  return `<span class="prazo">${d === 1 ? "Amanhã" : `Faltam ${d} dias`}</span>`;
+}
+function acaoDe(e) { return e.tipo === "protocolo" ? "Registrar atendimento" : e.tipo === "parto" ? "Registrar parto" : "Registrar diagnósticos"; }
+
+/* Modal no padrão ModalTerrano */
+let retornoFoco = null;
+function abrirModal({ icone, titulo, contexto, corpo, rodape }) {
+  retornoFoco = document.activeElement;
+  document.getElementById("m-ic").innerHTML = ic(icone);
+  document.getElementById("m-tit").textContent = titulo;
+  document.getElementById("m-ctx").textContent = contexto;
+  document.getElementById("m-corpo").innerHTML = corpo;
+  document.getElementById("m-rodape").innerHTML = rodape;
+  document.getElementById("veu").classList.add("on");
+  document.querySelector(".modal-x").focus();
+}
+function fecharModal() { document.getElementById("veu").classList.remove("on"); retornoFoco?.focus?.(); }
+function abrirEvento(e) {
+  const lista = animaisDe(e);
+  abrirModal({
+    icone: e.tipo === "protocolo" ? "i-protocolo" : e.tipo === "parto" ? "i-parto" : "i-gestacao",
+    titulo: e.titulo, contexto: `${e.origem} · ${fmt(e.data)}`,
+    corpo: `${e.feitos !== undefined ? `<p style="font-size:15px"><b>${e.feitos} de ${e.n}</b> animais atendidos</p>` : ""}
+      <div class="moldura"><table class="tabela"><thead><tr><th>Animal</th><th>Lote</th><th>Situação</th></tr></thead><tbody>
+      ${lista.slice(0, 8).map(a => `<tr><td><b>${a.brinco}</b><small>${a.nome}</small></td><td>${a.lote}</td><td>${a.feito ? '<span class="tag ok">Atendido</span>' : e.atraso ? '<span class="tag atraso">Em atraso</span>' : '<span class="tag">Pendente</span>'}</td></tr>`).join("")}
+      </tbody></table></div>${lista.length > 8 ? `<p style="font-size:14px;color:var(--tinta-2)">Mostrando 8 de ${lista.length} animais.</p>` : ""}`,
+    rodape: `<button class="btn btn-o esq" data-fechar>Fechar</button>${e.tipo === "protocolo" ? '<button class="btn btn-o">Abrir protocolo</button>' : ""}<button class="btn btn-p">${acaoDe(e)}</button>`,
+  });
+}
+document.addEventListener("click", ev => {
+  if (ev.target === document.getElementById("veu") || ev.target.closest("[data-fechar]")) return fecharModal();
+  const alvo = ev.target.closest("[data-evento]");
+  if (alvo) abrirEvento(EVENTOS[+alvo.dataset.evento]);
+});
+document.addEventListener("keydown", ev => { if (ev.key === "Escape") fecharModal(); });
+
+
+const POR_PAGINA = 20;
+const futuros = EVENTOS.filter(e => e.d >= 0).sort((a, b) => a.d - b.d);
+let pagina = 1, mesAgenda = new Date(HOJE.getFullYear(), HOJE.getMonth(), 1), visaoAgenda = "calendario";
+
+const proximo = futuros.find(e => e.tipo === "protocolo");
+document.getElementById("destaque").innerHTML = `
+  <div class="dia-grande"><small>${proximo.d === 0 ? "Hoje" : semana(proximo.data)}</small><b>${proximo.data.getDate()}</b><span>${mesCurto(proximo.data)}</span></div>
+  <div><h3>Próximo manejo</h3><strong>${proximo.titulo}</strong><p>${proximo.origem}</p>
+    <div class="progresso"><div><i style="width:${proximo.feitos / proximo.n * 100}%"></i></div><span><b>${proximo.feitos} de ${proximo.n}</b> animais atendidos</span></div></div>
+  <div class="acoes"><button class="btn btn-p" data-evento="${proximo.id}">Registrar atendimento</button><button class="btn btn-o" data-evento="${proximo.id}">Ver animais</button></div>`;
+const atrasado = EVENTOS.find(e => e.atraso);
+document.getElementById("aviso").innerHTML = `${ic("i-alerta")}<span><b>${atrasado.n} diagnósticos em atraso</b> desde ${fmtCurta(atrasado.data)} · ${atrasado.origem}</span><button class="btn btn-o" data-evento="${atrasado.id}">Ver animais</button>`;
+
+// Lista agrupada por dia; a mesma função serve à Visão geral e à Agenda em modo Lista.
+function listaPorDia(eventos) {
+  const grupos = new Map();
+  eventos.forEach(e => grupos.set(e.d, [...(grupos.get(e.d) ?? []), e]));
+  return [...grupos].map(([d, lista]) => `
+    <div class="dia${d === 0 ? " hoje" : ""}"><time datetime="${lista[0].data.toISOString().slice(0, 10)}"><b>${lista[0].data.getDate()}</b><small>${d === 0 ? "hoje" : d === 1 ? "amanhã" : semana(lista[0].data)}</small>${lista[0].data.getMonth() !== HOJE.getMonth() || d > 6 ? `<em>${mesCurto(lista[0].data)}</em>` : ""}</time>
+    <ul>${lista.map(e => `<li><button class="evento" data-tipo="${e.tipo}" data-evento="${e.id}"${e.atraso ? " data-atraso" : ""}><b>${e.titulo}</b><small>${e.origem}</small><span class="qtd"><strong>${e.n}</strong>${e.n === 1 ? "animal" : "animais"}</span></button></li>`).join("")}</ul></div>`).join("");
+}
+function paginar(total, atual, aoMudar, alvo) {
+  const paginas = Math.ceil(total / POR_PAGINA);
+  if (paginas <= 1) { alvo.innerHTML = ""; return; }
+  alvo.innerHTML = `<button aria-label="Página anterior" ${atual === 1 ? "disabled" : ""} data-p="${atual - 1}">${ic("i-chev-e")}</button>
+    ${Array.from({ length: paginas }, (_, i) => `<button data-p="${i + 1}"${i + 1 === atual ? ' aria-current="page"' : ""}>${i + 1}</button>`).join("")}
+    <button aria-label="Próxima página" ${atual === paginas ? "disabled" : ""} data-p="${atual + 1}">${ic("i-chev")}</button>`;
+  alvo.querySelectorAll("[data-p]").forEach(b => b.addEventListener("click", () => aoMudar(+b.dataset.p)));
+}
+function desenharLista() {
+  const inicio = (pagina - 1) * POR_PAGINA, fim = Math.min(inicio + POR_PAGINA, futuros.length);
+  const dias = document.getElementById("dias");
+  dias.innerHTML = listaPorDia(futuros.slice(inicio, fim));
+  dias.scrollTop = 0;
+  document.getElementById("contagem").textContent = `${inicio + 1}–${fim} de ${futuros.length} manejos`;
+  paginar(futuros.length, pagina, p => { pagina = p; desenharLista(); }, document.getElementById("paginas"));
+}
+desenharLista();
+
+// Rebanho por situação: quatro números e uma barra; "em protocolo" é um recorte hachurado dentro de vazias e aguardando diagnóstico.
+document.getElementById("total").textContent = `${TOTAL} matrizes · ${EM_PROTOCOLO} em protocolo`;
+const partos14 = EVENTOS.filter(e => e.tipo === "parto" && e.d >= 0 && e.d <= 14).reduce((s, e) => s + e.n, 0);
+document.getElementById("numeros").innerHTML = [
+  { nome: "Vazias", n: 64, cor: "#9fd0c8", det: "44 aptas · 20 em protocolo" },
+  { nome: "Em protocolo", n: EM_PROTOCOLO, cor: "#5fb8ad", det: "3 protocolos abertos" },
+  { nome: "Aguardando diagnóstico", n: 19, cor: "#3b978c", det: "9 diagnósticos amanhã" },
+  { nome: "Gestantes", n: 52, cor: "#0c4943", det: `${partos14} partos em 14 dias` },
+].map(c => `<button class="numero" style="--cor:${c.cor}"><span>${c.nome}</span><b>${c.n}</b><small>${c.det}</small></button>`).join("");
+const barra = document.getElementById("barra");
+barra.setAttribute("aria-label", SITUACAO.map(x => `${x.nome}: ${x.n}`).join(", "));
+barra.innerHTML = SITUACAO.flatMap(x => x.protocolo
+  ? [`<i style="flex:${x.n - x.protocolo};background:${x.cor}" title="${x.nome} fora de protocolo"></i>`, `<i style="flex:${x.protocolo};background:repeating-linear-gradient(45deg,${x.cor} 0 5px,#5fb8ad 5px 8px)" title="${x.nome} em protocolo"></i>`]
+  : [`<i style="flex:${x.n};background:${x.cor}" title="${x.nome}"></i>`]).join("");
+
+// Agenda: mês em quadradinhos (domingo a sábado) ou a mesma lista por dia, paginada.
+const chave = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const porData = new Map(); EVENTOS.forEach(e => porData.set(chave(e.data), [...(porData.get(chave(e.data)) ?? []), e]));
+let paginaAgenda = 1;
+function desenharAgenda() {
+  const nome = mesAgenda.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  document.getElementById("nome-mes").textContent = nome[0].toUpperCase() + nome.slice(1);
+  document.querySelectorAll("[data-visao]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.visao === visaoAgenda)));
+  const corpo = document.getElementById("agenda-corpo");
+  const doMes = EVENTOS.filter(e => e.data.getMonth() === mesAgenda.getMonth() && e.data.getFullYear() === mesAgenda.getFullYear()).sort((a, b) => a.d - b.d);
+  if (visaoAgenda === "lista") {
+    const inicio = (paginaAgenda - 1) * POR_PAGINA, fatia = doMes.slice(inicio, inicio + POR_PAGINA);
+    corpo.innerHTML = doMes.length ? `<div class="dias" style="padding:0;overflow:visible">${listaPorDia(fatia)}</div><div class="rodape-lista" style="padding-inline:0"><span class="contagem">${inicio + 1}–${inicio + fatia.length} de ${doMes.length} manejos</span><nav class="paginas" id="paginas-agenda" aria-label="Paginação da agenda"></nav></div>`
+      : `<p style="padding:16px 0;color:var(--tinta-2)">Nenhum manejo neste mês.</p>`;
+    const alvo = document.getElementById("paginas-agenda");
+    if (alvo) paginar(doMes.length, paginaAgenda, p => { paginaAgenda = p; desenharAgenda(); }, alvo);
+    return;
+  }
+  const primeiro = new Date(mesAgenda), inicio = new Date(primeiro); inicio.setDate(1 - primeiro.getDay());
+  const ultimo = new Date(mesAgenda.getFullYear(), mesAgenda.getMonth() + 1, 0);
+  const semanas = Math.ceil((primeiro.getDay() + ultimo.getDate()) / 7);
+  const dias = Array.from({ length: semanas * 7 }, (_, i) => { const x = new Date(inicio); x.setDate(x.getDate() + i); return x; });
+  corpo.innerHTML = `<table class="mes"><caption style="position:absolute;left:-9999px">Agenda da reprodução — ${nome}</caption>
+    <thead><tr>${["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map(d => `<th scope="col">${d}</th>`).join("")}</tr></thead>
+    <tbody>${Array.from({ length: semanas }, (_, s) => `<tr>${dias.slice(s * 7, s * 7 + 7).map(d => {
+      const lista = porData.get(chave(d)) ?? [], hoje = chave(d) === chave(HOJE);
+      return `<td class="${d.getMonth() !== mesAgenda.getMonth() ? "fora" : ""}"><time class="${hoje ? "hoje" : ""}" datetime="${chave(d)}">${d.getDate()}</time>
+        <ul>${lista.map(e => `<li><button class="evento" data-tipo="${e.tipo}" data-evento="${e.id}"${e.atraso ? " data-atraso" : ""}${e.feito ? " data-feito" : ""} aria-label="${e.titulo}, ${e.n} animais${e.atraso ? ", em atraso" : e.feito ? ", concluído" : ""}"><b>${e.titulo}</b><small>${e.n} ${e.n === 1 ? "animal" : "animais"}${e.atraso ? " · em atraso" : e.feito ? " · concluído" : ""}</small></button></li>`).join("")}</ul></td>`;
+    }).join("")}</tr>`).join("")}</tbody></table>`;
+}
+document.querySelectorAll("[data-mes]").forEach(b => b.addEventListener("click", () => {
+  const passo = +b.dataset.mes;
+  mesAgenda = passo === 0 ? new Date(HOJE.getFullYear(), HOJE.getMonth(), 1) : new Date(mesAgenda.getFullYear(), mesAgenda.getMonth() + passo, 1);
+  paginaAgenda = 1; desenharAgenda();
+}));
+document.querySelectorAll("[data-visao]").forEach(b => b.addEventListener("click", () => { visaoAgenda = b.dataset.visao; paginaAgenda = 1; desenharAgenda(); }));
+
+// Abas da página: Visão geral e Agenda funcionam no mockup.
+const abas = [...document.querySelectorAll(".abas a")];
+function irPara(rotina) {
+  document.getElementById("v-geral").hidden = rotina !== "geral";
+  document.getElementById("v-agenda").hidden = rotina !== "agenda";
+  abas.forEach(a => a.toggleAttribute("aria-current", a.dataset.rotina === rotina));
+  if (rotina === "agenda") desenharAgenda();
+}
+abas.forEach((a, i) => { a.dataset.rotina = ["geral", "ciclos", "agenda", "protocolos", "partos"][i];
+  a.addEventListener("click", ev => { ev.preventDefault(); if (["geral", "agenda"].includes(a.dataset.rotina)) irPara(a.dataset.rotina); }); });
+document.querySelectorAll("[data-ir]").forEach(b => b.addEventListener("click", () => irPara(b.dataset.ir)));
+</script>
+</body>
+</html>

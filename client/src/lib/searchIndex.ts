@@ -98,7 +98,8 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
     ["ciclos", "Manejo reprodutivo", "tentativas avaliação gestação inseminação cobertura diagnóstico DG"],
     ["programacoes", "Programações de protocolos", "iatf rodadas tarefas agenda etapas automação atendimento coletivo"],
     ["partos", "Partos", "nascimentos crias aborto natimorto"],
-    ["indicadores", "Indicadores reprodutivos", "fertilidade concepção iep"],
+    // Aba oculta por ora; a busca leva aos Relatórios da Pecuária.
+    // ["indicadores", "Indicadores reprodutivos", "fertilidade concepção iep"],
   ].map(([rotina, label, termos]) => ({ id: `repro-${rotina}`, tab: "pec-reproducao" as Tab, label, grupo: "Pecuária" as GrupoComando, caminho: `/pecuaria/reproducao?rotina=${rotina}`, sinonimos: termos.split(" ") })),
   ...[
     ["agenda", "Agenda sanitária", "tarefas protocolos rodadas"], ["ocorrencias", "Ocorrências sanitárias", "doenças tratamentos"],

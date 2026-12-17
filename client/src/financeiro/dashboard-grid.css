@@ -118,13 +118,10 @@
 }
 @media (max-width: 720px) { .dashboard-financeiro h1 { font-size: 24px; } }
 /* A grade do calendário cabe no painel integrado, sem uma tabela de 700px. */
-.dashboard-financeiro .dashboard-calendario .fin-evento { font-size: 12px; line-height: 1.25; padding: 4px; }
-.dashboard-financeiro .dashboard-calendario .fin-evento span { font-weight: 400; }
-.dashboard-financeiro .dashboard-calendario .fin-evento span + span { margin-top: 2px; }
+.dashboard-financeiro .dashboard-calendario .agenda-mensal-evento { font-size: 12px; line-height: 1.25; padding: 4px; }
 .dashboard-financeiro .dashboard-calendario [role="region"] { padding: 0 16px 16px; }
 .dashboard-financeiro .dashboard-principal [data-slot="chart"] { height: 180px; }
 .dashboard-financeiro .fin-cabecalho > div > p { margin-top: 2px; }
-.dashboard-financeiro .dashboard-calendario [data-slot="table-head"] { font-size: 12px; padding: 6px; }
+.dashboard-financeiro .dashboard-calendario .agenda-mensal-grade th { font-size: 12px; padding: 6px; }
 .dashboard-financeiro .dashboard-calendario time { font-size: 12px; }
-.dashboard-financeiro .dashboard-calendario td { padding: 4px; }
-.dashboard-financeiro .dashboard-calendario td > div { min-height: 48px; }
+.dashboard-financeiro .dashboard-calendario .agenda-mensal-grade td { height: 56px; padding: 4px; }

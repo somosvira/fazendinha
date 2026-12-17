@@ -55,12 +55,17 @@ it("troca rotina pela URL preservando filtros e deep links e responde ao histór
   expect(url.searchParams.get("animalId")).toBe("a");
   expect(url.searchParams.get("fatoId")).toBe("f");
   expect(url.hash).toBe("#origem");
-  fireEvent.click(screen.getByRole("tab", { name: "Indicadores" }));
-  await screen.findByText("Indicadores do sítio 7");
   expect(screen.queryByRole("tab", { name: "Política reprodutiva" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Política reprodutiva" })).toBeNull();
 });
-it.each([["partos", "Partos do sítio"], ["indicadores", "Indicadores do sítio"]])("consolidado soma os sítios em %s, sem seletor na página", async (rotina, texto) => {
+it("a aba Indicadores, oculta por ora, leva à visão geral", async () => {
+  setPropriedadeAtiva(7);
+  window.history.replaceState(null, "", "/pecuaria/reproducao?rotina=indicadores");
+  render(<Reproducao podeLancar={false} />);
+  expect(await screen.findByText("Visão geral operacional do sítio 7")).toBeTruthy();
+  expect(screen.queryByText(/Indicadores do sítio/)).toBeNull();
+});
+it.each([["partos", "Partos do sítio"]])("consolidado soma os sítios em %s, sem seletor na página", async (rotina, texto) => {
   setPropriedadeAtiva(null);
   window.history.replaceState(null, "", `/pecuaria/reproducao?rotina=${rotina}`);
   render(<Reproducao podeLancar />);
@@ -116,9 +121,9 @@ it("visão geral é a entrada padrão e conserva todas as rotinas e os aliases h
     "Agenda",
     "Protocolos",
     "Partos e pós-parto",
-    "Indicadores",
   ])
     expect(screen.getByRole("tab", { name: nome })).toBeTruthy();
+  expect(screen.queryByRole("tab", { name: "Indicadores" })).toBeNull();
   expect(screen.queryByRole("tab", { name: "Animais e acompanhamentos" })).toBeNull();
   expect(obterReproducao).not.toHaveBeenCalled();
   window.history.pushState(

@@ -1,0 +1,1309 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reprodução · Visão geral · Comparar propostas</title>
+<style>
+* { box-sizing:border-box; margin:0 }
+html, body { height:100% }
+body { font-family:"Public Sans","Helvetica Neue",Arial,sans-serif; color:#203c39; background:#e9eeed; display:flex; flex-direction:column }
+button { font:inherit; color:inherit; cursor:pointer; background:none; border:0 }
+button:focus-visible { outline:2px solid #006f68; outline-offset:2px }
+.barra { display:flex; flex-wrap:wrap; align-items:center; gap:10px 18px; padding:12px 20px; background:#fff; border-bottom:1px solid #dfe7e5 }
+.barra h1 { font-size:17px; letter-spacing:-.02em }
+.abas { display:flex; gap:4px; padding:4px; background:#f1f5f4; border:1px solid #dfe7e5; border-radius:10px }
+.abas button { display:flex; align-items:center; gap:8px; padding:8px 14px; border-radius:7px; font-size:15px; font-weight:600; color:#43655f }
+.abas button[aria-selected="true"] { background:#006f68; color:#fff }
+.abas button:not([aria-selected="true"]):hover { background:#e0efec }
+kbd { font:inherit; font-size:12px; min-width:20px; height:20px; display:inline-grid; place-items:center; border-radius:5px; background:rgba(0,0,0,.08) }
+[aria-selected="true"] kbd { background:rgba(255,255,255,.2) }
+.modo { margin-left:auto; display:flex; gap:4px; padding:4px; border:1px solid #dfe7e5; border-radius:10px }
+.modo button { padding:7px 12px; border-radius:7px; font-size:14px; font-weight:600; color:#43655f }
+.modo button[aria-pressed="true"] { background:#203c39; color:#fff }
+.tese { padding:10px 20px; font-size:15px; color:#43655f; background:#f7faf9; border-bottom:1px solid #dfe7e5 }
+.palco { flex:1; min-height:0; display:flex; gap:14px; padding:14px }
+.quadro { flex:1; min-width:0; display:flex; flex-direction:column; gap:8px }
+.quadro[hidden] { display:none }
+.quadro-cab { display:none; align-items:center; gap:10px; font-size:14px; white-space:nowrap }
+.lado .quadro-cab { display:flex }
+.escolher { margin-left:auto; padding:6px 12px; border:1px solid #7a928d; border-radius:8px; font-size:14px; font-weight:600; color:#006f68; background:#fff }
+.moldura { flex:1; min-height:0; overflow:hidden; position:relative; border-radius:10px; background:#fff; border:1px solid #cfdad7 }
+.moldura iframe { border:0; display:block; width:100%; height:100%; transform-origin:0 0 }
+</style></head>
+<body>
+<header class="barra">
+  <h1>Visão geral da Reprodução · 3 propostas</h1>
+  <div class="abas" role="tablist" aria-label="Propostas"><button role="tab" data-i="0" aria-selected="true"><kbd>1</kbd>Próximo manejo em destaque</button><button role="tab" data-i="1" aria-selected="false"><kbd>2</kbd>Calendário da reprodução</button><button role="tab" data-i="2" aria-selected="false"><kbd>3</kbd>Linha de cada protocolo</button></div>
+  <div class="modo" role="group" aria-label="Modo de comparação"><button data-modo="uma" aria-pressed="true">Uma por vez</button><button data-modo="lado" aria-pressed="false">Lado a lado</button></div>
+</header>
+<p class="tese" id="tese"></p>
+<main class="palco" id="palco"><section class="quadro" data-i="0">
+  <header class="quadro-cab"><b>Proposta 1</b><button class="escolher" data-i="0">Abrir</button></header>
+  <div class="moldura"><iframe title="Proposta 1 · Próximo manejo em destaque" srcdoc="&lt;!DOCTYPE html&gt;
+&lt;html lang=&quot;pt-BR&quot;&gt;
+&lt;head&gt;
+&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+&lt;title&gt;Reprodução · Visão geral · Proposta 1 · Próximo manejo em destaque&lt;/title&gt;
+&lt;link href=&quot;https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&amp;display=swap&quot; rel=&quot;stylesheet&quot;&gt;
+&lt;style&gt;
+:root {
+  --primary:#006f68; --primary-escuro:#005b55; --acento:#009c91;
+  --painel:#eff8f6; --painel-linha:#d5e7e4; --setor:#cfe7e3; --setor-hover:#afdad3;
+  --tinta:#203c39; --tinta-forte:#0c4943; --tinta-2:#526863; --tinta-3:#43655f;
+  --linha:#dfe7e5; --linha-controle:#7a928d; --canvas:#f7f8fa; --card:#fff; --muted:#f1f5f4;
+  --atencao:#775930; --atencao-claro:#f6f0e5; --atencao-linha:#e6d3ad; --atencao-forte:#a66c16;
+  --atraso:#8d3931; --atraso-claro:#fbefec; --atraso-linha:#ecc8c4;
+  --info:#245e87; --info-claro:#e4efff;
+  --c-protocolo:#006f68; --c-diagnostico:#245e87; --c-parto:#a66c16;
+  --sans:&quot;Public Sans&quot;,&quot;Helvetica Neue&quot;,Arial,sans-serif;
+}
+* { box-sizing:border-box; margin:0 }
+body { font-family:var(--sans); color:var(--tinta); background:#e9eeed; font-size:16px; line-height:1.45; font-variant-numeric:tabular-nums }
+button { font:inherit; color:inherit; cursor:pointer; background:none; border:0; text-align:inherit }
+button:focus-visible, [tabindex]:focus-visible, a:focus-visible { outline:2px solid var(--primary); outline-offset:2px }
+svg.i { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none }
+
+.mk { max-width:1360px; margin:0 auto; padding:16px 20px 12px; display:flex; flex-wrap:wrap; align-items:center; gap:10px 20px }
+.mk h1 { font-size:18px; letter-spacing:-.02em }
+.mk p { font-size:14px; color:var(--tinta-2); max-width:760px }
+.mk nav { margin-left:auto; display:flex; gap:4px; background:#fff; border:1px solid var(--linha); border-radius:10px; padding:4px }
+.mk nav a { padding:7px 12px; border-radius:7px; font-size:14px; font-weight:600; color:var(--tinta-3); text-decoration:none }
+.mk nav a[aria-current] { background:var(--primary); color:#fff }
+.mk nav a:not([aria-current]):hover { background:var(--painel) }
+
+.app { max-width:1360px; margin:0 auto 40px; display:grid; grid-template-columns:220px minmax(0,1fr); background:var(--canvas); border:1px solid #cfdad7; border-radius:12px; overflow:hidden; min-height:860px }
+.lateral { background:#dce8e5; padding:18px 12px; display:flex; flex-direction:column; gap:2px }
+.marca { display:flex; align-items:center; gap:9px; font-weight:700; font-size:19px; color:var(--tinta-forte); padding:2px 10px 18px }
+.marca span { width:28px; height:28px; border-radius:8px; background:var(--primary); display:grid; place-items:center; color:#fff; font-size:15px }
+.lateral small { font-size:13px; color:var(--tinta-2); padding:14px 10px 6px; font-weight:600 }
+.lateral a { padding:8px 10px; border-radius:7px; font-size:15px; color:var(--tinta); text-decoration:none }
+.lateral a:hover { background:#cfe0dc }
+.lateral a[aria-current] { background:#2f7570; color:#fff; font-weight:600 }
+.principal { padding:24px 32px 48px; min-width:0 }
+.cabecalho { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+.cabecalho h2 { font-size:24px; letter-spacing:-.025em; margin-right:auto }
+.seletor { height:40px; padding:0 36px 0 12px; border:1px solid var(--linha-controle); border-radius:8px; background:#fff url(&quot;data:image/svg+xml,%3Csvg xmlns=&#x27;http://www.w3.org/2000/svg&#x27; width=&#x27;16&#x27; height=&#x27;16&#x27; fill=&#x27;none&#x27; stroke=&#x27;%23526863&#x27; stroke-width=&#x27;2&#x27;%3E%3Cpath d=&#x27;m4 6 4 4 4-4&#x27;/%3E%3C/svg%3E&quot;) no-repeat right 12px center; display:flex; align-items:center; font-size:15px }
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:40px; padding:0 15px; border-radius:8px; font-size:15px; font-weight:600; white-space:nowrap }
+.btn-p { background:var(--primary); color:#fff } .btn-p:hover { background:var(--primary-escuro) }
+.btn-o { border:1px solid var(--linha-controle); background:#fff; color:var(--primary) } .btn-o:hover { background:var(--painel) }
+.abas { display:flex; gap:4px; border-bottom:1px solid var(--linha); margin:18px 0 24px; overflow-x:auto }
+.abas a { padding:10px 14px; font-size:15px; font-weight:500; color:var(--tinta-2); text-decoration:none; border-bottom:3px solid transparent; white-space:nowrap }
+.abas a[aria-current] { color:var(--primary); border-color:var(--primary); font-weight:650 }
+
+.bloco { background:#fff; border:1px solid var(--linha); border-radius:8px; min-width:0 }
+.bloco-cab { display:flex; align-items:center; gap:10px; padding:16px 18px; border-bottom:1px solid var(--linha); flex-wrap:wrap }
+.bloco-cab h3 { font-size:18px; letter-spacing:-.015em; display:flex; align-items:center; gap:9px }
+.bloco-cab .resumo { font-size:14px; color:var(--tinta-2) }
+.bloco-cab .dir { margin-left:auto; display:flex; gap:8px; align-items:center }
+
+/* Eventos no padrão do calendário de Compromissos: borda à esquerda na cor do tipo */
+.evento { --cor:var(--c-protocolo); display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 12px; align-items:center; width:100%; padding:10px 12px; border-left:4px solid var(--cor); border-radius:6px; background:color-mix(in srgb,var(--cor) 7%,#fff) }
+.evento:hover { background:color-mix(in srgb,var(--cor) 13%,#fff) }
+.evento[data-tipo=&quot;diagnostico&quot;] { --cor:var(--c-diagnostico) }
+.evento[data-tipo=&quot;parto&quot;] { --cor:var(--c-parto) }
+.evento b { font-size:16px; font-weight:650 }
+.evento small { font-size:14px; color:var(--tinta-2); grid-column:1 }
+.evento .qtd { grid-row:1/3; grid-column:2; text-align:right; font-size:14px; color:var(--tinta-2) }
+.evento .qtd strong { display:block; font-size:20px; color:var(--tinta); line-height:1.1 }
+.legenda { display:flex; flex-wrap:wrap; gap:6px 18px; font-size:14px; color:var(--tinta-2) }
+.legenda span { display:flex; align-items:center; gap:7px }
+.legenda i { width:12px; height:12px; border-radius:3px; display:inline-block }
+
+.aviso { display:flex; align-items:center; gap:12px; padding:12px 16px; border:1px solid var(--atencao-linha); background:var(--atencao-claro); border-radius:8px; color:var(--atencao); font-size:15px }
+.aviso b { color:var(--tinta) }
+.aviso .btn { margin-left:auto; min-height:34px; font-size:14px }
+
+.tabela { width:100%; border-collapse:collapse }
+.tabela th { font-size:14px; font-weight:600; color:var(--tinta-2); text-align:left; padding:11px 16px; background:#fafcfb; border-bottom:1px solid var(--linha); white-space:nowrap }
+.tabela td { font-size:15px; padding:12px 16px; border-bottom:1px solid var(--linha) }
+.tabela tbody tr { cursor:pointer } .tabela tbody tr:hover td { background:#f5faf9 }
+.tabela tr:last-child td { border-bottom:0 }
+.tabela .num { text-align:right }
+.tabela small { display:block; font-size:14px; color:var(--tinta-2) }
+.tag { display:inline-flex; align-items:center; padding:2px 8px; border-radius:4px; font-size:14px; font-weight:550; background:var(--muted); color:var(--tinta-3); white-space:nowrap }
+.tag.ok { background:#e0efec; color:var(--primary-escuro) }
+.tag.atraso { background:var(--atraso-claro); color:var(--atraso) }
+.prazo { font-size:14px; font-weight:600; color:var(--primary) } .prazo.hoje { color:#8b5204 } .prazo.atraso { color:#a13527 }
+
+.veu { position:fixed; inset:0; background:rgba(32,60,57,.38); display:none; place-items:center; z-index:20; padding:20px }
+.veu.on { display:grid }
+.modal { width:100%; max-width:740px; max-height:calc(100dvh - 40px); background:#fff; border:1px solid var(--linha); border-radius:10px; display:flex; flex-direction:column; overflow:hidden; position:relative }
+.modal-cab { display:flex; align-items:center; gap:13px; min-height:90px; padding:16px 66px 16px 19px; border-bottom:1px solid var(--linha) }
+.modal-ic { width:50px; height:50px; border-radius:11px; display:grid; place-items:center; color:var(--primary); background:color-mix(in srgb,var(--primary) 10%,#fff); flex:none }
+.modal-ic svg { width:28px; height:28px }
+.modal-cab h4 { font-size:24px; line-height:1.22; letter-spacing:-.025em }
+.modal-cab p { font-size:16px; color:var(--tinta-2); margin-top:4px }
+.modal-x { position:absolute; top:15px; right:14px; width:40px; height:40px; border:1px solid var(--linha); border-radius:8px; display:grid; place-items:center }
+.modal-x:hover { background:var(--painel) }
+.modal-corpo { padding:19px; overflow:auto; display:grid; gap:14px }
+.modal-corpo .moldura { border:1px solid var(--linha); border-radius:8px; overflow:hidden }
+.modal-rodape { display:flex; justify-content:flex-end; gap:10px; padding:14px 19px; border-top:1px solid var(--linha); flex-wrap:wrap }
+.modal-rodape .esq { margin-right:auto }
+
+@media (max-width:900px) {
+  .app { grid-template-columns:minmax(0,1fr) } .lateral { display:none }
+  .principal { padding:16px 14px 32px }
+  .mk nav { margin-left:0 }
+  .btn, .seletor { min-height:44px }
+  .opc { display:none }
+}
+@media (prefers-reduced-motion:reduce) { * { transition:none !important } }
+
+/* Tela de altura fixa: só a lista de manejos e o calendário rolam por dentro. */
+html, body { height:100% }
+body { display:flex; flex-direction:column }
+.app { width:100%; flex:1; min-height:560px; margin:0 auto 16px }
+.principal { display:flex; flex-direction:column; min-height:0; overflow:auto; padding-bottom:24px }
+#palco { flex:1; min-height:0 }
+.vista { height:100%; min-height:0 }
+.vista[hidden] { display:none }
+.p1 { display:grid; grid-template-rows:auto auto auto minmax(220px,1fr); gap:16px }
+.destaque { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:20px; align-items:center; padding:18px 22px; border:1px solid var(--painel-linha); background:var(--painel); border-radius:8px }
+.dia-grande { width:92px; text-align:center; background:#fff; border:1px solid var(--painel-linha); border-radius:10px; padding:10px 0 9px; line-height:1.1 }
+.dia-grande small { display:block; font-size:14px; font-weight:650; color:#8b5204 }
+.dia-grande b { display:block; font-size:36px; letter-spacing:-.04em; color:var(--tinta-forte) }
+.dia-grande span { font-size:14px; color:var(--tinta-2) }
+.destaque h3 { font-size:14px; font-weight:600; color:var(--tinta-3) }
+.destaque strong { display:block; font-size:24px; letter-spacing:-.025em; margin-top:2px }
+.destaque p { font-size:16px; color:var(--tinta-2) }
+.progresso { display:flex; align-items:center; gap:10px; margin-top:10px; font-size:15px }
+.progresso div { flex:0 1 220px; height:8px; border-radius:99px; background:#d3e7e3; overflow:hidden }
+.progresso div i { display:block; height:100%; background:var(--primary); border-radius:99px }
+.destaque .acoes { display:flex; flex-direction:column; gap:8px }
+.p1 &gt; .bloco-manejos, .bloco-agenda { display:flex; flex-direction:column; min-height:0; overflow:hidden }
+.situacao-faixa { padding:14px 20px 16px; display:grid; gap:14px }
+.numeros { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px }
+.numero { display:grid; gap:1px; text-align:left; padding:2px 0 2px 14px; border-left:4px solid var(--cor); border-radius:0 }
+.numero:hover span { color:var(--primary); text-decoration:underline; text-underline-offset:3px }
+.numero span { font-size:15px; color:var(--tinta-3); font-weight:550 }
+.numero b { font-size:28px; letter-spacing:-.04em; line-height:1.15 }
+.numero small { font-size:14px; color:var(--tinta-2) }
+.barra-situacao { display:flex; height:14px; border-radius:99px; overflow:hidden; gap:2px }
+.barra-situacao i { display:block; height:100% }
+.dias { flex:1; min-height:0; overflow-y:auto; padding:0 18px; overscroll-behavior:contain }
+.dia { display:grid; grid-template-columns:64px minmax(0,1fr); gap:14px; padding:14px 0 }
+.dia + .dia { border-top:1px solid var(--linha) }
+.dia time { text-align:center; line-height:1.15; padding-top:4px }
+.dia time b { display:block; font-size:22px; letter-spacing:-.03em }
+.dia time small { font-size:14px; color:var(--tinta-2) }
+.dia time em { display:block; font-style:normal; font-size:13px; color:var(--tinta-2) }
+.dia.hoje time b, .dia.hoje time small { color:var(--primary); font-weight:700 }
+.dia ul { list-style:none; padding:0; display:grid; gap:8px }
+/* Paginação no padrão PaginacaoTerrano: contagem à esquerda, setas junto aos números. */
+.rodape-lista { display:flex; align-items:center; gap:10px; padding:10px 18px; border-top:1px solid var(--linha); flex-wrap:wrap }
+.rodape-lista .contagem { font-size:14px; color:var(--tinta-2) }
+.paginas { margin-left:auto; display:flex; align-items:center; gap:4px }
+.paginas button { min-width:36px; height:36px; border-radius:8px; font-size:15px; font-weight:600; display:grid; place-items:center; color:var(--tinta) }
+.paginas button:hover:not(:disabled) { background:var(--muted) }
+.paginas button[aria-current=&quot;page&quot;] { border:1.5px solid var(--primary); color:var(--primary) }
+.paginas button:disabled { color:#b5c3c0; cursor:default }
+.rosca { flex:1; min-height:0; overflow-y:auto; padding:16px 18px; display:flex; flex-direction:column; gap:12px; align-items:center; justify-content:safe center }
+.rosca &gt; svg { width:min(190px,24vh); height:auto; aspect-ratio:1; flex:none }
+.situacoes { width:100%; display:grid; gap:2px }
+.situacao { display:grid; grid-template-columns:14px minmax(0,1fr) auto; gap:2px 12px; align-items:center; padding:9px 10px; border-radius:8px; width:100% }
+.situacao:hover { background:var(--painel) }
+.situacao i { width:14px; height:14px; border-radius:4px; grid-row:1/3 }
+.situacao span { font-size:16px; font-weight:600 }
+.situacao small { font-size:14px; color:var(--tinta-2); grid-column:2 }
+.situacao b { grid-row:1/3; grid-column:3; font-size:24px; letter-spacing:-.03em }
+.em-protocolo { width:100%; display:flex; align-items:center; gap:10px; padding:12px 10px 2px; border-top:1px solid var(--linha); font-size:15px; color:var(--tinta-3) }
+.em-protocolo b { font-size:20px; color:var(--tinta) }
+
+/* Agenda: calendário mensal no padrão de CalendarioCompromissos. */
+.cal-cab { display:flex; align-items:center; gap:10px; padding:12px 18px; border-bottom:1px solid var(--linha); flex-wrap:wrap }
+.cal-cab h3 { font-size:18px; margin-left:4px; min-width:170px }
+.icone-btn { width:40px; height:40px; border:1px solid var(--linha); border-radius:8px; display:grid; place-items:center }
+.icone-btn:hover { background:var(--muted) }
+.visao { display:inline-flex; gap:4px; padding:4px; border:1px solid var(--linha); border-radius:8px; margin-left:auto }
+.visao button { display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:6px; font-size:14px; font-weight:600; color:var(--tinta-3) }
+.visao button[aria-pressed=&quot;true&quot;] { background:var(--primary); color:#fff }
+.cal-legenda { padding:10px 18px }
+.mes-rolagem { flex:1; min-height:0; overflow:auto; padding:0 18px 18px }
+.mes { width:100%; min-width:860px; border-collapse:collapse; table-layout:fixed }
+.mes th { position:sticky; top:0; z-index:1; font-size:14px; font-weight:600; color:var(--tinta-3); background:var(--muted); border:1px solid var(--linha); padding:8px 10px; text-align:left }
+.mes td { border:1px solid var(--linha); vertical-align:top; padding:8px; height:120px; background:#fff }
+.mes td.fora { background:#f6f8f8; color:var(--tinta-2) }
+.mes time { display:inline-grid; place-items:center; width:28px; height:28px; border-radius:50%; font-size:14px; font-weight:600; margin-bottom:6px }
+.mes time.hoje { background:var(--primary); color:#fff }
+.mes ul { list-style:none; padding:0; display:grid; gap:5px }
+.mes .evento { padding:6px 8px; grid-template-columns:minmax(0,1fr); gap:1px; border-left-width:3px }
+.mes .evento b { font-size:14px; line-height:1.25 }
+.mes .evento small { font-size:13px; line-height:1.25 }
+.mes .evento .qtd { display:none }
+.evento[data-feito] { opacity:.55 }
+.evento[data-atraso] { --cor:#a13527; background:var(--atraso-claro) }
+.evento[data-atraso] small { color:var(--atraso); font-weight:600 }
+
+/* No celular a página volta a rolar inteira; a lista mantém uma altura própria. */
+@media (max-width:900px) {
+  html, body { height:auto } body { display:block }
+  .principal { overflow:visible } .vista { height:auto }
+  .p1 { grid-template-rows:none }
+  .numeros { grid-template-columns:1fr 1fr }
+  .dias { max-height:65vh }
+  .mes-rolagem { max-height:70vh }
+}
+@media (max-width:700px) {
+  .destaque { grid-template-columns:auto minmax(0,1fr) } .destaque .acoes { grid-column:1/-1; flex-direction:row; flex-wrap:wrap }
+  .destaque strong { font-size:20px } .dia-grande { width:74px } .dia-grande b { font-size:28px }
+}
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+
+&lt;div class=&quot;app&quot;&gt;
+  &lt;nav class=&quot;lateral&quot; aria-label=&quot;Navegação&quot;&gt;
+    &lt;div class=&quot;marca&quot;&gt;&lt;span&gt;T&lt;/span&gt;Terrano&lt;/div&gt;
+    &lt;a href=&quot;#&quot;&gt;Início&lt;/a&gt;&lt;small&gt;Pecuária&lt;/small&gt;
+    &lt;a href=&quot;#&quot;&gt;Rebanho&lt;/a&gt;&lt;a href=&quot;#&quot; aria-current=&quot;page&quot;&gt;Reprodução&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Produção de leite&lt;/a&gt;
+    &lt;a href=&quot;#&quot;&gt;Sanidade&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Bezerreiro&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Nutrição&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Relatórios&lt;/a&gt;
+    &lt;small&gt;Gestão&lt;/small&gt;&lt;a href=&quot;#&quot;&gt;Financeiro&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Estoque&lt;/a&gt;
+  &lt;/nav&gt;
+  &lt;main class=&quot;principal&quot;&gt;
+    &lt;div class=&quot;cabecalho&quot;&gt;
+      &lt;h2&gt;Reprodução&lt;/h2&gt;
+      &lt;div class=&quot;seletor&quot;&gt;Sítio principal&lt;/div&gt;
+      &lt;button class=&quot;btn btn-o&quot;&gt;&lt;svg class=&quot;i&quot;&gt;&lt;use href=&quot;#i-config&quot;/&gt;&lt;/svg&gt;Configurações&lt;/button&gt;
+      &lt;button class=&quot;btn btn-p&quot;&gt;&lt;svg class=&quot;i&quot;&gt;&lt;use href=&quot;#i-mais&quot;/&gt;&lt;/svg&gt;Programar protocolo&lt;/button&gt;
+    &lt;/div&gt;
+    &lt;nav class=&quot;abas&quot; aria-label=&quot;Rotinas da reprodução&quot;&gt;
+      &lt;a href=&quot;#&quot; aria-current=&quot;page&quot;&gt;Visão geral&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Animais e acompanhamentos&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Agenda&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Protocolos&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Partos e pós-parto&lt;/a&gt;
+    &lt;/nav&gt;
+    &lt;div id=&quot;palco&quot;&gt;
+&lt;div class=&quot;vista p1&quot; id=&quot;v-geral&quot;&gt;
+  &lt;section class=&quot;destaque&quot; aria-label=&quot;Próximo manejo&quot; id=&quot;destaque&quot;&gt;&lt;/section&gt;
+  &lt;div class=&quot;aviso&quot; id=&quot;aviso&quot;&gt;&lt;/div&gt;
+  &lt;section class=&quot;bloco&quot; aria-labelledby=&quot;t-rebanho&quot;&gt;
+    &lt;div class=&quot;bloco-cab&quot;&gt;&lt;h3 id=&quot;t-rebanho&quot;&gt;Rebanho por situação&lt;/h3&gt;&lt;span class=&quot;resumo&quot; id=&quot;total&quot;&gt;&lt;/span&gt;&lt;div class=&quot;dir&quot;&gt;&lt;button class=&quot;btn btn-o&quot; style=&quot;min-height:34px;font-size:14px&quot;&gt;Ver animais&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;situacao-faixa&quot;&gt;&lt;div class=&quot;numeros&quot; id=&quot;numeros&quot;&gt;&lt;/div&gt;&lt;div class=&quot;barra-situacao&quot; id=&quot;barra&quot; role=&quot;img&quot;&gt;&lt;/div&gt;&lt;/div&gt;
+  &lt;/section&gt;
+  &lt;section class=&quot;bloco bloco-manejos&quot; aria-labelledby=&quot;t-manejos&quot;&gt;
+      &lt;div class=&quot;bloco-cab&quot;&gt;&lt;h3 id=&quot;t-manejos&quot;&gt;&lt;svg class=&quot;i&quot;&gt;&lt;use href=&quot;#i-cal&quot;/&gt;&lt;/svg&gt;Próximos manejos&lt;/h3&gt;
+        &lt;div class=&quot;dir legenda&quot;&gt;&lt;span&gt;&lt;i style=&quot;background:var(--c-protocolo)&quot;&gt;&lt;/i&gt;Protocolo&lt;/span&gt;&lt;span&gt;&lt;i style=&quot;background:var(--c-diagnostico)&quot;&gt;&lt;/i&gt;Diagnóstico&lt;/span&gt;&lt;span&gt;&lt;i style=&quot;background:var(--c-parto)&quot;&gt;&lt;/i&gt;Parto previsto&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
+      &lt;div class=&quot;dias&quot; id=&quot;dias&quot; tabindex=&quot;0&quot; aria-label=&quot;Lista de próximos manejos&quot;&gt;&lt;/div&gt;
+      &lt;div class=&quot;rodape-lista&quot;&gt;&lt;button class=&quot;btn btn-o&quot; data-ir=&quot;agenda&quot;&gt;&lt;svg class=&quot;i&quot;&gt;&lt;use href=&quot;#i-cal&quot;/&gt;&lt;/svg&gt;Ver agenda completa&lt;/button&gt;&lt;span class=&quot;contagem&quot; id=&quot;contagem&quot;&gt;&lt;/span&gt;&lt;nav class=&quot;paginas&quot; id=&quot;paginas&quot; aria-label=&quot;Paginação dos manejos&quot;&gt;&lt;/nav&gt;&lt;/div&gt;
+  &lt;/section&gt;
+&lt;/div&gt;
+&lt;div class=&quot;vista&quot; id=&quot;v-agenda&quot; hidden&gt;
+  &lt;section class=&quot;bloco bloco-agenda&quot; style=&quot;height:100%&quot;&gt;
+    &lt;div class=&quot;cal-cab&quot;&gt;
+      &lt;button class=&quot;icone-btn&quot; aria-label=&quot;Mês anterior&quot; data-mes=&quot;-1&quot;&gt;&lt;svg class=&quot;i&quot;&gt;&lt;use href=&quot;#i-chev-e&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;
+      &lt;button class=&quot;icone-btn&quot; aria-label=&quot;Próximo mês&quot; data-mes=&quot;1&quot;&gt;&lt;svg class=&quot;i&quot;&gt;&lt;use href=&quot;#i-chev&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;
+      &lt;h3 id=&quot;nome-mes&quot; aria-live=&quot;polite&quot;&gt;&lt;/h3&gt;
+      &lt;button class=&quot;btn btn-o&quot; data-mes=&quot;0&quot;&gt;Hoje&lt;/button&gt;
+      &lt;div class=&quot;visao&quot; role=&quot;group&quot; aria-label=&quot;Visualização da agenda&quot;&gt;&lt;button data-visao=&quot;lista&quot; aria-pressed=&quot;false&quot;&gt;&lt;svg class=&quot;i&quot;&gt;&lt;use href=&quot;#i-lista&quot;/&gt;&lt;/svg&gt;Lista&lt;/button&gt;&lt;button data-visao=&quot;calendario&quot; aria-pressed=&quot;true&quot;&gt;&lt;svg class=&quot;i&quot;&gt;&lt;use href=&quot;#i-cal&quot;/&gt;&lt;/svg&gt;Calendário&lt;/button&gt;&lt;/div&gt;
+    &lt;/div&gt;
+    &lt;div class=&quot;cal-legenda legenda&quot;&gt;&lt;span&gt;&lt;i style=&quot;background:var(--c-protocolo)&quot;&gt;&lt;/i&gt;Etapa de protocolo&lt;/span&gt;&lt;span&gt;&lt;i style=&quot;background:var(--c-diagnostico)&quot;&gt;&lt;/i&gt;Diagnóstico&lt;/span&gt;&lt;span&gt;&lt;i style=&quot;background:var(--c-parto)&quot;&gt;&lt;/i&gt;Parto previsto&lt;/span&gt;&lt;span&gt;&lt;i style=&quot;background:#a13527&quot;&gt;&lt;/i&gt;Em atraso&lt;/span&gt;&lt;/div&gt;
+    &lt;div class=&quot;mes-rolagem&quot; id=&quot;agenda-corpo&quot; tabindex=&quot;0&quot;&gt;&lt;/div&gt;
+  &lt;/section&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+  &lt;/main&gt;
+&lt;/div&gt;
+&lt;div class=&quot;veu&quot; id=&quot;veu&quot;&gt;&lt;div class=&quot;modal&quot; role=&quot;dialog&quot; aria-modal=&quot;true&quot; aria-labelledby=&quot;m-tit&quot;&gt;
+  &lt;header class=&quot;modal-cab&quot;&gt;&lt;span class=&quot;modal-ic&quot; id=&quot;m-ic&quot;&gt;&lt;/span&gt;&lt;div&gt;&lt;h4 id=&quot;m-tit&quot;&gt;&lt;/h4&gt;&lt;p id=&quot;m-ctx&quot;&gt;&lt;/p&gt;&lt;/div&gt;&lt;/header&gt;
+  &lt;button class=&quot;modal-x&quot; aria-label=&quot;Fechar&quot; data-fechar&gt;&lt;svg class=&quot;i&quot;&gt;&lt;use href=&quot;#i-x&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;
+  &lt;div class=&quot;modal-corpo&quot; id=&quot;m-corpo&quot;&gt;&lt;/div&gt;&lt;footer class=&quot;modal-rodape&quot; id=&quot;m-rodape&quot;&gt;&lt;/footer&gt;
+&lt;/div&gt;&lt;/div&gt;
+
+&lt;svg width=&quot;0&quot; height=&quot;0&quot; style=&quot;position:absolute&quot; aria-hidden=&quot;true&quot;&gt;
+  &lt;symbol id=&quot;i-vazia&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;rect width=&quot;8&quot; height=&quot;4&quot; x=&quot;8&quot; y=&quot;2&quot; rx=&quot;1&quot;/&gt;&lt;path d=&quot;M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2&quot;/&gt;&lt;path d=&quot;m9 14 2 2 4-4&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-tentativa&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;m18 2 4 4&quot;/&gt;&lt;path d=&quot;m17 7 3-3&quot;/&gt;&lt;path d=&quot;M19 9 8.7 19.3c-1 1-2.5 1-3.4 0l-.6-.6c-1-1-1-2.5 0-3.4L15 5&quot;/&gt;&lt;path d=&quot;m9 11 4 4&quot;/&gt;&lt;path d=&quot;m5 19-3 3&quot;/&gt;&lt;path d=&quot;m14 4 6 6&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-gestacao&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z&quot;/&gt;&lt;path d=&quot;M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-parto&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M9 12h.01&quot;/&gt;&lt;path d=&quot;M15 12h.01&quot;/&gt;&lt;path d=&quot;M10 16c.5.3 1.2.5 2 .5s1.5-.2 2-.5&quot;/&gt;&lt;path d=&quot;M19 6.3a9 9 0 0 1 1.8 3.9 2 2 0 0 1 0 3.6 9 9 0 0 1-17.6 0 2 2 0 0 1 0-3.6A9 9 0 0 1 12 3c2 0 3.5 1.1 3.5 2.5s-.9 2.5-2 2.5c-.8 0-1.5-.4-1.5-1&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-cal&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M8 2v4&quot;/&gt;&lt;path d=&quot;M16 2v4&quot;/&gt;&lt;rect width=&quot;18&quot; height=&quot;18&quot; x=&quot;3&quot; y=&quot;4&quot; rx=&quot;2&quot;/&gt;&lt;path d=&quot;M3 10h18&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-lista&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M3 12h.01&quot;/&gt;&lt;path d=&quot;M3 18h.01&quot;/&gt;&lt;path d=&quot;M3 6h.01&quot;/&gt;&lt;path d=&quot;M8 12h13&quot;/&gt;&lt;path d=&quot;M8 18h13&quot;/&gt;&lt;path d=&quot;M8 6h13&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-seta&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M5 12h14&quot;/&gt;&lt;path d=&quot;m12 5 7 7-7 7&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-chev&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;m9 18 6-6-6-6&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-chev-e&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;m15 18-6-6 6-6&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-x&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M18 6 6 18&quot;/&gt;&lt;path d=&quot;m6 6 12 12&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-mais&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M5 12h14&quot;/&gt;&lt;path d=&quot;M12 5v14&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-alerta&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3&quot;/&gt;&lt;path d=&quot;M12 9v4&quot;/&gt;&lt;path d=&quot;M12 17h.01&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-protocolo&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z&quot;/&gt;&lt;path d=&quot;M12 6v6l4 2&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-config&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z&quot;/&gt;&lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;3&quot;/&gt;&lt;/symbol&gt;
+&lt;/svg&gt;
+
+&lt;script&gt;
+const HOJE = new Date(2026, 11, 17);
+const somar = d =&gt; { const x = new Date(HOJE); x.setDate(x.getDate() + d); return x; };
+const fmt = d =&gt; d.toLocaleDateString(&quot;pt-BR&quot;);
+const fmtCurta = d =&gt; d.toLocaleDateString(&quot;pt-BR&quot;, { day: &quot;2-digit&quot;, month: &quot;2-digit&quot; });
+const semana = d =&gt; d.toLocaleDateString(&quot;pt-BR&quot;, { weekday: &quot;short&quot; }).replace(&quot;.&quot;, &quot;&quot;);
+const mesCurto = d =&gt; d.toLocaleDateString(&quot;pt-BR&quot;, { month: &quot;short&quot; }).replace(&quot;.&quot;, &quot;&quot;);
+const ic = (id, cls = &quot;i&quot;) =&gt; `&lt;svg class=&quot;${cls}&quot;&gt;&lt;use href=&quot;#${id}&quot;/&gt;&lt;/svg&gt;`;
+
+// Situação reprodutiva e participação em protocolo são eixos independentes.
+const SITUACAO = [
+  { id: &quot;vazias&quot;, nome: &quot;Vazias&quot;, n: 64, protocolo: 20, cor: &quot;#9fd0c8&quot;, icone: &quot;i-vazia&quot; },
+  { id: &quot;diagnostico&quot;, nome: &quot;Aguardando diagnóstico&quot;, n: 19, protocolo: 6, cor: &quot;#3b978c&quot;, icone: &quot;i-tentativa&quot; },
+  { id: &quot;gestantes&quot;, nome: &quot;Gestantes&quot;, n: 52, protocolo: 0, cor: &quot;#0c4943&quot;, icone: &quot;i-gestacao&quot; },
+];
+const TOTAL = SITUACAO.reduce((s, x) =&gt; s + x.n, 0);
+const EM_PROTOCOLO = SITUACAO.reduce((s, x) =&gt; s + x.protocolo, 0);
+
+const TIPOS = { protocolo: &quot;Etapa de protocolo&quot;, diagnostico: &quot;Diagnóstico&quot;, parto: &quot;Parto previsto&quot; };
+const R12 = &quot;IATF · Lactação alta · Rodada 12&quot;, N4 = &quot;IATF · Novilhas · Rodada 4&quot;, R13 = &quot;IATF · Lactação média · Rodada 13&quot;, R11 = &quot;Ressincronização · Rodada 11&quot;;
+const EVENTOS = [
+  { d: -17, tipo: &quot;protocolo&quot;, titulo: &quot;D7 · Prostaglandina&quot;, origem: R11, n: 6, feito: true },
+  { d: -15, tipo: &quot;protocolo&quot;, titulo: &quot;D9 · Retirada do implante&quot;, origem: R11, n: 6, feito: true },
+  { d: -13, tipo: &quot;protocolo&quot;, titulo: &quot;D11 · Inseminação&quot;, origem: R11, n: 6, feito: true },
+  { d: -9, tipo: &quot;diagnostico&quot;, titulo: &quot;Diagnóstico de gestação&quot;, origem: &quot;IATF de 08/11 · Rodada 9&quot;, n: 10, feito: true },
+  { d: -7, tipo: &quot;protocolo&quot;, titulo: &quot;D0 · Implante e benzoato&quot;, origem: R12, n: 12, feito: true },
+  { d: -3, tipo: &quot;parto&quot;, titulo: &quot;Partos&quot;, origem: &quot;Lote Pré-parto&quot;, n: 2, feito: true },
+  { d: -2, tipo: &quot;diagnostico&quot;, titulo: &quot;Diagnóstico de gestação&quot;, origem: &quot;IATF de 16/11 · Rodada 10&quot;, n: 3, atraso: true },
+  { d: 0, tipo: &quot;protocolo&quot;, titulo: &quot;D7 · Prostaglandina&quot;, origem: R12, n: 12, feitos: 4 },
+  { d: 0, tipo: &quot;parto&quot;, titulo: &quot;Parto previsto&quot;, origem: &quot;Lote Pré-parto&quot;, n: 1 },
+  { d: 1, tipo: &quot;diagnostico&quot;, titulo: &quot;Diagnóstico de gestação&quot;, origem: &quot;IATF de 18/11 · Rodada 10&quot;, n: 9 },
+  { d: 2, tipo: &quot;protocolo&quot;, titulo: &quot;D9 · Retirada do implante&quot;, origem: R12, n: 12 },
+  { d: 4, tipo: &quot;protocolo&quot;, titulo: &quot;D11 · Inseminação&quot;, origem: R12, n: 12 },
+  { d: 4, tipo: &quot;protocolo&quot;, titulo: &quot;D0 · Implante e benzoato&quot;, origem: N4, n: 8 },
+  { d: 5, tipo: &quot;diagnostico&quot;, titulo: &quot;Reconfirmação de gestação&quot;, origem: &quot;Gestantes com 60 dias&quot;, n: 6 },
+  { d: 6, tipo: &quot;parto&quot;, titulo: &quot;Partos previstos&quot;, origem: &quot;Lote Pré-parto&quot;, n: 3 },
+  { d: 11, tipo: &quot;protocolo&quot;, titulo: &quot;D7 · Prostaglandina&quot;, origem: N4, n: 8 },
+  { d: 13, tipo: &quot;protocolo&quot;, titulo: &quot;D9 · Retirada do implante&quot;, origem: N4, n: 8 },
+  { d: 13, tipo: &quot;diagnostico&quot;, titulo: &quot;Diagnóstico de gestação&quot;, origem: R11, n: 6 },
+  { d: 15, tipo: &quot;protocolo&quot;, titulo: &quot;D11 · Inseminação&quot;, origem: N4, n: 8 },
+  { d: 15, tipo: &quot;parto&quot;, titulo: &quot;Partos previstos&quot;, origem: &quot;Lote Pré-parto&quot;, n: 2 },
+  { d: 19, tipo: &quot;protocolo&quot;, titulo: &quot;D0 · Implante e benzoato&quot;, origem: R13, n: 14 },
+  { d: 22, tipo: &quot;diagnostico&quot;, titulo: &quot;Reconfirmação de gestação&quot;, origem: &quot;Gestantes com 60 dias&quot;, n: 4 },
+  { d: 26, tipo: &quot;protocolo&quot;, titulo: &quot;D7 · Prostaglandina&quot;, origem: R13, n: 14 },
+  { d: 28, tipo: &quot;protocolo&quot;, titulo: &quot;D9 · Retirada do implante&quot;, origem: R13, n: 14 },
+  { d: 30, tipo: &quot;protocolo&quot;, titulo: &quot;D11 · Inseminação&quot;, origem: R13, n: 14 },
+  { d: 8, tipo: &quot;parto&quot;, titulo: &quot;Parto previsto&quot;, origem: &quot;Lote Pré-parto&quot;, n: 1 },
+  { d: 9, tipo: &quot;diagnostico&quot;, titulo: &quot;Diagnóstico de gestação&quot;, origem: &quot;Cobertura · Touro Faísca&quot;, n: 2 },
+  { d: 12, tipo: &quot;diagnostico&quot;, titulo: &quot;Reconfirmação de gestação&quot;, origem: &quot;Gestantes com 60 dias&quot;, n: 3 },
+  { d: 18, tipo: &quot;parto&quot;, titulo: &quot;Partos previstos&quot;, origem: &quot;Lote Pré-parto&quot;, n: 2 },
+  { d: 20, tipo: &quot;diagnostico&quot;, titulo: &quot;Reconfirmação de gestação&quot;, origem: &quot;Gestantes com 60 dias&quot;, n: 5 },
+  { d: 24, tipo: &quot;parto&quot;, titulo: &quot;Parto previsto&quot;, origem: &quot;Lote Pré-parto&quot;, n: 1 },
+  { d: 34, tipo: &quot;diagnostico&quot;, titulo: &quot;Diagnóstico de gestação&quot;, origem: R12, n: 12 },
+  { d: 36, tipo: &quot;parto&quot;, titulo: &quot;Partos previstos&quot;, origem: &quot;Lote Pré-parto&quot;, n: 3 },
+  { d: 41, tipo: &quot;diagnostico&quot;, titulo: &quot;Reconfirmação de gestação&quot;, origem: &quot;Gestantes com 60 dias&quot;, n: 4 },
+  { d: 45, tipo: &quot;diagnostico&quot;, titulo: &quot;Diagnóstico de gestação&quot;, origem: N4, n: 8 },
+];
+EVENTOS.forEach((e, i) =&gt; { e.id = i; e.data = somar(e.d); });
+
+const PROTOCOLOS = [
+  { nome: R12, modelo: &quot;IATF 3 manejos&quot;, lote: &quot;Lactação alta&quot;, n: 12, situacao: &quot;Em andamento&quot;,
+    etapas: [[&quot;D0&quot;, 0 - 7], [&quot;D7&quot;, 0], [&quot;D9&quot;, 2], [&quot;D11 · IATF&quot;, 4], [&quot;Diagnóstico&quot;, 34]] },
+  { nome: N4, modelo: &quot;IATF novilhas&quot;, lote: &quot;Novilhas&quot;, n: 8, situacao: &quot;Programado&quot;,
+    etapas: [[&quot;D0&quot;, 4], [&quot;D7&quot;, 11], [&quot;D9&quot;, 13], [&quot;D11 · IATF&quot;, 15], [&quot;Diagnóstico&quot;, 45]] },
+  { nome: R11, modelo: &quot;Ressincronização&quot;, lote: &quot;Lactação média&quot;, n: 6, situacao: &quot;Aguardando diagnóstico&quot;,
+    etapas: [[&quot;D0&quot;, -24], [&quot;D7&quot;, -17], [&quot;D9&quot;, -15], [&quot;D11 · IATF&quot;, -17 + 4], [&quot;Diagnóstico&quot;, 13]] },
+  { nome: R13, modelo: &quot;IATF 3 manejos&quot;, lote: &quot;Lactação média&quot;, n: 14, situacao: &quot;Programado&quot;,
+    etapas: [[&quot;D0&quot;, 19], [&quot;D7&quot;, 26], [&quot;D9&quot;, 28], [&quot;D11 · IATF&quot;, 30], [&quot;Diagnóstico&quot;, 60]] },
+];
+
+const NOMES = [&quot;Mimosa&quot;,&quot;Estrela&quot;,&quot;Jabuticaba&quot;,&quot;Baronesa&quot;,&quot;Pintada&quot;,&quot;Serena&quot;,&quot;Faceira&quot;,&quot;Cereja&quot;,&quot;Bonina&quot;,&quot;Graúna&quot;,&quot;Morena&quot;,&quot;Paçoca&quot;,&quot;Princesa&quot;,&quot;Formosa&quot;,&quot;Malhada&quot;,&quot;Canela&quot;,&quot;Duquesa&quot;,&quot;Brisa&quot;,&quot;Pérola&quot;,&quot;Cigana&quot;];
+function animaisDe(e) {
+  return Array.from({ length: e.n }, (_, i) =&gt; ({
+    brinco: String(1100 + ((e.id * 37 + i * 53) % 880)), nome: NOMES[(e.id * 7 + i * 3) % NOMES.length],
+    lote: e.origem.includes(&quot;Novilhas&quot;) ? &quot;Novilhas&quot; : e.origem.includes(&quot;média&quot;) ? &quot;Lactação média&quot; : e.tipo === &quot;parto&quot; ? &quot;Pré-parto&quot; : &quot;Lactação alta&quot;,
+    feito: e.feito || (e.feitos ? i &lt; e.feitos : false),
+  }));
+}
+function prazo(d) {
+  if (d === 0) return `&lt;span class=&quot;prazo hoje&quot;&gt;Hoje&lt;/span&gt;`;
+  if (d &lt; 0) return `&lt;span class=&quot;prazo atraso&quot;&gt;${-d} ${-d === 1 ? &quot;dia&quot; : &quot;dias&quot;} em atraso&lt;/span&gt;`;
+  return `&lt;span class=&quot;prazo&quot;&gt;${d === 1 ? &quot;Amanhã&quot; : `Faltam ${d} dias`}&lt;/span&gt;`;
+}
+function acaoDe(e) { return e.tipo === &quot;protocolo&quot; ? &quot;Registrar atendimento&quot; : e.tipo === &quot;parto&quot; ? &quot;Registrar parto&quot; : &quot;Registrar diagnósticos&quot;; }
+
+/* Modal no padrão ModalTerrano */
+let retornoFoco = null;
+function abrirModal({ icone, titulo, contexto, corpo, rodape }) {
+  retornoFoco = document.activeElement;
+  document.getElementById(&quot;m-ic&quot;).innerHTML = ic(icone);
+  document.getElementById(&quot;m-tit&quot;).textContent = titulo;
+  document.getElementById(&quot;m-ctx&quot;).textContent = contexto;
+  document.getElementById(&quot;m-corpo&quot;).innerHTML = corpo;
+  document.getElementById(&quot;m-rodape&quot;).innerHTML = rodape;
+  document.getElementById(&quot;veu&quot;).classList.add(&quot;on&quot;);
+  document.querySelector(&quot;.modal-x&quot;).focus();
+}
+function fecharModal() { document.getElementById(&quot;veu&quot;).classList.remove(&quot;on&quot;); retornoFoco?.focus?.(); }
+function abrirEvento(e) {
+  const lista = animaisDe(e);
+  abrirModal({
+    icone: e.tipo === &quot;protocolo&quot; ? &quot;i-protocolo&quot; : e.tipo === &quot;parto&quot; ? &quot;i-parto&quot; : &quot;i-gestacao&quot;,
+    titulo: e.titulo, contexto: `${e.origem} · ${fmt(e.data)}`,
+    corpo: `${e.feitos !== undefined ? `&lt;p style=&quot;font-size:15px&quot;&gt;&lt;b&gt;${e.feitos} de ${e.n}&lt;/b&gt; animais atendidos&lt;/p&gt;` : &quot;&quot;}
+      &lt;div class=&quot;moldura&quot;&gt;&lt;table class=&quot;tabela&quot;&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Animal&lt;/th&gt;&lt;th&gt;Lote&lt;/th&gt;&lt;th&gt;Situação&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;
+      ${lista.slice(0, 8).map(a =&gt; `&lt;tr&gt;&lt;td&gt;&lt;b&gt;${a.brinco}&lt;/b&gt;&lt;small&gt;${a.nome}&lt;/small&gt;&lt;/td&gt;&lt;td&gt;${a.lote}&lt;/td&gt;&lt;td&gt;${a.feito ? &#x27;&lt;span class=&quot;tag ok&quot;&gt;Atendido&lt;/span&gt;&#x27; : e.atraso ? &#x27;&lt;span class=&quot;tag atraso&quot;&gt;Em atraso&lt;/span&gt;&#x27; : &#x27;&lt;span class=&quot;tag&quot;&gt;Pendente&lt;/span&gt;&#x27;}&lt;/td&gt;&lt;/tr&gt;`).join(&quot;&quot;)}
+      &lt;/tbody&gt;&lt;/table&gt;&lt;/div&gt;${lista.length &gt; 8 ? `&lt;p style=&quot;font-size:14px;color:var(--tinta-2)&quot;&gt;Mostrando 8 de ${lista.length} animais.&lt;/p&gt;` : &quot;&quot;}`,
+    rodape: `&lt;button class=&quot;btn btn-o esq&quot; data-fechar&gt;Fechar&lt;/button&gt;${e.tipo === &quot;protocolo&quot; ? &#x27;&lt;button class=&quot;btn btn-o&quot;&gt;Abrir protocolo&lt;/button&gt;&#x27; : &quot;&quot;}&lt;button class=&quot;btn btn-p&quot;&gt;${acaoDe(e)}&lt;/button&gt;`,
+  });
+}
+document.addEventListener(&quot;click&quot;, ev =&gt; {
+  if (ev.target === document.getElementById(&quot;veu&quot;) || ev.target.closest(&quot;[data-fechar]&quot;)) return fecharModal();
+  const alvo = ev.target.closest(&quot;[data-evento]&quot;);
+  if (alvo) abrirEvento(EVENTOS[+alvo.dataset.evento]);
+});
+document.addEventListener(&quot;keydown&quot;, ev =&gt; { if (ev.key === &quot;Escape&quot;) fecharModal(); });
+
+
+const POR_PAGINA = 20;
+const futuros = EVENTOS.filter(e =&gt; e.d &gt;= 0).sort((a, b) =&gt; a.d - b.d);
+let pagina = 1, mesAgenda = new Date(HOJE.getFullYear(), HOJE.getMonth(), 1), visaoAgenda = &quot;calendario&quot;;
+
+const proximo = futuros.find(e =&gt; e.tipo === &quot;protocolo&quot;);
+document.getElementById(&quot;destaque&quot;).innerHTML = `
+  &lt;div class=&quot;dia-grande&quot;&gt;&lt;small&gt;${proximo.d === 0 ? &quot;Hoje&quot; : semana(proximo.data)}&lt;/small&gt;&lt;b&gt;${proximo.data.getDate()}&lt;/b&gt;&lt;span&gt;${mesCurto(proximo.data)}&lt;/span&gt;&lt;/div&gt;
+  &lt;div&gt;&lt;h3&gt;Próximo manejo&lt;/h3&gt;&lt;strong&gt;${proximo.titulo}&lt;/strong&gt;&lt;p&gt;${proximo.origem}&lt;/p&gt;
+    &lt;div class=&quot;progresso&quot;&gt;&lt;div&gt;&lt;i style=&quot;width:${proximo.feitos / proximo.n * 100}%&quot;&gt;&lt;/i&gt;&lt;/div&gt;&lt;span&gt;&lt;b&gt;${proximo.feitos} de ${proximo.n}&lt;/b&gt; animais atendidos&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
+  &lt;div class=&quot;acoes&quot;&gt;&lt;button class=&quot;btn btn-p&quot; data-evento=&quot;${proximo.id}&quot;&gt;Registrar atendimento&lt;/button&gt;&lt;button class=&quot;btn btn-o&quot; data-evento=&quot;${proximo.id}&quot;&gt;Ver animais&lt;/button&gt;&lt;/div&gt;`;
+const atrasado = EVENTOS.find(e =&gt; e.atraso);
+document.getElementById(&quot;aviso&quot;).innerHTML = `${ic(&quot;i-alerta&quot;)}&lt;span&gt;&lt;b&gt;${atrasado.n} diagnósticos em atraso&lt;/b&gt; desde ${fmtCurta(atrasado.data)} · ${atrasado.origem}&lt;/span&gt;&lt;button class=&quot;btn btn-o&quot; data-evento=&quot;${atrasado.id}&quot;&gt;Ver animais&lt;/button&gt;`;
+
+// Lista agrupada por dia; a mesma função serve à Visão geral e à Agenda em modo Lista.
+function listaPorDia(eventos) {
+  const grupos = new Map();
+  eventos.forEach(e =&gt; grupos.set(e.d, [...(grupos.get(e.d) ?? []), e]));
+  return [...grupos].map(([d, lista]) =&gt; `
+    &lt;div class=&quot;dia${d === 0 ? &quot; hoje&quot; : &quot;&quot;}&quot;&gt;&lt;time datetime=&quot;${lista[0].data.toISOString().slice(0, 10)}&quot;&gt;&lt;b&gt;${lista[0].data.getDate()}&lt;/b&gt;&lt;small&gt;${d === 0 ? &quot;hoje&quot; : d === 1 ? &quot;amanhã&quot; : semana(lista[0].data)}&lt;/small&gt;${lista[0].data.getMonth() !== HOJE.getMonth() || d &gt; 6 ? `&lt;em&gt;${mesCurto(lista[0].data)}&lt;/em&gt;` : &quot;&quot;}&lt;/time&gt;
+    &lt;ul&gt;${lista.map(e =&gt; `&lt;li&gt;&lt;button class=&quot;evento&quot; data-tipo=&quot;${e.tipo}&quot; data-evento=&quot;${e.id}&quot;${e.atraso ? &quot; data-atraso&quot; : &quot;&quot;}&gt;&lt;b&gt;${e.titulo}&lt;/b&gt;&lt;small&gt;${e.origem}&lt;/small&gt;&lt;span class=&quot;qtd&quot;&gt;&lt;strong&gt;${e.n}&lt;/strong&gt;${e.n === 1 ? &quot;animal&quot; : &quot;animais&quot;}&lt;/span&gt;&lt;/button&gt;&lt;/li&gt;`).join(&quot;&quot;)}&lt;/ul&gt;&lt;/div&gt;`).join(&quot;&quot;);
+}
+function paginar(total, atual, aoMudar, alvo) {
+  const paginas = Math.ceil(total / POR_PAGINA);
+  if (paginas &lt;= 1) { alvo.innerHTML = &quot;&quot;; return; }
+  alvo.innerHTML = `&lt;button aria-label=&quot;Página anterior&quot; ${atual === 1 ? &quot;disabled&quot; : &quot;&quot;} data-p=&quot;${atual - 1}&quot;&gt;${ic(&quot;i-chev-e&quot;)}&lt;/button&gt;
+    ${Array.from({ length: paginas }, (_, i) =&gt; `&lt;button data-p=&quot;${i + 1}&quot;${i + 1 === atual ? &#x27; aria-current=&quot;page&quot;&#x27; : &quot;&quot;}&gt;${i + 1}&lt;/button&gt;`).join(&quot;&quot;)}
+    &lt;button aria-label=&quot;Próxima página&quot; ${atual === paginas ? &quot;disabled&quot; : &quot;&quot;} data-p=&quot;${atual + 1}&quot;&gt;${ic(&quot;i-chev&quot;)}&lt;/button&gt;`;
+  alvo.querySelectorAll(&quot;[data-p]&quot;).forEach(b =&gt; b.addEventListener(&quot;click&quot;, () =&gt; aoMudar(+b.dataset.p)));
+}
+function desenharLista() {
+  const inicio = (pagina - 1) * POR_PAGINA, fim = Math.min(inicio + POR_PAGINA, futuros.length);
+  const dias = document.getElementById(&quot;dias&quot;);
+  dias.innerHTML = listaPorDia(futuros.slice(inicio, fim));
+  dias.scrollTop = 0;
+  document.getElementById(&quot;contagem&quot;).textContent = `${inicio + 1}–${fim} de ${futuros.length} manejos`;
+  paginar(futuros.length, pagina, p =&gt; { pagina = p; desenharLista(); }, document.getElementById(&quot;paginas&quot;));
+}
+desenharLista();
+
+// Rebanho por situação: quatro números e uma barra; &quot;em protocolo&quot; é um recorte hachurado dentro de vazias e aguardando diagnóstico.
+document.getElementById(&quot;total&quot;).textContent = `${TOTAL} matrizes · ${EM_PROTOCOLO} em protocolo`;
+const partos14 = EVENTOS.filter(e =&gt; e.tipo === &quot;parto&quot; &amp;&amp; e.d &gt;= 0 &amp;&amp; e.d &lt;= 14).reduce((s, e) =&gt; s + e.n, 0);
+document.getElementById(&quot;numeros&quot;).innerHTML = [
+  { nome: &quot;Vazias&quot;, n: 64, cor: &quot;#9fd0c8&quot;, det: &quot;44 aptas · 20 em protocolo&quot; },
+  { nome: &quot;Em protocolo&quot;, n: EM_PROTOCOLO, cor: &quot;#5fb8ad&quot;, det: &quot;3 protocolos abertos&quot; },
+  { nome: &quot;Aguardando diagnóstico&quot;, n: 19, cor: &quot;#3b978c&quot;, det: &quot;9 diagnósticos amanhã&quot; },
+  { nome: &quot;Gestantes&quot;, n: 52, cor: &quot;#0c4943&quot;, det: `${partos14} partos em 14 dias` },
+].map(c =&gt; `&lt;button class=&quot;numero&quot; style=&quot;--cor:${c.cor}&quot;&gt;&lt;span&gt;${c.nome}&lt;/span&gt;&lt;b&gt;${c.n}&lt;/b&gt;&lt;small&gt;${c.det}&lt;/small&gt;&lt;/button&gt;`).join(&quot;&quot;);
+const barra = document.getElementById(&quot;barra&quot;);
+barra.setAttribute(&quot;aria-label&quot;, SITUACAO.map(x =&gt; `${x.nome}: ${x.n}`).join(&quot;, &quot;));
+barra.innerHTML = SITUACAO.flatMap(x =&gt; x.protocolo
+  ? [`&lt;i style=&quot;flex:${x.n - x.protocolo};background:${x.cor}&quot; title=&quot;${x.nome} fora de protocolo&quot;&gt;&lt;/i&gt;`, `&lt;i style=&quot;flex:${x.protocolo};background:repeating-linear-gradient(45deg,${x.cor} 0 5px,#5fb8ad 5px 8px)&quot; title=&quot;${x.nome} em protocolo&quot;&gt;&lt;/i&gt;`]
+  : [`&lt;i style=&quot;flex:${x.n};background:${x.cor}&quot; title=&quot;${x.nome}&quot;&gt;&lt;/i&gt;`]).join(&quot;&quot;);
+
+// Agenda: mês em quadradinhos (domingo a sábado) ou a mesma lista por dia, paginada.
+const chave = d =&gt; `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, &quot;0&quot;)}-${String(d.getDate()).padStart(2, &quot;0&quot;)}`;
+const porData = new Map(); EVENTOS.forEach(e =&gt; porData.set(chave(e.data), [...(porData.get(chave(e.data)) ?? []), e]));
+let paginaAgenda = 1;
+function desenharAgenda() {
+  const nome = mesAgenda.toLocaleDateString(&quot;pt-BR&quot;, { month: &quot;long&quot;, year: &quot;numeric&quot; });
+  document.getElementById(&quot;nome-mes&quot;).textContent = nome[0].toUpperCase() + nome.slice(1);
+  document.querySelectorAll(&quot;[data-visao]&quot;).forEach(b =&gt; b.setAttribute(&quot;aria-pressed&quot;, String(b.dataset.visao === visaoAgenda)));
+  const corpo = document.getElementById(&quot;agenda-corpo&quot;);
+  const doMes = EVENTOS.filter(e =&gt; e.data.getMonth() === mesAgenda.getMonth() &amp;&amp; e.data.getFullYear() === mesAgenda.getFullYear()).sort((a, b) =&gt; a.d - b.d);
+  if (visaoAgenda === &quot;lista&quot;) {
+    const inicio = (paginaAgenda - 1) * POR_PAGINA, fatia = doMes.slice(inicio, inicio + POR_PAGINA);
+    corpo.innerHTML = doMes.length ? `&lt;div class=&quot;dias&quot; style=&quot;padding:0;overflow:visible&quot;&gt;${listaPorDia(fatia)}&lt;/div&gt;&lt;div class=&quot;rodape-lista&quot; style=&quot;padding-inline:0&quot;&gt;&lt;span class=&quot;contagem&quot;&gt;${inicio + 1}–${inicio + fatia.length} de ${doMes.length} manejos&lt;/span&gt;&lt;nav class=&quot;paginas&quot; id=&quot;paginas-agenda&quot; aria-label=&quot;Paginação da agenda&quot;&gt;&lt;/nav&gt;&lt;/div&gt;`
+      : `&lt;p style=&quot;padding:16px 0;color:var(--tinta-2)&quot;&gt;Nenhum manejo neste mês.&lt;/p&gt;`;
+    const alvo = document.getElementById(&quot;paginas-agenda&quot;);
+    if (alvo) paginar(doMes.length, paginaAgenda, p =&gt; { paginaAgenda = p; desenharAgenda(); }, alvo);
+    return;
+  }
+  const primeiro = new Date(mesAgenda), inicio = new Date(primeiro); inicio.setDate(1 - primeiro.getDay());
+  const ultimo = new Date(mesAgenda.getFullYear(), mesAgenda.getMonth() + 1, 0);
+  const semanas = Math.ceil((primeiro.getDay() + ultimo.getDate()) / 7);
+  const dias = Array.from({ length: semanas * 7 }, (_, i) =&gt; { const x = new Date(inicio); x.setDate(x.getDate() + i); return x; });
+  corpo.innerHTML = `&lt;table class=&quot;mes&quot;&gt;&lt;caption style=&quot;position:absolute;left:-9999px&quot;&gt;Agenda da reprodução — ${nome}&lt;/caption&gt;
+    &lt;thead&gt;&lt;tr&gt;${[&quot;Dom&quot;, &quot;Seg&quot;, &quot;Ter&quot;, &quot;Qua&quot;, &quot;Qui&quot;, &quot;Sex&quot;, &quot;Sáb&quot;].map(d =&gt; `&lt;th scope=&quot;col&quot;&gt;${d}&lt;/th&gt;`).join(&quot;&quot;)}&lt;/tr&gt;&lt;/thead&gt;
+    &lt;tbody&gt;${Array.from({ length: semanas }, (_, s) =&gt; `&lt;tr&gt;${dias.slice(s * 7, s * 7 + 7).map(d =&gt; {
+      const lista = porData.get(chave(d)) ?? [], hoje = chave(d) === chave(HOJE);
+      return `&lt;td class=&quot;${d.getMonth() !== mesAgenda.getMonth() ? &quot;fora&quot; : &quot;&quot;}&quot;&gt;&lt;time class=&quot;${hoje ? &quot;hoje&quot; : &quot;&quot;}&quot; datetime=&quot;${chave(d)}&quot;&gt;${d.getDate()}&lt;/time&gt;
+        &lt;ul&gt;${lista.map(e =&gt; `&lt;li&gt;&lt;button class=&quot;evento&quot; data-tipo=&quot;${e.tipo}&quot; data-evento=&quot;${e.id}&quot;${e.atraso ? &quot; data-atraso&quot; : &quot;&quot;}${e.feito ? &quot; data-feito&quot; : &quot;&quot;} aria-label=&quot;${e.titulo}, ${e.n} animais${e.atraso ? &quot;, em atraso&quot; : e.feito ? &quot;, concluído&quot; : &quot;&quot;}&quot;&gt;&lt;b&gt;${e.titulo}&lt;/b&gt;&lt;small&gt;${e.n} ${e.n === 1 ? &quot;animal&quot; : &quot;animais&quot;}${e.atraso ? &quot; · em atraso&quot; : e.feito ? &quot; · concluído&quot; : &quot;&quot;}&lt;/small&gt;&lt;/button&gt;&lt;/li&gt;`).join(&quot;&quot;)}&lt;/ul&gt;&lt;/td&gt;`;
+    }).join(&quot;&quot;)}&lt;/tr&gt;`).join(&quot;&quot;)}&lt;/tbody&gt;&lt;/table&gt;`;
+}
+document.querySelectorAll(&quot;[data-mes]&quot;).forEach(b =&gt; b.addEventListener(&quot;click&quot;, () =&gt; {
+  const passo = +b.dataset.mes;
+  mesAgenda = passo === 0 ? new Date(HOJE.getFullYear(), HOJE.getMonth(), 1) : new Date(mesAgenda.getFullYear(), mesAgenda.getMonth() + passo, 1);
+  paginaAgenda = 1; desenharAgenda();
+}));
+document.querySelectorAll(&quot;[data-visao]&quot;).forEach(b =&gt; b.addEventListener(&quot;click&quot;, () =&gt; { visaoAgenda = b.dataset.visao; paginaAgenda = 1; desenharAgenda(); }));
+
+// Abas da página: Visão geral e Agenda funcionam no mockup.
+const abas = [...document.querySelectorAll(&quot;.abas a&quot;)];
+function irPara(rotina) {
+  document.getElementById(&quot;v-geral&quot;).hidden = rotina !== &quot;geral&quot;;
+  document.getElementById(&quot;v-agenda&quot;).hidden = rotina !== &quot;agenda&quot;;
+  abas.forEach(a =&gt; a.toggleAttribute(&quot;aria-current&quot;, a.dataset.rotina === rotina));
+  if (rotina === &quot;agenda&quot;) desenharAgenda();
+}
+abas.forEach((a, i) =&gt; { a.dataset.rotina = [&quot;geral&quot;, &quot;ciclos&quot;, &quot;agenda&quot;, &quot;protocolos&quot;, &quot;partos&quot;][i];
+  a.addEventListener(&quot;click&quot;, ev =&gt; { ev.preventDefault(); if ([&quot;geral&quot;, &quot;agenda&quot;].includes(a.dataset.rotina)) irPara(a.dataset.rotina); }); });
+document.querySelectorAll(&quot;[data-ir]&quot;).forEach(b =&gt; b.addEventListener(&quot;click&quot;, () =&gt; irPara(b.dataset.ir)));
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+"></iframe></div></section><section class="quadro" data-i="1" hidden>
+  <header class="quadro-cab"><b>Proposta 2</b><button class="escolher" data-i="1">Abrir</button></header>
+  <div class="moldura"><iframe title="Proposta 2 · Calendário da reprodução" srcdoc="&lt;!DOCTYPE html&gt;
+&lt;html lang=&quot;pt-BR&quot;&gt;
+&lt;head&gt;
+&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+&lt;title&gt;Reprodução · Visão geral · Proposta 2 · Calendário da reprodução&lt;/title&gt;
+&lt;link href=&quot;https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&amp;display=swap&quot; rel=&quot;stylesheet&quot;&gt;
+&lt;style&gt;
+:root {
+  --primary:#006f68; --primary-escuro:#005b55; --acento:#009c91;
+  --painel:#eff8f6; --painel-linha:#d5e7e4; --setor:#cfe7e3; --setor-hover:#afdad3;
+  --tinta:#203c39; --tinta-forte:#0c4943; --tinta-2:#526863; --tinta-3:#43655f;
+  --linha:#dfe7e5; --linha-controle:#7a928d; --canvas:#f7f8fa; --card:#fff; --muted:#f1f5f4;
+  --atencao:#775930; --atencao-claro:#f6f0e5; --atencao-linha:#e6d3ad; --atencao-forte:#a66c16;
+  --atraso:#8d3931; --atraso-claro:#fbefec; --atraso-linha:#ecc8c4;
+  --info:#245e87; --info-claro:#e4efff;
+  --c-protocolo:#006f68; --c-diagnostico:#245e87; --c-parto:#a66c16;
+  --sans:&quot;Public Sans&quot;,&quot;Helvetica Neue&quot;,Arial,sans-serif;
+}
+* { box-sizing:border-box; margin:0 }
+body { font-family:var(--sans); color:var(--tinta); background:#e9eeed; font-size:16px; line-height:1.45; font-variant-numeric:tabular-nums }
+button { font:inherit; color:inherit; cursor:pointer; background:none; border:0; text-align:inherit }
+button:focus-visible, [tabindex]:focus-visible, a:focus-visible { outline:2px solid var(--primary); outline-offset:2px }
+svg.i { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none }
+
+.mk { max-width:1360px; margin:0 auto; padding:16px 20px 12px; display:flex; flex-wrap:wrap; align-items:center; gap:10px 20px }
+.mk h1 { font-size:18px; letter-spacing:-.02em }
+.mk p { font-size:14px; color:var(--tinta-2); max-width:760px }
+.mk nav { margin-left:auto; display:flex; gap:4px; background:#fff; border:1px solid var(--linha); border-radius:10px; padding:4px }
+.mk nav a { padding:7px 12px; border-radius:7px; font-size:14px; font-weight:600; color:var(--tinta-3); text-decoration:none }
+.mk nav a[aria-current] { background:var(--primary); color:#fff }
+.mk nav a:not([aria-current]):hover { background:var(--painel) }
+
+.app { max-width:1360px; margin:0 auto 40px; display:grid; grid-template-columns:220px minmax(0,1fr); background:var(--canvas); border:1px solid #cfdad7; border-radius:12px; overflow:hidden; min-height:860px }
+.lateral { background:#dce8e5; padding:18px 12px; display:flex; flex-direction:column; gap:2px }
+.marca { display:flex; align-items:center; gap:9px; font-weight:700; font-size:19px; color:var(--tinta-forte); padding:2px 10px 18px }
+.marca span { width:28px; height:28px; border-radius:8px; background:var(--primary); display:grid; place-items:center; color:#fff; font-size:15px }
+.lateral small { font-size:13px; color:var(--tinta-2); padding:14px 10px 6px; font-weight:600 }
+.lateral a { padding:8px 10px; border-radius:7px; font-size:15px; color:var(--tinta); text-decoration:none }
+.lateral a:hover { background:#cfe0dc }
+.lateral a[aria-current] { background:#2f7570; color:#fff; font-weight:600 }
+.principal { padding:24px 32px 48px; min-width:0 }
+.cabecalho { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+.cabecalho h2 { font-size:24px; letter-spacing:-.025em; margin-right:auto }
+.seletor { height:40px; padding:0 36px 0 12px; border:1px solid var(--linha-controle); border-radius:8px; background:#fff url(&quot;data:image/svg+xml,%3Csvg xmlns=&#x27;http://www.w3.org/2000/svg&#x27; width=&#x27;16&#x27; height=&#x27;16&#x27; fill=&#x27;none&#x27; stroke=&#x27;%23526863&#x27; stroke-width=&#x27;2&#x27;%3E%3Cpath d=&#x27;m4 6 4 4 4-4&#x27;/%3E%3C/svg%3E&quot;) no-repeat right 12px center; display:flex; align-items:center; font-size:15px }
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:40px; padding:0 15px; border-radius:8px; font-size:15px; font-weight:600; white-space:nowrap }
+.btn-p { background:var(--primary); color:#fff } .btn-p:hover { background:var(--primary-escuro) }
+.btn-o { border:1px solid var(--linha-controle); background:#fff; color:var(--primary) } .btn-o:hover { background:var(--painel) }
+.abas { display:flex; gap:4px; border-bottom:1px solid var(--linha); margin:18px 0 24px; overflow-x:auto }
+.abas a { padding:10px 14px; font-size:15px; font-weight:500; color:var(--tinta-2); text-decoration:none; border-bottom:3px solid transparent; white-space:nowrap }
+.abas a[aria-current] { color:var(--primary); border-color:var(--primary); font-weight:650 }
+
+.bloco { background:#fff; border:1px solid var(--linha); border-radius:8px; min-width:0 }
+.bloco-cab { display:flex; align-items:center; gap:10px; padding:16px 18px; border-bottom:1px solid var(--linha); flex-wrap:wrap }
+.bloco-cab h3 { font-size:18px; letter-spacing:-.015em; display:flex; align-items:center; gap:9px }
+.bloco-cab .resumo { font-size:14px; color:var(--tinta-2) }
+.bloco-cab .dir { margin-left:auto; display:flex; gap:8px; align-items:center }
+
+/* Eventos no padrão do calendário de Compromissos: borda à esquerda na cor do tipo */
+.evento { --cor:var(--c-protocolo); display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 12px; align-items:center; width:100%; padding:10px 12px; border-left:4px solid var(--cor); border-radius:6px; background:color-mix(in srgb,var(--cor) 7%,#fff) }
+.evento:hover { background:color-mix(in srgb,var(--cor) 13%,#fff) }
+.evento[data-tipo=&quot;diagnostico&quot;] { --cor:var(--c-diagnostico) }
+.evento[data-tipo=&quot;parto&quot;] { --cor:var(--c-parto) }
+.evento b { font-size:16px; font-weight:650 }
+.evento small { font-size:14px; color:var(--tinta-2); grid-column:1 }
+.evento .qtd { grid-row:1/3; grid-column:2; text-align:right; font-size:14px; color:var(--tinta-2) }
+.evento .qtd strong { display:block; font-size:20px; color:var(--tinta); line-height:1.1 }
+.legenda { display:flex; flex-wrap:wrap; gap:6px 18px; font-size:14px; color:var(--tinta-2) }
+.legenda span { display:flex; align-items:center; gap:7px }
+.legenda i { width:12px; height:12px; border-radius:3px; display:inline-block }
+
+.aviso { display:flex; align-items:center; gap:12px; padding:12px 16px; border:1px solid var(--atencao-linha); background:var(--atencao-claro); border-radius:8px; color:var(--atencao); font-size:15px }
+.aviso b { color:var(--tinta) }
+.aviso .btn { margin-left:auto; min-height:34px; font-size:14px }
+
+.tabela { width:100%; border-collapse:collapse }
+.tabela th { font-size:14px; font-weight:600; color:var(--tinta-2); text-align:left; padding:11px 16px; background:#fafcfb; border-bottom:1px solid var(--linha); white-space:nowrap }
+.tabela td { font-size:15px; padding:12px 16px; border-bottom:1px solid var(--linha) }
+.tabela tbody tr { cursor:pointer } .tabela tbody tr:hover td { background:#f5faf9 }
+.tabela tr:last-child td { border-bottom:0 }
+.tabela .num { text-align:right }
+.tabela small { display:block; font-size:14px; color:var(--tinta-2) }
+.tag { display:inline-flex; align-items:center; padding:2px 8px; border-radius:4px; font-size:14px; font-weight:550; background:var(--muted); color:var(--tinta-3); white-space:nowrap }
+.tag.ok { background:#e0efec; color:var(--primary-escuro) }
+.tag.atraso { background:var(--atraso-claro); color:var(--atraso) }
+.prazo { font-size:14px; font-weight:600; color:var(--primary) } .prazo.hoje { color:#8b5204 } .prazo.atraso { color:#a13527 }
+
+.veu { position:fixed; inset:0; background:rgba(32,60,57,.38); display:none; place-items:center; z-index:20; padding:20px }
+.veu.on { display:grid }
+.modal { width:100%; max-width:740px; max-height:calc(100dvh - 40px); background:#fff; border:1px solid var(--linha); border-radius:10px; display:flex; flex-direction:column; overflow:hidden; position:relative }
+.modal-cab { display:flex; align-items:center; gap:13px; min-height:90px; padding:16px 66px 16px 19px; border-bottom:1px solid var(--linha) }
+.modal-ic { width:50px; height:50px; border-radius:11px; display:grid; place-items:center; color:var(--primary); background:color-mix(in srgb,var(--primary) 10%,#fff); flex:none }
+.modal-ic svg { width:28px; height:28px }
+.modal-cab h4 { font-size:24px; line-height:1.22; letter-spacing:-.025em }
+.modal-cab p { font-size:16px; color:var(--tinta-2); margin-top:4px }
+.modal-x { position:absolute; top:15px; right:14px; width:40px; height:40px; border:1px solid var(--linha); border-radius:8px; display:grid; place-items:center }
+.modal-x:hover { background:var(--painel) }
+.modal-corpo { padding:19px; overflow:auto; display:grid; gap:14px }
+.modal-corpo .moldura { border:1px solid var(--linha); border-radius:8px; overflow:hidden }
+.modal-rodape { display:flex; justify-content:flex-end; gap:10px; padding:14px 19px; border-top:1px solid var(--linha); flex-wrap:wrap }
+.modal-rodape .esq { margin-right:auto }
+
+@media (max-width:900px) {
+  .app { grid-template-columns:minmax(0,1fr) } .lateral { display:none }
+  .principal { padding:16px 14px 32px }
+  .mk nav { margin-left:0 }
+  .btn, .seletor { min-height:44px }
+  .opc { display:none }
+}
+@media (prefers-reduced-motion:reduce) { * { transition:none !important } }
+
+.p2 { display:grid; gap:20px }
+.situacao-faixa { padding:18px 20px 20px; display:grid; gap:16px }
+.numeros { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px }
+.numero { display:grid; gap:2px; text-align:left; padding:4px 0 4px 14px; border-left:4px solid var(--cor) }
+.numero span { font-size:15px; color:var(--tinta-3); font-weight:550 }
+.numero b { font-size:32px; letter-spacing:-.04em; line-height:1.1 }
+.numero small { font-size:14px; color:var(--tinta-2) }
+.barra { display:flex; height:16px; border-radius:99px; overflow:hidden; gap:2px }
+.barra i { display:block; height:100% }
+.cal-cab { display:flex; align-items:center; gap:10px; padding:12px 18px; border-bottom:1px solid var(--linha); flex-wrap:wrap }
+.cal-cab h3 { font-size:18px; margin-left:4px }
+.icone-btn { width:40px; height:40px; border:1px solid var(--linha); border-radius:8px; display:grid; place-items:center }
+.icone-btn:hover { background:var(--muted) }
+.visao { display:inline-flex; gap:4px; padding:4px; border:1px solid var(--linha); border-radius:8px; margin-left:auto }
+.visao button { display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:6px; font-size:14px; font-weight:600; color:var(--tinta-3) }
+.visao button[aria-pressed=&quot;true&quot;] { background:var(--primary); color:#fff }
+.cal-legenda { padding:12px 18px }
+.mes { width:100%; border-collapse:collapse; table-layout:fixed }
+.mes th { font-size:14px; font-weight:600; color:var(--tinta-3); background:var(--muted); border:1px solid var(--linha); padding:8px 10px; text-align:left }
+.mes td { border:1px solid var(--linha); vertical-align:top; padding:8px; height:128px; background:#fff }
+.mes td.fora { background:#f6f8f8; color:var(--tinta-2) }
+.mes .evento[data-feito] { opacity:.55 }
+.mes .evento[data-atraso] { --cor:#a13527; background:var(--atraso-claro) }
+.mes .evento[data-atraso] small { color:var(--atraso); font-weight:600 }
+.mes time { display:inline-grid; place-items:center; width:28px; height:28px; border-radius:50%; font-size:14px; font-weight:600; margin-bottom:6px }
+.mes time.hoje { background:var(--primary); color:#fff }
+.mes ul { list-style:none; padding:0; display:grid; gap:5px }
+.mes .evento { padding:6px 8px; grid-template-columns:minmax(0,1fr); gap:1px; border-left-width:3px }
+.mes .evento b { font-size:14px; line-height:1.25 }
+.mes .evento small { font-size:13px; line-height:1.25 }
+.mes .evento .qtd { display:none }
+.mes-rolagem { overflow-x:auto; padding:0 18px 18px }
+.mes-rolagem table { min-width:860px }
+@media (max-width:900px) { .numeros { grid-template-columns:1fr 1fr } }
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+
+&lt;div class=&quot;app&quot;&gt;
+  &lt;nav class=&quot;lateral&quot; aria-label=&quot;Navegação&quot;&gt;
+    &lt;div class=&quot;marca&quot;&gt;&lt;span&gt;T&lt;/span&gt;Terrano&lt;/div&gt;
+    &lt;a href=&quot;#&quot;&gt;Início&lt;/a&gt;&lt;small&gt;Pecuária&lt;/small&gt;
+    &lt;a href=&quot;#&quot;&gt;Rebanho&lt;/a&gt;&lt;a href=&quot;#&quot; aria-current=&quot;page&quot;&gt;Reprodução&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Produção de leite&lt;/a&gt;
+    &lt;a href=&quot;#&quot;&gt;Sanidade&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Bezerreiro&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Nutrição&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Relatórios&lt;/a&gt;
+    &lt;small&gt;Gestão&lt;/small&gt;&lt;a href=&quot;#&quot;&gt;Financeiro&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Estoque&lt;/a&gt;
+  &lt;/nav&gt;
+  &lt;main class=&quot;principal&quot;&gt;
+    &lt;div class=&quot;cabecalho&quot;&gt;
+      &lt;h2&gt;Reprodução&lt;/h2&gt;
+      &lt;div class=&quot;seletor&quot;&gt;Sítio principal&lt;/div&gt;
+      &lt;button class=&quot;btn btn-o&quot;&gt;&lt;svg class=&quot;i&quot;&gt;&lt;use href=&quot;#i-config&quot;/&gt;&lt;/svg&gt;Configurações&lt;/button&gt;
+      &lt;button class=&quot;btn btn-p&quot;&gt;&lt;svg class=&quot;i&quot;&gt;&lt;use href=&quot;#i-mais&quot;/&gt;&lt;/svg&gt;Programar protocolo&lt;/button&gt;
+    &lt;/div&gt;
+    &lt;nav class=&quot;abas&quot; aria-label=&quot;Rotinas da reprodução&quot;&gt;
+      &lt;a href=&quot;#&quot; aria-current=&quot;page&quot;&gt;Visão geral&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Animais e acompanhamentos&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Agenda&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Protocolos&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Partos e pós-parto&lt;/a&gt;
+    &lt;/nav&gt;
+    &lt;div id=&quot;palco&quot;&gt;
+&lt;div class=&quot;p2&quot;&gt;
+  &lt;section class=&quot;bloco&quot;&gt;
+    &lt;div class=&quot;bloco-cab&quot;&gt;&lt;h3&gt;Rebanho por situação&lt;/h3&gt;&lt;span class=&quot;resumo&quot; id=&quot;total&quot;&gt;&lt;/span&gt;&lt;div class=&quot;dir&quot;&gt;&lt;button class=&quot;btn btn-o&quot; style=&quot;min-height:34px;font-size:14px&quot;&gt;Ver animais&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;situacao-faixa&quot;&gt;&lt;div class=&quot;numeros&quot; id=&quot;numeros&quot;&gt;&lt;/div&gt;&lt;div class=&quot;barra&quot; id=&quot;barra&quot; role=&quot;img&quot;&gt;&lt;/div&gt;&lt;/div&gt;
+  &lt;/section&gt;
+  &lt;section class=&quot;bloco&quot;&gt;
+    &lt;div class=&quot;cal-cab&quot;&gt;
+      &lt;button class=&quot;icone-btn&quot; aria-label=&quot;Mês anterior&quot;&gt;&lt;svg class=&quot;i&quot;&gt;&lt;use href=&quot;#i-chev-e&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;
+      &lt;button class=&quot;icone-btn&quot; aria-label=&quot;Próximo mês&quot;&gt;&lt;svg class=&quot;i&quot;&gt;&lt;use href=&quot;#i-chev&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;
+      &lt;h3&gt;Dezembro de 2026&lt;/h3&gt;
+      &lt;button class=&quot;btn btn-o&quot; style=&quot;margin-left:8px&quot;&gt;Hoje&lt;/button&gt;
+      &lt;div class=&quot;visao&quot; role=&quot;group&quot; aria-label=&quot;Visualização&quot;&gt;&lt;button aria-pressed=&quot;false&quot;&gt;&lt;svg class=&quot;i&quot;&gt;&lt;use href=&quot;#i-lista&quot;/&gt;&lt;/svg&gt;Lista&lt;/button&gt;&lt;button aria-pressed=&quot;true&quot;&gt;&lt;svg class=&quot;i&quot;&gt;&lt;use href=&quot;#i-cal&quot;/&gt;&lt;/svg&gt;Calendário&lt;/button&gt;&lt;/div&gt;
+    &lt;/div&gt;
+    &lt;div class=&quot;cal-legenda legenda&quot;&gt;&lt;span&gt;&lt;i style=&quot;background:var(--c-protocolo)&quot;&gt;&lt;/i&gt;Etapa de protocolo&lt;/span&gt;&lt;span&gt;&lt;i style=&quot;background:var(--c-diagnostico)&quot;&gt;&lt;/i&gt;Diagnóstico&lt;/span&gt;&lt;span&gt;&lt;i style=&quot;background:var(--c-parto)&quot;&gt;&lt;/i&gt;Parto previsto&lt;/span&gt;&lt;/div&gt;
+    &lt;div class=&quot;mes-rolagem&quot;&gt;&lt;table class=&quot;mes&quot; id=&quot;mes&quot;&gt;&lt;/table&gt;&lt;/div&gt;
+  &lt;/section&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+  &lt;/main&gt;
+&lt;/div&gt;
+&lt;div class=&quot;veu&quot; id=&quot;veu&quot;&gt;&lt;div class=&quot;modal&quot; role=&quot;dialog&quot; aria-modal=&quot;true&quot; aria-labelledby=&quot;m-tit&quot;&gt;
+  &lt;header class=&quot;modal-cab&quot;&gt;&lt;span class=&quot;modal-ic&quot; id=&quot;m-ic&quot;&gt;&lt;/span&gt;&lt;div&gt;&lt;h4 id=&quot;m-tit&quot;&gt;&lt;/h4&gt;&lt;p id=&quot;m-ctx&quot;&gt;&lt;/p&gt;&lt;/div&gt;&lt;/header&gt;
+  &lt;button class=&quot;modal-x&quot; aria-label=&quot;Fechar&quot; data-fechar&gt;&lt;svg class=&quot;i&quot;&gt;&lt;use href=&quot;#i-x&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;
+  &lt;div class=&quot;modal-corpo&quot; id=&quot;m-corpo&quot;&gt;&lt;/div&gt;&lt;footer class=&quot;modal-rodape&quot; id=&quot;m-rodape&quot;&gt;&lt;/footer&gt;
+&lt;/div&gt;&lt;/div&gt;
+
+&lt;svg width=&quot;0&quot; height=&quot;0&quot; style=&quot;position:absolute&quot; aria-hidden=&quot;true&quot;&gt;
+  &lt;symbol id=&quot;i-vazia&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;rect width=&quot;8&quot; height=&quot;4&quot; x=&quot;8&quot; y=&quot;2&quot; rx=&quot;1&quot;/&gt;&lt;path d=&quot;M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2&quot;/&gt;&lt;path d=&quot;m9 14 2 2 4-4&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-tentativa&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;m18 2 4 4&quot;/&gt;&lt;path d=&quot;m17 7 3-3&quot;/&gt;&lt;path d=&quot;M19 9 8.7 19.3c-1 1-2.5 1-3.4 0l-.6-.6c-1-1-1-2.5 0-3.4L15 5&quot;/&gt;&lt;path d=&quot;m9 11 4 4&quot;/&gt;&lt;path d=&quot;m5 19-3 3&quot;/&gt;&lt;path d=&quot;m14 4 6 6&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-gestacao&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z&quot;/&gt;&lt;path d=&quot;M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-parto&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M9 12h.01&quot;/&gt;&lt;path d=&quot;M15 12h.01&quot;/&gt;&lt;path d=&quot;M10 16c.5.3 1.2.5 2 .5s1.5-.2 2-.5&quot;/&gt;&lt;path d=&quot;M19 6.3a9 9 0 0 1 1.8 3.9 2 2 0 0 1 0 3.6 9 9 0 0 1-17.6 0 2 2 0 0 1 0-3.6A9 9 0 0 1 12 3c2 0 3.5 1.1 3.5 2.5s-.9 2.5-2 2.5c-.8 0-1.5-.4-1.5-1&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-cal&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M8 2v4&quot;/&gt;&lt;path d=&quot;M16 2v4&quot;/&gt;&lt;rect width=&quot;18&quot; height=&quot;18&quot; x=&quot;3&quot; y=&quot;4&quot; rx=&quot;2&quot;/&gt;&lt;path d=&quot;M3 10h18&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-lista&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M3 12h.01&quot;/&gt;&lt;path d=&quot;M3 18h.01&quot;/&gt;&lt;path d=&quot;M3 6h.01&quot;/&gt;&lt;path d=&quot;M8 12h13&quot;/&gt;&lt;path d=&quot;M8 18h13&quot;/&gt;&lt;path d=&quot;M8 6h13&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-seta&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M5 12h14&quot;/&gt;&lt;path d=&quot;m12 5 7 7-7 7&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-chev&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;m9 18 6-6-6-6&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-chev-e&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;m15 18-6-6 6-6&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-x&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M18 6 6 18&quot;/&gt;&lt;path d=&quot;m6 6 12 12&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-mais&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M5 12h14&quot;/&gt;&lt;path d=&quot;M12 5v14&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-alerta&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3&quot;/&gt;&lt;path d=&quot;M12 9v4&quot;/&gt;&lt;path d=&quot;M12 17h.01&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-protocolo&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z&quot;/&gt;&lt;path d=&quot;M12 6v6l4 2&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-config&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z&quot;/&gt;&lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;3&quot;/&gt;&lt;/symbol&gt;
+&lt;/svg&gt;
+
+&lt;script&gt;
+const HOJE = new Date(2026, 11, 17);
+const somar = d =&gt; { const x = new Date(HOJE); x.setDate(x.getDate() + d); return x; };
+const fmt = d =&gt; d.toLocaleDateString(&quot;pt-BR&quot;);
+const fmtCurta = d =&gt; d.toLocaleDateString(&quot;pt-BR&quot;, { day: &quot;2-digit&quot;, month: &quot;2-digit&quot; });
+const semana = d =&gt; d.toLocaleDateString(&quot;pt-BR&quot;, { weekday: &quot;short&quot; }).replace(&quot;.&quot;, &quot;&quot;);
+const mesCurto = d =&gt; d.toLocaleDateString(&quot;pt-BR&quot;, { month: &quot;short&quot; }).replace(&quot;.&quot;, &quot;&quot;);
+const ic = (id, cls = &quot;i&quot;) =&gt; `&lt;svg class=&quot;${cls}&quot;&gt;&lt;use href=&quot;#${id}&quot;/&gt;&lt;/svg&gt;`;
+
+// Situação reprodutiva e participação em protocolo são eixos independentes.
+const SITUACAO = [
+  { id: &quot;vazias&quot;, nome: &quot;Vazias&quot;, n: 64, protocolo: 20, cor: &quot;#9fd0c8&quot;, icone: &quot;i-vazia&quot; },
+  { id: &quot;diagnostico&quot;, nome: &quot;Aguardando diagnóstico&quot;, n: 19, protocolo: 6, cor: &quot;#3b978c&quot;, icone: &quot;i-tentativa&quot; },
+  { id: &quot;gestantes&quot;, nome: &quot;Gestantes&quot;, n: 52, protocolo: 0, cor: &quot;#0c4943&quot;, icone: &quot;i-gestacao&quot; },
+];
+const TOTAL = SITUACAO.reduce((s, x) =&gt; s + x.n, 0);
+const EM_PROTOCOLO = SITUACAO.reduce((s, x) =&gt; s + x.protocolo, 0);
+
+const TIPOS = { protocolo: &quot;Etapa de protocolo&quot;, diagnostico: &quot;Diagnóstico&quot;, parto: &quot;Parto previsto&quot; };
+const R12 = &quot;IATF · Lactação alta · Rodada 12&quot;, N4 = &quot;IATF · Novilhas · Rodada 4&quot;, R13 = &quot;IATF · Lactação média · Rodada 13&quot;, R11 = &quot;Ressincronização · Rodada 11&quot;;
+const EVENTOS = [
+  { d: -17, tipo: &quot;protocolo&quot;, titulo: &quot;D7 · Prostaglandina&quot;, origem: R11, n: 6, feito: true },
+  { d: -15, tipo: &quot;protocolo&quot;, titulo: &quot;D9 · Retirada do implante&quot;, origem: R11, n: 6, feito: true },
+  { d: -13, tipo: &quot;protocolo&quot;, titulo: &quot;D11 · Inseminação&quot;, origem: R11, n: 6, feito: true },
+  { d: -9, tipo: &quot;diagnostico&quot;, titulo: &quot;Diagnóstico de gestação&quot;, origem: &quot;IATF de 08/11 · Rodada 9&quot;, n: 10, feito: true },
+  { d: -7, tipo: &quot;protocolo&quot;, titulo: &quot;D0 · Implante e benzoato&quot;, origem: R12, n: 12, feito: true },
+  { d: -3, tipo: &quot;parto&quot;, titulo: &quot;Partos&quot;, origem: &quot;Lote Pré-parto&quot;, n: 2, feito: true },
+  { d: -2, tipo: &quot;diagnostico&quot;, titulo: &quot;Diagnóstico de gestação&quot;, origem: &quot;IATF de 16/11 · Rodada 10&quot;, n: 3, atraso: true },
+  { d: 0, tipo: &quot;protocolo&quot;, titulo: &quot;D7 · Prostaglandina&quot;, origem: R12, n: 12, feitos: 4 },
+  { d: 0, tipo: &quot;parto&quot;, titulo: &quot;Parto previsto&quot;, origem: &quot;Lote Pré-parto&quot;, n: 1 },
+  { d: 1, tipo: &quot;diagnostico&quot;, titulo: &quot;Diagnóstico de gestação&quot;, origem: &quot;IATF de 18/11 · Rodada 10&quot;, n: 9 },
+  { d: 2, tipo: &quot;protocolo&quot;, titulo: &quot;D9 · Retirada do implante&quot;, origem: R12, n: 12 },
+  { d: 4, tipo: &quot;protocolo&quot;, titulo: &quot;D11 · Inseminação&quot;, origem: R12, n: 12 },
+  { d: 4, tipo: &quot;protocolo&quot;, titulo: &quot;D0 · Implante e benzoato&quot;, origem: N4, n: 8 },
+  { d: 5, tipo: &quot;diagnostico&quot;, titulo: &quot;Reconfirmação de gestação&quot;, origem: &quot;Gestantes com 60 dias&quot;, n: 6 },
+  { d: 6, tipo: &quot;parto&quot;, titulo: &quot;Partos previstos&quot;, origem: &quot;Lote Pré-parto&quot;, n: 3 },
+  { d: 11, tipo: &quot;protocolo&quot;, titulo: &quot;D7 · Prostaglandina&quot;, origem: N4, n: 8 },
+  { d: 13, tipo: &quot;protocolo&quot;, titulo: &quot;D9 · Retirada do implante&quot;, origem: N4, n: 8 },
+  { d: 13, tipo: &quot;diagnostico&quot;, titulo: &quot;Diagnóstico de gestação&quot;, origem: R11, n: 6 },
+  { d: 15, tipo: &quot;protocolo&quot;, titulo: &quot;D11 · Inseminação&quot;, origem: N4, n: 8 },
+  { d: 15, tipo: &quot;parto&quot;, titulo: &quot;Partos previstos&quot;, origem: &quot;Lote Pré-parto&quot;, n: 2 },
+  { d: 19, tipo: &quot;protocolo&quot;, titulo: &quot;D0 · Implante e benzoato&quot;, origem: R13, n: 14 },
+  { d: 22, tipo: &quot;diagnostico&quot;, titulo: &quot;Reconfirmação de gestação&quot;, origem: &quot;Gestantes com 60 dias&quot;, n: 4 },
+  { d: 26, tipo: &quot;protocolo&quot;, titulo: &quot;D7 · Prostaglandina&quot;, origem: R13, n: 14 },
+  { d: 28, tipo: &quot;protocolo&quot;, titulo: &quot;D9 · Retirada do implante&quot;, origem: R13, n: 14 },
+  { d: 30, tipo: &quot;protocolo&quot;, titulo: &quot;D11 · Inseminação&quot;, origem: R13, n: 14 },
+  { d: 8, tipo: &quot;parto&quot;, titulo: &quot;Parto previsto&quot;, origem: &quot;Lote Pré-parto&quot;, n: 1 },
+  { d: 9, tipo: &quot;diagnostico&quot;, titulo: &quot;Diagnóstico de gestação&quot;, origem: &quot;Cobertura · Touro Faísca&quot;, n: 2 },
+  { d: 12, tipo: &quot;diagnostico&quot;, titulo: &quot;Reconfirmação de gestação&quot;, origem: &quot;Gestantes com 60 dias&quot;, n: 3 },
+  { d: 18, tipo: &quot;parto&quot;, titulo: &quot;Partos previstos&quot;, origem: &quot;Lote Pré-parto&quot;, n: 2 },
+  { d: 20, tipo: &quot;diagnostico&quot;, titulo: &quot;Reconfirmação de gestação&quot;, origem: &quot;Gestantes com 60 dias&quot;, n: 5 },
+  { d: 24, tipo: &quot;parto&quot;, titulo: &quot;Parto previsto&quot;, origem: &quot;Lote Pré-parto&quot;, n: 1 },
+  { d: 34, tipo: &quot;diagnostico&quot;, titulo: &quot;Diagnóstico de gestação&quot;, origem: R12, n: 12 },
+  { d: 36, tipo: &quot;parto&quot;, titulo: &quot;Partos previstos&quot;, origem: &quot;Lote Pré-parto&quot;, n: 3 },
+  { d: 41, tipo: &quot;diagnostico&quot;, titulo: &quot;Reconfirmação de gestação&quot;, origem: &quot;Gestantes com 60 dias&quot;, n: 4 },
+  { d: 45, tipo: &quot;diagnostico&quot;, titulo: &quot;Diagnóstico de gestação&quot;, origem: N4, n: 8 },
+];
+EVENTOS.forEach((e, i) =&gt; { e.id = i; e.data = somar(e.d); });
+
+const PROTOCOLOS = [
+  { nome: R12, modelo: &quot;IATF 3 manejos&quot;, lote: &quot;Lactação alta&quot;, n: 12, situacao: &quot;Em andamento&quot;,
+    etapas: [[&quot;D0&quot;, 0 - 7], [&quot;D7&quot;, 0], [&quot;D9&quot;, 2], [&quot;D11 · IATF&quot;, 4], [&quot;Diagnóstico&quot;, 34]] },
+  { nome: N4, modelo: &quot;IATF novilhas&quot;, lote: &quot;Novilhas&quot;, n: 8, situacao: &quot;Programado&quot;,
+    etapas: [[&quot;D0&quot;, 4], [&quot;D7&quot;, 11], [&quot;D9&quot;, 13], [&quot;D11 · IATF&quot;, 15], [&quot;Diagnóstico&quot;, 45]] },
+  { nome: R11, modelo: &quot;Ressincronização&quot;, lote: &quot;Lactação média&quot;, n: 6, situacao: &quot;Aguardando diagnóstico&quot;,
+    etapas: [[&quot;D0&quot;, -24], [&quot;D7&quot;, -17], [&quot;D9&quot;, -15], [&quot;D11 · IATF&quot;, -17 + 4], [&quot;Diagnóstico&quot;, 13]] },
+  { nome: R13, modelo: &quot;IATF 3 manejos&quot;, lote: &quot;Lactação média&quot;, n: 14, situacao: &quot;Programado&quot;,
+    etapas: [[&quot;D0&quot;, 19], [&quot;D7&quot;, 26], [&quot;D9&quot;, 28], [&quot;D11 · IATF&quot;, 30], [&quot;Diagnóstico&quot;, 60]] },
+];
+
+const NOMES = [&quot;Mimosa&quot;,&quot;Estrela&quot;,&quot;Jabuticaba&quot;,&quot;Baronesa&quot;,&quot;Pintada&quot;,&quot;Serena&quot;,&quot;Faceira&quot;,&quot;Cereja&quot;,&quot;Bonina&quot;,&quot;Graúna&quot;,&quot;Morena&quot;,&quot;Paçoca&quot;,&quot;Princesa&quot;,&quot;Formosa&quot;,&quot;Malhada&quot;,&quot;Canela&quot;,&quot;Duquesa&quot;,&quot;Brisa&quot;,&quot;Pérola&quot;,&quot;Cigana&quot;];
+function animaisDe(e) {
+  return Array.from({ length: e.n }, (_, i) =&gt; ({
+    brinco: String(1100 + ((e.id * 37 + i * 53) % 880)), nome: NOMES[(e.id * 7 + i * 3) % NOMES.length],
+    lote: e.origem.includes(&quot;Novilhas&quot;) ? &quot;Novilhas&quot; : e.origem.includes(&quot;média&quot;) ? &quot;Lactação média&quot; : e.tipo === &quot;parto&quot; ? &quot;Pré-parto&quot; : &quot;Lactação alta&quot;,
+    feito: e.feito || (e.feitos ? i &lt; e.feitos : false),
+  }));
+}
+function prazo(d) {
+  if (d === 0) return `&lt;span class=&quot;prazo hoje&quot;&gt;Hoje&lt;/span&gt;`;
+  if (d &lt; 0) return `&lt;span class=&quot;prazo atraso&quot;&gt;${-d} ${-d === 1 ? &quot;dia&quot; : &quot;dias&quot;} em atraso&lt;/span&gt;`;
+  return `&lt;span class=&quot;prazo&quot;&gt;${d === 1 ? &quot;Amanhã&quot; : `Faltam ${d} dias`}&lt;/span&gt;`;
+}
+function acaoDe(e) { return e.tipo === &quot;protocolo&quot; ? &quot;Registrar atendimento&quot; : e.tipo === &quot;parto&quot; ? &quot;Registrar parto&quot; : &quot;Registrar diagnósticos&quot;; }
+
+/* Modal no padrão ModalTerrano */
+let retornoFoco = null;
+function abrirModal({ icone, titulo, contexto, corpo, rodape }) {
+  retornoFoco = document.activeElement;
+  document.getElementById(&quot;m-ic&quot;).innerHTML = ic(icone);
+  document.getElementById(&quot;m-tit&quot;).textContent = titulo;
+  document.getElementById(&quot;m-ctx&quot;).textContent = contexto;
+  document.getElementById(&quot;m-corpo&quot;).innerHTML = corpo;
+  document.getElementById(&quot;m-rodape&quot;).innerHTML = rodape;
+  document.getElementById(&quot;veu&quot;).classList.add(&quot;on&quot;);
+  document.querySelector(&quot;.modal-x&quot;).focus();
+}
+function fecharModal() { document.getElementById(&quot;veu&quot;).classList.remove(&quot;on&quot;); retornoFoco?.focus?.(); }
+function abrirEvento(e) {
+  const lista = animaisDe(e);
+  abrirModal({
+    icone: e.tipo === &quot;protocolo&quot; ? &quot;i-protocolo&quot; : e.tipo === &quot;parto&quot; ? &quot;i-parto&quot; : &quot;i-gestacao&quot;,
+    titulo: e.titulo, contexto: `${e.origem} · ${fmt(e.data)}`,
+    corpo: `${e.feitos !== undefined ? `&lt;p style=&quot;font-size:15px&quot;&gt;&lt;b&gt;${e.feitos} de ${e.n}&lt;/b&gt; animais atendidos&lt;/p&gt;` : &quot;&quot;}
+      &lt;div class=&quot;moldura&quot;&gt;&lt;table class=&quot;tabela&quot;&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Animal&lt;/th&gt;&lt;th&gt;Lote&lt;/th&gt;&lt;th&gt;Situação&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;
+      ${lista.slice(0, 8).map(a =&gt; `&lt;tr&gt;&lt;td&gt;&lt;b&gt;${a.brinco}&lt;/b&gt;&lt;small&gt;${a.nome}&lt;/small&gt;&lt;/td&gt;&lt;td&gt;${a.lote}&lt;/td&gt;&lt;td&gt;${a.feito ? &#x27;&lt;span class=&quot;tag ok&quot;&gt;Atendido&lt;/span&gt;&#x27; : e.atraso ? &#x27;&lt;span class=&quot;tag atraso&quot;&gt;Em atraso&lt;/span&gt;&#x27; : &#x27;&lt;span class=&quot;tag&quot;&gt;Pendente&lt;/span&gt;&#x27;}&lt;/td&gt;&lt;/tr&gt;`).join(&quot;&quot;)}
+      &lt;/tbody&gt;&lt;/table&gt;&lt;/div&gt;${lista.length &gt; 8 ? `&lt;p style=&quot;font-size:14px;color:var(--tinta-2)&quot;&gt;Mostrando 8 de ${lista.length} animais.&lt;/p&gt;` : &quot;&quot;}`,
+    rodape: `&lt;button class=&quot;btn btn-o esq&quot; data-fechar&gt;Fechar&lt;/button&gt;${e.tipo === &quot;protocolo&quot; ? &#x27;&lt;button class=&quot;btn btn-o&quot;&gt;Abrir protocolo&lt;/button&gt;&#x27; : &quot;&quot;}&lt;button class=&quot;btn btn-p&quot;&gt;${acaoDe(e)}&lt;/button&gt;`,
+  });
+}
+document.addEventListener(&quot;click&quot;, ev =&gt; {
+  if (ev.target === document.getElementById(&quot;veu&quot;) || ev.target.closest(&quot;[data-fechar]&quot;)) return fecharModal();
+  const alvo = ev.target.closest(&quot;[data-evento]&quot;);
+  if (alvo) abrirEvento(EVENTOS[+alvo.dataset.evento]);
+});
+document.addEventListener(&quot;keydown&quot;, ev =&gt; { if (ev.key === &quot;Escape&quot;) fecharModal(); });
+
+
+document.getElementById(&quot;total&quot;).textContent = `${TOTAL} matrizes · ${EM_PROTOCOLO} em protocolo`;
+const partos14 = EVENTOS.filter(e =&gt; e.tipo === &quot;parto&quot; &amp;&amp; e.d &gt;= 0 &amp;&amp; e.d &lt;= 14).reduce((s, e) =&gt; s + e.n, 0);
+const cartoes = [
+  { nome: &quot;Vazias&quot;, n: 64, cor: &quot;#9fd0c8&quot;, det: &quot;44 aptas · 20 em protocolo&quot; },
+  { nome: &quot;Em protocolo&quot;, n: EM_PROTOCOLO, cor: &quot;#5fb8ad&quot;, det: &quot;3 protocolos abertos&quot; },
+  { nome: &quot;Aguardando diagnóstico&quot;, n: 19, cor: &quot;#3b978c&quot;, det: &quot;9 diagnósticos amanhã&quot; },
+  { nome: &quot;Gestantes&quot;, n: 52, cor: &quot;#0c4943&quot;, det: `${partos14} partos em 14 dias` },
+];
+document.getElementById(&quot;numeros&quot;).innerHTML = cartoes.map(c =&gt; `&lt;button class=&quot;numero&quot; style=&quot;--cor:${c.cor}&quot;&gt;&lt;span&gt;${c.nome}&lt;/span&gt;&lt;b&gt;${c.n}&lt;/b&gt;&lt;small&gt;${c.det}&lt;/small&gt;&lt;/button&gt;`).join(&quot;&quot;);
+// A barra só soma situações reprodutivas; &quot;em protocolo&quot; é um recorte dentro de vazias e aguardando diagnóstico.
+const barra = document.getElementById(&quot;barra&quot;);
+barra.setAttribute(&quot;aria-label&quot;, SITUACAO.map(x =&gt; `${x.nome}: ${x.n}`).join(&quot;, &quot;));
+barra.innerHTML = SITUACAO.flatMap(x =&gt; x.protocolo
+  ? [`&lt;i style=&quot;flex:${x.n - x.protocolo};background:${x.cor}&quot; title=&quot;${x.nome} fora de protocolo&quot;&gt;&lt;/i&gt;`, `&lt;i style=&quot;flex:${x.protocolo};background:repeating-linear-gradient(45deg,${x.cor} 0 5px,#5fb8ad 5px 8px)&quot; title=&quot;${x.nome} em protocolo&quot;&gt;&lt;/i&gt;`]
+  : [`&lt;i style=&quot;flex:${x.n};background:${x.cor}&quot; title=&quot;${x.nome}&quot;&gt;&lt;/i&gt;`]).join(&quot;&quot;);
+
+// Grade do mês igual à dos Compromissos: domingo a sábado, dias de fora em cinza.
+const inicio = new Date(2026, 10, 29), dias = Array.from({ length: 35 }, (_, i) =&gt; { const x = new Date(inicio); x.setDate(x.getDate() + i); return x; });
+const chave = d =&gt; d.toISOString().slice(0, 10);
+const porData = new Map(); EVENTOS.forEach(e =&gt; porData.set(chave(e.data), [...(porData.get(chave(e.data)) ?? []), e]));
+document.getElementById(&quot;mes&quot;).innerHTML = `&lt;caption class=&quot;sr-only&quot; style=&quot;position:absolute;left:-9999px&quot;&gt;Calendário da reprodução — dezembro de 2026&lt;/caption&gt;
+  &lt;thead&gt;&lt;tr&gt;${[&quot;Dom&quot;, &quot;Seg&quot;, &quot;Ter&quot;, &quot;Qua&quot;, &quot;Qui&quot;, &quot;Sex&quot;, &quot;Sáb&quot;].map(d =&gt; `&lt;th scope=&quot;col&quot;&gt;${d}&lt;/th&gt;`).join(&quot;&quot;)}&lt;/tr&gt;&lt;/thead&gt;
+  &lt;tbody&gt;${Array.from({ length: 5 }, (_, s) =&gt; `&lt;tr&gt;${dias.slice(s * 7, s * 7 + 7).map(d =&gt; {
+    const lista = porData.get(chave(d)) ?? [], hoje = chave(d) === chave(HOJE);
+    return `&lt;td class=&quot;${d.getMonth() !== 11 ? &quot;fora&quot; : &quot;&quot;}${d &lt; HOJE &amp;&amp; !hoje ? &quot; passado&quot; : &quot;&quot;}&quot;&gt;&lt;time class=&quot;${hoje ? &quot;hoje&quot; : &quot;&quot;}&quot;&gt;${d.getDate()}&lt;/time&gt;
+      &lt;ul&gt;${lista.map(e =&gt; `&lt;li&gt;&lt;button class=&quot;evento&quot; data-tipo=&quot;${e.tipo}&quot; data-evento=&quot;${e.id}&quot;${e.atraso ? &quot; data-atraso&quot; : &quot;&quot;}${e.feito ? &quot; data-feito&quot; : &quot;&quot;} aria-label=&quot;${e.titulo}, ${e.n} animais${e.atraso ? &quot;, em atraso&quot; : e.feito ? &quot;, concluído&quot; : &quot;&quot;}&quot;&gt;&lt;b&gt;${e.titulo}&lt;/b&gt;&lt;small&gt;${e.n} ${e.n === 1 ? &quot;animal&quot; : &quot;animais&quot;}${e.atraso ? &quot; · em atraso&quot; : e.feito ? &quot; · concluído&quot; : &quot;&quot;}&lt;/small&gt;&lt;/button&gt;&lt;/li&gt;`).join(&quot;&quot;)}&lt;/ul&gt;&lt;/td&gt;`;
+  }).join(&quot;&quot;)}&lt;/tr&gt;`).join(&quot;&quot;)}&lt;/tbody&gt;`;
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+"></iframe></div></section><section class="quadro" data-i="2" hidden>
+  <header class="quadro-cab"><b>Proposta 3</b><button class="escolher" data-i="2">Abrir</button></header>
+  <div class="moldura"><iframe title="Proposta 3 · Linha de cada protocolo" srcdoc="&lt;!DOCTYPE html&gt;
+&lt;html lang=&quot;pt-BR&quot;&gt;
+&lt;head&gt;
+&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+&lt;title&gt;Reprodução · Visão geral · Proposta 3 · Linha de cada protocolo&lt;/title&gt;
+&lt;link href=&quot;https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&amp;display=swap&quot; rel=&quot;stylesheet&quot;&gt;
+&lt;style&gt;
+:root {
+  --primary:#006f68; --primary-escuro:#005b55; --acento:#009c91;
+  --painel:#eff8f6; --painel-linha:#d5e7e4; --setor:#cfe7e3; --setor-hover:#afdad3;
+  --tinta:#203c39; --tinta-forte:#0c4943; --tinta-2:#526863; --tinta-3:#43655f;
+  --linha:#dfe7e5; --linha-controle:#7a928d; --canvas:#f7f8fa; --card:#fff; --muted:#f1f5f4;
+  --atencao:#775930; --atencao-claro:#f6f0e5; --atencao-linha:#e6d3ad; --atencao-forte:#a66c16;
+  --atraso:#8d3931; --atraso-claro:#fbefec; --atraso-linha:#ecc8c4;
+  --info:#245e87; --info-claro:#e4efff;
+  --c-protocolo:#006f68; --c-diagnostico:#245e87; --c-parto:#a66c16;
+  --sans:&quot;Public Sans&quot;,&quot;Helvetica Neue&quot;,Arial,sans-serif;
+}
+* { box-sizing:border-box; margin:0 }
+body { font-family:var(--sans); color:var(--tinta); background:#e9eeed; font-size:16px; line-height:1.45; font-variant-numeric:tabular-nums }
+button { font:inherit; color:inherit; cursor:pointer; background:none; border:0; text-align:inherit }
+button:focus-visible, [tabindex]:focus-visible, a:focus-visible { outline:2px solid var(--primary); outline-offset:2px }
+svg.i { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none }
+
+.mk { max-width:1360px; margin:0 auto; padding:16px 20px 12px; display:flex; flex-wrap:wrap; align-items:center; gap:10px 20px }
+.mk h1 { font-size:18px; letter-spacing:-.02em }
+.mk p { font-size:14px; color:var(--tinta-2); max-width:760px }
+.mk nav { margin-left:auto; display:flex; gap:4px; background:#fff; border:1px solid var(--linha); border-radius:10px; padding:4px }
+.mk nav a { padding:7px 12px; border-radius:7px; font-size:14px; font-weight:600; color:var(--tinta-3); text-decoration:none }
+.mk nav a[aria-current] { background:var(--primary); color:#fff }
+.mk nav a:not([aria-current]):hover { background:var(--painel) }
+
+.app { max-width:1360px; margin:0 auto 40px; display:grid; grid-template-columns:220px minmax(0,1fr); background:var(--canvas); border:1px solid #cfdad7; border-radius:12px; overflow:hidden; min-height:860px }
+.lateral { background:#dce8e5; padding:18px 12px; display:flex; flex-direction:column; gap:2px }
+.marca { display:flex; align-items:center; gap:9px; font-weight:700; font-size:19px; color:var(--tinta-forte); padding:2px 10px 18px }
+.marca span { width:28px; height:28px; border-radius:8px; background:var(--primary); display:grid; place-items:center; color:#fff; font-size:15px }
+.lateral small { font-size:13px; color:var(--tinta-2); padding:14px 10px 6px; font-weight:600 }
+.lateral a { padding:8px 10px; border-radius:7px; font-size:15px; color:var(--tinta); text-decoration:none }
+.lateral a:hover { background:#cfe0dc }
+.lateral a[aria-current] { background:#2f7570; color:#fff; font-weight:600 }
+.principal { padding:24px 32px 48px; min-width:0 }
+.cabecalho { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+.cabecalho h2 { font-size:24px; letter-spacing:-.025em; margin-right:auto }
+.seletor { height:40px; padding:0 36px 0 12px; border:1px solid var(--linha-controle); border-radius:8px; background:#fff url(&quot;data:image/svg+xml,%3Csvg xmlns=&#x27;http://www.w3.org/2000/svg&#x27; width=&#x27;16&#x27; height=&#x27;16&#x27; fill=&#x27;none&#x27; stroke=&#x27;%23526863&#x27; stroke-width=&#x27;2&#x27;%3E%3Cpath d=&#x27;m4 6 4 4 4-4&#x27;/%3E%3C/svg%3E&quot;) no-repeat right 12px center; display:flex; align-items:center; font-size:15px }
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:40px; padding:0 15px; border-radius:8px; font-size:15px; font-weight:600; white-space:nowrap }
+.btn-p { background:var(--primary); color:#fff } .btn-p:hover { background:var(--primary-escuro) }
+.btn-o { border:1px solid var(--linha-controle); background:#fff; color:var(--primary) } .btn-o:hover { background:var(--painel) }
+.abas { display:flex; gap:4px; border-bottom:1px solid var(--linha); margin:18px 0 24px; overflow-x:auto }
+.abas a { padding:10px 14px; font-size:15px; font-weight:500; color:var(--tinta-2); text-decoration:none; border-bottom:3px solid transparent; white-space:nowrap }
+.abas a[aria-current] { color:var(--primary); border-color:var(--primary); font-weight:650 }
+
+.bloco { background:#fff; border:1px solid var(--linha); border-radius:8px; min-width:0 }
+.bloco-cab { display:flex; align-items:center; gap:10px; padding:16px 18px; border-bottom:1px solid var(--linha); flex-wrap:wrap }
+.bloco-cab h3 { font-size:18px; letter-spacing:-.015em; display:flex; align-items:center; gap:9px }
+.bloco-cab .resumo { font-size:14px; color:var(--tinta-2) }
+.bloco-cab .dir { margin-left:auto; display:flex; gap:8px; align-items:center }
+
+/* Eventos no padrão do calendário de Compromissos: borda à esquerda na cor do tipo */
+.evento { --cor:var(--c-protocolo); display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 12px; align-items:center; width:100%; padding:10px 12px; border-left:4px solid var(--cor); border-radius:6px; background:color-mix(in srgb,var(--cor) 7%,#fff) }
+.evento:hover { background:color-mix(in srgb,var(--cor) 13%,#fff) }
+.evento[data-tipo=&quot;diagnostico&quot;] { --cor:var(--c-diagnostico) }
+.evento[data-tipo=&quot;parto&quot;] { --cor:var(--c-parto) }
+.evento b { font-size:16px; font-weight:650 }
+.evento small { font-size:14px; color:var(--tinta-2); grid-column:1 }
+.evento .qtd { grid-row:1/3; grid-column:2; text-align:right; font-size:14px; color:var(--tinta-2) }
+.evento .qtd strong { display:block; font-size:20px; color:var(--tinta); line-height:1.1 }
+.legenda { display:flex; flex-wrap:wrap; gap:6px 18px; font-size:14px; color:var(--tinta-2) }
+.legenda span { display:flex; align-items:center; gap:7px }
+.legenda i { width:12px; height:12px; border-radius:3px; display:inline-block }
+
+.aviso { display:flex; align-items:center; gap:12px; padding:12px 16px; border:1px solid var(--atencao-linha); background:var(--atencao-claro); border-radius:8px; color:var(--atencao); font-size:15px }
+.aviso b { color:var(--tinta) }
+.aviso .btn { margin-left:auto; min-height:34px; font-size:14px }
+
+.tabela { width:100%; border-collapse:collapse }
+.tabela th { font-size:14px; font-weight:600; color:var(--tinta-2); text-align:left; padding:11px 16px; background:#fafcfb; border-bottom:1px solid var(--linha); white-space:nowrap }
+.tabela td { font-size:15px; padding:12px 16px; border-bottom:1px solid var(--linha) }
+.tabela tbody tr { cursor:pointer } .tabela tbody tr:hover td { background:#f5faf9 }
+.tabela tr:last-child td { border-bottom:0 }
+.tabela .num { text-align:right }
+.tabela small { display:block; font-size:14px; color:var(--tinta-2) }
+.tag { display:inline-flex; align-items:center; padding:2px 8px; border-radius:4px; font-size:14px; font-weight:550; background:var(--muted); color:var(--tinta-3); white-space:nowrap }
+.tag.ok { background:#e0efec; color:var(--primary-escuro) }
+.tag.atraso { background:var(--atraso-claro); color:var(--atraso) }
+.prazo { font-size:14px; font-weight:600; color:var(--primary) } .prazo.hoje { color:#8b5204 } .prazo.atraso { color:#a13527 }
+
+.veu { position:fixed; inset:0; background:rgba(32,60,57,.38); display:none; place-items:center; z-index:20; padding:20px }
+.veu.on { display:grid }
+.modal { width:100%; max-width:740px; max-height:calc(100dvh - 40px); background:#fff; border:1px solid var(--linha); border-radius:10px; display:flex; flex-direction:column; overflow:hidden; position:relative }
+.modal-cab { display:flex; align-items:center; gap:13px; min-height:90px; padding:16px 66px 16px 19px; border-bottom:1px solid var(--linha) }
+.modal-ic { width:50px; height:50px; border-radius:11px; display:grid; place-items:center; color:var(--primary); background:color-mix(in srgb,var(--primary) 10%,#fff); flex:none }
+.modal-ic svg { width:28px; height:28px }
+.modal-cab h4 { font-size:24px; line-height:1.22; letter-spacing:-.025em }
+.modal-cab p { font-size:16px; color:var(--tinta-2); margin-top:4px }
+.modal-x { position:absolute; top:15px; right:14px; width:40px; height:40px; border:1px solid var(--linha); border-radius:8px; display:grid; place-items:center }
+.modal-x:hover { background:var(--painel) }
+.modal-corpo { padding:19px; overflow:auto; display:grid; gap:14px }
+.modal-corpo .moldura { border:1px solid var(--linha); border-radius:8px; overflow:hidden }
+.modal-rodape { display:flex; justify-content:flex-end; gap:10px; padding:14px 19px; border-top:1px solid var(--linha); flex-wrap:wrap }
+.modal-rodape .esq { margin-right:auto }
+
+@media (max-width:900px) {
+  .app { grid-template-columns:minmax(0,1fr) } .lateral { display:none }
+  .principal { padding:16px 14px 32px }
+  .mk nav { margin-left:0 }
+  .btn, .seletor { min-height:44px }
+  .opc { display:none }
+}
+@media (prefers-reduced-motion:reduce) { * { transition:none !important } }
+
+.p3 { display:grid; grid-template-columns:290px minmax(0,1fr); gap:20px; align-items:start }
+.lado { background:var(--painel); border:1px solid var(--painel-linha); border-radius:8px; padding:18px 16px; display:flex; flex-direction:column; align-items:center; gap:14px }
+.lado h3 { font-size:18px; letter-spacing:-.02em }
+.roda { width:228px; position:relative }
+.roda svg { display:block; width:100%; height:auto }
+.roda .setor path { fill:var(--setor); stroke:var(--setor); stroke-width:7; stroke-linejoin:round }
+.roda .setor text { fill:#235f58; font-weight:700; font-family:var(--sans) }
+.roda .setor .ic { stroke:#235f58 }
+.roda .setor:hover path { fill:var(--setor-hover); stroke:var(--setor-hover) }
+.roda .setor { cursor:pointer }
+.miolo { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:56%; aspect-ratio:1; border-radius:50%; background:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; line-height:1.2; pointer-events:none }
+.miolo b { font-size:30px; letter-spacing:-.04em; color:var(--tinta-forte) }
+.miolo span { font-size:13px; color:var(--tinta-2) }
+.medidas { display:grid; grid-template-columns:1fr 1fr; width:100%; border:1px solid #ccdfdc; border-radius:8px; background:#ffffffb0; overflow:hidden }
+.medidas button { display:grid; justify-items:center; padding:8px 4px 9px; font-size:13px; text-align:center; line-height:1.3 }
+.medidas button + button { border-left:1px solid #cfe2de }
+.medidas button:hover { background:#edf7f5 }
+.medidas b { font-size:24px; line-height:1.18 }
+.lado .btn { width:100% }
+.protocolos { display:grid; gap:14px }
+.protocolo { padding:16px 18px; display:grid; gap:14px }
+.prot-cab { display:flex; align-items:flex-start; gap:12px; flex-wrap:wrap }
+.prot-cab h4 { font-size:17px; letter-spacing:-.01em }
+.prot-cab p { font-size:14px; color:var(--tinta-2) }
+.prot-cab .dir { margin-left:auto; display:flex; align-items:center; gap:10px }
+.linha { position:relative; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); padding-top:4px }
+.linha::before { content:&quot;&quot;; position:absolute; left:10%; right:10%; top:13px; height:3px; background:#d6e6e3; border-radius:3px }
+.linha .feito-linha { position:absolute; left:10%; top:13px; height:3px; background:var(--primary); border-radius:3px }
+.etapa { position:relative; display:grid; justify-items:center; gap:4px; text-align:center }
+.etapa i { width:20px; height:20px; border-radius:50%; border:3px solid #b7d3ce; background:#fff; z-index:1 }
+.etapa.feita i { background:var(--primary); border-color:var(--primary) }
+.etapa.agora i { border-color:#a66c16; box-shadow:0 0 0 4px #f6e7cc }
+.etapa b { font-size:15px; font-weight:650 }
+.etapa small { font-size:14px; color:var(--tinta-2) }
+.etapa.agora small { color:#8b5204; font-weight:650 }
+.outros td:first-child { width:110px }
+@media (max-width:1050px) { .p3 { grid-template-columns:minmax(0,1fr) } .lado { flex-direction:row; flex-wrap:wrap; justify-content:center } }
+@media (max-width:640px) { .etapa b { font-size:13px } .etapa small { font-size:12px } }
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+
+&lt;div class=&quot;app&quot;&gt;
+  &lt;nav class=&quot;lateral&quot; aria-label=&quot;Navegação&quot;&gt;
+    &lt;div class=&quot;marca&quot;&gt;&lt;span&gt;T&lt;/span&gt;Terrano&lt;/div&gt;
+    &lt;a href=&quot;#&quot;&gt;Início&lt;/a&gt;&lt;small&gt;Pecuária&lt;/small&gt;
+    &lt;a href=&quot;#&quot;&gt;Rebanho&lt;/a&gt;&lt;a href=&quot;#&quot; aria-current=&quot;page&quot;&gt;Reprodução&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Produção de leite&lt;/a&gt;
+    &lt;a href=&quot;#&quot;&gt;Sanidade&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Bezerreiro&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Nutrição&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Relatórios&lt;/a&gt;
+    &lt;small&gt;Gestão&lt;/small&gt;&lt;a href=&quot;#&quot;&gt;Financeiro&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Estoque&lt;/a&gt;
+  &lt;/nav&gt;
+  &lt;main class=&quot;principal&quot;&gt;
+    &lt;div class=&quot;cabecalho&quot;&gt;
+      &lt;h2&gt;Reprodução&lt;/h2&gt;
+      &lt;div class=&quot;seletor&quot;&gt;Sítio principal&lt;/div&gt;
+      &lt;button class=&quot;btn btn-o&quot;&gt;&lt;svg class=&quot;i&quot;&gt;&lt;use href=&quot;#i-config&quot;/&gt;&lt;/svg&gt;Configurações&lt;/button&gt;
+      &lt;button class=&quot;btn btn-p&quot;&gt;&lt;svg class=&quot;i&quot;&gt;&lt;use href=&quot;#i-mais&quot;/&gt;&lt;/svg&gt;Programar protocolo&lt;/button&gt;
+    &lt;/div&gt;
+    &lt;nav class=&quot;abas&quot; aria-label=&quot;Rotinas da reprodução&quot;&gt;
+      &lt;a href=&quot;#&quot; aria-current=&quot;page&quot;&gt;Visão geral&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Animais e acompanhamentos&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Agenda&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Protocolos&lt;/a&gt;&lt;a href=&quot;#&quot;&gt;Partos e pós-parto&lt;/a&gt;
+    &lt;/nav&gt;
+    &lt;div id=&quot;palco&quot;&gt;
+&lt;div class=&quot;p3&quot;&gt;
+  &lt;aside class=&quot;lado&quot; id=&quot;lado&quot;&gt;&lt;/aside&gt;
+  &lt;div style=&quot;display:grid;gap:20px;min-width:0&quot;&gt;
+    &lt;section class=&quot;bloco&quot;&gt;
+      &lt;div class=&quot;bloco-cab&quot;&gt;&lt;h3&gt;&lt;svg class=&quot;i&quot;&gt;&lt;use href=&quot;#i-protocolo&quot;/&gt;&lt;/svg&gt;Protocolos abertos e programados&lt;/h3&gt;
+        &lt;div class=&quot;dir&quot;&gt;&lt;button class=&quot;btn btn-o&quot; style=&quot;min-height:34px;font-size:14px&quot;&gt;Ver todos os protocolos&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
+      &lt;div class=&quot;protocolos&quot; id=&quot;protocolos&quot; style=&quot;padding:16px&quot;&gt;&lt;/div&gt;
+    &lt;/section&gt;
+    &lt;section class=&quot;bloco&quot;&gt;
+      &lt;div class=&quot;bloco-cab&quot;&gt;&lt;h3&gt;&lt;svg class=&quot;i&quot;&gt;&lt;use href=&quot;#i-cal&quot;/&gt;&lt;/svg&gt;Outros manejos dos próximos 14 dias&lt;/h3&gt;&lt;/div&gt;
+      &lt;table class=&quot;tabela outros&quot; id=&quot;outros&quot;&gt;&lt;/table&gt;
+    &lt;/section&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+  &lt;/main&gt;
+&lt;/div&gt;
+&lt;div class=&quot;veu&quot; id=&quot;veu&quot;&gt;&lt;div class=&quot;modal&quot; role=&quot;dialog&quot; aria-modal=&quot;true&quot; aria-labelledby=&quot;m-tit&quot;&gt;
+  &lt;header class=&quot;modal-cab&quot;&gt;&lt;span class=&quot;modal-ic&quot; id=&quot;m-ic&quot;&gt;&lt;/span&gt;&lt;div&gt;&lt;h4 id=&quot;m-tit&quot;&gt;&lt;/h4&gt;&lt;p id=&quot;m-ctx&quot;&gt;&lt;/p&gt;&lt;/div&gt;&lt;/header&gt;
+  &lt;button class=&quot;modal-x&quot; aria-label=&quot;Fechar&quot; data-fechar&gt;&lt;svg class=&quot;i&quot;&gt;&lt;use href=&quot;#i-x&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;
+  &lt;div class=&quot;modal-corpo&quot; id=&quot;m-corpo&quot;&gt;&lt;/div&gt;&lt;footer class=&quot;modal-rodape&quot; id=&quot;m-rodape&quot;&gt;&lt;/footer&gt;
+&lt;/div&gt;&lt;/div&gt;
+
+&lt;svg width=&quot;0&quot; height=&quot;0&quot; style=&quot;position:absolute&quot; aria-hidden=&quot;true&quot;&gt;
+  &lt;symbol id=&quot;i-vazia&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;rect width=&quot;8&quot; height=&quot;4&quot; x=&quot;8&quot; y=&quot;2&quot; rx=&quot;1&quot;/&gt;&lt;path d=&quot;M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2&quot;/&gt;&lt;path d=&quot;m9 14 2 2 4-4&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-tentativa&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;m18 2 4 4&quot;/&gt;&lt;path d=&quot;m17 7 3-3&quot;/&gt;&lt;path d=&quot;M19 9 8.7 19.3c-1 1-2.5 1-3.4 0l-.6-.6c-1-1-1-2.5 0-3.4L15 5&quot;/&gt;&lt;path d=&quot;m9 11 4 4&quot;/&gt;&lt;path d=&quot;m5 19-3 3&quot;/&gt;&lt;path d=&quot;m14 4 6 6&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-gestacao&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z&quot;/&gt;&lt;path d=&quot;M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-parto&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M9 12h.01&quot;/&gt;&lt;path d=&quot;M15 12h.01&quot;/&gt;&lt;path d=&quot;M10 16c.5.3 1.2.5 2 .5s1.5-.2 2-.5&quot;/&gt;&lt;path d=&quot;M19 6.3a9 9 0 0 1 1.8 3.9 2 2 0 0 1 0 3.6 9 9 0 0 1-17.6 0 2 2 0 0 1 0-3.6A9 9 0 0 1 12 3c2 0 3.5 1.1 3.5 2.5s-.9 2.5-2 2.5c-.8 0-1.5-.4-1.5-1&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-cal&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M8 2v4&quot;/&gt;&lt;path d=&quot;M16 2v4&quot;/&gt;&lt;rect width=&quot;18&quot; height=&quot;18&quot; x=&quot;3&quot; y=&quot;4&quot; rx=&quot;2&quot;/&gt;&lt;path d=&quot;M3 10h18&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-lista&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M3 12h.01&quot;/&gt;&lt;path d=&quot;M3 18h.01&quot;/&gt;&lt;path d=&quot;M3 6h.01&quot;/&gt;&lt;path d=&quot;M8 12h13&quot;/&gt;&lt;path d=&quot;M8 18h13&quot;/&gt;&lt;path d=&quot;M8 6h13&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-seta&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M5 12h14&quot;/&gt;&lt;path d=&quot;m12 5 7 7-7 7&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-chev&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;m9 18 6-6-6-6&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-chev-e&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;m15 18-6-6 6-6&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-x&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M18 6 6 18&quot;/&gt;&lt;path d=&quot;m6 6 12 12&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-mais&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M5 12h14&quot;/&gt;&lt;path d=&quot;M12 5v14&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-alerta&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3&quot;/&gt;&lt;path d=&quot;M12 9v4&quot;/&gt;&lt;path d=&quot;M12 17h.01&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-protocolo&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z&quot;/&gt;&lt;path d=&quot;M12 6v6l4 2&quot;/&gt;&lt;/symbol&gt;
+  &lt;symbol id=&quot;i-config&quot; viewBox=&quot;0 0 24 24&quot;&gt;&lt;path d=&quot;M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z&quot;/&gt;&lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;3&quot;/&gt;&lt;/symbol&gt;
+&lt;/svg&gt;
+
+&lt;script&gt;
+const HOJE = new Date(2026, 11, 17);
+const somar = d =&gt; { const x = new Date(HOJE); x.setDate(x.getDate() + d); return x; };
+const fmt = d =&gt; d.toLocaleDateString(&quot;pt-BR&quot;);
+const fmtCurta = d =&gt; d.toLocaleDateString(&quot;pt-BR&quot;, { day: &quot;2-digit&quot;, month: &quot;2-digit&quot; });
+const semana = d =&gt; d.toLocaleDateString(&quot;pt-BR&quot;, { weekday: &quot;short&quot; }).replace(&quot;.&quot;, &quot;&quot;);
+const mesCurto = d =&gt; d.toLocaleDateString(&quot;pt-BR&quot;, { month: &quot;short&quot; }).replace(&quot;.&quot;, &quot;&quot;);
+const ic = (id, cls = &quot;i&quot;) =&gt; `&lt;svg class=&quot;${cls}&quot;&gt;&lt;use href=&quot;#${id}&quot;/&gt;&lt;/svg&gt;`;
+
+// Situação reprodutiva e participação em protocolo são eixos independentes.
+const SITUACAO = [
+  { id: &quot;vazias&quot;, nome: &quot;Vazias&quot;, n: 64, protocolo: 20, cor: &quot;#9fd0c8&quot;, icone: &quot;i-vazia&quot; },
+  { id: &quot;diagnostico&quot;, nome: &quot;Aguardando diagnóstico&quot;, n: 19, protocolo: 6, cor: &quot;#3b978c&quot;, icone: &quot;i-tentativa&quot; },
+  { id: &quot;gestantes&quot;, nome: &quot;Gestantes&quot;, n: 52, protocolo: 0, cor: &quot;#0c4943&quot;, icone: &quot;i-gestacao&quot; },
+];
+const TOTAL = SITUACAO.reduce((s, x) =&gt; s + x.n, 0);
+const EM_PROTOCOLO = SITUACAO.reduce((s, x) =&gt; s + x.protocolo, 0);
+
+const TIPOS = { protocolo: &quot;Etapa de protocolo&quot;, diagnostico: &quot;Diagnóstico&quot;, parto: &quot;Parto previsto&quot; };
+const R12 = &quot;IATF · Lactação alta · Rodada 12&quot;, N4 = &quot;IATF · Novilhas · Rodada 4&quot;, R13 = &quot;IATF · Lactação média · Rodada 13&quot;, R11 = &quot;Ressincronização · Rodada 11&quot;;
+const EVENTOS = [
+  { d: -17, tipo: &quot;protocolo&quot;, titulo: &quot;D7 · Prostaglandina&quot;, origem: R11, n: 6, feito: true },
+  { d: -15, tipo: &quot;protocolo&quot;, titulo: &quot;D9 · Retirada do implante&quot;, origem: R11, n: 6, feito: true },
+  { d: -13, tipo: &quot;protocolo&quot;, titulo: &quot;D11 · Inseminação&quot;, origem: R11, n: 6, feito: true },
+  { d: -9, tipo: &quot;diagnostico&quot;, titulo: &quot;Diagnóstico de gestação&quot;, origem: &quot;IATF de 08/11 · Rodada 9&quot;, n: 10, feito: true },
+  { d: -7, tipo: &quot;protocolo&quot;, titulo: &quot;D0 · Implante e benzoato&quot;, origem: R12, n: 12, feito: true },
+  { d: -3, tipo: &quot;parto&quot;, titulo: &quot;Partos&quot;, origem: &quot;Lote Pré-parto&quot;, n: 2, feito: true },
+  { d: -2, tipo: &quot;diagnostico&quot;, titulo: &quot;Diagnóstico de gestação&quot;, origem: &quot;IATF de 16/11 · Rodada 10&quot;, n: 3, atraso: true },
+  { d: 0, tipo: &quot;protocolo&quot;, titulo: &quot;D7 · Prostaglandina&quot;, origem: R12, n: 12, feitos: 4 },
+  { d: 0, tipo: &quot;parto&quot;, titulo: &quot;Parto previsto&quot;, origem: &quot;Lote Pré-parto&quot;, n: 1 },
+  { d: 1, tipo: &quot;diagnostico&quot;, titulo: &quot;Diagnóstico de gestação&quot;, origem: &quot;IATF de 18/11 · Rodada 10&quot;, n: 9 },
+  { d: 2, tipo: &quot;protocolo&quot;, titulo: &quot;D9 · Retirada do implante&quot;, origem: R12, n: 12 },
+  { d: 4, tipo: &quot;protocolo&quot;, titulo: &quot;D11 · Inseminação&quot;, origem: R12, n: 12 },
+  { d: 4, tipo: &quot;protocolo&quot;, titulo: &quot;D0 · Implante e benzoato&quot;, origem: N4, n: 8 },
+  { d: 5, tipo: &quot;diagnostico&quot;, titulo: &quot;Reconfirmação de gestação&quot;, origem: &quot;Gestantes com 60 dias&quot;, n: 6 },
+  { d: 6, tipo: &quot;parto&quot;, titulo: &quot;Partos previstos&quot;, origem: &quot;Lote Pré-parto&quot;, n: 3 },
+  { d: 11, tipo: &quot;protocolo&quot;, titulo: &quot;D7 · Prostaglandina&quot;, origem: N4, n: 8 },
+  { d: 13, tipo: &quot;protocolo&quot;, titulo: &quot;D9 · Retirada do implante&quot;, origem: N4, n: 8 },
+  { d: 13, tipo: &quot;diagnostico&quot;, titulo: &quot;Diagnóstico de gestação&quot;, origem: R11, n: 6 },
+  { d: 15, tipo: &quot;protocolo&quot;, titulo: &quot;D11 · Inseminação&quot;, origem: N4, n: 8 },
+  { d: 15, tipo: &quot;parto&quot;, titulo: &quot;Partos previstos&quot;, origem: &quot;Lote Pré-parto&quot;, n: 2 },
+  { d: 19, tipo: &quot;protocolo&quot;, titulo: &quot;D0 · Implante e benzoato&quot;, origem: R13, n: 14 },
+  { d: 22, tipo: &quot;diagnostico&quot;, titulo: &quot;Reconfirmação de gestação&quot;, origem: &quot;Gestantes com 60 dias&quot;, n: 4 },
+  { d: 26, tipo: &quot;protocolo&quot;, titulo: &quot;D7 · Prostaglandina&quot;, origem: R13, n: 14 },
+  { d: 28, tipo: &quot;protocolo&quot;, titulo: &quot;D9 · Retirada do implante&quot;, origem: R13, n: 14 },
+  { d: 30, tipo: &quot;protocolo&quot;, titulo: &quot;D11 · Inseminação&quot;, origem: R13, n: 14 },
+  { d: 8, tipo: &quot;parto&quot;, titulo: &quot;Parto previsto&quot;, origem: &quot;Lote Pré-parto&quot;, n: 1 },
+  { d: 9, tipo: &quot;diagnostico&quot;, titulo: &quot;Diagnóstico de gestação&quot;, origem: &quot;Cobertura · Touro Faísca&quot;, n: 2 },
+  { d: 12, tipo: &quot;diagnostico&quot;, titulo: &quot;Reconfirmação de gestação&quot;, origem: &quot;Gestantes com 60 dias&quot;, n: 3 },
+  { d: 18, tipo: &quot;parto&quot;, titulo: &quot;Partos previstos&quot;, origem: &quot;Lote Pré-parto&quot;, n: 2 },
+  { d: 20, tipo: &quot;diagnostico&quot;, titulo: &quot;Reconfirmação de gestação&quot;, origem: &quot;Gestantes com 60 dias&quot;, n: 5 },
+  { d: 24, tipo: &quot;parto&quot;, titulo: &quot;Parto previsto&quot;, origem: &quot;Lote Pré-parto&quot;, n: 1 },
+  { d: 34, tipo: &quot;diagnostico&quot;, titulo: &quot;Diagnóstico de gestação&quot;, origem: R12, n: 12 },
+  { d: 36, tipo: &quot;parto&quot;, titulo: &quot;Partos previstos&quot;, origem: &quot;Lote Pré-parto&quot;, n: 3 },
+  { d: 41, tipo: &quot;diagnostico&quot;, titulo: &quot;Reconfirmação de gestação&quot;, origem: &quot;Gestantes com 60 dias&quot;, n: 4 },
+  { d: 45, tipo: &quot;diagnostico&quot;, titulo: &quot;Diagnóstico de gestação&quot;, origem: N4, n: 8 },
+];
+EVENTOS.forEach((e, i) =&gt; { e.id = i; e.data = somar(e.d); });
+
+const PROTOCOLOS = [
+  { nome: R12, modelo: &quot;IATF 3 manejos&quot;, lote: &quot;Lactação alta&quot;, n: 12, situacao: &quot;Em andamento&quot;,
+    etapas: [[&quot;D0&quot;, 0 - 7], [&quot;D7&quot;, 0], [&quot;D9&quot;, 2], [&quot;D11 · IATF&quot;, 4], [&quot;Diagnóstico&quot;, 34]] },
+  { nome: N4, modelo: &quot;IATF novilhas&quot;, lote: &quot;Novilhas&quot;, n: 8, situacao: &quot;Programado&quot;,
+    etapas: [[&quot;D0&quot;, 4], [&quot;D7&quot;, 11], [&quot;D9&quot;, 13], [&quot;D11 · IATF&quot;, 15], [&quot;Diagnóstico&quot;, 45]] },
+  { nome: R11, modelo: &quot;Ressincronização&quot;, lote: &quot;Lactação média&quot;, n: 6, situacao: &quot;Aguardando diagnóstico&quot;,
+    etapas: [[&quot;D0&quot;, -24], [&quot;D7&quot;, -17], [&quot;D9&quot;, -15], [&quot;D11 · IATF&quot;, -17 + 4], [&quot;Diagnóstico&quot;, 13]] },
+  { nome: R13, modelo: &quot;IATF 3 manejos&quot;, lote: &quot;Lactação média&quot;, n: 14, situacao: &quot;Programado&quot;,
+    etapas: [[&quot;D0&quot;, 19], [&quot;D7&quot;, 26], [&quot;D9&quot;, 28], [&quot;D11 · IATF&quot;, 30], [&quot;Diagnóstico&quot;, 60]] },
+];
+
+const NOMES = [&quot;Mimosa&quot;,&quot;Estrela&quot;,&quot;Jabuticaba&quot;,&quot;Baronesa&quot;,&quot;Pintada&quot;,&quot;Serena&quot;,&quot;Faceira&quot;,&quot;Cereja&quot;,&quot;Bonina&quot;,&quot;Graúna&quot;,&quot;Morena&quot;,&quot;Paçoca&quot;,&quot;Princesa&quot;,&quot;Formosa&quot;,&quot;Malhada&quot;,&quot;Canela&quot;,&quot;Duquesa&quot;,&quot;Brisa&quot;,&quot;Pérola&quot;,&quot;Cigana&quot;];
+function animaisDe(e) {
+  return Array.from({ length: e.n }, (_, i) =&gt; ({
+    brinco: String(1100 + ((e.id * 37 + i * 53) % 880)), nome: NOMES[(e.id * 7 + i * 3) % NOMES.length],
+    lote: e.origem.includes(&quot;Novilhas&quot;) ? &quot;Novilhas&quot; : e.origem.includes(&quot;média&quot;) ? &quot;Lactação média&quot; : e.tipo === &quot;parto&quot; ? &quot;Pré-parto&quot; : &quot;Lactação alta&quot;,
+    feito: e.feito || (e.feitos ? i &lt; e.feitos : false),
+  }));
+}
+function prazo(d) {
+  if (d === 0) return `&lt;span class=&quot;prazo hoje&quot;&gt;Hoje&lt;/span&gt;`;
+  if (d &lt; 0) return `&lt;span class=&quot;prazo atraso&quot;&gt;${-d} ${-d === 1 ? &quot;dia&quot; : &quot;dias&quot;} em atraso&lt;/span&gt;`;
+  return `&lt;span class=&quot;prazo&quot;&gt;${d === 1 ? &quot;Amanhã&quot; : `Faltam ${d} dias`}&lt;/span&gt;`;
+}
+function acaoDe(e) { return e.tipo === &quot;protocolo&quot; ? &quot;Registrar atendimento&quot; : e.tipo === &quot;parto&quot; ? &quot;Registrar parto&quot; : &quot;Registrar diagnósticos&quot;; }
+
+/* Modal no padrão ModalTerrano */
+let retornoFoco = null;
+function abrirModal({ icone, titulo, contexto, corpo, rodape }) {
+  retornoFoco = document.activeElement;
+  document.getElementById(&quot;m-ic&quot;).innerHTML = ic(icone);
+  document.getElementById(&quot;m-tit&quot;).textContent = titulo;
+  document.getElementById(&quot;m-ctx&quot;).textContent = contexto;
+  document.getElementById(&quot;m-corpo&quot;).innerHTML = corpo;
+  document.getElementById(&quot;m-rodape&quot;).innerHTML = rodape;
+  document.getElementById(&quot;veu&quot;).classList.add(&quot;on&quot;);
+  document.querySelector(&quot;.modal-x&quot;).focus();
+}
+function fecharModal() { document.getElementById(&quot;veu&quot;).classList.remove(&quot;on&quot;); retornoFoco?.focus?.(); }
+function abrirEvento(e) {
+  const lista = animaisDe(e);
+  abrirModal({
+    icone: e.tipo === &quot;protocolo&quot; ? &quot;i-protocolo&quot; : e.tipo === &quot;parto&quot; ? &quot;i-parto&quot; : &quot;i-gestacao&quot;,
+    titulo: e.titulo, contexto: `${e.origem} · ${fmt(e.data)}`,
+    corpo: `${e.feitos !== undefined ? `&lt;p style=&quot;font-size:15px&quot;&gt;&lt;b&gt;${e.feitos} de ${e.n}&lt;/b&gt; animais atendidos&lt;/p&gt;` : &quot;&quot;}
+      &lt;div class=&quot;moldura&quot;&gt;&lt;table class=&quot;tabela&quot;&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Animal&lt;/th&gt;&lt;th&gt;Lote&lt;/th&gt;&lt;th&gt;Situação&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;
+      ${lista.slice(0, 8).map(a =&gt; `&lt;tr&gt;&lt;td&gt;&lt;b&gt;${a.brinco}&lt;/b&gt;&lt;small&gt;${a.nome}&lt;/small&gt;&lt;/td&gt;&lt;td&gt;${a.lote}&lt;/td&gt;&lt;td&gt;${a.feito ? &#x27;&lt;span class=&quot;tag ok&quot;&gt;Atendido&lt;/span&gt;&#x27; : e.atraso ? &#x27;&lt;span class=&quot;tag atraso&quot;&gt;Em atraso&lt;/span&gt;&#x27; : &#x27;&lt;span class=&quot;tag&quot;&gt;Pendente&lt;/span&gt;&#x27;}&lt;/td&gt;&lt;/tr&gt;`).join(&quot;&quot;)}
+      &lt;/tbody&gt;&lt;/table&gt;&lt;/div&gt;${lista.length &gt; 8 ? `&lt;p style=&quot;font-size:14px;color:var(--tinta-2)&quot;&gt;Mostrando 8 de ${lista.length} animais.&lt;/p&gt;` : &quot;&quot;}`,
+    rodape: `&lt;button class=&quot;btn btn-o esq&quot; data-fechar&gt;Fechar&lt;/button&gt;${e.tipo === &quot;protocolo&quot; ? &#x27;&lt;button class=&quot;btn btn-o&quot;&gt;Abrir protocolo&lt;/button&gt;&#x27; : &quot;&quot;}&lt;button class=&quot;btn btn-p&quot;&gt;${acaoDe(e)}&lt;/button&gt;`,
+  });
+}
+document.addEventListener(&quot;click&quot;, ev =&gt; {
+  if (ev.target === document.getElementById(&quot;veu&quot;) || ev.target.closest(&quot;[data-fechar]&quot;)) return fecharModal();
+  const alvo = ev.target.closest(&quot;[data-evento]&quot;);
+  if (alvo) abrirEvento(EVENTOS[+alvo.dataset.evento]);
+});
+document.addEventListener(&quot;keydown&quot;, ev =&gt; { if (ev.key === &quot;Escape&quot;) fecharModal(); });
+
+
+// Roda com a geometria da ficha: Vazia, Tentativa e diagnóstico, Gestação, Parto e pós-parto.
+const FASES = [[&quot;Vazia&quot;, 40, &quot;i-vazia&quot;], [&quot;Tentativa e diagnóstico&quot;, 19, &quot;i-tentativa&quot;], [&quot;Gestação&quot;, 52, &quot;i-gestacao&quot;], [&quot;Parto e pós-parto&quot;, 24, &quot;i-parto&quot;]];
+const ANG = [[180, 270], [270, 360], [0, 90], [90, 180]];
+function setor(r0, r1, a0, a1) {
+  const p = (r, a) =&gt; [100 + r * Math.cos(a * Math.PI / 180), 100 + r * Math.sin(a * Math.PI / 180)];
+  const [x0, y0] = p(r1, a0), [x1, y1] = p(r1, a1), [x2, y2] = p(r0, a1), [x3, y3] = p(r0, a0);
+  return `M${x0} ${y0} A${r1} ${r1} 0 0 1 ${x1} ${y1} L${x2} ${y2} A${r0} ${r0} 0 0 0 ${x3} ${y3}Z`;
+}
+const roda = `&lt;svg viewBox=&quot;0 0 200 200&quot; role=&quot;img&quot; aria-label=&quot;${FASES.map(f =&gt; `${f[0]}: ${f[1]}`).join(&quot;, &quot;)}&quot;&gt;${FASES.map(([nome, n, icone], i) =&gt; {
+  const [a0, a1] = ANG[i], m = (a0 + a1) / 2 * Math.PI / 180, x = 100 + 77.5 * Math.cos(m), y = 100 + 77.5 * Math.sin(m);
+  return `&lt;g class=&quot;setor&quot; tabindex=&quot;0&quot; role=&quot;button&quot; aria-label=&quot;${nome}: ${n}&quot;&gt;&lt;title&gt;${nome}&lt;/title&gt;&lt;path d=&quot;${setor(63.5, 91.5, a0 + 4.2, a1 - 4.2)}&quot;/&gt;
+    &lt;svg class=&quot;ic&quot; x=&quot;${x - 7.5}&quot; y=&quot;${y - 15}&quot; width=&quot;15&quot; height=&quot;15&quot; viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke-width=&quot;2&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;&gt;&lt;use href=&quot;#${icone}&quot;/&gt;&lt;/svg&gt;
+    &lt;text x=&quot;${x}&quot; y=&quot;${y + 13}&quot; text-anchor=&quot;middle&quot; font-size=&quot;15&quot;&gt;${n}&lt;/text&gt;&lt;/g&gt;`;
+}).join(&quot;&quot;)}&lt;/svg&gt;`;
+const proximo = EVENTOS.find(e =&gt; e.d &gt;= 0 &amp;&amp; e.tipo === &quot;protocolo&quot;);
+document.getElementById(&quot;lado&quot;).innerHTML = `&lt;h3&gt;Rebanho por fase&lt;/h3&gt;
+  &lt;div class=&quot;roda&quot;&gt;${roda}&lt;div class=&quot;miolo&quot;&gt;&lt;b&gt;${TOTAL}&lt;/b&gt;&lt;span&gt;matrizes&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
+  &lt;div class=&quot;medidas&quot;&gt;&lt;button&gt;&lt;b&gt;${EM_PROTOCOLO}&lt;/b&gt;&lt;span&gt;Em protocolo&lt;/span&gt;&lt;/button&gt;&lt;button&gt;&lt;b&gt;52&lt;/b&gt;&lt;span&gt;Gestantes&lt;/span&gt;&lt;/button&gt;&lt;/div&gt;
+  &lt;button class=&quot;btn btn-p&quot; data-evento=&quot;${proximo.id}&quot;&gt;${proximo.titulo} · hoje&lt;/button&gt;`;
+
+document.getElementById(&quot;protocolos&quot;).innerHTML = PROTOCOLOS.map(p =&gt; {
+  const proxima = p.etapas.findIndex(([, d]) =&gt; d &gt;= 0);
+  const feitas = proxima === -1 ? p.etapas.length : proxima;
+  const [nomeProx, dProx] = p.etapas[proxima] ?? [];
+  const evento = EVENTOS.find(e =&gt; e.origem === p.nome &amp;&amp; e.d === dProx);
+  const largura = proxima === -1 ? 80 : proxima * 20;
+  return `&lt;article class=&quot;bloco protocolo&quot;&gt;
+    &lt;div class=&quot;prot-cab&quot;&gt;&lt;div&gt;&lt;h4&gt;${p.nome}&lt;/h4&gt;&lt;p&gt;${p.modelo} · ${p.n} animais · ${p.situacao}&lt;/p&gt;&lt;/div&gt;
+      &lt;div class=&quot;dir&quot;&gt;${dProx !== undefined ? prazo(dProx) : &quot;&quot;}&lt;button class=&quot;btn btn-o&quot; ${evento ? `data-evento=&quot;${evento.id}&quot;` : &quot;&quot;}&gt;${evento &amp;&amp; dProx === 0 ? &quot;Registrar atendimento&quot; : &quot;Abrir&quot;}&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;
+    &lt;ol class=&quot;linha&quot; aria-label=&quot;Etapas do protocolo&quot; style=&quot;list-style:none;padding:0&quot;&gt;
+      &lt;span class=&quot;feito-linha&quot; style=&quot;width:${largura}%&quot;&gt;&lt;/span&gt;
+      ${p.etapas.map(([nome, d], i) =&gt; `&lt;li class=&quot;etapa${d &lt; 0 ? &quot; feita&quot; : i === proxima ? &quot; agora&quot; : &quot;&quot;}&quot;&gt;&lt;i&gt;&lt;/i&gt;&lt;b&gt;${nome}&lt;/b&gt;&lt;small&gt;${d === 0 ? &quot;Hoje&quot; : fmtCurta(somar(d))}&lt;/small&gt;&lt;/li&gt;`).join(&quot;&quot;)}
+    &lt;/ol&gt;&lt;/article&gt;`;
+}).join(&quot;&quot;);
+
+const outros = EVENTOS.filter(e =&gt; e.tipo !== &quot;protocolo&quot; &amp;&amp; !e.feito &amp;&amp; e.d &lt;= 14);
+document.getElementById(&quot;outros&quot;).innerHTML = `&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Data&lt;/th&gt;&lt;th&gt;Manejo&lt;/th&gt;&lt;th class=&quot;num&quot;&gt;Animais&lt;/th&gt;&lt;th&gt;Prazo&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;
+  ${outros.map(e =&gt; `&lt;tr data-evento=&quot;${e.id}&quot; tabindex=&quot;0&quot;&gt;&lt;td&gt;${fmtCurta(e.data)}&lt;small&gt;${semana(e.data)}&lt;/small&gt;&lt;/td&gt;&lt;td&gt;&lt;b&gt;${e.titulo}&lt;/b&gt;&lt;small&gt;${e.origem}&lt;/small&gt;&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;${e.n}&lt;/td&gt;&lt;td&gt;${prazo(e.d)}&lt;/td&gt;&lt;/tr&gt;`).join(&quot;&quot;)}&lt;/tbody&gt;`;
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+"></iframe></div></section></main>
+<script>
+const TESES = ["Escolhida. Tudo na vertical: próximo manejo, rebanho por situação e, por último, os próximos manejos, que ocupam o resto da tela e rolam por dentro (20 por página). Ver agenda completa e a aba Agenda abrem o calendário mensal.","Uma faixa com os números do rebanho e um calendário mensal no mesmo padrão dos Compromissos do Financeiro. Os protocolos aparecem nos dias em que cada etapa acontece, para planejar o mês de relance.","Usa a roda da ficha para as fases do rebanho e mostra cada protocolo como uma linha de etapas, com o ponto em que ele está hoje. Os demais manejos, como diagnósticos e partos, ficam numa tabela padrão abaixo."];
+const palco = document.getElementById("palco"), quadros = [...document.querySelectorAll(".quadro")];
+let atual = 0, modo = "uma";
+// No lado a lado, cada proposta é desenhada em 1400px e reduzida para caber na coluna.
+function ajustar() {
+  quadros.forEach(q => {
+    const f = q.querySelector("iframe"), m = q.querySelector(".moldura");
+    if (modo === "lado") { const e = m.clientWidth / 1400; f.style.width = "1400px"; f.style.height = (m.clientHeight / e) + "px"; f.style.transform = `scale(${e})`; }
+    else { f.style.width = ""; f.style.height = ""; f.style.transform = ""; }
+  });
+}
+function mostrar() {
+  document.querySelectorAll(".abas button").forEach(b => b.setAttribute("aria-selected", String(+b.dataset.i === atual)));
+  document.querySelectorAll(".modo button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.modo === modo)));
+  palco.classList.toggle("lado", modo === "lado");
+  quadros.forEach((q, i) => q.hidden = modo === "uma" && i !== atual);
+  document.getElementById("tese").textContent = modo === "lado" ? "As três propostas com os mesmos dados. Clique em Abrir para ver uma delas em tela cheia." : TESES[atual];
+  requestAnimationFrame(ajustar);
+}
+document.querySelectorAll(".abas button").forEach(b => b.addEventListener("click", () => { atual = +b.dataset.i; modo = "uma"; mostrar(); }));
+document.querySelectorAll(".modo button").forEach(b => b.addEventListener("click", () => { modo = b.dataset.modo; mostrar(); }));
+document.querySelectorAll(".escolher").forEach(b => b.addEventListener("click", () => { atual = +b.dataset.i; modo = "uma"; mostrar(); }));
+document.addEventListener("keydown", e => { if (["1", "2", "3"].includes(e.key)) { atual = +e.key - 1; modo = "uma"; mostrar(); } });
+addEventListener("resize", ajustar);
+mostrar();
+</script></body></html>
