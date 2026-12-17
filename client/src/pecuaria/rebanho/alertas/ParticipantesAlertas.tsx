@@ -1,3 +1,4 @@
+import { podeLancarPecuaria } from "../../../lib/areas";
 import { ConsultaOperacional } from "@/components/ConsultaOperacional";
 import { AplicacaoColetivaAlertas } from "./AplicacaoColetivaAlertas";
 import { alternarSelecao } from "./coletivo";
@@ -17,7 +18,7 @@ import { filtrosDaUrl,retornoAlertas,rotuloSituacao } from "./consulta";
 import { DetalheAlerta } from "./DetalheAlerta";
 import { ICONES_TABELA } from "../../../components/iconesTabela";
 export function ParticipantesAlertas(){
- const usuario=getUsuario(),podeLancar=!!usuario&&(usuario.dono||usuario.flags.includes("lancar"));
+ const usuario=getUsuario(),podeLancar=podeLancarPecuaria(usuario);
  const [selecionados,setSelecionados]=useState<string[]>([]),[aplicando,setAplicando]=useState(false),[erroSelecao,setErroSelecao]=useState<string|null>(null);
  const parametros=new URLSearchParams(window.location.search),chave=parametros.get("cuidado")??"",retorno=retornoAlertas();
  const [f,setF]=useState<FiltrosAlertas>(filtrosDaUrl),[dados,setDados]=useState<Resultado|null>(null),[erro,setErro]=useState<string|null>(null),[versao,setVersao]=useState(0),[detalhe,setDetalhe]=useState<ParticipanteAlerta|null>(null),[lotes,setLotes]=useState<{id:string;nome:string}[]>([]);

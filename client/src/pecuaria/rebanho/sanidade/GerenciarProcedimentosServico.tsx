@@ -1,3 +1,4 @@
+import { podeLancarPecuaria } from "../../../lib/areas";
 import { DatePicker } from "../../../components/DatePicker";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,7 +14,7 @@ import { EsqueletoLista } from "../../../components/Esqueleto";
 
 export function podeGerenciarProcedimentosServico() {
   const usuario = getUsuario();
-  return podeAcessarArea("pecuaria") && podeAcessarArea("financeiro") && (!usuario || usuario.dono || usuario.flags.includes("lancar"));
+  return podeAcessarArea("pecuaria") && podeAcessarArea("financeiro") && (!usuario || podeLancarPecuaria(usuario));
 }
 type Escolha = { item: ProcedimentoServico; valor?: string | null };
 const chaveItem = (i: Pick<ProcedimentoServico, "id" | "tipo">) => `${i.tipo}:${i.id}`;

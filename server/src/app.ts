@@ -12,7 +12,7 @@ import { logger } from "hono/logger";
 import { env } from "./env.js";
 import { comPrismaPorRequisicao } from "./db.js";
 import { authMiddleware } from "./middleware/auth.js";
-import { exigeArea, exigeQualquerArea } from "./middleware/permissao.js";
+import { exigeArea, exigeQualquerArea, exigeAcessoRebanho } from "./middleware/permissao.js";
 import { financeiroRouter } from "./routes/financeiro.js";
 import { healthRouter } from "./routes/health.js";
 import { authPublicoRouter, authPrivadoRouter } from "./routes/auth.js";
@@ -86,7 +86,7 @@ app.route("/api", authPublicoRouter);
 app.use("/api/*", authMiddleware);
 
 // Autorização por domínio: o frontend também esconde os módulos, mas este gate
-app.use("/api/pecuaria/rebanho/*", exigeArea("pecuaria"));
+app.use("/api/pecuaria/rebanho/*", exigeAcessoRebanho);
 for (const path of [
   "/api/financeiro", "/api/financeiro/*",
 ]) app.use(path, exigeArea("financeiro"));

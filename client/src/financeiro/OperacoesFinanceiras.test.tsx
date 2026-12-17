@@ -9,7 +9,7 @@ import { limparRascunhoAtivo, prepararPublicacaoRascunho } from "./rascunhoAtivo
 import { abrirRotaNovaOperacao } from "../router";
 import { uid } from "../lib/uid.fixture";
 import * as permissoes from "./permissoes";
-vi.mock("./permissoes", () => ({ podeVerValoresFinanceiros: vi.fn().mockReturnValue(true) }));
+vi.mock("./permissoes", () => ({ bloquearAlteracaoAnimal: () => false, podeVerValoresFinanceiros: vi.fn().mockReturnValue(true) }));
 
 vi.mock("./novo-api", () => ({
   listarOperacoes: vi.fn().mockResolvedValue([]),
