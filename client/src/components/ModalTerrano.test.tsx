@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Scale } from "lucide-react";
 import { useState } from "react";
-import { ModalTerrano } from "./ModalTerrano";
+import { ContextoModaisFicha, ModalTerrano } from "./ModalTerrano";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 afterEach(cleanup);
 
@@ -53,4 +54,28 @@ describe("ModalTerrano", () => {
     fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     await waitFor(() => expect(document.activeElement).toBe(abrir));
   });
+});
+
+describe("identificação dos modais da ficha", () => {
+  it("mantém a referência ao animal no portal e prioriza a identidade de uma cria", () => {
+    const modal = (contexto?: string | null) => <ContextoModaisFicha.Provider value="101 · Matriz">
+      <ModalTerrano titulo="Identificação" icone={Scale} contexto={contexto} onFechar={vi.fn()}>Campos</ModalTerrano>
+    </ContextoModaisFicha.Provider>;
+    const { rerender } = render(modal());
+    expect(screen.getByRole("dialog", { description: "101 · Matriz" }).dataset.ficha).toBe("individual");
+    rerender(modal("102 · Cria"));
+    expect(screen.getByRole("dialog", { description: "102 · Cria" })).toBeTruthy();
+    expect(screen.queryByText("101 · Matriz")).toBeNull();
+    rerender(modal(null));
+    expect(screen.getByRole("dialog").hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  it.each([["101 · Matriz", "Continuar editando"], [undefined, "Descartar"]])(
+    "ao confirmar descarte em %s, inicia o foco em %s", async (ficha, acao) => {
+      render(<ContextoModaisFicha.Provider value={ficha}>
+        <ConfirmDialog open title="Descartar alterações?" message="A edição será perdida." tone="danger"
+          cancelLabel="Continuar editando" confirmLabel="Descartar" onCancel={vi.fn()} onConfirm={vi.fn()} />
+      </ContextoModaisFicha.Provider>);
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: acao })));
+    });
 });

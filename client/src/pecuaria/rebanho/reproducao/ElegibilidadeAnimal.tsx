@@ -1,12 +1,12 @@
 import { useEffect, useId, useImperativeHandle, useRef, useState, type FormEvent, type MutableRefObject } from "react";
 import { RevisarToqueAptidao } from "./RevisarToqueAptidao";
 import { Input } from "../../../components/ui/input";
-import { ArrowUpRight, CalendarClock, ChevronRight, ClipboardCheck, ShieldAlert, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, CalendarClock, ChevronRight, ClipboardCheck, ShieldCheck } from "lucide-react";
 import { DadoReprodutivo, GradeReprodutiva } from "./GradeReprodutiva";
 import { ToqueAptidaoFormulario } from "./ToqueAptidaoFormulario";
 import { DatePicker } from "../../../components/DatePicker";
 import { Button } from "../../../components/ui/button";
-import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
+import { ModalAjusteReprodutivo } from "./ModalAjusteReprodutivo";
 import { formatBRDateISO, getHojeISO } from "../../../lib/hoje";
 import { decidirElegibilidade, consultarElegibilidade, descreverMotivo, type ElegibilidadeNaData } from "./elegibilidade-api";
 import type { PainelReprodutivo } from "./api";
@@ -57,9 +57,11 @@ export function ElegibilidadeAnimal({ animalId, propriedadeId, painel, podeLanca
   const estado = aptidao?.estado === "APTA" ? "Apta" : aptidao?.estado === "NAO_APTA" ? "Não apta"
     : !naFicha ? "Pendente de avaliação" : aptidao ? "Pendente" : "Sem avaliação";
   const pev = r?.pevOriginalAte ? formatBRDateISO(r.pevOriginalAte) : "Não informado";
+  const animal = consulta?.animal ?? painel.animais.find(item => item.animalId === animalId);
+  const identificacaoAnimal = [animal?.brinco, animal?.nome].filter(Boolean).join(" · ") || undefined;
   const evidencia = aptidao?.exameId && `/pecuaria/sanidade?aba=exames&animalId=${animalId}&detalheTipo=exame&detalheId=${aptidao.exameId}&sitio=${propriedadeId}`;
   const revisao = podeLancar && aptidao?.exameId && <RevisarToqueAptidao
-    naFicha={naFicha} combinado={aptidao.finalidadePrincipal !== "APTIDAO_REPRODUTIVA"}
+    naFicha={naFicha} identificacaoAnimal={identificacaoAnimal} dataExame={aptidao.data ? formatBRDateISO(aptidao.data) : undefined} estadoAtual={estado} combinado={aptidao.finalidadePrincipal !== "APTIDAO_REPRODUTIVA"}
     key={aptidao.exameId} exameId={aptidao.exameId} propriedadeId={propriedadeId} onMudou={atualizar}/>;
   const atual = data === getHojeISO();
   const motivos = r?.motivos.filter(m => m !== "GESTACAO_CONFIRMADA" || r.situacaoReprodutiva !== "GESTANTE") ?? [];
@@ -108,10 +110,10 @@ export function ElegibilidadeAnimal({ animalId, propriedadeId, painel, podeLanca
         {parecer}
       </>}
     </>}
-    {podeLancar && aptidao?.bloqueioAnteriorId && r?.vinculoCicloId && <EncerrarBloqueioAnterior vinculoCicloId={r.vinculoCicloId} key={aptidao.bloqueioAnteriorId} propriedadeId={propriedadeId} onMudou={atualizar} naFicha={naFicha}/>}
+    {podeLancar && aptidao?.bloqueioAnteriorId && r?.vinculoCicloId && <EncerrarBloqueioAnterior vinculoCicloId={r.vinculoCicloId} key={aptidao.bloqueioAnteriorId} propriedadeId={propriedadeId} onMudou={atualizar} naFicha={naFicha} animal={identificacaoAnimal} dataExame={aptidao.data}/>}
     {r?.necessidadeAptidao?.estado === "AVALIACAO_DEVIDA" && <p role="status">Idade/peso ou prazo pós-parto indicam avaliação devida.</p>}
     {r?.acompanhamentoAptidao?.visitasAbertas.map(v => <p key={v.id}><a className="underline" href={`/pecuaria/visitas/${v.id}`}>{v.nome}</a></p>)}
-    {podeLancar && (!consulta || aberto) && <ToqueAptidaoFormulario key={`${animalId}:${propriedadeId}`} emModal aberto={aberto} onFechar={fecharExame} animalId={animalId} propriedadeId={propriedadeId} onMudou={() => { fecharExame(); atualizar(); }}/>}
+    {podeLancar && (!consulta || aberto) && <ToqueAptidaoFormulario key={`${animalId}:${propriedadeId}`} emModal aberto={aberto} identificacaoAnimal={identificacaoAnimal} onFechar={fecharExame} animalId={animalId} propriedadeId={propriedadeId} onMudou={() => { fecharExame(); atualizar(); }}/>}
   </div>;
 }
 
@@ -132,7 +134,7 @@ function AtalhosAptidao({ consulta }: { consulta: ConsultaAptidao }) {
   </>;
 }
 
-function EncerrarBloqueioAnterior({ vinculoCicloId, propriedadeId, onMudou, naFicha }: { vinculoCicloId: string; propriedadeId: number; onMudou: () => void; naFicha: boolean }) {
+function EncerrarBloqueioAnterior({ vinculoCicloId, propriedadeId, onMudou, naFicha, animal, dataExame }: { vinculoCicloId: string; propriedadeId: number; onMudou: () => void; naFicha: boolean; animal?: string; dataExame?: string | null }) {
   const [motivo, setMotivo] = useState(""), [erro, setErro] = useState(""), [ocupado, setOcupado] = useState(false);
   const [aberto, setAberto] = useState(false);
   const formulario = useId();
@@ -160,7 +162,11 @@ function EncerrarBloqueioAnterior({ vinculoCicloId, propriedadeId, onMudou, naFi
   }
 
   const confirmar = <Button disabled={ocupado} type="submit" form={formulario}>Encerrar bloqueio anterior</Button>;
-  const conteudo = <form id={formulario} className={naFicha ? "grid gap-4 p-5" : "space-y-3"} onSubmit={salvar}>
+  const conteudo = <form id={formulario} className={naFicha ? "grid gap-4" : "space-y-3"} onSubmit={salvar}>
+    {naFicha && <GradeReprodutiva titulo="Bloqueio do ciclo anterior" icone={ShieldCheck}>
+      <DadoReprodutivo rotulo="Situação" destaque>Bloqueio vigente</DadoReprodutivo>
+      {dataExame && <DadoReprodutivo rotulo="Exame de referência">{formatBRDateISO(dataExame)}</DadoReprodutivo>}
+    </GradeReprodutiva>}
     <p>Depois de encerrar, a aptidão exige novo exame.</p>
     <label>Motivo do encerramento<Input required disabled={ocupado} minLength={5} maxLength={1000} value={motivo} onChange={e => setMotivo(e.target.value)}/></label>
     {erro && <p role="alert">{erro}</p>}
@@ -168,8 +174,10 @@ function EncerrarBloqueioAnterior({ vinculoCicloId, propriedadeId, onMudou, naFi
   </form>;
   return naFicha ? <>
     <Button type="button" variant="outline" onClick={() => setAberto(true)}>Revisar bloqueio anterior</Button>
-    {aberto && <DialogFinanceiro icon={ShieldAlert} titulo="Revisar bloqueio anterior" onClose={fechar} rodape={<div className="flex flex-wrap justify-end gap-2">
-      {confirmar}
-    </div>}>{conteudo}</DialogFinanceiro>}
+    {aberto && <ModalAjusteReprodutivo acao="restricao" titulo="Revisar bloqueio anterior" animal={animal}
+      alterado={Boolean(motivo)} bloqueado={ocupado} onFechar={() => { fechar(); setMotivo(""); }} rodape={solicitarFechamento => <>
+        <Button type="button" variant="outline" disabled={ocupado} onClick={solicitarFechamento}>Voltar à aptidão</Button>
+        {confirmar}
+      </>}>{conteudo}</ModalAjusteReprodutivo>}
   </> : <details><summary>Revisar bloqueio anterior</summary>{conteudo}</details>;
 }

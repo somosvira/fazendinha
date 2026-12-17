@@ -18,6 +18,7 @@ const fases = [
 type Fase = typeof fases[number]["id"];
 type Props = {
   situacao: string;
+  animal?: string;
   contexto?: string;
   fase: Fase | null;
   tentativas: number | string;
@@ -34,16 +35,16 @@ type Props = {
   onFase: (fase: Fase) => void;
 };
 
-function Ajuda({ fase, situacao, onFase }: Props) {
+function Ajuda({ fase, situacao, animal, onFase }: Props) {
   const [aberto, abrir] = useState(false);
-  return <ModalTerrano aberto={aberto} titulo="Como ler o círculo" icone={Info} onFechar={() => abrir(false)} onAbrir={() => abrir(true)} gatilho={<Button type="button" variant="outline" size="icon" className="ajuda" aria-label="Entenda as fases"><Info /></Button>}><dl className="grid grid-cols-2 gap-3 rounded-lg bg-muted p-3 text-sm">
+  return <ModalTerrano aberto={aberto} titulo="Como ler o círculo" contexto={animal} icone={Info} largura="compacta" onFechar={() => abrir(false)} onAbrir={() => abrir(true)} gatilho={<Button type="button" variant="outline" size="icon" className="ajuda" aria-label="Entenda as fases"><Info /></Button>}><dl className="grid grid-cols-2 gap-3 rounded-lg bg-muted p-3 text-sm">
         <div><dt>Situação no centro</dt><dd className="font-bold">{situacao}</dd></div>
         <div><dt>Fase em verde</dt><dd className="font-bold">{fase === null ? "Não definida" : fases[fase].titulo}</dd></div>
       </dl>
       <div className="grid gap-2">
         {fases.map(({ id, titulo, Icone, texto }) =>
           <Button type="button" variant="outline" key={id} aria-current={id === fase ? "step" : undefined}
-            className="h-auto justify-start whitespace-normal p-3 text-left aria-[current=step]:bg-accent"
+            className="h-auto min-h-11 justify-start whitespace-normal p-3 text-left aria-[current=step]:bg-accent"
             onClick={() => { abrir(false); onFase(id); }}>
             <Icone aria-hidden /><span className="flex-1"><b className="block text-foreground">{titulo}</b>{texto}</span><ChevronRight aria-hidden />
           </Button>)}

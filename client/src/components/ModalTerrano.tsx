@@ -1,10 +1,13 @@
 import type { LucideIcon } from "lucide-react";
 import { X } from "lucide-react";
-import { useLayoutEffect, useRef, type ComponentPropsWithoutRef, type PointerEvent, type ReactNode, type Ref } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, type ComponentPropsWithoutRef, type PointerEvent, type ReactNode, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import "./modal-terrano.css";
+
+/** O contexto da ficha atravessa os portais. Uma janela filha pode identificar outro registro ou omitir a identificação com null. */
+export const ContextoModaisFicha = createContext<string | undefined>(undefined);
 
 export type TomModal = "primario" | "azul" | "violeta" | "ambar" | "perigo";
 /** compacta: confirmação e poucos campos · padrao: formulário e detalhe · ampla: tabela · maxima: tabela larga ou duas colunas. */
@@ -50,10 +53,12 @@ function mostrarTextoCortado(evento: PointerEvent<HTMLDivElement>) {
 
 /** Padrão único dos modais: ícone, título e contexto no topo; corpo rolável; ações sempre à vista no rodapé. */
 export function ModalTerrano({
-  aberto = true, titulo, contexto, icone: Icone, tom = "primario", largura = "padrao", onFechar, bloqueado = false,
+  aberto = true, titulo, contexto: contextoProprio, icone: Icone, tom = "primario", largura = "padrao", onFechar, bloqueado = false,
   mostrarFechar = true, rotuloFechar = "Fechar", rodape, gatilho, onAbrir, etapa, corpoLivre = false, alturaFixa = false, refTitulo, refConteudo,
   children, className, onEscapeKeyDown, ...conteudo
 }: ModalTerranoProps) {
+  const ficha = useContext(ContextoModaisFicha);
+  const contexto = contextoProprio === undefined ? ficha : contextoProprio;
   const corpo = useRef<HTMLDivElement>(null);
   const etapaAnterior = useRef(etapa);
   const alturaAnterior = useRef(0);
@@ -78,6 +83,7 @@ export function ModalTerrano({
       {...conteudo}
       ref={refConteudo}
       showCloseButton={false}
+      data-ficha={ficha ? "individual" : undefined}
       data-tom={tom}
       data-largura={largura}
       data-altura={alturaFixa ? "fixa" : undefined}

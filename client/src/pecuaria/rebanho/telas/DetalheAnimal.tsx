@@ -17,7 +17,7 @@ import { linkFichaAnimal, linkFichaLote } from "../lib/navegacao";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HeartPulse, History, GitBranch, Milk, Leaf, Plus, ArchiveX, ArrowLeft, Baby, CalendarDays, Dna, Hash, Home, IdCard, LogIn, MapPin, Mars, Nfc, Scale, Target, TriangleAlert, Venus, ArrowLeftRight, Archive, Scissors, Tags } from "lucide-react";
-import { ModalTerrano } from "@/components/ModalTerrano";
+import { ContextoModaisFicha, ModalTerrano } from "@/components/ModalTerrano";
 import { fracaoReduzida } from "../lib/composicao";
 import {
   buscarComposicaoSugerida, buscarFichaAnimal, darBaixaAnimal, desfazerDestinoAnimal, desfazerLocalizacaoAnimal,
@@ -44,6 +44,7 @@ import { navegarPara } from "../../../router";
 import { podeAcessarArea } from "../../../estoque/navegacao";
 import { linkOperacaoFinanceira } from "../../../financeiro/navegacao";
 import { PesoEGanho } from "../components/PesoEGanho";
+import { BaixaOriginal, ImpactoCategoria, ImpactoFinalidade, ImpactoMovimentacao } from "../components/ImpactosFichaAnimal";
 import { HistoricoBaixas } from "../components/HistoricoBaixas";
 import { HistoricoProdutivoLeite } from "../leite/HistoricoProdutivoLeite";
 import { HistoricoMovimentacoes } from "../components/HistoricoMovimentacoes";
@@ -125,6 +126,7 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
   useEffect(() => setDocumentosLeite(false), [id]);
   const [historicosDetalhe, setHistoricosDetalhe] = useState(false);
   const [baixasDetalhe, setBaixasDetalhe] = useState(false);
+  const [acoesManejo, setAcoesManejo] = useState<HTMLDivElement | null>(null);
   const [manejoDetalhe, setManejoDetalhe] = useState(false);
   const [erroFilhos, setErroFilhos] = useState<string | null>(null);
   const [acoesAbertas, setAcoesAbertas] = useState(false);
@@ -321,6 +323,11 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
   const composicaoOrdenada = [...animal.composicao].sort((a, b) => b.fracao64 - a.fracao64);
   const somaComposicao = animal.composicao.reduce((total, item) => total + item.fracao64, 0);
 
+  const identificacaoAnimal = [animal.brinco, animal.nome].filter(Boolean).join(" · ");
+  const acoesDeBaixa = <>
+    <Button danger onClick={() => { setAcoesAbertas(false); setDandoBaixa(true); }}>Dar baixa</Button>
+    <Button danger onClick={() => { setAcoesAbertas(false); setExcluindoCadastro(true); }}>Excluir cadastro</Button>
+  </>;
   const comandosAnimal = <>
                 <Button secondary onClick={() => { setAcoesAbertas(false); setMovimentando(true); }}>Movimentar</Button>
                 <Button secondary onClick={() => { setAcoesAbertas(false); setManejoDetalhe(true); }}>Desmama e castração</Button>
@@ -334,8 +341,7 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
                 {secaoAtiva !== "geral" && <Button secondary onClick={() => { setAcoesAbertas(false); setEditandoDados(true); }}>Editar dados</Button>}
                 <Button secondary onClick={() => { setAcoesAbertas(false); setEditandoComposicao(true); }}>Editar composição</Button>
                 <Button secondary onClick={() => { setAcoesAbertas(false); setBaixaHistorica({}); }}>Regularizar baixa histórica</Button>
-                <Button danger onClick={() => { setAcoesAbertas(false); setDandoBaixa(true); }}>Dar baixa</Button>
-                <Button danger onClick={() => { setAcoesAbertas(false); setExcluindoCadastro(true); }}>Excluir cadastro</Button>
+                {secaoAtiva === "reproducao" ? <div className="repro-opcoes-risco">{acoesDeBaixa}</div> : acoesDeBaixa}
   </>;
   const acoesCabecalho = podeLancar && <div className="flex max-w-full flex-wrap gap-2 lg:max-w-[560px] lg:justify-end">
           {ativo ? <>
@@ -350,7 +356,8 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
             </div>
           </> : <Button onClick={() => { setErroAcao(null); setEstornandoBaixa(true); }}>Estornar baixa</Button>}
         </div>;
-  return <PaginaFinanceira>
+  const contextoModais = secaoAtiva === "reproducao" ? identificacaoAnimal : undefined;
+  return <ContextoModaisFicha.Provider value={contextoModais}><PaginaFinanceira>
     <nav aria-label="Navegação" className="pec-breadcrumb">{rotuloVoltar !== "Rebanho" && <><button type="button" onClick={() => navegarPara("/pecuaria/rebanho")}>Rebanho</button><span aria-hidden="true">/</span></>}<button type="button" onClick={onVoltar}>{rotuloVoltar}</button><span aria-hidden="true">/</span><span aria-current="page">{animal.brinco}</span>{new URLSearchParams(window.location.search).has("participacaoId") && new URLSearchParams(window.location.search).get("retorno")?.startsWith("/pecuaria/") && <a className="underline" href={new URLSearchParams(window.location.search).get("retorno")!} onClick={e => { if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); navegarPara(new URLSearchParams(window.location.search).get("retorno")!); } }}>Voltar ao protocolo</a>}</nav>
     {erro && <div className="mt-3"><ErrorBox erro={erro} /></div>}
     <article className="pec-ficha ficha-v4 ficha-animal-geral">
@@ -491,7 +498,10 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
       </section></ModalTerrano>
 <ModalTerrano aberto={historicosDetalhe} titulo="Histórico de movimentações" icone={ArrowLeftRight} largura="ampla" onFechar={() => setHistoricosDetalhe(false)}><HistoricoMovimentacoes carregar={carregarMovimentacoes} mostrarDirecao podeLancar={podeLancar} recarregarToken={refreshToken} onAbrir={mov => setMovimentacaoAbertaId(mov.id)} onMudou={() => { void carregar(); }}/></ModalTerrano>
 <ModalTerrano aberto={baixasDetalhe} titulo="Baixa e autoria" icone={Archive} largura="ampla" onFechar={() => setBaixasDetalhe(false)}><HistoricoBaixas historicoBaixas={animal.historicoBaixas} onRevisar={podeLancar ? baixa => { setBaixasDetalhe(false); setBaixaHistorica({ baixa }); } : undefined}/></ModalTerrano>
-<ModalTerrano aberto={manejoDetalhe} titulo="Desmama e castração" icone={Scissors} largura="ampla" onFechar={() => setManejoDetalhe(false)}><ManejoAnimal animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} localizacoes={animal.historicoLocalizacoes} baixaData={animal.baixa?.data ?? null} podeLancar={podeLancar} onSalvo={() => { void carregar(); }}/></ModalTerrano>
+<ModalTerrano aberto={manejoDetalhe} titulo="Desmama e castração" contexto={identificacaoAnimal} icone={Scissors}
+  rodape={podeLancar && localizacaoAtual?.propriedade?.id ? <div className="flex justify-end" ref={setAcoesManejo} /> : undefined}
+  onFechar={() => setManejoDetalhe(false)}>
+  <ManejoAnimal emConsulta portalAcao={acoesManejo} identificacaoAnimal={identificacaoAnimal} animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id ?? null} localizacoes={animal.historicoLocalizacoes} baixaData={animal.baixa?.data ?? null} podeLancar={podeLancar} onSalvo={() => { void carregar(); }}/></ModalTerrano>
       {animal.sexo === "F" && <section id="ficha-painel-producao" role="tabpanel" aria-labelledby="aba-producao" hidden={secaoAtiva !== "producao"}>
         {abasAbertas.has("producao") && <div id="producao-leite">
           <HistoricoProdutivoLeite
@@ -511,7 +521,7 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
         menuFicha={acoesAbertas && ativo && podeLancar && secaoAtiva === "reproducao" ? {
           acoes: comandosAnimal, fechar: () => setAcoesAbertas(false)
         } : undefined}
-        animalId={animal.id} identificacaoAnimal={[animal.brinco, animal.nome].filter(Boolean).join(" · ")} propriedadeId={sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null} podeLancar={podeLancar} recarregarToken={refreshToken} onMudou={() => { void carregar(); }} />}</section>}
+        animalId={animal.id} identificacaoAnimal={identificacaoAnimal} propriedadeId={sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null} podeLancar={podeLancar} recarregarToken={refreshToken} onMudou={() => { void carregar(); }} />}</section>}
       <section id="ficha-painel-sanidade" role="tabpanel" aria-labelledby="aba-sanidade" hidden={secaoAtiva !== "sanidade"} className="scroll-mt-6">
       {abasAbertas.has("sanidade") && <SanidadeAnimal animalId={animal.id} propriedadeId={sitioConsulta ?? localizacaoAtual?.propriedade?.id ?? null} podeLancar={podeLancar} recarregarToken={refreshToken} onMudou={() => { void carregar(); }} />}
       </section>
@@ -519,7 +529,7 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
       {abasAbertas.has("nutricao") && <NutricaoAnimal animalId={animal.id} recarregarToken={refreshToken} />}
 
       </section>
-    {identificandoCria && <IdentificarCria animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id??null} nomeInicial={animal.nome} onFechar={()=>setIdentificandoCria(false)} onSalvo={()=>{setIdentificandoCria(false);void carregar();}} />}
+    {identificandoCria && <IdentificarCria identificacaoAnimal={identificacaoAnimal} animalId={animal.id} propriedadeId={localizacaoAtual?.propriedade?.id??null} nomeInicial={animal.nome} onFechar={()=>setIdentificandoCria(false)} onSalvo={()=>{setIdentificandoCria(false);void carregar();}} />}
     </article>
 
     {editandoDados && <FormDadosAnimal animal={animal} onFechar={() => setEditandoDados(false)} onSalvo={async (atualizado) => { setAnimal(atualizado); tocar(); setEditandoDados(false); }} />}
@@ -537,12 +547,21 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
     {baixaHistorica && catalogos && <FormBaixaHistorica animal={animal} baixa={baixaHistorica.baixa} motivos={catalogos.motivosBaixa} onFechar={() => setBaixaHistorica(null)} onSalvo={async () => { const ficha = await buscarFichaAnimal(animal.id, { periodoDias: periodoGmd }, sitioConsulta); setAnimal(ficha); tocar(); setBaixaHistorica(null); }} />}
     {dandoBaixa && catalogos && <FormBaixa animal={animal} motivos={catalogos.motivosBaixa} onFechar={() => setDandoBaixa(false)} onSalvo={async (atualizado) => { setAnimal(atualizado); tocar(); setDandoBaixa(false); }} />}
 
-    {voltandoAutomatico && <ModalMotivo titulo="Voltar ao automático" eyebrow={`Animal ${animal.brinco}`} impacto={<p>O animal passa a ser {animal.categoriaCalculada?.nome ?? "Sem categoria"} pelo cálculo.</p>} labelConfirmar="Confirmar" confirmando={emAcao} erro={erroAcao} onFechar={() => setVoltandoAutomatico(false)} onConfirmar={(motivo) => { void executar(() => removerCategoriaManual(animal.id, { motivo }), () => setVoltandoAutomatico(false)); }} />}
-    {estornandoBaixa && <ModalMotivo titulo="Estornar baixa" eyebrow={`Animal ${animal.brinco}`} labelConfirmar="Confirmar estorno" confirmando={emAcao} erro={erroAcao} onFechar={() => setEstornandoBaixa(false)} onConfirmar={(motivo) => { void executar(() => estornarBaixaAnimal(animal.id, { motivo }), () => setEstornandoBaixa(false)); }} />}
-    {excluindoCadastro && <ModalMotivo titulo="Excluir cadastro" eyebrow={`Animal ${animal.brinco}`} impacto={<p>O animal receberá uma baixa do tipo "Cadastro indevido" e deixará de contar como ativo. Esta ação pode ser estornada depois, reabrindo o cadastro.</p>} labelConfirmar="Excluir cadastro" confirmando={emAcao} erro={erroAcao} onFechar={() => setExcluindoCadastro(false)} onConfirmar={(motivo) => { void executar(() => darBaixaAnimal(animal.id, { data: hoje(), tipo: "CADASTRO_INDEVIDO", motivoId: null, observacao: motivo }), () => setExcluindoCadastro(false)); }} />}
+    {voltandoAutomatico && <ModalMotivo titulo="Voltar ao automático" eyebrow={identificacaoAnimal} resumo={<ImpactoCategoria animal={animal}/>} icone={Tags} risco={false} impacto={<p>O animal passa a ser {animal.categoriaCalculada?.nome ?? "Sem categoria"} pelo cálculo.</p>} labelConfirmar="Voltar ao automático" confirmando={emAcao} erro={erroAcao} onFechar={() => setVoltandoAutomatico(false)} onConfirmar={(motivo) => { void executar(() => removerCategoriaManual(animal.id, { motivo }), () => setVoltandoAutomatico(false)); }} />}
+    {estornandoBaixa && <ModalMotivo titulo="Estornar baixa" eyebrow={identificacaoAnimal} resumo={<BaixaOriginal baixa={animal.baixa}/>}
+      impacto={<p>O animal voltará ao cadastro ativo.</p>} labelMotivo="Motivo do estorno" labelConfirmar="Estornar baixa" confirmando={emAcao} erro={erroAcao} onFechar={() => setEstornandoBaixa(false)} onConfirmar={(motivo) => { void executar(() => estornarBaixaAnimal(animal.id, { motivo }), () => setEstornandoBaixa(false)); }} />}
+    {excluindoCadastro && <ModalMotivo titulo="Excluir cadastro" eyebrow={identificacaoAnimal} impacto={<p>O animal receberá uma baixa do tipo "Cadastro indevido" e deixará de contar como ativo. Esta ação pode ser estornada depois, reabrindo o cadastro.</p>} labelConfirmar="Excluir cadastro" confirmando={emAcao} erro={erroAcao} onFechar={() => setExcluindoCadastro(false)} onConfirmar={(motivo) => { void executar(() => darBaixaAnimal(animal.id, { data: hoje(), tipo: "CADASTRO_INDEVIDO", motivoId: null, observacao: motivo }), () => setExcluindoCadastro(false)); }} />}
 
-    <ConfirmDialog open={desfazendoLocalizacao} title="Desfazer última movimentação?" message={<>{erroAcao && <p className="mb-2 text-destructive">{erroAcao}</p>}<p>A localização atual será removida e a anterior será reaberta.</p></>} confirmLabel="Desfazer movimentação" cancelLabel="Manter" tone="danger" processando={emAcao} onCancel={() => setDesfazendoLocalizacao(false)} onConfirm={() => { void executar(() => desfazerLocalizacaoAnimal(animal.id), () => setDesfazendoLocalizacao(false)); }} />
-    <ConfirmDialog open={desfazendoDestino} title="Desfazer última mudança de finalidade?" message={<>{erroAcao && <p className="mb-2 text-destructive">{erroAcao}</p>}<p>A finalidade atual será removida e a anterior será reaberta.</p></>} confirmLabel="Desfazer mudança" cancelLabel="Manter" tone="danger" processando={emAcao} onCancel={() => setDesfazendoDestino(false)} onConfirm={() => { void executar(() => desfazerDestinoAnimal(animal.id), () => setDesfazendoDestino(false)); }} />
+    <ConfirmDialog open={desfazendoLocalizacao} contexto={identificacaoAnimal} focoInicial="cancelar" title="Desfazer última movimentação?" message={<div className="grid gap-3 text-foreground">
+      {erroAcao && <p role="alert" className="text-destructive">{erroAcao}</p>}
+      <ImpactoMovimentacao animal={animal} />
+      <p>A localização atual será removida e a anterior será reaberta.</p>
+    </div>} confirmLabel="Desfazer movimentação" cancelLabel="Cancelar" tone="danger" processando={emAcao} onCancel={() => setDesfazendoLocalizacao(false)} onConfirm={() => { void executar(() => desfazerLocalizacaoAnimal(animal.id), () => setDesfazendoLocalizacao(false)); }} />
+    <ConfirmDialog open={desfazendoDestino} contexto={identificacaoAnimal} focoInicial="cancelar" title="Desfazer última mudança de finalidade?" message={<div className="grid gap-3 text-foreground">
+      {erroAcao && <p role="alert" className="text-destructive">{erroAcao}</p>}
+      <ImpactoFinalidade animal={animal} />
+      <p>A finalidade atual será removida e a anterior será reaberta.{animal.sexo === "F" && " Se houve mudança de papel reprodutivo vinculada a esse registro, ela também será desfeita."}</p>
+    </div>} confirmLabel="Desfazer mudança" cancelLabel="Cancelar" tone="danger" processando={emAcao} onCancel={() => setDesfazendoDestino(false)} onConfirm={() => { void executar(() => desfazerDestinoAnimal(animal.id), () => setDesfazendoDestino(false)); }} />
     <ConfirmDialog open={!!excluindoPesagem} title="Excluir pesagem?" message={<>{erroAcao && <p className="mb-2 text-destructive">{erroAcao}</p>}<p>Esta pesagem será removida permanentemente do histórico do animal.</p></>} confirmLabel="Excluir pesagem" cancelLabel="Manter" tone="danger" processando={emAcao} onCancel={() => setExcluindoPesagem(null)} onConfirm={() => { void excluirPesagemConfirmada(); }} />
 
     {movimentacaoAbertaId && <DetalheMovimentacao id={movimentacaoAbertaId} podeLancar={podeLancar} onFechar={() => setMovimentacaoAbertaId(null)} onMudou={() => { void carregar(); }} />}
@@ -558,5 +577,5 @@ export function DetalheAnimal({ id, onVoltar, podeLancar = true, rotuloVoltar = 
       onConfirm={() => { void aplicarComposicaoSugerida(); }}
       onCancel={() => setSugestaoComposicao(null)}
     />
-  </PaginaFinanceira>;
+  </PaginaFinanceira></ContextoModaisFicha.Provider>;
 }

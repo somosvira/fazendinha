@@ -1,5 +1,6 @@
 import { previaImpactosTeste } from "./impactos.fixture";
 // @vitest-environment jsdom
+import { createPortal } from "react-dom";
 import { EditorExecucaoProtocolo } from "../protocolos/EditorExecucaoProtocolo";
 import { reqProtocolo, type TarefaOperacional } from "../protocolos/api";
 import { alterarControle } from "../../../lib/controles.fixture";
@@ -427,4 +428,90 @@ it("aplicação coordenada só entrega fato e hash após conferir impacto explí
   fireEvent.change(screen.getByLabelText("Motivo da confirmação"), { target: { value: "Confirmado com responsável" } });
   fireEvent.click(screen.getByLabelText(/Conferi as participações/)); fireEvent.click(screen.getByRole("button", { name: "Confirmar dados e impactos" }));
   await waitFor(() => expect(registrar).toHaveBeenCalledWith(expect.objectContaining({ animalId: "animal", propriedadeId: 1, chave: expect.any(String), impacto: { revisao: "a".repeat(64), motivo: "Confirmado com responsável" } })));
+});
+
+
+it("isola o envio do formulário filho na aplicação sanitária", async () => {
+  const registrar = vi.fn();
+  render(<FormAplicacaoServico animalId="animal" propriedadeId={1} onFechar={vi.fn()} onSalvo={vi.fn()}
+    onRegistrar={registrar}
+    conteudoExtra={createPortal(<form aria-label="Cadastro auxiliar da aplicação" onSubmit={e => e.preventDefault()}>
+      <button type="submit">Salvar cadastro auxiliar</button>
+    </form>, document.body)} />);
+  await screen.findByRole("option", { hidden: true, name: "Tratamento personalizado" });
+  fireEvent.submit(document.querySelector(`form[aria-label="Cadastro auxiliar da aplicação"]`)!);
+  expect(screen.queryByText("Selecione o tipo de aplicação.")).toBeNull();
+  expect(registrar).not.toHaveBeenCalled();
+  expect(vi.mocked(reqSanidade).mock.calls.some(([caminho]) => caminho === "/aplicacoes/coletivas")).toBe(false);
+});
+
+
+it("protege a escolha explícita do medicamento no preparo e ignora a carga inicial", async () => {
+  const fechar = vi.fn();
+  const props = {
+    animalId: "animal", propriedadeId: 1, onFechar: fechar, onSalvo: vi.fn(),
+    identificacaoPreparo: "Matriz 101", onConferirConjunto: vi.fn(),
+  };
+  const { unmount } = render(<FormAplicacaoServico {...props}
+    parametrosIniciais={{ produtoId: "produto", tipoAplicacaoId: "tipo", dose: "2.5", unidade: "ML" }} />);
+  await screen.findByRole("option", { hidden: true, name: "Tratamento personalizado" });
+  fireEvent.click(screen.getByRole("button", { name: "Voltar à etapa" }));
+  expect(fechar).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText("Descartar alterações?")).toBeNull();
+  unmount();
+
+  render(<FormAplicacaoServico {...props} />);
+  await screen.findByRole("option", { hidden: true, name: "Tratamento personalizado" });
+  fireEvent.click(screen.getByRole("button", { name: "Medicamento do estoque" }));
+  fireEvent.click(await screen.findByRole("radio", { name: /Medicamento teste/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Usar produto selecionado" }));
+  fireEvent.click(screen.getByRole("button", { name: "Voltar à etapa" }));
+  expect(await screen.findByText("Descartar alterações?")).toBeTruthy();
+  expect(fechar).toHaveBeenCalledTimes(1);
+});
+
+it("reabre o preparo da matriz com medicamento, responsável e carências, sem executar a aplicação", async () => {
+  const guardar = vi.fn().mockResolvedValue(undefined);
+  render(<FormAplicacaoServico animalId="animal" propriedadeId={1} identificacaoPreparo="101 · Amora"
+    animais={[{ id: "animal", brinco: "101", propriedadeId: 1 }]} momentoIatf="2026-01-03T11:00" onFechar={vi.fn()}
+    onSalvo={vi.fn()} onConferirConjunto={guardar} rotuloSubmeter="Guardar preparação"
+    preparoGuardado={{ animalId: "animal", propriedadeId: 1, data: "2026-01-03", tipoAplicacaoId: "tipo",
+      origemInsumo: "INCLUSO_SERVICO", operacaoServicoId: "servico", nomeProdutoAplicado: "Medicamento incluído",
+      responsavel: "Marta", dose: "2", unidadeDose: "ML", via: "Oral", estadoCarenciaLeite: "INFORMADO",
+      estadoCarenciaCarne: "NAO_INFORMADO", carenciaLeiteHoras: 0, carenciaCarneHoras: null }} />);
+  await screen.findByRole("option", { hidden: true, name: "Tratamento personalizado" });
+  expect(screen.getByRole("dialog", { name: "Preparar aplicação sanitária" })).toBeTruthy();
+  expect(screen.getByLabelText(/Medicamento utilizado/)).toHaveProperty("value", "Medicamento incluído");
+  expect(screen.getByLabelText("Nome do responsável")).toHaveProperty("value", "Marta");
+  fireEvent.click(screen.getByRole("button", { name: "Revisar preparação" }));
+  expect(guardar).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole("button", { name: "Guardar preparação" }));
+  await waitFor(() => expect(guardar).toHaveBeenCalledWith([expect.objectContaining({
+    animalId: "animal", origemInsumo: "INCLUSO_SERVICO", operacaoServicoId: "servico", dose: "2", unidadeDose: "ML",
+    responsavel: "Marta", via: "Oral", carenciaLeiteHoras: 0, carenciaCarneHoras: null,
+  })]));
+  expect(vi.mocked(reqSanidade).mock.calls.some(([caminho]) => caminho === "/aplicacoes/coletivas")).toBe(false);
+});
+
+it("revalida cadastros ao revisar e não transforma medicamento indisponível em texto livre", async () => {
+  vi.mocked(listarProdutos).mockRejectedValueOnce(new Error("Sem conexão")).mockResolvedValueOnce([]);
+  const guardar = vi.fn();
+  render(<FormAplicacaoServico animalId="animal" propriedadeId={1} identificacaoPreparo="101 · Amora"
+    animais={[{ id: "animal", brinco: "101", propriedadeId: 1 }]} momentoIatf="2026-01-03T11:00" onFechar={vi.fn()}
+    onSalvo={vi.fn()} onConferirConjunto={guardar} rotuloSubmeter="Guardar preparação"
+    preparoGuardado={{ animalId: "animal", propriedadeId: 1, data: "2026-01-03", tipoAplicacaoId: "tipo",
+      origemInsumo: "INCLUSO_SERVICO", operacaoServicoId: "servico", nomeProdutoAplicado: "Antigo", produtoId: "inativo",
+      dose: "2", unidadeDose: "ML", estadoCarenciaLeite: "NAO_INFORMADO", estadoCarenciaCarne: "NAO_INFORMADO",
+      carenciaLeiteHoras: null, carenciaCarneHoras: null }} />);
+  const tentar = await screen.findByRole("button", { name: "Tentar novamente" });
+  expect(screen.getByRole("button", { name: "Revisar preparação" })).toHaveProperty("disabled", true);
+  expect(screen.getByLabelText("Origem do medicamento").closest("fieldset[disabled]")).toBeTruthy();
+  fireEvent.submit(document.getElementById("form-aplicacao-sanitaria")!);
+  expect(guardar).not.toHaveBeenCalled();
+  fireEvent.click(tentar);
+  expect(await screen.findByText(/medicamento guardado está indisponível/)).toBeTruthy();
+  expect(screen.getByLabelText(/Medicamento utilizado/)).toHaveProperty("value", "");
+  fireEvent.click(screen.getByRole("button", { name: "Revisar preparação" }));
+  expect(screen.getByText("Informe o medicamento utilizado.")).toBeTruthy();
+  expect(guardar).not.toHaveBeenCalled();
 });

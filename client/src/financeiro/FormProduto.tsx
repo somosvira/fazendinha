@@ -96,7 +96,9 @@ export function OrigemCampo({ campo, origem, ocupado, somenteLeitura, onRestaura
  * (pecuária/financeiro). */
 const buscarTiposAplicacao = ({ busca, selecionadoId }: { busca: string; selecionadoId?: string }) => listarTiposAplicacaoSanitarios({ pagina: 1, busca, selecionadoId });
 
-export function FormProduto({ produto, parceiros: parceirosProp, categorias: categoriasProp, centros: centrosProp, onSalvo, onRestaurado, onRastreioMudou, propriedadeId, onFechar, somenteLeitura = false }: {
+export function FormProduto({ produto, parceiros: parceirosProp, categorias: categoriasProp, centros: centrosProp, onSalvo, onRestaurado, onRastreioMudou, propriedadeId, onFechar, contextoPreparo, usoInicial, somenteLeitura = false }: {
+  contextoPreparo?: string;
+  usoInicial?: "sanitario";
   produto: Produto | null; parceiros?: Parceiro[]; categorias?: Categoria[]; centros?: CentroCusto[];
   onSalvo: (salvo: Produto) => Promise<void> | void; /** Depois de restaurar um campo herdado do catálogo (o painel continua aberto). */ onRestaurado?: (produto: Produto) => void; onRastreioMudou?: () => void; propriedadeId?: number; onFechar: () => void; somenteLeitura?: boolean;
 }) {
@@ -194,7 +196,7 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
   const [tipoAplicacaoId, setTipoAplicacaoId] = useState(produto?.perfilSanitario?.tipoAplicacaoId ?? "");
   const [materiaSeca, setMateriaSeca] = useState(produto?.perfilNutricional?.materiaSecaPercentual ?? "");
   const podeVerGenetica = podeAcessarArea("pecuaria");
-  const [usos, setUsos] = useState({ usoGenetico: produto?.usoGenetico ?? false, usoSanitario: produto?.usoSanitario ?? false, usoNutricional: produto?.usoNutricional ?? false });
+  const [usos, setUsos] = useState({ usoGenetico: produto?.usoGenetico ?? false, usoSanitario: produto?.usoSanitario ?? (usoInicial === "sanitario"), usoNutricional: produto?.usoNutricional ?? false });
   const [rastrearPartidas, setRastrearPartidas] = useState(produto?.rastrearPartidas ?? false);
   const [centroCustoIds, setCentroCustoIds] = useState<string[]>(() => produto?.centroCustoIds ?? []);
   const [fornecedorIds, setFornecedorIds] = useState<string[]>(() => produto?.fornecedores?.map((f) => f.id) ?? []);
@@ -240,7 +242,9 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
     .map((c) => ({ value: c.id, label: c.ativo === false ? `${c.nome} (inativo)` : c.nome, disabled: c.ativo === false }));
 
   const submeter = async (e: FormEvent) => {
+    if (e.target !== e.currentTarget) return;
     e.preventDefault();
+    e.stopPropagation();
     if (somenteLeitura || emCurso.current) return;
     const novosErros: Record<string, string> = {};
     if (nome.trim().length > 80) novosErros.nome = "O nome da referência ultrapassa 80 caracteres. Edite o nome para criar o produto.";
@@ -393,7 +397,7 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
   };
 
   const formId = "form-produto-financeiro";
-  return <PainelCadastro icon={Package} alteracoesExternas={controlesAlterados || materialId !== (produto?.materialGeneticoId ?? "") || JSON.stringify(centroCustoIds) !== JSON.stringify(produto?.centroCustoIds ?? []) || JSON.stringify(fornecedorIds) !== JSON.stringify(produto?.fornecedores?.map(f => f.id) ?? [])} bloqueado={salvando} aberto titulo={produto ? `${somenteLeitura ? "Consultar" : "Editar"} ${produto.nome}` : "Novo produto"} onFechar={() => { if (!emCurso.current) onFechar(); }}
+  return <PainelCadastro icon={Package} subtitulo={contextoPreparo} camada={contextoPreparo ? "sobreDetalhe" : undefined} alteracoesExternas={controlesAlterados || materialId !== (produto?.materialGeneticoId ?? "") || JSON.stringify(centroCustoIds) !== JSON.stringify(produto?.centroCustoIds ?? []) || JSON.stringify(fornecedorIds) !== JSON.stringify(produto?.fornecedores?.map(f => f.id) ?? [])} bloqueado={salvando} aberto titulo={produto ? `${somenteLeitura ? "Consultar" : "Editar"} ${produto.nome}` : "Novo produto"} onFechar={() => { if (!emCurso.current) onFechar(); }}
     erroRodape={erroGeral || (Object.keys(erros).length ? `Revise os campos indicados para ${produto ? "salvar" : "criar"} o produto.` : null)}
     onOpenAutoFocus={produto || somenteLeitura || document.querySelector("[data-design-operacional]") ? undefined : (evento) => {
       const alvo = formulario.current?.querySelector<HTMLElement>("#produto-referencia");
@@ -401,7 +405,7 @@ export function FormProduto({ produto, parceiros: parceirosProp, categorias: cat
       evento.preventDefault();
       alvo.focus();
     }}
-    rodape={<>{!somenteLeitura && <Button type="submit" form={formId} disabled={salvando || carregando} carregando={salvando}>{salvando ? "Salvando…" : produto ? "Salvar produto" : "Criar produto"}</Button>}</>}>
+    rodape={fechar => !somenteLeitura && <div className="flex flex-wrap justify-end gap-2">{contextoPreparo && <Button secondary type="button" onClick={fechar} disabled={salvando}>Voltar à seleção</Button>}<Button type="submit" form={formId} disabled={salvando || carregando} carregando={salvando}>{salvando ? "Salvando…" : produto ? "Salvar produto" : contextoPreparo ? "Salvar no catálogo" : "Criar produto"}</Button></div>}>
     <form ref={formulario} id={formId} onSubmit={submeter} noValidate>
       <fieldset disabled={somenteLeitura} className="cadastro-grid grid min-w-0 gap-6">
 

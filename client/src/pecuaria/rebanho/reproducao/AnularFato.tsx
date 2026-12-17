@@ -127,11 +127,11 @@ export function AnularFato({
   }
 
   const rodape = <>
-    {emRevisao && <Button secondary disabled={ocupado} onClick={() => { setRevisando(false); setErro(null); }}>Editar</Button>}
-    <Button danger={!sobreDetalhe || emRevisao} type="submit" form="anular-fato-v4"
+    {emRevisao && <Button secondary disabled={ocupado} onClick={() => { setRevisando(false); setErro(null); }}>Voltar à anulação</Button>}
+    {(!sobreDetalhe || !(previa?.impedimentos.length)) && <Button danger={!sobreDetalhe || emRevisao} type="submit" form="anular-fato-v4"
       disabled={ocupado || !autorizado}>
       {ocupado ? "Anulando…" : sobreDetalhe && !emRevisao ? "Revisar anulação" : "Confirmar anulação"}
-    </Button>
+    </Button>}
   </>;
 
   const corpo = <form id="anular-fato-v4" className="grid gap-4" onSubmit={e => { e.preventDefault(); void salvar(); }}>
@@ -194,7 +194,10 @@ export function AnularFato({
     const acao = tipo === "tentativas" ? "tentativa" : tipo === "partos" ? "parto" : tipo === "avaliacoes" ? "avaliacao" : "situacao";
     return <ModalAjusteReprodutivo acao={acao} titulo={titulo} animal={animal}
       etapa={emRevisao ? "revisao" : "preparacao"} alterado={!!(motivo || destinoConsumo || ciencia)}
-      onFechar={onFechar} bloqueado={ocupado} rodape={rodape}>{corpo}</ModalAjusteReprodutivo>;
+      onFechar={onFechar} bloqueado={ocupado} rodape={fechar => <>
+        {!emRevisao && <Button secondary disabled={ocupado} onClick={fechar}>{previa?.impedimentos.length ? "Voltar ao registro" : "Cancelar"}</Button>}
+        {rodape}
+      </>}>{corpo}</ModalAjusteReprodutivo>;
   }
   return <PainelCadastro icon={Undo2} aberto titulo={titulo} onFechar={onFechar} bloqueado={ocupado} rodape={rodape}>{corpo}</PainelCadastro>;
 }

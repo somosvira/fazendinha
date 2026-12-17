@@ -88,11 +88,6 @@
   font-weight: 700;
 }
 
-.parto-consulta-resumo {
-  background: color-mix(in srgb, #f2bc79 14%, var(--card));
-  border-color: color-mix(in srgb, #f2bc79 50%, var(--border));
-}
-
 .parto-consulta-cuidados { background: color-mix(in srgb, var(--primary) 4%, var(--card)); }
 
 .parto-consulta-grade {
@@ -108,20 +103,22 @@
 .parto-consulta-par {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  gap: 12px;
 }
 
 .parto-consulta-par article { padding: 12px 14px; display: grid; gap: 6px; min-width: 0; align-content: start; }
-.parto-consulta-par article + article { border-inline-start: 1px solid var(--border); }
+.parto-consulta-par article { border: 1px solid var(--border); border-radius: 8px; }
+.historia-parto .parto-consulta-par article .parto-consulta-grade:not(:empty) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.parto-consulta-par article [data-slot="button"] { min-height: 44px; height: auto; white-space: normal; }
 .parto-consulta-par article strong { overflow-wrap: anywhere; }
 .parto-consulta-par article small { display: flex; gap: 6px; align-items: center; color: var(--primary); font-weight: 600; }
 .parto-consulta-par article svg { width: 18px; height: 18px; }
-.parto-consulta-par article .parto-consulta-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 @media (max-width: 560px) {
   .parto-consulta-par { grid-template-columns: minmax(0, 1fr); }
-  .parto-consulta-par article + article { border-inline-start: 0; border-block-start: 1px solid var(--border); }
 }
 
 .parto-cuidado {
@@ -184,4 +181,10 @@
     gap: 12px;
     overflow-wrap: anywhere;
   }
+}
+
+/* A grade de síntese mantém as duas colunas do exame, inclusive no histórico. */
+.modal-historia-ciclo.historia-parto .repro-grade-dados dl:not(:empty) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
 }

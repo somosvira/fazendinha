@@ -1,7 +1,7 @@
 import { textoIdeagri } from "@/pecuaria/textoIdeagri";
 import { formatarLancamento } from "./data-lancamento";
 import { useEffect, useState, type ReactNode } from "react";
-import { CalendarDays, CalendarClock } from "lucide-react";
+import { CalendarDays, CalendarClock, ArrowLeft } from "lucide-react";
 import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import { Button, ErrorBox } from "../../../financeiro/financeiro-ui";
 import { formatBRDateISO } from "../../../lib/hoje";
@@ -85,7 +85,8 @@ export function PrevisaoPartoModal({
     return () => controle.abort();
   }, [animalId, propriedadeId, hoje, gestacaoId, recarregar]);
 
-  return <DialogFinanceiro icon={CalendarClock} titulo="Previsão de parto" eyebrow={animal} onClose={onFechar}>
+  return <DialogFinanceiro icon={CalendarClock} titulo="Previsão de parto" eyebrow={animal} onClose={onFechar} largura="compacta"
+    rodape={<Button secondary onClick={onFechar}><ArrowLeft aria-hidden="true"/>Voltar à gestação</Button>}>
     <div className="grid gap-4">
       <ErrorBox erro={erro}/>
       {gestacao ? <DetalhesPrevisao gestacao={gestacao} hoje={hoje}/>

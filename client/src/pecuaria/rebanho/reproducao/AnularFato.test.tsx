@@ -31,7 +31,7 @@ it("mantém a escolha e o motivo ao voltar da revisão da ficha e grava somente 
   fireEvent.click(revisar);
   expect(screen.getByText("Tentativa registrada na matriz errada")).toBeTruthy();
   expect(reqV4).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Voltar à anulação" }));
   expect((screen.getByRole("radio", { name: /Devolver ao estoque/ }) as HTMLInputElement).checked).toBe(true);
   fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
   await screen.findByRole("dialog", { name: "Descartar alterações?" });
@@ -50,8 +50,8 @@ it("impedimento da prévia bloqueia a revisão e a gravação na ficha", async (
   vi.mocked(reqV4).mockResolvedValueOnce({ fingerprint: "f", impedimentos: ["Há uma gestação vinculada"], efeitos: [], criasIds: [] });
   render(<AnularFato tipo="tentativas" id="t" propriedadeId={7} sobreDetalhe onFechar={vi.fn()} onSalvo={vi.fn()} />);
   await screen.findByText("Há uma gestação vinculada");
-  const revisar = screen.getByRole("button", { name: "Revisar anulação" }) as HTMLButtonElement;
-  expect(revisar.disabled).toBe(true);
+  expect(screen.queryByRole("button", { name: "Revisar anulação" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Voltar ao registro" })).toBeTruthy();
   fireEvent.submit(document.getElementById("anular-fato-v4")!);
   expect(reqV4).toHaveBeenCalledTimes(1);
 });

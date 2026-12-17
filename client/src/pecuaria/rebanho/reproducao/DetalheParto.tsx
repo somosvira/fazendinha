@@ -1,6 +1,7 @@
 import { textoIdeagri } from "@/pecuaria/textoIdeagri";
-import { Baby, Milk, Scale } from "lucide-react";
+import { Baby, Scale } from "lucide-react";
 import { formatarLancamento } from "./data-lancamento";
+import { DadoReprodutivo, GradeReprodutiva } from "./GradeReprodutiva";
 import { VacaIcon } from "@/components/icons/VacaIcon";
 import { BezerroIcon } from "@/components/icons/BezerroIcon";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -194,8 +195,8 @@ function CadastroEscore({ parto, propriedadeId, onFechar, onSalvo, sobreDetalhe 
     catch (e) { setErro(e instanceof Error ? e.message : "Não foi possível registrar o escore."); }
     finally { enviando.current = false; setSalvando(false); }
   }
-  return <PainelCadastro icon={Scale} aberto compacto camada={sobreDetalhe ? "sobreDetalhe" : "padrao"} titulo="Registrar escore de condição corporal (ECC)" onFechar={onFechar} bloqueado={salvando} alteracoesExternas={!!valor || !!data} rodape={<><Button type="submit" form="cadastro-ecc-parto" disabled={salvando}>Registrar escore</Button></>}>
-    <form id="cadastro-ecc-parto" onSubmit={salvar} className="grid gap-4"><ErrorBox erro={erro}/><dl className="grid grid-cols-2 gap-3"><div><dt>Matriz</dt><dd>{parto.matriz.brinco}{parto.matriz.nome ? ` · ${parto.matriz.nome}` : ""}</dd></div><div><dt>Data do parto</dt><dd>{formatBRDateISO(parto.data)}</dd></div></dl><label className="grid gap-1 text-sm">Data real da avaliação<DatePicker value={data} onChange={setData}/></label><label className="grid gap-1 text-sm">Valor do escore<Input inputMode="decimal" className={classeInput} value={valor} onChange={e => setValor(e.target.value)}/></label></form>
+  return <PainelCadastro icon={Scale} aberto compacto camada={sobreDetalhe ? "sobreDetalhe" : "padrao"} titulo="Registrar escore de condição corporal (ECC)" subtitulo={[parto.matriz.brinco, parto.matriz.nome, formatBRDateISO(parto.data)].filter(Boolean).join(" · ")} onFechar={onFechar} bloqueado={salvando} alteracoesExternas={!!valor || !!data} rodape={fechar => <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" onClick={fechar} disabled={salvando}>Voltar</Button><Button type="submit" form="cadastro-ecc-parto" disabled={salvando}>Registrar escore</Button></div>}>
+    <form id="cadastro-ecc-parto" onSubmit={salvar} className="grid gap-4"><ErrorBox erro={erro}/><label className="grid gap-1 text-sm">Data real da avaliação<DatePicker value={data} onChange={setData}/></label><label className="grid gap-1 text-sm">Valor do escore<Input inputMode="decimal" className={classeInput} value={valor} onChange={e => setValor(e.target.value)}/></label></form>
   </PainelCadastro>;
 }
 
@@ -536,22 +537,24 @@ export function DetalheParto({
       {podeEditar && acao === "anular" && <AnularFato sobreDetalhe={emModal} animal={animalDoAjuste} contexto={contextoDoAjuste}
         resumo={[["Desfecho", texto(p.desfecho ?? p.tipo)], ["Responsável", p.responsavel ?? "Não informado"]]} tipo="partos" id={p.id} propriedadeId={propriedadeId} onFechar={() => setAcao(null)} onSalvo={atualizar}/>}
       {criaAberta && <DialogFinanceiro icon={Baby} titulo={`Cria ${criaAberta.ordem}`} elevado={emModal} className={emModal ? "z-[1220]" : undefined} onClose={()=>setCriaAberta(null)}><div><p>{criaAberta.viva ? "Viva · identificação provisória" : "Sem vida · sem cadastro de animal ativo"}</p><p className="mt-2">Sexo: {texto(criaAberta.sexo)}</p><p className="mt-2">Peso informado: {texto(registro(criaAberta.filiacaoSnapshot).pesoKg)}</p></div></DialogFinanceiro>}
-      {podeEditar && criaSelecionada && <DialogFinanceiro icon={Milk} titulo={`Colostro · cria ${criaSelecionada.ordem}`} elevado={emModal} className={emModal ? "z-[1220]" : undefined} onClose={() => setCriaColostro(null)}>
-        <div><ColostroCria key={criaSelecionada.id} criaId={criaSelecionada.id} propriedadeId={propriedadeId} dataParto={p.data} podeLancar={podeLancar} onMudou={atualizar}/></div>
-      </DialogFinanceiro>}
+      {podeEditar && criaSelecionada && <ColostroCria key={criaSelecionada.id} criaId={criaSelecionada.id}
+        propriedadeId={propriedadeId} dataParto={p.data} podeLancar={podeLancar} onMudou={atualizar}
+        modal={{ titulo: "Fornecimento de colostro", cria: identificacaoCria(criaSelecionada) || `Cria ${criaSelecionada.ordem}`,
+          matriz: animalDoAjuste, fechar: () => setCriaColostro(null) }}/>}
   </>;
   const autoria = <>
         <dl className={modal ? "parto-consulta-grade" : "grid gap-3 sm:grid-cols-2"}>
-          <div>
+          {!modal && <div>
             <dt>Responsável pelo parto</dt>
             <dd>{p.responsavel ?? "Não informado"}</dd>
-          </div>
+          </div>}
           <div>
             <dt>Lançado por</dt>
             <dd>{p.lancador?.nome ?? "Não informado"}</dd>
           </div>
           {modal ? <>
-            <div><dt>Origem do registro</dt><dd>{p.declaracaoConciliada ? "Parto com declaração conciliada" : "Registro de parto"}</dd></div>
+            <div><dt>Parto induzido</dt><dd>{texto(p.induzido)}</dd></div>
+            <div><dt>Dificuldade no parto</dt><dd>{texto(p.dificuldade)}</dd></div>
             <div><dt>Data do parto</dt><dd>{horarioRelatorio(formatBRDateISO(p.data), p.ocorridoEm, p.horarioEstimado)}</dd></div>
             {p.status !== "VALIDO" && <div><dt>Situação do registro</dt><dd>{texto(p.status)}</dd></div>}
           </> : <div><dt>Indução</dt><dd>{texto(p.induzido)}</dd></div>}
@@ -584,7 +587,7 @@ export function DetalheParto({
     const rotuloGenitor = (genitor?: { nome: string | null; brinco?: string; codigo?: string | null }) =>
       [genitor?.brinco || genitor?.codigo, genitor?.nome].filter(Boolean).join(" · ");
     return <>
-      <ModalHistoriaCiclo titulo={modal.titulo} animal={animal}
+      <ModalHistoriaCiclo titulo={modal.titulo} animal={animal} dataCabecalho={data}
         sintese={`${desfecho} · ${data}`} ocultarSintese
         assunto="Parto" fechar={modal.fechar} acoes={anular} registro={<div className="space-y-3">{autoria}{declaracao}</div>}
         vinculos={p.crias.length > 0 && p.crias.map(c => <VinculoModalHistoria key={c.id} id={c.id}
@@ -592,21 +595,19 @@ export function DetalheParto({
           metadado={`${data} · ${c.viva ? "Viva" : "Natimorta"}`}
           onAbrir={acionador => setOcorrenciaCria({ id: c.id, acionador })}/>)}>
         <div className="grid gap-3">
-          <section className="parto-consulta-grupo parto-consulta-resumo" aria-label="Desfecho e assistência">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2"><BezerroIcon className="size-[19px]" aria-hidden="true" />
-                <strong>{p.status === "ANULADO" || aborto ? desfecho : modal.titulo}</strong>
-                {p.ocorridoEm && <time className="whitespace-nowrap">{horarioRelatorio(data, p.ocorridoEm, p.horarioEstimado)}</time>}
-              </div>
-              <span>{numeroCrias}</span>
-            </div>
-            <dl className="parto-consulta-grade">
-              {!aborto && <div><dt>Tipo de parto</dt><dd>{p.tipo === "NASCIMENTO" ? "Não informado" : texto(p.tipo)}</dd></div>}
-              <div><dt>Parto induzido</dt><dd>{texto(p.induzido)}</dd></div>
-              <div><dt>Dificuldade no parto</dt><dd>{texto(p.dificuldade)}</dd></div>
-              <div><dt>Assistência</dt><dd>{p.assistenciaDescricao ?? "Não informada"}</dd></div>
-              {aborto && p.observacao && <div className="col-span-full"><dt>Explicação do aborto</dt><dd className="whitespace-pre-wrap">{textoIdeagri(p.observacao)}</dd></div>}
-            </dl>
+          <div className="modal-terrano-faixa">
+            <BezerroIcon aria-hidden="true" />
+            <span><strong>{desfecho}</strong> · <time>{p.ocorridoEm ? horarioRelatorio(data, p.ocorridoEm, p.horarioEstimado) : data}</time></span>
+            <span>{numeroCrias}</span>
+          </div>
+          <section aria-label="Desfecho e assistência">
+            <GradeReprodutiva titulo={aborto ? "Aborto" : "Parto"} icone={Baby}>
+              {!aborto && <DadoReprodutivo rotulo="Tipo de parto">{p.tipo === "NASCIMENTO" ? "Não informado" : texto(p.tipo)}</DadoReprodutivo>}
+              <DadoReprodutivo rotulo="Assistência">{p.assistenciaDescricao ?? "Não informada"}</DadoReprodutivo>
+              <DadoReprodutivo rotulo="Responsável">{p.responsavel ?? "Não informado"}</DadoReprodutivo>
+              <DadoReprodutivo rotulo="Origem">{p.declaracaoConciliada ? "Declaração conciliada" : "Registro de parto"}</DadoReprodutivo>
+              {aborto && p.observacao && <DadoReprodutivo rotulo="Explicação do aborto" inteiro>{textoIdeagri(p.observacao)}</DadoReprodutivo>}
+            </GradeReprodutiva>
           </section>
           {p.crias.length > 1 && <div className="parto-crias-opcoes" role="group" aria-label="Selecionar cria">
             {p.crias.map((c, i) => <Button key={c.id} variant={i === indiceCria ? "default" : "outline"} aria-pressed={i === indiceCria}

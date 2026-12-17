@@ -230,8 +230,8 @@ export function RegistrarPartoConferido({
     }
   }
   const cancelarConferencia = escolha ? () => setReconferir("") : onFechar;
-  const titulo = declarando ? "Informar parto anterior" : modalMatriz && !escolha ? "Registrar parto" : "Confirmar tentativa";
-  const acoes = !declarando && <div className="flex flex-wrap justify-end gap-2">
+  const titulo = modalMatriz && !escolha ? "Registrar parto" : "Confirmar tentativa";
+  const acoes = <div className="flex min-w-0 flex-wrap justify-end gap-2">
     {escolha && <Button type="button" secondary onClick={cancelarConferencia}>Voltar</Button>}
     {(!contexto || contexto.tentativas.length > 0 || contexto.tentativaVinculadaForaDoSitio) && <Button
       type="button"
@@ -240,14 +240,15 @@ export function RegistrarPartoConferido({
       {modalMatriz ? escolha ? "Reconfirmar tentativa" : "Continuar com a tentativa" : "Confirmar tentativa e continuar"}
     </Button>}
     {contexto && !contexto.gestacao?.tentativaId && (
-      <Button type="button" secondary={contexto.tentativas.length > 0} disabled={!declaracoes} onClick={() => avancar(true)}>
+      <Button type="button" className="h-auto min-w-0 max-w-full whitespace-normal text-center" secondary={contexto.tentativas.length > 0} disabled={!declaracoes} onClick={() => avancar(true)}>
         {contexto.gestacao ? "Confirmar gestação sem tentativa" : "Continuar sem tentativa"}
       </Button>
     )}
   </div>;
   const matrizNome = [matriz?.brinco, matriz?.nome].filter(Boolean).join(" · ");
-  const confirmacao = declarando && sitio ? (
+  const formularioDeclaracao = declarando && sitio && (
     <IdentificarParto
+      modalDeclaracao={{ titulo: "Informar parto anterior", contexto: matrizNome, voltar: "Voltar ao parto" }}
       matrizId={animalId}
       propriedadeId={sitio}
       onVoltar={() => setDeclarando(false)}
@@ -256,7 +257,8 @@ export function RegistrarPartoConferido({
         onSalvo();
       }}
     />
-  ) : (
+  );
+  const confirmacao = (
     <div className={modalMatriz ? "grid gap-4" : "grid gap-4 p-5"}>
       {modalMatriz && !escolha && <EtapasParto etapa="parto" />}
       <ErrorBox erro={erro || erroRelatos || (reconferir && motivoConferencia)} />
@@ -355,6 +357,7 @@ export function RegistrarPartoConferido({
           {confirmacao}
         </DialogFinanceiro>
       ))}
+      {formularioDeclaracao}
     </>
   );
 }

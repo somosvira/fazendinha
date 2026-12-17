@@ -1,4 +1,4 @@
-import { Baby, CalendarPlus, CircleCheck, ClipboardList, HeartPulse, ListChecks, ScanHeart, ShieldAlert, Syringe, Target, Undo2 } from "lucide-react";
+import { Baby, CalendarPlus, CircleCheck, ClipboardList, CircleDollarSign, Clock, HeartPulse, LayoutGrid, Link2, HeartCrack, ListChecks, ScanHeart, ShieldAlert, Syringe, Target, Undo2 } from "lucide-react";
 import { useRef, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { ModalTerrano, type TomModal } from "@/components/ModalTerrano";
@@ -13,14 +13,24 @@ const icones = {
   restricao: ShieldAlert,
   protocolo: CalendarPlus,
   aptidao: Target,
+  tentativas: Syringe,
+  partos: Baby,
+  intervalos: Clock,
+  custos: CircleDollarSign,
+  protocolos: ClipboardList,
+  menu: LayoutGrid,
+  previsao: CalendarPlus,
+  vinculo: Link2,
+  perda: HeartCrack,
+  identificacao: Baby,
   gestacao: HeartPulse,
   reversao: Undo2,
   revisarReversao: ListChecks,
   gestacaoRevertida: CircleCheck,
-} satisfies Record<AcaoReprodutiva | "protocolo" | "aptidao" | "gestacao" | "reversao" | "revisarReversao" | "gestacaoRevertida", typeof Syringe>;
+} satisfies Record<AcaoReprodutiva, typeof Syringe> & Record<string, typeof Syringe>;
 
 const tons: Partial<Record<keyof typeof icones, TomModal>> = {
-  tentativa: "azul", avaliacao: "violeta", parto: "ambar", restricao: "ambar",
+  tentativa: "azul", avaliacao: "violeta", parto: "ambar", restricao: "ambar", partos: "ambar",
 };
 
 export function ModalRegistroReprodutivo({
@@ -39,7 +49,9 @@ export function ModalRegistroReprodutivo({
   retornoFoco?: HTMLElement | null;
   etapa?: string;
 }) {
-  const consulta = acao === "aptidao" || acao === "gestacao" || acao === "reversao" || acao === "revisarReversao" || acao === "gestacaoRevertida";
+  const consulta = ["aptidao", "gestacao", "reversao", "revisarReversao", "gestacaoRevertida",
+    "tentativas", "partos", "intervalos", "custos", "protocolos", "menu"].includes(acao);
+  const origem = useRef(document.activeElement instanceof HTMLElement ? document.activeElement : null);
   const tituloRef = useRef<HTMLHeadingElement>(null);
 
   return <ModalTerrano
@@ -55,9 +67,13 @@ export function ModalRegistroReprodutivo({
       tituloRef.current?.focus({ preventScroll: true });
     }}
     onCloseAutoFocus={evento => {
-      if (!retornoFoco?.isConnected) return;
+      const destino = retornoFoco?.isConnected ? retornoFoco : origem.current;
+      if (!destino?.isConnected) return;
       evento.preventDefault();
-      requestAnimationFrame(() => retornoFoco.focus({ preventScroll: true }));
+      requestAnimationFrame(() => {
+        const ativo = document.activeElement?.closest('[role="dialog"]');
+        if (destino.isConnected && (!ativo || ativo === destino.closest('[role="dialog"]'))) destino.focus({ preventScroll: true });
+      });
     }}
   >{children}</ModalTerrano>;
 }

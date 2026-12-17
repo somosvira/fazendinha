@@ -1,5 +1,6 @@
+import { ContextoModaisFicha } from "@/components/ModalTerrano";
 import { Dna } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import { Button } from "../../../financeiro/financeiro-ui";
 import { classeInput } from "../../../financeiro/PainelCadastro";
@@ -14,6 +15,7 @@ export function SeletorGenitor({ rotulo, sexo, valor, propriedadeId, retornoFoco
   rotulo: string; sexo: Sexo; valor: ValorGenitor; propriedadeId?: number; retornoFoco?: HTMLElement | null;
   onConfirmar: (valor: ValorGenitor) => void; onFechar: () => void;
 }) {
+  const animal = useContext(ContextoModaisFicha);
   const [fonte, setFonte] = useState<Fonte>(valor.tipo === "EXTERNO" ? "EXTERNO" : "ANIMAL");
   const [selecionado, setSelecionado] = useState<ValorGenitor | null>(valor.tipo === "NENHUM" ? null : valor);
   const [texto, setTexto] = useState("");
@@ -53,12 +55,13 @@ export function SeletorGenitor({ rotulo, sexo, valor, propriedadeId, retornoFoco
   const itens = fonte === "ANIMAL" ? animais.map(a => ({ id: a.id, nome: a.nome || "Sem nome", detalhe: a.brinco, origem: `${a.propriedade?.nome ?? "Sítio não informado"}${a.situacao === "BAIXADO" ? " · Baixado" : ""}`, valor: { tipo: "ANIMAL", id: a.id, nome: a.nome, brinco: a.brinco } as ValorGenitor }))
     : externos.slice((pagina - 1) * TAMANHO, pagina * TAMANHO).map(g => ({ id: g.id, nome: g.nome, detalhe: g.codigo || "—", origem: g.fornecedor || "Genitor externo", valor: { tipo: "EXTERNO", id: g.id, nome: g.nome, fornecedor: g.fornecedor } as ValorGenitor }));
   const trocarFonte = (nova: Fonte) => { setFonte(nova); setTexto(""); setPagina(1); };
-  return <DialogFinanceiro icon={Dna} titulo={`Selecionar ${rotulo.toLowerCase()}`} eyebrow="Genética" onClose={onFechar} className="z-[1420]" elevado retornoFoco={retornoFoco} rodape={<>
+  return <DialogFinanceiro icon={Dna} titulo={`Selecionar ${rotulo.toLowerCase()}`} eyebrow={[animal, "Genética"].filter(Boolean).join(" · ")} onClose={onFechar} className="z-[1420]" overlayClassName="z-[1410]" retornoFoco={retornoFoco} rodape={<div className="flex flex-wrap items-center justify-end gap-2">
+    <Button type="button" secondary onClick={onFechar}>Voltar</Button>
     {valor.tipo !== "NENHUM" && <Button type="button" secondary className="mr-auto" onClick={() => onConfirmar({ tipo: "NENHUM" })}>Remover {rotulo.toLowerCase()}</Button>}
     <Button type="button" disabled={!selecionado || selecionado.tipo !== fonte} onClick={() => { if (selecionado) onConfirmar(selecionado); }}>Usar como {rotulo.toLowerCase()}</Button>
-  </>}>
+  </div>}>
     <div className="space-y-4">
-      <div role="group" aria-label="Fonte do genitor" className="flex border-b border-border">
+      <div role="group" aria-label="Fonte do genitor" className="flex flex-wrap border-b border-border">
         {([['ANIMAL', 'Animais da fazenda'], ['EXTERNO', 'Genitores externos']] as const).map(([chave, nome]) => <button key={chave} type="button" aria-pressed={fonte === chave} onClick={() => trocarFonte(chave)} className={`min-h-11 px-4 text-sm font-semibold ${fonte === chave ? "border-b-2 border-mast text-mast" : "text-ink-2"}`}>{nome}</button>)}
       </div>
       <label className="block text-sm font-medium">{fonte === "ANIMAL" ? "Buscar por brinco ou nome" : "Buscar por nome"}<input className={classeInput} value={texto} onChange={e => { setTexto(e.target.value); setPagina(1); }} /></label>

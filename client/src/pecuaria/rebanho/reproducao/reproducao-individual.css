@@ -344,7 +344,7 @@
 .repro-conteudo .repro-partos-ficha button {width:100%;justify-content:space-between;border:1px solid var(--border);min-height:42px}
 .repro-conteudo .repro-partos-ficha button::after {content:'›';font-size:20px}
 @container (max-width:835px){.repro-atalhos{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:760px){.repro-visao{grid-template-columns:minmax(0,1fr)}.repro-atalhos button{flex-direction:column;font-size:12px}.repro-grupos{gap:2px}.repro-grupos button{font-size:12px}.repro-opcoes{grid-template-columns:1fr}}
+@media(max-width:760px){.repro-visao{grid-template-columns:minmax(0,1fr)}.repro-atalhos button{flex-direction:column;font-size:12px}.repro-grupos{gap:2px}.repro-grupos button{font-size:14px}}
 
 /* O formulário filho usa sua própria camada. Preservar o estado da consulta por baixo. */
 [data-slot=dialog-overlay]:has(+ .repro-consulta[aria-hidden=true] ~ [role=dialog]),
@@ -396,3 +396,31 @@
  .repro-visao .repro-historia-corpo .repro-marco-acoes button {min-height:32px;height:32px}
  .repro-visao .repro-historia-data time {font-size:12px!important}
 }
+
+.repro-consulta .repro-linha-consulta {
+  width: 100%;
+  min-height: 48px;
+  height: auto;
+  white-space: normal;
+  text-align: left;
+  justify-content: flex-start;
+  padding-block: 8px;
+}
+.repro-consulta .repro-linha-consulta > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.repro-consulta .repro-linha-consulta small { display: block; color: var(--muted-foreground); }
+.repro-consulta .repro-opcoes button { justify-content: flex-start; text-align: left; min-height: 44px; padding-inline: 12px; }
+.repro-consulta .repro-opcoes > button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+@media (max-width: 365px) {
+  .repro-consulta .repro-opcoes { grid-template-columns: 1fr; }
+  .repro-consulta .repro-grupos button { font-size: 13px; }
+}
+
+.repro-opcoes-risco {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr));
+  gap: 10px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.repro-consulta[data-acao="custos"] > .modal-terrano-rodape:not(:has(button)) { display: none; }

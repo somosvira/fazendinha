@@ -1,3 +1,4 @@
+import { ContextoModaisFicha } from "@/components/ModalTerrano";
 import "./form-dados-animal.css";
 import { SelectCampo } from "@/financeiro/SelectCampo";
 import { IdCard } from "lucide-react";
@@ -6,7 +7,7 @@ import { IdCard } from "lucide-react";
 // controlados + patch só com os campos alterados + erro por campo via
 // RebanhoApiError.campo.
 
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useContext, useRef, useState } from "react";
 import { editarAnimal, RebanhoApiError } from "../api";
 import type { AnimalFicha, EditarAnimalInput, Origem, Sexo } from "../types";
 import { Button, ErrorBox, hoje } from "../../../financeiro/financeiro-ui";
@@ -32,6 +33,7 @@ export function FormDadosAnimal({ animal, onSalvo, onFechar }: {
   onSalvo: (atualizado: AnimalFicha) => Promise<void> | void;
   onFechar: () => void;
 }) {
+  const ficha = useContext(ContextoModaisFicha);
   const [brinco, setBrinco] = useState(animal.brinco);
   const [nome, setNome] = useState(animal.nome ?? "");
   const [brincoEletronico, setBrincoEletronico] = useState(animal.brincoEletronico ?? "");
@@ -103,8 +105,9 @@ export function FormDadosAnimal({ animal, onSalvo, onFechar }: {
   };
 
   const formId = "form-dados-animal";
-  return <PainelCadastro icon={IdCard} aberto titulo={`Editar ${animal.brinco}`} onFechar={() => { if (!salvando) onFechar(); }}
-    rodape={<><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : "Salvar dados"}</Button></>}>
+  return <PainelCadastro alteracoesExternas={dataEntrada !== animal.dataEntrada.slice(0, 10) || dataNascimento !== animal.dataNascimento.slice(0, 10)}
+    icon={IdCard} aberto titulo={ficha ? "Editar dados do animal" : `Editar ${animal.brinco}`} subtitulo={ficha} bloqueado={salvando} onFechar={() => { if (!salvando) onFechar(); }}
+    rodape={fechar => <div className="flex flex-wrap justify-end gap-2"><Button secondary type="button" disabled={salvando} onClick={fechar}>Cancelar</Button><Button type="submit" form={formId} disabled={salvando}>{salvando ? "Salvando…" : "Salvar dados"}</Button></div>}>
     <form data-pec-formulario  id={formId} onSubmit={submeter} noValidate className="form-dados-animal grid gap-4">
       <ErrorBox erro={erroGeral} />
       <div className="grid gap-4 sm:grid-cols-2">

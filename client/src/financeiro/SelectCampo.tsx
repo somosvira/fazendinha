@@ -1,3 +1,4 @@
+import { ContextoModaisFicha } from "@/components/ModalTerrano";
 import { ContextoFiltroColuna } from "@/components/ContextoFiltroColuna";
 import { ListaOpcoesFiltro } from "@/components/ListaOpcoesFiltro";
 import { useContext, Children, isValidElement, type ReactNode, type AriaAttributes } from "react";
@@ -36,6 +37,7 @@ export function SelectCampo({ children, value, onValueChange, className, id, nam
   children: ReactNode; value?: string | number; onValueChange?: (valor: string) => void;
   className?: string; id?: string; name?: string; disabled?: boolean; required?: boolean; title?: string; onBlur?: () => void; pesquisavel?: boolean;
 }) {
+  const ficha = useContext(ContextoModaisFicha);
   const naColuna = useContext(ContextoFiltroColuna);
   const opcoes = opcoesDe(children);
   const selecionada = opcoes.find(opcao => valorDe(opcao) === String(value ?? ""));
@@ -46,6 +48,6 @@ export function SelectCampo({ children, value, onValueChange, className, id, nam
     if (v !== "") onValueChange?.(v === VAZIO ? "" : v);
   }} name={name} disabled={disabled} required={required}>
     <SelectTrigger value={value} id={id} title={title} onBlur={onBlur} {...aria} className={cn(className, "flex")}><SelectValue placeholder={selecionada?.children}>{selecionada?.children}</SelectValue></SelectTrigger>
-    <SelectContent pesquisavel={pesquisavel} className="z-[1300]">{renderOpcoes(children, false, String(value ?? ""))}</SelectContent>
+    <SelectContent pesquisavel={pesquisavel} className={ficha ? "z-[1360]" : "z-[1300]"}>{renderOpcoes(children, false, String(value ?? ""))}</SelectContent>
   </Select>;
 }

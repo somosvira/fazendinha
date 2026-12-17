@@ -1,13 +1,12 @@
 import { PrevisaoPartoModal } from "./PrevisaoPartoModal";
 import { ModalRegistroReprodutivo } from "./ModalRegistroReprodutivo";
-import { RodapeReprodutivo } from "./GradeReprodutiva";
+import { DadoReprodutivo, GradeReprodutiva, RodapeReprodutivo } from "./GradeReprodutiva";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { RegistrarPartoConferido } from "./RegistrarPartoConferido";
 import { DeclararPartoModal, DetalhePartoDeclarado } from "./PartosDeclarados";
 import { listarPartosDeclarados, type PartoDeclarado } from "./maternidade-api";
 import { abrirPreparacaoIatf } from "./preparar-iatf";
 import { Button } from "../../../components/ui/button";
-import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import { consultarElegibilidade, type ElegibilidadeNaData } from "./elegibilidade-api";
 import { FaseAtual } from "./FaseAtual";
 import { nomeAvaliacao, nomeRetorno, retornoPrioritario } from "./CalendarioAvaliacoes";
@@ -17,10 +16,11 @@ import { listarDemandasAcompanhamento, type ResumoAcompanhamentos, type RetornoA
 import { FormParticipacaoIndividual } from "../protocolos/FormParticipacaoIndividual";
 import { navegarPara } from "../../../router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, HeartCrack, ScanHeart, ShieldPlus, Stethoscope, CalendarCheck, X, ChevronRight, HeartPulse, Baby, Target, History, ClipboardList, CircleDollarSign, Clock, LayoutGrid } from "lucide-react";
+import { ArrowLeft, HeartCrack, ScanHeart, ShieldPlus, Stethoscope, CalendarCheck, X, ChevronRight, HeartPulse, Baby, Target, History, ClipboardList, CircleDollarSign, Clock, Syringe, CalendarPlus } from "lucide-react";
 import { ErrorBox } from "../../../financeiro/financeiro-ui";
 import { getHojeISO, formatBRDateISO } from "../../../lib/hoje";
 import { CustosDiretos } from "../custos/CustosDiretos";
+import { podeEditarCustos } from "../custos/permissoes";
 import { obterReproducao, type PainelReprodutivo } from "./api";
 import { ResultadoReversao, type ComprovanteReversao } from "./ReversaoGestacao";
 import { AcoesReprodutivas } from "./AcoesReprodutivas";
@@ -28,12 +28,11 @@ import { DetalheFato } from "./DetalheFato";
 import { DemandasAcompanhamento, DetalheAcompanhamento, type DemandaAcompanhamento } from "./DemandasAcompanhamento";
 import { ElegibilidadeAnimal } from "./ElegibilidadeAnimal";
 import { FormReproducao, type AcaoReprodutiva } from "./FormReproducao";
-import { HistoricoReprodutivo } from "./HistoricoReprodutivo";
+import { HistoricoReprodutivo, materialDaTentativa } from "./HistoricoReprodutivo";
 import { rotulosReprodutivos, type FatoHistorico } from "./fatos-historico";
 import { chaveFato, diaFato, fatosDoAnimal, intervaloDoParto, montarHistoriaCiclo, tituloMarco } from "./ciclo-reprodutivo";
 import { useConsultaHistoricoAnimal } from "./consulta-historico-animal";
 import { ProtocolosReprodutivosAnimal, urlParticipacaoReprodutiva, useHistoricoProtocolosReprodutivos } from "./ProtocolosReprodutivosAnimal";
-import { SecaoReproducaoAnimal } from "./SecaoReproducaoAnimal";
 import { ContextoModalHistoria, VinculoModalHistoria } from "./ModalHistoriaCiclo";
 import { fatoDaDemanda, indexarHistoria, tituloDetalheHistoria, vinculosHistoria } from "./vinculos-historia";
 import "./reproducao-individual.css";
@@ -84,6 +83,8 @@ function acionadorDoRegistro(chave: string) {
 function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propriedadeId, podeLancar, recarregarToken = 0, onSituacao, onMudou }: ReproducaoIndividualProps) {
   const [consultaHistorico, atualizarConsultaHistorico] = useConsultaHistoricoAnimal();
   const [abaSecundaria, setAbaSecundaria] = useState<AbaSecundaria | "tentativas" | null>(null);
+  const origemConsulta = useRef<HTMLElement | null>(null);
+  const [portalAjuste, setPortalAjuste] = useState<HTMLDivElement | null>(null);
   const [grupo, setGrupo] = useState("Reprodução");
   useEffect(() => { if (!menuFicha) setGrupo("Reprodução"); }, [!!menuFicha]);
   const [revisaoProtocolos, setRevisaoProtocolos] = useState(0);
@@ -201,9 +202,6 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
   const previsao = gestacao?.previsaoParto;
   const aguardando = animal?.situacao === "AGUARDANDO_DIAGNOSTICO";
   const ultimaTentativa = animal?.ultimaTentativa;
-  const tentativaVinculadaId = gestacao && (painel?.gestacoes?.find(g => g.id === gestacao.id)?.tentativaId ?? gestacao.tentativaId);
-  const tentativaVinculada = tentativaVinculadaId ? painel?.tentativas.find(t => t.id === tentativaVinculadaId) : null;
-  const tentativaResumo = gestacao ? tentativaVinculada : (resumo?.tentativas ?? 0) > 0 ? ultimaTentativa : null;
   const ultimoPartoNoSitio = painel?.partos.filter(p => p.animalId === animalId && p.status === "VALIDO" && p.desfecho !== "ABORTO" && p.tipo !== "ABORTO" && diaFato(p.data) <= hoje)
     .reduce<string | undefined>((ultima, parto) => !ultima || parto.data > ultima ? parto.data : ultima, undefined);
   const ultimoParto = referencia?.tipo === "PARTO" && (!ultimoPartoNoSitio || referencia.data >= diaFato(ultimoPartoNoSitio))
@@ -338,11 +336,10 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
   const procedencias = tentativasDesteCiclo.flatMap(m => m.fato.origemManejo && m.fato.origemManejo !== "DESCONHECIDA" ? [m.fato.origemManejo] : []);
   const avulsas = procedencias.filter(origem => origem === "AVULSA").length;
   const porProtocolo = procedencias.length - avulsas;
-  const detalheTentativas = resumo && procedencias.length > 0 && procedencias.length === resumo.tentativas
+  const procedenciaTentativas = resumo && procedencias.length > 0 && procedencias.length === resumo.tentativas
     ? [avulsas ? `${avulsas} ${avulsas === 1 ? "avulsa" : "avulsas"}` : null, porProtocolo ? `${porProtocolo} por protocolo` : null].filter(Boolean).join(" · ")
-    : tentativaResumo ? [rotulosReprodutivos[tentativaResumo.tipo ?? ""] ?? tentativaResumo.tipo, formatBRDateISO(diaFato(tentativaResumo.data))].filter(Boolean).join(" · ")
-    : referencia ? `${referencia.tipo === "SITUACAO_INICIAL" ? "Situação inicial" : referencia.tipo === "ABORTO" ? "Aborto registrado" : "Último parto registrado"} · ${formatBRDateISO(referencia.data)}`
-    : !resumo ? "Referência não informada" : null;
+    : null;
+  const origemCiclo = referencia ? `${referencia.tipo === "SITUACAO_INICIAL" ? "Situação inicial" : referencia.tipo === "ABORTO" ? "Aborto registrado" : "Último parto registrado"} · ${formatBRDateISO(referencia.data)}` : null;
   const temGestacao = Boolean(gestacao || painel?.gestacoes?.some(g => g.animalId === animalId && g.tipoEncerramento === "PERDA"));
   const abas = abasSecundarias.filter(({ id }) => (id !== "custos" || propriedadeId != null) && (id !== "gestacao" || temGestacao));
   const consulta = abasSecundarias.find(a => a.id === abaSecundaria);
@@ -351,6 +348,11 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
   const [comprovante, setComprovante] = useState<ComprovanteReversao | null>(null);
   const abrirPerda = useRef<(() => void) | null>(null);
   const abrirConsulta = (id: typeof abaSecundaria, painel: typeof painelAptidao = "aptidao") => {
+    const foco = document.activeElement;
+    if (id && !abaSecundaria) {
+      origemConsulta.current = menuFicha ? document.getElementById("acoes-animal-trigger")
+        : foco instanceof HTMLElement && !foco.closest("[role=dialog]") ? foco : null;
+    }
     verPainel(painel);
     menuFicha?.fechar();
     if (id !== "protocolos") setIniciandoProtocolo(false);
@@ -418,6 +420,22 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
     : { manejo: erroDemandas ? "Não consultado" : propriedadeId == null ? "Sítio não informado" : !resumoDemandas ? "Consultando…" : "Sem manejo agendado",
         acao: "Consultar aptidão", onAcao: () => abrirConsulta("aptidao") };
   const registrosParto = [...fatos.filter(f => f.grupo === "Parto"), ...fatosDeclarados].sort((a, b) => b.data.localeCompare(a.data));
+  const ultimoPartoRegistrado = ultimoParto ? registrosParto.find(f => !f.declarado && f.status === "VALIDO"
+    && f.tipo !== "ABORTO" && f.desfecho !== "ABORTO" && diaFato(f.data) === diaFato(ultimoParto)) : undefined;
+  const criasDoUltimoParto = ultimoPartoRegistrado?.crias;
+  const totalCriasVivas = criasDoUltimoParto?.filter(c => c.viva).length ?? 0;
+  const totalNatimortas = criasDoUltimoParto?.filter(c => !c.viva).length ?? 0;
+  const ultimaAvaliacaoPorTentativa = new Map<string, FatoHistorico>();
+  const idsTentativas = new Set(tentativasDesteCiclo.map(m => m.fato.id));
+  let ultimoDiagnosticoNoCiclo: FatoHistorico | undefined;
+  for (const avaliacao of fatos) {
+    if (avaliacao.grupo !== "Avaliação" || avaliacao.status !== "VALIDO" || !avaliacao.tentativaId
+      || !idsTentativas.has(avaliacao.tentativaId) || !["POSITIVO", "NEGATIVO", "INCONCLUSIVO"].includes(avaliacao.resultado ?? "")
+      || avaliacao.exame?.realizacao === "NAO_REALIZADO" || diaFato(avaliacao.data) > hoje) continue;
+    const anterior = ultimaAvaliacaoPorTentativa.get(avaliacao.tentativaId);
+    if (!anterior || avaliacao.data > anterior.data) ultimaAvaliacaoPorTentativa.set(avaliacao.tentativaId, avaliacao);
+    if (!ultimoDiagnosticoNoCiclo || avaliacao.data > ultimoDiagnosticoNoCiclo.data) ultimoDiagnosticoNoCiclo = avaliacao;
+  }
   const sitioFato = fato?.propriedadeId ?? propriedadeId;
   const partoOperacional = fato?.grupo === "Parto" && !fato.declarado && sitioFato != null
     ? { id: fato.id, sitio: sitioFato, data: fato.data, titulo: tituloDetalheHistoria(fato) } : null;
@@ -457,7 +475,7 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
     {carregando && <EsqueletoLista label="Carregando reprodução" />}
     {painel && <>
       <div className="repro-visao">
-        {animal ? <FaseAtual
+        {animal ? <FaseAtual animal={identificacaoAnimal ?? [animal.brinco, animal.nome].filter(Boolean).join(" · ")}
           situacao={rotulosReprodutivos[animal.situacao] ?? animal.situacao}
           contexto={gestacao?.confirmadaEm ? "Desde " + formatBRDateISO(gestacao.confirmadaEm) : restrita ? "Com restrição" : emProtocolo ? "Em protocolo" : aposParto ? "Após o parto" : apta ? "Apta" : undefined}
           fase={gestacao ? 2 : aguardando ? 1 : aposParto ? 3 : vazia ? 0 : null}
@@ -483,7 +501,7 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
       </div>
       <nav className="repro-atalhos" aria-label="Consultas da matriz">{atalhos}</nav>
       {consulta?.id === "aptidao" && <ModalRegistroReprodutivo acao="aptidao" titulo={consulta.label}
-        animal={identificacaoAnimal ?? animal?.brinco} etapa={painelAptidao} onFechar={() => abrirConsulta(null)}
+        animal={identificacaoAnimal ?? animal?.brinco} etapa={painelAptidao} retornoFoco={origemConsulta.current} onFechar={() => abrirConsulta(null)}
         rodape={(podeLancar || painelAptidao !== "aptidao") && <RodapeReprodutivo fechar={painelAptidao !== "aptidao" &&
           <Button variant="outline" onClick={() => verPainel("aptidao")}><ArrowLeft/>Voltar</Button>}>
           {podeLancar && (painelAptidao === "restricoes"
@@ -517,10 +535,10 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
         </div>}
       </ModalRegistroReprodutivo>}
       {comprovante?.resultado.animalId === animalId && <ResultadoReversao comprovante={comprovante}
-        animal={identificacaoAnimal ?? animal?.brinco} fechar={() => setComprovante(null)}/>}
+        animal={identificacaoAnimal ?? animal?.brinco} retornoFoco={origemConsulta.current} fechar={() => setComprovante(null)}/>}
       {consulta?.id === "gestacao" && <ModalRegistroReprodutivo acao="gestacao" titulo={consulta.label}
-        animal={identificacaoAnimal ?? animal?.brinco} onFechar={() => abrirConsulta(null)}
-        rodape={gestacao && podeLancar && <RodapeReprodutivo>
+        animal={identificacaoAnimal ?? animal?.brinco} retornoFoco={origemConsulta.current} onFechar={() => abrirConsulta(null)}
+        rodape={!temGestacao ? <RodapeReprodutivo><Button variant="outline" onClick={() => abrirConsulta("tentativas")}><Syringe/>Consultar tentativas e diagnósticos</Button></RodapeReprodutivo> : gestacao && podeLancar && <RodapeReprodutivo>
           {gestacao && podeLancar && <Button variant="outline" onClick={e => { e.currentTarget.focus({ preventScroll: true }); abrirPerda.current?.(); }}><HeartCrack/>Registrar perda</Button>}
           {gestacao && podeRegistrarParto && <Button onClick={() => iniciar("parto")}><Baby/>Registrar parto</Button>}
         </RodapeReprodutivo>}>
@@ -529,84 +547,131 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
               podeLancar={podeLancar} onMudou={atualizar} consultaGestacao={{hoje, abrirPerda,
                 aoReverter: resultado => { abrirConsulta(null); setComprovante(resultado); void atualizar(); },
                 abrirDetalhes: previsao && sitioPartos ? () => setConsultandoPrevisao(true) : undefined}}/>
-          : <>
-              <p>Sem gestação em andamento ou perda registrada neste histórico.</p>
-              <Button variant="outline" onClick={() => abrirConsulta("tentativas")}>Consultar tentativas e diagnósticos</Button>
-            </>}
+          : <div className="modal-terrano-secao grid gap-1">
+              <strong>Sem gestação em andamento neste histórico</strong>
+              <p className="text-sm text-muted-foreground">Também não há uma perda registrada. Consulte as tentativas e os diagnósticos para conferir os vínculos.</p>
+            </div>}
       </ModalRegistroReprodutivo>}
-      {((consulta && consulta.id !== "aptidao" && consulta.id !== "gestacao") || abaSecundaria === "tentativas") && <DialogFinanceiro icon={ClipboardList}
-        titulo={consulta?.label ?? "Tentativas no ciclo"} eyebrow={identificacaoAnimal}
-        className="repro-consulta" onClose={() => abrirConsulta(null)}>
-        <div className="repro-individual repro-conteudo">
-        {abaSecundaria === "tentativas" && <>
-          {!resumo && <p>Referência não informada</p>}
-          {resumo && !referencia && resumo.tentativas > 0 && <p>Tentativas registradas</p>}
-          <p>{!resumo ? "Contagem não informada" : !referencia && !resumo.tentativas ? "Início não comprovado" : detalheTentativas}</p>
-          {tentativasDesteCiclo.map(({fato:f,chave}) => <Button className="w-full justify-between" variant="outline" key={chave} onClick={e=>abrirFato(f,e.currentTarget)}>
-            {tituloMarco(f)} · {formatBRDateISO(diaFato(f.data))}<ChevronRight/>
-          </Button>)}
-          {resumo && resumo.tentativas > tentativasDesteCiclo.length && <p>Histórico parcial neste sítio.</p>}
-          {vazia && podeLancar && <Button onClick={()=>iniciar("tentativa")}>Registrar tentativa</Button>}
-          <Button variant="outline" onClick={()=>abrirConsulta("aptidao", "retornos")}>Avaliações e retornos</Button>
-        </>}
-      {abaSecundaria === "partos" && <div>
-        <SecaoReproducaoAnimal principal id="partos-animal" icon={History} titulo="Partos e crias" acao={podeRegistrarParto ? <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => setDeclarando(true)}>Informar parto anterior</Button>
-          <Button variant={gestacao ? "default" : "outline"} onClick={() => {setDemanda(null);setAcao("parto");}}>{gestacao || aguardando ? "Registrar parto" : "Registrar parto avulso"}</Button>
-        </div> : undefined}>
-          {ultimoParto && <p>Último em {formatBRDateISO(diaFato(ultimoParto))}</p>}
-          {!!saldoSemDetalhe && <p className="rounded bg-muted px-3 py-2 text-sm text-ink-3">Saldo anterior · {saldoSemDetalhe} {saldoSemDetalhe === 1 ? "parto sem detalhe" : "partos sem detalhe"}</p>}
-          {registrosParto.length > 0
-            ? <ul className="repro-partos-ficha">
-                {registrosParto.map(f => <li key={f.id}>
-                  <Button variant="ghost" type="button" onClick={e => abrirFato(f, e.currentTarget)}>{tituloMarco(f)} · {f.data ? formatBRDateISO(diaFato(f.data)) : "Sem data informada"}</Button>
-                </li>)}
-              </ul>
-            : !saldoSemDetalhe && <p>Nenhum parto informado para este animal.</p>}
-          {temCriasParaIdentificar && <AcoesReprodutivas modo="crias" painel={painel} animalId={animalId} propriedadeId={propriedadeId ?? undefined} podeLancar={podeLancar} onMudou={atualizar}/>}
-        </SecaoReproducaoAnimal>
-      </div>}
-      {abaSecundaria === "intervalos" && <div>
-        <SecaoReproducaoAnimal principal id="intervalos-reprodutivos-animal" titulo="Intervalos comprovados" icon={Clock}>
-          {(painel.marcos?.intervalos ?? []).length ? <dl className="repro-metricas">{painel.marcos!.intervalos!.map(i => <div key={i.rotulo}><dt>{i.rotulo.replace(/primeiro serviço/gi, "primeira tentativa")}</dt><dd>{i.dias == null ? "Não aferido" : `${i.dias} dias`}</dd></div>)}</dl> : <p>Sem intervalos aferidos.</p>}
-          {!!painel.marcos?.pendencias?.filter(p => p !== "Primeira liberação válida ainda não comprovada.").length && <div className="repro-pendencias"><h4>Informações a conferir</h4><ul>{painel.marcos.pendencias.filter(p => p !== "Primeira liberação válida ainda não comprovada.").map(p => <li key={p}>{p === "Não há início de ciclo comprovado." ? "Não há parto ou situação inicial que comprove o início do acompanhamento." : p}</li>)}</ul></div>}
-        </SecaoReproducaoAnimal>
-      </div>}
-      {abaSecundaria === "protocolos" && <div>
-        <SecaoReproducaoAnimal principal icon={ClipboardList} titulo="Protocolos reprodutivos" id="protocolos-reprodutivos-animal" acao={podeLancar && propriedadeId != null ? <Button onClick={() => setIniciandoProtocolo(true)}>Iniciar protocolo individual</Button> : undefined}>
-          {iniciandoProtocolo && propriedadeId != null && <FormParticipacaoIndividual modalMatriz identificacaoAnimal={identificacaoAnimal ?? animal?.brinco} animalId={animalId} propriedadeId={propriedadeId} onFechar={() => setIniciandoProtocolo(false)} onSalvo={id => { setIniciandoProtocolo(false); navegarPara(urlParticipacaoReprodutiva({ id, programacao: null }, propriedadeId)); }} />}
-          <ProtocolosReprodutivosAnimal animalId={animalId} propriedadeId={propriedadeId ?? undefined} podeLancar={podeLancar} aoSalvar={() => void atualizar()} revisao={recarregarToken + revisaoProtocolos} fonte={protocolos}/>
-        </SecaoReproducaoAnimal>
-      </div>}
-      {abaSecundaria === "custos" && propriedadeId != null && <div><SecaoReproducaoAnimal principal icon={CircleDollarSign} titulo="Custos diretos" id="custos-reproducao-animal"><CustosDiretos mediaPorTentativa mostrarTitulo={false} animalId={animalId} propriedadeId={propriedadeId} podeLancar={podeLancar} finalidadeInicial="REPRODUCAO"/></SecaoReproducaoAnimal></div>}
+      {abaSecundaria && abaSecundaria !== "aptidao" && abaSecundaria !== "gestacao" &&
+        <ModalRegistroReprodutivo
+          key={abaSecundaria} acao={abaSecundaria} titulo={consulta?.label ?? "Tentativas no ciclo"}
+          animal={identificacaoAnimal ?? animal?.brinco} retornoFoco={origemConsulta.current} onFechar={() => abrirConsulta(null)}
+          rodape={
+            abaSecundaria === "tentativas" ? <RodapeReprodutivo>
+              <Button variant="outline" onClick={() => abrirConsulta("aptidao", "retornos")}><CalendarCheck/>Avaliações e retornos</Button>
+              {vazia && podeLancar && <Button onClick={() => iniciar("tentativa")}><Syringe/>Registrar tentativa</Button>}
+            </RodapeReprodutivo> : abaSecundaria === "partos" && podeRegistrarParto ? <RodapeReprodutivo>
+              <Button variant="outline" onClick={() => setDeclarando(true)}><History/>Informar parto anterior</Button>
+              <Button onClick={() => iniciar("parto")}><Baby/>{gestacao || aguardando ? "Registrar parto" : "Registrar parto avulso"}</Button>
+            </RodapeReprodutivo> : abaSecundaria === "protocolos" && podeLancar && propriedadeId != null ? <RodapeReprodutivo>
+              <Button onClick={() => setIniciandoProtocolo(true)}><CalendarPlus/>Iniciar protocolo individual</Button>
+            </RodapeReprodutivo> : abaSecundaria === "custos" && propriedadeId != null && podeEditarCustos(podeLancar) ? <RodapeReprodutivo><div ref={setPortalAjuste}/></RodapeReprodutivo> : null
+          }>
+          <div className="repro-individual repro-conteudo">
+            {abaSecundaria === "tentativas" && <>
+              <GradeReprodutiva titulo="Resumo do ciclo" icone={Syringe}>
+                <DadoReprodutivo rotulo="Tentativas" destaque>{!resumo ? "Contagem não informada" : referencia || resumo.tentativas > 0
+                  ? procedenciaTentativas ?? resumo.tentativas
+                  : "Não apurado"}</DadoReprodutivo>
+                {ultimoDiagnosticoNoCiclo?.resultado && <DadoReprodutivo rotulo="Último diagnóstico vinculado" destaque>
+                  {rotulosReprodutivos[ultimoDiagnosticoNoCiclo.resultado]} · {formatBRDateISO(diaFato(ultimoDiagnosticoNoCiclo.data))}
+                </DadoReprodutivo>}
+                <DadoReprodutivo rotulo="Referência" inteiro={!!ultimoDiagnosticoNoCiclo}>{!resumo ? "Referência não informada" : !referencia && resumo.tentativas > 0
+                  ? "Tentativas registradas" : !referencia ? "Início não comprovado"
+                  : origemCiclo}</DadoReprodutivo>
+              </GradeReprodutiva>
+              {!tentativasDesteCiclo.length && <p>{referencia && resumo?.tentativas === 0 ? "Nenhuma tentativa neste ciclo." : "Nenhum registro individual disponível neste ciclo."}</p>}
+              {tentativasDesteCiclo.map(({ fato: tentativa, chave }) => {
+                const resultado = ultimaAvaliacaoPorTentativa.get(tentativa.id)?.resultado;
+                const material = materialDaTentativa(tentativa);
+                const dados = [material.nome ?? material.produto, resultado && rotulosReprodutivos[resultado]].filter(Boolean);
+                const ordem = tentativa.numeroTentativa ?? tentativa.ordem;
+                return <Button className="repro-linha-consulta" variant="outline" key={chave} onClick={e => abrirFato(tentativa, e.currentTarget)}>
+                  <Syringe aria-hidden/><span><strong>{ordem ? ordem + "ª · " : ""}{tituloMarco(tentativa)} · {formatBRDateISO(diaFato(tentativa.data))}</strong>
+                    {dados.length > 0 && <small>{dados.join(" · ")}</small>}</span><ChevronRight aria-hidden/>
+                </Button>;
+              })}
+              {resumo && resumo.tentativas > tentativasDesteCiclo.length && <p role="status">Histórico parcial neste sítio.</p>}
+            </>}
+            {abaSecundaria === "partos" && <>
+              {(ultimoParto || saldoSemDetalhe > 0) && <GradeReprodutiva titulo="Histórico de partos" icone={History}>
+                {ultimoParto && <DadoReprodutivo rotulo="Último parto" destaque>{formatBRDateISO(diaFato(ultimoParto))}</DadoReprodutivo>}
+                {criasDoUltimoParto && criasDoUltimoParto.length > 0 && <DadoReprodutivo rotulo="Crias nesse parto" destaque>
+                  {[totalCriasVivas ? `${totalCriasVivas} ${totalCriasVivas === 1 ? "viva" : "vivas"}` : null,
+                    totalNatimortas ? `${totalNatimortas} ${totalNatimortas === 1 ? "natimorta" : "natimortas"}` : null].filter(Boolean).join(" · ")}
+                </DadoReprodutivo>}
+                {saldoSemDetalhe > 0 && <DadoReprodutivo rotulo="Saldo anterior" destaque>{saldoSemDetalhe} {saldoSemDetalhe === 1 ? "parto sem detalhe" : "partos sem detalhe"}</DadoReprodutivo>}
+              </GradeReprodutiva>}
+              <ErrorBox erro={erroDeclaracoes}/>
+              {registrosParto.length ? <ul className="grid gap-2">
+                {registrosParto.map(f => {
+                  const data = diaFato(f.data);
+                  const quando = data.length === 10 ? formatBRDateISO(data) : data.split("-").reverse().join("/") || "Sem data informada";
+                  const crias = (f.crias ?? []).flatMap(c => [
+                    c.sexo === "F" ? "Fêmea" : c.sexo === "M" ? "Macho" : null,
+                    c.animal?.brinco || c.brinco,
+                    c.animal?.nome ?? (c.animalId ? f.nomesCrias?.[c.animalId] : null),
+                  ].filter(Boolean));
+                  const desfecho = f.desfecho ? rotulosReprodutivos[f.desfecho] : null;
+                  const ultimo = f === ultimoPartoRegistrado;
+                  const meta = [!ultimo && quando, desfecho, f.status === "ANULADO" ? "Anulado" : f.dataEstimada ? "Data estimada" : null, ...crias].filter(Boolean);
 
-
-        </div>
-      </DialogFinanceiro>}
+                  return <li key={chaveFato(f)}><Button variant="outline" className="repro-linha-consulta" onClick={e => abrirFato(f, e.currentTarget)}>
+                    <Baby aria-hidden/><span><strong>{ultimo ? "Ver parto e cuidados" : tituloMarco(f)}</strong>{meta.length > 0 && <small>{meta.join(" · ")}</small>}</span><ChevronRight aria-hidden/>
+                  </Button></li>;
+                })}
+              </ul> : <p>{saldoSemDetalhe > 0 ? "Sem registro individual dos partos do saldo anterior." : "Nenhum parto informado para este animal."}</p>}
+              {temCriasParaIdentificar && <AcoesReprodutivas modo="crias" painel={painel} animalId={animalId} propriedadeId={propriedadeId ?? undefined} podeLancar={podeLancar} onMudou={atualizar}/>}
+            </>}
+            {abaSecundaria === "intervalos" && <>
+              {!painel.marcos?.intervalos?.some(i => i.dias != null) && <div className="modal-terrano-secao">
+                <strong>Sem intervalos aferidos</strong>
+                <p className="mt-1 text-sm text-muted-foreground">Os intervalos aparecem quando as respectivas datas estão comprovadas.</p>
+              </div>}
+              <GradeReprodutiva titulo="Intervalos reprodutivos" icone={Clock}>
+                {painel.marcos?.intervalos?.map(i => <DadoReprodutivo key={i.rotulo} rotulo={i.rotulo.replace(/primeiro serviço/gi, "primeira tentativa")} destaque={i.dias != null}>
+                  {i.dias == null ? "Não aferido" : `${i.dias} dias`}
+                </DadoReprodutivo>)}
+              </GradeReprodutiva>
+              {!!painel.marcos?.pendencias?.filter(p => p !== "Primeira liberação válida ainda não comprovada.").length && <div className="repro-pendencias">
+                <h4>Informações a conferir</h4><ul>{painel.marcos.pendencias.filter(p => p !== "Primeira liberação válida ainda não comprovada.").map(p => <li key={p}>{p === "Não há início de ciclo comprovado." ? "Não há parto ou situação inicial que comprove o início do acompanhamento." : p}</li>)}</ul>
+              </div>}
+            </>}
+            {abaSecundaria === "protocolos" && <>
+              {iniciandoProtocolo && propriedadeId != null && <FormParticipacaoIndividual modalMatriz identificacaoAnimal={identificacaoAnimal ?? animal?.brinco} animalId={animalId} propriedadeId={propriedadeId}
+                onFechar={() => setIniciandoProtocolo(false)} onSalvo={id => { setIniciandoProtocolo(false); navegarPara(urlParticipacaoReprodutiva({ id, programacao: null }, propriedadeId)); }}/>}
+              <ProtocolosReprodutivosAnimal animalId={animalId} propriedadeId={propriedadeId ?? undefined} podeLancar={podeLancar} aoSalvar={() => void atualizar()} revisao={recarregarToken + revisaoProtocolos} fonte={protocolos}/>
+            </>}
+            {abaSecundaria === "custos" && propriedadeId != null && <CustosDiretos mediaPorTentativa mostrarTitulo={false} animalId={animalId}
+              propriedadeId={propriedadeId} podeLancar={podeLancar} finalidadeInicial="REPRODUCAO" portalAjuste={portalAjuste} identificacaoAnimal={identificacaoAnimal ?? animal?.brinco}/>}
+          </div>
+        </ModalRegistroReprodutivo>}
     </>}
-    {menuFicha && podeLancar && <DialogFinanceiro icon={LayoutGrid} titulo="Mais ações" eyebrow={identificacaoAnimal} onClose={menuFicha.fechar}>
+    {menuFicha && podeLancar && <ModalRegistroReprodutivo acao="menu" titulo="Mais ações" animal={identificacaoAnimal} retornoFoco={document.getElementById("acoes-animal-trigger")} onFechar={menuFicha.fechar} rodape={null}>
       <div id="acoes-secundarias-animal" className="repro-comandos">
         <div className="repro-grupos">{["Reprodução","Consultas","Animal"].map(nome =>
           <Button key={nome} variant={grupo === nome ? "default" : "ghost"} aria-pressed={grupo===nome} onClick={()=>setGrupo(nome)}>{nome}</Button>)}</div>
-        {/* Os três grupos ocupam a mesma área: a altura é a do maior e não muda ao alternar. */}
         <div className="repro-opcoes-grupos">
-          {([["Animal", menuFicha.acoes], ["Consultas", atalhos], ["Reprodução", !painel ? <p>Reprodução indisponível</p> : <>
-            <Button variant="outline" onClick={()=>abrirConsulta("aptidao")}>Aptidão e retornos</Button>
-            <Button variant="outline" onClick={()=>iniciar("avaliacao")}>{aguardando || animal?.situacao === "DESCONHECIDA" ? "Registrar diagnóstico" : "Avaliação avulsa"}</Button>
-            {vazia && <Button variant="outline" onClick={()=>iniciar("tentativa")}>Registrar tentativa</Button>}
-            <Button variant="outline" onClick={()=>iniciar("restricao")}>Registrar restrição</Button>
-            {propriedadeId != null && <Button variant="outline" onClick={()=>{abrirConsulta("protocolos");setIniciandoProtocolo(true);}}>Iniciar protocolo individual</Button>}
-            {temGestacao && <Button variant="outline" onClick={()=>abrirConsulta("gestacao")}>Gestação e perdas</Button>}
+          {([["Animal", menuFicha.acoes], ["Consultas", <>
+            {atalhos}
+            <Button variant="outline" onClick={() => abrirConsulta("tentativas")}><Syringe aria-hidden/>Tentativas no ciclo</Button>
+          </>], ["Reprodução", !painel ? <p>Reprodução indisponível</p> : <>
+            <Button variant="outline" onClick={()=>abrirConsulta("aptidao")}><Target aria-hidden/>Aptidão e retornos</Button>
+            <Button variant="outline" onClick={()=>iniciar("avaliacao")}><ScanHeart aria-hidden/>{aguardando || animal?.situacao === "DESCONHECIDA" ? "Registrar diagnóstico" : "Avaliação avulsa"}</Button>
+            {vazia && <Button variant="outline" onClick={()=>iniciar("tentativa")}><Syringe aria-hidden/>Registrar tentativa</Button>}
+            <Button variant="outline" onClick={()=>iniciar("restricao")}><ShieldPlus aria-hidden/>Registrar restrição</Button>
+            {propriedadeId != null && <Button variant="outline" onClick={()=>{abrirConsulta("protocolos");setIniciandoProtocolo(true);}}><CalendarPlus aria-hidden/>Iniciar protocolo individual</Button>}
+            {temGestacao && <Button variant="outline" onClick={()=>abrirConsulta("gestacao")}><HeartPulse aria-hidden/>Gestação e perdas</Button>}
             {podeRegistrarParto && <>
-              <Button variant="outline" onClick={()=>iniciar("parto")}>{gestacao || aguardando ? "Registrar parto" : "Registrar parto avulso"}</Button>
-              <Button variant="outline" onClick={()=>{menuFicha.fechar();setDeclarando(true);}}>Informar parto anterior</Button>
+              <Button variant="outline" onClick={()=>iniciar("parto")}><Baby aria-hidden/>{gestacao || aguardando ? "Registrar parto" : "Registrar parto avulso"}</Button>
+              <Button variant="outline" onClick={()=>{menuFicha.fechar();setDeclarando(true);}}><History aria-hidden/>Informar parto anterior</Button>
             </>}
-            {animal?.situacao === "DESCONHECIDA" && <Button variant="outline" onClick={()=>iniciar("situacao")}>Registrar situação inicial</Button>}
-          </>]] as const).map(([nome, opcoes]) =>
-            <div key={nome} className="repro-opcoes" style={grupo === nome ? undefined : { visibility: "hidden" }}>{opcoes}</div>)}
+            {animal?.situacao === "DESCONHECIDA" && <Button variant="outline" onClick={()=>iniciar("situacao")}><ClipboardList aria-hidden/>Registrar situação inicial</Button>}
+          </>]] as const).filter(([nome]) => grupo === nome).map(([nome, opcoes]) =>
+            <div key={nome} className="repro-opcoes">{opcoes}</div>)}
         </div>
       </div>
-    </DialogFinanceiro>}
+    </ModalRegistroReprodutivo>}
     {consultandoPrevisao && animal && gestacao && sitioPartos && <PrevisaoPartoModal
       key={gestacao.id} animalId={animalId} animal={[animal.brinco, animal.nome].filter(Boolean).join(" · ")} propriedadeId={sitioPartos}
       gestacaoId={gestacao.id} hoje={hoje}
@@ -623,7 +688,7 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
           temTentativaNaFicha: !!tentativaRelacionada, tentativa: tentativaRelacionada, crias: fato.crias,
           intervaloDias: intervaloDoParto(registrosParto, fato, historia.ciclos) }}
         onMudou={() => void atualizar()}/>}
-      {relatoSelecionado && <DetalhePartoDeclarado detalhe={relatoSelecionado}
+      {relatoSelecionado && <DetalhePartoDeclarado detalhe={relatoSelecionado} identificacaoAnimal={identificacaoAnimal ?? animal?.brinco}
         edicao={podeLancar && animal && sitioPartos === relatoSelecionado.propriedadeId ? { animalId, sitio: relatoSelecionado.propriedadeId, aoSalvar: () => { fecharFato(); void atualizar(); } } : undefined}
         fechar={fecharFato}/>}
       {!retornoAberto && !partoOperacional && !relatoSelecionado && <DetalheFato
@@ -632,7 +697,7 @@ function ConteudoReproducao({ menuFicha, animalId, identificacaoAnimal, propried
         onRegistrarDiagnostico={podeDiagnosticar ? diagnosticarTentativa : undefined} podeLancar={podeLancar}
         onFechar={fecharFato} onMudou={() => { fecharFato(); void atualizar(); }}/>}
     </ContextoModalHistoria.Provider>}
-    {declarando && sitioPartos && <DeclararPartoModal sitio={sitioPartos} animalId={animalId} fechar={() => setDeclarando(false)} aoSalvar={() => { setDeclarando(false); void atualizar(); }} />}
+    {declarando && sitioPartos && <DeclararPartoModal identificacaoAnimal={identificacaoAnimal ?? animal?.brinco} sitio={sitioPartos} animalId={animalId} fechar={() => setDeclarando(false)} aoSalvar={() => { setDeclarando(false); void atualizar(); }} />}
     {acao === "parto" && painel && podeLancar && <RegistrarPartoConferido modalMatriz painel={painel} animalInicial={animalId} propriedadeId={sitioPartos} onFechar={fechar} onSalvo={() => { fechar(); void atualizar(); }} />}
     {acao && acao !== "parto" && painel && podeLancar && <FormReproducao modalMatriz onRetornoRegistrado={id => { retornoDoRegistro.current = id; }} retornoFoco={retornoAoHistorico.current} onPrepararIatf={propriedadeId ? ids => abrirPreparacaoIatf(ids, propriedadeId) : undefined} acao={acao} painel={painel} animalInicial={animalId} propriedadeId={propriedadeId ?? undefined} demandaInicial={demanda ?? undefined} finalidadeInicial={demanda?.finalidade} tipoExameInicial={demanda?.regraSnapshot.tipoExameId ?? undefined} onFechar={fechar} onSalvo={() => { fechar(); void atualizar(); }}/>}
   </div>;

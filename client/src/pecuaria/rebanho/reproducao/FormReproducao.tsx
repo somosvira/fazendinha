@@ -194,7 +194,6 @@ export function FormReproducao({
   const acao = gestanteInicial ? "avaliacao" : acaoOriginal;
   const idInstancia = useId();
   const formId = usarModalMatriz ? idInstancia : "form-reproducao";
-  const impactosParto = useConferenciaImpactos();
   const propriedadeId = propriedadeIdInformada ?? getPropriedadeAtiva();
   const usuario = getUsuario();
   const podeValores = !!usuario && podeAcessarArea("financeiro") && (usuario.dono || usuario.flags.includes("verValores"));
@@ -463,6 +462,10 @@ export function FormReproducao({
   ]);
   const [restricao, setRestricao] = useState("TEMPORARIA");
   const animal = painel.animais.find((a) => a.animalId === animalId);
+  const impactosParto = useConferenciaImpactos(usarModalMatriz && acao === "parto" ? {
+    animal: animal ? [animal.brinco, animal.nome].filter(Boolean).join(" · ") : animalInicialRotulo,
+    contexto: data ? `Parto de ${formatBRDateISO(data)}` : undefined,
+  } : undefined);
   const gestacoesClinicas = [...(painel.gestacoes ?? []), ...(animal?.gestacao ? [{...animal.gestacao, animalId}] : [])];
   const tentativasClinicas = [...painel.tentativas, ...(animal?.ultimaTentativa && !painel.tentativas.some(t => t.id === animal.ultimaTentativa!.id) ? [{...animal.ultimaTentativa, animalId}] : [])];
   const gestacaoDoFato = gestacoesClinicas.find(g => g.animalId === animalId && g.status === "VALIDO" && (!g.confirmadaEm || g.confirmadaEm.slice(0,10) <= data) && (!g.encerradaEm || (acao === "avaliacao" && resultado === "NEGATIVO" ? g.encerradaEm.slice(0,10) > data : g.encerradaEm.slice(0,10) >= data)));
@@ -592,7 +595,15 @@ export function FormReproducao({
     ? painel.animais.filter(a => a.situacao === "DESCONHECIDA")
     : painel.animais;
   if (acaoOriginal === "situacao" && (!selecionaveis.length || (animalId && animal?.situacao !== "DESCONHECIDA"))) {
-    return <PainelCadastro aberto camada={usarModalMatriz ? "sobreDetalhe" : "padrao"} titulo="Registro indisponível"
+    if (usarModalMatriz) return <ModalRegistroReprodutivo acao="situacao" titulo="Registro indisponível"
+      animal={animal ? [animal.brinco, animal.nome].filter(Boolean).join(" · ") : animalInicialRotulo}
+      retornoFoco={retornoFoco} onFechar={onFechar} rodape={<Button onClick={onFechar}>Voltar à ficha</Button>}>
+      <div className="modal-terrano-secao grid gap-1" role="alert">
+        <strong>{animal?.situacao ? "A situação reprodutiva da matriz já foi definida." : "A matriz não está disponível para este registro."}</strong>
+        <p>Só é possível registrar a situação inicial de uma matriz com situação reprodutiva desconhecida.</p>
+      </div>
+    </ModalRegistroReprodutivo>;
+    return <PainelCadastro aberto titulo="Registro indisponível"
       onFechar={onFechar} rodape={<Button onClick={onFechar}>Voltar</Button>}>
       <p role="alert">Só é possível registrar a situação inicial de uma matriz com situação reprodutiva desconhecida.</p>
     </PainelCadastro>;
@@ -1014,7 +1025,7 @@ export function FormReproducao({
     : finalidade === "SEXAGEM" ? "Registrar sexagem"
     : finalidadeInicial === "DIAGNOSTICO" || demandaInicial ? "Registrar diagnóstico" : TITULOS.avaliacao;
   const tituloRevisao = revisandoAvaliacao ? "Conferir efeitos da avaliação" : `Conferir ${({tentativa: "tentativa", avaliacao: "avaliação", parto: "parto", situacao: "situação inicial", restricao: "restrição"})[acao]}`;
-  const descartar = <ConfirmDialog open={confirmarSaida} title="Descartar alterações?"
+  const descartar = <ConfirmDialog open={confirmarSaida} contexto={usarModalMatriz ? animalRotulo : undefined} title="Descartar alterações?"
     message={usarModalMatriz ? "Os dados preenchidos neste lançamento serão descartados." : "A avaliação preenchida não será salva."}
     confirmLabel="Descartar alterações" cancelLabel="Continuar editando" tone="danger"
     camada={usarModalMatriz ? "sobreDetalhe" : "padrao"} focoInicial={usarModalMatriz ? "cancelar" : "confirmar"}
