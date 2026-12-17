@@ -115,7 +115,7 @@ export async function verificar(c: Contexto) {
   const lactacoes = await prisma.lactacaoAnimal.findMany({ where: { animalId: { in: principais }, inicio: { lte: data }, OR: [{ encerradaEm: null }, { encerradaEm: { gt: data } }] }, select: { animalId: true } });
   const secasNaBase = c.manifesto.etapas.includes('pesagens-secagem') ? await prisma.lactacaoAnimal.findMany({ where: {
     animalId: { in: [c.id('animal:33'), c.id('animal:34')] }, propriedadeId: principal,
-    inicio: { gte: dia(c.dias(-460)) }, encerradaEm: { lte: data },
+    inicio: { gte: dia(c.dias(-700)) }, encerradaEm: { lte: data },
   }, select: { animalId: true } }) : [];
   conferirLactantesSeed(lactacoes, n => c.id(`animal:${n}`), secasNaBase);
   const crias = await prisma.criaParto.findMany({ where: { animalId: { in: Array.from({ length: 8 }, (_, i) => c.id(`animal:${65 + i}`)) } }, include: { PartoAnimal: true } });
