@@ -357,14 +357,15 @@ export function EstoqueContent({ centroCustoIdInicial, titulo, avisoFiltro }: { 
   };
   const rotuloMovimento = (m: MovimentoDTO) => `Ver movimento de ${m.produto} em ${dataBR(m.data)}`;
 
+  // Larguras proporcionais (sem coluna flexível). No estoque único entra a coluna Sítio, e Origem cede espaço ao nome do produto.
   const colunasMovimentos: ColunaTabela<MovimentoDTO>[] = [
-    { chave: "produto", titulo: "Produto", larguraMinima: 290, principal: true, celula: (m) => <strong className="break-words font-semibold"><a href={`/estoque/produtos/${m.produtoId}`} className="text-primary hover:underline">{m.produto}</a></strong> },
-    { chave: "data", titulo: "Data", larguraMinima: 105, resumo: true, celula: (m) => <span className="whitespace-nowrap">{dataBR(m.data)}</span> },
-    ...(estoqueUnico ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 140, celula: (m: MovimentoDTO) => propriedades.find(s => s.id === m.propriedadeId)?.nome ?? (m.propriedadeId ? "Sítio indisponível" : "Fazenda") }] : []),
-    { chave: "tipo", titulo: "Movimento", alinhamento: "esquerda", larguraMinima: 165, celula: tipoMovimento },
-    { chave: "qtd", titulo: "Quantidade", alinhamento: "direita", larguraMinima: 115, celula: quantidadeMovimento },
-    { chave: "valor", titulo: "Valor", alinhamento: "direita", larguraMinima: 120, celula: (m) => <span className="whitespace-nowrap">{m.valorTotal == null ? "—" : brl(m.valorTotal)}</span> },
-    { chave: "origem", titulo: "Origem / vínculo", alinhamento: "esquerda", larguraMinima: 320, celula: origemMovimento },
+    { chave: "produto", titulo: "Produto", larguraMinima: estoqueUnico ? 350 : 290, principal: true, celula: (m) => <strong className="break-words font-semibold"><a href={`/estoque/produtos/${m.produtoId}`} className="text-primary hover:underline">{m.produto}</a></strong> },
+    { chave: "data", titulo: "Data", larguraMinima: estoqueUnico ? 95 : 105, resumo: true, celula: (m) => <span className="whitespace-nowrap">{dataBR(m.data)}</span> },
+    ...(estoqueUnico ? [{ chave: "sitio", titulo: "Sítio", larguraMinima: 150, celula: (m: MovimentoDTO) => propriedades.find(s => s.id === m.propriedadeId)?.nome ?? (m.propriedadeId ? "Sítio indisponível" : "Fazenda") }] : []),
+    { chave: "tipo", titulo: "Movimento", alinhamento: "esquerda", larguraMinima: estoqueUnico ? 150 : 165, celula: tipoMovimento },
+    { chave: "qtd", titulo: "Quantidade", alinhamento: "direita", larguraMinima: estoqueUnico ? 105 : 115, celula: quantidadeMovimento },
+    { chave: "valor", titulo: "Valor", alinhamento: "direita", larguraMinima: estoqueUnico ? 115 : 120, celula: (m) => <span className="whitespace-nowrap">{m.valorTotal == null ? "—" : brl(m.valorTotal)}</span> },
+    { chave: "origem", titulo: "Origem / vínculo", alinhamento: "esquerda", larguraMinima: estoqueUnico ? 240 : 320, celula: origemMovimento },
   ];
 
   const filtrosAtivos = busca.trim() !== "" || soAbaixoMin || soNegativos;
