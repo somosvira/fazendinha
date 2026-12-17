@@ -232,6 +232,32 @@ describe("EstoqueContent — saldos e custo médio", () => {
     expect(await screen.findByRole("tooltip")).toHaveProperty("textContent", "Equivalente a 4 sacos de 25 kg");
   });
 
+  it("Produtos lista só o que está em estoque; Catálogo lista todos os cadastrados", async () => {
+    vi.stubGlobal("fetch", mockFetch({ saldos: [
+      saldo({}),
+      saldo({ produtoId: 2, nome: "Sal mineral", saldo: 0, valor: 0, temMovimentacao: false }),
+      saldo({ produtoId: 3, nome: "Vacina zerada", saldo: 0, valor: 0, abaixoMinimo: true, minimoEstoque: 5 }),
+    ] }));
+    window.history.replaceState(null, "", "/estoque?aba=produtos");
+    render(<EstoqueContent />);
+    const tabela = within(await screen.findByRole("table", { name: "Saldos de estoque" }));
+    expect(screen.getByRole("tab", { name: /Produtos \(2\)/ })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Catálogo \(3\)/ })).toBeTruthy();
+    expect(tabela.queryByText("Sal mineral")).toBeNull();
+    expect(tabela.getByText("Vacina zerada")).toBeTruthy();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Catálogo/ }), { button: 0 });
+    await waitFor(() => expect(window.location.search).toContain("aba=catalogo"));
+    expect(await screen.findByRole("region", { name: "Catálogo da fazenda" })).toBeTruthy();
+    expect(screen.getByText("Sal mineral")).toBeTruthy();
+  });
+
+  it("mantém os cartões de resumo na aba Reposição", async () => {
+    vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({})] }));
+    window.history.replaceState(null, "", "/estoque?aba=reposicao");
+    render(<EstoqueContent />);
+    expect(await resumoEstoque().findByText("Produtos em estoque")).toBeTruthy();
+  });
+
   it("sem saldo negativo não mostra o aviso", async () => {
     vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({})] }));
     render(<EstoqueContent />);
@@ -243,7 +269,7 @@ describe("EstoqueContent — saldos e custo médio", () => {
     vi.stubGlobal("fetch", mockFetch({ saldos: [saldo({}), saldo({ produtoId: 2, nome: "Sal", saldo: 0, valor: 0 })] }));
     render(<EstoqueContent />);
     const card = (await resumoEstoque().findByText("Produtos em estoque")).closest<HTMLElement>(".dashboard-indicador")!;
-    expect(card.textContent).toBe("Produtos em estoque1de 2 produtos acompanhados");
+    expect(card.textContent).toBe("Produtos em estoque1de 2 produtos cadastrados");
     expect(within(card).queryByText(/^de \d+ produtos? com movimento/)).toBeNull();
     expect(resumoEstoque().getByText("Valor em estoque")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Últimas entradas" })).toBeNull();
@@ -575,8 +601,8 @@ describe("EstoqueContent — Estoque único", () => {
     expect(within(await screen.findByRole("table", { name: "Histórico de movimentos" })).getByText(/Transferência/i)).toBeTruthy();
   });
 
-  it("filtra os fatos pelo sítio escolhido sem trocar o sítio ativo ou refazer o saldo", async () => {
-    setPropriedadeAtiva(1);
+  it("o histórico segue o sítio do topo, sem seletor próprio", async () => {
+    setPropriedadeAtiva(2);
     const dados = mockFetch({ modo: "UNICO", saldos: [saldo({})], movimentos: [mov({ propriedadeId: 2 })] });
     const fetchMock = vi.fn((url: string, init?: RequestInit) => url.startsWith("/api/propriedades")
       ? Promise.resolve(Response.json([{ id: 1, nome: "Sítio A" }, { id: 2, nome: "Sítio B" }]))
@@ -584,14 +610,9 @@ describe("EstoqueContent — Estoque único", () => {
     vi.stubGlobal("fetch", fetchMock);
     window.history.replaceState(null, "", "/estoque?aba=movimentacoes");
     render(<EstoqueContent />);
-    const filtro = await screen.findByRole("combobox", { name: "Filtrar histórico por sítio" });
-    await waitFor(() => expect(filtro.textContent).toContain("Sítio A"));
-    fireEvent.click(filtro);
-    fireEvent.click(await screen.findByRole("option", { name: "Sítio B" }));
-    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url.includes("/movimentos?") && !url.includes("tipo=ENTRADA") && url.includes("propriedadeId=2"))).toBe(true));
-    expect(getPropriedadeAtiva()).toBe(1);
-    expect(fetchMock.mock.calls.filter(([url]) => url.startsWith("/api/estoque/saldos"))).toHaveLength(1);
     expect(within(await screen.findByRole("table", { name: "Histórico de movimentos" })).getByText("Sítio B")).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Filtrar histórico por sítio" })).toBeNull();
+    expect(fetchMock.mock.calls.some(([url]) => url.includes("/movimentos?") && !url.includes("tipo=ENTRADA") && url.includes("propriedadeId=2"))).toBe(true);
   });
 });
 
