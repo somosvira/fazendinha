@@ -1,3 +1,4 @@
+import { textoIdeagri } from "@/pecuaria/textoIdeagri";
 import { ArrowRight, Bell, CalendarCheck, CalendarClock, CalendarDays, Milk, Plus } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -115,7 +116,7 @@ export function SituacaoProducaoFicha({ dados, planejamento, proxima, situacaoCo
       {lactacoes.map((l, i) => l.encerradaEm && <GradeReprodutiva key={l.id} titulo={tituloLactacaoFicha(l, i)} icone={CalendarDays}>
         <DadoReprodutivo rotulo="Início">{dataOu(l.inicio)}</DadoReprodutivo>
         <DadoReprodutivo rotulo="Encerramento">{dataOu(l.encerradaEm)}{revisaoLactacaoFicha(l) && " · Em revisão"}</DadoReprodutivo>
-        {l.motivoEncerramento && <DadoReprodutivo rotulo="Motivo" inteiro>{l.motivoEncerramento}</DadoReprodutivo>}
+        {l.motivoEncerramento && <DadoReprodutivo rotulo="Motivo" inteiro>{textoIdeagri(l.motivoEncerramento)}</DadoReprodutivo>}
         <DadoReprodutivo rotulo="Peso à secagem" inteiro><PesoSecagemLactacao lactacao={l} podeLancar={!!acoes} onGerenciar={() => executar(() => acoes?.pesoSecagem(l))}/></DadoReprodutivo>
         {acoes && <DadoReprodutivo rotulo="Correção" inteiro><Button variant="outline" onClick={() => corrigir(l)}>{revisaoLactacaoFicha(l) ? "Conferir secagem" : "Corrigir lactação"}</Button></DadoReprodutivo>}
       </GradeReprodutiva>)}

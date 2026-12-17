@@ -1,3 +1,4 @@
+import { textoIdeagri } from "@/pecuaria/textoIdeagri";
 import { listarPartosDeclarados, type PartoDeclarado } from "./maternidade-api";
 import { ClipboardCheck, History, Pencil } from "lucide-react";
 import { useConferenciaImpactos } from "../sanidade/ConferenciaImpactos";
@@ -55,7 +56,7 @@ export function CorrigirFato({ tipo, id, animalId, propriedadeId, gestacaoInicia
         setVinculo(fato.gestacaoId ?? "");
         const horario = fato.ocorridoEm ? new Date(fato.ocorridoEm) : null;
         const tri = (v: boolean | null | undefined) => v == null ? "" : v ? "SIM" : "NAO";
-        const d = { ...dadosPartoVazios(), desfecho: fato.desfecho ?? (fato.tipo === "ABORTO" ? "ABORTO" : "NASCIMENTO") as "ABORTO" | "NASCIMENTO", hora: horario ? inputHorarioIatf(horario.toISOString()).slice(11,16) : "", horarioEstimado: fato.horarioEstimado ?? false, induzido: tri(fato.induzido), dificuldade: tri(fato.dificuldade), retencaoPlacenta: tri(fato.retencaoPlacenta), grauRetencaoPlacenta: fato.grauRetencaoPlacenta == null ? "" : String(fato.grauRetencaoPlacenta), assistenciaDescricao: fato.assistenciaDescricao ?? "", responsavel: responsavelDoRegistro(fato), observacao: fato.observacao ?? "" };
+        const d = { ...dadosPartoVazios(), desfecho: fato.desfecho ?? (fato.tipo === "ABORTO" ? "ABORTO" : "NASCIMENTO") as "ABORTO" | "NASCIMENTO", hora: horario ? inputHorarioIatf(horario.toISOString()).slice(11,16) : "", horarioEstimado: fato.horarioEstimado ?? false, induzido: tri(fato.induzido), dificuldade: tri(fato.dificuldade), retencaoPlacenta: tri(fato.retencaoPlacenta), grauRetencaoPlacenta: fato.grauRetencaoPlacenta == null ? "" : String(fato.grauRetencaoPlacenta), assistenciaDescricao: fato.assistenciaDescricao ?? "", responsavel: responsavelDoRegistro(fato), observacao: textoIdeagri(fato.observacao) ?? "" };
         inicial.current = d; setDados({ ...d, ...(complementoInicial === "peso" ? { pesoAcao: "REGISTRAR", pesoData: getHojeISO() } : {}) });
       }
       const l = p.lactacoes?.find(l => l.id === id); if (tipo === "lactacao" && l) { setVinculo(l.partoDeclaradoId ? "relato:" + l.partoDeclaradoId : l.partoId ?? ""); setInicio(l.inicio.slice(0, 10)); setHoraSecagem(l.encerramentoHorario ?? ""); setFim(l.encerradaEm?.slice(0, 10) ?? ""); }

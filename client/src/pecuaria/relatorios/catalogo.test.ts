@@ -10,3 +10,11 @@ it('formata datas civis e instantes preservando números e unidades',()=>{expect
 
 it('valor decimal monetário usa a formatação brasileira sem recalcular o custo',()=>{expect(formatarCelula('180.00','R$').replaceAll('\u00a0',' ')).toBe('R$ 180,00')});
 it('traduz o estado do prazo de carência',()=>{expect(formatarCelula('NENHUMA')).toBe('Nenhuma');expect(formatarCelula('NAO_APLICAVEL')).toBe('Não aplicável');expect(formatarCelula('CONHECIDO')).toBe('Conhecido')});
+
+it("usa a mesma leitura sanitária no relatório e no CSV sem expor a evidência", () => {
+  const x = JSON.stringify({ payload: { snapshotOrigem: { registro: { CDMAMITE: 42, OBSERVACAO: "Retorno" } } } });
+  expect(formatarCelula(x)).toBe("Retorno");
+  const csv = csvPersonalizado([{id:"x",nome:"Observação",grupo:"Animal",ajuda:""}], [{x}]);
+  expect(csv).toContain('"Retorno"');
+  expect(csv).not.toMatch(/payload|CDMAMITE/);
+});

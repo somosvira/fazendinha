@@ -1,3 +1,4 @@
+import { textoIdeagri } from "@/pecuaria/textoIdeagri";
 import { formatarLancamento } from "./data-lancamento";
 import { useEffect, useState, type ReactNode } from "react";
 import { CalendarDays, CalendarClock } from "lucide-react";
@@ -48,7 +49,7 @@ function DetalhesPrevisao({ gestacao, hoje }: { gestacao: PrevisaoIndividual; ho
       <ul className="divide-y divide-border text-sm">
         {revisoes.map(revisao => <li key={revisao.id} className="grid gap-1 py-2">
           <strong>{revisao.previsaoAnterior ? formatBRDateISO(revisao.previsaoAnterior) : "Pendente"} → {revisao.previsaoNova ? formatBRDateISO(revisao.previsaoNova) : "Pendente"}</strong>
-          <span>{revisao.motivo}</span>
+          <span>{textoIdeagri(revisao.motivo)}</span>
           <span className="text-ink-3">{formatarLancamento(revisao.criadoEm)} · {revisao.autor ?? "Autor não informado"}</span>
         </li>)}
       </ul>
