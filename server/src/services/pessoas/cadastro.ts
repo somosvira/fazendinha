@@ -237,7 +237,7 @@ export async function cadastrarPessoa(contexto: EscritaPessoas, input: z.infer<t
         const parceiro = await criarParceiroTx(tx, {
           ...input.cadastro, nome: input.nome, papeis: ["FUNCIONARIO"], usuarioId: contexto.autorId,
         }).catch(erro => traduzirConflitoUnico(erro, {
-          documento: "CPF/CNPJ já cadastrado. Busque o nome em Reutilizar parceiro existente.",
+          documento: "CPF/CNPJ já cadastrado. Confira o documento e o cadastro existente antes de continuar.",
         }));
         parceiroId = parceiro.id;
       } catch (erro) {

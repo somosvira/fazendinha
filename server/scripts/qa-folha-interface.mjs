@@ -40,7 +40,7 @@ try {
   const nomes = ["Pessoa Alfa ", "Pessoa Beta "].map(prefixo => prefixo + sufixo.slice(0, 8));
   for (const nome of nomes) {
     await pagina.goto(base + "/gestao/pessoas?propriedadeId=" + sitio.id);
-    await pagina.getByRole("button", { name: "Nova pessoa" }).click();
+    await pagina.getByRole("button", { name: "Novo colaborador" }).click();
     await pagina.getByRole("textbox", { name: "Nome", exact: true }).fill(nome);
     await pagina.getByLabel(/Valor combinado/).fill("1000,00");
     const gravada = pagina.waitForResponse(r => new URL(r.url()).pathname === "/api/pessoas" && r.request().method() === "POST");

@@ -77,9 +77,6 @@ export const atualizarVinculo = (sitio: number, id: string, vinculoId: string, d
 export const registrarRemuneracao = (sitio: number, id: string, vinculoId: string, dados: { inicio: string; valor: string; unidade: UnidadeRemuneracao; chave: string }) =>
   requisicaoComSitio<Funcionario>(`${vinculo(id, vinculoId)}/remuneracoes`, { method: "POST", body: JSON.stringify(dados) }, sitio);
 
-export const buscarParceirosPessoas = (sitio: number, busca: string, signal?: AbortSignal) =>
-  requisicaoComSitio<{ id: string; nome: string }[]>(`${base}/parceiros?${new URLSearchParams({ q: busca })}`, { signal }, sitio);
-
 export function preverImportacaoPessoas(sitio: number, arquivo: File) {
   const form = new FormData();
   form.append("arquivo", arquivo);

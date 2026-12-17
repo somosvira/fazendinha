@@ -45,7 +45,7 @@ export function useCadastroParceiro(parceiro: Parceiro | null, colaborador = fal
     if (Object.keys(validacao).length) return;
     const texto = (v: string) => (v.trim() === "" ? null : v.trim());
     const doc = somenteDigitos(documento) || null;
-    return { ...Object.fromEntries(Object.entries(extras).map(([k, v]) => [k, texto(v)])), cep: somenteDigitos(extras.cep) || null, uf: texto(extras.uf)?.toUpperCase() ?? null, nome: nome.trim(), documento: doc, papeis, telefone: texto(telefone), email: texto(email), telefoneWhatsapp, formaPagamentoPreferida: formaPreferida || null, condicaoPagamentoPreferida: condicaoPreferida || null, intervaloPagamentoDias: dias };
+    return { ...Object.fromEntries(Object.entries(extras).filter(([k]) => !colaborador || k !== "pessoaContato").map(([k, v]) => [k, texto(v)])), cep: somenteDigitos(extras.cep) || null, uf: texto(extras.uf)?.toUpperCase() ?? null, nome: nome.trim(), documento: doc, papeis, telefone: texto(telefone), email: texto(email), telefoneWhatsapp, formaPagamentoPreferida: formaPreferida || null, condicaoPagamentoPreferida: condicaoPreferida || null, intervaloPagamentoDias: dias };
   }
 
   function mostrarErros(errosCampo: ErrosCampo) {
@@ -79,8 +79,8 @@ export function useCadastroParceiro(parceiro: Parceiro | null, colaborador = fal
   const complementos = <>
       <section className="grid gap-4 border-t border-border pt-4">
         <h3 className="text-sm font-semibold text-ink">Contato</h3>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <CampoFormulario id="parceiro-contato" rotulo="Pessoa de contato" erro={erros.pessoaContato}>{(p) => <Input {...p} maxLength={120} value={extras.pessoaContato} onChange={(e) => setExtras((s) => ({ ...s, pessoaContato: e.target.value }))} className={classeInput} />}</CampoFormulario>
+      <div className={colaborador ? undefined : "grid gap-4 sm:grid-cols-2"}>
+        {!colaborador && <CampoFormulario id="parceiro-contato" rotulo="Pessoa de contato" erro={erros.pessoaContato}>{(p) => <Input {...p} maxLength={120} value={extras.pessoaContato} onChange={(e) => setExtras((s) => ({ ...s, pessoaContato: e.target.value }))} className={classeInput} />}</CampoFormulario>}
         <CampoFormulario id="parceiro-email" rotulo="E-mail" erro={erros.email}>{(p) => <Input {...p} type="text" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Opcional" className={classeInput} />}</CampoFormulario>
       </div>
       <div role="group" aria-label="Telefone e WhatsApp">

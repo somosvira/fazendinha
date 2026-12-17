@@ -173,7 +173,7 @@ export function PessoasPage({ pessoaId, propriedadeId, podeVerSalarios, podeLanc
     </> : <>
       <PageHeader titulo="Pessoas" acao={podeEditar && <div className="flex flex-wrap gap-2">
         {podeVerSalarios && dados?.podeVerSalarios && <Button secondary onClick={() => setImportando(true)}><FileUp size={16} aria-hidden />Importar Excel</Button>}
-        <Button onClick={() => setEditor({ tipo: "cadastro" })}><Plus size={16} aria-hidden />Nova pessoa</Button>
+        <Button onClick={() => setEditor({ tipo: "cadastro" })}><Plus size={16} aria-hidden />Novo colaborador</Button>
       </div>} />
       {!!sucesso && <p role="status" className="text-sm text-foreground">{sucesso}</p>}
       {podeLancar && propriedadeId == null && <p className="text-sm text-muted-foreground">Selecione um sítio para cadastrar pessoas ou importar uma planilha.</p>}

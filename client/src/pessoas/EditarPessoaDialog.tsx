@@ -1,14 +1,14 @@
-import { useCallback, useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useCadastroParceiro } from "../financeiro/FormParceiro";
 import { DatePicker } from "@/components/DatePicker";
 import { Input } from "@/components/ui/input";
-import { Button, ErrorBox, hoje } from "../financeiro/financeiro-ui";
+import { Button, hoje } from "../financeiro/financeiro-ui";
 import { DialogFinanceiro } from "../financeiro/DialogFinanceiro";
 import { SelectCampo } from "../financeiro/SelectCampo";
 import { deCentavos, paraCentavos } from "../financeiro/lib/parcelas";
-import { useConsultaFolha, useGravacaoFolha } from "../financeiro/folha/ui";
+import { useGravacaoFolha } from "../financeiro/folha/ui";
 import type { UnidadeRemuneracao } from "../financeiro/folha/api";
-import { adicionarVinculo, atualizarVinculo, buscarParceirosPessoas, criarPessoa, registrarRemuneracao, type Funcionario, type Vinculo } from "./api";
+import { adicionarVinculo, atualizarVinculo, criarPessoa, registrarRemuneracao, type Funcionario, type Vinculo } from "./api";
 
 export type EdicaoPessoa =
   | { tipo: "cadastro" }
@@ -16,38 +16,11 @@ export type EdicaoPessoa =
   | { tipo: "editarVinculo" | "remuneracao"; pessoa: Funcionario; vinculo: Vinculo };
 
 const titulos: Record<EdicaoPessoa["tipo"], string> = {
-  cadastro: "Nova pessoa",
+  cadastro: "Novo colaborador",
   vinculo: "Novo vínculo",
   editarVinculo: "Editar vínculo",
   remuneracao: "Registrar remuneração",
 };
-
-function ParceiroExistente({ sitio, escolhido, onEscolher, ocupado }: {
-  sitio: number;
-  escolhido: { id: string; nome: string } | null;
-  onEscolher: (parceiro: { id: string; nome: string } | null) => void;
-  ocupado: boolean;
-}) {
-  const [busca, setBusca] = useState("");
-  const consultar = useCallback((signal: AbortSignal) => buscarParceirosPessoas(sitio, busca.trim(), signal), [sitio, busca]);
-  const { dados, erro, carregando } = useConsultaFolha(consultar, busca.trim().length >= 2 && !escolhido);
-
-  return <div className="space-y-2 rounded-lg border border-border p-3">
-    {escolhido ? <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="text-sm">Parceiro vinculado: <strong>{escolhido.nome}</strong></p>
-      <Button secondary disabled={ocupado} onClick={() => onEscolher(null)}>Remover vínculo</Button>
-    </div> : <>
-      <label className="grid gap-1.5 text-sm font-medium">Reutilizar parceiro existente
-        <Input disabled={ocupado} value={busca} onChange={e => setBusca(e.target.value)} placeholder="Busque pelo nome do parceiro" />
-      </label>
-      <ErrorBox erro={erro} />
-      {carregando && <p role="status" className="text-sm text-muted-foreground">Buscando parceiros…</p>}
-      {dados && (dados.length ? <ul className="max-h-40 space-y-2 overflow-y-auto">
-        {dados.map(p => <li key={p.id}><Button secondary disabled={ocupado} onClick={() => onEscolher(p)}>{p.nome}</Button></li>)}
-      </ul> : <p className="text-sm text-muted-foreground">Nenhum parceiro encontrado.</p>)}
-    </>}
-  </div>;
-}
 
 export function EditarPessoaDialog({ edicao, sitio, podeVerSalarios, onClose, onSalva }: {
   edicao: EdicaoPessoa; sitio: number; podeVerSalarios: boolean; onClose: () => void; onSalva: (pessoa: Funcionario) => void;
@@ -55,7 +28,6 @@ export function EditarPessoaDialog({ edicao, sitio, podeVerSalarios, onClose, on
   const idForm = useId();
   const vinculo = "vinculo" in edicao ? edicao.vinculo : undefined;
   const cadastro = useCadastroParceiro(null, true);
-  const [parceiro, setParceiro] = useState<{ id: string; nome: string } | null>(null);
   const [funcao, setFuncao] = useState(vinculo?.funcao ?? "");
   const [admissao, setAdmissao] = useState(vinculo?.admissao ?? hoje());
   const [saida, setSaida] = useState(vinculo?.saida ?? "");
@@ -80,7 +52,7 @@ export function EditarPessoaDialog({ edicao, sitio, podeVerSalarios, onClose, on
       gravacao.setErro("Informe um valor maior que zero com até duas casas decimais.");
       return;
     }
-    const nova = edicao.tipo === "cadastro" && !parceiro;
+    const nova = edicao.tipo === "cadastro";
     const dadosPessoais = nova ? cadastro.validar() : undefined;
     if (nova && !dadosPessoais) return;
     const salvo = await gravacao.executar(() => {
@@ -101,10 +73,6 @@ export function EditarPessoaDialog({ edicao, sitio, podeVerSalarios, onClose, on
       const vinculoNovo = { admissao, saida: saida || null, funcao: funcao.trim() || null,
         ...(podeVerSalarios && centavos ? { valor: deCentavos(centavos), unidade } : {}) };
       if (edicao.tipo === "vinculo") return adicionarVinculo(sitio, edicao.pessoa.id, { ...vinculoNovo, chave: gravacao.chavePara(vinculoNovo) });
-      if (parceiro) {
-        const dados = { ...vinculoNovo, nome: parceiro.nome, parceiroId: parceiro.id };
-        return criarPessoa(sitio, { ...dados, chave: gravacao.chavePara(dados) });
-      }
       const { nome, papeis: _papeis, ...cadastro } = dadosPessoais!;
       const dados = { ...vinculoNovo, nome, cadastro };
       return criarPessoa(sitio, { ...dados, chave: gravacao.chavePara(dados) });
@@ -113,16 +81,14 @@ export function EditarPessoaDialog({ edicao, sitio, podeVerSalarios, onClose, on
   }
 
   return <DialogFinanceiro titulo={titulos[edicao.tipo]} onClose={fechar} rodape={<div className="flex flex-wrap items-center justify-end gap-2">
-    {(gravacao.erro || (!parceiro && cadastro.mensagem)) && <p role="alert" className="mr-auto text-sm text-destructive">{gravacao.erro || cadastro.mensagem}</p>}
+    {(gravacao.erro || cadastro.mensagem) && <p role="alert" className="mr-auto text-sm text-destructive">{gravacao.erro || cadastro.mensagem}</p>}
     <Button secondary disabled={gravacao.ocupado} onClick={fechar}>Cancelar</Button>
     <Button type="submit" form={idForm} carregando={gravacao.ocupado} disabled={semAlteracao || (remuneracao && (!inicio || !centavos))}>Salvar</Button>
   </div>}>
     <form ref={cadastro.formulario} id={idForm} onSubmit={salvar} className="space-y-4 p-5">
 
       {edicao.tipo === "cadastro" && <>
-        <p className="text-sm text-muted-foreground">Papel · <strong className="text-foreground">Colaborador</strong></p>
-        <ParceiroExistente sitio={sitio} escolhido={parceiro} ocupado={gravacao.ocupado} onEscolher={setParceiro} />
-        {!parceiro && cadastro.identificacao}
+        {cadastro.identificacao}
         <h3 className="border-t border-border pt-4 text-sm font-semibold">Vínculo e remuneração</h3>
       </>}
       {!remuneracao && <>
@@ -152,7 +118,7 @@ export function EditarPessoaDialog({ edicao, sitio, podeVerSalarios, onClose, on
           </SelectCampo>
         </label>
       </div>}
-      {edicao.tipo === "cadastro" && !parceiro && cadastro.complementos}
+      {edicao.tipo === "cadastro" && cadastro.complementos}
     </form>
   </DialogFinanceiro>;
 }

@@ -115,26 +115,25 @@ describe("Pessoas", () => {
   });
 });
 
-describe("Nova pessoa", () => {
+describe("Novo colaborador", () => {
   async function abrir() {
     const enviados: Record<string, unknown>[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
       if (init?.method === "POST") {
         enviados.push(JSON.parse(String(init.body)));
         return json(pessoa);
       }
-      if (url.includes("/pessoas/parceiros")) return json([{ id: "parceiro-1", nome: "Parceiro original" }]);
       return json({ itens: [], pagina: 1, porPagina: 25, total: 0, podeVerSalarios: true, podeLancar: true });
     }));
     render(<PessoasPage {...argumentos} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Nova pessoa" }));
-    return { modal: within(screen.getByRole("dialog")), enviados };
+    fireEvent.click(await screen.findByRole("button", { name: "Novo colaborador" }));
+    return { modal: within(screen.getByRole("dialog", { name: "Novo colaborador" })), enviados };
   }
 
   it("envia os dados de contato e do vínculo em um único cadastro sem seleção de papel", async () => {
     const { modal, enviados } = await abrir();
     expect(modal.queryByText("Papéis do parceiro")).toBeNull();
-    expect(modal.getByText("Colaborador")).toBeTruthy();
+    expect(modal.queryByText("Colaborador")).toBeNull();
     expect(modal.getByLabelText("CEP")).toBeTruthy();
     for (const [name, value] of [["Nome", "Maria Exemplo"], ["Telefone", "32999999999"], ["Cidade", "Juiz de Fora"], ["CPF/CNPJ", "529.982.247-25"]]) {
       fireEvent.change(modal.getByRole("textbox", { name }), { target: { value } });
@@ -147,16 +146,15 @@ describe("Nova pessoa", () => {
       documento: "52998224725", telefone: "32999999999", telefoneWhatsapp: true, cidade: "Juiz de Fora",
     } });
     expect(enviados[0].cadastro).not.toHaveProperty("papeis");
+    expect(enviados[0].cadastro).not.toHaveProperty("pessoaContato");
   });
 
-  it("ao selecionar parceiro não cria nem altera seus dados", async () => {
-    const { modal, enviados } = await abrir();
-    fireEvent.change(modal.getByLabelText("Reutilizar parceiro existente"), { target: { value: "Parceiro" } });
-    fireEvent.click(await modal.findByRole("button", { name: "Parceiro original" }));
-    expect(modal.queryByLabelText("CPF/CNPJ")).toBeNull();
-    fireEvent.click(modal.getByRole("button", { name: "Salvar" }));
-    await vi.waitFor(() => expect(enviados).toHaveLength(1));
-    expect(enviados[0]).toMatchObject({ nome: "Parceiro original", parceiroId: "parceiro-1" });
-    expect(enviados[0]).not.toHaveProperty("cadastro");
+  it("começa pela identificação e mantém apenas o contato do próprio colaborador", async () => {
+    const { modal } = await abrir();
+    expect(modal.getAllByRole("textbox")[0]).toBe(modal.getByRole("textbox", { name: "Nome" }));
+    expect(modal.queryByText(/Papel ·|Reutilizar parceiro existente|Pessoa de contato/)).toBeNull();
+    expect(modal.getByLabelText("E-mail")).toBeTruthy();
+    expect(modal.getByLabelText("Telefone")).toBeTruthy();
+    expect(modal.getByText("Este telefone possui WhatsApp")).toBeTruthy();
   });
 });
