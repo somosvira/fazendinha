@@ -11,7 +11,7 @@ import type { Tab } from "../components/Shell";
 import { codigoOperacao } from "../estoque/navegacao";
 import { brl, Button, CabecalhoTabela, dataBR, Empty, hoje, mesAtual, PageHeader, PaginaFinanceira, Panel, Pill, StatusPill, TabelaFinanceira } from "./financeiro-ui";
 import { DialogFinanceiro } from "./DialogFinanceiro";
-import { nomeMes } from "./lib/calendario";
+import { nomeMes } from "@/lib/calendario";
 import { SelectCampo } from "./SelectCampo";
 import { consultarFolha, consultarOperacoesFolha, consultarParcelaFolha, type ItemFolha, type PagamentoFolha, type ParcelaFolha } from "./folha/api";
 import { PagarFolhaDialog } from "./folha/PagarFolhaDialog";
