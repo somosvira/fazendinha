@@ -27,7 +27,7 @@ import * as produtos from "../services/estoque/produtos.js";
 import { exigeAba, exigePermissao, getUsuario } from "../middleware/permissao.js";
 import { prisma } from "../db.js";
 import { listarOrigemFinanceira } from "../services/pecuaria/sanidade/origem-financeira.js";
-import { temArea, temPermissao } from "../services/auth/papeis.js";
+import { pecuariaSomenteLeitura, temArea, temPermissao } from "../services/auth/papeis.js";
 import { apresentarValores, podeVerValores, valoresConta, valoresOperacao, valoresTransacao } from "../services/financeiro/visibilidade.js";
 import { apresentarGeneticaProduto, exigirPecuariaParaVinculo } from "./produto-genetica.js";
 
@@ -59,7 +59,7 @@ const verificarAbaSeBalanco: MiddlewareHandler = (c, next) => c.req.query("visao
 /** Compra e devolução de animais também escrevem no Rebanho: exigem a área da Pecuária. */
 function exigirPecuariaParaAnimais(c: Context, comAnimais: boolean) {
   const usuario = getUsuario(c);
-  if (comAnimais && usuario && !temArea(usuario, "pecuaria")) return c.json({ error: "Compra e devolução de animais exigem acesso à Pecuária" }, 403);
+  if (comAnimais && usuario && (!temArea(usuario, "pecuaria") || pecuariaSomenteLeitura(usuario))) return c.json({ error: "Compra e devolução de animais exigem acesso à Pecuária" }, 403);
   return null;
 }
 
@@ -329,7 +329,7 @@ export const financeiroRouter = new Hono()
       const semAcesso = exigirPecuariaParaAnimais(c, previa.envolveAnimais);
       if (semAcesso) return semAcesso;
       const usuario = getUsuario(c);
-      return c.json(apresentarOperacao(c, await rascunhos.confirmarRascunho(propriedadeId, uid, body.versao, body.chave, { permitirAnimais: !usuario || temArea(usuario, "pecuaria"), previa, conferirSaldo: podeVerValores(c), cienciaSaldoNegativo: body.cienciaSaldoNegativo })), 201);
+      return c.json(apresentarOperacao(c, await rascunhos.confirmarRascunho(propriedadeId, uid, body.versao, body.chave, { permitirAnimais: !usuario || (temArea(usuario, "pecuaria") && !pecuariaSomenteLeitura(usuario)), previa, conferirSaldo: podeVerValores(c), cienciaSaldoNegativo: body.cienciaSaldoNegativo })), 201);
     }
     catch (e) { return falha(c, e); }
   })

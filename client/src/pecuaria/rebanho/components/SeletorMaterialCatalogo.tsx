@@ -1,3 +1,4 @@
+import { podeLancarPecuaria } from "../../../lib/areas";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SelectBuscavel, type ConsultaBuscavel } from "@/components/SelectBuscavel";
 import { getUsuario } from "@/lib/auth";
@@ -17,7 +18,7 @@ export function SeletorMaterialCatalogo({ valor, onChange, tipo, propriedadeId, 
   selecionadoRef.current = onSelecionado;
   useEffect(() => { if (!valor) selecionadoRef.current?.(null); }, [valor]);
   const usuario = getUsuario();
-  const podeCriar = podeAcessarArea("pecuaria") && (!usuario || usuario.dono || usuario.flags.includes("lancar"));
+  const podeCriar = podeAcessarArea("pecuaria") && (!usuario || podeLancarPecuaria(usuario));
   const buscar = useCallback(async ({ busca, selecionadoId }: ConsultaBuscavel) => {
     const materiais = await listarMaterialGenetico({ tipo, q: selecionadoId ? undefined : busca.trim().slice(0, 120) || undefined, incluirInativos: !!selecionadoId }, propriedadeId);
     const itens = materiais.filter(m => !selecionadoId || m.id === selecionadoId)

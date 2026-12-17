@@ -125,3 +125,21 @@ it("suspende IA, Radar e Metas inclusive para administradores e o dono", () => {
     expect(podeAcessarTab(usuario, "config")).toBe(true);
   }
 });
+
+it("restringir gestão bloqueia o painel sem tirar a visão geral financeira", () => {
+  const usuario = { ...usuarioFinanceiro, areas: ["financeiro", "pecuaria"], abas: ["dashboard"], flags: ["restringirGestao"] };
+  expect(podeAcessarCaminho(usuario, "/gerencial")).toBe(false);
+  expect(destinoDepoisDoLogin("/gerencial", usuario)).toBe("/financeiro");
+  expect(podeAcessarTab(usuario, "dashboard")).toBe(true);
+  expect(podeAcessarTab({ ...usuario, flags: ["gerenciarAcessos"] }, "gerencial")).toBe(true);
+});
+
+it("consulta da Pecuária mantém relatórios financeiros e recusa atalhos de lançamento", () => {
+  const u = { ...usuarioFinanceiro, areas: ["financeiro", "pecuaria"], abas: ["dashboard", "lancar", "relatorio"], flags: ["restringirGestao", "lancar", "pecuariaSomenteLeitura"] };
+  for (const path of ["/pecuaria/rebanho", "/pecuaria/rebanho/animais", "/pecuaria/reproducao", "/pecuaria/sanidade", "/financeiro/relatorios", "/financeiro/operacoes/nova"]) {
+    expect(podeAcessarCaminho(u, path), path).toBe(true);
+  }
+  for (const path of ["/gerencial", "/pecuaria/rebanho/animais/novo", "/pecuaria/visitas/nova", "/configuracoes/pecuaria", "/metas", "/assistente"]) {
+    expect(podeAcessarCaminho(u, path), path).toBe(false);
+  }
+});
