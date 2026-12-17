@@ -537,6 +537,23 @@ describe("ConfiguracoesFinanceiras — parceiros", () => {
     expect(screen.getByRole("combobox", { name: "Filtrar por papel do parceiro" })).toBeTruthy();
   });
 
+  it("mantém o vínculo de colaborador ao editar um parceiro comercial sem oferecê-lo como opção", async () => {
+    vi.mocked(obterConfiguracoesFinanceiras).mockResolvedValue({ ...config, parceiros: [
+      { ...config.parceiros[0], papeis: ["FORNECEDOR", "FUNCIONARIO"] },
+      { ...config.parceiros[0], id: uid(98), nome: "Somente equipe", tipo: "FUNCIONARIO", papeis: ["FUNCIONARIO"] },
+    ] });
+    await montar("parceiros");
+    expect(screen.queryByText("Somente equipe")).toBeNull();
+    fireEvent.click(primeiro("button", "Editar Cooperativa"));
+    const painel = await screen.findByRole("dialog");
+    expect(papelSelecionado(painel, "Funcionário/colaborador")).toBe(false);
+    await alternarPapelParceiro(painel, "Prestador de serviço");
+    fireEvent.click(within(painel).getByRole("button", { name: "Salvar parceiro" }));
+    await waitFor(() => expect(atualizarParceiro).toHaveBeenCalledWith(uid(7), {
+      papeis: ["FORNECEDOR", "PRESTADOR_SERVICO", "FUNCIONARIO"],
+    }));
+  });
+
   it("edita múltiplos papéis e preferências sem reenviar dados que não mudaram", async () => {
     await montar("parceiros");
     fireEvent.click(primeiro("button", "Editar Cooperativa"));

@@ -14,7 +14,7 @@ import { formatarDocumento, somenteDigitos, validarDocumento, validarParceiro, t
 import { Users } from "lucide-react";
 
 const ENDERECO = [["cep", "CEP", 9], ["logradouro", "Logradouro", 160], ["numero", "Número", 20], ["complemento", "Complemento", 100], ["bairro", "Bairro", 100], ["cidade", "Cidade", 100], ["uf", "UF", 2], ["referencia", "Referência", 240]] as const;
-const OPCOES_PAPEIS = (Object.keys(PAPEIS_PARCEIRO) as PapelParceiro[]).map((value) => ({ value, label: PAPEIS_PARCEIRO[value] }));
+const OPCOES_PAPEIS = (Object.keys(PAPEIS_PARCEIRO) as PapelParceiro[]).filter(papel => papel !== "FUNCIONARIO").map((value) => ({ value, label: PAPEIS_PARCEIRO[value] }));
 
 /* `parceiro === null` é criação. Documento vai ao servidor só em dígitos. */
 export function FormParceiro({ parceiro, aberto, onSalvo, onFechar }: { parceiro: Parceiro | null; aberto: boolean; onSalvo: () => Promise<void> | void; onFechar: () => void }) {
@@ -40,7 +40,7 @@ export function FormParceiro({ parceiro, aberto, onSalvo, onFechar }: { parceiro
     e.preventDefault();
     if (emCurso.current) return;
     const validacao = validarParceiro({ nome, documento, email });
-    if (!papeis.length) validacao.papeis = "Selecione pelo menos um papel";
+    if (!papeis.some(papel => papel !== "FUNCIONARIO")) validacao.papeis = "Selecione pelo menos um papel";
     const dias = condicaoPreferida === "A_PRAZO" && intervalo.trim() !== "" ? Number(intervalo) : null;
     if (condicaoPreferida === "A_PRAZO" && ((dias == null && !parceiro?.prazosPagamento?.length) || (dias != null && (!/^\d+$/.test(intervalo) || !Number.isInteger(dias) || dias < 1 || dias > 3650)))) validacao.intervaloPagamentoDias = "Informe um intervalo inteiro entre 1 e 3650 dias";
     if (extras.cep && somenteDigitos(extras.cep).length !== 8) validacao.cep = "Informe um CEP com 8 dígitos";
@@ -93,8 +93,8 @@ export function FormParceiro({ parceiro, aberto, onSalvo, onFechar }: { parceiro
         error={erros.papeis}
         contentClassName="z-[1300] min-w-0"
         options={OPCOES_PAPEIS}
-        value={papeis}
-        onValueChange={setPapeis}
+        value={papeis.filter(papel => papel !== "FUNCIONARIO")}
+        onValueChange={valores => setPapeis(papeisIniciais.includes("FUNCIONARIO") ? [...valores, "FUNCIONARIO"] : valores)}
       />
       </section>
       <section className="grid gap-4 border-t border-border pt-4">

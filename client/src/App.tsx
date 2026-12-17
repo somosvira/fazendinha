@@ -1,3 +1,4 @@
+import { Button as BotaoAtalho } from "@/components/ui/button";
 import { modoDoSitio, possuiSitioComContas, usaGastosEmAlgum } from "./financeiro/lib/modo-financeiro";
 import { erroPrivacidadeFinanceira, PrivacidadeFinanceiraContexto, useCoberturaFinanceira } from "./financeiro/privacidadeFinanceira";
 import { limparCachePendenteContexto } from "./financeiro/cacheCadastroAnimal";
@@ -571,7 +572,7 @@ export function App() {
     if (!usuario || !effectiveUser || !hasArea("financeiro")) return [];
     return ABAS.flatMap((aba): NavTab[] => {
       if (aba.id === "pessoas") return podeAcessarTab(usuario, "pessoas") ? [{ id: "pessoas", label: "Pessoas" }] : [];
-      if (aba.id === "gastos" && podeAcessarTab(usuario, "recorrentes")) return [{ id: "gastos", label: "Compromissos" }, { id: "recorrentes", label: "Gastos recorrentes" }];
+      if (aba.id === "gastos" && podeAcessarTab(usuario, "recorrentes")) return [{ id: "gastos", label: "Compromissos" }, { id: "recorrentes", label: "Folha de pagamento" }];
       // Balanço ocupa o lugar de Contas; em Todos os sítios com modos mistos, os dois aparecem.
       const balanco: NavTab[] = aba.id === "caixinha" && mostraBalanco ? [{ id: "balanco", label: "Balanço" }] : [];
       if (!effectiveUser.abas.includes(aba.id) || (aba.id === "caixinha" && !mostraContas)) return balanco;
@@ -738,7 +739,10 @@ export function App() {
     : tab === "pessoas" ? <PessoasPage key={propAtiva ?? "todos"} propriedadeId={propAtiva} pessoaId={parsePessoaId(window.location.pathname)} onAbrirPessoa={id => navegarPara("/gestao/pessoas/" + encodeURIComponent(id))} onVoltarPessoas={() => navegarPara("/gestao/pessoas")} onNav={navegarTab} podeLancar={podeLancarNaSessao(effectiveUser)} podeVerFolha={canAccessTab("recorrentes")} podeVerSalarios={podeVerValores && (!!effectiveUser.dono || effectiveUser.flags.includes("verSalarios"))} podeAbrirOperacao={canAccessTab("lancar")} />
     : tab === "recorrentes" ? <GastosRecorrentesPage key={propAtiva ?? "todos"} propriedadeId={propAtiva} onNav={navegarTab} podeLancar={podeLancarNaSessao(effectiveUser)} podeAbrirOperacao={canAccessTab("lancar")} />
     : (["dashboard", "gastos", "lancar", "caixinha", "balanco", "cadastros", "plano", "relatorio"] as Tab[]).includes(tab)
-    ? <FinanceiroContent tab={tab} onNav={navegarTab} mostraContas={mostraContas} cobertura={cobertura} mostraBalanco={mostraBalanco} propriedadeId={propAtiva} erroCobertura={erroPrivacidadeFinanceira(privacidadeFinanceira, propAtiva)} recarregarCobertura={() => setRevisaoCobertura(v => v + 1)} podeAbrirOperacao={canAccessTab("lancar")} podeConfigurarModo={isAdmin} podeVerValores={podeVerValores} podeEditarCadastros={podeLancarNaSessao(effectiveUser)} podeLancar={podeLancarNaSessao(effectiveUser)} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} />
+    ? <FinanceiroContent tab={tab} onNav={navegarTab} atalhosFolha={<>
+        {canAccessTab("pessoas") && <BotaoAtalho variant="outline" onClick={() => navegarTab("pessoas")}>Pessoas</BotaoAtalho>}
+        {podeLancarNaSessao(effectiveUser) && canAccessTab("recorrentes") && <BotaoAtalho variant="outline" onClick={() => navegarPara(caminhoFolha("configuracao"))}>Configurar folha</BotaoAtalho>}
+      </>} mostraContas={mostraContas} cobertura={cobertura} mostraBalanco={mostraBalanco} propriedadeId={propAtiva} erroCobertura={erroPrivacidadeFinanceira(privacidadeFinanceira, propAtiva)} recarregarCobertura={() => setRevisaoCobertura(v => v + 1)} podeAbrirOperacao={canAccessTab("lancar")} podeConfigurarModo={isAdmin} podeVerValores={podeVerValores} podeEditarCadastros={podeLancarNaSessao(effectiveUser)} podeLancar={podeLancarNaSessao(effectiveUser)} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} />
     : (
       <>
         {ASSISTENTE_ATIVO && tab === "ia" && (canSee("ia") ? <IA /> : <GatedTab user={effectiveUser} abaLabel="IA" />)}

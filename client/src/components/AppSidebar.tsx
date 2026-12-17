@@ -338,9 +338,14 @@ export function AppSidebar({
   const DOBRADAS = new Set<Tab>(["plano", "pessoas"]);
   // Perfis sem a central de configurações mantêm os atalhos já autorizados.
   const central = podeVer("config");
-  const naCentral = central && (emConfiguracaoFolha || current === "pessoas");
+  const naCentral = central && emConfiguracaoFolha;
   const recorrentes = financeiro.some(t => t.id === "recorrentes");
   const itensFinanceiros = financeiro.filter((t) => !DOBRADAS.has(t.id));
+  const pessoas = financeiro.find(t => t.id === "pessoas");
+  if (pessoas && !modoApp) {
+    const indice = itensFinanceiros.findIndex(t => t.id === "recorrentes");
+    itensFinanceiros.splice(indice >= 0 ? indice + 1 : itensFinanceiros.length, 0, pessoas);
+  }
   // wrapper: clicar em qualquer aba fecha o drawer no mobile
   const nav = (t: Tab) => { onNav(t); onMobileToggle(false); };
   const toggleExtras = (id: AreaTrabalhoId) => setOpenExtras((cur) => (cur === id ? null : id));
@@ -391,7 +396,6 @@ export function AppSidebar({
           </div>
         </section>
       )}
-      {!modoApp && (itensFinanceiros.length > 0 || (!central && financeiro.some(t => t.id === "pessoas"))) && <h2 className="px-2.5 py-2 text-xs font-semibold text-ink-3">Gestão</h2>}
       {itensFinanceiros.length > 0 && (
         <div className={cn("flex flex-col gap-px", recorrentes && "menu-financeiro", recorrentes && !naCentral && (itensFinanceiros.some(t => t.id === current) || current === "plano") && "menu-financeiro-ativo")}>
           <GroupToggle id="financeiro" label="Financeiro" isOpen={!collapsedGroups.has("financeiro")} onToggle={() => toggleGroup("financeiro")} />
@@ -417,7 +421,6 @@ export function AppSidebar({
         </div>
       )}
 
-      {!modoApp && !central && financeiro.some(t => t.id === "pessoas") && <Item id="pessoas" label="Pessoas" current={current} onNav={nav} />}
       {areasVisiveis.map((area) => {
         const isOpen = openExtras === area.id;
         const groupOpen = !collapsedGroups.has(area.id);

@@ -110,6 +110,7 @@ export function EditarPessoaDialog({ edicao, sitio, podeVerSalarios, onClose, on
     <form id={idForm} onSubmit={salvar} className="space-y-4 p-5">
       <ErrorBox erro={gravacao.erro} />
       {edicao.tipo === "cadastro" && <>
+        <p className="text-sm text-muted-foreground">Papel · <strong className="text-foreground">Colaborador</strong></p>
         <label className="grid gap-1.5 text-sm font-medium">Nome *
           <Input required maxLength={180} disabled={gravacao.ocupado} value={nome} onChange={e => setNome(e.target.value)} />
         </label>

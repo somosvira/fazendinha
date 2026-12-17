@@ -55,21 +55,25 @@ function abrir(modo: "CONTAS" | "GASTOS" = "GASTOS") {
 beforeEach(() => window.history.replaceState(null, "", "/financeiro/gastos-recorrentes?competencia=2026-11"));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe("Gastos recorrentes", () => {
-  it("recolhe a folha e preserva o filtro de pendentes ao reabrir", async () => {
+describe("Folha de pagamento", () => {
+  it("usa os totais para navegar sem iniciar pagamento e oferece apenas meses", async () => {
     const { pagar } = abrir();
-    expect(screen.getByRole("heading", { name: "Gastos recorrentes" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Folha de pagamento" })).toBeTruthy();
     await screen.findByText("Parcialmente paga");
-    const folha = screen.getByRole("button", { name: /Folha de pagamento/ });
-    fireEvent.click(await screen.findByRole("button", { name: "Ver pendentes" }));
-    fireEvent.click(folha);
-    expect(folha.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByRole("tab", { name: "Equipe" })).toBeNull();
-    fireEvent.click(folha);
-    expect(screen.getByRole("button", { name: "Ver todos" })).toBeTruthy();
-    expect(screen.getByText("Devido aos funcionários")).toBeTruthy();
-    expect(screen.getByText("Já pago")).toBeTruthy();
-    expect(screen.getByText("Falta pagar")).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "Composição" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Já pago/ }));
+    expect(screen.getByRole("tab", { name: "Pagamentos" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: /Falta pagar/ }));
+    expect(screen.getByRole("tab", { name: "Equipe" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("combobox", { name: "Situação" }).textContent).toContain("Pendente");
+    fireEvent.click(screen.getByRole("button", { name: /Devido aos funcionários/ }));
+    expect(screen.getByRole("combobox", { name: "Situação" }).textContent).toContain("Todos");
+    fireEvent.click(screen.getByRole("button", { name: /Competência: Novembro de 2026/ }));
+    const meses = await screen.findByRole("group", { name: "Meses" });
+    expect(within(meses).getAllByRole("button")).toHaveLength(12);
+    fireEvent.click(screen.getByRole("button", { name: "Próximo ano" }));
+    fireEvent.click(screen.getByRole("button", { name: "Janeiro de 2027" }));
+    expect(window.location.search).toContain("competencia=2027-01");
     expect(pagar).not.toHaveBeenCalled();
   });
 

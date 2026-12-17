@@ -28,16 +28,13 @@ function mesesEntre(min: Date, max: Date): Mes[] {
   return out;
 }
 
-export function MonthRangePicker({ value, onChange, min, max, rotulo = "Mês", formatarMes }: {
+export function MonthRangePicker({ value, onChange, min, max }: {
   value: DateRange;
   onChange: (r: DateRange) => void;
   min: Date;
   max: Date;
-  rotulo?: string;
-  formatarMes?: (data: Date) => string;
 }) {
   const meses = mesesEntre(min, max);
-  const texto = (mo: Mes) => formatarMes?.(startOfMonth(mo.y, mo.m)) ?? mo.label;
   // Mês atual = o do início do range (o fim é sempre o mesmo mês agora).
   const curKey = value.start ? `${value.start.getFullYear()}-${value.start.getMonth()}` : meses[meses.length - 1].key;
   const idx = Math.max(0, meses.findIndex((mo) => mo.key === curKey));
@@ -49,13 +46,13 @@ export function MonthRangePicker({ value, onChange, min, max, rotulo = "Mês", f
   // com divisores internos (mesma linguagem dos cards do dashboard). Antes eram
   // peças soltas (ícone quadrado + setas arredondadas + trigger) desalinhadas.
   const navBtn =
-    "grid h-10 w-10 flex-none place-items-center border-l border-border text-[17px] leading-none text-ink-2 transition-colors hover:bg-[color:var(--rule-soft)] disabled:pointer-events-none disabled:opacity-35";
+    "grid h-9 w-8 flex-none place-items-center border-l border-border text-[17px] leading-none text-ink-2 transition-colors hover:bg-[color:var(--rule-soft)] disabled:pointer-events-none disabled:opacity-35";
 
   return (
-    <div className="inline-flex items-stretch overflow-hidden rounded-lg border border-border bg-card" role="group" aria-label={`Selecionar ${rotulo.toLocaleLowerCase("pt-BR")}`}>
+    <div className="inline-flex items-stretch overflow-hidden border border-border bg-card">
       <span
-        className="grid h-10 w-10 flex-none place-items-center text-ink-2"
-        title={rotulo}
+        className="grid h-9 w-9 flex-none place-items-center text-ink-2"
+        title="Filtra os KPIs por mês (data de liquidação)"
         aria-hidden="true"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
@@ -83,13 +80,13 @@ export function MonthRangePicker({ value, onChange, min, max, rotulo = "Mês", f
         }}
       >
         <SelectTrigger
-          aria-label={rotulo}
-          className="min-h-10 min-w-[104px] justify-center gap-2.5 rounded-none border-0 border-l border-border px-3.5 font-sans text-[15px] font-medium tabular-nums"
+          aria-label="Mês"
+          className="h-9 min-w-[104px] justify-center gap-2.5 rounded-none border-0 border-l border-border px-3.5 font-serif text-[15px] font-medium tabular-nums"
         >
-          <SelectValue>{texto(cur)}</SelectValue>
+          <SelectValue>{cur.label}</SelectValue>
         </SelectTrigger>
         <SelectContent>
-          {meses.map((mo) => <SelectItem key={mo.key} value={mo.key}>{texto(mo)}</SelectItem>)}
+          {meses.map((mo) => <SelectItem key={mo.key} value={mo.key}>{mo.label}</SelectItem>)}
         </SelectContent>
       </Select>
       <button

@@ -55,7 +55,7 @@ const colunasContas = (editar: (c: Conta) => void, alternar: (c: Conta) => void)
 const colunasParceiros = (editar: (p: Parceiro) => void, alternar: (p: Parceiro) => void): ColunaTabela<Parceiro>[] => [
   { chave: "nome", titulo: "Nome", larguraMinima: 200, principal: true, celula: (p) => <strong className="break-words font-semibold">{p.nome}</strong> },
   { chave: "documento", titulo: "Documento", larguraMinima: 150, celula: (p) => <span className="whitespace-nowrap">{formatarDocumento(p.documento) || "—"}</span> },
-  { chave: "papel", titulo: "Papéis", larguraMinima: 140, celula: (p) => <span className="break-words">{papeisDoParceiro(p).map((papel) => PAPEIS_PARCEIRO[papel]).join(" · ")}</span> },
+  { chave: "papel", titulo: "Papéis", larguraMinima: 140, celula: (p) => <span className="break-words">{papeisDoParceiro(p).filter(papel => papel !== "FUNCIONARIO").map((papel) => PAPEIS_PARCEIRO[papel]).join(" · ")}</span> },
   { chave: "contato", titulo: "Contato", larguraMinima: 160, celula: (p) => <span className="break-words text-ink-3">{[p.telefone, p.email].filter(Boolean).join(" · ") || "—"}</span> },
   { chave: "situacao", titulo: "Situação", alinhamento: "direita", larguraMinima: 100, celula: (p) => <Pill tone={p.ativo ? "green" : "neutral"}>{p.ativo ? "Ativo" : "Inativo"}</Pill> },
   { chave: "acoes", titulo: "Ações", alinhamento: "direita", larguraMinima: 110, acoes: true, celula: (p) => <AcoesLinha nome={p.nome} ativo={p.ativo} onEditar={() => editar(p)} onAlternar={() => alternar(p)} /> },
@@ -104,7 +104,7 @@ function mensagemDesativar(confirmacao: NonNullable<Confirmacao>) {
     : `${nome} deixa de aparecer em novas operações. Nenhum registro está ligado a este cadastro.`;
 }
 
-export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: permiteEditar = true, podeConfigurarModo = false }: { abaInicial?: Aba; podeEditar?: boolean; podeConfigurarModo?: boolean }) {
+export function ConfiguracoesFinanceiras({ atalhosFolha, abaInicial = "contas", podeEditar: permiteEditar = true, podeConfigurarModo = false }: { atalhosFolha?: React.ReactNode; abaInicial?: Aba; podeEditar?: boolean; podeConfigurarModo?: boolean }) {
   const privacidade = usePrivacidadeFinanceira();
   const sitio = getPropriedadeAtiva();
   const revisao = revisaoFinanceira(privacidade, sitio);
@@ -255,7 +255,7 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
 
   const exibirConfirmacao = !!confirmando && (confirmando.tipo !== "conta" || config.contas.some(conta => conta.id === confirmando.item.id));
   return <PaginaFinanceira colorida><div className="financeiro-configuracoes">
-    <PageHeader titulo="Configurações financeiras" acao={podeEditar ? acao : undefined} />
+    <PageHeader titulo="Configurações financeiras" acao={<div className="flex flex-wrap gap-2">{atalhosFolha}{podeEditar && acao}</div>} />
     <ErrorBox erro={erro} />
     {!(aba === "modo" ? podeConfigurarModo : podeEditar) && <p className="mt-4 rounded-lg border border-border bg-muted px-4 py-3 text-sm text-ink-3">Você tem acesso de consulta a estes cadastros.</p>}
     <Tabs value={aba} onValueChange={v => trocarAba(v as Aba)} className="min-w-0">
@@ -267,7 +267,7 @@ export function ConfiguracoesFinanceiras({ abaInicial = "contas", podeEditar: pe
         <ConfiguracaoModoFinanceiro podeEditar={podeConfigurarModo} revisaoEstoque={revisaoEstoque} onSalvo={() => { setAba("modo"); void carregar(); }} />
       </div>}
       {aba === "contas" && <ListaCadastroFinanceiro parametroBusca="busca" key="contas" rotulo="Contas financeiras" icone={ICONES_TABELA.conta} itens={config.contas} colunas={colunasContas((c) => editar("conta", c), alternarConta).filter(coluna => podeEditar || !coluna.acoes)} onAbrir={podeEditar ? item => editar("conta", item) : undefined} />}
-      {aba === "parceiros" && <ListaCadastroFinanceiro parametroBusca="busca" key="parceiros" rotulo="Clientes e fornecedores" icone={ICONES_TABELA.parceiro} itens={config.parceiros} camposLocais={[{chave:"papel",rotulo:"Papel do parceiro",tipo:"opcoes",obter:p=>papeisDoParceiro(p),opcoes:Object.entries(PAPEIS_PARCEIRO).map(([valor,texto])=>({valor,texto}))},{chave:"documento",naBarra:true,rotulo:"Documento",tipo:"texto",obter:p=>p.documento},{chave:"contato",naBarra:true,rotulo:"Contato",tipo:"texto",obter:p=>[p.telefone,p.email].filter(Boolean).join(" ")}]} colunas={colunasParceiros((p) => editar("parceiro", p), alternarParceiro).filter(coluna => podeEditar || !coluna.acoes)} onAbrir={podeEditar ? item => editar("parceiro", item) : undefined} termosDe={p => `${p.nome} ${p.documento ?? ""} ${p.email ?? ""} ${p.telefone ?? ""}`} />}
+      {aba === "parceiros" && <ListaCadastroFinanceiro parametroBusca="busca" key="parceiros" rotulo="Clientes e fornecedores" icone={ICONES_TABELA.parceiro} itens={config.parceiros.filter(p => papeisDoParceiro(p).some(papel => papel !== "FUNCIONARIO"))} camposLocais={[{chave:"papel",rotulo:"Papel do parceiro",tipo:"opcoes",obter:p=>papeisDoParceiro(p),opcoes:Object.entries(PAPEIS_PARCEIRO).filter(([valor]) => valor !== "FUNCIONARIO").map(([valor,texto])=>({valor,texto}))},{chave:"documento",naBarra:true,rotulo:"Documento",tipo:"texto",obter:p=>p.documento},{chave:"contato",naBarra:true,rotulo:"Contato",tipo:"texto",obter:p=>[p.telefone,p.email].filter(Boolean).join(" ")}]} colunas={colunasParceiros((p) => editar("parceiro", p), alternarParceiro).filter(coluna => podeEditar || !coluna.acoes)} onAbrir={podeEditar ? item => editar("parceiro", item) : undefined} termosDe={p => `${p.nome} ${p.documento ?? ""} ${p.email ?? ""} ${p.telefone ?? ""}`} />}
       {consultaProdutos && !consulta?.comProdutos && (erro
         ? <Button secondary onClick={() => { void carregar(); }}>Tentar novamente</Button>
         : <p role="status">Carregando produtos…</p>)}

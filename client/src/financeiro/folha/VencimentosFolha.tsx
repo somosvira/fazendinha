@@ -2,17 +2,15 @@ import { useId, useState, type FormEvent } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DatePicker } from "@/components/DatePicker";
 import { Textarea } from "@/components/ui/textarea";
-import { DialogFinanceiro } from "../DialogFinanceiro";
 import { Button, dataBR, ErrorBox } from "../financeiro-ui";
 import { atualizarVencimentosFolha, limiteItensFolha, type ItemFolha } from "./api";
 import { useGravacaoFolha } from "./ui";
 
-export function VencimentosFolhaDialog({ sitio, folhaId, vencimentoAtual, itens, onClose, onSalvo }: {
+export function VencimentosFolha({ sitio, folhaId, vencimentoAtual, itens, onSalvo }: {
   sitio: number;
   folhaId: string;
   vencimentoAtual: string;
   itens: ItemFolha[];
-  onClose: () => void;
   onSalvo: () => void;
 }) {
   const idForm = useId();
@@ -21,7 +19,7 @@ export function VencimentosFolhaDialog({ sitio, folhaId, vencimentoAtual, itens,
   const [selecionados, setSelecionados] = useState<string[]>([]);
   const gravacao = useGravacaoFolha();
   const podeSalvar = !!vencimento && vencimento !== vencimentoAtual.slice(0, 10) && motivo.trim().length >= 5 && selecionados.length > 0;
-  const fechar = () => { if (!gravacao.emCurso.current) onClose(); };
+
 
   async function salvar(e: FormEvent) {
     e.preventDefault();
@@ -32,11 +30,8 @@ export function VencimentosFolhaDialog({ sitio, folhaId, vencimentoAtual, itens,
     if (resultado) onSalvo();
   }
 
-  return <DialogFinanceiro titulo="Alterar vencimentos" eyebrow={`Vencimento em ${dataBR(vencimentoAtual)}`} onClose={fechar} rodape={<div className="flex flex-wrap justify-end gap-2">
-    <Button secondary disabled={gravacao.ocupado} onClick={fechar}>Cancelar</Button>
-    <Button type="submit" form={idForm} disabled={!podeSalvar} carregando={gravacao.ocupado}>Salvar vencimentos</Button>
-  </div>}>
-    <form id={idForm} onSubmit={salvar} className="space-y-4">
+  return <form id={idForm} onSubmit={salvar} className="max-w-2xl space-y-4">
+      <p className="text-sm">Vencimento em <strong>{dataBR(vencimentoAtual)}</strong>. A alteração vale apenas para as pessoas selecionadas nesta competência.</p>
       <ErrorBox erro={gravacao.erro} />
       <label className="grid gap-2 text-sm font-medium">Novo vencimento *
         <DatePicker aria-label="Novo vencimento" required value={vencimento} onChange={setVencimento} disabled={gravacao.ocupado} />
@@ -58,6 +53,6 @@ export function VencimentosFolhaDialog({ sitio, folhaId, vencimentoAtual, itens,
           })}
         </ul>
       </fieldset>
-    </form>
-  </DialogFinanceiro>;
+      <Button type="submit" disabled={!podeSalvar} carregando={gravacao.ocupado}>Salvar vencimentos</Button>
+    </form>;
 }

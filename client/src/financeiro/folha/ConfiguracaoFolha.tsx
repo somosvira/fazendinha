@@ -1,4 +1,4 @@
-import { useCallback, useId, useState, type FormEvent } from "react";
+import { useCallback, useId, useState, type ReactNode, type FormEvent } from "react";
 import { ArrowLeft } from "lucide-react";
 import { ConfirmacaoCiencia } from "@/components/ConfirmacaoCiencia";
 import { Button, Empty, ErrorBox, PageHeader, PaginaFinanceira, Panel } from "../financeiro-ui";
@@ -51,7 +51,7 @@ function PreferenciasFolha({ sitio, configuracao, podeLancar }: { sitio: number;
   </form>;
 }
 
-export function ConfiguracaoFolha({ propriedadeId, podeLancar, voltar }: { propriedadeId: number | null; podeLancar: boolean; voltar: () => void }) {
+export function ConfiguracaoFolha({ propriedadeId, podeLancar, voltar, children }: { children?: ReactNode; propriedadeId: number | null; podeLancar: boolean; voltar: () => void }) {
   const consultar = useCallback((signal: AbortSignal) => consultarRecorrenciaFolha(propriedadeId!, signal), [propriedadeId]);
   const leitura = useConsultaFolha(consultar, propriedadeId != null);
   return <PaginaFinanceira>
@@ -61,5 +61,6 @@ export function ConfiguracaoFolha({ propriedadeId, podeLancar, voltar }: { propr
       {propriedadeId == null && <Empty>Selecione um sítio para configurar a folha.</Empty>}
       {propriedadeId != null && leitura.dados && <PreferenciasFolha key={propriedadeId} sitio={propriedadeId} configuracao={leitura.dados} podeLancar={podeLancar} />}
     </Panel>
+    {children}
   </PaginaFinanceira>;
 }

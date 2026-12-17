@@ -29,30 +29,31 @@ function renderSidebar(props: Partial<ComponentProps<typeof AppSidebar>> = {}) {
 }
 
 describe("Gestão na sidebar", () => {
-  it("destaca Configurações e mantém apenas Gastos recorrentes no menu operacional da folha", () => {
+  it("destaca Configurações e mostra Pessoas junto da folha", () => {
     renderSidebar({
-      current: "recorrentes", financeiro: [{ id: "pessoas", label: "Pessoas" }, { id: "recorrentes", label: "Gastos recorrentes" }],
+      current: "recorrentes", financeiro: [{ id: "pessoas", label: "Pessoas" }, { id: "recorrentes", label: "Folha de pagamento" }],
       configurarFolha: vi.fn(), emConfiguracaoFolha: true,
     });
     expect(screen.getByRole("button", { name: "Configurações" }).getAttribute("aria-current")).toBe("page");
-    expect(screen.getByRole("button", { name: "Gastos recorrentes" }).hasAttribute("aria-current")).toBe(false);
+    expect(screen.getByRole("button", { name: "Folha de pagamento" }).hasAttribute("aria-current")).toBe(false);
     expect(screen.queryByRole("button", { name: "Configurar folha" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Pessoas" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Pessoas" })).toBeTruthy();
   });
 
   it("mantém os atalhos autorizados para o perfil sem acesso à central", () => {
     const configurar = vi.fn();
     const { onNav } = renderSidebar({
-      current: "recorrentes", financeiro: [{ id: "pessoas", label: "Pessoas" }, { id: "recorrentes", label: "Gastos recorrentes" }],
+      current: "recorrentes", financeiro: [{ id: "pessoas", label: "Pessoas" }, { id: "recorrentes", label: "Folha de pagamento" }],
       configurarFolha: configurar, emConfiguracaoFolha: true, podeVer: id => id !== "config",
     });
     const ajustes = screen.getByRole("button", { name: "Configurar folha" });
     expect(ajustes.getAttribute("aria-current")).toBe("page");
-    expect(screen.getByRole("button", { name: "Gastos recorrentes" }).hasAttribute("aria-current")).toBe(false);
+    expect(screen.getByRole("button", { name: "Folha de pagamento" }).hasAttribute("aria-current")).toBe(false);
     fireEvent.click(ajustes);
     expect(configurar).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("button", { name: "Recolher Financeiro" }));
     expect(screen.queryByRole("button", { name: "Configurar folha" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Expandir Financeiro" }));
     fireEvent.click(screen.getByRole("button", { name: "Pessoas" }));
     expect(onNav).toHaveBeenCalledWith("pessoas");
   });
