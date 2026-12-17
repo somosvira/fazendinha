@@ -11,10 +11,9 @@ import { darBaixaAnimal, RebanhoApiError } from "../api";
 import type { AnimalFicha, CatalogoMotivoBaixa, TipoBaixa } from "../types";
 import { CLASSES_POR_TIPO, rotuloClasseMotivo, rotuloTipoBaixa } from "../lib/rotulos";
 import { Button, ErrorBox, hoje } from "../../../financeiro/financeiro-ui";
-import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import { ConfirmacaoCiencia } from "../../../components/ConfirmacaoCiencia";
 import { resumoCarencia } from "../sanidade/CarenciasSanitarias";
-import { CampoFormulario, classeInput } from "../../../financeiro/PainelCadastro";
+import { CampoFormulario, classeInput, PainelCadastro } from "../../../financeiro/PainelCadastro";
 import { DatePicker } from "../../../components/DatePicker";
 
 const TIPOS_BAIXA: TipoBaixa[] = ["VENDA", "ABATE", "MORTE", "DOACAO", "EXTRAVIO"];
@@ -25,7 +24,8 @@ export function FormBaixa({ animal, motivos, onSalvo, onFechar }: {
   onSalvo: (atualizado: AnimalFicha) => Promise<void> | void;
   onFechar: () => void;
 }) {
-  const [data, setData] = useState(hoje());
+  const [dataInicial] = useState(hoje);
+  const [data, setData] = useState(dataInicial);
   const [tipo, setTipo] = useState<TipoBaixa>("VENDA");
   const [motivoId, setMotivoId] = useState("");
   const [observacao, setObservacao] = useState("");
@@ -76,11 +76,17 @@ export function FormBaixa({ animal, motivos, onSalvo, onFechar }: {
     } finally { emCurso.current = false; setSalvando(false); }
   };
 
-  return <DialogFinanceiro titulo="Dar baixa" eyebrow={`Animal ${animal.brinco}`} onClose={() => { if (!salvando) onFechar(); }} icon={Archive} tomIcone="ambar"
-    rodape={<>
+  return <PainelCadastro alteracoesExternas={data !== dataInicial}
+    aberto icon={Archive} titulo="Dar baixa" tom="ambar" subtitulo={[animal.brinco, animal.nome].filter(Boolean).join(" · ")}
+    onFechar={onFechar} bloqueado={salvando}
+    rodape={fechar => <div className="flex flex-wrap justify-end gap-2">
+        <Button secondary type="button" disabled={salvando} onClick={fechar}>Cancelar</Button>
         <Button danger disabled={salvando || requerConferencia && (!carencias || !!erroConsulta)} onClick={() => { void confirmar(); }}>{salvando ? "Salvando…" : "Confirmar baixa"}</Button>
-    </>}>
+    </div>}>
       <ErrorBox erro={erroGeral} />
+      <p className="rounded-lg border border-amber-500/30 bg-amber-50/40 p-3 text-sm">
+        A baixa encerra a permanência do animal no rebanho ativo a partir da data informada. O histórico da ficha permanece disponível.
+      </p>
 
       <div className="mt-5 grid gap-4 sm:grid-cols-2">
         <label className="text-sm font-medium">Data da baixa *<DatePicker id="baixa-data" required aria-label="Data da baixa" max={hoje()} value={data} onChange={setData} aria-invalid={erroData ? true : undefined} aria-describedby={erroData ? "baixa-data-erro" : undefined} className="mt-1.5" />{erroData && <p id="baixa-data-erro" role="alert" className="mt-1 text-sm font-normal text-destructive">{erroData}</p>}</label>
@@ -92,5 +98,5 @@ export function FormBaixa({ animal, motivos, onSalvo, onFechar }: {
         <label className="text-sm font-medium sm:col-span-2">Observação<textarea maxLength={500} value={observacao} onChange={(e) => setObservacao(e.target.value)} className={classeInput} /></label>
       </div>
       {requerConferencia && <section className="mt-3 grid gap-2 rounded-lg border border-border p-3 text-sm"><h3 className="font-semibold">Carências na data da baixa</h3>{erroConsulta ? <><p role="alert">{erroConsulta}</p><Button secondary onClick={() => setTentativa((v) => v + 1)}>Tentar novamente</Button></> : carencias ? (["leite", "carne"] as const).map((destino) => <p key={destino}>{destino === "leite" ? "Leite" : "Abate/carne"}: {destino === "leite" && carencias.revisaoLeitePendente ? "Aplicabilidade pendente — revisar" : resumoCarencia(carencias[destino], referencia)}</p>) : <p>Consultando carências…</p>}{(restricoes || !!errosCampos["baixa-ciencia"] || !!errosCampos["baixa-justificativa"]) && <><ConfirmacaoCiencia id="baixa-ciencia" obrigatorio erro={errosCampos["baixa-ciencia"]} checked={ciente} onChange={setCiente}>Estou ciente das restrições sanitárias apresentadas.</ConfirmacaoCiencia><CampoFormulario id="baixa-justificativa" rotulo="Justificativa para a baixa diante das restrições" obrigatorio erro={errosCampos["baixa-justificativa"]}>{(p) => <textarea {...p} maxLength={500} minLength={5} value={justificativa} onChange={(e) => setJustificativa(e.target.value)} className={classeInput} />}</CampoFormulario></>}</section>}
-  </DialogFinanceiro>;
+  </PainelCadastro>;
 }

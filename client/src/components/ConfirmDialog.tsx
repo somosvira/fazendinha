@@ -1,10 +1,9 @@
 /* Rio Novo — diálogo de confirmação para ações destrutivas/irreversíveis.
- * ModalTerrano (Radix) trata Escape / clique-fora / foco-trap; Enter confirma
- * via botão de confirmação autofocado. API pública inalterada. */
+ * Na ficha, ações destrutivas iniciam com foco na saída segura. */
 
-import { useRef } from "react";
+import { useContext, useRef } from "react";
 import { CircleHelp, TriangleAlert } from "lucide-react";
-import { ModalTerrano } from "@/components/ModalTerrano";
+import { ContextoModaisFicha, ModalTerrano } from "@/components/ModalTerrano";
 import { Button } from "@/components/ui/button";
 
 export type ConfirmTone = "neutral" | "danger";
@@ -13,11 +12,12 @@ export function ConfirmDialog({
   open,
   camada = "padrao",
   title,
+  contexto,
   message,
   confirmLabel = "Confirmar",
   cancelLabel = "Cancelar",
   cancelTone = "neutral",
-  focoInicial = "confirmar",
+  focoInicial,
   tone = "neutral",
   processando = false,
   onConfirm,
@@ -28,6 +28,7 @@ export function ConfirmDialog({
   camada?: "padrao" | "sobreDetalhe";
   open: boolean;
   title: string;
+  contexto?: string;
   message: React.ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
@@ -40,6 +41,8 @@ export function ConfirmDialog({
   onDismiss?: () => void;
   dismissLabel?: string;
 }) {
+  const ficha = useContext(ContextoModaisFicha);
+  const foco = focoInicial ?? (ficha && tone === "danger" ? "cancelar" : "confirmar");
   const confirmRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
 
@@ -47,6 +50,7 @@ export function ConfirmDialog({
     <ModalTerrano
       aberto={open}
       titulo={title}
+      contexto={contexto}
       icone={tone === "danger" ? TriangleAlert : CircleHelp}
       tom={tone === "danger" ? "perigo" : "primario"}
       largura="compacta"
@@ -55,7 +59,7 @@ export function ConfirmDialog({
       onFechar={onDismiss ?? onCancel}
       onOpenAutoFocus={(e) => {
         e.preventDefault();
-        (focoInicial === "cancelar" ? cancelRef : confirmRef).current?.focus();
+        (foco === "cancelar" ? cancelRef : confirmRef).current?.focus();
       }}
       overlayClassName={camada === "sobreDetalhe" ? "z-[1390]" : "z-[1200]"}
       className={camada === "sobreDetalhe" ? "z-[1400]" : "z-[1200]"}

@@ -1,10 +1,8 @@
-import { Baby } from "lucide-react";
 import { formatarLancamento } from "./data-lancamento";
 import { ModalHistoriaCiclo, VinculoModalHistoria } from "./ModalHistoriaCiclo";
 import { DetalheCriaHistoria } from "./DetalheCriaHistoria";
 import { useState } from "react";
 import { Button } from "../../../financeiro/financeiro-ui";
-import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
 import {
   declararParto,
   revisarPartoDeclarado,
@@ -15,18 +13,20 @@ import "./modais-parto.css";
 
 export function DeclararPartoModal({
   animalId,
+  identificacaoAnimal,
   sitio,
   fechar,
   aoSalvar,
 }: {
   animalId: string;
+  identificacaoAnimal?: string;
   sitio: number;
   fechar: () => void;
   aoSalvar: () => void;
 }) {
   return (
-    <DialogFinanceiro icon={Baby} titulo="Informar parto anterior" onClose={fechar}>
       <IdentificarParto
+        modalDeclaracao={{ titulo: "Informar parto anterior", contexto: identificacaoAnimal, voltar: "Voltar" }}
         matrizId={animalId}
         propriedadeId={sitio}
         onVoltar={fechar}
@@ -35,16 +35,17 @@ export function DeclararPartoModal({
           aoSalvar();
         }}
       />
-    </DialogFinanceiro>
   );
 }
 
 export function DetalhePartoDeclarado({
   detalhe,
+  identificacaoAnimal,
   fechar,
   edicao,
 }: {
   detalhe: PartoDeclarado;
+  identificacaoAnimal?: string;
   fechar: () => void;
   edicao?: { animalId: string; sitio: number; aoSalvar: () => void };
 }) {
@@ -57,17 +58,19 @@ export function DetalhePartoDeclarado({
   const [motivo, setMotivo] = useState("");
   const cancelarEdicao = () => { setEditando(false); setMotivo(""); };
   const podeEditar = edicao && detalhe.parto?.status !== "VALIDO";
-  const formulario = editando && podeEditar && <DialogFinanceiro icon={Baby} titulo="Rever declaração" elevado className="z-[1220]" onClose={cancelarEdicao}>
-          <label className="grid gap-1 text-sm">
-            Motivo da alteração
-            <input
-              maxLength={500}
-              className="rounded border border-border p-2"
-              value={motivo}
-              onChange={(e) => setMotivo(e.target.value)}
-            />
-          </label>
-          <IdentificarParto
+  const formulario = editando && podeEditar && <IdentificarParto
+            modalDeclaracao={{
+              titulo: "Rever declaração", contexto: identificacaoAnimal, voltar: "Voltar à declaração", alteracoes: Boolean(motivo),
+              cabecalho: <>
+                <p className="rounded-lg border border-border bg-muted/30 px-4 py-3 text-sm">
+                  Referência original · {referenciaParto(detalhe.referencia)}{detalhe.nascimentoEstimado && " · estimada"}
+                </p>
+                <label className="grid gap-1 text-sm">Motivo da alteração
+                  <input maxLength={500} className="rounded border border-border p-2"
+                    value={motivo} onChange={e => setMotivo(e.target.value)} />
+                </label>
+              </>,
+            }}
             matrizId={edicao.animalId}
             propriedadeId={edicao.sitio}
             inicial={{
@@ -96,8 +99,7 @@ export function DetalhePartoDeclarado({
               );
               edicao.aoSalvar();
             }}
-          />
-    </DialogFinanceiro>;
+          />;
   const titulo = detalhe.crias.length ? "Maternidade informada" : "Parto declarado";
   const data = referenciaParto(detalhe.referencia);
   const fonte = detalhe.fonteData === "NASCIMENTO_CRIAS" ? "Nascimento na ficha da cria" : "Relato da fazenda";
@@ -113,7 +115,7 @@ export function DetalhePartoDeclarado({
   </>;
 
   return <>
-    <ModalHistoriaCiclo titulo={titulo} assunto="Declaração" fechar={fechar}
+    <ModalHistoriaCiclo titulo={titulo} animal={identificacaoAnimal} assunto="Declaração" fechar={fechar}
       sintese={detalhe.referencia ? `${titulo} · ${data}${detalhe.nascimentoEstimado ? " (estimado)" : ""}`
         : "Parto anterior informado sem data de referência"}
       complemento={fonte}

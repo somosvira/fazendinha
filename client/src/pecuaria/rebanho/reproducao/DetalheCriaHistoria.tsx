@@ -4,7 +4,7 @@ import { LinkReproducao } from "./ConsultaReproducaoUI";
 import { linkFichaAnimal } from "../lib/navegacao";
 
 export function DetalheCriaHistoria({
-  titulo, animal, sintese, complemento, origem, dataOrigem, animalId, sitio, acionador, voltar, fechar, registro, children,
+  titulo, animal, sintese, complemento, origem, dataOrigem, animalId, sitio, acionador, voltar, registro, children,
 }: {
   titulo: string;
   animal?: string;
@@ -23,7 +23,7 @@ export function DetalheCriaHistoria({
   return <ContextoModalHistoria.Provider value={null}>
     <ModalHistoriaCiclo
       titulo={titulo} animal={animal} sintese={sintese} complemento={complemento}
-      assunto="Cria" elevado aoVoltar={voltar} fechar={fechar} retornoFoco={acionador}
+      assunto="Cria" elevado aoVoltar={voltar} fechar={voltar} retornoFoco={acionador}
       acaoSintese={animalId && <LinkReproducao botao href={linkFichaAnimal(animalId)} sitio={sitio}>Ver ficha da cria</LinkReproducao>}
       vinculos={<VinculoModalHistoria motivo="Registro de origem" titulo={origem} metadado={dataOrigem} onAbrir={voltar}/>}
       registro={registro}>

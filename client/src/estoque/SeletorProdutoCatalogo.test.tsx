@@ -5,7 +5,11 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { SeletorProdutoCatalogo, type ProdutoEscolhido } from "./SeletorProdutoCatalogo";
 import { buscarPaginaProdutos, type ProdutoDTO } from "./api";
 vi.mock("./api", async (original) => ({ ...(await original<typeof import("./api")>()), buscarPaginaProdutos: vi.fn() }));
-vi.mock("../financeiro/FormProduto", () => ({ FormProduto: () => null }));
+const { resultadoCadastro } = vi.hoisted(() => ({ resultadoCadastro: vi.fn() }));
+vi.mock("../financeiro/FormProduto", () => ({
+  FormProduto: ({ onSalvo }: { onSalvo: (produto: ProdutoDTO) => void }) => <button type="button"
+    onClick={() => onSalvo(resultadoCadastro())}>Confirmar produto cadastrado</button>,
+}));
 const local = { id: "p1", nome: "Produto local", unidade: "UN", apresentacao: "frasco", fabricante: { nome: "Fabricante" } } as ProdutoDTO;
 const catalogo = { id: "c1", nome: "Referência", nomeCompleto: "Referência (caixa)", apresentacao: "caixa", fabricante: { id: "f", nome: "Fábrica" }, classificacaoTecnica: { id: "t", nome: "Medicamento" }, unidadeSugerida: "UN" as const, categoriaSugeridaId: null, usoGenetico: false, usoNutricional: false, usoSanitario: true };
 function Montado({ aoMudar = vi.fn(), somenteMeus = false }: { aoMudar?: (v: ProdutoEscolhido | null) => void; somenteMeus?: boolean }) {
@@ -155,4 +159,29 @@ it("mudar itens por página reinicia a consulta e conserva o filtro", async () =
   fireEvent.click(screen.getByRole("combobox", { name: "Itens por página" }));
   fireEvent.click(await screen.findByRole("option", { name: /^25$/ }));
   await waitFor(() => expect(buscarPaginaProdutos).toHaveBeenLastCalledWith(expect.objectContaining({ pagina: 1, porPagina: 25, q: "ref" }), expect.anything()));
+});
+
+
+it.each([
+  ["sanitário inativo no preparo", true, false, true, false],
+  ["não sanitário no preparo", true, true, false, false],
+  ["sanitário ativo no preparo", true, true, true, true],
+  ["cadastro comum fora do preparo", false, true, false, true],
+] as const)("trata produto recém-cadastrado: %s", async (_nome, preparo, ativo, usoSanitario, deveSelecionar) => {
+  const onChange = vi.fn();
+  const produto = { ...local, ativo, usoSanitario };
+  resultadoCadastro.mockReturnValue(produto);
+  vi.mocked(buscarPaginaProdutos).mockResolvedValue({ itens: [], total: 0, pagina: 1, porPagina: 10 });
+  render(<SeletorProdutoCatalogo rotulo="Produto" value={null} uso="sanitario" permitirCadastro
+    contextoPreparo={preparo ? "Incluído no serviço · Matriz 101" : undefined} onChange={onChange} />);
+  fireEvent.click(screen.getByRole("button", { name: "Produto" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Cadastrar produto" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar produto cadastrado" }));
+  if (deveSelecionar) {
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ tipo: "produto", produtoId: produto.id }));
+  } else {
+    expect(await screen.findByText("Produto cadastrado. Para esta preparação, selecione um produto ativo com uso sanitário.")).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Selecionar produto" })).toBeTruthy();
+    expect(onChange).not.toHaveBeenCalled();
+  }
 });

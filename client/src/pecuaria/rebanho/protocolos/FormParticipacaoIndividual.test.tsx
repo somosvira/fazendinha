@@ -25,6 +25,7 @@ it.each([false, true])("confere calendário individual e retry preserva chave se
   const primeiraPrevia=vi.mocked(reqProtocolo).mock.calls.find(([path])=>path==="/participacoes/previa")?.[2];
   expect(screen.getByText(/Após o registro da tentativa/)).toBeTruthy();
   expect(primeiraPrevia).not.toHaveProperty("diagnosticoIndividualEm");
+  if (modalMatriz) fireEvent.click(screen.getByRole("button", { name: "Voltar para ajustar" }));
   mudarCampo(screen.getByLabelText("Data individual para DG (opcional)"),{target:{value:"2026-11-25"}});
   fireEvent.click(screen.getByRole("button", { name: "Conferir calendário" }));
   await screen.findByRole("button",{name:"Confirmar participação"});

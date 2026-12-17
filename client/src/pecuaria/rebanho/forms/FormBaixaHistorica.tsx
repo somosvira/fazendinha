@@ -4,8 +4,7 @@ import { regularizarBaixaHistorica, revisarClassificacaoBaixa, RebanhoApiError }
 import type { AnimalFicha, CatalogoMotivoBaixa, RevisarClassificacaoBaixaInput } from "../types";
 import { CLASSES_POR_TIPO, formatarDataBR, rotuloClasseMotivo, rotuloTipoBaixa } from "../lib/rotulos";
 import { Button, ErrorBox, hoje } from "../../../financeiro/financeiro-ui";
-import { DialogFinanceiro } from "../../../financeiro/DialogFinanceiro";
-import { CampoFormulario, classeInput } from "../../../financeiro/PainelCadastro";
+import { CampoFormulario, classeInput, PainelCadastro } from "../../../financeiro/PainelCadastro";
 import { SelectCampo } from "../../../financeiro/SelectCampo";
 import { ConfirmacaoCiencia } from "../../../components/ConfirmacaoCiencia";
 import { DatePicker } from "../../../components/DatePicker";
@@ -26,7 +25,8 @@ export function FormBaixaHistorica({ animal, baixa, motivos, onSalvo, onFechar }
   onFechar: () => void;
 }) {
   const revisando = !!baixa;
-  const [data, setData] = useState(baixa?.data ?? "");
+  const [dataInicial] = useState(baixa?.data ?? "");
+  const [data, setData] = useState(dataInicial);
   const [bancoOrigem, setBancoOrigem] = useState("");
   const [chaveOrigem, setChaveOrigem] = useState("");
   const [evidencia, setEvidencia] = useState("");
@@ -97,11 +97,14 @@ export function FormBaixaHistorica({ animal, baixa, motivos, onSalvo, onFechar }
     ? <textarea {...p} required maxLength={limite} value={valor} onChange={e => mudar(e.target.value)} className={classeInput} rows={3} />
     : <input {...p} required maxLength={limite} value={valor} onChange={e => mudar(e.target.value)} className={classeInput} />}</CampoFormulario>;
 
-  return <DialogFinanceiro titulo={titulo} eyebrow={`Animal ${animal.brinco}${animal.nome ? ` — ${animal.nome}` : ""}`} onClose={() => { if (!salvando) onFechar(); }} icon={Archive}
-    rodape={<>
+  return <PainelCadastro alteracoesExternas={data !== dataInicial}
+    aberto icon={Archive} titulo={titulo} subtitulo={[animal.brinco, animal.nome].filter(Boolean).join(" · ")}
+    onFechar={onFechar} bloqueado={salvando}
+    rodape={fechar => <div className="flex flex-wrap justify-end gap-2">
+        {!conferindo && <Button secondary type="button" disabled={salvando} onClick={fechar}>Cancelar</Button>}
         {conferindo && <Button secondary disabled={salvando} onClick={() => { setConferindo(false); setErro(null); }}>Voltar à edição</Button>}
         <Button disabled={salvando} onClick={() => { if (conferindo) void confirmar(); else conferir(); }}>{salvando ? "Salvando…" : conferindo ? revisando ? "Confirmar classificação" : "Confirmar regularização" : revisando ? "Conferir classificação" : "Conferir baixa"}</Button>
-    </>}>
+    </div>}>
       <ErrorBox erro={erro} />
       {baixa && <section aria-label="Registro original" className="space-y-2 border-b border-border pb-4 text-sm"><h3 className="font-semibold">Registro original</h3><p>{formatarDataBR(baixa.data)} — {rotuloTipoBaixa(baixa.tipo)}</p>{baixa.regularizacaoHistorica && <><p>{baixa.regularizacaoHistorica.bancoOrigem} — {baixa.regularizacaoHistorica.chaveOrigem}</p><p className="break-words">{baixa.regularizacaoHistorica.evidencia}</p><p className="break-words">{baixa.regularizacaoHistorica.motivo}</p></>}</section>}
       {conferindo ? <section aria-label="Conferência da baixa" className="space-y-4 text-sm">
@@ -117,5 +120,5 @@ export function FormBaixaHistorica({ animal, baixa, motivos, onSalvo, onFechar }
         {campoTexto("motivo", revisando ? "Motivo da revisão" : "Justificativa da regularização", motivo, setMotivo, 500, true)}
         {requerConferencia && data && <section aria-label="Carências históricas" className="space-y-3 border-t border-border pt-4 text-sm"><h3 className="font-semibold">Carências na data da saída</h3>{erroConsulta ? <><p role="alert">{erroConsulta}</p><Button secondary onClick={() => setTentativa(t => t + 1)}>Tentar novamente</Button></> : !carencias ? <p role="status">Consultando carências…</p> : <>{(["leite", "carne"] as const).map(destino => <p key={destino}>{destino === "leite" ? "Leite" : "Abate/carne"}: {destino === "leite" && carencias.revisaoLeitePendente ? "Aplicabilidade pendente — revisar" : resumoCarencia(carencias[destino], referencia)}</p>)}{restricoes && <><ConfirmacaoCiencia id="historica-cienciaSanitaria" obrigatorio checked={ciente} onChange={setCiente} erro={erros.cienciaSanitaria}>Estou ciente das restrições sanitárias apresentadas.</ConfirmacaoCiencia>{campoTexto("justificativaSanitaria", "Justificativa diante das restrições", justificativa, setJustificativa, 500, true)}</>}</>}</section>}
       </>}
-  </DialogFinanceiro>;
+  </PainelCadastro>;
 }

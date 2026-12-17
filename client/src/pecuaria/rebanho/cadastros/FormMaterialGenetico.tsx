@@ -1,5 +1,6 @@
+import { ContextoModaisFicha } from "@/components/ModalTerrano";
 import { Dna } from "lucide-react";
-import { type FormEvent, useId, useRef, useState } from "react";
+import { type FormEvent, useContext, useId, useRef, useState } from "react";
 import { criarMaterialGenetico, editarMaterialGenetico, RebanhoApiError } from "../api";
 import type { MaterialGeneticoDTO, RefGenitorInput, TipoMaterialGenetico, TipoSemen } from "../types";
 import { Button } from "@/financeiro/financeiro-ui";
@@ -11,11 +12,14 @@ const tiposMaterial = { SEMEN: "Sêmen", EMBRIAO: "Embrião" };
 const tiposSemen = { NAO_INFORMADO: "Não informado", CONVENCIONAL: "Convencional", SEXADO_FEMEA: "Sexado para fêmea", SEXADO_MACHO: "Sexado para macho" };
 
 function opcoes<T extends string>(rotulo: string, escolhas: Record<T, string>, valor: T, mudar: (v: T) => void) {
+  const valores = Object.keys(escolhas) as T[];
+  const maisDeDuasOpcoes = valores.length > 2;
   return <fieldset className="grid gap-2">
     <legend className="mb-1 text-sm font-medium">{rotulo}</legend>
-    <ToggleGroup type="single" variant="outline" aria-label={rotulo} className="w-full" value={valor}
+    <ToggleGroup type="single" variant="outline" aria-label={rotulo} className={maisDeDuasOpcoes ? "grid w-full grid-cols-2 items-stretch gap-1.5 min-[600px]:grid-cols-4" : "w-full"}
+      spacing={maisDeDuasOpcoes ? 1 : 0} value={valor}
       onValueChange={v => { if (Object.hasOwn(escolhas, v)) mudar(v as T); }}>
-      {(Object.keys(escolhas) as T[]).map(v => <ToggleGroupItem key={v} value={v}
+      {valores.map(v => <ToggleGroupItem key={v} value={v}
         className="h-auto min-h-10 flex-1 whitespace-normal data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">{escolhas[v]}</ToggleGroupItem>)}
     </ToggleGroup>
   </fieldset>;
@@ -33,6 +37,7 @@ export function FormMaterialGenetico({ material, tipoFixo, propriedadeId, sobreM
   onSalvo: (material: MaterialGeneticoDTO) => Promise<void> | void;
   onFechar: () => void;
 }) {
+  const animal = useContext(ContextoModaisFicha);
   const formId = useId();
   const [tipo, setTipo] = useState<TipoMaterialGenetico>(material?.tipo ?? tipoFixo ?? "SEMEN");
   const [tipoSemen, setTipoSemen] = useState<TipoSemen | "NAO_INFORMADO">(material ? material.tipoSemen ?? "NAO_INFORMADO" : "CONVENCIONAL");
@@ -77,8 +82,10 @@ export function FormMaterialGenetico({ material, tipoFixo, propriedadeId, sobreM
 
   return <PainelCadastro icon={Dna} aberto camada={sobreModal ? "sobreDetalhe" : "padrao"} titulo={material ? `Editar ${material.nome}` : "Novo material genético"}
     bloqueado={salvando} alteracoesExternas={escolhasAlteradas} onFechar={onFechar} erroRodape={campoErro === "nome" ? null : erro || null}
-    rodape={<>
-      <Button type="submit" form={formId} disabled={salvando}>{material ? "Salvar" : "Salvar no catálogo"}</Button></>}>
+    subtitulo={sobreModal && !material ? [animal, tiposMaterial[tipo], "Catálogo genético"].filter(Boolean).join(" · ") : undefined}
+    rodape={fechar => <div className="flex flex-wrap justify-end gap-2">
+      <Button type="button" secondary disabled={salvando} onClick={fechar}>{sobreModal ? "Voltar à tentativa" : "Cancelar"}</Button>
+      <Button type="submit" form={formId} disabled={salvando}>{material ? "Salvar" : "Salvar no catálogo"}</Button></div>}>
     <form id={formId} data-pec-formulario onSubmit={salvar} className="grid gap-4">
       {!tipoFixo && !material && opcoes("Tipo de material", tiposMaterial, tipo, setTipo)}
       {tipo === "SEMEN" && opcoes("Tipo de sêmen", tiposSemen, tipoSemen, setTipoSemen)}

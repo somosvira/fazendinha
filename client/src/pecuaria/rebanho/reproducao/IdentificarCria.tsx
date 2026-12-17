@@ -11,11 +11,13 @@ export function IdentificarCria({
   animalId,
   propriedadeId,
   nomeInicial,
+  identificacaoAnimal,
   onFechar,
   onSalvo,
 }: {
   animalId: string;
   propriedadeId: number | null;
+  identificacaoAnimal?: string;
   nomeInicial?: string | null;
   onFechar: () => void;
   onSalvo: () => void;
@@ -28,14 +30,16 @@ export function IdentificarCria({
     <PainelCadastro icon={Baby}
       aberto
       titulo="Completar identificação da cria"
+      subtitulo={identificacaoAnimal}
       onFechar={onFechar}
       bloqueado={ocupado}
-      rodape={
-        <>
+      rodape={fechar =>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" secondary onClick={fechar} disabled={ocupado}>Cancelar</Button>
           <Button type="submit" form="identificar-cria" disabled={ocupado}>
             Salvar identificação
           </Button>
-        </>
+        </div>
       }
     >
       <form
@@ -43,6 +47,7 @@ export function IdentificarCria({
         className="grid gap-4"
         onSubmit={(e) => {
           e.preventDefault();
+          if (ocupado) return;
           if (!propriedadeId) {
             setErro("Selecione o sítio atual da cria.");
             return;

@@ -1,6 +1,6 @@
 import { SeletorProdutoLocal } from "../../../estoque/SeletorProdutoLocal";
 import { useConferenciaImpactos } from "./ConferenciaImpactos";
-import { CampoResponsavel, RESPONSAVEL_VAZIO, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
+import { CampoResponsavel, responsavelDoRegistro, responsavelIncompleto, responsavelParaPayload, type Responsavel } from "../components/CampoResponsavel";
 import type { EntradaImpacto } from "./impactos-api";
 import { ListaRascunho } from "../protocolos/ListaRascunho";
 import { SelectCampo } from "@/financeiro/SelectCampo";
@@ -25,7 +25,7 @@ import { dataSanitaria, unidadeSanitaria } from "./rotulos";
 import { EsqueletoLinhas } from "../../../components/Esqueleto";
 
 export type TarefaAplicacao = { id: string; produtoId: string; tipoAplicacaoId: string; dose: string; unidade: string; previstaPara?: string; via?: string; protocoloNome?: string; protocoloVersao?: number; animalId?: string };
-export function FormAplicacaoServico({ camada, animalId, propriedadeId, onSalvo, onFechar, tarefa, tarefas, animais, onRegistrar, dataInicial, momentoIatf, conteudoExtra, parametrosIniciais, onConferirConjunto, rotuloSubmeter, aoEditarExecucao, inline = false }: {
+export function FormAplicacaoServico({ camada, identificacaoPreparo, preparoGuardado, animalId, propriedadeId, onSalvo, onFechar, tarefa, tarefas, animais, onRegistrar, dataInicial, momentoIatf, conteudoExtra, parametrosIniciais, onConferirConjunto, rotuloSubmeter, aoEditarExecucao, inline = false }: {
   animalId: string; propriedadeId: number; onSalvo: (id?: string, propriedadeIdFato?: number) => void; onFechar: () => void;
   /** Coordena registro atômico a partir de uma visita ou tarefa reprodutiva. */
   dataInicial?: string;
@@ -35,6 +35,8 @@ export function FormAplicacaoServico({ camada, animalId, propriedadeId, onSalvo,
   onRegistrar?: (input: AplicacaoInput) => Promise<void>;
   onConferirConjunto?: (itens: Array<AplicacaoInput & { desvio?: { motivo: string } }>) => Promise<void>;
   rotuloSubmeter?: string;
+  identificacaoPreparo?: string;
+  preparoGuardado?: AplicacaoInput;
   aoEditarExecucao?: () => void;
   parametrosIniciais?: { produtoId: string; dose: string; unidade: string; via?: string; tipoAplicacaoId?: string };
   inline?: boolean;
@@ -44,9 +46,12 @@ export function FormAplicacaoServico({ camada, animalId, propriedadeId, onSalvo,
   animais?: Array<{ id: string; brinco: string; propriedadeId: number | null }>;
 }) {
   const impactos = useConferenciaImpactos();
+  const anterior = preparoGuardado?.animalId === animalId && preparoGuardado.propriedadeId === propriedadeId && onConferirConjunto ? preparoGuardado : undefined;
+  const loteInicial = useRef(anterior?.partidaId);
   const [ficha, setFicha] = useState<AnimalFicha | null>(null);
   useEffect(() => { let vivo = true; setFicha(null); if (animais?.length) return; buscarFichaAnimal(animalId, undefined, propriedadeId).then((a) => { if (vivo) { setFicha(a); if (a.baixa && momentoIatf === undefined) setData(a.baixa.data.slice(0, 10)); } }).catch(() => undefined); return () => { vivo = false; }; }, [animalId, animais?.length, propriedadeId]);
   const [chave, setChave] = useState(() => crypto.randomUUID());
+  const [alterouProduto, setAlterouProduto] = useState(false);
   const [desvio, setDesvio] = useState(false);
   const [motivoDesvio, setMotivoDesvio] = useState("");
   const [previaExecucao, setPreviaExecucao] = useState<PreviaExecucao | null>(null);
@@ -58,10 +63,10 @@ export function FormAplicacaoServico({ camada, animalId, propriedadeId, onSalvo,
   const [produtos, setProdutos] = useState<ProdutoDTO[]>([]);
   const [compras, setCompras] = useState<CompraDireta[]>([]);
   const [partidas, setPartidas] = useState<PartidaNutricional[]>([]);
-  const [tipoId, setTipoId] = useState(tarefa?.tipoAplicacaoId ?? parametrosIniciais?.tipoAplicacaoId ?? "");
-  const [origem, setOrigem] = useState<AplicacaoInput["origemInsumo"]>("BAIXA_ESTOQUE");
+  const [tipoId, setTipoId] = useState(tarefa?.tipoAplicacaoId ?? anterior?.tipoAplicacaoId ?? parametrosIniciais?.tipoAplicacaoId ?? "");
+  const [origem, setOrigem] = useState<AplicacaoInput["origemInsumo"]>(anterior?.origemInsumo ?? "BAIXA_ESTOQUE");
   const [servicoId, setServicoId] = useState("");
-  const [produtoId, setProdutoId] = useState(tarefa?.produtoId ?? parametrosIniciais?.produtoId ?? "");
+  const [produtoId, setProdutoId] = useState(anterior ? anterior.produtoId ?? "" : tarefa?.produtoId ?? parametrosIniciais?.produtoId ?? "");
   const [compraId, setCompraId] = useState("");
   /** Item do catálogo escolhido no seletor (só no insumo incluso no serviço): adotado como produto ao confirmar. */
   const [catalogoSel, setCatalogoSel] = useState<Extract<ProdutoEscolhido, { tipo: "catalogo" }> | null>(null);
@@ -85,22 +90,22 @@ export function FormAplicacaoServico({ camada, animalId, propriedadeId, onSalvo,
     setData(valor.slice(0,10));setHora(valor.includes("T")?valor.slice(11,16):"");
   },[momentoIatf]);
   useEffect(() => { setCienciaVencida(false); setMotivoVencida(""); setCienciaValidadeDesconhecida(false); }, [data, hora]);
-  const [nome, setNome] = useState("");
-  const [dose, setDose] = useState(tarefa?.dose ?? parametrosIniciais?.dose ?? "");
-  const [unidade, setUnidade] = useState(tarefa?.unidade ?? parametrosIniciais?.unidade ?? "ML");
-  const [responsavel, setResponsavel] = useState<Responsavel>(RESPONSAVEL_VAZIO);
-  const [via, setVia] = useState(tarefa?.via ?? parametrosIniciais?.via ?? "");
+  const [nome, setNome] = useState(anterior?.produtoId ? "" : anterior?.nomeProdutoAplicado ?? "");
+  const [dose, setDose] = useState(anterior?.dose ?? tarefa?.dose ?? parametrosIniciais?.dose ?? "");
+  const [unidade, setUnidade] = useState(anterior?.unidadeDose ?? tarefa?.unidade ?? parametrosIniciais?.unidade ?? "ML");
+  const [responsavel, setResponsavel] = useState<Responsavel>(() => responsavelDoRegistro(anterior ?? {}));
+  const [via, setVia] = useState(anterior ? anterior.via ?? "" : tarefa?.via ?? parametrosIniciais?.via ?? "");
   const [ocorrenciaId, setOcorrenciaId] = useState("");
   const [ocorrencias, setOcorrencias] = useState<{ id: string; inicio: string; doenca: { nome: string } }[]>([]);
   useEffect(() => { let vivo = true; setOcorrencias([]); setOcorrenciaId(""); if (animais?.length) return; reqSanidade<{ id: string; inicio: string; doenca: { nome: string } }[]>(`/ocorrencias?animalId=${animalId}&situacao=VALIDO`, undefined, propriedadeId).then((v) => { if (vivo) setOcorrencias(v); }).catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)); }); return () => { vivo = false; }; }, [animalId, animais, propriedadeId]);
-  const [justificativa, setJustificativa] = useState("");
-  const [estadoLeite, setEstadoLeite] = useState<EstadoPrazo>("NAO_INFORMADO");
-  const [estadoCarne, setEstadoCarne] = useState<EstadoPrazo>("NAO_INFORMADO");
-  const [leite, setLeite] = useState("");
-  const [carne, setCarne] = useState("");
-  const [motivoCarne, setMotivoCarne] = useState("");
-  const [partida, setPartida] = useState("");
-  const [validade, setValidade] = useState("");
+  const [justificativa, setJustificativa] = useState(anterior?.justificativaSemOrigem ?? "");
+  const [estadoLeite, setEstadoLeite] = useState<EstadoPrazo>(anterior?.estadoCarenciaLeite ?? "NAO_INFORMADO");
+  const [estadoCarne, setEstadoCarne] = useState<EstadoPrazo>(anterior?.estadoCarenciaCarne ?? "NAO_INFORMADO");
+  const [leite, setLeite] = useState(anterior?.carenciaLeiteHoras?.toString() ?? "");
+  const [carne, setCarne] = useState(anterior?.carenciaCarneHoras?.toString() ?? "");
+  const [motivoCarne, setMotivoCarne] = useState(anterior?.justificativaCarenciaCarne ?? "");
+  const [partida, setPartida] = useState(anterior?.partidaCodigo ?? "");
+  const [validade, setValidade] = useState(anterior?.partidaValidade ?? "");
   const [erro, setErro] = useState<string | null>(null);
   const [errosCampos, setErrosCampos] = useState<Record<string, string>>({});
   const formulario = useRef<HTMLFormElement>(null);
@@ -112,6 +117,8 @@ export function FormAplicacaoServico({ camada, animalId, propriedadeId, onSalvo,
     campo.scrollIntoView?.({ block: "center", behavior: "smooth" });
     campo.focus();
   }, [errosCampos]);
+  const [erroCadastros, setErroCadastros] = useState(false);
+  const [consultaCadastros, setConsultaCadastros] = useState(0);
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
   useEffect(() => { setChave(crypto.randomUUID()); setPreviaExecucao(null); }, [tipoId, origem, servicoId, produtoId, catalogoSel?.produtoCatalogoId, categoriaAdocao, compraId, partidaId, data, hora, nome, dose, unidade, responsavel, via, ocorrenciaId, justificativa, estadoLeite, estadoCarne, leite, carne, motivoCarne, partida, validade, cienciaValidadeDesconhecida, cienciaVencida, motivoVencida, quantidades, motivoDesvio, desvio]);
@@ -138,19 +145,47 @@ export function FormAplicacaoServico({ camada, animalId, propriedadeId, onSalvo,
   useEffect(() => {
     let vivo = true;
     setCarregando(true);
+    setErroCadastros(false);
     setServicos([]); setCompras([]); setServicoId(""); setCompraId("");
     Promise.all([listarServicos(sitioDoFato), listarTiposAplicacao(sitioDoFato), listarProdutos({ ativo: true }, sitioDoFato), listarComprasDiretas(sitioDoFato)])
-      .then(([s, t, p, c]) => { if (vivo) { setServicos(s); setTipos(t.filter((v) => v.ativo)); setProdutos(p); setCompras(c); setTipoId((id) => t.some((v) => v.id === id && v.ativo) ? id : ""); setProdutoId((id) => p.some((v) => v.id === id && v.usoSanitario) ? id : ""); } })
-      .catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)); })
+      .then(([s, t, p, c]) => {
+        if (!vivo) return;
+        const produtoValido = (id: string) => p.some(v => v.id === id && v.ativo !== false && v.usoSanitario);
+        setServicos(s);
+        setTipos(t.filter(v => v.ativo));
+        setProdutos(p);
+        setCompras(c);
+        setTipoId(id => t.some(v => v.id === id && v.ativo) ? id : "");
+        setProdutoId(id => produtoValido(id) ? id : "");
+        if (anterior && anterior.propriedadeId === sitioDoFato) {
+          setServicoId(s.find(v => v.id === anterior.operacaoServicoId)?.id ?? "");
+          setCompraId(c.find(v => v.id === anterior.itemCompraDiretaId)?.id ?? "");
+          if (anterior.produtoId && !produtoValido(anterior.produtoId)) {
+            setErro("O medicamento guardado está indisponível. Confira a origem e escolha o medicamento novamente.");
+          }
+        }
+      })
+      .catch((e: unknown) => {
+        if (!vivo) return;
+        if (anterior) setErroCadastros(true);
+        else setErro(e instanceof Error ? e.message : String(e));
+      })
       .finally(() => { if (vivo) setCarregando(false); });
     return () => { vivo = false; };
-  }, [sitioDoFato]);
+  }, [sitioDoFato, consultaCadastros]);
   useEffect(() => {
     let vivo = true; setPartidas([]); setPartidaId(""); setCienciaValidadeDesconhecida(false);
-    if (produto?.rastrearPartidas && origem === "BAIXA_ESTOQUE") listarPartidasNutricionais(produto.id, sitioDoFato).then((p) => { if (vivo) setPartidas(p); }).catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)); });
+    if (produto?.rastrearPartidas && origem === "BAIXA_ESTOQUE") listarPartidasNutricionais(produto.id, sitioDoFato).then((p) => { if (vivo) {
+      setPartidas(p);
+      if (produto.id === anterior?.produtoId && sitioDoFato === anterior.propriedadeId) {
+        setPartidaId(p.find(lote => lote.id === loteInicial.current)?.id ?? "");
+        loteInicial.current = undefined;
+      }
+    } }).catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)); });
     return () => { vivo = false; };
   }, [produto?.id, produto?.rastrearPartidas, origem, sitioDoFato]);
   function limparProduto() {
+    loteInicial.current = undefined;
     setProdutoId(""); setCatalogoSel(null); setCategoriaAdocao(""); setConflitoCatalogo(null); setNome(""); setVia(""); setLeite(""); setCarne(""); setUnidade("ML");
     setEstadoLeite("NAO_INFORMADO"); setEstadoCarne("NAO_INFORMADO"); setMotivoCarne("");
     setPartidaId(""); setPartida(""); setValidade(""); setCienciaValidadeDesconhecida(false); setCienciaVencida(false); setMotivoVencida("");
@@ -160,11 +195,14 @@ export function FormAplicacaoServico({ camada, animalId, propriedadeId, onSalvo,
   function selecionarCatalogo(item: Extract<ProdutoEscolhido, { tipo: "catalogo" }>) { limparProduto(); setCatalogoSel(item); setUnidade(item.unidadeSugerida); }
   function usarProdutoExistente(existente: { id: string; nome: string }) { selecionarProduto(existente.id); }
   function escolherNoSeletor(escolha: ProdutoEscolhido | null) {
+    setAlterouProduto(true);
     if (!escolha) limparProduto();
     else if (escolha.tipo === "catalogo") selecionarCatalogo(escolha);
     else { if (escolha.produto && !produtos.some(p => p.id === escolha.produtoId)) setProdutos(atuais => [...atuais, escolha.produto!]); selecionarProduto(escolha.produtoId, escolha.produto); }
   }
-  function selecionarProduto(id: string, selecionado?: ProdutoDTO) { limparProduto(); setProdutoId(id); const p = produtos.find((v) => v.id === id) ?? selecionado; if (p) { setUnidade(p.unidade); setVia(p.perfilSanitario?.viaPadrao ?? ""); setLeite(p.perfilSanitario?.carenciaLeiteHoras?.toString() ?? ""); setCarne(p.perfilSanitario?.carenciaCarneHoras?.toString() ?? ""); setEstadoLeite(p.perfilSanitario?.carenciaLeiteHoras == null ? "NAO_INFORMADO" : "INFORMADO"); setEstadoCarne(p.perfilSanitario?.carenciaCarneHoras == null ? "NAO_INFORMADO" : "INFORMADO"); } }
+  function selecionarProduto(id: string, selecionado?: ProdutoDTO) {
+    setAlterouProduto(true);
+    limparProduto(); setProdutoId(id); const p = produtos.find((v) => v.id === id) ?? selecionado; if (p) { setUnidade(p.unidade); setVia(p.perfilSanitario?.viaPadrao ?? ""); setLeite(p.perfilSanitario?.carenciaLeiteHoras?.toString() ?? ""); setCarne(p.perfilSanitario?.carenciaCarneHoras?.toString() ?? ""); setEstadoLeite(p.perfilSanitario?.carenciaLeiteHoras == null ? "NAO_INFORMADO" : "INFORMADO"); setEstadoCarne(p.perfilSanitario?.carenciaCarneHoras == null ? "NAO_INFORMADO" : "INFORMADO"); } }
   function erroDaApi(falha: unknown) {
     const mensagem = falha instanceof Error ? falha.message : String(falha);
     if (falha instanceof Error && "produtoExistente" in falha && falha.produtoExistente) setConflitoCatalogo(falha.produtoExistente as { id: string; nome: string });
@@ -189,9 +227,14 @@ export function FormAplicacaoServico({ camada, animalId, propriedadeId, onSalvo,
     return true;
   }
   async function submeter(e: FormEvent) {
-    e.preventDefault(); if (emCurso.current) return;
+    if (e.target !== e.currentTarget) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (emCurso.current) return;
+    if (erroCadastros) return;
     if (carregando) { setErro("Aguarde a consulta dos cadastros antes de confirmar."); return; }
     const erros: Record<string, string> = {};
+    if (identificacaoPreparo && responsavelIncompleto(responsavel)) { setErro("Informe o nome do responsável de fora da fazenda."); return; }
     if (!tipoId) erros["san-tipo"] = "Selecione o tipo de aplicação.";
     if (origem === "BAIXA_ESTOQUE" && !produtoId) erros["san-produto"] = "Selecione o medicamento do estoque.";
     if (origem === "COMPRA_CONSUMO_DIRETO" && !compraId) erros["san-compra"] = "Selecione o item da compra.";
@@ -280,9 +323,18 @@ export function FormAplicacaoServico({ camada, animalId, propriedadeId, onSalvo,
     } catch (falha) { impactos.invalidar(); setPreviaExecucao(null); erroDaApi(falha); }
     finally { emCurso.current = false; setSalvando(false); }
   }
-  return <>{impactos.painel}<FormShellAplicacao camada={camada} inline={inline} titulo={animais?.length ? "Aplicação sanitária coletiva" : "Registrar aplicação sanitária"} onFechar={onFechar} rodape={<div className="grid w-full gap-2">{erro && <p role="alert" className="flex items-start gap-2 text-sm text-destructive"><CircleAlert size={16} className="shrink-0" aria-hidden />{erro}</p>}<div className="flex justify-end gap-2">{inline && <Button secondary onClick={onFechar} disabled={salvando}>Fechar</Button>}<Button type="submit" form="form-aplicacao-sanitaria" disabled={salvando || carregando}>{salvando ? "Salvando…" : rotuloSubmeter ?? (tarefa ? previaExecucao ? "Confirmar execução" : "Conferir execução" : animais?.length ? conferindo ? "Confirmar todas as aplicações" : "Conferir por animal" : "Registrar aplicação")}</Button></div></div>}>
-    <form ref={formulario} noValidate id="form-aplicacao-sanitaria" onSubmit={submeter} onChange={() => { setChave(crypto.randomUUID()); setPreviaExecucao(null); aoEditarExecucao?.(); }} className="grid gap-4">
-      <fieldset disabled={salvando} className="contents">
+  return <>{impactos.painel}<FormShellAplicacao camada={camada} contexto={identificacaoPreparo} alteracoesExternas={Boolean((identificacaoPreparo || onConferirConjunto) && alterouProduto)} bloqueado={salvando} inline={inline} titulo={identificacaoPreparo ? "Preparar aplicação sanitária" : animais?.length ? "Aplicação sanitária coletiva" : "Registrar aplicação sanitária"} onFechar={onFechar} rodape={fechar => <div className="grid w-full gap-2">{erro && <p role="alert" className="flex items-start gap-2 text-sm text-destructive"><CircleAlert size={16} className="shrink-0" aria-hidden />{erro}</p>}<div className="flex justify-end gap-2">{(inline || identificacaoPreparo) && <Button secondary onClick={fechar} disabled={salvando}>{inline ? "Fechar" : "Voltar à etapa"}</Button>}<Button type="submit" form="form-aplicacao-sanitaria" disabled={salvando || carregando || erroCadastros}>{salvando ? "Salvando…" : identificacaoPreparo && animais?.length && !conferindo ? "Revisar preparação" : rotuloSubmeter ?? (tarefa ? previaExecucao ? "Confirmar execução" : "Conferir execução" : animais?.length ? conferindo ? "Confirmar todas as aplicações" : "Conferir por animal" : "Registrar aplicação")}</Button></div></div>}>
+    <form ref={formulario} noValidate id="form-aplicacao-sanitaria" onSubmit={submeter} onChange={e => {
+      if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
+      setChave(crypto.randomUUID());
+      setPreviaExecucao(null);
+      aoEditarExecucao?.();
+    }} className="grid gap-4">
+      {erroCadastros && <div className="grid gap-2">
+        <p role="alert">Não foi possível conferir os cadastros desta preparação.</p>
+        <Button type="button" secondary onClick={() => setConsultaCadastros(v => v + 1)}>Tentar novamente</Button>
+      </div>}
+      <fieldset disabled={salvando || (!!anterior && (carregando || erroCadastros))} className="contents">
       {conteudoExtra&&<fieldset disabled={salvando}>{conteudoExtra}</fieldset>}
       {carregando && <EsqueletoLinhas label="Carregando cadastros" linhas={2} />}
       {tarefa && <section className="grid gap-3 rounded-lg border border-border p-3"><strong>{tarefa.protocoloNome ?? "Protocolo"} · v{tarefa.protocoloVersao ?? "—"} · Aplicação</strong><p>Animal: {animais?.map((a) => a.brinco).join(", ") ?? ficha?.brinco ?? "Carregando animal…"}. Versão e natureza são fixas. Planejado: {tarefa.previstaPara ? dataSanitaria(tarefa.previstaPara) : "Data não registrada"} · {produto?.nome ?? "Produto planejado"} · {tarefa.dose} {unidadeSanitaria(tarefa.unidade)} · {tarefa.via ?? "Via não informada"}</p><Button secondary disabled={salvando} onClick={() => { setDesvio((v) => !v); setPreviaExecucao(null); if (desvio) { setData(tarefa.previstaPara?.slice(0, 10) ?? hoje()); setTipoId(tarefa.tipoAplicacaoId); setProdutoId(tarefa.produtoId); setDose(tarefa.dose); setUnidade(tarefa.unidade); setVia(tarefa.via ?? ""); setMotivoDesvio(""); setAjustesEtapa({}); } }}>{desvio ? "Voltar ao planejamento" : "Registrar desvio"}</Button>{desvio && <CampoFormulario id="san-desvio" erro={errosCampos["san-desvio"]} rotulo="Motivo do desvio" obrigatorio>{(p) => <textarea {...p} minLength={5} maxLength={500} className={classeInput} value={motivoDesvio} onChange={(e) => setMotivoDesvio(e.target.value)} />}</CampoFormulario>}</section>}
@@ -291,11 +343,11 @@ export function FormAplicacaoServico({ camada, animalId, propriedadeId, onSalvo,
       <CampoFormulario id="san-tipo" erro={errosCampos["san-tipo"]} rotulo="Tipo de aplicação" obrigatorio>{(p) => <SelectCampo {...p} disabled={!!tarefa && !desvio && !!tarefa.tipoAplicacaoId} required value={tipoId} onValueChange={(valorSelecionado) => setTipoId(valorSelecionado)} className={classeInput}><option value="">Selecione</option>{tipos.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}</SelectCampo>}</CampoFormulario>
       <CampoFormulario id="san-origem" erro={errosCampos["san-origem"]} rotulo="Origem do medicamento" obrigatorio>{(p) => <SelectCampo {...p} value={origem} onValueChange={(valorSelecionado) => { setOrigem(valorSelecionado as typeof origem); setServicoId(""); setCompraId(""); setJustificativa(""); limparProduto(); setErrosCampos({}); setErro(null); }} className={classeInput}><option value="BAIXA_ESTOQUE">Estoque da fazenda</option><option value="INCLUSO_SERVICO">Incluído em Serviço</option><option value="COMPRA_CONSUMO_DIRETO">Compra para consumo direto</option><option value="SEM_ORIGEM_JUSTIFICADA">Origem não localizada</option></SelectCampo>}</CampoFormulario>
       {origem === "COMPRA_CONSUMO_DIRETO" && <CampoFormulario id="san-compra" erro={errosCampos["san-compra"]} rotulo="Item confirmado com quantidade disponível" obrigatorio>{(p) => <SelectCampo {...p} required value={compraId} onValueChange={(valorSelecionado) => { setCompraId(valorSelecionado); const c = compras.find((v) => v.id === valorSelecionado); selecionarProduto(c?.produtoId ?? ""); const unidadeCompra = c && UNIDADES_ORDENADAS.find((u) => u === c.unidade.toUpperCase() || UNIDADES[u].rotulo.toLowerCase() === c.unidade.toLowerCase()); if (unidadeCompra) setUnidade(unidadeCompra); }} className={classeInput}><option value="">Selecione</option>{compras.map((c) => <option key={c.id} value={c.id}>#{c.operacao.numero} · {c.produto.nome} · disponível {c.disponivel} {c.unidade}</option>)}</SelectCampo>}</CampoFormulario>}
-      {origem === "INCLUSO_SERVICO" && <CampoFormulario id="san-produto" erro={errosCampos["san-produto"]} rotulo="Produto cadastrado (opcional)">{(p) => <><SeletorProdutoCatalogo id={p.id} rotulo={p["aria-label"]} uso="sanitario" somenteMeus={somenteMeus} propriedadeId={sitioDoFato} disabled={!!tarefa && !desvio} invalido={p["aria-invalid"]} descricaoId={p["aria-describedby"]} permitirCadastro
+      {origem === "INCLUSO_SERVICO" && <CampoFormulario id="san-produto" erro={errosCampos["san-produto"]} rotulo="Produto cadastrado (opcional)">{(p) => <><SeletorProdutoCatalogo id={p.id} rotulo={p["aria-label"]} uso="sanitario" contextoPreparo={identificacaoPreparo && "Incluído no serviço · " + identificacaoPreparo} somenteMeus={somenteMeus} propriedadeId={sitioDoFato} disabled={!!tarefa && !desvio} invalido={p["aria-invalid"]} descricaoId={p["aria-describedby"]} permitirCadastro
         value={catalogo ? catalogo : produtoId ? { tipo: "produto", produtoId, nome: produto?.nome ?? nome } : null} onChange={escolherNoSeletor} />
         {conflitoCatalogo && <div className="mt-2 flex flex-wrap items-center gap-3 text-xs font-normal"><span>O produto “{conflitoCatalogo.nome}” já existe na fazenda.</span><Button secondary onClick={() => usarProdutoExistente(conflitoCatalogo)}>Usar produto existente</Button></div>}</>}</CampoFormulario>}
       {origem === "INCLUSO_SERVICO" && precisaCategoria && <CampoFormulario id="san-categoria-adocao" erro={errosCampos["san-categoria-adocao"] ?? erroCategorias ?? undefined} rotulo="Categoria do produto novo" obrigatorio ajuda="Este item do catálogo não tem categoria sugerida. A categoria organiza o produto que será cadastrado na fazenda.">{(p) => <SelectCampo {...p} required value={categoriaAdocao} onValueChange={(valor) => setCategoriaAdocao(valor)} className={classeInput}><option value="">Selecione</option>{categoriasAdocao.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</SelectCampo>}</CampoFormulario>}
-      {origem === "BAIXA_ESTOQUE" && <CampoFormulario id="san-produto" erro={errosCampos["san-produto"]} rotulo={origem === "BAIXA_ESTOQUE" ? "Medicamento do estoque" : "Produto cadastrado (opcional)"} obrigatorio={origem === "BAIXA_ESTOQUE"}>{(p) => <SeletorProdutoLocal id={p.id} rotulo={p["aria-label"]} invalido={p["aria-invalid"]} descricaoId={p["aria-describedby"]} disabled={!!tarefa && !desvio} obrigatorio valor={produtoId} opcoes={produtos.filter(v => v.usoSanitario)} onChange={selecionarProduto} />}</CampoFormulario>}
+      {origem === "BAIXA_ESTOQUE" && <CampoFormulario id="san-produto" erro={errosCampos["san-produto"]} rotulo={origem === "BAIXA_ESTOQUE" ? "Medicamento do estoque" : "Produto cadastrado (opcional)"} obrigatorio={origem === "BAIXA_ESTOQUE"}>{(p) => <SeletorProdutoLocal contextoPreparo={identificacaoPreparo && "Estoque da fazenda · " + identificacaoPreparo} id={p.id} rotulo={p["aria-label"]} invalido={p["aria-invalid"]} descricaoId={p["aria-describedby"]} disabled={!!tarefa && !desvio} obrigatorio valor={produtoId} opcoes={produtos.filter(v => v.usoSanitario)} onChange={selecionarProduto} />}</CampoFormulario>}
       {(origem === "SEM_ORIGEM_JUSTIFICADA" || origem === "INCLUSO_SERVICO" && !produtoId && !catalogo) && <CampoFormulario id="san-nome" erro={errosCampos["san-nome"]} rotulo="Medicamento utilizado" obrigatorio>{(p) => <input {...p} required maxLength={160} value={nome} onChange={(e) => setNome(e.target.value)} className={classeInput} />}</CampoFormulario>}
       {origem !== "SEM_ORIGEM_JUSTIFICADA" && <CampoFormulario id="san-servico" erro={errosCampos["san-servico"]} rotulo={origem === "INCLUSO_SERVICO" ? "Serviço que incluiu o medicamento" : "Serviço de atendimento (opcional)"} obrigatorio={origem === "INCLUSO_SERVICO"}>{(p) => <SelectCampo {...p} required={origem === "INCLUSO_SERVICO"} value={servicoId} onValueChange={(valorSelecionado) => setServicoId(valorSelecionado)} className={classeInput}><option value="">{origem === "INCLUSO_SERVICO" ? "Selecione" : "Sem Serviço — aplicação pela fazenda"}</option>{servicos.map((s) => <option key={s.id} value={s.id}>#{s.numero} · {s.descricao || s.parceiro?.nome || "Serviço"}</option>)}</SelectCampo>}</CampoFormulario>}
       {origem === "SEM_ORIGEM_JUSTIFICADA" && <CampoFormulario id="san-justificativa" erro={errosCampos["san-justificativa"]} rotulo="Justificativa da origem não localizada" obrigatorio>{(p) => <textarea {...p} required maxLength={500} value={justificativa} onChange={(e) => setJustificativa(e.target.value)} className={classeInput} />}</CampoFormulario>}
@@ -318,6 +370,6 @@ export function FormAplicacaoServico({ camada, animalId, propriedadeId, onSalvo,
   </FormShellAplicacao></>;
 }
 
-function FormShellAplicacao({ camada, inline, titulo, onFechar, rodape, children }: { camada?: "sobreDetalhe"; inline: boolean; titulo: string; onFechar: () => void; rodape: ReactNode; children: ReactNode }) {
-  return inline ? <section className="grid gap-4 rounded-lg border border-border p-4"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{titulo}</h3><div className="flex flex-wrap gap-2">{rodape}</div></div>{children}</section> : <PainelCadastro camada={camada} icon={Syringe} aberto titulo={titulo} onFechar={onFechar} rodape={rodape}>{children}</PainelCadastro>;
+function FormShellAplicacao({ camada, inline, titulo, contexto, alteracoesExternas, bloqueado, onFechar, rodape, children }: { camada?: "sobreDetalhe"; inline: boolean; titulo: string; contexto?: string; alteracoesExternas?: boolean; bloqueado?: boolean; onFechar: () => void; rodape: (fechar: () => void) => ReactNode; children: ReactNode }) {
+  return inline ? <section className="grid gap-4 rounded-lg border border-border p-4"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{titulo}</h3><div className="flex flex-wrap gap-2">{rodape(onFechar)}</div></div>{children}</section> : <PainelCadastro camada={camada} icon={Syringe} aberto titulo={titulo} subtitulo={contexto} alteracoesExternas={alteracoesExternas} bloqueado={bloqueado} onFechar={onFechar} rodape={rodape}>{children}</PainelCadastro>;
 }

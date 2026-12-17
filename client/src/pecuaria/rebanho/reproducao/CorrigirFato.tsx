@@ -22,7 +22,7 @@ export function CorrigirFato({ tipo, id, animalId, propriedadeId, gestacaoInicia
   contexto?: string;
   complementoInicial?: "peso" | "retencao"; tipo: "parto" | "lactacao"; id: string; animalId: string; propriedadeId?: number | null; gestacaoInicial?: string | null; partoInicial?: string | null; tipoPartoInicial?: string; onFechar: () => void; onSalvo: () => void;
 }) {
-  const impactos = useConferenciaImpactos();
+  const impactos = useConferenciaImpactos(sobreDetalhe ? { animal, contexto } : undefined);
   const sitioDoFato = propriedadeId ?? getPropriedadeAtiva();
   const [revisaoSecagem, setRevisaoSecagem] = useState(revisaoPesoSecagemVazia);
   const [escoreRevisao, setEscoreRevisao] = useState("");
@@ -41,6 +41,7 @@ export function CorrigirFato({ tipo, id, animalId, propriedadeId, gestacaoInicia
   const [carregando, setCarregando] = useState(true);
   type ItemRevisao = { campo: string; anterior?: string; novo: string };
   const [revisao, setRevisao] = useState<ItemRevisao[] | null>(null);
+  const formulario = useRef<HTMLFormElement>(null);
   const emCurso = useRef(false);
   const envio = useRef<{ payload: string; chave: string } | null>(null);
   useEffect(() => {
@@ -66,6 +67,15 @@ export function CorrigirFato({ tipo, id, animalId, propriedadeId, gestacaoInicia
   }, [animalId, id, tipo, sitioDoFato, complementoInicial, recarregar]);
   const fato = painel?.partos.find(f => f.id === id);
   const lactacao = painel?.lactacoes?.find(l => l.id === id);
+  useEffect(() => {
+    if (carregando || !fato || !complementoInicial || !sobreDetalhe) return;
+    const quadro = requestAnimationFrame(() => {
+      const grupo = formulario.current?.querySelector(`[data-complemento-parto="${complementoInicial}"]`);
+      const controle = grupo?.querySelector<HTMLElement>('[role="combobox"], select, input, button');
+      controle?.focus();
+    });
+    return () => cancelAnimationFrame(quadro);
+  }, [carregando, complementoInicial, fato, sobreDetalhe]);
   useEffect(() => {
     let ativo = true;
     if (lactacao?.origem === "COMPRA_EM_LACTACAO" && sitioDoFato && lactacao.propriedadeId === sitioDoFato) {
@@ -206,14 +216,17 @@ export function CorrigirFato({ tipo, id, animalId, propriedadeId, gestacaoInicia
       }
       await reqV4(`/reproducao/${tipo === "parto" ? "partos" : "lactacoes"}/${id}/correcao`, { ...payload, chave: envio.current.chave }, "POST", prop); onSalvo(); } catch (e) { setErro(e instanceof Error ? e.message : String(e)); } finally { emCurso.current = false; setOcupado(false); }
   }
-  const titulo = revisao ? "Conferir correção" : tipo === "parto" ? "Corrigir / completar parto" : "Corrigir lactação";
+  const titulo = revisao ? "Conferir correção"
+    : complementoInicial === "peso" ? "Completar peso da matriz"
+    : complementoInicial === "retencao" ? "Completar retenção de placenta"
+    : tipo === "parto" ? "Corrigir / completar parto" : "Corrigir lactação";
   const rodape = <>
-    {revisao && <Button secondary disabled={ocupado} onClick={() => { setRevisao(null); setErro(null); }}>Editar</Button>}
+    {revisao && <Button secondary disabled={ocupado} onClick={() => { setRevisao(null); setErro(null); }}>Voltar à correção</Button>}
     <Button type="submit" form="corrigir-fato-v4" disabled={ocupado || !painel}>
       {ocupado ? "Salvando…" : sobreDetalhe && !revisao ? "Revisar correção" : "Salvar correção"}
     </Button>
   </>;
-  const corpo = <form id="corrigir-fato-v4" noValidate={tipo === "lactacao" || !!revisao} className="grid gap-4"
+  const corpo = <form ref={formulario} id="corrigir-fato-v4" noValidate={tipo === "lactacao" || !!revisao} className="grid gap-4"
     onSubmit={e => { e.preventDefault(); void salvar(); }}>
     <ErrorBox erro={erro} />
     {sobreDetalhe && contextoExibido && <div className="modal-terrano-faixa"><History aria-hidden="true" />{contextoExibido}</div>}
@@ -259,7 +272,10 @@ export function CorrigirFato({ tipo, id, animalId, propriedadeId, gestacaoInicia
   return <>
     {sobreDetalhe ? <ModalAjusteReprodutivo acao={tipo === "parto" ? "parto" : "situacao"}
       titulo={titulo} animal={animal} etapa={revisao ? "revisao" : "preparacao"} alterado={alterado}
-      onFechar={onFechar} bloqueado={ocupado} rodape={rodape}>{corpo}</ModalAjusteReprodutivo> :
+      onFechar={onFechar} bloqueado={ocupado} rodape={fechar => <>
+        {!revisao && <Button secondary disabled={ocupado} onClick={fechar}>Cancelar</Button>}
+        {rodape}
+      </>}>{corpo}</ModalAjusteReprodutivo> :
       <PainelCadastro icon={Pencil} aberto titulo={titulo} onFechar={onFechar} bloqueado={ocupado} rodape={rodape}>{corpo}</PainelCadastro>}
     {impactos.painel}
   </>;
