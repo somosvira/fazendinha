@@ -318,10 +318,19 @@ describe("folha salarial por API e PostgreSQL", () => {
     expect((await rota(`/financeiro/operacoes/${operacaoId}/estorno`, { motivo: "Retirar folha gravada em duplicidade" })).status).toBe(201);
     expect((await rota(retiradaUrl, comando)).status).toBe(200);
     await expect(db.operacao.findUnique({ where: { id: origem.id } })).resolves.toMatchObject(origem);
-    expect((await db.compromissoFinanceiro.findUniqueOrThrow({ where: { id: compromisso.id } })).status).toBe("PARCIAL");
-    expect(await rota(`/financeiro/operacoes/${origem.id}`, undefined, "verValores").then(r => r.json())).toMatchObject({
-      compromissos: [{ liquidacoes: [{ valor: "200" }] }],
-    });
+    const { valoresCompromisso } = await import("../../src/services/financeiro/regras.js");
+    const aposEstorno = valoresCompromisso(await db.compromissoFinanceiro.findUniqueOrThrow({
+      where: { id: compromisso.id }, include: { liquidacoes: { include: { transacao: true } } },
+    }));
+    expect(aposEstorno.status).toBe("PARCIAL");
+    expect(aposEstorno.valorLiquidado.toFixed(2)).toBe("200.00");
+    expect(aposEstorno.saldoExigivel.toFixed(2)).toBe("400.00");
+    const detalhe = await rota(`/financeiro/operacoes/${origem.id}`, undefined, "verValores").then(r => r.json());
+    expect(detalhe.compromissos[0].liquidacoes).toHaveLength(2);
+    expect(detalhe.compromissos[0].liquidacoes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ valor: "200", itemFolhaId: null, transacao: expect.objectContaining({ status: "CONFIRMADA" }) }),
+      expect.objectContaining({ valor: "400", itemFolhaId: item.id, transacao: expect.objectContaining({ status: "REVERTIDA" }) }),
+    ]));
     expect((await registrarBaixaLegada(10)).status).toBe(201);
     const novo = await rota(`${base}/${folha.id}/itens`, { chave: randomUUID(), itens: selecao });
     expect(novo.status).toBe(201);
