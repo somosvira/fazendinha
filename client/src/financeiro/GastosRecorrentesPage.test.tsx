@@ -56,6 +56,23 @@ beforeEach(() => window.history.replaceState(null, "", "/financeiro/gastos-recor
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("Gastos recorrentes", () => {
+  it("recolhe a folha e preserva o filtro de pendentes ao reabrir", async () => {
+    const { pagar } = abrir();
+    expect(screen.getByRole("heading", { name: "Gastos recorrentes" })).toBeTruthy();
+    await screen.findByText("Parcialmente paga");
+    const folha = screen.getByRole("button", { name: /Folha de pagamento/ });
+    fireEvent.click(await screen.findByRole("button", { name: "Ver pendentes" }));
+    fireEvent.click(folha);
+    expect(folha.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("tab", { name: "Equipe" })).toBeNull();
+    fireEvent.click(folha);
+    expect(screen.getByRole("button", { name: "Ver todos" })).toBeTruthy();
+    expect(screen.getByText("Devido aos funcionários")).toBeTruthy();
+    expect(screen.getByText("Já pago")).toBeTruthy();
+    expect(screen.getByText("Falta pagar")).toBeTruthy();
+    expect(pagar).not.toHaveBeenCalled();
+  });
+
   it("confirma o lote das várias páginas com uma saída e conserva a competência no link para a OP", async () => {
     const { previa, pagar, requisitar } = abrir();
     await screen.findByText(/48,6% pago/);

@@ -28,6 +28,25 @@ function renderSidebar(props: Partial<ComponentProps<typeof AppSidebar>> = {}) {
   return { ...final, rerender: view.rerender };
 }
 
+describe("Gestão na sidebar", () => {
+  it("mantém Pessoas fora do grupo e destaca apenas a configuração ao abri-la", () => {
+    const configurar = vi.fn();
+    const { onNav } = renderSidebar({
+      current: "recorrentes", financeiro: [{ id: "pessoas", label: "Pessoas" }, { id: "recorrentes", label: "Gastos recorrentes" }],
+      configurarFolha: configurar, emConfiguracaoFolha: true,
+    });
+    const ajustes = screen.getByRole("button", { name: "Configurar folha" });
+    expect(ajustes.getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("button", { name: "Gastos recorrentes" }).hasAttribute("aria-current")).toBe(false);
+    fireEvent.click(ajustes);
+    expect(configurar).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Recolher Financeiro" }));
+    expect(screen.queryByRole("button", { name: "Configurar folha" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Pessoas" }));
+    expect(onNav).toHaveBeenCalledWith("pessoas");
+  });
+});
+
 describe("AppSidebar — trabalho ativo", () => {
   it("mostra o rascunho acima do Financeiro e abre o formulário ao clicar", () => {
     const onAbrir = vi.fn();

@@ -319,6 +319,20 @@ export function App() {
   };
 
   // Navegação MANUAL (sidebar/conteúdo) — limpa filtros de deep-link p/ não reaplicar stale.
+  function caminhoFolha(configurar = false) {
+    const params = new URLSearchParams();
+    if (propAtiva != null) params.set("propriedadeId", String(propAtiva));
+    if (configurar) params.set("aba", "configuracao");
+    if (tab === "recorrentes") {
+      const atual = new URLSearchParams(window.location.search);
+      for (const chave of ["competencia", "compromissoId"]) {
+        const valor = atual.get(chave);
+        if (valor) params.set(chave, valor);
+      }
+    }
+    return tabToPath("recorrentes") + (params.size ? "?" + params : "");
+  }
+
   const navegarTab = (t: Tab) => {
     void executarComGuardaNavegacao(() => {
       setDeepLinkFiltros(null);
@@ -326,7 +340,7 @@ export function App() {
       const contextoGerencial = t === "gerencial" && propAtiva != null
         ? `?${new URLSearchParams({ propriedadeId: String(propAtiva) })}`
         : "";
-      const alvo = tabToPath(t) + contextoGerencial;
+      const alvo = t === "recorrentes" ? caminhoFolha() : tabToPath(t) + contextoGerencial;
       if (window.location.pathname + window.location.search !== alvo) navegarPara(alvo);
     });
   };
@@ -767,6 +781,9 @@ export function App() {
         current={tab}
         onNav={navegarTab}
         financeiro={visibleTabs}
+        emConfiguracaoFolha={tab === "recorrentes" && new URLSearchParams(window.location.search).get("aba") === "configuracao"}
+        configurarFolha={propAtiva != null && podeLancarNaSessao(effectiveUser) && canAccessTab("recorrentes")
+          ? () => navegarPara(caminhoFolha(true)) : undefined}
         podeVer={tabDisponivel}
         isAdmin={isAdmin && !modoAppAtivo()}
         areas={modoAppAtivo() ? ["financeiro"] : effectiveUser.areas ?? [...TODAS_AREAS]}
