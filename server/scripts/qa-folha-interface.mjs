@@ -41,7 +41,7 @@ try {
   for (const nome of nomes) {
     await pagina.goto(base + "/gestao/pessoas?propriedadeId=" + sitio.id);
     await pagina.getByRole("button", { name: "Nova pessoa" }).click();
-    await pagina.getByLabel(/^Nome \*/).fill(nome);
+    await pagina.getByRole("textbox", { name: "Nome", exact: true }).fill(nome);
     await pagina.getByLabel(/Valor combinado/).fill("1000,00");
     const gravada = pagina.waitForResponse(r => new URL(r.url()).pathname === "/api/pessoas" && r.request().method() === "POST");
     await pagina.getByRole("button", { name: "Salvar", exact: true }).click();
@@ -70,7 +70,7 @@ try {
   const individual = await confirmarPagamento();
   assert.equal(Number(individual.valor), 1000);
   await pagina.setViewportSize({ width: 390, height: 844 });
-  await pagina.getByRole("button", { name: "Todos pagos", exact: true }).click();
+  await pagina.getByRole("button", { name: "Pagar todos", exact: true }).click();
   await pagina.getByRole("button", { name: "Conferir ou selecionar pessoas" }).click();
   await pagina.getByRole("dialog").getByText(nomes[1], { exact: true }).waitFor();
   const lote = await confirmarPagamento();

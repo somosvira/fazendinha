@@ -57,16 +57,11 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-async function montar(aba: "contas" | "parceiros" | "produtos" | "categorias" | "centros" = "contas") {
-  render(<ConfiguracoesFinanceiras />);
-  await screen.findAllByText("Banco principal");
-  if (aba === "parceiros") fireEvent.click(screen.getByRole("tab", { name: /Clientes e fornecedores/ }));
-  if (aba === "produtos") {
-    fireEvent.click(screen.getByRole("tab", { name: /^Produtos$/ }));
-    await screen.findByRole("textbox", { name: "Buscar produto" });
-  }
-  if (aba === "categorias") fireEvent.click(screen.getByRole("tab", { name: /^Categorias$/ }));
-  if (aba === "centros") fireEvent.click(screen.getByRole("tab", { name: /Centros de custo/ }));
+async function montar(aba: "contas" | "parceiros" | "produtos" | "categorias" | "centros" | "grupos" = "contas", podeEditar = true) {
+  history.replaceState(null, "", "/financeiro/configuracoes?aba=" + aba);
+  render(<ConfiguracoesFinanceiras podeEditar={podeEditar} />);
+  await screen.findByRole("navigation", { name: "Configurações financeiras" });
+  if (aba === "produtos") await screen.findByRole("textbox", { name: "Buscar produto" });
 }
 
 async function escolherSelect(painel: HTMLElement, rotulo: string, opcao: string) {
@@ -335,10 +330,11 @@ describe("ConfiguracoesFinanceiras — contas", () => {
     expect(screen.queryByRole("button", { name: /Mover .* para (cima|baixo)/ })).toBeNull();
   });
 
-  it("abas são um tablist com a aba ativa marcada", async () => {
+  it("abre o cadastro em página própria com caminho de volta à central", async () => {
     await montar("categorias");
-    expect(screen.getByRole("tab", { name: /^Categorias$/ }).getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByRole("tab", { name: /Contas financeiras/ }).getAttribute("aria-selected")).toBe("false");
+    expect(screen.getByRole("heading", { name: "Categorias" })).toBeTruthy();
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.getByRole("link", { name: "Financeiro" }).getAttribute("href")).toBe("/configuracoes/financeiro");
   });
 
   it("editar carrega os valores atuais, trava abertura com movimentos e envia só o que mudou", async () => {
@@ -386,11 +382,10 @@ describe("ConfiguracoesFinanceiras — contas", () => {
 });
 
 describe("ConfiguracoesFinanceiras — produtos", () => {
-  it("consulta produtos somente ao entrar na aba de cadastro", async () => {
+  it("abre produtos diretamente sem pedir a configuração duas vezes", async () => {
     await montar("produtos");
-    expect(obterConfiguracoesFinanceiras).toHaveBeenNthCalledWith(1, undefined, undefined, "nenhum");
-    expect(obterConfiguracoesFinanceiras).toHaveBeenNthCalledWith(2, undefined, undefined, "cadastro");
-    expect(obterConfiguracoesFinanceiras).toHaveBeenCalledTimes(2);
+    expect(obterConfiguracoesFinanceiras).toHaveBeenCalledWith(undefined, undefined, "cadastro");
+    expect(obterConfiguracoesFinanceiras).toHaveBeenCalledTimes(1);
   });
 
   it("abre a edição pelo nome/linha e mantém Ver no estoque como navegação separada", async () => {
@@ -410,9 +405,7 @@ describe("ConfiguracoesFinanceiras — produtos", () => {
   });
 
   it("mantém os controles de cadastro indisponíveis para quem não pode lançar", async () => {
-    render(<ConfiguracoesFinanceiras podeEditar={false} />);
-    await screen.findByRole("table", { name: "Contas financeiras" });
-    fireEvent.click(screen.getByRole("tab", { name: /^Produtos$/ }));
+    await montar("produtos", false);
     const link = (await screen.findAllByRole("link", { name: "Ver no estoque" }))[0];
     expect(link.getAttribute("href")).toBe(`/estoque/produtos/${uid(30)}`);
     expect(screen.queryByRole("button", { name: "Desativar Ração 22%" })).toBeNull();
@@ -519,9 +512,7 @@ describe("ConfiguracoesFinanceiras — produtos da categoria", () => {
   });
   it("quem só consulta vê a ação Ver produtos, sem editar nem desativar a categoria", async () => {
     vi.mocked(obterConfiguracoesFinanceiras).mockResolvedValue(comDuas);
-    render(<ConfiguracoesFinanceiras podeEditar={false} />);
-    await screen.findAllByText("Banco principal");
-    fireEvent.click(screen.getByRole("tab", { name: /^Categorias$/ }));
+    await montar("categorias", false);
     expect(primeiro("button", "Ver produtos de Insumos (1)")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Editar Insumos" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Ver produtos de Serviços/ })).toBeNull();
@@ -676,8 +667,7 @@ describe("ConfiguracoesFinanceiras — categorias e centros de custo", () => {
   });
 
   it("cria grupos nas configurações", async () => {
-    await montar();
-    fireEvent.click(screen.getByRole("tab", { name: "Grupos de categorias" }));
+    await montar("grupos");
     fireEvent.click(screen.getByRole("button", { name: "Novo grupo" }));
     const painel = await screen.findByRole("dialog");
     await alterarControle(within(painel).getByLabelText("Nome do grupo de categorias"), { target: { value: "Administrativo" } });
@@ -686,8 +676,7 @@ describe("ConfiguracoesFinanceiras — categorias e centros de custo", () => {
   });
 
   it("desativa grupo explicando a preservação dos vínculos", async () => {
-    await montar();
-    fireEvent.click(screen.getByRole("tab", { name: "Grupos de categorias" }));
+    await montar("grupos");
     fireEvent.click(primeiro("button", "Desativar Criação Animal"));
     expect(await screen.findByText(/categorias já vinculadas e suas operações permanecem disponíveis/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Desativar" }));

@@ -80,7 +80,7 @@ function AcaoCompromisso({ c, podeLancar, pagar, movel = false }: {
 }) {
   const emAberto = ["PENDENTE", "PARCIAL"].includes(c.status);
   if (c.folhaParcela && c.propriedadeId != null && podeLancar && emAberto) {
-    return <ShadcnButton variant="outline" onClick={e => { e.stopPropagation(); pagar(c); }}>Todos pagos</ShadcnButton>;
+    return <ShadcnButton variant="outline" onClick={e => { e.stopPropagation(); pagar(c); }}>Pagar todos</ShadcnButton>;
   }
   if (c.folhaParcela || c.itemFolha) return <LinkFolhaCompromisso compromisso={c} />;
   if (!podeLancar || !emAberto) return null;

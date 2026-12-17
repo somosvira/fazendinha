@@ -1,43 +1,35 @@
-import { ChevronRight, Wallet, Landmark, MapPin, Users, Settings } from "lucide-react";
-/* Rio Novo — Configurações (hub).
- *
- * Dobra as telas raras de setup/admin numa página só, com sub-abas:
- *   Categorias (plano de contas) · Sítios (admin) · Acessos (admin). A antiga
- *   sub-aba "Geral" (modo de produção e parâmetros do rebanho legado) saiu com o
- *   módulo legado.
- * Reaproveita as views existentes inteiras — cada uma traz seu próprio cabeçalho;
- * a barra de sub-abas por cima é a navegação. As rotas /configuracoes,
- * /configuracoes/sitios, /categorias e /acessos continuam válidas: o App roteia
- * todas para cá e o hub abre a sub-aba correspondente (deep-link e ⌘K preservados). */
-
+import { ChevronRight, Wallet, Landmark, MapPin, Users, Settings, Tags, Contact } from "lucide-react";
+import { paginasConfiguracao, type PaginaConfiguracao } from "../financeiro/paginasConfiguracao";
+import { BuscaLista } from "./BuscaLista";
 import { useEffect, useState } from "react";
 import { CONFIG_FINANCEIRO, isSubrotaFinanceira, navegarPara } from "../router";
-import { ConfiguracoesPecuaria, LinkCadastro } from "./ConfiguracoesPecuaria";
+import { LinkCadastro } from "./LinkCadastro";
+import { ConfiguracoesPecuaria } from "./ConfiguracoesPecuaria";
 import type { Tab } from "./Shell";
 import { SubTabs, type SubTab } from "./SubTabs";
 import { EmptyState } from "./EmptyState";
-import { PlanoContas } from "./PlanoContas";
 import { Acessos } from "./Acessos";
 import { PageHeader } from "../financeiro/financeiro-ui";
 import { Sitios } from "./configuracoes/Sitios";
 
-type ConfSub = "financeiro" | "categorias" | "sitios" | "acessos" | "pecuaria";
+const normalizar = (texto: string) => texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+
+type ConfSub = "financeiro" | "sitios" | "acessos" | "pecuaria";
 
 // mapeamento bidirecional sub-aba <-> Tab
 const TAB_BY_SUB: Record<ConfSub, Tab> = {
   financeiro: "config",
-  categorias: "plano",
   sitios: "sitios",
   acessos: "acessos",
   pecuaria: "config",
 };
 const SUB_BY_TAB: Partial<Record<Tab, ConfSub>> = {
-  plano: "categorias",
+  cadastros: "financeiro",
   sitios: "sitios",
   acessos: "acessos",
 };
 
-export function ConfiguracoesHub({ tab, onNav, pessoasHref, folhaHref, isAdmin, podeCategorias = true, podePecuaria = false, podeLancarPecuaria = false, podeGerenciarAlertas = false }: {
+export function ConfiguracoesHub({ tab, onNav, pessoasHref, folhaHref, isAdmin, podeCategorias = false, podeCadastros = false, mostraContas = true, podePecuaria = false, podeLancarPecuaria = false, podeGerenciarAlertas = false }: {
   tab: Tab;
   pessoasHref?: string;
   folhaHref?: string;
@@ -45,21 +37,21 @@ export function ConfiguracoesHub({ tab, onNav, pessoasHref, folhaHref, isAdmin, 
   isAdmin: boolean;
   // Categorias (plano de contas) segue o gate de permissão financeira do perfil.
   podeCategorias?: boolean;
+  podeCadastros?: boolean;
+  mostraContas?: boolean;
   podePecuaria?: boolean;
   podeLancarPecuaria?: boolean;
   podeGerenciarAlertas?: boolean;
 }) {
   const [path, setPath] = useState(window.location.pathname);
   useEffect(() => { const sync = () => setPath(window.location.pathname); window.addEventListener("popstate", sync); return () => window.removeEventListener("popstate", sync); }, []);
+  const [busca, setBusca] = useState("");
   const tabs: SubTab<ConfSub>[] = [
-    ...(podeCategorias ? [{ id: "categorias" as const, label: "Categorias", icon: Landmark }] : []),
     ...(podePecuaria ? [{ id: "pecuaria" as const, label: "Pecuária", icon: Settings }] : []),
-    ...(pessoasHref || folhaHref ? [{ id: "financeiro" as const, label: "Financeiro", icon: Wallet }] : []),
+    ...(pessoasHref || folhaHref || podeCadastros || podeCategorias ? [{ id: "financeiro" as const, label: "Financeiro", icon: Wallet }] : []),
     ...(isAdmin ? [{ id: "sitios" as const, label: "Sítios", icon: MapPin }, { id: "acessos" as const, label: "Acessos", icon: Users }] : []),
   ];
-  // sub pedida pela rota (/configuracoes cai na primeira disponível); se o perfil
-  // não pode a pedida (acessos sem admin, categorias sem permissão), usa a primeira
-  // que ele pode. Sem nenhuma, mostra o estado vazio.
+  // Sem acesso à área pedida, abre a primeira disponível para o perfil.
   const pedida = isSubrotaFinanceira("config", path) ? "financeiro" : path.startsWith("/configuracoes/pecuaria") ? "pecuaria" : SUB_BY_TAB[tab];
   const atual: ConfSub | null = tabs.some((t) => t.id === pedida) ? pedida! : tabs[0]?.id ?? null;
 
@@ -71,6 +63,24 @@ export function ConfiguracoesHub({ tab, onNav, pessoasHref, folhaHref, isAdmin, 
     );
   }
 
+  function pagina(id: PaginaConfiguracao) {
+    if (id === "categorias" && !podeCadastros && podeCategorias) return { nome: paginasConfiguracao[id], href: "/financeiro/configuracoes/categorias" };
+    if (!podeCadastros || (id === "contas" && !mostraContas)) return;
+    return { nome: paginasConfiguracao[id], href: "/financeiro/configuracoes?aba=" + id };
+  }
+  const termo = normalizar(busca);
+  const grupos = [
+    { titulo: "Operação e contas", Icone: Landmark, itens: [pagina("modo"), pagina("contas")] },
+    { titulo: "Folha de pagamento", Icone: Users, itens: [
+      pessoasHref ? { nome: "Pessoas", href: pessoasHref } : undefined,
+      folhaHref ? { nome: "Configurar folha", href: folhaHref } : undefined,
+    ] },
+    { titulo: "Cadastros", Icone: Contact, itens: [pagina("parceiros"), pagina("produtos")] },
+    { titulo: "Classificação financeira", Icone: Tags, itens: [pagina("categorias"), pagina("grupos"), pagina("centros")] },
+  ].map(grupo => ({ ...grupo, itens: grupo.itens.filter(item => item !== undefined)
+    .filter(item => normalizar(grupo.titulo + " " + item.nome).includes(termo)) }))
+    .filter(grupo => grupo.itens.length > 0);
+
   // As views trazem a própria casca (shell-wide). Alinhamos a barra de sub-abas a ela.
   return (
     <>
@@ -80,16 +90,18 @@ export function ConfiguracoesHub({ tab, onNav, pessoasHref, folhaHref, isAdmin, 
         <SubTabs tabs={tabs} active={atual} ariaLabel="Áreas de configurações" variant="financeiro" onSelect={(id) => id === "financeiro" ? navegarPara(CONFIG_FINANCEIRO) : id === "pecuaria" ? navegarPara("/configuracoes/pecuaria") : onNav(TAB_BY_SUB[id])} />
       </div></>}
       {atual === "financeiro" && <div className="shell-wide pagina-financeira financeiro-colorido">
-        <div className="pec-config-grid">
-          <section className="pec-config-grupo">
-            <h2><span className="fin-section-icon"><Users size={20} aria-hidden /></span>Folha de pagamento</h2>
-            {pessoasHref && <LinkCadastro href={pessoasHref}><span>Pessoas</span><ChevronRight size={16} aria-hidden /></LinkCadastro>}
-            {folhaHref && <LinkCadastro href={folhaHref}><span>Configurar folha</span><ChevronRight size={16} aria-hidden /></LinkCadastro>}
-          </section>
+        <div className="pec-config-busca">
+          <BuscaLista rotulo="Buscar configuração" placeholder="Buscar conta, pessoa, categoria…" valor={busca} onChange={setBusca} />
         </div>
+        <div className="pec-config-grid">
+          {grupos.map(({ titulo, Icone, itens }) => <section key={titulo} className="pec-config-grupo">
+            <h2><span className="fin-section-icon"><Icone size={20} aria-hidden /></span>{titulo}</h2>
+            {itens.map(({ nome, href }) => <LinkCadastro key={href} href={href}><span>{nome}</span><ChevronRight size={16} aria-hidden /></LinkCadastro>)}
+          </section>)}
+        </div>
+        {!grupos.length && <EmptyState titulo="Nenhuma configuração encontrada" descricao="Tente outro termo de busca." />}
       </div>}
       {atual === "pecuaria" && <div className="shell-wide pagina-financeira financeiro-colorido"><ConfiguracoesPecuaria podeLancar={podeLancarPecuaria} podeGerenciarAlertas={podeGerenciarAlertas} /></div>}
-      {atual === "categorias" && <PlanoContas onNav={onNav} />}
       {atual === "sitios" && isAdmin && <Sitios />}
       {atual === "acessos" && isAdmin && <Acessos />}
     </>

@@ -337,10 +337,10 @@ export function AppSidebar({
   // mas não aparecem como áreas financeiras independentes.
   const DOBRADAS = new Set<Tab>(["plano", "pessoas"]);
   // Perfis sem a central de configurações mantêm os atalhos já autorizados.
-  const central = podeVer("config");
-  const naCentral = central && emConfiguracaoFolha;
+  const central = !modoApp && podeVer("config");
+  const naCentral = central && (emConfiguracaoFolha || current === "cadastros" || current === "plano");
   const recorrentes = financeiro.some(t => t.id === "recorrentes");
-  const itensFinanceiros = financeiro.filter((t) => !DOBRADAS.has(t.id));
+  const itensFinanceiros = financeiro.filter((t) => !DOBRADAS.has(t.id) && (!central || t.id !== "cadastros"));
   const pessoas = financeiro.find(t => t.id === "pessoas");
   if (pessoas && !modoApp) {
     const indice = itensFinanceiros.findIndex(t => t.id === "recorrentes");

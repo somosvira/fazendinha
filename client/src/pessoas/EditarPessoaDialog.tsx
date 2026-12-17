@@ -1,4 +1,5 @@
 import { useCallback, useId, useState, type FormEvent } from "react";
+import { useCadastroParceiro } from "../financeiro/FormParceiro";
 import { DatePicker } from "@/components/DatePicker";
 import { Input } from "@/components/ui/input";
 import { Button, ErrorBox, hoje } from "../financeiro/financeiro-ui";
@@ -53,7 +54,7 @@ export function EditarPessoaDialog({ edicao, sitio, podeVerSalarios, onClose, on
 }) {
   const idForm = useId();
   const vinculo = "vinculo" in edicao ? edicao.vinculo : undefined;
-  const [nome, setNome] = useState("pessoa" in edicao ? edicao.pessoa.nome : "");
+  const cadastro = useCadastroParceiro(null, true);
   const [parceiro, setParceiro] = useState<{ id: string; nome: string } | null>(null);
   const [funcao, setFuncao] = useState(vinculo?.funcao ?? "");
   const [admissao, setAdmissao] = useState(vinculo?.admissao ?? hoje());
@@ -79,6 +80,9 @@ export function EditarPessoaDialog({ edicao, sitio, podeVerSalarios, onClose, on
       gravacao.setErro("Informe um valor maior que zero com até duas casas decimais.");
       return;
     }
+    const nova = edicao.tipo === "cadastro" && !parceiro;
+    const dadosPessoais = nova ? cadastro.validar() : undefined;
+    if (nova && !dadosPessoais) return;
     const salvo = await gravacao.executar(() => {
       if (edicao.tipo === "remuneracao") {
         const dados = { inicio, valor: deCentavos(centavos!), unidade };
@@ -97,27 +101,29 @@ export function EditarPessoaDialog({ edicao, sitio, podeVerSalarios, onClose, on
       const vinculoNovo = { admissao, saida: saida || null, funcao: funcao.trim() || null,
         ...(podeVerSalarios && centavos ? { valor: deCentavos(centavos), unidade } : {}) };
       if (edicao.tipo === "vinculo") return adicionarVinculo(sitio, edicao.pessoa.id, { ...vinculoNovo, chave: gravacao.chavePara(vinculoNovo) });
-      const dados = { ...vinculoNovo, nome: nome.trim(), parceiroId: parceiro?.id };
+      if (parceiro) {
+        const dados = { ...vinculoNovo, nome: parceiro.nome, parceiroId: parceiro.id };
+        return criarPessoa(sitio, { ...dados, chave: gravacao.chavePara(dados) });
+      }
+      const { nome, papeis: _papeis, ...cadastro } = dadosPessoais!;
+      const dados = { ...vinculoNovo, nome, cadastro };
       return criarPessoa(sitio, { ...dados, chave: gravacao.chavePara(dados) });
     });
     if (salvo) onSalva(salvo);
   }
 
-  return <DialogFinanceiro titulo={titulos[edicao.tipo]} onClose={fechar} rodape={<div className="flex flex-wrap justify-end gap-2">
+  return <DialogFinanceiro titulo={titulos[edicao.tipo]} onClose={fechar} rodape={<div className="flex flex-wrap items-center justify-end gap-2">
+    {(gravacao.erro || (!parceiro && cadastro.mensagem)) && <p role="alert" className="mr-auto text-sm text-destructive">{gravacao.erro || cadastro.mensagem}</p>}
     <Button secondary disabled={gravacao.ocupado} onClick={fechar}>Cancelar</Button>
     <Button type="submit" form={idForm} carregando={gravacao.ocupado} disabled={semAlteracao || (remuneracao && (!inicio || !centavos))}>Salvar</Button>
   </div>}>
-    <form id={idForm} onSubmit={salvar} className="space-y-4 p-5">
-      <ErrorBox erro={gravacao.erro} />
+    <form ref={cadastro.formulario} id={idForm} onSubmit={salvar} className="space-y-4 p-5">
+
       {edicao.tipo === "cadastro" && <>
         <p className="text-sm text-muted-foreground">Papel · <strong className="text-foreground">Colaborador</strong></p>
-        <label className="grid gap-1.5 text-sm font-medium">Nome *
-          <Input required maxLength={180} disabled={gravacao.ocupado} value={nome} onChange={e => setNome(e.target.value)} />
-        </label>
-        <ParceiroExistente sitio={sitio} escolhido={parceiro} ocupado={gravacao.ocupado} onEscolher={p => {
-          setParceiro(p);
-          if (p) setNome(p.nome);
-        }} />
+        <ParceiroExistente sitio={sitio} escolhido={parceiro} ocupado={gravacao.ocupado} onEscolher={setParceiro} />
+        {!parceiro && cadastro.identificacao}
+        <h3 className="border-t border-border pt-4 text-sm font-semibold">Vínculo e remuneração</h3>
       </>}
       {!remuneracao && <>
         <label className="grid gap-1.5 text-sm font-medium">Função
@@ -146,6 +152,7 @@ export function EditarPessoaDialog({ edicao, sitio, podeVerSalarios, onClose, on
           </SelectCampo>
         </label>
       </div>}
+      {edicao.tipo === "cadastro" && !parceiro && cadastro.complementos}
     </form>
   </DialogFinanceiro>;
 }

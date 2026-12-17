@@ -271,7 +271,7 @@ it("exibe o progresso público da parcela e carrega os nomes pendentes só no de
   const tabela = within(await screen.findByRole("table", { name: "Compromissos financeiros" }));
   expect(tabela.getByText("3 de 4 pagos")).toBeTruthy();
   expect(tabela.getByText("75% pago")).toBeTruthy();
-  expect(tabela.getByRole("button", { name: "Todos pagos" })).toBeTruthy();
+  expect(tabela.getByRole("button", { name: "Pagar todos" })).toBeTruthy();
   expect(consultarParcelaFolha).not.toHaveBeenCalled();
   fireEvent.click(tabela.getByText("Folha salarial · Novembro de 2026"));
   const detalhe = within(await screen.findByRole("dialog", { name: "Detalhes do compromisso" }));

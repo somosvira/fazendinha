@@ -6,7 +6,8 @@ import { normalizarNomeCatalogo } from "../estoque/catalogos.js";
 import { hashConfirmacao } from "../financeiro/idempotencia.js";
 import { travarFinanceiroFolha } from "../financeiro/folha.regras.js";
 import { apresentarRecorrenciaVinculo } from "../financeiro/folha-recorrencia.regras.js";
-import { exigirPositivo } from "../financeiro/regras.js";
+import { criarParceiroTx } from "../financeiro/parceiros.js";
+import { exigirPositivo, FinanceiroError, traduzirConflitoUnico } from "../financeiro/regras.js";
 import type { consultaPessoas, criarPessoaSchema, editarVinculoSchema, entradaVinculo, remuneracaoSchema } from "./schemas.js";
 import { dataBanco, diaISO, PessoasError } from "./entrada.js";
 export { PessoasError } from "./entrada.js";
@@ -114,13 +115,23 @@ export async function listarPessoas(consulta: z.infer<typeof consultaPessoas>, p
   }, { isolationLevel: "RepeatableRead" });
 }
 
-export async function buscarPessoa(id: string, propriedadeId: number | null, podeVerSalarios: boolean, podeVerRecorrencia = podeVerSalarios) {
+export async function buscarPessoa(id: string, propriedadeId: number | null, podeVerSalarios: boolean, podeVerRecorrencia = podeVerSalarios, verCadastro = false) {
   const pessoa = await prisma.funcionario.findFirst({
-    ...vinculosDaPessoa(propriedadeId, podeVerSalarios, podeVerRecorrencia),
+    select: {
+      ...vinculosDaPessoa(propriedadeId, podeVerSalarios, podeVerRecorrencia).select,
+      parceiro: verCadastro ? { select: {
+        documento: true, nomeFantasia: true, pessoaContato: true, telefone: true, telefoneWhatsapp: true, email: true,
+        cep: true, logradouro: true, numero: true, complemento: true, bairro: true, cidade: true, uf: true, referencia: true,
+        formaPagamentoPreferida: true, condicaoPagamentoPreferida: true, intervaloPagamentoDias: true, observacoes: true,
+      } } : false,
+    },
     where: { id, vinculos: { some: propriedade(propriedadeId) } },
   });
   if (!pessoa) throw new PessoasError("NAO_ENCONTRADO", "Pessoa não encontrada neste sítio");
-  return apresentarPessoa(pessoa, podeVerSalarios, podeVerRecorrencia);
+  return {
+    ...apresentarPessoa(pessoa, podeVerSalarios, podeVerRecorrencia),
+    ...(verCadastro ? { cadastro: pessoa.parceiro } : {}),
+  };
 }
 
 export async function listarParceirosPessoa(q: string) {
@@ -219,7 +230,24 @@ export async function cadastrarPessoa(contexto: EscritaPessoas, input: z.infer<t
   podeVerSalarios: boolean, podeVerRecorrencia = podeVerSalarios,
 ) {
   const { id } = await escritaPessoas(contexto, tx => comReenvio(tx, contexto, "CADASTRO_CONFIRMADO", input, async () => {
-    const pessoa = await criarIdentidadeTx(tx, input.nome, input.parceiroId);
+    let parceiroId = input.parceiroId;
+    if (input.cadastro) {
+      if (parceiroId) throw new PessoasError("VALIDACAO", "Escolha apenas um cadastro.");
+      try {
+        const parceiro = await criarParceiroTx(tx, {
+          ...input.cadastro, nome: input.nome, papeis: ["FUNCIONARIO"], usuarioId: contexto.autorId,
+        }).catch(erro => traduzirConflitoUnico(erro, {
+          documento: "CPF/CNPJ já cadastrado. Busque o nome em Reutilizar parceiro existente.",
+        }));
+        parceiroId = parceiro.id;
+      } catch (erro) {
+        if (erro instanceof FinanceiroError && (erro.code === "CONFLITO" || erro.code === "VALIDACAO")) {
+          throw new PessoasError(erro.code, erro.message, erro.campo);
+        }
+        throw erro;
+      }
+    }
+    const pessoa = await criarIdentidadeTx(tx, input.nome, parceiroId);
     await criarVinculoTx(tx, contexto, pessoa.id, input);
     return { id: pessoa.id };
   }));

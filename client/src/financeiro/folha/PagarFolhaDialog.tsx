@@ -121,7 +121,7 @@ export function PagarFolhaDialog({ sitio, folha, compromissoId, vencimento, jaPa
     nome: previa.dados?.itens.find(i => i.itemId === s.itemId)?.nome ?? "Saldo atualizado",
   }));
 
-  return <DialogFinanceiro titulo={item ? "Registrar pagamento" : "Todos pagos"} eyebrow={`${competenciaPorExtenso(folha.competencia.slice(0, 7))} · Vencimento em ${dataBR(vencimento)}`} onClose={fechar} rodape={<div className="flex flex-wrap justify-end gap-2">
+  return <DialogFinanceiro titulo={item ? "Registrar pagamento" : "Pagar todos"} eyebrow={`${competenciaPorExtenso(folha.competencia.slice(0, 7))} · Vencimento em ${dataBR(vencimento)}`} onClose={fechar} rodape={<div className="flex flex-wrap justify-end gap-2">
     <Button secondary disabled={gravacao.ocupado} onClick={fechar}>Cancelar</Button>
     <Button type="submit" form={idForm} carregando={gravacao.ocupado} disabled={!podeConfirmar}>{conciliando ? "Confirmar conciliação" : "Confirmar pagamento"}</Button>
   </div>}>

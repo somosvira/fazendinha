@@ -1,4 +1,4 @@
-import { Button as BotaoAtalho } from "@/components/ui/button";
+import { paginaConfiguracaoAtual } from "./financeiro/paginasConfiguracao";
 import { modoDoSitio, possuiSitioComContas, usaGastosEmAlgum } from "./financeiro/lib/modo-financeiro";
 import { erroPrivacidadeFinanceira, PrivacidadeFinanceiraContexto, useCoberturaFinanceira } from "./financeiro/privacidadeFinanceira";
 import { limparCachePendenteContexto } from "./financeiro/cacheCadastroAnimal";
@@ -345,7 +345,7 @@ export function App() {
         ? `?${new URLSearchParams({ propriedadeId: String(propAtiva) })}`
         : "";
       const alvo = t === "recorrentes" ? caminhoFolha()
-        : t === "config" && (tab === "recorrentes" || tab === "pessoas")
+        : t === "config" && (tab === "recorrentes" || tab === "pessoas" || tab === "cadastros" || tab === "plano")
           ? caminhoFolha("central")
           : tabToPath(t) + contextoGerencial;
       if (window.location.pathname + window.location.search !== alvo) navegarPara(alvo);
@@ -562,7 +562,9 @@ export function App() {
   const tabDisponivel = (id: Tab): boolean => canAccessTab(id) && (id !== "caixinha" || mostraContas) && (id !== "balanco" || mostraBalanco);
 
   const caminhoDisponivel = (caminho: string): boolean => {
-    const destino = pathToTab(new URL(caminho, window.location.origin).pathname);
+    const url = new URL(caminho, window.location.origin);
+    const destino = pathToTab(url.pathname);
+    if (destino === "cadastros" && url.searchParams.get("aba") === "contas" && !mostraContas) return false;
     return !!usuario && !!destino && tabDisponivel(destino) && podeAcessarCaminho(usuario, caminho);
   };
 
@@ -708,6 +710,7 @@ export function App() {
     const escopo = Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : sitio;
     setPropriedadeAtiva(escopo); setPropAtiva(escopo); setDeepLinkFiltros(null); navegarPara(caminho);
   }); };
+  const centralLegada = tab === "cadastros" && !paginaConfiguracaoAtual();
   const conteudo = !podeAcessarCaminho(usuario, window.location.pathname)
     ? <GatedTab user={effectiveUser} abaLabel="esta área" />
     : tab === "metas"
@@ -738,23 +741,22 @@ export function App() {
     ? (parseProdutoEstoqueId(window.location.pathname) ? <ProdutoEstoqueDetalhe key={window.location.pathname} produtoId={parseProdutoEstoqueId(window.location.pathname)!} onSelecionarSitio={trocarPropriedade} /> : <EstoqueContent />)
     : tab === "pessoas" ? <PessoasPage key={propAtiva ?? "todos"} propriedadeId={propAtiva} pessoaId={parsePessoaId(window.location.pathname)} onAbrirPessoa={id => navegarPara("/gestao/pessoas/" + encodeURIComponent(id))} onVoltarPessoas={() => navegarPara("/gestao/pessoas")} onNav={navegarTab} podeLancar={podeLancarNaSessao(effectiveUser)} podeVerFolha={canAccessTab("recorrentes")} podeVerSalarios={podeVerValores && (!!effectiveUser.dono || effectiveUser.flags.includes("verSalarios"))} podeAbrirOperacao={canAccessTab("lancar")} />
     : tab === "recorrentes" ? <GastosRecorrentesPage key={propAtiva ?? "todos"} propriedadeId={propAtiva} onNav={navegarTab} podeLancar={podeLancarNaSessao(effectiveUser)} podeAbrirOperacao={canAccessTab("lancar")} />
-    : (["dashboard", "gastos", "lancar", "caixinha", "balanco", "cadastros", "plano", "relatorio"] as Tab[]).includes(tab)
-    ? <FinanceiroContent tab={tab} onNav={navegarTab} atalhosFolha={<>
-        {canAccessTab("pessoas") && <BotaoAtalho variant="outline" onClick={() => navegarTab("pessoas")}>Pessoas</BotaoAtalho>}
-        {podeLancarNaSessao(effectiveUser) && canAccessTab("recorrentes") && <BotaoAtalho variant="outline" onClick={() => navegarPara(caminhoFolha("configuracao"))}>Configurar folha</BotaoAtalho>}
-      </>} mostraContas={mostraContas} cobertura={cobertura} mostraBalanco={mostraBalanco} propriedadeId={propAtiva} erroCobertura={erroPrivacidadeFinanceira(privacidadeFinanceira, propAtiva)} recarregarCobertura={() => setRevisaoCobertura(v => v + 1)} podeAbrirOperacao={canAccessTab("lancar")} podeConfigurarModo={isAdmin} podeVerValores={podeVerValores} podeEditarCadastros={podeLancarNaSessao(effectiveUser)} podeLancar={podeLancarNaSessao(effectiveUser)} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} />
+    : !centralLegada && (["dashboard", "gastos", "lancar", "caixinha", "balanco", "cadastros", "plano", "relatorio"] as Tab[]).includes(tab)
+    ? <FinanceiroContent tab={tab} onNav={navegarTab} centralFinanceira={canAccessTab("config")} mostraContas={mostraContas} cobertura={cobertura} mostraBalanco={mostraBalanco} propriedadeId={propAtiva} erroCobertura={erroPrivacidadeFinanceira(privacidadeFinanceira, propAtiva)} recarregarCobertura={() => setRevisaoCobertura(v => v + 1)} podeAbrirOperacao={canAccessTab("lancar")} podeConfigurarModo={isAdmin} podeVerValores={podeVerValores} podeEditarCadastros={podeLancarNaSessao(effectiveUser)} podeLancar={podeLancarNaSessao(effectiveUser)} podeExportar={!!effectiveUser.dono || effectiveUser.flags.includes("exportar")} />
     : (
       <>
         {ASSISTENTE_ATIVO && tab === "ia" && (canSee("ia") ? <IA /> : <GatedTab user={effectiveUser} abaLabel="IA" />)}
-        {(tab === "config" || tab === "acessos" || tab === "sitios") && (
+        {(centralLegada || tab === "config" || tab === "acessos" || tab === "sitios") && (
           <ConfiguracoesHub
             tab={tab}
             onNav={navegarTab}
-            isAdmin={isAdmin}
-            podeCategorias={canSee("plano")}
+            isAdmin={isAdmin && canAccessTab("config")}
+            podeCategorias={canAccessTab("plano")}
+            podeCadastros={canAccessTab("cadastros")}
+            mostraContas={mostraContas}
             pessoasHref={canAccessTab("pessoas") ? tabToPath("pessoas") + (propAtiva != null ? "?propriedadeId=" + propAtiva : "") : undefined}
             folhaHref={podeLancarNaSessao(effectiveUser) && canAccessTab("recorrentes") ? caminhoFolha("configuracao") : undefined}
-            podePecuaria={canAccessTab("pec-rebanho")}
+            podePecuaria={canAccessTab("config") && canAccessTab("pec-rebanho")}
             podeLancarPecuaria={podeLancarNaSessao(effectiveUser)}
             podeGerenciarAlertas={!!effectiveUser.dono || (effectiveUser.flags.includes("lancar") && effectiveUser.abas.includes("cadastros"))}
           />

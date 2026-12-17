@@ -34,6 +34,7 @@ afterEach(async () => {
     prisma.remuneracaoFuncionario.deleteMany({ where: { vinculoId: { in: vinculos.map(v => v.id) } } }),
     prisma.vinculoFuncionario.deleteMany({ where: { propriedadeId } }),
     prisma.funcionario.deleteMany({ where: { id: { in: vinculos.map(v => v.funcionarioId) } } }),
+    prisma.auditoriaFinanceira.deleteMany({ where: { entidade: "Parceiro", entidadeId: { in: [...parceiros] } } }),
     prisma.parceiro.deleteMany({ where: { id: { in: [...parceiros] } } }),
     prisma.usuario.deleteMany({ where: { id: { in: [...autores] } } }),
     prisma.propriedade.deleteMany({ where: { id: propriedadeId } }),
@@ -52,6 +53,20 @@ function arquivoPessoa(nome: string, admissao: string, valor: number) {
 }
 
 describe.runIf(habilitado)("Pessoas com PostgreSQL", () => {
+  it("cria um único colaborador com contato e restringe os dados à ficha autorizada", async () => {
+    const { propriedadeId, autorId, sufixo } = await criarContexto();
+    const entrada = { nome: "Pessoa " + sufixo, admissao: "2026-12-01", chave: randomUUID(),
+      cadastro: { telefone: "32999999999", telefoneWhatsapp: true, cidade: "Juiz de Fora", cep: "36000000" } };
+    const pessoa = await cadastrarPessoa({ propriedadeId, autorId }, entrada, true);
+    parceiros.push(pessoa.parceiroId!);
+    const repetida = await cadastrarPessoa({ propriedadeId, autorId }, entrada, true);
+    expect(repetida.id).toBe(pessoa.id);
+    expect(repetida.vinculos).toHaveLength(1);
+    expect(await prisma.parceiro.count({ where: { nome: entrada.nome, tipo: "FUNCIONARIO" } })).toBe(1);
+    expect(await buscarPessoa(pessoa.id, propriedadeId, true)).not.toHaveProperty("cadastro");
+    expect(await buscarPessoa(pessoa.id, propriedadeId, false, false, true)).toMatchObject({ cadastro: entrada.cadastro });
+  }, 30_000);
+
   it("conserva vigências, acesso por sítio, alteração do vínculo e reenvio idempotente", async () => {
     const { propriedadeId, autorId, sufixo } = await criarContexto();
     const contexto = { propriedadeId, autorId };

@@ -1,3 +1,4 @@
+import { patchParceiroSchema } from "../financeiro/schemas.js";
 import { z } from "zod";
 import { dataPessoa, LIMITE_LINHAS_IMPORTACAO, nomePessoa, valorPessoa } from "./entrada.js";
 export { dataBanco, dataPessoa, diaISO, LIMITE_BYTES_PLANILHA } from "./entrada.js";
@@ -28,7 +29,18 @@ function validarEntradaVinculo(entrada: z.infer<typeof entradaVinculo>, ctx: z.R
     ctx.addIssue({ code: "custom", path: [entrada.valor ? "unidade" : "valor"], message: "Informe o valor e sua unidade juntos" });
   }
 }
-export const criarPessoaSchema = entradaVinculo.extend({ nome: nomePessoa, parceiroId: idPessoa.nullish() }).superRefine(validarEntradaVinculo);
+const cadastroColaborador = patchParceiroSchema.omit({ nome: true, tipo: true, papeis: true, ativo: true }).strict();
+export const criarPessoaSchema = entradaVinculo.extend({
+  nome: nomePessoa, parceiroId: idPessoa.nullish(), cadastro: cadastroColaborador.optional(),
+}).superRefine((entrada, ctx) => {
+  validarEntradaVinculo(entrada, ctx);
+  if (!entrada.cadastro) return;
+  if (entrada.parceiroId) ctx.addIssue({ code: "custom", path: ["cadastro"], message: "Use o parceiro existente ou informe um novo cadastro." });
+  if (entrada.nome.length > 120) ctx.addIssue({ code: "custom", path: ["nome"], message: "Informe um nome com até 120 caracteres." });
+  if (entrada.cadastro.telefoneWhatsapp && !entrada.cadastro.telefone) {
+    ctx.addIssue({ code: "custom", path: ["cadastro", "telefone"], message: "Informe o telefone do WhatsApp." });
+  }
+});
 export const criarVinculoSchema = entradaVinculo.superRefine(validarEntradaVinculo);
 const camposEditaveisVinculo = z.object({ funcao, saida: dataPessoa.nullish() });
 export const editarVinculoSchema = camposEditaveisVinculo.extend({ anterior: camposEditaveisVinculo })

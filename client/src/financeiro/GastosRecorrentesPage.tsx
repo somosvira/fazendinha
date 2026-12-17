@@ -288,7 +288,7 @@ export function GastosRecorrentesPage({ propriedadeId, podeLancar = false, podeA
                 : !parcela.resumo.pendentes ? <Pill tone="green">Paga</Pill>
                 : Number(parcela.resumo.pago) > 0 ? <Pill tone="amber">Parcialmente paga</Pill> : <Pill>Em aberto</Pill>}
             </div>
-            {podeLancar && parcela.resumo.pendentes > 0 && <Button onClick={selecionarParcelaEIniciarPagamento}><CheckCheck size={16} aria-hidden />Todos pagos</Button>}
+            {podeLancar && parcela.resumo.pendentes > 0 && <Button onClick={selecionarParcelaEIniciarPagamento}><CheckCheck size={16} aria-hidden />Pagar todos</Button>}
           </div>
           <ResumoDaParcela parcela={parcela} abrir={destino => {
             setAba(destino === "pagamentos" ? "pagamentos" : "equipe");

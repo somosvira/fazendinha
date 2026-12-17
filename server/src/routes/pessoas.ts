@@ -80,7 +80,7 @@ export const pessoasRouter = new Hono()
   .get("/pessoas/parceiros", exigeEscrita, zValidator("query", z.object({ q: buscaPessoa }), validarCampos),
     async c => c.json(await listarParceirosPessoa(c.req.valid("query").q)))
   .get("/pessoas/:id", zValidator("param", paramPessoa, validarCampos), async c =>
-    c.json(await buscarPessoa(c.req.valid("param").id, await resolverEscopoLeitura(c), permiteSalarios(c), permiteRecorrencia(c))))
+    c.json(await buscarPessoa(c.req.valid("param").id, await resolverEscopoLeitura(c), permiteSalarios(c), permiteRecorrencia(c), temPermissao(getUsuario(c)!, "lancar"))))
   .post("/pessoas", exigeEscrita, zValidator("json", criarPessoaSchema, validarCampos), async c => {
     const entrada = c.req.valid("json");
     const podeVerSalarios = permiteSalarios(c);

@@ -1,3 +1,5 @@
+import { formatarDocumento } from "../financeiro/lib/validacao";
+import { FORMAS_PAGAMENTO } from "../financeiro/lib/parceiros";
 import { useCallback, useState } from "react";
 import { ArrowLeft, FileUp, Plus } from "lucide-react";
 import { Button as UiButton } from "@/components/ui/button";
@@ -59,6 +61,28 @@ function HistoricoVinculo({ vinculo, retorno, podeAbrirOperacao }: { vinculo: Vi
       <PaginacaoFolha dados={dados} rotulo="Páginas do histórico de pagamentos" onPagina={setPagina} />
     </>}
   </section>;
+}
+
+function DadosPessoais({ dados }: { dados: NonNullable<Funcionario["cadastro"]> }) {
+  const endereco = [dados.logradouro, dados.numero, dados.complemento, dados.bairro, dados.cidade, dados.uf, dados.cep, dados.referencia].filter(Boolean).join(", ");
+  const preferencias = [
+    dados.formaPagamentoPreferida && FORMAS_PAGAMENTO[dados.formaPagamentoPreferida],
+    dados.condicaoPagamentoPreferida === "A_VISTA" ? "À vista" : dados.condicaoPagamentoPreferida === "A_PRAZO" ? "A prazo" : null,
+    dados.intervaloPagamentoDias && dados.intervaloPagamentoDias + " dias",
+  ].filter(Boolean).join(" · ");
+  const campos = [
+    ["CPF/CNPJ", formatarDocumento(dados.documento)], ["Nome fantasia", dados.nomeFantasia],
+    ["Pessoa de contato", dados.pessoaContato], [dados.telefoneWhatsapp ? "Telefone e WhatsApp" : "Telefone", dados.telefone],
+    ["E-mail", dados.email], ["Endereço", endereco], ["Preferências de pagamento", preferencias], ["Observações", dados.observacoes],
+  ].filter(([, valor]) => valor);
+  if (!campos.length) return null;
+  return <Panel className="p-4 text-sm">
+    <details>
+      <summary className="cursor-pointer font-semibold">Dados pessoais e contato</summary>
+      <dl className="mt-4 grid gap-4 sm:grid-cols-2">{campos.map(([campo, valor]) =>
+        <div key={campo}><dt className="text-muted-foreground">{campo}</dt><dd className="break-words">{valor}</dd></div>)}</dl>
+    </details>
+  </Panel>;
 }
 
 function FichaVinculo({ pessoa, vinculo, podeEditar, podeVerSalarios, podeVerFolha, podeAbrirOperacao, editar, configurarRecorrencia }: {
@@ -142,6 +166,7 @@ export function PessoasPage({ pessoaId, propriedadeId, podeVerSalarios, podeLanc
       <PageHeader titulo={pessoa?.nome ?? "Ficha da pessoa"} acao={pessoa && podeEditar && !pessoa.vinculos.some(v => v.propriedadeId === propriedadeId && !v.saida) &&
         <Button onClick={() => setEditor({ tipo: "vinculo", pessoa })}><Plus size={16} aria-hidden />Novo vínculo</Button>} />
       <EstadoLeitura {...detalhe} />
+      {pessoa?.cadastro && <DadosPessoais dados={pessoa.cadastro} />}
       {pessoa && (pessoa.vinculos.length ? pessoa.vinculos.map(v => <FichaVinculo key={v.id} pessoa={pessoa} vinculo={v} podeEditar={podeEditar && v.propriedadeId === propriedadeId}
         podeVerSalarios={podeVerSalarios} podeVerFolha={podeVerFolha} podeAbrirOperacao={podeAbrirOperacao} editar={setEditor} configurarRecorrencia={() => setRecorrencia(v)} />)
         : <Panel className="p-5 text-sm text-muted-foreground">Nenhum vínculo neste sítio.</Panel>)}

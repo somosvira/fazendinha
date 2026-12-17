@@ -80,8 +80,8 @@ describe("Folha de pagamento", () => {
   it("confirma o lote das várias páginas com uma saída e conserva a competência no link para a OP", async () => {
     const { previa, pagar, requisitar } = abrir();
     await screen.findByText(/48,6% pago/);
-    fireEvent.click(screen.getByRole("button", { name: "Todos pagos" }));
-    const modal = await screen.findByRole("dialog", { name: "Todos pagos" });
+    fireEvent.click(screen.getByRole("button", { name: "Pagar todos" }));
+    const modal = await screen.findByRole("dialog", { name: "Pagar todos" });
     fireEvent.click(await within(modal).findByRole("button", { name: "Conferir ou selecionar pessoas" }));
     expect(await within(modal).findByText("Joana Luz")).toBeTruthy();
     expect(previa).toHaveBeenCalledWith([]);
@@ -101,8 +101,8 @@ describe("Folha de pagamento", () => {
 
   it("registra só as pessoas selecionadas no vencimento aberto", async () => {
     const { pagar } = abrir();
-    fireEvent.click(await screen.findByRole("button", { name: "Todos pagos" }));
-    const modal = await screen.findByRole("dialog", { name: "Todos pagos" });
+    fireEvent.click(await screen.findByRole("button", { name: "Pagar todos" }));
+    const modal = await screen.findByRole("dialog", { name: "Pagar todos" });
     fireEvent.click(await within(modal).findByRole("button", { name: "Conferir ou selecionar pessoas" }));
     fireEvent.click(within(modal).getByRole("checkbox", { name: /Joana Luz/ }));
     const confirmar = within(modal).getByRole("button", { name: "Confirmar pagamento" }) as HTMLButtonElement;
@@ -122,7 +122,7 @@ describe("Folha de pagamento", () => {
     previa.mockImplementationOnce(() => json(previaBase)).mockImplementationOnce(() => json({
       total: "3500.00", itens: [{ ...previaBase.itens[0], valor: "1500.00", emAberto: "1500.00" }, previaBase.itens[1]],
     }));
-    fireEvent.click(await screen.findByRole("button", { name: "Todos pagos" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Pagar todos" }));
     const modal = await screen.findByRole("dialog");
     const confirmar = within(modal).getByRole("button", { name: "Confirmar pagamento" }) as HTMLButtonElement;
     await waitFor(() => expect(confirmar.disabled).toBe(false));
@@ -233,7 +233,7 @@ describe("Folha de pagamento", () => {
 
   it("concilia dois débitos, distribui por funcionário e bloqueia a soma acima do saldo disponível", async () => {
     const { pagar } = abrir();
-    fireEvent.click(await screen.findByRole("button", { name: "Todos pagos" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Pagar todos" }));
     const modal = await screen.findByRole("dialog");
     mudarCampo(await within(modal).findByRole("combobox", { name: "Registro da saída" }), { target: { value: "CONCILIAR" } });
     const padrao = await within(modal).findByRole("combobox", { name: "Débito para todo o lote" });
@@ -264,7 +264,7 @@ describe("Folha de pagamento", () => {
     const { previa, pagar } = abrir();
     const itens = Array.from({ length: 501 }, (_, i) => ({ itemId: `item-${i}`, nome: `Pessoa ${i}`, valor: "1.00", emAberto: "1.00" }));
     previa.mockReturnValue(json({ total: "501.00", itens }));
-    fireEvent.click(await screen.findByRole("button", { name: "Todos pagos" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Pagar todos" }));
     const modal = await screen.findByRole("dialog");
     expect(await within(modal).findByText(/até 500 das 501 pessoas/)).toBeTruthy();
     const confirmar = within(modal).getByRole("button", { name: "Confirmar pagamento" }) as HTMLButtonElement;
@@ -304,7 +304,7 @@ describe("Folha de pagamento", () => {
 
   it("confirma débitos com contas individuais sem obrigar uma conta padrão", async () => {
     const { pagar } = abrir("CONTAS");
-    fireEvent.click(await screen.findByRole("button", { name: "Todos pagos" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Pagar todos" }));
     const modal = await screen.findByRole("dialog");
     await within(modal).findByRole("combobox", { name: "Conta de saída" });
     mudarCampo(within(modal).getByRole("combobox", { name: "Registro da saída" }), { target: { value: "SEPARADO" } });

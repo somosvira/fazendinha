@@ -44,7 +44,8 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
   { id: "metas", tab: "metas", label: "Metas da fazenda", grupo: "Gestão", caminho: "/metas", sinonimos: ["objetivos", "progresso", "indicadores"], descricao: "Acompanhar e cadastrar metas" },
   // — Financeiro (grupo "Visão & gestão" / abas do ABAS) —
   { id: "fin-dashboard", tab: "dashboard", label: "Visão geral", grupo: "Financeiro", sinonimos: ["dashboard", "painel", "início", "home", "executivo"], descricao: "Resultados, saldos e compromissos do período" },
-  { id: "gestao-pessoas", tab: "pessoas", label: "Pessoas", grupo: "Financeiro", sinonimos: ["funcionários", "trabalhadores", "admissão", "equipe"] },
+  { id: "gestao-pessoas", tab: "pessoas", label: "Pessoas", grupo: "Financeiro", sinonimos: ["funcionários", "colaboradores", "trabalhadores", "admissão", "equipe"] },
+  { id: "config-folha", tab: "recorrentes", label: "Configurar folha", caminho: "/financeiro/gastos-recorrentes?aba=configuracao", grupo: "Financeiro", exigeLancamento: true, exigeValores: true, sinonimos: ["vencimento", "recorrência salarial"] },
   { id: "fin-recorrentes", tab: "recorrentes", label: "Folha de pagamento", grupo: "Financeiro", exigeValores: true, sinonimos: ["folha salarial", "gastos recorrentes", "pagamentos de pessoal"] },
   { id: "fin-gastos", tab: "gastos", label: "Compromissos", grupo: "Financeiro", sinonimos: ["gastos", "despesa", "despesas", "custo", "custos", "saída", "saídas", "lançamentos", "notas"], descricao: "Valores a pagar e a receber" },
   { id: "fin-lancar", tab: "lancar", label: "Operações", grupo: "Financeiro", sinonimos: ["lançar", "lançamento", "registrar", "entrada", "receita", "saída", "nova nota", "nova operação"], descricao: "Fatos de negócio e seus efeitos financeiros e físicos" },
@@ -110,6 +111,7 @@ const comandosBase: (Omit<Comando, "caminho"> & { caminho?: string })[] = [
   { id: "nutricao-fechamentos", tab: "pec-nutricao", label: "Fechamentos nutricionais", grupo: "Pecuária", caminho: "/pecuaria/nutricao?aba=fechamentos", sinonimos: ["consumo", "conferência", "nutrição"] },
   { id: "config-estoque-fazenda", tab: "cadastros", label: "Estoque da fazenda", grupo: "Financeiro", caminho: "/financeiro/configuracoes?aba=modo#estoque-da-fazenda", sinonimos: ["controle de estoque", "estoque único", "saldo compartilhado", "estoque por sítio"] },
   ...[
+    ["contas", "Contas financeiras", "cadastro conta bancária"],
     ["modo", "Modo de operação financeira", "gastos contas banco referência pagamentos configuração"],
     ["parceiros", "Clientes e fornecedores", "parceiros documento contato"], ["categorias", "Categorias financeiras", "classificação plano de contas"],
     ["centros", "Centros de custo", "centro gerencial"], ["grupos", "Grupos de categorias", "grupo financeiro"], ["produtos", "Cadastro de produtos", "insumos"],

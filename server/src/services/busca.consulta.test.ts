@@ -119,3 +119,11 @@ it("protege a composição salarial na busca de registros financeiros e relatór
   const ponte = fontesAutorizadas({ ...perfil, id: 0, dono: true });
   expect(ponte.some(f => ["funcionario", "folha-salarial"].includes(f.tipo))).toBe(false);
 });
+
+it("não encontra colaboradores exclusivos pela pesquisa comercial de documentos", () => {
+  const fontes = fontesAutorizadas(usuario({ areas: ["financeiro"], abas: ["cadastros"] }));
+  expect(fontes.some(f => f.tipo === "funcionario")).toBe(false);
+  const parceiros = fontes.find(f => f.tipo === "parceiro")!;
+  expect(parceiros.consulta.sql).toContain("pp.papel <> 'FUNCIONARIO'");
+  expect(parceiros.consulta.sql).toContain("t.tipo <> 'FUNCIONARIO'");
+});

@@ -1,5 +1,5 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { papelCompativel, papeisDoParceiro } from "./papeis.js";
+import { papelCompativel, papeisDoParceiro, parceiroComercial } from "./papeis.js";
 
 export type DbFinanceiro = Prisma.TransactionClient | PrismaClient;
 
@@ -87,7 +87,7 @@ export async function exigirContaAtiva(db: DbFinanceiro, contaId: string, propri
 }
 
 export async function exigirParceiroAtivo(db: DbFinanceiro, parceiroId: string, tipoOperacao?: string) {
-  const parceiro = await db.parceiro.findFirst({ where: { id: parceiroId, ativo: true }, include: { papeis: true } });
+  const parceiro = await db.parceiro.findFirst({ where: { id: parceiroId, ativo: true, ...parceiroComercial }, include: { papeis: true } });
   if (!parceiro) throw new FinanceiroError("NAO_ENCONTRADO", "Parceiro não encontrado ou inativo", "parceiroId");
   if (tipoOperacao && !papelCompativel(papeisDoParceiro(parceiro), tipoOperacao)) {
     throw new FinanceiroError("VALIDACAO", "Selecione um parceiro com papel compatível com esta operação", "parceiroId");

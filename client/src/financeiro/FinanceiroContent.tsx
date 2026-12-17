@@ -14,7 +14,7 @@ type Props = {
   tab: Tab;
   onNav: (tab: Tab) => void;
   propriedadeId?: number | null;
-  atalhosFolha?: React.ReactNode;
+  centralFinanceira?: boolean;
   podeEditarCadastros?: boolean;
   podeLancar?: boolean;
   podeExportar?: boolean;
@@ -33,7 +33,7 @@ const titulosRestritos: Partial<Record<Tab, string>> = {
 };
 
 function ConteudoFinanceiro({
-  tab, onNav, atalhosFolha, propriedadeId = null, podeEditarCadastros = true, podeLancar = true, podeExportar = true,
+  tab, onNav, centralFinanceira, propriedadeId = null, podeEditarCadastros = true, podeLancar = true, podeExportar = true,
   podeVerValores = true, podeConfigurarModo = false, podeAbrirOperacao = false, mostraContas = true,
   mostraBalanco = false, cobertura, erroCobertura, recarregarCobertura,
 }: Props) {
@@ -48,7 +48,7 @@ function ConteudoFinanceiro({
   if (tab === "lancar") return <OperacoesFinanceiras podeLancar={podeLancar} podeVerValores={podeVerValores} cobertura={cobertura} />;
   if (tab === "gastos") return <CompromissosFinanceiros onNav={onNav} podeLancar={podeLancar} />;
   if (tab === "caixinha") return <ContasFinanceiras onNav={onNav} mostraContas={mostraContas} mostraBalanco={mostraBalanco} erroCobertura={erroCobertura} recarregarCobertura={recarregarCobertura} />;
-  if (tab === "cadastros" || tab === "plano") return <ConfiguracoesFinanceiras atalhosFolha={atalhosFolha} abaInicial={tab === "plano" ? "categorias" : "contas"} podeEditar={podeEditarCadastros} podeConfigurarModo={podeConfigurarModo} />;
+  if (tab === "cadastros" || tab === "plano") return <ConfiguracoesFinanceiras centralFinanceira={centralFinanceira} abaInicial={tab === "plano" ? "categorias" : "contas"} podeEditar={podeEditarCadastros} podeConfigurarModo={podeConfigurarModo} />;
   return <RelatoriosFinanceiros podeExportar={podeExportar} />;
 }
 

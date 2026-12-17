@@ -26,7 +26,7 @@ Validação automatizada cobre carga inicial, paginação/filtros, debounce, res
 
 Páginas e ações vêm de um catálogo local e aparecem imediatamente. Registros são consultados em `GET /api/busca?q=`, após 200 ms sem digitação. São necessárias duas letras, ou um único dígito para identificadores curtos. A consulta aceita até 60 caracteres, ignora diferenças de caixa e acentos e exige todas as palavras. Caracteres `%`, `_` e `!` são tratados literalmente. Identificadores técnicos são encontrados pela igualdade completa; não entram como fragmentos que produziriam resultados aleatórios numa busca numérica.
 
-A busca cobre nomes, identificações operacionais e referências declaradas por cada fonte: brinco, nome, identificação provisória, eletrônico, SISBOV e referência IDEAGRI nos animais; nome/documento/nome fantasia/contato nos parceiros; número/referência e descrição nas operações; códigos de lotes de produtos; códigos de genitores e siglas raciais, além dos nomes dos cadastros. Não procura indiscriminadamente em todo JSON, anexos ou valores monetários.
+A busca cobre nomes, identificações operacionais e referências declaradas por cada fonte: brinco, nome, identificação provisória, eletrônico, SISBOV e referência IDEAGRI nos animais; nome/documento/nome fantasia/contato nos parceiros comerciais; número/referência e descrição nas operações; códigos de lotes de produtos; códigos de genitores e siglas raciais, além dos nomes dos cadastros. Não procura indiscriminadamente em todo JSON, anexos ou valores monetários.
 
 Também se compara a forma compacta, só com letras e dígitos: “dev001” encontra “DEV-001” e “DEV 001”. Essa comparação só entra em termos que misturam letras e dígitos, para não ampliar buscas de palavras.
 
@@ -159,3 +159,8 @@ A página **Reposição de estoque** abre `/estoque?aba=reposicao`, com o acesso
 ### Correções na ficha reprodutiva
 
 A reversão de gestação e a definição de situação inicial dependem da matriz, do sítio, da autorização para lançar e dos fatos válidos atuais. A busca por animal continua levando à ficha. Essas ações ficam na aba Reprodução, sem atalhos globais para operações que podem estar indisponíveis ou depender de uma conferência.
+
+
+### Pessoas e folha de pagamento
+
+Colaboradores sem papel comercial aparecem apenas em Pessoas, pelo nome e no sítio autorizado. A busca global exclui seus documentos, contatos e endereços. Quem também é cliente ou fornecedor continua acessível pelo cadastro comercial. Configurar folha exige acesso à folha e permissão para lançar. O atalho de Contas financeiras segue a disponibilidade do modo Contas.

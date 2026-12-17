@@ -58,7 +58,9 @@ export const FONTES_BUSCA: FonteBusca[] = [
     consulta: sql`SELECT t.id, concat_ws(' — ', t.codigo, t.nome, p.nome) AS label, 'Estoque › Lotes de produtos'::text AS contexto, concat_ws(' ', t.codigo, t.nome, t.fabricante, p.nome) AS texto, t."produtoId" AS "alvoId", NULL::integer AS "propriedadeId" FROM public."PartidaProduto" t JOIN public."Produto" p ON p.id = t."produtoId"`,
     caminho: r => `/estoque/produtos/${r.alvoId}?partidaId=${r.id}` },
   { tipo: "parceiro", grupo: "Parceiros", tab: "cadastros", area: "financeiro", aba: "cadastros", global: true,
-    consulta: sql`SELECT t.id, t.nome AS label, 'Financeiro › Clientes e fornecedores'::text AS contexto, concat_ws(' ', t.nome, t."nomeFantasia", t.documento, t."pessoaContato") AS texto, t.id AS "alvoId", NULL::integer AS "propriedadeId" FROM public."Parceiro" t`,
+    consulta: sql`SELECT t.id, t.nome AS label, 'Financeiro › Clientes e fornecedores'::text AS contexto, concat_ws(' ', t.nome, t."nomeFantasia", t.documento, t."pessoaContato") AS texto, t.id AS "alvoId", NULL::integer AS "propriedadeId" FROM public."Parceiro" t
+      WHERE EXISTS (SELECT 1 FROM public."ParceiroPapel" pp WHERE pp."parceiroId" = t.id AND pp.papel <> 'FUNCIONARIO')
+         OR (t.tipo <> 'FUNCIONARIO' AND NOT EXISTS (SELECT 1 FROM public."ParceiroPapel" pp WHERE pp."parceiroId" = t.id))`,
     caminho: r => `/financeiro/configuracoes?aba=parceiros&parceiro=${r.id}` },
   cadastro("categoria", "Categoria", "Categorias financeiras", "/financeiro/configuracoes?aba=categorias", "financeiro"),
   cadastro("centro", "CentroCusto", "Centros de custo", "/financeiro/configuracoes?aba=centros", "financeiro"),

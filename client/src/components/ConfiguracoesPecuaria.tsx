@@ -16,7 +16,7 @@ import { Iatf } from "../pecuaria/rebanho/reproducao/Iatf";
 import { RegrasSanitarias } from "../pecuaria/rebanho/reproducao/RegrasSanitarias";
 import { useEffect, useRef, useState } from "react";
 import { Beef, Dna, HeartPulse, Leaf, ChevronRight, Milk } from "lucide-react";
-import { navegarPara } from "../router";
+import { LinkCadastro } from "./LinkCadastro";
 import { Cadastros, type AbaCadastroRebanho } from "../pecuaria/rebanho/telas/Cadastros";
 import { CadastrosSanitarios, type AbaCadastroSanitario } from "../pecuaria/rebanho/sanidade/CadastrosSanitarios";
 import { BuscaLista } from "./BuscaLista";
@@ -30,10 +30,6 @@ const GRUPOS = [
   { id: "reproducao", nome: "Reprodução", icon: Dna, itens: [{ id: "politica", nome: "Política reprodutiva e acompanhamento", reproducao: "politica" }, { id: "previsao-parto", nome: "Previsão de parto", reproducao: "previsao-parto" }, { id: "avaliacao", nome: "Campos e encaminhamentos da avaliação", reproducao: "avaliacao" }, { id: "alertas", nome: "Alertas operacionais", reproducao: "alertas" }, { id: "protocolos", nome: "Protocolos reprodutivos", reproducao: "protocolos" }, { id: "tipos-exame", nome: "Tipos de exame reprodutivo", reproducao: "exames" }, { id: "regras-sanitarias", nome: "Regras sanitárias e impactos em protocolos", reproducao: "regras" }] },
   { id: "rebanho", nome: "Rebanho", icon: Beef, itens: [{ id: "categorias", nome: "Categorias de animais", rebanho: "categorias" }, { id: "motivos", nome: "Motivos de baixa", rebanho: "motivos" }] },
 ] satisfies { id: string; nome: string; icon: typeof Beef; itens: { id: string; nome: string; rebanho?: AbaCadastroRebanho; sanitario?: AbaCadastroSanitario; reproducao?: string; href?: string }[] }[];
-
-export function LinkCadastro({ href, children }: { href: string; children: React.ReactNode }) {
- return <a href={href} onClick={e => { if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); navegarPara(href); } }}>{children}</a>;
-}
 
 /** Só o que se configura: receitas e dietas por lote vivem nas abas da própria Nutrição. */
 const CONFIG_NUTRICAO = [

@@ -135,3 +135,13 @@ it.each(["reposição", "estoque mínimo", "repor materiais"])("encontra a Repos
     expect.objectContaining({ id: "estoque-reposicao", tab: "estoque", caminho: "/estoque?aba=reposicao" }),
   ]));
 });
+
+it("localiza os destinos da central financeira com as permissões correspondentes", () => {
+  expect(COMANDOS.find(c => c.id === "config-folha")).toMatchObject({
+    tab: "recorrentes", exigeValores: true, exigeLancamento: true, caminho: "/financeiro/gastos-recorrentes?aba=configuracao",
+  });
+  expect(COMANDOS.find(c => c.id === "cadastro-contas")).toMatchObject({
+    tab: "cadastros", caminho: "/financeiro/configuracoes?aba=contas",
+  });
+  expect(ids("colaboradores")).toContain("gestao-pessoas");
+});

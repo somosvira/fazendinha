@@ -1,4 +1,4 @@
-import { requisicaoComSitio } from "../financeiro/novo-api";
+import { requisicaoComSitio, type ParceiroInput } from "../financeiro/novo-api";
 import type { ResultadoPaginado, UnidadeRemuneracao } from "../financeiro/folha/api";
 
 export type Remuneracao = { id: string; inicio: string; fim: string | null; valor: string; unidade: UnidadeRemuneracao };
@@ -15,10 +15,11 @@ export type Vinculo = {
   recorrenciaFolha?: RecorrenciaVinculo | null;
   recorrenciaFolhaAtual?: RecorrenciaVinculo | null;
 };
-export type Funcionario = { id: string; nome: string; parceiroId: string | null; vinculos: Vinculo[] };
+export type CadastroPessoa = Omit<ParceiroInput, "nome" | "papeis" | "tipo">;
+export type Funcionario = { cadastro?: CadastroPessoa | null; id: string; nome: string; parceiroId: string | null; vinculos: Vinculo[] };
 export type SituacaoPessoas = "ATIVOS" | "TODOS" | "SAIDOS";
 export type VinculoInput = { funcao?: string | null; admissao: string; saida?: string | null; valor?: string; unidade?: UnidadeRemuneracao; chave: string };
-type CriarFuncionario = VinculoInput & { nome: string; parceiroId?: string };
+type CriarFuncionario = VinculoInput & { nome: string; parceiroId?: string; cadastro?: CadastroPessoa };
 
 export type DecisaoImportacao = "CRIAR" | "VINCULAR" | "IGNORAR";
 export type SugestaoImportacao = {

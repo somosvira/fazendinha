@@ -74,7 +74,9 @@ describe("API de Pessoas", () => {
     expect(await restrita.json()).toMatchObject({ podeVerSalarios: false, podeLancar: false });
     expect(mocks.listar).toHaveBeenCalledWith({ q: "Exemplo", situacao: "TODOS", pagina: 1 }, 7, false, false);
     await app({ ...usuario, flags: ["verValores", "verSalarios"] }).request(`/api/pessoas/${id}`);
-    expect(mocks.buscar).toHaveBeenCalledWith(id, 7, true, false);
+    expect(mocks.buscar).toHaveBeenCalledWith(id, 7, true, false, false);
+    await app({ ...usuario, flags: ["lancar"] }).request(`/api/pessoas/${id}`);
+    expect(mocks.buscar).toHaveBeenLastCalledWith(id, 7, false, false, true);
   });
 
   it("permite cadastro operacional a quem lança e exige as duas flags para gravar remuneração", async () => {
